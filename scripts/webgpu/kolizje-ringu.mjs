@@ -1,10 +1,11 @@
 // Kolizje w ringu w PRAWDZIWEJ grze: ściany ringu i statki w kanale, klawiszami gracza.
 //   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
-//     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor]
+//     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka]
 // otarcie — burta kanału pod małym kątem; brama — bramą G środkiem do kanału i czołem w ścianę obok wlotu; obrot — pełny obrót na osi kanału; wieza — lot w wieżę nad
 // miastem; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
 // ścianę albo pole się zmieniło (końce tarasu, pokład hali C, M03, rampa i stacja w mieście B, ujście, grobla), wolną kamerą; przelot — 30 s kanałem, czasy klatek i kroku fizyki z kolizjami i bez; wylaczone — F2 „Kolizje w ringu” wyłączone na żywo, okręt przelatuje przez burtę, a
 // włączone z powrotem w ścianie wyprowadzają go na zewnątrz; tor — druga gra z torem: przejazd do miasta B i obwód z powrotem nad kolejką statków.
+// zblizka (osobno) — czołem we frachtowiec, w ścianę i otarcie burty, wolną kamerą z boku.
 // Zrzuty w chwili uderzenia i po nim, raport.json. Kod wyjścia 1: błąd strony albo konsoli, pipeline zbudowany w klatce, dotknięta ściana tam, gdzie droga jest wolna,
 // brak uderzenia tam, gdzie stoi ściana, pole niezbudowane. Chrome czeka na swoją kolej w kolejce całego komputera.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -53,7 +54,24 @@ async function widok(nazwa, oko, cel) {
     h.kamera({ az: Math.atan2(d[0], -d[1]) * 180 / Math.PI, kat: Math.acos(d[2] / L) * 180 / Math.PI, zoom: k.viewH / (2 * L * Math.tan(25 * Math.PI / 180)) / Math.exp((k.bitwa?.log || 0) + (k.ring?.log || 0)), przes: [T[0] - u.X - p[0], T[1] - u.Y - p[1], T[2] - p[2]] }); await h.runFrames(10); return 1`);
   await sleep(3000); await zrzut('widok-' + nazwa); await js("h.kamera({ tryb: 'zablokowana' }); return 1");
 }
+/** Wolna kamera przy okręcie gracza: oko i cel w osiach ringu od środka okrętu [wzdłuż, bok, z], m. */
+const przyOkrecie = (oko, cel) => js(`const { kam: k } = h.wnetrze, o = h.stocznia.stan().orbita, a = o.kat - h.kolizje.gdzie().luk / o.r, c = Math.cos(a), s = Math.sin(a), na = ([w, b, z]) => [s * w + c * b, -c * w + s * b, z], E = na(${JSON.stringify(oko)}), T = na(${JSON.stringify(cel)}), d = E.map((v, i) => v - T[i]), L = Math.hypot(...d);
+  h.kamera({ tryb: 'wolna' }); if (k.ring) k.ring.podglad = false; k.zoomMin = Math.min(k.zoomMin, 1e-4); h.kamera({ az: Math.atan2(d[0], -d[1]) * 180 / Math.PI, kat: Math.acos(d[2] / L) * 180 / Math.PI, zoom: k.viewH / (2 * L * Math.tan(25 * Math.PI / 180)) / Math.exp((k.bitwa?.log || 0) + (k.ring?.log || 0)), przes: T }); return 1`);
 const S = {
+  async zblizka() {
+    // czołem we frachtowiec, z boku: statek jest tak blisko, że nie zdąży ustąpić
+    await start({ luk: LUK, bok: 0, z: -900 }); await lec(1); const q = await js("const g = h.kolizje.gdzie(); return h.ruchRingu.statki(12000).filter((s) => s.id === 'frachtowiec' && Math.abs(s.bok + 705) < 60 && s.s > g.luk).sort((a, b) => a.s - b.s)[0] ?? null");
+    if (!q) zle('zblizka: nie ma frachtowca w kanale'); else {
+      await js(`h.ustaw({ klawisze: ['KeyW'] }); await h.kolizje.postaw({ luk: ${q.s} - 285 * .3 - 254 - 1500, bok: ${q.bok}, z: ${q.z}, kurs: 0, v: 400 }); h.kolizje.wyczysc(); return 1`); await przyOkrecie([1500, 2300, 1300], [1000, 0, 0]);
+      // kule ognia czekają w kolejce tylko po dużym statku
+      const t = await lec(4, ['KeyW'], 'h.ruchRingu.stan().kolejka > 0'); await zrzut('fracht-uderzenie'); for (const [n, dt] of [['wybuch-1', .15], ['wybuch-2', .3], ['wybuch-3', .5], ['po', 1]]) { await lec(dt); await zrzut('fracht-' + n); } console.log('frachtowiec po', t.toFixed(2), 's', JSON.stringify((await koniec('czołem we frachtowiec', null)).ruch));
+    }
+    // czołem w ścianę obok bramy G, z boku
+    const b = await js("const M = await import('/src/game/ringStocznia/bramy21.js'); return M.lukBramy21(h.stocznia.stan().orbita, 3)");
+    await start({ luk: b + 2300, bok: 16600, kurs: -90, v: 500 }); await przyOkrecie([-2300, 600, 900], [0, -900, 0]); await lec(8, ['KeyW'], 'U.length > 0'); await zrzut('sciana-uderzenie'); await lec(.4, ['KeyW']); await zrzut('sciana-zgniot'); await lec(1.5); await zrzut('sciana-po'); await koniec('czołem w ścianę, z boku', 'sciana');
+    // otarcie burty, z góry i z tyłu
+    await start({ luk: LUK, bok: 850, z: -1300, kurs: 5, v: 300 }); await przyOkrecie([-1700, -1300, 900], [200, 200, 0]); await lec(12, ['KeyW'], 'U.length > 2'); await zrzut('burta-otarcie'); await lec(1, ['KeyW']); await zrzut('burta-slizg'); await koniec('otarcie z bliska', 'sciana'); await js("h.kamera({ tryb: 'zablokowana' }); return 1");
+  },
   async otarcie() { await start({ luk: LUK, bok: 800, z: -1300, kurs: 8, v: 260 }); await lec(12, ['KeyW'], 'U.length > 2'); await zrzut('otarcie'); await lec(4, ['KeyW']); await zrzut('otarcie-dalej'); const s = await koniec('otarcie', 'sciana'); if (s.gdzie.bok > 1300) zle(`otarcie: okręt za ścianą, bok ${s.gdzie.bok.toFixed(0)}`); },
   async brama() {
     const s = await js("const M = await import('/src/game/ringStocznia/bramy21.js'); return M.lukBramy21(h.stocznia.stan().orbita, 3)");
@@ -91,7 +109,8 @@ const S = {
     await na(1500, 2700, 520, 0); await lec(18, ['KeyF']); await zrzut('laguna'); await koniec('laguna', 'nic');
   },
   async przelot() { for (const wl of [true, false, true]) { await js(`h.kolizje.ustaw(${wl}); await h.runFrames(30); return 1`); await start({ luk: 150000, v: 300 }); await pomiar(`przelot ${wl ? 'z kolizjami' : 'bez kolizji'}${raport.klatki['przelot z kolizjami'] && wl ? ' (2)' : ''}`, wl ? 30 : 15, ['KeyW']); if (wl) await koniec('przelot kanałem', 'nic'); } await zrzut('przelot'); },
-  async wylaczone() { await js('h.kolizje.ustaw(false); await h.runFrames(30); return 1'); await start({ luk: LUK, bok: 800, z: -1300, kurs: 90, v: 300 }); await lec(6, ['KeyW']); const s = await koniec('wyłączone', 'nic'); if (s.gdzie.bok < 1900) zle(`wyłączone: okręt nie przeleciał przez burtę, bok ${s.gdzie.bok.toFixed(0)}`); await js('h.kolizje.ustaw(true); await h.runFrames(30); return 1'); const k = await js('return h.kolizje.stan()'); if (!k.rdzen?.dziala) zle('po włączeniu ściany nie wróciły');
+  async wylaczone() { await js('h.kolizje.ustaw(false); await h.runFrames(30); return 1'); await start({ luk: LUK, bok: 800, z: -1300, kurs: 90, v: 300 }); await lec(6, ['KeyW']); const s = await koniec('wyłączone', 'nic'); if (s.gdzie.bok < 1900) zle(`wyłączone: okręt nie przeleciał przez burtę, bok ${s.gdzie.bok.toFixed(0)}`); await lec(12, ['KeyS'], "(() => { const b = h.wnetrze.fiz.gracz.model.bodies[0].vel; return b.x * b.x + b.y * b.y < 900; })()");      // stoi: rozpędzony po wyjściu z jednej ściany wpadałby w następną
+    await js('h.kolizje.ustaw(true); await h.runFrames(30); return 1'); const k = await js('return h.kolizje.stan()'); if (!k.rdzen?.dziala) zle('po włączeniu ściany nie wróciły');
     await zrzut('wlaczone-w-scianie'); await lec(8); const w = await koniec('włączone w ścianie', null); await zrzut('wyprowadzony'); if (!(w.przeswit > -1) || w.belki || w.plyty) zle(`włączone w ścianie: prześwit ${w.przeswit} m, belek ${w.belki}, płyt ${w.plyty}`); },
   async tor() {
     await otworz('&torRingu=wlaczony&podejscieC=TOR'); await js('h.kolizje.wyczysc(); await h.tor.start(); await h.runFrames(30); return 1'); await js("return h.tor.kierunek('zjazd')"); await js("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); await h.runFrames(30); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); return 1");

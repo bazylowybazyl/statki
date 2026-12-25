@@ -115,6 +115,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - Dźwięku uderzenia, wstrząsu kamery i osmalenia ściany (dane są w `sc.zdarzeniaRingu`; nowa gra nie ma ich też dla styku okrętów).
 - Pasów toru szybkiego ruchu (13–96 km/s), ekspresu miejskiego, pociągów, kolejki „Golfsztrom” i ruchomych części Palma Nova (gondole Koła, łodzie, barki, korona ukwiału, łupina kołyski): przenikają. Pociski nie trafiają w statki ruchu.
 - Granica wysokości ±1000 m działa w kanale jak dotąd, choć dno leży na −2540 m. Przed jej zniesieniem poszerz w dół okno gęstego pola pod Bramą miasta A (kończy się na z −4500).
+- Jacht źle znosi otarcie przy pełnym gazie: wpada w luki między filarami kanału i trafia w ich skosy (liczby: umowa, „Próba w grze”). Siła uszkodzeń czeka na ocenę użytkownika, nie strój jej sam.
+- Wraku i szczątków po rozbitym statku ruchu: są same wybuchy.
 - Pod cokołem Klifu (przęsła 857,3–857,95, bok −7000 … −4000) pole kończy się na brzegu pudła modelu: jacht i myśliwiec znajdą tam niewidoczny sufit.
 
 ## Jak sprawdzić
@@ -123,7 +125,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 node --test "tests/kolizjeRingu*.test.mjs"        prawdziwe pole, scena, worker i strona: bramy, miasto, Zapadlisko, dok, tor, obie stacje kolei, AI, przełącznik
 node --test tests/ringZderzenia.test.mjs tests/ring21Bryly.test.mjs tests/kolizje21Pole.test.mjs tests/kolizje21Przeloty.test.mjs   prawo zderzenia i pola części
 node scripts/okrety-ring.mjs --okret atlas --scena brama --v 90,500                 strojenie `PRAWO_RINGU` (`kontakt.js`) bez obrazu
-node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez
+node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez; `zblizka` — uderzenia z boku, wolną kamerą
 ```
 
 Hak `window.__gra.kolizje`: `stan()`, `odstep()`, `przeswit()`, `uderzenia(n)`, `gdzie()`, `postaw({ luk, bok, z, kurs, v })`, `ustaw(wl)`. W Node to samo daje `tests/helpers/ringGry.mjs`.

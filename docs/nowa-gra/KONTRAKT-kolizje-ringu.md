@@ -256,6 +256,19 @@ Stan i zasady całości: reguła `.claude/rules/kolizje-ringu.md`. Rzeczy „do 
 - ZOSTAJE: dźwięk, wstrząs kamery i osmalenie z `sc.zdarzeniaRingu`; superbronie przez ściany; pasy toru; łodzie i kolejka Palma Nova; pociski w statki ruchu; prześwit oka
   kamery (reżyser kadru); granica wysokości ±1000 m w kanale.
 
+## Próba w grze (2026-12-25, po scaleniu ze stacją B, reżyserem kadru i Palma Nova etap 2)
+
+`scripts/webgpu/kolizje-ringu.mjs` (Atlas i jacht, wszystkie sceny) i `tor-stacja.mjs --sceny dok,jazda,powrot`, 1920 × 1080, RTX 5080. Zero pipeline'ów w biegu, zero błędów konsoli.
+
+- KOSZT w kanale: krok fizyki 0,335 ms z kolizjami i 0,280 bez (ściany 0,035, statki 0,015), procesor strony 7,3 ms na klatkę i karta 1,9 ms w obu wersjach. Worker fizyki trzyma 540–560 MB
+  buforów, z tego pole ścian z torem 217 MB. Strona pola nie ma. Pole wczytuje się pod kurtyną: 2,1–2,5 s odczytu i 0,7–1 s budowy w workerze.
+- DROGI WOLNE bez dotknięcia ściany: brama G, pełny obrót na osi, dok R01 z rezygnacją nad murami, O w burtę i z kosmosu, TRAVEL TO spod burty, Zapadlisko, laguna, kolej A → B → A i obwód.
+- SIŁA USZKODZEŃ (Atlas): otarcie burty pod kątem 5–8° przy 505 m/s 3–7 belek, 5–9 płyt, kadłub 99%; czołem w wieżyczkę bramy przy 507 m/s 68–84 belki, ok. 100 płyt, kadłub 86–88% i okręt
+  staje w 2 s; wieża miasta to samo; frachtowiec czołem 11 belek, 6 płyt, kadłub 98%, a on się rozpada.
+- JACHT jest dużo słabszy: otarcie pod kątem 8° przy pełnym gazie go niszczy. Mieści się w lukach między filarami kanału i trafia czołem w skos następnego (120–240 m/s ku ścianie), a `ROG` pomija progi
+  tylko do kilkunastu metrów. W Node z gazem trzymanym 25 s: 3–5° zostawia mu 25–30% kadłuba, od 8° ginie; Atlas i Aquila tracą wtedy 2–6%. Czołem w bramę przy 507 m/s i czołem we frachtowiec jacht ginie od razu. Siła czeka na ocenę użytkownika.
+- Ściana tarasu przy hali C od strony przęsła 21 (`czolaTarasu21.js`) stoi w cieniu Słońca i jest prawie czarna, widać na niej tylko lampy.
+
 ## Część „Kanał i porty” (uzgodnienia)
 
 - PLIKI: `src/game/ringStocznia/coStoi21.js` (co stoi w przęśle: jedna decyzja dla obrazu i kolizji), `src/game/ringStocznia/bryly21/{drzewo21,kadlub21,kanal21}.js`
