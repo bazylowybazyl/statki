@@ -40,6 +40,11 @@ function sasiad(w, dl) {
   const T = []; for (let t = 0; t < w.n / 3; t++) if ([0, 1, 2].some((v) => Math.abs(w.p[t * 9 + v * 3] + dl) < Math.abs(dl) / 2 + 260)) T.push(t);
   const o = { n: T.length * 3, p: new Float32Array(T.length * 9), nor: new Float32Array(T.length * 9), kol: new Float32Array(T.length * 12) }; T.forEach((t, i) => { o.p.set(w.p.subarray(t * 9, t * 9 + 9), i * 9); o.nor.set(w.nor.subarray(t * 9, t * 9 + 9), i * 9); o.kol.set(w.kol.subarray(t * 12, t * 12 + 12), i * 12); }); for (let i = 0; i < o.n; i++) o.p[i * 3] += dl; return o;
 }
+/** Najdalszy poziom ma wierzchołki tylko na rogach brył, więc próbki trafiają raz w cień, raz w lampę i dają pręgi: ściany tej samej barwy i zwrotu biorą średnią. */
+function srednie(w, z) {
+  const G = new Map(), kl = Array.from({ length: w.n }, (_, i) => [0, 1, 2, 3].map((k) => Math.round(w.kol[i * 4 + k] * 999)).join() + ':' + Math.round(w.nor[i * 3 + 2] * 1.4)); kl.forEach((k, i) => { const g = G.get(k) ?? [0, 0, 0]; g[0] += z.ao[i]; g[1] += z.luna[i]; g[2]++; G.set(k, g); });
+  kl.forEach((k, i) => { const g = G.get(k); z.ao[i] = Math.max(.72, g[0] / g[2]); z.luna[i] = g[1] / g[2]; }); return z;
+}
 /** Ramię krzywej: przy samej lampie kamień nie wypala się do bieli. */
 const zmiekcz = (z) => { for (let i = 0; i < z.luna.length; i++) z.luna[i] /= 1 + .42 * z.luna[i]; return z; };
 function naloz(w, { ao, luna }) {
@@ -57,10 +62,11 @@ export function buduj(id) {
   const dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, prostokat: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
   const w0 = W.poziom0; let cale = [W.linie0, W.swiatlo0, W.oslona0].filter(Boolean).reduce(polacz, w0); if (W_RZEDZIE.has(rodzaj)) cale = polacz(polacz(cale, sasiad(cale, DL[rodzaj])), sasiad(cale, -DL[rodzaj]));
   /** Kula: łuna klina od samej szczeliny, reszty od samych lampek. */
-  const kulisty = (w, c) => { const z = zmiekcz(wypiek(w, lampy(c, moc, 0), zas, KIER, 3)), n = zmiekcz(wypiek(w, lampy(c, 0, 1.6), zas * 1.6, KIER, 2)); for (let i = 0; i < w.n; i++) if (w.p[i * 3 + 1] > .65 * R) z.luna[i] = n.luna[i]; return z; };
+  const kulisty = (w, c) => { const z = zmiekcz(wypiek(w, lampy(c, moc, 0), zas, KIER, 3)), n = zmiekcz(wypiek(w, lampy(c, 0, 1.6), zas * 1.6, KIER, 2)); for (let i = 0; i < w.n; i++) { const x = w.p[i * 3], y = w.p[i * 3 + 1], h = w.p[i * 3 + 2], d = Math.sqrt(x * x + y * y + h * h) / R; if (y > .65 * R) z.luna[i] = n.luna[i]; if (d > .994 && d < 1.004) z.ao[i] = Math.max(z.ao[i], .9); } return z; };      // wierzch płyty: cień szwu zostaje na jego krawędzi, inaczej płyty wyglądają jak poduszki
   const z0 = R ? kulisty(w0, cale) : zmiekcz(wypiek(w0, lampy(cale, moc, 0), zas, KIER, 3));
   wpis.poziomy.push({ plik, ...dodaj('poziom0', naloz(w0, z0)), nr: 0 });
   for (const i of [1, 2]) if (W['poziom' + i]) { const w = W['poziom' + i], z = przenies(w, w0, z0, i === 1 ? Math.max(12, zas / 3) : Math.max(24, zas * .8)); if (R) for (let j = 0; j < w.n; j++) z.ao[j] = w.kol[j * 4] > .2 ? .93 : .7;      // wierzchołki prostszej kuli leżą na szwach pełnej, w ich cieniu
+    else if (i === 2) srednie(w, z);
     wpis.poziomy.push({ plik, ...dodaj('poziom' + i, naloz(w, z)), nr: i }); }
   const l = [0, 1, 2].filter((i) => W['linie' + i]).map((i) => ({ poziom: i, ...dodaj('linie' + i, W['linie' + i]) })); if (l.length) wpis.linie = l;
   return { zestaw: opis.zestaw, wpis, siatki };

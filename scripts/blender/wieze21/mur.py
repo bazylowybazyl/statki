@@ -25,7 +25,7 @@ def przekroj(b, pts, x0, x1, m):
 def okap(b, waski, odm, det):
     """Osłona skosu: taras z porcelanowych płyt nad maszynami, z mosiężną krawędzią, włazami i czerpniami."""
     G0 = [(-392, -836), (-206, -946), (-128, -958), (74, -1046)] if waski else [(-840, -1000), (-60, -1030), (74, -1056)]; zk = G0[-1][1]; lic = [(96, zk - 12), (96, zk - 40), (60, zk - 56), (6, zk - 56)]
-    if det == 0: przekroj(b, G0 + [(96, zk - 40), (6, zk - 50)], -POL, POL, [PLYTA] * (len(G0) - 1) + [PORCELANA_J, MOSIADZ_C]); return
+    if det == 0: przekroj(b, G0 + [(96, zk - 40)], -POL, POL, [PLYTA] * (len(G0) - 1) + [PORCELANA]); return
     if det == 1: przekroj(b, G0 + lic, -POL, POL, [PLYTA] * (len(G0) - 1) + [MOSIADZ, PORCELANA_J, MASZYNA, MASZYNA]); return
     for i in range(4):
         x0 = -POL + i * 236.5; przekroj(b, G0, x0 + 1.6, x0 + 234.9, [PLYTA, PLYTA, PLYTA][:len(G0) - 1])
@@ -33,7 +33,7 @@ def okap(b, waski, odm, det):
     zt = lambda y: np.interp(y, [q[0] for q in G0], [q[1] for q in G0]); nach = lambda y: (zt(y + 1) - zt(y - 1)) / 2
     def plytka(x, y, w, h, gr, m, m2=None):
         z = lambda q: zt(q) + gr; o = [(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)]; g = [(u, v, z(v)) for u, v in o]; b.kw([g], m if m2 is None else m2); b.kw([[(*o[k], zt(o[k][1]) - 4), (*o[(k + 1) % 4], zt(o[(k + 1) % 4][1]) - 4), g[(k + 1) % 4], g[k]] for k in range(4)], m)
-    for x, y, w, h, m, m2 in ([(-355, -310, 44, 62, MOSIADZ, PORCELANA_J), (118, -300, 58, 46, MASZYNA_J, TECH_C), (355, -30, 30, 26, MOSIADZ, PORCELANA_J), (-118, -40, 46, 24, MASZYNA_J, TECH_C)] if waski else [(-355, -480, 60, 74, MOSIADZ, PORCELANA_J), (-118, -300, 74, 56, MASZYNA_J, TECH_C), (118, -560, 40, 40, MOSIADZ, PORCELANA_J), (355, -330, 66, 100, MASZYNA_J, TECH_C), (355, -90, 34, 28, MOSIADZ, PORCELANA_J), (-355, -110, 50, 26, MASZYNA_J, TECH_C)]):
+    for x, y, w, h, m, m2 in ([(-300, -310, 44, 62, MOSIADZ, PORCELANA_J), (118, -300, 58, 46, MASZYNA_J, TECH_C), (330, -30, 30, 26, MOSIADZ, PORCELANA_J), (-118, -40, 46, 24, MASZYNA_J, TECH_C)] if waski else [(-150, -490, 60, 70, MOSIADZ, PORCELANA_J), (-300, -270, 64, 50, MASZYNA_J, TECH_C), (62, -540, 40, 40, MOSIADZ, PORCELANA_J), (168, -400, 58, 92, MASZYNA_J, TECH_C), (320, -100, 34, 26, MOSIADZ, PORCELANA_J), (-340, -104, 44, 24, MASZYNA_J, TECH_C), (330, -250, 44, 44, MOSIADZ, PORCELANA_J)]):
         x = -x if odm else x; plytka(x, y, w, h, 7, m, m2)
         if m2 == TECH_C: [plytka(x, y + h * f, w * .84, h * .10, 11, GRAFIT) for f in (-.6, -.2, .2, .6)]
         else: plytka(x, y - h * .62, w * .3, h * .07, 10, LAMPA)
@@ -47,8 +47,11 @@ def _mr(k): return {'M': MOSIADZ, 'S': RURA_S, 'G': MASZYNA_J}[k]
 
 def pas(waski, odm, det):
     b = Bufor(); okap(b, waski, odm, det); zg = -1096 if not waski else -1086
-    if det == 0:                                                               # z daleka: granat, trzy jasne prążki rur i pilaster
-        przekroj(b, [(20, zg - 6), (20, -1150), (60, -1160), (60, -1330), (20, -1340), (20, -2070), (70, -2080), (70, -2350), (90, -2380), (60, -2470)], -POL, POL, [MASZYNA_D, MASZYNA_D, RURY_D, MASZYNA_D, MASZYNY_D, MASZYNA_D, RURY_D, MASZYNA_D, MASZYNY_D]); b.pudlo(-155, 155, 20, 196, -2440, -1006, MASZYNA_D, 'g- z-'); listwa(b, -120, -70, 198, -1260, 130, OPASKA_D); listwa(b, 70, 120, 198, -1260, 130, OPASKA_D); return b
+    if det == 0:                                                               # z daleka: granat, rury jako jasne pasy, dwa pilastry z lampami
+        przekroj(b, [(20, zg - 6), (20, -2478)], -POL, POL, MASZYNA_D)
+        for y, z0, z1, m in ((112, -1238, -1154, RURY_D), (96, -1826, -1684, STAL_D), (104, -2142, -2066, RURY_D), (104, -2244, -2168, STAL_D), (106, -2362, -2274, RURY_D), (150, -2002, -1956, MASZYNY_D), (182, -2470, -2396, MASZYNY_D)): b.kw([[(POL, y, z0), (-POL, y, z0), (-POL, y, z1), (POL, y, z1)]], m)
+        for x in (-96, 96): b.pudlo(x - 56, x + 56, 20, 204, -2440, -1004, MASZYNA_J, 'g- z-'); listwa(b, x - 26, x + 26, 206, -1276, 200, OPASKA_D)
+        return b
     # tło: okładzina techniczna między półkami
     przekroj(b, [(14, zg), (14, -1360), (14, -1660), (14, -1960), (14, -2060), (14, -2400)], -POL, POL, [MASZYNA_T, TECH_C if False else MASZYNA_T, MASZYNA, MASZYNA_T, MASZYNA_T])
     for y, z, r, k in RURY: rurociag(b, -POL, POL, y, z, r, _mr(k), 8 if det > 1 else 4, () if det < 2 or r < 30 else ([-400, -236, 236, 400] if r > 40 else [-355, 355]), MASZYNA_J if k == 'M' else MOSIADZ)
@@ -189,7 +192,9 @@ def spod(D, moduly, det, waski=False, kon=False):
             for x in (x1, x0): a, c = p(x, 1, 1.0, 8), p(x, 2, 0, 8); s = (a + c) / 2; t = _norm(c - a); q.append((s, t))
             czworo([q[0][0] + q[0][1] * w, q[1][0] + q[1][1] * w, q[1][0] - q[1][1] * w, q[0][0] - q[0][1] * w], LINIA_MURU)
     if det == 0:
-        for x0, x1 in zip(odc[:-1], odc[1:]): plat(x0, x1, 0, 0, 1, .12, 40, MASZYNY_D, False); plat(x0, x1, 1, .12, 1, .97, 20, SPOD_D, False); plat(x0, x1, 2, 6, 2, ost, 14, MASZYNA_D, False)
+        for x0, x1 in zip(odc[:-1], odc[1:]):
+            plat(x0, x1, 0, 0, 1, .10, 40, MASZYNY_D, False); plat(x0, x1, 1, .10, 1, .97, 16, SPOD_D, False); plat(x0, x1, 2, 6, 2, ost, 14, MASZYNY_D, False); plat(x0, x1, 1, .595, 1, .665, 52, RURY_D, False); plat(x0, x1, 1, .19, 1, .25, 52, STAL_D, False); s_ = (x1 - x0) / 4
+            for i in range(4): x = x0 + (i + .5) * s_; w = 15 if i % 2 else 36; plat(x - w, x + w, 1, .11 if i % 2 else .04, 1, .92, 62 if i % 2 else 90, RURY_D if i % 2 else PORCELANA_S, False)
         linia(); return b
     for i, (x0, x1) in enumerate(zip(odc[:-1], odc[1:])):                       # okładzina: trzy rzędy płyt na skosie, jeden pod spodem
         e = 3 if det > 1 else 0

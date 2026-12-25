@@ -49,11 +49,11 @@ test('trójkąty w budżecie, pliki do 2,5 MB, wieże na karcie do 4 MB, mur do 
 });
 
 test('baszta trzyma się zarysu kolizji do 5 m, a góra i dół są swoim odbiciem', () => {
-  for (const [id, typ] of Object.entries(TYP)) {
+  for (const [id, typ] of Object.entries(TYP)) {      // najdalszy poziom to wielokąt o polu koła: jego rogi wystają o ułamek promienia
     const T = RODZAJE_WIEZ[typ], w = WIEZE[id];
     for (const nr of [0, 1, 2]) for (const q of wPoziomie(w, nr)) {
       let odst = 0, gdzie = ''; for (let i = 0; i < q.n; i++) {
-        const x = q.p[i * 3], y = q.p[i * 3 + 1], z = q.p[i * 3 + 2], r = Math.hypot(x, y); let d = r - zarys(T, z); const pod = Math.max(z - T.podloga, 2 * T.zs - T.podloga - z); if (pod > 0) d = Math.max(d, pod - 25);      // kołnierz studni i osprzęt na podłodze: do 25 m
+        const x = q.p[i * 3], y = q.p[i * 3 + 1], z = q.p[i * 3 + 2], r = Math.hypot(x, y); let d = r - zarys(T, z) * (nr === 2 ? 1.1 : 1); const pod = Math.max(z - T.podloga, 2 * T.zs - T.podloga - z); if (pod > 0) d = Math.max(d, pod - 25);      // kołnierz studni i osprzęt na podłodze: do 25 m
         if (T.sciana && Math.hypot(x, y - T.sciana.od, z - T.zs) < 1.56 * T.sciana.R) continue;      // oprawa kuli w ścianie stoi w jej bryle kolizji
         if (y < -T.r * .4 && (typ === 'molo' ? Math.abs(z + 900) < 230 : z < -3200)) continue;      // stopa ku kadłubowi, siodło mola
         if (typ === 'molo' && Math.abs(z + 900) < 70 && r < 340) continue; if (d > odst) { odst = d; gdzie = `${x.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}`; }
@@ -113,7 +113,8 @@ test('ściany patrzą na zewnątrz: promień z boku, z góry i od spodu nie traf
   for (const [id, w] of wpisy) for (const { siatka, nr, prostokat: p } of w.poziomy) {
     const S = wPoziomie(w, nr), q = { n: S.reduce((s, l) => s + l.n, 0), p: null }; q.p = new Float32Array(q.n * 3); S.reduce((od, l) => { q.p.set(l.p, od); return od + l.p.length; }, 0); const obie = drzewo(q, true), przod = drzewo(q), R = Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2]), wieza = rodzaj(id) in WIEZE; let ile = 0, zle = 0, gdzie = '';
     for (let i = 0; i < 4000; i++) {
-      const h = -.95 + 1.9 * ((i * 0.7548776662) % 1), r = Math.sqrt(1 - h * h), a = i * 2.399963; let d = [r * Math.cos(a), r * Math.sin(a), h]; if (!wieza || id.startsWith('jarzmo')) { d[1] = Math.abs(d[1]) + .25; if (id.startsWith('jarzmo')) d[2] = Math.abs(d[2]) + .35; else if (id === 'gzyms') d[2] = Math.abs(d[2]); else { d[0] = id.startsWith('spod-skos') ? Math.abs(d[0]) + .2 : d[0] * .8; if (id.startsWith('spod')) d[2] = -Math.abs(d[2]); } const l = Math.hypot(...d); d = d.map((v) => v / l); }      // plecy muru stoją w kadłubie, spód jarzma w studni
+      const h = -.95 + 1.9 * ((i * 0.7548776662) % 1), r = Math.sqrt(1 - h * h), a = i * 2.399963; let d = [r * Math.cos(a), r * Math.sin(a), h]; if (id.startsWith('baszta') && nr === 2) d[1] = Math.abs(d[1]);      // z daleka trzon nie ma tyłu, bo stoi w kadłubie
+      if (!wieza || id.startsWith('jarzmo')) { d[1] = Math.abs(d[1]) + .25; if (id.startsWith('jarzmo')) d[2] = Math.abs(d[2]) + .35; else if (id === 'gzyms') d[2] = Math.abs(d[2]); else { d[0] = id.startsWith('spod-skos') ? Math.abs(d[0]) + .2 : d[0] * .8; if (id.startsWith('spod')) d[2] = -Math.abs(d[2]); } const l = Math.hypot(...d); d = d.map((v) => v / l); }      // plecy muru stoją w kadłubie, spód jarzma w studni
       const c = [0, 1, 2].map((k) => p[k] + (p[k + 3] - p[k]) * ((i * [.5698402910, .3247179572, .8191725134][k]) % 1)), o = c.map((v, k) => v + d[k] * R), t = obie(...o, -d[0], -d[1], -d[2], R * 3); if (t < 0) continue; const blisko = obie.d; const x = o[0] - d[0] * blisko, y = o[1] - d[1] * blisko; if (id.startsWith('pas') && d[2] < 0 && y < 0) continue; if (id.startsWith('jarzmo') && x * d[0] + y * d[1] < 0) continue; ile++;      // pod okapem jest kadłub, w środku jarzma kula if (przod(...o, -d[0], -d[1], -d[2], R * 3) < 0 || przod.d > blisko + R * .002) { zle++; gdzie = o.map((v, k) => (v - d[k] * blisko).toFixed(0)).join(', '); }
     }
     if (ile <= 150 || zle > Math.max(8, ile * .02)) bledy.push(`${id} ${siatka}: tył ściany w ${zle} z ${ile}, np. ${gdzie}`);

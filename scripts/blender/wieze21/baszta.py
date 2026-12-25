@@ -5,7 +5,7 @@ import numpy as np
 from pomoc import *
 
 RODZAJE = {
-    'rog': dict(r=700, rk=770, pod=-610, zk=(-900, -1130), zs=-2371, R=450, h=280, kol=1.16, sciana=(230, 780), dzialka=(90, 655, (-100, 100)), n=42, oprawa=3, a=285, szyb=4, pas=560, okien=55, wsp=21, lod=(32, 13)),
+    'rog': dict(r=700, rk=770, pod=-610, zk=(-900, -1130), zs=-2371, R=450, h=280, kol=1.16, sciana=(230, 780), dzialka=(90, 655, (-100, 100)), n=42, oprawa=3, a=285, szyb=4, pas=560, okien=50, wsp=21, lod=(32, 10)),
     'mur': dict(r=380, rk=426, pod=-680, zk=(-860, -1040), zs=-2371, R=250, h=155, kol=1.13, sciana=(130, 425), dzialka=(60, 350, (-95, 95)), n=30, oprawa=2.5, a=163, szyb=3, pas=560, okien=35, wsp=15, lod=(20, 9)),
     'molo': dict(r=210, rk=236, pod=-640, zk=(-700, -760), zs=-930, R=130, h=80, kol=1.16, sciana=None, dzialka=None, n=20, oprawa=0, a=0, szyb=0, pas=0, okien=20, wsp=8, lod=(14, 6)),
 }
@@ -98,7 +98,7 @@ def korona(b, T, det):
     par = min(5.0, .013 * rk + 1.4); s = 26 * k + 4; o0, o1 = f(.64), f(.32); g = 9 * k + 3; rr = rk - g if det > 1 else rk; zs_, wz = (o0 + o1) / 2, (o1 - o0); ster = 0 if mala else 26 if r > 500 else 30
     dno = p - (.55 if det > 1 else .2) * R; b.toczenie((0, 0, 0), [(W, dno), (.05, dno)], GRAFIT, n // 2, gladko=False)
     if det > 1:
-        obrecz(b, [(W, p - .02 * R), (W, p - .55 * R)], ZEBRO_C, n // 2); obrecz(b, [(K1, p), (K1 - .012 * R, p + .050 * R), (K0, p + .050 * R), (W, p - .02 * R)], [MASZYNA, MOSIADZ, GRAFIT], n)
+        obrecz(b, [(W, p - .02 * R), (W, p - .55 * R)], ZEBRO_C, n // 2); obrecz(b, [(K1, p), (K1 - .012 * R, p + .050 * R), (K1 - .045 * R, p + .053 * R), (K0, p + .050 * R), (W, p - .02 * R)], [MASZYNA, MOSIADZ, MASZYNA_J, GRAFIT], n)
         m = T['n']      # lampka na każdej ścianie kołnierza
         for i in range(m): q = 90 - 360 / m * (i + .5); u = .30 * 360 / m; za, zb = p + .016 * R, p + .038 * R; e = np.cos(PI / m) / np.cos(u * G); ra, rb = (K1 - .0038 * R) * e + .9, (K1 - .0091 * R) * e + .9; b.kw([[(*okrag(q + u, ra), za), (*okrag(q - u, ra), za), (*okrag(q - u, rb), zb), (*okrag(q + u, rb), zb)]], LAMPA)
         obrecz(b, [(rk, f(.10)), (rk, f(.10) + 6 * k), (rk, p + par), (rk - s * .42, p + par), (rk - s * .42 - 2, p), (K1 + .085 * R, p), (K1, p)] if r > 500 else [(rk, f(.10)), (rk, f(.10) + 6 * k), (rk, p + par), (rk - s * .42, p + par), (rk - s * .42 - 2, p), (K1, p)], [MOSIADZ, PORCELANA_J, PORCELANA_J, MOSIADZ, PLYTA] + ([TECH_C] if r > 500 else []), n)
@@ -124,7 +124,9 @@ def korona(b, T, det):
             q.siec(np.stack([I(w), L(w), L(-w), I(-w)], 0), PORCELANA_J); b.wstaw(q, [na_baszcie(a, 0)])
             if i % 2 or not mala: q = Bufor(); y0, za = r + (rk - 10 * k - r) * .40 + 1.2, z2 + dz * .40; y1, zb = r + (rk - 10 * k - r) * .56 + 1.2, z2 + dz * .56; u = 13 * k + 2; q.kw([[(u, y0, za), (-u, y0, za), (-u, y1, zb), (u, y1, zb)]], LAMPA); b.wstaw(q, [na_baszcie(360 / m * i, 0)])
         if T['dzialka']: wyposazenie(b, T)
-    else: obrecz(b, [(r, z2), (rk, z1)], [MASZYNA], n)
+    else:
+        obrecz(b, [(r, z2), (rk, z1)], [MASZYNA], n); m = T['wsp']; F = lambda a, u, h0, h1, d: [(*okrag(a + s_ * u, r + dr * h + d), z2 + dz * h) for s_, h in ((1, h0), (-1, h0), (-1, h1), (1, h1))]
+        if not mala: b.kw([F(360 / m * (i + .5), np.degrees((8 * k + 3) / r), 0, 1, 2.5) for i in range(m)], PORCELANA_J); b.kw([F(360 / m * i, np.degrees((13 * k + 3) / r), .38, .56, 2.5) for i in range(0, m, 2)], LAMPA)
 
 
 def wyposazenie(b, T):
@@ -184,7 +186,7 @@ def polowa(b, T, det):
         zlobki(b, T, zp + hp, g1, gl); zlobki(b, T, zs + 26, zp - hp, gl); zlobki(b, T, zs + a + 1, zp - hp, gl, oprawa=True)
         for z0, z1 in ((zp + hp, g1), (zs + 26, zp - hp)): szyb(b, T, z0, z1, det)
         for prof, m in (([(r - 6, zs), (r - 6, zs + 7)], PAS_SWIATLA), ([(r - 6, zs + 7), (r + 3, zs + 7), (r, zs + 26)], MOSIADZ)): luk(b, do, 360 - do, prof, m, n - round(2 * T['oprawa']))      # środkowa opaska między bokami oprawy
-        for al, z in ((60, .30), (-67.5, .62), (82.5, .70), (-90, .25), (15, .55), (-22.5, .22)) if r > 500 else ((60, .30), (-60, .62), (10, .5)): w = r * d * G * .60; b.wstaw(wlaz(w * .62, w * .86, 4, zawias=False), [na_baszcie(al + d / 2, r - 1, zp + hp + (g1 - zp - hp) * z)])
+        for al, z in ((60, .30), (-67.5, .62), (82.5, .70), (15, .55)) if r > 500 else ((60, .30), (-60, .62)): w = r * d * G * .60; b.wstaw(wlaz(w * .62, w * .86, 4, zawias=False), [na_baszcie(al + d / 2, r - 1, zp + hp + (g1 - zp - hp) * z)])
     else:
         for z0, z1, op in ((zp + hp, z2, None), (zs, zp - hp, None), (zs + a + 1, zp - hp, True)):
             for a_, dd in podzialki(T, z0, z1, True, op):
@@ -212,11 +214,13 @@ def siodlo(b, det):
 
 
 def daleka(b, T):
-    """Poziom daleki: sama sylwetka, pas światła i lampy opaski."""
-    r, rk, p, (z1, z2), zs = T['r'], T['rk'], T['pod'], T['zk'], T['zs']; mal = not T['oprawa']; n = T['lod'][1]; f = PI / n
-    obrecz(b, [(r, zs), (r, z2), (rk, z1), (rk, p)] if not mal else [(r, zs), (r, z2), (rk, p)], [TRZON_D, MASZYNA, KORONA_T] if not mal else [TRZON_D, KORONA_T], n, faza=f, gladko=True)
-    b.wielokat(np.column_stack([rk * np.cos(f + np.arange(n) * 2 * PI / n), rk * np.sin(f + np.arange(n) * 2 * PI / n), np.full(n, p)]), PLYTA)
-    if not mal: zp = zs + T['pas']; obrecz(b, [(r + 4, zp - 14), (r + 4, zp + 14)], PAS_SWIATLA, n, faza=f)
+    """Poziom daleki: sylwetka, pas światła i opaska okien. Tył trzonu stoi w kadłubie, więc go nie ma."""
+    r, rk, p, (z1, z2), zs = T['r'], T['rk'], T['pod'], T['zk'], T['zs']; mal = not T['oprawa']; n = T['lod'][1]; f = PI / n; q = np.sqrt(2 * f / np.sin(2 * f)); r, rk = r * q, rk * q      # wielokąt o polu koła: środki ścian nie wchodzą w walec, z którego gra liczy cień
+    if mal: obrecz(b, [(r, zs), (r, z2), (rk, p)], [TRZON_D, KORONA_T], n, faza=f)
+    else:
+        H = p - z1; o0, o1 = p - H * .62, p - H * .34; obrecz(b, [(r, z2), (rk, z1), (rk, o0), (rk, o1), (rk, p)] if r > 500 else [(r, z2), (rk, z1), (rk, p)], [MASZYNA, PORCELANA_J, OPASKA_D, PORCELANA_J] if r > 500 else [MASZYNA, KORONA_T], n, faza=f)
+        k = 128; m = round(n * k / 180); zp = zs + T['pas']; luk(b, -k, k, [(r, zs), (r, z2)], TRZON_D, m, gladko=True); luk(b, -k, k, [(r + 4, zp - 14), (r + 4, zp + 14)], PAS_SWIATLA, m)
+    a = f + np.arange(n) * 2 * PI / n; b.wielokat(np.column_stack([rk * np.cos(a), rk * np.sin(a), np.full(n, p)]), PLYTA)
 
 
 def baszta(rodzaj, det):
@@ -225,7 +229,7 @@ def baszta(rodzaj, det):
     else: polowa(b, T, det)
     odbij_z(b, T['zs'])
     if T['sciana'] and det: oprawa(b, T, det)
-    elif T['sciana']: R, od = T['sciana']; a = T['a']; y = od - .165 * R; b.pudlo(-a * .78, a * .78, T['r'] * .8, y, T['zs'] - a * .78, T['zs'] + a * .78, PORCELANA_J, 'g-')
+    elif T['sciana']: R, od = T['sciana']; a = T['a']; y = od - .165 * R; b.pudlo(-a * .78, a * .78, T['r'] * .8, y, T['zs'] - a * .78, T['zs'] + a * .78, PORCELANA_J, 'g- z-')
     if rodzaj == 'rog': wspornik(b, det)
     if rodzaj == 'molo': siodlo(b, det)
     return b
@@ -240,7 +244,7 @@ def konsola(rodzaj, det):
     else: q = [(-r + 60, -3170), (-r + 60, -3520), (-r - 330, -3846), (-2860, -3846), (-2860, -3520), (-2300, -3250)]
     y1 = q[3][0]; s0, s1 = 92 * k, 218 * k
     for s in ((-1, 1) if det else (0,)):
-        x0, x1 = sorted((s * s0, s * s1)) if s else (-s1, s1); plyta_yz(b, q, x0, x1, PORCELANA_S, PORCELANA if det else PORCELANA_S, faza=12 if det > 1 else 0)
+        x0, x1 = sorted((s * s0, s * s1)) if s else (-s1, s1); plyta_yz(b, q, x0, x1, MASZYNA_J if det else MASZYNA_D, MASZYNA if det else MASZYNA_D, faza=12 if det > 1 else 0)
         if det > 1:
             xm = (x0 + x1) / 2; y0 = q[2][0]; b.pudlo(xm - 26 * k, xm + 26 * k, y1 + 40, y0 - 30, q[2][1] - 11, q[2][1] + 4, MASZYNA, 'z+', 4); listwa(b, xm - 7, xm + 7, (y0 + y1) / 2, q[2][1] - 11.6, abs(y1 - y0) - 160, LAMPA, 'y-'); b.prety([(xm, -r - 10, q[1][1] - 26)], [(xm, y0 + 14, q[2][1] - 6)], 34 * k, 16, MOSIADZ, gora=(1, 0, 0))
     if det:

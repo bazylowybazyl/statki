@@ -36,13 +36,13 @@ def plat(b, f0, f1, t0, t1, r, r_dol, m, nt, nf, faza=.014, boki=True, m_faza=No
     b.siec(np.stack([obw(D), obw(E), obw(P)][::1 if od else -1], 1), np.array([m, m if m_faza is None else m_faza] if od else [m if m_faza is None else m_faza, m])[None].repeat(2 * (nt + nf), 0), zwin_u=True)
 
 
-def rysa(b, f0, f1, t0, t1, typ):
+def rysa(b, f0, f1, t0, t1, typ, nf, w=.0032, r=None):
     """Cienka rysa na płycie: podział na panele, który daje skalę z kilkuset metrów. typ 0 — w poprzek, 1 — wzdłuż, 2 — oba."""
-    r, w = 1.0075, .0032; fm = (f0 + f1) / 2; T = lambda f, u: th_przod(f) + (th_tyl(f) - th_przod(f)) * u
+    fm = (f0 + f1) / 2; T = lambda f, u: th_przod(f) + (th_tyl(f) - th_przod(f)) * u
     def pas_(C, N):
         P = np.stack([C - N * w, C + N * w], 1); q = np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]); b.siec(P if np.dot(q, C[0]) > 0 else P[::-1], SPOINA)
-    if typ != 1: a = np.linspace(f0 + .035, f1 - .035, 4); u = t0 + (t1 - t0) * .5; C = punkt(T(a, u), a, r); pas_(C, punkt(T(a, u) + PI / 2, a, 1.0))
-    if typ != 0: u = np.linspace(t0 + .02, t1 - .02, 4); C = punkt(T(fm, u), fm, r); pas_(C, np.broadcast_to(A(np.cos(fm), 0, -np.sin(fm)), C.shape))
+    if typ != 1: a = np.linspace(f0 + .023, f1 - .023, nf + 1); u = t0 + (t1 - t0) * .5; C = punkt(T(a, u), a, r or 1.0022)      # punkty na załamaniach płyty, więc rysa leży tuż na niej; pas_(C, punkt(T(a, u) + PI / 2, a, 1.0))
+    if typ != 0: u = np.linspace(t0 + .02, t1 - .02, 4); C = punkt(T(fm, u), fm, r or (1.0025 if nf % 2 == 0 else 1.0025 * np.cos((f1 - f0) / nf / 2))); pas_(C, np.broadcast_to(A(np.cos(fm), 0, -np.sin(fm)), C.shape))
 
 
 def szew(b, fi, r0, r1, szer, m, n, t0=0.0, t1=1.0, czapka=True):
@@ -90,16 +90,20 @@ def klin(b, det):
     for s in (1, -1): h = lambda u: s * (.322 - .007 * (u - .97) / .12 + .002); q = [(-.10, .985, h(.985)), (.10, .985, h(.985)), (.10, 1.07, h(1.07)), (-.10, 1.07, h(1.07))]; b.kw([q if s > 0 else q[::-1]], KLIN_J)
 
 
-def zebra(b, det, n):
-    """Lamele chłodzenia w tylnym wycinku 125…235°, zaokrąglone po bokach, na ciemnym rdzeniu."""
-    kx = {2: 6, 1: 4, 0: 2}[det]; x = np.linspace(-.52, .52, kx + 1)
-    # rdzeń pod lamelami
-    a = np.linspace(122, 238, {2: 9, 1: 6, 0: 4}[det]) * G; r = .95 if det else 1.035; X = np.linspace(-.57, .57, 3); P = np.stack([np.stack([np.full(len(a), u), np.sqrt(r * r - u * u) * np.cos(a), np.sqrt(r * r - u * u) * np.sin(a)], -1) for u in X]); b.siec(P[::-1], ZEBRO_C, True)
+def zebra(b, det, n, duza=True):
+    """Lamele chłodzenia w tylnym wycinku 125…235°: grube, gęste, zaokrąglone po bokach, na granatowym rdzeniu tuż pod nimi. Dwie mosiężne listwy spinają je
+    wzdłuż, więc tył czyta się jako chłodnica, a nie jako otwarta paszcza."""
+    kx = {2: 6, 1: 4, 0: 2}[det]; x = np.linspace(-.52, .52, kx + 1); r = .985 if det else 1.035
+    a = np.linspace(121, 239, {2: 9, 1: 6, 0: 4}[det]) * G; X = np.linspace(-.548, .548, {2: 5, 1: 3, 0: 3}[det]); P = np.stack([np.stack([np.full(len(a), u), np.sqrt(r * r - u * u) * np.cos(a), np.sqrt(r * r - u * u) * np.sin(a)], -1) for u in X]); b.siec(P[::-1], KLIN_J if det else ZEBRO_D, True)
     if det == 0: return
+    h = 55 * G / (n - 1) * 1.08                                                # lamela zajmuje nieco ponad połowę podziałki
     for i in range(n):
-        s = (125 + 110 * i / (n - 1)) * G; t = A(0, -np.sin(s), np.cos(s)); u = A(0, np.cos(s), np.sin(s)); h = .024; r1 = 1.10 - .060 * np.abs(x / .52) ** 3; w = np.sqrt(np.maximum(r1 ** 2 - x ** 2, 0)); d = np.sqrt(.93 ** 2 - x ** 2); X = np.column_stack([x, 0 * x, 0 * x])
-        kol = [X + u * d[:, None] - t * h * 1.5, X + u * w[:, None] - t * h, X + u * w[:, None] + t * h, X + u * d[:, None] + t * h * 1.5]; P = np.stack(kol, 1); c = np.cross(P[1, 1] - P[0, 1], P[0, 2] - P[0, 1]); P = P if np.dot(c, u) > 0 else P[::-1]
+        s = (125 + 110 * i / (n - 1)) * G; t = A(0, -np.sin(s), np.cos(s)); u = A(0, np.cos(s), np.sin(s)); r1 = 1.10 - .1 * h * h - .060 * np.abs(x / .52) ** 3; w = np.sqrt(np.maximum(r1 ** 2 - x ** 2, 0)); d = np.sqrt((r - .004) ** 2 - x ** 2); X = np.column_stack([x, 0 * x, 0 * x])
+        kol = [X + u * d[:, None] - t * h * 1.05, X + u * w[:, None] - t * h * .46, X + u * w[:, None] + t * h * .46, X + u * d[:, None] + t * h * 1.05]; P = np.stack(kol, 1); c = np.cross(P[1, 1] - P[0, 1], P[0, 2] - P[0, 1]); P = P if np.dot(c, u) > 0 else P[::-1]
         b.siec(P, np.array([ZEBRO_C, ZEBRO_J, ZEBRO_C])[None].repeat(kx, 0)); [b.wielokat(e if np.dot(np.cross(e[1] - e[0], e[2] - e[1]), z) > 0 else e[::-1], ZEBRO_C) for e, z in ((P[0], P[0].mean(0) * A(1, 0, 0)), (P[-1], P[-1].mean(0) * A(1, 0, 0)))]
+    if det < 2 and not duza: return
+    a = np.linspace(121.5, 238.5, 13 if duza else 9) * G if det > 1 else np.linspace(121.5, 238.5, 7) * G
+    for x0 in (-.235, .235): q = lambda r_, dx: np.stack([np.full(len(a), x0 + dx), np.sqrt(r_ * r_ - x0 * x0) * np.cos(a), np.sqrt(r_ * r_ - x0 * x0) * np.sin(a)], -1); P = np.stack([q(1.0, -.028), q(1.099, -.018), q(1.099, .018), q(1.0, .028)] if det > 1 else [q(1.099, -.022), q(1.099, .022)], 1); c = np.cross(P[1, -2] - P[0, -2], P[0, -1] - P[0, -2]) if det < 2 else np.cross(P[1, 1] - P[0, 1], P[0, 2] - P[0, 1]); P = P if np.dot(c, P[0, 1]) > 0 else P[::-1]; b.siec(P, MOSIADZ)
 
 
 def bryla(b, rozmiar, det):
@@ -121,13 +125,15 @@ def bryla(b, rozmiar, det):
         f0, f1 = i * k, (i + 1) * k; d = .013 if pelny else 0; ile = (dz_a if i % 2 else dz_b) if pelny else 1; tony = (PANCERZ, PANCERZ, PANCERZ_J, PANCERZ_C)
         c = np.linspace(0, 1, ile + 1) + (np.array([0, *([.040 if i % 4 < 2 else -.045] * (ile - 1)), 0]) if ile > 1 else 0)
         for j in range(ile):
-            nt = max(1, round({'wielka': 14, 'srednia': 10, 'mala': 5}[rozmiar] * (c[j + 1] - c[j]))) if pelny else (6 if duza else 5 if rozmiar == 'srednia' else 3 if rozmiar == 'mala' else 4 if det > 1 else 2); nf = (3 if gest > .6 else 2) if pelny else (2 if duza or det > 1 and dz else 1)
+            nt = max(1, round({'wielka': 17, 'srednia': 10, 'mala': 5}[rozmiar] * (c[j + 1] - c[j]))) if pelny else (6 if duza else 5 if rozmiar == 'srednia' else 3 if rozmiar == 'mala' else 4 if det > 1 else 2); nf = (4 if duza else 3 if gest > .6 else 2) if pelny else (2 if duza or det > 1 and dz else 1)
             s = .006 if pelny else 0; plat(b, f0 + d, f1 - d, c[j] + (s if j else .012 if pelny else 0), c[j + 1] - (s if j < ile - 1 else .012 if pelny else 0), 1.0, .957, tony[(i * 3 + j * 5) % 4] if not dz else tony[2 * (i % 2)] if det > 1 else PANCERZ_C, nt, nf, faza=.010, boki=pelny)
-            if duza and pelny and (i + j) % 2 == 0: rysa(b, f0, f1, c[j], c[j + 1], j % 3)
-        if det > 1 or not dz and (duza or i % 2) or dz and i % 2: szew(b, f0, .957 if pelny else .99, 1.020 if det > 1 else 1.010, .040 if det > 1 else .034, MOSIADZ, {'wielka': 12, 'srednia': 9, 'mala': 4, 'dzialko': 4}[rozmiar] if det > 1 else (6 if duza else 4 if rozmiar == 'srednia' else 3 if not dz else 2), czapka=det > 1 and duza)
-    n = {'wielka': 28, 'srednia': 20, 'mala': 12, 'dzialko': 8}[rozmiar] if det > 1 else (12 if duza else 8 if not dz else 5)
+            if det == 1 and not dz and rozmiar != 'mala':                      # poziom średni: szczeliny między płytami jako ciemne paski
+                for u in (.27, .52, .76) if i % 2 else (.36, .66): rysa(b, f0, f1, u - .01, u + .01, 0, 2 if duza else 1, .010 if duza else .013, 1.005)
+            if duza and pelny and (i + j) % 2 == 0: rysa(b, f0, f1, c[j], c[j + 1], j % 3, nf)
+        if det > 1 or not dz and (duza or i % 2) or dz and i % 2: szew(b, f0, .957 if pelny else .99, 1.020 if det > 1 else 1.010, .040 if det > 1 else .034, MOSIADZ, {'wielka': 15, 'srednia': 9, 'mala': 4, 'dzialko': 4}[rozmiar] if det > 1 else (6 if duza else 4 if rozmiar == 'srednia' else 3 if not dz else 2), czapka=det > 1 and duza)
+    n = {'wielka': 32, 'srednia': 20, 'mala': 11, 'dzialko': 8}[rozmiar] if det > 1 else (12 if duza else 8 if not dz else 5)
     ramka(b, PRZOD, .96, 1.026, .034, MOSIADZ, n, th_przod, -1); ramka(b, TYL, .94, 1.030, .036, MOSIADZ, n if det > 1 else (12 if duza else 8), th_tyl, 1) if det > 1 or duza else None
-    klin(b, det if not dz or det < 2 else 1); zebra(b, det if not dz else det - 1, lameli if det > 1 or duza else max(4, lameli - 3))
+    klin(b, det if not dz or det < 2 else 1); zebra(b, det if not dz else det - 1, lameli if det > 1 or duza else max(4, lameli - 3), duza or rozmiar == 'srednia')
     if dz: return
     # pokrywy serwisowe na bocznych i górnych płytach
     for i in range(plyt):

@@ -45,6 +45,13 @@ def mur(det, arg): return dict(rzeczy=wieza('mur', det) + [('konsola-mur', lambd
 def molo(det, arg): return dict(rzeczy=wieza('molo', det), ujecia={'molo': ((-700, 1300, -500), (0, 0, -930), 42), 'molo-tyl': ((700, -1100, -1400), (0, 0, -930), 42)})
 
 
+def dookola(det, arg):
+    """Wielka kula z dwunastu stron: z żadnej nie może wyglądać jak oko, twarz ani ptak. Druga klatka to samo z daleka (ok. 60 px na kulę)."""
+    r = []; k = [(-a, e) for e, L in ((0, range(0, 360, 60)), (18, range(30, 390, 60))) for a in L]
+    for i, (al, ep) in enumerate(k): M = przesun((i % 6) * 1450, 0, -(i // 6) * 1450); r += [('kula-wielka', lambda: K.kula('wielka', det), M @ gora(al, ep)), ('jarzmo-wielkie', lambda: K.jarzmo('wielka', det), M @ gora(al, 0))]
+    return dict(rzeczy=r, ujecia={'dookola': ((3625, 21000, 1500), (3625, 0, -700), 8.6, .36, 1800), 'dookola-male': ((3625, 21000, 1500), (3625, 0, -700), 8.6, .36, 520)})
+
+
 # ── Kawałek ringu z układu gry: kadłub, pokład, mur, wieże ──
 def _uklad():
     """Miejsca wież i elementów muru: `wieze21.json` obok umowy (ten sam układ co w `src/game/ringStocznia/wieze21.js`)."""
@@ -87,4 +94,4 @@ def sciana(det, arg):
     return dict(rzeczy=odcinek(det, 108400, 121000), ujecia={'mur-od-kosmosu': ((-4200, 13800, 1300), (600, 7800, -2100), 40), 'mur-z-bliska': ((3300, 8300, -900), (1700, 5900, -1700), 45), 'mur-lico': ((3000, 9500, -1900), (2900, 5900, -2300), 45), 'mur-spod': ((-1500, 11500, -7200), (1500, 6800, -2900), 45), 'mur-kanal': ((-9200, 60, 1500), (0, 3300, -900), 45), 'mur-z-gory': ((-4000, 3000, 8500), (600, 7600, -1500), 50), 'mur-skos': ((1800, 10500, -300), (-1400, 9000, -2000), 45)})
 
 
-SCENY = dict(kule=kule, rog=rog, mur=mur, molo=molo, sciana=sciana)
+SCENY = dict(kule=kule, dookola=dookola, rog=rog, mur=mur, molo=molo, sciana=sciana)

@@ -17,8 +17,9 @@ NOWE = [
     ('PANCERZ_D', (.40, .355, .285), .11),       # działko z daleka: pancerz, żebra i klin razem
     ('KLIN', (.030, .050, .098), .11),           # granat klina
     ('KLIN_J', (.062, .092, .155), .11),         # granat jaśniejszy: ścięte krawędzie, płyciny
-    ('ZEBRO_C', (.036, .040, .048), .11),        # lamele chłodzenia
-    ('ZEBRO_J', (.21, .150, .075), .11),        # ich krawędzie: przygaszony brąz
+    ('ZEBRO_C', (.058, .066, .080), .11),        # lamele chłodzenia
+    ('ZEBRO_J', (.165, .125, .078), .11),        # ich krawędzie: przygaszony brąz
+    ('ZEBRO_D', (.105, .085, .062), .11),        # chłodnica z daleka: lamele, ich krawędzie i rdzeń razem
     ('SPOINA', (.050, .047, .044), .11),         # dno szczelin między płytami
     ('SZCZELINA', (.105, .43, 1.0), 1.0),         # światło lasera w klinie
     ('SZCZELINA_C', (.030, .110, .300), .61),    # jego odblask na ściankach szczeliny
@@ -39,7 +40,7 @@ NOWE = [
     ('ZLOBEK_D', (.43, .378, .302), .035),        # rowek żłobkowania na poziomie średnim
     ('OPASKA_D', (.62, .36, .15), .61),          # opaska z oknami: światło i granat razem
     ('KAD_M', (.25, .285, .32), .035), ('KAD_R', (.36, .39, .42), .035), ('KAD_S', (.046, .061, .082), .035),      # kadłub ringu na renderach (`BARWY_STOCZNI`)
-    ('RURY_D', (.46, .310, .150), .035), ('MASZYNY_D', (.165, .152, .142), .035), ('MASZYNA_D', (.095, .105, .126), .035), ('SPOD_D', (.158, .158, .166), .035),      # mur z daleka: rury i maszyny razem
+    ('RURY_D', (.46, .310, .150), .035), ('MASZYNY_D', (.165, .152, .142), .035), ('MASZYNA_D', (.095, .105, .126), .035), ('SPOD_D', (.085, .098, .124), .035), ('STAL_D', (.190, .195, .205), .035),      # mur z daleka: rury i maszyny razem
     ('TRZON_D', (.53, .468, .375), .035), ('KORONA_T', (.52, .440, .340), .035),
 ]
 if barwy.BARWY[-1][0] != NOWE[-1][0]: barwy.BARWY.extend(NOWE)
