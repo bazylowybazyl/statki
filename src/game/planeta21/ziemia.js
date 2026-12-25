@@ -1,5 +1,6 @@
 // Pole Ziemi do lotu, obrazu i fizyki.
-import { przygotujPole } from './pole.js';
+import { AMPLITUDY, przygotujPole } from './pole.js';
+import { rozpakujRzezbe } from './rzezbaPomiaru.js';
 import { dopasujZiemie, R_ZIEMI, siatkaZiemi } from './ziemiaDane.js';
 
 /** Wszystko, od czego zależą shadery Ziemi: wymiary, cechy i profil, bez danych. */
@@ -14,7 +15,11 @@ export const opisZiemi = (gryz = 0, chmuryGlobu = true) => ({ w: 2048, h: 1024, 
     kamienie: { bazalt: [[0.062, 0.058, 0.054], [0.2, 0.186, 0.168]], piaskowiec: [[0.1, 0.086, 0.07], [0.33, 0.287, 0.232]], glaz: [[0.082, 0.073, 0.063], [0.29, 0.256, 0.212]] },
     niebo: { zenit: [0.026, 0.092, 0.25], horyzont: [0.47, 0.6, 0.76], zachod: [0.93, 0.42, 0.2] } } });
 
-export function poleZiemi(bufor, { gryz = 0 } = {}) {
+// Kształty od 10 km wzwyż są w drobnym pomiarze (`earth_rzezba.bin`), więc dwie największe oktawy szumu milkną, jak na Marsie.
+export const AMPLITUDY_ZIEMI = AMPLITUDY.map((a, i) => a * ([0, 0.05, 0.4][i] ?? 1));
+
+/** `drobny` — rozpakowany `earth_rzezba.bin`: prawdziwe góry co 4,9 km w siatce, świetle i fizyce. Bez niego zostaje siatka 20 km. */
+export function poleZiemi(bufor, { gryz = 0, drobny = null } = {}) {
   const d = siatkaZiemi(bufor);
   const p = przygotujPole(d, R_ZIEMI, 21);
   p.zliczenia = dopasujZiemie(p, d.extra);
@@ -22,6 +27,7 @@ export function poleZiemi(bufor, { gryz = 0 } = {}) {
   for (let j = 2; j < p.rzeki.length; j += 4) p.rzeki[j] = 0;
   const { graniePomiaru, profil } = opisZiemi(gryz);
   Object.assign(p, { graniePomiaru, profil, gryz });
+  if (drobny) Object.assign(p, { rzezba: rozpakujRzezbe(drobny).rzezba, jeziora: new Uint16Array(p.w * p.h), amplitudy: AMPLITUDY_ZIEMI });
   p.zabudowa = d.extra.zabudowa.slice();
   p.dawne = d.extra.dawne.slice();
   return p;
