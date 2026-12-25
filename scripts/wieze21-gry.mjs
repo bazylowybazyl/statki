@@ -27,6 +27,14 @@ const DL = { gzyms: 946, 'pas-szeroki': 946, 'pas-waski': 946, rama: 1350, slup:
 const ZASIEG = { 'baszta-rog': 150, 'baszta-mur': 100, 'baszta-molo': 60, konsola: 130, jarzmo: 60, 'kula-wielka': 95, 'kula-srednia': 55, 'kula-mala': 30, dzialko: 20, pas: 110, rama: 130, slup: 90, spod: 110, gzyms: 26 };
 /** Lampa oświetla otoczenie mocniej, niż sama wygląda na ekranie, więc w wypieku ma większą moc. */
 const MOC_LAMP = { baszta: 2.6, konsola: 3, jarzmo: 2.4, kula: 2, dzialko: 2, pas: 2.6, rama: 3, slup: 2.6, spod: 3.4, gzyms: 2 };
+/** Poświata: [najwięcej, zasięg [m]]. Listwa leży w płaszczyźnie kamienia i sama go nie oświetla, a ściana ma wierzchołki dopiero na rogach, więc światło rozchodzące się
+ *  wokół lamp liczy się z odległości i powierzchni lampy. Dzięki temu w nocy widać kamień, a nie same kreski. */
+const POSWIATA = { baszta: [.24, 190], konsola: [.12, 120], rama: [.30, 200], slup: [.28, 160], pas: [.17, 120], spod: [.15, 140], gzyms: [.12, 40] }, LAMPA_M2 = 3500;
+function poswiata(w, z, cale, [naj, D]) {
+  const T = []; for (let t = 0; t < cale.n / 3; t++) { const c = t * 12, P = cale.p.subarray(t * 9, t * 9 + 9); if (cale.kol[c + 3] <= SWIECI || niebieska(cale, t * 3)) continue; const u = [3, 4, 5].map((j) => P[j] - P[j - 3]), v = [6, 7, 8].map((j) => P[j] - P[j - 6]), pole = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; if (pole < 40) continue; for (const q of [.17, .5, .83]) T.push([0, 1, 2].map((k) => { const d = [P[k], P[k + 3], P[k + 6]], dl = [Math.hypot(...u), Math.hypot(...v)]; return dl[0] > dl[1] ? d[0] + (d[1] - d[0]) * q : d[0] + (d[2] - d[0]) * q; }).concat(pole / 3)); }
+  const pam = new Map(); for (let i = 0; i < w.n; i++) { const X = [0, 1, 2].map((k) => w.p[i * 3 + k]), N = [0, 1, 2].map((k) => w.nor[i * 3 + k]), kl = X.map(Math.round).join() + N.map((v) => Math.round(v * 3)).join(); let l = pam.get(kl); if (l === undefined) { let s = 0; for (const [x, y, h, m] of T) { const a = x - X[0], b = y - X[1], c = h - X[2], d = Math.sqrt(a * a + b * b + c * c); if (d < 5 * D) s += m * Math.exp(-d / D) * (.35 + .65 * Math.max(0, (a * N[0] + b * N[1] + c * N[2]) / Math.max(d, 1))); } pam.set(kl, l = naj * (1 - Math.exp(-s / LAMPA_M2))); } z.luna[i] += l; }
+  return z;
+}
 /** Moduły stojące w rzędzie: przy końcu świecą i zasłaniają też bryły sąsiada. */
 const W_RZEDZIE = new Set(['gzyms', 'pas-szeroki', 'pas-waski', 'spod-szeroki', 'spod-waski']);
 const wez = (T, id) => T[id] ?? T[id.split('-')[0]];
@@ -62,8 +70,8 @@ export function buduj(id) {
   const dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, prostokat: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
   const w0 = W.poziom0; let cale = [W.linie0, W.swiatlo0, W.oslona0].filter(Boolean).reduce(polacz, w0); if (W_RZEDZIE.has(rodzaj)) cale = polacz(polacz(cale, sasiad(cale, DL[rodzaj])), sasiad(cale, -DL[rodzaj]));
   /** Kula: łuna klina od samej szczeliny, reszty od samych lampek. */
-  const kulisty = (w, c) => { const z = zmiekcz(wypiek(w, lampy(c, moc, 0), zas, KIER, 3)), n = zmiekcz(wypiek(w, lampy(c, 0, 1.6), zas * 1.6, KIER, 2)); for (let i = 0; i < w.n; i++) { const x = w.p[i * 3], y = w.p[i * 3 + 1], h = w.p[i * 3 + 2], d = Math.sqrt(x * x + y * y + h * h) / R; if (y > .65 * R) z.luna[i] = n.luna[i]; if (d > .994 && d < 1.004) z.ao[i] = Math.max(z.ao[i], .9); } return z; };      // wierzch płyty: cień szwu zostaje na jego krawędzi, inaczej płyty wyglądają jak poduszki
-  const z0 = R ? kulisty(w0, cale) : zmiekcz(wypiek(w0, lampy(cale, moc, 0), zas, KIER, 3));
+  const kulisty = (w, c) => { const z = zmiekcz(wypiek(w, lampy(c, moc, 0), zas, KIER, 3)), n = zmiekcz(wypiek(w, lampy(c, 0, 1.6), zas * 1.6, KIER, 2)); for (let i = 0; i < w.n; i++) { const x = w.p[i * 3], y = w.p[i * 3 + 1], h = w.p[i * 3 + 2], d = Math.sqrt(x * x + y * y + h * h) / R; if (y > .65 * R) z.luna[i] = n.luna[i]; else z.luna[i] += .06; if (d > .994 && d < 1.004) z.ao[i] = Math.max(z.ao[i], .9); } return z; };      // wierzch płyty: cień szwu zostaje na jego krawędzi, inaczej płyty wyglądają jak poduszki
+  const z0 = R ? kulisty(w0, cale) : zmiekcz(wypiek(w0, lampy(cale, moc, 0), zas, KIER, 3)); if (wez(POSWIATA, rodzaj)) poswiata(w0, z0, cale, wez(POSWIATA, rodzaj));
   wpis.poziomy.push({ plik, ...dodaj('poziom0', naloz(w0, z0)), nr: 0 });
   for (const i of [1, 2]) if (W['poziom' + i]) { const w = W['poziom' + i], z = przenies(w, w0, z0, i === 1 ? Math.max(12, zas / 3) : Math.max(24, zas * .8)); if (R) for (let j = 0; j < w.n; j++) z.ao[j] = w.kol[j * 4] > .2 ? .93 : .7;      // wierzchołki prostszej kuli leżą na szwach pełnej, w ich cieniu
     else if (i === 2) srednie(w, z);

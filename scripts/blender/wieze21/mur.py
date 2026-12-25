@@ -65,7 +65,7 @@ def pas(waski, odm, det):
         b.pudlo(x - 36, x + 36, 188, 234, -1392, -1160, PORCELANA_J, 'g-', 0 if det < 2 else 8); listwa(b, x - 13, x + 13, 235.2, -1276, 150, LAMPA if det > 1 else OKNO_W)
         if det < 2: b.pudlo(x - 40, x + 40, 188, 206, -2230, -1560, MASZYNA_J, 'g-'); continue
         tarcza(b, [(x - 18, -1356), (x + 18, -1356), (x + 18, -1196), (x - 18, -1196)], 233, 234.6, MOSIADZ)
-        for z, h, m in ((-1500, 62, MOSIADZ), (-1620, 88, MASZYNA_J), (-1780, 120, MASZYNA_J), (-1920, 50, MOSIADZ), (-2085, 150, MASZYNA_J), (-2250, 70, MOSIADZ), (-2360, 56, MASZYNA_J)): b.pudlo(x - 40, x + 40, 188, 204 if m != MOSIADZ else 212, z - h / 2, z + h / 2, m, 'g- z-')
+        for z, h, m in ((-1500, 62, MOSIADZ), (-1620, 88, MASZYNA_J), (-1780, 120, MASZYNA_J), (-1920, 50, MOSIADZ), (-2085, 150, MASZYNA_J), (-2250, 70, MOSIADZ), (-2360, 56, MASZYNA_J)): b.pudlo(x - 40, x + 40, 188, 204, z - h / 2, z + h / 2, m, 'g- z-') if m != MOSIADZ else [b.pudlo(x - 44, x + 44, 188, 207, z + dz - 5, z + dz + 5, m, 'g- z-') for dz in ((-h * .3, h * .3) if h > 55 else (0,))]
         for z in (-1780, -2085): listwa(b, x - 24, x + 24, 205, z + 30, 6, LAMPA); [listwa(b, x - 28, x + 28, 205, z - 8 - 16 * j, 6, GRAFIT) for j in range(2)]
         b.prety([(x + s * w, 120, z) for z in (-1500, -2060)], [(x + s * (w + 40), 120, z) for z in (-1500, -2060)], 46, 60, MASZYNA_J, gora=(0, 1, 0))
     # pole między pilastrami: odmiana 0 szafy z żaluzjami, odmiana 1 zbiorniki i chłodnice
