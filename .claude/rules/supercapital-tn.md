@@ -2,6 +2,7 @@
 paths:
   - "scripts/blender/supercapital_tn/**"
   - "scripts/blender/supercapital_tn_oko/**"
+  - "scripts/blender/augusta_tn/**"
   - "scripts/blender/pancernik_tn/**"
   - "scripts/blender/niszczyciel_tn/**"
   - "scripts/blender/fregata_tn/**"
@@ -22,6 +23,9 @@ paths:
 - Nowy superkapitał TN powstał od zera (użytkownik 2026-12-21: „stary flagowiec jest do kitu”; kierunek: „sportowy, seksi, opływowy”,
   „skrzydła jako dziób”). Jest nim „ptak”, nazwa „Aquila” jest robocza; do gry wszedł na „okej pokaz w grze” (2026-12-22), ocena w grze
   czeka. Drugą, sportową propozycję użytkownik przeznaczył na jacht turystyczny (`scripts/blender/supercapital_tn_sport/`).
+- KLASA CAPITAL, NIE SUPERKAPITAŁ (użytkownik 2026-12-25): Aquila „wygląda na coś pomiędzy pancernikiem a supercapitalem - Capital”.
+  Superkapitałem jest okręt trzy razy dłuższy, z dużo większą liczbą broni, w stylu Aquili: § „Superkapitał (Augusta)”. Klucz `supercapital-tn`
+  i klasa w danych gry zostają przy Aquili, dopóki nowy okręt nie wejdzie do gry.
 - Trzecia propozycja („oko”, nazwa robocza „Argus”; użytkownik 2026-12-22: „nie ptaka - jestem ciekaw co wymyślisz”) jest samym modelem,
   bez eksportu do gry: `scripts/blender/supercapital_tn_oko/`. Linie w `oko_linie.py` (szyny co przekrój x), części: `powieki` (pancerz,
   ściany oka, dno, zadziory), `teczowka` (reaktor, mostek), `wnetrze` (pokład startowy, przewody), `rufa`, `bron`, `detal`. Warsztat, kule
@@ -38,6 +42,19 @@ paths:
 - W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel flot (G). Przełącznik jest tymczasowy: czeka na
   ocenę „ptaka” i docelowy sposób zmiany okrętu (reguła `superbronie-gry`).
 - Superlasera nie ma (superlasery tylko u Marsa). Kształty okrętu są opływowe: bez nóg i wsporników na zewnątrz.
+
+## Superkapitał („Augusta”, nazwa robocza)
+
+- Sam model, ocena czeka, do gry na słowo użytkownika. `scripts/blender/augusta_tn/` (moduły `au_*`, linie w `au_linie.py`), podgląd
+  `scena.py -- widoki=dziob,gora` (same masy: `tylko=bryla`), porównanie z Aquilą `porownanie.py`, plansza `plansza.py`, wyniki
+  `.tmp/blender/augusta-tn/`. 5,3 km długości, 146 stanowisk broni. Warsztat, kule laserowe i silniki bierze z `supercapital_tn`,
+  fregaty w dokach z `fregata_tn`.
+- UKŁAD: trzy kadłuby. Środkowa lanca z cytadelą i wielkimi kulami, po bokach dwa kadłuby jak u Aquili (ostrza, bark, talia, biodro),
+  między nimi doliny dwóch reaktorów pod żebrami, dalej ku rufie doki eskorty pod pancernymi mostami.
+- SKALĘ ROBIĄ OKNA: płyty są dwa razy większe niż na Aquili, a okna, włazy i światła tej samej wielkości co u niej (`au_warsztat.py`).
+  Osprzęt płyt jest płaski, więc na dużej wygiętej płycie musi zostać mały, inaczej zapada się w nią jasną plamą.
+- Każdy kadłub ma dwie nakładające się skorupy. Krawędź wyższej (mosiądz, pod nią granatowa wstęga) biegnie jedną linią od ostrzy po silniki.
+- DZIÓB TO DZIÓB OKRĘTU: ciemny wizjer i cały złoty czub robiły z lancy głowę ptaka, dlatego ich nie ma.
 
 ## Model
 
