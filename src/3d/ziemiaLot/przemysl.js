@@ -153,10 +153,11 @@ export function przemysl(T, D, t) {
   }
 
   /**
-   * Ruiny metropolii: śródmieście, dzielnice z własnym kierunkiem ulic, arterie i obwodnice, przerwy i wypalone kwartały. Zwraca { maska, blok, ulice, jasno, gestosc }.
+   * Ruiny metropolii: śródmieście, dzielnice z własnym kierunkiem ulic, arterie i obwodnice, przerwy i wypalone kwartały. Co siódmą dzielnicę
+   * rozebrali Żniwiarze: goła ziemia w równych pasach. Zwraca { maska, blok, ulice, jasno, gestosc, pokos, pasy }.
    */
   function metropolia(m, kto, piksel, szum, zjezdne) {
-    const maska = float(0).toVar(), blok = float(0.45).toVar(), ulice = float(0).toVar(), jasno = float(0).toVar(), gestosc = float(0).toVar();
+    const maska = float(0).toVar(), blok = float(0.45).toVar(), ulice = float(0).toVar(), jasno = float(0).toVar(), gestosc = float(0).toVar(), pokos = float(0).toVar(), pasy = float(0).toVar();
     If(max(kto.x, kto.y).greaterThan(0.5), () => {
       const o = obiekt(m, kto.x, kto.y, 0);
       If(o.u.lessThan(1.25), () => {
@@ -181,14 +182,17 @@ export function przemysl(T, D, t) {
         const obw = min(abs(d.sub(o.r.mul(0.17)).add(szum.x.mul(5000))), abs(d.sub(o.r.mul(0.4)).add(szum.x.mul(9000)))).toVar(), arterie = max(max(linia(prom, 420).mul(smoothstep(0.75, 1.15, u).oneMinus()), linia(obw, 380)), linia(zjezdne, 450)).toVar();
         const gestD = mix(0.55, mix(0.1, 1, los.y), widacD).mul(step(0.2, mix(1, los3, widacD))).toVar();
         const zyje = smoothstep(0.72, 1.02, u).oneMinus().toVar(), postrzep = smoothstep(0.32, 0.6, losK.add(zyje.mul(0.75)).add(szum.y.mul(0.35)).sub(0.12)).toVar();
-        maska.assign(zyje.mul(postrzep)); gestosc.assign(clamp(gestD.mul(zyje).add(srodek.mul(0.9)), 0, 1)); blok.assign(mix(losK, los3, 0.35));
-        ulice.assign(max(arterie.mul(smoothstep(0.9, 1.2, u).oneMinus()), max(granica.mul(0.22), uliczki.mul(gestosc.mul(0.55).add(0.12))).mul(zyje)));
+        // Pokos: pas ma 260 m, z orbity widać dopiero złożone po kilka. Ostatnie rzędy przy brzegu dzielnicy jeszcze stoją.
+        const rozebrane = step(0.2, los3).mul(step(los3, 0.32)).mul(smoothstep(0.05, 0.09, sqrt(b2).sub(sqrt(b1)))).mul(widacD).toVar(), tasma = kw.x.div(1040).toVar();
+        pokos.assign(rozebrane.mul(zyje)); pasy.assign(abs(fract(tasma).sub(0.5)).mul(4).sub(1).mul(0.6).add(los2(vec2(floor(tasma), los.x)).sub(0.5).mul(0.8)).mul(wchodzi(1040, piksel)));
+        maska.assign(zyje.mul(postrzep).mul(odw(rozebrane.mul(0.9)))); gestosc.assign(clamp(gestD.mul(zyje).add(srodek.mul(0.9)), 0, 1)); blok.assign(mix(losK, los3, 0.35));
+        ulice.assign(max(arterie.mul(smoothstep(0.9, 1.2, u).oneMinus()), max(granica.mul(0.22), uliczki.mul(gestosc.mul(0.55).add(0.12))).mul(zyje)).mul(odw(rozebrane.mul(0.7))));
         // Światło: śródmieście, arterie i co któryś kwartał, reszta miasta jest ciemna.
         const prog = odw(gestosc.mul(0.72)).toVar(), kwartal = smoothstep(prog, prog.add(0.3), losK).mul(mix(0.3, los2(floor(uk).add(vec2(5.1, 2.7))), wchodzi(1100, piksel)).mul(0.62).add(0.06)).add(0.012).toVar();
         jasno.assign(maska.mul(kwartal).mul(gestosc.mul(0.9).add(0.1)).add(ulice.mul(gestosc.mul(0.42).add(0.12)).mul(zyje.mul(0.8).add(0.2))).add(srodek.mul(srodek).mul(maska).mul(0.3)));
       });
     });
-    return { maska, blok, ulice, jasno, gestosc };
+    return { maska, blok, ulice, jasno, gestosc, pokos, pasy };
   }
   return { linie, kopalnia, metropolia };
 }

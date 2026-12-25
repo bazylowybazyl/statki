@@ -161,7 +161,9 @@ export function regulyZiemi(T, D) {
     const stromo = length(g).toVar();
 
     // Ląd czy dawne dno: z samego pomiaru. Drobny szum na płyciźnie przy progu rozsypywał brzeg w koraliki.
-    const eBrzegu = baza.x.sub(DAWNE_MORZE).add(n22.mul(10)).add(n60.mul(8)).toVar();
+    const eBrzegu = baza.x.sub(DAWNE_MORZE).add(n22.mul(10)).add(n60.mul(8)).add(drobne.x.mul(3)).add(drobne.y.mul(1.4)).toVar();
+    // Na równinie kilka metrów różnicy to dziesiątki kilometrów, więc brzeg o stałej szerokości w metrach wysokości był tam rozmytą plamą.
+    const ostrosc = clamp(stokPomiaru.mul(piksel).mul(3).add(1), 1, 9).toVar();
 
     // ── Dawny ląd ──
     const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.16)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
@@ -198,7 +200,7 @@ export function regulyZiemi(T, D) {
     // Dawna linia brzegowa: jasny pas plaży.
     dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(eBrzegu.add(26)))).mul(0.5)));
     // Krzywa wysokości wybrzusza się nad stromym klifem. Okolica 10 km odróżnia taki brzeg płycizny od prawdziwego lądu.
-    const nadMorzem = smoothstep(-5, 13, eBrzegu).mul(smoothstep(-520, -200, okolica(1).sub(DAWNE_MORZE))).toVar(), barwa = mix(dno, lad, nadMorzem).toVar();
+    const nadMorzem = smoothstep(ostrosc.oneMinus().add(3), ostrosc.add(4), eBrzegu).mul(smoothstep(-520, -200, okolica(1).sub(DAWNE_MORZE))).toVar(), barwa = mix(dno, lad, nadMorzem).toVar();
     barwa.mulAssign(pustynia.mul(wydma.sub(0.35)).mul(piaski).mul(0.4).add(1));
 
     // Panew solna: ostry brzeg, płyty soli ze szczelinami, dawne linie wody nad brzegiem. Róż i pomarańcz solanki przy samej wodzie.
@@ -222,6 +224,8 @@ export function regulyZiemi(T, D) {
     const wolne = odw(lod).toVar();
     const gruz = mix(mix(P3('gruzCiemny'), P3('gruz'), smoothstep(0.15, 0.5, M.blok)), P3('gruzJasny'), smoothstep(0.62, 0.92, M.blok)).mul(odw(M.ulice.mul(0.3)));
     barwa.assign(mix(barwa, gruz.mul(0.76).add(barwa.mul(0.2)), miasto.mul(wolne).mul(M.gestosc.mul(0.4).add(0.45))));
+    // Pola Żniwiarzy: miasto znikło, została ubita ziemia w pasach po przejazdach.
+    barwa.assign(mix(barwa, mix(P3('gruzCiemny'), P3('korytoLadu'), 0.62).mul(M.pasy.mul(0.2).add(1)), M.pokos.mul(suchy).mul(wolne).mul(0.8)));
     barwa.assign(mix(barwa, mix(P3('odkrCiemna'), P3('odkrJasna'), smoothstep(-0.8, 0.7, K.jasno)).mul(ziarno.mul(0.12).add(1)), kop.mul(wolne).mul(0.88)));
     barwa.assign(mix(barwa, mix(P3('stawOchra'), P3('stawMiedz'), smoothstep(-0.1, 0.1, n60)), K.staw.mul(suchy).mul(0.8)));
     const linia = (odl, szer) => { const w = max(piksel.mul(0.8), szer).toVar(); return odw(smoothstep(w.mul(0.5), w.mul(1.4), odl)).mul(min(float(szer).div(w).mul(1.7), 1)).mul(suchy).mul(wolne).mul(odw(kop.mul(0.7))); };

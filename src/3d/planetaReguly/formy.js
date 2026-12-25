@@ -22,7 +22,7 @@ export function formy(T, D, t) {
     const q = m.uv.mul(vec2(w, h)).add(wygiecie.div(vec2(m.cosLat.mul(krok), krok))).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const wezel = k => { const l = D.losowe(vec3(k.x, k.y, 7.0)); return l.xy.sub(0.5).mul(0.62).add(0.5); };
     const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar(), blisko = float(1e3).toVar();
-    const prog = smoothstep(200, 9000, piksel).mul(13).add(7).toVar();                  // drobne ścieki tylko z bliska
+    const prog = smoothstep(200, 9000, piksel).mul(15).add(5).toVar();                  // drobne ścieki tylko z bliska
     sasiedzi((i, j) => {
       const k = c.add(vec2(i, j)).toVar(), dane = D.splyw(k.x, k.y).toVar(), ile = floor(dane.x.div(8)).toVar(), kier = dane.x.sub(ile.mul(8)).toVar();
       // Pole panwi mieszamy między środkami komórek.
