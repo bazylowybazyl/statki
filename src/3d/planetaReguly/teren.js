@@ -13,7 +13,9 @@ const TAU = Math.PI * 2, W = 2048 * RAZY, H = 1024 * RAZY;
 
 export function teren(T, D) {
   const { If, abs, atan, clamp, cos, dot, float, floor, fract, length, log2, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R;
-  const odbij = (a, i) => { const os = vec3(...OSIE[i]); return a.sub(os.mul(dot(a, os).mul(2))); };
+  // Tabela osobno przy każdym użyciu: wspólna staje się w WGSL zmienną, którą karta przepisuje w każdym obrocie pętli.
+  const osie = () => T.array(OSIE.slice(0, 8).map(o => vec3(...o)));
+  const odbij = (a, i) => { const os = typeof i === 'number' ? vec3(...OSIE[i]) : osie().element(i).toVar(); return a.sub(os.mul(dot(a, os).mul(2))); };
   /** Udział skali `l` [m] przy pikselu gruntu `piksel` [m]: gaśnie, zanim zejdzie do dwóch pikseli. */
   const wchodzi = (l, piksel) => (typeof l === 'number' ? smoothstep(l * 0.16, l * 0.5, piksel) : smoothstep(l.mul(0.16), l.mul(0.5), piksel)).oneMinus();
 
@@ -47,6 +49,18 @@ export function teren(T, D) {
     });
     return wynik;
   }
+
+  /**
+   * Te same działania dla kilku skal: `f(…wartości wiersza, numer)`. Na karcie jedna pętla po tabeli, bo każda skala to osobna kopia szumu w shaderze.
+   * Wiersz ma do czterech liczb, a numer osi (`i`) stoi zawsze na drugim miejscu.
+   */
+  function seria(wiersze, f) {
+    if (D.bezSerii) { wiersze.forEach((w, nr) => f(...[...w, 0, 0].slice(0, 4), float(nr))); return; }
+    const tab = T.array(wiersze.map(w => vec4(...[...w, 0, 0].slice(0, 4))));
+    T.Loop(wiersze.length, ({ i }) => { const w = tab.element(i).toVar(); f(w.x, T.int(w.y).toVar(), w.z, w.w, float(i).toVar()); });
+  }
+  /** Jedynka na pozycji `nr` w vec4. */
+  const naPozycji = nr => max(abs(vec4(0, 1, 2, 3).sub(nr)).oneMinus(), 0);
 
   /** `f(i, j)` dla dziewięciu komórek wokół punktu. Pętla na karcie, nie dziewięć kopii kodu: shader kompiluje się wtedy krócej. */
   function sasiedzi(f) {
@@ -85,7 +99,7 @@ export function teren(T, D) {
       const t = max(float(0.5).sub(dot(r, r)), 0).toVar(), w = t.mul(t).mul(t).toVar(), faza = dot(r, bok3).mul(2 * k).add(los.x.mul(TAU)).toVar();
       suma.addAssign(vec3(cos(faza).mul(w), sin(faza).mul(w), w));
     });
-    const c = suma.x.div(max(suma.z, 1e-7)).toVar(), s = suma.y.div(max(suma.z, 1e-7)).negate().mul(k / l).toVar();
+    const c = suma.x.div(max(suma.z, 1e-7)).toVar(), s = suma.y.div(max(suma.z, 1e-7)).negate().mul(float(k).div(l)).toVar();
     return vec3(c, s.mul(bok.x), s.mul(bok.y)).toVar();
   }
 
@@ -95,5 +109,5 @@ export function teren(T, D) {
     return vec4(n.xyz.mul(znak.mul(-6.2)).mul(T.step(0.0001, g)).mul(g.mul(0.6).add(0.4)), g.mul(g.mul(0.6).add(0.4)).mul(2).sub(0.75)).toVar();
   }
 
-  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, sasiedzi, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE };
 }

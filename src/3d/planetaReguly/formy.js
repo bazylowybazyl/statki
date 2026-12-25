@@ -56,7 +56,7 @@ export function formy(T, D, t) {
 
   /** Uskoki: proste progi o ostrej krawędzi, łagodnym grzbiecie i skończonej długości. `l` [m] odstęp, `wys` [m] wysokość progu, `ile` 0…1 udział. */
   function uskoki(m, P, l, i, wys, ile, os, piksel) {
-    const dh = float(0).toVar(), dg = vec3(0).toVar(), linia = float(0).toVar(), wPolu = l * 2, ostro = max(piksel.mul(0.7), 260).div(wPolu).toVar();
+    const dh = float(0).toVar(), dg = vec3(0).toVar(), linia = float(0).toVar(), wPolu = float(l).mul(2).toVar(), ostro = max(piksel.mul(0.7), 260).div(wPolu).toVar();
     naroza(odbij(P, i).div(l), (r, los) => {
       const jest = step(los.w, ile).toVar();
       // Kierunek trzyma się osi krainy z odchyłką do ±35°.
@@ -66,7 +66,7 @@ export function formy(T, D, t) {
       dh.addAssign(sig.sub(0.5).mul(2).mul(zanik).mul(okno)); dg.addAssign(kier.mul(sig.mul(sig.oneMinus()).mul(2).div(ostro).mul(okno).mul(zanik)));
       linia.assign(max(linia, exp(x.mul(x).mul(-0.6)).mul(min(okno.mul(3), 1))));
     });
-    return { h: dh.mul(wys), g: naStyczna(m, odbij(dg, i)).mul(wys / wPolu), linia };
+    return { h: dh.mul(wys), g: naStyczna(m, odbij(dg, i)).mul(float(wys).div(wPolu)), linia };
   }
 
   /** Stożki wulkaniczne z kraterem na szczycie. `l` [m] odstęp siatki, promień do 0,55 l. */
@@ -76,9 +76,9 @@ export function formy(T, D, t) {
       const jest = step(los.w, ile), ro = los.x.mul(0.2).add(0.09).toVar(), d = length(r).toVar(), u = d.div(ro).toVar();
       If(u.lessThan(1).and(jest.greaterThan(0.5)), () => {
         const stok = u.oneMinus().toVar(), brzegK = los.y.mul(0.12).add(0.16).toVar(), wK = smoothstep(brzegK.mul(0.6), brzegK, u).oneMinus().toVar();
-        const wys = ro.mul(l * 2 * 0.16).toVar();
+        const wys = ro.mul(float(l).mul(0.32)).toVar();
         dh.addAssign(stok.mul(stok.mul(0.5).add(0.5)).mul(wys).mul(wK.mul(0.55).oneMinus()));
-        const poch = mix(stok.add(0.5).negate(), 2.4, wK).mul(wys).div(ro.mul(l * 2));
+        const poch = mix(stok.add(0.5).negate(), 2.4, wK).mul(wys).div(ro.mul(float(l).mul(2)));
         dg.addAssign(r.div(max(d, 1e-4)).mul(poch)); maska.assign(max(maska, smoothstep(0, 0.12, stok))); krater.assign(max(krater, wK));
       });
     });
@@ -88,7 +88,7 @@ export function formy(T, D, t) {
   /** Wydmy podłużne: ostre grzbiety wzdłuż wiatru zachodniego, z rozwidleniami. `w` maska 0…1. */
   function wydmy(m, P, l, i, wys, piksel) {
     // Wzór ściśnięty wzdłuż równoleżnika: odległość od osi i wysokość nad równikiem zmieniają się tylko z szerokością.
-    const ro = max(length(P.xz), 1).toVar(), Q = vec3(ro.add(P.x.mul(0.11)), P.y, P.z.mul(0.11)), n = t.szum(Q, l, i), waga = wchodzi(l * 0.7, piksel).toVar();
+    const ro = max(length(P.xz), 1).toVar(), Q = vec3(ro.add(P.x.mul(0.11)), P.y, P.z.mul(0.11)), n = t.szum(Q, l, i), waga = wchodzi(float(l).mul(0.7), piksel).toVar();
     const c = 2.6, v = n.w.mul(c).toVar(), znak = step(0, v).mul(2).sub(1).toVar(), grzbiet = max(abs(v).oneMinus(), 0).toVar();
     const naP = vec3(n.x.mul(P.x.div(ro)).add(n.x.mul(0.11)), n.y, n.x.mul(P.z.div(ro)).add(n.z.mul(0.11)));
     const dg = naStyczna(m, naP).mul(znak.mul(-c)).mul(step(0.001, grzbiet)).mul(grzbiet.add(0.35)).toVar();
@@ -103,7 +103,7 @@ export function formy(T, D, t) {
       const s = D.losowe(vec3(c.x.add(i), c.y.add(j), ziarno)).toVar(), d = vec2(i, j).add(s.xy.mul(0.8).add(0.1)).sub(f).toVar(), dd = dot(d, d).toVar();
       If(dd.lessThan(b1), () => { b2.assign(b1); b1.assign(dd); los1.assign(s.z); }).Else(() => { b2.assign(min(b2, dd)); });
     });
-    const brzeg = sqrt(b2).sub(sqrt(b1)).toVar(), szer = max(piksel.mul(1.1 / l), 0.05), jest = wchodzi(l, piksel);
+    const brzeg = sqrt(b2).sub(sqrt(b1)).toVar(), szer = max(piksel.mul(1.1).div(l), 0.05), jest = wchodzi(float(l), piksel);
     return { szczelina: odw(smoothstep(szer.mul(0.4), szer.mul(1.5), brzeg)).mul(min(float(0.09).div(szer), 1)).mul(jest), plyta: mix(0.5, los1, jest) };
   }
   return { splyw, uskoki, stozki, wydmy, spekania };

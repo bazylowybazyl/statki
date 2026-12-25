@@ -84,10 +84,14 @@ export function regulyZiemi(T, D) {
     const naStyczna = n => vec2(dot(n.xyz, m.E), dot(n.xyz, m.N)), naDnie = smoothstep(-160, -40, h.sub(DAWNE_MORZE)).oneMinus().toVar();
 
     // Wielkie skale barwy. Każda jest przesunięta gradientem większej, więc plamy mają wiry i zatoki, a nie okrągłe brzegi.
-    const w520 = t.szum(m.P, 520000, 0), n520 = w520.w.toVar(), P1 = m.P.add(w520.xyz.mul(520000 * 26000)).toVar();
-    const w170 = t.szum(P1, 170000, 1), n170 = w170.w.toVar(), P2 = P1.add(w170.xyz.mul(170000 * 13000)).toVar();
-    const w60 = t.szum(P2, 60000, 2), n60 = w60.w.mul(wchodzi(60000, piksel)).toVar(), w22 = t.szum(P2.add(w60.xyz.mul(60000 * 4000)), 22000, 3), n22 = w22.w.mul(wchodzi(22000, piksel)).toVar();
-    const w7 = t.szum(m.P, 7400, 6), n7 = w7.w.mul(wchodzi(7400, piksel)).toVar();
+    // Skale: 520, 170, 60 i 22 km po kolei (trzecia liczba to przesunięcie następnych), na końcu 7,4 km z nieprzesuniętego punktu.
+    const [w520, w170, w60, w22, w7] = Array.from({ length: 5 }, () => vec4(0).toVar()), Pw0 = vec3(m.P).toVar();
+    t.seria([[520000, 0, 26000], [170000, 1, 13000], [60000, 2, 4000], [22000, 3, 0], [7400, 6, 0]], (l, i, dalej, _, nr) => {
+      const ostatnia = T.step(3.5, nr).toVar(), n = t.szum(mix(Pw0, m.P, ostatnia).toVar(), l, i), kto = t.naPozycji(nr).toVar();
+      Pw0.addAssign(n.xyz.mul(float(l).mul(dalej)));
+      [w520, w170, w60, w22].forEach((w, k) => w.addAssign(n.mul(kto['xyzw'[k]]))); w7.addAssign(n.mul(ostatnia));
+    });
+    const n520 = w520.w, n170 = w170.w, n60 = w60.w.mul(wchodzi(60000, piksel)).toVar(), n22 = w22.w.mul(wchodzi(22000, piksel)).toVar(), n7 = w7.w.mul(wchodzi(7400, piksel)).toVar();
     // Dolina czy grzbiet: wysokość względem okolicy 30 i 150 km, w miarze szorstkości. Stąd bierze się rysunek wnętrza lądów.
     const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(75)), -1.6, 1.6);
     const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
@@ -98,28 +102,28 @@ export function regulyZiemi(T, D) {
 
     // Żleby tylko na prawdziwych stokach. Na równinie kierunek stoku to przypadek i wychodziły z niego gwiazdki.
     const zleb = float(0).toVar(), drobne = vec4(0).toVar(), naStoku = smoothstep(0.007, 0.03, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).mul(smoothstep(0.03, 0.11, stokPomiaru).mul(0.75).add(0.7)).toVar();
-    [[9000, 4, 0.085], [4300, 5, 0.05]].forEach(([l, i, sila], nr) => {
-      const w = wchodzi(l * 0.45, piksel).mul(naStoku).toVar();
+    t.seria([[9000, 4, 0.085, 0.42], [4300, 5, 0.05, 0.28]], (l, i, sila, udzial) => {
+      const w = wchodzi(float(l).mul(0.45), piksel).mul(naStoku).toVar();
       If(w.greaterThan(0.01), () => {
-        const z = t.zleby(m, l, i, g), a = min(length(g), 0.3).mul(l * sila).mul(w).toVar();
-        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul([0.42, 0.28, 0.18][nr]));
+        const z = t.zleby(m, l, i, g), a = min(length(g), 0.3).mul(float(l).mul(sila)).mul(w).toVar();
+        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul(udzial));
       });
     });
     // Góry: sieć ostrych grani w trzech skalach. Wygina ją szum 7 km, żeby nie układała się w siatkę.
     const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).toVar(), gran = float(0).toVar();
     If(gorzysto.greaterThan(0.02), () => {
       const Pg = m.P.add(w7.xyz.mul(7400 * 700)).toVar();
-      [[7600, 1, 330], [3300, 3, 125], [1450, 5, 46]].forEach(([l, i, a], nr) => {
-        const w = wchodzi(l * 0.6, piksel).mul(gorzysto).toVar();
-        If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul([0.5, 0.3, 0.2][nr])); });
+      t.seria([[7600, 1, 330, 0.5], [3300, 3, 125, 0.3], [1450, 5, 46, 0.2]], (l, i, a, udzial) => {
+        const w = wchodzi(float(l).mul(0.6), piksel).mul(gorzysto).toVar();
+        If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul(udzial)); });
       });
     });
-    [[3860, 2, 210], [1690, 3, 62], [752, 4, 22], [334, 5, 8]].forEach(([l, i, a], nr) => {
-      const w = wchodzi(l, piksel).toVar();
+    t.seria([[3860, 2, 210, 95], [1690, 3, 62, 48], [752, 4, 22, 24], [334, 5, 8, 12]], (l, i, a, przyBrzegu, nr) => {
+      const w = wchodzi(float(l), piksel).toVar();
       If(w.greaterThan(0.01), () => {
-        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(0.7))).add(naBrzegu.mul([95, 48, 24, 12][nr]))).toVar();
+        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(0.7))).add(naBrzegu.mul(przyBrzegu))).toVar();
         h.addAssign(n.w.mul(sila)); g.addAssign(naStyczna(n).mul(sila));
-        drobne.assign(drobne.add(vec4(...[0, 1, 2, 3].map(k => k === nr ? n.w.mul(w) : float(0)))));
+        drobne.addAssign(t.naPozycji(nr).mul(n.w.mul(w)));
       });
     });
     const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
@@ -138,21 +142,23 @@ export function regulyZiemi(T, D) {
     const dnoWolne = naDnie.mul(odw(panew)).mul(rusza).mul(smoothstep(60, 420, h)).toVar();
     If(dnoWolne.mul(wchodzi(20000, piksel)).greaterThan(0.02), () => {
       const os = vec3(...OS_DNA), Pu = m.P.add(vec3(n60, n22.mul(0.4), n60.negate()).mul(6000)).toVar(), w = dnoWolne.mul(odw(rownina.mul(0.8))).toVar();
-      for (const [l, i, wys, ile] of [[64000, 1, 520, 0.62], [23000, 4, 210, 0.5]]) { const u = F.uskoki(m, Pu, l, i, wys, ile, os, piksel); doloz(u, w); uskok.assign(max(uskok, u.linia.mul(w))); }
+      t.seria([[64000, 1, 520, 0.62], [23000, 4, 210, 0.5]], (l, i, wys, ile) => { const u = F.uskoki(m, Pu, l, i, wys, ile, os, piksel); doloz(u, w); uskok.assign(max(uskok, u.linia.mul(w))); });
       const pole = smoothstep(0.08, 0.2, n170.add(n60.mul(0.5))).mul(w).toVar();
-      If(pole.greaterThan(0.02), () => { for (const [l, i, ile] of [[21000, 2, 0.2], [6500, 5, 0.1]]) { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); } });
+      If(pole.greaterThan(0.02), () => { t.seria([[21000, 2, 0.2], [6500, 5, 0.1]], (l, i, ile) => { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); }); });
     });
     // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna.
     piaski.assign(max(pustynia.mul(smoothstep(-0.05, 0.12, n170.mul(0.6).add(n60.mul(0.7)))), naDnie.mul(smoothstep(0.06, 0.2, n60.mul(0.75).sub(n170.mul(0.45)).add(n22.mul(0.22)).sub(0.06)))).mul(rowno).mul(smoothstep(30, 160, h)).mul(odw(panew)).mul(odw(wulkan)).mul(odw(koryto)).mul(odw(rownina.mul(0.7))));
     If(piaski.mul(wchodzi(3400, piksel)).greaterThan(0.02), () => {
       const Pw = m.P.add(w60.xyz.mul(60000 * 2600)).toVar();
-      const a = F.wydmy(m, Pw, 2700, 2, 150, piksel), b = F.wydmy(m, Pw, 1050, 4, 38, piksel); doloz(a, piaski); doloz(b, piaski); wydma.assign(a.grzbiet.mul(0.7).add(b.grzbiet.mul(0.3)));
+      wydma.assign(0);
+      t.seria([[2700, 2, 150, 0.7], [1050, 4, 38, 0.3]], (l, i, wys, udzial) => { const a = F.wydmy(m, Pw, l, i, wys, piksel); doloz(a, piaski); wydma.addAssign(a.grzbiet.mul(udzial)); });
     });
     // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
     const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
     If(glina.mul(wchodzi(6200, piksel)).greaterThan(0.02), () => {
-      const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, a = F.spekania(m2, 5200, piksel), b = F.spekania(m2, 1500, piksel, 5);
-      szczelina.assign(max(a.szczelina.mul(0.75), b.szczelina.mul(0.7)).mul(glina)); plyta2.assign(mix(0.5, a.plyta.mul(0.6).add(b.plyta.mul(0.4)), glina));
+      const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, suma = float(0).toVar();
+      t.seria([[5200, 3, 0.75, 0.6], [1500, 5, 0.7, 0.4]], (l, ziarno, sila, udzial) => { const a = F.spekania(m2, l, piksel, float(ziarno)); szczelina.assign(max(szczelina, a.szczelina.mul(sila).mul(glina))); suma.addAssign(a.plyta.mul(udzial)); });
+      plyta2.assign(mix(0.5, suma, glina));
     });
     const kto = D.kto(m.uv).toVar(), szumy = vec3(n22, drobne.x, n60), L = Z.linie(m).toVar(), K = Z.kopalnia(m, kto, piksel, szumy), M = Z.metropolia(m, kto, piksel, szumy, L.x);
     const kop = K.maska.mul(suchy).toVar(), miasto = M.maska.mul(suchy).mul(odw(smoothstep(170, 420, sigma).mul(0.8))).toVar();

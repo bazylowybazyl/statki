@@ -110,6 +110,9 @@ export function Loop(ile, f) {
   for (let i = 0; i < razy; i++) If(koniec.greaterThan(i), () => f({ i: float(i) }));
 }
 
+/** Tabela wartości czytana stałym numerem (`array(…).element(i)`). */
+export const array = lista => ({ element(i) { const nr = naV(i).c[0]; if (typeof nr !== 'number') throw new Error('Numer w tabeli musi być stały w paczce'); return new V(lista[nr].c.slice()); } });
+
 /** Funkcja spoza TSL liczona na paczce: `f(i, wyjscia, …składowe)`. Tak wchodzą szum i odczyty tablic. */
 export function wlasna(ile, f, ...arg) {
   const we = arg.flatMap(a => naV(a).c).map(c => typeof c === 'number' ? new Float32Array(n).fill(c) : c), wy = Array.from({ length: ile }, () => new Float32Array(n));
