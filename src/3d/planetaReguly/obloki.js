@@ -58,10 +58,10 @@ export function obloki(T, C) {
       pod2.assign(smoothstep(-0.22, 0.55, masa2).mul(clamp(masa2.mul(0.34), 0, 1).mul(0.35).add(0.65)).mul(blisko));
       // Cień na gruncie: to samo pole w miejscu, z którego Słońce widzi ten punkt.
       const dc = normalize(dir.add(wBok.mul(cot.mul(H_NISKIE / R)))).toVar(), fc = pole(C.dryf(dc).mul(R), px, 2).toVar(), ac = C.atlas(dc, lod).toVar();
-      const cienNiski = smoothstep(-0.35, 0.45, fc.sub(prog(clamp(ac.w.mul(1.06), 0.0005, 0.985)))).mul(smoothstep(0.002, 0.02, ac.w));
+      const cienNiski = smoothstep(-0.15, 0.5, fc.sub(prog(clamp(ac.w.mul(1.06), 0.0005, 0.985)))).mul(smoothstep(0.002, 0.02, ac.w));
       // Brzeg cienia strzępi to samo pole co brzeg chmury. Sam atlas ma teksel 8 km i cień wychodziłby kanciasty.
       const dw = normalize(dir.add(wBok.mul(cot.mul(H_WYSOKIE / R)))).toVar(), fw = pole(C.dryf(dw).mul(R), px, 2).toVar();
-      const cienDuzy = smoothstep(-0.5, 0.9, pelne(C.atlas(dw.add(falowanie(fw).mul(2.2)), lod).toVar()).add(fw.mul(0.8)));
+      const cienDuzy = smoothstep(-0.3, 0.75, pelne(C.atlas(dw.add(falowanie(fw).mul(2.2)), lod).toVar()).add(fw.mul(0.52)));
       cien.assign(max(cienNiski.mul(0.58), cienDuzy.mul(0.74)).mul(blisko));
     });
     // Daleko: atlas jest prawie zero-jedynkowy i wygląda jak wycinanka, więc układ frontów i pasów idzie wprost z pola pogody, brzeg robi szum, a masa rzednie ku brzegowi.
