@@ -18,17 +18,12 @@
 // Dane: indeks światła w siatce i waga na snop (bufor storage, `SNOPY_MAX`), światło (pozycja, zasięg, barwa, oś,
 // stożek) shader czyta wprost z bufora siatki — jeden rysunek na wszystkie snopy. Pozycje LOKALNE siatki (scena −
 // początek), siatka w `mesh.position` = początek siatki (double; three składa modelViewMatrix na CPU).
-//
-// NOWA GRA (kamera perspektywy, prawdziwa wysokość): siatka świateł trzyma z sceny wprost, a okręt nad planetą lata miliony
-// jednostek nad płaszczyzną gry, więc `mesh.position.z` to okrągła wysokość pierwszego snopu (`U.zBaza`) i do macierzy idą małe
-// liczby. Kamera może wlecieć w snop: wtedy przednie ściany stożka są za nią. Wierzchołki takiego snopu są odbite (zostają
-// ściany dalekie), leżą na bliskiej płaszczyźnie (nie zasłania ich kadłub za lampą), a promień liczy się od oka.
 // Strojenie: `SNOPY_TUNE` (konsola strony: `(await import('/src/3d/snopy/snopy3D.js')).SNOPY_TUNE`).
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, float, uint, vec2, vec3, vec4, uniform, attributeArray, instanceIndex, positionGeometry,
-  modelViewMatrix, varyingProperty, cameraProjectionMatrix, cameraWorldMatrix,
-  normalize, cross, dot, length, max, min, sqrt, abs, clamp, select, floor, fract, mix, pow, step
+  positionView, varyingProperty, cameraProjectionMatrix, cameraWorldMatrix,
+  normalize, cross, dot, length, max, min, sqrt, abs, clamp, select, floor, fract, mix, pow
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
 import { LIGHT_FLOATS } from '../fx/lightGrid.js';
@@ -46,11 +41,6 @@ const GAUSS_W = [0.236926885056189, 0.478628670499366, 0.568888888888889, 0.4786
 export const SNOPY_SIDES = 24;
 /** Okres siatki szumu faktury [komórki] — szum zawija się co tyle komórek (faza początku w double na CPU). */
 export const SNOPY_NOISE_PERIOD = 256;
-/** Krok wysokości siatki snopów [j.] i wysokość, od której siatka się podnosi. */
-const Z_KROK = 1024;
-const Z_OD = 8192;
-/** Wysokość siatki snopów dla lampy na wysokości `z`: 0 przy płaszczyźnie gry, dalej wielokrotność `Z_KROK`. */
-export const wysokoscSnopow = (z) => (Math.abs(z) < Z_OD || !Number.isFinite(z) ? 0 : Math.round(z / Z_KROK) * Z_KROK);
 
 export const SNOPY_TUNE = {
   enabled: true,
@@ -160,18 +150,6 @@ export function beamSpanCpu(O, D, a, cosO, R, out = [0, 0]) {
   return out;
 }
 
-/**
- * Lustro CPU shadera: czy oko `C` (względem wierzchołka stożka) stoi w snopie albo tak blisko, że bliska płaszczyzna kamery
- * ucięłaby jego przednie ściany. `zapas` [j.] — z bliskiej płaszczyzny.
- */
-export function okoWSnopie(C, a, cosO, R, zapas = 0) {
-  const wzdluz = C[0] * a[0] + C[1] * a[1] + C[2] * a[2];
-  const r2 = C[0] * C[0] + C[1] * C[1] + C[2] * C[2] - wzdluz * wzdluz;
-  const c = Math.min(0.9999, Math.max(0.2, cosO)), dl = R * 1.02;
-  const tg = Math.sqrt(1 - c * c) / c / Math.cos(Math.PI / SNOPY_SIDES);
-  return wzdluz > -zapas && wzdluz < dl + zapas && Math.sqrt(Math.max(0, r2)) < Math.max(0, wzdluz) * tg + zapas;
-}
-
 /** Stożek jednostkowy: wierzchołek w 0, oś +z, podstawa z = 1 o promieniu 1 (ściany na zewnątrz). */
 function coneGeometry(sides = SNOPY_SIDES) {
   const pos = [0, 0, 0];
@@ -252,9 +230,7 @@ class SnopySystem {
       invScale: uniform(1 / SNOPY_TUNE.noiseScale),
       noiseOff: uniform(new THREE.Vector4(0, 0, 0, 0)),
       knee: uniform(SNOPY_TUNE.knee),
-      profile: uniform(SNOPY_TUNE.profile),
-      zBaza: uniform(0),
-      zapasOka: uniform(4)
+      profile: uniform(SNOPY_TUNE.profile)
     };
     this.mesh = this._buildMesh(grid);
     Core3D.scene.add(this.mesh);
@@ -271,10 +247,7 @@ class SnopySystem {
     const lights = grid.lightNode;
     const beams = this.beamNode;
     const vLocal = varyingProperty('vec3', 'vSnopLocal');
-    const vBeam = varyingProperty('vec3', 'vSnopBeam');     // indeks światła, waga, oko w snopie (1)
-    const vView = varyingProperty('vec3', 'vSnopWidok');
-    const lampa = (L0) => L0.xyz.sub(vec3(0.0, 0.0, U.zBaza));
-    const oko = () => grid.camLocal.sub(vec3(0.0, 0.0, U.zBaza));
+    const vBeam = varyingProperty('vec2', 'vSnopBeam');
     const circ = 1 / Math.cos(Math.PI / SNOPY_SIDES);
     const mat = new THREE.NodeMaterial();
     mat.name = 'Snopy3D';
@@ -286,7 +259,7 @@ class SnopySystem {
     mat.fog = false;
     blendAddytywnePremul(mat);
     // Wierzchołek: stożek opisany na stożku reflektora (oś, pół kąta, zasięg z bufora siatki).
-    mat.vertexNode = Fn(() => {
+    mat.positionNode = Fn(() => {
       const rec = beams.element(instanceIndex).toVar();
       const li = uint(rec.x.add(0.5)).mul(uint(4)).toVar();
       const L0 = lights.element(li).toVar();
@@ -300,22 +273,10 @@ class SnopySystem {
       const len = L0.w.mul(1.02).toVar();
       const rad = len.mul(tanT).mul(circ).toVar();
       const q = positionGeometry;
-      const W = lampa(L0).toVar();
-      // oko w snopie (lustro `okoWSnopie`; kamera ortho — nigdy): odbicie w osi u odwraca kolejność wierzchołków
-      const C = oko().sub(W).toVar();
-      const wzdluz = dot(C, ax).toVar();
-      const bok = sqrt(max(dot(C, C).sub(wzdluz.mul(wzdluz)), 0.0));
-      const wSnopie = cameraProjectionMatrix.element(3).w.lessThan(0.5)
-        .and(wzdluz.greaterThan(U.zapasOka.negate())).and(wzdluz.lessThan(len.add(U.zapasOka)))
-        .and(bok.lessThan(max(wzdluz, 0.0).mul(tanT).mul(circ).add(U.zapasOka)));
-      const wsr = select(wSnopie, float(1.0), float(0.0)).toVar();
-      const p = W.add(u.mul(q.x.mul(wsr.mul(-2.0).add(1.0))).add(v.mul(q.y)).mul(rad)).add(ax.mul(q.z.mul(len))).toVar();
-      const widok = modelViewMatrix.mul(vec4(p, 1.0)).xyz.toVar();
+      const p = L0.xyz.add(u.mul(q.x).add(v.mul(q.y)).mul(rad)).add(ax.mul(q.z.mul(len))).toVar();
       vLocal.assign(p);
-      vView.assign(widok);
-      vBeam.assign(vec3(rec.xy, wsr));
-      const clip = cameraProjectionMatrix.mul(vec4(widok, 1.0)).toVar();
-      return vec4(clip.xy, mix(clip.z, float(0.0), wsr), clip.w);
+      vBeam.assign(rec.xy);
+      return p;
     })();
     mat.fragmentNode = Fn(() => {
       const li = uint(vBeam.x.add(0.5)).mul(uint(4)).toVar();
@@ -331,7 +292,7 @@ class SnopySystem {
       const k = vec3(0.0).toVar();
       k.assign(vec3(PM.element(1).y, PM.element(2).y, PM.element(3).y));
       const relEye = vec3(0.0).toVar();
-      relEye.assign(select(abs(k.z).greaterThan(0.0), vView.sub(vec3(0.0, k.z.negate().div(k.x), 0.0)), vView));
+      relEye.assign(select(abs(k.z).greaterThan(0.0), positionView.sub(vec3(0.0, k.z.negate().div(k.x), 0.0)), positionView));
       const rdV = vec3(0.0).toVar();
       rdV.assign(select(ortho,
         select(abs(k.y).greaterThan(0.0), normalize(vec3(0.0, k.y, k.x.negate())), vec3(0.0, 0.0, -1.0)),
@@ -339,8 +300,7 @@ class SnopySystem {
       const D = vec3(0.0).toVar();
       D.assign(normalize(cameraWorldMatrix.mul(vec4(rdV, 0.0)).xyz));
       // Przedział promienia w stożku (połowa po stronie osi) i w kuli zasięgu — lustro beamSpanCpu.
-      const W = lampa(L0).toVar();
-      const O = mix(vLocal, oko(), step(0.5, vBeam.z)).sub(W).toVar();
+      const O = vLocal.sub(L0.xyz).toVar();
       const OA = dot(O, ax).toVar();
       const DA = dot(D, ax).toVar();
       const OD = dot(O, D).toVar();
@@ -470,10 +430,7 @@ class SnopySystem {
     // Siatka w początku siatki świateł (dane lokalne) — macierz świata od razu (Core3D liczy macierze przed krokami).
     const ox = grid.originX;
     const oy = grid.originY;
-    const oz = wysokoscSnopow(grid.lights[this._idx[0] * LIGHT_FLOATS + 2]);
-    U.zBaza.value = oz;
-    U.zapasOka.value = 2 + 1.6 * (Number(typeof Core3D.getPassCamera === 'function' ? Core3D.getPassCamera(true)?.near : 0) || 0);
-    mesh.position.set(ox, oy, oz);
+    mesh.position.set(ox, oy, 0);
     mesh.updateMatrixWorld();
     this.stats.beams = n;
   }
@@ -481,7 +438,7 @@ class SnopySystem {
 
 export const Snopy3D = new SnopySystem();
 
-/** Wołane przy rozgrzewce kadłubów (strona w trybie off i worker renderu), w nowej grze ze startu modułu reflektorów. */
+/** Wołane przy rozgrzewce kadłubów (strona w trybie off i worker renderu). */
 export function ensureSnopy3D() {
   return Snopy3D.ensure();
 }

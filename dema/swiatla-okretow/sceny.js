@@ -243,3 +243,9 @@ export function poczatekMiejsca(miejsce, ziemia, slonce) {
 /** Nieruchome oprawy na ścianie ringu (układ fizyki sceny RING): rząd nad ścianą, każda świeci w dół po stali. */
 export const OPRAWY_RINGU = Object.freeze([-1800, -900, 0, 900, 1800].map((y) => Object.freeze({
   x: 3470, y, z: 880, dx: 0.17, dy: 0, dz: -0.985, kat: 30, zasieg: 1500, moc: 1, barwa: Object.freeze([1, 0.86, 0.66]), grupa: 'sciana' })));
+
+/** Ściana i posadzka ringu, za które światło nie przechodzi: [środek 3, normalna 3, pół boku 3, pół boku 3] w układzie fizyki (`wej.sciany`). */
+export const SCIANY_RINGU = Object.freeze([
+  Object.freeze([3600, 0, 150, -1, 0, 0, 0, 2800, 0, 0, 0, 850]),
+  Object.freeze([2100, 0, -440, 0, 0, 1, 1500, 0, 0, 0, 2800, 0])
+]);

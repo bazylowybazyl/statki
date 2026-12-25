@@ -213,6 +213,6 @@ test('strażnik: snopy w rozgrzewce kadłubów (strona i worker), siatka odświe
   const body = hex.slice(hex.indexOf('export function prewarmHexShips3D'), hex.indexOf('export function resizeHexShips3D'));
   assert.match(body, /ensureSnopy3D\(\);/);
   const src = readFileSync(new URL('../src/3d/snopy/snopy3D.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /mesh\.position\.set\(ox, oy, oz\);\n\s*mesh\.updateMatrixWorld\(\);/);
+  assert.match(src, /mesh\.position\.set\(ox, oy, 0\);\n\s*mesh\.updateMatrixWorld\(\);/);
   assert.doesNotMatch(src, /Math\.random|window\.|document\./);
 });

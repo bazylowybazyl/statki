@@ -68,6 +68,14 @@ export class Swiatla {
     for (const o of lista) O.dodaj(o);
   }
 
+  /** Duże ściany, za które światło nie przechodzi (SCENA): po 12 liczb. Stare światła ich nie znają. */
+  sciany(lista) {
+    const S = this.nowe?.wej.sciany;
+    if (!S) return;
+    S.n = lista.length;
+    lista.forEach((q, i) => S.dane.set(q, i * 12));
+  }
+
   klatka(we) {
     const N = this.nowe, S = this.stare;
     if (N) {

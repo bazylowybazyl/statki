@@ -31,7 +31,7 @@ import { kuleSwiata } from '../../src/gra/cialaNiebieskie.js';
 import { daneCialZKul } from '../../src/gra/swiatlo/modul.js';
 import { wczytajLod } from '../../src/gra/lod.js';
 import { liczWidocznosc } from '../hologram-okretu/okret.js';
-import { CHWILA_ZRZUTU, DOBA_ZIEMI, FLOTA, OPRAWY_RINGU, SCENY, kameraUjecia, poczatekMiejsca, pozySceny } from './sceny.js';
+import { CHWILA_ZRZUTU, DOBA_ZIEMI, FLOTA, OPRAWY_RINGU, SCENY, SCIANY_RINGU, kameraUjecia, poczatekMiejsca, pozySceny } from './sceny.js';
 import { Flota, ustawPoze, wczytajModele } from './okrety.js';
 import { Dymy, KawalekRingu, rozgrzewkaOtoczenia } from './otoczenie.js';
 import { Swiatla, TRYBY } from './swiatla.js';
@@ -186,6 +186,7 @@ async function main() {
     ustawOsrodek(sc.osrodek);
     rozstaw(true);
     swiatla.oprawy(sc.ring ? OPRAWY_RINGU.map((o) => ({ ...o, x: X + o.x, y: Y + o.y })) : []);
+    swiatla.sciany(sc.ring ? SCIANY_RINGU.map((q) => [X + q[0], Y + q[1], ...q.slice(2)]) : []);
     swiatla.wyczysc();
     ustawKamere();
     return true;
