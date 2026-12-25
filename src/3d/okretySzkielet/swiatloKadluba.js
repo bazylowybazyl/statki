@@ -77,7 +77,7 @@ export const SWIATLO_KADLUBA = Object.freeze({
   // (bomba 90; cała salwa trafień po 6 jeszcze nie), połysk i zawinięcie świateł tuż przy poszyciu
   walka: shared(1.15),
   walkaScisk: shared(6.0),
-  walkaSufit: shared(0.88),
+  walkaSufit: shared(0.75),
   walkaOslepia: shared(30.0),
   walkaPolysk: shared(0.6),
   walkaBlisko: shared(0.35),
@@ -187,10 +187,12 @@ const scisnij = (e) => { const w = zm3(e.mul(U.walka)); return w.div(sqrt(najw(w
 /**
  * Światło walki `W` [jasność] na powierzchni, która ma już jasność `reszta`: mnożnik 0…1. Do połowy zapasu nic nie zmienia, dalej
  * dochodzi do sufitu łagodnie. Bomba ma oślepiać, więc sufit rośnie z mocą najsilniejszego pojedynczego światła (`naj`), a nie z ich sumą:
- * biały pancerz pod salwą zostaje biały, ale nie świeci jak lampa.
+ * biały pancerz pod salwą zostaje biały, ale nie świeci jak lampa. Mnożnik bierze się z jasności, jaką powierzchnia miałaby zwrócona wprost do
+ * najsilniejszego światła, a nie z tej, którą ma: ściana skośna gaśnie wtedy razem z sąsiednią i biała burta zachowuje bryłę.
  */
 function zapasDoBieli(W, reszta, naj) {
-  const m = zm(max(najw(W), 1e-4)), sufit = U.walkaSufit.mul(pow(max(naj.div(U.walkaOslepia), 1.0), 0.35)), k = zm(max(sufit.sub(najw(reszta)), 0.15).mul(0.5));
+  const w = zm(naj.mul(U.walka)), wprost = w.div(sqrt(w.div(U.walkaScisk).add(1.0))).mul(najw(diffuseColor.rgb)).mul(float(1.0).sub(metalness)).mul(1 / Math.PI);
+  const m = zm(max(max(najw(W), wprost), 1e-4)), sufit = U.walkaSufit.mul(pow(max(naj.div(U.walkaOslepia), 1.0), 0.35)), k = zm(max(sufit.sub(najw(reszta)), 0.15).mul(0.5));
   return min(m, k).add(k.mul(float(1.0).sub(exp(min(k.sub(m), 0.0).div(k))))).div(m);
 }
 // Pole światła ringu wczytane i ring w pobliżu, przy nowym świetle.
