@@ -20,6 +20,8 @@ export const PRAWO_RINGU = {
   bezSzkody: 25,
   /** stała czasowa zgniotu [s] przy `bezSzkody` i od prędkości `tauV` w górę */
   tau: [0.05, 0.36], tauV: 260,
+  /** to samo dla małego okrętu, który ociera się o burtę kanału (`GLADKA` w `stan.js`): ściana odbija go od razu, więc gnie się tylko skraj poszycia. Dotyczy ściany, której normalna ma wzdłuż ringu mniej niż `otarcieSkos` */
+  tauOtarcia: 0.012, otarcieSkos: 0.3,
   /** granica zgniotu: jak w styku okrętów (`PRAWO_BELLATORA`, wgryzanie ×0,25); `wysokosc` — ile metrów wysokości burty przypada na metr frontu */
   crushStrength: 300000, pancerz: 3, masaPola: 1.19, granica: 0.25, wysokosc: 64,
   tarcie: 0.2, tarcieZgniotu: 0.32,
@@ -51,6 +53,8 @@ export class Kontakt {
     this.acc = new Float64Array(0); this.maks = new Float64Array(0); this.pred = new Float64Array(0); this.znak = new Uint8Array(0); this.lista = new Int32Array(0);
     // wynik dla iskier i zdarzeń
     this.impuls = 0; this.zblizanie = 0; this.poslizg = 0; this.zgniot = 0; this.pekniete = 0;
+    /** mały okręt sunie wzdłuż burty kanału (ustawia wołający przed `rozwiaz`) */
+    this.otarcie = false;
     this.srodek = new Float64Array(3); this.normalna = new Float64Array(3);
   }
 
@@ -80,12 +84,12 @@ export class Kontakt {
     let zgniata = false;
     for (let g = 0; g < ng; g++) {
       this._wiersz(g, iM);
-      const o = g * WIERSZ, v = -(V[0] * A[o + 3] + V[1] * A[o + 4] + V[2] * A[o + 5] + O[0] * A[o + 12] + O[1] * A[o + 13] + O[2] * A[o + 14]);
+      const o = g * WIERSZ, slizg = this.otarcie && Math.abs(A[o + 3]) < P.otarcieSkos, v = -(V[0] * A[o + 3] + V[1] * A[o + 4] + V[2] * A[o + 5] + O[0] * A[o + 12] + O[1] * A[o + 13] + O[2] * A[o + 14]);
       this.gv[g] = v; this.jn[g] = this.ja[g] = this.jb[g] = 0;
       this.zg[g] = gnie && v > P.bezSzkody ? 1 : 0;
       this.cel[g] = 0; this.mu[g] = P.tarcie;
       if (this.zg[g]) {
-        const t = Math.min(1, (v - P.bezSzkody) / (P.tauV - P.bezSzkody)), tau = P.tau[0] + (P.tau[1] - P.tau[0]) * t;
+        const t = Math.min(1, (v - P.bezSzkody) / (P.tauV - P.bezSzkody)), tau = slizg ? P.tauOtarcia : P.tau[0] + (P.tau[1] - P.tau[0]) * t;
         this.cel[g] = -Math.max(0, v * Math.exp(-dt / tau) - sila * this.gn[g] * A[o + 27]);
         this.mu[g] = P.tarcieZgniotu; zgniata = true;
       }

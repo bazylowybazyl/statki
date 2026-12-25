@@ -27,6 +27,8 @@ F2 → „Głośność rakiet” czeka na wybór poziomu (100%, 55%, cisza). Rak
 
 F2 → „Głośność bomb” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/bomby/dzwiekBomb.js` czyta z lustra fizyki zrzut, lot i trafienie bomb 5–7. W `src/audio/bomby3d.js` po zapadaniu Supernovy huk czeka na błysk według zegara obrazu. Fala uderza raz przy kamerze. Czasy i odsłuch w `docs/nowa-gra/DZWIEK-bomby-3d.md`.
 
+F2 → „Głośność zderzeń” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/kolizje/dzwiekKolizji.js` gra uderzenia o ściany ringu i statki w kanale z dawnych nagrań `public/sounds/ai` (MP3: poziom i pętlę bez szwu liczy przy wczytaniu `src/audio/kolizje3d.js` funkcjami `dzwiekiLogika.js`). O tym, co i jak głośno, decyduje `odczucia.js` (reguła `kolizje-ringu`). `torWalki.js` dokłada `.flac` tylko do nazw bez rozszerzenia.
+
 ## Silniki Atlasa w grze 3D
 
 - `src/gra/naped/dzwiekNapedu.js` uruchamia jeden kontekst Web Audio. Gdy przeglądarka blokuje autoodtwarzanie, pierwszy klawisz lub kliknięcie wznawia kontekst. Osobno wczytuje zestawy silników i skoku. Pauza i ukrycie karty wygaszają oba. F2 → „Głośność silników” (`glosnoscSilnikow`) działa na żywo, niezależnie od wyboru warpa. Domyślna jest pełna głośność przy wspólnym poziomie głównym 70%. Przełącznik czeka na wybór poziomu docelowego (pełny lub 55%), pozwala też wyciszyć silniki, reaktor i rozruch.

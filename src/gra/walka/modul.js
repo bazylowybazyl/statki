@@ -475,9 +475,9 @@ export const modulWalki = {
       },
       /**
        * Punkt celowania gracza: SCENA (x, y, z — do `rzutNaEkran(t.cam, …)`, celownik kroku 4), fizyka (x, y, z),
-       * okręt pod kursorem (id) albo null.
+       * okręt pod kursorem (id) albo null. Wstrząs kadru jest w punkcie sceny doliczony, więc celownik zostaje przy kursorze.
        */
-      punktCelowania: () => ({ scena: [...S.punkt.scena], fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
+      punktCelowania: () => ({ scena: S.punkt.scena.map((v, q) => v + (ctx.kam.cam.wstrzas?.[q] ?? 0)), fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
       /**
        * Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku; `zasieg` [j. świata] PO mnożniku
        * nastaw (najmniejszy zasięg broni żywych wież grupy — „cała salwa doleci”; rakiety — po mnożniku rakiet; zmienia się
