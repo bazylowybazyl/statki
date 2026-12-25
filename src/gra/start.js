@@ -35,7 +35,6 @@ import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { utworzPamiec } from './pamiec.js';
 import { SimClock } from '../game/simClock.js';
-import { wybierzMapyPlanet } from '../3d/mapyPlanet.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
@@ -146,7 +145,6 @@ async function main() {
   podepnijGlobale(stan);
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
-  wybierzMapyPlanet(przelaczniki);      // przed pierwszą mapą
   // dane okrętów równolegle z urządzeniem GPU
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
   const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona');

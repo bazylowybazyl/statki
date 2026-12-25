@@ -39,7 +39,7 @@ Zrobione w kodzie, zmierzone na starcie w porcie (commitów sprzed fb7e64c9 nie 
 | Moduły shaderów tylko na czas budowy pipeline'u | `src/3d/pamiecKarty.js` | 1,5 GB RAM-u procesu karty (zmierzone w próbie audytu) |
 | Wysyłki w porcjach, mapy planet czekają na kartę | `pamiecKarty.js`, `mapyPlanet.js` | do ok. 1 GB pamięci wspólnej w obu procesach (wyliczone) |
 | Cele ekranowe, cienie ruin, barwa mapy cienia, atlas wydobycia | `core3d.js`, `cienMiasta.js`, `minedRocks.js` | ok. 0,3 GB karty przy 1080p (wyliczone) |
-| Mapy planet w BC7, F2, domyślnie wyłączone | `src/3d/mapyBc7.js` | 853 → ok. 340 MB karty przy planecie; decyzja użytkownika |
+| Mapy nocy, chmur i wody w BC7 | `src/3d/mapyBc7.js` | decyzja użytkownika z 25.12: kolor zostaje pełny |
 
 Pomiar „przed” (audyt, RAM po starcie): karta 3,4 GB, strona 5,9 GB; cudza próba 25.12: 10,9 GB razem. Szczyt przy ładowaniu nieznany.
 
@@ -74,11 +74,12 @@ tryb 6 ma jedną linię barw na blok. Stąd opcja „bez barwy”.
 
 BC7 „bez barwy” (noc, chmury, woda), proces karty (prywatna): start 7,37 → 6,79 GB (ten sam kod), przy Marsie 7,89–8,05 → 6,77 GB (pełne mapy mierzone jeszcze z porcją 4 MB, a mapa wody
 Marsa mogła się jeszcze wczytywać). RAM-u nie zmienia. Obraz z 0,1 promienia: ponad 8 / 255 różni się 0,012–0,017% pikseli przy Ziemi (szum 0,009%) i 0,032% przy Marsie (szum 0,006%),
-a w powiększeniu 4 : 1 różnicy nie widać. Nie porównano nocnej strony Ziemi (światła miast) ani kadrów z 0,004 promienia: zrobić to przed włączeniem.
+a w powiększeniu 4 : 1 różnicy nie widać. Noc nad Ziemią (światła miast) i kadry z 0,02 promienia
+też bez widocznej różnicy: najwyżej 0,017% pikseli ponad 8 / 255. Zmierzona wersja kompresowała też kolor Wenus (`venus_atmosphere.jpg`) i połysk Merkurego; stała lista
+`KOMPRESOWANE` zostawia je pełne, więc zysk jest odrobinę mniejszy.
 
 ## Zostało
 
 1. Szczyt ładowania, jedyne miejsce ponad celem: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`), po scaleniu `claude/kolizje-ringu`.
-2. Mapy planet w BC7: decyzja użytkownika. Potem jedna wartość na stałe, bez przełącznika, a sufit `gra:konfiguracja` w `tests/szewRenderu.test.mjs` wraca do 22.
 
 Zostaje poza tą gałęzią: dawna mgławica `assets/nebula.webp` (83 MB karty, `planet3d.assets.js` ma cudze niezapisane zmiany), hala K-7 wczytywana przy imporcie (28 MB strony).

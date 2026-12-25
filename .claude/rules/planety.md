@@ -70,8 +70,8 @@ paths:
 - Nowa mapa ciała idzie przez `loadTex(url, mapy)`. Zdekodowany obraz znika po wysłaniu, więc pikseli mapy na CPU nie ma, a `needsUpdate`
   niczego nie wysyła. Inne duże tekstury z pliku: `zwolnijPoWyslaniu` (`canvas2d.js`).
 - Ekran ładowania wysyła najwyżej `PASOW_W_DRODZE` pasów naraz i czeka na kartę (reguła `pamiec-gry`). W locie idzie jeden pas na klatkę.
-- BC7 (`src/3d/mapyBc7.js`, F2 „Mapy planet na karcie graficznej”: pełne / bez barwy / wszystkie, domyślnie pełne, czeka na decyzję użytkownika): po mipmapach mapę koduje karta, pasek
-  na klatkę, i dopiero gotową podmienia. Normalne zostają w RGBA8. Zasób blokowy nie przyjmuje rysunku ani `copyExternalImageToTexture`, a kopiuje się całymi
+- BC7 (`src/3d/mapyBc7.js`): noc, chmury i woda są na karcie skompresowane, kolor i normalne pełne (decyzja użytkownika 2026-12-25). Rozstrzyga lista nazw `KOMPRESOWANE`
+  (`mapyPlanet.js`), więc nowa mapa jest pełna, dopóki ktoś jej nie dopisze. Po mipmapach mapę koduje karta, pasek na klatkę, i dopiero gotową podmienia. Zasób blokowy nie przyjmuje rysunku ani `copyExternalImageToTexture`, a kopiuje się całymi
   blokami 4 × 4, także na poziomach mniejszych od bloku. Kod, który pisze do zasobu mapy, musi patrzeć na `format`.
 - W KLATCE NAJWYŻEJ JEDNA RZECZ: pas, mipmapy z podmianą albo zmniejszenie jednej mapy, a w locie jedna mapa naraz. Zapas gotowych tekstur na karcie
   (853 MB) niczego nie wygładza, sprawdzone w podróży.
