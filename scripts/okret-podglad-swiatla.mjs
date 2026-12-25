@@ -2,7 +2,7 @@
 //   node scripts/okret-podglad-swiatla.mjs [okret=supercapital-mars] [sceny=bitwa,cien,brama,kanal,noc,miasto] [stany=dawne,nowe] [szer=960] [katalog=.tmp/okret-podglad]
 // Sceny: `bitwa` — trafienia rakiet i pociski przy burcie odwróconej od Słońca, `cien` — to samo w cieniu planety z lampami okrętu, `brama`, `kanal`
 // i `noc` — okręt przy ringu Terra Novy nad Ziemią ze światłem z wypieku (`pole-swiatla-21.bin`), `kanalnoc`, `wlotnoc` (przed bramą), `dok` (uchwyty D01), `miasto` — nisko
-// nad nocnym miastem, od spodu. Opcje: `moc=2.2` (lampy ringu), `pary=0.5` (oprawy obok okrętu), `miastoMoc=4.5` — strojenie bez zmiany kodu.
+// nad nocnym miastem, od spodu. Opcje: `moc=2.2` (lampy ringu), `pary=0.5` (oprawy obok okrętu), `miastoMoc=4.5`, `odbite=0.15` (Słońce odbite od ringu) — strojenie bez zmiany kodu.
 // Różnica wobec gry: bez mapy otoczenia (ciemna burta w Słońcu jest tu czarna, w grze ma odbicia nieba), bez wież, belek, dysz i efektów, a cień brył
 // ringu to cały okręt naraz (`cienRinguCpu` w jego środku). Cień własny kadłuba liczy się z tych samych trójkątów. Wypisuje średnią jasność kadłuba.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ import { stanowiskaR01, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const klucz = arg.okret ?? 'supercapital-mars', SCENY = (arg.sceny ?? 'bitwa,cien,brama,kanal,noc').split(','), STANY = (arg.stany ?? 'dawne,nowe').split(','), W = Number(arg.szer ?? 960), H = Math.round(W * 9 / 16), katalog = arg.katalog ?? '.tmp/okret-podglad';
 mkdirSync(katalog, { recursive: true });
-if (arg.moc) POLE_RINGU.mocOpraw.value = Number(arg.moc); if (arg.pary) SWIATLO_KADLUBA.lampyPary.value = Number(arg.pary); if (arg.miastoMoc) POLE_RINGU.mocMiasta.value = Number(arg.miastoMoc);
+if (arg.moc) POLE_RINGU.mocOpraw.value = Number(arg.moc); if (arg.pary) SWIATLO_KADLUBA.lampyPary.value = Number(arg.pary); if (arg.miastoMoc) POLE_RINGU.mocMiasta.value = Number(arg.miastoMoc); if (arg.odbite) POLE_RINGU.odbite.value = Number(arg.odbite);
 
 // ── okręt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const t0 = performance.now(), d = wariantRzadki(await daneModelu(klucz)), A = atrapaGpu({ szer: W, wys: H }), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }), grid = new LightGrid();

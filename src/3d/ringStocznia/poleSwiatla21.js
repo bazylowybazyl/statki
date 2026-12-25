@@ -29,7 +29,7 @@ export const POLE_RINGU = Object.freeze({
   dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`) …
   dokGdzie: shared(new THREE.Vector4(0, 0, 0, 1)),      // … tylko w tym stanowisku: miejsce względem oka i promień [m]
   mocMiasta: shared(4.5),                 // miasto od spodu nocą (kanał B planu)
-  odbite: shared(.075),                   // Słońce odbite od brył ringu: barwa ścian × oświetlona część otoczenia
+  odbite: shared(.2),                     // Słońce odbite od brył ringu: barwa ścian (ok. .35) × oświetlona część otoczenia (ok. .6); przy .075 spód kadłuba nad jasnym miastem był czarny
   /** Oko: xy = kierunek od środka ringu, z = odległość oka od środka, w = promień osi kanału. */
   oko: shared(new THREE.Vector4(1, 0, 1, 1)),
   /** x = bok oka od osi kanału, y = wysokość, z = miejsce oka w tabeli przęseł [przęsła], w = długość przęsła (0 — pola nie ma). */
