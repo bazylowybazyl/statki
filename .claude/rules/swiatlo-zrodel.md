@@ -70,6 +70,10 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 - W CIENIU świecą planeta, Słońce odbite od brył obok (`posrednieRingu`, 0,8–3,4% Słońca) i lampy materiału. Posadzka pod dachem bramy jest co najmniej 6 razy
   ciemniejsza niż przed bramą (test). Dawna stała, która ma źródło, zostaje w części przez `zostawZrodla(ile)`, bez źródła znika przez `zeZrodel(stala, 0)`.
 - LAMPY są wzorami w materiałach, w metrach modelu. Między nimi ma być półcień: rytm opraw (`rytmLamp`, `lampyCzola`), nie równy pas. Moc świecących listew bez zmian.
+- LAMPY W DZIEŃ. Latarnie placów i ogrodów na otwartym niebie gasną razem z nadejściem Słońca (`swiatlaTarasow` × `okolica`): przy pełnej mocy świeciły jak Słońce
+  i plac nie miał cienia. Lampy bram, kanału, doków i stanowisk palą się zawsze.
+- KOSZT CIENIA to piksele w pasie półcienia (pełny filtr, `PROBEK` × 4 odczyty). Szerokość pasa trzymają razem `NAJSZERZEJ` i pierścień sąsiedztwa w kernelu:
+  o teksel szerszy pierścień dał w bramie .4 ms karty przy 2560 × 1440.
 - MIASTO bierze budynki z `mapaSlonca` (reguła `ring-terra-nova-21`), a dach zamkniętej dzielnicy ze wzoru: `widocznoscMiasta(rel)` zamiast `widocznoscSlonca3D(rel)`
   (`cienTarasu21.js`). Dach działa jak planeta: pod nim gasną Słońce i odbicia, a zapalają się okna i latarnie. Wzór nie zna odległości, więc bliski i daleki taras są
   tak samo jasne. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
