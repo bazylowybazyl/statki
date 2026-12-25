@@ -60,10 +60,12 @@ paths:
   2–3 ms, gdy tarcza zajmuje pół ekranu. Dotyczy podglądu i drogi `wPikselu`: grube kafle (teksel ponad 4 km) liczą się w czterech punktach zawsze, bo tylko raz.
 - Jedna tekstura rzeźby służy kuli i terenowi (`p.rzezba.wspolna`, `p.rzezba.tekstura`).
 
-- KAFLE (`kafle.js`, `kafleTSL.js`): reguły liczą się raz na miejsce, w kernelu, do kafli 168 × 168 przyklejonych do kuli (sześcian, drzewo ćwiartek, 576 miejsc, 133 MB). Kula i teren pod
+- KAFLE (`kafle.js`, `kafleTSL.js`): reguły liczą się raz na miejsce, w kernelu, do kafli 168 × 168 przyklejonych do kuli (sześcian, drzewo ćwiartek, najwyżej 576 miejsc, 133 MB). Kula i teren pod
   okrętem tylko je czytają. Teren nie liczy reguł w pikselu wcale: najdrobniejsza ich rzecz ma ponad 100 m, a teksel schodzi do 7 m. Pełny ekran kosztuje przez to 1,3 ms zamiast 3,05.
   - W pamięci leży cała droga od ściany do kafla, więc gdy drobnego brakuje, shader sam bierze grubszy. Nowy kafel wchodzi przez ćwierć sekundy.
   - Gdy brakuje miejsca (5120 × 1440 na niektórych wysokościach), grubsze robią się tylko kafle przy bocznych krawędziach. Nie rozmywaj całego kadru.
+  - PAMIĘĆ IDZIE ZA ODLEGŁOŚCIĄ (`dopasuj`, `ROZMIARY`): 2, 23, 67 albo 133 MB. Rośnie od razu, maleje 2,5 s po odlocie. Do zera nie schodzi, bo tarcza planety na niebie też czyta kafle.
+    Po zmianie rozmiaru kafle liczą się od nowa, od najgrubszych, więc dziury nie widać. Zmiana rozmiaru tekstury pisanej w kernelu wymaga `setSize` i `needsUpdate` razem.
   - Kamerę podaje co klatkę właściciel kuli (`widok`), razem z wysokością gruntu pod nią. Nowa wielkość, którą ma znać piksel, musi zmieścić się w ośmiu bajtach atlasów.
   - Cień gór leży w kanale wody (poniżej 128 cień, powyżej woda) i liczy się od nowa, gdy Słońce przesunie się o 0,4°. Reguły oddają go osobno od barwy (`cien`), bo przy gruncie rzuca go sam teren.
 - POGODA (`pogoda.js`): fronty, niże i pasy chmur planety z krótkiej tabeli (`POGODY`). Wchodzi do pogody silnika (`mapaPogody`), więc z orbity i w locie stoi to samo. Losowe skupiska
@@ -77,7 +79,8 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 
 1. Kafle dostaje każda planeta z `materialZRegul`. Właściciel kuli musi zrobić trzy rzeczy, wzór w `ziemiaLot.js`: dopisać krok `Core3D.addFxStep` z `kaflePlanety(id).krok` i `warm`,
    co klatkę wołać `widok(…)`, a po wczytaniu danych ustawić `stan.dane = true`. Bez tego kula jest czarna. `materialZRegul(id, uniforms, { wPikselu: true })` daje dawny sposób, do porównań.
-2. Każda planeta z kaflami to 133 MB karty. Dwie naraz w jednej grze wymagają wspólnych atlasów albo zwalniania (`dispose`), tego jeszcze nie ma.
+2. Pełną pamięć kafli (133 MB) ma tylko planeta, przy której jest okręt, reszta 2–67 MB zależnie od odległości. Dzieje się to samo, o ile `widok` i `krok` idą co klatkę także z daleka.
+   Liczby planety (na Ziemi ok. 170 MB: rzeźba, spływ, góry) zostają na karcie cały czas, bo z nich powstają kafle.
 3. `t.cien` oddaje cień bez `ileCienia`. Reguły zwracają go w polu `cien` i nie mnożą nim barwy. Planeta bez tego pola działa jak dotąd.
 4. `obloki` dostaje `dryf` jako funkcję (punkt cofnięty o wiatr) i `pogoda(dir)`. Planeta z chmurami potrzebuje wpisu w `POGODY` i nazwy w `profil.chmuryGlobu.pogoda`.
 5. `dwuliniowo` w `daneRegul.js` czyta tabelę bez próbnika. Małe siatki rób z `filtr: false`.
@@ -106,6 +109,6 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 
 - Podgląd bez przeglądarki, 1–8 s na kadr: `node scripts/planety/reguly-podglad.mjs --kadry ring,himalaje,europa,nocUSA [--skala 0.999]` (z `--skala` środek kadru 2560 × 1440 piksel w piksel).
 - Migotanie z daleka: ten sam kadr w 4 razy większej rozdzielczości, uśredniony, ma się zgadzać ze zwykłym.
-- `node --test tests/kafleKuli.test.mjs`: w każdym punkcie kadru leży kafel dość drobny, pamięć nie przepełnia się w locie.
+- `node --test tests/kafleKuli.test.mjs tests/kafleKuliKarta.test.mjs`: w każdym punkcie kadru leży kafel dość drobny, pamięć nie przepełnia się w locie; odlot, inna planeta i powrót.
 - `node --test tests/ziemiaReguly.test.mjs`: barwy krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km, zero map w shaderze, limity próbników.
 - Karta: `node scripts/webgpu/ziemia-bez-map.mjs --kadry ring,limb,himalaje,noc` (obraz i mediana czasu obok wersji z mapą), gra: `uklad-gra.mjs --sceny start --f2 ziemiaObraz=generator`.

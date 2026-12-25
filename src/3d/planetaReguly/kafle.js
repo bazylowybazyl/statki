@@ -4,10 +4,12 @@
 // Kula to sześcian: 6 ścian, każda dzieli się na ćwiartki (drzewo). Współrzędne ściany są kątowe, więc kafel ma wszędzie podobną wielkość. Kafel poziomu L ma teksel
 // `TEKSEL_0 / 2^L`. W pamięci leży zawsze cała droga od ściany do kafla, dlatego shader, gdy brakuje drobnego kafla, sam bierze grubszy i nigdzie nie ma dziury.
 // Bok 168: z wysokości ringu (368 km, 1440 wierszy) teksel ma 0,98 piksela.
-export const KAFEL = 168, RAMKA = 1, PELNY = KAFEL + 2 * RAMKA, W_RZEDZIE = 24, ILE = W_RZEDZIE * W_RZEDZIE, BRAK = 0xffff, NAJWYZSZY = 13;
+export const KAFEL = 168, RAMKA = 1, PELNY = KAFEL + 2 * RAMKA, ROZMIARY = [3, 10, 17, 24], ILE = ROZMIARY.at(-1) ** 2, BRAK = 0xffff, NAJWYZSZY = 13;
 // Najwyższy poziom na Ziemi ma teksel 7,3 m. Reguły nie mają nic drobniejszego niż 100 m, więc niżej kafel się tylko powiększa.
 /** Teksel kafla ma najwyżej tyle pikseli ekranu, w górę od niego przez `PAS` poziomu mieszają się dwa sąsiednie. */
 export const OSTROSC = 1.15, PAS = 0.3;
+/** Ile poziomów mieści pamięć o tylu kaflach w rzędzie (`ROZMIARY`): z daleka planeta potrzebuje kilku grubych i resztę karty oddaje. Miara: 2, 23, 67 i 133 MB. */
+const DO_POZIOMU = [0, 2, 3, Infinity], ZWLOKA = 2500;
 export const teksel0 = R => R * Math.PI / 2 / KAFEL;
 
 /** Kierunek z miejsca na ścianie: `s`, `t` 0…1. To samo robi `kierunekKafla` w `kafleTSL.js`. */
@@ -27,7 +29,7 @@ export function utworzKafle(ile = ILE) {
   /** Tablica dla shadera: dwa słowa z numerami dzieci, chwila wypieku [ms], zapas. */
   const wezly = new Uint32Array(4 * ile), MAX_PROSB = 1024, prosby = { od: new Uint16Array(MAX_PROSB), nr: new Uint8Array(MAX_PROSB), waga: new Float32Array(MAX_PROSB), kolej: new Uint16Array(MAX_PROSB), n: 0 };
   const lista = new Uint32Array(4 * 128), stos = new Uint16Array(4 * NAJWYZSZY + 8), c = new Float64Array(3);
-  const stan = { krok: 0, zajetych: 0, brakuje: 0, zapas: 0, n: 0, gotowe: false, przepelnione: false };
+  const stan = { krok: 0, zajetych: 0, brakuje: 0, zapas: 0, n: 0, gotowe: false, przepelnione: false, pojemnosc: ile, rozmiar: ROZMIARY.length - 1, mniejszyOd: 0 };
 
   const bokKata = L => Math.PI / 2 / (1 << L), z = { w: 0, x: 0, y: 0, d: 0, mu: 0, ew: 0, ex: 0, ey: 0 };
   /** Kafel w osiach kamery: środek (`w` głębokość, `x`, `y`), połowa jego rozpiętości wzdłuż każdej osi, odległość i cosinus kąta patrzenia. `q` — ściana. */
@@ -67,7 +69,7 @@ export function utworzKafle(ile = ILE) {
   /** Wolne miejsce albo kafel najdawniej używany, bez dzieci i nie z tej klatki. */
   function miejsce() {
     let naj = BRAK, kiedy = stan.krok;
-    for (let i = 6; i < ile; i++) { if (!zajety[i]) return i; if (!potomkow[i] && uzyty[i] < kiedy) { kiedy = uzyty[i]; naj = i; } }
+    for (let i = 6; i < stan.pojemnosc; i++) { if (!zajety[i]) return i; if (!potomkow[i] && uzyty[i] < kiedy) { kiedy = uzyty[i]; naj = i; } }
     if (naj !== BRAK) wyrzuc(naj);
     return naj;
   }
@@ -77,6 +79,21 @@ export function utworzKafle(ile = ILE) {
 
   /** Od nowa: po wczytaniu danych planety albo gdy zmienił się kierunek Słońca, bo cienie gór są w kaflach. */
   function wyczysc() { zajety.fill(0); dzieci.fill(BRAK); potomkow.fill(0); stan.zajetych = 0; stan.gotowe = false; }
+
+  /** Rozmiar pamięci (numer w `ROZMIARY`) dla kamery w tej odległości. `blizej` — zapas na powrót. */
+  function rozmiarDla(kam, blizej = 1) {
+    const h = Math.max(1e-6, Math.sqrt(kam.x * kam.x + kam.y * kam.y + kam.z * kam.z) - 1) * blizej, L = Math.ceil(Math.log2(Math.PI / 2 / KAFEL / (OSTROSC * h * kam.px)));
+    return DO_POZIOMU.findIndex(d => L <= d);
+  }
+  /** Rośnie od razu, maleje dopiero, gdy okręt od kilku sekund jest wyraźnie dalej: przy krążeniu na granicy nic się nie przelicza. Zwraca true po zmianie, kafle liczą się wtedy od nowa. */
+  function dopasuj(kam) {
+    const chce = rozmiarDla(kam), stary = stan.rozmiar;
+    if (chce > stary) stan.rozmiar = chce;
+    else { const dalej = rozmiarDla(kam, 0.8); if (dalej >= stary) stan.mniejszyOd = 0; else if (!stan.mniejszyOd) stan.mniejszyOd = kam.teraz; else if (kam.teraz - stan.mniejszyOd > ZWLOKA) stan.rozmiar = dalej; }
+    if (stan.rozmiar === stary) return false;
+    stan.mniejszyOd = 0; stan.zapas = 0; stan.pojemnosc = ROZMIARY[stan.rozmiar] ** 2; wyczysc();
+    return true;
+  }
 
   function krok(kam) {
     stan.krok++; stan.n = 0; stan.brakuje = 0; prosby.n = 0;
@@ -111,9 +128,9 @@ export function utworzKafle(ile = ILE) {
       }
     }
     stan.przepelnione = pelno;
-    if (pelno) stan.zapas = Math.min(4, stan.zapas + 0.08); else if (stan.zapas > 0 && !stan.brakuje) { let wolne = 0; for (let i = 6; i < ile; i++) if (!zajety[i] || uzyty[i] < stan.krok) wolne++; if (wolne > ile * 0.15) stan.zapas = Math.max(0, stan.zapas - 0.01); }
+    if (pelno) stan.zapas = Math.min(4, stan.zapas + 0.08); else if (stan.zapas > 0 && !stan.brakuje) { let wolne = 0; for (let i = 6; i < stan.pojemnosc; i++) if (!zajety[i] || uzyty[i] < stan.krok) wolne++; if (wolne > stan.pojemnosc * 0.15) stan.zapas = Math.max(0, stan.zapas - 0.01); }
     stan.gotowe = stan.brakuje <= stan.n;
     return stan.n;
   }
-  return { krok, wyczysc, stan, lista, wezly, uzyty, poziom, sciana, kx, ky, rodzic, dzieci, zajety, sr };
+  return { krok, dopasuj, wyczysc, stan, lista, wezly, uzyty, poziom, sciana, kx, ky, rodzic, dzieci, zajety, sr };
 }

@@ -2,10 +2,10 @@
 // Wybór kafli i zasada działania: `kafle.js`.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { BRAK, ILE, KAFEL, NAJWYZSZY, OSTROSC, PAS, PELNY, RAMKA, W_RZEDZIE, teksel0, utworzKafle } from './kafle.js';
+import { BRAK, ILE, KAFEL, NAJWYZSZY, OSTROSC, PAS, PELNY, RAMKA, ROZMIARY, teksel0, utworzKafle } from './kafle.js';
 
 const { Break, Fn, If, ceil, Loop, abs, atan, clamp, cross, dot, float, floor, instanceIndex, int, length, log2, max, min, mix, normalize, screenUV, sign, smoothstep, sqrt, step, storage, tan, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } = TSL;
-const BOK = W_RZEDZIE * PELNY, GRUPA = 64, NA_RAZ = 128, KAT_SLONCA = Math.cos(0.4 * Math.PI / 180), WEJSCIE = 260;
+const GRUPA = 64, NA_RAZ = 128, KAT_SLONCA = Math.cos(0.4 * Math.PI / 180), WEJSCIE = 260;
 const POCHYL = 0.62, JASNOC = 2.5;                         // zakresy zapisu: największe pochylenie i najmocniejsze światło nocy
 const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
 
@@ -25,8 +25,11 @@ function kierunekKafla(sciana, st) {
 
 /** `zestaw` — reguły planety na karcie ({ grunt, noc, dane }), `R` [m]. */
 export function kafleKuli(nazwa, zestaw, R) {
-  const atlas = ['barwa i woda', 'pochylenie i noc'].map(n => { const t = new THREE.StorageTexture(BOK, BOK); t.name = `${nazwa} — kafle: ${n}`; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
-  const cpu = utworzKafle(), dane = new THREE.StorageBufferAttribute(cpu.wezly, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
+  // Atlas rośnie i maleje z odległością (`dopasuj` w `kafle.js`), więc rząd i bok są zmiennymi shadera.
+  const wRzedzie = uniform(ROZMIARY[0], 'uint'), bok = uniform(ROZMIARY[0] * PELNY);
+  const atlas = ['barwa i woda', 'pochylenie i noc'].map(n => { const t = new THREE.StorageTexture(bok.value, bok.value); t.name = `${nazwa} — kafle: ${n}`; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
+  const cpu = utworzKafle(); cpu.stan.rozmiar = 0; cpu.stan.pojemnosc = ROZMIARY[0] ** 2;
+  const dane = new THREE.StorageBufferAttribute(cpu.wezly, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
   dane.name = nazwa + ' — drzewo kafli'; lista.name = nazwa + ' — kafle do wypieku';
   const wezly = storage(dane, 'uvec4', ILE).toReadOnly(), prosby = storage(lista, 'uvec4', NA_RAZ).toReadOnly(), teraz = uniform(0, 'uint'), zapas = uniform(0), T0 = teksel0(R);
 
@@ -44,7 +47,7 @@ export function kafleKuli(nazwa, zestaw, R) {
       if (zestaw.noc) noc.addAssign(zestaw.noc(w).mul(waga));
     });
     // Ośmiobitowy zapis z pierwiastkiem: ciemne barwy, łagodne stoki i słabe światła dostają drobniejszy krok.
-    const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = clamp(noc.z.div(max(jas, 1e-5)), 0, 1), gdzie = uvec2(p.w.mod(uint(W_RZEDZIE)).mul(uint(PELNY)).add(x), p.w.div(uint(W_RZEDZIE)).mul(uint(PELNY)).add(y)).toVar();
+    const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = clamp(noc.z.div(max(jas, 1e-5)), 0, 1), gdzie = uvec2(p.w.mod(wRzedzie).mul(uint(PELNY)).add(x), p.w.div(wRzedzie).mul(uint(PELNY)).add(y)).toVar();
     const s = clamp(g.div(POCHYL), -1, 1).toVar();
     // Jeden kanał na wodę i cień gór: na wodzie cienia nie ma. Środek (128) to suchy grunt w słońcu, w górę woda, w dół cień.
     textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda.mul(127).sub(cien.mul(128)).add(128).div(255)));
@@ -53,7 +56,7 @@ export function kafleKuli(nazwa, zestaw, R) {
   const ileGrup = [0, 1, 1]; kernel.count = ileGrup;
 
   // ── Odczyt ──
-  const zMiejsca = (nr, w) => uvec2(nr.mod(uint(W_RZEDZIE)), nr.div(uint(W_RZEDZIE))).toVec2().mul(PELNY).add(RAMKA).add(w.mul(KAFEL)).div(BOK);
+  const zMiejsca = (nr, w) => uvec2(nr.mod(wRzedzie), nr.div(wRzedzie)).toVec2().mul(PELNY).add(RAMKA).add(w.mul(KAFEL)).div(bok);
   /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
   function punkt(dir, poziomow, A, B, waga) {
     const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, NAJWYZSZY).toUint().toVar(), kom = st.mul(2).toVar();
@@ -85,14 +88,20 @@ export function kafleKuli(nazwa, zestaw, R) {
 
   // ── Klatka ──
   const kam = { x: 0, y: 0, z: 3, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, tx: 1, ty: 1, px: 1e-3, teraz: 1, najwyzej: 48 }, slonce = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), rozmiar = new THREE.Vector2();
-  const stan = { dane: false, czynne: true, kafli: 0, wypiekow: 0 };
+  const stan = { dane: false, czynne: true, kafli: 0, wypiekow: 0, mb: Math.round(bok.value * bok.value * 8 / 1e6) };
   function krok(renderer, teraz_ms) {
     if (!stan.dane || !stan.czynne) return 0;
     // Cienie gór leżą w kaflach razem z barwą, więc po zmianie kierunku Słońca liczą się od nowa.
     const s = zestaw.dane.slonce?.value;
     if (s && s.dot(slonce) < KAT_SLONCA) { slonce.copy(s); cpu.wyczysc(); }
+    kam.teraz = Math.max(1, teraz_ms) >>> 0;
+    if (cpu.dopasuj(kam)) {
+      wRzedzie.value = ROZMIARY[cpu.stan.rozmiar]; bok.value = wRzedzie.value * PELNY; stan.mb = Math.round(bok.value * bok.value * 8 / 1e6);
+      // Sam nowy rozmiar zwalnia teksturę karty. Bez `needsUpdate` grupy wiązań trzymałyby zwolnioną.
+      for (const t of atlas) { t.setSize(bok.value, bok.value); t.needsUpdate = true; }
+    }
     // Zanim kadr się ułoży, idzie pełna porcja (ok. 1 ms karty). Potem mniej, bo w locie dochodzi po kilka kafli na klatkę.
-    kam.najwyzej = cpu.stan.gotowe ? 40 : NA_RAZ; kam.teraz = Math.max(1, teraz_ms) >>> 0;
+    kam.najwyzej = cpu.stan.gotowe ? 40 : NA_RAZ;
     const n = cpu.krok(kam);
     teraz.value = kam.teraz; zapas.value = cpu.stan.zapas; stan.kafli = cpu.stan.zajetych;
     if (!n) return 0;
