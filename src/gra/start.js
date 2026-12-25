@@ -334,6 +334,7 @@ async function main() {
     sh.pos.x = sh.x = _g[0]; sh.pos.y = sh.y = _g[1];
     sh.vel.x = sh.vx = _f[0]; sh.vel.y = sh.vy = -_f[1]; sh.angle = -yaw;
     stan.playerPose.x = _g[0]; stan.playerPose.y = _g[1]; stan.playerPose.angle = -yaw;
+    stan.playerPose.rama = og ? og.rama : null;       // wysokość i przechył: reflektory okrętu (`addShipLights`)
     // wlot w kulę ciała z atmosferą (lądowanie — w budowie; bez blokady)
     S.wlot = wlotWCialo(kule, _g[0], _g[1], pos[2]);
     // kierunek DO słońca dla brył belek: jak światło słońca planet (ku Słońcu, elewacja z przełącznika „Światło Słońca”)

@@ -47,7 +47,7 @@ export function wierzcholekMaszyn(B, lista, czas, v) {
 export function materialMaszyn(B, lista, szum, cien, u, pogoda) {
   const v = zmienne(), mat = new MeshBasicNodeMaterial({ toneMapped: false, side: DoubleSide });
   mat.name = 'Ziemia — maszyny'; mat.forceSinglePass = true;
-  mat.positionNode = Fn(() => wierzcholekMaszyn(B, lista, u.czas, v))();
+  mat.positionNode = Fn(() => { const lok = wierzcholekMaszyn(B, lista, u.czas, v); pogoda.walka?.wierzcholek(lok); return lok; })();
   mat.colorNode = Fn(() => {
     const k = floor(v.dane.x.add(0.5)).toVar(), p = v.p.toVar(), nb = abs(v.nb).toVar(), px = max(length(dFdx(p)), length(dFdy(p))).toVar(), n = normalize(v.n).toVar(), lok = v.lok.toVar();
     // Rzut na najbliższą ścianę bryły: wzory leżą w metrach, bez rozciągania.

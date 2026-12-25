@@ -10,13 +10,14 @@
 // ZAGAJNIK (oczko 63 m) jest wspólny dla drzew i obrazków: ten sam wzór pni, to samo ziarno, ta sama gęstość z płata lasu.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, abs, atan, atomicAdd, atomicMin, atomicStore, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, instanceIndex, int,
+  Break, Discard, Fn, If, Loop, abs, atan, atomicAdd, atomicLoad, atomicMin, atomicStore, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, instanceIndex, int,
   length, max, min, mix, normalize, select, sin, smoothstep, step, storage, texture, uint, uniform, uniformArray, uvec2, varyingProperty,
   vec2, vec3, vec4, vertexIndex
 } from 'three/tsl';
 import { KARTKI, TROJKATY } from '../../src/3d/odsiew/poziomy.js';
 import { NR_PLATU, oknoPlatow } from './oknoPlatow.js';
 import { barwaProfilu, zabarw } from './profil.js';
+import { ZMIENNYCH_WALKI } from '../../src/3d/swiatloWalki.js';
 import { mozeBycZielono, probka, smooth, SKALE, TAU } from './pole.js';
 import { DALEKI_LAS, los, plamyLasu, pole, zwarcie } from './roslinnosc.js';
 
@@ -195,7 +196,7 @@ const udzialObrazka = (typ, d, zasieg) => { const g = zamiana(typ, zasieg); retu
 
 /** Półmrok między koronami: w gęstym lesie boki i spód korony toną w cieniu sąsiadów, a wierzch świeci. Wspólny z `dalekiLas.js`. */
 export const polmrok = (nz, gestosc) => mix(1, mix(0.34, 1.06, smoothstep(-0.25, 0.8, nz)), gestosc);
-/** Światło liścia o normalnej `n`. AGENT: kolejne źródło światła (wybuchy, strzały) dochodzi tutaj, dla drzew i obrazków naraz. */
+/** Światło liścia o normalnej `n`, wspólne dla drzew i obrazków. Wybuchy i strzały dokłada `walkaTSL.js` (niżej kernele `światło wybuchów`). */
 function swiatloLisci(p, u, n, slonce) {
   const mu = dot(n, u.sun), dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
   const strona = max(0, mu.mul(0.85).add(0.15)).add(max(0, mu.negate()).mul(0.2));
@@ -356,6 +357,42 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   })().compute(ILE_Z);
   wybierzDalekie.name = 'las: zagajniki';
 
+  // ---------------------------------------------------------------- światło wybuchów
+  // Kernel liczy je raz na drzewo i raz na zagajnik obrazków, tylko gdy coś świeci. W wierzchołku liście kosztowałyby pętlę
+  // po światłach na każdym rogu kartki. Bufory powstają dopiero ze światłem walki, więc sceny bez niego ich nie mają.
+  const walkaJest = uniform(0), bufWalki = {}, wWalce = (nazwa, ile) => bufWalki[nazwa] ??= buf(new Float32Array(ile * ZMIENNYCH_WALKI * 4), 4);
+  const zapisz = (bufor, nr, z) => z.forEach((q, k) => bufor.element(nr.mul(uint(ZMIENNYCH_WALKI)).add(uint(k))).assign(q));
+  const wczytaj = (bufor, nr) => Array.from({ length: ZMIENNYCH_WALKI }, (_, k) => zm(vec4, bufor.element(nr.mul(uint(ZMIENNYCH_WALKI)).add(uint(k)))));
+  /** W wierzchołku drzewa: `licz(zrodlo)` tylko wtedy, gdy w tej klatce pada na nie jakieś światło. */
+  const zWalki = (nrDrzewa, licz) => {
+    if (pogoda.walka) If(walkaJest.greaterThan(0.5), () => { const z = wczytaj(czyt(wWalce('drzewa', MAX_DRZEW), 'vec4'), nrDrzewa); If(pogoda.walka.pada(z), () => licz(z)); });
+  };
+  const walkaDrzew = Fn(() => {
+    If(instanceIndex.lessThan(atomicLoad(licznik(DRZEW))), () => {
+      const D0 = zm(vec4, czyt(bDrzewa, 'vec4').element(instanceIndex.mul(uint(4))));
+      zapisz(zap(wWalce('drzewa', MAX_DRZEW), 'vec4'), instanceIndex, pogoda.walka.kepa(D0.xyz.add(vec3(0, 0, D0.w.mul(8.6)))));
+    });
+  })().compute(MAX_DRZEW);
+  walkaDrzew.name = 'las: światło wybuchów';
+  const walkaZagajnikow = Fn(() => {
+    If(instanceIndex.lessThan(atomicLoad(licznik(OBRAZKOW))), () => {
+      const lista = czyt(bZagajniki, 'vec4'), lok = zm(vec3, lista.element(instanceIndex.mul(uint(3))).xyz.add(vec3(0, 0, 9))), stok = zm(vec4, lista.element(instanceIndex.mul(uint(3)).add(uint(1))));
+      const z = pogoda.walka.kepa(lok), jasno = q => { const c = q[0].xyz.add(q[2].xyz).toVar(); return max(c.x, max(c.y, c.z)); }, tu = zm(float, jasno(z));
+      If(tu.greaterThan(0.002), () => {
+        // O ile jaśniej jest po każdej stronie zagajnika: bez tego plama światła składała się z kwadratów po 63 m.
+        const zmiana = zm(vec2, vec2(0)), krok = OCZKO / 2;
+        Loop({ start: int(0), end: int(4), type: 'int', condition: '<', name: 'strona' }, ({ strona }) => {
+          const znak = zm(float, float(strona.mod(int(2))).mul(-2).add(1)), os = zm(vec2, select(strona.lessThan(int(2)), vec2(1, 0), vec2(0, 1)));
+          zmiana.addAssign(os.mul(znak).mul(jasno(pogoda.walka.kepa(lok.add(vec3(os, dot(os, stok.xy)).mul(znak.mul(krok)))))));
+        });
+        zmiana.assign(clamp(zmiana.div(tu.mul(2 * krok)), -1 / krok, 1 / krok));
+        z[1].w.assign(zmiana.x); z[3].w.assign(zmiana.y);
+      });
+      zapisz(zap(wWalce('zagajniki', ILE_Z), 'vec4'), instanceIndex, z);
+    });
+  })().compute(ILE_Z);
+  walkaZagajnikow.name = 'las: światło wybuchów na obrazkach';
+
   // ---------------------------------------------------------------- materiały
   const nowy = (nazwa, pokrycie) => {
     const m = new THREE.MeshBasicNodeMaterial({ toneMapped: false, side: THREE.DoubleSide });
@@ -364,7 +401,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   };
   const wiatr = (z, waga, faza, typ) => vec2(1, 0.33).mul(sin(typ.mul(135.7).add(u.czas.mul(1.1))).mul(0.14).add(0.08).mul(z.mul(0.071)).add(sin(faza.mul(TAU).add(u.czas.mul(3))).mul(waga).mul(0.055)));
 
-  const liscie = nowy('liście', true), vGdzie = varyingProperty('vec3', 'vLisc'), vBarwa = varyingProperty('vec3', 'vBarwaLiscia'), vMgla = varyingProperty('vec4', 'vMglaLiscia'), vUv = varyingProperty('vec4', 'vUvLiscia');
+  const liscie = nowy('liście', true), vGdzie = varyingProperty('vec3', 'vLisc'), vBarwa = varyingProperty('vec3', 'vBarwaLiscia'), vMgla = varyingProperty('vec4', 'vMglaLiscia'), vUv = varyingProperty('vec4', 'vUvLiscia'), vWalkaLisci = varyingProperty('vec3', 'vWalkaLisci');
   liscie.positionNode = Fn(() => {
     const wpisy = czyt(bGrLisci, 'uvec2'), grupy = czyt(bGrup, 'vec4'), kartki = czyt(bKartki, 'vec4'), drzewa = czyt(bDrzewa, 'vec4');
     const { w: nr, miejsce } = zKlasy(KLASY_LISCI, 4), karta = zm(uint, nr.div(uint(4))), rog = zm(uint, nr.mod(uint(4)));
@@ -372,6 +409,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), g2 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(2)))), o = zm(uint, wpis.x.mul(uint(4)));
     const D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
     vMgla.assign(drzewa.element(o.add(uint(2)))); vBarwa.assign(vec3(0)); vUv.assign(vec4(0));
+    if (pogoda.walka) vWalkaLisci.assign(vec3(0));
     If(float(karta).lessThan(g1.y), () => {
       const k = zm(uint, uint(g1.x).add(karta)).mul(uint(4));
       const k0 = zm(vec4, kartki.element(k)), k1 = zm(vec4, kartki.element(k.add(uint(1)))), k2 = zm(vec4, kartki.element(k.add(uint(2)))), k3 = zm(vec4, kartki.element(k.add(uint(3))));
@@ -384,6 +422,11 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       const n = zm(vec3, normalize(obroc(k3.xyz.add(w.mul(0.3)))));
       const D3 = zm(vec4, drzewa.element(o.add(uint(3))));
       vBarwa.assign(odcienDrzewa(typ, D3.y).mul(k2.w.mul(0.62).add(0.38)).mul(polmrok(n.z, D3.x)).mul(swiatloLisci(p, u, n, D1.w)));
+      // Jak słońce: gotowe światło na rogu kartki, w pikselu mnoży je barwa liścia z tekstury.
+      zWalki(wpis.x, zrodlo => {
+        const barwa = zm(vec3, vec3(...LISC).mul(odcienDrzewa(typ, D3.y)).mul(k2.w.mul(0.62).add(0.38)).mul(polmrok(n.z, D3.x)));
+        vWalkaLisci.assign(pogoda.walka.rosliny({ n, barwa, reszta: vBarwa.mul(vec3(...LISC)), zrodlo }).div(vec3(...LISC)));
+      });
       const kafel = k1.w, rzad = opis.atlas.rzad;
       vUv.assign(vec4(vec2(kafel.mod(rzad), floor(kafel.div(rzad))).add(vec2(cx, cy.negate()).mul(0.5).add(0.5)).div(rzad),
         // Kartka widziana z boku to poziomy pasek. Jej liście kurczą się, zanim się nim stanie. Przezroczystość robi szare duchy na niebie.
@@ -394,19 +437,21 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   })();
   // `Discard` nie przerywa shadera, więc mgłę i chmury pomija dopiero warunek.
   const tylkoWidoczne = (alfa, barwa) => { const w = vec4(0).toVar(); If(alfa.greaterThan(0), () => { w.assign(vec4(barwa(), alfa)); }); return w; };
-  const teksel = texture(tekstury.liscie, vUv.xy);
+  const teksel = texture(tekstury.liscie, vUv.xy), zaMgla = (barwa, m) => zabarw(barwa, p.profil?.rosliny?.barwa).mul(odw(m.w));
   liscie.colorNode = Fn(() => {
     const t = zm(vec4, teksel);
-    return tylkoWidoczne(krawedz(t.a, vUv.w, vUv.z, bezMsaa), () => pogoda.widok(vGdzie, mix(zabarw(t.rgb.mul(vec3(...wyrownaj(opis.atlas.srednia))).mul(vBarwa), p.profil?.rosliny?.barwa), vMgla.xyz, vMgla.w)));
+    return tylkoWidoczne(krawedz(t.a, vUv.w, vUv.z, bezMsaa), () => pogoda.widok(vGdzie, mix(zabarw(t.rgb.mul(vec3(...wyrownaj(opis.atlas.srednia))).mul(vBarwa), p.profil?.rosliny?.barwa), vMgla.xyz, vMgla.w),
+      pogoda.walka && zaMgla(t.rgb.mul(vec3(...wyrownaj(opis.atlas.srednia))).mul(vWalkaLisci), vMgla)));
   })();
 
-  const pnie = nowy('kora', true), vG = varyingProperty('vec3', 'vKora'), vN = varyingProperty('vec4', 'vNormalnaKory'), vK = varyingProperty('vec4', 'vUvKory'), vM = varyingProperty('vec4', 'vMglaKory');
+  const pnie = nowy('kora', true), vG = varyingProperty('vec3', 'vKora'), vN = varyingProperty('vec4', 'vNormalnaKory'), vK = varyingProperty('vec4', 'vUvKory'), vM = varyingProperty('vec4', 'vMglaKory'), vWalkaKory = varyingProperty('vec3', 'vWalkaKory');
   pnie.positionNode = Fn(() => {
     const wpisy = czyt(bGrKory, 'uvec2'), grupy = czyt(bGrup, 'vec4'), wierz = czyt(bKora, 'vec4'), ix = czyt(bIndeks, 'uint'), drzewa = czyt(bDrzewa, 'vec4');
     const { w: nr, miejsce } = zKlasy(KLASY_KORY, 3);
     const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(miejsce));
     const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), o = zm(uint, wpis.x.mul(uint(4))), D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
     vM.assign(drzewa.element(o.add(uint(2)))); vN.assign(vec4(0, 0, 1, 0)); vK.assign(vec4(0));
+    if (pogoda.walka) vWalkaKory.assign(vec3(0));
     If(nr.lessThan(uint(g1.y).mul(uint(3))), () => {
       const v = zm(uint, ix.element(uint(g1.x).mul(uint(3)).add(nr)).mul(uint(3)));
       const a = zm(vec4, wierz.element(v)), b = zm(vec4, wierz.element(v.add(uint(1)))), c = zm(vec4, wierz.element(v.add(uint(2)))), typ = D1.x, kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
@@ -416,6 +461,10 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       pos.assign(D0.xyz.add(obroc(lokalnie).add(vec3(wiatr(a.z, c.y, fract(typ.mul(7)), typ), 0)).mul(D0.w)));
       // Gałęzie w koronie są w cieniu liści, jasny zostaje pień pod nią.
       vN.assign(vec4(obroc(b.xyz), D1.w)); vK.assign(vec4(a.w, b.w, c.x.mul(mix(1, 0.4, smoothstep(4.2, 7, a.z))), D1.z));
+      zWalki(wpis.x, zrodlo => {
+        const barwa = vec3(...KORA).mul(0.45);
+        vWalkaKory.assign(pogoda.walka.rosliny({ n: normalize(vN.xyz), barwa, reszta: vec3(0), liscie: 0, zrodlo }).div(barwa).mul(vK.z.mul(0.8).add(0.2)));
+      });
     });
     vG.assign(pos);
     return pos;
@@ -425,7 +474,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     const n = zm(vec3, normalize(vN.xyz)), k = zm(vec4, tKora), dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
     const osw = barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(vN.w).mul(max(0, dot(n, u.sun))).mul(vK.z)
       .add(barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]).mul(vK.z.mul(0.7).add(0.3))).mul(dzien);
-    return vec4(pogoda.widok(vG, mix(k.rgb.mul(vec3(0.35, 0.296, 0.24)).mul(osw), vM.xyz, vM.w)), krawedz(float(1), 0.5, vK.w, bezMsaa));
+    return vec4(pogoda.widok(vG, mix(k.rgb.mul(vec3(...KORA)).mul(osw), vM.xyz, vM.w), pogoda.walka && k.rgb.mul(vec3(...KORA)).mul(vWalkaKory).mul(odw(vM.w))), krawedz(float(1), 0.5, vK.w, bezMsaa));
   })();
 
   const obrazki = nowy('obrazki', true), oUv = varyingProperty('vec4', 'vObrazek'), oN = varyingProperty('vec4', 'vObrotObrazka'), oB = varyingProperty('vec3', 'vOdcienObrazka'), oG = varyingProperty('vec3', 'vGdzieObrazek'), oM = varyingProperty('vec4', 'vMglaObrazka');
@@ -435,6 +484,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     const a = zm(vec4, lista.element(instanceIndex.mul(uint(3)))), b = zm(vec4, lista.element(instanceIndex.mul(uint(3)).add(uint(1)))), kod = zm(float, floor(b.z.div(64))), stan16 = zm(float, floor(kod.div(16))), wzor = zm(float, kod.sub(stan16.mul(16))), pni = zm(float, b.z.sub(kod.mul(64))), gest = pni.div(PNI), stan = stan16.div(15);
     const pos = zm(vec3, a.xyz), oko = vec3(0, 0, u.wys);
     oM.assign(lista.element(instanceIndex.mul(uint(3)).add(uint(2)))); oUv.assign(vec4(0)); oN.assign(vec4(1, 0, 0, 0)); oB.assign(vec3(0));
+    if (pogoda.walka) pogoda.walka.przekaz([vec4(0, 0, 0, 1), vec4(0), vec4(0), vec4(0)]);
     If(float(pien).lessThan(pni.sub(0.5)), () => {
       const w = zm(vec4, wz.element(uint(wzor).mul(uint(PNI)).add(pien))), typ = zm(float, fract(a.w.add(w.z))), odmiana = zm(int, nrOdmiany(typ)), wymiar = zm(vec4, kadry.element(odmiana)), skala = zm(float, skalaDrzewa(typ, gest, stan));
       const baza = zm(vec3, a.xyz.add(vec3(w.xy, dot(w.xy, b.xy)))), kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
@@ -450,6 +500,10 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       pos.assign(sr.add(prawo.mul(ux.sub(0.5)).add(gora.mul(uy.sub(0.5))).mul(wymiar.w).mul(skala).mul(step(0.001, udzial))));
       oUv.assign(vec4(vec2(kolumna.add(ux), rzad.add(uy.oneMinus())).div(vec2(azymuty, widoki.length * elewacje.length)), udzial, b.w));
       oN.assign(vec4(cs, gest, 0)); oB.assign(odcienDrzewa(typ, stan));
+      if (pogoda.walka) If(walkaJest.greaterThan(0.5), () => {
+        const z = wczytaj(czyt(wWalce('zagajniki', ILE_Z), 'vec4'), instanceIndex);
+        pogoda.walka.przekaz(z, exp(dot(vec2(z[1].w, z[3].w), w.xy)));
+      });
     });
     oG.assign(pos);
     return pos;
@@ -460,8 +514,12 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     const d = zm(float, length(oG.sub(vec3(0, 0, u.wys)))), alfa = zm(float, krawedz(t.a, mix(0.4, 0.26, smoothstep(1400, 5400, d)), oUv.z, bezMsaa));
     // Pień (jedyna ciepła barwa obrazka) stoi w cieniu korony. Jasny robił z dalekiego lasu rządek białych kresek.
     const pien = mix(1, 0.42, smoothstep(0, 0.015, t.r.sub(t.g)));
-    const barwa = () => t.rgb.mul(pien).mul(vec3(...wyrownaj(opis.obrazki.srednia))).mul(oB).mul(polmrok(n.z, oN.z)).mul(swiatloLisci(p, u, n, oUv.w));
-    return tylkoWidoczne(alfa, () => pogoda.widok(oG, mix(zabarw(barwa(), p.profil?.rosliny?.barwa), oM.xyz, oM.w)));
+    const bezSwiatla = () => t.rgb.mul(pien).mul(vec3(...wyrownaj(opis.obrazki.srednia))).mul(oB).mul(polmrok(n.z, oN.z));
+    const barwa = () => bezSwiatla().mul(swiatloLisci(p, u, n, oUv.w));
+    return tylkoWidoczne(alfa, () => {
+      const kolor = mix(zabarw(barwa(), p.profil?.rosliny?.barwa), oM.xyz, oM.w);
+      return pogoda.widok(oG, kolor, pogoda.walka && zaMgla(pogoda.walka.rosliny({ n, barwa: bezSwiatla(), reszta: kolor }), oM));
+    });
   })();
 
   // ---------------------------------------------------------------- siatki
@@ -476,7 +534,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     mesh.name = m.name; mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
     return mesh;
   });
-  const doPolicz = [], cienie = [cienieKoron(u, korony, okno, false), cienieKoron(u, grupy, daleko, true)];
+  const doPolicz = [], oswietlane = [], cienie = [cienieKoron(u, korony, okno, false), cienieKoron(u, grupy, daleko, true)];
   let widacDrzewa = false, widacDalekie = false, celZasiegu = 1;
   return {
     obiekty, wlaczona, okno, daleko, prog, progDomyslny: prog.value, gotowa: false,
@@ -493,10 +551,10 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       if (komplet) this.gotowa = true;
       widacDrzewa &&= this.gotowa; widacDalekie &&= this.gotowa;
       obiekty[0].visible = obiekty[1].visible = widacDrzewa; obiekty[2].visible = widacDalekie;
-      doPolicz.length = 0;
+      doPolicz.length = oswietlane.length = 0;
       if (widacDrzewa || widacDalekie) doPolicz.push(zeruj);
-      if (widacDrzewa) doPolicz.push(wybierz);
-      if (widacDalekie) doPolicz.push(wybierzDalekie);
+      if (widacDrzewa) { doPolicz.push(wybierz); oswietlane.push(walkaDrzew); }
+      if (widacDalekie) { doPolicz.push(wybierzDalekie); oswietlane.push(walkaZagajnikow); }
       if (widacDrzewa) doPolicz.push(przytnij);
       if (this.gotowa) { cienie[0].krok(s, widacDrzewa); cienie[1].krok(s, widacDalekie); }
       return komplet;
@@ -505,7 +563,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       if (!this.gotowa && !doPolicz.length) return;
       for (const o of obiekty) o.visible = false;
       for (const c of cienie) c.odNowa();
-      doPolicz.length = 0; this.gotowa = false;
+      doPolicz.length = oswietlane.length = 0; this.gotowa = false;
     },
     krok: {
       name: 'Planeta 21 — wybór drzew',
@@ -518,6 +576,11 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
         bezMsaa.value = Number(!((cel?.samples ?? 0) > 1));
         renderer.compute(doPolicz);
       }
+    },
+    /** Światło wybuchów na wybranych drzewach i zagajnikach, po kroku wyżej. `jest` — czy cokolwiek świeci. Tylko w scenie z `pogoda.walka`. */
+    swiatlo: {
+      warm({ renderer }) { renderer.compute([walkaDrzew, walkaZagajnikow]); },
+      update({ renderer }, jest) { walkaJest.value = Number(jest); if (jest && oswietlane.length) renderer.compute(oswietlane); }
     },
     /** Do narzędzi: ile drzew, grup i zagajników wybrała karta w ostatniej klatce. */
     async licznik(renderer) {
@@ -569,4 +632,5 @@ function cienieKoron(u, cien, okno, zagajniki) {
 }
 
 // Kartki i obrazki dostają średnią barwę dzisiejszych buków, na której stoi też las w pikselu gruntu (`LISC` w `dalekiLas.js`).
-const wyrownaj = sr => [0.110 / sr[0], 0.199 / sr[1], 0.027 / sr[2]];
+const LISC = [0.110, 0.199, 0.027], KORA = [0.35, 0.296, 0.24];
+const wyrownaj = sr => LISC.map((x, k) => x / sr[k]);
