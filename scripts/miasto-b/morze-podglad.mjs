@@ -1,29 +1,34 @@
 // MORZE PALMA NOVA BEZ GRY I BEZ KARTY: grunt, laguna, wodospady i podłogi świetlne w kadrach projektu, prawdziwym WGSL na procesorze.
 //   python scripts/blender/tor21/miasto-b/morze/kamery.py                                  raz: kamery projektu w osiach gry
-//   node scripts/miasto-b/morze-podglad.mjs po_rampie,laguna [noc=1] [szer=960] [czas=12] [bez=podlogi] [katalog=…] [zestaw=1]
+//   node scripts/miasto-b/morze-podglad.mjs "po_rampie,laguna" albo "lodzie=2600,2500,260:3000,3900,14:50" [noc=1] [szer=960] [czas=12] [bez=podlogi] [katalog=…] [zestaw=1]
 // Obrazy: .tmp/miasto-b/morze/<kadr>[-noc].png; zestaw=1 rysuje też modele miasta (kilka razy dłużej).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { utworzRysownik, naPng } from './rysownik.mjs';
 
 const K = Object.fromEntries(process.argv.slice(3).map((a) => a.split('='))), KAT = new URL(`../../.tmp/miasto-b/morze/${K.katalog ? K.katalog + '/' : ''}`, import.meta.url), kamery = JSON.parse(readFileSync(new URL('../../.tmp/miasto-b/morze/kamery.json', import.meta.url)));
+mkdirSync(KAT, { recursive: true });
 globalThis.fetch = async (u) => { try { return new Response(readFileSync(u)); } catch { return new Response('', { status: 404 }); } };
 const R = await utworzRysownik(), { THREE, renderer } = R, t0 = performance.now();
 const { utworzRameB } = await import('../../src/3d/miastoB/ramaB.js'), { utworzUkladB } = await import('../../src/game/miastoB/uklad.js'), { rozpakuj } = await import('../../src/gra/miastoB/stanMiasta.js'), { planOrbity21 } = await import('../../src/game/ringStocznia/orbita21.js'), { cienCialUniforms: C } = await import('../../src/3d/slonce/cienCial.js'), { przesuniecieSwiatla } = await import('../../src/data/kierunekSwiatlaSlonca.js');
 const A = new URL('../../assets/terra-nova/miasto-b/', import.meta.url), J = (n) => JSON.parse(readFileSync(new URL(n, A)));
 const SL = { x: 5.9e7 + 3e6, y: 2.4e7 + 2e6 }, plan = planOrbity21({ x: 3e6, y: -2e6, R: 5675000 }, SL, { dlugosc: 1, gruboscBramy: 1, odRingu: 0, polowaObrysu: 1 });
-const uklad = utworzUkladB({ orbita: plan.orbita, dane: J('uklad.json'), mapy: await rozpakuj(readFileSync(new URL('uklad-mapy.bin', A)).buffer), osiedla: J('osiedla.json') }), W = utworzRameB(uklad), bez = (K.bez ?? '').split(','), czesci = [];
+const uklad = utworzUkladB({ orbita: plan.orbita, dane: J('uklad.json'), mapy: await rozpakuj(readFileSync(new URL('uklad-mapy.bin', A)).buffer), osiedla: J('osiedla.json') }), W = utworzRameB(uklad), bez = (K.bez ?? '').split(','), czesci = [], ctx = { miastoB: { czesci: [], ekrany: [] }, zglos: console.log };
 // zestaw=1 rysuje też budynki, palmę i Zapadlisko; bez niego ich bryły i tak odsuwają drzewa
-const ZP = await (await import('../../src/3d/miastoB/zestawPliki.js')).wczytajPlikiZestawu(), { ustawEgzemplarze } = await import('../../src/3d/miastoB/zestawListy.js'); let zestaw = { modele: ZP.modele, egzemplarze: ustawEgzemplarze(ZP.modele, ZP.miejsca, uklad), wierzcholki: ZP.wierzcholki, indeksy: ZP.indeksy };
-if (K.zestaw === '1') { W.slonce.value.set(-.66, .36, .66).normalize(); czesci.push(await (await import('../../src/3d/miastoB/zestaw.js')).wczytajZestaw({ uklad, slonce: W.slonce, W, pliki: ZP })); }
+const ZP = await (await import('../../src/3d/miastoB/zestawPliki.js')).wczytajPlikiZestawu(), { ustawEgzemplarze } = await import('../../src/3d/miastoB/zestawListy.js'); let zestaw = { modele: ZP.modele, egzemplarze: ustawEgzemplarze(ZP.modele, ZP.miejsca, uklad), wierzcholki: ZP.wierzcholki, indeksy: ZP.indeksy }; zestaw.ekrany = (await import('../../src/3d/miastoB/zestaw.js')).zbierzEkrany(ZP.modele, zestaw.egzemplarze);
+if (K.zestaw === '1') { W.slonce.value.set(-.66, .36, .66).normalize(); czesci.push(await (await import('../../src/3d/miastoB/zestaw.js')).wczytajZestaw({ uklad, slonce: W.slonce, W, pliki: ZP })); zestaw.egzemplarze = czesci[0].egzemplarze; ctx.miastoB.czesci.push({ id: 'zestaw', O: czesci[0] }); ctx.miastoB.ekrany.push(...czesci[0].ekrany); }
 // obrazki drzew: `python` rozpakowuje webp do surowych pikseli (`kamery.py`)
 let obrazki = null; const surowe = new URL('../../.tmp/miasto-b/morze/obrazki.bin', import.meta.url); if (existsSync(surowe)) { const b = readFileSync(surowe), [w, h, kw, kh] = [0, 4, 8, 12].map((o) => b.readUInt32LE(o)), { poziomyDrzew } = await import('../../src/3d/tor21/drzewaToru.js'), P = poziomyDrzew(b.subarray(16, 16 + w * h * 4), b.subarray(16 + w * h * 4, 16 + w * h * 4 + kw * kh * 4), w, h, 6), t = (p, f) => Object.assign(new THREE.DataTexture(p[0].data, w, h, f, THREE.UnsignedByteType), { mipmaps: p, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }); obrazki = { opis: JSON.parse(readFileSync(new URL('../../assets/terra-nova/tor21-drzewa/drzewa.json', import.meta.url))), barwa: t(P.A, THREE.RGBAFormat), ksztalt: t(P.B, THREE.RGFormat) }; }
-if (!bez.includes('laguna')) czesci.push(await (await import('../../src/3d/miastoB/laguna.js')).wczytajLagune({ uklad, W, zestaw, obrazki }));
+if (!bez.includes('laguna')) czesci.push(await (await import('../../src/3d/miastoB/laguna.js')).wczytajLagune({ uklad, W, ctx, zestaw, obrazki }));
 if (!bez.includes('podlogi') && existsSync(new URL('../../src/3d/miastoB/podlogi.js', import.meta.url))) czesci.push(await (await import('../../src/3d/miastoB/podlogi.js')).wczytajPodlogi({ uklad, W }));
+if (K.zestaw === '1' && !bez.includes('kolejka')) czesci.push(await (await import('../../src/3d/miastoB/kolejka.js')).wczytajKolejke({ uklad, slonce: W.slonce, W }));
+if (K.zestaw === '1' && !bez.includes('hologramy')) try { const O = await (await import('../../src/3d/miastoB/hologramy.js')).wczytajHologramy({ uklad, slonce: W.slonce, W, ctx, kadry: null }); czesci.push(O); ctx.miastoB.czesci.push({ id: 'hologramy', O }); } catch (e) { console.log('bez hologramów:', e.message); }
 console.log('wczytanie', Math.round(performance.now() - t0), 'ms');
 const kurs = uklad.kurs0, ck = Math.cos(kurs), sk = Math.sin(kurs), grupa = new THREE.Group(), szer = +(K.szer ?? 960), wys = Math.round(szer * 9 / 16); grupa.rotation.z = kurs; for (const c of czesci) grupa.add(...c.siatki);
 const doSceny = (v) => new THREE.Vector3(v[0] * ck - v[1] * sk, v[0] * sk + v[1] * ck, v[2]), rama = uklad.rama(uklad.X0, -2160, 0, {}), sr = uklad.doRingu(0, 0, 0, {}); void rama;
-for (const n of process.argv[2].split(',')) for (const noc of K.noc === '2' ? [0, 1] : [+(K.noc ?? 0)]) {
+// własny kadr: „nazwa=x,g,h:x,g,h:fov” (kilka po średniku)
+const wlasny = (n) => { const m = /^([\w-]+)=(.+)$/.exec(n); if (!m) return n; const [o, c, f] = m[2].split(':'), A = o.split(',').map(Number), B = uklad.rama(...c.split(',').map(Number), {}), P = uklad.rama(...A, {}), d = [B.x - P.x, B.y - P.y, B.z - P.z], l = Math.hypot(...d); kamery[m[1]] = { x: A[0], g: A[1], h: A[2], przod: d.map((v) => v / l), fov: Number(f ?? 50) }; return m[1]; };
+for (const n of process.argv[2].split(process.argv[2].includes(':') ? ';' : ',').map(wlasny)) for (const noc of K.noc === '2' ? [0, 1] : [+(K.noc ?? 0)]) {
   const k = kamery[n]; if (!k) { console.log('nie ma kadru', n, Object.keys(kamery).join(' ')); continue; }
   const t = performance.now(), p = uklad.rama(k.x, k.g, k.h, {}), cam = new THREE.PerspectiveCamera(k.fov, 16 / 9, 10, 4e5), czas = +(K.czas ?? 12), o = doSceny([p.x, p.y, p.z]);
   cam.up.set(0, 0, 1); cam.position.copy(o); cam.lookAt(o.clone().add(doSceny(k.przod))); cam.updateMatrixWorld(true);

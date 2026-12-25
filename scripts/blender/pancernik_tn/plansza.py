@@ -8,8 +8,8 @@ SZER, ODST, TLO, TEKST, ZLOTO = 2400, 14, (6, 9, 16), (222, 216, 202), (214, 164
 RZEDY = [
     [('final-dziob', 'Pancernik Terra Novy')],
     [('final-gora', 'Z góry: dwa pasy pancerza biegną od silników po ostrza dziobu, między nimi stalowy pokład')],
-    [('final-gra', 'Kamera jak w grze'), ('final-rufa', 'Od rufy: trzy silniki, trzecia wieża bije do tyłu')],
-    [('final-przod', 'Od dziobu: druga wieża strzela nad pierwszą'), ('final-skos', 'Baterie burtowe na barkach i biodrach')],
+    [('final-gra', 'Kamera jak w grze'), ('final-rufa', 'Od rufy: trzy silniki, czwarty laser bije do tyłu')],
+    [('final-przod', 'Od dziobu: para laserów strzela obok przedniego'), ('final-skos', 'Małe lasery na barkach i biodrach')],
     [('final-rdzen', 'Reaktor pod belkami pancernymi'), ('final-mostek', 'Nadbudówka z masztem')],
     [('final-burta', 'Z boku'), ('final-spod', 'Od spodu')],
     [('skala', 'W jednej skali: Aquila, a pod nią nowy pancernik, pancernik Marsa i Bellator')],

@@ -4,6 +4,7 @@ import math
 import numpy as np
 from mathutils import Matrix
 
+import kula as K
 import uzbrojenie as U
 import warsztat as W
 from fg_linie import (B1, B2, B4, D3, K_WIEZY, KROK, P0, REAKTOR, RUFA, SILNIKI, WIEZA_A, WIEZA_X, XK, biodro_d, biodro_g, biodro_p, burta, dno, dol,
@@ -21,7 +22,7 @@ def plachta(S, u, v=(0, 1), mat='kosc', nu=140, nv=8, h=0.0):
 def wieza(x, dz, kat=0.0):
     z = float(P0(np.array(float(x)))[2]) + dz
     with W.uklad(Matrix.Translation((x, 0, z)) @ Matrix.Rotation(math.radians(kat), 4, 'Z') @ Matrix.Scale(K_WIEZY, 4)):
-        U.wieza_srednia()
+        K.wieza(U.R_BATERII)
 
 
 def blok(dolny, gorny, z0, z1, mat='kosc'):

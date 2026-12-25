@@ -2,6 +2,10 @@
 // gruntem i półkami oraz z dala od murów Zapadliska: im bliżej, tym mniejsza dozwolona prędkość zbliżania, więc okręt zwalnia, zamiast
 // uderzać. Mały statek (jacht, prom) siada na wodzie. Budowle zna z pola odległości `bryly.bin` (`scripts/miasto-b-bryly.mjs`, oczko 64 m):
 // kadłub to rząd kul, więc okręt mieści się w obręczy Koła i między wieżami, ale przez nie nie przelatuje. Rzeczy ruchomych pole nie zna.
+//
+// Z KOLIZJAMI W RINGU (`src/okrety-szkielet/ring/`, reguła `kolizje-ringu`) mury, półki, grunt i budowle są twarde jak w reszcie ringu, a tutaj zostaje
+// sama PODUSZKA NAD WODĄ (`tylkoWoda`): jacht siada na lustrze, duży okręt wisi 60 m nad nim. Dwa pola na jednej ścianie dawałyby raz miękkie
+// hamowanie, raz zderzenie. Resztę liczy ten plik tylko przy wyłączonych kolizjach (F2 „Kolizje w ringu”) i pójdzie z nią, gdy przełącznik zniknie.
 import { utworzUkladB, X0 } from './uklad.js';
 
 /** Prześwity [m] nad lustrem i nad gruntem oraz odstęp od muru; hamowanie [m/s²] w pionie i przed murem; najszybsze wypychanie [m/s]; krok próbki nachylenia [m]; odstęp
@@ -39,9 +43,9 @@ export class LotMiasta {
 
   /**
    * Ogranicza prędkość ciała okrętu przed krokiem silnika. `rama` — { R, pos, sh } modelu, `obrys` — pudło kadłuba, `v` — wektor
-   * prędkości ciała (zmieniany). Zwraca true, gdy pole działało.
+   * prędkości ciała (zmieniany), `tylkoWoda` — ściany ringu liczy już fizyka. Zwraca true, gdy pole działało.
    */
-  krok(rama, obrys, v, pos) {
+  krok(rama, obrys, v, pos, tylkoWoda = false) {
     const st = this.stan; st.dotyka = false; st.przeswit = Infinity; st.woda = false;
     if (!(st.wPoblizu = this.wPoblizu(pos))) return false;
     const { U, S } = this, { R, pos: O, sh } = rama, Z = U.dane.zapadlisko, P = Z.pietra, W = U.woda, maly = obrys.x1 - obrys.x0 < LOT_B.maly, mur = maly ? LOT_B.murMaly : LOT_B.mur;
@@ -53,7 +57,7 @@ export class LotMiasta {
       U.naPlan(O[0] + R[0] * a + R[1] * b + R[2] * c - S.x, O[1] + R[3] * a + R[4] * b + R[5] * c - S.y, O[2] + R[6] * a + R[7] * b + R[8] * c, p);
       const { x, g, h } = p, q = U.promienZapadu(x, g), wUjsciu = q < 1;
       // najbliższy mur Zapadliska na tej wysokości: pierwsza półka od środka, która sięga wyżej niż punkt
-      if (h < U.dane.bulwar && q < 1.3 && g > KRAWEDZ_KANALU) {
+      if (!tylkoWoda && h < U.dane.bulwar && q < 1.3 && g > KRAWEDZ_KANALU) {
         let mq = 1;
         for (let k = P.length - 1; k > 0; k--) if (P[k - 1][1] > h) { mq = P[k][0]; break; }
         const dx = (x - Z.x) / (Z.a * Z.a), dg = Math.max(g - Z.g, 0) / (Z.b * Z.b), grad = Math.sqrt(dx * dx + dg * dg);
@@ -66,6 +70,7 @@ export class LotMiasta {
       else if (g < 0) grunt = g < KRAWEDZ_KANALU ? DNO_KANALU : -1e9;
       else if (W.wObszarze(x, g)) { grunt = U.grunt(x, g); woda = W.poziom(x, g) !== null; }
       else continue;
+      if (tylkoWoda && !woda) continue;
       const zapas = woda ? (maly ? LOT_B.wodaMaly : LOT_B.woda) : maly ? LOT_B.gruntMaly : LOT_B.grunt, od = h - grunt;
       if (od < st.przeswit) { st.przeswit = od; st.woda = woda; }
       if (od < -LOT_B.gleboko) continue;
@@ -74,7 +79,7 @@ export class LotMiasta {
       if (!woda && !wUjsciu && g > 60 && od < 900) { const K = LOT_B.probka; nx = (U.grunt(x - K, g) - U.grunt(x + K, g)) / (2 * K); ng = (U.grunt(x, g - K) - U.grunt(x, g + K)) / (2 * K); nh = 1 / Math.sqrt(1 + nx * nx + ng * ng); nx *= nh; ng *= nh; }
       if (this._ogranicz(v, x, nx, ng, nh, od * nh - zapas, LOT_B.pion)) dzialalo = true;
     }
-    if (this.bryly !== null) {
+    if (this.bryly !== null && !tylkoWoda) {
       const ro = Math.max(hz, hy / 2), odstep = ro + (maly ? LOT_B.brylaMaly : LOT_B.bryla);
       for (let i = 0; i < KULE.length; i += 2) {
         const a = cx + KULE[i] * hx + sh[0], b = cy + KULE[i + 1] * hy + sh[1], c = cz + sh[2];

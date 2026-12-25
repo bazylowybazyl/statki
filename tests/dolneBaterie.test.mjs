@@ -16,7 +16,7 @@ const dane = { skip: !saDaneOkretow };
 // [razem, pod kadłubem]. Każda komora lub wieża liczy się raz, bez względu na liczbę luf.
 const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
-  'supercapital-tn': { special_yamato_cannon: [2, 0], railgun_mk2: [10, 2], ciws_mk1: [10, 4], missile_rack: [8, 0] },
+  'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], missile_rack: [8, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
   'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
   'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },
@@ -76,9 +76,14 @@ const male = {
   nad: [600, 500, 1000], pod: [600, 500, -1000], lewa: [0, 1400, 0], prawa: [0, -1400, 0],
   dziob: [1000, 0, -600], rufa: [-1000, 0, -600], pion: [135, 0, -1000], zasloniety: [0, 0, 0]
 };
-function sprawdzSektor(salwa, nazwa, pd) {
+// Cel pod samym kilem: działo z lufami nie podnosi się tak stromo, a kula laserowa (do 85°) sięga go spod kadłuba.
+function siegaPionu(w, [x, y, z]) {
+  const dx = x - w.p[0], dy = y - w.p[1], dz = z - w.p[2];
+  return w.grupa <= 2 && w.gora < 0 && Math.atan2(Math.abs(dz), Math.hypot(dx, dy)) <= RODZINY_WIEZ[w.rodzina].katMax;
+}
+function sprawdzSektor(salwa, nazwa, pionowo) {
   const obie = nazwa === 'lewa' || nazwa === 'prawa';
-  const cisza = nazwa === 'zasloniety' || (nazwa === 'pion' && !pd);
+  const cisza = nazwa === 'zasloniety' || (nazwa === 'pion' && !pionowo);
   // Wieże na skosach burt (okręty Marsa, `w.osie`) liczą się do pokładu (gora 1), ale sięgają też w dół za burtę —
   // w sektorze „pod” ich nie liczymy; w sektorach ciszy (zasłonięty cel, pion bez PD) nie strzela żadna.
   // (dolne działka jachtu też stoją na skosach, ale są dolne: gora −1).
@@ -138,7 +143,7 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
       W.ogien(g.id, 1, true, { punkt }); W.ogien(g.id, 2, true);
       const salwa = new Set();
       for (let j = 0; j < 380; j++) { W.krok(); sprawdzStrzaly(sc, salwa); }
-      sprawdzSektor(salwa, nazwa, false);
+      sprawdzSektor(salwa, nazwa, T.def.some(w => siegaPionu(w, sektory.pion)));
       for (const w of salwa) strzelaly.add(w);
     }
     assert.deepEqual([...T.def.filter(w => w.grupa <= 2 && !strzelaly.has(w))], []);

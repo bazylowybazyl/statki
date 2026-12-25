@@ -10,14 +10,14 @@ import { LACZNICA, LACZNICE, RAMIE_PRZESEL } from '../src/game/tor21/lacznice21.
 import { IGLICA, PRZECHYL, Y_DOLNY, Y_POWROTU, Z_DOLNY } from '../src/game/tor21/obwod21.js';
 import { PRZERWA_21 } from '../src/game/tor21/przerwa21.js';
 import { PAS_GRACZA, PASY_RUCHU, USTEPOWANIE } from '../src/game/tor21/ruch21.js';
-import { RUCH_OBWODU, RUCH_TORU, S_OBWODU, Z_TORU, naObwodzie, utworzTrase21 } from '../src/game/tor21/trasa21.js';
+import { PRZESLO_STARTU, RUCH_OBWODU, RUCH_TORU, S_OBWODU, S_POWROTU, Z_TORU, naObwodzie, utworzTrase21 } from '../src/game/tor21/trasa21.js';
 import { STALE_MIEJSCA, utworzLuk, wygnijPunkt } from '../src/3d/tor21/luk21.js';
 import { MODELE_SZKIELETU, plikiModelu } from '../src/okrety-szkielet/modele.js';
-import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
+import { daneToru, rozkazToru, zbierzTor } from '../src/okrety-szkielet/naped/tor.js';
 import { DT, ScenaSzkieletu, daneModelu } from '../src/okrety-szkielet/scena.js';
 import { parsujGlb } from '../src/okrety-szkielet/obraz/glb.js';
 import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
-import { ROZJAZD, krokRozjazdu, utworzStanRozjazdu } from '../src/gra/tor/rozjazd.js';
+import { ROZJAZD, krokRozjazdu, opisRozjazdu, utworzStanRozjazdu, utworzZnak } from '../src/gra/tor/rozjazd.js';
 
 const DEG = Math.PI / 180, dl = Math.hypot, M = wymiaryStoczni(undefined, 'C');
 const plan = (R, x = 0, y = 0) => planOrbity21({ R, x, y }, { x: 1.5e8, y: 9.5e6, R: 7e6 }, M);
@@ -70,7 +70,7 @@ for (const [nazwa, R] of PLANETY) {
     assert.ok(Math.abs(dl(O.poza(IGLICA, 0, 0, wy).x, wy.y) - o.r) >= 1000, 'koniec iglicy stoi już obok skrajni pasa głównego');
   });
 
-  test(`${nazwa}: jazda — bez wyboru obwodem przed Bramę miasta A, z wyborem „zjazd” do Korony, na zwrotnicy ta sama prędkość`, () => {
+  test(`${nazwa}: jazda — z wyborem „prosto” obwodem przed Bramę miasta A, z wyborem „zjazd” do Korony, na zwrotnicy ta sama prędkość`, () => {
     const jedz = (wybor) => { const st = { s: T.sStart, v: 0, wybor }, sl = []; let t = 0; while (!T.krok(st, 1 / 60) && t < 200) { t += 1 / 60; sl.push([t, st.s, st.v]); } return { st, t, sl }; };
     const a = jedz('prosto'), b = jedz('zjazd'), na = (q) => q.sl.find(([, s]) => s >= T.sRozjazdu);
     assert.ok(naObwodzie(a.st.s) && a.st.s === T.koniecJazdy(a.st.s) && b.st.s === T.sKorony && a.st.v === RUCH_TORU.koniec && b.st.v === RUCH_TORU.koniec);
@@ -146,14 +146,29 @@ test('bez rozjazdów: dwa pasy ze stałym tempem i dawną gęstością, start �
   assert.ok(T.ruch.pasy.wewnetrzny.slot.every((q) => !q.ustepuje)); assert.equal(T.sStart, 158.4672 * T.o.krok); assert.ok(Number.isFinite(T.czasPrzejazdu()));
 });
 
-test('zwrotnica w obrazie: iglica nie rusza się pod okrętem, a z postoju platforma czeka, aż stanie', () => {
-  const T = utworzTrase21(plan(6371000).orbita, { rozjazdy: true }), Q = utworzStanRozjazdu(), dt = 1 / 60, st = { trzyma: true, s: T.sRozjazdu - 3000, v: 0, wybor: 'prosto' };
-  krokRozjazdu(Q, st, T, dt, false); assert.ok(!Q.zablokowany && !Q.czekaj); st.wybor = krokRozjazdu(Q, st, T, dt, true); assert.equal(st.wybor, 'zjazd'); krokRozjazdu(Q, st, T, dt, false); assert.ok(Q.czekaj, 'W czeka na iglicę');
-  let n = 0; while (Q.czekaj && n++ < 600) krokRozjazdu(Q, st, T, dt, false); assert.ok(Q.iglica === 0 && Math.abs(n * dt - ROZJAZD.ruch) < .1);
-  // zatrzymanie na iglicy: zostaje opuszczona, wraca dopiero za okrętem
-  st.s = T.sRozjazdu + 20000; for (let i = 0; i < 1200; i++) krokRozjazdu(Q, st, T, dt, false); assert.equal(Q.iglica, 0); st.s = T.sRozjazdu + IGLICA + 5000; for (let i = 0; i < 200; i++) krokRozjazdu(Q, st, T, dt, false); assert.equal(Q.iglica, 1);
+test('zwrotnica w obrazie: iglica leży w położeniu „do miasta”, nie rusza się pod okrętem, a z postoju platforma czeka, aż stanie', () => {
+  const T = utworzTrase21(plan(6371000).orbita, { rozjazdy: true }), Q = utworzStanRozjazdu(), dt = 1 / 60, st = { trzyma: true, s: T.sRozjazdu - 3000, v: 0, wybor: 'zjazd' }, kroki = (ile, q = st) => { for (let i = 0; i < ile; i++) krokRozjazdu(Q, q, T, dt, false); return Q.iglica; };
+  assert.deepEqual([Q.iglica, Q.wybor], [0, 'zjazd']); assert.equal(kroki(300, null), 0, 'bez platformy leży'); kroki(1); assert.ok(!Q.zablokowany && !Q.czekaj);
+  for (const [kierunek, polozenie] of [['prosto', 1], ['zjazd', 0], ['prosto', 1]]) {      // E w obie strony
+    st.wybor = krokRozjazdu(Q, st, T, dt, true); assert.equal(st.wybor, kierunek); assert.equal(krokRozjazdu(Q, st, T, dt, true), null, 'trzymany klawisz nie przełącza drugi raz'); kroki(1); assert.ok(Q.czekaj, 'W czeka na iglicę');
+    let n = 0; while (Q.czekaj && n++ < 600) kroki(1); assert.ok(Q.iglica === polozenie && Math.abs(n * dt - ROZJAZD.ruch) < .1);
+  }
+  // zatrzymanie na iglicy: w obie strony zostaje tak, jak stała, a opada dopiero, gdy okręt zejdzie z platformy
+  st.s = S_OBWODU + 20000; assert.equal(kroki(1200), 1); assert.equal(kroki(300, { trzyma: false }), 0); st.wybor = 'zjazd'; for (const m of [20000, IGLICA + 5000]) { st.s = T.sRozjazdu + m; assert.equal(kroki(1200), 0); }
+  // w drodze z miasta B zwrotnicy nie ma: E nic nie robi, a iglica leży
+  const z = { trzyma: true, s: S_POWROTU + 5000, v: 9000, wybor: 'prosto' }; assert.equal(kroki(300, z), 0); assert.equal(krokRozjazdu(Q, z, T, dt, true), null); assert.ok(Q.zablokowany && Q.widac === 0);
   // mała prędkość i pełny napęd: wybór blokuje się, zanim zabraknie czasu na iglicę
-  const w = { trzyma: true, s: T.sRozjazdu - 40000, v: 2000, wybor: 'prosto' }, P = utworzStanRozjazdu(); let ostatni = NaN; while (w.s < T.sRozjazdu && !naObwodzie(w.s)) { krokRozjazdu(P, w, T, dt, false); if (!P.zablokowany) ostatni = 0; else ostatni += dt; T.krok(w, dt); } assert.ok(!(ostatni < ROZJAZD.ruch), `od blokady do zwrotnicy ${ostatni} s`);
+  const w = { trzyma: true, s: T.sRozjazdu - 120000, v: 2000, wybor: 'prosto' }, P = utworzStanRozjazdu(); let ostatni = NaN; while (w.s < T.sRozjazdu && !naObwodzie(w.s)) { const e = krokRozjazdu(P, w, T, dt, P.zablokowany && !P.klawisz); if (!P.zablokowany) ostatni = 0; else { ostatni += dt; assert.equal(e, null, 'po blokadzie E nic nie robi'); } T.krok(w, dt); } assert.ok(ostatni >= ROZJAZD.ruch, `od blokady do zwrotnicy ${ostatni} s`);
+  assert.ok(naObwodzie(w.s), 'wybrany powrót prowadzi na obwód');
+});
+
+test('tablica przed zwrotnicą mówi, dokąd prowadzi każda droga i co zrobi E', () => {
+  const Q = utworzStanRozjazdu(), wy = {}; Q.widac = 1; Q.zostalo = 6.2;
+  assert.deepEqual({ ...opisRozjazdu(Q, wy) }, { widac: 1, id: 'rozjazd', zjazd: true, sekundy: 7, uwaga: 'E  zawróć do miasta' }); Q.zlecony = 'prosto'; assert.equal(opisRozjazdu(Q, wy).uwaga, 'E  jedź do Palma Nova'); assert.equal(wy.zjazd, false);
+  Q.zablokowany = true; assert.equal(opisRozjazdu(Q, wy).uwaga, 'wracasz do miasta'); Q.zlecony = null; assert.equal(opisRozjazdu(Q, wy).uwaga, 'jedziesz do Palma Nova');
+  const element = () => ({ style: {}, klasy: {}, classList: { toggle(k, v) { this.w = v; } }, textContent: '', czesci: {}, querySelector(s) { return (this.czesci[s] ??= element()); }, appendChild() {} }), znak = utworzZnak({ createElement: element, body: element() });
+  const plyta = (k) => znak.el.innerHTML.match(new RegExp(`data-k="${k}">.*?<b class="nazwa">(.*?)</b><small>(.*?)</small>`)).slice(1); assert.deepEqual([plyta('zjazd'), plyta('prosto')], [['PALMA NOVA', 'jedziesz dalej, prosto'], ['POWRÓT', 'do miasta, z którego jedziesz']]);
+  znak.pokaz(wy); const swieci = (k) => znak.el.czesci[`[data-k=${k}]`].classList.w; assert.deepEqual([swieci('zjazd'), swieci('prosto')], [true, false]); assert.match(znak.el.czesci['.uwaga'].textContent, /jedziesz do Palma Nova/);
 });
 
 // ── Prawdziwa scena fizyki ──
@@ -172,7 +187,7 @@ function naTorze(start, kierunek) {
 }
 
 test('okręt w scenie fizyki: cały obwód dokładnie na osi, przechył 90°, puszczenie przed Bramą bez szarpnięcia', () => {
-  const { sc, d, T, tor } = naTorze(780), wy = {}; let blad = 0, obrot = 0, przech = 0, v0 = 0, przysp = 0, n = 0;
+  const { sc, d, T, tor } = naTorze(780, 'prosto'), wy = {}; let blad = 0, obrot = 0, przech = 0, v0 = 0, przysp = 0, n = 0;
   while (tor.trzyma && n++ < 80 * 60) {
     sc.krok(); if (!tor.trzyma) break;
     const r = sc.gracz.model.ramaM, R = r.R, c = sc.gracz.d.com, z = [0, 3, 6].map((q, i) => r.o[i] - R[q] * c[0] - R[q + 1] * c[1] - R[q + 2] * c[2]); T.poza(tor.s, 0, 0, wy);
@@ -185,19 +200,26 @@ test('okręt w scenie fizyki: cały obwód dokładnie na osi, przechył 90°, pu
   assert.ok(Math.abs(b.pos.z) < 60, `zostaje na wysokości kanału: ${b.pos.z}`);
 });
 
-test('okręt w scenie fizyki: rozkaz „kierunek” wybiera miasto B, S i W na łuku zatrzymują i ruszają okręt położony na burcie', () => {
-  const a = naTorze(790, 'zjazd'); for (let i = 0; i < 60 * 8; i++) a.sc.krok(); assert.ok(!naObwodzie(a.tor.s) && a.tor.s > a.T.sRozjazdu && a.tor.wybor === 'zjazd');
-  const b = naTorze(790); while (!(naObwodzie(b.tor.s) && b.tor.s - S_OBWODU > 150000)) b.sc.krok(); assert.ok(rozkazToru(b.sc, 'przerwij').ok); for (let i = 0; i < 60 * 9; i++) b.sc.krok();
+test('okręt w scenie fizyki: bez wyboru jedzie do miasta B, a rozkaz „kierunek” wybiera obwód, S i W na łuku zatrzymują i ruszają okręt położony na burcie', () => {
+  const a = naTorze(790); for (let i = 0; i < 60 * 8; i++) a.sc.krok(); assert.ok(!naObwodzie(a.tor.s) && a.tor.s > a.T.sRozjazdu && a.tor.wybor === 'zjazd');
+  const b = naTorze(790, 'prosto'); while (!(naObwodzie(b.tor.s) && b.tor.s - S_OBWODU > 150000)) b.sc.krok(); assert.ok(rozkazToru(b.sc, 'przerwij').ok); for (let i = 0; i < 60 * 9; i++) b.sc.krok();
   assert.ok(b.tor.trzyma && b.tor.v === 0 && b.tor.stan === 'czeka', `stoi na łuku: ${b.tor.stan} ${b.tor.v}`); assert.equal(rozkazToru(b.sc, 'przerwij').ok, false, 'nad planetą uchwyty trzymają'); assert.ok(rozkazToru(b.sc, 'jedz').ok); for (let i = 0; i < 120; i++) b.sc.krok(); assert.ok(b.tor.v > 5000);
 });
 
 test('okręt w scenie fizyki: S tuż przed zwrotnicą nie gubi obwodu, start dokładnie na zwrotnicy też nie, a pierwszeństwo można podać przed wejściem', () => {
   for (const start of [797.6, 800]) {
-    const { sc, tor, T } = naTorze(start); let n = 0; if (start < 800) while (tor.s < T.sRozjazdu - 900) sc.krok(); if (start < 800) rozkazToru(sc, 'przerwij'); while (n++ < 60 * 12 && (tor.v > 0 || n < 5)) { sc.krok(); if (start === 800 && n === 40) rozkazToru(sc, 'przerwij'); }
+    const { sc, tor, T } = naTorze(start, 'prosto'); let n = 0; if (start < 800) while (tor.s < T.sRozjazdu - 900) sc.krok(); if (start < 800) rozkazToru(sc, 'przerwij'); while (n++ < 60 * 12 && (tor.v > 0 || n < 5)) { sc.krok(); if (start === 800 && n === 40) rozkazToru(sc, 'przerwij'); }
     assert.ok(tor.trzyma && naObwodzie(tor.s) && tor.s > S_OBWODU, `start ${start}: ${tor.s}`);
   }
   const { sc, d } = naTorze(400); rozkazToru(sc, 'przerwij'); for (let i = 0; i < 60; i++) sc.krok(); assert.ok(rozkazToru(sc, 'trasa', null).ok && rozkazToru(sc, 'trasa', d).ok && rozkazToru(sc, 'gracz', { wojskowy: 0 }).ok && rozkazToru(sc, 'start').ok); assert.equal(sc.tor.priorytet, false, 'cywilny jedzie tempem ruchu');
   const wolno = sc.tor.zostalo; rozkazToru(sc, 'priorytet', true); assert.ok(sc.tor.zostalo < wolno - .5, `z pierwszeństwem ${sc.tor.zostalo} s, bez ${wolno} s`);
+});
+
+test('kierunek na platformie w mieście A: bez wyboru Palma Nova, zmiana w obie strony ze zmianą czasu, F9 wraca do Palma Nova, a pusta platforma też tam jedzie', () => {
+  const { sc, tor, T } = naTorze(PRZESLO_STARTU), kier = (k) => { assert.equal(rozkazToru(sc, 'kierunek', k).wybor, k); assert.equal(zbierzTor(tor).wybor, k); return tor.zostalo; };
+  assert.equal(tor.wybor, 'zjazd'); assert.ok(rozkazToru(sc, 'start').ok); const petla = kier('prosto'), miasto = kier('zjazd'); assert.ok(petla > miasto + 5, `powrót ${petla} s, Palma Nova ${miasto} s`); kier('prosto'); assert.ok(rozkazToru(sc, 'start').ok); assert.equal(tor.wybor, 'zjazd');
+  // puszczenie jeszcze w kanale: pusta platforma nie zawraca obwodem przy opuszczonej iglicy
+  kier('prosto'); rozkazToru(sc, 'jedz'); while (tor.v < 200) sc.krok(); rozkazToru(sc, 'przerwij'); while (tor.v > 0) sc.krok(); assert.ok(T.wKanale(tor.s) && rozkazToru(sc, 'przerwij').ok); let n = 0; while (!tor.pusta && n++ < 60 * 12) sc.krok(); assert.equal(tor.pusta?.wybor, 'zjazd');
 });
 
 test('koniec obwodu: okręt schodzi z platformy przed Bramą włączony, a pusta platforma staje na końcu szyny i tam zostaje', () => {

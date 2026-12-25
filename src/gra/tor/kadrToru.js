@@ -162,12 +162,17 @@ export function przyblizTor(r, k, dt) {
   if (!K.trzyma && !K.waga && K.byloW) K.lnP = 0; K.byloW = !K.trzyma && K.waga > 0;
   const baza = r.obsluga ? r.obsluga.przybliz : 1; r.przybliz = baza * Math.exp(K.lnP * (K.byloW ? K.waga : 1));
 }
-/** Kadr stacji nałożony na gotowy krok rigu: poprawia `r.log` (z niego jest zoom na ekranie), a kąt i pochylenie oddaje w `K.poklad`. True, gdy nakładkę widać. */
-export function nalozPoklad(r, k, dt) {
-  const K = r.tor, P = K.poklad; if (!P) return false;
+const _baza = { az: 0, kat: 0, pochyl: 0 };
+/**
+ * Kadr stacji nałożony na gotowy krok rigu: poprawia `r.log` (z niego jest zoom na ekranie), a kąt i pochylenie oddaje w `K.poklad`. True, gdy nakładkę widać. `kadr` — kadr reżysera
+ * z tej klatki (`rezyserRingu.js`, { az, kat, dLog }), gdy to on rządzi: wtedy nakładka zaczyna się od niego, a nie od samego rigu.
+ */
+export function nalozPoklad(r, k, dt, kadr = null) {
+  const K = r.tor, P = K.poklad, dLog = kadr ? kadr.dLog : 0; if (!P) return false;
+  _baza.az = kadr ? kadr.az : r.az; _baza.kat = kadr ? kadr.kat : r.kat + r.pochyl;
   if (!K.trzyma && P.bok < KADR_POKLADU.trzymaBok) { P.sila = r.sila; P.ciasno = r.ciasno; P.strop = r.strop + K.zOkretu; }      // kadr kanału, do którego wraca okręt po rezygnacji
-  const ln0 = Math.log(k.viewH / k.zoom) - (k.bitwa?.log || 0), ln = ln0 - r.log, n = krokKadruPokladu(P, r, ln, K.z0 ? Math.log(K.z0 / k.zoom) : 0, T0.skala, dt);
-  r.log = ln0 - n; return P.g > 0;
+  const ln0 = Math.log(k.viewH / k.zoom) - (k.bitwa?.log || 0), ln = ln0 - r.log - dLog, n = krokKadruPokladu(P, _baza, ln, K.z0 ? Math.log(K.z0 / k.zoom) : 0, T0.skala, dt);
+  r.log = ln0 - n - dLog; return P.g > 0;
 }
 export { celKadruPokladu };
 

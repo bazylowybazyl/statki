@@ -88,7 +88,7 @@ export const MODULY_LEWA = Object.freeze({
   'parking-dworzec': { dl: 946, bok: [7900, 8500], z: [-842, -700], zestaw: 'poklad' }, 'wieza-nadzoru': { dl: 90, bok: [8255, 8345], z: [-842, -580], zestaw: 'poklad' }, skraj: { dl: 946, bok: [10200, 10600], z: [-842, -780], zestaw: 'poklad' },
   'winda-gracza': { dl: 1940, bok: [2380, 3420], z: [-1940, -465], zestaw: 'tor' }, 'winda-statkow': { dl: 660, bok: [4520, 4880], z: [-1940, -660], zestaw: 'tor' },
   'wykop-stromy': { dl: 3215, bok: [2350, 3450], z: [-2700, -700], zestaw: 'tor', os: 'bok' }, 'wykop-dlugi': { dl: 5490, bok: [2350, 3450], z: [-2700, -700], zestaw: 'tor', os: 'bok' },
-  'wykop-kolejki': { dl: 1365, bok: [4440, 4960], z: [-1700, -700], zestaw: 'tor', os: 'bok' }, 'portal-zjazdu': { dl: 240, bok: [2150, 3650], z: [-2700, -300], zestaw: 'tor', os: 'bok' },
+  'wykop-kolejki': { dl: 1365, bok: [4440, 4960], z: [-1700, -700], zestaw: 'tor', os: 'bok' }, 'portal-zjazdu': { dl: 240, bok: [2150, 3650], z: [-2700, -158], zestaw: 'tor', os: 'bok' },
   'szyny-zejscie': { dl: 1892, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' }, 'szyny-poklad': { dl: 473, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' },
   'szyny-rampa-wysoka': { dl: 473, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' }, 'szyny-rampa': { dl: 473, bok: [2410, 3411], zestaw: 'tor', os: 'szyna' },
   'lacznica-szyna': { dl: 1892, bok: [4582, 4822], zestaw: 'tor', os: 'szyna' }, 'szyna-kolejki': { dl: 473, bok: [4582, 4822], zestaw: 'tor', os: 'szyna' },
@@ -140,6 +140,9 @@ function skrot(a, b) {
   return (h ^ (h >>> 16)) & 0xffffff;
 }
 const czesc = (u) => Math.round(u * 0x1000000), DO_ZAJETYCH = czesc(.75), DO_ZYWYCH = czesc(.81), CO60 = czesc(.6), CO30 = czesc(.3), CO85 = czesc(.85);
+
+/** Układ lewej strony tej orbity, jeden na orbitę: ten sam obiekt biorą obraz, kolizje, trasa kolei, napisy i ekrany. */
+export const lewaOrbity21 = (o) => (o.lewa21 ??= utworzLewa21(o));
 
 /** Układ lewej strony orbity `o`. Liczy się raz: przerwa na tor musi być już ustawiona. */
 export function utworzLewa21(o) {

@@ -1,13 +1,14 @@
 // ROZJAZDY TORU W GRZE: wybór kierunku na zwrotnicy, znak przed nią i ruch iglicy. Stan jazdy to migawka `fiz.torStan`, tu jest tylko to, co widzi
 // i naciska gracz. Logika (`krokRozjazdu`, `opisRozjazdu`) jest czysta, DOM ma `utworzZnak`.
 //
-// Bez wyboru platforma jedzie dalej, obwodem. E przełącza na zjazd do miasta i z powrotem, od startu aż do chwili, w której iglica musi już stać.
+// Bez wyboru platforma z miasta A jedzie do Palma Nova ('zjazd'). E przełącza na pętlę powrotną ('prosto', obwód) i z powrotem, od startu aż do chwili,
+// w której iglica musi już stać.
 //
 // SIEĆ KOLEI (`trasa.siec`): zwrotnice i ich wyjścia podaje `siec21.js`, a kierunek na początek jazdy wynika z celu wybranego na stacji. Są dwie: `rozjazd` przed Palma Nova i `port` na pasie
 // powrotnym. Znak pokazuje tylko wyjścia jawne. Trzy ruchome części miasta A liczą się tu dla obrazu: iglice mostu do portu, iglica zejścia spod Bramy i klapa jej kolejki.
 import { MOST_POWROTU, S_OBWODU, S_POWROTU, naObwodzie, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
 import { wyjsciaJawne } from '../../game/tor21/siec21.js';
-import { IGLICA, LUKI } from '../../game/tor21/obwod21.js';
+import { LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
 
 export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
@@ -27,14 +28,14 @@ export const ROZJAZD = Object.freeze({
 });
 
 export function utworzStanRozjazdu() {
-  return { iglica: 1, ruch: 1, most: 0, ruchMostu: 0, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false,
+  return { iglica: 0, ruch: 0, most: 0, ruchMostu: 0, wybor: 'zjazd', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false,
     zwrotnice: null, id: 'rozjazd', mostPortu: 0, zejscie: 1, klapa: 1, _mostPortu: 0, _zejscie: 1, _klapa: 1, _droga: 0, _v: 0 };
 }
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), dojdz = (x, cel, krok) => x + Math.max(-krok, Math.min(krok, cel - x));
 
 /** Wyjścia zwrotnicy `id` na znaku: lewa płyta to jazda prosto, prawa to skręt. `wybor` — kierunek dla rdzenia, `jedz` i `juz` — podpis, gdy można jeszcze zmienić i gdy już nie. */
 export const PLYTY = Object.freeze({
-  rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'PALMA NOVA', opis: 'zjazd do miasta, prosto', jedz: 'E  zjazd do miasta', juz: 'zjeżdżasz do miasta' }), Object.freeze({ wybor: 'prosto', nazwa: 'OBWÓD', opis: 'dalej, zakręt nad planetą', jedz: 'E  jednak dalej', juz: 'jedziesz dalej obwodem' })]),
+  rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'PALMA NOVA', opis: 'jedziesz dalej, prosto', jedz: 'E  jedź do Palma Nova', juz: 'jedziesz do Palma Nova' }), Object.freeze({ wybor: 'prosto', nazwa: 'POWRÓT', opis: 'do miasta, z którego jedziesz', jedz: 'E  zawróć do miasta', juz: 'wracasz do miasta' })]),
   port: Object.freeze([Object.freeze({ wybor: 'prosto', nazwa: 'BRAMA', opis: 'dalej pasem, przed miasto', jedz: 'E  dalej, przed Bramę', juz: 'jedziesz przed Bramę' }), Object.freeze({ wybor: 'port', nazwa: 'PORT R01', opis: 'pod miasto, do kanału', jedz: 'E  zjazd do portu', juz: 'zjeżdżasz do portu' })])
 });
 
@@ -59,7 +60,7 @@ function zwrotnicaSieci(Q, st, T) {
 }
 
 /**
- * Krok raz na klatkę: `st` — migawka toru, `klawisz` — czy gracz trzyma klawisz zjazdu. Zwraca kierunek do zlecenia rdzeniowi ('zjazd' | 'prosto')
+ * Krok raz na klatkę: `st` — migawka toru, `klawisz` — czy gracz trzyma klawisz zmiany kierunku. Zwraca kierunek do zlecenia rdzeniowi ('zjazd' | 'prosto')
  * albo null. Zmiana kierunku działa od pierwszej chwili na platformie; po blokadzie klawisz już nic nie robi.
  */
 export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
@@ -68,7 +69,7 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   ruchPodMiastem(Q, st, trasa, dt);
   // most powrotu podnosi się, gdy platforma rusza z miasta B, 280 km przed nim, a chowa się dopiero za nią
   { const k = dt / ROZJAZD.ruch, cel = st?.trzyma && naPowrocie(st.s) ? 1 : 0; Q.ruchMostu += Math.max(-k, Math.min(k, cel - Q.ruchMostu)); Q.most = gladko(Q.ruchMostu); }
-  if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'prosto'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 1, dt); }
+  if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'zjazd'; Q.zablokowany = false; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 0, dt); }
   // znak zostaje przez chwilę za zwrotnicą, więc jej numer zmienia się dopiero, gdy zniknie
   const S = trasa.siec, przed = S ? (Q.po > 0 && Q.widac > 0 && Q.po < ROZJAZD.poRozjezdzie ? false : zwrotnicaSieci(Q, st, trasa)) : !naObwodzie(st.s) && st.s < trasa.sRozjazdu, port = Q.id === 'port';
   const droga = S ? (przed ? Q._droga : 0) : trasa.sRozjazdu - st.s;
@@ -83,8 +84,8 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   let rozkaz = null; if (wcisniety && przed && !Q.zablokowany) rozkaz = Q.zlecony = (Q.zlecony ?? Q.wybor) === skret ? 'prosto' : skret;
   Q.po = przed ? 0 : Q.po + dt; const pokaz = przed ? Q.zostalo < ROZJAZD.znak && st.v > 1000 : Q.po < ROZJAZD.poRozjezdzie && Q.widac > 0;
   Q.widac = Math.min(1, Math.max(0, Q.widac + (pokaz ? dt * 3 : -dt * 2.5)));
-  // opuszczona zostaje, dopóki cała platforma z niej nie zjedzie, także na postoju
-  const naIglicy = przed && !port || nrDrogi(st.s) === 0 && st.s < trasa.sRozjazdu + IGLICA + 4000, cel = (port ? st.wybor : Q.zlecony ?? st.wybor) === 'zjazd' && naIglicy ? 0 : 1;
+  // za zwrotnicą nie rusza się pod platformą: na obwodzie stoi podniesiona, w drodze do miasta leży
+  const cel = naObwodzie(st.s) || przed && !port && (Q.zlecony ?? st.wybor) !== 'zjazd' ? 1 : 0;
   krokIglicy(Q, cel, dt); Q.czekaj = przed && !port && st.v === 0 && droga < 60000 && Q.ruch !== cel;
   return rozkaz;
 }
@@ -139,6 +140,8 @@ export function utworzRozjazd(trasa, rozkaz, strefa = null) {
   return { stan: Q,
     /** Pierwszeństwo na torze z zamówionej platformy: ma je każdy okręt wojskowy (`prawoPrzejazdu`). */
     priorytet: (st) => st?.priorytet ?? true,
+    /** Czy E zmieni jeszcze kierunek (pyta się o to z okrętem na platformie). */
+    zmienny: () => !!trasa.obwod && !Q.zablokowany,
     krok(st, dt, klawisz) { const w = krokRozjazdu(Q, st, trasa, dt, klawisz); if (w) rozkaz(w); },
     klatka(obraz) {
       if (!trasa.obwod) return; obraz.iglica(Q.iglica); obraz.iglicaMostu(Q.most);

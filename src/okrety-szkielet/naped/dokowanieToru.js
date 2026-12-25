@@ -10,6 +10,9 @@
 //
 // STACJE NA POKŁADZIE (rodzaj 'poklad') wzywa się z całego kanału: `szukajMiejsca` pyta układ lewej strony o najbliższe miejsce (`t.wez`), zamówienie ustala `slot`, a okręt
 // prowadzi od razu inna droga, bokiem nad krawędzią kanału (`dokowaniePokladu.js`). Reszta — fazy, zejście, uchwyty — jest wspólna.
+//
+// ŚCIANY RINGU: droga przy rampie idzie przez straż (`ring/straz.js`), a droga na pokład ma własne zasady, które trzymają kadłub 50 m od wszystkiego (test `tor21Port`).
+import { StrazScian } from '../ring/straz.js';
 import { kadlubDokowania, lotNaPoklad, odlotZPokladu, zejscieNaPoklad } from './dokowaniePokladu.js';
 import { prawoPrzejazdu } from './kolejkaToru.js';
 import { OS, dojedzMiejsce, nowyRuch, prostuj, sufityRuchu } from './ruchOsi.js';
@@ -83,6 +86,7 @@ export function rezygnujZPlatformy(sc, t) {
   if (!t.zam) return odmowa('Nie ma czego odwołać');
   if (t.zam.faza === 'unosi') return { ok: true };
   if (t.zam.faza === 'opada' || t.zam.faza === 'naprowadza' && naPokladzie(t.st)) { unies(sc, t); return { ok: true }; }
+  if (t.zam.faza === 'naprowadza' && sc.ring) sc.naped?.zatrzymaj?.();
   zwolnijZamowienie(sc, t);
   return { ok: true };
 }
@@ -113,7 +117,7 @@ function stanOkretu(t, g, p) {
   return p;
 }
 /** Zaczyna prowadzenie z prawdziwego położenia i prędkości okrętu. */
-function przejmij(sc, t) { stanOkretu(t, sc.gracz, t.zam.p); t.zam.faza = 'naprowadza'; t.prowadzi = true; zapamietaj(t.zam, t.zam.p); }
+function przejmij(sc, t) { stanOkretu(t, sc.gracz, t.zam.p); t.zam.faza = 'naprowadza'; t.prowadzi = true; zapamietaj(t.zam, t.zam.p); if (!naPokladzie(t.st)) (t.straz ??= new StrazScian()).od(); }
 
 /**
  * Za ile sekund okręt zawiśnie nad miejscem na pokładzie: ta sama droga policzona naprzód, dużym krokiem, na próbnym stanie. Do zapowiedzi w panelu, raz na pół sekundy.
@@ -131,12 +135,22 @@ const PROBA = 1 / 20;
 /** Położenie z gotowej krzywej i prędkość, która z niego wynika (przejmuje ją rezygnacja w połowie zejścia). */
 function ustaw(p, i, wart, dt) { p[i + 1] = (wart - p[i]) / dt; p[i] = wart; }
 
-/** Cel naprowadzania przy rampie: nad miejscem postoju, a dopóki okręt nie jest na osi toru — przed jarzmami. */
-function lot(t, dt) {
+/** Osie drogi przy rampie dla straży ścian: [oś, prędkość, cel, najszybciej, przyspieszenie, siada z odległości, kąt]; cele wpisuje `lot`. */
+const _osie = [[OS.s, OS.vs, 0, D.vS, D.aS, .02], [OS.y, OS.vy, 0, D.vY, D.aY, .02], [OS.z, OS.vz, 0, D.vZ, D.aZ, .02],
+  [OS.psi, OS.vpsi, 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], [OS.kat, OS.vkat, 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], [OS.fi, OS.vfi, 0, 4 * D.obrot * DEG, 6 * D.aObrot * DEG, 1e-5, true]];
+const _tor = { t: null }, _Q = [0, 0, 0];
+/** Miejsce w osiach toru → poza początku modelu. */
+function naCel(p, c) { const t = _tor.t, S = t.st, a = t.T.o.kat - S.naRing(p[OS.s]) / t.T.o.r, r = t.T.o.r + p[OS.y]; c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p[OS.z]; c.kurs = a - S.zwrot * Math.PI / 2 + p[OS.psi]; c.kat = p[OS.kat]; c.przechyl = p[OS.fi]; }
+
+/**
+ * Cel naprowadzania przy rampie: nad miejscem postoju, a dopóki okręt nie jest na osi toru albo jest pod szyną — przed jarzmami. Oś, która weszłaby w ścianę, czeka
+ * (`ring/straz.js`). Gdy czekają wszystkie, okręt leci objazdem: na inną wysokość, przed jarzma (w mieście B obok szyny) i dopiero tam na wysokość czekania.
+ */
+function lot(sc, t, dt) {
   const p = t.zam.p, slot = t.st.slot, zCel = wysokoscCzekania(t), brama = t.st.jarzma;
-  const naOsi = Math.abs(p[OS.y]) < D.os && Math.abs(p[OS.z] - zCel) < D.wysokosc, wJarzmach = p[OS.s] > brama + 1200 && Math.abs(p[OS.y]) < 900;
-  p[OS.celS] = naOsi || wJarzmach ? slot : Math.min(slot, Math.max(brama, p[OS.s] - 1500)); p[OS.celY] = 0; p[OS.celZ] = zCel;
-  dojedzMiejsce(p, SUFITY, dt); prostuj(p, SUFITY, dt);
+  const naOsi = Math.abs(p[OS.y]) < D.os && Math.abs(p[OS.z] - zCel) < D.wysokosc, wJarzmach = p[OS.s] > brama + 1200 && Math.abs(p[OS.y]) < 900 && p[OS.z] > zCel - 2.5 * D.wysokosc;
+  _osie[0][2] = naOsi || wJarzmach ? slot : Math.min(slot, Math.max(brama, p[OS.s] - 1500)); _osie[2][2] = zCel; _tor.t = t; _Q[0] = Math.min(slot, brama); _Q[1] = t.st.zbiorka; _Q[2] = zCel;
+  t.zam.droga = t.straz.krok(sc, p, _osie, naCel, dt, _Q); p[OS.fi] = zawin(p[OS.fi]);
   return Math.abs(p[OS.s] - slot) < 4 && Math.abs(p[OS.y]) < 4 && Math.abs(p[OS.z] - zCel) < 4 && Math.abs(p[OS.vs]) < 1 && Math.abs(p[OS.vy]) < 1 && Math.abs(p[OS.vz]) < 1 && Math.abs(p[OS.psi]) + Math.abs(p[OS.kat]) + Math.abs(p[OS.fi]) < .01;
 }
 export const wysokoscCzekania = (t) => t.T.os(t.st.slot, t.pomoc).z + t.nad + (t.nad < -100 ? D.nadMaly : D.nad);      // Aquila leży 33 m pod osią na dużej platformie
@@ -170,7 +184,9 @@ export function krokDokowania(sc, t, dt, osiadl) {
     przejmij(sc, t);
   }
   if (Z.faza === 'naprowadza') {
-    if ((naPokladzie(S) ? lotNaPoklad(p, S, t.kadlub, wysokoscCzekania(t), dt) : lot(t, dt)) && K.gotowa()) { Z.faza = 'opada'; Z.czas = 0; Z.od = { s: p[OS.s], y: p[OS.y], z: p[OS.z], vz: p[OS.vz], psi: p[OS.psi], kat: p[OS.kat], fi: p[OS.fi] }; }
+    const pokl = naPokladzie(S), nad = pokl ? lotNaPoklad(p, S, t.kadlub, wysokoscCzekania(t), dt) : lot(sc, t, dt);
+    if (!pokl && !Z.droga) { zwolnijZamowienie(sc, t); sc.naped?.zatrzymaj?.('Stacja nie ma stąd drogi na platformę. Podleć od strony kanału'); return false; }
+    if (nad && K.gotowa()) { Z.faza = 'opada'; Z.czas = 0; Z.od = { s: p[OS.s], y: p[OS.y], z: p[OS.z], vz: p[OS.vz], psi: p[OS.psi], kat: p[OS.kat], fi: p[OS.fi] }; }
   } else if (Z.faza === 'opada') {
     const u = plynnie((Z.czas += dt) / D.opada), o = Z.od, k = 1 - u, z1 = T.os(S.slot, t.pomoc).z + t.nad;
     if (u >= 1) { t.zam = null; t.prowadzi = false; osiadl(t); return true; }
@@ -187,7 +203,6 @@ export function krokDokowania(sc, t, dt, osiadl) {
     if (Math.abs(p[OS.z] - z1) < 6 && Math.abs(p[OS.vz]) < 9) { t.zam = null; t.prowadzi = false; return false; }
   }
   dysze(Z, p, dt, t.wyj, S);
-  const a = T.o.kat - S.naRing(p[OS.s]) / T.o.r, r = T.o.r + p[OS.y], c = t.cel;
-  c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p[OS.z]; c.kurs = a - S.zwrot * Math.PI / 2 + p[OS.psi]; c.kat = p[OS.kat]; c.przechyl = p[OS.fi];
+  _tor.t = t; naCel(p, t.cel);
   return true;
 }

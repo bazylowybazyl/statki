@@ -12,14 +12,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { wczytajPrzeladunek } from './przeladunekM03.js';
 import { przypiszMontaz } from './montazTN.js';
 import { wczytajMiasto21 } from './metropolia21.js';
-import { poleBramy21 } from '../../game/ringStocznia/bramy21.js';
+import { CO21, coStoi21 } from '../../game/ringStocznia/coStoi21.js';
 import { numeryBram21 } from './tabliceBram21.js';
-import { CO_LEWA, PRZESZKODA_LEWA, utworzLewa21 } from '../../game/ringStocznia/lewa21.js';
+import { lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
 import { wierszeKorpusu21 } from '../../game/ringStocznia/orbita21.js';
 import { DOKI_PRZESEL, wczytajLewaStrone } from '../lewa21/lewaStrona.js';
-import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
-import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
-import { otworyDna21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 import { wczytajTabor21 } from './tabor21.js';
 import { PASAZE_B, przytnijGeometrie } from '../miastoB/pasazPrzyB.js';
 
@@ -41,11 +38,8 @@ const TYPY = Object.freeze({
 // żebra, wnęki, kil, bramy, doki (`Pochylnia`) i jedna hala przeglądów w zajezdni (`Warsztat`).
 // WYPOSAŻENIE ŻEBRA (r01-krawedz.py): budowle na krawędzi kanału od strony miasta i osprzęt wnęk pod nią. Stoją na adresie swojego żebra i znikają
 // razem z nim. Zasięg w sektorach [pełny model, daleki]: budowla ma ok. 100 m wysokości, więc na końcu zasięgu ma kilka pikseli.
-const ZASIEG_KRAWEDZI = [1, 12], ZASIEG_WNEKI = [1, 7];
-/** Odmiana `n` modeli dla kolejnego miejsca `nr`: sąsiad jest zawsze inny, a co `skok` miejsc rytm się przesuwa (skok + 1 niepodzielne przez n). */
-export function odmiana21(nr, n, skok) {
-  return (nr + Math.floor(nr / skok)) % n;
-}
+const ZASIEG_KRAWEDZI = [1, 12], ZASIEG_WNEKI = [1, 7], ZASIEG_WARSZTATU = 60;
+// Co stoi w przęśle (odmiany, porty, bramy, wycięcia), rozstrzyga `coStoi21.js`, wspólny z kolizjami.
 
 function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
   const mat = new THREE.MeshBasicNodeMaterial();
@@ -190,6 +184,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       bufor = await res.arrayBuffer();
     }
     const { scene } = await new GLTFLoader().parseAsync(bufor, '');
+    bufor = null;      // geometrie mają własne tablice, a plik (33 MB) trzymałyby domknięcia tej funkcji
     return scene;
   }
   const arkusz=blachaTN(), technika=mapaTechnikiTN(), zegar=uniform(0), { liczba } = uklad.droga.orbita;
@@ -224,8 +219,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     model.material.dispose();
   }
   // Żebra nad rampą toru szybkiego ruchu i nad studniami jego nawy nie mają płyty dna: te same wierzchołki, indeksy bez trójkątów leżących w otworze kadłuba.
-  const rampy=uklad.droga.orbita.przerwa ? otworyDna21(uklad.droga.orbita) : null;
-  if(rampy) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
+  if(uklad.droga.orbita.przerwa) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
     const wzor=partie[nazwa].mesh.geometry, z=wzor.attributes.position, ix=wzor.index, g=new THREE.InstancedBufferGeometry(), zostaje=[];
     for(let i=0;i<ix.count;i+=3) {
       const v=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
@@ -264,14 +258,13 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
   siatki.push(fracht.mesh, ...tabor.siatki, ...ekrany.siatki, ...miasto.siatki);
   const { orbita: o, pula, montaz } = uklad.droga;
   // Układ lewej strony wisi na orbicie: ten sam obiekt biorą klej, napisy i ekrany.
-  const strona = o.lewa21 ??= utworzLewa21(o), wPrzesle = { co: 0, dok: 0, rzedy: 0, kolej: 0, przeszkoda: 0 };
+  const strona = lewaOrbity21(o), przeslo = coStoi21(o, montaz);
   const lewa = await wczytajLewaStrone({ orbita: o, lewa: strona, montaz, wierszeKadluba: wierszeKorpusu21(o), uklad, slonce, alfa: uklad.alfaSlonca, arkusz, technika, modele: (n) => partie[n]?.mesh.geometry, zestaw: zestawLewej });
+  // Cień na lewy pokład rzucają też doki i bramy G.
+  const W_CIENIU = { [CO21.pochylnia]: 'Pochylnia-LOD', [CO21.brama]: 'Portal-LOD', [CO21.odprawa]: 'Odprawa-LOD', [CO21.przelot]: 'Przelot-LOD' };
   lewa.ustawPrzeslaCienia((k0, k1, dodaj) => {
-    for (let k = k0; k <= k1; k++) {
-      const i = k - o.liczba * Math.floor(k / o.liczba + .5), s = (i + .5) * o.krok;
-      if (strona.przeslo(k, wPrzesle).co === CO_LEWA.dok && montaz.obecny(montaz.adres(i, montaz.pola.zaklad))) dodaj('Pochylnia-LOD', s);
-      if (poleBramy21(o, i) > 0) for (const n of ['Portal-LOD', 'Odprawa-LOD', 'Przelot-LOD']) dodaj(n, s);
-    }
+    const cien = (co, adres, luk) => { const typ = W_CIENIU[co]; if (typ) dodaj(typ, luk); };
+    for (let k = k0; k <= k1; k++) przeslo(k, cien);
   });
   siatki.push(...lewa.siatki);
   const pola = montaz.pola, nrZatoki = montaz.adres(Math.floor(o.przeladunek/o.krok), pola.zatoka);
@@ -300,19 +293,43 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     p.adresy[p.ile] = adres;
     p.bufor.setXYZW(p.ile++, (o.r + bok) * Math.cos(a) - x0, (o.r + bok) * Math.sin(a) - y0, z, a - PI/2 + obrot);
   }
-  // Krawędź od strony miasta i wnęki po obu stronach kanału (keja od strony kosmosu należy do `src/3d/lewa21/`). `j` — numer pary żeber wzdłuż ringu,
-  // `miasto` — czy od strony miasta stoi żebro (przy M03 jest tam hala przeładunku). Przy bramie G krawędź zostaje pusta: jednostki skręcają tuż nad nią.
-  function wyposaz(nr, j, od, t, wlot, miasto) {
-    const k = j - 2 * o.liczba * Math.floor(j / (2 * o.liczba));
-    if (!wlot && miasto && od <= ZASIEG_KRAWEDZI[1]) dodaj(nr + 1, 'Taras-' + odmiana21(k, 4, 6) + (od <= ZASIEG_KRAWEDZI[0] ? '' : '-LOD'), t);
-    if (od <= ZASIEG_WNEKI[1]) {
-      const lod = od <= ZASIEG_WNEKI[0] ? '' : '-LOD';
-      dodaj(nr, 'Wneka-' + odmiana21(k, 3, 4) + lod, t, 0, 0, PI);
-      if (miasto) dodaj(nr + 1, 'Wneka-' + odmiana21(k + 1, 3, 6) + lod, t);
+  // Postać budowli z `coStoi21.js` w odległości `od` przęseł od oka; poza swoim zasięgiem budowla się nie rysuje.
+  let od = 0;
+  function stawiaj(co, adres, luk, kosmos, odmiana, wlot) {
+    let typ;
+    switch (co) {
+      case CO21.dno: typ = 'PasDna'; break;
+      // Pod wlotem zachowujemy żebro i jego numer, ale bez nadbudówki głowicy. Pylon-M kończy się 60 m pod jezdnią.
+      case CO21.zebro: case CO21.zebroNadRampa:
+        typ = (od <= 1 && !(wlot && kosmos) ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD') + (co === CO21.zebroNadRampa ? '-Rampa' : ''); break;
+      case CO21.krawedz:
+        if (od > ZASIEG_KRAWEDZI[1]) return;
+        typ = 'Taras-' + odmiana + (od <= ZASIEG_KRAWEDZI[0] ? '' : '-LOD'); break;
+      case CO21.wneka:
+        if (od > ZASIEG_WNEKI[1]) return;
+        typ = 'Wneka-' + odmiana + (od <= ZASIEG_WNEKI[0] ? '' : '-LOD'); break;
+      case CO21.pasaz: typ = ['Pasaz', 'Pasaz-Brzeg', 'Pasaz-Bastion'][odmiana] + (od <= 1 ? '' : '-LOD'); break;
+      case CO21.brama:
+        typ = od <= 5 ? 'Portal' : 'Portal-LOD';
+        stan.bramy++;
+        if (od <= 24) {
+          const kat = o.kat - luk / o.r;
+          ekrany.wpisz(wlot, o.r * Math.cos(kat) - x0, o.r * Math.sin(kat) - y0, kat - PI / 2, montaz.obecny(montaz.adres((adres >> 4) + 1, pola.zaklad)));
+        }
+        break;
+      case CO21.odprawa: typ = od <= 2 ? 'Odprawa' : 'Odprawa-LOD'; break;
+      case CO21.przelot: typ = od <= 2 ? 'Przelot' : 'Przelot-LOD'; break;
+      case CO21.kil: typ = od <= 4 ? 'Kil' : 'Kil-LOD'; break;
+      case CO21.warsztat:
+        if (od > ZASIEG_WARSZTATU) return;
+        typ = 'Warsztat'; break;
+      default:
+        if (od > DOKI_PRZESEL) return;      // dalej sylwetę doku rysuje pokład lewej strony
+        typ = od <= 2 ? 'Pochylnia' : 'Pochylnia-LOD';
+        if (odmiana === 2 && od <= 8) tabor.zajmijDok(o.kat - luk / o.r, o.r, x0, y0, od > 2);
     }
+    postaw(adres, typ, luk, 0, 0, kosmos ? PI : 0);
   }
-  /** Z dawnych remiz zostaje jedna, jako hala przeglądów zajezdni. */
-  const halaPrzegladow = (id, s) => { if (id === 'Warsztat') dodaj(montaz.adres(Math.floor(s / o.krok), pola.zaklad), id, s); };
   function wypelnij(sektor) {
     // Pozycja grupy w double, reszta w metrach blisko oka, nawet po drugiej
     // stronie planety. Na szwie powracają te same typy dzielnic i ten sam rytm.
@@ -326,71 +343,8 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     // wzdłuż kanału zasłaniają się nawzajem — bliższe pierwsze zapisują głębię i karta odrzuca zasłonięte piksele dalszych.
     for (let q = 0; q <= 2 * ZASIEG_PRZESEL; q++) {
       const j = q & 1 ? -((q + 1) >> 1) : q >> 1;
-      const k = sektor + j;
-      if (sektorWPrzerwie21(o, k)) continue;   // odkryty tor zamiast miasta
-      const i = k - o.liczba * Math.floor(k / o.liczba + .5);
-      const podstawa = montaz.adres(i, 0);
-      const s = (i + .5) * o.krok, od = Math.abs(j);
-      const wlot=poleBramy21(o,i);
-      const hala = Math.abs(s - o.hala) < 9100;
-      // Własne okładziny portów zastępują powtarzalny detal, ciągłość
-      // ściany i podbudowy daje wspólny zamknięty profil.
-      {
-        for (let b = -1; b <= 1; b += 2) {
-          const t = s + b * .25 * o.krok;
-          if (t > -9460 && t < 17974) continue;
-          // Pod wlotem zachowujemy żebro i jego numer, ale bez
-          // nadbudówki głowicy. Pylon-M kończy się 60 m pod jezdnią.
-          const prog = hala || Math.abs(t-o.hala)<8500;
-          const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
-          const nr = podstawa + pola.zebra + b + 1;
-          if (!prog) wyposaz(nr, i * 2 + (b + 1) / 2, od, t, wlot, Math.abs(t-o.przeladunek) > 946);
-          const nadOtworem = rampy && (rampy.some((q) => t > q.od - o.krok/4 && t < q.do + o.krok/4) || studniaNawy(i));
-          // Ujście Zapadliska (miasto rozrywki): żebra od strony miasta nie ma, zostaje z niego płyta dna kanału, chyba że jest tam zjazd toru.
-          if (!nadOtworem && o.miastoB?.bezMiejsca(nr+1)) postaw(nr+1,'PasDna',t);
-          if (nadOtworem) {
-            dodaj(nr, (wlot && od<=3 ? 'Pylon-M' : model)+'-Rampa', t, 0, 0, PI);
-            dodaj(nr+1, model+'-Rampa', t);
-            continue;
-          }
-          dodaj(nr, wlot && od<=3 ? 'Pylon-M' : model, t, 0, 0, PI);
-          dodaj(nr+1, Math.abs(t-o.przeladunek) > 946 ? model : 'PasDna', t);
-        }
-        if (!wPorcie21(o,s,0)) dodaj(podstawa + pola.pasaz, od <= 1 ? 'Pasaz' : 'Pasaz-LOD', s);
-        const przyciety = o.miastoB?.pasaz(i);
-        if (przyciety) postaw(podstawa + pola.pasaz, przyciety + (od <= 1 ? '' : '-LOD'), s);
-      }
-      const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 ||
-        Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;
-      if(wlot>0) {
-        // Trzy miejsca przejmują inne funkcje. Każda część zachowuje
-        // swój numer nawet po rozdzieleniu terminala i elewacji.
-        const fasada=podstawa+pola.zaklad;
-        dodaj(fasada,od<=5?'Portal':'Portal-LOD',s);
-        dodaj(montaz.adres(i-1,pola.zaklad),od<=2?'Odprawa':'Odprawa-LOD',s);
-        dodaj(montaz.adres(i+1,pola.zaklad),od<=2?'Przelot':'Przelot-LOD',s);
-        if(montaz.obecny(fasada)) {
-          stan.bramy++;
-          if(od<=24) {
-            const kat=o.kat-s/o.r;
-            const drogowskaz=montaz.obecny(montaz.adres(i+1,pola.zaklad));
-            ekrany.wpisz(wlot,o.r*Math.cos(kat)-x0,o.r*Math.sin(kat)-y0,kat-PI/2,drogowskaz);
-          }
-        }
-      }
-      // Kil przechodzi też pod wysuniętym molem wszystkich trzech
-      // przęseł bramy. Wolna skrajnia zaczyna się ponad jego żebrami.
-      if (wlot || (!dok && !hala)) {
-        dodaj(podstawa + pola.kil, od <= 4 ? 'Kil' : 'Kil-LOD', s);
-        if (wlot) continue;
-        strona.przeslo(i,wPrzesle);
-        const pole=podstawa+pola.zaklad;
-        if(wPrzesle.co===CO_LEWA.dok && od<=DOKI_PRZESEL) {
-          dodaj(pole,od<=2?'Pochylnia':'Pochylnia-LOD',s);
-          if(wPrzesle.dok===2 && od<=8 && montaz.obecny(pole))
-            tabor.zajmijDok(o.kat-s/o.r,o.r,x0,y0,od>2);
-        } else if(wPrzesle.przeszkoda===PRZESZKODA_LEWA.zajezdnia && od<=60) strona.moduly(i,halaPrzegladow);
-      }
+      od = Math.abs(j);
+      przeslo(sektor + j, stawiaj);
     }
     if (Math.abs(sektor * o.krok - o.przeladunek) < 23900) dodaj(nrZatoki, 'Zatoka', o.przeladunek, -1360, Z.z);
     for(const b of bramy) {

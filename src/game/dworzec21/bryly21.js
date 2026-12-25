@@ -79,7 +79,13 @@ const gladko = (t) => t * t * (3 - 2 * t);
 /** Lądowiska promów na płycie za molem [x, g] w osiach pola i wysokość ich nawierzchni. */
 const LADOWISKA = [4060, 5050, 6040, 7030].flatMap((g) => [[-236.5, g], [236.5, g]]), Z_PLYTY = -832, Z_MOLA = -442;
 
-/** Miejsca, na których statki naprawdę cumują: [{ rodzaj, s, bok, z, kurs, nr }]. `z` — wysokość stępki; kurs dziobu względem osi pola. */
+/** Skąd statek nadlatuje wzdłuż brzegu i jak wysoko zawisa nad stanowiskiem [m]. Kurier wznosi się ponad kil, zanim odleci od płyty. */
+const DROGA_STATKU = Object.freeze({ kurier: { dal: 3200, nad: 330 }, jacht: { dal: 7000, nad: 340 }, liniowiec: { dal: 7000, nad: 340 } });
+
+/**
+ * Miejsca, na których statki naprawdę cumują: [{ rodzaj, s, bok, z, kurs, nr, wjazd, odlot }]. `z` — wysokość stępki; kurs dziobu względem osi pola.
+ * `wjazd`, `odlot` (±1) — w którą stronę wzdłuż ringu statek leci. Na przęsłach obok dworca stoją zakłady i magazyny, więc przy jego końcach obie drogi idą nad dworcem.
+ */
 export function cumy21(d) {
   const w = []; if (d.rodzaj !== 'sciana' || !d.brzegi.includes(1)) return w;
   for (const p of d.pola) {
@@ -87,21 +93,23 @@ export function cumy21(d) {
     if (p.nr % 2) w.push({ rodzaj: 'jacht', s: p.s - d.pole / 2, bok: 2839, z: Z_MOLA, kurs: Math.PI / 2 });
     LADOWISKA.forEach(([x, g], i) => { if (los(p.nr * 8 + i) < .55) w.push({ rodzaj: 'kurier', s: p.s + x, bok: g, z: Z_PLYTY, kurs: Math.PI / 2 + (los(p.nr * 8 + i + 400) < .5 ? 0 : Math.PI) }); });
   }
-  return w.map((q, nr) => ({ nr, ...q }));
+  return w.map((q, nr) => {
+    const { dal } = DROGA_STATKU[q.rodzaj], los1 = los(nr + 71) < .5 ? -1 : 1, nadDworcem = (s) => s > d.od + 200 && s < d.do - 200;
+    return { nr, ...q, wjazd: nadDworcem(q.s - los1 * dal) ? los1 : -los1, odlot: nadDworcem(q.s + los1 * dal * .18 + los1 * 330) ? los1 : -los1 };
+  });
 }
 /**
- * Statek na stanowisku w chwili `czas` → w: { jest, s, bok, z, kurs, stoi }. Nadlatuje wzdłuż brzegu, zawisa nad stanowiskiem, obraca się
+ * Statek na stanowisku w chwili `czas` → w: { jest, s, bok, z, kurs, stoi, obieg (numer wizyty) }. Nadlatuje wzdłuż brzegu, zawisa nad stanowiskiem, obraca się
  * i opada pionowo. Odchodzi w górę i dziobem w przestrzeń, więc nigdy nie mija się z budowlą.
  */
 export function statek21(q, czas, w) {
-  const O = OBIEG[q.rodzaj], t = czas + los(q.nr + 3) * O.okres, f = t - Math.floor(t / O.okres) * O.okres, dal = q.rodzaj === 'kurier' ? 3200 : 7000, strona = los(q.nr + 71) < .5 ? -1 : 1;
-  w.jest = true; w.stoi = f < O.postoj; w.s = q.s; w.bok = q.bok; w.z = q.z; w.kurs = q.kurs; if (w.stoi) return w;
-  const nad = q.rodzaj === 'kurier' ? 120 : 340;
+  const O = OBIEG[q.rodzaj], t = czas + los(q.nr + 3) * O.okres, f = t - Math.floor(t / O.okres) * O.okres, { dal, nad } = DROGA_STATKU[q.rodzaj];
+  w.obieg = Math.floor(t / O.okres); w.jest = true; w.stoi = f < O.postoj; w.s = q.s; w.bok = q.bok; w.z = q.z; w.kurs = q.kurs; if (w.stoi) return w;
   if (f < O.postoj + O.lot) {                                   // odejście: 30% czasu w górę, potem rozbieg od brzegu
-    const u = (f - O.postoj) / O.lot, a = gladko(Math.min(1, u / .34)), b = Math.max(0, (u - .22) / .78); w.z += nad * a + dal * .22 * b * b; w.bok += dal * b * b * b * 1.15; w.s += strona * dal * .18 * b * b * b; return w;
+    const u = (f - O.postoj) / O.lot, a = gladko(Math.min(1, u / .34)), b = Math.max(0, (u - .22) / .78); w.z += nad * a + dal * .22 * b * b; w.bok += dal * b * b * b * 1.15; w.s += q.odlot * dal * .18 * b * b * b; return w;
   }
   if (f > O.okres - O.lot) {                                    // podejście wzdłuż brzegu dziobem naprzód: zwalnia nad stanowiskiem, obraca się i siada
-    const u = (O.okres - f) / O.lot, a = gladko(Math.min(1, u / .30)), b = Math.max(0, (u - .20) / .80); w.z += nad * a + dal * .16 * b * b; w.bok += dal * .28 * b * b; w.s -= strona * dal * b * b; w.kurs = Math.PI / 2 - strona * Math.PI / 2 * gladko(Math.min(1, b * 1.5)); return w;
+    const u = (O.okres - f) / O.lot, a = gladko(Math.min(1, u / .30)), b = Math.max(0, (u - .20) / .80); w.z += nad * a + dal * .16 * b * b; w.bok += dal * .28 * b * b; w.s -= q.wjazd * dal * b * b; w.kurs = Math.PI / 2 - q.wjazd * Math.PI / 2 * gladko(Math.min(1, b * 1.5)); return w;
   }
   w.jest = false; return w;
 }

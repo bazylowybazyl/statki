@@ -29,6 +29,7 @@ import { parsujGlb } from '../okrety-szkielet/obraz/glb.js';
 import { FizykaZdalna } from '../okrety-szkielet/fizykaZdalna.js';
 import { zastosujFloty } from '../okrety-szkielet/swiat/floty.js';
 import { ustawPierscienie } from '../okrety-szkielet/pierscienie/stan.js';
+import { ustawRuchRingu } from '../okrety-szkielet/ruchRingu/stan.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 
 const TARAN_GLB = '/assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb';
@@ -112,6 +113,7 @@ export function utworzFizyke(dane, haki) {
       else if (nazwa === 'dodajOkret') { const t0 = performance.now(); fiz.dodajOkret(...m.args); F.czasLustraDodania = performance.now() - t0; }
       else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
       else if (nazwa === 'pierscienie') ustawPierscienie(fiz, m.args[0]);
+      else if (nazwa === 'ruchRingu' && (m.wynik || !m.args[0])) ustawRuchRingu(fiz, m.args[0]);
     },
     poWyniku: (nazwa, wynik) => {
       if (nazwa === 'reset' || (nazwa === 'floty' && wynik.odNowa)) { haki.poResecie?.(); zmianaOkretow('reset'); }

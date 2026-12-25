@@ -138,10 +138,12 @@ export function partieZGlb(glb, indeksObiektu, M, com, uklad = null) {
     podzielPlyty(p, M);
     totW += p.wierzcholki;
   }
+  // Pozycje partii to wycinki tej samej tablicy co trafienia (jedna kopia na model). Nikt ich potem nie zmienia.
   const pos = new Float32Array(totW * 3), wagiTrafien = new Uint8Array(totW * MAX_MOC);
   let off = 0;
   for (const p of partie) {
     pos.set(p.pos, off * 3);
+    p.pos = pos.subarray(off * 3, (off + p.wierzcholki) * 3);
     for (let w = 0; w < p.wierzcholki; w++) {
       const iw = (off + w) * MAX_MOC;
       for (let c = 0; c < 4; c++) wagiTrafien[iw + c] = p.skinA[w * 4 + c];
@@ -172,6 +174,29 @@ export function partieZGlb(glb, indeksObiektu, M, com, uklad = null) {
   const trafienia = grupuj(oryginal);
   trafienia.zagiete = grupuj(partie.map(p => p.idx));
   return { partie: partie.filter(p => p.wierzcholki > 0), trafienia, brakujace: brak, wierzcholki: totW, trojkaty: trafienia.zagiete.tri.length / 3 };
+}
+
+/** Pola partii, które czyta tylko budowa obrazu przy wczytywaniu gry. */
+const POLA_OBRAZU = ['nor', 'col', 'skinA', 'skinB', 'obj', 'idx', 'idxP0'];
+/**
+ * Oddaje dane obrazu partii modelu `d` (`daneModelu`): normalne, barwy, wagi, numery płyt i indeksy. Geometria jest już wtedy
+ * zbudowana, a na dwanaście modeli było tego 300 MB na stronie i drugie tyle w workerze fizyki, który ich nie czyta. Zostają materiały, liczby i
+ * pozycje (wspólne z trafieniami). AGENT: kto czyta te pola po odsłonięciu gry, dostaje błąd z nazwą, a nie pusty obraz: niech policzy
+ * swoje przy wczytywaniu. → oddane bajty
+ */
+export function oddajPartie(d) {
+  let bajty = 0;
+  for (const p of d.glb.partie) {
+    if (p.oddana) continue;
+    const byly = new Set();
+    for (const pole of POLA_OBRAZU) {
+      const a = p[pole];
+      if (a && !byly.has(a)) { byly.add(a); bajty += a.byteLength; }
+      Object.defineProperty(p, pole, { configurable: true, get() { throw new Error(`partia „${p.material?.name}” modelu ${d.klucz}: pole „${pole}” oddane po wczytaniu gry (oddajPartie)`); } });
+    }
+    p.oddana = true;
+  }
+  return bajty;
 }
 
 /** Wszystkie trójkąty GLB w układzie okrętu (bez środka masy) — model taranu i mapa wysokości. */

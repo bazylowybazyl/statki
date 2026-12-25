@@ -11,7 +11,8 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { wczytajPlikiZestawu } from './zestawPliki.js';
 import { ustawEgzemplarze, utworzListy } from './zestawListy.js';
 import { buforyZestawu, materialEkranow, materialSzklaZestawu, materialZestawu } from './zestawMaterial.js';
-import { mapaCieniaB } from './cienMiastaB.js';
+import { mapaCieniaB, zwartyWzorCienia } from './cienMiastaB.js';
+import { spiszRuchome, utworzRuchome, wczytajZrodla } from './ruchome.js';
 import { obrazkiDrzew, utworzDrzewaModeli } from './zestawDrzewa.js';
 import { zwolnijSiatke, zwolnijTeksture } from './zwolnijPamiec.js';
 
@@ -72,12 +73,22 @@ export function zbierzDrzewa(modele, E) {
   return { n, dane, grupy };
 }
 
+/** Domy dzielnicy ogrodów przy dawnym mieście: miejsca liczy strona, bo zależą od granicy i planety (`przejscie.js`). */
+async function dopiszOgrody(Z, uklad) {
+  if (!uklad.granica) return; try { const { przygotujGrunt } = await import('./laguna.js'), P = await przygotujGrunt(uklad); for (const [id, t] of P?.miejsca ?? []) Z.miejsca.get(id)?.push(...t); } catch (e) { Z.braki.push('ogrody przy granicy: ' + (e?.message ?? e)); }
+}
+
 /** `pliki` — gotowy wynik `wczytajPlikiZestawu` (testy i narzędzia). */
 export async function wczytajZestaw({ uklad, slonce, W, pliki = null }) {
-  const Z = pliki ?? await wczytajPlikiZestawu(), { modele, miejsca } = Z, E = ustawEgzemplarze(modele, miejsca, uklad), { L, klatka: listy, odNowa } = utworzListy(modele, E); if (Z.braki.length) console.warn('miasto B, zestaw: ' + Z.braki.join('; '));
+  const Z = pliki ?? await wczytajPlikiZestawu(), { modele, miejsca } = Z; await dopiszOgrody(Z, uklad); const zrodla = await wczytajZrodla(uklad); Z.braki.push(...zrodla.braki);
+  // atrakcje parku, gondole i statki z rozkładu: wiersze za nieruchomymi, własna lista co klatkę (`ruchome.js`)
+  const spis = spiszRuchome(modele, zrodla), E = ustawEgzemplarze(modele, miejsca, uklad, { pomin: spis.pomin, zapas: spis.n });
+  const cale = { lista: new Uint32Array(Math.max(1, (E.n + spis.n) * 4)), szkloLista: new Uint32Array(Math.max(1, (E.n + spis.n) * 2)) }, { L, klatka: listy, odNowa } = utworzListy(modele, E, cale);
+  const R = spis.n ? utworzRuchome({ modele, spis, uklad, dane: E.dane, od: E.n, wspolne: { ...cale, od: E.n * 4, odSzkla: E.n * 2, coKlatke: true } }) : null; if (Z.braki.length) console.warn('miasto B, zestaw: ' + Z.braki.join('; '));
   const oddech = () => new Promise((ok) => setTimeout(ok));
   // ── Bufory ──
   const aLista = new THREE.StorageBufferAttribute(L.lista, 1), aSzklo = new THREE.StorageBufferAttribute(L.szkloLista, 1), aMiejsca = new THREE.StorageBufferAttribute(E.n ? E.dane : new Float32Array(16), 4), aWzory = new THREE.StorageBufferAttribute(tabelaWzorow(modele), 4), aRek = new THREE.IndirectStorageBufferAttribute(L.rekordy, 1), aRekS = new THREE.IndirectStorageBufferAttribute(L.szkloRek, 1);
+  const rR = R && new THREE.IndirectStorageBufferAttribute(R.L.rekordy, 1), rRS = R && new THREE.IndirectStorageBufferAttribute(R.L.szkloRek, 1);
   const B = buforyZestawu({ lista: aLista, szkloLista: aSzklo, miejsca: aMiejsca, wzory: aWzory }), U = { czas: u1(0, 'mbZestawCzas'), progi: u1(1, 'mbZestawProgi'), ekran: u1(1, 'mbZestawEkran'), wzorySzkla: modele.length * 12 };
   // ── Cień: dachy z poziomu 1 albo 2, łodzie bez cienia ──
   const M = mapaCieniaB(); let wzorCienia = modele.map((m) => (m.ruch || m.opisCienia === false ? null : { wierzcholki: Z.wierzcholki, indeksy: Z.indeksy, g: m.poziomy[m.r < 120 ? 2 : 1] })); const siatkaCienia = (i) => wzorCienia?.[E.model[i]] ?? null, kuSloncu = () => W.slonce.value;
@@ -85,7 +96,9 @@ export async function wczytajZestaw({ uklad, slonce, W, pliki = null }) {
   // ── Siatki ──
   const mat = { bryly: materialZestawu({ B, U, W, slonce, nazwa: 'Palma Nova / bryły' }), prog: materialZestawu({ B, U, W, slonce, maska: true, nazwa: 'Palma Nova / bryły, próg' }), szklo: materialSzklaZestawu({ B, U, W, slonce, nazwa: 'Palma Nova / szkło' }), ekrany: materialEkranow({ U, W, nazwa: 'Palma Nova / ekrany' }) };
   const siatki = [], G = E.n ? geometria(Z.wierzcholki, Z.indeksy, aRek) : null, bryly = G && siatka('bryły', G, mat.bryly, 0), prog = G && siatka('bryły, próg', wspolna(G, aRek), mat.prog, .5), szklo = Z.wierzcholkiS.length ? siatka('szkło', geometria(Z.wierzcholkiS, Z.indeksyS, aRekS), mat.szklo, 2) : null;
-  for (const m of [bryly, prog, szklo]) if (m) { siatki.push(m); m.geometry.indirectOffset.push(0); }      // rozgrzewka rysuje pierwszy rekord (zero egzemplarzy)
+  // te same bufory i materiały, więc także te same pipeline'y: ruchome dokładają najwyżej trzy rysunki
+  const ruch = R && [siatka('ruchome', wspolna(G, rR), mat.bryly, 0), siatka('ruchome, próg', wspolna(G, rR), mat.prog, .5), szklo && siatka('ruchome, szkło', wspolna(szklo.geometry, rRS), mat.szklo, 2)];
+  for (const m of [bryly, prog, szklo, ...(ruch ?? [])]) if (m) { siatki.push(m); m.geometry.indirectOffset.push(0); }      // rozgrzewka rysuje pierwszy rekord (zero egzemplarzy)
   const ekrany = zbierzEkrany(modele, E); let ekranyWlasne = ekrany.length > 0, tafle = null;
   if (ekrany.length) { tafle = siatka('ekrany', sklejEkrany(ekrany), mat.ekrany, .05); siatki.push(tafle); for (const e of ekrany) e.mesh = tafle; }
 
@@ -95,6 +108,7 @@ export async function wczytajZestaw({ uklad, slonce, W, pliki = null }) {
   const stan = { trojkaty: 0, rysunki: 0, instancje: 0, modele: modele.length, egzemplarze: E.n, przebudowy: 0, rekordy: 0, braki: Z.braki, poziomy: L.poziomy };
   // zakres rysunku nie steruje kartą (robią to rekordy), ale licznik trójkątów gry bierze go z geometrii: bez niego liczyłby cały bufor zestawu
   function przepisz(m, lista) { if (!m) return; const o = m.geometry.indirectOffset, R = m.geometry.indirect.array; let n = 0; o.length = lista.length; for (let i = 0; i < lista.length; i++) { const b = lista[i] >> 2; o[i] = lista[i]; n += R[b] * R[b + 1]; } m.geometry.setDrawRange(0, Math.max(3, n)); }
+  let nieruchome = 0;
   /** `oko` { x, y, z } w ramie miasta, `czas` [s], `widok` { przod, fov, aspect, wiersze, gotowe }. */
   function klatka(oko, czas, widok) {
     U.czas.value = czas % 86400; stan.rysunki = 0;
@@ -104,16 +118,20 @@ export async function wczytajZestaw({ uklad, slonce, W, pliki = null }) {
       U.progi.value = skala; przepisz(bryly, L.pelne); przepisz(prog, L.zProgiem); przepisz(szklo, L.szklo);
       if (L.ileListy) zbierzZakres(aLista, 0, L.ileListy); if (L.ileSzkla) zbierzZakres(aSzklo, 0, L.ileSzkla); aRek.needsUpdate = true; aRekS.needsUpdate = true;
       if (las) { U.ekran.value = ekran; las.przebuduj(oko, widok, ekran); stan.drzewa = las.stan.widac; stan.drzewaBrak = las.stan.brak; }
-      stan.trojkaty = L.trojkaty + L.trojkatySzkla + (las ? las.stan.widac * 2 : 0); stan.instancje = L.egzemplarze; stan.przebudowy = L.przebudowy; stan.rekordy = L.pelne.length + L.zProgiem.length + L.szklo.length;
+      nieruchome = L.trojkaty + L.trojkatySzkla + (las ? las.stan.widac * 2 : 0); stan.trojkaty = nieruchome; stan.instancje = L.egzemplarze; stan.przebudowy = L.przebudowy; stan.rekordy = L.pelne.length + L.zProgiem.length + L.szklo.length;
     }
     bryly.visible = L.pelne.length > 0; prog.visible = L.zProgiem.length > 0; if (szklo) szklo.visible = L.szklo.length > 0; if (tafle) tafle.visible = ekranyWlasne; if (las) las.siatka.visible = las.stan.widac > 0;
+    if (R) {
+      const Q = R.L; R.klatka(oko, czas, widok, skala); zbierzZakres(aMiejsca, R.od * 16, R.n * 16); if (Q.ileListy) zbierzZakres(aLista, R.od * 4, Q.ileListy); if (Q.ileSzkla) zbierzZakres(aSzklo, R.od * 2, Q.ileSzkla); rR.needsUpdate = true; rRS.needsUpdate = true;
+      przepisz(ruch[0], Q.pelne); przepisz(ruch[1], Q.zProgiem); przepisz(ruch[2], Q.szklo); ruch[0].visible = Q.pelne.length > 0; ruch[1].visible = Q.zProgiem.length > 0; if (ruch[2]) ruch[2].visible = Q.szklo.length > 0; stan.ruchome = Q.egzemplarze; stan.trojkaty = nieruchome + Q.trojkaty + Q.trojkatySzkla;
+    }
     for (const m of siatki) if (m.visible) stan.rysunki++;
     M.klatka(siatkaCienia, E, kuSloncu());
   }
-  return { siatki, klatka, kroki: [], ekrany, stan, modele, egzemplarze: E, listy: L, odNowa, las,
+  return { siatki, klatka, kroki: [], ekrany, stan, modele, egzemplarze: E, listy: L, odNowa, las, ruchome: R,
     /** Po rozgrzewce i wczytaniu pozostałych części: wierzchołki, mapa cienia i obrazki drzew zostają tylko na karcie. → bajty. */
     zwolnij(renderer) {
-      let n = 0; for (const m of [bryly, prog, szklo]) if (m) n += zwolnijSiatke(renderer, m); if (n) { Z.wierzcholki = Z.indeksy = Z.wierzcholkiS = Z.indeksyS = null; wzorCienia = null; n += M.zwolnij(renderer); }
+      let n = 0; for (const m of [bryly, prog, szklo]) if (m) n += zwolnijSiatke(renderer, m); if (n) { if (Z.wierzcholki) wzorCienia = zwartyWzorCienia(wzorCienia); Z.wierzcholki = Z.indeksy = Z.wierzcholkiS = Z.indeksyS = null; n += M.zwolnij(renderer); }
       obrazkiDrzew().then((D) => { zwolnijTeksture(renderer, D.barwa); zwolnijTeksture(renderer, D.ksztalt); }, () => {}); return n;
     },
     /** `false`, gdy obraz na wszystkie ekrany daje moduł propagandy. */

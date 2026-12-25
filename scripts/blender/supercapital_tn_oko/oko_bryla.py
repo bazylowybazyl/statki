@@ -45,11 +45,10 @@ def zbuduj():
             beczka(o, r, L)
         for x, dy in ((390, 0), (-330, 0)):
             W.nowa('Broń', f'Wieża {x}')
+            import kula as K
             import uzbrojenie as U
-            v = .40
-            M = U.gniazdo(powieka, x, v, .7, 10)
-            with W.uklad(M):
-                U.skala(1.26, U.wieza_glowna)
+            with W.uklad(U.gniazdo(powieka, x, .40, 0, 8, .5)):
+                K.wieza(27)
     W.obie(burta)
     with W.srodek():
         W.nowa('Kadłub', 'Pokład')

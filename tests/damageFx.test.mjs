@@ -3,6 +3,7 @@
 // node --test tests/damageFx.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { createVentProfile, setupVentProfile, ventPressure, ventBurst, ventSurgeIn, ventDone, VENT_SURGE_CAP } from '../src/3d/damageFx/ventModel.js';
 import { GasJet, JET, JET_CAP, JET_STRIDE, JET_ORDER } from '../src/3d/damageFx/gasJet.js';
@@ -16,6 +17,7 @@ import {
 import { GpuFx, BSTRIDE } from '../src/3d/weapons/gpuFx.js';
 import { FxPoolOrigin } from '../src/3d/fx/gpuPoolOrigin.js';
 import { LightGrid } from '../src/3d/fx/lightGrid.js';
+import { FxLights, swiatlaZdarzenia } from '../src/3d/fx/fxLights.js';
 import { fxRandom } from '../src/3d/fx/fxRandom.js';
 import { createTile2DTexture } from '../src/3d/fx/noise.js';
 import { ActiveCarrier } from '../src/game/carrierVelocity.js';
@@ -272,6 +274,21 @@ test('gra 3D: pion kierunku i wysokość nośnika w paczkach receptury; bez nich
     assert.ok(Math.abs(z - plaski[i][0] - 300) < 1e-3, 'wysokość nośnika dodana do warstwy receptury');
     assert.ok(dz > 0.5 && Math.abs(dx * dx + dy * dy + dz * dz - 1) < 1e-5, `pion w kierunku paczki (${dx}, ${dy}, ${dz})`);
   }
+});
+
+test('gra 3D: światła zniszczeń zapalają się przy okręcie, a nie w płaszczyźnie z = 0', () => {
+  const L = new FxLights(), Z = 266128;
+  fxRandom.seed(5); resetPools(0);
+  const c = makeCtx();
+  c.ctx.lights = swiatlaZdarzenia(L);
+  const v = { x: 0, y: 0, nx: 1, ny: 0, radius: 40, scale: 1, seed: 0.5, fire: 1, age: 0, distAcc: 0, pressure: 1, prof: setupVentProfile(createVentProfile(), 4242, 6.5, 1) };
+  ActiveCarrier.set({ vx: 0, vy: 0, t0: 0, z: Z, clock: 0 });
+  try { breachBlast(c.ctx, v); breachPulse(c.ctx, v); } finally { ActiveCarrier.clear(); }
+  drain({});
+  assert.ok(L.flashes >= 2, 'oba style świecą');
+  for (let i = 0; i < L.flashes; i++) assert.ok(Math.abs(L.fz[i] - Z) < 200, `błysk na ${L.fz[i]}`);
+  // Fasada (potrzebuje Core3D) daje recepturom właśnie te światła.
+  assert.match(readFileSync(new URL('../src/3d/damageFx/damageFx.js', import.meta.url), 'utf8'), /lights: swiatlaZdarzenia\(fx\.lights\)/);
 });
 
 test('receptura silnika: 12 s — lanca, wyciek, dopalanie; plazma, stopiony metal, odłamki, wyładowania, żar', () => {

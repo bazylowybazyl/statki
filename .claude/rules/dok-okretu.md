@@ -40,6 +40,9 @@ paths:
 
 - Okręt prowadzi ta sama kinematyka co na torze (`prowadz`, `przestawiony`, `pilnujNapedu` z `naped/tor.js`, `dojedz` z `kolejkaToru.js`): ciało dostaje
   prędkość i obrót, nigdy samą pozycję. Każda oś ma własny sufit przyspieszenia. W uchwytach okręt jest duchem i nie ma ciągu.
+- ŚCIANY PORTU: osie jadą przez `StrazScian` (`ring/straz.js`, reguła `kolizje-ringu`). Oś, która weszłaby w mur, czeka. Gdy okręt utknie nad murami, leci objazdem
+  na innej wysokości i schodzi dopiero przed bramą. Bez drogi oddaje stery z `BRAK_DROGI_DOKU`. Przez to rezygnacja zawsze puszcza okręt w wolnym miejscu, a `naped.zatrzymaj`
+  gasi prędkość prowadzenia.
 - Każde zejście z doku zostawia okręt włączony (`zdejmijDok`): odlot, rezygnacja, F9, śmierć, przestawienie. Nowa ścieżka też przez nią przechodzi.
 
 ## Naprawa = przeszczep

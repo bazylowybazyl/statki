@@ -94,15 +94,15 @@ export function nazwaOdcinka(trasa, s) {
 
 export const tekstPredkosci = (v) => (v >= 950 ? `${(v / 1000).toFixed(1).replace('.', ',')} km/s` : `${Math.round(v / 10) * 10} m/s`);
 
-/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*). */
-export function opisJazdy(st, trasa, wy, zasilanie = null) {
+/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*), `kierunek` — czy E zmieni jeszcze kierunek. */
+export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
   if (!st?.trzyma) { wy.stan = wy.klawisze = ''; return wy; }
-  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', dokad = dokadJedzie(st);
+  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', dokad = dokadJedzie(st), e = kierunek ? '     E  zmień kierunek' : '';
   if (st.stan === 'jedzie' && st.uchwyt < 1) wy.stan = `${gdzie}  ·  UCHWYTY ZAMYKAJĄ SIĘ`;
   else if (czeka) wy.stan = `${gdzie}  ·  ${dokad} ${zegar(st.zostalo)}`;
   else if (st.stan === 'puszcza') wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  UCHWYTY OTWARTE`;
   else wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  ${st.hamuje ? 'HAMOWANIE' : `${dokad} ${zegar(st.zostalo)}`}`;
-  wy.klawisze = czeka ? 'W  ruszaj     Alt  kamera wolna     F9  na start'
-    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? 'W  jedź dalej' : 'S  hamuj     Alt  kamera wolna     F9  na start';
+  wy.klawisze = czeka ? `W  ruszaj${e}     Alt  kamera wolna     F9  na start`
+    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? `W  jedź dalej${e}` : `S  hamuj${e}     Alt  kamera wolna     F9  na start`;
   return wy;
 }

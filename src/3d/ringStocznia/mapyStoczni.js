@@ -1,5 +1,6 @@
 // R01. Arkusz poszycia i mapa cienia architektury bez osobnego passu GPU.
 import * as THREE from 'three/webgpu';
+import { wspolnaTekstura } from '../tsl/kopiaCpu.js';
 
 // Rzut bazowy wzdłuż Z. W grze płaszczyznę rzutu obracamy prostopadle do
 // kierunku Słońca, także przy elewacji 0° (bez dzielenia przez składową Z).
@@ -12,20 +13,17 @@ function mapa(data, n, format, name) {
   return tex;
 }
 
-function buforCienia(geometrie, n) {
-  let rozmiar=0;
-  for (const geo of geometrie) rozmiar=Math.max(rozmiar,geo.attributes.position.count);
+function buforCienia(n) {
   // Po rasteryzacji zapisz RG w tym samym buforze co głębokość.
   const zBuf=new Uint16Array(n*n);
   const tekstura=mapa(new Uint8Array(zBuf.buffer),n,THREE.RGFormat,'cień architektury');
-  return { tekstura, zBuf, rzut:new THREE.Matrix3(),
-    px:new Float32Array(rozmiar), py:new Float32Array(rozmiar), pz:new Float32Array(rozmiar) };
+  return { tekstura, zBuf, rzut:new THREE.Matrix3() };
 }
 
 // Kierunek w osiach sceny (ten sam co dla kadłuba). Obie siatki korzystają
 // z jednej tekstury i tej samej macierzy w CPU oraz TSL.
 export function cienSlonecznyTN(geometrie, kurs, n = RZUT.n) {
-  const bufor=buforCienia(geometrie,n), { tekstura,rzut }=bufor;
+  const bufor=buforCienia(n), { tekstura,rzut }=bufor;
   const c=Math.cos(kurs), s=Math.sin(kurs);
   let dx=0,dy=0,dz=0;
   function aktualizuj(slonce) {
@@ -46,10 +44,14 @@ export function cienSlonecznyTN(geometrie, kurs, n = RZUT.n) {
 
 // Rasteryzacja ortograficzna dwóch siatek statycznych. Każda próbka zachowuje
 // głębokość najbliżej Słońca. Bez podanego bufora powstaje rzut pionowy.
-export function mapaCieniaTN(geometrie, kurs, n = RZUT.n, bufor = buforCienia(geometrie,n)) {
+export function mapaCieniaTN(geometrie, kurs, n = RZUT.n, bufor = buforCienia(n)) {
   const { bok, y:oy } = RZUT;
   const c=Math.cos(kurs), s=Math.sin(kurs), k=n/bok;
-  const { tekstura, zBuf, rzut, px, py, pz }=bufor, m=rzut.elements;
+  const { tekstura, zBuf, rzut }=bufor, m=rzut.elements;
+  // rzuty wierzchołków tylko na czas liczenia (11 MB): kierunek światła zmienia się rzadko
+  let rozmiar=0;
+  for (const geo of geometrie) rozmiar=Math.max(rozmiar,geo.attributes.position.count);
+  const px=new Float32Array(rozmiar), py=new Float32Array(rozmiar), pz=new Float32Array(rozmiar);
   zBuf.fill(0);
   for (const geo of geometrie) {
     const pos=geo.attributes.position, t=geo.index.array;
@@ -90,7 +92,10 @@ export function mapaCieniaTN(geometrie, kurs, n = RZUT.n, bufor = buforCienia(ge
 
 // Powtarzalny arkusz blachy 1024 × 1024 j. R = osad, GB = pochodne wysokości,
 // A = chropowatość. Na szwach są otwory pod wkręty i otarcia od mocowań.
-export function blachaTN() {
+let arkuszBlachy = null;
+/** Jeden arkusz na stronę: stocznia, przęsła, miasto, tor, dok i propaganda (było sześć kopii po 5,6 MB na karcie i 4 MB na stronie). */
+export const blachaTN = () => arkuszBlachy ??= wspolnaTekstura(malujBlache());
+function malujBlache() {
   const n=1024, mask=n-1, a=new Uint8Array(n*n*4), high=new Float32Array(n*n);
   let seed=24789;
   function los() {

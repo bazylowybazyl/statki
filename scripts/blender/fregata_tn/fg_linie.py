@@ -78,4 +78,4 @@ WARGA = {'g': lambda v: -6.0 - 9.0 * np.asarray(v, float), 'p': lambda v: -15.0 
 SILNIKI = [((-38.5, 0.0, 0.0), 14.3, 43.5)]      # (początek osi, promień, długość)
 REAKTOR = (1.0, 13.0)                           # okno reaktora w pokładzie
 WIEZA_A, WIEZA_X = 31.0, -46.0                  # wieża dziobowa i rufowa (zwrócona do tyłu)
-K_WIEZY = .42                                   # skala baterii z Aquili
+K_WIEZY = .37                                   # skala małej kuli laserowej z Aquili (promień 12 j.)

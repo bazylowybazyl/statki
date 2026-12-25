@@ -156,6 +156,25 @@ test('fala (sama refrakcja) i gorące powietrze w ŚWIECIE gry, światło w siat
   fx.dispose();
 });
 
+test('wybuch nad planetą: światło na wysokości zdarzenia, a wielkość na ekranie z prawdziwej odległości', () => {
+  const core = fakeCore(), Z = 266128;
+  core.isFreePerspectiveCamera = () => true;
+  core.cameraPersp.position.set(0, -2000, Z + 1500);
+  const fx = new ExplosionFx(core, {});
+  frame(fx, core, 0);
+  fx.spawn(0, 0, 700, 'capital', 0, 0, { z: Z });
+  assert.equal(fx.stats.gas, 1, 'kamera stoi 2,5 km od wybuchu, więc kula ognia ma gaz');
+  fx.spawn(900, 0, 300, 'capital');                            // drugi w płaszczyźnie gry
+  core.calls.lights.length = 0;
+  frame(fx, core, 0.02);
+  const z = core.calls.lights.map((l) => l[2]).sort((a, b) => a - b);
+  assert.ok(z[0] < 1000 && z[1] > Z + 70 && z[1] < Z + 1000, `światła na ${z}`);
+  // Pierwszy rekord wygasa: ostatni wchodzi na jego miejsce razem ze swoją wysokością.
+  fx.bT0[0] = -1e3; frame(fx, core, 0.02); core.calls.lights.length = 0; frame(fx, core, 0.02);
+  assert.ok(core.calls.lights.length >= 1 && core.calls.lights.every((l) => l[2] < 1000), 'wysokość jedzie z rekordem');
+  fx.dispose();
+});
+
 test('pauza: zegar gry stoi — wybuch stoi (gaz bez kroków, emitery bez zmian)', () => {
   const core = fakeCore();
   const fx = new ExplosionFx(core, {});

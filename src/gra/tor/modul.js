@@ -366,7 +366,7 @@ export const modulToru = {
     this.panel.ustaw(this.odmowa && !opis?.przyciski.length ? this.odmowa.opis : opis);
     document.body.classList.toggle('na-torze', !!st?.trzyma);
     // na stacji mówi panel, w drodze napis przejazdu
-    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas), N = this.napis;
+    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas, this.rozjazd.zmienny()), N = this.napis;
     if (N.stan.textContent !== w.stan) N.stan.textContent = w.stan;
     if (N.klawisze.textContent !== w.klawisze) N.klawisze.textContent = w.klawisze;
   },
@@ -391,6 +391,12 @@ export const modulToru = {
     const st = this.ctx?.fiz.torStan, k = st?.kolejka, T = this.trasa; this.naTablicy ??= { cele: [], kolejka: null };
     if (k && !st.trzyma || !this.naTablicy.cele.length && T?.siec) this.naTablicy.cele = (this.zMiastaB(st) ? null : this.celeJazdy(k ? st : { kolejka: { stacja: 'PORT', rodzaj: 'poklad', wezwanie: { najblizej: { s: T.siec.stacje[0].dane.slot0 } } } })) ?? this.naTablicy.cele;
     this.naTablicy.kolejka = k ?? null; return this.naTablicy;
+  },
+
+  /** Stacja przy rampie, do której leci okręt z zamówioną platformą → { x, y } sceny albo null. Reżyser kadru trzyma ją na oku; stacja na lewym pokładzie ma od razu własny kadr. */
+  miejsceWsiadania() {
+    const st = this.ctx?.fiz.torStan, k = st?.kolejka, N = k?.wezwanie?.najblizej; if (!k?.faza || st.trzyma || k.rodzaj === 'poklad' || !this.trasa) return null;
+    const p = this.trasa.poza(N ? N.s : this.trasa.sStart, 0, 0, this.zP, true), w = this.zW ??= { x: 0, y: 0 }; w.x = this.srodek.x + p.x; w.y = this.srodek.y + p.y; return w;
   },
 
   opisStacji(st) { return opisKolei(st?.kolejka, { okret: this.okret, platforma: this.plyta.id, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy[st?.kolejka?.stacja ?? 'A'] ?? this.czasJazdy.A, cele: this.celeJazdy(st), zwrot: this.M.zwrot }); },

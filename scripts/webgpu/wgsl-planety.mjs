@@ -4,8 +4,9 @@
 //
 //   node scripts/webgpu/wgsl-planety.mjs --zapisz .tmp/wgsl/przed      wzorzec (przed zmianą)
 //   node scripts/webgpu/wgsl-planety.mjs --wzor .tmp/wgsl/przed        po zmianie: kod 1, gdy coś się różni
-//   --tryby gra,demo,cytadela,mars,ziemia,regolit,wenus   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --tryby gra,trawa,las,demo,cytadela,mars,ziemia,regolit,wenus   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
 //   --grunt 1                        tylko materiał gruntu (kilka sekund na planetę), bez porównania ze wzorcem
+//   --walka 1                        materiały ze światłem wybuchów, jak w grze (osobny wzorzec; dema go nie mają)
 //   --out <katalog>                  gdzie zapisać nowy przebieg (domyślnie .tmp/wgsl/teraz)
 //
 // Zawsze sprawdza zasoby na etap shadera i kończy z kodem 1, gdy przekraczają limit urządzenia.
@@ -20,17 +21,17 @@ for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i];
   if (k.startsWith('--')) args[k.slice(2)] = process.argv[i + 1]?.startsWith('--') === false ? process.argv[++i] : true;
 }
-const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit', 'wenus'];
+const TRYBY = ['gra', 'trawa', 'las', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit', 'wenus'];
 const tryby = typeof args.tryby === 'string' ? args.tryby.split(',') : TRYBY;
 // Samplery i bufory uniformów gra bierze w domyślnym limicie WebGPU. Limit tekstur podnosi do możliwości karty
 // (`GPU_REQUIRED_LIMITS` w Core3D), więc więcej niż 16 to tylko uwaga: na słabszej karcie taki shader nie powstanie.
 const LIMITY = { samplery: 16, uniformy: 12 }, TEKSTURY = 16;
 
-if (args.tryb) await zbuduj(args.tryb, args.out);
+if (args.tryb) await zbuduj(args.tryb, args.out, !!args.walka);
 else {
   const out = args.zapisz || args.out || '.tmp/wgsl/teraz';
   const wyniki = await Promise.all(tryby.map(tryb => new Promise(gotowe => {
-    const p = spawn(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url), '--tryb', tryb, '--out', out, ...(args.grunt ? ['--grunt'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url), '--tryb', tryb, '--out', out, ...(args.grunt ? ['--grunt'] : []), ...(args.walka ? ['--walka'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
     let tekst = '';
     p.stdout.on('data', d => { tekst += d; });
     p.stderr.on('data', d => { tekst += d; });
@@ -57,7 +58,7 @@ else {
   process.exitCode = blad ? 1 : 0;
 }
 
-async function zbuduj(tryb, out) {
+async function zbuduj(tryb, out, walka = false) {
   mkdirSync(`${out}/${tryb}`, { recursive: true });
   const THREE = await import('three/webgpu');
   const { computeDrainage } = await import('../../src/3d/planetGen/planetGenDrainage.js');
@@ -126,6 +127,11 @@ async function zbuduj(tryb, out) {
     return { manifest: { odmiany, impostory: { azymuty: 8, elewacje: [20, 50, 80] } }, geometrie: new Map([['buk', g]]),
       tekstury: { kora: new THREE.Texture(), liscie: new THREE.Texture(), imp: new THREE.Texture(), impN: new THREE.Texture() } };
   };
+  // Prawdziwy zestaw z `assets/las`, tylko tekstury puste.
+  const zestawLasu = async () => {
+    const { rozpakujGestyLas } = await import('../../dema/planeta-seamless/gestyLas.js'), { readFileSync } = await import('node:fs'), b = readFileSync('assets/las/buk.bin');
+    return rozpakujGestyLas(JSON.parse(readFileSync('assets/las/buk.json', 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { liscie: new THREE.Texture(), obrazki: new THREE.Texture(), obrazkiN: new THREE.Texture() });
+  };
   const kamera = new THREE.PerspectiveCamera(51, 1.8, 1, R);
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });
   let model;
@@ -157,11 +163,20 @@ async function zbuduj(tryb, out) {
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
     const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb === 'ziemia') t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     const globus = tryb === 'mars' || tryb === 'ziemia' ? { dzien: mapa(), noc: mapa(), ...(tryb === 'ziemia' ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
-    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus);
+    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
     if (tryb === 'ziemia') await gruntZiemi(s, p, globus);
     const jadra = [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
+    for (const q of [s.trawaNowa, s.lasNowy]) q?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });
     dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
+  }
+
+  if (walka && tryb !== 'demo' && tryb !== 'cytadela') {
+    const { walkaPlanety } = await import('../../dema/planeta-seamless/walkaTSL.js'), { LightGrid } = await import('../../src/3d/fx/lightGrid.js');
+    const { cienWzgorz } = await import('../../dema/planeta-seamless/cienWzgorz.js');
+    s.uniformy.walka = walkaPlanety(new LightGrid(), s.uniformy, cienWzgorz(s.wysokosc));
+    dodatkowe.push(...s.uniformy.walka.wzgorza.kernele);
+    for (const q of [s.trawaNowa, s.lasNowy]) q?.swiatlo.warm({ renderer: { compute: k => dodatkowe.push(...k) } });
   }
 
   if (s.uniformy && (glebia.uzyta || suchy)) {
@@ -185,6 +200,7 @@ async function zbuduj(tryb, out) {
   const shadery = {};
   let nr = 0;
   for (const o of args.grunt ? [s.scena.children[0]] : [...s.scena.children, ...dodatkowe]) {
+    const t1 = performance.now();
     const b = renderer.backend.createNodeBuilder(o, renderer);
     if (o.material) { b.material = b.context.material = o.material; b.scene = s.scena; b.camera = kamera; }
     b.build();
@@ -195,7 +211,7 @@ async function zbuduj(tryb, out) {
       if (/\b(NaN|Infinity|undefined)\b/.test(tekst)) throw new Error(`${plik}.${etap}: NaN albo undefined w kodzie`);
       writeFileSync(`${out}/${tryb}/${plik}.${etap}.wgsl`, tekst);
       shadery[`${plik}.${etap}`] = { skrot: createHash('sha1').update(tekst).digest('hex').slice(0, 12), znaki: tekst.length,
-        tekstury: ile(/var \w+ : texture_(?!storage)/g), samplery: ile(/var \w+ : sampler/g), uniformy: ile(/var<uniform>/g) };
+        ms: Math.round(performance.now() - t1), tekstury: ile(/var \w+ : texture_(?!storage)/g), samplery: ile(/var \w+ : sampler/g), uniformy: ile(/var<uniform>/g) };
     }
   }
   writeFileSync(`${out}/${tryb}.json`, JSON.stringify({ cpu: cpu.digest('hex'), ms: Math.round(performance.now() - t0), shadery }, null, 1));

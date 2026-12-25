@@ -17,7 +17,8 @@ test('Każda karta działa ma wylot i trafienie. Wszystkie nagrania to FLAC ster
   assert.equal(PLIKI_DZIAL.length, new Set(PLIKI_DZIAL).size);
   const ladowania = new Map([
     [SUPERDZIALA.hexlance.laduj.id, 'hexlance_siege'], [SUPERDZIALA.gungnir.laduj.id, 'death_ray'],
-    [DZIALA.mars_valkyrie.laduj.id, 'mars_valkyrie'], [DZIALA.mars_deimos.laduj.id, 'mars_deimos']
+    [DZIALA.mars_valkyrie.laduj.id, 'mars_valkyrie'], [DZIALA.mars_deimos.laduj.id, 'mars_deimos'],
+    [DZIALA.tn_orbis.laduj.id, 'tn_orbis']
   ]);
   for (const id of karabiny) {
     const p = DZIALA[id];
@@ -105,6 +106,29 @@ test('Narastanie baterii we flocie zajmuje do sześciu głosów. Najbliższa gra
   assert.ok(zrodla.slice(0,6).every(v => v.koniec > 0));
   ctx.przelaczniki.w.przyZmianie(0);
   assert.equal(m.stat.gra, 0);
+});
+
+test('Kula laserowa: jedno nagranie na serię impulsów, osobne ładowanie, pole tarczy bez terkotu', async () => {
+  const { fiz, krok, m, zrodla } = await scena(), B = MASTER_WEAPONS.tn_orbis, p = DZIALA.tn_orbis;
+  const ok = mars(21, 0);
+  ok.deimos = null;
+  ok.walka.def[0] = { ...ok.walka.def[0], bron: 'tn_orbis' };
+  ok.walka.salwa = new Uint8Array(2);
+  fiz.okrety = [ok]; fiz.czas = 0;
+  ok.walka.ladowanie[0] = .4;
+  krok();
+  assert.equal(zrodla.length, 1);
+  assert.equal(zrodla[0].buffer.id, 'orbisLadowanie');
+  ok.walka.ladowanie[0] = 0;
+  for (let i = 0; i < B.burstCount; i++) {
+    ok.walka.salwa[0] = B.burstCount - 1 - i;
+    fiz.czas += 1 / 12;
+    const zd = pakiet('tn_orbis', 1, 0, 1, RODZAJ.WIAZKA);
+    zd.strzaly.set([ok.id, 0], 10);
+    krok(zd, 1 / 12);
+  }
+  assert.equal(m.stat.licz[p.strzal.id], 1);
+  assert.ok(m.stat.licz.przeciazenie >= 2 && m.stat.licz.przeciazenie <= 4, `pole: ${m.stat.licz.przeciazenie}`);
 });
 
 test('Phobos, PD, Flak i Valkyrie rozróżniają wylot, trafienie i wybuch zapalnika', async () => {

@@ -357,6 +357,8 @@ export function poleTSL({ tekstura, dawna }, kafel, barwy) {
 /** Haki terenu (`ladowisko` sceny planety) z polem dołożonym po dotychczasowych: strugi dysz, cień okrętu i plusk zostają. */
 export function zOsrodkiem(baza, kod) {
   return { ...baza,
+    /** Sam kształt wykopu i wału, bez fal i strug: dla kerneli, które liczą wysokość terenu (`cienWzgorz.js`). */
+    ksztalt: { grunt: kod.grunt, odksztalc: kod.odksztalc },
     grunt: (lok, v) => kod.grunt(baza.grunt(lok, v), v),
     odksztalc: kod.odksztalc, faktura: kod.faktura, kamienie: kod.kamienie, rzezba: kod.rzezba, gleba: kod.gleba, piana: kod.piana,
     rosliny(lok) { baza.rosliny(lok); kod.rosliny(lok); },

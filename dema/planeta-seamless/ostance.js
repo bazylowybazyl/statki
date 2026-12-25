@@ -158,7 +158,8 @@ function material(u, pogoda, offset) {
     const osw = doswietl(barwaProfilu(barwy?.otoczenie, [0.164, 0.183, 0.227]), n, u.sun.z, barwy).add(barwaProfilu(u.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(sw));
     const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
     const mgla = exp(length(gdzie.sub(vec3(0, 0, u.wys))).mul(-1 / (18500 * (u.profil?.przejrzystosc ?? 1)))).oneMinus();
-    return pogoda.widok(gdzie, mix(odcien.mul(osw), barwaProfilu(u.profil?.kamienie?.mgla, [0.53, 0.46, 0.43]), mgla).mul(dzien));
+    const kolor = mix(odcien.mul(osw), barwaProfilu(u.profil?.kamienie?.mgla, [0.53, 0.46, 0.43]), mgla).mul(dzien);
+    return pogoda.widok(gdzie, kolor, pogoda.walka?.bryla({ lok: gdzie, n, barwa: odcien, reszta: kolor }).mul(mgla.oneMinus()));
   })();
   return mat;
 }

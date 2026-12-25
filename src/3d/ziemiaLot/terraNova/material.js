@@ -249,6 +249,7 @@ export function materialTN(g, ruch = null) {
     barwa.addAssign(F.mul(tlo(R).mul(niebo.mul(0.8).add(0.2)).mul(1.05).add(LAMPY.mul(akcent.mul(0.16))).add(vec3(0.3, 0.76, 1).mul(Eb.mul(0.3)))));
     barwa.addAssign(F.mul(barwaS).mul(min(plantGGX(n, L, V, a2, 1).mul(Es), 2.2)));
     barwa.addAssign(emit);
+    if (g.walka) barwa.addAssign(g.walka.siatka({ n, barwa: rozp, reszta: barwa }));
     return vec4(max(barwa, vec3(0)), 1);
   })();
   return mat;

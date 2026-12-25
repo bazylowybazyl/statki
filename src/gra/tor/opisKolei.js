@@ -6,7 +6,7 @@
 import { nrDrogi } from '../../game/tor21/trasa21.js';
 
 /** Stacje przy rampach: gdzie stoją i dokąd się z nich jedzie. Miejsca na lewym pokładzie nazywa układ (`lewa21.js`). */
-export const STACJE_KOLEI = Object.freeze({ A: Object.freeze({ cel: 'Miasto rozrywki', gdzie: 'Stacja przy Bramie' }), B: Object.freeze({ cel: 'Miasto mieszkalne, przed Bramę', gdzie: 'Stacja przy Koronie' }) });
+export const STACJE_KOLEI = Object.freeze({ A: Object.freeze({ cel: 'Palma Nova, miasto rozrywki', gdzie: 'Stacja przy Bramie' }), B: Object.freeze({ cel: 'Miasto mieszkalne, przed Bramę', gdzie: 'Stacja przy Koronie' }) });
 /** Cele jazdy z miasta B: wyjścia z pasa powrotnego (`siec21.js`, zwrotnica `port`). Cele z miasta A to `CELE_KOLEI`. */
 export const CELE_Z_B = Object.freeze([Object.freeze({ id: 'port', nazwa: 'Terra Nova, port R01', wyjscie: 'port' }), Object.freeze({ id: 'brama', nazwa: 'Terra Nova, Brama', wyjscie: 'prosto' })]);
 const PLATFORMY = Object.freeze({ 'platforma-atlas': 'duża', 'platforma-aquila': 'duża', 'platforma-pancernik': 'duża', 'platforma-jacht': 'jachtowa', 'platforma-liniowiec': 'pasażerska', 'platforma-kurier': 'kurierska', 'platforma-fregata': 'lekka', 'platforma-niszczyciel': 'średnia' });
@@ -50,7 +50,7 @@ export function opisKolei(k, q) {
   const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, cele, wiersze: [...(cele.length ? [] : [['Cel', (S ?? STACJE_KOLEI.A).cel]]), ...wiersze], wskazowka, przyciski, kropki, zmiana: cele.length > 1 && !!k.faza && k.faza !== 'odpina' && k.faza !== 'unosi' ? 'E' : '' });
   const jazda = wybrany ? [] : [['Jazda', zegar(q.czasJazdy)]];
   switch (k.faza) {
-    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.rodzaj === 'poklad' ? (k.wStrefie ? 'Zostań w tym miejscu' : 'Wróć nad szyny') : k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);
+    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.zaslania ? 'Zasłaniasz tor statkom przed Tobą, odsuń okręt' : k.rodzaj === 'poklad' ? (k.wStrefie ? 'Zostań w tym miejscu' : 'Wróć nad szyny') : k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);
     case 'naprowadza': return W('dokowanie', [['Okręt', `prowadzi stacja${Math.abs(k.odleglosc) > 250 ? `, ${tekstDrogi(Math.abs(k.odleglosc))}` : ''}`], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'opada': return W('dokowanie', [['Okręt', 'schodzi na platformę'], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'wpina': return W('dokowanie', [['Okręt', 'uchwyty zamknięte, zasilanie gaśnie'], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);

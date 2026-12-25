@@ -11,8 +11,8 @@ import { KOLEJKA_POKLADU, utworzKolejkePokladu } from './kolejkaPokladu.js';
 import { KOLEJKA_TORU, utworzKolejke } from './kolejkaToru.js';
 import { sufityRuchu } from './ruchOsi.js';
 
-/** Stacja B [m od wierzchołka, dodatnie w stronę rampy]: czoło kolejki, wjazd platform spod dna, poczekalnia na zboczu szyny; strefa krótsza, bo dalej lata ruch miasta. */
-export const STACJA_B = Object.freeze({ czolo: 2900, wejscie: -16500, dziob: -1413, poczekalnia: -1800, jarzma: -2680, przed: 9000, za: 1300 });
+/** Stacja B [m od wierzchołka, dodatnie w stronę rampy]: czoło kolejki, wjazd platform spod dna, poczekalnia na zboczu szyny; strefa krótsza, bo dalej lata ruch miasta. `zbiorka` — tyle od osi, po stronie planety, objazd wznosi okręt spod szyny (`dokowanieToru.js: lot`): szyna opada tu w obie strony, więc prosto spod niej nie ma drogi w górę, a po stronie kosmosu przejście jest za wąskie. */
+export const STACJA_B = Object.freeze({ czolo: 2900, wejscie: -16500, dziob: -1413, poczekalnia: -1800, jarzma: -2680, zbiorka: -1000, przed: 9000, za: 1300 });
 
 /** Stacja na pokładzie: jak prowadzi okręt [m/s, m/s², °/s, °/s²], do jakiego boku i wysokości sięga kanał, z którego wolno wezwać platformę [m]. */
 export const STACJA_POKLADU = Object.freeze({ ruch: Object.freeze({ vS: 420, aS: 175, vY: 420, aY: 170, vZ: 260, aZ: 130, obrot: 20, aObrot: 13 }) });
@@ -30,10 +30,10 @@ function stacjaPokladu(T, q, { pol, pod }) {
 
 /** Stacje trasy `T`. `pol`, `pod` — jak w `utworzKolejke`. */
 export function utworzStacje(T, { pol, pod }) {
-  const K = T.o.krok, A = { id: 'A', rodzaj: 'rampa', bok: 0, zwrot: 1, slot: T.sStart, brama: T.sA, jarzma: 157.05 * K, przed: 12000, za: 1300, naRing: (s) => s, zRingu: (s) => s, kol: utworzKolejke(T, { pol, pod }) }, lista = [A];
+  const K = T.o.krok, A = { id: 'A', rodzaj: 'rampa', bok: 0, zwrot: 1, slot: T.sStart, brama: T.sA, jarzma: 157.05 * K, zbiorka: 0, przed: 12000, za: 1300, naRing: (s) => s, zRingu: (s) => s, kol: utworzKolejke(T, { pol, pod }) }, lista = [A];
   if (T.powrot) {
     const Q = STACJA_B, P = T.powrot, s0 = S_POWROTU, tor = { o: T.o, sStart: s0, sA: s0 + Q.czolo, krok: T.krok, szyna: (s, w) => T.poza(s, 0, 0, w) };
-    lista.push({ id: 'B', rodzaj: 'rampa', bok: 0, zwrot: -1, slot: s0, brama: tor.sA, jarzma: s0 + Q.jarzma, przed: Q.przed, za: Q.za, naRing: (s) => P.naRing(s - s0), zRingu: (s) => s0 + T.sKorony - s,
+    lista.push({ id: 'B', rodzaj: 'rampa', bok: 0, zwrot: -1, slot: s0, brama: tor.sA, jarzma: s0 + Q.jarzma, zbiorka: Q.zbiorka, przed: Q.przed, za: Q.za, naRing: (s) => P.naRing(s - s0), zRingu: (s) => s0 + T.sKorony - s,
       kol: utworzKolejke(tor, { pol, pod, ziarno: 6, wjazd: { od: s0 + Q.wejscie, dziob: s0 + Q.dziob, poczekalnia: s0 + Q.poczekalnia } }) });
   }
   for (const q of lista) q.zasieg = KOLEJKA_TORU.zasieg;

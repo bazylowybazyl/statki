@@ -26,6 +26,7 @@ import { wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
+import { ogladajRing } from './ring.js';
 
 const TWO_PI = Math.PI * 2;
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
@@ -254,7 +255,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
     if (M.tryb !== TRYB_AI.CZUWA || !Number.isFinite(M.stoiX)) { M.stoiX = p.x; M.stoiY = p.y; }
     M.tryb = TRYB_AI.CZUWA; M.odl = 0;
     Z.aktywny = true; Z.px = M.stoiX; Z.py = M.stoiY; Z.mvx = 0; Z.mvy = 0; Z.face = NaN; Z.zc = p.z; Z.dopalacz = false; Z.przybycie = 80;
-    separacja(sc, ok, Z, A);
+    separacja(sc, ok, Z, A); ogladajRing(sc, ok, A);
     W.ogien.fill(0); W.cel.tryb = 0;
     return;
   }
@@ -307,6 +308,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // w stronę od przeszkody (capitalAI: lineOfFire + objazd; tu: szukanie wolnego namiaru)
   const zasl = zaslona(sc, ok, cel, p.x, p.y, p.z, tx, ty, tz, M);
   if (zasl) M.kotwica += zasl * AO.obrotNamiaru * dt;
+  else if (A.ring.zaslania) M.kotwica += (ok.id & 1 ? 1 : -1) * AO.obrotNamiaru * dt;      // cel za ścianą ringu: szuka namiaru, z którego go widać
   M.zT += dt;
   const zyg = (AO.zygzak.amp / Math.max(1, band.range)) * Math.sin(M.zFaza + TWO_PI * M.zT / M.zOkres);
   const a = M.kotwica + zyg;
@@ -329,7 +331,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // wysokość: cel + nadCelem, w granicach sceny
   const z0 = sc.zStartu ?? 0, G = sc.pierscienie?.wPoblizu(p) ? Infinity : K.granicaZ;
   Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));
-  separacja(sc, ok, Z, A);
+  separacja(sc, ok, Z, A); ogladajRing(sc, ok, A, widoczny ? cel.model.bodies[0] : null);
   M.tryb = !widoczny ? TRYB_AI.POSCIG : presja > 1 ? TRYB_AI.ODWROT : band.holding ? TRYB_AI.TRZYMA : TRYB_AI.PODEJSCIE;
   M.odl = dist3;
   // — ogień: tylko w widoczny cel w zasięgu którejś grupy
@@ -342,6 +344,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   for (let g = 1; g < W.ogien.length; g++) {
     // linia ognia przez inny okręt: działa i baterie wstrzymane (rakiety lecą łukiem z naprowadzaniem — mogą)
     let on = M.seria && M.zasieg[g] > 0 && dist3 <= M.zasieg[g] + zr && (!M.zaslLinia || g === GRUPY.RAKIETY);
+    if (A.ring.zaslania) on = false;      // ściana ringu zabiera i pociski, i rakiety
     if (g === GRUPY.RAKIETY && (!ag.rakiety || dist3 < AO.rakietyOd)) on = false;
     W.ogien[g] = on ? 1 : 0;
   }

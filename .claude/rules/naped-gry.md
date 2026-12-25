@@ -50,7 +50,7 @@ paths:
   wyjście przed punktem, ślizg, hamulec), krótszy — dolot autopilotem bojowym. Stery ręczne (W S A D Q E) w locie
   zwykłym przerywają podróż (cel zostaje), w skoku i hipercruise'ie nie (warp nietykalny).
 - Podróż trwa zwykle 40–60 s, niezależnie od skali układu (liczby: `docs/nowa-gra/SKALA-x10-2026-12-14.md`,
-  `UKLAD-duzych-planet-2026-12-22.md`).
+  `UKLAD-duzych-planet-2026-12-22.md`). Przy ringu: `kolizje-ringu`.
 
 ## Lot planetarny Atlasa
 

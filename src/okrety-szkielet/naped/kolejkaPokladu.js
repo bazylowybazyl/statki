@@ -49,7 +49,7 @@ export function czasJazdy(m, v, vM, a, blisko = 2) {
  */
 export function utworzKolejkePokladu(q, { s0 = 0, pol = 925, pod = 0, ziarno = 1 } = {}) {
   const front = s0 + q.front, winda2 = s0 + q.winda2, stale = q.stale, lista = [], pula = [];
-  const wpis = () => ({ nr: 0, rodzaj: null, pol: 0, s: 0, y: 0, v: 0, tw: 0, faza: 'winda', gracza: false, pusta: false, cel: 0, dokad: 0 });
+  const wpis = () => ({ nr: 0, rodzaj: null, pol: 0, s: 0, y: 0, v: 0, vy: 0, tw: 0, faza: 'winda', gracza: false, pusta: false, cel: 0, dokad: 0 });
   const plat = wpis(), winda = { s: s0 + q.windy[0], y: POKLAD_LEWY.szyna, tw: 0, w: 0 };
   let nr = ziarno, czynna = false, jest = false, slot = s0 + q.slot0;
   /** Zegar kolejki, ostatni start statku i chwila, od której droga jest wolna albo stoi pusta winda [s]. Pola, a nie zmienne: liczbę w zmiennej domknięcia silnik pakuje przy każdym zapisie. */
@@ -131,8 +131,9 @@ export function utworzKolejkePokladu(q, { s0 = 0, pol = 925, pod = 0, ziarno = 1
 
     /**
      * Krok. `odGracza` — odległość okrętu gracza od odcinka [m], `tylGracza` — tył jego jadącej platformy [m drogi stacji], Infinity, gdy go tu nie ma. `zajety` — kolejki ma nie być.
+     * `wSkrajni` — okręt gracza wisi nad szyną kolejki: statki na pokładzie hamują i czekają, aż odleci.
      */
-    krok(dt, odGracza, tylGracza = Infinity, zajety = false) {
+    krok(dt, odGracza, tylGracza = Infinity, zajety = false, wSkrajni = false) {
       Z.czas += dt;
       const blisko = !zajety && (odGracza < Q.zasieg || jest && plat.gracza);
       if (blisko !== czynna) { czynna = blisko; if (blisko) wypelnij(); else { oproznij(); jest = false; przed = Infinity; droga = odjezdza = false; winda.tw = winda.w = 0; } }
@@ -158,7 +159,7 @@ export function utworzKolejkePokladu(q, { s0 = 0, pol = 925, pod = 0, ziarno = 1
         }
         e.cel = miejsce - e.pol; miejsce = e.cel - e.pol - Q.luz;
         if (e.faza === 'winda') { e.tw = Math.min(Q.winda2, e.tw + dt); if (e.tw >= Q.winda2) e.faza = 'dojazd'; }
-        else { e.dokad = Math.max(e.s, Math.min(e.cel, przod - e.pol)); jedz(e, Q.v, Q.a, dt); }
+        else { e.dokad = Math.max(e.s, Math.min(e.cel, przod - e.pol, wSkrajni ? e.s + e.v * e.v / (2.6 * Q.a) : Infinity)); jedz(e, Q.v, Q.a, dt); }
         przod = ogon = e.s - e.pol - Q.luz;
       }
 
@@ -166,7 +167,7 @@ export function utworzKolejkePokladu(q, { s0 = 0, pol = 925, pod = 0, ziarno = 1
       if (przed === 0 && !odjezdza && !droga && Z.czas - Z.ostatni >= Q.rozjazd) { droga = true; Z.odKiedy = Z.czas; }
       let f = 0; while (f < lista.length && lista[f].faza === 'jedzie') f++;
       const e = f < lista.length ? lista[f] : null, rusza = przed > 0 || droga && Z.czas - Z.odKiedy > Q.przepuszcza;
-      if (e && rusza && !odjezdza && e.faza === 'dojazd' && Math.abs(e.s - e.cel) < 2 && Math.abs(e.v) < 8 && Z.czas - Z.ostatni >= Q.odstep) { e.faza = 'jedzie'; e.v = Math.max(0, e.v); Z.ostatni = Z.czas; if (przed > 0 && przed !== Infinity) przed--; }
+      if (e && rusza && !wSkrajni && !odjezdza && e.faza === 'dojazd' && Math.abs(e.s - e.cel) < 2 && Math.abs(e.v) < 8 && Z.czas - Z.ostatni >= Q.odstep) { e.faza = 'jedzie'; e.v = Math.max(0, e.v); Z.ostatni = Z.czas; if (przed > 0 && przed !== Infinity) przed--; }
       // następny statek wyjeżdża, gdy winda jest pusta
       if (czekajacych() < stale) { const p = POL_STATKU[nastepny()]; if (winda2 + p <= ogon) nowy(nastepny(), winda2, 'winda'); }
     },

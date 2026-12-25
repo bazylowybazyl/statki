@@ -509,9 +509,11 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
   const skalaStolu = smooth(0.26, 0.90, out.kanion) * smooth(0.05, 0.21, out.brt) * (p.profil?.stoliwa ?? 1);
   const pas = smooth(0.67, 0.836, Math.abs(out.y / p.R));
   let pak = 0, bryla = 0, zaspa = 0, zbocze = 0;
+  // Siew trawy (`trawa.js`): `oktawy` zbiera wysokość każdej skali, `ileOktaw` pomija najdrobniejsze.
+  const oktawy = out.oktawy, ile = out.ileOktaw ?? SKALE.length;
   let falowanie = 0, drobne = 0, duze = 0, masyw = 0, zebra = 0, szczeliny = 0;
   const linia = p.profil?.brzegi ? p.profil.brzegi * smooth(-70, -12, out[0]) * (1 - smooth(30, 120, out[0])) * bank : 0;
-  for (let i = 0; i < SKALE.length; i++) {
+  for (let i = 0; i < ile; i++) {
     const l = SKALE[i], os = OSIE[i];
     const t = 2 * (out.x * os[0] + out.y * os[1] + out.z * os[2]);
     const a = (out.x - t * os[0]) / l, b = (out.y - t * os[1]) / l, c = (out.z - t * os[2]) / l;
@@ -525,10 +527,12 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     const n = i < GRANIE ? grzbiet(rzezba) : rzezba;
     const f = n * amplitudy[i] * mix(pasmo, grunt, UDZIAL_DETALU[i]);
     falowanie += f;
+    if (oktawy) oktawy[i] = f;
     if (skala > 0) drobne += f * (1 - smooth(skala, 4 * skala, l));
     if (linia && i >= 2 && i <= 8) {
       const s = n * LINIA_BRZEGU[i - 2] * linia;
       falowanie += s;
+      if (oktawy) oktawy[i] += s;
       if (skala > 0) drobne += s * (1 - smooth(skala, 4 * skala, l));
     }
     if (i === 0) masyw = rzezba;
@@ -581,6 +585,7 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
   }
   // Pod lustrem i przy brzegu zostaje ułamek drobnej rzeźby, żeby linia wody nie była gładka.
   const poza = jez ? mix(0.15, 1, smooth(0.002, 0.107, out.jezioro)) : smooth(0.002, 0.107, out.jezioro);
+  if (oktawy) for (let i = 0; i < ile; i++) oktawy[i] *= poza;
   const odRzeki = smooth(0, STREFA, out.rzeka);
   const skarpa = (3.2 + 55 * skalisty) * smooth(0, 0.0034 + 0.009 * skalisty, out.rzeka);
   const dno = mix(out.lustro + skarpa, out[0] - wciecie, odRzeki);

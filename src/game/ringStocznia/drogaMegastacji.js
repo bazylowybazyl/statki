@@ -1,13 +1,14 @@
 // Cyrkulacja w kanale stanowiącym część kadłuba. Oś i montaż portów pochodzą z jednego przekroju.
 import { korpusRinguC } from './korpusRinguC.js';
 import { korpusOrbity21, montazOrbity21 } from './orbita21.js';
+import { PASY_KANALU_21 } from './ruchRingu21.js';
 
 export function drogaMegastacji(P, rim, R, kurs, bryla, ruchome, porty, tranzyty, orbita) {
   if (orbita) {
     // Pozycje na wielkim kole są analityczne. Pula pokazuje kolejne grupy
     // wokół gracza, bez budowania po 20 tysięcy pojazdów w każdą stronę.
     const korpus = korpusOrbity21(P, R, orbita, kurs);
-    const liczba = 72, okres = liczba * Math.round(orbita.obwod / 1850 / liczba);
+    const liczba = PASY_KANALU_21.grupa, okres = liczba * Math.round(orbita.obwod / PASY_KANALU_21.rozstaw / liczba);
     const krok = orbita.obwod / okres;
     ruchKanalu(liczba, krok * liczba, P, ruchome);
     return { korpus, przekroj: P, dlugosc: orbita.obwod, bryly: [], orbita, montaz: montazOrbity21(orbita),
@@ -34,8 +35,8 @@ function ruchKanalu(liczba, dlugosc, P, ruchome) {
   for (const str of [-1, 1]) {
     for (let j = 0; j < liczba; j++) {
       const duzy = (j + str) % 3 === 0, dl = duzy ? 550 : (j % 2 ? 285 : 220);
-      const pojazd = { pas: str * 705, omega: str * (str > 0 ? 205 : 285),
-        faza: (j + (str > 0 ? 0.32 : 0.8)) / liczba * dlugosc, komorka: -1 };
+      const pas = str > 0 ? PASY_KANALU_21.kosmos : PASY_KANALU_21.miasto;
+      const pojazd = { pas: str * PASY_KANALU_21.bok, omega: pas.v, faza: (j + pas.faza) / liczba * dlugosc, komorka: -1 };
       function czesc(rola, a, z, sx, sy, sz, b = 0) {
         ruchome.push({ ...pojazd, rola, a: str * a, b, z: P.ruch + z, sx, sy, sz });
       }

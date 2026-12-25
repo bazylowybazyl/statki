@@ -6,13 +6,14 @@
 // C, tunel R01; opcje A / A2 / B / C — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
 // okręty na starcie z lustra fizyki (gracz i kukły — łuk zaczyna się za nimi) → czysty układ
 // `src/game/ringStocznia/ukladStoczni.js` → obraz `src/3d/ringStocznia/klockiStoczni3D.js` (import dynamiczny; wpis
-// rozgrzewki przed `Core3D.warmup.flush`). Bez kolizji (świadoma decyzja na etap makiety).
+// rozgrzewki przed `Core3D.warmup.flush`). Ściany ringu Terra Novy w fizyce: moduł `src/gra/kolizje/`; makiety A, A2 i B nie mają kolizji.
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
 import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
+import { zerujRezysera } from './rezyserRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
@@ -362,7 +363,7 @@ export const modulStoczni = {
     const p = this.uklad.punkty.podejscia[wybrane];
     const k = ctx.kam;
     this.lotBrama = null;
-    if (k.ring) k.ring = utworzKadrRingu(this.uklad, k.ring.tryb);
+    if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');
@@ -420,7 +421,9 @@ export const modulStoczni = {
     BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
     BUDZET_MIASTA.ciagle = !!ctx.tor?.szybko();
     this.obraz.podMiastem = !!ctx.tor?.podMiastem();
-    this.obraz.czasGry = ctx.fiz.czas - (1 - (t.alpha ?? 1)) * DT;
+    // Czas gry z chwili obrazu: statki na parkingach lewej strony, w kanale i przy bramach (te same wzory co w rdzeniu, `src/okrety-szkielet/ruchRingu/`).
+    const cofnij = (1 - (t.alpha ?? 1)) * DT, Z = this.obraz.przesla?.tabor?.zegar;
+    if (Number.isFinite(ctx.fiz?.czas)) { this.obraz.czasGry = ctx.fiz.czas - cofnij; if (Z) { Z.cofnij = cofnij; Z.czas = this.obraz.czasGry; } }
     this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
     const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
     if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;

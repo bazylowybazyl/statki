@@ -27,11 +27,11 @@ export const RODZAJ_Z_NAZWY = Object.freeze({
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
   wiezaciezka: 'pirate_ripper', wiezapiracka: 'pirate_fang',
   marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo',
-  tnglowna: 'special_yamato_cannon', tnbateria: 'railgun_mk2', tndzialko: 'ciws_mk1', tnvls: 'missile_rack'
+  tnglowna: 'tn_orbis', tnbateria: 'tn_orbis_m', tndzialko: 'ciws_mk1', tnvls: 'missile_rack'
 });
 /**
  * Supercapital Terra Novy strzela bronią z listy wyżej, ale ma własne modele wież w jednostkach okrętu (kościany lakier,
- * dłuższe lufy). Eksport zostawia tylko podstawę wieży, mocowania na skosach są pochylone jak u Marsa.
+ * kule laserowe zamiast wielkich wież). Eksport zostawia tylko podstawę wieży, mocowania na skosach są pochylone jak u Marsa.
  */
 export const RODZINA_Z_NAZWY = Object.freeze({ tnglowna: 'tnGlowna', tnbateria: 'tnBateria', tndzialko: 'tnDzialko' });
 
@@ -184,18 +184,22 @@ function gniazdaPdAtlasa(ob) {
 /**
  * Orientacja POCHYLONEGO mocowania (wieże Marsa na skosach burt, oś obrotu prostopadła do płyty — decyzja użytkownika
  * 2026-12-20: „Pochyl jak w modelu”): obrót z macierzy węzła GLB (`transformacja.macierz`, układ modelu) jako 3×3 wierszami
- * (kolumny: przód, lewo, oś obrotu), kolumny znormalizowane. Mocowanie z osią w pionie (w górę albo w dół, |oś z| ≥
- * `PROG_PIONU`) zostaje na dawnej ścieżce znaku `gora` (null) — wynik bit w bit jak przed pochylonymi mocowaniami.
+ * (kolumny: przód, lewo, oś obrotu), ortonormalne. Eksport zaokrągla macierz do trzech miejsc, więc kolumny mocowania pochylonego
+ * w dwóch kierunkach nie są prostopadłe: zostaje oś obrotu, przód prostuje się względem niej (inaczej kierunek lufy nie miał
+ * długości 1). Mocowanie z osią w pionie (w górę albo w dół, |oś z| ≥ `PROG_PIONU`) zostaje na dawnej ścieżce znaku `gora`
+ * (null) — wynik bit w bit jak przed pochylonymi mocowaniami.
  */
 export const PROG_PIONU = 0.9995;
 export function osieMocowania(m) {
   if (!m) return null;
-  const O = new Array(9);
-  for (let c = 0; c < 3; c++) {
-    const l = Math.sqrt(m[0][c] * m[0][c] + m[1][c] * m[1][c] + m[2][c] * m[2][c]) || 1;
-    for (let r = 0; r < 3; r++) O[r * 3 + c] = m[r][c] / l;
-  }
-  return Math.abs(O[8]) < PROG_PIONU ? Object.freeze(O) : null;
+  const lz = Math.sqrt(m[0][2] * m[0][2] + m[1][2] * m[1][2] + m[2][2] * m[2][2]) || 1;
+  const zx = m[0][2] / lz, zy = m[1][2] / lz, zz = m[2][2] / lz;
+  if (Math.abs(zz) >= PROG_PIONU) return null;
+  const s = m[0][0] * zx + m[1][0] * zy + m[2][0] * zz;
+  let xx = m[0][0] - s * zx, xy = m[1][0] - s * zy, xz = m[2][0] - s * zz;
+  const lx = Math.sqrt(xx * xx + xy * xy + xz * xz) || 1;
+  xx /= lx; xy /= lx; xz /= lx;
+  return Object.freeze([xx, zy * xz - zz * xy, zx, xy, zz * xx - zx * xz, zy, xz, zx * xy - zy * xx, zz]);
 }
 
 /** Liczba wież w grupach (opis, HUD). */

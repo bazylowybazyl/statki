@@ -213,7 +213,8 @@ export function utworzRuiny(pole, pogoda, pomin = () => false) {
       const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05).toVar();
       const kolor = barwa.mul(niebo.add(vec3(1.17, 0.99, 0.77).mul(sw))).toVar();
       const mgla = exp(d.mul(mix(-1 / 24000, -1 / 110000, smoothstep(0, 9300, u.wys)))).oneMinus().mul(0.86);
-      return pogoda.widok(lok, mix(kolor, vec3(0.42, 0.47, 0.55), mgla).mul(dzien).add(zar.mul(mgla.oneMinus())));
+      const calosc = mix(kolor, vec3(0.42, 0.47, 0.55), mgla).mul(dzien).add(zar.mul(mgla.oneMinus()));
+      return pogoda.widok(lok, calosc, pogoda.walka?.bryla({ lok, n, barwa: barwa.mul(wnetrze), reszta: calosc }).mul(mgla.oneMinus()));
     })();
     return mat;
   }

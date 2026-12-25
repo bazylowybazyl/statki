@@ -39,7 +39,7 @@ MATERIALY = {'swiatlo': 'lampaBiala', 'okno': 'okno', 'lampa_c': 'lampaCzerwona'
 # okucia były ciemnobrązowe. Te same liczby ma `wiezeTN.js` (szorstkość × 0,8).
 FARBY_GRY = {'zloto': ((.76, .47, .16), .35, .34), 'zloto_c': ((.45, .26, .095), .35, .42), 'miedz': ((.42, .19, .09), .5, .42)}
 # Podstawa wieży → rodzaj w nazwie części. Broń i model wieży wybiera `src/okrety-szkielet/walka/gniazda.js`.
-RODZAJE = [('Wieża główna', 'tnglowna', 28.0), ('Bateria', 'tnbateria', 12.6), ('Działko', 'tndzialko', 6.4)]
+RODZAJE = [('Wieża główna', 'tnglowna', 36.18), ('Bateria', 'tnbateria', 16.08), ('Działko', 'tndzialko', 6.4)]
 CEL = 72.0                                          # komórka jednej płyty [j.]
 # Obiekty generatora sklejane przed cięciem: listwy i krawędzie jadą z płytami, podkłady i obrzeża z rdzeniem pióra.
 PIORO = r'((?:Ostrze|Pokrywa|Pióro|Ogon) .*?\d)'

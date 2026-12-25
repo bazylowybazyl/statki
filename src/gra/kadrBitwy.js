@@ -334,6 +334,7 @@ export function utworzKadrBitwy() {
     rekaCel: 0,              // człon zoomu wybrany kółkiem w walce (log; może być > 0 — bliżej niż zoom gracza)
     zlozone: 1,              // człon złożony w zoom gracza na czas blokady napędu (mnożnik; 1 — nic) — `skladanieWBlokadzie`
     zamrozony: false, blokada: false,
+    cele: null,              // cele kadru tej klatki (wejście geometrii) albo null — dla reżysera kadru w ringu
     sp: new Float64Array(6),   // sprężyny [log, vLog, a, va, b, vb] — pola wyżej to ich kopia po kroku
     licz: { walki: 0, kolkaWWalce: 0 }
   };

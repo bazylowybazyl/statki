@@ -8,7 +8,7 @@ import { korpusOrbity21, planOrbity21 } from '../src/game/ringStocznia/orbita21.
 import { otworRampy21 } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
 import { planPromow21 } from '../src/game/ringStocznia/ruchPromow21.js';
 import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { OBJAZD_RAMPY, objazdWyrzutni21 } from '../src/game/tor21/objazd21.js';
+import { OBJAZD_PORTU, objazdWyrzutni21 } from '../src/game/tor21/objazd21.js';
 import { ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
 import { utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { Z_TORU } from '../src/game/tor21/trasa21.js';
@@ -58,7 +58,7 @@ for (const { nazwa, o, T } of RINGI) {
         assert.equal(objazdWyrzutni21(q, s, bok, wy), true); const h = z + wy.gora; assert.ok(wy.bok === 0 && wy.kurs === 0); if (bylo !== null) assert.ok(Math.abs(wy.gora - bylo) < 22, 'szlak wznosi się łagodnie'); bylo = wy.gora; najwyzej = Math.max(najwyzej, h);
         // nad skrajnią okrętu na rampie, a za Koroną nad pustą platformą i nad okrętem, który odlatuje kanałem
         if (s > WYRZUT_PORT.korona - 400 && s < WYRZUT_PORT.korona + dl) { P.os(P.zRingu(s), w); assert.ok(h - pol > w.z + SKRAJNIA.gora || h + pol < w.z - 840, `bok ${bok}, km ${(s / 1e3).toFixed(1)}: statek na ${h.toFixed(0)}, szyna ${w.z.toFixed(0)}`); } else if (s > 11000 && s < WYRZUT_PORT.korona) { const r = szynaPortu(s, dl); assert.ok(h - pol > r + 100 || h + pol < r - 840, `za Koroną, bok ${bok}, km ${(s / 1e3).toFixed(1)}: ${h.toFixed(0)}, szyna ${r.toFixed(0)}`); }
-        if (s < 14900 || s > 39900) assert.ok(h + pol < 1100, `km ${(s / 1e3).toFixed(1)}: pod sklepieniem ${h.toFixed(0)}`); if (s < OBJAZD_RAMPY.od || s > OBJAZD_RAMPY.do) assert.equal(wy.gora, 0);
+        if (s < 14900 || s > 39900) assert.ok(h + pol < 1100, `km ${(s / 1e3).toFixed(1)}: pod sklepieniem ${h.toFixed(0)}`); if (s < OBJAZD_PORTU.od || s > OBJAZD_PORTU.do) assert.equal(wy.gora, 0);
         objazdWyrzutni21(o, s, bok, wy); assert.equal(wy.gora, 0);
       }
       const a = {}, b = {}; for (let s = 260000; s < 305000; s += 500) assert.deepEqual([objazdWyrzutni21(q, s, bok, a), a], [objazdWyrzutni21(o, s, bok, b), b], 'objazd wyrzutni przy Bramie bez zmian');

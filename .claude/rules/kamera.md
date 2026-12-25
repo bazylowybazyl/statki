@@ -58,9 +58,65 @@ paths:
   na wysokości lotu pozostają wolne do pierwszego ciągu. Obrót, przesuw, kółko albo Alt odwołują przejęcie.
 - Tor szybkiego ruchu ma w tym samym rigu własne prowadzenie (`src/gra/tor/kadrToru.js`, reguła `tor-ringu`), z ramieniem pochylonym
   razem z szyną.
+- MIARA KADRU `node scripts/ring-kadr-miara.mjs [--sceny …] [--wariant wylaczony,filmowy]` mówi liczbami i rysunkiem, jaki jest kadr w 24 lotach
+  po ringu, bez karty i bez Chrome (ok. 20 s, wynik w `.tmp/rezyser/miara`). Woła prawdziwe `krokKamery` w krokach 1/60 i 1/240 s. Progi z umowy
+  (`docs/nowa-gra/KONTRAKT-rezyser-kadru-ringu.md`) stoją w jednym pliku, `scripts/ring-kadr/progi.mjs`, a jak włączyć reżysera, wie tylko
+  `scripts/ring-kadr/warianty.mjs`. Ściany ma własne, z prostego przekroju (`mury.mjs`), żeby mógł sprawdzić `przeswitOka`. Test: `tests/ringKadrMiara.test.mjs`.
+- PUNKTY WIDOKOWE `src/gra/stocznia/punktyWidokowe.js` (czysty): spis miejsc ringu policzony z planów, z wagą, oknem patrzenia i widocznością z kanału,
+  zapytania po łuku i odcinki o wspólnym charakterze. Nowa budowla ringu, którą warto pokazać, dostaje tam wpis. Pałac Korony widać dopiero z oka kilka
+  kilometrów nad kanałem, Koło i dworce stoją obok kanału, a nad nim wiszą tylko Brama, tunel R01, hala C i bramy G.
+- PRZEŚWIT OKA `src/gra/stocznia/przeswitOka.js`: jedyne miejsce, które mówi, ile metrów ma oko do ścian (do 800 m, w bryle liczba ujemna). Wymiary modeli
+  bierze z `kadrRinguDane.json`: po zmianie modeli ringu, planu miasta albo zestawu Palma Nova puść `node scripts/kadr-ringu-dane.mjs`. Test: `tests/kadrPunkty.test.mjs`.
 - Sprawdzenie `node --test tests/kadrRingu.test.mjs tests/orbita21.test.mjs tests/r01Tunel.test.mjs`.
   W grze wybierz w F2 podejście „R01 · pod dworcem” albo „G0001 · między terminalami” i przytrzymaj W.
   Zmiana trybu kamery w F2 działa bez przenoszenia okrętu.
+- LOT W PRAWDZIWEJ GRZE `node scripts/webgpu/kadr-ringu.mjs [--sceny …] [--wersje filmowy,wylaczony] [--sesja 1]` leci klawiszami gracza przez 15 scen
+  (bramy, miasto A, Brama toru, Palma Nova, Zapadlisko, dok, tor, walka) i co 2 s robi zdjęcie z interfejsem i bez niego, składa arkusze i zapisuje pozy oka.
+  Zegar gry idzie w nim równym krokiem i staje na czas zdjęcia, więc dwie wersje kamery lecą tą samą drogą. Pełna runda ok. 10 minut.
+  `--procesor 1` mierzy sam krok kamery w Node, bez Chrome. `--wersje wylaczony,filmowy` składa arkusze `porownanie-*.jpg`: pierwsza wersja u góry, druga pod nią, te same chwile w kolumnie.
+  `--film 10` zapisuje 10 klatek na sekundę gry, arkusz co pół sekundy i film obu wersji obok siebie (`film-*.webm`, koder z Blendera).
+- PRÓBY GRACZA W GRZE `node scripts/webgpu/kadr-ringu.mjs --proby 1` (albo `--proby strzal,kolko,alt,f9,f2,pauza,walka,cel,postoj`; kod w `kadr-ringu-proby.mjs`): prawdziwe zdarzenia myszy i klawiszy w połowie
+  ujęcia, ślad kamery co klatkę, porównanie z dawną kamerą i kod wyjścia 1, gdy kadr skacze, obraca się podczas ognia albo gubi wroga.
+
+## Nowa gra — reżyser kadru w ringu
+
+> Umowa: `docs/nowa-gra/KONTRAKT-rezyser-kadru-ringu.md`. Kod: `src/gra/stocznia/rezyserRingu.js` (klatka, prześwit, wejście z gry), `rezyserMiejsce.js` (gdzie jest okręt,
+> kadr bezpieczny), `rezyserUjecia.js` (które ujęcie, liczby `NASTAWY`), `rezyserModul.js` (klej i hak), ruch w `src/game/cameraRig.js` (`stepRingDirector`).
+
+- F2 → „Reżyser kadru w ringu” (`rezyserRingu`, na żywo): filmowy (domyślny) / spokojny (połowa wychyleń, bez rozglądania na postoju) / wyłączony (dawna kamera).
+  PRZEŁĄCZNIK TYMCZASOWY: czeka na ocenę użytkownika w grze, które z dwóch ujęć zostaje i czy dawna kamera ma zniknąć. Potem wybrana wartość jest stałą, a wpis znika.
+- DWIE KAMERY OBOK SIEBIE. `stepCameraRigRing` liczy się zawsze tak samo jak bez reżysera, a reżyser oddaje własny kadr z wagą (`D.kadr`). Przy wadze 0 gra bierze sam wynik tamtej, bit w bit
+  (`tests/helpers/kameraRinguPrzed.json` to zapis sprzed wpięcia). Poprawki reżysera wpisuj w jego moduły, nie w `stepCameraRigRing`. Poza ringiem reżyser śpi.
+- DWA KADRY REŻYSERA: bezpieczny (wzory dawnej kamery, nigdy dłuższe ramię niż w ujęciu) i wybrane ujęcie. `room` mówi, ile wolno z ujęcia: 2 całe, 1 sam bezpieczny, niżej kadr ucieka przed ścianą.
+- DWIE DROGI UCIECZKI (`up`): w górę, czyli oko idzie po łuku nad okręt (2,85 km, okręt do 13% kadru, cały na ekranie) i patrzy przy tym przed dziób, nie na sam pokład, i krótsze ramię, tylko tam, gdzie nad okrętem wisi strop. Krótsze ramię stawia oko NIŻEJ, więc przy
+  fabrykach i nad portami wpychałoby je w budynek. Nie dopisuj osobnych kadrów na ciasne miejsca (dno kanału, Zapadlisko): ta sama ucieczka je obsługuje.
+- PRZEŚWIT liczy się po całej drodze oka na 5,2 s naprzód, krokami tak długimi, jak pozwala odstęp (`zdazy`, `drogaOka`), więc komin nie zmieści się między próbkami. Kadr jest dobry, gdy może stać tak, jak stoi, albo zdąży uciec planowym tempem.
+  Wciśnięty ster (A, D) liczy się od razu jako skręt, a pion (R, F) jako wznoszenie albo opadanie, okręt w prognozie zatrzymuje się na murze i gruncie. Gdy ucieczka zabiera całe ujęcie, spojrzenie w bok się kończy i wraca najwcześniej po 8 s. Ramię i pochylenie NIGDY nie skaczą: gdy plan nie zdąży, ucieczka przyspiesza (`urgent`), a oko może na ułamek sekundy wejść w ostrożne
+  pudło budynku. Przejście z ujęcia w ucieczkę rusza z zerową prędkością (`easeRoom`), więc kadr nie zmienia ruchu w jednej klatce. Gdy nic nie jest wolne, wybiera `najmniejZly` i trzyma wybór. Pyta się tylko przez `V.przeswit`.
+- KOLEJNOŚĆ W KLATCE (`kamera.js`): `przyblizTor` → rig ringu → reżyser → `nalozPoklad`. Na szynie rządzi kadr toru, na stacji (`kadrStacji`) kadr stacji, a pokład nakłada się na kadr reżysera. Miejsce
+  wsiadania reżyser bierze z `ctx.tor.miejsceWsiadania()`, nie ze stacji przy Bramie.
+- UJĘCIA, od najważniejszego: tor i dok (ich własne kadry, reżyser tylko wygładza; na stojącej platformie rozgląda się w miejscu; zwrotnicy toru jako celu nie bierze, bo na szynie rządzi kadr toru), walka (`k.bitwa.cele`), brama G (powolny najazd w dół przed portalem,
+  wyżej przy końcu hamowania, krótsze ramię na zwrot), dolot osią doku, strop nad kanałem (Brama, tunel R01, hala C: niżej i bliżej pod dachem, odjazd po wylocie), cel gracza (namiar, TRAVEL TO, zamówiona platforma), miejsce ze spisu, postój, ujęcie za rufą.
+- WIELKOŚĆ OKRĘTU. Własny okręt ma zajmować w locie co najmniej ok. 3% kadru, w walce 2,5% (test). Im niżej stoi oko, tym krótsza jest sylwetka, więc oko podchodzi bliżej (`wielkosc`). Nowemu ujęciu nie dawaj `razy` powyżej 1.
+- SPOJRZENIE W BOK najwyżej 25° od kursu, a na miejsce ze spisu najwyżej 9–18° (`SPOJRZENIE`: ile stopni i sekund dla rodzaju). Miejsce trzyma się co najmniej 4 s, po 5 s wychylenie już nie rośnie, a ujęcie kończy się, gdy miejsce zejdzie poza 80% szerokości
+  kadru. W jedną stronę kadr patrzy najwyżej ok. 13 s. Zanim się obróci, cztery promienie sprawdzają, czy miejsce widać. Ściana pod Koroną nie jest celem: pałacu z kanału nie widać, a kadr pokazywałby samo zbocze. Gdy prosto przed dziobem jest wielka Brama, spojrzenia są małe
+  i krótkie. Po zwrocie o ponad 45° kadr przez 3,6 s patrzy tylko przed dziób.
+- WALKA. Najpierw idzie obrót (do 25°, w ok. 2 s), odjazd najwyżej 1,25 odległości z kółka. Kadr szuka się od trzech początków: stojący, zwykły i obrócony ku wrogowi. Bez trzeciego wróg z boku nie wchodził w kadr, bo po drodze przechodzi pod panelami. Między seriami
+  kadr stoi, chyba że wróg jest już przy brzegu: wtedy przesuwa się w przerwie. Panele (`strefyUi`) zasłaniają wroga tak samo jak brzeg ekranu. Wroga za rufą reżyser nie obejmuje: zostaje zwykły kadr, w zwrocie wychylony w stronę skrętu, a kierunek pokazuje grot na brzegu ekranu.
+- OBRÓT, którego nie robi sam skręt okrętu, ma sufit 10,5°/s, a razem ze spojrzeniem w bok 11,6°/s. Kadr skręca z okrętem w całości, tylko poprawki do ok. 10° od osi kanału są tłumione (`uspokojenie`). Skok do innego prowadzenia (wejście w ring, tor, dok) rozjeżdża sprężyna.
+  Przy skoku napędu i hipercruise reżyser sam obraca kadr do widoku z góry (do 80°/s, w ok. 3 s) i dopiero tam oddaje go dawnej kamerze; po nim tak samo wraca.
+- CELOWANIE: przy LPM / PPM ujęcie staje zawsze (jego zegar zwalnia do zera), a prześwit działa dalej. Po ostatnim strzale kadr stoi jeszcze 2 s (przerwa między seriami) i wraca najwyżej 6°/s. W trybie wież klik zabiera moduł walki, zanim powłoka zapisze `ctx.S.mysz.lewy`, więc o ogniu mówi `ctx.hak.walka.spust`; tak samo liczy się wskazywanie celów (Ctrl, C) i nakierowanie superbroni (`ctx.superbronie.wybor`). Sam ruch myszy z namiarem albo wrogiem zatrzymuje je dopiero, gdy kadr dojechał: w walce mysz nie staje nigdy. Kółko przechodzi na ekran od razu, ujęcie stoi wtedy 3 s, a przez 5 s reżyser nie dokłada własnej wielkości kadru. Po Alt kadr dojeżdża z wielkości, która była na ekranie wolnej kamery.
+- POSTÓJ: po 5 s bez ruchu gracza jeden wolny ruch (ok. 1,3°/s) bliżej oglądanego miejsca, 6 s spokoju i dopiero potem z powrotem na wprost. Pierwszy ruch gracza kończy go, a przez 2 s nie wchodzi żadne nowe ujęcie.
+- UŚPIONY REŻYSER (wyłączony, „przekrój”, poza ringiem) niczego nie pamięta: zapamiętane miejsce okrętu kasuje się co klatkę, bo inaczej zwykły lot wyglądałby po przebudzeniu jak przestawienie okrętu i kadr przeskoczyłby.
+- BRAMY G I DOKI Z BOKU KANAŁU są ciasne (niskie oko, krótkie ramię) tylko dla okrętu, który w nie wlatuje albo z nich wyleciał i jeszcze nie ustawił się w osi kanału (`M.zBramy`, `M.zBoku`). Zwykły zwrot w kanale naprzeciw bramy idzie zwykłym kadrem: inaczej okręt
+  zasłaniałby pół ekranu (sprawdza to test).
+- MIEJSCA, KTÓRE DAWNA KAMERA GUBI, prowadzi `rezyserMiejsce.js`: odkryty tor za Bramą miasta A, dno kanału, dolot do bramy G i do doku od 35 km.
+- DECYZJE ZALEŻĄ OD MIEJSCA OKRĘTU, nie od położenia kamery, i zapadają w równych odstępach czasu gry (10 na sekundę, każda rozłożona na trzy klatki). Dzięki temu 60 i 240 klatek daje ten sam kadr. Nowe ujęcie licz z `D.M`, `D.okret` i `D.W.p`, nie z `k.cam`.
+- LICZBY W GORĄCEJ PĘTLI idą przez tablice (`D.q`, `D.z`, `W.arg`, `W.wyn`, `springGoal`), nie przez argumenty: liczba z przecinkiem podana funkcji, której V8 nie wbuduje, ląduje na stercie.
+- WAGI I LICZBY ujęć stoją w `NASTAWY`, wagi miejsc w `punktyWidokowe.js`. Strojenie na żywo: `__gra.rezyser.nastawy({ baza: { kat: 80 } })`, zdjęcie z wymuszonym ujęciem: `__gra.rezyser.ujecie({ miejsce: 'KOLO' })`, stan: `__gra.rezyser.stan()`.
+- ZNANE. Okręt dziobem w poprzek dna kanału, z rufą przy samej ścianie, widać z góry (okręt pod kątem 15–30° od pionu): za rufą nie ma miejsca na ramię, a skos do 25° niewiele daje. Przyrząd miary ma grubsze pudła nabrzeża niż prześwit z gry, więc przy obrocie w miejscu zgłasza zasłonięty okręt, którego w grze nic nie zasłania. Nad portem, wciśnięty między budowle, okręt bywa zasłonięty z każdej strony. Na torze w pędzie nic nie stoi obok przez 4 s, więc tam reżyser nie patrzy w bok.
+- Sprawdzenie: `node --test tests/kadrRezyser.test.mjs` (progi miary we wszystkich lotach, powroty bez skoku, oko a mury, ok. 30 s), liczby i rysunki `node scripts/ring-kadr-miara.mjs --wariant wylaczony,filmowy`, w grze `node scripts/webgpu/kadr-ringu.mjs --wersje filmowy,wylaczony`.
+  Koszt kroku reżysera w Node średnio 11–40 µs na klatkę; przy obrocie w miejscu tuż przy fabrykach ok. 10% klatek przekracza 0,1 ms; śmieci ok. 0,1–0,2 kB na klatkę (liczby pakowane przez V8), bez obiektów i tablic.
 
 ## Nowa gra: najbliższe zbliżenie
 

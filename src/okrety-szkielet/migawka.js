@@ -21,6 +21,7 @@ import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
 import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 import { zbierzTor } from './naped/tor.js';
 import { zbierzDok } from './dok/dok.js';
+import { zastosujZdarzeniaRingu } from './ring/stan.js';
 import { ustawBron } from './dok/uzbrojenie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
@@ -54,6 +55,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   // ślady styku par (iskry): tylko pary z kontaktem, z id okrętów (pary powstają i znikają w biegu — `swiat/swiatOkretow.js`)
   const slady = [];
   for (const p of sc.pary) if (p.styk.nSladow) slady.push({ a: p.A.id, b: p.B.id, n: p.styk.nSladow, d: p.styk.slady.slice(0, p.styk.nSladow * SLAD) });
+  // ślady styku ze ścianą ringu tą samą drogą: druga strona pary to 0 (okręty mają id od 1), więc iskry rysuje ten sam kod
+  if (sc.ring) for (const ok of sc.okrety) if (ok.ring !== null && ok.ring.nSladow) slady.push({ a: ok.id, b: 0, n: ok.ring.nSladow, d: ok.ring.slady.slice(0, ok.ring.nSladow * SLAD) });
   const T = sc.taran, cel = sc.cel;
   // Praca napędu z tego samego kroku co dysze manewrowe, także przy sterowaniu autopilota.
   // W locie kinematycznym automat omija krokLotu, więc jego ostatnie stery już nie obowiązują.
@@ -81,6 +84,10 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     superbron: sc.superbronie?.migawka() ?? null, deimos,
     // pierścienie planety: zdarzenia brył z tego kroku (numerowane) albo null; lustro: `sc.pierscienie` (`zbite`, `wersja`, `zdarzenia`)
     pierscienie: sc.pierscienie?.migawka() ?? null,
+    // ściany ringu: uderzenia, tarcie, zgniot i pociski z tego kroku (`ring/stan.js`: `ZD_RINGU`, `TYP_RINGU`) albo null; lustro: `sc.zdarzeniaRingu`
+    ring: sc.ring?.migawka() ?? null,
+    // statki w ringu: poprawki wobec wzoru i zdarzenia (rozbicie, styk) albo null; lustro: `sc.ruchRingu` (`poprawki`, `zdarzenia`)
+    ruchRingu: sc.ruchRingu?.migawka() ?? null,
     // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
     // go nie zabiera (`zOsrodkiem`), bo strona czyta pole tylko w haku kroku: po F9 zostawałby krater-widmo
     osrodek: zOsrodkiem ? sc.planeta21?.osrodek?.pakuj() ?? null : null,
@@ -203,6 +210,8 @@ export function zastosujKrok(sc, k) {
   if (k.wn) zastosujWnetrznosci(sc, k.wn);
   if (k.bomby !== undefined) zastosujBomby(sc, k.bomby);
   if (sc.pierscienie) sc.pierscienie.zastosuj(k.pierscienie);
+  zastosujZdarzeniaRingu(sc, k.ring);
+  if (sc.ruchRingu) sc.ruchRingu.zastosuj(k.ruchRingu);
   if (k.superbron && sc.superbronie) Object.assign(sc.superbronie.stan, k.superbron);
   if (k.deimos) for (let i = 0; i < k.deimos.length; i += 2)
     Object.assign(sc.okrety[k.deimos[i]].deimos.stan, k.deimos[i+1]);
@@ -225,8 +234,8 @@ function zastosujSlady(sc, slady) {
     const key = s.a < s.b ? s.a * 1048576 + s.b : s.b * 1048576 + s.a;
     let p = M.get(key);
     if (!p) {
-      const A = sc.okrety.find((o) => o.id === s.a), B = sc.okrety.find((o) => o.id === s.b);
-      if (!A || !B) continue;
+      const A = sc.okrety.find((o) => o.id === s.a), B = s.b === 0 ? null : sc.okrety.find((o) => o.id === s.b);      // 0 — ściana ringu
+      if (!A || B === undefined) continue;
       p = { A, B, klucz: key, styk: { slady: s.d, nSladow: 0 } };
       M.set(key, p); nowa = true;
     }
