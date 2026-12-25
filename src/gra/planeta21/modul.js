@@ -34,6 +34,20 @@ export const PRZELACZNIK_PLANETY = {
     { wartosc: 'ring', etykieta: 'Terra Nova · ring 350 km nad Planetą 21' }]
 };
 
+// TYMCZASOWY (2026-12-23): czeka na ocenę użytkownika, potem dawna trawa i wpis znikają (reguła `planeta-seamless`).
+export const PRZELACZNIK_TRAWY = {
+  id: 'trawaPlanety', nazwa: 'Trawa na Planecie 21', krotko: 'trawa', tryb: 'naZywo', domyslna: 'nowa',
+  opis: 'Nowa sięga po horyzont: źdźbła, kępy do 3 km i grunt w tej samej barwie, z falą wiatru. Dzisiejsza kończy się przed kilometrem. Zmienia się od razu.',
+  opcje: [{ wartosc: 'nowa', etykieta: 'Nowa · po horyzont' }, { wartosc: 'dawna', etykieta: 'Dzisiejsza' }]
+};
+
+// TYMCZASOWY (2026-12-24): czeka na ocenę użytkownika, potem dzisiejszy las i wpis znikają (reguła `planeta-seamless`).
+export const PRZELACZNIK_LASU = {
+  id: 'lasPlanety', nazwa: 'Las na Planecie 21', krotko: 'las', tryb: 'naZywo', domyslna: 'gesty',
+  opis: 'Gęsty ma dwa i pół raza więcej drzew, a prawdziwe drzewa, z gałęziami i liśćmi, stoją do półtora kilometra. Dzisiejszy zamienia je w obrazki po ośmiuset metrach. Zmienia się od razu.',
+  opcje: [{ wartosc: 'gesty', etykieta: 'Gęsty · drzewa 3D do 1,5 km' }, { wartosc: 'dawny', etykieta: 'Dzisiejszy' }]
+};
+
 // Oddzielnie od uklad.planets, żeby initPlanets3D nie utworzył drugiej kuli.
 // Umieszczenie za ostatnią orbitą także dla małych skal układu.
 export function dodajPlanete(uklad, R, tryb) {
@@ -187,6 +201,16 @@ export const modulPlanety = {
       const plusk = w => { for (const o of zWoda) { o.woda.ustawWariant(w); o.obloczki(w !== 'nowy'); } };
       plusk(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLUSKU, przyZmianie: plusk }));
       ctx.F.opor(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_OPORU, przyZmianie: ctx.F.opor }));
+    }
+    const zTrawa = lot.obrazy.filter(o => o.ustawTrawe);
+    if (zTrawa.length) {
+      const trawa = w => { for (const o of zTrawa) o.ustawTrawe(w); };
+      trawa(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_TRAWY, przyZmianie: trawa }));
+    }
+    const zLasem = lot.obrazy.filter(o => o.ustawLas);
+    if (zLasem.length) {
+      const las = w => { for (const o of zLasem) o.ustawLas(w); };
+      las(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_LASU, przyZmianie: las }));
     }
     if (k.tryb === 'orbita' || k.tryb === 'lawica') {
       await startNadPlaneta(ctx, k);

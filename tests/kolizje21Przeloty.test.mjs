@@ -17,11 +17,10 @@ const PLANETY = ['Ziemia', 'Planeta 21'].map((nazwa) => { const U = ukladRingu(n
 function lot(pole, statek, droga) { let naj = { d: 1e9 }; const wy = {}; for (const q of droga) { const d = odstepObrysu(pole, S[statek], q, wy); if (d < naj.d) naj = { d, q, gdzie: wy.gdzie }; } return naj; }
 const prosto = function* (od, do_, krok, reszta) { for (let s = od; s < do_; s += krok) yield { s, bok: 0, z: 0, ...reszta }; }, opis = (n) => `${n.d.toFixed(0)} m przy ${JSON.stringify(n.q)}, ściana ${n.gdzie}`;
 
-test('tor: każdy okręt przejeżdża z wyrzutni przez Bramę, zejście, tunel i rampę aż do Korony, a przy opuszczonej iglicy nic nie stoi mu na drodze', () => {
+test('tor: każdy okręt przejeżdża z wyrzutni przez Bramę, zejście, tunel i rampę aż do Korony, a przy opuszczonej iglicy (tak leży na starcie) nic nie stoi mu na drodze', () => {
   for (const { nazwa, pole, trasa, o } of PLANETY) {
-    pole.kawalki[1].iglica(false); const w = {}, K = o.krok;      // na długim odkrytym torze przęsła się powtarzają: krok nie jest ich wielokrotnością
+    const w = {}, K = o.krok;      // na długim odkrytym torze przęsła się powtarzają: krok nie jest ich wielokrotnością
     for (const [n, krok] of [['atlas', 1100], ['aquila', 1300], ['pancernik', 1500], ['frachtowiec', 1700], ['jacht', 1300]]) { const q = lot(pole, n, (function* () { for (let s = trasa.sStart - 4000; s < trasa.sKorony; s += s > 168 * K && s < 850 * K ? 3.1 * krok : krok) { trasa.os(s, w); yield { s, bok: 0, z: w.z, kat: w.kat }; } })()); assert.ok(q.d > 60, `${nazwa}, ${n}: ${opis(q)}`); }
-    pole.kawalki[1].iglica(true);
   }
 });
 

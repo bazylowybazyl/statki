@@ -1,18 +1,19 @@
 // NOWA GRA — TOR SZYBKIEGO RUCHU: przełącznik w grze, start na platformie i napisy (moduł czysty: bez three, DOM i okna).
 // Klej strony: `modul.js`; kamera: `kadrToru.js`; umowa: docs/nowa-gra/KONTRAKT-tor-w-grze.md, reguła `tor-ringu`.
 import { ustawPrzerwe21 } from '../../game/tor21/przerwa21.js';
-import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, utworzTrase21 } from '../../game/tor21/trasa21.js';
+import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, naPowrocie, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { POWER_STARTUP } from '../../game/shipPower.js';
 import { zegar } from './opisKolei.js';
-import { nazwaObwodu } from './rozjazd.js';
+import { nazwaObwodu, nazwaPowrotu } from './rozjazd.js';
 
 /**
- * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. TYMCZASOWY:
- * czeka na ocenę dokowania, potem tor zostaje w ringu na stałe, a start wybiera sama lista miejsc startu.
+ * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. Domyślnie WŁĄCZONY: kolej stoi
+ * w ringu razem z miastami, dworcami i dokiem, a miejsce startu wybiera sama lista. Własne pole zapisu, bo dawne „wyłączony” znaczyło „nie zaczynaj
+ * na platformie”, a nie „ring bez kolei”. TYMCZASOWY: czeka na ocenę dokowania, potem wpis znika, a tor zostaje.
  */
 export const PRZELACZNIK_TORU = Object.freeze({
-  id: 'torRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wylaczony',
-  opis: 'Gra zaczyna się w kanale ringu Terra Novy przed stacją kolei. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. Miejsce startu „Platforma” omija dokowanie. Działa przy ringu nad Ziemią i nad Planetą 21.',
+  id: 'torRingu', poleZapisu: 'torRingu.wRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wlaczony',
+  opis: 'Kolej ringu Terra Novy, ze stacją w kanale przed Bramą. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do Palma Nova, ok. 50 s, do 90 km/s. E przed zwrotnicą zmienia kierunek: zamiast do Palma Nova wracasz do miasta, z którego jedziesz. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W Palma Nova przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsca startu „Stacja kolei ringu” i „Platforma toru” są na liście miejsc startu ringu. Działa przy ringu nad Ziemią i nad Planetą 21.',
   opcje: Object.freeze([{ wartosc: 'wylaczony', etykieta: 'wyłączony' }, { wartosc: 'wlaczony', etykieta: 'włączony' }])
 });
 
@@ -39,8 +40,8 @@ const CYWILNE = Object.freeze(['jacht', 'frachtowiec', 'próba']);
 export const klientKolei = (klasa, reputacja) => ({ wojskowy: klasa && !CYWILNE.includes(klasa) ? 1 : 0, reputacja: REPUTACJA_PROBY[reputacja] ?? 0 });
 
 /**
- * Miejsca startu przy torze na liście podejść ringu: przed stacją (domyślne, z dokowaniem) i od razu na platformie. Z torem lista ma osobny
- * zapis, więc dawny wybór gracza zostaje. Punkt stacji trafia do `uklad.punkty.podejscia`, skąd biorą go start, F9 i wypiek cieni.
+ * Miejsca startu przy torze na liście podejść ringu: przed stacją (z dokowaniem) i od razu na platformie. Domyślne miejsce i zapis listy zostają
+ * takie jak bez toru: kolej jest częścią ringu, a nie osobnym początkiem gry. Punkt stacji trafia do `uklad.punkty.podejscia`, skąd biorą go start, F9 i wypiek cieni.
  */
 export const PODEJSCIE_TORU = 'TOR', PODEJSCIE_STACJI = 'STACJA';
 /** [m] przed miejscem postoju platformy: okręt widzi stąd całą wyrzutnię z kolejką. */
@@ -50,7 +51,7 @@ export function zPodejsciemToru(lista, uklad) {
   if (!o?.przerwa) return lista;
   const T = utworzTrase21(o), p = T.poza(T.sStart - PRZED_STACJA, 0, 0, {}), S = uklad.srodekRingu;
   if (uklad.punkty?.podejscia) uklad.punkty.podejscia[PODEJSCIE_STACJI] = { x: S.x + p.x, y: S.y + p.y, z: 0, kurs: p.kurs };
-  return { ...lista, poleZapisu: `${lista.poleZapisu}.stacja`, domyslna: PODEJSCIE_STACJI,
+  return { ...lista,
     opcje: [{ wartosc: PODEJSCIE_STACJI, etykieta: 'Stacja kolei ringu · U zamawia platformę', krotko: 'stacja' }, { wartosc: PODEJSCIE_TORU, etykieta: 'Platforma toru szybkiego ruchu · W', krotko: 'platforma' }, ...lista.opcje] };
 }
 
@@ -72,6 +73,7 @@ export const NAZWY_ODCINKOW = Object.freeze(['PRZEDMIEŚCIE', 'STRUNA', 'PAS FAB
 export const NAZWY_WYJAZDU = Object.freeze([[-300, 'WYRZUTNIA'], [5000, 'BRAMA']]);
 export function nazwaOdcinka(trasa, s) {
   if (naObwodzie(s)) return nazwaObwodu(trasa, s);
+  if (naPowrocie(s)) return nazwaPowrotu(trasa, s);
   for (let i = 0; i < NAZWY_WYJAZDU.length; i++) if (s < trasa.sA + NAZWY_WYJAZDU[i][0]) return NAZWY_WYJAZDU[i][1];
   const n = trasa.przeslo(s);
   for (let i = 0; i < ODCINKI_TORU.length; i++) if (n < ODCINKI_TORU[i][1]) return NAZWY_ODCINKOW[i];
@@ -80,15 +82,15 @@ export function nazwaOdcinka(trasa, s) {
 
 export const tekstPredkosci = (v) => (v >= 950 ? `${(v / 1000).toFixed(1).replace('.', ',')} km/s` : `${Math.round(v / 10) * 10} m/s`);
 
-/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*). */
-export function opisJazdy(st, trasa, wy, zasilanie = null) {
+/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*), `kierunek` — czy E zmieni jeszcze kierunek. */
+export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
   if (!st?.trzyma) { wy.stan = wy.klawisze = ''; return wy; }
-  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka';
+  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', e = kierunek ? '     E  zmień kierunek' : '';
   if (st.stan === 'jedzie' && st.uchwyt < 1) wy.stan = `${gdzie}  ·  UCHWYTY ZAMYKAJĄ SIĘ`;
   else if (czeka) wy.stan = `${gdzie}  ·  do miasta ${zegar(st.zostalo)}`;
   else if (st.stan === 'puszcza') wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  UCHWYTY OTWARTE`;
   else wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  ${st.hamuje ? 'HAMOWANIE' : `do miasta ${zegar(st.zostalo)}`}`;
-  wy.klawisze = czeka ? 'W  ruszaj     Alt  kamera wolna     F9  na start'
-    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? 'W  jedź dalej' : 'S  hamuj     Alt  kamera wolna     F9  na start';
+  wy.klawisze = czeka ? `W  ruszaj${e}     Alt  kamera wolna     F9  na start`
+    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? `W  jedź dalej${e}` : `S  hamuj${e}     Alt  kamera wolna     F9  na start`;
   return wy;
 }

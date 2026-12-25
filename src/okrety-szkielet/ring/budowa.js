@@ -11,8 +11,7 @@ import { RODZAJ_MIASTA21 } from '../../game/ringStocznia/bryly21/miasto21.js';
 import { ustawMiastoB } from '../../game/miastoB/wyciecia21.js';
 import { utworzUkladB } from '../../game/miastoB/uklad.js';
 import { dworce21 } from '../../game/dworzec21/miejsca21.js';
-import { naObwodzie } from '../../game/tor21/trasa21.js';
-import { IGLICA } from '../../game/tor21/obwod21.js';
+import { naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
 import { ustawRing } from './stan.js';
 import { plikiRingu } from './dane.js';
 
@@ -28,12 +27,12 @@ export function zbudujRing(D, dane) {
   for (const n of plikiRingu(o, D.dworce)) if (!dane[n]) throw new Error('pole ringu: brak pliku ' + n);
   const pole = utworzPoleRingu({ orbita: o, dane, dworce: D.dworce ? dworce21(o) : null, rozjazdy: D.rozjazdy });
   const tor = pole.zabudowa.kawalki.find((k) => typeof k.iglica === 'function') ?? null, T = tor?.trasa;
-  let dol = false;
   return { pole, orbita: o, x: D.srodek.x, y: D.srodek.y, r: o.r, kat: o.kat, obwod: o.obwod,
-    // Iglica zwrotnicy leży, gdy platforma gracza ma zjechać do miasta: tak samo pokazuje ją strona (`src/gra/tor/rozjazd.js`).
+    // Iglica zwrotnicy leży w szynie, dopóki platforma gracza nie wybrała powrotu, a iglice mostu — dopóki nie wraca z miasta B: tak samo pokazuje je strona (`src/gra/tor/rozjazd.js`).
     przedKrokiem: T?.obwod ? (sc) => {
-      const t = sc.tor, zjazd = !!t?.trzyma && t.wybor === 'zjazd' && !naObwodzie(t.s) && t.s < T.sRozjazdu + IGLICA + 4000;
-      if (zjazd !== dol) tor.iglica(!(dol = zjazd));
+      const t = sc.tor, jedzie = !!t?.trzyma, w = jedzie && (naObwodzie(t.s) || t.s < T.sRozjazdu && t.wybor !== 'zjazd'), m = jedzie && naPowrocie(t.s);
+      if (w !== tor.podniesiona) tor.iglica(w);
+      if (m !== tor.mostPodniesiony) tor.iglicaMostu(m);
     } : null };
 }
 

@@ -1,13 +1,13 @@
 // POLE BRYŁ TORU SZYBKIEGO RUCHU na ringu Terra Novy (czyste: bez three, DOM i okna; liczy je worker fizyki). Umowa: KONTRAKT-kolizje-ringu.md.
 //
 // Co tu stoi: wszystko z `assets/terra-nova/tor21/tor21.json`, co się nie rusza — wyrzutnia, Brama A, zejście, Struna, pas fabryczny, Akwedukt, Klif, tunel,
-// nawa, rampa i zjazd pustych platform, pasy od planety, obwód z łącznicami. Platformy i statki należą do ruchu. Iglica zwrotnicy stoi podniesiona, jak w obrazie na starcie; `iglica(false)`
-// chowa ją w szynie głównej, gdy droga prowadzi do miasta.
+// nawa, rampa i zjazd pustych platform z jarzmami stacji w mieście B, pasy od planety, obwód z łącznicami, most powrotu. Platformy i statki należą do ruchu. Iglice zwrotnicy i mostu
+// leżą na starcie w szynach, jak w obrazie, i wtedy ich nie ma; podnoszą je `iglica(true)` (droga na obwód) i `iglicaMostu(true)` (powrót z miasta B).
 // Miejsca części są te same co w `src/3d/tor21/rozklad21.js` i `luk21.js` (pilnuje ich `tests/kolizje21Pole.test.mjs`), kształty z `tor21.bin`.
 //
 //   const pole = utworzTor21({ orbita, dane: odczytajCegly(bajty), rozjazdy: true });   // null, gdy ring nie ma przerwy na tor
 //   pole.zbierz(Q);  pole.odstep(luk, bok, z, out);  pole.wPoblizu(luk, bok, z)          // jak w `miasto21.js`
-import { IGLICA, KLAPA_KOLEJKI, RAMIE_PRZESEL, ZA_KONCEM, Z_TORU, utworzTrase21 } from '../../tor21/trasa21.js';
+import { IGLICA, KLAPA_KOLEJKI, MOST_POWROTU, RAMIE_PRZESEL, ZA_KONCEM, Z_TORU, utworzTrase21 } from '../../tor21/trasa21.js';
 import { PYT, odPudla, pytajCegly } from './cegly21.js';
 import { PEWNE_MIASTA, RODZAJ_MIASTA21 as R } from './miasto21.js';
 
@@ -37,23 +37,40 @@ export function miejscaToru21(opis, trasa) {
   }
   { const dl = RA.odcinek * st; let s = trasa.sRampy + RA.odcinki * dl; for (; s < trasa.sPustych + 9000; s += dl) { prosto('szyny-rampa', s + dl / 2, 0, st, T.rampa); prosto('rampa-obudowa', s + dl / 2, 0, st, T.rampa); } prosto('rampa-czolo-koniec', s, 0, 1, T.rampa); }
   prosto('rampa-wylot', KLAPA_KOLEJKI.przeslo * K + (KLAPA_KOLEJKI.od + KLAPA_KOLEJKI.do) / 2, 900, (KLAPA_KOLEJKI.do - KLAPA_KOLEJKI.od) / RA.dlugoscWylotu);
+  if (trasa.powrot) prosto('wyrzutnia-jarzma', trasa.sKorony, -Z_TORU);      // stacja przy Koronie: te same jarzma co w wyrzutni
   if (O) obwod(opis.obwod, trasa, w);
+  if (trasa.powrot) most(trasa, w);
   return w;
+}
+
+/** Osie części z pozy drogi → [w lewo, w górę]. */
+const osie = (p, v) => { const ck = cos(p.kat), sk = sin(p.kat), ca = cos(p.kurs), sa = sin(p.kurs), cr = cos(p.przechyl), sr = sin(p.przechyl), gx = -ca * sk, gy = -sa * sk; v[0] = -sa * cr + gx * sr; v[1] = ca * cr + gy * sr; v[2] = ck * sr; v[3] = gx * cr + sa * sr; v[4] = gy * cr - ca * sr; v[5] = ck * cr; };
+/** Część wygięta wzdłuż drogi: krzywizna i skręcenie na metr z poz w odległości `H` przed nią (`C`) i za nią (`B`). */
+function wygieta(A, B, C, skala) {
+  const a = new Float64Array(6), b = new Float64Array(6), c = new Float64Array(6); osie(A, a); osie(B, b); osie(C, c); const h = H * H, kx = (C.x - 2 * A.x + B.x) / h, ky = (C.y - 2 * A.y + B.y) / h, kz = (C.z - 2 * A.z + B.z) / h, lg = (p, q) => p[0] * q[3] + p[1] * q[4] + p[2] * q[5];
+  return { tryb: T.wiraz, skala, ky: kx * a[0] + ky * a[1] + kz * a[2], kz: kx * a[3] + ky * a[4] + kz * a[5], skret: (Math.asin(lg(c, a)) - Math.asin(lg(b, a))) / (2 * H), x: A.x, y: A.y, z: A.z, kurs: A.kurs, kat: A.kat, roll: A.przechyl };
+}
+
+/** Most z pasa głównego na wielki pas powrotny: szyna i, na stałym środku, kil. Części leżą osią X w stronę rosnącej drogi ringu (jak `luk21.js`). */
+function most(trasa, w) {
+  const P = trasa.powrot, K = trasa.o.krok, ile = round(MOST_POWROTU.koniec / K), dl = MOST_POWROTU.koniec / ile, poza = (u) => { const p = P.poza(u, 0, 0, {}); p.kurs -= Math.PI; p.kat = -p.kat; p.przechyl = -p.przechyl; return p; };
+  for (let i = 0; i < ile; i++) {
+    const x = (i + .5) * dl, u = P.wMostu + x, ruchoma = P.iglica(x - dl / 2) || P.iglica(x + dl / 2), A = poza(u), B = poza(u + H), C = poza(u - H), q = wygieta(A, B, C, dl / K * sqrt((C.x - B.x) ** 2 + (C.y - B.y) ** 2 + (C.z - B.z) ** 2) / (2 * H));
+    w.push({ ...q, nazwa: 'wiraz-szyna', most: ruchoma }); if (!ruchoma) w.push({ ...q, nazwa: 'wiraz-kil' });
+  }
 }
 
 /** Łuk nad planetą, zjazd do miasta A ze słupami i łącznice: poza środka części, krzywizna i skręcenie na metr (jak `luk21.js`). */
 function obwod(wzor, trasa, w) {
-  const O = trasa.obwod, o = trasa.o, K = o.krok, L = trasa.lacznice, A = {}, B = {}, C = {}, a = new Float64Array(6), b = new Float64Array(6), c = new Float64Array(6), lista = [];
+  const O = trasa.obwod, o = trasa.o, K = o.krok, L = trasa.lacznice, A = {}, B = {}, C = {}, lista = [];
   const ile = round(O.uPowrotu / K), dl = O.uPowrotu / ile, n = wzor.luk.length; for (let i = 0; i < ile; i++) lista.push({ u: (i + .5) * dl, skala: dl / K, ids: wzor.luk[i < ile / 2 ? i : n - ile + i] });
   const ile2 = floor((O.koniec - O.uZjazdu) / K), m = wzor.zjazd.length; for (let i = -ZA_KONCEM.przesel; i < ile2; i++) lista.push({ u: O.koniec - (i + .5) * K, skala: 1, ids: wzor.zjazd[Math.max(0, Math.min(i, m - 1))], zjazd: true });
   for (const q of wzor.lacznice ?? []) if (L.srodki.some((x) => abs(x - (q.srodek + .5) * K) < 1)) for (let k = -RAMIE_PRZESEL; k <= RAMIE_PRZESEL; k++) lista.push({ u: DROGA_LACZNIC + (q.srodek + .5 + k) * K, s: (q.srodek + .5 + k) * K, skala: 1, ids: q.przesla[k + RAMIE_PRZESEL], boczna: true });
-  const osie = (p, v) => { const ck = cos(p.kat), sk = sin(p.kat), ca = cos(p.kurs), sa = sin(p.kurs), cr = cos(p.przechyl), sr = sin(p.przechyl), gx = -ca * sk, gy = -sa * sk; v[0] = -sa * cr + gx * sr; v[1] = ca * cr + gy * sr; v[2] = ck * sr; v[3] = gx * cr + sa * sr; v[4] = gy * cr - ca * sr; v[5] = ck * cr; };
   const lacznica = (s, wy) => { const V = L.R; V[0] = s; L.gdzie(); const kat = o.kat - s / o.r, r = o.r + V[1], x = sqrt(1 + V[3] * V[3]); wy.x = r * cos(kat); wy.y = r * sin(kat); wy.z = Z_TORU + V[2]; wy.kurs = kat - Math.PI / 2 + Math.atan(V[3]); wy.kat = Math.atan(V[4] / x); wy.przechyl = 0; };
   for (const e of lista) {
     const za = !e.boczna && e.u > O.koniec, u = e.boczna ? e.s : za ? e.u : Math.max(H, Math.min(O.koniec - H, e.u));
     if (e.boczna) { lacznica(u, A); lacznica(u - H, B); lacznica(u + H, C); e.skala = sqrt((1 + (lacznica(e.s, {}), L.R[1]) / o.r) ** 2 + L.R[3] ** 2 + L.R[4] ** 2); } else if (za) { O.pozaPustej(u, 0, A); O.pozaPustej(u - H, 0, B); O.pozaPustej(u + H, 0, C); } else { O.poza(u, 0, 0, A); O.poza(u - H, 0, 0, B); O.poza(u + H, 0, 0, C); }
-    osie(A, a); osie(B, b); osie(C, c); const h = H * H, kx = (C.x - 2 * A.x + B.x) / h, ky = (C.y - 2 * A.y + B.y) / h, kz = (C.z - 2 * A.z + B.z) / h, lg = (p, q) => p[0] * q[3] + p[1] * q[4] + p[2] * q[5];
-    const q = { tryb: T.wiraz, skala: e.skala, ky: kx * a[0] + ky * a[1] + kz * a[2], kz: kx * a[3] + ky * a[4] + kz * a[5], skret: (Math.asin(lg(c, a)) - Math.asin(lg(b, a))) / (2 * H), iglica: !e.zjazd && !e.boczna && e.u - K / 2 < IGLICA };
+    const q = { ...wygieta(A, B, C, e.skala), iglica: !e.zjazd && !e.boczna && e.u - K / 2 < IGLICA };
     if (!e.boczna && u !== e.u) O.poza(e.u, 0, 0, A); Object.assign(q, { x: A.x, y: A.y, z: A.z, kurs: A.kurs, kat: A.kat, roll: A.przechyl }); for (const id of e.ids) w.push({ ...q, nazwa: id });
     if (e.zjazd && wzor.podpora) { const wys = A.z - Z_TORU - wzor.podpora.gora - wzor.podpora.dol; if (wys > wzor.podpora.najnizszy) w.push({ nazwa: wzor.podpora.czesc, tryb: T.wiraz, slup: wys, skala: 1, ky: 0, kz: 0, skret: 0, x: A.x, y: A.y, z: Z_TORU + wzor.podpora.dol, kurs: A.kurs, kat: 0, roll: 0 }); }
   }
@@ -93,7 +110,7 @@ export function utworzTor21({ orbita: o, dane, rozjazdy = true, trasa = null }) 
   }
   /** Element `i`: punkt w osiach modelu (zostaje w V[0…2]), potem pole i normalna z powrotem w osie ringu. V[3], V[4] — miejsce względem środka ringu, V[5] — kąt. */
   function element(Q, i) {
-    if (V[10] - Y1[i] >= Q[3] || Y0[i] - V[10] >= Q[3] || (zwrotnica[i] === 1 && !podniesiona)) return; const P = pole[i], q = 20 * i, t = tryb[i], sk = E[q + 2]; let x, y, z, zw = 1, c = 1, s = 0, tw = 1, tz = 0;
+    if (V[10] - Y1[i] >= Q[3] || Y0[i] - V[10] >= Q[3] || (zwrotnica[i] === 1 && !podniesiona) || (zwrotnica[i] === 2 && !mostPodniesiony)) return; const P = pole[i], q = 20 * i, t = tryb[i], sk = E[q + 2]; let x, y, z, zw = 1, c = 1, s = 0, tw = 1, tz = 0;
     if (t !== T.wiraz) {
       zw = E[q + 3]; const kat = (V[9] - E[q]) / r; x = (r + V[10]) * (kat - kat * kat * kat / 6) * zw; y = V[10] * zw; z = V[11] - E[q + 1];      // obraz gnie model do łuku ringu, więc `bok` jest wprost osią y
       if (t === T.rampa) { let u = x; for (let k = 0; k < 3; k++) { V[6] = E[q] + u; szyna(); const l = sqrt(1 + V[8] * V[8]); c = 1 / l; s = V[8] * c; z = (V[11] - E[q + 1] - V[7]) * c + (u - x) * s; u = x + z * s; } x = u; }
@@ -115,10 +132,13 @@ export function utworzTor21({ orbita: o, dane, rozjazdy = true, trasa = null }) 
     const l = sqrt(a * a + b * b + g * g), w = l > 1e-9 ? 1 / l : 0; Q[3] = d; Q[4] = a * w; Q[5] = b * w; Q[6] = g * w; Q[7] = czolo[i];
   }
 
-  let podniesiona = true; const zwrotnica = Uint8Array.from(lista, (e) => (e.iglica ? 1 : 0));
+  let podniesiona = false, mostPodniesiony = false; const zwrotnica = Uint8Array.from(lista, (e) => (e.iglica ? 1 : e.most ? 2 : 0));
   const T21 = {
     /** Iglica zwrotnicy: true — podniesiona, prowadzi na obwód; false — schowana, nad pasem głównym nic nie stoi. */
     iglica(stan) { podniesiona = stan; },
+    /** Obie iglice mostu powrotu z miasta B, tak samo. */
+    iglicaMostu(stan) { mostPodniesiony = stan; },
+    get podniesiona() { return podniesiona; }, get mostPodniesiony() { return mostPodniesiony; },
     pas: Object.freeze({ bokOd: -200000, bokDo: 13000, zOd: -190000, zDo: 10000 }), lista, trasa,
     zbierz(Q) {
       const luk = Q[0] - o.obwod * round((Q[0] - srodek) / o.obwod), k = floor(luk / K) - N0; if (k < 0 || k >= NB) return; const bok = Q[1], z = Q[2]; if (bok > 13000 || z > 10000) return;

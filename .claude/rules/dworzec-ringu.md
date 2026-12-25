@@ -60,7 +60,7 @@ paths:
 ## Obraz (`src/3d/dworzec21/`)
 
 - POSTACIE: pełny moduł przy oku (`PROGI_DWORCA.blisko`), uproszczony do 7,2 km, dalej cały dworzec jako jedna scalona siatka (do 340 km, bo żebra kanału
-  zniknęły z montażu i bez niej byłaby tam dziura). Progi liczą się od piksela, w pasie ±2,5% (`PAS`) dwie postacie dzielą piksele szumem. Materiał z odrzucaniem dostają
+  zniknęły z montażu i bez niej byłaby tam dziura). Progi liczą się od piksela, w pasie ±1,5% (`PAS`) dwie postacie dzielą piksele szumem. Materiał z odrzucaniem dostają
   tylko listy „-P”.
 - LISTY STAŁE powstają od nowa po 40 m ruchu oka albo 3° obrotu, z zapasem. Pociągi, statki i ludzie mają nowe miejsca co klatkę.
 - MODUŁ ZZA ŚCIANY (tarasy widziane z dna kanału, ściana zza hali) schodzi na uproszczoną postać dużo bliżej (`zaPlecami`).

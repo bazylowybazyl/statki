@@ -15,7 +15,8 @@ export function czesciObrazu(trasa) {
   // przęsła i czoła z opisu (rozkład trzyma je w środku), rampa z listy instancji, obwód z `LUK`
   for (const [n, ids] of Object.entries(opis.przesla)) for (const id of ids) w.push({ id, s: (+n + .5) * K, z: O.wysokosci[n]?.[id] ?? 0, obrot: 0, skala: 1, tryb: id === 'szyny-zejscie' ? TRYB.rampa : TRYB.prosto });
   for (const q of Object.values(O.czola)) for (const id of q.czesci) w.push({ id, s: q.przeslo * K, z: 0, obrot: 0, skala: 1, tryb: TRYB.prosto });
-  for (const e of R.rampa ?? []) w.push({ id: e.id, s: e.s, z: e.z, obrot: e.kurs - (o.kat - e.s / o.r - Math.PI / 2), skala: e.skala, tryb: e.tryb });
+  for (const e of R.jarzmaB ? [...R.rampa, R.jarzmaB] : R.rampa) w.push({ id: e.id, s: e.s, z: e.z, obrot: e.kurs - (o.kat - e.s / o.r - Math.PI / 2), skala: e.skala, tryb: e.tryb });
+  R.LUK.iglicaMostu(1);      // na starcie iglice mostu leżą w szynach pasów
   for (const e of R.LUK.elementy) for (const c of e.czesci) w.push({ id: c.id, tryb: TRYB.wiraz, skala: e.skala, m: e });
   for (const e of R.LUK.slupy) w.push({ id: e.czesc.id, tryb: TRYB.wiraz, skala: 1, slup: e.h, m: { x: e.x, y: e.y, z: e.z, kurs: e.kurs, kat: 0, roll: 0, skret: 0, ky: 0, kz: 0 } });
   return w;

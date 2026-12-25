@@ -154,8 +154,9 @@ Czego nie ma i co wiedzieć:
 - RUCHOME CZĘŚCI PALMA NOVA też nie są bryłą: korona ukwiału (promień 292 m, przęsło 1013,39, bok −2708, z −243), łupina kołyski (164 m, 1013,22 / −3500 / −343), 32 gondole Koła (ok. 140 m)
   i 33 barki w Zapadlisku. Zrobić razem z gondolami: miejsce liczone z czasu gry w rdzeniu.
 - WĄSKIE WNĘTRZA: zakamarek, do którego prowadzi szpara węższa niż ok. 2,5 oczka (20–40 m, na czołach miast wyżej do 95 m), jest pełny.
-- IGLICA ZWROTNICY stoi w polu podniesiona, jak w obrazie na starcie. Gdy strona ją opuszcza (zjazd do miasta), trzeba zawołać `iglica(false)` na kawałku toru
-  (`pole.zabudowa.kawalki` — ten z metodą `iglica`). Okręt na platformie i tak się nie zderza, więc to dotyczy tylko kogoś, kto lata przy torze sam.
+- IGLICE ZWROTNICY I MOSTU POWROTU leżą na starcie w szynach, jak w obrazie, i w polu ich wtedy nie ma. Podnosi je rdzeń (`ring/budowa.js`): `iglica(true)`, gdy platforma ma wybrany powrót albo
+  jest na obwodzie, `iglicaMostu(true)`, gdy wraca z miasta B (metody kawałka toru w `pole.zabudowa.kawalki`). Okręt na platformie i tak się nie zderza, więc to dotyczy tylko kogoś, kto lata przy torze sam.
+- STACJA W MIEŚCIE B I MOST POWROTU nie mają własnych modeli: to `wyrzutnia-jarzma`, `wiraz-szyna` i `wiraz-kil`, a ich miejsca liczy `miejscaToru21` tymi samymi wzorami co obraz (porównuje je test).
 - OBWÓD jest w polu na całej długości (do 181 km pod ringiem), dlatego `pas` sięga −200 km w bok i −190 km w dół. Bez rozjazdów tych części nie ma.
 - PO ZMIANIE MODELI trzeba puścić wypiek: `tor` po `tor21-gry.mjs`, `dworce` po `dworzec21-gry.mjs`, `miasto` po `orbita-21.glb`, `tn2.bin` albo `terra-nova-orbita.mjs`, `rozrywka` po
   `miastoB-gry.mjs` (test porównuje odcisk zestawu). To zdanie powinno trafić do reguł `tor-ringu`, `dworzec-ringu`, `ring-terra-nova-21` i `miasto-rozrywki`.
@@ -205,8 +206,7 @@ Osobnych latających taksówek nie ma: „taksówka” to pojazd na ulicy. Prom�
 
 - PASY TORU, 13–96 km/s: w jednym kroku statek robi do 1,6 km, więc styk nie ma sensu. Na razie okręt przelatuje. Propozycja: tor ma zasłonę skrajni w polu brył, a okręt, który
   w nią wejdzie, jest spychany na bok, zanim nadjedzie sznur.
-- OMIJANIE GRACZA PRZEZ PLATFORMY: kolejka nie wie, że okręt wisi w skrajni wyrzutni. Trzeba dodać warunek startu w `kolejkaToru.js: krok` (pierwszy nie rusza, gdy okręt
-  gracza jest w skrajni toru do 3 km przed nim). To plik części toru.
+- OMIJANIE GRACZA PRZEZ PLATFORMY: jest. Pierwszy statek kolejki nie rusza, gdy okręt gracza zagradza szynę przed nim (`tor.js: zaslaniaTor`, piąty argument `kolejkaToru.js: krok`).
 - EKSPRES miejski i pociągi dworców: osobny etap, tak jak w umowie. Jadą po jezdniach i peronach, które ma pole brył.
 - ŁODZIE PALMA NOVA: miejsce trzeba liczyć z `E.dane` (`ustawEgzemplarze`), dlatego strona musi wysłać rdzeniowi listę [środek, kurs, promień, prędkość kątowa, faza, wymiary], a klej
   miasta przejść na czas gry. Dziś poduszka nad wodą trzyma duży okręt 60 m nad lustrem, więc styk grozi tylko jachtowi i masztom żaglówek (do 70 m).

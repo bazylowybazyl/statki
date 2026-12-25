@@ -69,7 +69,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - NAPĘD (`naped/sciany.js`): O i skok kursem nie ruszają w ścianę, tylko mówią, gdzie ona jest. Hipercruise bez celu sam staje przed ringiem, najbliżej 700 m od ściany. Przerwany skok kończy się dopiero
   w wolnym miejscu z wolną drogą na rampę. TRAVEL TO przed obrotem odsuwa okręt dyszami nad szlaki statków, a gdy nie ma jak, odmawia. Przez ring napęd nadal przelatuje
   jako duch.
-- PO OBWODZIE TORU `tor.js: ustawNaOs` prowadzi okręt na oś kanału NAD kolejką do wyrzutni i dopiero za nią wraca na płaszczyznę gry. Ruch steru oddaje go pilotowi.
+- PO OBWODZIE TORU i po powrocie z miasta B `tor.js: ustawNaOs` prowadzi okręt na oś kanału NAD kolejką do wyrzutni i dopiero za nią wraca na płaszczyznę gry. Ruch steru oddaje go pilotowi.
 - Na odkrytym torze, w przęsłach 822–825, łuk obwodu przecina płaszczyznę gry na osi ringu. To widoczna przeszkoda: AI ją omija, pilot musi sam.
 
 ## AI przy ringu (`src/okrety-szkielet/ai/ring.js`, liczby `AI_OKRETOW.ring`)
@@ -83,7 +83,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 ## Pułapki
 
 - PO ZMIANIE MODELI RINGU PUŚĆ WYPIEK, inaczej kolizje zostają przy starych bryłach: kanał, bramy, porty, hala C (`orbita-21.glb`, `porty-c.glb`, klocki) →
-  `node scripts/ring21-bryly.mjs` (15 min); tor (`tor21-gry.mjs`), dworce (`dworzec21-gry.mjs`), miasto (`orbita-21.glb`, `tn2.bin`, `terra-nova-orbita.mjs`), Palma Nova
+  `node scripts/ring21-bryly.mjs` (15 min); tor (`tor21-gry.mjs`; same miejsca części, jak most powrotu i jarzma stacji B, liczy `bryly21/tor21.js` bez wypieku), dworce (`dworzec21-gry.mjs`), miasto (`orbita-21.glb`, `tn2.bin`, `terra-nova-orbita.mjs`), Palma Nova
   (`miastoB-gry.mjs`) → `node scripts/kolizje21-miasto.mjs [tor|dworce|miasto|rozrywka]` (4 min). Które pole jest nieaktualne, mówią testy z `HULLFALL_TESTY_DLUGIE=1`.
 - ŚCIANA, KTÓREJ NIE WIDAĆ, to gorszy błąd niż dziura. Wzory (taras miasta) sprawdzaj tam, gdzie obraz coś wycina: ujście Zapadliska miało ścianę frontową
   tarasu, bo wzór nie znał wycięcia (`miasto21.js: taras`). Po zmianie wzoru przeprowadź okręt przez każde wycięcie, także poniżej pokładu.
@@ -102,7 +102,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - RUCH ZDERZA SIĘ Z KAŻDYM okrętem do 14 km od gracza (do 48), a ustępuje dwunastu: graczowi i tym najbliżej szlaków (`ruchRingu/stan.js`, `USTEPUJE`). Lista musi być posortowana,
   inaczej przez dalsze okręty bitwy statki przelatują na wylot.
 - To, co stoi w ringu na stałe (olbrzym na pochylni, platforma na szynie), zatrzymuje okręt jak ściana (`_zatrzymaj`). Sam impuls silnika przegrywał z ciągiem.
-- Kolejka toru nie rusza, gdy okręt gracza wisi w skrajni przed wyrzutnią (`tor.js: wSkrajniToru`), bo platforma uderzyłaby go od tyłu.
+- Kolejka toru nie rusza, gdy okręt gracza zagradza szynę przed jej pierwszym statkiem (`tor.js: zaslaniaTor`, obie stacje), bo platforma uderzyłaby go od tyłu. Kto wisi za kolejką albo nad nią, nie liczy się.
 - Koszt: krok ścian to 0,01–0,05 ms, przy długim zgniocie o burtę ok. 1 ms (reszta kroku, belki, kosztuje wtedy więcej). Jedno pytanie do pola 0,1–2 µs.
 
 ## Czego nie ma
@@ -115,7 +115,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 ## Jak sprawdzić
 
 ```text
-node --test "tests/kolizjeRingu*.test.mjs"        prawdziwe pole, scena, worker i strona: bramy, miasto, Zapadlisko, dok, tor, AI, przełącznik
+node --test "tests/kolizjeRingu*.test.mjs"        prawdziwe pole, scena, worker i strona: bramy, miasto, Zapadlisko, dok, tor, obie stacje kolei, AI, przełącznik
 node --test tests/ringZderzenia.test.mjs tests/ring21Bryly.test.mjs tests/kolizje21Pole.test.mjs tests/kolizje21Przeloty.test.mjs   prawo zderzenia i pola części
 node scripts/okrety-ring.mjs --okret atlas --scena brama --v 90,500                 strojenie `PRAWO_RINGU` (`kontakt.js`) bez obrazu
 node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez

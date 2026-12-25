@@ -1,11 +1,14 @@
 // Stacja kolei ringu w PRAWDZIWEJ grze: podejście w kanale, zamówienie klawiszem U, kolejka, dokowanie, przejazd wyłączonym okrętem, rozruch,
 // rezygnacja i okręt z priorytetem. Klawisze idą przez zdarzenia okna, tak jak u gracza.
 //   node scripts/webgpu/tor-stacja.mjs [--uklad duzy|dzisiejszy] [--rozm 1920x1080] [--out .tmp/tor21/stacja] [--okret atlas|jacht-tn|…]
-//     [--trasa obwod,miasto]   dokąd w scenach `dok` i `jazda`: do miasta B (klawisz E) albo obwodem z powrotem przed Bramę; dwie trasy jadą po kolei
-//     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec,tablica]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
+//     [--trasa obwod,miasto]   dokąd w scenach `dok` i `jazda`: do miasta B (bez wyboru) albo obwodem z powrotem przed Bramę (klawisz E); dwie trasy jadą po kolei
+//     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec,tablica,odbicia,powrot]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
 //                                                       widoki — wolna kamera nad wyrzutnią i pod nią (przebieg platform w kanale),
 //                                                       koniec — ostatnie 20 km i odjazd pustej platformy (osobno, bo przestawia miejsce startu),
-//                                                       tablica — krótko: lista celów znika na platformie i wraca po puszczeniu, podpisy ciał omijają znak rozjazdu
+//                                                       tablica — krótko: lista celów znika na platformie i wraca po puszczeniu, podpisy ciał omijają znak rozjazdu,
+//                                                       odbicia — światło kadłuba: w tych samych kadrach łuku i na stacji źródła gaszone po kolei,
+//                                                       powrot — druga stacja, w mieście B: start przy wyjeździe z rampy, dokowanie i cała droga pod Bramę
+//                                                       (sama albo po `jazda --trasa miasto`: wtedy okręt zawraca tam, gdzie go puściło; `--szybko 1` pomija widoki)
 // Raport: fazy z czasami, zapowiedź czekania wobec prawdy, skoki kamery i okrętu klatka po klatce, czasy klatek, pipeline'y. Kod wyjścia 1: błąd
 // strony albo konsoli, pipeline zbudowany w klatce, szarpnięcie kamery, okręt włączony w drodze albo wyłączony po puszczeniu.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -59,7 +62,7 @@ const przy = (az, kat, zoom, x, y, z) => js(`const G = h.wnetrze, T = h.tor.wnet
 
 try {
   const t0 = Date.now(), swiat = uklad === 'dzisiejszy' ? 'ukladPlanet=dzisiejszy&planeta21=ring' : 'ukladPlanet=duzy';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}&podejscieC=${SCENY[0] === 'powrot' ? 'PALMA' : 'STACJA'}${args.query ? '&' + args.query : ''}` });
   for (;;) {
     const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null);
     if (s?.error) throw new Error('strona: ' + s.error);
@@ -96,7 +99,8 @@ try {
     if (SCENY.includes('jazda')) {
       const tJ = Date.now(); await klawisz('KeyW'); await czekajNa("t.stan === 'jedzie' && t.v > 1500", 10, 'odjazd'); await klawisz('KeyW', 'keyup'); await zrzut('odjazd');
       const K = await js('return h.tor.trasa().krok'), sR = await js('return h.tor.trasa().sRozjazdu');
-      if (sR && !OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'zjazd'", 5, 'wybór miasta B klawiszem E'); }
+      if (sR) await czekajNa("t.wybor === 'zjazd'", 5, 'bez wyboru kierunek na miasto B');
+      if (sR && OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'prosto'", 5, 'wybór powrotu klawiszem E'); }
       const U = OBWOD ? await js('const O = h.tor.wnetrze().trasa.obwod; return { od: h.tor.wnetrze().trasa.koniecJazdy(1e12) - O.koniec, luk: O.uPowrotu, koniec: O.koniec }') : null;
       const kadry = OBWOD ? [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['zwrotnica', sR - 12000], ['na-obwodzie', U.od + 40000], ['luk', U.od + 147000], ['wiraz', U.od + .35 * U.luk], ['pod-ringiem', U.od + .7 * U.luk], ['pas-powrotny', U.od + U.luk + 2e5], ['zjazd-a', U.od + U.koniec - 150000]] : [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['portal-klif', 836 * K], ['portal-klif-blisko', 847 * K], ['tunel', 915 * K]];
       for (const [n, s0] of kadry) { await czekajNa(`t.s > ${s0}`, 60, n); const s = await zrzut(n); if (s.zasilanie !== 0) zle(`${n}: okręt nie jest wyłączony`); }
@@ -123,6 +127,34 @@ try {
     }
     raport.przebiegi[trasa] = { fazy: { ...raport.fazy }, kamera: raport.kamera, klatki: raport.klatki, zapowiedz: raport.zapowiedz };
   }
+  if (SCENY.includes('powrot')) {
+    const U = await js('const w = h.tor.trasa(), T = h.tor.wnetrze().trasa, O = T.obwod; return { ...w.powrot, K: w.krok, rampa: w.sKorony - w.sRampy, klif: w.sKorony - w.sB, od: T.koniecJazdy(1e12) - O.koniec, uP: O.uPowrotu, kon: O.koniec }');
+    // `x` w stronę rampy, `y` od planety, `z` od osi kanału [m od wierzchołka]; az 0 — patrzy w stronę rampy
+    const naStacjiB = (az, kat, zoom, x = 0, y = 0, z = 0) => js(`const G = h.wnetrze, T = h.tor.wnetrze().trasa, S = h.tor.trasa().srodek, w = T.poza(${U.s0} + ${x}, ${y}, 0, {}, true), r = G.okr3d.obrazGracza().rama.pos;
+      h.kamera({ tryb: 'wolna' }); await h.runFrames(2); h.kamera({ az: w.kurs * 180 / Math.PI - 90 + ${az}, kat: ${kat}, zoom: ${zoom}, przes: [S.x + w.x - G.u.X - r[0], S.y + w.y - G.u.Y - r[1], ${z} - r[2]] }); await h.runFrames(12); return 1`);
+    const wKadr = () => js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(3); return 1");
+    if (SCENY.includes('jazda')) {      // okręt puszczony na rampie leci 500 m/s: gracz hamuje i zamawia od razu, a platforma czeka, aż pusta zniknie pod dnem
+      await klawisz('KeyS'); await czekajNa("(() => { const v = h.wnetrze.fiz.gracz.model.bodies[0].vel; return Math.sqrt(v.x * v.x + v.y * v.y) < 40; })()", 40, 'hamowanie w mieście B'); await klawisz('KeyS', 'keyup'); await js('await h.runFrames(4); return 1');
+      const q = await zrzut('b-po-przyjezdzie'), p = await js('const t = h.wnetrze.fiz.torStan; return { stacja: t.kolejka?.stacja, strefa: t.kolejka?.wStrefie, odl: t.kolejka?.odleglosc, pusta: t.pusta }'); console.log('po przyjeździe:', JSON.stringify(p)); if (p.stacja !== 'B' || !p.strefa) zle('po przyjeździe okręt jest poza stacją B: ' + JSON.stringify(p)); if (q.droga && p.pusta) zle('droga wolna, choć szyną zjeżdża pusta platforma');
+    }
+    const b = await stan(); if (b.panel?.przyciski?.[0]?.akcja !== 'zamow') zle('w mieście B panel nie pozwala zamówić: ' + JSON.stringify(b.panel));
+    await js(NAGRYWAJ); await klawisz('KeyU'); await klawisz('KeyU', 'keyup'); const tZ = Date.now(); await js('await h.runFrames(8); return 1'); const z = await zrzut('b-zamowione'); if (!z.faza) zle('w mieście B zamówienie nie przeszło');
+    if (!args.szybko) { await js('h.ustaw({ pauza: true }); window.__stop = true; return 1'); for (const [n, ...w] of [['b-widok-z-tylu', 0, 66, .12, -1500, 0, -300], ['b-widok-od-rampy', 180, 64, .12, 1500, 0, -500], ['b-widok-z-boku', 80, 70, .09, 0, 0, -900], ['b-widok-z-gory', 0, 12, .1, 0]]) { await naStacjiB(...w); await zrzut(n, { pauza: true }); } await wKadr(); await js('h.ustaw({ pauza: false }); await h.runFrames(4); window.__stop = false; return 1'); }
+    await czekajNa("k?.faza === 'naprowadza'", 140, 'naprowadzanie w mieście B'); await js('await h.runFrames(420); return 1'); await zrzut('b-naprowadzanie');
+    await czekajNa("k?.faza === 'opada'", 60, 'zejście w mieście B'); await js('await h.runFrames(200); return 1'); await zrzut('b-schodzi');
+    await czekajNa("k?.faza === 'gotowy'", 30, 'gotowość w mieście B'); raport.fazy.gotowyB = (Date.now() - tZ) / 1000; const g = await zrzut('b-gotowy'); if (g.zasilanie !== 0) zle('na platformie w mieście B okręt nie jest wyłączony');
+    if (!args.szybko) { await js('h.ustaw({ pauza: true }); window.__stop = true; return 1'); for (const [n, ...w] of [['b-platforma-z-boku', 70, 68, .3, 300, 0, -200], ['b-platforma-z-przodu', 165, 70, .25, 600, 0, -250]]) { await naStacjiB(...w); await zrzut(n, { pauza: true }); } await wKadr(); await js('h.ustaw({ pauza: false }); await h.runFrames(4); window.__stop = false; return 1'); }
+    await czekajNa('k?.droga', 60, 'wolna droga w mieście B'); raport.fazy.drogaB = (Date.now() - tZ) / 1000; const tJ = Date.now(); await klawisz('KeyW'); await czekajNa('t.v > 300', 10, 'odjazd z miasta B'); await klawisz('KeyW', 'keyup'); await zrzut('b-odjazd');
+    const W = (w) => U.s0 + w, O = (u) => U.od + u, na = (n) => `(t.s >= ${n} || t.s < 1.5e8 && ${n} > 1.5e8)`;
+    for (const [n, s0] of [['b-wierzcholek', W(1500)], ['b-rampa', W(4500)], ['b-pod-dno', W(9000)], ['b-tunel-poczatek', W(U.rampa + 5000)], ['b-tunel', W(120000)], ['b-przed-klifem', W(U.klif - 40000)], ['b-klif', W(U.klif - 8000)], ['b-za-klifem', W(U.klif + 3500)], ['b-most-1', W(U.wMostu + 9000)], ['b-most-2', W(U.wMostu + 20000)], ['b-most-3', W(U.wMostu + 33000)], ['b-most-4', W(U.wMostu + 46000)], ['b-pas', W(U.wPasa + 30000)], ['b-pas-szybko', W(U.koniec - 60000)]]) { await czekajNa(na(s0), 60, n); const s = await zrzut(n); if (s.zasilanie !== 0) zle(`${n}: okręt nie jest wyłączony`); }
+    for (const [n, u] of [['b-wspolny', U.uP + 300000], ['b-zjazd-a', U.kon - 60000]]) { await czekajNa(`t.s < 1.5e8 && t.s > ${O(u)}`, 60, n); await zrzut(n); }
+    await czekajNa('!t.trzyma', 40, 'puszczenie przed Bramą'); raport.fazy.jazdaB = (Date.now() - tJ) / 1000; const p = await zrzut('b-puszczony'); if (p.zasilanie !== 2) zle('po powrocie okręt nie pracuje'); if (!(Math.abs(p.s - O(U.kon)) < 5000)) zle('powrót kończy się w złym miejscu: ' + p.s);
+    const L = await js('window.__koniecNagrania = true; return window.__klatki'), naj = { az: 0, kat: 0, odl: 0 }, gdzie = {};
+    for (let i = 1; i < L.length; i++) { const [, d, f] = L[i], q = L[i - 1], dt = L[i][13] - q[13]; if (d > 100 || !(dt > 0) || dt > .05) continue; const w = { az: Math.abs(Math.atan2(Math.sin((L[i][3] - q[3]) * Math.PI / 180), Math.cos((L[i][3] - q[3]) * Math.PI / 180))) * 57.3 / dt, kat: Math.abs(L[i][4] - q[4]) / dt, odl: Math.abs(L[i][5] / q[5] - 1) / dt }; for (const k in w) if (w[k] > naj[k]) { naj[k] = w[k]; gdzie[k] = `${f} ${L[i][13].toFixed(1)}`; } }
+    raport.kameraB = { naj, gdzie, ms: med(L.map((x) => x[1])), ms95: med(L.map((x) => x[1]), .95) }; console.log('powrót: kamera na sekundę', JSON.stringify(raport.kameraB), 'fazy', JSON.stringify(raport.fazy)); if (naj.kat > 60 || naj.az > 60) zle('kamera szarpie w drodze z miasta B: ' + JSON.stringify(raport.kameraB));
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); await h.runFrames(200); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); return 1`); await zrzut('b-miasto-a');
+  }
+
   if (SCENY.includes('koniec')) {
     // koniec jazdy: okręt puszczony przy Koronie, a pusta platforma zjeżdża szyną pod kanał. W każdej chwili kadr gracza, spojrzenie wstecz i widok z boku.
     await js("await h.tor.przestaw(993); await h.runFrames(60); return 1"); await klawisz('KeyW'); if (await js('return h.tor.trasa().sRozjazdu')) await js("await h.tor.kierunek('zjazd'); return 1");
@@ -143,7 +175,7 @@ try {
       const q = { lista: !!el && getComputedStyle(el).display !== 'none', znak: !!z && !z.hidden, strefy: S, na: N.filter((n) => S.some((r) => r.x1 > r.x0 && n.x0 < r.x1 && n.x1 > r.x0 && n.y0 < r.y1 && n.y1 > r.y0)).map((n) => n.txt) };`;
     const hud = () => js(HUD + ' return q;'), lista = async (ma, gdzie) => { await sleep(300); const q = await hud(); if (q.lista !== ma) zle(`${gdzie}: lista celów ${q.lista ? 'widoczna' : 'schowana'}`); return q; };
     await zrzut('tablica-stacja'); await lista(true, 'stacja');
-    await js('await h.tor.przestaw(735); await h.runFrames(60); return 1'); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
+    await js("await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
     await klawisz('KeyW'); await czekajNa('h.tor.rozjazd().widac > .9', 30, 'znak rozjazdu'); const z = await hud(); await zrzut('tablica-znak'); await klawisz('KeyW', 'keyup');
     if (z.strefy.length !== 2 || !z.strefy.every((r) => r.x1 > r.x0)) zle('strefy toru: ' + JSON.stringify(z.strefy));
     const w = await js(`const w = { klatek: 0, zZnakiem: 0, na: {} }, U = h.tor.wnetrze().trasa, t0 = performance.now(), od = U.koniecJazdy(1e12) - U.obwod.koniec; while (h.wnetrze.fiz.torStan.s < od + 147000 && performance.now() - t0 < 60000) { await h.runFrames(1); ${HUD} w.klatek++; if (q.znak) w.zZnakiem++; for (const n of q.na) w.na[n] = (w.na[n] ?? 0) + 1; } return w;`);
@@ -151,6 +183,19 @@ try {
     await zrzut('tablica-luk'); const po = await hud(); if (po.znak || po.strefy[1].x1 > 0) zle('znak zajmuje miejsce po rozjeździe: ' + JSON.stringify(po));
     await js("await h.tor.przestaw(993); await h.runFrames(60); await h.tor.kierunek('zjazd'); return 1"); await klawisz('KeyW'); await czekajNa('!t.trzyma', 40, 'puszczenie'); await klawisz('KeyW', 'keyup'); await lista(true, 'po puszczeniu'); await zrzut('tablica-puszczony');
     raport.tablica = { znak: z, przejazd: w };
+  }
+
+  if (SCENY.includes('odbicia')) {
+    // Kadr stoi w pauzie, a źródła światła kadłuba gasną po kolei. `dawne` — poświata planety bez granicy jasności tarczy.
+    const ust = (n) => js(`const S = (await import('/src/3d/tor21/pedObraz21.js')).SILY, D = (await import('/src/3d/okretySzkielet/swiatloKadluba.js')).SWIATLO_KADLUBA_DOMYSLNE; window.__sily ??= { ...S };
+      const o = ${JSON.stringify(n)}; h.swiatlo.ustaw({ nastawy: { granicaPoswiaty: 1, poswiata: D.poswiata, klucz: D.klucz, envOdb: D.envOdb, envRozpr: D.envRozpr, sufitPolysku: D.sufitPolysku, sufitKrawedzi: D.sufitKrawedzi, ...o } }); for (const k in S) S[k] = o.ped === 0 ? 0 : window.__sily[k]; await h.runFrames(5); return 1`);
+    const W0 = { dawne: { granicaPoswiaty: 1e4 }, nowe: {} }, W1 = { ...W0, 'dawne-bez-planety': { poswiata: 0 }, 'dawne-bez-slonca': { granicaPoswiaty: 1e4, klucz: 0 }, 'dawne-bez-nieba': { granicaPoswiaty: 1e4, envOdb: 0, envRozpr: 0 }, 'dawne-bez-pedu': { granicaPoswiaty: 1e4, ped: 0 }, 'nowe-przygaszone': { envOdb: .84, sufitPolysku: .143, sufitKrawedzi: .6 } };
+    const seria = async (n, w) => { await js("document.body.classList.add('bez-hud'); h.ustaw({ pauza: true }); await h.runFrames(3); return 1"); for (const k in w) { await ust(w[k]); await zrzut(`${n}-${k}`, { pauza: true }); } await ust({}); };
+    for (const az of [0, 90, 180, 270]) { await js(`h.kamera({ tryb: 'wolna' }); h.kamera({ az: ${az}, kat: 48, zoom: .62, przes: [0, 0, 0] }); await h.runFrames(6); return 1`); await seria('stacja-' + az, W0); }
+    await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await klawisz('KeyW');
+    const od = await js('const U = h.tor.wnetrze().trasa; return U.koniecJazdy(1e12) - U.obwod.koniec');
+    for (const km of String(args.km || '75,105,147,180,225,285,345,400').split(',').map(Number)) { await czekajNa(`t.s > ${od + km * 1000}`, 60, km + ' km'); await seria('km' + km, km === 147 ? W1 : { nowe: {}, 'nowe-przygaszone': W1['nowe-przygaszone'] }); await js('h.ustaw({ pauza: false }); return 1'); }
+    await klawisz('KeyW', 'keyup'); await js("document.body.classList.remove('bez-hud'); return 1");
   }
 
   if (SCENY.includes('priorytet')) {

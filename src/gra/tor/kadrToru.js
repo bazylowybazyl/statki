@@ -3,6 +3,7 @@
 //
 // Ramię pochyla się razem z torem, wziętym w połowie drogi między okiem a okrętem: przy parabolicznej rampie oko leży wtedy
 // dokładnie nad szyną. Na jej końcach ramię wznosiłoby oko ponad skrajnię, więc strop maleje o nadwyżkę.
+import { S_POWROTU, naPowrocie } from '../../game/tor21/trasa21.js';
 import { KADR_OBWODU, prowadzObwod, utworzKadrObwodu } from './kadrObwodu.js';
 
 export const KAMERA_TORU = Object.freeze({
@@ -10,8 +11,10 @@ export const KAMERA_TORU = Object.freeze({
   odkryty: 650, tunel: 575, rampa: 548,  // [m] prześwit nad osią lotu minus zapas: górny brzeg bliskiej płaszczyzny kamery sięga jeszcze 125–160 m wyżej
   przedTunelem: 30000, zapasTunelu: 6000, // [m] przed portalem: skąd kamera schodzi i gdzie już jest nisko
   przedRampa: 9000,                      // [m] przed rampą: skąd schodzi jeszcze trochę
+  podObwodem: 490,                       // [m] powrót z miasta B: żebra obwodu wiszą nad pasem powrotnym 665 m nad osią, a bliska płaszczyzna sięga 160 m nad oko
   poPuszczeniu: 2600,                    // [m] za Koroną: do tego miejsca ramię leży jeszcze nad rampą
   wygasanie: 14000,                      // [m] dalej: na tej drodze niski kadr przechodzi w zwykły kadr kanału (przy 500 m/s 28 s, poniżej 1°/s)
+  zawraca: Object.freeze([8, 40]),       // [°] odchylenie dzioba od toru: od którego i na jakim łuku kadr toru gaśnie
   najdalej: 3249,                        // [m] oko od okrętu przy najdalszym kółku pod dachem
   kadrStartu: 5600,                      // [m] wysokość kadru na starcie (kółko), daje najdalsze oko
   kadrMalego: 4.2, najblizejMalego: 1.3, // [długości okrętu] to samo dla małego okrętu i najbliższe kółko: jacht ma mieć w kadrze tyle, co Atlas
@@ -31,12 +34,16 @@ export const kadrStartuToru = (dl) => Math.min(T0.kadrStartu, dl * T0.kadrMalego
  * puszczeniu (1 → 0, nigdy z powrotem). `okret` { dl, nad } — jego długość i wysokość nad osią toru.
  */
 export function utworzKadrToru(trasa, { dl = 1700, nad = 0 } = {}) {
-  return { trasa, trzyma: false, uchwyt: 1, prowadzi: false, waga: 0, strop: 0, nad, najblizej: Math.min(T0.najblizej, dl * T0.najblizejMalego), s: 0, dl,
+  return { trasa, trzyma: false, uchwyt: 1, prowadzi: false, waga: 0, strop: 0, nad, najblizej: Math.min(T0.najblizej, dl * T0.najblizejMalego), s: 0, dl, wraca: false,
     obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 } };
 }
 
 /** Prześwit nad osią lotu dla oka [m]: na otwartym torze najwyżej, w tunelu niżej, na rampie najniżej, bo ramię patrzy tam pod górę. */
 export function stropToru(trasa, s) {
+  if (naPowrocie(s)) {      // z miasta B: rampa, tunel, na moście jeszcze niżej, bo za nim oko przejeżdża pod obwodem, a dopiero dalej wyżej
+    const w = s - S_POWROTU, dno = trasa.sKorony - trasa.sRampy, P = trasa.powrot;
+    return T0.rampa + (T0.tunel - T0.rampa) * gladko((w - dno - 4000) / T0.przedRampa) + (T0.podObwodem - T0.tunel) * gladko((w - P.wMostu - 8000) / 32000) + (T0.odkryty - T0.podObwodem) * gladko((w - P.wPasa - 18000) / 60000);
+  }
   return T0.odkryty + (T0.tunel - T0.odkryty) * gladko((s - (trasa.sB - T0.przedTunelem)) / (T0.przedTunelem - T0.zapasTunelu))
     + (T0.rampa - T0.tunel) * gladko((s - (trasa.sRampy - T0.przedRampa)) / T0.przedRampa);
 }
@@ -46,8 +53,8 @@ export function stropToru(trasa, s) {
  * jarzma; przez łuk Bramy (prześwit 1600 m) oko przejeżdża już nisko.
  */
 export function niskoNaTorze(trasa, s, uchwyt = 1) {
-  const od = Math.min(trasa.sStart, trasa.sA);
-  return s >= od + T0.wyrzutnia || trasa.sStart >= trasa.sA ? 1 : T0.udzialUchwytow * gladko(uchwyt) + (1 - T0.udzialUchwytow) * gladko((s - od - 60) / (T0.wyrzutnia - 60));
+  const wraca = naPowrocie(s), od = wraca ? S_POWROTU : Math.min(trasa.sStart, trasa.sA);
+  return s >= od + T0.wyrzutnia || !wraca && trasa.sStart >= trasa.sA ? 1 : T0.udzialUchwytow * gladko(uchwyt) + (1 - T0.udzialUchwytow) * gladko((s - od - 60) / (T0.wyrzutnia - 60));
 }
 
 /** Wysokość oka nad osią lotu w jego własnym miejscu, prostopadle do osi. `d` — ramię, `strop` — nastawa rigu, `pochyl` [rad]. */
@@ -66,17 +73,20 @@ export function prowadzTor(r, x, y, z, kurs = 0) {
   const K = r.tor, T = K.trasa, o = T.o, dx = x - r.u.srodekRingu.x, dy = y - r.u.srodekRingu.y;
   // odległość oka z poprzedniej klatki; przed pierwszą — najdalsza
   const d = r.logH ? Math.exp(r.logH) / T0.skala : T0.najdalej;
-  if (prowadzObwod(K, r, dx, dy, z, d, T0.odkryty)) {
+  if (prowadzObwod(K, r, dx, dy, z, d, naPowrocie(K.droga) ? stropToru(T, K.droga) : T0.odkryty)) {
     K.waga = 1; K.prowadzi = true; K.kadr.czynny = false; r.najblizej = K.najblizej;
     if (K.ped) kadrPedu(K, K.ped.kadr, 0, d, K.obwod);
     return true;
   }
   let s = (o.kat - Math.atan2(dy, dx)) * o.r;
   s += o.obwod * Math.round((T.sKorony - s) / o.obwod);
+  // powrót z miasta B: droga rośnie od Korony w stronę rampy, więc oko stoi po drugiej stronie okrętu; puszczony na stacji okręt od razu ma zwykły kadr kanału
+  const wraca = K.trzyma && naPowrocie(K.droga); if (wraca) s = S_POWROTU + T.sKorony - s; else if (K.wraca && !K.trzyma && !K.obwod.poObwodzie) K.waga = 0; K.wraca = wraca;
   if (K.trzyma) { K.waga = 1; K.obwod.poObwodzie = false; } else if (K.obwod.poObwodzie) return wlotDoMiasta(K, r, s, z, kurs);
   else if (K.waga) {
-    const bok = Math.abs(Math.sqrt(dx * dx + dy * dy) - o.r);
-    K.waga = s < T.sKorony - 1500 ? 0 : Math.min(K.waga, 1 - gladko((s - T.sKorony - T0.poPuszczeniu) / T0.wygasanie), 1 - gladko((bok - 900) / 1100), 1 - gladko((Math.abs(z) - 600) / 400));
+    // okręt, który zawraca (np. do stacji przy Koronie), od razu wraca do zwykłego kadru kanału: kadr toru patrzy zawsze w stronę jazdy do miasta
+    const bok = Math.abs(Math.sqrt(dx * dx + dy * dy) - o.r), q = kurs - (o.kat - s / o.r - Math.PI / 2), skret = Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) / DEG;
+    K.waga = s < T.sKorony - 1500 ? 0 : Math.min(K.waga, 1 - gladko((skret - T0.zawraca[0]) / T0.zawraca[1]), 1 - gladko((s - T.sKorony - T0.poPuszczeniu) / T0.wygasanie), 1 - gladko((bok - 900) / 1100), 1 - gladko((Math.abs(z) - 600) / 400));
   }
   K.prowadzi = K.waga === 1; K.kadr.czynny = false;
   r.najblizej = T0.najblizej + (K.najblizej - T0.najblizej) * K.waga;
@@ -93,8 +103,8 @@ export function prowadzTor(r, x, y, z, kurs = 0) {
   r.skret = r.sciana = 0;
   r.strop = K.strop = strop;
   r.pochyl = kat / DEG;
-  r.kierunek = o.kat - (s - d / 2) / o.r - Math.PI;
-  if (K.ped) kadrPedu(K, K.ped.kadr, o.kat - s / o.r, d);
+  r.kierunek = o.kat - T.sRingu(s - d / 2) / o.r - (wraca ? 0 : Math.PI);
+  if (K.ped) kadrPedu(K, K.ped.kadr, o.kat - T.sRingu(s) / o.r + (wraca ? Math.PI : 0), d);
   return true;
 }
 

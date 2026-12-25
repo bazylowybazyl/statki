@@ -26,6 +26,13 @@ def odprawy(b, detal=2):
     b.p.pop(); b.n.pop(); b.m.pop(); b.wstaw(q, [(0, 0, 0, PI)])
     b.profil([(G0 - 8, ZB), (G0 - 8, z1), (G1 + 8, z1), (G1 + 8, z1 + 6), (G0 - 8, z1 + 6)][1:], -P2, P2, KAMIEN_J, czapki=False); b.profil([(G0 - 8, z1 + 6.1), (G1 + 8, z1 + 6.1)], -P2, P2, POSADZKA, zamkniety=False)
     b.profil([(G0 - 8, -700), (G0 - 8, z1)], -P2, P2, KAMIEN, zamkniety=False); b.profil([(G0 - 8.2, -640), (G0 - 8.2, -630)], -P2, P2, CIEPLE, zamkniety=False); b.profil([(G0 - 8.4, z1 - 8), (G0 - 8.4, z1 - 5)], -P2, P2, LAMPA, zamkniety=False)
+    # fryz nad arkadami: granatowe pole z mosiężnymi żebrami między dwiema liniami światła, pilastry schodzące między łuki
+    P = lambda pkt, m: b.profil(pkt[::-1], -P2, P2, m, zamkniety=False)
+    P([(G1 + 3, -586), (G1 + 3, -516)], GRANAT)
+    for z, h in ((-592, 6), (-516, 7)): P([(G1, z), (G1 + 6, z), (G1 + 6, z + h), (G1, z + h)], KAMIEN_J); P([(G1 + 6.2, z + h * .35), (G1 + 6.2, z + h * .35 + 1.6)], LAMPA)
+    if detal:
+        x = -P2 + (np.arange(64 if detal > 1 else 16) + .5) * L / (64 if detal > 1 else 16); b.skrzynie(np.column_stack([x, 0 * x + G1 + 4, 0 * x - 586]), (2.4 if detal > 1 else 5, 3.0, 70), MOSIADZ, 'z- z+')
+        for x in -P2 + np.arange(1, n) * a: b.pudlo(x - 9, x + 9, G1, G1 + 7, ZB, -592, KAMIEN_J, 'z- z+ g-'); b.pudlo(x - 1.1, x + 1.1, G1 + 7, G1 + 7.6, ZB + 30, -620, LAMPA, 'z- z+ g-')
     if detal: b.wstaw(latarnia(18, 3), [(x + a / 2, (G0 + G1) / 2, z1 + 6) for x in xs])
 
 
@@ -50,10 +57,10 @@ def pirs(b, x, detal=2):
 
 def plac(b, detal=2):
     """Płyta postojowa między budynkiem odpraw a drogą portową: pola pod statkami, droga wózków, szpaler drzew przed arkadą, pawilony bagażu."""
-    z = ZB + .6; g0, g1 = G1, 3500.0; p = lambda a, c, e, f, h, m: b.kw([[(a, e, z + h), (c, e, z + h), (c, f, z + h), (a, f, z + h)]], m); nx = 8; wx = L / nx; G = np.linspace(2668, g1, 8)
+    z = ZB + .6; g0, g1 = G1, 3500.0; p = lambda a, c, e, f, h, m: b.kw([[(a, e, z + h), (c, e, z + h), (c, f, z + h), (a, f, z + h)]], m); nx = 16 if detal > 1 else 8; wx = L / nx; G = np.linspace(2668, g1, 2 * nx - nx // 8 - 1)
     p(-P2, P2, g0, 2606, 0, PLAC_J); p(-P2, P2, 2606, 2668, 0, GRAFIT); p(-P2, P2, 2668, g1, 0, GRAFIT if detal else PLAC)
     for i in range(nx if detal else 0):
-        for j in range(7): p(-P2 + i * wx + 1.2, -P2 + (i + 1) * wx - 1.2, G[j] + 1.2, G[j + 1] - 1.2, .3, PLAC_J if (i + j) % 2 else PLAC)
+        for j in range(len(G) - 1): p(-P2 + i * wx + .7, -P2 + (i + 1) * wx - .7, G[j] + .7, G[j + 1] - .7, .3, PLAC_J if (i * 5 + j * 3 + (i * j) % 4) % 7 < 3 else PLAC)
     if not detal: return
     for g in (2607.5, 2665.5): p(-P2, P2, g, g + 1.1, .3, CYJAN)
     for i in range(24): u = -P2 + (i + .5) * L / 24; p(u - 11, u + 11, 2636, 2637.6, .3, KAMIEN_J)
@@ -64,6 +71,7 @@ def plac(b, detal=2):
             d = c - a; w = A(-d[1], d[0], 0) / max(np.linalg.norm(d), 1e-6) * 1.6; b.kw([[a - w, c - w, c + w, a + w]], LAMPA)
         if abs(x) < 1:
             for k in range(6): p(x - 1.6, x + 1.6, 2790 + k * 100, 2840 + k * 100, .6, KAMIEN_J)
+            for s in (-1, 1): p(x + s * 14 - .5, x + s * 14 + .5, 2700, 3460, .6, CYJAN); [p(x + s * 14 - 5, x + s * 14 + 5, 2820 + k * 130, 2824 + k * 130, .65, MOSIADZ) for k in range(5)]
     if detal < 2: return
     a = L / 8
     for i in range(8):                                                          # drzewa w kwaterach między łukami

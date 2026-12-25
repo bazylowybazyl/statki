@@ -3,7 +3,8 @@
 //
 // Platformy ze statkami nadjeżdżają kanałem miasta A nisko nad dnem, wchodzą na dziób szyny i ustawiają się jedna za drugą przed Bramą.
 // Pierwsza rusza co `odstep` sekund tym samym ruchem co platforma gracza (`trasa.krok`), reszta podjeżdża. Pusta platforma gracza jest
-// zwykłym wpisem tej samej listy, tylko jej miejsce jest stałe (`sStart`), bo tam schodzi okręt.
+// zwykłym wpisem tej samej listy, tylko jej miejsce jest stałe (`sStart`), bo tam schodzi okręt. Druga stacja, przy Koronie miasta B (`stacjeToru.js`),
+// ma własną listę: platformy wjeżdżają tam szyną spod dna kanału i ustawiają się na zboczu rampy.
 //
 // Wpis: { nr, rodzaj, pol, s, y, v, faza: 'dojazd' | 'jedzie', ustepuje: 0 | ±1, gracza, pusta, cel }. `s` — droga [m], `y` — od osi pasa.
 import { resolveStanding } from '../../data/factions.js';
@@ -27,7 +28,8 @@ export const KOLEJKA_TORU = Object.freeze({
   vDojazd: 900, vSzyna: 460, a: 240,       // [m/s, m/s²]
   bok: 770, vBok: 170, aBok: 90,           // ustępowanie: platforma schodzi z szyny w bok i czeka obok
   znika: 150000,          // [m] za Bramą statek z kolejki przestaje istnieć
-  zasieg: 120000          // [m] dalej od wyrzutni kolejki nie ma
+  zasieg: 120000,         // [m] dalej od wyrzutni kolejki nie ma
+  zPustej: 45000          // [m] przy stacji B, gdy gracz jest już tak blisko, kolejka zbiera się od zera
 });
 
 /**
@@ -59,13 +61,14 @@ export function dojedz(o, x, v, cel, vMaks, a, dt, blisko = .02) {
 
 /**
  * Kolejka przy wyrzutni trasy `T`. `pol` — połowa platformy gracza, `pod` — jej wysokość względem osi toru, `podMala` — to samo dla
- * platform zwykłych statków [m]. `ziarno` ustala kolejność statków.
+ * platform zwykłych statków [m]. `ziarno` ustala kolejność statków. `wjazd` { od, dziob, poczekalnia } [m drogi] — stacja, do której platformy jadą całą
+ * drogę po szynie (`T.szyna`); bez niego to wyrzutnia miasta A.
  *
  * Kto stoi przed kim, mówi miejsce na torze (`uszereguj`), a nie kolejność dopisania. Dwie zasady pilnują, żeby ruch nigdy nie stanął: kto raz
  * dostał wjazd na szynę, nie traci go, a kto wraca z boku, zajmuje na liście miejsce tam, gdzie naprawdę stoi.
  */
-export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 1 } = {}) {
-  const Q = KOLEJKA_TORU, K = T.o.krok, slot = T.sStart, granicaSzyny = T.sA - Q.czolo, sWejscia = Q.wejscie * K, tyl = slot + pol + Q.luz, lista = [], w = { z: 0, kat: 0 };
+export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 1, wjazd = null } = {}) {
+  const Q = KOLEJKA_TORU, K = T.o.krok, slot = T.sStart, granicaSzyny = T.sA - Q.czolo, sWejscia = wjazd ? wjazd.od : Q.wejscie * K, sDziobu = wjazd ? wjazd.dziob : Q.dziobSzyny * K, sPoczekalni = wjazd ? wjazd.poczekalnia : Q.poczekalnia * K, tyl = slot + pol + Q.luz, lista = [], w = { z: 0, kat: 0 };
   let nr = ziarno, czas = 0, ostatni = -1e3, dodaj = 0, czynna = false, czekajaZaGraczem = false;
 
   const wpis = (rodzaj, s) => ({ nr: nr++, rodzaj, pol: rodzaj ? POL_STATKU[rodzaj] : pol, s, y: 0, v: 0, vy: 0, faza: 'dojazd', ustepuje: 0, gracza: !rodzaj, pusta: false, za: false, naSzyne: false, czekaNaWjazd: false, cel: s });
@@ -76,7 +79,8 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
 
   /** Wysokość osi toru pod platformą o połowie długości `p` [m]: szyna, a przed nią dojazd nad dnem kanału. */
   function os(s, p) {
-    const koniec = Q.dziobSzyny * K - p - 20;
+    if (wjazd) return T.szyna(s, w).z;
+    const koniec = sDziobu - p - 20;
     if (s >= koniec) return T.os(s, w).z;
     const g = gladko((s - koniec + Q.wspinanie) / Q.wspinanie);
     return s < sWejscia + Q.wynurzenie ? Q.spod + (Q.nisko - Q.spod) * gladko((s - sWejscia) / Q.wynurzenie) : Q.nisko * (1 - g);
@@ -95,7 +99,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
 
   /** Miejsca od Bramy do tyłu. `g` — dotąd sięga wolna szyna, `p` — wolna poczekalnia przed jej dziobem. */
   function ustawCele(przeszkoda) {
-    let g = Math.min(granicaSzyny, przeszkoda - Q.luz), p = Q.poczekalnia * K;
+    let g = Math.min(granicaSzyny, przeszkoda - Q.luz), p = sPoczekalni;
     for (const e of lista) {
       if (!czeka(e) || e.ustepuje) continue;
       if (g === -Infinity) e.naSzyne = false;      // przed nim ktoś jeszcze czeka na wjazd
@@ -117,11 +121,22 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     for (const b of [chce, -chce]) if (!lista.some((q) => q !== e && czeka(q) && stanie(q) > s0 - q.pol - e.pol - Q.luz && q.s < s1 + q.pol + e.pol + Q.luz && (q.ustepuje || (Math.abs(q.y) > 100 ? Math.sign(q.y) : 0)) === b)) return b;
     return 0;
   }
+  /** Za ile sekund droga będzie wolna, gdy przed graczem stoi `ile` statków. */
+  function czasDo(ile) {
+    let t = ostatni - czas, n = 0;      // chwila poprzedniego startu względem teraz
+    const start = (s) => { t = Math.max(t + Q.odstep, granicaSzyny - 300 - s > 2 ? (granicaSzyny - 300 - s) / 640 + 2.5 : 0); n++; };
+    for (const e of lista) if (n < ile && przedGraczem(e)) start(e.s);
+    for (let i = 0; n < ile; i++) start(sWejscia - i * 700);
+    return Math.max(0, t + Q.rozjazd);
+  }
+  /** Ilu statków brakuje przed graczem z prawem `P`, gdy `n` już tam stoi. Na stacji B jadą one spod dna aż pod wierzchołek, więc nadjedzie tylko tylu, żeby czekanie nie przekroczyło minuty. */
+  function brakuje(P, n) { let m = Math.max(0, P.przed - n); if (wjazd) while (m > 0 && czasDo(n + m) > PRAWO_PRZEJAZDU.najdluzej) m--; return m; }
   const stoi = (e) => Math.abs(e.s - e.cel) < 2 && Math.abs(e.v) < 3 && Math.abs(e.y) < 1;
 
-  function wypelnij() {
+  /** Czekające statki od razu na miejscach. `pusto` — gracz jest już tak blisko, że wyskoczyłyby mu przed dziobem: wtedy dopiero nadjadą. */
+  function wypelnij(pusto = false) {
     lista.length = 0; dodaj = 0; ostatni = czas - Q.odstep + 2.5;
-    for (let i = 0; i < Q.stale; i++) lista.push(wpis(nastepny(), -i));
+    for (let i = 0; i < (pusto ? 0 : Q.stale); i++) lista.push(wpis(nastepny(), -i));
     ustawCele(Infinity);
     for (const e of lista) e.s = e.cel;
   }
@@ -132,7 +147,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
   const przede = () => lista.reduce((n, e) => n + (przedGraczem(e) ? 1 : 0), 0);
 
   /** Okręt wojskowy, który już wjechał na szynę, nikomu nie ustępuje. */
-  const nieUstapi = (e) => STATKI_WOJSKOWE.includes(e.rodzaj) && e.naSzyne && e.s > Q.dziobSzyny * K;
+  const nieUstapi = (e) => STATKI_WOJSKOWE.includes(e.rodzaj) && e.naSzyne && e.s > sDziobu;
   /** Ustępowanie: przed graczem zostaje `ile` pierwszych, reszta schodzi na bok. Zwraca, ilu zostało. */
   function przepusc(ile) {
     let n = 0, strona = 1;
@@ -156,14 +171,14 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
 
     /** Zamówienie platformy z prawem przejazdu `P` (`prawoPrzejazdu`). Pusta platforma, która nie minęła jeszcze miejsca gracza, wraca do służby. */
     zamow(P) {
-      if (!czynna) { czynna = true; wypelnij(); }
+      if (!czynna) { czynna = true; wypelnij(!!wjazd); }
       czekajaZaGraczem = false;
       let e = lista.find((q) => q.pusta && czeka(q) && q.s < slot + 40);
       if (e) { e.pusta = false; e.gracza = true; for (const q of lista) q.za = czeka(q) && q !== e && q.s < e.s; }
       else { e = wpis(null, sWejscia); e.czekaNaWjazd = true; }
       uszereguj();
       const n = przepusc(P.przed);
-      dodaj = e.czekaNaWjazd ? Math.max(0, P.przed - n) : 0;
+      dodaj = e.czekaNaWjazd ? brakuje(P, n) : 0;
       if (e.czekaNaWjazd) lista.push(e);
       uszereguj();
       return e;
@@ -183,12 +198,13 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
 
     /**
      * Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `tylGracza` — tył jego platformy jadącej torem [m drogi], gdy jest tak blisko, że
-     * nikt nie może za nią ruszyć (w innym razie Infinity), `wSkrajni` — okręt gracza wisi nad szyną przed pierwszą platformą: rusza dopiero, gdy odleci.
+     * nikt nie może za nią ruszyć (w innym razie Infinity). `zajety` — szyną przy stacji jedzie coś innego (gracz do miasta B, pusta platforma): kolejki nie ma.
+     * `wSkrajni` — okręt gracza zagradza szynę przed pierwszą platformą: rusza dopiero, gdy odleci.
      */
-    krok(dt, odGracza, tylGracza = Infinity, wSkrajni = false) {
+    krok(dt, odGracza, tylGracza = Infinity, zajety = false, wSkrajni = false) {
       czas += dt;
-      const blisko = odGracza < Q.zasieg || !!gracza();
-      if (blisko !== czynna) { czynna = blisko; if (blisko) wypelnij(); else { lista.length = 0; dodaj = 0; } }
+      const blisko = !zajety && (odGracza < Q.zasieg || !!gracza());
+      if (blisko !== czynna) { czynna = blisko; if (blisko) wypelnij(!!wjazd && odGracza < Q.zPustej); else { lista.length = 0; dodaj = 0; } }
       if (!czynna) return;
       if (czekajaZaGraczem && tylGracza > T.sA) { czekajaZaGraczem = false; wroccie(); }
       // kogo platforma gracza minęła, gdy stał z boku, ten jest już za nią
@@ -213,30 +229,24 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
           if (q.s > e.s || q.s === e.s && j < i) przod = Math.min(przod, q.s - d); else if (cel < e.s) cel = Math.max(cel, Math.min(e.s, q.s + d));
         }
         if (e.czekaNaWjazd) { if (dodaj > 0 || przod < e.s) continue; e.czekaNaWjazd = false; }
-        const vM = e.s < Q.dziobSzyny * K - 3500 ? Q.vDojazd : Q.vSzyna + (Q.vDojazd - Q.vSzyna) * Math.max(0, Math.min(1, (Q.dziobSzyny * K - 1200 - e.s) / 2300));
+        const vM = e.s < sDziobu - 3500 ? Q.vDojazd : Q.vSzyna + (Q.vDojazd - Q.vSzyna) * Math.max(0, Math.min(1, (sDziobu - 1200 - e.s) / 2300));
         dojedz(e, 's', 'v', Math.max(Math.min(cel, przod), e.s - 130), vM, Q.a, dt);
       }
       // start pierwszego
       const p = lista.find((e) => czeka(e) && !e.ustepuje);
-      if (p && !wSkrajni && tylGracza === Infinity && !p.gracza && p.naSzyne && p.s > Q.dziobSzyny * K && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; }
+      if (p && !wSkrajni && tylGracza === Infinity && !p.gracza && p.naSzyne && p.s > sDziobu && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; }
       // nowe statki: brakujące przed graczem, poza tym zwykły ruch, gdy gracz niczego nie zamówił
       const za = lista.reduce((m, e) => (czeka(e) && !e.gracza && Math.abs(e.y) < 560 ? Math.min(m, e.s - e.pol) : m), Infinity);
       if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || !gracza() && czekaja < Q.stale)) { lista.push(wpis(nastepny(), sWejscia)); if (dodaj > 0) dodaj--; }
     },
 
     /** Za ile sekund droga będzie wolna, gdy przed graczem stoi `ile` statków (bez argumentu — z obecnego stanu). */
-    czasDoWolnej(ile = przede() + dodaj) {
-      let t = ostatni - czas, n = 0;      // chwila poprzedniego startu względem teraz
-      const start = (s) => { t = Math.max(t + Q.odstep, granicaSzyny - 300 - s > 2 ? (granicaSzyny - 300 - s) / 640 + 2.5 : 0); n++; };
-      for (const e of lista) if (n < ile && przedGraczem(e)) start(e.s);
-      for (let i = 0; n < ile; i++) start(sWejscia - i * 700);
-      return Math.max(0, t + Q.rozjazd);
-    },
+    czasDoWolnej: (ile = przede() + dodaj) => czasDo(ile),
     /** Ilu statkom ustąpi zamawiający z prawem `P`: wojskowe na szynie stoją zawsze. */
     zapowiedz(P) {
-      if (!czynna || !P.wolno) return P.przed;
+      if (!P.wolno || !czynna && !wjazd) return P.przed;
       let n = 0, w0 = 0; for (const e of lista) if (czeka(e) && !e.gracza) { if (n < P.przed) n++; else if (nieUstapi(e)) w0++; }
-      return P.przed + w0;
+      return n + brakuje(P, n) + w0;
     },
     /** Miejsce gracza: ilu przed nim (z tymi, którzy dopiero nadjadą). */
     miejsce: () => przede() + dodaj

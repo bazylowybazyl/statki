@@ -78,10 +78,13 @@ test('wielki frachtowiec na pochylni jest częścią ringu: okręt się odbija, 
 
 test('platforma toru ze statkiem: okręt się od niej odbija, a ona jedzie dalej; rozpędzona za Bramą nie liczy styku', BEZ, async () => {
   const w = await scena('atlas', { ustepuja: true }), e = { rodzaj: 'jacht', pol: 282, s: K + 1400, y: 0, v: 0, vy: 0, gracza: false };
-  w.sc.tor = null; const kol = { czynna: true, lista: [e], poza: (q, wy) => { wy.z = -199; wy.kat = 0; return wy; } }; Object.defineProperty(w.sc, 'tor', { get: () => null, set() {}, configurable: true });
-  const krok = w.ruch.krok.bind(w.ruch); w.ruch.krok = (sc, d) => krok(new Proxy(sc, { get: (t, p) => (p === 'tor' ? { kol } : t[p]) }), d);
+  w.sc.tor = null; const kol = { czynna: true, lista: [e], poza: (q, wy) => { wy.z = -199; wy.kat = 0; return wy; } }, st = { kol, zwrot: 1, naRing: (s) => s }; Object.defineProperty(w.sc, 'tor', { get: () => null, set() {}, configurable: true });
+  const krok = w.ruch.krok.bind(w.ruch); w.ruch.krok = (sc, d) => krok(new Proxy(sc, { get: (t, p) => (p === 'tor' ? { st } : t[p]) }), d);
   w.postaw(K, 0, -150, 0, [90, 0, 0]); w.kroki(240); assert.ok(w.ruch.licz.styki > 0 && w.zd.some((z) => z.typ === -1 && z.rodzaj === 'styk')); assert.equal(e.s, K + 1400);
   const b = w.ruch.licz.styki; e.v = RUCH_RINGU.platforma.znika + 1; w.postaw(K + 1200, 0, -150, 0); w.kroki(5); assert.equal(w.ruch.licz.styki, b);
+  // stacja w mieście B: ta sama platforma liczona w drodze jazdy w drugą stronę stoi w tym samym miejscu ringu, a jadąca ma prędkość w stronę malejącej drogi
+  const S0 = 2e8; Object.assign(st, { zwrot: -1, naRing: (s) => K + S0 - s }); Object.assign(e, { s: S0 - 1400, v: 0 }); w.postaw(K, 0, -150, 0, [90, 0, 0]); w.kroki(240); assert.ok(w.ruch.licz.styki > b);
+  const A = w.ruch._s, pred = [1, -1].map((zwrot) => { Object.assign(st, { zwrot, naRing: (s) => (zwrot > 0 ? s : K + S0 - s) }); Object.assign(e, { s: zwrot > 0 ? K : S0, v: 60 }); w.postaw(K, 0, -40, 0); w.kroki(1); const k = punktOrbity21(SF, o, K).kurs, c = Math.cos(k), n = Math.sin(k); return [A.x, A.y, A.dx * c + A.dy * n, A.vx * c + A.vy * n].map((q) => +q.toFixed(3)); }); assert.deepEqual(pred, [[...pred[0].slice(0, 2), 1, 60], [...pred[0].slice(0, 2), -1, -60]]);
 });
 
 test('rozkaz i migawka: same liczby, lustro dostaje poprawki i każde zdarzenie raz, reset i odlot z ringu czyszczą', BEZ, async () => {

@@ -101,16 +101,16 @@ const torem = async (k, wybor, po = 15 * 60) => {
   try { while (sc.tor.trzyma && n++ < 200 * 60) { sc.krok(); U.krok(); } } finally { tor.iglica = opusc; }
   assert.ok(!sc.tor.trzyma, 'dojechał'); assert.equal(U.w.length, 0, 'na platformie ściany nie działają'); assert.ok(caly(sc.gracz)); kroki(sc, po, {}, U.krok); assert.equal(U.w.length, 0, 'puszczony okręt nie zaczyna w ścianie'); assert.ok(caly(sc.gracz)); return { sc, w, T, iglica, U };
 };
-test('tor: zjazd do miasta B opuszcza iglicę w polu, a okręt schodzi z platformy w kanale bez dotknięcia ściany', BEZ, async () => {
-  const { sc, w, iglica, U } = await torem('atlas', 'zjazd'); assert.equal(iglica, 101, 'iglica opuszczona raz i podniesiona raz'); kroki(sc, 15 * 60, { naprzod: true }, U.krok); assert.equal(U.w.length, 0); assert.ok(wRingu(w, sc.gracz.model.bodies[0].pos).luk > sc.tor.T.sKorony + 5000);
+test('tor: w drodze do miasta B iglica w polu leży, a okręt schodzi z platformy w kanale bez dotknięcia ściany', BEZ, async () => {
+  const { sc, w, iglica, U } = await torem('atlas', 'zjazd'); assert.equal(iglica, 0, 'iglica cały czas leży'); kroki(sc, 15 * 60, { naprzod: true }, U.krok); assert.equal(U.w.length, 0); assert.ok(wRingu(w, sc.gracz.model.bodies[0].pos).luk > sc.tor.T.sKorony + 5000);
 });
 test('tor: po obwodzie okręt sam schodzi na oś kanału i mija Bramę miasta A z ciągiem i bez, a ster pilota od razu to przerywa', BEZ, async () => {
-  const { sc, w, U, iglica } = await torem('atlas', 'prosto'); assert.equal(iglica, 0); const poz = () => wRingu(w, sc.gracz.model.bodies[0].pos); kroki(sc, 45 * 60, {}, U.krok); assert.ok(Math.abs(poz().bok) < 250 && poz().luk < 302700, `bez sterów: ${JSON.stringify(poz())}`); assert.equal(U.w.length, 0); assert.ok(caly(sc.gracz)); assert.equal(sc.tor.naOs, false);
+  const { sc, w, U, iglica } = await torem('atlas', 'prosto'); assert.equal(iglica, 101, 'iglica podniesiona raz i opuszczona raz'); const poz = () => wRingu(w, sc.gracz.model.bodies[0].pos); kroki(sc, 45 * 60, {}, U.krok); assert.ok(Math.abs(poz().bok) < 250 && poz().luk < 302700, `bez sterów: ${JSON.stringify(poz())}`); assert.equal(U.w.length, 0); assert.ok(caly(sc.gracz)); assert.equal(sc.tor.naOs, false);
   const B = await torem('atlas', 'prosto', 60); assert.ok(B.sc.tor.naOs); kroki(B.sc, 1, { bokL: true }); assert.equal(B.sc.tor.naOs, false); kroki(B.sc, 300); assert.ok(wRingu(w, B.sc.gracz.model.bodies[0].pos).bok < -1000, 'bez zsuwania zostaje na swoim pasie');
 });
 test('tor: statki z kolejki nie ruszają, gdy okręt gracza wisi przed wyrzutnią, a potem jadą dalej', () => {
   const T = utworzTrase21(ring('Ziemia', { przerwa: true }).o, { rozjazdy: true }), K = utworzKolejke(T), jada = () => K.lista.filter((e) => e.faza === 'jedzie').length; for (let i = 0; i < 120; i++) K.krok(1 / 60, 5000); const start = jada();
-  for (let i = 0; i < 40 * 60; i++) K.krok(1 / 60, 5000, Infinity, true); assert.ok(jada() <= start, `ruszyło ${jada() - start}`); for (let i = 0; i < 20 * 60; i++) K.krok(1 / 60, 5000); assert.ok(jada() > 0, 'po odlocie ruch wraca');
+  for (let i = 0; i < 40 * 60; i++) K.krok(1 / 60, 5000, Infinity, false, true); assert.ok(jada() <= start, `ruszyło ${jada() - start}`); for (let i = 0; i < 20 * 60; i++) K.krok(1 / 60, 5000); assert.ok(jada() > 0, 'po odlocie ruch wraca');
 });
 test('tor: jacht i Aquila po obwodzie i ze zjazdu do miasta B', DLUGIE, async () => { for (const k of ['jacht-tn', 'supercapital-tn']) { await torem(k, 'zjazd'); const { sc, U } = await torem(k, 'prosto'); kroki(sc, 20 * 60, { naprzod: true }, U.krok); assert.equal(U.w.length, 0, k); assert.ok(caly(sc.gracz)); } });
 

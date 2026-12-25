@@ -154,7 +154,7 @@ export class RuchRinguSceny {
     }
     let k = this._przeszkoda(g, 0); for (let j = 0; j < ile; j++) k = this._przeszkoda(kol[j], k);
     U.stan.ile = Math.min(k, USTEPUJE); U.stan.wszystkie = k; this._okrety.length = k; W[0] = sc.czas + DT; W[1] = s; W[2] = bok; W[3] = p.z;
-    const n = U.krok(DT), tor = sc.tor?.kol?.czynna ? sc.tor.kol : null;
+    const n = U.krok(DT), tor = sc.tor?.st?.kol.czynna ? sc.tor.st : null;
     // okręt, który wychodzi z bryły ringu (`ring/stan.js`), nie zderza się z niczym
     for (let j = 0; j < k; j++) { const ok = this._okrety[j]; if (ok === duch || (sc.ring && ok.ring?.wychodzi)) continue; if (n) this._zderzenia(sc, ok, j, n); if (tor) this._platformy(sc, ok, j, tor); }
   }
@@ -183,15 +183,15 @@ export class RuchRinguSceny {
     }
   }
 
-  /** Platformy kolejki przy wyrzutni toru: statek na siodle jako walec, prędkość i miejsce z rdzenia toru. */
-  _platformy(sc, ok, k, kol) {
-    const P = this.U.P, q = k * POLA_PRZESZKODY, o = this.orbita, S = this._s, H = RUCH_RINGU.platforma, b = ok.model.bodies[0]; if (b.dead) return;
+  /** Platformy kolejki przy stacji toru `st` (`naped/stacjeToru.js`): statek na siodle jako walec, prędkość i miejsce z rdzenia toru, w drodze jazdy z tej stacji. */
+  _platformy(sc, ok, k, st) {
+    const P = this.U.P, q = k * POLA_PRZESZKODY, o = this.orbita, S = this._s, H = RUCH_RINGU.platforma, b = ok.model.bodies[0], kol = st.kol, zw = st.zwrot; if (b.dead) return;
     for (let i = 0; i < kol.lista.length; i++) {
       const e = kol.lista[i]; if (e.gracza || Math.abs(e.v) > H.znika) continue;
-      let ds = e.s - P[q]; ds -= o.obwod * Math.round(ds / o.obwod); const zas = P[q + 5] + P[q + 6]; if (Math.abs(ds) > zas + e.pol + 60 || Math.abs(e.y - P[q + 1]) > zas + 200) continue;
+      const luk = st.naRing(e.s); let ds = luk - P[q]; ds -= o.obwod * Math.round(ds / o.obwod); const zas = P[q + 5] + P[q + 6]; if (Math.abs(ds) > zas + e.pol + 60 || Math.abs(e.y - P[q + 1]) > zas + 200) continue;
       const B = e.rodzaj ? H : H.pusta, w = kol.poza(e, this._wy), z = w.z + B.nad; if (Math.abs(z - P[q + 2]) > P[q + 7] + B.r + 60) continue;
-      const a = o.kat - e.s / o.r, d = o.r + e.y, c = Math.cos(a), s = Math.sin(a); S.i = PLATFORMA; S.x = this.srodek.x + d * c; S.y = this.srodek.y + d * s; S.z = z; S.kurs = a - Math.PI / 2; S.dx = s; S.dy = -c;
-      S.vx = e.v * s + e.vy * c; S.vy = -e.v * c + e.vy * s; S.vz = e.v * Math.tan(w.kat);
+      const a = o.kat - luk / o.r, d = o.r + e.y, c = Math.cos(a), s = Math.sin(a); S.i = PLATFORMA; S.x = this.srodek.x + d * c; S.y = this.srodek.y + d * s; S.z = z; S.kurs = a - zw * Math.PI / 2; S.dx = zw * s; S.dy = -zw * c;
+      S.vx = zw * e.v * s + e.vy * c; S.vy = -zw * e.v * c + e.vy * s; S.vz = e.v * Math.tan(w.kat);
       const p = this._p; p.r = B.r; p.L = Math.max(0, e.pol - p.r); p.ile = Math.max(1, Math.ceil(2 * p.L / (1.4 * p.r)) + 1);
       this._duzy(sc, ok, b, PLATFORMA, p, true);
     }
