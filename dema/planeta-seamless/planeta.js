@@ -31,12 +31,14 @@ import { przelot, PELNY_PRZELOT } from './przelot.js';
 import { kadrNieba, nieboGry } from './nieboGry.js';
 import { wycinkiGruntu, wycinkiLotu } from './wycinek.js';
 import { chmuryLotu, JASNY_OBLOK, PROG_KRYCIA } from './chmuryLotu.js';
+import { pogodaPlanety, POGODY } from '../../src/3d/planetaReguly/pogoda.js';
 import { chmury3D, cienChmur, lokalneChmury, mapaPogody, POGODA, przeswity, ustawFazeChmur, ustawPowloke } from './chmury.js';
 import { AMPLITUDY, BRZEG, DOLINA, LINIA_BRZEGU, N, OSIE, SKALE, TAU, UDZIAL_DETALU, fract as ulamek, pierscienie, zasieg } from './pole.js';
 
 import { BIAS, BRZEG_JEZIOR, DNO_POMIARU, RAZY, SPADEK_JEZIOR } from '../../src/game/planeta21/rzezbaPomiaru.js';
 import { GORY } from '../../src/game/planeta21/goryPomiaru.js';
 import { If, Loop, dFdx, dFdy } from 'three/tsl';
+import * as TSL from 'three/tsl';
 import { GRAN, KATY, PASY, PROBEK_MIN, PROBEK_PELNA, PASMO, OKRES, WZMOCNIENIE,
   kierunek, GRANIE, SZCZYT, LUK, PION, WYDMY, ZMARSZCZKI, WAGI_EROZJI, ZEBRA, fazaWiatru, PAK, BRYLA, ZASPA, ZBOCZE } from './pole.js';
 
@@ -83,7 +85,8 @@ function tekstury(p, globus = null) {
   function zwolnij() { for (const t of zPola) { t.dispose(); t.image.data = null; } }
   if (p.mapa) wczytaj();
   const chmury = szumChmur();
-  return { gory: p.gory?.karta ?? null, zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
+  return { gory: p.gory?.karta ?? null, zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R }
+    : POGODY[p.profil?.chmuryGlobu?.pogoda] ? { masa: pogodaPlanety(TSL, q => texture3D(chmury, q, float(0)), POGODY[p.profil.chmuryGlobu.pogoda]), obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
 }
 
 function zakola(adres, t, pochodna = false) {
