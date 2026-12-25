@@ -151,6 +151,9 @@ export function regulyZiemi(T, D) {
     g.assign(mix(g, K.g, kop));
     const stromo = length(g).toVar();
 
+    // Ląd czy dawne dno: z samego pomiaru. Drobny szum na płyciźnie przy progu rozsypywał brzeg w koraliki.
+    const eBrzegu = baza.x.sub(DAWNE_MORZE).add(n22.mul(10)).add(n60.mul(8)).toVar();
+
     // ── Dawny ląd ──
     const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.16)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
     const lad = mix(P3('step'), P3('stepCiemny'), smoothstep(-0.55, 0.6, n22.mul(0.5).add(rwany.mul(0.5)).add(n520.mul(0.3)).add(garb.mul(0.45)).add(plyta.mul(0.35)))).toVar();
@@ -184,8 +187,9 @@ export function regulyZiemi(T, D) {
     dno.assign(mix(dno, P3('lawica'), max(stozekOsadu.mul(0.34), rownina.mul(0.5))));
     dno.assign(mix(dno, P3('osad').mul(1.06), koryto.mul(0.85)));
     // Dawna linia brzegowa: jasny pas plaży.
-    dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(e.add(24).add(ziarno.mul(26))))).mul(0.5)));
-    const nadMorzem = smoothstep(-16, 14, e.add(ziarno.mul(12))).toVar(), barwa = mix(dno, lad, nadMorzem).toVar();
+    dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(eBrzegu.add(26)))).mul(0.5)));
+    // Krzywa wysokości wybrzusza się nad stromym klifem. Okolica 10 km odróżnia taki brzeg płycizny od prawdziwego lądu.
+    const nadMorzem = smoothstep(-5, 13, eBrzegu).mul(smoothstep(-520, -200, okolica(1).sub(DAWNE_MORZE))).toVar(), barwa = mix(dno, lad, nadMorzem).toVar();
     barwa.mulAssign(pustynia.mul(wydma.sub(0.35)).mul(piaski).mul(0.4).add(1));
 
     // Panew solna: ostry brzeg, płyty soli ze szczelinami, dawne linie wody nad brzegiem. Róż i pomarańcz solanki przy samej wodzie.
