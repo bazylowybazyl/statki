@@ -373,7 +373,8 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   Krok `Core3D.fx` dokłada do siatki świateł lampy okrętów w cieniu (lustro CPU < `prog` 0,5; gracz, potem najbliżsi celu
   kamery, `okretow` 8 × `lampNaOkret` 32) z pozą płyty tej klatki; na płycie w locie lub rozbitej gasną. Zasięg 6,5 × rozmiar
   lampy, ≥ 23 j., ≤ 0,08 długości kadłuba, moc 14 × `mocLampy`. Płyty i wieże czytają siatkę przez bramkę `gridLightsGate`
-  (luminancja widoczności < `swiatlaProg` 0,45, jasność gaśnie płynnie do progu); w słońcu pętla nie biegnie. Belki jej nie czytają.
+  (luminancja widoczności < `swiatlaProg` 0,45, jasność gaśnie płynnie do progu). Bramka działa tylko przy dawnym świetle — niżej.
+  ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, domyślnie nowe): walka świeci na kadłub także w Słońcu, okręt bierze cień i lampy ringu — reguła `swiatlo-zrodel`.
   KIERUNEK ŚWIATŁA (`src/data/kierunekSwiatlaSlonca.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
   (`start.js`) i obrót łuny mapy otoczenia w pionie (three obraca kierunek ODCZYTU: y = elewacja − 49°) biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
   0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.

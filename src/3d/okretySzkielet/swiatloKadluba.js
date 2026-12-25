@@ -406,10 +406,10 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
     // osie sceny: normalna i kierunek odbicia z układu widoku
     const N = zm3(cameraWorldMatrix.mul(vec4(normalView, 0.0)).xyz), R = zm3(cameraWorldMatrix.mul(vec4(reflect(positionViewDirection.negate(), normalView), 0.0)).xyz);
     // cień brył ringu i jego światło (przy „dawne” i z dala od ringu: 1, 1 i zero)
-    const cien = cienRinguNaOkret(P, N), slonce = zm3(V.mul(cien.s)), pole = poleRingu(P);
+    const cien = cienRinguNaOkret(P, N), slonce = zm3(V.mul(cien.s)), lumP = zm(luminancjaWidocznosci(V)), pole = poleRingu(P, lumP);
     const bezPola = zm(mix(U.podDachem, float(1.0), cien.okolica)), nieboKu = (d) => mix(bezPola, pole.nieboKu(d), pole.jest);
     const nieboN = zm(mix(bezPola, pole.niebo(N), pole.jest)), nieboR = zm(nieboKu(R));
-    const lumP = zm(luminancjaWidocznosci(V)), lum = zm(lumP.mul(cien.s));
+    const lum = zm(lumP.mul(cien.s));
     const fill = zm(mix(U.umbra, float(1.0), lumP));      // decyzja: cień PLANETY = czerń; dach ringu gasi tylko to niebo, które zasłania
     const gasnie = zm(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
     const grid = builder.lightsNode?.isGridLightsNode === true ? builder.lightsNode.grid : null;
@@ -473,7 +473,7 @@ function walkaProsta(grid, N, P) {
  * `reszta` — natężenie / π z poświaty planety, ringu, miasta i walki. Przy „dawne” reszta = 0 i bez cienia ringu. N — normalna w osiach sceny.
  */
 export function swiatloProste(N, grid = null, P = pozycjaWzglOka()) {
-  const p = zm3(P), n = zm3(N), V = zm3(widocznoscSlonca3D(p)), cien = cienRinguNaOkret(p, n), pole = poleRingu(p), reszta = zm3(vec3(0.0)), lumP = zm(luminancjaWidocznosci(V));
+  const p = zm3(P), n = zm3(N), V = zm3(widocznoscSlonca3D(p)), lumP = zm(luminancjaWidocznosci(V)), cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lumP), reszta = zm3(vec3(0.0));
   If(ZRODLA.nowe.greaterThan(0.5), () => {
     const niebo = zm(mix(U.podDachem, float(1.0), cien.okolica));
     If(cienCialUniforms.poswiata.w.greaterThan(0.0), () => {

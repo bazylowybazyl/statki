@@ -1,7 +1,7 @@
 // OKRĘT W ŚWIETLE GRY BEZ GRY I BEZ KARTY: prawdziwe płyty modelu i prawdziwy WGSL kadłuba liczone na procesorze.
-//   node scripts/okret-podglad-swiatla.mjs [okret=supercapital-mars] [sceny=bitwa,cien,brama,kanal,noc] [stany=dawne,nowe] [szer=960] [katalog=.tmp/okret-podglad]
+//   node scripts/okret-podglad-swiatla.mjs [okret=supercapital-mars] [sceny=bitwa,cien,brama,kanal,noc,miasto] [stany=dawne,nowe] [szer=960] [katalog=.tmp/okret-podglad]
 // Sceny: `bitwa` — trafienia rakiet i pociski przy burcie odwróconej od Słońca, `cien` — to samo w cieniu planety z lampami okrętu, `brama`, `kanal`
-// i `noc` — okręt przy ringu Terra Novy nad Ziemią ze światłem z wypieku (`pole-swiatla-21.bin`).
+// i `noc` — okręt przy ringu Terra Novy nad Ziemią ze światłem z wypieku (`pole-swiatla-21.bin`), `miasto` — nisko nad nocnym miastem, od spodu.
 // Różnica wobec gry: bez mapy otoczenia (ciemna burta w Słońcu jest tu czarna, w grze ma odbicia nieba), bez wież, belek, dysz i efektów, a cień brył
 // ringu to cały okręt naraz (`cienRinguCpu` w jego środku). Cień własny kadłuba liczy się z tych samych trójkątów. Wypisuje średnią jasność kadłuba.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { GridLighting, LightGrid } from '../src/3d/fx/lightGrid.js';
 import { cienCialUniforms as C, STAN_CIENIA } from '../src/3d/slonce/cienCial.js';
 import { krokSwiatel } from '../src/3d/okretySzkielet/swiatlaWlasne.js';
 import { ZRODLA } from '../src/3d/swiatloZrodel.js';
-import { ustawPoleRingu, wczytajPoleRingu } from '../src/3d/ringStocznia/poleSwiatla21.js';
+import { ustawPlanPola, ustawPoleRingu, wczytajPoleRingu } from '../src/3d/ringStocznia/poleSwiatla21.js';
 import { cienPortu21, cienRinguCpu } from '../src/3d/ringStocznia/cienPortu21.js';
 
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
@@ -50,7 +50,7 @@ function zlacz() {
     if (b.uniforms) for (const x of b.uniforms) uniformy.push(x);
     else if (b.isSampledTexture) {
       const t = b.texture;
-      [OV, OF].forEach((O, i) => { O.tekstury[b.name] = t.isData3DTexture ? probnik3D(t, G[i]) : t.isDataTexture && t.image?.data ? probnikTekstury(opisTekstury(t), G[i]) : { load() { G[i].fill(0); }, lod() { G[i].fill(0); }, grad() { G[i].fill(0); } }; });
+      [OV, OF].forEach((O, i) => { O.tekstury[b.name] = t.isData3DTexture ? probnik3D(t, G[i]) : t === planMiasta?.obraz ? probnikTekstury(planMiasta.opis, G[i]) : t.isDataTexture && t.image?.data ? probnikTekstury(opisTekstury(t), G[i]) : { load() { G[i].fill(0); }, lod() { G[i].fill(0); }, grad() { G[i].fill(0); } }; });
     } else if (b.isStorageBuffer || b.isUniformBuffer) { const n = b.nodeUniform.name, a = b.nodeUniform.value.array ?? b.nodeUniform.value; OV.bufory[n] = OF.bufory[n] = a; }
   }
   for (const O of [OV, OF]) { O.bufory.fxGridIndex = grid.index; O.bufory.fxGridLights = grid.lights; }
@@ -89,13 +89,26 @@ function raster(szer, wys, rzut) {
 }
 
 // ── ring ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-let ring = null;
+let ring = null, planMiasta = null;
+/** Mipmapy planu miasta na procesorze: karta liczy je sama. */
+function poziomy(t) {
+  const P = [{ data: t.image.data, width: t.image.width, height: t.image.height }];
+  while (P.at(-1).width > 1 && P.at(-1).height > 1) {
+    const { data: a, width: w, height: h } = P.at(-1), W2 = w >> 1, H2 = h >> 1, d = new Uint8Array(W2 * H2 * 4);
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) for (let k = 0; k < 4; k++) { const i = 4 * (2 * y * w + 2 * x) + k; d[4 * (y * W2 + x) + k] = (a[i] + a[i + 4] + a[i + 4 * w] + a[i + 4 * w + 4] + 2) >> 2; }
+    P.push({ data: d, width: W2, height: H2 });
+  }
+  return { obraz: t, opis: { poziomy: P, kan: 4, polowki: false, powtarza: true, liniowo: true, aniso: 1 } };
+}
 async function otworzRing() {
   if (ring) return ring;
   const [{ ukladStoczni }, { zbudujDuzyUklad }, { wejscieStoczni }, { lukBramy21, najblizszaBrama21 }, { rozwiniecie21 }] = await Promise.all([import('../src/game/ringStocznia/ukladStoczni.js'), import('../src/gra/duzyUklad.js'), import('../src/gra/stocznia/stanStoczni.js'), import('../src/game/ringStocznia/bramy21.js'), import('../src/game/ringStocznia/dzielnice21.js')]);
   const uk = ukladStoczni(wejscieStoczni(zbudujDuzyUklad(0), [], 'C')), o = uk.droga.orbita, plik = 'assets/terra-nova/pole-swiatla-21.bin';
   if (!existsSync(plik)) throw new Error('Brak ' + plik + ': node scripts/ring21-pole-swiatla.mjs');
   await wczytajPoleRingu(new Uint8Array(readFileSync(plik)), { zostaw: true });
+  const siec = globalThis.fetch; globalThis.fetch = async (u) => new Response(readFileSync(u));
+  const { mapa } = await (await import('../src/3d/ringStocznia/daneDzielnic21.js')).wczytajDzielnice21(); globalThis.fetch = siec;
+  ustawPlanPola(mapa); planMiasta = poziomy(mapa);
   return ring = { uk, o, u: rozwiniecie21(o), c: uk.srodekRingu, P: cienPortu21({ uklad: uk }), brama: lukBramy21(o, najblizszaBrama21(o, -9.5 * o.krok)) };
 }
 
@@ -109,7 +122,9 @@ const OPIS = {
   brama: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [] },
   wlot: { ring: [0, 14500, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [] },
   kanal: { ring: [9500, 0, 0, 'kanal'], oko: [28, 66, 0.85], swiatla: [] },
-  noc: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], umbra: true }
+  noc: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], umbra: true },
+  miasto: { ring: [9500, -9000, 900, 'kanal'], oko: [40, 118, 0.85], swiatla: [], umbra: true },
+  dzienmiasto: { ring: [9500, -9000, 900, 'kanal'], oko: [40, 118, 0.85], swiatla: [] }
 };
 function ustawScene(o) {
   let kurs = 0, L = o.slonce, Q = null;

@@ -1,7 +1,8 @@
-// ŚWIATŁO RINGU NA OKRĘCIE: odczyt wypieku `src/game/ringStocznia/poleSwiatla21.js` na karcie (cztery tekstury 3D) i światło miasta
+// ŚWIATŁO RINGU NA OKRĘCIE: odczyt wypieku `src/game/ringStocznia/poleSwiatla21.js` na karcie (jedna tekstura 3D) i światło miasta
 // z planu. Lampy bram, neony, okna i szyldy świecą na kadłub z tej strony, z której są, a pod dachem gaśnie niebo.
 //
-//   const S = poleRingu(rel)      raz na piksel, w głównym stosie materiału; `rel` — punkt względem oka w osiach sceny (`pozycjaWzglOka`)
+//   const S = poleRingu(rel, lum) raz na piksel, w głównym stosie materiału; `rel` — punkt względem oka w osiach sceny (`pozycjaWzglOka`),
+//                                 `lum` — ile Słońca widać zza planet: w dzień miasto gasi latarnie, a jego blask daje `odbiteSlonce`
 //   S.natezenie(n)                → vec3, natężenie / π dla normalnej n [osie sceny]: mnoży się wprost przez barwę powierzchni
 //   S.jasnosc(d)                  → vec3, jasność widziana w kierunku d (odbicie w lakierze)
 //   S.niebo(n)                    → 0…1, ile nieba widzi powierzchnia; S.nieboKu(d) — czy niebo widać w kierunku d
@@ -12,7 +13,7 @@
 import * as THREE from 'three/webgpu';
 import { If, clamp, dot, float, floor, int, ivec2, log2, max, mix, renderGroup, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { maybeGunzip } from '../planetGen/planetGenFiles.js';
-import { BLOKOW21, POLE21, PUNKTOW21, blokPola21, sprawdzPole21 } from '../../game/ringStocznia/poleSwiatla21.js';
+import { BLOKOW21, POLE21, blokPola21, sprawdzPole21 } from '../../game/ringStocznia/poleSwiatla21.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { ZRODLA } from '../swiatloZrodel.js';
 
@@ -24,7 +25,7 @@ const PRZESEL = 64;                       // przęsła w tabeli wokół oka (±6
 export const POLE_RINGU = Object.freeze({
   mocOpraw: shared(1.3),                  // lampy portu, bram i kanału
   dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`)
-  mocMiasta: shared(2.6),                 // miasto od spodu nocą (kanał B planu)
+  mocMiasta: shared(4.5),                 // miasto od spodu nocą (kanał B planu)
   odbite: shared(.075),                   // Słońce odbite od brył ringu: barwa ścian × oświetlona część otoczenia
   /** Oko: xy = kierunek od środka ringu, z = odległość oka od środka, w = promień osi kanału. */
   oko: shared(new THREE.Vector4(1, 0, 1, 1)),
@@ -42,8 +43,8 @@ function objetosc(nazwa, dane, x, y, z) {
   t.name = nazwa; t.needsUpdate = true;
   return t;
 }
-const NAZWY = ['jasność i niebo', 'wzdłuż ringu', 'na zewnątrz', 'w górę'];
-const wezly = NAZWY.map((n, i) => texture3D(objetosc('pole ringu 21: ' + n + ' (puste)', new Uint8Array(i ? [128, 128, 128, 128] : [0, 0, 0, 255]), 1, 1, 1)));
+const CZESCI = 4;                         // jasność i niebo, potem kierunki: wzdłuż ringu, na zewnątrz, w górę
+const wezelPola = texture3D(objetosc('pole ringu 21 (puste)', Uint8Array.of(0, 0, 0, 255, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128), CZESCI, 1, 1));
 const daneTabeli = new Uint8Array(4 * PRZESEL), tabela = new THREE.DataTexture(daneTabeli, PRZESEL, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
 tabela.minFilter = tabela.magFilter = THREE.NearestFilter; tabela.generateMipmaps = false; tabela.name = 'pole ringu 21: bloki przęseł'; tabela.needsUpdate = true;
 const wezelTabeli = textureLoad(tabela, ivec2(0, 0));
@@ -59,12 +60,9 @@ export async function wczytajPoleRingu(bajty = null, { zostaw = false } = {}) {
     if (!r.ok) throw new Error('pole-swiatla-21.bin ' + r.status);
     bajty = new Uint8Array(await r.arrayBuffer());
   }
-  const { dane } = sprawdzPole21(await maybeGunzip(bajty)), n = 4 * PUNKTOW21 * BLOKOW21;
-  wezly.forEach((w, i) => {
-    const stara = w.value, t = w.value = objetosc('pole ringu 21: ' + NAZWY[i], dane.subarray(i * n, (i + 1) * n), NX, NY, NZ * BLOKOW21);
-    if (!zostaw) t.onUpdate = () => { t.image.data = null; };      // po wysyłce kopia na stronie jest zbędna
-    stara.dispose();
-  });
+  const { dane } = sprawdzPole21(await maybeGunzip(bajty)), stara = wezelPola.value, t = wezelPola.value = objetosc('pole ringu 21', dane, CZESCI * NX, NY, NZ * BLOKOW21);
+  if (!zostaw) t.onUpdate = () => { t.image.data = null; };        // po wysyłce kopia na stronie jest zbędna
+  stara.dispose();
   stan.jest = true;
   return dane;
 }
@@ -98,7 +96,7 @@ const v3 = () => vec3(0).toVar();
 const numer = (W, x) => [0, 1, 2].reduce((n, i) => n.add(clamp(x.sub(W[i][0]).div(W[i + 1][0] - W[i][0]), 0, 1).mul(W[i + 1][1] - W[i][1])), float(0));
 
 /** Odczyt pola w punkcie. Wołać raz, w głównym stosie fragmentu. Przy przełączniku „dawne” i poza ringiem — jedna gałąź i nic. */
-export function poleRingu(rel) {
+export function poleRingu(rel, lum = float(0)) {
   const P = POLE_RINGU, jest = float(0).toVar(), c = v3(), mx = v3(), my = v3(), mz = v3(), niebo = vec4(1, 0, 0, 0).toVar(), miasto = v3(), nadMiastem = float(0).toVar();
   // osie pola w scenie: wzdłuż ringu, na zewnątrz, w górę (z miejsca oka; do granic tabeli obrót to pół stopnia)
   const wOsiach = (n) => vec3(n.x.mul(P.oko.y).sub(n.y.mul(P.oko.x)), n.x.mul(P.oko.x).add(n.y.mul(P.oko.y)), n.z);
@@ -113,9 +111,9 @@ export function poleRingu(rel) {
       If(s.greaterThan(0).and(s.lessThan(PRZESEL)), () => {
         const blok = zm(wezelTabeli.sample(ivec2(int(k), 0)).setSampler(false).x.mul(255).sub(1));
         If(blok.greaterThan(-.5), () => {
-          // środek pierwszego i ostatniego punktu leży na granicach przęsła, więc sąsiedni blok nie wchodzi do próbki
-          const u = zm(vec3(s.sub(k).mul(NX - 1).add(.5).div(NX), numer(OS_Y, bok).add(.5).div(NY), numer(OS_Z, z).add(.5).add(blok.mul(NZ)).div(NZ * BLOKOW21)), v3());
-          const [t0, t1, t2, t3] = wezly.map((w) => { const t = vec4(0).toVar(); t.assign(w.sample(u).level(0)); return t; });
+          // środek pierwszego i ostatniego punktu leży na granicach przęsła, więc sąsiedni blok ani sąsiednia część nie wchodzą do próbki
+          const u = zm(vec3(s.sub(k).mul(NX - 1).add(.5).div(CZESCI * NX), numer(OS_Y, bok).add(.5).div(NY), numer(OS_Z, z).add(.5).add(blok.mul(NZ)).div(NZ * BLOKOW21)), v3());
+          const [t0, t1, t2, t3] = [0, 1, 2, 3].map((i) => { const t = vec4(0).toVar(); t.assign(wezelPola.sample(u.add(vec3(i / CZESCI, 0, 0))).level(0)); return t; });
           jest.assign(zas);
           c.assign(t0.rgb.mul(t0.rgb).mul(ZAKRES).mul(zas));
           mx.assign(t1.rgb.mul(2).sub(1).mul(c)); my.assign(t2.rgb.mul(2).sub(1).mul(c)); mz.assign(t3.rgb.mul(2).sub(1).mul(c));
@@ -129,7 +127,7 @@ export function poleRingu(rel) {
       const nad = zm(smoothstep(-3000, 1500, wGlab).mul(smoothstep(5000, 16000, h).oneMinus()));
       const uv = zm(vec2(P.plan.x.add(wzdluz.div(P.plan.y)).div(PLAN_TN.L), clamp(wGlab, 300, 9000).div(PLAN_TN.W)), vec2(0).toVar());
       const swiatlo = wezelPlanu.sample(uv).level(clamp(log2(max(h, 60).mul(2 / 9)), 2, 9)).b;
-      miasto.assign(vec3(1, .62, .3).mul(swiatlo).mul(nad).mul(P.mocMiasta));
+      miasto.assign(vec3(1, .62, .3).mul(swiatlo).mul(nad).mul(P.mocMiasta).mul(mix(float(1), float(.2), clamp(lum, 0, 1))));
       // grunt miasta zasłania dolną półkulę tam, gdzie siatka pola już się skończyła
       nadMiastem.assign(nad.mul(zas.oneMinus()));
       niebo.addAssign(vec4(-.5, 0, 0, .25).mul(nadMiastem));

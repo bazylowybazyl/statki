@@ -1,7 +1,8 @@
 // POLE ŚWIATŁA RINGU 21 (moduł czysty: bez three i DOM). Lampy, neony, okna i szyldy portu, bram i kanału wypieczone w siatkę
 // punktów, z której okręt bierze światło z tej strony, z której naprawdę świeci: `scripts/ring21-pole-swiatla.mjs` puszcza
 // promienie po trójkątach ringu, tu jest układ siatki, numer bloku dla przęsła i odczyt na procesorze. Karta czyta to samo
-// z czterech tekstur 3D (`src/3d/ringStocznia/poleSwiatla21.js`).
+// z jednej tekstury 3D (`src/3d/ringStocznia/poleSwiatla21.js`): cztery części punktu stoją obok siebie wzdłuż x, a bloki jeden na drugim,
+// bo osobne tekstury zjadałyby kadłubowi cztery z szesnastu próbników.
 //
 // PUNKT = średnia jasność z całej kuli `c` (rgb), jej kierunek `m` = średnia(jasność · kierunek) osobno dla każdej barwy
 // i udział otwartego nieba `v` z kierunkiem `w`. Osie: x wzdłuż ringu (rosnący łuk), y na zewnątrz (bok od osi kanału), z w górę.
@@ -21,7 +22,7 @@ export const POLE21 = Object.freeze({
   NX: 7, NY: OS_Y[3][1] + 1, NZ: OS_Z[3][1] + 1, OS_Y: Object.freeze(OS_Y), OS_Z: Object.freeze(OS_Z),
   ZAKRES: 4,              // największa średnia jasność punktu, zapis pierwiastkiem w 8 bitach
   GRANICA: Object.freeze({ miasto: 700, kosmos: 1200, gora: 900, dol: 500 }),   // [m] na skraju siatki światło lamp gaśnie, niebo się otwiera
-  MAGIA: 0x4c4f5021, WERSJA: 1, NAGLOWEK: 32
+  MAGIA: 0x4c4f5021, WERSJA: 2, NAGLOWEK: 32
 });
 // Przęsła z własnym blokiem [od, do): H02 z hutą przy bramie G0001, R01 z tunelem aż po M03, hala C, port P04.
 const WLASNE = [[-22, -11], [-5, 19], [21, 31], [34, 44]];
@@ -65,17 +66,19 @@ const naMetry = (W, n) => { let i = 0; while (i < 2 && n > W[i + 1][1]) i++; ret
 export const numerY = (bok) => naNumer(OS_Y, bok), numerZ = (z) => naNumer(OS_Z, z);
 export const metryY = (n) => naMetry(OS_Y, n), metryZ = (n) => naMetry(OS_Z, n);
 export const PUNKTOW21 = POLE21.NX * POLE21.NY * POLE21.NZ;
-/** Długość danych bez nagłówka: cztery objętości RGBA8. */
+/** Długość danych bez nagłówka: cztery piksele RGBA8 na punkt, w teksturze [4 · NX, NY, NZ · BLOKOW21]. */
 export const BAJTOW21 = 4 * 4 * PUNKTOW21 * BLOKOW21;
+/** Pierwszy bajt części `t` (0 jasność i niebo, 1…3 kierunki x, y, z) punktu `i` (numer po x, y, z i blokach). */
+const bajtCzesci = (i, t) => { const x = i % POLE21.NX; return 4 * (4 * (i - x) + t * POLE21.NX + x); };
 
-/** Zapis punktu: `p` = [c rgb, mx rgb, my rgb, mz rgb, v, wx, wy, wz] → cztery piksele pod numerem `i` każdej objętości.
+/** Zapis punktu: `p` = [c rgb, mx rgb, my rgb, mz rgb, v, wx, wy, wz] → cztery piksele punktu `i`.
  *  Kierunki idą co cztery stopnie zapisu: błąd natężenia do 3%, a plik jest o jedną trzecią mniejszy, bo szum promieni się nie pakuje. */
 export function zapiszPunkt21(dane, i, p) {
-  const n = PUNKTOW21 * BLOKOW21, b = (x) => Math.round(255 * Math.min(1, Math.max(0, x))), k4 = (x) => Math.min(255, 4 * Math.round(b(x) / 4));
-  for (let k = 0; k < 3; k++) dane[4 * i + k] = b(Math.sqrt(Math.max(0, p[k]) / POLE21.ZAKRES));
-  dane[4 * i + 3] = b(p[12]);
+  const a0 = bajtCzesci(i, 0), b = (x) => Math.round(255 * Math.min(1, Math.max(0, x))), k4 = (x) => Math.min(255, 4 * Math.round(b(x) / 4));
+  for (let k = 0; k < 3; k++) dane[a0 + k] = b(Math.sqrt(Math.max(0, p[k]) / POLE21.ZAKRES));
+  dane[a0 + 3] = b(p[12]);
   for (let a = 0; a < 3; a++) {
-    const o = 4 * (n * (a + 1) + i);
+    const o = bajtCzesci(i, a + 1);
     for (let k = 0; k < 3; k++) dane[o + k] = k4(.5 + .5 * (p[k] > 1e-6 ? p[3 + 3 * a + k] / p[k] : 0));
     dane[o + 3] = k4(.5 + 2 * p[13 + a]);
   }
@@ -109,14 +112,14 @@ export function probkaPola21(dane, o, przeslo, bok, z, out) {
   const { NX, NY, NZ, ZAKRES } = POLE21, k = Math.floor(przeslo), blok = blokPola21(o, k), zas = zasiegPola21(bok, z);
   out.fill(0); out[12] = 1;
   if (blok < 0 || !(zas > 0)) return false;
-  const x = (przeslo - k) * (NX - 1), y = numerY(bok), h = numerZ(z), n = PUNKTOW21 * BLOKOW21;
+  const x = (przeslo - k) * (NX - 1), y = numerY(bok), h = numerZ(z);
   const x0 = Math.min(NX - 2, Math.floor(x)), y0 = Math.min(NY - 2, Math.floor(y)), z0 = Math.min(NZ - 2, Math.floor(h));
   _s.fill(0);
   for (let q = 0; q < 8; q++) {
     const a = q & 1, b = q >> 1 & 1, c = q >> 2, w = (a ? x - x0 : 1 - x + x0) * (b ? y - y0 : 1 - y + y0) * (c ? h - z0 : 1 - h + z0);
     if (!w) continue;
     const i = ((blok * NZ + z0 + c) * NY + y0 + b) * NX + x0 + a;
-    for (let t = 0; t < 4; t++) for (let j = 0; j < 4; j++) _s[4 * t + j] += w * dane[4 * (n * t + i) + j] / 255;
+    for (let t = 0; t < 4; t++) for (let j = 0, d = bajtCzesci(i, t); j < 4; j++) _s[4 * t + j] += w * dane[d + j] / 255;
   }
   for (let j = 0; j < 3; j++) {
     out[j] = _s[j] * _s[j] * ZAKRES * zas;

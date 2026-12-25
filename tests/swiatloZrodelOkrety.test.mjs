@@ -182,3 +182,27 @@ test('okręt w bramie ringu zapala lampy: cień brył na procesorze (`cienRinguC
     wariant(0); assert.equal(cienRinguCpu(...miejsce(luk, 3500, 0)), 1, 'dawne światło cienia ringu nie zna');
   } finally { wariant(1); K.dispose(); }
 });
+
+test('dach ringu gasi Słońce i odbicia nieba na kadłubie, lampy i wybuchy pod nim świecą; bez ringu i przy „dawne” pełne Słońce', async (t) => {
+  const { KASKADY_RINGU: K } = await import('../src/3d/ringStocznia/cienPortu21.js'), Q = K.poziomy[1];
+  let dach = true;
+  // jedno miejsce mapy: powierzchnia nad okrętem (.9 zakresu) albo pod nim (.1), okręt w połowie
+  const mapa = (w, G) => { w.load = () => { const kod = Math.round((dach ? 0.9 : 0.1) * 65535); G[0] = Math.floor(kod / 256) / 255; G[1] = (kod % 256) / 255; G[2] = dach ? 0 : 1; G[3] = 0; }; return w; };
+  const T = await scenaKadluba({ slonce: [0, 1, 0], tekstury: (tx, G) => (tx.name.startsWith('ringCien') ? mapa({}, G) : null) }), kadlub = T.material(stal(0x808488));
+  const zapas = [Q.A, Q.B, Q.C, Q.D].map((u) => u.value.clone()), Z = Q.Z.value;
+  t.after(() => { [Q.A, Q.B, Q.C, Q.D].forEach((u, i) => u.value.copy(zapas[i])); Q.Z.value = Z; K.U.jest.value = 0; C.poswiata.value.set(0, 0, 0, 0); C.poswiataBarwa.value.set(0, 0, 0); wariant(1); });
+  wariant(1); wCieniuPlanety(false); T.swiatla([]);
+  const wSloncu = kadlub(P, JASNA);
+  Q.A.value.set(0, 0, 0, 700.5); Q.B.value.set(0, 0, 0, 700.5); Q.C.value.set(0, 0, 0, 0.5); Q.D.value.set(700.5, 700.5, 1, 0); Q.Z.value = 1000; K.U.jest.value = 1; K.U.L.value.set(0, 1, 0);
+  const pod = kadlub(P, JASNA);
+  assert.ok(luminancja(wSloncu) > 0.1 && Math.max(...pod) < 1e-4, `${wSloncu} → ${pod}`);
+  T.swiatla([WYBUCH]); assert.ok(luminancja(kadlub(P, CIEMNA)) > 0.1, 'wybuch pod dachem'); T.swiatla([]);
+  // poświata planety: głęboko pod dachem zostaje jej tylko resztka
+  C.poswiata.value.set(0, 0, 5e6, 4e6); C.poswiataBarwa.value.set(0.3, 0.4, 0.6); C.slonce.value.set(0, 0, -1e8, 5e4);
+  const planetaPod = luminancja(kadlub(P, [0, 0, 1])); dach = false;
+  const planetaObok = luminancja(kadlub(P, [0, 0, 1]));
+  assert.ok(planetaPod < 0.3 * planetaObok && planetaObok > 0.01, `${planetaPod} / ${planetaObok}`);
+  C.poswiata.value.set(0, 0, 0, 0); C.slonce.value.set(0, 1e6, 0, 5e4);
+  assert.ok(Math.abs(luminancja(kadlub(P, JASNA)) - luminancja(wSloncu)) < 1e-4, 'nad dachem pełne Słońce');
+  dach = true; wariant(0); assert.ok(luminancja(kadlub(P, JASNA)) >= luminancja(wSloncu) - 1e-4, 'dawne światło dachu nie zna');
+});

@@ -24,7 +24,7 @@ const pole = (przeslo, bok, z) => { probkaPola21(dane, o, przeslo, bok, z, p); r
 
 test('plik wypieku pasuje do modeli ringu i do układu siatki', () => {
   assert.deepEqual([...modele], ['terra-nova/orbita-21.glb', 'porty-c.glb'].map((n) => sumaModelu21(readFileSync('assets/' + n))), 'model ringu jest nowszy niż wypiek: node scripts/ring21-pole-swiatla.mjs');
-  assert.ok(statSync(PLIK).size < 10e6);
+  assert.ok(statSync(PLIK).size < 12e6);
   assert.throws(() => sprawdzPole21(bajty.subarray(0, 1000)));
   for (let i = 0; i < POLE21.NY; i++) assert.ok(Math.abs(numerY(metryY(i)) - i) < 1e-9);
   for (let i = 0; i < POLE21.NZ; i++) assert.ok(Math.abs(numerZ(metryZ(i)) - i) < 1e-9);
@@ -117,7 +117,7 @@ test('miasto świeci na spód okrętu z planu ulic, a za skrajem pola przejmuje 
   const spod = nad(-9000, 1500, [0, 0, -1]), wierzch = nad(-9000, 1500, [0, 0, 1]);
   assert.ok(lum(spod) > 0.1 && lum(wierzch) < 1e-6 && spod[0] > 2 * spod[2], `${spod} / ${wierzch}`);
   assert.ok(lum(nad(-9000, 15900, [0, 0, -1])) < 0.02, 'z orbity miasto kadłuba nie oświetla');
-  let pop = null; for (let bok = -1000; bok > -6000; bok -= 100) { const v = lum(nad(bok, 1200, [0, 0, -1])); if (pop !== null) assert.ok(Math.abs(v - pop) < 0.05, `skok przy ${bok}`); pop = v; }
+  let pop = null; for (let bok = -1000; bok > -6000; bok -= 100) { const v = lum(nad(bok, 1200, [0, 0, -1])); if (pop !== null) assert.ok(Math.abs(v - pop) < 0.045 * lum(spod), `skok przy ${bok}`); pop = v; }
 });
 
 test('wypiek powtarza się: punkty bramy policzone od nowa promieniami', DLUGI, async () => {

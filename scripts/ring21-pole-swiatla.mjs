@@ -8,8 +8,8 @@
 //   --surowe plik.raw       zapisuje też wyniki przed zszyciem i pakowaniem (77 MB)
 //   --zSurowych plik.raw    sam zapis z takiego pliku, bez promieni: po zmianie zszycia, wypełniania brył albo zapisu punktu
 //
-// Powtórz po każdej zmianie `orbita-21.glb`, `porty-c.glb`, układu przęseł albo tabeli `emisja` niżej. Test `poleSwiatla21` porównuje
-// sumy kontrolne modeli z nagłówkiem pliku i pada, gdy wypiek jest starszy od modeli.
+// Powtórz po każdej zmianie `orbita-21.glb`, `porty-c.glb`, układu przęseł, ekranów propagandy albo tabeli `emisja` niżej. Test `poleSwiatla21`
+// porównuje sumy kontrolne modeli z nagłówkiem pliku i pada, gdy wypiek jest starszy od modeli.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -119,8 +119,17 @@ function lampyTrasy(out, X, bok, z, nz, kr, szer) {
   dod(out, .43, .67, 1, opr * .45 * pas * (.67 + (.31 - .67) * gas(-2020, -1170, z)) * max(0, nz) * zas);
   dod(out, 1, .494, .17, ((sp((bok + 4660) / 540, (z - 95) / 490) + sp((bok + 3700) / 480, (z - 1690) / 340)) * .53 + sp((bok - 3850) / 1230, (z + 540) / 370) * .227) * (opr * .85 + .15) * zas);
 }
-/** `przesla21.js: materialTarasow`: p — metry modułu. */
-function lampyPrzesla(out, x, y, z, brama) {
+/** `przesla21.js: lampyCzola`: listwy i oprawy na boku ringu od strony kosmosu. */
+function lampyCzola(out, X, y, z, ny, nz) {
+  if (y < 8000) return;
+  const x = abs(X), od = (a, b, s) => 1 / ((a * a + b * b) / (s * s) + 1), fr = (v) => ulamek(v) - .5;
+  const lico = ss(11300, 11900, y) * krok(z, -900) * (max(0, ny) * .75 + .25), t = min(.82, max(0, ((x - 60) * .561 + (z + 1980) * .951) / 1000));
+  const dach = ss(8000, 8300, y) * gas(11500, 11800, y) * krok(-1000, z), rzad = fr((x - 180) / 540 + .5) * 540;
+  const bok = lico && lico * (od(x - 60 - t * 561, z + 1980 - t * 951, 75) * .62 + od(x, z + 2100, 165) * 1.05 + od(x - 946, max(abs(z + 1650) - 150, 0), 80) * .4 + od(z + 1190, fr(X / 300) * 110, 95) * .42);
+  dod(out, 1, .47, .17, bok + (dach && dach * (od(rzad, y - 10250, 130) + od(rzad, y - 10780, 110) * .7 + od(rzad, y - 8500, 90) * .5) * (max(0, nz) * .6 + .4) * .5));
+}
+/** `przesla21.js: materialTarasow`: p — metry modułu, ny i nz — normalna. */
+function lampyPrzesla(out, x, y, z, brama, ny, nz) {
   if (brama) {
     const ax = abs(x), pas = ss(740, 955, ax) * gas(1810, 1930, ax), dol = ss(-625, -610, z) * gas(-577, 99, z), burta = ss(1750, 2130, ax);
     const wrota = max(ss(1440, 2210, y) * gas(5360, 5730, y), ss(7810, 8130, y) * gas(12200, 13100, y)), ryf = ulamek(y / 775 + .5) - .5;
@@ -131,7 +140,10 @@ function lampyPrzesla(out, x, y, z, brama) {
   const ly = -1754 + cos(x * Math.PI / 236.5) * 18 + sin(x * 3 * Math.PI / 473) * 6, ox = (ulamek((x + 920) / 59.125 + .5) - .5) * 59.125, oy = y - ly + 8.5;
   const park = krok(y, -1660) * ss(-464, -418, z) * 1.33 / ((ox * ox + oy * oy) * .016 + 1), podp = krok(-1683, y) * krok(y, -1090) * krok(z, -640);
   const nisza = ss(-1516, -1218, y) * .78 + .208, skraj = 1 + (nisza - 1) * podp;
-  dod(out, 1, .474, .183, gas(0, 360, abs(z + 768)) * .117 + gas(0, 202, abs(z + 1410)) * .109 * skraj + park);
+  // pas krawędzi i wnęk świeci spod lamp co 118,25 m
+  const pasL = ((ulamek(x / 118.25) - .5) * 118.25 / 31) ** 2, rytmL = brama ? .25 : 1.45 / (pasL + 1) + .1;
+  if (!brama) lampyCzola(out, x, y, z, ny, nz);
+  dod(out, 1, .474, .183, (gas(0, 360, abs(z + 768)) * .117 + gas(0, 202, abs(z + 1410)) * .109) * rytmL * skraj + park);
   dod(out, 1, .438, .119, podp / (1 + x * x * .000033 + (z + 1360) ** 2 * .000017) * 1.63);
   dod(out, .047, .479, .72, podp / ((x * .011) ** 2 + ((z + 775) * .008) ** 2 + 1) * .64);
   const nad = krok(1850, y) * krok(y, 7820) * krok(-867, z);
@@ -200,7 +212,7 @@ export function policzPunkty(D, wynik, od, po, promieni, ziarno) {
       if (rodzaj === RODZAJ.R01) lampyR01(lamp, lx, lY, zz, n[2], D.s0 + x, bok);
       else {
         lampyTrasy(lamp, x, bok, zz, n[2], D.krok, D.szer);
-        if (rodzaj <= RODZAJ.BRAMA) lampyPrzesla(lamp, lx, lY, zz - g[5], rodzaj === RODZAJ.BRAMA); else if (rodzaj <= RODZAJ.P04) lampyPodejscia(lamp, rodzaj, lx, lY, zz);
+        if (rodzaj <= RODZAJ.BRAMA) lampyPrzesla(lamp, lx, lY, zz - g[5], rodzaj === RODZAJ.BRAMA, n[1] * g[2] - n[0] * g[3], n[2]); else if (rodzaj <= RODZAJ.P04) lampyPodejscia(lamp, rodzaj, lx, lY, zz);
       }
     }
     for (let k = 0; k < 3; k++) lamp[k] = E[3 * h + k] + A[3 * h + k] * lamp[k];
@@ -270,7 +282,8 @@ export function emisja(rodzaj, k, out) {
     else if (a > .455 && a < .51) { r = .15; g = .085; b = .034; alb = .15; }           // galerie i kolebki ogrodów
     else if (Math.abs(a - .41) < .012) { r = .012; g = .0072; b = .0032; }             // oprawy ścian technicznych (średnia arkusza)
     else if (rodzaj === 'R01' && a > .29 && a < .385) { r = .09; g = .062; b = .036; alb = .1; }   // biura
-  } else if (rodzaj === 'porty') { m = 1.22 * a; alb = 1 - a; }
+  } else if (rodzaj === 'ekran') { m = 1; alb = 0; }                                 // k = gotowa średnia barwa treści (`barwyEkranow`)
+  else if (rodzaj === 'porty') { m = 1.22 * a; alb = 1 - a; }
   else if (rodzaj === 'klocki') { m = a; alb = a > .001 ? 0 : 1; }
   else if (rodzaj === 'miasto') { r = .055; g = .034; b = .018; alb = .3; }            // grunt miasta nocą, średnia łuny okien i ulic
   out[0] = r + k[0] * m; out[1] = g + k[1] * m; out[2] = b + k[2] * m;
@@ -288,12 +301,42 @@ export async function wczytajRing() {
   const P = await wczytajPrzesla21(uk, zero, bufor(orbita), bufor(plik('terra-nova/frachtowiec-m03/M03-pokaz')), (p, l) => bufor(plik('ships3d/' + p + '_lod' + l)));
   const porty = await wczytajPortyC(uk.punkty.porty, bufor(portyGlb)), siatkiP = siatkiPortowC(porty, uk.poczatek, zero, uk.droga.korpus, BARWY_STOCZNI);
   const klocki = daneInstancji(uk.bryly ?? [], [], uk.poczatek);
-  return { T, uk, o, c, P, siatkiP, klocki, stride: STRIDE_STOCZNI, punktOrbity21, sumy: [sumaModelu21(orbita), sumaModelu21(portyGlb)] };
+  const [{ GLTFLoader }, { UkladCiagow }, { RODZAJE_CIAGU }, { rozwiniecie21 }, { wczytajDzielnice21 }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('../src/game/propaganda/ukladCiagow.js'),
+    import('../src/data/propagandaCiagi.js'), import('../src/game/ringStocznia/dzielnice21.js'), import('../src/3d/ringStocznia/daneDzielnic21.js')]);
+  const { domy } = await wczytajDzielnice21(), glb = await new GLTFLoader().parseAsync(bufor(plik('propaganda/ciagi')), '');
+  const ekrany = { uklad: new UkladCiagow({ orbita: o, plan: rozwiniecie21(o), domy }), barwy: await barwyEkranow(), lica: Object.fromEntries(Object.keys(RODZAJE_CIAGU).map((r) => [r, glb.scene.getObjectByName('Lico-' + r).geometry])) };
+  return { T, uk, o, c, P, siatkiP, klocki, ekrany, stride: STRIDE_STOCZNI, punktOrbity21, sumy: [sumaModelu21(orbita), sumaModelu21(portyGlb)] };
+}
+/**
+ * Średnia jasność obrazu ekranu na każdą treść (`src/3d/propaganda/materialyCiagow.js: obrazCiagu`, frakcja Terra Nova, jasność nocna .8): plansza
+ * i litery z pól taśmy, panorama ze średniej pliku `panorama-chmury.webp`. Treść jedzie, a pole jest stałe, więc hasło nie miga na kadłubie.
+ */
+const PANORAMA = [.262, .232, .281];
+async function barwyEkranow() {
+  const [{ zlozTasmy }, { RZEDY_TASMY, TRESCI_CIAGOW }, { FRAKCJE_PROPAGANDY }] = await Promise.all([import('../src/3d/propaganda/tasma.js'), import('../src/data/propagandaCiagi.js'), import('../src/data/propaganda.js')]);
+  const lin = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }), B = Object.fromEntries(Object.entries(FRAKCJE_PROPAGANDY.terra_nova.barwy).map(([k, h]) => [k, lin(h)]));
+  const { dane, W, H } = zlozTasmy('terra_nova'), rzad = H / RZEDY_TASMY.length, mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+  const tasma = (nr) => {
+    const s = [0, 0, 0]; let n = 0;
+    for (let i = nr * rzad * W; i < (nr + 1) * rzad * W; i += 7) {
+      const p = 4 * i, por = dane[p + 2] / 255, pr = dane[p + 3] / 255;
+      let c = mix(mix(B.noc, B.glebia, .29).map((v) => v * (1 + .95 * pr)), mix(B.papier, B.papierCien, .26).map((v) => v * (1 - .1 * pr)), por);
+      if (dane[p] > 127) c = mix(B.kosc, B.tusz, por);
+      if (dane[p + 1] > 127) c = B.akcent;
+      for (let k = 0; k < 3; k++) s[k] += c[k];
+      n++;
+    }
+    return mix(s.map((v) => v / n), B.akcent.map((v) => .85 * v), .05);       // z lamówką u góry i u dołu
+  };
+  return Object.values(TRESCI_CIAGOW).map((t) => {
+    const nr = RZEDY_TASMY.indexOf(t.tasma), c = t.tryb === 'widok' ? PANORAMA : t.tlo === 'panorama' ? mix(mix(PANORAMA, B.glebia, .35), B.kosc, .1 * (t.pas[1] - t.pas[0])) : tasma(nr);
+    return c.map((v) => v * (t.moc ?? 1) * .8 * .92);
+  });
 }
 const MIASTO = /^(Domy|Bry|Ulice|Latar|Drzew|Traw|Wieza|Arkadia|Pierzeja|Skwer|Pawilon|Ogrod|Peron|Konsola|Kolej|Przystanek|Bulwar|Loggia|Korona)/;
 
 export function trojkatyWokol(R, s0) {
-  const { o, c, uk, P, siatkiP, klocki, stride, punktOrbity21 } = R, W = 9000;
+  const { o, c, uk, P, siatkiP, klocki, ekrany, stride, punktOrbity21 } = R, W = 9000;
   uk.droga.pula.luk = s0;
   const p0 = punktOrbity21(c, o, s0), kat = o.kat - s0 / o.r, ca = Math.cos(kat), sa = Math.sin(kat);
   P.pozycja(p0.x, p0.y, 0, 1, true, { position: { x: p0.x + ca * 8000, y: p0.y + sa * 8000, z: 900 }, fov: 50, aspect: 16 / 9, przod: [-ca, -sa, 0] });
@@ -307,11 +350,12 @@ export function trojkatyWokol(R, s0) {
     if (9 * n + 9 > pos.length) { const a = new Float32Array(2 * pos.length), b = new Float32Array(2 * kol.length); a.set(pos); b.set(kol); pos = a; kol = b; }
     emisja(rodzaj, k, e); pos.set(q, 9 * n); kol.set(e, 7 * n); kol[7 * n + 6] = moduly.length / 6 - 1; n++; stat[rodzaj] = (stat[rodzaj] ?? 0) + 1;
   };
-  const siatka = (rodzaj, g, od, ile, ustaw) => {
+  const siatka = (rodzaj, g, od, ile, ustaw, barwa = null) => {
     const A = g.attributes.position, C = g.attributes.color, I = g.index;
     for (let t = od; t < od + ile; t += 3) {
       k[0] = k[1] = k[2] = k[3] = 0;
       for (let j = 0; j < 3; j++) { const i = I ? I.getX(t + j) : t + j; ustaw(A.getX(i), A.getY(i), A.getZ(i), v); lok(v[0], v[1], q, 3 * j); q[3 * j + 2] = v[2]; if (C) { k[0] += C.getX(i) / 3; k[1] += C.getY(i) / 3; k[2] += C.getZ(i) / 3; k[3] = C.getW(i); } }
+      if (barwa) { k[0] = barwa[0]; k[1] = barwa[1]; k[2] = barwa[2]; k[3] = 1; }
       wpisz(rodzaj);
     }
   };
@@ -332,6 +376,14 @@ export function trojkatyWokol(R, s0) {
     const id = m.name.split(':')[1], port = uk.punkty.porty.find((p) => p.id === id);
     modul(m.position.x + bx, m.position.y + by, port ? port.kurs : 0, port ? RODZAJ[id] : RODZAJ.TRASA);
     siatka(m.name.includes(':R01') ? 'R01' : 'porty', m.geometry, 0, m.geometry.index.count, (x, y, z, w) => { w[0] = x + m.position.x + bx; w[1] = y + m.position.y + by; w[2] = z; });
+  }
+  // ekrany propagandy: hasła, okna z chmurami, sztuczne niebo nad kanałem i w tunelu
+  modul(p0.x, p0.y, 0, RODZAJ.BRAK);
+  const E0 = ekrany.uklad; E0.ustaw(s0);
+  for (const [rodzaj, L] of Object.entries(E0.listy)) for (let i = 0; i < L.n; i++) {
+    const [ex, ey, ez, ea, , , tresc] = L.dane.subarray(8 * i, 8 * i + 8), cc = Math.cos(ea), ss1 = Math.sin(ea), X = c.x + E0.x0 + ex, Y = c.y + E0.y0 + ey, g = ekrany.lica[rodzaj];
+    lok(X, Y, q, 0); if (Math.abs(q[0]) > W + 3000) continue;
+    siatka('ekran', g, 0, g.index ? g.index.count : g.attributes.position.count, (x, y, z, w) => { w[0] = x * cc - y * ss1 + X; w[1] = x * ss1 + y * cc + Y; w[2] = z + ez; }, ekrany.barwy[tresc]);
   }
   modul(p0.x, p0.y, 0, RODZAJ.TRASA);
   const SCIANY = [[0, 1, 1], [0, -1, 1], [1, 1, 1], [1, -1, 1], [2, 1, 1], [2, -1, 1]];

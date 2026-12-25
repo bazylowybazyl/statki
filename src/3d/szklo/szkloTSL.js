@@ -114,7 +114,7 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const wOdbiciu = vec3(0).toVar();
     wOdbiciu.assign(nieboWSzybie(R).mul(U.niebo).mul(wCieniu).add(planetaWSzybie(p, R).mul(U.planeta)));
     if (okret) {
-      const cien = cienRinguNaOkret(p, n), pole = poleRingu(p);
+      const cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lum);
       wOdbiciu.mulAssign(mix(mix(U.umbra, float(1.0), cien.okolica), pole.nieboKu(R), pole.jest));
       wOdbiciu.addAssign(pole.jasnosc(R));
       slonecznosc = cien.s;
