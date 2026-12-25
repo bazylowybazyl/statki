@@ -106,21 +106,21 @@ export function regulyZiemi(T, D) {
         h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul(udzial));
       });
     });
-    // Góry: sieć ostrych grani w trzech skalach. Wygina ją szum 7 km, żeby nie układała się w siatkę.
     const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).toVar(), gran = float(0).toVar();
-    If(gorzysto.greaterThan(0.02), () => {
-      const Pg = m.P.add(w7.xyz.mul(7400 * 700)).toVar();
-      t.seria([[7600, 1, 330, 0.5], [3300, 3, 125, 0.3], [1450, 5, 46, 0.2]], (l, i, a, udzial) => {
-        const w = wchodzi(float(l).mul(0.6), piksel).mul(gorzysto).toVar();
-        If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul(udzial)); });
-      });
-    });
     t.seria([[3860, 2, 210, 95], [1690, 3, 62, 48], [752, 4, 22, 24], [334, 5, 8, 12]], (l, i, a, przyBrzegu, nr) => {
       const w = wchodzi(float(l), piksel).toVar();
       If(w.greaterThan(0.01), () => {
         const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(0.7))).add(naBrzegu.mul(przyBrzegu))).toVar();
         h.addAssign(n.w.mul(sila)); g.addAssign(naStyczna(n).mul(sila));
         drobne.addAssign(t.naPozycji(nr).mul(n.w.mul(w)));
+      });
+    });
+    // Góry: sieć ostrych grani w trzech skalach. Wygina ją szum 7 km i mniejsze, żeby grzbiety nie szły po prostej.
+    If(gorzysto.greaterThan(0.02), () => {
+      const Pg = m.P.add(w7.xyz.mul(7400 * 700)).add(m.E.mul(drobne.x.mul(620).add(drobne.z.mul(170)))).add(m.N.mul(drobne.y.mul(420))).toVar();
+      t.seria([[7600, 1, 330, 0.5], [3300, 3, 125, 0.3], [1450, 5, 46, 0.2]], (l, i, a, udzial) => {
+        const w = wchodzi(float(l).mul(0.6), piksel).mul(gorzysto).toVar();
+        If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul(udzial)); });
       });
     });
     // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22, 7 i 4 km.
