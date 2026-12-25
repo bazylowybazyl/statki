@@ -22,16 +22,20 @@ import { nowyZamiar, krokPilota, wejscieLotu } from './pilot.js';
 import { nowyMozg, decyzja, TRYB_AI, burtyModelu } from './mozg.js';
 import { nowyRingAi } from './ring.js';
 import { indeksStrony, stronaZIndeksu, poprawnaStrona, stronaModelu } from './strony.js';
+import { ustawEskorte } from '../wezwania/eskorta.js';
+import { sledzGracza } from '../wezwania/kolumna.js';
 
 export { TRYB_AI };
 
 /** Okręt bojowy strony wroga (piraci z działami albo baterią) — zasięg F1 i przełącznika kukieł. */
 export function bojowyWrog(ok) { return ok.strona === 'piraci' && burtyModelu(ok.d).dzialGlownych > 0; }
 export const POLA_AI = 6;    // migawka na okręt: strona, wł., tryb, id celu, odległość, wystrzały od powstania
+/** Po tylu sekundach zwarcia dwóch kadłubów wezwany okręt znowu steruje. */
+const ZWARCIE_ESKORTY = 1.2;
 
 /** Rekord AI okrętu (włączony). */
 export function nowyRekordAi(ok) {
-  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, ring: nowyRingAi(), m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)) };
+  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, ring: nowyRingAi(), m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)), eskorta: null, wSzyku: false, wezwany: false, bok: 1, kolumna: null, zwarcie: 0 };
 }
 
 export class AiSceny {
@@ -87,6 +91,8 @@ export class AiSceny {
         return { ...this.ust };
       }
       case 'strona': { const ok = poId(a[0]); if (!ok || ok === sc.gracz || !poprawnaStrona(a[1])) return false; ok.strona = a[1]; return true; }
+      // miejsce w szyku przy graczu { x, y } dla okrętu bez celu albo null — zostań (`wezwania/eskorta.js`)
+      case 'eskorta': return ustawEskorte(poId(a[0]), a[1]);
       default: return null;
     }
   }
@@ -98,6 +104,7 @@ export class AiSceny {
   krok(krokSwiata) {
     const sc = this.sc, L = sc.okrety, T = this.takt, dtDec = T * DT;
     let tD = 0, tP = 0, n = 0;
+    sledzGracza(sc);
     for (let i = 0; i < L.length; i++) {
       const ok = L[i], A = ok.ai;
       if (!A) continue;
@@ -111,7 +118,9 @@ export class AiSceny {
       }
       if (!ok.dzialajacy) continue;
       // taran (styk okręt ↔ okręt, nie trafienie pociskiem): tłumik bezwładności kukły zamiast pilota (opór okrętu)
-      if (sc.trybStabilizatorow === 'mocne' && sc.czas - (ok.ostatniStykOkretu ?? -1e9) < this.K.STABILIZATOR.oknoMocnych) continue;
+      // Wezwany okręt po chwili zwarcia steruje dalej: dwa stykające się kadłuby same by się nie rozeszły i zostałyby w tyle na zawsze.
+      const zwarcie = sc.trybStabilizatorow === 'mocne' && sc.czas - (ok.ostatniStykOkretu ?? -1e9) < this.K.STABILIZATOR.oknoMocnych;
+      A.zwarcie = zwarcie ? A.zwarcie + DT : 0; if (zwarcie && !(A.wezwany && A.zwarcie > ZWARCIE_ESKORTY)) continue;
       const a = performance.now();
       krokPilota(ok, A, DT, this.K, sc.zStartu, sc.wnetrznosci, sc.pierscienie);
       A.steruje = true;

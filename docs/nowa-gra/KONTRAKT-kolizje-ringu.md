@@ -253,7 +253,7 @@ Stan i zasady całości: reguła `.claude/rules/kolizje-ringu.md`. Rzeczy „do 
 - KOSZT KROKU ścian na prawdziwym polu (Atlas): środek kanału 0,014 ms, nad miastem 0,017, laguna i Zapadlisko 0,03, daleko 0,000; nisko nad domami 0,2, przy ciągłym zgniocie
   o burtę 0,8 (3200 pytań, a cały krok 3,3 ms przez belki). Statki w ringu 0,03–0,05 ms.
 - AI: bez omijania Bellator lecący od kosmosu do gracza w kanale rozbija się o nabrzeże po 5–14 s, z omijaniem cztery sceny pogoni po 45 s kończą się bez jednej rysy.
-- ZOSTAJE: dźwięk, wstrząs kamery i osmalenie z `sc.zdarzeniaRingu`; superbronie przez ściany; pasy toru; łodzie i kolejka Palma Nova; pociski w statki ruchu; prześwit oka
+- ZOSTAJE: osmalenie z `sc.zdarzeniaRingu`; superbronie przez ściany; pasy toru; łodzie i kolejka Palma Nova; pociski w statki ruchu; prześwit oka
   kamery (reżyser kadru); granica wysokości ±1000 m w kanale.
 
 ## Próba w grze (2026-12-25, po scaleniu ze stacją B, reżyserem kadru i Palma Nova etap 2)
@@ -267,7 +267,39 @@ Stan i zasady całości: reguła `.claude/rules/kolizje-ringu.md`. Rzeczy „do 
   staje w 2 s; wieża miasta to samo; frachtowiec czołem 11 belek, 6 płyt, kadłub 98%, a on się rozpada.
 - JACHT jest dużo słabszy: otarcie pod kątem 8° przy pełnym gazie go niszczy. Mieści się w lukach między filarami kanału i trafia czołem w skos następnego (120–240 m/s ku ścianie), a `ROG` pomija progi
   tylko do kilkunastu metrów. W Node z gazem trzymanym 25 s: 3–5° zostawia mu 25–30% kadłuba, od 8° ginie; Atlas i Aquila tracą wtedy 2–6%. Czołem w bramę przy 507 m/s i czołem we frachtowiec jacht ginie od razu. Siła czeka na ocenę użytkownika.
-- Ściana tarasu przy hali C od strony przęsła 21 (`czolaTarasu21.js`) stoi w cieniu Słońca i jest prawie czarna, widać na niej tylko lampy.
+- Ściana tarasu przy hali C od strony przęsła 21 (`czolaTarasu21.js`) stoi w cieniu Słońca i jest prawie czarna, widać na niej tylko lampy. (Poprawione, następna część.)
+
+## Otarcie małych okrętów, wstrząs, dźwięk, szczątki (2026-12-25, po południu)
+
+- OTARCIE. Kadłub, który zostaje po ślizgu z trzymanym W, start 500 m/s, 25 s, bez ruchu statków (Node, prawdziwe pole):
+
+| Okręt | 3° | 5° | 8° (dwa miejsca) | 12° | 15° | 25° | czołem 300 / 500 |
+|---|---|---|---|---|---|---|---|
+| jacht przed | ginie | 24% | ginie, ginie | 4% | ginie | ginie | ginie |
+| jacht po | 99% | 99% | 92, 96% | 89% | 95% | ginie | ginie |
+| Custos przed | ginie | ginie | ginie, ginie | ginie | ginie | ginie | ginie |
+| Custos po | 94% | 95% | 98, 83% | 87% | 46% | ginie | ginie |
+| Hasta przed | ginie | ginie | ginie, ginie | ginie | ginie | ginie | ginie |
+| Hasta po | 98% | 98% | 97, 92% | 94% | 79% | ginie | ginie |
+| Atlas przed i po | 98% | 97% | 98, 97% | 91% | 96% | — | 88 / 86% |
+
+- W GRZE jacht po 16 s ślizgu: 98% (5°), 93 i 96% (8°), najwolniej 495 m/s; przedtem 8° go niszczyło. Atlas 98%. Custosa w grze nie sprawdzono: nie ma go na liście okrętów gracza (F2), jego liczby są z Node.
+- BELLATOR (promień 377 m) jest za duży na gładką ścianę i nic się u niego nie zmieniło: 5° 63%, 8° 75 i 44%, od 12° może zginąć.
+- KOSZT kroku ścian dla jachtu przy burcie: mediana 0,24 ms zamiast 0,03, 95% kroków do 0,87 ms zamiast 0,65 (zajęty komputer). Na środku kanału i dla dużych okrętów bez zmian.
+- WSTRZĄS (Atlas): czołem 501 m/s 12,5 px, ślizg 8,7–10,6 px w chwili uderzenia; jacht 2,6–4,6 px. Celownik był przy tym najwyżej 2,6 px od kursora. W Node przesunięcie od samego wstrząsu jest zerowe,
+  więc reszta to ruch okrętu między krokami; osobnego pomiaru bez wstrząsu nie było.
+- DŹWIĘK: 13 nagrań wczytanych, żadne nie jest nowe. Głośna część po wyrównaniu: uderzenie i zgniot −17 dB, taran −13…−14, rozpad −15, pętla ocierania −25; działa −15…−18. Nikt go jeszcze nie słuchał.
+- SZCZĄTKI: 26 kawałków po frachtowcu rozchodzi się spod dymu. Po próbie stygną szybciej, bo pod koniec świeciły czystą czerwienią; tej barwy w grze nie sprawdzono.
+
+## Bellator przy burcie, zderzenia okręt–okręt (2026-12-25, wieczór)
+
+- BELLATOR, kadłub po ślizgu (Node, 500 m/s, 25 s gazu; kilka miejsc) przed → po: 3° 87 → 100%, 5° 63 → 94%, 8° 44–75 → 90–92%, 12° ginie, 33 i 53 → 82–90%, 15° 58 → 79%, 25° ginie → 44%.
+  Czołem ginie jak dawniej, co do belki. W grze po 16 s: 5° 95%, 8° 93 i 86%, 12° 89%, najwolniej 496 m/s. Bellatora dopisało do listy gracza narzędzie, w samej grze go tam nie ma.
+- Tą samą regułą objęty jest IRON SKULL (promień 355 m): 8° 80–94%, 12° 78%, przedtem 12° go zabijało. PANCERNIK MARSA (423 m) nie jest: 8° 75% albo ginie, 12° 50% albo ginie.
+- KOSZT kroku ścian Bellatora przy burcie: mediana 0,40 ms zamiast 0,05, 95% kroków bez zmian (0,7 ms).
+- TARAN W GRZE, Atlas 507 m/s w burtę, 16 s pchania: superkapitał Marsa — wstrząs 9,1 px, jeden taran, jeden zgniot; pancernik Marsa — wstrząs 3,3 px, jeden taran i dwa lekkie uderzenia w odłamy. Celownik najwyżej
+  3 px od kursora. Wynik fizyki jest co do bitu ten sam co przed zmianą (trzy tarany w Node, w tym „kruche”), zapis styku niczego nie liczy od nowa.
+- Atlas po taranie w superkapitał ma w grze 3% kadłuba: tak działa włączone „Zderzenia: kruche”, nie ta zmiana.
 
 ## Część „Kanał i porty” (uzgodnienia)
 

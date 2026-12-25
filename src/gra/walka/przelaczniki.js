@@ -100,11 +100,29 @@ export const PRZELACZNIK_DZIAL_CIEZKICH = Object.freeze({
   tryb: 'naZywo'
 });
 
+/**
+ * Energia i amunicja (użytkownik 2026-12-25: Terra Nova „będzie miała większe reaktory - po to, żeby używać broni energetycznej”,
+ * a jej rakiety „nie mają limitu amunicji”). Porównanie walki z zasobami i bez; czeka na ocenę użytkownika.
+ */
+export const PRZELACZNIK_ZASOBOW = Object.freeze({
+  id: 'energiaAmunicja',
+  nazwa: 'Energia i amunicja',
+  krotko: 'energia',
+  opis: 'Lasery, plazma, rakiety energetyczne i superbronie biorą energię z reaktora, a zwykłe rakiety i torpedy mają policzone salwy (nowe daje dok). Działa balistyczne strzelają bez ograniczeń. „bez ograniczeń”: jak dawniej, wszystko strzela bez końca.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: true, etykieta: 'z reaktora i magazynu' }),
+    Object.freeze({ wartosc: false, etykieta: 'bez ograniczeń' })
+  ]),
+  domyslna: NASTAWY_GRY.zasoby,
+  tryb: 'naZywo'
+});
+
 /** Przełączniki walki: pole nastaw rdzenia → wpis. */
 export const PRZELACZNIKI_WALKI = Object.freeze([
   Object.freeze({ pole: 'zasiegDzial', wpis: PRZELACZNIK_ZASIEGU_DZIAL }),
   Object.freeze({ pole: 'zasiegRakiet', wpis: PRZELACZNIK_ZASIEGU_RAKIET }),
-  Object.freeze({ pole: 'predkosc', wpis: PRZELACZNIK_PREDKOSCI_POCISKOW })
+  Object.freeze({ pole: 'predkosc', wpis: PRZELACZNIK_PREDKOSCI_POCISKOW }),
+  Object.freeze({ pole: 'zasoby', wpis: PRZELACZNIK_ZASOBOW })
 ]);
 
 /**

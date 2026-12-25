@@ -10,8 +10,11 @@
 // — `swiatloKadluba.js`), więc w słońcu obraz i koszt bez zmian; okręt dostaje lampy tylko, gdy lustro CPU cienia ciał daje
 // w jego środku widoczność poniżej `SWIATLA_WLASNE.prog` (stan ostatniej klatki — jedna klatka spóźnienia bez znaczenia).
 // Budżet: gracz pierwszy, potem okręty najbliżej celu kamery (`ctx.origin`), najwyżej `okretow`; na okręt `lampNaOkret`
-// najmocniejszych. Zasięg plamy = `mnoznikZasiegu` × rozmiar lampy, od `minZasieg`, najwyżej `maxCzescKadluba` × długość
-// kadłuba (jak w starej grze 0,08). Barwa = emisja (znormalizowana) × odcień rodzaju × `moc`.
+// najmocniejszych, a obok nich `chlodnychNaOkret` chłodnych okien Terra Novy (osobna pula: nie wypychają lamp). Okno świeci
+// z własnego miejsca i najwyżej tak mocno, jak pozwala jego powierzchnia, a za małe (`progOkna`) wcale: dwa okienka nie robią
+// z płetwy reflektora.
+// Zasięg plamy = `mnoznikZasiegu` × rozmiar lampy, od `minZasieg`, najwyżej `maxCzescKadluba` × długość kadłuba
+// (jak w starej grze 0,08). Barwa = emisja (znormalizowana) × odcień rodzaju × `moc`.
 // Bez `window` i stanu gry: obrazy okrętów i ich lustro podaje `SwiatOkretow3D`.
 // ============================================================
 import { Core3D } from '../core3d.js';
@@ -23,6 +26,8 @@ export const SWIATLA_WLASNE = {
   prog: 0.5,              // widoczność Słońca w środku okrętu (lustro CPU), poniżej której okręt dostaje lampy
   okretow: 8,
   lampNaOkret: 32,
+  chlodnychNaOkret: 8,
+  progOkna: 0.28,
   mnoznikZasiegu: 6.5,
   minZasieg: 23,
   maxCzescKadluba: 0.08,
@@ -86,9 +91,10 @@ function dodajOkret(ob, grid, T, st) {
   const d = ob.d, dl = d && d.obrys ? (d.obrys.x1 - d.obrys.x0) : 500;
   const maxZ = Math.max(T.minZasieg, T.maxCzescKadluba * dl);
   st.okrety++;
-  let dodane = 0;
-  for (let i = 0; i < L.length && dodane < T.lampNaOkret; i++) {
+  let dodane = 0, chlodne = 0;
+  for (let i = 0; i < L.length; i++) {
     const l = L[i], o = l.obj;
+    if (l.chlodne ? chlodne >= T.chlodnychNaOkret : dodane >= T.lampNaOkret) continue;
     // płyta w locie (1) albo rozbita (2) — lampa gaśnie
     if (lot && lot[o * LOT_FLOAT + 7] > 0.5) { st.pominiete++; continue; }
     const moc = P.zasilanie ? P.zasilanie.mocLampy(l) : 1;
@@ -110,8 +116,14 @@ function dodajOkret(ob, grid, T, st) {
     const zas = Math.min(maxZ, Math.max(T.minZasieg, T.mnoznikZasiegu * l.rozm));
     const od = T.odsuniecie * zas;
     const pk = Math.max(l.kol[0], l.kol[1], l.kol[2], 1e-6), t = T.odcien[l.rodzaj] || T.odcien.lampa;
-    const r = l.kol[0] / pk * t[0] * T.moc, g = l.kol[1] / pk * t[1] * T.moc, bl = l.kol[2] / pk * t[2] * T.moc;
+    let sila = T.moc;
+    if (l.chlodne) {
+      const s = pk * l.pole / (2 * od * od);
+      if (s < T.progOkna) continue;
+      sila *= Math.min(1, s);
+    }
+    const r = l.kol[0] / pk * t[0] * sila, g = l.kol[1] / pk * t[1] * sila, bl = l.kol[2] / pk * t[2] * sila;
     const idx = grid.add(wx + nx * od - grid.originX, wy + ny * od - grid.originY, wz + nz * od, zas, r * moc, g * moc, bl * moc, T.scatter);
-    if (idx >= 0) { dodane++; st.lampy++; }
+    if (idx >= 0) { if (l.chlodne) chlodne++; else dodane++; st.lampy++; }
   }
 }

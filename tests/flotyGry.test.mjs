@@ -44,9 +44,9 @@ test('migawka płyt przenosi rozproszone zmiany jednym buforem i zachowuje kilka
   assert.equal(przenies(true).poza.length, st.n * POZA_FLOAT);
 });
 
-test('G otwiera panel, Escape zamyka, F3 nadal przywołuje wroga', () => {
-  assert.equal(akcjaZbocza('KeyG'), 'ai.floty');
-  assert.equal(akcjaZbocza('Escape'), 'ai.zamknijFloty');
+test('[ otwiera panel bitew testowych, Escape zamyka wierzchni ekran, F3 nadal przywołuje wroga', () => {
+  assert.equal(akcjaZbocza('BracketLeft'), 'ai.floty');
+  assert.equal(akcjaZbocza('Escape'), 'interfejs.zamknij');
   assert.equal(akcjaZbocza('F3'), 'ai.dodajWroga');
   assert.deepEqual(gotowaFlota({ bellator: {} }, 3), ['bellator', 'bellator', 'bellator']);
   assert.deepEqual(gotowaFlota({ frachtowiec: {} }, 5), []);

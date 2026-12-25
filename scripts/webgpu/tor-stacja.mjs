@@ -171,17 +171,16 @@ try {
   }
 
   if (SCENY.includes('tablica')) {
-    const HUD = `const el = document.getElementById('naped-panel'), z = document.getElementById('tor-rozjazd'), S = h.interfejs.stan().ciala.strefy.slice(9), N = h.interfejs.napisy().filter((n) => !/^[◎▭]/.test(n.txt));
-      const q = { lista: !!el && getComputedStyle(el).display !== 'none', znak: !!z && !z.hidden, strefy: S, na: N.filter((n) => S.some((r) => r.x1 > r.x0 && n.x0 < r.x1 && n.x1 > r.x0 && n.y0 < r.y1 && n.y1 > r.y0)).map((n) => n.txt) };`;
-    const hud = () => js(HUD + ' return q;'), lista = async (ma, gdzie) => { await sleep(300); const q = await hud(); if (q.lista !== ma) zle(`${gdzie}: lista celów ${q.lista ? 'widoczna' : 'schowana'}`); return q; };
-    await zrzut('tablica-stacja'); await lista(true, 'stacja');
-    await js("await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
+    const HUD = `const z = document.getElementById('tor-rozjazd'), S = h.interfejs.stan().ciala.strefy.slice(9), N = h.interfejs.napisy().filter((n) => !/^[◎▭◇▸◆]/.test(n.txt));
+      const q = { znak: !!z && !z.hidden, strefy: S, na: N.filter((n) => S.some((r) => r.x1 > r.x0 && n.x0 < r.x1 && n.x1 > r.x0 && n.y0 < r.y1 && n.y1 > r.y0)).map((n) => n.txt) };`;
+    const hud = () => js(HUD + ' return q;');
+    await zrzut('tablica-stacja');     await js("await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await zrzut('tablica-czeka');
     await klawisz('KeyW'); await czekajNa('h.tor.rozjazd().widac > .9', 30, 'znak rozjazdu'); const z = await hud(); await zrzut('tablica-znak'); await klawisz('KeyW', 'keyup');
     if (z.strefy.length !== 4 || !z.strefy.slice(0, 2).every((r) => r.x1 > r.x0)) zle('strefy toru: ' + JSON.stringify(z.strefy));
     const w = await js(`const w = { klatek: 0, zZnakiem: 0, na: {} }, U = h.tor.wnetrze().trasa, t0 = performance.now(), od = U.koniecJazdy(1e12) - U.obwod.koniec; while (h.wnetrze.fiz.torStan.s < od + 147000 && performance.now() - t0 < 60000) { await h.runFrames(1); ${HUD} w.klatek++; if (q.znak) w.zZnakiem++; for (const n of q.na) w.na[n] = (w.na[n] ?? 0) + 1; } return w;`);
     console.log('podpisy na tablicy i napisie toru:', JSON.stringify(w)); if (Object.keys(w.na).length) zle('podpisy na tablicy: ' + JSON.stringify(w.na)); if (!w.zZnakiem) zle('znaku nie było w żadnej klatce');
     await zrzut('tablica-luk'); const po = await hud(); if (po.znak || po.strefy[1].x1 > 0) zle('znak zajmuje miejsce po rozjeździe: ' + JSON.stringify(po));
-    await js("await h.tor.przestaw(993); await h.runFrames(60); await h.tor.kierunek('zjazd'); return 1"); await klawisz('KeyW'); await czekajNa('!t.trzyma', 40, 'puszczenie'); await klawisz('KeyW', 'keyup'); await lista(true, 'po puszczeniu'); await zrzut('tablica-puszczony');
+    await js("await h.tor.przestaw(993); await h.runFrames(60); await h.tor.kierunek('zjazd'); return 1"); await klawisz('KeyW'); await czekajNa('!t.trzyma', 40, 'puszczenie'); await klawisz('KeyW', 'keyup'); await zrzut('tablica-puszczony');
     raport.tablica = { znak: z, przejazd: w };
   }
 

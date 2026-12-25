@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HULLFALL — propozycje interfejsu</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #07090c; overflow: hidden; color: #dfe5ea; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #plansze { position: fixed; inset: var(--pasek, 46px) 0 0; }   /* pasek ma własne miejsce, żeby nie zasłaniał ekranów */
+  .bez-paska #plansze { top: 0; }
+  .plansza { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .plansza .kadr { position: absolute; inset: 0; overflow: hidden; }
+  .plansza .kadr img { position: absolute; display: block; max-width: none; }
+  .plansza .kadr .obraz3d { position: absolute; left: 0; top: 0; display: none; }
+  .plansza .kadr.trzyD img { visibility: hidden; }
+  .plansza .kadr.trzyD .obraz3d { display: block; }
+  .plansza .ui { position: absolute; inset: 0; }
+  #plansze.razem { display: grid; gap: 10px; padding: 10px; box-sizing: border-box; place-content: center; }
+  #plansze.razem .plansza { position: relative; inset: auto; aspect-ratio: 16 / 9; }
+  .plansza.wirtualna .kadr, .plansza.wirtualna .ui { inset: auto; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; transform: scale(var(--s)); }
+  #pasek { position: fixed; z-index: 9; left: 0; right: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; padding: 7px 6px; background: #0b0e12; white-space: nowrap; }
+  #pasek div { display: flex; gap: 2px; }
+  #pasek button { font: inherit; color: #aeb9c2; background: none; border: 0; border-radius: 4px; padding: 5px 11px; cursor: pointer; }
+  #pasek button:hover { color: #fff; background: #ffffff14; }
+  #pasek button[aria-pressed=true] { color: #0b0e12; background: #e4e9ed; }
+  .bez-paska #pasek { display: none; }
+</style>
+</head>
+<body>
+<div id="plansze"></div>
+<nav id="pasek"><div id="style"></div><div id="ekrany"></div><div id="dawne"></div><div><button id="jasne" title="Ten sam interfejs na tle o przeciwnej jasności">Drugie tło</button><button id="schowaj" title="Pokaż z powrotem: H">Schowaj pasek (H)</button></div></nav>
+<script type="module" src="./interfejs-frakcji/strona.js"></script>
+</body>
+</html>

@@ -61,6 +61,8 @@ const KULE = STATKI_RUCHU.map((t) => {
   const h = (t.z1 - t.z0) / 2, r = Math.sqrt(t.szer * h), L = Math.max(0, t.pol - r);
   return Object.freeze({ r, L, ile: Math.max(1, Math.ceil(2 * L / (1.4 * r)) + 1), z: (t.z0 + t.z1) / 2, masa: RUCH_RINGU.gestosc * 4 / 3 * Math.PI * t.promien ** 3 });
 });
+/** Masa statku ruchu; olbrzym na pochylni i platforma toru (−1) stoją jak ściana. */
+export const masaStatku = (typ) => (typ < 0 || typ === TYP_RUCHU.OLBRZYM ? Infinity : KULE[typ].masa);
 const PLATFORMA = -1;
 
 /** Czy kula (rama M) dotyka kadłuba na mapie wysokości okrętu. */

@@ -131,13 +131,16 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |
 | `grunt-i-woda` | Nowa gra: okręt wbija się w ziemię i wodę |
 | `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx, blokada broni w skoku, hak `__gra.walka`; bomby atomowa / plazmowa (5 / 6: `walka/bomby.js`, `src/3d/bomby/`) |
+| `energia-amunicja` | Nowa gra: energia z reaktora, amunicja, rakiety energetyczne |
 | `superbronie-gry` | Nowa gra 3D — Hexlance i Gungnir na Atlasie, uzbrojenie Marsa i bateria Deimos, gesty celownika, przebicie tarcz i cięcie kadłubów |
 | `supercapital-tn` | Nowa gra 3D — superkapitał Terra Novy („Aquila”): generator w Blenderze, eksport, wieże, widoczne belki |
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
-| `interfejs-gry` | Nowa gra 3D — interfejs (krok 4): kokpit (hologram okrętu, napęd, grupy broni), radar w kopule, skan X, namiar celu (encje po okręcie), znaczniki w świecie i celownik w rzucie kamery perspektywy, układ deweloperski klawiszy F4–F10; czujka w perspektywie — plan na osobną rundę |
+| `interfejs-gry` | Nowa gra 3D — interfejs lotu i walki: pas (broń, radar w wieżyczce, okręt), znaki stron, celownik, skan X, namiar, barwy frakcji, nakładka wydajności; czujka — osobna runda |
+| `ekrany-gry` | Nowa gra 3D — mapa układu (M), wezwania okrętów (G), uzbrojenie w doku |
 | `ai-gry` | Nowa gra 3D — AI okrętów (krok 5): pilot i mózg NPC w rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu i wykrywanie, dystans bojowy i spust z zasięgu po mnożniku (`walka.lot`), omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F1 / F3, przełącznik kukieł) |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–49), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
+| `pamiec-gry` | Pamięć: cel 7 GB na całą grę, moduły shaderów, wysyłka w porcjach, cele na żądanie |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
@@ -158,15 +161,15 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
 | `budowa-planeta` | Start z orbity, teren, światło i woda |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
-| `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
-| `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
-| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
+| `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie): świat ringów, kolizje, render |
+| `doki-portow` | Doki portów bez ringu: geometria, ścieżki bańki, kolizje, model |
+| `stocznia-ringu` | Port przy ringu ze stocznią (demo, niewpięty): doki, droga, hala K-7, suchy dok floty, refit |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
 | `miasto-rozrywki` | Miasto Palma Nova na ringu TN: układ, obraz, woda |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
-| `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
+| `dworzec-ringu` | Dworce ringu TN: pociągi, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
 | `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |
@@ -214,7 +217,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, wygląd pasów, układ „rama” pod stocznię K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
-| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa z halami zdawczymi, kolej habitatu przez pylony |
+| `kolej-ringu` | Kolej ringu Ziemi (demo, niewpięta): magistrala towarowa, kolej habitatu |
 | `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; robocze): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
 | `wraki` | Wraki: gorące, śpiące, zimne |

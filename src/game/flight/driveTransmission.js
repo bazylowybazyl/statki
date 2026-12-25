@@ -76,6 +76,19 @@ export const HULL_DRIVE_CONFIGS = Object.freeze({
     defaultAuto: false,
     maxSpeed: Object.freeze({})
   }),
+  // Superkapitały: te same tryby co Atlas, własne wiersze tabeli lotu.
+  augusta: Object.freeze({
+    defaultMode: 'combat',
+    availableModes: Object.freeze(['combat', 'maneuver']),
+    defaultAuto: false,
+    maxSpeed: Object.freeze({})
+  }),
+  olimp: Object.freeze({
+    defaultMode: 'combat',
+    availableModes: Object.freeze(['combat', 'maneuver']),
+    defaultAuto: false,
+    maxSpeed: Object.freeze({})
+  }),
   megafreighter: Object.freeze({
     defaultMode: 'travel',
     availableModes: Object.freeze(['travel', 'maneuver']),

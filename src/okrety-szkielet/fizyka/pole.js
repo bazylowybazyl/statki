@@ -109,10 +109,10 @@ export function probkiPowierzchni(mapa, { krokBok = 8, krokPlyta = 14 } = {}) {
 
 /**
  * Przypięcie punktów (rest, ten sam układ co pos węzłów) do K najbliższych węzłów. Zwraca { K, wez, wag, dist }.
- * Siatka 24 j. z kluczem liczbowym, szukanie w rosnących sześcianach (do 6 komórek).
+ * Siatka 24 j. (× `oczko` modelu) z kluczem liczbowym, szukanie w rosnących sześcianach (do 6 komórek).
  */
-export function przypnijDoWezlow(rest, nPkt, pos, nWez, { K = 4, c = 4 } = {}) {
-  const cell = 24;
+export function przypnijDoWezlow(rest, nPkt, pos, nWez, { K = 4, c = 4, oczko = 1 } = {}) {
+  const cell = 24 * oczko;
   const siatka = new Map();
   const kk = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
   for (let i = 0; i < nWez; i++) {
@@ -158,11 +158,11 @@ export function przypnijDoWezlow(rest, nPkt, pos, nWez, { K = 4, c = 4 } = {}) {
  * Punkty styku okrętu: próbki powierzchni (K węzłów) + węzły szkieletu (K = 1, waga 1). Pozycje spoczynkowe w ramie
  * P0 (próbki przesunięte o środek masy). Zwraca { n, K, wez, wag, off (rest − Σ w·P0), rest, nProbek }.
  */
-export function punktyStyku(pr, P0, nWez, com, { K = 4, c = 4, zWezlami = true } = {}) {
+export function punktyStyku(pr, P0, nWez, com, { K = 4, c = 4, zWezlami = true, oczko = 1 } = {}) {
   const nS = pr.n;
   const restP = new Float64Array(3 * nS);
   for (let s = 0; s < nS; s++) for (let q = 0; q < 3; q++) restP[s * 3 + q] = pr.rest[s * 3 + q] - com[q];
-  const pp = przypnijDoWezlow(restP, nS, P0, nWez, { K, c });
+  const pp = przypnijDoWezlow(restP, nS, P0, nWez, { K, c, oczko });
   const n = nS + (zWezlami ? nWez : 0);
   const wez = new Int32Array(n * K).fill(-1), wag = new Float64Array(n * K), off = new Float64Array(3 * n), rest = new Float64Array(3 * n);
   // normalne powierzchni próbek (rama P0; węzły — zero: punkt bez powierzchni) — styk okręt ↔ okręt

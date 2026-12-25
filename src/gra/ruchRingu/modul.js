@@ -2,7 +2,7 @@
 // docs/nowa-gra/KONTRAKT-kolizje-ringu.md, część „Ruch”. Kontrakt haków: `src/gra/moduly.js`.
 //
 // KLEJ STRONY, nic więcej: rozkaz `ruchRingu` z danymi ringu do rdzenia (`src/okrety-szkielet/ruchRingu/stan.js`), po każdym kroku poprawki
-// z migawki do obrazu statków (`tabor21.js`) i dworca, a zdarzenia „rozbicie” na wybuchy. Miejsca statków obraz liczy sam z tego samego
+// z migawki do obrazu statków (`tabor21.js`) i dworca, a zdarzenia „rozbicie” na wybuchy i szczątki (`szczatki.js`). Miejsca statków obraz liczy sam z tego samego
 // wzoru; czas gry podaje mu moduł stoczni (`tabor.zegar`). Na liście `MODULY_GRY` stoi PO stoczni i dworcach, bo te wyjmują przęsła z montażu.
 // Przełącznik F2 „Kolizje w ringu” (`src/gra/kolizje/`) włącza i wyłącza ruch w rdzeniu na żywo; bez niego statki jadą według wzoru i przenikają.
 // Hak narzędzi `window.__gra.ruchRingu`: stan(), statki(zasięg).
@@ -12,6 +12,7 @@ import { modulStoczni } from '../stocznia/modul.js';
 import { modulDworca } from '../dworzec/modul.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { kolizjeWlaczone } from '../kolizje/stanKolizji.js';
+import { rozrzucSzczatki } from './szczatki.js';
 
 /**
  * Wybuchy rozbitego statku: [ułamek długości od środka, opóźnienie s, profil, rozmiar w ułamku długości]. Statek znika w tej samej chwili,
@@ -25,7 +26,7 @@ const NAJMNIEJ = 24, KOLEJKA = 48;
 
 export const modulRuchuRingu = {
   nazwa: 'ruchRingu',
-  tabor: null, wlaczony: false, stat: { rozbite: 0, styki: 0, odrzucone: 0 },
+  tabor: null, wlaczony: false, stat: { rozbite: 0, styki: 0, odrzucone: 0, szczatki: 0 },
 
   async start(ctx) {
     this.tabor = null; this.wlaczony = false; this.kolejka = []; this._g = [0, 0]; this._v = [0, 0]; this._o = { x: 0, y: 0, z: 0, size: 1, profile: 'escort', vx: 0, vy: 0, axisX: 0, axisY: 0 };
@@ -47,7 +48,7 @@ export const modulRuchuRingu = {
   poKrokuFizyki(ctx) {
     const l = ctx.fiz?.ruchRingu; if (!l || !this.tabor) return;
     this.tabor.statki.wczytaj(l.poprawki);
-    for (let i = 0; i < l.zdarzenia.length; i++) { const z = l.zdarzenia[i]; if (z.rodzaj === 'rozbicie') this.rozbity(z, ctx.fiz.czas); else this.stat.styki++; }
+    for (let i = 0; i < l.zdarzenia.length; i++) { const z = l.zdarzenia[i]; if (z.rodzaj !== 'rozbicie') { this.stat.styki++; continue; } this.rozbity(z, ctx.fiz.czas); this.stat.szczatki += rozrzucSzczatki(ctx.u, z, STATKI_RUCHU[z.typ].maly); }
     for (let i = this.kolejka.length - 1; i >= 0; i--) { const q = this.kolejka[i]; if (ctx.fiz.czas < q.t) continue; this.kolejka.splice(i, 1); this.wybuch(ctx, q, ctx.fiz.czas - q.t0); }
   },
 

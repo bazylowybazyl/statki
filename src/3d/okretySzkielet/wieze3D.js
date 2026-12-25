@@ -30,7 +30,7 @@ import { paletaPiracka, wiezaPiracka, dalekaPiracka, odrzutLufy } from './wiezeP
 import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
 import { PALETA_WIEZ_TN } from '../ships3d/weapons/wiezeTN.js';
 import { klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
-import { RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
+import { LUF_NA_WIEZE, RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { POZA_FLOAT, LOT_FLOAT, obrotZOmega } from '../../okrety-szkielet/plyty/plyty.js';
 import { kwatNaMacierz } from '../../okrety-szkielet/plyty/mocowania.js';
@@ -370,7 +370,7 @@ export class WiezeObraz {
       for (let k = 0; k < c.na; k++) {
         const L = m.barrels[k], oy = L[0], oz = L[1];
         let ox = m.barrelShift ? m.barrelShift[k] : 0;
-        if (ostatniStrzal && m.odrzut) ox -= odrzutLufy(m, czas - ostatniStrzal[3 * i + k]);
+        if (ostatniStrzal && m.odrzut) ox -= odrzutLufy(m, czas - ostatniStrzal[LUF_NA_WIEZE * i + k]);
         const rx = cp * ox - sp * oz + tx, ry = oy, rz = sp * ox + cp * oz + tz;
         const tx2 = cy * rx - sy * ry, ty2 = sy * rx + cy * ry;
         if (c.nazwa === 'spin' && kat !== 0) {

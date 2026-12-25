@@ -48,7 +48,8 @@ import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowa
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
 import { prng, DT } from '../../okrety-szkielet/stale.js';
-import { DYSZE_MODELI } from '../../okrety-szkielet/modele.js';
+import { DYSZE_MODELI, MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
+import { LUF_NA_WIEZE } from '../../okrety-szkielet/walka/bronie.js';
 import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
 import { oddajPartie } from '../../okrety-szkielet/obraz/glb.js';
 
@@ -79,7 +80,7 @@ export class ObrazOkretu {
     this.cur = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
     this.rama = { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] };
     this.lodWiez = new Int8Array(wiezeModelu(d).length);
-    this.ostatniStrzal = d.klucz === 'iron-skull' || d.klucz === 'atlas' ? new Float64Array(3 * this.lodWiez.length) : null;
+    this.ostatniStrzal = d.klucz === 'iron-skull' || d.klucz === 'atlas' || MODELE_SZKIELETU[d.klucz]?.mars ? new Float64Array(LUF_NA_WIEZE * this.lodWiez.length) : null;   // chwila strzału każdej lufy (odrzut)
     this.okret = null;
     this._qa = new Float64Array(4);
     this._wyslaneLot = 0;
@@ -313,7 +314,8 @@ export class SwiatOkretow3D {
   ustawLod(cam) {
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], b = ob.d.obrys;
-      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0), this.trybLod);
+      // Superkapitał ma płyty i detal tyle razy większe, ile wynosi jego `oczko`, a z połowy tej różnicy korzysta wcześniejszy lżejszy poziom.
+      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0) * 2 / (1 + (ob.d.oczko || 1)), this.trybLod);
     }
   }
 

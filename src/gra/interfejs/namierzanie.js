@@ -98,7 +98,7 @@ export function namierzT(n, gracz, encje, podKursorem = null, ukryty = null, _k 
 export function pilnujCelu(n, gracz, ukryty = null) {
   const e = n.cel;
   if (!e) return null;
-  if (e.dead || (ukryty && ukryty(e)) || !gracz || odl3(gracz, e) > zasiegNamiaru(gracz) * ZAPAS_NAMIARU) zwolnij(n, 'utracony');
+  if (e.dead || e === gracz || (ukryty && ukryty(e)) || !gracz || odl3(gracz, e) > zasiegNamiaru(gracz) * ZAPAS_NAMIARU) zwolnij(n, 'utracony');
   return n.cel;
 }
 

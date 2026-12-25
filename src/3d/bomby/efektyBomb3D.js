@@ -324,13 +324,16 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     pt: new Float64Array(sladowMax * KS * 3), tUr: new Float32Array(sladowMax * KS), sDl: new Float32Array(sladowMax * KS),
     w0: new Float32Array(sladowMax), w1: new Float32Array(sladowMax), zycie: new Float32Array(sladowMax), gest: new Float32Array(sladowMax),
     alb: new Float32Array(sladowMax * 3), ziarno: new Float32Array(sladowMax), gorace: new Float32Array(sladowMax),
-    odstep: new Float32Array(sladowMax), ostT: new Float32Array(sladowMax),
+    odstep: new Float32Array(sladowMax), ostT: new Float32Array(sladowMax), narost: new Float32Array(sladowMax),
     glowa: new Float64Array(sladowMax * 3), maGlowe: new Uint8Array(sladowMax),
   };
   let czas = 0;
   let nastSlad = 0;
-  /** Nowy ślad: pół szerokości w0 → w1 [j.], życie punktu [s], gęstość, albedo, gorący początek (0…1), odstęp punktów [j.]. */
-  function slad(w0, w1, zycie, gest, ar, ag, ab, gorace = 0.6, odstep = 12, styl = 0) {
+  /**
+   * Nowy ślad: pół szerokości w0 → w1 [j.], życie punktu [s], gęstość, albedo, gorący początek (0…1), odstęp punktów [j.], styl i długość
+   * [j.], na której ślad narasta od swojego początku (0 — wstęga zaczyna się od razu pełna).
+   */
+  function slad(w0, w1, zycie, gest, ar, ag, ab, gorace = 0.6, odstep = 12, styl = 0, narost = 0) {
     let k = -1;
     for (let q = 0; q < sladowMax; q++) { const c = (nastSlad + q) % sladowMax; if (!SL.zyje[c]) { k = c; break; } }
     if (k < 0) k = nastSlad;
@@ -338,7 +341,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     SL.zyje[k] = 1; SL.aktywny[k] = 1; SL.n[k] = 0; SL.p0[k] = 0;
     SL.w0[k] = w0; SL.w1[k] = w1; SL.zycie[k] = zycie; SL.gest[k] = gest;
     SL.alb[3 * k] = ar; SL.alb[3 * k + 1] = ag; SL.alb[3 * k + 2] = ab; SL.ziarno[k] = losuj(); SL.gorace[k] = gorace; SL.odstep[k] = odstep;
-    SL.ostT[k] = -1e9; SL.maGlowe[k] = 0; SL.styl[k] = styl;
+    SL.ostT[k] = -1e9; SL.maGlowe[k] = 0; SL.styl[k] = styl; SL.narost[k] = narost;
     return k;
   }
   function glowaSladu(k, x, y, z) {
@@ -558,8 +561,9 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const stygnie = salwa ? 0.17 : jon ? 0.95 : 0.46;
     const zanik = czasZaniku(styl);
     const a = Math.max(0, 1 - wA / zanik), b = Math.max(0, 1 - wB / zanik);
-    d[o + 11] *= a * a;
-    d[o + 15] *= b * b;
+    const m = SL.narost[k];
+    d[o + 11] *= a * a * (m > 0 ? Math.min(1, d[o + 16] / m) : 1);
+    d[o + 15] *= b * b * (m > 0 ? Math.min(1, d[o + 17] / m) : 1);
     d[o + 19] = styl;
     d[o + 20] = Math.max(0, 1 - wA / stygnie);
     d[o + 21] = Math.max(0, 1 - wB / stygnie);

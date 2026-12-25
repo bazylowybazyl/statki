@@ -69,7 +69,7 @@ test('shafts write a sun-visibility mask before the scene instead of multiplying
   assert.match(coreSource, /this\.sunShadowTarget = new THREE\.RenderTarget\(/);
   assert.doesNotMatch(coreSource, /WebGLRenderTarget/);
   // Rozmiar przez resizeRenderTarget (wiązania tekstur po setSize — AGENTS.md „Resize celów”).
-  assert.match(coreSource, /resizeRenderTarget\(this\.sunShadowTarget, bufW, bufH, readyRenderer\);/);
+  assert.match(coreSource, /for \(const cel of \[this\.sunShadowTarget[^\]]*\]\) \{[\s\S]*?resizeRenderTarget\(cel, /);
   // Wyjście passa = maska (R powierzchnia, G tło, B mrok gęstego pola
   // asteroid), bez służby 1 = "nic".
   assert.match(coreSource, /out\.assign\(vec4\(surfaceOut, backdropOut, clamp\(fieldDark, 0\.0, 1\.0\)\.mul\(uShaftGain\), 1\.0\)\);/);

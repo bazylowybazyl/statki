@@ -27,6 +27,7 @@ export function utworzDzwiekDzial(ctx, okno) {
   if (!ctx.kontekstAudio) return null;
   const czop = new Float64Array(3), os = new Float64Array(9);
   let ostatnie = null, wnetrze = null, strzal = 0, ciecie = 0, odPola = -Infinity;
+  const lasery = new Map();      // okręt → numer ostatniego strzału jego superlasera
   const tor = torWalki(ctx, okno, {
     id: 'glosnoscDzial', nazwa: 'Głośność dział', krotko: 'działa',
     opis: 'Ładowanie dział i superbroni, wystrzały, trafienia w pancerz i tarcze oraz wybuchy. Oddalenie kamery wycisza walkę.'
@@ -85,6 +86,14 @@ export function utworzDzwiekDzial(ctx, okno) {
       if (wystrzal) graj(b.strzal, s.ax, s.ay, s.az, 1, .96);
       if (kontakt) graj(b.traf, s.ix, s.iy, s.iz, 1, .86);
     }
+    for (const ok of f.okrety || []) {
+      const L = ok.superlaser?.stan;
+      if (!L) continue;
+      const m = lasery.get(ok.id), nowy = L.strzal && L.strzal !== m;
+      if (L.strzal !== m) lasery.set(ok.id, L.strzal);
+      if (nowy) graj(SUPERDZIALA.superlaser.strzal, L.ax, L.ay, L.az, 1, 1);
+      if (L.faza === 'strzal' && L.kontakt === 0) graj(SUPERDZIALA.superlaser.traf, L.ix, L.iy, L.iz, 1, .97);
+    }
     // Zdarzenia wnętrza odbiera też obraz. Nie czyścimy ich w odsłuchu.
     if (rozpad) {
       for (let o = 0; o < W.length; o += ZD_WN) {
@@ -104,6 +113,8 @@ export function utworzDzwiekDzial(ctx, okno) {
     // Same wystrzały przychodzą wyłącznie w ZD_STRZAL.
     for (let j = 0; j < (okrety?.length ?? 0); j++) {
       const ok = okrety[j], d = ok.deimos?.stan;
+      const L = ok.superlaser?.stan;
+      if (L?.faza === 'ladowanie') miks.laduj(SUPERDZIALA.superlaser.laduj, cam, L.ax + u.X, L.ay + u.Y, L.az, L.u, ok.id, -2, 1);
       if (d?.faza === 'ladowanie') {
         miks.laduj((DZIALA[ok.deimos.cfg?.karta.id] || DZIALA.mars_deimos).laduj, cam, d.ax + u.X, d.ay + u.Y, d.az, d.u, ok.id, -1, .84);
       }
@@ -128,6 +139,7 @@ export function utworzDzwiekDzial(ctx, okno) {
     tor.stop();
     ostatnie = wnetrze = null;
     strzal = ciecie = 0;
+    lasery.clear();
     odPola = -Infinity;
   }
   return { poKroku, klatka, testowy, reset, get stat() { return tor.miks?.stat; } };

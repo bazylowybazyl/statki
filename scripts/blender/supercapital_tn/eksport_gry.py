@@ -7,6 +7,7 @@ Sama barwa złota i miedzi (`FARBY_GRY`): farby, lod, gra. Same ścianki płyt w
 Potrzebny warsztat `.tmp/blender/fizyka-wspolne` (kopia robocza trafia do `.tmp/blender/tn-gra`).
 Wynik: `assets/statki-szkielet/supercapital-tn/` i `assets/lod3d/supercapital-tn-lod*.bin`, podmieniane naraz w etapie `gra`.
 Po zmianie geometrii trzeba przejść wszystkie etapy: nowe cięcie może zmienić numery płyt.
+Ten sam skrypt liczy superkapitał: `scripts/blender/augusta_tn/eksport_gry.py` podmienia w nim nastawy i generator.
 """
 import filecmp
 import hashlib
@@ -31,15 +32,21 @@ EKS = ROBOCZY / MODEL / 'eksport'
 FIZ = ROBOCZY / MODEL / 'fizyka'
 WYNIK = REPO / 'assets/statki-szkielet' / MODEL
 SKLAD = ROBOCZY / 'sklad' / MODEL                   # tu warsztat odkłada sprawdzone pliki; do gry wchodzi cały zestaw (`wydaj`)
+SKRYPT = __file__                                   # plik, który Blender uruchamia do budowy sceny
+KATALOGI = [TU]                                     # moduły generatora: przed każdym poziomem detalu wczytywane od nowa
+SKALA = 1.0                                         # model w pliku gry względem generatora; resztę do skali gry dokłada `uklad` rejestru
 
 # Oś lampy i żaru rozpoznaje gra po nazwie materiału (`zasilanie.js`, `dysze3D.js`). Reszta zachowuje nazwę generatora.
 MATERIALY = {'swiatlo': 'lampaBiala', 'okno': 'okno', 'lampa_c': 'lampaCzerwona', 'lampa_z': 'lampaZielona', 'zar': 'zar',
              'grafit': 'stalCiemna'}
+ZAR = 'zar'                                         # farba żaru w dyszach: jej brzeg wyznacza wylot
+WYLOTY = False                                      # zapisz wymiary wylotów w `plyty.json` (dysze Marsa: szczeliny i koła na jednym okręcie)
 # Złoto i miedź tylko w grze: barwa, metaliczność, szorstkość. W czarnym kosmosie metal nie ma czego odbijać i z farbą z renderów
 # okucia były ciemnobrązowe. Te same liczby ma `wiezeTN.js` (szorstkość × 0,8).
 FARBY_GRY = {'zloto': ((.76, .47, .16), .35, .34), 'zloto_c': ((.45, .26, .095), .35, .42), 'miedz': ((.42, .19, .09), .5, .42)}
 # Podstawa wieży → rodzaj w nazwie części. Broń i model wieży wybiera `src/okrety-szkielet/walka/gniazda.js`.
 RODZAJE = [('Wieża główna', 'tnglowna', 36.18), ('Bateria', 'tnbateria', 16.08), ('Działko', 'tndzialko', 6.4)]
+WYRZUTNIE = [('Wyrzutnia', 'tnvls', 1.0)]           # stanowiska bez wieży: początek nazwy, rodzaj, skala portów
 CEL = 72.0                                          # komórka jednej płyty [j.]
 # Obiekty generatora sklejane przed cięciem: listwy i krawędzie jadą z płytami, podkłady i obrzeża z rdzeniem pióra.
 PIORO = r'((?:Ostrze|Pokrywa|Pióro|Ogon) .*?\d)'
@@ -62,17 +69,23 @@ def zapisz(plik, dane):
 
 
 # ------------------------------------------------------------------ Blender
-def model(poziom):
-    """Okręt z generatora na danym poziomie szczegółu, w pustej scenie. Zwraca bpy."""
-    import bpy
+def generator(poziom):
+    """Buduje części okrętu na danym poziomie szczegółu. Zwraca warsztat."""
     sys.path.insert(0, str(TU))
-    bpy.ops.wm.read_factory_settings(use_empty=True)
     import materialy
     import okret
     import warsztat as W
     W.POZIOM = poziom
     materialy.zbuduj(W.PALETA, prosto=True)
     okret.zbuduj()
+    return W
+
+
+def model(poziom):
+    """Okręt z generatora w pustej scenie. Zwraca bpy."""
+    import bpy
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    W = generator(poziom)
     W.zapisz_obiekty()
     for farba, wartosci in FARBY_GRY.items():
         bs = W.PALETA[farba].node_tree.nodes['Principled BSDF']
@@ -83,6 +96,19 @@ def model(poziom):
     for ob in bpy.context.scene.objects:            # układ blach służył tylko teksturom Cycles
         while ob.type == 'MESH' and ob.data.uv_layers:
             ob.data.uv_layers.remove(ob.data.uv_layers[0])
+    return bpy
+
+
+def do_skali(bpy):
+    """Zmniejsza cały model do SKALA: kształt i miejsca obiektów, obroty zostają."""
+    from mathutils import Matrix
+    if SKALA != 1:
+        for ob in bpy.context.scene.objects:
+            ob.data.transform(Matrix.Scale(SKALA, 4))
+            M = ob.matrix_world.copy()
+            M.translation *= SKALA
+            ob.matrix_world = M
+        bpy.context.view_layer.update()
     return bpy
 
 
@@ -110,7 +136,7 @@ def scal(bpy):
 
 def nazwa_gry(dzial, n):
     s = slug(n)
-    if n.startswith('Dysza główna'):
+    if n.startswith('Dysza'):
         return 'systemy__silnik-' + s
     if dzial == 'Kadłub':
         return ('pancerz__kadlub-' if re.search('podkład|rdzeń', n) else 'pancerz__') + s
@@ -151,7 +177,7 @@ def eksportuj_glb(bpy, plik, obiekty):
 
 
 def scena_plyt():
-    bpy = model(1)
+    bpy = do_skali(model(1))
     from mathutils import Matrix
     obiekty, liczniki, mocowania, silniki, bron = [], {}, {}, [], []
     wieze = {ob.name: ob.matrix_world.copy() for ob in bpy.context.scene.objects if ob.users_collection[0].name == 'Broń'
@@ -171,13 +197,16 @@ def scena_plyt():
                 ob.data.transform(M.inverted() @ ob.matrix_world)
                 ob.matrix_world = M
             elif n.startswith('Wyrzutnia'):
-                rodzaj, r = 'tnvls', 0
+                _, rodzaj, porty = next(q for q in WYRZUTNIE if n.startswith(q[0]))
+                r = 0
             else:
                 continue                            # wieże rysuje gra, bo się obracają
             liczniki[rodzaj] = liczniki.get(rodzaj, 0) + 1
             nowa = f'detal__bron-{rodzaj}-{liczniki[rodzaj]:03}'
             if r:
                 mocowania[nowa] = dict(wieniec=r, kurs=0.0, wieza=wieza)
+            elif porty != 1:
+                mocowania[nowa] = dict(skala=porty)
             bron.append((nowa, n))
         else:
             nowa = nazwa_gry(dzial, n)
@@ -186,9 +215,9 @@ def scena_plyt():
             raise ValueError('Powtórzona nazwa ' + nowa)
         if nowa.startswith('systemy__silnik-'):
             zar = [ob.matrix_world @ ob.data.vertices[i].co for p in ob.data.polygons
-                   if ob.material_slots[p.material_index].material.name == 'zar' for i in p.vertices]
-            silniki.append(dict(nazwa=nowa, wylot=list(ob.matrix_world.translation),
-                                promien=(max(v.y for v in zar) - min(v.y for v in zar)) / 2))
+                   if ob.material_slots[p.material_index].material.name == ZAR for i in p.vertices]
+            silniki.append(dict(nazwa=nowa, wylot=list(ob.matrix_world.translation), promien=(max(v.y for v in zar) - min(v.y for v in zar)) / 2,
+                                wysokosc=(max(v.z for v in zar) - min(v.z for v in zar)) / 2))
         obiekty.append(ob)
         if nowa.startswith('pancerz__napis'):
             obiekty.append(odetnij_litery(bpy, ob))
@@ -207,10 +236,10 @@ def scena_lod():
     cel = REPO / '.tmp/hullfall-lod'
     cel.mkdir(parents=True, exist_ok=True)
     for poziom in (1, 2):
-        for m in [m for m in sys.modules if getattr(sys.modules[m], '__file__', None) and Path(sys.modules[m].__file__).parent == TU]:
-            if m != '__main__':
+        for m in [m for m in sys.modules if getattr(sys.modules[m], '__file__', None) and Path(sys.modules[m].__file__).parent in KATALOGI]:
+            if m not in ('__main__', 'eksport_gry'):
                 del sys.modules[m]                  # generator trzyma stan w modułach
-        bpy = model(poziom + 1)
+        bpy = do_skali(model(poziom + 1))
         obiekty = [ob for ob in bpy.context.scene.objects if ob.type == 'MESH']
         for ob in obiekty:
             ob.data.transform(ob.matrix_world)
@@ -401,6 +430,8 @@ def przygotuj():
         zmien('wnetrze.py', *zmiana)
     for zmiana in LUZNE:
         zmien('rzadki.py', *zmiana)
+    # Węzły wręgi leżą w jednej płaszczyźnie dopiero po zaokrągleniu przy zapisie. Bez tego szum w czwartym miejscu udawał sztywność.
+    zmien('rzadki.py', 'P = g.P[:N].copy(); baza = ', 'P = g.P[:N].round(3); baza = ')
     zmien('rzadki.py', 'if not n.startswith(tuple(pomin))})\n', 'if not n.startswith(tuple(pomin))}, skosy=96, szyja=%r)\n' % (SZYJA,))
     with (NARZEDZIA / 'modele.py').open('a', encoding='utf8') as plik:
         plik.write(f'\nMODELE[{MODEL!r}] = ' + repr(dict(katalog=MODEL, glb=f'eksport/{MODEL}.glb', wyjscie=f'{MODEL}-plyty.glb',
@@ -503,7 +534,8 @@ def dopisz():
     """Płyty nośne dolnych wież, promienie obrotnic i objętość do masy w `plyty.json` obu profili."""
     sys.path.insert(0, str(TU.parent))
     from dolne_baterie import koduj
-    mocowania = json.loads((EKS / 'raport.json').read_text(encoding='utf8'))['mocowania']
+    raport = json.loads((EKS / 'raport.json').read_text(encoding='utf8'))
+    mocowania, wyloty = raport['mocowania'], {s['nazwa']: s for s in raport['silnikiMain']} if WYLOTY else {}
     zrodlo = {f: json.loads((EKS / f / 'plyty.json').read_text(encoding='utf8')) for f in ('.', 'rzadki')}
     dolne = [e for e in zrodlo['.']['obiekty'] if e['nazwa'].startswith('czesc__bron-') and e['transformacja']['macierz'][2][2] < 0]
     # pod wieżą na skosie płyta nośna leży wzdłuż jej osi, nie w pionie: pytamy tuż nad czopem
@@ -512,12 +544,17 @@ def dopisz():
     podpory = dict(zip((e['nazwa'] for e in dolne), dane['podpory']))
     print('podpory:', podpory)
     for folder, pj in zrodlo.items():
-        pj['objetoscDoMasy'] = dane['objetosc']
+        pj['objetoscDoMasy'] = dane['objetosc'] / SKALA ** 3          # w jednostkach gry
         for e in pj['obiekty']:
             if e['nazwa'] in podpory:
                 e['podpora'] = podpory[e['nazwa']]
+            if e.get('obiektSceny') in wyloty and e['nazwa'].startswith('czesc__silnik'):
+                s = wyloty[e['obiektSceny']]
+                e['wylot'] = [round(s['promien'], 3), round(s['wysokosc'], 3)]
             m = mocowania.get(e.get('obiektSceny'))
-            if m:
+            if m and 'skala' in m:
+                e['skala'] = m['skala']
+            elif m:
                 e['wieniec'], e['kursSpoczynkowy'] = m['wieniec'], m['kurs']
         (SKLAD / folder / 'plyty.json').write_bytes(koduj(pj))
 
@@ -570,7 +607,7 @@ def main(etapy):
     if 'plyty' in etapy or 'narzedzia' in etapy:
         przygotuj()
     if 'plyty' in etapy:
-        blender('--python', __file__, '--python', NARZEDZIA / 'plyty_glb.py', '--', MODEL)
+        blender('--python', SKRYPT, '--python', NARZEDZIA / 'plyty_glb.py', '--', MODEL)
     if 'konstrukcja' in etapy:
         konstrukcja()
     if 'pelny' in etapy:
@@ -586,7 +623,7 @@ def main(etapy):
     if 'dopisz' in etapy or 'scianki' in etapy:
         scianki()
     if 'lod' in etapy:
-        blender('--python', __file__, '--', 'lod')
+        blender('--python', SKRYPT, '--', 'lod')
     if 'gra' in etapy:
         wydaj()
         for skrypt in ('hullfall-lod', 'hullfall-lod-posredni'):

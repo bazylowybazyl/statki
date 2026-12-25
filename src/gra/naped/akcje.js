@@ -16,6 +16,3 @@ export const AKCJE_NAPEDU = Object.freeze([
   { id: 'naped.stabilizacja', nazwa: 'Stabilizacja obrotu wł. / wył.', rodzaj: 'edge', klawisze: ['KeyL'] },
   { id: 'naped.plaszczyzna', nazwa: 'Powrót do płaszczyzny gry / przerwij', rodzaj: 'edge', klawisze: ['Home'] }
 ]);
-
-/** Ściąga klawiszy napędu (HUD modułu). Najdłuższy wiersz panelu celów — wyznacza jego szerokość; L i Home pokazuje kokpit. */
-export const SCIAGA_NAPEDU = 'N/B cel · Enter TRAVEL TO · O hipercruise · CapsLock/9 warp · − zasilanie · 0 silniki';

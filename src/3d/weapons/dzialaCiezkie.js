@@ -29,6 +29,8 @@ const VALKYRIE = {
   glowa: 9, dlugosc: 190, px: 5, plaszcz: 0.009,
   slad: 0.62, sladR: 28, sladPx: 1, sladMoc: 0.72, wieza: 0.633
 };
+// Czterolufowa wieża superkapitału: te same pociski, grubsze. `wieza` 1 — model wieży jest w jednostkach okrętu.
+const VALKYRIE4 = { ...VALKYRIE, k: 1.35, glowa: 13, dlugosc: 240, px: 6, slad: 0.7, sladR: 34, sladPx: 1.2, wieza: 1 };
 const DEIMOS = {
   rodzaj: 'szyna', k: 1.6, r: 4.4, g: 0.62, b: 0.07, sr: 2.1, sg: 0.3, sb: 0.04,
   glowa: 17, dlugosc: 200, px: 7, plaszcz: 0.011,
@@ -49,7 +51,7 @@ export const NASTAWY_DZIAL = Object.freeze({
 });
 
 const PARY = new Map([
-  [profilDziala('yamato'), YAMATO], [profilDziala('valkyrie', 'mars_valkyrie'), VALKYRIE],
+  [profilDziala('yamato'), YAMATO], [profilDziala('valkyrie', 'mars_valkyrie'), VALKYRIE], [profilDziala('valkyrie', 'mars_valkyrie4'), VALKYRIE4],
   [profilDziala('valkyrie', 'mars_deimos'), DEIMOS], [profilDziala('valkyrie', 'mars_grot'), GROT],
   [profilDziala('armata', 'pirate_ripper'), ROZPRUWACZ]
 ]);

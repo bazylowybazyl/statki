@@ -19,16 +19,12 @@
   #hud .sciaga { color: var(--muted); font-size: 11px; padding: 0 2px; text-shadow: 0 0 3px #000; }
   #hud .wlot { color: #ffd27a; font: 600 13px ui-monospace, Consolas, monospace; text-shadow: 0 0 4px #000; }
   #hud .stan { color: var(--accent); font: 12px ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; }
-  body.bez-hud #hud, body.bez-hud #naped-panel, body.bez-hud #cockpit-ui-host, body.bez-hud #interfejs-nakladka { display: none; }
+  body.bez-hud #hud, body.bez-hud #cockpit-ui-host, body.bez-hud #interfejs-nakladka { display: none; }
   /* krok 4: z kokpitem mały HUD kroku 1 (prędkość, kurs, ściąga — te same dane są w kokpicie) jest schowany; H chowa całość */
   body.z-kokpitem #hud { display: none; }
   #lot-planetarny { position:fixed; top:clamp(42px,6vh,74px); left:50%; transform:translateX(-50%); pointer-events:none; z-index:31;
     width:min(486px,96vw); --sygnal:#ffb36b; background:#07111df9; border:1px solid #879eb444; border-radius:7px;
     box-shadow:0 6px 26px #0003; font:12px/1.35 "Segoe UI",sans-serif; color:#b3c2d4; text-align:center; }
-  body:has(#lot-planetarny:not([hidden])) #naped-panel { max-width:clamp(230px, calc(50vw - 290px), 540px); }
-  @media (max-width:1040px) {
-    body:has(#lot-planetarny:not([hidden])) #naped-panel { top:156px!important; }
-  }
   #lot-planetarny.grunt { --sygnal:#74ebc4; }
   #lot-planetarny.alarm { --sygnal:#ff8268; border-color:#ff8268c0; }
   #lot-planetarny header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:6px 12px 0; }
@@ -45,25 +41,23 @@
   #lot-planetarny aside span:last-child { color:var(--sygnal); }
   #lot-planetarny footer { border-top:1px solid var(--line); padding:4px 6px 5px; font-size:11px; }
   @media (max-height:620px) { #lot-planetarny { top:6px; } }
-  body:has(#lot-planetarny.lokalnie:not([hidden])) #naped-panel { display:none; }
   body.bez-hud #lot-planetarny { display:none; }
   #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #020305; transition: opacity .3s ease; }
   #kurtyna div { padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   #kurtyna.gotowe { opacity: 0; pointer-events: none; }
-  /* KOKPIT (krok 4 — src/gra/interfejs/, reguła interfejs-gry): kokpit starej gry w shadow root (własny CSS
-     assets/css/cockpit-ui.css), nakładka 2D (skan X, kwadraty IFF, cel, znaczniki krawędzi, celownik) między obrazem 3D
-     a kokpitem; obie pod kurtyną i błędami, przezroczyste dla myszy (poza panelami kokpitu). */
-  #cockpit-ui-host { z-index: 30; }
+  /* INTERFEJS (src/gra/interfejs/, reguła interfejs-gry): pas walki na dole ekranu (własny CSS w kokpit.js) i kanwa znaków między
+     obrazem 3D a pasem; obie pod kurtyną i błędami. `data-ekran` — ekran na całym oknie (mapa, uzbrojenie) chowa panele gry. */
+  body[data-ekran] :is(#hud, #przelaczniki-przycisk, #przelaczniki-panel, #floty-przycisk, #floty-panel, #lot-planetarny, #tor-napis, #tor-rozjazd, #kolej-ringu, #dok-okretu) { display: none !important; }
   #interfejs-nakladka { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 25; pointer-events: none; display: block; }
-  /* PRZEŁĄCZNIKI W GRZE (src/gra/przelaczniki/modul.js, rejestr src/gra/przelaczniki.js, F2): przycisk w LEWYM DOLNYM rogu,
-     panel nad nim w górę — lewy górny róg to dziennik kokpitu, prawy górny — cele podróży i karta celu, dół środka i prawy
-     dolny róg — kokpit; bez kokpitu przycisk staje nad małym HUD-em. Nad nakładką i kokpitem, pod kurtyną i błędami. */
-  #przelaczniki-przycisk { position: fixed; left: 118px; bottom: 12px; z-index: 40; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font: 12px ui-monospace, Consolas, monospace; cursor: pointer; max-width: min(400px, 30vw, calc(100vw - 130px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  #przelaczniki-przycisk:hover, #przelaczniki-przycisk.otwarty { color: var(--ink); border-color: #b0c8d860; }
+  /* PRZEŁĄCZNIKI W GRZE (src/gra/przelaczniki/modul.js, rejestr src/gra/przelaczniki.js, F2): przycisk w LEWYM GÓRNYM rogu,
+     panel pod nim — dół ekranu należy do pasa walki. Nad interfejsem, pod kurtyną i błędami. */
+  #przelaczniki-przycisk { position: fixed; left: 12px; top: 8px; z-index: 40; padding: 4px 8px 4px 0; background: none; border: 0; color: #cbb7ad; font: condensed 600 15px/1.2 Bahnschrift, "Arial Narrow", sans-serif; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 3px #000; cursor: pointer; width: 146px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  #przelaczniki-przycisk:hover, #przelaczniki-przycisk.otwarty { color: #fff; }
   #przelaczniki-przycisk b { color: var(--ink); font-weight: 600; }
   #przelaczniki-przycisk .ikona { color: var(--accent); }
-  #przelaczniki-przycisk .odchylenia { color: var(--accent); }
-  #przelaczniki-panel { position: fixed; left: 12px; bottom: 44px; z-index: 40; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 260px); min-height: 120px; overflow: auto; box-sizing: border-box; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; font: 12px ui-monospace, Consolas, monospace; color: var(--ink); cursor: default; }
+  /* wartości inne niż domyślne: za przyciskiem bitwy testowej, bo między nimi nie ma na nie miejsca */
+  #przelaczniki-przycisk .odchylenia { position: fixed; left: 286px; top: 12px; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+  #przelaczniki-panel { position: fixed; left: 12px; top: 40px; z-index: 40; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 270px); min-height: 120px; overflow: auto; box-sizing: border-box; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; font: 12px ui-monospace, Consolas, monospace; color: var(--ink); cursor: default; }
   #przelaczniki-panel[hidden] { display: none; }
   #przelaczniki-panel .naglowek { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 6px; }
   #przelaczniki-panel .wpis { padding: 7px 0; border-top: 1px solid var(--line); }
@@ -89,18 +83,16 @@
   #przelaczniki-panel .uwaga { margin-top: 6px; color: #ffd27a; font-size: 11px; }
   #przelaczniki-panel .zamknij { padding: 0 6px; border: none; background: none; color: var(--muted); }
   #przelaczniki-panel .stopka { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
-  body:not(.z-kokpitem) #przelaczniki-przycisk { bottom: 110px; }
-  body:not(.z-kokpitem) #przelaczniki-panel { bottom: 142px; max-height: calc(100vh - 360px); }
   body.bez-hud #przelaczniki-przycisk, body.bez-hud #przelaczniki-panel { display: none; }
   #bledy { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
-<!-- KOKPIT (krok 4): nakładka 2D interfejsu i miejsce kokpitu (shadow DOM budowany w src/gra/interfejs/kokpit.js) -->
+<!-- INTERFEJS: kanwa znaków w świecie i miejsce pasa walki (src/gra/interfejs/kokpit.js) -->
 <canvas id="interfejs-nakladka"></canvas>
 <div id="cockpit-ui-host"></div>
-<!-- /KOKPIT -->
+<!-- /INTERFEJS -->
 <div id="hud">
   <div class="wlot" id="hud-wlot" hidden></div>
   <div class="stan" id="hud-stan"></div>

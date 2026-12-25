@@ -38,13 +38,13 @@ paths:
 - STRONY (`src/okrety-szkielet/ai/strony.js`): gracz i TN kontra piraci, neutralny nikogo nie bije i nie jest celem AI.
   Kukły i okręty bez jawnej strony — strona modelu: Bellator i Iron Skull — piraci (cele ćwiczebne), frachtowiec —
   neutralny, Atlas, Custos i Hasta — TN. Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
-  pirackie z modelu: Iron Skull). Panel flot przekazuje stronę jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
+  pirackie z modelu: Iron Skull). Panel bitwy testowej przekazuje stronę jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
   gracza nie pyta o stronę. Interfejs (IFF, karta celu, radar, skan) bierze stronę z rdzenia (`stronaInterfejsu`
   w `src/gra/interfejs/encje.js`: piraci → wróg, TN → sojusznik).
 
-## Bitwy testowe i posiłki (G)
+## Bitwy testowe i posiłki (`[`)
 
-- „Floty G” obok F2 otwiera panel `src/gra/ai/panelFlot.js`. „Dodaj okręt” przywołuje jedną jednostkę po wybranej
+- „Bitwa testowa” pod F2 (klawisz `[`; G należy do wezwań gracza, reguła `ekrany-gry`) otwiera panel `src/gra/ai/panelFlot.js`. „Dodaj okręt” przywołuje jedną jednostkę po wybranej
   stronie, „Skład flot” zmienia liczby niezależnie. Presety 1, 3, 5, 10, 15, 20 na stronę powtarzają kolejno Bellatora,
   Hastę, Custosa i Iron Skulla. Od pięciu pierwsze miejsce zajmuje Atlas. 0 zeruje oba składy. Frachtowiec TN M ma tylko obronę punktową i jest do wyboru
   ręcznie. Lista i sylwetki korzystają z wczytanych danych modeli. Gracz nie wchodzi w liczby flot.
@@ -69,7 +69,9 @@ paths:
   `createDriveTransmission`, ta sama ścieżka co gracz: stan lotu z ciała, prędkość i ω.z z powrotem, poziomowanie, granica
   ± `LOT_3D.granicaZ` od płaszczyzny startu). Prędkość zadana = prędkość punktu + dolot z hamowaniem tabeli
   (`decel × pilot.hamowanie`) + separacja; kurs: szybki lot dziobem naprzód, wolno — kurs bojowy, cofanie zostaje dziobem
-  do wroga (`backFace` capitalAI); pion — regulator ku `zc` z `PION.trzymaj`. Pilot NIE pisze pozycji.
+  do wroga (`backFace` capitalAI); pion — regulator ku `zc` z `PION.trzymaj`. Pilot NIE pisze pozycji. Zamiar ma też `limit`
+  (najwyższa prędkość zadana) i `wychyl` (ile dziób odchodzi od `face`): używa ich eskorta wezwanych okrętów, reszta ma ∞. Wezwany
+  okręt po 1,2 s zwarcia steruje dalej, bo dwa stykające się kadłuby same by się nie rozeszły (reguła `ekrany-gry`, „Wezwania”).
 - `ai/mozg.js` — DECYZJE capitalAI (`engageTarget` mózgu pancernika bez szyku) przez CZYSTĄ warstwę decyzji
   `src/ai/capitalAiTuning.js`: osobowość (`AI_PERSONALITIES`), dystans bojowy (`resolveCapitalIdealRange` — mediana
   skutecznych zasięgów broni `main` z wież modelu × osobowość, podłoga z promieni), pasmo trzymania (`resolveHoldRange`,

@@ -73,7 +73,7 @@ function runAll() {
 
 test('każda rodzina broni ma recepturę — wylot albo wiązka, pocisk (poza wiązkami), trafienie', () => {
   // + broń maszyn eskadr (2026-12-03): działka, laser, rakiety — rodziny fighterGun / fighterGunHeavy / fighterLaser / fighterMissile
-  assert.equal(WEAPON_FX_IDS.length, 50);
+  assert.equal(WEAPON_FX_IDS.length, 53);
   for (const id of WEAPON_FX_IDS) {
     const R = RECIPES[WEAPON_FX[id].fx];
     assert.ok(R, `${id}: brak receptury ${WEAPON_FX[id].fx}`);

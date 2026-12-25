@@ -6,7 +6,10 @@
 //
 // Liczy się raz, na ekranie ładowania (pełny model Marsa ma 870 tys. trójkątów płyt), dlatego słowniki i kratka są
 // w tablicach typowanych: `Map` i `Set` z kluczami-napisami budowały tę samą bryłę 1,4 s (Atlas) i 7,4 s (Mars).
-/** [j.] najdłuższy bok trójkąta poszycia (płyta Atlasa ma średnio 27 j., ~5 px w kokpicie) i zasięg szukania płyty. */
+/**
+ * [j.] najdłuższy bok trójkąta poszycia (płyta Atlasa ma średnio 27 j., ~5 px w kokpicie) i zasięg szukania płyty. Superkapitał jest
+ * w kokpicie tak samo duży jak Atlas, a ma trzy razy większe płyty, więc wszystkie miary rosną z `oczko` modelu (`siatka.s`).
+ */
 const BOK = 30, ZASIEG = 40, KRATKA = 40;
 
 /** Tablica typowana z miejscem na co najmniej n liczb (za mała — podwojona kopia). */
@@ -47,7 +50,7 @@ class Slownik {
 
 /** Siatka punktów na płytach pełnego modelu (środki trójkątów, większe gęściej) z normalnymi, ułożona komórkami kratki. */
 export function punktyPlyt(d) {
-  const M = d.M, byly = new Slownik(1 << 18);
+  const M = d.M, byly = new Slownik(1 << 18), sk = d.oczko || 1, KR = KRATKA * sk;
   let P = new Float64Array(1 << 20), O = new Int32Array(1 << 17), n = 0;
   for (const { pos, obj, idx } of d.glb.partie) {
     for (let t = 0; t < idx.length; t += 3) {
@@ -57,15 +60,15 @@ export function punktyPlyt(d) {
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
       let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
       const pole2 = Math.sqrt(nx * nx + ny * ny + nz * nz);
-      if (pole2 < 3) continue;                                 // nity i ostre drzazgi
+      if (pole2 < 3 * sk * sk) continue;                                 // nity i ostre drzazgi
       nx /= pole2; ny /= pole2; nz /= pole2;
       const kn = (Math.round(nx * 2) + 2) * 25 + (Math.round(ny * 2) + 2) * 5 + Math.round(nz * 2) + 2;
-      const q = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(pole2) / 20)));
+      const q = Math.min(6, Math.max(1, Math.ceil(Math.sqrt(pole2) / (20 * sk))));
       for (let i = 0; i < q; i++) for (let j = 0; j < q - i; j++) {
         const f = (i + 1 / 3) / q, g = (j + 1 / 3) / q;
         const x = pos[a] + ux * f + wx * g, y = pos[a + 1] + uy * f + wy * g, z = pos[a + 2] + uz * f + wz * g;
         // ten sam obiekt, miejsce co 9 j. i kierunek co pół — jeden punkt (klucz: 13 + 3 · 10 + 7 bitów)
-        const klucz = (((o * 1024 + Math.round(x / 9) + 512) * 1024 + Math.round(y / 9) + 512) * 1024 + Math.round(z / 9) + 512) * 125 + kn;
+        const klucz = (((o * 1024 + Math.round(x / (9 * sk)) + 512) * 1024 + Math.round(y / (9 * sk)) + 512) * 1024 + Math.round(z / (9 * sk)) + 512) * 125 + kn;
         if (!byly.dodaj(klucz, n)) continue;
         P = rosnij(P, n * 6 + 6); O = rosnij(O, n + 1);
         const w = n * 6;
@@ -77,13 +80,13 @@ export function punktyPlyt(d) {
   // komórki kratki: początek każdej w `start`, punkty przepisane w kolejności komórek
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (let i = 0; i < n; i++) {
-    const cx = Math.floor(P[i * 6] / KRATKA), cy = Math.floor(P[i * 6 + 1] / KRATKA), cz = Math.floor(P[i * 6 + 2] / KRATKA);
+    const cx = Math.floor(P[i * 6] / KR), cy = Math.floor(P[i * 6 + 1] / KR), cz = Math.floor(P[i * 6 + 2] / KR);
     if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; if (cz < z0) z0 = cz; if (cz > z1) z1 = cz;
   }
   if (!n) { x0 = y0 = z0 = 0; x1 = y1 = z1 = -1; }
   const W = x1 - x0 + 1, H = y1 - y0 + 1, D = z1 - z0 + 1, kom = new Int32Array(n), start = new Int32Array(W * H * D + 1);
   for (let i = 0; i < n; i++) {
-    const k = ((Math.floor(P[i * 6 + 2] / KRATKA) - z0) * H + Math.floor(P[i * 6 + 1] / KRATKA) - y0) * W + Math.floor(P[i * 6] / KRATKA) - x0;
+    const k = ((Math.floor(P[i * 6 + 2] / KR) - z0) * H + Math.floor(P[i * 6 + 1] / KR) - y0) * W + Math.floor(P[i * 6] / KR) - x0;
     kom[i] = k; start[k + 1]++;
   }
   for (let k = 0; k < W * H * D; k++) start[k + 1] += start[k];
@@ -93,26 +96,26 @@ export function punktyPlyt(d) {
     for (let q = 0; q < 6; q++) pkt[j * 6 + q] = P[i * 6 + q];
     ob[j] = O[i];
   }
-  return { pkt, ob, start, x0, y0, z0, W, H, D };
+  return { pkt, ob, start, x0, y0, z0, W, H, D, s: sk };
 }
 
-/** Kwadrat odległości v od odcinka [a, a + KRATKA]. */
-const doKomorki = (v, a) => { const q = v < a ? a - v : v > a + KRATKA ? v - a - KRATKA : 0; return q * q; };
+/** Kwadrat odległości v od odcinka [a, a + kr]. */
+const doKomorki = (v, a, kr) => { const q = v < a ? a - v : v > a + kr ? v - a - kr : 0; return q * q; };
 
 /**
  * Płyta przy punkcie (x, y, z) o normalnej n albo −1. `waga` [j.] — ile dokłada kierunek prostopadły do płyty (0 — obojętny).
  */
 function najblizsza(S, x, y, z, nx, ny, nz, waga) {
-  const { pkt, ob, start, W, H, D } = S;
-  const cx = Math.floor(x / KRATKA), cy = Math.floor(y / KRATKA), cz = Math.floor(z / KRATKA);
-  let naj = ZASIEG, o = -1;
+  const { pkt, ob, start, W, H, D, s } = S, KR = KRATKA * s;
+  const cx = Math.floor(x / KR), cy = Math.floor(y / KR), cz = Math.floor(z / KR);
+  let naj = ZASIEG * s, o = -1;
   // najpierw własna komórka (blisko — reszta odpada bez liczenia), potem sąsiednie
   for (let k = 0; k < 27; k++) {
     const q = k === 0 ? 13 : k <= 13 ? k - 1 : k;
     const ix = cx + q % 3 - 1, iy = cy + ((q / 3) | 0) % 3 - 1, iz = cz + ((q / 9) | 0) - 1;
     const i = ix - S.x0, j = iy - S.y0, l = iz - S.z0;
     if (i < 0 || j < 0 || l < 0 || i >= W || j >= H || l >= D) continue;
-    if (doKomorki(x, ix * KRATKA) + doKomorki(y, iy * KRATKA) + doKomorki(z, iz * KRATKA) >= naj * naj) continue;
+    if (doKomorki(x, ix * KR, KR) + doKomorki(y, iy * KR, KR) + doKomorki(z, iz * KR, KR) >= naj * naj) continue;
     const c = (l * H + j) * W + i;
     for (let p = start[c], e = start[c + 1]; p < e; p++) {
       const w = p * 6, dx = pkt[w] - x, dy = pkt[w + 1] - y, dz = pkt[w + 2] - z, d2 = dx * dx + dy * dy + dz * dz;
@@ -131,6 +134,7 @@ function najblizsza(S, x, y, z, nx, ny, nz, waga) {
  */
 export function poszycieZPlyt(lod, d, objMat, siatka = punktyPlyt(d)) {
   let nw = lod.obj.length;
+  const bok = BOK * siatka.s;
   let P = new Float32Array(nw * 12), N = new Float32Array(nw * 12), J = new Float32Array(nw * 4);
   P.set(lod.pos.subarray(0, nw * 3)); N.set(lod.nor.subarray(0, nw * 3));
   for (let i = 0; i < nw; i++) J[i] = Math.min(1, (lod.col[i * 4] * 0.3 + lod.col[i * 4 + 1] * 0.59 + lod.col[i * 4 + 2] * 0.11) / 175);
@@ -138,7 +142,7 @@ export function poszycieZPlyt(lod, d, objMat, siatka = punktyPlyt(d)) {
   /** Środek boku (wspólny dla sąsiadów — bez szczelin), gdy bok jest dłuższy niż `BOK`. */
   const srodek = (a, b) => {
     const dx = P[a * 3] - P[b * 3], dy = P[a * 3 + 1] - P[b * 3 + 1], dz = P[a * 3 + 2] - P[b * 3 + 2];
-    if (dx * dx + dy * dy + dz * dz <= BOK * BOK) return -1;
+    if (dx * dx + dy * dy + dz * dz <= bok * bok) return -1;
     const k = a < b ? a * 4194304 + b : b * 4194304 + a;
     let s = srodki.wez(k);
     if (s < 0) {
@@ -177,7 +181,7 @@ export function poszycieZPlyt(lod, d, objMat, siatka = punktyPlyt(d)) {
     const a = T[t * 4] * 3, b = T[t * 4 + 1] * 3, c = T[t * 4 + 2] * 3;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2];
     const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-    const q = najblizsza(siatka, (P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, nx / l, ny / l, nz / l, 16);
+    const q = najblizsza(siatka, (P[a] + P[b] + P[c]) / 3, (P[a + 1] + P[b + 1] + P[c + 1]) / 3, (P[a + 2] + P[b + 2] + P[c + 2]) / 3, nx / l, ny / l, nz / l, 16 * siatka.s);
     const o = q >= 0 ? q : T[t * 4 + 3];
     if (q >= 0) { przypisane++; if (!maPlyte[q]) { maPlyte[q] = 1; plyty++; } }
     for (let k = 0; k < 3; k++) {
@@ -242,8 +246,8 @@ export function krawedzieZPlyt(lod, objMat, siatka, kat = 32) {
   for (let e = 0; e < n; e++) {
     if (!E[e * 4 + 3] && E[e * 4 + 2] > 1) continue;
     const a = E[e * 4] * 3, b = E[e * 4 + 1] * 3, dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (l < 26) continue;                                      // drobnica: poniżej ~4 px hologramu
-    const ile = Math.ceil(l / BOK);
+    if (l < 26 * siatka.s) continue;                                      // drobnica: poniżej ~4 px hologramu
+    const ile = Math.ceil(l / (BOK * siatka.s));
     for (let k = 0; k < ile; k++) {
       const f = k / ile, g = (k + 1) / ile, s = (f + g) / 2;
       const p = najblizsza(siatka, pos[a] + dx * s, pos[a + 1] + dy * s, pos[a + 2] + dz * s, 0, 0, 0, 0), o = p >= 0 ? p : obj[E[e * 4]] % objMat;

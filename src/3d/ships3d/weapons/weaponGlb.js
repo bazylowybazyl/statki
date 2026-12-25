@@ -75,7 +75,9 @@ export const WEAPON_GLB_GAME = Object.freeze({
   // Supercapital Terra Novy (wiezeTN.js): własne farby spoza SHIP3D_MAT, rysuje je tylko nowa gra (wieze3D.js).
   tnGlowna: WEAPON_GLB_AUTO,
   tnBateria: WEAPON_GLB_AUTO,
-  tnDzialko: WEAPON_GLB_AUTO
+  tnDzialko: WEAPON_GLB_AUTO,
+  // Czterolufowa Valkyrie superkapitału Marsa (`wiezeMarsa.js`: WIEZE_OLIMPA)
+  marsValkyrie4: WEAPON_GLB_AUTO
 });
 
 /** LOD wieży w trybie AUTO z promienia sylwetki na ekranie [px] i poprzedniego LOD (histereza; prev < 0 — pierwszy raz). */

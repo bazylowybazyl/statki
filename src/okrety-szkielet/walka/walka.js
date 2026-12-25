@@ -47,13 +47,14 @@ import { hpRakiety, promienRakiety, wiezaPd, wiezaPdBezCelu, krokObronyOkretu, s
   promienWMale, TRYB_PD, PD_FLAK, odlamkiFlaku } from './obronaPunktowa.js';
 import { indeksStrony } from '../ai/strony.js';
 import { WodaPlanety, ZD_WODA } from './wodaPlanety.js';
+import { ZasobyOkretu } from './zasoby.js';
 const STRONA_GRACZA = indeksStrony('gracz');
 import { POZA_FLOAT } from '../plyty/plyty.js';
 import { MAX_MOC } from '../plyty/mocowania.js';
 import { prng, DT } from '../stale.js';
 
 export const WALKA = Object.freeze({
-  maksPociskow: 4096, maksRakiet: 512, maksZdarzen: 1024,
+  maksPociskow: 4096, maksRakiet: 1024, maksZdarzen: 1024,
   progCelowania: 0.04,       // [rad] |Δ kursu| + |Δ pochylenia| — wieża strzela
   // czas życia pocisku i rakiety, zasięg po mnożniku nowej gry — `lotBroni` (`bronie.js`, nastawy `Walka.nastawy`)
   wykluczS: 0.12,            // [s] mocowanie własnej wieży nie łapie pocisku tuż po wylocie
@@ -122,6 +123,7 @@ export class WiezeOkretu {
     this.blad = new Float32Array(n).fill(9);   // błąd celowania [rad]
     this.bron = this.def.map((w) => bronOkretu(w.bron));
     this.bi = Int16Array.from(this.def, (w) => indeksBroni(w.bron));   // indeks broni w kolejności kart (zdarzenia, PD)
+    this.zasoby = new ZasobyOkretu(ok.d.klucz, this.bron);              // energia z reaktora i amunicja (nastawa `zasoby`)
     for (let i = 0; i < n; i++) { this.yaw[i] = this.def[i].yaw0; this.pitch[i] = this.bron[i].katWyrzutu; }
     // OBRONA PUNKTOWA (`obronaPunktowa.js`): wieże grupy OBRONA same biją małe cele — stan tylko, gdy model je ma
     this.nPd = 0; for (const w of this.def) if (w.grupa === GRUPY.OBRONA) this.nPd++;
@@ -413,7 +415,8 @@ export class Walka {
   /**
    * Salwa rakiet w cele (klawisz 3): gotowe wyrzutnie grupy RAKIETY po kolei między cele wskazane w zasięgu rakiet po
    * mnożniku, bez nich — wrogów w tym zasięgu (`celeSalwy`). Wynik: `W.salwaNr` (+1), `W.salwaCele` (liczba celów; −1
-   * broń zablokowana, −2 — brak żywych wyrzutni), `W.salwaWyrz` (wyrzutnie, które poszły). Rakiety wychodzą od najbliższego kroku walki.
+   * broń zablokowana, −2 — brak żywych wyrzutni, −3 — żadna gotowa wyrzutnia nie dostała energii albo jest pusta),
+   * `W.salwaWyrz` (wyrzutnie, które poszły). Rakiety wychodzą od najbliższego kroku walki.
    */
   salwaRakiet(okretId) {
     const ok = this.okretId(okretId);
@@ -428,10 +431,13 @@ export class Walka {
     const n = celeSalwy(this, ok, W, zas, duch, this._celeS, this._celeD);
     W.salwaCele = n;
     if (!n) return 0;
-    let k = 0;
+    const Z = this.nastawy.zasoby ? W.zasoby : null;
+    let k = 0, puste = 0;
     for (let i = 0; i < W.n; i++) {
       if (W.def[i].grupa !== GRUPY.RAKIETY || !W.zyje[i] || W.salwa[i] > 0 || W.przel[i] > 0) continue;
       const t = this.okretId(this._celeS[k % n]);
+      if (Z && !Z.bierz(i)) { puste++; continue; }
+      if (Z) Z.wystrzelone(i);
       k++;
       if (!t) continue;
       W.rakC[i] = t.id;
@@ -440,6 +446,7 @@ export class Walka {
       W.salwa[i] = W.bron[i].salwa; W.salwaT[i] = 0;
     }
     W.salwaWyrz = k;
+    if (!k && puste) W.salwaCele = -3;
     return k;
   }
   /** Okręt usunięty ze sceny: pociski i rakiety lecą dalej (strzelec bez okrętu), cele rakiet w niego — wolne. */
@@ -1007,11 +1014,14 @@ export class Walka {
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
     // obrona punktowa: zagrożenia okrętu raz na krok (wieże PD niżej wybierają z nich cele)
     const pdAkt = W.pd ? krokObronyOkretu(this, ok, W, blokada) : false;
+    const Z = this.nastawy.zasoby ? W.zasoby : null, wn = ok.wn;
+    if (Z) Z.krok(DT, zasilanie && !ok.zniszczony, wn && wn.hpMax > 0 ? Math.max(0, wn.hp / wn.hpMax) : 1);
     for (let i = 0; i < W.n; i++) {
       const w = W.def[i], B = W.bron[i];
       // Przerwa w celowaniu, blokada lub zwolnienie spustu gasi ładowanie.
       const ladunek = W.ladowanie[i];
       if (ladunek) W.ladowanie[i] = 0;
+      else if (Z && Z.oplacone[i] > 0) Z.oddaj(i);         // ładowanie przerwane przed strzałem
       if (W.zyje[i] && !this.mocowanieZyje(ok, w)) {
         W.zyje[i] = 0; W.salwa[i] = 0; W.rakC[i] = -1; W.celA[i] = -1;
         // Lista zagrożeń uwzględniła tę lufę. Zwolnij jej cel przed wyborem kolejnej wieży.
@@ -1094,7 +1104,10 @@ export class Walka {
       // wieże NPC z AI (`W.tylkoWZasiegu`, krok 5) i automat: spust tylko na cel w zasięgu broni tej wieży
       // zasięg po nastawach (`this.lot(B)` — ta sama droga co życie pocisku i mózg AI), nie `B.zasieg` z karty
       if (W.tylkoWZasiegu || auto) { const zs = this.lot(B).zasieg; if ((tx - _P[0]) ** 2 + (ty - _P[1]) ** 2 + (tz - _P[2]) ** 2 > zs * zs) continue; }
-      if (B.rodzaj === RODZAJ.RAKIETA) { W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue; }
+      if (B.rodzaj === RODZAJ.RAKIETA) {
+        if (Z) { if (!Z.bierz(i)) continue; Z.wystrzelone(i); }
+        W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue;
+      }
       if (bl > WALKA.progCelowania) continue;
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)
       _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i];
@@ -1102,6 +1115,7 @@ export class Walka {
       _tq[0] = tx; _tq[1] = ty; _tq[2] = tz;
       ok.model.doRamyT(_wy, 0, _q0); ok.model.doRamyT(_tq, 0, _q1);
       if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1)) { W.blad[i] = Math.max(bl, WALKA.progCelowania * 1.01); continue; }
+      if (Z && !ladunek && !Z.bierz(i)) continue;          // energia schodzi na początku ładowania
       if (B.ladowanie > 0) {
         const postep = ladunek + DT / B.ladowanie;
         if (postep < 1 - 1e-6) { W.ladowanie[i] = postep; continue; }
@@ -1114,6 +1128,7 @@ export class Walka {
         W.salwa[i] = B.salwa - 1;
         W.salwaT[i] = B.odstepSalwy;
       }
+      if (Z) Z.wystrzelone(i);
       this._strzal(ok, W, i, B, vb, wb, W.lufa[i], B.odstepLuf > 0 ? 1 : B.lufy);
       if (B.naprzemienne) W.lufa[i] = (W.lufa[i] + 1) % R.lufy.length;
       W.przel[i] = B.przeladowanie * (1 + (this.los() * 2 - 1) * WALKA.rozrzutPrzeladowania);

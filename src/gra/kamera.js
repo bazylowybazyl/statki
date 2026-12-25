@@ -22,7 +22,7 @@
 // końca walki, potem powrót do zoomu gracza sprzed walki), poza walką — zoom gracza (`kolko`); w blokadzie napędu człon jest
 // złożony w zoom gracza (`skladanieWBlokadzie`).
 // Wejście kadru liczy klej `src/gra/kadr/modul.js` (hak `przedKrokiem` — przed tą funkcją w tej samej klatce).
-import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, applyCameraRigRingDirector, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
+import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, applyCameraRigRingDirector, createCameraHitShake, stepCameraHitShake, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
 import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { kolkoRezysera, krokRezysera } from './stocznia/rezyserRingu.js';
 import { yawZMacierzy } from './uklad.js';
@@ -37,6 +37,7 @@ export const KAMERA_GRY = Object.freeze({
   zoomMin: 0.02, zoomMax: 3, // px CSS na j. świata przy celu kamery
   malyOkret: 900,          // j. — krótszy okręt gracza ma własne, bliższe zbliżenie (`ustawZblizenie`)
   kadrStartu: 4800,        // j. świata na wysokość kadru przy celu na starcie (zoom = wysokość okna / kadr)
+  wielkiOkret: 2500, kadrWielkiego: 2.4,   // j. — dłuższy okręt gracza (superkapitał) startuje z kadrem tyle razy większym od swojej długości
   zoomOmega: 10,           // 1/s — sprężyna log(zoom)
   kolko: 0.0012,           // mnożnik zoomu na px kółka: zoom · e^(−Δ · kolko)
   fov: 50,                 // ° — FOV (pionowy) kamery
@@ -55,6 +56,7 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     rig: createCameraRig(),
     bitwa: utworzKadrBitwy(),
     ring: null,             // tylko Terra Nova (wariant C)
+    wstrzas: createCameraHitShake(),   // zderzenie okrętu gracza (`src/gra/kolizje/`): zgłoszenia `noteCameraHit` / `noteCameraRub` z riga
     // wejście riga (obiekt trwały — bez alokacji w klatce)
     _rigIn: { dt: 0, viewW, viewH, mouseX: 0, mouseY: 0, lookEnabled: false, velX: 0, velY: 0, maxSpeed: KAMERA_GRY.maxSpeed,
       mode: 'never', holdDt: 0, leadGain: CAMERA_RIG_DEFAULTS.navLead, biasX: 0, biasY: 0 },
@@ -72,7 +74,9 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
       fov: KAMERA_GRY.fov, near: 2, far: 1e6, aspect: viewW / viewH,
       cel: [0, 0, 0], przod: [0, 0, -1], prawo: [1, 0, 0], gora: [0, 1, 0], odleglosc: 1,
       pxNaJednostke: zoom, zoom, x: 0, y: 0, viewW, viewH,
-      farMax: opcje.farMax > 0 ? opcje.farMax : KAMERA_GRY.farMax
+      farMax: opcje.farMax > 0 ? opcje.farMax : KAMERA_GRY.farMax,
+      /** przesunięcie oka i celu od wstrząsu w tej klatce [scena]; `promienEkranu` je odejmuje, więc kursor celuje tak, jakby kadr stał */
+      wstrzas: [0, 0, 0]
     },
     baza: { prawo: [1, 0, 0], gora: [0, 1, 0], przod: [0, 0, -1] },
     _lead: [0, 0, 0]
@@ -86,18 +90,24 @@ export function ustawOkno(k, w, h) {
 
 /**
  * Najbliższe zbliżenie dla okrętu gracza. Mały (jacht, fregata) podchodzi tak blisko, że widać ludzi na pokładzie, ale oko
- * zablokowanej kamery zostaje nad najwyższym punktem kadłuba (`wierzch` — nad środkiem masy). Duże okręty jak dotąd.
+ * zablokowanej kamery zostaje nad najwyższym punktem kadłuba (`wierzch` — nad środkiem masy). Duże okręty jak dotąd. Na
+ * kilkukilometrowym superkapitale oko przy zwykłym zbliżeniu byłoby w środku kadłuba, więc on ma zbliżenie mniejsze.
  */
 export function ustawZblizenie(k, dlugosc, wierzch) {
   const T = KAMERA_GRY;
   k.okret = [dlugosc, wierzch];
   k.zoomMax = k.zoomMaxWolna = T.zoomMax;
-  if (!(dlugosc > 0) || dlugosc > T.malyOkret) return k.zoomMax;
+  k.kadr = dlugosc > T.wielkiOkret ? T.kadrWielkiego * dlugosc : T.kadrStartu;
+  if (!(dlugosc > 0) || (dlugosc > T.malyOkret && dlugosc <= T.wielkiOkret)) return k.zoomMax;
   const d = (Math.max(0, wierzch) + 0.03 * dlugosc + 4) / Math.cos(T.tiltDeg * DEG);
+  if (dlugosc > T.wielkiOkret) return (k.zoomMax = Math.min(T.zoomMax, k.viewH / (2 * d * Math.tan(T.fov * DEG / 2))));
   k.zoomMax = Math.max(T.zoomMax, Math.min(12, k.viewW / (0.36 * dlugosc), k.viewH / (2 * d * Math.tan(T.fov * DEG / 2))));
   k.zoomMaxWolna = Math.max(k.zoomMax, 24);
   return k.zoomMax;
 }
+
+/** Zoom kadru startowego okrętu gracza [px/j.]. */
+export const zoomStartu = (k) => k.viewH / (k.kadr || KAMERA_GRY.kadrStartu);
 
 /** Stan kamery: 'zablokowana' (także w trakcie powrotu) albo 'wolna'. Alt przełącza (bez argumentu). */
 export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wolna') {
@@ -277,6 +287,12 @@ export function krokKamery(k, we) {
     c.fov += ped.fov; c.pxNaJednostke *= t / Math.tan(c.fov * DEG / 2); c.zoom = c.pxNaJednostke;
     zastosujKadr(c, ped, we.kule);
   }
+  const W = stepCameraHitShake(k.wstrzas, dt), o = c.wstrzas;
+  if (W.x !== 0 || W.y !== 0) {
+    const j = 1 / Math.max(1e-6, c.pxNaJednostke);
+    for (let q = 0; q < 3; q++) o[q] = (c.prawo[q] * W.x + c.gora[q] * W.y) * j;
+    _wstrzas.przesuniecie = o; zastosujKadr(c, _wstrzas, we.kule);
+  } else o[0] = o[1] = o[2] = 0;
   return c;
 }
 
@@ -306,6 +322,7 @@ function ustawPoze(k, u, poza, kule) {
   c.x = c.cel[0]; c.y = -c.cel[1];
   return c;
 }
+const _wstrzas = { oddalenie: 1, przesuniecie: null };
 const _okret = [0, 0, 0], _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
 
 /**
@@ -350,13 +367,14 @@ export function rzutNaEkran(c, X, Y, Z, out = { x: 0, y: 0, glebia: 0, przed: fa
   return out;
 }
 
-/** Piksel CSS (px, py) → promień sceny przez niego: { o: oko kamery, d: kierunek jednostkowy }. */
+/** Piksel CSS (px, py) → promień sceny przez niego: { o: oko kamery bez wstrząsu, d: kierunek jednostkowy }. */
 export function promienEkranu(k, px, py, out = { o: [0, 0, 0], d: [0, 0, 0] }) {
   const c = k.cam || k, t = Math.tan(c.fov * DEG / 2);
   const fy = ((c.viewH / 2 - py) / (c.viewH / 2)) * t, fx = ((px - c.viewW / 2) / (c.viewW / 2)) * t * c.aspect;
   const dx = c.przod[0] + c.prawo[0] * fx + c.gora[0] * fy, dy = c.przod[1] + c.prawo[1] * fx + c.gora[1] * fy, dz = c.przod[2] + c.prawo[2] * fx + c.gora[2] * fy;
   const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-  out.o[0] = c.position.x; out.o[1] = c.position.y; out.o[2] = c.position.z;
+  const w = c.wstrzas;
+  out.o[0] = c.position.x - (w ? w[0] : 0); out.o[1] = c.position.y - (w ? w[1] : 0); out.o[2] = c.position.z - (w ? w[2] : 0);
   out.d[0] = dx / l; out.d[1] = dy / l; out.d[2] = dz / l;
   return out;
 }

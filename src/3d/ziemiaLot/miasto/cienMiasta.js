@@ -5,13 +5,15 @@ import { Color, FloatType, NearestFilter, OrthographicCamera, RedFormat, RenderT
 import { Fn, If, abs, clamp, dot, float, floor, fract, int, ivec2, max, step, textureLoad, uniform, vec2, vec4 } from 'three/tsl';
 import { compileAsyncNaCelu } from '../../rozgrzewka.js';
 import { renderCzyszczac } from '../../czyszczenieWPassie.js';
+import { resizeRenderTarget } from '../../renderTargetResize.js';
 
 export const BOK_CIENIA = 2048, KASKADY = 2, MAPA_MASZYN = 2;
 const ZERO = 6000, ZAKRES = 2600;      // wartość 0 w mapie = nic nie zasłania
 
 export function utworzCienMiasta(core) {
   const kaskady = Array.from({ length: KASKADY + 1 }, (_, nr) => {
-    const cel = new RenderTarget(BOK_CIENIA, BOK_CIENIA, { type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false });
+    // 1 × 1 do pierwszego rysunku (`rysuj`): mapy z głębią to 96 MB karty, a przydają się dopiero nisko nad Ziemią. Bok w shaderze jest stały.
+    const cel = new RenderTarget(1, 1, { type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter, generateMipmaps: false });
     cel.texture.name = 'Ziemia — cień miasta ' + nr;
     // Wiersze: punkt lokalny (E, N, Z pod kamerą) → układ Słońca [m]; pol — połowa boku mapy, 0 = nieczynna.
     return { cel, scena: new Scene(), srodek: [0, 0, 0], os: new Float64Array(9), polowa: 0, brudna: false,
@@ -78,6 +80,7 @@ export function utworzCienMiasta(core) {
     try {
       renderer.setRenderTarget(k.cel);
       if (kompilacja) return compileAsyncNaCelu(renderer, k.scena, kamera);
+      if (k.cel.width !== BOK_CIENIA) resizeRenderTarget(k.cel, BOK_CIENIA, BOK_CIENIA, renderer);
       renderer.setClearColor(0, 0);
       renderCzyszczac(renderer, k.scena, kamera, true, true, false);
     } finally {

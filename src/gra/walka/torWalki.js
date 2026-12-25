@@ -13,7 +13,7 @@ export function torWalki(ctx, okno, wpis, folder, pliki, mikser) {
   const bufory = Object.create(null);
 
   async function wczytaj(plik) {
-    const url = '/sounds/' + (plik.includes('/') ? plik : folder + '/' + plik) + '.flac';
+    const url = '/sounds/' + (plik.includes('/') ? plik : folder + '/' + plik) + (plik.endsWith('.mp3') ? '' : '.flac');
     let bank = banki.get(audio);
     if (!bank) banki.set(audio, bank = new Map());
     try {

@@ -3,7 +3,6 @@
 // fala skanu X jako rosnący pierścień. Wszystko w płaszczyźnie dysku, przycięte do niego rachunkiem (`koloWDysku`), bez
 // `clip` i bez pamięci podręcznej: podkład obraca się z kamerą, a kształtów w zasięgu jest kilka.
 // ============================================================
-import { RADAR_RGB } from '../radar/radarConfig.js';
 import { radarColor } from '../radar/radarSymbols.js';
 import { czoloFali, zRadaru } from './wejscie.js';
 import { koloWDysku, rzutuj } from './rzut.js';
@@ -92,12 +91,12 @@ function wieze(ctx, r, we, W, c, s) {
 
 /** Podkład dysku. c, s — cosinus i sinus `we.theta`, lw — grubość cienkiej linii [px]. */
 export function rysujPodklad(ctx, r, we, c, s, lw) {
-  const T = we.teren, O = we.okret, K = 1 / we.zasieg;
-  for (let i = 0; i < T.pasy.length; i++) pierscien(ctx, r, we, T.pasy[i], c, s, RADAR_RGB.rock, 0.1, RADAR_RGB.rock, 0.22, lw);
+  const T = we.teren, O = we.okret, K = 1 / we.zasieg, Q = we.barwy;
+  for (let i = 0; i < T.pasy.length; i++) pierscien(ctx, r, we, T.pasy[i], c, s, Q.skala, 0.1, Q.skala, 0.24, lw);
   for (let i = 0; i < T.kule.length; i++) {
     const o = T.kule[i];
     zRadaru((o.x - O.x) * K, (o.y - O.y) * K, 0, c, s, p);
-    const X = p.X, Y = p.Y, ro = o.r * K, slonce = o.rodzaj === 'slonce', rgb = slonce ? RADAR_RGB.structure : RADAR_RGB.body;
+    const X = p.X, Y = p.Y, ro = o.r * K, slonce = o.rodzaj === 'slonce', rgb = slonce ? Q.slonce : Q.cialo;
     ctx.beginPath();
     if (!obszar(ctx, r, X, Y, ro)) continue;
     ctx.fillStyle = radarColor(rgb, slonce ? 0.4 : 0.24);
@@ -107,7 +106,7 @@ export function rysujPodklad(ctx, r, we, c, s, lw) {
   }
   for (let i = 0; i < T.pierscienie.length; i++) {
     const o = T.pierscienie[i];
-    pierscien(ctx, r, we, o, c, s, RADAR_RGB.grid, 0.1, RADAR_RGB.structure, 0.5, lw);
+    pierscien(ctx, r, we, o, c, s, Q.okrag, 0.08, Q.budowla, 0.55, lw);
     if (o.wieze) wieze(ctx, r, we, o.wieze, c, s);
   }
 }
@@ -122,11 +121,11 @@ export function rysujFale(ctx, r, we, c, s, u) {
   ctx.beginPath();
   if (obszar(ctx, r, X, Y, ro)) {
     if (ro > 0.12) obszar(ctx, r, X, Y, ro - 0.12);
-    ctx.fillStyle = radarColor(RADAR_RGB.ping, 0.1 * czolo.alfa);
+    ctx.fillStyle = radarColor(we.barwy.skan, 0.12 * czolo.alfa);
     ctx.fill('evenodd');
   }
   ctx.beginPath();
   if (!brzeg(ctx, r, X, Y, ro)) return;
-  kreska(ctx, RADAR_RGB.ping, 0.28 * czolo.alfa, 3 * u);
-  kreska(ctx, RADAR_RGB.ping, 0.95 * czolo.alfa, Math.max(1, 1.1 * u));
+  kreska(ctx, we.barwy.skan, 0.28 * czolo.alfa, 3 * u);
+  kreska(ctx, we.barwy.skan, 0.95 * czolo.alfa, Math.max(1, 1.1 * u));
 }

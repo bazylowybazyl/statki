@@ -54,7 +54,7 @@ export const modulAi = {
 
   akcja(id, ctx) {
     if (id === 'ai.floty') { this.panel?.przelacz(); return true; }
-    if (id === 'ai.zamknijFloty' && this.panel?.otwarty) { this.panel.przelacz(false); return true; }
+    if (id === 'interfejs.zamknij' && this.panel?.otwarty) { this.panel.przelacz(false); return true; }
     if (id === 'ai.dodajWroga') { dodaj(ctx, 'bellator'); return true; }
     if (id === 'ai.przelacz') {
       const fiz = ctx.fiz;

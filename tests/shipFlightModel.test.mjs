@@ -74,6 +74,7 @@ function flyTo(ship, target, { seconds = 60, brainDt = 0.05, arrival = 60, face 
 
 test('every hull in the spec table resolves and writes the legacy fields', () => {
   for (const hullId of Object.keys(SHIP_FLIGHT_SPECS)) {
+    if (['augusta', 'olimp'].includes(hullId)) continue;      // tylko nowa gra: rejestr modeli bierze wiersz tabeli wprost, bez ramy starej gry
     const type = hullId === 'atlas' ? 'atlas' : hullId.replace(/^(terran|pirate)_/, '');
     const ship = makeShip(hullId, type);
     const spec = resolveShipFlightSpec(ship);

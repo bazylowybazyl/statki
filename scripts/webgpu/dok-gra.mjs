@@ -21,7 +21,7 @@ const js = async (w, t = 120000) => JSON.parse(await evaluate(cdp, `(async () =>
 const raport = { okret, rozm: [W, H], fazy: {}, klatki: {}, uwagi: [] }; let kod = 0, nr = 0;
 const zle = (t) => { raport.uwagi.push(t); console.log('!! ' + t); kod = 1; };
 const klawisz = (code) => js(`for (const t of ['keydown', 'keyup']) { window.dispatchEvent(new KeyboardEvent(t, { code: '${code}', bubbles: true })); await h.runFrames(2); } return 1`);
-const guzik = (tekst) => js(`const b = [...document.querySelectorAll('#dok-okretu button, #dok-okretu tr[data-bron]')].find((q) => q.textContent.includes(${JSON.stringify(tekst)})); if (!b) return false; b.click(); await h.runFrames(12); return !b.disabled`);
+const guzik = (tekst) => js(`const b = [...document.querySelectorAll('#dok-okretu button')].find((q) => q.textContent.includes(${JSON.stringify(tekst)})); if (!b) return false; b.click(); await h.runFrames(12); return !b.disabled`);
 const stan = () => js(`const s = h.dok.stan(), o = h.dok.obraz(); return { faza: s?.faza ?? null, uchwyt: s?.uchwyt, naprawa: s?.naprawa, paliwo: s?.paliwo, wymiana: s?.wymiana && { zostalo: s.wymiana.zostalo, czas: s.wymiana.czas, g: s.wymiana.gniazda.map((q) => q.slice(0, 3)) }, obraz: o, panel: document.querySelector('#dok-okretu header')?.innerText ?? null, zas: h.wnetrze.fiz.gracz?.shipPower?.state }`);
 async function zrzut(nazwa, pauza = false) {
   await js('h.ustaw({ pauza: true }); await h.runFrames(2); return 1'); const plik = join(out, `${String(nr++).padStart(2, '0')}-${nazwa}.png`); await screenshotPng(cdp, plik); const s = await stan(); if (!pauza) await js('h.ustaw({ pauza: false }); return 1');
@@ -48,7 +48,7 @@ async function otworz(q) {
   for (;;) { const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 420000) throw new Error('strona nie wstała'); await sleep(500); }
   console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`); await js('await h.runFrames(60); return 1');
 }
-const innerWidth_ = W, male = okret === 'jacht-tn', Z = male ? 2.1 : 1;
+const male = okret === 'jacht-tn', Z = male ? 2.1 : 1;
 try {
   await otworz('&probaDoku=uszkodzony'); const o = await stan(); console.log(JSON.stringify(o)); if (!o.obraz?.gotowy) { await js('for (let i = 0; i < 600 && !h.dok.obraz()?.gotowy; i++) await h.runFrames(1); return 1'); }
   if (D) { await js(`await h.dok.ustaw(${D}, 12500); await h.runFrames(30); return 1`); }
@@ -72,11 +72,12 @@ try {
   if (SCENY.includes('paliwo')) { await guzik('Paliwo'); if (!(await guzik('Do pełna'))) zle('nie ma tankowania'); await czekajNa('s.paliwo.podpiete >= 1', 15, 'przewody'); await sleep(2500); await zrzut('tankowanie'); await kadry('paliwo', [['przewod', [900, male ? 720 : 640, 250], [male ? 260 : 500, male ? 330 : 230, -10]]]); }
   if (SCENY.includes('bron')) {
     await guzik('Uzbrojenie'); await sleep(400); await zrzut('panel-uzbrojenie');
-    // klik myszą w pierścień na gnieździe wybiera to jedno gniazdo, drugi klik wraca do całej grupy
-    const gn = (await js('return h.dok.gniazda()')).find((g) => g.x > 420 && g.x < innerWidth_ - 460 && g.y > 90 && g.y < 760);
-    if (gn) { const mysz = async () => { for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: gn.x, y: gn.y, button: 'left', clickCount: 1 }); await js('await h.runFrames(10); return 1'); }; await mysz(); if ((await js('return h.dok.wybor.gniazdo?.i ?? null')) !== gn.i) zle('klik w gniazdo go nie wybrał'); else await zrzut('gniazdo-wybrane'); await mysz(); } const w = await js(`const G = h.dok.dane().uzbrojenie.grupy, g = G.find((q) => q.bronie.length > 1 && q.zniszczone < q.ile); if (!g) return null; h.dok.akcja('grupa', g.id); h.dok.akcja('bron', g.bronie.find((b) => b.id !== g.bron).id); await h.runFrames(14); return { grupa: g.nazwa, ile: g.ile, nowa: h.dok.wybor.bron }`); console.log('wymiana', JSON.stringify(w));
+    // zbrojownia: inna broń na całą klasę (najpierw bateria główna, bo ją wymienia suwnica) i ZAMONTUJ klawiszem Enter
+    if (!(await guzik('Otwórz zbrojownię'))) zle('panel doku nie otwiera zbrojowni');
+    const w = await js(`const U = h.uzbrojenie, t0 = performance.now(); while (!U.stan().gotowa && performance.now() - t0 < 30000) await h.runFrames(1); if (!U.stan().gotowa) return null; const P = U.wnetrze().plan, M = P.magazyn().sort((a, b) => (b.klasa.id === 'special') - (a.klasa.id === 'special'));
+      for (const { klasa, bronie } of M) for (const b of bronie) { const i = P.gniazda(klasa.grupa).find((j) => P.pasuje(j, b.id) && P.teraz[j] !== b.id); if (i !== undefined) { const L = U.zaloz(i, b.id, 'klasa'); await h.runFrames(60); return { grupa: klasa.nazwa, ile: L.length, nowa: b.id }; } } return null`); console.log('wymiana', JSON.stringify(w)); if (!w) zle('zbrojownia nie wczytała okrętu albo nie ma czego zmienić');
     if (w) {
-      await zrzut('panel-wybor'); const P = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); if (!(await guzik('Zamień'))) zle('nie ma przycisku zamiany'); const tB = Date.now(); await czekajNa('s.wymiana', 5, 'wymiana rusza'); await czekajNa('s.wymiana?.barka.jest > .75', 12, 'barka'); await zrzut('barka-przyplywa');
+      await zrzut('zbrojownia'); const P = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); await klawisz('Enter'); if (await js('return h.uzbrojenie.stan().otwarty')) zle('ZAMONTUJ nie zamknęło zbrojowni'); const tB = Date.now(); await czekajNa('s.wymiana', 5, 'wymiana rusza'); await czekajNa('s.wymiana?.barka.jest > .75', 12, 'barka'); await zrzut('barka-przyplywa');
       for (const [n, e, u] of [['zdejmuje', 1, .7], ['na-barke', 2, .6], ['nowa', 3, .55], ['osadza', 4, .5]]) { await czekajNa(`!s.wymiana || s.wymiana.gniazda.some((q) => q[1] === ${e} && q[2] > ${u})`, 40, 'wymiana ' + n); await zrzut('bron-' + n); if (e === 2) await kadry('bron', [['barka', [900, 800, 560], [male ? 220 : 380, 0, 110]], ['bliska', [760, 420, 360], [male ? 240 : 470, 60, 170]]]); }
       await pomiar('wymiana broni', 3); await czekajNa('!s.wymiana', 260, 'koniec wymiany'); raport.fazy.bron = { ...w, trwala: (Date.now() - tB) / 1000 }; await sleep(1500); await zrzut('nowa-bron'); const N = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); const zm = N.filter((b, i) => b !== P[i]).length; if (!zm) zle('broń się nie zmieniła'); raport.fazy.bron.zmienionych = zm;
     }

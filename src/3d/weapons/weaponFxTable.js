@@ -35,9 +35,12 @@ export const WEAPON_FX = Object.freeze({
   // Capital / specjalne
   special_yamato_cannon: W('yamato', 'yamato', { short: 'Yamato' }),
   tn_orbis: W('beamP', 'charge', { charge: 0.5, short: 'Orbis' }),
+  tn_orbis_g: W('beamP', 'charge', { charge: 1.1, short: 'Orbis Maior' }),
   tn_orbis_m: W('beamP', 'single', { short: 'Orbis Minor' }),
   mars_phobos: W('beamP', 'alt', { short: 'Phobos' }),
   mars_valkyrie: W('valkyrie', 'charge', { charge: 0.28, short: 'Valkyrie · Mars' }),
+  mars_valkyrie4: W('valkyrie', 'charge', { charge: 0.5, short: 'Valkyrie IV' }),
+  mars_superlaser: W('deathRay', 'charge', { charge: 5, short: 'Superlaser' }),
   mars_pd: W('laserPD', 'pdbeam', { pd: true, short: 'Laser PD · Mars' }),
   mars_flak: W('flak', 'salvo', { pd: true, short: 'Flak · Mars' }),
   mars_deimos: W('valkyrie', 'charge', { charge: 3, short: 'Deimos' }),

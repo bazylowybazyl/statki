@@ -107,18 +107,6 @@ function odswiezEncje(ctx, dtO) {
   ctx.encjeDodatkowe = out;
 }
 
-function panel() {
-  const el = document.createElement('div');
-  el.id = 'mysliwce-panel';
-  el.style.cssText = 'position:fixed;left:14px;bottom:52px;z-index:30;pointer-events:none;font:12px/1.35 ui-monospace,Consolas,monospace;'
-    + 'color:#cfe6ff;letter-spacing:.04em;text-shadow:0 0 2px #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000;';
-  document.body.appendChild(el);
-  const st = document.createElement('style');
-  st.textContent = 'body.bez-hud #mysliwce-panel{display:none}';
-  document.head.appendChild(st);
-  return el;
-}
-
 export const modulMysliwcow = {
   nazwa: 'mysliwce',
 
@@ -135,7 +123,6 @@ export const modulMysliwcow = {
     sklad(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_SKLADU, przyZmianie: sklad }) : PRZELACZNIK_SKLADU.domyslna);
     wrog(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_WROGA, przyZmianie: wrog }) : PRZELACZNIK_WROGA.domyslna);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.nCele = -1; } });
-    S.panel = panel();
   },
 
   akcja(id, ctx) {
@@ -176,7 +163,7 @@ export const modulMysliwcow = {
     const fiz = ctx.fiz;
     const czasObrazu = fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
     S.obraz.przedRenderem(czasObrazu, t.cam);
-    // panel stanu eskadr gracza (tekst tylko przy zmianie)
+    // stan eskadr gracza słowami (linia HUD i narzędzia; na ekranie pokazuje go pas walki — `Z`)
     const L = fiz.mysliwce?.lustro;
     let txt = 'Z — MYŚLIWCE';
     if (L && L.wl === false) txt = 'MYŚLIWCE WYŁĄCZONE (F2)';
@@ -184,7 +171,7 @@ export const modulMysliwcow = {
       const G = L.gracz, wLocie = G[0], wKolejce = G[1], pelny = G[2], roz = G[3], wrogie = G[4], wHangarze = G[5];
       txt = `MYŚLIWCE · ${NAZWA_ROZKAZU[roz] || ''} · w locie ${wLocie + wKolejce} · w hangarach ${wHangarze}/${pelny}${wrogie ? ` · wrogie ${wrogie}` : ''} · Z`;
     }
-    if (txt !== S.txt && S.panel) { S.txt = txt; S.panel.textContent = txt; }
+    S.txt = txt;
   },
 
   liniaHud(ctx) {

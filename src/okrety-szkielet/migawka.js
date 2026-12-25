@@ -22,6 +22,7 @@ import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 import { zbierzTor } from './naped/tor.js';
 import { zbierzDok } from './dok/dok.js';
 import { zastosujZdarzeniaRingu } from './ring/stan.js';
+import { migawkaStykow, zastosujStyki } from './fizyka/zdarzeniaStyku.js';
 import { ustawBron } from './dok/uzbrojenie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
@@ -30,11 +31,15 @@ const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 
 export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   const n = sc.okrety.length, ramy = new Float64Array(n * RAMA), ciala = new Float64Array(n * CIALO), drg = new Float64Array(n * 6);
   const zerwane = [], zdarzenia = [], rozbicia = [], ster = [];
-  let deimos = null;
+  let deimos = null, superlaser = null;
   sc.okrety.forEach((ok, i) => {
     if (ok.deimos?.brud) {
       (deimos ??= []).push(i, { ...ok.deimos.stan });
       ok.deimos.brud = false;
+    }
+    if (ok.superlaser?.brud) {
+      (superlaser ??= []).push(i, { ...ok.superlaser.stan });
+      ok.superlaser.brud = false;
     }
     const r = ok.model.ramaM, b = ok.model.bodies[0], o = i * RAMA;
     for (let q = 0; q < 3; q++) ramy[o + q] = r.pos[q];
@@ -81,11 +86,13 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     wn: sc.wnetrznosci ? zbierzWnetrznosci(sc) : null,
     // AGENT (bomby): bomby w locie, wybuchy kroku, przeładowanie gracza, wynik zrzutu — lustro: `sc.bomby.lustro`
     bomby: sc.bomby ? zbierzBomby(sc) : null,
-    superbron: sc.superbronie?.migawka() ?? null, deimos,
+    superbron: sc.superbronie?.migawka() ?? null, deimos, superlaser,
     // pierścienie planety: zdarzenia brył z tego kroku (numerowane) albo null; lustro: `sc.pierscienie` (`zbite`, `wersja`, `zdarzenia`)
     pierscienie: sc.pierscienie?.migawka() ?? null,
     // ściany ringu: uderzenia, tarcie, zgniot i pociski z tego kroku (`ring/stan.js`: `ZD_RINGU`, `TYP_RINGU`) albo null; lustro: `sc.zdarzeniaRingu`
     ring: sc.ring?.migawka() ?? null,
+    // zderzenia i tarcie okręt–okręt z tego kroku (`fizyka/zdarzeniaStyku.js`: `ZD_STYKU`) albo null; lustro: `sc.zdarzeniaStyku`
+    styki: migawkaStykow(sc),
     // statki w ringu: poprawki wobec wzoru i zdarzenia (rozbicie, styk) albo null; lustro: `sc.ruchRingu` (`poprawki`, `zdarzenia`)
     ruchRingu: sc.ruchRingu?.migawka() ?? null,
     // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
@@ -211,10 +218,13 @@ export function zastosujKrok(sc, k) {
   if (k.bomby !== undefined) zastosujBomby(sc, k.bomby);
   if (sc.pierscienie) sc.pierscienie.zastosuj(k.pierscienie);
   zastosujZdarzeniaRingu(sc, k.ring);
+  zastosujStyki(sc, k.styki);
   if (sc.ruchRingu) sc.ruchRingu.zastosuj(k.ruchRingu);
   if (k.superbron && sc.superbronie) Object.assign(sc.superbronie.stan, k.superbron);
   if (k.deimos) for (let i = 0; i < k.deimos.length; i += 2)
     Object.assign(sc.okrety[k.deimos[i]].deimos.stan, k.deimos[i+1]);
+  if (k.superlaser) for (let i = 0; i < k.superlaser.length; i += 2)
+    Object.assign(sc.okrety[k.superlaser[i]].superlaser.stan, k.superlaser[i+1]);
   if (k.mysliwce !== undefined) zastosujMysliwce(sc, k.mysliwce);
 }
 

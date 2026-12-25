@@ -60,10 +60,12 @@ function wiersz(k, d) {
 export function panelFlot(ctx) {
   const { fiz, F } = ctx;
   const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => fiz.modele[k]);
+  // duży model, którego ta gra nie wczytała (`naZyczenie`): panel mówi, gdzie go włączyć
+  const brak = Object.keys(MODELE_SZKIELETU).filter((k) => MODELE_SZKIELETU[k].naZyczenie && !fiz.modele[k]).map((k) => MODELE_SZKIELETU[k].nazwa).join(', ');
   const przycisk = document.createElement('button');
   przycisk.id = 'floty-przycisk';
-  przycisk.innerHTML = `${IKONA} Floty <b>G</b>`;
-  przycisk.title = 'Bitwa testowa (G)';
+  przycisk.innerHTML = 'Bitwa testowa <b>[</b>';
+  przycisk.title = 'Bitwa testowa: klawisz [';
   przycisk.setAttribute('aria-controls', 'floty-panel');
   przycisk.setAttribute('aria-expanded', 'false');
   const el = document.createElement('section');
@@ -73,7 +75,7 @@ export function panelFlot(ctx) {
   el.innerHTML = `
     <header>${IKONA}<strong>Bitwa testowa</strong>
       <button data-perf>Wydajność <kbd>P</kbd></button>
-      <button data-zamknij aria-label="Zamknij panel flot" title="Zamknij (G lub Esc)">×</button>
+      <button data-zamknij aria-label="Zamknij panel flot" title="Zamknij: [ albo Esc">×</button>
     </header>
     <div class="stan">Na polu <b class="tn"></b><b class="piraci"></b><span></span></div>
     <div class="tryb">
@@ -90,7 +92,7 @@ export function panelFlot(ctx) {
     </div>
     <button class="bitwa" data-bitwa></button>
     <div class="info" role="status"></div>
-    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Liczby dotyczą tylko okrętów AI. <button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
+    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Liczby dotyczą tylko okrętów AI. ${brak ? `${brak}: włącz w F2, „Superkapitał w bitwie testowej”. ` : ''}<button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
   for (const b of [przycisk, ...el.querySelectorAll('button')]) { b.type = 'button'; b.tabIndex = -1; }
   document.body.append(przycisk, el);
   const szukaj = (s) => el.querySelector(s);

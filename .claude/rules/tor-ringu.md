@@ -105,7 +105,7 @@ paths:
 - PLATFORMA dobiera się z wymiarów kadłuba (`platforma.js`) z opisu po `zSiecia21`: Aquila i Mars jadą na platformie Aquili, Bellator na platformie pancernika. Okrętu większego niż 1,9 km × 0,8 km (Augusta) kolej nie wiezie: `zaDuzy`, panel mówi to
   jednym zdaniem, a `rozkaz` w `modul.js` nie puszcza zamówienia do rdzenia.
 - CEL „STACJA KOLEI” na liście podróży ma pole `ring: true`, w `N.cele` i w `naped.celeSwiata()`. Interfejs nie podpisuje takiego celu w świecie ani przy krawędzi, dopóki gracz go nie wybrał, bo kolej ma własny znacznik.
-- MIEJSCE NA EKRANIE: gdy okręt stoi na platformie albo jedzie (`trzyma`), lista „CELE PODRÓŻY” jest schowana (`body.na-torze`). Napis przejazdu i tablica rozjazdu
+- MIEJSCE NA EKRANIE: napis przejazdu i tablica rozjazdu
   zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
   toru na ekranie dostaje tam własny prostokąt. Interfejs bierze te obiekty raz, przy starcie: cztery, trwałe, w układzie { x0, y0, x1, y1 } px okna (napis przejazdu, tablica, znacznik, podpis celu „Stacja kolei”).
 - STATKI KOLEJKI rysuje `rozklad21.js` jako gości pasa głównego (`rozklad.goscie`, wypełnia klej co klatkę), tymi samymi siatkami co pasy boczne. Gość na osi

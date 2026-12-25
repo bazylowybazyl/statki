@@ -23,23 +23,25 @@ import { MODELE_SZKIELETU } from '../modele.js';
 export const BRON_MODELU = Object.freeze({ bellator: Object.freeze({ heliospd: 'ciws_mk1' }) });
 /** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
 export const RODZAJ_Z_NAZWY = Object.freeze({
-  marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
+  marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marsvalkyrie4: 'mars_valkyrie4', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
   wiezaciezka: 'pirate_ripper', wiezapiracka: 'pirate_fang',
-  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo',
-  tnglowna: 'tn_orbis', tnbateria: 'tn_orbis_m', tndzialko: 'ciws_mk1', tnvls: 'missile_rack'
+  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo', marstorpeda: 'mars_kerber',
+  tnwielka: 'tn_orbis_g', tnglowna: 'tn_orbis', tnbateria: 'tn_orbis_m', tndzialko: 'ciws_mk1', tnvls: 'tn_fulmen', tntorpeda: 'tn_fulmen_t'
 });
 /**
- * Supercapital Terra Novy strzela bronią z listy wyżej, ale ma własne modele wież w jednostkach okrętu (kościany lakier,
+ * Duże okręty Terra Novy strzelają bronią z listy wyżej, ale mają własne modele wież w jednostkach okrętu (kościany lakier,
  * kule laserowe zamiast wielkich wież). Eksport zostawia tylko podstawę wieży, mocowania na skosach są pochylone jak u Marsa.
+ * Wielka kula superkapitału to model dużej w skali swojego wieńca.
  */
-export const RODZINA_Z_NAZWY = Object.freeze({ tnglowna: 'tnGlowna', tnbateria: 'tnBateria', tndzialko: 'tnDzialko' });
+export const RODZINA_Z_NAZWY = Object.freeze({ tnwielka: 'tnGlowna', tnglowna: 'tnGlowna', tnbateria: 'tnBateria', tndzialko: 'tnDzialko' });
 
 /**
  * Wyrzutnie bez wieży (rodzaj z nazwy części → kierunek wylotu). `pion` — wyrzutnia pionowa (Hydra z kaset M-07 i M-14,
- * porty wzdłuż osi przód, wylot w „górę” mocowania jak komory Atlasa), `przod` — wyloty torped M-14 w osi dziobu (`tuba`).
+ * porty wzdłuż osi przód, wylot w „górę” mocowania jak komory Atlasa), `przod` — wyloty torped M-14 w osi dziobu (`tuba`),
+ * `rura` — to samo, ale w osi stanowiska: rury torped superkapitałów patrzą skosem (Terra Nova za burtę, Mars spod dziobu w dół).
  */
-export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod', tnvls: 'pion' });
+export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod', marstorpeda: 'rura', tnvls: 'pion', tntorpeda: 'rura' });
 /** Wieża Marsa na podstawie: wieniec = `WIENIEC_PODSTAWY` × promień podstawy (pół mniejszego boku pudła części). */
 export const WIENIEC_PODSTAWY = 0.95;
 
@@ -85,14 +87,15 @@ export function wiezeModelu(d) {
       yaw0 = Number(e.kursSpoczynkowy ?? t?.obrotZ) || 0;
       wlasna = RODZINA_Z_NAZWY[rn] || null;
       osie = rej?.mars || wlasna ? osieMocowania(t?.macierz) : null;
+      wyrz = WYRZUTNIE_Z_NAZWY[rn] || null;
+      if (wyrz === 'rura') osie = osieMocowania(t?.macierz, true);
       if (osie) yaw0 = Number(e.kursSpoczynkowy) || 0;    // kurs spoczynkowy w płaszczyźnie mocowania
       const fam = bronOkretu(bron)?.rodzina;
-      wyrz = WYRZUTNIE_Z_NAZWY[rn] || null;
       ukryj = !!fam && !rej?.mars && !wlasna && !wyrz; // Mars i supercapital TN eksportują samą podstawę pod wieżę.
       // Te wieże są w jednostkach kadłuba. Dotyczy też dwóch niższych barbet na burtach,
       // które mają lokalne +Z do góry mimo położenia pod środkiem obrysu.
       skala = d.klucz === 'iron-skull' ? us : skalaWiezy(bron, klasaKadluba) * us;
-      if (wyrz || wlasna) skala = us * (wlasna && rej?.wiezeZPodstawy && e.wieniec > 0 ? e.wieniec / WIENIEC_TN[wlasna] : 1);
+      if (wyrz || wlasna) skala = us * (wlasna && rej?.wiezeZPodstawy && e.wieniec > 0 ? e.wieniec / WIENIEC_TN[wlasna] : e.skala ?? 1);   // `skala` — rozstaw portów wyrzutni z eksportu
       else if (rej?.wiezeZPodstawy && WIENIEC_MARSA[fam]) {
         // `wieniec` z eksportu (promień obrotnicy, mocowania pochylone) albo z pudła podstawy
         const r = e.wieniec > 0 ? e.wieniec / WIENIEC_PODSTAWY : 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
@@ -127,7 +130,7 @@ export function wiezeModelu(d) {
     out.push(Object.freeze({
       o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora || !R ? null : rodzina,
       rodzinaObrazu: komora || !R ? null : rodzina,
-      skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod', ukryjCzesc: ukryj
+      skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod' || wyrz === 'rura', ukryjCzesc: ukryj
     }));
   }
   d._wieze = Object.freeze(out);
@@ -187,14 +190,14 @@ function gniazdaPdAtlasa(ob) {
  * (kolumny: przód, lewo, oś obrotu), ortonormalne. Eksport zaokrągla macierz do trzech miejsc, więc kolumny mocowania pochylonego
  * w dwóch kierunkach nie są prostopadłe: zostaje oś obrotu, przód prostuje się względem niej (inaczej kierunek lufy nie miał
  * długości 1). Mocowanie z osią w pionie (w górę albo w dół, |oś z| ≥ `PROG_PIONU`) zostaje na dawnej ścieżce znaku `gora`
- * (null) — wynik bit w bit jak przed pochylonymi mocowaniami.
+ * (null) — wynik bit w bit jak przed pochylonymi mocowaniami. `zawsze` — także wtedy pełna orientacja (rura patrząca w bok).
  */
 export const PROG_PIONU = 0.9995;
-export function osieMocowania(m) {
+export function osieMocowania(m, zawsze = false) {
   if (!m) return null;
   const lz = Math.sqrt(m[0][2] * m[0][2] + m[1][2] * m[1][2] + m[2][2] * m[2][2]) || 1;
   const zx = m[0][2] / lz, zy = m[1][2] / lz, zz = m[2][2] / lz;
-  if (Math.abs(zz) >= PROG_PIONU) return null;
+  if (!zawsze && Math.abs(zz) >= PROG_PIONU) return null;
   const s = m[0][0] * zx + m[1][0] * zy + m[2][0] * zz;
   let xx = m[0][0] - s * zx, xy = m[1][0] - s * zy, xz = m[2][0] - s * zz;
   const lx = Math.sqrt(xx * xx + xy * xy + xz * xz) || 1;

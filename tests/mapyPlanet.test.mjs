@@ -7,7 +7,8 @@ import { atrapaGpu } from './helpers/atrapaGpu.mjs';
 const A = atrapaGpu();
 const THREE = await import('three/webgpu');
 const { texture, uv } = await import('three/tsl');
-const { MapyPlanet, potrzebnaSzerokosc, stopien } = await import('../src/3d/mapyPlanet.js');
+const { KOMPRESOWANE, MapyPlanet, potrzebnaSzerokosc, stopien } = await import('../src/3d/mapyPlanet.js');
+const { planKodowania } = await import('../src/3d/mapyBc7.js');
 
 const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
 await renderer.init();
@@ -214,6 +215,46 @@ test('Ziemia → Mars → Ziemia z kompletem pięciu map: jedna mapa na klatkę,
   assert.equal(wKlatce, 1, 'najwyżej jedna mapa zmienia się w klatce');
   assert.deepEqual(A.zle, []);
   s.koniec();
+});
+
+test('BC7: mapa nocy w mniejszym formacie, kolor bez zmian, kopia do małej całymi blokami, zepsuty koder nie zatrzymuje map', async () => {
+  A.device.features.add('texture-compression-bc'); globalThis.GPUBufferUsage ??= {};
+  for (const zepsuty of [false, true]) {
+    const s = stanowisko({ 'mars_hf_night.jpg': [8192, 4096], 'mars_hf_color.jpg': [8192, 4096] }), c = s.cialo('p', 1.1);
+    const cp = A.device.createComputePipelineAsync; if (zepsuty) A.device.createComputePipelineAsync = async () => { throw new Error('próba'); };
+    const ostrzez = console.warn; console.warn = () => {};
+    const noc = s.m.mapa(c, 'mars_hf_night.jpg'), kolor = s.m.mapa(c, 'mars_hf_color.jpg'); noc.colorSpace = THREE.SRGBColorSpace;
+    const zywe = A.licz.tekstury;
+    s.m.startPrzy(0, 0, 0, PX); await s.laduj();
+    console.warn = ostrzez; A.device.createComputePipelineAsync = cp;
+    assert.deepEqual([s.naKarcie(noc).format, s.naKarcie(kolor).format], [zepsuty ? 'rgba8unorm-srgb' : 'bc7-rgba-unorm-srgb', 'rgba8unorm']);
+    assert.deepEqual([s.naKarcie(noc).width, s.naKarcie(noc).mipLevelCount], [8192, 14]);
+    assert.equal(A.licz.tekstury, zywe + 2, 'źródło RGBA8 oddane');
+    if (!zepsuty) {
+      s.kopie.length = 0; await s.klatki(600, 1000);
+      assert.equal(s.naKarcie(noc).width, 2048); assert.equal(s.naKarcie(noc).format, 'bc7-rgba-unorm-srgb');
+      assert.ok(s.kopie.filter(([, , w]) => w === 4).length >= 3, 'poziomy mniejsze od bloku kopiuje się całym blokiem');
+    }
+    s.koniec();
+  }
+  A.device.features.delete('texture-compression-bc');
+  assert.deepEqual(A.zle, []);
+});
+
+test('BC7 bez koloru: z map gry kompresują się tylko noc, chmury i woda', async () => {
+  const { PLANET_MAPS, MOON_MAPS } = await import('../src/3d/planetMaps.js'), ROLE = { night: true, clouds: true, wysokieChmury: true, day: false, normal: false, bump: false };
+  for (const [id, mapy] of Object.entries({ ...PLANET_MAPS, ...MOON_MAPS })) for (const [rola, plik] of Object.entries(mapy)) {
+    if (typeof plik !== 'string') continue;
+    const nazwa = plik.slice(plik.lastIndexOf('/') + 1);
+    assert.equal(KOMPRESOWANE.test(nazwa), rola === 'spec' ? nazwa.includes('water') : ROLE[rola], `${id}: ${nazwa}`);
+  }
+  assert.equal(KOMPRESOWANE.test('venus_atmosphere.jpg'), false, 'kolor Wenus bez „color” w nazwie');
+});
+
+test('BC7: plan kodowania pokrywa każdy blok każdego poziomu raz', () => {
+  const plan = planKodowania(8192, 4096, 14), wiersze = {};
+  for (const q of plan) { assert.equal(q.y, wiersze[q.l] ?? 0); wiersze[q.l] = q.y + q.n; }
+  for (let l = 0; l < 14; l++) assert.equal(wiersze[l], Math.ceil(Math.max(1, 4096 >> l) / 4));
 });
 
 test('błąd pliku: następna próba po chwili, gra leci dalej', async () => {

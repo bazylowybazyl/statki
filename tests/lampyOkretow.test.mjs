@@ -1,12 +1,17 @@
 // Lampy i okna okrętów: nazwy materiałów świecących WSZYSTKICH modeli z rejestru, kanały zasilania, wpisy PBR i kierunek lamp
-// Marsa (reguła `gra-3d`, „ŚWIATŁA WŁASNE”). Nazwa spoza list to okręt czarny w cieniu planety (Mars, 2026-12-22).
+// Marsa (reguła `gra-3d`, „ŚWIATŁA WŁASNE”). Nazwa spoza list to okręt czarny w cieniu planety (Mars, 2026-12-22) albo okna,
+// które w pełnym słońcu nie przygasają (chłodne okna Terra Novy, 2026-12-25).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { LAMPY_MATERIALY, LAMPY_NA_MODEL, OBJ_MAT, WEKTORY_NA_MATERIAL, ZasobyPlyt, nazwaSwiecenia } from '../src/3d/okretySzkielet/partia.js';
-import { SWIATLA_WLASNE } from '../src/3d/okretySzkielet/swiatlaWlasne.js';
+import * as THREE from 'three/webgpu';
+import { CHLODNE_NA_MODEL, CHLODNE_OKNA, LAMPY_MATERIALY, LAMPY_NA_MODEL, OBJ_MAT, WEKTORY_NA_MATERIAL, ZasobyPlyt, lampyModelu, nazwaSwiecenia } from '../src/3d/okretySzkielet/partia.js';
+import { SWIATLA_WLASNE, krokSwiatel } from '../src/3d/okretySzkielet/swiatlaWlasne.js';
 import { ZasilanieObrazu, kanalSwiatla } from '../src/3d/okretySzkielet/zasilanie.js';
+import { LIGHT_FLOATS, LightGrid } from '../src/3d/fx/lightGrid.js';
+import { STAN_CIENIA } from '../src/3d/slonce/cienCial.js';
 import { parsujGlb } from '../src/okrety-szkielet/obraz/glb.js';
+import { LOT_FLOAT, POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
 import { MODELE_SZKIELETU, plikiModelu } from '../src/okrety-szkielet/modele.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { createShipPower, POWER_OFF } from '../src/game/shipPower.js';
@@ -21,8 +26,8 @@ const ZAR_DYSZ = new Set(['zar', 'atlasZar', 'TN • zar_j', 'Mars • dysza', '
 const NIE_LAMPY = {
   rdzenNiebieski: 'rdzeń reaktora', rdzen: 'rdzeń reaktora', rdzen_j: 'rdzeń reaktora', blask: 'poświata rdzenia',
   cieplo: 'wnętrze jachtu za szybą', pokoj: 'wnętrze jachtu za szybą', pokoj_s: 'wnętrze jachtu za szybą', pokoj_c: 'wnętrze jachtu za szybą',
-  woda: 'basen', holo: 'hologram na mostku jachtu', planeta: 'hologram na mostku jachtu',
-  okno_c: 'chłodne okna Aquili i jachtu: ma kanał okien, świeci w dzień pełną mocą (do decyzji użytkownika)'
+  'Mars • laser': 'cewki i wylot superlasera', 'Mars • laser_j': 'cewki i wylot superlasera',
+  woda: 'basen', holo: 'hologram na mostku jachtu', planeta: 'hologram na mostku jachtu'
 };
 
 for (const klucz of Object.keys(MODELE_SZKIELETU)) {
@@ -98,6 +103,63 @@ for (const klucz of Object.keys(MODELE_SZKIELETU).filter((k) => MODELE_SZKIELETU
     const ok = { shipPower: createShipPower() }, Z = new ZasilanieObrazu(d);
     Z.ustaw(ok);
     assert.ok(L.every((l) => Z.mocLampy(l) === 1));
+    ok.shipPower.state = POWER_OFF; Z.ustaw(ok);
+    assert.ok(L.every((l) => Z.mocLampy(l) === 0));
+  });
+}
+
+for (const klucz of ['supercapital-tn', 'augusta-tn', 'jacht-tn']) {
+  test(`${klucz}: chłodne okna przygasają w słońcu jak ciepłe, a w cieniu świecą obok dotychczasowych lamp`, { skip: !existsSync(`.${plikiModelu(klucz).glb}`) }, async () => {
+    const d = await daneModelu(klucz), M = d.M, partie = d.glb.partie, o = d.obrys;
+    const ukryte = new Set(wiezeModelu(d).filter((w) => w.ukryjCzesc).map((w) => w.o));
+    const z = new ZasobyPlyt({ obiekty: 1, wektoryPbr: 256, nowyWyglad: true });
+    const G = z.geometria(d, ukryte, { lod: true, faza: false, naprawa: false }), L = G.lampy;
+    // flaga dnia i kanał: te same co w ciepłych oknach obok
+    const flaga = (n) => { const i = (G.pbr.baza + partie.findIndex((p) => p.material.name === n) * WEKTORY_NA_MATERIAL + 2) * 4; return Array.from(z.atrPbr.array.subarray(i, i + 2)); };
+    assert.deepEqual(flaga(CHLODNE_OKNA), [1, OKNO]);
+    assert.deepEqual(flaga(CHLODNE_OKNA), flaga('okno'));
+    // lista: najpierw dokładnie te lampy, które okręt miałby bez chłodnych okien, potem osobna pula
+    const bez = lampyModelu(partie.filter((p) => p.material.name !== CHLODNE_OKNA), ukryte, M.nazwa, o), chlodne = L.filter((l) => l.chlodne);
+    const skrot = (l) => [l.obj, l.nazwa, l.x, l.y, l.z, l.nx, l.ny, l.nz, l.rozm, l.kol];
+    assert.deepEqual(L.slice(0, bez.length).map(skrot), bez.map(skrot));
+    assert.equal(bez.length, LAMPY_NA_MODEL);
+    assert.deepEqual(L.slice(bez.length), chlodne);
+    assert.equal(chlodne.length, CHLODNE_NA_MODEL);
+    for (const l of chlodne) assert.deepEqual([l.nazwa, l.rodzaj, l.pole > 0], [CHLODNE_OKNA, 'okno', true]);
+    // pierwsze: listwy o największej powierzchni (nie dwa okienka na końcach wielkiej płyty), bez spodu, którego gracz nie widzi
+    const pierwsze = chlodne.slice(0, SWIATLA_WLASNE.chlodnychNaOkret);
+    if (klucz !== 'jacht-tn') assert.ok(pierwsze.every((l) => l.pole > 0.5 * chlodne[0].pole), 'listwy');
+    assert.ok(pierwsze.every((l) => l.z > o.z0 + 0.2 * (o.z1 - o.z0)), 'spód nie zajmuje puli');
+    // siatka świateł okrętu w umbrze: 32 lampy bez zmian i 8 okien, także po zerwaniu płyty (bywa na niej i okno, i lampa)
+    const S = STAN_CIENIA, cialo = { x: 1e6, y: 0, z: 0, R: 40000, atm: 0, tint: [1, 1, 1] };
+    S.aktywny = true; S.wlaczony = true; S.slonce = { x: 0, y: 0, z: 0, R: 200000 }; S.wszystkie[0] = cialo; S.nWszystkich = 1;
+    const poza = new Float32Array(M.n * POZA_FLOAT), lot = new Float32Array(M.n * LOT_FLOAT), grupa = { visible: true, matrixWorld: new THREE.Matrix4().makeTranslation(1.1e6, 0, 0) };
+    grupa.parent = { matrixWorld: grupa.matrixWorld };
+    for (let k = 0; k < M.n; k++) poza[k * POZA_FLOAT] = poza[k * POZA_FLOAT + 5] = poza[k * POZA_FLOAT + 10] = 1;
+    const swiatla = (lampy) => {
+      const ob = { okret: {}, d, rama: { pos: [0, 0, 0] }, partie: { lampy, poza, lot, grupa } }, grid = new LightGrid();
+      grid.begin(1.1e6, 0); krokSwiatel({ obrazy: [ob], obrazGracza: () => ob }, { grid });
+      return Array.from({ length: grid.count }, (_, i) => Array.from(grid.lights.subarray(i * LIGHT_FLOATS, i * LIGHT_FLOATS + 8)));
+    };
+    // jacht: dwie listwy hangaru łodzi, krąg w ogrodzie i listwa pod kadłubem; reszta okienek jest za mała, żeby coś oświetlić
+    const { lampNaOkret, chlodnychNaOkret, progOkna } = SWIATLA_WLASNE, jacht = klucz === 'jacht-tn', dawne = swiatla(bez), nowe = swiatla(L);
+    assert.equal(dawne.length, lampNaOkret);
+    assert.deepEqual(nowe.slice(0, lampNaOkret), dawne, 'światło, które było, zostaje');
+    assert.equal(nowe.length, lampNaOkret + (jacht ? 4 : chlodnychNaOkret));
+    const zrodla = nowe.slice(lampNaOkret).map((s) => chlodne.find((l) => Math.hypot(s[0] - l.x, s[1] - l.y, s[2] - l.z) < 0.01));
+    assert.ok(zrodla.every(Boolean), 'światło stoi w samej listwie');
+    if (jacht) assert.deepEqual(zrodla.map((l) => M.nazwa[l.obj]).sort(), ['czesc__nadbudowka-049', 'czesc__nadbudowka-142', 'plyta__poklad-017', 'plyta__poklad-018']);
+    const moce = nowe.slice(lampNaOkret).map((s) => s[6] / SWIATLA_WLASNE.moc);
+    assert.ok(nowe.slice(lampNaOkret).every((s) => s[6] > s[5] && s[5] > s[4]), 'barwa chłodna');
+    // siła z powierzchni: listwa wielkiego okrętu jak lampa, listwy jachtu słabiej
+    assert.ok(moce.every((m) => m >= progOkna && m <= (jacht ? 0.6 : 1)), String(moce));
+    lot[chlodne[0].obj * LOT_FLOAT + 7] = 1;
+    const po = swiatla(L);
+    assert.deepEqual(po.slice(0, lampNaOkret), swiatla(bez));
+    assert.equal(po.length, lampNaOkret + (jacht ? 3 : chlodnychNaOkret), 'za zgaszonym oknem wchodzi następne, jeśli jest dość duże');
+    assert.notDeepEqual(po.slice(lampNaOkret), nowe.slice(lampNaOkret));
+    // wyłączony okręt nie oświetla się oknami
+    const ok = { shipPower: createShipPower() }, Z = new ZasilanieObrazu(d);
     ok.shipPower.state = POWER_OFF; Z.ustaw(ok);
     assert.ok(L.every((l) => Z.mocLampy(l) === 0));
   });

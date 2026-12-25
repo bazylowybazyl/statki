@@ -10,6 +10,7 @@ import { buildAtlasHull3D, ATLAS3D_SCALE, atlasEdgeHalfWidth } from '../src/3d/s
 import { buildWeapon3D, WEAPON3D_FAMILY, WEAPON3D_FAMILIES, weapon3DScale } from '../src/3d/ships3d/weapons/weapons3D.js';
 import { createShipMaterial, SHIP3D_PALETTE } from '../src/3d/ships3d/shipMaterials3D.tsl.js';
 import { SHIP3D_MAT, SHIP3D_MAT_COUNT, MeshBuilder3D, offsetPolygon, octPoly } from '../src/3d/ships3d/meshBuilder3D.js';
+import { PALETA_WIEZ_TN, WIEZE_TN } from '../src/3d/ships3d/weapons/wiezeTN.js';
 import { ATLAS_EDITOR_DEFAULTS } from '../src/data/atlasHardpointDefaults.js';
 import { MASTER_WEAPONS } from '../src/data/weapons.js';
 import { getHullRenderSize } from '../src/data/ships.js';
@@ -17,13 +18,13 @@ import { getHullRenderSize } from '../src/data/ships.js';
 const hull = buildAtlasHull3D();
 const data = hull.builder.build();
 
-function checkArrays(d, label) {
+function checkArrays(d, label, farb = SHIP3D_MAT_COUNT) {
   for (let i = 0; i < d.position.length; i++) assert.ok(Number.isFinite(d.position[i]), `${label}: pozycja NaN (${i})`);
   for (let i = 0; i < d.normal.length; i += 3) {
     const l = Math.hypot(d.normal[i], d.normal[i + 1], d.normal[i + 2]);
     assert.ok(Math.abs(l - 1) < 1e-3, `${label}: normalna nie jednostkowa (${i / 3}: ${l})`);
   }
-  for (const m of d.mat) assert.ok(m >= 0 && m < SHIP3D_MAT_COUNT && Number.isInteger(m), `${label}: materiał poza paletą ${m}`);
+  for (const m of d.mat) assert.ok(m >= 0 && m < farb && Number.isInteger(m), `${label}: materiał poza paletą ${m}`);
   for (const i of d.index) assert.ok(i < d.vertexCount, `${label}: indeks poza zakresem`);
 }
 
@@ -82,9 +83,9 @@ test('gniazda: każdy marker edytora Atlasa ma gniazdo 3D w tym samym miejscu (�
 
 // Końce luf / pojemników ze sprite'ów gry (lokalne jednostki wieży: x wylotu, y osi luf).
 const GAME_MUZZLES = {
-  marsPhobos: [66, [-11, 11]], marsValkyrie: [98, [-20, 20]], marsHydra: [26, [-9, 9]],
+  marsPhobos: [66, [-11, 11]], marsValkyrie: [98, [-20, 20]], marsValkyrie4: [328, [-48, -17, 17, 48]], marsHydra: [26, [-9, 9]],
   marsFlak: [50, [-5, 5]], marsPd: [25, [0]],
-  tnGlowna: [36.18, [0]], tnBateria: [16.08, [0]], tnDzialko: [13.5, [0]],
+  tnGlowna: [36.18, [0]], tnBateria: [16.08, [0]], tnDzialko: [13.5, [0]], tnFulmen: [12.1, [-4.6, 4.6]],
   pirateFang: [51.68, [-5.28, 5.28]], pirateRipper: [162.2, [-25, 0, 25]],
   tempest1: [34, [0]], tempest2: [34, [-5, 5]], vulcan: [45, [0]], helios: [47, [-6, 6]], heavy: [42, [0]],
   armata: [55, [0]], beamC: [48, [0]], beamP: [38, [-6, 6]], ciws1: [22, [0]], ciws2: [22, [0]], heliosPd: [18, [0]],
@@ -112,7 +113,7 @@ test('broń: każda broń gry ma model 3D (albo świadomie brak: hangar, Hexlanc
 test('broń: geometria części poprawna, wyloty luf tam, gdzie liczy je gra', () => {
   for (const fam of WEAPON3D_FAMILIES) {
     const m = buildWeapon3D(fam);
-    for (const [part, b] of Object.entries(m.parts)) if (b) checkArrays(b.build(), `${fam}.${part}`);
+    for (const [part, b] of Object.entries(m.parts)) if (b) checkArrays(b.build(), `${fam}.${part}`, SHIP3D_MAT_COUNT + (fam in WIEZE_TN ? PALETA_WIEZ_TN.length : 0));
     const [mx, ys] = GAME_MUZZLES[fam];
     const ends = m.barrels.map(([y], i) => m.trunnion[0] + (m.barrelShift ? m.barrelShift[i] : 0) + m.muzzleX);
     assert.ok(Math.abs(Math.max(...ends) - mx) < 1e-6, `${fam}: wylot ${Math.max(...ends)} ≠ ${mx}`);

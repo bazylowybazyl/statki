@@ -21,10 +21,11 @@ const oparzenie = fx('oparzenie', .105, 2);
 export const POLE = fx('pole', .07, 2, true), PRZECIAZENIE = fx('przeciazenie', .1, 3);
 export const WYGASZENIE = fx('wygaszenie', .16, 4), ROZPAD = fx('rozpad', .155, 5);
 
-// Te dwa wystrzały podaje stan superbroni, poza tablicą wylotów wież.
+// Te wystrzały podaje stan superbroni, poza tablicą wylotów wież. Superlaser „Olimpa”: scripts/dzwieki-olimp.py.
 export const SUPERDZIALA = {
   hexlance: { laduj: fx('hexLadowanie', 0, 5), strzal: fx('hexlance', .1, 5), traf: fx('przebicie', .13, 4) },
-  gungnir: { laduj: fx('gungnirLadowanie', 0, 5), strzal: fx('gungnir', .1, 5), traf: fx('ciecie', 1.15, 4) }
+  gungnir: { laduj: fx('gungnirLadowanie', 0, 5), strzal: fx('gungnir', .1, 5), traf: fx('ciecie', 1.15, 4) },
+  superlaser: { laduj: fx('superlaserLadowanie', 0, 7), strzal: fx('superlaser', .2, 7), traf: fx('superlaserTraf', .9, 6) }
 };
 
 const profil = (strzal, traf, ton, sila, laduj = null) => ({ strzal, traf, ton, sila, laduj });
@@ -32,12 +33,17 @@ const stopienie = fx('stopienie', .064, 2);
 // Słabszy kaliber podnosimy, trafienie jest krótsze i cichsze. Identyfikatory
 // odpowiadają kartom MASTER_WEAPONS, także dla niewyposażonych wariantów.
 let deimosP;
+const orbis = fx('orbis', .16, 4), orbisLadowanie = fx('orbisLadowanie', 0, 4);
 export const DZIALA = Object.freeze({
   // Kula laserowa Terra Novy: jedno nagranie na całą serię impulsów, na celu to samo cięcie co Gungnir.
-  tn_orbis:      profil(fx('orbis', .16, 4), SUPERDZIALA.gungnir.traf, 1, .86, fx('orbisLadowanie', 0, 4)),
+  tn_orbis:      profil(orbis, SUPERDZIALA.gungnir.traf, 1, .86, orbisLadowanie),
+  tn_orbis_g:    profil(orbis, SUPERDZIALA.gungnir.traf, .74, .97, orbisLadowanie),
   tn_orbis_m:    profil(wiazka, stopienie, 1.16, .64),
   mars_phobos:   profil(fx('phobos', .074, 3, true), stopienie, 1, .77),
   mars_valkyrie: profil(fx('valkyrie', .095, 4), fx('przebicieValkyrie', .082, 4), 1, .88, fx('valkyrieLadowanie', 0, 4)),
+  // Czterolufowa wieża superkapitału: ta sama salwa co Valkyrie, niżej i mocniej.
+  mars_valkyrie4: profil(fx('valkyrie4', .1, 5), fx('przebicieValkyrie4', .09, 5), 1, .96, fx('valkyrie4Ladowanie', 0, 5)),
+  mars_superlaser: profil(SUPERDZIALA.superlaser.strzal, SUPERDZIALA.superlaser.traf, 1, 1, SUPERDZIALA.superlaser.laduj),
   mars_flak:     profil(fx('flakMarsa', .063, 2, true), fx('odlamkiFlaku', .062, 2, true), 1, .7),
   mars_pd:       profil(fx('laserMarsa', .052, 1), stopienie, 1.12, .59),
   mars_deimos:   (deimosP = profil(fx('deimos', .105, 6, true), fx('przebicieDeimosa', .091, 5), 1, .99, fx('deimosLadowanie', 0, 6))),

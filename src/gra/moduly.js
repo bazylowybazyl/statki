@@ -37,11 +37,15 @@
 // wybuch(o) (moduł wnętrzności: wybuch na gazie gry w układzie gry — opcje jak `ExplosionFx.spawn`; brak, gdy efekt nie wstał),
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
-// interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
+// interfejs trzyma je OSOBNO — `sw.maszyny`: radar i znaki wrogich maszyn; namiar T / Tab, skan X i czujniki — tylko okręty),
+// komunikat(txt, 'info' | 'ok' | 'warn', sekundy) (moduł interfejsu: wiersz nad taśmą broni; przy celowniku — `komunikatWalki`),
+// scenaEkranu ({ scena, kamera } — ekran na całym oknie rysuje swoją scenę zamiast świata, gra pod nim biegnie dalej; null — świat;
+// otwieranie i zamykanie ekranów — `src/gra/interfejs/ekran.js`, reguła `ekrany-gry`),
+// zbrojownia (moduł uzbrojenia: { otworz(), kolejka } — wejście z panelu doku),
 // wiezeRadaru (moduł wież ringu: Float64Array po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze] — kropki na obrysie ringu w radarze),
 // dekompresja (moduł wnętrzności: otwory w pomieszczeniach okrętu, `naOtwor` — słuchacze; ludzie na pokładach stoją tuż za nim),
 // celeFabuly (moduł interfejsu: Map klucz → { okret: id okrętu świata | entity: { x, y, z } w układzie gry, label } — cele
-// misji na radarze 3D kokpitu własnym znakiem, także poza zasięgiem; misja tylko dopisuje i usuwa wpisy).
+// misji na radarze 3D własnym znakiem, także poza zasięgiem; misja tylko dopisuje i usuwa wpisy).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.
@@ -107,6 +111,9 @@ import { modulMysliwcow } from './mysliwce/modul.js';
 import { modulPerf } from './perf/modul.js';
 import { modulPlanety } from './planeta21/modul.js';
 import { modulRozmycia } from './rozmycie/modul.js';
+import { modulMapy } from './mapa/modul.js';
+import { modulWezwan } from './wezwania/modul.js';
+import { modulUzbrojenia } from './uzbrojenie/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
@@ -114,13 +121,14 @@ import { modulRozmycia } from './rozmycie/modul.js';
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
  * start i hak narzędzi), tor szybkiego ruchu (po stoczni: ring z przerwą i grupa sceny), dok okrętu (po stoczni: port R01), miasto rozrywki (po torze, w tej samej grupie), pierścienie planet (po stoczni: start nad dyskiem jest ważniejszy niż start przy ringu), ruch w ringu (po stoczni i dworcach: statki ustępują okrętom i zderzają się z nimi), kolizje w ringu (po wszystkim, co stoi w ringu: wczytuje pole ścian do workera, przełącza je razem z ruchem), wieże ringu (po stoczni i kolizjach: układ i grupa sceny stoczni), propaganda — ekrany w ścianach ringu (po stoczni i torze: bierze z nich ring, montaż i arkusze ekranów toru), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
  * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
+ * mapa układu, wezwania okrętów i uzbrojenie w doku — ekrany na całe okno i warstwa nad walką (przed interfejsem: pas widzi, co jest otwarte),
  * reżyser kadru w ringu (po stoczni, torze i dworcach: jeden ring i jedne przełączniki; zaraz po kadrze bitwy: te same cele tej klatki),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

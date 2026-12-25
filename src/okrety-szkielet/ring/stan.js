@@ -18,6 +18,9 @@
 //  5. PRZEPUSTKA jednego punktu: zgniot potrafi wcisnąć kawałek poszycia głęboko za ścianę. Taki punkt nie zderza się, dopóki nie wyjdzie.
 //  6. NISKI PRÓG (`ROG`). Ściana kanału ma żebra. Kadłub, który sunie wzdłuż niej, wsuwa się o parę metrów w lukę między nimi i trafiałby czołem
 //     w bok następnego żebra. Gdy ten próg jest niski, punkt opiera się od razu o jego wierzch, a kadłub zsuwa się w bok jak po ukosie.
+//  7. GŁADKA ŚCIANA MAŁEGO OKRĘTU (`GLADKA`). Okręt do rozmiaru Bellatora mieści się w luce między filarami, więc każde otarcie kończyło się czołem w następnym
+//     filarze. Taki okręt lecący szybko wzdłuż ringu opiera się o lica filarów, jakby luk nie było. Wolno, bokiem albo pod większym kątem wlatuje w lukę
+//     jak dawniej, a przeszkoda, która wystaje dalej niż lica, zatrzymuje go czołem.
 //
 // Liczby idą tablicami, nie argumentami: niewklejone wywołanie z ułamkiem zostawia śmieci na stercie.
 // ============================================================
@@ -67,6 +70,13 @@ export const TYP_RINGU = Object.freeze({ UDAR: 1, TARCIE: 2, ZGNIOT: 3, POCISK: 
 export const ZD_RINGU = 14;
 /** Niski próg na drodze punktu: od tej prędkości [m/s], najwyższy próg = `h0` + `h` rozstawów punktów [m], tak daleko w bok musi być wolno [m], na takiej drodze [m] wierzch rośnie najwyżej o `wzrost` na metr, punkt trzyma się wierzchu na tylu metrach drogi; za sobą, najdalej `zaSoba` m, ta sama ściana jest bliżej niż `wierzchBlisko`. */
 export const ROG = Object.freeze({ v: 40, czolo: 0.3, h0: 8, h: 0.8, obok: 60, wierzch: 120, wzrost: 0.28, droga: 150, zaSoba: 1000, wierzchBlisko: 45 });
+/**
+ * Gładka ściana: dla okrętu o promieniu do `promien` [m], szybszego wzdłuż ringu niż `v` [m/s], gdy ku ścianie leci najwyżej `kat` tej prędkości. Ściana w danym miejscu
+ * jest wtedy tam, gdzie wystaje najdalej w oknie ± `okno` m wzdłuż ringu (filary stoją co 473 m), próbowanym co `co` m. Kto jest za nią głębiej niż `gleboko` m,
+ * jest już w luce i nic go nie wypycha. Gdy prawdziwa ściana jest tam dalej o ponad `filar` m, kontakt wisi nad luką i sam poślizg po nim nie iskrzy. Tylko w kanale (`bok` do ± tyle, `z` poniżej): nad miastem okręt schodzi między domy jak dawniej.
+ */
+export const GLADKA = Object.freeze({ promien: 400, bok: 1400, z: -600, v: 90, kat: 0.36, okno: 240, co: 48, gleboko: 18, filar: 6 });
+const PROB = 2 * Math.round(GLADKA.okno / GLADKA.co) + 1;
 const MAKS_ZD = 32, SLADOW = 40, MAKS_ODCINEK = 96;
 
 const TAU = 2 * Math.PI;
@@ -109,6 +119,7 @@ class OkretRingu {
     this.wy = { stan: 0, x: 0, y: 0, z: 0, v: 0, a: 0, od: 0, T: null }; this.tkwi = 0;
     this.slady = new Float64Array(SLAD * SLADOW); this.nSladow = 0;
     this.zdT = -1e9; this.zdV = 0;                 // ostatnie zdarzenie okrętu
+    this.gladkie = 0;                              // kontakty z gładką ścianą nad lukami w tym kroku: pierwsze w `kontakt`, bez iskier od poślizgu
     this.rys = 0;                                  // od którego styku zaczyna się następne zadrapanie
     this.styk = { n: 0, zblizanie: 0, poslizg: 0, zgniot: 0, impuls: 0 };
   }
@@ -397,6 +408,8 @@ export class RingRdzenia {
     }
     if (nt) this._odcinki(S, b, nt, glowne && S.jest);
     if (np > 0 && glowne) this._wypychaj(S, c, b);
+    K.otarcie = glowne && np === 0 && b.radius <= GLADKA.promien && z0 < GLADKA.z && bok0 * bok0 < GLADKA.bok * GLADKA.bok && V[0] * V[0] > GLADKA.v * GLADKA.v && V[1] * V[1] + V[2] * V[2] < GLADKA.kat * GLADKA.kat * V[0] * V[0];
+    S.gladkie = K.otarcie ? this._gladka(S, c, b, droga) : 0;
 
     // 3. kotwice punktów w styku ślizgają się za nimi
     let m = 0;
@@ -409,9 +422,9 @@ export class RingRdzenia {
       P[m * 3] = luk0 + (ex + nx * h) / ka; P[m * 3 + 1] = bok0 + ey + ny * h; P[m * 3 + 2] = z0 + ez + nz * h;
       m++;
     }
-    if (!m) return;
+    if (!m && !K.n) return;
     const N = _N;
-    this._odstepyN(P, m, Dd, N);
+    if (m) this._odstepyN(P, m, Dd, N);
     for (let q = 0; q < m; q++) {
       const s = _J[q], o = s * 3, h = _T[q], f = Dd[q] - kula;
       let nx = N[q * 3], ny = N[q * 3 + 1], nz = N[q * 3 + 2];
@@ -449,6 +462,45 @@ export class RingRdzenia {
     this.licz.styki += K.n;
     this._skutki(sc, ok, S, c, b);
   }
+
+  /**
+   * Gładka ściana małego okrętu: kontakty punktów, które wyszły za lica filarów, z normalną w poprzek ringu. Szuka po drzewie kul, a w klastrze ściana jest płaska.
+   * Kotwic nie potrzebuje: ściana stoi w tym samym miejscu co krok wcześniej, a okręt zbliża się do niej wolno. → ile kontaktów wisi nad luką.
+   */
+  _gladka(S, c, b, droga) {
+    const F = this.F, K = this.kontakt, M = K.M, U = GLADKA, W = S.W, L = S.L, idx = S.idx, stan = S.stan, kul = c.kul, kula = W.kula;
+    const luk0 = F[3], bok0 = F[4], z0 = F[5], ka = F[6], krz = F[7], zapas = droga + kula + 1; miejsce(PROB * (kul.nk + 1)); const P = _P, D = _D, T = _T;
+    // środek kanału: najbliższy filar w oknie jest dalej niż kadłub
+    P[0] = luk0; P[1] = bok0; P[2] = z0; this._odstepy(P, 1, D); if (D[0] > 0 && D[0] * D[0] > U.okno * U.okno + (b.radius + zapas) * (b.radius + zapas)) return 0;
+    const X = kul.G, Y = kul.K, m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+    let ile = 0;
+    for (let g = 0; g < kul.ng; g++) { const x = X[g * 4], y = X[g * 4 + 1], z = X[g * 4 + 2]; _w[0] = luk0 + (m0 * x + m1 * y + m2 * z) / ka; _w[1] = bok0 + m3 * x + m4 * y + m5 * z; _w[2] = z0 + m6 * x + m7 * y + m8 * z; this._okno(P, g); }
+    this._odstepy(P, kul.ng * PROB, D);
+    for (let g = 0; g < kul.ng; g++) { let e = 1e9; for (let i = g * PROB, d = i + PROB; i < d; i++) if (D[i] < e) e = D[i]; if (e <= X[g * 4 + 3] + zapas) for (let k = g * W_GRUPIE, d = Math.min(kul.nk, k + W_GRUPIE); k < d; k++) _I[ile++] = k; }
+    if (!ile) return 0;
+    for (let q = 0; q < ile; q++) { const k = _I[q] * 4, x = Y[k], y = Y[k + 1], z = Y[k + 2]; _w[0] = luk0 + (m0 * x + m1 * y + m2 * z) / ka; _w[1] = bok0 + m3 * x + m4 * y + m5 * z; _w[2] = z0 + m6 * x + m7 * y + m8 * z; this._okno(P, q); }
+    this._odstepy(P, ile * PROB, D);
+    let n = 0; for (let q = 0; q < ile; q++) { let e = 1e9, j = 0; for (let i = q * PROB, d = i + PROB; i < d; i++) if (D[i] < e) { e = D[i]; j = i; } const k = _I[q]; if (e > Y[k * 4 + 3] + kula) continue; T[n] = e; _dl[n] = D[q * PROB + (PROB >> 1)] - e; _I[n] = k; P[n * 3] = P[j * 3]; P[n * 3 + 1] = P[j * 3 + 1]; P[n * 3 + 2] = P[j * 3 + 2]; n++; }
+    if (!n) return 0;
+    this._odstepyN(P, n, D, _N);
+    const n0 = K.n; let naj = 0, nadLuka = 0;
+    // najpierw kontakty nad lukami, potem te, pod którymi filar naprawdę stoi: iskrzą tylko drugie, chyba że to uderzenie, a nie poślizg
+    for (let r = 0; r < 2; r++) { if (r === 1) nadLuka = K.n - n0; for (let q = 0; q < n; q++) {
+      if (_dl[q] > U.filar !== (r === 0)) continue;
+      let ny = _N[q * 3 + 1], nz = _N[q * 3 + 2]; const l = Math.sqrt(ny * ny + nz * nz); if (l < 0.5) continue; ny /= l; nz /= l;
+      const k = _I[q], x0 = Y[k * 4], y0 = Y[k * 4 + 1], w0 = Y[k * 4 + 2];
+      for (let i = c.od + k * W_KLASTRZE, d = Math.min(c.od + c.n, i + W_KLASTRZE); i < d; i++) {
+        const s = idx[i]; if (stan[s] !== 0) continue;
+        const o = s * 3, x = L[o], y = L[o + 1], z = L[o + 2], ax = m0 * x + m1 * y + m2 * z, ey = m3 * x + m4 * y + m5 * z, ez = m6 * x + m7 * y + m8 * z;
+        const gl = kula - T[q] - (ey + ax * ax * krz - (m3 * x0 + m4 * y0 + m5 * w0)) * ny - (ez - (m6 * x0 + m7 * y0 + m8 * w0)) * nz; if (!(gl > 0)) continue;
+        if (gl > naj) naj = gl; const j = K.nowy(), j3 = j * 3; K.kto[j] = s; K.d[j] = gl; K.r[j3] = ax; K.r[j3 + 1] = ey; K.r[j3 + 2] = ez; K.nn[j3] = 0; K.nn[j3 + 1] = ny; K.nn[j3 + 2] = nz;
+      }
+    } }
+    if (naj > U.gleboko) { K.n = n0; return 0; }
+    return nadLuka;
+  }
+  /** `PROB` miejsc okna wokół `_w` (łuk, bok, wysokość) na pozycję `i` tablicy `P`. */
+  _okno(P, i) { const ka = this.F[6]; for (let q = 0, o = i * PROB * 3; q < PROB; q++, o += 3) { P[o] = _w[0] + (q * GLADKA.co - GLADKA.okno) / ka; P[o + 1] = _w[1]; P[o + 2] = _w[2]; } }
 
   /** Punkty `_I[0 … nt)` przy ścianie: droga kulami po odcinku ruchu w kroku; pierwsze dotknięcie zakłada kotwicę. */
   _odcinki(S, b, nt, poprzednia) {
@@ -637,8 +689,8 @@ export class RingRdzenia {
 
   /** Iskry: zapis jak w styku okrętów (`obraz/iskryFizyka.js`). Uderzona jest ściana, więc snop rusza z jej miejsca. */
   _slady(S) {
-    const K = this.kontakt, F = this.F, si = F[1], co = F[0], krok = Math.max(1, Math.ceil(K.n / 24)), R = K.r, N = K.nn, X = F[2] * co + this.x, Y = F[2] * si + this.y;
-    for (let i = (S.rys * 7) % krok; i < K.n && S.nSladow < SLADOW; i += krok) {
+    const K = this.kontakt, F = this.F, si = F[1], co = F[0], od = K.zblizanie > K.P.bezSzkody ? 0 : S.gladkie, krok = Math.max(1, Math.ceil((K.n - od) / 24)), R = K.r, N = K.nn, X = F[2] * co + this.x, Y = F[2] * si + this.y;
+    for (let i = od + (S.rys * 7) % krok; i < K.n && S.nSladow < SLADOW; i += krok) {
       const o = i * 3, x = R[o], y = R[o + 1], z = R[o + 2];
       this._predkosc(x, y, z);
       zapiszSlad(S.slady, S.nSladow++ * SLAD, X + si * x + co * y, Y - co * x + si * y, F[5] + z, si * N[o] + co * N[o + 1], -co * N[o] + si * N[o + 1], 0, 0, 0, _v[0], _v[1], _v[2], N[o + 2]);
@@ -840,7 +892,7 @@ export function zastosujZdarzeniaRingu(sc, zd) {
 
 let NR = 0;      // numer zdarzenia: rośnie przez całą pracę workera, także gdy ring stanie od nowa
 
-const _v = new Float64Array(3), _traf = { o: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, x0: 0, y0: 0, z0: 0 };
+const _v = new Float64Array(3), _w = new Float64Array(3), _traf = { o: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, x0: 0, y0: 0, z0: 0 };
 
 /** Obrót ciała o mały wektor `Y` w osiach ringu. */
 function obroc(b, si, co, Y) {

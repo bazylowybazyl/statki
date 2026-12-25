@@ -1,7 +1,7 @@
 // NOWA GRA (krok 3) — MIGAWKA WALKI worker → strona (moduł czysty: bez three, DOM i okna). Wołana z `migawka.js`.
 //
 // Na KAŻDY krok: pociski w locie (tablice: serial, broń, rodzaj, pozycja f64, prędkość, prędkość odziedziczona, wiek),
-// wieże każdego okrętu (kurs, pochylenie, żywa, przeładowanie, błąd celowania, cel wieży PD — w kolejności `sc.okrety`; okręt bez wież
+// wieże każdego okrętu (kurs, pochylenie, żywa, przeładowanie, błąd celowania, cel wieży PD, energia i amunicja — w kolejności `sc.okrety`; okręt bez wież
 // — null), zdarzenia kroku (strzały `ZD_STRZAL`, trafienia `ZD_TRAF` — płaskie Float64Array). Bez obiektu na pocisk.
 // Lustro (`zastosujWalke`) wkłada to w `sc.walka` strony (te same pola co w workerze: `n`, `px`…) i w `ok.walka`
 // okrętów (`WiezeOkretu`: tablice + poprzedni kurs i pochylenie do interpolacji obrazu); zdarzenia kroku — `walka.zd`.
@@ -28,7 +28,9 @@ export function zbierzWalke(sc) {
       // automat (`automat.js`): cel wieży, maska grup, ostatnia salwa w cele
       celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz,
       // obrona punktowa (`obronaPunktowa.js`): cel wieży PD (slot małego celu, −1 brak), obrona okrętu działa
-      pd: w.pd ? w.pd.cel.slice() : null, pdAkt: w.pd ? w.pd.aktywna : false };
+      pd: w.pd ? w.pd.cel.slice() : null, pdAkt: w.pd ? w.pd.aktywna : false,
+      // zasoby (`zasoby.js`): akumulator, moc reaktora i salwy w wyrzutniach
+      energia: w.zasoby.energia, moc: w.zasoby.moc, amunicja: w.zasoby.amunicja.slice() };
   });
   return {
     // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
@@ -78,6 +80,7 @@ export function zastosujWalke(sc, k) {
     if (w.auto !== T.autoMaska) { T.autoMaska = w.auto | 0; for (let g = 0; g < T.auto.length; g++) T.auto[g] = (T.autoMaska >> g) & 1; }
     T.salwaNr = w.salwaNr | 0; T.salwaCele = w.salwaCele | 0; T.salwaWyrz = w.salwaWyrz | 0;
     if (w.pd && T.pd) { T.pd.cel.set(w.pd); T.pd.aktywna = !!w.pdAkt; }
+    if (w.amunicja) { T.zasoby.energia = w.energia; T.zasoby.moc = w.moc; T.zasoby.amunicja.set(w.amunicja); }
   });
 }
 

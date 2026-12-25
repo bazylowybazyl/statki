@@ -201,7 +201,7 @@ test('obiekt próbny: tafle osobno, mocowania wystarczające, gra bez przełącz
   const probne = Object.keys(MODELE_SZKIELETU).filter(k => MODELE_SZKIELETU[k].probny);
   assert.deepEqual(probne, ['proba-szkla']);
   assert.ok(!KUKLY.includes('proba-szkla'));
-  assert.match(fs.readFileSync('src/gra/okrety.js', 'utf8'), /filter\(\(k\) => probne \|\| !MODELE_SZKIELETU\[k\]\.probny\)/);
+  assert.match(fs.readFileSync('src/gra/okrety.js', 'utf8'), /filter\(\(k\) => \(probne \|\| !MODELE_SZKIELETU\[k\]\.probny\)/);
   const p = plikiModelu('proba-szkla'), pj = JSON.parse(fs.readFileSync('.' + p.plyty, 'utf8')), sj = JSON.parse(fs.readFileSync('.' + p.szkielet, 'utf8'));
   const tafle = pj.obiekty.filter(o => o.klasa === 'szyba');
   assert.ok(tafle.length >= 40, `tafli: ${tafle.length}`);

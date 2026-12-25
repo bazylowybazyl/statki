@@ -1091,3 +1091,53 @@ export function sampleCameraShakePx(amplitude, timeSec, tune = CAMERA_RIG_DEFAUL
   out.y = a * (0.6 * Math.sin(w * 1.19 * t + 2.7) + 0.4 * Math.sin(w * 2.07 * t + 0.4));
   return out;
 }
+
+// ---------------------------------------------------------------- wstrząs od zderzenia (nowa gra: ściany ringu i statki w kanale)
+
+/**
+ * Wstrząs kadru od zderzenia okrętu gracza [px ekranu]. Uderzenie: szczyt = `hitPx` · (1 − e^(−Δv / `hitV`)) · waga okrętu, gaśnie ze stałą
+ * `tau` (lekki, ciężki okręt). Otarcie: ciągłe drżenie do `rubPx` przy poślizgu `rubV`, trwa `rubHold` s po ostatnim zgłoszeniu. `hz` — częstotliwość
+ * [lekki, ciężki]; `heavy` — masa, od której okręt jest ciężki, `light` — od której lekki, `lightK` — waga lekkiego.
+ */
+export const CAMERA_HIT = Object.freeze({
+  hitPx: 14, hitV: 130, quiet: 4, tau: Object.freeze([0.2, 0.42]), attack: 0.035,
+  rubPx: 1.8, rubV: 450, rubHold: 0.2, rubTau: 0.12,
+  hz: Object.freeze([13, 8]), light: 1e4, heavy: 8e5, lightK: 0.5
+});
+export function createCameraHitShake() {
+  return { peak: 0, tau: CAMERA_HIT.tau[1], rub: 0, rubGoal: 0, rubLeft: 0, amp: 0, hz: CAMERA_HIT.hz[1], phase: 0, x: 0, y: 0 };
+}
+const _hitTune = { shakeHz: 1 }, _hitOut = { x: 0, y: 0 };
+/** Jak ciężki jest okręt: 0 — fregata, 1 — Atlas i większe. */
+export function cameraHitWeight(mass) {
+  const T = CAMERA_HIT;
+  return clamp(Math.log(Math.max(1, finite(mass, T.heavy)) / T.light) / Math.log(T.heavy / T.light), 0, 1);
+}
+/** Szczyt wstrząsu [px] od zmiany prędkości `dv` [m/s] okrętu o masie `mass`. */
+export function cameraHitPx(dv, mass) {
+  const T = CAMERA_HIT, v = finite(dv, 0) - T.quiet;
+  return v > 0 ? T.hitPx * (1 - Math.exp(-v / T.hitV)) * (T.lightK + (1 - T.lightK) * cameraHitWeight(mass)) : 0;
+}
+/** Uderzenie: nie słabsze od tego, które jeszcze trwa, i nigdy się nie sumuje. → szczyt [px] */
+export function noteCameraHit(s, dv, mass) {
+  const T = CAMERA_HIT, px = cameraHitPx(dv, mass), w = cameraHitWeight(mass);
+  if (px > s.peak) { s.peak = px; s.tau = T.tau[0] + (T.tau[1] - T.tau[0]) * w; s.hz = T.hz[0] + (T.hz[1] - T.hz[0]) * w; }
+  return px;
+}
+/** Otarcie z poślizgiem `slip` [m/s]. */
+export function noteCameraRub(s, slip) {
+  s.rubGoal = CAMERA_HIT.rubPx * clamp(finite(slip, 0) / CAMERA_HIT.rubV, 0, 1); s.rubLeft = CAMERA_HIT.rubHold;
+}
+/** Raz na klatkę → `s.x`, `s.y` [px ekranu, y w górę]; bez wstrząsu dokładne zera. */
+export function stepCameraHitShake(s, dt) {
+  const T = CAMERA_HIT, h = clamp(finite(dt, 0), 0, 0.1);
+  if (s.peak === 0 && s.rub === 0 && s.amp === 0 && s.rubLeft <= 0) { s.x = s.y = 0; return s; }
+  s.phase += h * s.hz; s.rubLeft -= h; s.peak *= Math.exp(-h / s.tau);
+  if (s.rubLeft <= 0) s.rubGoal = 0;
+  s.rub += (s.rubGoal - s.rub) * (1 - Math.exp(-h / T.rubTau));
+  const goal = Math.min(T.hitPx, s.peak + s.rub); s.amp = goal > s.amp ? s.amp + (goal - s.amp) * (1 - Math.exp(-h / T.attack)) : goal;
+  if (s.amp < 0.05 && s.rubGoal === 0 && s.peak < 0.05) { s.peak = s.rub = s.amp = s.x = s.y = 0; return s; }
+  // `sampleCameraShakePx` mnoży czas przez częstotliwość; tu faza narasta sama, więc zmiana częstotliwości nie robi skoku
+  sampleCameraShakePx(s.amp, s.phase, _hitTune, _hitOut); s.x = _hitOut.x; s.y = _hitOut.y;
+  return s;
+}

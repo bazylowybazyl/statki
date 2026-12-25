@@ -167,8 +167,9 @@ function promien(d, p, k, maks) {
   return { t: t0, n };
 }
 
-test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne', dane, async () => {
-  const d = await daneModelu(klucz), D = DYSZE_MODELI[klucz], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
+// Augusta i „Olimp” Marsa mają te same dysze trzy razy większe, więc miary odległości rosną z nimi (`sk`).
+for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3], ['olimp-mars', 3]]) test(`dysze skośne (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
+  const d = await daneModelu(okret), D = DYSZE_MODELI[okret], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
   const dy = new DyszeOkretu({ d, stan: { M: d.M, poza: null, stan: new Uint8Array(d.M.n) } }, D);
   const tabela = [...D.pion, ...D.bok];
   assert.equal(dy.lista.length, 16);
@@ -178,16 +179,16 @@ test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, 
     const m = tabela[i ^ 1];
     assert.deepEqual([m.x, m.y, m.z, m.nx, m.ny, m.nz, m.r], [w.x, -w.y, w.z, w.nx, -w.ny, w.nz, w.r], `${opis}: para`);
     // blacha pod środkiem i pod kołnierzem (boczna dziobowa stoi na narożniku nasady skrzydła — tylko środek)
-    const pod = promien(d, plus(10), k.map((v) => -v), 30);
-    assert.ok(Math.abs(pod.t - 10) < 3, `${opis}: blacha ${(10 - pod.t).toFixed(1)} j. od wylotu`);
-    const naroznik = i >= D.pion.length && w.x > 0;
+    const pod = promien(d, plus(10 * sk), k.map((v) => -v), 30 * sk);
+    assert.ok(Math.abs(pod.t - 10 * sk) < 3 * sk, `${opis}: blacha ${(10 * sk - pod.t).toFixed(1)} j. od wylotu`);
+    const naroznik = okret === klucz && i >= D.pion.length && w.x > 0;
     if (!naroznik) {
       assert.ok(pod.n[0] * k[0] + pod.n[1] * k[1] + pod.n[2] * k[2] > Math.cos(8 * Math.PI / 180), `${opis}: prostopadle do blachy`);
       const a = Math.abs(k[2]) < 0.9 ? [k[1], -k[0], 0] : [0, k[2], -k[1]], la = Math.hypot(...a), u = a.map((v) => v / la);
       const v = [k[1] * u[2] - k[2] * u[1], k[2] * u[0] - k[0] * u[2], k[0] * u[1] - k[1] * u[0]];
       for (let q = 0; q < 8; q++) {
-        const f = q * Math.PI / 4, R = 1.25 * r, o = plus(10).map((x, c) => x + (u[c] * Math.cos(f) + v[c] * Math.sin(f)) * R);
-        const h = 10 - promien(d, o, k.map((x) => -x), 30).t;
+        const f = q * Math.PI / 4, R = 1.25 * r, o = plus(10 * sk).map((x, c) => x + (u[c] * Math.cos(f) + v[c] * Math.sin(f)) * R);
+        const h = 10 * sk - promien(d, o, k.map((x) => -x), 30 * sk).t;
         assert.ok(h < 0.13 * r && h > -r, `${opis}: kołnierz ${h.toFixed(1)} j. nad blachą`);
       }
     }
@@ -196,7 +197,7 @@ test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, 
       const R = RODZINY_WIEZ[g.rodzina], os = g.osie ? [g.osie[2], g.osie[5], g.osie[8]] : [0, 0, g.gora];
       for (let s = 0; s <= 12 * r; s += 3) {
         const q = plus(s).map((x, c) => x - g.p[c]), h = q[0] * os[0] + q[1] * os[1] + q[2] * os[2];
-        assert.ok(h < 0 || h > R.t[1] + 4 || Math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - h * h) > R.wylot, `${opis}: struga w lufach ${g.nazwa}`);
+        assert.ok(h < 0 || h > (R.t[1] + 4) * g.skala || Math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - h * h) > R.wylot * g.skala, `${opis}: struga w lufach ${g.nazwa}`);
       }
     }
   });
