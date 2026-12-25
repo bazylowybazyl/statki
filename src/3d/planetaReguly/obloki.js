@@ -6,6 +6,8 @@
 const SR = [0.5125, 0.4809, 0.4804], OD = [0.1018, 0.1168, 0.1235];
 /** Okresy szumu [km] i wagi kanałów (wielkość kłębu to okres / 3, / 6 i / 12). */
 const SKALE = [[310, [0.5, 0.34, 0.26]], [47, [0.3, 0.24, 0.17]], [8.7, [0.13, 0.1, 0.07]]];
+/** Z daleka kłęby 310 km powtarzałyby się na tarczy po kilkanaście razy, więc dochodzi skala 2350 km i wygina je. Z bliska jej rolę ma atlas pogody. */
+const DALEKA = [2350, [0.34, 0.3, 0.26]];
 const H_NISKIE = 3.1, H_WYSOKIE = 7.6;                     // [km] nad gruntem
 
 export function obloki(T, C) {
@@ -13,14 +15,19 @@ export function obloki(T, C) {
 
   /** Pole kłębów o średniej 0 i odchyleniu ok. 1 w punkcie `x` [km]. Kłąb mniejszy od dwóch pikseli znika. `ile` — ile skal. */
   function pole(x, pikselKm, ile = 3) {
-    const suma = float(0).toVar(), wir = vec3(0).toVar();
+    const suma = float(0).toVar(), wir = vec3(0).toVar(), daleko = smoothstep(0.8, 2.6, pikselKm).toVar();
+    If(daleko.greaterThan(0), () => {
+      const s = C.szum(x.div(DALEKA[0]).add(vec3(0.19, 0.53, 0.29))).rgb.toVar();
+      [0, 1, 2].forEach(k => suma.addAssign(s['xyz'[k]].sub(SR[k]).mul(DALEKA[1][k] / OD[k]).mul(daleko)));
+      wir.assign(s.zxy.sub(0.48).mul(daleko).mul(0.7));
+    });
     SKALE.slice(0, ile).forEach(([okres, wagi], i) => {
       const s = C.szum(x.div(okres).add(vec3(0.37, 0.11, 0.73).mul(i + 1)).add(wir)).rgb.toVar();
       const w = [3, 6, 12].map((dziel, k) => smoothstep(okres / dziel * 0.22, okres / dziel * 0.6, pikselKm).oneMinus().mul(wagi[k] / OD[k]));
       suma.addAssign(s.x.sub(SR[0]).mul(w[0]).add(s.y.sub(SR[1]).mul(w[1])).add(s.z.sub(SR[2]).mul(w[2])));
       if (i < ile - 1) wir.assign(s.yzx.sub(0.48).mul(okres / SKALE[i + 1][0] * 0.06));      // większy kłąb wygina mniejsze, więc szum się nie powtarza
     });
-    return suma.mul(1.32).toVar();
+    return suma.mul(mix(1.32, 1.12, daleko)).toVar();
   }
   /** Próg pola, nad którym leży udział `c` nieba (przybliżona odwrotność dystrybuanty normalnej). */
   const prog = c => log(odw(c).div(c)).mul(0.59);
