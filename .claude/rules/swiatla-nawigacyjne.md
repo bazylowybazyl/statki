@@ -9,10 +9,11 @@ paths:
   - "tests/shipNavLights.test.mjs"
   - "tests/shipLights3D.test.mjs"
   - "tests/shipLightRuntime.test.mjs"
-  - "src/3d/snopy/**"
-  - "src/gra/reflektory/**"
-  - "tests/reflektory*.test.mjs"
-  - "tests/gniazdaLamp.test.mjs"
+  - "src/3d/swiatlaOkretow/**"
+  - "src/gra/swiatla/**"
+  - "src/data/oprawyOkretow.js"
+  - "scripts/oprawy-okretow.mjs"
+  - "tests/swiatla*.test.mjs"
   - "dema/swiatla-okretow*"
   - "dema/swiatla-okretow/**"
   - "scripts/webgpu/swiatla-okretow-*.mjs"
@@ -39,21 +40,26 @@ paths:
 - BILLBOARD (`shipLights3D.js`, warstwa FG): w błysku rdzeń i halo HDR z bloomem; między błyskami sam mały punkt `NAV_LIGHT_LOOK.idle` pod progiem bloomu, bez halo. Pula `MAX_NAV_LIGHT_SPRITES` = 1024: sześć lamp na okręt, kadłuby przed proxy.
 - ROZMIAR PRZY ODDALENIU (zgłoszenie użytkownika 2026-11-11: „jak oddalę kamerę, mocno się powiększają; są za duże”): halo skaluje się z kadłubem (`minHaloPx` 1 — tylko przeciw migotaniu subpiksela, dawniej 3,2 px trzymało stały rozmiar na ekranie), a lampy gasną z promieniem kadłuba na ekranie od `NAV_SPRITE_FADE_PX` [10, 30] px (`shipLightRuntime.js`; proxy — `LIGHT_VIEW_MIN_PX` 10). Z daleka lampa nie jest większa względem kadłuba niż z bliska.
 
-## Nowa gra: reflektory, reflektor dziobowy, lampy nawigacyjne (2026-12-24)
+## Nowa gra: światła okrętów (`src/3d/swiatlaOkretow/`, `src/gra/swiatla/`)
 
-Życzenie użytkownika: „źródłami światła powinny być lampy, neony, źródła światła (…) statki powinno oświetlać wiele rzeczy”, „snopy światła (…) statek widzę, że nie ma?”. Stoi pod przełącznikiem F2 „Światło tylko ze źródeł” (`swiatloZrodla`, rejestruje go moduł światła): „dawne” = bez tych świateł i bez snopów. Obraz w grze czeka na ocenę.
+Życzenia użytkownika (2026-12-24): „źródłami światła powinny być lampy, neony, źródła światła (…) statki powinno oświetlać wiele rzeczy”; „no i same światło, snopy światła (…) statek widzę, że nie ma?”; po podglądzie starego snopu, który świecił parę stopni w dół: „przejrzyj ten kod i napisz nowy moduł, porządnie, nowe światła AAA, dopasowanie do nowej gry 3D”. Reflektor pod `;` to sam wygląd, wykrywania nie zmienia. Światła stoją pod przełącznikiem F2 „Światło tylko ze źródeł” (`swiatloZrodla`, rejestruje go moduł światła; „dawne” = bez nich). Obraz w grze czeka na ocenę.
 
-- PODZIAŁ. `src/3d/snopy/gniazdaLamp.js` (czysty) wybiera miejsca na modelu raz, pod kurtyną. `reflektoryOkretow.js` to krok `Core3D.fx` w fazie `lights` (kolejność 11: po pasie asteroid i module planety), który dokłada światła do siatki. `snopy3D.js` rysuje snop każdego stożka siatki, `poswiaty3D.js` soczewki i błyski jednym rysunkiem. Klej strony, klawisz i hak `__gra.reflektory` są w `src/gra/reflektory/`.
-- MIEJSCA. Reflektorem zostaje biała lampa modelu, jeśli jest na dziobie po obu burtach i nie ma przed nią własnego kadłuba (`wolnePole`), inaczej przednia krawędź z mapy wysokości. Lampa nawigacyjna to czerwona i zielona lampa modelu, gdy stoją parą przy swoim miejscu, inaczej burta z mapy. +y to lewa burta. Nowy model dostaje miejsca sam; sprawdza je `tests/gniazdaLamp.test.mjs` (dopisz klucz).
-- POZA to poza płyty pod lampą razy macierz grupy okrętu, jak w `swiatlaWlasne.js`. Lampa gaśnie z płytą: odpadłą, odsuniętą dalej niż 12% długości okrętu albo wygiętą ponad 35°. Do tego prąd okrętu (`pradOkretu`), wrak, śmierć, skok i postój w doku. `dzialajacy` gracza jest zawsze fałszem, więc jego śmierć to `zniszczony`.
-- LICZBA. Reflektory ma 14 okrętów najbliższych oka i zawsze gracz. Pierwszych 5 i gracz mają po dwa snopy, dalsze jeden o tym samym świetle. Okręt krótszy na ekranie niż 26 px nie świeci. Moc zależy od widoczności Słońca: 3,2 w cieniu planety, 1,2 w Słońcu. Strojenie na żywo: `__gra.reflektory.strojenie`.
-- KTO ZAPALIŁ PIERWSZY. Pas asteroid i moduł planety dają graczowi własną parę (`addShipLights`). Krok pyta `shipLightsAdded` i drugiej nie dokłada.
-- SNOP W KAMERZE PERSPEKTYWY: siatka snopów stoi na okrągłej wysokości pierwszego snopu (`wysokoscSnopow`, uniform `zBaza`), bo okręt nad planetą lata tysiące kilometrów nad z = 0. Oko w snopie (`okoWSnopie`, w shaderze ten sam warunek): stożek rysuje dalekie ściany na bliskiej płaszczyźnie, a promień liczy się od oka, więc reflektor świecący w kamerę nie znika. Kosztem jest brak zasłaniania takiego snopu przez kadłub stojący między okiem a lampą. Obraz bez karty: `scripts/miasto-b/rysownik.mjs` rysuje prawdziwy WGSL snopów (hak rulonu trzeba zdjąć, wzór w `tests/reflektoryOkretow.test.mjs`).
-- REFLEKTOR DZIOBOWY (`;`): kąt od lampy, nie od środka okrętu, łuk ±60° w bok i ±40° w pionie, 2,6 rad/s. Bez prądu gaśnie i sam się wyłącza. Sygnatury nie podnosi: rdzeń nowej gry nie ma na to rozkazu.
-- CZEGO NIE OŚWIETLA. Płyty i wieże czytają siatkę świateł tylko w cieniu planety (bramka w `swiatloKadluba.js`), a bryły belek nie czytają jej wcale. W Słońcu reflektor na cudzym kadłubie jest więc niewidoczny, zostaje sam snop.
-- LAMPA MODELU ŚWIECI STALE. Emisja lamp jest wspólna dla okrętu (`partia.js`, kanał `NAV` w `zasilanie.js`), błyska dołożona poświata i światło w siatce. Żeby migała sama powierzchnia, kanał `NAV` w `emisjaZasilana` musi dostać `navBlinkNode` z fazą okrętu.
-- SNOPY REFLEKTORÓW RINGU jeszcze nie istnieją: oprawy są wtopione w siatki portów i przęseł (kod w alfie barwy), a ich światło liczy materiał, więc w siatce świateł nie ma stożków. Potrzebna jest lista opraw (miejsce, kierunek) z geometrii i snop, który niczego nie oświetla, inaczej ring dostanie to światło drugi raz.
-- Testy: `node --test tests/reflektoryOkretow.test.mjs tests/reflektoryGra.test.mjs tests/gniazdaLamp.test.mjs`.
+- ZASADA: jedna lampa = jeden rekord (`styk.js`). Z niego powstaje plama, snop, cień, blask szkła i obudowa, więc kąt, barwa i mruganie zgadzają się same. OPRAWY (`oprawyOkretow.js`: gdzie lampa stoi i ile świeci) piszą rekordy raz na klatkę, OBRAZ (`obrazSwiatel.js`) tylko czyta. Zero w mocy wyłącza drogę: `I` plama, `J` snop, `S` szkło, `BRYLA` obudowa.
+- ŻADNYCH STAŁYCH POCHYLEŃ ANI WYSOKOŚCI. Oś reflektora głównego to oś dziobu: poza płyty pod lampą × macierz grupy okrętu (`pozaLampy`). Pilnuje tego `tests/swiatlaOprawy.test.mjs`: każdy model, pięć póz w 3D, 0,5°, lampa na kadłubie.
+- MIEJSCA leżą w tabeli `src/data/oprawyOkretow.js`, którą pisze narzędzie: `node scripts/oprawy-okretow.mjs [--modele a,b] --zapisz`. NOWY MODEL ALBO NOWY EKSPORT z Blendera = policz od nowa (test porównuje podpis modelu; gra bez wpisu liczy przy starcie, wolno i z ostrzeżeniem). Lampę można poprawić ręcznie i zablokować: `reczna: ['reflektory']` w tabeli, tak samo wskazuje się oprawę wymodelowaną w Blenderze.
+- PODŚWIETLENIE KADŁUBA (`podswietlenie.js`): lampa na wsporniku świeci PO blasze, w górę ściany, w dół burty albo wzdłuż niej. Każde miejsce przechodzi próbę promieniami na prawdziwej siatce: co najmniej 35% światła na kadłub, najwyżej 10% na płaski pokład, najwyżej 15% za ścianę (małe lampy nie mają mapy cienia). Tam, gdzie i tak świecą światła własne modelu (`swiatlaWlasne.js`), nowej lampy nie ma. Kolejność w tabeli = ważność: z daleka świecą pierwsze.
+- ILE ŚWIECI (`zachowanie.js`, długość okrętu na ekranie): 20 px same szkła, 40 px jeden snop z jednej prawdziwej lampy o mocy pary, 115 px dwa snopy, 300 px komplet. Powrót wymaga 12% zapasu, przejście trwa 0,35 s. Na klatkę 24 snopy i 160 lamp kadłuba, gracz pierwszy, a kto już ma snop, ten go trzyma. Przy stojącym zegarze i skoku kamery nic nie narasta: zrzut wychodzi zawsze ten sam.
+- MOC: prąd okrętu (`pradOkretu`) × obwiednia rozpalania frakcji × migotanie × Słońce (w pełnym Słońcu plama 45%, kadłub 15%) × `wej.moc` (skok, dok). `dzialajacy` gracza jest zawsze fałszem, więc jego śmierć to `zniszczony`. Lampa znika z odpadłą płytą, gaśnie na wygiętej o ponad 35°, na wraku zostają ciemne obudowy.
+- FRAKCJE (`frakcje.js`, po modelu): Terra Nova biała i szybka, Mars bursztynowy i powolny, piraci nierówno, z przygaśnięciami przy zapalaniu i krzywo wiszącymi małymi lampami, cywile słabiej i cieplej.
+- REFLEKTOR ZA KURSOREM (`;`): na środku okrętu w przedniej połowie, kąt od lampy w ramie okrętu, łuk ±60° w bok i ±40° w pionie, nie niżej niż własny pokład (`dol` w tabeli), sprężyna do 2,2 rad/s. Cel daje `src/gra/swiatla/celowanie.js`: okręt, grunt albo płaszczyzna na wysokości gracza.
+- W CZYM WIDAĆ SNOP (`src/gra/swiatla/osrodek.js` → `wej.osrodek`): powietrze planety, kanał ringu, dym po rakietach i śmierci okrętu. Siła snopów w próżni: przełącznik F2 „Snopy reflektorów” (`snopySwiatel`: delikatne / wyraźne), TYMCZASOWY, czeka na wybór użytkownika.
+- OPRAWY NIERUCHOME ringu: `oprawy.dodaj({ x, y, z, dx, dy, dz, kat, zasieg, moc, barwa, grupa, tylkoSnop })`, `moc(grupa, 0…1)`, `usun`, `wyczysc` (`oprawyStale.js`). `tylkoSnop: true`, gdy materiał ringu już liczy to światło. Ring jeszcze ich nie zgłasza.
+- ŚCIANY (`wej.sciany`): duże prostokąty, za które światło nie przechodzi. W grze lista jest pusta, wypełni ją kod kolizji z ringiem.
+- KTO ZAPALIŁ PIERWSZY: pas asteroid i moduł planety dają graczowi własną parę (`addShipLights`), krok pyta `shipLightsAdded` i swojej pary wtedy nie świeci.
+- LAMPA MODELU ŚWIECI STALE: emisja lamp jest wspólna dla okrętu (kanał `NAV` w `zasilanie.js`), mruga szkło i światło z rekordu. Żeby migała sama powierzchnia, kanał `NAV` musi dostać `navBlinkNode` z fazą okrętu.
+- STARY MODUŁ `src/3d/snopy/snopy3D.js` zostaje dla dawnych kadłubów i dem; nowa gra go nie wczytuje.
+- Strojenie na żywo: `__gra.swiatla.strojenie` (`lampy` — `LAMPY`, `obraz`), hak: `stan()`, `ustaw(wl)`, `szukacz(wl)`, `kat(az, el)`.
+- Testy: `node --test tests/swiatlaOprawy.test.mjs tests/swiatlaZachowanie.test.mjs tests/swiatlaGra.test.mjs`, obraz: `tests/swiatlaObraz*.test.mjs`.
 
 ## Podgląd świateł okrętów bez całej gry (`dema/swiatla-okretow.html`)
 
