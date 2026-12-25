@@ -66,7 +66,7 @@ def zbuduj():
             U.postaw(f'Działko dolne {i + 1}', U.gniazdo(S, u, v, .8, 7), U.pierscien(6.4, 14, 0), U.dzialko)
         for i, (S, u, v) in enumerate(MALE_D):
             kula(f'Mała kula dolna {i + 1}', U.gniazdo(S, u, v, .8, 7), R_MINOR, False, 18)
-        for i, (S, u, v) in enumerate(WYRZUTNIE):
+        for i, (S, u, v) in enumerate(WYRZUTNIE if W.POZIOM < 2 else ()):
             M = S.macierz(np.array(float(u)), np.array(float(v)), 4.6)
             W.nowa('Broń', f'Wyrzutnia rakiet {i + 1}', M)
             with W.uklad(M @ Matrix.Scale(1.5, 4)):
