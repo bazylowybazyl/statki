@@ -37,6 +37,7 @@ function ujecie({ L, lampa = {}, oko, cel, pudlo = null, osrodek = null, okno = 
   } else mapa = glebia = null;
   assert.equal(S.przygotuj(rek, { maska, gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh), 1, 'snop w kadrze');
   const widac = tnie ? (X) => { const d = X.map((x, i) => x - Lx[i]), l = Math.hypot(...d); return tnie(Lx, d.map((q) => q / l)) < l ? 0 : 1; } : null, blok = tnie ? 4 : okno;
+  const szklo = 0.9 * 4 * -[0, 1, 2].reduce((z, i) => z + (Lx[i] - E[i]) * e[8 + i], 0) / (K.projectionMatrix.elements[5] * Hh);
   let naj = 0, blad = 0, suma = 0, n = 0, swieci = 0;
   for (let y = 4; y < Hh / 2 - 4; y += GESTO) for (let x = 4; x < W / 2 - 4; x += GESTO) {
     // z cieniem i tuż przy lampie: średnia z kraty 4 × 4 teksele (tyle zbiera nakładka) wobec średniej wzorca z tych samych promieni
@@ -45,7 +46,7 @@ function ujecie({ L, lampa = {}, oko, cel, pudlo = null, osrodek = null, okno = 
       const w = piks(x + i, y + j, { vSnopNr: 0 }); assert.ok(w && w.every(Number.isFinite) && w[0] >= 0, `piksel ${x}, ${y}: ${w}`); a += w[0] / blok ** 2;
       const { D: d, l } = H.promien(K, (x + i) * 2 + 0.5, (y + j) * 2 + 0.5, W, Hh); let tS = 1e7;
       if (glebia) { const px = [0, 1, 2, 3].map((q) => glebia(2 * (x + i) + (q & 1), 2 * (y + j) + (q >> 1))), g = (x + i + y + j) % 2 ? Math.min(...px) : Math.max(...px); if (g > 0) tS = 1000 / g * l; }
-      b += Wz.wzorzecSnopu(D, o, E, d, tS, { osrodek: osrodek ? wej.osrodek : null, widac, probek: tnie ? 700 : 3000 })[0] / blok ** 2;
+      b += Wz.wzorzecSnopu(D, o, E, d, tS, { osrodek: osrodek ? wej.osrodek : null, widac, probek: tnie ? 700 : 3000, szklo })[0] / blok ** 2;
     }
     a = miekko(a); b = miekko(b);     // miękki sufit idzie po zebraniu okna, jak w nakładce
     naj = Math.max(naj, b); if (b > 5e-4) swieci++; const er = Math.abs(a - b); blad = Math.max(blad, er); suma += er; n++;

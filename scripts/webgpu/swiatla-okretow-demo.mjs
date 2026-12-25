@@ -1,13 +1,14 @@
 // Światła okrętów: zrzuty wszystkich scen podglądu (`dema/swiatla-okretow.html`), czas karty z światłami i bez na zmianę, potoki w klatce
 // i błędy konsoli, w jednym uruchomieniu Chrome. Własny serwer Vite (nigdy 5173), kolejka Chrome na cały komputer (wspolne.mjs).
 //   node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny SAM,RING,…] [--out .tmp/swiatla/stare] [--rozm 2560x1440]
-//     [--bez 0] [--para stare] [--koszt SAM,BITWA,… | 0] [--rund 4] [--limit 420]
+//     [--bez 0] [--para stare] [--koszt SAM,BITWA,… | 0] [--czesci BITWA] [--rund 4] [--limit 420]
 // Bez `--tryb` bierze nowe światła, a gdy modułu jeszcze nie ma, stare. ZEGAR STOI na czas zrzutu i pomiaru, więc ta sama scena wychodzi zawsze
 // w tej samej chwili. GASNIE to seria klatek (chwile w `dema/swiatla-okretow/sceny.js`).
 // `--para stare`: każde ujęcie jeszcze raz w drugim trybie, w tej samej chwili (<SCENA>-<ujęcie>-stare.png), do porównań.
 // Wynik w `--out`: <SCENA>-<ujęcie>.png, <SCENA>-ruch-<chwila>.png (seria sceny, gdy ją ma), <SCENA>-bez.png (pierwsze ujęcie bez świateł), arkusz.png i arkusz-gasnie.png (małe kadry w kolejności
 // z raportu), raport.json. LICZBY: `srednia` i udziały pikseli z luminancji ekranu 0–1 (`ciemne` < 0,08, `biale` > 0,95).
 // KOSZT: rundy z światłami / bez świateł na tej samej stojącej klatce; `swiatlaMs` = mediana różnic w parach rund.
+// CZĘŚCI (`--czesci`): ile z kosztu to snopy, lampy kadłuba i mapy cienia. Każda część gaśnie osobno przez nastawy modułu.
 // KRÓTKO NA KARCIE: strona rysuje 60 klatek na sekundę, limit schodzi tylko na czas pomiaru kosztu. Ujęcia jednej sceny idą z tej samej chwili
 // bez przewijania od zera, a liczby i arkusze powstają z plików dopiero po zamknięciu Chrome, gdy miejsce w kolejce jest już wolne.
 // Kod wyjścia 1: błąd strony albo konsoli, potok skompilowany w klatce, brak zrzutu.
@@ -175,6 +176,20 @@ try {
     const d = z.map((v, i) => v - b[i]);
     raport.koszt[id] = { siatka, zMs: +mediana(z).toFixed(3), bezMs: +mediana(b).toFixed(3), swiatlaMs: +mediana(d).toFixed(3), rundy: d.map((v) => +v.toFixed(3)), cpuMs: +mediana(cz.map((v, i) => v - cb[i])).toFixed(3) };
     console.log(`  koszt ${id}: ${JSON.stringify(raport.koszt[id])}`);
+  }
+  const NASTAWY = `${HAK}.wnetrze.swiatla.nowe.strojenie`, CZESCI = {
+    snopy: ['n.obraz.snopy = 0', 'n.obraz.snopy = 1'], soczewki: ['n.obraz.soczewki = 0', 'n.obraz.soczewki = 1'], cienie: ['n.obraz.cienie = false', 'n.obraz.cienie = true'],
+    lampy: ['n.lampy.podswietlenie.I = n.lampy.podswietlenie.poklad = 0', 'n.lampy.podswietlenie.I = n.lampy.podswietlenie.poklad = 1'] };
+  for (const id of T === 'nowe' && args.czesci ? lista(args.czesci) : []) {
+    await tryb(T); await scena(id); await json(`${HAK}.przewin(${chwila})`); await evaluate(cdp, `${HAK}.limit = 0`);
+    const w = raport.koszt[id].czesci = {};
+    for (const [co, [gas, zapal]] of Object.entries(CZESCI)) {
+      const d = [];
+      for (let r = 0; r < 3; r++) { const z = (await probki(T))[0]; await evaluate(cdp, `(() => { const n = ${NASTAWY}; ${gas}; })()`); const b = (await probki(T))[0]; await evaluate(cdp, `(() => { const n = ${NASTAWY}; ${zapal}; })()`); d.push(z - b); }
+      w[co] = +mediana(d).toFixed(3);
+    }
+    await evaluate(cdp, `${HAK}.limit = 60`);
+    console.log(`  części ${id}: ${JSON.stringify(w)}`);
   }
   raport.pomiarMs = Date.now() - t1;
   const k = await json('window.__karta');

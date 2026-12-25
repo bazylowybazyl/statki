@@ -135,7 +135,8 @@ export class ObrazSwiatel {
     const W = cel.width, H = cel.height, P = this._PS;
     P.czas = Core3D.frameNowMs() * 0.001;
     P.moc = T.snopy; this.snopy.U.sufit.value = T.sufitSnopow; this.snopy.U.sufitProzni.value = T.sufitProzni * Math.max(1, T.snopy * this.wej.snopy);
-    const n = this.snopy.przygotuj(this.rekordy, P, kamera, W, H);
+    let n = 0;
+    if (T.snopy > 0) n = this.snopy.przygotuj(this.rekordy, P, kamera, W, H); else { this.snopy.przygotuj(this.rekordy, P, kamera, W, H); this.snopy.zgas(); }
     P.moc = T.soczewki; this.soczewki.U.sila.value = T.blask;
     const s = this.soczewki.przygotuj(this.rekordy, P, kamera, W, H);
     st.snopy = n; st.soczewki = s; st.kafle = n ? this.snopy.kafle.ile : 0;

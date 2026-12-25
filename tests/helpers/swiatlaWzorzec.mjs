@@ -9,12 +9,12 @@ const calka = (f, a, b, n = 4000) => { let s = 0; for (let i = 0; i < n; i++) s 
 const skal = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
- * Jasność [r, g, b] snopu z rekordu `o` na promieniu (oko, D) do odległości `tS`. `O` = { osrodek, widac(X) → 0…1 w SCENIE, moc }.
+ * `szklo` — najmniejszy promień szkła [j.] (z daleka 0,9 teksela snopu). Jasność [r, g, b] snopu z rekordu `o` na promieniu (oko, D) do odległości `tS`. `O` = { osrodek, widac(X) → 0…1 w SCENIE, moc }.
  */
-export function wzorzecSnopu(rek, o, oko, D, tS, { osrodek = null, widac = null, moc = 1, probek = 20000 } = {}) {
-  const v = (k) => rek[o + POLE[k]], T = v('TB'), b = v('SZKLO') / T, a = [v('AX'), v('AY'), v('AZ')], L = [v('X'), v('Y'), v('Z')], V = L.map((x, i) => x - a[i] * b), R = v('R');
-  const O = oko.map((x, i) => x - V[i]), tp = -skal(O, D), Oc = O.map((x, i) => x + D[i] * tp), h = Math.sqrt(skal(Oc, Oc) + v('SZKLO') ** 2), s = 0.68 * v('SIGMA'), r = v('RDZEN');     // snop ma węższy rdzeń niż plama
-  const K = v('J') * moc * b / (T * calka((x) => P(x * x, s, r), -1, 1)), pw = osrodek?.powietrze ?? null;
+export function wzorzecSnopu(rek, o, oko, D, tS, { osrodek = null, widac = null, moc = 1, probek = 20000, szklo = 0 } = {}) {
+  const v = (k) => rek[o + POLE[k]], T = v('TB'), sz = Math.max(v('SZKLO'), szklo), b = sz / T, a = [v('AX'), v('AY'), v('AZ')], L = [v('X'), v('Y'), v('Z')], V = L.map((x, i) => x - a[i] * b), R = v('R');
+  const O = oko.map((x, i) => x - V[i]), tp = -skal(O, D), Oc = O.map((x, i) => x + D[i] * tp), h = Math.sqrt(skal(Oc, Oc) + sz ** 2), s = 0.68 * v('SIGMA'), r = v('RDZEN');     // snop ma węższy rdzeń niż plama
+  const K = v('J') * (v('SZKLO') / sz) ** 0.8 * moc * b / (T * calka((x) => P(x * x, s, r), -1, 1)), pw = osrodek?.powietrze ?? null;
   const gest = (X) => { let g = osrodek?.tlo ?? 0; if (pw) g += pw.gestosc * Math.exp(-(Math.hypot(X[0] - pw.x, X[1] - pw.y, X[2] - pw.z) - pw.R) / pw.h); for (const k of osrodek?.kule ?? []) { const x = 1 - ((X[0] - k.x) ** 2 + (X[1] - k.y) ** 2 + (X[2] - k.z) ** 2) / (k.r * k.r); if (x > 0) g += k.gestosc * x * x; } return Math.min(1, g); };
   const gasi = pw ? Math.min(1, pw.gestosc * Math.exp(-(Math.hypot(...L.map((x, i) => x + a[i] * R / 2 - [pw.x, pw.y, pw.z][i])) - pw.R) / pw.h)) / 6000 : 0;
   // kąt widziany z wierzchołka: tylko gęstość próbek, nie granice
@@ -30,7 +30,7 @@ export function wzorzecSnopu(rek, o, oko, D, tS, { osrodek = null, widac = null,
     const w = widac ? widac(S) : 1;
     if (!w) continue;
     const g = osrodek ? gest(S) : 0;
-    suma += P(q, s, r) * (1 - u ** 4) ** 2 * Math.pow(z / b, 0.2) * fazaWzorca(-skal(X, D) / d, g) * (1 + 5 * g) * w * (1 - Math.exp(-t / (0.16 * R))) * Math.exp(-gasi * (d - b + t)) / d2 * (h * h + tau * tau) / h;
+    suma += P(q, s, r) * (1 - u ** 4) ** 2 * Math.pow(z / b, 0.2) * fazaWzorca(-skal(X, D) / d, g) * (1 + 4.4 * g) * w * (1 - Math.exp(-t / (0.16 * R))) * Math.exp(-gasi * (d - b + t)) / d2 * (h * h + tau * tau) / h;
   }
   const j = K * suma * (k1 - k0) / probek;
   return [j * v('CR'), j * v('CG'), j * v('CB')];

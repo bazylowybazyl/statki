@@ -290,7 +290,7 @@ export class OprawyOkretow {
       const m = jest === 1 ? moc * waga * this._mruga(S, l, S.nr + 16 + i, t, S.prad) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 23) - 1)) : 0;
       D[o + P.CR] = b2[0]; D[o + P.CG] = b2[1]; D[o + P.CB] = b2[2];
       D[o + P.TB] = l.tb; D[o + P.TG] = l.tg; D[o + P.R] = l.r; D[o + P.SIGMA] = B.sigma; D[o + P.RDZEN] = B.rdzen;
-      D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25 * waga, m);
+      D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad * F.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25 * waga, m);
       // własna ściana: światło nie wychodzi po jej drugiej stronie
       const g = ob.partie.grupa.matrixWorld.elements, b = l.obj * POZA_FLOAT, V = ob.partie.poza, nx = V[b] * l.nx + V[b + 1] * l.ny + V[b + 2] * l.nz, ny = V[b + 4] * l.nx + V[b + 5] * l.ny + V[b + 6] * l.nz, nz = V[b + 8] * l.nx + V[b + 9] * l.ny + V[b + 10] * l.nz;
       const NX = g[0] * nx + g[4] * ny + g[8] * nz, NY = g[1] * nx + g[5] * ny + g[9] * nz, NZ = g[2] * nx + g[6] * ny + g[10] * nz;

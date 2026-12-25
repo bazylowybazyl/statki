@@ -220,9 +220,9 @@ export class CienieBryl {
         const r = Q[q * 3 + 2], k = K[r];
         if (k < 0) continue;
         const o = r * KROK_REKORDU, i = Q[q * 3 + 1], ob = i < 0 ? null : obrazy[i], b = n++ * VEC4_PARY * 4;
-        let m = mp;
+        let m = mp, zapas = 0;
         if (ob) m = ob.partie.grupa.matrixWorld.elements;
-        else { const B = pudla.dane, e = (-1 - i) * 12; for (let w = 0; w < 3; w++) { mp[w] = B[e + 3 + w]; mp[4 + w] = B[e + 6 + w]; mp[8 + w] = B[e + 9 + w]; mp[12 + w] = B[e + w]; } }
+        else { const B = pudla.dane, e = (-1 - i) * 12; zapas = Infinity; for (let w = 3; w < 12; w += 3) zapas = Math.min(zapas, Math.sqrt(B[e + w] * B[e + w] + B[e + w + 1] * B[e + w + 1] + B[e + w + 2] * B[e + w + 2])); for (let w = 0; w < 3; w++) { mp[w] = B[e + 3 + w]; mp[4 + w] = B[e + 6 + w]; mp[8 + w] = B[e + 9 + w]; mp[12 + w] = B[e + w]; } }
         const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], gx = D[o + POLE.GX], gy = D[o + POLE.GY], gz = D[o + POLE.GZ], tb = 1 / D[o + POLE.TB], tg = 1 / D[o + POLE.TG];
         const tx = m[12] - D[o + POLE.X], ty = m[13] - D[o + POLE.Y], tz = m[14] - D[o + POLE.Z];
         for (let w = 0; w < 3; w++) {
@@ -234,7 +234,8 @@ export class CienieBryl {
         }
         const x = KAFLE[k * 3], y = KAFLE[k * 3 + 1], bok = KAFLE[k * 3 + 2];
         A[b + 12] = ob ? ob.partie.baza : -1; A[b + 13] = bok / ATLAS_W; A[b + 14] = (2 * x + bok) / ATLAS_W - 1; A[b + 15] = 1 - (2 * y + bok) / ATLAS_H;
-        A[b + 16] = ODSUN + (ob ? ODSUN_NA_DL * (ob.d.obrys.x1 - ob.d.obrys.x0) : 0); A[b + 17] = A[b + 18] = A[b + 19] = 0;
+        // pudło jest dokładne, więc cień zaczyna się tuż za nim: zapas porównania oddaje się z powrotem
+        A[b + 16] = ob ? ODSUN + ODSUN_NA_DL * (ob.d.obrys.x1 - ob.d.obrys.x0) : -Math.min(6, 0.3 * zapas); A[b + 17] = A[b + 18] = A[b + 19] = 0;
       }
       M.n = n - od;
       M.siatka.userData.od = od;

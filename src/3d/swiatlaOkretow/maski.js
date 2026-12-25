@@ -27,7 +27,7 @@ export const MASEK = 320, VEC4_MASKI = 6;
 /** Miękki sufit oświetlenia [jednostki siatki]: plama tuż przy lampie nie robi się biała. */
 export const SUFIT_PLAMY = 9;
 /** To samo dla małych lamp przy blasze: miejsce tuż obok lampy ma być jasne, a nie białe. */
-export const SUFIT_LAMPEK = 4.5;
+export const SUFIT_LAMPEK = 3.4;
 /** Atlas map cienia [teksele]. Boki są stałymi także w shaderze (cel do pierwszego rysunku ma 1 × 1). */
 export const ATLAS_W = 2048, ATLAS_H = 1024;
 /** Zapis mapy: `SKALA_MAPY` / odległość wzdłuż osi, tło 0. Zapas porównania: ułamek i jednostki. */

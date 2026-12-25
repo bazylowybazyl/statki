@@ -32,16 +32,21 @@ import { KROK_REKORDU, MAX_KUL, POLE, RODZAJ } from './styk.js';
 export const MAX_SNOPOW = 24, VEC4_SNOPU = 7;
 const BOKOW = 16;
 /** Ośrodek: ile razy jaśniej w gęstym powietrzu albo dymie niż w próżni. Wygaszanie: droga, na której gęste powietrze gasi e razy. */
-const GESTO = 5, DROGA_GASZENIA = 6000;
+const GESTO = 4.4, DROGA_GASZENIA = 6000;
 /** Wykładnik jasności wzdłuż snopu: trochę wolniejszy spadek, niż daje sama geometria (światło rozproszone wielokrotnie). */
 const WZDLUZ = 0.2;
 /**
- * Kłębienie ośrodka: światło nie idzie przez jednolitą mgłę, tylko przez pył, parę i dym. Trzy fale o okresach `OKRES`, `OKRES` / 2 i / 5 [j.],
- * stałe w świecie (lecący okręt omiata je światłem), z lekkim dryfem; kłąb dymu ma swój wzór i leci razem z nim. Siła: w próżni, we mgle i w kłębie dymu.
+ * Kłębienie ośrodka: światło nie idzie przez jednolitą mgłę, tylko przez pył, parę i dym. Fala o okresie `OKRES` [j.]
+ * jest stała w świecie (lecący okręt omiata ją światłem), z lekkim dryfem; kłąb dymu ma swój wzór i leci razem z nim. Siła: w próżni, we mgle i w kłębie dymu.
  */
-const OKRES = 1400, DRYF = [11, 7, 3], KLEBI_PUSTKA = 0.3, KLEBI_DYM = 1.3, FALA_DYMU = 11;     // `FALA_DYMU` — faza na promień kłębu [rad]
+const OKRES = 1400, DRYF = [11, 7, 3], KLEBI_PUSTKA = 0.3, KLEBI_DYM = 1.05, FALA_DYMU = 8;     // `FALA_DYMU` — faza na promień kłębu [rad]
 /** Światło rozproszone tuż przed okiem prawie się nie liczy (ułamek zasięgu): kamera w snopie widzi to, na co on świeci, a nie szarą mgłę na całym ekranie. */
 const PRZED_OKIEM = 0.16;
+/**
+ * Z daleka lampa jest mniejsza niż teksel snopu, więc promień przez jego środek trafiałby w nią na chybił trafił (białe klocki na dziobach
+ * dalekich okrętów). Szkło liczy się wtedy jako co najmniej tyle teksela, a jasność spada tak, że dalej snop jest taki sam.
+ */
+const NAJMNIEJSZE_SZKLO = 0.9;
 /** Skala głębi w celu połówkowym. */
 export const SKALA_GLEBI = 1000;
 /** Próżnia ma być ledwie widoczna: jeden snop nie przekracza w niej tej jasności, a oślepia sama lampa (`soczewki.js`). */
@@ -55,10 +60,11 @@ const celPolowki = (nazwa) => {
   c.texture.name = nazwa;
   return c;
 };
+const fala = (q) => dot(sin(q), cos(q.yzx));
 /** Kłębienie −1…1 w punkcie `p` [rad]: okres 2π w każdej osi, więc przesunięcie wolno zawinąć na procesorze. */
 const klebi = (p) => {
-  const g = (q) => dot(sin(q), cos(q.yzx)), a = zmienna(float, g(p)), b = zmienna(float, g(p.zxy.mul(2).add(a.mul(1.1)))), c = zmienna(float, g(p.yzx.mul(5).add(b.mul(0.9))));
-  return a.mul(0.3).add(b.mul(0.28)).add(c.mul(0.2));
+  const a = zmienna(float, fala(p)), b = zmienna(float, fala(p.zxy.mul(3).add(a.mul(1.2))));
+  return a.mul(0.36).add(b.mul(0.24));
 };
 /** Krata 4 × 4 (0…15): kolejność próbek w sąsiednich tekselach. */
 const krata = (x, y) => {
@@ -225,7 +231,7 @@ export class Snopy {
         const dym = zmienna(float, float(0)), g = zmienna(float, s6.x.add(s5.w.mul(exp(min(dot(s5.xyz, X).negate(), 20)))));
         // kłębienie gaśnie tam, gdzie próbki stoją rzadziej niż fale: zostałyby z niego przypadkowe plamy
         const krok = zmienna(float, kr.mul(d2).div(h)), gesto = zmienna(float, clamp(float(OKRES * 0.3).div(krok), 0, 1).mul(this.U.fala.w)), FAZA = 2 * Math.PI / OKRES;
-        const k2 = zmienna(float, klebi(zmienna(vec3, X.add(s0.xyz).mul(FAZA).add(this.U.fala.xyz))).mul(gesto));
+        const k2 = zmienna(float, fala(zmienna(vec3, X.add(s0.xyz).mul(FAZA).add(this.U.fala.xyz))).mul(gesto).mul(0.5));
         Loop({ start: int(0), end: this.U.kul, type: 'int', condition: '<', name: 'klab' }, ({ klab }) => {
           const K = this.wezelKul.element(klab.mul(2)), e = zmienna(vec3, X.add(s0.xyz).sub(K.xyz)), x = zmienna(float, float(1).sub(dot(e, e).div(K.w.mul(K.w))));
           // kłąb leci razem ze swoim wzorem, w skali swojej wielkości
@@ -321,14 +327,15 @@ export class Snopy {
     Z[0] = p[0]; Z[1] = p[5]; Z[2] = p[8]; Z[3] = p[9]; Z[4] = kamera.near; Z[5] = W; Z[6] = H;
     let n = 0;
     for (let k = 0; k < ile; k++) {
-      const r = L[k], o = r * KROK_REKORDU, s = n * VEC4_SNOPU * 4, T = D[o + POLE.TB], b = D[o + POLE.SZKLO] / T, R = D[o + POLE.R];
+      const r = L[k], o = r * KROK_REKORDU, s = n * VEC4_SNOPU * 4, T = D[o + POLE.TB], R = D[o + POLE.R], szklo = D[o + POLE.SZKLO];
+      const Zl = -((D[o + POLE.X] - e[12]) * e[8] + (D[o + POLE.Y] - e[13]) * e[9] + (D[o + POLE.Z] - e[14]) * e[10]), szer = Math.max(szklo, NAJMNIEJSZE_SZKLO * 4 * Zl / (p[5] * H)), b = szer / T;
       const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], sg = SNOP_WEZEJ * (D[o + POLE.SIGMA] > 0 ? D[o + POLE.SIGMA] : SIGMA_DOM), rd = D[o + POLE.RDZEN];
       A[s] = D[o + POLE.X] - e[12] - ax * b; A[s + 1] = D[o + POLE.Y] - e[13] - ay * b; A[s + 2] = D[o + POLE.Z] - e[14] - az * b; A[s + 3] = b;
       A[s + 4] = ax; A[s + 5] = ay; A[s + 6] = az; A[s + 7] = T; A[s + 11] = R;
       if (!K.snop(A, s, e, Z)) continue;
       if (sg !== C[0] || rd !== C[1]) { C[0] = sg; C[1] = rd; C[2] = calkaProfilu(sg, rd); }
       // J to wprost jasność przy szkle widziana z boku w próżni, niezależnie od wielkości lampy
-      const Kj = D[o + POLE.J] * P.moc * wej.snopy * b / (T * C[2]);
+      const Kj = D[o + POLE.J] * P.moc * wej.snopy * szklo * Math.pow(szer / szklo, WZDLUZ) / (T * T * C[2]);
       A[s + 8] = D[o + POLE.CR] * Kj; A[s + 9] = D[o + POLE.CG] * Kj; A[s + 10] = D[o + POLE.CB] * Kj;
       const nx = D[o + POLE.NX], ny = D[o + POLE.NY], nz = D[o + POLE.NZ];
       A[s + 12] = nx; A[s + 13] = ny; A[s + 14] = nz; A[s + 15] = nx * e[12] + ny * e[13] + nz * e[14] + D[o + POLE.ND];
@@ -393,6 +400,9 @@ export class Snopy {
     renderer.setClearColor(0x000000, 0);
     renderCzyszczac(renderer, this.scena, kamera, true, false, false);
   }
+
+  /** Bez snopów w tym renderze (strojenie). */
+  zgas() { this.n = 0; this.stozki.geometry.instanceCount = 0; this.nakladka.geometry.instanceCount = 0; this.nakladka.visible = false; }
 
   pamiec() { return this.dane.array.byteLength + this.ciagi.array.byteLength + (this.glebia.width * this.glebia.height + this.cel.width * this.cel.height) * 8; }
 }
