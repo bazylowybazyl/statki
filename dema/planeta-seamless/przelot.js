@@ -6,6 +6,8 @@ import {
   max, mix, normalize, positionGeometry, pow, reflect, screenCoordinate, screenSize, sin, smoothstep, sqrt,
   texture, texture3D, textureLoad, textureStore, uvec2, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
+import * as TSL from 'three/tsl';
+import { obloki } from '../../src/3d/planetaReguly/obloki.js';
 import { klebyPrzelotu, kolumnaPrzelotu, parametryChmur, pierzaste } from './chmury.js';
 import { gestoscChmur, PIETRO_WYSOKIE, PODSTAWA } from './poleChmur.js';
 import { swiatloPasm, wysokoscPasm } from './pasma.js';
@@ -61,8 +63,7 @@ function sladNaGlobie(p, dir, ray, doOka, doSlonca, piksel, chmura, cien) {
 }
 
 // Postać z ilorazem zachowuje precyzję również w pobliżu horyzontu.
-// `bezKraty` — odczyt przesunięty szumem i z dalszego poziomu: jeden teksel atlasu to 8 km i z kilku tysięcy km widać było jego siatkę.
-function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null, wysokoscPx = screenSize.y, bezKraty = false) {
+function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null, wysokoscPx = screenSize.y) {
   const p = parametryChmur(tex, u, R);
   p.wysokoscPx = wysokoscPx;
   const poziomy = vec3(1 / 6, 0.5, 5 / 6).mul(p.grubosc).add(p.r0.sub(1)).toVar();
@@ -73,9 +74,7 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null
   const doOka = droga(poziomy, mu).toVar();
   const doSlonca = droga(poziomy, max(slonce, 0.035)).toVar();
   const lod = clamp(log2(piksel.mul(W / (R * 1000 * TAU)).div(max(0.34, length(dir.xz)))), 0, 7).toVar();
-  const falowanie = bezKraty ? texture3D(p.n, dir.sub(p.dryf).mul(23), float(0)).rgb.sub(0.49).mul(7 * TAU / W).mul(smoothstep(900, 2600, piksel)).toVar() : null;
-  if (bezKraty) lod.assign(max(lod, smoothstep(900, 2600, piksel).mul(1.1)));
-  const czytaj = q => texture(tex.przelot.mapa, uv(bezKraty ? normalize(q).sub(p.dryf).add(falowanie) : normalize(q).sub(p.dryf)), lod).toVar();
+  const czytaj = q => texture(tex.przelot.mapa, uv(normalize(q).sub(p.dryf)), lod).toVar();
   const dol = czytaj(dir.sub(ray.mul(doOka.x)));
   const srodek = czytaj(dir.sub(ray.mul(doOka.y)));
   const gora = czytaj(dir.sub(ray.mul(doOka.z)));
@@ -104,7 +103,7 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null
   const kier = mu.mul(0.8).add(0.2);
   const pokrycie = odw(pow(odw(promien), float(1).div(kier))).toVar();
   const lawica = p.zmiana?.pokrycie ? p.zmiana.pokrycie(dir) : float(0);
-  let niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)), bezKraty ? 0.002 : 0);
+  let niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)));
   if (doStatku) niskie = niskie.mul(odw(smoothstep(PODSTAWA, 4.86, doStatku)));
   const cien = odw(odw(odw(zaslona).mul(odw(niskie))).mul(0.74).mul(smoothstep(0.015, 0.18, slonce))).toVar();
   // Cień na wierzchu pada od wyżej położonej części tej samej formacji.
@@ -217,7 +216,12 @@ export function przelot(p, tex, u, kolorSceny, rosliny) {
   // do zasłaniania okrętu przy oddaleniu kamery nad powierzchnią.
   if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)),
     // Kula planety z reguł bierze stąd te same chmury (`gruntZOrbity.js`): { cien, kolor, przez }, kierunki w osiach generatora.
-    pogoda: (dir, ray, mu, piksel, slonce) => pogodaPrzelotu(tex, u.doChmur ?? u, p.R * 0.001, dir, ray, mu, piksel, slonce, null, screenSize.y, true) };
+    // Krycie z tego atlasu, a kształt kłębów i cień z `obloki.js`: tańsze i z ostrym brzegiem.
+    pogoda(...a) {
+      const R = p.R * 0.001, c = parametryChmur(tex, u.doChmur ?? u, R);
+      return obloki(TSL, { R, slonce: c.slonce, dryf: c.dryf, szum: q => texture3D(tex.chmury, q, float(0)), atlas: (d, lod) => texture(mapa, uv(normalize(d).sub(c.dryf)), lod),
+        lod: (piksel, dir) => clamp(log2(piksel.mul(W / (p.R * TAU)).div(max(0.34, length(dir.xz)))), 0, 7).toVar() })(...a);
+    } };
   const mat = new MeshBasicNodeMaterial({ toneMapped: false });
   const n = varyingProperty('vec3', 'vGlob');
   mat.positionNode = Fn(() => {

@@ -255,10 +255,9 @@ export function kolumnaPrzelotu(tex, R, dir) {
 // Poniżej kilku km na piksel w dolnym piętrze widać osobne kłęby.
 // Dwa przekroje w najgęstszej części profilu korzystają z tego samego
 // pola co lot, z uwzględnieniem wybranej ławicy i ruchu powietrza.
-// `odKrycia` — pomija miejsca, w których atlas nie ma żadnej niskiej chmury (Ziemia z reguł: kula zajmuje cały ekran).
-export function klebyPrzelotu(p, dir, ray, mu, piksel, dalekie, odKrycia = 0) {
+export function klebyPrzelotu(p, dir, ray, mu, piksel, dalekie) {
   const alfa = float(dalekie).toVar();
-  If(odKrycia ? piksel.lessThan(3.2).and(alfa.greaterThan(odKrycia)) : piksel.lessThan(3.2), () => {
+  If(piksel.lessThan(3.2), () => {
     const przekroj = h => {
       const x = dir.mul(p.R).sub(ray.mul(float(h).div(max(0.18, mu)))).toVar();
       const n = normalize(x).toVar();
