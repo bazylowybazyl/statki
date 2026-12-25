@@ -18,6 +18,7 @@ import {
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { cienRinguNaOkret } from '../ringStocznia/cienPortu21.js';
 import { poleRingu } from '../ringStocznia/poleSwiatla21.js';
+import { ZRODLA } from '../swiatloZrodel.js';
 
 const wspolny = (value) => uniform(value).setGroup(renderGroup);
 
@@ -113,10 +114,12 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     // odbicie: niebo, planeta i to, co poda budynek
     const wOdbiciu = vec3(0).toVar();
     wOdbiciu.assign(nieboWSzybie(R).mul(U.niebo).mul(wCieniu).add(planetaWSzybie(p, R).mul(U.planeta)));
+    const zRingu = vec3(0).toVar();        // światło lamp ringu na pokruszonym szkle okrętu
     if (okret) {
       const cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lum);
-      wOdbiciu.mulAssign(mix(mix(U.umbra, float(1.0), cien.okolica), pole.nieboKu(R), pole.jest));
+      wOdbiciu.mulAssign(pole.nieboKu(R, mix(U.umbra, float(1.0), cien.okolica)));
       wOdbiciu.addAssign(pole.jasnosc(R));
+      if (pekniecie) zRingu.assign(pole.natezenie(n));
       slonecznosc = cien.s;
     }
     if (otoczenie) wOdbiciu.addAssign(otoczenie(R, p));
@@ -145,9 +148,9 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const kolor = wOdbiciu.mul(F).add(wid.mul(slonce)).add(barwa);
     const alfa = clamp(float(1.0).sub(jasno.mul(F.oneMinus())), 0.02, 0.98);
     if (!pekniecie) return vec4(max(kolor, vec3(0.0)), alfa);
-    // pokruszone szkło rozprasza światło: w słońcu białe, w cieniu planety prawie niewidoczne
+    // pokruszone szkło rozprasza światło: w słońcu białe, w cieniu planety prawie niewidoczne. Szyba okrętu nie świeci bez źródła i pod dachem ringu.
     const slad = clamp(pekniecie.x.add(pekniecie.y.mul(0.7)), 0.0, 1.0);
-    const biel = vec3(0.80, 0.90, 0.97).mul(wid.mul(pelnia.mul(0.55).add(0.16)).add(C.poswiataBarwa.mul(0.03)).add(0.015));
+    const biel = vec3(0.80, 0.90, 0.97).mul(wid.mul(pelnia.mul(0.55).add(okret ? slonecznosc.mul(0.16) : 0.16)).add(C.poswiataBarwa.mul(0.03)).add(okret ? zRingu.mul(0.5).add(ZRODLA.nowe.oneMinus().mul(0.015)) : 0.015));
     return vec4(max(mix(kolor, biel, slad), vec3(0.0)), alfa.oneMinus().mul(slad.mul(0.8).oneMinus()).oneMinus());
   })();
 }

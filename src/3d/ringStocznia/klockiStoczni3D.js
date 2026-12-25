@@ -189,7 +189,8 @@ function ustawRuchOrbity(dane, ruchome, { orbita, pula }, czas) {
   }
 }
 
-function geometria(data, count) {
+/** Partia sześcianów 1 × 1 × 1 z danymi `daneInstancji` (atrybuty iA…iD). */
+export function geometria(data, count) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const geo = new THREE.InstancedBufferGeometry();
   geo.setIndex(box.index);

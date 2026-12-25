@@ -63,18 +63,20 @@ const _s = [0, 0, 0];
 export function krokSwiatel(swiat, ctx) {
   const T = SWIATLA_WLASNE, st = statSwiatelWlasnych;
   st.okrety = 0; st.lampy = 0; st.pominiete = 0;
-  if (!T.wlaczone || !swiat || !STAN_CIENIA.aktywny || !STAN_CIENIA.wlaczony) return;
+  // przy wyłączonym cieniu planet (F2) zostaje cień brył ringu: okręt pod dachem bramy zapala lampy tak samo
+  const nowe = ZRODLA.nowe.value > 0.5, planety = STAN_CIENIA.aktywny && STAN_CIENIA.wlaczony;
+  if (!T.wlaczone || !swiat || !(planety || nowe)) return;
   const grid = ctx.grid;
   if (!grid) return;
   const ox = ctx.origin ? ctx.origin.x : grid.originX, oy = ctx.origin ? ctx.origin.y : grid.originY;
-  const gracz = swiat.obrazGracza(), nowe = ZRODLA.nowe.value > 0.5;
+  const gracz = swiat.obrazGracza();
   _kol.length = 0;
   for (let i = 0; i < swiat.obrazy.length; i++) {
     const ob = swiat.obrazy[i];
     if (!ob || !ob.okret || ob.okret.zniszczony || !ob.partie.lampy || !ob.partie.lampy.length || ob.partie.grupa.visible === false) continue;
     if (ob.partie.zasilanie?.faza.x === -1) continue;
     srodekSceny(ob, _s);
-    let vis = luminancjaCpu(widocznoscSloncaCpu(_s[0], _s[1], _s[2], STAN_CIENIA, _v));
+    let vis = planety ? luminancjaCpu(widocznoscSloncaCpu(_s[0], _s[1], _s[2], STAN_CIENIA, _v)) : 1;
     if (nowe && vis > 0) vis *= cienRinguCpu(_s[0], _s[1], _s[2]);
     if (vis >= T.prog) continue;
     ob.jasnoscLamp = nowe ? 1 - gladko(T.pelne, T.prog, vis) : 1;

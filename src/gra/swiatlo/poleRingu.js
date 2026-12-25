@@ -12,11 +12,13 @@ export async function startPolaRingu(ctx, uklad, mapa) {
   ustawPlanPola(mapa);
   ring = { o, u: rozwiniecie21(o), c: uklad.srodekRingu };
 }
-/** Co klatkę, przed rysunkiem. `kamera` — kamera tego renderu, null — ring schowany. `dok` — ile mocniej świeci stanowisko z okrętem w uchwytach. */
-export function klatkaPolaRingu(kamera, dok = 1) {
+const PROMIEN_STANOWISKA = 2600;      // [m] tyle wokół okrętu w uchwytach świecą mocniejsze reflektory; sąsiednie stanowisko leży 6220 m dalej
+/** Co klatkę, przed rysunkiem. `kamera` — kamera tego renderu, null — ring schowany. `dok` — ile mocniej świeci stanowisko z okrętem w uchwytach,
+ *  `x, y, z` — miejsce tego okrętu w scenie: reszta ringu świeci jak zwykle. */
+export function klatkaPolaRingu(kamera, dok = 1, x = 0, y = 0, z = 0) {
   if (!ring) return;
   if (!kamera) { ustawPoleRingu(); return; }
   const e = kamera.matrixWorld.elements;
-  POLE_RINGU.dok.value = dok;
+  POLE_RINGU.dok.value = dok; POLE_RINGU.dokGdzie.value.set(x - e[12], y - e[13], z - e[14], PROMIEN_STANOWISKA);
   ustawPoleRingu(e[12] - ring.c.x, e[13] - ring.c.y, e[14], ring.o, ring.u);
 }

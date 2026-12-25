@@ -79,7 +79,9 @@ export class ObrazRakiet {
     this._g = [0, 0];
     this._swiatlo = (x, y, z, r, g, b, moc, zasieg) => {
       const p = fizykaNaGre(this.ctx.u, x, y, this._g);
-      if (Core3D.fx?.lights?.point(p[0], p[1], r, g, b, moc, zasieg, z)) this.stat.swiatla++;
+      const jest = !!Core3D.fx?.lights?.point(p[0], p[1], r, g, b, moc, zasieg, z);
+      if (jest) this.stat.swiatla++;
+      return jest;
     };
   }
 
@@ -168,8 +170,7 @@ export class ObrazRakiet {
       // światło w środku płomienia: im większy płomień rakiety, tym dalej sięga
       if (swieca && narast > 0 && swiatel < S.najwiecej) {
         const k = Math.sqrt(Math.max(0.25, P.plomien.szer / 4)) * s;
-        this._swiatlo(nx - ex * L * 0.4, ny - ey * L * 0.4, nz - ez * L * 0.4, S.barwa[0], S.barwa[1], S.barwa[2], S.moc * narast * mig, S.zasieg * k);
-        swiatel++;
+        if (this._swiatlo(nx - ex * L * 0.4, ny - ey * L * 0.4, nz - ez * L * 0.4, S.barwa[0], S.barwa[1], S.barwa[2], S.moc * narast * mig, S.zasieg * k)) swiatel++;
       }
       if (P.rodzaj === 'hydra' || P.rodzaj === 'micro') {
         const szer = P.plomien.szer * s, mikro = P.rodzaj === 'micro';

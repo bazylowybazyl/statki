@@ -29,8 +29,11 @@ export function cienPortuCpu(uklad, L) {
         for (let h = 0; h < 2; h++) {
           const [od, do_] = D.hale[h];
           s = Math.min(s, zaBrzegiem(Math.min(D.polowa - Math.abs(ax), by - od, do_ - by)));
-          if (Math.abs(a) < D.sciana && Math.abs(lw) > .02) {
-            const q = (D.sciana - a * Math.sign(lw)) / Math.abs(lw), zq = z + L.z * q, bq = bok + lr * q;
+          // Obie ściany hali, także dla okrętu, który stoi obok bramy na zewnątrz: liczy się każda, którą promień jeszcze minie.
+          if (Math.abs(lw) > .02) for (let w = -1; w <= 1; w += 2) {
+            const q = (w * D.sciana - a) / lw;
+            if (!(q > 0)) continue;
+            const zq = z + L.z * q, bq = bok + lr * q;
             s = Math.min(s, zaBrzegiem(Math.min(D.dach - zq, zq + 700, bq - od, do_ - bq)));
           }
         }

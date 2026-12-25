@@ -504,14 +504,13 @@ export const modulStoczni = {
     const widok = this.wlaczona && this.wariant === 'C' && this.obraz?.grupa?.visible;
     this.nrKlatki++;
     this.kanal?.(widok ? ctx.Core3D.cameraPersp : null, this.uklad);
-    klatkaPolaRingu(widok ? ctx.Core3D.cameraPersp : null, this.dok?.mnoznik);
     if (this.odbicia) this.okoOdbic(ctx, widok);
     if (this.port) this.okoPortu(ctx, widok);
-    const d = this.dok;
+    const d = this.dok, p = ctx.okr3d.obrazGracza()?.rama.pos;
+    klatkaPolaRingu(widok ? ctx.Core3D.cameraPersp : null, p ? d?.mnoznik : 1, p ? ctx.u.X + p[0] : 0, p ? ctx.u.Y + p[1] : 0, p ? p[2] : 0);
     if (!d) return;
     if (!widok) return d.ustaw();
     if(d.model?.visible) this.cienPortu(ctx);
-    const p = ctx.okr3d.obrazGracza()?.rama.pos;
     if (!p) return d.ustaw();
     if(oswietlWlot(this.uklad,d,ctx.Core3D.cameraPersp,ctx.u.X+p[0],ctx.u.Y+p[1],p[2],
       this.obraz.przesla,ctx.fiz?.gracz?.model?.bodies?.[0]?.vel)) return;

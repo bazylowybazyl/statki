@@ -200,7 +200,8 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
           cien.mulAssign(mix(float(1), smoothstep(-14, 14, m), step(vM.z, B.x.add(2)).mul(B.z)));
         });
       });
-      const { okolica } = slonceRingu(P, N, { bezposrednie: false, kiedy: lum.greaterThan(.002) }); niebo.assign(nieboRingu(lum, okolica));
+      const { s: zaOkretami, okolica } = slonceRingu(P, N, { bezposrednie: false, kiedy: lum.greaterThan(.002) }); niebo.assign(nieboRingu(lum, okolica));
+      cien.mulAssign(zaOkretami);      // okręty spoza listy toru; Atlas i statki toru leżą już w swoich skrzynkach, więc nic nie ciemnieje dwa razy
       const s = wid.mul(cien).mul(vec3(1, .97, .925)).toVar(), H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar();
       E.assign(s.mul(nl).mul(.8)
         .add(zeZrodel(vec3(.84, .92, 1).mul(lum.mul(.17)).mul(max(dot(nT, vec3(-.351, .802, .481)).mul(.9).add(.1), 0))      // światło odbite od otwartej strony (lampa „Wypełnienie” sceny z Blendera)

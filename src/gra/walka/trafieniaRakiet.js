@@ -1,8 +1,8 @@
 // Wybuch salwy w układzie fizyki. Smugi, rozbłyski, odpryski i kłęby trafiają do tych samych partii.
 // Każda detonacja dostaje inny wycinek wspólnego rozrzutu. Pauza zatrzymuje również iskry i żar.
 //
-// ŚWIATŁO WYBUCHU (2026-12-25) idzie do siatki świateł gry, więc oświetla kadłuby, ring i grunt. Barwa, moc i zasięg jak `BLAST_LIGHT`
-// w `src/3d/rockets/effects.js`: szybki błysk i dłuższy żar kuli ognia. Narasta przez `NARASTA`, bo światło, które wyskakuje w jednej
+// ŚWIATŁO WYBUCHU (2026-12-25) idzie do siatki świateł gry, więc oświetla kadłuby, ring i grunt. Barwa i moc jak `BLAST_LIGHT`
+// w `src/3d/rockets/effects.js`, zasięg krótszy (tam 2200): salwa ma zostawiać na burcie jasną plamę, a nie rozjaśniać cały okręt. Szybki błysk i dłuższy żar kuli ognia. Narasta przez `NARASTA`, bo światło, które wyskakuje w jednej
 // klatce, czyta się jak usterka. Trafienia salwy w to samo miejsce w tej samej chwili dają jedno, mocniejsze światło.
 import { los } from '../../3d/bomby/efektyBomb3D.js';
 
@@ -15,7 +15,7 @@ const iskry = Array.from({ length: 128 }, () => {
 /** Światło wybuchu rakiety: `blysk` i `zar` gasną wykładniczo ze stałymi w sekundach, `zasieg` [m] przy skali 150 rośnie z jej pierwiastkiem. */
 export const SWIATLO_TRAFIENIA = Object.freeze({
   barwa: Object.freeze([1, 0.72, 0.45]), blysk: 6, tBlysku: 0.06, zar: 1.2, tZaru: 0.4, narasta: 0.05, zycie: 0.65,
-  zasieg: 2200, odsun: 0.6, najwiecej: 24, razem: 0.05, mocRazem: 3
+  zasieg: 1700, odsun: 0.6, najwiecej: 24, razem: 0.05, mocRazem: 3
 });
 /** Moc światła `t` sekund po wybuchu (przed barwą): od zera, przez błysk, do zera na końcu życia. */
 export function mocTrafienia(t, S = SWIATLO_TRAFIENIA) {
@@ -64,7 +64,8 @@ export class TrafieniaRakiet {
     return false;
   }
 
-  /** `swiatlo(x, y, z, r, g, b, moc, zasięg)` — światło na tę klatkę w układzie fizyki; bez niego sam obraz wybuchu. */
+  /** `swiatlo(x, y, z, r, g, b, moc, zasięg)` — światło na tę klatkę w układzie fizyki; bez niego sam obraz wybuchu. Zwraca false, gdy światła nie
+   *  przyjęto (poza kadrem): takie nie zajmuje miejsca w limicie, bo wypychałoby trafienia przy burcie gracza. */
   rysuj(e, czas, swiatlo = null) {
     let swiatel = 0;
     for (let i = this.n - 1; i >= 0; i--) {
@@ -79,7 +80,7 @@ export class TrafieniaRakiet {
       const x = w.x + w.vx * dryf, y = w.y + w.vy * dryf, z = w.z + w.vz * dryf;
       if (swiatlo && w.moc > 0 && swiatel < SWIATLO_TRAFIENIA.najwiecej) {
         const S = SWIATLO_TRAFIENIA, m = w.moc * mocTrafienia(t), o = S.odsun * R;     // środek kuli ognia, nie punkt na blasze
-        if (m > 0.01) { swiatlo(x + w.nx * o, y + w.ny * o, z + w.nz * o, S.barwa[0], S.barwa[1], S.barwa[2], m, S.zasieg * Math.sqrt(R / 150)); swiatel++; }
+        if (m > 0.01 && swiatlo(x + w.nx * o, y + w.ny * o, z + w.nz * o, S.barwa[0], S.barwa[1], S.barwa[2], m, S.zasieg * Math.sqrt(R / 150)) !== false) swiatel++;
       }
       if (t < 0.24) {
         const k = 1 - t / 0.24;

@@ -17,7 +17,7 @@ import { SLONCE_TARASU, slonceTarasu, slonceTarasuCpu } from '../src/3d/ringStoc
 import { ustawPlanOka } from '../src/3d/ringStocznia/miejscePlanu.js';
 import { zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { siatkiPortowC, wczytajPortyC } from '../src/3d/ringStocznia/portyC.js';
-import { BARWY_STOCZNI } from '../src/3d/ringStocznia/klockiStoczni3D.js';
+import { BARWY_STOCZNI, daneInstancji, geometria } from '../src/3d/ringStocznia/klockiStoczni3D.js';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { miastoGry, rendererAtrapy, ring } from './helpers/cienSlonca21.mjs';
 import { BOK_KASKAD, kaskadyNaProcesorze } from './helpers/kaskady.mjs';
@@ -88,6 +88,26 @@ test('Kaskady: klatka lotu nie robi obiektów ani tablic (najwyżej parę liczb 
   for (let k = 0; k < 4000; k++) klatka();
   const naKlatke = await untilSteady(() => allocatedBytes(klatka, 2000) / 2000, (b) => b < 48, { warm: () => { for (let k = 0; k < 2000; k++) klatka(); } });
   assert.ok(naKlatke < 48, `${naKlatke} B na klatkę`);
+});
+
+test('Kaskady: przy Słońcu nad horyzontem lot wzdłuż promienia nie wychodzi z zakresu położeń mapy', () => {
+  for (const wys of [2, 12, 20]) for (const v of [300, 900]) {
+    const a = wys * Math.PI / 180, L = jednostkowy(.8 * Math.cos(a), .6 * Math.cos(a), Math.sin(a)), H = kaskady(); let naj = 0;
+    lot(H, { klatek: 3600, v, kier: [.8, .6, 0], slonce: L, odl: 2000, co(h, k, n, oko) {
+      if (k < 120) return;
+      for (const s of h.stan) if (s.moc > 0) { const O = s.okno.osie, w = (oko.x * O[6] + oko.y * O[7] + oko.z * O[8] - s.okno.w0) / (2 * s.okno.zakres) + .5; naj = Math.max(naj, Math.abs(w - .5)); }
+    } });
+    assert.ok(naj < .4, `Słońce ${wys} stopni, ${v} m/s: ${(naj + .5).toFixed(2)} zakresu`);
+  }
+});
+
+test('Kaskady: przepisane bufory przerywają rysunek w toku (także dalekiego poziomu), a gotowych map nie ruszają', () => {
+  const H = kaskady(), oko = lot(H, { klatek: 90, v: 0 }), krok = () => { const z = H.krok(oko, [0, -1, 0], 5000, SLONCE, 1 / 60); if (z) { if (z.pierwszy) z.rysunkow = 100; if (z.faza === 'wypiek') H.zamknij(); } return z; };
+  H.uniewaznij(3); let z = krok(); while (!(z?.poziom === 3 && z.faza === 'rysunek' && z.od > 0)) z = krok();
+  const okna = H.stan.map((s) => s.okno); H.przerwijRysunek();
+  z = krok(); assert.ok(z.pierwszy && z.faza === 'rysunek', 'rysunek zaczyna się od nowa'); H.stan.forEach((s, l) => assert.equal(s.okno, okna[l]));
+  while (z?.faza !== 'wypiek') z = krok(); H.przerwijRysunek(); const po = krok(); assert.ok(po === null || po.faza === 'wypiek' || po.pierwszy, 'narysowany poziom idzie do końca');
+  for (let k = 0; k < 400; k++) z = krok(); assert.equal(z, null); assert.ok(H.stan.every((s) => !s.niewazne));
 });
 
 // ── Odczyt na znanej bryle ──
@@ -227,7 +247,26 @@ test('Cienie portu w grze: rzucający ze sceny, wypiek pod kurtyną, lot bez now
   assert.ok(tekstury.includes(C.kaskady.tekstura), 'materiał czyta tablicę kaskad');
   // Daleko od ringu praca stoi, a ring zostaje przy średniej; okręt jest w pełnym Słońcu.
   Object.assign(oko, naRingu(s, 400000, 0)); const okien = C.kaskady.licz.okien; for (let k = 0; k < 30; k++) { kadr(); C.krok.update({ renderer: G.renderer, dt: 1 / 60 }); } assert.equal(C.kaskady.licz.okien, okien); assert.equal(C.kaskady.U.jest.value, 0); assert.equal(RING_PORTU.jest.value, 1);
-  C.dispose(); assert.equal(RING_PORTU.jest.value, 0);
+  // Postój przy ringu: cały krok cieni portu (harmonogram, uniformy, okręty) nie robi obiektów ani tablic. Sam jeden daje 0 B, a po przejściu przez
+  // wiele rodzajów obiektów, jak w tym teście i w grze, V8 pakuje w nim siedem do dziewięciu ułamków (113–145 B).
+  Object.assign(oko, naRingu(s, 11000, 600)); const ctx = { renderer: G.renderer, dt: 1 / 60 }, klatka = () => { C.ustawOko(oko, KIER, 6000, L, 6.5e-4, true); C.krok.update(ctx); }, KIER = [0, -1, 0];
+  for (let k = 0; k < 3000; k++) klatka();
+  const naKlatke = await untilSteady(() => allocatedBytes(klatka, 2000) / 2000, (b) => b < 200, { warm: () => { for (let k = 0; k < 2000; k++) klatka(); } }); assert.ok(naKlatke < 200, `${naKlatke} B na klatkę postoju`);
+  // Druga lista rzucających nie zabiera siatkom obrazu buforów z karty.
+  const zniszczone = []; for (const m of grupa.children) for (const a of Object.values(m.geometry.attributes)) { const b = G.renderer.backend.get(a)?.buffer; if (b?.destroy) { const f = b.destroy; b.destroy = function () { zniszczone.push(m.name); return f.call(this); }; } }
+  C.ustawRzucajace(lista, P.stan); C.dispose(); assert.deepEqual(zniszczone, []); assert.equal(RING_PORTU.jest.value, 0);
+});
+
+test('Dach hali C i klocki stoczni trafiają do każdej mapy: pod dachem nie ma Słońca, obok jest', async () => {
+  const u = R.uklad, mat = new T.MeshBasicNodeMaterial(), partia = (nazwa, dane) => { const m = new T.Mesh(geometria(dane.data, dane.count), mat); m.name = nazwa; m.position.set(u.poczatek.x, u.poczatek.y, 0); m.updateMatrixWorld(true); return m; };
+  const siatki = [partia('RingStocznia:bryly', daneInstancji(u.bryly, [], u.poczatek, (b) => b.rola !== 'pole' && !b.dach)), partia('RingStocznia:dach', daneInstancji(u.bryly, [], u.poczatek, (b) => b.dach))];
+  const lista = rzucajacyPortu(siatki), K = kaskadySlonca({ nazwa: 'halaC' }), s = R.orbita.hala, oko = naRingu(s + 500, 3000, 2600), L = R.slonce(s), przod = [0, 0, -1];
+  assert.ok(lista.every((r) => r.promien > 1000 && r.promien < 20000), lista.map((r) => r.promien).join());
+  K.ustawRzucajace(lista); K.ustawOko(oko, przod, 3000, L, 6.5e-4); await K.przygotuj(G.renderer); const w = kaskadyNaProcesorze(G.renderer, K, { oko, przod, odleglosc: 3000, L }); assert.equal(K.licz.rysunkow, 2 * ILE);
+  const p = (l, b, z) => { const q = naRingu(s + l, b, z); return { rel: [q.x - oko.x, q.y - oko.y, q.z - oko.z], n: [0, 0, 1] }; };
+  const v = naPunktach(({ rel, n }) => { const q = K.widocznosc({ rel, n }); return vec4(q.s, q.waga, 0, 1); }, [p(0, 0, 1500), p(1500, 1500, 1200), p(-2500, -1000, 1500), p(0, 0, 9000), p(0, 24000, 0)], [lustroKaskad(K, w.warstwy)]);
+  for (const i of [0, 1, 2]) assert.ok(v[i][0] < .02 && v[i][1] > .99, `pod dachem hali ${i}: ${v[i]}`); for (const i of [3, 4]) assert.ok(v[i][0] > .98, `na otwartym ${i}: ${v[i]}`);
+  K.dispose();
 });
 
 test('Brama G z prawdziwych trójkątów: pod dachem nie ma Słońca, na pomoście jest, a ten sam materiał w Słońcu jest co najmniej 6 razy jaśniejszy', DLUGI, async () => {
@@ -236,6 +275,9 @@ test('Brama G z prawdziwych trójkątów: pod dachem nie ma Słońca, na pomośc
   const w = kaskadyNaProcesorze(G.renderer, K, { oko, przod, odleglosc: odl, L }); RING_PORTU.jest.value = 1; ustawSwiatloZrodel('nowe');
   const p = (l, b, z) => { const q = naRingu(s + l, b, z); return { rel: [q.x - oko.x, q.y - oko.y, q.z - oko.z], n: [0, 0, 1] }; }, sl = vec3(L.x, L.y, L.z), lustra = [lustroKaskad(K, w.warstwy), ...teksturyZastepcze().filter(([t]) => t !== K.tekstura)];
   const punkty = [p(200, 11000, 300), p(-900, 9500, 200), p(0, 4000, 300), p(0, 20000, 0), p(9000, 15000, 3000)], v = naPunktach(({ rel, n }) => { const q = slonceRingu(rel, n), E = swiatloPortu(n, sl, .86, float(.85), false, { punkt: { P: rel, V: vec3(1), s: q.s, okolica: q.okolica } }); return vec4(q.s, q.okolica, E.y, 1); }, punkty, lustra);
+  // Szczelina 285 m między dachami hal Portal i Przelot nie kładzie na posadzce cienkiego paska (plama z otwartego boku hali leży przy l < −500).
+  const styk = []; for (let b = 8900; b <= 11200; b += 20) for (const l of [-300, 100, 700, 1300, 1700]) styk.push(p(l, b, -380));
+  const jasne = naPunktach(({ rel, n }) => vec4(slonceRingu(rel, n).s), styk, lustra).filter((q) => q[0] > .05).length; assert.equal(jasne, 0, `${jasne} jasnych miejsc z ${styk.length}`);
   for (const i of [0, 1, 2]) assert.ok(v[i][0] < .05, `pod dachem ${i}: ${v[i]}`); for (const i of [3, 4]) assert.ok(v[i][0] > .95, `na otwartym ${i}: ${v[i]}`);
   assert.ok(v[3][2] > 6 * Math.max(v[0][2], v[1][2], v[2][2]), `natężenia ${v.map((q) => q[2].toFixed(3))}`);
   C.dispose();

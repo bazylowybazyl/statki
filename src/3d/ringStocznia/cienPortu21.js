@@ -49,7 +49,8 @@ function cienOkretow(rel, n) {
       for (const K of OKR.kola) { const d = uv.sub(K.xy); blisko.assign(max(blisko, step(dot(d, d), K.z))); }
     });
     If(blisko.greaterThan(.5), () => {
-      const a = zm(uv.mul(OKR.stan.y).sub(.5), vec2(0).toVar()), i = zm(floor(a), vec2(0).toVar()), f = zm(a.sub(i), vec2(0).toVar()), g = zm(f.oneMinus(), vec2(0).toVar());
+      // Środek ciężkości tych wag wypada w `a − .5` numeru teksela, czyli dokładnie w punkcie `uv`.
+      const a = zm(uv.mul(OKR.stan.y), vec2(0).toVar()), i = zm(floor(a), vec2(0).toVar()), f = zm(a.sub(i), vec2(0).toVar()), g = zm(f.oneMinus(), vec2(0).toVar());
       // Gładkie wagi: przy zwykłym progu brzeg cienia szedł w schodki teksela.
       const w = [zm(g.mul(g).mul(.5), vec2(0).toVar()), zm(f.mul(g).add(.5), vec2(0).toVar()), zm(f.mul(f).mul(.5), vec2(0).toVar())], z = zm(q.z.sub(OKR.stan.z)), suma = zm(float(0));
       for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) suma.addAssign(step(z, tG.load(ivec2(clamp(i.add(vec2(x - 1, y - 1)), 0, OKR.stan.y.sub(1)))).x).mul(w[x].x).mul(w[y].y));
@@ -94,6 +95,30 @@ let licznikCpu = null;
 /** Procesor: 0…1 — ile Słońca widać z punktu sceny zza dachów bram, ścian doków i stropów (przybliżenie brył pudłami, bez alokacji). Bez ringu 1. */
 export const cienRinguCpu = (x, y, z) => (licznikCpu && ZRODLA.nowe.value > .5 ? licznikCpu(x, y, z) : 1);
 
+/** Promień największej bryły partii klocków [m]: połowy wymiarów, zwężenie i pochylenie rzutu z atrybutów `iB` i `iD`. Oddana tablica — nieznany. */
+function promienBryl(g) {
+  const B = g.attributes.iB, D = g.attributes.iD; let r = 0;
+  if (!(B?.data.array.length && D)) return Infinity;
+  for (let i = 0; i < Math.min(B.count, g.instanceCount); i++) {
+    const x = B.getX(i) * Math.max(1, Math.abs(D.getX(i))) + Math.abs(D.getY(i)) / 2, y = B.getY(i), z = B.getZ(i) + x * Math.abs(D.getZ(i));
+    r = Math.max(r, x * x + y * y + z * z);
+  }
+  return Math.sqrt(r);
+}
+/**
+ * Łącznik dachów bramy G. Między halą `Portal` a `Przelot` jest dylatacja 285 m i Słońce kładło przez nią na posadzce wąski pasek i klin,
+ * które wyglądały jak błąd rysowania. Bryła tylko rzuca cień (obrazu nie ma), stoi na miejscach siatki `Portal` i idzie po obrysie sklepienia.
+ * Po zamknięciu szczeliny w modelu (`r01-portal.py`) jest zbędna.
+ */
+const SKLEPIENIE = [[0, 1700], [900, 1700], [1700, 1505], [2100, 955], [2140, 880]], DYLATACJA = [10190, 10550];
+function lacznikDachow(portal) {
+  const g = new T.InstancedBufferGeometry(), luk = [...SKLEPIENIE.slice(1).reverse().map(([x, z]) => [-x, z]), ...SKLEPIENIE], ix = [];
+  g.setAttribute('position', new T.Float32BufferAttribute(luk.flatMap(([x, z]) => DYLATACJA.flatMap((y) => [x, y, z])), 3));
+  for (let i = 0; i < luk.length - 1; i++) { const a = 2 * i; ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  g.setIndex(ix); g.setAttribute('osadzenie', portal.geometry.attributes.osadzenie); g.boundingSphere = new T.Sphere(new T.Vector3(), 1e9);
+  Object.defineProperty(g, 'instanceCount', { get: () => portal.geometry.instanceCount, set() {} });
+  return { name: portal.name + ':łącznik', geometry: g, material: portal.material, matrixWorld: portal.matrixWorld, frustumCulled: false };
+}
 /**
  * Bryły, które rzucają cień, z siatek sceny ringu (`KlockiStoczni3D.siatki` i siatki modułów: dworzec, tor, miasto rozrywki). Ruch (promy, tablice,
  * suwnica M03) nie rzuca: mapa stoi, więc zostawiałby cień w starym miejscu. Dach hali C i strop tunelu rzucają zawsze, bo przekrój chowa je
@@ -103,11 +128,14 @@ export function rzucajacyPortu(siatki) {
   const lista = [];
   for (const siatka of siatki) {
     const n = siatka.name, g = siatka.geometry;
-    if (/^RingStocznia:(bryly|dach)$/.test(n)) lista.push({ siatka, miejsca: 'iA' });
+    if (/^RingStocznia:(bryly|dach)$/.test(n)) lista.push({ siatka, miejsca: 'iA', promien: promienBryl(g) });
     else if (/^RingStocznia:(R01(:kanal|:tunel)?|H02|M03|P04|korpus)$/.test(n)) lista.push({ siatka, pozycja: null });
     // Skorupa jest we wszystkich poziomach: cień dachu tarasu, którego nie zna poziom 2,5 m, znikałby tuż przy oku.
     else if (n === 'RingStocznia:21:Skorupa miasta') lista.push({ siatka, pozycja: null });
-    else if (g.attributes.osadzenie && (siatka.userData.adresyTN || siatka.userData.postoj || n.startsWith('dworzec:dno '))) lista.push({ siatka, pozycja: osadzonaPozycja, miejsca: 'osadzenie' });
+    else if (g.attributes.osadzenie && (siatka.userData.adresyTN || siatka.userData.postoj || n.startsWith('dworzec:dno '))) {
+      lista.push({ siatka, pozycja: osadzonaPozycja, miejsca: 'osadzenie' });
+      if (/:Portal(-LOD)?$/.test(n)) lista.push({ siatka: lacznikDachow(siatka), pozycja: osadzonaPozycja, miejsca: 'osadzenie' });
+    }
     // Dworzec rzuca swoją scaloną postacią, także wtedy, gdy obok oka rysują się pełne moduły.
     else if (n.includes('z daleka:')) lista.push({ siatka, zawsze: true });
   }
@@ -149,7 +177,11 @@ export function cienPortu21({ uklad, cienGry = () => null }) {
       // Nowe przęsła w puli niosą dokładniejsze modele przy oku: gęste poziomy liczą się od nowa. Odłączona część zabiera cień wszędzie.
       if (przesla) {
         if (przesla.rewizja !== montaz) { if (montaz !== null) K.uniewaznij(); montaz = przesla.rewizja; }
-        if (przesla.sektor !== sektor) { if (sektor !== null) K.uniewaznij(Math.abs(przesla.sektor - sektor) > DALEKI_SKOK ? undefined : 1); sektor = przesla.sektor; }
+        if (przesla.sektor !== sektor) {
+          // Pula przepisała bufory: daleka mapa w połowie rysunku miałaby część przęseł ze starego układu, a część z nowego.
+          if (sektor !== null) { K.harmonogram.przerwijRysunek(); K.uniewaznij(Math.abs(przesla.sektor - sektor) > DALEKI_SKOK ? undefined : 1); }
+          sektor = przesla.sektor;
+        }
       }
       K.krok.czynny = ZRODLA.nowe.value > .5 && gotowe;
       try { K.krok.update(ctx); } finally { RING_PORTU.jest.value = K.krok.czynny && K.gotowa ? 1 : 0; }
@@ -166,7 +198,7 @@ export function cienPortu21({ uklad, cienGry = () => null }) {
       if (!jest) { K.ustawOko(); return; }
       const dx = o.x - c.x, dy = o.y - c.y, bok = R ? Math.sqrt(dx * dx + dy * dy) - R : 0, d = Math.sqrt(bok * bok + o.z * o.z), t = Math.max(0, Math.min(1, (ZANIK[1] - d) / (ZANIK[1] - ZANIK[0])));
       const l = Math.sqrt(slonce.x * slonce.x + slonce.y * slonce.y + slonce.z * slonce.z);
-      L.x = slonce.x / l; L.y = slonce.y / l; L.z = slonce.z / l; oko.x = o.x; oko.y = o.y; oko.z = o.z; srednia.value = sredniaWidocznosc(L.z);
+      L.x = slonce.x / l; L.y = slonce.y / l; L.z = slonce.z / l; oko.x = o.x; oko.y = o.y; oko.z = o.z; const sr = sredniaWidocznosc(L.z); if (srednia.value !== sr) srednia.value = sr;
       if (t > 0) K.ustawOko(o, przod, odleglosc, L, piksel, wolno, t); else K.ustawOko();
     },
     /** Do ośmiu okrętów najbliższych kadru, po cztery liczby: x, y, z sceny i promień [m]. */

@@ -29,8 +29,9 @@ const POSWIATA_ULICY = 2.53;
 export const zmienna=(w,typ=vec3(0))=>{ const v=typ.toVar(); v.assign(w); return v; };
 
 /** Ile dawnych stałych miasta zostaje przy świetle tylko ze źródeł. W próżni nieba nie ma: w cieniu za dnia świeci planeta i odbicia (`GI`), nocą okna
- *  i latarnie. `okna` — poświata wnętrz na całej elewacji: połowa, bo resztę niosą same okna. Te same udziały biorą bryły (`sylwety21.js`). */
-export const MIASTO_ZE_ZRODEL=Object.freeze({ niebo:.35, poswiata:.3, okna:.5, park:.5, ekspres:.35 });
+ *  i latarnie. `okna` — poświata wnętrz na całej elewacji: połowa, bo resztę niosą same okna. Te same udziały biorą bryły (`sylwety21.js`).
+ *  `szklo` — ile w szybach wież odbija się nocą sąsiednich okien i ulic (dawniej ta sama stała co w dzień): bez tego między oknami zostawała czerń. */
+export const MIASTO_ZE_ZRODEL=Object.freeze({ niebo:.35, poswiata:.3, okna:.5, park:.5, ekspres:.35, szklo:.5 });
 const NIEBO=[.056,.083,.123], POSWIATA=[.014,.019,.027], LUNA=[.039,.017,.007], LUNA_GI=[.0345,.018,.0105];   // LUNA_GI: ta sama jasność, o ćwiartkę mniej nasycona
 // Poświata wnętrz na całej elewacji: dawna i spokojniejsza (jak LUNA_GI).
 export const OKNA_NOCY=[.044,.018,.006], OKNA_NOCY_GI=[.0387,.0192,.0102];
@@ -252,7 +253,8 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     const metalUV=mix(u,P.xy,step(.6,abs(n.z))).mul(1/382).toVar();
     const plyta=texture(metal,metalUV).toVar();
     const odbicie=pow(max(0,dot(N,H)),48).mul(.26);
-    const szklaNiebo=zmienna(zostawZrodla(dzien.mul(o.niebo)),float(0));   // obwódki szkła i metalu odbijają oświetlone otoczenie
+    // obwódki szkła i metalu odbijają oświetlone otoczenie: w dzień oświetlone place, nocą okna i ulice, coraz słabiej nad dachami sąsiadów
+    const szklaNiebo=zmienna(zostawZrodla(dzien.mul(o.niebo).add(dzien.oneMinus().mul(MIASTO_ZE_ZRODEL.szklo).mul(nocnySpadek(P.z).mul(.6).add(.4)))),float(0));
     const wypelnienie=vec3(.018,.034,.056).mul(F).mul(szklaNiebo).add(vis.mul(odbicie).mul(cien.oneMinus()));
     const r=kolor.rgb.mul(swiatlo).mul(plyta.r.mul(.68).add(.62)).add(wypelnienie).toVar();
     // Rzadsze listowie na brzegu korony i drobne plamki światła.

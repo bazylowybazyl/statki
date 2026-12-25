@@ -152,8 +152,8 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   // AGENT: kamera zostaje przy `matrixWorldAutoUpdate`: bez niego `updateMatrixWorld(true)` w three r183 nie przepisuje macierzy i rysuje się z zera świata.
   scena.matrixWorldAutoUpdate = false; kamera.matrixAutoUpdate = false;
   const fragment = vec4(clamp(positionView.z.add(KAMERA).div(S.zakres).add(.5), 1 / 65535, 1), 0, 0, 1), materialy = new Map();
-  const oko = { x: 0, y: 0, z: 0, jest: false }, przod = [0, 0, -1], slonce = { x: 0, y: 0, z: 1 }, licz = { okien: 0, rysunkow: 0, trojkatow: 0 };
-  let odleglosc = 0, wolno = true, sila = 1, gotowa = false, tekstura = null, cel = null, kernel = null, rzuca = [], kolejka = new Int32Array(0);
+  const oko = { x: 0, y: 0, z: 0, odleglosc: 0, sila: 1, jest: false }, przod = [0, 0, -1], slonce = { x: 0, y: 0, z: 1 }, licz = { okien: 0, rysunkow: 0, trojkatow: 0 };
+  let wolno = true, gotowa = false, tekstura = null, cel = null, kernel = null, rzuca = [], kolejka = new Int32Array(0);
 
   function material(pozycja) {
     let m = materialy.get(pozycja);
@@ -168,12 +168,14 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   /**
    * `lista` — [{ siatka: siatka obrazu (cień dzieli z nią geometrię i macierz), od, do: poziomy, w których rzuca, pozycja: węzeł położenia (domyślnie
    * z materiału siatki, null — położenie z geometrii), miejsca: nazwa atrybutu egzemplarzy, którego pierwsze trzy liczby to położenie,
+   * promien: promień największego egzemplarza [m], gdy `pozycja` skaluje model (sam sześcian 1 × 1 × 1 odpadałby z każdego okna jako za mały),
    * czynna: () => bool, zawsze: jeden egzemplarz, choćby obraz miał ich teraz zero }]. Egzemplarze poza oknem odpadają, gdy stoją na końcu bufora.
+   * AGENT: geometrii cienia nie zwalnia się przez `dispose`: ma te same bufory co siatka obrazu, a three kasuje z karty wszystkie atrybuty geometrii.
    */
   function ustawRzucajace(lista) {
-    for (const r of rzuca) { scena.remove(r.cien); if (r.wlasna) r.wlasna.dispose(); }
-    rzuca = lista.map(({ siatka, od = 0, do: do_ = ILE - 1, pozycja = siatka.material.positionNode ?? null, miejsca = null, czynna = null, zawsze = false }) => {
-      const zrodlo = siatka.geometry; let g = zrodlo, promien = 0, a = null;
+    for (const r of rzuca) scena.remove(r.cien);
+    rzuca = lista.map(({ siatka, od = 0, do: do_ = ILE - 1, pozycja = siatka.material.positionNode ?? null, miejsca = null, promien: podany = null, czynna = null, zawsze = false }) => {
+      const zrodlo = siatka.geometry; let g = zrodlo, promien = podany ?? 0, a = null;
       if (zrodlo.isInstancedBufferGeometry) {
         // Własny licznik egzemplarzy, te same bufory na karcie.
         g = new T.InstancedBufferGeometry(); g.setIndex(zrodlo.index);
@@ -182,8 +184,11 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
         // Rysunek idzie z buforów, które obraz ma już na karcie. Tablica na stronie służy tylko do promienia modelu i bywa oddana (pusta): wtedy
         // promień jest nieznany, a siatka wchodzi do każdego okna.
         const p = zrodlo.attributes.position, ile = p.array?.length ? p.count : 0;
-        for (let i = 0; i < ile; i++) promien = Math.max(promien, p.getX(i) ** 2 + p.getY(i) ** 2 + p.getZ(i) ** 2);
-        promien = ile ? Math.sqrt(promien) : Infinity; a = miejsca ? zrodlo.attributes[miejsca] : null;
+        if (podany === null) {
+          for (let i = 0; i < ile; i++) promien = Math.max(promien, p.getX(i) ** 2 + p.getY(i) ** 2 + p.getZ(i) ** 2);
+          promien = ile ? Math.sqrt(promien) : Infinity;
+        }
+        a = miejsca ? zrodlo.attributes[miejsca] : null;
       }
       const cien = new T.Mesh(g, material(pozycja));
       cien.name = 'cień:' + siatka.name; cien.visible = false; cien.matrixAutoUpdate = false; cien.matrixWorldAutoUpdate = false; cien.matrixWorld = siatka.matrixWorld; cien.frustumCulled = g === zrodlo ? siatka.frustumCulled : zawsze;
@@ -248,13 +253,16 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
 
   const zgas = () => { U.jest.value = 0; for (const P of poziomy) P.D.value.z = 0; };
   function podajUniformy() {
-    U.jest.value = 1; U.L.value.set(slonce.x, slonce.y, slonce.z).normalize();
-    for (const s of H.stan) {
-      const P = poziomy[s.nr], o = s.okno, O = o.osie, e = s.e, z = 2 * o.zakres;
+    const d = Math.sqrt(slonce.x * slonce.x + slonce.y * slonce.y + slonce.z * slonce.z), Ls = U.L.value;
+    U.jest.value = 1; Ls.x = slonce.x / d; Ls.y = slonce.y / d; Ls.z = slonce.z / d;
+    for (let l = 0; l < ILE; l++) {
+      const s = H.stan[l], P = poziomy[l], o = s.okno, O = o.osie, e = s.e, z = 2 * o.zakres;
       if (!o.jest) { P.D.value.z = 0; continue; }
-      const rz = (k) => O[k] * oko.x + O[k + 1] * oko.y + O[k + 2] * oko.z;
-      P.A.value.set(O[0] / e, O[1] / e, O[2] / e, (rz(0) - o.u0) / e); P.B.value.set(O[3] / e, O[4] / e, O[5] / e, (rz(3) - o.v0) / e);
-      P.C.value.set(O[6] / z, O[7] / z, O[8] / z, (rz(6) - o.w0) / z + .5); P.D.value.set(s.u, s.v, s.moc * sila, o.warstwa); P.Z.value = z;
+      const u = O[0] * oko.x + O[1] * oko.y + O[2] * oko.z, v = O[3] * oko.x + O[4] * oko.y + O[5] * oko.z, w = O[6] * oko.x + O[7] * oko.y + O[8] * oko.z;
+      // AGENT: pola wprost, nie `set(…)`, a liczba do `value` tylko przy zmianie: ułamki podawane funkcji i zapisywane do `value` to śmieci w każdej klatce.
+      const A = P.A.value, B = P.B.value, C = P.C.value, D = P.D.value;
+      A.x = O[0] / e; A.y = O[1] / e; A.z = O[2] / e; A.w = (u - o.u0) / e; B.x = O[3] / e; B.y = O[4] / e; B.z = O[5] / e; B.w = (v - o.v0) / e;
+      C.x = O[6] / z; C.y = O[7] / z; C.z = O[8] / z; C.w = (w - o.w0) / z + .5; D.x = s.u; D.y = s.v; D.z = s.moc * oko.sila; D.w = o.warstwa; if (P.Z.value !== z) P.Z.value = z;
     }
   }
   /** Oko sceny [m, double], kierunek widoku, odległość celu kamery, kierunek ku Słońcu, kąt piksela, `wolno` — czy klatka ma miejsce na
@@ -262,8 +270,8 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   function ustawOko(o, kier, odl, L, piksel, czyWolno = true, moc = 1) {
     oko.jest = o !== undefined;
     if (!oko.jest) return;
-    oko.x = o.x; oko.y = o.y; oko.z = o.z; przod[0] = kier[0]; przod[1] = kier[1]; przod[2] = kier[2]; odleglosc = odl;
-    slonce.x = L.x; slonce.y = L.y; slonce.z = L.z; if (piksel > 0) U.piksel.value = piksel; wolno = czyWolno; sila = moc;
+    oko.x = o.x; oko.y = o.y; oko.z = o.z; przod[0] = kier[0]; przod[1] = kier[1]; przod[2] = kier[2]; oko.odleglosc = odl;
+    slonce.x = L.x; slonce.y = L.y; slonce.z = L.z; if (piksel > 0 && U.piksel.value !== piksel) U.piksel.value = piksel; wolno = czyWolno; oko.sila = moc;
   }
   const krok = {
     name: nazwa,
@@ -271,7 +279,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
     update({ renderer, dt }) {
       if (!gotowa || !krok.czynny || !oko.jest) { zgas(); return; }
       // Wyjątek wychodzi raz, a potem materiały zostają bez cienia, zamiast rzucać w kółko.
-      try { for (let z = H.krok(oko, przod, odleglosc, slonce, dt, typeof wolno === 'function' ? wolno() : wolno); z; z = H.wSkoku ? H.nastepna() : null) praca(renderer, z); } catch (e) { gotowa = false; zgas(); throw e; }
+      try { for (let z = H.krok(oko, przod, oko.odleglosc, slonce, dt, typeof wolno === 'function' ? wolno() : wolno); z; z = H.wSkoku ? H.nastepna() : null) praca(renderer, z); } catch (e) { gotowa = false; zgas(); throw e; }
       podajUniformy();
     }
   };
@@ -302,7 +310,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
     const { backend } = renderer, znaczniki = backend.trackTimestamp, t0 = performance.now();
     if (!oko.jest) return null;
     H.odNowa(); backend.trackTimestamp = false;
-    try { for (let z = H.krok(oko, przod, odleglosc, slonce, 0); z; z = H.nastepna()) praca(renderer, z); } finally { backend.trackTimestamp = znaczniki; }
+    try { for (let z = H.krok(oko, przod, oko.odleglosc, slonce, 0); z; z = H.nastepna()) praca(renderer, z); } finally { backend.trackTimestamp = znaczniki; }
     await backend.device.queue.onSubmittedWorkDone();
     podajUniformy();
     return { ms: performance.now() - t0, ...licz };

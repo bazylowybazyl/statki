@@ -48,8 +48,10 @@ export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc =
       for (const g of ro.getBindings()) for (const b of g.bindings) {
         if (b.uniforms) for (const x of b.uniforms) Object.defineProperty(O.uniformy, x.name, { get: () => x.getValue(), enumerable: true, configurable: true });
         else if (b.isSampledTexture) {
-          const t = b.texture, wlasna = tekstury?.(t, G);
-          O.tekstury[b.name] = wlasna ?? (t.isData3DTexture ? probnik3D(t, G) : t.isDataTexture && t.image?.data ? probnikTekstury(opisTekstury(t), G) : { load() { G.fill(0); }, lod() { G.fill(0); }, grad() { G.fill(0); } });
+          // moduł może podmienić teksturę w gotowym programie: próbnik bierze tę, którą wiązanie ma teraz
+          const zrob = (t) => tekstury?.(t, G) ?? (t.isData3DTexture ? probnik3D(t, G) : t.isDataTexture && t.image?.data ? probnikTekstury(opisTekstury(t), G) : { load() { G.fill(0); }, lod() { G.fill(0); }, grad() { G.fill(0); } });
+          let t = null, p = null;
+          Object.defineProperty(O.tekstury, b.name, { get: () => { if (b.texture !== t) { t = b.texture; p = zrob(t); } return p; }, enumerable: true, configurable: true });
         }
       }
     };

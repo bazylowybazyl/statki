@@ -59,8 +59,9 @@ export function wPrzekroju(punkt) {
   const a = zm(rel.x.mul(O.x).add(rel.y.mul(O.y))), b = zm(rel.x.mul(O.y).sub(rel.y.mul(O.x)));
   const q = zm(b.div(O.z.add(a))), q2 = zm(q.mul(q));
   const ds = zm(O.w.mul(q).mul(q2.mul(q2.mul(.2).sub(1 / 3)).add(1)));
-  If(abs(q).greaterThan(.1), () => { ds.assign(O.w.mul(atan(b, O.z.add(a)))); });   // ponad 600 km: zgięcie dalekiej panoramy
   const y = zm(R.x.add(a).add(b.mul(.5).mul(q).mul(q2.mul(-.25).add(1))));
+  // Ponad 600 km (zgięcie dalekiej panoramy) szeregi nie wystarczają: kąt z `atan`, a przyrost promienia √(c² + b²) − c bez odejmowania dużych liczb.
+  If(abs(q).greaterThan(.1), () => { const c = zm(O.z.add(a)); ds.assign(O.w.mul(atan(b, c))); y.assign(R.x.add(a).add(b.mul(b).div(sqrt(c.mul(c).add(b.mul(b))).add(c)))); });
   return { ds, y, w: zm(R.y.add(rel.z).sub(P.poziom)) };
 }
 

@@ -119,7 +119,7 @@ async function otworzRing() {
 }
 
 // ── sceny: miejsce, kurs, Słońce, oko (azymut od rufy, kąt od pionu, odległość), światła siatki ─────────────────────────────────────
-const rak = (x, y, z, k = 1) => [x, y, z, 1240, 6 * k, 4.3 * k, 2.7 * k], dl = d.obrys.x1 - d.obrys.x0, bok = d.obrys.y1;
+const rak = (x, y, z, k = 1) => [x, y, z, 960, 6 * k, 4.3 * k, 2.7 * k], dl = d.obrys.x1 - d.obrys.x0, bok = d.obrys.y1;
 const SALWA = [rak(0.18 * dl, -bok - 60, 30, 0.9), rak(-0.05 * dl, -bok - 90, -20, 0.35), rak(-0.24 * dl, -bok - 40, 60, 0.2), [0.32 * dl, -bok - 150, 120, 210, 1.4, 0.35, 0.18], [-0.15 * dl, -bok - 200, 90, 210, 1.4, 0.35, 0.18], [0.05 * dl, -bok - 220, 40, 520, 0.9, 3, 6]];
 const OPIS = {
   bitwa: { slonce: [0.25, 0.62, 0.74], oko: [62, 72, 0.8], swiatla: SALWA },
@@ -151,7 +151,7 @@ function ustawScene(o) {
   const [az, kat, odl] = o.oko, f = kurs + Math.PI + az * Math.PI / 180, q = kat * Math.PI / 180, D = odl * dl;
   kamera.position.set(D * Math.sin(q) * Math.cos(f), D * Math.sin(q) * Math.sin(f), D * Math.cos(q)); kamera.lookAt(0, 0, 0); kamera.updateMatrixWorld();
   // oprawy w metrach od okrętu, a kanał liczy miejsce w ringu: osobna kamera w prawdziwym miejscu
-  POLE_RINGU.dok.value = o.mnoznik ?? 1;
+  POLE_RINGU.dok.value = o.mnoznik ?? 1; POLE_RINGU.dokGdzie.value.set(-kamera.position.x, -kamera.position.y, -kamera.position.z, 2600);
   if (o.para) { const [h, bok, moc] = o.para, dol = Q[2]; ustawSwiatloDoku(kamera, 0, 0, h - dol, sa * bok, -ca * bok, moc); } else ustawSwiatloDoku();
   if (Q) { wRingu.position.set(Q[0] + kamera.position.x, Q[1] + kamera.position.y, Q[2] + kamera.position.z); wRingu.updateMatrixWorld(); ustawSwiatloKanalu(wRingu, ring.uk); } else ustawSwiatloKanalu();
   sun.position.set(...L).multiplyScalar(1000); sun.intensity = 1.45;

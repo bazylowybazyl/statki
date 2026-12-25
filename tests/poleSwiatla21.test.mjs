@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three/webgpu';
-import { Fn, cameraWorldMatrix, normalViewGeometry, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraWorldMatrix, float, normalViewGeometry, vec3, vec4 } from 'three/tsl';
 import { DLUGI } from './helpers/dlugie.mjs';
 import { scenaKadluba } from './helpers/pikselKadluba.mjs';
 import { pozycjaWzglOka, cienCialUniforms } from '../src/3d/slonce/cienCial.js';
@@ -100,10 +100,15 @@ test('klej strony: plik z sieci po zbudowaniu materiału, bez nowego programu i 
   await startPolaRingu({ zglos: (w) => zgloszone.push(w) }, uk, null);
   assert.equal(zgloszone.length, 1); assert.equal(stanPola.jest, true);
   const a = o.kat + 9.5 * o.krok / o.r, r = o.r + 6000, c = uk.srodekRingu, kamera = { matrixWorld: new THREE.Matrix4().makeTranslation(c.x + r * Math.cos(a), c.y + r * Math.sin(a), 0) };
+  await wczytajPoleRingu(bajty, { zostaw: true });      // po wysyłce na kartę kopii na stronie nie ma
+  // reflektory stanowiska świecą mocniej tylko przy okręcie w uchwytach (tu 300 m od oka), a nie w całym ringu
+  const lampy = S.material((() => { const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz), 1))(); return m; })());
+  const E = kamera.matrixWorld.elements, przy = (mnoznik, z) => { klatkaPolaRingu(kamera, mnoznik, E[12], E[13], E[14] - 300); return lum(lampy([0, 0, z], [0, 0, 1])); };
+  assert.ok(Math.abs(przy(1.75, -300) / przy(1, -300) - 1.75) < 1e-3); klatkaPolaRingu(kamera, 1.75, E[12] + 6220, E[13], E[14]); assert.ok(Math.abs(lum(lampy([0, 0, -300], [0, 0, 1])) / przy(1, -300) - 1) < 1e-6, 'sąsiednie stanowisko bez zmian');
   klatkaPolaRingu(kamera, 1.6);
   assert.ok(POLE_RINGU.miejsce.value.w > 0 && Math.abs(POLE_RINGU.miejsce.value.x - 6000) < 0.01); assert.equal(POLE_RINGU.dok.value, 1.6);
   const M = POLE_RINGU.miejsce.value, przeslo = Math.floor(-9.5) + M.z - Math.floor(M.z); assert.ok(Math.abs(przeslo + 9.5) < 1e-3, 'miejsce oka w przęśle');
-  f([0, 0, -900], [0, 0, 1]);
+  budowy = 0; f([0, 0, -900], [0, 0, 1]);
   assert.equal(budowy, 0, 'ten sam program'); assert.deepEqual(S.A.zle, []);
   klatkaPolaRingu(null); assert.equal(POLE_RINGU.miejsce.value.w, 0);
 });
@@ -117,6 +122,14 @@ test('miasto świeci na spód okrętu z planu ulic, a za skrajem pola przejmuje 
   const spod = nad(-9000, 1500, [0, 0, -1]), wierzch = nad(-9000, 1500, [0, 0, 1]);
   assert.ok(lum(spod) > 0.1 && lum(wierzch) < 1e-6 && spod[0] > 2 * spod[2], `${spod} / ${wierzch}`);
   assert.ok(lum(nad(-9000, 15900, [0, 0, -1])) < 0.02, 'z orbity miasto kadłuba nie oświetla');
+  // koniec miasta od strony planety: za pancerzem i daleko w dole wzdłuż ringu ulic nie widać z żadnej strony kadłuba
+  assert.ok(lum(nad(-18500, 1500, [0, 0, -1])) > 0.5 * lum(spod), 'nad ostatnimi ulicami miasto jeszcze świeci');
+  for (const bok of [-22600, -30000, -100000, -600000]) for (const n of [[0, 0, -1], [0, 1, 0], [1, 0, 0]]) assert.ok(lum(nad(bok, 1500, n)) < 1e-6, `${-bok / 1000} km od osi kanału`);
+  // niebo od spodu: grunt miasta zasłania je w całości, także za skrajem siatki pola, a przejście na skraju liczy się raz
+  const mN = new THREE.MeshBasicNodeMaterial(); mN.fragmentNode = Fn(() => { const q = poleRingu(pozycjaWzglOka()), n = cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz; return vec4(q.niebo(n, float(.6)), q.jest, 0, 1); })(); const g = S.material(mN);
+  const niebo = (bok, h, n) => { const a = o.kat - 70.5 * o.krok / o.r, r = o.r + bok; ustawPoleRingu(r * Math.cos(a), r * Math.sin(a), PLAN_TN.poziom + h + 100, o, u); return g([0, 0, -100], n); };
+  assert.ok(niebo(-9000, 1500, [0, 0, -1])[0] < 0.01 && Math.abs(niebo(-9000, 1500, [0, 0, 1])[0] - 0.6) < 0.01);
+  { const z = 4550 - PLAN_TN.poziom, [w, jest] = niebo(4000, z, [0, 0, 1]); assert.ok(jest > 0.2 && jest < 0.8, `skraj pola ${jest}`); assert.ok(Math.abs(w - (0.6 * (1 - jest) + jest)) < 0.02, `nad portem widać całe niebo: ${w} przy wadze ${jest}`); }
   let pop = null; for (let bok = -1000; bok > -6000; bok -= 100) { const v = lum(nad(bok, 1200, [0, 0, -1])); if (pop !== null) assert.ok(Math.abs(v - pop) < 0.045 * lum(spod), `skok przy ${bok}`); pop = v; }
 });
 

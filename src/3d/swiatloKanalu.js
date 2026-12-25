@@ -58,7 +58,7 @@ export function poleKanalu(P) {
   const poza = przerwa ? pozaPrzerwa(promien, r).toVar() : null;
   const moc = (poza ? zasieg.mul(poza) : zasieg).mul(mix(2.5, 5.3, t)).toVar();
   const os = vec2(promien.y.negate(), promien.x).mul(sin(faza).mul(przesla.z).mul(.19));
-  const doOprawy = (bokLampy) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(655).sub(d.z));
+  const doOprawy = (bokLampy, wys = 655) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(wys).sub(d.z));      // `wys` — wysokość oprawy [m]
   return { doOprawy, moc, t, brzeg, z: d.z, pas, bok, poza };
 }
 

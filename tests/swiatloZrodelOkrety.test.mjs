@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { Fn, cameraWorldMatrix, float, normalViewGeometry, vec4 } from 'three/tsl';
 import { luminancja, scenaKadluba } from './helpers/pikselKadluba.mjs';
+import { MODEL_LIGHT_OWNER, OMNI } from '../src/3d/fx/lightGrid.js';
 import { zastosujSwiatloKadluba, swiatloBelek, swiatloProste, ustawSwiatloWybuchu, SWIATLO_KADLUBA } from '../src/3d/okretySzkielet/swiatloKadluba.js';
 import { cienCialUniforms as C } from '../src/3d/slonce/cienCial.js';
 import { ZRODLA } from '../src/3d/swiatloZrodel.js';
@@ -53,8 +54,34 @@ test('sąsiednie płyty: trafienie tuż przy poszyciu oświetla burtę obok, nie
   wariant(1); wCieniuPlanety(false);
   const kadlub = S.material(stal());
   S.swiatla([]); const bez = luminancja(kadlub(P, [0, 0, 1]));
-  S.swiatla([[110, 0, -871, 1240, 6, 4.3, 2.7]]);                              // środek kuli ognia 29 m nad poszyciem, 110 m w bok
+  S.swiatla([[110, 0, -871, 960, 6, 4.3, 2.7]]);                               // środek kuli ognia 29 m nad poszyciem, 110 m w bok
   assert.ok(luminancja(kadlub(P, [0, 0, 1])) > bez + 0.01);
+  // zawinięcie działa do 60 m: światło 25 m od płyty, lekko za jej płaszczyzną, a 90 m dalej w tym samym kierunku już nie
+  const zawiniete = (d) => { S.swiatla([[d, 0, -900 - 0.12 * d, 960, 6, 4.3, 2.7]]); return luminancja(kadlub(P, [0, 0, 1])); };
+  assert.ok(zawiniete(25) > bez + 0.005 && zawiniete(90) < bez + 1e-4, `${zawiniete(25)} / ${zawiniete(90)}`);
+});
+
+test('dołożenie światła nigdy nie przyciemnia płyty, także silnego, na płask i przez płaszczyznę płyty', () => {
+  wariant(1); wCieniuPlanety(true);
+  try {
+    const bialy = S.material(stal(0xe8e6e0, 0.45, 0.1)), n = [0, 0, 1], slaby = [0, 0, -700, 960, 3, 2.2, 1.4];
+    S.swiatla([slaby]); const bez = bialy(P, n);
+    for (const moc of [1, 6, 30, 90]) for (let k = -10; k <= 60; k += 2) {     // kąt nad płaszczyzną płyty [stopnie]
+      const a = k * Math.PI / 180; S.swiatla([slaby, [200 * Math.cos(a), 0, -900 + 200 * Math.sin(a), 960, moc, 0.72 * moc, 0.45 * moc]]);
+      const ze = bialy(P, n); for (let q = 0; q < 3; q++) assert.ok(ze[q] > bez[q] - 1e-4, `moc ${moc}, ${k} stopni: ${bez} → ${ze}`);
+    }
+  } finally { wCieniuPlanety(false); }
+});
+
+test('salwa nie robi z białego pancerza lampy: rozproszone i połysk razem pod progiem bloomu, a kilka płyt dalej jest wyraźnie ciemniej', () => {
+  wariant(1); wCieniuPlanety(true);
+  try {
+    const bialy = S.material(stal(0xe8e6e0, 0.45, 0.1)), jasnosc = (ile, d) => { S.swiatla(Array.from({ length: ile }, (_, i) => [12 * (i % 6) - 30, 12 * Math.floor(i / 6), -900 + d, 960, 6.5, 4.7, 2.9])); return Math.max(...bialy(P, [0, 0, 1])); };
+    for (const ile of [1, 8, 24]) assert.ok(jasnosc(ile, 150) < 0.9 && jasnosc(ile, 150) > 0.4, `${ile} trafień: ${jasnosc(ile, 150)}`);
+    assert.ok(jasnosc(1, 450) < 0.4 * jasnosc(1, 150) && jasnosc(3, 600) < 0.4 * jasnosc(3, 150), `${[150, 300, 450, 600].map((d) => jasnosc(3, d).toFixed(2))}`);
+    // skośna ściana obok: jedno światło jej nie wyrównuje z tą, która patrzy wprost
+    S.swiatla([[0, 0, -750, 960, 6.5, 4.7, 2.9]]); assert.ok(luminancja(bialy(P, [0, 0.9, 0.436])) < 0.62 * luminancja(bialy(P, [0, 0, 1])));
+  } finally { wCieniuPlanety(false); }
 });
 
 test('cień planety bez źródeł: czarno; z lampą własną jasno; połysk pośredni i poświata zgaszone', () => {
@@ -64,8 +91,10 @@ test('cień planety bez źródeł: czarno; z lampą własną jasno; połysk poś
     const kadlub = S.material(stal());
     S.swiatla([]);
     for (const n of [CIEMNA, JASNA, [1, 0, 1], [0, 0, 1]]) assert.ok(Math.max(...kadlub(P, n)) < 1e-4, `${kadlub(P, n)}`);
-    S.swiatla([[0, 0, -880, 60, 14, 11, 7]]);
-    assert.ok(luminancja(kadlub(P, [0, 0, 1])) > 0.1, 'lampa pokładowa 20 m nad płytą');
+    const lampa = (moc) => [0, 0, -880, 60, 14 * moc, 11 * moc, 7 * moc, 0.4, 0, 0, -1, OMNI, 0, 0, 0, MODEL_LIGHT_OWNER];
+    S.swiatla([lampa(1)]); const jedna = luminancja(kadlub(P, [0, 0, 1]));
+    assert.ok(jedna > 0.1, 'lampa pokładowa 20 m nad płytą');
+    S.swiatla([lampa(2)]); assert.ok(Math.abs(luminancja(kadlub(P, [0, 0, 1])) - 2 * jedna) < 1e-3 * jedna, 'moc lamp własnych bez ściskania (decyzja użytkownika)');
   } finally { wCieniuPlanety(false); C.poswiata.value.set(0, 0, 0, 0); C.poswiataBarwa.value.set(0, 0, 0); }
 });
 
@@ -112,13 +141,16 @@ test('wybuch rakiety świeci: narasta, gaśnie do zera, na prawdziwej wysokości
   const [s] = klatka(0.05);
   assert.ok(Math.abs(s[0] - 2) < 1e-9, 'jedzie z trafionym okrętem');
   assert.ok(s[2] > 515 && s[2] < 545, 'nad poszyciem, w środku kuli ognia');
-  assert.ok(s[7] > 1000 && s[7] < 1500, 'zasięg: kilometr burty');
+  assert.ok(s[7] > 750 && s[7] < 1200, 'zasięg: część burty, nie cały okręt');
   for (let i = 0; i < 20; i++) traf(10 * i, 500, 0.01 + i * 1e-3);
   const salwa = klatka(0.06);
   assert.equal(salwa.length, 1); assert.ok(salwa[0][6] > 2.5 * s[6] && salwa[0][6] < 3.5 * s[6]);
   for (let i = 0; i < 60; i++) traf(1000 * i, 500, 0.07);
   assert.ok(klatka(0.1).length <= SWIATLO_TRAFIENIA.najwiecej);
   assert.equal(klatka(2).length, 0);
+  // trafienia poza kadrem (światło odrzucone) nie zajmują miejsc trafieniom przy burcie gracza
+  const Q = new TrafieniaRakiet(); for (let i = 0; i < 60; i++) Q.dodaj(bezObrazu, [3000 * i, 0, 0, 0, 0, 1, 0, 0, 0], 0, 0, false);
+  let przyjete = 0; Q.rysuj(bezObrazu, 0.05, (x) => (x < 3000 * 10 - 1 ? (przyjete++, true) : false)); assert.equal(przyjete, 10);
 });
 
 test('rakiety w locie i trafienia dokładają światło do siatki gry; przy „dawne” nie; pula się nie przepełnia', async (t0) => {
@@ -166,6 +198,9 @@ test('lampy własne i silniki: pod dachem ringu lampy się palą, w półcieniu 
   assert.ok(jasnosci.some((v) => v > 0.05 && v < 0.95) && jasnosci.at(-1) === 0);
   for (let i = 1; i < jasnosci.length; i++) assert.ok(Math.abs(jasnosci[i] - jasnosci[i - 1]) < 0.2, `skok przy ${i * 500}`);
   wariant(0); assert.equal(klatka().silniki, 0); wariant(1);
+  // F2 „Cień planet: wyłączony”: planeta nie zasłania, ale cień brył ringu dalej zapala lampy
+  STAN_CIENIA.wlaczony = false; g.partie.grupa.parent.matrixWorld.setPosition(1.1e6, 0, 0); assert.equal(klatka().okrety, 0, 'bez cienia planet i bez ringu lampy zgaszone');
+  STAN_CIENIA.wlaczony = true; assert.equal(klatka().okrety, 1);
 });
 
 test('okręt w bramie ringu zapala lampy: cień brył na procesorze (`cienRinguCpu`)', async () => {
@@ -179,6 +214,18 @@ test('okręt w bramie ringu zapala lampy: cień brył na procesorze (`cienRinguC
     assert.ok(cienRinguCpu(...miejsce(luk, 3500, 0)) < 0.05, 'pod dachem bramy');
     assert.ok(cienRinguCpu(...miejsce(luk, 3500, 3000)) > 0.95, 'nad dachem');
     assert.ok(cienRinguCpu(...miejsce(luk, 25000, 0)) > 0.95, 'przed bramą, w kosmosie');
+    // okręt obok bramy, na zewnątrz ściany: przy Słońcu wzdłuż ringu ściana rzuca na niego cień, z drugiej strony nie
+    const a = o.kat - luk / o.r, wzdluz = (z) => ({ x: z * Math.sin(a), y: -z * Math.cos(a), z: 0.6 });
+    for (const strona of [1, -1]) {
+      K.ustawOko({ x: c.x, y: c.y, z: 0 }, [0, 0, -1], 1000, wzdluz(-0.8 * strona), 1e-3, false);
+      assert.ok(cienRinguCpu(...miejsce(luk + strona * 2900, 3500, 0)) < 0.05 && cienRinguCpu(...miejsce(luk - strona * 2900, 3500, 0)) > 0.95, `ściana bramy, strona ${strona}`);
+    }
+    // lampy gracza zapala sam cień ringu, przy wyłączonym cieniu planet
+    const W = await import('../src/3d/okretySzkielet/swiatlaWlasne.js'), { STAN_CIENIA } = await import('../src/3d/slonce/cienCial.js'), { LightGrid } = await import('../src/3d/fx/lightGrid.js'), wl = STAN_CIENIA.wlaczony, [gx, gy] = miejsce(luk, 3500, 0), grid = new LightGrid(), M = new THREE.Matrix4().makeTranslation(gx, gy, 0);
+    const { POZA_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js'), poza = new Float32Array(POZA_FLOAT); for (const k of [0, 5, 10]) poza[k] = 1;
+    const ob = { okret: {}, d: { obrys: { x0: -600, x1: 600 } }, rama: { pos: [0, 0, 0] }, partie: { lampy: [{ obj: 0, x: 0, y: 0, z: 2, nx: 0, ny: 0, nz: 1, rozm: 5, kol: [9, 8, 7], rodzaj: 'lampa' }], poza, grupa: { parent: { matrixWorld: M }, matrixWorld: M } } };
+    K.ustawOko({ x: c.x, y: c.y, z: 0 }, [0, 0, -1], 1000, { x: 0, y: 0.1, z: 1 }, 1e-3, false);
+    try { STAN_CIENIA.wlaczony = false; grid.begin(gx, gy); W.krokSwiatel({ obrazy: [ob], obrazGracza: () => ob }, { grid, origin: { x: gx, y: gy } }); assert.equal(W.statSwiatelWlasnych.lampy, 1, 'lampy pod dachem bramy przy F2 „Cień planet: wyłączony”'); } finally { STAN_CIENIA.wlaczony = wl; }
     wariant(0); assert.equal(cienRinguCpu(...miejsce(luk, 3500, 0)), 1, 'dawne światło cienia ringu nie zna');
   } finally { wariant(1); K.dispose(); }
 });

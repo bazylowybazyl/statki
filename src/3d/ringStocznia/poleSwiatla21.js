@@ -5,8 +5,9 @@
 //                                 `lum` — ile Słońca widać zza planet: w dzień miasto gasi latarnie, a jego blask daje `odbiteSlonce`
 //   S.natezenie(n)                → vec3, natężenie / π dla normalnej n [osie sceny]: mnoży się wprost przez barwę powierzchni
 //   S.jasnosc(d)                  → vec3, jasność widziana w kierunku d (odbicie w lakierze)
-//   S.niebo(n)                    → 0…1, ile nieba widzi powierzchnia; S.nieboKu(d) — czy niebo widać w kierunku d
-//   S.jest                        → 0…1, 0 poza ringiem: wtedy niebo jest pełne, a światło zerowe
+//   S.niebo(n, poza)              → 0…1, ile nieba widzi powierzchnia; S.nieboKu(d, poza) — czy niebo widać w kierunku d. `poza` — ile go widać według
+//                                   cieni brył: to zostaje za skrajem pola (domyślnie całe niebo), przejście liczy się raz, tutaj
+//   S.jest                        → 0…1, 0 poza ringiem: wtedy światło jest zerowe
 //
 // Materiały okrętów powstają PRZED modułem ringu, więc tekstury istnieją od importu (zastępcze 1 × 1 × 1) i `wczytajPoleRingu` podmienia
 // tylko ich wartości. Bez pliku `jest` = 0. AGENT: `ustawPoleRingu` co klatkę, z kamerą tego renderu, przed rysunkiem.
@@ -20,11 +21,13 @@ import { ZRODLA } from '../swiatloZrodel.js';
 const shared = (v, typ) => uniform(v, typ).setGroup(renderGroup);
 const { NX, NY, NZ, OS_Y, OS_Z, GRANICA, ZAKRES } = POLE21;
 const PRZESEL = 64;                       // przęsła w tabeli wokół oka (±60 km)
+const ZA_MIASTEM = [PLAN_TN.pancerz + 2600, PLAN_TN.pancerz - 400];      // [m od osi kanału] od strony planety miasto zamyka pancerz: za nim ulic nie widać
 
 /** Strojenie. Jasność w polu jest taka jak na ekranie, więc 1 znaczy: ring oświetla okręt tak samo jak sam siebie. */
 export const POLE_RINGU = Object.freeze({
   mocOpraw: shared(2.2),                  // lampy portu, bram i kanału; 1,3 zostawiało ciemny pancerz w doku i kanale czarny na tle jasnych ścian
-  dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`)
+  dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`) …
+  dokGdzie: shared(new THREE.Vector4(0, 0, 0, 1)),      // … tylko w tym stanowisku: miejsce względem oka i promień [m]
   mocMiasta: shared(4.5),                 // miasto od spodu nocą (kanał B planu)
   odbite: shared(.075),                   // Słońce odbite od brył ringu: barwa ścian × oświetlona część otoczenia
   /** Oko: xy = kierunek od środka ringu, z = odległość oka od środka, w = promień osi kanału. */
@@ -95,9 +98,11 @@ const zm = (w, v = float(0).toVar()) => { v.assign(w); return v; };
 const v3 = () => vec3(0).toVar();
 const numer = (W, x) => [0, 1, 2].reduce((n, i) => n.add(clamp(x.sub(W[i][0]).div(W[i + 1][0] - W[i][0]), 0, 1).mul(W[i + 1][1] - W[i][1])), float(0));
 
+/** Mnożnik lamp stanowiska doku w punkcie `rel` (względem oka): 1 poza stanowiskiem, w którym stoi okręt. */
+export const mocDoku = (rel) => { const P = POLE_RINGU, d = rel.sub(P.dokGdzie.xyz); return mix(float(1), P.dok, smoothstep(.75, 1, sqrt(dot(d, d)).div(P.dokGdzie.w)).oneMinus()); };
 /** Odczyt pola w punkcie. Wołać raz, w głównym stosie fragmentu. Przy przełączniku „dawne” i poza ringiem — jedna gałąź i nic. */
 export function poleRingu(rel, lum = float(0)) {
-  const P = POLE_RINGU, jest = float(0).toVar(), c = v3(), mx = v3(), my = v3(), mz = v3(), niebo = vec4(1, 0, 0, 0).toVar(), miasto = v3(), nadMiastem = float(0).toVar();
+  const P = POLE_RINGU, jest = float(0).toVar(), c = v3(), mx = v3(), my = v3(), mz = v3(), niebo = vec4(1, 0, 0, 0).toVar(), miasto = v3(), nadMiastem = float(0).toVar(), wTabeli = float(0).toVar();
   // osie pola w scenie: wzdłuż ringu, na zewnątrz, w górę (z miejsca oka; do granic tabeli obrót to pół stopnia)
   const wOsiach = (n) => vec3(n.x.mul(P.oko.y).sub(n.y.mul(P.oko.x)), n.x.mul(P.oko.x).add(n.y.mul(P.oko.y)), n.z);
   If(P.miejsce.w.mul(ZRODLA.nowe).greaterThan(0), () => {
@@ -107,8 +112,10 @@ export function poleRingu(rel, lum = float(0)) {
     const daleko = zm(max(bok.sub(OS_Y[3][0]), 0).div(GRANICA.kosmos).add(1));
     const zas = zm(smoothstep(OS_Y[0][0], OS_Y[0][0] + GRANICA.miasto, bok).mul(smoothstep(GRANICA.koniec - 8000, GRANICA.koniec, bok).oneMinus()).div(daleko.mul(daleko))
       .mul(smoothstep(OS_Z[3][0] - GRANICA.gora, OS_Z[3][0], z).oneMinus()).mul(smoothstep(OS_Z[0][0], OS_Z[0][0] + GRANICA.dol, z)));
+    const s = zm(P.miejsce.z.add(wzdluz.div(P.miejsce.w)));
+    wTabeli.assign(smoothstep(0, 4, s).mul(smoothstep(PRZESEL - 4, PRZESEL, s).oneMinus()));
     If(zas.greaterThan(0), () => {
-      const s = zm(P.miejsce.z.add(wzdluz.div(P.miejsce.w))), k = zm(floor(s));
+      const k = zm(floor(s));
       If(s.greaterThan(0).and(s.lessThan(PRZESEL)), () => {
         const blok = zm(wezelTabeli.sample(ivec2(int(k), 0)).setSampler(false).x.mul(255).sub(1));
         If(blok.greaterThan(-.5), () => {
@@ -118,35 +125,34 @@ export function poleRingu(rel, lum = float(0)) {
           jest.assign(zas);
           c.assign(t0.rgb.mul(t0.rgb).mul(ZAKRES).mul(zas));
           mx.assign(t1.rgb.mul(2).sub(1).mul(c)); my.assign(t2.rgb.mul(2).sub(1).mul(c)); mz.assign(t3.rgb.mul(2).sub(1).mul(c));
-          niebo.assign(vec4(mix(float(1), t0.a, zas), vec3(t1.a, t2.a, t3.a).sub(.5).mul(.5).mul(zas)));
+          niebo.assign(vec4(t0.a, vec3(t1.a, t2.a, t3.a).sub(.5).mul(.5)));
         });
       });
     });
     // miasto pod okrętem: natężenie z mapy planu, tym bardziej rozmyte, im wyżej leci
     const h = zm(z.sub(PLAN_TN.poziom)), wGlab = zm(float(PLAN_TN.brzeg).sub(bok));
     If(P.plan.z.greaterThan(.5).and(wGlab.greaterThan(-3000)).and(h.greaterThan(0)).and(h.lessThan(16000)), () => {
-      const nad = zm(smoothstep(-3000, 1500, wGlab).mul(smoothstep(5000, 16000, h).oneMinus()));
+      const nad = zm(smoothstep(-3000, 1500, wGlab).mul(smoothstep(5000, 16000, h).oneMinus()).mul(smoothstep(ZA_MIASTEM[1], ZA_MIASTEM[0], bok)).mul(wTabeli));
       const uv = zm(vec2(P.plan.x.add(wzdluz.div(P.plan.y)).div(PLAN_TN.L), clamp(wGlab, 300, 9000).div(PLAN_TN.W)), vec2(0).toVar());
       const swiatlo = wezelPlanu.sample(uv).level(clamp(log2(max(h, 60).mul(2 / 9)), 2, 9)).b;
       miasto.assign(vec3(1, .62, .3).mul(swiatlo).mul(nad).mul(P.mocMiasta).mul(mix(float(1), float(.2), clamp(lum, 0, 1))));
-      // grunt miasta zasłania dolną półkulę tam, gdzie siatka pola już się skończyła
-      nadMiastem.assign(nad.mul(zas.oneMinus()));
-      niebo.addAssign(vec4(-.5, 0, 0, .25).mul(nadMiastem));
+      nadMiastem.assign(nad);      // grunt miasta zasłania dolną półkulę tam, gdzie siatka pola już się skończyła
     });
   });
   // Kierunek osobno dla każdej barwy: `udzial` — jak bardzo światło idzie z jednej strony, `ku(n)` — 0…1, ile n patrzy w tę stronę.
   const dl = zm(sqrt(mx.mul(mx).add(my.mul(my)).add(mz.mul(mz)).add(1e-12)), v3()), udzial = zm(clamp(dl.div(max(c, 1e-6)), 0, 1), v3());
   const ku = (n) => clamp(mx.mul(n.x).add(my.mul(n.y)).add(mz.mul(n.z)).div(dl).mul(.5).add(.5), 1e-4, 1);
-  const lampy = P.mocOpraw.mul(P.dok);
+  const lampy = zm(P.mocOpraw.mul(mocDoku(rel)));
+  const widokNieba = (k, sila, poza) => mix(mix(float(1), clamp(k.z.mul(.25 * sila).add(.5), 0, 1), nadMiastem).mul(poza), clamp(dot(niebo.yzw, k).mul(sila).add(niebo.x), 0, 1), jest);
   return {
     jest,
     natezenie: (n) => { const L = zm(wOsiach(n), v3()); const k = udzial.mul(2).add(1), a = udzial.oneMinus().div(udzial.add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(L.z.mul(-.5).add(.5))); },
     jasnosc: (d) => { const L = zm(wOsiach(d), v3()); const k = udzial.mul(udzial).mul(7).add(1), a = udzial.oneMinus().div(udzial.mul(2).add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
-    niebo: (n) => clamp(dot(niebo.yzw, wOsiach(n)).mul(2).add(niebo.x), 0, 1),
-    nieboKu: (d) => clamp(dot(niebo.yzw, wOsiach(d)).mul(3).add(niebo.x), 0, 1),
+    niebo: (n, poza = float(1)) => widokNieba(zm(wOsiach(n), v3()), 2, poza),
+    nieboKu: (d, poza = float(1)) => widokNieba(zm(wOsiach(d), v3()), 3, poza),
     /** Słońce odbite od brył ringu i ulic miasta: `V` — cień planet w tym miejscu, `okolica` — ile otoczenia stoi w Słońcu. */
     odbiteSlonce: (n, slonce, V, okolica) => {
-      const bryly = zm(clamp(dot(niebo.yzw, wOsiach(n)).mul(2).add(niebo.x), 0, 1).oneMinus());
+      const bryly = zm(widokNieba(zm(wOsiach(n), v3()), 2, float(1)).oneMinus());
       return slonce.mul(V).mul(vec3(1, .9, .78)).mul(P.odbite).mul(bryly).mul(sqrt(clamp(okolica, 0, 1))).mul(1 / Math.PI);
     }
   };
