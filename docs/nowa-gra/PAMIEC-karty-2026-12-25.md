@@ -1,33 +1,34 @@
-# Pamięć gry poza stroną (2026-12-25) — W TOKU
+# Pamięć gry poza stroną (2026-12-25)
 
-Zasady dla kodu: reguła `pamiec-gry`. Cel użytkownika: „Gra powinna zabierać 7gb maks”. Gałąź `claude/pamiec-7gb-da716a`, `main` do 46963f27 włączony.
+Zasady dla kodu: reguła `pamiec-gry`. Cel użytkownika: „Gra powinna zabierać 7gb maks”. Gałąź `claude/pamiec-7gb-da716a`, `main` do 1892aaa1 włączony.
 
-## Wynik całej gry (25.12, 15:26, razem z odchudzoną stroną)
+## Wynik całej gry (25.12 wieczorem, ostateczny kod)
 
-Jeden przebieg, 1920 × 1080, limit 60 klatek, odczyt 20 s po ustawieniu miejsca. RAM = suma procesów Chrome; pamięć wspólna strony i karty (ok. 0,7 GB) liczy się w obu.
+Jeden przebieg z odchudzoną stroną i nowym interfejsem, 1920 × 1080, limit 60 klatek, odczyt 20 s po ustawieniu miejsca. RAM = suma procesów Chrome; pamięć wspólna strony i karty
+(ok. 1,2 GB) liczy się w obu.
 
 | [MB] | Cała gra | Karta | Strona | Prywatna razem |
 |---|---|---|---|---|
-| Szczyt ładowania (39. sekunda) | 7694 | 1607 | 5988 | 9726 |
-| Port, 23 s po odsłonięciu | 7858 | 2171 | 5412 | 13587 |
-| Port, ok. 80 s po odsłonięciu | 5080 | 1706 | 3099 | 10713 |
-| Palma Nova | 5189 | 1732 | 3181 | 10893 |
-| Po przejeździe koleją | 4500 | 923 | 3275 | 11381 |
-| Ziemia, w gryzie | 4515 | 926 | 3287 | 11435 |
+| Szczyt ładowania (78. sekunda) | 9259–9387 | 3034–3077 | 6109–6209 | 12953–13178 |
+| Port, 23 s po odsłonięciu | 6730 | 2270 | 4185 | 10947 |
+| Port, ok. 80 s po odsłonięciu | 6268 | 2249 | 3720 | 10508 |
+| Palma Nova | 6444 | 2255 | 3888 | 10719 |
+| Po przejeździe koleją | 6564 | 2286 | 3977 | 11133 |
+| Ziemia, w gryzie | 6577 | 2297 | 3979 | 11292 |
 
-- Cel 7 GB jest spełniony w grze, ale NIE przy ładowaniu i przez pierwsze kilkadziesiąt sekund: strona trzyma wtedy jeszcze ok. 2,3 GB śmieci z wczytywania.
-- W dwóch ostatnich miejscach z RAM-u procesu karty wypadły strony wspólne (bez nich 646–649 MB, tyle samo co w Palma Nova), przy 11 GB wolnego RAM-u. Tak samo wygląda
-  niski wynik 1234 MB niżej. Zysku tam nie ma, przyczyny nie ustalono.
-- Pipeline'y w klatce 0, błędy 0, konsola pusta. Klatka 16,6 ms, 95% poniżej 18,2, najdłuższa 20,5.
-- Pamięć karty graficznej (cały komputer): 3,4 GB przed startem, najwięcej 10,8, na końcu 8,4. Jedna gra to więc 5–7,4 GB z 16; w szczycie mógł mieć udział inny program.
+- Cel 7 GB jest spełniony w każdym z czterech miejsc, z zapasem ok. 0,6 GB. Ponad nim jest tylko ładowanie i pierwsze sekundy po nim.
+- Pipeline'y w klatce 0, błędy 0, konsola pusta. Klatka 16,8 ms, 95% poniżej 18,7, najdłuższa 20,6.
+- Pamięć karty graficznej: 1,3 GB przed startem, 8,3 w grze. Jedna gra trzyma ok. 7 GB z 16.
+- Wersja z dzieleniem buforów (usunięta, powód w „Czas ładowania”) miała w tych miejscach 4,5–5,2 GB i 7,7–7,9 GB przy ładowaniu.
 
-Wobec czystego `main` (25.12, 18:06, po dwa wczytania na przemian, port 5 s po odsłonięciu, porcje jeszcze po 1 MB):
+Wobec czystego `main`, po dwa wczytania na przemian, port 3 s po odsłonięciu:
 
-| [MB] | `main` | Z łatami |
+| | `main` | Gałąź |
 |---|---|---|
-| Proces karty: RAM / prywatna | 4065–4302 / ok. 10200 | 1780–2181 / 7300–7726 |
-| Proces strony: RAM | 6206–6458 | 5539–5765 |
-| Pamięć wspólna: karta / strona | 2100–2386 / 1416–1694 | 1334–1378 / 650–694 |
+| Ładowanie [s] | 69,0 / 77,9 | 67,0 / 68,4 |
+| Czas procesora przy ładowaniu [s]: karta / strona | 154,7 / 110,9 i 165,1 / 120,1 | 153,0 / 106,6 i 155,5 / 108,6 |
+| Proces karty: RAM / prywatna [MB] | 4355–4493 / ok. 10160 | 2851–2869 / 8110–8141 |
+| Pamięć wspólna: karta / strona [MB] | 2432–2624 / 1743–1935 | 1914–1918 / 1225–1229 |
 
 ## Czas ładowania
 
@@ -45,13 +46,13 @@ Zostało dzielenie samych obrazów na pasy: `copyExternalImageToTexture` 0,3–0
 
 ## Próg dla kolejki Chrome
 
-Jedna próba potrzebuje w szczycie ok. 7,3 GB wolnego RAM-u (7,9 bez pamięci wspólnej liczonej podwójnie, z serwerem Vite), a po dwóch minutach od startu trzyma ok. 4,7 GB.
+Jedna próba potrzebuje w szczycie ok. 8,4 GB wolnego RAM-u (9,4 bez pamięci wspólnej liczonej podwójnie, z serwerem Vite), a po dwóch minutach od startu trzyma ok. 5,5 GB.
 
-- Jedna próba: 9 GB wolnego RAM-u (dziś 8, zapas tylko 0,7 GB).
-- Dwie naraz: druga rusza przy 9 GB wolnego, najwcześniej 2 minuty po starcie pierwszej i przy 8 GB wolnej pamięci karty. Bez odstępu trzeba 16 GB wolnego RAM-u, bo pierwsza
-  próba w chwili sprawdzania jeszcze nic nie zajęła.
+- Jedna próba: 10 GB wolnego RAM-u. Przy dzisiejszych 8 szczyt się nie mieści.
+- Dwie naraz: ogranicza pamięć karty graficznej. Dwie gry to ok. 14 GB, pulpit i inne programy 1,3–3,4, a karta ma 16,3. Mieszczą się tylko przy prawie pustym pulpicie, więc na razie
+  zostać przy jednej. Gdy planety stracą mapy albo próby pójdą w mniejszej rozdzielczości: druga próba przy 10 GB wolnego RAM-u i 8 GB wolnej pamięci karty, najwcześniej 2 minuty po
+  pierwszej (bez odstępu 19 GB RAM-u, bo pierwsza próba w chwili sprawdzania jeszcze nic nie zajęła).
 - `czekajNaMiejsceChrome` sprawdza RAM tylko przy limicie 1. Samo podniesienie limitu do 2 wyłącza sprawdzanie. Po kwadransie próba rusza też bez wolnej pamięci.
-- Pamięć wirtualna: jedna gra rezerwuje do 13,7 GB, limit komputera to 74 GB (25.12 wolne 22 GB przy jednej działającej próbie).
 
 ## Stan
 Zrobione w kodzie, zmierzone na starcie w porcie (commitów sprzed fb7e64c9 nie scalać, gra na nich nie wstaje):
@@ -59,7 +60,7 @@ Zrobione w kodzie, zmierzone na starcie w porcie (commitów sprzed fb7e64c9 nie 
 | Co | Gdzie | Spodziewane, z audytu 24.12 |
 |---|---|---|
 | Moduły shaderów tylko na czas budowy pipeline'u | `src/3d/pamiecKarty.js` | 1,5 GB RAM-u procesu karty (zmierzone w próbie audytu) |
-| Wysyłki w porcjach, mapy planet czekają na kartę | `pamiecKarty.js`, `mapyPlanet.js` | do ok. 1 GB pamięci wspólnej w obu procesach (wyliczone) |
+| Obrazy pasami, mapy planet czekają na kartę | `pamiecKarty.js`, `mapyPlanet.js` | zmierzone: 0,5–0,7 GB pamięci wspólnej w każdym procesie |
 | Cele ekranowe, cienie ruin, barwa mapy cienia, atlas wydobycia | `core3d.js`, `cienMiasta.js`, `minedRocks.js` | ok. 0,3 GB karty przy 1080p (wyliczone) |
 | Mapy nocy, chmur i wody w BC7 | `src/3d/mapyBc7.js` | decyzja użytkownika z 25.12: kolor zostaje pełny |
 
@@ -110,7 +111,7 @@ która ma już miejsce, nie dodaje z powrotem. Odtworzone w Node na kodzie z `ma
 
 ## Zostało
 
-1. Szczyt ładowania, jedyne miejsce ponad celem: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`), po scaleniu `claude/kolizje-ringu`.
+1. Szczyt ładowania (9,4 GB), jedyne miejsce ponad celem. Pierwszy kandydat: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`).
 2. Mapy planet: bez dalszej pracy. Użytkownik chce planet bez map obrazkowych, jak Planeta 21 (25.12, według sesji „Audyt Planet 21 i Mars”); pilotem jest Ziemia, która ma
    docelowo zająć na karcie do 300 MB zamiast ok. 850. Kompresja nocy, chmur i wody jest rozwiązaniem przejściowym.
 

@@ -14,7 +14,8 @@ paths:
 
 Cel użytkownika (2026-12-25): gra bierze najwyżej 7 GB RAM, licząc wszystkie procesy przeglądarki. Pilnuje go `gra-zrzuty.mjs` (suma na końcu
 scen, kod wyjścia 1 powyżej `PROG_RAM_MB`), a miejsca gry po kolei mierzy `scripts/webgpu/pamiec-procesow.mjs`. Strona sprząta po ładowaniu dopiero po kilkudziesięciu
-sekundach, więc wynik ponad progiem oba narzędzia mierzą drugi raz po 45 s (`pamiecUstalona`). Szczyt ładowania (ok. 7,9 GB) strażnika nie ma. Liczby: `docs/nowa-gra/PAMIEC-karty-2026-12-25.md`.
+sekundach, więc wynik ponad progiem oba narzędzia mierzą drugi raz po 45 s (`pamiecUstalona`). Szczyt ładowania (ok. 9,4 GB) strażnika nie ma.
+Zapas w grze to ok. 0,6 GB (1920 × 1080). Liczby: `docs/nowa-gra/PAMIEC-karty-2026-12-25.md`.
 
 - MODUŁY SHADERÓW żyją tylko na czas budowy pipeline'u (`lekkieModulyShaderow`): three trzymałby je do końca gry, a za każdym stoi w procesie
   karty rozebrany kod (ok. 60 bajtów na znak WGSL, razem 1,5 GB). Surowy moduł poza three (kernel z tekstu) trzymaj w zmiennej lokalnej budowy, nie w obiekcie.
