@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { ukladRingu } from '../scripts/ring21-bryly/uklady.mjs';
 import { PROFILE_BRZEGU, W_DOKI, W_PELNY, W_WASKI, brzegOrbity21, profilBrzegu21, utworzBrzeg21 } from '../src/game/ringStocznia/brzeg21.js';
 import { BRZEG_PROFILU, korpusOrbity21, liczbyOrbity21, profilKadluba21, wierszeKorpusu21 } from '../src/game/ringStocznia/orbita21.js';
-import { CO_LEWA, MODULY_LEWA, PRZESZKODA_LEWA as P, lewaOrbity21 } from '../src/game/ringStocznia/lewa21.js';
+import { CO_LEWA, MIASTA_LEWEJ, MODULY_LEWA, PRZESZKODA_LEWA as P, lewaOrbity21 } from '../src/game/ringStocznia/lewa21.js';
+import { sektorBramy21 } from '../src/game/ringStocznia/bramy21.js';
+import { wiezeOrbity21 } from '../src/game/ringStocznia/wieze21.js';
 import { CO21, coStoi21 } from '../src/game/ringStocznia/coStoi21.js';
 import { Kadlub21 } from '../src/game/ringStocznia/bryly21/kadlub21.js';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
@@ -77,6 +79,14 @@ for (const { nazwa, u, o, K, B, L } of RINGI) {
     const pasy = E.filter((e) => /^pas/.test(e.id)).sort((p, q) => p.s - q.s), w = {}; for (let i = 1; i < pasy.length; i++) { const a = pasy[i - 1], b = pasy[i], luka = Math.hypot(b.s - Math.cos(b.kat) * b.dl / 2 - a.s - Math.cos(a.kat) * a.dl / 2, b.bok - Math.sin(b.kat) * b.dl / 2 - a.bok - Math.sin(a.kat) * a.dl / 2); if (luka < .5) continue; const p = L.przeslo(Math.floor((a.s + b.s) / 2 / K), w).przeszkoda; assert.ok(p !== P.brak && p !== P.zajezdnia && p !== P.dworzec, `przerwa ${luka.toFixed(0)} m na km ${(a.s / 1e3).toFixed(1)}`); }
   });
 }
+
+test('Następne miasto dostaje wąski mur i wieże samym wierszem tabeli, a pierwsze zostaje bez zmian', () => {
+  const { o, B } = RINGI[0], s = { ...liczbyOrbity21(o) }, kon = sektorBramy21(o, 46) + 6; s.brzeg21 = utworzBrzeg21(s, [...MIASTA_LEWEJ, { id: 'DRUGIE', brzeg: { odBramy: 40, do: kon } }]); const Q = s.brzeg21, W = wiezeOrbity21(s), K = s.krok, m = Q.miasta[1], A = wiezeOrbity21(o).wieze;
+  assert.equal(Q.miasta.length, 2); for (let x = -40; x < 170; x += .31) assert.equal(Q.szer(x * K), B.szer(x * K)); assert.deepEqual(W.wieze.filter((w) => w.s < 400000).map((w) => [w.id, w.s, w.bok]), A.map((w) => [w.id, w.s, w.bok]));
+  assert.ok(m.bramy.length === 7 && Math.min(...m.W) === N && m.W[0] === F && m.W[m.W.length - 1] === F); const nowe = W.wieze.filter((w) => w.s > 400000); assert.ok(nowe.length > 40 && nowe.some((w) => w.rodzaj === 'mur' && w.bok < 6100) && nowe.every((w) => w.s > m.od * K - 5000 && w.s < (m.do + 1) * K + 5000)); assert.equal(new Set(W.wieze.map((w) => w.id)).size, W.wieze.length);
+  let mur = 0; for (let k = m.od; k <= m.do; k++) Q.burta(k, () => { mur++; }); assert.ok(mur > 300); const L = lewaOrbity21(s), w = {}; for (let k = m.od; k <= m.do; k++) if (L.przeslo(k, w).co === CO_LEWA.dok) assert.ok(Q.najwezej(k) >= D, `dok ${k}`);
+  const X = korpusOrbity21(PRZEKROJ, o.r, s, 0); assert.ok(X.punkty.every(Number.isFinite) && X.n > wierszeKorpusu21(o).length + 40); const H = new Kadlub21(s), h = m.W.findIndex((v, i) => v === N && m.W[i + 1] === N); H.Q[0] = (m.od + h / 2 + .2) * K; H.Q[1] = 6000; H.Q[2] = -2000; H.czytaj(); assert.ok(Math.abs(H.Q[3] - 100) < .01 && H.Q[5] === 1);
+});
 
 test('Pierwsza kolumna profilu to dzisiejszy kadłub, a między kolumnami każdy punkt idzie po prostej', () => {
   const p = profilKadluba21().slice(BRZEG_PROFILU, BRZEG_PROFILU + 10).flatMap(([y, z]) => [y, z]); assert.deepEqual([...PROFILE_BRZEGU[0].p], p); assert.deepEqual(Array.from(profilBrzegu21(F, new Float64Array(20))), p);

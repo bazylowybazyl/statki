@@ -72,9 +72,10 @@ function ksztaltMiasta(o, m) {
   return { id: m.id, brzeg: m.brzeg, od, do: kon, bramy, W, wezly: [] };
 }
 
-export function utworzBrzeg21(o) {
+/** `tabela` — miasta z polem `brzeg`; test dokłada tu następne, żeby sprawdzić, że do zwężenia wystarczy wiersz. */
+export function utworzBrzeg21(o, tabela = MIASTA_LEWEJ) {
   const N = o.liczba, K = o.krok, POL = K / 2, miasta = [];
-  if (o.przerwa) for (const m of MIASTA_LEWEJ) if (m.brzeg) miasta.push(ksztaltMiasta(o, m));
+  if (o.przerwa) for (const m of tabela) if (m.brzeg) miasta.push(ksztaltMiasta(o, m));
   const zeZnakiem = (k) => k - N * Math.floor(k / N + .5), sZnakiem = (s) => s - o.obwod * Math.floor(s / o.obwod + .5);
 
   /** Szerokość na granicy połówki `h` miasta i miejsce w połówce, bez obiektów po drodze: `_h` numer, `_f` ułamek, `_m` miasto albo null. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // POLE BRYŁ KANAŁU I PORTÓW RINGU TERRA NOVY: `node scripts/ring21-bryly.mjs [--tylko zebro,brama] [--watki 4] [--bez-zapisu]`
 //   → assets/terra-nova/bryly21/kanal21.bin (odczyt: `src/game/ringStocznia/bryly21/kanal21.js`)
-// Uruchom po zmianie `orbita-21.glb`, `porty-c.glb`, klocków hali C (`megastacja.js`) albo profilu kadłuba. Test `tests/ring21Bryly.test.mjs` porównuje
+// Uruchom po zmianie `orbita-21.glb`, `porty-c.glb`, modeli muru i wsporników (`wieze21/burta.json`, `wieze21.json`), klocków hali C (`megastacja.js`) albo profilu kadłuba. Test `tests/ring21Bryly.test.mjs` porównuje
 // plik z modelami i podpowie, gdy jest nieaktualny. Umowa: docs/nowa-gra/KONTRAKT-kolizje-ringu.md. Jak powstaje jedno pole: `ring21-bryly/pole.mjs`.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
