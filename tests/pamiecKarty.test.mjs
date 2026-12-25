@@ -135,3 +135,12 @@ test('three r183 czyta moduł tylko przy budowie pipeline\'u', () => {
   assert.match(src('utils/WebGPUPipelineUtils.js'), /Object\.assign\( \{\}, vertexModule/);
   assert.match(src('utils/WebGPUAttributeUtils.js'), /getMappedRange\(\) \)\.set\( array \)/);
 });
+
+test('próg pamięci: wynik ponad progiem liczy się dopiero z odczytu po sprzątaniu strony', async () => {
+  const { pamiecUstalona, PROG_RAM_MB } = await import('../scripts/webgpu/pamiec-procesow.mjs');
+  const proba = async (...ram) => { let i = 0; const czekania = []; const p = await pamiecUstalona({ czytaj: () => ({ ram: ram[i++] }), czekaj: async (ms) => { czekania.push(ms); } }); return [p.ram, p.zaraz, czekania.length, i]; };
+  assert.equal(PROG_RAM_MB, 7168);
+  assert.deepEqual(await proba(5080), [5080, 5080, 0, 1]);           // mieści się: bez czekania
+  assert.deepEqual(await proba(7858, 5080), [5080, 7858, 1, 2]);     // śmieci z ładowania
+  assert.deepEqual(await proba(8103, 8050), [8050, 8103, 1, 2]);     // prawdziwe przekroczenie zostaje przekroczeniem
+});

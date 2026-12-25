@@ -41,6 +41,15 @@ $g+@($p|?{$_.ParentProcessId -in $g.ProcessId})|%{ $t=if($_.CommandLine -match '
   return r;
 }
 
+/**
+ * Pamięć po sprzątaniu. Strona oddaje śmieci z ładowania dopiero po kilkudziesięciu sekundach (25.12 port: 7,9 GB w 23. sekundzie, 5,1 GB po minucie),
+ * więc wynik ponad progiem jest mierzony drugi raz i liczy się ten drugi. `zaraz` — pierwszy odczyt RAM.
+ */
+export async function pamiecUstalona({ prog = PROG_RAM_MB, czekajMs = 45000, czytaj = pamiecPrzegladarki, czekaj = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const p = czytaj(); if (p.ram <= prog) return { ...p, zaraz: p.ram };
+  await czekaj(czekajMs); return { ...czytaj(), zaraz: p.ram };
+}
+
 /** Podgląd co ok. sekundę (ładowanie): największa suma RAM procesów, z podziałem i sekundą, w której padła. `stop()` oddaje wynik. */
 export function podgladPamieci(pid = process.pid) {
   const t0 = Date.now(), w = { ram: 0, s: 0, karta: 0, strona: 0, prywatna: 0, najmniejWolnego: Infinity, probek: 0 };
@@ -92,8 +101,8 @@ export async function mierz({ chrome, base, query = '', sceny = ['start'], posto
   W.gotowaPoS = Math.round((Date.now() - t0) / 1000);
   for (const s of sceny) {
     const opis = await js(SCENY[s]); await sleep(postoj * 1000);
-    const p = pamiecPrzegladarki(); W.sceny[s] = { ...p, opis };
-    console.log(`[${nazwa}] ${s}: RAM ${p.ram} MB (własna ${p.wlasna}, prywatna ${p.prywatna}), wolne ${p.wolnyRam} | ` + Object.entries(p.procesy).map(([k, q]) => `${k} RAM ${q.ram} własna ${q.wlasna} prywatna ${q.prywatna}${q.wspolna ? ` wspólna ${q.wspolna}` : ''}`).join(' | ') + ` ${JSON.stringify(opis)}`);
+    const p = await pamiecUstalona(); W.sceny[s] = { ...p, opis };
+    console.log(`[${nazwa}] ${s}: RAM ${p.ram} MB${p.zaraz > p.ram ? ` (45 s wcześniej ${p.zaraz})` : ''} (własna ${p.wlasna}, prywatna ${p.prywatna}), wolne ${p.wolnyRam} | ` + Object.entries(p.procesy).map(([k, q]) => `${k} RAM ${q.ram} własna ${q.wlasna} prywatna ${q.prywatna}${q.wspolna ? ` wspólna ${q.wspolna}` : ''}`).join(' | ') + ` ${JSON.stringify(opis)}`);
     if (out) { await js('h.ustaw({ pauza: true }); await h.runFrames(12); return 1'); await screenshotPng(cdp, join(out, `${nazwa}-${s}.png`)); await js('h.ustaw({ pauza: false }); return 1'); }
   }
   W.stan = await js(`const s = h.stats(), k = []; let p = performance.now(); for (let i = 0; i < 240; i++) { await h.runFrames(1); const q = performance.now(); k.push(q - p); p = q; } k.sort((a, b) => a - b);

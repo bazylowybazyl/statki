@@ -1,6 +1,35 @@
 # Pamięć gry poza stroną (2026-12-25) — W TOKU
 
-Zasady dla kodu: reguła `pamiec-gry`. Cel użytkownika: „Gra powinna zabierać 7gb maks”. Gałąź `claude/pamiec-7gb-da716a`, baza `main` af671edf.
+Zasady dla kodu: reguła `pamiec-gry`. Cel użytkownika: „Gra powinna zabierać 7gb maks”. Gałąź `claude/pamiec-7gb-da716a`, `main` do 46963f27 włączony.
+
+## Wynik całej gry (25.12, 15:26, razem z odchudzoną stroną)
+
+Jeden przebieg, 1920 × 1080, limit 60 klatek, odczyt 20 s po ustawieniu miejsca. RAM = suma procesów Chrome; pamięć wspólna strony i karty (ok. 0,7 GB) liczy się w obu.
+
+| [MB] | Cała gra | Karta | Strona | Prywatna razem |
+|---|---|---|---|---|
+| Szczyt ładowania (39. sekunda) | 7694 | 1607 | 5988 | 9726 |
+| Port, 23 s po odsłonięciu | 7858 | 2171 | 5412 | 13587 |
+| Port, ok. 80 s po odsłonięciu | 5080 | 1706 | 3099 | 10713 |
+| Palma Nova | 5189 | 1732 | 3181 | 10893 |
+| Po przejeździe koleją | 4500 | 923 | 3275 | 11381 |
+| Ziemia, w gryzie | 4515 | 926 | 3287 | 11435 |
+
+- Cel 7 GB jest spełniony w grze, ale NIE przy ładowaniu i przez pierwsze kilkadziesiąt sekund: strona trzyma wtedy jeszcze ok. 2,3 GB śmieci z wczytywania.
+- W dwóch ostatnich miejscach z RAM-u procesu karty wypadły strony wspólne (bez nich 646–649 MB, tyle samo co w Palma Nova), przy 11 GB wolnego RAM-u. Tak samo wygląda
+  niski wynik 1234 MB niżej. Zysku tam nie ma, przyczyny nie ustalono.
+- Pipeline'y w klatce 0, błędy 0, konsola pusta. Klatka 16,6 ms, 95% poniżej 18,2, najdłuższa 20,5. Ładowanie 68 s, więc porcja 1 MB go nie wydłuża.
+- Pamięć karty graficznej (cały komputer): 3,4 GB przed startem, najwięcej 10,8, na końcu 8,4. Jedna gra to więc 5–7,4 GB z 16; w szczycie mógł mieć udział inny program.
+
+## Próg dla kolejki Chrome
+
+Jedna próba potrzebuje w szczycie ok. 7,3 GB wolnego RAM-u (7,9 bez pamięci wspólnej liczonej podwójnie, z serwerem Vite), a po dwóch minutach od startu trzyma ok. 4,7 GB.
+
+- Jedna próba: 9 GB wolnego RAM-u (dziś 8, zapas tylko 0,7 GB).
+- Dwie naraz: druga rusza przy 9 GB wolnego, najwcześniej 2 minuty po starcie pierwszej i przy 8 GB wolnej pamięci karty. Bez odstępu trzeba 16 GB wolnego RAM-u, bo pierwsza
+  próba w chwili sprawdzania jeszcze nic nie zajęła.
+- `czekajNaMiejsceChrome` sprawdza RAM tylko przy limicie 1. Samo podniesienie limitu do 2 wyłącza sprawdzanie. Po kwadransie próba rusza też bez wolnej pamięci.
+- Pamięć wirtualna: jedna gra rezerwuje do 13,7 GB, limit komputera to 74 GB (25.12 wolne 22 GB przy jednej działającej próbie).
 
 ## Stan
 Zrobione w kodzie, zmierzone na starcie w porcie (commitów sprzed fb7e64c9 nie scalać, gra na nich nie wstaje):
@@ -14,7 +43,7 @@ Zrobione w kodzie, zmierzone na starcie w porcie (commitów sprzed fb7e64c9 nie 
 
 Pomiar „przed” (audyt, RAM po starcie): karta 3,4 GB, strona 5,9 GB; cudza próba 25.12: 10,9 GB razem. Szczyt przy ładowaniu nieznany.
 
-## Pomiary w grze (25.12, 11:42–12:11)
+## Pomiary przed odchudzeniem strony (25.12, 11:42–12:11)
 
 Start w porcie, 1920 × 1080, limit 60 klatek, ta sama wersja kodu z łatami i bez (`?pamiecKarty=0`), 20 s po odsłonięciu, porcje po 4 MB. Dane strony jeszcze stare.
 
@@ -49,8 +78,7 @@ a w powiększeniu 4 : 1 różnicy nie widać. Nie porównano nocnej strony Ziemi
 
 ## Zostało
 
-1. Gdy odchudzona strona (`claude/miasto-rozrywki`) wejdzie do `main`: włączyć `main`, zmierzyć port, Palma Nova, przejazd koleją i planetę, do reguły dopisać `src/gra/pamiec.js`.
-2. Szczyt ładowania: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`), po scaleniu `claude/kolizje-ringu`.
-3. Pełne testy, nowy próg w `dema/rdzen-cdp.js` (`_pamiec`, dziś 11 GB) ze zmierzonego szczytu.
+1. Szczyt ładowania, jedyne miejsce ponad celem: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`), po scaleniu `claude/kolizje-ringu`.
+2. Mapy planet w BC7: decyzja użytkownika. Potem jedna wartość na stałe, bez przełącznika, a sufit `gra:konfiguracja` w `tests/szewRenderu.test.mjs` wraca do 22.
 
 Zostaje poza tą gałęzią: dawna mgławica `assets/nebula.webp` (83 MB karty, `planet3d.assets.js` ma cudze niezapisane zmiany), hala K-7 wczytywana przy imporcie (28 MB strony).
