@@ -31,7 +31,7 @@ const kostka = (egz = false) => { const b = new THREE.BoxGeometry(400, 300, 200,
 
 test('Lista nieruchomych: modele odchodzą, egzemplarze, skorupa miasta i pozycje portu zostają', () => {
   for (const n of ['Ziemia — bryły Terra Novy', 'RingStocznia:R01:kanal', 'RingStocznia:korpus', 'RingStocznia:M03:przeladunek', 'RingStocznia:21:Wieza-3', 'RingStocznia:21:TN2-0', 'RingStocznia:21:ruch:prom-tn-3', 'SunMesh']) assert.ok(wpisPamieci(n), n);
-  for (const n of ['RingStocznia:21:Skorupa miasta', 'DokOkretu:suwnica wózek', 'płyty (wszystkie materiały)', 'RingStocznia:B:zestaw', '', 'RingStocznia:bryly']) assert.equal(wpisPamieci(n), null, n);
+  for (const n of ['RingStocznia:21:Skorupa miasta', 'RingStocznia:21:lewa:pokład', 'DokOkretu:suwnica wózek', 'płyty (wszystkie materiały)', 'RingStocznia:B:zestaw', '', 'RingStocznia:bryly']) assert.equal(wpisPamieci(n), null, n);
   assert.ok(NIERUCHOME.every(([w, z]) => w instanceof RegExp && Array.isArray(z)));
   const r = karta(), s = new THREE.Scene(), wieza = siatka('RingStocznia:21:Wieza-3', kostka(true)), port = siatka('RingStocznia:R01:kanal', kostka()), skorupa = siatka('RingStocznia:21:Skorupa miasta', kostka()), grupa = new THREE.Group(); grupa.visible = false; grupa.add(wieza, siatka('RingStocznia:21:Wieza-3', wieza.geometry)); s.add(grupa, port, skorupa);
   assert.equal(oddajNieruchome(r, s), 0, 'nic nie jest na karcie'); const w = wieza.geometry.attributes, bajty = w.position.array.byteLength + w.normal.array.byteLength + w.color.array.byteLength + wieza.geometry.index.array.byteLength, P = port.geometry.attributes, zPortu = P.normal.array.byteLength + P.color.array.byteLength;

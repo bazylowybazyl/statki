@@ -18,8 +18,8 @@ export const NIERUCHOME = Object.freeze([
   [/^RingStocznia:R01(:kanal|:tunel)?$/, ['position', 'index']],
   [/^RingStocznia:(korpus|H02|M03|M03:przeladunek)$/, []],
   // modele przęseł, pasaży, domów i statków. Wieże i pierzeje czyta tylko budowa cieni (`bibliotekaCienia21`), jeszcze pod kurtyną. Skorupę
-  // miasta (`nawierzchnia21.js`) strona składa od nowa przy każdej zmianie sektora, więc zostaje.
-  [/^RingStocznia:21:(?!Skorupa miasta$)/, []],
+  // miasta (`nawierzchnia21.js`) i pokład lewej strony (`lewa21/poklad.js`) strona składa od nowa przy każdej zmianie sektora, więc zostają.
+  [/^RingStocznia:21:(?!Skorupa miasta$|lewa:pokład$)/, []],
   [/^(SunMesh|SlonceNoweTarcza|AtmosferaPlanety)$/, []]
 ]);
 

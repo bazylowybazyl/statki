@@ -24,6 +24,7 @@ import { PRZESUNIECIE_PARKINGU, mapaPokladu } from '../src/3d/lewa21/mapaPokladu
 import { RUCH_PARKINGU, pozaStatku, rozkladParkingu } from '../src/3d/lewa21/ruchParkingu.js';
 import { widocznoscCpu } from '../src/3d/lewa21/cien.js';
 import { WARIANT_INSTANCJI } from '../src/3d/rozgrzewka.js';
+import { oddajNieruchome } from '../src/gra/pamiec.js';
 
 const HALA = { dlugosc: 1, gruboscBramy: 1, odRingu: 0, polowaObrysu: 1 }, SLONCE = { x: 5.9e7, y: 2.4e7 };
 const ring = (R, tor) => { const p = planOrbity21({ x: 3e6, y: -2e6, R }, SLONCE, HALA), o = p.orbita; if (tor) ustawPrzerwe21(o); return { o, S: p.srodek, lewa: utworzLewa21(o), wiersze: wierszeKorpusu21(o) }; };
@@ -185,4 +186,12 @@ test('zestaw z gry: każdy model układu jest, leży w swoim miejscu, a całoś�
   for (const q of [...Q.zestaw.moduly.values()].flatMap((m) => [m, ...m.odmiany.values()])) for (const g of q.poziomy) for (let i = 3; i < g.kol.length; i += 4) if (Math.abs(g.kol[i] / 65535 - .35) < .012) assert.fail(q.id + ': okna mieszkań (.35)');
   const stary = L.pozycja; let naj = 0; for (const kolej of [false, true]) { Q.kolej(kolej); L.pozycja = Q.pozycja; try { for (const [n, s, b, z, k] of KADRY) for (const wiersze of [1080, 1600]) { kadr(s, b, z, k, 100, wiersze); assert.equal(Q.stan.brak, 0, `${n}: zabrakło ${Q.stan.brak}`); naj = Math.max(naj, Q.stan.trojkaty); assert.ok(Q.stan.trojkaty < 1.2e6 && Q.stan.rysunki <= 16, `${n}: ${Q.stan.trojkaty} trójkątów, ${Q.stan.rysunki} rysunków`); } } finally { L.pozycja = stary; } }
   const cele = Q.cien.cele.reduce((q, c) => q + c.w.width * c.w.height * 4 + c.v.width * c.v.height, 0), MB = (Q.stan.bajty + cele) / 1048576; console.log(`# zestaw gry: najwięcej ${(naj / 1e3) | 0} tys. trójkątów, na karcie ${MB.toFixed(1)} MB`); assert.ok(MB < 45); Q.dispose();
+});
+
+test('Pamięć strony (`src/gra/pamiec.js`) nie oddaje tablic, które lewa strona zapisuje w biegu: po oddaniu przebudowa w innym miejscu mieści się w buforach', () => {
+  const D = new WeakMap(), get = (q) => { let d = D.get(q); if (!d) D.set(q, d = {}); return d; }, bufor = (a) => (a.isInterleavedBufferAttribute ? a.data : a), renderer = { backend: { get }, _attributes: { update(a) { get(bufor(a)).buffer ??= 1; } } };
+  const sc = new T.Scene(); for (const m of [L.poklad.mesh, ...L.siatki]) sc.add(new T.Mesh(m.geometry, m.material)).children.at(-1).name = m.name; L.kolej(true); kadr(60.4 * K, 0, 500); oddajNieruchome(renderer, sc, true);
+  for (const m of sc.children) for (const a of [m.geometry.index, ...Object.values(m.geometry.attributes)]) a && bufor(a).onUploadCallback?.();      // karta skończyła wysyłkę
+  for (const [s, z] of [[-7.4, 300], [112.2, 0], [150.5, 900]]) { kadr(s * K, 0, z); for (const m of sc.children) for (const [n, a] of [['index', m.geometry.index], ...Object.entries(m.geometry.attributes)]) if (a) { const b = bufor(a); for (const q of b.updateRanges) assert.ok(q.start + q.count <= b.array.length, `${m.name}, ${n}: wysyłka ${q.start} + ${q.count} z tablicy ${b.array.length}`); } }
+  assert.ok(L.poklad.mesh.geometry.attributes.position.array.some((v) => v !== 0), 'pokład ma z czego powstać');
 });
