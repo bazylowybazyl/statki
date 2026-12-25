@@ -36,7 +36,7 @@ export const ZIEMIA_LOTU = {
       rozpakuj('assets/planety/solar/earth/earth_lot.bin', 'Dane wysokości Ziemi')]);
     return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz });
   },
-  opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna' && k?.zrodlo !== 'generator'),
+  opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna', k?.zrodlo === 'generator'),
   async dodatek(core, k, pole, globus, orientacja, transformacja, opcje) {
     const { gotowaMapa, utworzZiemieLotu, wczytajMaski, wczytajPowierzchnie, wczytajReguly } = await import('../../3d/ziemiaLot/ziemiaLot.js');
     if (k.zrodlo === 'generator') await wczytajReguly(core);

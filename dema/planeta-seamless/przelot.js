@@ -212,7 +212,9 @@ export function przelot(p, tex, u, kolorSceny, rosliny) {
   const { mapa, wypiek } = atlasChmur(tex, p.R * 0.001);
   // Sol ma własną kulę z mapami gry. Atlas chmur nadal jest potrzebny
   // do zasłaniania okrętu przy oddaleniu kamery nad powierzchnią.
-  if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)) };
+  if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)),
+    // Kula planety z reguł bierze stąd te same chmury (`gruntZOrbity.js`): { cien, kolor, przez }, kierunki w osiach generatora.
+    pogoda: (dir, ray, mu, piksel, slonce) => pogodaPrzelotu(tex, u.doChmur ?? u, p.R * 0.001, dir, ray, mu, piksel, slonce) };
   const mat = new MeshBasicNodeMaterial({ toneMapped: false });
   const n = varyingProperty('vec3', 'vGlob');
   mat.positionNode = Fn(() => {

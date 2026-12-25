@@ -96,7 +96,7 @@ async function zbuduj(tryb, out, walka = false) {
 
   if (tryb.startsWith('ziemia')) {
     const { opisZiemi } = await import('../../src/game/planeta21/ziemia.js');
-    const { graniePomiaru, profil } = opisZiemi(0.16);
+    const { graniePomiaru, profil } = opisZiemi(0.16, true, tryb === 'ziemiaReguly');
     Object.assign(p, { graniePomiaru, profil, gryz: 0.16 });
   }
 
@@ -234,4 +234,13 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
   s.uniformy.zOrbity = utworzGruntZOrbity(cialo, p.R, gryz.spieczonyGrunt(Z), zRegul ? null : teksturaMasek(new Uint8Array(4), 1, 1),
     zRegul ? (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia') : null);
   gryz.wytnijGrunt(s.scena.children[0].material, Z);
+  if (!zRegul) return;
+  // Kula z reguł z chmurami silnika i dziurą gryzu.
+  const { materialZRegul } = await import('../../src/3d/planetaReguly/globZRegul.js');
+  const kula = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), materialZRegul('ziemia', { ...cialo.uniforms, uPlanetBloom: v(0), specularTexture: v(null), hasNightTexture: v(0), sunPosition: v(new THREE.Vector3()), uSpecular: v(1),
+    uRingShadowStrength: v(0), uRingShadowRadius: v(0), uRingShadowReach: v(1), uRingShadowCenter: v(new THREE.Vector2()), uSunShadowRecv: v(0), uPitMode: v(0), uBite: v(new THREE.Vector4()) }));
+  kula.name = kula.material.name = 'Ziemia z reguł — kula';
+  s.uniformy.zOrbity.wepnijPogode(s.przelot.pogoda, s.uniformy.obloki);
+  gryz.wytnijKule(kula, { smuga: true, szczegol: s.uniformy.zOrbity.szczegolKuli });
+  s.scena.add(kula);
 }

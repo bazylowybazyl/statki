@@ -59,8 +59,10 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // Glob gry: gęstsza kula (przy 128 odcinkach cięciwa schodzi 2 km pod powierzchnię) i ta sama krawędź gryzu.
   cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
   // Domyślnie grunt w barwach globu, a glob ze szczegółem gruntu. `dawna` — paleta pustyni silnika z bliska (F2 „Ziemia z bliska”).
-  // Ziemia z reguł nie ma map, z których korzysta `gruntZOrbity`: barwę kuli liczy jej własny materiał (`zestawZiemi.js`).
-  const gruntGlobu = k.zBliska === 'dawna' || k.zrodlo === 'generator' ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski);
+  // Ziemia z reguł nie ma map: barwę kuli liczy jej własny materiał (`zestawZiemi.js`), a grunt bierze ten sam zestaw.
+  const zRegul = k.zrodlo === 'generator' ? zestawPlanety('ziemia') : null;
+  const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
+  let scenaGruntu = null;
   gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
@@ -111,6 +113,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     if (chmury) chmury.pogoda = gryz.pogodaBezOtworu;
     gruntSiatka = obraz.scena.children[0];
     if (gruntGlobu) obraz.uniformy.zOrbity = gruntGlobu;
+    if (zRegul) { scenaGruntu = obraz; gruntGlobu.wepnijPogode(obraz.przelot.pogoda, obraz.uniformy.obloki); cialo.mesh.material.needsUpdate = true; }
     gryz.uniformy.walka = obraz.uniformy.walka;            // wybuchy na ścianach gryzu i zabudowie w środku
     gryz.wytnijGrunt(gruntSiatka.material, Z, !gruntGlobu);
     if (powierzchnia) {
@@ -136,7 +139,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
    */
   function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0) {
     // Chmury globu płyną z tym samym wiatrem co ławice silnika, więc po godzinie nadal stoją nad tym samym miejscem.
-    const kat = gruntGlobu ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
+    const kat = gruntGlobu && !zRegul ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
     gryz.uniformy.obrotChmur.value = kat;
     kamera = oko;
@@ -147,6 +150,8 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
       const r = wGen.length();
       gruntGlobu.klatka(transformacja, sun, wGen, pole.mapa && r < k.R + 1.6e6 && r > k.R ? gryz.wysokoscPod(wGen, r) : 0);
     }
+    // Poniżej przejścia nadpisuje to `obraz.ustaw`.
+    if (scenaGruntu && waga >= 1) scenaGruntu.ustawZDaleka(wGen, sun, czas);
     const g = gryz.ustaw(wGen.x, wGen.y, wGen.z, sun, 1 - waga);
     gryz.osadz(oko.position, orientacja, oko.quaternion);
     // Kula świata gryzu widziana z kamery, za progiem widoczności schowana z powrotem za horyzont.

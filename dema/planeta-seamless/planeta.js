@@ -1306,6 +1306,20 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
       grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
     }
   }
+  /** Powyżej terenu, gdy rysuje się sama kula: tyle, ile potrzebują jej chmury. `oko` [m] i `sun` w osiach generatora. */
+  function ustawZDaleka(oko, sun, czas, chmury = 1) {
+    const r = oko.length(), wys = r - p.R;
+    u.Z.value.copy(oko).divideScalar(r);
+    u.E.value.set(u.Z.value.z, 0, -u.Z.value.x).normalize();
+    u.N.value.crossVectors(u.Z.value, u.E.value);
+    u.sun.value.set(u.E.value.dot(sun), u.N.value.dot(sun), u.Z.value.dot(sun));
+    u.wys.value = wys; u.baza.value = 0;
+    if (unos) u.doChmur.baza.value = -unos * 1000;
+    u.czasChmur.value = czasPogody ?? czas;
+    u.obloki.value = chmury;
+    u.pogoda.value.fromArray(POGODA[0].wagi);
+    ustawPowloke(u.powloka.value, p.R + unos * 1000, wys - unos * 1000, gra);
+  }
   function jakoscChmur(oszczedne) { u.oszczedne.value = Number(oszczedne); }
   function iloscKlebow(rzadkie) { u.rzadkie.value = Number(rzadkie); }
   function rzezbaOrbity(wlaczona) { u.relief.value = Number(wlaczona); }
@@ -1320,6 +1334,6 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     const z = Object.fromEntries(Object.entries(v).map(([n, w]) => [n, ({ float, vec2, vec3, vec4 })[w.nodeType](0).toVar()]));
     return wysokoscWPunkcie(u, xy, u2 => grunt(p, tex, u2, z, true));
   };
-  return { scena, ustaw, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
+  return { scena, ustaw, ustawZDaleka, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
     promienie: tex.swiatlo, sdf: tex.sdf, przelot: tex.przelot, chmuryLotu: tex.chmuryLotu };
 }

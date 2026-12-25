@@ -20,7 +20,8 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
   const pole = poleZiemi(bufor, { gryz: 0 });
-  if (k.zBliska === 'dawna' || zRegul) pole.profil.chmuryGlobu = false;
+  if (zRegul) pole.profil.chmuryGlobu = { wiatr: 0, unos: 5 };
+  else if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
   postep('Budowa sceny planety…');
   await new Promise(ok => setTimeout(ok, 20));
 

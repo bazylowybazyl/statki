@@ -228,6 +228,20 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
     return wynik;
   }
 
+  /** Chmury na kuli z reguł: pogoda silnika z tego samego atlasu, przez który potem przelatuje okręt. `pogoda` i `obloki` podaje `wepnijPogode`. */
+  let pogodaSilnika = null;
+  const wepnijPogode = (pogoda, obloki) => { pogodaSilnika = { pogoda, obloki }; };
+  function chmuryKuli(kula, rgb) {
+    const piksel = max(length(dFdx(kula)), length(dFdy(kula))).mul(R).toVar();
+    if (!pogodaSilnika) return rgb;
+    const ray = kula.sub(okoKuli).normalize().toVar(), mu = clamp(dot(kula, ray).negate(), 0, 1).toVar(), wynik = vec3(rgb).toVar();
+    If(pogodaSilnika.obloki.greaterThan(0), () => {
+      const c = pogodaSilnika.pogoda(kula, ray, mu, piksel, dot(kula, slonceGruntu).toVar());
+      wynik.assign(mix(rgb, rgb.mul(c.cien).mul(c.przez).add(c.kolor), pogodaSilnika.obloki));
+    });
+    return wynik;
+  }
+
   /** Barwa globu ze szczegółem (`wytnijKule`): próbka mapy zamieniona na tę z terenu. `dir` — punkt kuli jednostkowej w osiach generatora. */
   function szczegolKuli(kula, rgb) {
     const wynik = vec3(rgb).toVar(), pikselKuli = max(length(dFdx(kula)), length(dFdy(kula))).mul(R).toVar();
@@ -363,5 +377,5 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
       .add(sunsetGlow(muAir, masa, float(1), U)).mul(spieczony()).add(swiatloPowloki), mgla, wzdluz));
     return wynik;
   }
-  return { niebo: NIEBO, ileRzezby, klatka, szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
+  return { niebo: NIEBO, ileRzezby, klatka, wepnijPogode, szczegolKuli: zestaw ? chmuryKuli : szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
 }
