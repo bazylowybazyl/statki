@@ -12,10 +12,9 @@ import { POKLAD_LEWY } from '../../game/ringStocznia/lewa21.js';
 export const BLISKO = 57;
 /** O tyle pokład wystaje za krawędź kadłuba [m], a fartuch pod nim schodzi: zamyka szczelinę między łamaną kadłuba (odcinki po kilkanaście kilometrów) a pokładem. */
 export const ZA_KRAWEDZIA = 7, FARTUCH = Object.freeze({ z: -28 });
-/** Kolumny [m od osi kanału] przy pełnej szerokości: brzegi pokładu, wykopów, wind i drogi z kosmosu. Pierwsza chowa się pod skos kadłuba, ostatnia jedzie za krawędzią. */
+/** Kolumny [m od osi kanału] przy pełnej szerokości: brzegi pokładu, wykopów, wind i drogi z kosmosu. Pierwsza chowa się pod skos kadłuba, ostatnia jedzie za krawędzią; na wąskim brzegu
+ *  dalsze kolumny schodzą się z nią w jedną, a pola między nimi znikają (`poklad.js: ustaw`). */
 export const KOLUMNY = Object.freeze([1938, 2350, 2380, 3420, 3450, 4440, 4520, 4770, 4880, 4960, 5130, 8500, 10600 + ZA_KRAWEDZIA]);
-/** Bok kolumny `i` tam, gdzie krawędź pokładu leży na boku `W`: na wąskim brzegu dalsze kolumny schodzą się w jedną, a pola między nimi znikają. */
-export const bokKolumny = (i, W) => (i >= KOLUMNY.length - 1 ? W + ZA_KRAWEDZIA : Math.min(KOLUMNY[i], W + ZA_KRAWEDZIA));
 const HALA_C = 8450, SPAD_HALI = 180;
 
 /** `brzeg` — `brzegOrbity21(orbita)`: szerokość pokładu i jej załamania. */

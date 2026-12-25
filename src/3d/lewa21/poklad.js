@@ -18,7 +18,7 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { POZIOMY_MAPY, PRZESUNIECIE_PARKINGU, mapaPokladu } from './mapaPokladu.js';
 import { KROK_WZORU, co, prog, tasma } from './wzory.js';
-import { FARTUCH, KOLUMNY, bokKolumny, wierszePokladu } from './wiersze.js';
+import { FARTUCH, KOLUMNY, ZA_KRAWEDZIA, wierszePokladu } from './wiersze.js';
 
 /** Barwy powierzchni (liniowe) i świateł. */
 export const BARWY_POKLADU = Object.freeze({
@@ -29,7 +29,7 @@ export const BARWY_POKLADU = Object.freeze({
 export const LAMPY_POKLADU = Object.freeze({ serwis: [2150, 16, 34, .95, 0], aleja: [5300, 32, 26, .55, 0], drogaA: [8500, 16, 30, 1, 0], drogaB: [10200, 16, 30, 1, 0], maszt: [3560, 2, 105, .9, .8] });
 /** Pas przy gołej krawędzi [m od niej]: szerokość jasnego kamienia i oś rzędu lamp; `cos` — skos krawędzi względem ringu (`SPADEK` w `brzeg21.js`). */
 const KRAWEDZ = Object.freeze({ pas: 72, lampy: 112, cos: .4863 });
-const KROK = KROK_WZORU;
+const KROK = KROK_WZORU, BOKI = Float64Array.from(KOLUMNY);
 
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
 const zm3 = (w) => { const v = vec3(0).toVar(); v.assign(w); return v; }, zm = (w) => { const v = float(0).toVar(); v.assign(w); return v; };
@@ -141,14 +141,14 @@ export function utworzPoklad21({ orbita: o, lewa, brzeg, wierszeKadluba, slonce,
     if (stan.sektor === sektor && stan.kolej === kolej && stan.caly === caly) return false; stan.sektor = sektor; stan.kolej = kolej; stan.caly = caly;
     const K = o.krok, ile = W.wiersze(sektor, kolej, caly), otw = caly ? 0 : W.otworyPrzy(sektor, kolej), P3 = poz.array, P2 = pk.array, I = indeks.array, S = W.S, ost = KOLUMNY.length; let v = 0, ix = 0, w0 = 0;
     for (let j = 0; j < ile; j++) {
-      const s = S[j], a = o.kat - (sektor * K + s) / o.r, c = Math.cos(a), d = Math.sin(a), z = W.z(sektor * K + s), kraw = W.szer(sektor * K + s), w1 = w0; w0 = kraw;
-      for (let i = 0; i < kolumn; i++, v++) { const b = bokKolumny(i, kraw), R = o.r + b; P3[3 * v] = R * c - x0; P3[3 * v + 1] = R * d - y0; P3[3 * v + 2] = i < ost ? z : z + FARTUCH.z; P2[3 * v] = s; P2[3 * v + 1] = b; P2[3 * v + 2] = kraw; }
+      const s = S[j], a = o.kat - (sektor * K + s) / o.r, c = Math.cos(a), d = Math.sin(a), z = W.z(sektor * K + s), kraw = W.szer(sektor * K + s), koniec = kraw + ZA_KRAWEDZIA, w1 = w0; w0 = ost - 1; while (w0 > 0 && BOKI[w0 - 1] >= koniec) w0--;      // `w0` — ile kolumn leży przed krawędzią
+      for (let i = 0; i < kolumn; i++, v++) { const b = i < w0 ? BOKI[i] : koniec, R = o.r + b; P3[3 * v] = R * c - x0; P3[3 * v + 1] = R * d - y0; P3[3 * v + 2] = i < ost ? z : z + FARTUCH.z; P2[3 * v] = s; P2[3 * v + 1] = b; P2[3 * v + 2] = kraw; }
       if (!j) continue; const sr = (S[j - 1] + s) / 2, nr = W.zeZnakiem(sektor + Math.floor(sr / K));
       if (o.przerwa && nr >= o.przerwa.od && nr < o.przerwa.do) continue;
-      for (let i = 0; i < kolumn - 1; i++) {
-        if (otw && i < KOLUMNY.length - 1 && W.wOtworze(otw, sr, (KOLUMNY[i] + KOLUMNY[i + 1]) / 2)) continue;
-        // na wąskim brzegu kolumny za krawędzią leżą w jednym punkcie: trójkąt bez pola nie idzie na kartę (`w1` — krawędź w poprzednim wierszu)
-        const l = v - 2 * kolumn + i, r = l + kolumn; if (i === ost - 1 || bokKolumny(i, w1) < bokKolumny(i + 1, w1)) { I[ix++] = l; I[ix++] = r; I[ix++] = l + 1; } if (i === ost - 1 || bokKolumny(i, kraw) < bokKolumny(i + 1, kraw)) { I[ix++] = r; I[ix++] = r + 1; I[ix++] = l + 1; }
+      for (let i = 0; i < ost; i++) {
+        if (otw && i < ost - 1 && W.wOtworze(otw, sr, (BOKI[i] + BOKI[i + 1]) / 2)) continue;
+        // na wąskim brzegu kolumny za krawędzią leżą w jednym punkcie: trójkąt bez pola nie idzie na kartę; ostatnie pole to fartuch
+        const l = v - 2 * kolumn + i, r = l + kolumn; if (i === ost - 1 || i < w1) { I[ix++] = l; I[ix++] = r; I[ix++] = l + 1; } if (i === ost - 1 || i < w0) { I[ix++] = r; I[ix++] = r + 1; I[ix++] = l + 1; }
       }
     }
     g.setDrawRange(0, ix); zbierzZakres(poz, 0, 3 * v); zbierzZakres(pk, 0, 3 * v); zbierzZakres(indeks, 0, ix); mesh.position.set(x0 + srodek.cx, y0 + srodek.cy, 0); mesh.updateMatrix();
