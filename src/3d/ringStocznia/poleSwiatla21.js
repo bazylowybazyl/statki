@@ -11,7 +11,7 @@
 // Materiały okrętów powstają PRZED modułem ringu, więc tekstury istnieją od importu (zastępcze 1 × 1 × 1) i `wczytajPoleRingu` podmienia
 // tylko ich wartości. Bez pliku `jest` = 0. AGENT: `ustawPoleRingu` co klatkę, z kamerą tego renderu, przed rysunkiem.
 import * as THREE from 'three/webgpu';
-import { If, clamp, dot, float, floor, int, ivec2, log2, max, mix, renderGroup, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { If, clamp, dot, float, floor, int, ivec2, log2, max, mix, pow, renderGroup, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { maybeGunzip } from '../planetGen/planetGenFiles.js';
 import { BLOKOW21, POLE21, blokPola21, sprawdzPole21 } from '../../game/ringStocznia/poleSwiatla21.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
@@ -23,7 +23,7 @@ const PRZESEL = 64;                       // przęsła w tabeli wokół oka (±6
 
 /** Strojenie. Jasność w polu jest taka jak na ekranie, więc 1 znaczy: ring oświetla okręt tak samo jak sam siebie. */
 export const POLE_RINGU = Object.freeze({
-  mocOpraw: shared(1.3),                  // lampy portu, bram i kanału
+  mocOpraw: shared(2.2),                  // lampy portu, bram i kanału; 1,3 zostawiało ciemny pancerz w doku i kanale czarny na tle jasnych ścian
   dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`)
   mocMiasta: shared(4.5),                 // miasto od spodu nocą (kanał B planu)
   odbite: shared(.075),                   // Słońce odbite od brył ringu: barwa ścian × oświetlona część otoczenia
@@ -103,8 +103,9 @@ export function poleRingu(rel, lum = float(0)) {
   If(P.miejsce.w.mul(ZRODLA.nowe).greaterThan(0), () => {
     const a = zm(rel.x.mul(P.oko.x).add(rel.y.mul(P.oko.y))), b = zm(rel.x.mul(P.oko.y).sub(rel.y.mul(P.oko.x))), q = zm(b.div(P.oko.z.add(a)));
     const wzdluz = zm(P.oko.w.mul(q).mul(q.mul(q).div(-3).add(1))), bok = zm(P.miejsce.x.add(a).add(b.mul(.5).mul(q))), z = zm(P.miejsce.y.add(rel.z));
-    // skraj siatki: ku miastu światło przejmuje plan, w kosmos i w górę lampy gasną
-    const zas = zm(smoothstep(OS_Y[0][0], OS_Y[0][0] + GRANICA.miasto, bok).mul(smoothstep(OS_Y[3][0] - GRANICA.kosmos, OS_Y[3][0], bok).oneMinus())
+    // skraj siatki: ku miastu światło przejmuje plan, w górę lampy gasną, a w kosmos świeci czoło bramy, coraz słabiej z odległością
+    const daleko = zm(max(bok.sub(OS_Y[3][0]), 0).div(GRANICA.kosmos).add(1));
+    const zas = zm(smoothstep(OS_Y[0][0], OS_Y[0][0] + GRANICA.miasto, bok).mul(smoothstep(GRANICA.koniec - 8000, GRANICA.koniec, bok).oneMinus()).div(daleko.mul(daleko))
       .mul(smoothstep(OS_Z[3][0] - GRANICA.gora, OS_Z[3][0], z).oneMinus()).mul(smoothstep(OS_Z[0][0], OS_Z[0][0] + GRANICA.dol, z)));
     If(zas.greaterThan(0), () => {
       const s = zm(P.miejsce.z.add(wzdluz.div(P.miejsce.w))), k = zm(floor(s));
@@ -133,11 +134,14 @@ export function poleRingu(rel, lum = float(0)) {
       niebo.addAssign(vec4(-.5, 0, 0, .25).mul(nadMiastem));
     });
   });
-  const suma = (n, k) => mx.mul(n.x).add(my.mul(n.y)).add(mz.mul(n.z)).mul(k).add(c);
+  // Kierunek osobno dla każdej barwy: `udzial` — jak bardzo światło idzie z jednej strony, `ku(n)` — 0…1, ile n patrzy w tę stronę.
+  const dl = zm(sqrt(mx.mul(mx).add(my.mul(my)).add(mz.mul(mz)).add(1e-12)), v3()), udzial = zm(clamp(dl.div(max(c, 1e-6)), 0, 1), v3());
+  const ku = (n) => clamp(mx.mul(n.x).add(my.mul(n.y)).add(mz.mul(n.z)).div(dl).mul(.5).add(.5), 1e-4, 1);
+  const lampy = P.mocOpraw.mul(P.dok);
   return {
     jest,
-    natezenie: (n) => { const L = zm(wOsiach(n), v3()); return max(suma(L, 2), 0).mul(P.mocOpraw).mul(P.dok).add(miasto.mul(L.z.mul(-.5).add(.5))); },
-    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); return max(suma(L, 3), 0).mul(P.mocOpraw).mul(P.dok).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
+    natezenie: (n) => { const L = zm(wOsiach(n), v3()); const k = udzial.mul(2).add(1), a = udzial.oneMinus().div(udzial.add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(L.z.mul(-.5).add(.5))); },
+    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); const k = udzial.mul(udzial).mul(7).add(1), a = udzial.oneMinus().div(udzial.mul(2).add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
     niebo: (n) => clamp(dot(niebo.yzw, wOsiach(n)).mul(2).add(niebo.x), 0, 1),
     nieboKu: (d) => clamp(dot(niebo.yzw, wOsiach(d)).mul(3).add(niebo.x), 0, 1),
     /** Słońce odbite od brył ringu i ulic miasta: `V` — cień planet w tym miejscu, `okolica` — ile otoczenia stoi w Słońcu. */

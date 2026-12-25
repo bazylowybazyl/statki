@@ -16,6 +16,7 @@ import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
+import { KASKADY } from '../../game/slonce/kaskady.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
 import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
@@ -296,7 +297,8 @@ export const modulStoczni = {
   // Cienie Słońca na mieście (`cienSlonca21.js`). Zwraca krok drugi, po wczytaniu miasta: budynki, które rzucają cień, i przełącznik F2.
   async dodajCienie(ctx) {
     const { alfaSlonca, cienSlonca21, ustawMapeSlonca } = await import('../../3d/ringStocznia/cienSlonca21.js'), o = this.uklad.droga.orbita, c = this.uklad.srodekRingu;
-    const C = this.cienie = cienSlonca21({ orbita: o, alfa: alfaSlonca(ctx.uklad.SUN, c.x + o.r * Math.cos(o.kat), c.y + o.r * Math.sin(o.kat)) });
+    // Tarcza Słońca ma stąd 6,7° promienia i cień wieżowca rozpływał się po kilkuset metrach. Miasto bierze tę samą ostrzejszą tarczę co port.
+    const C = this.cienie = cienSlonca21({ orbita: o, alfa: Math.min(KASKADY.ALFA, alfaSlonca(ctx.uklad.SUN, c.x + o.r * Math.cos(o.kat), c.y + o.r * Math.sin(o.kat))) });
     ustawMapeSlonca(C.mapa);
     return (R) => {
       const miasto = this.obraz.przesla?.miasto;

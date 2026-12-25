@@ -83,6 +83,9 @@ export const SWIATLO_KADLUBA = Object.freeze({
   walkaBlisko: shared(0.35),
   // RING (nowe): ile odbicia nieba i poświaty zostaje głęboko pod dachem, gdy pola światła tam nie ma, i sufit połysku lamp ringu
   podDachem: shared(0.12),
+  // ile z pary lamp zastępczych (żebra bramy, oprawy krawędzi kanału, reflektory stanowiska w doku) zostaje przy polu ringu: pole wie, ile światła jest dookoła,
+  // ale ma za rzadką siatkę na snop z opraw, a bez niego pancerz w doku i kanale jest płaski
+  lampyPary: shared(0.5),
   polePolysk: shared(0.6)
 });
 /** Wartości domyślne (narzędzia, test). */
@@ -331,10 +334,10 @@ function owin(model, K) {
         const F = f0.add(max(vec3(float(1.0).sub(roughness)), f0).sub(f0).mul(x2.mul(x2).mul(x)));
         rl.indirectSpecular.addAssign(min(K.pole.jasnosc(K.R).mul(F), vec3(U.polePolysk)));
       });
-      // DAWNE ŚWIATŁO, a w nowym tylko bez pliku pola: jedna para zastępczych źródeł na fragment, z przęsła, pod którym leci okręt.
-      // W samym doku przejście na oprawy żeber i suwnicy, niezależnie od pory dnia.
-      if (rl && rl.directDiffuse) If(jestPole.not().and(wZasieguKanalu(P).or(SWIATLO_DOKU[0].w.greaterThan(0.0))), () => {
-        const pole = poleKanalu(P);
+      // OPRAWY RINGU, które świecą na okręt z bliska: jedna para zastępczych źródeł na fragment, z przęsła, pod którym leci okręt.
+      // W samym doku i w bramie przejście na oprawy żeber i suwnicy, niezależnie od pory dnia. Przy wypieczonym polu ringu z częścią mocy.
+      if (rl && rl.directDiffuse) If(wZasieguKanalu(P).or(SWIATLO_DOKU[0].w.greaterThan(0.0)), () => {
+        const pole = poleKanalu(P), zPolem = select(jestPole, U.lampyPary, float(1.0));
         const udzial = smoothstep(0, .35, pole.moc).mul(kanalAktywny().select(1, 0)).toVar();
         for (let i = 0; i < SWIATLO_DOKU.length; i++) {
           const lampa = SWIATLO_DOKU[i];
@@ -342,7 +345,7 @@ function owin(model, K) {
           const r = float(max(length(d), 1.0)).toVar();
           const L = vec3(cameraViewMatrix.mul(vec4(d.div(r), 0.0)).xyz).toVar();
           const spadek = float(1.0).sub(smoothstep(650, 2320, r));
-          const moc = mix(lampa.w.mul(1.22), pole.moc, udzial);
+          const moc = mix(lampa.w.mul(1.22), pole.moc, udzial).mul(zPolem);
           const barwa = barwaOprawy(i).mul(moc).mul(spadek).toVar();
           // Szerokie źródło: miękkie przejście na pokład i ograniczony błysk na płaskiej stali.
           const przed = vec3(0.0).toVar();

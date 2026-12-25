@@ -1,7 +1,8 @@
 // OKRĘT W ŚWIETLE GRY BEZ GRY I BEZ KARTY: prawdziwe płyty modelu i prawdziwy WGSL kadłuba liczone na procesorze.
 //   node scripts/okret-podglad-swiatla.mjs [okret=supercapital-mars] [sceny=bitwa,cien,brama,kanal,noc,miasto] [stany=dawne,nowe] [szer=960] [katalog=.tmp/okret-podglad]
 // Sceny: `bitwa` — trafienia rakiet i pociski przy burcie odwróconej od Słońca, `cien` — to samo w cieniu planety z lampami okrętu, `brama`, `kanal`
-// i `noc` — okręt przy ringu Terra Novy nad Ziemią ze światłem z wypieku (`pole-swiatla-21.bin`), `miasto` — nisko nad nocnym miastem, od spodu.
+// i `noc` — okręt przy ringu Terra Novy nad Ziemią ze światłem z wypieku (`pole-swiatla-21.bin`), `kanalnoc`, `wlotnoc` (przed bramą), `dok` (uchwyty D01), `miasto` — nisko
+// nad nocnym miastem, od spodu. Opcje: `moc=2.2` (lampy ringu), `pary=0.5` (oprawy obok okrętu), `miastoMoc=4.5` — strojenie bez zmiany kodu.
 // Różnica wobec gry: bez mapy otoczenia (ciemna burta w Słońcu jest tu czarna, w grze ma odbicia nieba), bez wież, belek, dysz i efektów, a cień brył
 // ringu to cały okręt naraz (`cienRinguCpu` w jego środku). Cień własny kadłuba liczy się z tych samych trójkątów. Wypisuje średnią jasność kadłuba.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,10 +22,15 @@ import { krokSwiatel } from '../src/3d/okretySzkielet/swiatlaWlasne.js';
 import { ZRODLA } from '../src/3d/swiatloZrodel.js';
 import { ustawPlanPola, ustawPoleRingu, wczytajPoleRingu } from '../src/3d/ringStocznia/poleSwiatla21.js';
 import { cienPortu21, cienRinguCpu } from '../src/3d/ringStocznia/cienPortu21.js';
+import { POLE_RINGU } from '../src/3d/ringStocznia/poleSwiatla21.js';
+import { SWIATLO_KADLUBA, ustawSwiatloDoku } from '../src/3d/okretySzkielet/swiatloKadluba.js';
+import { ustawSwiatloKanalu } from '../src/3d/swiatloKanalu.js';
+import { stanowiskaR01, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const klucz = arg.okret ?? 'supercapital-mars', SCENY = (arg.sceny ?? 'bitwa,cien,brama,kanal,noc').split(','), STANY = (arg.stany ?? 'dawne,nowe').split(','), W = Number(arg.szer ?? 960), H = Math.round(W * 9 / 16), katalog = arg.katalog ?? '.tmp/okret-podglad';
 mkdirSync(katalog, { recursive: true });
+if (arg.moc) POLE_RINGU.mocOpraw.value = Number(arg.moc); if (arg.pary) SWIATLO_KADLUBA.lampyPary.value = Number(arg.pary); if (arg.miastoMoc) POLE_RINGU.mocMiasta.value = Number(arg.miastoMoc);
 
 // ── okręt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const t0 = performance.now(), d = wariantRzadki(await daneModelu(klucz)), A = atrapaGpu({ szer: W, wys: H }), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }), grid = new LightGrid();
@@ -33,7 +39,7 @@ const zasoby = new ZasobyPlyt({ obiekty: 2 * d.M.n, wektoryPbr: 2048, nowyWyglad
 for (let o = 0; o < d.M.n; o++) for (const k of [0, 5, 10]) okret.poza[o * POZA_FLOAT + k] = 1;
 okret.zasilanie?.ustaw({}, 1);
 const scena = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(50, W / H, 10, 60000), sun = new THREE.DirectionalLight(new THREE.Color(1, 0.88, 0.72), 1.45);
-kamera.up.set(0, 0, 1); sun.castShadow = true; scena.add(sun, sun.target, okret.grupa);
+const wRingu = new THREE.PerspectiveCamera(); kamera.up.set(0, 0, 1); sun.castShadow = true; scena.add(sun, sun.target, okret.grupa);
 const siatka = okret.siatki[0]; siatka.frustumCulled = false; for (const m of okret.grupa.children) if (m !== siatka) m.visible = false;
 let ro = null; const rysuj = renderer.backend.draw; renderer.backend.draw = function (o, i) { if (o.object === siatka) ro = o; return rysuj.call(this, o, i); };
 console.log(`${klucz}: ${siatka.geometry.index ? siatka.geometry.index.count / 3 : siatka.geometry.attributes.position.count / 3} trójkątów, wczytany w ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -119,10 +125,15 @@ const OPIS = {
   bitwa: { slonce: [0.25, 0.62, 0.74], oko: [62, 72, 0.8], swiatla: SALWA },
   cien: { slonce: [0.25, 0.62, 0.74], oko: [62, 72, 0.8], swiatla: SALWA, umbra: true },
   spokoj: { slonce: [0.25, 0.62, 0.74], oko: [62, 72, 0.8], swiatla: [] },
-  brama: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [] },
-  wlot: { ring: [0, 14500, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [] },
+  // `para` — oprawy żeber albo stanowiska obok okrętu (`src/gra/stocznia/modul.js`): [wysokość, rozstaw, moc]
+  brama: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], para: [1510, 892, 2.1] },
+  wlot: { ring: [0, 14500, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], para: [1510, 892, 2.2] },
+  start: { ring: [0, 16270, 0, 'kosmos'], oko: [28, 68, 0.85], swiatla: [], para: [1510, 892, .4] },
+  wlotnoc: { ring: [0, 16270, 0, 'kosmos'], oko: [28, 68, 0.85], swiatla: [], para: [1510, 892, .4], umbra: true },
+  dok: { dok: [6000, 0, 0], ring: true, oko: [30, 52, 0.85], swiatla: [], para: [480, 1120, 3] },
+  kanalnoc: { ring: [9500, 0, -300, 'kanal'], oko: [-30, 66, 0.85], swiatla: [], umbra: true },
   kanal: { ring: [9500, 0, 0, 'kanal'], oko: [28, 66, 0.85], swiatla: [] },
-  noc: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], umbra: true },
+  noc: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], para: [1510, 892, 2.1], umbra: true },
   miasto: { ring: [9500, -9000, 900, 'kanal'], oko: [40, 118, 0.85], swiatla: [], umbra: true },
   dzienmiasto: { ring: [9500, -9000, 900, 'kanal'], oko: [40, 118, 0.85], swiatla: [] }
 };
@@ -131,6 +142,7 @@ function ustawScene(o) {
   if (o.ring) {
     const { o: orb, c, P } = ring, luk = ring.brama + o.ring[0], a = orb.kat - luk / orb.r, r = orb.r + o.ring[1];
     Q = [c.x + r * Math.cos(a), c.y + r * Math.sin(a), o.ring[2]]; kurs = o.ring[3] === 'kosmos' ? a + Math.PI : a - Math.PI / 2;
+    if (o.dok) { const m = stanowiskaR01(ring.uk.punkty.porty.find((q) => q.id === 'R01'))[0], w = zDoku(m, o.dok[0], o.dok[1], {}); Q = [w.x, w.y, o.dok[2]]; kurs = m.kat; }
     const s = zbudowaneSlonce(Q); L = s;
     P.ustawOko({ x: Q[0], y: Q[1], z: Q[2] }, [0, 0, -1], 1000, { x: L[0], y: L[1], z: L[2] }, 1e-3, false);
   }
@@ -138,6 +150,9 @@ function ustawScene(o) {
   okret.ustawRame({ pos: [0, 0, 0], sh: [0, 0, 0], R: [ca, -sa, 0, sa, ca, 0, 0, 0, 1] });
   const [az, kat, odl] = o.oko, f = kurs + Math.PI + az * Math.PI / 180, q = kat * Math.PI / 180, D = odl * dl;
   kamera.position.set(D * Math.sin(q) * Math.cos(f), D * Math.sin(q) * Math.sin(f), D * Math.cos(q)); kamera.lookAt(0, 0, 0); kamera.updateMatrixWorld();
+  // oprawy w metrach od okrętu, a kanał liczy miejsce w ringu: osobna kamera w prawdziwym miejscu
+  if (o.para) { const [h, bok, moc] = o.para, dol = Q[2]; ustawSwiatloDoku(kamera, 0, 0, h - dol, sa * bok, -ca * bok, moc); } else ustawSwiatloDoku();
+  if (Q) { wRingu.position.set(Q[0] + kamera.position.x, Q[1] + kamera.position.y, Q[2] + kamera.position.z); wRingu.updateMatrixWorld(); ustawSwiatloKanalu(wRingu, ring.uk); } else ustawSwiatloKanalu();
   sun.position.set(...L).multiplyScalar(1000); sun.intensity = 1.45;
   C.wlaczony.value = o.umbra ? 1 : 0; C.slonce.value.set(L[0] * 1e7, L[1] * 1e7, L[2] * 1e7, 4e5); C.cialo[0].value.set(L[0] * 1e6, L[1] * 1e6, L[2] * 1e6, o.umbra ? 4e5 : 0); C.zasieg[0].value.set(1e8, 2e8);
   C.barwaSlonca.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(1.45);

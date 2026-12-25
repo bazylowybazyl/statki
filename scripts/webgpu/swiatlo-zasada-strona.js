@@ -23,6 +23,7 @@ if (!window.__zasadaHak) {
 }
 export const interfejs = (wl) => { document.body.classList.toggle('zasada', !wl); document.body.classList.toggle('bez-hud', !wl); return 1; };   // `bez-hud` chowa też hologram okrętu, który rysuje Core3D
 /** Pamięć karty zliczona hakiem narzędzia od początku strony [MB]: tekstury i bufory, które gra trzyma. */
+export const pamiecNazwy = (wzor) => { const r = new RegExp(wzor), P = window.__zasadaKarta?.nazwy ?? {}, w = {}; for (const [k, v] of Object.entries(P)) if (r.test(k) && v > 0) w[k] = +(v / 1048576).toFixed(1); return w; };
 export const pamiec = () => { const P = window.__zasadaKarta; return P ? { tekstury: Math.round(P.T / 1048576), bufory: Math.round(P.B / 1048576), razem: Math.round((P.T + P.B) / 1048576) } : null; };
 
 // ------------------------------------------------------------------------------------------------ zegar
@@ -33,6 +34,26 @@ export async function stoj(wl) {
 }
 /** Zegar efektów naprzód o `ms` małymi krokami, fizyka dalej stoi: wybuch dochodzi zawsze do tego samego wieku. */
 export async function krokZegara(ms) { const n = Math.max(1, Math.round(ms / 8)); for (let i = 0; i < n; i++) { C.fxNowMs += ms / n; await klatka(); } return C.fxNowMs; }
+
+/** Snopy i błyski nawigacyjne mają własną gałąź i ocenę: w porównaniu światła nie świecą w żadnym stanie. */
+export const bezSnopow = () => { H.reflektory?.ustaw?.(false); return 1; };
+/**
+ * Przelot kanałem z prędkością `v` [m/s] przez `ms`: czas karty każdej klatki, odstępy klatek, potoki. Mapy cienia liczą się wtedy porcjami.
+ * Start zawsze z tego samego miejsca, więc dwa stany widzą ten sam odcinek ringu.
+ */
+export async function przelot(v, ms) {
+  const p = H.stocznia.stan().punkty.podejscia.KANAL, c = Math.cos(p.kurs), s = Math.sin(p.kurs), t = [], dt = [], b0 = licznik.potoki;
+  if (kam.ring) { kam.ring.podglad = false; kam.ring.start = null; }
+  await F.ustawGracza(p.x - u.X, p.y - u.Y, p.z ?? 0, p.kurs, v * c, v * s, 0); H.kamera({ tryb: 'zablokowana', zoom: innerHeight / 4800 });
+  await czekaj(2500);
+  const g0 = gracz().p.slice(), t0 = performance.now(); let q = t0, n = C.gpuFrameSamples;
+  while (performance.now() - t0 < ms) { await klatka(); const w = performance.now(); dt.push(w - q); q = w; if (C.gpuFrameSamples !== n) { n = C.gpuFrameSamples; t.push(C.gpuFrameMs + C.gpuComputeMs); } }
+  const g1 = gracz().p, droga = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]);
+  await F.ustawGracza(g1[0], g1[1], g1[2], gracz().kurs); await klatki(4);
+  return { predkosc: Math.round(droga / (performance.now() - t0) * 1000), karta: { mediana: kw(t, .5), p95: kw(t, .95), p99: kw(t, .99), najw: kw(t, 1), probek: t.length }, klatkaMs: { mediana: kw(dt, .5), p99: kw(dt, .99) }, potoki: licznik.potoki - b0 };
+}
+/** Okręt i kamera dalej o `m` metrów w kierunku dziobu, świat stoi: klatki filmu krok po kroku. */
+export async function przesunOkret(m) { const g = gracz(); await F.ustawGracza(g.p[0] + m * Math.cos(g.kurs), g.p[1] + m * Math.sin(g.kurs), g.p[2], g.kurs); const o = okr3d.obrazGracza(); o.zapisz(); o.zapisz(); await klatki(6); return gracz().p; }
 
 // ------------------------------------------------------------------------------------------------ miejsca
 export const gracz = () => { const r = okr3d.obrazGracza().rama, o = fiz.gracz.d.obrys; return { p: [...r.pos], R: [...r.R], kurs: Math.atan2(r.R[3], r.R[0]), dl: o.x1 - o.x0, szer: o.y1 - o.y0, model: fiz.gracz.d.klucz }; };

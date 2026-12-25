@@ -3,7 +3,8 @@
 //   node scripts/webgpu/swiatlo-zasada.mjs [--sceny START,BRAMA,…] [--okret supercapital-mars] [--wrog supercapital-tn] [--rozm 2560x1440]
 //     [--przelacznik id] [--stany dawne,nowe] [--rund 8] [--out .tmp/zasada/przed] [--limit 1500] [--sesja plik] [--query a=b&c=d]
 // SCENY: START (domyślny start gry), BRAMA (między terminalami), KANAL, MIASTO (CENTRUM w dzień), WLOTNOC i NOC (brama i kanał w cieniu Ziemi),
-// MIASTONOC (CENTRUM), BITWA-RING (nisko nad nocnym miastem), BITWA-SLONCE (pusty kosmos), BITWA-CIEN (za Ziemią), DOK (uchwyty D01).
+// MIASTONOC (CENTRUM), BITWA-RING (nisko nad nocnym miastem), BITWA-SLONCE (pusty kosmos), BITWA-CIEN (za Ziemią), DOK (uchwyty D01),
+// LOT (kanał, 500 m/s: czas karty z liczeniem map cienia, potoki i film krok po kroku). `--kadr gra` albo `--kadr kadlub` — tylko ten kadr sceny ringu.
 // KADRY: `gra` — zwykła kamera, `kadlub` — kadłub na ok. 1/4 ekranu, `miasto` — ujęcie podejścia. W bitwie jest trafienie w
 // ciemną burtę i wybuch 330 m od niej, a `kadlub-bez` to ta sama chwila ze zgaszonym światłem tych wybuchów. Zegar gry i efektów stoi na czas zrzutów.
 // LICZBY: luminancja liniowa obrazu po tonowaniu (0–1). `ciemne` — udział pikseli poniżej .02 (39 / 255), `jasne` — powyżej .8 (231 / 255).
@@ -15,7 +16,7 @@ import { join } from 'node:path';
 import { readPng } from './png.mjs';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
-const SCENY = ['START', 'BRAMA', 'KANAL', 'MIASTO', 'WLOTNOC', 'NOC', 'MIASTONOC', 'BITWA-RING', 'BITWA-SLONCE', 'BITWA-CIEN', 'DOK'];
+const SCENY = ['START', 'BRAMA', 'KANAL', 'MIASTO', 'WLOTNOC', 'NOC', 'MIASTONOC', 'BITWA-RING', 'BITWA-SLONCE', 'BITWA-CIEN', 'LOT', 'DOK'];
 /** Łuk [m] od R01: dzienne miasto z tym samym planem co nocne CENTRUM (`ogrodNoca + 7310` w `ukladStoczni.js`). */
 const MIASTO_DZIEN = 31910;
 /** Puste miejsce kosmosu [m, scena], najdalej od wszystkich ciał: najbliższa jest Wenus, 12 jej promieni dalej. */
@@ -24,15 +25,15 @@ const PUSTKA = [-80e6, -25e6];
 /** Hak strony przed startem gry: ile pamięci karty trzymają żywe tekstury i bufory. */
 function hakPamieci() {
   if (!self.GPUDevice || self.__zasadaKarta) return;
-  const P = self.__zasadaKarta = { T: 0, B: 0 }, D = GPUDevice.prototype, ile = new WeakMap();
+  const P = self.__zasadaKarta = { T: 0, B: 0, nazwy: {} }, D = GPUDevice.prototype, ile = new WeakMap();
   const TX = { r8: 1, rg8: 2, r16: 2, rg16: 4, r32: 4, rg32: 8, rgba16: 8, rgba32: 16, depth16unorm: 2, stencil8: 1, 'depth32float-stencil8': 8, 'depth24plus-stencil8': 8 };
   const bajty = (t) => {
     const f = t.format, bc = /^bc(\d)/.exec(f), tk = bc ? (bc[1] === '1' || bc[1] === '4' ? 8 : 16) : TX[f] ?? TX[/^(rgba|rg|r)\d+(?=[a-z])/.exec(f)?.[0]] ?? 4; let s = 0;
     for (let m = 0; m < t.mipLevelCount; m++) { let w = Math.max(1, t.width >> m), h = Math.max(1, t.height >> m); if (bc) { w = Math.ceil(w / 4); h = Math.ceil(h / 4); } s += w * h * tk * (t.dimension === '3d' ? Math.max(1, t.depthOrArrayLayers >> m) : t.depthOrArrayLayers); }
     return s * t.sampleCount;
   };
-  const zdejmij = (r) => { if (r.n) { P[r.k] -= r.n; r.n = 0; } }, poGc = new FinalizationRegistry(zdejmij);
-  const dodaj = (o, k, n) => { const r = { k, n }; ile.set(o, r); poGc.register(o, r); P[k] += n; return o; };
+  const zdejmij = (r) => { if (r.n) { P[r.k] -= r.n; P.nazwy[r.l] -= r.n; r.n = 0; } }, poGc = new FinalizationRegistry(zdejmij);
+  const dodaj = (o, k, n) => { const r = { k, n, l: k + ' ' + (o.label || '?') }; P.nazwy[r.l] = (P.nazwy[r.l] ?? 0) + n; ile.set(o, r); poGc.register(o, r); P[k] += n; return o; };
   const ct = D.createTexture, cb = D.createBuffer;
   D.createTexture = function (d) { const t = ct.call(this, d); return dodaj(t, 'T', bajty(t)); };
   D.createBuffer = function (d) { return dodaj(cb.call(this, d), 'B', d.size); };
@@ -72,7 +73,7 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
   // powtórka części scen do tego samego katalogu: reszta raportu zostaje
   if (args.powtorka && existsSync(join(out, 'raport.json'))) raport.sceny = JSON.parse(readFileSync(join(out, 'raport.json'), 'utf8')).sceny;
   const zle = (t) => { raport.uwagi.push(t); console.log('!! ' + t); kod = 1; };
-  await S('interfejs(false)');
+  await S('interfejs(false)'); await S('bezSnopow()');
   const P = raport.przelacznik = await S(`przelacznik(${JSON.stringify(args.przelacznik || null)})`), stany = P ? String(args.stany || 'dawne,nowe').split(',') : ['dzis'], id = JSON.stringify(P?.id ?? null);
   if (args.przelacznik && !P) zle('nie ma przełącznika ' + args.przelacznik);
   console.log('stany:', stany.join(', '), P ? `(${P.id})` : '(gra nie ma jeszcze przełącznika)'); raport.scena = await S('spisSceny()');
@@ -100,7 +101,8 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
   /** Okręt w miejscu ringu: zwykła kamera i kadłub na ćwiartce ekranu. */
   async function wRingu(scena, { st = 28, kat = 68, bezKadruGry = false } = {}) {
     zapisz(scena, 'slonce', await S('slonce()'));
-    if (!bezKadruGry) { const o = await S('kadrGry()'); await S('stoj(true)'); await kadr(scena, 'gra', o, { karta: true }); await S('stoj(false)'); }
+    if (!bezKadruGry && args.kadr !== 'kadlub') { const o = await S('kadrGry()'); await S('stoj(true)'); await kadr(scena, 'gra', o, { karta: true }); await S('stoj(false)'); }
+    if (args.kadr === 'gra') return;
     await S('stoj(true)');
     const [x, y] = odDziobu(await S('gracz()'), st);
     await kadr(scena, 'kadlub', await S(`kadrKadluba(${x}, ${y}, ${kat})`), { karta: true }); await S('stoj(false)');
@@ -135,7 +137,13 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
     'BITWA-RING': async () => { const q = await js(`(() => { const s = window.__gra.stocznia.stan(), A = s.punkty.podejscia.CENTRUM; return { x: A.x, y: A.y, kurs: A.kurs }; })()`); await bitwa('BITWA-RING', { ...q, z: 300, ring: true }); },
     'BITWA-SLONCE': async () => { const [x, y] = PUSTKA; await bitwa('BITWA-SLONCE', { x, y, z: 0, kurs: Math.atan2(-y, -x) - Math.PI / 2 }); },
     'BITWA-CIEN': async () => { const E = await S("kula('earth')"), l = Math.hypot(E.x, E.y), e = [E.x / l, E.y / l]; await bitwa('BITWA-CIEN', { x: E.x + e[0] * 2.2 * E.R, y: E.y + e[1] * 2.2 * E.R, z: 0, kurs: Math.atan2(-e[1], -e[0]) - Math.PI / 2 }); },
-    DOK: async () => { const d = await S('dokuj()', 160000); zapisz('DOK', 'dok', d); console.log('dok', JSON.stringify(d)); if (d.faza !== 'stoi') zle('DOK: okręt nie stanął w uchwytach'); await wRingu('DOK', { st: 30, kat: 52 }); }
+    DOK: async () => { const d = await S('dokuj()', 160000); zapisz('DOK', 'dok', d); console.log('dok', JSON.stringify(d)); if (d.faza !== 'stoi') zle('DOK: okręt nie stanął w uchwytach'); await wRingu('DOK', { st: 30, kat: 52 }); },
+    LOT: async () => {
+      for (const s of [...stany, ...stany]) { await S(`stan(${id}, '${s}')`); const w = await S('przelot(500, 6000)'); ((raport.sceny.LOT ??= {})[s] ??= []).push(w); console.log('LOT', s, JSON.stringify(w)); }
+      await S(`stan(${id}, '${stany.at(-1)}')`); await S('stoj(true)');
+      for (let k = 0; k < 4; k++) { await zdjecie(`LOT-krok${k}`); await S('przesunOkret(4)'); }
+      await S('stoj(false)');
+    }
   };
   for (const s of wybrane) {
     const t0 = Date.now();
@@ -144,6 +152,7 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
     console.log(`— ${s} ${((Date.now() - t0) / 1000).toFixed(0)} s, pamięć karty ${JSON.stringify(k.pamiec)}, potoki ${k.sync} / ${k.licznik.potoki}`);
     writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
   }
+  raport.pamiecCieni = await S("pamiecNazwy('ringCien|pole ringu')"); console.log('pamięć nowego światła [MB]', JSON.stringify(raport.pamiecCieni));
   await S('interfejs(true)');
   const k = raport.koniec = await S('koniec()'); raport.logi = [...new Set(logi.errors().filter((l) => !/favicon/.test(l)))].slice(0, 20); czysteLogi();
   if (k.licznik.potoki) zle(`potoki w klatce: ${k.licznik.potoki} ${JSON.stringify(k.licznik.nazwy).slice(0, 400)}`);

@@ -10,7 +10,7 @@ import { scenaKadluba } from './helpers/pikselKadluba.mjs';
 import { pozycjaWzglOka, cienCialUniforms } from '../src/3d/slonce/cienCial.js';
 import { POLE_RINGU, poleRingu, ustawPlanPola, ustawPoleRingu, wczytajPoleRingu } from '../src/3d/ringStocznia/poleSwiatla21.js';
 import { ZRODLA } from '../src/3d/swiatloZrodel.js';
-import { BLOKOW21, POLE21, PUNKTOW21, blokPola21, metryY, metryZ, natezeniePola21, nieboPola21, numerY, numerZ, probkaPola21, sprawdzPole21, sumaModelu21, wzorceBlokow21 } from '../src/game/ringStocznia/poleSwiatla21.js';
+import { BLOKOW21, POLE21, PUNKTOW21, blokPola21, jasnoscPola21, metryY, metryZ, natezeniePola21, nieboPola21, numerY, numerZ, probkaPola21, sprawdzPole21, sumaModelu21, wzorceBlokow21 } from '../src/game/ringStocznia/poleSwiatla21.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { poleBramy21 } from '../src/game/ringStocznia/bramy21.js';
 import { PLAN_TN, rozwiniecie21 } from '../src/game/ringStocznia/dzielnice21.js';
@@ -78,7 +78,7 @@ test('karta czyta to samo co procesor: natężenie, odbicie i niebo w bramie, ka
     ustawPoleRingu(x - dx, y - dy, z - dz, o, u);
     const wzdluz = n[0] * Math.sin(a) - n[1] * Math.cos(a), nazew = n[0] * Math.cos(a) + n[1] * Math.sin(a), l = Math.hypot(...n), w = [wzdluz / l, nazew / l, n[2] / l];
     pole(przeslo, bok, z);
-    const cpu = natezeniePola21(p, ...w), gpu = nat([dx, dy, dz], n), odb = [0, 1, 2].map((k) => Math.max(0, p[k] + 3 * (p[3 + k] * w[0] + p[6 + k] * w[1] + p[9 + k] * w[2]))), gpuOdb = jas([dx, dy, dz], n), [q, , jest] = nieb([dx, dy, dz], n);
+    const cpu = natezeniePola21(p, ...w), gpu = nat([dx, dy, dz], n), odb = jasnoscPola21(p, ...w), gpuOdb = jas([dx, dy, dz], n), [q, , jest] = nieb([dx, dy, dz], n);
     for (let k = 0; k < 3; k++) bladMax = Math.max(bladMax, Math.abs(gpu[k] - moc * cpu[k]), Math.abs(gpuOdb[k] - moc * odb[k]));
     assert.ok(Math.abs(q - nieboPola21(p, ...w)) < 0.01, `niebo ${q} / ${nieboPola21(p, ...w)}`); assert.ok(jest > 0.99);
   }

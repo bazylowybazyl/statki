@@ -6,8 +6,10 @@
 //
 // PUNKT = średnia jasność z całej kuli `c` (rgb), jej kierunek `m` = średnia(jasność · kierunek) osobno dla każdej barwy
 // i udział otwartego nieba `v` z kierunkiem `w`. Osie: x wzdłuż ringu (rosnący łuk), y na zewnątrz (bok od osi kanału), z w górę.
-//   natężenie dla normalnej n [jasność, czyli natężenie / π] = max(0, c + 2 · m·n)
-//   jasność w kierunku d                                    = max(0, c + 3 · m·d)
+//   r = |m| / c (0 — zewsząd tak samo, 1 — z jednej strony), q = (1 + cos kąta do m) / 2, osobno dla każdej barwy
+//   natężenie dla normalnej n [jasność, czyli natężenie / π] = c · (a + (1 − a)(k + 1) · q^k),  k = 1 + 2r,  a = (1 − r) / (1 + r)
+//   jasność w kierunku d                                    = to samo z k = 1 + 7r², a = (1 − r) / (1 + 2r)
+//   Zwykła suma c + 2 · m·n świeciła też z tyłu lampy i ucinała się na zerze: kadłub w bramie wychodził płaski.
 //   niebo nad powierzchnią n                                = v + 2 · w·n          (0…1)
 //
 // BLOK = jedno przęsło (1892 m). Porty, hala C i przęsła między nimi mają własne bloki, bramy wspólny komplet trzech, reszta
@@ -21,7 +23,9 @@ const OS_Y = [[-3200, 0], [-1400, 8], [1400, 24], [16400, 82]], OS_Z = [[-2700, 
 export const POLE21 = Object.freeze({
   NX: 7, NY: OS_Y[3][1] + 1, NZ: OS_Z[3][1] + 1, OS_Y: Object.freeze(OS_Y), OS_Z: Object.freeze(OS_Z),
   ZAKRES: 4,              // największa średnia jasność punktu, zapis pierwiastkiem w 8 bitach
-  GRANICA: Object.freeze({ miasto: 700, kosmos: 1200, gora: 900, dol: 500 }),   // [m] na skraju siatki światło lamp gaśnie, niebo się otwiera
+  // [m] na skraju siatki światło lamp gaśnie, niebo się otwiera. Ku kosmosowi ostatni punkt świeci dalej, przygasając z kwadratem odległości: `kosmos` — po tylu
+  // metrach za skrajem zostaje ćwierć, `koniec` — bok, od którego nie ma nic. Okręt przed bramą dostaje tak światło jej czoła.
+  GRANICA: Object.freeze({ miasto: 700, kosmos: 2200, koniec: 34000, gora: 900, dol: 500 }),
   MAGIA: 0x4c4f5021, WERSJA: 2, NAGLOWEK: 32
 });
 // Przęsła z własnym blokiem [od, do): H02 z hutą przy bramie G0001, R01 z tunelem aż po M03, hala C, port P04.
@@ -102,7 +106,8 @@ const _s = new Float64Array(16);
 /** Ile zostaje ze światła lamp na skraju siatki (1 w środku). */
 export function zasiegPola21(bok, z) {
   const G = POLE21.GRANICA, g = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-  return g((bok - OS_Y[0][0]) / G.miasto) * g((OS_Y[3][0] - bok) / G.kosmos) * g((OS_Z[3][0] - z) / G.gora) * g((z - OS_Z[0][0]) / G.dol);
+  const daleko = 1 + Math.max(0, bok - OS_Y[3][0]) / G.kosmos;
+  return g((bok - OS_Y[0][0]) / G.miasto) * g((G.koniec - bok) / 8000) / (daleko * daleko) * g((OS_Z[3][0] - z) / G.gora) * g((z - OS_Z[0][0]) / G.dol);
 }
 /**
  * Lustro karty: punkt na ringu (`przeslo` — łuk / krok z ułamkiem, bok, z) → `out` jak w `zapiszPunkt21` (16 liczb), z lampami
@@ -129,9 +134,16 @@ export function probkaPola21(dane, o, przeslo, bok, z, out) {
   for (let a = 0; a < 3; a++) out[13 + a] = (_s[4 * (a + 1) + 3] - .5) * .5 * zas;
   return true;
 }
-/** Natężenie / π dla normalnej (nx, ny, nz w osiach pola) z próbki `p` → `rgb`. */
-export function natezeniePola21(p, nx, ny, nz, rgb = [0, 0, 0]) {
-  for (let k = 0; k < 3; k++) rgb[k] = Math.max(0, p[k] + 2 * (p[3 + k] * nx + p[6 + k] * ny + p[9 + k] * nz));
+function zJednejStrony(p, nx, ny, nz, rgb, odbicie) {
+  for (let i = 0; i < 3; i++) {
+    const c = p[i], x = p[3 + i], y = p[6 + i], z = p[9 + i], dl = Math.sqrt(x * x + y * y + z * z + 1e-12), r = Math.min(1, dl / Math.max(c, 1e-6));
+    const q = Math.min(1, Math.max(1e-4, (x * nx + y * ny + z * nz) / dl * .5 + .5)), k = 1 + (odbicie ? 7 * r * r : 2 * r), a = (1 - r) / (1 + (odbicie ? 2 : 1) * r);
+    rgb[i] = c * (a + (1 - a) * (k + 1) * Math.pow(q, k));
+  }
   return rgb;
 }
+/** Natężenie / π dla normalnej (nx, ny, nz w osiach pola) z próbki `p` → `rgb`. */
+export const natezeniePola21 = (p, nx, ny, nz, rgb = [0, 0, 0]) => zJednejStrony(p, nx, ny, nz, rgb, false);
+/** Jasność widziana w kierunku (dx, dy, dz) → `rgb`. */
+export const jasnoscPola21 = (p, dx, dy, dz, rgb = [0, 0, 0]) => zJednejStrony(p, dx, dy, dz, rgb, true);
 export const nieboPola21 = (p, nx, ny, nz) => Math.min(1, Math.max(0, p[12] + 2 * (p[13] * nx + p[14] * ny + p[15] * nz)));
