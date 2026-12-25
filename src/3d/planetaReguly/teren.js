@@ -12,7 +12,7 @@ import { BIAS, RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
 const TAU = Math.PI * 2, W = 2048 * RAZY, H = 1024 * RAZY;
 
 export function teren(T, D) {
-  const { If, abs, atan, clamp, cos, dot, float, floor, fract, length, log2, max, min, mix, sin, smoothstep, sqrt, vec2, vec3, vec4 } = T, R = D.R;
+  const { If, abs, atan, clamp, cos, dot, float, floor, fract, length, log2, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R;
   const odbij = (a, i) => { const os = vec3(...OSIE[i]); return a.sub(os.mul(dot(a, os).mul(2))); };
   /** Udział skali `l` [m] przy pikselu gruntu `piksel` [m]: gaśnie, zanim zejdzie do dwóch pikseli. */
   const wchodzi = (l, piksel) => (typeof l === 'number' ? smoothstep(l * 0.16, l * 0.5, piksel) : smoothstep(l.mul(0.16), l.mul(0.5), piksel)).oneMinus();
@@ -48,10 +48,17 @@ export function teren(T, D) {
     return wynik;
   }
 
+  /** `f(i, j)` dla dziewięciu komórek wokół punktu. Pętla na karcie, nie dziewięć kopii kodu: shader kompiluje się wtedy krócej. */
+  function sasiedzi(f) {
+    if (D.bezPetli) { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) f(float(i), float(j)); return; }
+    T.Loop(9, ({ i }) => { const nr = float(i).toVar(), j = floor(nr.div(3).add(0.01)).toVar(); f(nr.sub(j.mul(3)).sub(1).toVar(), j.sub(1).toVar()); });
+  }
+
   // Cztery naroża czworościanu wokół punktu `q`: te same co w `stok` / `rzezbaStoku`. `f(r, los)` — wektor od naroża (w połówkach `q`) i losowe 0…1.
   function naroza(q, f) {
     const s = q.mul(0.5).add(dot(q, vec3(1 / 6))).toVar(), c = floor(s).toVar(), u = s.sub(c).toVar(), r = u.sub(dot(u, vec3(1 / 6))).toVar();
-    const g = vec3(u.x.lessThan(u.y).select(0, 1), u.y.lessThan(u.z).select(0, 1), u.z.greaterThan(u.x).select(1, 0)).toVar();
+    // `step` zamiast `select`: three robi z `select` gałąź if, a takich miejsc jest w shaderze gruntu ponad sto.
+    const g = vec3(step(u.yz, u.xy), step(u.z, u.x).oneMinus()).toVar();
     const h = vec3(1).sub(g.zxy).toVar(), i = min(g, h).toVar(), j = max(g, h).toVar();
     f(r, D.losowe(c)); f(r.sub(i).add(1 / 6).toVar(), D.losowe(c.add(i))); f(r.sub(j).add(1 / 3).toVar(), D.losowe(c.add(j))); f(r.sub(0.5).toVar(), D.losowe(c.add(1)));
   }
@@ -88,5 +95,5 @@ export function teren(T, D) {
     return vec4(n.xyz.mul(znak.mul(-6.2)).mul(T.step(0.0001, g)).mul(g.mul(0.6).add(0.4)), g.mul(g.mul(0.6).add(0.4)).mul(2).sub(0.75)).toVar();
   }
 
-  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, sasiedzi, wchodzi, odbij, SKALE };
 }

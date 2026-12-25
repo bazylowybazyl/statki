@@ -8,7 +8,7 @@ export const SIATKA_SPLYWU = { w: 4096, h: 2048 };
 
 
 export function formy(T, D, t) {
-  const { If, abs, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R, { wchodzi, odbij, naroza } = t;
+  const { If, abs, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R, { wchodzi, odbij, naroza, sasiedzi } = t;
   const odw = x => x.oneMinus(), naStyczna = (m, v) => vec2(dot(v, m.E), dot(v, m.N));
 
   /**
@@ -21,11 +21,12 @@ export function formy(T, D, t) {
     const { w, h } = SIATKA_SPLYWU, krok = Math.PI * R / h, miara = vec2(m.cosLat, 1).toVar();
     const q = m.uv.mul(vec2(w, h)).add(wygiecie.div(vec2(m.cosLat.mul(krok), krok))).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const wezel = k => { const l = D.losowe(vec3(k.x, k.y, 7.0)); return l.xy.sub(0.5).mul(0.62).add(0.5); };
-    const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), pole = {};
+    const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar();
     const prog = smoothstep(200, 9000, piksel).mul(13).add(7).toVar();                  // drobne ścieki tylko z bliska
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    sasiedzi((i, j) => {
       const k = c.add(vec2(i, j)).toVar(), dane = D.splyw(k.x, k.y).toVar(), ile = floor(dane.x.div(8)).toVar(), kier = dane.x.sub(ile.mul(8)).toVar();
-      pole[`${i},${j}`] = dane.y;
+      // Pole panwi mieszamy między środkami komórek.
+      panew.addAssign(dane.y.mul(max(abs(i.sub(f.x).add(0.5)).oneMinus(), 0)).mul(max(abs(j.sub(f.y).add(0.5)).oneMinus(), 0)));
       If(ile.greaterThan(prog), () => {
         const sasiad = d8 => { const kat = d8.mul(Math.PI / 4), o = floor(clamp(vec2(cos(kat), sin(kat)).mul(1.5), -1, 1).mul(0.99).add(0.5)).toVar(); return wezel(k.add(o)).add(vec2(i, j)).add(o).sub(f).mul(miara).toVar(); };
         // Łuk od środka drogi z góry rzeki, przez węzeł, do środka drogi do odbiorcy. Dopływ dochodzi jeszcze do samego nurtu.
@@ -45,11 +46,8 @@ export function formy(T, D, t) {
         const skarpa = smoothstep(widac.mul(0.7), widac, d).mul(odw(smoothstep(widac.mul(1.1), widac.mul(1.9), d))).mul(sila);
         brzeg.subAssign(doOsi.div(max(d, 1)).mul(skarpa.mul(min(pol.div(widac), 1))));
       });
-    }
-    // Pole panwi mieszamy między środkami komórek.
-    const s = f.sub(0.5).toVar(), z = step(0, s), g = abs(s).toVar(), wez = (i, j) => pole[`${i},${j}`];
-    const rogX = (j) => mix(wez(0, j), mix(wez(-1, j), wez(1, j), z.x), g.x), wart = mix(rogX(0), mix(rogX(-1), rogX(1), z.y), g.y);
-    return { koryto, pas, przeplyw, brzeg, bok, panew: wart.sub(64).mul(2).toVar() };
+    });
+    return { koryto, pas, przeplyw, brzeg, bok, panew: panew.sub(64).mul(2).toVar() };
   }
 
   /** Uskoki: proste progi o ostrej krawędzi, łagodnym grzbiecie i skończonej długości. `l` [m] odstęp, `wys` [m] wysokość progu, `ile` 0…1 udział. */
@@ -97,10 +95,10 @@ export function formy(T, D, t) {
   function spekania(m, l, piksel, ziarno = 3) {
     const o = abs(m.P).toVar(), rzut = o.y.greaterThan(max(o.x, o.z)).select(m.P.xz, o.x.greaterThan(o.z).select(m.P.yz, m.P.xy)), q = rzut.div(l).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const b1 = float(9).toVar(), b2 = float(9).toVar(), los1 = float(0).toVar();
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    sasiedzi((i, j) => {
       const s = D.losowe(vec3(c.x.add(i), c.y.add(j), ziarno)).toVar(), d = vec2(i, j).add(s.xy.mul(0.8).add(0.1)).sub(f).toVar(), dd = dot(d, d).toVar();
       If(dd.lessThan(b1), () => { b2.assign(b1); b1.assign(dd); los1.assign(s.z); }).Else(() => { b2.assign(min(b2, dd)); });
-    }
+    });
     const brzeg = sqrt(b2).sub(sqrt(b1)).toVar(), szer = max(piksel.mul(1.1 / l), 0.05), jest = wchodzi(l, piksel);
     return { szczelina: odw(smoothstep(szer.mul(0.4), szer.mul(1.5), brzeg)).mul(min(float(0.09).div(szer), 1)).mul(jest), plyta: mix(0.5, los1, jest) };
   }

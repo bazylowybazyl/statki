@@ -1,0 +1,67 @@
+---
+paths:
+  - "src/3d/planetaReguly/**"
+  - "src/3d/ziemiaLot/regulyZiemi.js"
+  - "src/3d/ziemiaLot/przemysl.js"
+  - "src/3d/ziemiaLot/zestawZiemi.js"
+  - "src/3d/ziemiaLot/daneZiemi*.js"
+  - "src/data/ziemiaPrzemysl.js"
+  - "scripts/planety/reguly-podglad.mjs"
+  - "scripts/planety/reguly/**"
+  - "scripts/planety/ziemia-splyw.mjs"
+  - "scripts/planety/ziemia-rzezba.py"
+  - "scripts/webgpu/ziemia-bez-map.mjs"
+  - "tests/ziemiaReguly.test.mjs"
+---
+
+# Planety z reguł zamiast map
+
+> Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Ziemia w skali lotu: `ziemia-proba`, silnik gruntu: `planeta-seamless`,
+> pułapki TSL: `webgpu-tsl`. Pomiary i historia: `docs/nowa-gra/ZIEMIA-bez-map-2026-12-25.md`.
+
+## Decyzja użytkownika (2026-12-25)
+
+- „chcialem pozbyc sie map - tak jak planeta 21 nie miala map - tak miec w grze. mapy na tak duzych planteach zle wygladaja i z ringa widze pikseloze”.
+  Barwa, połysk, rzeźba w świetle, chmury i światła nocy powstają z reguł na każdej odległości, od małej tarczy po grunt pod okrętem.
+- Barwa z obrazka naciągniętego na kulę jest porażką z definicji: także z mniejszego, skompresowanego, wyostrzonego albo pociętego na kafle. Wolno wczytywać LICZBY
+  (wysokości, spływ, położenia miast i kopalń, krótka tabela krain), a generator może wypiekać własne tekstury na karcie.
+- Pierwsza jest Ziemia. Innej planety nie przerabiaj przy okazji: jej obraz ma zostać bajt w bajt (`wgsl-planety.mjs --wzor`).
+
+## Jak działa
+
+- ZESTAW planety to `grunt(dir, piksel)` i `noc(wynik)`: punkt kuli i metry gruntu na piksel ekranu → barwa, woda, nachylenie, wysokość, światła. Ten sam zestaw bierze kula
+  (`globZRegul.js`, hak `surface` globu gry) i teren silnika pod okrętem (`gruntZOrbity.js`, hak `u.zOrbity`), więc przy zejściu nic się nie podmienia, tylko przybywa skal.
+- O szczególe decyduje WYŁĄCZNIE `piksel` (`wchodzi(l, piksel)`), nigdy wysokość kamery. Forma węższa od piksela blednie do swojej średniej, a nie znika i nie migocze.
+- Reguły są napisane raz, jako fabryki `(T, D) => …`. `T` to `three/tsl` na karcie albo `tslCpu.mjs` w Node, `D` to dane. Brak działania w wykonawcy dopisz tam, nie obchodź go w regułach.
+- WARSTWY: `teren.js` (pomiar, szum, granie, żleby), `formy.js` (koryta, panwie, uskoki, stożki, wydmy, spękania), potem plik planety z paletą, krainami i przemysłem.
+- FORMY MUSZĄ MIEĆ NAZWĘ, krawędź i własne nachylenie. Sam szum na płaskim gruncie wygląda jak marmur. Żleby i granie tylko na prawdziwym stoku: na równinie kierunek stoku
+  jest przypadkowy i wychodzą gwiazdki albo „odciski palców”. Szum niech tylko wygina ich brzegi.
+- Klasa gruntu (ląd, dno, woda) bierze się z samego pomiaru. Drobny szum dodany do wysokości przy progu robi wyspy i koraliki, których z daleka nie ma.
+- Rzeki, drogi i miasta to te same linie z orbity i z gruntu, bo idą z danych, nie z szumu.
+- Kula z drogim gruntem rysuje się PO świecie (`Core3D.rysujPoSwiecie`), więc nie płaci za piksele za ringiem i okrętami. W skoku i przy zejściu wraca do passa planet.
+- Jedna tekstura rzeźby służy kuli i terenowi (`p.rzezba.wspolna`, `p.rzezba.tekstura`).
+
+## Co musi podać następna planeta
+
+1. Drobny pomiar wysokości 8192 × 4096 w formacie `rzezbaPomiaru.js` (Mars już go ma; wzór skryptu: `scripts/planety/ziemia-rzezba.py`).
+2. Siatkę cech co najmniej 2048 × 1024: szorstkość, lód, to, co ma być widać (na Ziemi także głębokość mórz).
+3. Spływ, jeśli były rzeki: `scripts/planety/ziemia-splyw.mjs` liczy go z pomiaru (kierunek D8, przepływ, panwie bez odpływu).
+4. Krótką tabelę krain (`PROWINCJE`: miejsce, promień, udział puszczy, pustyni, laterytu) i tabelę obiektów (miasta, kopalnie, rurociągi).
+5. Paletę w sRGB i kolejność nakładania: podłoże → pokrywa → formy → śnieg i lód → przemysł → woda.
+6. Zestaw na kartę jak `zestawZiemi.js`: puste tekstury przy budowie shadera, dane z workera przez `wczytaj`, potem wpis w `ZESTAWY` (`globZRegul.js`) i w `PLANET_MAPS` z polem `reguly`.
+7. Profil terenu: amplitudy szumu bez skal, które ma pomiar, i pogoda silnika bez `chmuryGlobu`.
+
+## Pułapki
+
+- WGSL odrzuca `smoothstep` z krawędziami malejącymi. Wykonawca w Node rzuca wtedy wyjątek, więc najpierw uruchom podgląd.
+- `select` z liczb 0 i 1 three zamienia na gałąź `if`. W szumie użyj `step`: sto takich gałęzi wydłuża kompilację.
+- Kod powtarzany dla sąsiednich komórek idzie przez `sasiedzi` (pętla), a nie przez kopie w JS.
+- Tekstura bez filtra i czytana przez `textureLoad` nie zajmuje próbnika. Karta ma ich 16 na etap, a grunt w grze dokłada swoje.
+- Plik dodany do `public/` po starcie serwera Vite oddaje stronę zamiast danych: najpierw plik, potem serwer.
+
+## Sprawdzenie
+
+- Podgląd bez przeglądarki, 1–8 s na kadr: `node scripts/planety/reguly-podglad.mjs --kadry ring,himalaje,europa,nocUSA [--skala 0.999]` (z `--skala` środek kadru 2560 × 1440 piksel w piksel).
+- Migotanie z daleka: ten sam kadr w 4 razy większej rozdzielczości, uśredniony, ma się zgadzać ze zwykłym.
+- `node --test tests/ziemiaReguly.test.mjs`: barwy krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km, zero map w shaderze, limity próbników.
+- Karta: `node scripts/webgpu/ziemia-bez-map.mjs --kadry ring,limb,himalaje,noc` (obraz i mediana czasu obok wersji z mapą), gra: `uklad-gra.mjs --sceny start --f2 ziemiaObraz=generator`.

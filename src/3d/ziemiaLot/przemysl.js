@@ -82,7 +82,7 @@ export function polaPrzemyslu() {
  * Część reguł na działaniach `T`. `D.linie(x, y)`, `D.kto(uv)`, `D.obiekt(wiersz, numer)` czytają tablice z `polaPrzemyslu`.
  */
 export function przemysl(T, D, t) {
-  const { If, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, { wchodzi } = t, odw = x => x.oneMinus();
+  const { If, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, { wchodzi, sasiedzi } = t, odw = x => x.oneMinus();
   const los2 = k => fract(sin(dot(k, vec2(127.1, 311.7))).mul(43758.5453)), los22 = k => vec2(los2(k), los2(k.add(vec2(17.3, 5.9))));
 
   /** Odległości [m] od osi drogi i rurociągu: najbliższa z prostych czterech komórek wokół punktu. */
@@ -166,10 +166,10 @@ export function przemysl(T, D, t) {
         const u = o.u.div(max(zasieg, 0.12)).toVar(), srodek = exp(d.div(o.r).mul(-7)).toVar();
         // Dzielnice: komórki ok. 11 km, każda z własnym kierunkiem, gęstością i losem (żyje, ciemna, wypalona).
         const bok = 11000, q = p.div(bok).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar(), b1 = float(9).toVar(), b2 = float(9).toVar(), id = vec2(0).toVar();
-        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        sasiedzi((i, j) => {
           const k = c.add(vec2(i, j)).toVar(), v = vec2(i, j).add(los22(k.add(o.cechy.z.mul(91))).mul(0.8).add(0.1)).sub(f).toVar(), dd = dot(v, v).toVar();
           If(dd.lessThan(b1), () => { b2.assign(b1); b1.assign(dd); id.assign(k); }).Else(() => { b2.assign(min(b2, dd)); });
-        }
+        });
         const los = los22(id.add(o.cechy.w.mul(57))).toVar(), los3 = los2(id.add(vec2(3.7, 41.1))).toVar(), widacD = wchodzi(bok * 0.8, piksel).toVar();
         const linia = (odl, szer) => { const w = max(piksel.mul(0.75), szer).toVar(); return odw(smoothstep(w.mul(0.5), w.mul(1.4), odl)).mul(min(float(szer).div(w).mul(1.5), 1)); };
         const granica = linia(sqrt(b2).sub(sqrt(b1)).mul(bok * 0.5), 330).toVar();
