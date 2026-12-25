@@ -41,13 +41,25 @@ def korpus():
         O.lufa4 = lufa
 
 
+def lufa(lod):
+    """Z daleka (LOD 1, poniżej 40 px) lufa to sam płaszcz z koroną: cewki i skrzynka na niej są mniejsze niż piksel."""
+    obrot, pud = W.obrot, W.pud
+    if lod:
+        W.obrot = lambda p, o, prof, mat, *a, **k: None if mat == 'nikiel' else obrot(p, o, prof, mat, *a, **k)
+        W.pud = lambda *a, **k: None
+    try:
+        O.lufa4(0, CZOP[1])
+    finally:
+        W.obrot, W.pud = obrot, pud
+
+
 def zbuduj(lod):
     B.reset_scene()
     W.CZESCI.clear()
     W.PALETA.clear()
     W.POZIOM, W.TOL = (1, 2)[lod], (0, .35, 1.6, 4)
     ol_farby.zbuduj(W.PALETA, prosto=True)
-    for czesc, f, M in (('ring', wieniec, None), ('housing', korpus, None), ('barrel', lambda: O.lufa4(0, CZOP[1]), Matrix.Translation((-CZOP[0], 0, -CZOP[1])))):
+    for czesc, f, M in (('ring', wieniec, None), ('housing', korpus, None), ('barrel', lambda: lufa(lod), Matrix.Translation((-CZOP[0], 0, -CZOP[1])))):
         with W.srodek(), W.uklad(M or Matrix.Identity(4)):
             W.nowa('Broń', czesc, (0, 0, 0))
             f()

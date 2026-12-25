@@ -3615,6 +3615,7 @@ try {
             for (const dy of [0,4,-4,9,-9,16,-16]) for (const dx of [0,6,-6,14,-14]) { const a = Math.round(p.x + dx), c = Math.round(p.y + dy); if (b.celPod(a, c)?.okret === ${id}) return { x: a, y: c }; }
             throw Error('olimp: kursor omija cel ' + JSON.stringify(p)); })()`);
           const mysz = (type, buttons) => cdp.send('Input.dispatchMouseEvent', { type, ...p, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+          await json(`${HAK}.ustaw({pauza:false})`);              // w pauzie gra nie przyjmuje celowania
           await mysz('mouseMoved', 0); await klawisz('Digit8'); await klatki(3); await zrzut(`olimp-${nazwa}-0-celownik`);
           await mysz('mousePressed', 1); await mysz('mouseReleased', 0);
           const lad = await doChwili('superlaser się nie ładuje', "s.faza === 'ladowanie' && s.u >= 0.45");

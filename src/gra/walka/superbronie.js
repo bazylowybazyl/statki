@@ -232,7 +232,7 @@ export class CelownikSuperbroni {
     if (przy) {
       if (lad) luk(k, przy.x, przy.y, 19*u1, 19*u1, -Math.PI/2, -Math.PI/2 + 2*Math.PI*Math.max(0.01, s.u), u1, B.zar, 3.4, 1.7);
       const sposob = mars ? 'z dziobu' : laser ? (poziom ? 'tnie w poprzek' : 'tnie od dołu do góry') : 'przebija na wylot';
-      const stanB = seria ? (kil ? naTekst((1-s.u)*karta.karta.superlaser.sustain, 1) + ' s' : 'salwa ' + s.pary + ' z 4') : lad ? naTekst((1-s.u)*karta.karta.chargeTime, 1) + ' s' : 'gotowa';
+      const stanB = seria ? (kil ? naTekst((1-s.u)*karta.karta.superlaser.sustain, 1) + ' s' : 'salwa ' + s.pary + ' z 4') : lad ? naTekst((1-s.u)*karta.karta.chargeTime, 1) + ' s' : kil ? 'gotowy' : 'gotowa';
       const opis = !jest ? 'wskaż cel' : !os ? 'obróć okręt dziobem na cel' : ok ? sposob + ', ' + kmBitwy(d) : 'poza zasięgiem, ' + kmBitwy(d);
       const rada = seria ? 'trzymaj cel przed dziobem' : lad ? 'prawy przycisk przerywa' : !laser ? 'lewy strzela, prawy anuluje'
         : this.chwyt ? 'puść, żeby strzelić, prawy anuluje' : 'przeciągnij w bok, żeby ciąć w poprzek';
