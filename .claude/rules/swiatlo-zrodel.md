@@ -32,7 +32,8 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 ## Okręty
 
 - WALKA. Siatka świateł gry oświetla kadłub zawsze, także w Słońcu. Pętla rusza tylko w ramce świateł klatki (`obejmijSwiatlaKadluba`). Suma
-  błysków idzie osobno (`K.walka`) i dostaje zapas do bieli (`zapasDoBieli`): salwa nie robi z białego pancerza lampy, a oślepia dopiero
+  błysków idzie osobno (`K.walka`) i dostaje zapas do bieli (`zapasDoBieli`, liczony z jasności na wprost światła: ściskanie każdej ściany z osobna robiło z
+  białej Aquili równą plamę): salwa nie robi z białego pancerza lampy, a oślepia dopiero
   pojedyncze światło od mocy `walkaOslepia` (bomba). Własne lampy okrętu mają w siatce właściciela `MODEL_LIGHT_OWNER` i omijają to
   ściskanie, bo ich moc ma zostać (decyzja). Nowa lampa kadłuba dodawana do siatki bierze tego właściciela, błysk nie.
 - RING. Lampy, neony, okna i ekrany świecą na okręt z WYPIEKU (`poleRingu`: `src/3d/ringStocznia/poleSwiatla21.js`, układ bloków
@@ -44,7 +45,7 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła.
 - OPRAWY OBOK OKRĘTU. Pole ma punkt co 160–250 m i wie, ile światła jest dookoła, ale nie zna snopa z lampy tuż przy burcie: pancerz w doku i w kanale
   wychodził płaski i brunatny. Dlatego para opraw (żebra bramy, krawędzie kanału, reflektory stanowiska w doku: `oswietlWlot`, `oswietlPochylnie`,
-  `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`. Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
+  `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`, a w uchwytach doku z całą. Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
   wzorem z `poleSwiatla21.js` (ten sam na karcie i na procesorze); zwykła suma `c + 2 · m·n` spłaszczała bryłę.
 - CIEŃ I NIEBO. Słońce × cień planet × cień brył ringu (`cienRinguNaOkret`). Dach zabiera tyle odbicia nieba i poświaty planety, ile nieba
   zasłania; cień planety gasi oba (decyzja). Stałego otoczenia sceny nie ma. Lampy okrętu zapalają się też pod dachem bramy (`cienRinguCpu`).
