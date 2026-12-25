@@ -6,6 +6,7 @@
 import { Group, SphereGeometry, Vector3, Quaternion } from 'three/webgpu';
 import { Fn, cameraProjectionMatrix, max, min, uniform, vec4 } from 'three/tsl';
 import { kaflePlanety, zestawPlanety } from '../planetaReguly/globZRegul.js';
+import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { utworzGryz } from './gryz3D.js';
 import { utworzGruntZOrbity } from './gruntZOrbity.js';
 import { utworzRuiny } from './ruiny3D.js';
@@ -19,7 +20,8 @@ import { utworzTerraNove } from './terraNova/terraNova.js';
 export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
 /** Liczby Ziemi z reguł na kartę (ekran ładowania). `baza` — `document.baseURI` strony. */
 export async function wczytajReguly(core, baza) {
-  for (const t of await zestawPlanety('ziemia').wczytaj(baza)) core.renderer.initTexture(t);
+  // Liczby są już na karcie, a fizyka i ruiny mają własne pole: kopia na stronie (ok. 90 MB) jest zbędna.
+  for (const t of await zestawPlanety('ziemia').wczytaj(baza)) { oddajDanePoWyslaniu(t); core.renderer.initTexture(t); }
   kaflePlanety('ziemia').stan.dane = true;
 }
 const OS = new Vector3(0, 1, 0);

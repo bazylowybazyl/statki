@@ -214,7 +214,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null, wys = null) {
     const wynik = rgb.toVar(), bliskie = (zestaw ? odw(smoothstep(16, 60, piksel)) : smoothstep(420, 130, piksel)).toVar();
     // Z bliska światła przygasają jak w oku przyzwyczajonym do jasnego miasta. Z reguł dopiero poniżej przejścia kuli w teren (145 km), bo kula tego nie robi.
-    const scisk = zestaw ? odw(smoothstep(24000, 140000, wys)).toVar() : bliskie;
+    const scisk = zestaw ? pow(odw(smoothstep(24000, 140000, wys)), 1.5).toVar() : bliskie;
     If(scisk.greaterThan(0), () => {
       // Siatka na ścianie sześcianu najbliższej poziomu, lekko powyginana, żeby nie wyglądała jak linijka.
       const os = abs(P), rzut = os.y.greaterThan(max(os.x, os.z)).select(P.xz, os.x.greaterThan(os.z).select(P.yz, P.xy));
