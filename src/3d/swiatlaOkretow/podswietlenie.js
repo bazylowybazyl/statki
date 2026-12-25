@@ -111,6 +111,15 @@ export function probaSwiatla(B, L, lampyModelu, dl) {
   return { kadlub: wKadlub / suma, poklad: wPoklad / J, zaSciana: za / (J + za), pole: pole / (L.r * L.r), widac: widac / J, model: model / (24 * J) };
 }
 
+/** Czy lampa stoi w wolnym miejscu: wspornik nie przebija blachy, szkło nie jest zasłonięte, obudowa nie tkwi w kadłubie. */
+export function stoiWolno(B, l) {
+  if (l.wys > 0.4 && B.zaslania(l.x, l.y, l.z, -l.nx, -l.ny, -l.nz, l.wys - 0.35)) return false;
+  if (B.zaslania(l.x, l.y, l.z, l.ax, l.ay, l.az, 2 * l.szklo)) return false;
+  const sx = l.ay * l.gz - l.az * l.gy, sy = l.az * l.gx - l.ax * l.gz, sz = l.ax * l.gy - l.ay * l.gx;
+  for (let i = 0; i < 8; i++) { const c = Math.cos(i * Math.PI / 4), s = Math.sin(i * Math.PI / 4); if (B.zaslania(l.x, l.y, l.z, l.gx * c + sx * s, l.gy * c + sy * s, l.gz * c + sz * s, l.szklo)) return false; }
+  return true;
+}
+
 const dobra = (p) => { const T = PODSWIETLENIE; return p.kadlub >= T.wKadlub && p.poklad < T.wPoklad && p.zaSciana < T.zaSciane && p.widac > T.widac && p.model < T.zModelu && p.pole > 0.004; };
 
 /** Ściana w poziomie od punktu w kierunku (kx, ky): trafienie z normalną poziomą i nośną blachą albo null. */
@@ -183,7 +192,7 @@ export function lampyPodswietlenia(d, B, wieze = [], lampyModelu = [], napisy = 
     if (S) nowy(S, Math.max(0.5 * q.rozm, 0.3 * Rm), 'napis', T.waga.napis);
   }
   // próba światła lewej i prawej lampy pary; przy każdej blasze wygrywa kierunek, który oświetla najwięcej kadłuba
-  const P = [], wolna = (L) => !wLufach(wieze, L.x, L.y, L.z - szklo, L.z + szklo);
+  const P = [], wolna = (L) => stoiWolno(B, L) && !wLufach(wieze, L.x, L.y, L.z - szklo, L.z + szklo);
   K.sort((a, b) => b.waga - a.waga);
   // z każdej klasy po równo, żeby jedna długa ściana nie zajęła wszystkich prób
   const klasy = {}; for (const c of K) (klasy[c.klasa] ||= []).push(c);

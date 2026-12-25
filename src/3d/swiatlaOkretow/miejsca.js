@@ -205,6 +205,20 @@ export function skrajBurty(d, B, x, znak) {
   return naj;
 }
 
+/**
+ * Z której strony widać lampę modelu: [kierunek 3, odległość od jej środka]. Błysk stoi tuż przed szkłem, nie w środku obudowy. Najpierw burta,
+ * potem góra i dół; wygrywa strona, z której promień dochodzi najbliżej środka lampy. null — lampa schowana w kadłubie.
+ */
+function odkrytaStrona(B, l, burta, daleko) {
+  let naj = null, najQ = 0.75 * l.rozm + 1;
+  for (const [kx, ky, kz] of [[0, burta, 0], [0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]]) {
+    if (!B.traf(l.x + kx * daleko, l.y + ky * daleko, l.z + kz * daleko, -kx, -ky, -kz, daleko)) continue;
+    const q = daleko - B.t;
+    if (q < najQ - 0.3) { najQ = q; naj = [kx, ky, kz, q + 0.4]; }
+  }
+  return naj;
+}
+
 /** Sześć lamp nawigacyjnych: dziób L / P, najszersze L / P, rufa L / P. `wlasna` — barwna lampa modelu, bez dostawianej obudowy. */
 export function nawigacyjne(d, B, ukryte = null) {
   const o = d.obrys, dl = o.x1 - o.x0, os = osModelu(d), out = [], T = DOBOR, krok = Math.max(1, dl / 220);
@@ -233,9 +247,15 @@ export function nawigacyjne(d, B, ukryte = null) {
       return l;
     });
     const [L, P] = lampy, zModelu = L && P && Math.abs(L.x - P.x) < 0.02 * dl && Math.abs((L.y - os) + (P.y - os)) < 0.02 * dl && Math.abs(L.z - P.z) < 0.02 * dl;
+    const strony = zModelu ? [odkrytaStrona(B, L, 1, 0.2 * dl), odkrytaStrona(B, P, -1, 0.2 * dl)] : [null, null];
     wzor.forEach((W, i) => {
       const burta = i ? -1 : 1, l = lampy[i], r = T.navSzklo;
-      if (zModelu) { uzyte.add(l); out.push({ obj: l.obj, x: l.x, y: l.y + burta * 0.5 * l.rozm * 0.6, z: l.z, ax: 0, ay: burta, az: 0, gx: 0, gy: 0, gz: 1, wys: 0, r: 0, szklo: Math.min(r, Math.max(0.5, 0.4 * l.rozm)), burta, miejsce, wlasna: true }); return; }
+      if (strony[0] && strony[1]) {
+        uzyte.add(l);
+        const [kx, ky, kz, q] = strony[i], pion = Math.abs(kz) > 0.9;
+        out.push({ obj: l.obj, x: l.x + kx * q, y: l.y + ky * q, z: l.z + kz * q, ax: kx, ay: ky, az: kz, gx: pion ? 1 : 0, gy: 0, gz: pion ? 0 : 1, wys: 0, r: 0, szklo: Math.min(r, Math.max(0.5, 0.4 * l.rozm)), burta, miejsce, wlasna: true });
+        return;
+      }
       const w = 0.8 * r, g = Math.sqrt(Math.max(1e-6, 1 - W.ny * W.ny));     // „góra” leży w płaszczyźnie blachy
       out.push({ obj: W.obj, x: W.x + W.nx * w, y: W.y + W.ny * w, z: W.z + W.nz * w, ax: W.nx, ay: W.ny, az: W.nz, gx: -W.nx * W.ny / g, gy: g, gz: -W.nz * W.ny / g, wys: 0, r: 0, szklo: r, burta, miejsce, wlasna: false });
     });

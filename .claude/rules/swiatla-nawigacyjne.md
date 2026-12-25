@@ -57,7 +57,7 @@ paths:
 - ŚCIANY (`wej.sciany`): duże prostokąty, za które światło nie przechodzi. W grze lista jest pusta, wypełni ją kod kolizji z ringiem.
 - KTO ZAPALIŁ PIERWSZY: pas asteroid i moduł planety dają graczowi własną parę (`addShipLights`), krok pyta `shipLightsAdded` i swojej pary wtedy nie świeci.
 - LAMPA MODELU ŚWIECI STALE: emisja lamp jest wspólna dla okrętu (kanał `NAV` w `zasilanie.js`), mruga szkło i światło z rekordu. Żeby migała sama powierzchnia, kanał `NAV` musi dostać `navBlinkNode` z fazą okrętu.
-- STARY MODUŁ `src/3d/snopy/snopy3D.js` zostaje dla dawnych kadłubów i dem; nowa gra go nie wczytuje.
+- STARY MODUŁ `src/3d/snopy/snopy3D.js` zostaje dla dawnych kadłubów i dem; nowa gra go nie uruchamia (włącza go `prewarmHexShips3D`).
 - Strojenie na żywo: `__gra.swiatla.strojenie` (`lampy` — `LAMPY`, `obraz`), hak: `stan()`, `ustaw(wl)`, `szukacz(wl)`, `kat(az, el)`.
 - Testy: `node --test tests/swiatlaOprawy.test.mjs tests/swiatlaZachowanie.test.mjs tests/swiatlaGra.test.mjs`, obraz: `tests/swiatlaObraz*.test.mjs`.
 

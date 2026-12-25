@@ -113,12 +113,14 @@ for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej p
 
 // Próba światła promieniami na prawdziwej siatce, tą samą miarą, którą narzędzie dobierało miejsca.
 for (const k of MODELE) test(`${k}: światło kadłuba pada na kadłub, nie w próżnię i nie na pokład; przed reflektorem pusto`, { skip: !saDaneOkretow }, async () => {
-  const { PODSWIETLENIE, komplet, probaSwiatla } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
+  const { PODSWIETLENIE, komplet, probaSwiatla, stoiWolno } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
   const { lampyWlasneModelu } = await import('../src/3d/swiatlaOkretow/lampyWlasne.js');
   const d = await daneModelu(k), dl = dlugoscModelu(d), O = odczytOpraw(OPRAWY_OKRETOW[k], dl), B = new Promienie(d, ukryteCzesci(d)), W = przeszkodyWiez(wiezeModelu(d)), T = PODSWIETLENIE, wlasne = lampyWlasneModelu(d);
   for (const l of O.reflektory) assert.ok(wolnyStozek(B, W, l.x, l.y, l.z, 9, 2 * dl), 'wiązka zahacza o własny kadłub');
+  for (const l of O.nawigacyjne) assert.ok(!B.zaslania(l.x, l.y, l.z, l.ax, l.ay, l.az, 5 * l.szklo), `szkło lampy nawigacyjnej (${l.miejsce}) schowane w kadłubie`);
   assert.ok(O.podswietlenie.length >= 0.7 * komplet(dl), `${O.podswietlenie.length} lamp zamiast ${komplet(dl)}`);
   for (const [i, l] of O.podswietlenie.entries()) {
+    assert.ok(stoiWolno(B, l), `lampa ${i} (${l.klasa}) tkwi w kadłubie przy ${d.M.nazwa[l.obj]}`);
     const p = probaSwiatla(B, { ...l }, wlasne, dl), opis = `lampa ${i} (${l.klasa}) na ${d.M.nazwa[l.obj]}: ${JSON.stringify(p)}`;
     assert.ok(p.kadlub > T.wKadlub - 0.03, `w próżnię — ${opis}`);
     assert.ok(p.poklad < T.wPoklad + 0.02, `zalewa pokład — ${opis}`);

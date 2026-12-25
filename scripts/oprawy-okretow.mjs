@@ -3,6 +3,7 @@
 //
 //   node scripts/oprawy-okretow.mjs [--modele a,b]            — policz i wypisz
 //   node scripts/oprawy-okretow.mjs --zapisz [--modele a,b]   — i zapisz do tabeli (modele spoza listy zostają)
+//   … --grupy nawigacyjne[,szukacz,…]                         — policz tylko te lampy, reszta zostaje z tabeli
 //
 // Po nowym eksporcie okrętu z Blendera trzeba je policzyć od nowa: `tests/swiatlaOprawy.test.mjs` porównuje podpis modelu.
 // POPRAWKA RĘCZNA: w tabeli wpisz modelowi `reczna: ['reflektory']` (grupy: reflektory, szukacz, nawigacyjne, podswietlenie),
@@ -21,13 +22,19 @@ const { lampyWlasneModelu } = await import('../src/3d/swiatlaOkretow/lampyWlasne
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1] ?? ''; };
 const PLIK = 'src/data/oprawyOkretow.js', zapisz = process.argv.includes('--zapisz');
+const GRUPY = ['reflektory', 'szukacz', 'nawigacyjne', 'podswietlenie'], grupy = arg('--grupy')?.split(',') || GRUPY;
+if (grupy.some((g) => !GRUPY.includes(g))) throw new Error(`--grupy: ${GRUPY.join(', ')}`);
 const klucze = arg('--modele')?.split(',') || Object.keys(MODELE_SZKIELETU).filter((k) => !MODELE_SZKIELETU[k].probny);
 const stara = existsSync(PLIK) ? (await import(`../${PLIK}`)).OPRAWY_OKRETOW : {}, tabela = { ...stara };
 
 for (const k of klucze) {
   const p = plikiModelu(k), json = (u) => JSON.parse(readFileSync(`.${u}`, 'utf8')), b = readFileSync(`.${p.glb}`), t0 = performance.now();
   const d = daneModelu(json(p.szkielet), json(p.plyty), parsujGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, nazwa: MODELE_SZKIELETU[k].nazwa });
-  const O = policzOprawy(d, lampyWlasneModelu(d)), W = zapisOpraw(O, podpisModelu(d)), reczna = stara[k]?.reczna;
+  const O = policzOprawy(d, lampyWlasneModelu(d), { grupy }), podpis = podpisModelu(d), W = zapisOpraw(O, podpis), reczna = stara[k]?.reczna;
+  if (grupy.length < GRUPY.length) {
+    if (stara[k]?.podpis !== podpis) throw new Error(`${k}: model się zmienił, policz wszystkie lampy (bez --grupy)`);
+    for (const g of GRUPY) if (!grupy.includes(g)) W[g] = stara[k][g];
+  }
   if (reczna) { for (const g of reczna) W[g] = stara[k][g]; W.reczna = reczna; }
   tabela[k] = W;
   const nazwa = (o) => d.M.nazwa[o], kl = {};
