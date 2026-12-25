@@ -20,7 +20,7 @@ S.U.sufitProzni.value = 1e9; S.U.fala.value.w = 0;     // wzorzec liczy samą ca
 let glebia = null, mapa = null, K = H.kamera([0, 0, 0], [1, 0, 0]);
 const kam = { get projectionMatrix() { return K.projectionMatrix; }, get matrixWorld() { return K.matrixWorld; }, get matrixWorldInverse() { return K.matrixWorldInverse; } };
 const O = H.srodowisko(wgsl, kam, { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = glebia ? glebia(2 * x + (q & 1), 2 * y + (q >> 1)) : 0; }, 'swiatlaOkretow: mapy cienia': (G, x, y) => { G[0] = mapa ? mapa(x, y) : 0; } });
-const piks = H.piksele(wgsl, O), miekko = (x) => 0.7 * (1 - Math.exp(-x / 0.7));
+const piks = H.piksele(wgsl, O), miekko = (x) => 0.8 * x / (0.8 + x);
 
 /** Jedno ujęcie: { naj — jasność, blad — największy błąd jasności na ekranie, sredni, swieci — pikseli ze światłem }. */
 function ujecie({ L, lampa = {}, oko, cel, pudlo = null, osrodek = null, okno = 1 }) {
@@ -85,7 +85,7 @@ test('jasność przy szkle z boku to J, niezależnie od wielkości lampy; tabela
     K = H.kamera([szklo * 0.02, -1.2 * R, 0], [szklo * 0.02, 0, 0], { W, H: Hh, fov: 200 * szklo / R, near: 0.1 }); mapa = glebia = null;
     S.przygotuj(r, { maska: new Int16Array(1).fill(-1), gracz: null, obrazy: null, wej: utworzWejscie(), moc: 1 }, K, W, Hh);
     const w = Math.max(...Array.from({ length: 12 }, (_, i) => piks(W / 4 + i, Hh / 4, { vSnopNr: 0 })[0])); assert.ok(w > 0.17 && w < 0.21, `szkło ${szklo}: ${w}`);
-    if (szklo === 3.7) for (const [z, w2] of [[85, 0.056], [426, 0.0185], [1704, 0.0062]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
+    if (szklo === 3.7) for (const [z, w2] of [[85, 0.0545], [426, 0.0183], [1704, 0.0062]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
   }
 });
 

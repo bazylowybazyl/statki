@@ -167,6 +167,7 @@ export class OprawyOkretow {
 
   /** Rekordy klatki. `oko` — elementy macierzy świata kamery, `skala` — px CSS na jednostkę w odległości 1. */
   klatka(ctx, oko, skala) {
+    this._oko = oko;
     const L = this.rekordy, st = this.stat, O = this.swiat.obrazy, gracz = this.swiat.obrazGracza(), W = this.wej, t = Core3D.frameNowMs() * 0.001;
     const r = t - this._czas, dt = r > 0 ? Math.min(0.1, r) : 0;     // zegar stoi albo się cofnął: nic nie narasta
     this._czas = t;
@@ -295,9 +296,19 @@ export class OprawyOkretow {
       const g = ob.partie.grupa.matrixWorld.elements, b = l.obj * POZA_FLOAT, V = ob.partie.poza, nx = V[b] * l.nx + V[b + 1] * l.ny + V[b + 2] * l.nz, ny = V[b + 4] * l.nx + V[b + 5] * l.ny + V[b + 6] * l.nz, nz = V[b + 8] * l.nx + V[b + 9] * l.ny + V[b + 10] * l.nz;
       const NX = g[0] * nx + g[4] * ny + g[8] * nz, NY = g[1] * nx + g[5] * ny + g[9] * nz, NZ = g[2] * nx + g[6] * ny + g[10] * nz;
       D[o + P.NX] = NX; D[o + P.NY] = NY; D[o + P.NZ] = NZ; D[o + P.ND] = l.wys - l.gleb - (NX * p[0] + NY * p[1] + NZ * p[2]);
+      if (l.klasa === 'poklad' && m > 0) D[o + P.I] *= this._podSwiatlo(p, NX, NY, NZ);
       if (m > 0) st.podswietlenie++;
     }
     if (st.okrety <= LIMITY.nawigacja) this._nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy);
+  }
+
+  /**
+   * Lampa pokładowa świeci płasko, więc kamera stojąca nisko naprzeciw niej widzi w lakierze sam połysk, jaśniejszy od wszystkiego dookoła.
+   * Taka lampa przygasa do 40%; z kamery gry (z góry) i zza lampy nic się nie zmienia.
+   */
+  _podSwiatlo(p, nx, ny, nz) {
+    const e = this._oko, x = e[12] - p[0], y = e[13] - p[1], z = e[14] - p[2], d = Math.sqrt(x * x + y * y + z * z) || 1;
+    return 1 - 0.6 * gladko(-0.1, 0.7, (x * p[3] + y * p[4] + z * p[5]) / d) * (1 - gladko(0.4, 0.75, (x * nx + y * ny + z * nz) / d));
   }
 
   /** Mała lampa wisząca krzywo: ta sama odchyłka przez całe życie okrętu. */

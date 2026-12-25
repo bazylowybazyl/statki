@@ -19,7 +19,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec2, length, max, min, mix,
-  normalize, positionGeometry, pow, screenCoordinate, select, sin, sqrt, step, storage, tan, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
+  normalize, positionGeometry, pow, screenCoordinate, select, sin, smoothstep, sqrt, step, storage, tan, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { resizeRenderTarget } from '../renderTargetResize.js';
@@ -39,7 +39,7 @@ const WZDLUZ = 0.2;
  * Kłębienie ośrodka: światło nie idzie przez jednolitą mgłę, tylko przez pył, parę i dym. Fala o okresie `OKRES` [j.]
  * jest stała w świecie (lecący okręt omiata ją światłem), z lekkim dryfem; kłąb dymu ma swój wzór i leci razem z nim. Siła: w próżni, we mgle i w kłębie dymu.
  */
-const OKRES = 1400, DRYF = [11, 7, 3], KLEBI_PUSTKA = 0.3, KLEBI_DYM = 1.05, FALA_DYMU = 8;     // `FALA_DYMU` — faza na promień kłębu [rad]
+const OKRES = 1400, DRYF = [11, 7, 3], KLEBI_PUSTKA = 0.3, KLEBI_DYM = 1.2, FALA_DYMU = 9;     // `FALA_DYMU` — faza na promień kłębu [rad]
 /** Światło rozproszone tuż przed okiem prawie się nie liczy (ułamek zasięgu): kamera w snopie widzi to, na co on świeci, a nie szarą mgłę na całym ekranie. */
 const PRZED_OKIEM = 0.16;
 /**
@@ -94,7 +94,7 @@ export class Snopy {
     this.U = {
       rozm: uniform(new THREE.Vector4(1, 1, 1, 1)),          // bufor sceny [px], cel połówkowy [teksele]
       bliskoDaleko: uniform(new THREE.Vector2(1, 0)),         // SKALA_GLEBI / near, SKALA_GLEBI / far
-      sufit: uniform(0.7),
+      sufit: uniform(0.8),
       // najjaśniej, jak może świecić jeden snop w próżni; w gęstszym ośrodku rośnie jak gęstość do potęgi 1,5
       sufitProzni: uniform(SUFIT_PROZNI),
       kul: uniform(0, 'int'),
@@ -276,7 +276,7 @@ export class Snopy {
       // więc jasność przechodzi z piksela na piksel gładko, a nie schodkiem co teksel
       const rog = zmienna(vec2, vec2(px).add(0.5).mul(0.5).sub(2)), od = zmienna(vec2, floor(rog)), f = zmienna(vec2, rog.sub(od));
       const ost = zmienna(ivec2, ivec2(this.U.rozm.zw).sub(1)), poz = zmienna(ivec2, ivec2(od));
-      const suma = vec3(0).toVar(), wagi = float(0).toVar(), naj = vec3(0).toVar(), najR = float(1e30).toVar();
+      const suma = vec3(0).toVar(), wagi = float(0).toVar(), blisko = vec3(0).toVar(), wagiB = float(0).toVar(), naj = vec3(0).toVar(), najR = float(1e30).toVar();
       const skraj = (k, u) => select(k.equal(0), float(1).sub(u), select(k.equal(4), u, float(1)));
       Loop({ start: int(0), end: int(25), type: 'int', condition: '<', name: 'okno' }, ({ okno }) => {
         const ky = zmienna(int, okno.div(5)), kx = zmienna(int, okno.sub(ky.mul(5)));
@@ -284,11 +284,16 @@ export class Snopy {
         // |odległość piksela / odległość teksela − 1|; niebo przy niebie daje zero, niebo przy czymkolwiek bliższym dużą liczbę
         const r = zmienna(float, min(abs(c.w.sub(g)).div(max(g, 1e-6)), 1e6)), e = r.mul(40), w = zmienna(float, skraj(kx, f.x).mul(skraj(ky, f.y)).div(e.mul(e).add(1)));
         suma.addAssign(c.xyz.mul(w)); wagi.addAssign(w);
+        // to samo z wagą za odległość od piksela
+        const o = zmienna(vec2, vec2(float(kx), float(ky)).sub(1.5).sub(f)), wb = zmienna(float, w.mul(exp(dot(o, o).mul(-1.4))));
+        blisko.addAssign(c.xyz.mul(wb)); wagiB.addAssign(wb);
         If(r.lessThan(najR), () => { najR.assign(r); naj.assign(c.xyz); });
       });
-      // żaden teksel okna nie leży na tej powierzchni: bierze się najbliższy głębią
-      const c = zmienna(vec3, select(wagi.lessThan(0.05), naj, suma.div(max(wagi, 1e-3)))), n = zmienna(float, max(max(c.x, c.y), c.z)), S = this.U.sufit;
-      const L = zmienna(vec3, c.mul(select(n.greaterThan(1e-5), S.mul(float(1).sub(exp(n.negate().div(S)))).div(max(n, 1e-5)), float(1))));
+      // Mało tekseli z tej powierzchni (dziób dalekiego okrętu): średnia z całego okna rozlałaby na nią światło samej lampy jako biały klocek,
+      // więc liczą się te najbliżej piksela. Żaden teksel nie leży na tej powierzchni: bierze się najbliższy głębią
+      const zOkna = zmienna(vec3, mix(blisko.div(max(wagiB, 1e-6)), suma.div(max(wagi, 1e-3)), smoothstep(4, 11, wagi)));
+      const c = zmienna(vec3, select(wagi.lessThan(0.05), naj, zOkna)), n = zmienna(float, max(max(c.x, c.y), c.z)), S = this.U.sufit;
+      const L = zmienna(vec3, c.mul(S.div(S.add(n))));     // miękki sufit wszystkich snopów razem: gęste miejsca zachowują rysunek, zamiast zlać się w płaską biel
       // Ekran ma 8 bitów na barwę, więc szeroki, ciemny snop dawałby na niebie słoje. Rozprasza je stałe ziarno o wielkości jednego
       // stopnia ekranu (w przybliżeniu ∝ √jasności), za słabe, żeby je zobaczyć
       const ig = fract(fract(dot(vec2(px), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
