@@ -16,7 +16,7 @@
 
 /**
  * Reaktor i akumulator na model. Terra Nova ma je co najmniej półtora raza większe niż okręt Marsa tej samej klasy: starcza jej na
- * ciągły ogień wszystkich laserów. Marsowi starcza na lasery z jednej burty, a po dłuższej walce strzelają one rzadziej.
+ * ciągły ogień fabrycznych laserów. Marsowi starcza na lasery z jednej burty, a wszystkie naraz opróżniają akumulator w 12 s.
  */
 export const ENERGIA_MODELI = Object.freeze({
   atlas: Object.freeze({ moc: 190, maks: 1250 }),

@@ -54,7 +54,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
   beam_continuous: 'beamC', beam_pulse: 'beamP',
   ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', laser_pd_mk1: 'heliosPd',
   flak_s: 'flakL', flak_m: 'flakL', flak_l: 'flakH', flak_capital: 'flakH',
-  tn_fulmen: 'cruise', tn_fulmen_t: 'torpedo',
+  tn_fulmen: 'tnFulmen', tn_fulmen_t: 'tnFulmen',
   missile_rack: 'cruise', torpedo_salvo: 'cruise', fast_missile_rack: 'fast', osa_micro_missile: 'osa',
   roj_pod: 'osa', grad_launcher: 'cruise', hydra_mirv: 'cruise',
   supernova_missile: 'supernova', siege_torpedo: 'torpedo', siege_torpedo_mk2: 'torpedo',
@@ -76,7 +76,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
 export const WEAPON3D_FAMILY_LABEL = Object.freeze({
   marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsHydra: 'Mars · Hydra MIRV',
   marsFlak: 'Mars · Flak', marsPd: 'Mars · Laser PD',
-  tnGlowna: 'Terra Nova · kula laserowa', tnBateria: 'Terra Nova · mała kula laserowa', tnDzialko: 'Terra Nova · działko',
+  tnGlowna: 'Terra Nova · kula laserowa', tnBateria: 'Terra Nova · mała kula laserowa', tnDzialko: 'Terra Nova · działko', tnFulmen: 'Terra Nova · komora Fulmena',
   pirateFang: 'Kieł', pirateRipper: 'Rozpruwacz',
   tempest1: 'Tempest Ion (1 lufa)', tempest2: 'Tempest Ion Mk II (2 lufy)', vulcan: 'Vulcan / Gatling',
   helios: 'Helios Laser', heavy: 'Heavy Autocannon', armata: 'Armata Oblężnicza', beamC: 'Laser wiązkowy (ciągły)',

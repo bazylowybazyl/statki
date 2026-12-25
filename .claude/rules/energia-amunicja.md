@@ -38,6 +38,8 @@ paths:
 
 - Terra Nova: moc i akumulator ≥ 1,5 × okręt Marsa tej samej klasy, każda jej broń sięga bliżej niż odpowiednik u Marsa, a suma obrażeń na
   sekundę okrętu jest mniejsza. Dawne okręty TN (Atlas, Bellator, Hasta, Custos) mają na razie zwykłe rakiety i Tempesty.
+- FABRYCZNEGO okrętu energia nie blokuje: w pojedynku schodzi do 61–77% i wraca. Ogranicza cięższą broń z doku, superbronie i okręt
+  z trafionym reaktorem. Pobór uzbrojenia przy ciągłym ogniu obok mocy reaktora pokazuje ekran uzbrojenia (`poborBroni`).
 - Siłę sprawdza się POJEDYNKIEM w rdzeniu, nie samą sumą obrażeń: Aquila rozbija dwa Iron Skulle w ~145 s, okręt Marsa w ~80 s. Dwie
   pułapki, które suma ukryła: impuls wiązki zadaje pełne `baseDamage` (seria 11 impulsów = 11 ×), a rakieta bez `falaWewnatrz` wybucha
   w środku kadłuba z pełną siłą, dwadzieścia razy mocniej niż Cruise.
@@ -50,6 +52,8 @@ paths:
   torpedowych Augusty (12). Karta ma `energyMissile: true`: lata jak rakieta (zestrzeli ją obrona punktowa), płaci jak laser.
 - OBRAZ (`rodzaj: 'plazma'` w `RAKIETY`): bez korpusu i dymu. Biały rdzeń w niebieskiej łunie, dwa łuki wyładowań okręcone wokół grotu,
   warkocz po zapłonie i ślad zjonizowanego gazu (styl 6 smug bomb). Wyrzut z komory i trafienie też są niebieskie, także na polu tarczy.
+- Komory siedzą w poszyciu, więc wieży nie ma. Zbrojownia pokazuje rodzinę `tnFulmen` (`wiezeTN.js`): blok komór z dwiema otwartymi
+  pokrywami i grotami w locie, z budowniczego, bez pliku GLB.
 - Dźwięki robi `scripts/dzwieki-terra-nova.py` (razem z laserem Orbis).
 
 ## Sprawdzenie
