@@ -2,7 +2,7 @@
 // ŚWIATŁA OKRĘTÓW — SOCZEWKA: to, co widać, patrząc na samą lampę. Z boku mały punkt, na wprost oślepia.
 //
 // Rdzeń to krążek szkła (z daleka punkt 0,7 px, który nie migocze), obwódka to blask w oku o rozmiarze ze światła, a nie z wielkości okrętu:
-// najwyżej 28 px przy 1440 px wysokości. Jeden rysunek kwadratów do kamery, w tym samym `render()` co nakładka snopów, po niej.
+// najwyżej 28 px przy 1440 px wysokości, a patrząc prosto w wiązkę trzy razy tyle. Jeden rysunek kwadratów do kamery, w tym samym `render()` co nakładka snopów, po niej.
 //
 // ZASŁONIĘCIE liczy wierzchołek z głębi sceny (dziewięć punktów w krążku), więc kadłub przygasza blask płynnie i niczego nie ucina.
 // Kąt, moc i dym liczy procesor raz na lampę.
@@ -19,8 +19,8 @@ export const MAX_SOCZEWEK = 512, VEC4_SOCZEWKI = 3;
 const WYS_WZORCOWA = 1440;
 /** Rdzeń najmniejszy [px] i ile jasności zostaje najmniejszej lampie. */
 const RDZEN_MIN = 0.7, JASNOSC_MIN = 0.25;
-/** Obwódka [px przy 1440]: od, do; siła i sufit jasności. */
-export const OBWODKA = { od: 2, do: 28, wzrost: 3, sila: 0.1, sufit: 0.8 };
+/** Obwódka [px przy 1440]: od, do; siła i sufit jasności; `oslepia` — o ile razy większa na osi wiązki. */
+export const OBWODKA = { od: 2, do: 28, wzrost: 3, sila: 0.1, sufit: 0.8, oslepia: 2 };
 /** Dym o gęstości 1 między lampą a okiem: grubość optyczna przez środek kłębu. */
 const DYM = 1.5;
 // punkty próby zasłonięcia w krążku: środek i dwa pierścienie
@@ -69,7 +69,7 @@ export class Soczewki {
       // krążek szkła widziany z ukosa jest elipsą
       const wzdluz = dot(p, e).div(max(vK.w, 0.12)), wpoprzek = p.x.mul(e.y).sub(p.y.mul(e.x));
       const rdzen = float(1).sub(smoothstep(max(a.sub(0.6), 0), a.add(0.6), length(vec2(wzdluz, wpoprzek))));
-      const s2 = zmienna(float, a.mul(a).mul(2.25)), k = (q) => { const x = float(1).add(q.div(s2)); return float(1).div(x.mul(sqrt(x))); };
+      const s = max(a.mul(1.5), vK.x.mul(0.22)), s2 = zmienna(float, s.mul(s)), k = (q) => { const x = float(1).add(q.div(s2)); return float(1).div(x.mul(sqrt(x))); };
       const obw = max(k(r2).sub(k(vK.x.mul(vK.x))), 0).mul(step(r2, vK.x.mul(vK.x))).mul(U.sila);
       const L = zmienna(vec3, vB.xyz), blask = zmienna(vec3, min(L.mul(obw), vec3(U.sufit)));
       return vec4(min(L.mul(rdzen).add(blask), vec3(200)), 0);
@@ -80,7 +80,7 @@ export class Soczewki {
   /** Lampy z rekordów na ten render. `P` = { wej, moc }. Zwraca liczbę soczewek w kadrze. */
   przygotuj(rekordy, P, kamera, W, H) {
     const D = rekordy.dane, e = kamera.matrixWorld.elements, p = kamera.projectionMatrix.elements, A = this.dane.array, O = P.wej.osrodek, near = kamera.near;
-    const pxNa1 = p[5] * H * 0.5, sk = H / WYS_WZORCOWA, zapasX = 1 + 64 * sk / W, zapasY = 1 + 64 * sk / H;
+    const pxNa1 = p[5] * H * 0.5, sk = H / WYS_WZORCOWA, zapasX = 1 + 170 * sk / W, zapasY = 1 + 170 * sk / H;
     this.U.px.value.set(W / 2, H / 2, sk, 0);
     let n = 0;
     for (let i = 0; i < rekordy.n && n < MAX_SOCZEWEK; i++) {
@@ -91,14 +91,15 @@ export class Soczewki {
       const X = (x * e[0] + y * e[1] + z * e[2]) * p[0] / Z - p[8], Y = (x * e[4] + y * e[5] + z * e[6]) * p[5] / Z - p[9];
       if (!(X > -zapasX && X < zapasX && Y > -zapasY && Y < zapasY)) continue;
       const odl = Math.sqrt(x * x + y * y + z * z), szklo = D[o + POLE.SZKLO], zOsia = D[o + POLE.RODZAJ] !== RODZAJ.NAWIGACYJNA && D[o + POLE.TB] > 0;
-      let L = S * D[o + POLE.BOKIEM], cos = 1, ex = 1, ey = 0;
+      let L = S * D[o + POLE.BOKIEM], cos = 1, ex = 1, ey = 0, wprost = 0;
       if (zOsia) {
         const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ];
         cos = -(x * ax + y * ay + z * az) / odl;
         const t = Math.min(1, Math.max(0, (cos + 0.1) / 0.25)), q = cos > 0.05 ? (1 / (cos * cos) - 1) / (D[o + POLE.TB] * D[o + POLE.TB]) : 1;
         // `profil(q)` wpisany w miejscu: ułamek zwracany z funkcji V8 pakuje do pamięci przy każdej lampie
         const sg = D[o + POLE.SIGMA] > 0 ? D[o + POLE.SIGMA] : SIGMA_DOM, rd = D[o + POLE.RDZEN], w = Math.max(0, 1 - q);
-        L = S * (D[o + POLE.OSIOWO] * w * w * (rd * Math.exp(-0.5 * q / (sg * sg)) + 1 - rd) + D[o + POLE.BOKIEM]) * t * t * (3 - 2 * t);
+        wprost = w * w * (rd * Math.exp(-0.5 * q / (sg * sg)) + 1 - rd);
+        L = S * (D[o + POLE.OSIOWO] * wprost + D[o + POLE.BOKIEM]) * t * t * (3 - 2 * t);
         ex = ax * e[0] + ay * e[1] + az * e[2]; ey = ax * e[4] + ay * e[5] + az * e[6];
         const l = Math.sqrt(ex * ex + ey * ey);
         if (l > 1e-4) { ex /= l; ey /= l; } else { ex = 1; ey = 0; }
@@ -107,10 +108,10 @@ export class Soczewki {
       L *= this._przepuszcza[0];
       const naPx = szklo * pxNa1 / Z, jas = L * Math.min(1, Math.max(naPx * naPx / (RDZEN_MIN * RDZEN_MIN), JASNOSC_MIN));
       if (!(jas > 0.004)) continue;
-      const a = Math.max(naPx, RDZEN_MIN), b = n++ * VEC4_SOCZEWKI * 4;
+      const a = Math.max(naPx, RDZEN_MIN), wiecej = 1 + OBWODKA.oslepia * wprost, b = n++ * VEC4_SOCZEWKI * 4;
       A[b] = X; A[b + 1] = Y; A[b + 2] = Z; A[b + 3] = 1.5 * szklo + 0.002 * Z;
       A[b + 4] = D[o + POLE.CR] * jas; A[b + 5] = D[o + POLE.CG] * jas; A[b + 6] = D[o + POLE.CB] * jas; A[b + 7] = a;
-      A[b + 8] = Math.min(OBWODKA.do, Math.max(OBWODKA.od, OBWODKA.od + OBWODKA.wzrost * Math.pow(jas * a * a, 0.4))) * sk;
+      A[b + 8] = Math.min(OBWODKA.do * wiecej, OBWODKA.od + OBWODKA.wzrost * wiecej * Math.pow(jas * a * a, 0.4)) * sk;
       A[b + 9] = ex; A[b + 10] = ey; A[b + 11] = Math.abs(cos);
     }
     this.n = n;

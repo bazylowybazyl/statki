@@ -178,7 +178,7 @@ test('kafle ekranu: każdy piksel z choćby śladem snopu leży w zapalonym kafl
 
 test('nakładka: ta sama powierzchnia bierze swoje teksele, niebo swoje, suma jest miękko obcięta', () => {
   const m = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8); rt.depthTexture = new THREE.DepthTexture(8, 8);
-  const S = new Snopy(m, rt.depthTexture), b = H.zbuduj(S.nakladka); S.U.rozm.value.set(64, 64, 32, 32);
+  const S = new Snopy(m, rt.depthTexture), b = H.zbuduj(S.nakladka); S.U.rozm.value.set(64, 64, 32, 32); S.U.ziarno.value = 0;
   // lewa połowa ekranu: kadłub 500 j. przed okiem z jasnością 0,1 w snopie; prawa: niebo z jasnością 0,5
   const kadlub = (px) => px < 31, g = (px) => (kadlub(px) ? 2 : 0);
   const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x) => { G[0] = G[2] = g(2 * x); G[1] = G[3] = g(2 * x + 1); }, 'swiatlaOkretow: snopy': (G, x, y) => { const teksel = (x + y) & 1 ? Math.min(g(2 * x), g(2 * x + 1)) : Math.max(g(2 * x), g(2 * x + 1)); G[0] = G[1] = G[2] = teksel > 0 ? 0.1 : 0.5; G[3] = teksel; } }), f = H.piksele(b, O), mk = (x) => 0.8 * (1 - Math.exp(-x / 0.8));
@@ -186,6 +186,8 @@ test('nakładka: ta sama powierzchnia bierze swoje teksele, niebo swoje, suma je
   // krata 4 × 4 o średniej 0,3 i stały spadek w poprzek: ziarno znika co do cyfry, a jasność rośnie równo z piksela na piksel
   const krata = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G, x, y) => { G[0] = G[1] = G[2] = 0.3 + 0.01 * (x + 0.5) + ((((x & 3) * 5 + (y & 3) * 7) % 16) - 7.5) / 40; G[3] = 0; } }), fk = H.piksele(b, krata), lin = (v) => -0.8 * Math.log(1 - v / 0.8), rzad = Array.from({ length: 12 }, (_, i) => lin(fk(24 + i, 21)[0]));
   for (let i = 1; i < 12; i++) blisko(rzad[i] - rzad[i - 1], 0.005, 1e-3, `przyrost ${i}`);
+  // ziarno rozprasza progi 8 bitów: najwyżej pół stopnia ekranu w każdą stronę, nigdy poniżej zera, stałe w czasie
+  S.U.ziarno.value = 1; const zz = Array.from({ length: 200 }, (_, i) => fk(6 + i % 20, 6 + Math.floor(i / 20))[0]); S.U.ziarno.value = 0; const bez = zz.map((_, i) => fk(6 + i % 20, 6 + Math.floor(i / 20))[0]), rozn = zz.map((v, i) => 255 * (v ** (1 / 2.2) - bez[i] ** (1 / 2.2))); assert.ok(Math.max(...rozn) > 0.3 && Math.max(...rozn.map(Math.abs)) < 0.7, `ziarno ${Math.max(...rozn)}`);
   const pelna = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G) => { G[0] = 900; G[1] = 600; G[2] = 0; G[3] = 0; } }), w = H.piksele(b, pelna)(10, 10); assert.ok(w[0] <= 0.8001 && w[1] < w[0] && Math.abs(w[1] / w[0] - 2 / 3) < 1e-4, 'sufit nie zmienia barwy');
 });
 
@@ -200,7 +202,7 @@ test('soczewka: z boku mały punkt, na wprost oślepia; kadłub przygasza ją p�
   const m = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8); rt.depthTexture = new THREE.DepthTexture(8, 8);
   const S = new Snopy(m, rt.depthTexture), C = new Soczewki(S), W = 2560, Hh = 1440, wej = utworzWejscie(), L = new RekordySwiatel(8), A = C.dane.array; S.U.rozm.value.set(W, Hh, W / 2, Hh / 2);
   const zrob = (oko, o = {}) => { L.zacznij(); H.lampa(L, o); const k = H.kamera(oko, [0, 0, 0], { W, H: Hh }); return C.przygotuj(L, { wej, moc: 1 }, k, W, Hh); };
-  assert.equal(zrob([4000, 0, 0]), 1); const wprost = A[4], obw = A[8]; zrob([0, 4000, 0]); const bok = A[4], obwB = A[8]; assert.ok(wprost > 6 * bok && obw > 2 * obwB, `na wprost ${wprost}, z boku ${bok}, obwódka ${obw} i ${obwB}`); assert.ok(obw <= 28);
+  assert.equal(zrob([4000, 0, 0]), 1); const wprost = A[4], obw = A[8]; zrob([0, 4000, 0]); const bok = A[4], obwB = A[8]; assert.ok(wprost > 6 * bok && obw > 2 * obwB, `na wprost ${wprost}, z boku ${bok}, obwódka ${obw} i ${obwB}`); assert.ok(obwB <= 28 && obw <= 84 && obw > 28);
   blisko(bok, 1.4 * 0.352, 0.01, 'dokładnie z boku: sam blask szkła, już przygasający ku tyłowi'); assert.equal(zrob([-4000, 0, 0]), 0, 'zza lampy nic');
   zrob([0, 9e4, 0]); assert.ok(A[7] === Math.fround(0.7) && A[4] > 0.1, 'z daleka punkt, który nie znika');
   assert.equal(zrob([0, 300, 0], { rodzaj: RODZAJ.NAWIGACYJNA, bokiem: 2.5, szklo: 1.2, pol: 0 }), 1); blisko(A[4], 2.5, 0.01, 'nawigacyjna świeci w każdą stronę');
@@ -208,7 +210,7 @@ test('soczewka: z boku mały punkt, na wprost oślepia; kadłub przygasza ją p�
   // zasłonięcie w wierzchołku: krawędź kadłuba przez środek krążka
   zrob([0, 300, 0]); const b = H.zbuduj(C.siatka); let gl = () => 0; const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = gl(2 * x + (q & 1), 2 * y + (q >> 1)); } }), w = H.wierzcholki(b, O), rog = () => w({ position: [1, 1, 0] }, 0);
   const pelna = rog().v.vSoczB[0]; gl = () => 1000 / 100; blisko(rog().v.vSoczB[0], 0, 0, 'cała za kadłubem'); gl = (x) => (x < W / 2 ? 10 : 0); const pol = rog().v.vSoczB[0]; assert.ok(pol > 0.3 * pelna && pol < 0.8 * pelna, `w połowie ${pol / pelna}`); gl = () => 1000 / 300.5; blisko(rog().v.vSoczB[0], pelna, 1e-6, 'własna obudowa nie zasłania');
-  const f = H.piksele(b, O), v = (p, o = {}) => f(0, 0, { vSoczP: p, vSoczB: [6, 5, 4, 5], vSoczK: [20, 1, 0, 1], ...o }); assert.ok(v([0, 0])[0] > 6 && v([12, 0])[0] < 0.4 && v([12, 0])[0] > 0); blisko(v([20, 0])[0], 0, 1e-6, 'na brzegu zero'); assert.ok(v([3, 0], { vSoczK: [20, 1, 0, 0.3] })[0] < 1 && v([0, 3], { vSoczK: [20, 1, 0, 0.3] })[0] > 5, 'szkło z ukosa jest elipsą');
+  assert.ok(C.dane.array.every(Number.isFinite)); const f = H.piksele(b, O), v = (p, o = {}) => f(0, 0, { vSoczP: p, vSoczB: [6, 5, 4, 5], vSoczK: [20, 1, 0, 1], ...o }); assert.ok(v([0, 0])[0] > 6 && v([12, 0])[0] < 0.4 && v([12, 0])[0] > 0); blisko(v([20, 0])[0], 0, 1e-6, 'na brzegu zero'); assert.ok(v([3, 0], { vSoczK: [20, 1, 0, 0.3] })[0] < 1 && v([0, 3], { vSoczK: [20, 1, 0, 0.3] })[0] > 5, 'szkło z ukosa jest elipsą');
 });
 
 test('obudowy: noga stoi na blasze, bęben patrzy w osi, przy reflektorze za myszą noga zostaje w pionie okrętu', () => {

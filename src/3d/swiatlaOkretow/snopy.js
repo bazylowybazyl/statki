@@ -6,8 +6,8 @@
 // Im gęstszy ośrodek, tym mocniej widać snop pod światło (`fazaOsrodka`).
 //
 // PRÓBKI leżą równo w KĄCIE widzianym z lampy (podstawienie τ = h·tan θ): 1/d² znika z całki, więc 6 próbek wystarcza także z okiem w snopie
-// i patrząc pod światło. Snop z mapą cienia albo w kłębach dymu ma 8 i przesunięcie z kraty 4 × 4 (stałe w czasie, bez migotania);
-// nakładka zbiera okno szerokie na 4 teksele, w którym każde przesunięcie waży tyle samo, więc ziarno znika samo.
+// i patrząc pod światło. Snop w kłębach dymu ma 8, z mapą cienia 12 (skok na brzegu cienia), oba z przesunięciem z kraty 4 × 4
+// (stałym w czasie, bez migotania); nakładka zbiera okno szerokie na 4 teksele, w którym każde przesunięcie waży tyle samo, więc ziarno znika samo.
 //
 // TRZY RYSUNKI, kamerą tego renderu, po świecie i tarczach (`Core3D.addPoSwiecie`):
 //   1. głębia w połowie rozdzielczości: cztery składowe to cztery piksele (1000 / odległość wzdłuż osi widoku, 0 — niebo),
@@ -18,7 +18,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dot, exp, float, floor, instanceIndex, int, ivec2, length, max, min, mix,
+  Fn, If, Loop, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec2, length, max, min, mix,
   normalize, positionGeometry, pow, screenCoordinate, select, sqrt, step, storage, tan, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
@@ -39,6 +39,7 @@ const WZDLUZ = 0.35;
 export const SKALA_GLEBI = 1000;
 /** Próżnia ma być ledwie widoczna: jeden snop nie przekracza w niej tej jasności, a oślepia sama lampa (`soczewki.js`). */
 export const SUFIT_PROZNI = 0.25;
+const STOPIEN_EKRANU = 0.0086;
 const HZ = 1e7;     // „nieskończona” odległość promienia
 
 const celPolowki = (nazwa) => {
@@ -78,7 +79,8 @@ export class Snopy {
       sufit: uniform(0.8),
       // najjaśniej, jak może świecić jeden snop w próżni; w gęstszym ośrodku rośnie jak gęstość do potęgi 1,5
       sufitProzni: uniform(SUFIT_PROZNI),
-      kul: uniform(0, 'int')
+      kul: uniform(0, 'int'),
+      ziarno: uniform(1)                                      // 0 — bez rozproszenia progów (testy)
     };
     /** Kłęby dymu względem oka (xyz, promień) i ich gęstość. */
     this.kule = Array.from({ length: MAX_KUL * 2 }, () => new THREE.Vector4(0, 0, 0, 0));
@@ -257,7 +259,11 @@ export class Snopy {
       });
       // żaden teksel okna nie leży na tej powierzchni: bierze się najbliższy głębią
       const c = zmienna(vec3, select(wagi.lessThan(0.05), naj, suma.div(max(wagi, 1e-3)))), n = zmienna(float, max(max(c.x, c.y), c.z)), S = this.U.sufit;
-      return vec4(c.mul(select(n.greaterThan(1e-5), S.mul(float(1).sub(exp(n.negate().div(S)))).div(max(n, 1e-5)), float(1))), 0);
+      const L = zmienna(vec3, c.mul(select(n.greaterThan(1e-5), S.mul(float(1).sub(exp(n.negate().div(S)))).div(max(n, 1e-5)), float(1))));
+      // Ekran ma 8 bitów na barwę, więc szeroki, ciemny snop dawałby na niebie słoje. Rozprasza je stałe ziarno o wielkości jednego
+      // stopnia ekranu (w przybliżeniu ∝ √jasności), za słabe, żeby je zobaczyć
+      const ig = fract(fract(dot(vec2(px), vec2(0.06711056, 0.00583715))).mul(52.9829189)).sub(0.5);
+      return vec4(max(L.add(sqrt(max(L, 0)).mul(ig.mul(STOPIEN_EKRANU).mul(this.U.ziarno))), 0), 0);
     })();
     return m;
   }
@@ -303,7 +309,7 @@ export class Snopy {
       A[s + 12] = nx; A[s + 13] = ny; A[s + 14] = nz; A[s + 15] = nx * e[12] + ny * e[13] + nz * e[14] + D[o + POLE.ND];
       const nr = P.maska[r], cien = nr >= 0 && this.maski.dane.array[nr * 24 + 14] > 0;
       const wKlebie = this._wKlebie(D, o);
-      A[s + 16] = cien ? nr : -1; A[s + 17] = q > 2 ? 12 : cien || wKlebie ? 8 : 6; A[s + 18] = cien || wKlebie ? 1 : 0; A[s + 19] = 0;
+      A[s + 16] = cien ? nr : -1; A[s + 17] = cien ? (q > 2 ? 16 : q > 1 ? 12 : 8) : q > 2 ? 12 : wKlebie ? 8 : 6; A[s + 18] = cien || wKlebie ? 1 : 0; A[s + 19] = 0;
       this._powietrze(wej.osrodek, D, o, A, s);
       A[s + 24] = Math.max(0, wej.osrodek.tlo || 0);
       A[s + 26] = wykladnikProfilu(sg); A[s + 27] = rd;
