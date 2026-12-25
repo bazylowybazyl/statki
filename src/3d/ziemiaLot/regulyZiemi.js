@@ -1,9 +1,11 @@
 // Reguły „zajechanej” Ziemi: barwa, woda, rzeźba i światła nocy z liczb, bez żadnej mapy obrazkowej. Ten sam wzór liczy małą tarczę,
 // widok z ringu i grunt pod okrętem, a `piksel` (metry gruntu na piksel ekranu) decyduje, które szczegóły wchodzą.
 //
-// Skąd bierze liczby: wysokości ETOPO (`earth_rzezba.bin`), cechy siatki (`earth_lot.bin`: szorstkość, lód, zabudowa, głębokość), położenia dróg
-// i odkrywek (`earth_lot_maski.bin`) i tabela prowincji niżej. Paleta i wzory dna pochodzą z `scripts/planety/ziemia.py`.
+// Skąd bierze liczby: wysokości ETOPO (`earth_rzezba.bin`), spływ i panwie policzone z tych wysokości (`earth_splyw.bin`), cechy siatki (`earth_lot.bin`:
+// szorstkość, lód, głębokość), tabele położeń (`src/data/ziemiaPrzemysl.js`) i tabela prowincji niżej. Paleta i wzory dna pochodzą z `scripts/planety/ziemia.py`.
 import { teren } from '../planetaReguly/teren.js';
+import { formy } from '../planetaReguly/formy.js';
+import { przemysl } from './przemysl.js';
 import { BIAS } from '../../game/planeta21/rzezbaPomiaru.js';
 
 /** Dawny poziom morza nad lustrem szczątkowych mórz [m], razem z podniesieniem suchego gruntu o `POGORZE`. */
@@ -51,53 +53,56 @@ const PAL = Object.fromEntries(Object.entries({
   lod: '#cfcbc4', lodBrudny: '#a8a198', snieg: '#ced5de',
   szelf: '#a99978', szelfJasny: '#c6b993', stok: '#7a6e5e', mul: '#645a4e', bazalt: '#3d3936', wapien: '#9f9581', il: '#6d5344', krzemion: '#7f7b71', sol: '#ddd6c8',
   roz: '#a8685f', poma: '#b98458', plaza: '#d8c7a4', plytka: '#3c8576', srednia: '#1f4b4a', gleboka: '#10292d',
-  gruz: '#55555a', gruzJasny: '#8c8a85', gruzCiemny: '#2f2d2b', odkrJasna: '#988e7f', odkrCiemna: '#524a42', droga: '#a89f91'
+  gruz: '#55555a', gruzJasny: '#8c8a85', gruzCiemny: '#2f2d2b', odkrJasna: '#988e7f', odkrCiemna: '#524a42', droga: '#b3a890', rura: '#c9c6bd', osad: '#cdbf9f', lawica: '#b9a986', korytoLadu: '#a58d63', stawOchra: '#a3693a', stawMiedz: '#4c7a6e', halda: '#8f8577', wypalone: '#3a332c'
 }).map(([k, v]) => [k, kolor(v)]));
 
-const NOC = { sod: kolor('#ffb35a'), huta: kolor('#ff6a2a'), biel: kolor('#fff1d8') };
+const NOC = { sod: kolor('#ffb35a'), huta: kolor('#ff6a2a'), biel: kolor('#ffe9c8'), zimna: kolor('#dfe8ff') };
 /** Tyle razy rzeźba w świetle jest wyższa niż naprawdę: 3,2 z dawnej mapy normalnych × 0,8 globu. */
 export const PRZEWYZSZENIE = 2.56;
-/** Zasięg wektora do osi drogi w maskach [m] (`scripts/planety/ziemia-maski.py`). */
-const ZASIEG_DROG = 14000;
+/** Oś, wzdłuż której biegną grzbiety i uskoki dna (grzbiety śródoceaniczne są prawie południkowe). */
+const OS_DNA = [0.17, 0.966, 0.19];
 
 /**
- * `D` jak w `teren.js` i do tego: cechy(uv) → vec4(szorstkość √σ·4/255, lód, ruiny miast 0…1, głębokość mórz / 6000 m), prowincje(uv) → vec4 pola prowincji,
- * maski(uv) → vec4(wektor do drogi E, N −1…1, odkrywka 0…1, pasy −1…1).
+ * `D` jak w `teren.js` i do tego: cechy(uv) → vec4(szorstkość √σ·4/255, lód, —, głębokość mórz / 6000 m), prowincje(uv) → vec4 pola prowincji,
+ * splyw(x, y) → vec2 bajtów siatki spływu, linie(x, y), kto(uv), obiekt(wiersz, numer) z `przemysl.js`.
  */
 export function regulyZiemi(T, D) {
-  const { If, abs, clamp, cos, dot, float, floor, fract, length, max, min, mix, sin, smoothstep, step, vec2, vec3, vec4 } = T;
-  const t = teren(T, D), { wchodzi } = t, P3 = k => vec3(...PAL[k]);
-  const odw = x => x.oneMinus(), los2 = k => fract(sin(dot(k, vec2(127.1, 311.7))).mul(43758.5453));
+  const { If, abs, clamp, dot, float, length, max, min, mix, smoothstep, vec2, vec3, vec4, fract } = T;
+  const t = teren(T, D), F = formy(T, D, t), Z = przemysl(T, D, t), { wchodzi } = t, P3 = k => vec3(...PAL[k]), odw = x => x.oneMinus();
 
-  /** Grunt w punkcie kuli `dir`. Zwraca albedo, wodę 0…1, nachylenie (wschód, północ), wysokość i lód. */
+  /** Grunt w punkcie kuli `dir`. Zwraca albedo, wodę 0…1, nachylenie (wschód, północ), wysokość i to, z czego `noc` robi światła. */
   function grunt(dir, piksel) {
-    const m = t.miejsce(dir), baza = t.pomiar(m, piksel), h = float(baza.x).toVar(), g = vec2(baza.y, baza.z).toVar();
+    const m = t.miejsce(dir), baza = t.pomiar(m, piksel), h = float(baza.x).toVar(), g = vec2(baza.y, baza.z).toVar(), stokPomiaru = length(g).toVar();
     const cechy = D.cechy(m.uv).toVar(), sigma = cechy.x.mul(63.75).toVar(); sigma.assign(sigma.mul(sigma));
     const ostro = smoothstep(18, 200, sigma).mul(0.62).add(smoothstep(200, 700, sigma).mul(0.8)).add(0.05).toVar();
-    // Głębokie, odcięte baseny wyschły do panwi solnych kilka metrów nad lustrem: płasko, bez wody (`ziemia-rzezba.py`).
-    const panew = smoothstep(38, 56, h).mul(odw(smoothstep(165, 270, h))).mul(odw(smoothstep(0.002, 0.016, cechy.w))).toVar(), rusza = odw(panew.mul(0.96)).toVar();
-    const naBrzegu = smoothstep(-140, -10, h).mul(odw(smoothstep(90, 420, h))).mul(rusza).toVar(); ostro.mulAssign(rusza);
-    const naStyczna = n => vec2(dot(n.xyz, m.E), dot(n.xyz, m.N));
+    // Głębokie, odcięte baseny wyschły kilka metrów nad lustrem: płasko i bez wody (`ziemia-rzezba.py`).
+    const basen = smoothstep(38, 56, h).mul(odw(smoothstep(165, 270, h))).mul(odw(smoothstep(0.002, 0.016, cechy.w))).toVar(), rusza = odw(basen.mul(0.96)).toVar();
+    // Pomiar kończy się 120 m pod lustrem, więc na płyciźnie szum nie może wychodzić nad wodę.
+    ostro.mulAssign(smoothstep(-119, -15, h).mul(0.88).add(0.12));
+    // Tylko przy samej linii brzegu: na płyciźnie ten szum robił wyspy, których z daleka nie ma.
+    const naBrzegu = smoothstep(-40, -3, h).mul(odw(smoothstep(90, 420, h))).mul(rusza).toVar(); ostro.mulAssign(rusza);
+    const naStyczna = n => vec2(dot(n.xyz, m.E), dot(n.xyz, m.N)), naDnie = smoothstep(-160, -40, h.sub(DAWNE_MORZE)).oneMinus().toVar();
 
-    // Wielkie skale barwy. Rzeźby nie ruszają.
-    // Każda skala jest przesunięta gradientem większej, więc plamy mają wiry i zatoki, a nie okrągłe brzegi.
+    // Wielkie skale barwy. Każda jest przesunięta gradientem większej, więc plamy mają wiry i zatoki, a nie okrągłe brzegi.
     const w520 = t.szum(m.P, 520000, 0), n520 = w520.w.toVar(), P1 = m.P.add(w520.xyz.mul(520000 * 26000)).toVar();
     const w170 = t.szum(P1, 170000, 1), n170 = w170.w.toVar(), P2 = P1.add(w170.xyz.mul(170000 * 13000)).toVar();
-    const w60 = t.szum(P2, 60000, 2), n60 = w60.w.mul(wchodzi(60000, piksel)).toVar(), n22 = t.szum(P2.add(w60.xyz.mul(60000 * 4000)), 22000, 3).w.mul(wchodzi(22000, piksel)).toVar();
-
+    const w60 = t.szum(P2, 60000, 2), n60 = w60.w.mul(wchodzi(60000, piksel)).toVar(), w22 = t.szum(P2.add(w60.xyz.mul(60000 * 4000)), 22000, 3), n22 = w22.w.mul(wchodzi(22000, piksel)).toVar();
+    const w7 = t.szum(m.P, 7400, 6), n7 = w7.w.mul(wchodzi(7400, piksel)).toVar();
     // Dolina czy grzbiet: wysokość względem okolicy 30 i 150 km, w miarze szorstkości. Stąd bierze się rysunek wnętrza lądów.
     const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(28)), -1.6, 1.6);
     const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
 
-    // Rzeźba drobniejsza niż pomiar: najpierw żleby na stokach, potem oktawy skał. Każda skala dokłada się do nachylenia następnej.
-    // Na dawnym dnie wystarczy ułamek promila: po odpływie oceanu woda wyżłobiła ścieki także na równinach.
-    const naDnie = smoothstep(-250, -40, h.sub(DAWNE_MORZE)).oneMinus().toVar(), odStoku = mix(0.0022, 0.0005, naDnie).toVar();
-    const zleb = float(0).toVar(), drobne = vec4(0).toVar();
-    [[11000, 4, 0.13], [5200, 5, 0.1], [2500, 6, 0.075], [1200, 7, 0.055]].forEach(([l, i, sila], nr) => {
-      const w = wchodzi(l * 0.45, piksel).toVar();
+    // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22 i 7 km.
+    const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420))));
+    const sucho = odw(cechy.y).mul(smoothstep(0, 20, h)).toVar(), koryto = S.koryto.mul(sucho).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
+
+    // Żleby tylko na prawdziwych stokach. Na równinie kierunek stoku to przypadek i wychodziły z niego gwiazdki.
+    const zleb = float(0).toVar(), drobne = vec4(0).toVar(), naStoku = smoothstep(0.007, 0.03, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).mul(smoothstep(0.03, 0.11, stokPomiaru).mul(0.75).add(0.7)).toVar();
+    [[9000, 4, 0.13], [4300, 5, 0.115], [2000, 6, 0.085]].forEach(([l, i, sila], nr) => {
+      const w = wchodzi(l * 0.45, piksel).mul(naStoku).toVar();
       If(w.greaterThan(0.01), () => {
-        const stromo = length(g).toVar(), z = t.zleby(m, l, i, g), a = min(max(stromo, naDnie.mul(0.034)), 0.3).mul(l * sila).mul(w).mul(smoothstep(odStoku, odStoku.mul(6), stromo)).mul(rusza).toVar();
-        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(w).mul(smoothstep(odStoku.mul(2), odStoku.mul(14), stromo)).mul(rusza).mul([0.4, 0.27, 0.18, 0.1][nr]));
+        const z = t.zleby(m, l, i, g), a = min(length(g), 0.3).mul(l * sila).mul(w).toVar();
+        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul([0.42, 0.28, 0.18][nr]));
       });
     });
     [[3860, 2, 210], [1690, 3, 62], [752, 4, 22], [334, 5, 8]].forEach(([l, i, a], nr) => {
@@ -108,61 +113,90 @@ export function regulyZiemi(T, D) {
         drobne.assign(drobne.add(vec4(...[0, 1, 2, 3].map(k => k === nr ? n.w.mul(w) : float(0)))));
       });
     });
-    const gladkieDno = smoothstep(1100, 2100, h).oneMinus().mul(odw(smoothstep(120, 700, sigma))).mul(odw(naBrzegu.mul(0.6))).toVar(), wzgorza = float(0).toVar();
-    If(gladkieDno.greaterThan(0.01), () => {
-      // Wzdłuż stałej osi świata wzór jest ściśnięty, więc grzbiety biegną z północy na południe. Wielki szum je wygina.
-      const os = vec3(0.17, 0.966, 0.19), Q = m.P.add(vec3(n170, n60.mul(0.5), n170.negate()).mul(42000)).toVar(); Q.subAssign(os.mul(dot(Q, os).mul(0.6)));
-      [[15000, 6, 58], [6200, 3, 32], [2500, 1, 15]].forEach(([l, i, a], nr) => {
-        const w = wchodzi(l * 0.8, piksel).toVar();
-        If(w.greaterThan(0.01), () => {
-          const n = t.szum(Q, l, i), sila = w.mul(gladkieDno).mul(a);
-          const pion = n.xyz.sub(os.mul(dot(n.xyz, os).mul(0.6)));
-          h.addAssign(n.w.mul(sila)); g.addAssign(naStyczna(pion).mul(sila)); wzgorza.addAssign(n.w.mul(w).mul([0.5, 0.45, 0.35][nr]));
-        });
-      });
-    });
-    const stromo = length(g).toVar(), e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar();
+    const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
     // Szum granic: plamy lądu mają ostre, postrzępione brzegi na każdej skali, którą widać.
     const rwany = n60.mul(0.5).add(n22.mul(0.42)).add(drobne.x.mul(0.36)).add(drobne.y.mul(0.28)).add(drobne.z.mul(0.2)).toVar();
     const ziarno = drobne.y.mul(0.4).add(drobne.z.mul(0.5)).add(drobne.w.mul(0.45)).toVar();
 
+    // ── Formy ──
+    const prow = D.prowincje(vec2(fract(m.uv.x.add(dot(w520.xyz, m.E).mul(520000 * 0.0085).add(dot(w170.xyz, m.E).mul(170000 * 0.005)))), clamp(m.uv.y.add(dot(w520.xyz, m.N).mul(520000 * 0.013).add(dot(w170.xyz, m.N).mul(170000 * 0.008))), 0, 1))).toVar();
+    const pustynia = smoothstep(0.2, 0.8, prow.y.add(n520.mul(0.16)).add(n170.mul(0.3)).add(rwany.mul(0.26)).add(smoothstep(1800, 3600, e).mul(0.3))).mul(odw(naDnie)).toVar();
+    const suchy = sucho.mul(smoothstep(0, 20, h)).toVar(), poziomPanwi = S.panew.add(n7.mul(9)).add(drobne.y.mul(4)).toVar();
+    const panew = max(odw(smoothstep(-0.7, 0.7, poziomPanwi)), basen.mul(smoothstep(-0.5, -0.1, n22.add(n60)))).mul(suchy).toVar();
+    const uskok = float(0).toVar(), wulkan = float(0).toVar(), krater = float(0).toVar(), wydma = float(0.3).toVar(), piaski = float(0).toVar(), szczelina = float(0).toVar(), plyta2 = float(0.5).toVar();
+    const doloz = (f, ile) => { h.addAssign(f.h.mul(ile)); g.addAssign(f.g.mul(ile)); };
+    // Formy tylko na suchym: próg uskoku pod wodą robiłby wyspy.
+    const dnoWolne = naDnie.mul(odw(panew)).mul(rusza).mul(smoothstep(60, 420, h)).toVar();
+    If(dnoWolne.mul(wchodzi(20000, piksel)).greaterThan(0.02), () => {
+      const os = vec3(...OS_DNA), Pu = m.P.add(vec3(n60, n22.mul(0.4), n60.negate()).mul(6000)).toVar(), w = dnoWolne.mul(odw(rownina.mul(0.8))).toVar();
+      for (const [l, i, wys, ile] of [[64000, 1, 520, 0.62], [23000, 4, 210, 0.5]]) { const u = F.uskoki(m, Pu, l, i, wys, ile, os, piksel); doloz(u, w); uskok.assign(max(uskok, u.linia.mul(w))); }
+      const pole = smoothstep(0.08, 0.2, n170.add(n60.mul(0.5))).mul(w).toVar();
+      If(pole.greaterThan(0.02), () => { for (const [l, i, ile] of [[21000, 2, 0.2], [6500, 5, 0.1]]) { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); } });
+    });
+    // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna.
+    piaski.assign(max(pustynia.mul(smoothstep(-0.05, 0.12, n170.mul(0.6).add(n60.mul(0.7)))), naDnie.mul(smoothstep(0.06, 0.2, n60.mul(0.75).sub(n170.mul(0.45)).add(n22.mul(0.22)).sub(0.06)))).mul(rowno).mul(odw(panew)).mul(odw(wulkan)).mul(odw(koryto)).mul(odw(rownina.mul(0.7))));
+    If(piaski.mul(wchodzi(3400, piksel)).greaterThan(0.02), () => {
+      const Pw = m.P.add(w60.xyz.mul(60000 * 2600)).toVar();
+      const a = F.wydmy(m, Pw, 2700, 2, 150, piksel), b = F.wydmy(m, Pw, 1050, 4, 38, piksel); doloz(a, piaski); doloz(b, piaski); wydma.assign(a.grzbiet.mul(0.7).add(b.grzbiet.mul(0.3)));
+    });
+    // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
+    const glina = max(panew, naDnie.mul(rowno).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
+    If(glina.mul(wchodzi(6200, piksel)).greaterThan(0.02), () => {
+      const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, a = F.spekania(m2, 5200, piksel), b = F.spekania(m2, 1500, piksel, 5);
+      szczelina.assign(max(a.szczelina.mul(0.75), b.szczelina.mul(0.7)).mul(glina)); plyta2.assign(mix(0.5, a.plyta.mul(0.6).add(b.plyta.mul(0.4)), glina));
+    });
+    const kto = D.kto(m.uv).toVar(), szumy = vec3(n22, drobne.x, n60), L = Z.linie(m).toVar(), K = Z.kopalnia(m, kto, piksel, szumy), M = Z.metropolia(m, kto, piksel, szumy, L.x);
+    const kop = K.maska.mul(suchy).toVar(), miasto = M.maska.mul(suchy).mul(odw(smoothstep(170, 420, sigma).mul(0.8))).toVar();
+    // Dno odkrywki nie zmienia poziomu, bo wody w niej nie ma: głębię widać po ścianach.
+    g.assign(mix(g, K.g, kop));
+    const stromo = length(g).toVar();
+
     // ── Dawny ląd ──
-    // Prowincje z tabeli są gładkimi owalami: wielki szum przesuwa je o kilkaset kilometrów, każde miejsce inaczej.
-    const obok = vec2(dot(w520.xyz, m.E).mul(520000 * 0.0085).add(dot(w170.xyz, m.E).mul(170000 * 0.005)), dot(w520.xyz, m.N).mul(520000 * 0.013).add(dot(w170.xyz, m.N).mul(170000 * 0.008)));
-    const prow = D.prowincje(vec2(fract(m.uv.x.add(obok.x)), clamp(m.uv.y.add(obok.y), 0, 1))).toVar();
     const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.16)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
-    const pustynia = smoothstep(0.2, 0.8, prow.y.add(n520.mul(0.16)).add(n170.mul(0.3)).add(rwany.mul(0.26)).add(smoothstep(1800, 3600, e).mul(0.3))).toVar();
     const lad = mix(P3('step'), P3('stepCiemny'), smoothstep(-0.55, 0.6, n22.mul(0.5).add(rwany.mul(0.5)).add(n520.mul(0.3)).add(garb.mul(0.45)).add(plyta.mul(0.35)))).toVar();
     lad.assign(mix(lad, mix(P3('piasek'), P3('piasekCiemny'), smoothstep(-0.25, 0.65, rwany.mul(0.6).add(n170.mul(0.7)).add(ostro.mul(0.3)).add(garb.mul(0.4)).add(plyta.mul(0.3)))), pustynia));
     lad.assign(mix(lad, P3('lateryt').mul(rwany.mul(0.3).add(1)), prow.z.mul(0.75)));
-    lad.assign(mix(lad, mix(P3('las'), P3('lasJasny'), smoothstep(-0.2, 0.55, ziarno.add(zleb.mul(0.4)))), las));
+    lad.assign(mix(lad, mix(P3('las'), P3('lasJasny'), smoothstep(-0.2, 0.55, ziarno.add(zleb.mul(0.4)).add(garb.mul(0.2)))), las));
     lad.assign(mix(lad, P3('tundra'), smoothstep(61, 70, szer.add(n60.mul(5)).add(rwany.mul(4))).mul(0.8)));
-    lad.assign(mix(lad, P3('skala'), max(smoothstep(0.1, 0.34, stromo.add(ziarno.mul(0.05))).mul(0.6), smoothstep(2300, 4300, e.add(rwany.mul(500))).mul(0.45))));
-    // Dna dolin zasypane pyłem, grzbiety wywiane.
+    lad.assign(mix(lad, P3('skala'), max(smoothstep(0.1, 0.34, stokPomiaru.add(ziarno.mul(0.05))).mul(0.6), smoothstep(2300, 4300, e.add(rwany.mul(500))).mul(0.45))));
+    // Dna dolin zasypane pyłem, grzbiety wywiane. Suche koryta są jaśniejsze od puszczy i stepu.
     lad.mulAssign(garb.mul(-0.1).add(plyta.mul(-0.05)).add(zleb.mul(-0.2)).add(ziarno.mul(0.16)).add(n60.mul(0.12)).add(1));
+    // Z daleka drobne koryta są węższe od piksela: puszcza przejmuje ich średnią jasność.
+    lad.mulAssign(smoothstep(900, 11000, piksel).mul(las).mul(0.15).add(1));
+    lad.assign(mix(lad, mix(lad, P3('korytoLadu'), 0.45), rownina.mul(0.4)));
+    lad.assign(mix(lad, P3('korytoLadu'), koryto.mul(0.72)));
 
     // ── Dawne dno: osady jak w prawdziwych oceanach ──
     const gl = max(e.negate(), 0).toVar(), dno = mix(P3('szelfJasny'), P3('szelf'), smoothstep(10, 170, gl.add(rwany.mul(60)))).toVar();
     dno.assign(mix(dno, P3('stok'), smoothstep(180, 1500, gl.add(n22.mul(120)))));
     dno.assign(mix(dno, P3('mul'), smoothstep(1700, 2900, gl)));
-    const ccd = n520.mul(620).add(n170.mul(520)).add(n60.mul(260)).add(wzgorza.mul(110)).add(4430).toVar();
+    const ccd = n520.mul(620).add(n170.mul(520)).add(n60.mul(260)).add(4430).toVar();
     dno.assign(mix(dno, P3('wapien'), smoothstep(2100, 3100, gl).mul(odw(smoothstep(ccd.sub(500), ccd.add(250), gl))).mul(0.85)));
     dno.assign(mix(dno, P3('il'), smoothstep(ccd.sub(380), ccd.add(520), gl).mul(0.85)));
     dno.assign(mix(dno, P3('krzemion'), smoothstep(48, 62, szer).mul(smoothstep(2000, 3200, gl)).mul(0.8)));
-    dno.assign(mix(dno, P3('bazalt'), smoothstep(0.05, 0.2, length(vec2(baza.y, baza.z)).add(stromo.mul(0.35)).add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72)));
-    dno.mulAssign(garb.mul(-0.12).add(zleb.mul(-0.25)).add(n60.mul(0.2)).add(n22.mul(0.2)).add(wzgorza.mul(0.24)).add(ziarno.mul(0.16)).add(1).max(0.35));
-    const platy = mix(0.45, smoothstep(-0.05, 0.15, n22.mul(0.6).add(n60.mul(0.45)).add(zleb.mul(-0.3)).add(drobne.x.mul(0.12))), wchodzi(12000, piksel)).toVar();
-    dno.mulAssign(platy.sub(0.45).mul(0.2).mul(smoothstep(2400, 3300, gl)).add(1));
-    // Sól wytrąca się na płaskim gruncie tuż nad lustrem, róż i pomarańcz solanki przy samej wodzie.
-    const plasko = odw(smoothstep(0.004, 0.03, stromo)).toVar(), nadLustrem = h.add(rwany.mul(110)).toVar();
-    const sol = odw(smoothstep(150, 330, nadLustrem)).mul(plasko.mul(0.7).add(0.3)).mul(smoothstep(-0.12, 0.16, n60.add(drobne.x.mul(0.5)).add(n22.mul(0.5)))).toVar();
-    sol.assign(max(sol, panew.mul(smoothstep(-0.5, -0.1, n22.add(n60)))));
-    dno.assign(mix(dno, P3('sol').mul(ziarno.mul(0.12).add(0.94)), sol.mul(0.8)));
-    const przyWodzie = odw(smoothstep(106, 200, nadLustrem)).mul(rusza).mul(smoothstep(-0.05, 0.3, n22.add(n60.mul(0.6)))).toVar();
-    dno.assign(mix(dno, mix(P3('roz'), P3('poma'), smoothstep(0, 0.3, drobne.x.add(n22.mul(0.5)))), przyWodzie.mul(0.6)));
+    dno.assign(mix(dno, P3('bazalt'), max(max(smoothstep(0.05, 0.2, stokPomiaru.add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72), wulkan.mul(0.62)), uskok.mul(0.5))));
+    dno.mulAssign(garb.mul(-0.14).add(zleb.mul(-0.2)).add(n170.mul(0.16)).add(n60.mul(0.2)).add(n22.mul(0.16)).add(ziarno.mul(0.1)).sub(krater.mul(0.45)).add(1).max(0.35));
+    // Glina ciemniejsza, nawiany piasek jaśniejszy, z grzbietami jeszcze jaśniejszymi.
+    dno.mulAssign(glina.mul(-0.1).add(plyta2.sub(0.5).mul(0.3)).add(1));
+    dno.assign(mix(dno, P3('osad').mul(wydma.sub(0.35).mul(0.55).add(0.86)), piaski.mul(0.6)));
+    // Stożki i wstęgi osadów: rzeki, które spłynęły na dno, zostawiły jasny muł, a w nim koryto.
+    const stozekOsadu = odw(smoothstep(0.86, 1, S.bok.div(n60.mul(16000).add(n22.mul(9000)).add(drobne.x.mul(2600)).add(9500).max(900)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
+    dno.assign(mix(dno, P3('lawica'), max(stozekOsadu.mul(0.34), rownina.mul(0.5))));
+    dno.assign(mix(dno, P3('osad').mul(1.06), koryto.mul(0.85)));
     // Dawna linia brzegowa: jasny pas plaży.
     dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(e.add(24).add(ziarno.mul(26))))).mul(0.5)));
     const nadMorzem = smoothstep(-16, 14, e.add(ziarno.mul(12))).toVar(), barwa = mix(dno, lad, nadMorzem).toVar();
+    barwa.mulAssign(pustynia.mul(wydma.sub(0.35)).mul(piaski).mul(0.4).add(1));
+
+    // Panew solna: ostry brzeg, płyty soli ze szczelinami, dawne linie wody nad brzegiem. Róż i pomarańcz solanki przy samej wodzie.
+    const linie = [7, 17, 31].map(k => odw(smoothstep(0.5, 1.5, abs(poziomPanwi.sub(k))))).reduce((a, b) => max(a, b)).mul(suchy).mul(wchodzi(4000, piksel)).toVar();
+    barwa.assign(mix(barwa, P3('plaza'), linie.mul(0.5).mul(odw(panew))));
+    barwa.assign(mix(barwa, P3('sol').mul(plyta2.sub(0.5).mul(0.22).add(1)), panew.mul(0.86)));
+    const nadLustrem = h.add(rwany.mul(110)).toVar(), przyWodzie = odw(smoothstep(106, 200, nadLustrem)).mul(rusza).mul(smoothstep(-0.05, 0.3, n22.add(n60.mul(0.6)))).mul(naDnie).toVar();
+    const sol = odw(smoothstep(150, 330, nadLustrem)).mul(rowno.mul(0.7).add(0.3)).mul(smoothstep(-0.12, 0.16, n60.add(drobne.x.mul(0.5)).add(n22.mul(0.5)))).mul(naDnie).toVar();
+    barwa.assign(mix(barwa, P3('sol').mul(ziarno.mul(0.12).add(0.94)), sol.mul(0.75)));
+    barwa.assign(mix(barwa, mix(P3('roz'), P3('poma'), smoothstep(0, 0.3, drobne.x.add(n22.mul(0.5)))), przyWodzie.mul(0.6)));
+    barwa.mulAssign(odw(szczelina.mul(0.42)));
 
     // ── Śnieg gór i lądolody ──
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();
@@ -171,39 +205,16 @@ export function regulyZiemi(T, D) {
     const lod = smoothstep(0.42, 0.56, cechy.y.add(rwany.mul(0.14))).toVar();
     barwa.assign(mix(barwa, mix(P3('lod'), P3('lodBrudny'), smoothstep(0, 0.8, n170.add(rwany.mul(0.6))).mul(0.8)), lod));
 
-    // ── Przemysł: ruiny metropolii, odkrywki, drogi ──
-    const suchy = odw(lod).mul(smoothstep(0, 20, h)).toVar();
-    // Metropolia rozpada się na płaty dzielnic. Dwie siatki: dzielnice po kilkanaście kilometrów i kwartały, część kwartałów stoi pusta.
-    const miasto = float(0).toVar(), blok = float(0.42).toVar(), ulice = float(0.12).toVar();
-    If(cechy.z.greaterThan(0.02), () => {
-      const plat = cechy.z.mul(0.85).add(n60.mul(0.3)).add(n22.mul(0.5)).add(drobne.x.mul(0.22)).add(drobne.y.mul(0.12));
-      miasto.assign(smoothstep(0.3, 0.42, plat).mul(smoothstep(0.02, 0.14, cechy.z)).mul(suchy));
-      // Kwartały na ścianie sześcianu najbliższej poziomu, obrócone inaczej w każdej okolicy.
-      const o = abs(m.P).toVar(), q0 = o.y.greaterThan(max(o.x, o.z)).select(m.P.xz, o.x.greaterThan(o.z).select(m.P.yz, m.P.xy)).toVar();
-      const kat = los2(floor(q0.div(700000))).mul(3.14).toVar(), c = cos(kat).toVar(), k = sin(kat).toVar();
-      const q = vec2(q0.x.mul(c).sub(q0.y.mul(k)), q0.x.mul(k).add(q0.y.mul(c))).add(vec2(n22, n60).mul(1800)).toVar();
-      /** Siatka o boku `bok` [m]: vec2(los kwartału, ulica 0…1). Gdy ekran jej nie rozdziela, zostaje średnia. */
-      const siatka = (bok, szer) => {
-        const u = q.div(vec2(bok, bok * 0.68)).toVar(), f = fract(u).toVar(), w = max(piksel.mul(0.7), szer).toVar(), d = min(min(f.x, f.x.oneMinus()).mul(bok), min(f.y, f.y.oneMinus()).mul(bok * 0.68)), jest = wchodzi(bok, piksel);
-        return vec2(mix(0.5, los2(floor(u)), jest), mix(float(szer * 5 / bok), odw(smoothstep(w.mul(0.5), w.mul(1.5), d)).mul(min(float(szer).div(w).mul(1.6), 1)), jest));
-      };
-      const A = siatka(17000, 700).toVar(), B = siatka(5600, 330).toVar(), C = siatka(1500, 130).toVar();
-      blok.assign(A.x.mul(0.45).add(B.x.mul(0.35)).add(C.x.mul(0.2))); ulice.assign(max(A.y, max(B.y.mul(0.7), C.y.mul(0.35))));
-      const stoi = smoothstep(0.3, 0.42, blok).toVar();
-      const szary = mix(mix(P3('gruzCiemny'), P3('gruz'), smoothstep(0.32, 0.55, blok)), P3('gruzJasny'), smoothstep(0.6, 0.8, blok)).mul(odw(ulice.mul(0.35)));
-      barwa.assign(mix(barwa, szary.mul(0.72).add(barwa.mul(0.22)), miasto.mul(stoi.mul(0.62).add(0.16))));
-    });
-    const maski = D.maski(m.uv).toVar(), kopalnia = max(maski.z, abs(maski.w)).toVar();
-    If(kopalnia.greaterThan(0.02), () => {
-      // Odkrywka w górach to stopnie wokół środka. Pole na dnie to równoległe zagony: znak maski mówi, czy to rów, czy zwał, a faza dzieli je na stopnie.
-      const okragla = step(0.02, maski.z), faza = mix(clamp(maski.w, -1, 1).acos().div(Math.PI).mul(8), maski.z.mul(16), okragla).add(drobne.y.mul(0.2)).toVar();
-      const f = fract(faza).toVar(), stopien = mix(0.5, smoothstep(0, 0.18, f).mul(odw(smoothstep(0.52, 0.7, f))), wchodzi(1600, piksel)).toVar();
-      const pas = mix(smoothstep(-0.25, 0.25, maski.w).mul(0.72).add(stopien.mul(0.28)), mix(maski.z.oneMinus().mul(0.6), stopien, 0.55), okragla);
-      const w = mix(smoothstep(0.1, 0.3, abs(maski.w)), smoothstep(0.02, 0.07, maski.z.add(ziarno.mul(0.03))), okragla).mul(suchy);
-      barwa.assign(mix(barwa, mix(P3('odkrCiemna'), P3('odkrJasna'), pas).mul(ziarno.mul(0.2).add(1)), w.mul(0.82)));
-    });
-    const odDrogi = length(maski.xy).mul(ZASIEG_DROG).add(drobne.y.mul(260)).toVar(), polowa = max(piksel.mul(0.75), 300);
-    barwa.assign(mix(barwa, P3('droga'), odw(smoothstep(polowa.mul(0.5), polowa.mul(1.5), odDrogi)).mul(min(float(420).div(polowa), 1)).mul(0.6).mul(suchy)));
+    // ── Przemysł ──
+    const wolne = odw(lod).toVar();
+    const gruz = mix(mix(P3('gruzCiemny'), P3('gruz'), smoothstep(0.15, 0.5, M.blok)), P3('gruzJasny'), smoothstep(0.62, 0.92, M.blok)).mul(odw(M.ulice.mul(0.3)));
+    barwa.assign(mix(barwa, gruz.mul(0.76).add(barwa.mul(0.2)), miasto.mul(wolne).mul(M.gestosc.mul(0.4).add(0.45))));
+    barwa.assign(mix(barwa, mix(P3('odkrCiemna'), P3('odkrJasna'), smoothstep(-0.8, 0.7, K.jasno)).mul(ziarno.mul(0.12).add(1)), kop.mul(wolne).mul(0.88)));
+    barwa.assign(mix(barwa, mix(P3('stawOchra'), P3('stawMiedz'), smoothstep(-0.1, 0.1, n60)), K.staw.mul(suchy).mul(0.8)));
+    const linia = (odl, szer) => { const w = max(piksel.mul(0.8), szer).toVar(); return odw(smoothstep(w.mul(0.5), w.mul(1.4), odl)).mul(min(float(szer).div(w).mul(1.7), 1)).mul(suchy).mul(wolne).mul(odw(kop.mul(0.7))); };
+    const droga = linia(L.x.add(drobne.y.mul(220)), 260).toVar(), rura = linia(L.y, 210).toVar(), cienRury = linia(abs(L.y.sub(330)), 190);
+    barwa.assign(mix(barwa, P3('droga'), droga.mul(0.62)));
+    barwa.mulAssign(odw(cienRury.mul(0.3))); barwa.assign(mix(barwa, P3('rura'), rura.mul(0.85)));
 
     // ── Szczątkowe morza ──
     const rozmycie = max(stromo.mul(piksel).mul(0.7), 3), woda = smoothstep(rozmycie.negate(), rozmycie, h.negate()).toVar();
@@ -212,17 +223,17 @@ export function regulyZiemi(T, D) {
     ton.assign(mix(ton, P3('gleboka'), smoothstep(300, 1700, glebia)));
     ton.mulAssign(n22.mul(0.1).add(n60.mul(0.14)).add(1));
     barwa.assign(mix(barwa, ton, woda));
-    g.mulAssign(odw(woda)); 
+    g.subAssign(S.brzeg.mul(naDnie.mul(0.05).add(0.05)).mul(sucho)); g.mulAssign(odw(woda));
     // Światło dostaje rzeźbę przewyższoną jak na dzisiejszym globie, ale drobne strome formy nie mogą zamienić gór w krosty.
-    return { m, barwa: max(barwa, 0.002), woda, miasto, blok, ulice, zabudowa: cechy.z, kopalnia: kopalnia.mul(suchy), odDrogi, suchy, piksel, ziarno, nachylenie: g.mul(PRZEWYZSZENIE).div(stromo.mul(2.4).add(1)), h, lod };
+    return { m, barwa: max(barwa, 0.002), woda, nachylenie: g.mul(PRZEWYZSZENIE).div(length(g).mul(2.4).add(1)), h, lod, suchy, piksel, miasto, jasnoMiasta: M.jasno.mul(suchy).mul(wolne), gestosc: M.gestosc, losMiasta: M.blok, droga, ziarno, n22,
+      kopalnia: K.swiatla.mul(suchy).mul(wolne) };
   }
-  /** Światła nocy w jednostkach dawnej mapy nocy: ruiny z resztkami sieci, huty, odkrywki i drogi. Z daleka zostaje średnia plam. */
+
+  /** Światła nocy w jednostkach dawnej mapy nocy: żywe dzielnice i arterie, huty, front odkrywek, drogi z przerwami. */
   function noc(w) {
-    const pali = smoothstep(0.4, 0.62, w.blok).toVar(), srodek = smoothstep(0.55, 1, w.zabudowa).toVar(), szeroko = max(w.piksel.mul(0.8), 260);
-    const huta = mix(0.02, smoothstep(0.71, 0.76, w.blok), wchodzi(1500, w.piksel)).mul(w.miasto);
-    const droga = odw(smoothstep(szeroko.mul(0.4), szeroko.mul(1.4), w.odDrogi)).mul(min(float(300).div(szeroko), 1)).mul(smoothstep(-0.1, 0.3, w.ziarno)).mul(w.suchy);
-    const sod = w.miasto.mul(pali.mul(0.34).add(w.ulice.mul(0.62)).add(0.03)).mul(srodek.mul(0.35).add(0.42)).add(droga.mul(0.3)).add(smoothstep(0.05, 0.5, w.kopalnia).mul(0.07));
-    return vec3(...NOC.sod).mul(sod).add(vec3(...NOC.huta).mul(huta)).add(vec3(...NOC.biel).mul(w.miasto.mul(pali).mul(srodek.mul(srodek)).mul(0.12)));
+    const sod = w.jasnoMiasta.mul(0.95).add(w.droga.mul(smoothstep(-0.22, 0.1, w.n22.add(w.ziarno.mul(0.6))).mul(0.75).add(0.25)).mul(0.5)).add(w.kopalnia.mul(0.8));
+    const huta = smoothstep(0.93, 0.99, w.losMiasta).mul(w.miasto).mul(0.9), biel = w.gestosc.mul(w.gestosc).mul(w.gestosc).mul(w.jasnoMiasta).mul(0.22);
+    return vec3(...NOC.sod).mul(sod).add(vec3(...NOC.huta).mul(huta)).add(vec3(...NOC.biel).mul(biel));
   }
   return { grunt, noc, teren: t };
 }

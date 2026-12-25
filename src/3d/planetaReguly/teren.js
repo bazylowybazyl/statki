@@ -15,7 +15,7 @@ export function teren(T, D) {
   const { If, abs, atan, clamp, cos, dot, float, floor, fract, length, log2, max, min, mix, sin, smoothstep, sqrt, vec2, vec3, vec4 } = T, R = D.R;
   const odbij = (a, i) => { const os = vec3(...OSIE[i]); return a.sub(os.mul(dot(a, os).mul(2))); };
   /** Udział skali `l` [m] przy pikselu gruntu `piksel` [m]: gaśnie, zanim zejdzie do dwóch pikseli. */
-  const wchodzi = (l, piksel) => smoothstep(l * 0.16, l * 0.5, piksel).oneMinus();
+  const wchodzi = (l, piksel) => (typeof l === 'number' ? smoothstep(l * 0.16, l * 0.5, piksel) : smoothstep(l.mul(0.16), l.mul(0.5), piksel)).oneMinus();
 
   /** Osie wschód i północ, miejsce na siatkach (kolumna 0 = 180° W, wiersz 0 = biegun południowy). */
   function miejsce(dir) {
@@ -82,5 +82,5 @@ export function teren(T, D) {
     return vec3(c, s.mul(bok.x), s.mul(bok.y)).toVar();
   }
 
-  return { miejsce, pomiar, stok, szum, zleby, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, stok, szum, zleby, naroza, wchodzi, odbij, SKALE };
 }

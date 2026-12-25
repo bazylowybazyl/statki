@@ -5,6 +5,8 @@ import { BIAS, rozpakujRzezbe } from '../../../src/game/planeta21/rzezbaPomiaru.
 import { cechyZiemi, warstwyZiemi } from '../../../src/game/planeta21/ziemiaDane.js';
 import { N, szum3D } from '../../../src/game/planeta21/pole.js';
 import { poleProwincji } from '../../../src/3d/ziemiaLot/regulyZiemi.js';
+import { KTO, LINIE, OBIEKTY, polaPrzemyslu } from '../../../src/3d/ziemiaLot/przemysl.js';
+import { SIATKA_SPLYWU } from '../../../src/3d/planetaReguly/formy.js';
 import { wlasna } from './tslCpu.mjs';
 
 const K = 'public/assets/planety/solar/earth/', czytaj = p => { const b = gunzipSync(readFileSync(K + p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
@@ -23,7 +25,7 @@ function liniowo(ile, { dane, w, h }, zamien) {
 }
 
 export function daneZiemiCpu(R = 6371000) {
-  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), maski = new Uint8Array(czytaj('earth_lot_maski.bin')), szum = szum3D(21);
+  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), splyw = new Uint8Array(czytaj('earth_splyw.bin')), P = polaPrzemyslu(), szum = szum3D(21);
   const mipy = [rzezba];
   while (mipy.at(-1).w > 8) {
     const { wys, w, h } = mipy.at(-1), W = w >> 1, H = h >> 1, nowe = new Float32Array(W * H);
@@ -38,5 +40,8 @@ export function daneZiemiCpu(R = 6371000) {
       o[i] = (t > 0 ? z * (1 - t) + zPoziomu(Math.min(a + 1, mipy.length - 1), u[i], v[i]) * t : z) - BIAS; }, uv, lod),
     losowe: p => wlasna(4, (i, wy, x, y, z) => { const a = 4 * ((x[i] * 13 & (N - 1)) + N * ((y[i] * 19 & (N - 1)) + N * (z[i] * 23 & (N - 1)))); for (let k = 0; k < 4; k++) wy[k][i] = szum[a + k] / 255; }, p),
     cechy: liniowo(4, cechyZiemi(lot), v => v / 255), prowincje: liniowo(4, poleProwincji(), v => v / 255),
-    maski: liniowo(4, { dane: maski, w: 4096, h: 2048 }, (v, k) => k === 2 ? v / 255 : (v - 128) / 127) };
+    splyw: (x, y) => wlasna(3, (i, wy, X, Y) => { const { w, h } = SIATKA_SPLYWU, k = przytnij(Y[i], h) * w + zawin(X[i], w); for (let c = 0; c < 3; c++) wy[c][i] = splyw[c * w * h + k]; }, x, y),
+    linie: (x, y) => wlasna(4, (i, wy, X, Y) => { const k = 4 * (przytnij(Y[i], LINIE.h) * LINIE.w + zawin(X[i], LINIE.w)); for (let c = 0; c < 4; c++) wy[c][i] = P.linie[k + c]; }, x, y),
+    kto: uv => wlasna(4, (i, wy, u, v) => { const k = 4 * (przytnij(Math.floor(v[i] * KTO.h), KTO.h) * KTO.w + zawin(Math.floor(u[i] * KTO.w), KTO.w)); for (let c = 0; c < 4; c++) wy[c][i] = P.kto[k + c]; }, uv),
+    obiekt: (wiersz, nr) => wlasna(4, (i, wy, n) => { const k = 4 * (wiersz * OBIEKTY.w + Math.max(0, n[i] | 0)); for (let c = 0; c < 4; c++) wy[c][i] = P.obiekty[k + c]; }, nr) };
 }
