@@ -31,10 +31,17 @@ Wobec czystego `main` (25.12, 18:06, po dwa wczytania na przemian, port 5 s po o
 
 ## Czas ładowania
 
-Porcje po 1 MB wydłużały ładowanie: `main` 64 i 61 s, gałąź 74 i 75 s. Zegary na prototypach WebGPU pokazały przyczynę: `writeBuffer` 5,6 s zamiast 0,05 s i `writeTexture`
-4,6 s zamiast 0,2–0,9 s. Tak małe zapisy jadą w buforze poleceń (16 MB), a na ekranie ładowania karta buduje shadery i go nie opróżnia, więc strona stoi. Porcja 4 MB idzie przez pamięć
-wspólną i nie czeka; zostawia jej ok. 0,1 GB więcej w każdym procesie. Pomiar na pustej stronie (niżej) tego nie widział, bo karta nic tam nie buduje.
-Z 1542 MB buforów zakładanych z danymi 254 MB to porcje z samych zer (puste pule efektów). Nowy bufor karty jest wyzerowany, więc się ich nie wysyła.
+Dzielenie buforów i tekstur z danych na `writeBuffer` / `writeTexture` wydłużało ładowanie i zostało usunięte. Zegary na prototypach WebGPU (jedno wczytanie, sekundy na wątku strony):
+
+| | `writeBuffer` | `writeTexture` |
+|---|---|---|
+| `main` (three zakłada bufor od razu z danymi) | 0,04–0,06 | 0,2–0,9 |
+| Porcje 1 MB | 3,9–5,6 | 4,0–4,6 |
+| Porcje 4 MB | 9,4–10,4 | 1,2–2,6 |
+
+Na ekranie ładowania karta buduje shadery i nie odbiera poleceń, więc strona stoi w zapisie bez względu na wielkość porcji. Pomiar na pustej stronie (niżej) tego nie widział, bo karta
+nic tam nie buduje. Czasów całego ładowania z różnych serii nie porównywać: ten sam `main` wczytywał się 56–104 s zależnie od tego, co robił komputer.
+Zostało dzielenie samych obrazów na pasy: `copyExternalImageToTexture` 0,3–0,5 s wobec 0,4–0,6 w `main`.
 
 ## Próg dla kolejki Chrome
 
