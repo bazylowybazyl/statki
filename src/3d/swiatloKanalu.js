@@ -2,8 +2,8 @@
 // względem oka. Wspólny układ dla statków, ruchu cywilnego i płyt kanału.
 import { Vector4 } from 'three/webgpu';
 import { abs, atan, cos, dot, float, length, max, mix, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
-import { posrednieRingu, slonceRingu } from './ringStocznia/cienPortu21.js';
+import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
+import { nieboRingu, posrednieRingu, slonceRingu } from './ringStocznia/cienPortu21.js';
 import { zeZrodel } from './swiatloZrodel.js';
 
 const srodek = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
@@ -92,15 +92,26 @@ function oswietlenieTrasy(P, n) {
   return poza ? suma.mul(poza) : suma;
 }
 
+/**
+ * Słońce w punkcie materiału ringu, w zmiennych (wołać na początku `colorNode`): P — punkt względem oka, V — widoczność zza planet (vec3),
+ * s — zza brył ringu i okrętów, okolica — ile przestrzeni przed powierzchnią jest w Słońcu, niebo — ile zostaje z dawnych stałych „odbicia nieba”.
+ * `n` — normalna bryły w osiach sceny (bez faktury), `wlasny` — materiał ma własną mapę cienia: `s` to wtedy sam cień okrętów.
+ */
+export function sloncePunktu(n, { wlasny = false } = {}) {
+  const P = pozycjaWzglOka().toVar(), V = vec3(widocznoscSlonca3D(P)).toVar(), lum = float(0).toVar(), niebo = float(0).toVar();
+  lum.assign(luminancjaWidocznosci(V));
+  const { s, okolica } = slonceRingu(P, n, { bezposrednie: !wlasny, kiedy: lum.greaterThan(.002) });
+  niebo.assign(nieboRingu(lum, okolica));
+  return { P, V, lum, s, okolica, niebo };
+}
+
 // Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia. n — normalna bryły w osiach sceny, moc — natężenie Słońca.
-// `wlasny` — cień z własnej mapy materiału (dworzec, tor): kaskady ringu dają mu wtedy samą okolicę. `cien` — gotowy wynik
-// `slonceRingu(P, n)`, gdy materiał używa go także gdzie indziej albo woła tę funkcję dwa razy.
+// `wlasny` — cień z własnej mapy materiału (dworzec, tor): kaskady ringu dają mu wtedy samą okolicę. `punkt` — gotowy wynik
+// `sloncePunktu`, gdy materiał używa go także gdzie indziej albo woła tę funkcję dwa razy.
 // `otoczenie` to dawna stała jasność bez źródła: działa tylko przy F2 „Światło tylko ze źródeł: dawne”.
-export function swiatloPortu(n, L, moc, otoczenie, kanal, { wlasny = null, cien = null } = {}) {
-  const P = pozycjaWzglOka().toVar();
-  const V = vec3(widocznoscSlonca3D(P)).toVar();
-  const C = cien ?? slonceRingu(P, n, { bezposrednie: !wlasny });
+export function swiatloPortu(n, L, moc, otoczenie, kanal, { wlasny = null, punkt = null } = {}) {
+  const { P, V, s, okolica } = punkt ?? sloncePunktu(n, { wlasny: !!wlasny });
   const wprost = max(0, dot(n, L)).mul(moc).mul(wlasny ?? 1).toVar();
-  const slonce = zeZrodel(V.mul(wprost.add(otoczenie.mul(.105))), V.mul(wprost).mul(C.s).add(posrednieRingu(P, n, C.okolica, V, moc)));
+  const slonce = zeZrodel(V.mul(wprost.add(otoczenie.mul(.105))), V.mul(wprost).mul(s).add(posrednieRingu(P, n, okolica, V, moc)));
   return kanal ? slonce.add(oswietlenieTrasy(P, n).mul(kanalAktywny().select(1, 0))) : slonce;
 }

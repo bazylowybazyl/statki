@@ -12,7 +12,9 @@ import { Discard, Fn, If, Loop, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { biuraTN } from '../ringStocznia/biuraTN.js';
 import { swiatloPlanety } from '../slonce/swiatloPlanety.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu } from '../swiatloKanalu.js';
+import { nieboRingu, posrednieRingu, slonceRingu } from '../ringStocznia/cienPortu21.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { CIEN, LINIE_TUNELU, SRODEK_CZOLA, WARSTW, ZAWIAS } from './geometria21.js';
 import { barwaZaruTSL, ladowanieTSL, zarHamulcaTSL } from './falaToru.js';
@@ -179,7 +181,7 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     const baza = k.rgb.mul(arkusz).toVar();
 
     // ── Światło: natężenie E (biel prosto w Słońcu = 0,8), połysk i odbicie otoczenia ──
-    const E = vec3(0).toVar(), polysk = vec3(0).toVar(), wOdbiciu = vec3(0).toVar(), szyba = rowne(kod, .35, .03).toVar(), miedz = rowne(kod, .17, .03).mul(fabryka).toVar();
+    const E = vec3(0).toVar(), polysk = vec3(0).toVar(), wOdbiciu = vec3(0).toVar(), szyba = rowne(kod, .35, .03).toVar(), miedz = rowne(kod, .17, .03).mul(fabryka).toVar(), niebo = float(1).toVar();
     If(nrSwiatla.lessThan(.5), () => {
       const wid = vec3(widocznoscSlonca3D(P)).toVar(), lum = float(luminancjaWidocznosci(wid)).toVar(), wstega = rowne(rodzaj, RODZAJ.wstega, .5), nl = mix(max(dot(N, L), 0), float(.33), wstega).toVar(), cien = float(1).toVar();      // wstęga nie ma kierunków brył: średnie światło
       const ls = doToru(L).toVar();
@@ -198,12 +200,13 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
           cien.mulAssign(mix(float(1), smoothstep(-14, 14, m), step(vM.z, B.x.add(2)).mul(B.z)));
         });
       });
+      const { okolica } = slonceRingu(P, N, { bezposrednie: false, kiedy: lum.greaterThan(.002) }); niebo.assign(nieboRingu(lum, okolica));
       const s = wid.mul(cien).mul(vec3(1, .97, .925)).toVar(), H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar();
       E.assign(s.mul(nl).mul(.8)
-        .add(vec3(.84, .92, 1).mul(lum.mul(.17)).mul(max(dot(nT, vec3(-.351, .802, .481)).mul(.9).add(.1), 0)))      // światło odbite od otwartej strony (lampa „Wypełnienie” sceny z Blendera)
-        .add(swiatloPlanety(P, N)).add(wid.mul(vec3(.046, .044, .040))).add(.017));      // i światło, które wraca od sąsiednich brył
+        .add(zeZrodel(vec3(.84, .92, 1).mul(lum.mul(.17)).mul(max(dot(nT, vec3(-.351, .802, .481)).mul(.9).add(.1), 0))      // światło odbite od otwartej strony (lampa „Wypełnienie” sceny z Blendera)
+          .add(swiatloPlanety(P, N)).add(wid.mul(vec3(.046, .044, .040))).add(.017), posrednieRingu(P, N, okolica, wid, .8))));      // i światło, które wraca od sąsiednich brył
       polysk.assign(s.mul(min(nl.mul(4), 1)).mul(pow(nh, mix(float(26), 220, szyba)).mul(mix(float(.11), 1.6, szyba)).mul(F5.mul(3).add(1))));
-      wOdbiciu.assign(planetaWOdbiciu(P, R, mix(float(.35), .05, szyba)).add(vec3(.010, .015, .027).mul(R.z.mul(.5).add(1))));
+      wOdbiciu.assign(planetaWOdbiciu(P, R, mix(float(.35), .05, szyba)).add(vec3(.010, .015, .027).mul(R.z.mul(.5).add(1)).mul(niebo)));
       polysk.addAssign(s.mul(miedz).mul(pow(nh, 14)).mul(k.rgb).mul(1.5));
     }).Else(() => {
       const rT = doToru(R).toVar(), rl = max(dot(rT.yz, rT.yz), .0004).toVar(), gladka = max(szyba.mul(step(.5, n.z)), .25).toVar();
@@ -232,9 +235,10 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     });
     E.addAssign(vec3(...LUNA).mul(vN.w).mul(czolo));
     // Góra rampy wychodzi z tunelu do kanału miasta i dostaje jego światło (`swiatloPortu`, jak przęsła ringu).
-    If(rowne(rodzaj, RODZAJ.rampa, .5).greaterThan(.5).and(vM.z.greaterThan(700)), () => { E.assign(mix(E, swiatloPortu(N, L, .86, N.z.mul(.37).add(.48), true), smoothstep(700, 1100, vM.z)));
+    If(rowne(rodzaj, RODZAJ.rampa, .5).greaterThan(.5).and(vM.z.greaterThan(700)), () => { const punkt = sloncePunktu(N); E.assign(mix(E, swiatloPortu(N, L, .86, N.z.mul(.37).add(.48), true, { punkt }), smoothstep(700, 1100, vM.z)));
       // Ściany obudowy zwrócone ku planecie nie widzą Słońca ani lamp: świeci im tylko druga ściana kanału i nawierzchnia rampy.
-      E.addAssign(vec3(...ODBICIE_KANALU).mul(max(nT.y.negate(), 0)).mul(N.z.abs().oneMinus()).mul(step(560, abs(p.y))).mul(smoothstep(700, 1100, vM.z))); });
+      // W cieniu Ziemi zostaje z tego piąta część: tyle oddają lampy kanału.
+      E.addAssign(vec3(...ODBICIE_KANALU).mul(zeZrodel(1, punkt.niebo.mul(.8).add(.2))).mul(max(nT.y.negate(), 0)).mul(N.z.abs().oneMinus()).mul(step(560, abs(p.y))).mul(smoothstep(700, 1100, vM.z))); });
     // Wyrzutnia stoi w kanale miasta A: do Bramy świeci jej jego światło, za Bramą już samo Słońce.
     // Za początkiem rampy to samo światło dostaje stacja przy Koronie miasta B i statki, które na niej stoją.
     const wKanale = max(smoothstep(500, -500, vI.w.add(vM.x).sub(U.czola.element(4).w)), step(U.rampa.x, vI.w.add(vM.x))).mul(smoothstep(700, 1100, vM.z)).mul(czolo.oneMinus()).mul(step(nrSwiatla, .5)).toVar();
@@ -262,10 +266,10 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     const fres = F5.mul(.9).add(.035), kolor = baza.mul(E).mul(mix(float(1), .42, miedz)).add(polysk).add(wOdbiciu.mul(fres).mul(.55)).add(wOdbiciu.add(E.mul(.45)).mul(k.rgb).mul(miedz).mul(1.15)).toVar();
     If(szyba.greaterThan(.5), () => {
       // okna w ścianach mają wnętrza, a poziome tafle na klingach i posadzkach to polerowana czerń, w której widać otoczenie
-      const v = vec3(dot(V.xy, os), V.y.mul(os.x).sub(V.x.mul(os.y)), V.z), wnetrza = biuraTN(p, n, v, float(0), E.mul(.5).add(.05), mapy.biura, dx.mul(rytmOkien.mul(3).add(1)), dy.mul(rytmOkien.mul(3).add(1))).mul(1.25);
+      const v = vec3(dot(V.xy, os), V.y.mul(os.x).sub(V.x.mul(os.y)), V.z), wnetrza = biuraTN(p, n, v, float(0), E.mul(.5).add(niebo.mul(.05)), mapy.biura, dx.mul(rytmOkien.mul(3).add(1)), dy.mul(rytmOkien.mul(3).add(1))).mul(1.25);
       kolor.assign(mix(wnetrza, mix(vec3(.024, .040, .049), vec3(.034, .062, .074), step(.5, nrSwiatla)).mul(E), smoothstep(.55, .8, abs(n.z))).add(polysk).add(wOdbiciu.mul(F5.mul(.92).add(.065))));
     });
-    If(rowne(kod, .47, .026).greaterThan(.5), () => { kolor.assign(vec3(.10, .065, .030).add(vec3(.27, .44, .49).mul(F)).add(E.mul(.17)).add(polysk)); });
+    If(rowne(kod, .47, .026).greaterThan(.5), () => { kolor.assign(vec3(.10, .065, .030).add(vec3(.27, .44, .49).mul(F).mul(niebo)).add(E.mul(.17)).add(polysk)); });
     If(kod.greaterThan(.55), () => { kolor.assign(k.rgb.mul(mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)))); });
     // Kaskady: jasne nici spływają po strudze (80–140 m/s), z daleka zostaje ich średnia.
     If(rowne(kod, KOD_WODY, .012).mul(czolo).greaterThan(.5), () => {

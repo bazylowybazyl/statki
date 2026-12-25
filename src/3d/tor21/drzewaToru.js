@@ -10,6 +10,8 @@ import { Discard, Fn, If, Loop, acos, attribute, clamp, cross, dot, float, floor
   storage, texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex, atan } from 'three/tsl';
 import { pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
+import { posrednieRingu } from '../ringStocznia/cienPortu21.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { createCanvas2D } from '../canvas2d.js';
 import { LINIE_TUNELU } from './geometria21.js';
 import { Z_TORU } from './rozklad21.js';
@@ -135,7 +137,8 @@ export function materialDrzew({ U, D, slonce, cienie }) {
     If(vS.z.lessThan(.5), () => {
       const wid = vec3(0).toVar(); wid.assign(widocznoscSlonca3D(P)); const lum = dot(wid, vec3(.2126, .7152, .0722)), os = vO, nT = vec3(dot(N.xy, os), N.y.mul(os.x).sub(N.x.mul(os.y)), N.z), nl = max(dot(N, L).add(.18).div(1.18), 0);
       E.assign(wid.mul(vS0).mul(nl.mul(.8).mul(W_.slonce).add(max(dot(d, L).negate(), 0).mul(W_.przeswit)).add(.05))
-        .add(vec3(.84, .92, 1).mul(lum.mul(.17)).mul(max(dot(nT, vec3(-.351, .802, .481)).mul(.7).add(.3), 0)).add(swiatloPlanety(P, N)).add(wid.mul(vec3(.046, .044, .040))).add(vec3(...W_.okna)).mul(W_.otoczenie)));
+        .add(zeZrodel(vec3(.84, .92, 1).mul(lum.mul(.17)).mul(max(dot(nT, vec3(-.351, .802, .481)).mul(.7).add(.3), 0)).add(swiatloPlanety(P, N)).add(wid.mul(vec3(.046, .044, .040))), posrednieRingu(P, N, float(1), wid, .8))
+          .add(vec3(...W_.okna).mul(zeZrodel(1, .55))).mul(W_.otoczenie)));
     });
     E.addAssign(swiatloRingu().walka(N, P));
     return vec4(max(barwa.mul(E), vec3(0)), alfa);

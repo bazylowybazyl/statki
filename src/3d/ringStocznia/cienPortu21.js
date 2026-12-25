@@ -4,7 +4,7 @@
 //   W materiale:  const { s, okolica } = slonceRingu(rel, n);   Słońce × s, wypełnienie z `posrednieRingu(rel, n, okolica, V, moc)`
 //                 zwykle przez `swiatloPortu` (`src/3d/swiatloKanalu.js`), które woła obie
 //   Okręt:        const { s, okolica } = cienRinguNaOkret(rel, n);      procesor: cienRinguCpu(x, y, z)
-//   Klej strony:  `cienPortu21({ … })` w `src/gra/stocznia/modul.js`
+//   Klej strony:  `cienPortu21({ … })` w `src/gra/stocznia/modul.js`, lista rzucających: `rzucajacyPortu(siatki)`
 //
 // rel — punkt względem oka w osiach sceny (`pozycjaWzglOka()`), n — normalna bryły bez faktury. Same `textureLoad`, więc wolno wołać w gałęzi,
 // ale raz na piksel. Materiał nie musi czekać na moduł stoczni: uniformy i tekstura zastępcza istnieją od importu, a przy mocy 0
@@ -13,7 +13,7 @@
 // Stałej jasności tu nie ma. W cieniu świecą: planeta w dzień, Słońce odbite od brył obok (pomiar promieniami: .8% Słońca tam, gdzie obok nic
 // nie jest oświetlone, 3,4% przy oświetlonym otoczeniu) i lampy, które dokłada materiał. Pierwsze dwa gasną w cieniu planety.
 import * as T from 'three/webgpu';
-import { Fn, If, attribute, clamp, cos, dot, float, floor, ivec2, max, min, mix, positionGeometry, renderGroup, sin, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, clamp, cos, dot, float, floor, ivec2, max, mix, positionGeometry, renderGroup, sin, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { sredniaWidocznosc } from '../../game/slonce/kaskady.js';
 import { cienPortuCpu } from '../../game/ringStocznia/cienPortuCpu.js';
 import { kaskadySlonca } from '../slonce/kaskadySlonca.js';
@@ -28,12 +28,16 @@ export const KASKADY_RINGU = kaskadySlonca({ nazwa: 'ringCien' });
 /** Nastawy światła pośredniego: udział światła planety, odbicie bez oświetlonego sąsiedztwa i przyrost od niego, barwa odbitego. */
 export const POSREDNIE_RINGU = Object.freeze({ planeta: wspolny(.4, 'Planeta'), tlo: wspolny(.008, 'Tlo'), odbite: wspolny(.026, 'Odbite') });
 const ODBITE = [1, .9, .78], srednia = wspolny(.57, 'Srednia');
+/** 1 — kaskady ringu działają (także wtedy, gdy oko jest za daleko i zostaje sama średnia), 0 — nie ma ich: ring bez cieni. */
+export const RING_PORTU = Object.freeze({ jest: wspolny(0, 'RingJest') });
 
 // ── OKRĘTY RZUCAJĄ CIEŃ NA RING ──────────────────────────────────────────────────────────────────────────────────────
 export const OKRETOW_CIENIA = 8;
 const OKR = { macierz: wspolny(new T.Matrix4(), 'OkretMacierz'), pole: wspolny(v4(), 'OkretPole'), stan: wspolny(v4(), 'OkretStan'), kola: Array.from({ length: OKRETOW_CIENIA }, (_, i) => wspolny(v4(), 'OkretKolo' + i)) };
-// Ten sam rodzaj wiązania co prawdziwa mapa cienia (porównanie ≤), więc podmiana nie zmienia programu.
+// Ten sam rodzaj wiązania co prawdziwa mapa cienia (porównanie ≤, własny cel), więc podmiana nie zmienia programu.
+// AGENT: głębia bez celu bierze w three r183 liczbę próbek z celu, który akurat się rysuje, i w passie z MSAA shader dostawał teksturę wielopróbkową.
 const zastepczaGlebia = new T.DepthTexture(1, 1); zastepczaGlebia.compareFunction = T.LessEqualCompare; zastepczaGlebia.name = 'ringCien / zastępcza głębia';
+const zastepczyCel = new T.RenderTarget(1, 1); zastepczyCel.texture.name = 'ringCien / zastępczy cel'; zastepczyCel.depthTexture = zastepczaGlebia;
 const tG = texture(zastepczaGlebia, vec2(0));
 
 /** Ile Słońca zostawiają okręty: dziewięć próbek mapy cienia gry, tylko wewnątrz kół okrętów na tej mapie. */
@@ -56,12 +60,12 @@ function cienOkretow(rel, n) {
 }
 
 // ── ODCZYT ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-const czynne = () => ZRODLA.nowe.mul(KASKADY_RINGU.U.jest).greaterThan(.5);
 /** Powierzchnia ringu: s — ile Słońca dochodzi zza brył i okrętów, okolica — ile przestrzeni przed nią jest w Słońcu. `bezposrednie: false` — rzecz
- *  z własną mapą cienia (dworzec, tor, Palma Nova): z kaskad bierze samą okolicę, a `s` to cień okrętów. */
-export function slonceRingu(rel, n, { bezposrednie = true } = {}) {
-  const s = zm(float(1)), okolica = zm(float(1));
-  If(czynne(), () => {
+ *  z własną mapą cienia (dworzec, tor, Palma Nova): z kaskad bierze samą okolicę, a `s` to cień okrętów. `kiedy` — węzeł bool: w cieniu planety nie ma
+ *  czego zasłaniać, więc materiał podaje „Słońce widać” i nocna strona mapy nie czyta. */
+export function slonceRingu(rel, n, { bezposrednie = true, kiedy = null } = {}) {
+  const s = zm(float(1)), okolica = zm(float(1)), czynne = ZRODLA.nowe.mul(RING_PORTU.jest).greaterThan(.5);
+  If(kiedy ? czynne.and(kiedy) : czynne, () => {
     const q = KASKADY_RINGU.widocznosc({ rel, n, bezposrednie }), okrety = cienOkretow(rel, n);
     // Za ostatnim poziomem (±100 km) średnia zmierzona na zwykłych przęsłach: daleki ring ma tę samą jasność co bliski.
     s.assign(bezposrednie ? mix(srednia, q.s, q.waga).mul(okrety) : okrety); okolica.assign(mix(srednia, q.okolica, q.wagaO));
@@ -71,12 +75,16 @@ export function slonceRingu(rel, n, { bezposrednie = true } = {}) {
 /** Okręt w cieniu brył ringu (cienia okrętów tu nie ma: kadłub ma własną mapę Słońca). Poza zasięgiem kaskad jest w Słońcu. */
 export function cienRinguNaOkret(rel, n) {
   const s = zm(float(1)), okolica = zm(float(1));
-  If(czynne(), () => { const q = KASKADY_RINGU.widocznosc({ rel, n, tylem: true }); s.assign(mix(1, q.s, q.waga)); okolica.assign(mix(1, q.okolica, q.wagaO)); });
+  If(ZRODLA.nowe.mul(KASKADY_RINGU.U.jest).greaterThan(.5), () => { const q = KASKADY_RINGU.widocznosc({ rel, n, tylem: true }); s.assign(mix(1, q.s, q.waga)); okolica.assign(mix(1, q.okolica, q.wagaO)); });
   return { s, okolica };
 }
 /** Światło planety i Słońce odbite od brył obok. V — widoczność Słońca zza planet (vec3), moc — natężenie Słońca w materiale. */
 export const posrednieRingu = (rel, n, okolica, V, moc) => swiatloPlanety(rel, n).mul(POSREDNIE_RINGU.planeta).mul(mix(.35, 1, okolica))
   .add(V.mul(moc).mul(vec3(...ODBITE)).mul(okolica.mul(POSREDNIE_RINGU.odbite).add(POSREDNIE_RINGU.tlo)));
+
+/** Ile zostaje z dawnych stałych „odbicia nieba” (obwódki szkła i krawędzi): świeci w nich oświetlone otoczenie, więc w cieniu planety i głęboko pod
+ *  dachem gasną. Przy „dawne” 1. `lum` — luminancja widoczności Słońca zza planet. */
+export const nieboRingu = (lum, okolica) => mix(1, lum.mul(okolica.mul(.9).add(.1)), ZRODLA.nowe);
 
 /** Położenie egzemplarza z atrybutu `osadzenie` (x, y, z, kąt): przęsła, bramy i statki w dokach. Jeden pipeline cienia na wszystkie. */
 export const osadzonaPozycja = Fn(() => { const t = attribute('osadzenie', 'vec4'), p = positionGeometry, c = cos(t.w), s = sin(t.w); return vec3(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)), p.z).add(t.xyz); })();
@@ -87,12 +95,34 @@ let licznikCpu = null;
 export const cienRinguCpu = (x, y, z) => (licznikCpu && ZRODLA.nowe.value > .5 ? licznikCpu(x, y, z) : 1);
 
 /**
- * Spięcie z ringiem. `uklad` — układ stoczni, `cienGry` — () => { tekstura, swiatlo } | null (mapa cienia Słońca gry), `siatki` — rzucający w postaci
- * dla `ustawRzucajace`, `rewizja` — () => liczba, która zmienia się z przęsłami w puli i z montażem.
+ * Bryły, które rzucają cień, z siatek sceny ringu (`KlockiStoczni3D.siatki` i siatki modułów: dworzec, tor, miasto rozrywki). Ruch (promy, tablice,
+ * suwnica M03) nie rzuca: mapa stoi, więc zostawiałby cień w starym miejscu. Dach hali C i strop tunelu rzucają zawsze, bo przekrój chowa je
+ * tylko przed kamerą.
  */
+export function rzucajacyPortu(siatki) {
+  const lista = [];
+  for (const siatka of siatki) {
+    const n = siatka.name, g = siatka.geometry;
+    if (/^RingStocznia:(bryly|dach)$/.test(n)) lista.push({ siatka, miejsca: 'iA' });
+    else if (/^RingStocznia:(R01(:kanal|:tunel)?|H02|M03|P04|korpus)$/.test(n)) lista.push({ siatka, pozycja: null });
+    // Skorupa miasta ma w poziomie 2,5 m same wielkie płaszczyzny: cień jej dachu niesie poziom 10 m.
+    else if (n === 'RingStocznia:21:Skorupa miasta') lista.push({ siatka, od: 1, pozycja: null });
+    else if (g.attributes.osadzenie && (siatka.userData.adresyTN || siatka.userData.postoj || n.startsWith('dworzec:dno '))) lista.push({ siatka, pozycja: osadzonaPozycja, miejsca: 'osadzenie' });
+    // Dworzec rzuca swoją scaloną postacią, także wtedy, gdy obok oka rysują się pełne moduły.
+    else if (n.includes('z daleka:')) lista.push({ siatka, zawsze: true });
+  }
+  return lista;
+}
+
+// Oko dalej niż tyle od osi ringu [m]: kaskady gasną i ring zostaje przy średniej (najrzadsza sięga ±123 km).
+const ZANIK = [100000, 150000];
+const DALEKI_SKOK = 20;                             // [sektory] tyle przeskoku puli przęseł unieważnia też dalekie poziomy
+
+/** Spięcie z ringiem. `uklad` — układ stoczni, `cienGry` — () => { tekstura, swiatlo } | null: mapa cienia Słońca gry (`Core3D.cienSlonca`). */
 export function cienPortu21({ uklad, cienGry = () => null }) {
   const K = KASKADY_RINGU, L = { x: 0, y: 0, z: 1 }, wzgl = new T.Matrix4(), kola = new Float64Array(4 * OKRETOW_CIENIA), p = new T.Vector3(), oko = { x: 0, y: 0, z: 0 };
-  let ile = 0, jest = false, sektor = null, montaz = null, przesla = null;
+  let ile = 0, jest = false, sektor = null, montaz = null, przesla = null, gotowe = false;
+  const c = uklad.srodekRingu, R = uklad.droga?.orbita?.r ?? 0;
   const cpu = cienPortuCpu(uklad, L); licznikCpu = cpu;
 
   /** Macierz „metry od oka → mapa cienia” składa procesor w double; raz na klatkę, przed passami, więc żaden rysunek nie widzi starej. */
@@ -119,13 +149,13 @@ export function cienPortu21({ uklad, cienGry = () => null }) {
       // Nowe przęsła w puli niosą dokładniejsze modele przy oku: gęste poziomy liczą się od nowa. Odłączona część zabiera cień wszędzie.
       if (przesla) {
         if (przesla.rewizja !== montaz) { if (montaz !== null) K.uniewaznij(); montaz = przesla.rewizja; }
-        if (przesla.sektor !== sektor) { if (sektor !== null) K.uniewaznij(1); sektor = przesla.sektor; }
+        if (przesla.sektor !== sektor) { if (sektor !== null) K.uniewaznij(Math.abs(przesla.sektor - sektor) > DALEKI_SKOK ? undefined : 1); sektor = przesla.sektor; }
       }
       K.krok.czynny = ZRODLA.nowe.value > .5 && gotowe;
-      K.krok.update(ctx); okrety();
+      try { K.krok.update(ctx); } finally { RING_PORTU.jest.value = K.krok.czynny && K.gotowa ? 1 : 0; }
+      okrety();
     }
   };
-  let gotowe = false;
   return {
     kaskady: K, krok,
     /** `stanPrzesel` — { sektor, rewizja } z `przesla21.js`. */
@@ -134,9 +164,10 @@ export function cienPortu21({ uklad, cienGry = () => null }) {
     ustawOko(o, przod, odleglosc, slonce, piksel, wolno) {
       jest = o !== undefined;
       if (!jest) { K.ustawOko(); return; }
+      const dx = o.x - c.x, dy = o.y - c.y, bok = R ? Math.sqrt(dx * dx + dy * dy) - R : 0, d = Math.sqrt(bok * bok + o.z * o.z), t = Math.max(0, Math.min(1, (ZANIK[1] - d) / (ZANIK[1] - ZANIK[0])));
       const l = Math.sqrt(slonce.x * slonce.x + slonce.y * slonce.y + slonce.z * slonce.z);
       L.x = slonce.x / l; L.y = slonce.y / l; L.z = slonce.z / l; oko.x = o.x; oko.y = o.y; oko.z = o.z; srednia.value = sredniaWidocznosc(L.z);
-      K.ustawOko(o, przod, odleglosc, L, piksel, wolno);
+      if (t > 0) K.ustawOko(o, przod, odleglosc, L, piksel, wolno, t); else K.ustawOko();
     },
     /** Do ośmiu okrętów najbliższych kadru, po cztery liczby: x, y, z sceny i promień [m]. */
     ustawOkretyCienia(dane, n) { ile = Math.min(OKRETOW_CIENIA, n); for (let i = 0; i < 4 * ile; i++) kola[i] = dane[i]; },
@@ -148,7 +179,6 @@ export function cienPortu21({ uklad, cienGry = () => null }) {
       gotowe = true; return w;
     },
     get gotowe() { return gotowe && K.gotowa; },
-    dispose() { gotowe = false; if (licznikCpu === cpu) licznikCpu = null; ile = 0; OKR.stan.value.x = 0; tG.value = zastepczaGlebia; K.dispose(); }
+    dispose() { gotowe = false; RING_PORTU.jest.value = 0; if (licznikCpu === cpu) licznikCpu = null; ile = 0; OKR.stan.value.x = 0; tG.value = zastepczaGlebia; K.dispose(); }
   };
 }
-void min;

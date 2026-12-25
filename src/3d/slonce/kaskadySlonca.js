@@ -147,7 +147,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   scena.matrixWorldAutoUpdate = false; kamera.matrixAutoUpdate = false; kamera.matrixWorldAutoUpdate = false;
   const fragment = vec4(clamp(positionView.z.add(KAMERA).div(S.zakres).add(.5), 1 / 65535, 1), 0, 0, 1), materialy = new Map();
   const oko = { x: 0, y: 0, z: 0, jest: false }, przod = [0, 0, -1], slonce = { x: 0, y: 0, z: 1 }, licz = { okien: 0, rysunkow: 0, trojkatow: 0 };
-  let odleglosc = 0, wolno = true, gotowa = false, tekstura = null, cel = null, kernel = null, rzuca = [], kolejka = new Int32Array(0);
+  let odleglosc = 0, wolno = true, sila = 1, gotowa = false, tekstura = null, cel = null, kernel = null, rzuca = [], kolejka = new Int32Array(0);
 
   function material(pozycja) {
     let m = materialy.get(pozycja);
@@ -162,25 +162,25 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   /**
    * `lista` — [{ siatka: siatka obrazu (cień dzieli z nią geometrię i macierz), od, do: poziomy, w których rzuca, pozycja: węzeł położenia (domyślnie
    * z materiału siatki, null — położenie z geometrii), miejsca: nazwa atrybutu egzemplarzy, którego pierwsze trzy liczby to położenie,
-   * czynna: () => bool }]. Egzemplarze poza oknem odpadają, gdy stoją na końcu bufora.
+   * czynna: () => bool, zawsze: jeden egzemplarz, choćby obraz miał ich teraz zero }]. Egzemplarze poza oknem odpadają, gdy stoją na końcu bufora.
    */
   function ustawRzucajace(lista) {
     for (const r of rzuca) { scena.remove(r.cien); if (r.wlasna) r.wlasna.dispose(); }
-    rzuca = lista.map(({ siatka, od = 0, do: do_ = ILE - 1, pozycja = siatka.material.positionNode ?? null, miejsca = null, czynna = null }) => {
+    rzuca = lista.map(({ siatka, od = 0, do: do_ = ILE - 1, pozycja = siatka.material.positionNode ?? null, miejsca = null, czynna = null, zawsze = false }) => {
       const zrodlo = siatka.geometry; let g = zrodlo, promien = 0, a = null;
       if (zrodlo.isInstancedBufferGeometry) {
         // Własny licznik egzemplarzy, te same bufory na karcie.
         g = new T.InstancedBufferGeometry(); g.setIndex(zrodlo.index);
         for (const k of Object.keys(zrodlo.attributes)) g.setAttribute(k, zrodlo.attributes[k]);
-        g.boundingSphere = new T.Sphere(new T.Vector3(), 1e9); g.instanceCount = 0;
+        g.boundingSphere = zawsze ? zrodlo.boundingSphere : new T.Sphere(new T.Vector3(), 1e9); g.instanceCount = 0;
         const p = zrodlo.attributes.position;
         for (let i = 0; i < p.count; i++) promien = Math.max(promien, p.getX(i) ** 2 + p.getY(i) ** 2 + p.getZ(i) ** 2);
         promien = Math.sqrt(promien); a = miejsca ? zrodlo.attributes[miejsca] : null;
       }
       const cien = new T.Mesh(g, material(pozycja));
-      cien.name = 'cień:' + siatka.name; cien.visible = false; cien.matrixAutoUpdate = false; cien.matrixWorldAutoUpdate = false; cien.matrixWorld = siatka.matrixWorld; cien.frustumCulled = g === zrodlo;
+      cien.name = 'cień:' + siatka.name; cien.visible = false; cien.matrixAutoUpdate = false; cien.matrixWorldAutoUpdate = false; cien.matrixWorld = siatka.matrixWorld; cien.frustumCulled = g === zrodlo ? siatka.frustumCulled : zawsze;
       scena.add(cien);
-      return { siatka, cien, wlasna: g === zrodlo ? null : g, zrodlo, od, do: do_, promien, a, czynna };
+      return { siatka, cien, wlasna: g === zrodlo ? null : g, zrodlo, od, do: do_, promien, a, czynna, zawsze };
     });
     kolejka = new Int32Array(rzuca.length);
     H.uniewaznij();
@@ -198,7 +198,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
       const r = rzuca[k];
       if (l < r.od || l > r.do || (r.czynna && !r.czynna())) continue;
       if (r.wlasna) {
-        let ile = r.zrodlo.instanceCount;
+        let ile = r.zawsze ? 1 : r.zrodlo.instanceCount;
         if (!(ile > 0) || r.promien < 1.5 * e) continue;
         if (r.a) {
           const M = r.siatka.matrixWorld.elements, zas = pol + r.promien, A = r.a, t = A.isInterleavedBufferAttribute ? A.data.array : A.array, sk = A.isInterleavedBufferAttribute ? A.data.stride : A.itemSize, p0 = A.isInterleavedBufferAttribute ? A.offset : 0;
@@ -246,16 +246,16 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
       if (!o.jest) { P.D.value.z = 0; continue; }
       const rz = (k) => O[k] * oko.x + O[k + 1] * oko.y + O[k + 2] * oko.z;
       P.A.value.set(O[0] / e, O[1] / e, O[2] / e, (rz(0) - o.u0) / e); P.B.value.set(O[3] / e, O[4] / e, O[5] / e, (rz(3) - o.v0) / e);
-      P.C.value.set(O[6] / z, O[7] / z, O[8] / z, (rz(6) - o.w0) / z + .5); P.D.value.set(s.u, s.v, s.moc, o.warstwa); P.Z.value = z;
+      P.C.value.set(O[6] / z, O[7] / z, O[8] / z, (rz(6) - o.w0) / z + .5); P.D.value.set(s.u, s.v, s.moc * sila, o.warstwa); P.Z.value = z;
     }
   }
   /** Oko sceny [m, double], kierunek widoku, odległość celu kamery, kierunek ku Słońcu, kąt piksela, `wolno` — czy klatka ma miejsce na
-   *  porcję (bool albo funkcja). Bez argumentów: brył nie widać, praca stoi i nikt niczego nie zasłania. */
-  function ustawOko(o, kier, odl, L, piksel, czyWolno = true) {
+   *  porcję (bool albo funkcja), `moc` 0…1 — zanik daleko od brył. Bez argumentów: brył nie widać, praca stoi i nikt niczego nie zasłania. */
+  function ustawOko(o, kier, odl, L, piksel, czyWolno = true, moc = 1) {
     oko.jest = o !== undefined;
     if (!oko.jest) return;
     oko.x = o.x; oko.y = o.y; oko.z = o.z; przod[0] = kier[0]; przod[1] = kier[1]; przod[2] = kier[2]; odleglosc = odl;
-    slonce.x = L.x; slonce.y = L.y; slonce.z = L.z; if (piksel > 0) U.piksel.value = piksel; wolno = czyWolno;
+    slonce.x = L.x; slonce.y = L.y; slonce.z = L.z; if (piksel > 0) U.piksel.value = piksel; wolno = czyWolno; sila = moc;
   }
   const krok = {
     name: nazwa,

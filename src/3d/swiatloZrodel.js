@@ -7,3 +7,6 @@ export const ZRODLA = Object.freeze({ nowe: uniform(1).setName('swiatloZrodelNow
 export const ustawSwiatloZrodel = (v) => { ZRODLA.nowe.value = v === 'dawne' || v === false || v === 0 ? 0 : 1; };
 /** Węzeł TSL: `dawne` przy starym świetle, `nowe` przy nowym. */
 export const zeZrodel = (dawne, nowe) => mix(dawne, nowe, ZRODLA.nowe);
+/** Mnożnik dawnej stałej jasności: 1 przy starym świetle, `zostaje` przy nowym. Dla stałych, które mają źródło (odbicie od oświetlonych placów i wody,
+ *  łuna lamp), ale były za mocne, bo dobrane bez cieni. */
+export const zostawZrodla = (zostaje) => mix(1, zostaje, ZRODLA.nowe);

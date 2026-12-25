@@ -22,7 +22,8 @@ const PRZESEL = 64;                       // przęsła w tabeli wokół oka (±6
 
 /** Strojenie. Jasność w polu jest taka jak na ekranie, więc 1 znaczy: ring oświetla okręt tak samo jak sam siebie. */
 export const POLE_RINGU = Object.freeze({
-  mocOpraw: shared(1.6),                  // lampy portu, bram i kanału
+  mocOpraw: shared(1.3),                  // lampy portu, bram i kanału
+  dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`)
   mocMiasta: shared(2.6),                 // miasto od spodu nocą (kanał B planu)
   odbite: shared(.075),                   // Słońce odbite od brył ringu: barwa ścian × oświetlona część otoczenia
   /** Oko: xy = kierunek od środka ringu, z = odległość oka od środka, w = promień osi kanału. */
@@ -51,22 +52,26 @@ pustyPlan.wrapS = THREE.RepeatWrapping; pustyPlan.magFilter = THREE.LinearFilter
 pustyPlan.name = 'pole ringu 21: plan (pusty)'; pustyPlan.needsUpdate = true;
 const wezelPlanu = texture(pustyPlan, vec2(0));
 
-/** Wypiek z pliku → karta. `bajty` — plik (testy); bez niego z sieci. Rzuca, gdy plik jest z innego układu bloków. */
-export async function wczytajPoleRingu(bajty = null) {
+/** Wypiek z pliku → karta (18 MB). `bajty` — plik (testy); bez niego z sieci. Rzuca, gdy plik jest z innego układu bloków. */
+export async function wczytajPoleRingu(bajty = null, { zostaw = false } = {}) {
   if (!bajty) {
     const r = await fetch(new URL('../../../assets/terra-nova/pole-swiatla-21.bin', import.meta.url));
     if (!r.ok) throw new Error('pole-swiatla-21.bin ' + r.status);
     bajty = new Uint8Array(await r.arrayBuffer());
   }
   const { dane } = sprawdzPole21(await maybeGunzip(bajty)), n = 4 * PUNKTOW21 * BLOKOW21;
-  wezly.forEach((w, i) => { const stara = w.value; w.value = objetosc('pole ringu 21: ' + NAZWY[i], dane.subarray(i * n, (i + 1) * n), NX, NY, NZ * BLOKOW21); stara.dispose(); });
-  stan.dane = dane; stan.jest = true;
+  wezly.forEach((w, i) => {
+    const stara = w.value, t = w.value = objetosc('pole ringu 21: ' + NAZWY[i], dane.subarray(i * n, (i + 1) * n), NX, NY, NZ * BLOKOW21);
+    if (!zostaw) t.onUpdate = () => { t.image.data = null; };      // po wysyłce kopia na stronie jest zbędna
+    stara.dispose();
+  });
+  stan.jest = true;
   return dane;
 }
 /** Mapa planu miasta (`wczytajDzielnice21`, kanał B — światło ulic i okien). null — bez miasta. */
 export function ustawPlanPola(mapa) { wezelPlanu.value = mapa || pustyPlan; stan.plan = !!mapa; }
 
-const stan = { jest: false, plan: false, dane: null, baza: NaN, orbita: null };
+const stan = { jest: false, plan: false, baza: NaN, orbita: null };
 export const stanPola = stan;
 /**
  * Raz na klatkę. `x, y, z` — oko względem środka ringu [m, double], `o` — orbita ringu, `u` — `rozwiniecie21(o)`. Bez argumentów
@@ -133,8 +138,8 @@ export function poleRingu(rel) {
   const suma = (n, k) => mx.mul(n.x).add(my.mul(n.y)).add(mz.mul(n.z)).mul(k).add(c);
   return {
     jest,
-    natezenie: (n) => { const L = zm(wOsiach(n), v3()); return max(suma(L, 2), 0).mul(P.mocOpraw).add(miasto.mul(L.z.mul(-.5).add(.5))); },
-    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); return max(suma(L, 3), 0).mul(P.mocOpraw).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
+    natezenie: (n) => { const L = zm(wOsiach(n), v3()); return max(suma(L, 2), 0).mul(P.mocOpraw).mul(P.dok).add(miasto.mul(L.z.mul(-.5).add(.5))); },
+    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); return max(suma(L, 3), 0).mul(P.mocOpraw).mul(P.dok).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
     niebo: (n) => clamp(dot(niebo.yzw, wOsiach(n)).mul(2).add(niebo.x), 0, 1),
     nieboKu: (d) => clamp(dot(niebo.yzw, wOsiach(d)).mul(3).add(niebo.x), 0, 1),
     /** Słońce odbite od brył ringu i ulic miasta: `V` — cień planet w tym miejscu, `okolica` — ile otoczenia stoi w Słońcu. */

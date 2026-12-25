@@ -13,7 +13,8 @@ import { swiatloPlanety } from '../tor21/materialToru.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { cienMiasta } from './cienMiastaB.js';
 import { doSceny } from './ramaB.js';
-import { WYGLAD, smoothstep } from './zestawMaterial.js';
+import { WYGLAD, ZE_ZRODEL, smoothstep } from './zestawMaterial.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 
 /** Zasięg drzewa: metry na metr wysokości, najmniej i najwięcej; ile drzew mieści spis. */
 export const ZASIEG_DRZEW = Object.freeze({ naMetr: 270, od: 1100, do: 4200 }), NAJ_DRZEW = 60000;
@@ -65,7 +66,7 @@ function material({ W, D, aA, aB, aL, slonce, progi }) {
     const q = z1(w.mul(c1.a.add(.01)).div(mix(c0.a, c1.a, w).add(.01))), barwa = z3(pow(mix(c0.rgb, c1.rgb, q), vec3(2.2)).mul(vT)), xy = z2(mix(n0, n1, q).mul(2).sub(1)), d = z3(normalize(vD)), prawo = z3(normalize(vec3(d.y.negate(), d.x, 0).add(vec3(1e-5, 0, 0)))), gora = z3(cross(d, prawo)), N = z3(normalize(prawo.mul(xy.x).add(gora.mul(xy.y)).add(d.mul(sqrt(max(float(1).sub(dot(xy, xy)), .02))))));
     const wid = z3(clamp(vW, 0, 1)), dzien = z1(clamp(float(luminancjaWidocznosci(wid)), 0, 1)), noc = z1(max(dzien.oneMinus(), W.noc)), S1 = z1(mix(WYGLAD_DRZEW.wCieniu, 1, vS.z)), NS = z3(doSceny(W, N)), relS = z3(doSceny(W, vR)), nl = z1(max(dot(NS, vec3(slonce)).add(.18).div(1.18), 0)), gN = N.z.mul(.5).add(.5);
     // obrazek ma już w sobie cień środka korony, dlatego światło jest mocniejsze niż na murze (miary `WYGLAD_DRZEW`)
-    const E = z3(wid.mul(S1).mul(vec3(1, .965, .905)).mul(nl.mul(WYGLAD.slonce * 2.7).add(max(dot(d, W.slonce).negate(), 0).mul(.55)))); E.addAssign(vec3(...WYGLAD.niebo).mul(gN.mul(.75).add(.25)).mul(dzien).add(vec3(...WYGLAD.nocNieba)).mul(1.9)); E.addAssign(swiatloPlanety(relS, NS));
+    const E = z3(wid.mul(S1).mul(vec3(1, .965, .905)).mul(nl.mul(WYGLAD.slonce * 2.7).add(max(dot(d, W.slonce).negate(), 0).mul(.55)))); E.addAssign(vec3(...WYGLAD.niebo).mul(zostawZrodla(ZE_ZRODEL.niebo)).mul(gN.mul(.75).add(.25)).mul(dzien).add(vec3(...WYGLAD.nocNieba).mul(zostawZrodla(ZE_ZRODEL.nocNieba))).mul(1.9)); E.addAssign(swiatloPlanety(relS, NS).mul(zostawZrodla(ZE_ZRODEL.planeta)));
     // nocą korony łapią od dołu ciepłe światło tarasów i lamp
     E.addAssign(vec3(1, .64, .32).mul(noc).mul(vS.w.oneMinus().mul(.34).add(.07))); E.mulAssign(mix(float(.5), 1, vS.w)); E.addAssign(wspolne.walka(NS, relS));
     return vec4(max(barwa.mul(E), vec3(0)), alfa);

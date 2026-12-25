@@ -129,6 +129,7 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
   }
   const wszystkie=await Promise.all([...TYPY,'heavy_freighter'].flatMap(id=>[1,2].map(lod=>wczytaj(id,lod))));
   const ruch=wszystkie.slice(0,6), doki=wszystkie.slice(6);
+  for(const p of doki) p.mesh.userData.postoj=true;   // stoi w miejscu, więc rzuca cień (`rzucajacyPortu`)
   const daleko=partia(dalekiProm(TRAFFIC_HULL_LAYOUTS[TYPY[0]]),'prom-tn-3');
   ruch.push(daleko);
   wszystkie.push(daleko);

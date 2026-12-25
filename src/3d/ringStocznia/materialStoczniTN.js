@@ -3,7 +3,10 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, attribute, dot, float, max, mix, normalGeometry, vec4, vec3, vec2, abs, fract, pow, dFdx, dFdy,
   step, smoothstep, sin, normalize, positionLocal, clamp, texture, atan, length, uniform } from 'three/tsl';
-import { widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { sloncePunktu } from '../swiatloKanalu.js';
+import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
+import { posrednieRingu } from './cienPortu21.js';
 import { RZUT, blachaTN, cienSlonecznyTN } from './mapyStoczni.js';
 import { biuraTN, mapaBiurTN } from './biuraTN.js';
 import { LAMPA_TECHNIKI, mapaTechnikiTN, sterowniaTN, technikaTN, witrynaTN } from './technikaTN.js';
@@ -76,6 +79,7 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
   mat.aktualizujCienTN=(kierunek=slonce.value)=>cien.aktualizuj(kierunek);
   mat.addEventListener('dispose',()=>{cien.tekstura.dispose();arkusz.dispose();biura.dispose();technika.dispose();});
   const lokalnie=a=>vec3(a.x.mul(c).add(a.y.mul(s)),a.y.mul(c).sub(a.x.mul(s)),a.z).toVar();
+  const wScenie=a=>vec3(a.x.mul(c).sub(a.y.mul(s)),a.x.mul(s).add(a.y.mul(c)),a.z).toVar();
   mat.colorNode = Fn(() => {
     const k=attribute('color','vec4'),p=lokalnie(positionLocal), n=lokalnie(normalGeometry);
     const v=lokalnie(normalize(pozycjaWzglOka().negate()));
@@ -98,12 +102,16 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const dn=mix(mix(vec3(d.x,0,d.y),vec3(0,d),bok),vec3(d,0),gora);
     const N=normalize(n.add(dn)).toVar();
     const F=pow(odw(clamp(dot(N,v),0,1)),4).toVar();
-    const L=lokalnie(slonce);
-    const widocznosc=vec3(widocznoscSlonca3D(pozycjaWzglOka())).toVar();
-    const wypelnienie=widocznosc.mul(.105).toVar();
-    const oslona=przeslona(p,n,cien.tekstura,rzut);
-    const atlas=cienOkretu(p,statek,kurs,L.xy.div(max(.01,L.z)));
-    const swiatlo=widocznosc.mul(oslona).mul(odw(atlas.mul(.96))).toVar();
+    const L=vec3(0).toVar(), Ns=vec3(0).toVar();   // użyte najpierw w gałęzi: wartość dostają tutaj
+    L.assign(lokalnie(slonce)); Ns.assign(wScenie(N));
+    // Słońce zza planet, brył ringu i okrętów (kaskady). Własna mapa portu i owalny cień gracza zostają przy F2 „dawne”.
+    const punkt=sloncePunktu(wScenie(n)), widocznosc=punkt.V;
+    const wypelnienie=widocznosc.mul(zeZrodel(.105,punkt.okolica.mul(.095).add(.01))).toVar();
+    const swiatlo=widocznosc.mul(punkt.s).toVar();
+    If(ZRODLA.nowe.lessThan(.5),()=>{
+      const atlas=cienOkretu(p,statek,kurs,L.xy.div(max(.01,L.z)));
+      swiatlo.assign(widocznosc.mul(przeslona(p,n,cien.tekstura,rzut)).mul(odw(atlas.mul(.96))));
+    });
     const lam=max(dot(N,L),0).toVar();
     const rough=blacha.a.mul(.55).add(.21).sub(zloto.mul(.13)).toVar();
     const polysk=pow(max(0,dot(N,normalize(v.add(L)))),mix(172,12,rough)).mul(lam).mul(swiatlo);
@@ -190,16 +198,18 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
       okladzina.mulAssign(sciana.rgb);
       lampyScian.assign(sciana.a);
       // Port stoi w cieniu własnych doków: bez opraw spod gzymsu jego ściany techniczne były ciemną plamą nad jasnym nabrzeżem.
-      magazyn.addAssign(vec3(1,.68,.4).mul(fract(p.z.div(128)).mul(.22).add(.16)));
+      // Oprawa siedzi u góry każdego pola 128 m i świeci w dół ściany; w połowie pola zostaje po niej jedna piąta.
+      const poGzymsem=odw(fract(p.z.div(128))).mul(128/30);
+      magazyn.addAssign(vec3(1,.68,.4).mul(zeZrodel(fract(p.z.div(128)).mul(.22).add(.16),float(.5).div(poGzymsem.mul(poGzymsem).add(1)))));
       faktura.assign(mix(faktura,.95,.6));
     });
     const baza=mix(okladzina,k.rgb.mul(.36).add(.061),farba).mul(faktura);
     const polkula=clamp(N.z.mul(.5).add(.5),0,1);
-    const otoczenie=mix(vec3(.041,.032,.029),vec3(.146,.166,.201),polkula).mul(wypelnienie);
+    const otoczenie=zeZrodel(mix(vec3(.041,.032,.029),vec3(.146,.166,.201),polkula).mul(wypelnienie),posrednieRingu(punkt.P,Ns,punkt.okolica,widocznosc,.86));
     const dzienne=vec3(.895,.858,.794).mul(swiatlo).mul(lam);
-    const otoczenieBiura=vec3(.029,.013,.004).mul(smoothstep(-180,900,p.z));
+    const otoczenieBiura=vec3(.029,.013,.004).mul(smoothstep(-180,900,p.z)).mul(zeZrodel(1,0));
     // N jest w osiach doku, siatka świateł gry — w osiach sceny.
-    const walka=wspolne.walka(vec3(N.x.mul(c).sub(N.y.mul(s)),N.x.mul(s).add(N.y.mul(c)),N.z).toVar(),pozycjaWzglOka());
+    const walka=wspolne.walka(Ns,punkt.P);
     const dyfuzja=odbij.add(walka).add(otoczenie).add(dzienne).add(magazyn).add(otoczenieBiura).add(reflektory);
     const poler=mix(vec3(.94,.797,.61),vec3(1,.53,.161),zloto);
     const odbite=poler.mul(polysk.mul(.51))
@@ -225,22 +235,22 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const swietliki=vec3(.19,.109,.063).mul(krawedz).mul(F.add(.14)).mul(blacha.r);
     // Miejscowa okluzja pod kadłubem zostaje również w cieniu planety.
     const kontakt=cienOkretu(p,statek,kurs,vec2(0));
-    const barwa=matowy.add(smugi.mul(OPRAWY)).add(swietliki.mul(widocznosc)).mul(odw(kontakt.mul(.65))).add(vec3(...LAMPA_TECHNIKI).mul(lampyScian));
+    const barwa=matowy.add(smugi.mul(OPRAWY)).add(swietliki.mul(widocznosc).mul(zeZrodel(1,punkt.s))).mul(odw(kontakt.mul(.65).mul(zeZrodel(1,odw(punkt.s.mul(punkt.lum)))))).add(vec3(...LAMPA_TECHNIKI).mul(lampyScian));
     const powloka=vec3(0).toVar();
     powloka.assign(barwa);
     If(szyby.greaterThan(.5), () => {
       powloka.assign(biuraTN(p,n,v,F,wypelnienie,biura,dx,dy).add(odbite.mul(1.4)));
     });
     If(abs(k.a.sub(.26)).lessThan(.012), () => {
-      powloka.assign(sterowniaTN(p,n,v,F,dyfuzja,dx,dy).add(odbite));
+      powloka.assign(sterowniaTN(p,n,v,F,dyfuzja,dx,dy,punkt.niebo).add(odbite));
     });
     If(abs(k.a.sub(.44)).lessThan(.012), () => {
-      powloka.assign(witrynaTN(p,n,v,F,dyfuzja,k.rgb,null,dx,dy).add(odbite));
+      powloka.assign(witrynaTN(p,n,v,F,dyfuzja,k.rgb,null,dx,dy,punkt.niebo).add(odbite));
     });
     // Kolebki ogrodów mają wspólne tafle bez powtarzanego wzoru biur.
     If(pasmo(.455,.51,k.a).greaterThan(.5), () => {
       const linia=gasnie(.012,.148,abs(zw.z.sub(.17))).mul(.42);
-      const szklo=vec3(.025,.081,.099).add(vec3(.44,.67,.72).mul(F.mul(.54).add(linia)));
+      const szklo=vec3(.025,.081,.099).add(vec3(.44,.67,.72).mul(F.mul(.54).add(linia))).mul(punkt.niebo);
       const ogrod=vec3(.32,.167,.041).mul(gasnie(-294,-251,p.z));
       powloka.assign(szklo.add(ogrod).add(odbite));
     });

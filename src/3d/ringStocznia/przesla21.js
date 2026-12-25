@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, fract, max, mix, normalGeometry, normalize,
   positionGeometry, pow, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
-import { swiatloPortu, ustawPrzerweKanalu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu, ustawPrzerweKanalu } from '../swiatloKanalu.js';
+import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
 import { LAMPA_TECHNIKI, mapaTechnikiTN, numerBudowli, sterowniaTN, technikaTN, witrynaTN } from './technikaTN.js';
 import { swiatloRingu } from './swiatloRingu.js';
 import { blachaTN } from './mapyStoczni.js';
@@ -43,6 +44,19 @@ export function odmiana21(nr, n, skok) {
   return (nr + Math.floor(nr / skok)) % n;
 }
 
+// CZOŁO OD STRONY KOSMOSU (`Kil`, `Zasilanie` z r01-burta.py): listwy na ramionach Y, lampa w ich rozwidleniu, listwa pod koroną i oprawy na
+// dachu baterii. Same świecą od dawna, tutaj dochodzi ich światło na konstrukcji obok. W cieniu planety to one rysują bok ringu.
+function lampyCzola(p,n) {
+  const x=abs(p.x), od=(a,b,szer)=>{ const d=vec2(a,b).div(szer).toVar(); return float(1).div(dot(d,d).add(1)); };
+  const lico=smoothstep(11300,11900,p.y).mul(step(p.z,-900)).mul(max(0,n.y).mul(.75).add(.25));
+  // ramię: odcinek od (60, −1980) do (520, −1200)
+  const t=clamp(x.sub(60).mul(.561).add(p.z.add(1980).mul(.951)).div(1000),0,.82), ramie=od(x.sub(60).sub(t.mul(561)),p.z.add(1980).sub(t.mul(951)),75);
+  const wezel=od(x,p.z.add(2100),165), slup=od(x.sub(946),max(abs(p.z.add(1650)).sub(150),0),80), korona=od(p.z.add(1190),fract(p.x.div(300)).sub(.5).mul(110),95);
+  const dach=smoothstep(8000,8300,p.y).mul(smoothstep(11500,11800,p.y).oneMinus()).mul(step(-1000,p.z)), rzad=fract(x.sub(180).div(540).add(.5)).sub(.5).mul(540);
+  const naDachu=od(rzad,p.y.sub(10250),130).add(od(rzad,p.y.sub(10780),110).mul(.7)).add(od(rzad,p.y.sub(8500),90).mul(.5));
+  return vec3(1,.47,.17).mul(lico.mul(ramie.mul(.62).add(wezel.mul(1.05)).add(slup.mul(.4)).add(korona.mul(.42))).add(dach.mul(naDachu).mul(max(0,n.z).mul(.6).add(.4)).mul(.5)));
+}
+
 function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name=zegar?'Terra Nova / brama tranzytowa':'Terra Nova / przęsła orbitalne';
@@ -69,7 +83,7 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     const uv = mix(mix(p.xz, p.yz, step(a.y,a.x)), p.xy, gora);
     const blacha = texture(arkusz, uv.mul(1/412)).toVar();
     const wypelnienie = float(.48).add(n.z.mul(.37));
-    const energia = swiatloPortu(N, slonce, .86, wypelnienie, true).toVar();
+    const punkt = sloncePunktu(N), energia = swiatloPortu(N, slonce, .86, wypelnienie, true, { punkt }).toVar();
     if(zegar) {
       // W śluzie dwie przykryte galerie i otwarte patio między nimi.
       // Zasięg opraw w metrach, impuls podróżuje zgodnie z ruchem.
@@ -88,7 +102,7 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
       const kolor=mix(vec3(1,.373,.087),vec3(.058,.593,.84),lewo);
       const nawigacja=kolor.mul(oswietlenie).mul(fala.mul(1.33).add(.53)).mul(dol).mul(pas);
       const lampyPodLukiem=vec3(1,.573,.242).mul(burta.mul(.52).add(.14)).mul(wrota).mul(oswietlenie.add(.28));
-      energia.mulAssign(cien.mul(-.87).add(1));
+      energia.mulAssign(zeZrodel(cien.mul(-.87).add(1), 1));   // cień dachu udawany mnożnikiem: teraz rzuca go mapa
       energia.addAssign(nawigacja.add(lampyPodLukiem));
     }
     energia.addAssign(wspolne.walka(N, pozycjaWzglOka()));
@@ -104,8 +118,9 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     // klamrami podejścia. Rytm pochodzi z lokalnego początku przęsła. Budowle na pomoście (od -638) stoją już ponad niszą.
     const podpory=step(-1683,p.y).mul(step(p.y,-1090)).mul(step(p.z,-640));
     const koryto=step(p.z,-2530).mul(smoothstep(-2740,-2690,p.z));
-    const nisza=smoothstep(-1516,-1218,p.y).mul(.78).add(.208);
-    const skraj=mix(float(1),nisza,podpory);
+    // Nisza zabiera lampom i światłu odbitemu; tam, gdzie wpada prawdziwe Słońce, nic nie przyciemnia.
+    const nisza=smoothstep(-1516,-1218,p.y).mul(.78).add(.208), wSloncu=punkt.lum.mul(punkt.s).mul(max(0,dot(N,slonce)).mul(4).min(1));
+    const skraj=mix(float(1),zeZrodel(nisza,max(nisza,wSloncu)),podpory);
     const rzut=p.z.add(1360);
     const blask=podpory.div(float(1).add(p.x.mul(p.x).mul(.000033)).add(rzut.mul(rzut).mul(.000017)));
     const rozstaw=vec2(p.x.mul(.011),p.z.add(775).mul(.008));
@@ -120,14 +135,18 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     // Lampy robocze co 118,25 m (`tek_latarnia` w r01-krawedz.py): ciepła plama na bruku i na ścianach obok, między nimi półcień.
     const lampaPomostu=vec3(fract(p.x.div(118.25)).sub(.5).mul(118.25),p.y.add(1438),p.z.add(616)).toVar();
     const plamaPomostu=pomost.mul(float(1).div(dot(lampaPomostu,lampaPomostu).mul(.0013).add(1)));
-    const lampy=vec3(1,.474,.183).mul(cieple.mul(.117).add(wneka.mul(.109)).mul(skraj).add(park))
+    // Pas ciepłego światła wzdłuż krawędzi i wnęk świeci spod tych samych lamp co 118,25 m: plama przy lampie, między nimi półcień.
+    // Posadzka bramy ma własne lampy pod łukami i na pasach, więc z tego pasa dostaje resztkę, bez rytmu.
+    const odLampy=lampaPomostu.x.div(31), rytmLamp=zeZrodel(1,zegar ? float(.25) : float(1).div(odLampy.mul(odLampy).add(1)).mul(1.45).add(.1));
+    const czolo=zegar ? vec3(0) : lampyCzola(p,n).mul(ZRODLA.nowe);
+    const lampy=czolo.add(vec3(1,.474,.183).mul(cieple.mul(.117).add(wneka.mul(.109)).mul(rytmLamp).mul(skraj).add(park)))
       .add(vec3(1,.438,.119).mul(blask).mul(1.63))
       .add(vec3(.047,.479,.72).mul(zrodlo).mul(.64))
       .add(vec3(1,.641,.312).mul(reflektor).mul(.69))
       .add(vec3(1,.56,.25).mul(plamaPomostu).mul(.9));
     const lagodne=mix(float(1),float(1).div(dot(energia,vec3(.2126,.7152,.0722)).max(0).mul(.6).add(1)).mul(plamaPomostu.mul(.3).add(.8)),pomost);
     const korekcja=dzienne.mul(float(1).sub(posadzka.mul(.67))).mul(koryto.mul(-.61).add(1)).mul(lagodne);
-    const odbicie = pow(max(0,dot(N,normalize(V.add(slonce)))),29).mul(.21);
+    const odbicie = pow(max(0,dot(N,normalize(V.add(slonce)))),29).mul(.21).mul(zeZrodel(1,punkt.s.mul(punkt.lum)));
     // Ściana techniczna zmienia tylko okładzinę: światło ma to samo co metal obok, oprawy dochodzą na końcu.
     const okladzina = k.rgb.toVar(), oprawy = float(0).toVar(), faktura = blacha.r.mul(.83).add(.52).toVar();
     If(abs(k.a.sub(.41)).lessThan(.012), () => {
@@ -136,20 +155,20 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
       oprawy.assign(sciana.a);
       faktura.assign(mix(faktura,.95,.6));
     });
-    const kolor = okladzina.mul(energia.mul(korekcja).mul(skraj).add(lampy).add(.021)).mul(faktura)
-      .add(vec3(...LAMPA_TECHNIKI).mul(oprawy)).add(energia.mul(odbicie.mul(skraj))).add(vec3(.048,.061,.084).mul(F)).toVar();
+    const kolor = okladzina.mul(energia.mul(korekcja).mul(skraj).add(lampy).add(zeZrodel(.021,0))).mul(faktura)
+      .add(vec3(...LAMPA_TECHNIKI).mul(oprawy)).add(energia.mul(odbicie.mul(skraj))).add(vec3(.048,.061,.084).mul(F).mul(punkt.niebo)).toVar();
     If(abs(k.a.sub(.26)).lessThan(.012), () => {
-      kolor.assign(sterowniaTN(p,n,v,F,energia,dx,dy));
+      kolor.assign(sterowniaTN(p,n,v,F,energia,dx,dy,punkt.niebo));
     });
     If(abs(k.a.sub(.44)).lessThan(.012), () => {
-      kolor.assign(witrynaTN(p,n,v,F,energia,k.rgb,nr,dx,dy));
+      kolor.assign(witrynaTN(p,n,v,F,energia,k.rgb,nr,dx,dy,punkt.niebo));
     });
     If(abs(k.a.sub(.47)).lessThan(.016), () => {
-      kolor.assign(vec3(.157,.088,.035).add(vec3(.27,.44,.49).mul(F)).add(energia.mul(.17)));
+      kolor.assign(vec3(.157,.088,.035).add(vec3(.27,.44,.49).mul(F).mul(punkt.niebo)).add(energia.mul(.17)));
     });
     If(abs(k.a.sub(.28)).lessThan(.01), () => {
-      // Burty mijanych promów łapią światło opraw znad linii ruchu.
-      kolor.addAssign(k.rgb.mul(vec3(.135,.105,.083)).mul(max(0,n.z).add(.39)));
+      // Burty mijanych promów łapią światło opraw znad linii ruchu: pokład, a boki tylko z ukosa.
+      kolor.addAssign(k.rgb.mul(vec3(.135,.105,.083)).mul(max(0,n.z).add(zeZrodel(.39,.09))));
     });
     If(k.a.greaterThan(.55), () => {
       // Lampy pozycyjne (kod .70) świecą mocniej niż płytki `soft`: mała czerwona lampka ma być widoczna w nocy.
