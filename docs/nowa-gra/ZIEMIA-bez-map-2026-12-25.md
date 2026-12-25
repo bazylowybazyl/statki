@@ -58,6 +58,25 @@ Pipeline'y w klatce: 0 w obu. Wczytanie gry 74 s (generator) i 170 s (mapa), ale
 Przyczyną nadwyżki był warunek `freePerspective === true` w `core3d.js`: funkcja oddaje obiekt, więc kula nigdy nie przechodziła za ring. Dlatego zostaje liczenie w pikselu, bez okien.
 Ławka na pełnym ekranie: reguły 1,50 ms, chmury 0,03 ms osobno i 0,20 ms razem z gruntem, reguły z chmurami za zasłoną 65% ekranu 0,74 ms.
 
+## Kafle (25.12, wieczór): koszt po zmianie
+
+Liczenie w pikselu spełniało warunek przy starcie, ale na pełnym ekranie kosztowało 3,05 ms, a przy gruncie dochodziło jeszcze 5 ms. Reguły liczą się teraz raz na miejsce, do kafli
+(`kafle.js`, `kafleTSL.js`). Mediana całej klatki na karcie:
+
+| Kadr | Generator | Mapa |
+|---|---|---|
+| gra, start, 2560 × 1440 | 2,66 ms | 2,91 ms |
+| gra, start, 5120 × 1440 | 3,10 ms | 3,82 ms (z poprzedniego przebiegu, w tym zakłócony) |
+| gra, cała kula z góry | 2,18 ms | 1,57 ms |
+| demo, Ziemia na całym ekranie z 368 km | 1,30 ms | 1,26 ms |
+| demo, 120 / 60 / 20 km nad pampą, prosto w dół | 6,85 / 7,21 / 6,81 ms | 7,50 / 7,51 / 6,94 ms |
+| demo, 30 km nad Himalajami, ukośnie | 6,35 ms | 4,96 ms |
+| demo, noc nad miastem, 30 km / 8 km | 7,71 / 7,88 ms | 7,47 / 7,37 ms |
+| demo, 2 km nad pampą | 5,76 ms | 5,57 ms |
+
+Zejście 1500 → 18 km w 13 miejscach (`ziemia-ciaglosc.mjs --query zrodlo=generator`): w dzień różnica sąsiednich wysokości prawie wszędzie do 4%, najwięcej na ile i solnisku (5–6%).
+Noc skakała o 104%, bo próg świateł liczył się ze średniego losu kwartału, a nie ze średniej wyniku. Lądolód ma do 14%, ale to kadr o zmierzchu, prawie czarny.
+
 ## Co już jest z bramki 2
 
 - GRUNT: hak `u.zOrbity` bierze barwę, nachylenie, wodę i noc z zestawu reguł (`szczegolZRegul` w `gruntZOrbity.js`), bez żadnej mapy.
@@ -72,6 +91,6 @@ Przyczyną nadwyżki był warunek `freePerspective === true` w `core3d.js`: funk
 
 - [x] Reguły dnia i nocy, dane wysokości, wpięcie w kulę dema i gry, test `ziemiaReguly` (barwy 14 krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km).
 - [x] Uwagi sesji prowadzącej (25.12): dno startu z nazwanych form, rzeki z danych spływu, nierówne światła miast, tabela zamiast masek, bez gwiazdek i odcisków palców.
-- [ ] Bramka 1 (plansza oddana sesji prowadzącej 25.12, `.tmp/bez-map/bramka1.jpg`): miejsce startu, Himalaje i horyzont z 368 km z chmurami obok dzisiejszej wersji, wycinki 1:1, czas karty przy starcie (najwyżej +0,5 ms). Najpierw do sesji prowadzącej, do użytkownika dopiero po jej słowie.
-- [ ] Bramka 2: chmury z pogody silnika (`pogodaPrzelotu`, atlas już się wypieka), grunt pod okrętem z tych samych reguł, `p.rzezba` Ziemi w siatce i fizyce, daleka tarcza, brzeg gryzu, lód, odkrywki z tabeli.
+- [x] Bramka 1 (przyjęta przez sesję prowadzącą 25.12, `.tmp/bez-map/bramka1.jpg`): miejsce startu, Himalaje i horyzont z 368 km z chmurami obok dzisiejszej wersji, wycinki 1:1, czas karty przy starcie (najwyżej +0,5 ms). Najpierw do sesji prowadzącej, do użytkownika dopiero po jej słowie.
+- [ ] Bramka 2 (zrobione, czeka na przyjęcie): pogoda planety z reguł, kafle, światła nocy z daleka, zejście, grunt pod okrętem z tych samych reguł, `p.rzezba` Ziemi w siatce i fizyce, daleka tarcza, brzeg gryzu, lód, odkrywki z tabeli.
 - [ ] Bramka 3: przełącznik domyślnie na `generator`, pamięć, ładowanie, klatka.
