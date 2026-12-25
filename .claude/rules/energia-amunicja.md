@@ -50,8 +50,12 @@ paths:
 
 - `tn_fulmen` „Fulmen”: salwa 4 grotów plazmy z komór pionowych (Aquila 8, Augusta 38). `tn_fulmen_t` „Fulmen Maior”: ciężki grot z rur
   torpedowych Augusty (12). Karta ma `energyMissile: true`: lata jak rakieta (zestrzeli ją obrona punktowa), płaci jak laser.
-- OBRAZ (`rodzaj: 'plazma'` w `RAKIETY`): bez korpusu i dymu. Biały rdzeń w niebieskiej łunie, dwa łuki wyładowań okręcone wokół grotu,
-  warkocz po zapłonie i ślad zjonizowanego gazu (styl 6 smug bomb). Wyrzut z komory i trafienie też są niebieskie, także na polu tarczy.
+- OBRAZ (`rodzaj: 'plazma'` w `RAKIETY`, `_grot` w `smugiRakiet.js`): bez korpusu i dymu. Z bliska (do 500 j. od oka) niebieska kropla
+  ze świecącym warkoczem i dwoma poszarpanymi łukami wyładowań, od 2600 j. gruba jasna kreska w łunie, pomiędzy płynne przejście. Kreska
+  z bliska była białą kapsułką, a kropla z daleka ma mniej niż piksel.
+- ŚLAD zjonizowanego gazu (styl 6 smug bomb) zaczyna się 0,14 s po zapłonie, bo w pierwszym skręcie (65° na 50 j.) wstęga zaginała się
+  w ostre V, i narasta od początku (`narost` w `slad`). Wyrzut z komory i trafienie też są niebieskie, także na polu tarczy. Przy wielu
+  trafieniach naraz każdy błysk słabnie (`tlum` w `trafieniaRakiet.js`).
 - Komory siedzą w poszyciu, więc wieży nie ma. Zbrojownia pokazuje rodzinę `tnFulmen` (`wiezeTN.js`): blok komór z dwiema otwartymi
   pokrywami i grotami w locie, z budowniczego, bez pliku GLB.
 - Dźwięki robi `scripts/dzwieki-terra-nova.py` (razem z laserem Orbis).

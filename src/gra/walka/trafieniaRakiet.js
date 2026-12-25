@@ -51,6 +51,10 @@ export class TrafieniaRakiet {
   }
 
   rysuj(e, czas) {
+    // Sto grotów w jednej salwie sumowało błyski w białą plamę na cały okręt, więc im więcej świeżych trafień, tym słabszy każdy z nich.
+    let swieze = 0;
+    for (let i = 0; i < this.n; i++) if (this.pula[i].B === PLAZMA && czas - this.pula[i].t < 0.24) swieze++;
+    const tlum = swieze > 8 ? (8 / swieze) ** 0.7 : 1;
     for (let i = this.n - 1; i >= 0; i--) {
       const w = this.pula[i], t = czas - w.t;
       if (t < 0) continue;
@@ -62,9 +66,9 @@ export class TrafieniaRakiet {
       const R = w.skala, B = w.B, dryf = w.wLocie ? (1 - Math.exp(-t * 10)) * 0.1 : t;
       const x = w.x + w.vx * dryf, y = w.y + w.vy * dryf, z = w.z + w.vz * dryf;
       if (t < 0.24) {
-        const k = 1 - t / 0.24;
-        e.swiatlo(x, y, z, x, y, z, R * (0.42 + 0.49 * k), B.rdzen[0], B.rdzen[1], B.rdzen[2], B.rdzen[3] * k ** 6, 3);
-        e.swiatlo(x, y, z, x, y, z, R * (2.8 - k), B.luna[0], B.luna[1], B.luna[2], B.luna[3] * k * k, 3);
+        const k = 1 - t / 0.24, m = B === PLAZMA ? tlum : 1;
+        e.swiatlo(x, y, z, x, y, z, R * (0.42 + 0.49 * k), B.rdzen[0], B.rdzen[1], B.rdzen[2], B.rdzen[3] * m * k ** 6, 3);
+        e.swiatlo(x, y, z, x, y, z, R * (2.8 - k), B.luna[0], B.luna[1], B.luna[2], B.luna[3] * m * k * k, 3);
       }
       for (let j = 0; j < (w.wLocie ? 9 : 15); j++) {
         const d = iskry[(w.start + j) & 127], u = t / d.czas;

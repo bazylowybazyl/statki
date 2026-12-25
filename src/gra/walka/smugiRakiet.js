@@ -31,7 +31,11 @@ export const OBRAZ_RAKIET = Object.freeze({
   // kadłubek: w demie szary w świetle nieba miasta; w próżni strona bez Słońca jest czarna — lekka emisja (czytelny szary)
   kadlubekEm: 0.3,
   /** Łuki wokół grotu plazmy rysują się do tej odległości oka [j.]; dalej mają mniej niż piksel. */
-  lukiDo: 6500
+  lukiDo: 6500,
+  /** Grot plazmy z bliska (do pierwszej liczby [j.] od oka) jest cieńszy i bardziej niebieski, z daleka (od drugiej) grubszy i jaśniejszy. */
+  grotBlisko: 500, grotDaleko: 2600,
+  /** Ślad grotu zaczyna się tyle [s] po zapłonie: w pierwszym skręcie (65° na 50 j.) wstęga zaginała się w ostre V. */
+  sladGrotuPo: 0.14
 });
 
 /**
@@ -113,23 +117,33 @@ export class ObrazRakiet {
   _grot(r, P, x, y, z, ex, ey, ez, v, t, narast, mig, faza, s) {
     const e = this.efekty, moc = Math.min(1, 0.25 + t / 0.12), L = P.dlugosc * s, R = P.promien * s, szer = P.plomien.szer * s;
     const a = 0.45 * L, b = (0.2 + 0.35 * narast) * L;           // przed zapłonem krótka kropla, potem wydłużony grot
-    e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b, y - ey * b, z - ez * b, 1.5 * R, 0.62, 0.9, 1, 5.2 * moc * mig, 3);
-    e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b * 1.5, y - ey * b * 1.5, z - ez * b * 1.5, 3.4 * R, 0.03, 0.36, 1, 2.6 * moc * mig, 3);
-    e.swiatlo(x, y, z, x, y, z, szer * (1.6 + 0.4 * narast), 0.01, 0.17, 1, 0.95 * moc * mig, 3);
-    const o = this._oko, ox = x - o[0], oy = y - o[1], oz = z - o[2];
-    if (ox * ox + oy * oy + oz * oz < OBRAZ_RAKIET.lukiDo * OBRAZ_RAKIET.lukiDo) {
+    const o = this._oko, ox = x - o[0], oy = y - o[1], oz = z - o[2], O = OBRAZ_RAKIET, doOka = Math.sqrt(ox * ox + oy * oy + oz * oz);
+    // Z bliska grot to kropla ze świecącym warkoczem (struga, rodzaj 4), z daleka gruba jasna kreska: kropla miałaby mniej niż piksel.
+    const f = Math.max(0, Math.min(1, (doOka - O.grotBlisko) / (O.grotDaleko - O.grotBlisko))), dal = f * f * (3 - 2 * f), bl = 1 - dal;
+    if (bl > 0) {
+      const o2 = (0.7 + 1.5 * narast) * L;
+      e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * o2, y - ey * o2, z - ez * o2, 2.7 * R, 0.02, 0.2, 1, 6.5 * bl * moc * mig, this.nowe ? 4 : 3);
+    }
+    if (dal > 0) {
+      e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b, y - ey * b, z - ez * b, 1.5 * R, 0.62, 0.9, 1, 5.2 * dal * moc * mig, 3);
+      e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b * 1.5, y - ey * b * 1.5, z - ez * b * 1.5, 3.4 * R, 0.03, 0.36, 1, 2.6 * dal * moc * mig, 3);
+    }
+    e.swiatlo(x, y, z, x, y, z, szer * (1.6 + 0.4 * narast), 0.01, 0.17, 1, (0.3 + 0.65 * dal) * moc * mig, 3);
+    if (doOka < O.lukiDo) {
       const h = Math.sqrt(ex * ex + ey * ey), nx = h > 1e-4 ? -ey / h : 1, ny = h > 1e-4 ? ex / h : 0;
       const mx = -ez * ny, my = ez * nx, mz = ex * ny - ey * nx;
-      // każdy łuk to trzy odcinki linii śrubowej, która zacieśnia się ku ogonowi
-      const tyl = (0.55 + 0.9 * narast) * L;
+      // łuki to łamane linie śrubowe od czoła do ogona: z bliska cienkie i poszarpane, dalej trzy odcinki
+      const tyl = (0.55 + 0.9 * narast) * L, N = doOka > O.grotBlisko * 2 ? 3 : this.stat.wLocie > 60 ? 5 : 11, gr = (0.34 - 0.19 * bl) * R, zygzak = N > 3 ? 0.38 : 0;
       for (let k = 0; k < 2; k++) {
-        const jasn = (1.9 + 1.5 * Math.sin(faza * 3.1 + k * 4)) * moc;
+        const jasn = (1.9 + 0.7 * bl + 1.3 * Math.sin(faza * 3.1 + k * 4)) * moc;
         let px = 0, py = 0, pz = 0;
-        for (let i = 0; i <= 3; i++) {
-          const u = i / 3, q = faza * 0.9 + k * Math.PI + 2.9 * u, w = R * (1.75 - 1.35 * u + 0.35 * Math.sin(faza * 2.3 + k * 2 + 4 * u));
+        for (let i = 0; i <= N; i++) {
+          const u = i / N, q = faza * 0.9 + k * Math.PI + (2.9 + 2.2 * bl) * u + zygzak * Math.sin(faza * 5.3 + 7.7 * i + k * 3);
+          // oba końce schodzą do grotu: odstające wyglądały jak czułki
+          const w = R * (0.35 + Math.sin(Math.PI * (0.06 + 0.94 * u)) * (1.55 + 0.35 * Math.sin(faza * 2.3 + k * 2 + 4 * u) + zygzak * Math.sin(faza * 6.1 + 5.3 * i + k)));
           const c = Math.cos(q) * w, d = Math.sin(q) * w, s1 = 0.3 * L - (0.3 * L + tyl) * u;
           const qx = x + ex * s1 + nx * c + mx * d, qy = y + ey * s1 + ny * c + my * d, qz = z + ez * s1 + mz * d;
-          if (i > 0) e.swiatlo(px, py, pz, qx, qy, qz, 0.34 * R, 0.3, 0.68, 1, jasn * (1.15 - 0.6 * u), 3);
+          if (i > 0) e.swiatlo(px, py, pz, qx, qy, qz, gr, 0.3 - 0.22 * bl, 0.68 - 0.16 * bl, 1, jasn * (1.15 - 0.6 * u), 3);
           px = qx; py = qy; pz = qz;
         }
       }
@@ -139,10 +153,12 @@ export class ObrazRakiet {
     const odst = 14 * s;
     r.x = nx; r.y = ny; r.z = nz;
     // Ślad: styl 6 (gaz stygnie z błękitu w fiolet). W dawnych efektach zwykła niebieska smuga bez żaru.
-    if (r.slad < 0) r.slad = e.slad(P.dym.w0 * s, P.dym.w1 * s, P.dym.zycie, P.dym.gestosc, 0.1, 0.24, 0.62, 0, odst, 6);
-    e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
-    e.glowaSladu(r.slad, nx, ny, nz);
-    e.swiatlo(x, y, z, x - ex * D, y - ey * D, z - ez * D, szer * 0.62, 0.02, 0.3, 1, P.plomien.jasn * narast * 0.36, this.nowe ? 4 : 0);
+    if (t >= P.zaplon + O.sladGrotuPo) {
+      if (r.slad < 0) r.slad = e.slad(P.dym.w0 * s, P.dym.w1 * s, P.dym.zycie, P.dym.gestosc, 0.1, 0.24, 0.62, 0, odst, 6, 26 * P.dym.w0 * s);
+      e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
+      e.glowaSladu(r.slad, nx, ny, nz);
+    }
+    e.swiatlo(x, y, z, x - ex * D, y - ey * D, z - ez * D, szer * 0.62, 0.02, 0.2 + 0.1 * dal, 1, P.plomien.jasn * narast * (0.2 + 0.16 * dal), this.nowe ? 4 : 0);
   }
 
   /**
