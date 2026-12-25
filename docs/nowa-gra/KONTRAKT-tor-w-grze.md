@@ -72,8 +72,8 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
   wielki pas z naprzeciwka i kończy się przed Bramą miasta A. Każdy kierunek da się przejechać do końca.
 - Trasa: `utworzTrase21(orbita, { start, rozjazdy })`. Bez `rozjazdy` droga na ringu, prędkości i czas przejazdu są takie jak przedtem. `start` ≥ `NA_OBWODZIE` (1e5) to kilometry od zwrotnicy (narzędzia).
 - Rdzeń: `tor('trasa', dane)` ma pole `rozjazdy` (0 / 1), rozkaz `tor('kierunek', 'zjazd' | 'prosto')` działa od stania w wyrzutni, `tor('priorytet', bool)` włącza i wyłącza pierwszeństwo.
-  Migawka toru ma dodatkowo `wybor`. Po `start` kierunek wraca na „prosto”, czyli dalej obwodem.
-- Zamówienie platformy z celem „miasto B” ma wysłać `kierunek: 'zjazd'` po `start`.
+  Migawka toru ma dodatkowo `wybor`. Po `trasa`, `start` i osadzeniu na platformie w mieście A kierunek to 'zjazd', czyli miasto B (Palma Nova).
+- Pętla powrotna do miasta A (obwód) wymaga rozkazu `kierunek: 'prosto'` po `start` albo po osadzeniu. Z miasta B zwrotnicy nie ma i `wybor` to 'prosto'.
 - Zestaw: pole `obwod` w `tor21.json` = { luk: [[id…] na przęsło], zjazd, podpora }, a nowe części mają `obwod: true` w opisie. Statki `atlas`, `frachtowiec`, `pancernik`, `aquila` w `tor21-statki`.
 
 ## Stan po złożeniu (2026-12-23)

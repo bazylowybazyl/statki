@@ -35,8 +35,10 @@ paths:
   Przejazd trwa ok. 50 s: wyrzutnia, Brama, przedmieście, Struna, pas fabryczny, Struna, Akwedukt, Klif, tunel, nawa, rampa, puszczenie
   w kanale miasta B przy Koronie z prędkością 500 m/s. Działa nad Ziemią (świat domyślny) i nad Planetą 21, bez ringu Terra Novy nic nie robi.
 - ROZJAZDY I DODATKOWE PASY (F2 → „Rozjazdy i dodatkowe pasy toru”, `torRozjazdy`, domyślnie włączone; opis w sekcji niżej): przed miastem B
-  zwrotnica. E — zjazd do miasta (Klif, tunel, rampa, jak dotąd), bez wyboru platforma jedzie OBWODEM: zakręt na prawej burcie z planetą nad
-  głową, wielki pas z naprzeciwka pod miasto A i puszczenie na wysokości kanału, 9 km przed Bramą. Obwód trwa ok. 60 s od startu.
+  zwrotnica. Bez wyboru platforma z miasta A jedzie do PALMA NOVA (Klif, tunel, rampa; `wybor: 'zjazd'`). E przełącza na pętlę powrotną i z powrotem
+  (`'prosto'`, OBWÓD): zakręt na prawej burcie z planetą nad głową, wielki pas z naprzeciwka i puszczenie na wysokości kanału, 9 km przed Bramą miasta A,
+  ok. 60 s od startu. Dalej znaczy do następnego miasta, a pętla to powrót (użytkownik 2026-12-25: „ktorym sie zmienia tor? czeby jechac dalej? boz
+  awsze mnie wracalo do miasta w prawo na loopie”).
 - PRĘDKOŚĆ (słowa użytkownika 2026-12-23: „trzeba podkrecic predkosc po wylocie z miasta dac kopa z 30kms nawet do 60 - 90 i dodac jakis
   efekt zeby bylo bardziej czuc predkosc”): wyrzutnia do 4 km/s przy Bramie, rozpęd na zejściu do 30 km/s, kop przy kotwicy 239 do 60, pas fabryczny 60, kop przy kotwicy 509
   do 90 (trzyma je ok. 3,3 s), mocne hamowanie na Akwedukcie od przęsła 772 do 851, tunel 26.
@@ -85,7 +87,7 @@ paths:
   pod nią jest zamknięty szyb z kurtyną. Zmiana drogi dojazdu w `kolejkaToru.js` musi zostać w jej otworze, pilnuje tego test.
 - KAŻDE ZEJŚCIE Z PLATFORMY zostawia okręt włączony: puszczenie, rezygnacja, F9, przestawienie. Robi to `tor.js` (`zgas`, `obudz`, `ustawZasilanie`);
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
-- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
+- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Na platformie w mieście A ma też „E Zmień kierunek”, a wiersze „Cel” i „Jazda” idą za wyborem. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
   i czoło kolejki. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
 - MIEJSCE NA EKRANIE: gdy okręt stoi na platformie albo jedzie (`trzyma`), lista „CELE PODRÓŻY” jest schowana (`body.na-torze`). Napis przejazdu i tablica rozjazdu
   zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
@@ -109,8 +111,11 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   `sRingu(s)` daje miejsce na ringu, `koniecJazdy(s)` — gdzie kończy się ta jazda. Kod, który porównuje `s` z krawędzią miasta, najpierw pyta
   `naObwodzie(s)`: 1e8 jest „za” każdym miastem.
 - ZWROTNICA: dwie platformy nie mijają się jedna nad drugą, dopóki szyny nie rozejdą się na 1000 m, a to trwa 37 km. Pierwsze 20 przęseł obwodu jest
-  więc giętką iglicą: podniesiona prowadzi na obwód, opuszczona chowa się cała w szynie głównej (`LUK.iglica`). Kierunek jest zablokowany 2,9 s
-  przed zwrotnicą, żeby iglica zdążyła (`ROZJAZD` w `src/gra/tor/rozjazd.js`). Prędkość na zwrotnicy jest ta sama w obie strony (36 km/s).
+  więc giętką iglicą: podniesiona prowadzi na obwód, opuszczona chowa się cała w szynie głównej (`LUK.iglica`). Stoi opuszczona, w położeniu
+  „do miasta”, a podnosi ją tylko wybór powrotu. Kierunek jest zablokowany 2,9 s przed zwrotnicą, żeby iglica zdążyła (`ROZJAZD` w `src/gra/tor/rozjazd.js`). Prędkość na zwrotnicy jest ta sama w obie strony (36 km/s).
+- KIERUNEK BEZ WYBORU daje rdzeń (`bezWyboru` w `tor.js`) przy każdym wejściu na platformę; strona tylko wysyła zmianę. Pusta platforma też jedzie do miasta B.
+- TABLICA przed zwrotnicą: „PALMA NOVA, jedziesz dalej, prosto” i „POWRÓT, do miasta, z którego jedziesz”, pod nią podpowiedź E albo potwierdzenie po blokadzie
+  (`opisRozjazdu`). „E  zmień kierunek” stoi też w linii klawiszy napisu przejazdu, dopóki zmiana działa (`zmienny()`).
 - PRZECHYŁ w rdzeniu to trzeci kąt pozy (`naped/torPrzechyl.js`). Platforma, pudło rozmycia, smugi i światła pędu biorą go z ramy okrętu.
 - KAMERA NA OBWODZIE (`src/gra/tor/kadrObwodu.js`): to samo ramię co na torze, ale „góra” to góra szyny, więc okręt stoi w kadrze, a planeta
   przechodzi nad głowę. Nadpisuje pozę rigu, a rig liczy się dalej. `c.naObwodzie` wyłącza na ten czas obrót kamery pionem planety (łuk schodzi poniżej 310 km).

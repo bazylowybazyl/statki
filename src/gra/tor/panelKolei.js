@@ -26,7 +26,7 @@ body:has(>#perf-gry:not([hidden])):has(>#przelaczniki-panel:not([hidden]))>#kole
 #kolej-ringu button:hover{border-color:#879eb488;color:#fff}
 #kolej-ringu kbd{display:inline-block;min-width:1.05em;text-align:center;margin-right:7px;padding:0 5px;border-radius:3px;background:#e8c98a;color:#07111d;font:600 .92em Consolas,monospace}`;
 
-/** `akcja(nazwa)` — klik przycisku: 'zamow' | 'rezygnuj' | 'jedz'. Zwraca { ustaw(opis | null), widoczny, el }. */
+/** `akcja(nazwa)` — klik przycisku: 'zamow' | 'rezygnuj' | 'jedz' | 'kierunek'. Zwraca { ustaw(opis | null), widoczny, el }. */
 export function utworzPanelKolei(doc, akcja) {
   const el = doc.createElement('section');
   el.id = 'kolej-ringu'; el.hidden = true; el.setAttribute('aria-label', 'Kolej ringu');
