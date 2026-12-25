@@ -13,6 +13,9 @@ paths:
   - "tests/r01Montaz.test.mjs"
   - "tests/r01Bramy.test.mjs"
   - "scripts/terra-nova-orbita.mjs"
+  - "src/okrety-szkielet/ruchRingu/**"
+  - "src/gra/ruchRingu/**"
+  - "tests/ruchRing*.test.mjs"
   - "tests/ring21Zasieg.test.mjs"
   - "tests/ring21Lod.test.mjs"
   - "tests/ring21Swiatlo.test.mjs"
@@ -49,7 +52,7 @@ Ten sam ring stoi też nad Ziemią w układzie dużych planet, tam zaczyna się 
 - `dzielnice21.js` definiuje przekrój rozwinięty do 18 432 m, łuk 90°, ścianę i dach. Zmienna krzywizna zespołów daje miasta otwarte, tarasowe i pełne. Plan ulic długości 36 864 m powstaje w `scripts/terra-nova-orbita.mjs` z istniejącego planera Terra Novy. Jest powtarzany po całkowitej liczbie okresów. Każda kopia ma własne adresy. `metropolia21.js` obsługuje LOD przy kamerze, a `nawierzchnia21.js` dalszą panoramę. Geometrię obiektów dostarczają modele TN2 i moduły z Blendera. Dwanaście wież ma sześć obrysów wysokości i cztery strefy występowania.
 - `r01-burta.py` buduje kil i magistralę nad nim. W całym zasięgu przęseł (`ZASIEG_PRZESEL`) bateria radiatorów ma wspólne mocowanie `zasilanie` w obu poziomach szczegółowości. Trzy przęsła wlotu i bryły portów zachowują własne pokrycie. Pod bramą G zostaje kil. Test `r01Montaz` sprawdza widoczność obu wieńców i przekrój ściany promieniami.
 - Z lotu orbitalnego widać dwie najwyższe pierzeje (169 i 203,5 m). Poza zasięgiem modeli pośrednich `metropolia21.js` przekazuje ich obrysy z Blendera do wspólnej partii dalekich fasad. `nawierzchnia21.js` odtwarza ciągi świateł arterii z kanału B planu. Obraz korzysta z istniejącej mapy i istniejącego bufora instancji.
-- `ruchUlic21.js` i `transport21.js` korzystają z punktów i wysokości tych samych ulic. Na jeden okres przypadają 22 postoje ekspresu. Druga linia biegnie nad oranżeriami. Przy kamerze pojazdy zmieniają sylwetki na modele taksówki, autobusu i furgonu. `piesi21.js` obsługuje chodniki i promenady. `ruchPromow21.js` i `tabor21.js` dodają promy oraz frachtowce w metrach ich modeli GLB. Ruch odtwarza widok miasta. Brak rezerwacji NPC, ekonomii i obsługi kolizji z zabudową.
+- `ruchUlic21.js` i `transport21.js` korzystają z punktów i wysokości tych samych ulic. Na jeden okres przypadają 22 postoje ekspresu. Druga linia biegnie nad oranżeriami. Przy kamerze pojazdy zmieniają sylwetki na modele taksówki, autobusu i furgonu. `piesi21.js` obsługuje chodniki i promenady. `tabor21.js` rysuje promy oraz frachtowce w metrach ich modeli GLB (sekcja „Ruch statków”). Pojazdy na ulicach odtwarzają widok miasta, bez NPC, ekonomii i kolizji.
 - Podejście `ALEJA` pokazuje światła przy dworcu. W planie miasta 27 skrzyżowań ma po cztery sygnalizatory. Okres trwa 32 s. Auta zatrzymują się przed przejściem, a piesi na szerokich arteriach pokonują dwie jezdnie z postojem na wysepce. Ruch jest liczony z czasu i geometrii trasy. Nie wymaga osobnego ciała fizycznego dla każdego przechodnia.
 - `montazOrbity21` wiąże sektor i miejsce lub numer powtórzenia i parcelę. W LOD zmienia się siatka, adres pozostaje. `montazTN.js` wydziela jedną część ze wspólnej geometrii przez indeksy, `szablonyTN.js` buduje na żądanie próbny graf fizyki na CPU. Kody i położenia sadzonek są w manifestach. To przygotowanie do destrukcji. Ostrzał nie uruchamia jeszcze symulacji ringu.
 
@@ -61,6 +64,29 @@ blender -b --factory-startup --threads 1 --python-exit-code 1 --python scripts/b
 node scripts/terra-nova-orbita.mjs
 node --test --test-concurrency=1 tests/orbita21.test.mjs tests/r01Dzielnice.test.mjs tests/r01Montaz.test.mjs tests/r01Bramy.test.mjs
 ```
+
+Po zmianie modeli albo planu ulic przepiecz pole kolizji (`node scripts/ring21-bryly.mjs`, `node scripts/kolizje21-miasto.mjs miasto`; reguła `kolizje-ringu`). Co stoi w przęśle, rozstrzyga
+`coStoi21.js` dla obrazu i kolizji naraz: nową budowlę dopisz tam, w `przesla21.js: stawiaj` i w `scripts/ring21-bryly/przepisy.mjs`.
+Czoło tarasu miasta na granicy portu R01 i hali C rysuje `czolaTarasu21.js` w siatce kadłuba (miejsca: `korpusOrbity21` → `tarasy`).
+
+## Ruch statków: jedno miejsce, ustępowanie, zderzenia
+
+Umowa i opis całości: `docs/nowa-gra/KONTRAKT-kolizje-ringu.md`, część „Ruch”.
+
+- JEDNO MIEJSCE: `src/game/ringStocznia/ruchRingu21.js`. Położenie, kurs, prędkość, wymiary i numer każdego statku wynikają z czasu gry (`fiz.czas`), bez stanu.
+  Czyta je obraz (`tabor21.js`), rdzeń (`src/okrety-szkielet/ruchRingu/stan.js`) i dworzec. Nowy szlak albo statek dopisuj tam: linia, rodzaj w `STATKI_RUCHU`
+  z wymiarami z modelu, korytarz. Liczby wchodzą i wychodzą tablicami (`WE`, `S`, `BOK`…), bo klatka i krok nie mogą zostawiać śmieci.
+- CZAS to czas gry w chwili obrazu, nie zegar strony (`tabor.zegar`, ustawia go `src/gra/stocznia/modul.js`). Pauza zatrzymuje statki, F9 zaczyna ruch od nowa.
+- POPRAWKI (`ustepowanie21.js`, tylko rdzeń): spóźnienie, zejście w bok, zejście w pionie. Obraz dostaje je migawką (`zapisz` / `wczytaj`). Statek schodzi w bok albo
+  nurkuje pod okręt, w ostateczności staje, a za nim cała kolejka. Zapis znika dopiero wtedy, gdy statek i jego miejsce ze wzoru są poza zasięgiem rysowania.
+- KORYTARZE (`KORYTARZ`) rozdzielają warstwy: promy z −794 idą w górę, z −1225 w dół, frachtowce nurkują kolumną nad własnym szlakiem i dlatego nie łączą zejścia
+  w bok z nurkowaniem. Zmiana zakresu jednej linii wymaga sprawdzenia pozostałych. Nowa budowla w kanale bliżej osi niż 1020 m wejdzie w statki (test korytarzy).
+- ZDERZENIE: prom i kurier jak mała bryła lodu, reszta jak duża (rząd kul, `_collideTerrain` w ruchu względnym, pęd ograniczony masą statku). Od ok. 110 m/s statek się
+  rozpada, wolniejsze uderzenie go odsuwa. Frachtowiec na pochylni i platforma kolejki toru zatrzymują okręt jak ściana i zostają. Zderza się każdy okręt do 14 km od gracza (do 48), a ruch ustępuje dwunastu: graczowi i tym najbliżej szlaków (`USTEPUJE`). Wybuch rozbitego statku: `src/gra/ruchRingu/modul.js`.
+- Sprawdzenie: `node --test tests/ruchRingu21.test.mjs tests/ruchRingu21Pamiec.test.mjs tests/ruchRinguZderzenia.test.mjs tests/ruchRinguKlej.test.mjs`, a po zmianie wzoru `node scripts/ring21-odcisk.mjs` (0 różnic).
+- Nad rampą toru w mieście B szlaki wznoszą się nad jej obudowę (`tor21/objazd21.js`, reguła `tor-ringu`). Zmiana wysokości albo miejsca szlaku: test „statki szlaków nad rampą toru”.
+- BRAKI: łodzie Palma Nova, pociski
+  w statki i wraki po rozbitych statkach nie są zrobione.
 
 ## Budowle techniczne: elewacje, krawędzie kanału i wnęki
 

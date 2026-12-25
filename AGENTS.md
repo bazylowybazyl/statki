@@ -163,6 +163,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
+| `kolizje-ringu` | Kolizje w ringu TN: pole ścian z wypieku, zderzenia okrętów i pocisków, AI przy ścianach, F2 |
 | `miasto-rozrywki` | Miasto rozrywki Palma Nova na ringu: układ, wycięcia w ringu, części obrazu, lot nad wodą |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
 | `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |

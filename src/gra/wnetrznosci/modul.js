@@ -67,6 +67,7 @@ export const modulWnetrznosci = {
     // reset (F9): stan przełącznika do rdzenia, kolejka wybuchów i emitery zniszczeń starych okrętów precz
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { ctx.F.wnetrznosci?.(S.wl); S.obraz?.poResecie(); } });
     S.obraz.start();
+    ctx.wybuch = (o) => S.obraz.wybuch?.(o) ?? false;      // wybuch na gazie gry dla innych modułów (układ gry, `explosionFx.js: spawn`)
     try { await reaktor.start(); } catch (e) { reaktor.ustawWariant('dawny'); ctx.zglos?.(`wnętrzności: wybuch reaktora — ${e?.stack || e}`); }
   },
 

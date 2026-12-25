@@ -109,6 +109,8 @@ paths:
   zamiast progu odległości (jedno miejsce), a skan / namiar strony czytają wynik z migawki — nie odwrotnie.
 - WALKA (`walka.js`, dopiski kroku 5): okręt NPC, który przestał działać, nie strzela (`blokada`); gracz-duch nie dostaje
   trafień (`_zderzenie` pomija `_duch`); `W.tylkoWZasiegu`.
+- PRZY RINGU TERRA NOVY (`ai/ring.js`, reguła `kolizje-ringu`): ściany ograniczają prędkość zadaną pilota i skręt, miasto jest dla AI bryłą, a zasłonięty cel
+  wstrzymuje ogień. Działa tylko z kolizjami w ringu (`sc.ring`).
 - USYPIANIE: pilot budzi ciało tylko pracą sterów (klawisz wciśnięty); okręt bez celu, który stoi w punkcie, zasypia i silnik
   belek go nie liczy (pomiar: `docs/nowa-gra/KROK5-ai-2026-12-14.md`).
 - WRAK OKRĘTU Z WŁĄCZONYM AI dryfuje: wygaszanie ruchu poligonu (`POLIGON`) pomija okręty z `ok.ai.wl` (wrak z AI

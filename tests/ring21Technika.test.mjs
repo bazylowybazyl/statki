@@ -7,7 +7,7 @@ import * as T from 'three/webgpu';
 import { vec3, float } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ARKUSZ_TECHNIKI, KOD_STEROWNI, KOD_TECHNIKI, KOD_WITRYNY, malujTechnike, mapaTechnikiTN, poleTechniki, technikaTN, sterowniaTN, witrynaTN } from '../src/3d/ringStocznia/technikaTN.js';
-import { odmiana21 } from '../src/3d/ringStocznia/przesla21.js';
+import { odmiana21 } from '../src/game/ringStocznia/coStoi21.js';
 
 const MIESZKANIA = .35, SWIECI = .55;
 async function modele(plik) {

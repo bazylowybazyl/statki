@@ -20,6 +20,7 @@ import { OkretSzkieletu } from '../scena.js';
 import { StykOkretow } from '../fizyka/stykOkretow.js';
 import { createDriveTransmission } from '../../game/flight/driveTransmission.js';
 import { stabilizatorModelu, MODELE_SZKIELETU } from '../modele.js';
+import { miejscePrzyRingu } from '../ring/miejsce.js';
 
 export const SWIAT_OKRETOW = Object.freeze({ komorka: 2048, zapas: 1200, zapasUsun: 2000, maksKomorek: 1024 });
 
@@ -118,6 +119,8 @@ export function aktualizujPary(sc) {
 export function dodajOkret(sc, klucz, m = {}) {
   if (!sc.modele[klucz]) return null;
   const d = sc.dane(klucz);
+  // przy ringu miejsce z rozkazu bywa w ścianie albo w mieście: worker bierze najbliższe wolne, lustro dostaje pozę z migawki
+  if (!sc.lustro && sc.ring) m = miejscePrzyRingu(sc.ring, d, m, sc.okrety.map((o) => { const p = o.model.bodies[0].pos; return { x: p.x, y: p.y, z: p.z, r: o.d.promien }; }));
   const id = sc._nastId++;
   const ok = new OkretSzkieletu(d, sc.stezenia, sc.cfg, 0x5eed + id * 7919, { lustro: !!sc.lustro, sufitBelek: sc.sufitBelek ? sc.sufitBelek() : 0 });
   ok.id = id;
@@ -130,6 +133,7 @@ export function dodajOkret(sc, klucz, m = {}) {
   sc.okrety.push(ok);
   // strona (jawna albo z modelu) i AI okrętu (krok 5 — `ai/ai.js`); lustro robi to samo z tymi samymi argumentami
   if (sc.ai) { sc.ai.nadajStrone(ok, m.strona); if (m.ai) sc.ai.wlacz(ok, true); }
+  if (!sc.lustro) sc.ring?.przygotuj(ok);
   if (sc.bryly?.dodaj) sc.bryly.dodaj({ model: ok.model, mapa: d.mapa, V: d.objetosc, obrys: d.obrys, stan: ok.stan, trafienia: d.glb.trafienia });
   return id;
 }

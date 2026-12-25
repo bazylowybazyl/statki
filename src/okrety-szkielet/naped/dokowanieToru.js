@@ -7,6 +7,7 @@
 //
 // Położenie liczy się w osiach toru: droga `s`, odejście `y` od osi (kosmos +), wysokość `z`, kurs `psi` względem toru, pochylenie, przechył.
 import { dojedz, prawoPrzejazdu } from './kolejkaToru.js';
+import { StrazScian } from '../ring/straz.js';
 
 export const DOKOWANIE = Object.freeze({
   przed: 12000, za: 1300, bok: 1450, pion: 1500,       // [m] strefa stacji wokół miejsca postoju: skąd można zamówić i gdzie czekać
@@ -61,6 +62,7 @@ export function rezygnujZPlatformy(sc, t) {
   if (!t.zam) return odmowa('Nie ma czego odwołać');
   if (t.zam.faza === 'unosi') return { ok: true };
   if (t.zam.faza === 'opada') { unies(sc, t); return { ok: true }; }
+  if (t.zam.faza === 'naprowadza' && sc.ring) sc.naped?.zatrzymaj?.();
   zwolnijZamowienie(sc, t);
   return { ok: true };
 }
@@ -87,7 +89,7 @@ function przejmij(sc, t) {
   // obrót ciała rozłożony na kurs, pochylenie i przechył: okręt przejęty w beczce wyhamowuje ją, zamiast stanąć w jednym kroku
   const o = b.angVel, kurs = a - Math.PI / 2 + m.psi, ck = Math.cos(kurs), sk = Math.sin(kurs), ckat = Math.max(.2, Math.cos(m.kat));
   p.vfi = (o.x * ck + o.y * sk) / ckat; p.vkat = o.x * sk - o.y * ck; p.vpsi = o.z - p.vfi * Math.sin(m.kat);
-  Z.faza = 'naprowadza'; t.prowadzi = true; Z.bylo = [p.s, p.y, p.z, p.psi];
+  Z.faza = 'naprowadza'; t.prowadzi = true; Z.bylo = [p.s, p.y, p.z, p.psi]; (t.straz ??= new StrazScian()).od();
 }
 
 /** Położenie z gotowej krzywej i prędkość, która z niego wynika (przejmuje ją rezygnacja w połowie zejścia). */
@@ -99,14 +101,21 @@ function prostuj(p, dt) {
   dojedz(p, 'fi', 'vfi', 0, 4 * D.obrot * DEG, 6 * D.aObrot * DEG, dt, 1e-5); p.fi = zawin(p.fi);
 }
 
-/** Cel naprowadzania: nad miejscem postoju, a dopóki okręt nie jest na osi toru — przed jarzmami. */
-function lot(t, dt) {
+const _osie = [['s', 'vs', 0, D.vS, D.aS, .02], ['y', 'vy', 0, D.vY, D.aY, .02], ['z', 'vz', 0, D.vZ, D.aZ, .02],
+  ['psi', 'vpsi', 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], ['kat', 'vkat', 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], ['fi', 'vfi', 0, 4 * D.obrot * DEG, 6 * D.aObrot * DEG, 1e-5, true]];
+const _tor = { t: null }, _Q = [0, 0, 0];
+/** Miejsce w osiach toru → poza początku modelu. */
+function naCel(p, c) { const t = _tor.t, a = t.T.o.kat - p.s / t.T.o.r, r = t.T.o.r + p.y; c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p.z; c.kurs = a - Math.PI / 2 + p.psi; c.kat = p.kat; c.przechyl = p.fi; }
+
+/**
+ * Cel naprowadzania: nad miejscem postoju, a dopóki okręt nie jest na osi toru albo jest pod szyną — przed jarzmami. Oś, która weszłaby w ścianę, czeka (`ring/straz.js`). Gdy czekają
+ * wszystkie, okręt leci objazdem: na inną wysokość, przed jarzma i dopiero tam na wysokość czekania.
+ */
+function lot(sc, t, dt) {
   const p = t.zam.p, T = t.T, slot = T.sStart, zCel = wysokoscCzekania(t), brama = D.brama * T.o.krok;
-  const naOsi = Math.abs(p.y) < D.os && Math.abs(p.z - zCel) < D.wysokosc, wJarzmach = p.s > brama + 1200 && Math.abs(p.y) < 900;
-  dojedz(p, 's', 'vs', naOsi || wJarzmach ? slot : Math.min(slot, Math.max(brama, p.s - 1500)), D.vS, D.aS, dt);
-  dojedz(p, 'y', 'vy', 0, D.vY, D.aY, dt);
-  dojedz(p, 'z', 'vz', zCel, D.vZ, D.aZ, dt);
-  prostuj(p, dt);
+  const naOsi = Math.abs(p.y) < D.os && Math.abs(p.z - zCel) < D.wysokosc, wJarzmach = p.s > brama + 1200 && Math.abs(p.y) < 900 && p.z > zCel - 2.5 * D.wysokosc;
+  _osie[0][2] = naOsi || wJarzmach ? slot : Math.min(slot, Math.max(brama, p.s - 1500)); _osie[2][2] = zCel; _tor.t = t; _Q[0] = Math.min(slot, brama); _Q[2] = zCel;
+  t.zam.droga = t.straz.krok(sc, p, _osie, naCel, dt, _Q); p.fi = zawin(p.fi);
   return Math.abs(p.s - slot) < 4 && Math.abs(p.y) < 4 && Math.abs(p.z - zCel) < 4 && Math.abs(p.vs) < 1 && Math.abs(p.vy) < 1 && Math.abs(p.vz) < 1 && Math.abs(p.psi) + Math.abs(p.kat) + Math.abs(p.fi) < .01;
 }
 export const wysokoscCzekania = (t) => t.T.os(t.T.sStart, t.pomoc).z + t.nad + (t.nad < 0 ? D.nadMaly : D.nad);
@@ -136,7 +145,8 @@ export function krokDokowania(sc, t, dt, osiadl) {
     przejmij(sc, t);
   }
   if (Z.faza === 'naprowadza') {
-    if (lot(t, dt) && K.gotowa()) { Z.faza = 'opada'; Z.czas = 0; Z.od = { s: p.s, y: p.y, z: p.z, psi: p.psi, kat: p.kat, fi: p.fi }; }
+    const nad = lot(sc, t, dt); if (!Z.droga) { zwolnijZamowienie(sc, t); sc.naped?.zatrzymaj?.('Stacja nie ma stąd drogi na platformę. Podleć od strony kanału'); return false; }
+    if (nad && K.gotowa()) { Z.faza = 'opada'; Z.czas = 0; Z.od = { s: p.s, y: p.y, z: p.z, psi: p.psi, kat: p.kat, fi: p.fi }; }
   } else if (Z.faza === 'opada') {
     const u = plynnie((Z.czas += dt) / D.opada), o = Z.od, k = 1 - u, z1 = T.os(T.sStart, t.pomoc).z + t.nad;
     if (u >= 1) { t.zam = null; t.prowadzi = false; osiadl(t); return true; }
@@ -148,7 +158,6 @@ export function krokDokowania(sc, t, dt, osiadl) {
     if (Math.abs(p.z - z1) < 6 && Math.abs(p.vz) < 9) { t.zam = null; t.prowadzi = false; return false; }
   }
   dysze(Z, p, dt, t.wyj);
-  const a = T.o.kat - p.s / T.o.r, r = T.o.r + p.y, c = t.cel;
-  c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p.z; c.kurs = a - Math.PI / 2 + p.psi; c.kat = p.kat; c.przechyl = p.fi;
+  _tor.t = t; naCel(p, t.cel);
   return true;
 }

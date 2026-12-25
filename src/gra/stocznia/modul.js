@@ -6,7 +6,7 @@
 // C, tunel R01; opcje A / A2 / B / C — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
 // okręty na starcie z lustra fizyki (gracz i kukły — łuk zaczyna się za nimi) → czysty układ
 // `src/game/ringStocznia/ukladStoczni.js` → obraz `src/3d/ringStocznia/klockiStoczni3D.js` (import dynamiczny; wpis
-// rozgrzewki przed `Core3D.warmup.flush`). Bez kolizji (świadoma decyzja na etap makiety).
+// rozgrzewki przed `Core3D.warmup.flush`). Ściany ringu Terra Novy w fizyce: moduł `src/gra/kolizje/`; makiety A, A2 i B nie mają kolizji.
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
@@ -21,6 +21,7 @@ import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
+import { DT } from '../../okrety-szkielet/stale.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
 const KADR_BRAMY = { obrot: 0, kat: 81, wysokosc: 5250, nad: 0 };
@@ -418,6 +419,9 @@ export const modulStoczni = {
     BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
     BUDZET_MIASTA.ciagle = !!ctx.tor?.szybko();
     this.obraz.podMiastem = !!ctx.tor?.podMiastem();
+    // statki w kanale i przy bramach: czas gry z chwili obrazu, ten sam co w rdzeniu (`src/okrety-szkielet/ruchRingu/`)
+    const Z = this.obraz.przesla?.tabor?.zegar;
+    if (Z && Number.isFinite(ctx.fiz?.czas)) { Z.cofnij = (1 - (t.alpha ?? 1)) * DT; Z.czas = ctx.fiz.czas - Z.cofnij; }
     this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
     const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
     if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;

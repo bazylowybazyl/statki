@@ -41,6 +41,12 @@ export const AI_OKRETOW = Object.freeze({
   // ruchu ku kuli; `bezPamieci` — najbliższy punkt odcinka bliżej środka niż ten ułamek strefy: strona objazdu z pamięci
   kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400, maksGlebia: 2, bezPamieci: 0.2 }),
   /**
+   * PRZY RINGU TERRA NOVY (`ai/ring.js`, tylko z kolizjami w ringu): jak daleko przed dziób patrzy okręt [m], luz między kadłubem a ścianą [m],
+   * odsuwanie z bliska [m/s], kąt skrętu sprawdzany naprzód [rad]. `miasto` — przekrój, w który AI nie wlatuje: bok od osi kanału (ujemny ku
+   * planecie) i wysokość; `przedMiastem` — tyle od niego trzyma się punkt pogoni.
+   */
+  ring: Object.freeze({ zasieg: 2600, luz: 70, odsuwa: 40, obrot: 0.16, przedMiastem: 260, miasto: Object.freeze({ bokOd: -22100, bokDo: -1540, zOd: -5600, zDo: 5200 }) }),
+  /**
    * PILOT (stery jak klawisze gracza): martwa strefa prędkości [j/s], ułamek hamulca tabeli w dolocie, prędkość, od której
    * dziób idzie w kierunku lotu zamiast kursu bojowego [j/s], próg „cofanie dziobem do wroga” [rad], tolerancja kursu dla
    * ciągu głównego [rad], martwa strefa pionu [j/s].

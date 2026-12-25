@@ -92,6 +92,9 @@ python scripts/blender/dworzec21/miejski_gra.py            trasa kolejki → kol
 bash scripts/blender/dworzec21/render.sh kanal gra:-26000  obraz w scenie ringu (kolejka scen Blendera)
 ```
 
+- STATKI PRZY MOLU (`bryly21.js: cumy21`, `statek21`): na przęsłach obok dworca stoją zakłady i warsztaty, więc przy końcach dworca wlot i odlot idą w stronę jego środka
+  (`wjazd`, `odlot`), a kurier wznosi się 330 m ponad kil, zanim odleci. Nowe stanowisko sprawdza test „statki dworców nie przenikają budowli” (`kolizjeRinguPoprawki`).
+- PO ZMIANIE CZĘŚCI puść `node scripts/kolizje21-miasto.mjs dworce`: okręt zderza się z polem wypieczonym z tych samych plików (reguła `kolizje-ringu`).
 - Wymiary wspólne z grą: `src/game/dworzec21/wymiary.json`. Moduł ma 945,98 m (pół przęsła), y = g rośnie od osi kanału na zewnątrz. Na brzegu miasta gra
   obraca go o 180°, dlatego części końcowe mają wersję lustrzaną `-l`.
 - Modele dworca miejskiego powstały w osiach planu miasta, a te z wysokością są lewoskrętne: `miejski_gra.py` odbija je w x i gnie wiadukt za osią alei.

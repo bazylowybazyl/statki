@@ -42,7 +42,7 @@ paths:
   także przy starcie nad inną planetą: `p.ringTN` Ziemi (`ringZiemi` w `duzyUklad.js`) to plan `planOrbity21` z promieniem Ziemi, resztę
   robi moduł stoczni jak nad Planetą 21 (reguła `ring-terra-nova-21`). Gra zaczyna się przed bramą G0001, dziobem do wlotu. Miejsce
   startu zmienia F2 „Ring Ziemi — miejsce startu” (`PODEJSCIE_ZIEMI`, zapis `podejscieC.duzaZiemia`), F9 je powtarza. Start nad gruntem
-  z „Lot planetarny” zostaje nad planetą (`startPrzyRingu`). Kukły i początek fizyki są 50 km za bramą (`miejsceStartu`). Ring nie ma kolizji.
+  z „Lot planetarny” zostaje nad planetą (`startPrzyRingu`). Kukły i początek fizyki są 50 km za bramą (`miejsceStartu`). Ściany ringu są twarde (reguła `kolizje-ringu`).
 - TRASY I RING: cel „Ring Terra Novy” to punkt 18 km od osi kanału przed bramą G0001, po przylocie automat ustawia dziób do bramy (`kurs` celu). Trasa, która zaczyna się i kończy poza ringiem, omija
   go w całości (`ringZew`, `kuleTrasy`). Dolot na Ziemię kończy się 350 km nad płaszczyzną ringu (`nadRingiem`, `punktPrzyCiele`), więc mija
   ring górą i zostawia go w kadrze. Z wnętrza ringu skok wychodzi wprost przez zabudowę, jak nad Planetą 21.

@@ -257,7 +257,8 @@ export class Bomby {
           else b.celId = -1;                   // cel usunięty — bomba leci w ostatni punkt
         }
         punktToru(b.p0, b.v0, b.p1, b.T, b.B.lot.nachylenie, b.t, b.p);
-        if (b.t >= b.T - 1e-9) this._wybuch(b);
+        // ściana ringu na torze lotu: bomba wybucha na niej (krok lotu jest krótszy niż najcieńsza ściana w polu)
+        if (b.t >= b.T - 1e-9 || (this.sc.ring && this.sc.ring.odstepSwiat(b.p[0], b.p[1], b.p[2]) <= 0)) this._wybuch(b);
         i++;
         continue;
       }

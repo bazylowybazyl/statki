@@ -125,6 +125,12 @@ export class FizykaZdalna {
     return new Promise((ok) => { this.obietnice.set(id, ok); this.w.postMessage({ typ: 'rozkaz', id, nazwa, args }); });
   }
 
+  /** Rozkaz z buforami oddanymi workerowi bez kopii (strona traci do nich dostęp) → Promise wyniku. */
+  rozkazZBuforami(bufory, nazwa, ...args) {
+    const id = this.id++;
+    return new Promise((ok) => { this.obietnice.set(id, ok); this.w.postMessage({ typ: 'rozkaz', id, nazwa, args }, bufory); });
+  }
+
   /** n kroków teraz, bez zegara strony (narzędzia: `hak.krok`) → Promise czasu sceny. */
   krokiTeraz(n, wejscie) {
     const id = this.id++;
