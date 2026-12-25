@@ -6,7 +6,9 @@
 //   s.natezenie(stala)  — natężenie bez walki; `stala` to dawne stałe otoczenie materiału,   s.walka — wybuchy i strzały
 //   s.odWalki(barwa, reszta) — walka odbita od powierzchni, z sufitem dla farby i lakieru (`walkaNa`)
 import { cross, dFdx, dFdy, dot, float, length, max, mix, normalize, smoothstep, step, varyingProperty, vec2, vec3 } from 'three/tsl';
-import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { cienSlonca } from './cienSlonca21.js';
 import { zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu, uvPlanu, wzgledemOka } from './miejscePlanu.js';
@@ -15,9 +17,11 @@ import { swiatloRingu, walkaNa } from './swiatloRingu.js';
 
 /** Ile chłodnej stałej nieba zostaje nocą na gruncie i trawie. Przy .4 ciepła łuna okien barwiła place i trawniki na brąz elewacji. */
 export const NOCNA_GRUNTU = .95;
+/** Tyle całej chłodnej stałej zostaje przy świetle tylko ze źródeł: w próżni nieba nie ma, a w cieniu świecą planeta, odbicia, okna i latarnie. */
+const STALA_ZE_ZRODEL = .35;
 /** Nowe natężenie na ulicy. `nocna` — ile dawnej stałej nieba zostaje nocą. Okna i latarnie dokłada `o.odbite`. */
 export const natezenieUlicy = ({ slonce, odblask, stala, cien, dzien, o, nocna = float(NOCNA_GRUNTU) }) => slonce.mul(cien.mul(GI.reszta.oneMinus()).oneMinus())
-  .add(odblask.add(stala.mul(mix(nocna, 1, dzien))).mul(o.niebo)).add(o.odbite);
+  .add(odblask.add(stala.mul(zostawZrodla(STALA_ZE_ZRODEL)).mul(mix(nocna, 1, dzien))).mul(o.niebo)).add(o.odbite);
 
 /** Brzegi dachu tarasu (q — 0 przy attyce, 1 przy pancerzu): plac i promenada. Plan ma tu domy, których na dachu nie ma, więc
  *  nie czyta się z niego ani cienia, ani odbić. */
@@ -43,7 +47,7 @@ export function swiatloUlicy(L, mapa) {
      *  udzial: 0…1 }; bez niego materiał sam rysuje ich plamy. */
     swiatlo({ Z: gora, n: powierzchnia, K, odblask, h = float(0), blisko = false, dawne = {}, nocna = NOCNA_GRUNTU, lampy = null }) {
       const Z = zmienna(gora), n = zmienna(powierzchnia);
-      const rel = zmienna(pozycjaWzglOka()), odl = zmienna(length(rel), float(0)), vis = zmienna(widocznoscSlonca3D(rel));
+      const rel = zmienna(pozycjaWzglOka()), odl = zmienna(length(rel), float(0)), vis = zmienna(widocznoscMiasta(rel));
       const dzien = zmienna(luminancjaWidocznosci(vis), float(0)), es = zmienna(normalize(os)), et = zmienna(cross(es, Z));
       const wPlanie = (v) => vec3(dot(v, es), dot(v, et), dot(v, Z));
       const uv = zmienna(uvPlanu(miejsce.xy), vec2(0)), naDachu = step(miejsce.w, -.5);

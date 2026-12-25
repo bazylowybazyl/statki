@@ -16,6 +16,9 @@ import {
   normalize, renderGroup, select, smoothstep, sqrt, uniform, vec3, vec4
 } from 'three/tsl';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { cienRinguNaOkret } from '../ringStocznia/cienPortu21.js';
+import { poleRingu } from '../ringStocznia/poleSwiatla21.js';
+import { ZRODLA } from '../swiatloZrodel.js';
 
 const wspolny = (value) => uniform(value).setGroup(renderGroup);
 
@@ -72,9 +75,10 @@ function planetaWSzybie(P, R) {
  *   odcien vec3, przydymienie, sila, sufit, chropowatosc — float (liczby albo węzły),
  *   otoczenie(R, P) — opcjonalnie: co jeszcze widać w odbiciu (ulica pod oranżerią, hala) → vec3,
  *   slonecznosc — opcjonalnie: 0…1, ile Słońca dochodzi do szyby poza cieniem planet (cień własny budynku),
- *   pekniecie — opcjonalnie: vec4 (linia pęknięcia 0…1, zmatowienie 0…1, …) — biały, matowy ślad na szkle.
+ *   pekniecie — opcjonalnie: vec4 (linia pęknięcia 0…1, zmatowienie 0…1, …) — biały, matowy ślad na szkle,
+ *   okret — szyba okrętu: pod dachem bramy i w doku bez odblasku Słońca i nieba, za to z lampami ringu w odbiciu (F2 „Światło tylko ze źródeł”).
  */
-export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null, pekniecie = null }) {
+export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null, pekniecie = null, okret = false }) {
   const U = NASTAWY_SZKLA;
   return Fn(() => {
     // pochodne normalnej na początku, przed gałęziami (widoczność Słońca je ma)
@@ -110,6 +114,14 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     // odbicie: niebo, planeta i to, co poda budynek
     const wOdbiciu = vec3(0).toVar();
     wOdbiciu.assign(nieboWSzybie(R).mul(U.niebo).mul(wCieniu).add(planetaWSzybie(p, R).mul(U.planeta)));
+    const zRingu = vec3(0).toVar();        // światło lamp ringu na pokruszonym szkle okrętu
+    if (okret) {
+      const cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lum);
+      wOdbiciu.mulAssign(pole.nieboKu(R, mix(U.umbra, float(1.0), cien.okolica)));
+      wOdbiciu.addAssign(pole.jasnosc(R));
+      if (pekniecie) zRingu.assign(pole.natezenie(n));
+      slonecznosc = cien.s;
+    }
     if (otoczenie) wOdbiciu.addAssign(otoczenie(R, p));
 
     // Słońce: GGX, szerokość z chropowatości, wielkości tarczy i krzywizny szyby w pikselu; druga, szeroka i słaba plama
@@ -136,9 +148,9 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const kolor = wOdbiciu.mul(F).add(wid.mul(slonce)).add(barwa);
     const alfa = clamp(float(1.0).sub(jasno.mul(F.oneMinus())), 0.02, 0.98);
     if (!pekniecie) return vec4(max(kolor, vec3(0.0)), alfa);
-    // pokruszone szkło rozprasza światło: w słońcu białe, w cieniu planety prawie niewidoczne
+    // pokruszone szkło rozprasza światło: w słońcu białe, w cieniu planety prawie niewidoczne. Szyba okrętu nie świeci bez źródła i pod dachem ringu.
     const slad = clamp(pekniecie.x.add(pekniecie.y.mul(0.7)), 0.0, 1.0);
-    const biel = vec3(0.80, 0.90, 0.97).mul(wid.mul(pelnia.mul(0.55).add(0.16)).add(C.poswiataBarwa.mul(0.03)).add(0.015));
+    const biel = vec3(0.80, 0.90, 0.97).mul(wid.mul(pelnia.mul(0.55).add(okret ? slonecznosc.mul(0.16) : 0.16)).add(C.poswiataBarwa.mul(0.03)).add(okret ? zRingu.mul(0.5).add(ZRODLA.nowe.oneMinus().mul(0.015)) : 0.015));
     return vec4(max(mix(kolor, biel, slad), vec3(0.0)), alfa.oneMinus().mul(slad.mul(0.8).oneMinus()).oneMinus());
   })();
 }
@@ -171,7 +183,8 @@ export function normalnaSwiata() {
 /**
  * Materiał szyby. `odcien`, `przydymienie`, `sila`, `sufit`, `chropowatosc` — liczby (rodzaj szkła) albo węzły;
  * `L` — węzeł vec3 kierunku ku Słońcu; `N`, `P` — domyślnie normalna siatki i pozycja względem oka.
- * `pekniecie()` — opcjonalnie: węzeł vec4 (linia, zmatowienie, przechył kawałka x i y) — szyby, które się tłuką (okręty).
+ * `pekniecie()` — opcjonalnie: węzeł vec4 (linia, zmatowienie, przechył kawałka x i y) — szyby, które się tłuką (okręty). Tylko one
+ * biorą cień i światło ringu, bo szyby stojące na ringu mają własne (`slonecznosc`, `otoczenie`).
  * `widok(mat)` — opcjonalny hak ośrodka (atmosfera planety): dostaje materiał z wynikiem NIEpomnożonym przez alfę.
  */
 export function materialSzkla({ nazwa = 'szkło', L, N = null, P = null, odcien, przydymienie = 0, sila = 1, sufit = 0.4,
@@ -180,7 +193,7 @@ export function materialSzkla({ nazwa = 'szkło', L, N = null, P = null, odcien,
   mat.name = nazwa;
   const wezel = v => (Array.isArray(v) ? vec3(...v) : typeof v === 'number' ? float(v) : v);
   const tafla = (n, slad) => szkloTSL({ N: n, P: P ?? pozycjaWzglOka(), L, odcien: wezel(odcien), przydymienie: wezel(przydymienie),
-    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc, pekniecie: slad });
+    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc, pekniecie: slad, okret: !!pekniecie });
   const szyba = !pekniecie ? tafla(N ?? normalnaSwiata(), null) : Fn(() => {
     const k = vec4(0).toVar(); k.assign(pekniecie());
     // kawałki popękanej tafli siedzą odrobinę krzywo, więc każdy odbija inny skrawek nieba

@@ -207,14 +207,15 @@ export function technikaTN(p, n, nr, tex, dx, dy) {
   return mix(mix(s, vec4(...maluj().srednia), dal), vec4(DACH_TECHNIKI, DACH_TECHNIKI, DACH_TECHNIKI, 0), smoothstep(.5, .82, abs(n.z)));
 }
 
-/** Ciągły pas sterowni: jedno wspólne wnętrze za rzadkimi słupkami, pulpity w dole, oprawy w suficie. */
-export function sterowniaTN(p, n, v, F, E, dx, dy) {
+/** Ciągły pas sterowni: jedno wspólne wnętrze za rzadkimi słupkami, pulpity w dole, oprawy w suficie. `niebo` 0…1 — ile oświetlonego otoczenia
+ *  odbija się w szybie (`sloncePunktu`): w cieniu planety i pod dachem zostaje samo wnętrze. */
+export function sterowniaTN(p, n, v, F, E, dx, dy, niebo = float(1)) {
   const t = styczna(n).toVar(), u = wzdluz(t, n, p).toVar(), px = pochodne(t, dx, dy).toVar();
   const slupek = kreska(u, 23, 1.3, px.x), sufit = smoothstep(.16, -.22, v.z);
   const zmiana = u.mul(.021).add(u.mul(.0083).sin().mul(2)).sin().mul(.14).add(.86);
   const pulpity = u.add(dot(t, v.xy).mul(9)).mul(.094).sin().mul(.5).add(.5).mul(smoothstep(-.1, .2, v.z));
   const wnetrze = vec3(1, .7, .4).mul(mix(.12, .3, sufit)).mul(zmiana).add(vec3(.05, .42, .5).mul(pulpity).mul(.12));
-  const szklo = vec3(.008, .032, .042).add(vec3(.06, .12, .15).mul(F)).add(E.mul(vec3(.012, .03, .036)));
+  const szklo = vec3(.008, .032, .042).add(vec3(.06, .12, .15).mul(F)).mul(niebo).add(E.mul(vec3(.012, .03, .036)));
   return mix(mix(wnetrze.add(szklo), E.mul(vec3(.12, .09, .055)), slupek), E.mul(vec3(.34, .31, .27)), smoothstep(.82, .95, abs(n.z)));
 }
 
@@ -227,7 +228,7 @@ export function sterowniaTN(p, n, v, F, E, dx, dy) {
 export const ODCINKI_WITRYN = Object.freeze({ sala: .5, okladzina: .74, zaluzja: .87 });
 /** Średnia frontu w dali z tego samego wzoru: światło wnętrz i udział światła otoczenia. */
 const SREDNIA_WITRYN = [[.078, .05, .026], [.1, .11, .13]];
-export function witrynaTN(p, n, v, F, E, k, nr, dx, dy) {
+export function witrynaTN(p, n, v, F, E, k, nr, dx, dy, niebo = float(1)) {
   const t = styczna(n).toVar(), px = pochodne(t, dx, dy).toVar(), pole = k.r.mul(200).toVar(), pietro = k.g.mul(200).toVar();
   const x = wzdluz(t, n, p).div(pole).toVar(), y = p.z.div(pietro).sub(k.b).toVar(), sx = px.x.div(pole).toVar(), sy = px.y.div(pietro).toVar();
   const j = floor(y).toVar(), fy = fract(y).toVar(), seg = x.add(j).div(3).toVar(), i = floor(seg).toVar(), fs = fract(seg).toVar();
@@ -247,11 +248,11 @@ export function witrynaTN(p, n, v, F, E, k, nr, dx, dy) {
   const szczelina = kreska(seg.sub(.07), 1, .014, sx.div(3)).mul(smoothstep(.1, .16, fy)).mul(smoothstep(.8, .86, fy).oneMinus());
   const lamele = mix(float(1), kreska(y, .07, .032, sy).mul(-.85).add(1.12), smoothstep(.12, .13, fy).mul(smoothstep(.84, .85, fy).oneMinus()));
   const pelna = mix(E.mul(plyta), E.mul(vec3(.17, .2, .23)).mul(lamele), jestZaluzja).add(vec3(1, .6, .27).mul(szczelina).mul(jestZaluzja.oneMinus()).mul(1.1));
-  const ciemna = vec3(.012, .034, .046).add(E.mul(vec3(.03, .05, .06))).add(sala.mul(.1));
+  const ciemna = vec3(.012, .034, .046).mul(niebo).add(E.mul(vec3(.03, .05, .06))).add(sala.mul(.1));
   const wnetrze = mix(mix(pelna, ciemna, jestZgaszona), sala, jestSala);
   // Słupki tafli są cienkie, gruby filar stoi tylko na granicy odcinków.
   const rama = max(max(kreska(seg.add(.0133), 1, .0267, sx.div(3)), kreska(x, .5, .014, sx).mul(max(jestSala, jestZgaszona))), kreska(y.add(.04), 1, .1, sy));
   const bliskie = mix(wnetrze, E.mul(vec3(.5, .37, .2)), rama);
   const daleko = smoothstep(.3, .85, max(sx, sy));
-  return mix(mix(bliskie, vec3(...SREDNIA_WITRYN[0]).add(E.mul(vec3(...SREDNIA_WITRYN[1]))), daleko).add(vec3(.05, .09, .115).mul(F)), E.mul(vec3(.42, .38, .32)), smoothstep(.6, .85, abs(n.z)));
+  return mix(mix(bliskie, vec3(...SREDNIA_WITRYN[0]).add(E.mul(vec3(...SREDNIA_WITRYN[1]))), daleko).add(vec3(.05, .09, .115).mul(F).mul(niebo)), E.mul(vec3(.42, .38, .32)), smoothstep(.6, .85, abs(n.z)));
 }

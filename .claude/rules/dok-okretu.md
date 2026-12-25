@@ -84,7 +84,7 @@ paths:
   Jej cień na ścianach zostaje w miejscu postoju, na kadłubie jest prawdziwy. Pod chwytakiem wisi ZAWIESIE (`_zawiesie`): pierścień z zaciskami i cztery liny, bo
   sama wieża między szczękami wyglądała na zawieszoną w powietrzu.
 - Broń na barce, suwnicy i dronach rysuje partia wież okrętów (`WiezeObraz.wolne`).
-- W czasie naprawy próg świateł siatki na kadłubie idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
+- W czasie naprawy próg świateł siatki na kadłubie (liczy się tylko przy dawnym świetle, reguła `gra-3d`) idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
   samo i w tym samym czasie nie może działać.
 - METALE I LAKIERY mają własne kody w alfie barwy (stal, tytan, grafit .44–.48, granat .50, szampan .52), czyta je tylko `materialDoku.js`. Pasy `aqua` świecą
   mocno tylko przy pracy (`iDok.z`), w spoczynku ledwo: krytycy słusznie nie wiedzieli, co jest czynne.

@@ -5,7 +5,8 @@ import { Fn, abs, attribute, clamp, cross, dot, float, length, max, mix, modelVi
   smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { partia21 } from './daneDzielnic21.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
-import { pozycjaWzglOka, widocznoscSlonca3D, luminancjaWidocznosci } from '../slonce/cienCial.js';
+import { pozycjaWzglOka, luminancjaWidocznosci } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
 
 function bryla() {
   const pos=[], indeks=[], metal=[];
@@ -72,7 +73,7 @@ export function swiatlaAut21(auta,L) {
   mat.colorNode=Fn(()=>{
     const r=pozycjaWzglOka().toVar();
     const d=length(r);
-    const noc=luminancjaWidocznosci(widocznoscSlonca3D(r)).mul(max(0,dot(L,c.xyz))).oneMinus();
+    const noc=luminancjaWidocznosci(widocznoscMiasta(r)).mul(max(0,dot(L,c.xyz))).oneMinus();
     const aa=abs(p.y), przod=smoothstep(2.64,4.24,p.x);
     const reflektor=abs(aa.sub(.86));
     const promien=clamp(p.x.sub(2.72).mul(.16).add(.82),.2,3);

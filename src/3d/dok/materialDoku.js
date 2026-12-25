@@ -9,6 +9,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, modelViewMatrix, normalize, positionGeometry, pow, sin, smoothstep, step, storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { blachaTN } from '../ringStocznia/mapyStoczni.js';
 import { zastosujSwiatloKadluba } from '../okretySzkielet/swiatloKadluba.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 
 const pasmo = (a, b, x) => step(a, x).mul(step(b, x).oneMinus());
 const kroki = (x, k) => abs(fract(x.div(k).add(.5)).sub(.5)).mul(k);
@@ -66,17 +67,18 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     const y = vP.y, z = vP.z, odSciany = abs(abs(vP.x).sub(U.os)).sub(1233).toVar(), zebro = kroki(y.sub(400), 1170), oprawa = kroki(y.sub(583), 694);
     const gorne = profil(odSciany, zebro, 250, 169).mul(profil(z.sub(378), odSciany, 390, 622)), dolne = profil(odSciany, oprawa, 239, 183).mul(profil(z.add(492), odSciany, 169, 710)), lod = profil(odSciany, z.add(268), 180, 128).mul(smoothstep(367, 0, zebro));
     const lampy = vec3(1, .438, .137).mul(gorne.mul(1.19).add(dolne.mul(1.23))).add(vec3(.041, .61, .92).mul(lod)).mul(.9);
-    const E = barwa.mul(lampy.add(vec3(.020, .023, .028))).toVar();
+    const E = barwa.mul(lampy.add(zeZrodel(vec3(.020, .023, .028), vec3(0)))).toVar();      // stała bez źródła zostaje tylko w dawnym świetle
     // lampy sprzętu: kogut miga, gdy część jedzie; pasy pracy świecą mocniej, gdy okręt jest w doku; dysza palnika tylko w czasie spawania
     const kogut = pasmo(.66, .77, kod), pas = step(.95, kod), dysza = pasmo(.82, .87, kod).mul(step(.004, vI.z)), cieple = pasmo(.77, .82, kod);
     const mig = pow(max(sin(U.czas.mul(6.6).add(vNr.mul(1.7))), 0), 6).mul(3.4).add(.12);
     const moc = float(.9).mul(lampa).add(kogut.mul(mix(float(-.62), mig, vI.x))).add(pas.mul(vI.y.mul(.95).sub(.74))).add(cieple.mul(vI.y.mul(.8).sub(.45))).add(dysza.mul(vI.z).mul(26));
     return E.add(vK.rgb.mul(max(moc, 0)).mul(mix(float(1), listwy, pas)));
   })();
-  // Ściana doku stoi 791 m nad okrętem: pas przy niej jest w cieniu, gdy Słońce świeci zza niej (mapa cienia gry ścian nie zna).
+  // DAWNE ŚWIATŁO: ściana doku stoi 791 m nad okrętem, więc pas przy niej jest w cieniu, gdy Słońce świeci zza niej (mapa cienia gry ścian nie
+  // zna). W nowym cień ścian z prawdziwych trójkątów daje hak kadłuba (`cienRinguNaOkret`) i ten gasiłby Słońce drugi raz.
   mat.receivedShadowNode = (cien) => {
     const L = U.slonce, bok = vP.x.sub(step(0, vP.x).mul(2).sub(1).mul(U.os)), s = step(0, L.x).mul(2).sub(1), t = float(1342).sub(bok.mul(s)).div(max(abs(L.x), .02));
-    return cien.mul(smoothstep(-26, 40, vP.z.add(L.z.mul(t)).sub(791)));
+    return cien.mul(zeZrodel(smoothstep(-26, 40, vP.z.add(L.z.mul(t)).sub(791)), float(1)));
   };
   // płaskie tarcze i pokrywy: połysk Słońca ma ten sam sufit co na poszyciu, bez białych plam
   zastosujSwiatloKadluba(mat, { tag: 'dok', maskaKrawedzi: float(0) });

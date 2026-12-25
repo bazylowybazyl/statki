@@ -145,6 +145,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `slonce-gry` | Nowa gra 3D — Słońce: tarcza z granulacją i korona, blask w poście, sonda zasłonięcia, znacznik tarczy w alfie, smugi („god rays”), przełączniki (wariant, blask, barwa, smugi) |
+| `swiatlo-zrodel` | Nowa gra: światło tylko ze źródeł (F2): cienie brył ringu, lampy i walka na okrętach |
 | `rozmycie-ruchu` | Rozmycie ruchu przy ogromnych prędkościach |
 | `szklo` | Szkło: szyby okrętów i budynków |
 | `jacht-tn` | Jacht „Stella Nova” (nowa gra): tłukące się szyby, pomieszczenia i dekompresja, ludzie na pokładach |

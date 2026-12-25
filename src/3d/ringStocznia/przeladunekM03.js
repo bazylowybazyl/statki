@@ -7,6 +7,7 @@ import { Fn, abs, attribute, dot, float, max, mix, normalGeometry, normalize, po
   pow, uint, uniformArray, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import gniazda from '../../../assets/terra-nova/frachtowiec-m03/gniazda.json' with { type: 'json' };
 
 // Na stanowisku odczytujemy liniową barwę i światła, pomijamy tylko dwie
@@ -91,9 +92,10 @@ function powloka(macierze, kurs, slonce) {
     const rytm = abs(p.x).div(113).fract().sub(.5);
     const lampa = float(1).div(rytm.mul(rytm).mul(8).add(1));
     const swiatlo = swiatloPortu(n, slonce, .42, float(.35), true);
-    const odbicie = pow(max(0, dot(n, normalize(v.add(vec3(-s, c, .95))))), 21);
-    const reflektor = vec3(.87,.86,.81).mul(gora.mul(.7).add(przod.mul(.56)).mul(lampa.add(.31)));
-    const rozproszone = vec3(.16,.105,.065).mul(mix(.43, 1, gora));
+    // Reflektory suwnicy co 113 m: między nimi półcień, a odblask i światło odbite od posadzki tylko w ich plamach.
+    const odbicie = pow(max(0, dot(n, normalize(v.add(vec3(-s, c, .95))))), 21).mul(zeZrodel(1, lampa));
+    const reflektor = vec3(.87,.86,.81).mul(gora.mul(.7).add(przod.mul(.56)).mul(lampa.add(zeZrodel(.31, .06))));
+    const rozproszone = vec3(.16,.105,.065).mul(mix(.43, 1, gora)).mul(zeZrodel(1, lampa.mul(.6)));
     return vec4(k.rgb.mul(swiatlo.add(reflektor).add(rozproszone).add(k.a)).add(odbicie.mul(.19)), 1);
   })();
   return m;

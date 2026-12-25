@@ -54,18 +54,19 @@ const ZGIECIE_DACHU = .8;   // niżej pasaż wiszący do 730 m nad gruntem przec
 
 // Droga od oka wzdłuż ringu [m łuku na osi], y w przekroju i wysokość nad poziomem gruntu. Różnice liczone wprost, bez
 // odejmowania promieni ringu (6 tys. km we float32 ma ziarno pół metra).
-function wPrzekroju(punkt) {
+export function wPrzekroju(punkt) {
   const O = PLAN_OKA.oko, R = PLAN_OKA.rama, rel = zm(punkt, vec3(0).toVar());
   const a = zm(rel.x.mul(O.x).add(rel.y.mul(O.y))), b = zm(rel.x.mul(O.y).sub(rel.y.mul(O.x)));
   const q = zm(b.div(O.z.add(a))), q2 = zm(q.mul(q));
   const ds = zm(O.w.mul(q).mul(q2.mul(q2.mul(.2).sub(1 / 3)).add(1)));
-  If(abs(q).greaterThan(.1), () => { ds.assign(O.w.mul(atan(b, O.z.add(a)))); });   // ponad 600 km: zgięcie dalekiej panoramy
   const y = zm(R.x.add(a).add(b.mul(.5).mul(q).mul(q2.mul(-.25).add(1))));
+  // Ponad 600 km (zgięcie dalekiej panoramy) szeregi nie wystarczają: kąt z `atan`, a przyrost promienia √(c² + b²) − c bez odejmowania dużych liczb.
+  If(abs(q).greaterThan(.1), () => { const c = zm(O.z.add(a)); ds.assign(O.w.mul(atan(b, c))); y.assign(R.x.add(a).add(b.mul(b).div(sqrt(c.mul(c).add(b.mul(b))).add(c)))); });
   return { ds, y, w: zm(R.y.add(rel.z).sub(P.poziom)) };
 }
 
 // `zgiecie21` w miejscu `ds` od oka i jego przyrost na metr.
-function zgiecie(ds) {
+export function zgiecie(ds) {
   const Z = PLAN_OKA.zespol, x = zm(ds.add(Z.x)), odc = zm(floor(x.div(Z.z).add(.5))), od = zm(x.sub(odc.mul(Z.z)));
   const j = zm(Z.y.add(odc)), nr = zm(uint(j.sub(floor(j.add(.5).div(Z.w)).mul(Z.w)).add(.5)), uint(0).toVar());
   const los = zm(nr.bitXor(nr.shiftRight(uint(5))).mul(uint(0x9e3779b1)), uint(0).toVar()), klasa = zm(float(los.mod(uint(5))));
@@ -81,6 +82,11 @@ function dachTarasu(f, k, w) {
   const E = koniecLuku(k), wys = zm(f.mul(.86).add(.14));
   const y = float(P.brzeg - P.zalom).sub(E.y).sub(E.c.mul(PROSTA)), z = zm(E.z.add(E.d.mul(PROSTA)));
   return { y, z, wys, nad: w.sub(z).sub(wys.mul(600)) };
+}
+/** To samo z samego zgięcia, także zerowego (`cienTarasu21.js`): y ściany od osi kanału, wysokość jej końca nad ulicą i mnożnik wysokości dachu. */
+export function koniecSciany(f) {
+  const { y, z, wys } = dachTarasu(f, zm(max(f, 1e-4).mul(NA_METR)), float(0));
+  return { y: zm(y), z, wys };
 }
 
 export const miejscePlanu = /*@__PURE__*/ Fn(([rel]) => {

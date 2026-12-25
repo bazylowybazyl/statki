@@ -51,7 +51,9 @@ export const cienCialUniforms = Object.freeze({
   /** Poświata planety (ciało o największym rozmiarze kątowym z oka): xyz = środek − oko, w = promień (0 — brak). */
   poswiata: shared(new Vector4(0, 0, 0, 0)),
   /** Barwa poświaty: albedo ciała × światło Słońca (barwa × natężenie światła z mapą cienia). */
-  poswiataBarwa: shared(new Vector3(0, 0, 0))
+  poswiataBarwa: shared(new Vector3(0, 0, 0)),
+  /** Światło Słońca gry: barwa × natężenie światła z mapą cienia (dla materiałów, które liczą światło same). */
+  barwaSlonca: shared(new Vector3(0, 0, 0))
 });
 
 // ─── wzory (wspólne dla GPU i CPU — te same kroki) ───────────────────────────────────────────────
@@ -301,6 +303,7 @@ export function aktualizujCienCial(C, sun, kamera = null) {
   S.stat.kandydaci = m; S.stat.wybrane = w;
   // poświata planety: największe ciało z oka × światło Słońca sceny
   const sl = C._sunShadowLight;
+  if (sl && sl.color) { const k = Number(sl.intensity) || 0; U.barwaSlonca.value.set(sl.color.r * k, sl.color.g * k, sl.color.b * k); }
   if (najw >= 0 && sl && sl.color) {
     const k = Number(sl.intensity) || 0;
     const x = D[najw * 4], y = D[najw * 4 + 1], z = srcZ ? srcZ[najw * 3] : 0, R = D[najw * 4 + 2];

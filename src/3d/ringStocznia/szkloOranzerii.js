@@ -4,7 +4,8 @@
 import * as T from 'three/webgpu';
 import { Fn, attribute, cross, dot, clamp, cos, float, floor, fract, fwidth, max, mix, normalGeometry, normalize, positionGeometry, sin,
   smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
 import { materialSzkla } from '../szklo/szkloTSL.js';
 import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
 import { pasekTN } from './cienDzielnicy.js';
@@ -34,7 +35,7 @@ export function szkloOranzerii(L) {
       // brzegi okien miękkie: szkło w ramie nie jest lustrem, ostre kwadraty czytają się jak naklejki
       const szyba=mix(smoothstep(-.35,.75,cos(okno.sub(.5).mul(6.2832))).mul(smoothstep(-.2,.8,cos(pietro.sub(.5).mul(6.2832)))),float(.2),drobno);
       const sciana=smoothstep(-.02,.05,v).mul(smoothstep(.5,.78,v).oneMinus());
-      const dzien=luminancjaWidocznosci(widocznoscSlonca3D(poz));
+      const dzien=luminancjaWidocznosci(widocznoscMiasta(poz));
       const pierzeja=mix(vec3(1.25,.80,.42),vec3(.62,.86,1.02),chlod).mul(szyba.mul(pali)).add(vec3(.055,.06,.07)).add(vec3(.30,.27,.23).mul(dzien));
       return vec3(1,.477,.136).mul(arkady).mul(pasekTN(v.mul(125).add(p.z),38,2.1).mul(.9).add(pasekTN(u,49,9.3).mul(.5)).add(.12))
         .add(pierzeja.mul(sciana));
@@ -45,7 +46,7 @@ export function szkloOranzerii(L) {
     const krokwie=max(pasekTN(p.z.add(p.y.mul(.176)),5.08,.136),pasekTN(p.x,5.057,.173));
     const rama=float(0).toVar(); rama.assign(max(pasekTN(p.x,20.23,.52),krokwie));
     const zloty=pasekTN(p.x.add(.21),20.23,.156);
-    const slonce=luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka()));
+    const slonce=luminancjaWidocznosci(widocznoscMiasta(pozycjaWzglOka()));
     const metal=mix(vec3(.043,.037,.021),vec3(.418,.257,.111),zloty).mul(slonce.mul(.45).add(.55));
     return vec4(mix(s.rgb,metal,rama),mix(s.a,float(1),rama));
   })();
