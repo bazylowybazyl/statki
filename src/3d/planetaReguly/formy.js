@@ -72,11 +72,11 @@ export function formy(T, D, t) {
     return { h: dh.mul(wys), g: naStyczna(m, odbij(dg, i)).mul(float(wys).div(wPolu)).mul(widac), linia: linia.mul(widac) };
   }
 
-  /** Stożki wulkaniczne z kraterem na szczycie. `l` [m] odstęp siatki, promień do 0,55 l. */
-  function stozki(m, P, l, i, ile) {
+  /** Stożki wulkaniczne z kraterem na szczycie. `l` [m] odstęp siatki, promień do 0,55 l. `nierowno` — szum brzegu, bez niego z góry widać równe koła. */
+  function stozki(m, P, l, i, ile, nierowno = float(0)) {
     const dh = float(0).toVar(), dg = vec3(0).toVar(), maska = float(0).toVar(), krater = float(0).toVar();
     naroza(odbij(P, i).div(l), (r, los) => {
-      const jest = step(los.w, ile), ro = los.x.mul(0.2).add(0.09).toVar(), d = length(r).toVar(), u = d.div(ro).toVar();
+      const jest = step(los.w, ile), ro = los.x.mul(0.2).add(0.09).toVar(), d = length(r).toVar(), u = d.div(ro).mul(nierowno.add(1)).toVar();
       If(u.lessThan(1).and(jest.greaterThan(0.5)), () => {
         const stok = u.oneMinus().toVar(), brzegK = los.y.mul(0.12).add(0.16).toVar(), wK = smoothstep(brzegK.mul(0.6), brzegK, u).oneMinus().toVar();
         const wys = ro.mul(float(l).mul(0.32)).toVar();

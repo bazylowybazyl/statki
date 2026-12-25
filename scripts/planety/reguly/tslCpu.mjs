@@ -50,6 +50,7 @@ export class V {
   oneMinus() { return kazda('1-a', this); }
   max(x) { return kazda('Math.max(a,b)', this, x); }
   min(x) { return kazda('Math.min(a,b)', this, x); }
+  clamp(a = 0, b = 1) { return kazda('Math.min(c,Math.max(b,a))', this, a, b); }
   acos() { return kazda('Math.acos(a)', this); }
   divAssign(x) { return this.assign(this.div(x)); }
   addAssign(x) { return this.assign(this.add(x)); }

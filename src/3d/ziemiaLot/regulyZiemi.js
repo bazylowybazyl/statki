@@ -148,7 +148,7 @@ export function regulyZiemi(T, D) {
       const os = vec3(...OS_DNA), Pu = m.P.add(vec3(n60, n22.mul(0.4), n60.negate()).mul(6000)).toVar(), w = dnoWolne.mul(odw(rownina.mul(0.8))).toVar();
       t.seria([[64000, 1, 520, 0.62], [23000, 4, 210, 0.5]], (l, i, wys, ile) => { const u = F.uskoki(m, Pu, l, i, wys, ile, os, piksel); doloz(u, w); uskok.assign(max(uskok, u.linia.mul(w))); });
       const pole = smoothstep(0.08, 0.2, n170.add(n60.mul(0.5))).mul(w).toVar();
-      If(pole.greaterThan(0.02), () => { t.seria([[21000, 2, 0.2], [6500, 5, 0.1]], (l, i, ile) => { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); }); });
+      If(pole.greaterThan(0.02), () => { t.seria([[21000, 2, 0.2], [6500, 5, 0.1]], (l, i, ile) => { const c = F.stozki(m, m.P, l, i, ile, n7.mul(0.34).add(drobne.x.mul(0.26)).add(drobne.y.mul(0.16))); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); }); });
     });
     const lod = smoothstep(0.42, 0.56, cechy.y.add(rwany.mul(0.14))).toVar();
     // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna. Na lądolodzie te same grzbiety układa wiatr w śniegu.
@@ -160,7 +160,7 @@ export function regulyZiemi(T, D) {
       t.seria([[2700, 2, 150, 0.7], [1050, 4, 38, 0.3]], (l, i, wys, udzial) => { const a = F.wydmy(m, Pw, l, i, wys, piksel); doloz(a, zaspy); wydma.addAssign(a.grzbiet.mul(udzial)); });
     });
     // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
-    const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
+    const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.13, 0.23, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
     If(glina.mul(wchodzi(6200, piksel)).greaterThan(0.02), () => {
       const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, suma = float(0).toVar();
       t.seria([[5200, 3, 0.75, 0.6], [1500, 5, 0.7, 0.4]], (l, ziarno, sila, udzial) => { const a = F.spekania(m2, l, piksel, float(ziarno)); szczelina.assign(max(szczelina, a.szczelina.mul(sila).mul(glina))); suma.addAssign(a.plyta.mul(udzial)); });
@@ -202,7 +202,7 @@ export function regulyZiemi(T, D) {
     dno.assign(mix(dno, P3('wapien'), smoothstep(2100, 3100, gl).mul(odw(smoothstep(ccd.sub(500), ccd.add(250), gl))).mul(0.85)));
     dno.assign(mix(dno, P3('il'), smoothstep(ccd.sub(380), ccd.add(520), gl).mul(0.85)));
     dno.assign(mix(dno, P3('krzemion'), smoothstep(48, 62, szer).mul(smoothstep(2000, 3200, gl)).mul(0.8)));
-    dno.assign(mix(dno, P3('bazalt'), max(max(smoothstep(0.05, 0.2, stokPomiaru.add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72), wulkan.mul(0.62)), uskok.mul(0.5))));
+    dno.assign(mix(dno, P3('bazalt'), max(max(smoothstep(0.05, 0.2, stokPomiaru.add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72), wulkan.mul(ziarno.mul(0.5).add(n7.mul(0.4)).add(0.5).clamp(0.15, 0.8))), uskok.mul(0.5))));
     dno.mulAssign(garb.mul(-0.14).add(zleb.mul(-0.2)).add(n170.mul(0.16)).add(n60.mul(0.2)).add(n22.mul(0.16)).add(ziarno.mul(0.1)).sub(krater.mul(0.45)).add(1).max(0.35));
     // Glina ciemniejsza, nawiany piasek jaśniejszy, z grzbietami jeszcze jaśniejszymi.
     dno.mulAssign(glina.mul(-0.1).add(plyta2.sub(0.5).mul(0.3)).add(1));
