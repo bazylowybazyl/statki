@@ -47,9 +47,9 @@ export function utworzLinieMuru({ orbita: o, lewa, brzeg }) {
   for (const m of brzeg.miasta) for (let k = m.od; k <= m.do; k++) {
     const l = [], p = lewa.przeslo(k, w).przeszkoda, gora = p === P.brak || p === P.zajezdnia || p === P.dworzec; mapa.set(k, l);
     for (let h = 0; h < POLOWKA; h++) {
-      const s0 = (k + h / 2) * K, s1 = (k + (h + 1) / 2) * K, e = .01, W0 = brzeg.szer(s0 + e), W1 = brzeg.szer(s1 - e), n = W0 === W1 ? 1 : 4;
+      const s0 = (k + h / 2) * K, s1 = (k + (h + 1) / 2) * K, e = .01, W0 = brzeg.szer(s0 + e), W1 = brzeg.szer(s1 - e), n = Math.max(1, Math.ceil(Math.abs(dolna(brzeg.profil(s0 + e, profil), A)[1] - dolna(brzeg.profil(s1 - e, profil), B)[1]) / 4));
       if (gora) odcinek(l, 'linia-gorna', s0, s1, W0 + LINIA_MURU.odKrawedzi, W1 + LINIA_MURU.odKrawedzi);
-      for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, c = s0 + (s1 - s0) * (i + 1) / n; dolna(brzeg.profil(a + e, profil), A); dolna(brzeg.profil(c - e, profil), B); odcinek(l, 'linia-dolna', a, c, A[0], B[0], (A[1] + B[1]) / 2); }      // na skosie linia zmienia też wysokość, więc idzie krótszymi odcinkami
+      for (let i = 0; i < n; i++) { const a = s0 + (s1 - s0) * i / n, c = s0 + (s1 - s0) * (i + 1) / n; dolna(brzeg.profil(a + e, profil), A); dolna(brzeg.profil(c - e, profil), B); odcinek(l, 'linia-dolna', a, c, A[0], B[0], (A[1] + B[1]) / 2); }      // na skosie do wąskiego muru linia zmienia też wysokość, więc idzie schodkami niższymi od swojej grubości
     }
   }
   return { przeslo(k, stawiaj) { const l = mapa.get(k - N * Math.floor(k / N + .5)); if (l) for (let i = 0; i < l.length; i++) { const e = l[i]; stawiaj(e.id, e.s, e.bok, e.kat, e.dl, 0, 1, e.z); } }, miasta: brzeg.miasta.map((m) => ({ od: m.od, do: m.do })) };
