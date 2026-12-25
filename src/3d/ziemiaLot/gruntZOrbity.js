@@ -11,6 +11,7 @@ import { If, Loop, abs, atan, clamp, dFdx, dFdy, dot, exp, float, floor, fract, 
 import { SUNSET, sunTransmittance, sunsetGlow } from '../planet3d.assets.tsl.js';
 import { planetLit } from '../planetGen/planetGenShell.tsl.js';
 import { szumPlam } from './ksztaltTSL.js';
+import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 
 const TAU = Math.PI * 2, odw = x => float(1).sub(x);
 /** Światło silnika na płaskim gruncie: niebo i Słońce bez `dal` (`krajobraz`). Słońce to samo co na ruinach i roślinach. Niebo mniej
@@ -39,7 +40,7 @@ export function teksturaMasek(dane, w = MASKI.w, h = MASKI.h) {
   t.wrapS = RepeatWrapping; t.wrapT = ClampToEdgeWrapping;
   t.minFilter = t.magFilter = NearestFilter;               // bez filtra three nie wiąże samplera, miesza shader (`bezSamplera`)
   t.needsUpdate = true;
-  return t;
+  return oddajDanePoWyslaniu(t);
 }
 
 /** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. */

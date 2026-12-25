@@ -33,6 +33,7 @@ import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
+import { utworzPamiec } from './pamiec.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
@@ -346,6 +347,7 @@ async function main() {
     Core3D.render();
     const tP = performance.now();
     modulyHak('poRenderze', ctx, T);
+    ctx.pamiec?.klatka();
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }
     // seria lekkiej broni przy trzymanym LPM
     if (S.mysz.lewy && S.bron === 'lekka' && !S.pauza && teraz - S.mysz.ost >= 1000 / BRONIE.lekka.kadencja) { S.mysz.ost = teraz; strzelEkran('lekka', S.mysz.x, S.mysz.y); }
@@ -367,6 +369,7 @@ async function main() {
   // ---------------------------------------------------------------------------------------------- rozgrzewka i start
   kurtyna('moduły gry…');
   await modulyStart(ctx);
+  const pamiec = ctx.pamiec = utworzPamiec(ctx);
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   klatka(performance.now());     // pierwsza klatka zgłasza to, co widać (planety, ring, pas, okręty)
@@ -374,6 +377,7 @@ async function main() {
   // Osłona na czas oczekiwania na GPU nie obejmuje niewysłanych zadań.
   await Core3D.warmup.flush?.({ timeoutMs: 30000, pelnaKolejka: true });
   S.czasy.flushMs = Math.round(performance.now() - tR);
+  pamiec.poWczytaniu();      // geometrie na kartę, kopie ze strony
   requestAnimationFrame(petla);
   await czekajKlatek(KLATKI_POD_KURTYNA);
   S.odsloniete = true;

@@ -69,9 +69,14 @@ const SUFITY = {
   'import:src/game/dworzec21/tlum21.js': 2, // P21, dworce ringu: wzór ruchu ludzi, na karcie i dla sylwetek przy oku, klasa A
   'import:src/game/tor21/objazd21.js': 1, // P21, statki kanału miasta A omijają wyrzutnię toru: czysty wzór miejsca na szlaku, klasa A
   'import:src/game/tor21/przerwa21.js': 6, // P21, tor szybkiego ruchu: każda partia ringu pyta, czy jej miejsce leży w przerwie (przęsła, zabudowa, ulice, statki, nawierzchnia, rzucające cień), klasa A
-  'import:src/game/miastoB/kolejka.js': 2, // miasto rozrywki: położenie składów wielkiej kolejki z rozkładu, ten sam czysty wzór dla obrazu, dźwięku i misji, klasa A
+  'import:src/game/miastoB/kolejka.js': 5, // miasto rozrywki: położenie składów wielkiej kolejki z rozkładu, ten sam czysty wzór dla obrazu, dźwięku i misji; trzeci: laguna kładzie belkę w mapie odbić wody; dwa: przeliczenie osi statków do ramy miasta bez śmieci pamięci, klasa A
   'import:src/game/miastoB/morzeDane.js': 3, // miasto rozrywki: raster gruntu, kafle siatki morza i szerokość bulwaru przy granicy (łodzie), czyste funkcje bez stanu gry, klasa A
   'import:src/game/miastoB/park.js': 2, // miasto rozrywki: ruch atrakcji parku z czasu, klasa A
+  'import:src/game/miastoB/ruch.js': 2, // miasto rozrywki: położenie statków z rozkładu, ten sam czysty wzór dla obrazu i dla zderzeń w rdzeniu, klasa A
+  'import:src/game/miastoB/pojazdyB.js': 1, // miasto rozrywki: auta i kolejka alejowa z rozkładu, czysty wzór z czasu, klasa A
+  'import:src/game/miastoB/przejscie.js': 1, // miasto rozrywki: ogrody i aleje przy dawnym mieście, liczone raz przy wczytaniu z rastra, klasa A
+  'import:src/game/miastoB/tlum.js': 2, // miasto rozrywki: spis ludzi liczony raz przy wczytaniu i jego stałe dla rysunku, klasa A
+  'import:src/game/miastoB/zycie.js': 3, // miasto rozrywki: miejsca mebli, palm i tras na promenadach liczone raz oraz stałe przekroju ulicy, klasa A
   'import:src/game/miastoB/uklad.js': 3, // miasto rozrywki: stałe osi planu, klasa A
   'import:src/game/tor21/trasa21.js': 4, // P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami

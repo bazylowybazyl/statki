@@ -33,16 +33,21 @@ def odcisk(id_):
     """Skrót wszystkiego, od czego zależy wypiek: moduł, wspólne pliki stylu, narzędzia."""
     import odlew
     m, par, *r = {**LISTA, **ZAPAS}[id_]; S = odlew.STYL; pliki = [S / 'elementy.py', S / 'hotele/hotele_wspolne.py', S / 'kasyna/kasyno_czesci.py', S / 'nabrzeze/nab.py', S / 'polswiatek/dol_narz.py', S / 'nabrzeze/palec_mariny.py', *(TU / q for q in ('odlew.py', 'naprawa.py', 'poziomy.py', 'poziomy.mjs', 'poziomy_reczne.py'))]; pliki += [q for k in (S / 'kasyna', S / 'hotele', S / 'nabrzeze', S / 'polswiatek', TU / 'nowe') for q in [k / f'{m}.py'] if q.exists()] + ([S / 'hotele/willa_lisc.py'] if m == 'posesja' else [])
-    zr = Path(__file__).read_text(encoding='utf-8'); wlasne = zr[zr.index('CEL2 = '):zr.index('# Zapas: modele')] + zr[zr.index('# ── Kody wody'):zr.index('def main()')]
+    zr = Path(__file__).read_text(encoding='utf-8'); wlasne = zr[zr.index('CEL2 = '):zr.index('# Zapas: modele')] + zr[zr.index('# ── Kody wody i ludzie'):zr.index('def main()')]
     return hashlib.sha1(wlasne.encode() + b''.join(p.read_bytes().replace(b'\r\n', b'\n') for p in pliki) + repr((par, r)).encode()).hexdigest()[:16]
 
 
-# ── Kody wody (kontrakt w grze): baseny 0,52; krawędzie przelewowe i strugi 0,88 ──
+# ── Kody wody i ludzie (kontrakt w grze): baseny 0,52; krawędzie przelewowe i strugi 0,88 ──
 def kody_wody(S, E, H):
     k = S['kol']; n = np.abs(S['nor'][:, 2]); jest = lambda m: (np.abs(k - np.array(E.K(m), 'f4')) < .004).all(1)
     for m in (E.BASEN, E.BASEN_C, H.TON): k[jest(m), 3] = .52
     for m in (E.PRZELEW, H.STRUGA): k[jest(m), 3] = .88
     p = jest(H.PIANA) & (n < .75); k[p, 3] = .88
+
+
+def bez_ludzi(E):
+    """Sylwetki z graniastosłupów są dla obrazów projektu. W grze po tych samych posadzkach chodzą prawdziwi ludzie (`ludzieNaTarasach`), a klocki obok nich wyglądały jak skrzynki."""
+    E.ludzie = lambda *a, **k: None
 
 
 def odcedz(S, E, id_):
@@ -66,7 +71,7 @@ def ujmij(W, nazwa, S, uv=None):
 def piecz(id_):
     import odlew, naprawa, poziomy
     from poziomy_reczne import RECZNE
-    m, par, rodz, budzet, dol = {**LISTA, **ZAPAS}[id_]; t0 = time.time(); S = odlew.zbuduj(m, **par); import hotele_wspolne as H; import elementy as E
+    m, par, rodz, budzet, dol = {**LISTA, **ZAPAS}[id_]; t0 = time.time(); bez_ludzi(odlew.srodowisko()); S = odlew.zbuduj(m, **par); import hotele_wspolne as H; import elementy as E
     if not np.isfinite(S['poz']).all(): raise ValueError(f'{id_}: NaN')
     kody_wody(S, E, H); odcedz(S, E, id_); a = S['kol'][:, 3]; sz = (a > naprawa.SZKLA[0]) & (a < naprawa.SZKLA[1]); G = {q: S[q][sz] for q in ('poz', 'nor', 'kol')}; B = {q: S[q][~sz] for q in ('poz', 'nor', 'kol')}; ile = len(B['poz']) // 3
     r = naprawa.napraw(B, dol=dol); n0 = len(B['poz']) // 3; W = {}; ujmij(W, 'p0', B); F = poziomy.widac(B, min(dol, .03), 32)

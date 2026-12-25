@@ -95,7 +95,7 @@ export class MiastoTerraNovy {
     dodaj('korony', geometriaDrzewa(true), drzewa, GRUNT);
     this.meshes = this.partie.map(b => b.mesh);
     this.group.add(...this.meshes);
-    const gpu = pola.dane.byteLength + biblioteka.dane.byteLength + (p.mapa.byteLength + this.atlas.image.data.byteLength) * 4 / 3;
+    const gpu = pola.dane.byteLength + biblioteka.dane.byteLength + (p.mapa.byteLength + this.atlas.image.width * this.atlas.image.height * 4) * 4 / 3;
     this.stats = { ...p.stat, gpuB: Math.ceil(gpu) + bufor.array.byteLength, widoczne: 0, lod: limity.map(() => 0), pominiete: 0 };
     this.stats.bajtyCPU += sloty.byteLength;
     this.stats.gpuB += this.podszycie.a.array.byteLength;

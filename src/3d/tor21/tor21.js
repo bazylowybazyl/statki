@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, storage, uniform, uniformArray } from 'three/tsl';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
+import { oddajDanePoWyslaniu, oddajKopieCpu, stanKopiiCpu, zwolnijCzesc } from '../tsl/kopiaCpu.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { blachaTN } from '../ringStocznia/mapyStoczni.js';
 import { mapaBiurTN } from '../ringStocznia/biuraTN.js';
@@ -62,7 +63,7 @@ async function mapyCieni(Z, trasa, warstwy, slonce, tarcza, U, czola) {
   }
   if (czola.length) U.warstwaCzol.value = klucze.length;
   const t = new THREE.DataArrayTexture(dane, nx, ny, klucze.length + 2 * czola.length); Object.assign(t, { name: 'Tor TN • cień Słońca', format: THREE.RedFormat, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
-  return t;
+  return oddajDanePoWyslaniu(t);
 }
 
 /**
@@ -228,5 +229,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   return { siatki, pozycja, gracz, pojazdy, ped, iglica, stan, bryly, ekrany, trasa, rozklad, uniformy: U,
     /** Własne, zgaszone ekrany toru: `false`, gdy obraz na wszystkie daje moduł propagandy. Ekrany czół mają `czolo`, `nazwa` i `przesloCzola` zamiast listy przęseł. */
     pokazEkrany(wl) { ekranyZgaszone = !!wl; },
+    /** Kopie siatek i pul, które są na karcie (`src/gra/pamiec.js`). Po budowie procesor czyta już tylko pudła i liczby trójkątów. */
+    oddajKopie(renderer, wyslij = false) {
+      let n = 0; for (const c of czesci.values()) for (const g of new Set([...c.poziomy, c.szklo, c.fala, c.para, ...c.ekrany.map((e) => e.siatka)])) n += zwolnijCzesc(renderer, g, [], wyslij);
+      const przed = stanKopiiCpu.oddaneBajty; oddajKopieCpu(renderer, [p1, p2, pS].flatMap((p) => [p.a, p.b])); return n + stanKopiiCpu.oddaneBajty - przed;
+    },
     dispose() { for (const q of siatki) q.geometry.dispose(); for (const q of Object.values(M)) q.dispose(); for (const q of Object.values(mapy)) q.dispose(); lampy?.dispose(); } };
 }
