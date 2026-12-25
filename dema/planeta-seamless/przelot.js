@@ -104,7 +104,7 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null
   const kier = mu.mul(0.8).add(0.2);
   const pokrycie = odw(pow(odw(promien), float(1).div(kier))).toVar();
   const lawica = p.zmiana?.pokrycie ? p.zmiana.pokrycie(dir) : float(0);
-  let niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)));
+  let niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)), bezKraty ? 0.002 : 0);
   if (doStatku) niskie = niskie.mul(odw(smoothstep(PODSTAWA, 4.86, doStatku)));
   const cien = odw(odw(odw(zaslona).mul(odw(niskie))).mul(0.74).mul(smoothstep(0.015, 0.18, slonce))).toVar();
   // Cień na wierzchu pada od wyżej położonej części tej samej formacji.
