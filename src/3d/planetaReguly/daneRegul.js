@@ -34,6 +34,8 @@ export function daneRegul(R) {
   const w = 2048 * RAZY, h = 1024 * RAZY, rzezba = mapaRzezby({ w, h }, null);
   // Oko w promieniach planety (osie generatora) i wysokość gruntu pod nim w tej samej miarze: pisze je `gruntZOrbity.klatka`.
   return { R, tekstury: [rzezba], oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0),
+    // Słońce w osiach generatora i siła cieni rzucanych: przy gruncie rzuca je już teren silnika.
+    slonce: uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1),
     wezel: (x, y) => textureLoad(rzezba, ivec2(int(x).bitAnd(int(w - 1)), clamp(int(y), 0, h - 1))).r,
     poziom: (uv, lod) => texture(rzezba, vec2(fract(uv.x), uv.y), float(lod)).r,
     losowe,

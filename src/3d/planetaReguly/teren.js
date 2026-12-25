@@ -5,10 +5,14 @@
 //   R                    promień [m]
 //   wezel(x, y)          współczynnik drobnej rzeźby minus BIAS w węźle siatki (8192 × 4096), x zawinięte, y przycięte
 //   poziom(uv, lod)      ta sama tekstura z filtrem i poziomem mipmapy
+//   kafelGor(x, y), gora(x, y), kafliGor   opcjonalnie: indeks kafli gór, bajt atlasu i liczba kafli w jego rzędzie (`goryPomiaru.js`)
 //   losowe(vec3)         vec4 0…1 z węzła całkowitego (hasz)
 import { OSIE, SKALE, WZMOCNIENIE } from '../../game/planeta21/pole.js';
 import { BIAS, RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
+import { GORY } from '../../game/planeta21/goryPomiaru.js';
 
+/** Światło gruntu widzi góry 2,5 raza wyższe, więc cienie też są dłuższe. */
+const PRZEWYZSZENIE_CIENIA = 1.9;
 const TAU = Math.PI * 2, W = 2048 * RAZY, H = 1024 * RAZY;
 
 export function teren(T, D) {
@@ -26,26 +30,68 @@ export function teren(T, D) {
     return { dir, P: dir.mul(R).toVar(), cosLat, E, N, uv: vec2(fract(atan(dir.z, dir.x.negate().add(1e-12)).div(TAU)), atan(dir.y, length(dir.xz)).div(Math.PI).add(0.5)).toVar() };
   }
 
+  /** Krzywa sklejana sześcienna z 16 współczynników `czytaj(i, j)` wokół punktu `q`: vec3(wartość, przyrost na komórkę w x, w y). */
+  function sklejana(q, czytaj) {
+    const c = floor(q).toVar(), f = q.sub(c).toVar(), s = f.oneMinus().toVar();
+    const w0 = s.mul(s).mul(s).div(6).toVar(), w3 = f.mul(f).mul(f).div(6).toVar(), w1 = f.mul(f).mul(f.sub(2)).mul(0.5).add(2 / 3).toVar(), w2 = w0.oneMinus().sub(w1).sub(w3).toVar();
+    const d0 = s.mul(s).mul(-0.5).toVar(), d3 = f.mul(f).mul(0.5).toVar(), d1 = f.mul(f.mul(1.5).sub(2)).toVar(), d2 = d0.add(d1).add(d3).negate().toVar();
+    const wagi = [w0, w1, w2, w3], poch = [d0, d1, d2, d3], suma = vec3(0).toVar(), wez = czytaj(c);
+    for (let j = 0; j < 4; j++) {
+      const rz = vec2(0).toVar();
+      for (let i = 0; i < 4; i++) { const z = wez(i - 1, j - 1); rz.addAssign(vec2(wagi[i].x.mul(z), poch[i].x.mul(z))); }
+      suma.addAssign(vec3(rz.x.mul(wagi[j].y), rz.y.mul(wagi[j].y), rz.x.mul(poch[j].y)));
+    }
+    return suma;
+  }
+
   /** Pomiar: vec3(wysokość [m], przyrost na wschód, na północ [m/m]). Z bliska krzywa sklejana, z daleka mipmapy. */
   function pomiar(m, piksel) {
     const wynik = vec3(0).toVar(), naE = m.cosLat.mul(TAU * R / W), naN = Math.PI * R / H, daleko = smoothstep(naN * 0.7, naN * 1.5, piksel).toVar();
     If(daleko.lessThan(1), () => {
-      const q = m.uv.mul(vec2(W, H)).sub(0.5).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar(), s = f.oneMinus().toVar();
-      const w0 = s.mul(s).mul(s).div(6).toVar(), w3 = f.mul(f).mul(f).div(6).toVar(), w1 = f.mul(f).mul(f.sub(2)).mul(0.5).add(2 / 3).toVar(), w2 = w0.oneMinus().sub(w1).sub(w3).toVar();
-      const d0 = s.mul(s).mul(-0.5).toVar(), d3 = f.mul(f).mul(0.5).toVar(), d1 = f.mul(f.mul(1.5).sub(2)).toVar(), d2 = d0.add(d1).add(d3).negate().toVar();
-      const wagi = [w0, w1, w2, w3], poch = [d0, d1, d2, d3], suma = vec3(0).toVar();
-      for (let j = 0; j < 4; j++) {
-        const rz = vec2(0).toVar();
-        for (let i = 0; i < 4; i++) { const z = D.wezel(c.x.add(i - 1), c.y.add(j - 1)); rz.addAssign(vec2(wagi[i].x.mul(z), poch[i].x.mul(z))); }
-        suma.addAssign(vec3(rz.x.mul(wagi[j].y), rz.y.mul(wagi[j].y), rz.x.mul(poch[j].y)));
-      }
-      wynik.assign(vec3(suma.x.add(BIAS), suma.y.div(naE), suma.z.div(naN)));
+      const z = sklejana(m.uv.mul(vec2(W, H)).sub(0.5).toVar(), c => (i, j) => D.wezel(c.x.add(i), c.y.add(j))).toVar();
+      wynik.assign(vec3(z.x.add(BIAS), z.y.div(naE), z.z.div(naN)));
     });
     If(daleko.greaterThan(0), () => {
       const lod = max(log2(piksel.div(naN)), 0).toVar(), krok = max(piksel, naN).toVar(), du = krok.div(m.cosLat.mul(TAU * R)), dv = krok.div(Math.PI * R);
       const z = (x, y) => D.poziom(vec2(fract(m.uv.x.add(du.mul(x))), clamp(m.uv.y.add(dv.mul(y)), 0, 1)), lod);
       const z0 = z(0, 0);
       wynik.assign(mix(wynik, vec3(z0.add(BIAS), z(1, 0).sub(z0).div(krok), z(0, 1).sub(z0).div(krok)), daleko));
+    });
+    return wynik;
+  }
+
+  /**
+   * Prawdziwe góry co 2 km (`goryPomiaru.js`): poprawka do `pomiar` w kaflach, które ją mają. vec3(wysokość, przyrost na wschód, na północ).
+   * Granie i doliny łączą się tu w sieć, bo to pomiar, a nie wzór; drobniejsze żleby biorą kierunek z jego stoków.
+   */
+  function gory(m, piksel) {
+    const wynik = vec3(0).toVar();
+    if (!D.kafelGor) return wynik;
+    const { w, h, kafel, bok } = GORY, waga = smoothstep(1000, 2800, piksel).oneMinus().toVar();
+    If(waga.greaterThan(0), () => {
+      const q = m.uv.mul(vec2(w, h)).sub(0.5).toVar(), k = floor(floor(q).div(kafel)).toVar(), dane = D.kafelGor(k.x, k.y).toVar(), nr = dane.x.add(dane.y.mul(256)).sub(1).toVar();
+      If(nr.greaterThan(-0.5), () => {
+        const rzad = floor(nr.div(D.kafliGor).add(1e-5)).toVar(), start = vec2(nr.sub(rzad.mul(D.kafliGor)), rzad).mul(bok).sub(k.mul(kafel)).add(1).toVar();
+        const z = sklejana(q, c => { const p = c.add(start).toVar(); return (i, j) => D.gora(p.x.add(i), p.y.add(j)).sub(128); }).mul(dane.z.mul(0.5).mul(waga)).toVar();
+        wynik.assign(vec3(z.x, z.y.div(m.cosLat.mul(TAU * R / w)), z.z.div(Math.PI * R / h)));
+      });
+    });
+    return wynik;
+  }
+
+  /** Cień rzucany 0…1: horyzont w stronę Słońca (`D.slonce`, osie generatora) z siatki 4,9 km, sześć odczytów co 1,6 raza dalej. `gdzie` 0…1 — tylko w górach. */
+  function cien(m, wys, piksel, gdzie) {
+    const wynik = float(0).toVar();
+    if (!D.slonce) return wynik;
+    const mu = dot(D.slonce, m.dir).toVar();
+    If(gdzie.greaterThan(0.05).and(mu.greaterThan(-0.04)).and(mu.lessThan(0.8)).and(piksel.lessThan(9000)), () => {
+      const k = vec2(dot(D.slonce, m.E), dot(D.slonce, m.N)).toVar(), poziomo = max(length(k), 0.02).toVar(), krok = k.div(poziomo).div(vec2(m.cosLat.mul(TAU * R), Math.PI * R)).toVar(), najw = float(-1).toVar();
+      for (let i = 0, d = 3400; i < 6; i++, d *= 1.6) {
+        const p = m.uv.add(krok.mul(d)), z = D.poziom(vec2(fract(p.x), clamp(p.y, 0, 1)), Math.max(0, Math.log2(d / 9000))).add(BIAS);
+        najw.assign(max(najw, z.sub(wys).sub(d * d / (2 * R)).sub(60).div(d)));
+      }
+      const tgSlonca = mu.div(poziomo).toVar();
+      wynik.assign(smoothstep(-0.02, 0.09, najw.mul(PRZEWYZSZENIE_CIENIA).sub(tgSlonca)).mul(smoothstep(0.05, 0.3, gdzie)).mul(D.ileCienia ?? 1));
     });
     return wynik;
   }
@@ -90,7 +136,7 @@ export function teren(T, D) {
 
   /**
    * Żleby: prążki biegnące w dół stoku. Każde naroże siatki `l` [m] ma własną fazę, więc prążki łączą się i rozwidlają jak spływ, a kierunek
-   * biorą z nachylenia `g` (wschód, północ). Zwraca vec3(profil −1…1, jego przyrost na metr w poprzek stoku na wschód i na północ).
+   * biorą z nachylenia `g` (wschód, północ). Zwraca vec3(profil −1…1 (1 = grzbiet), jego przyrost na metr w poprzek stoku na wschód i na północ).
    */
   function zleby(m, l, i, g) {
     const stromo = max(length(g), 1e-6).toVar(), bok = vec2(g.y.negate(), g.x).div(stromo).toVar(), bok3 = odbij(m.E.mul(bok.x).add(m.N.mul(bok.y)), i).toVar();
@@ -99,8 +145,10 @@ export function teren(T, D) {
       const t = max(float(0.5).sub(dot(r, r)), 0).toVar(), w = t.mul(t).mul(t).toVar(), faza = dot(r, bok3).mul(2 * k).add(los.x.mul(TAU)).toVar();
       suma.addAssign(vec3(cos(faza).mul(w), sin(faza).mul(w), w));
     });
-    const c = suma.x.div(max(suma.z, 1e-7)).toVar(), s = suma.y.div(max(suma.z, 1e-7)).negate().mul(float(k).div(l)).toVar();
-    return vec3(c, s.mul(bok.x), s.mul(bok.y)).toVar();
+    // Grzbiet między żlebami jest ostry, dno zaokrąglone. Tam, gdzie fazy sąsiadów się znoszą, prążek gaśnie: żleby kończą się i zlewają.
+    const dl = max(length(suma.xy), 1e-7).toVar(), moc = smoothstep(0.12, 0.5, dl.div(max(suma.z, 1e-7))), c = suma.x.div(dl).toVar(), pol = sqrt(max(c.oneMinus().mul(0.5), 1e-4)).toVar();
+    const s = suma.y.div(dl).div(pol).mul(-0.5).mul(float(k).div(l)).mul(moc).toVar();
+    return vec3(pol.mul(-2).add(1).mul(moc), s.mul(bok.x), s.mul(bok.y)).toVar();
   }
 
   /** Granie: szum zawinięty w miejscu zera daje sieć grzbietów. Grzbiet jest ostry, a dno doliny gładkie. vec4(gradient [1/m], wartość −1…1), średnia ok. 0. */
@@ -109,5 +157,5 @@ export function teren(T, D) {
     return vec4(n.xyz.mul(znak.mul(-12.4).mul(g)), g.mul(g).mul(2).sub(0.65)).toVar();
   }
 
-  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, gory, cien, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE };
 }

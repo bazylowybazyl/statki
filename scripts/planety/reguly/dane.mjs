@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { BIAS, rozpakujRzezbe } from '../../../src/game/planeta21/rzezbaPomiaru.js';
+import { GORY, rozpakujGory } from '../../../src/game/planeta21/goryPomiaru.js';
 import { cechyZiemi, warstwyZiemi } from '../../../src/game/planeta21/ziemiaDane.js';
 import { poleProwincji } from '../../../src/3d/ziemiaLot/regulyZiemi.js';
 import { KTO, LINIE, OBIEKTY, polaPrzemyslu } from '../../../src/3d/ziemiaLot/przemysl.js';
@@ -24,7 +25,7 @@ function liniowo(ile, { dane, w, h }, zamien) {
 }
 
 export function daneZiemiCpu(R = 6371000) {
-  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), splyw = new Uint8Array(czytaj('earth_splyw.bin')), P = polaPrzemyslu();
+  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), splyw = new Uint8Array(czytaj('earth_splyw.bin')), P = polaPrzemyslu(), G = rozpakujGory(czytaj('earth_gory.bin'));
   const mipy = [rzezba];
   while (mipy.at(-1).w > 8) {
     const { wys, w, h } = mipy.at(-1), W = w >> 1, H = h >> 1, nowe = new Float32Array(W * H);
@@ -43,6 +44,9 @@ export function daneZiemiCpu(R = 6371000) {
       for (let k = 0; k < 2; k++) { x = x + Math.imul(y, z) | 0; y = y + Math.imul(z, x) | 0; z = z + Math.imul(x, y) | 0; if (!k) { x ^= x >>> 16; y ^= y >>> 16; z ^= z >>> 16; } }
       wy[0][i] = (x & 65535) / 65535; wy[1][i] = (y & 65535) / 65535; wy[2][i] = (z & 65535) / 65535; wy[3][i] = (x >>> 16) / 65535;
     }, p),
+    kafliGor: G.wRzedzie,
+    kafelGor: (x, y) => wlasna(4, (i, wy, X, Y) => { const k = 4 * (przytnij(Y[i], GORY.th) * GORY.tw + zawin(X[i], GORY.tw)); for (let c = 0; c < 4; c++) wy[c][i] = G.indeks[k + c]; }, x, y),
+    gora: (x, y) => wlasna(1, (i, [o], X, Y) => { o[i] = G.atlas[Y[i] * G.aw + X[i]]; }, x, y),
     cechy: liniowo(4, cechyZiemi(lot), v => v / 255), prowincje: liniowo(4, poleProwincji(), v => v / 255),
     splyw: (x, y) => wlasna(3, (i, wy, X, Y) => { const { w, h } = SIATKA_SPLYWU, k = przytnij(Y[i], h) * w + zawin(X[i], w); for (let c = 0; c < 3; c++) wy[c][i] = splyw[c * w * h + k]; }, x, y),
     linie: (x, y) => wlasna(4, (i, wy, X, Y) => { const k = 4 * (przytnij(Y[i], LINIE.h) * LINIE.w + zawin(X[i], LINIE.w)); for (let c = 0; c < 4; c++) wy[c][i] = P.linie[k + c]; }, x, y),

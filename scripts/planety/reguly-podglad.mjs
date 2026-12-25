@@ -33,7 +33,7 @@ if (isMainThread) {
   const { kadry, piksele, W, H, skala, mapa, co } = workerData;
   const T = await import('./reguly/tslCpu.mjs'), { daneZiemiCpu } = await import('./reguly/dane.mjs'), { regulyZiemi } = await import('../../src/3d/ziemiaLot/regulyZiemi.js');
   const { acesGryCpu, linearDoSrgbCpu } = await import('../../src/3d/tsl/kolorGry.js');
-  const { gruntPiksela } = await import('../../src/3d/planetaReguly/zDaleka.js'), zestaw = regulyZiemi(T, mapa ? {} : daneZiemiCpu()), R = 6371, obrazy = mapa ? mapy() : null;
+  const { gruntPiksela } = await import('../../src/3d/planetaReguly/zDaleka.js'), dane = mapa ? {} : Object.assign(daneZiemiCpu(), { slonce: T.vec3(0, 1, 0) }), zestaw = regulyZiemi(T, dane), R = 6371, obrazy = mapa ? mapy() : null;
   parentPort.on('message', ([nr, y0, y1]) => {
     const [lon, lat, wys, odch, kurs, fov, slon, slat] = kadry[nr], c = wektor(lon, lat), cl = Math.hypot(c[0], c[2]), E = [c[2] / cl, 0, -c[0] / cl], N = [-c[1] * c[0] / cl, cl, -c[1] * c[2] / cl];
     const s = wektor(slon, slat), r = R + wys, sk = Math.sin(kurs * D), ck = Math.cos(kurs * D), st = Math.sin(odch * D), ct = Math.cos(odch * D);
@@ -49,7 +49,7 @@ if (isMainThread) {
     }
     for (let od = 0; od < gdzie.length; od += PACZKA) {
       const ile = Math.min(PACZKA, gdzie.length - od), wez = t => Float32Array.from(t.slice(od, od + ile));
-      T.paczka(ile);
+      T.paczka(ile); dane.slonce = T.vec3(...s);
       // Przesunięcie o piksel w płaszczyźnie stycznej: na wschód i na północ (na karcie to pochodne ekranu).
       const dir = new T.V(kier.map(wez)), px = new T.V([wez(pikseli)]), bok = px.div(6371000), wsch = T.vec3(dir.z, 0, dir.x.negate()).div(T.max(T.length(dir.xz), 0.01));
       const w = mapa ? zMapy(obrazy, kier, od, ile, pikseli) : gruntPiksela(T, zestaw, dir, wsch.mul(bok), T.cross(dir, wsch).mul(bok), px);

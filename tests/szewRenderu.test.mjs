@@ -47,6 +47,7 @@ const SUFITY = {
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
   'import:src/game/planeta21/pole.js': 6, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A; 2026-12-25 +2: planeta z reguł bez map (src/3d/planetaReguly) ma ten sam szum co grunt
+  'import:src/game/planeta21/goryPomiaru.js': 3, // 2026-12-25 planeta z reguł bez map: układ kafli gór co 2 km (liczby siatki, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
   'import:src/game/planeta21/rzezbaPomiaru.js': 4, // 2026-12-25 planeta z reguł bez map: format drobnych wysokości (BIAS, RAZY, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
   'import:src/game/planeta21/ziemiaDane.js': 1, // 2026-12-25 Ziemia z reguł: cechy gruntu z pliku earth_lot.bin, ten sam odczyt co fizyka, klasa A
   'import:src/game/planeta21/ziemiaMiasta.js': 3, // 2026-12-22 plan ruin: rozstawienie brył i shader ulic z jednego wzoru oraz omijanie otworu gryzu, czysta geometria z ziarna, klasa A

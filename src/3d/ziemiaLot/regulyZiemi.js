@@ -72,7 +72,8 @@ export function regulyZiemi(T, D) {
 
   /** Grunt w punkcie kuli `dir`. Zwraca albedo, wodę 0…1, nachylenie (wschód, północ), wysokość i to, z czego `noc` robi światła. */
   function grunt(dir, piksel) {
-    const m = t.miejsce(dir), baza = t.pomiar(m, piksel), h = float(baza.x).toVar(), g = vec2(baza.y, baza.z).toVar(), stokPomiaru = length(g).toVar();
+    // Klasy gruntu biorą spokojny stok siatki 4,9 km, a kształt i światło gór także pomiar co 2 km.
+    const m = t.miejsce(dir), siatka = t.pomiar(m, piksel), stokPomiaru = length(siatka.yz).toVar(), baza = siatka.add(t.gory(m, piksel)).toVar(), h = float(baza.x).toVar(), g = vec2(baza.y, baza.z).toVar();
     const cechy = D.cechy(m.uv).toVar(), sigma = cechy.x.mul(63.75).toVar(); sigma.assign(sigma.mul(sigma));
     const ostro = smoothstep(18, 200, sigma).mul(0.62).add(smoothstep(200, 700, sigma).mul(0.8)).add(0.05).toVar();
     // Głębokie, odcięte baseny wyschły kilka metrów nad lustrem: płasko i bez wody (`ziemia-rzezba.py`).
@@ -97,35 +98,38 @@ export function regulyZiemi(T, D) {
     const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
     const sucho = odw(cechy.y).mul(smoothstep(0, 20, h)).toVar();
 
-    // Żleby tylko na prawdziwych stokach. Na równinie kierunek stoku to przypadek i wychodziły z niego gwiazdki.
-    const zleb = float(0).toVar(), drobne = vec4(0).toVar(), naStoku = smoothstep(0.007, 0.03, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).mul(smoothstep(0.03, 0.11, stokPomiaru).mul(0.75).add(0.7)).toVar();
-    t.seria([[9000, 4, 0.085, 0.42], [4300, 5, 0.05, 0.28]], (l, i, sila, udzial) => {
-      const w = wchodzi(float(l).mul(0.45), piksel).mul(naStoku).toVar();
+    // Rzeźba gór: granie i doliny niesie pomiar, a żleby przedłużają je w dół stoku. Każda drobniejsza skala bierze kierunek ze stoku razem z poprzednimi,
+    // więc wpada do większej i sieć się rozgałęzia. Na równinie kierunek stoku to przypadek: wychodziły z niego gwiazdki, dlatego żlebów tam nie ma.
+    const zleb = float(0).toVar(), drobne = vec4(0).toVar(), gran = float(0).toVar(), naLadzie = rusza.mul(smoothstep(-25, 60, h)).toVar();
+    const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(naLadzie).toVar();
+    t.seria([[5200, 4, 0.062, 0.4], [2500, 5, 0.036, 0.3], [1250, 3, 0.017, 0.12]], (l, i, sila, udzial) => {
+      const stromo = length(g).toVar(), w = wchodzi(float(l).mul(0.6), piksel).mul(naLadzie).mul(smoothstep(0.012, 0.07, stromo)).toVar();
       If(w.greaterThan(0.01), () => {
-        const z = t.zleby(m, l, i, g), a = min(length(g), 0.3).mul(float(l).mul(sila)).mul(w).toVar();
-        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul(udzial));
+        const z = t.zleby(m, l, i, g), a = min(stromo, 0.42).mul(float(l).mul(sila)).mul(w).toVar();
+        h.addAssign(a.mul(z.x)); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul(udzial));
       });
     });
-    const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).toVar(), gran = float(0).toVar();
     t.seria([[3860, 2, 210, 95], [1690, 3, 62, 48], [752, 4, 22, 24], [334, 5, 8, 12]], (l, i, a, przyBrzegu, nr) => {
       const w = wchodzi(float(l), piksel).toVar();
       If(w.greaterThan(0.01), () => {
-        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(0.7))).add(naBrzegu.mul(przyBrzegu))).toVar();
+        // W górach zostaje z szumu tylko chropowatość: większe garby zasypywałyby prawdziwe doliny.
+        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(mix(0.96, 0.05, nr.mul(1 / 3))))).add(naBrzegu.mul(przyBrzegu))).toVar();
         h.addAssign(n.w.mul(sila)); g.addAssign(naStyczna(n).mul(sila));
         drobne.addAssign(t.naPozycji(nr).mul(n.w.mul(w)));
       });
     });
-    // Góry: sieć ostrych grani w trzech skalach. Wygina ją szum 7 km i mniejsze, żeby grzbiety nie szły po prostej.
-    If(gorzysto.greaterThan(0.02), () => {
+    // Podmorskie grzbiety: tam pomiar ma ślady rejsów, więc granie zostają z reguł.
+    const podmorskie = gorzysto.mul(naDnie).toVar();
+    If(podmorskie.greaterThan(0.02), () => {
       const Pg = m.P.add(w7.xyz.mul(7400 * 700)).add(m.E.mul(drobne.x.mul(620).add(drobne.z.mul(170)))).add(m.N.mul(drobne.y.mul(420))).toVar();
       t.seria([[7600, 1, 330, 0.5], [3300, 3, 125, 0.3], [1450, 5, 46, 0.2]], (l, i, a, udzial) => {
-        const w = wchodzi(float(l).mul(0.6), piksel).mul(gorzysto).toVar();
+        const w = wchodzi(float(l).mul(0.6), piksel).mul(podmorskie).toVar();
         If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul(udzial)); });
       });
     });
     // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22, 7 i 4 km.
     const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)).add(drobne.x.mul(900)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420)).add(drobne.y.mul(520))));
-    const koryto = S.koryto.mul(sucho).mul(odw(smoothstep(82, 86, abs(m.uv.y.sub(0.5)).mul(180)))).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
+    const koryto = S.koryto.mul(sucho).mul(odw(smoothstep(82, 86, abs(m.uv.y.sub(0.5)).mul(180)))).mul(odw(gorzysto.mul(0.85))).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
     const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
     // Szum granic: plamy lądu mają ostre, postrzępione brzegi na każdej skali, którą widać.
     const rwany = n60.mul(0.5).add(n22.mul(0.42)).add(drobne.x.mul(0.36)).add(drobne.y.mul(0.28)).add(drobne.z.mul(0.2)).toVar();
@@ -174,17 +178,17 @@ export function regulyZiemi(T, D) {
     const ostrosc = clamp(stokPomiaru.mul(piksel).mul(3).add(1), 1, 9).toVar();
 
     // ── Dawny ląd ──
-    const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.16)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
+    const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.05)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
     // Gleba: łagodne przejście i na nim postrzępione płaty wywianej ziemi z ostrym brzegiem.
     const gleba = n22.mul(0.5).add(rwany.mul(0.5)).add(n520.mul(0.3)).add(garb.mul(0.45)).add(plyta.mul(0.35)).toVar();
     const lad = mix(P3('step'), P3('stepCiemny'), smoothstep(-0.55, 0.6, gleba).mul(0.55).add(smoothstep(-0.03, 0.07, gleba.add(ziarno.mul(0.5)).sub(0.04)).mul(0.45))).toVar();
     lad.assign(mix(lad, mix(P3('piasek'), P3('piasekCiemny'), smoothstep(-0.25, 0.65, rwany.mul(0.6).add(n170.mul(0.7)).add(ostro.mul(0.3)).add(garb.mul(0.4)).add(plyta.mul(0.3)))), pustynia));
     lad.assign(mix(lad, P3('lateryt').mul(rwany.mul(0.3).add(1)), prow.z.mul(0.75)));
-    lad.assign(mix(lad, mix(P3('las'), P3('lasJasny'), smoothstep(-0.2, 0.55, ziarno.add(zleb.mul(0.4)).add(garb.mul(0.2)))), las));
+    lad.assign(mix(lad, mix(P3('las'), P3('lasJasny'), smoothstep(-0.2, 0.55, ziarno.add(zleb.mul(0.16)).add(garb.mul(0.3)))), las));
     lad.assign(mix(lad, P3('tundra'), smoothstep(61, 70, szer.add(n60.mul(5)).add(rwany.mul(4))).mul(0.8)));
     lad.assign(mix(lad, P3('skala'), max(smoothstep(0.1, 0.34, stokPomiaru.add(ziarno.mul(0.05))).mul(0.6), smoothstep(2300, 4300, e.add(rwany.mul(500))).mul(0.45))));
     // Dna dolin zasypane pyłem, grzbiety wywiane. Suche koryta są jaśniejsze od puszczy i stepu.
-    lad.mulAssign(gran.mul(-0.1).add(garb.mul(-0.1)).add(plyta.mul(-0.05)).add(zleb.mul(-0.2)).add(ziarno.mul(0.16)).add(n60.mul(0.12)).add(1));
+    lad.mulAssign(gran.mul(-0.1).add(garb.mul(-0.1)).add(plyta.mul(-0.05)).add(zleb.mul(-0.1)).add(ziarno.mul(0.16)).add(n60.mul(0.12)).add(1));
     // Z daleka drobne koryta są węższe od piksela: puszcza przejmuje ich średnią jasność.
     lad.mulAssign(smoothstep(900, 11000, piksel).mul(las).mul(0.15).add(1));
     lad.assign(mix(lad, mix(lad, P3('korytoLadu'), 0.45), rownina.mul(0.4)));
@@ -227,7 +231,9 @@ export function regulyZiemi(T, D) {
 
     // ── Śnieg gór i lądolody ──
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();
-    const snieg = smoothstep(-150, 650, e.add(ziarno.mul(300)).add(gran.mul(520)).add(zleb.mul(160)).add(garb.mul(380)).add(sigma.mul(1.3)).sub(granica)).mul(odw(smoothstep(0.35, 0.7, stromo).mul(0.75))).mul(smoothstep(0, 200, e)).toVar();
+    // Śnieg trzyma się wysokości i strony zbocza: od bieguna schodzi niżej, od równika wyżej, a ze stromych ścian się osuwa. Kształtu żlebów nie powtarza.
+    const strona = clamp(baza.z.negate().mul(T.sign(m.uv.y.sub(0.5))).mul(3.2), -1, 1).toVar();
+    const snieg = smoothstep(-230, 330, baza.x.sub(DAWNE_MORZE).add(strona.mul(420)).add(garb.mul(160)).add(n22.mul(260)).add(n7.mul(200)).add(ziarno.mul(110)).sub(granica)).mul(odw(smoothstep(0.5, 1.05, stromo).mul(0.7))).mul(smoothstep(0, 200, e)).toVar();
     barwa.assign(mix(barwa, P3('snieg'), snieg.mul(0.88)));
     // Pył osiada w smugach wzdłuż spadku lodu, a na brzegu lądolodu odsłania się stary, brudny lód.
     const smugi = smoothstep(0.02, 0.4, n22.mul(0.6).add(drobne.x.mul(0.35)).add(n170.mul(0.5)).add(wydma.sub(0.3).mul(0.25))).mul(0.22), brzegLodu = odw(smoothstep(0.55, 0.86, cechy.y.add(rwany.mul(0.12)))).mul(0.75);
@@ -254,8 +260,11 @@ export function regulyZiemi(T, D) {
     ton.mulAssign(n22.mul(0.1).add(n60.mul(0.14)).add(1));
     barwa.assign(mix(barwa, ton, woda));
     g.subAssign(S.brzeg.mul(naDnie.mul(0.05).add(0.05)).mul(sucho)); g.mulAssign(odw(woda));
+    // Cień rzucany przez grzbiety, z pomiaru w stronę Słońca. Woda i równiny go nie potrzebują.
+    const cien = t.cien(m, siatka.x, piksel, gorzysto).toVar();
+    barwa.mulAssign(odw(cien.mul(0.62).mul(odw(woda))));
     // Światło dostaje rzeźbę przewyższoną jak na dzisiejszym globie, ale drobne strome formy nie mogą zamienić gór w krosty.
-    return { m, barwa: max(barwa, 0.002), woda, nachylenie: g.mul(PRZEWYZSZENIE).div(length(g).mul(2.4).add(1)), h, lod, suchy, piksel, miasto, jasnoMiasta: M.jasno.mul(suchy).mul(wolne), gestosc: M.gestosc, losMiasta: M.blok, droga, ziarno, n22,
+    return { m, barwa: max(barwa, 0.002), woda, nachylenie: g.mul(PRZEWYZSZENIE).div(length(g).mul(mix(2.4, 1.7, gorzysto)).add(1)), h, lod, suchy, piksel, miasto, jasnoMiasta: M.jasno.mul(suchy).mul(wolne), gestosc: M.gestosc, losMiasta: M.blok, droga, ziarno, n22,
       kopalnia: K.swiatla.mul(suchy).mul(wolne) };
   }
 

@@ -3,6 +3,7 @@
 import { DataUtils } from 'three/src/extras/DataUtils.js';
 import { rzezbaKarty } from '../../../dema/planeta-seamless/daneKarty.js';
 import { rozpakujRzezbe } from '../../game/planeta21/rzezbaPomiaru.js';
+import { rozpakujGory } from '../../game/planeta21/goryPomiaru.js';
 import { cechyZiemi, warstwyZiemi } from '../../game/planeta21/ziemiaDane.js';
 import { polaPrzemyslu } from './przemysl.js';
 import { poleProwincji } from './regulyZiemi.js';
@@ -23,7 +24,7 @@ export async function daneZiemi(adres) {
     if ((p.headers.get('content-type') || '').includes('text/html')) throw new Error(`Dane Ziemi ${plik}: serwer podał stronę zamiast pliku`);
     return new Response(p.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   };
-  const [rzezba, splyw, lot] = await Promise.all(['earth_rzezba.bin', 'earth_splyw.bin', 'earth_lot.bin'].map(rozpakuj)), p = polaPrzemyslu();
+  const [rzezba, splyw, lot, gory] = await Promise.all(['earth_rzezba.bin', 'earth_splyw.bin', 'earth_lot.bin', 'earth_gory.bin'].map(rozpakuj)), p = polaPrzemyslu(), G = rozpakujGory(gory);
   return { rzezba: rzezbaKarty(rozpakujRzezbe(rzezba).rzezba), splyw: zPlaszczyzn(new Uint8Array(splyw), 3), cechy: cechyZiemi(warstwyZiemi(lot)).dane, prowincje: poleProwincji().dane,
-    linie: Uint16Array.from(p.linie, DataUtils.toHalfFloat), kto: p.kto, obiekty: p.obiekty };
+    linie: Uint16Array.from(p.linie, DataUtils.toHalfFloat), kto: p.kto, obiekty: p.obiekty, kafleGor: G.indeks, gory: G.atlas };
 }

@@ -71,6 +71,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   const klatka = (transformacja, sun, oko, h) => {
     const s = A.uShSun.value;
     slonceKuli.value.set(s.x, s.y, s.z).transformDirection(transformacja);
+    if (zestaw) { zestaw.dane.slonce.value.copy(sun); zestaw.dane.ileCienia.value = Math.min(1, Math.max(0, (oko.length() - R - RZEZBA_Z_MAPY[0]) / (RZEZBA_Z_MAPY[1] - RZEZBA_Z_MAPY[0]))); }
     slonceGruntu.value.copy(sun); okoKuli.value.copy(oko).divideScalar(R); gruntPodOkiem.value = h / R;
   };
 
