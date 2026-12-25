@@ -95,11 +95,19 @@ paths:
   pod nią jest zamknięty szyb z kurtyną. Zmiana drogi dojazdu w `kolejkaToru.js` musi zostać w jej otworze, pilnuje tego test.
 - KAŻDE ZEJŚCIE Z PLATFORMY zostawia okręt włączony: puszczenie, rezygnacja, F9, przestawienie. Robi to `tor.js` (`zgas`, `obudz`, `ustawZasilanie`);
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
-- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Na platformie w mieście A ma też „E Zmień kierunek”, a wiersze „Cel” i „Jazda” idą za wyborem. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
-  i czoło kolejki. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
+- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Gracz ma z niego zawsze wiedzieć: dokąd, ile czasu, ilu przed nim i co nacisnąć. Stoi w lewym górnym rogu pod przyciskami F2
+  i bitwy testowej (te zajmują 8–34 px od góry), bo na środku zasłaniał Bramę i czoło kolejki; ustępuje w bok panelom z tej samej kolumny. Na stacji zastępuje napis przejazdu (`napisPrzejazdu.js`). Bez ozdobnych napisów.
+- KLAWISZE: U zamawia i rezygnuje, W rusza, S hamuje. E zmienia cel dopiero, gdy okręt prowadzi stacja (`E_ZMIENIA`), bo w wolnym locie i w kolejce to lot w bok; myszą cel zmienia się zawsze.
+- SŁOWA: bez „sieci”, numerów budowli i kilometrów ringu. Rdzeń nazywa miejsca po swojemu („brama G0002”, „Kolej, km 114”, „KOMORA ROZRZĄDOWA”), a klej tłumaczy je dla gracza: `nazwaMiejsca`, `tekstOdmowy` i `czemuNie`
+  w `opisKolei.js`, `nazwaOdcinka` w `stanToru.js`. Pilnuje tego `tor21Panel`.
+- WYGLĄD (`wyglad.js`): jak nowy interfejs gry. Arkusze pisane barwami Marsa, okręt Terra Novy zamienia je na swoje, czytelność na jasnym ringu daje ciemna obwódka liter, nie tło ani ramka. Plik zastępuje `interfejs/arkusz.js`,
+  `barwy.js` i `kroj.js`, dopóki nie ma ich w gicie; co wtedy wymienić, mówi jego nagłówek.
+- PLATFORMA dobiera się z wymiarów kadłuba (`platforma.js`) z opisu po `zSiecia21`: Aquila i Mars jadą na platformie Aquili, Bellator na platformie pancernika. Okrętu większego niż 1,9 km × 0,8 km (Augusta) kolej nie wiezie: `zaDuzy`, panel mówi to
+  jednym zdaniem, a `rozkaz` w `modul.js` nie puszcza zamówienia do rdzenia.
+- CEL „STACJA KOLEI” na liście podróży ma pole `ring: true`, w `N.cele` i w `naped.celeSwiata()`. Interfejs nie podpisuje takiego celu w świecie ani przy krawędzi, dopóki gracz go nie wybrał, bo kolej ma własny znacznik.
 - MIEJSCE NA EKRANIE: gdy okręt stoi na platformie albo jedzie (`trzyma`), lista „CELE PODRÓŻY” jest schowana (`body.na-torze`). Napis przejazdu i tablica rozjazdu
   zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
-  toru na ekranie dostaje tam własny prostokąt.
+  toru na ekranie dostaje tam własny prostokąt. Interfejs bierze te obiekty raz, przy starcie: cztery, trwałe, w układzie { x0, y0, x1, y1 } px okna (napis przejazdu, tablica, znacznik, podpis celu „Stacja kolei”).
 - STATKI KOLEJKI rysuje `rozklad21.js` jako gości pasa głównego (`rozklad.goscie`, wypełnia klej co klatkę), tymi samymi siatkami co pasy boczne. Gość na osi
   dostaje `bok` = 2 m, bo przy zerze palce otwierałby mu uchwyt platformy gracza. Pusta platforma gracza idzie z `kolejka.plyta`.
 - Przęsła 157–239 pasa głównego należą do kolejki. Notatka o styku z pasami: `fiz.torStan.priorytet` mówi, czy ruch ma ustąpić graczowi.
@@ -122,8 +130,8 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   więc giętką iglicą: podniesiona prowadzi na obwód, opuszczona chowa się cała w szynie głównej (`LUK.iglica`). Stoi opuszczona, w położeniu
   „do miasta”, a podnosi ją tylko wybór powrotu. Kierunek jest zablokowany 2,9 s przed zwrotnicą, żeby iglica zdążyła (`ROZJAZD` w `src/gra/tor/rozjazd.js`). Prędkość na zwrotnicy jest ta sama w obie strony (36 km/s).
 - KIERUNEK BEZ WYBORU daje rdzeń (`bezWyboru` w `tor.js`) przy każdym wejściu na platformę; strona tylko wysyła zmianę. Pusta platforma też jedzie do miasta B.
-- TABLICA przed zwrotnicą: „PALMA NOVA, jedziesz dalej, prosto” i „POWRÓT, do miasta, z którego jedziesz”, pod nią podpowiedź E albo potwierdzenie po blokadzie
-  (`opisRozjazdu`). „E  zmień kierunek” stoi też w linii klawiszy napisu przejazdu, dopóki zmiana działa (`zmienny()`).
+- TABLICA przed zwrotnicą: „Palma Nova, jedziesz dalej, prosto” i „Powrót, do miasta, z którego jedziesz”, pod nią podpowiedź E albo potwierdzenie po blokadzie
+  (`opisRozjazdu`). „E  zmień cel” stoi też w linii klawiszy napisu przejazdu, dopóki zmiana działa (`zmienny()`) i nie ma tablicy.
 - PRZECHYŁ w rdzeniu to trzeci kąt pozy (`naped/torPrzechyl.js`). Platforma, pudło rozmycia, smugi i światła pędu biorą go z ramy okrętu.
 - KAMERA NA OBWODZIE (`src/gra/tor/kadrObwodu.js`): to samo ramię co na torze, ale „góra” to góra szyny, więc okręt stoi w kadrze, a planeta
   przechodzi nad głowę. Nadpisuje pozę rigu, a rig liczy się dalej. `c.naObwodzie` wyłącza na ten czas obrót kamery pionem planety (łuk schodzi poniżej 310 km).
@@ -201,7 +209,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - OBRAZ `src/3d/tor21/`: przęsła, tunel, rampa, platformy i statki z zestawu `assets/terra-nova/tor21/` w trzech poziomach i wstędze.
   Próg poziomu jest odległością PIKSELA od oka, więc przy 30 km/s nic nie wyskakuje. Materiały nie czytają planu miasta (`posrednie`,
   `swiatloUlicy`, `latarnie`, `cienDzielnicy`): plan o przerwie nie wie i tor dostałby cienie domów, których nie ma.
-- KLEJ `src/gra/tor/`: `stanToru.js` (przełączniki, przerwa, miejsca startu, napisy; czysty), `opisKolei.js` i `panelKolei.js` (panel stacji), `platforma.js` (która płaszczka wiezie okręt; czysty),
+- KLEJ `src/gra/tor/`: `stanToru.js` (przełączniki, przerwa, miejsca startu, napisy; czysty), `opisKolei.js` i `panelKolei.js` (panel stacji), `napisPrzejazdu.js`, `wyglad.js` (barwy i pismo; czysty), `platforma.js` (która płaszczka wiezie okręt; czysty),
   `kadrToru.js` (kamera; czysty), `modul.js`. Moduł stoi na
   liście `MODULY_GRY` po stoczni, bo bierze z niej ring i grupę sceny, a przed rozmyciem ruchu.
 

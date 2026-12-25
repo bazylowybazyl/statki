@@ -111,17 +111,17 @@ test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodz
 test('napisy: odcinek, prędkość i czas do miasta; poza platformą pusto', () => {
   const T = utworzTrase21(ring('Ziemia', 'wlaczony').uklad.droga.orbita), wy = {}, K = T.o.krok;
   assert.deepEqual([200, 300, 450, 600, 800, 900, 980, 1000].map((n) => nazwaOdcinka(T, (n + .5) * K)), NAZWY_ODCINKOW);
-  assert.deepEqual({ ...opisJazdy(null, T, wy) }, { stan: '', klawisze: '' });
+  assert.deepEqual({ ...opisJazdy(null, T, wy) }, { dokad: '', czas: '', gdzie: '', stan: '', klawisze: '', guziki: [] });
   assert.equal(opisJazdy({ stan: 'puszcza', trzyma: false, s: T.sKorony, v: 500 }, T, wy).stan, '');
   opisJazdy({ stan: 'czeka', trzyma: true, s: T.sStart, v: 0, zostalo: 67.4 }, T, wy);
-  assert.match(wy.stan, /WYRZUTNIA.*1:08/); assert.match(wy.klawisze, /^W /);
-  assert.match(opisJazdy({ stan: 'jedzie', trzyma: true, s: T.sStart, v: 0, uchwyt: .4, zostalo: 50 }, T, wy).stan, /WYRZUTNIA.*UCHWYTY/);
-  assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['WYRZUTNIA', 'BRAMA', 'BRAMA', 'PRZEDMIEŚCIE']);
+  assert.deepEqual([wy.dokad, wy.czas, wy.gdzie], ['Do miasta', '1:08', 'Wyrzutnia']); assert.match(wy.stan, /Wyrzutnia.*1:08/); assert.match(wy.klawisze, /^W /);
+  assert.match(opisJazdy({ stan: 'jedzie', trzyma: true, s: T.sStart, v: 0, uchwyt: .4, zostalo: 50 }, T, wy).stan, /Wyrzutnia.*Uchwyty zamykają się$/);
+  assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['Wyrzutnia', 'Brama', 'Brama', 'Przedmieście']);
   opisJazdy({ stan: 'jedzie', trzyma: true, s: 450 * K, v: 30000, zostalo: 38 }, T, wy);
-  assert.match(wy.stan, /PAS FABRYCZNY.*30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
+  assert.match(wy.stan, /Pas fabryczny, 30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
   // podpowiedź o E: przed ruszeniem, w drodze i w hamowaniu, dopóki kierunek można zmienić
-  for (const st of [{ stan: 'czeka' }, { stan: 'jedzie' }, { stan: 'jedzie', hamuje: true }]) for (const mozna of [true, false]) assert.equal(/E  zmień kierunek/.test(opisJazdy({ trzyma: true, s: 450 * K, v: 30000, zostalo: 38, ...st }, T, wy, null, mozna).klawisze), mozna, JSON.stringify(st));
-  assert.doesNotMatch(opisJazdy({ stan: 'puszcza', trzyma: true, s: T.sKorony - 100, v: 500 }, T, wy, null, true).klawisze, /E  /);
+  for (const st of [{ stan: 'czeka' }, { stan: 'jedzie' }, { stan: 'jedzie', hamuje: true }]) for (const mozna of [true, false]) assert.equal(/E  zmień cel/.test(opisJazdy({ trzyma: true, s: 450 * K, v: 30000, zostalo: 38, ...st }, T, wy, null, mozna).klawisze), mozna, JSON.stringify(st));
+  assert.doesNotMatch(opisJazdy({ stan: 'puszcza', trzyma: true, s: T.sKorony - 100, v: 500 }, T, wy, null, true).klawisze, /E  /); assert.match(wy.gdzie, /stery wracają do Ciebie$/); assert.equal(wy.czas, '');
 });
 
 test('miejsca napisów toru: prostokąt idzie za elementem, schowany nic nie zajmuje; tablica znika z układu strony, gdy jej nie widać', () => {

@@ -79,11 +79,15 @@ export function zblizenieDoku(K, cel, wRingu, dt) {
 export { PRZESLO_STARTU };
 
 /** Nazwy odcinków w kolejności `ODCINKI_TORU`. */
-export const NAZWY_ODCINKOW = Object.freeze(['PRZEDMIEŚCIE', 'STRUNA', 'PAS FABRYCZNY', 'STRUNA', 'AKWEDUKT', 'TUNEL', 'NAWA POD MIASTEM', 'RAMPA DO KANAŁU']);
+export const NAZWY_ODCINKOW = Object.freeze(['Przedmieście', 'Struna', 'Pas fabryczny', 'Struna', 'Akwedukt', 'Tunel', 'Nawa pod miastem', 'Rampa do kanału']);
 /** Od wyrzutni do końca łuku: nazwy miejsc, których `ODCINKI_TORU` nie rozdzielają [m od krawędzi miasta A]. */
-export const NAZWY_WYJAZDU = Object.freeze([[-300, 'WYRZUTNIA'], [5000, 'BRAMA']]);
+export const NAZWY_WYJAZDU = Object.freeze([[-300, 'Wyrzutnia'], [5000, 'Brama']]);
+/** Miejsca, które rdzeń nazywa po swojemu (`zbiorcze21.js`, `tunelA21.js`) → słowa dla gracza. Reszta zmienia tylko wielkość liter. */
+const NAZWY_RDZENIA = Object.freeze({ 'STACJA PORT': 'Stacja PORT', ZJAZD: 'Zjazd pod pokład', 'TUNEL BOCZNY': 'Tunel', 'KOMORA ROZRZĄDOWA': 'Wjazd na tor główny', 'MOST NA TOR GŁÓWNY': 'Most do portu' });
+const pamNazw = new Map();
+function nazwaDlaGracza(n) { let w = pamNazw.get(n); if (!w) pamNazw.set(n, w = NAZWY_RDZENIA[n] ?? n[0] + n.slice(1).toLocaleLowerCase('pl')); return w; }
 export function nazwaOdcinka(trasa, s) {
-  if (nrDrogi(s) > 2) { const q = trasa.odcinek(s); return q.nazwa(s - q.s0); }
+  if (nrDrogi(s) > 2) { const q = trasa.odcinek(s); return nazwaDlaGracza(q.nazwa(s - q.s0)); }
   if (naObwodzie(s)) return nazwaObwodu(trasa, s);
   if (naPowrocie(s)) return nazwaPowrotu(trasa, s);
   for (let i = 0; i < NAZWY_WYJAZDU.length; i++) if (s < trasa.sA + NAZWY_WYJAZDU[i][0]) return NAZWY_WYJAZDU[i][1];
@@ -94,15 +98,15 @@ export function nazwaOdcinka(trasa, s) {
 
 export const tekstPredkosci = (v) => (v >= 950 ? `${(v / 1000).toFixed(1).replace('.', ',')} km/s` : `${Math.round(v / 10) * 10} m/s`);
 
-/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*), `kierunek` — czy E zmieni jeszcze kierunek. */
+/**
+ * Napisy przejazdu z migawki toru (`fiz.torStan`), puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*), `kierunek` — czy E zmieni jeszcze cel.
+ * → wy { dokad, czas, gdzie, guziki: [[klawisz, co robi]…] } dla napisu na ekranie i to samo jednym wierszem w wy.stan i wy.klawisze (linia HUD, narzędzia).
+ */
 export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
-  if (!st?.trzyma) { wy.stan = wy.klawisze = ''; return wy; }
-  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', dokad = dokadJedzie(st), e = kierunek ? '     E  zmień kierunek' : '';
-  if (st.stan === 'jedzie' && st.uchwyt < 1) wy.stan = `${gdzie}  ·  UCHWYTY ZAMYKAJĄ SIĘ`;
-  else if (czeka) wy.stan = `${gdzie}  ·  ${dokad} ${zegar(st.zostalo)}`;
-  else if (st.stan === 'puszcza') wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  UCHWYTY OTWARTE`;
-  else wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  ${st.hamuje ? 'HAMOWANIE' : `${dokad} ${zegar(st.zostalo)}`}`;
-  wy.klawisze = czeka ? `W  ruszaj${e}     Alt  kamera wolna     F9  na start`
-    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? `W  jedź dalej${e}` : `S  hamuj${e}     Alt  kamera wolna     F9  na start`;
-  return wy;
+  if (!st?.trzyma) { wy.dokad = wy.czas = wy.gdzie = wy.stan = wy.klawisze = ''; wy.guziki = []; return wy; }
+  const miejsce = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', puszcza = st.stan === 'puszcza', cel = dokadJedzie(st), jedzie = !(st.stan === 'jedzie' && st.uchwyt < 1) && !puszcza && !st.hamuje;
+  wy.dokad = puszcza ? 'Jesteś na miejscu' : st.stan === 'jedzie' && st.uchwyt < 1 ? 'Uchwyty zamykają się' : st.hamuje ? 'Hamowanie' : cel[0].toUpperCase() + cel.slice(1); wy.czas = jedzie ? zegar(st.zostalo) : '';
+  wy.gdzie = `${miejsce}${czeka ? '' : `, ${tekstPredkosci(st.v)}`}${puszcza ? ', stery wracają do Ciebie' : !czeka && zasilanie === POWER_STARTUP ? ', okręt się włącza' : ''}`;
+  wy.guziki = puszcza || !czeka && zasilanie === POWER_STARTUP ? [] : [czeka ? ['W', 'ruszaj'] : st.hamuje ? ['W', 'jedź dalej'] : ['S', 'hamuj'], ...(kierunek ? [['E', 'zmień cel']] : []), ['Alt', 'wolna kamera']];
+  wy.stan = `${wy.gdzie}  ·  ${wy.dokad}${wy.czas && ` ${wy.czas}`}`; wy.klawisze = wy.guziki.map((g) => g.join('  ')).join('     '); return wy;
 }

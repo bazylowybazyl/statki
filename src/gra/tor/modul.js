@@ -20,15 +20,17 @@ import { przelaczTryb } from '../kamera.js';
 import { KAMERA_TORU, kadrStartuToru, stanKadru, utworzKadrToru, zerujKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
-import { CELE_Z_B, czemuNie, opisKolei, tekstDrogi } from './opisKolei.js';
+import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
+import { utworzNapisPrzejazdu } from './napisPrzejazdu.js';
+import { barwyOkretu, ustawBarwy } from './wyglad.js';
 import { pilnujStrefy, utworzStrefyToru } from './strefyToru.js';
 import { miejsceZnacznika, naEkranie, utworzZnacznik } from './znacznik.js';
 import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony, trasaToru, zblizenieDoku } from './stanToru.js';
 
 const DEG = Math.PI / 180, OPIS_MS = 100;
 /** Opis zestawu jest potrzebny przed rozkazem trasy: z niego wynika, jak nisko leży okręt. Same siatki wczytują się po starcie. */
-const opisZestawu = async () => (await fetch(new URL('../../../assets/terra-nova/tor21/tor21.json', import.meta.url))).json();
+const opisZestawu = async (siec) => { const o = await (await fetch(new URL('../../../assets/terra-nova/tor21/tor21.json', import.meta.url))).json(); return siec ? (await import('../../3d/tor21/zestaw21.js')).zSiecia21(o) : o; };
 /** Przęsło oka, od którego kanał i miasto B znowu się liczą: pięć przęseł przed nawą, przy ok. 20 km/s. */
 const PRZESLO_KANALU = 968;
 /** Pod miastem A [m na ringu]: miasta nie widać dopiero za oknami nawy rampy portu i jej otworem w dnie, a wraca przed portalem Bramy. */
@@ -37,16 +39,6 @@ const POD_MIASTEM_A = Object.freeze([52000, 12000]), ZA_PORTALEM = 7000;
 const ODMOWA_MS = 7000, PRZY_RINGU = 200000, SCHODZI = 9000;
 /** Cel „Stacja kolei” na liście celów podróży: ten sam id, który ma w planie TRAVEL TO do miejsc w ringu. */
 export const CEL_STACJI = 'ring:stacja';
-
-/** Napis przejazdu. Na platformie okręt nigdzie sam nie poleci, więc lista „CELE PODRÓŻY” znika i odsłania drogę (`body.na-torze`). */
-function napisy(doc) {
-  const el = doc.createElement('div');
-  el.id = 'tor-napis';
-  const o = '0 0 3px #000,0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000,0 0 10px #000a';
-  el.innerHTML = `<style>#tor-napis{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;white-space:pre;color:#eef4f7;text-shadow:${o};font:500 clamp(15px,1.75vh,26px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.04em}#tor-napis small{display:block;margin-top:5px;font-size:.72em;color:#b9d7de}#tor-napis:empty,body.bez-hud #tor-napis,body.na-torze #naped-panel{display:none}</style><span></span><small></small>`;
-  doc.body.appendChild(el);
-  return { el, stan: el.querySelector('span'), klawisze: el.querySelector('small') };
-}
 
 export const modulToru = {
   nazwa: 'tor',
@@ -63,14 +55,14 @@ export const modulToru = {
     this.M = { s: 0, bok: 0, z: 0, zwrot: 1, kat: 0 }; this.Z = { jest: false, s: 0, bok: 0, z: 0, nazwa: '', odl: 0, wolno: false }; this.zE = { x: 0, y: 0, kraw: false, kat: 0 }; this.zP = {}; this.zC = { x: 0, y: 0, kraw: false, kat: 0 }; this.tekstOdl = ''; this.celStacji = this.naped = null;
     const uklad = modulStoczni.uklad, orbita = uklad?.droga?.orbita, grupa = modulStoczni.obraz?.grupa;
     if (!torWlaczony(ctx.przelaczniki) || !orbita?.przerwa || !grupa) return;
-    const plyta = this.plyta = wybierzPlatforme(await opisZestawu(), kadlubOkretu(ctx.fiz.gracz?.d));
     this.rozjazdy = !!orbita.tunelA;      // rozjazdy i kolej w mieście A idą razem: `otworzPrzerwe`
+    const plyta = this.plyta = wybierzPlatforme(await opisZestawu(this.rozjazdy), kadlubOkretu(ctx.fiz.gracz?.d)); ustawBarwy(barwyOkretu(MODELE_SZKIELETU[ctx.fiz.gracz?.d?.klucz]));
     const T = this.trasa = trasaToru(orbita, PRZESLO_STARTU), S = uklad.srodekRingu, p = T.poza(T.sStart, 0, 0, {});
     this.srodek = S;
     this.miejsce = { x: S.x + p.x, y: S.y + p.y };
     this.rama = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
     this.widok = { przod: null, fov: 50, aspect: 1, wiersze: 1080 };
-    this.opis = { stan: '', klawisze: '' };
+    this.opis = {};
     this.kadr = uklad.kadrToru = utworzKadrToru(T, plyta);
     if (ctx.kam.ring) ctx.kam.ring.tor = this.kadr;
     this.strefy = utworzStrefyToru();
@@ -101,14 +93,18 @@ export const modulToru = {
     const gotowe = () => { this.gotowe = true; };
     this.uruchomPed(utworzPedObraz({ r: orbita.r, polowa: plyta.polowa ?? 925, szer: ctx.fiz.gracz?.d.obrys?.y1 ?? 300 }), SWIATLO_KADLUBA, WARIANT_INSTANCJI);
     ctx.Core3D.warmup.add({ name: 'tor szybkiego ruchu', objects: () => obraz.siatki, ortho: false, variant: WARIANT_INSTANCJI }).promise.then(gotowe, gotowe);
-    if (typeof document !== 'undefined') { this.napis = napisy(document); pilnujStrefy(this.strefy[0], this.napis.el); this.panel = utworzPanelKolei(document, (co, cel) => (co === 'cel' ? this.wybierzCel(cel) : this.stacja(co))); this.znacznik = utworzZnacznik(document, this.strefy[2]); if (T.siec) await this.celPodrozy(ctx); }
+    if (typeof document !== 'undefined') { this.napis = utworzNapisPrzejazdu(document); pilnujStrefy(this.strefy[0], this.napis.el); this.panel = utworzPanelKolei(document, (co, cel) => (co === 'cel' ? this.wybierzCel(cel) : this.stacja(co))); this.znacznik = utworzZnacznik(document, this.strefy[2]); if (T.siec) await this.celPodrozy(ctx); }
   },
-  /** „Stacja kolei” na liście celów podróży i jej punkt w świecie: miejsce wsiadania stacji PORT. TRAVEL TO do niej rdzeń na razie odmawia (`blokadaToru`). */
+  /**
+   * „Stacja kolei” na liście celów podróży i jej punkt w świecie: miejsce wsiadania stacji PORT. TRAVEL TO do niej rdzeń na razie odmawia (`blokadaToru`, poznaje ją po `punkt.ring`).
+   * AGENT, interfejs: wpis ma pole `ring: true` i niesie je też `naped.celeSwiata()`. Takiego celu nie podpisuje się w świecie ani przy krawędzi, dopóki gracz go nie wybrał, i nie łapie się go
+   * kursorem: kolej ma własny znacznik (`znacznik.js`). Na mapie i na liście celów zostaje jak każdy inny.
+   */
   async celPodrozy(ctx) {
     try {
       const { modulNapedu: N } = await import('../naped/modul.js'), q = this.trasa.siec.stacje[0], p = this.trasa.poza(q.s0 + q.dane.slot0, 0, 0, {}); if (!Array.isArray(N.cele) || N.cele.some((c) => c.id === CEL_STACJI)) return;
       const i = N.cele.findIndex((c) => c.id === 'start'), punkt = { x: p.x + this.srodek.x - ctx.u.X, y: p.y + this.srodek.y - ctx.u.Y, z: 0, kurs: p.kurs, ring: true };
-      N.cele.splice(i < 0 ? N.cele.length : i + 1, 0, { id: CEL_STACJI, nazwa: 'Stacja kolei', rodzaj: 'punkt', punkt }); if (N.wybor > i && i >= 0) N.wybor++; N._celeSw = null; this.naped = N; this.celStacji = punkt;
+      N.cele.splice(i < 0 ? N.cele.length : i + 1, 0, { id: CEL_STACJI, nazwa: 'Stacja kolei', rodzaj: 'punkt', ring: true, punkt }); if (N.wybor > i && i >= 0) N.wybor++; N._celeSw = null; this.naped = N; this.celStacji = punkt;
     } catch (e) { ctx.zglos?.(`tor: cel „Stacja kolei” — ${e?.message ?? e}`); }
   },
 
@@ -119,11 +115,12 @@ export const modulToru = {
     const st = this.ctx.fiz.torStan, k = st?.kolejka;
     if (k?.faza) { this.stacja('rezygnuj'); return true; }
     if (st?.trzyma) return false;
-    if (k?.blisko && (k.wStrefie || k.rodzaj !== 'poklad')) this.stacja('zamow'); else this.odmow();
+    if (!this.plyta.zaDuzy && k?.blisko && (k.wStrefie || k.rodzaj !== 'poklad')) this.stacja('zamow'); else this.odmow();
     return true;
   },
-  /** U tam, gdzie platforma nie podjedzie: powód i odległość do najbliższego miejsca zostają na chwilę w panelu, także daleko od szyn. */
+  /** U tam, gdzie platforma nie podjedzie: powód i odległość do najbliższego miejsca zostają na chwilę w panelu, także daleko od szyn. Okrętowi większemu od każdej platformy panel mówi to samo wszędzie. */
   odmow() {
+    if (this.plyta.zaDuzy) { this.odmowa = { opis: zdanie('', zaDuzyOkret(this.okret)), do: null }; this.napisT = -1e9; this.ctx.komunikatWalki?.('Okręt za duży na platformę', 'poza'); return; }
     const T = this.trasa, S = T.siec, m = this.okretNaRingu(), k = this.ctx.fiz.torStan?.kolejka, daleko = Math.max(Math.abs(m.bok), Math.abs(m.z)); let N = k?.wezwanie?.najblizej ?? null, powod = k?.wezwanie?.powod ?? '';
     if (!S) return;
     if (daleko > PRZY_RINGU) N = { nazwa: 'ring Terra Novy', odleglosc: NaN, prosto: daleko };
@@ -133,13 +130,13 @@ export const modulToru = {
     }
     // zaraz po oddaniu sterów rdzeń nie ma jeszcze kolejki: ostatnia platforma dopiero schodzi z szyny
     const zajeta = !k && /^Stacja przy/.test(N.nazwa) && Math.abs(N.odleglosc) < SCHODZI && daleko < 1500;
-    const tekst = N.prosto ? `Szybka kolej jeździ na ringu Terra Novy, ${tekstDrogi(N.prosto)} stąd` : zajeta ? `${N.nazwa} zwalnia tor. Za chwilę będzie można zamówić platformę.` : czemuNie(powod, N, m.zwrot);
-    this.odmowa = { opis: { stan: '', cele: [], wiersze: [], wskazowka: tekst, przyciski: [], kropki: null, zmiana: '' }, do: null }; this.napisT = -1e9; this.ctx.komunikatWalki?.(zajeta ? 'Stacja zwalnia tor' : 'Platforma tu nie podjedzie', 'poza');
+    const tekst = N.prosto ? `Szybka kolej jeździ na ringu Terra Novy, ${tekstDrogi(N.prosto)} stąd` : zajeta ? `${nazwaMiejsca(N.nazwa)} zwalnia tor. Za chwilę zamówisz platformę` : czemuNie(powod, N, m.zwrot);
+    this.odmowa = { opis: zdanie('', tekst), do: null }; this.napisT = -1e9; this.ctx.komunikatWalki?.(zajeta ? 'Stacja zwalnia tor' : 'Platforma tu nie podjedzie', 'poza');
   },
   /** Przycisk panelu albo klawisz U: odmowę rdzenia pokazuje napis przy celowniku. */
   stacja(co) {
     this.odmowa = null; if (co === 'zamow') this.wsiada = true;
-    return this.rozkaz(co, co === 'zamow' ? { ...this.klient, ...(this.trasa?.siec ? { cel: this.cel } : null) } : undefined).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`SZYBKA KOLEJ: ${String(w.powod).toUpperCase()}`, 'poza'); return w; });
+    return this.rozkaz(co, co === 'zamow' ? { ...this.klient, ...(this.trasa?.siec ? { cel: this.cel } : null) } : undefined).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`Szybka kolej: ${tekstOdmowy(w.powod)}`, 'poza'); return w; });
   },
 
   /** Okręt w osiach ringu → this.M { s, bok, z, kat [rad] — dziób od kierunku ku Bramie, dodatni w stronę kosmosu, zwrot — czy patrzy ku Bramie }. Z lustra, dla napisów. */
@@ -210,11 +207,12 @@ export const modulToru = {
     if (wl !== K.wl) { K.wl = wl; K.U.swiatlaOd.value = wl ? 4 : K.od; K.U.swiatlaProg.value = wl ? 8 : K.prog; }
   },
 
-  rozkaz(nazwa, dane) { return this.ctx.F.zdalna.rozkaz('tor', nazwa, dane); },
+  /** Rozkaz do rdzenia. Okrętu większego od każdej platformy kolej nie bierze ani ze stacji, ani z miejsca startu „Platforma”. */
+  rozkaz(nazwa, dane) { return this.plyta?.zaDuzy && (nazwa === 'zamow' || nazwa === 'start') ? Promise.resolve({ ok: false, powod: zaDuzyOkret(this.okret) }) : this.ctx.F.zdalna.rozkaz('tor', nazwa, dane); },
 
   /** Okręt na platformie w miejscu startu, kamera w kadrze toru od pierwszej klatki po przestawieniu. */
   naStart() {
-    const { ctx } = this, k = ctx.kam;
+    const { ctx } = this, k = ctx.kam; if (this.plyta.zaDuzy) { this.odmow(); return Promise.resolve({ ok: false, powod: zaDuzyOkret(this.okret) }); }
     przelaczTryb(k, 'zablokowana');
     k.powrotT = -1; zerujKadrToru(this.kadr);
     k.zoom = k.zoomCel = k.viewH / kadrStartuToru(this.plyta.dl);
@@ -223,7 +221,7 @@ export const modulToru = {
     this.miejsce.czeka = true;
     if (k.ring) { k.ring.podglad = false; k.ring.start = this.miejsce; }
     return this.rozkaz('start').then((w) => {
-      if (!w?.ok) { this.miejsce.czeka = false; ctx.komunikatWalki?.(`TOR: ${String(w?.powod ?? 'brak odpowiedzi').toUpperCase()}`, 'poza'); return w; }
+      if (!w?.ok) { this.miejsce.czeka = false; ctx.komunikatWalki?.(`Szybka kolej: ${tekstOdmowy(w?.powod ?? 'brak odpowiedzi')}`, 'poza'); return w; }
       // skok pozy: obraz bez interpolacji ze starego miejsca
       const o = ctx.okr3d.obrazGracza();
       if (o) { o.zapisz(); o.zapisz(); }
@@ -366,15 +364,13 @@ export const modulToru = {
     this.panel.ustaw(this.odmowa && !opis?.przyciski.length ? this.odmowa.opis : opis);
     document.body.classList.toggle('na-torze', !!st?.trzyma);
     // na stacji mówi panel, w drodze napis przejazdu
-    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas, this.rozjazd.zmienny()), N = this.napis;
-    if (N.stan.textContent !== w.stan) N.stan.textContent = w.stan;
-    if (N.klawisze.textContent !== w.klawisze) N.klawisze.textContent = w.klawisze;
+    this.napis.ustaw(opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas, this.rozjazd.zmienny() && !(this.rozjazd.stan.widac > 0)));      // przy tablicy rozjazdu o E mówi ona
   },
 
   /** Znacznik stacji w świecie: miejsce z migawki, rzut kamerą tej klatki, tekst odległości co 100 ms. */
   klatkaZnacznika(st, nowe) {
     if (!this.znacznik) return;
-    this.podpisCelu(); const T = this.trasa, k = st?.trzyma ? null : st?.kolejka, z = miejsceZnacznika(k, T.siec?.stacje[0]?.dane.znak ?? NaN, this.M, T.o.obwod, this.Z); if (!T.siec || !z.jest) { this.znacznik.pokaz(null); return; }
+    this.podpisCelu(); const T = this.trasa, k = st?.trzyma || this.plyta.zaDuzy ? null : st?.kolejka, z = miejsceZnacznika(k, T.siec?.stacje[0]?.dane.znak ?? NaN, this.M, T.o.obwod, this.Z); if (!T.siec || !z.jest) { this.znacznik.pokaz(null); return; }
     const p = T.poza(z.s, z.bok, 0, this.zP, true), S = this.srodek; naEkranie(this.ctx.kam.cam, S.x + p.x, S.y + p.y, z.z, this.zE);
     if (nowe || !this.tekstOdl) this.tekstOdl = tekstDrogi(z.odl);
     this.znacznik.pokaz(z, this.zE, this.tekstOdl);
@@ -399,11 +395,11 @@ export const modulToru = {
     const p = this.trasa.poza(N ? N.s : this.trasa.sStart, 0, 0, this.zP, true), w = this.zW ??= { x: 0, y: 0 }; w.x = this.srodek.x + p.x; w.y = this.srodek.y + p.y; return w;
   },
 
-  opisStacji(st) { return opisKolei(st?.kolejka, { okret: this.okret, platforma: this.plyta.id, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy[st?.kolejka?.stacja ?? 'A'] ?? this.czasJazdy.A, cele: this.celeJazdy(st), zwrot: this.M.zwrot }); },
+  opisStacji(st) { return opisKolei(st?.kolejka, { okret: this.okret, platforma: this.plyta.id, zaDuzy: this.plyta.zaDuzy, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy[st?.kolejka?.stacja ?? 'A'] ?? this.czasJazdy.A, cele: this.celeJazdy(st), zwrot: this.M.zwrot }); },
 
   liniaHud(ctx) {
     if (!this.trasa) return '';
-    const w = opisJazdy(ctx.fiz.torStan, this.trasa, { stan: '', klawisze: '' });
+    const w = opisJazdy(ctx.fiz.torStan, this.trasa, {});
     return w.stan && `TOR: ${w.stan}`;
   },
 

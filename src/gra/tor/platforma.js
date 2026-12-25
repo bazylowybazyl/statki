@@ -1,10 +1,13 @@
 // PLATFORMA GRACZA (czyste): która płaszczka zestawu wiezie okręt i jak na niej leży. Wybór bierze się z wymiarów kadłuba i z opisu
-// zestawu (`tor21.json`: statki wzorcowe leżące na swoich platformach), nie z nazw okrętów. Kadłub, który nie mieści się na żadnej
-// małej płaszczce, jedzie na platformie Atlasa z początkiem modelu na osi toru.
+// zestawu (statki wzorcowe leżące na swoich platformach), nie z nazw okrętów. Opis z koleją w mieście A (`zSiecia21`) ma też platformy Aquili i pancernika.
+// Kadłub, który nie mieści się na żadnej płaszczce, jedzie na platformie Atlasa z początkiem modelu na osi toru. Większego od okna w pokładzie (`NAJWIEKSZY`)
+// kolej nie wiezie wcale: `zaDuzy`, a klej odmawia zamówienia i mówi dlaczego.
 //
 // Małe płaszczki są z pasów bocznych, a te mają wierzch szyny 200 m wyżej niż pas główny: na osi platforma zjeżdża o tę różnicę
 // (`pod`), żeby płynęła nad cewkami tak samo nisko jak duża.
 const DUZA = 'atlas', LUZ = 1.08;      // zapas na obrys okrętu zaokrąglony w górę do komórki mapy (8 m)
+/** [m] Długość i połowa szerokości największego kadłuba na kolei: klapa windy gracza ma ok. 1940 × 1040 m, a platforma Aquili zostawia w niej po 25 m na końcach (umowa, punkt 8). */
+export const NAJWIEKSZY = Object.freeze({ dl: 1900, pol: 400 });
 
 /** Kadłub w osiach modelu z danych okrętu: { dl, pol, dno } — długość, połowa szerokości, najniższy punkt [m]. */
 export function kadlubOkretu(d) {
@@ -13,17 +16,18 @@ export function kadlubOkretu(d) {
 }
 
 /**
- * → { id, dl, pudlo, statek, polowa, pod, nad }: `pod` — wysokość platformy względem osi toru, `nad` — okrętu (ujemne: niżej) [m],
+ * → { id, dl, pudlo, statek, polowa, pod, nad, zaDuzy }: `pod` — wysokość platformy względem osi toru, `nad` — okrętu (ujemne: niżej) [m],
  * `pudlo` — platforma w swoich osiach, `statek` — { lo, hi } kadłuba leżącego na niej w tych samych osiach.
  */
 export function wybierzPlatforme(opis, kadlub = null) {
-  const plyta = (n) => opis.czesci['platforma-' + n], pudlo = (n) => plyta(n).poziomy[0].prostokat, duza = opis.statki[DUZA];
+  const plyta = (n) => opis.czesci['platforma-' + n], pudlo = (n) => plyta(n).poziomy[0].prostokat, duza = opis.statki[DUZA], zaDuzy = !!kadlub && (kadlub.dl > NAJWIEKSZY.dl || kadlub.pol > NAJWIEKSZY.pol);
   let naj = null;
-  if (kadlub) for (const n of Object.keys(opis.statki)) {
-    const w = opis.statki[n], dl = w.hi[0] - w.lo[0];
-    if (n === DUZA || !plyta(n) || kadlub.dl > dl * LUZ || kadlub.pol > Math.max(w.hi[1], -w.lo[1]) * LUZ) continue;
-    if (!naj || dl < naj.dl) naj = { n, w, dl };
+  if (kadlub && !zaDuzy) for (const n of Object.keys(opis.statki)) {
+    const w = opis.statki[n], dl = w.hi[0] - w.lo[0], pol = Math.max(w.hi[1], -w.lo[1]), miejsce = dl + 2 * pol;      // długi i wąski statek ma jechać na wąskiej płaszczce, nie na pancerniku podobnej długości
+    if (!plyta(n) || kadlub.dl > dl * LUZ || kadlub.pol > pol * LUZ) continue;
+    if (!naj || miejsce < naj.miejsce) naj = { n, w, miejsce };
   }
-  const n = naj?.n ?? DUZA, pod = naj ? pudlo(DUZA)[2] - pudlo(n)[2] : 0;
-  return { id: 'platforma-' + n, dl: kadlub?.dl ?? duza.hi[0] - duza.lo[0], pudlo: pudlo(n), statek: opis.statki[n], polowa: plyta(n).polowa, pod, nad: naj ? pod + naj.w.lo[2] - kadlub.dno : 0 };
+  // Atlas leży na swojej platformie początkiem modelu na osi, tak samo kadłub bez własnego siodła
+  const n = naj?.n ?? DUZA, siodlo = n !== DUZA, pod = siodlo ? pudlo(DUZA)[2] - pudlo(n)[2] : 0;
+  return { id: 'platforma-' + n, dl: kadlub && !zaDuzy ? kadlub.dl : duza.hi[0] - duza.lo[0], pudlo: pudlo(n), statek: opis.statki[n], polowa: plyta(n).polowa, pod, nad: siodlo ? pod + naj.w.lo[2] - kadlub.dno : 0, zaDuzy };
 }
