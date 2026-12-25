@@ -21,7 +21,7 @@ export function formy(T, D, t) {
     const { w, h } = SIATKA_SPLYWU, krok = Math.PI * R / h, miara = vec2(m.cosLat, 1).toVar();
     const q = m.uv.mul(vec2(w, h)).add(wygiecie.div(vec2(m.cosLat.mul(krok), krok))).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const wezel = k => { const l = D.losowe(vec3(k.x, k.y, 7.0)); return l.xy.sub(0.5).mul(0.62).add(0.5); };
-    const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar();
+    const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar(), blisko = float(1e3).toVar();
     const prog = smoothstep(200, 9000, piksel).mul(13).add(7).toVar();                  // drobne ścieki tylko z bliska
     sasiedzi((i, j) => {
       const k = c.add(vec2(i, j)).toVar(), dane = D.splyw(k.x, k.y).toVar(), ile = floor(dane.x.div(8)).toVar(), kier = dane.x.sub(ile.mul(8)).toVar();
@@ -42,9 +42,13 @@ export function formy(T, D, t) {
         If(d.lessThan(bok), () => { bok.assign(d); });
         pas.assign(max(pas, rownina));
         If(dno.greaterThan(koryto), () => { koryto.assign(dno); przeplyw.assign(ile); });
-        // Skarpa: grunt opada ku osi w wąskim pasie przy brzegu dna.
-        const skarpa = smoothstep(widac.mul(0.7), widac, d).mul(odw(smoothstep(widac.mul(1.1), widac.mul(1.9), d))).mul(sila);
-        brzeg.subAssign(doOsi.div(max(d, 1)).mul(skarpa.mul(min(pol.div(widac), 1))));
+        // Skarpa: grunt opada ku osi w wąskim pasie przy brzegu dna. Tylko od najbliższego odcinka: końce sąsiednich odcinków leżą w korycie
+        // i sumowane robiły na nim rząd kropek.
+        const u = d.div(widac).toVar();
+        If(u.lessThan(blisko), () => {
+          blisko.assign(u);
+          brzeg.assign(doOsi.div(max(d, 1)).negate().mul(smoothstep(0.7, 1, u).mul(odw(smoothstep(1.1, 1.9, u))).mul(sila).mul(min(pol.div(widac), 1))));
+        });
       });
     });
     return { koryto, pas, przeplyw, brzeg, bok, panew: panew.sub(64).mul(2).toVar() };
