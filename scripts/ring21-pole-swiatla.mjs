@@ -5,6 +5,8 @@
 //   node scripts/ring21-pole-swiatla.mjs                 pełny wypiek → assets/terra-nova/pole-swiatla-21.bin (kilka minut)
 //   node scripts/ring21-pole-swiatla.mjs --bloki 6 --promieni 128 --out .tmp/pole.bin      próba wybranych bloków
 //   --watkow N (domyślnie liczba rdzeni − 4)
+//   --surowe plik.raw       zapisuje też wyniki przed zszyciem i pakowaniem (77 MB)
+//   --zSurowych plik.raw    sam zapis z takiego pliku, bez promieni: po zmianie zszycia, wypełniania brył albo zapisu punktu
 //
 // Powtórz po każdej zmianie `orbita-21.glb`, `porty-c.glb`, układu przęseł albo tabeli `emisja` niżej. Test `poleSwiatla21` porównuje
 // sumy kontrolne modeli z nagłówkiem pliku i pada, gdy wypiek jest starszy od modeli.
@@ -177,7 +179,7 @@ function lampyPodejscia(out, rodzaj, x, y, z) {
 
 // ─── wątek: punkty bloku ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const DAL = 40000;
-function policzPunkty(D, wynik, od, po, promieni, ziarno) {
+export function policzPunkty(D, wynik, od, po, promieni, ziarno) {
   const { traf, wy } = strzelec(D), { P, E, A, M, G } = D, lamp = [0, 0, 0];
   let z = ziarno | 0;
   const los = () => { z = Math.imul(z ^ (z >>> 15), 1 | z); z = z + Math.imul(z ^ (z >>> 7), 61 | z) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; };
@@ -275,7 +277,7 @@ export function emisja(rodzaj, k, out) {
   out[3] = Math.min(.85, k[0] * alb); out[4] = Math.min(.85, k[1] * alb); out[5] = Math.min(.85, k[2] * alb);
 }
 
-async function wczytajRing() {
+export async function wczytajRing() {
   const korzen = new URL('../', import.meta.url), plik = (n) => readFileSync(new URL('assets/' + n + '.glb', korzen)), bufor = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   const T = await import('three/webgpu'), { uniform } = await import('three/tsl');
   const [{ wczytajPrzesla21 }, { wczytajPortyC, siatkiPortowC }, { BARWY_STOCZNI, STRIDE_STOCZNI, daneInstancji }, { ukladStoczni }, { punktOrbity21 }, { zbudujDuzyUklad }, { wejscieStoczni }] = await Promise.all([
@@ -290,7 +292,7 @@ async function wczytajRing() {
 }
 const MIASTO = /^(Domy|Bry|Ulice|Latar|Drzew|Traw|Wieza|Arkadia|Pierzeja|Skwer|Pawilon|Ogrod|Peron|Konsola|Kolej|Przystanek|Bulwar|Loggia|Korona)/;
 
-function trojkatyWokol(R, s0) {
+export function trojkatyWokol(R, s0) {
   const { o, c, uk, P, siatkiP, klocki, stride, punktOrbity21 } = R, W = 9000;
   uk.droga.pula.luk = s0;
   const p0 = punktOrbity21(c, o, s0), kat = o.kat - s0 / o.r, ca = Math.cos(kat), sa = Math.sin(kat);
@@ -348,13 +350,14 @@ function trojkatyWokol(R, s0) {
 }
 
 // ─── całość ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-async function wypiek({ out, promieni, watkow, tylko, surowe }) {
+async function wypiek({ out, promieni, watkow, tylko, surowe, zSurowych }) {
   const t0 = performance.now(), R = await wczytajRing(), W1 = TASMA + 1, wszystkie = new Float32Array(new SharedArrayBuffer(4 * W1 * PUNKTOW21 * BLOKOW21)), wzorce = wzorceBlokow21(R.o);
   if (wzorce.length !== BLOKOW21) throw new Error(`Bloków ${wzorce.length}, a siatka ma ${BLOKOW21}`);
   const przesla = new Int32Array(BLOKOW21).fill(1e6); for (const [b, k] of wzorce) przesla[b] = k;
   console.log(`wczytane w ${((performance.now() - t0) / 1000).toFixed(1)} s, bloków ${tylko?.length ?? BLOKOW21}, punktów ${PUNKTOW21} na blok, promieni ${promieni}, wątków ${watkow}`);
-  const watki = Array.from({ length: watkow }, () => new Worker(fileURLToPath(import.meta.url)));
-  for (const [blok, k] of wzorce) {
+  if (zSurowych) wszystkie.set(new Float32Array(readFileSync(zSurowych).buffer.slice(0)));
+  const watki = Array.from({ length: zSurowych ? 0 : watkow }, () => new Worker(fileURLToPath(import.meta.url)));
+  for (const [blok, k] of zSurowych ? [] : wzorce) {
     if (tylko && !tylko.includes(blok)) continue;
     const t = performance.now(), S = trojkatyWokol(R, (k + .5) * R.o.krok), wynik = wszystkie.subarray(blok * W1 * PUNKTOW21, (blok + 1) * W1 * PUNKTOW21);
     let nast = 0; const porcja = 96, t1 = performance.now();
@@ -415,5 +418,5 @@ function zszyj(D, przesla) {
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
   await wypiek({ out: arg('out', fileURLToPath(new URL('../assets/terra-nova/pole-swiatla-21.bin', import.meta.url))), promieni: Number(arg('promieni', 640)),
-    watkow: Number(arg('watkow', Math.max(1, cpus().length - 4))), tylko: arg('bloki', null)?.split(',').map(Number) ?? null, surowe: arg('surowe', null) });
+    watkow: Number(arg('watkow', Math.max(1, cpus().length - 4))), tylko: arg('bloki', null)?.split(',').map(Number) ?? null, surowe: arg('surowe', null), zSurowych: arg('zSurowych', null) });
 }

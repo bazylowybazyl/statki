@@ -1,0 +1,112 @@
+// POLE ŚWIATŁA RINGU 21 (lampy, neony i okna ringu na kadłubach): plik wypieku, bloki przęseł, odczyt na karcie i na procesorze.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three/webgpu';
+import { Fn, cameraWorldMatrix, normalViewGeometry, vec3, vec4 } from 'three/tsl';
+import { DLUGI } from './helpers/dlugie.mjs';
+import { scenaKadluba } from './helpers/pikselKadluba.mjs';
+import { pozycjaWzglOka, cienCialUniforms } from '../src/3d/slonce/cienCial.js';
+import { POLE_RINGU, poleRingu, ustawPlanPola, ustawPoleRingu, wczytajPoleRingu } from '../src/3d/ringStocznia/poleSwiatla21.js';
+import { ZRODLA } from '../src/3d/swiatloZrodel.js';
+import { BLOKOW21, POLE21, PUNKTOW21, blokPola21, metryY, metryZ, natezeniePola21, nieboPola21, numerY, numerZ, probkaPola21, sprawdzPole21, sumaModelu21, wzorceBlokow21 } from '../src/game/ringStocznia/poleSwiatla21.js';
+import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
+import { poleBramy21 } from '../src/game/ringStocznia/bramy21.js';
+import { PLAN_TN, rozwiniecie21 } from '../src/game/ringStocznia/dzielnice21.js';
+import { sektorWPrzerwie21 } from '../src/game/tor21/przerwa21.js';
+import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
+
+const PLIK = 'assets/terra-nova/pole-swiatla-21.bin', bajty = new Uint8Array(gunzipSync(readFileSync(PLIK)));
+const uk = ukladStoczni(wejscieStoczni(zbudujDuzyUklad(0), [], 'C')), o = uk.droga.orbita, { dane, modele } = sprawdzPole21(bajty), p = new Float64Array(16);
+const pole = (przeslo, bok, z) => { probkaPola21(dane, o, przeslo, bok, z, p); return p; }, lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+test('plik wypieku pasuje do modeli ringu i do układu siatki', () => {
+  assert.deepEqual([...modele], ['terra-nova/orbita-21.glb', 'porty-c.glb'].map((n) => sumaModelu21(readFileSync('assets/' + n))), 'model ringu jest nowszy niż wypiek: node scripts/ring21-pole-swiatla.mjs');
+  assert.ok(statSync(PLIK).size < 10e6);
+  assert.throws(() => sprawdzPole21(bajty.subarray(0, 1000)));
+  for (let i = 0; i < POLE21.NY; i++) assert.ok(Math.abs(numerY(metryY(i)) - i) < 1e-9);
+  for (let i = 0; i < POLE21.NZ; i++) assert.ok(Math.abs(numerZ(metryZ(i)) - i) < 1e-9);
+});
+
+test('każde przęsło obwodu ma blok, porty i bramy własne, odkryty tor żadnego', () => {
+  const uzyte = new Set();
+  for (let k = 0; k < o.liczba; k++) {
+    const b = blokPola21(o, k); assert.equal(b, blokPola21(o, k - o.liczba), 'numer nie zależy od okrążenia');
+    if (b < 0) { assert.ok(sektorWPrzerwie21(o, k > o.liczba / 2 ? k - o.liczba : k)); continue; }
+    assert.ok(b < BLOKOW21); uzyte.add(b);
+    if (poleBramy21(o, k) > 0 && b < 8) assert.equal(b, 6);
+  }
+  assert.equal(uzyte.size, BLOKOW21); assert.equal(wzorceBlokow21(o).length, BLOKOW21);
+});
+
+test('lampy bramy świecą z dwóch stron dwiema barwami, dach zasłania niebo, nad ringiem i w kosmosie jest ciemno', () => {
+  const k = -10 + 0.5, wBramie = natezeniePola21(pole(k, 6000, 0), 0, 0, 1);
+  assert.ok(lum(wBramie) > 0.08 && lum(wBramie) < 0.5, `góra kadłuba pod dachem bramy ${wBramie}`);
+  assert.ok(nieboPola21(p, 0, 0, 1) < 0.5 && nieboPola21(p, 0, 0, -1) < 0.05, 'niebo widać tylko przez patio');
+  const cyjan = natezeniePola21(pole(k - 0.63, 6000, -300), 0, 0, -1, [0, 0, 0]), bursztyn = natezeniePola21(pole(k + 0.63, 6000, -300), 0, 0, -1, [0, 0, 0]);
+  assert.ok(cyjan[2] > 1.2 * cyjan[0] && bursztyn[0] > 2.5 * bursztyn[2], `${cyjan} / ${bursztyn}`);
+  const nad = natezeniePola21(pole(k, 6000, 4500), 0, 0, 1);
+  assert.ok(lum(nad) < 0.002, 'lampy nie świecą w niebo'); assert.ok(nieboPola21(p, 0, 0, 1) > 0.98);
+  assert.equal(probkaPola21(dane, o, k, 40000, 0, p), false, 'w kosmosie pola nie ma');
+});
+
+test('na granicach przęseł nie ma szwu: okręt lecący kanałem i przez port nie widzi skoku światła', () => {
+  const L = new Float64Array(3); let najw = 0;
+  for (let k = -22; k < 48; k++) {
+    if (blokPola21(o, k) < 0 || blokPola21(o, k - 1) < 0) continue;
+    for (const [bok, z] of [[0, 0], [800, -300], [4000, 0], [9000, 400]]) for (const n of [[0, 0, 1], [0, 1, 0], [1, 0, 0]]) {
+      const a = natezeniePola21(pole(k - 1e-6, bok, z), ...n, [0, 0, 0]), b = natezeniePola21(pole(k + 1e-6, bok, z), ...n, L);
+      najw = Math.max(najw, Math.abs(lum(a) - lum(b)));
+    }
+  }
+  assert.ok(najw < 0.02, `skok ${najw}`);
+});
+
+test('karta czyta to samo co procesor: natężenie, odbicie i niebo w bramie, kanale i nad portem; „dawne” gasi pole', async (t) => {
+  const S = await scenaKadluba(), u = rozwiniecie21(o);
+  await wczytajPoleRingu(bajty, { zostaw: true }); ustawPlanPola(null); ZRODLA.nowe.value = 1;
+  t.after(() => { ustawPoleRingu(); ZRODLA.nowe.value = 1; });
+  const N = () => cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz, material = (graf) => { const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(graf)(); return S.material(m); };
+  const nat = material(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(N()), 1)), jas = material(() => vec4(poleRingu(pozycjaWzglOka()).jasnosc(N()), 1)), nieb = material(() => { const q = poleRingu(pozycjaWzglOka()); return vec4(vec3(q.niebo(N()), q.nieboKu(N()), q.jest), 1); });
+  const moc = POLE_RINGU.mocOpraw.value;
+  let bladMax = 0;
+  for (const [przeslo, bok, z] of [[-9.5, 6000, 0], [-9.1, 3000, 700], [3.2, 0, -300], [3.7, 6060, 500], [70.4, 400, 0], [1.99, 5000, 0]]) for (const [dx, dy, dz] of [[0, 0, -900], [350, -500, -1500]]) {
+    // oko stoi tak, że punkt siatki leży w kadrze; osie sceny: na zewnątrz (cos a, sin a), wzdłuż ringu (sin a, −cos a)
+    const luk = przeslo * o.krok, a = o.kat - luk / o.r, r = o.r + bok, x = r * Math.cos(a), y = r * Math.sin(a), n = [0.3, -0.5, 0.81];
+    ustawPoleRingu(x - dx, y - dy, z - dz, o, u);
+    const wzdluz = n[0] * Math.sin(a) - n[1] * Math.cos(a), nazew = n[0] * Math.cos(a) + n[1] * Math.sin(a), l = Math.hypot(...n), w = [wzdluz / l, nazew / l, n[2] / l];
+    pole(przeslo, bok, z);
+    const cpu = natezeniePola21(p, ...w), gpu = nat([dx, dy, dz], n), odb = [0, 1, 2].map((k) => Math.max(0, p[k] + 3 * (p[3 + k] * w[0] + p[6 + k] * w[1] + p[9 + k] * w[2]))), gpuOdb = jas([dx, dy, dz], n), [q, , jest] = nieb([dx, dy, dz], n);
+    for (let k = 0; k < 3; k++) bladMax = Math.max(bladMax, Math.abs(gpu[k] - moc * cpu[k]), Math.abs(gpuOdb[k] - moc * odb[k]));
+    assert.ok(Math.abs(q - nieboPola21(p, ...w)) < 0.01, `niebo ${q} / ${nieboPola21(p, ...w)}`); assert.ok(jest > 0.99);
+  }
+  assert.ok(bladMax < 0.006, `największa różnica ${bladMax}`);
+  ZRODLA.nowe.value = 0; assert.deepEqual(nat([0, 0, -900], [0, 0, 1]), [0, 0, 0]); ZRODLA.nowe.value = 1;
+  ustawPoleRingu(); assert.deepEqual(nieb([0, 0, -900], [0, 0, 1]), [1, 1, 0], 'ring schowany: pełne niebo, zero lamp');
+});
+
+test('miasto świeci na spód okrętu z planu ulic, a za skrajem pola przejmuje je bez dziury', async (t) => {
+  const S = await scenaKadluba(), u = rozwiniecie21(o), plan = new THREE.DataTexture(new Uint8Array(4 * 16).fill(128), 4, 4, THREE.RGBAFormat, THREE.UnsignedByteType);
+  plan.needsUpdate = true; ustawPlanPola(plan); ZRODLA.nowe.value = 1; cienCialUniforms.barwaSlonca.value.set(2, 1.8, 1.5);
+  t.after(() => { ustawPlanPola(null); ustawPoleRingu(); cienCialUniforms.barwaSlonca.value.set(0, 0, 0); });
+  const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz), 1))(); const f = S.material(m);
+  const nad = (bok, h, n) => { const a = o.kat - 70.5 * o.krok / o.r, r = o.r + bok; ustawPoleRingu(r * Math.cos(a), r * Math.sin(a), PLAN_TN.poziom + h + 100, o, u); return f([0, 0, -100], n); };
+  const spod = nad(-9000, 1500, [0, 0, -1]), wierzch = nad(-9000, 1500, [0, 0, 1]);
+  assert.ok(lum(spod) > 0.1 && lum(wierzch) < 1e-6 && spod[0] > 2 * spod[2], `${spod} / ${wierzch}`);
+  assert.ok(lum(nad(-9000, 15900, [0, 0, -1])) < 0.02, 'z orbity miasto kadłuba nie oświetla');
+  let pop = null; for (let bok = -1000; bok > -6000; bok -= 100) { const v = lum(nad(bok, 1200, [0, 0, -1])); if (pop !== null) assert.ok(Math.abs(v - pop) < 0.05, `skok przy ${bok}`); pop = v; }
+});
+
+test('wypiek powtarza się: punkty bramy policzone od nowa promieniami', DLUGI, async () => {
+  const { policzPunkty, trojkatyWokol, wczytajRing } = await import('../scripts/ring21-pole-swiatla.mjs'), fetch0 = globalThis.fetch, R = await wczytajRing(); globalThis.fetch = fetch0;
+  const [, k] = wzorceBlokow21(R.o).find(([b]) => b === 6), S = trojkatyWokol(R, (k + 0.5) * R.o.krok).scena, wynik = new Float32Array(17 * PUNKTOW21), { NX, NY } = POLE21;
+  let blad = 0, ile = 0;
+  for (const [bok, z] of [[6000, 0], [3000, 200], [9000, -200], [0, 0]]) {
+    const i = (Math.round(numerZ(z)) * NY + Math.round(numerY(bok))) * NX + 3; policzPunkty(S, wynik, i, i + 1, 1200, 77);
+    const q = wynik.subarray(17 * i, 17 * i + 16), s = pole(k + 0.5, metryY(Math.round(numerY(bok))), metryZ(Math.round(numerZ(z)))), a = lum(natezeniePola21(q, 0, 0, 1)), b = lum(natezeniePola21(s, 0, 0, 1));
+    blad += Math.abs(a - b) / Math.max(a, 0.02); ile++;
+  }
+  assert.ok(blad / ile < 0.15, `średni błąd ${blad / ile}`);
+});

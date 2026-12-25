@@ -15,6 +15,8 @@ import { Core3D as CoreRef } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
 import { setCargoSun } from '../cargo/cargoLight.tsl.js';
+import { trybCieniCial3D } from '../sunShadowMask.js';
+import { swiatloProste } from '../okretySzkielet/swiatloKadluba.js';
 import { BOMB_GEOMETRY_INDEX, MISSILE_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FighterBatch, buildFighterGeometryData, buildFighterMaterial, fighterGeometryRegistered } from './fighters.tsl.js';
 
 export const FIGHTER_3D_TUNE = {
@@ -64,7 +66,8 @@ export function createFighters3D(Core3D) {
 
   function ensure() {
     if (ready || !Core3D.scene) return ready;
-    material = buildFighterMaterial();
+    // nowa gra (cień ciał 3D włącza `start.js` przed modułami): maszyna świeci tylko tym, co na nią pada, jak kadłuby
+    material = buildFighterMaterial(trybCieniCial3D().tryb3D ? { swiatlo: (N) => swiatloProste(N, Core3D.fx?.grid ?? null) } : {});
     for (let k = 0; k < KINDS; k++) {
       const kind = FIGHTER_GEOMETRY_KINDS[KIND_GEOMETRY[k]];
       if (KIND_FALLBACK[k] >= 0 && !fighterGeometryRegistered(kind) && !models.has(kind)) continue;

@@ -68,15 +68,16 @@ export const PUNKTOW21 = POLE21.NX * POLE21.NY * POLE21.NZ;
 /** Długość danych bez nagłówka: cztery objętości RGBA8. */
 export const BAJTOW21 = 4 * 4 * PUNKTOW21 * BLOKOW21;
 
-/** Zapis punktu: `p` = [c rgb, mx rgb, my rgb, mz rgb, v, wx, wy, wz] → cztery piksele pod numerem `i` każdej objętości. */
+/** Zapis punktu: `p` = [c rgb, mx rgb, my rgb, mz rgb, v, wx, wy, wz] → cztery piksele pod numerem `i` każdej objętości.
+ *  Kierunki idą co cztery stopnie zapisu: błąd natężenia do 3%, a plik jest o jedną trzecią mniejszy, bo szum promieni się nie pakuje. */
 export function zapiszPunkt21(dane, i, p) {
-  const n = PUNKTOW21 * BLOKOW21, b = (x) => Math.round(255 * Math.min(1, Math.max(0, x)));
+  const n = PUNKTOW21 * BLOKOW21, b = (x) => Math.round(255 * Math.min(1, Math.max(0, x))), k4 = (x) => Math.min(255, 4 * Math.round(b(x) / 4));
   for (let k = 0; k < 3; k++) dane[4 * i + k] = b(Math.sqrt(Math.max(0, p[k]) / POLE21.ZAKRES));
   dane[4 * i + 3] = b(p[12]);
   for (let a = 0; a < 3; a++) {
     const o = 4 * (n * (a + 1) + i);
-    for (let k = 0; k < 3; k++) dane[o + k] = b(.5 + .5 * (p[k] > 1e-6 ? p[3 + 3 * a + k] / p[k] : 0));
-    dane[o + 3] = b(.5 + 2 * p[13 + a]);
+    for (let k = 0; k < 3; k++) dane[o + k] = k4(.5 + .5 * (p[k] > 1e-6 ? p[3 + 3 * a + k] / p[k] : 0));
+    dane[o + 3] = k4(.5 + 2 * p[13 + a]);
   }
 }
 

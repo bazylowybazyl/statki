@@ -25,7 +25,7 @@ export function probnik3D(t, G) {
   } };
 }
 
-export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc = 1.45, siatka = true, tekstury = null } = {}) {
+export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc = 1.45, tekstury = null } = {}) {
   const A = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }), grid = new LightGrid();
   renderer.lighting = new GridLighting(grid);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;

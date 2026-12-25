@@ -5,7 +5,7 @@
 // Moduł to klej: dane ciał z mapy układu (atmosfera → barwa zachodu i grubość powietrza, albedo poświaty) i przełączniki.
 // PRZEŁĄCZNIKI W GRZE (panel F2, na żywo): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd),
 // „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek), „Światło tylko ze źródeł” (nowe / dawne — ring i okręty, `ZRODLA.nowe`).
-// Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy }), widocznosc(x, y, z) (scena),
+// Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy, pole }), widocznosc(x, y, z) (scena),
 // widocznoscFizyki(x, y, z) (układ fizyki).
 // ============================================================
 import { CIEN_CIAL, STAN_CIENIA, barwaZachodu, luminancjaCpu, ustawCienCial, ustawDaneCial, widocznoscSloncaCpu } from '../../3d/slonce/cienCial.js';
@@ -15,6 +15,7 @@ import { PLYTY_WYGLAD } from '../../3d/okretySzkielet/partia.js';
 import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
 import { ustawSwiatloZrodel, ZRODLA } from '../../3d/swiatloZrodel.js';
+import { POLE_RINGU, stanPola } from '../../3d/ringStocznia/poleSwiatla21.js';
 import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, PRZELACZNIK_ZRODEL, SWIATLO_DOMYSLNE } from './przelaczniki.js';
 import { zasiegiCienia } from './zasiegCienia.js';
 import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
@@ -63,7 +64,7 @@ export const modulSwiatla = {
     const _v = [1, 1, 1];
     const widocznosc = (x, y, z) => { const v = widocznoscSloncaCpu(x, y, z, STAN_CIENIA, _v); return { rgb: [v[0], v[1], v[2]], lum: luminancjaCpu(v) }; };
     return {
-      stan: () => ({ zrodla: ZRODLA.nowe.value === 1 ? 'nowe' : 'dawne', cien: m.cien, kadlub: m.kadlub, kierunek: m.kierunek, elewacja: SWIATLO_SLONCA.elewacja, aktywny: STAN_CIENIA.aktywny, n: STAN_CIENIA.n,
+      stan: () => ({ zrodla: ZRODLA.nowe.value === 1 ? 'nowe' : 'dawne', pole: { jest: stanPola.jest, plan: stanPola.plan, czynne: POLE_RINGU.miejsce.value.w > 0 }, cien: m.cien, kadlub: m.kadlub, kierunek: m.kierunek, elewacja: SWIATLO_SLONCA.elewacja, aktywny: STAN_CIENIA.aktywny, n: STAN_CIENIA.n,
         ciala: STAN_CIENIA.ciala.slice(0, STAN_CIENIA.n).map((c) => ({ id: c.id, R: c.R, atm: c.atm, tint: c.tint.slice() })),
         slonce: { ...STAN_CIENIA.slonce }, przelaczniki: !!m.rejestr }),
       ustaw(o = {}) {
@@ -74,6 +75,8 @@ export const modulSwiatla = {
         // płyty (faza krawędzi, zróżnicowanie) i światła własne — narzędzia A/B
         if (o.plyty) for (const [k, v] of Object.entries(o.plyty)) if (PLYTY_WYGLAD[k] && Number.isFinite(Number(v))) PLYTY_WYGLAD[k].value = Number(v);
         if (o.swiatlaWlasne) Object.assign(SWIATLA_WLASNE, o.swiatlaWlasne);
+        // światło ringu na okrętach: moc lamp, miasta i Słońca odbitego od brył
+        if (o.pole) for (const k of ['mocOpraw', 'mocMiasta', 'odbite']) if (Number.isFinite(Number(o.pole[k]))) POLE_RINGU[k].value = Number(o.pole[k]);
         return { cien: m.cien, kadlub: m.kadlub, nastawy };
       },
       widocznosc,
