@@ -12,6 +12,7 @@ import { widocznoscSloncaCpu, luminancjaCpu } from '../src/3d/slonce/cienCial.js
 import { ATLAS, ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { planPromow21, kilometrPromu21 } from '../src/game/ringStocznia/ruchPromow21.js';
 import { SZLAKI_BRAM_21, STANOWISKA_G, najblizszaBrama21, lukBramy21, sektorBramy21 } from '../src/game/ringStocznia/bramy21.js';
+import { CO_LEWA } from '../src/game/ringStocznia/lewa21.js';
 import { punktOrbity21, zakladOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { KRES } from '../src/game/planeta21/uklad.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
@@ -267,7 +268,7 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   }
   const { montaz } = a.droga;
   // Wyposażenie krawędzi i wnęk stoi na adresie swojego żebra (`wyposaz` w przesla21.js), reszta przęseł ma adresy tylko dla siebie.
-  const wyposazenie = m => /:(Nabrzeze|Taras|Wneka)-/.test(m.name);
+  const wyposazenie = m => /:(Taras|Wneka)-/.test(m.name);
   const lista = m => [...m.userData.adresyTN.subarray(0,m.geometry.instanceCount)];
   const adresy = () => przesla.filter(m=>!wyposazenie(m)).flatMap(lista);
   // Najcięższy sektor wypadł daleko od ręcznie zbudowanych stoczni.
@@ -281,9 +282,9 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
     const luk=sektor*o.krok, p=punktOrbity21(a.srodekRingu,o,luk);
     a.droga.pula.luk=luk;
     P.pozycja(p.x,p.y,0,0,false);
-    // Budżet z zasięgiem 177 sektorów (ZASIEG_PRZESEL): do ~410 tys. trójkątów to uproszczone przęsła dalekie. Budowle techniczne
-    // na krawędziach kanału, we wnękach i przy turbinach dokładają do ok. 100 tys. (najcięższy sektor 887 tys.).
-    assert.ok(stan.trojkaty < 890000 && stan.instancje < 3000, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
+    // Budżet z zasięgiem 177 sektorów (ZASIEG_PRZESEL): głównie uproszczone przęsła dalekie. Pokład, keje i parkingi lewej strony mają
+    // osobny budżet (`lewa21Obraz`).
+    assert.ok(stan.trojkaty < 760000 && stan.instancje < 2400, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
     assert.ok(stan.bramy>=2);
     assert.equal(ile(wrota),stan.bramy);
     assert.equal(ile(wnetrze),stan.bramy);
@@ -293,17 +294,17 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   for (const sektor of [-10004,-44,-1,0,3,14,26,38,8001,10004,20009]) {
     ustaw(sektor*o.krok,1);
     // Budynki i ruch przy ulicach mają osobne bufory i budżet.
-    assert.ok(stan.trojkaty < 890000 && stan.bramy===ile(wrota));
+    assert.ok(stan.trojkaty < 760000 && stan.bramy===ile(wrota));
     // Domy mają model z teksturą do progu z wielkości na ekranie (`lodDomow21.js`), nie do stałych 1,4–7,6 km.
     assert.ok(stan.miasto.trojkaty > 190000 && stan.miasto.trojkaty < 640000, 'miasto '+stan.miasto.trojkaty);
     assert.equal(stan.miasto.lodBrak,0);
-    assert.ok(stan.instancje < 3000);
+    assert.ok(stan.instancje < 2400);
     const stale = adresy(), dodatki = przesla.filter(wyposazenie);
     assert.equal(new Set(stale).size,stale.length);
     assert.equal(stale.length+dodatki.reduce((n,m)=>n+m.geometry.instanceCount,0),stan.instancje);
     // Każde wyposażenie ma pod sobą żebro, a na jednym żebrze stoi najwyżej jedna krawędź i jedna wnęka.
     const jest = new Set(stale);
-    for (const rodzaj of [/:(Nabrzeze|Taras)-/,/:Wneka-/]) {
+    for (const rodzaj of [/:Taras-/,/:Wneka-/]) {
       const a = dodatki.filter(m=>rodzaj.test(m.name)).flatMap(lista);
       assert.ok(a.length>0 || Math.abs(sektor)>9000);
       assert.equal(new Set(a).size,a.length);
@@ -403,25 +404,25 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   ustaw(lukBramy21(o,0)+o.obwod,3);
   assert.equal(stan.bramy,otwarty);
   assert.equal(stan.odprawa,4);
-  // Przy G0001 w miejscu trzech baterii stoją galerie lotnicze. Dalej
-  // od terminala obie wersje rozdzielni mają ten sam adres po obiegu.
-  const baterie=grupaLod('Zasilanie');
-  const zasilanie=i=>montaz.adres(i,montaz.pola.zasilanie);
-  const widac=(lod,id)=>baterie.some(b=>b.name.endsWith('-LOD')===lod &&
+  // Dok stoi tam, gdzie każe układ lewej strony, i nigdzie indziej. Pełny i daleki model mają ten sam adres po obiegu.
+  const doki=grupaLod('Pochylnia'), zaklad=i=>montaz.adres(i,montaz.pola.zaklad), w={};
+  const widac=(lod,id)=>doki.some(b=>b.name.endsWith('-LOD')===lod &&
     b.userData.adresyTN.subarray(0,b.geometry.instanceCount).includes(id));
-  const bramaG=sektorBramy21(o,0);
-  for(const i of [bramaG-1,bramaG,bramaG+1])assert.ok(!adresy().includes(zasilanie(i)));
-  const idZ=zasilanie(bramaG+2);
+  const bramaG=sektorBramy21(o,200);
+  ustaw(bramaG*o.krok,3);
+  for(let i=bramaG-12;i<=bramaG+12;i++)
+    assert.equal(widac(false,zaklad(i)) || widac(true,zaklad(i)),P.lewa.uklad.przeslo(i,w).co===CO_LEWA.dok,'przęsło '+i);
+  const idZ=zaklad(bramaG-2);
   assert.ok(widac(false,idZ));
-  ustaw((bramaG+18)*o.krok,3);
+  ustaw((bramaG+8)*o.krok,3);
   assert.ok(widac(true,idZ) && !widac(false,idZ));
   montaz.ustaw(idZ,false);
-  ustaw((bramaG+18)*o.krok+o.obwod,3);
+  ustaw((bramaG+8)*o.krok+o.obwod,3);
   assert.ok(!adresy().includes(idZ));
-  ustaw(lukBramy21(o,0),3);
+  ustaw(bramaG*o.krok,3);
   assert.ok(!adresy().includes(idZ));
   montaz.ustaw(idZ,true);
-  ustaw(lukBramy21(o,0),3);
+  ustaw(bramaG*o.krok,3);
   assert.ok(widac(false,idZ));
   // Część stanowisk jest wolna. W wybranym do podejścia mocowanie
   // i stojący na nim TN-L znikają i wracają razem z konstrukcją.

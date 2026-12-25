@@ -3,7 +3,8 @@
 //
 // Egzemplarz (`rozklad21.js: dodajSwiatlo`): tor0 = położenie i kurs; tor1 = droga, platforma względem środka przęsła, pół platformy,
 // zasięg za nią; tor2 = zakres puli, zasięg przed nią, moc; tor3 = skala, tryb, pas (0 / .5 / 1), typ (0 cewki, 1 otoczenie, 2 para;
-// cewki w tunelu .25, a −1 i −1,25, gdy platforma jedzie ku malejącemu X, czyli wraca z miasta B).
+// cewki w tunelu .25, a −1 i −1,25, gdy platforma jedzie ku malejącemu X, czyli wraca z miasta B; 3 — cień rzeczy na lewym pokładzie miasta A:
+// tor1.z i tor1.w to połowy prostokąta, tor2.z — szerokość miękkiego brzegu, tor2.w — siła, tor3.z = 1 — pas bez końców, z odcinków).
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, dot, exp, float, fract, length, max, min, mix, normalize, pow, select, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
@@ -15,8 +16,8 @@ export function materialSwiatla({ U, F, pula, mapy }) {
   const mat = new THREE.MeshBasicNodeMaterial(); mat.name = 'Tor TN / fala światła'; const zrodlo = zrodloPuli(pula);
   const vP = varyingProperty('vec3', 'vFalaP'), vN = varyingProperty('vec3', 'vFalaN'), vK = varyingProperty('vec4', 'vFalaK'), vD = varyingProperty('vec4', 'vFalaD'), vE = varyingProperty('vec4', 'vFalaE');
   mat.positionNode = Fn(() => {
-    const t0 = attribute('tor0', 'vec4'), t1 = attribute('tor1', 'vec4'), t2 = attribute('tor2', 'vec4'), t3 = attribute('tor3', 'vec4'), g = zrodlo(), W = ustawienie(U, g.p, g.n, { t0, t1: vec4(t1.x, 0, 0, 0), t3 });
-    vP.assign(vec3(W.x, g.p.y, g.p.z)); vN.assign(W.N); vK.assign(g.k); vD.assign(vec4(t1.yzw, t2.z)); vE.assign(vec4(t2.w, t3.z, t3.w, g.p.x));
+    const t0 = attribute('tor0', 'vec4'), t1 = attribute('tor1', 'vec4'), t2 = attribute('tor2', 'vec4'), t3 = attribute('tor3', 'vec4'), g = zrodlo(), cien = t3.w.greaterThan(2.5), punkt = select(cien, vec3(g.p.x.mul(t1.z.add(t2.z.mul(t3.z.oneMinus()))), g.p.y.mul(t1.w.add(t2.z)), 0), g.p).toVar(), W = ustawienie(U, punkt, g.n, { t0, t1: vec4(t1.x, 0, 0, 0), t3 });
+    vP.assign(vec3(W.x, punkt.y, punkt.z)); vN.assign(W.N); vK.assign(g.k); vD.assign(vec4(t1.yzw, t2.z)); vE.assign(vec4(t2.w, t3.z, t3.w, g.p.x));
     const obcyPas = t3.w.lessThan(.5).and(abs(g.k.z.sub(t3.z)).greaterThan(.1));
     return select(g.jest.and(obcyPas.not()), W.poz, t0.xyz);
   })();
@@ -35,6 +36,10 @@ export function materialSwiatla({ U, F, pula, mapy }) {
       const d1 = max(abs(vD.x).sub(900), 0).mul(select(vD.x.lessThan(0), float(1), float(1.35))), pole = exp(d1.div(-5200)).mul(smoothstep(15500, 12500, d1));
       const d2 = max(abs(dx).sub(500), 0).div(select(dx.greaterThan(0), float(900), float(1500))), m2 = exp(d2.negate()).mul(.84);
       wynik.assign(k.rgb.mul(mix(vec3(pole.mul(pole.mul(.35).add(.65)), pole, pole), vec3(m2.mul(m2)), prad)).mul(SWIECI).mul(U.zaplon)); kryje.assign(mix(pole, m2, prad).mul(.8));
+    }).ElseIf(vE.z.greaterThan(2.5), () => {
+      // cień: im wyżej rzecz nad płytą, tym szerszy brzeg; gaśnie razem ze Słońcem
+      const brzeg = (q, pol) => smoothstep(pol.add(vD.w), pol.sub(vD.w), abs(q));
+      kryje.assign(mix(brzeg(vP.x, vD.y), float(1), vE.y).mul(brzeg(vP.y, vD.z)).mul(vE.x).mul(luminancjaWidocznosci(widocznoscSlonca3D(P))));
     }).Else(() => {
       // para w próżni: krótki stożek, gęsty przy zaworze; włókna płyną od zaworu
       const t = k.x, q = vec2(vP.x.mul(.0043).add(k.z.mul(7)), vP.y.mul(.0043).add(vP.z.mul(.0021)).sub(U.czas.mul(.055))), szum = texture(mapy.blacha, vec2(0)).sample(q.div(4)).level(3).r.sub(.6).mul(4), wl = smoothstep(.30, .72, szum).mul(1.25).add(.10);

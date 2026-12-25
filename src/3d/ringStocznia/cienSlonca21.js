@@ -129,7 +129,7 @@ export function cienSlonca21({ orbita, alfa, u = rozwiniecie21(orbita), nastawy 
   // Wyjątek w kroku zamyka mapę (`mapa.gotowa`), a niskie Słońce ją wyłącza: wieże w dali wracają wtedy do dawnego cienia razem z resztą.
   const brama = () => { krok.czynny = gotowe && nowe && mapa.gotowa; CIEN_NOWE.value = krok.czynny && !mapa.okna.nisko ? 1 : 0; };
   return {
-    mapa, krok,
+    mapa, krok, alfa,
     get rzucajace() { return rzucajace; },
     /** `domy` — działki planu (`wczytajDzielnice21`), `montaz` — rejestr adresów, `tn2` — wypiek domów, `siatki` — siatki ringu z dużymi
      *  budynkami (albo gotowe `bloki`: numer bryły → [daleki, pełny]). */

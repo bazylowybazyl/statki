@@ -61,19 +61,36 @@ function lunaDoNormalnej(c) {
   return c;
 }
 
-async function wczytajKatalog(spis, adres, chce = () => true) {
-  const opis = await (await plik(spis, adres)).json(), czesci = new Map();
+/** Nowe części mają wypieczoną łunę zapisaną tak samo jak czoła miast. Platformy na wymiar wczytuje się tylko dla okrętu, który na nich jedzie. */
+const NA_WYMIAR = new Set(['platforma-aquila', 'platforma-pancernik']);
+/**
+ * Opis zestawu z koleją w mieście A (pole `lewa` w `tor21.json`, eksport `tor21-lewa-gry.mjs`): nowe części, otwarta Brama, podpory zejścia rozstawione na boki, pełna szyna główna na −3600
+ * pod zejściem. Zwraca nowy opis; bez pola `lewa` oddaje stary. `siec` w wyniku: { przesla (tor główny pod miastem), dodatki, podpory, ruch, odmiany, ramiona, wlasneDrzewa }.
+ * Klej woła to samo, zanim dobierze platformę do okrętu (`wybierzPlatforme`).
+ */
+export function zSiecia21(opis) {
+  const S = opis.lewa; if (!S || opis.siec) return opis; const czesci = { ...opis.czesci, ...S.czesci }, przesla = { ...opis.przesla }, zmien = (id) => S.zamiany[id] ?? id, dawne = new Set(Object.values(opis.przesla).flat()), nowe = {};
+  // przęsła 157–159: na dole tunel z własną posadzką, na górze zostaje wyrzutnia; pas z naprzeciwka kończy tu w obudowanym szybie, więc szyny są te z trzema pasami
+  for (const [n, ids] of Object.entries(S.przesla)) nowe[n] = ids.includes('szyb-boczny') ? ids.map((id) => (id === 'szyny-tunel-tn' ? 'szyny-tunel' : id)) : ids;
+  for (const n of Object.keys(przesla)) { if (+n < 160) { przesla[n] = przesla[n].filter((id) => id !== 'szyny-zejscie-boczne' && id !== 'wyrzutnia-wregi'); continue; } if (+n >= 192) continue; const z = S.zejscie[n]; przesla[n] = (z ? [...z, ...przesla[n].filter((id) => opis.czesci[id]?.obwod)] : przesla[n]).map((id) => (id === 'szyny-zejscie-boczne' ? 'szyny-odkryte' : id)); }
+  const czola = Object.fromEntries(Object.entries(opis.czola ?? {}).map(([k, q]) => [k, { ...q, czesci: q.czesci.map(zmien) }])), dzis = new Set(Object.values(przesla).flat());
+  for (const id of dawne) if (!dzis.has(id) && !Object.values(nowe).some((ids) => ids.includes(id))) delete czesci[id]; for (const id of Object.keys(S.zamiany)) if ((opis.czesci[id]?.czolo ?? null) !== null) delete czesci[id];
+  return { ...opis, czesci, przesla, czola, wysokosci: { ...opis.wysokosci, ...S.wysokosciZejscia }, siec: { przesla: nowe, dodatki: S.dodatki, podpory: S.podpory, ruch: S.ruch, odmiany: S.odmiany, ramiona: S.ramiona, drzewa: S.drzewa ?? null, wlasneDrzewa: Object.keys(S.czesci).filter((id) => S.czesci[id].drzewa && !S.czesci[id].zamiast), pod: new Set(Object.keys(S.czesci)) } };
+}
+
+async function wczytajKatalog(spis, adres, chce = () => true, przerob = (q) => q) {
+  const opis = przerob(await (await plik(spis, adres)).json()), czesci = new Map();
   await Promise.all(Object.entries(opis.czesci).filter(([id, o]) => chce(id, o)).map(async ([id, o]) => { const c = czesc(id, o, await siatkiPliku(o.poziomy[0].plik, adres)); czesci.set(id, o.luna ? lunaDoNormalnej(c) : c); }));
   return { opis, czesci };
 }
 
 /**
  * → { opis, czesci: Map(id → część) }. Bez pliku statków pasy boczne mają same platformy (`statki` = false). `obwod` — czy wczytać też pasy od
- * planety, obwód i wielkie okręty (`obwod` w opisie części): trasa bez rozjazdów ich nie ma.
+ * planety, obwód i wielkie okręty (`obwod` w opisie części): trasa bez rozjazdów ich nie ma. `siec` — czy dołożyć kolej w mieście A (`zSiecia21`), `platforma` — część pod okrętem gracza.
  */
-export async function wczytajZestaw21({ obwod = true } = {}) {
+export async function wczytajZestaw21({ obwod = true, siec = false, platforma = null } = {}) {
   await MeshoptDecoder.ready;
-  const [tor, statki] = await Promise.all([wczytajKatalog('tor21.json', adresToru, (id, o) => obwod || !o.obwod), wczytajKatalog('statki.json', adresStatkow, (id, o) => obwod || !STATKI_WIELKIE.includes(o.odmiana)).catch(() => null)]);
+  const [tor, statki] = await Promise.all([wczytajKatalog('tor21.json', adresToru, (id, o) => (obwod || !o.obwod) && (!NA_WYMIAR.has(id) || id === platforma), siec ? zSiecia21 : undefined), wczytajKatalog('statki.json', adresStatkow, (id, o) => obwod || !STATKI_WIELKIE.includes(o.odmiana)).catch(() => null)]);
   if (statki) for (const [id, c] of statki.czesci) tor.czesci.set(id, c);
   tor.statki = !!statki;
   return tor;

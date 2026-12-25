@@ -62,6 +62,9 @@ export function poleKanalu(P) {
 
 export const barwaOprawy = i => i === 0 ? vec3(1, .606, .292) : vec3(.42, .59, .87);
 
+/** Metry od osi kanału, dodatnie ku kosmosowi; `P` względem oka. */
+export const bokKanalu = (P) => length(P.xy.sub(srodek.xy)).sub(srodek.w);
+
 // Światło na obu półkach i dnie. Niska emisja kierunkowa zostawia
 // ciemne odcinki między kolejnymi plamami na blachach i ciężarówkach.
 function oswietlenieTrasy(P, n) {
@@ -78,17 +81,22 @@ function oswietlenieTrasy(P, n) {
   const wiazka = krawedz.mul(.89).mul(float(1).sub(smoothstep(580, 1360, z)));
   const dno = vec3(.43, .67, 1).mul(oprawa.mul(.45).add(.052))
     .mul(pas).mul(mix(.67, .31, pod)).mul(wierzch);
-  // Galerie pod blokami, warsztaty i lampy wpuszczone w zewnętrzny taras.
+  // Galerie pod blokami od strony miasta. Taras od kosmosu nie ma tu stałej lampy: co na nim stoi, wie `lewa21.js`,
+  // a światło pokładu, stacji i parkingów liczą materiały z `src/3d/lewa21/`.
   const okna = spadek(bok.add(4660).div(540), z.sub(95).div(490));
   const mostki = spadek(bok.add(3700).div(480), z.sub(1690).div(340));
-  const taras = spadek(bok.sub(3850).div(1230), z.add(540).div(370));
-  const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53).add(taras.mul(.227)))
+  const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53))
     .mul(oprawa.mul(.85).add(.15));
   const suma = pasma.mul(wiazka).add(dno).add(zlote)
     .mul(float(1).sub(smoothstep(2550, 4100, abs(z))))
     .mul(float(1).sub(smoothstep(4900, 6150, abs(bok))));
   return poza ? suma.mul(poza) : suma;
 }
+
+/** Samo światło lamp kanału, bez Słońca: keja stoi tuż pod nimi, więc jej materiał ściska je osobno (`src/3d/lewa21/material.js`). */
+export const lampyKanalu = (P, n) => oswietlenieTrasy(P, n).mul(kanalAktywny().select(1, 0));
+/** Dalej od osi [m, ku kosmosowi] lampy kanału już nie świecą: brzeg gaśnie 885 m za krawędzią, dno 215 m, a galerie od strony miasta dają tam mniej niż 0,01. */
+export const KRES_LAMP_KANALU = 2430;
 
 // Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia.
 export function swiatloPortu(n, L, moc, otoczenie, kanal) {

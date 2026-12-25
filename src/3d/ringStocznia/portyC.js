@@ -6,7 +6,7 @@ import { swiatloPortu } from '../swiatloKanalu.js';
 import { materialStoczniTN } from './materialStoczniTN.js';
 import { dopasujLukTN } from './lukTN.js';
 import { przypiszMontaz } from './montazTN.js';
-import { geometriaKadlubaPrzerwy } from './kadlubPrzerwy21.js';
+import { geometriaKadlubaPrzerwy, polePokladu } from './kadlubPrzerwy21.js';
 import { kadlubZUjsciem } from '../miastoB/kadlubUjscia.js';
 
 export async function wczytajPortyC(porty, bufor = null) {
@@ -29,20 +29,21 @@ export async function wczytajPortyC(porty, bufor = null) {
       return przypiszMontaz(geo, id);
     };
     return { p, geo: pobierz(p.id), kanal: p.id === 'R01' ? pobierz('R01-Arc') : null,
-      tunel: p.id === 'R01' ? pobierz('R01-Tunel') : null };
+      tunel: p.id === 'R01' ? pobierz('R01-Tunel') : null, spod: pobierz(p.id + '-Spod') };
   });
 }
 
 // Jedno wywołanie rysowania na cały zamknięty profil. Osobne wierzchołki na załamaniach
 // zachowują ostre krawędzie. Taki sam układ koloru i emisji jak w modelach z Blendera.
-function geometriaKorpusu({ profil, punkty, n }, barwy) {
-  const k = profil.length, poz = new Float32Array(n * k * 12), kolor = new Float32Array(n * k * 16);
-  const ind = new (n * k * 4 > 65535 ? Uint32Array : Uint16Array)(n * k * 6);
+function geometriaKorpusu({ profil, punkty, n, bezPokladu }, barwy) {
+  const k = profil.length, poklad = bezPokladu ? polePokladu(profil) : -1, pol = poklad < 0 ? k : k - 1, poz = new Float32Array(n * pol * 12), kolor = new Float32Array(n * pol * 16);
+  const ind = new (n * pol * 4 > 65535 ? Uint32Array : Uint16Array)(n * pol * 6);
   let o = 0;
   let v = 0;
   for (let i = 0; i < n; i++) {
     const a = i * k, b = (i + 1) % n * k;
     for (let j = 0; j < k; j++) {
+      if (j === poklad) continue;
       const q = (j + 1) % k;
       const [rgb, emisja] = barwy[profil[j][2]];
       ind[o++] = v; ind[o++] = v + 1; ind[o++] = v + 2;
@@ -100,9 +101,11 @@ export function siatkiPortowC(modele, poczatek, slonce, korpus, barwy, czas = un
   })();
   const siatki = [];
   for (const model of modele) {
-    const { p, geo, kanal, tunel } = model;
+    // Fundamenty portu leżą w środku kadłuba orbity 21, gdzie idzie tunel kolei. Pokazuje je tylko dawny mały ring (ma `krawedz`):
+    // jego kadłub jest cieńszy i od spodu widać połączenia portów z habitatem.
+    const { p, geo, kanal, tunel } = model, spod = korpus?.krawedz ? model.spod : null;
     const material = kanal ? materialStoczniTN(slonce, czas, model, statek, kurs) : mat;
-    for (const g of [geo, kanal, tunel]) {
+    for (const g of [geo, kanal, tunel, spod]) {
       if (!g) continue;
       const m = new THREE.Mesh(g, material);
       if (!kanal) {
@@ -110,7 +113,7 @@ export function siatkiPortowC(modele, poczatek, slonce, korpus, barwy, czas = un
         m.userData.osiePortu = new THREE.Vector4(Math.cos(p.kurs), Math.sin(p.kurs), pas,
           p.id === 'H02' ? -1 : p.id === 'P04' ? 1 : 0);
       }
-      m.name = 'RingStocznia:' + p.id + (g === kanal ? ':kanal' : g === tunel ? ':tunel' : '');
+      m.name = 'RingStocznia:' + p.id + (g === kanal ? ':kanal' : g === tunel ? ':tunel' : g === spod ? ':spod' : '');
       m.position.set(p.x - poczatek.x, p.y - poczatek.y, 0);
       m.visible = false;
       siatki.push(m);

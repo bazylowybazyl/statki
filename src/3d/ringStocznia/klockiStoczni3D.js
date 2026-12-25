@@ -337,6 +337,8 @@ export class KlockiStoczni3D {
     this.glebia = null;
     /** Przebudowa list miasta ringu 21 w porcjach (false — naraz; tylko narzędzia pomiaru: `__gra.stocznia.porcje`). */
     this.porcjeMiasta = true;
+    /** Czas gry [s] tej klatki (klej strony): z niego jest ruch małych statków po lewej stronie, więc pauza go zatrzymuje. */
+    this.czasGry = 0;
     const p = uklad.poczatek;
     const s = uklad.srodekRingu;
     this.U = {
@@ -390,6 +392,7 @@ export class KlockiStoczni3D {
       this.stats.instancjeDachu = D.count;
     }
     if (this.porty.length || u.droga?.korpus) {
+      if (u.droga?.korpus) u.droga.korpus.bezPokladu = !!this.przesla?.lewa;      // poziome pole od strony kosmosu ma własną siatkę (`src/3d/lewa21/`)
       const modele = siatkiPortowC(this.porty, u.poczatek, U.slonce, u.droga?.korpus, BARWY_STOCZNI, U.czas, U.atlas, U.kurs);
       for (const m of modele) { grupa.add(m); this.siatki.push(m); }
       this.glebia = new GlebiaStoczni(grupa, modele);
@@ -423,6 +426,8 @@ export class KlockiStoczni3D {
     } };
     Core3D.addFxStep(this._krok);
     // Światło odbite miasta ringu 21: `warm` kroku tworzy kernele synchronicznie, więc musi iść tutaj, pod kurtyną.
+    this._lewa = this.przesla?.lewa ?? null;
+    if (this._lewa) Core3D.addFxStep(this._lewa.krok);
     this._odbicia = this.przesla?.miasto?.odbicia ?? null;
     if (this._odbicia) Core3D.addFxStep(this._odbicia.krok);
     const gotowe = () => { this.rozgrzany = true; this.stats.rozgrzany = true; for (const m of this.siatki) m.visible = true; };
@@ -447,7 +452,7 @@ export class KlockiStoczni3D {
     if (droga?.pula && liczy) {
       const s = this.uklad.srodekRingu;
       droga.pula.luk = (droga.orbita.kat - Math.atan2(y - s.y, x - s.x)) * droga.orbita.r;
-      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany && !pod, oko, this.porcjeMiasta ? budzet : null);
+      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany && !pod, oko, this.porcjeMiasta ? budzet : null, this.czasGry);
     }
     if (this.dok) {
       const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);
@@ -495,6 +500,11 @@ export class KlockiStoczni3D {
       this.grupa.parent?.remove(this.grupa);
       for (const m of this.siatki) m.geometry.dispose();
       for (const mat of new Set(this.siatki.map(m => m.material))) mat.dispose();
+    }
+    if (this._lewa) {
+      Core3D.fx?.removeStep?.(this._lewa.krok);
+      this._lewa.dispose();
+      this._lewa = null;
     }
     if (this._odbicia) {
       Core3D.fx?.removeStep?.(this._odbicia.krok);

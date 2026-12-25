@@ -13,17 +13,22 @@ export function spakujNormalna(x, y, z) {
   return Math.round((u * .5 + .5) * 2047) * 2048 + Math.round((v * .5 + .5) * 2047);
 }
 
-/** lista: [{ klucz, g }] → { a: Float32 × 4 (pozycja, normalna), b: Uint32 × 2 (barwa z kodem, 4 × unorm16), zakres: { klucz: [od, ile] }, max }. */
+/** Łuna lamp w ośmiu bitach: pierwiastek, bo w ciemnych miejscach oko widzi drobne różnice. Wartość w siatce to natężenie / 4. */
+export const spakujLune = (v) => Math.round(Math.sqrt(Math.min(1, Math.max(0, v))) * 255);
+/**
+ * lista: [{ klucz, g, luna? }] → { a: Float32 × 4 (pozycja, normalna), b: Uint32 × 2 (barwa 3 × unorm16, kod i łuna po 8 bitów), zakres: { klucz: [od, ile] }, max }.
+ * `luna` — czwarta składowa normalnej niesie wypiek lamp (części miasta A); w pozostałych jest zerem.
+ */
 export function zbudujPule(lista) {
   let n = 0; for (const q of lista) n += q.g.idx.length;
   const a = new Float32Array(Math.max(1, n) * 4), b = new Uint32Array(Math.max(1, n) * 2), zakres = {}; let o = 0, max = 0;
-  for (const { klucz, g } of lista) {
+  for (const { klucz, g, luna = false } of lista) {
     zakres[klucz] = [o, g.idx.length]; max = Math.max(max, g.idx.length);
     for (let i = 0; i < g.idx.length; i++, o++) {
       const v = g.idx[i];
       a[o * 4] = g.pos[v * 3]; a[o * 4 + 1] = g.pos[v * 3 + 1]; a[o * 4 + 2] = g.pos[v * 3 + 2];
       a[o * 4 + 3] = spakujNormalna(g.nor[v * 4], g.nor[v * 4 + 1], g.nor[v * 4 + 2]);
-      b[o * 2] = g.kol[v * 4] | g.kol[v * 4 + 1] << 16; b[o * 2 + 1] = (g.kol[v * 4 + 2] | g.kol[v * 4 + 3] << 16) >>> 0;
+      b[o * 2] = g.kol[v * 4] | g.kol[v * 4 + 1] << 16; b[o * 2 + 1] = (g.kol[v * 4 + 2] | Math.round(g.kol[v * 4 + 3] / 257) << 16 | (luna ? spakujLune(g.nor[v * 4 + 3] / 32767) : 0) << 24) >>> 0;
     }
   }
   return { a, b, zakres, max };
@@ -199,6 +204,18 @@ export function linieTunelu(siatki, lampy = [], ile = LINIE_TUNELU, okno = 170) 
   });
   return { linie: [...linie, ...wlasne], tlo: suma.map((v) => v / Math.max(S, 1)) };
 }
+
+/**
+ * Zestaw linii dla rzeczy, które jadą przez wnętrze z wypieczoną łuną (rura, komora, tunel pod miastem A). Ściany mają światło z wypieku, a tam wstęgi świecą
+ * `moc` razy mocniej, niż pokazuje je ekran (`MOC_WYPIEKU` w `tor21-lewa-gry.mjs`), więc szyny i okręty dostają tyle samo; odbicie w polerowanej tafli zostaje jak na ekranie.
+ * `wyzej` — [m] o ile podnieść linie: komory mają wysokości ringu, a materiał liczy światło od osi toru.
+ */
+export function linieWnetrza(siatki, moc = 6, okno = 260, wyzej = 0) {
+  const q = linieTunelu(siatki, [], LINIE_TUNELU, okno);
+  return { linie: q.linie.map((l) => ({ ...l, z: l.z + wyzej, rgb: l.rgb.map((v) => v * moc), odbicie: 1 / moc })), tlo: q.tlo.map((v) => v * moc * .5) };
+}
+/** Ta sama siatka z odwróconą kolejnością narożników: część postawiona w lustrze (`x` → −`x`) zostaje przodem do oka. */
+export function indeksLustra(idx) { const w = idx.slice(); for (let i = 0; i + 2 < w.length; i += 3) { const a = w[i + 1]; w[i + 1] = w[i + 2]; w[i + 2] = a; } return w; }
 
 /**
  * Główny rytm wsporników w prześwitach między klingami: { okres [m], sila 0…1 }. Wsporniki to bryły, nie rysunek, więc przy prędkości,

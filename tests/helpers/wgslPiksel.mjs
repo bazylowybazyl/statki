@@ -57,7 +57,7 @@ export function tlumaczRysunek(wgsl, { galezie = false } = {}) {
     if (jest('!')) { const e = jednoargumentowe(); return { r: 'b', s: e.s.map((k) => `(!${k})`) }; }
     if (jest('~')) { const e = jednoargumentowe(); return { r: e.r, s: e.s.map((k) => `(~${k}>>>0)`) }; }
     let e = podstawowe();
-    for (;;) { if (jest('.')) { const pole = zn[p++]; e = { r: e.r, s: [...pole].map((c) => e.s[POLA[c]]) }; } else if (e.r === 'm' && jest('[')) { const i = stala(wyrazenie()); oczekuj(']'); if (!/^\d+$/.test(i.s[0])) blad('zmienny numer kolumny'); e = { r: 'f', s: e.s.slice(+i.s[0] * e.w, (+i.s[0] + 1) * e.w) }; } else break; }
+    for (;;) { if (jest('.')) { const pole = zn[p++]; e = { r: e.r, s: [...pole].map((c) => e.s[POLA[c]]) }; } else if (e.r === 'm' && jest('[')) { const i = stala(wyrazenie()); oczekuj(']'); if (!/^\d+$/.test(i.s[0])) blad('zmienny numer kolumny'); e = { r: 'f', s: e.s.slice(+i.s[0] * e.w, (+i.s[0] + 1) * e.w) }; } else if (e.s.length > 1 && zn[p] === '[' && /^\d+u?$/.test(zn[p + 1]) && zn[p + 2] === ']') { e = { r: e.r, s: [e.s[parseInt(zn[p + 1])]] }; p += 3; } else break; }
     return e;
   }
   const argumenty = () => { const a = []; while (zn[p] !== ')') { a.push(wyrazenie()); jest(','); } oczekuj(')'); return a; };

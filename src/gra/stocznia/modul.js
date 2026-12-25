@@ -21,6 +21,7 @@ import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
+import { DT } from '../../okrety-szkielet/stale.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
 const KADR_BRAMY = { obrot: 0, kat: 81, wysokosc: 5250, nad: 0 };
@@ -242,6 +243,7 @@ export const modulStoczni = {
     if (this.uklad.droga?.orbita) {
       const { wczytajPrzesla21 } = await import('../../3d/ringStocznia/przesla21.js');
       const ustawMape = await this.dodajCienie(ctx);   // przed materiałami miasta: biorą mapę przy tworzeniu
+      this.uklad.alfaSlonca = this.cienie?.alfa;      // tarcza Słońca z tego miejsca: miękkość cieni lewej strony ringu
       try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
       ustawMape(R);
@@ -418,6 +420,7 @@ export const modulStoczni = {
     BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
     BUDZET_MIASTA.ciagle = !!ctx.tor?.szybko();
     this.obraz.podMiastem = !!ctx.tor?.podMiastem();
+    this.obraz.czasGry = ctx.fiz.czas - (1 - (t.alpha ?? 1)) * DT;
     this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
     const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
     if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;
@@ -485,7 +488,9 @@ export const modulStoczni = {
       /** Narzędzia: cienie Słońca (`cienSlonca21.js`; `scripts/webgpu/ring21-cienie.mjs`). */
       cienie: () => m.cienie,
       /** Narzędzia: miasto ringu 21 (`metropolia21.js` — `stan`, `lod.wymus`, `lod.oko`, `lod.progi`). */
-      miasto: () => m.obraz?.przesla?.miasto ?? null
+      miasto: () => m.obraz?.przesla?.miasto ?? null,
+      /** Narzędzia i obraz toru: lewa strona ringu (`src/3d/lewa21/lewaStrona.js` — `stan`, `kolej(true)`, `cien`). */
+      lewa: () => m.obraz?.przesla?.lewa ?? null
     };
   }
 };

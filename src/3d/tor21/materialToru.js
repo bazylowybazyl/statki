@@ -4,18 +4,21 @@
 // Światło jest policzone w materiale, bez świateł sceny:
 //   odkryty tor  Słońce z cieniem planet (`widocznoscSlonca3D`) i z mapą cienia toru (`mapaCienia`), blask planety, światło walki,
 //   czoła miast  Słońce z cieniem własnej mapy głębi (`mapyCzola`), łuna lamp wypieczona w wierzchołkach (`tor21-gry.mjs`, `wypiek`),
-//   tunel        linie świetlne z przekroju (`linieTunelu`: wstęgi, listwy, lampy ogólne) i światło odbite od ścian.
+//   tunel        linie świetlne z przekroju (`linieTunelu`: wstęgi, listwy, lampy ogólne) i światło odbite od ścian,
+//   miasto A     wnętrza kolei (rury, komory, tunel pod miastem) mają łunę lamp wypieczoną w wierzchołkach, a szyny na pokładzie, wykopy, portale i windy to samo
+//                światło co lewa strona ringu (`src/3d/lewa21/material.js`) razem z jej cieniem Słońca. Który to przypadek, mówi `OSWIETLENIE` egzemplarza.
 // AGENT: bez `posrednie`, `swiatloUlicy`, `latarnie` i `cienDzielnicy`: czytają plan miasta, który o przerwie w ringu nie wie.
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, Loop, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, normalize, positionGeometry, pow,
   screenCoordinate, select, sin, smoothstep, sqrt, step, storage, texture, uint, unpackUnorm2x16, vec2, vec3, vec4, varyingProperty, vertexIndex } from 'three/tsl';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { biuraTN } from '../ringStocznia/biuraTN.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { lampyKanalu, swiatloPortu } from '../swiatloKanalu.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { CIEN, LINIE_TUNELU, SRODEK_CZOLA, WARSTW, ZAWIAS } from './geometria21.js';
 import { barwaZaruTSL, ladowanieTSL, zarHamulcaTSL } from './falaToru.js';
-import { POD_PRAD, RODZAJ, TRYB, Z_TORU } from './rozklad21.js';
+import { BITY_OSWIETLENIA, OSWIETLENIE, POD_PRAD, RODZAJ, TRYB, WYSOKOSC_SWIATA, Z_TORU } from './rozklad21.js';
+import { OKRES_DROGI, Z_POKLADU } from './siecToru21.js';
 
 /** Światło, które wraca od złotych ścian kanału na ciemny grafit obudowy rampy: tyle, żeby było widać materiał (wzór `rampa.png`). */
 const ODBICIE_KANALU = [.41, .32, .265];
@@ -39,12 +42,16 @@ function zrodloAtrybuty(U) {
 const KOD_WODY = .88;
 /** Łuna lamp na czole miasta: barwa (lampy są ciepłe, a kamień jasny). */
 const LUNA = [1, .82, .58];
+/** Łuna lamp we wnętrzach kolei i na pokładzie (tam barwa i moc jak w `lewa21/material.js`, bo stoją obok siebie). */
+const LUNA_WNETRZA = [1, .86, .66], LUNA_POKLADU = [1.55, 1.19, .775];
 export function zrodloPuli(pula) {
   const a = storage(pula.a, 'vec4', pula.a.count).toReadOnly().setName('torPulaA' + pula.nazwa), b = storage(pula.b, 'uvec2', pula.b.count).toReadOnly().setName('torPulaB' + pula.nazwa);
   return () => {
-    const e = attribute('tor2', 'vec4'), jest = float(vertexIndex).lessThan(e.y), nr = uint(e.x.add(.5)).add(select(jest, vertexIndex, uint(0))), A = a.element(nr).toVar(), B = b.element(nr).toVar();
+    // część w lustrze (skala wzdłuż X ujemna) bierze narożniki trójkąta w odwrotnej kolejności
+    const e = attribute('tor2', 'vec4'), jest = float(vertexIndex).lessThan(e.y), v0 = uint(vertexIndex), rog = v0.mod(uint(3)), wLustrze = v0.sub(rog).add(uint(3).sub(rog).mod(uint(3)));
+    const nr = uint(e.x.add(.5)).add(select(jest, select(attribute('tor3', 'vec4').x.lessThan(0), wLustrze, v0), uint(0))), A = a.element(nr).toVar(), B = b.element(nr).toVar(), wys = B.y.shiftRight(uint(16)).toVar(), l = float(wys.shiftRight(uint(8))).div(255);
     const u = floor(A.w.div(2048)).toVar(), v = A.w.sub(u.mul(2048)), q = vec2(u, v).div(2047).mul(2).sub(1).toVar(), z = float(1).sub(abs(q.x)).sub(abs(q.y)).toVar(), t = max(z.negate(), 0);
-    return { p: A.xyz, n: normalize(vec3(q.x.sub(q.x.greaterThanEqual(0).select(t, t.negate())), q.y.sub(q.y.greaterThanEqual(0).select(t, t.negate())), z)), k: vec4(unpackUnorm2x16(B.x), unpackUnorm2x16(B.y)), jest };
+    return { p: A.xyz, n: normalize(vec3(q.x.sub(q.x.greaterThanEqual(0).select(t, t.negate())), q.y.sub(q.y.greaterThanEqual(0).select(t, t.negate())), z)), k: vec4(unpackUnorm2x16(B.x), unpackUnorm2x16(B.y).x, float(wys.bitAnd(uint(255))).div(255)), jest, luna: l.mul(l) };
   };
 }
 
@@ -52,9 +59,12 @@ export function zrodloPuli(pula) {
  * Punkt części w układzie egzemplarza → metry sceny od początku grupy. `U` — uniformy toru. Zwraca też oś i normalną.
  * Na obwodzie (`TRYB.wiraz` + numer miejsca w `U.wiraz`) część jest wygięta wzdłuż łuku i położona razem z torem: miejsce niesie przechył,
  * skręcenie na metr i krzywiznę w lewo i w górę w osiach środka części, potem pochylenie. Wzór z lustrem na procesorze: `wygnijPunkt` w `luk21.js`.
+ * Drugi wektor miejsca: (pochylenie, bok środka od osi kanału, przesunięcie w bok i w górę dla świateł wnętrza), pola w `luk21.js`: `wpiszMiejsce`.
  */
 export function ustawienie(U, p, n, { t0, t1, t3 }) {
-  const podpora = abs(t3.y.sub(TRYB.podpora)).lessThan(.5), x = p.x.mul(select(podpora, float(1), t3.x)).toVar(), wiraz = t3.y.greaterThan(TRYB.wiraz - .5), roll = float(0).toVar();
+  // dalej od osi ringu łuk jest dłuższy: części miasta A sięgają 5 km w bok, więc rosną razem z nim i stykają się bez szpar
+  const naLuku = select(t3.w.greaterThan(BITY_OSWIETLENIA - 1).and(t3.y.lessThan(.5)), p.y.add(t3.z).mul(U.krzywizna).mul(2).add(1), float(1)), podpora = abs(t3.y.sub(TRYB.podpora)).lessThan(.5), x = p.x.mul(select(podpora, float(1), t3.x)).mul(naLuku).toVar(), wiraz = t3.y.greaterThan(TRYB.wiraz - .5), roll = float(0).toVar(), miejsce = vec4(0, 0, 0, 0).toVar();
+  const nx = n.x.mul(select(t3.x.lessThan(0), float(-1), float(1))).toVar();      // lustro wzdłuż toru
   // podpora rampy: trzon (60…740 m) rozciąga się do wysokości na tej planecie, głowica i stopa zostają
   const h = t3.x.sub(1000), zp = select(p.z.greaterThan(739), p.z.add(h), select(p.z.greaterThan(60), p.z.add(h.mul(p.z.sub(60)).div(680)), p.z));
   const z = select(podpora, zp, p.z).toVar(), wys = float(0).toVar(), nach = vec2(cos(t1.y), sin(t1.y)).toVar();
@@ -67,15 +77,15 @@ export function ustawienie(U, p, n, { t0, t1, t3 }) {
     q.assign(vec3(x.sub(z.mul(nach.y)), p.y, z.mul(nach.x).add(wys)));
   });
   const os = vec2(cos(t0.w), sin(t0.w)).toVar(), y = q.y.sub(x.mul(x).mul(U.krzywizna)).toVar();     // przęsło jest proste, ring nie: 7 cm na końcach
-  const nn = vec3(n.x.mul(nach.x).sub(n.z.mul(nach.y)), n.y, n.x.mul(nach.y).add(n.z.mul(nach.x))).toVar();
+  const nn = vec3(nx.mul(nach.x).sub(n.z.mul(nach.y)), n.y, nx.mul(nach.y).add(n.z.mul(nach.x))).toVar();
   if (U.wiraz) If(wiraz, () => {
-    const nr = int(t3.y.sub(TRYB.wiraz).add(.5)).mul(2).toVar(), A = U.wiraz.element(nr).toVar(), kat = U.wiraz.element(nr.add(1)).x.toVar(), d = A.y.mul(x).toVar(), cd = cos(d).toVar(), sd = sin(d).toVar();
-    const w = vec2(p.y.mul(cd).sub(z.mul(sd)), p.y.mul(sd).add(z.mul(cd))).toVar(), m = vec2(n.y.mul(cd).sub(n.z.mul(sd)), n.y.mul(sd).add(n.z.mul(cd))).toVar(), X = x.mul(float(1).sub(dot(A.zw, w))).toVar(), nX = n.x.sub(x.mul(dot(A.zw, m))).toVar();      // normalna prostopadła do wygiętej stycznej (1, k·x)
-    w.addAssign(A.zw.mul(x.mul(x).mul(.5))); m.addAssign(A.zw.mul(x.mul(n.x)));
+    const nr = int(t3.y.sub(TRYB.wiraz).add(.5)).mul(2).toVar(), A = U.wiraz.element(nr).toVar(), kat = float(0).toVar(), d = A.y.mul(x).toVar(), cd = cos(d).toVar(), sd = sin(d).toVar(); miejsce.assign(U.wiraz.element(nr.add(1))); kat.assign(miejsce.x);
+    const w = vec2(p.y.mul(cd).sub(z.mul(sd)), p.y.mul(sd).add(z.mul(cd))).toVar(), m = vec2(n.y.mul(cd).sub(n.z.mul(sd)), n.y.mul(sd).add(n.z.mul(cd))).toVar(), X = x.mul(float(1).sub(dot(A.zw, w))).toVar(), nX = nx.sub(x.mul(dot(A.zw, m))).toVar();      // normalna prostopadła do wygiętej stycznej (1, k·x)
+    w.addAssign(A.zw.mul(x.mul(x).mul(.5))); m.addAssign(A.zw.mul(x.mul(nx)));
     const c = cos(A.x).toVar(), s = sin(A.x).toVar(), Y = w.x.mul(c).sub(w.y.mul(s)), Z = w.x.mul(s).add(w.y.mul(c)).toVar(), nZ = m.x.mul(s).add(m.y.mul(c)).toVar(), ck = cos(kat).toVar(), sk = sin(kat).toVar();
     y.assign(Y); q.assign(vec3(X.mul(ck).sub(Z.mul(sk)), Y, X.mul(sk).add(Z.mul(ck)))); nn.assign(vec3(nX.mul(ck).sub(nZ.mul(sk)), m.x.mul(c).sub(m.y.mul(s)), nX.mul(sk).add(nZ.mul(ck)))); roll.assign(A.x.add(d));
   });
-  return { wiraz, roll, poz: vec3(q.x.mul(os.x).sub(y.mul(os.y)), q.x.mul(os.y).add(y.mul(os.x)), q.z).add(t0.xyz), os, x, z: q.z, N: vec3(nn.x.mul(os.x).sub(nn.y.mul(os.y)), nn.x.mul(os.y).add(nn.y.mul(os.x)), nn.z) };
+  return { wiraz, roll, miejsce, poz: vec3(q.x.mul(os.x).sub(y.mul(os.y)), q.x.mul(os.y).add(y.mul(os.x)), q.z).add(t0.xyz), os, x, z: q.z, N: vec3(nn.x.mul(os.x).sub(nn.y.mul(os.y)), nn.x.mul(os.y).add(nn.y.mul(os.x)), nn.z) };
 }
 
 /** Piksel należy do tej postaci? Szum piksela dzieli pas progu między dwa poziomy (wzór jak `maskaLod` domów miasta). */
@@ -138,22 +148,27 @@ export function cienCzola(U, tekstura) {
 /**
  * `U` — uniformy (`uniformyToru`), `slonce` — kierunek ku Słońcu, `mapy` — { blacha, biura, cienie }.
  * `pula` — bufor narożników (null = atrybuty), `maska` — odrzucanie pikseli w pasie progu, `cienWierzcholka` — dalekie poziomy.
+ * `cienPokladu` — cień Słońca lewej strony ringu dla punktu (droga od początku jej siatek, bok, wysokość) i normalnej (`cien.naBryle` z `src/3d/lewa21/cien.js`) albo null.
  */
-export function materialToru({ U, slonce, mapy, pula = null, maska = false, cienWierzcholka = false, nazwa }) {
+export function materialToru({ U, slonce, mapy, pula = null, maska = false, cienWierzcholka = false, cienPokladu = null, nazwa }) {
   const mat = new THREE.MeshBasicNodeMaterial(), zrodlo = pula ? zrodloPuli(pula) : zrodloAtrybuty(U), wspolne = swiatloRingu();
-  const vP = varyingProperty('vec3', 'vTorP'), vM = varyingProperty('vec3', 'vTorM'), vN = varyingProperty('vec4', 'vTorN'), vNs = varyingProperty('vec3', 'vTorNs'), vK = varyingProperty('vec4', 'vTorK'), vI = varyingProperty('vec4', 'vTorI'), vO = varyingProperty('vec4', 'vTorO');
+  // czwarte składowe: vTorPz — wysokość od osi pasów, vTorMo — oświetlenie, vTorNsb — bok od osi kanału
+  const vPz = varyingProperty('vec4', 'vTorP'), vMo = varyingProperty('vec4', 'vTorM'), vN = varyingProperty('vec4', 'vTorN'), vNb = varyingProperty('vec4', 'vTorNs'), vK = varyingProperty('vec4', 'vTorK'), vI = varyingProperty('vec4', 'vTorI'), vO = varyingProperty('vec4', 'vTorO');
   mat.name = nazwa;
 
   const cienToru = cienZMapy(U, mapy.cienie), odCzola = cienCzola(U, mapy.cienie);
 
   mat.positionNode = Fn(() => {
     const t0 = attribute('tor0', 'vec4'), t1 = attribute('tor1', 'vec4'), t2 = attribute('tor2', 'vec4'), t3 = attribute('tor3', 'vec4'), g = zrodlo(), W = ustawienie(U, g.p, g.n, { t0, t1, t3 });
-    const swiatlo = floor(t3.w.add(.5).div(8)).toVar(), rodzaj = t3.w.sub(swiatlo.mul(8)).toVar(), wstecz = select(abs(rodzaj.sub(RODZAJ.statek)).lessThan(.5).and(t3.z.greaterThan(0)).or(abs(t3.z.sub(POD_PRAD)).lessThan(.1)), float(-1), float(1)).toVar();
-    vP.assign(g.p); vN.assign(vec4(g.n, g.luna ? select(abs(rodzaj.sub(RODZAJ.czolo)).lessThan(.5), max(g.luna, 0).mul(4), select(t3.y.lessThan(.495), t3.y.div(.49), float(0))) : select(t3.y.lessThan(.495), t3.y.div(.49), float(0)))); vNs.assign(W.N); vK.assign(g.k);
-    // punkt w osiach przęsła, na którym stoi: X od jego środka, Y od osi pasa głównego, Z od osi pasów
-    const m = vec3(W.x.mul(wstecz).add(t2.w), g.p.y.mul(wstecz).add(t3.z), select(W.wiraz, g.p.z, W.z.add(t0.z).sub(Z_TORU))).toVar();
-    vM.assign(m);
-    vI.assign(vec4(rodzaj, swiatlo, cienWierzcholka ? cienToru(t2.z, m) : select(W.wiraz, W.roll.negate().sub(10), t2.z), t1.x.sub(t2.w)));      // na obwodzie nie ma mapy cienia, jedzie tam przechył
+    const oswietlenie = floor(t3.w.add(.5).div(BITY_OSWIETLENIA)).toVar(), nr = t3.w.sub(oswietlenie.mul(BITY_OSWIETLENIA)).toVar(), swiatlo = floor(nr.add(.5).div(8)).toVar(), rodzaj = nr.sub(swiatlo.mul(8)).toVar(), wstecz = select(abs(rodzaj.sub(RODZAJ.statek)).lessThan(.5).and(t3.z.greaterThan(0)).or(abs(t3.z.sub(POD_PRAD)).lessThan(.1)), float(-1), float(1)).toVar();
+    // łuna lamp z wypieku: czoła miast i części miasta A; w platformie ta sama składowa normalnej niesie zawias palca
+    const zLuna = abs(rodzaj.sub(RODZAJ.czolo)).lessThan(.5).or(oswietlenie.greaterThan(.5).and(abs(rodzaj.sub(RODZAJ.platforma)).greaterThan(.5)));
+    vN.assign(vec4(g.n, select(zLuna, max(g.luna, 0).mul(4), select(t3.y.lessThan(.495), t3.y.div(.49), float(0))))); vK.assign(g.k);
+    // punkt w osiach przęsła, na którym stoi: X od jego środka, Y od osi pasa głównego, Z od osi pasów; w rurze zjazdu od osi rury
+    const wys = W.z.add(t0.z).sub(Z_TORU).toVar(), m = vec3(W.x.mul(wstecz).add(t2.w), g.p.y.mul(wstecz).add(t3.z).add(W.miejsce.z), select(W.wiraz, select(W.miejsce.w.greaterThan(WYSOKOSC_SWIATA / 2), wys, g.p.z.add(W.miejsce.w)), wys)).toVar();
+    vPz.assign(vec4(g.p, wys)); vMo.assign(vec4(m, oswietlenie)); vNb.assign(vec4(W.N, g.p.y.mul(wstecz).add(select(W.wiraz, W.miejsce.y, t3.z))));
+    const wA = oswietlenie.greaterThan(.5);      // części miasta A nie mają mapy cienia toru: jedzie tam droga lica portalu
+    vI.assign(vec4(rodzaj, swiatlo, select(wA, t2.z, cienWierzcholka ? cienToru(select(wA, float(-1), t2.z), m) : select(W.wiraz, W.roll.negate().sub(10), t2.z)), t1.x.sub(t2.w)));      // na obwodzie nie ma mapy cienia, jedzie tam przechył
     vO.assign(vec4(W.os.mul(wstecz), t1.zw));
     return g.jest ? select(g.jest, W.poz, t0.xyz) : W.poz;
   })();
@@ -161,12 +176,14 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
   mat.colorNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = length(P).toVar();
     if (maska) maskaPoziomu(odl, vO.z, vO.w, U.pas);
-    const p = vP, k = vK.toVar(), kod = k.a, n = normalize(vN.xyz).toVar(), N = normalize(vNs).toVar(), V = P.div(odl).negate().toVar(), os = vO.xy, L = vec3(slonce).toVar();
+    const vP = vPz.xyz, vM = vMo.xyz, p = vP, k = vK.toVar(), kod = k.a, n = normalize(vN.xyz).toVar(), N = normalize(vNb.xyz).toVar(), V = P.div(odl).negate().toVar(), os = vO.xy, L = vec3(slonce).toVar();
     const dx = vec3(0).toVar(), dy = vec3(0).toVar(); dx.assign(dFdx(p)); dy.assign(dFdy(p));       // pochodne przed gałęziami (pułapka 29)
     const nv = clamp(dot(N, V), 0, 1).toVar(), F = pow(nv.oneMinus(), 4).toVar(), F5 = pow(nv.oneMinus(), 5).toVar(), R = N.mul(dot(N, V).mul(2)).sub(V).toVar();
     // osie toru: wzdłuż, od planety, w górę
-    const naLuku = cienWierzcholka ? float(0).lessThan(-1) : vI.z.lessThan(-5), przechyl = select(naLuku, vI.z.negate().sub(10), float(0)).toVar(), cP = cos(przechyl).toVar(), sP = sin(przechyl).toVar(), warstwaCienia = select(naLuku, float(-1), vI.z).toVar();
+    const oswietlenie = floor(vMo.w.add(.5)).toVar(), wMiescieA = oswietlenie.greaterThan(.5), naLuku = cienWierzcholka ? float(0).lessThan(-1) : vI.z.lessThan(-5).and(wMiescieA.not()), przechyl = select(naLuku, vI.z.negate().sub(10), float(0)).toVar(), cP = cos(przechyl).toVar(), sP = sin(przechyl).toVar(), warstwaCienia = select(naLuku, float(-1), vI.z).toVar();
     const doToru = (v) => { const y = v.y.mul(os.x).sub(v.x.mul(os.y)); return vec3(dot(v.xy, os), y.mul(cP).add(v.z.mul(sP)), v.z.mul(cP).sub(y.mul(sP))); }, nT = doToru(N).toVar(), rodzaj = floor(vI.x.add(.5)).toVar(), nrSwiatla = floor(vI.y.add(.5)).mod(16).toVar();
+    // platforma wjeżdżająca w portal: przed jego licem świeci na nią pokład, za nim rura
+    const przedLicem = rowne(oswietlenie, OSWIETLENIE.portal, .5).mul(step(vI.w.add(vM.x), vI.z)).toVar(), naPokladzie = max(rowne(oswietlenie, OSWIETLENIE.poklad, .5), przedLicem).toVar(), wypiek = rowne(oswietlenie, OSWIETLENIE.wnetrze, .5).toVar();
     const fabryka = rowne(rodzaj, RODZAJ.fabryka, .5).toVar(), statek = rowne(rodzaj, RODZAJ.statek, .5).toVar(), czolo = rowne(rodzaj, RODZAJ.czolo, .5).toVar();
 
     // ── Poszycie ──
@@ -184,7 +201,32 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
 
     // ── Światło: natężenie E (biel prosto w Słońcu = 0,8), połysk i odbicie otoczenia ──
     const E = vec3(0).toVar(), polysk = vec3(0).toVar(), wOdbiciu = vec3(0).toVar(), szyba = rowne(kod, .35, .03).toVar(), miedz = rowne(kod, .17, .03).mul(fabryka).toVar();
-    If(nrSwiatla.lessThan(.5), () => {
+    If(naPokladzie.greaterThan(.5), () => {
+      const nl = max(dot(N, L), 0).toVar(), S = float(1).toVar(), bok = vNb.w, wys = vPz.w, z = wys.add(Z_TORU).toVar(), sD = vI.w.add(vM.x).toVar(), ls = doToru(L).toVar();
+      if (!cienWierzcholka) If(nl.greaterThan(0), () => {
+        const droga = sD.sub(floor(sD.div(OKRES_DROGI).add(.5)).mul(OKRES_DROGI)).toVar();      // bez przesunięcia, które rozdziela światło platform na sąsiednich szynach
+        if (cienPokladu) If(z.greaterThan(Z_POKLADU - 60), () => { S.assign(cienPokladu(vec3(droga.add(U.doPokladu), bok, z), nT)); });
+        // pod pokładem świeci tylko to, co wpada otworem: promień ku Słońcu musi przejść przez jego prostokąt
+        const glab = max(float(Z_POKLADU).sub(z), 0).toVar();
+        If(glab.greaterThan(4), () => {
+          const q = vec2(droga, bok).add(ls.xy.div(max(ls.z, .05)).mul(glab)).toVar(), miekko = glab.mul(.12).add(4).toVar(), widac = float(0).toVar();
+          Loop(U.otwory.ile, ({ i }) => { const o = U.otwory.a.element(i), d = min(min(q.x.sub(o.x), o.y.sub(q.x)), min(q.y.sub(o.z), o.w.sub(q.y))); widac.assign(max(widac, smoothstep(miekko.negate(), miekko, d))); });
+          S.mulAssign(widac);
+        });
+        If(odl.lessThan(16000), () => {        // cień platform i statków, które stoją albo jadą obok
+          Loop(U.cienie.ile, ({ i }) => {
+            const A = U.cienie.a.element(i), B = U.cienie.b.element(i), q = vec2(sD, bok), sx = ls.xy.div(max(ls.z, .05)), dol = max(B.x.sub(wys), 0), gora = max(B.y.sub(wys), 0);
+            const sdf = (h) => { const w = abs(q.add(sx.mul(h)).sub(A.xy)).sub(A.zw); return max(w.x, w.y); }, m = min(sdf(dol), min(sdf(dol.add(gora).mul(.5)), sdf(gora)));
+            S.mulAssign(mix(float(1), smoothstep(-30, 30, m), step(wys, B.x.add(2)).mul(B.z)));
+          });
+        });
+      });
+      const Es = vec3(swiatloPortu(N, L, S.mul(.86), N.z.mul(.37).add(.48), false)).toVar(), Ek = vec3(lampyKanalu(P, N)).toVar(), luna = vec3(...LUNA_POKLADU).mul(vN.w).toVar();
+      E.assign(Es.add(Ek.div(dot(Ek, vec3(.2126, .7152, .0722)).mul(1.6).add(1))).add(luna).add(swiatloPlanety(P, N).mul(.6)).add(.021));
+      const nh = max(dot(N, normalize(V.add(L))), 0).toVar(), blask = nl.mul(S).mul(dot(Es, vec3(.3333))).toVar();
+      polysk.assign(vec3(1, .97, .925).mul(blask).mul(pow(nh, 26)).mul(F5.mul(3).add(1)).mul(.12));
+      wOdbiciu.assign(planetaWOdbiciu(P, R, float(.3)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1))).add(luna.mul(.45)));
+    }).ElseIf(nrSwiatla.lessThan(.5), () => {
       const wid = vec3(widocznoscSlonca3D(P)).toVar(), lum = float(luminancjaWidocznosci(wid)).toVar(), wstega = rowne(rodzaj, RODZAJ.wstega, .5), nl = mix(max(dot(N, L), 0), float(.33), wstega).toVar(), cien = float(1).toVar();      // wstęga nie ma kierunków brył: średnie światło
       const ls = doToru(L).toVar();
       const sD = vI.w.add(vM.x).toVar();                                             // droga punktu od początku `E.s0`
@@ -213,7 +255,7 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       const rT = doToru(R).toVar(), rl = max(dot(rT.yz, rT.yz), .0004).toVar(), gladka = max(szyba.mul(step(.5, n.z)), .25).toVar();
       // Przęsła mają różne lampy (studnia, nawa, muszla): przy granicy światło sąsiada przechodzi w nasze i na odwrót. Oba zestawy liczy
       // jedna pętla, a liczba linii jest uniformem: rozwinięta i powtórzona pętla kompilowała się na karcie trzy sekundy zamiast jednej.
-      const wsp = smoothstep(346, 1546, abs(vM.x)).toVar(), obok = select(vM.x.greaterThan(0), floor(vI.y.div(256)), floor(vI.y.div(16)).mod(16)).toVar(), zwrot = select(vM.x.greaterThan(0), float(1), float(-1)).toVar();
+      const wsp = smoothstep(346, 1546, abs(vM.x)).toVar(), obok = select(vM.x.greaterThan(0), floor(vI.y.div(256)).mod(16), floor(vI.y.div(16)).mod(16)).toVar(), zwrot = select(vM.x.greaterThan(0), float(1), float(-1)).toVar();
       wsp.mulAssign(step(.5, abs(obok.sub(nrSwiatla))));
       Loop(select(wsp.greaterThan(.004), int(2), int(1)), ({ i: ktory }) => {
         const drugi = float(ktory).toVar(), nr0 = mix(nrSwiatla, obok, drugi).toVar(), waga = mix(wsp.oneMinus(), wsp, drugi).toVar(), x = vM.x.sub(U.krok.mul(zwrot).mul(drugi)).toVar();
@@ -235,13 +277,15 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       });
     });
     E.addAssign(vec3(...LUNA).mul(vN.w).mul(czolo));
+    // Wnętrza kolei w mieście A: rozproszone światło jest w wypieku (z odbiciami od ścian i zasłonami), linie zestawu zostają w odbiciu posadzki.
+    If(wypiek.greaterThan(.5), () => { E.assign(vec3(...LUNA_WNETRZA).mul(vN.w).add(.006)); });
     // Góra rampy wychodzi z tunelu do kanału miasta i dostaje jego światło (`swiatloPortu`, jak przęsła ringu).
     If(rowne(rodzaj, RODZAJ.rampa, .5).greaterThan(.5).and(vM.z.greaterThan(700)), () => { E.assign(mix(E, swiatloPortu(N, L, .86, N.z.mul(.37).add(.48), true), smoothstep(700, 1100, vM.z)));
       // Ściany obudowy zwrócone ku planecie nie widzą Słońca ani lamp: świeci im tylko druga ściana kanału i nawierzchnia rampy.
       E.addAssign(vec3(...ODBICIE_KANALU).mul(max(nT.y.negate(), 0)).mul(N.z.abs().oneMinus()).mul(step(560, abs(p.y))).mul(smoothstep(700, 1100, vM.z))); });
     // Wyrzutnia stoi w kanale miasta A: do Bramy świeci jej jego światło, za Bramą już samo Słońce.
     // Za początkiem rampy to samo światło dostaje stacja przy Koronie miasta B i statki, które na niej stoją.
-    const wKanale = max(smoothstep(500, -500, vI.w.add(vM.x).sub(U.czola.element(4).w)), step(U.rampa.x, vI.w.add(vM.x))).mul(smoothstep(700, 1100, vM.z)).mul(czolo.oneMinus()).mul(step(nrSwiatla, .5)).toVar();
+    const wKanale = max(smoothstep(500, -500, vI.w.add(vM.x).sub(U.czola.element(4).w)), step(U.rampa.x, vI.w.add(vM.x))).mul(smoothstep(700, 1100, vM.z)).mul(czolo.oneMinus()).mul(step(nrSwiatla, .5)).mul(select(wMiescieA, float(0), float(1))).toVar();
     If(wKanale.greaterThan(.004), () => { E.assign(mix(E, swiatloPortu(N, L, .86, N.z.mul(.37).add(.48), true), wKanale)); });
     E.addAssign(wspolne.walka(N, P));
     // Szczeliny cewek mają 42–78 m szerokości i mapa cienia (7 m) ich nie rozróżnia: ich wnętrze ściemnia przekrój.
@@ -278,7 +322,8 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       kolor.mulAssign(mix(plynie.mul(1.25).add(.42), float(.98), smoothstep(5, 26, px)));
     });
     // wsporniki w prześwitach między klingami przy prędkości, przy której ich rytm miga (reguła `rozmycie-ruchu`)
-    If(vN.w.mul(czolo.oneMinus()).greaterThan(.01), () => { const y = p.y, wSzczelinie = max(step(-1420, y).mul(step(y, -470)), step(540, y).mul(step(y, 1405))).mul(smoothstep(-425, -470, p.z)); kolor.mulAssign(vN.w.mul(wSzczelinie).mul(-.6).add(1)); });
+    If(vN.w.mul(czolo.oneMinus()).mul(step(vMo.w, .5)).greaterThan(.01), () => {      // w częściach miasta A ta składowa niesie łunę
+      const y = p.y, wSzczelinie = max(step(-1420, y).mul(step(y, -470)), step(540, y).mul(step(y, 1405))).mul(smoothstep(-425, -470, p.z)); kolor.mulAssign(vN.w.mul(wSzczelinie).mul(-.6).add(1)); });
     return vec4(max(kolor, vec3(0)), 1);
   })();
   mat.map = mat.alphaMap = null;
