@@ -720,19 +720,6 @@ Co zmienił obraz pokładu (`src/3d/lewa21/`, testy `lewa21Obraz`, `orbita21`; z
 | lampy krawędzi co 118 m po obu stronach kanału (`plamaPomostu`) i plama `taras` | tylko od strony miasta, `taras` usunięty | po stronie kosmosu stoi keja z własnym światłem |
 | ciemne pasy jezdni na pokładzie | ten sam kamień o ton ciemniejszy, jak `JEZDNIA` w parkingach; łączniki z drogi do parkingu w środku każdego modułu | parkingi wciśnięte między budowle są przesunięte o 196 m, bez poprawki łączniki trafiały obok uliczek |
 
-Opis tych części leży w `tor21.json` w osobnym polu `lewa` (układ pól: nagłówek `scripts/tor21-lewa-gry.mjs`), więc dzisiejszy tor ich nie czyta. Światło lamp jest wypieczone w wierzchołkach razem z odbiciami od ścian: U siatek `poziom0…2` = natężenie / 4, tak samo jak w czołach miast. Części z `wnetrze: true` nie widzą Słońca i mają tylko to światło.
-
-Co zmienił obraz pokładu (`src/3d/lewa21/`, testy `lewa21Obraz`, `orbita21`; zrzuty z gry przed i po: `.tmp/lewa21/obraz/`):
-
-| Było | Jest | Dowód |
-|---|---|---|
-| osobny rysunek na moduł i poziom, do 45 w kadrze | wspólna pula trójkątów, najwyżej 12 rysunków i 0,46 mln trójkątów | `raport.json`, 16 kadrów w grze |
-| pokład do 25 tys. trójkątów | ok. 10 tys. przy oku, 24 tys. cały pierścień z daleka | wiersz co przęsło przy oku, dalej co 3, 6, 12 i 24 |
-| cień z opisu modułu (`cien`) | własna mapa 16 × 9,4 km wokół oka, liczona tylko po odjeździe oka albo obrocie Słońca | na 30% ringu Słońce świeci od dziobu, więc cień wypieczony w module padałby w złą stronę |
-| doki z daleka udaje `Hala-LOD` | do 12 przęseł od okrętu rysuje je `przesla21.js`, dalej sylweta `Pochylnia-DAL` | moduł przęseł liczy odległość od okrętu, a pokład od kamery: numer środka przechodzi w `pozycja(…, dokiPrzy)`, inaczej na styku ginął jeden dok (test) |
-| lampy krawędzi co 118 m po obu stronach kanału (`plamaPomostu`) i plama `taras` | tylko od strony miasta, `taras` usunięty | po stronie kosmosu stoi keja z własnym światłem |
-| ciemne pasy jezdni na pokładzie | ten sam kamień o ton ciemniejszy, jak `JEZDNIA` w parkingach; łączniki z drogi do parkingu w środku każdego modułu | parkingi wciśnięte między budowle są przesunięte o 196 m, bez poprawki łączniki trafiały obok uliczek |
-
 Co zmieniło wykończenie układu i obrazu (25.12 wieczorem; testy `lewa21`, `tor21Lewa`, `tor21ObrazSieci`, `podejsciaPort`):
 
 | Było | Jest | Dowód |
@@ -753,3 +740,5 @@ Potwierdzone bez zmian [Z]: szyny, wykopy, rury, komory i przekrój toru główn
 - 2026-12-25: UWAGA prowadzącego o przycięciu pokładu: `.tmp/lewa21/UWAGA-przycinamy-pokladu.md` (nie wypełniać wolnego pokładu; kształt burty czeka na słowo użytkownika).
 
 - 2026-12-25 ok. 15:20: uwagi modelarzy do obrazu toru i kleju wraz ze zgodami: `.tmp/lewa21/OD-MODELARZY.md` (czarne plamy w `materialToru.js`, odmiany rur, otwór wykopu +205 m).
+
+- 2026-12-25 ok. 18:10: prośby sesji interfejsu (pole `rezyser.P.oka`, test eskorty w ringu): koniec pliku `.tmp/lewa21/OD-MODELARZY.md`.
