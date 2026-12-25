@@ -10,9 +10,10 @@ import { spakujNormalna } from '../tor21/geometria21.js';
 
 /** Trójkątów w jednym egzemplarzu rysunku. */
 export const KAWALEK = 64;
-/** Liczb na miejsce (4 × vec4): [x, y, z, kąt] względem początku siatki, [próg blisko, daleko, skala wzdłuż (ujemna — lustro), rodzaj], [droga, bok, wysokość, kurs] w osiach ringu, [lakier, moc świateł, numer, —]. */
+/** Liczb na miejsce (4 × vec4): [x, y, z, kąt] względem początku siatki, [próg blisko, daleko, skala wzdłuż (ujemna — lustro), rodzaj], [droga, bok, wysokość, kurs] w osiach ringu, [lakier albo droga wieży, moc świateł, numer, bok wieży].
+ *  Wieża rzuca cień na element muru (`cien.js: przyMurze`); ujemny bok — mniejsza wieża, 0 — żadna. Rodzaj `lico` to elementy pod okapem muru. */
 export const POLA_MIEJSCA = 16;
-export const RODZAJ = Object.freeze({ budowla: 0, statek: 1 });
+export const RODZAJ = Object.freeze({ budowla: 0, mur: .2, lico: .4, statek: 1 });
 
 /** `lista`: [{ klucz, g }], g = { pos: Float32 × 3, nor: Int16 × 4 (znorm., w — łuna lamp / 4 albo pół szerokości linii / 8 m), kol: Uint16 × 4 (RGB liniowe + kod), idx }. */
 export function zbudujBiblioteke(lista) {
@@ -50,9 +51,16 @@ export class Miejsca {
   constructor(dane, od, max) { this.d = dane; this.od = od; this.max = max; this.ile = 0; this.brak = 0; }
   wyzeruj() { this.ile = this.brak = 0; }
   /** → numer miejsca w buforze albo −1. */
-  dodaj(x, y, z, kat, blisko, daleko, skala, rodzaj, s, bok, wys, kurs, lakier, moc, nr) {
+  dodaj(x, y, z, kat, blisko, daleko, skala, rodzaj, s, bok, wys, kurs, lakier, moc, nr, wieza = 0) {
     if (this.ile >= this.max) { this.brak++; return -1; } const n = this.od + this.ile++, d = this.d; let i = n * POLA_MIEJSCA;
-    d[i++] = x; d[i++] = y; d[i++] = z; d[i++] = kat; d[i++] = blisko; d[i++] = daleko; d[i++] = skala; d[i++] = rodzaj; d[i++] = s; d[i++] = bok; d[i++] = wys; d[i++] = kurs; d[i++] = lakier; d[i++] = moc; d[i] = nr;
+    d[i++] = x; d[i++] = y; d[i++] = z; d[i++] = kat; d[i++] = blisko; d[i++] = daleko; d[i++] = skala; d[i++] = rodzaj; d[i++] = s; d[i++] = bok; d[i++] = wys; d[i++] = kurs; d[i++] = lakier; d[i++] = moc; d[i++] = nr; d[i] = wieza;
+    return n;
+  }
+  /** Moduł z tablicy obrazu `T` od miejsca `j` (układ: `doTablicy` w `lewaStrona.js`), w progach `P[a]`…`P[b]`. Liczby idą tablicami, nie argumentami, bo V8 pakuje każdy argument, który nie jest całkowity. `S` — trzy liczby stanów łóż albo null. */
+  zTablicy(T, j, E, P, a, b, rodzaj, nr, S) {
+    if (this.ile >= this.max) { this.brak++; return -1; } const n = this.od + this.ile++, d = this.d, i = n * POLA_MIEJSCA;
+    d[i] = T[j] - E.x0; d[i + 1] = T[j + 1] - E.y0; d[i + 2] = d[i + 10] = T[j + 15]; d[i + 3] = T[j + 2]; d[i + 4] = P[a]; d[i + 5] = P[b]; d[i + 6] = T[j + 3]; d[i + 7] = rodzaj; d[i + 8] = T[j + 4]; d[i + 9] = T[j + 5]; d[i + 11] = T[j + 12]; d[i + 15] = T[j + 14];
+    if (S === null) { d[i + 12] = T[j + 13]; d[i + 13] = 1; d[i + 14] = nr; } else { d[i + 12] = S[0]; d[i + 13] = S[1]; d[i + 14] = S[2]; }
     return n;
   }
 }

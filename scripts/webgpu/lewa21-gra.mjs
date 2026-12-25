@@ -4,13 +4,16 @@
 //     [--koszt 1]            czas karty z lewą stroną i bez niej (na zmianę w jednym uruchomieniu, w tych samych klatkach)
 //     [--kolej 1]            otwory i hala bez szyn: jak pokład wygląda, gdy obraz toru powie, że szyny leżą
 //     [--lot 12]             na koniec lot kanałem: pipeline'y zbudowane w klatce i skoki klatek
+// Kadry kształtu (`mur-…`) mają własne oko: { okret, oko, cel } w osiach ringu [s, bok, z], `noc` obraca Słońce (`okoRingu.mjs`); działają też na kopii sprzed zmiany.
 // Miejsca podane w metrach od R01 (`s`) i od osi kanału (`bok`), kamera gry albo wolna: { obrot od kursu [°, + w lewo], kat od pionu, wysokosc kadru [m], wzdluz, bok, nad }.
 // Kod wyjścia 1: błąd strony, konsoli albo pipeline zbudowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { OKO, ustawOko } from './okoRingu.mjs';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
 const args = parseArgs(), WERSJA = String(args.wersja || 'po'), OUT = join(resolve(repo, args.out || '.tmp/lewa21/obraz'), WERSJA), [W, H] = String(args.rozm || '1280x720').split('x').map(Number);
+const G4 = 144780;      // oś bramy G0004
 export const KADRY = {
   start: { start: true },
   'po-skrecie': { s: -18000 },
@@ -26,6 +29,12 @@ export const KADRY = {
   'z-gory': { s: 114000, kam: { obrot: 0, kat: 34, wysokosc: 9000, wzdluz: 300, bok: 3900, nad: -500 } },
   orbita: { s: 114000, bok: 3000, z: 2000, kam: { obrot: 20, kat: 42, wysokosc: 110000, wzdluz: 0, bok: 0, nad: 0 } },
   reszta: { s: 5676000 }, 'port-szyny': { s: -14600, kolej: true, kam: { obrot: 40, kat: 78, wysokosc: 3400, wzdluz: 1400, bok: 2300, nad: -250 } },
+  'mur-kanal': { okret: [122600, 0, -200], oko: [120300, -250, 1150], cel: [126500, 1500, -700] }, 'mur-kanal-wstecz': { okret: [163000, 0, -200], oko: [165300, -250, 1150], cel: [159100, 1500, -700] },
+  'mur-dolot': { okret: [G4, 24000, -300], oko: [G4 - 4200, 27500, 900], cel: [G4 - 2600, 9500, -1300] }, 'mur-od-kosmosu': { okret: [126000, 15000, -900], oko: [118500, 15500, 900], cel: [126000, 6600, -1500] }, 'mur-z-gory': { okret: [125000, 16000, 0], oko: [122500, 7000, 9500], cel: [131000, 5600, -900] },
+  'mur-spod': { okret: [125000, 14000, -5000], oko: [125000, 9000, -8000], cel: [131500, 5200, -3300] }, 'mur-spod-z-bliska': { okret: [125000, 14000, 0], oko: [133300, 7900, -5200], cel: [135800, 6900, -3400] }, 'mur-skos': { okret: [128000, 14000, 0], oko: [131800, 9300, 500], cel: [136300, 7600, -1100] }, 'mur-skos-poklad': { okret: [128000, 14000, 0], oko: [134300, 4300, -420], cel: [138000, 7000, -900] },
+  'mur-parking': { okret: [109000, 17000, 0], oko: [106200, 13800, 700], cel: [109300, 7800, -900] }, 'mur-start': { okret: [-17974, 21500, 0], oko: [-22500, 17800, 1500], cel: [-15500, 9000, -1300] }, 'mur-doki': { okret: [-45000, 17000, 0], oko: [-53500, 14500, 1200], cel: [-47000, 9000, -1500] }, 'mur-brama-miasta': { okret: [300000, 17000, 0], oko: [294500, 15500, 1600], cel: [301500, 8000, -1500] }, 'mur-koniec-miasta': { okret: [-66000, 17000, 0], oko: [-69500, 15000, 1300], cel: [-62500, 9500, -1500] },
+  'mur-orbita': { okret: [120000, 15000, 2000], oko: [118000, 40000, 130000], cel: [132000, 5000, -900] }, 'mur-orbita-335': { okret: [120000, 15000, 2000], oko: [110000, 90000, 334000], cel: [130000, 4000, -900] },
+  'noc-mur-kanal': { noc: true, okret: [122600, 0, -200], oko: [120300, -250, 1150], cel: [126500, 1500, -700] }, 'noc-mur-od-kosmosu': { noc: true, okret: [126000, 15000, -900], oko: [118500, 15500, 900], cel: [126000, 6600, -1500] }, 'noc-mur-z-gory': { noc: true, okret: [125000, 16000, 0], oko: [122500, 7000, 9500], cel: [131000, 5600, -900] }, 'noc-mur-spod': { noc: true, okret: [125000, 14000, -5000], oko: [125000, 9000, -8000], cel: [131500, 5200, -3300] }, 'noc-mur-orbita': { noc: true, okret: [120000, 15000, 2000], oko: [118000, 40000, 130000], cel: [132000, 5000, -900] },
   'noc-kanal': { s: 14864000 }, 'noc-pokład': { s: 14864000, kam: { obrot: 38, kat: 74, wysokosc: 3600, wzdluz: 400, bok: 1500, nad: 200 } }
 };
 const WYBRANE = args.kadry ? String(args.kadry).split(',') : Object.keys(KADRY);
@@ -46,15 +55,16 @@ try {
   let base; ({ server, base } = args.root ? await (async () => { const { createServer } = await import('vite'); const s = await createServer({ root: resolve(args.root), logLevel: 'error', server: { port: 5840 + Math.floor(Math.random() * 30), strictPort: false, hmr: false, watch: { ignored: ['**/*'] } } }); await s.listen(); return { server: s, base: `http://localhost:${s.httpServer.address().port}` }; })() : await startVite(5840 + Math.floor(Math.random() * 30)));
   const t0 = Date.now(); await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy${args.query ? '&' + args.query : ''}` });
   for (;;) { const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 400000) throw new Error('strona nie wstała'); await sleep(500); }
-  console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`); await js("document.body.classList.add('bez-hud'); await h.runFrames(30); return 1"); if (args.kolej) await js('h.stocznia.lewa?.()?.kolej(true); await h.runFrames(4); return 1');
+  console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`); await js("document.body.classList.add('bez-hud'); await h.runFrames(30); return 1"); await js(OKO); if (args.kolej) await js('h.stocznia.lewa?.()?.kolej(true); await h.runFrames(4); return 1');
   for (const nazwa of WYBRANE) {
     const q = KADRY[nazwa]; if (!q) { zle('nieznany kadr ' + nazwa); continue; }
-    if (!q.start) await js(`const { u, F, kam } = h.wnetrze, st = h.stocznia.stan(), o = st.orbita, c = st.srodekRingu, q = ${JSON.stringify(q)}; h.ustaw({ pauza: false, klawisze: [] });
+    if (q.okret) { await js(ustawOko(q)); await sleep(Number(args.czekaj) || 3200); await js('h.ustaw({ pauza: true }); await h.runFrames(12); return 1'); await screenshotPng(cdp, join(OUT, nazwa + '.png')); }
+    else if (!q.start) await js(`window.__oko = null; h.miastoB?.noc(undefined); const { u, F, kam } = h.wnetrze, st = h.stocznia.stan(), o = st.orbita, c = st.srodekRingu, q = ${JSON.stringify(q)}; h.ustaw({ pauza: false, klawisze: [] });
       const a = o.kat - q.s / o.r, r = o.r + (q.bok || 0), kurs = a - Math.PI / 2 - (q.wbok ? Math.PI / 2 : 0); await F.ustawGracza(c.x + r * Math.cos(a) - u.X, c.y + r * Math.sin(a) - u.Y, q.z || 0, kurs); await h.runFrames(8);
       if (q.kam) { const v = q.kam, k = kam, C = Math.cos(kurs), S = Math.sin(kurs); h.kamera({ tryb: 'wolna' }); if (k.ring) k.ring.podglad = false; h.kamera({ az: kurs * 180 / Math.PI - 90 + v.obrot, kat: v.kat, zoom: k.viewH / v.wysokosc / Math.exp((k.bitwa?.log || 0) + (k.ring?.log || 0)), przes: [v.wzdluz * C - v.bok * S, v.wzdluz * S + v.bok * C, v.nad - (q.z || 0)] }); }
       else { h.kamera({ tryb: 'wolna' }); h.kamera({ zoom: kam.viewH / 4800 }); h.kamera({ tryb: 'zablokowana' }); } await h.runFrames(10); return 1;`);
     if (q.kolej) await js('h.stocznia.lewa?.()?.kolej(true); return 1');      // hala, maszty i otwory; bez tego stan taki, jaki ustawił obraz toru
-    await sleep(q.start ? 400 : Number(args.czekaj) || (q.kam ? 1800 : 3600)); await js('h.ustaw({ pauza: true }); await h.runFrames(12); return 1'); await screenshotPng(cdp, join(OUT, nazwa + '.png'));
+    if (!q.okret) { await sleep(q.start ? 400 : Number(args.czekaj) || (q.kam ? 1800 : 3600)); await js('h.ustaw({ pauza: true }); await h.runFrames(12); return 1'); await screenshotPng(cdp, join(OUT, nazwa + '.png')); }
     const m = await js(KARTA(Number(args.karta) || 40, !!args.koszt)), s = await js('const s = h.stats(); return { bledy: s.bledy, sync: s.pipelineSync, nazwy: s.pipelineSyncNazwy }'); raport.kadry[nazwa] = m;
     console.log(nazwa.padEnd(14), `karta ${m.kartaMs} ms${args.koszt ? ` (bez pokładu ${m.bezPokladuMs}, bez lewej ${m.bezLewejMs})` : ''}  procesor ${m.cpuMs} ms  trójkąty ${m.trojkaty}  rysunki ${m.rysunki}  lewa ${JSON.stringify(m.lewa)}  przęsła ${m.przesla}`);
     if (s.bledy?.length) zle(`${nazwa}: ${JSON.stringify(s.bledy).slice(0, 600)}`); if (s.sync) zle(`${nazwa}: pipeline w klatce ${s.sync} ${JSON.stringify(s.nazwy).slice(0, 400)}`);

@@ -66,7 +66,7 @@ export function buforyPuli(B, miejsca) {
 }
 /**
  * Wierzchołek egzemplarza: → { p (metry modelu, X już rozciągnięte), n, k (barwa i kod), luna, poz (względem siatki), N, m (droga, bok, wysokość w osiach
- * ringu), I (progi, rodzaj, lakier), J (moc, numer) }. Wołać w etapie wierzchołków. Lustro (skala < 0) zamienia dwa rogi trójkąta, żeby przód został przodem.
+ * ringu), I (progi, rodzaj, lakier), J (moc, numer), mur (oś wieży rzucającej cień, kierunek od lica) }. Wołać w etapie wierzchołków. Lustro (skala < 0) zamienia dwa rogi trójkąta, żeby przód został przodem.
  */
 export function wierzcholekPuli(Z, U) {
   const S = (a, typ, n) => storage(a, typ, a.count).toReadOnly().setName(n), A = S(Z.a, 'vec4', 'lewaPozycje'), B = S(Z.b, 'uvec2', 'lewaBarwy'), I = S(Z.idx, 'uint', 'lewaIndeksy'), M = S(Z.miejsca, 'vec4', 'lewaMiejsca');
@@ -80,7 +80,7 @@ export function wierzcholekPuli(Z, U) {
     const c = cos(m0.w).toVar(), s = sin(m0.w).toVar(), ck = cos(m2.w).toVar(), sk = sin(m2.w).toVar(), szesnascie = (x) => float(x.bitAnd(uint(0xffff))).div(65535), wys = b.y.shiftRight(uint(16)).toVar();
     return { p, n, k: vec4(szesnascie(b.x), szesnascie(b.x.shiftRight(uint(16))), szesnascie(b.y), float(wys.bitAnd(uint(255))).div(255)), luna: float(wys.shiftRight(uint(8))).div(255),
       poz: vec3(px.mul(c).sub(p.y.mul(s)), px.mul(s).add(p.y.mul(c)), p.z).add(m0.xyz), N: vec3(n.x.mul(c).sub(n.y.mul(s)), n.x.mul(s).add(n.y.mul(c)), n.z),
-      m: vec3(px.mul(ck).sub(p.y.mul(sk)), px.mul(sk).add(p.y.mul(ck)), p.z).add(m2.xyz), nm: vec3(n.x.mul(ck).sub(n.y.mul(sk)), n.x.mul(sk).add(n.y.mul(ck)), n.z), I: vec4(m1.xy, m1.w, m3.x), J: m3.yz };
+      m: vec3(px.mul(ck).sub(p.y.mul(sk)), px.mul(sk).add(p.y.mul(ck)), p.z).add(m2.xyz), nm: vec3(n.x.mul(ck).sub(n.y.mul(sk)), n.x.mul(sk).add(n.y.mul(ck)), n.z), I: vec4(m1.xy, m1.w, m3.x), J: m3.yz, mur: vec4(m3.xw, sk.negate(), ck) };
   };
 }
 
@@ -91,11 +91,11 @@ export function maskaPoziomu(odl, blisko, daleko) {
   Discard(n.greaterThanEqual(od).or(n.lessThan(po)));
 }
 
-/** `maska` — odrzucanie pikseli w pasie progu (osobny materiał, bo zapisuje głębię dopiero po cieniowaniu). `cien(m, n)` — Słońce z mapy albo null. */
-export function materialBryl({ Z, U, slonce, cien = null, technika, arkusz, maska = false, nazwa }) {
+/** `maska` — odrzucanie pikseli w pasie progu (osobny materiał, bo zapisuje głębię dopiero po cieniowaniu). `cien(m, n)` — Słońce z mapy albo null, `cienMuru` — cień wieży i okapu na murze (`cien.js`). */
+export function materialBryl({ Z, U, slonce, cien = null, cienMuru = null, technika, arkusz, maska = false, nazwa }) {
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), wierzcholek = wierzcholekPuli(Z, U); mat.name = nazwa;
-  const vP = varyingProperty('vec3', 'vLeP'), vN = varyingProperty('vec4', 'vLeN'), vNs = varyingProperty('vec3', 'vLeNs'), vK = varyingProperty('vec4', 'vLeK'), vI = varyingProperty('vec4', 'vLeI'), vJ = varyingProperty('vec2', 'vLeJ'), vM = varyingProperty('vec3', 'vLeM'), vNm = varyingProperty('vec3', 'vLeNm');
-  mat.positionNode = Fn(() => { const W = wierzcholek(); vP.assign(W.p); vN.assign(vec4(W.n, W.luna.mul(4))); vNs.assign(W.N); vK.assign(W.k); vI.assign(W.I); vJ.assign(W.J); vM.assign(W.m); vNm.assign(W.nm); return W.poz; })();
+  const vP = varyingProperty('vec3', 'vLeP'), vN = varyingProperty('vec4', 'vLeN'), vNs = varyingProperty('vec3', 'vLeNs'), vK = varyingProperty('vec4', 'vLeK'), vI = varyingProperty('vec4', 'vLeI'), vJ = varyingProperty('vec2', 'vLeJ'), vM = varyingProperty('vec3', 'vLeM'), vNm = varyingProperty('vec3', 'vLeNm'), vMur = varyingProperty('vec4', 'vLeMur');
+  mat.positionNode = Fn(() => { const W = wierzcholek(); vP.assign(W.p); vN.assign(vec4(W.n, W.luna.mul(4))); vNs.assign(W.N); vK.assign(W.k); vI.assign(W.I); vJ.assign(W.J); vM.assign(W.m); vNm.assign(W.nm); vMur.assign(W.mur); return W.poz; })();
   mat.colorNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = length(P).toVar(); if (maska) maskaPoziomu(odl, vI.x, vI.y);
     const p = vP, k = vK.toVar(), kod = k.a, n = normalize(vN.xyz).toVar(), N = normalize(vNs).toVar(), V = P.div(odl).negate().toVar(), L = vec3(slonce).toVar(), statek = step(.5, vI.z).toVar(), dx = vec3(0).toVar(), dy = vec3(0).toVar(); dx.assign(dFdx(p)); dy.assign(dFdy(p));      // pochodne przed gałęziami (pułapka 29)
@@ -122,7 +122,7 @@ export function materialBryl({ Z, U, slonce, cien = null, technika, arkusz, mask
     });
     const okladzina = vec4(1, 1, 1, 0).toVar(); If(rowne(kod, .41, .012).greaterThan(.5), () => { okladzina.assign(technikaTN(p, n, vJ.y, technika, dx, dy)); }); barwa.mulAssign(okladzina.rgb);
     // ── Światło ──
-    const nl = zm(max(dot(N, L), 0)), S = zm(float(1)); if (cien) If(nl.greaterThan(0), () => { S.assign(cien(vM, normalize(vNm))); });
+    const nl = zm(max(dot(N, L), 0)), S = zm(float(1)); if (cien) If(nl.greaterThan(0), () => { S.assign(cien(vM, normalize(vNm))); if (cienMuru) If(vI.z.greaterThan(.1).and(vI.z.lessThan(.5)), () => { S.mulAssign(cienMuru(vM, vMur.xy, vP.y, vMur.zw, step(.3, vI.z))); }); });
     const Es = zm3(swiatloPortu(N, L, S.mul(.86), N.z.mul(.37).add(.48), false)), Ek = zm3(vec3(0)); If(vM.y.lessThan(KRES_LAMP_KANALU), () => { Ek.assign(lampyKanalu(P, N)); });
     const luna = zm3(vec3(...LUNA_LEWA).mul(vN.w).mul(U.noc).mul(1.55)), E = zm3(Es.add(Ek.div(dot(Ek, vec3(.2126, .7152, .0722)).mul(1.6).add(1))).add(luna).add(swiatloPlanety(P, N).mul(.6)).add(.021).add(wspolne.walka(N, P)));
     const H = normalize(V.add(L)), nh = zm(max(dot(N, H), 0)), blask = zm(nl.mul(S).mul(dot(Es, vec3(.3333)))), otocz = zm3(planetaWOdbiciu(P, R, float(.25)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1))).add(luna.mul(.55)).add(E.mul(.12)));      // co widać w połysku: planeta, niebo i oświetlone sąsiedztwo
@@ -152,7 +152,7 @@ export const STANOW_W_LICZBIE = 15;
 export function materialLinii({ Z, U, nazwa, kregi = false }) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), wierzcholek = wierzcholekPuli(Z, U), vK = varyingProperty('vec4', 'vLeLiK'), vI = varyingProperty('vec3', 'vLeLiI'); mat.name = nazwa; mat.map = mat.alphaMap = null; mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -8;
   mat.positionNode = Fn(() => {
-    const W = wierzcholek(), poz = W.poz.toVar(), odl = float(0).toVar(); odl.assign(length(modelViewMatrix.mul(vec4(poz, 1)).xyz)); const pol = max(W.luna.mul(8), .02).toVar(), muru = float(0).toVar(), k = float(1).toVar(); if (!kregi) muru.assign(W.I.w.mul(.5)); k.assign(min(max(odl.mul(U.piksel).mul(muru.add(LINIA_LEWA.px / 2)).div(pol), 1), mix(float(LINIA_LEWA.najwiecej), LINIA_KSZTALTU.najwiecej, step(.01, muru))));
+    const W = wierzcholek(), poz = W.poz.toVar(), odl = float(0).toVar(); odl.assign(length(modelViewMatrix.mul(vec4(poz, 1)).xyz)); const pol = max(W.luna.mul(8), .02).toVar(), muru = float(0).toVar(), k = float(1).toVar(); if (!kregi) muru.assign(W.I.w.mul(.5).mul(step(W.I.z, .1))); k.assign(min(max(odl.mul(U.piksel).mul(muru.add(LINIA_LEWA.px / 2)).div(pol), 1), mix(float(LINIA_LEWA.najwiecej), LINIA_KSZTALTU.najwiecej, step(.01, muru))));
     if (kregi) {
       const nr = floor(W.k.r.mul(65535).add(.5)).toVar(), grupa = floor(nr.div(STANOW_W_LICZBIE).add(.01)).toVar(), paka = select(grupa.lessThan(.5), W.I.w, select(grupa.lessThan(1.5), W.J.x, W.J.y)).toVar(), stan = floor(paka.div(pow(float(3), nr.sub(grupa.mul(STANOW_W_LICZBIE)))).add(1e-3)).mod(3).toVar();
       vK.assign(vec4(select(stan.lessThan(.5), vec3(...KREGI[0]), select(stan.lessThan(1.5), vec3(...KREGI[1]), vec3(...KREGI[2]))).div(k), 1)); vI.assign(vec3(W.I.xy, .53));

@@ -6,12 +6,16 @@
 // WIDOCZNOŚĆ. Z wysokości powstaje gotowy ułamek tarczy Słońca widoczny z pokładu: 20 promieni na teksel, rozstawionych po tarczy, obróconych w
 // szachownicę 2 × 2, którą odczyt uśrednia. Nad Ziemią Słońce ma 6,7° promienia, więc cień dachu hali rozmywa się na 90 m, a cień burty statku na kilka.
 //
+// POD POKŁADEM mapa nie ma nic do powiedzenia, a tam wisi mur. Na nim cień rzucają dwie rzeczy znane z układu, więc liczą się wprost (`przyMurze`): najbliższa
+// wieża od strony Słońca, jako walec, i okap, który biegnie nad maszynami. Reszta zacienienia jest w wypieku modeli.
+//
 // Okno 16 × 9,4 km stoi przy oku i jest liczone od nowa dopiero, gdy oko odjedzie albo Słońce się obróci: kopia z tyłu w pięciu klatkach (rysunek i
 // cztery pasy), potem zamiana. Bryły stoją, więc poza lotem karta nie robi tu nic.
 import * as THREE from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, clamp, cos, dot, float, fract, int, max, mix, renderGroup, screenCoordinate, sin, sqrt, step, texture, uniform, uniformArray, varyingProperty, vec2, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, clamp, cos, dot, float, fract, int, length, max, mix, renderGroup, screenCoordinate, sin, sqrt, step, texture, uniform, uniformArray, varyingProperty, vec2, vec4 } from 'three/tsl';
 import { compileAsyncNaCelu } from '../rozgrzewka.js';
 import { POKLAD_LEWY } from '../../game/ringStocznia/lewa21.js';
+import { RODZAJE_WIEZ as WIEZE } from '../../game/ringStocznia/wieze21.js';
 import { ATRAPA_POZYCJI, wierzcholekPuli } from './material.js';
 
 export const OKNO_CIENIA = Object.freeze({ szer: 16000, b0: 1300, b1: 10700, nx: 1536, ny: 1152, vx: 1536, vy: 1152, pasy: 4, odjazd: 1300, kat: Math.cos(.35 * Math.PI / 180), promieni: 20 });
@@ -20,6 +24,8 @@ const O = OKNO_CIENIA, WYS = O.b1 - O.b0, SRODEK = (O.b0 + O.b1) / 2;
 const WYSOKOSCI = Array.from({ length: 16 }, (_, i) => 5 * 1.55 ** i), PASMO = [.80, 1.26];
 /** Drugi kanał mapy trzyma najniższe trafienie jako NAJWYZEJ − wysokość / 2, bo rysunek zbiera maksimum; puste miejsce ma zero w obu. */
 const NAJWYZEJ = 2048;
+/** Dolna krawędź okapu nad maszynami muru: jak daleko wystaje przed lico i na jakiej wysokości (`okap` w `scripts/blender/wieze21/mur.py`). */
+const OKAP = Object.freeze({ y: 92, z: -1080 });
 /** Miejsca próbek dla brył: [kąt, promień m] szukania zasłony i [kąt, ułamek promienia plamy] pomiaru. */
 const SZUKA = [[0, 0], ...Array.from({ length: 7 }, (_, i) => [i * 2 * Math.PI / 7, i & 1 ? 46 : 18])], MIERZY = Array.from({ length: 14 }, (_, i) => [i * 2.39996323, Math.sqrt((i + .5) / 14)]);
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
@@ -44,18 +50,31 @@ export function utworzCien({ Z, U, alfa, para, max: najwiecej }) {
   }
   /**
    * To samo dla punktu bryły m = (droga, bok, wysokość), n — normalna w osiach ringu. Najpierw szuka, jak wysoko nad punktem jest to, co go zasłania, potem
-   * mierzy ułamek zasłonięty w plamie tarczy na tej wysokości: maszt obok daje ostry brzeg, brama 3 km wyżej ledwie półcień.
+   * mierzy ułamek zasłonięty w plamie tarczy na tej wysokości: maszt obok daje ostry brzeg, brama 3 km wyżej ledwie półcień. Punkt pod pokładem (mur) widzi w
+   * mapie tylko to, co stoi nad pokładem, a gdy Słońce świeci od strony planety, zasłania go sam ring.
    */
   function naBryle(m, n) {
-    const p = m.add(n.mul(5)).toVar(), h = p.z.sub(POKLAD_LEWY.z).toVar(), S = float(1).toVar(), q = p.xy.sub(P.rzut.mul(h)).toVar(), c = uv(q, P.okno.x).toVar(), brzeg = clamp(float(.5).sub(abs(c.x.sub(.5))).mul(14), 0, 1).mul(step(.002, c.y)).mul(step(c.y, .998)).mul(P.jest).toVar();
+    const p = m.add(n.mul(5)).toVar(), h = p.z.sub(POKLAD_LEWY.z).toVar(), nad = max(h, -5).toVar(), S = step(h, -8).mul(step(P.rzut.y, 0)).oneMinus().toVar(), q = p.xy.sub(P.rzut.mul(h)).toVar(), c = uv(q, P.okno.x).toVar(), brzeg = clamp(float(.5).sub(abs(c.x.sub(.5))).mul(14), 0, 1).mul(step(.002, c.y)).mul(step(c.y, .998)).mul(P.jest).toVar();
     If(brzeg.greaterThan(0), () => {
-      const ile = float(0).toVar(), suma = float(0).toVar(), prog = h.add(8).toVar(); for (const [a, r] of SZUKA) { const z = zPrzodu(W, uv(q.add(vec2(Math.cos(a) * r, Math.sin(a) * r)), P.okno.x)).toVar(), jest = step(prog, z).toVar(); ile.addAssign(jest); suma.addAssign(z.sub(h).mul(jest)); }
+      const ile = float(0).toVar(), suma = float(0).toVar(), prog = nad.add(8).toVar(); for (const [a, r] of SZUKA) { const z = zPrzodu(W, uv(q.add(vec2(Math.cos(a) * r, Math.sin(a) * r)), P.okno.x)).toVar(), jest = step(prog, z).toVar(); ile.addAssign(jest); suma.addAssign(z.sub(h).mul(jest)); }
       If(ile.greaterThan(.5), () => {
-        const r = clamp(suma.div(ile).mul(P.stozek), 5, 320).toVar(), zaslania = float(0).toVar(); for (const [a, u] of MIERZY) zaslania.addAssign(clamp(zPrzodu(W, uv(q.add(vec2(Math.cos(a) * u, Math.sin(a) * u).mul(r)), P.okno.x)).sub(h).sub(6).div(8), 0, 1));
-        S.assign(mix(float(1), zaslania.div(MIERZY.length).oneMinus(), brzeg));
+        const r = clamp(suma.div(ile).mul(P.stozek), 5, 320).toVar(), zaslania = float(0).toVar(); for (const [a, u] of MIERZY) zaslania.addAssign(clamp(zPrzodu(W, uv(q.add(vec2(Math.cos(a) * u, Math.sin(a) * u).mul(r)), P.okno.x)).sub(nad).sub(6).div(8), 0, 1));
+        S.mulAssign(mix(float(1), zaslania.div(MIERZY.length).oneMinus(), brzeg));
       });
     });
     return S;
+  }
+
+  const kat = Math.tan(alfa), miekko = (x, a) => { const t = clamp(x.div(a.mul(2)).add(.5), 0, 1); return t.mul(t).mul(float(3).sub(t.mul(2))); };
+  /**
+   * Ułamek Słońca w punkcie muru m = (droga, bok, wysokość): `wieza` — (droga osi, bok osi; ujemny dla mniejszej wieży, 0 bez wieży), `y` — odległość od lica, `ku` — kierunek
+   * od lica w osiach ringu, `lico` — 1 na elementach pod okapem.
+   */
+  function przyMurze(m, wieza, y, ku, lico) {
+    const S = float(1).toVar(), r = P.rzut, dl = max(length(r), 1e-3).toVar(), kier = r.div(dl).toVar(), v = vec2(wieza.x, abs(wieza.y)).sub(m.xy).toVar(), a = dot(v, kier).toVar(), wbok = abs(v.x.mul(kier.y).sub(v.y.mul(kier.x))).toVar(), mala = step(wieza.y, 0).toVar(), R = mix(float(WIEZE.rog.rk), WIEZE.mur.rk, mala), gora = mix(float(WIEZE.rog.podloga), WIEZE.mur.podloga, mala);
+    const wyzej = max(a, 0).div(dl).toVar(), pol = max(length(vec2(a, wyzej)).mul(kat), 6).toVar(); S.mulAssign(miekko(R.sub(wbok), pol).mul(miekko(gora.sub(m.z.add(wyzej)), pol)).mul(step(0, a)).mul(step(1, abs(wieza.y))).oneMinus());
+    const doOkapu = max(float(OKAP.z).sub(m.z), 0).toVar(), wystaje = y.add(dot(r, ku).mul(doOkapu)).toVar(); S.mulAssign(miekko(float(OKAP.y).sub(wystaje), max(doOkapu.mul(kat).mul(1.3), 3)).mul(step(m.z, OKAP.z)).mul(step(y, OKAP.y)).mul(lico).oneMinus());
+    return mix(float(1), S, P.jest);
   }
 
   // ── Rysunek wysokości ──
@@ -118,7 +137,7 @@ export function utworzCien({ Z, U, alfa, para, max: najwiecej }) {
     try { g.instanceCount = 2; for (const [i, c] of cele.entries()) { renderer.setRenderTarget(c.w); if (!i) czekam.push(compileAsyncNaCelu(renderer, scena, kamera)); renderer.setRenderTarget(c.v); czekam.push(compileAsyncNaCelu(renderer, quady[i], quady[i].camera)); } } finally { renderer.setRenderTarget(cel); g.instanceCount = n; }
     await Promise.all(czekam); gotowy = true;
   }
-  return { krok, naPokladzie, naBryle, pilnuj, przygotuj, stan, cele, uniformy: P, praca, siatka: bryly,
+  return { krok, naPokladzie, naBryle, przyMurze, pilnuj, przygotuj, stan, cele, uniformy: P, praca, siatka: bryly,
     /** Lista brył okna jest w buforze `para`: tyle kawałków narysować. */
     ustawListe(ile) { lista = ile; g.instanceCount = Math.min(ile, najwiecej); stan.kawalki = ile; },
     get gotowy() { return gotowy; }, get lista() { return lista; },

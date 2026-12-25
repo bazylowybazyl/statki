@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LEWA STRONA RINGU BEZ KARTY I BEZ CHROME: prawdziwe siatki i prawdziwy WGSL (pokład, moduły, przęsła, kadłub) na procesorze (`scripts/miasto-b/rysownik.mjs`).
-//   node scripts/lewa21-podglad.mjs kanal,port,poklad [noc=1] [szer=960] [kolej=1] [zestaw=pudelka|katalog próby] [cien=0] [czas=100] [wy=.tmp/lewa21-podglad] [bez=przesla,kadlub]
+//   node scripts/lewa21-podglad.mjs kanal,port,poklad [noc=1] [szer=960] [kolej=1] [zestaw=pudelka|katalog próby] [cien=0] [czas=100] [wy=.tmp/lewa21-podglad] [bez=przesla,kadlub] [mur=<katalog z burta.json>]
 // Miasta po prawej nie rysuje. `cien=1` (domyślnie) liczy mapę cienia tym samym wzorem co karta, w mniejszej rozdzielczości.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -20,7 +20,7 @@ const ARG = Object.fromEntries(process.argv.slice(3).map((a) => a.split('='))), 
 /** `zestaw=<katalog>` — modele z próbnego zestawu (`LEWA21_ZESTAW` w `lewa21-gry.mjs`), statki zawsze z `assets`. */
 const PROBA = ARG.zestaw && ARG.zestaw !== 'pudelka' ? resolve(ARG.zestaw) : null;
 function zDysku(u) {
-  const p = String(u); if (!PROBA || !p.includes('terra-nova/lewa21/')) return readFileSync(u); const n = p.split('/').pop();
+  const p = String(u); if (ARG.mur && p.includes('terra-nova/wieze21/')) return readFileSync(join(resolve(ARG.mur), decodeURIComponent(p.split('/').pop()))); if (!PROBA || !p.includes('terra-nova/lewa21/')) return readFileSync(u); const n = p.split('/').pop();
   if (n === 'lewa21.json') { const moje = JSON.parse(readFileSync(join(PROBA, n), 'utf8')), gra = JSON.parse(readFileSync(u, 'utf8')); return JSON.stringify({ ...gra, moduly: moje.moduly }); }
   try { return readFileSync(join(PROBA, decodeURIComponent(n))); } catch { return readFileSync(u); }
 }
