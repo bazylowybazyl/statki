@@ -11,7 +11,7 @@ const { Fn, float, uniform, vec4 } = await import('three/tsl');
 const { LightGrid, GridLighting } = await import('../src/3d/fx/lightGrid.js');
 const { ATLAS_H, ATLAS_W, MASEK, NR_MASKI, MaskiLamp, maskiSiatki, podlaczMapySkal } = await import('../src/3d/swiatlaOkretow/maski.js');
 const { CienieBryl, DUZYCH, KAFLE, KAFLI } = await import('../src/3d/swiatlaOkretow/cienieBryl.js');
-const { FAZA_Z_BOKU, calkaProfilu, profil } = await import('../src/3d/swiatlaOkretow/profil.js');
+const { FAZA_Z_BOKU, calkaProfilu, fazaOsrodka, profil } = await import('../src/3d/swiatlaOkretow/profil.js');
 const { KAFEL, KafleSnopow } = await import('../src/3d/swiatlaOkretow/kafle.js');
 const { Snopy } = await import('../src/3d/swiatlaOkretow/snopy.js');
 const { Soczewki } = await import('../src/3d/swiatlaOkretow/soczewki.js');
@@ -25,7 +25,7 @@ const P0 = (ox = 0, oy = 0) => ({ ox, oy, moc: 1 });
 test('rozkład: gorący środek, zero na brzegu, stałe jak w projekcie', () => {
   const przy = (st) => profil((Math.tan(st * DEG) / Math.tan(9 * DEG)) ** 2);
   for (const [st, w] of [[0, 1], [2, 0.73], [3, 0.5], [5, 0.16], [7, 0.03], [9, 0]]) blisko(przy(st), w, 0.012, `${st}°`);
-  blisko(calkaProfilu(), 0.7126, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.4965, 2e-4, 'faza z boku');
+  blisko(calkaProfilu(), 0.7126, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.4965, 2e-4, 'faza z boku'); blisko(fazaOsrodka(1, 1), 34, 0.5, 'pod światło w dymie'); blisko(fazaOsrodka(1, 0), 7, 0.1, 'pod światło w pustce'); assert.equal(fazaOsrodka(0, 0), 1);
   assert.equal(profil(1.2), 0); assert.equal(profil(NaN), 0);
 });
 
