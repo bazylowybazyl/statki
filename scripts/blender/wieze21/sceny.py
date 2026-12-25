@@ -46,6 +46,12 @@ def rog(det, arg):
 
 
 def mur(det, arg): return dict(rzeczy=wieza('mur', det) + [('konsola-mur', lambda: BA.konsola('mur', det), przesun())], ujecia={'mur': ((-2100, 5400, -1800), (0, 0, -2471), 48, 1.5, 1000), 'mur-korona': ((-700, 1100, -120), (0, 0, -700), 38), 'mur-tyl': ((1900, -1500, 200), (0, -300, -1100), 45), 'mur-spod': ((1500, 900, -5000), (0, -500, -3700), 45)})
+def konsole(det, arg):
+    """Wsporniki pod trzema wieżami, od dołu."""
+    r = wieza('mur', det, 0) + [('konsola-mur', lambda: BA.konsola('mur', det), przesun())] + wieza('mur', det, 3200) + [('konsola-port', lambda: BA.konsola('port', det), przesun(3200))] + wieza('rog', det, 7000) + [('konsola-c03', lambda: BA.konsola('c03', det), przesun(7000))]
+    return dict(rzeczy=r, ujecia={'konsola-mur': ((1500, 600, -4900), (0, -800, -3650), 48), 'konsola-port': ((5000, 500, -5000), (3200, -1300, -3650), 48), 'konsola-c03': ((9600, 900, -5300), (7000, -1500, -3650), 48)})
+
+
 def molo(det, arg): return dict(rzeczy=wieza('molo', det), ujecia={'molo': ((-620, 1500, -700), (0, 0, -930), 42, 1.5, 1000), 'molo-tyl': ((700, -1100, -1400), (0, 0, -930), 42)})
 
 
@@ -98,4 +104,4 @@ def sciana(det, arg):
     return dict(rzeczy=odcinek(det, 108400, 121000), ujecia={'mur-od-kosmosu': ((-4200, 13800, 1300), (600, 7800, -2100), 40), 'mur-z-bliska': ((3300, 8300, -900), (1700, 5900, -1700), 45), 'mur-lico': ((3000, 9500, -1900), (2900, 5900, -2300), 45), 'mur-spod': ((-1500, 11500, -7200), (1500, 6800, -2900), 45), 'mur-kanal': ((-9200, 60, 1500), (0, 3300, -900), 45), 'mur-z-gory': ((-4000, 3000, 8500), (600, 7600, -1500), 50), 'mur-pod-okapem': ((2950, 6950, -1500), (3600, 5950, -1650), 55), 'mur-spod-blisko': ((2300, 7300, -4300), (3000, 5950, -3300), 55), 'mur-rama': ((3700, 7250, -2050), (3420, 6100, -1950), 50), 'mur-skos': ((1800, 10500, -300), (-1400, 9000, -2000), 45)})
 
 
-SCENY = dict(kule=kule, dookola=dookola, rog=rog, mur=mur, molo=molo, sciana=sciana)
+SCENY = dict(kule=kule, dookola=dookola, rog=rog, mur=mur, molo=molo, konsole=konsole, sciana=sciana)

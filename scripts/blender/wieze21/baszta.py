@@ -247,6 +247,14 @@ def konsola(rodzaj, det):
         x0, x1 = sorted((s * s0, s * s1)) if s else (-s1, s1); plyta_yz(b, q, x0, x1, MASZYNA_J if det else MASZYNA_D, MASZYNA if det else MASZYNA_D, faza=12 if det > 1 else 0)
         if det > 1:
             xm = (x0 + x1) / 2; y0 = q[2][0]; b.pudlo(xm - 26 * k, xm + 26 * k, y1 + 40, y0 - 30, q[2][1] - 11, q[2][1] + 4, MASZYNA, 'z+', 4); listwa(b, xm - 7, xm + 7, (y0 + y1) / 2, q[2][1] - 11.6, abs(y1 - y0) - 160, LAMPA, 'y-'); b.prety([(xm, -r - 10, q[1][1] - 26)], [(xm, y0 + 14, q[2][1] - 6)], 34 * k, 16, MOSIADZ, gora=(1, 0, 0))
+    if det > 1:                                                                # wzdłuż belek: obejmy, lampy na bokach i włazy, żeby z dołu było widać, jak są duże
+        zz, y0 = q[2][1], q[2][0]; n = 2 if mur else 4; gz = lambda y: np.interp(-y, [-p_[0] for p_ in (q[0], q[5], q[4])], [p_[1] for p_ in (q[0], q[5], q[4])])
+        for s in (-1, 1):
+            x0, x1 = sorted((s * s0, s * s1)); yy = y0 + (y1 - y0) * (np.arange(n) + .5) / n * .80
+            for y in yy: h = gz(y); b.pudlo(x0 - 8, x1 + 8, y - 17, y + 17, zz - 8, h + 8, MASZYNA_J if s > 0 else MASZYNA_J, '', 0); b.pudlo(x0 - 11, x1 + 11, y - 5, y + 5, zz - 11, zz + 30, MOSIADZ, 'z+')
+            xs = s * (s1 + 1.5)
+            for i in range(n):
+                y = y0 + (y1 - y0) * (i + 1) / n * .80; h = (zz + gz(y)) / 2; F = lambda dy, dz, d=0: [(xs + s * d, y - dy, h - dz), (xs + s * d, y + dy, h - dz), (xs + s * d, y + dy, h + dz), (xs + s * d, y - dy, h + dz)][::1 if s > 0 else -1]; b.kw([F(46, 13, .6)], MOSIADZ); b.kw([F(38, 6, 1.4)], LAMPA)
     if det:
         zz = q[2][1]; y0 = q[2][0]; m = 3 if det > 1 else 1
         for i in range(m):                                                     # przewiązki między belkami i rury
