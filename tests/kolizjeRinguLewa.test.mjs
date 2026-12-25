@@ -15,6 +15,8 @@ import { daneDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { rozkazDoku } from '../src/okrety-szkielet/dok/dok.js';
 import { lukBramy21 } from '../src/game/ringStocznia/bramy21.js';
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
+import { PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
+import { zPodejsciemToru } from '../src/gra/tor/stanToru.js';
 import { nrDrogi } from '../src/game/tor21/trasa21.js';
 import { CO_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, lewaOrbity21, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
 import { LINIA_RUCHU, STATKI_RUCHU, TYP_RUCHU, numerKlucza, odcinekKlucza, utworzRuchRingu21 } from '../src/game/ringStocznia/ruchRingu21.js';
@@ -77,6 +79,11 @@ test('bramy G, kanał i dok R01 zostały wolne dla Custosa, jachtu, Atlasa i Aqu
     sc.naped = utworzNapedSceny(sc); rozkazDoku(sc, 'miejsca', daneDoku(port, w.u)); const m = sc.dok.miejsca[k === 'atlas' ? 1 : 0], c = Math.cos(m.kat), s = Math.sin(m.kat); sc.reset(); sc.naped = utworzNapedSceny(sc); sc.gracz.ustawPoze(m.x + c * 13500, m.y + s * 13500, 0, m.kat + Math.PI, -c * 200, -s * 200, 0); kroki(sc, 2);
     const r = rozkazDoku(sc, 'dok'); assert.ok(r.ok, `${k}: ${r.powod}`); let n = 0; while (sc.dok.faza !== 'stoi' && n++ < 110 * 60) { sc.krok(); U.krok(); } assert.equal(sc.dok.faza, 'stoi', k); assert.ok(przeswit(sc).odstep > 60, k); rozkazDoku(sc, 'dok'); n = 0; while (sc.dok.faza && n++ < 40 * 60) { sc.krok(); U.krok(); } kroki(sc, 6 * 60, { naprzod: true }, U.krok); assert.equal(U.n, 0, `${k}: dok`); assert.ok(caly(sc.gracz), k);
   }
+});
+
+test('każde miejsce startu z listy w grze jest wolne także na nowym pokładzie', BEZ, async () => {
+  const w = ring('Ziemia', { przerwa: true }), P = w.uklad.punkty.podejscia, L = zPodejsciemToru(PODEJSCIE_ZIEMI, w.uklad).opcje.filter((q) => P[q.wartosc]); assert.ok(L.length > 30);
+  for (const k of ['atlas', 'supercapital-tn']) { const sc = await scenaPrzyRingu(k, w); for (const { wartosc: id } of L) { const p = P[id]; sc.reset(); sc.gracz.ustawPoze(p.x - w.u.X, p.y - w.u.Y, p.z, p.kurs, 0, 0, 0); sc.krok(); const q = przeswit(sc); assert.ok(q.odstep > 40, `${k}, ${id}: ${JSON.stringify(q)}`); } }
 });
 
 test('budowle lewej strony są twarde, wykopy i tunel otwarte, a w miejscu dawnych bloków ORC jest sam pokład', () => {

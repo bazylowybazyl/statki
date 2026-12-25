@@ -335,3 +335,21 @@ CZEGO NIE ZMIENIONO I DLACZEGO:
 - Środkowa szyna za końcem obwodu (162,9–164,5) rozjeżdża się z obrazem do 57 m: model gnie się tam w rzadkich wierzchołkach. Okręt puszczony z toru przelatuje ponad nią.
 - Spód Bramy miasta A: okno gęstego pola kończy się 315 m pod widocznymi częściami, na z −4500. Poprawić razem ze zniesieniem granicy ±1000 m.
 - Skoki odległości w polu (bastiony Zapadliska, spód dworców) leżą w zamkniętych komorach. Zalewanie kulą 20 m od strony kanału ich nie sięga.
+
+## Część „Lewa strona i kolej miasta A” (2026-12-25)
+
+Po złożeniu kolei dookoła ringu pole ścian poznało nowy pokład. Dawne bloki ORC zniknęły z niego razem z obrazem, bo oba czytają `coStoi21.js` i `lewa21.js`.
+
+| Co | Gdzie | Uwagi |
+|---|---|---|
+| keja, hale, znak PORT, pawilony, maszty, parkingi, wieże nadzoru, skraj na całym obwodzie | `bryly21/lewaStrona21.js`, `lewa21.bin` (0,55 MB) | 17 kształtów, miejsca z `lewa21.js: moduly` |
+| szyny, wykopy, portale, rury, komory, tunel, rampa portu, zajezdnia, windy | `bryly21/tor21.js`, `tor21.bin` (28,4 MB, było 22,7; w pamięci workera +25 MB) | 67 nowych kształtów; rozstawienie z `src/game/tor21/miejscaSieci21.js`, tego samego co obraz |
+| puste miejsca w kadłubie, portach, bramach i dokach | `bryly21/wnetrza21.js` | przedtem tor główny był pełną bryłą pod P04 i portami, a wszystkie zjazdy w całości |
+| iglica zejścia, iglice mostu do portu, pomosty wind | stany w `tor21.js`, ustawia je `ring/budowa.js` | tak samo jak `src/gra/tor/rozjazd.js` i `siecToru21.js` |
+| statki na parkingach | linia PARKING w `ruchRingu21.js` | mały ginie od dotyku, od 150 m jak duży; rozbity znika z łoża w obrazie |
+
+DROGI SPRAWDZONE na prawdziwym polu, okrętami z fizyką (Custos, jacht, Atlas, Aquila): dokowanie i rezygnacja na wszystkich sześciu stacjach z czterech miejsc startu, jazda PORT → Palma Nova → port każdym
+kadłubem, jazda z M1…M5, bramy G0001–G0007, kanał od km −60 do 285 i dok R01 z obu stron. Najmniejszy prześwit w dokowaniu i jeździe jest większy niż 5 m, zwykle jest to odstęp od szyny pod okrętem.
+
+ZGODNOŚĆ Z OBRAZEM (17 miejsc na obu planetach, próbki trójkątów w promieniu 600 m): żadna widoczna powierzchnia kolei ani pokładu nie jest przenikalna, pole nie zawyża odległości o więcej niż 11 m.
+Ściana pola dalej niż 20 m od widocznej zdarza się tylko w zamkniętych szczelinach za burtami wykopów i nad gardzielą portalu.
