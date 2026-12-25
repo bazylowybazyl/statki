@@ -13,6 +13,7 @@
 import { Core3D } from '../../src/3d/core3d.js';
 import '../../src/3d/planet3d.assets.js';
 import { ustawTrybCieniCial3D } from '../../src/3d/sunShadowMask.js';
+import { mapyPlanet } from '../../src/3d/mapyPlanet.js';
 import { STAN_CIENIA, luminancjaCpu, ustawDaneCial, widocznoscSloncaCpu } from '../../src/3d/slonce/cienCial.js';
 import { SwiatOkretow3D } from '../../src/3d/okretySzkielet/obrazOkretow.js';
 import { WiezeObraz } from '../../src/3d/okretySzkielet/wieze3D.js';
@@ -320,10 +321,11 @@ async function main() {
       await czekajKlatek(2);
       return true;
     },
-    /** Zegar sceny do chwili `doS` krokami po 1/30 s, każdy w osobnej klatce, potem stoi. */
+    /** Zegar sceny do chwili `doS` krokami po 1/30 s, każdy w osobnej klatce, potem stoi. Czeka też na mapy Ziemi (najwyżej 15 s). */
     async przewin(doS = CHWILA_ZRZUTU) {
       S.reczny = true;
       while (S.czas < doS - 1e-6) { S.krok = Math.min(1 / 30, doS - S.czas); await czekajKlatek(1); }
+      for (const t = performance.now(); mapyPlanet.wPracy > 0 && performance.now() - t < 15000;) await czekajKlatek(4);
       await czekajKlatek(3);
       return S.czas;
     },
