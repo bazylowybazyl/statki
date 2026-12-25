@@ -3461,6 +3461,7 @@ try {
           while (!(${warunek})) { if (performance.now() - t0 > 30000) throw Error('augusta: ${co}'); await new Promise(requestAnimationFrame); }
           gra.ustaw({ pauza: true });
         })()`);
+        await biegnij(1); await zrzut('augusta-00-start');       // tak widzi ją gracz zaraz po wczytaniu
         for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
         await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`);
         await klatki(10);
@@ -3528,6 +3529,20 @@ try {
         await kadr('augusta-14-po-salwie', 160, 62, [300, 7600, 160], 1.1);
         wynik.fx = await json(`${W}.stats().fx`);
         await json(`${W}.usunOkret(${id})`);
+        // tarcze: jej groty rozbryzgują się na polu Iron Skulla, a salwa Hydry na jej własnym
+        await json(`${HAK}.tarcze.ustaw(true)`); await biegnij(4);
+        const wrog = await json(`${W}.dodajOkret('iron-skull',{x:${x + 300},y:${y + 6400},z:${z + 160},kurs:0.4,strona:'piraci',ai:false})`);
+        const mars = await json(`${W}.dodajOkret('supercapital-mars',{x:${x - 2400},y:${y + 5200},z:${z + 260},kurs:-0.9,strona:'piraci',ai:false})`);
+        await biegnij(4);
+        await json(`${W}.wskaz(${wrog})`); await json(`${W}.salwaOkretu(${mars}, ${g.id})`); await json(`${W}.salwa()`);
+        await biegnij(2.5);
+        await kadr('augusta-15-pole-wroga', 160, 62, [300, 6400, 160], 1.3);
+        await biegnij(0.5);
+        await kadr('augusta-15-pole-wroga-2', 160, 62, [300, 6400, 160], 1.3);
+        await biegnij(0.8);
+        await kadr('augusta-15-wlasne-pole', 235, 60, [0, 700, 100], 0.26);
+        wynik.fxTarcz = await json(`${W}.stats().fx`);
+        for (const q of [wrog, mars]) await json(`${W}.usunOkret(${q})`);
         // skala: dotychczasowe wielkie okręty obok
         for (const [m, dx, dy] of [['atlas', 2300, 700], ['supercapital-mars', -2300, 700], ['supercapital-tn', 2300, -1600], ['bellator', -2100, -1200]])
           await json(`${W}.dodajOkret('${m}',{x:${x + dx},y:${y + dy},z:${z},kurs:${Math.PI / 2},strona:'tn',ai:false})`);
@@ -3541,10 +3556,10 @@ try {
         await zrzut('augusta-17-gra-razem');
         const bron = wynik.fx?.strzalyBroni || {};
         if (['tn_orbis_g', 'tn_orbis', 'tn_fulmen', 'tn_fulmen_t'].some((k) => !bron[k])) { console.log(`augusta: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
-        const [e0, e1, e2] = wynik.zasoby;
-        if (!e0?.wl || !(e1.energia < e0.energia) || !(e2.energia < e1.energia) || e2.salwy[1] !== -1) { console.log(`augusta: energia ${JSON.stringify(wynik.zasoby)}`); kod = 1; }
+        const [e0, , e2] = wynik.zasoby;        // wiązki reaktor odrabia, zanim zdjęcie powstanie, więc liczy się pobór salwy
+        if (!e0?.wl || !(e2.energia < e0.energia) || e2.salwy[1] !== -1) { console.log(`augusta: energia ${JSON.stringify(wynik.zasoby)}`); kod = 1; }
         if (wynik.fx?.trafieniaWlasne) { console.log(`augusta: ${wynik.fx.trafieniaWlasne} trafień we własny kadłub`); kod = 1; }
-        console.log(`augusta: strzały ${JSON.stringify(bron)}; energia ${[e0, e1, e2].map((e) => Math.round(e.energia)).join(' → ')}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
+        console.log(`augusta: strzały ${JSON.stringify(bron)}; energia ${Math.round(e0.energia)} → ${Math.round(e2.energia)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
       } else if (sc === 'superbronie') {
         // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.
         const W = HAK + '.walka';
