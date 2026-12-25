@@ -161,15 +161,15 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
 | `budowa-planeta` | Start z orbity, teren, światło i woda |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
-| `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
-| `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
-| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
+| `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie): świat ringów, kolizje, render |
+| `doki-portow` | Doki portów bez ringu: geometria, ścieżki bańki, kolizje, model |
+| `stocznia-ringu` | Port przy ringu ze stocznią (demo, niewpięty): doki, droga, hala K-7, suchy dok floty, refit |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
 | `miasto-rozrywki` | Miasto Palma Nova na ringu TN: układ, obraz, woda |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
-| `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
+| `dworzec-ringu` | Dworce ringu TN: pociągi, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
 | `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |
@@ -217,7 +217,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, wygląd pasów, układ „rama” pod stocznię K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
-| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa z halami zdawczymi, kolej habitatu przez pylony |
+| `kolej-ringu` | Kolej ringu Ziemi (demo, niewpięta): magistrala towarowa, kolej habitatu |
 | `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; robocze): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
 | `wraki` | Wraki: gorące, śpiące, zimne |
