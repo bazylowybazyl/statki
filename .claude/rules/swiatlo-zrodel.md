@@ -32,9 +32,11 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 ## Okręty
 
 - WALKA. Siatka świateł gry oświetla kadłub zawsze, także w Słońcu. Pętla rusza tylko w ramce świateł klatki (`obejmijSwiatlaKadluba`). Suma
-  błysków idzie osobno (`K.walka`) i dostaje zapas do bieli (`zapasDoBieli`, liczony z jasności na wprost światła: ściskanie każdej ściany z osobna robiło z
-  białej Aquili równą plamę): salwa nie robi z białego pancerza lampy, a oślepia dopiero
-  pojedyncze światło od mocy `walkaOslepia` (bomba). Własne lampy okrętu mają w siatce właściciela `MODEL_LIGHT_OWNER` i omijają to
+  błysków idzie osobno (`K.walka`) i dostaje zapas do bieli w dwóch krokach: pojedyncze światło ściska się z jasności, jaką płyta miałaby zwrócona do niego
+  wprost (`scisnijNaPlycie`, dzięki temu biała burta zachowuje bryłę), a suma dochodzi łagodnie do sufitu razem z połyskiem (`wZapasie`), tuż pod progiem
+  bloomu. Oba kroki tylko rosną, gdy dochodzi światło: mnożnik wspólny dla wszystkich świateł przyciemniał płytę obok silnego błysku na płask (test).
+  Oślepia dopiero pojedyncze światło od mocy `walkaOslepia` (bomba). Na kadłubie błysk gaśnie z odległością szybciej niż na ringu (`walkaSpadek`): jasna
+  plama przy trafieniu, ciemno kilka płyt dalej. Własne lampy okrętu mają w siatce właściciela `MODEL_LIGHT_OWNER` i omijają to
   ściskanie, bo ich moc ma zostać (decyzja). Nowa lampa kadłuba dodawana do siatki bierze tego właściciela, błysk nie.
 - RING. Lampy, neony, okna i ekrany świecą na okręt z WYPIEKU (`poleRingu`: `src/3d/ringStocznia/poleSwiatla21.js`, układ bloków
   i odczyt na procesorze `src/game/ringStocznia/poleSwiatla21.js`, plik `assets/terra-nova/pole-swiatla-21.bin`, jedna tekstura 3D, 18 MB na karcie). Punkt pola co
@@ -42,16 +44,20 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   albo układu przęseł = zmiana `emisja` / `lampy*` w narzędziu i nowy wypiek: `node scripts/ring21-pole-swiatla.mjs` (ok. 15 min, bez karty).
   Nową lampę materiału licz tym samym wzorem w `lampy*`, inaczej ściana jest jasna, a okręt obok niej nie.
   Pole jest stałe: zniszczona lampa ringu dalej świeci na kadłub, a hasło na ekranie nie miga. Za skrajem siatki w stronę kosmosu ostatni punkt świeci
-  dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła.
+  dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła. Od strony planety światło miasta
+  kończy pancerz (`ZA_MIASTEM`). Mnożnik reflektorów doku (`mocDoku`) działa tylko wokół okrętu w uchwytach.
+  Nieba za skrajem pola nie miesza materiał, tylko `niebo(n, poza)` i `nieboKu(d, poza)`: drugie mieszanie z tą samą wagą zostawiało go na skraju za dużo.
 - OPRAWY OBOK OKRĘTU. Pole ma punkt co 160–250 m i wie, ile światła jest dookoła, ale nie zna snopa z lampy tuż przy burcie: pancerz w doku i w kanale
   wychodził płaski i brunatny. Dlatego para opraw (żebra bramy, krawędzie kanału, reflektory stanowiska w doku: `oswietlWlot`, `oswietlPochylnie`,
   `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`, a w uchwytach doku z całą.
-  W otwartym kanale przy nowym świetle zostaje z pary jedna oprawa, ciepła, od strony portu: od miasta powyżej −250 m nie ma żadnej lampy (sprawdzone w trójkątach wypieku). Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
+  W otwartym kanale przy nowym świetle para stoi tam, gdzie naprawdę świecą ściany (moc × pole trójkątów wypieku): od portu ciepła na 150 m, od miasta chłodna na
+  −875 m, cztery razy słabsza. Wyżej od miasta nie świeci nic. Oprawa 655 m nad kanałem oświetlała pokład tak samo jak burty i kadłub miał jeden bursztynowy nalot. Bez pliku pola para ma pełną moc i dawne miejsce. Kierunek z pola liczy się osobno dla każdej barwy
   wzorem z `poleSwiatla21.js` (ten sam na karcie i na procesorze); zwykła suma `c + 2 · m·n` spłaszczała bryłę.
 - CIEŃ I NIEBO. Słońce × cień planet × cień brył ringu (`cienRinguNaOkret`). Dach zabiera tyle odbicia nieba i poświaty planety, ile nieba
-  zasłania; cień planety gasi oba (decyzja). Stałego otoczenia sceny nie ma. Lampy okrętu zapalają się też pod dachem bramy (`cienRinguCpu`).
+  zasłania; cień planety gasi oba (decyzja). Stałego otoczenia sceny nie ma. Lampy okrętu zapalają się też pod dachem bramy (`cienRinguCpu`), także przy F2 „Cień planet: wyłączony”.
 - ŹRÓDŁA OKRĘTÓW. Silnik MAIN (jedno światło za rufą, moc z ciągu), płomień i wybuch rakiety (`smugiRakiet.js`, `trafieniaRakiet.js`: trafienia
-  salwy obok siebie łączą się w jedno, mocniejsze) dokładają się do siatki, więc widzi je kadłub, ring i grunt.
+  salwy obok siebie łączą się w jedno, mocniejsze) dokładają się do siatki, więc widzi je kadłub, ring i grunt. Limit świateł liczy tylko przyjęte: odrzucone
+  poza kadrem wypychały trafienia przy burcie gracza.
 - MATERIAŁ Z WŁASNYM ŚWIATŁEM (belki, maszyny) bierze wszystko z `swiatloProste(N, grid)`, szyba okrętu z `szkloTSL({ okret })`.
 - SPRAWDZENIE bez karty: `node scripts/okret-podglad-swiatla.mjs okret=atlas sceny=bitwa,cien,brama,kanal,noc,miasto` rysuje prawdziwe płyty prawdziwym WGSL na procesorze (także `start`, `dok`, `kanalnoc`, `wlotnoc`; `moc=` i `pary=` stroją lampy bez zmiany kodu)
   (dawne i nowe obok siebie, ok. 5 s na kadr). Testy `swiatloZrodelOkrety` (piksel kadłuba, `helpers/pikselKadluba.mjs`) i `poleSwiatla21`. W grze:
@@ -64,8 +70,11 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   się od nowa, gdy oko odjedzie, zmienią się przęsła w puli, montaż albo kierunek Słońca. Naraz jeden poziom, po jednej porcji na klatkę (`src/game/slonce/kaskady.js`), nie
   w klatce z kawałkiem mapy miasta. Dalej ring bierze średnią `sredniaWidocznosc`, a od 150 km od osi ringu mapa nie pracuje.
 - KTO RZUCA, wybiera `rzucajacyPortu` po nazwach i znacznikach siatek w scenie (`adresyTN`, `postoj`). Zbiera je pierwsza klatka pod kurtyną, gdy stoją już wszystkie
-  moduły ringu. Nowa nieruchoma bryła = warunek w tej funkcji. Ruch (promy, suwnica M03, pociągi) cienia nie rzuca: zostałby w starym miejscu. Rysunek idzie z buforów,
-  które obraz ma na karcie, więc tablice na stronie wolno oddać.
+  moduły ringu. Nowa nieruchoma bryła = warunek w tej funkcji. Siatka, której materiał skaluje mały model (`iB` klocków stoczni), musi podać `promien` największego
+  egzemplarza, inaczej odpada z każdej mapy jako za mała (dach hali C nie rzucał cienia). Między halami bramy `Portal` i `Przelot` jest szczelina 285 m w dachu:
+  zasłania ją bryła tylko do cienia (`lacznikDachow`), bo cienki pasek Słońca na posadzce wyglądał jak błąd. Po zamknięciu szczeliny w modelu jest zbędna. Ruch (promy, suwnica M03, pociągi) cienia nie rzuca: zostałby w starym miejscu. Rysunek idzie z buforów,
+  które obraz ma na karcie, więc tablice na stronie wolno oddać, a geometrii cienia nie wolno zwalniać (`dispose` zabrałby bufory siatkom obrazu). Zmiana sektora
+  przerywa daleką mapę w połowie rysunku (`przerwijRysunek`), bo pula przęseł przepisała właśnie te bufory.
 - MATERIAŁ RINGU woła `swiatloPortu(n, L, moc, dawneOtoczenie, kanal, { wlasny, punkt })`. Gdy potrzebuje cienia także gdzie indziej (połysk, obwódka, nisza), bierze raz
   `sloncePunktu(n)`: V — zza planet, `s` — zza brył i okrętów, `okolica` — ile miejsca przed ścianą jest w Słońcu, `niebo` — mnożnik dawnych stałych „odbicia nieba”.
   Rzecz z własną mapą cienia (dworzec, tor) podaje `wlasny` i dostaje z kaskad samą okolicę. Cień wpisany w `moc` psuje światło odbite, bo liczy się z `moc`.
@@ -78,7 +87,7 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   każdy teksel więcej to więcej pikseli z pełnym filtrem. Po zmianie jednego z nich mierz BRAMA w `swiatlo-zasada.mjs` (limit 1,0 ms przy 2560 × 1440).
 - MIASTO bierze budynki z `mapaSlonca` (reguła `ring-terra-nova-21`), a dach zamkniętej dzielnicy ze wzoru: `widocznoscMiasta(rel)` zamiast `widocznoscSlonca3D(rel)`
   (`cienTarasu21.js`). Dach działa jak planeta: pod nim gasną Słońce i odbicia, a zapalają się okna i latarnie. Wzór nie zna odległości, więc bliski i daleki taras są
-  tak samo jasne. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
+  tak samo jasne. Szkło wież odbija nocą sąsiednie okna i ulice (`MIASTO_ZE_ZRODEL.szklo`): bez tego między oknami zostawała czerń. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
 - OKRĘT NA RINGU. Cień okrętów na posadzkach to mapa cienia Słońca gry (`Core3D.cienSlonca`), czytana tylko w kołach ośmiu okrętów najbliższych oka (`ustawOkretyCienia`).
 - PUŁAPKA. Tekstura głębi bez własnego celu bierze w three r183 liczbę próbek z celu, który akurat się rysuje: w passie z MSAA shader dostawał teksturę wielopróbkową.
   Zastępcza głębia w materiale musi mieć `RenderTarget`.
