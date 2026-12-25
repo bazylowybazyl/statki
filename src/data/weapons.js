@@ -602,6 +602,23 @@ export const MASTER_WEAPONS = {
     recoil: 60, shake: 20, impactScale: 4.5, barrelsPerShot: 3,
     model3D: 'special_yamato_cannon', render3dOnly: true
   },
+  // Kula laserowa Terra Novy (użytkownik 2026-12-25: lasery w „globusach” zamiast trzylufowych wież). Po ładowaniu wiązka stoi na celu:
+  // `burstCount` impulsów co `burstDelay` s, wieża przez cały czas prowadzi cel (`traverse` — obrót kuli [°/s]).
+  tn_orbis: {
+    id: 'tn_orbis', name: 'Orbis', mountType: 'special', category: 'beam', size: 'Capital',
+    baseDamage: 330, baseRange: 3000, baseSpeed: Infinity, cooldown: 3.8, duration: 0.17, spread: 0, shieldDamageMul: 0.7,
+    chargeTime: 0.5, burstCount: 11, burstDelay: 0.075, traverse: 60,
+    structuralPenetration: { depth: 215, radius: 7 }, barrelsPerShot: 1,
+    energyCost: 60, recoil: 0, shake: 4, impactScale: 2, vfxColor: '#3d9bff', model3D: 'tnGlowna', render3dOnly: true,
+    description: 'Laser w kuli wpuszczonej w kadłub. Ładuje się pół sekundy, potem przez sekundę wypala poszycie w jednym miejscu.'
+  },
+  // Mała kula laserowa (użytkownik 2026-12-25: mniejsze lasery zamiast Tempestów). Krótkie impulsy, siła na sekundę jak Tempest Mk II.
+  tn_orbis_m: {
+    id: 'tn_orbis_m', name: 'Orbis Minor', mountType: 'main', category: 'beam', size: 'M',
+    baseDamage: 24, baseRange: 2150, baseSpeed: Infinity, cooldown: 0.85, duration: 0.12, spread: 0, traverse: 95,
+    barrelsPerShot: 1, energyCost: 7.5, recoil: 0, shake: 1, vfxColor: '#58b0ff', model3D: 'tnBateria', render3dOnly: true,
+    description: 'Mniejsza kula laserowa. Bije krótkimi impulsami, które trafiają natychmiast.'
+  },
   hexlance_siege: {
     id: 'hexlance_siege', name: 'Hexlance Siege Cannon', mountType: 'builtin', category: 'superweapon', size: 'Capital',
     // Zasięg 15 km (2026-10-07, było 60): rząd okrętów przy pomoście w misji 1 dalej przecina na wylot.

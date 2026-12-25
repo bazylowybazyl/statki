@@ -10,7 +10,7 @@ W grze F2 → „Głośność dział” steruje całym zestawem na żywo. Ustawi
 
 ## Od strzału do wybuchu
 
-- `src/audio/brzmieniaDzial.js` wiąże 45 kart broni z wystrzałami i trafieniami. Kalibry w rodzinie różnią się siłą i wysokością. Część kart to zapas katalogu. Zestaw pomija wyrzutnie, torpedy, bomby i hangary.
+- `src/audio/brzmieniaDzial.js` wiąże 48 kart broni z wystrzałami i trafieniami. Kalibry w rodzinie różnią się siłą i wysokością. Część kart to zapas katalogu. Zestaw pomija wyrzutnie, torpedy, bomby i hangary.
 - `src/gra/walka/dzwiekDzial.js` odczytuje po kroku migawkę `walka.zd` gracza, innych okrętów i myśliwców. Wylot bierze z `ZD_STRZAL`, pancerz lub mały cel z `ZD_TRAF`, a pole i jego utratę z `ZD_TARCZA`. Trafienie czeka na wynik fizyki. Pudło pozostawia tylko wystrzał. Zestrzelenie rakiety nie dodaje odgłosu jej eksplozji.
 - Trafieniu z działa w tym samym kroku co zdarzenie `RDZEN` lub `SMIERC` tego okrętu towarzyszy wybuch rozpadu. Przy równoczesnych obrażeniach z kilku źródeł to przybliżenie, bo zdarzenie utraty okrętu nie podaje sprawcy. F7 używa odpowiednio dźwięku Tempesta albo Yamato L dla testowych promieni z kamery.
 - Hexlance i Gungnir zaczynają ładowanie w fazie `ladowanie`, wystrzał wynika ze zmiany licznika `strzal`. Przebicie i cięcie wymagają kontaktu z uszkodzeniem belek lub płyt. Po przerwaniu ładowanie wygasa. Po pauzie zaczyna od aktualnej fazy. Jeśli zmienia się `chargeTime`, trzeba też zmienić długość nagrania.
@@ -18,7 +18,7 @@ W grze F2 → „Głośność dział” steruje całym zestawem na żywo. Ustawi
 - Dwa warianty Phobosa oddają naprzemienne impulsy. Krótszy laser PD i Phobos mają wspólne trafienie wiązką. Flak rozdziela wystrzał i odłamki na pozycji zapalnika także przy celu o id −1.
 - `src/audio/dziala3d.js` obsługuje maksymalnie 28 głosów, w tym do sześciu najlepiej słyszalnych źródeł ładowania. Mikser rozpoznaje źródło po broni, okręcie i numerze wieży. Grupuje równoczesne strzały pobliskich luf (do 1050 j.), zachowuje dwa oddalone miejsca na brzmienie i dodaje najwyżej 2 dB za liczbę luf. Dla każdej serii odtwarza krótkie impulsy zgodne z rytmem zdarzeń. Zmiana nagrania i lekkie odstrojenie są deterministyczne.
 - Pozycje w scenie to `u.X + x, u.Y + y, z`. Mikser aktualizuje odległość i panoramę po ustawieniu kamery. Tłumienie z `przestrzenSilnikow.js` jest podniesione do potęgi 0,75. Dźwięk jest pełny do 600 j. i zanika do zera przy 16 tys. j. Pauza, ukrycie karty, warp i reset przerywają odtwarzanie.
-- W `public/sounds/dziala/` jest 54 gotowych plików FLAC stereo 44,1 kHz. Montaż łączy syntezę, filtrację i pogłos z próbkami z manifestu, w tym z grupą „Artyleria 3D” z `scripts/dzwieki-elevenlabs.lista-dziala.mjs`. Dla Marsa powstało 15 montaży m.in. z próbek `wiazkaPuls`, `laserPD`, `dzialaSzyny`, `dzialaPlyta`, `flakM`, `flakRozprysk`, `mjolnirStrzal` i `atlasPrzelom`. Pliki źródłowe są w `public/sounds/ai/`. Gra czyta gotowe FLAC.
+- W `public/sounds/dziala/` jest 56 gotowych plików FLAC stereo 44,1 kHz. Montaż łączy syntezę, filtrację i pogłos z próbkami z manifestu, w tym z grupą „Artyleria 3D” z `scripts/dzwieki-elevenlabs.lista-dziala.mjs`. Dla Marsa powstało 15 montaży m.in. z próbek `wiazkaPuls`, `laserPD`, `dzialaSzyny`, `dzialaPlyta`, `flakM`, `flakRozprysk`, `mjolnirStrzal` i `atlasPrzelom`. Pliki źródłowe są w `public/sounds/ai/`. Gra czyta gotowe FLAC.
 
 ## Sprawdzenie
 

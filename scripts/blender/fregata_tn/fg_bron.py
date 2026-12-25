@@ -1,12 +1,13 @@
-"""Uzbrojenie: wieża A przed reaktorem, wieża X na podwyższeniu za mostkiem (w spoczynku patrzy do tyłu), pionowe wyrzutnie i cztery działka.
+"""Uzbrojenie: kula laserowa A przed reaktorem, kula X za mostkiem (w spoczynku patrzy do tyłu), pionowe wyrzutnie i cztery działka.
 
-Bryły wież pochodzą z Aquili. Miejsca zgłasza przy wczytaniu, żeby poszycie nie kładło pod bronią drobiazgów.
+Kule i działka pochodzą z Aquili. Miejsca zgłasza przy wczytaniu, żeby poszycie nie kładło pod bronią drobiazgów.
 """
 import math
 
 import numpy as np
 from mathutils import Matrix
 
+import kula as K
 import uzbrojenie as U
 import warsztat as W
 from fg_linie import K_WIEZY, P0, WIEZA_A, WIEZA_X, dno, wierzch
@@ -37,25 +38,15 @@ def na_pokladzie(x, dz, kat=0.0):
     return Matrix.Translation((x, 0, float(P0(np.array(x))[2]) + dz)) @ Matrix.Rotation(math.radians(kat), 4, 'Z')
 
 
-def barbeta(r, gl):
-    """Podwyższenie wieży X: walec z pionowymi żebrami."""
-    def f():
-        U.pierscien(r, gl, 0)()
-        for k in range(18 if not W.POZIOM else 12):
-            a = math.tau * (k + .5) / (18 if not W.POZIOM else 12)
-            c, s = math.cos(a), math.sin(a)
-            W.belka((c * (r + 2.6), s * (r + 2.6), -gl), (c * (r + 2.6), s * (r + 2.6), -3.6), 1.5, 1.2, 'kosc_j', (c, s, 0))
-    return f
-
-
 def zbuduj():
     def strona():
         for nazwa, S, (x, v) in (('Działko górne', wierzch, DZIALKA_G), ('Działko dolne', dno, DZIALKA_D)):
             postaw(nazwa, U.gniazdo(S, x, v, 0, 1.35), K_DZIALKA, U.pierscien(6.4, 5, 0), U.dzialko)
     W.obie(strona)
     with W.srodek():
-        postaw('Wieża A', na_pokladzie(WIEZA_A, 1.35), K_WIEZY, U.pierscien(12.6, 5, 0), U.wieza_srednia)
-        postaw('Wieża X', na_pokladzie(WIEZA_X, 3.1, 180), K_WIEZY, barbeta(12.6, 7.8), U.wieza_srednia)
+        for n, x, kat in (('Wieża A', WIEZA_A, 0), ('Wieża X', WIEZA_X, 180)):
+            r = U.R_BATERII
+            postaw(n, na_pokladzie(x, .30 * r * K_WIEZY, kat), K_WIEZY, lambda: K.cokol(r, .8 * r), lambda: K.wieza(r))
         if W.POZIOM < 2:
             M = na_pokladzie(WYRZUTNIA, .55)
             W.nowa('Broń', 'Wyrzutnie pionowe', M)

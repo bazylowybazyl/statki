@@ -9,14 +9,14 @@ from PIL import Image, ImageDraw, ImageFont
 OUT = Path(__file__).resolve().parents[3] / '.tmp' / 'blender' / 'fregata-tn-nowa' / 'out'
 SZER, ODST, TLO, TEKST, ZLOTO = 2400, 14, (6, 9, 16), (222, 216, 202), (214, 164, 84)
 DANE = ['166 × 50 × 43 j. (Custos 154 j., M-14 160 j., Aquila 1755 j.)',
-        '2 dwulufowe wieże, 4 działka obrony',
+        '2 kule laserowe, 4 działka obrony',
         '4 rury torped w dziobie, 4 wyrzutnie pionowe',
         'Jeden wielki silnik']
 RZEDY = [
     [('final-dziob', 'Velox, fregata Terra Novy')],
     [('final-gora', 'Z góry: dziób z dwóch krótkich ostrzy, talia, biodra z wlotami i jeden silnik')],
     [('final-gra', 'Z kamery gry'), ('final-gra2', 'Z kamery gry, od rufy')],
-    [('final-przod', 'Od dziobu: wyrzutnia torped między ostrzami, wloty przy biodrach'), ('final-tyl', 'Od rufy: wieża rufowa patrzy do tyłu')],
+    [('final-przod', 'Od dziobu: wyrzutnia torped między ostrzami, wloty przy biodrach'), ('final-tyl', 'Od rufy: laser rufowy patrzy do tyłu')],
     [('final-mostek', 'Mostek z pasem szyb, bocznymi pomostami i masztem'), ('final-kanal', 'Kanał dziobu z czterema rurami torped')],
     [('final-rdzen', 'Okno reaktora pod dwoma żebrami'), ('final-biodro', 'Wlot przy biodrze')],
     [('final-burta', 'Z boku')],

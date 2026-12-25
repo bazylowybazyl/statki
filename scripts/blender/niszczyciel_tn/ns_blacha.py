@@ -2,7 +2,7 @@
 import numpy as np
 
 import warsztat as W
-from powierzchnie import _siatka, dlugosc_wiersza, emituj_np, liczba, listwa, plat, plyta, podklad, stale
+from powierzchnie import dlugosc_wiersza, plat, plyta, podklad, stale
 from warsztat import los
 
 DL, SZEW, H, F, KROK, D, POD = (20, 44), .55, (.6, 1.05), .2, 6.5, 1.0, -.7
@@ -177,58 +177,6 @@ def uskok(S, u0, kraw, vA, vB, h=1.9, d=2.0, mat='kosc', e=.45, brzeg=(1, 0, 0, 
     A, B = (u0, kraw) if przod else (kraw, u0)
     plyta(S, A, B, vA, vB, h, .3, d, mat, SZEW, 5.0, brzeg if przod else (brzeg[1], brzeg[0], *brzeg[2:]))
     plyta(S, lambda t: kraw(t) - e, lambda t: kraw(t) + e, vA, vB, h + rant, .2, d, 'zloto', .1, 5.0, (0, 0, *brzeg[2:]))
-
-
-KROPLA = liczba([(0, .02), (.05, .42), (.14, .72), (.26, .92), (.40, 1), (.58, .87), (.78, .50), (1, .02)])
-
-
-def owiewka(S, u, v, a, b, h, cof=.18, mat='kosc_j'):
-    """Kroplowa owiewka pod wieżą: gładka kopuła wtopiona w poszycie, z mosiężną obręczą. a: pół długości, b: pół szerokości."""
-    if W.POZIOM == 3:
-        return
-    _, _, du, dv = S.ramka(np.array(float(u)), np.array(float(v)))
-    lu, lv = float(np.linalg.norm(du)), float(np.linalg.norm(dv))
-    kier = 1 if du[0] > 0 else -1
-    ns, nt = ((30, 14), (18, 8), (8, 4))[W.POZIOM]
-    s = .5 - .5 * np.cos(np.linspace(0, np.pi, ns + 1))
-    t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, nt + 1))
-    s, t = np.meshgrid(s, t, indexing='ij')
-
-    def punkty(s, t, roz=0.0):
-        A, B = (a + 1.4 * roz) / lu, (b + roz) / lv
-        c = u - kier * a / lu * cof
-        P, N, _, _ = S.ramka(c + kier * A * (1 - 2 * s), v + B * KROPLA(s) * t)
-        return P, N
-    P, N = punkty(s, t)
-    e = np.minimum(1, s / .20) ** .55 * np.minimum(1, (1 - s) / .62) ** .8
-    H = .9 + h * (1 - np.abs(t) ** 2.6) * e
-    G = P + N * H[..., None]
-    D = P - N * 1.4
-    n = G[..., 0].size
-    F = _siatka(ns + 1, nt + 1, _znak(G, N))
-    o = [i * (nt + 1) for i in range(ns + 1)] + [ns * (nt + 1) + j for j in range(1, nt + 1)]
-    o += [i * (nt + 1) + nt for i in range(ns - 1, -1, -1)] + [j for j in range(nt - 1, 0, -1)]
-    zn = _znak(G, N)
-    dol = D.reshape(-1, 3)[o]
-    m = len(o)
-    for i in range(m):
-        j = (i + 1) % m
-        F.append((o[j], o[i], n + i, n + j) if zn > 0 else (o[i], o[j], n + j, n + i))
-    F.append(tuple(n + i for i in (range(m - 1, -1, -1) if zn > 0 else range(m))))
-    emituj_np(np.concatenate([G.reshape(-1, 3), dol]), F, mat)
-    if W.POZIOM < 2:
-        k = np.linspace(0, 1, 25 if W.POZIOM else 40)
-        ss = .5 - .5 * np.cos(k * np.pi)
-        for strona in (1, -1):
-            P, N = punkty(ss, 0 * ss + strona, .35)
-            listwa(P - N * .3, 1.0, 1.75, 'zloto', N, .15)
-
-
-def _znak(G, N):
-    """Zwrot siatki G (n x m) względem kierunku na zewnątrz N."""
-    i, j = G.shape[0] // 2, G.shape[1] // 2
-    k = np.cross(G[i + 1, j] - G[i - 1, j], G[i, j + 1] - G[i, j - 1])
-    return 1 if np.dot(k, N[i, j]) > 0 else -1
 
 
 def drobnica(S, u, v, n, h=.7):
