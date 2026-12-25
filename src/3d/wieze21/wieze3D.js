@@ -19,7 +19,7 @@ import { PAS_KONCA, buforyWiez, materialLiniiWiez, materialWiez, uniformyWiez } 
 import { wczytajZestawWiez } from './zestaw.js';
 
 /** Odległości [m] przy kadrze 1080 wierszy i kącie 50°: do kiedy pełny model, uproszczony, koniec wież i koniec działek. Mniejsze części mają progi bliżej (`KROTNOSC`). */
-export const PROGI_WIEZ = Object.freeze({ blisko: 3000, srednio: 16000, koniec: 335000, dzialka: 120000 });
+export const PROGI_WIEZ = Object.freeze({ blisko: 5000, srednio: 30000, koniec: 335000, dzialka: 120000 });
 /** Żar szczeliny według stanu kuli (`TRYB`): śpi, patroluje, naprowadza, na celu; ile na sekundę może się zmienić. */
 export const ZAR = Object.freeze({ stany: Object.freeze([.55, .85, 1.35, 2.1]), tempo: 1.6 });
 const NAZWA = 'RingStocznia:21:wieze:', KROK_OKA = 80, KROK_KATA = Math.cos(3 * Math.PI / 180), ZAPAS = KROK_OKA + 8, KROK_POCZATKU = 25000, MAX = Object.freeze({ bryly: 7000, prog: 3600, linie: 2600 });
@@ -53,14 +53,14 @@ export async function wczytajWieze({ orbita: o, wieze: W, uklad, slonce, alfa = 
   const rBryly = rysunek('bryły', mat.bryly, MAX.bryly, 0), rProg = rysunek('próg', mat.prog, MAX.prog, .4), rLinie = rysunek('linie', mat.linie, MAX.linie, .55);
 
   // ── Stan ──
-  const stan = { widoczny: false, rysunki: 0, trojkaty: 0, kawalki: 0, brak: 0, czesci: nC, wieze: W.wieze.length, przebudowy: 0, bajty: B.bajty + daneCzesci.byteLength + KATY.byteLength, odDanych: false, braki };
+  const progi = { ...PROGI_WIEZ }, stan = { widoczny: false, rysunki: 0, trojkaty: 0, kawalki: 0, brak: 0, czesci: nC, wieze: W.wieze.length, przebudowy: 0, bajty: B.bajty + daneCzesci.byteLength + KATY.byteLength, odDanych: false, braki };
   const E = { x: 0, y: 0, z: 0, x0: NaN, y0: NaN, s: 0, s0: NaN, px: NaN, py: NaN, pz: NaN, lx: 0, ly: 0, lz: 0, fx: 0, fy: 0, fz: 0, q: 1, lq: NaN, sin: 1, cos: 0, wsz: true }, zar = new Float32Array(nK).fill(ZAR.stany[0]); let czasKroku = NaN, pierwszy = true;
   const wStozku = (dx, dy, dz, rr) => { if (E.wsz) return true; const w = dx * E.fx + dy * E.fy + dz * E.fz, k2 = dx * dx + dy * dy + dz * dz - w * w; return w * E.sin - Math.sqrt(Math.max(0, k2)) * E.cos > -rr; };
 
   /** Część `i` w tylu poziomach, ile ich obejmuje jej bryła: w pasie progu dwa naraz, a piksele dzielą się między nie szumem. */
   function dodajCzesc(i) {
     const j = POL * i, dx = C[j] - E.x, dy = C[j + 1] - E.y, dz = C[j + 2] - E.z, rr = C[j + 3]; if (!wStozku(dx, dy, dz, rr + ZAPAS)) return;
-    const odl = Math.sqrt(dx * dx + dy * dy + dz * dz), dMin = Math.max(0, odl - rr - ZAPAS), dMax = odl + rr + ZAPAS, m = OP[i], bl = PROGI_WIEZ.blisko * E.q * C[j + 4], sr = PROGI_WIEZ.srednio * E.q * C[j + 4], kon = czesci[i].rodzaj === CZESC.dzialko ? PROGI_WIEZ.dzialka : PROGI_WIEZ.koniec; if (dMin > kon) return;
+    const odl = Math.sqrt(dx * dx + dy * dy + dz * dz), dMin = Math.max(0, odl - rr - ZAPAS), dMax = odl + rr + ZAPAS, m = OP[i], bl = progi.blisko * E.q * C[j + 4], sr = progi.srednio * E.q * C[j + 4], kon = czesci[i].rodzaj === CZESC.dzialko ? progi.dzialka : progi.koniec; if (dMin > kon) return;
     const w0 = dMin < bl * (1 + PAS), w1 = dMax > bl * (1 - PAS) && dMin < sr * (1 + PAS), w2 = dMax > sr * (1 - PAS), szum = w0 + w1 + w2 > 1 || dMax > kon * (1 - 2 * PAS_KONCA);
     if (w0) poziom(m, 0, i, szum); if (w1) poziom(m, 1, i, szum); if (w2) poziom(m, 2, i, szum);
   }
@@ -93,14 +93,14 @@ export async function wczytajWieze({ orbita: o, wieze: W, uklad, slonce, alfa = 
   function pozycja(oko, ulamek, czas, gotowe, cam = null) {
     E.x = oko.x - srodek.x; E.y = oko.y - srodek.y; E.z = oko.z; const kat = Math.atan2(E.y, E.x), luk = (o.kat - kat) * r; E.s = luk - o.obwod * Math.floor(luk / o.obwod + .5);
     // Druga strona planety i daleka orbita: żadnej wieży nie widać, więc klatka kończy się tutaj.
-    const bok = Math.sqrt(E.x * E.x + E.y * E.y) - r, doMiasta = nC ? Math.max(0, wS[0] - E.s, E.s - wS[wS.length - 1]) : Infinity, blisko = doMiasta < Math.PI / 2 * r && Math.abs(E.z) < PROGI_WIEZ.koniec + 5000 && Math.abs(bok) < PROGI_WIEZ.koniec + 20000 && doMiasta < 1.3 * PROGI_WIEZ.koniec;
+    const bok = Math.sqrt(E.x * E.x + E.y * E.y) - r, doMiasta = nC ? Math.max(0, wS[0] - E.s, E.s - wS[wS.length - 1]) : Infinity, blisko = doMiasta < Math.PI / 2 * r && Math.abs(E.z) < progi.koniec + 5000 && Math.abs(bok) < progi.koniec + 20000 && doMiasta < 1.3 * progi.koniec;
     stan.widoczny = gotowe && blisko; if (!stan.widoczny) { for (const m of siatki) m.visible = false; stan.rysunki = 0; E.px = NaN; return; }
     const wiersze = Math.min(1600, Math.max(900, cam?.viewH || 1080)), tg = Math.tan((cam?.fov || 50) * Math.PI / 360); E.q = Math.exp(Math.round(Math.log(wiersze / 1080 * Math.tan(Math.PI * 25 / 180) / tg) / .04) * .04);      // skoki co 4%: kop pola widzenia nie przebudowuje list co klatkę
     if (cam?.przod) { const pol = Math.atan(tg * Math.sqrt(1 + (cam.aspect || 1.78) ** 2)) + .07; E.wsz = pol > 1.5; E.sin = Math.sin(pol); E.cos = Math.cos(pol); E.fx = cam.przod[0]; E.fy = cam.przod[1]; E.fz = cam.przod[2]; } else E.wsz = true;
     if (!(Math.abs(E.s - E.s0) < KROK_POCZATKU)) przesun(E.s);
     const ruszyl = !((E.x - E.px) ** 2 + (E.y - E.py) ** 2 + (E.z - E.pz) ** 2 < KROK_OKA * KROK_OKA), obrocil = !E.wsz && !(E.fx * E.lx + E.fy * E.ly + E.fz * E.lz > KROK_KATA);
     if (ruszyl || obrocil || E.q !== E.lq) { E.px = E.x; E.py = E.y; E.pz = E.z; E.lx = E.fx; E.ly = E.fy; E.lz = E.fz; E.lq = E.q; budujListy(); }
-    U.alfa.value = ulamek; U.czas.value = czas % 2416.61; U.piksel.value = 2 * tg / wiersze; U.progi.value.set(PROGI_WIEZ.blisko * E.q, PROGI_WIEZ.srednio * E.q, PROGI_WIEZ.koniec, PROGI_WIEZ.dzialka);      // 2416,61 s to tysiąc okresów fali w szczelinie
+    U.alfa.value = ulamek; U.czas.value = czas % 2416.61; U.piksel.value = 2 * tg / wiersze; U.progi.value.set(progi.blisko * E.q, progi.srednio * E.q, progi.koniec, progi.dzialka);      // 2416,61 s to tysiąc okresów fali w szczelinie
     stan.rysunki = 0; for (const q of rysunki) if (q.mesh.visible = q.l.ile > 0) stan.rysunki++;
   }
 
@@ -110,6 +110,6 @@ export async function wczytajWieze({ orbita: o, wieze: W, uklad, slonce, alfa = 
     if (stan.odDanych) return true; if (!renderer || oddajKopieCpu(renderer, [Z.a, Z.b, Z.idx]) !== 0) return false; stan.odDanych = true; bufory.a = bufory.idx = B.a = B.b = B.idx = null;
     if (zestaw === undefined) for (const m of modele.values()) for (const g of [...m.poziomy, ...m.linie]) if (g) g.pos = g.nor = g.kol = g.uv = g.idx = null; return true;
   }
-  return { siatki, pozycja, krok, stan, oddajKopie, wczytane: modele, uniformy: U, materialy: mat, bufory, czesci, zakresy, listy: { rBryly, rProg, rLinie }, biblioteka: { zakres: B.zakres, trojkatow: B.trojkatow, wierzcholkow: B.wierzcholkow, bajty: B.bajty }, oko: E,
+  return { siatki, pozycja, krok, stan, oddajKopie, wczytane: modele, progi, uniformy: U, materialy: mat, bufory, czesci, zakresy, listy: { rBryly, rProg, rLinie }, biblioteka: { zakres: B.zakres, trojkatow: B.trojkatow, wierzcholkow: B.wierzcholkow, bajty: B.bajty }, oko: E,
     dispose() { for (const q of rysunki) q.mesh.geometry.dispose(); for (const m of Object.values(mat)) m.dispose(); } };
 }

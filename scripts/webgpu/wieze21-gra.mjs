@@ -1,36 +1,13 @@
 // WIEŻE RINGU TERRA NOVY w prawdziwej grze: kadry z miejsc gracza i z bliska, obrót kul za celem, koszt karty i procesora z wieżami i bez nich, pipeline'y w klatce.
 //   node scripts/webgpu/wieze21-gra.mjs [--out .tmp/lewa21/ksztalt/wieze] [--kadry start,rog] [--rozm 1920x1080] [--karta 40] [--noc 1] [--ruch 1] [--query ukladPlanet=…]
 //     [--obrysy 1]   bryły z obrysów (`tests/helpers/zestawWiez.mjs`) zamiast modeli: podgląd shaderów, zanim modele powstaną
-// Kadr: okręt { s, bok, z } i oko { s, bok, z } patrzące na `cel`, wszystko w osiach ringu [m]; `start: true` — pierwszy kadr gry bez zmian. Kod wyjścia 1: błąd strony,
-// konsoli albo pipeline zbudowany w klatce.
+// Kadry: `wieze21-kadry.mjs`. Bez Chrome: `scripts/wieze21-podglad.mjs`. Kod wyjścia 1: błąd strony, konsoli albo pipeline zbudowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { KADRY, M65 } from './wieze21-kadry.mjs';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
-const args = parseArgs(), OUT = resolve(repo, args.out || '.tmp/lewa21/ksztalt/wieze'), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number), R59 = 112020, M65 = 122980, G4 = 144780;
-export const KADRY = {
-  start: { start: true },
-  'dolot-brama': { okret: [G4, 24000, -300], oko: [G4 + 900, 26500, 700], cel: [G4, 11000, -900] },
-  'kanal-121': { okret: [120400, 0, -200], oko: [119000, -300, 900], cel: [124500, 6200, -500] },
-  'kanal-165': { okret: [165600, 0, -200], oko: [167000, -300, 900], cel: [161500, 6200, -500] },
-  'z-gory': { okret: [125000, 16000, 0], oko: [125000, 13500, 9500], cel: [122500, 8000, -900] },
-  'spod-ringu': { okret: [125000, 14000, -5000], oko: [126500, 12000, -8000], cel: [122000, 7000, -2600] },
-  rog: { okret: [R59 + 3400, 14500, -1500], oko: [R59 + 2600, 15600, 500], cel: [R59, 11272, -1900] },
-  'kula-przod': { okret: [R59 + 4000, 16000, -4000], oko: [R59 - 250, 12750, 120], cel: [R59, 11272, -330], celKul: [R59 - 1200, 16500, 900] },
-  'kula-bok': { okret: [R59 + 4000, 16000, -4000], oko: [R59 + 1450, 11600, 60], cel: [R59, 11272, -330], celKul: [R59 - 1200, 16500, 900] },
-  'kula-tyl': { okret: [R59 + 4000, 16000, -4000], oko: [R59 + 700, 10050, 260], cel: [R59, 11272, -330], celKul: [R59 - 1200, 16500, 900] },
-  'kula-dol': { okret: [R59 + 4000, 16000, 0], oko: [R59 - 700, 12900, -5150], cel: [R59, 11272, -4300], celKul: [R59 - 1200, 16500, -9000] },
-  'kula-sciana': { okret: [R59 + 4000, 16000, -4000], oko: [R59 + 1500, 13200, -1900], cel: [R59 + 350, 11950, -2371] },
-  mur: { okret: [M65 + 2000, 9000, 0], oko: [M65 + 1100, 8300, 350], cel: [M65 - 400, 5600, -1500] },
-  'mur-kula': { okret: [M65 + 4000, 12000, 0], oko: [M65 + 420, 6900, -330], cel: [M65, 6030, -560] },
-  molo: { okret: [G4 + 4000, 19000, 0], oko: [G4 + 3400, 17000, -350], cel: [G4 + 2330, 14900, -900] },
-  'daleko-20km': { okret: [100000, 16000, 0], oko: [92000, 17000, 3000], cel: [113000, 9000, -1500] },
-  'orbita-130': { okret: [120000, 15000, 2000], oko: [112000, 60000, 118000], cel: [125000, 4000, -900] },
-  'orbita-335': { okret: [120000, 15000, 2000], oko: [100000, 130000, 300000], cel: [130000, 4000, -900] },
-  'noc-rog': { noc: true, okret: [R59 + 3400, 14500, -1500], oko: [R59 + 2600, 15600, 500], cel: [R59, 11272, -1900] },
-  'noc-kanal': { noc: true, okret: [120400, 0, -200], oko: [119000, -300, 900], cel: [124500, 6200, -500] },
-  'noc-kula': { noc: true, okret: [R59 + 4000, 16000, -4000], oko: [R59 + 900, 12600, 160], cel: [R59, 11272, -330], celKul: [R59 - 1200, 16500, 900] }
-};
+const args = parseArgs(), OUT = resolve(repo, args.out || '.tmp/lewa21/ksztalt/wieze'), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
 const WYBRANE = args.kadry ? String(args.kadry).split(',') : Object.keys(KADRY).filter((k) => args.noc !== '0' || !KADRY[k].noc);
 mkdirSync(OUT, { recursive: true });
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome); let server = null, kod = 0;

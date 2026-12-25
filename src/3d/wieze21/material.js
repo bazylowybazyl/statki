@@ -14,7 +14,7 @@ import { Discard, Fn, If, abs, acos, atan, attribute, clamp, cos, dFdx, dFdy, do
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
-import { LAMPA_TECHNIKI, sterowniaTN, technikaTN } from '../ringStocznia/technikaTN.js';
+import { LAMPA_TECHNIKI, technikaTN } from '../ringStocznia/technikaTN.js';
 import { planetaWOdbiciu, swiatloPlanety } from '../tor21/materialToru.js';
 import { LINIA_LEWA, LUNA_LEWA, PAS } from '../lewa21/material.js';
 import { co, prog } from '../lewa21/wzory.js';
@@ -97,6 +97,26 @@ function cienWiezy({ T, N, L, D, ku, tab, wlasna, klin, sciana, tg }) {
   return V;
 }
 
+/** Pomost sterowni za oknami korony [m]: wysokość kondygnacji, głębokość sali, odstęp słupków, a dalej średnia barwa z daleka. */
+const POMOST = Object.freeze({ pietro: 34, glebia: 46, slupek: 23.5, sciana: 23.5, srednia: [.215, .150, .085] });
+/**
+ * Okna sterowni: sala na trzy kondygnacje w głąb korony, więc przy locie obok wnętrze przesuwa się za słupkami. `u`, `z` — miejsce na szybie wzdłuż obwodu i w górę (środkowa kondygnacja w połowie korony),
+ * `v` — kierunek ku oku (wzdłuż szyby, od niej, w górę). Rzędy lamp pod sufitem, na ścianie ekrany i ciepła okładzina, bliżej szyby pulpity.
+ */
+function oknaPomostu(u, z, v, E, wOdbiciu, F5, px) {
+  const H = POMOST.pietro, D = POMOST.glebia, y = zm(z.div(H)), pietro = zm(floor(y)), fy = zm(fract(y).mul(H)), vy = zm(max(v.y, .14)), sx = zm(v.x.div(vy)), sz = zm(v.z.div(vy)), sufit = H - 4;
+  const doPodlogi = select(sz.greaterThan(0), fy.div(max(sz, 1e-3)), max(float(sufit).sub(fy), 0).div(max(sz.negate(), 1e-3))), g = zm(min(doPodlogi, D)), X = zm(u.sub(sx.mul(g))), Y = zm(fy.sub(sz.mul(g))), naScianie = step(D - .01, g), naSuficie = naScianie.oneMinus().mul(step(sz, 0));
+  const pole = zm(X.div(POMOST.sciana)), nr = floor(pole), fx = zm(fract(pole)), los = zm(los2(vec2(nr, pietro.mul(7).add(3)))), swiatloSali = zm(los2(vec2(floor(nr.div(4)), pietro)).mul(.45).add(.62));
+  const ekran = step(.60, los).mul(prog(.10, .13, fx)).mul(prog(.90, .87, fx)).mul(prog(8, 9, Y)).mul(prog(24, 23, Y)), paski = co(Y.add(los.mul(3)), 2.6, 1.1, px).mul(.55).add(.45), okladzina = vec3(1, .62, .32).mul(prog(0, float(H), Y).mul(.22).add(.045)).mul(co(X, POMOST.sciana, 1.4, px).mul(-.7).add(1));
+  const sciana = mix(okladzina, mix(vec3(.045, .30, .40), vec3(.80, .42, .14), step(.84, los)).mul(paski).mul(.60), ekran), lampy = co(X, 15.6, 2.8, px).mul(prog(3, 5, g)).mul(prog(D, D - 3, g)), strop = vec3(1, .74, .45).mul(lampy.mul(1.15).add(.045)), podloga = vec3(.10, .062, .036).add(vec3(1, .70, .40).mul(.07).mul(prog(0, D, g)));
+  const wnetrze = zm3(mix(mix(podloga, strop, naSuficie), sciana, naScianie).mul(swiatloSali));
+  // Pulpity stoją 13 m za szybą: ciemny rząd z jasną krawędzią blatu.
+  const X1 = zm(u.sub(sx.mul(13))), Y1 = zm(fy.sub(sz.mul(13))), rzad = step(fract(X1.div(31)), .72).mul(step(13, g)), blat = prog(9.5, 9, Y1).mul(prog(0, .5, Y1)).mul(rzad); wnetrze.assign(mix(wnetrze, vec3(.018, .022, .030).add(vec3(.12, .62, .80).mul(prog(7.6, 8.2, Y1)).mul(.42)), blat));
+  const dal = zm(prog(3.5, 9, px)); wnetrze.assign(mix(wnetrze, vec3(...POMOST.srednia), dal));
+  const szyba = wnetrze.mul(.92).add(vec3(.006, .012, .018)).add(E.mul(.02)).add(wOdbiciu.mul(F5.mul(.85).add(.06))), rama = max(co(u.add(.7), POMOST.slupek, 1.4, px), co(z.add(1.6), H, 3.2, px));
+  return mix(szyba, E.mul(vec3(.30, .235, .13)), rama);
+}
+
 /** `maska` — odrzucanie pikseli w pasie progu (osobny materiał, bo zapisuje głębię dopiero po cieniowaniu). */
 export function materialWiez({ Z, U, slonce, technika, arkusz, maska = false, nazwa }) {
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), wierzcholek = wierzcholekWiezy(Z, U, slonce), typy = uniformArray(tabelaTypow().map((q) => new THREE.Vector4(...q))).setName('wiezeTypy'); mat.name = nazwa;
@@ -123,8 +143,9 @@ export function materialWiez({ Z, U, slonce, technika, arkusz, maska = false, na
     });
     barwa.mulAssign(mix(float(1), texture(arkusz, vec2(0)).sample(uv.mul(1 / 58)).x.mul(.46).add(.68), granat.mul(prog(1.8, .35, px))));
 
-    // Ściana techniczna i sterownia: po obwodzie baszty ściana rozwija się na płasko, więc okna i płyty biegną wokół bez rozciągania.
-    const st = vec2(cos(kat), sin(kat).negate()).toVar(), rad = vec2(sin(kat), cos(kat)).toVar(), plasko = (v) => vec3(dot(v.xy, st), dot(v.xy, rad), v.z), pR = zm3(mix(p, vec3(kat.mul(ro), 0, p.z), okragla)), nR = zm3(mix(n, vec3(0, 1, 0), okragla)), dxR = zm3(mix(dx, plasko(dx), okragla)), dyR = zm3(mix(dy, plasko(dy), okragla)), vR = zm3(mix(Vt, plasko(Vt), okragla));
+    // Ściana techniczna i sterownia: po obwodzie baszty ściana rozwija się na płasko, więc okna i płyty biegną wokół bez rozciągania. Promień jest stały (korona):
+    // odległość piksela od osi faluje na ścianach wielokąta i słupki okien gięłyby się razem z nią.
+    const st = vec2(cos(kat), sin(kat).negate()).toVar(), rad = vec2(sin(kat), cos(kat)).toVar(), plasko = (v) => vec3(dot(v.xy, st), dot(v.xy, rad), v.z), pR = zm3(mix(p, vec3(kat.mul(tab(0).y), 0, p.z), okragla)), nR = zm3(mix(n, vec3(0, 1, 0), okragla)), dxR = zm3(mix(dx, plasko(dx), okragla)), dyR = zm3(mix(dy, plasko(dy), okragla)), vR = zm3(mix(Vt, plasko(Vt), okragla));
     const okladzina = vec4(1, 1, 1, 0).toVar(); If(rowne(kod, .41, .012).greaterThan(.5), () => { okladzina.assign(technikaTN(pR, nR, vI.w, technika, dxR, dyR)); }); barwa.mulAssign(okladzina.rgb);
 
     // ── Zasłonięcie nieba przez kulę i koronę ──
@@ -143,7 +164,7 @@ export function materialWiez({ Z, U, slonce, technika, arkusz, maska = false, na
     const kolor = zm3(barwa.mul(E).mul(mix(float(1), .36, mosiadz)).add(vec3(...LAMPA_TECHNIKI).mul(okladzina.a)).add(otocz.mul(F5.mul(.9).add(.035)).mul(gladkie.add(.12))).add(blask.mul(pow(nh, mix(float(24), 150, gladkie))).mul(mix(float(.10), .62, gladkie))));
     kolor.addAssign(otocz.mul(.9).add(E.mul(prog(-.5, .85, odbicie.z).mul(.72).add(.20))).mul(k.rgb).mul(mosiadz).mul(1.2).add(k.rgb.mul(blask).mul(pow(nh, 18)).mul(mosiadz).mul(1.5)));
     If(rowne(kod, .47, .012).greaterThan(.5), () => { kolor.assign(k.rgb.mul(E.mul(.6).add(.05)).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
-    If(rowne(kod, .26, .012).greaterThan(.5), () => { kolor.assign(sterowniaTN(pR, nR, vR, F5, E, dxR, dyR)); });
+    If(rowne(kod, .26, .012).greaterThan(.5), () => { kolor.assign(oknaPomostu(pR.x, T.z.sub(zs.add(tab(0).z.add(tab(0).w).mul(.5).sub(zs).mul(pion))).add(POMOST.pietro / 2), vR, E, otocz, F5, px)); });
     // Świeci: lampy mają stałą moc, a szczelina kuli żarzy się tyle, ile niesie bufor. Po wysokiej szczelinie płynie słaba fala, więc nie wygląda jak zwykła świetlówka.
     If(swieci.greaterThan(.5), () => {
       const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)), szczelina = zKlinem.mul(step(k.r, k.b)), fala = sin(p.z.div(R).mul(11).sub(U.czas.mul(2.6)).add(vI.w.mul(1.7))).mul(.10).add(1);
