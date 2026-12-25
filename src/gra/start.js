@@ -191,8 +191,8 @@ async function main() {
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const okretGracza = przelaczniki.dodaj({
     id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz superkapitał do próby uzbrojenia. Aquila to nowy okręt Terra Novy. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
+    opis: 'Wybierz superkapitał do próby uzbrojenia. Aquila to nowy okręt Terra Novy. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole. Custos to fregata Terra Novy, najmniejszy okręt i pierwszy pasażer szybkiej kolei.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'custos', etykieta: 'Custos' }],
     domyslna: 'atlas', tryb: 'przeladuj'
   });
   const F = utworzFizyke(dane, {

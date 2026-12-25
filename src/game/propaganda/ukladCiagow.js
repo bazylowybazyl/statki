@@ -15,9 +15,9 @@ export const NUMERY_TRESCI = Object.freeze(Object.fromEntries(Object.keys(TRESCI
 export const wGrupie = (o, i, [co, ile]) => (i - o.liczba * Math.floor(i / o.liczba)) % co < ile;
 
 export class UkladCiagow {
-  /** `domy` — działki planu miasta (daneDzielnic21), 8 liczb na działkę; bez nich pałace nie dostają ekranów. */
-  constructor({ orbita, plan, montaz = null, domy = null, ciagi = CIAGI }) {
-    Object.assign(this, { o: orbita, u: plan, montaz, ciagi }); this.listy = {}; this.sektor = NaN; this.rewizja = -1;
+  /** `domy` — działki planu miasta (daneDzielnic21), 8 liczb na działkę; bez nich pałace nie dostają ekranów. `kolej` — [[od, do]…] odcinki kanału przed miejscami szybkiej kolei [m]. */
+  constructor({ orbita, plan, montaz = null, domy = null, ciagi = CIAGI, kolej = [] }) {
+    Object.assign(this, { o: orbita, u: plan, montaz, ciagi, kolej }); this.listy = {}; this.sektor = NaN; this.rewizja = -1;
     this.palace = []; this.wieze = [];
     if (domy) for (let j = 0; j < domy.length; j += 8) { const typ = domy[j + 3], q = { j: j / 8, s: domy[j], t: domy[j + 1], kat: domy[j + 2], typ }; if (typ >= 270 && typ < 273) this.palace.push({ ...q, typ: typ - 270 }); else if (typ >= 256 && typ < 262 && q.t < PLAN_TN.zalom - 300) this.wieze.push(q); }
     for (const n of Object.keys(RODZAJE_CIAGU)) this.listy[n] = { dane: new Float32Array(REKORD * 64), od: new Float32Array(64), n: 0 };
@@ -48,7 +48,7 @@ export class UkladCiagow {
   }
   _kanal(c) {
     // od najbliższych oka: bliższe pierwsze zapisują głębię
-    const { o, montaz } = this, znak = c.strona, obrot = znak > 0 ? PI : 0, pol = c.miejsce === 'pylon', nr = NUMERY_TRESCI[c.tresc], nrB = c.przyBramie ? NUMERY_TRESCI[c.przyBramie] : -1, nrP = c.przerwa ? NUMERY_TRESCI[c.przerwa] : nr;
+    const { o, montaz } = this, znak = c.strona, obrot = znak > 0 ? PI : 0, pol = c.miejsce === 'pylon', nr = NUMERY_TRESCI[c.tresc], nrB = c.przyBramie ? NUMERY_TRESCI[c.przyBramie] : -1, nrP = c.przerwa ? NUMERY_TRESCI[c.przerwa] : nr, nrK = c.przyKolei && this.kolej.length ? NUMERY_TRESCI[c.przyKolei] : -1;
     for (let q = 0; q <= 2 * c.zasieg; q++) {
       const j = q & 1 ? -((q + 1) >> 1) : q >> 1, i = this.sektor + j;
       if (c.grupa && !wGrupie(o, i, c.grupa)) continue;
@@ -56,13 +56,15 @@ export class UkladCiagow {
         const s = (i + (pol ? .25 + .5 * b : .5 * b)) * o.krok; if (c.od !== null && (s < c.od || s > c.do)) continue; if (!this.wolne(s, c.pomin)) continue;
         // pylon trzyma ekran: numer żebra z montażu przęseł (przesla21.js: podstawa + zebra + strona)
         if (montaz && !this._zebro(s, znak)) continue;
-        this._dodaj(c.rodzaj, s, 0, 0, obrot, Math.abs(j), znak, nrB < 0 ? nr : this._tresc(s, nr, nrB, nrP));
+        this._dodaj(c.rodzaj, s, 0, 0, obrot, Math.abs(j), znak, nrK >= 0 ? this._przyKolei(s, nr, nrK, nrP) : nrB < 0 ? nr : this._tresc(s, nr, nrB, nrP));
       }
     }
   }
   _zebro(s, znak) { const { o, montaz } = this, i = Math.floor(s / o.krok), b = s / o.krok - i < .5 ? -1 : 1; return montaz.obecny(montaz.adres(i, 0) + (montaz.pola.zebra ?? 0) + b + 1 + (znak < 0 ? 1 : 0)); }
   /** Naprzeciw bramy (±2,5 przęsła) własna treść, a moduł na granicy zostaje bez liter — hasło nie urywa się w pół słowa. */
   _tresc(s, nr, nrB, nrP) { const { o } = this, brama = najblizszaBrama21(o, s), od = Math.abs(lukBramy21(o, brama) - s) / o.krok; return bramaWPrzerwie21(o, brama) ? nr : od < 2.5 ? nrB : od < 3 ? nrP : nr; }
+  /** Głowice przed miejscem szybkiej kolei; moduł na brzegu odcinka zostaje bez liter. */
+  _przyKolei(s, nr, nrK, nrP) { const { o } = this, l = s - o.obwod * Math.round(s / o.obwod), pol = o.krok / 4; for (const [od, dok] of this.kolej) if (l > od - 2 * pol && l < dok + 2 * pol) return l > od && l < dok ? nrK : nrP; return nr; }
   _nawis(c) {
     // moduły korony stoją tam, gdzie elementy bulwaru na dachu (alejaKorony21): środek w osi wysokiej dzielnicy, krok 945,54 m na krawędzi
     const { o, u } = this, nr = NUMERY_TRESCI[c.tresc], z0 = Math.round(this.s0 / u.zespol);

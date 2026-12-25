@@ -62,7 +62,7 @@ const przy = (az, kat, zoom, x, y, z) => js(`const G = h.wnetrze, T = h.tor.wnet
 
 try {
   const t0 = Date.now(), swiat = uklad === 'dzisiejszy' ? 'ukladPlanet=dzisiejszy&planeta21=ring' : 'ukladPlanet=duzy';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}&podejscieC=${SCENY[0] === 'powrot' ? 'PALMA' : 'STACJA'}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}&podejscieC=${SCENY[0] === 'powrot' ? 'PALMA' : 'STACJA_BRAMY'}${args.query ? '&' + args.query : ''}` });
   for (;;) {
     const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null);
     if (s?.error) throw new Error('strona: ' + s.error);
@@ -83,7 +83,7 @@ try {
   for (const [nrTrasy, trasa] of TRASY.entries()) {
     OBWOD = trasa === 'obwod'; if (nrTrasy) { await klawisz('F9'); await klawisz('F9', 'keyup'); await sleep(3000); }
     if (SCENY.includes('dok') || SCENY.includes('jazda')) {
-      await js(NAGRYWAJ);
+      await js(NAGRYWAJ); await js(`h.tor.cel('${OBWOD ? 'dookola' : 'PN'}'); return 1`);      // cel stacji wybiera się przed U, domyślnie Palma Nova
       await klawisz('KeyU'); await klawisz('KeyU', 'keyup'); await js('await h.runFrames(6); return 1');
       const z = await stan(); raport.zapowiedz = { przede: z.przede, czas: z.czas }; const tZ = Date.now();
       if (!z.faza) zle('zamówienie nie przeszło');
@@ -99,7 +99,7 @@ try {
     if (SCENY.includes('jazda')) {
       const tJ = Date.now(); await klawisz('KeyW'); await czekajNa("t.stan === 'jedzie' && t.v > 1500", 10, 'odjazd'); await klawisz('KeyW', 'keyup'); await zrzut('odjazd');
       const K = await js('return h.tor.trasa().krok'), sR = await js('return h.tor.trasa().sRozjazdu');
-      if (sR && !OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'zjazd'", 5, 'wybór miasta B klawiszem E'); }
+      if (sR && !OBWOD) await czekajNa("t.wybor === 'zjazd'", 5, 'cel Palma Nova'); else if (sR) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'zjazd'", 5, 'E wybiera zjazd'); await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'prosto'", 5, 'E wraca na obwód'); }
       const U = OBWOD ? await js('const O = h.tor.wnetrze().trasa.obwod; return { od: h.tor.wnetrze().trasa.koniecJazdy(1e12) - O.koniec, luk: O.uPowrotu, koniec: O.koniec }') : null;
       const kadry = OBWOD ? [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['zwrotnica', sR - 12000], ['na-obwodzie', U.od + 40000], ['luk', U.od + 147000], ['wiraz', U.od + .35 * U.luk], ['pod-ringiem', U.od + .7 * U.luk], ['pas-powrotny', U.od + U.luk + 2e5], ['zjazd-a', U.od + U.koniec - 150000]] : [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['portal-klif', 836 * K], ['portal-klif-blisko', 847 * K], ['tunel', 915 * K]];
       for (const [n, s0] of kadry) { await czekajNa(`t.s > ${s0}`, 60, n); const s = await zrzut(n); if (s.zasilanie !== 0) zle(`${n}: okręt nie jest wyłączony`); }
@@ -176,7 +176,7 @@ try {
     await zrzut('tablica-stacja'); await lista(true, 'stacja');
     await js('await h.tor.przestaw(735); await h.runFrames(60); return 1'); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
     await klawisz('KeyW'); await czekajNa('h.tor.rozjazd().widac > .9', 30, 'znak rozjazdu'); const z = await hud(); await zrzut('tablica-znak'); await klawisz('KeyW', 'keyup');
-    if (z.strefy.length !== 2 || !z.strefy.every((r) => r.x1 > r.x0)) zle('strefy toru: ' + JSON.stringify(z.strefy));
+    if (z.strefy.length !== 4 || !z.strefy.slice(0, 2).every((r) => r.x1 > r.x0)) zle('strefy toru: ' + JSON.stringify(z.strefy));
     const w = await js(`const w = { klatek: 0, zZnakiem: 0, na: {} }, U = h.tor.wnetrze().trasa, t0 = performance.now(), od = U.koniecJazdy(1e12) - U.obwod.koniec; while (h.wnetrze.fiz.torStan.s < od + 147000 && performance.now() - t0 < 60000) { await h.runFrames(1); ${HUD} w.klatek++; if (q.znak) w.zZnakiem++; for (const n of q.na) w.na[n] = (w.na[n] ?? 0) + 1; } return w;`);
     console.log('podpisy na tablicy i napisie toru:', JSON.stringify(w)); if (Object.keys(w.na).length) zle('podpisy na tablicy: ' + JSON.stringify(w.na)); if (!w.zZnakiem) zle('znaku nie było w żadnej klatce');
     await zrzut('tablica-luk'); const po = await hud(); if (po.znak || po.strefy[1].x1 > 0) zle('znak zajmuje miejsce po rozjeździe: ' + JSON.stringify(po));

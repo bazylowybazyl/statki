@@ -1,9 +1,17 @@
-// PANEL KOLEI RINGU — TREŚĆ (moduł czysty: bez DOM). Z migawki stacji (`fiz.torStan.kolejka`) robi nagłówek, wiersze, kropki kolejki i dwa
+// PANEL KOLEI RINGU — TREŚĆ (moduł czysty: bez DOM). Z migawki stacji (`fiz.torStan.kolejka`) robi nazwę miejsca, cele z czasem jazdy, wiersze, kropki kolejki i
 // przyciski. Rysuje je `panelKolei.js`. Bez ozdobnych napisów: każdy wiersz mówi coś, co zmienia decyzję gracza.
+//
+// Kto widzi panel pierwszy raz, ma z niego wiedzieć trzy rzeczy: tu jest szybka kolej, U ją wzywa, W rusza. Tam, gdzie platforma nie podjedzie, zostaje jedno zdanie: co przeszkadza
+// i jak daleko jest najbliższe miejsce.
+import { nrDrogi } from '../../game/tor21/trasa21.js';
 
-/** Stacje kolei: gdzie stoją i dokąd się z nich jedzie. */
-export const STACJE_KOLEI = Object.freeze({ A: Object.freeze({ cel: 'Miasto rozrywki', gdzie: 'stacja przy Bramie' }), B: Object.freeze({ cel: 'Miasto mieszkalne, przed Bramę', gdzie: 'stacja przy Koronie' }) });
-const PLATFORMY = Object.freeze({ 'platforma-atlas': 'duża', 'platforma-jacht': 'jachtowa', 'platforma-liniowiec': 'pasażerska', 'platforma-kurier': 'kurierska', 'platforma-fregata': 'lekka', 'platforma-niszczyciel': 'średnia' });
+/** Stacje przy rampach: gdzie stoją i dokąd się z nich jedzie. Miejsca na lewym pokładzie nazywa układ (`lewa21.js`). */
+export const STACJE_KOLEI = Object.freeze({ A: Object.freeze({ cel: 'Miasto rozrywki', gdzie: 'Stacja przy Bramie' }), B: Object.freeze({ cel: 'Miasto mieszkalne, przed Bramę', gdzie: 'Stacja przy Koronie' }) });
+/** Cele jazdy z miasta B: wyjścia z pasa powrotnego (`siec21.js`, zwrotnica `port`). Cele z miasta A to `CELE_KOLEI`. */
+export const CELE_Z_B = Object.freeze([Object.freeze({ id: 'port', nazwa: 'Terra Nova, port R01', wyjscie: 'port' }), Object.freeze({ id: 'brama', nazwa: 'Terra Nova, Brama', wyjscie: 'prosto' })]);
+const PLATFORMY = Object.freeze({ 'platforma-atlas': 'duża', 'platforma-aquila': 'duża', 'platforma-pancernik': 'duża', 'platforma-jacht': 'jachtowa', 'platforma-liniowiec': 'pasażerska', 'platforma-kurier': 'kurierska', 'platforma-fregata': 'lekka', 'platforma-niszczyciel': 'średnia' });
+/** Co stoi w miejscu, w którym platforma nie podjedzie (`powod` z migawki) → zdanie. Bramy mają numer, więc idą osobno. */
+const POWODY = Object.freeze({ dok: 'Tu stoi dok.', dworzec: 'Tu jest dworzec.', zjazd: 'Tu szyny schodzą pod pokład.', 'pokład bez szyn': 'Tu nie ma szyn.', 'zajezdnia platform': 'To zajezdnia, puste platformy.', 'odkryty tor': 'Tu nie ma kanału.', 'poza kanałem': 'Jesteś poza kanałem.' });
 
 export const zegar = (t) => { const s = Math.ceil(Math.max(0, t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 /** Zapowiedź czekania co 5 s: kolejka jest żywa i co do sekundy nikt jej nie zna. */
@@ -13,29 +21,49 @@ export function statkow(n) {
   const d = n % 10, s = n % 100;
   return `${n} ${n === 1 ? 'statek' : d > 1 && d < 5 && (s < 12 || s > 14) ? 'statki' : 'statków'}`;
 }
+/** „3,2 km przed Tobą”: `odl` — dodatnia w stronę lotu ku Bramie, `zwrot` — czy dziób patrzy w tę samą stronę (+1) czy w przeciwną (−1). */
+export const gdzieOd = (odl, zwrot = 1) => (Math.abs(odl) < 100 ? 'tuż obok' : `${tekstDrogi(Math.abs(odl))} ${odl * zwrot > 0 ? 'przed Tobą' : 'za Tobą'}`);
+/** Dlaczego platforma tu nie podjedzie i gdzie podjedzie: jedno zdanie do panelu i do napisu po naciśnięciu U. `najblizej` { odleglosc, nazwa }. */
+export function czemuNie(powod, najblizej, zwrot = 1) {
+  const p = POWODY[powod] ?? (powod ? `Tu jest ${powod}.` : ''), N = najblizej;
+  return [p, N && Number.isFinite(N.odleglosc) ? `Najbliższe miejsce: ${N.nazwa}, ${gdzieOd(N.odleglosc, zwrot)}` : ''].filter(Boolean).join(' ');
+}
+/** Dokąd jedzie platforma, do napisu przejazdu. Bez sieci kolei jest tylko „do miasta”. */
+export function dokadJedzie(st) {
+  if (st.wyjscie === undefined) return 'do miasta';
+  const nr = nrDrogi(st.s), naPortowy = nr === 4 || st.wyjscie !== 'prosto';
+  return nr !== 1 && nr !== 2 && nr !== 4 && st.wybor === 'zjazd' ? 'do Palma Nova' : naPortowy ? 'do portu' : 'do Bramy';
+}
+
 const ZAMOW = Object.freeze({ akcja: 'zamow', klawisz: 'U', tekst: 'Zamów platformę' }), REZYGNUJ = Object.freeze({ akcja: 'rezygnuj', klawisz: 'U', tekst: 'Zrezygnuj' }), RUSZAJ = Object.freeze({ akcja: 'jedz', klawisz: 'W', tekst: 'Ruszaj' });
 
 /**
- * Treść panelu albo null, gdy ma być schowany. `k` — `torStan.kolejka`, `q` — { okret (nazwa), platforma (id), wojskowy, czasJazdy [s] }.
- * → { stan, wiersze: [[nazwa, wartość]…], kropki: liczba statków przed graczem albo null, wskazowka, przyciski }.
+ * Treść panelu albo null, gdy ma być schowany. `k` — `torStan.kolejka`, `q` — { okret (nazwa), platforma (id), wojskowy, zwrot (czy dziób patrzy ku Bramie), cele: [{ id, nazwa, czas [s], wybrany }] };
+ * bez sieci kolei `cele` nie ma, a jest `czasJazdy` [s].
+ * → { stan, cele: [{ id, nazwa, czas, wybrany }], wiersze: [[nazwa, wartość]…], kropki: liczba statków przed graczem albo null, wskazowka, przyciski, glowny }. `glowny` — przycisk, na który czeka stacja.
  */
 export function opisKolei(k, q) {
   if (!k || !(k.blisko || k.faza)) return null;
-  const { cel, gdzie } = STACJE_KOLEI[k.stacja] ?? STACJE_KOLEI.A, przed = ['Przed Tobą', `${statkow(k.przede)}, ${okolo(k.czas)}`], czeka = !k.droga && k.przede > 0;
-  const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, wiersze: [['Cel', cel], ...wiersze], wskazowka, przyciski, kropki });
+  const S = STACJE_KOLEI[k.stacja], N = k.wezwanie?.najblizej, gdzie = S?.gdzie ?? N?.nazwa ?? '', przed = ['Przed Tobą', `${statkow(k.przede)}, ${okolo(k.czas)}`], czeka = !k.droga && k.przede > 0;
+  const cele = (q.cele ?? []).map((c) => ({ id: c.id, nazwa: c.nazwa, czas: zegar(c.czas), wybrany: !!c.wybrany })), wybrany = cele.find((c) => c.wybrany) ?? null;
+  // w trakcie dokowania i na platformie zmienia się tylko to, co robi stacja: cele zostają, bo E przełącza je aż do ruszenia
+  const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, cele, wiersze: [...(cele.length ? [] : [['Cel', (S ?? STACJE_KOLEI.A).cel]]), ...wiersze], wskazowka, przyciski, kropki, zmiana: cele.length > 1 && !!k.faza && k.faza !== 'odpina' && k.faza !== 'unosi' ? 'E' : '' });
+  const jazda = wybrany ? [] : [['Jazda', zegar(q.czasJazdy)]];
   switch (k.faza) {
-    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);
-    case 'naprowadza': return W('dokowanie', [['Okręt', `prowadzi stacja, ${tekstDrogi(Math.abs(k.odleglosc))}`], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
+    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.rodzaj === 'poklad' ? (k.wStrefie ? 'Zostań w tym miejscu' : 'Wróć nad szyny') : k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);
+    case 'naprowadza': return W('dokowanie', [['Okręt', `prowadzi stacja${Math.abs(k.odleglosc) > 250 ? `, ${tekstDrogi(Math.abs(k.odleglosc))}` : ''}`], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'opada': return W('dokowanie', [['Okręt', 'schodzi na platformę'], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'wpina': return W('dokowanie', [['Okręt', 'uchwyty zamknięte, zasilanie gaśnie'], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
-    case 'gotowy': return k.droga ? W('droga wolna', [['Jazda', zegar(q.czasJazdy)], ['Okręt', 'wyłączony, włączy się przed miastem']], '', [RUSZAJ, REZYGNUJ])
+    case 'gotowy': return k.droga ? W('droga wolna', [...jazda, ['Okręt', 'wyłączony, włączy się przed końcem jazdy']], '', [RUSZAJ, REZYGNUJ])
       : W('w kolejce', [k.przede ? przed : ['Tor', 'zwalnia się'], ['Okręt', 'wyłączony, na platformie']], '', [REZYGNUJ], k.przede || null);
-    case 'stoi': return W('droga wolna', [['Jazda', zegar(q.czasJazdy)], ['Okręt', 'wyłączy się na czas jazdy']], '', [RUSZAJ, REZYGNUJ]);
+    case 'stoi': return W('droga wolna', [...jazda, ['Okręt', 'wyłączy się na czas jazdy']], '', [RUSZAJ, REZYGNUJ]);
     case 'odpina': return W('rezygnacja', [['Okręt', 'włącza się, uchwyty zaraz puszczą']]);
-    case 'unosi': return W('rezygnacja', [['Okręt', 'odchodzi z platformy']]);
+    case 'unosi': return W('rezygnacja', [['Okręt', k.rodzaj === 'poklad' ? 'stacja odprowadza go nad kanał' : 'odchodzi z platformy']]);
     default: {
+      // Poza zasięgiem wezwania zostaje jedno zdanie: co tu stoi i gdzie platforma podjedzie. Przy stacji przy rampie wystarczy odległość.
+      if (k.rodzaj === 'poklad' && !k.wStrefie) return { stan: N?.nazwa ?? '', cele: [], wiersze: [], wskazowka: czemuNie(k.wezwanie.powod, N, q.zwrot), przyciski: [], kropki: null, zmiana: '' };
       const prawo = k.priorytet ? 'wojskowy, ruch ustępuje' : q.wojskowy ? 'brak, za mała reputacja' : 'zwykły';
-      const w = [['Jazda', zegar(q.czasJazdy)], ['Platforma', `${PLATFORMY[q.platforma] ?? 'duża'}, ${q.okret}`]];
+      const w = [...jazda, ['Platforma', `${PLATFORMY[q.platforma] ?? 'duża'}, ${q.okret}`]];
       if (!k.wolno) return W(gdzie, w, 'Terra Nova odmawia Ci przejazdu');
       w.push(['Priorytet', prawo], ['Kolejka', k.przede ? `${statkow(k.przede)}, ${okolo(k.czas)}` : `nikt przed Tobą, ${okolo(k.czas)}`]);
       return W(gdzie, w, k.wStrefie ? '' : `Podleć do stacji, ${tekstDrogi(Math.abs(k.odleglosc))}`, k.wStrefie ? [ZAMOW] : [], null);

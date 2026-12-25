@@ -33,11 +33,11 @@ export const PORT_R01 = Object.freeze({ od: -9460, do: 17974, styk: 470, krok: 9
 /**
  * CIĄGI: { rodzaj, strona — 1 kosmos i przemysł, −1 miasto; miejsce — 'pylon' (co pół przęsła), 'styk' (między pylonami), 'nawis', 'palac', w porcie R01 'port' (głowice), 'zlacze' (pół modułu na końcach portu), 'portal', 'sklepienie';
  *   od, do [m wzdłuż ringu] — odcinek (null = cały obwód); grupa — [co ile sektorów, ile z nich] dla ciągów przerywanych;
- *   pomin — 'porty' | 'bramy' | 'przeladunek'; zasieg [sektory]; tresc — opis z TRESCI_CIAGOW (pałace: po jednym na typ), `przyBramie` — treść naprzeciw bramy G, `przerwa` — moduł na granicy obu }.
+ *   pomin — 'porty' | 'bramy' | 'przeladunek'; zasieg [sektory]; tresc — opis z TRESCI_CIAGOW (pałace: po jednym na typ), `przyKolei` — treść na głowicach przed miejscami szybkiej kolei (`UkladCiagow.kolej`), `przyBramie` — treść naprzeciw bramy G, `przerwa` — moduł na granicy obu }.
  */
 export const CIAGI = Object.freeze([
   Object.freeze({ id: 'gzyms-miasto', rodzaj: 'Gzyms', strona: -1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'przeladunek']), zasieg: 120, tresc: 'dom', przyBramie: 'powitanie', przerwa: 'cisza' }),
-  Object.freeze({ id: 'gzyms-przemysl', rodzaj: 'Gzyms', strona: 1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'bramy']), zasieg: 120, tresc: 'praca' }),
+  Object.freeze({ id: 'gzyms-przemysl', rodzaj: 'Gzyms', strona: 1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'bramy']), zasieg: 120, tresc: 'praca', przyKolei: 'kolej', przerwa: 'cisza' }),
   Object.freeze({ id: 'okna-miasto', rodzaj: 'Okno', strona: -1, miejsce: 'styk', od: null, do: null, grupa: Object.freeze([20, 6]), pomin: Object.freeze(['porty', 'bramy', 'przeladunek']), zasieg: 40, tresc: 'widok-miasto' }),
   Object.freeze({ id: 'okna-przemysl', rodzaj: 'Okno', strona: 1, miejsce: 'styk', od: null, do: null, grupa: Object.freeze([20, 6]), pomin: Object.freeze(['porty', 'bramy']), zasieg: 40, tresc: 'widok-przemysl' }),
   Object.freeze({ id: 'korona', rodzaj: 'Korona', strona: -1, miejsce: 'nawis', od: null, do: null, pomin: Object.freeze([]), zasieg: 120, tresc: 'niebo' }),
@@ -86,7 +86,12 @@ export const TRESCI_CIAGOW = Object.freeze({
   'tor-praca': Object.freeze({ tasma: 'praca', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
   'tor-dom': Object.freeze({ tasma: 'dom', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
   'tor-flota': Object.freeze({ tasma: 'flota', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
-  'tor-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 })
+  'tor-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  // tunel pod miastem A ma własne numery: faza pasa jest jedna na treść, a oba tunele stoją daleko od siebie
+  'tor-praca-a': Object.freeze({ tasma: 'podroz', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  'tor-dom-a': Object.freeze({ tasma: 'dom', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  // głowice żeber przed miejscem, z którego jeździ szybka kolej: strzałki w stronę lotu ku Bramie
+  kolej: Object.freeze({ tasma: 'kolej', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 })
 });
 
 /**
@@ -103,6 +108,8 @@ export const TRESCI_CIAGOW = Object.freeze({
 export const EKRANY_TORU = Object.freeze({
   ped: Object.freeze([400, 3000]), dryf: 170, przed: 15000,
   strefy: Object.freeze([
+    // `podMiastemA` — tunel, którym kolej z lewego pokładu jedzie pod miastem A; jego arkusze są tylko w zestawie z siecią kolei
+    Object.freeze({ id: 'tunel-a', od: 0, do: 160, podMiastemA: true, pola: false, rozciag: 2.05, listwy: 2.4, czolo: 900, dach: true, tresc: Object.freeze({ kosmos: 'tor-praca-a', planeta: 'tor-dom-a' }) }),
     Object.freeze({ id: 'zejscie', od: 160, do: 183, pola: false, rozciag: 1.9, odsun: 2, bliskie: true, czolo: 900, dach: false, tresc: Object.freeze({ kosmos: 'zejscie-praca' }) }),
     Object.freeze({ id: 'akwedukt', od: 747, do: 858, pola: true, rozciag: 1.75, czolo: 900, dach: false, tresc: Object.freeze({ kosmos: 'tor-powitanie' }) }),
     Object.freeze({ id: 'tunel', od: 858, do: 973, pola: false, rozciag: 2.05, listwy: 2.4, czolo: 900, dach: true, tresc: Object.freeze({ kosmos: 'tor-praca', planeta: 'tor-dom' }) }),
@@ -172,6 +179,7 @@ export const TASMY_FRAKCJI = Object.freeze({
     flota: Object.freeze([{ t: '*WSTĄP DO FLOTY', tlo: 0 }, { t: 'TWOJA ZAŁOGA JUŻ CZEKA', tlo: 1 }]),
     podroz: Object.freeze([{ t: '*STELLA NOVA', tlo: 1 }, { t: 'ZOBACZ DOM Z GÓRY', tlo: 0 }]),
     powitanie: Object.freeze([{ t: '*WITAJ W DOMU', tlo: 0 }, { t: '{okret}', tlo: 1 }, { t: 'KANAŁ WOLNY', tlo: 0 }]),
+    kolej: Object.freeze([{ t: 'SZYBKA KOLEJ ›››', tlo: 1 }, { t: 'PALMA NOVA', tlo: 0 }]),
     alarm: Object.freeze([{ t: 'ALARM', tlo: 2 }, { t: 'ZAŁOGI NA STANOWISKA', tlo: 2 }]),
     zwyciestwo: Object.freeze([{ t: '*DZIŚ NASZE ZWYCIĘSTWO', tlo: 0 }, { t: 'RING DZIĘKUJE ZAŁOGOM', tlo: 1 }])
   }),
@@ -182,8 +190,9 @@ export const TASMY_FRAKCJI = Object.freeze({
     flota: Object.freeze([{ t: '*PANCERZ MA TWOJE IMIĘ', tlo: 0 }]),
     podroz: Object.freeze([{ t: '*WRACAJ Z TARCZĄ', tlo: 1 }]),
     powitanie: Object.freeze([{ t: '*MARS CIĘ WIDZI', tlo: 0 }, { t: '{okret}', tlo: 1 }]),
+    kolej: Object.freeze([{ t: 'SZYBKA KOLEJ ›››', tlo: 1 }, { t: 'PALMA NOVA', tlo: 0 }]),
     alarm: Object.freeze([{ t: 'DO BRONI', tlo: 2 }, { t: 'KAŻDA RĘKA NA POKŁAD', tlo: 2 }]),
     zwyciestwo: Object.freeze([{ t: '*STAL ZWYCIĘŻYŁA', tlo: 0 }])
   })
 });
-export const RZEDY_TASMY = Object.freeze(['dom', 'praca', 'niebo', 'flota', 'podroz', 'powitanie', 'alarm', 'zwyciestwo']);
+export const RZEDY_TASMY = Object.freeze(['dom', 'praca', 'niebo', 'flota', 'podroz', 'powitanie', 'alarm', 'zwyciestwo', 'kolej']);

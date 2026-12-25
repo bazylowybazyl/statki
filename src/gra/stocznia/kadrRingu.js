@@ -19,7 +19,7 @@ export const KADR_RINGU = {
 };
 
 // Ujęcia detali (np. z poziomu ulicy) pozostają wolne do rozpoczęcia lotu.
-const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
+const LOT = new Set(['STACJA', 'STACJA_BRAMY', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
   'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04', 'PALMA', 'LAGUNA']);
 export function prowadzonePodejscie(r, id) {
   return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));

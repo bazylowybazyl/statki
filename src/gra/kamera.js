@@ -27,6 +27,7 @@ import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
 import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
+import { celKadruPokladu, nalozPoklad, przyblizTor } from './tor/kadrToru.js';
 
 const DEG = Math.PI / 180;
 
@@ -211,14 +212,17 @@ export function krokKamery(k, we) {
   if (Math.abs(k.zoom / k.zoomCel - 1) < 1e-4) k.zoom = k.zoomCel;
   // Ta sama poza co kadłub tej klatki. Alt zamraża także korektę zoomu ringu.
   const r = k.ring;
+  let stacja = false;      // kadr stacji kolei na lewym pokładzie nałożony na rig (`src/gra/tor/kadrPokladu.js`)
   if (r && k.tryb !== 'wolna') {
     const x = we.u.X + we.poza[0], y = we.u.Y + we.poza[1];
     const start = r.start;
     if (start && !start.czeka && Math.abs(x - start.x) < 600 && Math.abs(y - start.y) < 600) r.start = null;
     if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
     else r.sila = 0;
+    if (r.tor) przyblizTor(r, k, dt);
     if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
     if (r.pochyl && !(r.sila && (r.tor?.prowadzi || r.obsluga?.waga))) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
+    if (r.tor) stacja = nalozPoklad(r, k, dt);
   }
   // wyprzedzenie lotu z rigu gry: prędkość w osiach ekranu pozy zablokowanej (północ w górę: y gry w dół = −vy fizyki);
   // kadr bitwy: przesunięcie środka kadru (`biasX / Y` px — po sprężynie riga, rig pilnuje kadru okrętu), wyprzedzenie
@@ -233,7 +237,8 @@ export function krokKamery(k, we) {
   const bz = bazaWolnej(0, T.tiltDeg, k.baza), s = 1 / zE, L = k._lead;
   for (let q = 0; q < 3; q++) L[q] = bz.prawo[q] * k.rig.offsetX * s - bz.gora[q] * k.rig.offsetY * s;
   if (r && r.w) applyCameraRigRing(r, L);
-  const az = r ? r.az : 0, kat = r ? r.kat + r.pochyl : T.tiltDeg;     // pochyl: na torze ramię leży wzdłuż szyny, także na rampie
+  if (stacja) celKadruPokladu(r.tor.poklad, L, r.tor.skala);
+  const az = stacja ? r.tor.poklad.az : r ? r.az : 0, kat = stacja ? r.tor.poklad.kat : r ? r.kat + r.pochyl : T.tiltDeg;     // pochyl: na torze ramię leży wzdłuż szyny, także na rampie
   if (k.tryb === 'wolna') {
     const kw = dt > 0 ? 1 - Math.exp(-dt / T.wolnaTau) : 1;
     k.az += (k.azCel - k.az) * kw; k.kat += (k.katCel - k.kat) * kw;

@@ -27,9 +27,9 @@ export class EkranyToru {
     return this;
   }
   ustawHasla(hasla) { this.uklad.ustawHasla(hasla, TASMA.W / TASMA.rzad); this.uklad.sektor = NaN; }
-  /** Klatka: `oko` — stan oka z rozkładu toru, `widok` — { odkryty, tunel, zasieg } dla układu; null chowa całość. */
+  /** Klatka: `oko` — stan oka z rozkładu toru, `widok` — { odkryty, tunel, zasieg, tunelA } dla układu; null chowa całość. */
   klatka(sOka, widok) {
-    const { uklad: U, grupa: g, stan } = this; this.widac = g.visible = widok !== null; if (!widok || !U.ustaw(sOka, widok.odkryty, widok.tunel, widok.zasieg)) return;
+    const { uklad: U, grupa: g, stan } = this; this.widac = g.visible = widok !== null; if (!widok || !U.ustaw(sOka, widok.odkryty, widok.tunel, widok.zasieg, widok.tunelA)) return;
     g.position.set(this.srodek.x + U.x0, this.srodek.y + U.y0, 0); g.updateMatrixWorld(true); stan.rysunki = stan.moduly = 0; stan.przebudowy++;
     for (let i = 0; i < this.siatki.length; i++) { const n = U.rodzaje[i].n, s = this.siatki[i]; s.geometry.instanceCount = n; s.visible = n > 0; if (n) { s.userData.bufor.needsUpdate = true; stan.rysunki++; stan.moduly += n; } }
   }

@@ -5,9 +5,11 @@
 //
 // Rig liczy się dalej (kółko, wygładzanie), a ten moduł nadpisuje jego pozę z wagą, która narasta na pierwszych kilometrach obwodu i gaśnie w czasie po
 // puszczeniu okrętu. Na obu końcach oba kadry są takie same, więc przejścia nie widać.
-import { S_OBWODU, S_POWROTU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
+import { MOST_POWROTU, S_OBWODU, S_POWROTU, naObwodzie, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
 
 export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000, wolna: .6, opoznienie: 11000 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy, [s] przejście do wolnej kamery i z powrotem, [m] o tyle za okrętem kamera się przechyla: okręt kładzie się pierwszy i przechył widać
+/** Zejście z pasa powrotnego do portu (sieć): most się kładzie, więc kadr obwodu prowadzi do jego końca i na następnych metrach oddaje kamerę kadrowi toru [m za mostem, na jakiej drodze]. */
+const ZA_MOSTEM = Object.freeze([1500, 9000]);
 /** Na drodze z miasta B ten sam kadr prowadzi już od końca tunelu [m przed mostem]: tam jest jeszcze identyczny z kadrem toru, a most zastaje go gotowym. */
 const PRZED_MOSTEM = 14000;
 
@@ -25,9 +27,9 @@ export function osiePozy(p, F, L, G) {
  * Miejsce okrętu na obwodzie z jego pozycji w tej klatce (x, y, z względem środka ringu): szacunek `u` z migawki bywa o klatkę stary, więc
  * poprawia go rzut na kierunek toru. Oddaje poprawione `u`.
  */
-export function miejsceNaObwodzie(O, u, x, y, z, P) {
-  for (let i = 0; i < 3; i++) { O.poza(Math.max(0, u), 0, 0, P); const ck = Math.cos(P.kat); u += (x - P.x) * Math.cos(P.kurs) * ck + (y - P.y) * Math.sin(P.kurs) * ck + (z - P.z) * Math.sin(P.kat); }
-  return Math.max(0, u);
+export function miejsceNaObwodzie(O, u, x, y, z, P, od = 0) {
+  for (let i = 0; i < 3; i++) { O.poza(Math.max(od, u), 0, 0, P); const ck = Math.cos(P.kat); u += (x - P.x) * Math.cos(P.kurs) * ck + (y - P.y) * Math.sin(P.kurs) * ck + (z - P.z) * Math.sin(P.kat); }
+  return Math.max(od, u);
 }
 
 /**
@@ -35,12 +37,13 @@ export function miejsceNaObwodzie(O, u, x, y, z, P) {
  * kamera już tam patrzy. `d` — ramię, `strop` — prześwit nad osią. True, gdy obwód prowadzi kamerę.
  */
 export function prowadzObwod(K, r, x, y, z, d, strop) {
-  const Q = K.obwod, s = K.droga, wraca = naPowrocie(s), O = wraca ? K.trasa.powrot : K.trasa.obwod, s0 = wraca ? S_POWROTU : S_OBWODU, od = wraca ? O.wMostu - PRZED_MOSTEM : 0;
-  Q.jest = !!O && K.trzyma && (naObwodzie(s) || wraca && s - s0 > od);
-  if (!Q.jest) return false;
-  const u = Q.u = miejsceNaObwodzie(O, s - s0, x, y, z, Q.P);
-  O.poza(Math.max(0, u - d / 2), 0, 0, Q.S); O.poza(Math.max(0, u - KADR_OBWODU.opoznienie), 0, 0, Q.P); Q.S.przechyl = Q.P.przechyl; osiePozy(Q.S, Q.F, Q.L, Q.G);
-  Q.waga = gladko((u - od) / KADR_OBWODU.wejscie); Q.poObwodzie = true;
+  const A = K.trasa.siec?.powrot, doPortu = !!A && K.trzyma && nrDrogi(K.droga) === A.nr, kres = MOST_POWROTU.koniec + ZA_MOSTEM[0];
+  const Q = K.obwod, s = K.droga, wraca = naPowrocie(s), O = doPortu ? A : wraca ? K.trasa.powrot : K.trasa.obwod, s0 = doPortu ? A.s0 : wraca ? S_POWROTU : S_OBWODU, od = wraca ? O.wMostu - PRZED_MOSTEM : 0, min = doPortu ? -2e4 : 0;
+  Q.jest = !!O && K.trzyma && (naObwodzie(s) || wraca && s - s0 > od || doPortu && s - s0 < kres + ZA_MOSTEM[1]);
+  if (!Q.jest) { if (doPortu) Q.waga = 0; return false; }
+  const u = Q.u = miejsceNaObwodzie(O, s - s0, x, y, z, Q.P, min);
+  O.poza(Math.max(min, u - d / 2), 0, 0, Q.S); O.poza(Math.max(min, u - KADR_OBWODU.opoznienie), 0, 0, Q.P); Q.S.przechyl = Q.P.przechyl; osiePozy(Q.S, Q.F, Q.L, Q.G);
+  Q.waga = doPortu ? 1 - gladko((u - kres) / ZA_MOSTEM[1]) : gladko((u - od) / KADR_OBWODU.wejscie); Q.poObwodzie = true;
   r.sila = 1; r.ciasno = 1; r.skret = r.sciana = 0; r.strop = K.strop = strop - K.nad; r.pochyl = Q.S.kat / DEG; r.kierunek = Q.S.kurs - Math.PI / 2;
   return true;
 }
