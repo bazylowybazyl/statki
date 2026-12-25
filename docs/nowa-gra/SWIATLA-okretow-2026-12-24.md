@@ -42,10 +42,35 @@ Bez zmian mimo uwagi: ciemniejsza rufa i spód (kamera gry ich nie pokazuje, a r
 
 ## Pomiary
 
-<!-- POMIARY -->
+RTX 5080, 2560 × 1440, 25 grudnia, końcowy kod. Czas karty to mediana różnic „ze światłami − bez” z czterech rund na tej samej stojącej
+klatce: `node scripts/webgpu/swiatla-okretow-demo.mjs --tryb nowe --para stare --czesci BITWA,BITWA:nisko`.
+
+| Ujęcie podglądu | Karta [ms] | Rundy [ms] | Limit [ms] | Procesor strony [ms] |
+|---|---:|---|---:|---:|
+| sam gracz | 0,184 | 0,173–0,195 | 0,25 | 0,189 |
+| ring z pięcioma oprawami | 0,256 | 0,244–0,266 | brak | 0,263 |
+| bitwa 13 okrętów, kamera gry | 0,454 | 0,441–0,472 | 0,6 | 0,463 |
+| ta sama bitwa, kamera nisko i blisko | 0,742 | 0,727–0,764 | 0,6 | 0,753 |
+
+Limit przekracza tylko ujęcie z niska, w którym okręt gracza i snopy zajmują pół kadru: snopy 0,313, lampy kadłuba 0,227, cienie 0,127 ms.
+Przed zmniejszeniem kafli i liczby próbek było tam 0,829 ms. W kamerze gry: lampy 0,167, snopy 0,124, cienie 0,062 ms.
+
+Pamięć karty 18,2 MB (limit 40). Potoki kompilowane w klatce: 0, błędy strony i konsoli: 0 (124 zrzuty).
+
+Pełna gra (`gra.html`, Aquila, gra zatrzymana na czas pomiaru, mediana par z i bez):
+
+| Miejsce | Karta [ms] | Pary |
+|---|---:|---|
+| start przy ringu, dzień | 0,119 | 0,079–0,184 |
+| sam w cieniu Ziemi | 0,145 | 0,125–0,152 |
+| bitwa 6 okrętów w cieniu Ziemi | 0,309 | 0,149–0,626 |
+
+Nad nocnym miastem różnica ginie w rozrzucie klatki (5,3–5,6 ms), więc nie ma tu liczby. Klawisz `;` i mysz sprawdzone prawdziwymi
+zdarzeniami przeglądarki: reflektor zapala się, idzie za kursorem na obie burty i gaśnie. Potoki w klatce: 0, błędy konsoli: 0.
 
 ## Czego brakuje
 
+- W pełnym Słońcu, także na starcie przy ringu, snopów prawie nie widać: w dzień światło reflektorów ginie w blasku otoczenia.
 - Ring nie zgłasza jeszcze swoich lamp, ścian ani brył, więc snop w kanale nie zatrzymuje się na ścianie, a budowle portu nie rzucają cienia w świetle okrętu.
 - Grunt planet nie czyta siatki świateł: nad nocnym miastem widać snop, ale nie ma plamy na ulicach.
 - Kadłub czyta światła siatki tylko w cieniu planety; oświetlanie także w Słońcu robi gałąź `claude/swiatlo-zasada`.
