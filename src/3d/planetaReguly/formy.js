@@ -15,6 +15,7 @@ export function formy(T, D, t) {
    * Sieć spływu z siatki D8. Każda komórka ma węzeł przesunięty losem i odcinek do węzła odbiorcy, a punkt odchylony o `wygiecie` [m] daje zakola. Linie są
    * te same na każdej odległości, `piksel` decyduje tylko o najmniejszym widocznym przepływie. Zwraca:
    *   koryto   0…1 dno koryta, pas 0…1 równina zalewowa, przeplyw 0…31, brzeg vec2 — nachylenie skarpy, bok [m] odległość od osi,
+   *   zasieg   [m] tak daleko od osi sięga okno 3 × 3 komórek; szersza maska urywa się prostą krawędzią komórki,
    *   panew    [m] wysokość nad brzegiem panwi solnej (ujemna w środku, 400 poza niecką).
    */
   function splyw(m, piksel, wygiecie) {
@@ -22,6 +23,7 @@ export function formy(T, D, t) {
     const q = m.uv.mul(vec2(w, h)).add(wygiecie.div(vec2(m.cosLat.mul(krok), krok))).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const wezel = k => { const l = D.losowe(vec3(k.x, k.y, 7.0)); return l.xy.sub(0.5).mul(0.62).add(0.5); };
     const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar(), blisko = float(1e3).toVar();
+    const zasieg = miara.x.mul(krok * 0.7).max(krok * 0.24).toVar();
     const prog = smoothstep(200, 9000, piksel).mul(15).add(5).toVar();                  // drobne ścieki tylko z bliska
     sasiedzi((i, j) => {
       const k = c.add(vec2(i, j)).toVar(), dane = D.splyw(k.x, k.y).toVar(), ile = floor(dane.x.div(8)).toVar(), kier = dane.x.sub(ile.mul(8)).toVar();
@@ -37,8 +39,8 @@ export function formy(T, D, t) {
         odcinek(p2, mix(p2, b, doplyw));
         const doOsi = naj.mul(krok).toVar(), d = length(doOsi).toVar();
         // Szerokość dna: 0,3 km przy ścieku, 6 km przy wielkiej rzece. Węższe niż piksel blednie, a nie znika.
-        const pol = exp(ile.sub(16).mul(0.2)).mul(560).toVar(), widac = max(pol, piksel.mul(0.75)).toVar(), sila = min(pol.div(widac).mul(1.5), 1).mul(smoothstep(prog, prog.add(3), ile)).toVar();
-        const dno = odw(smoothstep(widac.mul(0.75), widac.mul(1.2), d)).mul(sila).toVar(), rownina = odw(smoothstep(pol.mul(3.2), pol.mul(5.5), d)).mul(smoothstep(prog, prog.add(3), ile)).toVar();
+        const pol = min(exp(ile.sub(16).mul(0.2)).mul(560), zasieg.mul(0.62)).toVar(), widac = max(pol, piksel.mul(0.75)).toVar(), sila = min(pol.div(widac).mul(1.5), 1).mul(smoothstep(prog, prog.add(3), ile)).toVar();
+        const dno = odw(smoothstep(widac.mul(0.75), widac.mul(1.2), d)).mul(sila).toVar(), rownina = odw(smoothstep(min(pol.mul(3.2), zasieg.mul(0.8)), min(pol.mul(5.5), zasieg), d)).mul(smoothstep(prog, prog.add(3), ile)).toVar();
         If(d.lessThan(bok), () => { bok.assign(d); });
         pas.assign(max(pas, rownina));
         If(dno.greaterThan(koryto), () => { koryto.assign(dno); przeplyw.assign(ile); });
@@ -51,7 +53,7 @@ export function formy(T, D, t) {
         });
       });
     });
-    return { koryto, pas, przeplyw, brzeg, bok, panew: panew.sub(64).mul(2).toVar() };
+    return { koryto, pas, przeplyw, brzeg, bok, zasieg, panew: panew.sub(64).mul(2).toVar() };
   }
 
   /** Uskoki: proste progi o ostrej krawędzi, łagodnym grzbiecie i skończonej długości. `l` [m] odstęp, `wys` [m] wysokość progu, `ile` 0…1 udział. */

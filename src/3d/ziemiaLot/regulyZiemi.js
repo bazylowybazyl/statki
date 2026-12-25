@@ -95,10 +95,7 @@ export function regulyZiemi(T, D) {
     // Dolina czy grzbiet: wysokość względem okolicy 30 i 150 km, w miarze szorstkości. Stąd bierze się rysunek wnętrza lądów.
     const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(75)), -1.6, 1.6);
     const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
-
-    // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22 i 7 km.
-    const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420))));
-    const sucho = odw(cechy.y).mul(smoothstep(0, 20, h)).toVar(), koryto = S.koryto.mul(sucho).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
+    const sucho = odw(cechy.y).mul(smoothstep(0, 20, h)).toVar();
 
     // Żleby tylko na prawdziwych stokach. Na równinie kierunek stoku to przypadek i wychodziły z niego gwiazdki.
     const zleb = float(0).toVar(), drobne = vec4(0).toVar(), naStoku = smoothstep(0.007, 0.03, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).mul(smoothstep(0.03, 0.11, stokPomiaru).mul(0.75).add(0.7)).toVar();
@@ -126,6 +123,9 @@ export function regulyZiemi(T, D) {
         drobne.addAssign(t.naPozycji(nr).mul(n.w.mul(w)));
       });
     });
+    // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22, 7 i 4 km.
+    const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)).add(drobne.x.mul(900)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420)).add(drobne.y.mul(520))));
+    const koryto = S.koryto.mul(sucho).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
     const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
     // Szum granic: plamy lądu mają ostre, postrzępione brzegi na każdej skali, którą widać.
     const rwany = n60.mul(0.5).add(n22.mul(0.42)).add(drobne.x.mul(0.36)).add(drobne.y.mul(0.28)).add(drobne.z.mul(0.2)).toVar();
@@ -173,7 +173,9 @@ export function regulyZiemi(T, D) {
 
     // ── Dawny ląd ──
     const las = smoothstep(0.4, 0.56, prow.x.add(n520.mul(0.3)).add(n170.mul(0.36)).add(rwany.mul(0.36)).add(garb.mul(0.09)).add(plyta.mul(0.1)).add(zleb.mul(-0.16)).sub(smoothstep(1500, 3200, e).mul(0.5))).toVar();
-    const lad = mix(P3('step'), P3('stepCiemny'), smoothstep(-0.55, 0.6, n22.mul(0.5).add(rwany.mul(0.5)).add(n520.mul(0.3)).add(garb.mul(0.45)).add(plyta.mul(0.35)))).toVar();
+    // Gleba: łagodne przejście i na nim postrzępione płaty wywianej ziemi z ostrym brzegiem.
+    const gleba = n22.mul(0.5).add(rwany.mul(0.5)).add(n520.mul(0.3)).add(garb.mul(0.45)).add(plyta.mul(0.35)).toVar();
+    const lad = mix(P3('step'), P3('stepCiemny'), smoothstep(-0.55, 0.6, gleba).mul(0.55).add(smoothstep(-0.03, 0.07, gleba.add(ziarno.mul(0.5)).sub(0.04)).mul(0.45))).toVar();
     lad.assign(mix(lad, mix(P3('piasek'), P3('piasekCiemny'), smoothstep(-0.25, 0.65, rwany.mul(0.6).add(n170.mul(0.7)).add(ostro.mul(0.3)).add(garb.mul(0.4)).add(plyta.mul(0.3)))), pustynia));
     lad.assign(mix(lad, P3('lateryt').mul(rwany.mul(0.3).add(1)), prow.z.mul(0.75)));
     lad.assign(mix(lad, mix(P3('las'), P3('lasJasny'), smoothstep(-0.2, 0.55, ziarno.add(zleb.mul(0.4)).add(garb.mul(0.2)))), las));
@@ -184,7 +186,7 @@ export function regulyZiemi(T, D) {
     // Z daleka drobne koryta są węższe od piksela: puszcza przejmuje ich średnią jasność.
     lad.mulAssign(smoothstep(900, 11000, piksel).mul(las).mul(0.15).add(1));
     lad.assign(mix(lad, mix(lad, P3('korytoLadu'), 0.45), rownina.mul(0.4)));
-    lad.assign(mix(lad, P3('korytoLadu'), koryto.mul(0.72)));
+    lad.assign(mix(lad, P3('korytoLadu'), koryto.mul(smoothstep(6, 17, S.przeplyw).mul(0.44).add(0.3))));
 
     // ── Dawne dno: osady jak w prawdziwych oceanach ──
     const gl = max(e.negate(), 0).toVar(), dno = mix(P3('szelfJasny'), P3('szelf'), smoothstep(10, 170, gl.add(rwany.mul(60)))).toVar();
@@ -200,7 +202,7 @@ export function regulyZiemi(T, D) {
     dno.mulAssign(glina.mul(-0.1).add(plyta2.sub(0.5).mul(0.3)).add(1));
     dno.assign(mix(dno, P3('osad').mul(wydma.sub(0.35).mul(0.55).add(0.86)), piaski.mul(0.6)));
     // Stożki i wstęgi osadów: rzeki, które spłynęły na dno, zostawiły jasny muł, a w nim koryto.
-    const stozekOsadu = odw(smoothstep(0.86, 1, S.bok.div(n60.mul(16000).add(n22.mul(9000)).add(drobne.x.mul(2600)).add(9500).max(900)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
+    const stozekOsadu = odw(smoothstep(0.86, 1, S.bok.div(n60.mul(16000).add(n22.mul(9000)).add(drobne.x.mul(2600)).add(9500).max(900).min(S.zasieg)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
     dno.assign(mix(dno, P3('lawica'), max(stozekOsadu.mul(0.34), rownina.mul(0.5))));
     dno.assign(mix(dno, P3('osad').mul(1.06), koryto.mul(0.85)));
     // Tak samo na dnie: jasne ścieki i grzbiety wydm węższe od piksela zostawiają swoją średnią.

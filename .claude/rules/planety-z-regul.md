@@ -36,6 +36,8 @@ paths:
 - WARSTWY: `teren.js` (pomiar, szum, granie, żleby), `formy.js` (koryta, panwie, uskoki, stożki, wydmy, spękania), potem plik planety z paletą, krainami i przemysłem.
 - FORMY MUSZĄ MIEĆ NAZWĘ, krawędź i własne nachylenie. Sam szum na płaskim gruncie wygląda jak marmur. Żleby i granie tylko na prawdziwym stoku: na równinie kierunek stoku
   jest przypadkowy i wychodzą gwiazdki albo „odciski palców”. Szum niech tylko wygina ich brzegi.
+- Żadnych kwadratowych działek ani siatek na gruncie: z orbity czytają się jak piksele mapy. Regularny wzór tylko tam, gdzie widać, że to budowla (droga, zagon kopalni, pokos).
+- Maska wokół rzeki nie może być szersza niż `zasieg` spływu (okno 3 × 3 komórek), inaczej urywa się prostą krawędzią.
 - Klasa gruntu (ląd, dno, woda) bierze się z samego pomiaru. Drobny szum dodany do wysokości przy progu robi wyspy i koraliki, których z daleka nie ma.
 - Rzeki, drogi i miasta to te same linie z orbity i z gruntu, bo idą z danych, nie z szumu.
 - Kula z drogim gruntem rysuje się PO świecie (`Core3D.rysujPoSwiecie`), więc nie płaci za piksele za ringiem i okrętami. W skoku i przy zejściu wraca do passa planet.
