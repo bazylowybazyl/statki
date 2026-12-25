@@ -889,7 +889,7 @@ class DirectPlanet {
             this.uniforms.normalTexture.value = loadTex(maps.normal, mapy);
             this.uniforms.hasNightTexture.value = 1.0;
         } else {
-            const empty = new THREE.Texture(); this.uniforms.specularTexture.value = empty; this.uniforms.normalTexture.value = empty; this.uniforms.hasNightTexture.value = 0.0;
+            const empty = new THREE.Texture(); if (zRegul) this.uniforms.nightTexture.value = empty; this.uniforms.specularTexture.value = empty; this.uniforms.normalTexture.value = empty; this.uniforms.hasNightTexture.value = 0.0;
         }
 
         // Graf TSL wspólny dla wszystkich planet (planet3d.assets.tsl.js), wartości i tekstury

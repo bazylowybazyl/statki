@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { attachLogs, evaluate, parseArgs, screenshotPng, startChrome, startVite, waitFor } from './wspolne.mjs';
 
 const args = parseArgs(), out = args.out || '.tmp/bez-map/demo', zrodla = String(args.zrodla || 'generator,mapa').split(',');
-const KADRY = { ring: '-92.27:10.8:368000:17.5:0:8.7', limb: '-75:0:368000:20:62:9', noc: '-74:38:368000:0:0:19.2', himalaje: '86:28.5:368000:0:0:9.5', tarcza20: '-60:5:20000000:0:0:10', tarcza100: '-60:5:31000000:0:0:10', andy: '-68:-20:368000:0:0:9' };
+const KADRY = { ring: '-92.27:10.8:368000:17.5:0:8.7', limb: '-75:0:368000:20:62:9', noc: '-78:38:368000:0:0:20', zmierzch: '-84:36:368000:0:0:17.6', zmierzchLimb: '-88:30:368000:60:62:17.4', himalaje: '86:28.5:368000:0:0:9.5', tarcza20: '-60:5:20000000:0:0:10', tarcza100: '-60:5:31000000:0:0:10', andy: '-68:-20:368000:0:0:9' };
 const kadry = String(args.kadry || 'ring,limb,himalaje').split(',').map(k => [k.replaceAll(':', '_'), (KADRY[k] ?? k).split(':').map(Number)]);
 mkdirSync(out, { recursive: true });
 const raport = { kadry: {}, bledy: [] };

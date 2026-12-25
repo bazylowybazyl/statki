@@ -1,0 +1,72 @@
+// Ziemia z reguł zamiast map (`src/3d/ziemiaLot/regulyZiemi.js`): shader bez żadnej mapy obrazkowej, barwy jak na dawnej mapie i ta sama planeta
+// z każdej odległości. Reguły liczą się tu na procesorze (`scripts/planety/reguly/tslCpu.mjs`), tym samym wzorem co na karcie.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import '../src/3d/tsl/pamiecTypow.js';
+import * as T from '../scripts/planety/reguly/tslCpu.mjs';
+import { daneZiemiCpu } from '../scripts/planety/reguly/dane.mjs';
+import { regulyZiemi } from '../src/3d/ziemiaLot/regulyZiemi.js';
+import { materialZRegul } from '../src/3d/planetaReguly/globZRegul.js';
+import { PLANET_MAPS } from '../src/3d/planetMaps.js';
+
+const D = Math.PI / 180, W = [0.27, 0.62, 0.11];
+const { grunt, noc } = regulyZiemi(T, daneZiemiCpu());
+/** Średnia barwa liniowa okolicy `bok` stopni wokół miejsca, liczona z pikselem `piksel` metrów. */
+function okolica(lon, lat, piksel, bok = 3, n = 40) {
+  const k = [[], [], []];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const l = (lon + 180 + (i / (n - 1) - 0.5) * bok / Math.cos(lat * D)) * D, a = (lat + (j / (n - 1) - 0.5) * bok) * D;
+    k[0].push(-Math.cos(a) * Math.cos(l)); k[1].push(Math.sin(a)); k[2].push(Math.cos(a) * Math.sin(l));
+  }
+  T.paczka(n * n);
+  const w = grunt(new T.V(k.map(x => Float32Array.from(x))), new T.V([new Float32Array(n * n).fill(piksel)]));
+  const srednia = c => typeof c === 'number' ? c : c.reduce((s, x) => s + x, 0) / c.length;
+  return { barwa: w.barwa.c.map(srednia), woda: srednia(w.woda.c[0]), noc: noc(w).c.map(srednia), skonczone: w.barwa.c.every(c => c.every(Number.isFinite)) };
+}
+const lin = s => [1, 3, 5].map(i => { const v = parseInt(s.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+const jas = b => b[0] * W[0] + b[1] * W[1] + b[2] * W[2];
+
+test('shader kuli z reguł: żadnej mapy planety, mieści się w limitach karty', () => {
+  assert.deepEqual(Object.keys(PLANET_MAPS.earthReguly).sort(), ['haze', 'pit', 'reguly']);
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false; renderer.highPrecision = true;
+  const v = value => ({ value }), uniforms = { uPlanetBloom: v(0), dayTexture: v(null), nightTexture: v(null), specularTexture: v(null), normalTexture: v(null), sunPosition: v(new THREE.Vector3()), hasNightTexture: v(0),
+    uBrightness: v(1), uSpecular: v(1), uSunIntensity: v(1), uHazeStrength: v(0.8), uHazeColor: v(new THREE.Vector3()), uHazeBeta: v(new THREE.Vector3()), uRingShadowStrength: v(0), uRingShadowRadius: v(0), uRingShadowReach: v(1),
+    uRingShadowCenter: v(new THREE.Vector2()), uSunShadowRecv: v(0), uPitMode: v(0), uBite: v(new THREE.Vector4()) };
+  const material = materialZRegul('ziemia', uniforms), mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), material), b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = material; b.build();
+  assert.ok((b.fragmentShader.match(/: sampler/g) || []).length <= 8, 'zapas próbników na okna i chmury');
+  // Barwa nie może wejść z tekstury: te, które czyta shader, niosą wysokości, szum i cechy.
+  assert.ok(!/dayTexture|nightTexture|normalTexture/.test(b.fragmentShader));
+});
+
+// Barwy dawnej mapy uśrednione na 3,5° (spisane 2026-12-25). Zgodność charakteru, nie pikseli.
+const WZOR = { Sahara: [8, 23, '#d3bca5'], Arabia: [47, 22, '#d9c3ab'], Amazonia: [-62, -5, '#6a5a41'], Kongo: [22, 0, '#6b5a40'], Australia: [131, -25, '#917864'], Gobi: [105, 42, '#b59f8a'], 'step nad Donem': [35, 48, '#9e8861'],
+  'Wielkie Równiny': [-98, 40, '#8b7857'], 'wyżyna Brazylii': [-48, -14, '#827053'], Syberia: [110, 60, '#65563c'], Indie: [78, 22, '#927e62'], Namib: [20, -24, '#af957f'], 'dno Pacyfiku': [-100, -10, '#877b6a'], 'dno na południu': [-105, -30, '#968c79'] };
+test('barwy krain jak na dawnej mapie', () => {
+  const zle = [];
+  for (const [nazwa, [lon, lat, hex]] of Object.entries(WZOR)) {
+    const { barwa, skonczone } = okolica(lon, lat, 2000), wzor = lin(hex), r = jas(barwa) / jas(wzor), odcien = Math.max(...[0, 1, 2].map(k => Math.abs(barwa[k] / jas(barwa) - wzor[k] / jas(wzor))));
+    assert.ok(skonczone, nazwa);
+    if (Math.abs(Math.log(r)) > 0.3 || odcien > 0.25) zle.push(`${nazwa}: jasność × ${r.toFixed(2)}, odcień ${odcien.toFixed(2)}`);
+  }
+  assert.deepEqual(zle, []);
+});
+
+test('ta sama planeta z każdej odległości: średnia jasność okolicy nie zależy od wielkości piksela', () => {
+  const zle = [];
+  for (const [nazwa, [lon, lat]] of Object.entries({ ...WZOR, Himalaje: [86, 28], Andy: [-69, -20], Alpy: [10, 46], 'brzeg Chile': [-72, -35], 'morze z wyspami': [-35, 20], Szanghaj: [120, 31] })) {
+    const j = [240, 2000, 12000].map(p => jas(okolica(lon, lat, p).barwa));
+    for (let i = 1; i < j.length; i++) if (Math.abs(Math.log(j[i] / j[i - 1])) > 0.09) zle.push(`${nazwa}: ${j.map(x => x.toFixed(3)).join(' → ')}`);
+  }
+  assert.deepEqual(zle, []);
+});
+
+test('morza, lód i noc stoją tam, gdzie mają', () => {
+  assert.ok(okolica(-60, 28, 2000).woda > 0.9, 'szczątkowe morze na zachodnim Atlantyku');
+  assert.ok(okolica(8, 23, 2000).woda === 0 && okolica(-32, 0, 2000).woda < 0.05, 'Sahara i grzbiet Atlantyku są suche');
+  const gren = okolica(-42, 72, 2000).barwa; assert.ok(jas(gren) > 0.35, 'Grenlandia jasna');
+  assert.ok(jas(okolica(-74, 40.7, 2000, 1).noc) > 10 * (jas(okolica(-62, -5, 2000, 1).noc) + 1e-4), 'metropolia świeci, puszcza nie');
+});

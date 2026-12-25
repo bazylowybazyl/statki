@@ -46,7 +46,9 @@ const SUFITY = {
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
-  'import:src/game/planeta21/pole.js': 4, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A
+  'import:src/game/planeta21/pole.js': 6, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A; 2026-12-25 +2: planeta z reguł bez map (src/3d/planetaReguly) ma ten sam szum co grunt
+  'import:src/game/planeta21/rzezbaPomiaru.js': 4, // 2026-12-25 planeta z reguł bez map: format drobnych wysokości (BIAS, RAZY, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
+  'import:src/game/planeta21/ziemiaDane.js': 1, // 2026-12-25 Ziemia z reguł: cechy gruntu z pliku earth_lot.bin, ten sam odczyt co fizyka, klasa A
   'import:src/game/planeta21/ziemiaMiasta.js': 3, // 2026-12-22 plan ruin: rozstawienie brył i shader ulic z jednego wzoru oraz omijanie otworu gryzu, czysta geometria z ziarna, klasa A
   'import:src/game/planeta21/ziemiaMaszyny.js': 1, // 2026-12-22 ruch Żniwiarzy i robotów jako czysta funkcja planu i czasu (ozdoba bez kolizji), klasa A
   // 2026-12-23 pierścienie planet: profil, układ dysku i bryły są te same w obrazie i w zderzeniach, klasa A

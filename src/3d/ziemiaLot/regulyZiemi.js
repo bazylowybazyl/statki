@@ -74,7 +74,9 @@ export function regulyZiemi(T, D) {
     const m = t.miejsce(dir), baza = t.pomiar(m, piksel), h = float(baza.x).toVar(), g = vec2(baza.y, baza.z).toVar();
     const cechy = D.cechy(m.uv).toVar(), sigma = cechy.x.mul(63.75).toVar(); sigma.assign(sigma.mul(sigma));
     const ostro = smoothstep(18, 200, sigma).mul(0.62).add(smoothstep(200, 700, sigma).mul(0.8)).add(0.05).toVar();
-    const naBrzegu = smoothstep(-140, -10, h).mul(odw(smoothstep(90, 420, h))).toVar();
+    // Głębokie, odcięte baseny wyschły do panwi solnych kilka metrów nad lustrem: płasko, bez wody (`ziemia-rzezba.py`).
+    const panew = smoothstep(38, 56, h).mul(odw(smoothstep(165, 270, h))).mul(odw(smoothstep(0.002, 0.016, cechy.w))).toVar(), rusza = odw(panew.mul(0.96)).toVar();
+    const naBrzegu = smoothstep(-140, -10, h).mul(odw(smoothstep(90, 420, h))).mul(rusza).toVar(); ostro.mulAssign(rusza);
     const naStyczna = n => vec2(dot(n.xyz, m.E), dot(n.xyz, m.N));
 
     // Wielkie skale barwy. Rzeźby nie ruszają.
@@ -85,17 +87,17 @@ export function regulyZiemi(T, D) {
 
     // Dolina czy grzbiet: wysokość względem okolicy 30 i 150 km, w miarze szorstkości. Stąd bierze się rysunek wnętrza lądów.
     const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(28)), -1.6, 1.6);
-    const garb = wzgl(2.6, 0.55).mul(smoothstep(9000, 22000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
+    const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
 
     // Rzeźba drobniejsza niż pomiar: najpierw żleby na stokach, potem oktawy skał. Każda skala dokłada się do nachylenia następnej.
     // Na dawnym dnie wystarczy ułamek promila: po odpływie oceanu woda wyżłobiła ścieki także na równinach.
     const naDnie = smoothstep(-250, -40, h.sub(DAWNE_MORZE)).oneMinus().toVar(), odStoku = mix(0.0022, 0.0005, naDnie).toVar();
     const zleb = float(0).toVar(), drobne = vec4(0).toVar();
-    [[11000, 4, 0.13], [5200, 5, 0.12], [2500, 6, 0.1], [1200, 7, 0.08]].forEach(([l, i, sila], nr) => {
+    [[11000, 4, 0.13], [5200, 5, 0.1], [2500, 6, 0.075], [1200, 7, 0.055]].forEach(([l, i, sila], nr) => {
       const w = wchodzi(l * 0.45, piksel).toVar();
       If(w.greaterThan(0.01), () => {
-        const stromo = length(g).toVar(), z = t.zleby(m, l, i, g), a = min(max(stromo, naDnie.mul(0.016)), 0.3).mul(l * sila).mul(w).mul(smoothstep(odStoku, odStoku.mul(6), stromo)).toVar();
-        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(w).mul(smoothstep(odStoku.mul(2), odStoku.mul(14), stromo)).mul([0.34, 0.3, 0.22, 0.14][nr]));
+        const stromo = length(g).toVar(), z = t.zleby(m, l, i, g), a = min(max(stromo, naDnie.mul(0.034)), 0.3).mul(l * sila).mul(w).mul(smoothstep(odStoku, odStoku.mul(6), stromo)).mul(rusza).toVar();
+        h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(w).mul(smoothstep(odStoku.mul(2), odStoku.mul(14), stromo)).mul(rusza).mul([0.4, 0.27, 0.18, 0.1][nr]));
       });
     });
     [[3860, 2, 210], [1690, 3, 62], [752, 4, 22], [334, 5, 8]].forEach(([l, i, a], nr) => {
@@ -110,7 +112,7 @@ export function regulyZiemi(T, D) {
     If(gladkieDno.greaterThan(0.01), () => {
       // Wzdłuż stałej osi świata wzór jest ściśnięty, więc grzbiety biegną z północy na południe. Wielki szum je wygina.
       const os = vec3(0.17, 0.966, 0.19), Q = m.P.add(vec3(n170, n60.mul(0.5), n170.negate()).mul(42000)).toVar(); Q.subAssign(os.mul(dot(Q, os).mul(0.6)));
-      [[15000, 6, 40], [6200, 3, 20], [2500, 1, 9]].forEach(([l, i, a], nr) => {
+      [[15000, 6, 58], [6200, 3, 32], [2500, 1, 15]].forEach(([l, i, a], nr) => {
         const w = wchodzi(l * 0.8, piksel).toVar();
         If(w.greaterThan(0.01), () => {
           const n = t.szum(Q, l, i), sila = w.mul(gladkieDno).mul(a);
@@ -147,13 +149,16 @@ export function regulyZiemi(T, D) {
     dno.assign(mix(dno, P3('wapien'), smoothstep(2100, 3100, gl).mul(odw(smoothstep(ccd.sub(500), ccd.add(250), gl))).mul(0.85)));
     dno.assign(mix(dno, P3('il'), smoothstep(ccd.sub(380), ccd.add(520), gl).mul(0.85)));
     dno.assign(mix(dno, P3('krzemion'), smoothstep(48, 62, szer).mul(smoothstep(2000, 3200, gl)).mul(0.8)));
-    dno.assign(mix(dno, P3('bazalt'), smoothstep(0.07, 0.24, stromo.add(ziarno.mul(0.04))).mul(smoothstep(900, 2200, gl)).mul(0.72)));
-    dno.mulAssign(garb.mul(-0.09).add(zleb.mul(-0.2)).add(n60.mul(0.16)).add(n22.mul(0.13)).add(wzgorza.mul(0.15)).add(ziarno.mul(0.08)).add(1));
+    dno.assign(mix(dno, P3('bazalt'), smoothstep(0.05, 0.2, length(vec2(baza.y, baza.z)).add(stromo.mul(0.35)).add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72)));
+    dno.mulAssign(garb.mul(-0.12).add(zleb.mul(-0.25)).add(n60.mul(0.2)).add(n22.mul(0.2)).add(wzgorza.mul(0.24)).add(ziarno.mul(0.16)).add(1).max(0.35));
+    const platy = mix(0.45, smoothstep(-0.05, 0.15, n22.mul(0.6).add(n60.mul(0.45)).add(zleb.mul(-0.3)).add(drobne.x.mul(0.12))), wchodzi(12000, piksel)).toVar();
+    dno.mulAssign(platy.sub(0.45).mul(0.2).mul(smoothstep(2400, 3300, gl)).add(1));
     // Sól wytrąca się na płaskim gruncie tuż nad lustrem, róż i pomarańcz solanki przy samej wodzie.
     const plasko = odw(smoothstep(0.004, 0.03, stromo)).toVar(), nadLustrem = h.add(rwany.mul(110)).toVar();
     const sol = odw(smoothstep(150, 330, nadLustrem)).mul(plasko.mul(0.7).add(0.3)).mul(smoothstep(-0.12, 0.16, n60.add(drobne.x.mul(0.5)).add(n22.mul(0.5)))).toVar();
+    sol.assign(max(sol, panew.mul(smoothstep(-0.5, -0.1, n22.add(n60)))));
     dno.assign(mix(dno, P3('sol').mul(ziarno.mul(0.12).add(0.94)), sol.mul(0.8)));
-    const przyWodzie = odw(smoothstep(106, 200, nadLustrem)).mul(smoothstep(-0.05, 0.3, n22.add(n60.mul(0.6)))).toVar();
+    const przyWodzie = odw(smoothstep(106, 200, nadLustrem)).mul(rusza).mul(smoothstep(-0.05, 0.3, n22.add(n60.mul(0.6)))).toVar();
     dno.assign(mix(dno, mix(P3('roz'), P3('poma'), smoothstep(0, 0.3, drobne.x.add(n22.mul(0.5)))), przyWodzie.mul(0.6)));
     // Dawna linia brzegowa: jasny pas plaży.
     dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(e.add(24).add(ziarno.mul(26))))).mul(0.5)));
