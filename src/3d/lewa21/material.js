@@ -7,7 +7,7 @@
 // KODY POWIERZCHNI (alfa barwy) jak w `materialTarasow`: .06 marmur, .17 mosiądz, .26 sterownia, .41 ściana techniczna, .44 witryna, .47 szkło,
 // .52 lakier statku, od .55 świeci. Kodu .35 (okna mieszkań) tu nie ma.
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, length, max, min, mix, modelViewMatrix, normalize, pow, renderGroup, screenCoordinate, select, sin, step, storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, length, max, min, mix, modelViewMatrix, normalize, pow, renderGroup, screenCoordinate, select, sin, step, storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { KRES_LAMP_KANALU, lampyKanalu, swiatloPortu } from '../swiatloKanalu.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
@@ -54,7 +54,7 @@ const los2 = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 const szum = (p) => { const i = floor(p), f = fract(p), u = f.mul(f).mul(float(3).sub(f.mul(2))); return mix(mix(los2(i), los2(i.add(vec2(1, 0))), u.x), mix(los2(i.add(vec2(0, 1))), los2(i.add(vec2(1, 1))), u.x), u.y); };
 
 export function uniformyLewej(o) {
-  return { krzywizna: wspolny(1 / o.r, 'lewaKrzywizna'), noc: wspolny(1, 'lewaLampy'), maszt: wspolny(new THREE.Vector3(.08, .80, .76), 'lewaMaszt'), piksel: wspolny(.0009, 'lewaPiksel') };
+  return { krzywizna: wspolny(1 / o.r, 'lewaKrzywizna'), noc: wspolny(1, 'lewaLampy'), maszt: wspolny(new THREE.Vector3(.08, .80, .76), 'lewaMaszt'), strzalki: wspolny(new THREE.Vector2(0, 0), 'lewaStrzalki'), piksel: wspolny(.0009, 'lewaPiksel') };
 }
 
 /** Bufory puli jako węzły: `B` — `zbudujBiblioteke`, `miejsca` — StorageBufferAttribute vec4 (4 na egzemplarz). */
@@ -81,6 +81,17 @@ export function wierzcholekPuli(Z, U) {
       m: vec3(px.mul(ck).sub(p.y.mul(sk)), px.mul(sk).add(p.y.mul(ck)), p.z).add(m2.xyz), nm: vec3(n.x.mul(ck).sub(n.y.mul(sk)), n.x.mul(sk).add(n.y.mul(ck)), n.z), I: vec4(m1.xy, m1.w, m3.x), J: m3.yz };
   };
 }
+
+/** Strzałki wezwania na kei: barwa z modelu (`TURKUS_W` w `scripts/blender/lewa21/barwy_lewa.py`), po której poznaje je materiał, i bok, za którym leży druga strzałka pary [m]. Tej barwy nie ma nic innego (test). */
+export const STRZALKI = Object.freeze({ rgb: [.03, .245, .275], kod: .81, druga: 1507 });
+/**
+ * Mnożnik świecenia strzałki: w spoczynku 0,6 (niecałe 20% turkusu stacji), po wezwaniu platformy do pełnego turkusu, z błyskiem, który idzie od pierwszej strzałki pary do drugiej, ku szynie.
+ * `U.strzalki` = (siła 0…1, faza); dla każdej innej barwy zwraca 1. `bok` — odległość od osi kanału.
+ */
+const strzalka = (U, rgb, kod, bok) => {
+  const [r, g, b] = STRZALKI.rgb, jest = rowne(kod, STRZALKI.kod, .006).mul(step(abs(rgb.x.sub(r)).add(abs(rgb.y.sub(g))).add(abs(rgb.z.sub(b))), .01));
+  return jest.mul(U.strzalki.x.mul(exp(fract(U.strzalki.y.sub(step(STRZALKI.druga, bok).mul(.5))).mul(-3.6)).mul(1.35).add(1.6)).sub(.4)).add(1);
+};
 
 /** Szum piksela dzieli pas progu między dwa poziomy (wzór `maskaLod` domów miasta). */
 export function maskaPoziomu(odl, blisko, daleko) {
@@ -132,7 +143,7 @@ export function materialBryl({ Z, U, slonce, cien = null, technika, arkusz, mask
     If(rowne(kod, .44, .012).greaterThan(.5), () => { kolor.assign(witrynaTN(p, n, v, F5, E, k.rgb, vJ.y, dx, dy)); });
     // Lampa masztu wezwania ma w modelu czystą biel (kod .85): barwę daje stan platformy.
     const lampa = rowne(kod, .851, .008).mul(step(2.97, dot(k.rgb, vec3(1))));
-    If(kod.greaterThan(.55), () => { const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)).mul(vJ.x); kolor.assign(mix(k.rgb, U.maszt, lampa).mul(moc)); });
+    If(kod.greaterThan(.55), () => { const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)).mul(vJ.x); kolor.assign(mix(k.rgb, U.maszt, lampa).mul(moc).mul(strzalka(U, k.rgb, kod, vM.y))); });
     return vec4(max(kolor, vec3(0)), 1);
   })();
   mat.map = mat.alphaMap = null; return mat;
@@ -157,7 +168,7 @@ export function materialLinii({ Z, U, nazwa, kregi = false }) {
       // Odcinek z zerem w zielonym kanale (`KREG_Z` w barwach modelu) świeci tylko przy statku: przy wolnym łożu chowa się pod pokład i z okręgu zostają kreski.
       poz.z.subAssign(step(W.k.g, .5).mul(step(stan, .5)).mul(60)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
     }
-    vK.assign(vec4(W.k.rgb.div(k), W.k.a)); vI.assign(vec3(W.I.xy, W.J.x)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
+    vK.assign(vec4(W.k.rgb.div(k).mul(strzalka(U, W.k.rgb, W.k.a, W.m.y)), W.k.a)); vI.assign(vec3(W.I.xy, W.J.x)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
   })();
   mat.colorNode = Fn(() => { maskaPoziomu(length(pozycjaWzglOka()).toVar(), vI.x, vI.y); const kod = vK.a, moc = select(kod.lessThan(.77), float(.64), select(kod.lessThan(.98), float(1.89), float(2.94))); return vec4(max(vK.rgb.mul(moc).mul(vI.z), vec3(0)), 1); })();
   return mat;

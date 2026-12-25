@@ -11,11 +11,13 @@ import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
 import { utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { WYRZUT_PORT, szynaPortu } from '../src/game/tor21/tunelA21.js';
-import { Z_TORU } from '../src/game/tor21/trasa21.js';
+import { KLAPA_KOLEJKI, Z_TORU } from '../src/game/tor21/trasa21.js';
 import { wczytajZestaw21, zSiecia21 } from '../src/3d/tor21/zestaw21.js';
 import { wczytajTor21 } from '../src/3d/tor21/tor21.js';
 import { OSWIETLENIE, POLA, TRYB } from '../src/3d/tor21/rozklad21.js';
 import { OKRES_DROGI, STREFA } from '../src/3d/tor21/miejscaSieci21.js';
+import { PROFILE_ZJAZDU, nachylenieZjazdu, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
+import { POL_STATKU } from '../src/okrety-szkielet/naped/kolejkaToru.js';
 import { wygnijPunkt } from '../src/3d/tor21/luk21.js';
 import { WARIANT_INSTANCJI } from '../src/3d/rozgrzewka.js';
 
@@ -91,6 +93,18 @@ test('budżet: w rurach, komorach i tunelu do 1,5 mln trójkątów i 42 rysunkó
   assert.ok(naj.tunel[0] < 1.5e6 && naj.tunel[1] <= 42, `tunel ${naj.tunel} (${gdzie.tunel0}; ${gdzie.tunel1})`); assert.ok(naj.poklad[0] < 1.2e6 && naj.poklad[1] <= 45, `pokład ${naj.poklad} (${gdzie.poklad0}; ${gdzie.poklad1})`);
 });
 
+/** Pełna kolejka odcinka `q` na miejscach przed czołem, w kolejności z rdzenia od numeru `od`, i statek, który właśnie zjeżdża. */
+function pelnaKolejka(q, od) {
+  const G = t.rozklad.goscie, MIX = ['liniowiec', 'jacht', 'kurier', 'jacht', 'niszczyciel', 'kurier', 'liniowiec', 'jacht', 'fregata', 'kurier', 'jacht', 'liniowiec', 'kurier'], PR = PROFILE_ZJAZDU.kolejki, g = (rodzaj, s, z = -410, kat = 0) => ({ rodzaj, s, y: 4700, z, kat, v: 0, zwrot: 1, swieci: true, pusta: false });
+  G.length = 0; let p = q.front; for (let i = 0; i < q.stale; i++) { const r = MIX[(od + i) % 13], pol = POL_STATKU[r]; G.push(g(r, p - pol)); p -= 2 * pol + 60; } G.push(g(MIX[(od + 12) % 13], q.front + 1200, zZjazdu(PR, 1200), Math.atan(nachylenieZjazdu(PR, 1200))));
+}
+test('budżet z pełną kolejką: zjazd z każdego odcinka mieści się w 1,2 mln trójkątów, a pełne modele za łukiem portalu wracają przed wjazdem', () => {
+  const naj = {}; for (const q of STACJE.slice(0, 5)) for (const od of [1, 2, 3, 8]) { pelnaKolejka(q.dane, od); for (let u = q.dane.slot0; u < q.dane.wykop[1] + 3200; u += 1100) { Q.zaPlatforma(q, u); if (SIEC.NAD.pod) continue; assert.equal(t.stan.brak, 0); const czola = t.siatki.filter((m) => m.visible && /tor:(brama|klif)/.test(m.name)).length; naj[q.id] = Math.max(naj[q.id] ?? 0, t.stan.trojkaty); assert.ok(t.stan.trojkaty < 1.2e6 && t.stan.rysunki - czola <= 45, `${q.id}, kolejka ${od}, km ${(u / 1000).toFixed(1)}: ${t.stan.trojkaty} trójkątów, ${t.stan.rysunki - czola} rysunków`); } }
+  t.rozklad.goscie.length = 0; if (process.env.WYPISZ) console.log(JSON.stringify(naj));
+  // tuż przed licem rura ma już zwykłe progi, więc wjazd pod łuk niczego nie przełącza; 9 km wcześniej jej dalsza część jest uproszczona
+  const q = STACJE[0], ile = (u) => { Q.zaPlatforma(q, u); const r = rekordy(/^rura-(a|b|port)/).filter((w) => w.d[4] + E().s0 - STREFA.gracz > E().s), n = (p) => new Set(r.filter((w) => w.poziom === p).map((w) => Math.round(w.d[4]))).size; return [n(0), n(1)]; }, daleko = ile(q.dane.wykop[1] - 5000), przed = ile(q.dane.wykop[1] + 3200); assert.ok(daleko[0] <= 3 && daleko[1] >= 12 && przed[0] >= 14 && przed[1] === 0, `${daleko} → ${przed}`);
+});
+
 test('okna: z pokładu nie rysuje się nic spod niego poza rurą za portalem, z rury i tunelu nie widać odkrytego toru, a przez portal Bramy widać oba', () => {
   t.gracz(null); Q.kadr([-15000, -300, 1800], [-14110, 2900, 0]); assert.equal(rekordy(/^(tunel|komora)/).length, 0); assert.ok(rekordy(/^(wykop|portal|winda|szyny-poklad|szyny-rampa|szyna-kolejki)/).length > 20); assert.equal(Q.stany.kolej, 1, 'pokład wie, że szyny leżą');
   Q.kadr([20000, 4200, -3050], [25000, 4200, -3400]); assert.ok(SIEC.NAD.rura === 0 && E().podMiastemA && E().zamknieteA); assert.ok(rekordy(/^rura/).length > 15); assert.equal(rekordy(/^(wykop|winda|portal)/).length, 0); assert.equal(L.wstega.ile, 0); assert.equal(rekordy(/^(brama|zejscie|grzbiet)/).length, 0);
@@ -130,6 +144,14 @@ test('windy: klapy i pomost idą za migawką, bezczynne trzymają szynę całą,
   t.gracz(null); for (let i = 0; i < 600; i++) Q.kadr([104000, 800, 1500], [115000, 2900, -500], czas += 1 / 60); assert.equal(pom().length, 1); assert.ok(Math.abs(rekordy(/^winda-gracza-pomost/)[0].d[4] - STREFA.gracz + E().s0 - M.windy.filter((q) => q.q.id === 'M2')[1].s) < 1);
   // zajezdnia: w pełnym cyklu winda i wywozi, i zwozi platformę
   const z = new Set(); for (let i = 0; i < 80; i++) { Q.kadr([10000, 3000, 1500], [12000, 5000, -800], 1000 + i); for (const q of rekordy(/^winda-statkow-pomost/)) z.add(Math.round(q.d[2] / 100)); } assert.ok(z.has(0) && z.has(-11) && z.size >= 3, [...z].join());
+});
+
+test('klapa w dnie kanału: zamknięta zakrywa cały otwór i widać ją z kanału i z tunelu, otwarta chowa się w dnie i się nie rysuje', () => {
+  const s0 = KLAPA_KOLEJKI.przeslo * K + KLAPA_KOLEJKI.od, s1 = KLAPA_KOLEJKI.przeslo * K + KLAPA_KOLEJKI.do, zKanalu = [[s0 - 3000, 0, -300], [s0 + 600, 0, -2700]], zTunelu = [[s0 - 3000, 0, -3300], [s0 + 600, 0, -2900]], pud = POLACZONE.czesci['klapa-kolejki'].poziomy[0].prostokat; t.gracz(null);
+  /** Skrzydła jako odcinki wzdłuż toru [od, do], z ustawienia, które dostaje karta: Y modelu biegnie od szwu w głąb kieszeni. */
+  const skrzydla = () => rekordy(/^klapa-kolejki/).filter((r) => r.poziom === 0).map(({ d }) => { const X = d[0] + E().x0, Y = d[1] + E().y0, s = (o.kat - Math.atan2(Y, X)) * o.r, wzdluz = -(Math.sin(d[3]) * Math.sin(o.kat - s / o.r) + Math.cos(d[3]) * Math.cos(o.kat - s / o.r)); assert.ok(Math.abs(Math.abs(wzdluz) - 1) < 1e-6 && Math.hypot(X, Y) - o.r < 1); return [s + wzdluz * pud[1], s + wzdluz * pud[4]].sort((a, b) => a - b).concat(d[2]); }).sort((a, b) => a[0] - b[0]);
+  for (const kadr of [zKanalu, zTunelu]) { t.klapaKolejki(0); Q.kadr(...kadr); let w = skrzydla(); assert.equal(w.length, 4); assert.ok(w[0][0] < s0 + 2 && w[3][1] > s1 - 2, `zakrywa ${w[0][0] - s0}…${w[3][1] - s1}`); for (let i = 1; i < 4; i++) assert.ok(Math.abs(w[i][0] - w[i - 1][1]) < 3, 'szpara między skrzydłami');
+    t.klapaKolejki(.5); Q.kadr(...kadr); w = skrzydla(); const srodek = (s0 + s1) / 2; assert.ok(w.every((q) => q[0] > srodek + 100 || q[1] < srodek - 100), 'skrzydła rozjeżdżają się na boki'); t.klapaKolejki(1); Q.kadr(...kadr); assert.equal(rekordy(/^klapa-kolejki/).length, 0); }
 });
 
 test('goście kolejki: stoją na swojej szynie w świetle pokładu, na zjeździe są pochyleni i za licem portalu biorą światło rury; winda statków podaje im pomost', () => {
@@ -179,11 +201,15 @@ test('karta: WGSL się buduje i mieści w limitach, żaden kadr kolei nie tworzy
   const A = atrapaGpu(), renderer = new T.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init(); renderer.highPrecision = true; const potoki = []; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const f = A.device[k]; A.device[k] = (d) => { potoki.push(d); return f(d); }; }
   for (const m of new Map(t.siatki.map((q) => [q.material, q])).values()) {
     const b = renderer.backend.createNodeBuilder(m, renderer); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build();
+    // czwarta składowa normalnej to łuna lamp (miasto A, czoła miast) albo siła wygaszenia wsporników: przyciemnianie prześwitów między klingami nie może brać łuny, bo jasne stopy portali robiły się czarne
+    if (/pełne|średnie/.test(m.material.name)) assert.ok(/if \( \( \( \( vTorN\.w \* \( 1\.0 - \w+ \) \) \* step\( vTorM\.w, 0\.5 \) \) > 0\.01 \) \)/.test(b.fragmentShader), `${m.material.name}: wsporniki czytają łunę`);
     for (const kod of [b.vertexShader, b.fragmentShader]) { assert.ok(!/\bNaN\b|\bInfinity\b|undefined/.test(kod), m.material.name); assert.ok((kod.match(/var<uniform>/g) || []).length <= 12 && (kod.match(/var<storage/g) || []).length <= 8, m.material.name + ': bufory'); assert.ok((kod.match(/@location\( ?\d+ ?\)/g) || []).length <= 40); }
   }
   const scena = new T.Scene(), grupa = new T.Group(), kam = new T.PerspectiveCamera(50, 16 / 9, 300, 1e7); grupa.position.set(Q.S.x + 9e5, Q.S.y - 7e5, 0); grupa.add(...t.siatki); scena.add(grupa); kam.up.set(0, 0, 1); for (const m of t.siatki) { m.visible = true; WARIANT_INSTANCJI.apply(m); } kam.position.set(Q.S.x + 6e6, Q.S.y, 0); kam.updateMatrixWorld(true); renderer.render(scena, kam); const po = potoki.length; assert.ok(po > 0 && po < 22, 'pipeline’y rozgrzewki ' + po);
   for (const f of [() => Q.zaPlatforma(STACJE[0], -13000), () => Q.zaPlatforma(STACJE[0], -9000), () => Q.zaPlatforma(STACJE[0], 47000), () => Q.zaPlatforma(STACJE[2], 134000), () => Q.zaPlatforma(siec.glowny, 299000), () => Q.zaPlatforma(siec.powrot, siec.powrot.dl - 8000)]) { const p = f(); kam.position.set(p.x, p.y, p.z); kam.updateMatrixWorld(true); grupa.updateMatrixWorld(true); renderer.render(scena, kam); }
   assert.equal(potoki.length, po, 'pipeline w biegu'); assert.deepEqual(A.zle, []);
   const przed = Q.Z.czesci.get('komora-niska-a').poziomy[0].pos.length; assert.ok(przed > 0 && t.oddajKopie(renderer) > 40e6, 'kopie CPU'); assert.equal(Q.Z.czesci.get('komora-niska-a').poziomy[0].pos, null);
+  // po przeglądzie pamięci (`src/gra/pamiec.js`, najpierw wysyła wszystko) na stronie nie zostaje ani jedna tablica części: pokładu, komór, rur, wind, platform i luster
+  t.oddajKopie(renderer, true); let zostalo = 0; const zostaly = new Set(); for (const c of Q.Z.czesci.values()) for (const g of [...c.poziomy, c.szklo, c.fala, c.para, ...c.ekrany.map((e) => e.siatka)]) if (g) for (const k of ['pos', 'nor', 'kol', 'uv', 'idx']) if (g[k]?.byteLength) { zostalo += g[k].byteLength; zostaly.add(c.id); } assert.equal(zostalo, 0, [...zostaly].join()); for (const m of t.siatki) assert.ok((m.geometry.index?.array.length ?? 0) < 100, m.name);
 });
 void WYRZUT_PORT; void OKRES_DROGI;

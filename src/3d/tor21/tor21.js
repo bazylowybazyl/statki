@@ -76,7 +76,7 @@ const W_LUSTRZE = /^(rura-(?!kolejki)|komora-(niska|wysoka)-)/;
 /** Ściany tunelu i komór mają te same tafle ekranów, więc każdy wzór rysuje się raz dla wszystkich odmian. */
 const TE_SAME_EKRANY = [[/^tunel-tn-(rozdzielnia|serwis|peron|klapa)$/, 'tunel-tn-serwis'], [/^komora-niska-[ab]$/, 'komora-niska-a'], [/^komora-wysoka-[ab]$/, 'komora-wysoka-a'], [/^tunel-tn-(nawa|przy-rampie)$/, 'tunel-tn-nawa'], [/^portal-(stromy|dlugi)$/, 'portal-stromy']], wzorEkranow = (id) => TE_SAME_EKRANY.find(([w]) => w.test(id))?.[1];
 /** Części miasta A, których stoi w kadrze najwyżej kilka: jeden rysunek na pełny model, od razu z progiem poziomu. */
-const POJEDYNCZE = /^(komora|podpora|wrota|winda|portal|wykop|szyb|iglica|tunel-tn-(zamkniecie|klapa))/;
+const POJEDYNCZE = /^(komora|podpora|wrota|winda|klapa|portal|wykop|szyb|iglica|tunel-tn-(zamkniecie|klapa))/;
 /** Wnętrza kolei w mieście A z własnym zestawem linii: część, z której się liczy, i szyna, która w niej leży. */
 const WNETRZA = [['tunel-tn-serwis', 'szyny-tunel-tn'], ['komora-niska-a', null], ['komora-wysoka-a', null], ['rura-b', null], ['rura-kolejki', null]], JAK_W_B = { 'tunel-tn-nawa': 'tunel-akwedukt-nawa', 'tunel-tn-przy-rampie': 'tunel-akwedukt-przy-rampie', 'tunel-tn-boczne': 'tunel-akwedukt-boczne' };
 /** Prostokąt 2 × 2 do cieni na pokładzie; leży w puli warstw świetlnych. */

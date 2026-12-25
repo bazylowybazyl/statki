@@ -213,13 +213,20 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
     if (nowe || ruszyl || obrocil || E.q !== E.lq) { E.px = E.x; E.py = E.y; E.pz = E.z; E.lx = E.fx; E.ly = E.fy; E.lz = E.fz; E.lq = E.q; budujBliskie(); }
     // Słońce w osiach ringu: droga, bok, góra
     const L = slonce.value, sa = Math.sin(kat), ca = Math.cos(kat); L3[0] = L.x * sa - L.y * ca; L3[1] = L.x * ca + L.y * sa; L3[2] = L.z; if (stan.widoczny && cien.pilnuj(E.s, L3, sektor * K)) budujCien();
-    budujRuch(czas); U.piksel.value = 2 * tg / wiersze;
+    budujRuch(czas); krokStrzalek(czas); U.piksel.value = 2 * tg / wiersze;
     // dalekie bryły leżą w stożku ok. 45° wokół ringu z lotem i pod prąd: połowa, której kamera nie widzi, się nie rysuje
     const wszedzie = E.wsz || odRingu > 14000, wzdluz = E.fx * sa - E.fy * ca, prog = wszedzie ? 0 : Math.cos(Math.min(Math.PI, Math.acos(E.cos) + .84)); rPrzod.widac = wszedzie || wzdluz > prog; rTyl.widac = wszedzie || -wzdluz > prog;
     poklad.mesh.visible = true; stan.rysunki = 1; stan.trojkaty = poklad.stan.trojkaty; stan.kawalki = 0;
     for (let i = 0; i < rysunki.length; i++) { const q = rysunki[i], n = q.l.ile; q.mesh.visible = n > 0 && q.widac; if (q.mesh.visible) { stan.rysunki++; stan.trojkaty += q.l.trojkaty; stan.kawalki += n; } }
     if (drzewa) { drzewa.oko(E.x - E.x0, E.y - E.y0, E.z); if (drzewa.mesh.visible = drzewa.ile > 0) { stan.rysunki++; stan.trojkaty += 2 * drzewa.sztuk; } }
     if (obrecze.mesh.visible) { stan.rysunki++; stan.trojkaty += 2 * obrecze.ile; } if (lampki.siatka.visible) stan.rysunki++;
+  }
+
+  /** Strzałki na kei: po wezwaniu platformy narastają do pełnego światła i gasną, gdy odjedzie. Zegar gry, więc pauza je zatrzymuje. */
+  const STRZALKI = { cel: 0, czas: NaN };
+  function krokStrzalek(czas) {
+    const dt = czas - STRZALKI.czas, v = U.strzalki.value; STRZALKI.czas = czas; v.y = czas * .9 % 1; if (v.x === STRZALKI.cel) return;
+    v.x = dt >= 0 && dt < .5 ? v.x + (STRZALKI.cel - v.x) * (1 - Math.exp(-dt * 3.2)) : STRZALKI.cel; if (Math.abs(v.x - STRZALKI.cel) < .004) v.x = STRZALKI.cel;
   }
 
   const krok = { name: cien.krok.name, warm: (ctx) => cien.przygotuj(ctx.renderer), update(ctx) { if (stan.widoczny) cien.krok.update(ctx); if (!stan.odDanych && ctx?.renderer && oddajKopieCpu(ctx.renderer, [Z.a, Z.b, Z.idx]) === 0) { stan.odDanych = true; oddajSiatki(); } } };
@@ -234,8 +241,8 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   return { siatki, pozycja, stan, krok, poklad, cien, uniformy: U, materialy: mat, biblioteka: { zakres: B.zakres, trojkatow: B.trojkatow, wierzcholkow: B.wierzcholkow, bajty: B.bajty }, listy: { rBlisko, rProg, rPrzod, rTyl, rRuch, rLinie, rLinieDal, rKregi, rSzyby, drzewa, obrecze, lCien, mBlisko, mDaleko, mRuch, LAMPY }, bufory, zbudujCien: budujCien, progi: E, uklad: lewa, zestaw: Zs,
     /** Szyny leżą na pokładzie: otwierają się wykopy i windy, stają hala, maszty, pawilon i znak. Woła obraz toru, gdy ma swoje modele. */
     kolej(wl) { kolej = !!wl; },
-    /** Lampy masztów wezwania: 'wolna' (turkus, można wezwać), 'zajeta' (bursztyn, platforma w drodze), 'zgaszona' (nie jeździ). Woła klej toru. */
-    maszty(stanLamp) { U.maszt.value.fromArray(BARWY_MASZTU[stanLamp] ?? BARWY_MASZTU.zgaszona); },
+    /** Lampy masztów wezwania: 'wolna' (turkus, można wezwać), 'zajeta' (bursztyn, platforma w drodze), 'zgaszona' (nie jeździ). Przy 'zajeta' świecą też strzałki na kei. Woła klej toru. */
+    maszty(stanLamp) { U.maszt.value.fromArray(BARWY_MASZTU[stanLamp] ?? BARWY_MASZTU.zgaszona); STRZALKI.cel = stanLamp === 'zajeta' ? 1 : 0; },
     /** Powierzchnie na treść: [{ modul, s, siatka, lista }] dla modułu propagandy; `s` — środek modułu na ringu. */
     ekrany() { const w = []; for (const q of lewa.odcinki) for (let k = q.przesla[0]; k <= q.przesla[1]; k++) lewa.moduly(k, (id, s) => { const m = moduly.get(id); if (m?.ekrany) w.push({ modul: id, odcinek: q.id, s, siatka: m.ekrany.siatka, lista: m.ekrany.lista }); }); return w; },
     /** `f(k0, k1, dodaj(nazwa, s))` — doki i bramy przęseł, które mają rzucić cień. */

@@ -13,7 +13,11 @@ import { OSWIETLENIE, PROGI_TORU, RODZAJ, TRYB, WYSOKOSC_SWIATA } from './stale2
 export { OKRES_DROGI, STREFA, Z_POKLADU };
 
 /** Progi [m przy kadrze 1080 i 50°]: pełna szyna na pokładzie, koniec średniego i dalekiego poziomu, cień na pokładzie, tyle rury widać przez portal. */
-export const PROGI_SIECI = Object.freeze({ szyny: 17000, sredni: 60000, koniec: 335000, cien: 40000, zaPortalem: 5000, wPortal: 15000, tunel: 215000, przedBrama: 90000 });
+export const PROGI_SIECI = Object.freeze({ szyny: 17000, sredni: 60000, koniec: 335000, cien: 40000, zaPortalem: 5000, wPortal: 15000, tunel: 215000, przedBrama: 90000,
+  // Rura, komora i ich szyny widziane z pokładu przez łuk portalu: z 8 km ma on 160 px, więc pełny model kończy się tam bliżej. Próg rośnie do zwykłego na ostatnich metrach przed licem, żeby wjazd niczego nie przełączał.
+  przezLuk: Object.freeze({ szyny: 8000, bryly: 6000, przed: 2000 }),
+  // Rampa portu z lewego pokładu: widać ją tylko ponad krawędzią kanału, pod ostrym kątem.
+  rampaZPokladu: 24000, gosc: 2000 });
 /** Winda statków: drugi pomost ustępuje następnemu statkowi w bok, pod pokład [s, m]. Zajezdnia: co tyle sekund jedna platforma wyjeżdża albo zjeżdża. */
 const DRUGI = Object.freeze({ wDol: .7, wBok: .8, dol: 200, bok: 380 }), ZAJEZDNIA = Object.freeze({ okres: 80, klapa: .8, jazda: 4, stoi: 36 }), W_ZAJEZDNI = Object.freeze(['kurier', 'fregata', 'jacht', 'niszczyciel', 'kurier', 'liniowiec', 'fregata']);
 /** Ilu gości naraz może mieć własne miejsce w buforze gięcia (platforma i statek na zjeździe) i ile otworów pokładu zna shader. */
@@ -53,9 +57,14 @@ export function utworzSiecToru({ trasa, opis, czesci, swiatla, pierwsze, N }) {
   }
 
   // ── Rysunek jednego elementu ──
+  /** Skąd oko patrzy pod pokład [0…1]: `luk` — jak blisko jest lica portalu, przez który widać rurę (`komora` — tego, za którym od razu jest komora), `kanal` — czy stoi w kanale (1), czy nad lewym pokładem (0). 1 to zwykłe progi. */
+  const SKAD = { luk: 1, komora: 1, kanal: 1 };
   function progi(e, zPokladu) {
     const szyny = e.c.rodzaj === 'szyny', q = PR.q; D.a = szyny ? (zPokladu ? G_.szyny : P.szyny) * q : Math.min(P.szyny * q, PR.a * e.c.zasieg); D.b = Math.max(D.a, zPokladu ? G_.sredni * q : szyny ? 90000 : PR.b); D.c = zPokladu ? G_.koniec * q : NIC;
+    if (SKAD.luk < 1) przezLuk(szyny); if (SKAD.kanal < 1) zGory();
   }
+  function przezLuk(szyny) { const a = (szyny ? G_.przezLuk.szyny : G_.przezLuk.bryly) * PR.q; if (a < D.a) D.a = a + (D.a - a) * SKAD.luk; }
+  function zGory() { const b = G_.rampaZPokladu * PR.q; if (b < D.b) D.b = b + (D.b - b) * SKAD.kanal; if (D.a > D.b) D.a = D.b; }
   function rysuj(e, zPokladu) {
     const dx = e.x - E.x, dy = e.y - E.y, dz = e.z - E.z; D.x = dx + e.sx; D.y = dy + e.sy; D.z = dz + e.sz; const w = Math.sqrt(D.x * D.x + D.y * D.y + D.z * D.z); if (zPokladu && w - e.r > G_.koniec * PR.q * 1.05 || !wKadrze(e.r)) return false;
     if (e.gieta >= 0) { D.min = Math.max(0, w - e.r); D.max = w + e.r; }
@@ -83,18 +92,18 @@ export function utworzSiecToru({ trasa, opis, czesci, swiatla, pierwsze, N }) {
     for (let i = 0; i < w.ruch.klapy.length; i++) { const q = w.ruch.klapy[i], d = q[0] + q[2] * t; Y.s = w.s; Y.bok = q[1] ? 2 * w.os + w.bok - d : w.bok + d; Y.z = q[3] * dol; ruchoma(w.klapa, q[1] === 1, w.strefa); }
   }
   /**
-   * Klapa w dnie kanału (przęsło 153), którą z toru głównego wynurza się kolejka stacji przy Bramie. Zamyka się, gdy torem jedzie gracz: te same skrzydła co w windzie, położone w poprzek
-   * kanału i wydłużone do jego szerokości, wysuwają się spod dna z obu stron otworu.
+   * Klapa w dnie kanału (przęsło 153), którą z toru głównego wynurza się kolejka stacji przy Bramie. Zamyka się, gdy torem jedzie gracz: cztery skrzydła `klapa-kolejki` w poprzek kanału
+   * wysuwają się z grubości dna, po dwa z każdej strony. Z tunelu widać ich spód, oświetlony wypiekiem jak strop.
    */
-  const klapa = { a: 1, c: czesci.get('winda-gracza-klapa') ?? null, s: KLAPA_KOLEJKI.przeslo * K + (KLAPA_KOLEJKI.od + KLAPA_KOLEJKI.do) / 2, skala: 2 * 1182 / 1934, z: -2660 + 841 };
-  function klapaWDnie() {
-    const c = klapa.c; if (c === null || klapa.a >= .999 || Math.abs(klapa.s - E.s) > G_.sredni * PR.q) return; const ruch = opis.siec.ruch['winda-gracza'].klapy, a = o.kat - klapa.s / o.r, fx = Math.sin(a), fy = -Math.cos(a), p = c.pudlo, os = POKLAD_LEWY.szyna, cy = (p[1] + p[4]) / 2;
+  const klapa = { a: 1, c: czesci.get('klapa-kolejki') ?? null, s: KLAPA_KOLEJKI.przeslo * K + (KLAPA_KOLEJKI.od + KLAPA_KOLEJKI.do) / 2 };
+  function klapaWDnie(zTunelu) {
+    const c = klapa.c; if (c === null || klapa.a >= .999 || Math.abs(klapa.s - E.s) > G_.sredni * PR.q) return; const { klapy, z } = opis.siec.ruch['klapa-kolejki'], a = o.kat - klapa.s / o.r, fx = Math.sin(a), fy = -Math.cos(a), p = c.pudlo, cy = (p[1] + p[4]) / 2;
     for (let i = 0; i < 4; i++) {
-      const [od, , droga, nizej] = ruch[i & 1], zn = i < 2 ? 1 : -1, w = zn * (os - od - droga * gladko(klapa.a)), kurs = a + (zn > 0 ? 0 : Math.PI), ck = Math.cos(kurs), sk = Math.sin(kurs);
-      X.c = c; X.s = klapa.s; X.x = o.r * Math.cos(a) + fx * w; X.y = o.r * Math.sin(a) + fy * w; X.z = klapa.z + nizej * Math.min(1, klapa.a * 5); X.kurs = kurs; X.skala = klapa.skala; X.bok = 2; X.osw = OSWIETLENIE.zwykle; X.strefa = 0; X.rodzaj = RODZAJ.rampa; X.ck = ck; X.sk = sk; X.pudlo = p;
+      const [od, , droga, wyzej] = klapy[i & 1], zn = i < 2 ? 1 : -1, w = zn * (od + droga * gladko(klapa.a)), kurs = a + (zn > 0 ? Math.PI : 0), ck = Math.cos(kurs), sk = Math.sin(kurs);      // Y skrzydła idzie od szwu w głąb kieszeni
+      X.c = c; X.s = klapa.s; X.x = o.r * Math.cos(a) + fx * w; X.y = o.r * Math.sin(a) + fy * w; X.z = z + wyzej * Math.min(1, klapa.a * 5); X.kurs = kurs; X.bok = 2; X.osw = zTunelu ? OSWIETLENIE.wnetrze : OSWIETLENIE.zwykle; X.strefa = 0; X.rodzaj = zTunelu ? RODZAJ.zwykly + kodSwiatel(ZS.tunel) + K_OSW * OSWIETLENIE.wnetrze : RODZAJ.rampa; X.ck = ck; X.sk = sk; X.pudlo = p;
       X.sx = -cy * sk; X.sy = cy * ck; X.sz = (p[2] + p[5]) / 2; X.r = 1250; rysuj(X, true);
     }
-    X.skala = 1; X.osw = OSWIETLENIE.poklad;
+    X.osw = OSWIETLENIE.poklad;
   }
   const pomost = (w, z, bok = 0) => { Y.s = w.s; Y.bok = w.bok + bok; Y.z = z; ruchoma(w.pomost, false, w.strefa); };
 
@@ -141,12 +150,12 @@ export function utworzSiecToru({ trasa, opis, czesci, swiatla, pierwsze, N }) {
   function przeslaA(przezOtwor) {
     const wNawie = NAD.glowny || NAD.portal, zR = NAD.rura >= 0 ? grupy[NAD.rura].kres - 100 : -Infinity;
     for (let i = 0; i < M.przesla.length; i++) {
-      const p = M.przesla[i], pol = K / 2 * p.skala; if (NAD.rura >= 0 ? p.s < zR && !(Math.abs(p.s - E.s) < arkada) : !wNawie && !(naWprostKomory >= 0 && p.s > grupy[naWprostKomory].kres && p.s < grupy[naWprostKomory].koniecKomory + 4000) && !(NAD.dno && przezOtwor(p.s, pol))) continue; if (Math.abs(p.s - E.s) > G_.tunel) continue;
+      const p = M.przesla[i], pol = K / 2 * p.skala, przezPortal = naWprostKomory >= 0 && p.s > grupy[naWprostKomory].kres && p.s < grupy[naWprostKomory].koniecKomory + 4000; if (NAD.rura >= 0 ? p.s < zR && !(Math.abs(p.s - E.s) < arkada) : !wNawie && !przezPortal && !(NAD.dno && przezOtwor(p.s, pol))) continue; if (Math.abs(p.s - E.s) > G_.tunel) continue;
       const x = o.r * p.c, y = o.r * p.t, dx = x - E.x, dy = y - E.y, dz = Z_TORU - E.z; D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(p.promien)) continue; stan.przesla++;
       D.ex = -(dx * p.t - dy * p.c); D.ey = -(dx * p.c + dy * p.t); D.ez = -dz; D.sk = p.skala; PUDLO[0] = -K / 2; PUDLO[3] = K / 2; odleglosci(PUDLO); const n0 = D.min, n1 = D.max;
       R.x = x - E.x0; R.y = y - E.y0; R.z = Z_TORU; R.kurs = p.kurs; R.s = p.s - E.s0; R.kat = 0; R.warstwa = -2; R.xp = 0; R.skala = p.skala; R.tryb = 0; R.bok = 2;
       for (let k = 0; k < p.czesci.length; k++) {
-        const c = p.czesci[k], szyny = c.rodzaj === 'szyny'; R.rodzaj = (szyny ? RODZAJ.szyny : RODZAJ.zwykly) + p.swiatla + (c.luna ? K_OSW * OSWIETLENIE.wnetrze : 0); D.min = n0; D.max = n1; D.a = szyny ? P.szyny * PR.q : Math.min(P.szyny * PR.q, PR.a * c.zasieg); D.b = szyny ? 90000 : PR.b; D.c = NIC; poziomy(c);
+        const c = p.czesci[k], szyny = c.rodzaj === 'szyny'; R.rodzaj = (szyny ? RODZAJ.szyny : RODZAJ.zwykly) + p.swiatla + (c.luna ? K_OSW * OSWIETLENIE.wnetrze : 0); D.min = n0; D.max = n1; D.a = szyny ? P.szyny * PR.q : Math.min(P.szyny * PR.q, PR.a * c.zasieg); D.b = szyny ? 90000 : PR.b; D.c = NIC; if (przezPortal) { SKAD.luk = SKAD.komora; przezLuk(szyny); SKAD.luk = 1; } else if (SKAD.kanal < 1) zGory(); poziomy(c);
         if (c.drzewa && n0 < D.a * (1 + P.pas)) { D.od = 0; D.po = D.a; R.od = c.drzewa[0]; R.ile = c.drzewa[1]; stan.trojkaty += 2 * c.drzewa[1]; stan.drzewa += c.drzewa[1]; dopisz(L.drzewa); }
         dodatki(c, n0);
       }
@@ -174,21 +183,24 @@ export function utworzSiecToru({ trasa, opis, czesci, swiatla, pierwsze, N }) {
   /** `jedzie` — czy platforma z okrętem gracza jest na odcinku zbiorczym i już ruszyła. */
   function klatka(czas, goscie, przezOtwor, jedzie = false) {
     const dt = czas - czasP; czasP = czas; const d = dt > 0 && dt < .25 ? dt : 0;
-    OT.ile = 0; naWprostKomory = -1; if (!NAD.blisko) return;
+    OT.ile = 0; naWprostKomory = -1; SKAD.luk = 1; SKAD.kanal = 1; if (!NAD.blisko) return;
     if (!NAD.pod) {
       for (let i = 0; i < grupy.length; i++) {
         const g = grupy[i], od = Math.max(g.odPokladu - E.s, E.s - g.doPokladu, 0); if (od > G_.koniec * PR.q * 1.1) continue;
         // krótka rura M1…M5 od razu otwiera się na komorę: widać ją z wykopu razem z torem głównym
+        SKAD.luk = gladko(1 - (g.portal - E.s) / G_.przezLuk.przed);
         if (g.kres < g.portal + G_.wPortal && Math.abs(E.bok - POKLAD_LEWY.szyna) < 1800 && E.s > g.portal - 12000 && E.s < g.portal + 500) { naWprostKomory = i; for (let j = 0; j < g.komora.length; j++) if (g.komora[j].s < g.portal + G_.wPortal + 6000) rysuj(g.komora[j], false); }
-        for (let j = 0; j < g.poklad.length; j++) rysuj(g.poklad[j], true);
+        if (naWprostKomory === i) SKAD.komora = SKAD.luk; const luk = SKAD.luk; SKAD.luk = 1; for (let j = 0; j < g.poklad.length; j++) rysuj(g.poklad[j], true); SKAD.luk = luk;
         if (od < 60000) for (let j = 0; j < g.rury.length; j++) {
           const e = g.rury[j], kolejki = e.strefa === STREFA.kolejka, lico = kolejki ? g.portalKolejki : g.portal, naWprost = Math.abs(E.bok - (kolejki ? POKLAD_LEWY.kolejka : POKLAD_LEWY.szyna)) < 1800 && E.s > lico - 12000;      // z wykopu widać rurę aż do miejsca, w którym wyprostowany zjazd chowa się za stropem
           if (E.s < lico + 6000 && e.s < lico + (naWprost ? G_.wPortal : G_.zaPortalem)) rysuj(e, false);
         }
+        SKAD.luk = 1;
       }
       if (Math.abs(E.s - 14200) < G_.koniec * PR.q) for (let j = 0; j < bez.length; j++) rysuj(bez[j], true);
-      windyGracza(d, jedzie); windyStatkow(czas, d, goscie); klapaWDnie(); otworyPrzyOku();
+      windyGracza(d, jedzie); windyStatkow(czas, d, goscie); if (NAD.dno) klapaWDnie(false); otworyPrzyOku();
     } else {
+      if (NAD.glowny) klapaWDnie(true);
       // z rury widać jeszcze wykop za rufą i portal, a z toru głównego wnętrza wszystkich komór na drodze
       for (let i = 0; i < grupy.length; i++) {
         const g = grupy[i], wRurze = NAD.rura === i, przed = E.s - g.kres, za = E.s - M.komoraDo(g.q);
@@ -203,17 +215,17 @@ export function utworzSiecToru({ trasa, opis, czesci, swiatla, pierwsze, N }) {
     if (!NAD.zamkniete && Math.abs(E.s - 183 * K) < 120000) for (let i = 0; i < W.ramiona.length; i++) rysuj(W.ramiona[i], false);
     // rura pod portem ma od strony kanału okna na nawę, w której szyna powrotu wspina się na rampę
     const zOkien = NAD.rura >= 0 ? grupy[NAD.rura].arkada : null; arkada = zOkien !== null && E.s > zOkien[0] - 9000 && E.s < zOkien[1] + 3000 ? 9000 : 0;
-    przeslaA(przezOtwor);
+    SKAD.kanal = NAD.pod ? 1 : 1 - gladko((E.bok - 1300) / 1000); przeslaA(przezOtwor);
     if (arkada > 0) for (let i = 0; i < W.rampa.length; i++) if (Math.abs(W.rampa[i].s - E.s) < arkada) rysuj(W.rampa[i], false);
     if (NAD.rura < 0 && Math.abs(E.s - WYRZUT.s) < (NAD.pod ? G_.tunel : 1.5e6 * PR.q)) for (let i = 0; i < W.rampa.length; i++) { const e = W.rampa[i]; if (!e.przezOtwor || NAD.pod || NAD.dno && przezOtwor(e.s, 300)) rysuj(e, false); }
   }
   const WYRZUT = { s: 24600 };
-  /** Otwory pokładu najbliższe oka dla shadera: { od, do } w drodze od początku klatki, { b0, b1 } bok. */
+  /** Otwory pokładu najbliższe oka dla shadera: { od, lico } w drodze od początku klatki, { b0, b1 } bok. Za licem portalu wisi łuk, więc Słońce wpada tylko do niego. */
   function otworyPrzyOku() {
     for (let i = 0; i < M.otwory.length; i++) {
       const q = M.otwory[i], d = Math.max(q.od - E.s, E.s - q.do, 0); if (d > 20000) continue; let k = OT.ile < OTWOROW ? OT.ile++ : -1;
       if (k < 0) { let naj = d; for (let j = 0; j < OTWOROW; j++) { const w = Math.max(OT.d[4 * j] + E.s0 - E.s, E.s - OT.d[4 * j + 1] - E.s0, 0); if (w > naj) { naj = w; k = j; } } if (k < 0) continue; }
-      OT.d[4 * k] = q.od - E.s0; OT.d[4 * k + 1] = q.do - E.s0; OT.d[4 * k + 2] = q.b0; OT.d[4 * k + 3] = q.b1;
+      OT.d[4 * k] = q.od - E.s0; OT.d[4 * k + 1] = q.lico - E.s0; OT.d[4 * k + 2] = q.b0; OT.d[4 * k + 3] = q.b1;
     }
   }
 

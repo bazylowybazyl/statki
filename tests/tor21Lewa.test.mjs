@@ -10,7 +10,7 @@ import { pomiar, wczytajCzesc } from '../scripts/tor21-podglad.mjs';
 import { orbitaRingu, podpory, punktCzesci, rozstaw } from '../scripts/tor21-lewa-podglad.mjs';
 import { DNO_KANALU_21 } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
 import { KLAPA_KOLEJKI } from '../src/game/tor21/trasa21.js';
-import { MODULY_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, nachylenieZjazdu, utworzLewa21, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
+import { MODULY_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, UKLAD_LEWA, bokZjazdu, nachylenieZjazdu, utworzLewa21, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
 
 const Z = JSON.parse(fs.readFileSync(path.join(ZESTAW, 'tor21.json'), 'utf8')), W = Z.lewa, C = W.czesci, ids = Object.keys(C), siatki = (id) => wczytajCzesc(ZESTAW, id), Z_TORU = -3600;
 const RINGI = await Promise.all([['Ziemia', 'ziemia'], ['Planeta 21', 'planeta']].map(async ([nazwa, r]) => { const o = await orbitaRingu(r); return { nazwa, K: o.krok, L: utworzLewa21(o) }; }));
@@ -77,6 +77,15 @@ test('Lewa strona toru: bryły mieszczą się w obrysie z umowy, a otwory na pok
   for (const id of ids.filter((q) => /^komora-(niska|wysoka)/.test(q))) { const q = p(id), m = MODULY_LEWA[id]; assert.ok(q[1] >= m.bok[0] - 5 && q[4] <= m.bok[1] + 1 && q[2] >= m.z[0] - 11 && q[5] <= m.z[1] + 9, `${id}: ${q}`); }
   assert.ok(Math.abs(p('szyny-poklad')[2] + W.miary.spod.poklad) < 8 && Math.abs(p('szyny-rampa-wysoka')[2] + W.miary.spod.poklad) < 1 && Math.abs(p('szyny-rampa-gieta')[2] + W.miary.spod.tunel) < 1, 'spody kling'); assert.ok(Math.abs(p('szyna-kolejki')[2] + W.miary.spod.kolejka) < 1);
   for (const [id, a, b] of [['platforma-aquila', 1890, 853], ['platforma-pancernik', 840, 627]]) { const q = p(id); assert.equal(C[id].kierunek, 1); assert.ok(Math.abs(q[3] - q[0] - a) < 3 && q[4] - q[1] < b + 3, `${id}: ${q}`); const w = Z.czesci[`${id}-pod-prad`].poziomy[0].prostokat; assert.ok(Math.abs(q[0] + w[3]) < 1.1 && Math.abs(q[2] - w[2]) < 1.1, `${id}: to ta sama platforma w drugą stronę`); }
+});
+
+test('Lewa strona toru: otwór wykopu sięga pod łuk portalu tak daleko, że nie widać w nim płyty pokładu, a z góry zakrywa go podest', async () => {
+  for (const [id, profil] of [['portal-stromy', 'stromy'], ['portal-dlugi', 'dlugi']]) for (const nr of [0, 1]) {
+    const { pos: P, idx: I } = (await siatki(id))['poziom' + nr], kres = UKLAD_LEWA.otworZaLicem[profil] - UKLAD_LEWA.portal / 2;      // X modelu, w którym kończy się otwór
+    /** Najwyższa ściana patrząca w górę i najniższa patrząca w dół w (x, y). */
+    const pion = (x, y) => { let gora = -Infinity, dol = Infinity; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [3 * I[i], 3 * I[i + 1], 3 * I[i + 2]], d = (P[b] - P[a]) * (P[c + 1] - P[a + 1]) - (P[c] - P[a]) * (P[b + 1] - P[a + 1]); if (Math.abs(d) < 1e-6) continue; const u = ((x - P[a]) * (P[c + 1] - P[a + 1]) - (P[c] - P[a]) * (y - P[a + 1])) / d, v = ((P[b] - P[a]) * (y - P[a + 1]) - (x - P[a]) * (P[b + 1] - P[a + 1])) / d; if (u < 0 || v < 0 || u + v > 1) continue; const z = P[a + 2] + u * (P[b + 2] - P[a + 2]) + v * (P[c + 2] - P[a + 2]); if (d > 0) gora = Math.max(gora, z); else dol = Math.min(dol, z); } return [gora, dol]; };
+    for (const y of [.3, 200.3, 400.3, 540.3, -300.3]) { assert.ok(pion(kres + .4, y)[1] < POKLAD_LEWY.z + 6, `${id}/${nr}: za otworem płyta wisi w świetle portalu przy boku ${y}`); for (let x = 32; x <= kres; x += 6) assert.ok(pion(x + .4, y)[0] > POKLAD_LEWY.z - .5, `${id}/${nr}: z góry widać dziurę za łukiem przy x ${x}, bok ${y}`); }
+  }
 });
 
 test('Lewa strona toru: szyny i rury stykają się bez uskoku, a denka zamykają końce szyn na pokładzie', async () => {
