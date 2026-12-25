@@ -161,10 +161,10 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
-| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
+| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
-| `kolizje-ringu` | Kolizje w ringu TN: pole ścian z wypieku, zderzenia okrętów i pocisków, AI przy ścianach, F2 |
-| `miasto-rozrywki` | Miasto rozrywki Palma Nova na ringu: układ, wycięcia w ringu, części obrazu, lot nad wodą |
+| `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
+| `miasto-rozrywki` | Miasto Palma Nova na ringu TN: układ, obraz, woda |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
 | `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
