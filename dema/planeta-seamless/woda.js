@@ -172,7 +172,7 @@ function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw) {
 export const KRES_REFLEKSU = 34;
 
 export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien, slonce, dal,
-  plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, krok }) {
+  plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, naFali = null, krok }) {
   const blisko = odw(smoothstep(4, KRES_REFLEKSU, piksel)).toVar();
   const ocean = smoothstep(0, 8, h.negate()).toVar();
   const rzeka = odw(ocean).mul(smoothstep(0, 0.0008, v.nurt.w)).toVar();
@@ -196,6 +196,7 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
   const grad = lokalnie(fale.xyz.sub(drobne.xyz.mul(wzburzenie)).add(stokFali)).mul(plynna(v, h))
     .sub(nurt3D.mul(v.nurt.z).mul(rzeka));
   const normalna = normalize(pion.sub(grad.sub(pion.mul(dot(grad, pion))))).toVar();
+  if (naFali) naFali.assign(normalna);
   const odbity = reflect(ray, normalna).toVar();
   const mu = sat(dot(ray.negate(), normalna)).toVar();
   const optyczna = glebokosc.div(mu.pow2().mul(0.56).add(0.44).sqrt());

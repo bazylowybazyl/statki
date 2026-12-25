@@ -16,6 +16,8 @@ import { SWIATLO, dzienZ, gladko, natezenie, trzy, widocznosc, z1, z2, z3 } from
 import { fale } from './morzeWoda.js';
 import { daneMorza } from './laguna.js';
 
+/** Najjaśniejsza barwa podłogi w dzień: biel przy operze przepalała się w Słońcu, nasycone barwy zostają bez zmian. */
+const BIEL_DNIA = .74;
 const TAU = 2 * Math.PI, FIOLET = [.25, .025, .86], ZLOTO = [1, .52, .15], KREM = [1, .84, .60], KORAL = [1, .20, .10], TURKUS = [.03, .72, .70], BLEKIT = [.04, .26, .95], KARMIN = [.85, .03, .07];
 const x3 = (c, s = 1) => vec3(c[0] * s, c[1] * s, c[2] * s);
 /** Jasny grzbiet fali: `f` — faza (całkowita = szczyt), `w` — pół szerokości w ułamku okresu; `px` — ślad piksela w fazie poszerza go i przygasza. */
@@ -164,14 +166,14 @@ export function materialPodlog({ W, T, U, S, X0, tryby }) {
     // szklane płyty 3 m nad diodami; z daleka zostaje ich średnie ściemnienie
     const pl = uv.div(S.plyta), sp = min(fract(pl), fract(pl).oneMinus()).mul(S.plyta), plyta = z1(mix(float(.05), clamp(float(.05).sub(min(sp.x, sp.y)).div(max(w, .02)).add(.5), 0, 1), blisko)), n = z1(mix(float(.5), fract(sin(dot(floor(pl), vec2(127.1, 311.7)).add(losP.mul(91))).mul(43758.5453)), blisko));
     const m = max(max(sw.x, max(sw.y, sw.z)), 1e-4), szklo = z3(clamp(sw.div(max(m, .85)).mul(.20).add(.014), 0, .4).mul(n.mul(.12).add(.92)).mul(plyta.mul(-.20).add(1)));
-    const moc = mix(float(S.mocDnia), S.mocNocy, noc), swieci = z3(sw.mul(fuga.oneMinus()).mul(plyta.mul(-.45).add(1)).mul(n.mul(.20).add(.88)).mul(mix(float(.96), gladko(S.fuga, S.fuga + 2.2, brzeg).mul(.45).add(.55), blisko)).mul(moc));
+    const moc = mix(float(S.mocDnia), S.mocNocy, noc), ekran = z3(mix(sw.mul(min(float(BIEL_DNIA).div(m), 1)), sw, noc)), swieci = z3(ekran.mul(fuga.oneMinus()).mul(plyta.mul(-.45).add(1)).mul(n.mul(.20).add(.88)).mul(mix(float(.96), gladko(S.fuga, S.fuga + 2.2, brzeg).mul(.45).add(.55), blisko)).mul(moc));
     const N = z3(normalize(vec3(sf.x.negate(), sf.y, 1))), NS = z3(doSceny(W, N)), nv = z1(clamp(dot(N, V), .02, 1)), F = z1(pow(nv.oneMinus(), 5)), E = z3(natezenie({ W, N: N0, NS: vec3(0, 0, 1), relS, wid, dzien, cien, ao: float(1) })); E.addAssign(wspolne.walka(NS, relS));
     const Rk = z3(N.mul(nv.mul(2)).sub(V)), odb = z3(planetaWOdbiciu(relS, doSceny(W, Rk), float(.10)).add(vec3(.004, .005, .008))), H = normalize(V.add(W.slonce)), nh = max(dot(N, H), 0), blask = z1(pow(nh, mix(float(90), 700, blisko)).mul(mix(float(.5), 2.2, blisko)));
     // listwa z mosiądzu: ciepłe odbicie Słońca i otoczenia
     const mos = z3(vec3(.50, .34, .12).mul(E.mul(.75).add(odb.mul(1.6)).add(vec3(.10, .07, .04).mul(noc))).add(vec3(1, .72, .34).mul(sl).mul(pow(nh, 60)).mul(1.4)));
     const kolor = z3(mix(szklo.mul(E), mos, fuga).add(swieci).add(odb.mul(F.mul(.55).add(.035))).add(sl.mul(blask).mul(.05)));
     If(pod.greaterThan(.5), () => {      // trzy metry wody nad ekranem: barwy ciągną ku turkusowi, pola nie mają ostrych brzegów
-      const ek = sw.mul(gladko(0, 10, brzeg).mul(.35).add(.65)).mul(vec3(.42, .80, .86)).mul(moc), dno = mix(szklo, vec3(.02, .24, .30), .55), Fw = min(F.mul(.98).add(.02), .40), kaust = z1(f.drobne.sub(.5).abs().oneMinus().mul(.25).add(.80));
+      const ek = ekran.mul(gladko(0, 10, brzeg).mul(.35).add(.65)).mul(vec3(.42, .80, .86)).mul(moc), dno = mix(szklo, vec3(.02, .24, .30), .55), Fw = min(F.mul(.98).add(.02), .40), kaust = z1(f.drobne.sub(.5).abs().oneMinus().mul(.25).add(.80));
       const v2 = wz.mul(2).add(.0006), hs = vec2(H.x.negate(), H.y).div(max(H.z, .08)).sub(sf); kolor.assign(dno.mul(E).add(ek.mul(kaust)).mul(Fw.oneMinus()).add(odb.mul(Fw)).add(sl.mul(min(exp(dot(hs, hs).div(v2).negate()).div(v2.mul(Math.PI)).mul(.02 * .84 * Math.PI / 4).div(nv.mul(.8).add(.2)), 4))));
     });
     // rant: jasny kamień i cienka ciepła linia na samym brzegu

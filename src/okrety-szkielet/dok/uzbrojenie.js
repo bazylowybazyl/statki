@@ -22,7 +22,7 @@ export const WYMIANA = Object.freeze({
 });
 
 /** Promień pierścienia obrotnicy każdej rodziny, w jednostkach modelu wieży (z `weapons3D.js`): nowa broń dostaje skalę, w której pasuje na tę samą podstawę. */
-export const PIERSCIEN = Object.freeze({ marsPhobos: 32.16, marsValkyrie: 39.19, marsHydra: 19.09, marsFlak: 15.07, marsPd: 13.06, tnGlowna: 26.46, tnBateria: 11.4, tnDzialko: 6,
+export const PIERSCIEN = Object.freeze({ marsPhobos: 32.16, marsValkyrie: 39.19, marsHydra: 19.09, marsFlak: 15.07, marsPd: 13.06, tnGlowna: 28.35, tnBateria: 12.6, tnDzialko: 6,
   pirateFang: 16.22, pirateRipper: 64.48, tempest1: 7.9, tempest2: 11.46, yamato2: 22.88, yamato: 22.88, heliosPd: 6.76, ciws1: 6.36, ciws2: 7.43, cruise: 8.42,
   vulcan: 11.44, helios: 16.64, heavy: 11.96, lance: 7.9, goliath: 24.96, plasmaGatling: 19.76, valkyrie: 17.68 });
 

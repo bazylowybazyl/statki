@@ -70,6 +70,8 @@ function kawalki(geo, ix, zakres, nv, ile) {
 
 export async function utworzRysownik() {
   const [THREE, { atrapaGpu }] = await Promise.all([import('three/webgpu'), import('../../tests/helpers/atrapaGpu.mjs')]), K = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: K.kanwa, device: K.device, context: K.kontekst }); await renderer.init(); renderer.highPrecision = true;
+  // tekstury, które po wysłaniu oddają kopię (`kopiaCpu.js: oddajDanePoWyslaniu`), tutaj ją zachowują: rysownik próbkuje je na procesorze
+  { const Te = renderer._textures, f = Te.updateTexture; Te.updateTexture = function (t, ...r) { const po = t.onUpdate; t.onUpdate = null; try { return f.call(this, t, ...r); } finally { t.onUpdate = po; } }; }
   const pamiecTekstur = new Map(), programy = new Map(), rysunki = []; 
   // wartości czyta się w chwili rysowania: grupa „render” jest wspólna i następny rysunek (przejście na ekran) ma już inną kamerę
   renderer.backend.draw = (ro) => { if (ro.object.isQuadMesh || !ro.camera.isPerspectiveCamera) return; const v = ro.getNodeBuilderState().vertexShader; let P = programy.get(v); if (!P) programy.set(v, P = tlumaczRysunek(v, { galezie: true })); rysunki.push({ ro, P, O0: srodowisko(ro, P.struktury) }); };

@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, storage, uniform, uniformArray } from 'three/tsl';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
+import { oddajDanePoWyslaniu, oddajKopieCpu, stanKopiiCpu, zwolnijCzesc } from '../tsl/kopiaCpu.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { blachaTN } from '../ringStocznia/mapyStoczni.js';
 import { mapaBiurTN } from '../ringStocznia/biuraTN.js';
@@ -22,7 +23,7 @@ import { materialSzybToru } from './szkloToru.js';
 import { materialDrzew, wczytajDrzewa21 } from './drzewaToru.js';
 import { ZASIEG_PEDU } from './falaToru.js';
 import { utworzSwiatlaRuchu } from './swiatlaRuchu.js';
-import { naObwodzie } from '../../game/tor21/trasa21.js';
+import { miejsceNaLuku } from './luk21.js';
 
 const CIENI_NAJWIECEJ = 6, SZYNA_ZEJSCIA = 'szyny-zejscie', OTWARCIE = .52, NAZWA = 'RingStocznia:tor:';
 const u1 = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
@@ -62,7 +63,7 @@ async function mapyCieni(Z, trasa, warstwy, slonce, tarcza, U, czola) {
   }
   if (czola.length) U.warstwaCzol.value = klucze.length;
   const t = new THREE.DataArrayTexture(dane, nx, ny, klucze.length + 2 * czola.length); Object.assign(t, { name: 'Tor TN • cień Słońca', format: THREE.RedFormat, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
-  return t;
+  return oddajDanePoWyslaniu(t);
 }
 
 /**
@@ -96,7 +97,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const wektory = (n) => Array.from({ length: Math.max(1, n) }, () => new THREE.Vector4());
   const tab = (n, nazwa) => uniformArray(wektory(n)).setName(nazwa);
   if (nW > WARSTW - 5) throw new Error(`tor21: ${nW} otoczeń nie mieści się w mapie cienia`);
-  const U = { rampa: u1(new THREE.Vector4(0, 1, 0, 1), 'torRampa'), czola: tab(10, 'torCzola'), warstwaCzol: u1(-1, 'torWarstwaCzol'), krzywizna: u1(.5 / o.r, 'torKrzywizna'), krok: u1(o.krok, 'torKrok'), rytm: u1(new THREE.Vector4(), 'torRytm'), gracz: u1(new THREE.Vector4(), 'torGracz'), czas: u1(0, 'torCzas'), ped: u1(new THREE.Vector4(0, 0, 0, 0), 'torPed'), zaplon: u1(1, 'torZaplon'), uchwyt: u1(new THREE.Vector2(), 'torUchwyt'), otwarcie: u1(0, 'torOtwarcie'), pas: PROGI_TORU.pas,
+  const U = { rampa: u1(new THREE.Vector4(0, 1, 0, 1), 'torRampa'), czola: tab(10, 'torCzola'), warstwaCzol: u1(-1, 'torWarstwaCzol'), krzywizna: u1(.5 / o.r, 'torKrzywizna'), krok: u1(o.krok, 'torKrok'), rytm: u1(new THREE.Vector4(), 'torRytm'), gracz: u1(new THREE.Vector4(), 'torGracz'), czas: u1(0, 'torCzas'), ped: u1(new THREE.Vector4(0, 0, 0, 0), 'torPed'), zaplon: u1(1, 'torZaplon'), uchwyt: u1(new THREE.Vector2(), 'torUchwyt'), zwrot: u1(1, 'torZwrot'), otwarcie: u1(0, 'torOtwarcie'), pas: PROGI_TORU.pas,
     oko: u1(new THREE.Vector3(), 'torOko'), rzuty: tab(nW, 'torRzuty'), cienie: { a: tab(CIENI_NAJWIECEJ, 'torCienieA'), b: tab(CIENI_NAJWIECEJ, 'torCienieB'), ile: null },
     linie: { a: tab(LINIE_TUNELU * zestawy.length, 'torLinieA'), b: tab(LINIE_TUNELU * zestawy.length, 'torLinieB'), c: tab(LINIE_TUNELU * zestawy.length, 'torLinieC'), tlo: tab(zestawy.length, 'torTlo'), ile: null } };
   const palce = znakujPalce(czesci.get(PG.id).poziomy[0]); if (palce) U.uchwyt.value.set(palce.kosmos, palce.planeta);
@@ -149,7 +150,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const lampy = trasa.obwod ? utworzSwiatlaRuchu(rozklad.LAMPY) : null; if (lampy) siatki.push(lampy.siatka);
 
   // ── Stan klatki ──
-  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, pusta: false, s: trasa.sStart, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
+  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, pusta: false, s: trasa.sStart, sr: trasa.sStart, u: 0, luk: false, zwrot: 1, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
   let czasRuchu = null, sPoprz = NaN, tPoprz = NaN, vOka = 0, vZadana = null, ekranyZgaszone = true, krokObrazu = 1 / 60;
   Object.assign(stan, { rysunki: 0, instancje: 0, predkosc: 0, widoczny: false, ekrany: ekrany.length, statki: Z.statki !== false, palce: palce?.palce ?? 0, braki: [...braki] });
 
@@ -159,7 +160,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
    */
   function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, priorytet = true, pusta = false) {
     G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
-    const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.przechyl = q.przechyl ?? 0; G.priorytet = priorytet; G.pusta = pusta; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
+    const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.przechyl = q.przechyl ?? 0; G.priorytet = priorytet; G.pusta = pusta; G.s = s; miejsceNaLuku(trasa, s, G); G.uchwyt = uchwyt; G.jedzie = jedzie;
   }
   /** Efekt pędu (`src/gra/tor/pedToru.js`) z siłą `moc` 0…1: ładowanie cewek, ślad kopa, żar hamulców, mocniejszy zapłon jarzm. */
   function ped(P, moc) {
@@ -168,6 +169,8 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   }
   /** Iglica zwrotnicy: 1 — szyna obwodu podniesiona, 0 — schowana w szynie głównej (droga prosto do miasta). */
   let iglicaZmieniona = true; function iglica(a) { if (LUK.iglica(a)) iglicaZmieniona = true; }
+  /** Iglice mostu powrotu z miasta B: 1 — podniesione na czas powrotu, 0 — schowane w szynach obu pasów. */
+  function iglicaMostu(a) { if (LUK.iglicaMostu(a)) iglicaZmieniona = true; }
   /** Zegar ruchu na pasach bocznych [s]; bez wywołania ruch idzie z czasem klatki. */
   function pojazdy(czas) { czasRuchu = czas; }
 
@@ -176,8 +179,8 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const CG = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - 2 * PG.polowa / 925, dl: (bx1 - bx0) * .4325, szer: (by1 - by0) * .35, dol: bz0 + PG.pod, gora: bz0 + (bz1 - bz0) * .334 + PG.pod, dlO: (hi[0] - lo[0]) * .4653, szerO: (hi[1] - lo[1]) * .3956, dolO: lo[2] + (hi[2] - lo[2]) * .018 + PG.pod, goraO: lo[2] + (hi[2] - lo[2]) * .47 + PG.pod };
   function wpiszCienie() {
     const A = U.cienie.a.array, B = U.cienie.b.array; let n = 0;
-    const luk = naObwodzie(G.s), sG = rozklad.drogaGracza(G.s), h = luk ? 0 : G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne, a na obwodzie wszystko liczy się w osiach położonego toru
-    if (G.jest && (G.s < trasa.sB || luk || h < 1600)) { A[n].set(sG + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(sG, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
+    const luk = G.luk, zw = G.zwrot, sG = rozklad.drogaGracza(G.s), h = luk ? 0 : G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne, a na obwodzie wszystko liczy się w osiach położonego toru
+    if (G.jest && (G.sr < trasa.sB || luk || h < 1600)) { A[n].set(sG + zw * CG.x, zw * CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(sG, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
     // najbliższe statki: kilka wystarczy, dalej cień ma mniej niż piksel
     const ile = rozklad.najblizsze(cienie, 14000);
     for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2, z = p.z - Z_TORU; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(z - 246, z + q.hi[2] - 10, 1, 0); }
@@ -194,9 +197,9 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
     if (dt > 1e-4 && dt < .5) krokObrazu += (Math.min(1 / 30, Math.max(1 / 240, dt)) - krokObrazu) * Math.min(1, dt / 1.5);
     stan.klatka = krokObrazu; sPoprz = E.s; tPoprz = czas; const v = stan.predkosc = vZadana ?? vOka;
     // Rytm miga, gdy KLATKA przejeżdża ponad pół okresu, więc przy 144–240 kl./s okna na rampie i w nawie zostają ostre dłużej niż przy 60.
-    const vR = v * krokObrazu * 60; U.rytm.value.set(wygaszenie(vR, 26.3), wygaszenie(vR, 88), wygaszenie(vR, 412), 0); U.czas.value = czas % 3600; U.otwarcie.value = OTWARCIE * (1 - G.uchwyt) * (G.jest ? 1 : 0); U.rampa.value.set(trasa.sRampy - E.s0, trasa.sKorony - trasa.sRampy, trasa.sA - E.s0, trasa.sZejscia - trasa.sA); for (let i = 0; i < czola.length; i++) U.czola.array[5 * i + 4].w = czola[i].przeslo * o.krok - E.s0; U.gracz.value.set(naObwodzie(G.s) ? 0 : G.s - E.s0, G.jest && G.jedzie && (G.s < trasa.sB || naObwodzie(G.s) || G.z - G.pod < -2000) ? 1 : 0, PG.polowa * 28 / 37, G.pod);
+    const vR = v * krokObrazu * 60; U.rytm.value.set(wygaszenie(vR, 26.3), wygaszenie(vR, 88), wygaszenie(vR, 412), 0); U.czas.value = czas % 3600; U.otwarcie.value = OTWARCIE * (1 - G.uchwyt) * (G.jest ? 1 : 0); U.rampa.value.set(trasa.sRampy - E.s0, trasa.sKorony - trasa.sRampy, trasa.sA - E.s0, trasa.sZejscia - trasa.sA); for (let i = 0; i < czola.length; i++) U.czola.array[5 * i + 4].w = czola[i].przeslo * o.krok - E.s0; U.zwrot.value = G.zwrot; U.gracz.value.set(0, G.jest && G.jedzie && (G.sr < trasa.sB || G.luk || G.z - G.pod < -2000) ? 1 : 0, PG.polowa * 28 / 37, G.pod);
     const wiersze = Math.min(1600, Math.max(900, cam?.wiersze || 1080)); G.swieci = G.jest && G.jedzie;
-    rozklad.zbuduj(czasRuchu ?? czas, G, wiersze / 1080 * Math.tan(Math.PI * 25 / 180) / Math.tan((cam?.fov || 50) * Math.PI / 360), vR); U.gracz.value.x = rozklad.drogaGracza(G.s); wpiszCienie(); if (naObwodzie(G.s) || iglicaZmieniona) { buforLuku.needsUpdate = true; iglicaZmieniona = false; }
+    rozklad.zbuduj(czasRuchu ?? czas, G, wiersze / 1080 * Math.tan(Math.PI * 25 / 180) / Math.tan((cam?.fov || 50) * Math.PI / 360), vR); U.gracz.value.x = rozklad.drogaGracza(G.s); wpiszCienie(); if (G.luk || iglicaZmieniona) { buforLuku.needsUpdate = true; iglicaZmieniona = false; }
     const gx = E.x0 + srodek.x - poczatek.x, gy = E.y0 + srodek.y - poczatek.y; stan.rysunki = stan.instancje = 0; U.oko.value.set(E.x - E.x0, E.y - E.y0, E.z);
     for (let i = 0; i < partie.length; i++) {
       const p = partie[i], n = p.l.ile; p.mesh.visible = n > 0; p.mesh.geometry.instanceCount = n; if (!n) continue;
@@ -225,8 +228,13 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
     }
   }
 
-  return { siatki, pozycja, gracz, pojazdy, ped, iglica, stan, bryly, ekrany, trasa, rozklad, uniformy: U,
+  return { siatki, pozycja, gracz, pojazdy, ped, iglica, iglicaMostu, stan, bryly, ekrany, trasa, rozklad, uniformy: U,
     /** Własne, zgaszone ekrany toru: `false`, gdy obraz na wszystkie daje moduł propagandy. Ekrany czół mają `czolo`, `nazwa` i `przesloCzola` zamiast listy przęseł. */
     pokazEkrany(wl) { ekranyZgaszone = !!wl; },
+    /** Kopie siatek i pul, które są na karcie (`src/gra/pamiec.js`). Po budowie procesor czyta już tylko pudła i liczby trójkątów. */
+    oddajKopie(renderer, wyslij = false) {
+      let n = 0; for (const c of czesci.values()) for (const g of new Set([...c.poziomy, c.szklo, c.fala, c.para, ...c.ekrany.map((e) => e.siatka)])) n += zwolnijCzesc(renderer, g, [], wyslij);
+      const przed = stanKopiiCpu.oddaneBajty; oddajKopieCpu(renderer, [p1, p2, pS].flatMap((p) => [p.a, p.b])); return n + stanKopiiCpu.oddaneBajty - przed;
+    },
     dispose() { for (const q of siatki) q.geometry.dispose(); for (const q of Object.values(M)) q.dispose(); for (const q of Object.values(mapy)) q.dispose(); lampy?.dispose(); } };
 }

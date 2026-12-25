@@ -11,6 +11,7 @@ import { If, Loop, abs, atan, clamp, dFdx, dFdy, dot, exp, float, floor, fract, 
 import { SUNSET, sunTransmittance, sunsetGlow } from '../planet3d.assets.tsl.js';
 import { planetLit } from '../planetGen/planetGenShell.tsl.js';
 import { szumPlam } from './ksztaltTSL.js';
+import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 
 const TAU = Math.PI * 2, odw = x => float(1).sub(x);
 /** Światło silnika na płaskim gruncie: niebo i Słońce bez `dal` (`krajobraz`). Słońce to samo co na ruinach i roślinach. Niebo mniej
@@ -39,7 +40,7 @@ export function teksturaMasek(dane, w = MASKI.w, h = MASKI.h) {
   t.wrapS = RepeatWrapping; t.wrapT = ClampToEdgeWrapping;
   t.minFilter = t.magFilter = NearestFilter;               // bez filtra three nie wiąże samplera, miesza shader (`bezSamplera`)
   t.needsUpdate = true;
-  return t;
+  return oddajDanePoWyslaniu(t);
 }
 
 /** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. */
@@ -315,7 +316,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     // Śnieg na mapie to średnia z grani i ścian. Z bliska ściany są gołą skałą, a śnieg między nimi o tyle jaśniejszy.
     const bialo = smoothstep(0.3, 0.52, min(zMapki.r, zMapki.b)).mul(smoothstep(110000, 40000, u.wys)), skala = smoothstep(0.3, 0.62, stromo);
     osad.mulAssign(mix(1, mix(1.07, 0.42, skala), bialo));
-    return { mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
+    return { mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), albedo: osad.mul(detal), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
       woda: zMapki.mul(zGlobu.add(poswiata)).add(vec3(0.55, 0.62, 0.78).mul(polysk)) };
   }
 

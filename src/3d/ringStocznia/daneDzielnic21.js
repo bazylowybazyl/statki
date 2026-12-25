@@ -18,8 +18,9 @@ export async function wczytajDzielnice21(plik) {
   const o = 32 + n*32 + k*48;
   if (kod!==0x544e3205 || b.byteLength!==o+x*y*4 || m!==katalog.length || L!==PLAN_TN.L || W!==PLAN_TN.W)
     throw new Error('Niezgodny wypiek urbanistyki na orbicie');
-  const domy = new Float32Array(b.buffer,b.byteOffset+32,n*8);
-  const drogi = new Float32Array(b.buffer,b.byteOffset+32+n*32,k*12);
+  // Kopie: widoki trzymałyby cały plik (43 MB), także po wysłaniu mapy na kartę.
+  const domy = new Float32Array(b.buffer,b.byteOffset+32,n*8).slice();
+  const drogi = new Float32Array(b.buffer,b.byteOffset+32+n*32,k*12).slice();
   const mapa = new T.DataTexture(b.subarray(o),x,y);
   mapa.wrapS = T.RepeatWrapping;
   mapa.generateMipmaps = true;

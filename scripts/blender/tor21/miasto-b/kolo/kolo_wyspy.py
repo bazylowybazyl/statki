@@ -47,22 +47,20 @@ def aleja(S):
 
 
 def promenada(S, odm=0):
-    """Odcinek 20 m wzdłuż alei: donica z ławką, latarnia, stragan albo parasole, kilka osób. +Y patrzy ku alei."""
+    """Odcinek 20 m wzdłuż alei: donica z ławką, latarnia, stragan albo parasole. Ludzi stawia gra (`ludzieNaTarasach`). +Y patrzy ku alei."""
     if S.q == 2: S.pudla([(-4.5, -2.4, 0), (4.4, -2.4, 0 if odm == 0 else 2.2)], ((9.5, 3.0, 1.9), (4.6, 3.6, 3.0 if odm == 0 else .6)), ((.34, .36, .27, 0), PORC2 if odm == 0 else (.45, .22, .19, 0)), (ZIELEN, (.72, .34, .28, 0))); return
     S.pudla([(-4.5, -2.4, 0)], (9.5, 3.0, 1.0), PORC, ZIELEN); S.kepy([(-7.6, -2.4, .9), (-4.6, -2.5, .9), (-1.6, -2.3, .9)], 1.35, ZIELEN, 1.0, 3 + odm)
     S.prety([(9, -1.6, 0)], [(9, -1.6, 7.4)], .16, PORC, S.p(5, 3)); S.toczona([(.12, 7.2, ZLOTO), (.62, 7.7, BIALE), (.62, 8.3, BIALE), (.1, 8.9, None)], (9, -1.6, 0), S.p(8, 4), wiek=False)
     if S.q:
         if odm == 0: S.pudla([(4.4, -2.6, 0)], (4.6, 2.4, 2.4), PORC2); S.pudla([(4.4, -2.2, 2.4)], (5.0, 3.8, .7), (.78, .38, .32, 0))
         else: [S.toczona([(1.75, 2.35, c), (.06, 3.1, None)], (x, -1.4, 0), 6, wiek=False, spod=True) for x, c in ((2.6, KORAL), (6.0, TURK))]
-        S.pudla([(-6.5, 2.2, 0), (.8, 1.6, 0), (6.2, 2.6, 0)], (.7, .5, 1.7), [UBRANIA[i] for i in (1, 2, 0)]); return
+        return
     S.pudla([(-4.5, .1, .42)], (7.4, 1.0, .12), DREWNO_P, spod=True); S.pudla([(-7.2, .1, 0), (-1.8, .1, 0)], (.3, .8, .42), PORC)
     if odm == 0:                                                                          # stragan z pasiastą markizą
         S.pudla([(4.4, -2.6, 0)], (4.6, 2.4, 1.05), PORC2, DREWNO_P); S.pudla([(4.4, -3.7, 0)], (4.6, .2, 2.9), KABINA); S.prety([(2.2, -1.2, 0), (6.6, -1.2, 0)], [(2.2, -1.2, 2.6), (6.6, -1.2, 2.6)], .07, ZLOTO, 4)
         for i in range(6): x = 1.9 + i * .84; S.plat(np.array([[(x, -4.0, 3.25), (x, -.3, 2.45)], [(x + .84, -4.0, 3.25), (x + .84, -.3, 2.45)]]), .08, KORAL if i % 2 else PORC, KREM)
     else:
         for x, c in ((2.6, KORAL), (6.0, TURK)): S.toczona([(.07, 0, PORC), (.07, 2.4, c), (1.75, 2.35, c), (.06, 3.1, None)], (x, -1.4, 0), 8, wiek=False); S.toczona([(.12, 0, PORC), (.1, .72, PORC), (.62, .74, DREWNO_P), (.6, .8, DREWNO_P)], (x, -1.4, 0), 7); S.pudla([(x - 1.05, -1.4, 0), (x + 1.05, -1.4, 0)], (.5, .5, .45), DREWNO_P)
-    L = los(17, odm); n = 7; p = np.column_stack([L.uniform(-9, 9, n), L.uniform(.9, 3.4, n), np.zeros(n)]); k = L.uniform(0, 3.1, n); ub = np.array(UBRANIA, float)
-    S.pudla(p, (.34, .22, .84), ub[L.integers(3, 6, n)], kat=k); S.pudla(p + (0, 0, .84), (.44, .26, .60), ub[L.integers(0, 6, n)], kat=k); S.pudla(p + (0, 0, 1.46), (.21, .23, .27), SKORA, kat=k)
 
 
 def _mostek(S, P, szer, filary):

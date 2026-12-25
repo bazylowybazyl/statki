@@ -1,6 +1,6 @@
 """Linie teoretyczne pancernika Terra Novy. Lewa burta, x rośnie ku dziobowi, 1 j. = 1 j. gry.
 
-Okręt wojenny z długim pokładem i wieżami w osi. Dwa błotniki pancerza biegną przez całą długość: biodra nad silnikami, talia, barki,
+Okręt wojenny z długim pokładem i kulami laserowymi. Dwa błotniki pancerza biegną przez całą długość: biodra nad silnikami, talia, barki,
 a przed dziobem kończą się dwoma gładkimi ostrzami. Te ostrza (jak skrzydła odwrócone do przodu) to jedyne nawiązanie do ptaka.
 """
 import numpy as np

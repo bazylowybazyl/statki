@@ -11,9 +11,11 @@ import { cloudNoiseTexture } from '../../src/3d/planetGen/planetGenNoise3D.js';
 let wspolnySzum;
 export const szumChmur = () => wspolnySzum ??= cloudNoiseTexture();
 import { LAS, DALEKI_LAS, cienPokrycia, poszycie, rumosz, skalaRumoszu, zasiegRumoszu, zegarSiania } from './roslinnosc.js';
-import { POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
+import { KOMORKA, POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
 import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
+import { DRZEWOSTAN, gestyLas, ODSTEP_PNI } from './gestyLas.js';
+import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
 import { osady, pokryciePustyni, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
 import { profilPolarny, swiatloPolarne } from './polarneTSL.js';
 import { STREFA, ZAKOLA } from './dorzecza.js';
@@ -508,6 +510,7 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     const pos = lokalne.add(n0.mul(powierzchnia.add(fala))).sub(vec3(0, 0, u.baza));
     const powierzchniaKoncowa = u.ladowisko ? u.ladowisko.grunt(pos, v) : pos;
     v.pos.assign(powierzchniaKoncowa);
+    if (u.walka && !samaGlebia) u.walka.wierzcholek(powierzchniaKoncowa);
     return powierzchniaKoncowa;
   })();
 }
@@ -570,7 +573,7 @@ function matowyGrunt(v, piksel) {
   return piksel.greaterThanEqual(KRES_REFLEKSU).or(v.warunki.x.greaterThan(120).and(v.warunki.w.greaterThan(0.01)));
 }
 
-function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
+function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = null) {
   const amplitudy = p.amplitudy ?? AMPLITUDY;
   return Fn(() => {
     const h = v.warunki.x, temp = v.warunki.y, wilg = v.warunki.z, rzeka = v.warunki.w;
@@ -734,7 +737,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       // grupy koron, a na końcu średni udział lasu wynikający z wilgotności.
       const suchszy = (p.profil?.rosliny?.rzadko ?? 0) / 0.47;
       const las = smoothstep(0.30 + suchszy, 0.83 + suchszy, wilg).toVar();
-      const podszyt = float(1).toVar(), trawa = float(1).toVar(), siano = float(0.5).toVar();
+      const podszyt = float(1).toVar(), trawa = float(1).toVar(), siano = float(0.5).toVar(), drzewostan = u.dalekiLas.gesty && float(0.5).toVar();
       // Jałowa planeta w barwach globu nie ma lasów ani łąk: bez ich szumów grunt rysuje się o jedną piątą szybciej.
       if (!u.zOrbity) If(piksel.lessThan(2800).and(h.greaterThan(0)), () => {
         // Rozkład identyczny ze zwarcie(). Kiedy piksel obejmuje wiele drzew,
@@ -742,6 +745,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
         const { maska, kepa, plama } = plamyLasu(tex, u, v.delta, wilg, piksel);
         las.assign(mix(maska, las, smoothstep(700, 2800, piksel)));
         siano.assign(kepa.mul(0.6).add(plama(8).mul(0.4)));
+        if (drzewostan) drzewostan.assign(smoothstep(...DRZEWOSTAN, plama(4).mul(0.5).add(plama(6).mul(0.5))));
         const kepy = vec4(0).toVar();
         If(piksel.lessThan(69), () => {
           kepy.assign(atlas(6, 5));
@@ -848,6 +852,39 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       const zachod = jedenMinus(smoothstep(0.015, 0.43, slonce)).mul(dal);
       const promien = mix(barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]), barwaProfilu(p.profil?.promien?.[1], [1.51, 0.79, 0.50]), zachod);
       let grunt = barwa.mul((wykop ? niebo.mul(wykop.niebo) : niebo).add(promien.mul(osw))).mul(jedenMinus(pokrycie.mul(0.82))).mul(jedenMinus(rysy));
+      let wlasnaLaki = null;
+      if (trawaNowa) {
+        // Łąka oglądana z daleka: ta sama barwa, światło i podmuch co na kępach (`trawa.js`), w miejscach, gdzie je siejemy.
+        const oaza = zielenOazy(v.suche, rzeka).toVar(), susza = v.suche.x.sub(oaza);
+        const zyzna = smoothstep(0.22, 0.48, temp.sub(h.sub(baza).mul(0.00016))).mul(smoothstep(0.17, 0.42, max(wilg, oaza.mul(0.65))))
+          .mul(jedenMinus(smoothstep(0.1, 0.76, susza)));
+        const laki = zyzna.mul(jedenMinus(snieg)).mul(jedenMinus(glazy)).mul(piasek).mul(jedenMinus(dal))
+          .mul(jedenMinus(max(pokrywaLasu.mul(0.86), las.mul(0.62)))).mul(mix(0.45, 1, smoothstep(5, 48, dystans))).mul(trawaNowa.wlaczona)
+          .mul(wykop ? wykop.rosliny : 1).toVar();
+        const suma = vec3(0).toVar();
+        suma.assign(grunt);
+        if (u.walka) { wlasnaLaki = vec4(0).toVar(); wlasnaLaki.assign(vec4(0)); }
+        If(laki.greaterThan(0.002), () => {
+          const bujna = mix(bujnosc(tex, u, adresOktawy, v.delta), 0.5, smoothstep(3, 13, piksel)).toVar();
+          const odcien = min(0.89, siano.mul(0.78).add(0.11).add(susza.mul(0.65))).add(strzepy(bujna)).add(wLesie.odcien(las));
+          const fala = mix(0.4, podmuch(tex, u, adresOktawy, v.delta), jedenMinus(smoothstep(25, 90, piksel)));
+          // Kępy w pikselu: jasne czubki na ciemnym spodzie, dopóki piksel jest od nich mniejszy. Dalej zostaje ich średnia.
+          const ziarno = float(0.5).toVar();
+          If(piksel.lessThan(2.2), () => {
+            // Dwie skale naraz, bo jedna daje okrągłe cętki.
+            const duze = mix(atlas(11, 8).g, 0.5, smoothstep(0.5, 2.2, piksel)), male = mix(atlas(12, 11).g, 0.5, smoothstep(0.2, 0.9, piksel));
+            ziarno.assign(smoothstep(0.36, 0.66, duze.mul(0.45).add(male.mul(0.55))));
+          });
+          const jasnosc = mix(0.68, 0.82, smoothstep(300, 1700, dystans)).mul(ziarno.sub(0.5).mul(mix(0.24, 0.42, smoothstep(40, 160, dystans))).add(1))
+            .mul(mix(1, trawa, 0.55)).mul(bujna.sub(0.5).mul(0.2).add(1)).mul(wLesie.jasnosc(las)).mul(wPodmuchu(fala));
+          const sw = swiatloTrawy(p, u, { ku: dot(normalna, u.sun), cien: cien.mul(jedenMinus(v.cien.mul(0.94))), ray, noc: false });
+          const bezSwiatla = zabarw(barwaLaki(odcien, 0.08), p.profil?.rosliny?.barwa).mul(jasnosc);
+          wlasnaLaki?.assign(vec4(bezSwiatla, laki));
+          suma.assign(mix(grunt, bezSwiatla.mul(sw)
+            .mul(jedenMinus(pokrycie.mul(0.77))), laki));
+        });
+        grunt = suma;
+      }
       if (wykop) grunt = grunt.add(wykop.zar);
       // Po wzmocnieniu cienia zbocza brzeg może przecinać piksel. Wyznacz
       // udział wody w tym pikselu z przedziału wysokości, bez przesuwania brzegu.
@@ -861,6 +898,9 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       const woda = max(morze, jedenMinus(smoothstep(aa.negate(), aa, nurt))).toVar();
       const mokry = jedenMinus(smoothstep(0.08, 0.42, h)).mul(jedenMinus(smoothstep(1.2, 8, piksel)));
       const warstwa = grunt.mul(jedenMinus(mokry.mul(0.4))).toVar();
+      // Światło walki (`walkaTSL.js`) potrzebuje normalnej fal, a ta powstaje w gałęzi wody.
+      const naFali = u.walka ? vec3(0, 0, 1).toVar() : null;
+      if (naFali) naFali.assign(pion);
       If(woda.greaterThan(0), () => {
         // Głębokość w kraterze jak w probka(). Wysokość lustra jest
         // dodatnia, więc nie da się jej odczytać z głębokości oceanu.
@@ -871,7 +911,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
               .mul(smoothstep(10, 80, h))
           : null;
         const tafla = swiatloWody(u, orb ? { ...v, mapa: orbita21.mapa } : v, tex.widmo, { h: hBrzegu, nurt, pion, dir, ray, promien, cien, slonce, dal,
-          plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, krok: Math.PI * p.R / p.h });
+          plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, naFali, krok: Math.PI * p.R / p.h });
         const kolor = orb ? orb.kolorWody(u, tafla, orbita21, dot(ray, pion).negate(), warstwa) : tafla;
         warstwa.assign(mix(warstwa, u.ladowisko?.piana ? u.ladowisko.piana({ lok: v.pos, piksel, barwa: kolor, pion, slonce: dzien, cien, sun: u.sun, wysokosc: h, u }) : kolor, woda));
       });
@@ -887,7 +927,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
           .mul(smoothstep(0.0012, 0.002, rzeka)).mul(jedenMinus(smoothstep(0.78, 0.86, snieg)))
           .mul(jedenMinus(smoothstep(0.1, 0.46, v.suche.x.sub(zielenOazy(v.suche, rzeka))))).mul(wykop ? jedenMinus(woda).mul(wykop.rosliny) : jedenMinus(woda));
         dalekie.assign(dalekieKorony(u.dalekiLas, { pos: v.pos, ray, dystans, stok: ksztalt, poprzek, wzdluz: piksel,
-          gestosc: gestoscLasu, sun: u.sun, otoczenie: barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]),
+          gestosc: gestoscLasu, drzewostan, sun: u.sun, otoczenie: barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]),
           faktura: clamp(szorstkosc.mul(0.7).add(mikro.mul(0.22)).add(1), 0.4, 1.7),
           slonce: promien.mul(cien).mul(jedenMinus(v.cien.mul(0.94))).mul(smoothstep(-0.08, 0.35, slonce)).mul(1.28) }));
       });
@@ -908,7 +948,9 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       const dol = orb ? null : mix(warstwa.mul(mix(vec3(0.034, 0.067, 0.129), vec3(1), dzien)), mgla, mglawica.mul(0.86)).toVar();
       if (!orb) If(dalekie.a.greaterThan(0), () => {
         // Tuż za obrazkami korony gasną w tej samej mgle co one, dalej jak grunt.
-        const mglaLasu = mix(barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), mgla, smoothstep(DALEKI_LAS * 0.9, DALEKI_LAS * 2.5, dystans));
+        const mglaObrazkow = mix(barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), mgla, smoothstep(DALEKI_LAS * 0.9, DALEKI_LAS * 2.5, dystans));
+        // Obrazki gęstego lasu mają już mgłę gruntu.
+        const mglaLasu = u.dalekiLas.gesty ? mix(mglaObrazkow, mgla, u.dalekiLas.gesty) : mglaObrazkow;
         const las3d = mix(zabarw(dalekie.rgb, p.profil?.rosliny?.barwa).mul(dzien.mul(0.95).add(0.05)), mglaLasu.mul(dalekie.a), mglawica.mul(0.86));
         dol.assign(dol.mul(jedenMinus(dalekie.a)).add(las3d));
       });
@@ -918,7 +960,34 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
         const swiatla = v.mapa.a.mul(jedenMinus(dzien)).mul(smoothstep(2300, 25000, dystans)).mul(jedenMinus(woda));
         ziemia = ziemia.add(vec3(1.1, 0.57, 0.24).mul(miasto ? swiatla.mul(miasto.swiatla) : swiatla));
       }
-      return u.ladowisko ? u.ladowisko.barwa(v.pos, ziemia, u.sun, woda, mikro, cien) : ziemia;
+      const calosc = u.ladowisko ? u.ladowisko.barwa(v.pos, ziemia, u.sun, woda, mikro, cien) : ziemia;
+      if (!u.walka) return calosc;
+      // Wybuchy i strzały: po nocnym przygaszeniu gruntu i cieniu okrętu, bo świecą niezależnie od Słońca, ale za tą samą mgłą.
+      const wynik = vec3(0).toVar(), wlasna = vec3(0).toVar();
+      wynik.assign(calosc);
+      // Barwa z globu jest podzielona przez światło miejsca i nocą niemal czarna, więc tu wraca sama mapa. Ulice zostają ciemniejsze.
+      wlasna.assign(orb ? max(barwa, orbita21.albedo.mul(miasto ? mix(1, 0.4, miasto.ulice.y) : 1).mul(wykop ? wykop.rosliny : 1)) : barwa);
+      if (wlasnaLaki) wlasna.assign(mix(wlasna, wlasnaLaki.xyz, wlasnaLaki.w));
+      wlasna.mulAssign(jedenMinus(pokrycie.mul(0.5)).mul(jedenMinus(rysy)));
+      if (!orb) If(abs(dir.y).greaterThan(0.67), () => {
+        // Śnieg i lód biegunów nakłada `swiatloPolarne`, więc ich barwę oddaje gotowy piksel podzielony przez padające światło.
+        const lod = clamp(warstwa.div(niebo.add(promien.mul(osw)).max(0.05)), 0, 0.95).toVar();
+        const suche = mix(1, smoothstep(0.2, 0.45, lod.g), woda);
+        wlasna.assign(mix(wlasna, lod.mul(suche), smoothstep(0.67, 0.72, abs(dir.y))));
+      });
+      wlasna.assign(mix(wlasna, vec3(0.006, 0.013, 0.02), orb ? woda : woda.mul(smoothstep(0.72, 0.67, abs(dir.y)))));
+      const nLasu = vec3(0).toVar();
+      nLasu.assign(normalna);
+      if (!orb) If(dalekie.a.greaterThan(0), () => {
+        // Korony w pikselu gruntu: ich barwa bez światła Słońca i nieba, a normalna jak średni widoczny wierzch korony.
+        const sloneczne = promien.mul(cien).mul(jedenMinus(v.cien.mul(0.94))).mul(smoothstep(-0.08, 0.35, slonce));
+        const liscie = dalekie.rgb.div(sloneczne.mul(0.7).add(barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319])));
+        wlasna.assign(wlasna.mul(jedenMinus(dalekie.a)).add(zabarw(liscie, p.profil?.rosliny?.barwa)));
+        nLasu.assign(normalize(mix(normalna, vec3(ray.xy.mul(-0.447), 0.894), dalekie.a)));
+      });
+      wynik.addAssign(u.walka.grunt({ n: nLasu, barwa: wlasna, reszta: wynik, woda, fala: naFali, ray, piksel, laka: wlasnaLaki?.w })
+        .mul(jedenMinus(mglawica.mul(0.86))));
+      return wynik;
     };
     // Kolor trafia do wspólnego postu w HDR. Pod jasną ławicą pomijamy
     // matowy grunt przy transmisji do 0,2%, z płynnym powrotem do 0,4%.
@@ -1027,7 +1096,19 @@ export function ustawPolozenie(p, u, lon, lat, s, sun) {
   }
 }
 
-export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = null, buki = null, kamera = null, ladowisko = null, zPrzelotem = false, gra = false, glebia = null, globus = null, wspolne = null) {
+/**
+ * Wysokość gruntu w osiach stycznych pod okiem dla punktu `xy` [m] w tej samej płaszczyźnie: cały wzór siatki planety bez siatki, do kerneli
+ * (`cienWzgorz.js`). Szczegóły maleją z odległością od oka jak w siatce, więc oba kształty się zgadzają. Z haków `ladowisko` wchodzi tylko
+ * `ksztalt` (krater i bruzda po okręcie), bez fal i podmuchu dysz.
+ */
+function wysokoscWPunkcie(u, xy, siatka) {
+  const l = length(xy).toVar();
+  const pozycja = vec3(xy.div(max(l, 0.01)), l.div(u.start).add(1).log().div(u.log)).toVar();
+  return siatka(Object.create(u, { wycinki: { value: { pozycja } }, ladowisko: { value: u.ladowisko?.ksztalt ?? null }, zOrbity: { value: null }, walka: { value: null } })).z;
+}
+export { wysokoscWPunkcie };
+
+export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = null, buki = null, kamera = null, ladowisko = null, zPrzelotem = false, gra = false, glebia = null, globus = null, wspolne = null, opcje = {}) {
   if (zmianaChmur && (typeof zmianaChmur.gestosc !== 'function' || typeof zmianaChmur.przecina !== 'function')) {
     throw new TypeError('Zmiana chmur wymaga funkcji gestosc i przecina.');
   }
@@ -1040,7 +1121,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     wezel: SKALE.map(wektor), wiatr: uniform(new THREE.Vector4()), lod: uniform(new THREE.Vector4()),
     fale: parametryFal(), czas: uniform(0), wys: oko('wysokość', () => uniform(1)), baza: oko('baza', () => uniform(0)), start: uniform(1), log: uniform(1), obloki: uniform(1),
     pogoda: uniform(new THREE.Vector4(0, 0, 0, 0)), powloka: uniform(new THREE.Vector4()), fazaChmur: uniform(new THREE.Vector4()),
-    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(),
+    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(!!opcje.gestyLas),
     sianie: zegarSiania() };
   u.niebo = p.profil?.niebo;
   // Wyższa warstwa chmur (`profil.chmuryGlobu.unos`): moduły chmur dostają niższe oko nad większą kulą, a same się nie zmieniają.
@@ -1074,7 +1155,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
   if (globus) v.mapa = varyingProperty('vec4', 'vMapaSol');
   mat.positionNode = grunt(p, tex, u, v);
-  const korony = cienPokrycia(u, LAS), grupy = cienPokrycia(u, DALEKI_LAS), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
+  const podKorona = opcje.gestyLas ? uniform(0.31) : undefined;
+  const korony = cienPokrycia(u, LAS, null, podKorona), grupy = cienPokrycia(u, DALEKI_LAS), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
   const kula = new THREE.Mesh(geo, mat);
   kula.frustumCulled = false;
   if (zPrzelotem && kamera?.isPerspectiveCamera && !zeSdf && (glebia || zmianaChmur?.osLadowiska)) {
@@ -1102,9 +1184,13 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   };
   const pogoda = {
     cien: cienRoslin,
+    /** Światło wybuchów i strzałów (`walkaTSL.js`), gdy scena je ma. Pytaj przy budowie materiału, nie wcześniej. */
+    get walka() { return u.walka; },
     /** Barwa powietrza na promieniu, ta sama co w mgle gruntu (bryły zabudowy: `ziemiaLot/miasto`). */
     powietrze: ray => atmosfera(ray, u),
-    widok(lok, barwa) {
+    /** Barwa rzeczy na gruncie za chmurami. `walka` — światło wybuchów odbite od niej, policzone już z mgłą. */
+    widok(lok, bezWalki, walka = null) {
+      const barwa = walka ? bezWalki.add(walka) : bezWalki;
       const droga = lok.sub(vec3(0, 0, u.wys)).toVar();
       const d = length(droga).toVar();
       const kolor = chmury3D(tex, u.doChmur, u.promienChmur, droga.div(max(0.001, d)), d.mul(0.001), barwa, true);
@@ -1119,13 +1205,48 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   const krzewinki = poszycie(p, u, null, pogoda, korony, 'krzewinki');
   const odlamy = rumosz(p, u, pogoda, podstawa, korony);
   const pustynia = ostance(p, u, pogoda);
-  const oknaRoslin = [drzewa, zagajniki, kepy, trawa, runo, odlamy, pustynia, krzewinki].filter(Boolean);
+  // Dwie trawy stoją obok siebie do wyboru użytkownika (F2). Siana i rysowana jest tylko wybrana.
+  const lakaNowa = opcje.nowaTrawa ? nowaTrawa(p, u, tex, pogoda, korony, { adresOktawy, odstepSiatki, wagaSiatki, atmosfera }) : null;
+  const dawna = okno => lakaNowa ? { ustaw(lon, lat, wys, s) {
+    if (!lakaNowa.wlaczona.value || !lakaNowa.gotowa) return okno.ustaw(lon, lat, wys, s);
+    okno.mesh.visible = false;
+    return true;
+  } } : okno;
+  // Tak samo dwa lasy. Mapy cienia koron i las w pikselu gruntu są wspólne, więc przechodzą z rąk do rąk (`zmienLas`).
+  const lasNowy = opcje.gestyLas && buki ? gestyLas(p, u, opcje.gestyLas, buki.tekstury.kora, pogoda, korony, grupy, { odstepSiatki, wagaSiatki, atmosfera, cel: opcje.cel }) : null;
+  const rzadzi = () => !!lasNowy?.wlaczona.value && lasNowy.gotowa;
+  const dawny = okno => okno && lasNowy ? { ustaw(lon, lat, wys, s) {
+    if (!rzadzi()) return okno.ustaw(lon, lat, wys, s);
+    okno.mesh.visible = false;
+    for (const m of okno.modele) m.visible = false;
+    return true;
+  } } : okno;
+  let bylNowy = false;
+  function zmienLas() {
+    const nowy = rzadzi();
+    // Dawne okna mogły się odświeżyć w tej samej klatce, zanim nowy las był gotowy.
+    if (nowy) for (const o of [drzewa, zagajniki]) { o.mesh.visible = false; for (const m of o.modele) m.visible = false; }
+    if (nowy === bylNowy) return;
+    bylNowy = nowy;
+    u.dalekiLas.ustawGesty(nowy ? ODSTEP_PNI : KOMORKA, nowy);
+    podKorona.value = nowy ? 0.55 : 0.31;
+    if (!nowy) { korony.przywroc(); grupy.przywroc(); }
+  }
+  const oknaRoslin = [dawny(drzewa), dawny(zagajniki), lasNowy && { ustaw(lon, lat, wys, s) {
+    if (lasNowy.wlaczona.value) return lasNowy.ustaw(lon, lat, wys, s);
+    lasNowy.ukryj();
+    return true;
+  } }, lakaNowa && { ustaw(lon, lat, wys, s) {
+    if (lakaNowa.wlaczona.value) return lakaNowa.ustaw(lon, lat, wys, s);
+    lakaNowa.ukryj();
+    return true;
+  } }, dawna(kepy), dawna(trawa), dawna(runo), odlamy, pustynia, krzewinki].filter(Boolean);
   let pierwszeOkno = 0;
   if (zPrzelotem) tex.przelot = przelot(p, tex, u, kolorSceny, (dir, wilg, piksel) =>
     plamyLasu(tex, u, dir.sub(u.Z).mul(p.R).toVar(), wilg, piksel).maska);
   const niebo = tlo(p, tex, u);
   const kosmos = zPrzelotem && !gra && tlo(p, tex, u, true);
-  mat.colorNode = krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia);
+  mat.colorNode = krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, lakaNowa);
   scena.add(kula, niebo, kepy.mesh, trawa.mesh);
   if (globus) {
     // Po modelu orbitalnym i jego pokrywie chmur. Jedna waga HDR dla
@@ -1138,7 +1259,9 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (drzewa) scena.add(drzewa.mesh, zagajniki.mesh);
   scena.add(odlamy.mesh, runo.mesh);
   scena.add(...pustynia.obiekty, krzewinki.mesh);
+  if (lakaNowa) scena.add(...lakaNowa.obiekty);
   if (drzewa) scena.add(...drzewa.modele);
+  if (lasNowy) scena.add(...lasNowy.obiekty);
 
   function ustaw(lon, lat, wys, s, sun, czas, chmury, typ = 0, czasChmur = czas) {
     ustawPolozenie(p, u, lon, lat, s, sun);
@@ -1177,8 +1300,11 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     // Czas jest wspólny, więc gdy go zabrakło, w następnej klatce zaczyna kolejne okno.
     if (!s.roslinnoscGotowa) pierwszeOkno = (pierwszeOkno + 1) % oknaRoslin.length;
     podstawa.aktywne.value = odlamy.mesh.visible ? 1 : 0;
-    korony.aktywne.value = drzewa?.mesh.visible ? 1 : 0;
-    grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
+    if (lasNowy) zmienLas();
+    if (!bylNowy) {
+      korony.aktywne.value = drzewa?.mesh.visible ? 1 : 0;
+      grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
+    }
   }
   function jakoscChmur(oszczedne) { u.oszczedne.value = Number(oszczedne); }
   function iloscKlebow(rzadkie) { u.rzadkie.value = Number(rzadkie); }
@@ -1189,6 +1315,11 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     tex.zwolnij();
     for (const t of zWypieku) { t.dispose(); t.needsUpdate = true; }
   }
-  return { scena, ustaw, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek,
+  /** Dla `cienWzgorz`: zmienne siatki zamiast przekazywanych pikselowi. */
+  const wysokosc = xy => {
+    const z = Object.fromEntries(Object.entries(v).map(([n, w]) => [n, ({ float, vec2, vec3, vec4 })[w.nodeType](0).toVar()]));
+    return wysokoscWPunkcie(u, xy, u2 => grunt(p, tex, u2, z, true));
+  };
+  return { scena, ustaw, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
     promienie: tex.swiatlo, sdf: tex.sdf, przelot: tex.przelot, chmuryLotu: tex.chmuryLotu };
 }

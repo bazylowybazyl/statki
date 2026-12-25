@@ -23,9 +23,9 @@ export const SKARPA = 34, POD_PLYTA = -7;
 export const BULWAR_GRANICY = 92, H_BULWARU_GRANICY = 17;
 /**
  * Grunt kończy się na granicy z dawnym miastem: `odleglosc(x, t)` — metry od niej, ujemne w środku. Skarpa schodzi pod płytę, więc styk nie ma
- * pionowej ściany ani szpary. Za zagięciem tarasu grunt wchodzi pod łuk pokładu sam, tam liczy się granica z końca płaskiej części.
+ * pionowej ściany ani szpary; `skarpa(x, g, metry od wody)` podaje jej szerokość, gdy ma być łagodniejsza niż `SKARPA`. Za zagięciem tarasu grunt wchodzi pod łuk pokładu sam, tam liczy się granica z końca płaskiej części.
  */
-export function przytnijGrunt(W, odleglosc, zalom = 8800) {
+export function przytnijGrunt(W, odleglosc, zalom = 8800, skarpa = null) {
   const { nx, ny, krok, x0, g0, grunt, brzeg, piasek, plac } = W, B = 8;
   for (let j = 0; j < ny; j++) {
     const g = g0 + j * krok; if (g < 0) continue;
@@ -33,10 +33,11 @@ export function przytnijGrunt(W, odleglosc, zalom = 8800) {
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * krok, d = odleglosc(x, t);
       if (d < -900) { i += B; continue; }                    // głęboko w mieście: granica jest dalej niż następne oczka
-      const k = j * nx + i, lad = (d + BULWAR_GRANICY) * 10;
+      const k = j * nx + i, dalej = Math.max(0, (-d - 250) / 650), lad = (d + BULWAR_GRANICY - 2600 * dalej * dalej) * 10;      // 900 m od granicy brzeg jest już głębiej niż toń: bez tego na lagunie był prosty uskok barwy
       // bulwar: brzeg cofa się od granicy, a grunt wychodzi z wody łagodną plażą
       if (brzeg && brzeg[k] < lad && d < 400) { const byla = brzeg[k] < 0; brzeg[k] = Math.min(30000, lad); if (byla && lad > -200) { grunt[k] = Math.max(grunt[k], Math.round(Math.min(H_BULWARU_GRANICY, 14 + lad * .012) * 10)); if (piasek) piasek[k] = Math.min(piasek[k] || 255, 14); if (plac && lad > 160) plac[k] = 0; } }
-      if (d < -SKARPA) continue; grunt[k] = Math.round((POD_PLYTA + (grunt[k] * .1 - POD_PLYTA) * gladko(0, SKARPA, -d)) * 10);
+      const sz = skarpa && d > -260 && brzeg ? skarpa(x, g, brzeg[k] * .1) : SKARPA;
+      if (d < -sz) continue; grunt[k] = Math.round((POD_PLYTA + (grunt[k] * .1 - POD_PLYTA) * gladko(0, sz, -d)) * 10);
     }
   }
   return W;

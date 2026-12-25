@@ -3,6 +3,7 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, SRGBColorSpace } from 'three/webgpu';
 import { abs, floor, fract, sign, step, vec2, vec3 } from 'three/tsl';
 import { maybeGunzip } from '../../planetGen/planetGenFiles.js';
+import { oddajDanePoWyslaniu } from '../../tsl/kopiaCpu.js';
 import katalog from './katalog.json' with { type: 'json' };
 
 export const TROJKATY = Object.freeze([32, 120, 1728]); // od dalekiego, na egzemplarz
@@ -28,7 +29,8 @@ export async function wczytajModele() {
   const plik = await maybeGunzip(new Uint8Array(await odp.arrayBuffer()));
   const rozmiar = WIERZCHOLKI * 16;
   if (plik.byteLength !== rozmiar + BOK_ATLASU ** 2 * 4) throw new Error('Terra Nova: niezgodny wypiek TN2');
-  const dane = new Float32Array(plik.buffer, plik.byteOffset, WIERZCHOLKI * 4);
+  // kopia: widok trzymałby cały plik razem z pikselami atlasu, które odchodzą po wysłaniu na kartę
+  const dane = new Float32Array(plik.buffer, plik.byteOffset, WIERZCHOLKI * 4).slice();
   const atlas = new DataTexture(plik.subarray(rozmiar), BOK_ATLASU, BOK_ATLASU);
   atlas.name = 'Terra Nova · dachy i fasady TN2';
   atlas.colorSpace = SRGBColorSpace;
@@ -36,5 +38,6 @@ export async function wczytajModele() {
   atlas.minFilter = LinearMipmapLinearFilter;
   atlas.generateMipmaps = true;
   atlas.needsUpdate = true;
+  oddajDanePoWyslaniu(atlas);
   return { dane, atlas };
 }

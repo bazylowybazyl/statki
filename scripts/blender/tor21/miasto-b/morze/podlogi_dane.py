@@ -45,6 +45,11 @@ def _r0(q, a): ea, eb = q['r0']; return ea * eb / np.hypot(eb * np.cos(a), ea * 
 def _r1(n, q, a): return q['r1'] * (1 + .035 * np.sin(3 * a + 1) + .02 * np.sin(5 * a)) if not q.get('cicha') and n != 'przystan' else q['r1'] + 0 * a
 
 
+def _luk(a, b, k):
+    """Mniejsza z dwóch odległości, z łukiem zamiast rogu tam, gdzie obie krawędzie się spotykają (`k` — z jakiej odległości skręca)."""
+    h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b * (1 - h) + a * h - k * h * (1 - h)
+
+
 def brzeg(n, x, g):
     """Metry od krawędzi podłogi, dodatnie na niej."""
     x, g = _n(x), _n(g); q = W.PODLOGI[n]; mi = np.minimum
@@ -60,12 +65,13 @@ def brzeg(n, x, g):
         X, Y = lokalne(n, x, g); r, a = np.hypot(X, Y), np.arctan2(Y, X); F = mi(_r1(n, q, a) - r, r - _r0(q, a))
     if n == 'przystan': f = np.arctan2(g - U.PRZYSTAN[1], x - U.PRZYSTAN[0]); k = (f - .3) / (TAU / 10); return mi(F, np.abs(k - np.round(k)) * TAU / 10 * np.hypot(x - U.PRZYSTAN[0], g - U.PRZYSTAN[1]) - 44)
     if q.get('woda'): return mi(F, mi(-14 - U.lad(x, g), q['r1'] * (.80 + .20 * np.cos(np.arctan2(g - U.LODZIK[1], x - U.LODZIK[0]) - 2.6)) + 20 - np.hypot(x - U.LODZIK[0], g - U.LODZIK[1])))
-    if n != 'zagiel': F = mi(F, U.lad(x, g) - U.piasek(x, g) - 6)
+    if n != 'zagiel': lad = U.lad(x, g) - U.piasek(x, g) - 6; F = _luk(F, lad, 90) if n in ('wir', 'meduza', 'wachlarz') else mi(F, lad)      # wąski pas przed operą zniknąłby w łuku
     if n == 'kolo':
         cx, cg = next((a, b) for m, a, b, _, _ in U.JEDYNE if m == 'cien'); F = mi(F, mi(np.hypot(x - cx, g - cg) - 150, g - 40)); F = mi(F, mi(np.hypot(x - U.CZOLO_PNIA[0], g - U.CZOLO_PNIA[1]) - 190, np.hypot(x - U.WIR[0], g - U.WIR[1]) - 760))
         a, b = (np.array(U.punkt_zapadu(r, U.KURTYNA[0])) for r in (.99, 1.13)); F = mi(F, np.maximum(-U.kapsula(x, g, [a, b], U.KURTYNA[1] + 24), -500))
-    if n == 'wir': xm, gm, _ = W._miejsce('meduza'); F = mi(mi(F, g - 26), mi(x - 13330, np.hypot(x - xm, g - gm) - W.PODLOGI['meduza']['r1'] * 1.055)); F = mi(F, np.maximum(np.abs(x - U.WIR[0]) - 96, U.WIR[1] + 300 - g))
-    if n in ('meduza', 'grzywacz', 'wachlarz'): F = mi(F, g - 26)
+    if n == 'wir': xm, gm, _ = W._miejsce('meduza'); F = mi(_luk(_luk(F, np.hypot(x - xm, g - gm) - W.PODLOGI['meduza']['r1'] * 1.055, 260), g - 26, 200), x - 13330); F = mi(F, np.maximum(np.abs(x - U.WIR[0]) - 96, U.WIR[1] + 300 - g))
+    if n in ('meduza', 'wachlarz'): F = _luk(F, g - 26, 200)
+    if n == 'grzywacz': F = mi(F, g - 26)
     return F
 
 

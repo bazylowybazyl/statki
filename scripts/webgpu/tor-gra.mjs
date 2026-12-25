@@ -5,7 +5,7 @@
 //                                [m]: wzdłuż toru, od planety, w górę
 //                                `o150` zamiast numeru przęsła — 150 km od rozjazdu na obwodzie
 //     [--miejsca 207,789]       to samo co `--postoj`, ale po scenach jazdy, w tej samej grze (jedno miejsce w kolejce Chrome)
-//     [--sceny jazda,obwod,wstecz,alt,f9]  wstecz — rampa w mieście B po przyjeździe, tyłem do jazdy; jazda — przejazd do miasta B (E na zwrotnicy); obwod — bez wyboru: zakręt na burcie, pas powrotny, zjazd przed Bramę
+//     [--sceny jazda,obwod,wstecz,alt,f9]  wstecz — rampa w mieście B po przyjeździe, tyłem do jazdy; jazda — przejazd do miasta B (domyślny kierunek); obwod — wybrany powrót (jak E): zakręt na burcie, pas powrotny, zjazd przed Bramę
 //                                miasta A; alt — kamera wolna i kółko w biegu; f9 — powrót na start
 //     [--kadry struna-1,kop-2]  tylko wybrane kadry jazdy (reszta drogi bez zatrzymań)
 //     [--seria 250:8,690:8]      w podanym przęśle osiem kolejnych klatek jazdy (efekt stroboskopu, kop)
@@ -135,7 +135,7 @@ try {
     else {
       const T = await js('return h.tor.trasa()'), K = T.krok, S0 = 1e8, sR = T.sRozjazdu;
       if (SCENY.includes('obwod') && sR) {
-        await js("await h.tor.start(); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await js(NAGRYWAJ); await js("h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] }); return 1");
+        await js("await h.tor.start(); await h.tor.kierunek('prosto'); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await js(NAGRYWAJ); await js("h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] }); return 1");
         let nr = 50; const tO = Date.now();
         for (const [nazwa, km] of KADRY_OBWODU.filter((q) => !WYBRANE || WYBRANE.has(q[0]))) { const w = await js(JEDZ_DO(km < 0 ? sR + km * 1000 : S0 + km * 1000)); if (!w.trzyma) { zle(`${nazwa}: okręt spadł z platformy przed ${km} km obwodu`); break; } if (nazwa === 'znak' && args.znak) await js("document.body.classList.remove('bez-hud'); await h.runFrames(2); return 1"); await zrzut(`${nr++}-${nazwa}`); if (nazwa === 'przed-zwrotnica') { await js("document.body.classList.remove('bez-hud'); await h.runFrames(3); return 1"); await zrzut(`${nr - 1}b-znak-hud`); if (!args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(3); return 1"); } if (nazwa === 'wznosi-sie' && !args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(2); return 1"); }
         const w = await js(JEDZ_DO(1e12)); await zrzut(`${nr++}-puszczenie-a`); const kon = await js(`const g = h.stats().gracz; return { v: g.v, z: g.z }`); raport.obwod = { ...kon, ...w };

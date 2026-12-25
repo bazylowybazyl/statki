@@ -11,6 +11,7 @@ import { Discard, Fn, If, Loop, acos, attribute, clamp, cross, dot, float, floor
 import { pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { createCanvas2D } from '../canvas2d.js';
+import { wspolnaTekstura } from '../tsl/kopiaCpu.js';
 import { LINIE_TUNELU } from './geometria21.js';
 import { Z_TORU } from './rozklad21.js';
 import { cienZMapy, swiatloPlanety, ustawienie } from './materialToru.js';
@@ -57,18 +58,25 @@ async function piksele(nazwa) {
 
 function tekstura(poziomy, format, nazwa) {
   const t = new THREE.DataTexture(poziomy[0].data, poziomy[0].width, poziomy[0].height, format, THREE.UnsignedByteType);
-  Object.assign(t, { name: nazwa, mipmaps: poziomy, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace, needsUpdate: true }); return t;
+  Object.assign(t, { name: nazwa, mipmaps: poziomy, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace, needsUpdate: true }); return wspolnaTekstura(t);
 }
 
-/** Miejsca i obrazki albo null, gdy zestaw przęseł jest bez drzew. W Node (testy) obrazki zastępuje mała plansza. */
-export async function wczytajDrzewa21(opis) {
-  if (!Object.values(opis.czesci).some((c) => c.drzewa)) return null;
-  const pobierz = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`tor21: drzewa ${r.status}`); return r; };
-  const [op, miejsca] = await Promise.all([pobierz(adresObrazkow('drzewa.json')).then((r) => r.json()), pobierz(adresMiejsc('drzewa.bin')).then((r) => r.arrayBuffer())]);
-  const M = rozpakujDrzewa(miejsca, op.gatunki); let P, W = 16, H = 16, poz = 2;
+const pobierz = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error(`tor21: drzewa ${r.status}`); return r; };
+let obrazki = null;
+/** Opis i obrazki szesnastu gatunków: jedna para tekstur na stronę dla toru, dworców, gruntu i budowli miasta rozrywki (28 MB na karcie zamiast czterech takich par). */
+export const obrazkiDrzew21 = () => (obrazki ??= wczytajObrazki().catch((e) => { obrazki = null; throw e; }));
+async function wczytajObrazki() {
+  const op = await pobierz(adresObrazkow('drzewa.json')).then((r) => r.json()); let P, W = 16, H = 16, poz = 2;
   if (typeof createImageBitmap === 'function') { const [b, k] = await Promise.all([piksele('barwa.webp'), piksele('ksztalt.webp')]); W = b.W; H = b.H; poz = 6; P = poziomyDrzew(b.d, k.d, W, H, poz); }
   else P = poziomyDrzew(new Uint8Array(W * H * 4).fill(128), new Uint8Array(W * H * 12).fill(200), W, H, poz);
-  return { ...M, opis: op, barwa: tekstura(P.A, THREE.RGBAFormat, 'Tor TN • drzewa, barwa'), ksztalt: tekstura(P.B, THREE.RGFormat, 'Tor TN • drzewa, normalne') };
+  return { opis: op, barwa: tekstura(P.A, THREE.RGBAFormat, 'Tor TN • drzewa, barwa'), ksztalt: tekstura(P.B, THREE.RGFormat, 'Tor TN • drzewa, normalne') };
+}
+
+/** Miejsca toru i obrazki albo null, gdy zestaw przęseł jest bez drzew. W Node (testy) obrazki zastępuje mała plansza. */
+export async function wczytajDrzewa21(opis) {
+  if (!Object.values(opis.czesci).some((c) => c.drzewa)) return null;
+  const [O, miejsca] = await Promise.all([obrazkiDrzew21(), pobierz(adresMiejsc('drzewa.bin')).then((r) => r.arrayBuffer())]);
+  return { ...rozpakujDrzewa(miejsca, O.opis.gatunki), ...O };
 }
 
 /** Jeden materiał wszystkich gatunków. `U` — uniformy toru z `oko` (oko w osiach siatki toru), `cienie` — mapa cienia toru. */

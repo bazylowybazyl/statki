@@ -279,7 +279,7 @@ export class ObrazWalki {
       // trafienie WIĄZKI: receptura wiązki ma sygnaturę `impact(ctx, hull, hit)` — `WeaponFx.impact` (pociski: `(ctx, p, hull,
       // hit)`) dawał jej `hit` = undefined (wyjątek połykany po zdjęciu miejsca z budżetu trafień, nic się nie rysowało)
       const fw = T[o + 12] === RODZAJ.WIAZKA ? rodzinaWiazki(id) : null;
-      if (fw && (id === 'mars_phobos' || id === 'mars_pd')) {
+      if (fw && profilDziala(WEAPON_FX[id]?.fx, id)?.wiazka) {
         if (WeaponFx.impact(b, g[0], g[1], 1, h)) this.stat.trafieniaWiazek++;
       } else if (fw) {
         const H = this._hitW;
@@ -369,10 +369,10 @@ export class ObrazWalki {
   _ladowania(okrety, dt) {
     this._lad.n = 0;
     for (let j = 0; j < okrety.length; j++) {
-      const ok = okrety[j], s = ok.deimos?.stan;
-      if (!s || !ok.walka) continue; // pierwsza klatka przed migawką wież
-      const v = ok.model.bodies[0].vel, w = ok.walka, def = w.def;
-      if (s.faza) {
+      const ok = okrety[j], s = ok.deimos?.stan, w = ok.walka;
+      if (!w) continue;               // pierwsza klatka przed migawką wież
+      const v = ok.model.bodies[0].vel, def = w.def;
+      if (s?.faza) {
         const R = ok.model.ramaM.R;
         this._kier[0] = R[0]; this._kier[1] = R[3]; this._kier[2] = R[6];
         const K = ok.deimos.cfg?.karta || DEIMOS.karta;   // Deimos supercapitalu albo Grot M-07
@@ -384,9 +384,10 @@ export class ObrazWalki {
       for (let i = 0; i < def.length; i++) {
         if (!w.ladowanie[i]) continue;
         ramaWiezy(ok, def[i], this._czop, this._os);
-        for (let l = 0; l < 2; l++) {
+        const kod = w.bron[i].rodzaj === RODZAJ.WIAZKA ? -2 : -1;
+        for (let l = 0; l < w.bron[i].lufy; l++) {
           wylotLufy(def[i], w.yaw[i], w.pitch[i], l, this._czop, this._os, this._wylot, this._kier);
-          this._dodajLadowanie(v, dt, w.ladowanie[i], -1);
+          this._dodajLadowanie(v, dt, w.ladowanie[i], kod);
         }
       }
     }

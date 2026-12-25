@@ -154,6 +154,12 @@ def _przeszkody():
     return np.array(w)
 
 
+def _tory_statkow():
+    """Woda, po której kursują statki z rozkładu (`src/game/miastoB/ruchPlan.js`): x, g, pół szerokości pasa. Zapisuje ją `node scripts/miastoB-ruch.mjs --tory 1`."""
+    p = Path(__file__).resolve().parents[1] / 'ruch/tory-na-wodzie.json'
+    return np.array(json.loads(p.read_text('utf-8'))['tory'], float) if p.is_file() else np.zeros((1, 3)) - 1e6
+
+
 DL = dict(lodz_mala=26.0, lodz_srednia=44.0, lodz_duza=70.0)
 # Najmniejszy promień toru w długościach łodzi: kilwater ma 5,5 długości, więc skręca najwyżej o 40°
 NAJMNIEJ_R, NAJWIECEJ_R = 7.0, 17.0
@@ -161,7 +167,7 @@ NAJMNIEJ_R, NAJWIECEJ_R = 7.0, 17.0
 
 def rozstaw():
     """Nikt na nikogo nie wpada: okręgi płynących są rozłączne albo jeden w drugim, regaty krążą szykiem wokół wspólnego środka, a kotwica omija wszystkie tory."""
-    L = np.random.default_rng([42]); P = _przeszkody(); kola, stoja, w = [], [], {n: [] for n in DL}; Z = []      # kola: x, g, promień, zapas
+    L = np.random.default_rng([42]); P = _przeszkody(); S = _tory_statkow(); kola, stoja, w = [], [], {n: [] for n in DL}; Z = []      # kola: x, g, promień, zapas
     def wolne(x, g, r, z):      # koło regat jest pełne, okrąg płynącego jest tylko torem i mieści w środku mniejsze
         for i, q in enumerate(kola):
             d, p = math.hypot(x - q[0], g - q[1]), z + q[3]
@@ -184,15 +190,15 @@ def rozstaw():
     kurs, los = L.uniform(0, 2 * PI, len(x)), L.random(len(x)); nazwy = tuple(DL); typ = L.integers(0, 3, len(x)); dlg = np.array([DL[k] for k in nazwy])[typ]
     R = dlg * 1.3 * L.uniform(NAJMNIEJ_R, NAJWIECEJ_R, len(x)) * np.where(L.random(len(x)) < .5, -1, 1); j = np.flatnonzero(d < -90); j = j[_luk_na_wodzie(x[j], g[j], kurs[j], R[j], 24)]; plynie = 0; ile = [0, 0, 0]
     # największe potrzebują najwięcej miejsca, więc wybierają pierwsze; mniejsze krążą w środku ich torów
-    for q in np.concatenate([j[typ[j] == t][:n_] for t, n_ in ((2, 4000), (1, 6000), (0, 9000))]):
+    for q in np.concatenate([j[typ[j] == t][:n_] for t, n_ in ((2, 6000), (1, 12000), (0, 26000))]):
         if ile[typ[q]] >= (170, 60, 26)[typ[q]]: continue
         c = (x[q] - math.sin(kurs[q]) * R[q], g[q] + math.cos(kurs[q]) * R[q]); r = abs(R[q]); nz = nazwy[typ[q]]; zap = DL[nz] * 1.3 * .5 + 8
-        if not wolne(*c, r, zap) or np.any(np.abs(np.hypot(P[:, 0] - c[0], P[:, 1] - c[1]) - r) < P[:, 2] + zap): continue
+        if not wolne(*c, r, zap) or np.any(np.abs(np.hypot(P[:, 0] - c[0], P[:, 1] - c[1]) - r) < P[:, 2] + zap) or np.any(np.abs(np.hypot(S[:, 0] - c[0], S[:, 1] - c[1]) - r) < S[:, 2] + zap): continue
         kola.append((*c, r, zap)); w[nz].append((x[q], g[q], h[q], math.degrees(kurs[q]), 1.3, R[q])); plynie += 1; ile[typ[q]] += 1
     # ── Na kotwicy: przy brzegach i w zatokach ──
     for q in np.flatnonzero((d > -150) & (los < np.where(palma, .5, .62))):
         if len(stoja) >= 330: break
         nz = nazwy[len(stoja) % 3]; r = DL[nz] * 1.15 * .5 + 5
-        if any(abs(math.hypot(x[q] - k[0], g[q] - k[1]) - k[2]) < r + k[3] for k in kola[regaty:]) or any(math.hypot(x[q] - k[0], g[q] - k[1]) < k[2] + r for k in kola[:regaty]) or any(math.hypot(x[q] - k[0], g[q] - k[1]) < r + k[2] for k in stoja) or np.any(np.hypot(P[:, 0] - x[q], P[:, 1] - g[q]) < P[:, 2] + r): continue
+        if any(abs(math.hypot(x[q] - k[0], g[q] - k[1]) - k[2]) < r + k[3] for k in kola[regaty:]) or any(math.hypot(x[q] - k[0], g[q] - k[1]) < k[2] + r for k in kola[:regaty]) or any(math.hypot(x[q] - k[0], g[q] - k[1]) < r + k[2] for k in stoja) or np.any(np.hypot(P[:, 0] - x[q], P[:, 1] - g[q]) < P[:, 2] + r) or np.any(np.hypot(S[:, 0] - x[q], S[:, 1] - g[q]) < S[:, 2] + r): continue
         stoja.append((x[q], g[q], r)); w[nz].append((x[q], g[q], h[q], math.degrees(kurs[q]), 1.15, 0))
     return {**{n: np.array(t) for n, t in w.items()}, 'zaglowka': np.array(Z)}

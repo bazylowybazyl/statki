@@ -15,7 +15,7 @@ import { swiatloPortu } from '../swiatloKanalu.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { CIEN, LINIE_TUNELU, SRODEK_CZOLA, WARSTW, ZAWIAS } from './geometria21.js';
 import { barwaZaruTSL, ladowanieTSL, zarHamulcaTSL } from './falaToru.js';
-import { RODZAJ, TRYB, Z_TORU } from './rozklad21.js';
+import { POD_PRAD, RODZAJ, TRYB, Z_TORU } from './rozklad21.js';
 
 /** Światło, które wraca od złotych ścian kanału na ciemny grafit obudowy rampy: tyle, żeby było widać materiał (wzór `rampa.png`). */
 const ODBICIE_KANALU = [.41, .32, .265];
@@ -148,7 +148,7 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
 
   mat.positionNode = Fn(() => {
     const t0 = attribute('tor0', 'vec4'), t1 = attribute('tor1', 'vec4'), t2 = attribute('tor2', 'vec4'), t3 = attribute('tor3', 'vec4'), g = zrodlo(), W = ustawienie(U, g.p, g.n, { t0, t1, t3 });
-    const swiatlo = floor(t3.w.add(.5).div(8)).toVar(), rodzaj = t3.w.sub(swiatlo.mul(8)).toVar(), wstecz = select(abs(rodzaj.sub(RODZAJ.statek)).lessThan(.5).and(t3.z.greaterThan(0)), float(-1), float(1)).toVar();
+    const swiatlo = floor(t3.w.add(.5).div(8)).toVar(), rodzaj = t3.w.sub(swiatlo.mul(8)).toVar(), wstecz = select(abs(rodzaj.sub(RODZAJ.statek)).lessThan(.5).and(t3.z.greaterThan(0)).or(abs(t3.z.sub(POD_PRAD)).lessThan(.1)), float(-1), float(1)).toVar();
     vP.assign(g.p); vN.assign(vec4(g.n, g.luna ? select(abs(rodzaj.sub(RODZAJ.czolo)).lessThan(.5), max(g.luna, 0).mul(4), select(t3.y.lessThan(.495), t3.y.div(.49), float(0))) : select(t3.y.lessThan(.495), t3.y.div(.49), float(0)))); vNs.assign(W.N); vK.assign(g.k);
     // punkt w osiach przęsła, na którym stoi: X od jego środka, Y od osi pasa głównego, Z od osi pasów
     const m = vec3(W.x.mul(wstecz).add(t2.w), g.p.y.mul(wstecz).add(t3.z), select(W.wiraz, g.p.z, W.z.add(t0.z).sub(Z_TORU))).toVar();
@@ -240,7 +240,8 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       // Ściany obudowy zwrócone ku planecie nie widzą Słońca ani lamp: świeci im tylko druga ściana kanału i nawierzchnia rampy.
       E.addAssign(vec3(...ODBICIE_KANALU).mul(max(nT.y.negate(), 0)).mul(N.z.abs().oneMinus()).mul(step(560, abs(p.y))).mul(smoothstep(700, 1100, vM.z))); });
     // Wyrzutnia stoi w kanale miasta A: do Bramy świeci jej jego światło, za Bramą już samo Słońce.
-    const wKanale = smoothstep(500, -500, vI.w.add(vM.x).sub(U.czola.element(4).w)).mul(smoothstep(700, 1100, vM.z)).mul(czolo.oneMinus()).mul(step(nrSwiatla, .5)).toVar();
+    // Za początkiem rampy to samo światło dostaje stacja przy Koronie miasta B i statki, które na niej stoją.
+    const wKanale = max(smoothstep(500, -500, vI.w.add(vM.x).sub(U.czola.element(4).w)), step(U.rampa.x, vI.w.add(vM.x))).mul(smoothstep(700, 1100, vM.z)).mul(czolo.oneMinus()).mul(step(nrSwiatla, .5)).toVar();
     If(wKanale.greaterThan(.004), () => { E.assign(mix(E, swiatloPortu(N, L, .86, N.z.mul(.37).add(.48), true), wKanale)); });
     E.addAssign(wspolne.walka(N, P));
     // Szczeliny cewek mają 42–78 m szerokości i mapa cienia (7 m) ich nie rozróżnia: ich wnętrze ściemnia przekrój.
@@ -249,7 +250,7 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     });
     // blask fali: cewki pod platformą gracza oświetlają brzegi szczelin i spód platformy
     // (`U.gracz`: droga, siła, pół jasnego odcinka, wysokość platformy względem osi — mała płaszczka jedzie niżej)
-    const ds = vI.w.add(vM.x).sub(U.gracz.x).toVar(), wys = p.z.add(U.gracz.w.mul(rowne(rodzaj, RODZAJ.platforma, .5)).mul(step(abs(vM.y.sub(p.y)), 1))).toVar();
+    const ds = vI.w.add(vM.x).sub(U.gracz.x).mul(U.zwrot).toVar(), wys = p.z.add(U.gracz.w.mul(rowne(rodzaj, RODZAJ.platforma, .5)).mul(step(abs(vM.y.sub(p.y)), 1))).toVar();
     If(U.gracz.y.greaterThan(.5).and(rodzaj.greaterThan(2.5)).and(czolo.lessThan(.5)).and(abs(ds).lessThan(5200)).and(abs(p.y).lessThan(560)).and(wys.lessThan(-300)), () => {
       const u = max(abs(ds).sub(U.gracz.z), 0).div(U.gracz.z.mul(15 / 7)), sila = exp(u.mul(u).mul(-1.6)).mul(U.gracz.y), gl = smoothstep(-.25, .6, n.z), q1 = p.y.add(229).div(46), q2 = p.y.sub(252).div(56), wneka = smoothstep(-496, -480, wys);
       E.addAssign(vec3(.08, .50, .62).mul(sila).mul(gl).mul(float(1).div(q1.mul(q1).add(1)).add(float(1).div(q2.mul(q2).add(1)))).mul(.42).mul(wneka).mul(smoothstep(-300, -410, wys)).mul(smoothstep(560, 420, abs(p.y))));

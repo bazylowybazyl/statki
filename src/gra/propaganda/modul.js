@@ -53,7 +53,7 @@ export const modulPropagandy = {
     const E = this.tor, O = ctx.tor?.obraz; if (!E?.grupa || !O) return;
     if (!this.pudla && ctx.rozmycieRuchu) { this.pudla = true; ctx.rozmycieRuchu.bryly.add((R, _, q) => { if (E.widac) E.uklad.pudla(R, E.srodek, q.cam); }); }
     const { o } = ctx.tor.trasa, S = E.srodek, st = ctx.fiz.torStan, p = st?.trzyma ? ctx.okr3d.obrazGracza()?.rama.pos : null, oko = O.rozklad.oko, W = this.widok; let s = null;
-    if (p) { s = (o.kat - Math.atan2(ctx.u.Y + p[1] - S.y, ctx.u.X + p[0] - S.x)) * o.r; s += o.obwod * Math.round((st.s - s) / o.obwod); }
+    if (p) { s = (o.kat - Math.atan2(ctx.u.Y + p[1] - S.y, ctx.u.X + p[0] - S.x)) * o.r; s += o.obwod * Math.round((ctx.tor.trasa.sRingu(st.s) - s) / o.obwod); }
     E.uklad.ruch(s, p ? st.v : 0, t.dtGry);
     // te same warunki, co przęsła w `rozklad21.js`: tunel widać z wnętrza i przez portal, z rampy tylko blisko, a z głębi tunelu nie widać odkrytego toru
     W.tunel = oko.wTunelu || oko.portal ? Infinity : oko.naRampie ? 16000 : 0; W.odkryty = !oko.naRampie && !(oko.wTunelu && oko.s > ctx.tor.trasa.sB + 90000); W.zasieg = O.rozklad.progi.b * .95;

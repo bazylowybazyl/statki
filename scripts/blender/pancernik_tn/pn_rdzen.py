@@ -1,4 +1,4 @@
-"""Reaktor pod pokładem: w otworze między wieżą B a cytadelą leżą ukośne belki pancerne, przez które widać pierścienie."""
+"""Reaktor pod pokładem: w otworze między kulami B a cytadelą leżą ukośne belki pancerne, przez które widać pierścienie."""
 import math
 
 import numpy as np

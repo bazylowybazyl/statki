@@ -89,7 +89,7 @@ function wylotyMarsa(d) {
 // Pozostałe wyloty MAIN to żarzące wnętrza dzwonów w GLB. Na Atlasie jest ich pięć, pozostałe
 // części „silnik” są osłonami. Pozycja na tylnej krawędzi żaru w P0, kierunek ku rufie.
 const _wyloty = new WeakMap();
-function wylotyModelu(d) {
+export function wylotyModelu(d) {
   if (_wyloty.has(d.glb)) return _wyloty.get(d.glb);
   if (MODELE_SZKIELETU[d.klucz]?.mars) {
     const wynik = wylotyMarsa(d);

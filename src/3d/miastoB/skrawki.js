@@ -12,8 +12,8 @@ export function siatkaSkrawkow(uklad, rodzaj) {
     if (o.zostaje || o.palac) continue; laty++;
     const nx = Math.ceil(2 * o.a / OCZKO), ny = Math.ceil(2 * o.b / OCZKO), w = [];
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-      // punkty spoza elipsy zsuwają się na jej obrys, więc krawędź jest gładka
-      let a = -1 + 2 * i / nx, b = -1 + 2 * j / ny; const r = Math.sqrt(a * a + b * b); if (r > 1) { a /= r; b /= r; }
+      // punkty spoza obrysu zsuwają się na niego, więc krawędź jest gładka; sam obrys faluje o kilka procent, bo równa elipsa lasu wyglądała jak wycięta cyrklem
+      let a = 1.1 * (-1 + 2 * i / nx), b = 1.1 * (-1 + 2 * j / ny); const kat = Math.atan2(b, a) + o.x, kraj = 1.01 + .035 * Math.sin(kat * 3) + .025 * Math.sin(kat * 7 + 1.3) + .018 * Math.sin(kat * 13 + 4.1), r = Math.sqrt(a * a + b * b) / kraj; if (r > 1) { a /= r; b /= r; }
       const x = o.x + a * o.a, t = Math.min(PLAN_TN.W - 4, Math.max(1, o.t + b * o.b)), f = zgiecie21(u, uklad.s0 + x); przekrojMiasta21(p, f, t, NAD_PLYTA);
       const g = PLAN_TN.brzeg - p.y, h = p.z - PLAN_TN.poziom, grunt = uklad.grunt(x, g); w.push({ x: x - uklad.X0, g, h, r, n: [0, p.s, p.c], pod: grunt !== null && grunt > h + POD_GRUNTEM });
     }

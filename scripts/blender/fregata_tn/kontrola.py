@@ -16,6 +16,7 @@ TU = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(TU), str(TU.parent / 'supercapital_tn')]
 from fg_linie import K_WIEZY, SILNIKI  # noqa: E402
+from kula import SRODEK, WYLOT  # noqa: E402
 
 OUT = TU.parents[2] / '.tmp' / 'blender' / 'fregata-tn-nowa'
 bpy.ops.wm.open_mainfile(filepath=str(OUT / 'fregata-tn-nowa.blend'), load_ui=False)
@@ -47,7 +48,8 @@ def drzewo(nazwy):
     return BVHTree.FromPolygons(np.concatenate(V).tolist(), F)
 
 
-# ---- wieże: strzał na wprost, sektor bez przeszkód i szerokość względem kadłuba
+# ---- kule laserowe: strzał na wprost, sektor bez przeszkód i szerokość względem kadłuba
+R = 12.0 * K_WIEZY
 kadlub = np.concatenate([v for q, (v, _) in S.items() if 'Wieża' not in q and 'Broń' not in q])
 for w, prosto in (('Wieża A', 0), ('Wieża X', 180)):          # wieża X w spoczynku patrzy za rufę
     o = bpy.data.objects[w]
@@ -57,13 +59,10 @@ for w, prosto in (('Wieża A', 0), ('Wieża X', 180)):          # wieża X w spo
     def _r(az, el, d, y):
         a, e = math.radians(az), math.radians(el)
         return Vector((d * math.cos(a) * math.cos(e) - y * math.sin(a), d * math.sin(a) * math.cos(e) + y * math.cos(a), d * math.sin(e)))
-    zas = lambda az, el: any(T.ray_cast(c + Vector((0, 0, 6.0 * K_WIEZY)) + _r(az, el, 14 * K_WIEZY, y), _r(az, el, 1, 0), 900)[0] is not None
-                             for y in (-3.9 * K_WIEZY, 3.9 * K_WIEZY))
+    zas = lambda az, el: any(T.ray_cast(c + Vector((0, 0, SRODEK * R)) + _r(az, el, WYLOT * R, y), _r(az, el, 1, 0), 900)[0] is not None for y in (-.2 * R, .2 * R))
     wprost = [e for e in (0, -2, -4, -5, -6) if not zas(prosto, e)]
     wolne = [a for a in range(-180, 180, 5) if not zas(a, 0)]
-    v = S[w][0]
-    tul = (v[:, 0] - c.x) * math.cos(math.radians(prosto)) < 17.5 * K_WIEZY
-    szer = float(np.abs(v[tul, 1]).max())
+    szer = float(np.abs(S[w][0][:, 1]).max())
     k = float(np.abs(kadlub[np.abs(kadlub[:, 0] - c.x) < 4, 1]).max())
     zaj = [a for a in range(-180, 180, 5) if a not in wolne]
     print(f'{w}: prosto ({prosto} st.) wolna przy opuszczeniu {wprost} st.; w poziomie wolne {len(wolne) * 5} z 360 st., zasłonięte: {zaj[:1]}…{zaj[-1:]}; '

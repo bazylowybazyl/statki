@@ -463,6 +463,8 @@ export const modulWalki = {
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
       /** Cele wież automatu gracza (id okrętu na wieżę, −1 brak) z migawki. */
       celeWiez: () => { const T = gracz(ctx)?.walka; return T ? Array.from(T.celA) : []; },
+      /** Postęp ładowania wież okrętu `id` (domyślnie gracza): działa szynowe i kule laserowe, 0 — nie ładuje. */
+      ladowania(id) { const T = (id == null ? gracz(ctx) : okretLustra(ctx, id))?.walka; return T ? Array.from(T.ladowanie) : []; },
       /** Obraz dla nakładki interfejsu (obiekt trwały): ids / n / namiar, tryb namierzania, komunikat. */
       obrazCelow() {
         const O = _obraz, K = S.komunikat;
