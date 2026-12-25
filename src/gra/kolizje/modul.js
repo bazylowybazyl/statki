@@ -3,9 +3,11 @@
 // KLEJ STRONY, nic więcej: wypieki pola (`assets/terra-nova/bryly21/`) wczytane raz i oddane workerowi bez kopii (rozkaz `ringPlik`), opis ringu
 // (`ring`), przełącznik F2 na żywo (`ringWl`; ruch statków włącza i wyłącza razem ze ścianami) i zdarzenia z migawki: dźwięk i wstrząs kadru (`odczucia.js`) oraz lista dla narzędzi. Strona pola nie
 // trzyma: to 120 MB, z torem 220, a pyta o nie tylko fizyka. Na liście `MODULY_GRY` stoi PO stoczni, torze, mieście, dworcach i ruchu, bo bierze z nich układ.
+// Dźwięk i wstrząs biorą też zderzenia okręt–okręt (`fiz.zdarzeniaStyku`), wszędzie, nie tylko w ringu.
 // Hak narzędzi `window.__gra.kolizje`: stan(), odstep(x, y, z), przeswit(id), uderzenia(n), gdzie(), postaw({ luk, bok, z, kurs, v }), ustaw(wl).
 import { PLIKI_RINGU, daneRingu, plikiRingu } from '../../okrety-szkielet/ring/dane.js';
 import { ZD_RINGU } from '../../okrety-szkielet/ring/stan.js';
+import { ZD_STYKU } from '../../okrety-szkielet/fizyka/zdarzeniaStyku.js';
 import { punktOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { modulDworca } from '../dworzec/modul.js';
@@ -25,19 +27,19 @@ export const modulKolizji = {
   nazwa: 'kolizje',
   /** Skąd bierze bajty pliku (test podstawia własne). */
   async pobierz(nazwa) { const w = await fetch(URLE[nazwa]); if (!w.ok) throw new Error(`${PLIKI_RINGU[nazwa]}: ${w.status}`); return rozpakuj(await w.arrayBuffer()); },
-  ctx: null, uklad: null, wl: false, dziala: false, zbudowany: false, blad: '', ladowanie: null, czasy: null, uderzenia: [], ile: null, odczucia: null, dzwiek: null,
+  ctx: null, uklad: null, wl: false, dziala: false, zbudowany: false, blad: '', ladowanie: null, czasy: null, uderzenia: [], ile: null, odczucia: null, dzwiek: null, okretow: { n: 0, maks: 0 },
 
   async start(ctx) {
     this.ctx = ctx; this.uklad = modulStoczni.uklad; this.wl = this.dziala = this.zbudowany = false; this.blad = ''; this.ladowanie = null; this.uderzenia = []; this.ile = { udar: 0, tarcie: 0, zgniot: 0, pocisk: 0 };
     this.czasy = { pobranie: 0, odczyt: 0, budowa: 0 };
-    this.odczucia = this.dzwiek = null;
-    const o = this.uklad?.droga?.orbita, R = ctx.przelaczniki; if (!o) return;
+    // Dźwięk i wstrząs także bez ringu: zderzają się też okręty ze sobą.
     const dz = this.dzwiek = utworzDzwiekKolizji(ctx, globalThis), W = ctx.kam?.wstrzas;
     this.odczucia = new Odczucia({
       zagraj: (...a) => dz?.zagraj(...a), szarpnij: (dv, masa) => { if (W) noteCameraHit(W, dv, masa); },
       ociera: (slizg, x, y, z, sila) => { if (W) noteCameraRub(W, slizg); dz?.ociera(x, y, z, sila); }
     });
     ctx.F.naZmianeOkretow?.push?.((co) => { if (co === 'reset') { this.odczucia.reset(); dz?.reset(); } });
+    const o = this.uklad?.droga?.orbita, R = ctx.przelaczniki; if (!o) return;
     this.wl = kolizjeWlaczone(R);
     R?.sluchaj?.((z) => { if (z.id === PRZELACZNIK_KOLIZJI.id && !z.blad) this.ustaw(z.wartosc !== 'wylaczone'); });
     // Kurtyna czeka na ściany: okręt, który stoi przy starcie między nimi, nie dostaje ich w locie.
@@ -81,6 +83,7 @@ export const modulKolizji = {
 
   poKrokuFizyki(ctx) {
     this.odczucia?.krok(ctx.fiz);
+    const P = ctx.fiz?.zdarzeniaStyku; if (P) for (let o = 0; o < P.length; o += ZD_STYKU) { this.okretow.n++; this.okretow.maks = Math.max(this.okretow.maks, P[o + 6]); }
     const Z = ctx.fiz?.zdarzeniaRingu; if (!Z) return;
     for (let i = 0; i < Z.length / ZD_RINGU; i++) { const q = opisZdarzenia(Z, i, ctx.fiz.czas); if (q.rodzaj in this.ile) this.ile[q.rodzaj]++; this.uderzenia.push(q); }
     if (this.uderzenia.length > 2 * PAMIEC) this.uderzenia.splice(0, this.uderzenia.length - PAMIEC);
@@ -96,14 +99,14 @@ export const modulKolizji = {
     return {
       /** Czy ściany działają, ile trwało wczytanie, koszt kroku, liczniki rdzenia i uderzeń. */
       stan: async () => { const st = ctx.fiz.stat; return { wl: m.wl, dziala: m.dziala, zbudowany: m.zbudowany, czasy: { ...m.czasy }, ringMs: st.ringMs ?? 0, ruchMs: st.ruchRinguMs ?? 0, krokMs: st.fizMs ?? 0, uderzen: { ...m.ile }, rdzen: m.ctx ? await m.rozkaz('ringStan') : null }; },
-      /** Wstrząs kadru tej klatki [px] i liczniki dźwięku zderzeń. */
-      odczucia: () => { const W = ctx.kam?.wstrzas; return { px: W ? Math.round(W.amp * 100) / 100 : 0, audio: m.dzwiek?.stat ?? null }; },
+      /** Wstrząs kadru tej klatki [px], liczniki dźwięku zderzeń i zderzeń okręt–okręt (ile, najszybsze zbliżanie). */
+      odczucia: () => { const W = ctx.kam?.wstrzas; return { px: W ? Math.round(W.amp * 100) / 100 : 0, audio: m.dzwiek?.stat ?? null, okretow: { ...m.okretow } }; },
       /** Ściana najbliżej punktu układu fizyki, domyślnie środka okrętu gracza: { odstep, sciana, n, luk, bok, z }. */
       odstep: (x = poza()?.x, y = poza()?.y, z = poza()?.z) => m.rozkaz('ringOdstep', x, y, z),
       /** Najmniejszy prześwit kadłuba okrętu (domyślnie gracza) i miejsce, w którym jest najciaśniej. */
       przeswit: (id = ctx.fiz.gracz?.id) => m.rozkaz('ringPrzeswit', id),
       uderzenia: (n = 10) => m.uderzenia.slice(-n),
-      wyczysc() { m.uderzenia.length = 0; for (const k in m.ile) m.ile[k] = 0; return true; },
+      wyczysc() { m.uderzenia.length = 0; m.okretow.n = m.okretow.maks = 0; for (const k in m.ile) m.ile[k] = 0; return true; },
       gdzie: () => (m.uklad?.droga?.orbita && poza() ? naRingu(poza()) : null),
       /** Okręt gracza w osiach ringu: kurs [°] od kierunku lotu ku kosmosowi, prędkość wzdłuż dziobu [m/s]. */
       postaw({ luk = 0, bok = 0, z = 0, kurs = 0, v = 0 } = {}) {

@@ -22,6 +22,7 @@ import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 import { zbierzTor } from './naped/tor.js';
 import { zbierzDok } from './dok/dok.js';
 import { zastosujZdarzeniaRingu } from './ring/stan.js';
+import { migawkaStykow, zastosujStyki } from './fizyka/zdarzeniaStyku.js';
 import { ustawBron } from './dok/uzbrojenie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
@@ -86,6 +87,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     pierscienie: sc.pierscienie?.migawka() ?? null,
     // ściany ringu: uderzenia, tarcie, zgniot i pociski z tego kroku (`ring/stan.js`: `ZD_RINGU`, `TYP_RINGU`) albo null; lustro: `sc.zdarzeniaRingu`
     ring: sc.ring?.migawka() ?? null,
+    // zderzenia i tarcie okręt–okręt z tego kroku (`fizyka/zdarzeniaStyku.js`: `ZD_STYKU`) albo null; lustro: `sc.zdarzeniaStyku`
+    styki: migawkaStykow(sc),
     // statki w ringu: poprawki wobec wzoru i zdarzenia (rozbicie, styk) albo null; lustro: `sc.ruchRingu` (`poprawki`, `zdarzenia`)
     ruchRingu: sc.ruchRingu?.migawka() ?? null,
     // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
@@ -211,6 +214,7 @@ export function zastosujKrok(sc, k) {
   if (k.bomby !== undefined) zastosujBomby(sc, k.bomby);
   if (sc.pierscienie) sc.pierscienie.zastosuj(k.pierscienie);
   zastosujZdarzeniaRingu(sc, k.ring);
+  zastosujStyki(sc, k.styki);
   if (sc.ruchRingu) sc.ruchRingu.zastosuj(k.ruchRingu);
   if (k.superbron && sc.superbronie) Object.assign(sc.superbronie.stan, k.superbron);
   if (k.deimos) for (let i = 0; i < k.deimos.length; i += 2)
