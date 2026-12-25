@@ -63,14 +63,28 @@ export class BateriaDeimosa {
     this.cel = null;
     this.brud = false;
     this.czas = 0;
+    this.oplacone = 0;                 // energia za ładowanie, które jeszcze nie wystrzeliło (`zasoby.js`)
+    this.zasoby = ok.walka?.zasoby || null;
   }
 
   _wynik(wynik) {
     this.brud = true;
     const s = this.stan;
     s.nr++; s.wynik = wynik;
-    if (wynik !== 'ok' && wynik !== 'zajeta') { s.faza = ''; s.u = 0; this.cel = null; }
+    if (wynik !== 'ok' && wynik !== 'zajeta') {
+      s.faza = ''; s.u = 0; this.cel = null;
+      if (this.oplacone > 0) this.zasoby?.zwroc(this.oplacone);
+      this.oplacone = 0;
+    }
     return wynik;
+  }
+
+  /** Energia za całą serię. `czeka` — działo NPC: reszta jego broni ma jej tę energię zostawić. */
+  _energia(sc, ok, czeka) {
+    const Z = this.zasoby = sc.walka.nastawy.zasoby ? ok.walka?.zasoby || null : null, k = this.cfg.karta.energyCost;
+    if (Z && !Z.bierzWprost(k, czeka)) return false;
+    this.oplacone = Z ? k : 0;
+    return true;
   }
 
   _sprawdz(sc, ok) {
@@ -112,7 +126,7 @@ export class BateriaDeimosa {
     this.cel = t; s.celId = t ? t.id : -1;
     const v = t ? this.lokalny : this.c;
     v[0] = q[0]; v[1] = q[1]; v[2] = q[2];
-    const blad = this._sprawdz(sc, ok);
+    const blad = this._sprawdz(sc, ok) || (this._energia(sc, ok, false) ? '' : 'energia');
     return blad ? this._wynik(blad) : this._zacznij();
   }
 
@@ -129,7 +143,7 @@ export class BateriaDeimosa {
       if (!t) return;
       this.cel = t; s.celId = t.id;
       this.lokalny[0] = a.x; this.lokalny[1] = a.y; this.lokalny[2] = a.z;
-      if (!this._sprawdz(sc, ok)) this._zacznij();
+      if (!this._sprawdz(sc, ok) && this._energia(sc, ok, true)) this._zacznij();
       else this.cel = null;
       return;
     }
@@ -152,6 +166,7 @@ export class BateriaDeimosa {
     }
     if (!n) { this._wynik('blokada'); return; }
     if (!s.pary) s.deimos = K.cooldown;
+    this.oplacone = 0;
     s.strzal++; s.pary++;
     // Symetryczna para działa w osi wzdłużnej, bez momentu skręcającego.
     const v = ok.model.bodies[0].vel, R = ok.model.ramaM.R, dv = n * this.cfg.odrzut;

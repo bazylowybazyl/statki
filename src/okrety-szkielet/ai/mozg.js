@@ -21,7 +21,8 @@ import { AI_PERSONALITIES, AI_EFFECTIVE_TIME_OF_FLIGHT, resolveCapitalIdealRange
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA } from '../../data/aiOkretow.js';
 import { powerSignatureMul } from '../../game/shipPower.js';
 import { wiezeModelu } from '../walka/gniazda.js';
-import { GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
+import { GRUPY, RODZAJ, RODZINY_WIEZ, bronOkretu } from '../walka/bronie.js';
+import { MODELE_SZKIELETU } from '../modele.js';
 import { wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
@@ -38,16 +39,23 @@ export const NAZWY_TRYBOW = Object.freeze(['wył.', 'czuwa', 'podejście', 'trzy
 // ------------------------------------------------------------------------------------------------- dane modelu (raz)
 
 /** Kurs bojowy z wież (raz na model): kąt celu od dziobu z największą liczbą dział głównych z czystą linią ognia. */
-const KROK_BURTY = 5 * Math.PI / 180, BOW_PREF = 0.75, DYSTANS_PROBY = 2500;
+const KROK_BURTY = 5 * Math.PI / 180, BOW_PREF = 0.75;
+/** Cel próbny stoi co najmniej tyle [j.] od środka okrętu, a od superkapitału dwa jego promienie, żeby nie wypadł w kadłubie. */
+const DYSTANS_PROBY = 2500;
+/** Okręt liczący siłę ognia (`kursOgnia` w rejestrze) celuje z odległości, z której naprawdę walczy: z bliska jego dziób zasłania ciężkie kule. */
+const DYSTANS_SILY = 4000;
+/** Obrażenia na sekundę jednej wieży z całego cyklu: ładowanie, seria wiązki, przeładowanie. */
+const silaWiezy = (id) => { const B = bronOkretu(id); return B.obrazenia * B.lufy * B.salwa / (B.ladowanie + (B.salwa - 1) * B.odstepSalwy + B.przeladowanie); };
 export function burtyModelu(d) {
   if (d._aiBurty) return d._aiBurty;
-  const wieze = wiezeModelu(d), m = d.mapa;
+  const naSile = MODELE_SZKIELETU[d.klucz]?.kursOgnia === 'sila';
+  const wieze = wiezeModelu(d), m = d.mapa, proba = Math.max(naSile ? DYSTANS_SILY : DYSTANS_PROBY, 2 * d.promien);
   const osie = [1, 0, 0, 0, 1, 0, 0, 0, 1], wylot = [0, 0, 0], kierunek = [0, 0, 0];
   // Przy tej samej liczbie wież wybieramy burtę z większą liczbą ciężkich baterii.
   const pole = (beta) => {
     // Wszystkie wieże zbiegają się na jednym celu. Pilot trzyma okręt nad nim.
-    const x = Math.cos(beta) * DYSTANS_PROBY, y = Math.sin(beta) * DYSTANS_PROBY, z = -AI_OKRETOW.nadCelem;
-    let n = 0, baterie = 0;
+    const x = Math.cos(beta) * proba, y = Math.sin(beta) * proba, z = -AI_OKRETOW.nadCelem;
+    let n = 0, baterie = 0, sila = 0;
     for (const w of wieze) {
       if (w.grupa !== GRUPY.DZIALA && w.grupa !== GRUPY.BATERIA) continue;
       const R = RODZINY_WIEZ[w.rodzina];
@@ -68,18 +76,19 @@ export function burtyModelu(d) {
         if (m && liniaPrzezKadlub(m, wylot[0], wylot[1], wylot[2], x, y, z)) continue;
       }
       n++;
+      if (naSile) sila += silaWiezy(w.bron);
       if (w.grupa === GRUPY.BATERIA) baterie++;
     }
-    return { n, baterie };
+    return { n, baterie, sila: naSile ? Math.round(sila) : n };
   };
-  let best = 0, bestN = -1, bestB = 0, bow = 0;
+  let best = 0, bestN = -1, bestB = 0, bestS = -1, bow = 0, bowS = 0;
   for (let k = 0; k <= 72; k++) {
     const beta = k === 0 ? 0 : ((k & 1) ? 1 : -1) * Math.ceil(k / 2) * KROK_BURTY;
-    const { n, baterie } = pole(beta);
-    if (k === 0) bow = n;
-    if (n > bestN || (n === bestN && baterie > bestB)) { bestN = n; bestB = baterie; best = beta; }
+    const { n, baterie, sila } = pole(beta);
+    if (k === 0) { bow = n; bowS = sila; }
+    if (sila > bestS || (sila === bestS && baterie > bestB)) { bestN = n; bestB = baterie; bestS = sila; best = beta; }
   }
-  if (bow >= bestN * BOW_PREF) best = 0;
+  if (bowS >= bestS * BOW_PREF) best = 0;
   const druga = pole(-best);
   const sym = Math.abs(best) > 0.2 && druga.n === bestN && druga.baterie === bestB;
   // zasięgi NIE są tu zapamiętane: liczy je każda decyzja z wież okrętu (`zasiegiWiez`) — zasięg może się zmienić w biegu
@@ -351,6 +360,23 @@ export function decyzja(sc, ok, A, dt, U, K) {
 }
 
 /**
+ * Kadłub jako przeszkoda dla AI → out [x, y, z, r] × n, wynik n. Zwykły okręt to jedna kula promienia modelu. Kilkukilometrowy
+ * superkapitał jako kula zajmowałby pół pola bitwy, więc on ma trzy kule wzdłuż osi, każda szerokości kadłuba.
+ */
+const DLUGI_KADLUB = 1200;
+const _kadl = new Float64Array(12), _wlasny = new Float64Array(12);
+function kuleKadluba(ok, out) {
+  const p = ok.model.bodies[0].pos;
+  if (ok.d.promien <= DLUGI_KADLUB) { out[0] = p.x; out[1] = p.y; out[2] = p.z; out[3] = ok.d.promien; return 1; }
+  const o = ok.d.obrys, R = ok.model.ramaM.R, r = Math.max((o.y1 - o.y0) / 2, (o.x1 - o.x0) / 8), krok = (o.x1 - o.x0) / 2 - r, cy = (o.y0 + o.y1) / 2;
+  for (let k = 0; k < 3; k++) {
+    const x = (o.x0 + o.x1) / 2 + (k - 1) * krok;
+    out[4 * k] = p.x + R[0] * x + R[1] * cy; out[4 * k + 1] = p.y + R[3] * x + R[4] * cy; out[4 * k + 2] = p.z; out[4 * k + 3] = r;
+  }
+  return 3;
+}
+
+/**
  * Zasłona namiaru: inny okręt (nie własny, nie cel) na odcinku okręt → cel (promień × `zaslonaK`) albo strefa separacji
  * innego okrętu wokół punktu trzymania (namiar przy kotwicy). Zwraca kierunek obrotu kotwicy (−1 / +1) albo 0;
  * `M.zaslLinia` — linia ognia zasłonięta.
@@ -359,26 +385,27 @@ function zaslona(sc, ok, cel, px, py, pz, tx, ty, tz, M) {
   const L = sc.okrety, S = AI_OKRETOW.separacja, K = AI_OKRETOW.zaslonaK;
   const ex = tx - px, ey = ty - py, ez = tz - pz, e2 = ex * ex + ey * ey + ez * ez || 1;
   let kier = 0; M.zaslLinia = false;
+  const rW = Math.min(ok.d.promien, DLUGI_KADLUB);
   for (let i = 0; i < L.length; i++) {
     const o = L[i];
-    if (o === ok || o === cel) continue;
-    const q = o.model.bodies[0];
-    if (q.dead) continue;
-    const cx = q.pos.x, cy = q.pos.y, cz = q.pos.z;
-    // odcinek okręt → cel
-    let u = ((cx - px) * ex + (cy - py) * ey + (cz - pz) * ez) / e2;
-    u = u < 0 ? 0 : u > 1 ? 1 : u;
-    const qx = px + ex * u - cx, qy = py + ey * u - cy, qz = pz + ez * u - cz, r = o.d.promien * K;
-    const naLinii = u > 0.02 && u < 0.98 && qx * qx + qy * qy + qz * qz < r * r;
-    // punkt na kotwicy (bez zygzaka) w strefie przeszkody
-    const hx = tx + Math.cos(M.kotwica) * M.band.range - cx, hy = ty + Math.sin(M.kotwica) * M.band.range - cy;
-    const st = (ok.d.promien + o.d.promien) * S.strefaK + S.zapas;
-    const wStrefie = hx * hx + hy * hy < st * st;
-    if (!naLinii && !wStrefie) continue;
-    if (naLinii) M.zaslLinia = true;
-    // obrót kotwicy od przeszkody: znak iloczynu wektorowego (okręt − cel) × (przeszkoda − cel)
-    const cr = (px - tx) * (cy - ty) - (py - ty) * (cx - tx);
-    kier = cr > 0 ? -1 : 1;
+    if (o === ok || o === cel || o.model.bodies[0].dead) continue;
+    for (let k = 0, n = kuleKadluba(o, _kadl); k < n; k++) {
+      const cx = _kadl[4 * k], cy = _kadl[4 * k + 1], cz = _kadl[4 * k + 2], rk = _kadl[4 * k + 3];
+      // odcinek okręt → cel
+      let u = ((cx - px) * ex + (cy - py) * ey + (cz - pz) * ez) / e2;
+      u = u < 0 ? 0 : u > 1 ? 1 : u;
+      const qx = px + ex * u - cx, qy = py + ey * u - cy, qz = pz + ez * u - cz, r = rk * K;
+      const naLinii = u > 0.02 && u < 0.98 && qx * qx + qy * qy + qz * qz < r * r;
+      // punkt na kotwicy (bez zygzaka) w strefie przeszkody
+      const hx = tx + Math.cos(M.kotwica) * M.band.range - cx, hy = ty + Math.sin(M.kotwica) * M.band.range - cy;
+      const st = (rW + rk) * S.strefaK + S.zapas;
+      const wStrefie = hx * hx + hy * hy < st * st;
+      if (!naLinii && !wStrefie) continue;
+      if (naLinii) M.zaslLinia = true;
+      // obrót kotwicy od przeszkody: znak iloczynu wektorowego (okręt − cel) × (przeszkoda − cel)
+      const cr = (px - tx) * (cy - ty) - (py - ty) * (cx - tx);
+      kier = cr > 0 ? -1 : 1;
+    }
   }
   return kier;
 }
@@ -396,22 +423,25 @@ function punktNaKadlubie(cel, M, U, dist) {
  * zapas, 3D) i od kul ciał (R + atmosfera + zapas); punkt zamiaru w kuli — wypchnięty na jej brzeg.
  */
 function separacja(sc, ok, Z, A) {
-  const S = AI_OKRETOW.separacja, KU = AI_OKRETOW.kule, p = ok.model.bodies[0].pos, r = ok.d.promien;
+  const S = AI_OKRETOW.separacja, KU = AI_OKRETOW.kule, p = ok.model.bodies[0].pos;
   const vmax = (A.lot && A.lot.spec ? A.lot.spec.maxSpeed : 500);
   const hamowanie = (A.lot && A.lot.spec ? A.lot.spec.decel : 300) * AI_OKRETOW.pilot.hamowanie;
   let sx = 0, sy = 0;
   const L = sc.okrety;
+  const nW = kuleKadluba(ok, _wlasny);
   for (let i = 0; i < L.length; i++) {
     const o = L[i];
-    if (o === ok) continue;
-    const q = o.model.bodies[0];
-    if (q.dead) continue;
-    const dx = p.x - q.pos.x, dy = p.y - q.pos.y, dz = p.z - q.pos.z;
-    const strefa = (r + o.d.promien) * S.strefaK + S.zapas;
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 >= strefa * strefa) continue;
-    const d = Math.sqrt(d2), dh = Math.sqrt(dx * dx + dy * dy) || 1;
-    const k = (1 - d / strefa) * S.sila * vmax;
+    if (o === ok || o.model.bodies[0].dead) continue;
+    // para kul, które zachodzą na siebie najgłębiej (zwykłe okręty mają po jednej)
+    let blisko = 1, dx = 0, dy = 0;
+    for (let a = 0, n = kuleKadluba(o, _kadl); a < n; a++) for (let b = 0; b < nW; b++) {
+      const x = _wlasny[4 * b] - _kadl[4 * a], y = _wlasny[4 * b + 1] - _kadl[4 * a + 1], z = _wlasny[4 * b + 2] - _kadl[4 * a + 2];
+      const u = Math.sqrt(x * x + y * y + z * z) / ((_wlasny[4 * b + 3] + _kadl[4 * a + 3]) * S.strefaK + S.zapas);
+      if (u < blisko) { blisko = u; dx = x; dy = y; }
+    }
+    if (blisko >= 1) continue;
+    const dh = Math.sqrt(dx * dx + dy * dy) || 1;
+    const k = (1 - blisko) * S.sila * vmax;
     const ax = dx / dh, ay = dy / dh;
     sx += ax * k; sy += ay * k;
     // obejście: składowa styczna w stronę punktu zamiaru (samo odpychanie zatrzymywało okręt przed przeszkodą na drodze)

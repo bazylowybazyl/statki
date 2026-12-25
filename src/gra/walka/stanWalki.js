@@ -115,6 +115,7 @@ export function wyslijCele(S, F, id, wymus = false) {
 /** Komunikat po salwie rakiet (wynik rdzenia z migawki: cele −1 blokada, 0 brak, wyrzutnie). → tekst albo ''. */
 export function komunikatSalwy(cele, wyrz) {
   if (cele === -2) return 'RAKIETY: BRAK SPRAWNYCH WYRZUTNI';
+  if (cele === -3) return 'RAKIETY: BRAK AMUNICJI ALBO ENERGII';
   if (cele < 0) return 'RAKIETY ZABLOKOWANE (SKOK)';
   if (cele === 0) return 'RAKIETY: BRAK CELÓW W ZASIĘGU';
   if (wyrz === 0) return 'RAKIETY: PRZEŁADOWANIE';

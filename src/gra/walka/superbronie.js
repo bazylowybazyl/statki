@@ -8,7 +8,8 @@ const stan = fiz => fiz.gracz?.deimos?.stan || fiz.superbronie?.stan;
 const KOMUNIKATY = {
   os: 'USTAW DZIÓB NA CEL  ±8°',
   zajeta: 'SUPERBROŃ W UŻYCIU', czekaj: 'PRZEŁADOWANIE', cel: 'WSKAŻ OKRĘT',
-  blokada: 'SUPERBROŃ ZABLOKOWANA', utrata: 'UTRACONO CEL', zasieg: 'POZA ZASIĘGIEM', anulowano: 'ANULOWANO'
+  blokada: 'SUPERBROŃ ZABLOKOWANA', utrata: 'UTRACONO CEL', zasieg: 'POZA ZASIĘGIEM', anulowano: 'ANULOWANO',
+  energia: 'ZA MAŁO ENERGII'
 };
 const KRESKI = [6, 5], PELNA = [];
 

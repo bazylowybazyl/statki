@@ -3439,6 +3439,111 @@ try {
         const bron = wynik.fx?.strzalyBroni || {};
         if (['tn_orbis', 'tn_orbis_m'].some((k) => !bron[k])) { console.log(`aquila: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
         console.log(`aquila: strzały ${JSON.stringify(bron)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
+      } else if (sc === 'augusta') {
+        // Superkapitał Terra Novy jako okręt gracza (`--query okretGracza=augusta-tn`), 5,3 km: kadłub, dwa reaktory, silniki, dysze
+        // manewrowe, wielka kula, salwa rakiet energetycznych z energią z reaktora i skala obok Aquili, Marsa i Atlasa.
+        const W = HAK + '.walka';
+        const kadr = async (nazwa, az, kat, przes, zoom) => {
+          await json(`${HAK}.kamera({tryb:'wolna',az:${az},kat:${kat},przes:[${przes}],zoom:${zoom}})`);
+          await klatki(6); await zrzut(nazwa);
+        };
+        const biegnij = async (s) => {
+          const t0 = await json(`${HAK}.stats().fizyka.czas`), w0 = Date.now();
+          await json(`${HAK}.ustaw({pauza:false})`);
+          while (await json(`${HAK}.stats().fizyka.czas`) < t0 + s) { if (Date.now() - w0 > 60000) throw Error('augusta: fizyka stoi'); await klatki(3); }
+          await json(`${HAK}.ustaw({pauza:true})`); await klatki(4);
+        };
+        const strzaly = async (b) => ((await json(`${W}.stats().fx`))?.strzalyBroni || {})[b] || 0;
+        /** Gra biegnie, aż warunek na stronie (`warunek(gra)`) będzie prawdziwy, i staje w tej samej klatce. */
+        const doChwili = async (co, warunek, przed = '') => json(`(async () => {
+          const gra = ${HAK}, t0 = performance.now(); ${przed} gra.ustaw({ pauza: false });
+          while (!(${warunek})) { if (performance.now() - t0 > 30000) throw Error('augusta: ${co}'); await new Promise(requestAnimationFrame); }
+          gra.ustaw({ pauza: true });
+        })()`);
+        for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+        await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`);
+        await klatki(10);
+        let g = (await json(`${W}.okrety()`)).find((o) => o.gracz);
+        if (g.model !== 'augusta-tn') throw Error('Wybierz okręt przez --query okretGracza=augusta-tn');
+        const wynik = raport.sceny[sc] = { model: g.model, zasoby: [await json(`${W}.zasoby()`)] };
+        await biegnij(0.5);
+        await zrzut('augusta-01-gra');
+        await json("document.body.classList.add('bez-hud')");
+        // dziób na północ (+Y), lewa burta na zachód: az 0 — od rufy, 180 — od dziobu
+        await kadr('augusta-02-dziob', 212, 62, [0, 180, 0], 0.24);
+        await kadr('augusta-03-przod', 176, 78, [0, 360, 0], 0.3);
+        await kadr('augusta-04-burta', 90, 82, [0, 180, 0], 0.24);
+        await kadr('augusta-05-gora', 0, 2, [0, 400, 0], 0.2);
+        await kadr('augusta-06-spod', 215, 128, [0, 180, 0], 0.24);
+        await kadr('augusta-07-reaktory', 205, 44, [0, 640, 40], 0.62);
+        await kadr('augusta-08-wielka-kula', 214, 62, [0, 2060, 200], 1.7);
+        await kadr('augusta-08-cytadela', 230, 58, [0, -300, 400], 0.8);
+        await kadr('augusta-09-burta-blisko', 285, 66, [-900, 300, 40], 1.6);
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`);
+        await biegnij(2.5);
+        await kadr('augusta-10-rufa-ciag', 28, 66, [0, -540, 0], 0.24);
+        await kadr('augusta-11-dysze', 12, 74, [0, -1700, 0], 0.55);
+        for (const [nazwa, klawisz, az, kat, przes, zoom] of [['18-dysze-gorne', 'KeyF', 200, 62, [0, 180, 60], 0.27], ['19-dysze-dolne', 'KeyR', 215, 118, [0, 180, -60], 0.27], ['20-dysze-boczne', 'KeyA', 0, 24, [0, 180, 0], 0.24]]) {
+          await json(`${HAK}.ustaw({ klawisze: ['${klawisz}'] })`);
+          await biegnij(0.8);
+          await kadr(`augusta-${nazwa}`, az, kat, przes, zoom);
+        }
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`); await biegnij(1);
+        g = (await json(`${W}.okrety()`)).find((o) => o.gracz);
+        for (const [nazwa, zoom] of [['pol', 0.1], ['lod1', 0.045], ['lod2', 0.02]]) await kadr(`augusta-12-${nazwa}`, 212, 55, [0, 0, 0], zoom);
+        // ogień: Iron Skull prosto przed dziobem, ładowanie wielkich kul, wiązki, potem salwa rakiet energetycznych
+        const [x, y, z] = g.pozycja;
+        const id = await json(`${W}.dodajOkret('iron-skull',{x:${x + 300},y:${y + 7600},z:${z + 160},kurs:0.4,strona:'piraci',ai:false})`);
+        await json(`${W}.ustawAuto(1,false)`); await json(`${W}.ustawAuto(2,false)`);
+        await json(`${W}.celuj({okret:${id},lokalny:[0,0,0]})`);
+        await doChwili('wielka kula się nie ładuje', `(gra.walka.ladowania?.(${g.id}) || []).some((u) => u > 0.75)`, 'gra.walka.ustaw({ grupa: 2 }); gra.walka.ogien(true);');
+        await kadr('augusta-13-ladowanie', 214, 62, [0, 2060, 200], 1.5);
+        await doChwili('wielka kula nie strzela', '(gra.walka.stats().fx.strzalyBroni.tn_orbis_g || 0) >= 24');
+        wynik.zasoby.push(await json(`${W}.zasoby()`));
+        await kadr('augusta-13-wiazki', 205, 60, [0, 1500, 100], 0.3);
+        await kadr('augusta-13-wiazka-kula', 226, 64, [0, 2060, 200], 1.5);
+        await kadr('augusta-13-wiazki-cel', 160, 62, [300, 7600, 160], 1.1);
+        await kadr('augusta-13-wiazki-calosc', 60, 62, [0, 3600, 100], 0.12);
+        await json(`${W}.ogien(false)`); await biegnij(2);
+        await json(`${W}.wskaz(${id})`); await biegnij(0.1);
+        const f0 = await strzaly('tn_fulmen');
+        await json(`${W}.salwa()`);
+        await doChwili('Fulmeny nie wyszły', `(gra.walka.stats().fx.strzalyBroni.tn_fulmen || 0) >= ${f0 + 70}`);
+        wynik.zasoby.push(await json(`${W}.zasoby()`));
+        await kadr('augusta-14-salwa-start', 215, 58, [0, 500, 200], 0.34);
+        await kadr('augusta-14-salwa-komory', 235, 62, [-120, 900, 260], 1.5);
+        await biegnij(0.55);
+        await kadr('augusta-14-salwa-lot', 230, 62, [0, 1600, 500], 0.3);
+        // grot z bliska: kamera przy rakiecie, która leci najdalej z przodu
+        const rak = await json(`(() => { const w = ${HAK}.walka.pociski?.() || []; return w; })()`);
+        if (rak.length) { const r = rak.sort((a, b) => b.y - a.y)[Math.min(3, rak.length - 1)]; await kadr('augusta-14-grot', 236, 66, [r.x - x, r.y - y, r.z - z], 3.4); }
+        const maly = rak.filter((r) => r.id === 'tn_fulmen');
+        if (maly.length) { const r = maly[Math.min(5, maly.length - 1)]; await kadr('augusta-14-grot-maly', 236, 66, [r.x - x, r.y - y, r.z - z], 7); }
+        await doChwili('Fulmeny nie trafiają', `(gra.walka.stats().fx.rakietyOkretow?.[${id}] || 0) >= 6`);
+        await kadr('augusta-14-trafienia', 160, 62, [300, 7600, 160], 1.1);
+        await kadr('augusta-14-salwa-cel', 205, 58, [200, 6400, 260], 0.36);
+        await biegnij(0.3);
+        await kadr('augusta-14-po-salwie', 160, 62, [300, 7600, 160], 1.1);
+        wynik.fx = await json(`${W}.stats().fx`);
+        await json(`${W}.usunOkret(${id})`);
+        // skala: dotychczasowe wielkie okręty obok
+        for (const [m, dx, dy] of [['atlas', 2300, 700], ['supercapital-mars', -2300, 700], ['supercapital-tn', 2300, -1600], ['bellator', -2100, -1200]])
+          await json(`${W}.dodajOkret('${m}',{x:${x + dx},y:${y + dy},z:${z},kurs:${Math.PI / 2},strona:'tn',ai:false})`);
+        await klatki(20);
+        await kadr('augusta-16-skala', 200, 46, [0, 180, 0], 0.17);
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.17 })`);
+        await json(`${HAK}.ustaw({pauza:false})`); await czekaj(1500);
+        const s = await json(`${HAK}.stats()`);
+        wynik.klatka = s.klatka; wynik.krokMs = s.fizyka.krokMs; wynik.pipelineSync = s.pipelineSync;
+        await zrzut('augusta-17-gra-razem');
+        const bron = wynik.fx?.strzalyBroni || {};
+        if (['tn_orbis_g', 'tn_orbis', 'tn_fulmen', 'tn_fulmen_t'].some((k) => !bron[k])) { console.log(`augusta: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
+        const [e0, e1, e2] = wynik.zasoby;
+        if (!e0?.wl || !(e1.energia < e0.energia) || !(e2.energia < e1.energia) || e2.salwy[1] !== -1) { console.log(`augusta: energia ${JSON.stringify(wynik.zasoby)}`); kod = 1; }
+        if (wynik.fx?.trafieniaWlasne) { console.log(`augusta: ${wynik.fx.trafieniaWlasne} trafień we własny kadłub`); kod = 1; }
+        console.log(`augusta: strzały ${JSON.stringify(bron)}; energia ${[e0, e1, e2].map((e) => Math.round(e.energia)).join(' → ')}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
       } else if (sc === 'superbronie') {
         // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.
         const W = HAK + '.walka';

@@ -106,6 +106,7 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, ivz: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null, oderwane: 0, pole: 0, plat: null };
     this._plat = new Float32Array(PLAT_POLA);
+    this._grotPole = new Float64Array(9);      // punkt, normalna i prędkość nośnika (`_grotNaPolu`)
     // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
       maszynyTanie: 0, kiel: 0, rozpruwacz: 0, trafieniaPol: 0 };
@@ -232,6 +233,9 @@ export class ObrazWalki {
       if (id === 'mars_hydra') {
         this.dziala?.hydra(false, SimClock.sim, g[0],-g[1],S[o+2], dx,-dy,S[o+5], v[0],-v[1],S[o+8]);
       }
+      if (MASTER_WEAPONS[id].energyMissile) {
+        this.dziala?.fulmen(MASTER_WEAPONS[id].category === 'torpedo', SimClock.sim, g[0], -g[1], S[o + 2], dx, -dy, S[o + 5], v[0], -v[1], S[o + 8]);
+      }
       // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
       const D = this._det, Q = this._pre;
       D.weaponId = id; D.barrelIndex = Number.isFinite(S[o + 12]) ? -1 : S[o + 14];
@@ -293,7 +297,7 @@ export class ObrazWalki {
         }
       } else {
         // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
-        if (salwa) this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, o, this.ctx.fiz.czas, zestrz);
+        if (salwa) this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, o, this.ctx.fiz.czas, zestrz, def.energyMissile, def.category === 'torpedo' && def.energyMissile ? 2 : 1);
         else try {
           if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
           else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
@@ -327,11 +331,24 @@ export class ObrazWalki {
     if (zd.nTarcz && this.dziala) this._trafieniaPol(zd);
   }
 
+  /** Grot plazmy (rakieta energetyczna) rozbryzguje się na polu tarczy tak samo jak na pancerzu. Zwykłe rakiety zostawiają samą falę pola. */
+  _grotNaPolu(Z, o, def) {
+    const ok = this.okretPoId(Z[o]), M = ok?.model;
+    if (!M || this.rakietyStare || !this.rakiety.nowe) return;
+    const R = M.ramaM.R, v = M.bodies[0].vel, a = Z[o + 4], c = Z[o + 5], d = Z[o + 6], T = this._grotPole;
+    T[0] = Z[o + 11]; T[1] = Z[o + 12]; T[2] = Z[o + 13];
+    T[3] = R[0] * a + R[1] * c + R[2] * d; T[4] = R[3] * a + R[4] * c + R[5] * d; T[5] = R[6] * a + R[7] * c + R[8] * d;
+    T[6] = v.x; T[7] = v.y; T[8] = v.z;
+    this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, 0, this.ctx.fiz.czas, false, true, def.category === 'torpedo' ? 2 : 1);
+  }
+
   /** Pociski dział ciężkich rozbite o pole tarczy: punkt ze zdarzenia, normalna z ramy okrętu, nośnik = prędkość okrętu. */
   _trafieniaPol(zd) {
     const Z = zd.tarcze, g = this._g2, b = this._b, h = this._hit;
     for (let k = 0; k < (zd.nTarcz | 0); k++) {
-      const o = k * ZD_TARCZA, id = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.POCISK ? ID_BRONI[Z[o + 10]] : null;
+      const o = k * ZD_TARCZA, rak = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.RAKIETA ? MASTER_WEAPONS[ID_BRONI[Z[o + 10]]] : null;
+      if (rak?.energyMissile) { this._grotNaPolu(Z, o, rak); continue; }
+      const id = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.POCISK ? ID_BRONI[Z[o + 10]] : null;
       if (!id || !profilDziala(WEAPON_FX[id]?.fx, id)?.ciezki) continue;
       const ok = this.okretPoId(Z[o]), M = ok?.model;
       if (!M) continue;
@@ -384,7 +401,7 @@ export class ObrazWalki {
       for (let i = 0; i < def.length; i++) {
         if (!w.ladowanie[i]) continue;
         ramaWiezy(ok, def[i], this._czop, this._os);
-        const kod = w.bron[i].rodzaj === RODZAJ.WIAZKA ? -2 : -1;
+        const kod = w.bron[i].rodzaj !== RODZAJ.WIAZKA ? -1 : w.bron[i].id === 'tn_orbis_g' ? -3 : -2;
         for (let l = 0; l < w.bron[i].lufy; l++) {
           wylotLufy(def[i], w.yaw[i], w.pitch[i], l, this._czop, this._os, this._wylot, this._kier);
           this._dodajLadowanie(v, dt, w.ladowanie[i], kod);

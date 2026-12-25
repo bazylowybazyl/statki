@@ -16,7 +16,8 @@ const dane = { skip: !saDaneOkretow };
 // [razem, pod kadłubem]. Każda komora lub wieża liczy się raz, bez względu na liczbę luf.
 const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
-  'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], missile_rack: [8, 0] },
+  'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], tn_fulmen: [8, 0] },
+  'augusta-tn': { tn_orbis_g: [5, 0], tn_orbis: [17, 3], tn_orbis_m: [38, 8], ciws_mk1: [48, 10], tn_fulmen: [38, 0], tn_fulmen_t: [12, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
   'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
   'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },
@@ -76,6 +77,14 @@ const male = {
   nad: [600, 500, 1000], pod: [600, 500, -1000], lewa: [0, 1400, 0], prawa: [0, -1400, 0],
   dziob: [1000, 0, -600], rufa: [-1000, 0, -600], pion: [135, 0, -1000], zasloniety: [0, 0, 0]
 };
+// Superkapitał ma 5,3 km długości i 2,3 km szerokości: punkty z tabel wyżej wypadałyby w jego kadłubie albo tuż przy nim.
+// Małe kule przy lancy patrzą między kadłubami w górę, więc dostają jeszcze cele wysoko nad obiema burtami.
+const sektoryOkretu = (k) => (k !== 'augusta-tn' ? sektory : { ...Object.fromEntries(Object.entries(sektory).map(([n, p]) => [n, p.map((v) => 2 * v)])),
+  nadLewa: [600, 2600, 5200], nadPrawa: [600, -2600, 5200], nadDziobem: [4200, 0, 4400], nadRufa: [-3600, 0, 4800] });
+const maleOkretu = (k) => (k !== 'augusta-tn' ? male : {
+  nad: [600, 900, 1700], pod: [600, 900, -1700], lewa: [0, 2300, 0], prawa: [0, -2300, 0],
+  dziob: [1800, 0, -1400], rufa: [-1500, 0, -1500], pion: [135, 0, -1800], zasloniety: [0, 0, 0]
+});
 // Cel pod samym kilem: działo z lufami nie podnosi się tak stromo, a kula laserowa (do 85°) sięga go spod kadłuba.
 function siegaPionu(w, [x, y, z]) {
   const dx = x - w.p[0], dy = y - w.p[1], dz = z - w.p[2];
@@ -88,7 +97,7 @@ function sprawdzSektor(salwa, nazwa, pionowo) {
   // w sektorze „pod” ich nie liczymy; w sektorach ciszy (zasłonięty cel, pion bez PD) nie strzela żadna.
   // (dolne działka jachtu też stoją na skosach, ale są dolne: gora −1).
   const strony = new Set([...salwa].filter(w => !w.osie || w.gora < 0 || nazwa !== 'pod').map(w => w.gora));
-  assert.deepEqual(strony, new Set(cisza ? [] : obie ? [-1, 1] : [nazwa === 'nad' ? 1 : -1]), nazwa);
+  assert.deepEqual(strony, new Set(cisza ? [] : obie ? [-1, 1] : [nazwa.startsWith('nad') ? 1 : -1]), nazwa);
 }
 
 for (const k of Object.keys(MODELE_SZKIELETU)) {
@@ -138,12 +147,13 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
 
   if (k !== 'frachtowiec' && k !== 'jacht-tn') test(k + ' — artyleria w ośmiu sektorach', dane, async () => {
     const sc = await strzelnica(k), W = sc.walka, g = sc.gracz, T = g.walka, strzelaly = new Set();
-    for (const [nazwa, punkt] of Object.entries(sektory)) {
+    const S = sektoryOkretu(k);
+    for (const [nazwa, punkt] of Object.entries(S)) {
       for (const a of [T.yaw, T.pitch, T.przel, T.salwa]) a.fill(0);
       W.ogien(g.id, 1, true, { punkt }); W.ogien(g.id, 2, true);
       const salwa = new Set();
       for (let j = 0; j < 380; j++) { W.krok(); sprawdzStrzaly(sc, salwa); }
-      sprawdzSektor(salwa, nazwa, T.def.some(w => siegaPionu(w, sektory.pion)));
+      sprawdzSektor(salwa, nazwa, T.def.some(w => siegaPionu(w, S.pion)));
       for (const w of salwa) strzelaly.add(w);
     }
     assert.deepEqual([...T.def.filter(w => w.grupa <= 2 && !strzelaly.has(w))], []);
@@ -154,7 +164,7 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
     // Cele kontrolne mają własnego właściciela slotów. Nie zajmują puli rakiet okrętu.
     for (const rodzaj of [RODZAJ_MALEGO.RAKIETA, RODZAJ_MALEGO.MYSLIWIEC]) {
       const rak = rodzaj === RODZAJ_MALEGO.RAKIETA;
-      for (const [nazwa, p] of Object.entries(male)) {
+      for (const [nazwa, p] of Object.entries(maleOkretu(k))) {
         const nalot = nazwa === 'pod';
         if (!nalot && (rak || k === 'iron-skull')) continue;
         const v = p.map(x => nalot ? -x / 5 : 0), salwa = new Set();

@@ -17,6 +17,8 @@ SRODEK = .42                    # środek kuli nad krawędzią gniazda
 WYLOT = 1.34                    # czoło emitera od środka kuli
 KOLNIERZ = 1.34                 # promień kołnierza na poszyciu
 PAS = math.radians(23)          # pół szerokości ciemnego pasa z emiterem
+GLADKO = .09                    # siatka do gry: strzałka łuku gniazda i owiewki [j.]. Większy okręt podnosi obie liczby (`augusta_tn/eksport_gry.py`)
+RZAD = 11.0                     # siatka do gry: odstęp pierścieni owiewki [j.]
 
 
 def sfera(R, z):
@@ -39,7 +41,7 @@ def boki(R, z):
 def gladko():
     """Gniazdo w siatce do gry ma gęstsze łuki niż reszta kadłuba, bo tuż obok leży gładka kula."""
     stare = W.TOL
-    W.TOL = (stare[0], min(stare[1], .09), *stare[2:])
+    W.TOL = (stare[0], min(stare[1], GLADKO), *stare[2:])
     try:
         yield
     finally:
@@ -80,15 +82,16 @@ def obrys_kropli(c, L, krok):
 
 
 def nakladka(S, u, v, obrys, otwor, h, faza, mat, gl=2.6):
-    """Płyta o dowolnym zarysie na poszyciu, z okrągłym otworem pod kołnierzem wieży. Zamknięta bryła, siatka biegnie promieniście."""
+    """Płyta o dowolnym zarysie na poszyciu, z okrągłym otworem pod kołnierzem wieży. Zamknięta bryła, siatka biegnie promieniście.
+    Fazę krawędzi ma tylko scena do renderów: w grze rysuje ją shader, a wąski pasek trójkątów wzdłuż krawędzi robił z niej ząbki."""
     _, _, du, dv = S.ramka(np.array(float(u)), np.array(float(v)))
     lu, lv = float(np.linalg.norm(du)), float(np.linalg.norm(dv))
     kier = 1 if du[0] > 0 else -1                       # +1: u rośnie ku dziobowi
     r = np.linalg.norm(obrys, axis=1)
     w = obrys * (otwor / r)[:, None]                    # brzeg otworu w tym samym kierunku
-    f = obrys * (1 - faza / r)[:, None]
-    n = max(2, int((r.max() - otwor) / 11)) if W.POZIOM < 2 else 2
-    pier = [(w, h)] + [(w + (f - w) * (k / n) ** .8, h) for k in range(1, n + 1)] + ([(obrys, h - faza)] if not W.POZIOM else [(obrys, h)])
+    f = obrys * (1 - (0 if W.POZIOM else faza) / r)[:, None]
+    n = max(2, int((r.max() - otwor) / RZAD)) if W.POZIOM < 2 else 2
+    pier = [(w, h)] + [(w + (f - w) * (k / n) ** .8, h) for k in range(1, n + 1)] + ([(obrys, h - faza)] if not W.POZIOM else [])
     if W.POZIOM < 2:
         pier += [(obrys, -gl), (w, -gl)]
     V = []
@@ -114,7 +117,7 @@ def owiewka(S, u, v, R, dl=3.7, h=5.0, czolo=1.56, szczelin=5, rant_h=2.9):
     rant_h: najmniejsza wysokość mosiężnego obrzeża, tyle żeby wystawało ponad płyty poszycia danego okrętu."""
     if W.POZIOM == 3:
         return
-    krok = max(min(2.2, .3 * R), .15 * R) if W.POZIOM < 2 else 14.0
+    krok = (max(min(2.2, .3 * R), .15 * R), math.sqrt(8 * czolo * R * GLADKO), 14.0, 14.0)[W.POZIOM]
     rant = min(2.3, .11 * R)
     nakladka(S, u, v, obrys_kropli(czolo * R + rant, dl * R + 3 * rant, krok), 1.15 * R, max(rant_h, h * .62), min(.9, .32 * rant_h), 'zloto')
     nakladka(S, u, v, obrys_kropli(czolo * R, dl * R, krok), 1.15 * R, h, min(1.0, .25 * h), 'kosc_j')

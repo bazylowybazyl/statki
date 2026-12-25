@@ -122,6 +122,7 @@ function stanOkretu(ok) {
   const n = W.silniki.n, m = ok.sz.a.length;
   return {
     W, hp: W.rdzen.hp * 1, hpMax: W.rdzen.hp * 1, rdzenZniszczony: false,
+    trafiona: W,                 // komora ostatniego trafienia (okręt z dwoma reaktorami): z niej wychodzi wybuch
     kadlub: 1, kadlubBrudny: true, zerwane: 0, oderwane: 0, wersjaCial: -1,
     silZyje: new Uint8Array(n).fill(1), silZywe: n, udzial: 1, ramie: 0, znos: 0, silnikT: -1e9,
     powietrze: 1, przedzialy: przedzialyModelu(ok.d) ? new PowietrzeOkretu(przedzialyModelu(ok.d)) : null,
@@ -231,9 +232,10 @@ export class Wnetrznosci {
 
   /**
    * Środek komory (rama M) z BIEŻĄCYCH belek komory → out; false — komora poza ciałem głównym (kadłub pękł) albo bez belek.
+   * `W` — która komora: `s.W` albo `s.W.druga` (okręt z dwoma reaktorami ma wspólną wytrzymałość rdzenia).
    */
-  _srodekKomory(ok, s, out) {
-    const K = s.W.komora, sz = ok.sz, X = ok.X, m = ok.model;
+  _srodekKomory(ok, s, out, W = s.W) {
+    const K = W.komora, sz = ok.sz, X = ok.X, m = ok.model;
     let n = 0, gl = 0, x = 0, y = 0, z = 0;
     for (let k = 0; k < K.length; k++) {
       const a = sz.a[K[k]], b = sz.b[K[k]], ax = X[a * 3], bx = X[b * 3];
@@ -244,7 +246,7 @@ export class Wnetrznosci {
     }
     if (!n || gl * 2 < n) return false;
     // przesunięcie środka belek względem miejsca z tabeli (spoczynek) — komora jedzie z szkieletem, kształt zostaje
-    const R = s.W.rdzen, c0 = s.W.srodekBelek;
+    const R = W.rdzen, c0 = W.srodekBelek;
     out[0] = R.x + (x / (2 * n) - c0[0]); out[1] = R.y + (y / (2 * n) - c0[1]); out[2] = R.z + (z / (2 * n) - c0[2]);
     return true;
   }
@@ -258,8 +260,16 @@ export class Wnetrznosci {
   tRdzenia(ok, ro, rd) {
     if (!this.wl || !zywy(this.sc, ok)) return NaN;
     const s = this.stan(ok);
-    if (s.rdzenZniszczony || !this._srodekKomory(ok, s, _c)) return NaN;
-    const r = s.W.rdzen.r;
+    if (s.rdzenZniszczony) return NaN;
+    let t = NaN;
+    for (let W = s.W; W; W = W.druga) { const u = this._wejscie(ok, s, W, ro, rd); if (!(u >= t)) t = u === u ? u : t; }
+    return t;
+  }
+
+  /** Wejście toru w kulę jednej komory albo NaN. */
+  _wejscie(ok, s, W, ro, rd) {
+    if (!this._srodekKomory(ok, s, _c, W)) return NaN;
+    const r = W.rdzen.r;
     const ox = ro[0] - _c[0], oy = ro[1] - _c[1], oz = ro[2] - _c[2];
     const b = ox * rd[0] + oy * rd[1] + oz * rd[2], c = ox * ox + oy * oy + oz * oz - r * r;
     const disc = b * b - c;
@@ -297,11 +307,13 @@ export class Wnetrznosci {
     if (!this.wl || !zywy(this.sc, ok)) return 0;
     const s = this.stan(ok);
     s.kadlubBrudny = true;   // także nadcięcie bez zerwania i strzał między krokami
-    if (s.rdzenZniszczony || !this._srodekKomory(ok, s, _c)) return 0;
+    if (s.rdzenZniszczony) return 0;
+    const W = this._najblizszaKomora(ok, s, px, py, pz);
+    if (!W) return 0;
     let dmg = przyRdzeniu > 0 ? przyRdzeniu : 0;
     if (bron.wybuch > 0) {
       const dx = px - _c[0], dy = py - _c[1], dz = pz - _c[2];
-      const d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - s.W.rdzen.r);
+      const d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - W.rdzen.r);
       if (d < bron.wybuch) {
         const f = 1 - d / bron.wybuch;
         const w = this._przezSzkielet(ok, bron.obrazenia * WNETRZNOSCI.wybuchUdzial * (bron.falaWewnatrz ?? 1) * f * f, px, py, pz, _c[0], _c[1], _c[2]);
@@ -309,9 +321,35 @@ export class Wnetrznosci {
       }
     }
     if (dmg <= 0) return 0;
+    s.trafiona = W;
     s.hp -= dmg;
     this.licz.rdzenTrafienia++; this.licz.rdzenEnergia += dmg;
     return dmg;
+  }
+
+  /** Komora najbliżej punktu (rama M); jej środek zostaje w `_c`. null — żadna nie jest w ciele głównym. */
+  _najblizszaKomora(ok, s, x, y, z) {
+    if (!s.W.druga) return this._srodekKomory(ok, s, _c) ? s.W : null;
+    let naj = null, dn = Infinity;
+    for (let W = s.W; W; W = W.druga) {
+      if (!this._srodekKomory(ok, s, _c, W)) continue;
+      const d = (x - _c[0]) ** 2 + (y - _c[1]) ** 2 + (z - _c[2]) ** 2;
+      if (d < dn) { dn = d; naj = W; }
+    }
+    if (naj) this._srodekKomory(ok, s, _c, naj);
+    return naj;
+  }
+
+  /** Komora, której szkielet pękł (`komoraZerwane` belek), albo null. */
+  _pekniete(ok, s) {
+    const zerw = ok.zerw;
+    for (let W = s.W; W; W = W.druga) {
+      const K = W.komora;
+      let z = 0;
+      for (let k = 0; k < K.length; k++) z += zerw[K[k]];
+      if (K.length && z >= WNETRZNOSCI.komoraZerwane * K.length) return W;
+    }
+    return null;
   }
 
   // ------------------------------------------------------------------------------------------- krok
@@ -333,10 +371,8 @@ export class Wnetrznosci {
       if (!zywy(this.sc, ok)) continue;
       if (!s.rdzenZniszczony) {
         // komora: zerwane belki szkieletu wokół reaktora
-        const K = s.W.komora, zerw = ok.zerw;
-        let z = 0;
-        for (let k = 0; k < K.length; k++) z += zerw[K[k]];
-        if (K.length && z >= WNETRZNOSCI.komoraZerwane * K.length) s.hp = Math.min(s.hp, 0);
+        const pekla = this._pekniete(ok, s);
+        if (pekla) { s.trafiona = pekla; s.hp = Math.min(s.hp, 0); }
         if (s.hp <= 0) { this._zniszczRdzen(ok, s); continue; }
       }
       ocenKadlub(ok, s);
@@ -379,16 +415,20 @@ export class Wnetrznosci {
     }
   }
 
-  /** Wysokość środka komory nad gruntem planety (po wodowaniu — nad lustrem wody) [m]; NaN — bez strefy planety. */
+  /** Wysokość środka komory (najniższej) nad gruntem planety (po wodowaniu — nad lustrem wody) [m]; NaN — bez strefy planety. */
   _komoraNadGruntem(ok, s) {
     const p = this.sc.planeta21;
     if (!p) return NaN;
-    const R = s.W.rdzen;
-    if (!this._srodekKomory(ok, s, _c)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
-    ok.model.zRamy(_c[0], _c[1], _c[2], _p);
-    const x = _p[0] - p.k.x, y = _p[1] - p.k.y, z = _p[2], r = Math.sqrt(x * x + y * y + z * z);
-    const grunt = p.wrak.radius(x / r, y / r, z / r);
-    return r - (p.stan.kontaktWoda ? Math.max(grunt, p.wrak.morze) : grunt);
+    let naj = Infinity;
+    for (let W = s.W; W; W = W.druga) {
+      const R = W.rdzen;
+      if (!this._srodekKomory(ok, s, _c, W)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
+      ok.model.zRamy(_c[0], _c[1], _c[2], _p);
+      const x = _p[0] - p.k.x, y = _p[1] - p.k.y, z = _p[2], r = Math.sqrt(x * x + y * y + z * z);
+      const grunt = p.wrak.radius(x / r, y / r, z / r), h = r - (p.stan.kontaktWoda ? Math.max(grunt, p.wrak.morze) : grunt);
+      if (h < naj) { naj = h; if (s.gruntDo >= 0) s.trafiona = W; }
+    }
+    return naj;
   }
 
   /**
@@ -407,11 +447,9 @@ export class Wnetrznosci {
   /** Reaktor rozbitego okrętu: wybuch, gdy komora pękła, doszła do gruntu albo minął czas dolotu. */
   _rdzenPrzyGruncie(ok, s) {
     if (s.rdzenZniszczony) { s.gruntDo = -1; return; }
-    const K = s.W.komora, zerw = ok.zerw;
-    let z = 0;
-    for (let k = 0; k < K.length; k++) z += zerw[K[k]];
-    const pekla = K.length > 0 && z >= WNETRZNOSCI.komoraZerwane * K.length;
+    const pekla = this._pekniete(ok, s);
     if (!pekla && this.sc.czas < s.gruntDo && !(this._komoraNadGruntem(ok, s) <= s.W.rdzen.r)) return;
+    if (pekla) s.trafiona = pekla;
     s.gruntDo = -1;
     this._zniszczRdzen(ok, s);
   }
@@ -431,8 +469,8 @@ export class Wnetrznosci {
     s.rdzenZniszczony = true; s.hp = 0; s.kadlub = 0;
     ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'rdzeń reaktora';
     this.licz.rdzenZniszczone++;
-    const R = s.W.rdzen;
-    if (!this._srodekKomory(ok, s, _c)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
+    const R = s.trafiona.rdzen;
+    if (!this._srodekKomory(ok, s, _c, s.trafiona)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
     this._wybuch(ok, s, _c[0], _c[1], _c[2], R.r);
     ok.model.zRamy(_c[0], _c[1], _c[2], _p);
     const p = POWROT.reaktor, ob = ok.d.obrys;

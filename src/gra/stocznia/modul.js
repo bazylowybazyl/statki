@@ -11,7 +11,7 @@
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
 import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
-import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
+import { przelaczTryb, zoomStartu } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { zerujRezysera } from './rezyserRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
@@ -367,7 +367,7 @@ export const modulStoczni = {
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');
       k.powrotT = -1;
-      k.zoom = k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+      k.zoom = k.zoomCel = zoomStartu(k);
       k.ring.start = p;
       return ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs);
     }
@@ -405,7 +405,7 @@ export const modulStoczni = {
     const k = ctx.kam;
     if (k?.ring?.podglad && t?.dtGry && (t.wej?.naprzod || t.wej?.wstecz)) {
       przelaczTryb(k, 'zablokowana');
-      k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+      k.zoomCel = zoomStartu(k);
     }
     if(this.lotBrama && !kadrujWlot(this.lotBrama,ctx.kam,ctx.okr3d.obrazGracza()?.rama,ctx.u))
       this.lotBrama=null;

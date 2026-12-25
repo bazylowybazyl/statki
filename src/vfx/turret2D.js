@@ -141,6 +141,7 @@ const SPECS = {
   mars_flak: marsWieza(15, 3, 50, 4, [-5, 5]),
   mars_pd: marsWieza(13, 5, 25, 10, [0]),
   tn_orbis: kulaLaserowa(27),
+  tn_orbis_g: kulaLaserowa(27),
   tn_orbis_m: kulaLaserowa(12),
   pirateFang: pirackaWieza(16, 19.2, 51.68, 5, [-5.28, 5.28]),
   pirateRipper: pirackaWieza(58, 72, 162.2, 16, [-25, 0, 25]),
@@ -416,7 +417,7 @@ function resolveSpec(weaponId, category) {
   if (key === 'torpedo_salvo') return SPECS.missileRack;
   if (key === 'siege_railgun') return SPECS.siegeRail;
   if (key === 'death_ray') return SPECS.deathRay;
-  if (key === 'tn_orbis' || key === 'tn_orbis_m') return SPECS[key];
+  if (key === 'tn_orbis' || key === 'tn_orbis_m' || key === 'tn_orbis_g') return SPECS[key];
   // Warianty rodzinne S/M/L (tempest_ion_s, helios_lance_l, gatling_s …).
   if (key.includes('tempest') || key.includes('railgun')) return key.includes('mk2') ? SPECS.tempest2 : SPECS.tempest1;
   if (key.includes('helios')) return SPECS.helios;
@@ -440,7 +441,7 @@ function resolveSpec(weaponId, category) {
 // src/game/weaponFeel.js — zadanie 18-D); dawne liczby tej tabeli (FX_PROFILE, jak w
 // weapon3DSystem) 18-A przepisało do danych 1:1, warianty S/L, CIWS Mk II i Hexlance — z dema.
 const FX_PROFILE = {
-  tn_orbis: { key: 'beam' }, tn_orbis_m: { key: 'beam' }, mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_flak: { key: 'flak' },
+  tn_orbis: { key: 'beam' }, tn_orbis_g: { key: 'beam' }, tn_orbis_m: { key: 'beam' }, mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_flak: { key: 'flak' },
   mars_pd: { key: 'laserPD' }, mars_hydra: { key: 'rocket' }, mars_hydra_sub: { key: 'rocket' },
   mars_deimos: { key: 'siegeRail' }, mars_grot: { key: 'siegeRail' },
   pirate_fang: { key: 'autocannon' },

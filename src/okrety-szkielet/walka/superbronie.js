@@ -1,5 +1,6 @@
 // Superbronie Atlasa. Rozkaz ustala cel w ramie okrętu albo punkt świata.
 // Hexlance po wystrzale leci swobodnie. Gungnir prowadzi rzaz na jednym celu.
+// Energia (`zasoby.js`) schodzi na początku ładowania. Ładowanie przerwane przed strzałem ją oddaje.
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { DT } from '../stale.js';
@@ -56,6 +57,7 @@ export class Superbronie {
     this.stan = stanPoczatkowy();
     this.doWyslania = false;
     this.czas = 0; this.vx = this.vy = this.vz = 0;
+    this.oplacone = 0;
     this.liczbaCial = 0;
     this.cel = null;
   }
@@ -70,6 +72,11 @@ export class Superbronie {
     this.doWyslania = true;
     this.stan.nr++; this.stan.wynik = kod;
     return kod;
+  }
+
+  _oddaj() {
+    if (this.oplacone > 0) this.sc.gracz?.walka?.zasoby.zwroc(this.oplacone);
+    this.oplacone = 0;
   }
 
   _zablokowana() {
@@ -95,6 +102,7 @@ export class Superbronie {
     if (rodzaj === 'anuluj') {
       if (s.faza !== 'ladowanie') return false;
       s.faza = ''; this.cel = null;
+      this._oddaj();
       return this._wynik('anulowano');
     }
     if (rodzaj !== 'hexlance' && rodzaj !== 'gungnir') return this._wynik('cel');
@@ -111,6 +119,9 @@ export class Superbronie {
     const v = ok ? this.lokalny : this.c;
     v[0] = q[0]; v[1] = q[1]; v[2] = q[2];
     if (!this._punkt()) { this.cel = null; return this._wynik('zasieg'); }
+    const Z = this.sc.walka.nastawy.zasoby ? g.walka?.zasoby : null, koszt = SUPERBRON[rodzaj].karta.energyCost;
+    if (Z && !Z.bierzWprost(koszt)) { this.cel = null; return this._wynik('energia'); }
+    this.oplacone = Z ? koszt : 0;
     s.belki = s.plyty = s.tarcze = 0; s.kontakt = -1;
     s.faza = 'ladowanie'; s.u = this.czas = 0;
     this._poza();
@@ -147,6 +158,7 @@ export class Superbronie {
     if (s.faza === 'ladowanie' || laser) {
       if (this._zablokowana() || !this._punkt()) {
         s.faza = ''; this.cel = null;
+        this._oddaj();
         this._wynik(this._zablokowana() ? 'blokada' : 'utrata');
         return;
       }
@@ -156,6 +168,7 @@ export class Superbronie {
       s.u = Math.min(1, this.czas / karta.chargeTime);
       if (this.czas + 1e-8 < karta.chargeTime) return;
       s.faza = 'strzal'; s.u = this.czas = 0; s.strzal++;
+      this.oplacone = 0;
       s[s.rodzaj] = karta.cooldown;
       if (laser) this.liczbaCial = this.cel.model.bodies.length;
       else {

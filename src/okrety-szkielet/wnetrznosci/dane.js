@@ -15,6 +15,8 @@
  * doszła po przejściu przez poszycie i szkielet; strojenie: `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`).
  *  - Atlas: pod tylnym mostkiem (decyzja użytkownika 2026-10-26 ze starej gry — wieża rufowa x ≈ −700…−730), w osi;
  *  - Supercapital TN: szyb reaktora w śródokręciu, widoczny między żebrami grzbietu (x 10, z 10);
+ *  - Augusta: dwa reaktory w dolinach między lancą a kadłubami burt (`para` — druga komora to odbicie w y). Wytrzymałość mają
+ *    wspólną: wybuch jednego rozrywa okręt;
  *  - Bellator: części `czesc__rdzen-001/002` modelu (x −2…31, z 6…44);
  *  - Custos i Hasta: środek między kołami bębna z raportu Blendera, promień koła;
  *  - Iron Skull: za strefą mostka w osi pokładu (dawny marker gry: x −70 j.);
@@ -27,6 +29,7 @@ export const RDZENIE_MODELI = Object.freeze({
   atlas: Object.freeze({ x: -690, y: 0, z: null, r: 56, hp: 6000 }),
   'supercapital-mars': Object.freeze({ x: -245, y: 0, z: null, r: 44, hp: 5400 }),
   'supercapital-tn': Object.freeze({ x: 10, y: 0, z: 10, r: 44, hp: 5600 }),
+  'augusta-tn': Object.freeze({ x: -20, y: 335, z: 26, r: 92, hp: 14000, para: true }),
   'pancernik-mars': Object.freeze({ x: -256, y: 0, z: 12, r: 26, hp: 1100 }),
   'niszczyciel-mars': Object.freeze({ x: -122, y: 0, z: 2, r: 10, hp: 540 }),
   'fregata-mars': Object.freeze({ x: -57, y: 0, z: 3, r: 6, hp: 240 }),
@@ -68,18 +71,23 @@ function srodekPionu(mapa, x, y) {
 /**
  * Wnętrzności modelu dla szkieletu `sz` (wariant z / bez stężeń) i danych `d` (pamięć po `sz`). P0 — pozycje węzłów
  * w ramie P0 (`model.P0`). Zwraca { rdzen: { x, y, z, r, hp }, komora: Int32Array belek, silniki: { o, w, y, x, z, r,
- * wSuma } }.
+ * wSuma }, druga }. `druga` — komora drugiego reaktora ({ rdzen, komora, srodekBelek, druga: null }) albo null.
  */
 export function wnetrznosciModelu(d, sz, P0) {
   let w = _pam.get(sz);
   if (w) return w;
   const t = RDZENIE_MODELI[d.klucz] || rdzenAuto(d);
-  const us = d.uklad?.s || 1;
+  w = Object.freeze({ ...komoraReaktora(d, sz, P0, t, t.y), silniki: silnikiModelu(d.M), druga: t.para ? Object.freeze({ ...komoraReaktora(d, sz, P0, t, -t.y), druga: null }) : null });
+  _pam.set(sz, w);
+  return w;
+}
+
+/** Jedna komora reaktora: miejsce i promień, belki wokół niej i ich środek w spoczynku. */
+function komoraReaktora(d, sz, P0, t, ty) {
   // tabela: jednostki gry w układzie modelu (po `uklad`) → P0
-  const x = t.x - d.com[0], y = t.y - d.com[1];
+  const x = t.x - d.com[0], y = ty - d.com[1];
   const z = t.z == null ? srodekPionu(d.mapa, x, y) : t.z - d.com[2];
   const rdzen = Object.freeze({ x, y, z, r: t.r, hp: t.hp });
-  void us;
   // belki komory: środek belki w kuli komory; za mało (rzadki szkielet) — 8 najbliższych środków
   const m = sz.a.length, odl = new Float64Array(m);
   const kom = [];
@@ -96,8 +104,15 @@ export function wnetrznosciModelu(d, sz, P0) {
     kom.length = 0;
     for (let i = 0; i < Math.min(KOMORA.min, idx.length); i++) kom.push(idx[i]);
   }
-  // silniki: części `czesc__silnik`
-  const M = d.M, so = [];
+  // środek belek komory w spoczynku (P0) — komora w biegu jedzie z przesunięciem bieżącego środka belek (`_srodekKomory`)
+  const sb = [0, 0, 0];
+  for (const e of kom) { const a = sz.a[e] * 3, b = sz.b[e] * 3; for (let q = 0; q < 3; q++) sb[q] += (P0[a + q] + P0[b + q]) * 0.5 / kom.length; }
+  return { rdzen, komora: Int32Array.from(kom), srodekBelek: Object.freeze(sb) };
+}
+
+/** Silniki: części `czesc__silnik`. */
+function silnikiModelu(M) {
+  const so = [];
   for (let o = 0; o < M.n; o++) if (/^czesc__silnik/.test(M.nazwa[o])) so.push(o);
   const n = so.length;
   const sil = { n, o: Int32Array.from(so), w: new Float64Array(n), x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n),
@@ -108,10 +123,5 @@ export function wnetrznosciModelu(d, sz, P0) {
     sil.x[i] = M.srodek[o * 3]; sil.y[i] = M.srodek[o * 3 + 1]; sil.z[i] = M.srodek[o * 3 + 2];
     sil.r[i] = Math.max(4, 0.3 * M.rozmiar[o]);
   }
-  // środek belek komory w spoczynku (P0) — komora w biegu jedzie z przesunięciem bieżącego środka belek (`_srodekKomory`)
-  const sb = [0, 0, 0];
-  for (const e of kom) { const a = sz.a[e] * 3, b = sz.b[e] * 3; for (let q = 0; q < 3; q++) sb[q] += (P0[a + q] + P0[b + q]) * 0.5 / kom.length; }
-  w = Object.freeze({ rdzen, komora: Int32Array.from(kom), srodekBelek: Object.freeze(sb), silniki: sil });
-  _pam.set(sz, w);
-  return w;
+  return sil;
 }

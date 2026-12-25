@@ -23,11 +23,11 @@ export const STROJ_STYKU = { korektaUdzial: 0.35, korektaMaks: 2 };
 export const PRAWO_BELLATORA = Object.freeze({ crushStrength: 300000, armor: 3, massPerArea: 1.19, restitution: 0.05, kosz: 15 });
 
 export class StykSzkieletu {
-  /** @param model ModelSilnik, @param pk punkty styku (`punktyStyku`) */
-  constructor(model, pk) {
-    this.model = model; this.pk = pk;
+  /** @param model ModelSilnik, @param pk punkty styku (`punktyStyku`), @param oczko ile razy rzadsze siatki (`oczkoModelu`) */
+  constructor(model, pk, oczko = 1) {
+    this.model = model; this.pk = pk; this.oczko = oczko;
     this.plyty = null;
-    this.indeks = new IndeksStyku(pk.rest, pk.n, 16);
+    this.indeks = new IndeksStyku(pk.rest, pk.n, 16 * oczko);
     this.kand = new Int32Array(1024); this.nKand = 0;
     this.obce = new Int32Array(0); this._werObcych = -1;
     this._brylaGlowna = null;   // bryła ciała głównego po rozpadzie (`StykOkretow._odswiezBryle`, wspólna dla par okrętu)
@@ -42,7 +42,7 @@ export class StykSzkieletu {
     this._Xref = null; this.przebudowy = 0; this._wezNad = null; this._wezPkt = null; this._wezPktL = null; this._posM = null;
     this._przKrok = -1; this._przX = null; this._przWyn = 0;
     // siatka węzłów ciała głównego na bieżących pozycjach (styk okręt ↔ okręt), raz na krok
-    this.siatka = new SiatkaWezlow(model.n, pk.n);
+    this.siatka = new SiatkaWezlow(model.n, pk.n, 18 * oczko);
     this._sKrok = -1; this._sX = null;
   }
 

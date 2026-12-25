@@ -5,7 +5,7 @@ import warsztat as W
 from au_linie import BARK, GRZBIET, OBLO, PAS_D, PAS_G, STEPKA, XK
 from au_warsztat import BL, okna, uskok, wycinek
 from galerie import galeria
-from powierzchnie import Krzywa, listwa, loft, pas, podklad, poszycie
+from powierzchnie import Krzywa, jedn, listwa, loft, pas, podklad, poszycie, rama_na
 
 X_DOL = (-700.0, 660.0)                     # tu po bokach lancy leżą doliny reaktorów
 KONC = 2606.0                               # tu kończą się płyty, dalej jest obręcz i czub
@@ -26,12 +26,12 @@ poklad_n = wycinek(poklad, lambda x: szew(x) - .03, 1)
 
 def dziob():
     """Dziób okrętu, nie głowa: długie spokojne tafle, w pasie rząd wyrzutni torped, wzdłuż grzbietu światła podejścia."""
-    W.nowa('Systemy', 'Wyrzutnie torped')
-    for i in range(6):
+    for i in range(6 if W.POZIOM < 2 else 0):               # osobne obiekty: w grze każda rura strzela
         x = 2120 - i * 62.0
         a, b = PAS_G(np.array(x)), PAS_D(np.array(x))
         c = .5 * (a + b)
         r = min(17.0, .36 * float(np.linalg.norm(a - b)))
+        W.nowa('Broń', f'Wyrzutnia torped {i + 1}', rama_na(c + jedn(np.array([.42, 1, 0])) * 10, (.42, 1, 0), (0, 0, 1)))
         for q, (r0, r1, m) in enumerate(((1.32, 1.24, 'popiel'), (1.05, .98, 'stal'))):
             W.obrot(c + (0, -10, 0), (.42, 1, 0), [(0, r * r0), (12 + 4 * q, r * r0), (14 + 4 * q, r * r1), (14 + 4 * q, r * .8)], m, 32, zamknij=False)
         W.obrot(c + (0, -14, 0), (.42, 1, 0), [(0, r * .86), (2, r * .86)], 'rdzen' if i % 2 else 'szew', 32)
