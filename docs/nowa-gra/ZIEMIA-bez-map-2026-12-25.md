@@ -77,6 +77,22 @@ Liczenie w pikselu spełniało warunek przy starcie, ale na pełnym ekranie kosz
 Zejście 1500 → 18 km w 13 miejscach (`ziemia-ciaglosc.mjs --query zrodlo=generator`): w dzień różnica sąsiednich wysokości prawie wszędzie do 4%, najwięcej na ile i solnisku (5–6%).
 Noc skakała o 104%, bo próg świateł liczył się ze średniego losu kwartału, a nie ze średniej wyniku. Lądolód ma do 14%, ale to kadr o zmierzchu, prawie czarny.
 
+Noc między 140 a 18 km ciemnieje o ok. 30% na każdym kroku testu. To celowe: światła przygasają, zanim grunt przejmie ciemniejszy plan ulic silnika.
+
+Pomiar gry powtórzony dwa razy później wieczorem nic nie mówi: karta była w 100% zajęta z zewnątrz (mediana wersji z mapą skakała od 1,6 do 18 ms). Powtórzyć start w 5120 × 1440 na wolnej karcie.
+
+## Pamięć i wczytanie (cała gra, 2560 × 1440, wersje na przemian, `mapy-pamiec.mjs`)
+
+| | Generator | Mapa |
+|---|---|---|
+| tekstury na karcie | 3971 MB | 4556 MB |
+| w tym Ziemia | ok. 300 MB (kafle 128, rzeźba 85, linie i spływ ok. 50, góry 25) | ok. 885 MB |
+| proces karty | 10,6–10,8 GB | 11,2 GB |
+| proces strony | 3,2 GB | 3,1–3,2 GB |
+| wczytanie, dwie pary | 82 s i 100 s | 77 s i 101 s |
+
+Procesor był w czasie wczytywania zajęty w 36–63% innymi sesjami, ale obie wersje miały podobnie.
+
 ## Co już jest z bramki 2
 
 - GRUNT: hak `u.zOrbity` bierze barwę, nachylenie, wodę i noc z zestawu reguł (`szczegolZRegul` w `gruntZOrbity.js`), bez żadnej mapy.
