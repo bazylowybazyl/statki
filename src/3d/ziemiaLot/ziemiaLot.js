@@ -27,8 +27,8 @@ export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';
 export const DNO_NIEBA = -6000;
 
 /** Rozpakowany plik wysokości (`scripts/planety/ziemia-lot.py`). */
-export async function wczytajDaneZiemi() {
-  const plik = await fetch(DANE_ZIEMI);
+export async function wczytajDaneZiemi(nazwa = null) {
+  const plik = await fetch(nazwa ? DANE_ZIEMI.replace('earth_lot.bin', nazwa) : DANE_ZIEMI);
   if (!plik.ok) throw new Error('Dane wysokości Ziemi · ' + plik.status);
   return new Response(plik.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
@@ -61,6 +61,8 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // Domyślnie grunt w barwach globu, a glob ze szczegółem gruntu. `dawna` — paleta pustyni silnika z bliska (F2 „Ziemia z bliska”).
   // Ziemia z reguł nie ma map: barwę kuli liczy jej własny materiał (`zestawZiemi.js`), a grunt bierze ten sam zestaw.
   const zRegul = k.zrodlo === 'generator' ? zestawPlanety('ziemia') : null;
+  // Niewyliczalna: pole idzie do workera fizyki, a tekstury nie da się tam wysłać.
+  if (zRegul && pole.rzezba) Object.defineProperty(pole.rzezba, 'tekstura', { value: zRegul.dane.tekstury[0], configurable: true });
   const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
   let scenaGruntu = null;
   gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
@@ -96,6 +98,15 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   elektrownia.scale.setScalar(k.R);
   core.enableRingPlanet3D(dziura);
   core.scene.add(dziura);
+  // Grunt z reguł kosztuje w każdym pikselu, a przy ringu większość kadru zasłania ring. Kula rysuje się więc po nim, razem z wnętrzem
+  // gryzu (wiązka elektrowni leży na kuli). Przy zejściu, gdy kula miesza się z terenem, wszystko wraca do passa planet.
+  let sama = true;
+  if (zRegul) {
+    const siatki = [cialo.mesh];
+    dziura.traverse(o => { if (o.isMesh) siatki.push(o); });
+    cialo.mesh.renderOrder = 2;
+    core.rysujPoSwiecie?.(siatki, () => sama);
+  }
   core.warmup.add({ name: dziura.name, objects: () => [gryz.wnetrze, elektrownia], layer: 6, phase: 'loading' });
 
   // Przy starcie pod 145 km glob jest schowany i zwykłe klatki ładowania go nie kompilują.
@@ -143,6 +154,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
     gryz.uniformy.obrotChmur.value = kat;
     kamera = oko;
+    sama = waga >= 1;
     wGen.set(x, y, z).applyMatrix4(transformacja);
     sun.copy(doSlonca).transformDirection(transformacja);
     // Wysokość gruntu wygładzona na 200 km: ma przesunąć rysunek globu na jego miejsce, a nie falować z każdą górą.

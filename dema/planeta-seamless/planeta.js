@@ -72,9 +72,11 @@ function tekstury(p, globus = null) {
   const szum = new THREE.Data3DTexture(p.noise, N, N, N);
   szum.format = THREE.RGBAFormat;
   szum.needsUpdate = true;
-  const pasma = p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null), zPola = [pola, odcinki, poziomy, suche, pasma];
+  // Planeta z reguł ma drobny pomiar na karcie od startu (kula), więc teren bierze tę samą teksturę i jej nie wczytuje ani nie zwalnia.
+  const pasma = p.rzezba?.tekstura ?? (p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null)), zPola = [pola, odcinki, poziomy, suche, ...(p.rzezba?.tekstura ? [] : [pasma])];
   function wczytaj(d = daneKarty(p)) {
-    [p.mapa, d.odcinki, d.poziomy, p.suche, d.pasma].forEach((dane, i) => { zPola[i].image.data = dane; zPola[i].needsUpdate = true; });
+    const dane = [p.mapa, d.odcinki, d.poziomy, p.suche, d.pasma];
+    zPola.forEach((t, i) => { t.image.data = dane[i]; t.needsUpdate = true; });
   }
   function zwolnij() { for (const t of zPola) { t.dispose(); t.image.data = null; } }
   if (p.mapa) wczytaj();

@@ -16,12 +16,11 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   postep('Wczytywanie wysokości lądów i dna oceanów (ETOPO 2022)…');
   const buki = wczytajDrzewaLiscie(), powierzchnia = new URLSearchParams(location.search).get('ruiny') === 'dawne' ? null : wczytajPowierzchnie();
   const zRegul = k.zrodlo === 'generator';
-  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajReguly(core, document.baseURI) : null]);
+  const [bufor, maski, drobny] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajDaneZiemi('earth_rzezba.bin') : null, zRegul ? wczytajReguly(core, document.baseURI) : null]);
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
-  const pole = poleZiemi(bufor, { gryz: 0 });
-  if (zRegul) pole.profil.chmuryGlobu = { wiatr: 0, unos: 5 };
-  else if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
+  const pole = poleZiemi(bufor, { gryz: 0, drobny });
+  if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
   postep('Budowa sceny planety…');
   await new Promise(ok => setTimeout(ok, 20));
 

@@ -21,7 +21,8 @@ function pasmaKarty({ mapa }) {
 }
 
 export function daneKarty(p) {
-  const pasma = p.rzezba ? rzezbaKarty(p.rzezba) : pasmaKarty(p);
+  // `wspolna`: tę samą teksturę wypełnia już zestaw reguł planety.
+  const pasma = p.rzezba?.wspolna ? null : p.rzezba ? rzezbaKarty(p.rzezba) : pasmaKarty(p);
   if (p.stoki) return { pasma };
   // Górne bity R mieszczą szerokość rzeki na końcu odcinka. Dziewięć prób
   // najbliższego koryta nadal potrzebuje tylko po jednym odczycie.

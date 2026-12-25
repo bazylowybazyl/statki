@@ -1922,6 +1922,27 @@ export const Core3D = {
   enablePlanet3D(object3d) { if (object3d) object3d.traverse((child) => { child.layers.set(PLANET_RENDER_LAYER); }); },
   enablePlanetHalo3D(object3d) { if (object3d) object3d.traverse((child) => { child.layers.set(PLANET_HALO_RENDER_LAYER); }); },
   enableRingPlanet3D(object3d) { if (object3d) object3d.traverse((child) => { child.layers.set(RING_PLANET_RENDER_LAYER); }); },
+  /**
+   * CIAŁO PO ŚWIECIE (nowa gra, kamera perspektywy ze wspólną głębią): siatki ciała z drogim gruntem (Ziemia z reguł) idą na koniec
+   * nieprzezroczystych passa gry zamiast do passa planet, więc piksele za ringiem i okrętami odpadają na teście głębi. `wolno()` — czy
+   * w tej klatce ciało rysuje się samo (bez terenu z bliska). Przy skoku zostaje w passie planet: kilwater bierze stamtąd tło.
+   * Ten sam cel, kamera i światła, więc pipeline jest wspólny dla obu warstw. Grupa: `{ siatki, wolno, po }`.
+   */
+  cialaPoSwiecie: null,
+  rysujPoSwiecie(siatki, wolno) {
+    (this.cialaPoSwiecie || (this.cialaPoSwiecie = [])).push({ siatki, wolno, po: false });
+  },
+  _ulozCialaPoSwiecie(freePerspective) {
+    const lista = this.cialaPoSwiecie;
+    if (!lista) return;
+    const mozna = freePerspective === true && this.jedenSwiat === true && this.layerActivity.warp !== true && this.fx?.kilwaterLayerActive !== true;
+    for (let i = 0; i < lista.length; i++) {
+      const c = lista[i], po = mozna && c.wolno() === true;
+      if (po === c.po) continue;
+      c.po = po;
+      for (let j = 0; j < c.siatki.length; j++) c.siatki[j].layers.set(po ? 0 : RING_PLANET_RENDER_LAYER);
+    }
+  },
   enableForeground3D(object3d) { if (object3d) object3d.traverse((child) => { child.layers.set(2); }); },
   enableShield3D(object3d) { if (object3d) object3d.traverse((child) => { child.layers.set(SHIELD_RENDER_LAYER); }); },
 
@@ -2613,6 +2634,7 @@ export const Core3D = {
     this._updateFogUniforms(freePerspective);
     this._updateSunGlare(freePerspective);
     this._updatePromienieWybuchu(freePerspective);
+    this._ulozCialaPoSwiecie(freePerspective);
     renderer.setRenderTarget(this.composerTarget);
     // MSAA rozwiązuje tylko OSTATNI pass sceny tego renderu (_skipIntermediateResolves): composerTarget.texture czyta
     // dopiero post, a wcześniejsze passy trzymają próbki (storeOp store) dla następnych.

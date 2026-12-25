@@ -96,8 +96,11 @@ async function zbuduj(tryb, out, walka = false) {
 
   if (tryb.startsWith('ziemia')) {
     const { opisZiemi } = await import('../../src/game/planeta21/ziemia.js');
-    const { graniePomiaru, profil } = opisZiemi(0.16, true, tryb === 'ziemiaReguly');
+    const { graniePomiaru, profil, rzezba, amplitudy } = opisZiemi(0.16, true, tryb === 'ziemiaReguly');
     Object.assign(p, { graniePomiaru, profil, gryz: 0.16 });
+    // Drobny pomiar: jedna tekstura dla kuli i gruntu, jak w `utworzZiemieLotu`.
+    if (rzezba) Object.assign(p, { amplitudy, jeziora: new Uint16Array(n), rzezba: { w: rzezba.w, h: rzezba.h, wys: new Int16Array(rzezba.w * rzezba.h),
+      tekstura: (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia').dane.tekstury[0] } });
   }
 
   const suchy = tryb === 'regolit' || tryb === 'wenus';
