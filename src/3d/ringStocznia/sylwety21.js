@@ -4,11 +4,13 @@
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, length, max, mix, modelViewMatrix,
   normalGeometry, normalize, positionGeometry, smoothstep, step, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { cienSloncaPoziom } from './cienSlonca21.js';
 import { maskaLod, progBrylyTSL, przenikanie, ujemne, widocznoscLod, zanikKonca } from './lodDomow21.js';
-import { OKNA_NOCY, OKNA_NOCY_GI, stykSciany, swiatloOtoczenia, zmienna } from './materialMetropolii.js';
+import { MIASTO_ZE_ZRODEL, OKNA_NOCY, OKNA_NOCY_GI, stykSciany, swiatloOtoczenia, zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu } from './miejscePlanu.js';
 import { GI, PRZED_SCIANA, nocnySpadek } from './odbiciaRingu.js';
 import { swiatloRingu } from './swiatloRingu.js';
@@ -53,7 +55,7 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const g=positionGeometry.mul(strona), n=normalGeometry.mul(strona);
     const odl=length(wOku).toVar();
     // Widoczność Słońca raz na bryłę (środek podstawy względem oka), nie na piksel.
-    cienPlanety.assign(widocznoscSlonca3D(oko.negate()));
+    cienPlanety.assign(widocznoscMiasta(oko.negate()));
     const p=vec3(g.xy.mul(vec2(szer,gleb)).mul(.484),g.z.add(1).mul(.5).mul(wys)).toVar();
     const nS=zmienna(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z)));
     const dzien=zmienna(luminancjaWidocznosci(cienPlanety).mul(smoothstep(-.13,.19,dot(Z,L))),float(0)), gora=dot(nS,Z).mul(.5).add(.5);
@@ -103,7 +105,7 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const swiatlo=otoczenie.xyz.add(widocznosc.mul(padanie).mul(.66).mul(mix(float(.9),slonce,gi)));
     const ton=mix(vec3(.34,.36,.38),vec3(.69,.634,.56),s);
     const styk=mix(vec3(smoothstep(0,28,P.z).mul(.66).add(.34)),stykSciany(P.z,dzien),gi);
-    const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(noc.add(.26)).mul(.9).add(vec3(.1,.15,.2).mul(dzien).mul(.045));
+    const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(noc.add(.26)).mul(.9).mul(zostawZrodla(MIASTO_ZE_ZRODEL.okna)).add(vec3(.1,.15,.2).mul(dzien).mul(.045));
     const sciana=vec3(.425,.393,.362).mul(.85).mul(kondygnacje.mul(-.12).add(1)).mul(ton), scianaDnia=sciana.mul(swiatlo).mul(styk).add(okna);
     const pokrycie=vec3(.434,.422,.379).mul(.97).mul(mix(float(.94),1.04,step(.32,rog))).mul(ton), dachDnia=pokrycie.mul(swiatlo).mul(styk);
     // Dominanta (ujemna głębokość) jest bryłą wysokiej pierzei z Blendera, nie domu TN2: ochrowa ściana z rzędami

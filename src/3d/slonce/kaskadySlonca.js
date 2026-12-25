@@ -58,15 +58,18 @@ function odczyt(tP, P, U) {
     If(p.z.greaterThan(.5).and(w.greaterThan(zc.sub(tol))), () => { wynik.assign(1); })
       .ElseIf(p.w.lessThan(.998).and(w.lessThan(zc.sub(tol).sub(exp2(p.w.mul(255 / 16)).sub(1).div(V.Z)))), () => { wynik.assign(0); })
       .Else(() => {
-        const naj = zm(zc);
-        for (const [x, y] of [[3, 3], [-3, 3], [3, -3], [-3, -3], [6, 0], [-6, 0], [0, 6], [0, -6]]) naj.assign(max(naj, polozenie(teksel(I.x.add(x), I.y.add(y), w1))));
+        // Powierzchnia odbiorcy jest pochylona do Słońca, więc w sąsiednich tekselach leży wyżej albo niżej wzdłuż promienia: `g` — o ile na teksel.
+        // Bez tego posadzka zasłaniałaby samą siebie po jednej stronie każdego cienia i brzeg przesuwał się o pół półcienia.
+        const g = zm(vec2(dot(n, V.A.xyz), dot(n, V.B.xyz)).mul(V.e.mul(V.e)).div(max(nl, .12)).negate().div(V.Z).mul(step(.02, nl)), vec2(0).toVar()), srodek = zm(I.add(.5).sub(a), vec2(0).toVar());
+        const naj = zm(zc.sub(w));
+        for (const [x, y] of [[3, 3], [-3, 3], [3, -3], [-3, -3], [6, 0], [-6, 0], [0, 6], [0, -6]]) naj.assign(max(naj, polozenie(teksel(I.x.add(x), I.y.add(y), w1)).sub(w).sub(dot(g, srodek.add(vec2(x, y))))));
         wynik.assign(1);
-        If(naj.greaterThan(w), () => {
+        If(naj.greaterThan(0), () => {
           // Półcień rośnie z odległością do bryły, która zasłania: ostry przy krawędzi, miękki daleko od dachu.
-          const r = zm(clamp(select(zc.greaterThan(w), zc, naj).sub(w).mul(V.Z).mul(ALFA).div(V.e), 1.4, 6)), suma = zm(float(0));
+          const r = zm(clamp(select(zc.greaterThan(w), zc.sub(w), naj).mul(V.Z).mul(ALFA).div(V.e), 1.4, 6)), suma = zm(float(0));
           petla('probka', PROBEK, (k) => {
             const nr = zm(float(k)), kat = zm(nr.mul(2.399963)), u = zm(a.add(vec2(cos(kat), sin(kat)).mul(sqrt(nr.add(.5).div(PROBEK)).mul(r))).sub(.5), vec2(0).toVar());
-            const i = zm(floor(u), vec2(0).toVar()), f = zm(u.sub(i), vec2(0).toVar()), t = (x, y) => step(polozenie(teksel(i.x.add(x), i.y.add(y), w1)), w);
+            const i = zm(floor(u), vec2(0).toVar()), f = zm(u.sub(i), vec2(0).toVar()), wp = zm(w.add(dot(g, i.add(.5).sub(a)))), t = (x, y) => step(polozenie(teksel(i.x.add(x), i.y.add(y), w1)), wp.add(g.x.mul(x)).add(g.y.mul(y)));
             suma.addAssign(mix(mix(t(0, 0), t(1, 0), f.x), mix(t(0, 1), t(1, 1), f.x), f.y));
           });
           wynik.assign(suma.div(PROBEK));
@@ -173,9 +176,11 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
         g = new T.InstancedBufferGeometry(); g.setIndex(zrodlo.index);
         for (const k of Object.keys(zrodlo.attributes)) g.setAttribute(k, zrodlo.attributes[k]);
         g.boundingSphere = zawsze ? zrodlo.boundingSphere : new T.Sphere(new T.Vector3(), 1e9); g.instanceCount = 0;
-        const p = zrodlo.attributes.position;
-        for (let i = 0; i < p.count; i++) promien = Math.max(promien, p.getX(i) ** 2 + p.getY(i) ** 2 + p.getZ(i) ** 2);
-        promien = Math.sqrt(promien); a = miejsca ? zrodlo.attributes[miejsca] : null;
+        // Rysunek idzie z buforów, które obraz ma już na karcie. Tablica na stronie służy tylko do promienia modelu i bywa oddana (pusta): wtedy
+        // promień jest nieznany, a siatka wchodzi do każdego okna.
+        const p = zrodlo.attributes.position, ile = p.array?.length ? p.count : 0;
+        for (let i = 0; i < ile; i++) promien = Math.max(promien, p.getX(i) ** 2 + p.getY(i) ** 2 + p.getZ(i) ** 2);
+        promien = ile ? Math.sqrt(promien) : Infinity; a = miejsca ? zrodlo.attributes[miejsca] : null;
       }
       const cien = new T.Mesh(g, material(pozycja));
       cien.name = 'cień:' + siatka.name; cien.visible = false; cien.matrixAutoUpdate = false; cien.matrixWorldAutoUpdate = false; cien.matrixWorld = siatka.matrixWorld; cien.frustumCulled = g === zrodlo ? siatka.frustumCulled : zawsze;
@@ -200,7 +205,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
       if (r.wlasna) {
         let ile = r.zawsze ? 1 : r.zrodlo.instanceCount;
         if (!(ile > 0) || r.promien < 1.5 * e) continue;
-        if (r.a) {
+        if (r.a && r.promien < Infinity && (r.a.isInterleavedBufferAttribute ? r.a.data.array : r.a.array).length) {
           const M = r.siatka.matrixWorld.elements, zas = pol + r.promien, A = r.a, t = A.isInterleavedBufferAttribute ? A.data.array : A.array, sk = A.isInterleavedBufferAttribute ? A.data.stride : A.itemSize, p0 = A.isInterleavedBufferAttribute ? A.offset : 0;
           for (; ile > 0; ile--) {
             const i = p0 + (ile - 1) * sk, x = t[i] + M[12], y = t[i + 1] + M[13], z = t[i + 2] + M[14];

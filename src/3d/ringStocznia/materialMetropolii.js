@@ -4,7 +4,9 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, sin,
   max, mix, normalGeometry, normalize, positionGeometry, pow, smoothstep, step, storage,
   texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { POCZATKI, TROJKATY, odpakujTN } from '../haloRing/terraNova/modele.js';
 import { fasada } from '../haloRing/terraNova/elewacja.js';
 import { powierzchniaDrzewa, wierzcholekDrzewa } from '../haloRing/terraNova/drzewa.js';
@@ -26,6 +28,9 @@ const POSWIATA_ULICY = 2.53;
 // Zmienna o stałym typie, przypisana w miejscu wywołania (pułapki 29 i 40 reguły `webgpu-tsl`).
 export const zmienna=(w,typ=vec3(0))=>{ const v=typ.toVar(); v.assign(w); return v; };
 
+/** Ile dawnych stałych miasta zostaje przy świetle tylko ze źródeł. W próżni nieba nie ma: w cieniu za dnia świeci planeta i odbicia (`GI`), nocą okna
+ *  i latarnie. `okna` — poświata wnętrz na całej elewacji: połowa, bo resztę niosą same okna. Te same udziały biorą bryły (`sylwety21.js`). */
+export const MIASTO_ZE_ZRODEL=Object.freeze({ niebo:.35, poswiata:.3, okna:.5, park:.5, ekspres:.35 });
 const NIEBO=[.056,.083,.123], POSWIATA=[.014,.019,.027], LUNA=[.039,.017,.007], LUNA_GI=[.0345,.018,.0105];   // LUNA_GI: ta sama jasność, o ćwiartkę mniej nasycona
 // Poświata wnętrz na całej elewacji: dawna i spokojniejsza (jak LUNA_GI).
 export const OKNA_NOCY=[.044,.018,.006], OKNA_NOCY_GI=[.0387,.0192,.0102];
@@ -35,7 +40,7 @@ export const OKNA_NOCY=[.044,.018,.006], OKNA_NOCY_GI=[.0387,.0192,.0102];
 export function swiatloOtoczenia({ gora, dzien, noc, widokNieba, h, o, gi }) {
   const dawne=vec3(...NIEBO).mul(gora.mul(.61).add(.39)).mul(dzien).mul(widokNieba).add(vec3(...POSWIATA)).add(vec3(...LUNA).mul(noc));
   // Łuna miasta przychodzi z tej części kierunków, której nie zajmuje niebo; .735 to jej średni udział.
-  const nowe=vec3(...NIEBO).mul(dzien).add(vec3(...POSWIATA)).mul(o.niebo).add(vec3(...LUNA_GI).mul(noc).mul(o.v.oneMinus()).mul(nocnySpadek(h)).mul(GI.luna.div(.735))).add(o.odbite);
+  const Z=MIASTO_ZE_ZRODEL, nowe=vec3(...NIEBO).mul(zostawZrodla(Z.niebo)).mul(dzien).add(vec3(...POSWIATA).mul(zostawZrodla(Z.poswiata))).mul(o.niebo).add(vec3(...LUNA_GI).mul(noc).mul(o.v.oneMinus()).mul(nocnySpadek(h)).mul(GI.luna.div(.735))).add(o.odbite);
   return mix(dawne,nowe,gi);
 }
 
@@ -162,7 +167,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     // AGENT: widoczność Słońca zostaje NA PIKSEL. Liczona w wierzchołku (raz na dom) wychodzi drożej: modele domów
     // nie mają indeksu (96–5184 wierzchołki na egzemplarz), a miasto to ponad 2 mln wierzchołków na klatkę
     // (pomiar 2026-12-21: +0,3 ms karty w kadrze nad ulicami).
-    const vis=widocznoscSlonca3D(rel).toVar();
+    const vis=zmienna(widocznoscMiasta(rel));
     const dzien=luminancjaWidocznosci(vis).mul(smoothstep(-.13,.19,dot(Z,L))).toVar();
     const noc=float(1).sub(dzien.mul(.57)).toVar();
     const gora=dot(N,Z).mul(.5).add(.5).toVar();
@@ -210,7 +215,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
       const lampy=peron.mul(podDachem.mul(.61).add(sufit).add(.073));
       const sklad=kolej.mul(gora.mul(.71).add(.34));
       swiatlo.addAssign(vec3(1,.51,.167).mul(lampy).mul(noc.mul(.82).add(.45)));
-      swiatlo.addAssign(vec3(.683,.466,.304).mul(sklad));
+      swiatlo.addAssign(vec3(.683,.466,.304).mul(sklad).mul(zostawZrodla(MIASTO_ZE_ZRODEL.ekspres)));
     }
     // Biały ekspres i żebra wież mają barwę blisko 1: błysk robił z nich lampy. Płyty metalu rozjaśniają ją jeszcze o ok. 15%.
     if (!dom && !las) { const lakier=attribute('color','vec4').rgb.mul(1.15); swiatlo.addAssign(walkaNa(lakier,walka,lakier.mul(swiatlo),gi)); }
@@ -229,11 +234,11 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
         const front=step(n.z,.67);
         const ton=mix(vec3(.34,.36,.38),vec3(.69,.634,.56),fract(aux.w.mul(.021)));
         const pietro=smoothstep(1,11,P.z).mul(smoothstep(4,17,P.z).oneMinus());
-        const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(front).mul(pietro.add(.52)).mul(noc.add(.26));
+        const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(front).mul(pietro.add(.52)).mul(noc.add(.26)).mul(zostawZrodla(MIASTO_ZE_ZRODEL.okna));
         barwa.assign(barwa.mul(ton).add(f.emisja.mul(vec3(1.17,.943,.69))).add(okna));
       } else {
         const park=step(a.w,-.01);
-        const cieplo=vec3(1,.76,.29).mul(.43).mul(smoothstep(0,5,P.z)).mul(park);
+        const cieplo=vec3(1,.76,.29).mul(.43).mul(smoothstep(0,5,P.z)).mul(park).mul(zostawZrodla(dzien.oneMinus().mul(MIASTO_ZE_ZRODEL.park)));
         barwa.assign(barwa.add(f.albedo.mul(cieplo)).mul(vec3(.81,1.03,.62)).add(f.emisja));
       }
       return vec4(barwa,1);
@@ -247,7 +252,8 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     const metalUV=mix(u,P.xy,step(.6,abs(n.z))).mul(1/382).toVar();
     const plyta=texture(metal,metalUV).toVar();
     const odbicie=pow(max(0,dot(N,H)),48).mul(.26);
-    const wypelnienie=vec3(.018,.034,.056).mul(F).add(vis.mul(odbicie).mul(cien.oneMinus()));
+    const szklaNiebo=zmienna(zostawZrodla(dzien.mul(o.niebo)),float(0));   // obwódki szkła i metalu odbijają oświetlone otoczenie
+    const wypelnienie=vec3(.018,.034,.056).mul(F).mul(szklaNiebo).add(vis.mul(odbicie).mul(cien.oneMinus()));
     const r=kolor.rgb.mul(swiatlo).mul(plyta.r.mul(.68).add(.62)).add(wypelnienie).toVar();
     // Rzadsze listowie na brzegu korony i drobne plamki światła.
     // Z dala pokrycie wraca do ciągłej bryły.
@@ -256,21 +262,21 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     const lisciasty=step(kolor.r.mul(1.18),kolor.g).mul(step(kolor.b.mul(1.38),kolor.g))
       .mul(step(kolor.a,.024)).mul(step(.064,kolor.g));
     const lisc=smoothstep(.145,.57,length(dx).min(length(dy))).oneMinus().mul(lisciasty);
-    const podszyt=vec3(.036,.054,.009).mul(noc).mul(lisciasty);
+    const podszyt=vec3(.036,.054,.009).mul(noc).mul(lisciasty).mul(zostawZrodla(MIASTO_ZE_ZRODEL.park));
     r.assign(r.mul(mix(float(1),los.mul(.41).add(.81),lisc)).add(podszyt));
     If(abs(kolor.a.sub(.35)).lessThan(.03),()=>{
-      const okna=biuraTN(P,n,spojrzenie,F,swiatlo.add(.22),lokale,dx,dy)
-        .add(wypelnienie.mul(.55)).add(vec3(.006,.017,.024).mul(gora));
+      const okna=biuraTN(P,n,spojrzenie,F,swiatlo.add(szklaNiebo.mul(.22)),lokale,dx,dy)
+        .add(wypelnienie.mul(.55)).add(vec3(.006,.017,.024).mul(gora).mul(szklaNiebo));
       r.assign(mix(okna,vec3(.156,.124,.091).mul(swiatlo),smoothstep(.72,.96,n.z)));
     });
     // Przystanki, hale peronów i pawilony: witryny z wymiarami zapisanymi w barwie.
     If(abs(kolor.a.sub(.44)).lessThan(.012),()=>{
-      r.assign(witrynaTN(P,n,spojrzenie,F,swiatlo.add(.1),kolor.rgb,null,dx,dy).add(wypelnienie.mul(.4)));
+      r.assign(witrynaTN(P,n,spojrzenie,F,swiatlo.add(szklaNiebo.mul(.1)),kolor.rgb,null,dx,dy,szklaNiebo).add(wypelnienie.mul(.4)));
     });
     const zebro=pasekTN(P.x,20.23,.62), listwa=pasekTN(P.z,5.75,.28);
     If(abs(kolor.a.sub(.47)).lessThan(.016),()=>{
       // Miedziane żebra oraz korony drzew za taflami oranżerii.
-      const refleks=vec3(.18,.31,.375).mul(F).add(odbicie.mul(vis));
+      const refleks=vec3(.18,.31,.375).mul(F).mul(szklaNiebo).add(odbicie.mul(vis));
       const u=vec2(P.x,P.y.add(P.z.mul(.82))).mul(.028);
       const ogrod=texture(metal,vec2(0)).sample(u).grad(dx.xy.mul(.028),dy.xy.mul(.028)).toVar();
       const rach=fract(P.x.mul(.013)).toVar();
@@ -279,7 +285,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
       const panele=max(listwa,zebro).mul(.69);
       const pomarancz=vec3(1,.466,.128);
       const sztuczne=lampa.mul(.81).add(ogrod.r.mul(.26)).add(.074).mul(okap.mul(.89).add(.11));
-      const wyp=vec3(.017,.056,.075).mul(swiatlo.add(.28))
+      const wyp=vec3(.017,.056,.075).mul(swiatlo.add(szklaNiebo.mul(.28)))
         .add(pomarancz.mul(sztuczne).mul(noc.add(.61)))
         .add(vec3(.076,.056,.028).mul(ogrod.r));
       r.assign(mix(wyp.add(refleks),vec3(.049,.04,.019),panele));
@@ -310,7 +316,7 @@ export function szkloGalerii21(L) {
     const N=normalize(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z))).toVar();
     const rel=pozycjaWzglOka().toVar();
     const V=normalize(rel.negate()).toVar();
-    const vis=widocznoscSlonca3D(rel).toVar();
+    const vis=zmienna(widocznoscMiasta(rel));
     const nv=clamp(dot(N,V),0,1).toVar();
     const f=pow(nv.oneMinus(),3.4).toVar();
     const R=N.mul(nv.mul(2)).sub(V).toVar();

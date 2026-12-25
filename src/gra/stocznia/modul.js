@@ -370,8 +370,8 @@ export const modulStoczni = {
   async dodajOdbicia(R) {
     const odbicia = this.obraz.przesla?.miasto.odbicia;
     if (!odbicia) return;
-    const [{ GI }, { ustawPlanOka }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js')]);
-    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
+    const [{ GI }, { ustawPlanOka }, { SLONCE_TARASU }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js'), import('../../3d/ringStocznia/cienTarasu21.js')]);
+    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, slonceTarasu: SLONCE_TARASU.value, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
     const ustaw = (v) => { o.nowe = v === 'nowe'; o.brama(); };
     ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
   },
@@ -394,11 +394,12 @@ export const modulStoczni = {
 
   // Oko względem środka ringu w double, z kamery i ze Słońca tej klatki.
   okoOdbic(ctx, widok) {
-    const { swiatlo, ustawPlanOka, u } = this.odbicia;
+    const { swiatlo, ustawPlanOka, slonceTarasu, u } = this.odbicia;
     if (!widok) { this.cienie?.ustawOko(); return swiatlo.ustawOko(); }
     const e = ctx.Core3D.cameraPersp.matrixWorld.elements, c = this.uklad.srodekRingu, x = e[12] - c.x, y = e[13] - c.y;
     swiatlo.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca);
     ustawPlanOka(x, y, e[14], this.uklad.droga.orbita, u);
+    slonceTarasu.copy(ctx.okr3d.kierunekSlonca);
     if (!this.cienie) return;
     const W = WIDOK_CIENI, C3 = ctx.Core3D;
     W.przod[0] = -e[8]; W.przod[1] = -e[9]; W.przod[2] = -e[10]; W.piksel = 2 / (C3.cameraPersp.projectionMatrix.elements[5] * Math.max(1, C3.height)); W.wolno = this.klatkaWolna;

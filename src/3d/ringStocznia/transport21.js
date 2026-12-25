@@ -16,6 +16,7 @@ import { pasekTN } from './cienDzielnicy.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { normalnaSciany, swiatloUlicy } from './swiatloUlicy.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 const { PI,sin,abs:modul,floor,max:wieksza }=Math;
 // Pojazdy nocą: latarnie z listy (`dal` — ich średnia na ulicach) i cała dawna stała, bo na wąskich ulicach latarni nie ma.
 const NOCA={ nocna:1, lampy:{ dal:.15 } };
@@ -139,7 +140,7 @@ function materialJezdni(L,mapa,szklo=false) {
       const belka=zebraPodpor;
       const zloty=wSwietle(vec3(.69,.46,.223),.49);
       const listwa=step(10.67,g.w).mul(step(g.w,11.62)).add(step(g.w,1.21));
-      const szklo=wSwietle(vec3(.031,.094,.113),.32).add(vec3(.061,.083,.086));
+      const szklo=wSwietle(vec3(.031,.094,.113),.32).add(vec3(.061,.083,.086).mul(zostawZrodla(.3)));
       const mosiadz=mix(szklo,zloty,zebraDachu);
       const pas=mix(vec3(.008,.015,.022),mosiadz,dach);
       If(g.w.greaterThan(1.21).and(g.w.lessThan(10.67)).and(belka.lessThan(.32)),()=>{ Discard(); });
@@ -204,7 +205,7 @@ function pojazdTN(L,mapa,sygnaly) {
     const blik=pow(max(0,dot(N,normalize(V.add(L)))),43);
     const lakier=metal.add(blik.mul(.26)).mul(smoothstep(-.2,.86,g.z).mul(.81).add(.19)).toVar(), bezWalki=lakier.mul(spokojna).toVar();
     const jasnosc=bezWalki.add(swiatlo.odWalki(lakier,bezWalki));
-    const wynik=jasnosc.add(vec3(.076,.097,.128).mul(F)).toVar();
+    const wynik=jasnosc.add(vec3(.076,.097,.128).mul(F).mul(zostawZrodla(swiatlo.dzien.mul(.7).add(.05)))).toVar();
     If(abs(k.a.sub(.35)).lessThan(.025),()=>{
       const barwa=mix(vec3(.019,.052,.079),vec3(.215,.351,.427),F.add(smoothstep(1.3,2.4,g.z).mul(.41)));
       wynik.assign(barwa.add(energia.mul(.109)).add(vec3(.144,.072,.022).mul(smoothstep(1.97,2.15,g.z))));

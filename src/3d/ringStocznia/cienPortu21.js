@@ -105,8 +105,8 @@ export function rzucajacyPortu(siatki) {
     const n = siatka.name, g = siatka.geometry;
     if (/^RingStocznia:(bryly|dach)$/.test(n)) lista.push({ siatka, miejsca: 'iA' });
     else if (/^RingStocznia:(R01(:kanal|:tunel)?|H02|M03|P04|korpus)$/.test(n)) lista.push({ siatka, pozycja: null });
-    // Skorupa miasta ma w poziomie 2,5 m same wielkie płaszczyzny: cień jej dachu niesie poziom 10 m.
-    else if (n === 'RingStocznia:21:Skorupa miasta') lista.push({ siatka, od: 1, pozycja: null });
+    // Skorupa jest we wszystkich poziomach: cień dachu tarasu, którego nie zna poziom 2,5 m, znikałby tuż przy oku.
+    else if (n === 'RingStocznia:21:Skorupa miasta') lista.push({ siatka, pozycja: null });
     else if (g.attributes.osadzenie && (siatka.userData.adresyTN || siatka.userData.postoj || n.startsWith('dworzec:dno '))) lista.push({ siatka, pozycja: osadzonaPozycja, miejsca: 'osadzenie' });
     // Dworzec rzuca swoją scaloną postacią, także wtedy, gdy obok oka rysują się pełne moduły.
     else if (n.includes('z daleka:')) lista.push({ siatka, zawsze: true });

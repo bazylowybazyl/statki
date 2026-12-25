@@ -128,6 +128,8 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/ringStocznia/miejscePlanu21.js': 'A',
   'src/game/ringStocznia/krawedziePrzerwy21.js': 'A',
   'src/game/slonce/oknaMapy.js': 'A',
+  'src/game/slonce/kaskady.js': 'A',
+  'src/game/ringStocznia/cienPortuCpu.js': 'A',
   'src/game/dworzec21/bryly21.js': 'A',
   'src/game/dworzec21/jazda21.js': 'A',
   'src/game/dworzec21/kolejka21.js': 'A',

@@ -99,7 +99,8 @@ export function kaskady(nastawy = {}) {
         const O = S.osie, e = s.e, u = (rzut(O, 0, s.fx, s.fy, s.fz) - S.u0) / e - N / 2, v = (rzut(O, 3, s.fx, s.fy, s.fz) - S.v0) / e - N / 2;
         s.odjazd = Math.max(Math.abs(u), Math.abs(v)) / K.LUZ;
         s.u = N / 2 + Math.max(-K.LUZ, Math.min(K.LUZ, u)); s.v = N / 2 + Math.max(-K.LUZ, Math.min(K.LUZ, v));
-        if (O[6] * L.x + O[7] * L.y + O[8] * L.z < Math.cos(K.OBROT)) s.niewazne = true;
+        // Poziom w budowie ma już nowe osie w zapasie: znacznik postawiony teraz kazałby liczyć go drugi raz.
+        if (!(trwa && praca.poziom === l) && O[6] * L.x + O[7] * L.y + O[8] * L.z < Math.cos(K.OBROT)) s.niewazne = true;
       }
       const cel = S.jest && pred.v <= K.PREDKOSC[l] ? 1 : 0;
       s.moc = skok || dt <= 0 ? cel : cel > s.moc ? Math.min(cel, s.moc + dt * 5) : Math.max(cel, s.moc - dt * 5);
