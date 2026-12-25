@@ -18,9 +18,28 @@ gałąź `claude/ziemia-bez-map-831ad1`. Barwa z obrazka naciągniętego na kul�
 
 `node scripts/planety/reguly-podglad.mjs --kadry ring,himalaje,europa,nocUSA [--skala 0.999] [--mapa]`: 1–8 s na kadr. `--skala 0.999` liczy środek kadru 2560 × 1440 piksel w piksel.
 
+## Która droga (pomiar 25.12, demo, 2560 × 1440, Ziemia na całym ekranie z 368 km, mediana)
+
+| Droga | Karta | Wniosek |
+|---|---|---|
+| dawna mapa z chmurami | 1,24 ms | punkt odniesienia |
+| reguły w pikselu kuli (bez chmur) | 1,86 ms, dziś taniej niż +0,5 ms tylko przy Ziemi na części ekranu | WYBRANA |
+| teren silnika Planety 21 z tej wysokości | 5,89 ms bez chmur, 7,76 ms z chmurami | odpada |
+| okna generatora z tych samych reguł | klatka jak z mapą, wypiek okna 4096 × 2048 to 2,3 raza tyle pikseli co ekran, 100–130 MB | zapas, gdyby reguły w pikselu były za drogie |
+
+Planeta 21 powyżej 120 km też rysuje kulę z barwą w pikselu (`barwaGlobu` w `przelot.js`), a nie teren. To ta sama droga.
+
+## Plan bramki 2 (sprawdzone w kodzie)
+
+- GRUNT: hak `u.zOrbity` (`gruntZOrbity.js`) już dziś oddaje silnikowi całą barwę, światło, noc i powietrze globu. Mapę czyta w nim tylko `szczegol` (dzień, normalne), `wierzcholek` (noc, pył)
+  i `klebyKuli`. Zamiast próbek mapy wchodzi `grunt(dir, piksel)` i `noc` z zestawu, reszta zostaje.
+- RZEŹBA: `p.rzezba` z `earth_rzezba.bin` w `poleZiemi` (mechanizm Marsa: `probka`, siatka, cień). Ta sama tekstura karty co na kuli.
+- CHMURY: `pogodaPrzelotu` (`przelot.js`) na kuli, atlas pięter i tak się wypieka dla Ziemi. Bez `profil.chmuryGlobu`, więc pogoda silnika jest jedna z orbity i z gruntu.
+- DALEKA TARCZA: mała kula wypieczona z reguł przy starcie (średnie barw, wody i świateł), od piksela ok. 10 km.
+
 ## Stan
 
-- [x] Reguły dnia i nocy, dane wysokości, wpięcie w kulę dema i gry.
+- [x] Reguły dnia i nocy, dane wysokości, wpięcie w kulę dema i gry, test `ziemiaReguly` (barwy 14 krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km).
 - [ ] Bramka 1: widok z ringu w grze obok dzisiejszego, czas karty obu wersji, rozstrzygnięcie dróg.
 - [ ] Bramka 2: chmury z pogody silnika (`pogodaPrzelotu`, atlas już się wypieka), grunt pod okrętem z tych samych reguł, `p.rzezba` Ziemi w siatce i fizyce, daleka tarcza, brzeg gryzu, lód, odkrywki z tabeli.
 - [ ] Bramka 3: przełącznik domyślnie na `generator`, pamięć, ładowanie, klatka.
