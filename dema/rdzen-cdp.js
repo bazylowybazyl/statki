@@ -37,10 +37,10 @@ export async function czekajNaMiejsceChrome(profile) {
 }
 
 /**
- * Tryb ostrożny (HULLFALL_CHROME_MAX=1): gra testowa rośnie do 10–16 GB, więc czeka jeszcze na wolną pamięć. Miejsce już trzyma,
+ * Tryb ostrożny (HULLFALL_CHROME_MAX=1): czeka jeszcze na wolną pamięć [GB]: gra brała 11 GB, po odchudzeniu mniej (cel 7). Miejsce już trzyma,
  * dzięki czemu sceny Blendera toru (`blokada.py`) nie startują obok. Po kwadransie rusza mimo to, żeby nie stanąć na dobre.
  */
-async function _pamiec(potrzeba = 11, limitMs = 15 * 60_000) {
+async function _pamiec(potrzeba = Number(process.env.HULLFALL_CHROME_RAM) || 8, limitMs = 15 * 60_000) {
   const t0 = Date.now(), wolne = () => freemem() / 2 ** 30;
   if (wolne() >= potrzeba) return;
   process.stderr.write(`[kolejka Chrome] czekam na pamięć: wolne ${wolne().toFixed(1)} GB, potrzeba ${potrzeba}\n`);
