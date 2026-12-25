@@ -158,7 +158,8 @@ test('takt: 60 klatek na sekundę na ekranie 240 Hz i w Chrome narzędzia bez ta
   }
   const strona = readFileSync(new URL('../dema/swiatla-okretow/scena.js', import.meta.url), 'utf8'), narzedzie = readFileSync(new URL('../scripts/webgpu/swiatla-okretow-demo.mjs', import.meta.url), 'utf8');
   assert.equal(LIMIT_KLATEK, 60); assert.match(strona, /limit: LIMIT_KLATEK/); assert.match(strona, /petlaKlatek\(\{ limit: \(\) => hak\.limit/); assert.doesNotMatch(strona, /requestAnimationFrame\(klatka/);
-  assert.equal(narzedzie.split('.limit = 0').length, 2); assert.equal(narzedzie.split('.limit = 60').length, 2);
+  // dwa miejsca pomiaru: koszt sceny i koszt części (`--czesci`); każde oddaje limit po sobie
+  assert.equal(narzedzie.split('.limit = 0').length, 3); assert.equal(narzedzie.split('.limit = 60').length, 3);
   assert.ok(narzedzie.indexOf('.limit = 0`') < narzedzie.indexOf('probki(t); (t'), 'limit schodzi tuż przed rundami');
 });
 
