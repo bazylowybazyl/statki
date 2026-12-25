@@ -25,8 +25,8 @@ export function zestawZiemi() {
   const { grunt, noc } = regulyZiemi(TSL, dane);
   let wczytane = null;
   return { dane, grunt, noc, tekstury: dane.tekstury,
-    /** Liczby → karta, raz na stronę. Rozpakowanie i tabele liczy worker, bo na wątku strony to ponad sekunda. */
-    wczytaj: () => wczytane ??= policz(new URL(KATALOG, document.baseURI).href).then(d => {
+    /** Liczby → karta, raz na stronę. Rozpakowanie i tabele liczy worker, bo na wątku strony to ponad sekunda. `baza` — adres strony. */
+    wczytaj: baza => wczytane ??= policz(new URL(KATALOG, baza).href).then(d => {
       dane.wczytaj(d.rzezba);
       for (const [t, tablica] of [[cechy, d.cechy], [prowincje, d.prowincje], [splyw, d.splyw], [linie, d.linie], [kto, d.kto], [obiekty, d.obiekty]]) { t.image.data = tablica; t.needsUpdate = true; }
       return dane.tekstury;

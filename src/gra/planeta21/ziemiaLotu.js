@@ -39,7 +39,7 @@ export const ZIEMIA_LOTU = {
   opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna', k?.zrodlo === 'generator'),
   async dodatek(core, k, pole, globus, orientacja, transformacja, opcje) {
     const { gotowaMapa, utworzZiemieLotu, wczytajMaski, wczytajPowierzchnie, wczytajReguly } = await import('../../3d/ziemiaLot/ziemiaLot.js');
-    if (k.zrodlo === 'generator') await wczytajReguly(core);
+    if (k.zrodlo === 'generator') await wczytajReguly(core, document.baseURI);
     const [powierzchnia, maski] = await Promise.all([k.wyglad === 'dawne' ? null : wczytajPowierzchnie(), k.zBliska === 'dawna' || k.zrodlo === 'generator' ? null : wczytajMaski(), gotowaMapa(globus.chmury)]);
     return utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { ...opcje, powierzchnia, maski });
   }

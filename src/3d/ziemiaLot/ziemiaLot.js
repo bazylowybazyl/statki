@@ -17,9 +17,9 @@ import { utworzKorek } from './korek.js';
 import { utworzTerraNove } from './terraNova/terraNova.js';
 
 export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
-/** Liczby Ziemi z reguł na kartę (ekran ładowania). */
-export async function wczytajReguly(core) {
-  for (const t of await zestawPlanety('ziemia').wczytaj()) core.renderer.initTexture(t);
+/** Liczby Ziemi z reguł na kartę (ekran ładowania). `baza` — `document.baseURI` strony. */
+export async function wczytajReguly(core, baza) {
+  for (const t of await zestawPlanety('ziemia').wczytaj(baza)) core.renderer.initTexture(t);
 }
 const OS = new Vector3(0, 1, 0);
 export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';

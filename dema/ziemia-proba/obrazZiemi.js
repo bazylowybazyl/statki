@@ -16,7 +16,7 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   postep('Wczytywanie wysokości lądów i dna oceanów (ETOPO 2022)…');
   const buki = wczytajDrzewaLiscie(), powierzchnia = new URLSearchParams(location.search).get('ruiny') === 'dawne' ? null : wczytajPowierzchnie();
   const zRegul = k.zrodlo === 'generator';
-  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajReguly(core) : null]);
+  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajReguly(core, document.baseURI) : null]);
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
   const pole = poleZiemi(bufor, { gryz: 0 });
