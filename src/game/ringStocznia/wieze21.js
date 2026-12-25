@@ -29,6 +29,8 @@ export const RODZAJE_WIEZ = Object.freeze({
   molo: Object.freeze({ r: 210, rk: 236, podloga: -640, zs: -930, odKrawedzi: 0, naWaskim: 0, zarys: Object.freeze([[236, -640], [236, -700], [210, -760], [210, -930]]),
     kula: Object.freeze({ model: 'mala', R: 130, nad: 80, zasieg: 13600 }), sciana: null, dzialka: null })
 });
+/** Wielka kula nie kładzie klina na działku własnej korony: w tylu stopniach od jego kierunku trzyma co najmniej takie podniesienie [°] (dolna odwrotnie). */
+const PRZY_DZIALKU = Object.freeze({ pol: 20 * KAT, rog: 1, mur: 5 });
 /** Kula w ruchu zajmuje tyle swoich promieni: klin z przodu. Bryła kolizji i zapas dla sąsiadów. */
 export const KLIN_KULI = 1.25;
 /** Granice podniesienia [°] górnej kuli (dolna odwrotnie), działka i kuli w ścianie oraz połowa stożka kuli w ścianie. */
@@ -139,9 +141,21 @@ export function utworzWieze21(o) {
   const n = kule.length, M3 = 3 * SEKTOROW_MASKI, BAJTY = new Uint8Array(n * M3), MASKI = kule.map((_, i) => BAJTY.subarray(i * M3, (i + 1) * M3)), GOTOWE = new Uint8Array(n), miastoKuli = new Uint8Array(n);
   const OD = new Float64Array(n), DO = new Float64Array(n);      // granice podniesienia w osiach świata [°]
   kule.forEach((k, i) => { const g = k.strona === 'sciana' ? KATY_KUL.sciana : k.model === 'dzialko' ? KATY_KUL.dzialko : KATY_KUL.kula, dol = k.strona === 'dol'; OD[i] = dol ? -g[1] : g[0]; DO[i] = dol ? -g[0] : g[1]; miastoKuli[i] = Math.max(0, B.miasta.findIndex((m) => k.s > (m.od - 3) * K && k.s < (m.do + 4) * K)); });
+  /** Kąty działek na koronie tej kuli i podniesienie, które kula ma przy nich trzymać [°]; tylko wielkie kule wież z działkami. */
+  const DZIALKA = new Float64Array(3 * n); kule.forEach((k, i) => { const w = wieze.find((q) => q.id === k.wieza), T = RODZAJE_WIEZ[w.rodzaj]; if (T.dzialka && k.strona !== 'sciana' && k.model !== 'dzialko') { DZIALKA[3 * i] = k.kurs + T.dzialka.katy[0]; DZIALKA[3 * i + 1] = k.kurs + T.dzialka.katy[1]; DZIALKA[3 * i + 2] = PRZY_DZIALKU[w.rodzaj]; } });
+  // Liczby wchodzą do środka i wychodzą tablicami: ułamek w argumencie albo w wyniku funkcji, której silnik nie wklei, zostawia śmieci na stercie.
+  const _gr = new Float64Array(3), WE = new Float64Array(4), _p = new Float64Array(6), S_ = Float64Array.from(kule, (k) => k.s), B_ = Float64Array.from(kule, (k) => k.bok), Z_ = Float64Array.from(kule, (k) => k.z), ZAS = Float64Array.from(kule, (k) => k.zasieg), R_ = Float64Array.from(kule, (k) => k.R);
+  /** Granice samego mechanizmu kuli `nr` w kierunku `_gr[2]` [rad] → `_gr` = [od, do] w stopniach; od > do: w tę stronę kula się nie obróci. */
+  function graniceKuli(nr) {
+    let a = OD[nr], b = DO[nr]; const alfa = _gr[2], d = DZIALKA[3 * nr + 2], S = kule[nr].strona;
+    if (S === 'sciana') { let r = alfa - kule[nr].kurs; r -= 2 * Math.PI * Math.round(r / (2 * Math.PI)); if (r > KATY_KUL.stozek * KAT || r < -KATY_KUL.stozek * KAT) { a = 1; b = 0; } }
+    else if (d > 0) for (let j = 0; j < 2; j++) { let r = alfa - DZIALKA[3 * nr + j]; r -= 2 * Math.PI * Math.round(r / (2 * Math.PI)); if (r < PRZY_DZIALKU.pol && r > -PRZY_DZIALKU.pol) { if (S === 'dol') { if (b > -d) b = -d; } else if (a < d) a = d; } }
+    _gr[0] = a; _gr[1] = b;
+  }
+  const granice = (nr, alfa, wy) => { _gr[2] = alfa; graniceKuli(nr); wy[0] = _gr[0]; wy[1] = _gr[1]; return wy; };
   /** Kierunek `i` maski kuli `nr`: podniesienie [od, do] + 90 (od > do: zamknięty) i droga, na której nie ma nic zakazanego, × 120 m. Najgorszy z trzech promieni. */
   function kierunek(nr, i) {
-    const k = kule[nr], M = MASKI[nr], m = B.miasta[miastoKuli[nr]], a0 = OD[nr], a1 = DO[nr], kat = i * 360 / SEKTOROW_MASKI; let gora = -90, dol = 90, jest = false, wolne = 255;
+    const k = kule[nr], M = MASKI[nr], m = B.miasta[miastoKuli[nr]], kat = i * 360 / SEKTOROW_MASKI, [a0, a1] = granice(nr, kat * KAT, [0, 0]); let gora = -90, dol = 90, jest = false, wolne = 255;
     if (k.strona === 'sciana') { let d = kat - k.kurs * STOPNI; d -= 360 * Math.round(d / 360); if (Math.abs(d) > KATY_KUL.stozek - 2.5) { M[3 * i] = 91; M[3 * i + 1] = 90; M[3 * i + 2] = 0; return; } }
     for (let j = -1; j <= 1; j++) {
       const a = (kat + 2.4 * j) / STOPNI, sn = Math.sin(a), cs = Math.cos(a);
@@ -172,27 +186,29 @@ export function utworzWieze21(o) {
 
   // ── Czy kula sięga celu ──
   const KOR = Float64Array.from(korytarze), nKor = KOR.length / 6;
-  /** Czy odcinek z (as, ab, az) o wektorze (ds, db, dz) przecina korytarz `j`. */
-  function przecina(j, as, ab, az, ds, db, dz) {
-    const k = 6 * j; let t0 = 0, t1 = 1, a, b;
+  /** Czy odcinek `_p` = [s, bok, z, wektor s, bok, z] przecina korytarz `j`. */
+  function przecina(j) {
+    const k = 6 * j, as = _p[0], ab = _p[1], az = _p[2], ds = _p[3], db = _p[4], dz = _p[5]; let t0 = 0, t1 = 1, a, b;
     if (ds > -1e-9 && ds < 1e-9) { if (as < KOR[k] || as > KOR[k + 1]) return false; } else { a = (KOR[k] - as) / ds; b = (KOR[k + 1] - as) / ds; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return false; }
     if (db > -1e-9 && db < 1e-9) { if (ab < KOR[k + 2] || ab > KOR[k + 3]) return false; } else { a = (KOR[k + 2] - ab) / db; b = (KOR[k + 3] - ab) / db; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return false; }
     if (dz > -1e-9 && dz < 1e-9) { if (az < KOR[k + 4] || az > KOR[k + 5]) return false; } else { a = (KOR[k + 4] - az) / dz; b = (KOR[k + 5] - az) / dz; if (a > b) { const c = a; a = b; b = c; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return false; }
     return true;
   }
-  /** Czy kula `nr` sięga celu (s, bok, z): zasięg, podniesienie, maska i korytarze statków. Bez maski: nie. */
-  function wolno(nr, s, bok, z) {
+  /** Czy kula `nr` sięga celu (s, bok, z): zasięg (razy `krotnosc`), podniesienie, maska i korytarze statków. Bez maski: nie. W pętli kroku gry: `siega` z liczbami w `WE`. */
+  function wolno(nr, s, bok, z, krotnosc = 1) { WE[0] = s; WE[1] = bok; WE[2] = z; WE[3] = krotnosc; return siega(nr); }
+  function siega(nr) {
     if (GOTOWE[nr] === 0) return false;
-    const k = kule[nr], a = sZnakiem(s - k.s), b = bok - k.bok, c = z - k.z, d2 = a * a + b * b + c * c, R = k.R * 1.5; if (d2 > k.zasieg * k.zasieg || d2 < R * R) return false;
-    const d = Math.sqrt(d2), e = Math.asin(c / d) * STOPNI; if (e < OD[nr] || e > DO[nr]) return false;
-    let i = Math.round(Math.atan2(a, b) * SEKTOROW_MASKI / (2 * Math.PI)); if (i < 0) i += SEKTOROW_MASKI; if (i >= SEKTOROW_MASKI) i -= SEKTOROW_MASKI;
+    let a = WE[0] - S_[nr]; a -= o.obwod * Math.floor(a / o.obwod + .5);
+    const b = WE[1] - B_[nr], c = WE[2] - Z_[nr], d2 = a * a + b * b + c * c, R = R_[nr] * 1.5, Z = ZAS[nr] * WE[3]; if (d2 > Z * Z || d2 < R * R) return false;
+    const d = Math.sqrt(d2), e = Math.asin(c / d) * STOPNI, alfa = Math.atan2(a, b); _gr[2] = alfa; graniceKuli(nr); if (e < _gr[0] || e > _gr[1]) return false;
+    let i = Math.round(alfa * SEKTOROW_MASKI / (2 * Math.PI)); if (i < 0) i += SEKTOROW_MASKI; if (i >= SEKTOROW_MASKI) i -= SEKTOROW_MASKI;
     const M = MASKI[nr]; if (d + ZA_CELEM >= KROK_MASKI * M[3 * i + 2] && (e + 90 < M[3 * i] || e + 90 > M[3 * i + 1])) return false;
-    const f = (d + ZA_CELEM) / d, u = a * f, v = b * f, w = c * f;
-    for (let j = 0; j < nKor; j++) if (KOR[6 * j] < (u > 0 ? k.s + u : k.s) && KOR[6 * j + 1] > (u > 0 ? k.s : k.s + u) && przecina(j, k.s, k.bok, k.z, u, v, w)) return false;
+    const f = (d + ZA_CELEM) / d, u = a * f, s0 = S_[nr]; _p[0] = s0; _p[1] = B_[nr]; _p[2] = Z_[nr]; _p[3] = u; _p[4] = b * f; _p[5] = c * f;
+    for (let j = 0; j < nKor; j++) if (KOR[6 * j] < (u > 0 ? s0 + u : s0) && KOR[6 * j + 1] > (u > 0 ? s0 : s0 + u) && przecina(j)) return false;
     return true;
   }
   /** Numery wież bliżej niż `zasieg` metrów drogi od `s` → wy, zwraca ich liczbę. */
   function wPoblizu(s, zasieg, wy) { let ile = 0; for (let i = 0; i < wieze.length && ile < wy.length; i++) if (Math.abs(sZnakiem(wieze[i].s - s)) <= zasieg) wy[ile++] = i; return ile; }
 
-  return { wieze, kule, maska, liczMaski, korytarze: KOR, wolno, wPoblizu };
+  return { obwod: o.obwod, wieze, kule, maska, liczMaski, granice, graniceKuli, GR: _gr, korytarze: KOR, wolno, siega, WE, wPoblizu };
 }
