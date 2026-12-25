@@ -54,7 +54,7 @@ test('przełącznik: domyślnie włączone, na żywo, z opisem i dwiema opcjami;
 test('start: pliki idą do workera raz, kurtyna czeka na pole, a hak mówi, co stoi obok okrętu', BEZ, async () => {
   const g = await gra(), { H } = g;
   try {
-    assert.deepEqual(g.bledy, []); assert.deepEqual(g.L, ['dworce', 'miasto', 'kanal', 'rozrywka']); assert.equal(g.sledzone.length, 1); const s = await H.stan(); assert.ok(s.wl && s.dziala && s.zbudowany && s.rdzen.dziala && s.rdzen.ruch, JSON.stringify(s)); assert.ok(s.czasy.odczyt > 0 && s.czasy.budowa > 0);
+    assert.deepEqual(g.bledy, []); assert.deepEqual(g.L, ['dworce', 'lewa', 'miasto', 'kanal', 'rozrywka']); assert.equal(g.sledzone.length, 1); const s = await H.stan(); assert.ok(s.wl && s.dziala && s.zbudowany && s.rdzen.dziala && s.rdzen.ruch, JSON.stringify(s)); assert.ok(s.czasy.odczyt > 0 && s.czasy.budowa > 0);
     await H.postaw({ luk: 200000, bok: 900, z: -1300 }); const p = await H.przeswit(); assert.ok(p.odstep > 20 && p.odstep < 400, JSON.stringify(p)); const q = H.gdzie(); assert.ok(Math.abs(q.bok - 900) < 20 && Math.abs(q.luk - 200000) < 300, JSON.stringify(q));
     const w = naScianie(g.w); assert.match((await H.odstep(w.x, w.y, w.z)).sciana, /ściana|wnęka|kadłub/); assert.equal((await H.odstep(w.x * 0 + 5e6, 0, 0)).sciana, 'daleko');
     // uderzenie w burtę wraca migawką: iskry (para z „okrętem” 0), zdarzenia i lista ostatnich uderzeń
@@ -65,7 +65,7 @@ test('start: pliki idą do workera raz, kurtyna czeka na pole, a hak mówi, co s
     // wyłączone na żywo: okręt przelatuje przez burtę, statki jadą według wzoru, a włączenie z powrotem nie wczytuje niczego drugi raz
     await H.ustaw(false); await new Promise((r) => setTimeout(r, 20)); await g.Z.cisza(); let st = await H.stan(); assert.ok(!st.wl && !st.dziala && !st.rdzen.dziala && st.rdzen.ruch === null); assert.equal(g.fiz.ruchRingu, null); assert.equal(modulRuchuRingu.wlaczony, false);
     await g.Z.rozkaz('reset', {}); await H.postaw({ luk: 200000, bok: 900, z: -1300, kurs: 90, v: 300 }); await g.kroki(240, { naprzod: true }); assert.ok(H.gdzie().bok > 1900, `przeleciał na ${H.gdzie().bok.toFixed(0)}`); assert.equal(H.uderzenia().length, 0); assert.equal(g.fiz.gracz.zerwLicz, 0);
-    await g.Z.rozkaz('reset', {}); await H.postaw({ luk: 200000, bok: 0, z: -1300 }); await H.ustaw(true); await new Promise((r) => setTimeout(r, 20)); await g.Z.cisza(); st = await H.stan(); assert.ok(st.wl && st.dziala && st.rdzen.dziala && st.rdzen.ruch); assert.equal(g.L.length, 4); assert.ok(g.fiz.ruchRingu);
+    await g.Z.rozkaz('reset', {}); await H.postaw({ luk: 200000, bok: 0, z: -1300 }); await H.ustaw(true); await new Promise((r) => setTimeout(r, 20)); await g.Z.cisza(); st = await H.stan(); assert.ok(st.wl && st.dziala && st.rdzen.dziala && st.rdzen.ruch); assert.equal(g.L.length, 5); assert.ok(g.fiz.ruchRingu);
     await H.postaw({ luk: 200000, bok: 300, z: -1300, kurs: 90, v: 300 }); await g.kroki(300, { naprzod: true }); assert.ok(H.gdzie().bok < 1300 && H.uderzenia().length > 0, 'ściana znów stoi'); assert.deepEqual(g.bledy, []);
   } finally { g.koniec(); }
 });
@@ -76,7 +76,7 @@ test('zapisane „wyłączone”: start nie pobiera ani jednego pliku, a pierwsz
   try {
     assert.deepEqual(g.L, []); assert.equal(g.sledzone.length, 0); assert.equal(modulRuchuRingu.wlaczony, false); assert.equal(modulKolizji.liniaHud(), '');
     g.H.ustaw(true); assert.equal(modulKolizji.liniaHud(), 'ściany ringu: wczytywanie'); g.R.ustaw('kolizjeRingu', 'wlaczone'); await modulKolizji.wczytaj(); await g.Z.cisza(); await new Promise((r) => setTimeout(r, 20)); await g.Z.cisza();
-    assert.equal(g.L.length, 4); assert.ok((await g.H.stan()).dziala); assert.equal(modulKolizji.liniaHud(), ''); assert.deepEqual(g.bledy, []);
+    assert.equal(g.L.length, 5); assert.ok((await g.H.stan()).dziala); assert.equal(modulKolizji.liniaHud(), ''); assert.deepEqual(g.bledy, []);
   } finally { g.koniec(); }
 });
 

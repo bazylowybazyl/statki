@@ -10,6 +10,7 @@ import { MOST_POWROTU, S_OBWODU, S_POWROTU, naObwodzie, naPowrocie, nrDrogi } fr
 import { wyjsciaJawne } from '../../game/tor21/siec21.js';
 import { LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
+import { KLAWISZ, OBWODKA, PISMO, SKALA, U, arkuszBarw, ciecie } from './wyglad.js';
 
 export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
   id: 'torRozjazdy', nazwa: 'Rozjazdy i dodatkowe pasy toru', krotko: 'rozjazdy', tryb: 'przeladuj', domyslna: 'wlaczone',
@@ -35,8 +36,8 @@ const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), dojdz = (
 
 /** Wyjścia zwrotnicy `id` na znaku: lewa płyta to jazda prosto, prawa to skręt. `wybor` — kierunek dla rdzenia, `jedz` i `juz` — podpis, gdy można jeszcze zmienić i gdy już nie. */
 export const PLYTY = Object.freeze({
-  rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'PALMA NOVA', opis: 'jedziesz dalej, prosto', jedz: 'E  jedź do Palma Nova', juz: 'jedziesz do Palma Nova' }), Object.freeze({ wybor: 'prosto', nazwa: 'POWRÓT', opis: 'do miasta, z którego jedziesz', jedz: 'E  zawróć do miasta', juz: 'wracasz do miasta' })]),
-  port: Object.freeze([Object.freeze({ wybor: 'prosto', nazwa: 'BRAMA', opis: 'dalej pasem, przed miasto', jedz: 'E  dalej, przed Bramę', juz: 'jedziesz przed Bramę' }), Object.freeze({ wybor: 'port', nazwa: 'PORT R01', opis: 'pod miasto, do kanału', jedz: 'E  zjazd do portu', juz: 'zjeżdżasz do portu' })])
+  rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'Palma Nova', opis: 'jedziesz dalej, prosto', jedz: 'E  jedź do Palma Nova', juz: 'jedziesz do Palma Nova' }), Object.freeze({ wybor: 'prosto', nazwa: 'Powrót', opis: 'do miasta, z którego jedziesz', jedz: 'E  zawróć do miasta', juz: 'wracasz do miasta' })]),
+  port: Object.freeze([Object.freeze({ wybor: 'prosto', nazwa: 'Brama', opis: 'dalej pasem, przed miasto', jedz: 'E  dalej, przed Bramę', juz: 'jedziesz przed Bramę' }), Object.freeze({ wybor: 'port', nazwa: 'Port', opis: 'pod miasto, do kanału', jedz: 'E  zjazd do portu', juz: 'zjeżdżasz do portu' })])
 });
 
 /** Części toru, które ustępują graczowi jadącemu pod miastem A, i iglice mostu do portu: Q.mostPortu, Q.zejscie, Q.klapa (0…1). Podniesiona iglica zejścia prowadzi ze stacji przy Bramie. */
@@ -94,13 +95,13 @@ function krokIglicy(Q, cel, dt) { const k = dt / ROZJAZD.ruch; Q.ruch += Math.ma
 /** Nazwa miejsca na obwodzie do napisu przejazdu. */
 export function nazwaObwodu(trasa, s) {
   const O = trasa.obwod, u = s - S_OBWODU;
-  return u < LUKI.wejscie / 2 ? 'ROZJAZD' : u < O.uProstuje + LUKI.przejscie / 2 ? 'WIRAŻ NAD PLANETĄ' : u < O.uPowrotu ? 'POWRÓT NA RING' : u < O.uZjazdu ? 'PAS POWROTNY' : 'ZJAZD DO MIASTA A';
+  return u < LUKI.wejscie / 2 ? 'Rozjazd' : u < O.uProstuje + LUKI.przejscie / 2 ? 'Wiraż nad planetą' : u < O.uPowrotu ? 'Powrót na ring' : u < O.uZjazdu ? 'Pas powrotny' : 'Zjazd przed Bramę';
 }
 
 /** Nazwa miejsca na drodze z miasta B; za mostem ta sama co na obwodzie. */
 export function nazwaPowrotu(trasa, s) {
   const w = s - S_POWROTU, P = trasa.powrot;
-  return w < 600 ? 'KORONA MIASTA B' : w < trasa.sKorony - trasa.sRampy ? 'RAMPA POD MIASTO' : w < trasa.sKorony - trasa.sB ? 'TUNEL' : w < P.wPasa ? 'MOST NA PAS POWROTNY' : 'PAS POWROTNY';
+  return w < 600 ? 'Stacja Palma Nova' : w < trasa.sKorony - trasa.sRampy ? 'Zjazd pod miasto' : w < trasa.sKorony - trasa.sB ? 'Tunel' : w < P.wPasa ? 'Most na pas powrotny' : 'Pas powrotny';
 }
 
 /** Treść znaku: { widac, id (zwrotnica), zjazd — czy świeci lewa płyta, sekundy, uwaga }. */
@@ -111,22 +112,29 @@ export function opisRozjazdu(Q, wy) {
   return wy;
 }
 
-/** Znak jak tablica nad autostradą: dwie płyty, wybrana świeci. */
+const STYL_ZNAKU = `
+#tor-rozjazd{${SKALA};position:fixed;left:50%;top:max(142px,${U(156)});transform:translateX(-50%);z-index:20;pointer-events:none;opacity:0;color:#fff4ec;font:600 ${U(18)}/1.2 ${PISMO};font-stretch:75%;text-align:center}
+#tor-rozjazd[hidden],body.bez-hud #tor-rozjazd{display:none}
+#tor-rozjazd .plyty{display:flex}
+#tor-rozjazd .plyta{display:flex;align-items:center;gap:${U(16)};box-sizing:border-box;min-width:${U(310)};height:${U(84)};margin-left:${U(-14)};padding:0 ${U(40)} 0 ${U(38)};background:#4a0b18;color:#d9b3a7;text-align:left;white-space:nowrap;${ciecie(84)}}
+#tor-rozjazd .plyta svg{width:${U(42)};height:${U(42)};flex:none}
+#tor-rozjazd .plyta b{font-weight:600;font-size:${U(30)};line-height:1}#tor-rozjazd .plyta small{display:block;margin-top:${U(3)};font-size:${U(17)}}
+#tor-rozjazd .plyta.wybrana{background:linear-gradient(#ff952f,#ee5c0c);color:#160408}
+#tor-rozjazd .pod{display:flex;justify-content:center;align-items:center;gap:${U(20)};margin-top:${U(9)};font-size:${U(20)};${OBWODKA}}
+#tor-rozjazd .pod b{font-weight:600;font-variant-numeric:tabular-nums;color:#ff9a3c}#tor-rozjazd .pod b:empty{display:none}
+#tor-rozjazd kbd{${KLAWISZ(26)}}#tor-rozjazd kbd[hidden]{display:none}`;
+
+/** Znak jak tablica nad autostradą: dwie płyty, wybrana świeci, pod nimi czas do zwrotnicy i klawisz, dopóki coś zmienia. */
 export function utworzZnak(doc) {
   const el = doc.createElement('div'); el.id = 'tor-rozjazd';
-  const strzalka = (d) => `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  el.innerHTML = `<style>#tor-rozjazd{position:fixed;left:50%;top:12.5vh;transform:translateX(-50%);z-index:20;pointer-events:none;opacity:0;font:600 clamp(14px,1.7vh,25px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.05em;color:#eef4f7;text-align:center}
-#tor-rozjazd .plyty{display:flex;gap:.5em}#tor-rozjazd .plyta{display:flex;align-items:center;gap:.7em;min-width:15em;padding:.55em 1em .55em .8em;background:#0b1a2ee6;border:2px solid #dfe9ee55;border-radius:.35em;color:#a9bac4;text-align:left}
-#tor-rozjazd .plyta svg{width:2.1em;height:2.1em;flex:none}#tor-rozjazd .plyta small{display:block;font-weight:500;font-size:.72em;letter-spacing:.02em;color:#8fa3ae;margin-top:.15em}
-#tor-rozjazd .plyta.wybrana{background:#0f3358f2;border-color:#f3f8fa;color:#fff;box-shadow:0 0 1.2em #37c3ff55}#tor-rozjazd .plyta.wybrana svg{color:#ffc861}#tor-rozjazd .plyta.wybrana small{color:#cfe3ec}
-#tor-rozjazd .pod{display:inline-block;margin-top:.5em;padding:.28em .9em;border-radius:.35em;background:#0b1a2ecc;font-size:.86em;font-weight:500;letter-spacing:.03em;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 10px #000a}#tor-rozjazd .pod b{font-variant-numeric:tabular-nums;color:#ffc861}#tor-rozjazd .nazwa{font-weight:inherit}body.bez-hud #tor-rozjazd{display:none}</style>
-<div class="plyty"><div class="plyta" data-k="zjazd">${strzalka('M24 42V8M12 20 24 8l12 12')}<span><b class="nazwa">${PLYTY.rozjazd[0].nazwa}</b><small>${PLYTY.rozjazd[0].opis}</small></span></div><div class="plyta" data-k="prosto">${strzalka('M12 42V26c0-8 5-12 12-12h14M28 4l11 10-11 10')}<span><b class="nazwa">${PLYTY.rozjazd[1].nazwa}</b><small>${PLYTY.rozjazd[1].opis}</small></span></div></div><div class="pod"><b></b><span class="uwaga"></span></div>`;
-  doc.body.appendChild(el);
-  const zjazd = el.querySelector('[data-k=zjazd]'), prosto = el.querySelector('[data-k=prosto]'), czas = el.querySelector('.pod b'), uwaga = el.querySelector('.uwaga'), napisy = [zjazd, prosto].map((p) => [p.querySelector('.nazwa'), p.querySelector('small')]); let bylo = '', id = 'rozjazd';
+  const strzalka = (d) => `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="6.5"/></svg>`, plyta = (k, d, P) => `<div class="plyta" data-k="${k}">${strzalka(d)}<span><b class="nazwa">${P.nazwa}</b><small>${P.opis}</small></span></div>`;
+  el.innerHTML = `<style></style><div class="plyty">${plyta('zjazd', 'M24 44V9M11 21 24 8l13 13', PLYTY.rozjazd[0])}${plyta('prosto', 'M12 44V27l13-13h14M28 3l11 11-11 11', PLYTY.rozjazd[1])}</div><div class="pod"><b></b><span><kbd hidden>E</kbd><span class="uwaga"></span></span></div>`;
+  doc.body.appendChild(el); arkuszBarw(el.querySelector('style'), STYL_ZNAKU)();
+  const zjazd = el.querySelector('[data-k=zjazd]'), prosto = el.querySelector('[data-k=prosto]'), czas = el.querySelector('.pod b'), klawisz = el.querySelector('kbd'), uwaga = el.querySelector('.uwaga'), napisy = [zjazd, prosto].map((p) => [p.querySelector('.nazwa'), p.querySelector('small')]); let bylo = '', id = 'rozjazd';
   return { el, pokaz(w) {
     if (w.id && w.id !== id) { id = w.id; PLYTY[id].forEach((p, i) => { napisy[i][0].textContent = p.nazwa; napisy[i][1].textContent = p.opis; }); }
-    const klucz = `${Math.round(w.widac * 20)}|${w.zjazd}|${w.sekundy}|${w.uwaga}`; if (klucz === bylo) return; bylo = klucz;
-    el.hidden = !(w.widac > 0); el.style.opacity = w.widac.toFixed(2); zjazd.classList.toggle('wybrana', w.zjazd); prosto.classList.toggle('wybrana', !w.zjazd); czas.textContent = w.sekundy ? `${w.sekundy} s` : ''; uwaga.textContent = `${w.sekundy ? '   ' : ''}${w.uwaga}`;
+    const klucz = `${Math.round(w.widac * 20)}|${w.zjazd}|${w.sekundy}|${w.uwaga}`; if (klucz === bylo) return; bylo = klucz; const e = w.uwaga.startsWith('E  ');
+    el.hidden = !(w.widac > 0); el.style.opacity = w.widac.toFixed(2); zjazd.classList.toggle('wybrana', w.zjazd); prosto.classList.toggle('wybrana', !w.zjazd); czas.textContent = w.sekundy ? `${w.sekundy} s` : ''; klawisz.hidden = !e; uwaga.textContent = e ? w.uwaga.slice(3) : w.uwaga;
   } };
 }
 

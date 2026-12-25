@@ -44,7 +44,7 @@ JASNE = (KOSC, PORC, KOSC, PORC, STROP_L, STROP_L, SM.CHLODNA, STROP_L, SM.CHLOD
 # ── Części wspólne ──
 def strop_niski(xs, wys):
     """Strop hali: w niskiej od osi po ścianę, w wysokiej tylko nad torem głównym, do wargi sklepienia."""
-    if not wys: ON.lamele(xs, 1, JASNE, {1: MOS, 4: CIEPLO_S, 5: DZIEN_L, 7: DZIEN_L, 8: SM.DZIEN}, 1.0, (3, 2, 7, 3, 3, 3, 3, 3, 3), koniec=False); return
+    if not wys: ON.lamele(xs, 1, JASNE, {1: MOS, 4: CIEPLO, 5: DZIEN_L, 7: DZIEN_L, 8: SM.DZIEN}, 1.0, (3, 2, 7, 3, 3, 3, 3, 3, 3), koniec=False); return
     y0, y1 = 70.0, WARGA + 4; g = (y0, 640.0, 1180.0, y1); f = .5 + .5 * np.cos(2 * math.pi * xs / L)
     for k in range(3):
         a, b = g[k] + (34 * f if k else 0), g[k + 1] + (34 * f if k < 2 else 0); a, b = np.broadcast_to(a, xs.shape), np.broadcast_to(b, xs.shape); u = np.linspace(0, 1, 4); Y = a[:, None] * (1 - u) + b[:, None] * u; H = NISKI - 44 + 40 * u - (0 if k < 2 else 0)
@@ -87,7 +87,7 @@ def cokol(xs):
 def wspolne(wys):
     xs = np.linspace(-POL, POL, 17); posadzka(xs); T.muszla_planety(xs); T.klucz_toru(); T.cokol_planety(); T.zebro_planety(); strop_niski(xs, wys); cokol(xs)
     if wys:
-        OW.lamele(xs, 1, JASNE, {1: MOS, 3: MOS, 5: CIEPLO_S, 6: DZIEN_L, 8: DZIEN_L, 10: MOS}, 1.0, (2, 2, 2, 2, 7, 3, 3, 3, 6, 2, 2), koniec=False)
+        OW.lamele(xs, 1, JASNE, {1: MOS, 3: MOS, 5: CIEPLO, 6: DZIEN_L, 8: DZIEN_L, 10: MOS}, 1.0, (2, 2, 2, 2, 7, 3, 3, 3, 6, 2, 2), koniec=False)
         for i, x in enumerate((-709.5, -236.5, 236.5, 709.5)): OW.zebro(x, 40 if i % 2 else 26, 64 if i % 2 else 40, ZLOTO if i == 1 else MOS, 1, 0.0, 1.0, 44, dodatek=26)
         galeria_kanalu(); oprawy_sklepienia()
     else:
@@ -265,6 +265,7 @@ def czolo_zachodnie(wys):
         F = czolo(x, kier); F.plyta(zew, 0, KOSC, otw)
         if kier < 0: continue
         for q in otw: F.oscieze(q, -28, 0, KOSC)
+        if not wys: F.oscieze(g, -175, -28, [KAMIEN] + [KOSC] * (len(g) - 1)); siec_ku([[(-2, y, h) for h in (DNO - 10, DNO + .3)] for y in (2836, 5164)], TYT, (-1, 0, 0))      # rura dochodzi tu pod kątem 5°: od strony kanału kończy się 100 m przed ścianą i ten rękaw zamyka szparę
         _opaska(F, np.concatenate([tun[3:], tun[:1]]), 80.0, 30.0)
         for q, sz in pierscienie: _opaska(F, q if wys else q[q[:, 0] > 2900], sz, 34.0, bool(wys))      # od strony toru głównego między otworami jest tylko wąski słup, opaska by na nim zwisała
         if wys:

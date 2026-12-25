@@ -55,16 +55,17 @@ const SUFITY = {
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
   'import:src/game/ringStocznia/coStoi21.js': 1, // P21, co stoi w przęśle ringu: jedna decyzja dla obrazu i kolizji (w miejsce orbita21, bramy21, dzielnice21, krawedziePrzerwy21 i przerwa21 w przesla21.js), klasa A
-  'import:src/game/ringStocznia/lewa21.js': 12, // 2026-12-25 +1 mur.js — linie światła muru mają przerwy tam, gdzie stoją porty i bramy; +2 miejscaSieci21.js, siecToru21.js — szyny, zjazdy, windy i komory kolei stoją tam, gdzie każe ten układ; lewa strona ringu: jeden czysty układ mówi obrazowi, co stoi w którym przęśle (pokład, moduły, łoża, otwory), klasa A
+  'import:src/game/ringStocznia/lewa21.js': 10, // 2026-12-25 +1 mur.js — linie światła muru mają przerwy tam, gdzie stoją porty i bramy; +2 miejscaSieci21.js, siecToru21.js — szyny, zjazdy, windy i komory kolei stoją tam, gdzie każe ten układ; lewa strona ringu: jeden czysty układ mówi obrazowi, co stoi w którym przęśle (pokład, moduły, łoża, otwory), klasa A
   'import:src/game/ringStocznia/brzeg21.js': 2, // 2026-12-25, kształt lewego brzegu ringu: jeden czysty wzór szerokości dla pokładu, muru, kadłuba i zderzeń, klasa A
   'import:src/game/ringStocznia/wieze21.js': 3, // 2026-12-25, miejsca i zarys wież na murze: obraz wież oraz ich cień na pokładzie i na murze biorą tę samą czystą listę co zderzenia, klasa A
   'import:src/game/ringStocznia/bramy21.js': 1, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
   'import:src/game/ringStocznia/dzielnice21.js': 11, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A; 2026-12-23 +2 rzucajacy21.js, cienSlonca21.js — które budynki rzucają cień i grunt mapy Słońca, klasa A; + las na skrawkach dawnego miasta przy Palma Nova (`skrawki.js`): ten sam czysty przekrój tarasu
-  'import:src/game/ringStocznia/ruchRingu21.js': 2, // P21, miejsca statków w ringu z czasu gry, te same co w rdzeniu zderzeń (w miejsce ruchPromow21): obraz statków i dworca, klasa A
+  'import:src/game/ringStocznia/ruchRingu21.js': 3, // P21, miejsca statków w ringu z czasu gry, te same co w rdzeniu zderzeń (w miejsce ruchPromow21): obraz statków i dworca, a od 2026-12-25 także numery statków na parkingach, żeby rozbity zniknął z łoża, klasa A
+  'import:src/game/ringStocznia/ruchParkingu21.js': 1, // 2026-12-25 przyloty i odloty z parkingów z czasu gry: ten sam wzór w obrazie i w rdzeniu zderzeń (przeniesiony z src/3d/lewa21), klasa A
   'import:src/game/ringStocznia/lampyUlic21.js': 1, // P21, latarnie planu: jedna lista dla karty i testów, stałe wzoru światła
   'import:src/game/ringStocznia/odbiciaPlanu21.js': 1, // P21, światło odbite miasta: stałe kerneli, piramida wysokości, tabela tarasu i harmonogram okna — czyste funkcje planu i miejsca oka, klasa A
   'import:src/game/ringStocznia/miejscePlanu21.js': 1, // P21, oko kamery nad planem miasta (double, raz na klatkę) dla uniformów miejscePlanu.js — czysta funkcja, klasa A
-  'import:src/game/ringStocznia/krawedziePrzerwy21.js': 2, // 2026-12-25 +1 miejscaSieci21.js — otwory w dnie kanału, przez które wychodzi rampa portu; P21, krawędzie miast przy torze szybkiego ruchu: przekrój ścian kadłuba i otwór rampy — czyste funkcje planu, klasa A
+  'import:src/game/ringStocznia/krawedziePrzerwy21.js': 1, // 2026-12-25 +1 miejscaSieci21.js — otwory w dnie kanału, przez które wychodzi rampa portu; P21, krawędzie miast przy torze szybkiego ruchu: przekrój ścian kadłuba i otwór rampy — czyste funkcje planu, klasa A
   'import:src/game/slonce/oknaMapy.js': 1, // P21, harmonogram okien mapy Słońca (które paski policzyć) i kroki promieni — czyste funkcje, klasa A
   'import:src/game/dworzec21/bryly21.js': 1, // P21, dworce ringu (src/3d/dworzec21): lista modułów i statków przy molu, czyste funkcje czasu gry, klasa A
   'import:src/game/dworzec21/jazda21.js': 3, // P21, dworce ringu: ten sam rozkład czytają pociągi, tablice i podróżni na peronach, klasa A
@@ -82,8 +83,8 @@ const SUFITY = {
   'import:src/game/miastoB/tlum.js': 2, // miasto rozrywki: spis ludzi liczony raz przy wczytaniu i jego stałe dla rysunku, klasa A
   'import:src/game/miastoB/zycie.js': 3, // miasto rozrywki: miejsca mebli, palm i tras na promenadach liczone raz oraz stałe przekroju ulicy, klasa A
   'import:src/game/miastoB/uklad.js': 3, // miasto rozrywki: stałe osi planu, klasa A
-  'import:src/game/tor21/tunelA21.js': 1, // 2026-12-25, kolej w mieście A: rozstawienie szyn rampy portu z tej samej krzywej, którą jedzie platforma, klasa A
-  'import:src/game/tor21/trasa21.js': 5, // 2026-12-25 +1 siecToru21.js — klapa kolejki i numer odcinka drogi dla kolei w mieście A; P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
+  'import:src/game/tor21/miejscaSieci21.js': 2, 'import:src/game/tor21/stale21.js': 4, // 2026-12-25 kolej w mieście A: rozstawienie części i jego stałe przeniesione z src/3d/tor21 do gry, bo z tej samej listy bierze ściany pole kolizji; w zamian ubył import tunelA21, klasa A
+  'import:src/game/tor21/trasa21.js': 4, // 2026-12-25 +1 siecToru21.js — klapa kolejki i numer odcinka drogi dla kolei w mieście A; P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,
   'import:src/game/hullCraters.js': 1,

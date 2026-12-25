@@ -17,14 +17,14 @@ const kolejka = (z = {}) => ({ stacja: 'PORT', rodzaj: 'poklad', blisko: true, w
 test('panel na stacji: gdzie jestem, dokąd i jak długo, U zamawia; potem W rusza, a U odwołuje', () => {
   const o = opisKolei(kolejka(), q); assert.equal(o.stan, 'Stacja PORT'); assert.deepEqual(o.cele, [{ id: 'PN', nazwa: 'Palma Nova', czas: '1:01', wybrany: true }, { id: 'dookola', nazwa: 'Dookoła, do portu', czas: '1:30', wybrany: false }]);
   assert.deepEqual(o.przyciski.map((p) => [p.klawisz, p.akcja]), [['U', 'zamow']]); assert.equal(o.zmiana, '', 'w wolnym locie E to lot w bok'); assert.ok(!o.wiersze.some((w) => w[0] === 'Jazda' || w[0] === 'Cel'), 'czas stoi przy celu');
-  for (const faza of ['kolejka', 'naprowadza', 'opada', 'wpina', 'gotowy']) { const w = opisKolei(kolejka({ faza, droga: false, przede: 2 }), q); assert.equal(w.zmiana, 'E', faza); assert.deepEqual(w.przyciski.map((p) => p.klawisz), ['U'], faza); assert.equal(w.cele.length, 2); }
+  for (const faza of ['kolejka', 'naprowadza', 'opada', 'wpina', 'gotowy']) { const w = opisKolei(kolejka({ faza, droga: false, przede: 2 }), q); assert.equal(w.zmiana, faza === 'kolejka' ? '' : 'E', `${faza}: E zmienia cel dopiero pod prowadzeniem stacji`); assert.deepEqual(w.przyciski.map((p) => p.klawisz), ['U'], faza); assert.equal(w.cele.length, 2); }
   const g = opisKolei(kolejka({ faza: 'gotowy' }), q); assert.equal(g.stan, 'droga wolna'); assert.deepEqual(g.przyciski.map((p) => [p.klawisz, p.tekst]), [['W', 'Ruszaj'], ['U', 'Zrezygnuj']]); assert.match(opisKolei(kolejka({ faza: 'unosi' }), q).wiersze[0][1], /nad kanał/);
   assert.equal(opisKolei(kolejka({ blisko: false }), q), null); assert.equal(opisKolei(null, q), null); assert.match(opisKolei(kolejka({ wolno: false }), q).wskazowka, /odmawia/);
 });
 
 test('miejsce, w którym platforma nie podjedzie: jedno zdanie z powodem, a odległość zależy od tego, gdzie patrzy dziób', () => {
-  const k = kolejka({ wStrefie: false, wezwanie: { wolno: false, powod: 'stocznia R01', najblizej: { s: -14110, odleglosc: -14110, nazwa: 'Stacja PORT' } } }), o = opisKolei(k, q); assert.deepEqual([o.wiersze, o.cele, o.przyciski], [[], [], []]); assert.equal(o.wskazowka, 'Tu jest stocznia R01. Najbliższe miejsce: Stacja PORT, 14,1 km za Tobą');
-  assert.match(opisKolei(k, { ...q, zwrot: -1 }).wskazowka, /14,1 km przed Tobą$/); assert.equal(gdzieOd(40), 'tuż obok'); assert.equal(gdzieOd(-620), '620 m za Tobą'); assert.equal(czemuNie('', { nazwa: 'Kolej, km 114', odleglosc: 2100 }), 'Najbliższe miejsce: Kolej, km 114, 2,1 km przed Tobą');
+  const k = kolejka({ wStrefie: false, wezwanie: { wolno: false, powod: 'stocznia R01', najblizej: { s: -14110, odleglosc: -14110, nazwa: 'Stacja PORT' } } }), o = opisKolei(k, q); assert.deepEqual([o.wiersze, o.cele, o.przyciski], [[], [], []]); assert.equal(o.wskazowka, 'Tu jest stocznia. Najbliższy przystanek: Stacja PORT, 14,1 km za Tobą');
+  assert.match(opisKolei(k, { ...q, zwrot: -1 }).wskazowka, /14,1 km przed Tobą$/); assert.equal(gdzieOd(40), 'tuż obok'); assert.equal(gdzieOd(-620), '620 m za Tobą'); assert.equal(czemuNie('', { nazwa: 'Kolej, km 114', odleglosc: 2100 }), 'Najbliższy przystanek 2,1 km przed Tobą');
   // każdy powód, który umie podać układ lewej strony, daje pełne zdanie
   const powody = new Set(), w = {}; for (let s = -30000; s < 310000; s += 400) { const r = siec.lewa.wezwanie(s, 925, w); if (!r.wolno) powody.add(r.powod); } assert.ok(powody.size >= 5, [...powody].join()); for (const p of powody) assert.match(czemuNie(p, null), /^(Tu|To|Jesteś) .+\.$/, p);
 });

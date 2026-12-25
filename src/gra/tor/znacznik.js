@@ -1,6 +1,8 @@
 // ZNACZNIK STACJI KOLEI W ŚWIECIE: napis przy miejscu, w którym platforma zabierze okręt, a gdy nie ma go w kadrze, strzałka przy krawędzi ekranu. Dzięki niemu gracz, który pierwszy raz
 // widzi ring, od pierwszego kadru wie, gdzie jest kolej. `miejsceZnacznika` i `naEkranie` są czyste, DOM ma `utworzZnacznik`.
 import { rzutNaEkran } from '../kamera.js';
+import { nazwaMiejsca } from './opisKolei.js';
+import { OBWODKA, PISMO, SKALA, U, arkuszBarw } from './wyglad.js';
 
 export const ZNACZNIK = Object.freeze({
   dalej: 60000, blizej: 900,     // [m] od miejsca: dalej znacznika nie ma, a bliżej okręt już tam jest
@@ -16,7 +18,7 @@ const Q = ZNACZNIK;
 export function miejsceZnacznika(k, znak, m, obwod, wy) {
   const N = k?.wezwanie?.najblizej; wy.jest = false; if (!N || k.faza || !Number.isFinite(N.s) || !k.wolno) return wy;
   const port = k.rodzaj === 'poklad' && Number.isFinite(znak) && N.nazwa === 'Stacja PORT', gdzie = k.rodzaj === 'rampa' ? Q.rampa : Q.miejsce;
-  wy.s = N.s; wy.bok = gdzie.bok; wy.z = gdzie.z; wy.nazwa = N.nazwa; wy.wolno = !!k.wStrefie;
+  wy.s = N.s; wy.bok = gdzie.bok; wy.z = gdzie.z; wy.nazwa = nazwaMiejsca(N.nazwa); wy.wolno = !!k.wStrefie;
   let ds = wy.s - m.s; ds -= obwod * Math.round(ds / obwod); wy.odl = Math.sqrt(ds * ds + (wy.bok - m.bok) ** 2 + m.z * m.z);
   if (port) { wy.s = znak; wy.bok = Q.znak.bok; wy.z = Q.znak.z; }      // z daleka widać znak stacji, a nie szynę za kejami
   wy.jest = wy.odl < Q.dalej && wy.odl > Q.blizej; return wy;
@@ -33,25 +35,27 @@ export function naEkranie(c, X, Y, Z, wy) {
   wy.x = wPrawo > 0 ? x1 : x0; wy.y = Math.max(y0, Math.min(y1, cy + Math.sin(kat) / ux * (W / 2 - Q.brzeg))); wy.kraw = true; wy.kat = kat; return wy;
 }
 
-const STYL = `#tor-znacznik{position:fixed;left:0;top:0;z-index:19;pointer-events:none;white-space:nowrap;color:#eef4f7;font:600 clamp(13px,1.5vh,22px) ui-sans-serif,"Segoe UI",sans-serif;text-shadow:0 0 3px #000,0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000,0 0 10px #000a;will-change:transform}
-#tor-znacznik[hidden],body.bez-hud #tor-znacznik,body.na-torze #tor-znacznik{display:none}
-#tor-znacznik div{position:absolute;bottom:calc(100% + 1.5em);left:0;transform:translateX(-50%);text-align:center;line-height:1.25}
-#tor-znacznik small{display:block;font-size:.86em;font-weight:500;color:#9fe9e2}
-#tor-znacznik svg{position:absolute;left:-.55em;top:-1.35em;width:1.1em;height:1.1em;overflow:visible;filter:drop-shadow(0 0 2px #000)}
-#tor-znacznik.kraw div{bottom:auto;top:0;transform:translateY(-50%)}#tor-znacznik.lewa div{left:1.3em;text-align:left}#tor-znacznik.prawa div{left:auto;right:1.3em;text-align:right}
-#tor-znacznik.kraw svg{top:-.55em}`;
+// W doku i na ekranach całego okna (mapa, uzbrojenie: `body[data-ekran]`) znacznik znika razem z resztą znaków w świecie.
+const STYL = `#tor-znacznik{${SKALA};position:fixed;left:0;top:0;z-index:19;pointer-events:none;white-space:nowrap;color:#fff4ec;font:600 ${U(19)}/1.2 ${PISMO};font-stretch:75%;font-variant-numeric:tabular-nums;${OBWODKA};will-change:transform}
+#tor-znacznik[hidden],body.bez-hud #tor-znacznik,body.na-torze #tor-znacznik,body.w-doku #tor-znacznik,body[data-ekran] #tor-znacznik{display:none}
+#tor-znacznik div{position:absolute;bottom:calc(100% + ${U(24)});left:0;transform:translateX(-50%);text-align:center}
+#tor-znacznik small{display:block;font-size:${U(17)};color:#d9b3a7}
+#tor-znacznik svg{position:absolute;left:${U(-10)};top:${U(-22)};width:${U(20)};height:${U(20)};overflow:visible;filter:drop-shadow(0 0 ${U(1.5)} #0a0305) drop-shadow(0 0 ${U(2)} #0a0305)}
+#tor-znacznik path{stroke:#ff9a3c}
+#tor-znacznik.kraw div{bottom:auto;top:0;transform:translateY(-50%)}#tor-znacznik.lewa div{left:${U(20)};text-align:left}#tor-znacznik.prawa div{left:auto;right:${U(20)};text-align:right}
+#tor-znacznik.kraw svg{top:${U(-10)}}`;
 
 /** DOM znacznika. `pokaz(m, e, odl)` — miejsce, ekran i tekst odległości, null chowa. `strefa` dostaje prostokąt napisu, więc podpisy interfejsu nie wchodzą na niego. */
 export function utworzZnacznik(doc, strefa = null) {
   const el = doc.createElement('div'); el.id = 'tor-znacznik'; el.hidden = true;
-  el.innerHTML = `<style>${STYL}</style><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 5l8 12 8-12" fill="none" stroke="#5fe6da" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><span>Szybka kolej</span><small></small></div>`;
-  doc.body.appendChild(el);
+  el.innerHTML = `<style></style><svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 5l8 12 8-12" fill="none" stroke-width="3.6"/></svg><div><span>Szybka kolej</span><small></small></div>`;
+  doc.body.appendChild(el); const barwy = arkuszBarw(el.querySelector('style'), STYL);
   const strzalka = el.querySelector('path'), pole = el.querySelector('div'), dol = el.querySelector('small'); let klasa = '', tekst = '', kat = NaN, w = 0, h = 0;
   const zero = () => { if (strefa) strefa.x0 = strefa.y0 = strefa.x1 = strefa.y1 = 0; };
   return { el, pokaz(m, e, odl) {
     if (!m) { if (!el.hidden) { el.hidden = true; zero(); } return; }
-    if (el.hidden) { el.hidden = false; w = 0; }
-    const k = e.kraw ? `kraw ${e.x < 200 ? 'lewa' : 'prawa'}` : '', t = `${m.nazwa}  ${odl}`, a = e.kraw ? Math.round(e.kat * 57.3 - 90) : 0;
+    if (el.hidden) { barwy(); el.hidden = false; w = 0; }
+    const k = e.kraw ? `kraw ${e.x < 200 ? 'lewa' : 'prawa'}` : '', t = `${m.nazwa}, ${odl}`, a = e.kraw ? Math.round(e.kat * 57.3 - 90) : 0;
     if (k !== klasa) { el.className = klasa = k; w = 0; } if (t !== tekst) { dol.textContent = tekst = t; w = 0; } if (a !== kat) { kat = a; strzalka.setAttribute('transform', `rotate(${a} 11 11)`); }
     el.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px)`;
     if (!strefa) return;

@@ -23,7 +23,7 @@ import { ukladRingu } from '../scripts/ring21-bryly/uklady.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { plikPola21 } from './helpers/przeloty21.mjs';
 
-const PLANETY = ['Ziemia', 'Planeta 21'], pliki = {}; for (const n of ['miasto', 'tor', 'dworce', 'rozrywka']) pliki[n] = plikPola21(n + '21.bin'); const dane = odczytajZabudowe21(pliki);
+const PLANETY = ['Ziemia', 'Planeta 21'], pliki = {}; for (const n of ['miasto', 'tor', 'lewa', 'dworce', 'rozrywka']) pliki[n] = plikPola21(n + '21.bin'); const dane = odczytajZabudowe21(pliki);
 /** Ring ze wszystkim: przerwa na tor, Palma Nova, dworce razem z działkami dworca miejskiego. */
 function ring(planeta, opcje = { przerwa: true, miastoB: true, dworce: true }) {
   const U = ukladRingu(planeta, opcje), { orbita: o, montaz } = U.droga; montaz.zarejestrujDzielnice(400000); const L = opcje.dworce ? dworce21(o) : null;
@@ -135,7 +135,7 @@ test('całość: `wPoblizu` nie pomija żadnej ściany, liczby są skończone, a
     const { o, montaz, L } = R[planeta], pole = utworzZabudowe21({ orbita: o, montaz, dane, dworce: L }), los = losowe(21), out = { n: [0, 0, 0], rodzaj: 0 }; let blisko = 0;
     for (let i = 0; i < 60000; i++) {
       const s = los() < .5 ? los() * o.obwod : (150 + los() * 900) * o.krok, bok = -24000 + los() * 37500, z = -7000 + los() * 18000, d = pole.odstep(s, bok, z, out); assert.ok(d >= -400 && d <= 400, `${d}`);
-      if (d >= 400) continue; blisko++; assert.ok(pole.wPoblizu(s, bok, z), `${planeta}: ${s} ${bok} ${z} — ${d} m do ściany, a wPoblizu mówi nie`); assert.ok(bok > pole.pas.bokOd - 400 && bok < pole.pas.bokDo + 400 && z > pole.pas.zOd - 400 && z < pole.pas.zDo + 400); assert.ok(out.rodzaj >= 20 && out.rodzaj <= 30); const l = Math.hypot(...out.n); assert.ok(l < 1.01 && (d <= -399 || l > .99 || l === 0), `normalna ${l}`);
+      if (d >= 400) continue; blisko++; assert.ok(pole.wPoblizu(s, bok, z), `${planeta}: ${s} ${bok} ${z} — ${d} m do ściany, a wPoblizu mówi nie`); assert.ok(bok > pole.pas.bokOd - 400 && bok < pole.pas.bokDo + 400 && z > pole.pas.zOd - 400 && z < pole.pas.zDo + 400); assert.ok(out.rodzaj >= 20 && out.rodzaj <= 31); const l = Math.hypot(...out.n); assert.ok(l < 1.01 && (d <= -399 || l > .99 || l === 0), `normalna ${l}`);
     }
     assert.ok(blisko > 3000, `blisko ściany ${blisko}`);
     // droga po ringu może biec dalej niż jedno okrążenie
@@ -146,10 +146,10 @@ test('całość: `wPoblizu` nie pomija żadnej ściany, liczby są skończone, a
 test('pole ringu: kanał i zabudowa razem dają bliższą z dwóch ścian, a własny montaż wyjmuje plac dworca miejskiego', () => {
   const pelne = odczytajPole21({ ...pliki, kanal: plikPola21('kanal21.bin') });
   for (const planeta of PLANETY) {
-    const { o, montaz, L } = R[planeta], pole = utworzPoleRingu({ orbita: o, dane: pelne, dworce: L }), z = utworzZabudowe21({ orbita: o, montaz, dane, dworce: L }), los = losowe(41), out = { n: [0, 0, 0], rodzaj: 0 }, P = new Float64Array(9000), D = new Float64Array(3000); let obu = [0, 0];
+    const { o, montaz, L } = R[planeta], pole = utworzPoleRingu({ orbita: o, dane: pelne, dworce: L }), z = utworzZabudowe21({ orbita: o, montaz, dane, dworce: L }), los = losowe(41), out = { n: [0, 0, 0], rodzaj: 0 }, P = new Float64Array(9000), D = new Float64Array(3000); let obu = [0, 0], wewnatrz = 0;
     for (let i = 0; i < 3000; i++) P.set([(los() < .5 ? los() * 1100 : 990 + los() * 30) * o.krok, -9000 + los() * 13000, -3800 + los() * 4600], 3 * i); pole.odstepy(P, 3000, D);
-    for (let i = 0; i < 3000; i++) { const q = P.subarray(3 * i, 3 * i + 3), a = pole.kanal.odstep(...q, null), b = z.odstep(...q, null), d = pole.odstep(...q, out); assert.ok(Math.abs(d - Math.min(a, b)) < .01, `${planeta} ${q}: ${d}, kanał ${a}, zabudowa ${b}`); assert.equal(D[i], d); if (d < 399 && d > -399) { obu[a <= b ? 0 : 1]++; assert.equal(out.rodzaj >= 20, b < a, `${q}: rodzaj ${out.rodzaj}`); assert.ok(pole.wPoblizu(...q)); } }
-    assert.ok(obu[0] > 300 && obu[1] > 300, `blisko ściany kanału ${obu[0]}, zabudowy ${obu[1]}`); assert.equal(pole.blad, 11);
+    for (let i = 0; i < 3000; i++) { const q = P.subarray(3 * i, 3 * i + 3), a = pole.kanal.odstep(...q, null), b = z.odstep(...q, null), d = pole.odstep(...q, out); if (d > Math.min(a, b) + .01) { wewnatrz++; assert.ok(a < 0 && q[2] < -842 && q[0] < 306000 && d <= b, `${planeta} ${q}: kadłub znika tylko tam, gdzie jest puste miejsce na kolej`); continue; } assert.ok(Math.abs(d - Math.min(a, b)) < .01, `${planeta} ${q}: ${d}, kanał ${a}, zabudowa ${b}`); assert.equal(D[i], d); if (d < 399 && d > -399) { obu[a <= b ? 0 : 1]++; assert.equal(out.rodzaj >= 20, b < a, `${q}: rodzaj ${out.rodzaj}`); assert.ok(pole.wPoblizu(...q)); } }
+    assert.ok(obu[0] > 300 && obu[1] > 300, `blisko ściany kanału ${obu[0]}, zabudowy ${obu[1]}`); assert.ok(wewnatrz > 8, `w tunelu pod miastem ${wewnatrz}`); assert.equal(pole.blad, 11);
     const bez = utworzPoleRingu({ orbita: { ...o, przerwa: null, miastoB: null }, dane: odczytajPole21({ kanal: null, miasto: pliki.miasto }) }); assert.ok(bez.odstep(60 * o.krok, -6000, -600, null) < 0, 'działa też samo miasto, bez pozostałych plików');
   }
 });

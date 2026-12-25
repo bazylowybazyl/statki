@@ -64,7 +64,7 @@ def zebro_planety(zn=-1, n=30, x0=-420.0):
 
 def cokol_planety(x0=-POL, x1=POL):
     """Ściana pod muszlą od planety: żaluzje chłodzenia między półkami, linia światła, cokół i pomost."""
-    y, z = 2770.0, SM.Z0 - 8; g = [(2795, SM.Z0 + 2, 0, GRA)]
+    y, z = 2770.0, SM.Z0 - 8; g = [(2797, SM.Z0 + 26, 0, GRA), (2795, SM.Z0 + 2, 0, GRA)]      # pierwszy punkt wchodzi za dolną lamelę, która kończy się 13 m wyżej
     for i in range(3): a = z - i * 17.0; g += [(y + 6, a, 0, w.vent if i % 2 == 0 else TECHN), (y + 6, a - 14, 0, KOSC), (y, a - 14, 0, KOSC), (y, a - 17, 0, GRA)]
     g += [(2766, SM.Z0 - 60, 0, SM.CIEPLA), (2760, SM.Z0 - 68, 0, GRA), (2752, SM.Z0 - 70, 0, KOSC), (2738, SM.Z0 - 71, 0, MOS), (2736, SM.Z0 - 74, 0, PORC), (2700, SM.Z0 - 176, 0, PORC), (2560, SM.Z0 - 262, 0, GRA)]; SM.wzdluz(g, -1, x0, x1, 20)
 
@@ -347,10 +347,3 @@ def pomost():
 def pelny_obrys():
     """Cały przekrój tunelu TN razem z wnękami, przeciwnie do zegara patrząc wzdłuż +x (y w lewo): do otworów w ścianach komór i Bramy."""
     k = obrys_k(); k = k[::-1]; y = np.linspace(0, 2799.9, 26); m, _ = SM.luk(y); m = m * (-1, 1); return np.concatenate([[(-2560, DNO), (TYL, DNO), (TYL, NAD), (SC, NAD)], k[::-1][1:], m[1:], [(-2795, SM.Z0 - 10), (-2700, SM.Z0 - 176)]])
-
-
-def zamkniecie():
-    """Ściana na granicy z nawą Akweduktu (przekrój ±2660, strop 834): zasłania różnicę przekrojów z obu stron, z porcelanową opaską."""
-    zew = np.array([(-2860, DNO - 10), (SC + 90, DNO - 10), (SC + 90, 870), (-2860, 870)], float); t = np.linspace(0, math.pi, 41); W = np.column_stack([2600 * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** (2 / 3.4), -260 + 1000 * np.maximum(np.sin(t), 0) ** (2 / 3.4)]); otw = np.concatenate([[(-2600, DNO - 9), (2600, DNO - 9)], W])
-    for zn in (-1, 1): F = czolo(zn * 9.0, zn); F.plyta(zew, 0, KOSC, [otw]); F.pas(W, [(-70, 0, PORC), (-70, 10, PORC), (-22, 18, MOS), (-16, 16, ZLOTO), (-4, 14, MOS), (0, 12, MOS), (0, -9, MOS)] if zn > 0 else [(-70, 0, PORC), (-70, 10, PORC), (-22, 18, MOS), (-16, 16, ZLOTO), (-4, 14, MOS), (0, 12, MOS), (0, -9, MOS)], False, 24)
-    return zbierz_bufor('zamknięcie tunelu TN')

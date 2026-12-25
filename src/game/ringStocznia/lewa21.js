@@ -70,7 +70,9 @@ export const UKLAD_LEWA = Object.freeze({
   bok: Object.freeze({ stromy: 9300, dlugi: 12000, dl: 14000 }),          // przejście z boku 2900 na oś: od szczytu, długość
   winda: Object.freeze([-1010, 930]), windaStatkow: 330,                  // otwór windy względem miejsca platformy: Aquila ma −985…+905
   windaKolejki: 1500, windaBezHali: 1644, // winda statków kolejki od początku odcinka: w hali przystanku i na krótkim odcinku bez niej
-  portal: 240, wysokaSzyna: 2400, zasieg: 6000
+  portal: 240, wysokaSzyna: 2400, zasieg: 6000,
+  // tyle za licem portalu kończy się jeszcze otwór w pokładzie: dalej strop gardzieli leży pod płytą, a z góry otwór zakrywa podest portalu (test `tor21Lewa`)
+  otworZaLicem: Object.freeze({ stromy: 205, dlugi: 225 })
 });
 
 /**
@@ -89,9 +91,9 @@ export const MODULY_LEWA = Object.freeze({
   'parking-l': { dl: 946, bok: [5400, 6100], z: [-842, -700], zestaw: 'poklad' }, 'parking-m': { dl: 946, bok: [6100, 7350], z: [-842, -700], zestaw: 'poklad' },
   'parking-s': { dl: 946, bok: [7350, 8450], z: [-842, -700], zestaw: 'poklad' }, 'parking-koniec': { dl: 160, bok: [5400, 8450], z: [-842, -700], zestaw: 'poklad' },
   'parking-dworzec': { dl: 946, bok: [7900, 8500], z: [-842, -700], zestaw: 'poklad' }, 'wieza-nadzoru': { dl: 90, bok: [8255, 8345], z: [-842, -580], zestaw: 'poklad' }, skraj: { dl: 946, bok: [10200, 10600], z: [-842, -780], zestaw: 'poklad' },
-  'winda-gracza': { dl: 1940, bok: [2380, 3420], z: [-1940, -465], zestaw: 'tor' }, 'winda-statkow': { dl: 660, bok: [4520, 4880], z: [-1940, -660], zestaw: 'tor' },
-  'wykop-stromy': { dl: 3215, bok: [2350, 3450], z: [-2700, -700], zestaw: 'tor', os: 'bok' }, 'wykop-dlugi': { dl: 5490, bok: [2350, 3450], z: [-2700, -700], zestaw: 'tor', os: 'bok' },
-  'wykop-kolejki': { dl: 1365, bok: [4440, 4960], z: [-1700, -700], zestaw: 'tor', os: 'bok' }, 'portal-zjazdu': { dl: 240, bok: [2150, 3650], z: [-2700, -158], zestaw: 'tor', os: 'bok' },
+  'winda-gracza': { dl: 1940, bok: [2380, 3420], z: [-2150, -465], zestaw: 'tor' }, 'winda-statkow': { dl: 660, bok: [4520, 4880], z: [-2150, -660], zestaw: 'tor' },
+  'wykop-stromy': { dl: 3215, bok: [2350, 3450], z: [-2700, -665], zestaw: 'tor', os: 'bok' }, 'wykop-dlugi': { dl: 5490, bok: [2350, 3450], z: [-2700, -665], zestaw: 'tor', os: 'bok' },
+  'wykop-kolejki': { dl: 1365, bok: [4440, 4960], z: [-1700, -662], zestaw: 'tor', os: 'bok' }, 'portal-zjazdu': { dl: 240, bok: [2150, 3650], z: [-2700, -158], zestaw: 'tor', os: 'bok' },
   'szyny-zejscie': { dl: 1892, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' }, 'szyny-poklad': { dl: 473, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' },
   'szyny-rampa-wysoka': { dl: 473, bok: [2448, 3427], zestaw: 'tor', os: 'szyna' }, 'szyny-rampa': { dl: 473, bok: [2410, 3411], zestaw: 'tor', os: 'szyna' },
   'lacznica-szyna': { dl: 1892, bok: [4582, 4822], zestaw: 'tor', os: 'szyna' }, 'szyna-kolejki': { dl: 473, bok: [4582, 4822], zestaw: 'tor', os: 'szyna' },
@@ -132,6 +134,8 @@ export const SZEREGI_DWORCA = Object.freeze([
 /** Zajezdnia: tory postojowe (`lacznica-szyna`) i pięć rzędów pustych platform, największe najbliżej kanału. `n` — sztuk po każdej stronie hali przeglądów. */
 export const RZEDY_ZAJEZDNI = Object.freeze([{ rodzaj: 'liniowiec', bok: 5420, n: 2 }, { rodzaj: 'jacht', bok: 6070, n: 2 }, { rodzaj: 'niszczyciel', bok: 6720, n: 2 }, { rodzaj: 'fregata', bok: 7370, n: 3 }, { rodzaj: 'kurier', bok: 8020, n: 3 }].map(Object.freeze));
 const ZAJEZDNIA = Object.freeze([5, 9]);
+/** Wykonanie kolejnych par kawałków rury: ta sama gródź ani te same szafy nie stoją dwa razy z rzędu. */
+const ODMIANY_RUR = Object.freeze([0, 1, 2, 0, 2, 1]);
 
 /** Budowle, których nie wolno zastawić: tak samo jak w `przesla21.js` [m od środka przęsła do środka budowli]. */
 const PORT_R01 = 9460, SCIANA_R01 = 17974, POL_PORTU = 8300, POL_HALI = 9100, HALA_ZEBRA = 8500, KONIEC_P04 = 7390;
@@ -233,7 +237,8 @@ export function utworzLewa21(o) {
 
   // ── Modele stojące w jednym miejscu ──
   const wpisz = (mapa, id, s, odmiana = 0, zwrot = 1, bok = 0, dl = MODULY_LEWA[id].dl, przeslo = Math.floor(s / K + 1e-9)) => { const j = zawin(przeslo); let l = mapa.get(j); if (!l) mapa.set(j, l = []); l.push({ id, s, odmiana, zwrot, bok, dl }); };
-  const otwor = (rodzaj, od, doS, b0, b1) => otwory.push({ rodzaj, od, do: doS, b0, b1 });
+  /** `lico` — dokąd przez otwór świeci Słońce: w wykopie do lica portalu, bo dalej wisi nad nim łuk. */
+  const otwor = (rodzaj, od, doS, b0, b1, lico = doS) => otwory.push({ rodzaj, od, do: doS, b0, b1, lico });
   function windaStatkow(s, bok = POKLAD_LEWY.kolejka) { const [b0, b1] = MODULY_LEWA['winda-statkow'].bok, w = bok - POKLAD_LEWY.kolejka; otwor('windaStatkow', s - U.windaStatkow, s + U.windaStatkow, b0 + w, b1 + w); wpisz(naPokladzie, 'winda-statkow', s, 0, 1, w); }
 
   /** Kawałki szyny gracza: całe 1892 m, dopóki jest płasko, dalej 473 m. Na pokładzie klinga ma spód 840 m pod osią, w wykopie i rurze 690 m. */
@@ -249,12 +254,13 @@ export function utworzLewa21(o) {
     const [a, b] = q.szynaKolejki;
     for (let s = a; s < b - 1;) { const calosc = s + K <= q.front + .01, dl = calosc ? K : CW, m = s + dl / 2; wpisz(m < q.wykopKolejki[1] ? naPokladzie : podSpodem, calosc ? 'lacznica-szyna' : 'szyna-kolejki', m, 0, 1, POKLAD_LEWY.kolejka, dl); s += dl; }
   }
-  /** Rura od portalu do komory. Długa ma równy podział i zmienia odmianę co kawałek; krótka to jeden kawałek, który wystaje w głąb komory. */
+  /** Rura od portalu do komory. Długa ma równy podział i zmienia odmianę co kawałek; krótka to jeden kawałek, który wystaje w głąb komory. `ODMIANY_RUR` co drugi kawałek wybiera wykonanie
+   *  (gródź, szafy, przejście); model, który go nie ma, stoi w pierwszym. */
   function rury(q, miasto) {
     const a = q.portal[1], koniec = q.komora[0] * K, n = Math.max(1, Math.round((koniec - a) / POL)), co = n > 1 ? (koniec - a) / n : POL, zwykla = (i) => (i & 1 ? 'rura-b' : 'rura-a');
     for (let i = 0; i < n; i++) {
       const s = a + (i + .5) * co, w = n > 1 ? miasto.rury.find((r) => s > r[0] && s < r[1]) : null;
-      wpisz(podSpodem, w && !(i & 1) ? w[2] : zwykla(n > 1 ? i : q.nr), s, 0, i & 2 ? -1 : 1, bokZjazdu(q, s), co);
+      wpisz(podSpodem, w && !(i & 1) ? w[2] : zwykla(n > 1 ? i : q.nr), s, ODMIANY_RUR[(i >> 1) % ODMIANY_RUR.length], i & 2 ? -1 : 1, bokZjazdu(q, s), co);
     }
     // rura kolejki kończy się wrotami (odmiana 1): przy PORCIE we własnej ścianie, przy M w komorze
     const b = q.wykopKolejki[1], m = koniec > q.stopaKolejki ? Math.max(1, Math.round((q.stopaKolejki - b) / POL)) : 1, dl = m > 1 ? (q.stopaKolejki - b) / m : POL;
@@ -270,7 +276,7 @@ export function utworzLewa21(o) {
     const miasto = miasta.find((m) => m.id === q.miasto), [w0, w1] = MODULY_LEWA['winda-gracza'].bok, stromy = q.profil === 'stromy' ? 0 : 1, srodek = (w) => (w[0] + w[1]) / 2;
     for (const s of q.windy) { otwor('winda', s + U.winda[0], s + U.winda[1], w0, w1); wpisz(naPokladzie, 'winda-gracza', s + (U.winda[0] + U.winda[1]) / 2); }
     windaStatkow(q.winda2);
-    otwor('wykop', q.wykop[0], q.wykop[1], ...MODULY_LEWA['wykop-stromy'].bok); wpisz(naPokladzie, 'wykop-' + q.profil, srodek(q.wykop), 0, 1, POKLAD_LEWY.szyna); wpisz(naPokladzie, 'portal-zjazdu', srodek(q.portal), stromy, 1, POKLAD_LEWY.szyna);
+    otwor('wykop', q.wykop[0], q.wykop[1] + U.otworZaLicem[q.profil], ...MODULY_LEWA['wykop-stromy'].bok, q.wykop[1]); wpisz(naPokladzie, 'wykop-' + q.profil, srodek(q.wykop), 0, 1, POKLAD_LEWY.szyna); wpisz(naPokladzie, 'portal-zjazdu', srodek(q.portal), stromy, 1, POKLAD_LEWY.szyna);
     otwor('wykopKolejki', q.wykopKolejki[0], q.wykopKolejki[1], ...MODULY_LEWA['wykop-kolejki'].bok); wpisz(naPokladzie, 'wykop-kolejki', srodek(q.wykopKolejki), 0, 1, POKLAD_LEWY.kolejka);
     if (q.hala) { const [s, n] = q.hala; for (let i = 0; i < n; i++) wpisz(naPokladzie, 'hala', s + (i + .5) * POL, i); wpisz(naPokladzie, 'hala-czolo', s, 0, -1); wpisz(naPokladzie, 'hala-czolo', s + n * POL, 1, 1); wpisz(naPokladzie, q.nr & 1 ? 'pawilon-b' : 'pawilon-a', q.pawilon); }
     if (q.znak !== null) wpisz(naPokladzie, 'znak-stacji', q.znak);
@@ -390,6 +396,6 @@ export function utworzLewa21(o) {
 
   // Odcinek: { id, nr, stacja, przesla, od, szczyt, profil, slot0, slot1, windy, front, winda2, stale (statków w kolejce), wykop, portal, stopa, wykopKolejki, stopaKolejki, bokDrogi [[s, bok]…],
   // komora [przęsło od, do], hala [początek, modułów], pawilon, znak, szyny [[od, do]…] szyny gracza poza windami, szynaKolejki }, drogi w metrach na ringu.
-  // Otwór: { rodzaj, od, do, b0, b1 }. Parking: { id, od, do, rzedy, miejsca, przesla, start (pierwszy moduł), ile (modułów), oznaczone (wolne łoże gracza albo −1), nalot }.
+  // Otwór: { rodzaj, od, do, b0, b1, lico (dokąd świeci przez niego Słońce) }. Parking: { id, od, do, rzedy, miejsca, przesla, start (pierwszy moduł), ile (modułów), oznaczone (wolne łoże gracza albo −1), nalot }.
   return { przeslo, odcinki, otwory, moduly, podPokladem, parkingi, loze, wezwanie, zajezdnia };
 }

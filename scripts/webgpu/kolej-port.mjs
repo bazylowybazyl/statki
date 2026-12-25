@@ -2,7 +2,7 @@
 // tunel, odkryty tor, Palma Nova, a stamtąd z powrotem do kanału przy porcie R01. Osobno wezwania z odcinków M2 i M5.
 //   node scripts/webgpu/kolej-port.mjs [--okrety custos,atlas:port+m5] [--sceny port,powrot,m2,m5,odmowa] [--rozm 1920x1080] [--out .tmp/tor21/kolej-port] [--cel PN|dookola] [--limit 1500] [--query nazwa=wartość]
 //     port    wlot bramą → wezwanie → dokowanie → W → jazda do końca (z `--cel dookola` od razu z powrotem do portu)
-//     powrot  po `port` do Palma Nova: stacja na rampie, cel „port R01”, cała droga do kanału przy porcie
+//     powrot  po `port` do Palma Nova: stacja na rampie, cel „port”, cała droga do kanału przy porcie
 //     m2, m5  okręt postawiony w kanale na km 112 i 224 (M5 rufą ku Bramie), wezwanie, dokowanie i zjazd do odkrytego toru
 //     odmowa  U tam, gdzie platforma nie podjedzie (nad dokiem, nad halą, przy dworcu, poza ringiem): powód i odległość w panelu
 // Po dwukropku stoją sceny tylko dla tego okrętu. Każdy okręt to osobne wczytanie gry, wszystkie w jednym miejscu kolejki Chrome. Zrzuty idą z pauzy, więc nie psują pomiarów.
@@ -57,11 +57,15 @@ const lec = (kat, v, koniec, limit) => js(`const T0 = performance.now(), wcisnie
     const d = Math.atan2(Math.sin(${kat} / 57.2958 - m.kat), Math.cos(${kat} / 57.2958 - m.kat)), w = Number.isNaN(pk) ? 0 : (m.kat - pk) * 60, e = d - .8 * w; pk = m.kat; ustaw('KeyA', e > .06); ustaw('KeyD', e < -.06); ustaw('KeyW', pr < ${v} && Math.abs(d) < .5); ustaw('KeyS', pr > ${v} * 1.3 + 20); }
   for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) ustaw(c, false); return { ok, m: h.tor.okret(), s: (performance.now() - T0) / 1000 };`, limit * 1000 + 30000);
 
+/** Czy stuknięcie E zmienia cel jazdy: ma go zmieniać tylko wtedy, gdy okręt prowadzi stacja. */
+const celPoE = async (co, kiedy, ma) => { const przed = await js('return h.tor.cel()'); await stuknij('KeyE'); const po = await js('return h.tor.cel()'); if ((przed.A !== po.A) !== ma) zle(`${co}, ${kiedy}: E ${ma ? 'nie zmieniło' : 'zmieniło'} cel (${przed.A} → ${po.A})`); };
 /** Od wezwania do gotowości. `co` — nazwa przebiegu, `kadry` — czy robić zrzuty faz. */
 async function zadokuj(co, kadry = true) {
   const R = raport.okrety[okret][co] = {}, a = await stan(), z = (n) => (kadry ? zrzut(`${co}-${n}`) : stan()); if (a.panel?.przyciski?.[0]?.akcja !== 'zamow' || !/U/.test(a.tekst)) zle(`${co}: panel nie mówi, że U wzywa platformę: „${a.tekst}”`); R.cele = a.panel?.cele;
+  // E w wolnym locie to lot w bok, cel zmienia dopiero pod prowadzeniem stacji
+  if (co === 'port') await celPoE(co, 'przed zamówieniem', false);
   await js(NAGRYWAJ); const t0 = await js('return h.wnetrze.fiz.czas'); await stuknij('KeyU'); const w = await z('wezwana'); if (!w.faza) { zle(`${co}: wezwanie nie przeszło (${w.powod})`); return false; } R.stacja = w.stacja; R.zapowiedz = w.czas; R.przede = w.przede;
-  await czekajNa("k?.faza === 'naprowadza'", 100, `${co}: naprowadzanie`); await js('await h.runFrames(150); return 1'); await z('naprowadza'); await czekajNa("k?.winda && k.winda[2] > .25 && k.winda[2] < .9 || k?.faza === 'opada'", 60, `${co}: winda`); if (kadry) await z('winda');
+  await czekajNa("k?.faza === 'naprowadza'", 100, `${co}: naprowadzanie`); if (co === 'port') { await celPoE(co, 'pod prowadzeniem stacji', true); await celPoE(co, 'z powrotem', true); } await js('await h.runFrames(150); return 1'); await z('naprowadza'); await czekajNa("k?.winda && k.winda[2] > .25 && k.winda[2] < .9 || k?.faza === 'opada'", 60, `${co}: winda`); if (kadry) await z('winda');
   await czekajNa("k?.faza === 'opada'", 60, `${co}: zejście`); await js('await h.runFrames(160); return 1'); await z('schodzi'); await czekajNa("k?.faza === 'gotowy' && k.droga", 90, `${co}: gotowość`); await js('await h.runFrames(30); return 1'); R.gotowy = +((await js('return h.wnetrze.fiz.czas')) - t0).toFixed(1);
   const g = await z('gotowy'); if (g.zasilanie !== 0) zle(`${co}: na platformie okręt nie jest wyłączony (${g.zasilanie})`); if (!/W/.test(g.tekst)) zle(`${co}: panel nie mówi, że W rusza: „${g.tekst}”`); return true;
 }

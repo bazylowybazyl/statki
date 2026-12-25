@@ -130,11 +130,22 @@ def rura_port(odmiana=0):
     zebro(0.0, 34, 34); [zebro(x, 9, 12, MOS) for x in ((-236.5,) if odmiana == 1 else (-236.5, 236.5))]; kolnierz(); return zbierz_bufor(f'rura port {odmiana}')
 
 
+POLKA = -312.0                                       # 8 m pod tarasem nawy (`styk_nawy.taras`), który zaczyna się tuż dalej
+def _polka_za_oknami(xs):
+    """Parapet i pas posadzki za oknami, po stronie nawy: niski mur i półka, która łączy rurę z tarasem nawy także tam, gdzie obie drogi już się schodzą."""
+    y = -1180.0; profil_x([(-1130, -459.5, KOSC), (y, -459.5, KOSC), (y, POLKA - 44, GRA), (y - 1, POLKA - 36, CIEPLO_S), (y - 1, POLKA - 28, GRA), (y, POLKA - 20, MOS), (y, POLKA - 12, PORC), (y - 5, POLKA, KAMIEN_J), (y - 40, POLKA, KAMIEN), (y - 184, POLKA, KAMIEN)], xs, (0, .6, 1), 15)
+    F = bok(y, 1); [F.kostka(x - 48, x + 48, -452, POLKA - 54, 0, 5, TECHN_J if i % 2 else PORC, 3) for i, x in enumerate(np.arange(-X + 59.125, X, 118.25))]
+    for x in np.arange(-X + 59.125, X, 118.25): pole_z(x - 11, x + 11, y - 22, y - 17, POLKA + .4, CIEPLO)
+    for x in (-354.75, -118.25, 118.25, 354.75): reflektor((x, y - 60, POLKA + 210), (0, .25, -1), 1300)      # światło galerii: bez niego za szkłem byłoby czarno
+    porecz([(-X, y - 8), (X, y - 8)], POLKA, 5.0, 24, SAT, False)
+
+
 def rura_arkada():
     """Od strony kanału cztery wielkie okna na nawę, którą wraca rampa; między nimi pełne filary z żebrem."""
     xs = _xs(8); podloga(xs); klucz(xs); lamele(xs, 1); dl = 2 * X / 4; (y0, h0), (y1, h1) = na_obrysie(np.array((.02, U_LAM[4])))[0]
     lamele(xs, -1, od_u=4); F = Lico((0, -1132, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0)); hs, ht = h0 + 30, 560.0; otw = [brama_obrys(-X + i * dl + 34, -X + (i + 1) * dl - 34, hs, 300.0, ht - 300.0, 16) for i in range(4)]
-    F.plyta([(-X, h0 - 6), (X, h0 - 6), (X, 640), (-X, 640)], 0, KOSC, otw); q1 = na_obrysie(np.array((U_LAM[4],)))[0][0]; profil_x([(-1132, 590, MOS), (-1120, 596, CIEPLO), (-1108, 600, PORC), *[(-float(a), float(b) - 3, PORC) for a, b in na_obrysie(np.linspace(OB.u_dla(h=606.0), U_LAM[4], 7))[0]]], xs, (0, 1, -.4), 15)
+    F.plyta([(-X, h0 - 6), (X, h0 - 6), (X, 640), (-X, 640)], 0, KOSC, otw); q1 = na_obrysie(np.array((U_LAM[4],)))[0][0]; profil_x([(-1132, 590, MOS), (-1120, 596, CIEPLO), (-1108, 600, PORC), *[(-float(a), float(b) - 3, PORC) for a, b in na_obrysie(np.linspace(OB.u_dla(h=606.0), U_LAM[4], 7))[0]], *[(-float(a), float(b) + 7, PORC) for a, b in na_obrysie(np.array((U_LAM[4] + .025,)))[0]]], xs, (0, 1, -.4), 15)      # ostatni punkt wchodzi za lamelę: na styku nie ma szpary
+    profil_x([(-1100, -520.5, KOSC), (-1136, -520.5, KOSC), (-1136, -478, KOSC)], xs, (0, .6, 1), 10); _polka_za_oknami(xs)      # spód ściany z oknami: tam, gdzie w innych rurach zaczyna się dolna lamela
     for q in otw:
         F.pas(np.concatenate([q[1:], q[:1]]), [(-26, 0, PORC), (-26, 12, PORC), (-10, 20, MOS), (-5, 18, ZLOTO), (0, 14, GRA), (0, -44, KOSC)], False, 30); F.plyta(q, -24, w.galeria); u0_, u1_ = q[0, 0], q[1, 0]
         for k in range(1, 4): u = u0_ + (u1_ - u0_) * k / 4; F.kostka(u - 3, u + 3, hs, 300 + 260 * math.sqrt(max(0, 1 - ((u - (u0_ + u1_) / 2) / ((u1_ - u0_) / 2)) ** 2)), -30, -14, MOS, 1)

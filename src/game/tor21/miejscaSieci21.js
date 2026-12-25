@@ -1,15 +1,15 @@
 // KOLEJ W MIEŚCIE A, ROZSTAWIENIE (czyste, bez three): które części stoją w którym miejscu lewego pokładu, zjazdów, komór, toru głównego pod kanałem i rampy portu.
-// Liczy się raz na trasę. Co stoi na pokładzie i pod nim, mówi `lewa21.js`; tor główny i rampę — `tunelA21.js`; nazwy części — pole `siec` opisu (`zSiecia21` w `zestaw21.js`).
+// Czyta je obraz (`src/3d/tor21/siecToru21.js`) i pole kolizji (`ringStocznia/bryly21/tor21.js`): jedno rozstawienie, więc okręt uderza dokładnie w to, co widać. Liczy się raz na trasę. Co stoi na pokładzie i pod nim, mówi `lewa21.js`; tor główny i rampę — `tunelA21.js`; nazwy części — pole `siec` opisu (`zSiecia21` w `zestaw21.js`).
 //
 // Element: { c (część), s (droga ringu), x, y, z (od środka ringu), kurs, kat, skala (ujemna — lustro), bok, gieta (numer miejsca w buforze gięcia albo −1), nr (zestaw świateł wnętrza),
 // osw (`OSWIETLENIE`), lico (droga lica portalu), strefa (przesunięcie drogi dla karty) }.
 //
 // DROGA DLA KARTY. Światło platformy pada na szynę w tej samej drodze. Na lewym pokładzie i pod nim biegną obok siebie dwie albo trzy szyny, więc każda ma własną strefę: tor główny 0,
 // szyna gracza `STREFA.gracz`, szyna kolejki `STREFA.kolejka`. Obie są wielokrotnością `OKRES_DROGI`, a shader odejmuje ją, gdy pyta o cień i otwory pokładu.
-import { MODULY_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, zZjazdu } from '../../game/ringStocznia/lewa21.js';
-import { otworRampy21 } from '../../game/ringStocznia/krawedziePrzerwy21.js';
-import { MOST_A, WYRZUT_PORT, otworyPortu21, szynaPortu } from '../../game/tor21/tunelA21.js';
-import { KLAPA_KOLEJKI, Z_TORU } from '../../game/tor21/trasa21.js';
+import { MODULY_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, zZjazdu } from '../ringStocznia/lewa21.js';
+import { otworRampy21 } from '../ringStocznia/krawedziePrzerwy21.js';
+import { MOST_A, WYRZUT_PORT, otworyPortu21, szynaPortu } from './tunelA21.js';
+import { KLAPA_KOLEJKI, Z_TORU } from './trasa21.js';
 import { OSWIETLENIE, RODZAJ, TRYB } from './stale21.js';
 
 export const OKRES_DROGI = 5e5, STREFA = Object.freeze({ glowny: 0, gracz: 3 * OKRES_DROGI, kolejka: 4 * OKRES_DROGI });

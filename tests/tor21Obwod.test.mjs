@@ -167,7 +167,7 @@ test('tablica przed zwrotnicą mówi, dokąd prowadzi każda droga i co zrobi E'
   assert.deepEqual({ ...opisRozjazdu(Q, wy) }, { widac: 1, id: 'rozjazd', zjazd: true, sekundy: 7, uwaga: 'E  zawróć do miasta' }); Q.zlecony = 'prosto'; assert.equal(opisRozjazdu(Q, wy).uwaga, 'E  jedź do Palma Nova'); assert.equal(wy.zjazd, false);
   Q.zablokowany = true; assert.equal(opisRozjazdu(Q, wy).uwaga, 'wracasz do miasta'); Q.zlecony = null; assert.equal(opisRozjazdu(Q, wy).uwaga, 'jedziesz do Palma Nova');
   const element = () => ({ style: {}, klasy: {}, classList: { toggle(k, v) { this.w = v; } }, textContent: '', czesci: {}, querySelector(s) { return (this.czesci[s] ??= element()); }, appendChild() {} }), znak = utworzZnak({ createElement: element, body: element() });
-  const plyta = (k) => znak.el.innerHTML.match(new RegExp(`data-k="${k}">.*?<b class="nazwa">(.*?)</b><small>(.*?)</small>`)).slice(1); assert.deepEqual([plyta('zjazd'), plyta('prosto')], [['PALMA NOVA', 'jedziesz dalej, prosto'], ['POWRÓT', 'do miasta, z którego jedziesz']]);
+  const plyta = (k) => znak.el.innerHTML.match(new RegExp(`data-k="${k}">.*?<b class="nazwa">(.*?)</b><small>(.*?)</small>`)).slice(1); assert.deepEqual([plyta('zjazd'), plyta('prosto')], [['Palma Nova', 'jedziesz dalej, prosto'], ['Powrót', 'do miasta, z którego jedziesz']]);
   znak.pokaz(wy); const swieci = (k) => znak.el.czesci[`[data-k=${k}]`].classList.w; assert.deepEqual([swieci('zjazd'), swieci('prosto')], [true, false]); assert.match(znak.el.czesci['.uwaga'].textContent, /jedziesz do Palma Nova/);
 });
 

@@ -5,6 +5,7 @@ paths:
   - "src/okrety-szkielet/naped/sciany.js"
   - "src/game/ringStocznia/bryly21/**"
   - "src/game/ringStocznia/coStoi21.js"
+  - "src/game/tor21/miejscaSieci21.js"
   - "src/3d/ringStocznia/czolaTarasu21.js"
   - "assets/terra-nova/bryly21/**"
   - "src/gra/kolizje/**"
@@ -61,6 +62,18 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
   statków i zdarzenia), czasy `stat.ringMs` i `stat.ruchRinguMs`.
 - W rdzeniu o ścianę pyta się `sc.ring.odstepSwiat(x, y, z, normalna)`. Bez ringu i z wyłączonymi kolizjami `sc.ring` jest `null`.
 
+## Lewa strona i kolej miasta A
+
+- MIEJSCA CZĘŚCI SĄ JEDNE. Kolej (szyny, wykopy, portale, rury, komory, tor główny pod kanałem, rampa portu, zajezdnia) rozstawia `src/game/tor21/miejscaSieci21.js`, moduły pokładu `lewa21.js`. Te same listy
+  czyta obraz, więc nie rób drugiej. Kształty: `tor21.bin` (części z `tor21.json`, także pole `lewa`) i `lewa21.bin` (keja, hala, znak, pawilony, maszty, parkingi, skraj).
+- WNĘTRZA (`bryly21/wnetrza21.js`). Pole kanału zna kadłub jako pełną bryłę, i to także w wypiekach portów, bram i doków, które stoją nad tunelami. Puste miejsca na kolej wycina się dopiero z gotowej odpowiedzi
+  kanału. Nowy tunel albo dziura w pokładzie wymaga wpisu tutaj, inaczej statek w tunelu stoi w litej bryle. Sąsiednie wnętrza muszą na siebie zachodzić, bo na styku bez zakładki stoi niewidzialna ściana.
+- CO SIĘ RUSZA, ma stan w polu toru: iglice zwrotnicy i mostów, iglica zejścia spod Bramy (na starcie podniesiona, opuszcza ją jazda tunelem) i pomosty wind gracza z kawałkiem szyny (najbliższy okrętowi jest
+  opuszczony). Ustawia je `ring/budowa.js: przedKrokiem`, tak samo jak strona w `src/gra/tor/rozjazd.js`. Zmieniasz jedno, zmień drugie.
+- NAD SZYBEM WINDY JEST ZAWSZE POKŁAD, a klapa kolejki w dnie kanału stoi otworem: klapy zamykają się tylko wtedy, gdy okręt prowadzi stacja albo platforma.
+- STATKI NA PARKINGACH (stojące, przylatujące i odlatujące) to linia PARKING w `ruchRingu21.js`. Mały ginie w miejscu dotyku, jacht i statki od 150 m zderzają się jak duże. Rozbity znika z łoża także w obrazie
+  (`lewaStrona.js: ruch`), dopóki gracz je widzi. Kolejka na pokładzie zderza się jak kolejka przy Bramie.
+
 ## Kto prowadzi okręt przy ścianach
 
 - `sc.ring.pozy` (`ring/pozy.js`) odpowiada o CAŁYM KADŁUBIE w dowolnej pozie: `przeswit`, `droga` po prostej, `obrot` w miejscu, `wyjscie` z bryły. Liczy z tych samych
@@ -88,8 +101,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 ## Pułapki
 
 - PO ZMIANIE MODELI RINGU PUŚĆ WYPIEK, inaczej kolizje zostają przy starych bryłach: kanał, bramy, porty, hala C (`orbita-21.glb`, `porty-c.glb`, klocki) →
-  `node scripts/ring21-bryly.mjs` (15 min); tor (`tor21-gry.mjs`; same miejsca części, jak most powrotu i jarzma stacji B, liczy `bryly21/tor21.js` bez wypieku), dworce (`dworzec21-gry.mjs`), miasto (`orbita-21.glb`, `tn2.bin`, `terra-nova-orbita.mjs`), Palma Nova
-  (`miastoB-gry.mjs`) → `node scripts/kolizje21-miasto.mjs [tor|dworce|miasto|rozrywka]` (4 min). Które pole jest nieaktualne, mówią testy z `HULLFALL_TESTY_DLUGIE=1`.
+  `node scripts/ring21-bryly.mjs` (15 min); tor (`tor21-gry.mjs`, `tor21-lewa-gry.mjs`; same miejsca części, jak most powrotu, jarzma stacji B i cała kolej miasta A, liczą się bez wypieku), dworce (`dworzec21-gry.mjs`), lewy pokład (`lewa21-gry.mjs`), miasto (`orbita-21.glb`, `tn2.bin`, `terra-nova-orbita.mjs`), Palma Nova
+  (`miastoB-gry.mjs`) → `node scripts/kolizje21-miasto.mjs [tor|lewa|dworce|miasto|rozrywka]` (6 min, najdłużej tor). Które pole jest nieaktualne, mówią testy z `HULLFALL_TESTY_DLUGIE=1`.
 - ŚCIANA, KTÓREJ NIE WIDAĆ, to gorszy błąd niż dziura. Wzory (taras miasta) sprawdzaj tam, gdzie obraz coś wycina: ujście Zapadliska miało ścianę frontową
   tarasu, bo wzór nie znał wycięcia (`miasto21.js: taras`). Po zmianie wzoru przeprowadź okręt przez każde wycięcie, także poniżej pokładu.
 - Pole nie może ZAWYŻAĆ odległości o więcej niż `pole.blad` (11 m) ani skakać z 400 m na ścianę: rdzeń odrzuca na tej podstawie całe kule kadłuba.
@@ -114,8 +127,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 
 ## Czego nie ma
 
-- LEWEJ STRONY poza dokami: hali i znaku stacji PORT, kei, zjazdów kolei, masztów, pawilonów i parkingów pole ścian nie zna, okręt przez nie przelatuje. Doki (`Pochylnia`), kadłub, otwory rampy portu i tunel
-  toru głównego pod miastem A (`orbita.tunelA`) są. Czego dotyczy zderzenie z lewą stroną, rozstrzygnie dopiero układ po wycięciu pustego pokładu.
+- Platformy, która w zajezdni wyjeżdża windą i zjeżdża, drzew i okręgów światła na pokładzie: przenikają. Po wycięciu pustego pokładu (osobny etap) kadłub w `kadlub21.js` i `wnetrza21.js` musi dostać nowy przekrój burty.
 - Dźwięku uderzenia, wstrząsu kamery i osmalenia ściany (dane są w `sc.zdarzeniaRingu`; nowa gra nie ma ich też dla styku okrętów).
 - Pasów toru szybkiego ruchu (13–96 km/s), ekspresu miejskiego, pociągów, kolejki „Golfsztrom” i ruchomych części Palma Nova (gondole Koła, łodzie, barki, korona ukwiału, łupina kołyski): przenikają. Pociski nie trafiają w statki ruchu.
 - Granica wysokości ±1000 m działa w kanale jak dotąd, choć dno leży na −2540 m. Przed jej zniesieniem poszerz w dół okno gęstego pola pod Bramą miasta A (kończy się na z −4500).
@@ -128,8 +140,10 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 ```text
 node --test "tests/kolizjeRingu*.test.mjs"        prawdziwe pole, scena, worker i strona: bramy, miasto, Zapadlisko, dok, tor, obie stacje kolei, AI, przełącznik
 node --test tests/ringZderzenia.test.mjs tests/ring21Bryly.test.mjs tests/kolizje21Pole.test.mjs tests/kolizje21Przeloty.test.mjs   prawo zderzenia i pola części
+node --test tests/kolizjeRinguLewa.test.mjs       lewa strona: dokowanie i jazda ze wszystkich stacji czterema kadłubami, bramy, dok, parking, pole wobec trójkątów (`HULLFALL_TESTY_DLUGIE=1` — wszystko na obu planetach)
 node scripts/okrety-ring.mjs --okret atlas --scena brama --v 90,500                 strojenie `PRAWO_RINGU` (`kontakt.js`) bez obrazu
 node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez; `zblizka` — uderzenia z boku, wolną kamerą
+node scripts/webgpu/lewa21-gra.mjs --sciany 1 --kadry km-13                         uderzenia w keję, halę, zjazd i parking w prawdziwej grze
 ```
 
 Hak `window.__gra.kolizje`: `stan()`, `odstep()`, `przeswit()`, `uderzenia(n)`, `gdzie()`, `postaw({ luk, bok, z, kurs, v })`, `ustaw(wl)`. W Node to samo daje `tests/helpers/ringGry.mjs`.

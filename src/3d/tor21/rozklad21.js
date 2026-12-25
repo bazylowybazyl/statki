@@ -10,11 +10,11 @@
 import { KLAPA_KOLEJKI, MOST_POWROTU, POLA_RUCHU, PRZESLO_BRAMY, S_OBWODU, S_POWROTU, STATKI_TORU, STATKI_WIELKIE, USTEPOWANIE, Z_TORU } from '../../game/tor21/trasa21.js';
 import { WARSTW } from './geometria21.js';
 import { DROGA_MOSTU_A, DROGA_OBWODU, MIEJSCE_GRACZA, miejsceNaLuku, utworzLuk, wygnijPunkt } from './luk21.js';
-import { STREFA, utworzSiecToru } from './siecToru21.js';
-import { POD_PRAD, PROGI_TORU, RODZAJ, TRYB } from './stale21.js';
+import { PROGI_SIECI, STREFA, utworzSiecToru } from './siecToru21.js';
+import { POD_PRAD, PROGI_TORU, RODZAJ, TRYB } from '../../game/tor21/stale21.js';
 export { PRZESLO_BRAMY, Z_TORU };
 // jedne drzwi: stałe egzemplarza i progi bierze stąd reszta obrazu
-export * from './stale21.js';
+export * from '../../game/tor21/stale21.js';
 
 /** Liczb na egzemplarz: x y z kurs | sEgz pochylenie progBliski progDaleki | od ile warstwaCienia xWPrzesle | skala tryb bok rodzaj. */
 export const POLA = 16;
@@ -346,7 +346,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   function goscPokladu(p, w, nr, a) {
     const g = p.siec, lico = p.kolejki ? g.portalKolejki : g.portal, wRurze = p.s - w.promien > lico, N_ = SIEC.NAD; p.widac = p.d < PROGI_TORU.statekKoniec * PR.q && (wRurze ? !N_.pod && E.s < lico + 6000 && p.s < lico + 5000 || N_.pod && (N_.glowny ? p.s > g.kres - 500 : SIEC.grupy[N_.rura] === g) : !N_.pod || N_.rura >= 0 && SIEC.grupy[N_.rura] === g);
     p.cien = !N_.pod && !wRurze; if (!p.widac || !wKadrze(w.promien + 100)) return;
-    const Q = PR.q * PROGI_TORU.statek * w.skala, S = PR.q * PROGI_TORU.statekSredni * w.skala, m = 1 + 2 * nr, gnie = m + 1 < LUK.stale, fx = Math.sin(a), fy = -Math.cos(a), ck = Math.cos(p.kat), sk = Math.sin(p.kat); stan.pojazdy++;
+    const Q = PR.q * PROGI_SIECI.gosc * w.skala, S = PR.q * PROGI_TORU.statekSredni * w.skala, m = 1 + 2 * nr, gnie = m + 1 < LUK.stale, fx = Math.sin(a), fy = -Math.cos(a), ck = Math.cos(p.kat), sk = Math.sin(p.kat); stan.pojazdy++;
     R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0 + p.strefa; R.xp = 0; R.skala = 1; R.kurs = a - Math.PI / 2; R.kat = p.kat; R.tryb = 0; R.bok = p.y; R.rodzaj = SIEC.oswietl(RODZAJ.platforma, g, p.kolejki, p.s, p.y, w.promien, 0);
     if (gnie) { LUK.jedzie(m, p.kat, p.y, SIEC.SW.dy, SIEC.SW.dz); R.tryb = TRYB.wiraz + m; R.kat = 0; R.bok = 2; }
     D.min = Math.max(0, p.d - w.promien); D.max = p.d + w.promien; D.a = Q; D.b = S; D.c = PROGI_TORU.statekKoniec * PR.q; poziomy(w.z ?? w.w); if (p.pusta || !w.st) return;

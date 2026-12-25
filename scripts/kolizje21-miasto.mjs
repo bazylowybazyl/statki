@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// WYPIEK KOLIZJI RINGU TERRA NOVY: miasto, tor szybkiego ruchu, dworce, miasto rozrywki → assets/terra-nova/bryly21/*.bin
-//   node scripts/kolizje21-miasto.mjs [tor|dworce|miasto|rozrywka …]     (bez nazw: wszystko; najwyżej 4 rdzenie, `--rdzenie=2` mniej)
-// Uruchom po zmianie modeli toru (`tor21-gry.mjs`), dworców (`dworzec21-gry.mjs`), `orbita-21.glb`, planu miasta (`terra-nova-orbita.mjs`) albo zestawu
+// WYPIEK KOLIZJI RINGU TERRA NOVY: miasto, tor szybkiego ruchu, lewa strona, dworce, miasto rozrywki → assets/terra-nova/bryly21/*.bin
+//   node scripts/kolizje21-miasto.mjs [tor|lewa|dworce|miasto|rozrywka …]     (bez nazw: wszystko; najwyżej 4 rdzenie, `--rdzenie=2` mniej)
+// Uruchom po zmianie modeli toru (`tor21-gry.mjs`, `tor21-lewa-gry.mjs`), pokładu lewej strony (`lewa21-gry.mjs`), dworców (`dworzec21-gry.mjs`), `orbita-21.glb`, planu miasta (`terra-nova-orbita.mjs`) albo zestawu
 // Palma Nova (`miastoB-gry.mjs`). Umowa: docs/nowa-gra/KONTRAKT-kolizje-ringu.md. Pole jednego modelu: `kolizje21/pieczenie.mjs`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,8 +36,8 @@ export function razem(lista) {
 const przytnij = (g, os, od, do_) => { const w = []; for (let t = 0; t < g.idx.length; t += 3) { const v = [0, 1, 2].map((k) => g.pos[g.idx[t + k] * 3 + os]); if (Math.max(...v) >= od && Math.min(...v) <= do_) w.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]); } return { pos: g.pos, idx: Uint32Array.from(w) }; };
 
 // ── Spis zadań ──
-/** Platformy jeżdżą: należą do ruchu. */
-const BEZ_POLA = /^platforma-/;
+/** Platformy jeżdżą: należą do ruchu. Zwykłe wersje pięciu małych stoją też w zajezdni, a tam są częścią ringu. */
+const BEZ_POLA = /^platforma-(?!(liniowiec|jacht|niszczyciel|fregata|kurier)$)/;
 const PRZEJSCIE = { y0: -2700, y1: 2700, z0: -900, z1: 5400 };
 function zadaniaToru() {
   const Z = json('tor21/tor21.json'), w = [];
@@ -45,16 +45,49 @@ function zadaniaToru() {
     if (BEZ_POLA.test(id)) continue; const plik = `tor21/${c.poziomy[0].plik}`, siatki = [c.poziomy[0].siatka, ...(c.szklo ? [c.szklo[0].siatka] : [])], q = { nazwa: id, plik, siatki };
     if (c.rodzaj === 'czolo') { w.push({ ...q, oczko: 40, drobne: 40 }); if (/srodek/.test(id)) w.push({ ...q, nazwa: id + ':przejscie', oczko: 16, okno: PRZEJSCIE, dane: { okno: PRZEJSCIE } }); continue; }
     if (/^tunel-/.test(id) && !/zamkniecie/.test(id)) w.push({ ...q, oczko: 16, ziarna: [[0, 0, 0], [0, -1550, -100], [0, 1550, -100]], granica: [-946, 946] });
-    else w.push({ ...q, oczko: /^(wyrzutnia|rampa|szyny|lacznica-szyna|wiraz-szyna)/.test(id) ? 16 : /^(wiraz|lacznica|zjazd)/.test(id) ? 32 : 24 });
+    else w.push({ ...q, oczko: /^(wyrzutnia|rampa|szyny|lacznica-szyna|wiraz-szyna|platforma)/.test(id) ? 16 : /^(wiraz|lacznica|zjazd)/.test(id) ? 32 : 24 });
+  }
+  for (const [id, c] of Object.entries(Z.lewa?.czesci ?? {})) { const q = zadanieKolei(id, c); if (q) w.push(...q); }
+  return w;
+}
+/** Kolej w mieście A (`tor21.json`, pole `lewa`). Rury, komory i tunel mają wolne tylko wnętrze, a za końcem części jest następna. Wysokości komór i wind są bezwzględne, reszty od osi szyny. */
+function zadanieKolei(id, c) {
+  if (/^platforma-|-klapa$|^klapa-/.test(id) && id !== 'tunel-tn-klapa') return null;      // platformy jeżdżą, nad szybem windy jest zawsze pokład, a klapa w dnie kanału stoi otworem
+  const q = { nazwa: id, plik: `tor21/${c.poziomy[0].plik}`, siatki: [c.poziomy[0].siatka, ...(c.szklo ? [c.szklo[0].siatka] : [])] }, Z0 = -3600, tunel = [[0, 0, 0], [0, -1550, -100], [0, 1550, -100]];
+  if (c.rodzaj === 'czolo') return [{ ...q, oczko: 40, drobne: 40 }, { ...q, nazwa: id + ':przejscie', oczko: 16, okno: PRZEJSCIE, dane: { okno: PRZEJSCIE } }];
+  if (/^rura-kolejki/.test(id)) return [{ ...q, oczko: 12, ziarna: [[0, 0, 0]], granica: [-473, 473] }];
+  if (/^rura-/.test(id)) return [{ ...q, oczko: 16, ziarna: [[0, 0, 0], [0, 0, 400]], granica: [-473, 473] }];
+  if (/^komora-(niska|wysoka)/.test(id)) return [{ ...q, oczko: 20, ziarna: [[0, 0, Z0], [0, 3900, Z0], ...(id.includes('wysoka') ? [[0, 3500, -1700]] : [])], granica: [-946, 946] }];
+  if (/^tunel-tn-(?!zamkniecie|pomost)/.test(id)) return [{ ...q, oczko: 16, ziarna: tunel, granica: [-946, 946] }];
+  if (/^wykop/.test(id)) return [{ ...q, oczko: 16, ziarna: [[0, 0, -900]], sciany: ['z1'] }];
+  if (/^winda-/.test(id)) { const [, y0, , , y1, z1] = c.poziomy[0].prostokat; return [{ ...q, oczko: 12, okno: { y0: y0 - 24, y1: y1 + 24, z0: -900, z1: z1 + 24 }, pelnePod: -843 }]; }      // pod pokładem jest szyb, którego nikt nie zobaczy z bliska
+  return [{ ...q, oczko: /^(podpora|iglica|komora)/.test(id) ? 20 : 16 }];
+}
+/** Lewy pokład (`lewa21.json`): wszystko stoi na płycie −842, a moduły ciągnące się wzdłuż kanału mają otwarte końce. */
+function zadaniaLewej() {
+  const w = [], P = { pelnePod: -842 }, G = [-473, 473], gora = ['y0', 'y1', 'z1'];
+  for (const [id, m] of Object.entries(json('lewa21/lewa21.json').moduly)) for (const [n, c] of [[id, m], ...Object.entries(m.odmiany ?? {}).map(([nr, o]) => [id + '~' + nr, o])]) {
+    if (id === 'Pochylnia-DAL') continue; const q = { nazwa: n, plik: 'lewa21/' + (c.poziomy[0].plik ?? c.plik), siatki: ['poziom0', ...(c.szyby ? [c.szyby.siatka] : [])], dane: { dl: c.dl ?? m.dl } };
+    if (id.startsWith('keja')) w.push({ ...q, oczko: 10, granica: G, sciany: gora });      // głowica wisi nad wnęką kanału, więc pod nią jest wolno
+    else if (id === 'hala') w.push({ ...q, oczko: 12, granica: G, sciany: gora, ziarna: [[0, 4700, -410]], ...P });
+    else if (id === 'skraj' || id.startsWith('parking') && id !== 'parking-koniec') w.push({ ...q, oczko: id === 'skraj' ? 10 : 8, drobne: 10, granica: G, sciany: gora, ...P });
+    else w.push({ ...q, oczko: /^(maszt|wieza|pawilon|parking)/.test(id) ? 8 : 12, ...(id === 'wieza-nadzoru' ? { drobne: 6 } : null), ...P });
   }
   return w;
 }
 /** Miejsca części dla `src/game/ringStocznia/bryly21/tor21.js`: to, co z `tor21.json` jest potrzebne bez plików GLB. */
-function opisToru() {
+async function opisToru() {
+  ({ zSiecia21 } = await import('../src/3d/tor21/zestaw21.js'));
   const Z = json('tor21/tor21.json'), { pierwsze, koniec, przesla, wysokosci, czola, rampa, obwod } = Z;
-  return { pierwsze, koniec, przesla, wysokosci, czola, rampa: { dlugosc: rampa.dlugosc, odcinek: rampa.odcinek, odcinki: rampa.odcinki, elementy: rampa.elementy, dlugoscWylotu: Z.czesci['rampa-wylot'].dlugosc }, obwod, obwodowe: Object.keys(Z.czesci).filter((id) => Z.czesci[id].obwod) };
+  return { pierwsze, koniec, przesla, wysokosci, czola, rampa: { dlugosc: rampa.dlugosc, odcinek: rampa.odcinek, odcinki: rampa.odcinki, elementy: rampa.elementy, dlugoscWylotu: Z.czesci['rampa-wylot'].dlugosc }, obwod, obwodowe: Object.keys(Z.czesci).filter((id) => Z.czesci[id].obwod), siec: Z.lewa ? opisKolei(Z) : undefined };
+}
+/** To, z czego obraz rozstawia kolej w mieście A: opis po `zSiecia21` i wymiary części. */
+function opisKolei(Z) {
+  const { siec: S, czesci, przesla, czola, wysokosci } = zSiecia21(Z);
+  return { tor: { przesla, czola, wysokosci }, siec: { przesla: S.przesla, dodatki: S.dodatki, podpory: S.podpory, ruch: S.ruch, odmiany: S.odmiany, ramiona: S.ramiona }, czesci: Object.fromEntries(Object.entries(czesci).map(([id, c]) => [id, { rodzaj: c.rodzaj, dlugosc: c.dlugosc, pudlo: c.poziomy[0].prostokat }])) };
 }
 
+let zSiecia21 = null;
 // ── Dworce ──
 function zadaniaDworcow() {
   // Skrajny moduł kończy się schodkami: im wyżej, tym bliżej dworca. Dalej za jego ścianą nic nie ma, widać wnękę w kadłubie (pole kanału).
@@ -152,7 +185,7 @@ async function naglowekRozrywki(bajtyPol) {
   const odcisk = Object.entries(Z.opis.czesci).map(([k, c]) => `${k}:${c.odcisk}`).sort().join(' '); console.log(`Palma Nova: ${modele.length} modeli, ${n} egzemplarzy`);
   return Buffer.concat([Buffer.from(JSON.stringify({ wersja: 1, n, modele: kule, odcisk }) + '\n'), Buffer.from(Float32Array.from(T).buffer), B]);
 }
-const SPIS = { tor: { plik: 'tor21.bin', zadania: zadaniaToru, opis: opisToru }, miasto: { plik: 'miasto21.bin', zadania: zadaniaMiasta, reszta: naglowekMiasta }, dworce: { plik: 'dworce21.bin', zadania: zadaniaDworcow }, rozrywka: { plik: 'rozrywka21.bin', zadania: zadaniaRozrywki, reszta: naglowekRozrywki } };
+const SPIS = { tor: { plik: 'tor21.bin', zadania: zadaniaToru, opis: opisToru }, miasto: { plik: 'miasto21.bin', zadania: zadaniaMiasta, reszta: naglowekMiasta }, lewa: { plik: 'lewa21.bin', zadania: zadaniaLewej }, dworce: { plik: 'dworce21.bin', zadania: zadaniaDworcow }, rozrywka: { plik: 'rozrywka21.bin', zadania: zadaniaRozrywki, reszta: naglowekRozrywki } };
 
 /** Ostatni plik zostaje w pamięci wątku: z `orbita-21.glb` idzie kilkadziesiąt modeli. */
 let ostatni = { plik: '' }; const plikGlb = async (p, sk) => { if (ostatni.plik !== p) ostatni = { plik: p, S: await siatkiGlb(p, sk) }; return ostatni.S; };
@@ -171,7 +204,7 @@ async function piecz(rodzaj, rdzenie, tylko) {
     w.on('error', zle); w.on('message', ({ nazwa, pole, blad }) => { if (blad) { zle(new Error(nazwa + ': ' + blad)); return; } wyniki.set(nazwa, pole); const r = pole.raport; console.log(`${wyniki.size}/${Z.length} ${nazwa}: oczko ${pole.oczko}, cegieł ${r.cegiel}, gubi ${r.gubi}, najgorzej ${r.najgorzej} m, zaniża [${r.zaniza}], ${r.ms} ms`); dalej(); }); dalej();
   })));
   if (tylko) return wyniki;
-  const lista = Z.map((z) => ({ nazwa: z.nazwa, pole: wyniki.get(z.nazwa), dane: z.dane })), { bajty, worek } = zlozCegly(lista, { wersja: 1, ...opis?.() }), dodatek = reszta ? await reszta(bajty) : null;
+  const lista = Z.map((z) => ({ nazwa: z.nazwa, pole: wyniki.get(z.nazwa), dane: z.dane })), { bajty, worek } = zlozCegly(lista, { wersja: 1, ...await opis?.() }), dodatek = reszta ? await reszta(bajty) : null;
   const razemB = dodatek ? Buffer.concat([dodatek, bajty]) : bajty, ile = zapiszGzip(path.join(WYNIK, plik), razemB);
   console.log(`${plik}: ${(ile / 1048576).toFixed(2)} MB (rozpakowane ${(razemB.length / 1048576).toFixed(1)} MB), pól ${lista.length}, cegły ${(worek / 1048576).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`); return wyniki;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LEWA STRONA RINGU BEZ KARTY I BEZ CHROME: prawdziwe siatki i prawdziwy WGSL (pokład, moduły, przęsła, kadłub) na procesorze (`scripts/miasto-b/rysownik.mjs`).
-//   node scripts/lewa21-podglad.mjs kanal,port,poklad [noc=1] [szer=960] [kolej=1] [zestaw=pudelka|katalog próby] [cien=0] [czas=100] [wy=.tmp/lewa21-podglad] [bez=przesla,kadlub] [mur=<katalog z burta.json>]
+//   node scripts/lewa21-podglad.mjs kanal,port,poklad [noc=1] [szer=960] [kolej=1] [maszty=zajeta] [zestaw=pudelka|katalog próby] [cien=0] [czas=100] [wy=.tmp/lewa21-podglad] [bez=przesla,kadlub] [mur=<katalog z burta.json>]
 // Miasta po prawej nie rysuje. `cien=1` (domyślnie) liczy mapę cienia tym samym wzorem co karta, w mniejszej rozdzielczości.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -43,7 +43,7 @@ const [{ uniform }, { planOrbity21, montazOrbity21, wierszeKorpusu21 }, { ustawP
 const BARWY_STOCZNI = new Function('return ' + /BARWY_STOCZNI = Object\.freeze\((\{[\s\S]*?\n\})\)/.exec(readFileSync(new URL('../src/3d/ringStocznia/klockiStoczni3D.js', import.meta.url), 'utf8'))[1])();
 const mapa = zbudujDuzyUklad(), we = wejscieStoczni(mapa, [], 'C'); ustawPrzerwe21(we.orbita); const uklad = ukladStoczni(we), o = uklad.droga.orbita, S = uklad.srodekRingu, slonce = uniform(new THREE.Vector3(0, 0, 1)), SUN = mapa.SUN, glb = (n) => { const b = readFileSync(new URL('../assets/' + n + '.glb', import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 uklad.alfaSlonca = SUN.r / Math.hypot(SUN.x - S.x - o.r * Math.cos(o.kat), -SUN.y - S.y - o.r * Math.sin(o.kat));
-const { zestawZPudelek } = await import('../tests/helpers/zestawLewej.mjs'), P = await wczytajPrzesla21(uklad, slonce, glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (p, l) => glb('ships3d/' + p + '_lod' + l), ARG.zestaw === 'pudelka' ? zestawZPudelek() : undefined), L = P.lewa; L.kolej(ARG.kolej === '1');
+const { zestawZPudelek } = await import('../tests/helpers/zestawLewej.mjs'), P = await wczytajPrzesla21(uklad, slonce, glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (p, l) => glb('ships3d/' + p + '_lod' + l), ARG.zestaw === 'pudelka' ? zestawZPudelek() : undefined), L = P.lewa; L.kolej(ARG.kolej === '1'); if (ARG.maszty) L.maszty(ARG.maszty);
 uklad.droga.korpus.bezPokladu = true; uklad.droga.korpus.brzeg = L.brzeg; const kadlub = siatkiPortowC([], uklad.poczatek, slonce, uklad.droga.korpus, BARWY_STOCZNI).find((m) => m.name === 'RingStocznia:korpus'); kadlub.visible = true; kadlub.matrixAutoUpdate = true;
 const grupa = new THREE.Group(); P.siatki.splice(P.siatki.findIndex((m) => m.name.endsWith('światła statków')), 1);      // macierz rzutu po indeksach: tego rysownik nie zna
 grupa.position.set(uklad.poczatek.x, uklad.poczatek.y, 0); const Z_RINGU = /:(Brama|Portal|Odprawa|Przelot|Pylon|PasDna|Pochylnia|Kil|Wneka|Taras|Warsztat|Pasaz)/, moje = P.siatki.filter((m) => m.name.includes(':lewa:') || (!bez.has('przesla') && Z_RINGU.test(m.name))); grupa.add(...moje); if (!bez.has('kadlub')) grupa.add(kadlub);

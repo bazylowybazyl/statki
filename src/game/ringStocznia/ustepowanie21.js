@@ -66,6 +66,7 @@ export function utworzUstepowanie21(R) {
     for (let l = 0; l < PROSTE; l++) { const L = R.linie[l]; C[l] = objazd || grozi(L.z - 45, L.z + 50, -2200, 2200) ? 1 : 0; }
     for (let i = 0; i < 2; i++) { const z = SZLAKI_BRAM_21[i].z; C[LINIA_RUCHU.FRACHT_BRAM + i] = grozi(z - 40, z + 50, -2500, 40000) ? 1 : 0; }
     C[LINIA_RUCHU.ODPRAWA] = grozi(-500, -415, 2500, 12000) ? 1 : 0; C[LINIA_RUCHU.DWORZEC] = 1; C[LINIA_RUCHU.POCHYLNIE] = grozi(-480, -170, 1500, 4300) ? 1 : 0;
+    C[LINIA_RUCHU.PARKING] = grozi(-845, 760, 5200, 16500) ? 1 : 0;      // łoża i korytarz przylotów z kosmosu
     if (Z.licz.zapisow) for (let r = 0; r < N; r++) if (STAN[r]) C[liniaKlucza(Z.RK[r])] = 1;
     for (let l = 0; l < LINII; l++) R.ZASIEG[l] = l < PROSTE || l === LINIA_RUCHU.FRACHT_BRAM || l === LINIA_RUCHU.PROMY_BRAM ? STOI[l] >= U.zator ? 1.15 * calaLinia(l) : U.zasieg : 5000;
   }
@@ -182,7 +183,7 @@ export function utworzUstepowanie21(R) {
     if (!stoj && DS[r] > -.01 && Math.abs(DV[r]) < .01) { R.REK[i] = -1; Z.zwolnij(r); }
   }
 
-  const pelny = (l, typ) => (l < 2 ? ZASIEG_RUCHU.kanal[typ] : l <= LINIA_RUCHU.PROMY_BRAM ? calaLinia(l) : l === LINIA_RUCHU.ODPRAWA ? ZASIEG_RUCHU.odprawa : ZASIEG_RUCHU.dworzec);
+  const pelny = (l, typ) => (l < 2 ? ZASIEG_RUCHU.kanal[typ] : l <= LINIA_RUCHU.PROMY_BRAM ? calaLinia(l) : l === LINIA_RUCHU.ODPRAWA ? ZASIEG_RUCHU.odprawa : l === LINIA_RUCHU.PARKING ? ZASIEG_RUCHU.parkingi : ZASIEG_RUCHU.dworzec);
   /** Dalej niż tyle nikt nie widzi żadnego statku linii `l`: dopiero tam zapis może zniknąć, a statek wrócić na miejsce ze wzoru. */
   const zaKadrem = (l) => 1.1 * (l <= LINIA_RUCHU.PROMY_BRAM ? calaLinia(l) : pelny(l, 0));
 

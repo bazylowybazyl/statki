@@ -7,7 +7,9 @@
 // ringu, a przy swoim łożu drugi raz, w głąb parkingu, i siada pionowo. Odlot to ta sama droga od końca. Przyloty mają swoją połowę okna i swój pas drogi,
 // odloty drugą połowę, drugi pas i 160 m więcej wysokości, więc krzyżują się tylko jedne nad drugimi. Do krawędzi pokładu wszystko jest prostopadłe do ringu i
 // szlaki bram G zostają z boku (test). Poza miastami z wieżami okno jest naprzeciw środka parkingu.
-import { POKLAD_LEWY, STATKI_LEWA } from '../../game/ringStocznia/lewa21.js';
+//
+// Czyta je obraz (`src/3d/lewa21/lewaStrona.js`) i ruch ringu (`ruchRingu21.js`, linia PARKING), bo w te statki można wlecieć.
+import { POKLAD_LEWY, STATKI_LEWA } from './lewa21.js';
 
 const M = Object.freeze({
   daleko: 16000, okno: 1200, zapas: 160,                                       // skąd leci [m, bok]; szerokość okna bez wież; tyle od jego brzegu do osi statku

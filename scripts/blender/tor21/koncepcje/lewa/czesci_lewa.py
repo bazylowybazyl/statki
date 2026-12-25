@@ -40,7 +40,12 @@ czesc('wykop-kolejki', WK.wykop, 'wykop', M.KOLEJKI.wykop[1] - M.KOLEJKI.wykop[0
 
 import tunel_tn as TT                                                        # noqa: E402
 for _n, _f in TT.ODMIANY.items(): czesc('tunel-tn-' + _n, _f, 'tunel', _sz.L, okres=_sz.L)
-czesc('tunel-tn-zamkniecie', TT.zamkniecie, 'tunel', 18.0); czesc('tunel-tn-pomost', TT.pomost, 'tunel', 1800.0)
+czesc('tunel-tn-pomost', TT.pomost, 'tunel', 1800.0)
+
+
+import styk_nawy as SN                                                       # noqa: E402
+czesc('tunel-tn-zamkniecie', SN.zamkniecie, 'tunel', 18.0)
+for _n, _y in SN.TARASY.items(): czesc('dodatek-taras-' + _n, lambda y=_y: SN.taras(*y), 'dodatek', _sz.L)      # bez własnego wpisu w zestawie: dokłada je `bezOkien`
 
 
 import komory as KO                                                          # noqa: E402
@@ -52,7 +57,7 @@ czesc('podpora-szyny', KO.podpora, 'podpora', 300.0); czesc('podpora-kolejki', l
 
 
 import przerobki as PR                                                       # noqa: E402
-czesc('tunel-tn-klapa', PR.tunel_klapa, 'tunel', _sz.L, okres=_sz.L); czesc('szyb-boczny', PR.szyb_boczny, 'komora', _sz.L); czesc('szyb-boczny-koniec', PR.szyb_koniec, 'komora', 120.0); czesc('iglica-ramie', PR.ramie, 'podpora', 700.0)
+czesc('tunel-tn-klapa', PR.tunel_klapa, 'tunel', _sz.L, okres=_sz.L); czesc('klapa-kolejki', PR.klapa_kolejki, 'winda', 2 * PR.KL_X); czesc('szyb-boczny', PR.szyb_boczny, 'komora', _sz.L); czesc('szyb-boczny-koniec', PR.szyb_koniec, 'komora', 120.0); czesc('iglica-ramie', PR.ramie, 'podpora', 700.0)
 
 
 # ── Części, które robi wspólny eksport trasy z podmienionymi funkcjami ──
@@ -111,5 +116,5 @@ def zapisz_opis(plik, dodatek=None):
     plik.parent.mkdir(parents=True, exist_ok=True)
     stare = json.loads(plik.read_text(encoding='utf-8')) if plik.exists() else {}      # eksport wybranych części nie gubi reszty opisu
     profile = {p.nazwa: dict(z0=p.z0, m=p.m, L1=p.L1, L2=p.L2, wykop=list(p.wykop)) for p in M.PROFILE.values()}
-    opis = dict(miary=dict(profile=profile, portal=M.DL_PORTALU, spod=dict(poklad=M.SPOD_POKLADU, tunel=M.SPOD_TUNELU, kolejka=386.0)), odmiany=ODMIANY, zamiany=ZAMIANY, przesla=otoczenie_toru(), dodatki=DODATKI, podpory=PODPORY, ruch=W_.RUCH, **{**{k: stare[k] for k in ('zejscie', 'wysokosciZejscia', 'ramiona') if k in stare}, **(dodatek or {})})
+    opis = dict(miary=dict(profile=profile, portal=M.DL_PORTALU, spod=dict(poklad=M.SPOD_POKLADU, tunel=M.SPOD_TUNELU, kolejka=386.0)), odmiany=ODMIANY, zamiany=ZAMIANY, przesla=otoczenie_toru(), dodatki=DODATKI, podpory=PODPORY, ruch={**W_.RUCH, **PR.RUCH}, **{**{k: stare[k] for k in ('zejscie', 'wysokosciZejscia', 'ramiona') if k in stare}, **(dodatek or {})})
     plik.write_text(json.dumps(opis, ensure_ascii=False, indent=1), encoding='utf-8')

@@ -434,7 +434,9 @@ Trójkąty: z bliska / średnio / daleko. Stan: **G** gotowe, **P** przeróbka, 
 | `tunel-tn-rozdzielnia`, `-serwis`, `-peron`, `-przejscie` | 1892 m, ±2800, wnęki od kosmosu do 3050 | po 11…14 / 3,3 / 0,2 tys. | G |
 | `tunel-tn-pomost`: peron techniczny między torem a ścianą | 1806 m, bok 1146…2523 (krawędź 1215), do −294 od osi toru | 5,6 / 1,1 / 0,12 tys. | G |
 | `szyny-tunel-tn`, bez pasa +1550 | 1892 m | jak dziś | G |
-| rampa portu: `rampa-*` i nawa bez okien `tunel-tn-nawa`, `-przy-rampie`, `-boczne` (bryły Akweduktu z żaluzjami); `tunel-tn-zamkniecie` na styku nawy z komorą PORTU | odbicie | jak dziś | G |
+| rampa portu: `rampa-*` i nawa bez okien `tunel-tn-nawa`, `-przy-rampie`, `-boczne`: bryły Akweduktu z żaluzjami, razem z galerią za ścianą od kosmosu (bok 2374…3030, przy komorze do 2846, z −304 od osi toru), którą widać przez okna `rura-arkada` | odbicie | jak dziś, 16…28 / 4,4 / 0,2 tys. | G |
+| `tunel-tn-zamkniecie`: mur na styku nawy z komorą PORTU (km 43,5) w obrysie nawy; pod jej chodnikami przyziemie z bramami technicznymi, przyczółki PORT i R01, dwa podjazdy wozów obsługi (292 m w głąb komory) | 40 m, z podjazdami 330 m | 7,7 / 1,7 / 0,15 tys. | G |
+| `klapa-kolejki`: skrzydło klapy w dnie kanału (przęsło 153), cztery sztuki w poprzek kanału; ruch i wysokość w `lewa.ruch` | 2364 × 262,5 × 31 m | 2 / 0,26 / 0,02 tys. | G |
 | `zejscie-sierpy-176-tn`, `zejscie-widelki-177…186-tn` rozstawione, `iglica-ramie` | | jak dziś | G |
 | ściana kadłuba miasta A z otworem na tunel, szyb −1550 usunięty, szyb +1550 z obudową i wrotami (punkt 5.5) | przęsła 157…160 | bez wzrostu | P, `krawedziePrzerwy21.js`, `kadlubPrzerwy21.js`; obudowa G: `szyb-boczny`, `szyb-boczny-koniec` |
 | `brama-srodek-otwarta`: środek Bramy bez wrót na −3600; `tunel-tn-klapa`: strop tunelu z otworem klapy (przęsło 153) | czoło; 1892 m | bez wzrostu; 28 / 4,4 / 0,2 tys. | G |
@@ -693,6 +695,18 @@ Co zmienił modelarz torów (`scripts/blender/tor21/koncepcje/lewa/`, `scripts/t
 | numery i strzałki na częściach komory i rur | litery symetryczne (B C D E, H K O X), bez strzałek | układ stawia te części także w lustrze, więc cyfry i strzałki wychodziły odwrócone |
 | daleki poziom przęseł zejścia „różny o 40…59%” | różnica 13…17% obrysu, dziś 12…18% | poziomy 1 i 2 całego przęsła wozi jedna część, a poprzedni pomiar porównywał je z samą podporą; `dal2.mjs`: całe przęsło wobec poziomu, sześć przęseł |
 
+Poprawki po pierwszym przejeździe całej trasy (25.12 wieczorem; obrazy: `.tmp/lewa21/tory/modele3/`, narzędzie do szukania dziur bez karty: `dz.mjs` tamże):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| na styku nawy z komorą otwór ± 2600 m bez niczego pod chodnikami: czarna dziura po obu stronach szyny i czarny pas w posadzce | otwór w dokładnym obrysie nawy, pod chodnikami mur z funkcją, podjazdy zamiast skoku 92 m | test `tor21Lewa` „na styku nawy…”: na dawnych modelach pustkę widać w 5095 punktach, teraz w żadnym |
+| za oknami rury pas do boku 2660 na −677 | galeria na wysokości chodnika nawy (−304), dochodzi do jego krawędzi; w rurze półka, która łączy ją z oknem także tam, gdzie rura schodzi już ku osi | przy −677 zostawałaby pustka pod samym chodnikiem; ten sam test, sześć położeń oka |
+| rura dochodzi do ściany komory pod kątem 5° i od strony kanału kończy się 100 m przed nią | rękaw w `komora-czolo-niskie` | 1158 pustych pikseli w kadrze z km 47, teraz 105 rozrzuconych |
+| pas lampy w stropie komór w kodzie .61 | .81, jak ciepłe linie w rurach | w grze był płaskim beżem obok białych pasów |
+| między dolną lamelą muszli a cokołem od planety 13 m szpary na całej długości tunelu | cokół wchodzi za lamelę | `sek.mjs`, przekrój tunelu |
+| klapę kolejki zamykały skrzydła windy gracza, wydłużone o 22% | własne skrzydła; schowane mieszczą się w grubości dna kanału (−2705…−2631) | test „klapa w dnie kanału…” |
+| pełne siatki 31,7 MB | 31,99 MB: nowe rzeczy zajęły 0,65, a 0,35 oddały słupki i listwy cieńsze niż 5 m w `tunel-tn-boczne` (widać je tylko z ponad 1,5 km) i zderzaki na dnie szybów wind | `pam2.mjs`; test pamięci liczy samą różnicę względem zestawu bez kolei: 20,0 z 32 MB, z pulami 27,5 z 45 |
+
 Opis tych części leży w `tor21.json` w osobnym polu `lewa` (układ pól: nagłówek `scripts/tor21-lewa-gry.mjs`), więc dzisiejszy tor ich nie czyta. Światło lamp jest wypieczone w wierzchołkach razem z odbiciami od ścian: U siatek `poziom0…2` = natężenie / 4, tak samo jak w czołach miast. Części z `wnetrze: true` nie widzą Słońca i mają tylko to światło.
 
 Co zmienił obraz pokładu (`src/3d/lewa21/`, testy `lewa21Obraz`, `orbita21`; zrzuty z gry przed i po: `.tmp/lewa21/obraz/`):
@@ -706,6 +720,19 @@ Co zmienił obraz pokładu (`src/3d/lewa21/`, testy `lewa21Obraz`, `orbita21`; z
 | lampy krawędzi co 118 m po obu stronach kanału (`plamaPomostu`) i plama `taras` | tylko od strony miasta, `taras` usunięty | po stronie kosmosu stoi keja z własnym światłem |
 | ciemne pasy jezdni na pokładzie | ten sam kamień o ton ciemniejszy, jak `JEZDNIA` w parkingach; łączniki z drogi do parkingu w środku każdego modułu | parkingi wciśnięte między budowle są przesunięte o 196 m, bez poprawki łączniki trafiały obok uliczek |
 
+Co zmieniło wykończenie układu i obrazu (25.12 wieczorem; testy `lewa21`, `tor21Lewa`, `tor21ObrazSieci`, `podejsciaPort`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| otwór `wykop` do lica portalu | 205 m dalej w `stromy`, 225 m w `dlugi` (`UKLAD_LEWA.otworZaLicem`); pole `lico` otworu mówi, dokąd wpada Słońce | w świetle łuku wisiała płyta pokładu; od tych miejsc strop gardzieli leży już pod nią, a z góry otwór zakrywa podest portalu |
+| rury zawsze w pierwszym wykonaniu | `ODMIANY_RUR` `[0, 1, 2, 0, 2, 1]` na kolejnych parach kawałków | gródź, szafy i przejście stały w zestawie, a w grze ich nie było |
+| szyby wind do −1940, burty wykopów do −700 | −2150, −665 i −662 | obrysy modeli w `tor21.json` |
+| statki kolejki w pełnym modelu do 4,6 km, rura i komora za łukiem portalu do 26 km | 2 km, a za łukiem 6 km (szyny 8 km); próg za łukiem wraca do zwykłego na ostatnich 2 km przed licem | z pełną kolejką kadr zjazdu w PORCIE miał do 1,48 mln trójkątów, ma 1,04; M1…M4 z 1,48–1,60 do 1,12–1,16. Statek 437 m ma z 2 km 250 px, a na parkingu ten sam model upraszcza się już od 900 m |
+| brzeg wykopu ciemny | ciepła linia u stóp burty z trzech stron, z poświatą, dla obu wykopów odcinka | `OBWODKA_WYKOPU` w `poklad.js`, prostokąty z listy `otwory` |
+| od miejsca wsiadania do hali nic nie prowadziło | dwie turkusowe linie do obu czół hali PORTU | `LINIE_HALI` w `poklad.js` |
+| strzałki na kei stale w 30% | w spoczynku przygaszone, po wezwaniu narastają do pełnego turkusu z błyskiem idącym ku szynie; bez nowego rysunku, materiał poznaje je po barwie `TURKUS_W` | `STRZALKI` w `src/3d/lewa21/material.js`; stan ten sam co lampy masztów (`lewa.maszty('zajeta')`) |
+| „M03, przeładunek z bliska” patrzyło 310 m pod suwnicę | oko na dawnej wysokości | `nadZTunelem` w `KADRY_STOCZNI` |
+
 Obraz portów przed i po [Z]: 48 rzutów z orbity, z boku, od spodu i od kanału, razem ze ścianami kadłuba, bez jednego różnego piksela na obu ringach. Wszystkie korytarze toru pod portami są puste na Ziemi i Planecie 21.
 
 Potwierdzone bez zmian [Z]: szyny, wykopy, rury, komory i przekrój toru głównego do przęsła 157 bez kolizji z tym, co zostaje (jedyny wyjątek to szyb klapy przy Bramie, który umowa usuwa); wszystkie zjazdy całe w kadłubie; czasy jazdy na obu planetach co do 1 s; tempo obrotu do 18,6°/s; ten sam układ przęseł −8…160 na Ziemi i Planecie 21; czekanie w kolejce do 53 s.
@@ -713,3 +740,5 @@ Potwierdzone bez zmian [Z]: szyny, wykopy, rury, komory i przekrój toru główn
 - 2026-12-25: UWAGA prowadzącego o przycięciu pokładu: `.tmp/lewa21/UWAGA-przycinamy-pokladu.md` (nie wypełniać wolnego pokładu; kształt burty czeka na słowo użytkownika).
 
 - 2026-12-25 ok. 15:20: uwagi modelarzy do obrazu toru i kleju wraz ze zgodami: `.tmp/lewa21/OD-MODELARZY.md` (czarne plamy w `materialToru.js`, odmiany rur, otwór wykopu +205 m).
+
+- 2026-12-25 ok. 18:10: prośby sesji interfejsu (pole `rezyser.P.oka`, test eskorty w ringu): koniec pliku `.tmp/lewa21/OD-MODELARZY.md`.

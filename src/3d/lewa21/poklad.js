@@ -8,7 +8,7 @@
 //
 // `U.kolej` = 0: szyn jeszcze nie ma (tor ich nie rysuje), więc pokład jest zamknięty i bez łoża pod szyny. Zmiana przestawia też otwory (`ustaw`).
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, clamp, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, log2, max, min, mix, normalize, pow, renderGroup, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, clamp, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, log2, max, min, mix, normalize, pow, renderGroup, select, sqrt, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { CO_LEWA } from '../../game/ringStocznia/lewa21.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { KRES_LAMP_KANALU, lampyKanalu, swiatloPortu } from '../swiatloKanalu.js';
@@ -30,6 +30,13 @@ export const LAMPY_POKLADU = Object.freeze({ serwis: [2150, 16, 34, .95, 0], ale
 /** Pas przy gołej krawędzi [m od niej]: szerokość jasnego kamienia i oś rzędu lamp; `cos` — skos krawędzi względem ringu (`SPADEK` w `brzeg21.js`). */
 const KRAWEDZ = Object.freeze({ pas: 72, lampy: 112, cos: .4863 });
 const KROK = KROK_WZORU, BOKI = Float64Array.from(KOLUMNY);
+/**
+ * Wykopy zjazdów: burta modelu stoi `burta` m szerzej niż otwór, a u jej stóp po trzech stronach (bez tej, z której wjeżdża szyna) biegnie ciepła linia `linia` [od, do m] z poświatą. Karta zna `OBWODEK` prostokątów, po dwa na odcinek:
+ * dwa najbliższe odcinki, bo dalsze są co najmniej 40 km od oka.
+ */
+export const OBWODKA_WYKOPU = Object.freeze({ burta: 89, linia: Object.freeze([4, 8.5]), poswiata: 34 }), OBWODEK = 4;
+/** Dwie linie światła na peronie stacji: od miejsca wsiadania przy szynie do obu czół hali (bok początku i końca, szerokość i poświata [m]). Ta dłuższa wchodzi do pawilonu i wychodzi z jego drugiego końca. */
+export const LINIE_HALI = Object.freeze({ b0: 3462, b1: 4050, szer: 5, poswiata: 15 });
 
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
 const zm3 = (w) => { const v = vec3(0).toVar(); v.assign(w); return v; }, zm = (w) => { const v = float(0).toVar(); v.assign(w); return v; };
@@ -40,7 +47,8 @@ const punkt = (s, b, okres, r, px, py) => { const d = fract(s.div(okres).add(.5)
 const los = (p) => fract(p.x.mul(12.9898).add(p.y.mul(78.233)).sin().mul(43758.5453));
 
 export function uniformyPokladu(o) {
-  return { sektor: wspolny(0, 'lewaSektor'), liczba: wspolny(o.liczba, 'lewaLiczba'), krok: wspolny(o.krok, 'lewaKrok'), kolej: wspolny(0, 'lewaKolej') };
+  return { sektor: wspolny(0, 'lewaSektor'), liczba: wspolny(o.liczba, 'lewaLiczba'), krok: wspolny(o.krok, 'lewaKrok'), kolej: wspolny(0, 'lewaKolej'),
+    wykopy: uniformArray(Array.from({ length: OBWODEK }, () => new THREE.Vector4(9e6, 9e6 + 1, 0, 0))).setName('lewaWykopy'), hala: wspolny(new THREE.Vector4(9e6, 0, 0, 0), 'lewaHala') };
 }
 
 function tekstura(dane, M, nazwa) {
@@ -107,6 +115,20 @@ export function materialPokladu({ U, M, slonce, arkusz, cien = null }) {
     // Lampy pokładu na skrzyżowaniach ram: siatka drobnych świateł, dzięki której wolny pokład ma nocą skalę.
     const wolny = zm(T(3450, 8460).mul(brzegWolny).mul(prog(60, 150, doKrawedzi)).mul(dok.oneMinus()).mul(parking.min(1).mul(.8).oneMinus())), bR = b.add(50 - 200).div(400).floor().mul(400).add(150).toVar(), krzyz = plamy(s, b.sub(bR).sub(200).abs().sub(0), KROK / 4, 30, px).mul(prog(110, 60, py)).mul(wolny);
     E.addAssign(vec3(...B.cieple).mul(cieple.add(krzyz.mul(.8)).add(plamaMuru.mul(lampyMuru).mul(.9)).add(linia0.mul(.85))).add(vec3(...B.bursztyn).mul(burszt)).add(vec3(...B.turkus).mul(turkusowe)).mul(.62));
+    // Ciepła obwódka wykopów i linie prowadzące z miejsca wsiadania do hali: `obwodka` i `droga2` to [światło na posadzce, sama linia].
+    const obwodka = vec2(0).toVar(), prowadzi = vec2(0).toVar();
+    If(kolej.greaterThan(.3).and(b.greaterThan(2050)).and(b.lessThan(5260)).and(px.lessThan(60)), () => {
+      const O = OBWODKA_WYKOPU; Loop({ start: int(0), end: int(OBWODEK), type: 'int', condition: '<', name: 'nrWykopu' }, ({ nrWykopu: i }) => {
+        const w = U.wykopy.element(i), p = max(vec2(q.x.sub(w.y), max(w.z.sub(O.burta).sub(b), b.sub(w.w).sub(O.burta))), vec2(0)).toVar(), d = length(p).toVar();
+        obwodka.assign(max(obwodka, vec2(exp(d.div(-O.poswiata)), tasma(d, O.linia[0], O.linia[1], max(py, px.mul(p.x.div(max(d, .1)))))).mul(step(.01, d)).mul(clamp(q.x.sub(w.x).add(60).div(40), 0, 1))));
+      });
+      If(b.greaterThan(3440).and(b.lessThan(4210)), () => {
+        const H = U.hala, L2 = LINIE_HALI, wPrzod = q.x.greaterThan(H.x), dl = select(wPrzod, H.z.sub(H.x), H.x.sub(H.y)).toVar(), t = abs(q.x.sub(H.x)).div(dl).toVar(), u = clamp(t, 0, 1).toVar(), pochyl = u.mul(u.oneMinus()).mul(6 * (L2.b1 - L2.b0)).div(dl).toVar();
+        const d = abs(b.sub(u.mul(u).mul(float(3).sub(u.mul(2))).mul(L2.b1 - L2.b0).add(L2.b0))).div(sqrt(pochyl.mul(pochyl).add(1))).add(max(t.sub(1), 0).mul(dl)).toVar(), pq = max(px.mul(pochyl).add(py).div(sqrt(pochyl.mul(pochyl).add(1))), .02);
+        prowadzi.assign(vec2(exp(d.div(-L2.poswiata)), tasma(d, -L2.szer / 2, L2.szer / 2, pq)).mul(H.w));
+      });
+    });
+    E.addAssign(vec3(...B.cieple).mul(obwodka.x.mul(.95)).add(vec3(...B.turkus).mul(prowadzi.x.mul(.34))));
     E.addAssign(vec3(...B.cieple).mul(parking.mul(T(5400, 8450)).mul(.055).add(dok.mul(T(2000, 8200)).mul(.05)))); E.addAssign(wspolne.walka(N, P));
     // ── Połysk: wypolerowany grafit i kamień odbijają niebo z planetą, dalekie lampy i Słońce ──
     const nv = clamp(V.z, 0, 1), F = zm(pow(nv.oneMinus(), 5)), R = zm3(vec3(V.x.negate(), V.y.negate(), V.z)), otocz = zm3(planetaWOdbiciu(P, R, float(.3)).add(vec3(.012, .017, .028))), gladkie = grafit.mul(.55).add(pasy.mul(.25)).add(.24), H = normalize(V.add(Ls)), blask = pow(max(H.z, 0), 60).mul(S).mul(max(Ls.z, 0));
@@ -115,6 +137,7 @@ export function materialPokladu({ U, M, slonce, arkusz, cien = null }) {
     const linia = (a, w) => tasma(b, float(a - w / 2), float(a + w / 2), py), pp = (l, r) => punkt(s, b.sub(l[0]), KROK / l[1], r, px, py);
     kolor.addAssign(vec3(...B.turkus).mul(linia(2362, 7).add(linia(3438, 7)).mul(1.7).add(linia(4450, 4).add(linia(4950, 4)).mul(1.35)).mul(kolej)));
     kolor.addAssign(vec3(...B.cieple).mul(linia(5204, 1.6).add(linia(5396, 1.6)).mul(max(kolej, step(.05, parking))).mul(1.1).add(pp(L.serwis, 3).mul(2.4)).add(punkt(s, b.sub(bR).sub(200), KROK / 4, 3.4, px, py).mul(wolny).mul(2.6))));
+    kolor.addAssign(vec3(...B.cieple).mul(obwodka.y.mul(1.5)).add(vec3(...B.turkus).mul(prowadzi.y.mul(1.5))));
     kolor.addAssign(vec3(...B.bursztyn).mul(pp(L.drogaA, 4).mul(pasDojazdu).add(pp(L.drogaB, 4).mul(droga)).mul(3)));
     { const r = max(pm.mul(.75), 3.4), g = wzdluzMuru.mul(wzdluzMuru).add(odLampy.mul(odLampy)).div(r.mul(r)); kolor.addAssign(vec3(...B.cieple).mul(exp(g.mul(-1.6))).mul(float(3.4 * 3.4).div(r.mul(r))).mul(prog(80, 34, pm)).mul(lampyMuru).mul(2.6)); }
     // Z daleka parkingi i doki są plamami światła: łoża i modele zniknęły, zostaje ich udział w pikselu.
@@ -137,8 +160,16 @@ export function utworzPoklad21({ orbita: o, lewa, brzeg, wierszeKadluba, slonce,
   g.setAttribute('position', poz); g.setAttribute('pk', pk); g.setIndex(indeks); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7); g.setDrawRange(0, 0);
   const material = materialPokladu({ U, M: mapaPokladu(lewa, o.liczba, o.krok, brzeg), slonce, arkusz, cien }), mesh = new THREE.Mesh(g, material); mesh.name = 'RingStocznia:21:lewa:pokład'; mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 1.2;      // po budowlach: karta odrzuca zasłonięte piksele
   const stan = { sektor: NaN, kolej: false, caly: false, wiersze: 0, trojkaty: 0 };
+  // Od czego świeci posadzka przy zjazdach: wykopy dwóch najbliższych odcinków i hala najbliższej stacji, w drodze od początku przęsła oka.
+  const znak = (s) => s - o.obwod * Math.floor(s / o.obwod + .5), stacje = lewa.odcinki.filter((q) => q.stacja && q.hala), blisko = [...lewa.odcinki];
+  function ustawSwiatla(sektor) {
+    const s0 = sektor * o.krok, odl = (q) => Math.abs(znak(q.wykop[0] - s0)), w = U.wykopy.array; blisko.sort((p, q) => odl(p) - odl(q));
+    for (let i = 0; i < OBWODEK; i++) { const q = blisko[i >> 1], r = q && lewa.otwory.find((x) => (i & 1 ? x.rodzaj === 'wykopKolejki' && x.od === q.wykopKolejki[0] : x.rodzaj === 'wykop' && x.od === q.wykop[0])); if (r) { const a = znak(r.od - s0); w[i].set(a, a + r.lico - r.od, r.b0, r.b1); } else w[i].set(9e6, 9e6 + 1, 0, 0); }
+    let naj = null; for (const q of stacje) if (!naj || Math.abs(znak(q.slot0 - s0)) < Math.abs(znak(naj.slot0 - s0))) naj = q;
+    if (naj) { const a = znak(naj.slot0 - s0); U.hala.value.set(a, a + naj.hala[0] - naj.slot0, a + naj.hala[0] + naj.hala[1] * o.krok / 2 - naj.slot0, 1); } else U.hala.value.set(9e6, 0, 0, 0);
+  }
   function ustaw(sektor, x0, y0, kolej = stan.kolej, caly = false) {
-    if (stan.sektor === sektor && stan.kolej === kolej && stan.caly === caly) return false; stan.sektor = sektor; stan.kolej = kolej; stan.caly = caly;
+    if (stan.sektor === sektor && stan.kolej === kolej && stan.caly === caly) return false; stan.sektor = sektor; stan.kolej = kolej; stan.caly = caly; ustawSwiatla(sektor);
     const K = o.krok, ile = W.wiersze(sektor, kolej, caly), otw = caly ? 0 : W.otworyPrzy(sektor, kolej), P3 = poz.array, P2 = pk.array, I = indeks.array, S = W.S, ost = KOLUMNY.length; let v = 0, ix = 0, w0 = 0;
     for (let j = 0; j < ile; j++) {
       const s = S[j], a = o.kat - (sektor * K + s) / o.r, c = Math.cos(a), d = Math.sin(a), z = W.z(sektor * K + s), kraw = W.szer(sektor * K + s), koniec = kraw + ZA_KRAWEDZIA, w1 = w0; w0 = ost - 1; while (w0 > 0 && BOKI[w0 - 1] >= koniec) w0--;      // `w0` — ile kolumn leży przed krawędzią

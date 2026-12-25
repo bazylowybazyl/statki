@@ -57,7 +57,8 @@ const KADRY_STOCZNI = {
   NOC: { obrot: -1, kat: 82, wysokosc: 2570, nad: 147 },
   STANOWISKO: { obrot: 73, kat: 84, wysokosc: 2130, nad: 150, bok: 3184, wzdluz: 0, naStanowisko: true },
   LOGGIA: { obrot: -21, kat: 81, wysokosc: 206, nad: -612, bok: 264, wzdluz: 163, naStanowisko: true },
-  PRZELADUNEK: { obrot: -59, kat: 87, wysokosc: 515, nad: -2, bok: -1360, wzdluz: -33, naStanowisko: true },
+  // z tunelem pod miastem A okręt czeka 310 m niżej (`ukladStoczni.js`), bo w dawnym miejscu wisi szyna rampy portu; oko zostaje przy suwnicy
+  PRZELADUNEK: { obrot: -59, kat: 87, wysokosc: 515, nad: -2, nadZTunelem: 308, bok: -1360, wzdluz: -33, naStanowisko: true },
   MIASTO: { obrot: -18, kat: 67, wysokosc: 10200, nad: 0 },
   AURELIA: { obrot: -56, kat: 78, wysokosc: 4750, nad: 920 }
 };
@@ -383,7 +384,7 @@ export const modulStoczni = {
       const a = (widok.wzdluz ?? 0) - (com?.[0] ?? 0), b = (widok.bok ?? 0) - (com?.[1] ?? 0);
       przes[0] = a * Math.cos(p.kurs) - b * Math.sin(p.kurs);
       przes[1] = a * Math.sin(p.kurs) + b * Math.cos(p.kurs);
-      przes[2] = widok.nad - (com?.[2] ?? 0);
+      przes[2] = (this.uklad.droga?.orbita?.tunelA ? widok.nadZTunelem ?? widok.nad : widok.nad) - (com?.[2] ?? 0);
     }
     this.lotBrama = wybrane==='BRAMA' || wybrane==='SLUZA' || wybrane==='WLOTNOC'
       ? { p, widok, gotowe:false, kurs:p.kurs, start:k.az, az:k.az, kat:k.kat, nad:widok.nad, zoom:k.zoom }

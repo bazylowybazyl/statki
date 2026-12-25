@@ -17,7 +17,7 @@ import { wPrzerwie21 } from '../../tor21/przerwa21.js';
 import { PYT, odPudla, odczytajCegly, pytajCegly } from './cegly21.js';
 
 /** Co stoi w miejscu styku (Q[7], `out.rodzaj`): od tego zależą dźwięk i ślad. */
-export const RODZAJ_MIASTA21 = Object.freeze({ grunt: 20, dom: 21, wieza: 22, dach: 23, pasaz: 24, oranzeria: 25, tor: 26, czolo: 27, dworzec: 28, rozrywka: 29, woda: 30 });
+export const RODZAJ_MIASTA21 = Object.freeze({ grunt: 20, dom: 21, wieza: 22, dach: 23, pasaz: 24, oranzeria: 25, tor: 26, czolo: 27, dworzec: 28, rozrywka: 29, woda: 30, lewa: 31 });
 const R = RODZAJ_MIASTA21;
 /** Dalej niż tyle metrów pole nie odpowiada. */
 export const PEWNE_MIASTA = 400;

@@ -102,7 +102,7 @@ const S = {
   },
   async napedy() {
     await start({ luk: LUK, z: -900, kurs: 90 }); await js('await h.naped.hiper(); return 1'); await lec(1.5); await zrzut('hiper-w-burte'); await lec(5); let s = await koniec('hipercruise w burtę', 'nic'); if (Math.abs(s.gdzie.bok) > 600) zle(`hipercruise w burtę: ruszył, bok ${s.gdzie.bok.toFixed(0)}`);
-    await start({ luk: LUK, bok: 60000, kurs: -90 }); await js('await h.naped.hiper(); return 1'); await lec(45); await zrzut('hiper-przed-ringiem'); s = await koniec('hipercruise ku ringowi', 'nic'); if (s.gdzie.bok < 8000 || s.gdzie.bok > 25000 || s.v > 15) zle(`hipercruise ku ringowi: bok ${s.gdzie.bok.toFixed(0)}, prędkość ${s.v.toFixed(0)}`);
+    await start({ luk: LUK, bok: 60000, kurs: -90 }); await js('await h.naped.hiper(); return 1'); await lec(45); await zrzut('hiper-przed-ringiem'); s = await koniec('hipercruise ku ringowi', 'nic'); /* nad wolnym pokładem między dokami droga jest otwarta, więc okręt staje dopiero nad kanałem, przed ścianą miasta */ if (s.gdzie.bok < -1250 || s.gdzie.bok > 25000 || s.v > 15) zle(`hipercruise ku ringowi: bok ${s.gdzie.bok.toFixed(0)}, prędkość ${s.v.toFixed(0)}`);
     await start({ luk: LUK, bok: 800, z: -1200 }); const cel = await js("const c = h.naped.cele(), q = c.find((v) => /mars/i.test(v.id)) ?? c[c.length - 1]; await h.naped.lec(q.id); return q.id"); await lec(5); await zrzut('travel-odsuwa'); await lec(20); s = await koniec('TRAVEL TO spod burty: ' + cel, null); if (ile(s)) zle(`TRAVEL TO spod burty: uderzenia w ścianę ${JSON.stringify(s.uderzen)}`); await js('await h.naped.przerwij(); return 1');
   },
   async widoki() {

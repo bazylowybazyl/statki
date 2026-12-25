@@ -109,6 +109,8 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
       for (let k = Math.floor(q.od / K); k * K < q.do; k++) { const w = L.przeslo(k, {}); assert.ok(w.kolej || w.co === C.zajezdnia, `${q.rodzaj} w przęśle ${k}`); }
     }
     for (let i = 0; i < L.otwory.length; i++) for (let j = 0; j < i; j++) { const a = L.otwory[i], b = L.otwory[j]; assert.ok(a.od >= b.do || b.od >= a.do || a.b0 >= b.b1 || b.b0 >= a.b1, `${a.rodzaj} ${a.od} i ${b.rodzaj} ${b.od}`); }
+    // otwór wykopu sięga pod łuk portalu, żeby w jego świetle nie wisiała płyta pokładu, ale Słońce liczy się tylko do lica
+    for (const q of L.odcinki) { const w = L.otwory.find((x) => x.rodzaj === 'wykop' && x.od === q.wykop[0]); assert.ok(w.lico === q.wykop[1] && w.do > w.lico + 190 && w.do < q.portal[1] - 10, q.id); } for (const q of L.otwory) if (q.rodzaj !== 'wykop') assert.equal(q.lico, q.do);
     const ile = {}; for (const q of L.otwory) ile[q.rodzaj] = (ile[q.rodzaj] ?? 0) + 1; assert.deepEqual(ile, { winda: 9, windaStatkow: 8, wykop: 6, wykopKolejki: 6 });
     // platformy Aquili (−985…+905) i Atlasa (−945…+905) mają 25 m zapasu w windzie, a na pierwszym i ostatnim miejscu stoją całe na odcinku
     for (const q of L.odcinki) { for (const s of q.windy) { const w = L.otwory.find((x) => x.rodzaj === 'winda' && x.od < s && x.do > s); assert.ok(s - 985 >= w.od + 24.9 && s + 905 <= w.do - 24.9); } assert.ok(q.slot0 - 985 >= q.od && q.slot1 + 905 <= q.wykop[0]); }
@@ -165,6 +167,7 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
       let s = q.portal[1]; for (const w of R) { blisko(w.s - w.dl / 2, s, .01, `${q.id}: przerwa w rurze`); s = w.s + w.dl / 2; blisko(w.dl / 946, 1, .001); blisko(w.bok, bokZjazdu(q, w.s), 1e-9); }
       assert.ok(s >= k0 - .01 && s - k0 < 430, `${q.id}: rura kończy się ${s - k0} m za czołem komory`);
       for (let i = 1; i < R.length; i++) assert.notEqual(R[i].id, R[i - 1].id, 'dwa takie same kawałki rury obok siebie');
+      if (R.length > 6) for (const id of new Set(R.map((w) => w.id))) { const l = R.filter((w) => w.id === id); if (l.length > 3) assert.ok(new Set(l.map((w) => w.odmiana)).size === 3 && l.every((w, i) => !i || w.odmiana !== l[i - 1].odmiana), `${q.id}, ${id}: ${l.map((w) => w.odmiana)}`); }
       const kom = M.filter((w) => /^komora-(niska|wysoka)/.test(w.id) && w.k >= q.komora[0] && w.k <= q.komora[1]); assert.equal(kom.length, q.komora[1] - q.komora[0] + 1);
       kom.forEach((w, i) => { assert.equal(w.id.startsWith('komora-niska'), q.id === 'PORT'); if (w.id.endsWith('b')) assert.ok(q.id === 'PORT' || co(L, w.k) === C.dok, `szyb bez doku w przęśle ${w.k}`); if (i) assert.ok(kom[i - 1].id !== w.id || kom[i - 1].zwrot !== w.zwrot); });
       assert.ok(M.some((w) => /^komora-czolo/.test(w.id) && Math.abs(w.s - k0) < .01) && M.some((w) => w.id === 'komora-wylot' && Math.abs(w.s - (q.komora[1] + 1) * K) < .01));

@@ -15,6 +15,7 @@
 //   podpory   { <część>: { wysokosc, trzon, spod (spód szyny pod jej osią), walek (promień łożyska), pierwsza, co, najnizsza } } — pylony pod szynami schodzącymi przez komorę;
 //             wysokość pylonu = z osi szyny − (spod + walek) / cos(pochylenia) + walek + 4 − posadzka (−4290), liczy ją `podpory` w tor21-lewa-podglad.mjs
 //   ruch      { <winda>: { pomost (z na dole), klapy [[przesunięcie zamkniętego skrzydła, 1 — obrót o 180°, droga w bok, o ile niżej w kieszeni]], czasKlap, czasPomostu } }
+//             `klapa-kolejki` (klapa w dnie kanału, przęsło 153): z — wierzch zamkniętego skrzydła; każdy wiersz `klapy` stoi po obu stronach otworu, droga liczy się od jego środka
 //   miary     profile zjazdów, z których zgięto wykopy i portale: test porównuje je z `lewa21.js`;  drzewa — plik miejsc drzew tych części }
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +31,7 @@ const SWIECI = .55, moc = (k) => (k < .77 ? .64 : k < .98 ? 1.89 : 2.94), lum = 
 /** Trójkąty poziomów 1 i 2 (umowa, 12.1). Szyny, rury i pomosty wind mają je z dokładnych przekrojów (Blender). */
 export const BUDZETY_LEWEJ = {
   'wykop-stromy': [3800, 400], 'wykop-dlugi': [4400, 400], 'wykop-kolejki': [2400, 250], portal: [4600, 500], 'winda-gracza': [1800, 150], 'winda-statkow': [700, 56], klapa: [100, 12],
-  tunel: [3300, 200], komora: [4200, 250], czolo: [3200, 200], podpora: [340, 90], 'iglica-ramie': [260, 70], 'tunel-tn-pomost': [1100, 120], 'szyb-boczny': [900, 80], 'wrota-kolejki': [500, 60], 'tunel-tn-zamkniecie': [420, 60]
+  tunel: [3300, 200], komora: [4200, 250], czolo: [3200, 200], podpora: [340, 90], 'iglica-ramie': [260, 70], 'tunel-tn-pomost': [1100, 120], 'szyb-boczny': [900, 80], 'wrota-kolejki': [500, 60], 'tunel-tn-zamkniecie': [1700, 150], 'klapa-kolejki': [260, 24]
 };
 Object.assign(BUDZETY, { 'platforma-aquila': BUDZETY['platforma-aquila-pod-prad'], 'platforma-pancernik': BUDZETY['platforma-pancernik-pod-prad'] });
 const budzet = (id, rodzaj) => BUDZETY_LEWEJ[id] ?? (id.endsWith('-klapa') && rodzaj === 'winda' ? BUDZETY_LEWEJ.klapa : /czolo|wylot/.test(id) ? BUDZETY_LEWEJ.czolo : /^szyb-boczny/.test(id) ? BUDZETY_LEWEJ['szyb-boczny'] : BUDZETY_LEWEJ[rodzaj]);
@@ -122,7 +123,7 @@ const OBOK = {
   'komora-wysoka-a': [['komora-wysoka-b', 1892, 0, 0], ['komora-wysoka-b', -1892, 0, 0]], 'komora-wysoka-b': [['komora-wysoka-a', 1892, 0, 0, true], ['komora-wysoka-a', -1892, 0, 0, true]],
   'komora-czolo-niskie': [['komora-niska-a', 946, 0, 0]], 'komora-czolo-wysokie': [['komora-wysoka-a', 946, 0, 0]], 'komora-wylot-niska': [['komora-niska-b', -946, 0, 0]], 'komora-wylot-wysoka': [['komora-wysoka-b', -946, 0, 0]],
   'wrota-kolejki': [['komora-wysoka-a', -300, -4700, 3600]], 'podpora-szyny': [['komora-wysoka-a', 473, -2300, 4290]], 'podpora-kolejki': [['komora-wysoka-a', 473, -4700, 4290]],
-  'szyb-boczny': [['tunel-tn-serwis', 0, 0, 0]], 'szyb-boczny-koniec': [['tunel-tn-serwis', -946, 0, 0], ['tunel-tn-serwis', 946, 0, 0]], 'tunel-tn-zamkniecie': [['tunel-tn-serwis', 946, 0, 0]], 'tunel-tn-pomost': [['tunel-tn-serwis', 0, 0, 0], ['tunel-tn-serwis', 1892, 0, 0], ['tunel-tn-serwis', -1892, 0, 0]]
+  'szyb-boczny': [['tunel-tn-serwis', 0, 0, 0]], 'szyb-boczny-koniec': [['tunel-tn-serwis', -946, 0, 0], ['tunel-tn-serwis', 946, 0, 0]], 'tunel-tn-zamkniecie': [['komora-niska-b', 946, 0, 3600]], 'tunel-tn-pomost': [['tunel-tn-serwis', 0, 0, 0], ['tunel-tn-serwis', 1892, 0, 0], ['tunel-tn-serwis', -1892, 0, 0]]
 };
 function zSasiadami(id, w) {
   const L = (OBOK[id] ?? []).map(([kto, x, y, z, lustro]) => { const q = wybierz(czytajSurowe(kto, SUROWE_LEWEJ).warstwy.bryla, (a) => !kodSzkla(a)), o = { n: q.n, p: new Float32Array(q.n * 3), nor: new Float32Array(q.n * 3), kol: new Float32Array(q.n * 4) }; for (let i = 0; i < q.n; i++) { const j = lustro ? i - i % 3 + 2 - i % 3 : i, m = lustro ? -1 : 1; o.p.set([q.p[j * 3] * m + x, q.p[j * 3 + 1] + y, q.p[j * 3 + 2] + z], i * 3); o.nor.set([q.nor[j * 3] * m, q.nor[j * 3 + 1], q.nor[j * 3 + 2]], i * 3); o.kol.set(q.kol.subarray(j * 4, j * 4 + 4), i * 4); } return o; });
@@ -157,13 +158,32 @@ export function budujLewa(id) {
   return { wpis, siatki, opisy };
 }
 
-/** Tunele Akweduktu bez okien mieszkań: te same bryły, a ściany z kodem 0,35 dostają techniczne żaluzje (kod 0,41). Z gotowych plików, więc zawsze zgodne z dzisiejszymi. */
+/**
+ * Tunele Akweduktu bez okien mieszkań: te same bryły, a ściany z kodem 0,35 dostają techniczne żaluzje (kod 0,41). Z gotowych plików, więc zawsze zgodne z dzisiejszymi.
+ * Dochodzi do nich posadzka za ścianą nawy, widoczna przez okna rury gracza (`TARAS`: surowe `dodatek-…` z Blendera; same nie trafiają do zestawu).
+ */
 const BEZ_OKIEN = { 'tunel-tn-nawa': 'tunel-akwedukt-nawa', 'tunel-tn-przy-rampie': 'tunel-akwedukt-przy-rampie', 'tunel-tn-boczne': 'tunel-akwedukt-boczne' }, ZALUZJA = [.20, .215, .225, .41];
+const TARAS = { 'tunel-tn-nawa': 'dodatek-taras-waski', 'tunel-tn-przy-rampie': 'dodatek-taras-szeroki', 'tunel-tn-boczne': 'dodatek-taras-boczny' }, DODATEK = (id) => id.startsWith('dodatek');
+/**
+ * Bez drobiazgów w galeriach bocznych nawy, które ogląda się z ponad kilometra: `male` — do ilu metrów ma cała rzecz, `cienkie` — do ilu metrów ma jej grubość.
+ * `tunel-tn-boczne` widać tylko przez okna rury, więc znikają tam też słupki i listwy cieńsze niż 5 m (2–3 px).
+ */
+function bezDrobnych(w, male, cienkie) {
+  const K = new Map(), r = [], nr = new Int32Array(w.n), f = (a) => { while (r[a] !== a) a = r[a] = r[r[a]]; return a; };
+  for (let i = 0; i < w.n; i++) { const k = `${w.p[i * 3]},${w.p[i * 3 + 1]},${w.p[i * 3 + 2]}`; let q = K.get(k); if (q === undefined) { K.set(k, q = r.length); r.push(q); } nr[i] = q; }
+  for (let i = 0; i < w.n; i += 3) { r[f(nr[i])] = f(nr[i + 1]); r[f(nr[i + 1])] = f(nr[i + 2]); }
+  const P = new Map(); for (let i = 0; i < w.n; i++) { const a = f(nr[i]); let q = P.get(a); if (!q) P.set(a, q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); for (let k = 0; k < 3; k++) { q[k] = Math.min(q[k], w.p[i * 3 + k]); q[k + 3] = Math.max(q[k + 3], w.p[i * 3 + k]); } }
+  const zle = new Set([...P].filter(([, q]) => Math.abs(q[1] + q[4]) > 2520 && [0, 1, 2].map((k) => q[k + 3] - q[k]).sort((a, b) => a - b).some((v, k) => k === 1 && v < cienkie || k === 2 && v < male)).map(([a]) => a)), ile = Array.from({ length: w.n / 3 }, (_, t) => t).filter((t) => !zle.has(f(nr[t * 3]))), o = { n: ile.length * 3, uv: null };
+  for (const [k, d] of [['p', 9], ['nor', 9], ['kol', 12]]) { o[k] = new Float32Array(ile.length * d); ile.forEach((t, i) => o[k].set(w[k].subarray(t * d, t * d + d), i * d)); } return o;
+}
+const polacz = (a, b) => { const o = { n: a.n + b.n, uv: null }; for (const [k, d] of [['p', 3], ['nor', 3], ['kol', 4]]) { o[k] = new Float32Array(o.n * d); o[k].set(a[k]); o[k].set(b[k], a.n * d); } return o; };
 export async function bezOkien(id, wzor) {
-  const { wczytajCzesc } = await import('./tor21-podglad.mjs'), S = await wczytajCzesc(ZESTAW, BEZ_OKIEN[id]), siatki = {}, plik = `${id}.glb`, wpis = JSON.parse(JSON.stringify(wzor)), nowy = new Map();
+  const { wczytajCzesc } = await import('./tor21-podglad.mjs'), S = await wczytajCzesc(ZESTAW, BEZ_OKIEN[id]), siatki = {}, plik = `${id}.glb`, wpis = JSON.parse(JSON.stringify(wzor)), nowy = new Map(), taras = czytajSurowe(TARAS[id], SUROWE_LEWEJ).warstwy;
   for (const [nazwa, g] of Object.entries(S)) {
     if (!nazwa.startsWith('poziom')) { siatki[nazwa] = uporzadkuj({ ...g, idx: g.idx.slice() }); continue; }
-    const w = rozpisz(g); for (let t = 0; t < w.n / 3; t++) if (Math.abs(w.kol[t * 12 + 3] - .35) < .02 && Math.abs(w.nor[t * 9 + 2]) < .6) for (let v = 0; v < 3; v++) w.kol.set(ZALUZJA, t * 12 + v * 4);
+    let w = rozpisz(g); for (let t = 0; t < w.n / 3; t++) if (Math.abs(w.kol[t * 12 + 3] - .35) < .02 && Math.abs(w.nor[t * 9 + 2]) < .6) for (let v = 0; v < 3; v++) w.kol.set(ZALUZJA, t * 12 + v * 4);
+    if (nazwa === 'poziom0') w = bezDrobnych(w, 6, id === 'tunel-tn-boczne' ? 5 : 0);
+    if (nazwa !== 'poziom2') w = polacz(w, nazwa === 'poziom0' ? taras.bryla : taras.poziom1);
     siatki[nazwa] = uporzadkuj(spawaj(w)); nowy.set(nazwa, siatki[nazwa]);
   }
   for (const l of [wpis.poziomy, wpis.szklo, wpis.ekrany, [wpis.fala, wpis.para]]) for (const p of l ?? []) if (p) { p.plik = plik; const g = nowy.get(p.siatka); if (g) { p.trojkaty = g.idx.length / 3; p.prostokat = pudlo(g).map((v) => Math.round(v * 100) / 100); } }
@@ -176,8 +196,8 @@ function zrob({ id, wzor }, q) {
 }
 
 async function main() {
-  const par = process.argv.slice(2), chce = par.filter((a) => !a.startsWith('--')), sam = par.includes('--opis'), cel = path.join(ZESTAW, 'tor21.json'), surowe = JSON.parse(fs.readFileSync(path.join(SUROWE_LEWEJ, 'opis.json'), 'utf8')), T = JSON.parse(fs.readFileSync(cel, 'utf8')), stare = T.lewa?.czesci ?? {};
-  const ids = [...fs.readdirSync(SUROWE_LEWEJ).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)), ...(fs.existsSync(path.join(SUROWE_LEWEJ, 'brama/brama-srodek.bin')) ? ['brama-srodek-otwarta'] : []), ...Object.keys(BEZ_OKIEN)].sort(), kolejka = [], gotowe_ = {};
+  const par = process.argv.slice(2), chce = par.filter((a) => !a.startsWith('--')).flatMap((a) => (DODATEK(a) ? Object.keys(TARAS).filter((id) => TARAS[id].startsWith(a)) : [a])), sam = par.includes('--opis'), cel = path.join(ZESTAW, 'tor21.json'), surowe = JSON.parse(fs.readFileSync(path.join(SUROWE_LEWEJ, 'opis.json'), 'utf8')), T = JSON.parse(fs.readFileSync(cel, 'utf8')), stare = T.lewa?.czesci ?? {};
+  const ids = [...fs.readdirSync(SUROWE_LEWEJ).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)).filter((id) => !DODATEK(id)), ...(fs.existsSync(path.join(SUROWE_LEWEJ, 'brama/brama-srodek.bin')) ? ['brama-srodek-otwarta'] : []), ...Object.keys(BEZ_OKIEN)].sort(), kolejka = [], gotowe_ = {};
   for (const id of ids) if (!sam && (!chce.length || chce.some((q) => id.startsWith(q)))) kolejka.push({ id, wzor: T.czesci[BEZ_OKIEN[id]] }); else if (stare[id]) gotowe_[id] = stare[id];
   let bledy = 0; await Promise.all(Array.from({ length: Math.min(6, kolejka.length) }, () => new Promise((ok) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { tor21lewa: true } }), dalej = () => (kolejka.length ? w.postMessage(kolejka.shift()) : w.terminate().then(ok));

@@ -116,7 +116,7 @@ export const modulNapedu = {
    * TRAVEL TO (najbliższe gęste pole pasa od okrętu).
    */
   celeSwiata() {
-    if (!this._celeSw) this._celeSw = this.cele.map((c) => ({ id: c.id, nazwa: c.nazwa, rodzaj: c.rodzaj, x: 0, y: 0, z: 0, R: 0, odleglosc: NaN }));
+    if (!this._celeSw) this._celeSw = this.cele.map((c) => ({ id: c.id, nazwa: c.nazwa, rodzaj: c.rodzaj, ring: c.ring === true, x: 0, y: 0, z: 0, R: 0, odleglosc: NaN }));
     const p = this._poz();
     for (let i = 0; i < this.cele.length; i++) {
       const c = this.cele[i], o = this._celeSw[i];
