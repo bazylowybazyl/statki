@@ -202,11 +202,11 @@ export function regulyZiemi(T, D) {
     dno.mulAssign(glina.mul(-0.1).add(plyta2.sub(0.5).mul(0.3)).add(1));
     dno.assign(mix(dno, P3('osad').mul(wydma.sub(0.35).mul(0.55).add(0.86)), piaski.mul(0.6)));
     // Stożki i wstęgi osadów: rzeki, które spłynęły na dno, zostawiły jasny muł, a w nim koryto.
-    const stozekOsadu = odw(smoothstep(0.86, 1, S.bok.div(n60.mul(16000).add(n22.mul(9000)).add(drobne.x.mul(2600)).add(9500).max(900).min(S.zasieg)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
+    const stozekOsadu = odw(smoothstep(0.62, 1, S.bok.div(n60.mul(3800).add(n22.mul(2900)).add(drobne.x.mul(1500)).add(drobne.y.mul(500)).add(1500).max(400).min(S.zasieg)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
     dno.assign(mix(dno, P3('lawica'), max(stozekOsadu.mul(0.34), rownina.mul(0.5))));
     dno.assign(mix(dno, P3('osad').mul(1.06), koryto.mul(0.85)));
     // Tak samo na dnie: jasne ścieki i grzbiety wydm węższe od piksela zostawiają swoją średnią.
-    dno.mulAssign(smoothstep(1800, 6000, piksel).mul(0.07).add(1));
+    dno.mulAssign(smoothstep(1800, 6000, piksel).mul(0.02).add(1));
     // Dawna linia brzegowa: jasny pas plaży.
     dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(eBrzegu.add(26)))).mul(0.5)));
     // Krzywa wysokości wybrzusza się nad stromym klifem. Okolica 10 km odróżnia taki brzeg płycizny od prawdziwego lądu.
