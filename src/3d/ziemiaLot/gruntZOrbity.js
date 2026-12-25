@@ -211,10 +211,10 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
    * miasta pod kamerą (`gruntMiasta`), dalej wystarcza prosta siatka. Każdy składnik jest podzielony przez swój udział powierzchni.
    */
   // Światła z reguł mają własne arterie i kwartały, więc siatka ulic dochodzi dopiero tam, gdzie te robią się za grube.
-  function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null) {
+  function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null, wys = null) {
     const wynik = rgb.toVar(), bliskie = (zestaw ? odw(smoothstep(16, 60, piksel)) : smoothstep(420, 130, piksel)).toVar();
-    // Z bliska światła przygasają jak w oku przyzwyczajonym do jasnego miasta. Z reguł od 500 m na piksel, żeby przed planem ulic nie było skoku.
-    const scisk = zestaw ? odw(smoothstep(50, 500, piksel)).toVar() : bliskie;
+    // Z bliska światła przygasają jak w oku przyzwyczajonym do jasnego miasta. Z reguł dopiero poniżej przejścia kuli w teren (145 km), bo kula tego nie robi.
+    const scisk = zestaw ? odw(smoothstep(24000, 140000, wys)).toVar() : bliskie;
     If(scisk.greaterThan(0), () => {
       // Siatka na ścianie sześcianu najbliższej poziomu, lekko powyginana, żeby nie wyglądała jak linijka.
       const os = abs(P), rzut = os.y.greaterThan(max(os.x, os.z)).select(P.xz, os.x.greaterThan(os.z).select(P.yz, P.xy));
@@ -371,7 +371,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
     If(mu.lessThan(0.06), () => {
       const n = (orbita.noc ?? nocIPyl.rgb).toVar(), jas = dot(n, vec3(0.299, 0.587, 0.114)).toVar();
       const miasta = n.mul(0.55).mul(smoothstep(0.006, 0.025, jas)).add(n.mul(jas.mul(jas)).mul(5)).mul(odw(smoothstep(-0.10, 0.06, mu)));
-      wynik.addAssign(swiatlaMiast(miasta, orbita.dir.mul(R), orbita.piksel, orbita.srednie, orbita.male, miasto?.ulice).mul(zostaje));
+      wynik.addAssign(swiatlaMiast(miasta, orbita.dir.mul(R), orbita.piksel, orbita.srednie, orbita.male, miasto?.ulice, u.wys).mul(zostaje));
     });
     if (chmury) If(u.obloki.greaterThan(0).and(u.wys.greaterThan(1500)), () => {
       // Burze pyłowe z mapy chmur. Białe ławice rysuje silnik (`mapaPogody`), brązowy pył zostaje zawiesiną nad gruntem.
