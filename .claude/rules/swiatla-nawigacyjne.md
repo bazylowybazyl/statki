@@ -61,8 +61,10 @@ Lekka strona do strojenia świateł: Core3D, okręty, wieże i kamera nowej gry,
 
 - SCENY i ujęcia są danymi w `dema/swiatla-okretow/sceny.js` (układ fizyki wokół miejsca przy Ziemi, kąty w stopniach). Nowa scena = wpis tam; test sprawdza, czy pokazuje to, co obiecuje (oko w snopie, okręt na drodze światła, cień planety).
 - MODUŁY ŚWIATEŁ przełącza `dema/swiatla-okretow/swiatla.js`: „nowe” to klasa `SwiatlaOkretow` z `src/3d/swiatlaOkretow/index.js` (strona znajduje plik sama), „stare” to zamrożona kopia w `dema/swiatla-okretow/stare/`. Kopia znika razem z wyborem „stare” po decyzji użytkownika.
-- ZEGAR strony jest jeden i cofa się do zera przy zmianie sceny. Moduł świateł bierze czas z `Core3D.frameNowMs()` i `ctx.dt`, ujemna różnica to dt = 0.
-- SPRAWDZANIE: `node --test tests/swiatlaOkretowDemo.test.mjs`; cała strona w Node na atrapie karty, bez kolejki Chrome: `node scripts/webgpu/swiatla-okretow-sucho.mjs [--sceny …] [--tryby …]`; zrzuty 2560 × 1440 wszystkich scen, czas karty ze światłami i bez na zmianę, potoki w klatce: `node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny …] [--koszt …|0]` (hak strony `__swiatla`).
+- ZEGAR strony jest jeden i cofa się do zera przy zmianie sceny. Moduł świateł bierze czas z `Core3D.frameNowMs()` i `ctx.dt`, ujemna różnica to dt = 0. Przełącznik nowe / stare / bez działa od razu, także przy stojącym zegarze: rozpalanie dotyczy zasilania okrętu i zmiany sceny, nie `wej.wl`.
+- KLATKI: 60 na sekundę (`dema/swiatla-okretow/takt.js`), także w narzędziu; `__swiatla.limit = 0` zdejmuje limit tylko na czas pomiaru karty.
+- OKOLICA jest pusta: Ziemia bez elektrowni w gryzie i jej szyny dookoła kuli, bez Księżyca, a doba Ziemi zaczyna się w każdej scenie od `DOBA_ZIEMI`. Dzięki temu nic obcego nie wchodzi w snop, a zrzuty tej samej sceny mają to samo tło.
+- SPRAWDZANIE: `node --test tests/swiatlaOkretowDemo.test.mjs`; cała strona w Node na atrapie karty, bez kolejki Chrome: `node scripts/webgpu/swiatla-okretow-sucho.mjs [--sceny …] [--tryby …]`; zrzuty 2560 × 1440 wszystkich scen, czas karty ze światłami i bez na zmianę, potoki w klatce (liczby z obrazów powstają już po zamknięciu Chrome): `node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny …] [--koszt …|0]` (hak strony `__swiatla`).
 
 ## Reflektory otoczenia
 

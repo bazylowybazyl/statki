@@ -33,14 +33,15 @@ export const FLOTA = Object.freeze([
   { id: 'wrak', model: 'hasta', wrak: true }
 ].map(Object.freeze));
 
-/** Dziób gracza (Aquila, rama P0) [j.]: na nim stoją reflektory. */
+/** Dziób gracza (Aquila, rama P0) [j.] i odsunięcie jego dwóch reflektorów od osi: wychodzą z końców skrajnych piór. */
 export const DZIOB_GRACZA = 1046;
+export const BOK_REFLEKTORA = 167;
 
 /**
  * Wrak rozbija się RAZ przy starcie i zostaje na swoim miejscu (jego płyty lecą w świecie, nie przy kadłubie), dlatego scena
  * z zasłoną stoi przy nim, z dala od rzędu startowego okrętów.
  */
-export const MIEJSCE_WRAKU = Object.freeze({ x: 3350, y: -9190, z: 60, kurs: 118, pochyl: -14, przechyl: 32 });
+export const MIEJSCE_WRAKU = Object.freeze({ x: 3350, y: -8680, z: 50, kurs: 118, pochyl: -14, przechyl: 32 });
 const W0 = [0, -9000, 0];
 
 const p = (x, y, z, kurs = 0, pochyl = 0, przechyl = 0) => ({ x, y, z, kurs, pochyl, przechyl });
@@ -80,6 +81,14 @@ export const MIEJSCA = Object.freeze({
 /** Ośrodek bez niczego: światło nie ma w czym świecić. */
 const PUSTKA = Object.freeze({ tlo: 0, powietrze: null, kule: Object.freeze([]) });
 
+/**
+ * Doba Ziemi [rad] na początku każdej sceny: zrzuty mają to samo tło, a wielki gryz jest po drugiej stronie kuli niż wszystkie miejsca
+ * (test liczy to dla najdłuższej sceny).
+ */
+export const DOBA_ZIEMI = 35 * DEG;
+/** Punkt na posadzce ringu, w który świeci reflektor za myszą w ujęciu „posadzka”. Wierzch posadzki ma z = −440. */
+const NA_POSADZCE = Object.freeze([2450, -160, -440]);
+
 /** Nawigacyjne lampy gracza (id 1) są w środku błysku w tej chwili i co 1,6 s (`shipNavLights.js`, wzór „double”). */
 export const CHWILA_BLYSKU = 0.6512;
 /** Chwila zrzutu [s]: światła zdążyły się rozpalić, a lampy nawigacyjne błyskają. */
@@ -104,14 +113,15 @@ export const SCENY = Object.freeze({
   PRZECHYL: {
     nazwa: 'Pochylony i przechylony', opis: 'Dziób 25° w górę, przechył 40°, okręt wyżej niż reszta. Światło ma iść za dziobem.', miejsce: 'cien',
     osrodek: Object.freeze({ tlo: 0.06, powietrze: null, kule: Object.freeze([]) }),
-    okrety: { gracz: p(0, 0, 900, 30, 25, 40), m07: p(1960, 1130, 1955, 118, 8, -20), custos: p(900, -900, 0, 40) },
+    okrety: { gracz: p(0, 0, 900, 30, 25, 40), pancernik: p(1960, 1130, 1955, 118, 8, -20), custos: p(900, -900, 0, 40) },
     ujecia: [{ id: 'gra', kadr: 5200, srodek: [900, 520, 1150] }, { id: 'bok', kadr: 4200, az: 28, kat: 84, cel: [950, 540, 1250] }]
   },
   ZASLONA: {
-    nazwa: 'Okręt w snopie', opis: 'Niszczyciel przelatuje przez światło gracza, dalej wrak z lecącymi płytami. Za nimi ma być cień.', miejsce: 'cien',
+    nazwa: 'Okręt w snopie', opis: 'Pancernik wchodzi w światło gracza, obok niego wrak z lecącymi płytami. Za nimi ma być cień.', miejsce: 'cien',
     osrodek: Object.freeze({ tlo: 0.05, powietrze: null, kule: Object.freeze([[W0[0] + 2700, W0[1], W0[2] + 20, 1700, 0.5]]) }),
-    okrety: { gracz: pw(0, 0, 0, 0), m07: pw(2150, 60, 10, 78, 0, 12), wrak: null },
-    ruch: (t, P) => { P.m07.y = W0[1] + 60 + 330 * Math.sin((t - CHWILA_ZRZUTU) * 0.22); },
+    // w chwili zrzutu pancernik zasłania cały prawy reflektor i połowę lewego: obok siebie widać światło i cień, wrak stoi w świetle
+    okrety: { gracz: pw(0, 0, 0, 0), pancernik: pw(2500, -260, 0, 78, 0, 12), wrak: null },
+    ruch: (t, P) => { P.pancernik.y = W0[1] - 260 + 330 * Math.sin((t - CHWILA_ZRZUTU) * 0.22); },
     ujecia: [
       { id: 'gra', kadr: 4200, srodek: vw(1900, 0, 0) },
       { id: 'bok', kadr: 2600, az: 12, kat: 74, cel: vw(2300, 0, 0) },
@@ -119,12 +129,12 @@ export const SCENY = Object.freeze({
     ]
   },
   'W-SNOPIE': {
-    nazwa: 'Kamera w snopie', opis: 'Oko w środku światła: do przodu, w bok i pod światło.', miejsce: 'cien',
+    nazwa: 'Kamera w snopie', opis: 'Oko w środku światła: do przodu, w bok na drugi snop z małym okrętem i pod światło.', miejsce: 'cien',
     osrodek: Object.freeze({ tlo: 0.14, powietrze: null, kule: Object.freeze([]) }),
-    okrety: { gracz: p(0, 0, 0, 0), mars: p(4300, 260, 0, 208) },
+    okrety: { gracz: p(0, 0, 0, 0), mars: p(4300, 260, 0, 208), custos: p(2800, -190, 10, 75, 0, 8) },
     ujecia: [
-      { id: 'przod', oko: [DZIOB_GRACZA + 900, 0, 30], cel: [4300, 260, 0] },
-      { id: 'bok', oko: [DZIOB_GRACZA + 1500, 0, 0], cel: [DZIOB_GRACZA + 1700, 2200, -260] },
+      { id: 'przod', oko: [DZIOB_GRACZA + 900, BOK_REFLEKTORA, 30], cel: [4300, 160, 0] },
+      { id: 'bok', oko: [DZIOB_GRACZA + 1500, BOK_REFLEKTORA + 40, 40], cel: [2950, -500, -20] },
       { id: 'wstecz', oko: [DZIOB_GRACZA + 1900, 40, 60], cel: [DZIOB_GRACZA - 300, 0, 0] }
     ]
   },
@@ -138,13 +148,13 @@ export const SCENY = Object.freeze({
     ]
   },
   RING: {
-    nazwa: 'Ściana i posadzka', opis: 'Światło na stali ringu, przed ścianą mały okręt rzuca cień. Na ścianie nieruchome oprawy.', miejsce: 'cien', ring: true,
+    nazwa: 'Ściana i posadzka', opis: 'Światło na stali ringu, przed ścianą mały okręt rzuca cień. Na ścianie nieruchome oprawy, reflektor za myszą świeci na ścianę i na posadzkę.', miejsce: 'cien', ring: true,
     osrodek: Object.freeze({ tlo: 0.22, powietrze: null, kule: Object.freeze([]) }),
     okrety: { gracz: p(0, 0, 0, 0), custos: p(2250, 175, 20, 96, 0, 10) },
     ujecia: [
       { id: 'gra', kadr: 4600, srodek: [2100, 0, 0] },
       { id: 'sciana', oko: [1500, -1300, 420], cel: [3500, 120, -40] },
-      { id: 'posadzka', oko: [900, 760, -120], cel: [3100, -160, -330] },
+      { id: 'posadzka', oko: [3250, 560, 40], cel: [2330, -180, -400], szukacz: NA_POSADZCE },
       { id: 'szukacz', kadr: 4600, srodek: [2100, 0, 0], szukacz: [3590, 1050, 160] }
     ]
   },
@@ -168,9 +178,10 @@ export const SCENY = Object.freeze({
   },
   ATMOSFERA: {
     nazwa: 'W powietrzu', opis: 'Nisko nad nocną stroną Ziemi: gęste powietrze i chmura na drodze światła.', miejsce: 'powietrze',
-    osrodek: Object.freeze({ tlo: 0, powietrze: Object.freeze({ R: ZIEMIA_R, h: 900, gestosc: 1 }), kule: Object.freeze([[2700, 900, -60, 900, 0.8]]) }),
-    okrety: { gracz: p(0, 0, 0, 18), hasta: p(2900, 640, 40, 140, 0, 8) },
-    ujecia: [{ id: 'gra', kadr: 4800, srodek: [1300, 400, 0] }, { id: 'nisko', kadr: 2900, az: -52, kat: 76, cel: [1300, 380, 0] }]
+    // dziób lekko ku Ziemi: światło schodzi w coraz gęstsze powietrze, a chmura stoi za małym okrętem
+    osrodek: Object.freeze({ tlo: 0, powietrze: Object.freeze({ R: ZIEMIA_R, h: 900, gestosc: 1 }), kule: Object.freeze([[2450, 1900, -60, 900, 0.8]]) }),
+    okrety: { gracz: p(0, 0, 0, 38), hasta: p(2010, 1390, 20, 150, 0, 8) },
+    ujecia: [{ id: 'gra', kadr: 4800, srodek: [1200, 750, 0] }, { id: 'nisko', kadr: 3200, az: -8, kat: 76, cel: [1250, 950, 0] }]
   }
 });
 

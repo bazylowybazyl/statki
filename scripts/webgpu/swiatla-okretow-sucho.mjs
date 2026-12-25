@@ -1,6 +1,7 @@
 // Światła okrętów, próba na sucho: cała strona podglądu (`dema/swiatla-okretow.html`) w Node, na atrapie karty i strony, z prawdziwymi
 // modelami z dysku. Zajmuje ok. 40 s i nie czeka w kolejce Chrome. Przechodzi wszystkie sceny i ujęcia w każdym trybie świateł i wypisuje, ile
-// świateł weszło do siatki. Łapie wyjątki JS, błędy budowy shaderów, potoki spoza rozgrzewki i użycie zniszczonych tekstur.
+// świateł weszło do siatki. Łapie wyjątki JS, błędy budowy shaderów, potoki spoza rozgrzewki i użycie zniszczonych tekstur. Sprawdza też, czy
+// światła zgaszone i zapalone przełącznikiem przy stojącym zegarze wracają od razu w tej samej liczbie (na tym stoi pomiar kosztu na karcie).
 // NIE sprawdza WGSL na karcie ani obrazu: od tego jest `swiatla-okretow-demo.mjs`.
 //   node scripts/webgpu/swiatla-okretow-sucho.mjs [--sceny SAM,RING] [--tryby nowe,stare]
 // Nowy moduł świateł (`src/3d/swiatlaOkretow/index.js`) ładuje się tu tak samo jak na stronie. Kod wyjścia 1: błąd.
@@ -54,12 +55,14 @@ G.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h;
 G.Worker = class { postMessage() {} addEventListener() {} terminate() {} };     // faza krawędzi, widoczność belek i mapy planet zostają w stanie startowym
 console.warn = nic;
 console.error = (...a) => konsola.push(a.map((x) => x?.stack || String(x)).join(' ').slice(0, 1200));
+process.removeAllListeners('warning');     // uwagi samego Node (np. o package.json) idą przez console.error, a to nie są błędy strony
 process.on('unhandledRejection', (e) => konsola.push(`Promise: ${e?.stack || e}`));
 
 // ------------------------------------------------------------------------------------------ przebieg
 const t0 = performance.now(), klatka = async () => { const L = raf; raf = []; for (const f of L) f(performance.now()); await new Promise((r) => setTimeout(r, 0)); };
 await import('../../dema/swiatla-okretow/scena.js');
 const H = G.__swiatla;
+H.limit = 0;     // atrapa nie ma ekranu ani taktu
 while (!H.ready && !H.error && performance.now() - t0 < 300000) await klatka();
 if (!H.ready) { console.log(`strona nie wstała: ${H.error ?? 'limit czasu'}\n${konsola.join('\n')}`); process.exit(1); }
 const czekaj = async (p) => { let k = false; p.then(() => { k = true; }, (e) => { k = true; konsola.push(`Hak: ${e?.stack || e}`); }); while (!k) await klatka(); };
@@ -68,10 +71,16 @@ for (const t of arg('tryby') ?? H.stats().swiatla.dostepne.filter((x) => x !== '
   await czekaj(H.tryb(t));
   for (const id of arg('sceny') ?? Object.keys(H.sceny)) {
     const sc = H.sceny[id], opis = (n) => { const s = H.stats(); console.log(`${t} ${id}/${n}: okręty ${s.okrety}, wieże ${s.wieze}, Słońce ${s.slonce}, światła siatki ${s.siatka.swiatla}, ${JSON.stringify(s.swiatla[t])}`); };
+    // kolejność jak w narzędziu na karcie: jedno przewinięcie na scenę, reflektor za myszą od zera
     for (let u = 0; u < sc.ujecia.length; u++) {
-      await czekaj(H.scena({ id, ujecie: u }));
+      if (u && !sc.szukacz[u]) await czekaj(H.ujecie(u)); else await czekaj(H.scena({ id, ujecie: u }));
       if (sc.klatki) for (const c of sc.klatki) { await czekaj(H.przewin(c)); opis(c); } else { await czekaj(H.przewin(1)); opis(sc.ujecia[u]); }
     }
+    if (sc.klatki || t === 'bez') continue;
+    const ile = () => H.stats().siatka.swiatla, z = ile();
+    await czekaj(H.tryb('bez')); const b = ile();
+    await czekaj(H.tryb(t)); const p = ile();
+    if (p !== z || b >= z) konsola.push(`${t} ${id}: światła w siatce ${z}, zgaszone ${b}, znów zapalone ${p}: przy stojącym zegarze mają wrócić od razu`);
   }
 }
 await czekaj(H.tryb('bez'));

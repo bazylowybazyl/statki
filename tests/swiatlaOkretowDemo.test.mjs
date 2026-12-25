@@ -7,11 +7,15 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { DLUGI } from './helpers/dlugie.mjs';
 import * as S from '../dema/swiatla-okretow/sceny.js';
+import { LIMIT_KLATEK, petlaKlatek } from '../dema/swiatla-okretow/takt.js';
 import { utworzKamere, krokKamery, rzutNaEkran } from '../src/gra/kamera.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { kuleSwiata } from '../src/gra/cialaNiebieskie.js';
 import { daneCialZKul } from '../src/gra/swiatlo/modul.js';
 import { luminancjaCpu, widocznoscSloncaCpu } from '../src/3d/slonce/cienCial.js';
+import { EARTH_BITE } from '../src/data/earthBite.js';
+import { earthBiteFrame } from '../src/3d/earthBiteShape.js';
+import { EARTH_SPIN, earthSpinAxis, earthSpinBase, earthSpinQuaternion } from '../src/3d/earthSpin.js';
 import { NAV_LIGHT_DEFAULT_STYLE, NAV_LIGHT_STYLES, navBlinkCode, navBlinkValue, navPhaseFromId } from '../src/data/shipNavLights.js';
 
 const WYMAGANE = ['SAM', 'SLONCE', 'PRZECHYL', 'ZASLONA', 'W-SNOPIE', 'PATRZY-W-LAMPE', 'RING', 'BITWA', 'DALEKO', 'GASNIE', 'ATMOSFERA'];
@@ -19,11 +23,13 @@ const DEG = Math.PI / 180, W = 2560, H = 1440;
 const roz = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const nrm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 const il = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-/** Kąt [°] między osią dziobu gracza a kierunkiem od jego dziobu do punktu. */
-function katOdOsi(pozy, punkt) {
-  const R = S.macierzPozy(pozy.gracz), L = S.zRamy(pozy.gracz, [S.DZIOB_GRACZA, 0, 0]);
+/** Kąt [°] między osią świecenia gracza a kierunkiem do punktu: z reflektora `bok` (−1 prawy, 1 lewy, 0 środek dziobu). */
+function katOdOsi(pozy, punkt, bok = 0) {
+  const R = S.macierzPozy(pozy.gracz), L = S.zRamy(pozy.gracz, [S.DZIOB_GRACZA, bok * S.BOK_REFLEKTORA, 0]);
   return Math.acos(il([R[0], R[3], R[6]], nrm([punkt[0] - L[0], punkt[1] - L[1], punkt[2] - L[2]]))) / DEG;
 }
+/** Połowa kąta reflektora, przy której sceny muszą działać [°]: stary świeci na 8°, nowy ma mieć ciaśniejszy środek. */
+const POL_SNOPU = 7;
 
 test('sceny: komplet z zamówienia, okręty z listy floty, w bitwie i z daleka trzynaście', () => {
   assert.deepEqual(Object.keys(S.SCENY), WYMAGANE);
@@ -74,18 +80,30 @@ test('ujęcia: kamera gry staje w podanym oku i patrzy w cel', () => {
 
 test('sceny pokazują to, co obiecują: oko w snopie, światło w kamerę, okręt na drodze światła, ściana przed dziobem', () => {
   const t = S.CHWILA_ZRZUTU, oko = (id, uj) => { const sc = S.SCENY[id], P = S.pozySceny(sc, t); return [P, S.okoKamery(S.kameraUjecia(sc.ujecia.find((u) => u.id === uj), P, H), H)]; };
-  for (const uj of ['przod', 'bok', 'wstecz']) { const [P, o] = oko('W-SNOPIE', uj); assert.ok(katOdOsi(P, o) < 4, `W-SNOPIE/${uj}`); }
+  for (const uj of ['przod', 'bok', 'wstecz']) { const [P, o] = oko('W-SNOPIE', uj); assert.ok(katOdOsi(P, o, 1) < 5, `W-SNOPIE/${uj}: oko w lewym snopie`); }
+  {
+    const [P, o] = oko('W-SNOPIE', 'bok'), c = [P.custos.x, P.custos.y, P.custos.z], K = S.kameraUjecia(S.SCENY['W-SNOPIE'].ujecia.find((u) => u.id === 'bok'), P, H);
+    assert.ok(katOdOsi(P, c, -1) < 3 && katOdOsi(P, c, 1) > POL_SNOPU, 'mały okręt w drugim snopie, nie w tym z kamerą');
+    assert.ok(il(nrm([c[0] - o[0], c[1] - o[1], c[2] - o[2]]), nrm([K.srodek[0] - o[0], K.srodek[1] - o[1], K.srodek[2] - o[2]])) > Math.cos(25 * DEG), 'i w kadrze');
+  }
   for (const [uj, lo, hi] of [['wprost', 0, 3], ['12-stopni', 10, 14], ['35-stopni', 32, 38]]) { const [P, o] = oko('PATRZY-W-LAMPE', uj), k = katOdOsi(P, o); assert.ok(k >= lo && k <= hi, `PATRZY-W-LAMPE/${uj}: ${k}`); }
   const z = S.pozySceny(S.SCENY.ZASLONA, t);
-  assert.ok(katOdOsi(z, [z.m07.x, z.m07.y, z.m07.z]) < 6, 'niszczyciel w świetle w chwili zrzutu');
-  assert.ok(katOdOsi(z, [S.MIEJSCE_WRAKU.x, S.MIEJSCE_WRAKU.y, S.MIEJSCE_WRAKU.z]) < 9, 'wrak w świetle');
-  const boki = [0, 4, 8, 12, 16, 20, 24].map((s) => S.pozySceny(S.SCENY.ZASLONA, s).m07.y);
-  assert.ok(Math.max(...boki) - Math.min(...boki) > 400, 'niszczyciel przechodzi przez światło');
+  // pancernik (744 j., dziób 436 j. przed środkiem masy) zasłania część snopa: rufa i śródokręcie w świetle, za dziobem jasno
+  const W1 = [S.MIEJSCE_WRAKU.x, S.MIEJSCE_WRAKU.y, S.MIEJSCE_WRAKU.z], dziob = S.zRamy(z.pancernik, [436, 0, 0]), srodek = [z.pancernik.x, z.pancernik.y, z.pancernik.z];
+  assert.ok(katOdOsi(z, srodek, -1) < POL_SNOPU && katOdOsi(z, dziob, 1) < POL_SNOPU, 'pancernik w obu snopach w chwili zrzutu');
+  assert.ok(katOdOsi(z, W1, 1) < POL_SNOPU, 'wrak w świetle lewego reflektora');
+  const L = S.zRamy(z.gracz, [S.DZIOB_GRACZA, S.BOK_REFLEKTORA, 0]), u = (dziob[0] - L[0]) / (W1[0] - L[0]);
+  assert.ok(L[1] + (W1[1] - L[1]) * u > dziob[1] + 40, 'promień do wraku mija dziób pancernika');
+  const boki = [0, 4, 8, 12, 16, 20, 24].map((s) => S.pozySceny(S.SCENY.ZASLONA, s).pancernik.y);
+  assert.ok(Math.max(...boki) - Math.min(...boki) > 400, 'pancernik przechodzi przez światło');
   const pr = S.pozySceny(S.SCENY.PRZECHYL, t);
-  assert.ok(katOdOsi(pr, [pr.m07.x, pr.m07.y, pr.m07.z]) < 8, 'przed pochylonym dziobem stoi okręt');
+  assert.ok(katOdOsi(pr, [pr.pancernik.x, pr.pancernik.y, pr.pancernik.z]) < 4, 'przed pochylonym dziobem stoi okręt');
   assert.ok(pr.gracz.z > 500);
   const r = S.pozySceny(S.SCENY.RING, t);
-  assert.ok(katOdOsi(r, [r.custos.x, r.custos.y, r.custos.z]) < 12, 'mały okręt przed ścianą');
+  assert.ok(katOdOsi(r, [r.custos.x, r.custos.y, r.custos.z], 1) < 3, 'mały okręt przed ścianą w lewym snopie');
+  assert.equal(S.SCENY.RING.ujecia.find((x) => x.id === 'posadzka').szukacz[2], -440, 'reflektor za myszą świeci na wierzch posadzki');
+  const a = S.pozySceny(S.SCENY.ATMOSFERA, t);
+  assert.ok(katOdOsi(a, [a.hasta.x, a.hasta.y, a.hasta.z]) < POL_SNOPU, 'okręt w świetle nad Ziemią');
 });
 
 test('miejsca przy Ziemi: cień i powietrze bez Słońca, scena w Słońcu w pełnym świetle', () => {
@@ -99,6 +117,49 @@ test('miejsca przy Ziemi: cień i powietrze bez Słońca, scena w Słońcu w pe�
   for (const [dx, dy] of [[0, 0], [3500, 1200]]) assert.ok(lum('powietrze', dx, dy) < 0.002, 'nocna strona');
   const [x, y] = S.poczatekMiejsca('powietrze', ziemia, slonce), h = Math.hypot(x - ziemia.x, y - ziemia.y) - Z.R;
   assert.ok(h > 800 && h < Z.atm, `w powłoce powietrza: ${h}`);
+  // światło schodzi w gęstsze powietrze, ale nie w grunt
+  const g = S.SCENY.ATMOSFERA.okrety.gracz, wys = (d) => Math.hypot(x + Math.cos(g.kurs * DEG) * d - ziemia.x, y + Math.sin(g.kurs * DEG) * d - ziemia.y) - Z.R;
+  assert.ok(wys(4000) < h - 300 && wys(5000) > 400, `wysokość na końcu światła: ${wys(4000)}`);
+});
+
+test('wielki gryz Ziemi po drugiej stronie kuli w każdym miejscu i przez całą najdłuższą scenę', () => {
+  const m = zbudujUklad(), e = m.planets.find((p) => p.id === 'earth'), ziemia = { x: e.x, y: -e.y }, slonce = { x: m.SUN.x, y: -m.SUN.y };
+  const os = earthSpinAxis(), baza = earthSpinBase(), q = new THREE.Quaternion(), v = new THREE.Vector3(), { C } = earthBiteFrame(EARTH_BITE);
+  // brzeg gryzu z zapasem: kąt cięciwy 1,15 promienia gryzu
+  const gryz = 2 * Math.asin(1.15 * EARTH_BITE.radiusR / 2) / DEG;
+  for (const id of Object.keys(S.MIEJSCA)) for (const t of [0, S.CHWILA_ZRZUTU, S.PRZEBIEG_GASNIE.petla]) {
+    v.set(C[0], C[1], C[2]).normalize().applyQuaternion(earthSpinQuaternion(S.DOBA_ZIEMI + EARTH_SPIN.rate * t, os, baza, q));
+    const [x, y] = S.poczatekMiejsca(id, ziemia, slonce), d = nrm([x - ziemia.x, y - ziemia.y, 0]), kat = Math.acos(il(d, [v.x, v.y, v.z])) / DEG;
+    const horyzont = Math.acos(S.ZIEMIA_R / Math.max(S.ZIEMIA_R + 1, S.MIEJSCA[id].odl)) / DEG;
+    assert.ok(kat - gryz > horyzont + 5, `${id}, t = ${t}: gryz ${kat.toFixed(0)}° od miejsca, horyzont ${horyzont.toFixed(0)}°`);
+  }
+});
+
+test('takt: 60 klatek na sekundę na ekranie 240 Hz i w Chrome narzędzia bez taktu, narzędzie zdejmuje limit tylko na pomiar', () => {
+  // zegar wirtualny: rAF przychodzi co `okres`, klatka zajmuje `koszt` [ms]
+  const przebieg = (okres, koszt, fps) => {
+    let t = 0, klatek = 0, wywolan = 0;
+    const kolejka = [];
+    const stan = { fps };
+    petlaKlatek({ limit: () => stan.fps, teraz: () => t, rysuj: () => { klatek++; t += koszt; return true; },
+      rAF: (f) => { let k = Math.floor(t / okres); while (k * okres <= t) k++; kolejka.push([k * okres, f, true]); }, budzik: (f, ms) => kolejka.push([t + ms, f, false]) });
+    const doCzasu = (T) => { while (t < T) { const [kiedy, f, raf] = kolejka.shift(); t = Math.max(t, kiedy); if (raf) wywolan++; f(raf ? kiedy : undefined); } };
+    doCzasu(1000);     // rozbieg: okres rAF poznany
+    klatek = wywolan = 0; doCzasu(5000);
+    const pierwsze = { klatek: klatek / 4, wywolan: wywolan / 4 };
+    stan.fps = 0; klatek = 0; doCzasu(6000); const bez = klatek;
+    stan.fps = LIMIT_KLATEK; doCzasu(6200); klatek = 0; doCzasu(8200);
+    return { ...pierwsze, bez, znowu: klatek / 2 };
+  };
+  for (const [okres, koszt] of [[1000 / 240, 2], [1000 / 60, 3], [0.25, 2], [0.25, 6]]) {
+    const p = przebieg(okres, koszt, LIMIT_KLATEK), opis = `okres ${okres.toFixed(2)} ms: ${JSON.stringify(p)}`;
+    assert.ok(p.klatek > 57 && p.klatek < 61.5, opis); assert.ok(p.znowu > 57 && p.znowu < 61.5, opis);
+    if (okres < 1) { assert.ok(p.wywolan < 600, `puste wywołania, ${opis}`); assert.ok(p.bez > 120, `pomiar bez limitu, ${opis}`); }
+  }
+  const strona = readFileSync(new URL('../dema/swiatla-okretow/scena.js', import.meta.url), 'utf8'), narzedzie = readFileSync(new URL('../scripts/webgpu/swiatla-okretow-demo.mjs', import.meta.url), 'utf8');
+  assert.equal(LIMIT_KLATEK, 60); assert.match(strona, /limit: LIMIT_KLATEK/); assert.match(strona, /petlaKlatek\(\{ limit: \(\) => hak\.limit/); assert.doesNotMatch(strona, /requestAnimationFrame\(klatka/);
+  assert.equal(narzedzie.split('.limit = 0').length, 2); assert.equal(narzedzie.split('.limit = 60').length, 2);
+  assert.ok(narzedzie.indexOf('.limit = 0`') < narzedzie.indexOf('probki(t); (t'), 'limit schodzi tuż przed rundami');
 });
 
 test('chwila zrzutu: lampy nawigacyjne gracza błyskają, a przebieg gaszenia ma klatki przed i po każdym zdarzeniu', () => {

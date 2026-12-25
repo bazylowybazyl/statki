@@ -6,9 +6,11 @@
 // Panel: wybór sceny i nowe / stare / bez świateł. Kliknięcie wybranej sceny drugi raz pokazuje jej następne ujęcie. Alt i mysz jak
 // w grze (PPM obrót, ŚPM przesuw, kółko), `;` zapala reflektor za kursorem.
 //
+// KLATKI: 60 na sekundę (`takt.js`), także w narzędziu. `__swiatla.limit = 0` zdejmuje limit tylko na czas pomiaru karty.
+//
 // CZAS: jeden zegar strony (`S.zegarMs` → `window.__frameNowMs`, z niego `Core3D.frameNowMs()`), od zera w każdej scenie. Harness bierze
 // zegar w ręce (`przewin`), więc ten sam zrzut wychodzi zawsze w tej samej chwili błysku i rozpalania.
-// Hak narzędzi: window.__swiatla = { ready, error, sceny, stats(), scena(o), przewin(doS), tryb(t), klatki(n), zywo(), wnetrze }.
+// Hak narzędzi: window.__swiatla = { ready, error, limit, sceny, stats(), scena(o), przewin(doS), ujecie(nr), tryb(t), klatki(n), zywo(), wnetrze }.
 // ============================================================
 import { Core3D } from '../../src/3d/core3d.js';
 import '../../src/3d/planet3d.assets.js';
@@ -29,13 +31,14 @@ import { kuleSwiata } from '../../src/gra/cialaNiebieskie.js';
 import { daneCialZKul } from '../../src/gra/swiatlo/modul.js';
 import { wczytajLod } from '../../src/gra/lod.js';
 import { liczWidocznosc } from '../hologram-okretu/okret.js';
-import { CHWILA_ZRZUTU, FLOTA, OPRAWY_RINGU, SCENY, kameraUjecia, poczatekMiejsca, pozySceny } from './sceny.js';
+import { CHWILA_ZRZUTU, DOBA_ZIEMI, FLOTA, OPRAWY_RINGU, SCENY, kameraUjecia, poczatekMiejsca, pozySceny } from './sceny.js';
 import { Flota, ustawPoze, wczytajModele } from './okrety.js';
 import { Dymy, KawalekRingu, rozgrzewkaOtoczenia } from './otoczenie.js';
 import { Swiatla, TRYBY } from './swiatla.js';
+import { LIMIT_KLATEK, petlaKlatek } from './takt.js';
 
 const $ = (id) => document.getElementById(id);
-const hak = window.__swiatla = { ready: false, error: null };
+const hak = window.__swiatla = { ready: false, error: null, limit: LIMIT_KLATEK };
 const S = {
   bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], odsloniete: false, klatki: 0, ost: 0, czekajacy: [], msCpu: 0,
   scena: 'SAM', ujecie: 0, czas: 0, zegarMs: 0, reczny: false, krok: 0, zdarzenie: 0, szukacz: false, czasy: {}
@@ -69,6 +72,21 @@ function licznikPotokow(renderer) {
   };
 }
 
+/**
+ * Ziemia bez tego, co zasłania ocenę świateł: elektrownia w wielkim gryzie i jej szyna dookoła kuli wchodziły w kadr na wysokości scen,
+ * a oświetlony Księżyc stał za okrętami. Zwraca kulę Ziemi (doba od `DOBA_ZIEMI` w każdej scenie). Woła się przed `warmup.flush`.
+ */
+function pustaOkolica() {
+  const E = window._entities, ziemia = E.find((e) => e.name === 'earth'), k = E.findIndex((e) => e.lensBody && e.parentData?.id === 'earth');
+  ziemia._ensurePlant = () => null;
+  if (k >= 0) {
+    const [ksiezyc] = E.splice(k, 1), nr = mapyPlanet.ciala.findIndex((c) => c.id === String(ksiezyc.tune?.id || 'moon'));
+    ksiezyc.dispose();
+    if (nr >= 0) for (const m of mapyPlanet.ciala.splice(nr, 1)[0].mapy) { m.usunieta = true; m.tekstura.dispose(); }
+  }
+  return ziemia;
+}
+
 async function main() {
   const t0 = performance.now(), kanwa = $('gl');
   let W = innerWidth, H = innerHeight;
@@ -97,6 +115,7 @@ async function main() {
   kurtyna('Ziemia…');
   window.WORLD_UNITS_PER_AU = window.AU_IN_WORLD_UNITS = uklad.auInWorldUnits;
   window.initPlanets3D(uklad.planets, uklad.SUN);
+  const kulaZiemi = pustaOkolica();
   ustawDaneCial(daneCialZKul(kule, uklad.planets));
 
   kurtyna('okręty…');
@@ -159,6 +178,7 @@ async function main() {
     if (flota.uszkodzony) { flota.odNowa(); okr3d.podepnijWszystkie(); }
     flota.zdarzenie('pracuje');
     S.czas = 0; S.zegarMs = 0; S.zdarzenie = 0; S.szukacz = false;
+    kulaZiemi.setSpin(DOBA_ZIEMI);
     const [X, Y] = poczatekMiejsca(sc.miejsce, ziemia, slonce);
     u.X = X; u.Y = Y;
     okr3d.ustawPoczatek(X, Y, 0);
@@ -274,9 +294,10 @@ async function main() {
     for (let i = S.czekajacy.length - 1; i >= 0; i--) { const c = S.czekajacy[i]; if (--c.n > 0) continue; S.czekajacy.splice(i, 1); c.ok(true); }
   }
   let bledyK = 0;
-  function petla(t) {
-    try { klatka(t); bledyK = 0; } catch (e) { zglos(`Klatka: ${e?.stack || e}`); if (++bledyK > 20) return; }
-    requestAnimationFrame(petla);
+  /** Klatka w pętli strony; po dwudziestu błędach z rzędu pętla staje. */
+  function rysuj(t) {
+    try { klatka(t); bledyK = 0; } catch (e) { zglos(`Klatka: ${e?.stack || e}`); return ++bledyK <= 20; }
+    return true;
   }
   const czekajKlatek = (n = 1) => new Promise((ok) => S.czekajacy.push({ n: Math.max(1, n | 0), ok }));
 
@@ -285,7 +306,7 @@ async function main() {
   for (const id of ['BITWA', 'RING', 'ATMOSFERA', 'SAM']) { ustawScene(id); klatka(performance.now()); }
   await Core3D.warmup.flush?.({ timeoutMs: 60000, pelnaKolejka: true });
   S.czasy.shaderyMs = Math.round(performance.now() - t0);
-  requestAnimationFrame(petla);
+  petlaKlatek({ limit: () => hak.limit, rysuj, rAF: (f) => requestAnimationFrame(f), budzik: (f, ms) => setTimeout(f, ms), teraz: () => performance.now() });
   await czekajKlatek(6);
   // Każda scena raz pod kurtyną BEZ świateł: okręty, wieże i Ziemia dokańczają kompilację tutaj. Światła zapalają się dopiero po
   // odsłonięciu, więc potok, którego moduł świateł nie zgłosił do rozgrzewki, wychodzi w liczniku.
@@ -300,8 +321,14 @@ async function main() {
   S.czasy.gotoweMs = Math.round(performance.now() - t0);
   $('kurtyna').style.display = 'none';
 
+  /** Kadr gotowy do zrzutu: mapy Ziemi w szerokości tego kadru (najwyżej 15 s) i trzy klatki. */
+  async function ustoj() {
+    for (const t = performance.now(); mapyPlanet.wPracy > 0 && performance.now() - t < 15000;) await czekajKlatek(4);
+    await czekajKlatek(3);
+  }
   Object.assign(hak, {
-    sceny: Object.fromEntries(Object.entries(SCENY).map(([id, sc]) => [id, { ujecia: sc.ujecia.map((x) => x.id), klatki: sc.przebieg?.klatki ?? null }])),
+    // `szukacz` — ujęcia, w których reflektor za myszą musi się obrócić, więc potrzebują przewinięcia sceny od zera
+    sceny: Object.fromEntries(Object.entries(SCENY).map(([id, sc]) => [id, { ujecia: sc.ujecia.map((x) => x.id), szukacz: sc.ujecia.map((x) => !!x.szukacz), klatki: sc.przebieg?.klatki ?? null }])),
     chwila: CHWILA_ZRZUTU,
     stats() {
       const V = pozy.gracz ? luminancjaCpu(widocznoscSloncaCpu(u.X + pozy.gracz.x, u.Y + pozy.gracz.y, pozy.gracz.z, STAN_CIENIA, _v)) : 1;
@@ -321,16 +348,15 @@ async function main() {
       await czekajKlatek(2);
       return true;
     },
-    /** Zegar sceny do chwili `doS` krokami po 1/30 s, każdy w osobnej klatce, potem stoi. Czeka też na mapy Ziemi (najwyżej 15 s). */
+    /** Zegar sceny do chwili `doS`, potem stoi: kroki po 1/15 s, ostatnia półtorej sekundy po 1/30, każdy w osobnej klatce. Czeka na mapy Ziemi. */
     async przewin(doS = CHWILA_ZRZUTU) {
       S.reczny = true;
-      while (S.czas < doS - 1e-6) { S.krok = Math.min(1 / 30, doS - S.czas); await czekajKlatek(1); }
-      for (const t = performance.now(); mapyPlanet.wPracy > 0 && performance.now() - t < 15000;) await czekajKlatek(4);
-      await czekajKlatek(3);
+      while (S.czas < doS - 1e-6) { const z = doS - S.czas; S.krok = z > 1.5 ? 1 / 15 : Math.min(1 / 30, z); await czekajKlatek(1); }
+      await ustoj();
       return S.czas;
     },
     /** To samo ujęcie w innej kamerze, bez cofania czasu. */
-    async ujecie(nr) { S.ujecie = nr; ustawKamere(); await czekajKlatek(3); return true; },
+    async ujecie(nr) { S.ujecie = nr; ustawKamere(); await czekajKlatek(2); await ustoj(); return true; },
     async tryb(t) { swiatla.ustawTryb(t); odswiezPanel(); await czekajKlatek(3); return swiatla.tryb; },
     zywo() { S.reczny = false; return true; },
     wnetrze: { Core3D, flota, fiz, okr3d, wieze, swiatla, kam, u, S }

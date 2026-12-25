@@ -1,12 +1,14 @@
 // Światła okrętów: zrzuty wszystkich scen podglądu (`dema/swiatla-okretow.html`), czas karty z światłami i bez na zmianę, potoki w klatce
 // i błędy konsoli, w jednym uruchomieniu Chrome. Własny serwer Vite (nigdy 5173), kolejka Chrome na cały komputer (wspolne.mjs).
 //   node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny SAM,RING,…] [--out .tmp/swiatla/stare] [--rozm 2560x1440]
-//     [--bez 0] [--koszt SAM,BITWA,… | 0] [--rund 6] [--limit 1200]
+//     [--bez 0] [--koszt SAM,BITWA,… | 0] [--rund 4] [--limit 420]
 // Bez `--tryb` bierze nowe światła, a gdy modułu jeszcze nie ma, stare. ZEGAR STOI na czas zrzutu i pomiaru, więc ta sama scena wychodzi zawsze
 // w tej samej chwili. GASNIE to seria klatek (chwile w `dema/swiatla-okretow/sceny.js`).
 // Wynik w `--out`: <SCENA>-<ujęcie>.png, <SCENA>-bez.png (pierwsze ujęcie bez świateł), arkusz.png i arkusz-gasnie.png (małe kadry w kolejności
 // z raportu), raport.json. LICZBY: `srednia` i udziały pikseli z luminancji ekranu 0–1 (`ciemne` < 0,08, `biale` > 0,95).
 // KOSZT: rundy z światłami / bez świateł na tej samej stojącej klatce; `swiatlaMs` = mediana różnic w parach rund.
+// KRÓTKO NA KARCIE: strona rysuje 60 klatek na sekundę, limit schodzi tylko na czas pomiaru kosztu. Ujęcia jednej sceny idą z tej samej chwili
+// bez przewijania od zera, a liczby i arkusze powstają z plików dopiero po zamknięciu Chrome, gdy miejsce w kolejce jest już wolne.
 // Kod wyjścia 1: błąd strony albo konsoli, potok skompilowany w klatce, brak zrzutu.
 import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -16,7 +18,7 @@ import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, s
 const args = parseArgs();
 const [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
 const lista = (v) => String(v).split(',').filter(Boolean);
-const HAK = 'window.__swiatla', KOSZT = args.koszt === '0' ? [] : lista(args.koszt || 'SAM,ZASLONA,RING,BITWA,ATMOSFERA'), RUND = Number(args.rund || 6), PROBEK = 5;
+const HAK = 'window.__swiatla', KOSZT = args.koszt === '0' ? [] : lista(args.koszt || 'SAM,RING,BITWA'), RUND = Number(args.rund || 4), PROBEK = 4;
 const mediana = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[n >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; };
 
 /** Hak strony przed startem: pamięć karty żywych tekstur i buforów, osobno te, które moduł świateł nazwał `swiatlaOkretow…`. */
@@ -78,19 +80,27 @@ const straznik = setTimeout(async () => {
   console.error('LIMIT: przebieg przerwany');
   try { await chrome.close(); } catch { /* już zamknięty */ }
   process.exit(2);
-}, Number(args.limit || 1200) * 1000);
+}, Number(args.limit || 420) * 1000);
 const { cdp } = chrome, L = await attachLogs(chrome);
 const json = async (w, t = 120000) => JSON.parse(await evaluate(cdp, `(async () => JSON.stringify((await (${w})) ?? null))()`, t));
 const stats = () => json(`${HAK}.stats()`), tryb = (t) => json(`${HAK}.tryb('${t}')`), scena = (id, ujecie = 0) => json(`${HAK}.scena({ id: '${id}', ujecie: ${ujecie} })`);
 let out = '';
-const male = [], maleGasnie = [];
-async function zrzut(nazwa, seria = null) {
+const pliki = [];     // { f, seria, wpis } w kolejności zrzutów
+async function zrzut(nazwa, seria = false) {
   const f = join(out, `${nazwa}.png`), st = await stats();
   await screenshotPng(cdp, f);
-  const img = readPng(f), k = Math.max(1, Math.round(W / 640));
-  (seria ?? male).push(maly(img, k));
-  raport.zrzuty.push({ plik: relative(repo, f).replace(/\\/g, '/'), chwila: st.czas, slonce: st.slonce, okrety: st.okrety, wieze: st.wieze, ...liczby(img), siatka: st.siatka, swiatla: st.swiatla });
-  console.log(`  ${nazwa}: ${JSON.stringify(liczby(img))}`);
+  const wpis = { plik: relative(repo, f).replace(/\\/g, '/'), chwila: st.czas, slonce: st.slonce, okrety: st.okrety, wieze: st.wieze, siatka: st.siatka, swiatla: st.swiatla };
+  raport.zrzuty.push(wpis); pliki.push({ f, seria, wpis, nazwa });
+}
+/** Liczby i arkusze z gotowych plików, po zamknięciu Chrome. */
+function obejrzyj() {
+  const male = [], maleGasnie = [], k = Math.max(1, Math.round(W / 640));
+  for (const { f, seria, wpis, nazwa } of pliki) {
+    const img = readPng(f), L = liczby(img);
+    Object.assign(wpis, L); (seria ? maleGasnie : male).push(maly(img, k));
+    console.log(`  ${nazwa}: ${JSON.stringify(L)}`);
+  }
+  arkusz(join(out, 'arkusz.png'), male); arkusz(join(out, 'arkusz-gasnie.png'), maleGasnie, 6);
 }
 
 /** Czas karty na tej samej stojącej klatce. Wynik zegara karty wraca po kilkudziesięciu klatkach, więc dwie pierwsze próbki przepadają. */
@@ -133,20 +143,32 @@ try {
     await tryb(T);
     if (sc.klatki) {
       await scena(id);
-      for (const t of sc.klatki) { await json(`${HAK}.przewin(${t})`); await zrzut(`${id}-${t.toFixed(2).padStart(5, '0').replace('.', '_')}`, maleGasnie); }
+      for (const t of sc.klatki) { await json(`${HAK}.przewin(${t})`); await zrzut(`${id}-${t.toFixed(2).padStart(5, '0').replace('.', '_')}`, true); }
       continue;
     }
-    for (let u = 0; u < sc.ujecia.length; u++) { await scena(id, u); await json(`${HAK}.przewin(${chwila})`); await zrzut(`${id}-${sc.ujecia[u]}`); }
-    if (args.bez !== '0') { await tryb('bez'); await scena(id); await json(`${HAK}.przewin(${chwila})`); await zrzut(`${id}-bez`); }
+    // Najpierw ujęcia bez reflektora za myszą i pierwszy kadr bez świateł: ta sama chwila, zmienia się tylko kamera. Reflektor musi się obrócić.
+    await scena(id); await json(`${HAK}.przewin(${chwila})`);
+    const stojace = sc.ujecia.map((_, u) => u).filter((u) => !sc.szukacz[u]), obrotowe = sc.ujecia.map((_, u) => u).filter((u) => sc.szukacz[u]);
+    for (const u of stojace) { if (u) await json(`${HAK}.ujecie(${u})`); await zrzut(`${id}-${sc.ujecia[u]}`); }
+    if (args.bez !== '0') { await tryb('bez'); await json(`${HAK}.ujecie(0)`); await zrzut(`${id}-bez`); await tryb(T); }
+    for (const u of obrotowe) { await scena(id, u); await json(`${HAK}.przewin(${chwila})`); await zrzut(`${id}-${sc.ujecia[u]}`); }
   }
+  raport.zrzutyMs = Date.now() - t0 - raport.gotowoscMs;
+  const t1 = Date.now();
   for (const id of KOSZT.filter((k) => spis[k])) {
     await tryb(T); await scena(id); await json(`${HAK}.przewin(${chwila})`);
-    const z = [], b = [], cz = [], cb = [];
+    const z = [], b = [], cz = [], cb = [], wSiatce = async (t) => { await tryb(t); return (await stats()).siatka.swiatla; };
+    // zegar stoi, więc światła muszą wrócić od razu po włączeniu, bez rozpalania: inaczej pomiar porównałby ciemność z ciemnością
+    const siatka = [await wSiatce(T), await wSiatce('bez'), await wSiatce(T)];
+    if (siatka[0] !== siatka[2] || siatka[0] <= siatka[1]) throw new Error(`koszt ${id}: światła w siatce włączone / zgaszone / włączone: ${siatka}`);
+    await evaluate(cdp, `${HAK}.limit = 0`);
     for (let r = 0; r < RUND; r++) for (const t of r % 2 ? ['bez', T] : [T, 'bez']) { const [g, c] = await probki(t); (t === 'bez' ? b : z).push(g); (t === 'bez' ? cb : cz).push(c); }
+    await evaluate(cdp, `${HAK}.limit = 60`);
     const d = z.map((v, i) => v - b[i]);
-    raport.koszt[id] = { zMs: +mediana(z).toFixed(3), bezMs: +mediana(b).toFixed(3), swiatlaMs: +mediana(d).toFixed(3), rundy: d.map((v) => +v.toFixed(3)), cpuMs: +mediana(cz.map((v, i) => v - cb[i])).toFixed(3) };
+    raport.koszt[id] = { siatka, zMs: +mediana(z).toFixed(3), bezMs: +mediana(b).toFixed(3), swiatlaMs: +mediana(d).toFixed(3), rundy: d.map((v) => +v.toFixed(3)), cpuMs: +mediana(cz.map((v, i) => v - cb[i])).toFixed(3) };
     console.log(`  koszt ${id}: ${JSON.stringify(raport.koszt[id])}`);
   }
+  raport.pomiarMs = Date.now() - t1;
   const k = await json('window.__karta');
   raport.pamiecKartyMB = k ? { razem: Math.round(k.razem / 1048576), swiatla: +(k.swiatla / 1048576).toFixed(1) } : null;
 } catch (e) {
@@ -157,16 +179,16 @@ try {
   try { s1 = await stats(); } catch { /* strona nie odpowiada */ }
   raport.bledy = [...(s1?.bledy ?? []), ...L.errors()];
   raport.potokiWKlatce = s1?.pipelineSync ?? null; raport.potokiNazwy = s1?.pipelineSyncNazwy ?? [];
+  clearTimeout(straznik);
+  try { await chrome.close(); } catch { /* już zamknięty */ }
+  try { await server.close(); } catch { /* już zamknięty */ }
   if (raport.bledy.length) { kod = 1; console.log(`BŁĘDY (${raport.bledy.length}):`); for (const b of raport.bledy.slice(0, 10)) console.log('  ', String(b).slice(0, 900)); }
   if (raport.potokiWKlatce) { kod = 1; console.log(`POTOKI W KLATCE: ${raport.potokiWKlatce}`, raport.potokiNazwy); }
   if (!raport.zrzuty.length) kod = 1;
   if (out) {
-    arkusz(join(out, 'arkusz.png'), male); arkusz(join(out, 'arkusz-gasnie.png'), maleGasnie, 6);
+    try { obejrzyj(); } catch (e) { kod = 1; raport.bledy.push(`liczby: ${e?.stack || e}`); console.log('LICZBY:', e?.message); }
     writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
   }
-  console.log(`koniec: ${raport.zrzuty.length} zrzutów, pamięć karty ${JSON.stringify(raport.pamiecKartyMB)}, kod ${kod}`);
-  clearTimeout(straznik);
-  try { await chrome.close(); } catch { /* już zamknięty */ }
-  try { await server.close(); } catch { /* już zamknięty */ }
+  console.log(`koniec: ${raport.zrzuty.length} zrzutów w ${raport.zrzutyMs} ms, pomiar ${raport.pomiarMs} ms, pamięć karty ${JSON.stringify(raport.pamiecKartyMB)}, kod ${kod}`);
 }
 process.exit(kod);
