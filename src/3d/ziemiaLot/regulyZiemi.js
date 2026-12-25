@@ -267,10 +267,10 @@ export function regulyZiemi(T, D) {
     barwa.assign(mix(barwa, ton, woda));
     g.subAssign(S.brzeg.mul(naDnie.mul(0.05).add(0.05)).mul(sucho)); g.mulAssign(odw(woda));
     // Cień rzucany przez grzbiety, z pomiaru w stronę Słońca. Woda i równiny go nie potrzebują.
-    const cien = t.cien(m, siatka.x, piksel, gorzysto).toVar();
-    barwa.mulAssign(odw(cien.mul(0.62).mul(odw(woda))));
+    // Cień rzucany osobno od barwy: przy gruncie rzuca go już teren silnika, więc nakłada go dopiero odbiorca (`zCieniem`).
+    const cien = t.cien(m, siatka.x, piksel, gorzysto).mul(0.62).mul(odw(woda)).toVar();
     // Światło dostaje rzeźbę przewyższoną jak na dzisiejszym globie, ale drobne strome formy nie mogą zamienić gór w krosty.
-    return { m, barwa: max(barwa, 0.002), woda, nachylenie: g.mul(PRZEWYZSZENIE).div(length(g).mul(mix(2.4, 1.7, gorzysto)).add(1)), h, lod, suchy, piksel, miasto, jasnoMiasta: M.jasno.mul(suchy).mul(wolne), gestosc: M.gestosc, losMiasta: M.blok, droga, ziarno, n22,
+    return { m, barwa: max(barwa, 0.002), cien, woda, nachylenie: g.mul(PRZEWYZSZENIE).div(length(g).mul(mix(2.4, 1.7, gorzysto)).add(1)), h, lod, suchy, piksel, miasto, jasnoMiasta: M.jasno.mul(suchy).mul(wolne), gestosc: M.gestosc, losMiasta: M.blok, droga, ziarno, n22,
       kopalnia: K.swiatla.mul(suchy).mul(wolne) };
   }
 

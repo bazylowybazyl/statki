@@ -91,7 +91,7 @@ export function teren(T, D) {
         najw.assign(max(najw, z.sub(wys).sub(d * d / (2 * R)).sub(60).div(d)));
       }
       const tgSlonca = mu.div(poziomo).toVar();
-      wynik.assign(smoothstep(-0.02, 0.09, najw.mul(PRZEWYZSZENIE_CIENIA).sub(tgSlonca)).mul(smoothstep(0.05, 0.3, gdzie)).mul(D.ileCienia ?? 1));
+      wynik.assign(smoothstep(-0.02, 0.09, najw.mul(PRZEWYZSZENIE_CIENIA).sub(tgSlonca)).mul(smoothstep(0.05, 0.3, gdzie)));
     });
     return wynik;
   }

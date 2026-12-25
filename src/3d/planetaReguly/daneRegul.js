@@ -1,7 +1,7 @@
 // Dane planety z reguł na karcie: drobne wysokości, hasz szumu i kilka małych pól liczbowych. Materiał buduje się z pustych tekstur, a liczby
 // wchodzą przez `wczytaj`, więc planeta nic nie dokłada do kompilacji shaderów. Odczyty odpowiadają `scripts/planety/reguly/dane.mjs`.
 import { ClampToEdgeWrapping, DataTexture, Vector3, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
-import { clamp, float, fract, int, ivec2, ivec3, texture, textureLoad, uint, uniform, uvec3, vec2, vec3, vec4 } from 'three/tsl';
+import { clamp, float, floor, fract, int, mix, ivec2, ivec3, texture, textureLoad, uint, uniform, uvec3, vec2, vec3, vec4 } from 'three/tsl';
 import { mapaRzezby } from '../../../dema/planeta-seamless/rzezbaTSL.js';
 import { RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
 
@@ -17,6 +17,11 @@ export function polePlanety(nazwa, w, h, { filtr = true, typ = UnsignedByteType 
 }
 /** Dokładny teksel (x, y): długość zawinięta, szerokość przycięta. Bez próbnika, a karta ma ich 16 na etap. */
 export const teksel = (t, w, h) => (x, y) => textureLoad(t, ivec2(int(x).add(w).mod(w), clamp(int(y), 0, h - 1)));
+/** Odczyt dwuliniowy bez próbnika (tekstura z `filtr: false`): w gruncie pod okrętem liczy się każdy z szesnastu. */
+export function dwuliniowo(t, w, h) {
+  const wez = teksel(t, w, h);
+  return uv => { const q = vec2(uv).mul(vec2(w, h)).sub(0.5).toVar(), a = floor(q).toVar(), f = q.sub(a).toVar(); return mix(mix(wez(a.x, a.y), wez(a.x.add(1), a.y), f.x), mix(wez(a.x, a.y.add(1)), wez(a.x.add(1), a.y.add(1)), f.x), f.y); };
+}
 
 /**
  * Cztery liczby 0…1 z węzła całkowitego: hasz pcg3d liczony na karcie. Kostka szumu silnika powtarza się co 64 komórki, więc drobne skale

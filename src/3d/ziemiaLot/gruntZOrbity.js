@@ -10,6 +10,7 @@ import { If, Loop, abs, atan, clamp, dFdx, dFdy, dot, exp, float, floor, fract, 
   texture, textureLoad, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { SUNSET, sunTransmittance, sunsetGlow } from '../planet3d.assets.tsl.js';
 import { planetLit } from '../planetGen/planetGenShell.tsl.js';
+import { zCieniem } from '../planetaReguly/zDaleka.js';
 import { szumPlam } from './ksztaltTSL.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 
@@ -19,6 +20,8 @@ const TAU = Math.PI * 2, odw = x => float(1).sub(x);
 const NIEBO = [0.15, 0.164, 0.187], SLONCE = [1.17 * 1.38, 0.99 * 1.38, 0.77 * 1.38];
 /** Grubość powietrza między kamerą a gruntem [m]: 95% mgiełki globu już z 18 km. */
 const POWIETRZE = 6000;
+/** Przy tylu metrach na piksel [od, do] reguły w pikselu przechodzą w odczyt z kafli. */
+const KAFLE_DO = [14, 20];
 /** Wysokości kamery [m]: niżej rzeźba terenu, wyżej rzeźba z mapy normalnych globu. */
 export const RZEZBA_Z_MAPY = [12000, 130000];
 
@@ -148,10 +151,14 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
    * plam w punkcie przesuniętym o `przes` metrów. Zwraca barwę mapy, normalną z mapy i mnożnik jasności o średniej 1.
    */
   /** To samo z reguł: szczegół mają w sobie, więc mnożnik jest równy 1. */
-  function szczegolZRegul({ szum: rowny, dir, piksel, naSlonce, miejsce: { E, N, uv } }) {
-    const g = zestaw.grunt(dir, piksel), pochyly = normalize(dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y))).toVar(), szum = bezPowtorek(rowny, dir);
+  function szczegolZRegul({ szum: rowny, dir, dx, dy, piksel, naSlonce, miejsce: { E, N, uv } }) {
+    // Reguły czyta z pamięci kafli tej samej co kula. Drobniej niż `KAFLE_DO` liczy je w pikselu, bo tak drobnych kafli nie ma.
+    const g = { barwa: vec3(0).toVar(), nachylenie: vec2(0).toVar(), woda: float(0).toVar(), noc: vec3(0).toVar() }, blisko = (zestaw.kafle ? odw(smoothstep(...KAFLE_DO, piksel)) : float(1)).toVar();
+    if (zestaw.kafle) If(blisko.lessThan(1), () => { const w = zestaw.kafle.czytaj(dir, dx.div(R), dy.div(R), piksel); for (const n in g) g[n].assign(w[n]); });
+    If(blisko.greaterThan(0), () => { const w = zestaw.grunt(dir, piksel), tu = { barwa: zCieniem(w, zestaw.dane.ileCienia), nachylenie: w.nachylenie, woda: w.woda, noc: vec3(zestaw.noc(w)) }; for (const n in g) g[n].assign(mix(g[n], tu[n], blisko)); });
+    const pochyly = normalize(dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y))).toVar(), szum = bezPowtorek(rowny, dir);
     const zero = vec4(0.5125, 0.4809, 0.4804, 0.5), pobierz = (i, skala, okres) => { const q = zero.toVar(); If(piksel.lessThan(okres), () => { q.assign(szum(i, skala)); }); return q; };
-    return { mapa: vec3(g.barwa).toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: vec3(zestaw.noc(g, piksel)).toVar() };
+    return { mapa: vec3(g.barwa).toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: g.noc };
   }
   function szczegol({ szum: rowny, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: ileRzezby = float(1), miejsce: { E, N, naMape, uv } }) {
     // Szum odejmuje własną średnią: inaczej grunt byłby stale o kilka procent jaśniejszy albo ciemniejszy od mapy.
@@ -325,7 +332,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   function barwa({ u, dir, ray, dx, dy, piksel, slonce: mu, faktura, stromo, szum }) {
     const miejsce = naKuli(dir), gx = miejsce.naMape(dx).toVar(), gy = miejsce.naMape(dy).toVar();
     const naSlonce = u.E.mul(u.sun.x).add(u.N.mul(u.sun.y)).add(u.Z.mul(u.sun.z)).toVar();
-    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male, woda: wodaRegul, noc: nocRegul } = (zestaw ? szczegolZRegul : szczegol)({ szum, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
+    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male, woda: wodaRegul, noc: nocRegul } = (zestaw ? szczegolZRegul : szczegol)({ szum, dir, dx, dy, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
     // Słońce globu: Lambert na mapie normalnych, z bliska płaski grunt, bo rzeźbę daje już teren.
     const kat = max(mu, 0).toVar(), zGlobu = sunTransmittance(mu, U).mul(mix(kat, rzezba, zMapy(u))).mul(jasnosc).toVar();
     // Nocą glob jest czarny. Przy gruncie zostaje poświata silnika, żeby było widać ziemię pod okrętem.

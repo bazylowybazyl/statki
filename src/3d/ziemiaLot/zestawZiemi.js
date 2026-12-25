@@ -2,26 +2,26 @@
 // i `earth_lot.bin` oraz z tabel położeń (`przemysl.js`).
 import * as TSL from 'three/tsl';
 import { DataTexture, FloatType, HalfFloatType, RedFormat } from 'three/webgpu';
-import { daneRegul, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
+import { daneRegul, dwuliniowo, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
 import { SIATKA_SPLYWU } from '../planetaReguly/formy.js';
 import { GORY } from '../../game/planeta21/goryPomiaru.js';
 import { KTO, LINIE, OBIEKTY } from './przemysl.js';
 import { daneZiemi } from './daneZiemi.js';
 import { regulyZiemi } from './regulyZiemi.js';
 
-const { texture, float, floor, int, ivec2, textureLoad } = TSL, R = 6371000, KATALOG = 'assets/planety/solar/earth/';
+const { floor, int, ivec2, textureLoad } = TSL, R = 6371000, KATALOG = 'assets/planety/solar/earth/';
 
 export function zestawZiemi() {
-  const dane = daneRegul(R), cechy = polePlanety('Ziemia — cechy gruntu', 2048, 1024), prowincje = polePlanety('Ziemia — prowincje', 512, 256);
-  const zwykla = { filtr: false }, splyw = polePlanety('Ziemia — spływ i panwie', SIATKA_SPLYWU.w, SIATKA_SPLYWU.h, zwykla), linie = polePlanety('Ziemia — drogi i rurociągi', LINIE.w, LINIE.h, { filtr: false, typ: HalfFloatType });
+  const zwykla = { filtr: false }, dane = daneRegul(R), cechy = polePlanety('Ziemia — cechy gruntu', 2048, 1024, zwykla), prowincje = polePlanety('Ziemia — prowincje', 512, 256, zwykla);
+  const splyw = polePlanety('Ziemia — spływ i panwie', SIATKA_SPLYWU.w, SIATKA_SPLYWU.h, zwykla), linie = polePlanety('Ziemia — drogi i rurociągi', LINIE.w, LINIE.h, { filtr: false, typ: HalfFloatType });
   const kto = polePlanety('Ziemia — miasta i kopalnie w pobliżu', KTO.w, KTO.h, zwykla), obiekty = polePlanety('Ziemia — dane miast i kopalń', OBIEKTY.w, OBIEKTY.h, { filtr: false, typ: FloatType });
   // Góry co 2 km: indeks kafli i atlas po bajcie na komórkę. Rozmiar atlasu zna dopiero plik, a shader pyta tylko o liczbę kafli w rzędzie.
   const kafleGor = polePlanety('Ziemia — indeks gór', GORY.tw, GORY.th, zwykla), gory = new DataTexture(null, 1, 1, RedFormat);
   gory.name = 'Ziemia — góry z pomiaru';
   dane.tekstury.push(cechy, prowincje, splyw, linie, kto, obiekty, kafleGor, gory);
   const calkowite = v => floor(v.mul(255).add(0.5)), zKto = teksel(kto, KTO.w, KTO.h), zSplywu = teksel(splyw, SIATKA_SPLYWU.w, SIATKA_SPLYWU.h);
-  dane.cechy = uv => texture(cechy, uv, float(0));
-  dane.prowincje = uv => texture(prowincje, uv, float(0));
+  dane.cechy = dwuliniowo(cechy, 2048, 1024);
+  dane.prowincje = dwuliniowo(prowincje, 512, 256);
   dane.splyw = (x, y) => calkowite(zSplywu(x, y));
   dane.linie = teksel(linie, LINIE.w, LINIE.h);
   dane.kto = uv => calkowite(zKto(floor(uv.x.mul(KTO.w)), floor(uv.y.mul(KTO.h))));

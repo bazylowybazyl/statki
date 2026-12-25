@@ -68,8 +68,8 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
   let scenaGruntu = null;
   // Grunt kuli z pamięci kafli: reguły liczą się raz na miejsce, a piksel tylko je odczytuje.
-  const kafle = zRegul ? kaflePlanety('ziemia') : null, obrotOka = new Quaternion();
-  if (kafle) core.addFxStep({ name: 'Ziemia — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => stan.waga > 0 && kafle.krok(renderer, core.frameNowMs()) });
+  const kafle = zRegul ? kaflePlanety('ziemia') : null, obrotOka = new Quaternion(), okoKafli = new Vector3();
+  if (kafle) core.addFxStep({ name: 'Ziemia — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => !stan.wGryzie && kafle.krok(renderer, core.frameNowMs()) });
   gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli, przed: zRegul ? gruntGlobu.przedKula : null });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
@@ -93,7 +93,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     for (const [nazwa, s] of Object.entries(style)) s.obiekt.visible = nazwa === id;
     stan.styl = id;
   }
-  const stan = { h: 0, waga: 1, wGryzie: false, budzetRuin: 2.5, styl: '' };
+  const stan = { h: 0, wGryzie: false, budzetRuin: 2.5, styl: '' };
   ustawStyl('terraNova');
   const dziura = new Group();
   dziura.name = 'Ziemia — gryz';
@@ -158,15 +158,16 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
     gryz.uniformy.obrotChmur.value = kat;
     kamera = oko;
-    sama = waga >= 1; stan.waga = waga;
+    sama = waga >= 1;
     wGen.set(x, y, z).applyMatrix4(transformacja);
-    if (kafle) kafle.widok(wGen, obrotOka.copy(orientacja).invert().multiply(oko.quaternion), oko.projectionMatrix, core.composerTarget?.height || 1440);
     sun.copy(doSlonca).transformDirection(transformacja);
     // Wysokość gruntu wygładzona na 200 km: ma przesunąć rysunek globu na jego miejsce, a nie falować z każdą górą.
     if (gruntGlobu) {
       const r = wGen.length();
       gruntGlobu.klatka(transformacja, sun, wGen, pole.mapa && r < k.R + 1.6e6 && r > k.R ? gryz.wysokoscPod(wGen, r) : 0);
     }
+    // Grunt pod okrętem bywa kilka kilometrów nad poziomem zera, więc piksel jest drobniejszy, niż wynika z odległości od kuli.
+    if (kafle) { const r = wGen.length(); kafle.widok(okoKafli.copy(wGen).multiplyScalar(Math.max(k.R + 30, r - zRegul.dane.gruntPodOkiem.value * k.R) / r), obrotOka.copy(orientacja).invert().multiply(oko.quaternion), oko.projectionMatrix, core.composerTarget?.height || 1440); }
     // Poniżej przejścia nadpisuje to `obraz.ustaw`.
     if (scenaGruntu && waga >= 1) scenaGruntu.ustawZDaleka(wGen, sun, czas, Number(chmury));
     const g = gryz.ustaw(wGen.x, wGen.y, wGen.z, sun, 1 - waga);

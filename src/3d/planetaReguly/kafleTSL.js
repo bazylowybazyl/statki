@@ -35,18 +35,19 @@ export function kafleKuli(nazwa, zestaw, R) {
     const p = prosby.element(instanceIndex.div(uint(PELNY * PELNY))).toVar(), reszta = instanceIndex.mod(uint(PELNY * PELNY)).toVar(), x = reszta.mod(uint(PELNY)).toVar(), y = reszta.div(uint(PELNY)).toVar();
     const sciana = p.x.bitAnd(uint(255)).toVar(), poziom = p.x.shiftRight(uint(8)).toVar(), dzieli = float(uint(1).shiftLeft(poziom)).toVar(), teksel = float(T0).div(dzieli).toVar();
     // Grube kafle (z daleka) liczą się w czterech punktach teksela, inaczej brzegi mórz i miasta rwą się na schodki.
-    const ile = teksel.greaterThan(4000).select(int(4), int(1)).toVar(), barwa = vec3(0).toVar(), woda = float(0).toVar(), g = vec2(0).toVar(), noc = vec3(0).toVar(), waga = float(1).div(float(ile)).toVar();
+    const ile = teksel.greaterThan(4000).select(int(4), int(1)).toVar(), barwa = vec3(0).toVar(), woda = float(0).toVar(), cien = float(0).toVar(), g = vec2(0).toVar(), noc = vec3(0).toVar(), waga = float(1).div(float(ile)).toVar();
     Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => {
       const o = vec2(0).toVar(), nr = float(i).toVar();
       PUNKTY.forEach((q, k) => { If(ile.greaterThan(int(1)).and(nr.greaterThan(k - 0.5)), () => { o.assign(vec2(...q)); }); });
       const st = vec2(p.yz).add(vec2(float(x), float(y)).add(0.5 - RAMKA).add(o).div(KAFEL)).div(dzieli), w = zestaw.grunt(kierunekKafla(sciana, st), teksel.mul(0.8).toVar());
-      barwa.addAssign(w.barwa.mul(waga)); woda.addAssign(w.woda.mul(waga)); g.addAssign(w.nachylenie.mul(waga));
+      barwa.addAssign(w.barwa.mul(waga)); woda.addAssign(w.woda.mul(waga)); if (w.cien) cien.addAssign(w.cien.mul(waga)); g.addAssign(w.nachylenie.mul(waga));
       if (zestaw.noc) noc.addAssign(zestaw.noc(w).mul(waga));
     });
     // Ośmiobitowy zapis z pierwiastkiem: ciemne barwy, łagodne stoki i słabe światła dostają drobniejszy krok.
     const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = clamp(noc.z.div(max(jas, 1e-5)), 0, 1), gdzie = uvec2(p.w.mod(uint(W_RZEDZIE)).mul(uint(PELNY)).add(x), p.w.div(uint(W_RZEDZIE)).mul(uint(PELNY)).add(y)).toVar();
     const s = clamp(g.div(POCHYL), -1, 1).toVar();
-    textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda));
+    // Jeden kanał na wodę i cień gór: na wodzie cienia nie ma. Środek (128) to suchy grunt w słońcu, w górę woda, w dół cień.
+    textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda.mul(127).sub(cien.mul(128)).add(128).div(255)));
     textureStore(atlas[1], gdzie, vec4(sign(s).mul(sqrt(abs(s))).mul(0.5).add(0.5), sqrt(clamp(jas.div(JASNOC), 0, 1)), cieplo));
   })().compute(NA_RAZ * PELNY * PELNY, [GRUPA]).setName('kafleGruntu_' + nazwa);
   const ileGrup = [0, 1, 1]; kernel.count = ileGrup;
@@ -76,9 +77,10 @@ export function kafleKuli(nazwa, zestaw, R) {
     const dl = length(dx).toVar(), dp = length(dy).toVar(), wzdluz = dl.greaterThan(dp).select(dx, dy).toVar(), ile = clamp(ceil(max(dl, dp).mul(R).div(piksel.mul(1.7))), 1, 4).toInt().toVar(), waga = float(1).div(float(ile)).toVar();
     if (widac) If(widac.lessThan(0.012), () => { ile.assign(int(0)); });
     Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => { punkt(normalize(dir.add(wzdluz.mul(float(i).add(0.5).mul(waga).sub(0.5)))).toVar(), poziomow, A, B, waga); });
+    const wc = A.a.mul(255).sub(128).toVar(), cien = max(0, wc.div(-128)).mul(zestaw.dane.ileCienia ?? 1);
     const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
     // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia.
-    return { barwa: A.rgb, woda: A.a, nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+    return { barwa: A.rgb.mul(cien.oneMinus()), woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
   }
 
   // ── Klatka ──
