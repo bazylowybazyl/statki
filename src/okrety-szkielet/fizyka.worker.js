@@ -114,7 +114,7 @@ const ROZKAZY = {
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
-    const tor = blokadaToru(sc, nazwa) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
+    const tor = blokadaToru(sc, nazwa, a[0]) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
     if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },

@@ -307,7 +307,8 @@ export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], porty = [], 
       }
       podejscia.ORBITA = pkt(-14600, 21700, 15300);
       podejscia.AURELIA = pkt(-7400, -4250, 830);
-      podejscia.PRZELADUNEK = pkt(orbita.przeladunek, 0, -1140);
+      // z tunelem pod miastem A nad tym miejscem wisi szyna rampy portu: okręt czeka niżej, 77 m pod nią i ponad kilometr nad dnem kanału
+      podejscia.PRZELADUNEK = pkt(orbita.przeladunek, 0, orbita.tunelA ? -1450 : -1140);
       podejscia.MAGISTRALA = pkt(-8200, 0, -350);
       podejscia.MAGISTRALA.kurs -= 32000 / orbita.r;
       u.punkty.zatoka = pkt(orbita.przeladunek, -1360, -1190);

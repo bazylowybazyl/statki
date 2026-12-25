@@ -91,6 +91,16 @@ export function punktOrbity21(srodek, orbita, luk, bok = 0, z = 0) {
   return { x: srodek.x + r * Math.cos(a), y: srodek.y + r * Math.sin(a), z, kurs: a - Math.PI / 2 };
 }
 
+/** Wiersze kadłuba wzdłuż ringu [m]. W promieniu 100 km od portów co 946 m, poza nim błąd cięciwy < 3,2 m. Pyta o nie też pokład lewej strony, bo ma z kadłubem wspólną krawędź. */
+export function wierszeKorpusu21(orbita) {
+  const dziel = 3072, krok = orbita.obwod / dziel, luk = [];
+  for (let i = 0; i < dziel; i++) {
+    const n = Math.min(i, dziel - i - 1) * krok < 110000 ? 14 : 1;
+    for (let j = 0; j < n; j++) luk.push((i + j / n) * krok);
+  }
+  return orbita.przerwa ? wierszePrzerwy21(orbita, luk) : luk;
+}
+
 // Pełny zamknięty kadłub. Po profilu obiegamy wnętrze od strony planety,
 // wspinamy się przez tarasy miasta, schodzimy do kanału, potem przez nabrzeże
 // przemysłu wracamy kilem. Współrzędne poprzeczne są liczone od osi kanału.
@@ -112,15 +122,7 @@ export function korpusOrbity21(P, R, orbita, kurs) {
     [7020, P.spod, 'szynaC'], [-3100, P.spod, 'pancerzC'], [-5000, -5540, 'ramaC'],
     [-12920, -5540, 'pancerzC'], [-18200, -4610, 'szynaC']
   ];
-  // W promieniu 100 km od portów podział co 946 m, poza nim błąd cięciwy < 3,2 m.
-  const dziel = 3072, krok = orbita.obwod / dziel;
-  let luk = [];
-  for (let i = 0; i < dziel; i++) {
-    const n = Math.min(i, dziel - i - 1) * krok < 110000 ? 14 : 1;
-    for (let j = 0; j < n; j++) luk.push((i + j / n) * krok);
-  }
-  if (orbita.przerwa) luk = wierszePrzerwy21(orbita, luk);
-  const n = luk.length, punkty = new Float32Array(3 * profil.length * n);
+  const luk = wierszeKorpusu21(orbita), n = luk.length, punkty = new Float32Array(3 * profil.length * n);
   const cx = R * Math.sin(kurs), cy = -R * Math.cos(kurs);
   let o = 0;
   for (const s of luk) {
@@ -146,9 +148,11 @@ export function zakladOrbity21(o,k) {
   const i=k-o.liczba*Math.floor(k/o.liczba+.5);
   // Para zajętych stanowisk zamyka nabrzeże tuż przed śluzą.
   if(poleBramy21(o,i+2)>0 || poleBramy21(o,i+3)>0) return 2;
-  const a=Math.imul(i^(i>>>13),0x7feb352d)>>>0;
-  return a%5>=3 ? 0 : (a>>>15)%5===0 ? 1:2;
+  return skrotPrzesla(i)%5>=3 ? 0 : jednostkaWDoku21(i);
 }
+const skrotPrzesla=i=>Math.imul(i^(i>>>13),0x7feb352d)>>>0;
+/** Kto stoi w doku przęsła `i` (numer ze znakiem): 1 wolna pochylnia, mniej więcej co piąta, 2 frachtowiec. Pyta też układ lewej strony (`lewa21.js`). */
+export const jednostkaWDoku21=i=>(skrotPrzesla(i)>>>15)%5===0 ? 1:2;
 
 export function nocneDoki21(o,s) {
   return lukBramy21(o,najblizszaBrama21(o,s))-3*o.krok;

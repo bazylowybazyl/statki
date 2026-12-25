@@ -140,7 +140,7 @@ function przejrzyj(P, uklad, f) {
   const { orbita: o, pula } = uklad.droga;
   for (const m of P.siatki) {
     const g = m.geometry, n = g.instanceCount, nazwa = m.name.replace(/^RingStocznia:(21:)?/, '');
-    if (!g.isInstancedBufferGeometry || !(n > 0) || nazwa === 'Skorupa miasta') continue;
+    if (!g.isInstancedBufferGeometry || !(n > 0) || nazwa === 'Skorupa miasta' || nazwa.startsWith('lewa:')) continue;      // lewa strona: `lewa21Obraz`
     const X0 = m.position.x - pula.cx, Y0 = m.position.y - pula.cy, luk = (x, y) => (o.kat - Math.atan2(Y0 + y, X0 + x)) * o.r;
     const adresy = m.userData.adresyMiasta ?? m.userData.adresyTN ?? null;
     if (g.attributes.miejsceTN) {
