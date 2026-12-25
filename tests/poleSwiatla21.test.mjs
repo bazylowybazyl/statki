@@ -87,9 +87,30 @@ test('karta czyta to samo co procesor: natężenie, odbicie i niebo w bramie, ka
   ustawPoleRingu(); assert.deepEqual(nieb([0, 0, -900], [0, 0, 1]), [1, 1, 0], 'ring schowany: pełne niebo, zero lamp');
 });
 
+test('klej strony: plik z sieci po zbudowaniu materiału, bez nowego programu i bez zniszczonych tekstur; błąd zostawia dawne lampy', async (t) => {
+  const { klatkaPolaRingu, startPolaRingu } = await import('../src/gra/swiatlo/poleRingu.js'), { zastosujSwiatloKadluba } = await import('../src/3d/okretySzkielet/swiatloKadluba.js'), { stanPola } = await import('../src/3d/ringStocznia/poleSwiatla21.js');
+  const S = await scenaKadluba(), f = S.material(zastosujSwiatloKadluba(new THREE.MeshStandardNodeMaterial({ color: 0x808080 }))), B = S.renderer.backend, buduj = B.createNodeBuilder, fetch0 = globalThis.fetch, zgloszone = [];
+  t.after(() => { globalThis.fetch = fetch0; klatkaPolaRingu(null); POLE_RINGU.dok.value = 1; });
+  f([0, 0, -900], [0, 0, 1]);
+  let budowy = 0; B.createNodeBuilder = function (...a) { budowy++; return buduj.apply(this, a); };
+  stanPola.jest = false; globalThis.fetch = async () => new Response('', { status: 404 });
+  await startPolaRingu({ zglos: (w) => zgloszone.push(w) }, uk, null);
+  assert.equal(zgloszone.length, 1); assert.equal(stanPola.jest, false);
+  globalThis.fetch = async (u) => { assert.match(String(u), /assets\/terra-nova\/pole-swiatla-21\.bin$/); return new Response(readFileSync(PLIK)); };
+  await startPolaRingu({ zglos: (w) => zgloszone.push(w) }, uk, null);
+  assert.equal(zgloszone.length, 1); assert.equal(stanPola.jest, true);
+  const a = o.kat + 9.5 * o.krok / o.r, r = o.r + 6000, c = uk.srodekRingu, kamera = { matrixWorld: new THREE.Matrix4().makeTranslation(c.x + r * Math.cos(a), c.y + r * Math.sin(a), 0) };
+  klatkaPolaRingu(kamera, 1.6);
+  assert.ok(POLE_RINGU.miejsce.value.w > 0 && Math.abs(POLE_RINGU.miejsce.value.x - 6000) < 0.01); assert.equal(POLE_RINGU.dok.value, 1.6);
+  const M = POLE_RINGU.miejsce.value, przeslo = Math.floor(-9.5) + M.z - Math.floor(M.z); assert.ok(Math.abs(przeslo + 9.5) < 1e-3, 'miejsce oka w przęśle');
+  f([0, 0, -900], [0, 0, 1]);
+  assert.equal(budowy, 0, 'ten sam program'); assert.deepEqual(S.A.zle, []);
+  klatkaPolaRingu(null); assert.equal(POLE_RINGU.miejsce.value.w, 0);
+});
+
 test('miasto świeci na spód okrętu z planu ulic, a za skrajem pola przejmuje je bez dziury', async (t) => {
   const S = await scenaKadluba(), u = rozwiniecie21(o), plan = new THREE.DataTexture(new Uint8Array(4 * 16).fill(128), 4, 4, THREE.RGBAFormat, THREE.UnsignedByteType);
-  plan.needsUpdate = true; ustawPlanPola(plan); ZRODLA.nowe.value = 1; cienCialUniforms.barwaSlonca.value.set(2, 1.8, 1.5);
+  await wczytajPoleRingu(bajty, { zostaw: true }); plan.needsUpdate = true; ustawPlanPola(plan); ZRODLA.nowe.value = 1; cienCialUniforms.barwaSlonca.value.set(2, 1.8, 1.5);
   t.after(() => { ustawPlanPola(null); ustawPoleRingu(); cienCialUniforms.barwaSlonca.value.set(0, 0, 0); });
   const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz), 1))(); const f = S.material(m);
   const nad = (bok, h, n) => { const a = o.kat - 70.5 * o.krok / o.r, r = o.r + bok; ustawPoleRingu(r * Math.cos(a), r * Math.sin(a), PLAN_TN.poziom + h + 100, o, u); return f([0, 0, -100], n); };

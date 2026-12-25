@@ -15,6 +15,7 @@ import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
+import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
 import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
@@ -251,6 +252,7 @@ export const modulStoczni = {
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
       ustawMape(R);
       await this.dodajOdbicia(R);
+      await startPolaRingu(ctx, this.uklad, this.obraz.przesla?.miasto?.zabudowa?.mapa);      // lampy ringu na kadłubach okrętów
     }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
     if (this.cienie?.rzucajace) ctx.Core3D.addFxStep(this.cienie.krok);   // po kroku odbić: `wolno` pyta, czy ten już pracował
@@ -499,6 +501,7 @@ export const modulStoczni = {
     const widok = this.wlaczona && this.wariant === 'C' && this.obraz?.grupa?.visible;
     this.nrKlatki++;
     this.kanal?.(widok ? ctx.Core3D.cameraPersp : null, this.uklad);
+    klatkaPolaRingu(widok ? ctx.Core3D.cameraPersp : null, this.dok?.mnoznik);
     if (this.odbicia) this.okoOdbic(ctx, widok);
     if (this.port) this.okoPortu(ctx, widok);
     const d = this.dok;
