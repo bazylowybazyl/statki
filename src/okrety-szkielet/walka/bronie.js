@@ -33,10 +33,10 @@ const RODZINY = {
   marsHydra: Object.freeze({ t: [2, 19], lufy: [[-9, 0], [9, 0]], przes: null, wylot: 24, pion: [0, 80], wyrzutnia: true }),
   marsFlak: Object.freeze({ t: [3, 14], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 47, pion: [-10, 85] }),
   marsPd: Object.freeze({ t: [5, 13], lufy: [[0, 0]], przes: null, wylot: 20, pion: [-10, 85] }),
-  // Supercapital Terra Novy: w jednostkach okrętu (scripts/blender/supercapital_tn/wieze_gry.py). Wieża główna stoi
-  // odchylona o 5° do tyłu — jej −9° to na wprost 4° pod poziom (z −5° nie sięgała celu przed dziobem).
-  tnGlowna: Object.freeze({ t: [27.72, 13.356], lufy: [[-12.096, 0], [0, 0], [12.096, 0]], przes: null, wylot: 108.36, pion: [-9, 50] }),
-  tnBateria: Object.freeze({ t: [12, 6], lufy: [[-3.9, 0], [3.9, 0]], przes: null, wylot: 45.5, pion: [-8, 70] }),
+  // Supercapital Terra Novy: w jednostkach okrętu (scripts/blender/supercapital_tn/wieze_gry.py). Wieża główna i bateria to kule
+  // laserowe: czop leży w środku kuli, więc pochylenie nie wymaga miejsca na lufy i sięga niemal zenitu.
+  tnGlowna: Object.freeze({ t: [0, 11.34], lufy: [[0, 0]], przes: null, wylot: 36.18, pion: [-12, 85] }),
+  tnBateria: Object.freeze({ t: [0, 5.04], lufy: [[0, 0]], przes: null, wylot: 16.08, pion: [-12, 85] }),
   tnDzialko: Object.freeze({ t: [-0.6, 7], lufy: [[0, 0]], przes: null, wylot: 14.1, pion: [-10, 85] }),
   // W jednostkach węzła GLB Iron Skulla. Skala 0,8 Kła jest już w wierzchołkach.
   pirateFang: Object.freeze({ t: [19.2, 8.4], lufy: [[-5.28, 0], [5.28, 0]], przes: null, wylot: 32.48, pion: [-8, 65] }),
@@ -68,14 +68,14 @@ export const RODZINY_WIEZ = Object.freeze(Object.fromEntries(Object.entries(RODZ
  */
 export const WIENIEC_MARSA = Object.freeze({ marsValkyrie: 39, marsPhobos: 32, marsHydra: 19, marsFlak: 15, marsPd: 13 });
 /** To samo dla wież Terra Novy: na „Aquili” stoją w swoim rozmiarze, na mniejszym okręcie z `wiezeZPodstawy` (jacht) maleją do podstawy. */
-export const WIENIEC_TN = Object.freeze({ tnGlowna: 28, tnBateria: 12.6, tnDzialko: 6.4 });
+export const WIENIEC_TN = Object.freeze({ tnGlowna: 36.18, tnBateria: 16.08, tnDzialko: 6.4 });
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
+  tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria', special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
   vulcan_minigun: 'vulcan', helios_laser: 'helios', heavy_autocannon: 'heavy', lance_rail_m: 'lance',
   special_goliath_autocannon: 'goliath', special_plasma_gatling: 'plasmaGatling', special_valkyrie_railgun: 'valkyrie'
 });
@@ -105,7 +105,7 @@ export function bronOkretu(id) {
   const obr = (Number(w.baseDamage) || 10) * (w.mountType === 'fighter' && w.category === 'ciws' ? 0.2 : 1);
   const rodzina = RODZINA_BRONI[id] || null;
   const R = rodzina ? RODZINY_WIEZ[rodzina] : null;
-  const obrot = (OBROT_ROZMIARU[w.size] || 80) * DEG;
+  const obrot = (Number(w.traverse) || OBROT_ROZMIARU[w.size] || 80) * DEG;
   const b = Object.freeze({
     id, nazwa: w.name || id, rozmiar: w.size || 'M', kategoria: w.category || '',
     pd: w.mountType === 'aux',      // obrona punktowa — własny stały mnożnik zasięgu (`MNOZNIK_PD`), nie „Zasięg dział”
@@ -113,7 +113,8 @@ export function bronOkretu(id) {
     rodzina,
     // prawo trafienia (`strzal`, `belkiStrzalu`)
     obrazenia: obr * (w.flakHullFactor ?? 1), obrazeniaTarczy: obr * (w.flakHullFactor ?? 1) * (w.shieldDamageMul ?? 1),
-    promien: rakieta ? 40 : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
+    // wiązka wypala punkt, nie popycha konstrukcji
+    promien: rakieta ? 40 : wiazka ? Math.min(9, PCHNIECIE_ROZMIARU[w.size] || 9) : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
     promienPrzebicia: w.structuralPenetration?.radius, glebokoscPrzebicia: w.structuralPenetration?.depth,
     wybuch: rakieta ? (Number(w.explosionRadius) || 72) * 0.76 : bomba ? 34 : 0,
     falaWewnatrz: id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' ? FALA_WEWNATRZ : null,
@@ -126,6 +127,7 @@ export function bronOkretu(id) {
     odstepLuf: Number(w.barrelDelay) || 0,
     naprzemienne: !!w.alternateBarrels, ladowanie: w.chargeTime || 0,
     katWyrzutu: id === 'mars_hydra' ? w.launchElevation * DEG : 0,
+    // rakiety: salwa z wyrzutni; wiązka z `burstCount` > 1 stoi na celu tyle impulsów
     salwa: Math.max(1, (w.burstCount | 0) || 1), odstepSalwy: Number(w.burstDelay) || 0.1,
     // wieża
     obrot, obrotPion: obrot * 0.8

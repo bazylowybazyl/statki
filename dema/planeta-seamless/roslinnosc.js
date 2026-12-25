@@ -600,6 +600,7 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
         .mul(krzew ? 1 : tundra.mul(-0.43).add(1));
       const pos = lokalnie.add(vec3(xy.mul(step(0.01, waga)), wysokosc.mul(waga).sub(waga.oneMinus().mul(0.32)))).toVar();
       gdzie.assign(pos);
+      pogoda.walka?.wierzcholek(pos);
       return pos;
     }
 
@@ -630,6 +631,7 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
       const pos = sr.add(rog.mul(wymiar.w).mul(rozmiar).mul(widac)).toVar();
       oswietlenie.assign(vec3(os, typ));
       gdzie.assign(pos);
+      pogoda.walka?.wierzcholek(sr);
       return pos;
     }
     const poziom = attribute('pelny', 'float');
@@ -643,18 +645,20 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
     const normalna = attribute('normal', 'vec3');
     oswietlenie.assign(vec3(obroc(normalna, cs), normalna.z));
     gdzie.assign(pos);
+    pogoda.walka?.wierzcholek(pos);
     return pos;
   })();
   mat.colorNode = Fn(() => {
     const dzien = smoothstep(-0.14, 0.18, u.sun.z);
     const dystans = length(gdzie.sub(vec3(0, 0, u.wys))).toVar();
-    const albedo = vec3(0).toVar(), strona = float(1).toVar();
+    const albedo = vec3(0).toVar(), strona = float(1).toVar(), wBlysku = {};
     if (zagajnik) {
       const listki = texture(buk.tekstury.imp, klatka).toVar();
       const n = texture(buk.tekstury.impN, klatka).rgb.mul(2).sub(1).toVar();
       Discard(listki.a.lessThan(mix(0.29, 0.14, smoothstep(1400, 5400, dystans))));
       const normalna = normalize(vec3(obroc(n, oswietlenie.xy), n.z));
       strona.assign(max(0, dot(normalna, u.sun).mul(0.85).add(0.15)));
+      wBlysku.n = normalna;
       albedo.assign(listki.rgb.mul(kolor));
     } else if (buk) {
       const dane = attribute('color', 'vec4'), rodzaj = step(0.5, dane.y);
@@ -663,6 +667,7 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
       Discard(liscie.a.lessThan(0.34).and(rodzaj.greaterThan(0.5)));
       const n = normalize(oswietlenie);
       const mu = dot(n, u.sun);
+      wBlysku.n = n; wBlysku.liscie = rodzaj;
       strona.assign(max(0, mu.add(rodzaj.mul(0.16))).add(mu.negate().max(0).mul(rodzaj).mul(0.21)));
       const koraPnia = kora.rgb.mul(vec3(0.35, 0.296, 0.24));
       albedo.assign(mix(koraPnia, liscie.rgb.mul(kolor), rodzaj).mul(dane.x.mul(0.62).add(0.38)));
@@ -685,7 +690,8 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
     const gestosc = mix(1 / (20500 * (p.profil?.przejrzystosc ?? 1)), 1 / 155000, smoothstep(0, 9300, u.wys))
       .mul(mix(0.24, 1, smoothstep(0.31, 0.99, ukos)));
     const dal = exp(dystans.negate().mul(gestosc)).oneMinus().mul(0.86);
-    return pogoda.widok(gdzie, mix(zabarw(albedo, p.profil?.rosliny?.barwa).mul(osw), barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), dal));
+    const barwa = zabarw(albedo, p.profil?.rosliny?.barwa), kolorRosliny = mix(barwa.mul(osw), barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), dal);
+    return pogoda.widok(gdzie, kolorRosliny, pogoda.walka?.rosliny({ barwa, reszta: kolorRosliny, ...wBlysku }).mul(dal.oneMinus()));
   })();
   const mesh = new THREE.Mesh(roslina(buk, daleka, runo, krzew), mat);
   mesh.name = mat.name;
@@ -769,7 +775,8 @@ export function rumosz(p, u, pogoda, podstawa, korony) {
     const sw = max(0, dot(n, u.sun)).mul(pogoda.cien(gdzie)).mul(1.38);
     const osw = doswietl(barwaProfilu(p.profil?.kamienie?.otoczenie, [0.168, 0.188, 0.239]), n, u.sun.z, barwy).add(barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(sw));
     const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
-    return pogoda.widok(gdzie, albedo.mul(osw).mul(dzien).mul(korony.probkuj(gdzie).mul(0.82).oneMinus()));
+    const kolorKamienia = albedo.mul(osw).mul(dzien).mul(korony.probkuj(gdzie).mul(0.82).oneMinus());
+    return pogoda.widok(gdzie, kolorKamienia, pogoda.walka?.bryla({ lok: gdzie, n, barwa: albedo, reszta: kolorKamienia }));
   })();
   const mesh = new THREE.Mesh(odlam(), mat);
   mesh.name = mat.name;

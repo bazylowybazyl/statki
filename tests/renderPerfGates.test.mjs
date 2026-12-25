@@ -221,7 +221,7 @@ test('wybuchy bez PointLight (światło zmieniało klucz programu) — światło
     const src = readSrc(path).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
     assert.doesNotMatch(src, /PointLight|SpotLight/, path);
   }
-  assert.match(readSrc('src/3d/explosions/explosionFx.js'), /grid\.addWorld\(x, y, 70 \+ R \* 0\.25, range,/);
+  assert.match(readSrc('src/3d/explosions/explosionFx.js'), /grid\.addWorld\(x, y, 70 \+ R \* 0\.25 \+ this\.bZ\[i\], range,/);
   // Rakiety i Supernowa (port WebGPU, zadanie 19): światła wybuchów, dysz i łuków idą do
   // siatki świateł efektów Core3D (grid.addWorld), nie do świateł sceny three.
   for (const f of ['effects', 'rocketFx', 'smoke', 'fireballs', 'missileBodies', 'nebula', 'arcs', 'glow', 'plumes', 'sparks']) {

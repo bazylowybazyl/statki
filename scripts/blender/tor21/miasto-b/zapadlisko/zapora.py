@@ -43,9 +43,9 @@ def _lawica(s, i):
 
 
 def lewiatan(s, x, h, dl, zwrot, lod):
-    """Ciemna sylwetka wieloryba w toni: tułów, płetwa ogonowa i piersiowa, jaśniejszy brzuch."""
-    n, m = ((22, 10), (9, 6), (5, 4))[lod]; t = np.linspace(-.5, .5, n); r = 27 * dl / 300 * np.clip(1 - np.abs(t * 1.75 + .12) ** 2.2, .02, 1) ** .8; P = np.column_stack([x + zwrot * t * -dl, 34 + 0 * t, h + 16 * np.sin(t * 5)]); f = np.arange(m) * 2 * PI / m; c1, c2 = np.array((.0025, .030, .052)), np.array((.010, .105, .135)); Q = np.stack([np.stack([P[:, 0], P[:, 1] + r * .55 * np.cos(q), P[:, 2] + r * np.sin(q)], 1) for q in f], 1); k = np.stack([np.tile(c2 if math.sin(q) < -.4 else c1 * (1.6 if math.sin(q) > .7 else 1), (n, 1)) for q in f], 1); s.plat(Q, np.concatenate([k, np.full((n, m, 1), .85)], -1), False, zamk_v=True, odwroc=zwrot > 0)
-    e, b = P[-1], P[int(n * .42)]; d = -zwrot; K = (.003, .036, .060, .85)
+    """Sylwetka wieloryba w toni, rozjaśniona wodą, która go dzieli od szyby (czarna wyglądała jak naklejka): tułów, płetwa ogonowa i piersiowa, jaśniejszy brzuch."""
+    n, m = ((22, 10), (9, 6), (5, 4))[lod]; t = np.linspace(-.5, .5, n); r = 27 * dl / 300 * np.clip(1 - np.abs(t * 1.75 + .12) ** 2.2, .02, 1) ** .8; P = np.column_stack([x + zwrot * t * -dl, 34 + 0 * t, h + 16 * np.sin(t * 5)]); f = np.arange(m) * 2 * PI / m; c1, c2 = np.array((.0080, .078, .112)), np.array((.040, .270, .315)); Q = np.stack([np.stack([P[:, 0], P[:, 1] + r * .55 * np.cos(q), P[:, 2] + r * np.sin(q)], 1) for q in f], 1); k = np.stack([np.tile(c2 if math.sin(q) < -.4 else c1 * (1.6 if math.sin(q) > .7 else 1), (n, 1)) for q in f], 1); s.plat(Q, np.concatenate([k, np.full((n, m, 1), .85)], -1), False, zamk_v=True, odwroc=zwrot > 0)
+    e, b = P[-1], P[int(n * .42)]; d = -zwrot; K = (.0085, .084, .120, .85)
     for T in ([e - (d * dl * .05, 0, 0), e + (d * dl * .13, -4, 48 * dl / 300), e + (d * dl * .07, 0, 6)], [e - (d * dl * .05, 0, 0), e + (d * dl * .07, 0, 6), e + (d * dl * .12, -4, -26 * dl / 300)], [b, b + (d * dl * .10, -6, -4), b + (d * dl * .16, -12, -62 * dl / 300)]): T = np.array(T); w = np.cross(T[1] - T[0], T[2] - T[0]); s.tr([T if w[1] < 0 else T[::-1]], K)
 
 

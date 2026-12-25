@@ -7,7 +7,7 @@ import { Discard, Fn, If, abs, attribute, clamp, cross, dot, float, fwidth, leng
   positionGeometry, pow, smoothstep, step, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN, wPorcie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
-import { kmFali21, falaAut21, stanSwiatel21, kmEkspresu21, numerKm, punktSzyny21, lukPociagu21 } from '../../game/ringStocznia/ruchUlic21.js';
+import { FAZA_21, kmFali21, falaAut21, stanSwiatel21, kmEkspresu21, numerKm, punktSzyny21, lukPociagu21 } from '../../game/ringStocznia/ruchUlic21.js';
 import { partia21, ustawOsie21 } from './daneDzielnic21.js';
 import { swiatlaAut21, ustawOprawy21 } from './oprawy21.js';
 import { piesi21, piesiNaUlicach21 } from './piesi21.js';
@@ -292,6 +292,7 @@ function materialAut(L,mapa) {
 
 const a={}, b={}, p={}, q={};
 const wOkolicy = (s,L) => s-L*Math.round(s/L);
+const modulo = (a,n) => a-n*floor(a/n);
 // Rama z planu stoi poziomo także na pochyłej jezdni: na zjeździe (do 12%) zderzaki furgonu mijałyby nawierzchnię o pół metra.
 // `spad` — przyrost wysokości na metr jazdy.
 function pochyl(q,spad) {
@@ -551,6 +552,64 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     const dx=srodek.x-oko.x, dy=srodek.y-oko.y, dz=srodek.z-oko.z, d=zasieg+R;
     return dx*dx+dy*dy+dz*dz>d*d || poza(srodek,pr+2*R);
   }
+  // WIDOCZNE KAWAŁKI TRASY. Z tysięcy pojazdów planu w stożku kamery jeździ kilka, więc najpierw przeglądamy odcinki trasy (paczkami
+  // po 16, każda z własną kulą), a pętla pasa skacze po samych pojazdach, które mogą na nich stać. Dokładne testy pojazdu zostają te same.
+  const PACZKA=16, przeglady=new Map();
+  let numerPrzegladu=0;
+  function przeglad(trasa) {
+    let w=przeglady.get(trasa);
+    if (!w) {
+      const n=Math.ceil(trasa.odcinki.length/PACZKA);
+      przeglady.set(trasa,w={ n, numer:0, ile:0, od:new Float64Array(trasa.odcinki.length), do:new Float64Array(trasa.odcinki.length),
+        kulaK:new Int32Array(3*n).fill(0x7fffffff), kulaW:new Int32Array(3*n), kula:new Float32Array(12*n) });
+    }
+    return w;
+  }
+  function kulaPaczki(w,trasa,k,nr,u0) {
+    const i=(((k%3)+3)%3)*w.n+nr;
+    if (w.kulaK[i]!==k || w.kulaW[i]!==rama.wersja) {
+      const l0=nr*PACZKA, l1=Math.min(trasa.odcinki.length,l0+PACZKA);
+      let x=0, y=0, z=0, R=0;
+      for (let l=l0;l<l1;++l) { const j=kulaOdcinka(k,trasa.odcinki[l],u0); x+=kula[j]; y+=kula[j+1]; z+=kula[j+2]; }
+      x/=l1-l0; y/=l1-l0; z/=l1-l0;
+      for (let l=l0;l<l1;++l) { const j=kulaOdcinka(k,trasa.odcinki[l],u0); R=wieksza(R,Math.sqrt((kula[j]-x)**2+(kula[j+1]-y)**2+(kula[j+2]-z)**2)+kula[j+3]); }
+      w.kula[4*i]=x; w.kula[4*i+1]=y; w.kula[4*i+2]=z; w.kula[4*i+3]=R+1;
+      w.kulaK[i]=k; w.kulaW[i]=rama.wersja;
+    }
+    return 4*i;
+  }
+  // Kilometry [od, do] kawałków, których `odcinekPoza` nie odrzuca. `okno` — połowa okna kilometrażu wokół oka (0 — cała trasa).
+  function widoczne(trasa,k,u0,sOka,oko,zasieg,pr,okno) {
+    const w=przeglad(trasa);
+    if (w.numer===numerPrzegladu) return w;
+    const {km,odcinki}=trasa, pocz=r[odcinki[0]]+u0-sOka;
+    let ile=0, ostatni=-2;
+    w.numer=numerPrzegladu;
+    for (let nr=0;nr<w.n;++nr) {
+      const l0=nr*PACZKA, l1=Math.min(odcinki.length,l0+PACZKA);
+      if (okno>0 && modul(wOkolicy(pocz+(km[l0]+km[l1])*.5,u.okres))-(km[l1]-km[l0])*.5>okno) continue;
+      const i=kulaPaczki(w,trasa,k,nr,u0), R=w.kula[i+3], d=zasieg+R;
+      srodek.x=w.kula[i]; srodek.y=w.kula[i+1]; srodek.z=w.kula[i+2];
+      const dx=srodek.x-oko.x, dy=srodek.y-oko.y, dz=srodek.z-oko.z;
+      if (dx*dx+dy*dy+dz*dz>d*d || poza(srodek,pr+3*R)) continue;
+      for (let l=l0;l<l1;++l) {
+        if (odcinekPoza(k,odcinki[l],u0,oko,zasieg,pr)) continue;
+        if (l===ostatni+1) w.do[ile-1]=km[l+1]; else { w.od[ile]=km[l]; w.do[ile++]=km[l+1]; }
+        ostatni=l;
+      }
+    }
+    w.ile=ile;
+    return w;
+  }
+  // Zielona fala: czy grupa aut z cyklu `c` może stać na widocznym kawałku trasy.
+  function cyklWidoczny(fala,c,w) {
+    const od=fala.zakres[2*c], kon=fala.zakres[2*c+1], L=fala.dl;
+    for (let i=0;i<w.ile;++i) {
+      const a=w.od[i]-1, b=w.do[i]+1;
+      if ((od<=b && kon>=a) || (od+L<=b && kon+L>=a) || (od-L<=b && kon-L>=a)) return true;
+    }
+    return false;
+  }
   // `odMiasta` — odległość oka od bryły miasta w przekroju ringu (dolne ograniczenie odległości do każdego pojazdu):
   // pas, którego zasięg jest mniejszy, nie ma czego pokazać i jego pętla się nie liczy (oko wysoko nad ringiem).
   function ruch(sOka,oko,czas,x0,y0,stan,adres,montaz,odMiasta=0) {
@@ -604,6 +663,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     stan.zielone=fazy.value.x===2?1:fazy.value.y===2?2:0;
     for (let k=rep-1;k<=rep+1;++k) {
       const u0=k*u.okres;
+      numerPrzegladu++;
       for (let i=0;i<pasy.length;++i) {
         const {nr,v,y,n,odstep,trasa,fala}=pasy[i];
         const zasieg=nr===1?23700:nr===9?2350:8750;
@@ -613,7 +673,21 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
         const faza=czas*v+(nr===1?odStacji:i*179);
         const baza=faza-odstep*floor(faza/odstep);
         if (modul(u0+u.okres*.5-sOka)>u.okres*.5+zasieg) continue;
+        const kawalki=nr===1?null:widoczne(trasa,k,u0,sOka,oko,zasieg,360,nr===9?0:zasieg+875);
+        if (kawalki!==null && kawalki.ile===0) continue;
+        const cykl=fala?floor((takt-fala.faza)/FAZA_21.okres):0;
+        let kw=0;
         for (let j=0;j<n;++j) {
+          if (fala) {
+            // auta jednej grupy są w cyklu `cykl` albo o jeden wcześniejszym
+            const g=j/fala.grupa;
+            if (g===floor(g) && !cyklWidoczny(fala,modulo(g+cykl,fala.cykle.length),kawalki) && !cyklWidoczny(fala,modulo(g+cykl-1,fala.cykle.length),kawalki)) { j+=fala.grupa-1; continue; }
+          } else if (kawalki!==null && j>0 && j<n-1) {
+            // równy odstęp (z losowym przesunięciem do 0,21): skok do pierwszego auta, które może być na widocznym kawałku
+            while (kw<kawalki.ile && (kawalki.do[kw]-baza)/odstep+.2101<j) kw++;
+            const pierwszy=kw<kawalki.ile?Math.ceil((kawalki.od[kw]-baza)/odstep-.2101):n-1;
+            if (pierwszy>j) j=Math.min(pierwszy,n-1);
+          }
           const indeks=fala?j:j-floor(faza/odstep);
           const ziarno=Math.imul(indeks-n*floor(indeks/n)+i*1303,0x1b873593)>>>0;
           const los=(ziarno^(ziarno>>>7))>>>0;

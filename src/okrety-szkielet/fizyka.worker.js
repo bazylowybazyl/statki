@@ -10,7 +10,7 @@
 import { buforyOsrodka } from './osrodek/osrodek.js';
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { planFlot, zastosujFloty } from './swiat/floty.js';
-import { parsujGlb } from './obraz/glb.js';
+import { oddajPartie, parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
@@ -164,7 +164,7 @@ self.onmessage = (ev) => {
       const t0 = performance.now();
       // modele z surowych plików — te same co na stronie (budowa deterministyczna: lustro strony ma identyczne struktury)
       const modele = {};
-      for (const [k, r] of Object.entries(m.surowe)) modele[k] = daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta);
+      for (const [k, r] of Object.entries(m.surowe)) { modele[k] = daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta); oddajPartie(modele[k]); }
       sc = new ScenaSzkieletu(modele, m.opcje);
       const u = m.ustawienia || {};
       if (u.zderzeniaOdlamkow !== undefined) sc.zderzeniaOdlamkow = u.zderzeniaOdlamkow;

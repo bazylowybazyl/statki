@@ -60,7 +60,8 @@ export function wierzcholekRuin(B, lista, v) {
 
 /**
  * `T` — plan (`planTSL.js`), `cien` — `utworzCienMiasta`, `u` — { sun, wys } w osiach lokalnych, `pogoda` — chmury i mgła sceny.
- * Oświetlenie i mgła wspólne z maszynami: `swiatloPowierzchni`.
+ * Oświetlenie i mgła wspólne z maszynami: `swiatloPowierzchni`. Światło wybuchów liczy wierzchołek (`pogoda.walka.wierzcholek`), bo ściany
+ * zasłaniają się po kilka razy.
  */
 export function swiatloPowierzchni({ lok, n, ao, barwa, zar = null, polysk = null }, u, cien, pogoda) {
   const d = length(lok.sub(vec3(0, 0, u.wys))).toVar(), sl = cien.probkuj(lok, n).mul(pogoda.cien(lok)).toVar();
@@ -81,14 +82,14 @@ export function swiatloPowierzchni({ lok, n, ao, barwa, zar = null, polysk = nul
   wynik.addAssign(vec3(1.1, 0.57, 0.24).mul(smoothstep(7000, 26000, d).mul(dzien.oneMinus()).mul(0.045)));
   wynik.addAssign(barwa.mul(u.swiatla.probkuj(lok, n)).mul(ao.mul(0.7).add(0.3)).mul(mgla.oneMinus()));
   if (zar) wynik.addAssign(zar.mul(mgla.oneMinus()));
-  return pogoda.widok(lok, wynik);
+  return pogoda.widok(lok, wynik, pogoda.walka?.bryla({ n, barwa: barwa.mul(ao.mul(0.6).add(0.4)), reszta: wynik, zWierzcholka: true }).mul(mgla.oneMinus()));
 }
 
 /** `zCieciem` — kwartały na granicy pokosu. Reszta miasta nie ma `Discard`, bo wyłącza on wczesny test głębi. */
 export function materialRuin(B, lista, T, szum, cien, u, pogoda, zCieciem = false) {
   const v = zmienneRuin(), mat = new MeshBasicNodeMaterial({ toneMapped: false, side: DoubleSide });
   mat.name = 'Ziemia — ruiny' + (zCieciem ? ' na granicy pokosu' : ''); mat.forceSinglePass = true;
-  mat.positionNode = Fn(() => wierzcholekRuin(B, lista, v))();
+  mat.positionNode = Fn(() => { const lok = wierzcholekRuin(B, lista, v); pogoda.walka?.wierzcholek(lok); return lok; })();
   mat.colorNode = Fn(() => {
     const rodzaj = floor(v.dane.x.add(0.5)).toVar(), jest = (...r) => r.map(q => rodzaj.equal(q)).reduce((a, b) => a.or(b));
     // Numer po interpolacji to 2,9999…: bez zaokrąglenia hasz zmieniałby się co piksel.

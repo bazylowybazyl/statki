@@ -21,6 +21,7 @@ import { ALBEDO, G, daneOkaPlanu, kolumnaSlonca, oknoSlonca, piramidaWysokosci, 
 import { wysokoscDachu } from './cienDzielnicy.js';
 import { cienWybuchow, dachyZMarginesem } from './cienWybuchow.js';
 import { SWIATLO_RINGU, buforyLatarni, lampyWPunkcie, siatkaRingu } from './swiatloRingu.js';
+import { oddajDanePoWyslaniu, oddajKopieCpu } from '../tsl/kopiaCpu.js';
 
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
 export const GI = {
@@ -77,7 +78,7 @@ function mapaDachow(nazwa, poziomy) {
   t.name = 'Terra Nova / ' + nazwa;
   t.mipmaps = poziomy; t.generateMipmaps = false; t.minFilter = t.magFilter = T.NearestFilter;
   t.wrapS = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true;
-  return t;
+  return oddajDanePoWyslaniu(t);
 }
 function mapaTarasu(u) {
   const t = new T.DataTexture(Uint16Array.from(tabelaTarasu(u), T.DataUtils.toHalfFloat), G.TARAS_T, G.TARAS_F, T.RGFormat, T.HalfFloatType);
@@ -400,6 +401,7 @@ export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
       let od = t0;
       kolejka.onSubmittedWorkDone().then(() => { od = performance.now(); });
       for (const k of [kernele.stala, kernele.grunt, kernele.okno]) policz(renderer, k, 0, 0);
+      oddajKopieCpu(renderer, [bufory.stan, bufory.wyniki]);      // piszą i czytają je tylko kernele
       kolejka.onSubmittedWorkDone().then(() => { czasy.kernele = performance.now() - od; });
       czasy.rozgrzewka = performance.now() - t0;
     },

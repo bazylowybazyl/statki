@@ -1037,14 +1037,14 @@ export class Walka {
         continue;
       }
       // salwa rakiet w toku — wychodzi niezależnie od spustu
-      if (W.salwa[i] > 0) { if (ok.zniszczony) { W.salwa[i] = 0; continue; } if (W.salwaT[i] <= 0) this._rakieta(ok, W, i, B, celOk, maCel); continue; }   // zniszczony (wnętrzności) — salwa urwana
+      if (W.salwa[i] > 0 && B.rodzaj === RODZAJ.RAKIETA) { if (ok.zniszczony) { W.salwa[i] = 0; continue; } if (W.salwaT[i] <= 0) this._rakieta(ok, W, i, B, celOk, maCel); continue; }   // zniszczony (wnętrzności) — salwa urwana
       // cel wieży: grupa na AUTOMACIE — własny cel wieży (`automat.js`; bez celu celuje w cel okrętu, nie strzela), inaczej
       // cel okrętu (kursor gracza, mózg NPC) i spust grupy
       const auto = W.auto[w.grupa] === 1 && B.rodzaj !== RODZAJ.RAKIETA;
       // (pętla mała: kompilator wkleja `wyprzedzenie` — wywołanie niewklejone pakuje argumenty-liczby na stercie)
       let tOk = celOk, spust = W.ogien[w.grupa], src = _cel;
       if (auto) { const t = this._celAuto(ok, W, i, B); spust = t ? 1 : 0; if (t) { tOk = t; src = _ca; } }
-      if (src === _cel && !maCel) { W.blad[i] = 9; continue; }
+      if (src === _cel && !maCel) { W.blad[i] = 9; W.salwa[i] = 0; continue; }     // bez celu gaśnie też trwająca wiązka
       let tx = src[0], ty = src[1], tz = src[2];
       // punkt celowania z wyprzedzeniem (pocisk dziedziczy prędkość strzelca → prędkość względna celu)
       if (tOk && B.rodzaj === RODZAJ.POCISK && B.predkosc > 0) {
@@ -1079,6 +1079,17 @@ export class Walka {
         bl = pc === pitchD ? Math.abs(ry) + Math.abs(pitchD - W.pitch[i]) : 9;
       }
       W.blad[i] = bl;
+      // WIĄZKA W TOKU (Orbis): wieża dalej prowadzi cel, kolejne impulsy idą bez spustu aż do końca serii. Gaśnie z blokadą okrętu
+      // i gdy cel wyszedł poza mechaniczne pole ostrzału albo automat został bez celu (nie zamiata wtedy nieba w stronę kursora).
+      if (W.salwa[i] > 0) {
+        if (blokada || ok.zniszczony || bl >= 9 || (auto && !spust)) W.salwa[i] = 0;
+        else if (W.salwaT[i] <= 0) {
+          this._strzal(ok, W, i, B, vb, wb, W.lufa[i], 1);
+          W.salwa[i]--;
+          W.salwaT[i] = B.odstepSalwy;
+        }
+        continue;
+      }
       if (!spust || W.przel[i] > 0 || blokada) continue;
       // wieże NPC z AI (`W.tylkoWZasiegu`, krok 5) i automat: spust tylko na cel w zasięgu broni tej wieży
       // zasięg po nastawach (`this.lot(B)` — ta sama droga co życie pocisku i mózg AI), nie `B.zasieg` z karty
@@ -1098,6 +1109,10 @@ export class Walka {
       if (B.odstepLuf > 0) {
         W.salwa[i] = B.lufy - 1;
         W.salwaT[i] = B.odstepLuf;
+      }
+      if (B.rodzaj === RODZAJ.WIAZKA && B.salwa > 1) {
+        W.salwa[i] = B.salwa - 1;
+        W.salwaT[i] = B.odstepSalwy;
       }
       this._strzal(ok, W, i, B, vb, wb, W.lufa[i], B.odstepLuf > 0 ? 1 : B.lufy);
       if (B.naprzemienne) W.lufa[i] = (W.lufa[i] + 1) % R.lufy.length;

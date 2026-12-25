@@ -879,6 +879,115 @@ export function applyCameraRigRing(r, offset) {
   }
 }
 
+// ── REŻYSER KADRU W RINGU ──
+// Ruch kadru, który wybiera `src/gra/stocznia/rezyserRingu.js`. Ujęcie to komplet liczb (obrót, pochylenie, odległość, miejsce okrętu
+// w kadrze) i wszystkie jadą jedną sprężyną, więc zaczynają i kończą razem. Obok stoi drugi, spokojny komplet: ujęcie bezpieczne (dzisiejsze
+// za rufą). `room` mówi, ile wolno z ujęcia: 2 — całe, 1 — samo bezpieczne, niżej kadr ucieka przed ścianą. Drogi ucieczki są dwie, a `up` mówi,
+// która: 1 — oko idzie w górę i patrzy na okręt bardziej z góry, 0 — ramię się skraca (pod stropem).
+// Sprężyny są krytyczne i liczone dokładnie w krokach nie dłuższych niż 1/240 s, więc 60 i 240 klatek na sekundę daje ten sam ruch.
+export const RING_DIRECTOR = Object.freeze({
+  step: 1 / 240,
+  soft: 5,                       // [1/s] cel ujęcia dochodzi miękko: ruch nie zaczyna się szarpnięciem
+  turnOmega: 1.35, turnMax: 10.5,  // [1/s], [°/s] obrót, którego nie robi sam skręt okrętu: wejście w ring, wyjście, zmiana prowadzenia
+  fastOmega: 2.4, fastMax: 80,   // to samo przy skoku napędu: widok z góry ma być gotowy, zanim okręt ruszy
+  lookOmega: 1.1, lookMax: 9.5,  // spojrzenie w bok
+  fightOmega: 2, fightMax: 10.5, // w walce wróg ma wejść w kadr w ok. 2 s
+  sumMax: 11.6,                  // spojrzenie w bok i obrót prowadzenia razem
+  insideOmega: 1.5, insideFast: 3,
+  safeOmega: 2.3, shotOmega: 1.1,
+  roomOmega: 5, roomUp: .3, armUp: .4,
+  roomDown: 1.6, roomLook: 10,   // na sekundę: jak szybko cofa się ujęcie, ale spojrzenie w bok wraca przy tym najwyżej tyle stopni
+  armTilt: 22, armLog: .55,      // ucieczka przed ścianą: najszybsze pochylanie [°/s] i zmiana odległości [ln/s]
+  urgent: 1.45,                   // tyle razy szybciej, gdy okręt już schował się za przeszkodą
+  upOmega: 3,
+  holdOmega: 14                  // celowanie zatrzymuje ujęcie w jedną piątą sekundy
+});
+/** Numery liczb kadru w tablicach stanu. `safe*` — ujęcie bezpieczne, reszta — wybrane. */
+export const RD = Object.freeze({ turn: 0, inside: 1, safeTilt: 2, safeLog: 3, safeLift: 4, look: 5, tilt: 6, log: 7, lift: 8, side: 9, room: 10, up: 11, COUNT: 12 });
+
+/** `escape`: [ln najkrótszego ramienia względem bezpiecznego, kąt okrętu widzianego z góry °, ln wysokości kadru z tamtej odległości, o ile ° kadr patrzy przed dziób w połowie drogi (na końcu trochę mniej: okręt widziany z góry jest długi i ma się zmieścić cały), wysokość kadru na metr odległości]; `tempo`: [skok napędu 0…1, walka 0…1, sufit spojrzenia w bok °/s]. */
+export function createRingDirectorRig() {
+  const f = () => new Float64Array(RD.COUNT);
+  return { pos: f(), vel: f(), goal: f(), soft: f(), hold: new Float64Array(2), escape: Float64Array.of(-1.2, 15, 0, 0, .9326), tempo: Float64Array.of(0, 0, 99) };
+}
+/** Kadr stoi od razu w celu (początek lotu, F9). */
+export function snapRingDirector(D) {
+  for (let i = 0; i < RD.COUNT; i++) { D.pos[i] = D.soft[i] = D.goal[i]; D.vel[i] = 0; }
+}
+// Liczby idą przez tablice, nie przez argumenty: liczba z przecinkiem podana funkcji ląduje w V8 na stercie, a to jest klatka gry.
+const springGoal = new Float64Array(RD.COUNT), springOmega = new Float64Array(RD.COUNT), springMax = new Float64Array(RD.COUNT), springStep = new Float64Array(RD.COUNT);
+// Sprężyny krytyczne z największą prędkością `springMax` (0 — bez granicy): dalej niż 2·max/ω cel jedzie przed nimi.
+function stepRingSprings(D) {
+  const p = D.pos, v = D.vel;
+  for (let i = 0; i < RD.COUNT; i++) {
+    const o = springOmega[i], h = springStep[i], m = springMax[i], e = Math.exp(-o * h);
+    let x = p[i] - springGoal[i];
+    if (m > 0) { const far = 2 * m / o; x = x > far ? far : x < -far ? -far : x; }
+    const to = p[i] - x, k = v[i] + o * x;
+    p[i] = to + (x + k * h) * e;
+    v[i] = (v[i] - k * o * h) * e;
+  }
+}
+/** Tempo cofania ujęcia: im większe spojrzenie w bok, tym wolniej. */
+export function roomSpeed(D) { return Math.min(RING_DIRECTOR.roomDown, RING_DIRECTOR.roomLook / (1 + Math.abs(D.pos[RD.look]))); }
+/** Tempo ucieczki przed ścianą: droga w górę liczy się pochyleniem, krótsze ramię — zmianą odległości. */
+export function armSpeed(D) {
+  const T = RING_DIRECTOR, E = D.escape, u = D.pos[RD.up];
+  return 1 / Math.max(.4, u * Math.abs(D.pos[RD.safeTilt] - E[1]) / T.armTilt + (1 - u) * Math.abs(E[0]) / T.armLog);
+}
+/**
+ * Krok ruchu. `hold` — gracz celuje: wybrane ujęcie staje (jego zegar zwalnia do zera), bezpieczne i prześwit działają dalej.
+ * `turnHold` — zatrzymaj także obrót prowadzenia. `urgent` — okręt już schował się za przeszkodą: kadr cofa się szybciej.
+ */
+export function stepRingDirector(D, dt, hold, turnHold, urgent = false) {
+  const T = RING_DIRECTOR, n = Math.min(48, Math.ceil(dt / T.step - 1e-6)), h = n > 0 ? dt / n : 0, soft = 1 - Math.exp(-T.soft * h), H = D.hold, stop = 1 - Math.exp(-T.holdOmega * h), g = D.goal, s = D.soft, p = D.pos, fast = D.tempo[0], fight = D.tempo[1], G = springGoal, O = springOmega, M = springMax, S = springStep;
+  O[RD.turn] = T.turnOmega + (T.fastOmega - T.turnOmega) * fast; M[RD.turn] = T.turnMax + (T.fastMax - T.turnMax) * fast; O[RD.inside] = T.insideOmega + (T.insideFast - T.insideOmega) * fast;
+  O[RD.safeTilt] = O[RD.safeLog] = O[RD.safeLift] = T.safeOmega; O[RD.look] = T.lookOmega + (T.fightOmega - T.lookOmega) * fight;
+  O[RD.tilt] = O[RD.log] = O[RD.lift] = O[RD.side] = T.shotOmega + (T.fightOmega - T.shotOmega) * .5 * fight; O[RD.room] = T.roomOmega; O[RD.up] = T.upOmega;
+  for (let j = 0; j < n; j++) {
+    H[0] += ((hold ? 1 : 0) - H[0]) * stop; H[1] += ((turnHold ? 1 : 0) - H[1]) * stop;
+    const own = h * (1 - H[0]), pull = urgent ? T.urgent : 1;
+    for (let i = RD.look; i <= RD.side; i++) { s[i] += (g[i] - s[i]) * soft; G[i] = s[i]; S[i] = own; }
+    for (let i = RD.inside; i <= RD.safeLift; i++) { G[i] = g[i]; S[i] = h; }
+    G[RD.turn] = 0; S[RD.turn] = h * (1 - H[1]); G[RD.room] = g[RD.room]; G[RD.up] = g[RD.up]; S[RD.room] = S[RD.up] = h;
+    M[RD.look] = Math.min(T.lookMax + (T.fightMax - T.lookMax) * fight, D.tempo[2], Math.max(.9, T.sumMax - Math.max(Math.abs(D.vel[RD.turn]), Math.min(M[RD.turn], .7 * Math.abs(p[RD.turn])))));
+    M[RD.room] = g[RD.room] >= p[RD.room] ? (p[RD.room] < 1 ? Math.min(T.armUp, .75 * armSpeed(D)) : T.roomUp) : (p[RD.room] > 1 ? roomSpeed(D) : armSpeed(D)) * pull;
+    stepRingSprings(D);
+  }
+}
+/** Od 0 rusza z zerową prędkością: w chwili, gdy ujęcie się kończy, a zaczyna ucieczka, kadr zwalnia i skręca łagodnie, zamiast zmienić ruch w jednej klatce. */
+const EASE = .14, easeRoom = (x) => x * x * (1 + EASE) / (x + EASE);
+/** Liczby kadru po odjęciu tego, na co nie ma miejsca. Zapis do `P`: look [°], tilt [°], log (wysokość kadru), lift (ułamek wysokości), side (x okrętu 0…1). `room` i droga ucieczki `up` w `P.room`, `P.up`. */
+export function shotOfRingDirector(D, P) {
+  const p = D.pos, E = D.escape, room = P.room, u = room >= 2 ? 1 : room <= 1 ? 0 : easeRoom(room - 1), s = room >= 1 ? 0 : room <= 0 ? 1 : easeRoom(1 - room), a = s * P.up;
+  P.look = p[RD.look] * u;
+  P.tilt = p[RD.safeTilt] + (p[RD.tilt] - p[RD.safeTilt]) * u;
+  P.log = p[RD.safeLog] + (p[RD.log] - p[RD.safeLog]) * u + E[0] * (s - a);
+  P.lift = p[RD.safeLift] + (p[RD.lift] - p[RD.safeLift]) * u;
+  if (a > 0) {
+    // Droga w górę: oko idzie po łuku nad okręt, a kadr patrzy przy tym przed dziób, więc widać, dokąd się leci, a nie sam pokład. Liczy się kąt i odległość
+    // od okrętu, a dopiero z nich pochylenie, ramię i uniesienie celu. Ramię skraca się na początku drogi, bo z krótszym oko prędzej mieści się przed ścianą.
+    const rad = Math.PI / 180, k = P.tilt * rad, sk = Math.sin(k), nad = P.lift * E[4] + Math.cos(k), o0 = Math.sqrt(sk * sk + nad * nad), t0 = Math.atan2(sk, nad), l0 = P.log + Math.log(o0);
+    const b = 1 - (1 - a) ** 3, t = t0 + (E[1] * rad - t0) * a, dl = l0 + Math.min(0, E[2] - l0) * b, przod = k - t0 + (E[3] * rad * (1.1 - .35 * a) - k + t0) * b, K = t + przod, ln = Math.log(Math.sin(t) / Math.sin(K));
+    P.tilt = K / rad; P.log = dl + ln; P.lift = Math.sin(przod) / (Math.sin(t) * E[4]);
+  }
+  P.side = .5 + (p[RD.side] - .5) * u;
+}
+/**
+ * Nakłada kadr reżysera na przesunięcie celu `offset` policzone przez `applyCameraRigRing`. `K` = { waga, wRingu, az [°], x (w prawo kadru), nad [m] }, `lead` — wyprzedzenie
+ * lotu sprzed ringu. Przy wadze 0 nic się nie zmienia.
+ */
+export function applyCameraRigRingDirector(K, r, lead, offset) {
+  const a = K.az * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), w = K.wRingu, m = K.waga, p = r.pochyl * Math.PI / 180, wzdluz = -K.nad * Math.sin(p);
+  let x = c * K.x - s * wzdluz, y = s * K.x + c * wzdluz;
+  const z = K.nad * Math.cos(p);
+  if (r.kuPracy) { x += r.kuPracy[0]; y += r.kuPracy[1]; }
+  offset[0] += (lead[0] * (1 - w) + x * w - offset[0]) * m;
+  offset[1] += (lead[1] * (1 - w) + y * w - offset[1]) * m;
+  offset[2] += (lead[2] * (1 - w) + z * w - offset[2]) * m;
+}
+// ── koniec reżysera kadru ──
+
 // Zoom, przy którym kadłub o długości `hullLength` zajmuje `hullScreenFraction` szerokości.
 export function defaultShipZoom(viewW, hullLength, tune = CAMERA_RIG_DEFAULTS, minZoom = 0.035, maxZoom = 3.2) {
   const len = Math.max(1, finite(hullLength, 1));

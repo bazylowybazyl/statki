@@ -51,7 +51,10 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
   WORKER buduje z niego tę samą orbitę i pole (`ring/budowa.js`) i podpina je do sceny (`sc.ring`). Wyłącznik `ringWl` zdejmuje ściany, pole zostaje w pamięci.
   Kurtyna startu czeka na pole.
 - Strona POLA NIE TRZYMA (120 MB, z torem 220; pamięć strony stoi przy pułapie V8). Pytanie ze strony idzie rozkazem `ringOdstep` / `ringPrzeswit`.
-  Kamera i celownik na razie nie pytają; gdy kadr zacznie, niech wyśle oko z krokami i dostanie odstęp migawką, a nie buduje pola u siebie.
+  Celownik na razie nie pyta.
+- KAMERA MA WŁASNY PRZEŚWIT (`src/gra/stocznia/przeswitOka.js`, 138 kB, kolumny co 236 × 118 m, reguła `kamera`). Pyta w każdej klatce i dostaje odpowiedź od razu, a pole ścian leży w workerze.
+  Zamiana opłaci się dopiero wtedy, gdy kadrowi zabraknie dokładności (rusztowania toru w przerwie, Zapadlisko): worker liczyłby odstęp w kilku punktach wokół oka i oddawał go migawką. Druga
+  kopia pola na stronie odpada, to 120–220 MB. Dopóki prześwit oka czyta `miasto-b/bryly.bin`, ten plik zostaje także po usunięciu drogi „kolizje wyłączone”.
 - KROK (`scena.js`): styki okrętów → bryły lodu → statki ringu (`ruchRingu`) → ŚCIANY (`ring.krok`, mają ostatnie słowo) → płyty w locie. Rozkazy `ring*`
   i `ruchRingu` przeżywają reset.
 - MIGAWKA: `sc.zdarzeniaRingu` (uderzenia, tarcie, zgniot, pociski, `ZD_RINGU` liczb na rekord), ślady iskier jako para z „okrętem” 0, `sc.ruchRingu` (poprawki
@@ -96,6 +99,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - `wyjscie` szuka porcjami po 6000 pytań na krok (`noweSzukanie`), a okręt czeka wtedy w miejscu. Wolna komora wewnątrz budowli nie jest wyjściem (`_otwarte`).
 - PUSTE KOMORY. Pole ma w środku budowli wolne miejsca, do których nie prowadzi żadna szpara (pod dworcem, za bastionami Zapadliska, pod portalami hali C). Skoki odległości na ich
   brzegach niczemu nie szkodzą. Zanim uznasz taki skok za błąd, sprawdź, czy da się tam dolecieć.
+- STRONA ODDAJE KOPIE GEOMETRII po wczytaniu gry (`src/gra/pamiec.js`), a worker dane obrazu partii okrętów (`oddajPartie`): tablice ringu są potem puste, a `nor`, `skinA`, `idx`… partii rzucają błąd.
+  Kolizje w biegu czytają tylko mapę wysokości, pozycje trafień i szkielet. Scena testów (`tests/helpers/ringGry.mjs`) oddaje partie tak samo, więc sięgnięcie po nie wychodzi w teście.
 - Dorobiona ściana obrazu bez modelu: czoła tarasu miasta przy portach (`czolaTarasu21.js`). Zmiana granic portu (`wPorcie21`) przesuwa je razem z polem (`korpus.tarasy`, `KRANCE`).
 - Nowa rzecz, która leci sama (pocisk, maszyna, bomba), musi zapytać o ścianę; sama fizyka zna tylko okręty i ich części. Superbronie (Hexlance, Gungnir) jeszcze nie pytają.
 - Nowe prowadzenie kinematyczne okrętu (jak tor albo dok) dopisz do `duch`, inaczej zderzy się na szynie, i prowadź je przez `StrazScian`, inaczej odda stery w murze.

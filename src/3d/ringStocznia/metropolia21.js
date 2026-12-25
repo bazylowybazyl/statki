@@ -4,6 +4,7 @@
 import { PlaneGeometry } from 'three/webgpu';
 import { geometriaDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { wczytajModele } from '../haloRing/terraNova/modele.js';
+import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { MONTAZ_TN, przypiszMontaz } from './montazTN.js';
 import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, przejscie21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
@@ -109,6 +110,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   ustawLatarnieRingu(dane.drogi,dane.swiatla.wygas);   // przed materiałami miasta
   const odbicia=odbiciaRingu({mapa:dane.mapa,orbita:o,u});   // po latarniach (biorą je kernele), przed materiałami
   ustawOdbiciaRingu(odbicia);
+  oddajDanePoWyslaniu(dane.mapa);   // piksele planu czytały tylko odbicia, wyżej
   // Obrót działki w planie: cosinus i sinus raz na dom (rekordy list biorą je gotowe — `ustawOsie21cs`).
   const kosKata=new Float32Array(dane.n), sinKata=new Float32Array(dane.n);
   for (let i=0;i<dane.n;++i) { kosKata[i]=cos(d[i*8+2]); sinKata[i]=sin(d[i*8+2]); }

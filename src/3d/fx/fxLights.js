@@ -29,6 +29,21 @@ export const FX_FLASH_CAP = 512;        // błysków żyjących naraz (demo: CAP
 export const FX_POINT_CAP = 512;        // świateł punktowych na klatkę
 export const FX_LIGHT_SCATTER = 0.6;    // rozpraszanie w ośrodku (L1.w) — jak demo broni
 
+/**
+ * Światła dla RECEPTUR (`WeaponFx.ctx`, `DamageFx.ctx`): `z` w `flash` / `point` liczy się od ZDARZENIA, a ono leży tam, gdzie nośnik
+ * (jak paczki pul: z = warstwa + nośnik). Bez tego błysk nad planetą zapala się w płaszczyźnie z = 0, tysiące kilometrów od okrętu,
+ * i nie oświetla ani kadłuba, ani gruntu. Kod, który sam zna wysokość sceny, woła `Core3D.fx.lights` wprost.
+ */
+export function swiatlaZdarzenia(L, nosnik = ActiveCarrier) {
+  return {
+    flash: (x, y, r, g, b, power, range, life, decay, flicker, z = 60, grow, scatter) =>
+      L.flash(x, y, r, g, b, power, range, life, decay, flicker, z + nosnik.z, grow, scatter),
+    point: (x, y, r, g, b, power, range, z = 40, scatter) => L.point(x, y, r, g, b, power, range, z + nosnik.z, scatter),
+    get owner() { return L.owner; },
+    set owner(v) { L.owner = v; }
+  };
+}
+
 export class FxLights {
   /**
    * @param {object} [o]

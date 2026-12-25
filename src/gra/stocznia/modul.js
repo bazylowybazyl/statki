@@ -13,6 +13,7 @@ import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../
 import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
+import { zerujRezysera } from './rezyserRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
@@ -361,7 +362,7 @@ export const modulStoczni = {
     const p = this.uklad.punkty.podejscia[wybrane];
     const k = ctx.kam;
     this.lotBrama = null;
-    if (k.ring) k.ring = utworzKadrRingu(this.uklad, k.ring.tryb);
+    if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');

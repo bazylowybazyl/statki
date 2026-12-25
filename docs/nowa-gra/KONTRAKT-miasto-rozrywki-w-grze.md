@@ -112,8 +112,8 @@ Właściciel: `src/3d/miastoB/{laguna,grunt,wodospady,podlogi,drzewaMorza}.js` i
 - **Lej parku:** woda kończy się równo na okręgu r = 200 m (`U.LEJ['r'] + 4`), dalej należy do modelu `lej`.
 - **Drzewa gruntu są moje** (`drzewaMorza.js`): dżungla, kępy w ogrodach, szpalery bulwarów, grobli i korony zapory, obrazkami z `assets/terra-nova/tor21-drzewa/`. Miejsca liczy shader z map gruntu, więc żadnej listy nie ma. Drzewo nie stanie tam, gdzie leży podłoga świetlna, koryto potoku albo bryła zestawu niższa niż 60 m nad gruntem: `laguna.js` bierze je z części `zestaw`, dlatego klej wczytuje ją wcześniej. **Dla zieleni zostają** drzewa modeli: `zestaw.drzewa()`.
 - **Parasole i leżaki** to rysunek w materiale piasku, także z bliska. Modele `plaza` mogą stanąć w tych samych rzędach: siatka co 8,4 m obrócona jak w `grunt.js: plaza`.
-- **Światła na wodzie** (odbicia budowli) biorę z `uklad.dane.jedyne`, wymiary bryły z tabeli `BRYLY` w `morzeWoda.js`: nowa dominanta potrzebuje tam wpisu.
-- **Podłogi** mają `alarm(true)` (bursztynowe strzałki do wyjść) i jasną falę, która biegnie wzdłuż kanału 500 m/s. Świecą własnym światłem, nie oświetlają budowli.
+- **Odbicia budowli w wodzie** powstają same z modeli zestawu: „Woda i światło, etap 2” na końcu umowy.
+- **Podłogi** mają `alarm(true)` (bursztynowe strzałki do wyjść) i jasną falę, która biegnie wzdłuż kanału 500 m/s. Świecą własnym światłem, a ich barwa kładzie się na budowlach (`lunaMiasta`).
 - **Podgląd bez gry i karty:** `python …/morze/kamery.py`, potem `node scripts/miasto-b/morze-podglad.mjs laguna,po_rampie noc=2 szer=1920 zestaw=1` (`zestaw=1` rysuje też modele miasta). Testy: `tests/miastoBMorze.test.mjs`, `tests/miastoBPodlogi.test.mjs`.
 
 ## Zestaw
@@ -281,3 +281,75 @@ Sesja prowadząca wstawiła ostateczne `koncepcje/miasto-rozrywki/{uklad,kolejka
 - **Budynki:** przyziemia „Meduzy”, „Łodzika”, „Wachlarza”, „Perły” i „Grotu i Foka” są większe niż wewnętrzny obrys ich podłóg. Najprościej powiększyć ten obrys w podłodze do cokołu modelu; najpilniejsza „Meduza” (model do 240 m od środka, podłoga od 150 m).
 - **Morze i kolejka:** trzy stopy podpór stoją na podłogach „Manty”, „Łodzika” i „Wachlarza”. Potrzebny cokół z listwą, żeby nie wyrastały wprost z obrazu.
 - **Szyb okrętów** w Zapadlisku: naprawdę puste jest koło o średnicy 1,9 km przy kanale, środek (9920, −100). Koło, siodło i most zostają na miejscu.
+
+## Woda i światło, etap 2 (2026-12-24)
+
+Właściciel: `src/3d/miastoB/morze{Odbicia,Sylwety,Slady,SwiatlaWzgorz}.js` i dalej wszystko z „Morza”.
+
+- **Odbicia w lagunie** biorą się z mapy sylwet miasta (`morzeSylwety.js`): liczy ją strona przy wczytaniu z modeli zestawu, ekranów i belki kolejki. Nowy nieruchomy model w zestawie odbija się sam. Nie odbijają się: rzeczy spoza zestawu i to, co się rusza.
+- **Prośba do „hologramów”:** część oddaje pole `odbicia: [{ id, x, g, r, h0, h1, barwa: [r, g, b], moc }]` (plan, metry; `r` to pół szerokości, `barwa · moc` to średnia jasność bryły razem z napisem w nocy, 1 = biel w Słońcu; najwyżej dziewięć wpisów). Morze czyta je raz, gdy obie części stoją, i samo rysuje odbicie w wodzie. `moc` wolno zmieniać w biegu (gaśnie razem z hologramem); bez tego pola hologram się nie odbija.
+- **Światło podłóg i ekranów na budowlach** jest w materiale zestawu i w gruncie (`lunaMiasta(W)` z `morzeOdbicia.js`: natężenie w punkcie ramy o normalnej N). Inne materiały miasta mogą je dodać tak samo, jedną linią: `E.addAssign(lunaMiasta(W)(P, N))`.
+- **Ślad łodzi**: łodzie zestawu z ruchem `rejs` mają go same.
+
+## Zieleń i życie (etap 2)
+
+Właściciel: `src/3d/miastoB/{zielen,zycieListy,tlum,uliceB}.js`, `src/game/miastoB/{przejscie,zycie,tlum,pojazdyB}.js`, `scripts/blender/tor21/miasto-b/zielen/`, `scripts/miasto-b-ulice.mjs`, `scripts/miasto-b/zielen-podglad.mjs`, `assets/terra-nova/miasto-b/{zielen.*,ulice-granicy.json}`, `tests/miastoBZielen.test.mjs`.
+
+- **Pliki morza, które w tym etapie zmienia „Zieleń”** (drzewa, parasole, ogrody): `drzewaMorza.js`, `parasole.js`, `marina.js`, `skrawki.js`, funkcja `kepyAtoli` w `morzeTekstury.js`. W `grunt.js` ruszam tylko barwę lasu i ogrodów (`wzgorza`, `ogrod`) krótkimi wstawkami, w `laguna.js` rozstawienie (`przygotujGrunt`, `rozstaw`) i pola `daneMorza()`. Reszta tych plików należy do „Wody i światła”.
+- **Granica z dawnym miastem:** `granica.js` ma nieregularny brzeg (zatoki zieleni w głąb dawnych ulic). Przecięty pałac „Arkadia” zostaje cały, z gruntem ringu pod sobą, jeśli w mieście leży mniej niż połowa jego obrysu: jego obrys przy ziemi to `odPalacu(typ, obrót, dx, dt)`. `odleglosc` to miara z zatokami, `odlegloscRdzenia` bez nich.
+- **Dzielnica ogrodów** (`przejscie.js: malujPrzejscie`) prowadzi dawne ulice dalej, przez kamienice i wille, aż do promenady. Zaczyna od końców ulic ringu z `ulice-granicy.json`, więc po zmianie planu ulic ringu albo granicy uruchamia się `node scripts/miasto-b-ulice.mjs`, a po zmianie pałaców `node scripts/miasto-b-osiedla.mjs`. Domy dostaje zestaw (`dopiszOgrody` w `zestaw.js`), nowych modeli nie ma.
+- **Kto stawia coś na lądzie,** ma do wyboru: `daneMorza()` → `zycie` (ciągi promenad, ulice, jezdnie, meble, drzewa, trasy), `ludzie`, `przejscie` (obietnica), `T` (mapy na kartę). `ludzie` i `zajete` istnieją tylko do końca wczytywania. Promenada to pas 24 m za plażą. Środkiem, na pasach 9,2–11,4 m i 12,6–14,8 m od piasku, jeździ kolejka alejowa: tam nic nie stoi.
+- **Kanał `plac`** w teksturze plaży: od 64 nie rosną drzewa, od 57 nie stoją parasole, od ok. 110 widać kostkę. Wartość 88 to pas bez drzew i bez kostki, pod jezdnię.
+- **Jezdnie** to osobne wstęgi (`uliceB.js`), bo linia malowana w rastrze 12 m rwie się w plamy.
+- **Ludzie na posadzkach budowli** biorą się z materiału: `ludzieNaTarasach` stawia ich na poziomych trójkątach o kodzie posadzki albo barwie drewna. Nowy taras w modelu dostaje ludzi sam. Gęstość dla rodzaju modelu: tabela `GESTO` w `src/game/miastoB/tlum.js`.
+- **Modele małej architektury:** `python scripts/blender/tor21/miasto-b/zielen/wypiek.py` (sam Python, bez Blendera, kilka sekund).
+- **Podgląd bez karty:** `node scripts/miasto-b/zielen-podglad.mjs promenada granica_wsch punkt:x,g,h:x,g,h:fov:nazwa [noc=1] [szer=1280] [katalog=…] [planeta=21]`. Dawne miasto jest tam atrapą z klocków.
+- **Szpaler na podłodze „Wiru”** (`SZPALERY_PODLOG` w `zycie.js`): palmy i rabaty w donicach stoją na podłodze, nie na gruncie pod nią. Następna podłoga dostaje swój jednym wpisem.
+
+## Park w ruchu i statki (etap 2)
+
+Właściciel: `src/game/miastoB/{ruch,ruchPlan,park}.js`, `src/3d/miastoB/{ruch,ruchome,ruchomeCien}.js`, `scripts/blender/tor21/miasto-b/ruch/`, `scripts/miastoB-{ruch,statki}.mjs`, `tests/miastoBRuch.test.mjs`.
+
+- **Wstawki w plikach zestawu:** `zestaw.js` (druga lista egzemplarzy, przebudowywana co klatkę), `zestawListy.js` (`ustawEgzemplarze(…, { pomin, zapas })`, `utworzListy(…, wspolne)`), `cienMiastaB.js` (`cienMiasta` mnoży na końcu przez cień statków). Prośby „Koła” o ruch z modułu i o gondole są zrobione.
+- **`zestaw.ruchome`** = { n, od, E, statki, pozy, modele, L, klatka, ustaw }. `statki[i]` = { id, nr, rodzaj, S, faza }, `pozy` ma 16 liczb na statek: miejsce w ramie miasta, oś w przód, ku lewej burcie i w górę, prędkość w poziomie [m/s], moc napędu 0…1, wysokość h w planie, widać. Świeże po klatce zestawu.
+- **Dla rdzenia, dźwięku i misji:** `utworzRuch(uklad)` → `idy`, `ile(id)`, `poza(id, nr, t, wy)`. `t` to zegar klatki w sekundach, bez zawijania. Wymiary kadłubów: `STATKI[rodzaj].pudlo` (jacht jest z przodu węższy, wzór w `scripts/miastoB-ruch.mjs: doPudla`).
+- **Tory na wodzie:** `scripts/blender/tor21/miasto-b/ruch/tory-na-wodzie.json` (x, g, pół szerokości). Kto stawia coś na lagunie, omija je.
+- **Korytarze** z `uklad.trasy()` zostają, z trzema zmianami. Jachty i liniowce lecą nad krawędzią kanału (g −745 i −935), bo linie projektu wchodziły w pas gracza. Linia do „Grotu i Foka” okrąża wieże na h 1300 bez lądowania: tor kolejki mija je tuż niżej. Promy stają na pływających przystaniach, a nie w korytarzu nad budynkiem.
+- **Światła:** czerwone z lewej burty, zielone z prawej, błyski co 1,6 s; biały błysk na maszcie co 2,2 s.
+
+## Hologramy i ekrany (etap 2)
+
+Właściciel: `src/3d/miastoB/{hologramy,hologramyKsztalty,hologramyRuch,hologramyMaterial,hologramyNapisy,ekranyMiasta,neonyZapadliska}.js`, `src/data/reklamyMiastaB.js`, `scripts/blender/tor21/miasto-b/hologramy/`, `scripts/miastoB-hologramy-rysunek.mjs`, `assets/terra-nova/miasto-b/reklamy.webp`, `tests/miastoBHologramy.test.mjs`.
+
+- **Treść** (hasła, barwy, neony, programy ekranów) jest w `reklamyMiastaB.js`. Nowe hasło to wpis w danych: atlas liter i ikon składa się sam przy wczytaniu.
+- **Ekrany zestawu** przejmuje ta część: bierze `ctx.miastoB.ekrany` i woła `zestaw.pokazEkrany(false)`, gdy jest rozgrzana, a przy wyłączeniu oddaje je z powrotem. Nowy ekran w modelu dostaje reklamy, jeśli początek jego `id` jest w `PROGRAMY`; test zgłasza ekran bez programu. U rośnie w stronę czytania, V od 0 na dole (test sprawdza też lustro).
+- **Dla wody:** pole `odbicia` (siedem brył), `moc` tarczy gaśnie razem z nią.
+- **Napisy** skręcają ku oku, a kto patrzy z drugiej strony, widzi je odwrócone ku sobie. Nikt nie musi pilnować, skąd nadlatuje gracz.
+- **Neony** wiszą na modułach `mur_neon_*` z zestawu, więc po nowym eksporcie Zapadliska przechodzą razem z murem.
+- **Tarcza w Kole** ustępuje okrętowi gracza (`ctx.okr3d.obrazGracza()`), nie kamerze.
+- **Podgląd bez karty:** `node scripts/miastoB-hologramy-rysunek.mjs gra 1500 --tlo=<zrzut z gry>` kładzie prawdziwe hologramy i ekrany na zrzut z tego samego miejsca, `holo zeton` pokazuje jeden z bliska. Po zmianie `swiatla.py` w projekcie: `python scripts/blender/tor21/miasto-b/hologramy/wzorzec.py`.
+
+## Pamięć i płynność (etap 2)
+
+Właściciel: `src/gra/pamiec.js`, `src/3d/tsl/kopiaCpu.js`, `src/3d/rysunekPosredni.js`, `scripts/webgpu/pamiec-strony.mjs`, `tests/miastoB{Pamiec,PamiecRing,RysunekPosredni}.test.mjs`. Pomiary: `PAMIEC-strony-2026-12-24.md`.
+
+- **Część miasta** oddaje kopie jak dotąd: metoda `zwolnij(renderer)` → bajty, funkcje z `zwolnijPamiec.js` (teraz reeksport z `kopiaCpu.js`). `modul.js` nie ma już listy `NIERUCHOME`: siatki ringu i Ziemi są w `src/gra/pamiec.js`.
+- **Tekstura z danymi**, których nikt nie czyta po wysłaniu: `oddajDanePoWyslaniu(t)` zaraz po utworzeniu. Obrazki drzew bierz tylko z `obrazkiDrzew()`: to jedna para na stronę, więc nie wołaj na niej `dispose()` z myślą o zwolnieniu pamięci.
+- **Widok zamiast kopii:** `new Float32Array(plik, od, ile)` trzyma na stronie cały plik. Małą tablicę, która ma zostać, bierz przez `slice()`.
+- **Dane partii okrętu** (`d.glb.partie[i].nor`, `col`, `idx`…) istnieją tylko do odsłonięcia gry. Późniejszy odczyt kończy się błędem z nazwą pola. Kto ich potrzebuje, liczy swoje przy budowie; `d.glb.trafienia` zostają.
+- **Rysunki pośrednie** (`setIndirect`) są już bezpieczne w pierwszej klatce: kernel sprawdzający rekordy przeglądarka buduje pod kurtyną.
+
+## Złożenie etapu 2
+
+Wszystkie prośby między częściami są zrobione. Co z nich wynika dla następnych zmian:
+
+- **Cień miasta** (`cienMiastaB.js`, `zestaw.js`): po oddaniu kopii zostają zwarte siatki cienia (`zwartyWzorCienia`, 24 MB), więc zmiana „Światła Słońca” w F2 przelicza mapę. Pilnuje tego `tests/miastoBCien.test.mjs`.
+- **Ludzie z klocków** nie wchodzą do zestawu gry (`budynki/wypiek.py: bez_ludzi`, `kolo_wyspy.py`). W obrazach projektu zostają. Nowy taras potrzebuje tylko kodu posadzki, sylwetki staną na nim same.
+- **Wstęgi ekranów na siodłach Koła** (`kolo_obrecz.py: wstega`, `_oprawa_wstegi`, program `siodlo`): 900 m obwodu, 56 m wysokości, szew od strony obręczy. Siodło lustrzane ma własny arkusz, bo odbity napis byłby od tyłu.
+- **Światło od spodu** w materiale zestawu i kolejki jest w Zapadlisku ciepłe (`WYGLAD.zOtchlani`), nad laguną turkusowe (`zWody`).
+- **Kaskada** (`morze/wypiek.py: kaskada`) idzie korytami modelu i spada za gzymsem każdej półki. Kto rusza `PIETRA`, `KURTYNA` albo `GZYMS`, puszcza oba wypieki: `morze/wypiek.py` i `eksport.py zapadlisko`.
+- **Podłogi i ekrany** kładą barwę także na belce i wagonach „Golfsztromu” (`lunaMiasta(W)` w `materialKolejki.js`).
+- **Ruch uliczny ringu** (`transport21.js`) liczy tylko auta na widocznych kawałkach tras. Bufory są te same co do bitu, a klatka strony krótsza o ok. 0,9 ms.
+- **Kadry narzędzia** (`scripts/webgpu/miasto-b.mjs`): `promenada` patrzy z kamery projektu, doszły `hologram`, `hologram-kolo`, `korona`, `wybrzeze`, `marina-projekt`, `wachlarz-projekt`, `lej`. `--slad 1` mówi, skąd są najdłuższe klatki pierwszego przelotu.
+- **Nawa toru** (`src/gra/miastoB/modul.js: POD_KANALEM`): dopóki okręt na platformie jedzie pod dnem kanału, miasto jest schowane i nie liczy list.
+- **Po eksporcie zestawu** zawsze: `node scripts/miasto-b-bryly.mjs`, `node scripts/miastoB-ruch.mjs` (ma wypisać „czysto”).

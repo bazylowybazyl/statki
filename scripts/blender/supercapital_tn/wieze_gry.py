@@ -16,31 +16,40 @@ REPO = TU.parents[2]
 sys.path[:0] = [str(TU), str(TU.parent)]
 
 import bryly as B  # noqa: E402
+import kula as K  # noqa: E402
 import materialy  # noqa: E402
 import uzbrojenie as U  # noqa: E402
 import warsztat as W  # noqa: E402
 
 CEL = REPO / 'assets/weapons3d'
-# rodzina: skala generatora, czop (x, z) i lufy (y) w jednostkach generatora, budowniczowie części
+
+
+def kula(R):
+    return (0.0, K.SRODEK * R), (0.0,), dict(ring=lambda: K.stopa(R), housing=lambda: K.jarzmo(R), barrel=lambda: K.kula(R))
+
+
+# rodzina: czop (x, z) i lufy (y) w jednostkach okrętu, budowniczowie części
 UKLAD = {
-    'tnGlowna': (1.26, (22.0, 10.6), U.LUFY_GLOWNE, dict(ring=U.stopa_glowna, housing=U.obudowa_glowna, barrel=U.lufa_glowna)),
-    'tnBateria': (1.0, (12.0, 6.0), U.LUFY_BATERII, dict(ring=U.stopa_baterii, housing=U.obudowa_baterii, barrel=U.lufa_baterii)),
-    'tnDzialko': (1.0, (-.6, 7.0), (0.0,), dict(ring=U.stopa_dzialka, housing=U.obudowa_dzialka, barrel=U.lufa_dzialka, spin=U.wirnik_dzialka)),
+    'tnGlowna': kula(U.GLOWNE[0][3]),
+    'tnBateria': kula(U.R_BATERII),
+    'tnDzialko': ((-.6, 7.0), (0.0,), dict(ring=U.stopa_dzialka, housing=U.obudowa_dzialka, barrel=U.lufa_dzialka, spin=U.wirnik_dzialka)),
 }
+# poziom szczegółu generatora dla LOD0 i LOD1. Małych kul jest dziesięć: bez faz krawędzi, ale z gładszym łukiem niż płyty kadłuba.
+POZIOMY = {'tnGlowna': (0, 2), 'tnBateria': (1, 2), 'tnDzialko': (0, 1)}
+TOL = W.TOL
 
 
 def zbuduj(rodzina, lod):
     """Części wieży w pustej scenie. Lufa i wirnik mają początek w czopie."""
-    k, (tx, tz), _, budowa = UKLAD[rodzina]
+    (tx, tz), _, budowa = UKLAD[rodzina]
     B.reset_scene()
     W.CZESCI.clear()
     W.PALETA.clear()
-    W.POZIOM = (1 if rodzina == 'tnDzialko' else 2) if lod else 0         # działko jest za małe na mocniejsze uproszczenie
+    W.POZIOM = POZIOMY[rodzina][lod]
+    W.TOL = (0.0, .09, *TOL[2:]) if rodzina == 'tnBateria' else TOL
     materialy.zbuduj(W.PALETA, prosto=True)
     for czesc, f in budowa.items():
-        M = Matrix.Scale(k, 4)
-        if czesc in ('barrel', 'spin'):
-            M = M @ Matrix.Translation((-tx, 0, -tz))
+        M = Matrix.Translation((-tx, 0, -tz)) if czesc in ('barrel', 'spin') else Matrix.Identity(4)
         with W.srodek(), W.uklad(M):
             W.nowa('Broń', czesc, (0, 0, 0))
             f()
@@ -54,20 +63,20 @@ def zbuduj(rodzina, lod):
     return czesci
 
 
-def cienie(czesci, k):
+def cienie(czesci):
     B.setup_cycles(128)
     for c, ob in czesci.items():
-        B.bake_ao([ob], [czesci['ring']] if c == 'housing' else [], 5.0 * k)
+        B.bake_ao([ob], [czesci['ring']] if c == 'housing' else [], 5.0)
 
 
 def trojkaty(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
 
-for rodzina, (k, _, lufy, _) in UKLAD.items():
+for rodzina, (_, lufy, _) in UKLAD.items():
     for lod in (0, 1):
         czesci = zbuduj(rodzina, lod)
-        cienie(czesci, k)
+        cienie(czesci)
         t = {c: trojkaty(ob) for c, ob in czesci.items()}
         razem = t['ring'] + t['housing'] + len(lufy) * (t['barrel'] + t.get('spin', 0))
         x = max((czesci[c].matrix_world @ v.co).x for c in ('barrel', 'spin') if c in czesci for v in czesci[c].data.vertices)

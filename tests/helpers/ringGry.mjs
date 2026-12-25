@@ -5,6 +5,7 @@ import { punktOrbity21 } from '../../src/game/ringStocznia/orbita21.js';
 import { daneRuchuRingu, ustawRuchRingu } from '../../src/okrety-szkielet/ruchRingu/stan.js';
 import { BudowaRingu } from '../../src/okrety-szkielet/ring/budowa.js';
 import { PLIKI_RINGU, daneRingu, plikiRingu } from '../../src/okrety-szkielet/ring/dane.js';
+import { oddajPartie } from '../../src/okrety-szkielet/obraz/glb.js';
 import { daneLotu, odczytajBryly, ustawMiastoSceny } from '../../src/game/miastoB/lot.js';
 import { bajtyBryl, daneMiasta } from './miastoB.mjs';
 import { plikPola21 } from './przeloty21.mjs';
@@ -27,6 +28,7 @@ export function budowa(w) {
 /** Scena gry przy ringu. `opcje`: { ring, ruch, miasto } — co z tego włączyć; reszta to opcje `scenaAi`. */
 export async function scenaPrzyRingu(klucz, w = ring(), { kolizje = true, ruch = false, miasto = true, kukly = [], ...o } = {}) {
   const sc = await scenaAi(klucz, kukly, { zderzenia: 'kruche', ...o }); sc.wnetrznosci.ustaw(true); sc.ustawSprezystosc(true); sc.zderzeniaOdlamkow = true;
+  for (const k in sc.modele) oddajPartie(sc.modele[k]);      // jak worker fizyki: kto w biegu sięgnie po dane obrazu modelu, dostaje błąd
   if (kolizje) { budowa(w).ustaw(sc, true); }
   if (ruch) ustawRuchRingu(sc, structuredClone(daneRuchuRingu(w.uklad.droga, w.uklad.srodekRingu, w.u, w.dworce)));
   if (miasto && w.o.miastoB) ustawMiastoSceny(sc, structuredClone(daneLotu(w.o.miastoB.uklad, w.uklad.srodekRingu, w.u, odczytajBryly(bajtyBryl()))));

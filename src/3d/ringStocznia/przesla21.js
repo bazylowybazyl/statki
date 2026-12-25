@@ -177,6 +177,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       bufor = await res.arrayBuffer();
     }
     const { scene } = await new GLTFLoader().parseAsync(bufor, '');
+    bufor = null;      // geometrie mają własne tablice, a plik (33 MB) trzymałyby domknięcia tej funkcji
     return scene;
   }
   const arkusz=blachaTN(), technika=mapaTechnikiTN(), zegar=uniform(0), { liczba } = uklad.droga.orbita;

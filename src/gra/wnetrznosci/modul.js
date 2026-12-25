@@ -8,7 +8,7 @@
 // ============================================================
 import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
 import { PRZELACZNIK_BARWY_REAKTORA, PRZELACZNIK_PROMIENI_WYBUCHU, PRZELACZNIK_WYBUCHU_REAKTORA } from './wybuchReaktora.js';
-import { wnetrznosciModelu, rodzajStanowiska, WNETRZNOSCI } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
+import { wnetrznosciModelu, rodzajStanowiska, TYP_WN, WNETRZNOSCI, ZD_WN } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { DT } from '../../okrety-szkielet/stale.js';
@@ -121,6 +121,15 @@ export const modulWnetrznosci = {
       },
       /** Narzędzia: rdzeń okrętu `id` w zero (worker) — śmierć od rdzenia w najbliższym kroku. → Promise bool. */
       zniszczRdzen: (id) => ctx.F.zdalna.rozkaz('zniszczRdzen', id),
+      /** Narzędzia: sam obraz zdarzenia rdzenia na okręcie `id`, bez szkody: 'smierc' albo 'silnik' (rozerwana dysza na rufie). */
+      obrazZdarzenia(id, rodzaj) {
+        const ok = ctx.fiz.okrety.find((q) => q.id === id), Z = new Float64Array(ZD_WN);
+        if (!ok || !S.obraz) return false;
+        const R = ok.model.ramaM.R, p = ok.model.zRamy(ok.d.obrys.x0 * 0.9, 0, 0, [0, 0, 0]);
+        Z.set([rodzaj === 'smierc' ? TYP_WN.SMIERC : TYP_WN.SILNIK, id, p[0], p[1], p[2], 0, 0, 0, 60, -R[0], -R[3], -R[6]]);
+        S.obraz._zdarzenie(Z, 0, ctx.fiz.czas);
+        return true;
+      },
       /** Wybuch reaktora (narzędzia): obraz zatrzymany `s` sekund od detonacji (null — czas gry) i trwające wybuchy. */
       reaktor: { zamroz: (s = null) => S.obraz?.reaktor.zamroz(s), stan: () => S.obraz?.reaktor.stan() ?? [], stats: () => S.obraz?.reaktor.stats() ?? null,
         kadluby: (wl = true) => { if (S.obraz) S.obraz.reaktor.bezKadlubow = !wl; return !!wl; },

@@ -44,7 +44,7 @@ export function weapon3DScale(def, hullTier = 'Capital') {
 export const WEAPON3D_FAMILY = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra',
   mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null, mars_grot: null,
-  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
+  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper', tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria',
   railgun_mk1: 'tempest1', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1', tempest_ion_mk1: 'tempest1',
   railgun_mk2: 'tempest2', tempest_ion_mk2: 'tempest2',
   vulcan_minigun: 'vulcan', gatling_s: 'vulcan',
@@ -75,7 +75,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
 export const WEAPON3D_FAMILY_LABEL = Object.freeze({
   marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsHydra: 'Mars · Hydra MIRV',
   marsFlak: 'Mars · Flak', marsPd: 'Mars · Laser PD',
-  tnGlowna: 'Terra Nova · wieża główna', tnBateria: 'Terra Nova · bateria', tnDzialko: 'Terra Nova · działko',
+  tnGlowna: 'Terra Nova · kula laserowa', tnBateria: 'Terra Nova · mała kula laserowa', tnDzialko: 'Terra Nova · działko',
   pirateFang: 'Kieł', pirateRipper: 'Rozpruwacz',
   tempest1: 'Tempest Ion (1 lufa)', tempest2: 'Tempest Ion Mk II (2 lufy)', vulcan: 'Vulcan / Gatling',
   helios: 'Helios Laser', heavy: 'Heavy Autocannon', armata: 'Armata Oblężnicza', beamC: 'Laser wiązkowy (ciągły)',

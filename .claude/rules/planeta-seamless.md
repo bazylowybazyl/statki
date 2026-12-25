@@ -12,6 +12,9 @@ paths:
   - "scripts/las-grupy.mjs"
   - "scripts/blender/las_buk.py"
   - "tests/planetaSeamless*.test.mjs"
+  - "src/3d/swiatloWalki.js"
+  - "scripts/webgpu/planeta-swiatlo-walki.mjs"
+  - "tests/planetaSwiatloWalki.test.mjs"
 ---
 
 # Scena planety z lotem od orbity do gruntu (Planeta 21, Mars, Ziemia, Cytadela)
@@ -77,7 +80,7 @@ paths:
   do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY,
   czeka na ocenę użytkownika: potem dawne `trawa`, `kępy` i `runo` znikają. Siana i rysowana jest tylko wybrana.
   - Barwa, światło, podmuch wiatru, płaty bujniejszej trawy i półcień lasu są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`,
-    `podmuch`, `bujnosc`, `wLesie`. Zmiana w jednym miejscu zmienia oba. Kolejne światło (wybuchy, strzały) dokładaj w `swiatloTrawy`.
+    `podmuch`, `bujnosc`, `wLesie`. Zmiana w jednym miejscu zmienia oba. Wybuchy i strzały dokłada osobny kernel (rozdział niżej).
     Warunki wzrostu mają trzy kopie: `gestoscLaki`, `zasiej` i `laki` w `krajobraz` (ta pomija kępy w kanionach i tundrę).
   - Siatka gruntu z daleka gubi drobne nierówności, a `probka` je ma: na 860 m to 1–2 m. Korzeń niesie cztery skale rzeźby osobno
     (`out.oktawy` z `probka`), a kernel odejmuje te, których siatka z tej odległości nie rysuje. Bez tego kępy wiszą albo toną.
@@ -100,7 +103,7 @@ paths:
     kopia to `gestoscLasu` w `krajobraz`.
   - Krawędź liścia idzie przez `alphaToCoverage`, nie przez samo wycięcie. Bez MSAA (`bezMsaa`) zostaje wycięcie.
   - Mapy cienia koron są wspólne z dzisiejszym lasem i przechodzą z rąk do rąk (`zmienLas` w `planeta.js`). Nowy las składa je po kawałku.
-  - Kolejne światło (wybuchy, strzały) dokładaj w `swiatloLisci`. Światło słońca z cieniem chmur liczy kernel raz na drzewo.
+  - Światło słońca z cieniem chmur liczy kernel raz na drzewo. Wybuchy i strzały liczą osobne kernele (rozdział niżej).
   - Test `gestyLas`, kod shaderów `wgsl-planety.mjs --tryby las`.
 - Okno płatów wokół kamery (`oknoPlatow.js`) jest wspólne dla nowej trawy i gęstego lasu. Co rośnie w płacie, decyduje funkcja siewu.
 - Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--las gesty,dawny | --trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.
@@ -222,3 +225,53 @@ paths:
   `--sdf` mierzy SDF poniżej 40 km,
   `--lot` porównuje modele w czterech kadrach 79°. Czas wypieku w `stats().czasSdf`. Porównania rób w odrębnych
   katalogach `--out`. Wyniki w `docs/BRIEF-planeta-seamless.md`, sekcja „Odpowiedź Astry”.
+
+## Światło wybuchów i strzałów na powierzchni
+
+Wybuchy, błyski luf, pociski i reflektory okrętów świecą na grunt, wodę, drzewa, trawę, głazy, ruiny, maszyny i wnętrze gryzu (życzenie
+użytkownika: „nie zapomnij o planecie - na powierzchni tez sie bedzie dzialo”). F2 → „Światło wybuchów na planetach” (`swiatloPlanet`,
+nowe / dawne, na żywo) jest TYMCZASOWY i czeka na ocenę użytkownika. Po niej „nowe” zostaje stałą, a wpis i bramka `MOC_WALKI` znikają.
+
+- WZÓR JEST JEDEN dla ringu i planet: `src/3d/swiatloWalki.js` (`STROJENIE_WALKI`). Zmiana liczby zmienia oba miejsca. Rzeczy tylko planety leżą
+  w `dema/planeta-seamless/walkaTSL.js`: obrót osi stycznych do sceny, liście, tafla wody, spokojniejsze barwy powierzchni i sufit natężenia
+  `NAJJASNIEJ` (bez niego bomba nad jasnym pyłem robi z kadru białą kartkę).
+- MATERIAŁ bierze `u.walka` albo `pogoda.walka`. Bez niego (dema, Cytadela, testy) kod shadera jest taki jak bez światła walki. Ustawia je
+  `src/gra/planeta21/obraz.js` po zbudowaniu sceny i przed pierwszym rysunkiem, bo ciała `Fn` budują się dopiero wtedy.
+- NOWA POWIERZCHNIA: `walka.wierzcholek(lok)` na końcu `positionNode`, potem `grunt`, `rosliny` albo `bryla` z `zWierzcholka: true` w pikselu.
+  Pętla po światłach w pikselu kosztowała na łące i w ruinach 0,3–0,6 ms, bo grunt zajmuje cały kadr, a ściany, korony i źdźbła zasłaniają się po kilka
+  razy. Wersja w pikselu zostaje dla głazów i wnętrza gryzu. Normalna i barwa zawsze są z piksela.
+- NOWA TRAWA I GĘSTY LAS mają miliony wierzchołków, więc światło liczy im KERNEL: raz na kępę, na drzewo i na zagajnik obrazków
+  (`walka.kepa(lok)`, krok „Planeta 21 — światło wybuchów na roślinach” w `obraz.js`, po wyborze roślin i po cieniu wzgórz). Bez świateł
+  i przy „dawne” się nie uruchamia.
+  - Trawa: kernel dodaje wybuch do światła słońca zapisanego na kępie, więc rysunek o nim nie wie. Łąka w pikselu gruntu bierze ten sam
+    wzór źdźbła i tę samą barwę (`grunt({ laka })`), inaczej na końcu kęp jasność by skakała.
+  - Drzewa: kernel zapisuje cztery wartości (jak varyingi `vWalka0…3`), a liść i kora składają z nich gotowe światło w wierzchołku. Obrazki
+    mają normalną z tekstury, więc składają je w pikselu.
+  - Zagajnik (63 m) ma jedno światło i jego zmianę wzdłuż obu osi. Bez niej plama na dalekim lesie składa się z kwadratów.
+  - W kernelu nie ma kamery: `grid.camLocal` trzyma tam kamerę ostatniego rysunku. Oko podaje co klatkę `walka.wKernelu(oko)`.
+- PODZIAŁ W WIERZCHOŁKU: najsilniejszy błysk KLATKI osobno, reszta razem ze średnim kierunkiem. Najsilniejszy wybierany w każdym wierzchołku z osobna
+  zostawiał na wodzie pękniętą linię, a osobny kierunek na składową barwy malował ściany na czerwono i niebiesko.
+- ODBITE ŚWIATŁO (`odbite`) dodaje się PO krzywej ściskania. Dołożone przed nią świeci przy bombie prawie tak jak pełne światło i cienie znikają.
+- CIEŃ WZGÓRZ (`cienWzgorz.js`): jedna mapa 128 × 128 dla najsilniejszego błysku, który stoi w miejscu. Kernel liczy wysokość tym samym wzorem, co siatka
+  planety: scena oddaje go jako `obraz.wysokosc(xy)`. Z haków `ladowisko` wchodzi tam tylko pole `ksztalt` (krater i bruzda po okręcie, `poleTSL.js`), więc
+  nowy hak, który przesuwa grunt, dopisz do `ksztalt`. Budynki, drzewa i okręty cienia od wybuchu nie rzucają.
+  - „Stoi” znaczy poniżej 600 m/s w świecie albo względem oka (błysk lufy jedzie z okrętem i kamerą). Droga na klatkę zależy od liczby klatek: przy 240 kl/s
+    pocisk mija 37 m i miał mapę liczoną co klatkę.
+  - Cień należy do MIEJSCA, nie do wpisu w siatce: `przez` osłabia każde światło bliżej niż 25 m od środka mapy (do 90 m stopniowo). Receptury zapalają parami
+    błysk i żar, a kolejność wpisów zmienia się, gdy któryś zgaśnie.
+  - Osłabienie działa w pętli, przed sumą, więc obejmuje też światło odbite i odblask, a piksel (głazy) i wierzchołek (grunt) dają w cieniu tę samą jasność.
+    Krzywa ściskania liczy się z sumy sprzed cienia.
+  - Światło, którego zasięg kończy się nad najwyższym szczytem planety, mapy nie dostaje.
+- WODA: szeroki odblask bez odbicia otoczenia. Zmarszczki mniejsze od piksela muszą gasnąć w normalnej (`tafla`), inaczej smuga układa się w kratkę.
+- WYSOKOŚĆ ŚWIATŁA: w płaszczyźnie z = 0 leży ono tysiące kilometrów od okrętu nad planetą. Receptury (`WeaponFx.ctx`, `DamageFx.ctx`) dostają światła przez
+  `swiatlaZdarzenia` (`src/3d/fx/fxLights.js`), wybuchy (`explosionFx.js`) mają wysokość w rekordzie, a reflektory okrętu idą z jego ramą 3D
+  (`playerPose.rama` → `addShipLights`). Nowe źródło światła podaje wysokość sceny samo. Światło dookoła okrętu zostaje w płaszczyźnie gry: to doświetlenie
+  pyłu pasa, a kadłub w cieniu planety ma świecić tylko własnymi lampami.
+- LIMIT: wierzchołek maszyn Żniwiarzy ma 8 buforów storage, czyli cały podstawowy limit WebGPU, a ruiny 7. Następny bufor wymaga scalenia danych (pilnuje test).
+- BRAKI: pociski dział nie uderzają w suchy ląd (`walka/wodaPlanety.js`, osobna decyzja), więc widać błysk lufy i bombę, a trafienia w grunt nie.
+  Trafienia salwy rakiet (`trafieniaRakiet.js`) nie dodają światła do siatki. Reflektory ma w nowej grze tylko okręt gracza: zapala je pas asteroid,
+  a tam, gdzie pas się nie rysuje (np. nad Marsem), krok „Planeta — reflektory okrętu” w `src/gra/planeta21/modul.js`.
+- Sprawdzenie: `node --test tests/planetaSwiatloWalki.test.mjs`; `node scripts/webgpu/planeta-swiatlo-walki.mjs [--zestaw uklad|planeta21] [--miejsca ruiny,mars]
+  [--strzal 1] [--rozbior 1] [--rosliny dawne]` (zrzuty dawne / nowe w dzień i w nocy, czas karty na zmianę; `--strzal`: reflektory, działa, śmierć okrętu, rozerwany silnik
+  i bomba tą samą drogą, co w grze; próby z podstawionymi błyskami idą bez reflektorów). Kod shaderów z tym
+  światłem: `wgsl-planety.mjs --walka 1`. Pomiary: `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md` § „Powierzchnia planety”.
