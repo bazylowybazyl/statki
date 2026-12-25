@@ -18,9 +18,9 @@ sekundach, więc wynik ponad progiem oba narzędzia mierzą drugi raz po 45 s (`
 
 - MODUŁY SHADERÓW żyją tylko na czas budowy pipeline'u (`lekkieModulyShaderow`): three trzymałby je do końca gry, a za każdym stoi w procesie
   karty rozebrany kod (ok. 60 bajtów na znak WGSL, razem 1,5 GB). Surowy moduł poza three (kernel z tekstu) trzymaj w zmiennej lokalnej budowy, nie w obiekcie.
-- WYSYŁKA NA KARTĘ: Chrome daje każdej dużej wysyłce kawałek pamięci wspólnej, który zostaje na zawsze, i to w obu procesach. Porcje po 4 MB robią łaty
-  (`wysylkaPorcjami`), więc pojedyncza wysyłka niczego nie potrzebuje. Mniejsze porcje wydłużają ładowanie, powód przy `PORCJA`. Seria setek MB w jednym zadaniu musi czekać na kartę: wzór `MapyPlanet._pilnuj`
-  (najwyżej kilka pasów w drodze, `onSubmittedWorkDone`).
+- WYSYŁKA NA KARTĘ: Chrome daje każdej dużej wysyłce kawałek pamięci wspólnej, który zostaje na zawsze, i to w obu procesach. Obrazy idą same pasami po 4 MB
+  (`obrazyPasami`). Seria setek MB w jednym zadaniu musi czekać na kartę: wzór `MapyPlanet._pilnuj` (najwyżej kilka pasów w drodze, `onSubmittedWorkDone`). Buforów i tekstur z danych
+  nie dzielić na `writeBuffer` / `writeTexture`: strona stoi w nich na ładowaniu, aż karta zbuduje shadery (zmierzone 9 s).
 - CEL EKRANOWY używany rzadko → 1 × 1 do pierwszego rysunku: w `resize` obok `sunShadowTarget`, przed rysunkiem `_pelnyCel(cel)`. Poza Core3D
   wzór w `cienMiasta.js` (`resizeRenderTarget` w chwili rysunku, kompilacja na 1 × 1). Bok mapy w shaderze jako stała, nie z `textureSize`.
 - `?pamiecKarty=0` wyłącza obie łaty (tylko pomiary A/B). Zmiana wersji three → `tests/pamiecKarty.test.mjs` pilnuje miejsc, które łaty zakładają.
