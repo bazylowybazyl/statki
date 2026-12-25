@@ -35,13 +35,15 @@ gałąź `claude/ziemia-bez-map-831ad1`. Barwa z obrazka naciągniętego na kul�
 
 Planeta 21 powyżej 120 km też rysuje kulę z barwą w pikselu (`barwaGlobu` w `przelot.js`), a nie teren. To ta sama droga.
 
-## Plan bramki 2 (sprawdzone w kodzie)
+## Co już jest z bramki 2
 
-- GRUNT: hak `u.zOrbity` (`gruntZOrbity.js`) już dziś oddaje silnikowi całą barwę, światło, noc i powietrze globu. Mapę czyta w nim tylko `szczegol` (dzień, normalne), `wierzcholek` (noc, pył)
-  i `klebyKuli`. Zamiast próbek mapy wchodzi `grunt(dir, piksel)` i `noc` z zestawu, reszta zostaje.
-- RZEŹBA: `p.rzezba` z `earth_rzezba.bin` w `poleZiemi` (mechanizm Marsa: `probka`, siatka, cień). Ta sama tekstura karty co na kuli.
-- CHMURY: `pogodaPrzelotu` (`przelot.js`) na kuli, atlas pięter i tak się wypieka dla Ziemi. Bez `profil.chmuryGlobu`, więc pogoda silnika jest jedna z orbity i z gruntu.
-- DALEKA TARCZA: mała kula wypieczona z reguł przy starcie (średnie barw, wody i świateł), od piksela ok. 10 km.
+- GRUNT: hak `u.zOrbity` bierze barwę, nachylenie, wodę i noc z zestawu reguł (`szczegolZRegul` w `gruntZOrbity.js`), bez żadnej mapy.
+- RZEŹBA: `earth_rzezba.bin` jest w fizyce i siatce gruntu (`poleZiemi({ drobny })`), na karcie jedna tekstura wspólna z kulą. Everest ma teraz 7,5 km nad dawnym morzem (z siatki 20 km miał 6,4).
+- CHMURY: `pogodaPrzelotu` silnika na kuli, bez `chmuryGlobu`, więc pogoda jest jedna z orbity i z gruntu.
+- DALEKA TARCZA: od 15 km na piksel reguły liczą się w czterech punktach piksela (`zDaleka.js`). Porównanie z obrazem 4 razy gęstszym ze 100 tys. km: średnia różnica 0,021 (bez tego 0,033).
+- KOLEJNOŚĆ: kula rysuje się po ringu i okrętach (`Core3D.rysujPoSwiecie`), więc zasłonięte piksele nic nie kosztują.
+- SHADER: skale tego samego szumu idą jedną pętlą (`seria`), komórki sąsiednie też (`sasiedzi`). Kod reguł skrócił się z 4919 do ok. 2200 wierszy WGSL, wynik ten sam.
+- Pozostałe planety: kod WGSL dziewięciu scen (gra, trawa, las, demo, cytadela, Mars, dawna Ziemia, regolit, Wenus) identyczny ze stanem sprzed zmian (`wgsl-planety.mjs --wzor`).
 
 ## Stan
 
