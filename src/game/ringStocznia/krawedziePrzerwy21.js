@@ -58,16 +58,18 @@ export const studniaNawy = (n) => n >= poczatekNawy() && n < PRZESLO_RAMPY && n 
 
 /**
  * Wiersze kadłuba bez przerwy, od krawędzi miasta B przez R01 do krawędzi miasta A (łuk 0…obwód, potem od zera). `luk` — wiersze
- * pełnego pierścienia: poza sąsiedztwem krawędzi i rampy zostają te same, więc kadłub ma ten sam kształt.
+ * pełnego pierścienia: poza sąsiedztwem krawędzi i rampy zostają te same, więc kadłub ma ten sam kształt. `brzeg` — wiersze skosów lewej strony, rosnąco (`brzeg21.js`):
+ * na skosie stoją tylko one, bo z nich liczy się też pole ścian.
  */
-export function wierszePrzerwy21(o, luk) {
+export function wierszePrzerwy21(o, luk, brzeg = []) {
   const a = o.przerwa.od * o.krok, b = o.przerwa.do * o.krok, otwory = otworyDna21(o), pol = o.krok / 2;
   const stale = [a, b, ...otwory.flatMap((q) => [q.od, q.do]), koniecToru() * o.krok, ...(o.tunelA ? [WNETRZE_A.od * o.krok + o.obwod] : [])], geste = [];
   for (let j = 1; j <= 32; j++) geste.push(a - j * pol, b + j * pol);
   for (const rampa of otwory) for (let s = Math.floor(rampa.od / pol - 4) * pol; s < rampa.do + 4 * pol; s += pol) geste.push(s);
-  const wynik = [...stale];
+  const skosy = brzeg.map((s) => s - o.obwod * Math.floor(s / o.obwod)), naSkosie = (s) => { for (let i = 1; i < skosy.length; i++) { const d = skosy[i] - skosy[i - 1]; if (d > 0 && d < .3 * o.krok && s > skosy[i - 1] && s < skosy[i]) return true; } return false; };
+  const wynik = [...stale, ...skosy];
   for (const [lista, odstep] of [[geste, 120], [luk, 300]])
-    for (const s of lista) if ((s < a || s > b) && !wynik.some((q) => Math.abs(q - s) < odstep)) wynik.push(s);
+    for (const s of lista) if ((s < a || s > b) && !naSkosie(s) && !wynik.some((q) => Math.abs(q - s) < odstep)) wynik.push(s);
   const klucz = (s) => (s >= b ? s - b : s - b + o.obwod);
   return wynik.sort((p, q) => klucz(p) - klucz(q));
 }

@@ -4,6 +4,7 @@
 // keję, stację, parkingi) rozstrzyga układ `lewa21.js`; stąd wychodzą tylko jego budowle z `orbita-21.glb`: doki i hala przeglądów zajezdni.
 import { poleBramy21 } from './bramy21.js';
 import { wPorcie21 } from './dzielnice21.js';
+import { brzegOrbity21 } from './brzeg21.js';
 import { CO_LEWA, PRZESZKODA_LEWA, lewaOrbity21 } from './lewa21.js';
 import { otworyDna21, studniaNawy } from './krawedziePrzerwy21.js';
 import { sektorWPrzerwie21 } from '../tor21/przerwa21.js';
@@ -74,9 +75,9 @@ export function coStoi21(o, montaz) {
       daj(CO21.przelot, montaz.adres(i + 1, pola.zaklad), s, false, 0);
     }
     const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 || Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;
-    // Kil przechodzi też pod wysuniętym molem wszystkich trzech przęseł bramy.
+    // Kil przechodzi też pod wysuniętym molem wszystkich trzech przęseł bramy. W mieście z wąskim brzegiem poza bramami stoi zamiast niego mur (`brzeg21.js`: `burta`).
     if (!wlot && (dok || hala)) return;
-    daj(CO21.kil, podstawa + pola.kil, s, false, 0);
+    if (wlot || !brzegOrbity21(o).wMiescie(i)) daj(CO21.kil, podstawa + pola.kil, s, false, 0);
     if (wlot) return;
     lewa.przeslo(i, L);
     if (L.co === CO_LEWA.dok) daj(CO21.pochylnia, podstawa + pola.zaklad, s, false, L.dok);

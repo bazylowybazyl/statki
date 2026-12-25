@@ -13,7 +13,9 @@
 import { dworce21 } from '../dworzec21/miejsca21.js';
 import { sektorWPrzerwie21 } from '../tor21/przerwa21.js';
 import { poleBramy21 } from './bramy21.js';
+import { W_PELNY, brzegOrbity21 } from './brzeg21.js';
 import { jednostkaWDoku21, zakladOrbity21 } from './orbita21.js';
+import { oknoNalotu21, wiezeOrbity21 } from './wieze21.js';
 
 export const CO_LEWA = Object.freeze({ nic: 0, poklad: 1, szyna: 2, zjazd: 3, przystanek: 4, parking: 5, stacja: 6, dok: 7, zajezdnia: 8, dworzec: 9 });
 /** Co zajmuje przęsło i przerywa wolny ciąg pokładu (`wy.przeszkoda`). */
@@ -46,10 +48,11 @@ export function bokZjazdu(odcinek, s) {
 
 /**
  * Miasta, których tunel działa. `kolej` — przęsła, na których leżą szyny; `stacja` i `parking` — wyjątki od reguły ciągów; `windy` — gdzie platforma gracza
- * ma wyjeżdżać [m], zanim układ dosunie windę do podziału szyny; `baza` — numer pierwszego odcinka drogi. Następne miasto to następny wiersz.
+ * ma wyjeżdżać [m], zanim układ dosunie windę do podziału szyny; `baza` — numer pierwszego odcinka drogi. `brzeg` — miasto ma wąski mur, rogi i wieże (`brzeg21.js`, `wieze21.js`):
+ * pierwsza brama G liczona od R01, ostatnie przęsło i wieże na murze poza regułą [styk przęseł]. Bez tego pola brzeg zostaje pełny. Następne miasto to następny wiersz.
  */
 export const MIASTA_LEWEJ = Object.freeze([Object.freeze({
-  id: 'TN', kolej: [-8, 159], baza: 10, parking: [152, 155],
+  id: 'TN', kolej: [-8, 159], baza: 10, parking: [152, 155], brzeg: Object.freeze({ odBramy: -1, do: 159, wieze: Object.freeze([20]) }),
   stacja: { id: 'PORT', nazwa: 'Stacja PORT', przesla: [-8, -6], slot: -14110, szczyt: -13350, front: -11550, winda2: -14750, hala: -14350, modulyHali: 3, pawilon: -13000, znak: -11000, komora: [23, 29],
     bokDrogi: [[-13350, 2900], [-9000, 2900], [15000, 4200], [37000, 4200], [71000, 0]] },
   windy: { M1: [82900], M2: [106000, 122000], M3: [153000, 164000], M4: [195000], M5: [227000, 243000] },
@@ -173,7 +176,7 @@ export function utworzLewa21(o) {
 
   /** Ciąg wolnych przęseł a…b między dwiema przeszkodami. */
   function ciag(a, b) {
-    const dl = b - a + 1, miasto = miasta.find((m) => a >= m.kolej[0] && b <= m.kolej[1]), srodek = b - 7 - (a + 2) + 1, m0 = a + 2 + ((srodek - 4) >> 1);
+    const dl = b - a + 1, miasto = miasta.find((m) => a >= m.kolej[0] && b <= m.kolej[1]), srodek = b - 7 - (a + 2) + 1, m0 = a + 2;      // parking zaraz za przystankiem: między nimi nie ma wtedy wcięcia brzegu
     for (let i = a; i <= b; i++) {
       const d = b - i + 1, e = i - a + 1;
       if (dl <= 2 || d <= 3) daDok(i, d === 1);
@@ -286,14 +289,17 @@ export function utworzLewa21(o) {
   wpisz(naPokladzie, 'Warsztat', (MIASTA_LEWEJ[0].zajezdnia.przeglad + .5) * K);
 
   // ── Parkingi ──
-  /** Parking na przęsłach a…a + n − 1. Zakończenie stoi za ostatnim modułem, na wolnym pokładzie obok; gdy obie strony są zastawione, ustępuje mu jeden moduł. */
+  /** Parking na przęsłach a…a + n − 1. Zakończenie stoi za ostatnim modułem, na wolnym pokładzie obok; gdy obie strony są zastawione, ustępuje mu jeden moduł.
+   * Obok drugiego parkingu (przystanek M2 i M5) szeregi idą dalej bez zakończenia. */
   function parking(id, a, n, rzedy, przed, za) {
-    const pelny = rzedy !== RZAD_LEWA.S, szeregi = pelny ? SZEREGI_LOZ.filter((q) => q.rzad & rzedy) : SZEREGI_DWORCA, ciasny = pelny && !przed && !za, KON = MODULY_LEWA['parking-koniec'].dl, ile = 2 * n - (ciasny ? 1 : 0), start = a * K + (ciasny ? 36 + KON : 0), kres = start + ile * POL;
-    const k0 = pelny && (przed || ciasny), k1 = pelny && (za || ciasny), naModul = szeregi.reduce((w, q) => w + q.n, 0);
+    const pelny = rzedy !== RZAD_LEWA.S, szeregi = pelny ? SZEREGI_LOZ.filter((q) => q.rzad & rzedy) : SZEREGI_DWORCA, sasiad = (i) => { const c = CO[zawin(i)]; return c === C.parking || c === C.przystanek; }, ciasny = pelny && !przed && !za && !sasiad(a - 1) && !sasiad(a + n), KON = MODULY_LEWA['parking-koniec'].dl, ile = 2 * n - (ciasny ? 1 : 0), start = a * K + (ciasny ? 36 + KON : 0), kres = start + ile * POL;
+    const k0 = pelny && (przed || ciasny), k1 = pelny && (za || ciasny), naModul = szeregi.reduce((w, q) => w + q.n, 0); let okno;
     if (k0) wpisz(naPokladzie, 'parking-koniec', start - KON / 2, 0, -1);
     if (k1) wpisz(naPokladzie, 'parking-koniec', kres + KON / 2, 0, 1);
     wpisz(naPokladzie, 'wieza-nadzoru', k0 && !k1 ? start - KON / 2 : kres + KON / 2);
-    const q = { id, od: start - (k0 ? KON : 0), do: kres + (k1 ? KON : 0), rzedy, miejsca: ile * naModul, przesla: [a, a + n - 1], start, ile, naModul, szeregi, przyloty: pelny, oznaczone: -1, ziarno: zawin(a) + 1 };
+    const q = { id, od: start - (k0 ? KON : 0), do: kres + (k1 ? KON : 0), rzedy, miejsca: ile * naModul, przesla: [a, a + n - 1], start, ile, naModul, szeregi, przyloty: pelny, oznaczone: -1, ziarno: zawin(a) + 1,
+      /** Okno między wieżami, którym małe statki nadlatują z kosmosu i odlatują: { s, szer } albo null (tam brzeg nie ma wież i droga jest wolna). */
+      get nalot() { if (okno === undefined) okno = pelny && brzegOrbity21(o).miasta.some((m) => a >= m.od && a + n - 1 <= m.do) ? oknoNalotu21(this, wiezeOrbity21(o).wieze, K) : null; return okno; } };
     parkingi.push(q); parkingPo.set(id, q);
   }
   const otwarty = (i) => { const co = CO[zawin(i)]; return co === C.poklad || co === C.szyna || co === C.zjazd; };
@@ -345,11 +351,11 @@ export function utworzLewa21(o) {
    * dodać do Y modelu (oś szyny; 0, gdy jego Y jest bezwzględne), `dl` — długość miejsca wzdłuż ringu; gdy różni się od długości modelu, model się rozciąga.
    */
   function moduly(k, stawiaj) {
-    const j = zawin(k), i = zeZnakiem(k), co = CO[j], lista = naPokladzie.get(j), tu = wsiada(i);
+    const j = zawin(k), i = zeZnakiem(k), co = CO[j], lista = naPokladzie.get(j), tu = wsiada(i), brzeg = brzegOrbity21(o);
     for (let b = 0; b < 2; b++) {
       const t = (i + .25 + b * .5) * K;
       if (krawedz(j, i, t)) stawiaj(b ? (tu && i & 1 && wsiada(i + 1) ? 'keja-gladka' : 'keja-rozdzielnia') : tu ? 'keja-wezwanie' : 'keja-gladka', t, i & 1, 1, 0, POL);
-      if (co) stawiaj('skraj', t, b, 1, 0, POL);
+      if (co && brzeg.najwezejWPolowce(2 * k + b) === W_PELNY) stawiaj('skraj', t, b, 1, 0, POL);      // gdzie brzeg jest węższy, krawędzią pokładu jest gzyms muru (`brzeg21.js`)
     }
     if (co === C.dok) stawiaj('Pochylnia', (i + .5) * K, DOK[j], 1, 0, MODULY_LEWA.Pochylnia.dl);
     const p = NR_PARKINGU[j] ? parkingi[NR_PARKINGU[j] - 1] : null;
@@ -384,6 +390,6 @@ export function utworzLewa21(o) {
 
   // Odcinek: { id, nr, stacja, przesla, od, szczyt, profil, slot0, slot1, windy, front, winda2, stale (statków w kolejce), wykop, portal, stopa, wykopKolejki, stopaKolejki, bokDrogi [[s, bok]…],
   // komora [przęsło od, do], hala [początek, modułów], pawilon, znak, szyny [[od, do]…] szyny gracza poza windami, szynaKolejki }, drogi w metrach na ringu.
-  // Otwór: { rodzaj, od, do, b0, b1 }. Parking: { id, od, do, rzedy, miejsca, przesla, start (pierwszy moduł), ile (modułów), oznaczone (wolne łoże gracza albo −1) }.
+  // Otwór: { rodzaj, od, do, b0, b1 }. Parking: { id, od, do, rzedy, miejsca, przesla, start (pierwszy moduł), ile (modułów), oznaczone (wolne łoże gracza albo −1), nalot }.
   return { przeslo, odcinki, otwory, moduly, podPokladem, parkingi, loze, wezwanie, zajezdnia };
 }

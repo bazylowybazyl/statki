@@ -35,7 +35,7 @@ test('Odczyt przęsła i łoża nie tworzy śmieci', async () => {
 });
 
 /** Tabela 3.1 umowy, przęsła −8…160. */
-const MIASTO_A = 'SSS' + '#'.repeat(10) + 'zzzzz' + '#'.repeat(9) + 'DD' + '#'.repeat(13) + 'D' + '#'.repeat(8) + 'vvvvDDD###' + 'PP====pppp=====vvvvDDD###' + 'PP=========vvvvDDD###' + 'PP======vvvvDDD###' + 'PP====pppp=====vvvvDDD###' + 'DD' + 'TTTTTTTT' + 'pppp_DDD#';
+const MIASTO_A = 'SSS' + '#'.repeat(10) + 'zzzzz' + '#'.repeat(9) + 'DD' + '#'.repeat(13) + 'D' + '#'.repeat(8) + 'vvvvDDD###' + 'PPpppp=========vvvvDDD###' + 'PP=========vvvvDDD###' + 'PP======vvvvDDD###' + 'PPpppp=========vvvvDDD###' + 'DD' + 'TTTTTTTT' + 'pppp_DDD#';
 
 for (const { nazwa, o, L, bez, B } of RINGI) {
   const K = o.krok, wolne = (X, k) => ![C.nic, C.zajezdnia, C.dworzec].includes(co(X, k)), znak = (k) => k - o.liczba * Math.floor(k / o.liczba + .5);
@@ -46,7 +46,7 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
     if (nazwa === 'Ziemia') assert.equal(pas(L, -31, -9), 'pppDDDDDD#########DD###');
     for (const k of [-31, -8, 0, 7, 60, 145, 159]) assert.deepEqual(L.przeslo(k, {}), L.przeslo(k + 3 * o.liczba, {}));
     const w = {}, stan = (k) => { const q = L.przeslo(k, w); return [q.rzedy, q.kolej, q.przeszkoda]; };
-    assert.deepEqual([stan(-7), stan(53), stan(60), stan(153), stan(145), stan(144)], [[7, 1, 0], [6, 1, 0], [7, 1, 0], [7, 0, 0], [4, 0, P.dworzec], [0, 0, P.dworzec]]);
+    assert.deepEqual([stan(-7), stan(53), stan(56), stan(153), stan(145), stan(144)], [[7, 1, 0], [6, 1, 0], [7, 1, 0], [7, 0, 0], [4, 0, P.dworzec], [0, 0, P.dworzec]]);
     assert.deepEqual([-10, -17, 0, 14, 25, 39, 7, 160].map((k) => stan(k)[2]), [P.brama, P.H02, P.R01, P.M03, P.halaC, P.P04, P.zajezdnia, P.tor]);
   });
 
@@ -128,10 +128,12 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
       // szyny leżą w otworach i pod halą, ściana doku stoi na zewnętrznym brzegu kei (bok 1841…1950), znak stoi na kei, wieża w zakończeniu parkingu, czoło hali na jej końcu
       const grupa = (q) => (/^szyn|^lacz/.test(q.id) ? 'szyna' : /^wykop|^portal/.test(q.id) ? 'wykop' : /^hala/.test(q.id) ? 'hala' : q.id === 'znak-stacji' ? 'znak' : /^keja/.test(q.id) ? 'keja' : q.id === 'wieza-nadzoru' ? 'wieza' : /^winda/.test(q.id) ? 'winda' : q.id === 'parking-koniec' ? 'koniec' : q.id === 'Pochylnia' ? 'dok' : 'inne');
       const wolno = new Set(['szyna wykop', 'hala szyna', 'keja znak', 'dok keja', 'koniec wieza', 'hala hala', 'hala winda', 'hala wykop', 'wykop wykop']);
+      // przystanek M2 i M5 dotyka następnego parkingu, więc jego wieża nadzoru stoi w wolnym rogu pierwszego modułu, 80 m za stykiem (nawierzchnia jest tam płaska)
+      const wRogu = (p, q) => p.id === 'wieza-nadzoru' && q.id === 'parking-s' && Math.abs(q.s - p.s - 393) < 1.5;
       M.sort((p, q) => p.s - q.s);
       for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length && M[j].s - M[i].s < 6000; j++) {
         const p = M[i], q = M[j]; if (q.s - q.dl / 2 >= p.s + p.dl / 2 - .6 || p.s - p.dl / 2 >= q.s + q.dl / 2 - .6 || p.b0 >= q.b1 || q.b0 >= p.b1) continue;
-        assert.ok(wolno.has([grupa(p), grupa(q)].sort().join(' ')), `${p.id} (${p.s.toFixed(0)}) i ${q.id} (${q.s.toFixed(0)})`);
+        assert.ok(wRogu(p, q) || wolno.has([grupa(p), grupa(q)].sort().join(' ')), `${p.id} (${p.s.toFixed(0)}) i ${q.id} (${q.s.toFixed(0)})`);
       }
       return M;
     };

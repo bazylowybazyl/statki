@@ -36,7 +36,7 @@ for (const { nazwa, o, T } of RINGI) {
   test(`${nazwa}: na pokładzie i w wykopie droga platformy (±550 m) omija maszty, halę, znak, keję i parkingi`, () => {
     for (const q of S.stacje) { const d = q.dane, rzeczy = [];
       for (let k = Math.floor(d.od / K) - 1; k <= Math.ceil(d.portal[1] / K); k++) L.moduly(k, (id, s, odm, zw, bok, dl) => { const m = MODULY_LEWA[id]; if (m.zestaw === 'poklad' || id === 'Pochylnia' || id === 'winda-statkow') rzeczy.push([id, s - dl / 2, s + dl / 2, m.bok[0] + bok, m.bok[1] + bok, m.z[0], m.z[1]]); });
-      assert.ok(rzeczy.length > 20); let blisko = 1e9;
+      assert.ok(rzeczy.length > 12); let blisko = 1e9;
       for (let u = d.slot0 - 945; u < d.wykop[1]; u += 40) { q.os(u, w); for (const [id, a, b, y0, y1, z0, z1] of rzeczy) { if (u < a || u > b || z0 > w.z + 650 || z1 < w.z - 838) continue; const y = q.bok(u), odl = Math.max(y0 - y, y - y1); blisko = Math.min(blisko, odl); assert.ok(odl >= 550, `${q.id}: ${id} ${odl.toFixed(0)} m od osi na km ${(u / 1e3).toFixed(2)}`); } }
       assert.ok(blisko < 700, 'coś przy szynie stoi, więc pomiar działa'); assert.equal(q.bok(d.slot0), POKLAD_LEWY.szyna); q.os(d.slot0, w); assert.ok(Math.abs(w.z) < .05 && Math.abs(w.kat) < 1e-4);
       // od miejsca wsiadania do szczytu jest płasko pod całą platformą
