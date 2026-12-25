@@ -11,6 +11,12 @@ paths:
   - "src/gra/swiatlo/**"
   - "scripts/ring21-pole-swiatla.mjs"
   - "scripts/okret-podglad-swiatla.mjs"
+  - "src/3d/swiatloKanalu.js"
+  - "src/3d/ringStocznia/cienTarasu21.js"
+  - "src/game/ringStocznia/cienPortuCpu.js"
+  - "scripts/ring21-podglad-swiatla.mjs"
+  - "tests/kaskadySlonca.test.mjs"
+  - "tests/helpers/kaskady.mjs"
 ---
 
 # Światło tylko ze źródeł: okręty i ring w nowej grze
@@ -44,3 +50,31 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 - SPRAWDZENIE bez karty: `node scripts/okret-podglad-swiatla.mjs okret=atlas sceny=bitwa,cien,brama,kanal,noc,miasto` rysuje prawdziwe płyty prawdziwym WGSL na procesorze
   (dawne i nowe obok siebie, ok. 5 s na kadr). Testy `swiatloZrodelOkrety` (piksel kadłuba, `helpers/pikselKadluba.mjs`) i `poleSwiatla21`. W grze:
   `scripts/webgpu/swiatlo-zasada.mjs`, strojenie `__gra.swiatlo.ustaw({ nastawy: { walka, walkaSufit, … }, pole: { mocOpraw, mocMiasta, odbite } })`.
+
+## Ring
+
+- CIEŃ BRYŁ. Port, bramy, przęsła, kanał, doki, kadłub ringu, skorupa miasta i dworce (ich scalona daleka postać) rysują się od strony Słońca do czterech map
+  głębi wokół miejsca, na które patrzy kamera (`kaskadySlonca.js`, teksel 2,5 / 10 / 40 / 160 m, zasięg do 123 km). Bryły stoją, więc mapa zostaje na karcie i liczy
+  się od nowa, gdy oko odjedzie, zmienią się przęsła w puli, montaż albo kierunek Słońca. Naraz jeden poziom, po jednej porcji na klatkę (`src/game/slonce/kaskady.js`), nie
+  w klatce z kawałkiem mapy miasta. Dalej ring bierze średnią `sredniaWidocznosc`, a od 150 km od osi ringu mapa nie pracuje.
+- KTO RZUCA, wybiera `rzucajacyPortu` po nazwach i znacznikach siatek w scenie (`adresyTN`, `postoj`). Zbiera je pierwsza klatka pod kurtyną, gdy stoją już wszystkie
+  moduły ringu. Nowa nieruchoma bryła = warunek w tej funkcji. Ruch (promy, suwnica M03, pociągi) cienia nie rzuca: zostałby w starym miejscu. Rysunek idzie z buforów,
+  które obraz ma na karcie, więc tablice na stronie wolno oddać.
+- MATERIAŁ RINGU woła `swiatloPortu(n, L, moc, dawneOtoczenie, kanal, { wlasny, punkt })`. Gdy potrzebuje cienia także gdzie indziej (połysk, obwódka, nisza), bierze raz
+  `sloncePunktu(n)`: V — zza planet, `s` — zza brył i okrętów, `okolica` — ile miejsca przed ścianą jest w Słońcu, `niebo` — mnożnik dawnych stałych „odbicia nieba”.
+  Rzecz z własną mapą cienia (dworzec, tor) podaje `wlasny` i dostaje z kaskad samą okolicę. Cień wpisany w `moc` psuje światło odbite, bo liczy się z `moc`.
+- W CIENIU świecą planeta, Słońce odbite od brył obok (`posrednieRingu`, 0,8–3,4% Słońca) i lampy materiału. Posadzka pod dachem bramy jest co najmniej 6 razy
+  ciemniejsza niż przed bramą (test). Dawna stała, która ma źródło, zostaje w części przez `zostawZrodla(ile)`, bez źródła znika przez `zeZrodel(stala, 0)`.
+- LAMPY są wzorami w materiałach, w metrach modelu. Między nimi ma być półcień: rytm opraw (`rytmLamp`, `lampyCzola`), nie równy pas. Moc świecących listew bez zmian.
+- MIASTO bierze budynki z `mapaSlonca` (reguła `ring-terra-nova-21`), a dach zamkniętej dzielnicy ze wzoru: `widocznoscMiasta(rel)` zamiast `widocznoscSlonca3D(rel)`
+  (`cienTarasu21.js`). Dach działa jak planeta: pod nim gasną Słońce i odbicia, a zapalają się okna i latarnie. Wzór nie zna odległości, więc bliski i daleki taras są
+  tak samo jasne. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
+- OKRĘT NA RINGU. Cień okrętów na posadzkach to mapa cienia Słońca gry (`Core3D.cienSlonca`), czytana tylko w kołach ośmiu okrętów najbliższych oka (`ustawOkretyCienia`).
+- PUŁAPKA. Tekstura głębi bez własnego celu bierze w three r183 liczbę próbek z celu, który akurat się rysuje: w passie z MSAA shader dostawał teksturę wielopróbkową.
+  Zastępcza głębia w materiale musi mieć `RenderTarget`.
+- PUŁAPKA. Filtr cienia porównuje sąsiednie teksele z powierzchnią odbiorcy pochyloną do Słońca (`g` w `swiatlo`). Bez tego posadzka zasłania samą siebie i brzeg cienia
+  przesuwa się o pół półcienia.
+- BRAKI. Palma Nova i czoła toru nie rzucają cienia na kanał, budynki miasta na port też nie. Promy i pociągi nie mają cienia na sobie nawzajem. Tarcza Słońca w portowych
+  cieniach ma 1,2°, w mapie miasta prawdziwe ok. 6° nad Ziemią, więc cienie domów są miększe.
+- SPRAWDZENIE bez karty: `node scripts/ring21-podglad-swiatla.mjs start,brama,kanal,dok,zewn,taras,huta [noc=1] [stany=dawne,nowe]` rysuje prawdziwe przęsła i porty prawdziwym WGSL
+  z kaskadami policzonymi na procesorze (ok. minuty na kadr; miasto zastępuje szara skorupa). Test `kaskadySlonca` (z `HULLFALL_TESTY_DLUGIE=1` także brama z trójkątów GLB).

@@ -147,7 +147,8 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
   const U = { piksel: u(6.5e-4, 'Piksel'), L: u(new T.Vector3(0, 0, 1), 'Slonce'), jest: u(0, 'Jest') };
   const S = { zakres: uniform(1), tolerancja: uniform(1), wiersz: uniform(0, 'int'), warstwa: uniform(0, 'int') };
   const H = kaskady(nastawy), kamera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2 * KAMERA), scena = new T.Scene(), czyszczenie = new T.Color(), os = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
-  scena.matrixWorldAutoUpdate = false; kamera.matrixAutoUpdate = false; kamera.matrixWorldAutoUpdate = false;
+  // AGENT: kamera zostaje przy `matrixWorldAutoUpdate`: bez niego `updateMatrixWorld(true)` w three r183 nie przepisuje macierzy i rysuje się z zera świata.
+  scena.matrixWorldAutoUpdate = false; kamera.matrixAutoUpdate = false;
   const fragment = vec4(clamp(positionView.z.add(KAMERA).div(S.zakres).add(.5), 1 / 65535, 1), 0, 0, 1), materialy = new Map();
   const oko = { x: 0, y: 0, z: 0, jest: false }, przod = [0, 0, -1], slonce = { x: 0, y: 0, z: 1 }, licz = { okien: 0, rysunkow: 0, trojkatow: 0 };
   let odleglosc = 0, wolno = true, sila = 1, gotowa = false, tekstura = null, cel = null, kernel = null, rzuca = [], kolejka = new Int32Array(0);
@@ -156,7 +157,7 @@ export function kaskadySlonca({ nazwa = 'kaskady', nastawy } = {}) {
     let m = materialy.get(pozycja);
     if (!m) {
       m = new T.MeshBasicNodeMaterial({ side: T.DoubleSide });
-      m.name = `${nazwa} / od Słońca ${materialy.size}`; m.fog = false; m.toneMapped = false; m.lights = false; m.fragmentNode = fragment;
+      m.name = `${nazwa} / od Słońca ${materialy.size}`; m.fog = false; m.toneMapped = false; m.lights = false; m.rulonBend = false; m.fragmentNode = fragment;
       if (pozycja) m.positionNode = pozycja;
       materialy.set(pozycja, m);
     }

@@ -6,7 +6,9 @@ export const BOK_KASKAD = 1536;
 const N = BOK_KASKAD;
 /** Rysunek głębi od Słońca: największe położenie wzdłuż promienia w środku teksela, jak test głębi na karcie. */
 function rysujGlebie(rob, okno) {
-  const { rzuca, kolejka, S } = rob, G = new Float32Array(N * N), O = okno.osie, e = okno.e, zakres = S.zakres.value, w = [0, 0, 0], p = new Float64Array(9);
+  const { rzuca, kolejka, S, kamera } = rob, G = new Float32Array(N * N), zakres = S.zakres.value, w = [0, 0, 0], p = new Float64Array(9);
+  // Widok i rzut z prawdziwej kamery, a nie z okna: błąd macierzy kamery ma tu wyjść tak samo jak na karcie.
+  const W = kamera.matrixWorldInverse.elements, R = kamera.projectionMatrix.elements, polKamery = kamera.far / 2; void okno;
   const ile = rob.ileRysunkow;
   for (let k = 0; k < ile; k++) {
     const r = rzuca[kolejka[k]], g = r.zrodlo, M = r.siatka.matrixWorld.elements, P = g.attributes.position, I = g.index, od = g.drawRange.start, ix = Math.min(I ? I.count : P.count, od + g.drawRange.count);
@@ -21,7 +23,8 @@ function rysujGlebie(rob, okno) {
           const i = I ? I.getX(t + j) : t + j; let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
           if (iA) { const f = y + .5; x = x * sx * (1 + (kz - 1) * f) + pz * (f - .5); y *= sy; z = z * sz + x * spad; }
           const X = x * c - y * s + tx + M[12], Y = x * s + y * c + ty + M[13], Z = z + tz + M[14];
-          p[3 * j] = (O[0] * X + O[1] * Y + O[2] * Z - okno.u0) / e; p[3 * j + 1] = (O[3] * X + O[4] * Y + O[5] * Z - okno.v0) / e; p[3 * j + 2] = (O[6] * X + O[7] * Y + O[8] * Z - okno.w0) / zakres + .5;
+          const xv = W[0] * X + W[4] * Y + W[8] * Z + W[12], yv = W[1] * X + W[5] * Y + W[9] * Z + W[13], zv = W[2] * X + W[6] * Y + W[10] * Z + W[14];
+          p[3 * j] = (R[0] * xv + R[12] + 1) * N / 2; p[3 * j + 1] = (R[5] * yv + R[13] + 1) * N / 2; p[3 * j + 2] = (zv + polKamery) / zakres + .5;
         }
         const x0 = Math.max(0, Math.ceil(Math.min(p[0], p[3], p[6]) - .5)), x1 = Math.min(N - 1, Math.floor(Math.max(p[0], p[3], p[6]) - .5)), y0 = Math.max(0, Math.ceil(Math.min(p[1], p[4], p[7]) - .5)), y1 = Math.min(N - 1, Math.floor(Math.max(p[1], p[4], p[7]) - .5));
         if (x0 > x1 || y0 > y1) continue;
