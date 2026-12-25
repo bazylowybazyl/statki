@@ -39,14 +39,18 @@ export function lekkieModulyShaderow(backend) {
   };
 }
 
-/** Największa porcja jednej wysyłki [bajty]. */
-export const PORCJA = 4 << 20;
+/**
+ * Największa porcja [bajty]. Zapis do 1 MB jedzie w buforze poleceń (stałe 16 MB na stronę), a większy dostaje własny kawałek pamięci
+ * wspólnej: 128 MB po 1 MB zostawiło 15 MB, po 4 MB wszystkie 128 MB. Obraz ma inną drogę, na której jeden pas kosztuje kartę 2,5 ms bez
+ * względu na wielkość, więc jego pasy są większe.
+ */
+export const PORCJA = 1 << 20, PORCJA_OBRAZU = 4 << 20;
 
 const wysokoscBloku = (format) => (/^(bc|etc2|eac)/.test(format) ? 4 : Number(/^astc-\d+x(\d+)/.exec(format)?.[1] ?? 1));
 const os = (p, k, i, brak) => (p == null ? brak : p[k] ?? p[i] ?? brak);
 
 /** Ile wierszy po `bajty` mieści się w porcji (co najmniej jeden). */
-const wierszyNaraz = (bajty) => Math.max(1, Math.floor(PORCJA / bajty));
+const wierszyNaraz = (bajty, porcja) => Math.max(1, Math.floor(porcja / bajty));
 
 const klasyRealmu = () => ({
   GPUQueue: typeof GPUQueue === 'undefined' ? null : GPUQueue, GPUDevice: typeof GPUDevice === 'undefined' ? null : GPUDevice,
@@ -84,7 +88,7 @@ export function wysylkaPorcjami(g = klasyRealmu()) {
     const blok = wysokoscBloku(cel.texture.format), wiersz = uklad.bytesPerRow, rzedy = Math.ceil(h / blok);
     if (!wiersz || wiersz * rzedy * d <= PORCJA) return writeTexture.call(this, cel, dane, uklad, rozmiar);
     stanPamieciKarty.tekstury++;
-    const warstwa = wiersz * (uklad.rowsPerImage ?? rzedy), naraz = wierszyNaraz(wiersz);
+    const warstwa = wiersz * (uklad.rowsPerImage ?? rzedy), naraz = wierszyNaraz(wiersz, PORCJA);
     const x = os(cel.origin, 'x', 0, 0), y = os(cel.origin, 'y', 1, 0), z = os(cel.origin, 'z', 2, 0);
     for (let k = 0; k < d; k++) {
       for (let r = 0; r < rzedy; r += naraz) {
@@ -97,9 +101,9 @@ export function wysylkaPorcjami(g = klasyRealmu()) {
   // Tylko gotowy obraz: kanwa i film robiłyby migawkę przy każdym pasie.
   Q.copyExternalImageToTexture = function (skad, cel, rozmiar) {
     const w = os(rozmiar, 'width', 0, 1), h = os(rozmiar, 'height', 1, 1);
-    if (!g.ImageBitmap || !(skad.source instanceof g.ImageBitmap) || w * h * 4 <= PORCJA) return copyExternalImageToTexture.call(this, skad, cel, rozmiar);
+    if (!g.ImageBitmap || !(skad.source instanceof g.ImageBitmap) || w * h * 4 <= PORCJA_OBRAZU) return copyExternalImageToTexture.call(this, skad, cel, rozmiar);
     stanPamieciKarty.obrazy++;
-    const naraz = wierszyNaraz(w * 4), sx = os(skad.origin, 'x', 0, 0), sy = os(skad.origin, 'y', 1, 0);
+    const naraz = wierszyNaraz(w * 4, PORCJA_OBRAZU), sx = os(skad.origin, 'x', 0, 0), sy = os(skad.origin, 'y', 1, 0);
     const x = os(cel.origin, 'x', 0, 0), y = os(cel.origin, 'y', 1, 0), z = os(cel.origin, 'z', 2, 0);
     for (let r = 0; r < h; r += naraz) {
       const n = Math.min(naraz, h - r);
