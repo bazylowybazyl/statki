@@ -92,6 +92,11 @@ test('budżet: list wystarcza w każdym kadrze, a lewa strona mieści się w umo
   const cele = L.cien.cele.reduce((q, c) => q + c.w.width * c.w.height * 4 + c.v.width * c.v.height, 0); console.log(`# na karcie: siatki i miejsca ${(L.stan.bajty / 1048576).toFixed(1)} MB, cień ${(cele / 1048576).toFixed(1)} MB`); assert.ok(L.stan.bajty + cele < 45 * 1048576);
 });
 
+test('Planeta 21: ten sam mur i pokład mieszczą się w listach w całym mieście, także z orbity', async () => {
+  const q = RINGI[1][1], Q = await wczytajLewaStrone({ orbita: q.o, lewa: q.lewa, montaz: montazOrbity21(q.o), wierszeKadluba: q.wiersze, uklad: { srodekRingu: q.S, poczatek: q.S }, slonce, alfa: .003, arkusz: blachaTN(), technika: mapaTechnikiTN(), zestaw }), m = q.brzeg.miasta[0], oko = (s, bok, z) => { const a = q.o.kat - s / q.o.r, R = q.o.r + bok; Q.pozycja({ x: q.S.x + R * Math.cos(a), y: q.S.y + R * Math.sin(a), z }, 100, true, null); };
+  Q.kolej(true); for (let k = m.od - 6; k <= m.do + 3; k += 3) { oko((k + .5) * q.o.krok, 5000, 900); assert.equal(Q.stan.brak, 0, `przęsło ${k}: zabrakło ${Q.stan.brak}`); assert.ok(Q.stan.trojkaty < 6e5); } oko(120000, 60000, 334000); assert.equal(Q.stan.rysunki, 2); assert.equal(Q.stan.brak, 0); Q.dispose();
+});
+
 test('poziomy: każdy moduł w kadrze ma w każdym miejscu jedną całą postać albo parę w pasie progu', () => {
   L.kolej(true); const d = L.bufory.miejsca, z = L.biblioteka.zakres;
   for (const s of [-16000, -11000, 112000, 120500]) {
