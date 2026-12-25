@@ -4,9 +4,9 @@
 //     [--przelacznik id] [--stany dawne,nowe] [--rund 8] [--out .tmp/zasada/przed] [--limit 1500] [--sesja plik] [--query a=b&c=d]
 // SCENY: START (domyślny start gry), BRAMA (między terminalami), KANAL, MIASTO (CENTRUM w dzień), WLOTNOC i NOC (brama i kanał w cieniu Ziemi),
 // MIASTONOC (CENTRUM), BITWA-RING (nisko nad nocnym miastem), BITWA-SLONCE (pusty kosmos), BITWA-CIEN (za Ziemią), DOK (uchwyty D01),
-// LOT (kanał, 500 m/s: czas karty z liczeniem map cienia, potoki i film krok po kroku). `--kadr gra` albo `--kadr kadlub` — tylko ten kadr sceny ringu.
+// HALA (stacja C pod dachem, dzień), LOT (kanał, 500 m/s: czas karty z liczeniem map cienia, potoki i film krok po kroku). `--kadr gra` albo `--kadr kadlub` — tylko ten kadr sceny ringu.
 // KADRY: `gra` — zwykła kamera, `kadlub` — kadłub na ok. 1/4 ekranu, `miasto` — ujęcie podejścia. W bitwie jest trafienie w
-// ciemną burtę i wybuch 330 m od niej, a `kadlub-bez` to ta sama chwila ze zgaszonym światłem tych wybuchów. Zegar gry i efektów stoi na czas zrzutów.
+// ciemną burtę i wybuch 330 m od niej; `--bez 1` dokłada `kadlub-bez`, tę samą chwilę ze zgaszonym światłem wybuchu. Zegar gry i efektów stoi na czas zrzutów.
 // LICZBY: luminancja liniowa obrazu po tonowaniu (0–1). `ciemne` — udział pikseli poniżej .02 (39 / 255), `jasne` — powyżej .8 (231 / 255).
 // Maska kadłuba to rzut trójkątów poszycia, maska ringu — klatki z samym ringiem na dwóch tłach.
 // Bez przełącznika w grze powstaje jeden stan: `dzis`. `--sesja plik`: gra zostaje otwarta, każda nowa linia pliku to opcje kolejnego przebiegu
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { readPng } from './png.mjs';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
-const SCENY = ['START', 'BRAMA', 'KANAL', 'MIASTO', 'WLOTNOC', 'NOC', 'MIASTONOC', 'BITWA-RING', 'BITWA-SLONCE', 'BITWA-CIEN', 'LOT', 'DOK'];
+const SCENY = ['START', 'BRAMA', 'KANAL', 'MIASTO', 'WLOTNOC', 'NOC', 'MIASTONOC', 'BITWA-RING', 'BITWA-SLONCE', 'BITWA-CIEN', 'HALA', 'LOT', 'DOK'];
 /** Łuk [m] od R01: dzienne miasto z tym samym planem co nocne CENTRUM (`ogrodNoca + 7310` w `ukladStoczni.js`). */
 const MIASTO_DZIEN = 31910;
 /** Puste miejsce kosmosu [m, scena], najdalej od wszystkich ciał: najbliższa jest Wenus, 12 jej promieni dalej. */
@@ -116,11 +116,11 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
     // oko po ciemnej stronie, patrzy ku burcie lekko od rufy
     const k = Math.atan2(-c[1], -c[0]) + .45, kam = `kadrKadluba(${Math.cos(k).toFixed(5)}, ${Math.sin(k).toFixed(5)}, 66)`;
     const o = await S(kam); zapisz(scena, 'wybuchy', await S(`wybuchy(${C})`));
-    zapisz(scena, 'swiatlaSalwy', await S('blyski(false)')); await kadr(scena, 'kadlub-bez', o, { ring });
+    if (args.bez) { zapisz(scena, 'swiatlaSalwy', await S('blyski(false)')); await kadr(scena, 'kadlub-bez', o, { ring }); }
     zapisz(scena, 'swiatla', await S('blyski(true)')); await kadr(scena, 'kadlub', o, { ring, karta: true });
     await kadr(scena, 'gra', await S('kadrGry()'), { ring, karta: true });
     await S('poBitwie()');
-    for (const st of stany) { const a = raport.sceny[scena]['kadlub-bez'].stany[st].kadlub, b = raport.sceny[scena].kadlub.stany[st].kadlub; if (a && b) console.log(`  ${scena} ${st}: światło wybuchów rozjaśnia ciemną burtę ${a.srednia} → ${b.srednia}`); }
+    if (args.bez) for (const st of stany) { const a = raport.sceny[scena]['kadlub-bez'].stany[st].kadlub, b = raport.sceny[scena].kadlub.stany[st].kadlub; if (a && b) console.log(`  ${scena} ${st}: światło wybuchów rozjaśnia ciemną burtę ${a.srednia} → ${b.srednia}`); }
   }
   const podejscie = async (n, s = null, ms = 5000) => { await S(`podejscie('${n}', ${s})`); await S(`czekaj(${ms})`); };
 
@@ -137,6 +137,7 @@ export async function przebieg({ cdp, logi, czysteLogi }, args) {
     'BITWA-RING': async () => { const q = await js(`(() => { const s = window.__gra.stocznia.stan(), A = s.punkty.podejscia.CENTRUM; return { x: A.x, y: A.y, kurs: A.kurs }; })()`); await bitwa('BITWA-RING', { ...q, z: 300, ring: true }); },
     'BITWA-SLONCE': async () => { const [x, y] = PUSTKA; await bitwa('BITWA-SLONCE', { x, y, z: 0, kurs: Math.atan2(-y, -x) - Math.PI / 2 }); },
     'BITWA-CIEN': async () => { const E = await S("kula('earth')"), l = Math.hypot(E.x, E.y), e = [E.x / l, E.y / l]; await bitwa('BITWA-CIEN', { x: E.x + e[0] * 2.2 * E.R, y: E.y + e[1] * 2.2 * E.R, z: 0, kurs: Math.atan2(-e[1], -e[0]) - Math.PI / 2 }); },
+    HALA: async () => { await podejscie('KANAL', 47200); await wRingu('HALA', { st: -30, kat: 66 }); },
     DOK: async () => { const d = await S('dokuj()', 160000); zapisz('DOK', 'dok', d); console.log('dok', JSON.stringify(d)); if (d.faza !== 'stoi') zle('DOK: okręt nie stanął w uchwytach'); await wRingu('DOK', { st: 30, kat: 52 }); },
     LOT: async () => {
       for (const s of [...stany, ...stany]) { await S(`stan(${id}, '${s}')`); const w = await S('przelot(500, 6000)'); ((raport.sceny.LOT ??= {})[s] ??= []).push(w); console.log('LOT', s, JSON.stringify(w)); }

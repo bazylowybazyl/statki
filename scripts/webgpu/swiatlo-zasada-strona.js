@@ -210,8 +210,8 @@ export async function salwa(ciemna, model, { przod = 1500, bok = 1500 } = {}) {
   return { wrog, strzaly: strzaly() - od, pociski: W.stats().pociski, ms: Math.round(performance.now() - t0) };
 }
 /**
- * Trafienie rakiety w ciemną burtę i wybuch `odl` metrów od niej, zegar stoi. Obraz rysują pule gry. Ich światło ma stałą moc ze szczytu błysku
- * (wzór: `ring21-swiatlo.mjs`) i włącza się osobno (`blyski`): para z nim i bez niego pokazuje samo oświetlenie, bez kuli ognia na kadłubie.
+ * Trafienie rakiety w ciemną burtę i wybuch `odl` metrów od niej, zegar stoi. Obraz rysują pule gry. Trafienia rakiet świecą same (przy nowym świetle),
+ * a światło błysku bomby gaśnie, zanim zegar stanie, więc zastępuje je światło o mocy ze szczytu i zasięgu trafienia. Włącza się osobno (`blyski`).
  */
 let zrodla = [];
 export async function wybuchy(ciemna, { odl = 330 } = {}) {
@@ -223,7 +223,7 @@ export async function wybuchy(ciemna, { odl = 330 } = {}) {
   ActiveCarrier.set({ vx: 0, vy: 0, t0: SimClock.sim, clock: 0, z: e[2] - FX_LAYER_Z });
   try { WeaponFx.bombBlast(u.X + e[0], -(u.Y + e[1]), 1.4, null); } finally { ActiveCarrier.clear(); }
   await krokZegara(56);
-  zrodla = [{ co: 'trafienie w burtę', p: a.p.map((v, k) => v + a.n[k] * 45), barwa: [1, .72, .45], moc: 6, zasieg: 900 }, { co: `wybuch ${odl} m od burty`, p: e, barwa: [1, .72, .45], moc: 6, zasieg: 2200 }];
+  zrodla = [{ co: `wybuch ${odl} m od burty`, p: e, barwa: [1, .72, .45], moc: 6, zasieg: 960 }];
   return zrodla.map(({ co, moc, zasieg }) => ({ co, moc, zasieg }));
 }
 /** Światło ustawionych wybuchów wł. / wył. Własne błyski receptur gasną w ćwierć sekundy, więc zawsze schodzą. */
