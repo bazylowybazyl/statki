@@ -157,6 +157,8 @@ export function materialWiez({ Z, U, slonce, technika, arkusz, maska = false, na
     // ── Światło ──
     const nl = zm(max(dot(N, L), 0)), S = zm(float(1)); If(nl.greaterThan(0), () => { S.assign(cienWiezy({ T, N: Nt, L: Lt, D: vD.xyz, ku: vI.z, tab, wlasna: naKoronie, klin: step(rodzaj, CZESC.konsola + .5), sciana: zKlinem.mul(naKoronie.oneMinus()).mul(jest(CZESC.kula)), tg: U.tg })); });
     const Es = zm3(swiatloPortu(N, L, S.mul(.86), N.z.mul(.37).add(.48).mul(ao), false)), lunaBarwa = zm3(mix(vec3(...LUNA_LEWA).mul(U.noc), vec3(...SZCZELINA).mul(zar), zKlinem.mul(prog(.6, .7, p.y.div(R))))), luna = zm3(lunaBarwa.mul(vP.w).mul(1.55));
+    // Oświetlony kamień korony i trzonu odbija się w częściach obrotowych, mocniej od strony baszty: bez tego kule były szare przy ciepłych basztach, a w nocy znikały.
+    luna.addAssign(vec3(...LUNA_LEWA).mul(U.noc).mul(Nk.z.mul(-.055).add(.105)).mul(ao).mul(step(CZESC.jarzmo - .5, rodzaj)));
     // Lampki w kołnierzu korony: pierścień 1,1 R tuż nad podłogą, najbliższy punkt pierścienia świeci najmocniej.
     If(naKoronie.greaterThan(.5), () => { const h = max(length(q.xy), 1).toVar(), d = vec3(q.xy.mul(R.mul(1.1).div(h).sub(1)), nad.negate().add(R.mul(.07)).sub(q.z)).toVar(), d2 = max(dot(d, d), 1).toVar(); luna.addAssign(vec3(...LUNA_LEWA).mul(U.noc).mul(max(dot(Nk, d), 0).div(sqrt(d2))).mul(R.mul(R).div(d2.add(R.mul(R).mul(.03)))).mul(.05)); });
     const E = zm3(Es.add(luna).add(swiatloPlanety(P, N).mul(.6).mul(ao)).add(ao.mul(.021)).add(wspolne.walka(N, P)));
