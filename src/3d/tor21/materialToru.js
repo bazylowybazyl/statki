@@ -11,6 +11,7 @@ import { Discard, Fn, If, Loop, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp
   screenCoordinate, select, sin, smoothstep, sqrt, step, storage, texture, uint, unpackUnorm2x16, vec2, vec3, vec4, varyingProperty, vertexIndex } from 'three/tsl';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { biuraTN } from '../ringStocznia/biuraTN.js';
+import { swiatloPlanety } from '../slonce/swiatloPlanety.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { CIEN, LINIE_TUNELU, SRODEK_CZOLA, WARSTW, ZAWIAS } from './geometria21.js';
@@ -92,12 +93,7 @@ export function planetaWOdbiciu(P, R, miekko) {
   const n = bok.negate().sub(R.mul(sqrt(max(float(1).sub(h.mul(h)), 0)))), dzien = max(dot(n, normalize(C.slonce.xyz.sub(C.poswiata.xyz).add(vec3(0, 0, 1e-3)))), 0);
   return C.poswiataBarwa.mul(1 / Math.PI).mul(kula).mul(dzien.mul(.85).add(.06));
 }
-/** Światło planety na powierzchni o normalnej N: planeta zajmuje prawie pół nieba, więc zawija się daleko za bok. */
-export function swiatloPlanety(P, N) {
-  const C = cienCialUniforms, doB = C.poswiata.xyz.sub(P).toVar(), d = max(length(doB), 1).toVar(), Lp = doB.div(d).toVar(), s = clamp(C.poswiata.w.div(d), 0, 1), s2 = s.mul(s).toVar();
-  const nS = normalize(C.slonce.xyz.sub(C.poswiata.xyz).add(vec3(0, 0, 1e-3))), faza = clamp(dot(nS, Lp.negate()).mul(.72).add(.26), 0, 1), w = s2.mul(.9);
-  return C.poswiataBarwa.mul(1 / Math.PI).mul(faza).mul(s2).mul(max(dot(N, Lp).add(w), 0).div(w.add(1)));
-}
+export { swiatloPlanety };
 
 /** Cień z map wysokości: własne przęsło i poprzednie (Słońce świeci zawsze zza rufy), dwuliniowo z czterech próbek. */
 export function cienZMapy(U, tekstura) {

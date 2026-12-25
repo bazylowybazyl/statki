@@ -2290,6 +2290,16 @@ export const Core3D = {
     if (!(shadow.shadowNode instanceof PassShadowNode)) shadow.shadowNode = new PassShadowNode(this._sunShadowLight, { precyzyjny: this.jedenSwiat === true });
   },
 
+  // Sam odczyt mapy cienia Słońca gry dla materiałów spoza świateł sceny (ring: cień okrętów na posadzkach). Treść odświeża się przed
+  // passem gry, więc rysunki tego passa widzą bieżącą klatkę. null, dopóki mapy nie ma.
+  cienSlonca() {
+    const light = this._sunShadowLight, tekstura = light?.castShadow ? light.shadow?.shadowNode?.shadowMap?.depthTexture : null;
+    if (!tekstura || this.perfToggles?.threeShadows === false) return null;
+    const C = this._cienSlonca ??= { tekstura: null, swiatlo: null };
+    C.tekstura = tekstura; C.swiatlo = light;
+    return C;
+  },
+
   // Mapa cienia przed passem sceny: rzucający z warstw `layersMask` (kamera passa), odbiorcy tego passa
   // czytają świeżą mapę; passy bez żądania — ostatnią (planety, ring-planety — jak na WebGL).
   _requestSunShadowUpdate(toggles, layersMask) {
