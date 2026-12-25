@@ -20,13 +20,20 @@ function lot(sc, { luk, bok = 800, kurs, v, s = 20, ster = { naprzod: true } }) 
   return Object.assign(W, stan(g));
 }
 
-for (const k of ['jacht-tn', 'custos', 'hasta']) test(`${k}: długi ślizg burtą na pełnym gazie zostawia iskry i kilka blach, a okręt leci dalej`, BEZ, async () => {
+for (const k of ['jacht-tn', 'custos', 'hasta', 'bellator']) test(`${k}: długi ślizg burtą na pełnym gazie zostawia iskry i kilka blach, a okręt leci dalej`, BEZ, async () => {
   const sc = await scenaPrzyRingu(k, w); assert.ok(sc.gracz.model.bodies[0].radius <= GLADKA.promien);
   for (const [luk, kurs] of [[200000, 5], [200000, 8], [200700, 8]]) {
     const L = lot(sc, { luk, kurs, v: 500 }), opis = `${k} ${kurs}° łuk ${luk}: ${JSON.stringify(L)}`;
-    assert.ok(!L.zginal && L.kadlub >= .8, opis); assert.ok(L.plyty <= 40 && L.belki <= 20, opis); assert.ok(L.styki > 1 && L.iskry > 0, opis); assert.ok(L.vMin > 450, opis);
+    assert.ok(!L.zginal && L.kadlub >= .8, opis); assert.ok(L.plyty <= 60 && L.belki <= 20, opis); assert.ok(L.styki > 1 && L.iskry > 0, opis); assert.ok(L.vMin > 450, opis);
     assert.ok(L.zblizanie < 90, `czołem w filar: ${opis}`);
   }
+});
+
+test('Bellator: pod 8° traci 5–15% kadłuba, pod 12° przeżywa w każdym miejscu, a czołem dalej ginie', BEZ, async () => {
+  const sc = await scenaPrzyRingu('bellator', w);
+  for (const luk of [200000, 200700]) { const L = lot(sc, { luk, kurs: 8, v: 500, s: 25 }); assert.ok(L.kadlub >= .85 && L.kadlub <= .96, `${luk}: ${JSON.stringify(L)}`); }
+  for (const luk of [200000, 200300, 200700]) { const L = lot(sc, { luk, kurs: 12, v: 500, s: 25 }); assert.ok(!L.zginal && L.kadlub > .75 && L.vMin > 450, `${luk}: ${JSON.stringify(L)}`); }
+  assert.ok(lot(sc, { luk: 200000, bok: 600, kurs: 90, v: 500, s: 4 }).zginal);
 });
 
 test('czołowe uderzenie zostaje śmiertelne dla małych, a luka między filarami otwarta: wolno, bokiem i pod większym kątem', BEZ, async () => {

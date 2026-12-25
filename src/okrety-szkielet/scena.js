@@ -14,6 +14,7 @@ import { ModelSilnik, konfiguracjaGry } from './fizyka/silnik.js';
 import { mapaWysokosci, polePowierzchni, probkiPowierzchni, punktyStyku } from './fizyka/pole.js';
 import { StykSzkieletu, PRAWO_BELLATORA } from './fizyka/styk.js';
 import { objetoscZMapy } from './fizyka/stykOkretow.js';
+import { zbierzStykiOkretow } from './fizyka/zdarzeniaStyku.js';
 import { Taran, pudlaZModelu } from './fizyka/taran.js';
 import { mocowaniaZJson, macierzNaKwat } from './plyty/mocowania.js';
 import { StanPlyt } from './plyty/plyty.js';
@@ -505,6 +506,7 @@ export class ScenaSzkieletu {
     this.postawaTarcz = false;
     this._postawaEfekt = false;                     // tryb TARCZE w tym kroku (z polem, poza skokiem) — tarcza, lot, migawka
     // ściany ringu (`ring/stan.js`, `ustawRing`): null — ringu nie ma i nic się nie liczy; przeżywa reset
+    this.zdarzeniaStyku = null; this._nrStyku = 0; this.nZdStyku = 0;      // zderzenia okręt–okręt dla obrazu (`fizyka/zdarzeniaStyku.js`)
     this.ring = null; this.zdarzeniaRingu = null; this._nrRingu = 0;
     this.ruchRingu = null;                          // statki w ringu (`ruchRingu/stan.js`, rozkaz `ruchRingu`): null — nic się nie liczy; reset oddaje je wzorowi
     this.miastoB = null;                            // miasto rozrywki na ringu (`src/game/miastoB/lot.js`, rozkaz `miastoB`): pole nad wodą i przy murach
@@ -932,6 +934,7 @@ export class ScenaSzkieletu {
     const duch = this.tor?.trzyma || this.tor?.prowadzi || this.dok?.faza || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
+    zbierzStykiOkretow(this, duch);      // dźwięk i wstrząs zderzeń okręt–okręt
     if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu
     // statki w ringu przed ścianami: ściana ma ostatnie słowo
     st.ruchRinguMs = st.ringMs = 0;

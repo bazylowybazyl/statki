@@ -27,7 +27,7 @@ F2 → „Głośność rakiet” czeka na wybór poziomu (100%, 55%, cisza). Rak
 
 F2 → „Głośność bomb” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/bomby/dzwiekBomb.js` czyta z lustra fizyki zrzut, lot i trafienie bomb 5–7. W `src/audio/bomby3d.js` po zapadaniu Supernovy huk czeka na błysk według zegara obrazu. Fala uderza raz przy kamerze. Czasy i odsłuch w `docs/nowa-gra/DZWIEK-bomby-3d.md`.
 
-F2 → „Głośność zderzeń” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/kolizje/dzwiekKolizji.js` gra uderzenia o ściany ringu i statki w kanale z dawnych nagrań `public/sounds/ai` (MP3: poziom i pętlę bez szwu liczy przy wczytaniu `src/audio/kolizje3d.js` funkcjami `dzwiekiLogika.js`). O tym, co i jak głośno, decyduje `odczucia.js` (reguła `kolizje-ringu`). `torWalki.js` dokłada `.flac` tylko do nazw bez rozszerzenia.
+F2 → „Głośność zderzeń” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/kolizje/dzwiekKolizji.js` gra zderzenia okrętów ze sobą, ze ścianami ringu i ze statkami w kanale z nagrań `public/sounds/ai` (MP3: poziom i pętlę bez szwu liczy `src/audio/kolizje3d.js`). Co i jak głośno: `odczucia.js` (reguła `kolizje-ringu`).
 
 ## Silniki Atlasa w grze 3D
 

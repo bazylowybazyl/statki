@@ -10,6 +10,9 @@ import { utworzDzwiekKolizji } from '../src/gra/kolizje/dzwiekKolizji.js';
 import { mikserKolizji, PETLA_OTARCIA, PLIKI_KOLIZJI, ROZBITY_DUZY, ROZBITY_MALY, TARAN, UDERZENIE, ZGNIOT } from '../src/audio/kolizje3d.js';
 import { rozrzucSzczatki } from '../src/gra/ruchRingu/szczatki.js';
 import { TYP_RINGU, ZD_RINGU } from '../src/okrety-szkielet/ring/stan.js';
+import { STYK_ODCZUCIA, ZD_STYKU, migawkaStykow, zastosujStyki, zbierzStykiOkretow } from '../src/okrety-szkielet/fizyka/zdarzeniaStyku.js';
+import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
+import { zbierzKrok } from '../src/okrety-szkielet/migawka.js';
 import { TYP_RUCHU } from '../src/game/ringStocznia/ruchRingu21.js';
 
 const ATLAS = 8e5, CUSTOS = 1e4;
@@ -45,9 +48,10 @@ function sluchacz() { const L = []; return { L, zagraj: (b, x, y, z, ton, sila) 
 test('odczucia: uderzenie brzmi raz, dalszy zgniot osobno, otarcie bez uderzeń, a obcy okręt nie rusza kadru gracza', () => {
   const s = sluchacz(), O = new Odczucia(s), g = okret(1, ATLAS), fiz = { czas: 1, gracz: g, okrety: [g, okret(2, CUSTOS)], zdarzeniaRingu: sciana({ v: 450 }) };
   O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [450, TARAN]);
-  fiz.czas = 1.1; fiz.zdarzeniaRingu = sciana({ v: 300 }); O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [300, ZGNIOT]);
-  fiz.czas = 1.2; fiz.zdarzeniaRingu = sciana({ v: 40 }); O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [40]);
-  fiz.czas = 3; fiz.zdarzeniaRingu = sciana({ v: 40 }); O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [40, UDERZENIE]);
+  // długi zgniot: taran ma rwanie blach w nagraniu, więc osobny dźwięk zgniotu dopiero po nim
+  let zg = 0; for (let i = 1; i <= 15; i++) { fiz.czas = 1 + i * .1; fiz.zdarzeniaRingu = sciana({ v: 300 }); O.krok(fiz); const q = s.wez().map((r) => r[1]); assert.equal(q[0], 300); if (q[1] === ZGNIOT) zg++; } assert.equal(zg, 1);
+  fiz.czas = 2.6; fiz.zdarzeniaRingu = sciana({ v: 40 }); O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [40]);
+  fiz.czas = 4; fiz.zdarzeniaRingu = sciana({ v: 40 }); O.krok(fiz); assert.deepEqual(s.wez().map((q) => q[1]), [40, UDERZENIE]);
   fiz.czas = 6; fiz.zdarzeniaRingu = sciana({ v: 3, slizg: 480, typ: TYP_RINGU.TARCIE }); O.krok(fiz); const t = s.wez(); assert.deepEqual(t.map((q) => q[0]), ['kadr', 'trze']); assert.ok(t[1][2] > .3 && t[1][2] < .7);
   fiz.czas = 8; fiz.zdarzeniaRingu = sciana({ id: 2, v: 200, slizg: 400 }, { typ: TYP_RINGU.POCISK, id: -1, v: 900 }); O.krok(fiz); const u = s.wez(); assert.deepEqual(u.map((q) => q[1]), [TARAN]); assert.ok(u[0][2] < 1);
   fiz.zdarzeniaRingu = null; O.krok(fiz); assert.equal(s.wez().length, 0);
@@ -60,6 +64,36 @@ test('odczucia: prom ledwo rusza Atlasem, frachtowiec mocniej, a okręt o wadze 
   fiz.gracz = okret(1, 5e4); fiz.czas = 9; fiz.ruchRingu.zdarzenia = [statek()]; O.krok(fiz); L = s.wez(); assert.ok(Math.abs(L[0][1] - 150) < 5);
   // platforma na szynie stoi jak ściana
   fiz.czas = 20; fiz.ruchRingu.zdarzenia = [statek({ typ: -1, klucz: -1 })]; O.krok(fiz); assert.equal(s.wez()[0][1], 300);
+});
+
+const styk = (...L) => { const Z = new Float64Array(L.length * ZD_STYKU); L.forEach((q, i) => Z.set([i + 1, q.a ?? 1, q.b ?? 2, 0, 0, 0, q.v, q.slizg ?? 0, q.mA ?? ATLAS, q.mB ?? 5e4], i * ZD_STYKU)); return Z; };
+test('odczucia: taran brzmi raz na parę, długie tarcie to sama pętla, a gracz szarpie się o tyle, ile sam stracił', () => {
+  const s = sluchacz(), O = new Odczucia(s), fiz = { czas: 1, gracz: okret(1, ATLAS), okrety: [], zdarzeniaRingu: null, zdarzeniaStyku: styk({ v: 400 }) };
+  O.krok(fiz); let L = s.wez(); assert.deepEqual(L.map((q) => q[0]), ['kadr', 'gra']); assert.ok(Math.abs(L[0][1] - 400 * 5e4 / 8.5e5) < 1e-6); assert.equal(L[1][1], TARAN);
+  // ten sam styk w odwrotnej kolejności pary, gracz jest tym lżejszym
+  fiz.gracz = okret(2, 5e4); fiz.czas = 5; fiz.zdarzeniaStyku = styk({ v: 400 }); O.krok(fiz); L = s.wez(); assert.ok(Math.abs(L[0][1] - 400 * 8e5 / 8.5e5) < 1e-6);
+  // dziesięć sekund tarcia z podskokami do 30 m/s: jedno uderzenie na początku, potem tylko pętla
+  let gra = 0, trze = 0; for (let i = 0; i < 100; i++) { fiz.czas = 20 + i * .1; fiz.zdarzeniaStyku = styk({ v: i === 0 ? 40 : i % 7 ? 2 : 30, slizg: 200 }); O.krok(fiz); for (const q of s.wez()) { if (q[0] === 'gra') gra++; if (q[0] === 'trze') trze++; } } assert.equal(gra, 1); assert.equal(trze, 100);
+  // zderzenie dwóch obcych okrętów słychać, ale kadr gracza stoi
+  fiz.czas = 60; fiz.zdarzeniaStyku = styk({ a: 7, b: 9, v: 150, slizg: 300, mA: CUSTOS }); O.krok(fiz); L = s.wez(); assert.deepEqual(L.map((q) => q[0]), ['gra']); assert.equal(L[0][1], UDERZENIE);
+});
+
+test('rdzeń: para daje jeden rekord na 0,1 s, mocniejsze uderzenie od razu, okręt prowadzony milczy, a lustro nie powtarza', () => {
+  const p = { A: { id: 3 }, B: { id: 4 }, styk: { odcz: new Float64Array([50, 20, 1, 2, 3, 10, 20]), zdT: -1e9, zdV: 0 } }, sc = { pary: [p], czas: 1 };
+  assert.equal(zbierzStykiOkretow(sc, null), 1); const Z = migawkaStykow(sc); assert.deepEqual([...Z.slice(1)], [3, 4, 1, 2, 3, 50, 20, 10, 20]);
+  sc.czas = 1.05; assert.equal(zbierzStykiOkretow(sc, null), 0); p.styk.odcz[0] = 50 * STYK_ODCZUCIA.mocniej + 1; assert.equal(zbierzStykiOkretow(sc, null), 1); sc.czas = 2; assert.equal(zbierzStykiOkretow(sc, p.B), 0);
+  p.styk.odcz[0] = 1; p.styk.odcz[1] = 5; assert.equal(zbierzStykiOkretow(sc, null), 0); p.styk.odcz[1] = 90; assert.equal(zbierzStykiOkretow(sc, null), 1); p.styk.odcz[0] = -1; sc.czas = 3; assert.equal(zbierzStykiOkretow(sc, null), 0); assert.equal(migawkaStykow(sc), null);
+  const l = {}; zastosujStyki(l, Z); assert.equal(l.zdarzeniaStyku.length, ZD_STYKU); zastosujStyki(l, Z); assert.equal(l.zdarzeniaStyku, null);
+});
+
+test('prawdziwy taran w fizyce: Atlas w pancernik Marsa daje w migawce jeden rekord na parę i jeden mocny huk', saDaneOkretow ? {} : { skip: 'brak danych okrętów' }, async () => {
+  const sc = await scenaAi('atlas', ['pancernik-mars']), g = sc.gracz, s = sluchacz(), O = new Odczucia(s), R = []; sc.kukly[0].ustawPoze(2200, 0, 0, Math.PI / 2, 0, 0, 0);
+  g.ustawPoze(0, 0, 0, 0, 400, 0, 0); for (const n in sc.wejscie) sc.wejscie[n] = n === 'naprzod';
+  for (let i = 0; i < 420; i++) {
+    sc.krok(); const Z = zbierzKrok(sc, 1 / 60).styki; if (!Z) continue; assert.equal(Z.length, ZD_STYKU);
+    R.push(Z[6]); assert.ok(Z[1] === g.id ? Z[8] > Z[9] : Z[9] > Z[8], 'masy przy swoich okrętach'); O.krok({ czas: sc.czas, gracz: g, okrety: sc.okrety, zdarzeniaStyku: Z });
+  }
+  const v = Math.max(...R), L = s.wez(), kadr = Math.max(...L.filter((q) => q[0] === 'kadr').map((q) => q[1])); assert.ok(v > 300 && v < 650, `${v}`); assert.ok(kadr > 5 && kadr < .3 * v, `Atlas traci mało: ${kadr}`); assert.equal(L.filter((q) => q[1] === TARAN).length, 1);
 });
 
 test('dźwięk: wszystkie nagrania są w paczce, uderzenie gra w swoim miejscu, a ocieranie to jedna pętla, która sama cichnie', async () => {

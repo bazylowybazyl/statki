@@ -10,6 +10,7 @@ paths:
   - "src/gra/kolizje/**"
   - "src/gra/ruchRingu/szczatki.js"
   - "src/audio/kolizje3d.js"
+  - "src/okrety-szkielet/fizyka/zdarzeniaStyku.js"
   - "src/game/miastoB/lot.js"
   - "scripts/ring21-bryly.mjs"
   - "scripts/ring21-bryly/**"
@@ -35,14 +36,15 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - FIZYKA, NIE NIEWIDZIALNA ŚCIANA. Okręt uderza w ring jak w drugi okręt: wolne otarcie (do 25 m/s ku ścianie, także w pełnym locie wzdłuż niej) ślizga się bez
   śladu, szybciej gnie blachy, pękają belki, odpadają płyty. Ring stoi i się nie niszczy. Zderza się każdy okręt: gracz, AI, wrak, odłam, oderwana płyta. Pociski, rakiety, wiązki, bomby
   i pociski myśliwców giną na ścianie, a myśliwce skręcają wzdłuż niej.
-- MAŁY OKRĘT PRZY BURCIE KANAŁU (`GLADKA` w `ring/stan.js`, decyzja prowadzącego 2026-12-25: otarcie na pełnym gazie nie zabija). Jacht, fregata i niszczyciel mieszczą się
-  w luce między filarami, więc zwykły ślizg kończył się czołem w następnym filarze. Okręt o promieniu do 300 m, szybszy wzdłuż ringu niż 90 m/s i lecący ku ścianie pod kątem do ok. 20°,
-  opiera się o lica filarów, jakby luk nie było, a zgniata mu się tylko skraj poszycia (`tauOtarcia` w `kontakt.js`). Typowy ślizg zabiera 1–15% kadłuba. Luka zostaje otwarta
+- OKRĘT DO ROZMIARU BELLATORA PRZY BURCIE KANAŁU (`GLADKA` w `ring/stan.js`, decyzje prowadzącego 2026-12-25: otarcie na pełnym gazie nie zabija). Jacht, fregata, niszczyciel, Bellator i Iron Skull mieszczą się
+  w luce między filarami, więc zwykły ślizg kończył się czołem w następnym filarze. Okręt o promieniu do 400 m, szybszy wzdłuż ringu niż 90 m/s i lecący ku ścianie pod kątem do ok. 20°,
+  opiera się o lica filarów, jakby luk nie było, a zgniata mu się tylko skraj poszycia (`tauOtarcia` w `kontakt.js`: do 300 m promienia krótko, Bellator i Iron Skull dłużej, bo są twardsze). Typowy ślizg zabiera 1–15% kadłuba, Bellatorowi pod 8° ok. 8–10%, pod 12° do 17%. Luka zostaje otwarta
   dla tego, kto leci wolno, bokiem albo pod większym kątem, a przeszkoda wystająca dalej niż lica i uderzenie czołem dalej zabijają. Zmienia się sama reakcja: pole, obraz, duże okręty i miasto bez zmian.
-- CO CZUĆ I SŁYCHAĆ (`src/gra/kolizje/odczucia.js`, czysty): z `fiz.zdarzeniaRingu` i `fiz.ruchRingu.zdarzenia` idą dźwięki (`src/audio/kolizje3d.js`, nagrania z `public/sounds/ai`: uderzenie,
+- CO CZUĆ I SŁYCHAĆ (`src/gra/kolizje/odczucia.js`, czysty): z `fiz.zdarzeniaRingu`, `fiz.ruchRingu.zdarzenia` i `fiz.zdarzeniaStyku` (okręt–okręt, wszędzie, także bez ringu) idą dźwięki (`src/audio/kolizje3d.js`, nagrania z `public/sounds/ai`: uderzenie,
   taran, zgniot, pętla ocierania; F2 „Głośność zderzeń”, `glosnoscKolizji`, czeka na wybór poziomu) i wstrząs kadru w rigu (`CAMERA_HIT` w `cameraRig.js`, reguła `kamera`).
-  Kadrem szarpie tylko okręt gracza, siłą jego własnej zmiany prędkości: ściana daje całą, statek ruchu część z podziału mas, więc prom ledwo rusza Atlasem. Zderzenia okręt–okręt poza ringiem
-  nie mają ani dźwięku, ani wstrząsu.
+  Kadrem szarpie tylko okręt gracza, siłą jego własnej zmiany prędkości: ściana daje całą, statek ruchu i drugi okręt część z podziału mas, więc prom ledwo rusza Atlasem.
+- JEDEN DŹWIĘK NA STYK. Zdarzenie okręt–okręt powstaje raz na PARĘ (`fizyka/zdarzeniaStyku.js`: najmocniejszy styk kroku z `StykOkretow.odcz`, co 0,1 s). `Odczucia` grają uderzenie na początku styku,
+  osobny zgniot dopiero 1,2 s po nim (nagranie taranu samo ma rwanie blach), a długie tarcie to jedna pętla. Ściana i okręt naraz to dalej jedna pętla, wygrywa mocniejsze tarcie. Drobne części (`bezZgniotu`) milczą.
 - ROZBITY STATEK RUCHU zostawia po wybuchu kilkanaście kawałków z puli odłamków broni (`src/gra/ruchRingu/szczatki.js`): sam obraz, 6–11 s, bez zderzeń i bez nowego pipeline'u.
 - KTO SIĘ NIE ZDERZA: okręt prowadzony (`duch` w `ScenaSzkieletu.krok`): platforma toru, dojazd do niej, dok, skok, hipercruise. Kto prowadzi, ten pilnuje, żeby nie
   oddać sterów w ścianie (sekcja „Kto prowadzi okręt przy ścianach”).
@@ -126,7 +128,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - Osmalenia i rys na ścianie po uderzeniu (dane są w `sc.zdarzeniaRingu`).
 - Pasów toru szybkiego ruchu (13–96 km/s), ekspresu miejskiego, pociągów, kolejki „Golfsztrom” i ruchomych części Palma Nova (gondole Koła, łodzie, barki, korona ukwiału, łupina kołyski): przenikają. Pociski nie trafiają w statki ruchu.
 - Granica wysokości ±1000 m działa w kanale jak dotąd, choć dno leży na −2540 m. Przed jej zniesieniem poszerz w dół okno gęstego pola pod Bramą miasta A (kończy się na z −4500).
-- Wraku po rozbitym statku ruchu: kawałki są tylko obrazem i dogasają. Bellator i większe okręty nie znają gładkiej ściany: przy pełnym gazie i kącie ponad 10° Bellator dalej może zginąć (promień 377 m).
+- Wraku po rozbitym statku ruchu: kawałki są tylko obrazem i dogasają. Pancernik Marsa (promień 423 m) i większe okręty nie znają gładkiej ściany: pancernik przy pełnym gazie ginie w Node już pod 8–12°, Atlas i większe to znoszą.
 - Siły uszkodzeń dużych okrętów nie strój: zostaje (decyzja prowadzącego 2026-12-25).
 - Pod cokołem Klifu (przęsła 857,3–857,95, bok −7000 … −4000) pole kończy się na brzegu pudła modelu: jacht i myśliwiec znajdą tam niewidoczny sufit.
 
@@ -137,7 +139,7 @@ node --test "tests/kolizjeRingu*.test.mjs"        prawdziwe pole, scena, worker 
 node --test tests/ringZderzenia.test.mjs tests/ring21Bryly.test.mjs tests/kolizje21Pole.test.mjs tests/kolizje21Przeloty.test.mjs   prawo zderzenia i pola części
 node scripts/okrety-ring.mjs --okret atlas --scena brama --v 90,500                 strojenie `PRAWO_RINGU` (`kontakt.js`) bez obrazu
 node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez; `zblizka` — uderzenia z boku, wolną kamerą;
-                                                                                    `slizg`, `czucie` — małe okręty przy burcie, wstrząs, celownik i dźwięk (kilka okrętów po przecinku w jednym Chrome, tylko z listy F2 „Okręt gracza”: Custosa i Hasty tam nie ma, zostaje Node)
+                                                                                    `taran` — Atlas w okręty Marsa; `slizg`, `czucie` — okręty przy burcie, wstrząs, celownik i dźwięk (kilka okrętów po przecinku w jednym Chrome, okręt spoza listy F2, np. `bellator`, dopisuje się do niej tylko w tym przebiegu)
 ```
 
 Hak `window.__gra.kolizje`: `stan()`, `odstep()`, `przeswit()`, `uderzenia(n)`, `gdzie()`, `postaw({ luk, bok, z, kurs, v })`, `odczucia()` (wstrząs w px, liczniki dźwięku), `ustaw(wl)`. W Node to samo daje `tests/helpers/ringGry.mjs`.

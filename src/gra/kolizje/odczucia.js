@@ -1,10 +1,11 @@
-// NOWA GRA — CO CZUĆ I SŁYCHAĆ PRZY ZDERZENIU W RINGU (moduł czysty: bez three, DOM i dźwięku). Czyta zdarzenia kroku z lustra fizyki (ściany:
-// `fiz.zdarzeniaRingu`, statki w kanale: `fiz.ruchRingu.zdarzenia`) i mówi odbiorcy, co zagrać i jak mocno szarpnąć kadrem:
+// NOWA GRA — CO CZUĆ I SŁYCHAĆ PRZY ZDERZENIU (moduł czysty: bez three, DOM i dźwięku). Czyta zdarzenia kroku z lustra fizyki (ściany ringu:
+// `fiz.zdarzeniaRingu`, statki w kanale: `fiz.ruchRingu.zdarzenia`, okręt–okręt wszędzie: `fiz.zdarzeniaStyku`, jeden rekord na parę) i mówi odbiorcy, co zagrać i jak mocno szarpnąć kadrem:
 //   zagraj(brzmienie, x, y, z, ton, siła)  — punkt układu fizyki, siła 0…1
 //   szarpnij(Δv, masa)                     — tylko okręt gracza; Δv [m/s] to jego własna zmiana prędkości
-//   ociera(poślizg, x, y, z, siła)         — tylko okręt gracza, ze ścianą; trwa, dopóki zdarzenia przychodzą
-// O statek ruchu okręt gracza szarpie się tym słabiej, im statek jest lżejszy: prom na Atlasie to ułamek m/s.
+//   ociera(poślizg, x, y, z, siła)         — tylko okręt gracza, o ścianę albo drugi okręt; trwa, dopóki zdarzenia przychodzą
+// O statek ruchu i drugi okręt gracz szarpie się tym słabiej, im tamten jest lżejszy: prom na Atlasie to ułamek m/s.
 import { TYP_RINGU, ZD_RINGU } from '../../okrety-szkielet/ring/stan.js';
+import { ZD_STYKU } from '../../okrety-szkielet/fizyka/zdarzeniaStyku.js';
 import { masaStatku } from '../../okrety-szkielet/ruchRingu/stan.js';
 import { STATKI_RUCHU } from '../../game/ringStocznia/ruchRingu21.js';
 import { cameraHitWeight } from '../../game/cameraRig.js';
@@ -15,6 +16,8 @@ export const ODCZUCIA = Object.freeze({
   slychac: 12, zgniata: 90, taran: 180,
   /** [s] ten sam styk brzmi od nowa po takiej przerwie albo gdy uderzenie jest tyle razy mocniejsze od poprzedniego */
   przerwa: 0.6, mocniej: 1.4,
+  /** [s] tyle po ostatnim dźwięku styku słychać osobny zgniot: nagrania uderzeń same mają w sobie rwanie blach */
+  zgniotPo: 1.2,
   /** [m/s] poślizg, od którego słychać ocieranie, i przy którym jest najgłośniejsze */
   ociera: 15, ocieraMaks: 450
 });
@@ -27,9 +30,10 @@ export class Odczucia {
   reset() { this.styki.clear(); }
 
   krok(fiz) {
-    const Z = fiz.zdarzeniaRingu, R = fiz.ruchRingu?.zdarzenia, g = fiz.gracz;
+    const Z = fiz.zdarzeniaRingu, R = fiz.ruchRingu?.zdarzenia, P = fiz.zdarzeniaStyku, g = fiz.gracz;
     if (Z) for (let o = 0; o + ZD_RINGU <= Z.length; o += ZD_RINGU) if (Z[o + 1] !== TYP_RINGU.POCISK) this._sciana(fiz, g, Z[o + 2], Z[o + 12], Z[o + 13], Z[o + 3], Z[o + 4], Z[o + 5]);
     if (R) for (let i = 0; i < R.length; i++) this._statek(fiz, g, R[i]);
+    if (P) for (let o = 0; o + ZD_STYKU <= P.length; o += ZD_STYKU) this._okrety(fiz, g, P, o);
   }
 
   _masa(fiz, g, id) { const ok = g?.id === id ? g : fiz.okrety?.find((q) => q.id === id); return ok?.model?.bodies?.[0]?.mass; }
@@ -37,19 +41,30 @@ export class Odczucia {
   /** Czy to nowe uderzenie, a nie dalszy ciąg tego samego styku. */
   _nowe(klucz, v, czas) {
     const s = this.styki.get(klucz), Q = ODCZUCIA, nowe = !s || czas < s.t || czas - s.t > Q.przerwa || v > Q.mocniej * s.v;
-    if (!s) { if (this.styki.size > 64) this.styki.clear(); this.styki.set(klucz, { t: czas, v }); } else { s.t = czas; if (nowe) s.v = v; }
+    if (!s) { if (this.styki.size > 64) this.styki.clear(); this.styki.set(klucz, { t: czas, v, gral: -1e9 }); } else { s.t = czas; if (nowe) s.v = v; }
     return nowe;
   }
 
   _sciana(fiz, g, id, v, slizg, x, y, z) {
-    const Q = ODCZUCIA, odb = this.odb, gracz = id === g?.id, masa = this._masa(fiz, g, id), w = cameraHitWeight(masa), ton = 1.16 - 0.22 * w;
-    if (gracz) {
-      odb.szarpnij(v, masa);
-      if (slizg > Q.ociera) odb.ociera(slizg, x, y, z, Math.min(1, slizg / Q.ocieraMaks) * (0.5 + 0.5 * Math.min(1, v / 60)));
-    }
-    if (v < Q.slychac) return;
-    if (this._nowe(id, v, fiz.czas)) odb.zagraj(v > Q.taran ? TARAN : UDERZENIE, x, y, z, ton, silaUderzenia(v, w));
-    else if (v > Q.zgniata) odb.zagraj(ZGNIOT, x, y, z, ton, 0.8 * silaUderzenia(v, w));
+    const masa = this._masa(fiz, g, id);
+    if (id === g?.id) { this.odb.szarpnij(v, masa); this._tarcie(slizg, v, x, y, z); }
+    this._uderzenie(id, v, cameraHitWeight(masa), fiz.czas, x, y, z);
+  }
+
+  /** Dwa okręty: siła dźwięku z lżejszego z nich, szarpnięcie gracza z podziału mas. Długie tarcie to sama pętla, bo styk trwa i `_nowe` nie zaczyna go od nowa. */
+  _okrety(fiz, g, Z, o) {
+    const a = Z[o + 1], b = Z[o + 2], v = Z[o + 6], mA = Z[o + 8], mB = Z[o + 9], x = Z[o + 3], y = Z[o + 4], z = Z[o + 5], id = g?.id;
+    if (a === id || b === id) { const m = a === id ? mA : mB; this.odb.szarpnij(v * (1 - m / (mA + mB)), m); this._tarcie(Z[o + 7], v, x, y, z); }
+    this._uderzenie(Math.min(a, b) * 1048576 + Math.max(a, b), v, cameraHitWeight(Math.min(mA, mB)), fiz.czas, x, y, z);
+  }
+
+  _tarcie(slizg, v, x, y, z) { const Q = ODCZUCIA; if (slizg > Q.ociera) this.odb.ociera(slizg, x, y, z, Math.min(1, slizg / Q.ocieraMaks) * (0.5 + 0.5 * Math.min(1, v / 60))); }
+
+  /** Pierwsze uderzenie styku brzmi mocno, dalszy zgniot osobno i ciszej, a powolny ciąg dalszy wcale. `w` — jak ciężki jest okręt (0…1). */
+  _uderzenie(klucz, v, w, czas, x, y, z) {
+    const Q = ODCZUCIA, ton = 1.16 - 0.22 * w, nowe = this._nowe(klucz, v, czas); if (v < Q.slychac) return;
+    const s = this.styki.get(klucz); if (!nowe && !(v > Q.zgniata && (czas - s.gral > Q.zgniotPo || czas < s.gral))) return;
+    s.gral = czas; if (nowe) this.odb.zagraj(v > Q.taran ? TARAN : UDERZENIE, x, y, z, ton, silaUderzenia(v, w)); else this.odb.zagraj(ZGNIOT, x, y, z, ton, 0.8 * silaUderzenia(v, w));
   }
 
   _statek(fiz, g, q) {

@@ -291,6 +291,16 @@ Stan i zasady całości: reguła `.claude/rules/kolizje-ringu.md`. Rzeczy „do 
 - DŹWIĘK: 13 nagrań wczytanych, żadne nie jest nowe. Głośna część po wyrównaniu: uderzenie i zgniot −17 dB, taran −13…−14, rozpad −15, pętla ocierania −25; działa −15…−18. Nikt go jeszcze nie słuchał.
 - SZCZĄTKI: 26 kawałków po frachtowcu rozchodzi się spod dymu. Po próbie stygną szybciej, bo pod koniec świeciły czystą czerwienią; tej barwy w grze nie sprawdzono.
 
+## Bellator przy burcie, zderzenia okręt–okręt (2026-12-25, wieczór)
+
+- BELLATOR, kadłub po ślizgu (Node, 500 m/s, 25 s gazu; kilka miejsc) przed → po: 3° 87 → 100%, 5° 63 → 94%, 8° 44–75 → 90–92%, 12° ginie, 33 i 53 → 82–90%, 15° 58 → 79%, 25° ginie → 44%.
+  Czołem ginie jak dawniej, co do belki. W grze po 16 s: 5° 95%, 8° 93 i 86%, 12° 89%, najwolniej 496 m/s. Bellatora dopisało do listy gracza narzędzie, w samej grze go tam nie ma.
+- Tą samą regułą objęty jest IRON SKULL (promień 355 m): 8° 80–94%, 12° 78%, przedtem 12° go zabijało. PANCERNIK MARSA (423 m) nie jest: 8° 75% albo ginie, 12° 50% albo ginie.
+- KOSZT kroku ścian Bellatora przy burcie: mediana 0,40 ms zamiast 0,05, 95% kroków bez zmian (0,7 ms).
+- TARAN W GRZE, Atlas 507 m/s w burtę, 16 s pchania: superkapitał Marsa — wstrząs 9,1 px, jeden taran, jeden zgniot; pancernik Marsa — wstrząs 3,3 px, jeden taran i dwa lekkie uderzenia w odłamy. Celownik najwyżej
+  3 px od kursora. Wynik fizyki jest co do bitu ten sam co przed zmianą (trzy tarany w Node, w tym „kruche”), zapis styku niczego nie liczy od nowa.
+- Atlas po taranie w superkapitał ma w grze 3% kadłuba: tak działa włączone „Zderzenia: kruche”, nie ta zmiana.
+
 ## Część „Kanał i porty” (uzgodnienia)
 
 - PLIKI: `src/game/ringStocznia/coStoi21.js` (co stoi w przęśle: jedna decyzja dla obrazu i kolizji), `src/game/ringStocznia/bryly21/{drzewo21,kadlub21,kanal21}.js`

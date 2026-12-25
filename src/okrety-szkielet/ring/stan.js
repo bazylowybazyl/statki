@@ -18,8 +18,8 @@
 //  5. PRZEPUSTKA jednego punktu: zgniot potrafi wcisnąć kawałek poszycia głęboko za ścianę. Taki punkt nie zderza się, dopóki nie wyjdzie.
 //  6. NISKI PRÓG (`ROG`). Ściana kanału ma żebra. Kadłub, który sunie wzdłuż niej, wsuwa się o parę metrów w lukę między nimi i trafiałby czołem
 //     w bok następnego żebra. Gdy ten próg jest niski, punkt opiera się od razu o jego wierzch, a kadłub zsuwa się w bok jak po ukosie.
-//  7. GŁADKA ŚCIANA MAŁEGO OKRĘTU (`GLADKA`). Jacht i fregata mieszczą się w luce między filarami, więc każde otarcie kończyło się czołem w następnym
-//     filarze. Mały okręt lecący szybko wzdłuż ringu opiera się o lica filarów, jakby luk nie było. Wolno, bokiem albo pod większym kątem wlatuje w lukę
+//  7. GŁADKA ŚCIANA MAŁEGO OKRĘTU (`GLADKA`). Okręt do rozmiaru Bellatora mieści się w luce między filarami, więc każde otarcie kończyło się czołem w następnym
+//     filarze. Taki okręt lecący szybko wzdłuż ringu opiera się o lica filarów, jakby luk nie było. Wolno, bokiem albo pod większym kątem wlatuje w lukę
 //     jak dawniej, a przeszkoda, która wystaje dalej niż lica, zatrzymuje go czołem.
 //
 // Liczby idą tablicami, nie argumentami: niewklejone wywołanie z ułamkiem zostawia śmieci na stercie.
@@ -75,7 +75,7 @@ export const ROG = Object.freeze({ v: 40, czolo: 0.3, h0: 8, h: 0.8, obok: 60, w
  * jest wtedy tam, gdzie wystaje najdalej w oknie ± `okno` m wzdłuż ringu (filary stoją co 473 m), próbowanym co `co` m. Kto jest za nią głębiej niż `gleboko` m,
  * jest już w luce i nic go nie wypycha. Gdy prawdziwa ściana jest tam dalej o ponad `filar` m, kontakt wisi nad luką i sam poślizg po nim nie iskrzy. Tylko w kanale (`bok` do ± tyle, `z` poniżej): nad miastem okręt schodzi między domy jak dawniej.
  */
-export const GLADKA = Object.freeze({ promien: 300, bok: 1400, z: -600, v: 90, kat: 0.36, okno: 240, co: 48, gleboko: 18, filar: 6 });
+export const GLADKA = Object.freeze({ promien: 400, bok: 1400, z: -600, v: 90, kat: 0.36, okno: 240, co: 48, gleboko: 18, filar: 6 });
 const PROB = 2 * Math.round(GLADKA.okno / GLADKA.co) + 1;
 const MAKS_ZD = 32, SLADOW = 40, MAKS_ODCINEK = 96;
 

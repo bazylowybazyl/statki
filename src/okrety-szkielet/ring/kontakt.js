@@ -20,8 +20,8 @@ export const PRAWO_RINGU = {
   bezSzkody: 25,
   /** stała czasowa zgniotu [s] przy `bezSzkody` i od prędkości `tauV` w górę */
   tau: [0.05, 0.36], tauV: 260,
-  /** to samo dla małego okrętu, który ociera się o burtę kanału (`GLADKA` w `stan.js`): ściana odbija go od razu, więc gnie się tylko skraj poszycia. Dotyczy ściany, której normalna ma wzdłuż ringu mniej niż `otarcieSkos` */
-  tauOtarcia: 0.012, otarcieSkos: 0.3,
+  /** to samo dla małego okrętu, który ociera się o burtę kanału (`GLADKA` w `stan.js`): ściana odbija go od razu, więc gnie się tylko skraj poszycia. Okręt o promieniu do `rOtarcia[0]` m ma pierwszą liczbę, od `rOtarcia[1]` drugą: Bellator jest cięższy i dłużej się wgniata. Dotyczy ściany, której normalna ma wzdłuż ringu mniej niż `otarcieSkos` */
+  tauOtarcia: [0.012, 0.15], rOtarcia: [300, 370], otarcieSkos: 0.3,
   /** granica zgniotu: jak w styku okrętów (`PRAWO_BELLATORA`, wgryzanie ×0,25); `wysokosc` — ile metrów wysokości burty przypada na metr frontu */
   crushStrength: 300000, pancerz: 3, masaPola: 1.19, granica: 0.25, wysokosc: 64,
   tarcie: 0.2, tarcieZgniotu: 0.32,
@@ -81,6 +81,7 @@ export class Kontakt {
     this._grupy(b, L);
     const A = this.A, ng = this.ng, tw = ok.d.twardosc || 1, front = W.rozstaw * W.rozstaw / P.wysokosc;
     const sila = P.crushStrength * P.pancerz * (kruche ? Math.min(1, tw) : tw) * P.masaPola * P.granica * front * dt;
+    const [r0, r1] = P.rOtarcia, tauO = P.tauOtarcia[0] + (P.tauOtarcia[1] - P.tauOtarcia[0]) * Math.max(0, Math.min(1, (b.radius - r0) / (r1 - r0)));
     let zgniata = false;
     for (let g = 0; g < ng; g++) {
       this._wiersz(g, iM);
@@ -89,7 +90,7 @@ export class Kontakt {
       this.zg[g] = gnie && v > P.bezSzkody ? 1 : 0;
       this.cel[g] = 0; this.mu[g] = P.tarcie;
       if (this.zg[g]) {
-        const t = Math.min(1, (v - P.bezSzkody) / (P.tauV - P.bezSzkody)), tau = slizg ? P.tauOtarcia : P.tau[0] + (P.tau[1] - P.tau[0]) * t;
+        const t = Math.min(1, (v - P.bezSzkody) / (P.tauV - P.bezSzkody)), tau = slizg ? tauO : P.tau[0] + (P.tau[1] - P.tau[0]) * t;
         this.cel[g] = -Math.max(0, v * Math.exp(-dt / tau) - sila * this.gn[g] * A[o + 27]);
         this.mu[g] = P.tarcieZgniotu; zgniata = true;
       }

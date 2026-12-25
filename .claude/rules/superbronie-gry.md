@@ -7,6 +7,7 @@ paths:
   - "tests/dziala3D.test.mjs"
   - "src/3d/ships3d/weapons/*.js"
   - "scripts/blender/mars/*.py"
+  - "scripts/blender/olimp_mars/**"
 ---
 
 # Superbronie i uzbrojenie Marsa w grze 3D
@@ -16,7 +17,7 @@ paths:
 - F2 → Okręt gracza → Mars → Zastosuj uruchamia grę na `supercapital-mars`. Domyślny jest Atlas. Przełącznik
   służy do porównania uzbrojenia wielkich okrętów do czasu wyboru docelowego sposobu zmiany okrętu. Aquila i Augusta (Terra Nova, bez
   superbroni) czekają na ocenę użytkownika — reguła `supercapital-tn`. Mars jest klasą kapitałową jak Aquila (użytkownik 2026-12-25),
-  a superkapitał Marsa, około trzy razy dłuższy, powstaje w `scripts/blender/olimp_mars/`.
+  a superkapitałem jest dużo większy „Olimp” (niżej).
   Panel flot (G) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
 - Superbronie biorą energię z reaktora na początku ładowania i oddają ją po anulowaniu: reguła `energia-amunicja`.
 - `scripts/blender/mars/eksport_gry.py` eksportuje wariant pełny i rzadki oraz poziomy LOD 0,5 / 1 / 2.
@@ -74,6 +75,20 @@ paths:
   `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel G → „Flota Marsa” po stronie wroga,
   każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela);
   `--sceny wiezeMarsa` — pochylone wieże obu burt w spoczynku, z celem z boku i z góry, Bellator dla porównania.
+
+## Superkapitał Marsa „Olimp” (nazwa robocza)
+
+- Sam model, ocena użytkownika czeka, do gry na jego słowo (2026-12-25: „Trzeba też wymodelować supercapital Marsa (obecny Capital jak
+  aquilla)”). Dotychczasowy okręt (`supercapital-mars`) jest klasą kapitałową.
+- Generator: `scripts/blender/olimp_mars/` (moduły `ol_*`, linie w `ol_linie.py`), warsztat kształtów z `supercapital_tn`, farby floty
+  Marsa. Podgląd `scena.py -- widoki=dziob,gora gwiazdy strugi`, siatki gry `poziom=1|2|3`, porównanie z Augustą `porownanie.py`, plansza
+  `plansza.py`, spis broni i próba ognia na wprost `spis.py`. Wyniki: `.tmp/blender/olimp-mars/`.
+- 5321 j. długości (Augusta 5344), 229 stanowisk. Superlaser leży w otwartym kanale na osi, po bokach dwie kaskady czterolufowych wież,
+  każda dalsza wyżej, więc tylna strzela nad przednią. W burtach doki z całymi fregatami M-14. Bez nóg i wsporników.
+- Pierścienie żaru superlasera mają być z góry CIĄGŁE: przecięte prętami wyglądały jak panel lampek. Baszta z mostkiem pochyla się ku
+  rufie (`w_tyl`): pionowa wyglądała na przyczepioną.
+- Przed wpięciem do gry: rodzaje `marsvalkyrie4` i `marssuperlaser` (tabela `RODZAJE` w `ol_bron.py`) nie mają jeszcze kart broni, a skala
+  i pułapki wielkiego okrętu są opisane przy Auguście (reguła `supercapital-tn`).
 
 ## Hexlance (4) i Gungnir (8)
 

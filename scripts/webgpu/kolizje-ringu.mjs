@@ -1,12 +1,13 @@
 // Kolizje w ringu w PRAWDZIWEJ grze: ściany ringu i statki w kanale, klawiszami gracza.
-//   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn, po przecinku kilka po kolei w jednym Chrome; tylko okręty z F2 „Okręt gracza”] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
-//     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka,slizg,czucie,taras]
+//   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn, po przecinku kilka po kolei w jednym Chrome; okręt spoza F2 „Okręt gracza” (bellator, custos, hasta) dostaje wpis na liście tylko w tym przebiegu] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
+//     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka,slizg,czucie,taras,taran]
 // otarcie — burta kanału pod małym kątem; brama — bramą G środkiem do kanału i czołem w ścianę obok wlotu; obrot — pełny obrót na osi kanału; wieza — lot w wieżę nad
 // miastem; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
 // ścianę albo pole się zmieniło (końce tarasu, pokład hali C, M03, rampa i stacja w mieście B, ujście, grobla), wolną kamerą; przelot — 30 s kanałem, czasy klatek i kroku fizyki z kolizjami i bez; wylaczone — F2 „Kolizje w ringu” wyłączone na żywo, okręt przelatuje przez burtę, a
 // włączone z powrotem w ścianie wyprowadzają go na zewnątrz; tor — druga gra z torem: przejazd do miasta B i obwód z powrotem nad kolejką statków.
 // zblizka (osobno) — czołem we frachtowiec, w ścianę i otarcie burty, wolną kamerą z boku. slizg (osobno) — trzy długie ślizgi burtą na pełnym gazie: okręt ma przeżyć i lecieć dalej.
-// czucie (osobno) — wstrząs kadru, celownik przy kursorze i dźwięki przy uderzeniu w ścianę i przy ślizgu, poziomy nagrań wobec dział. taras (osobno) — czoła tarasu przy porcie i hali C.
+// czucie (osobno) — wstrząs kadru, celownik przy kursorze i dźwięki przy uderzeniu w ścianę i przy ślizgu, poziomy nagrań wobec dział. taras (osobno) — czoła tarasu przy porcie i hali C. taran (osobno) — daleko od ringu, w burtę superkapitału
+// i pancernika Marsa: jeden huk na parę, wstrząs z podziału mas, długie pchanie bez powtórek.
 // Zrzuty w chwili uderzenia i po nim, raport.json. Kod wyjścia 1: błąd strony albo konsoli, pipeline zbudowany w klatce, dotknięta ściana tam, gdzie droga jest wolna,
 // brak uderzenia tam, gdzie stoi ściana, pole niezbudowane. Chrome czeka na swoją kolej w kolejce całego komputera.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,17 @@ const { server, base } = await startVite(5900 + Math.floor(Math.random() * 40));
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
 const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
 setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 1200) * 1000).unref();
+// Okręt, którego gra nie ma na liście gracza, dopisuje się do listy w odpowiedzi serwera: pliki gry zostają bez zmian.
+const LISTA = ['atlas', 'augusta-tn', 'supercapital-tn', 'supercapital-mars', 'jacht-tn'], SPOZA = OKRETY.filter((k) => !LISTA.includes(k)), WPIS = "{ wartosc: 'atlas', etykieta: 'Atlas' }"; let dopisane = 0;
+if (SPOZA.length) {
+  cdp.on((m) => { if (m.method !== 'Fetch.requestPaused') return; const p = m.params; (async () => {
+    try {
+      const r = await cdp.send('Fetch.getResponseBody', { requestId: p.requestId }), b = r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body; if (!b.includes(WPIS)) throw new Error('brak listy okrętów');
+      dopisane++; await cdp.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: (p.responseHeaders || []).filter((h) => !/^(content-length|content-encoding|etag)$/i.test(h.name)), body: Buffer.from(b.replace(WPIS, WPIS + SPOZA.map((k) => `, { wartosc: '${k}', etykieta: '${k}' }`).join('')), 'utf8').toString('base64') });
+    } catch { await cdp.send('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {}); }
+  })(); });
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }).catch(() => {}); await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/src/gra/start.js*', requestStage: 'Response' }] });
+}
 const js = async (w, t = 180000) => JSON.parse(await evaluate(cdp, `(async () => { const h = window.__gra; return JSON.stringify((await (async () => { ${w} })()) ?? null); })()`, t));
 const raport = { okrety: OKRETY, rozm: [W, H], sceny: {}, klatki: {}, uwagi: [] }; let okret = OKRETY[0], kod = 0, nr = 0;
 const zle = (t) => { raport.uwagi.push(t); console.log('!! ' + t); kod = 1; };
@@ -39,7 +51,7 @@ async function koniec(nazwa, ma) { const s = await stan(); raport.sceny[OKRETY.l
 async function otworz(q) {
   const t0 = Date.now(); await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy&okretGracza=${okret}${q}${args.query ? '&' + args.query : ''}` }); await sleep(1500);
   for (;;) { const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 420000) throw new Error('strona nie wstała'); await sleep(500); }
-  const s = await js('await h.runFrames(60); return h.kolizje.stan()'); const kto = await js('return h.wnetrze.fiz.kluczGracza'); if (kto !== okret) throw new Error(`gra nie dała okrętu ${okret}, tylko ${kto}: nie ma go na liście F2 „Okręt gracza”`); console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s, pole ringu ${JSON.stringify(s.czasy)}`); raport.wczytanie = s.czasy; if (!s.dziala || !s.rdzen?.dziala) zle('ściany ringu nie działają: ' + JSON.stringify(s)); if (!s.rdzen?.ruch) zle('ruch w ringu nie działa');
+  const s = await js('await h.runFrames(60); return h.kolizje.stan()'); const kto = await js('return h.wnetrze.fiz.kluczGracza'); if (kto !== okret) throw new Error(`gra nie dała okrętu ${okret}, tylko ${kto} (dopisanych list: ${dopisane})`); console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s, pole ringu ${JSON.stringify(s.czasy)}`); raport.wczytanie = s.czasy; if (!s.dziala || !s.rdzen?.dziala) zle('ściany ringu nie działają: ' + JSON.stringify(s)); if (!s.rdzen?.ruch) zle('ruch w ringu nie działa');
 }
 /** Czasy klatek, karty i kroku fizyki przez `s` sekund lotu. */
 const pomiar = async (nazwa, s, klawisze) => {
@@ -61,21 +73,29 @@ const przyOkrecie = (oko, cel) => js(`const { kam: k } = h.wnetrze, o = h.stoczn
 /** Lot z trzymanym W przez `s` sekund świata; co klatkę wstrząs [px], odchyłka celownika od kursora [px] i liczniki dźwięku. `foto` — [sekunda po pierwszym uderzeniu, nazwa]. */
 async function czuj(s, foto = []) {
   await js(`h.ustaw({ klawisze: ['KeyW'] }); window.__czuj = { px: 0, rub: 0, klatek: 0, cel: 0, celJest: 0, vMin: 1e9, t0: h.wnetrze.fiz.czas, tU: null, audio0: { ...(h.kolizje.odczucia().audio?.licz ?? {}) }, otarc0: h.kolizje.odczucia().audio?.otarc ?? 0 }; return 1`);
-  const petla = (warunek) => js(`const f = h.wnetrze.fiz, C = window.__czuj; while (f.czas - C.t0 < ${s}) { await h.runFrames(1); const o = h.kolizje.odczucia(), b = f.gracz.model.bodies[0].vel, q = h.interfejs?.stan?.()?.nakladka?.celownikPx ?? h.interfejs?.stan?.()?.celownikPx, m = h.wnetrze.S?.mysz; C.px = Math.max(C.px, o.px); if (o.px > .3) C.klatek++; if (C.tU === null && h.kolizje.uderzenia(1).length) C.tU = f.czas; if (C.tU !== null) C.vMin = Math.min(C.vMin, Math.hypot(b.x, b.y));
+  const petla = (warunek) => js(`const f = h.wnetrze.fiz, C = window.__czuj; while (f.czas - C.t0 < ${s}) { await h.runFrames(1); const o = h.kolizje.odczucia(), b = f.gracz.model.bodies[0].vel, q = h.interfejs?.stan?.()?.nakladka?.celownikPx ?? h.interfejs?.stan?.()?.celownikPx, m = h.wnetrze.S?.mysz; C.px = Math.max(C.px, o.px); if (o.px > .3) C.klatek++; if (C.tU === null && (h.kolizje.uderzenia(1).length || o.okretow.n)) C.tU = f.czas; if (C.tU !== null) C.vMin = Math.min(C.vMin, Math.hypot(b.x, b.y));
     if (q && ${JSON.stringify([W, H])}) { C.celJest++; C.cel = Math.max(C.cel, Math.hypot(q.x - 1300, q.y - 420)); } if (${warunek}) return true; } return false`, (s * 6 + 60) * 1000);
   for (const [po, nazwa] of foto) { if (await petla(`C.tU !== null && f.czas - C.tU > ${po}`)) { await zrzut(nazwa); await js("h.ustaw({ klawisze: ['KeyW'] }); return 1"); } }
-  await petla('false'); const w = await js(`h.ustaw({ klawisze: [] }); const C = window.__czuj, a = h.kolizje.odczucia().audio, licz = {}; for (const k in a?.licz ?? {}) licz[k] = a.licz[k] - (C.audio0[k] ?? 0); return { wstrzasPx: C.px, klatekZeWstrzasem: C.klatek, celownikOdKursora: C.celJest ? +C.cel.toFixed(2) : null, vMin: Math.round(C.vMin), uderzenia: h.kolizje.uderzenia(200).length, najszybciej: Math.max(0, ...h.kolizje.uderzenia(200).map((q) => q.zblizanie)), dzwieki: licz, petli: (a?.otarc ?? 0) - C.otarc0, wczytano: a?.wczytano ?? null }`);
+  await petla('false'); const w = await js(`h.ustaw({ klawisze: [] }); const C = window.__czuj, a = h.kolizje.odczucia().audio, licz = {}; for (const k in a?.licz ?? {}) licz[k] = a.licz[k] - (C.audio0[k] ?? 0); return { wstrzasPx: C.px, klatekZeWstrzasem: C.klatek, celownikOdKursora: C.celJest ? +C.cel.toFixed(2) : null, vMin: Math.round(C.vMin), uderzenia: h.kolizje.uderzenia(200).length, najszybciej: Math.max(0, ...h.kolizje.uderzenia(200).map((q) => q.zblizanie)), okretow: h.kolizje.odczucia().okretow, dzwieki: licz, petli: (a?.otarc ?? 0) - C.otarc0, wczytano: a?.wczytano ?? null }`);
   console.log('  czucie', JSON.stringify(w)); return w;
 }
 const kursor = () => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1300, y: 420, buttons: 0 });
 const S = {
   async slizg() {
     const D = await js('const o = h.wnetrze.fiz.gracz.d.obrys; return o.x1 - o.x0'), maly = D < 900;
-    for (const [i, m] of [{ luk: LUK, kurs: 5 }, { luk: LUK, kurs: 8 }, { luk: LUK + 700, kurs: 8 }].entries()) {
+    for (const [i, m] of [{ luk: LUK, kurs: 5 }, { luk: LUK, kurs: 8 }, { luk: LUK + 700, kurs: 8 }, ...(maly ? [{ luk: LUK, kurs: 12 }] : [])].entries()) {
       await start({ ...m, bok: 800, z: -1300, v: 500 }); if (i === 1) await przyOkrecie([-2.6 * D, -2 * D, 1.3 * D], [.5 * D, .2 * D, 0]); const c = await czuj(16, i === 1 ? [[.4, `slizg-${okret}-styk`], [2.5, `slizg-${okret}-dalej`], [7, `slizg-${okret}-po`]] : []);
       const s = await koniec(`ślizg ${m.kurs}° łuk ${m.luk}`, 'sciana'); s.czucie = c; if (s.zginal) zle(`${okret}: ślizg ${m.kurs}° zabił okręt`); if (maly && !(s.kadlub > .75)) zle(`${okret}: po ślizgu ${m.kurs}° kadłub ${s.kadlub}`); if (c.vMin < 400) zle(`${okret}: ślizg zatrzymał okręt (${c.vMin} m/s)`); if (!c.petli) zle(`${okret}: ślizg bez dźwięku ocierania`);
     }
     await js("h.kamera({ tryb: 'zablokowana' }); return 1");
+  },
+  async taran() {
+    for (const [cel, wstrzas] of [['supercapital-mars', [6, 14]], ['pancernik-mars', [1, 6]]]) {
+      await start({ luk: LUK, bok: 60000, z: 0, v: 400 }); await kursor();
+      const id = await js(`const b = h.wnetrze.fiz.gracz.model.bodies[0], p = b.pos, v = b.vel, l = Math.hypot(v.x, v.y) || 1, x = v.x / l, y = v.y / l; return h.walka.dodajOkret('${cel}', { x: p.x + 3200 * x, y: p.y + 3200 * y, z: p.z, kurs: Math.atan2(y, x) + Math.PI / 2, strona: 'neutralni', ai: false })`); if (id == null) { zle(`taran: gra nie dodała ${cel}`); continue; }
+      const c = await czuj(16, [[.1, `taran-${cel}-uderzenie`], [.7, `taran-${cel}-zgniot`], [6, `taran-${cel}-pchanie`]]), s = await koniec('taran: ' + cel, null); s.czucie = c; if (!c.okretow.n) zle(`${cel}: Atlas nie trafił w okręt`);
+      if (!(c.dzwieki.taran >= 1 && c.dzwieki.taran <= 2)) zle(`${cel}: huków taranu ${c.dzwieki.taran}`); if (!(c.wstrzasPx >= wstrzas[0] && c.wstrzasPx <= wstrzas[1])) zle(`${cel}: wstrząs ${c.wstrzasPx} px`); if (c.celownikOdKursora > 3) zle(`${cel}: celownik odjechał o ${c.celownikOdKursora} px`);
+    }
   },
   async czucie() {
     await kursor(); await start({ luk: LUK, bok: 0, z: -900 }); const cisza = await js('await h.runFrames(30); return h.kolizje.odczucia()'); if (cisza.px) zle('wstrząs bez zderzenia');

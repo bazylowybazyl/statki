@@ -16,6 +16,7 @@
 // `styk.js`). W styku biorą udział ciała GŁÓWNE obu okrętów (odłamy — nie; znane uproszczenie).
 
 import { SLAD, zapiszSlad } from '../obraz/iskryFizyka.js';
+import { ODCZ } from './zdarzeniaStyku.js';
 import { SiatkaWezlow } from './siatkaWezlow.js';
 
 /** Rozsuwanie zanurzenia bez zgniotu: luz [j.], udział głębokości na krok, sufit prędkości rozsuwania [j/s].
@@ -180,6 +181,7 @@ export class StykOkretow {
     // per ciało, przeliczane przy zmianie ciał modelu (`wersjaCial`)
     this._czesci = [{ wer: -1, ciala: [], listy: [] }, { wer: -1, ciala: [], listy: [] }];
     this.slady = new Float64Array(SLAD * 96); this.nSladow = 0;   // ślady zgniotu do iskier (format `SLAD`)
+    this.odcz = new Float64Array(ODCZ).fill(-1); this.zdT = -1e9; this.zdV = 0;   // najmocniejszy styk kroku dla dźwięku i wstrząsu (`zdarzeniaStyku.js`)
     this._zb = [zbiorka(A.model.n), zbiorka(B.model.n)];
     this._udzial = [0.5, 0.5];
     this._lamy = new Float64Array(256);
@@ -410,7 +412,7 @@ export class StykOkretow {
   krok(dt, prawo, XA, XB, krokId = -1) {
     const t0 = performance.now();
     const A = this.A, B = this.B, mA = A.model, mB = B.model, D = mA.D;
-    this.n = 0; this.nSladow = 0; this.stat.kandydaci = 0; this.stat.zapytania = 0; this.stat.wezlyQ = 0;
+    this.n = 0; this.nSladow = 0; this.odcz[0] = -1; this.stat.kandydaci = 0; this.stat.zapytania = 0; this.stat.wezlyQ = 0;
     this.stat.komorkiOdrzucone = 0; this.stat.komorkiPrzejrzane = 0; this.stat.ciszaQ = 0;
     this._odswiezBryle(0); this._odswiezBryle(1);
     const bA = mA.bodies[0], bB = mB.bodies[0];
@@ -465,6 +467,13 @@ export class StykOkretow {
     const vax = bA.vel.x + wa.y * raz - wa.z * ray, vay = bA.vel.y + wa.z * rax - wa.x * raz, vaz = bA.vel.z + wa.x * ray - wa.y * rax;
     const vbx = bB.vel.x + wb.y * rbz - wb.z * rby, vby = bB.vel.y + wb.z * rbx - wb.x * rbz, vbz = bB.vel.z + wb.x * rby - wb.y * rbx;
     const approach = -((vax - vbx) * nx + (vay - vby) * ny + (vaz - vbz) * nz);
+    if (!bezZgniotu) {      // drobne części nie brzmią
+      const O = this.odcz, zbl = Math.max(0, approach);
+      if (zbl > O[0]) {
+        const ux = vax - vbx + approach * nx, uy = vay - vby + approach * ny, uz = vaz - vbz + approach * nz;
+        O[0] = zbl; O[1] = Math.sqrt(ux * ux + uy * uy + uz * uz); O[2] = cx; O[3] = cy; O[4] = cz; O[5] = bA.mass; O[6] = bB.mass;
+      }
+    }
     const invA = 1 / bA.mass, invB = 1 / bB.mass;
     // front: kosze w poprzek normalnej (poziomo)
     let tx = -ny, ty = nx;
