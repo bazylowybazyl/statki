@@ -38,6 +38,7 @@
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
+// wiezeRadaru (moduł wież ringu: Float64Array po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze] — kropki na obrysie ringu w radarze),
 // dekompresja (moduł wnętrzności: otwory w pomieszczeniach okrętu, `naOtwor` — słuchacze; ludzie na pokładach stoją tuż za nim),
 // celeFabuly (moduł interfejsu: Map klucz → { okret: id okrętu świata | entity: { x, y, z } w układzie gry, label } — cele
 // misji na radarze 3D kokpitu własnym znakiem, także poza zasięgiem; misja tylko dopisuje i usuwa wpisy).
@@ -99,6 +100,7 @@ import { modulDoku } from './dok/modul.js';
 import { modulDworca } from './dworzec/modul.js';
 import { modulRuchuRingu } from './ruchRingu/modul.js';
 import { modulKolizji } from './kolizje/modul.js';
+import { modulWiez } from './wieze21/modul.js';
 import { modulPierscieni } from './pierscienie/modul.js';
 import { modulBomb } from './bomby/modul.js';
 import { modulMysliwcow } from './mysliwce/modul.js';
@@ -110,7 +112,7 @@ import { modulRozmycia } from './rozmycie/modul.js';
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
  * skoku, Słońce, światło okrętów (cień planet, wygląd kadłuba), AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
- * start i hak narzędzi), tor szybkiego ruchu (po stoczni: ring z przerwą i grupa sceny), dok okrętu (po stoczni: port R01), miasto rozrywki (po torze, w tej samej grupie), pierścienie planet (po stoczni: start nad dyskiem jest ważniejszy niż start przy ringu), ruch w ringu (po stoczni i dworcach: statki ustępują okrętom i zderzają się z nimi), kolizje w ringu (po wszystkim, co stoi w ringu: wczytuje pole ścian do workera, przełącza je razem z ruchem), propaganda — ekrany w ścianach ringu (po stoczni i torze: bierze z nich ring, montaż i arkusze ekranów toru), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
+ * start i hak narzędzi), tor szybkiego ruchu (po stoczni: ring z przerwą i grupa sceny), dok okrętu (po stoczni: port R01), miasto rozrywki (po torze, w tej samej grupie), pierścienie planet (po stoczni: start nad dyskiem jest ważniejszy niż start przy ringu), ruch w ringu (po stoczni i dworcach: statki ustępują okrętom i zderzają się z nimi), kolizje w ringu (po wszystkim, co stoi w ringu: wczytuje pole ścian do workera, przełącza je razem z ruchem), wieże ringu (po stoczni i kolizjach: układ i grupa sceny stoczni), propaganda — ekrany w ścianach ringu (po stoczni i torze: bierze z nich ring, montaż i arkusze ekranów toru), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
  * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
  * reżyser kadru w ringu (po stoczni, torze i dworcach: jeden ring i jedne przełączniki; zaraz po kadrze bitwy: te same cele tej klatki),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
@@ -118,7 +120,7 @@ import { modulRozmycia } from './rozmycie/modul.js';
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);
