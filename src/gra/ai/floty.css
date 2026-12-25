@@ -1,35 +1,32 @@
-/* Poligon (G). Własny przycisk obok F2, panel ponad kokpitem, pod kurtyną gry. */
+/* Bitwa testowa ([): przycisk w lewym górnym rogu obok F2, panel pod nim, nad interfejsem, pod kurtyną gry. */
 #floty-przycisk, #floty-panel {
   position: fixed;
-  left: 12px;
   z-index: 46;
   box-sizing: border-box;
   color: var(--ink);
-  font: 12px ui-monospace, Consolas, monospace;
   user-select: none;
 }
 #floty-przycisk {
-  bottom: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100px;
-  padding: 4px 10px;
-  border: 1px solid #ffb07061;
-  border-radius: 5px;
-  background: #101419eb;
+  left: 160px;
+  top: 8px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: #cbb7ad;
+  font: condensed 600 15px/1.2 Bahnschrift, "Arial Narrow", sans-serif;
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 3px #000;
   cursor: pointer;
 }
-#floty-przycisk svg { width: 16px; height: 14px; color: var(--accent); }
-#floty-przycisk:hover, #floty-przycisk[aria-expanded=true] { border-color: var(--accent); background: #37271e; }
-#floty-przycisk b { color: var(--accent); }
+#floty-przycisk:hover, #floty-przycisk[aria-expanded=true], #floty-przycisk b { color: #fff; }
 #floty-panel {
   --tn: #80dcfb;
   --piraci: #ff958c;
   --dim: #9cabb9;
-  bottom: 46px;
+  left: 12px;
+  top: 40px;
+  font: 12px ui-monospace, Consolas, monospace;
   width: min(450px, calc(100vw - 24px));
-  max-height: calc(100vh - 60px);
+  max-height: calc(100vh - 270px);
   padding: 15px 17px 13px;
   overflow: auto;
   scrollbar-width: thin;
@@ -40,8 +37,6 @@
   box-shadow: 0 8px 32px #0009;
   cursor: default;
 }
-body:not(.z-kokpitem) #floty-przycisk { bottom: 110px; }
-body:not(.z-kokpitem) #floty-panel { bottom: 144px; max-height: calc(100vh - 156px); }
 body.bez-hud #floty-przycisk, body.bez-hud #floty-panel, #floty-panel[hidden] { display: none; }
 /* Przy pomiarach zostaw licznik P na widoku, jeśli oba panele mieszczą się obok siebie. */
 @media (min-width: 1060px) {

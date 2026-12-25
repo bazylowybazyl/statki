@@ -15,6 +15,7 @@ import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringSc
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
 import { graNaFizyke, fizykaNaGre } from '../uklad.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
+import { plytaTN } from '../wezwania/teren.js';
 import { punktNadDyskiem } from '../../okrety-szkielet/naped/dysk.js';
 
 /** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
@@ -55,7 +56,7 @@ export function kuleFizyki(uklad, u) {
     graNaFizyke(u, k.x, k.y, g);
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
-    if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad });
+    if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad, plyta: plytaTN(p.ringTN.plan.orbita.r) });
     // Sam pył nie zatrzymuje okrętu, więc trasa go nie omija.
     if (p?.pierscienie && !p.pierscienie.pyl) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
     if (p?.ladowanie && bezGruntu(k)) out[out.length-1].dzien = dzienOlbrzyma(k, p.pierscienie, uklad.SUN);
@@ -144,9 +145,10 @@ export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
 export function tekstOdleglosci(d, id) {
   if (!Number.isFinite(d)) return '—';
   if (d < 1000) return `${Math.round(d)} m`;
-  if (id === 'planeta21' && d < KRES) return (d / 1000).toFixed(1).replace('.', ',') + ' km';
-  if (d < 1e6) return `${(d / 1000).toFixed(d < 1e4 ? 1 : 0)} km`;
-  return `${(d / 1e6).toFixed(2)} tys. km`;
+  const L = (v, m) => v.toFixed(m).replace('.', ',');
+  if (d < 1e6) return `${L(d / 1000, d < 1e4 || (id === 'planeta21' && d < KRES) ? 1 : 0)} km`;
+  if (d < 1e9) return `${L(d / 1e6, d < 1e8 ? 2 : 0)} tys. km`;
+  return `${L(d / 1e9, 2)} mln km`;
 }
 
 export { fizykaNaGre };

@@ -5,13 +5,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RadarKokpitu } from '../src/ui/radar3d/widok.js';
 import { CockpitRadar } from '../src/ui/radar/cockpitRadar.js';
-import { KADR_KOPULY, blyskSkanu, czoloFali, thetaKamery, ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/wejscie.js';
+import { BARWY_RADARU, SZYBA, blyskSkanu, czoloFali, thetaKamery, ustawKadr, utworzWejscie, zPunktu, zRadaru } from '../src/ui/radar3d/wejscie.js';
 import { napisDz, nazwaSladu, opisSladu, utworzOpis } from '../src/ui/radar3d/napisy.js';
+import { rzutuj, ustawRzut } from '../src/ui/radar3d/rzut.js';
 import { odswiezTeren, utworzTeren } from '../src/gra/interfejs/terenRadaru.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { bazaWolnej } from '../src/gra/kamera.js';
 import { kuleSwiata } from '../src/gra/cialaNiebieskie.js';
-import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
 import { encja, rozbieg, zbudujScene } from '../scripts/webgpu/radar3d-sceny.mjs';
 import { PlotnoCiche, PlotnoTestowe, radarGry } from './helpers/radar3dScena.mjs';
 
@@ -53,17 +53,27 @@ test('orientacja kamery: prawo ekranu gry = prawo radaru, także z bazy kamery g
   }
 });
 
-test('kadr kopuły: koło, cięciwa, pas napisów, czcionka ≥ 10 px CSS', () => {
+test('kadr szyby wieżyczki: trapez, środek dysku, czcionka ≥ 10 px CSS', () => {
   const k = utworzWejscie().kadr;
-  ustawKadr(k, 315, 173, 1);
-  assert.ok(Math.abs(k.u - 315 / 236) < 1e-9);
-  assert.ok(k.kolo.r > 157 && k.kolo.r < 158 && k.dol === 173 && k.gora > 30 && k.gora < 45);
-  assert.ok(k.czcionka >= 10);
-  ustawKadr(k, 197, 108, 1);
+  ustawKadr(k, 629, 248, 1);
+  assert.ok(Math.abs(k.u - 629 / SZYBA.szer * SZYBA.u) < 1e-9 && k.srodek.x === 314.5 && k.dol === 248);
+  assert.ok(k.szyba.gora < k.szyba.zlam && k.szyba.zlam < k.szyba.dol && k.szyba.dol <= 314.6 && k.szyba.y < k.srodek.y);
+  assert.ok(k.czcionka > 18 && k.czcionka < 19);
+  ustawKadr(k, 300, 118, 1);
   assert.equal(k.czcionka, 10);
-  ustawKadr(k, 394, 216, 2);
+  ustawKadr(k, 600, 236, 2);
   assert.equal(k.czcionka, 20);
-  assert.equal(KADR_KOPULY.szer, 2 * KADR_KOPULY.r);
+});
+
+test('piksel radaru → miejsce w świecie (upuszczenie okrętu na radar) odwraca rysunek w każdym obrocie', () => {
+  const we = utworzWejscie(), p = { X: 0, Y: 0, Z: 0 }, q = { x: 0, y: 0, s: 1 }, o = { x: 0, y: 0 };
+  ustawKadr(we.kadr, 629, 248, 1); we.zasieg = 20000; we.okret.x = 5e6; we.okret.y = -3e6;
+  for (const theta of [0, 0.7, -2.4, 3.1]) for (const [dx, dy] of [[3000, -9000], [-12000, 4000], [0, 15000]]) {
+    we.theta = theta; zRadaru(dx / we.zasieg, dy / we.zasieg, 0, Math.cos(theta), Math.sin(theta), p);
+    rzutuj(ustawRzut(we.kadr), p.X, p.Y, 0, q); const w = zPunktu(we, q.x, q.y, o);
+    assert.ok(w && Math.abs(w.x - we.okret.x - dx) < 1e-3 && Math.abs(w.y - we.okret.y - dy) < 1e-3, `${theta}: ${dx}, ${dy}`);
+  }
+  assert.equal(zPunktu(we, 2, 2, o), null, 'poza dyskiem');
 });
 
 test('fala i błysk skanu', () => {
@@ -78,22 +88,22 @@ test('fala i błysk skanu', () => {
   assert.equal(blyskSkanu({ pingT: 10 }, 10.8), 0);
 });
 
-test('napisy: nazwa nie zdradza nierozpoznanego, Δz jak w świecie, napis bez zmian = ten sam obiekt tekstu', () => {
+test('napisy: nazwa nie zdradza nierozpoznanego, różnica wysokości słowem, napis bez zmian = ten sam obiekt tekstu', () => {
   assert.equal(nazwaSladu({ classified: false, no: 7, name: 'KOBOLD', cls: 'TR' }), 'T07');
-  assert.equal(nazwaSladu({ classified: false, no: 0, name: 'KOBOLD', cls: 'TR' }), 'KONTAKT');
+  assert.equal(nazwaSladu({ classified: false, no: 0, name: 'KOBOLD', cls: 'TR' }), 'Kontakt');
   assert.equal(nazwaSladu({ classified: true, no: 7, name: 'KOBOLD', cls: 'TR' }), 'KOBOLD');
-  assert.equal(napisDz(0.3), 'Δz 0');
-  assert.equal(napisDz(63), 'Δz +63');
-  assert.equal(napisDz(-394), 'Δz −390');
-  assert.equal(napisDz(12340), 'Δz +12,3 km');
+  assert.equal(napisDz(0.3), '');
+  assert.equal(napisDz(63), '63 m wyżej');
+  assert.equal(napisDz(-394), '390 m niżej');
+  assert.equal(napisDz(12340), '12,3 km wyżej');
   const o = utworzOpis(), t = { sx: 3000, sy: 4000, sz: 200, classified: true, name: 'KOBOLD', no: 1 }, okret = { x: 0, y: 0, z: 0 };
   opisSladu(o, t, okret);
-  assert.deepEqual([o.nazwa, o.liczby], ['KOBOLD', '5 km · Δz +200']);
+  assert.deepEqual([o.nazwa, o.liczby], ['KOBOLD', '5 km, 200 m wyżej']);
   t.sx = 3001; t.sz = 201;
   opisSladu(o, t, okret);
-  assert.equal(o.liczby, '5 km · Δz +200');
+  assert.equal(o.liczby, '5 km, 200 m wyżej');
   t.sz = -1300;
-  assert.match(opisSladu(o, t, okret).liczby, / · Δz −1300$/);
+  assert.match(opisSladu(o, t, okret).liczby, /, 1300 m niżej$/);
   t.classified = false;
   assert.equal(opisSladu(o, t, okret).nazwa, 'T01');
 });
@@ -157,27 +167,27 @@ test('widok: rysuje po kroku śledzenia, przy obrocie kamery i ruchu kursora; st
   assert.ok(we.slady.some((t) => t.sz > 500) && we.slady.some((t) => t.sz < -500), 'ślady niosą wysokość');
 });
 
-test('widok: orientacja KAMERA → H-UP → N-UP, przejście bez skoku, kurs własny w głąb', () => {
+test('widok: orientacja jak kamera → dziób w górę → północ w górę, przejście bez skoku, kurs własny w głąb', () => {
   const s = zbudujScene('bitwa'), w = new RadarKokpitu(atrapa()), zegar = { t: 1000 };
-  assert.equal(w.orientLabel, 'KAMERA', 'domyślnie jak kamera gry');
+  assert.equal(w.orientLabel, '', 'domyślnie jak kamera gry');
   s.podlacz(w);
   w.ustawKadr(315, 173, 1);
   rozbieg(s, w, zegar, 1);
   const kl = () => { w.odswiez(); w.klatka({}, zegar.t += 16, 0.5); return w.we.theta; };
   assert.ok(Math.abs(kl() - 0.5) < 1e-9);
   w.toggleOrient();
-  assert.equal(w.orientLabel, 'H-UP');
+  assert.equal(w.orientLabel, 'dziób w górę');
   assert.ok(Math.abs(kl() - 0.5) < 0.6, 'pierwsza klatka blisko dawnego kąta');
   for (let i = 0; i < 90; i++) kl();
   const p = {}, g = s.sw.gracz;
   zRadaru(Math.cos(g.angle), Math.sin(g.angle), 0, Math.cos(w.we.theta), Math.sin(w.we.theta), p);
   assert.ok(Math.abs(p.X) < 1e-6 && Math.abs(p.Y - 1) < 1e-6, 'dziób w głąb');
   w.toggleOrient();
-  assert.equal(w.orientLabel, 'N-UP');
+  assert.equal(w.orientLabel, 'północ w górę');
   for (let i = 0; i < 90; i++) kl();
   assert.ok(Math.abs(w.we.theta) < 1e-9);
   w.toggleOrient();
-  assert.equal(w.orientLabel, 'KAMERA');
+  assert.equal(w.orientLabel, '');
 });
 
 test('widok: cele fabuły także poza zasięgiem i bez okrętu, fala skanu, wysokość własnego okrętu', () => {
@@ -204,7 +214,7 @@ test('widok: cele fabuły także poza zasięgiem i bez okrętu, fala skanu, wyso
   assert.deepEqual([w.we.celeFabuly[0].x, w.we.celeFabuly[0].z], [1000, 0]);
 });
 
-const BARWA_MISJI = `rgba(${RADAR_RGB.objective}`;
+const BARWA_MISJI = `rgba(${BARWY_RADARU.misja}`;
 /** Liczy znaki misji: romb na dysku (pulsujący pierścień) i grot na skraju, oba w barwie celu misji. */
 class ZnakiMisji extends PlotnoTestowe {
   constructor() { super(); this.romby = this.groty = this.luki = this.linie = 0; }

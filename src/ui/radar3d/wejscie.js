@@ -1,10 +1,10 @@
 // ============================================================
 // RADAR 3D KOKPITU — WEJŚCIE OBRAZU, KADR I UKŁADY (moduł czysty: bez DOM, okna i three).
 //
-// W kopule kokpitu (środek dołu ekranu) rysuje obraz z `obraz.js`; `we` wypełnia mu `RadarKokpitu` (`widok.js`) z danych
+// W szybie wieżyczki (środek dołu ekranu) rysuje obraz z `obraz.js`; `we` wypełnia mu `RadarKokpitu` (`widok.js`) z danych
 // wspólnych z tarczą 2D (`radarFeed.js`, `radarTracker.js`). Obraz to:
 //   rysuj(ctx, we)           — cała klatka na płótnie Canvas 2D `we.kadr.W × we.kadr.H`. Płótna nikt wcześniej nie czyści:
-//                              obraz kładzie też tło (całe płótno, przezroczyste rogi przycina CSS kopuły)
+//                              obraz kładzie też tło (całe płótno, ścięte rogi przycina CSS płótna)
 //   wskaz(x, y, promien)     → ślad pod punktem płótna (px płótna) z OSTATNIEGO rysunku albo null; kontakt, który przyjmie
 //                              namiar (`we.doNamierzenia`), wygrywa z tym, którego namierzyć się nie da
 //   wskazania()              → tablica { slad, x, y, r } symboli ostatniego rysunku (px płótna; x, y — środek SYMBOLU,
@@ -26,17 +26,35 @@
 // daje przestrzeń radaru wokół własnego okrętu — X w prawo, Y w przód (w głąb ekranu), Z w górę, dalej w jednostkach
 // świata. Obrót `we.theta` uwzględnia wybraną orientację (kamera gry / dziób w górę / północ w górę).
 //
-// KADR (`we.kadr`, px płótna): płótno to kopuła bez rogów — koło `kolo` { x, y, r }, przycięte od dołu na `dol` (= H).
-// U góry, do `gora`, na środku leżą napisy kokpitu (WRÓG n · zasięg · orientacja): tam obraz może iść, ale nie to, co ma
-// być czytelne. `u` — px płótna na jednostkę projektu kokpitu (szerokość kopuły = 236 u), `dpr` — gęstość ekranu.
+// KADR (`we.kadr`, px płótna): płótno to szyba wieżyczki — trapez ze ściętymi górnymi rogami (`szyba`: połowy szerokości u góry,
+// na wysokości ścięcia i u dołu, wysokość ścięcia). `srodek` — środek dysku, `dol` — dolna krawędź, `u` — px płótna na jednostkę
+// projektu dysku (`DYSK` w `rzut.js`), `dpr` — gęstość ekranu.
+//
+// BARWY (`we.barwy`): 'r, g, b' na rolę — gra podaje barwy frakcji okrętu, domyślne są w `BARWY_RADARU`. Znaki stron są w każdej
+// frakcji te same.
 // ============================================================
 
-/** Rozmiar płótna radaru 3D w jednostkach projektu kokpitu: szerokość, wysokość, koło kopuły, pas napisów u góry. */
-export const KADR_KOPULY = Object.freeze({ szer: 236, wys: 130, r: 118, gora: 29 });
+import { naDysk, ustawRzut } from './rzut.js';
 
-/** Orientacje radaru 3D (pierwsza — domyślna) i napisy przycisku kokpitu. */
+const _r = {}, _d = { X: 0, Y: 0 };
+
+/**
+ * Szyba wieżyczki w jednostkach pasa walki (`src/gra/interfejs/pas.js`): rozmiar, połowy szerokości (góra, ścięcie, dół), wysokość
+ * ścięcia od góry; `u` — jednostki pasa na jednostkę projektu dysku, `srodek` — wysokość środka dysku od góry szyby.
+ */
+export const SZYBA = Object.freeze({ szer: 472, wys: 186, gora: 151, zlam: 194, dol: 236, yZlamu: 43, u: 1.64, srodek: 87.2 });
+
+/** Barwy radaru ('r, g, b'): podstawowe, zanim gra poda swoje. */
+export const BARWY_RADARU = Object.freeze({
+  dysk: Object.freeze(['29, 16, 19', '15, 7, 9', '10, 4, 6']), bok: '60, 24, 32', okrag: '255, 240, 230', napis: '255, 240, 230', drugi: '201, 174, 164',
+  wrog: '255, 81, 69', swoj: '79, 220, 140', neutralny: '98, 178, 255', wrak: '201, 195, 181', lup: '255, 168, 60', kapsula: '236, 232, 214',
+  rakietaWroga: '255, 128, 64', rakietaSwoja: '120, 220, 255', okret: '255, 240, 230', kurs: '255, 125, 31', zasieg: '255, 125, 31', cel: '255, 184, 74', misja: '255, 92, 138',
+  podroz: '255, 181, 94', skan: '255, 181, 94', cialo: '201, 174, 164', slonce: '255, 206, 132', skala: '201, 160, 130', budowla: '255, 181, 94', obwodka: '8, 2, 4'
+});
+
+/** Orientacje radaru 3D (pierwsza — domyślna) i ich nazwy; domyślna się nie przedstawia. */
 export const ORIENTACJE = Object.freeze(['kamera', 'head', 'north']);
-export const NAPIS_ORIENTACJI = Object.freeze({ kamera: 'KAMERA', head: 'H-UP', north: 'N-UP' });
+export const NAPIS_ORIENTACJI = Object.freeze({ kamera: '', head: 'dziób w górę', north: 'północ w górę' });
 
 /** Puste wejście obrazu — obiekt trwały, wypełnia go `RadarKokpitu` (`widok.js`). */
 export function utworzWejscie() {
@@ -62,6 +80,10 @@ export function utworzWejscie() {
     // --- wyróżnione (namierzony: `slad.locked`) ---
     celeFabuly: [],       // { slad (albo null), etykieta, x, y, z } — cele misji, także poza zasięgiem
     podroz: null,         // { x, y, label } — punkt trwającej podróży albo null
+    zasiegBroni: 0,       // j. — zasięg broni w ręce (przerywany okrąg, gdy mieści się na dysku); 0 — bez okręgu
+    barwy: BARWY_RADARU,
+    /** Rysunek znaku okrętu z gry — ten sam, co w świecie: (ctx, strona, x, y, r, u, wypełnienie 0…1); null — symbol tarczy 2D. */
+    znak: null,
     // --- podkład (świat gry, j.) ---
     teren: { kule: [], pierscienie: [], pasy: [] },   // `src/gra/interfejs/terenRadaru.js`:
     //   kule        { id, nazwa, rodzaj: 'slonce' | 'planeta', x, y, r } — środek na z = 0
@@ -70,23 +92,22 @@ export function utworzWejscie() {
     // --- mysz i kadr ---
     kursor: null,         // { x, y } px płótna albo null (kursor poza radarem)
     doNamierzenia: (slad) => slad.kind !== 'missile',   // czy klik w ten kontakt da namiar; gra podstawia zasadę klawisza T
-    kadr: { W: 0, H: 0, u: 1, dpr: 1, czcionka: 10, kolo: { x: 0, y: 0, r: 0 }, dol: 0, gora: 0 }
+    kadr: { W: 0, H: 0, u: 1, dpr: 1, czcionka: 10, srodek: { x: 0, y: 0 }, szyba: { gora: 0, zlam: 0, dol: 0, y: 0 }, dol: 0, mierz: null }
   };
 }
 
-/** Kadr kopuły dla płótna W × H px przy gęstości ekranu `dpr` (czcionka ≥ 10 px CSS — zasada kokpitu). */
+/** Kadr dla płótna W × H px przy gęstości ekranu `dpr` (czcionka ≥ 10 px CSS). `mierz(tekst)` — szerokość napisu [px], gdy jest płótno. */
 export function ustawKadr(kadr, W, H, dpr = 1) {
-  const u = W / KADR_KOPULY.szer;
+  const k = W / SZYBA.szer;
   kadr.W = W;
   kadr.H = H;
-  kadr.u = u;
+  kadr.u = SZYBA.u * k;
   kadr.dpr = dpr;
-  kadr.czcionka = Math.max(10 * dpr, 8.6 * u);
-  kadr.kolo.x = W / 2;
-  kadr.kolo.y = KADR_KOPULY.r * u;
-  kadr.kolo.r = KADR_KOPULY.r * u;
+  kadr.czcionka = Math.max(10 * dpr, 14 * k);
+  kadr.srodek.x = W / 2;
+  kadr.srodek.y = SZYBA.srodek * k;
+  kadr.szyba.gora = SZYBA.gora * k; kadr.szyba.zlam = SZYBA.zlam * k; kadr.szyba.dol = SZYBA.dol * k; kadr.szyba.y = SZYBA.yZlamu * k;
   kadr.dol = H;
-  kadr.gora = KADR_KOPULY.gora * u;
   return kadr;
 }
 
@@ -98,6 +119,14 @@ export function zRadaru(dx, dy, dz, c, s, out) {
   out.X = dx * c - dy * s;
   out.Y = -(dx * s + dy * c);
   out.Z = dz;
+  return out;
+}
+
+/** Odwrotność rysunku: piksel płótna → punkt świata gry na wysokości własnego okrętu (out.x, out.y) albo null poza dyskiem. */
+export function zPunktu(we, px, py, out) {
+  if (!naDysk(ustawRzut(we.kadr, _r), px, py, _d) || _d.X * _d.X + _d.Y * _d.Y > 1) return null;
+  const c = Math.cos(we.theta), s = Math.sin(we.theta), X = _d.X * we.zasieg, W = -_d.Y * we.zasieg;
+  out.x = we.okret.x + X * c + W * s; out.y = we.okret.y - X * s + W * c;
   return out;
 }
 

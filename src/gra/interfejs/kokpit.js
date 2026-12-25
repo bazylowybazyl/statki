@@ -1,230 +1,143 @@
 // ============================================================
-// NOWA GRA — KOKPIT (DOM): dzisiejszy kokpit starej gry (`src/ui/cockpitUI.js` — kopuła z radarem, łuki, paski,
-// karta celu, wyniki skanu) z PRAWDZIWYMI danymi Atlasa (decyzja użytkownika 2026-12-13: „kokpit na start — dzisiejszy,
-// kopuła z radarem, podpięty do nowej gry” — „ok”).
+// NOWA GRA — KOKPIT (DOM): pas walki na dole ekranu — jedna kanwa (`pas.js`), płótno radaru w wieżyczce i przezroczyste
+// klawisze dla myszy. Wygląd wybrał użytkownik 2026-12-25; barwy idą za okrętem gracza (`barwy.js`).
 //
-// `KokpitGry` to podklasa bez globali starej gry tam, gdzie kokpit ich szukał:
-//  - wybór i namiar celu (klik w radar, w listę kontaktów, przycisk „Cel”) idą do haków z konstruktora, nie do
-//    `window.CockpitBridge`; opis celu — z encji interfejsu (`describeTarget`);
-//  - Alt NIE przełącza trybu interfejsu (Alt nowej gry = wolna kamera / tryb dowodzenia — plan § 4), panele „na żądanie”
-//    zostają zamknięte (kopuła — przód okrętu; pełny radar 360° — przycisk H-UP / N-UP i kółko nad tarczą działają);
-//  - odczyty: lewy bark — KADŁUB (zapas nośności), PRĘDKOŚĆ; prawy — TARCZA (HP pola z rdzenia `tarcze/`),
-//    WYSOKOŚĆ nad płaszczyzną startu; karta celu — KADŁUB / TARCZA, w podpisie „SZKIELET %” (belki)
-//    z prędkością pionową w miejscu biegu; łuk prędkości = v / v_max, łuk „obrotów” = |v pion| / v_max pionu;
-//    nad kopułą linia KURS · KAMERA · CZĘŚCI; sloty: broń 1 / 2 / 3 (Tempest, Yamato Capital, rakieta — broń w ręku świeci)
-//    i SKAN X; reszta slotów starej gry ukryta (wróci z systemami).
-// `daneKokpitu` (czyste, `kokpitDane.js`) składa trzy obiekty wejścia `CockpitUI.update(ship, systems, environment)` z encji gracza
-// i stanu modułów (napęd `window.__gra.naped`, walka `window.__gra.walka` — opcjonalne, brak nie psuje kokpitu).
+// Kokpit niczego nie liczy z gry: stan pasa (`stan`, `stanPasa.js`) wypełnia moduł interfejsu, tu są miejsce na ekranie, mysz,
+// komunikaty i wygładzone odczyty kadłuba i tarczy (`vitals` — hologram okrętu).
+// KLAWISZE: klik w broń albo system wysyła ten sam klawisz, co klawiatura (`AKCJA_GRY`) — jedna droga akcji. Bomby lecą
+// w punkt pod kursorem, więc kliknięte tylko przypominają klawisz.
 // ============================================================
-import { CockpitUI } from '../../ui/cockpitUI.js';
-import { formatLocalDistance } from '../../config/units.js';
-import { UKRYTE_SLOTY, znak } from './kokpitDane.js';
+import { utworzPlotnoRadaru } from '../../ui/radar3d/plotno.js';
+import { AKCJA_GRY } from '../akcje.js';
+import { plotno, ustawEkran, utworzEkran } from './rysik.js';
+import { Pas, PAS_WYS } from './pas.js';
+import { AKCJA_BRONI, SYSTEMY_PASA, dodajKomunikat, utworzStanPasa, wygasKomunikaty } from './stanPasa.js';
 
-/** Klawisze, które przyciski kokpitu mogą wysłać (te same akcje co klawisz w nowej grze). */
-const KLAWISZE_PRZYCISKOW = new Set(['KeyX', 'Digit1', 'Digit2', 'Digit3', 'Minus']);
-/** Przyciski kokpitu starej gry bez akcji w nowej grze. */
-const PRZYCISKI_BEZ_AKCJI = Object.freeze(['pbMap', 'scStab', 'scAuto', 'pbShip', 'pbComm', 'pbMissions', 'rotaryKnob', 'modeTrack']);
+/** Kanwa pasa [jednostki]: szerokość i wysokość (z komunikatami nad taśmą). */
+const SZER = 2300, WYS = 330;
+const BOMBY = new Set(['bomba.atom', 'bomba.plazma', 'bomba.supernova']);
+const TONY = Object.freeze({ warn: 'zle', bad: 'zle', ok: 'dobre', info: '' });
+const CSS = `#cockpit-ui-host{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+#cockpit-ui-host[hidden]{display:none}
+#cockpit-ui-host>canvas.pas{position:absolute;pointer-events:none}
+body[data-warstwa=wezwania] #cockpit-ui-host button{display:none}
+#cockpit-ui-host button{position:absolute;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;cursor:pointer;outline:none}`;
 
-const CSS_GRY = `
-  /* CZYTELNOŚĆ NA JASNYM TLE (tarcza Słońca z blaskiem, jasna strona planety — prośba prowadzącego 2026-12-14): napisy
-     bez podkładu dostają ciemny OBRYS z ośmiu przesunięć (grubość rośnie ze skalą kokpitu) i miękki cień — czytelne
-     i na czarnym niebie, i na białej tarczy. Bez przygaszania obrazu pod interfejsem i bez zmiany układu. */
-  :host {
-    --o: max(1px, calc(1.1 * var(--u))); --o-: calc(-1 * var(--o));
-    --obrys: var(--o) 0 0 #000, var(--o-) 0 0 #000, 0 var(--o) 0 #000, 0 var(--o-) 0 #000, var(--o) var(--o) 0 #000,
-      var(--o-) var(--o-) 0 #000, var(--o) var(--o-) 0 #000, var(--o-) var(--o) 0 #000, 0 0 calc(5 * var(--u)) rgba(0, 0, 0, .85);
-  }
-  .feed-zone, .feed-line, .vital-readout, .drive-readout, .drive-value b, .drive-value b.cue, .drive-value b.danger, .gear-readout,
-  .slot, .slot-key, .slot-auto, .key-hints, .radar-top, .gra-linia { text-shadow: var(--obrys); }
-  .czas-supernovy { color: #e3c2ff; font-variant-numeric: tabular-nums; }
-  .czas-hexlance { color: #92deff; font-variant-numeric: tabular-nums; }
-  .czas-gungnira { color: #74ffc4; font-variant-numeric: tabular-nums; }
-  .slot.on .slot-icon { text-shadow: var(--obrys), 0 0 10px rgba(34, 211, 106, .7); }
-  .slot.w-reku .slot-icon, .slot.w-reku .slot-name { text-shadow: var(--obrys); }
-  /* przygaszenie spokoju (broń bez wrogów, odczyty kadłuba w spoczynku) słabsze niż w starej grze: przezroczystość gasi
-     też obrys, a na białej tarczy przygaszony napis znikał */
-  .app.calm:not(.pointer) .slot-bar.weapons { opacity: .72; }
-  .vital-readout.calm { opacity: .78; }
-  #vitalHpValue::after { content: '%'; }
-  .gra-linia { position: absolute; left: 50%; bottom: calc(100% + 4px * var(--s, 1)); transform: translateX(-50%); display: flex; gap: calc(14px * var(--s, 1));
-    white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; pointer-events: none; }
-  .tone-neutral { color: #7fb4ff; }
-  /* przyciski bez akcji w nowej grze (CIC, Stab, Auto, Statek, łączność, misje, pokrętło trybu) — wyszarzone */
-  .bez-akcji { opacity: .32; filter: grayscale(1); pointer-events: none; cursor: default; }
-  /* prawa kolumna (karta celu, wyniki skanu) pod panelem celów podróży kroku 2 (prawy górny róg; wysokość panelu
-     w zmiennej --pod-napedem hosta — ResizeObserver w modul.js) */
-  .hud-col.right { top: max(calc(16 * var(--u)), var(--pod-napedem, 0px)); max-height: calc(100% - max(calc(16 * var(--u)), var(--pod-napedem, 0px)) - 110 * var(--u)); }
-  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia .pd-wyl { color: #ff8a6a; } .gra-linia .stab-wyl { color: #ffd27a; } .gra-linia:empty { display: none; }
-  .slot.w-reku .slot-icon, .slot.w-reku .slot-name { color: #ffb070; filter: drop-shadow(0 0 5px rgba(255, 140, 60, .9)); }
-`;
+/** Klawisz gry jak z klawiatury (powłoka: `akcjaZbocza`). */
+export function klawisz(akcja) {
+  const kod = AKCJA_GRY[akcja]?.klawisze[0]; if (!kod) return false;
+  for (const typ of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(typ, { code: kod, bubbles: true, cancelable: true }));
+  return true;
+}
 
-/** Kokpit nowej gry. haki: { wybierz(encja), przelaczNamiar(encja|null), opis(encja) → opis karty }. */
-export class KokpitGry extends CockpitUI {
+export class Kokpit {
+  /** haki: { wybierz(slad) — klik w kontakt radaru, orientacja() — zmiana orientacji radaru }. */
   constructor(haki = {}) {
-    super();
-    this.haki = haki;
-    this.liniaGry = null;
-    this._opis = {};
-  }
-
-  /** Alt należy do kamery / trybu dowodzenia nowej gry — kokpit go nie słucha. */
-  bindPointerModeKey() {}
-
-  /**
-   * Klawisze przycisków muszą pokrywać się z akcjami nowej gry (− zasilanie, X skan, 1 / 2 / 3 broń).
-   * Pozostałe skróty mogłyby uruchomić inne akcje, np. B wybiera teraz cel podróży.
-   */
-  dispatchGameKey(code, key) {
-    if (KLAWISZE_PRZYCISKOW.has(code)) super.dispatchGameKey(code, key);
+    this.haki = haki; this.ekran = utworzEkran(); this.stan = utworzStanPasa(); this.pas = new Pas();
+    this.radar = null; this.plotnoRadaru = null; this.viewRange = 20000;
+    const v = () => ({ shown: 1, ghost: 1, target: 1, hit: 0 });
+    /** Wygładzony kadłub i tarcza: pokazane, „duch” ubytku, błysk trafienia [s] — czyta hologram okrętu. */
+    this.vitals = { hull: v(), shield: v() };
+    this._uklad = ''; this._nazwy = new Array(8).fill(''); this._W = 0; this._H = 0; this._dpr = 0; this.rysMs = 0;
   }
 
   init() {
-    super.init();
-    const sh = this.shadow;
-    const st = document.createElement('style');
-    st.textContent = CSS_GRY;
-    sh.appendChild(st);
-    // odczyty barków: KADŁUB / TARCZA, WYSOKOŚĆ zamiast obrotów
-    const lab = (id, t) => { const el = this.els[id]?.querySelector('small'); if (el) el.textContent = t; };
-    lab('roHp', 'KADŁUB');
-    lab('roShield', 'TARCZA');
-    const rpmBox = this.els.spRpm?.closest('.drive-readout');
-    if (rpmBox) {
-      const small = rpmBox.querySelector('small'); if (small) small.textContent = 'WYSOKOŚĆ';
-      const unit = rpmBox.querySelector('.drive-unit'); if (unit) unit.textContent = 'J.';
-    }
-    // pole biegu: prędkość pionowa (obroty starej gry piszą liczbę do `spRpm` — nadpisuje ją wysokość w `aktualizujGre`;
-    // pusta pamięć tekstu biegu = kokpit nie chowa pola przy jednym biegu)
-    if (this.els.spGearWrap) { this.els.spGearWrap.hidden = false; this.els.spGearWrap.textContent = ''; }
-    this.cache.gearText = '';
-    this.els.spMode?.remove();
-    for (const t of this.telltaleEls) t.element.hidden = !['boost', 'warp'].includes(t.definition.id);
-    for (const s of this.slots) if (UKRYTE_SLOTY.has(s.definition.key)) s.button.hidden = true;
-    // przyciski bez akcji w nowej grze: wyszarzone i wyłączone (do trybu wskaźnika / CIC / łączności)
-    for (const id of PRZYCISKI_BEZ_AKCJI) {
-      const el = this.els[id];
-      if (!el) continue;
-      el.classList.add('bez-akcji');
-      if ('disabled' in el) el.disabled = true;
-      el.title = 'Jeszcze nie w nowej grze';
-    }
-    const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>4</kbd>Hexlance<b class="czas-hexlance"></b></span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>8</kbd>Gungnir<b class="czas-gungnira"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>L</kbd>Stabilizacja</span><span><kbd>Home</kbd>Do płaszczyzny</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
-    this.hexlance = hints?.querySelector('.czas-hexlance');
-    this.gungnir = hints?.querySelector('.czas-gungnira');
-    this.supernova = hints?.querySelector('.czas-supernovy');
-    // linia nad kopułą: kurs, kamera, części, napęd
-    const linia = document.createElement('div');
-    linia.className = 'gra-linia';
-    this.els.cluster?.appendChild(linia);
-    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele'), pd: span(linia, 'pd'), stab: span(linia, 'stab') };
-    // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
-    this.logs.length = 0;
-    this.renderFeed();
-    this.log('Kokpit — dane okrętu z fizyki szkieletu. X skan · T cel · Tab następny.', 'ok');
-    const skanHint = sh.querySelector('#scanPanel .panel-hint');
-    if (skanHint) skanHint.innerHTML = '<kbd>T</kbd> namierz · <kbd>Tab</kbd> następny';
+    const d = document, st = d.createElement('style'); st.textContent = CSS; d.head.appendChild(st);
+    this.host = d.getElementById('cockpit-ui-host');
+    if (!this.host) { this.host = d.createElement('div'); this.host.id = 'cockpit-ui-host'; d.body.appendChild(this.host); }
+    this.kanwa = d.createElement('canvas'); this.kanwa.className = 'pas'; this.host.appendChild(this.kanwa);
+    this.host.addEventListener('mousedown', (e) => e.preventDefault());          // klawiatura zostaje grze: przyciski nie biorą fokusu
+    this.host.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.host.addEventListener('pointerover', (e) => { this.pas.najechany = e.target.dataset?.klucz || ''; });
+    this.host.addEventListener('pointerout', () => { this.pas.najechany = ''; });
+    this.host.addEventListener('click', (e) => this._klik(e.target.dataset?.klucz));
+    this.rozmiar(innerWidth, innerHeight, devicePixelRatio || 1);
     return this;
   }
 
-  /** Dane z `daneKokpitu` (wołane rzadziej niż klatka). */
-  aktualizujGre(d, czasSupernovy = 0, superbron = null) {
-    this.update(d.ship, d.sys, d.env);
-    if (this.hexlance && this.gungnir) {
-      const mars = superbron?.rodzaj === 'deimos';
-      this.hexlance.parentElement.hidden = !superbron;
-      this.gungnir.parentElement.hidden = !superbron || mars;
-      if (this._mars !== mars) {
-        this._mars = mars;
-        this.hexlance.previousSibling.nodeValue = mars ? 'Deimos' : 'Hexlance';
-        this.hexlance.style.color = mars ? '#ff8570' : '';
-      }
-      const h = Math.ceil(superbron?.deimos || superbron?.hexlance || 0), g = Math.ceil(superbron?.gungnir || 0);
-      if (this._czasHexlance !== h) {
-        this._czasHexlance = h; pisz(this.hexlance, h ? ` · ${h} s` : '');
-      }
-      if (this._czasGungnira !== g) {
-        this._czasGungnira = g; pisz(this.gungnir, g ? ` · ${g} s` : '');
-      }
-    }
-    const sekundy = Math.ceil(czasSupernovy);
-    if (sekundy !== this._sekundySupernovy) {
-      this._sekundySupernovy = sekundy;
-      pisz(this.supernova, sekundy > 0 ? ` · ${sekundy} s` : '');
-    }
-    const l = this.liniaGry, o = d.linia;
-    if (!l) return;
-    pisz(l.kurs, o.kurs);
-    pisz(l.kamera, o.kamera); l.kamera.classList.toggle('wolna', o.kamera === 'KAMERA WOLNA');
-    pisz(l.czesci, o.czesci); l.czesci.hidden = !o.czesci;
-    pisz(l.naped, o.naped); l.naped.hidden = !o.naped;
-    pisz(l.cele, o.cele || ''); l.cele.hidden = !o.cele;
-    // obrona punktowa: „PD 19/19” (żywe / wszystkie lufy CIWS), wyłączona albo w skoku — na czerwono
-    pisz(l.pd, o.pd || ''); l.pd.hidden = !o.pd; l.pd.classList.toggle('pd-wyl', !!o.pdWyl);
-    // stabilizacja obrotu (L) i powrót do płaszczyzny gry (Home); wyłączona — na żółto
-    pisz(l.stab, o.stab || ''); l.stab.hidden = !o.stab; l.stab.classList.toggle('stab-wyl', !!o.stabWyl);
-    if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
-    if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
-    // broń w ręku świeci; znaczek slotu: AUTO / RĘKA (działa i bateria), SALWA (rakiety — klawisz 3)
-    for (const s of this.slots) {
-      const t = s.definition.type, w = t ? d.env.weaponHud[t] : null;
-      if (!w) continue;
-      s.button.classList.toggle('w-reku', !!w.wReku);
-      const zn = s._znak || (s._znak = s.button.querySelector('.slot-auto'));
-      if (!zn) continue;
-      const txt = !d.walkaJest ? '' : w.auto ? 'AUTO' : w.wReku ? 'RĘKA' : t === 'missile' ? 'SALWA' : '';
-      if (s._znakTxt !== txt) { s._znakTxt = txt; zn.textContent = txt; zn.style.display = txt ? 'block' : 'none'; }
-    }
+  /** Radar w wieżyczce (`RadarKokpitu`). */
+  podlaczRadar(widok) {
+    this.radar = widok; this.viewRange = widok.range;
+    this.plotnoRadaru = utworzPlotnoRadaru(this.host, widok, { wybierz: (slad) => this.haki.wybierz?.(slad), zasieg: (k) => this.cycleRadarRange(k) });
+    this._W = 0; this.rozmiar(innerWidth, innerHeight, devicePixelRatio || 1);
+    return this.plotnoRadaru;
   }
 
-  selectContact(contact) {
-    this.selectedContact = contact;
-    this.haki.wybierz?.(contact?.entity || null);
-    this.renderContacts(true);
+  rozmiar(W, H, dpr) {
+    if (W === this._W && H === this._H && dpr === this._dpr) return;
+    this._W = W; this._H = H; this._dpr = dpr; ustawEkran(this.ekran, W, H, dpr);
+    this.plotnoRadaru?.rozmiar(W, H, this.ekran.s, this.ekran.dpr); this._uklad = '';
   }
 
-  lockCurrentTarget() {
-    const e = this.target || this.selectedContact?.entity || null;
-    if (!this.haki.przelaczNamiar?.(e)) this.pushAlert(e ? 'Cel poza zasięgiem namiaru' : 'Brak wybranego celu', { tone: 'warn', duration: 1.4 });
+  getRadarRange() { return this.radar ? this.radar.range : this.viewRange; }
+  setRadarRange(r) { this.viewRange = this.radar ? this.radar.setRange(r) : r; return this.viewRange; }
+  cycleRadarRange(kier) { if (this.radar) { this.viewRange = this.radar.cycleRange(kier); this.radar.odswiez(); } return this.viewRange; }
+
+  /** Komunikat nad taśmą broni: { tone: 'warn' | 'ok' | 'info', duration [s] }. */
+  pushAlert(txt, { tone = 'info', duration = 4 } = {}) { dodajKomunikat(this.stan, txt, TONY[tone] ?? '', Math.max(3, duration + 1.5)); }
+
+  _klik(klucz) {
+    if (!klucz) return;
+    const [rodzaj, id] = klucz.split(':');
+    if (rodzaj === 'radar') { this.haki.orientacja?.(); return; }
+    const akcja = rodzaj === 'bron' ? AKCJA_BRONI[id - 1] : SYSTEMY_PASA.find((s) => s.id === id)?.akcja;
+    if (BOMBY.has(akcja)) { this.pushAlert(`Bomba leci w punkt pod kursorem: wskaż miejsce i naciśnij ${id}`); return; }
+    if (akcja) klawisz(akcja);
   }
 
-  /** Lista kontaktów (skan, overview): strona z encji interfejsu (neutralny frachtowiec nie jest „WRG”). */
-  getOverviewContacts() {
-    const lista = super.getOverviewContacts();
-    for (const c of lista) {
-      const e = c.entity;
-      if (!e || c.type === 'station' || c.type === 'asteroid') continue;
-      c.type = e.strona === 'wrog' && !e.isWreck ? 'hostile' : (e.strona === 'gracz' || e.strona === 'sojusznik') ? 'friendly' : 'neutral';
-    }
-    return lista;
+  /** Klawisze myszy na pasie: po zmianie okrętu (inne miejsca taśmy) i rozmiaru okna. */
+  _uloz(g) {
+    const E = this.ekran, s = E.s, L = this.host.querySelectorAll('button'); this._uklad = this.stan.uklad;
+    this.pas.uloz(g, this.stan.bronie, SYSTEMY_PASA, E.W / 2 / s);
+    const pola = [...this.pas.pola(), { klucz: 'radar:orientacja', x: -4, y: -206, w: 160, h: 18, k: 0 }];
+    for (let i = pola.length; i < L.length; i++) L[i].remove();
+    pola.forEach((q, i) => {
+      const b = L[i] || document.createElement('button'); if (!L[i]) { b.type = 'button'; b.tabIndex = -1; this.host.appendChild(b); }
+      const d = q.k * q.h, l = Math.min(0, d), sz = q.w + Math.abs(d), p = (a) => `${((a - l) / sz * 100).toFixed(2)}%`;
+      b.dataset.klucz = q.klucz; b.title = this._podpowiedz(q.klucz); b.setAttribute('aria-label', b.title);
+      Object.assign(b.style, { left: `${E.W / 2 + (q.x + l) * s}px`, top: `${E.H + q.y * s}px`, width: `${sz * s}px`, height: `${q.h * s}px`, clipPath: `polygon(${p(d)} 0,${p(d + q.w)} 0,${p(q.w)} 100%,${p(0)} 100%)` });
+    });
+  }
+  _podpowiedz(klucz) {
+    const [rodzaj, id] = klucz.split(':');
+    if (rodzaj === 'radar') return 'Radar: jak kamera, dziobem w górę albo północą w górę. Kliknij, żeby zmienić';
+    const a = rodzaj === 'bron' ? AKCJA_BRONI[id - 1] : SYSTEMY_PASA.find((s) => s.id === id)?.akcja, b = rodzaj === 'bron' ? this.stan.bronie[id - 1] : null;
+    if (b) return `${b.nazwa}${b.krotko && b.krotko !== b.nazwa ? ` (${b.krotko})` : ''}: klawisz ${id}`;
+    return `${AKCJA_GRY[a]?.nazwa || ''}: klawisz ${SYSTEMY_PASA.find((s) => s.id === id)?.k || ''}`;
   }
 
-  /** Wiersz kontaktu: neutralny ma kod NEU (stara gra znała tylko wroga, sojusznika, stację i asteroidę). */
-  buildContactRow(contact, index) {
-    const row = super.buildContactRow(contact, index);
-    if (contact.type === 'neutral' && row.firstChild) { row.firstChild.textContent = 'NEU'; row.firstChild.className = 'tone-neutral'; }
-    return row;
+  /** Odczyty kadłuba i tarczy w klatce. */
+  krokOdczytow(dt) {
+    krok(this.vitals.hull, this.stan.kadlub, dt); krok(this.vitals.shield, this.stan.tarcza, dt);
+  }
+  /** Pas schowany (mapa, dok): czas płynie dalej, więc po powrocie nie błyska trafienie sprzed minuty. */
+  czekaj(dt) { this.stan.czas += dt; this.pas.t += dt; }
+  /** Rysunek pasa (rytm kokpitu, ~30 Hz). dt [s] — czas od poprzedniego rysunku. */
+  rysuj(dt) {
+    const t0 = performance.now(), E = this.ekran, s = E.s, sz = Math.min(E.W, SZER * s), wys = WYS * s, g = plotno(this.kanwa, sz, wys, E.dpr), st = this.stan;
+    st.czas += dt; wygasKomunikaty(st);
+    let nazwy = false; for (let i = 0; i < 8; i++) { const n = st.bronie[i]?.krotko ?? ''; if (n !== this._nazwy[i]) { this._nazwy[i] = n; nazwy = true; } }     // podpowiedzi po wymianie broni w doku
+    if (nazwy || this._uklad !== st.uklad) this._uloz(g);
+    const lewo = `${(E.W - sz) / 2}px`, gora = `${E.H - wys}px`; if (this.kanwa.style.left !== lewo) this.kanwa.style.left = lewo; if (this.kanwa.style.top !== gora) this.kanwa.style.top = gora;
+    g.translate(sz / 2, wys); g.scale(s, s); g._skala = E.dpr * s;
+    this.pas.rysuj(g, st, dt);
+    this.rysMs += (performance.now() - t0 - this.rysMs) * 0.1;
   }
 
-  describeTarget(target) {
-    return this.haki.opis ? this.haki.opis(target) : super.describeTarget(target);
+  /** Strefy interfejsu [px CSS]: taśma z komunikatami, wieżyczka, prawa część pasa. */
+  strefy(lewa, wieza, prawa) {
+    const E = this.ekran, s = E.s, x = E.W / 2, y = E.H, w = Math.min(E.W / 2, 960 * s);
+    lewa.x0 = Math.max(0, x + Math.min(-960, this.pas.lewa - 6) * s); lewa.x1 = x - 256 * s; lewa.y0 = y - (this.stan.komunikaty.length ? 206 : this.stan.energia >= 0 ? 154 : 128) * s; lewa.y1 = y;
+    wieza.x0 = x - 250 * s; wieza.x1 = x + 250 * s; wieza.y0 = y - (PAS_WYS + (this.stan.podroz ? 28 : 0)) * s; wieza.y1 = y;
+    prawa.x0 = x + 256 * s; prawa.x1 = x + w; prawa.y0 = y - 200 * s; prawa.y1 = y;
   }
-
-  updateTargetLive(info) {
-    super.updateTargetLive(info);
-    const refs = this.targetRefs;
-    if (!refs) return;
-    const meta = `${formatLocalDistance(info.distance)} · Δz ${znak(info.dz || 0)} j.`;
-    if (refs.meta.textContent !== meta) refs.meta.textContent = meta;
-  }
-
-  buildTargetCard(target, info) {
-    super.buildTargetCard(target, info);
-
-    const hint = this.els.targetBody?.querySelector('.panel-hint');
-    if (hint) hint.innerHTML = '<kbd>T</kbd> zwolnij · <kbd>Tab</kbd> następny';
-  }
+  /** Wysokość pasa nad dolną krawędzią [px CSS]. */
+  get wysokosc() { return Math.round((PAS_WYS + 12 + (this.stan.podroz ? 28 : 0)) * this.ekran.s); }
 }
 
-function span(root, cls = '') { const s = document.createElement('span'); if (cls) s.className = cls; root.appendChild(s); return s; }
-function pisz(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+/** Odczyt idzie do prawdziwej wartości płynnie; po ubytku zostaje „duch”, który dogania go wolniej. */
+function krok(v, cel, dt) {
+  if (cel < v.target - 0.0015) v.hit = 0.35;
+  v.target = cel; v.shown += (cel - v.shown) * (1 - Math.exp(-dt * 10)); if (Math.abs(cel - v.shown) < 0.0005) v.shown = cel;
+  v.ghost = v.ghost > v.shown ? Math.max(v.shown, v.ghost - dt * 0.28) : v.shown; v.hit = Math.max(0, v.hit - dt);
+}

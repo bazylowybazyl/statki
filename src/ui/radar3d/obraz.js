@@ -1,11 +1,11 @@
 // ============================================================
 // RADAR 3D KOKPITU — OBRAZ: „DYSK Z NÓŻKAMI” (Canvas 2D; wejście i zasady: `wejscie.js`).
 //
-// Pochylony dysk = płaszczyzna na wysokości własnego okrętu, środek = własny okręt, skraj = zasięg. Kontakt stoi w swoim
+// Leży w szybie wieżyczki na środku pasa walki. Pochylony dysk = płaszczyzna na wysokości własnego okrętu, środek = własny okręt, skraj = zasięg. Kontakt stoi w swoim
 // miejscu 3D: symbol strony i klasy (stemple z `radarSymbols.js`), stopa na dysku i pionowa nóżka między nimi — nad
 // płaszczyzną pełna, pod nią przerywana i ciemniejsza. Skala wysokości jest ściśnięta (`scisnijWysokosc`).
 //   rzut.js — rzut i jego odwrotność, skala wysokości (czysty)      dysk.js — szkło, okręgi, podziałka, kurs, własny okręt
-//   podklad.js — Słońce, planety, ring, pas, fala skanu             uklad.js — miejsce symboli i napisów w kopule (czysty)
+//   podklad.js — Słońce, planety, ring, pas, fala skanu             uklad.js — miejsce symboli i napisów w szybie (czysty)
 //
 // KOLEJNOŚĆ: szkło → podkład → kontakty pod płaszczyzną → okręgi (idą NAD nimi) → fala, podziałka, kurs → neutralni nad
 // płaszczyzną → własny okręt → wrogowie i swoi nad płaszczyzną → wyróżnione (cel misji, namiar) → zniszczone → kursor →
@@ -20,13 +20,13 @@
 // Bez alokacji w klatce: rekordy z puli, stan śladu (narysowane miejsce i wysokość) w WeakMap, kreski jako prostokąty na całych
 // pikselach (jedna ścieżka na barwę), stałe warstwy w pamięci podręcznej płócien.
 // ============================================================
-import { RADAR_RGB, formatRadarDistance } from '../radar/radarConfig.js';
-import { radarAffRgb, radarColor, radarSymbolSize, stampRadarSymbol, stampRadarText, strokeRadarBrackets } from '../radar/radarSymbols.js';
-import { blyskSkanu, ustalony, zRadaru } from './wejscie.js';
+import { formatRadarDistance } from '../radar/radarConfig.js';
+import { radarColor, radarSymbolSize, stampRadarSymbol, stampRadarText } from '../radar/radarSymbols.js';
+import { BARWY_RADARU, blyskSkanu, ustalony, zRadaru } from './wejscie.js';
 import { opisSladu, utworzOpis } from './napisy.js';
 import { katNaEkranie, rzutuj, scisnijWysokosc, ustawRzut } from './rzut.js';
 import { rysujFale, rysujPodklad } from './podklad.js';
-import { utworzDysk } from './dysk.js';
+import { pismo, utworzDysk } from './dysk.js';
 import { granice, szerNapisu, utworzUklad } from './uklad.js';
 
 const TAU = Math.PI * 2;
@@ -74,6 +74,17 @@ export function utworzObraz() {
   const stemple = { nazwa: null, liczby: null, misja: [], skrajOpis: [], skrajKm: [], cel: null };
   let tlum = 0, font = '', u = 1, linia = 1, W = 0, H = 0, kadr = null, podpisany = null;   // podpisany — cel misji z podpisem kursora
   let doNamierzenia = null;   // `we.doNamierzenia` ostatniego rysunku
+  let Q = BARWY_RADARU;        // barwy tej klatki (`we.barwy`)
+
+  /** Barwa strony albo rodzaju kontaktu. */
+  function barwaStrony(aff, kind) {
+    if (kind === 'missile') return aff === 'hostile' ? Q.rakietaWroga : Q.rakietaSwoja;
+    if (kind === 'wreck') return Q.wrak;
+    if (kind === 'loot') return Q.lup;
+    if (kind === 'pod') return Q.kapsula;
+    if (kind === 'body') return Q.cialo;
+    return aff === 'hostile' ? Q.wrog : aff === 'friendly' ? Q.swoj : aff === 'neutral' ? Q.neutralny : aff === 'derelict' ? Q.wrak : Q.cel;
+  }
 
   /** Ile zasłoniłby napis w prostokącie [px]: ważny kontakt 4, wróg i swój 1,5, tłum 0,15, własny okręt 3, opis okręgu 0,6. */
   function zaslania(x0, y0, x1, y1) {
@@ -125,7 +136,7 @@ export function utworzObraz() {
       if (P.neutralny) neutralni++;
       P.grupa = misja || t.locked ? WAZNY
         : P.neutralny || t.aff === 'derelict' || t.kind === 'wreck' || t.kind === 'loot' || t.kind === 'pod' ? TLO : ZWYKLY;
-      P.rgb = misja ? RADAR_RGB.objective : t.locked ? RADAR_RGB.locked : radarAffRgb(t.aff, t.kind);
+      P.rgb = misja ? Q.misja : t.locked ? Q.cel : barwaStrony(t.aff, t.kind);
       rzutuj(r, p.X, p.Y, 0, q);
       P.xs = q.x; P.ys = q.y; P.s = q.s;
       rzutuj(r, p.X, p.Y, st[SW], q);
@@ -154,10 +165,10 @@ export function utworzObraz() {
     const o = skraj[nSkraj] || (skraj[nSkraj] = { slad: null, etykieta: '', wx: 0, wy: 0, wz: 0, X: 0, Y: 0, rgb: '', x: 0, y: 0 });
     nSkraj++;
     o.slad = slad; o.etykieta = etykieta; o.wx = x; o.wy = y; o.wz = z; o.X = X; o.Y = Y;
-    o.rgb = misja ? RADAR_RGB.objective : RADAR_RGB.locked;
+    o.rgb = misja ? Q.misja : Q.cel;
   }
 
-  /** Wielkości symboli, przycięcie do kopuły i kolejność od tyłu. */
+  /** Wielkości symboli, przycięcie do szyby i kolejność od tyłu. */
   function uloz(we) {
     const K = we.kadr;
     for (let i = 0; i < n; i++) {
@@ -165,7 +176,7 @@ export function utworzObraz() {
       P.kropka = P.neutralny && P.grupa === TLO && tlum > 0.5;
       P.r = P.kropka ? Math.max(1, Math.round(2.3 * u * P.s) / 2) : pelnyRozmiar(P, P.grupa === TLO ? 1 - 0.4 * tlum : 1);
       if (P.misja) P.r = Math.max(P.r, 4.6 * u);
-      // przy ścianie kopuły i pod napisami kokpitu symbol zostaje w kadrze, a nóżka się skraca
+      // przy skosie szyby symbol zostaje w kadrze, a nóżka się skraca
       granice(K, P.x, P.r + (P.grupa === WAZNY ? 3 * u : 0), lim);
       P.y = Math.max(lim.gora, Math.min(lim.dol, P.y));
       P.pod = P.w < -NA_DYSKU;
@@ -243,7 +254,7 @@ export function utworzObraz() {
       if (k === nBarw) barwy[nBarw++] = P.rgb;
     }
     for (let b = 0; b < nBarw; b++) {
-      const rgb = barwy[b], cichy = rgb === RADAR_RGB.neutral || rgb === RADAR_RGB.derelict;
+      const rgb = barwy[b], cichy = rgb === Q.neutralny || rgb === Q.wrak;
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
         const P = pula[i];
@@ -288,7 +299,7 @@ export function utworzObraz() {
         sa = true;
       }
       if (!sa) continue;
-      ctx.fillStyle = radarColor(RADAR_RGB.neutral, (v ? 1 : 0.58) * (pod ? POD.symbol : 1));
+      ctx.fillStyle = radarColor(Q.neutralny, (v ? 1 : 0.58) * (pod ? POD.symbol : 1));
       ctx.fill();
     }
     for (let i = 0; i < n; i++) {
@@ -298,7 +309,7 @@ export function utworzObraz() {
       if (!(b > 0)) continue;
       ctx.beginPath();
       kwadracik(ctx, P, 1);
-      ctx.fillStyle = radarColor(RADAR_RGB.ping, b);
+      ctx.fillStyle = radarColor(Q.skan, b);
       ctx.fill();
     }
   }
@@ -310,7 +321,14 @@ export function utworzObraz() {
 
   function rysujSymbol(ctx, we, P, alfa) {
     const t = P.slad, o = symbol;
-    o.kind = t.kind; o.aff = t.aff; o.cls = t.classified ? t.cls : ''; o.capital = t.capital; o.rgb = null;
+    const nowy = we.znak !== null && t.kind === 'ship' && ustalony(t);
+    if (nowy) {
+      // znak strony z gry: rozpoznany pełny, nierozpoznany pusty w środku
+      ctx.globalAlpha = Math.min(1, P.alfa * alfa);
+      we.znak(ctx, t.aff === 'hostile' ? 'wrog' : t.aff === 'friendly' ? 'swoj' : t.aff === 'derelict' ? 'wrak' : 'neutralny', P.x, P.y, P.r, 0.62 * u, t.classified ? 1 : 0);
+      ctx.globalAlpha = 1;
+    }
+    o.kind = t.kind; o.aff = t.aff; o.cls = t.classified ? t.cls : ''; o.capital = t.capital; o.rgb = barwaStrony(t.aff, t.kind);
     o.shape = t.kind === 'ship' && !ustalony(t) ? 'acq' : null;
     o.s = P.r;
     o.lw = Math.max(1, (P.grupa === TLO ? 0.85 : 1.1) * u);
@@ -323,11 +341,12 @@ export function utworzObraz() {
       o.rotation = katNaEkranie(r, P.X, P.Y, Math.cos(k), -Math.sin(k));
     }
     o.alpha = Math.min(1, P.alfa * alfa);
-    stampRadarSymbol(ctx, P.x, P.y, o);
+    if (!nowy) stampRadarSymbol(ctx, P.x, P.y, o);
     const b = blyskSkanu(t, we.czas);
     if (!(b > 0)) return;
     blysk(ctx, P, b);
-    o.rgb = RADAR_RGB.ping; o.alpha = b * 0.8; o.halo = 0;
+    if (nowy) return;
+    o.rgb = Q.skan; o.alpha = b * 0.8; o.halo = 0;
     stampRadarSymbol(ctx, P.x, P.y, o);
   }
 
@@ -336,7 +355,7 @@ export function utworzObraz() {
     ctx.beginPath();
     ctx.arc(P.x, P.y, P.r + (1.2 + 2.6 * b) * u, 0, TAU);
     ctx.lineWidth = linia;
-    ctx.strokeStyle = radarColor(RADAR_RGB.ping, b * 0.85);
+    ctx.strokeStyle = radarColor(Q.skan, b * 0.85);
     ctx.stroke();
   }
 
@@ -366,7 +385,7 @@ export function utworzObraz() {
     if (Math.abs(P.w) >= NA_DYSKU) {
       ctx.beginPath();
       nozka(ctx, P, linia + 2);
-      ctx.fillStyle = radarColor(RADAR_RGB.outline, 0.6);
+      ctx.fillStyle = radarColor(Q.obwodka, 0.6);
       ctx.fill();
       ctx.beginPath();
       nozka(ctx, P, linia);
@@ -390,14 +409,14 @@ export function utworzObraz() {
     ctx.beginPath();
     ctx.arc(x, y, prom + (2 + 7 * faza) * u, 0, TAU);
     ctx.lineWidth = 1.2 * u;
-    ctx.strokeStyle = radarColor(RADAR_RGB.objective, 0.85 * (1 - faza));
+    ctx.strokeStyle = radarColor(Q.misja, 0.85 * (1 - faza));
     ctx.stroke();
-    o.kind = 'ship'; o.aff = 'unknown'; o.cls = ''; o.capital = false; o.rgb = RADAR_RGB.objective; o.shape = 'diamond';
+    o.kind = 'ship'; o.aff = 'unknown'; o.cls = ''; o.capital = false; o.rgb = Q.misja; o.shape = 'diamond';
     o.s = prom; o.lw = Math.max(1, 1.3 * u); o.fill = 0.55; o.halo = 1; o.alpha = 1; o.rotation = 0; o.dashed = false;
     stampRadarSymbol(ctx, x, y, o);
     ctx.beginPath();
     ctx.arc(Math.round(x), Math.round(y), Math.max(1.2, prom * 0.34), 0, TAU);
-    ctx.fillStyle = radarColor(RADAR_RGB.label, 1);
+    ctx.fillStyle = radarColor(Q.napis, 1);
     ctx.fill();
   }
 
@@ -412,10 +431,10 @@ export function utworzObraz() {
         ctx.moveTo(q2.x, q2.y);
         ctx.lineTo(P.xs, P.ys);
         ctx.lineWidth = linia + 1.5;
-        ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.55);
+        ctx.strokeStyle = radarColor(Q.obwodka, 0.55);
         ctx.stroke();
         ctx.lineWidth = linia;
-        ctx.strokeStyle = radarColor(RADAR_RGB.locked, 0.85);
+        ctx.strokeStyle = radarColor(Q.cel, 0.85);
         ctx.stroke();
       }
       nozkaWyrozniona(ctx, P, P.rgb);
@@ -428,14 +447,21 @@ export function utworzObraz() {
     }
   }
 
+  /** Złote łuki po bokach — jak przy namierzonym okręcie w świecie. */
   function klamry(ctx, P) {
-    const x = Math.round(P.x), y = Math.round(P.y), b = P.r + (P.misja ? 4.6 : 3.4) * u, ramie = Math.max(2, 2.8 * u), lw = Math.max(1, 1.25 * u);
-    ctx.lineWidth = lw + 2;
-    ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.75);
-    strokeRadarBrackets(ctx, x, y, b, ramie, 0);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = radarColor(RADAR_RGB.locked, 1);
-    strokeRadarBrackets(ctx, x, y, b, ramie, 0);
+    const b = P.r + (P.misja ? 4.6 : 3.6) * u;
+    ctx.beginPath();
+    ctx.arc(P.x, P.y, b, -0.72, 0.72);
+    ctx.moveTo(P.x + Math.cos(Math.PI - 0.72) * b, P.y + Math.sin(Math.PI - 0.72) * b);
+    ctx.arc(P.x, P.y, b, Math.PI - 0.72, Math.PI + 0.72);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.9 * u;
+    ctx.strokeStyle = radarColor(Q.obwodka, 0.85);
+    ctx.stroke();
+    ctx.lineWidth = 1.35 * u;
+    ctx.strokeStyle = radarColor(Q.cel, 1);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   }
 
   /** Kontakt pod kursorem: jasny pierścień, pełna nóżka i podpis — nazwa (celu misji: jego etykieta), pod nią odległość i Δz. */
@@ -447,7 +473,7 @@ export function utworzObraz() {
     let P = null;
     if (slad) for (let i = 0; i < n; i++) if (pula[i].slad === slad) { P = pula[i]; break; }
     if (!P) return;
-    const rgb = P.grupa === WAZNY ? P.rgb : radarAffRgb(slad.aff, slad.kind);
+    const rgb = P.grupa === WAZNY ? P.rgb : barwaStrony(slad.aff, slad.kind);
     if (P.grupa !== WAZNY) {
       if (P.kropka) P.r = pelnyRozmiar(P, 1);
       nozkaWyrozniona(ctx, P, rgb);
@@ -457,10 +483,10 @@ export function utworzObraz() {
     ctx.beginPath();
     ctx.arc(P.x, P.y, P.r + 3.2 * u, 0, TAU);
     ctx.lineWidth = lw + 2;
-    ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.65);
+    ctx.strokeStyle = radarColor(Q.obwodka, 0.65);
     ctx.stroke();
     ctx.lineWidth = lw;
-    ctx.strokeStyle = radarColor(RADAR_RGB.label, 1);
+    ctx.strokeStyle = radarColor(Q.napis, 1);
     ctx.stroke();
     const o = opisSladu(opisKursora, slad, we.okret), nazwa = P.misja ? P.misja.etykieta : o.nazwa;
     const wys = K.czcionka * 2.15, szer = Math.max(szerNapisu(K, nazwa), szerNapisu(K, o.liczby));
@@ -468,7 +494,7 @@ export function utworzObraz() {
     podpisany = P.misja;
     const st = uklad.strona, x = uklad.x + (st < 0 ? szer : st > 0 ? 0 : szer / 2), al = st < 0 ? 'right' : st > 0 ? 'left' : 'center';
     stemple.nazwa = stampRadarText(ctx, stemple.nazwa, nazwa, font, x, uklad.y + wys * 0.27, rgb, 1, al, 'middle', 2.6 * u);
-    stemple.liczby = stampRadarText(ctx, stemple.liczby, o.liczby, font, x, uklad.y + wys * 0.77, RADAR_RGB.label, 1, al, 'middle', 2.6 * u);
+    stemple.liczby = stampRadarText(ctx, stemple.liczby, o.liczby, font, x, uklad.y + wys * 0.77, Q.napis, 1, al, 'middle', 2.6 * u);
   }
 
   // ---------------------------------------------------------------- zniszczone, znaki na skraju, napisy
@@ -480,7 +506,7 @@ export function utworzObraz() {
       zRadaru((z.x - we.okret.x) * K, (z.y - we.okret.y) * K, 0, c, s, p);
       if (p.X * p.X + p.Y * p.Y > 1) continue;
       rzutuj(r, p.X, p.Y, z.no > 0 ? wysNumeru[z.no & 511] : 0, q);
-      const a = 1 - wiek / T, o = symbol, rgb = radarAffRgb(z.aff, z.kind);
+      const a = 1 - wiek / T, o = symbol, rgb = barwaStrony(z.aff, z.kind);
       o.kind = 'wreck'; o.aff = z.aff; o.cls = ''; o.capital = false; o.rgb = rgb; o.shape = 'cross'; o.fill = 0; o.halo = 0.5; o.dashed = false; o.rotation = 0;
       o.s = (z.capital ? 4.4 : 3) * u; o.lw = 1.4 * u; o.alpha = a;
       stampRadarSymbol(ctx, q.x, q.y, o);
@@ -499,7 +525,7 @@ export function utworzObraz() {
       const P = pula[i];
       if (!P.misja || P.misja === podpisany) continue;
       if (uklad.znajdz(P.x, P.y, P.r + 2.5 * u, szerNapisu(K, P.misja.etykieta), wys, zaslania, P.y <= P.ys ? -1 : 1)) {
-        stemple.misja[j] = stampRadarText(ctx, stemple.misja[j] || null, P.misja.etykieta, font, uklad.x + 1, uklad.y + wys / 2, RADAR_RGB.objective, 1, 'left', 'middle', 2.6 * u);
+        stemple.misja[j] = stampRadarText(ctx, stemple.misja[j] || null, P.misja.etykieta, font, uklad.x + 1, uklad.y + wys / 2, Q.misja, 1, 'left', 'middle', 2.6 * u);
       }
       j++;
     }
@@ -530,7 +556,7 @@ export function utworzObraz() {
       if (!uklad.znajdz(o.x, o.y, 4 * u, szer, wys, zaslania)) continue;
       const st = uklad.strona, x = uklad.x + (st < 0 ? szer : st > 0 ? 0 : szer / 2), al = st < 0 ? 'right' : st > 0 ? 'left' : 'center';
       if (ma) stemple.skrajOpis[i] = stampRadarText(ctx, stemple.skrajOpis[i] || null, o.etykieta, font, x, uklad.y + wys * 0.27, o.rgb, 1, al, 'middle', 2.6 * u);
-      stemple.skrajKm[i] = stampRadarText(ctx, stemple.skrajKm[i] || null, km, font, x, uklad.y + wys * (ma ? 0.77 : 0.5), RADAR_RGB.label, 1, al, 'middle', 2.6 * u);
+      stemple.skrajKm[i] = stampRadarText(ctx, stemple.skrajKm[i] || null, km, font, x, uklad.y + wys * (ma ? 0.77 : 0.5), Q.napis, 1, al, 'middle', 2.6 * u);
     }
     const N = we.podroz;
     if (!N) return;
@@ -541,12 +567,12 @@ export function utworzObraz() {
     ctx.moveTo(q.x, q.y - a); ctx.lineTo(q.x + a, q.y); ctx.lineTo(q.x, q.y + a); ctx.lineTo(q.x - a, q.y);
     ctx.closePath();
     ctx.lineWidth = linia + 2;
-    ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.8);
+    ctx.strokeStyle = radarColor(Q.obwodka, 0.8);
     ctx.stroke();
-    ctx.fillStyle = radarColor(RADAR_RGB.nav, 1);
+    ctx.fillStyle = radarColor(Q.podroz, 1);
     ctx.fill();
     if (N.label && uklad.znajdz(q.x, q.y, a, szerNapisu(K, N.label), K.czcionka * 1.1, zaslania)) {
-      stemple.cel = stampRadarText(ctx, stemple.cel, N.label, font, uklad.x + 1, uklad.y + K.czcionka * 0.55, RADAR_RGB.nav, 1, 'left', 'middle', 2.6 * u);
+      stemple.cel = stampRadarText(ctx, stemple.cel, N.label, font, uklad.x + 1, uklad.y + K.czcionka * 0.55, Q.podroz, 1, 'left', 'middle', 2.6 * u);
     }
   }
 
@@ -567,7 +593,7 @@ export function utworzObraz() {
     ctx.closePath();
     ctx.lineJoin = 'round';
     ctx.lineWidth = 2.4 * u;
-    ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.85);
+    ctx.strokeStyle = radarColor(Q.obwodka, 0.85);
     ctx.stroke();
     ctx.fillStyle = radarColor(o.rgb, 1);
     ctx.fill();
@@ -581,10 +607,11 @@ export function utworzObraz() {
       if (W !== K.W || H !== K.H) {
         W = K.W; H = K.H; u = K.u;
         linia = Math.max(1, Math.round(0.75 * u));
-        font = `600 ${K.czcionka}px Consolas, "Courier New", monospace`;
+        font = pismo(K.czcionka);
         ustawRzut(K, r);
       }
       doNamierzenia = we.doNamierzenia;
+      Q = we.barwy;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       dysk.przygotuj(r, we, linia);
@@ -601,8 +628,9 @@ export function utworzObraz() {
       symbole(ctx, we, true, true);
       symbole(ctx, we, true, false);
       dysk.siatka(ctx, r, we, linia, c, s);
+      dysk.zasiegBroni(ctx, r, we, linia);
       rysujFale(ctx, r, we, c, s, u);
-      dysk.podzialka(ctx, r, K, c, s, linia, font);
+      dysk.podzialka(ctx, r, K, c, s, linia, font, Q);
       dysk.kurs(ctx, r, we, linia);
       nozki(ctx, false);
       kropki(ctx, we, false);

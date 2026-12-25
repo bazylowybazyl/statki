@@ -6,7 +6,9 @@
 // w ciało, poziomowanie kadłuba (ω.x / ω.y), granica wysokości ± `granicaZ` od płaszczyzny startu; styk liczy fizyka.
 //
 // ZAMIAR (pisze mózg, 10 Hz — `mozg.js`): punkt (px, py), prędkość punktu (mvx, mvy — punkt jedzie z celem), promień
-// przybycia, kurs bojowy `face` (NaN — dziób w kierunku lotu), wysokość `zc`, dopalacz, przesunięcie separacji (sx, sy —
+// przybycia, kurs bojowy `face` (NaN — dziób w kierunku lotu), `wychyl` — ile dziób może od niego odejść w szybkim locie [rad]
+// (kolumna w ringu zmienia pas dyszami bocznymi, nie skrętem), `limit` — najwyższa prędkość zadana [j/s] (zakręt), wysokość `zc`,
+// dopalacz, przesunięcie separacji (sx, sy —
 // unik taranu i kul planet, [j/s]). Pilot co krok: prędkość zadana = prędkość punktu + dolot (hamowanie z tabeli) +
 // separacja; błąd prędkości w osiach kadłuba → W / S / Q / E; kurs: szybki lot — dziobem w kierunku lotu, wolno — kurs
 // bojowy (cofanie zostaje dziobem do wroga, jak `backFace` w `capitalAI.js`); obrót z hamowaniem przed kursem; pion —
@@ -24,7 +26,7 @@ const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -
 
 /** Zamiar lotu (obiekt trwały na okręt). */
 export function nowyZamiar() {
-  return { aktywny: false, px: 0, py: 0, mvx: 0, mvy: 0, przybycie: 60, face: NaN, zc: 0, dopalacz: false, sx: 0, sy: 0 };
+  return { aktywny: false, px: 0, py: 0, mvx: 0, mvy: 0, przybycie: 60, face: NaN, zc: 0, dopalacz: false, sx: 0, sy: 0, wychyl: Infinity, limit: Infinity };
 }
 
 /** Stan lotu NPC (`lot.js`) z napędem kadłuba okrętu (tabela lotu gry). */
@@ -50,20 +52,21 @@ export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT, ring = null) {
   else vApp = d * 0.5;
   let vdx = Z.mvx + Z.sx, vdy = Z.mvy + Z.sy;
   if (d > 1e-6) { vdx += dx / d * vApp; vdy += dy / d * vApp; }
+  let vd = Math.sqrt(vdx * vdx + vdy * vdy);
+  if (vd > Z.limit) { vdx *= Z.limit / vd; vdy *= Z.limit / vd; vd = Z.limit; }
   // — pion ku zc
   const dz = Z.zc - b.pos.z;
   let vzDes = Math.sign(dz) * Math.min(PION.maks * 0.8, Math.sqrt(2 * PION.trzymaj * 0.8 * Math.abs(dz)));
   const przyScianie = ring !== null && ring.n > 0;
-  if (przyScianie) { _V[0] = vdx; _V[1] = vdy; _V[2] = vzDes; ograniczPredkosc(ring, _V); vdx = _V[0]; vdy = _V[1]; vzDes = _V[2]; }
+  if (przyScianie) { _V[0] = vdx; _V[1] = vdy; _V[2] = vzDes; ograniczPredkosc(ring, _V); vdx = _V[0]; vdy = _V[1]; vzDes = _V[2]; vd = Math.sqrt(vdx * vdx + vdy * vdy); }
   const ex = vdx - vx, ey = vdy - vy;
-  const vd = Math.sqrt(vdx * vdx + vdy * vdy);
   // — kurs: szybki lot dziobem naprzód; wolno — kurs bojowy; cofanie (prędkość zadana > `cofanie` od kursu bojowego) —
   //   dziobem do wroga (ciąg wsteczny i hamulec)
   const lotKat = Math.atan2(vdy, vdx);
   let hdg = kurs;
   if (Number.isFinite(Z.face)) {
     const wstecz = Math.abs(zawin(lotKat - Z.face)) > P.cofanie;
-    hdg = vd > P.szybko && !wstecz ? lotKat : Z.face;
+    hdg = vd > P.szybko && !wstecz ? Z.face + Math.max(-Z.wychyl, Math.min(Z.wychyl, zawin(lotKat - Z.face))) : Z.face;
   } else if (vd > P.martwa * 2) hdg = lotKat;
   // — oś ciągu w osiach kadłuba
   const c = Math.cos(kurs), s = Math.sin(kurs);

@@ -102,7 +102,9 @@ test('naprawa samych układów: wieże i silniki wracają, reszta zostaje, a prz
 
 test('wymiana broni: stara schodzi z gniazda, nowa strzela, a zapis przeżywa reset', BEZ, async () => {
   const S = await wPorcie('atlas', { lustro: true }), { sc, g, t } = S; await S.wDoku();
-  const G = grupyBroni(g, (B) => sc.walka.lot(B)), bat = G.find((q) => q.nazwa === 'Bateria'); assert.equal(bat.ile, 8); assert.ok(bat.bronie.length >= 4 && bat.bronie.every((b) => b.sila > 0 && b.zasieg > 0 && b.moc > 0 && b.koszt > 0));
+  const G = grupyBroni(g, (B) => sc.walka.lot(B)), bat = G.find((q) => q.nazwa === 'Bateria'); assert.equal(bat.ile, 8); assert.ok(bat.bronie.length >= 4 && bat.bronie.every((b) => b.sila > 0 && b.zasieg > 0 && b.koszt > 0));
+  // pobór mocy to energia strzału na czas przeładowania: działa balistyczne nie biorą nic, plazma dużo
+  for (const b of bat.bronie) { const B = bronOkretu(b.id); assert.ok(Math.abs(b.moc - (B.energia > 0 ? B.energia / B.przeladowanie : 0)) < 1e-9, b.id); } assert.ok(bat.bronie.some((b) => b.moc > 0) && bat.bronie.some((b) => b.moc === 0));
   const F = wiezeModelu(g.d), i = bat.gniazda.find((q) => nosnik(F[q]) === 'suwnica'), j = bat.gniazda.find((q) => nosnik(F[q]) === 'drony'); assert.ok(i !== undefined && j !== undefined, 'dolne wieże biorą drony');
   assert.equal(S.rozkaz('bron', { gniazda: [i], bron: 'laser_pd_mk1' }).powod, 'Nie ma gdzie jej osadzić');
   const w = S.rozkaz('bron', { gniazda: [i, j], bron: 'special_plasma_gatling' }); assert.ok(w.ok, w.powod);

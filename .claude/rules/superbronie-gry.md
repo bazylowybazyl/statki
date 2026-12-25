@@ -18,7 +18,7 @@ paths:
   służy do porównania uzbrojenia wielkich okrętów do czasu wyboru docelowego sposobu zmiany okrętu. Aquila i Augusta (Terra Nova, bez
   superbroni) czekają na ocenę użytkownika — reguła `supercapital-tn`. Mars jest klasą kapitałową jak Aquila (użytkownik 2026-12-25),
   a superkapitałem jest dużo większy „Olimp” (niżej).
-  Panel flot (G) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
+  Panel „Bitwa testowa” (`[`) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
 - Superbronie biorą energię z reaktora na początku ładowania i oddają ją po anulowaniu: reguła `energia-amunicja`.
 - `scripts/blender/mars/eksport_gry.py` eksportuje wariant pełny i rzadki oraz poziomy LOD 0,5 / 1 / 2.
   Wymaga warsztatu `.tmp/blender/fizyka-wspolne`. Po zmianie geometrii trzeba wygenerować cały pakiet,
@@ -47,7 +47,7 @@ paths:
 
 - Wpisy `pancernik-mars`, `niszczyciel-mars`, `fregata-mars` w rejestrze (`mars: true`, `wiezeZPodstawy: true`), eksport
   `eksport_gry.py <model>` (reguła `okrety-glb`, § „Eksport okrętów Marsa do gry”). Strona domyślna — brak (neutralni jak
-  supercapital); panel G wystawia je po wybranej stronie, przycisk „Flota Marsa” wpisuje skład `SKLAD_MARSA` (supercapital,
+  supercapital); panel „Bitwa testowa” wystawia je po wybranej stronie, przycisk „Flota Marsa” wpisuje skład `SKLAD_MARSA` (supercapital,
   pancernik, 2 × M-07, 3 × M-14) do kolumny „Moja flota” albo „Wróg”.
 - Liczby: odpowiednik TN tej klasy × ~1,2 — tarcza 8 600 / 2 600 / 800 (`TARCZE_MODELI`), reaktor 1 100 / 540 / 240 HP
   (`RDZENIE_MODELI`: rdzeń rufy pancernika, przed osłoną reaktora M-07, komora paliwowa M-14), masa 60 / 30 / 12 tys.,
@@ -72,7 +72,7 @@ paths:
   1,6 s, 900 obrażeń, przebicie 320 / 5 j., przeładowanie 14 s, odrzut 4 j./s. Strzela tylko AI (gracz lata Atlasem albo
   supercapitalem); stan `ok.deimos` jak Deimos, obraz `profilDziala('mars_grot')`, dźwięk Deimosa.
 - Testy: `tests/marsOkrety.test.mjs`, `tests/dolneBaterie.test.mjs`, `tests/lodFloty.test.mjs`. Strona:
-  `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel G → „Flota Marsa” po stronie wroga,
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel pod `[` → „Flota Marsa” po stronie wroga,
   każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela);
   `--sceny wiezeMarsa` — pochylone wieże obu burt w spoczynku, z celem z boku i z góry, Bellator dla porównania.
 

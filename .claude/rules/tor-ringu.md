@@ -97,7 +97,7 @@ paths:
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
 - PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Na platformie w mieście A ma też „E Zmień kierunek”, a wiersze „Cel” i „Jazda” idą za wyborem. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
   i czoło kolejki. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
-- MIEJSCE NA EKRANIE: gdy okręt stoi na platformie albo jedzie (`trzyma`), lista „CELE PODRÓŻY” jest schowana (`body.na-torze`). Napis przejazdu i tablica rozjazdu
+- MIEJSCE NA EKRANIE: napis przejazdu i tablica rozjazdu
   zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
   toru na ekranie dostaje tam własny prostokąt.
 - STATKI KOLEJKI rysuje `rozklad21.js` jako gości pasa głównego (`rozklad.goscie`, wypełnia klej co klatkę), tymi samymi siatkami co pasy boczne. Gość na osi

@@ -64,8 +64,8 @@ export function panelFlot(ctx) {
   const brak = Object.keys(MODELE_SZKIELETU).filter((k) => MODELE_SZKIELETU[k].naZyczenie && !fiz.modele[k]).map((k) => MODELE_SZKIELETU[k].nazwa).join(', ');
   const przycisk = document.createElement('button');
   przycisk.id = 'floty-przycisk';
-  przycisk.innerHTML = `${IKONA} Floty <b>G</b>`;
-  przycisk.title = 'Bitwa testowa (G)';
+  przycisk.innerHTML = 'Bitwa testowa <b>[</b>';
+  przycisk.title = 'Bitwa testowa: klawisz [';
   przycisk.setAttribute('aria-controls', 'floty-panel');
   przycisk.setAttribute('aria-expanded', 'false');
   const el = document.createElement('section');
@@ -75,7 +75,7 @@ export function panelFlot(ctx) {
   el.innerHTML = `
     <header>${IKONA}<strong>Bitwa testowa</strong>
       <button data-perf>Wydajność <kbd>P</kbd></button>
-      <button data-zamknij aria-label="Zamknij panel flot" title="Zamknij (G lub Esc)">×</button>
+      <button data-zamknij aria-label="Zamknij panel flot" title="Zamknij: [ albo Esc">×</button>
     </header>
     <div class="stan">Na polu <b class="tn"></b><b class="piraci"></b><span></span></div>
     <div class="tryb">

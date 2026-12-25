@@ -49,16 +49,16 @@ async function klawiszX() {
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...o });
 }
 
-// ---- zrzuty: cały ekran i sama kopuła ----
+// ---- zrzuty: cały ekran i sama wieżyczka ----
 const zapisz = (f) => relative(repo, f).replace(/\\/g, '/');
 async function zrzut(nazwa, { caly = false } = {}) {
   const f = join(out, `${nazwa}.png`);
   await screenshotPng(cdp, f);
-  const r = await json(`(() => { const e = document.getElementById('cockpit-ui-host').shadowRoot, r = e.getElementById('radarCanvas').getBoundingClientRect(); return [r.left, r.top, r.width]; })()`);
-  const a = readPng(f), s = r[2] / 1.05, x0 = Math.max(0, Math.round(r[0] + r[2] / 2 - s * 0.62)), y0 = Math.max(0, Math.round(a.height - s * 0.78));
-  const w = Math.min(a.width - x0, Math.round(s * 1.24)), h = a.height - y0, d = new Uint8Array(w * h * 4);
+  const r = await json(`(() => { const r = document.getElementById('radar3d').getBoundingClientRect(); return [r.left, r.top, r.width]; })()`);
+  const a = readPng(f), x0 = Math.max(0, Math.round(r[0] - r[2] * 0.06)), y0 = Math.max(0, Math.round(r[1] - r[2] * 0.12));
+  const w = Math.min(a.width - x0, Math.round(r[2] * 1.12)), h = a.height - y0, d = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) d.set(a.data.subarray(((y0 + y) * a.width + x0) * 4, ((y0 + y) * a.width + x0 + w) * 4), y * w * 4);
-  const k = join(out, `${nazwa}-kopula.png`);
+  const k = join(out, `${nazwa}-wieza.png`);
   writePng(k, { width: w, height: h, data: d });
   console.log(`  zrzut ${zapisz(k)}${caly ? ` i ${zapisz(f)}` : ''}`);
 }
@@ -186,16 +186,16 @@ async function sprawdzenia(idZly) {
   if (!(z1[0] > z0[0]) || z2 !== z0[0] || Math.abs(z1[1] - z0[1]) > 1e-6) zle(`kółko ${JSON.stringify(raport.kolko)}`);
 
   // przycisk orientacji po kolei
-  const przycisk = `document.getElementById('cockpit-ui-host').shadowRoot.getElementById('rdOrient')`;
+  const przycisk = `document.querySelector('#cockpit-ui-host [data-klucz="radar:orientacja"]')`;
   raport.orientacja = [];
   for (let i = 0; i < 3; i++) {
     const p = await json(`(() => { const r = ${przycisk}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     await klik(p[0], p[1]); await czekaj(600);
-    raport.orientacja.push(await json(`${przycisk}.textContent`));
-    if (i === 0) await zrzut(`4-${raport.orientacja[0].toLowerCase()}`);
+    raport.orientacja.push(await json(`${R3}.stan().orientacja`));
+    if (i === 0) await zrzut(`4-${raport.orientacja[0]}`);
   }
-  if (raport.orientacja.join() !== 'H-UP,N-UP,KAMERA') zle(`przycisk orientacji ${raport.orientacja}`);
-  const fokus = await json(`document.getElementById('cockpit-ui-host').shadowRoot.activeElement?.id || ''`);
+  if (raport.orientacja.join() !== 'head,north,kamera') zle(`przycisk orientacji ${raport.orientacja}`);
+  const fokus = await json(`document.activeElement?.closest?.('#cockpit-ui-host') ? 'pas' : ''`);
   if (fokus) zle(`po kliknięciu fokus został na przycisku ${fokus} (Enter przestawiałby radar)`);
   await mysz('mouseMoved', W / 2, H * 0.2);
 

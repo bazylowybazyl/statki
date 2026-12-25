@@ -136,7 +136,7 @@ const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await scre
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
 /** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
-const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyG: 71, KeyP: 80, Pause: 19, Backquote: 192 };
+const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, BracketLeft: 219, KeyP: 80, Pause: 19, Backquote: 192 };
 const klawisz = async (code) => {
   await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
@@ -3914,7 +3914,7 @@ try {
           wyn.napisyNachodza = [];
           for (let a = 0; a < N.length; a++) for (let b = a + 1; b < N.length; b++) {
             const p = N[a], q = N[b];
-            if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1 && !/▭|◎/.test(p.txt + q.txt)) wyn.napisyNachodza.push([p.txt, q.txt]);
+            if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1 && !/[▭◎◇▸◆]/.test(p.txt + q.txt)) wyn.napisyNachodza.push([p.txt, q.txt]);
           }
           if (wyn.namiarNeutralny.lista.includes(fr2) || wyn.namiarNeutralny.namiar !== -1) { console.log(`kierowanie: namiar na neutralnym jest celem ${JSON.stringify(wyn.namiarNeutralny)}`); kod = 1; }
           if (wyn.namiarWrogi.lista[0] !== nowyWrog || !wyn.namiarWrogi.lista.includes(fr2)) { console.log(`kierowanie: namiar na wrogim ${JSON.stringify(wyn.namiarWrogi)}`); kod = 1; }
@@ -3930,9 +3930,9 @@ try {
         // 5) 1 / 2 — AUTO ↔ RĘKA (kokpit)
         await cyfra(2); await klatki(40);
         wyn.po2 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
-        wyn.kokpitPo2 = (await json(`${IF}.stan()`)).walka;
+        wyn.kokpitPo2 = (await json(`${IF}.stan()`)).pas.bronie;
         await zrzut('22e-kierowanie-kokpit-obie-auto');
-        wycinek('22e-kierowanie-kokpit-obie-auto', '22f-kierowanie-szyna-broni', W / 2 - 420, H - 90, 840, 90);
+        wycinek('22e-kierowanie-kokpit-obie-auto', '22f-kierowanie-szyna-broni', Math.max(0, W / 2 - 960 * H / 1080), H - 130 * H / 1080, Math.min(W / 2, 960 * H / 1080), 130 * H / 1080);
         await cyfra(2); await cyfra(1); await klatki(10);
         wyn.po21 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
         await cyfra(1); await klatki(4);
@@ -5413,7 +5413,7 @@ try {
         await czekaj(400);
         await zrzut('17a-kokpit-hipercruise');
         wycinek('17a-kokpit-hipercruise', '17b-kokpit-hipercruise-kopula', W / 2 - 0.36 * H, H - 0.42 * H, 0.72 * H, 0.42 * H);
-        wyn.hiper = { naped: stH ? { tryb: stH.tryb, v: Math.round(stH.hiper.speed) } : null, interfejs: (await json(`${IF}.stan()`)).naped, linia: (await json(`${IF}.stan()`)).linia?.naped };
+        wyn.hiper = { naped: stH ? { tryb: stH.tryb, v: Math.round(stH.hiper.speed) } : null, interfejs: (await json(`${IF}.stan()`)).naped, tryb: (await json(`${IF}.stan()`)).pas.tryb };
         await json(`${HAK}.naped.przerwij()`);
         await czekajNa((st) => st?.tryb === 'bojowy', 30);
         await json(`${HAK}.reset()`); await czekaj(600);
@@ -5428,7 +5428,7 @@ try {
         await zrzut('17d-kokpit-skok');
         wycinek('17d-kokpit-skok', '17e-kokpit-skok-kopula', W / 2 - 0.36 * H, H - 0.42 * H, 0.72 * H, 0.42 * H);
         const ifS = await json(`${IF}.stan()`);
-        wyn.skok = { naped: stS ? { state: stS.warp.state, v: Math.round(stS.warp.speed) } : null, interfejs: ifS.naped, linia: ifS.linia?.naped };
+        wyn.skok = { naped: stS ? { state: stS.warp.state, v: Math.round(stS.warp.speed) } : null, interfejs: ifS.naped, tryb: ifS.pas.tryb };
         await json(`${HAK}.naped.przerwij()`);
         await czekajNa((st) => st?.tryb === 'bojowy', 40);
         await json(`${HAK}.reset()`); await czekaj(600);
@@ -5461,11 +5461,11 @@ try {
           await czekaj(900);
           await zrzut('18a-namiar-salwa-bateria');
           const stO = await json(`${IF}.stan()`);
-          wyn.salwa = { namiar: stO.namiar, walka: stO.walka, celPx: stO.nakladka.celPx, celownik: stO.nakladka.celownik };
+          wyn.salwa = { namiar: stO.namiar, bronie: stO.pas.bronie, celPx: stO.nakladka.celPx, celownik: stO.nakladka.celownik };
           await czekaj(900);
           await json(`${HAK}.walka.ogien(false)`);
           if (stO.namiar.id !== `okret-${nowy}`) zle.push('namiar nie na dodanym okręcie');
-          if (!stO.walka.jest || !stO.walka.sloty[1].wReku) zle.push('sloty broni bez grup kroku 3');
+          if (!stO.pas.bronie[1]?.wRece) zle.push('bateria główna nie jest w ręce na taśmie');
           // F10: usunięcie namierzonego
           await klawisz('F10'); await czekaj(800);
           await zrzut('18b-po-usunieciu-namierzonego');
@@ -5889,7 +5889,7 @@ try {
           const out = [];
           for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
             const a = n[i], b = n[j], w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-            if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;
+            if (/^[◎▭◇▸◆]/.test(a.txt) && /^[◎▭◇▸◆]/.test(b.txt)) continue;
             // kawałki pasa podpisu skanu („⟋”, później w liście): pas ułożony dokładnie (czworokąty) wobec wcześniejszych napisów
             if (b.txt.startsWith('⟋')) continue;
             if (w > 1 && h > 1) out.push(`${a.txt} × ${b.txt}`);
@@ -5945,9 +5945,8 @@ try {
             await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(0.35 * H).toFixed(1)} / ${odl} })`); await czekaj(1500);
             const k = await kadr('poza-zasiegiem', 0, 0);
             const st = await json(`${IF}.stan()`);
-            k.pozaZasiegiem = st.nakladka.pozaZasiegiem; k.wspolny = st.nakladka.wspolnyWiersz;
-            k.wiersz = (k.napisy || []).map((q) => q.txt).find((t) => /CEL BELLATOR|CEL · BELLATOR|^CEL /.test(t)) || null;
-            if (!k.pozaZasiegiem || !/POZA ZASIĘGIEM/.test(k.wiersz || '')) zle.push(`poza-zasiegiem: brak dopisku (${k.wiersz})`);
+            k.pozaZasiegiem = st.nakladka.pozaZasiegiem;
+            if (!k.pozaZasiegiem) zle.push('poza-zasiegiem: celownik nie ostrzega');
           } else console.log('napisy: hak walki nie podaje zasięgu grupy — kadr „poza zasięgiem” pominięty');
         }
         await mysz(Math.round(W * 0.05), Math.round(H * 0.5));
@@ -5970,9 +5969,8 @@ try {
         const oko = (zoom) => H / (2 * zoom * Math.tan(25 * Math.PI / 180));
         const czasLad = (await json(`${IF}.nastawy()`)).czasLadowania;
         await json(`${IF}.nastawy({ czasLadowania: 60 })`);   // kursor na ciele: pierścień ładowania i nazwa zostają na zrzucie
-        const wpisy = async () => json(`(() => { const k = window.cockpitUI; if (!k || !k.log) return false;
-          k.log('Skan: 3 kontakty w zasięgu — najbliższy Bellator 2,4 km', 'ok'); k.log('Cel podróży: Mars', 'orbit');
-          k.log('Uwaga: wrogi okręt w zasięgu broni', 'warn'); k.log('Kadłub — belki zerwane na rufie', 'bad'); return true; })()`);
+        const wpisy = async () => json(`(() => { const k = ${IF}.komunikat;
+          k('Skan: 3 kontakty w promieniu 90 km', 'ok'); k('Podróż już trwa, Enter ją przerywa', 'warn'); k('Bellator dołączył do floty'); return true; })()`);
         // kursor na ciele w kadrze (pierwsze z listy; bez ciała — na środek kadru nad okrętem)
         const kursorNaCiele = async (pref) => {
           const rz = (await json(`${IF}.stan()`)).ciala.rzuty;
@@ -6733,7 +6731,7 @@ try {
         };
         await json(`${HAK}.reset()`);
         await json(`${HAK}.ustaw({pauza:true})`);
-        await klawisz('KeyG'); await klatki(4);
+        await klawisz('BracketLeft'); await klatki(4);
         await zrzut('floty-panel');
         await klik('[data-model="frachtowiec"] .tn [data-jeden]');
         await klik('[data-model="iron-skull"] .piraci [data-jeden]');
@@ -6821,7 +6819,7 @@ try {
         };
         await json(`${HAK}.reset()`);
         await json(`${HAK}.ustaw({pauza:true})`);
-        await klawisz('KeyG'); await klatki(4);
+        await klawisz('BracketLeft'); await klatki(4);
         await klik('[data-ile="3"]');
         await klik('[data-mars="piraci"]');
         await zrzut('mars-floty-panel');
@@ -6854,7 +6852,7 @@ try {
         await json("document.body.classList.remove('bez-hud')");
         const uwagi = (await json(`${HAK}.stats()`)).uwagi.filter((u) => /LOD|podpis/i.test(u));
         if (uwagi.length) throw new Error(`flotaMarsa: uwagi LOD — ${uwagi}`);
-        await klawisz('KeyG'); await klatki(4);
+        await klawisz('BracketLeft'); await klatki(4);
         await json(`${HAK}.ustaw({pauza:false})`);
         const t0 = Date.now();
         while ((await json(`${HAK}.stats().fizyka.czas`)) < 14) {

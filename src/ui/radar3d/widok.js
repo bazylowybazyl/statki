@@ -2,9 +2,9 @@
 // RADAR 3D KOKPITU — STAN WIDOKU. Bez DOM (magazyn przeglądarki za `typeof localStorage`): płótno i mysz — `plotno.js`,
 // obraz — `obraz.js`, gra (kamera, okręt, podkład, cele fabuły) — `src/gra/interfejs/radar3d.js`.
 //
-// `RadarKokpitu` zastępuje `CockpitRadar` w `cockpitUI.radar`: śledzenie, zasięg i obrót wiązki są te same
-// (`CockpitRadar.step`), inny jest obraz i wskazywanie kontaktu. Kokpit woła `render()` ~30 Hz, ale to tylko KROK ŚLEDZENIA
-// i zebranie wejścia obrazu; sam rysunek robi `klatka()` wołana w każdej klatce gry:
+// `RadarKokpitu` ma to samo śledzenie, zasięg i obrót wiązki co tarcza 2D (`CockpitRadar.step`), inny jest obraz i wskazywanie
+// kontaktu. Interfejs woła `render()` ~30 Hz — to KROK ŚLEDZENIA i zebranie wejścia obrazu; sam rysunek robi `klatka()`
+// wołana w każdej klatce gry:
 //  - rysuje po kroku śledzenia (~30 Hz) oraz wtedy, gdy obrócił się widok (kamera, kurs przy H-UP) albo ruszył kursor nad
 //    radarem — obrót jest płynny przy każdym FPS, a między krokami stojący widok nie kosztuje nic;
 //  - obrót mniejszy niż ~1/4 px na obwodzie nie przerysowuje.
@@ -19,7 +19,7 @@ import { NAPIS_ORIENTACJI, ORIENTACJE, ustawKadr, utworzWejscie } from './wejsci
 const LS_ORIENTACJA = 'hullfall.radar3d.orientacja';
 /** Przejście po zmianie orientacji [s]: kąt dochodzi do nowego celu wykładniczo, bez opóźnienia za obrotem kamery. */
 const TAU_ORIENTACJI = 0.11;
-/** Obrót mniejszy niż tyle px na obwodzie kopuły nie przerysowuje radaru. */
+/** Obrót mniejszy niż tyle px na obwodzie dysku nie przerysowuje radaru. */
 const PROG_OBROTU_PX = 0.25;
 
 const zegar = () => (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -110,7 +110,7 @@ export class RadarKokpitu extends CockpitRadar {
     return this.obraz.wskaz(x, y, promien);
   }
 
-  // ---- krok śledzenia (~30 Hz, z kokpitu); płótno tarczy 2D zostaje puste ----
+  // ---- krok śledzenia (~30 Hz) ----
   render(_ctx, _W, _H, feed, opts = {}) {
     if (!feed) return null;
     const f = this.step(feed, Number(opts.now) || zegar());
@@ -170,7 +170,7 @@ export class RadarKokpitu extends CockpitRadar {
       if (Math.abs(this._odchylka) < 0.002) this._odchylka = 0;
     }
     const theta = this._cel() + this._odchylka;
-    if (!this._brudny && Math.abs(angleDelta(this._thetaRys, theta)) * we.kadr.kolo.r < PROG_OBROTU_PX) return false;
+    if (!this._brudny && Math.abs(angleDelta(this._thetaRys, theta)) * we.kadr.u * 101 < PROG_OBROTU_PX) return false;
     const t0 = zegar();
     we.theta = theta;
     we.teraz = teraz;

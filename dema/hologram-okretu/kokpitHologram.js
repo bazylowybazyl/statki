@@ -1,9 +1,9 @@
 // ============================================================
-// NOWA GRA — KOKPIT Z HOLOGRAMEM (DOM): ten sam kokpit (`KokpitGry`), tylko że łuki KADŁUB / TARCZA można zdjąć z kopuły,
+// KOKPIT Z HOLOGRAMEM (DOM, tylko demo): ten sam kokpit (`KokpitGry`), tylko że łuki KADŁUB / TARCZA można zdjąć z kopuły,
 // a obie liczby przenieść pod hologram okrętu (`hologram.js`). Prędkość, wysokość, radar i broń — bez zmian.
 // Przełączenie na żywo: `ustawLuki(wl)` i `ustawOdczyty('barki' | 'obok')`; miejsce liczb daje `polozOdczyt`.
 // ============================================================
-import { KokpitGry } from './kokpit.js';
+import { KokpitGry } from './kokpitGry.js';
 
 /** Wymiary kopuły z `cockpitUI.js` (stałe tamtego modułu nie są eksportowane). */
 const KOPULA = Object.freeze({ box: 340, srodek: 170, naped: 131, radar: 118 });

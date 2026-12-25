@@ -42,7 +42,7 @@ export function odswiezTeren(t, we) {
   }
   for (const e of we.halo || []) {
     const c = e?.collider, p = Number.isFinite(e?.planet?.x) ? e.planet : c?.place;
-    if (!p || !(c.floorMid > c.back && c.back > 0)) continue;
+    if (!c || !p || !(c.floorMid > c.back && c.back > 0)) continue;
     const o = wpis(t.pierscienie, t._r, nowyPierscien);
     o.id = `halo-${e.planet?.id ?? t.pierscienie.length}`; o.nazwa = 'RING';
     o.x = p.x; o.y = p.y; o.rWew = c.back; o.rZew = c.floorMid; o.kanal = null;

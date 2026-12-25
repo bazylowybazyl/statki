@@ -1,72 +1,79 @@
 // ============================================================
-// NOWA GRA — MODUŁ INTERFEJSU (krok 4 planu `docs/PLAN-nowa-gra-3d.md`: kokpit, radar, skaner, namierzanie, znaczniki,
-// celownik). Kontrakt haków: `src/gra/moduly.js`; reguła obszaru: `.claude/rules/interfejs-gry.md`.
+// NOWA GRA — MODUŁ INTERFEJSU: pas walki z radarem, znaki w świecie, skan, namierzanie, celownik, hologram okrętu.
+// Kontrakt haków: `src/gra/moduly.js`; reguła obszaru: `.claude/rules/interfejs-gry.md`. Wygląd i układ wybrał użytkownik
+// 2026-12-25: jeden interfejs dla wszystkich, frakcje różni tylko kolor, a kolor idzie za okrętem gracza (`barwy.js`).
 //
-// To tylko KLEJ STRONY: lustro fizyki → encje interfejsu (`encje.js`, czyste) → kokpit (DOM, `kokpit.js`), radar
-// (`radar.js` → `radarFeed`), skan (`skaner.js`, czysty), namiar (`namierzanie.js`, czysty), nakładka 2D (`nakladka.js`).
+// To tylko KLEJ STRONY: lustro fizyki → encje interfejsu (`encje.js`, czyste) → pas (`kokpit.js`, `stanPasa.js`), radar
+// (`radar.js` → `radarFeed` → `radar3d.js`), skan (`skaner.js`), namiar (`namierzanie.js`), nakładka świata (`nakladka.js`).
 // Rytm: logika skanu, namiaru i czujników — po każdym kroku fizyki (`poKrokuFizyki`, czas fizyki); pozy encji i nakładka
-// — co klatkę obrazu (`poRenderze`, poza obrazu tej klatki); radar ~10 Hz, kokpit ~30 Hz, części okrętów ~10 Hz.
-// Mały HUD kroku 1 (`#hud`) to widok deweloperski — ukryty na starcie, H go pokazuje.
+// — co klatkę obrazu (`poRenderze`, poza obrazu tej klatki); radar ~10 Hz, pas ~30 Hz, części okrętów ~10 Hz.
+// Mały HUD kroku 1 (`#hud`) to widok deweloperski — ukryty na starcie.
 // Czujka (PPM, `src/3d/czujniki/`) NIE jest wpięta: jej obraz rysuje się tylko kamerą ortograficzną, a gra ma jedną
 // kamerę perspektywy — do rundy „czujka w perspektywie” (plan: reguła `interfejs-gry`) moduł jej nie importuje.
-// NAMIERZANIE CIAŁ (prośba użytkownika 2026-12-14): kursor przytrzymany na ciele z listy celów podróży kroku 2 ładuje
-// pierścień (`namiarCial.js`), po naładowaniu ciało = wybrany cel podróży (to samo co N / B — `naped.wybierz`), PPM klik na
-// nim = TRAVEL TO (`naped.lecDoWybranego` — jak Enter, bez przerywania trwającej podróży). Okręty mają pierwszeństwo;
-// kursor nad kokpitem, panelem napędu i kartą celu niczego nie ładuje.
-// HOLOGRAM okrętu i tarczy zamiast łuków KADŁUB / TARCZA (`hologram.js`, przełącznik „Kadłub i tarcza w kokpicie”).
-// Globale okna, które zostają: `window.CockpitUI` / `window.cockpitUI` (ustawia je sam `CockpitUI.init` starej gry).
+// NAMIERZANIE CIAŁ (prośba użytkownika 2026-12-14): kursor przytrzymany na ciele z listy celów podróży ładuje pierścień
+// (`namiarCial.js`), po naładowaniu ciało = wybrany cel podróży (to samo co N / B i klik na mapie), PPM klik na nim = TRAVEL TO.
+// Okręty mają pierwszeństwo; kursor nad pasem i panelami niczego nie ładuje.
 // ============================================================
 import { gestoscPowietrza } from '../../game/planeta21/uklad.js';
 import { SensorSystem } from '../../game/sensorSystem.js';
 import { shipPowerOn } from '../../game/shipPower.js';
+import { engineRunning } from '../../game/engineIgnition.js';
 import { createRadarFeed } from '../../ui/radar/radarFeed.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
-import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, ustawMaszyny } from './encje.js';
+import { SUPERBRON } from '../../okrety-szkielet/walka/superbronie.js';
+import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
+import { BOMBY } from '../../okrety-szkielet/walka/bomby.js';
+import { tekstOdleglosci } from '../naped/kule.js';
+import { barwyOkretu, biezaceBarwy, ustawBarwy } from './barwy.js';
+import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, ustawMaszyny } from './encje.js';
 import { utworzEnvRadaru, odswiezEnv, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
-import { KokpitHologramu } from './kokpitHologram.js';
-import { HologramKokpitu, PRZELACZNIK_HOLOGRAMU } from './hologram.js';
-import { BOMBY } from '../../okrety-szkielet/walka/bomby.js';
-import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
+import { Kokpit } from './kokpit.js';
+import { HologramKokpitu } from './hologram.js';
+import { komunikatNapedu, listwaRadaru, stanNapedu, utworzStanNapedu, wypelnijStanPasa } from './stanPasa.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
 import { NAMIAR_CIAL, PRZELACZNIKI_NAMIARU, ustawNastaweNamiaru, ladowanieWstrzymane, utworzNamiarCial, rzutujCiala, kandydatPodKursorem, krokNamiaruCial, ppmWcisniety, ppmRuch, ppmPuszczony } from './namiarCial.js';
 import { podlaczRadar3D } from './radar3d.js';
+import { ekran, warstwa, zamknijWierzch } from './ekran.js';
+import { Pauza } from './pauza.js';
 
 const RADAR_MS = 100;
 const KOKPIT_MS = 33;
 const CZESCI_MS = 100;
+/** [s] jak długo wybrany cel podróży stoi nad wieżyczką po zmianie. */
+const CEL_PODROZY_S = 6;
+const ROZKAZ_MASZYN = Object.freeze(['', 'Eskorta', 'Atak', 'Powrót']);
 
 /** Stan modułu (jeden na stronę). */
 const I = {
-  sw: null, widok: null, env: null, feed: null, radar: null, sk: null, namiar: null, kokpit: null, dane: null, nak: null,
-  czas: 0, klatka: 0, zPl: 0, odczyty: [], klasy: {}, tRadar: -1e9, tKokpit: -1e9, tCzesci: -1e9, zasieg: 0,
-  ostatniPing: -1, ostatniZasieg: 0, pomiar: { kokpitMs: 0, radarMs: 0, nakladkaMs: 0, encjeMs: 0 }, gotowy: false, wylaczony: false,
-  // hologram okrętu (null — brak bryły okrętu, na kopule zostają łuki) i jego wejście klatki (obiekt trwały)
-  holo: null, weHolo: { fiz: null, dt: 0, dtK: 0, W: 0, H: 0, widac: true, strefa: null },
-  kursor: '', punkt: [0, 0, 0], dpr: 1, zFali: 0,
-  // stan modułów kroków 2 i 3 po adapterach (`kokpitDane.js`, obiekty trwałe)
-  naped: utworzStanNapedu(), walka: utworzStanWalki(),
-  // namierzanie ciał kursorem: stan ładowania, cele napędu (~10 Hz), ich rzuty (co klatkę), strefy paneli (px CSS)
+  sw: null, widok: null, env: null, feed: null, radar: null, radar3d: null, sk: null, namiar: null, kokpit: null, nak: null,
+  czas: 0, klatka: 0, zPl: 0, odczyty: [], klasy: {}, tRadar: -1e9, tKokpit: -1e9, tCzesci: -1e9,
+  ostatniPing: -1, ostatniZasieg: 0, pomiar: { kokpitMs: 0, radarMs: 0, nakladkaMs: 0, encjeMs: 0 }, gotowy: false, wylaczony: false, model: '',
+  pauza: new Pauza(), holo: null, weHolo: { fiz: null, dt: 0, dtK: 0, W: 0, H: 0, widac: true },     // hologram okrętu (null — brak bryły)
+  kursor: '', punkt: [0, 0, 0], dpr: 1, naped: utworzStanNapedu(),
+  // namierzanie ciał kursorem: stan ładowania, cele napędu (~10 Hz), ich rzuty (co klatkę)
   nc: utworzNamiarCial(), cele: null, rzutyCial: [], tCele: -1e9, kandydat: null, nadKanwa: false,
-  // [0] panel napędu, [1] karta celu, [2] wyniki skanu, [3] kokpit, [4–5] przycisk i panel F2, [6–7] przycisk i panel G,
-  // [8] hologram okrętu
+  // strefy interfejsu [px CSS]: [0] taśma broni, [1] prawa część pasa, [2] panel kolei ringu, [3] wieżyczka radaru, [4–5] przycisk i panel F2,
+  // [6–7] przycisk i panel bitew testowych, [8] panel doku, dalej strefy toru
   strefy: Array.from({ length: 9 }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
   przyciski: 0,  // `e.buttons` ostatniego zdarzenia wskaźnika na kanwie (1 LPM, 2 PPM, 4 ŚPM)
   wejMysz: { lewy: false, prawy: false, srodek: false },   // wejście `ladowanieWstrzymane` (obiekt trwały)
   przel: null,   // { przycisk, panel } panelu przełączników (moduł panelu startuje po interfejsie — szukane ~10 Hz)
   ciala: { rzuty: null, nc: null, wybrany: null, kandydat: null, lot: null, podroz: false },
+  wybranyCel: null, celDo: 0, komNapedu: '', _wlot: '', _miejsce: '',
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
-  weKokpit: { gracz: null, bron: '', kamera: 'zablokowana', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '',
-    stabilizacja: true, powrot: false },
-  weRys: { widok: null, swiat: null, namiar: null, skaner: null, czas: 0, mysz: { x: 0, y: 0, nad: true }, bron: '', walka: null, kokpit: 0,
-    tracks: null, SensorSystem, pokazCelownik: true, bronZimna: false, punkt: null, zFali: 0 }
+  wePasa: { gracz: null, okret: null, grupy: null, obrona: null, zasoby: null, superbron: { czwarta: null, osma: null, celuje: false }, bomby: null, naped: null, napedStan: null, atmosfera: null, miejsce: '', dopalacz: false, hamulec: false,
+    stabilizacja: true, powrot: false, kamera: '', cele: 0, namierzanie: false, postawa: false, maszyny: '', skan: -1, mapa: false, wezwania: false },
+  _bomby: [['Atomowa', BOMBY.atom], ['Plazmowa', BOMBY.plazma], ['Supernova', BOMBY.supernova]].map(([nazwa, b]) => ({ nazwa, nr: b.nr, sekundy: 0, cykl: b.przeladowanie, zasieg: b.zasiegZrzutu, wybrana: false })),
+  _czwarta: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 }, _osma: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 },
+  weRys: { widok: null, swiat: null, cel: null, czas: 0, dt: 0, mysz: { x: 0, y: 0, nad: true }, pas: null, hud: 0, strefy: null, ciala: null, cele: null, punkt: null, zimny: false, auto: false, superbron: null, kamera: null }
 };
 
-/** Migawka napędu kroku 2 (`window.__gra.naped.stan()`) albo null. */
+/** Migawka napędu (`window.__gra.naped.stan()`) albo null. */
 function migawkaNapedu(h) {
   if (!h || typeof h.stan !== 'function') return null;
   try { return h.stan() || null; } catch { return null; }
@@ -83,9 +90,12 @@ function odswiezEncje(ctx, zCzesciami) {
   I.odczyty.length = n;
   odswiezSwiat(I.sw, { u: ctx.u, dane: I.odczyty, zPlaszczyzny: I.zPl, klasy: I.klasy, czesci: zCzesciami });
   // maszyny innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): OSOBNA lista `sw.maszyny` — radar
-  // i kwadraty IFF; namiar T / Tab, skan X i `SensorSystem` liczą tylko okręty (`sw.npcs`)
+  // i małe znaki; namiar T / Tab, skan X i `SensorSystem` liczą tylko okręty (`sw.npcs`)
   ustawMaszyny(I.sw, ctx.encjeDodatkowe);
 }
+
+/** Interfejs walki na ekranie: nie w ekranie na całe okno, nie w doku, nie schowany (H). */
+const widac = () => { const k = document.body.classList; return !I.wylaczony && !ekran() && !k.contains('bez-hud') && !k.contains('w-doku'); };
 
 export const modulInterfejsu = {
   nazwa: 'interfejs',
@@ -102,40 +112,31 @@ export const modulInterfejsu = {
     I.namiar = utworzNamiar();
     I.radar = createRadarFeed();
     I.env = utworzEnvRadaru();
-    I.dane = utworzDaneKokpitu();
     odswiezEncje(ctx, true);
-    // kokpit (DOM w shadow root `#cockpit-ui-host` — blok „KOKPIT” w `gra.html`)
-    const kp = I.kokpit = new KokpitHologramu({
-      wybierz: (e) => { if (e && !namierz(I.namiar, I.sw.gracz, e)) kp.pushAlert('Cel poza zasięgiem namiaru', { tone: 'warn', duration: 1.4 }); },
-      przelaczNamiar: (e) => {
-        if (!e) return false;
-        if (I.namiar.cel === e) { zwolnij(I.namiar); return true; }
-        return namierz(I.namiar, I.sw.gracz, e);
+    I.model = ctx.fiz.gracz?.d.klucz || ''; ustawBarwy(barwyOkretu(MODELE_SZKIELETU[I.model]));
+    const kp = I.kokpit = new Kokpit({
+      wybierz: (slad) => {
+        const e = slad?.key; if (!e) return;
+        if (I.namiar.cel === e) { zwolnij(I.namiar); return; }
+        if (!namierz(I.namiar, I.sw.gracz, e)) kp.pushAlert(e.fighter ? 'Myśliwca nie da się namierzyć' : 'Cel poza zasięgiem namiaru', { tone: 'warn' });
       },
-      // opis celu do karty: obiekt trwały na encji (karta i znaczki namiaru czytają kilka celów naraz)
-      opis: (e) => opisCelu(e, I.sw.gracz, I.namiar, e._opisKarty || (e._opisKarty = {}))
-    });
-    kp.init();
-    // mały HUD kroku 1 schowany przy kokpicie (`body.z-kokpitem` w `gra.html`); H (`bez-hud`) chowa cały interfejs
+      orientacja: () => { I.radar3d.widok.toggleOrient(); }
+    }).init();
     document.body.classList.add('z-kokpitem');
-    // karta celu i wyniki skanu pod panelem celów podróży kroku 2 (prawy górny róg) — wysokość panelu do zmiennej CSS
-    const panelNapedu = document.getElementById('naped-panel');
-    const floty = document.getElementById('floty-przycisk'), panelFlot = document.getElementById('floty-panel');
-    // strefy paneli (px CSS) — znaczniki ciał ich nie zasłaniają, kursor nad nimi niczego nie ładuje: panel napędu, karta
-    // celu, wyniki skanu (prostokąty z `getBoundingClientRect` przy zmianie rozmiaru, nie co klatkę)
+    const floty = document.getElementById('floty-przycisk'), panelFlot = document.getElementById('floty-panel'), kolej = document.getElementById('kolej-ringu'), dok = document.getElementById('dok-okretu');
+    // strefy paneli (px CSS) — znaki ich nie zasłaniają, kursor nad nimi niczego nie ładuje (prostokąty z `getBoundingClientRect`
+    // przy zmianie rozmiaru, nie co klatkę)
     const zapiszStrefe = (o, el) => {
       const r = el && !el.hidden ? el.getBoundingClientRect() : null;
       if (r && r.width > 0 && r.height > 0) { o.x0 = r.left; o.y0 = r.top; o.x1 = r.right; o.y1 = r.bottom; } else { o.x0 = o.y0 = o.x1 = o.y1 = 0; }
     };
     const odswiezStrefy = () => {
-      zapiszStrefe(I.strefy[0], panelNapedu); zapiszStrefe(I.strefy[1], kp.els?.targetPanel); zapiszStrefe(I.strefy[2], kp.els?.scanPanel);
       zapiszStrefe(I.strefy[4], I.przel?.przycisk); zapiszStrefe(I.strefy[5], I.przel?.panel);
-      zapiszStrefe(I.strefy[6], floty); zapiszStrefe(I.strefy[7], panelFlot);
+      zapiszStrefe(I.strefy[6], floty); zapiszStrefe(I.strefy[7], panelFlot); zapiszStrefe(I.strefy[2], kolej); zapiszStrefe(I.strefy[8], dok);
     };
-    // panel przełączników (lewy dolny róg) powstaje w starcie swojego modułu, PO interfejsie: elementy szukane w klatce
-    // (~10 Hz, `krokCial`) do znalezienia, potem `ResizeObserver` (otwarcie / zamknięcie panelu zmienia jego rozmiar)
     // napis przejazdu i tablica rozjazdu toru (obiekty trwałe modułu toru, który startuje wcześniej)
     I.strefy.length = 9; if (ctx.tor?.strefy) I.strefy.push(...ctx.tor.strefy);
+    // panel przełączników powstaje w starcie swojego modułu, PO interfejsie: elementy szukane w klatce (~10 Hz, `krokCial`)
     I.szukajPrzel = () => {
       const przycisk = document.getElementById('przelaczniki-przycisk'), panel = document.getElementById('przelaczniki-panel');
       if (!przycisk || !panel) return;
@@ -153,33 +154,18 @@ export const modulInterfejsu = {
         } catch (e) { ctx.zglos?.(`interfejs: przełącznik ${p.id} — ${e?.stack || e}`); }
       }
     }
-    I.radar3d = podlaczRadar3D(ctx, kp, I.sw, I.env);     // radar 3D w kopule kokpitu
-    if (panelNapedu && kp.host && typeof ResizeObserver === 'function') {
-      const ustawPod = () => {
-        const r = panelNapedu.getBoundingClientRect();
-        kp.host.style.setProperty('--pod-napedem', r.height > 0 ? `${Math.round(r.bottom + 8)}px` : '0px');
-        odswiezStrefy();
-      };
-      new ResizeObserver(ustawPod).observe(panelNapedu);
-      ustawPod();
-    }
-    if (typeof ResizeObserver === 'function') {
-      const ro = new ResizeObserver(odswiezStrefy);
-      // Pokazanie licznika P przesuwa panel flot.
-      for (const el of [kp.els?.targetPanel, kp.els?.scanPanel, floty, panelFlot, document.getElementById('perf-gry')]) if (el) ro.observe(el);
-    }
-    window.addEventListener('resize', odswiezStrefy);
-    // nakładka 2D (blok „KOKPIT” w `gra.html`; utworzona tu, gdy jej nie ma)
+    I.radar3d = podlaczRadar3D(ctx, kp, I.sw, I.env);
+    if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(odswiezStrefy); for (const el of [floty, panelFlot, kolej, dok]) if (el) ro.observe(el); }
     let kanwa = document.getElementById('interfejs-nakladka');
     if (!kanwa) { kanwa = document.createElement('canvas'); kanwa.id = 'interfejs-nakladka'; document.body.appendChild(kanwa); }
     I.nak = utworzNakladke(kanwa);
-    I.dpr = devicePixelRatio || 1;
-    I.nak.rozmiar(ctx.okno.W, ctx.okno.H, I.dpr);
-    window.addEventListener('resize', () => { I.dpr = devicePixelRatio || 1; I.nak.rozmiar(innerWidth, innerHeight, I.dpr); });
+    const rozmiar = () => { I.dpr = devicePixelRatio || 1; I.nak.rozmiar(innerWidth, innerHeight, I.dpr); kp.rozmiar(innerWidth, innerHeight, I.dpr); I.odRazu = true; odswiezStrefy(); };
+    I.rozmiar = rozmiar; rozmiar();
+    window.addEventListener('resize', rozmiar);
     // celownik dopiero po pierwszym ruchu myszy nad grą; znika, gdy mysz wyjdzie z okna
     I.mysz = false;
     ctx.kanwa.addEventListener('pointermove', () => { I.mysz = true; I.nadKanwa = true; }, { passive: true });
-    // kursor nad kokpitem / panelami (DOM nad kanwą) — kanwa traci wskaźnik: ciała się nie ładują
+    // kursor nad pasem i panelami (DOM nad kanwą) — kanwa traci wskaźnik: ciała się nie ładują, celownik znika
     ctx.kanwa.addEventListener('pointerleave', () => { I.nadKanwa = false; });
     // przyciski myszy na kanwie (`e.buttons`) — własny słuchacz: moduł walki zużywa LPM w trybie wież, zanim powłoka ustawi
     // `S.mysz.lewy`, a ładowanie namiaru ciał ma stać przy każdym ogniu (`ladowanieWstrzymane`)
@@ -188,41 +174,36 @@ export const modulInterfejsu = {
     ctx.kanwa.addEventListener('pointercancel', () => { I.przyciski = 0; });
     window.addEventListener('blur', () => { I.przyciski = 0; });
     document.documentElement.addEventListener('pointerleave', () => { I.mysz = false; I.nadKanwa = false; });
-    // hologram okrętu i tarczy: bryła z LOD okrętu gracza, przełącznik w grze (F2); bez bryły zostają łuki na kopule
+    // hologram okrętu na pasie: bryła z LOD okrętu gracza; bez bryły zostają same liczby
     try {
       const holo = new HologramKokpitu(kp);
       if (await holo.zbuduj(ctx.fiz, ctx.S.uwagi)) {
-        const P = PRZELACZNIK_HOLOGRAMU, zastosuj = (v) => holo.ustaw(v !== 'luki');   // po błędzie (`zgas`) zostają łuki
-        I.holo = holo; I.weHolo.strefa = I.strefy[8];
-        holo.naBlad = (powod) => {
-          const s = I.strefy[8]; s.x0 = s.y0 = s.x1 = s.y1 = 0;
-          I.holo = null; ctx.zglos?.(`interfejs: hologram okrętu — ${powod}`);
-        };
-        zastosuj(R && typeof R.dodaj === 'function' ? (R.ma?.(P.id) ? R.wartosc(P.id) : R.dodaj({ ...P, przyZmianie: zastosuj })) : P.domyslna);
+        I.holo = holo;
+        holo.naBlad = (powod) => { I.holo = null; ctx.zglos?.(`interfejs: hologram okrętu — ${powod}`); };
       } else ctx.S.uwagi.push(`hologram okrętu pominięty — ${holo.stat.blad}`);
     } catch (e) { I.holo = null; ctx.zglos?.(`interfejs: hologram okrętu — ${e?.stack || e}`); }
+    // inne moduły (mapa, wezwania, dok) piszą komunikaty tą samą drogą
+    ctx.komunikat = (txt, tone = 'info', duration = 4) => kp.pushAlert(txt, { tone, duration });
     I.kursor = ctx.kanwa.style.cursor || '';
     I.gotowy = true;
   },
 
   akcja(id, ctx) {
     if (!I.gotowy) return false;
+    if (id === 'interfejs.zamknij') return zamknijWierzch();
     const g = I.sw.gracz;
     if (id === 'interfejs.skan') {
       const f = impuls(I.sk, g, I.sw.npcs, I.czas);
       if (f) {
-        I.zFali = f.z;      // fala zostaje na wysokości impulsu (okręt może dalej wznosić się / opadać)
-        I.nak.scan.ping(f.x, f.y, f.predkosc, f.zasieg, I.czas);
-        I.kokpit.pushAlert?.(`SKAN: IMPULS · ${f.kontakty.length} w zasięgu ${Math.round(f.zasieg / 1000)} km`, { tone: 'info', duration: 1.6 });
-      }
+        I.nak.skan.ping(f.x, f.y, f.z, f.predkosc, f.zasieg, I.czas);      // fala zostaje na wysokości impulsu
+        I.kokpit.pushAlert(`Skan: ${f.kontakty.length} ${odmiana(f.kontakty.length, 'kontakt', 'kontakty', 'kontaktów')} w promieniu ${Math.round(f.zasieg / 1000)} km`);
+      } else if (!shipPowerOn(ctx.fiz.gracz)) I.kokpit.pushAlert('Skan wymaga zasilania', { tone: 'warn' });
       return true;
     }
     if (id === 'interfejs.namierz') {
-      const m = ctx.S.mysz;
-      const pod = encjaPodKursorem(I.widok, I.sw.npcs, m.x, m.y);
-      const przed = I.namiar.cel;
-      namierzT(I.namiar, g, I.sw.npcs, pod);
-      if (!I.namiar.cel && !przed && I.namiar.ostatniPowod === 'brak kontaktów') I.kokpit.pushAlert?.('Brak kontaktów w zasięgu namiaru', { tone: 'warn', duration: 1.4 });
+      const m = ctx.S.mysz, przed = I.namiar.cel;
+      namierzT(I.namiar, g, I.sw.npcs, encjaPodKursorem(I.widok, I.sw.npcs, m.x, m.y));
+      if (!I.namiar.cel && !przed && I.namiar.ostatniPowod === 'brak kontaktów') I.kokpit.pushAlert('Nie ma kogo namierzyć', { tone: 'warn' });
       return true;
     }
     if (id === 'interfejs.nastepny') { namierzNastepny(I.namiar, g, I.sw.npcs); return true; }
@@ -235,15 +216,13 @@ export const modulInterfejsu = {
     krokCzujnikow(SensorSystem, I.sw, DT, I.klatka);
     if (I.holo) I.holo.zdarzenia(ctx.fiz);
     if (!shipPowerOn(ctx.fiz.gracz)) I.sk.fala = null;
-    krokSkanera(I.sk, I.czas, (e) => {
-      I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
-    });
+    krokSkanera(I.sk, I.czas, (e) => { I.nak.skan.odkryj(e, I.czas); });
     // zasięg namiaru pokrywa broń: ≥ 1,1 × największy zasięg broni gracza po mnożniku (moduł walki)
     ustawZasiegBroniNamiaru(ctx.hak?.walka?.zasiegMaks?.() || 0);
     pilnujCelu(I.namiar, I.sw.gracz);
   },
 
-  /** Po kamerze tej klatki (przed renderem): pozy encji z obrazu okrętów, widok HUD-u. */
+  /** Po kamerze tej klatki (przed renderem): pozy encji z obrazu okrętów, widok nakładki. */
   poKamerze(ctx, t) {
     if (!I.gotowy) return;
     const t0 = performance.now();
@@ -259,17 +238,16 @@ export const modulInterfejsu = {
   poRenderze(ctx, t) {
     if (!I.gotowy) return;
     I.klatka++;
-    const teraz = t.teraz;
-    const g = I.sw.gracz;
-    const t1 = performance.now();
-    // stan kroków 2 i 3 po adapterach: napęd co klatkę (tanio — migawka z lustra), grupy broni w rytmie kokpitu
-    const naped = stanNapedu(migawkaNapedu(ctx.hak?.naped), ctx.u, I.naped);
-    const walka = I.walka;
+    const teraz = t.teraz, g = I.sw.gracz, kp = I.kokpit, t1 = performance.now(), W = ctx.hak?.walka;
+    // stan napędu co klatkę (tanio — migawka z lustra), broń i reszta pasa w rytmie kokpitu
+    const napedStan = migawkaNapedu(ctx.hak?.naped), naped = stanNapedu(napedStan, ctx.u, I.naped);
     // zmiana DPR bez zdarzenia resize (okno przeniesione na inny monitor, zoom strony)
-    const dpr = devicePixelRatio || 1;
-    if (dpr !== I.dpr) { I.dpr = dpr; I.nak.rozmiar(innerWidth, innerHeight, dpr); }
+    if ((devicePixelRatio || 1) !== I.dpr) I.rozmiar();
+    // inny okręt gracza: barwy frakcji
+    const model = ctx.fiz.gracz?.d.klucz || '';
+    if (model && model !== I.model) { I.model = model; const id = barwyOkretu(MODELE_SZKIELETU[model]); if (id !== biezaceBarwy()) { ustawBarwy(id); I.radar3d.przebarw(); } }
     // radar ~10 Hz (od razu po nowym impulsie i zmianie zasięgu)
-    const zasieg = I.kokpit.getRadarRange();
+    const zasieg = kp.getRadarRange();
     if (teraz - I.tRadar >= RADAR_MS || I.sk.pingSerial !== I.ostatniPing || zasieg !== I.ostatniZasieg) {
       I.tRadar = teraz; I.ostatniPing = I.sk.pingSerial; I.ostatniZasieg = zasieg;
       const we = I.weEnv;
@@ -278,46 +256,38 @@ export const modulInterfejsu = {
       odswiezEnv(I.env, we);
       I.feed = I.radar.collect(I.env);
     }
-    const t2 = performance.now();
+    const t2 = performance.now(), jest = widac(), st = kp.stan;
     I.pomiar.radarMs = t2 - t1;
-    // kokpit ~30 Hz
     if (I.wylaczony) return;
-    if (teraz - I.tKokpit >= KOKPIT_MS) {
-      I.tKokpit = teraz;
-      const we = I.weKokpit;
-      we.gracz = g; we.bron = ctx.S.bron; we.kamera = ctx.kam.tryb; we.skaner = I.sk; we.namiar = I.namiar; we.radar = I.feed;
-      stanWalki(ctx.hak?.walka, walka);
-      we.naped = naped; we.walka = walka; we.dopalacz = !!t.wej?.dopalacz;
-      // obrót kadłuba (lustro z migawki): stabilizacja (L), powrót do płaszczyzny gry (Home)
-      we.stabilizacja = ctx.fiz?.stabilizacja !== false; we.powrot = !!ctx.fiz?.powrotPlaszczyzny;
-      const wlot = ctx.S.wlot ? ctx.S.wlot.nazwa : '';
-      if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — ${gestoscPowietrza(ctx.S.wlot) > 0 ? 'atmosfera' : 'strefa lądowania'}` : ''; }
-      we.lokacja = I._lokacja;
-      we.atmosfera = ctx.fiz.atmosfera;
-      daneKokpitu(we, I.dane);
-      I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr],
-        ctx.fiz.gracz?.d.klucz === 'atlas' ? ctx.fiz.superbronie?.stan : ctx.fiz.gracz?.deimos?.stan);
+    if (jest !== I._widac) { I._widac = jest; kp.host.hidden = !jest; I.nak.kanwa.style.display = jest ? '' : 'none'; if (!jest) ctx.kanwa.style.cursor = I.kursor; }
+    I.pauza.klatka(jest && !!ctx.S.pauza && !warstwa());
+    const C = krokCial(ctx, t, naped, jest);
+    // pas ~30 Hz
+    if (I.odRazu || teraz - I.tKokpit >= KOKPIT_MS) {
+      const dt = Math.min(0.2, (teraz - I.tKokpit) / 1000) || 0.033; I.tKokpit = teraz; I.odRazu = false;
+      wypelnijStanPasa(st, wejsciePasa(ctx, t, W, naped, napedStan, g));
+      podroz(ctx, st, napedStan, dt); kp.krokOdczytow(dt);
+      const R = kp.radar;
+      if (I.feed) { R.render(null, 0, 0, I.feed, { now: teraz }); R.we.zasiegBroni = st.zasiegReki > 0 ? st.zasiegReki : 0; listwaRadaru(st, I.feed.counts.hostile, I.feed.counts.friendly, I.feed.counts.neutral, R.range, R.orientLabel); }
+      if (jest) kp.rysuj(dt); else kp.czekaj(dt);
+      kp.strefy(I.strefy[0], I.strefy[3], I.strefy[1]); if (st.samaWieza) ctx.hak?.wezwania?.strefy?.(I.strefy[0], I.strefy[1]);     // karty wezwań stoją na miejscu taśmy i prawej części pasa
       I.pomiar.kokpitMs = performance.now() - t2;
     }
-    I.radar3d.klatka(t);
-    // hologram po odczytach kokpitu (te same wygładzone liczby), przed nakładką (jego prostokąt jest strefą napisów)
-    if (I.holo) klatkaHologramu(ctx, t);
+    I.radar3d.klatka(t, jest);
+    // hologram po odczytach pasa (te same wygładzone liczby)
+    if (I.holo) {
+      const we = I.weHolo; we.fiz = ctx.fiz; we.dt = t.dtGry || 0; we.dtK = t.dtK || 0; we.W = ctx.okno.W; we.H = ctx.okno.H; we.widac = jest && !st.samaWieza;
+      try { I.holo.klatka(we); } catch (e) { I.holo.zgas(e?.stack || String(e)); }
+    }
+    if (!jest) return;
     // nakładka co klatkę (pozy tej klatki)
     const m = ctx.S.mysz, r = I.weRys;
-    r.widok = I.widok; r.swiat = I.sw; r.namiar = I.namiar; r.skaner = I.sk; r.czas = I.czas;
-    r.mysz.x = m.x; r.mysz.y = m.y; r.mysz.nad = I.mysz === true;
-    r.bron = ctx.S.bron; r.walka = walka; r.kokpit = dolKokpitu(); r.tracks = I.kokpit.radar?.tracker?.tracks || null;
-    r.bronZimna = naped.zimna;
-    r.superbron = ctx.superbronie;
-    r.kameraSuperbroni = t.cam;
-    r.zFali = I.zFali;
-    // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
-    r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
-    // kierowanie ogniem: cele wskazane (znaczniki z kolejnością), tryb namierzania, napis salwy przy celowniku
-    r.cele = typeof ctx.hak?.walka?.obrazCelow === 'function' ? ctx.hak.walka.obrazCelow() : null;
-    // namierzanie ciał kursorem (cele podróży kroku 2)
-    r.strefy = I.strefy;
-    r.ciala = krokCial(ctx, t, naped);
+    r.widok = I.widok; r.swiat = I.sw; r.cel = I.namiar.cel; r.czas = I.czas; r.dt = t.dtK || 0; r.mysz.x = m.x; r.mysz.y = m.y; r.mysz.nad = I.mysz === true && I.nadKanwa;
+    r.pas = st; r.hud = kp.wysokosc; r.strefy = I.strefy; r.ciala = C; r.zimny = naped.zimna; r.auto = st.bronie[0]?.tryb === 'auto' || st.bronie[1]?.tryb === 'auto';
+    r.superbron = ctx.superbronie; r.kamera = t.cam;
+    // celownik: punkt celowania modułu walki (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
+    r.punkt = punktCelowaniaSceny(W, ctx.u, I.punkt);
+    r.cele = typeof W?.obrazCelow === 'function' ? W.obrazCelow() : null;
     I.nak.rysuj(r);
     I.pomiar.nakladkaMs = I.nak.stat.rysMs;
     // kursor systemowy: celownik zastępuje go nad kanwą gry; bez celownika — kursor strony
@@ -327,7 +297,7 @@ export const modulInterfejsu = {
 
   /** Mysz na kanwie: PPM klik (bez przeciągnięcia) na oznaczonym ciele = TRAVEL TO. Zdarzeń nie zużywa (obrót kamery). */
   wskaznik(typ, e, ctx) {
-    if (!I.gotowy) return false;
+    if (!I.gotowy || ekran()) return false;
     const nc = I.nc, teraz = performance.now();
     if (typ === 'down' && e.button === 2) ppmWcisniety(nc, e.clientX, e.clientY, teraz);
     else if (typ === 'move') ppmRuch(nc, e.clientX, e.clientY);
@@ -335,8 +305,7 @@ export const modulInterfejsu = {
       const h = ctx.hak?.naped, wybrany = h?.wybrany?.() || null;
       if (wybrany && I.kandydat === wybrany) {
         const ok = h.lecDoWybranego?.();
-        const c = I.cele ? I.cele.find((q) => q.id === wybrany) : null;
-        I.kokpit.pushAlert?.(ok ? `TRAVEL TO: ${c?.nazwa || wybrany}` : 'Podróż trwa — przerwanie: Enter', { tone: ok ? 'info' : 'warn', duration: 1.6 });
+        if (!ok) I.kokpit.pushAlert('Podróż już trwa, Enter ją przerywa', { tone: 'warn' });
         I.ppmLec = (I.ppmLec || 0) + (ok ? 1 : 0);
       }
     }
@@ -353,40 +322,41 @@ export const modulInterfejsu = {
     return {
       /** Stan interfejsu dla narzędzi. */
       stan() {
-        const g = I.sw?.gracz;
+        const g = I.sw?.gracz, st = I.kokpit?.stan;
         return {
-          gotowy: I.gotowy, czas: +I.czas.toFixed(3),
+          gotowy: I.gotowy, czas: +I.czas.toFixed(3), barwy: biezaceBarwy(), ekran: ekran(), warstwa: warstwa(),
           gracz: g ? { x: g.x, y: g.y, z: g.z, wys: g.wys, kurs: g.kurs, kadlub: g.hp, szkielet: [g.belki, g.belkiMax], plyty: [g.plyty, g.plytyMax], czesci: g.czesci } : null,
           okrety: I.sw ? I.sw.npcs.map((e) => ({ klucz: e.klucz, strona: e.strona, wrak: e.isWreck, x: e.x, y: e.y, z: e.z, swiadomosc: e._sensorAwareness })) : [],
           czesci: I.sw ? I.sw.czesci.length : 0,
           radar: I.feed ? { slady: I.feed.count, kontakty: I.feed.contacts.length, wrogowie: I.feed.counts.hostile, zasieg: I.feed.range, sladyNr: I.kokpit.radar?.tracker?.tracks?.size ?? 0 } : null,
-          skaner: { numer: I.sk.numer, fala: !!I.sk.fala, wykryte: I.sk.wykryte.map((w) => ({ klucz: w.encja.klucz, odl: Math.round(w.odl) })), nakladka: I.nak.scan.count },
+          skaner: { numer: I.sk.numer, fala: !!I.sk.fala, wykryte: I.sk.wykryte.map((w) => ({ klucz: w.encja.klucz, odl: Math.round(w.odl) })), nakladka: I.nak.skan.count },
           namiar: { cel: I.namiar.cel?.klucz || null, id: I.namiar.cel?.id || null, martwy: !!I.namiar.cel?.dead, powod: I.namiar.ostatniPowod },
-          naped: { tryb: I.naped.tryb, napis: I.naped.napis, warpState: I.naped.warpState, vMax: I.naped.vMax, zimna: I.naped.zimna, cel: I.naped.cel ? { ...I.naped.cel } : null },
-          walka: { jest: I.walka.jest, wReku: I.walka.wReku, zasieg: Number.isFinite(I.walka.zasieg) ? I.walka.zasieg : null, sloty: ['main', 'special', 'missile'].map((k) => ({ slot: k, nazwa: I.walka[k].nazwa, gotowosc: +I.walka[k].gotowosc.toFixed(2), zywe: I.walka[k].zywe, wReku: I.walka[k].wReku })) },
-          linia: I.dane ? { ...I.dane.linia, _c: undefined } : null,
-          nakladka: { ...I.nak.stat },
-          pomiar: { ...I.pomiar },
+          naped: { tryb: I.naped.tryb, warpState: I.naped.warpState, vMax: I.naped.vMax, zimna: I.naped.zimna, cel: I.naped.cel ? { ...I.naped.cel } : null },
+          pas: st ? { bronie: st.bronie.map((b) => (b ? { k: b.k, nazwa: b.nazwa, krotko: b.krotko, tryb: b.tryb, napis: b.napis, zywe: b.zywe, wszystkie: b.wszystkie, gotowosc: +b.gotowosc.toFixed(2), laduje: b.laduje, zasieg: b.zasieg, wRece: b.wRece } : null)),
+            tryb: st.tryb, miejsce: st.miejsce, uwagi: st.uwagi.slice(), predkosc: `${st.predkosc} ${st.jednostka}`, wys: st.wys, pion: st.pion, kurs: st.kurs, tarcza: st.tarczaPct, kadlub: st.kadlubPct, pd: st.pd,
+            zasiegReki: st.zasiegReki, radar: [...st.ile, st.zasiegRadaru], komunikaty: st.komunikaty.map((q) => q.txt), podroz: st.podroz } : null,
+          nakladka: { ...I.nak.stat, celPx: I.nak.stat.celPx ? { ...I.nak.stat.celPx } : null, celownikPx: I.nak.stat.celownikPx ? { ...I.nak.stat.celownikPx } : null },
+          znaki: I.nak.znaki.lista(),
+          pomiar: { ...I.pomiar, pasMs: I.kokpit?.rysMs },
           kamera: ctx.kam.cam.stan,
           ciala: { kandydat: I.kandydat, ladowany: I.nc.ladowany, ladunek: +I.nc.ladunek.toFixed(3), zanik: I.nc.zanik, naladowano: I.nc.naladowano,
-            wybrany: I.ciala.wybrany, ppmLec: I.ppmLec || 0, nadKanwa: I.nadKanwa, malych: I.nak.stat.malych,
-            px: I.nak.stat.cialo ? { ...I.nak.stat.cialo } : null,
+            wybrany: I.ciala.wybrany, ppmLec: I.ppmLec || 0, nadKanwa: I.nadKanwa, malych: I.nak.stat.malych, px: I.nak.stat.cialo ? { ...I.nak.stat.cialo } : null,
             rzuty: I.rzutyCial.map((q) => ({ id: q.id, x: +q.x.toFixed(1), y: +q.y.toFixed(1), rp: +q.rp.toFixed(1), wKadrze: q.wKadrze, przed: q.przed,
               kraw: q.naKrawedzi ? { x: +q.kraw.x.toFixed(1), y: +q.kraw.y.toFixed(1) } : null })),
             nastawy: { ...NAMIAR_CIAL }, strefy: I.strefy.map((r) => ({ ...r })) },
-          kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.scale },
+          kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.ekran.s },
           hologram: I.holo ? I.holo.stan() : null
         };
       },
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
-      /** Hologram okrętu (`HologramKokpitu`) albo null — narzędzie `scripts/webgpu/hologram-gra.mjs`. */
+      /** Hologram okrętu (`HologramKokpitu`) albo null. */
       hologram: () => I.holo,
       /** Encja na namiarze (obiekt trwały) albo null — kadr bitwy (`src/gra/kadr/modul.js`), co klatkę, bez alokacji. */
       celNamiaru: () => I.namiar?.cel || null,
-      /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki,
-       * [6]/[7] floty, [8] hologram okrętu, [9]/[10] napis przejazdu i tablica rozjazdu toru — tylko z torem)
-       * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
-      strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
+      /** Świat interfejsu (encje okrętów, tylko odczyt) — wezwania, mapa. */
+      swiat: () => I.sw,
+      /** Strefy UI (px CSS, obiekty trwałe — spis przy `I.strefy`) albo null bez widocznego interfejsu — kadr bitwy nie kładzie w nie celów. */
+      strefyUi: () => (I.gotowy && widac() ? I.strefy : null),
       /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
       namiarOkret() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok.id : -1; },
       /** Okręt lustra pod namiarem (obiekt — moduł walki sprawdza, że jest w bieżącym świecie, i stronę) albo null. */
@@ -401,30 +371,34 @@ export const modulInterfejsu = {
         return e && namierz(I.namiar, I.sw.gracz, e) ? klucz : null;
       },
       nastepny: () => modulInterfejsu.akcja('interfejs.nastepny', ctx),
-      /** Rzut środka okrętu `klucz` (z wysokością) kamerą ostatniej klatki: { x, y, depth } px CSS. */
       /** Prostokąty napisów nakładki ostatniej klatki (układ napisów — narzędzia sprawdzają, że się nie nakładają). */
       napisy: () => I.nak.napisy(),
+      /** Rzut środka okrętu `klucz` (z wysokością) kamerą ostatniej klatki: { x, y, depth } px CSS. */
       rzut(klucz) {
         const e = klucz === 'gracz' ? I.sw.gracz : I.sw.npcs.find((x) => x.klucz === klucz);
         return e ? { ...rzutEncji(I.widok, e, { x: 0, y: 0, depth: 1 }) } : null;
       },
       /** Kursor nad kanwą (celownik, namierzanie ciał) — narzędzia zrzutów. */
       mysz(x, y) { ctx.S.mysz.x = x; ctx.S.mysz.y = y; I.mysz = true; I.nadKanwa = true; },
-      /** Nastawy namierzania ciał (`NAMIAR_CIAL` — te same, które podepnie panel przełączników): zmiana pól → kopia. */
+      /** Nastawy namierzania ciał (`NAMIAR_CIAL`): zmiana pól → kopia. */
       nastawy(o = {}) { for (const k of Object.keys(o)) if (k in NAMIAR_CIAL) NAMIAR_CIAL[k] = o[k]; return { ...NAMIAR_CIAL }; },
       /** Rzut ciała-celu podróży `id` kamerą ostatniej klatki: { x, y, rp, wKadrze } px CSS albo null. */
       rzutCiala(id) {
         const q = I.rzutyCial.find((r) => r.id === id);
         return q ? { x: q.x, y: q.y, rp: q.rp, wKadrze: q.wKadrze, przed: q.przed, kraw: q.naKrawedzi ? { x: q.kraw.x, y: q.kraw.y } : null } : null;
       },
-      /** Kokpit widoczny / ukryty (pomiar czasu klatki z kokpitem i bez). */
+      /** Interfejs widoczny / ukryty (pomiar czasu klatki z interfejsem i bez). */
       kokpit(wl = true) {
-        I.wylaczony = !wl;
+        I.wylaczony = !wl; I._widac = null;
         if (I.kokpit?.host) I.kokpit.host.hidden = !wl;
         I.nak.kanwa.style.display = wl ? '' : 'none';
         if (!wl) ctx.kanwa.style.cursor = 'crosshair';
         return wl;
       },
+      /** Zestaw barw frakcji ('mars' | 'tn') bez zmiany okrętu — narzędzia zrzutów. */
+      barwy(id) { ustawBarwy(id); I.radar3d.przebarw(); return biezaceBarwy(); },
+      /** Komunikat nad taśmą broni — narzędzia zrzutów (moduły gry: `ctx.komunikat`). */
+      komunikat: (txt, tone = 'info') => { I.kokpit.pushAlert(txt, { tone }); return true; },
       radar3d: I.radar3d?.hak || null,
       zasiegRadaru: (r) => { I.kokpit.setRadarRange(r); return I.kokpit.getRadarRange(); },
       /** PPM trzymany / puszczony (narzędzia: w stanie zablokowanym PPM nic nie robi — czujka niewpięta). */
@@ -433,58 +407,93 @@ export const modulInterfejsu = {
   }
 };
 
+const odmiana = (n, a, b, c) => (n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+
+/** Wejście stanu pasa z haków modułów (obiekt trwały). */
+function wejsciePasa(ctx, t, W, naped, napedStan, g) {
+  const we = I.wePasa, fiz = ctx.fiz, ok = fiz.gracz;
+  we.gracz = g; we.okret = ok; we.naped = naped; we.napedStan = napedStan; we.atmosfera = fiz.atmosfera;
+  we.grupy = typeof W?.grupy === 'function' ? W.grupy() : null; we.obrona = typeof W?.obrona === 'function' ? W.obrona() : null;
+  we.zasoby = fiz.walka?.nastawy?.zasoby ? ok?.walka?.zasoby ?? null : null;      // energia z reaktora i amunicja (F2)
+  const Q = typeof W?.obrazCelow === 'function' ? W.obrazCelow() : null; we.cele = Q ? Q.n | 0 : 0; we.namierzanie = !!Q?.namierzanie;
+  const gotowe = fiz.bomby?.lustro?.gotowe; we.bomby = gotowe ? I._bomby : null; if (gotowe) for (const b of I._bomby) b.sekundy = gotowe[b.nr] || 0;
+  superbronie(ctx, ok, we.superbron);
+  const wlot = ctx.S.wlot ? ctx.S.wlot.nazwa : '';
+  if (wlot !== I._wlot) { I._wlot = wlot; I._miejsce = wlot ? `${wlot}, ${gestoscPowietrza(ctx.S.wlot) > 0 ? 'atmosfera' : 'strefa lądowania'}` : ''; }
+  we.miejsce = I._miejsce;
+  we.dopalacz = !!t.wej?.dopalacz && engineRunning(g); we.hamulec = !!t.wej?.wstecz;
+  // obrót kadłuba (lustro z migawki): stabilizacja (L), powrót do płaszczyzny gry (Home)
+  we.stabilizacja = fiz.stabilizacja !== false; we.powrot = !!fiz.powrotPlaszczyzny; we.kamera = ctx.kam.tryb;
+  const T = ok?.tarcza; we.postawa = !!T?.postawa;
+  const M = fiz.mysliwce?.lustro?.gracz; we.maszyny = '';
+  if (M && M[0] + M[1] > 0) { const k = (M[3] | 0) * 1000 + M[0] + M[1]; if (I._mk !== k) { I._mk = k; I._mt = `${ROZKAZ_MASZYN[M[3]] || 'W locie'} ${M[0] + M[1]}`; } we.maszyny = I._mt; }
+  we.skan = I.nak.skan.postep(I.czas); we.mapa = ekran() === 'mapa'; we.wezwania = warstwa() === 'wezwania';
+  return we;
+}
+
+/** Superbronie okrętu: 4 — Hexlance (Atlas) albo działo osiowe (Mars, M-07), 8 — Gungnir (Atlas). */
+function superbronie(ctx, ok, out) {
+  out.czwarta = out.osma = null; out.celuje = false; if (!ok) return;
+  const wybor = ctx.superbronie?.wybor || ''; out.celuje = !!wybor;
+  if (ok.deimos) {
+    const s = ok.deimos.stan; if (!s) return; const id = ok.d.klucz === 'niszczyciel-mars' ? 'mars_grot' : 'mars_deimos', K = bronOkretu(id) || bronOkretu('mars_deimos');
+    out.czwarta = wpis(I._czwarta, K.nazwa, s.deimos, K.przeladowanie, SUPERBRON.deimos.zasieg, wybor === 'deimos', s, 'deimos', K.energia);
+    return;
+  }
+  if (ok.d.klucz !== 'atlas' || !ctx.fiz.superbronie) return;
+  const s = ctx.fiz.superbronie.stan; if (!s) return;
+  const H = bronOkretu('hexlance_siege'), G = bronOkretu('death_ray');
+  out.czwarta = wpis(I._czwarta, 'Hexlance', s.hexlance, H.przeladowanie, SUPERBRON.hexlance.zasieg, wybor === 'hexlance', s, 'hexlance', H.energia);
+  out.osma = wpis(I._osma, 'Gungnir', s.gungnir, G.przeladowanie, SUPERBRON.gungnir.zasieg, wybor === 'gungnir', s, 'gungnir', G.energia);
+}
+/** W ładowaniu strzału (`s.faza`) kafel i celownik odliczają do strzału, potem do końca przeładowania. */
+function wpis(o, nazwa, sekundy, cykl, zasieg, wybrana, s, rodzaj, koszt) {
+  const lad = s.faza === 'ladowanie' && (s.rodzaj || rodzaj) === rodzaj, t = SUPERBRON[rodzaj].karta?.chargeTime || 1;
+  o.nazwa = nazwa; o.sekundy = lad ? Math.max(0.05, (1 - (s.u || 0)) * t) : sekundy || 0; o.cykl = lad ? t : cykl; o.zasieg = zasieg; o.wybrana = wybrana || lad; o.koszt = koszt || 0; return o;
+}
+
+/** Nad wieżyczką: podróż w toku z postępem albo wybrany cel przez kilka sekund po zmianie; odmowy napędu — komunikatem. */
+function podroz(ctx, st, N, dt) {
+  const kom = N?.komunikat || ''; if (kom !== I.komNapedu) { I.komNapedu = kom; if (kom) I.kokpit.pushAlert(komunikatNapedu(kom)); }
+  const h = ctx.hak?.naped, P = N?.podroz, wybrany = h?.wybrany?.() || null;
+  if (P?.cel) {
+    const g = ctx.fiz.gracz?.model.bodies[0].pos, T = P.trasa || []; let zostalo = 0, x = g?.x || 0, y = g?.y || 0, z = g?.z || 0;
+    for (let i = Math.max(0, P.i | 0); i < T.length; i++) { const q = T[i], a = q.x - x, b = q.y - y, c = (q.z || 0) - z; zostalo += Math.sqrt(a * a + b * b + c * c); x = q.x; y = q.y; z = q.z || 0; }
+    const u = P.dystans > 0 ? Math.max(0, Math.min(1, 1 - zostalo / P.dystans)) : 0, k = Math.round(u * 100);
+    if (I._pk !== k || I._pc !== P.cel.id) { I._pk = k; I._pc = P.cel.id; st.podroz = `${P.cel.nazwa} ${k}%`; }
+    st.podrozUlamek = u; I.wybranyCel = wybrany; I.celDo = 0; return;
+  }
+  I._pk = -1; st.podrozUlamek = 0;
+  if (wybrany !== I.wybranyCel) { const pierwszy = I.wybranyCel === null; I.wybranyCel = wybrany; I.celDo = pierwszy ? 0 : CEL_PODROZY_S; const c = I.cele?.find((q) => q.id === wybrany); st.podroz = c ? `Cel: ${c.nazwa}, ${tekstOdleglosci(c.odleglosc, c.id)}, Enter — leć` : ''; }
+  I.celDo = Math.max(0, I.celDo - dt); if (!I.celDo) st.podroz = '';
+}
+
 /**
  * Namierzanie ciał w klatce: cele napędu (~10 Hz), rzuty kamerą tej klatki, kandydat pod kursorem (okręt pod kursorem,
- * kokpit, panele, kursor poza kanwą — brak), krok ładowania; naładowane ciało → wybrany cel podróży (jak N / B).
+ * pas, panele, kursor poza kanwą — brak), krok ładowania; naładowane ciało → wybrany cel podróży (jak N / B).
  * → dane rysunku (`I.ciala`) albo null (bez modułu napędu).
  */
-function krokCial(ctx, t, naped) {
+function krokCial(ctx, t, naped, jest) {
   const h = ctx.hak?.naped;
   if (!h || typeof h.celeSwiata !== 'function') return null;
-  // Nad lądowiskiem znacznik odległej planety z linią do środka kadru
-  // przebijał się przez chmury nad sylwetką. Podróż jest tu niedostępna.
-  if (ctx.fiz?.atmosfera?.h < ctx.lot21?.k.atm) {
-    I.kandydat = null;
-    krokNamiaruCial(I.nc, null, null, t.dtK || 0);
-    return null;
-  }
   if (t.teraz - I.tCele >= 100 || !I.cele) { I.tCele = t.teraz; I.cele = h.celeSwiata(); if (!I.przel) I.szukajPrzel?.(); }
+  // nad lądowiskiem znacznik odległej planety przebijał się przez chmury nad sylwetką; podróż jest tu niedostępna
+  if (!jest || ctx.fiz?.atmosfera?.h < ctx.lot21?.k.atm) { I.kandydat = null; krokNamiaruCial(I.nc, null, null, t.dtK || 0); return null; }
   const cam = ctx.kam.cam;
-  // strefa kokpitu (kopuła, linia nad nią, szyna broni) — jak przycięcie nakładki
-  const kp = dolKokpitu(), z = I.strefy[3];
-  rzutujCiala(I.cele, ctx.u, cam, I.rzutyCial, kp);
-  z.x0 = cam.viewW / 2 - 1.05 * kp; z.x1 = cam.viewW / 2 + 1.05 * kp; z.y0 = cam.viewH - kp - 8; z.y1 = cam.viewH;
+  rzutujCiala(I.cele, ctx.u, cam, I.rzutyCial, I.kokpit.wysokosc, I.nak.ekran.u, h.wybrany?.() || null);
   const m = ctx.S.mysz;
   // kursor nad kanwą; ładowanie stoi przy ogniu (LPM) i przeciąganiu kamery (ŚPM, PPM z ruchem) — kandydata wtedy nie ma
   const b = I.przyciski | 0, wm = I.wejMysz;
   wm.lewy = m.lewy || (b & 1) !== 0; wm.prawy = m.prawy || (b & 2) !== 0; wm.srodek = m.srodek || (b & 4) !== 0;
-  const nad = I.mysz && I.nadKanwa && !ladowanieWstrzymane(wm, I.nc);
+  const nad = I.mysz && I.nadKanwa && !warstwa() && !ladowanieWstrzymane(wm, I.nc);
   const okretPod = nad ? encjaPodKursorem(I.widok, I.sw.npcs, m.x, m.y) : null;
   const kand = kandydatPodKursorem(I.rzutyCial, ctx.u, cam, m.x, m.y, I.nc.ladowany, nad, I.strefy, okretPod);
   I.kandydat = kand;
   const wybrany = h.wybrany?.() || null;
   const nal = krokNamiaruCial(I.nc, kand, wybrany, Math.min(0.1, t.dtK || 0));
-  if (nal) {
-    h.wybierz?.(nal);
-    const c = I.cele.find((q) => q.id === nal);
-    I.kokpit.pushAlert?.(`CEL PODRÓŻY: ${c?.nazwa || nal} · PPM — leć`, { tone: 'info', duration: 1.8 });
-  }
+  if (nal) h.wybierz?.(nal);
   const C = I.ciala;
   C.rzuty = I.rzutyCial; C.nc = I.nc; C.wybrany = nal || wybrany; C.kandydat = kand;
   C.lot = naped.cel ? (ctx.fiz?.napedStan?.podroz?.cel?.id || null) : null; C.podroz = !!ctx.fiz?.napedStan?.podroz;
   return C;
-}
-
-/** Hologram okrętu w klatce; błąd gasi go na stałe i oddaje łuki (reszta interfejsu działa dalej). */
-function klatkaHologramu(ctx, t) {
-  const we = I.weHolo;
-  we.fiz = ctx.fiz; we.dt = t.dtGry || 0; we.dtK = t.dtK || 0; we.W = ctx.okno.W; we.H = ctx.okno.H;
-  we.widac = !document.body.classList.contains('bez-hud') && !document.body.classList.contains('w-doku');
-  try { I.holo.klatka(we); } catch (e) { I.holo.zgas(e?.stack || String(e)); }
-}
-
-/** Dolny margines znaczników krawędzi [px CSS]: kopuła kokpitu i szyny (skala kokpitu). */
-function dolKokpitu() {
-  const s = I.kokpit?.scale || 1;
-  return Math.round(250 * s);
 }

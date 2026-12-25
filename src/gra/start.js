@@ -346,7 +346,8 @@ async function main() {
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);
     const tR = performance.now();
-    Core3D.render();
+    // ekran na całym oknie (mapa układu, uzbrojenie) rysuje własną scenę zamiast świata; gra pod nim biegnie dalej
+    if (ctx.scenaEkranu) Core3D.renderZone(ctx.scenaEkranu.scena, ctx.scenaEkranu.kamera, true); else Core3D.render();
     const tP = performance.now();
     modulyHak('poRenderze', ctx, T);
     ctx.pamiec?.klatka();

@@ -27,6 +27,7 @@ import { wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
+import { eskortuj, odstepWSzyku, ominKadluby } from '../wezwania/eskorta.js';
 import { ogladajRing } from './ring.js';
 
 const TWO_PI = Math.PI * 2;
@@ -230,7 +231,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
     M.tryb = TRYB_AI.WRAK; Z.aktywny = false; W.ogien.fill(0); W.cel.tryb = 0; M.celId = -1;
     return;
   }
-  const AO = AI_OKRETOW, duch = duchSceny(sc);
+  const AO = AI_OKRETOW, duch = duchSceny(sc); Z.wychyl = Z.limit = Infinity;
   // zasięgi żywych wież (jedno miejsce — `zasiegiWiez`) i wzrok: WZROK DALEJ NIŻ BROŃ — większe z (wykrycie, 1,3 × największy
   // zasięg własnej broni) — przy mnożnikach zasięgu broń nie sięga dalej, niż okręt widzi
   zasiegiWiez(sc.walka, W, M);
@@ -264,11 +265,16 @@ export function decyzja(sc, ok, A, dt, U, K) {
     if (M.tryb !== TRYB_AI.CZUWA || !Number.isFinite(M.stoiX)) { M.stoiX = p.x; M.stoiY = p.y; }
     M.tryb = TRYB_AI.CZUWA; M.odl = 0;
     Z.aktywny = true; Z.px = M.stoiX; Z.py = M.stoiY; Z.mvx = 0; Z.mvy = 0; Z.face = NaN; Z.zc = p.z; Z.dopalacz = false; Z.przybycie = 80;
-    separacja(sc, ok, Z, A); ogladajRing(sc, ok, A);
+    // wezwany okręt trzyma miejsce w szyku przy graczu zamiast stać (`wezwania/eskorta.js`)
+    A.wSzyku = !!A.wezwany && eskortuj(sc, ok, A, Z);
+    separacja(sc, ok, Z, A);
+    if (A.wSzyku) odstepWSzyku(sc, ok, A, Z);
+    if (A.wezwany) ominKadluby(sc, ok, A, Z);
+    ogladajRing(sc, ok, A);
     W.ogien.fill(0); W.cel.tryb = 0;
     return;
   }
-  M.stoiX = NaN;
+  M.stoiX = NaN; A.wSzyku = false;
   // — kinematyka celu (widoczny: ciało; pamięć: ostatnie miejsce, bez prędkości)
   let tx = M.ostX, ty = M.ostY, tz = M.ostZ, tvx = 0, tvy = 0;
   if (widoczny) { const q = cel.model.bodies[0]; tx = q.pos.x; ty = q.pos.y; tz = q.pos.z; tvx = q.vel.x; tvy = q.vel.y; }
@@ -340,7 +346,9 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // wysokość: cel + nadCelem, w granicach sceny
   const z0 = sc.zStartu ?? 0, G = sc.pierscienie?.wPoblizu(p) ? Infinity : K.granicaZ;
   Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));
-  separacja(sc, ok, Z, A); ogladajRing(sc, ok, A, widoczny ? cel.model.bodies[0] : null);
+  separacja(sc, ok, Z, A);
+  if (A.wezwany) ominKadluby(sc, ok, A, Z);
+  ogladajRing(sc, ok, A, widoczny ? cel.model.bodies[0] : null);
   M.tryb = !widoczny ? TRYB_AI.POSCIG : presja > 1 ? TRYB_AI.ODWROT : band.holding ? TRYB_AI.TRZYMA : TRYB_AI.PODEJSCIE;
   M.odl = dist3;
   // — ogień: tylko w widoczny cel w zasięgu którejś grupy
@@ -418,6 +426,7 @@ function punktNaKadlubie(cel, M, U, dist) {
   M.lokNowy = false;
 }
 
+const BEZ_STREF = Object.freeze([]);
 /**
  * Unik taranu i kul planet: przesunięcie prędkości zadanej (Z.sx, Z.sy) od okrętów bliżej niż strefa (promienie × k +
  * zapas, 3D) i od kul ciał (R + atmosfera + zapas); punkt zamiaru w kuli — wypchnięty na jej brzeg.
@@ -427,7 +436,7 @@ function separacja(sc, ok, Z, A) {
   const vmax = (A.lot && A.lot.spec ? A.lot.spec.maxSpeed : 500);
   const hamowanie = (A.lot && A.lot.spec ? A.lot.spec.decel : 300) * AI_OKRETOW.pilot.hamowanie;
   let sx = 0, sy = 0;
-  const L = sc.okrety;
+  const L = A.wSzyku ? BEZ_STREF : sc.okrety;     // w szyku odstępy liczy `odstepWSzyku`
   const nW = kuleKadluba(ok, _wlasny);
   for (let i = 0; i < L.length; i++) {
     const o = L[i];

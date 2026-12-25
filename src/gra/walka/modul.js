@@ -371,7 +371,7 @@ export const modulWalki = {
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
       if (typ === 'down') {
         const id = okretPodKursorem(ctx, e.clientX, e.clientY), r = wskazLubZdejmij(S, id);
-        komunikat(r === 'dodany' ? `CEL ${S.wskazane.length} WSKAZANY` : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
+        komunikat(r === 'dodany' ? 'CEL WSKAZANY' : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
       }
       return true;
     }

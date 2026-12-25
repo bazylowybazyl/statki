@@ -52,7 +52,7 @@ export function krokNapedu(sc, dt) {
   for (let i = 0; i < sc.kukly.length; i++) {
     const ok = sc.kukly[i], c = ok.model.bodies[0].pos, R = przeszkodaR(ok);
     const o = P[i] || (P[i] = { id: `okret:${i}`, nazwa: ok.d.nazwa || ok.d.klucz, x: 0, y: 0, z: 0, R: 0, rOmin: 0 });
-    o.x = c.x; o.y = c.y; o.z = 0; o.R = R; o.rOmin = R + ZAPAS_OKRETU;
+    o.x = c.x; o.y = c.y; o.z = 0; o.R = R; o.rOmin = ok.ai?.wezwany && ok.dzialajacy ? 0 : R + ZAPAS_OKRETU;   // eskorta leci z graczem i sama schodzi z drogi, jej wrak już nie
   }
   // ściany ringu: automat nie obraca okrętu w ścianę i nie oddaje sterów w jego bryle
   n.sciany = sc.ring != null && typeof n.krok === 'function' ? (n._sciany ??= new ScianyNapedu(sc)) : null;

@@ -48,7 +48,7 @@ export function utworzEnvRadaru(opcje = {}) {
     hullMetrics: (e) => wymiaryKadluba(e, _hm),
     spriteOf: () => null,
     spriteRotOf: () => 0,
-    nameOf: (e) => String(e?.nazwa || '').toUpperCase(),
+    nameOf: (e) => String(e?.nazwa || ''),
     stationName: (st) => String(st?.name || 'STACJA')
   };
 }

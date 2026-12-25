@@ -153,9 +153,9 @@ paths:
   (`'dawny'` | `'uproszczony'`, jak panel), `warstwy(o)`, `dawne`, `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
   `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
   przy pełnej puli).
-- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = nośność z wnętrzności (bez nich procent płyt), pasek TARCZY = HP tarczy, gdy pole istnieje
+- INTERFEJS (`encje.js`, `stanPasa.js`): KADŁUB = nośność z wnętrzności (bez nich procent płyt), TARCZA = HP tarczy, gdy pole istnieje
   (`T.wl` z migawki — przełącznik i nie-wrak — i stan inny niż WYŁ / GASZENIE; rdzeń ładuje HP także bez pola), inaczej 0;
-  karta celu tak samo; szkielet (belki) w podpisie celu „SZKIELET %”. Encja interfejsu: `tarcza`, `tarczaMax`,
+  opis celu tak samo. Encja interfejsu: `tarcza`, `tarczaMax`,
   `tarczaStan`, `tarczaBlokuje`.
 - AI: wróg strzela i obrywa przez ten sam rdzeń. Stan tarczy NPC jest w workerze (`ok.tarcza`: `val`, `max`, `stan`,
   `blokuje()`). ODWRÓT NA ODBUDOWĘ TARCZY (decyzja użytkownika 2026-12-14): mózg podaje `ok.tarcza` warstwie decyzji
@@ -204,8 +204,7 @@ paths:
 Decyzja użytkownika 2026-12-22 po obejrzeniu trzech wariantów: „z tego wszystkiego podoba mi się najbardziej tarcza, która jest w grze”. Gra ZOSTAJE na płytkach-heksach. Włókna, membrana i szkło zostają w demie, niewpięte. Płynne szkło użytkownik przeznaczył na efekt WODY (strzały w morza, jeziora i rzeki, okręt wpadający do wody).
 
 - Wspólna scena `scena.js`: prawdziwy Atlas i rdzeń tarczy gry (HP, dziury, pękanie, rozruch), warianty to tylko obraz tych samych zdarzeń. Interfejs wariantu, lista „co ma być widać” i gust użytkownika: `dema/tarcza-wyglad/KONTRAKT.md`. Klik / przytrzymanie = ostrzał, klawisze 1–4 = wygląd. Narzędzie: `node scripts/webgpu/tarcza-wyglad-demo.mjs --wariant <id> --sceny … [--kamera gra,blisko,detal] [--koszt 1]`.
-- Powłokę z tych samych płytek (`plytkiTarczy`) ma hologram okrętu w kokpicie (`src/3d/hologram/`, reguła `interfejs-gry`): wpięcie
-  wybranego wariantu do gry zmienia też jego powłokę, żeby pole i hologram wyglądały tak samo.
+- Na pasie walki tarczę pokazuje gładki obrys okrętu (`powloka.js`, reguła `interfejs-gry`), nie płytki: zmiana wyglądu pola go nie dotyczy.
 - WŁÓKNA (`wlokna/`): pole = 176 strun od dziobu do rufy × 128 węzłów (`linie.js`), każda struna liczona na GPU (krok 1/480 s: napięcie wzdłuż, słabsze sprzężenie w poprzek, sprężyna do linii spoczynku). Stan węzła: przesunięcie w ramie linii, energia płynąca ku rufie i osobno ku dziobowi, żar, życie. Trafienie wgniata struny, rozpycha je na boki i wpuszcza energię; ślad jest wydłużony wzdłuż linii i nierówny między strunami (nie okrąg). Zerwanie (życie 0) — dziura z bitów rdzenia albo pęknięcie: energia nie przechodzi, zamienia się w żar na wolnym końcu.
 - Obraz włókien: sploty po 5 nitek (wstęgi do kamery), zorza między strunami, krople stopionego pocisku ślizgające się po liniach, załamanie, światła biegnące po kadłubie z energią. Z daleka mniej strun, ale mocniejszych (rangi `i mod 4` wg pikseli na jednostkę). Wierzchołka bez światła nie odcinać przez `w`/pozycję poza kadrem — trójkąt rozciąga się przez ekran; wstęga zwija się do zera szerokości.
 - Światło włókien na pancerzu: osobna siatka tuż nad płytami MNOŻY obraz (dst · (1 + S), energia rozmyta na ±15 strun) — detal kadłuba zostaje, puste niebo nie świeci; S ≤ 5, bo rozżarzone całe pole przepala kadr na biało.
