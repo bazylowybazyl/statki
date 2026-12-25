@@ -3,10 +3,11 @@
 const OD = 2200, DO = 5000;               // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
 const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
 
-/** `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół (jednostkowe wektory kuli). Zwraca średnie { barwa, woda, nachylenie, noc }. */
-export function gruntPiksela(T, { grunt, noc }, dir, dx, dy, piksel) {
+/** `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół (jednostkowe wektory kuli). Zwraca średnie { barwa, woda, nachylenie, noc }.
+ * `widac` 0…1 — ile gruntu widać przez chmury: pod pełną chmurą nie liczy się wcale. */
+export function gruntPiksela(T, { grunt, noc }, dir, dx, dy, piksel, widac = null) {
   const { Loop, If, float, int, normalize, smoothstep, step, vec2, vec3 } = T;
-  const daleko = smoothstep(OD, DO, piksel).toVar(), ile = step(OD, piksel).mul(3).add(1).toVar(), waga = float(1).div(ile).toVar();
+  const daleko = smoothstep(OD, DO, piksel).toVar(), ile = widac ? step(OD, piksel).mul(3).add(1).mul(step(0.012, widac)).toVar() : step(OD, piksel).mul(3).add(1).toVar(), waga = float(1).div(widac ? T.max(ile, 1) : ile).toVar();
   const barwa = vec3(0).toVar(), swiatla = vec3(0).toVar(), woda = float(0).toVar(), nachylenie = vec2(0).toVar(), p = daleko.mul(-0.5).add(1).mul(piksel).toVar();
   Loop({ start: int(0), end: int(ile), type: 'int', condition: '<' }, ({ i }) => {
     const nr = float(i).toVar(), o = vec2(0).toVar();

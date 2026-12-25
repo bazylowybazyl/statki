@@ -27,7 +27,7 @@ export function materialZRegul(id, uniforms) {
     // Z daleka przesunięcia nie ma, a przecięcie z kulą w float32 zaczyna drżeć.
     const dir = daleko.lessThan(2600).select(przesuniety, naKuli).toVar(), vx = dFdx(dir).toVar(), vy = dFdy(dir).toVar(), dx = length(vx).mul(R).toVar(), dy = length(vy).mul(R).toVar();
     // Przy krawędzi tarczy piksel jest wydłużony. Pełna większa strona rozmywa widnokrąg, a sama mniejsza migocze w ruchu.
-    const piksel = max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar(), g = gruntPiksela(TSL, zestaw, dir, vx, vy, piksel);
+    const piksel = max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar(), chmury = zestaw.chmury?.(naKuli) ?? null, g = gruntPiksela(TSL, zestaw, dir, vx, vy, piksel, chmury?.przez);
     const E = vec3(dir.z, 0, dir.x.negate()).div(max(length(dir.xz), 0.004)).toVar(), N = cross(dir, E), normalna = dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y));
     return { normal: normalize(transformNormalToView(normalna)), day: g.barwa, water: g.woda, night: g.noc };
   } });

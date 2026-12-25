@@ -908,6 +908,8 @@ class DirectPlanet {
             : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)
                 : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms))));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
+        // Kula z reguł czeka na chmury i dziurę gryzu (`ziemiaLot.wepnij`), inaczej duży shader kompilowałby się dwa razy.
+        if (zRegul) this.mesh.visible = false;
         // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
         if (this.data.ladowanie?.glob) this.zaTerenem = odsunGlebie(material);
         if (maps?.pit) {
