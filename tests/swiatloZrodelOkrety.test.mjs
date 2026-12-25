@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { Fn, cameraWorldMatrix, float, normalViewGeometry, vec4 } from 'three/tsl';
+import { Fn, cameraWorldMatrix, float, normalViewGeometry, vec3, vec4 } from 'three/tsl';
 import { luminancja, scenaKadluba } from './helpers/pikselKadluba.mjs';
 import { MODEL_LIGHT_OWNER, OMNI } from '../src/3d/fx/lightGrid.js';
 import { zastosujSwiatloKadluba, swiatloBelek, swiatloProste, ustawSwiatloWybuchu, SWIATLO_KADLUBA } from '../src/3d/okretySzkielet/swiatloKadluba.js';
@@ -165,6 +165,11 @@ test('rakiety w locie i trafienia dokładają światło do siatki gry; przy „d
   assert.equal(r.stat.swiatla, OBRAZ_RAKIET.swiatlo.najwiecej);
   assert.ok(Math.abs(L.pxy[1] + (Y + 50)) < 1 && Math.abs(L.pxy[0] - X) < 60, 'układ gry: y odwrócone');
   assert.ok(Math.abs(L.pdata[0] - 700) < 1 && L.pdata[1] > 3 * L.pdata[3], 'wysokość lotu, barwa płomienia');
+  // trafienie salwy dokłada swoje światło obok płomieni i znika przy „dawne”
+  r.trafienia.dodaj(r.efekty, [100, 0, 700, 0, 0, 1, 0, 0, 0], 0, 0.02, false);
+  L.points = 0; r.przedRenderem(0.07, 0, cam); assert.equal(L.points, OBRAZ_RAKIET.swiatlo.najwiecej + 1);
+  // rakiety poza kadrem nie zajmują miejsc tym, które widać: ostatnie dwadzieścia świeci, choć osiemdziesiąt jest przed nimi na liście
+  L.setView(X + 595, -Y - 1000, X + 2000, -Y + 1000); L.points = 0; r.przedRenderem(0.075, 0, cam); assert.ok(L.points >= 10 && r.stat.swiatla === L.points, `${L.points}`); L.clearView();
   L.points = 0; wariant(0); r.przedRenderem(0.1, 0, cam);
   assert.equal(L.points, 0);
 });
@@ -252,4 +257,9 @@ test('dach ringu gasi Słońce i odbicia nieba na kadłubie, lampy i wybuchy pod
   C.poswiata.value.set(0, 0, 0, 0); C.slonce.value.set(0, 1e6, 0, 5e4);
   assert.ok(Math.abs(luminancja(kadlub(P, JASNA)) - luminancja(wSloncu)) < 1e-4, 'nad dachem pełne Słońce');
   dach = true; wariant(0); assert.ok(luminancja(kadlub(P, JASNA)) >= luminancja(wSloncu) - 1e-4, 'dawne światło dachu nie zna');
+  wariant(1); assert.ok(Math.max(...kadlub(P, JASNA)) < 1e-4, 'nowe → dawne → nowe na tym samym materiale');
+  // pokruszona szyba okrętu nie świeci sama z siebie (zostaje odbicie gwiazd × `umbra`), w Słońcu jest biała, a przy „dawne” wraca stała
+  const { materialSzkla } = await import('../src/3d/szklo/szkloTSL.js'), szyba = T.material(materialSzkla({ L: vec3(0, 1, 0), odcien: [0.5, 0.6, 0.6], pekniecie: () => vec4(1, 1, 0, 0) })), j = () => luminancja(szyba(P, JASNA));
+  const podDachem = j(); dach = false; const wPelnym = j(); assert.ok(podDachem < 0.012 && wPelnym > 0.1 && podDachem < 0.05 * wPelnym, `${podDachem} / ${wPelnym}`);
+  wCieniuPlanety(true); const wCieniu = j(); wariant(0); assert.ok(wCieniu < 0.012 && j() > wCieniu + 0.01, `${wCieniu} / ${j()}`); wariant(1); wCieniuPlanety(false);
 });
