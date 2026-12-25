@@ -15,7 +15,7 @@ import { KLAPA_KOLEJKI, Z_TORU } from '../src/game/tor21/trasa21.js';
 import { wczytajZestaw21, zSiecia21 } from '../src/3d/tor21/zestaw21.js';
 import { wczytajTor21 } from '../src/3d/tor21/tor21.js';
 import { OSWIETLENIE, POLA, TRYB } from '../src/3d/tor21/rozklad21.js';
-import { OKRES_DROGI, STREFA } from '../src/3d/tor21/miejscaSieci21.js';
+import { OKRES_DROGI, STREFA } from '../src/game/tor21/miejscaSieci21.js';
 import { PROFILE_ZJAZDU, nachylenieZjazdu, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
 import { POL_STATKU } from '../src/okrety-szkielet/naped/kolejkaToru.js';
 import { wygnijPunkt } from '../src/3d/tor21/luk21.js';

@@ -75,9 +75,9 @@ function kulaWKadlubie(mapa, x, y, z, r) {
 }
 
 export class RuchRinguSceny {
-  /** `dane` — z `daneRuchuRingu`: { orbita, srodek: { x, y } w układzie fizyki, wyjete: [adresy montażu], dworce: bool }. */
+  /** Orbita jest własną kopią, bo układ lewej strony odkłada na niej funkcje, a `dane` wracają na stronę z odpowiedzią na rozkaz. `dane` — z `daneRuchuRingu`: { orbita, srodek: { x, y } w układzie fizyki, wyjete: [adresy montażu], dworce: bool }. */
   constructor(dane) {
-    const o = this.orbita = dane.orbita, montaz = montazOrbity21(o);
+    const o = this.orbita = { ...dane.orbita }, montaz = montazOrbity21(o);
     for (const id of dane.wyjete ?? PUSTE) montaz.ustaw(id, false);
     this.srodek = dane.srodek;
     this.R = utworzRuchRingu21({ orbita: o, montaz, dworce: dane.dworce ? dworce21(o).map((d) => ({ cumy: cumy21(d) })) : null });

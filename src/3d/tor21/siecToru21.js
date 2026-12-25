@@ -8,8 +8,8 @@
 import { klapyWindy, pomostWindy } from '../../okrety-szkielet/naped/kolejkaPokladu.js';
 import { POKLAD_LEWY, bokZjazdu, lagodnie, zZjazdu, PROFILE_ZJAZDU } from '../../game/ringStocznia/lewa21.js';
 import { KLAPA_KOLEJKI, Z_TORU, nrDrogi } from '../../game/tor21/trasa21.js';
-import { Element, zegnij, DNO, IGLICA_ZEJSCIA, OKRES_DROGI, STREFA, Z_POKLADU, kodSwiatel, utworzMiejscaSieci } from './miejscaSieci21.js';
-import { OSWIETLENIE, PROGI_TORU, RODZAJ, TRYB, WYSOKOSC_SWIATA } from './stale21.js';
+import { Element, zegnij, DNO, IGLICA_ZEJSCIA, OKRES_DROGI, STREFA, Z_POKLADU, kodSwiatel, utworzMiejscaSieci } from '../../game/tor21/miejscaSieci21.js';
+import { OSWIETLENIE, PROGI_TORU, RODZAJ, TRYB, WYSOKOSC_SWIATA } from '../../game/tor21/stale21.js';
 export { OKRES_DROGI, STREFA, Z_POKLADU };
 
 /** Progi [m przy kadrze 1080 i 50°]: pełna szyna na pokładzie, koniec średniego i dalekiego poziomu, cień na pokładzie, tyle rury widać przez portal. */

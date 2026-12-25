@@ -4,7 +4,9 @@
 // najwyżej dziesięć statków przy jednym parkingu. Droga: korytarz szeroki na 1200 m naprzeciw środka parkingu (przyloty jego połową od strony R01,
 // odloty drugą, wyżej), zniżanie nad drogę z kosmosu, dalej powoli nad płytą i pionowo na łoże. Wszystko prostopadle do ringu, więc szlaki bram G
 // zostają z boku (test).
-import { POKLAD_LEWY, STATKI_LEWA } from '../../game/ringStocznia/lewa21.js';
+//
+// Czyta je obraz (`src/3d/lewa21/lewaStrona.js`) i ruch ringu (`ruchRingu21.js`, linia PARKING), bo w te statki można wlecieć.
+import { POKLAD_LEWY, STATKI_LEWA } from './lewa21.js';
 
 const M = Object.freeze({ daleko: 16000, droga: 9350, korytarz: 1200, zDaleko: 250, zNad: -700, zOdlotu: 700, v0: 480, vNad: 60, obrot: 7, zawis: 1.5, naraz: 8 });
 export const RUCH_PARKINGU = M;

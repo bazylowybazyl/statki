@@ -1,4 +1,4 @@
-// TOR SZYBKIEGO RUCHU: stałe wspólne dla listy egzemplarzy (`rozklad21.js`, `siecToru21.js`) i materiałów. Osobny plik bez importów, bo te moduły czytają się nawzajem.
+// TOR SZYBKIEGO RUCHU: stałe obrazu wspólne dla rozstawienia (`miejscaSieci21.js`), listy egzemplarzy (`src/3d/tor21/rozklad21.js`, `siecToru21.js`) i materiałów. Osobny plik bez importów, bo te moduły czytają się nawzajem.
 
 /** Sposób ustawienia: prosto, wygięte po osi rampy, podpora rozciągana w pionie, a od `wiraz` w górę numer miejsca na obwodzie (`luk21.js`).
  * Ułamek przy „prosto” to siła wygaszenia wsporników. */

@@ -30,7 +30,7 @@ export const modulRuchuRingu = {
   async start(ctx) {
     this.tabor = null; this.wlaczony = false; this.kolejka = []; this._g = [0, 0]; this._v = [0, 0]; this._o = { x: 0, y: 0, z: 0, size: 1, profile: 'escort', vx: 0, vy: 0, axisX: 0, axisY: 0 };
     const u = modulStoczni.uklad, tabor = modulStoczni.obraz?.przesla?.tabor; if (!u?.droga?.orbita || !tabor) return;
-    this.tabor = tabor;
+    this.tabor = tabor; modulStoczni.obraz.przesla.lewa?.ruch?.(tabor.statki);      // rozbity statek znika także z parkingu lewej strony
     if (kolizjeWlaczone(ctx.przelaczniki)) await this.wlacz(ctx, true);
     if (modulDworca.obraz?.ruch) modulDworca.obraz.ruch.statki = tabor.statki;      // rozbity statek przy molu znika także z obrazu dworca
     ctx.F.naZmianeOkretow?.push?.((co) => { if (co === 'reset') { this.kolejka.length = 0; tabor.statki.wczytaj(null); } });

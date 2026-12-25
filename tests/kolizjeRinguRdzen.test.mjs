@@ -28,10 +28,10 @@ const v = (ok) => { const b = ok.model.bodies[0].vel; return Math.hypot(b.x, b.y
 
 test('pliki, budowa i wyłącznik: te same nazwy co w polu, brak pliku to błąd, a zdjęte ściany wracają bez ponownej budowy', () => {
   assert.deepEqual({ ...PLIKI_RINGU }, { ...PLIKI_POLA21 });
-  assert.deepEqual(plikiRingu({ przerwa: null, miastoB: null }, false), ['miasto', 'kanal']); assert.deepEqual(plikiRingu({ przerwa: {}, miastoB: {} }, true), ['dworce', 'miasto', 'kanal', 'rozrywka', 'tor']);
+  assert.deepEqual(plikiRingu({ przerwa: null, miastoB: null }, false), ['lewa', 'miasto', 'kanal']); assert.deepEqual(plikiRingu({ przerwa: {}, miastoB: {} }, true), ['dworce', 'lewa', 'miasto', 'kanal', 'rozrywka', 'tor']);
   const sc = { okrety: [], lustro: false }, w = ring(), B = budowa(w); assert.ok(B.ustaw(sc, true)); const R = sc.ring; assert.ok(R.orbita.miastoB && R.pas.zDo > 4000);
   assert.equal(B.ustaw(sc, false), false); assert.equal(sc.ring, null); assert.ok(B.ustaw(sc, true)); assert.equal(sc.ring.pole, R.pole);
-  assert.throws(() => new BudowaRingu().zbuduj(sc, { orbita: { ...w.o, miastoB: undefined }, srodek: w.S, miasto: null }), /brak pliku miasto/);
+  assert.throws(() => new BudowaRingu().zbuduj(sc, { orbita: { ...w.o, miastoB: undefined }, srodek: w.S, miasto: null }), /brak pliku lewa/);
   const p = naRingu(w, LUK, 1600, -1300), q = sc.ring.opis(p.x, p.y, p.z); assert.ok(q.odstep < 60 && Math.abs(q.luk - LUK) < 1 && Math.abs(q.bok - 1600) < 1, JSON.stringify(q)); assert.match(NAZWY_SCIAN[q.rodzaj], /ściana|kadłub|wnęka/);
 });
 

@@ -12,6 +12,8 @@
 // i mapa cienia mają wspólny początek na początku przęsła oka, więc liczby na karcie zostają małe.
 import * as THREE from 'three/webgpu';
 import { STATKI_LEWA } from '../../game/ringStocznia/lewa21.js';
+import { LINIA_RUCHU, ZAPIS, kluczRuchu, liniaKlucza } from '../../game/ringStocznia/ruchRingu21.js';
+import { pozaStatku, rozkladParkingu } from '../../game/ringStocznia/ruchParkingu21.js';
 import { oddajKopieCpu } from '../tsl/kopiaCpu.js';
 import { utworzSwiatlaRuchu } from '../tor21/swiatlaRuchu.js';
 import { zbierzZakres, zbierzZakresy } from '../zakresyWysylki.js';
@@ -21,7 +23,6 @@ import { STAN_LOZA, utworzObrecze } from './obrecze.js';
 import { wczytajDrzewaLewej } from './drzewa.js';
 import { utworzPoklad21 } from './poklad.js';
 import { KAWALEK, ListaKawalkow, Miejsca, POLA_MIEJSCA, RODZAJ, zbudujBiblioteke } from './pula.js';
-import { pozaStatku, rozkladParkingu } from './ruchParkingu.js';
 import { wczytajZestawLewej } from './zestaw.js';
 
 /** Odległości [m] przy kadrze 1080 wierszy i kącie 50°: do kiedy pełny model, uproszczony, koniec rysowania. */
@@ -131,15 +132,23 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   function parking(p) {
     let q = parkingi.get(p.id); if (q) return q; const d = new Float64Array(p.miejsca * POL_S);
     for (let i = 0; i < p.miejsca; i++) { lewa.loze(p.id, i, wl); const a = o.kat - wl.s / r, R = r + wl.bok, j = POL_S * i; d[j] = R * Math.cos(a); d[j + 1] = R * Math.sin(a); d[j + 2] = wl.z; d[j + 3] = a - Math.PI / 2 + wl.kurs; d[j + 4] = wl.s; d[j + 5] = wl.bok; d[j + 6] = wl.kurs; d[j + 7] = wl.zajete ? wl.model : -1; d[j + 8] = wl.lakier; d[j + 9] = wl.ruch ? 3 : i === p.oznaczone ? STAN_LOZA.oznaczone : wl.zajete ? STAN_LOZA.zajete : STAN_LOZA.wolne; const sz = p.szeregi.find((x) => x.rzad === wl.rzad); d[j + 10] = sz.dl / 2; d[j + 11] = sz.szer / 2; }
-    parkingi.set(p.id, q = { p, d, rozklad: rozkladParkingu(lewa, p), stany: Uint8Array.from({ length: p.miejsca }, (_, i) => (d[POL_S * i + 9] === 3 ? 0 : d[POL_S * i + 9])) }); return q;
+    parkingi.set(p.id, q = { p, nr: lewa.parkingi.indexOf(p), d, rozklad: rozkladParkingu(lewa, p), stany: Uint8Array.from({ length: p.miejsca }, (_, i) => (d[POL_S * i + 9] === 3 ? 0 : d[POL_S * i + 9])) }); if (wybite.n) oproznij(q); return q;
+  }
+  // Statki rozbite przez okręty (rdzeń, `ruchRingu21.js`): łoże zostaje puste, dopóki gracz je widzi. `ruch` — statki obrazu z poprawkami z migawki, podaje je klej ruchu.
+  let ruch = null; const wybite = { n: 0, suma: 0 }, rozbity = (q, i) => wybite.n > 0 && ruch.brak(kluczRuchu(LINIA_RUCHU.PARKING, q.nr, i));
+  function oproznij(q) { for (let i = 0; i < q.p.miejsca; i++) { const z = q.d[POL_S * i + 9]; if (z !== 3) q.stany[i] = z === STAN_LOZA.zajete && rozbity(q, i) ? STAN_LOZA.wolne : z; } }
+  function pilnujWybitych() {
+    const Z = ruch.zapisy; let n = 0, suma = 0; if (!Z.licz.zapisow && !wybite.n) return;
+    if (Z.licz.zapisow) for (let r = 0; r < Z.STAN.length; r++) if (Z.STAN[r] === ZAPIS.WYBITY && liniaKlucza(Z.RK[r]) === LINIA_RUCHU.PARKING) { n++; suma += Z.RK[r]; }
+    if (n === wybite.n && suma === wybite.suma) return; wybite.n = n; wybite.suma = suma; E.px = NaN; cien.stan.kierunek = [0, 0, -1]; for (const q of parkingi.values()) oproznij(q);      // listy przy oku i cień od nowa
   }
   const odlegly = (p) => { const s = (p.od + p.do) / 2, d = s - E.s, d2 = d - o.obwod * Math.round(d / o.obwod); return Math.max(0, Math.abs(d2) - (p.do - p.od) / 2); };
   function dodajStatki(q) {
     const d = q.d, P_ = PROGI_LEWEJ, [a0, b0, c0] = P_.statek, k = E.q, ds0 = -o.obwod * Math.round(((q.p.od + q.p.do) / 2 - E.s) / o.obwod) - budowaSektora * K;
     for (let i = 0; i < q.p.miejsca; i++) {
       const j = POL_S * i, x = d[j], y = d[j + 1], z = d[j + 2], dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > c0 * k || !wStozku(dx, dy, dz, d[j + 10] + ZAPAS)) continue;
-      const nrS = d[j + 7], m = nrS >= 0 ? S[nrS] : null, rel = d[j + 4] + ds0;
-      if (odl < P_.loza + ZAPAS && d[j + 9] !== 3) obrecze.dodaj(x - E.x0, y - E.y0, z + .4, d[j + 3], d[j + 10] - 3, d[j + 11] - 3, d[j + 9], obrys, m?.jest ? m.pol[0] * .92 : 1, m?.jest ? m.pol[1] * .8 : 1, m?.jest ? .62 : 0, 5);
+      const nrS = d[j + 7], m = nrS >= 0 && !rozbity(q, i) ? S[nrS] : null, rel = d[j + 4] + ds0;
+      if (odl < P_.loza + ZAPAS && d[j + 9] !== 3) obrecze.dodaj(x - E.x0, y - E.y0, z + .4, d[j + 3], d[j + 10] - 3, d[j + 11] - 3, q.stany[i], obrys, m?.jest ? m.pol[0] * .92 : 1, m?.jest ? m.pol[1] * .8 : 1, m?.jest ? .62 : 0, 5);
       if (!m?.jest) continue; stan.statki++;
       const w = (co, zk, a, b) => { const n = mBlisko.dodaj(x - E.x0, y - E.y0, z - m.dno, d[j + 3], a, b, 1, RODZAJ.statek, rel, d[j + 5], z - m.dno, d[j + 6], d[j + 8], .55, i); if (n >= 0) co.l.model(zk, n); }, dMin = odl - m.r - ZAPAS, dMax = odl + m.r + ZAPAS, bl = a0 * k, sr = b0 * k, ko = c0 * k;
       if (dMin < bl * (1 + PAS)) w(dMax > bl * (1 - PAS) ? rProg : rBlisko, m.z[0], 0, bl); if (dMax > bl * (1 - PAS) && dMin < sr * (1 + PAS)) w(dMin < bl * (1 + PAS) || dMax > sr * (1 - PAS) ? rProg : rBlisko, m.z[1], bl, sr); if (dMax > sr * (1 - PAS)) w(dMin < sr * (1 + PAS) || dMax > ko * (1 - PAS) ? rProg : rBlisko, m.z[2], sr, ko);
@@ -168,7 +177,7 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
     const wstaw = (z, s, bok, wys, kurs, skala) => { if (!z[1]) return; const n = mCien.dodaj(0, 0, 0, 0, 0, 0, skala, 0, wzgl(s), bok, wys, kurs, 0, 0, 0); if (n >= 0) lCien.model(z, n); };
     zbior = (n, s, zwrot, bok, dl) => { const m = M[n]; wstaw(m.z[1], s, bok, 0, 0, zwrot * dl / m.dl); }; for (let k = k0; k <= k1; k++) lewa.moduly(k, stawiaj); zbior = doTablicy;
     przeslaOknaCienia(k0, k1, (nazwa, s) => { const i = RZUCAJA.indexOf(nazwa); if (i >= 0) wstaw(rzuca[i], s, 0, 0, 0, 1); });
-    for (const q of przyParkingu) { const d = q.d, ds0 = -o.obwod * Math.round(((q.p.od + q.p.do) / 2 - c0) / o.obwod); for (let i = 0; i < q.p.miejsca; i++) { const j = POL_S * i, m = d[j + 7] >= 0 ? S[d[j + 7]] : null, s = d[j + 4] + ds0; if (m?.jest && Math.abs(s - c0) < pol) wstaw(m.z[m.dl > 200 ? 1 : 2], s, d[j + 5], d[j + 2] - m.dno, d[j + 6], 1); } }
+    for (const q of przyParkingu) { const d = q.d, ds0 = -o.obwod * Math.round(((q.p.od + q.p.do) / 2 - c0) / o.obwod); for (let i = 0; i < q.p.miejsca; i++) { const j = POL_S * i, m = d[j + 7] >= 0 && !rozbity(q, i) ? S[d[j + 7]] : null, s = d[j + 4] + ds0; if (m?.jest && Math.abs(s - c0) < pol) wstaw(m.z[m.dl > 200 ? 1 : 2], s, d[j + 5], d[j + 2] - m.dno, d[j + 6], 1); } }
     zbierzZakres(pCien, 0, 2 * lCien.ile); zbierzZakresy(attrMiejsc, mCien.od * POLA_MIEJSCA, mCien.ile * POLA_MIEJSCA); cien.ustawListe(lCien.ile);
   }
 
@@ -181,7 +190,7 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
     for (let g = 0; g < przyParkingu.length; g++) {
       const q = przyParkingu[g], R = q.rozklad; if (!R.statki.length) continue; let zmiana = false;
       for (let i = 0; i < R.statki.length; i++) {
-        const st = R.statki[i], m = S[st.model]; pozaStatku(R, st, czas, J); const zajete = J.jest && !J.leci ? 1 : 0; if (q.stany[st.nr] !== zajete) { q.stany[st.nr] = zajete; zmiana = true; } const jl = POL_S * st.nr, lx = q.d[jl], ly = q.d[jl + 1];
+        const st = R.statki[i], m = S[st.model]; pozaStatku(R, st, czas, J); if (J.jest && rozbity(q, st.nr)) J.jest = J.leci = 0; const zajete = J.jest && !J.leci ? 1 : 0; if (q.stany[st.nr] !== zajete) { q.stany[st.nr] = zajete; zmiana = true; } const jl = POL_S * st.nr, lx = q.d[jl], ly = q.d[jl + 1];
         const od = Math.sqrt((lx - E.x) ** 2 + (ly - E.y) ** 2 + (E.z + 838) ** 2); if (od < P_.loza) obrecze.dodaj(lx - E.x0, ly - E.y0, q.d[jl + 2] + .4, q.d[jl + 3], q.d[jl + 10] - 3, q.d[jl + 11] - 3, J.jest && !J.leci ? STAN_LOZA.zajete : STAN_LOZA.wolne, obrys, m.pol[0] * .92, m.pol[1] * .8, J.jest && !J.leci && m.jest ? .62 : 0, 5);
         if (!J.jest || !m.jest) continue; const a = o.kat - J.s / r, Rb = r + J.bok, x = Rb * Math.cos(a), y = Rb * Math.sin(a), dx = x - E.x, dy = y - E.y, dz = J.z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > P_.ruch * E.q || !wStozku(dx, dy, dz, m.r + 200)) continue;
         const kat = a - Math.PI / 2 + J.kurs, rel = J.s - budowaSektora * K - o.obwod * Math.round((J.s - E.s) / o.obwod), n = mRuch.dodaj(x - E.x0, y - E.y0, J.z - m.dno, kat, 0, 1e9, 1, RODZAJ.statek, rel, J.bok, J.z - m.dno, J.kurs, st.lakier, J.leci ? 1 : .55, st.nr); if (n < 0) continue;
@@ -200,6 +209,7 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   function pozycja(oko, czas, gotowe, cam = null, dokiPrzy = NaN) {
     E.x = oko.x - srodek.x; E.y = oko.y - srodek.y; E.z = oko.z; const re = Math.sqrt(E.x * E.x + E.y * E.y), kat = Math.atan2(E.y, E.x), luk = (o.kat - kat) * r; E.s = luk - o.obwod * Math.floor(luk / o.obwod + .5);
     const odRingu = Math.sqrt((re - r) ** 2 + E.z * E.z), caly = odRingu > NAD_RINGIEM; stan.widoczny = gotowe && odRingu < PRZY_RINGU; if (!gotowe) { for (const m of siatki) m.visible = false; return; }
+    if (ruch !== null) pilnujWybitych();
     // Pokład jest częścią kadłuba ringu, więc widać go zawsze. Z daleka cały pierścień naraz, bez modeli.
     if (caly) { if (stan.sektor !== 'cały' || stan.kolej !== kolej) { stan.sektor = 'cały'; stan.kolej = kolej; poklad.ustaw(0, 0, 0, kolej, true); if (poklad.mesh.parent) poklad.mesh.updateMatrixWorld(); } for (const m of siatki) m.visible = m === poklad.mesh; stan.rysunki = 1; stan.trojkaty = poklad.stan.trojkaty; stan.kawalki = 0; return; }
     const wiersze = Math.min(1600, Math.max(900, cam?.viewH || 1080)), tg = Math.tan((cam?.fov || 50) * Math.PI / 360), q0 = wiersze / 1080 * Math.tan(Math.PI * 25 / 180) / tg; E.q = Math.exp(Math.round(Math.log(q0) / .04) * .04);      // skoki co 4%: kop pola widzenia na torze nie przebudowuje list co klatkę
@@ -241,6 +251,8 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   return { siatki, pozycja, stan, krok, poklad, cien, uniformy: U, materialy: mat, biblioteka: { zakres: B.zakres, trojkatow: B.trojkatow, wierzcholkow: B.wierzcholkow, bajty: B.bajty }, listy: { rBlisko, rProg, rPrzod, rTyl, rRuch, rLinie, rLinieDal, rKregi, rSzyby, drzewa, obrecze, lCien, mBlisko, mDaleko, mRuch, LAMPY }, bufory, zbudujCien: budujCien, progi: E, uklad: lewa, zestaw: Zs,
     /** Szyny leżą na pokładzie: otwierają się wykopy i windy, stają hala, maszty, pawilon i znak. Woła obraz toru, gdy ma swoje modele. */
     kolej(wl) { kolej = !!wl; },
+    /** Statki ruchu z poprawkami rdzenia (`tabor.statki`): rozbite znikają z łóż i z nieba nad parkingiem. */
+    ruch(statki) { ruch = statki; if (!statki) wybite.n = wybite.suma = 0; },
     /** Lampy masztów wezwania: 'wolna' (turkus, można wezwać), 'zajeta' (bursztyn, platforma w drodze), 'zgaszona' (nie jeździ). Przy 'zajeta' świecą też strzałki na kei. Woła klej toru. */
     maszty(stanLamp) { U.maszt.value.fromArray(BARWY_MASZTU[stanLamp] ?? BARWY_MASZTU.zgaszona); STRZALKI.cel = stanLamp === 'zajeta' ? 1 : 0; },
     /** Powierzchnie na treść: [{ modul, s, siatka, lista }] dla modułu propagandy; `s` — środek modułu na ringu. */

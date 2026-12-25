@@ -21,7 +21,7 @@ import { LAKIERY, PAS } from '../src/3d/lewa21/material.js';
 import { POLA_MIEJSCA, KAWALEK } from '../src/3d/lewa21/pula.js';
 import { KOLUMNY, wierszePokladu } from '../src/3d/lewa21/wiersze.js';
 import { PRZESUNIECIE_PARKINGU, mapaPokladu } from '../src/3d/lewa21/mapaPokladu.js';
-import { RUCH_PARKINGU, pozaStatku, rozkladParkingu } from '../src/3d/lewa21/ruchParkingu.js';
+import { RUCH_PARKINGU, pozaStatku, rozkladParkingu } from '../src/game/ringStocznia/ruchParkingu21.js';
 import { widocznoscCpu } from '../src/3d/lewa21/cien.js';
 import { WARIANT_INSTANCJI } from '../src/3d/rozgrzewka.js';
 import { oddajNieruchome } from '../src/gra/pamiec.js';

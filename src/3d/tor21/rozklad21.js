@@ -11,10 +11,10 @@ import { KLAPA_KOLEJKI, MOST_POWROTU, POLA_RUCHU, PRZESLO_BRAMY, S_OBWODU, S_POW
 import { WARSTW } from './geometria21.js';
 import { DROGA_MOSTU_A, DROGA_OBWODU, MIEJSCE_GRACZA, miejsceNaLuku, utworzLuk, wygnijPunkt } from './luk21.js';
 import { PROGI_SIECI, STREFA, utworzSiecToru } from './siecToru21.js';
-import { POD_PRAD, PROGI_TORU, RODZAJ, TRYB } from './stale21.js';
+import { POD_PRAD, PROGI_TORU, RODZAJ, TRYB } from '../../game/tor21/stale21.js';
 export { PRZESLO_BRAMY, Z_TORU };
 // jedne drzwi: stałe egzemplarza i progi bierze stąd reszta obrazu
-export * from './stale21.js';
+export * from '../../game/tor21/stale21.js';
 
 /** Liczb na egzemplarz: x y z kurs | sEgz pochylenie progBliski progDaleki | od ile warstwaCienia xWPrzesle | skala tryb bok rodzaj. */
 export const POLA = 16;

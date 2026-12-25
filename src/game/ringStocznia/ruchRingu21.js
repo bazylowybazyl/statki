@@ -13,7 +13,8 @@
 //   R.WE[0..5] = czas, s, bok, z oka albo okrętu, najdalszy zasięg, cofnięcie obrazu za migawką;
 //   n = R.zbierz();   // statki 0 … n − 1 w tablicach R.S, R.BOK, R.Z, R.KURS (dziób), R.KAT (szlak), R.V, R.VB, R.TYP, R.LINIA, R.KLUCZ, …
 import { montazOrbity21 } from './orbita21.js';
-import { CO_LEWA, lewaOrbity21 } from './lewa21.js';
+import { CO_LEWA, POKLAD_LEWY, lewaOrbity21 } from './lewa21.js';
+import { pozaStatku, rozkladParkingu } from './ruchParkingu21.js';
 import { kilometrPromu21, planPromow21 } from './ruchPromow21.js';
 import { STANOWISKA_G, SZLAKI_BRAM_21, najblizszaBrama21, odbiorBramy21, odcinekBram21, pozycjaKursu21, pozycjaNaWlocie21 } from './bramy21.js';
 import { wPrzerwie21 } from '../tor21/przerwa21.js';
@@ -24,7 +25,9 @@ import { statek21 } from '../dworzec21/bryly21.js';
 const PI = Math.PI, zawin = (x, n) => x - n * Math.floor(x / n);
 
 /** Rodzaje statków. Numer = indeks w `STATKI_RUCHU`; trzy pierwsze to kolejność modeli w `tabor21.js`. */
-export const TYP_RUCHU = Object.freeze({ PROM: 0, KONTENEROWIEC: 1, FRACHTOWIEC: 2, OLBRZYM: 3, LINIOWIEC: 4, JACHT: 5, KURIER: 6 });
+export const TYP_RUCHU = Object.freeze({ PROM: 0, KONTENEROWIEC: 1, FRACHTOWIEC: 2, OLBRZYM: 3, LINIOWIEC: 4, JACHT: 5, KURIER: 6, S150: 7, S220: 8, S38: 9, S62: 10, S96: 11 });
+/** Model statku na parkingu lewej strony (`STATKI_LEWA`) → rodzaj. */
+const TYP_PARKINGU = Object.freeze([5, 7, 8, 9, 10, 11, 6]);
 /**
  * Wymiary z modeli gry [m] względem początku modelu: `pol` — połowa długości, `szer` — połowa szerokości, `z0`, `z1` — spód i wierzch
  * kadłuba (bez masztów), `promien` — kula o objętości kadłuba (miara odporności jak u brył lodu). `maly` — zderza się jak mała bryła:
@@ -37,17 +40,23 @@ export const STATKI_RUCHU = Object.freeze([
   { id: 'olbrzym', pol: 871.2, szer: 168.7, z0: -130.8, z1: 155.4, promien: 280, maly: false },
   { id: 'liniowiec', pol: 320, szer: 52.7, z0: -69, z1: 96.5, promien: 100, maly: false },
   { id: 'jacht', pol: 220.5, szer: 87.4, z0: -45.6, z1: 58.3, promien: 88, maly: false },
-  { id: 'kurier', pol: 31.8, szer: 12.6, z0: -9.6, z1: 8, promien: 15, maly: true }
+  { id: 'kurier', pol: 31.8, szer: 12.6, z0: -9.6, z1: 8, promien: 15, maly: true },
+  // małe statki z parkingów lewej strony: spód modelu leży na zerze
+  { id: 'statek-150', pol: 75.2, szer: 51.5, z0: 0, z1: 30.3, promien: 36, maly: false },
+  { id: 'statek-220', pol: 110.2, szer: 53.6, z0: 0, z1: 64.9, promien: 48, maly: false },
+  { id: 'statek-38', pol: 19.1, szer: 11.1, z0: 0, z1: 8.5, promien: 9, maly: true },
+  { id: 'statek-62', pol: 30.8, szer: 15.3, z0: 0, z1: 12.8, promien: 13, maly: true },
+  { id: 'statek-96', pol: 48.1, szer: 24.7, z0: 0, z1: 13.1, promien: 17, maly: true }
 ].map((q) => Object.freeze(q)));
 
 /** Dwa pasy kanału na wysokości −1110: `faza` — przesunięcie wzoru w ułamku rozstawu, `v` — prędkość ze znakiem kierunku lotu. */
 export const PASY_KANALU_21 = Object.freeze({ bok: 705, z: -1110, rozstaw: 1850, grupa: 72, miasto: Object.freeze({ v: -285, faza: .8 }), kosmos: Object.freeze({ v: 205, faza: .32 }) });
 
-/** Numery linii. `PROSTE` pierwszych biegnie kanałem ze stałą prędkością, dalej kursy bram G, stanowiska w bramach, molo dworca, pochylnie. */
-export const LINIA_RUCHU = Object.freeze({ KANAL_MIASTO: 0, KANAL_KOSMOS: 1, PROMY: 2, FRACHT_BRAM: 6, PROMY_BRAM: 7, ODPRAWA: 8, DWORZEC: 9, POCHYLNIE: 10 });
-export const PROSTE = 6, LINII = 11;
+/** Numery linii. `PROSTE` pierwszych biegnie kanałem ze stałą prędkością, dalej kursy bram G, stanowiska w bramach, molo dworca, pochylnie, parkingi lewej strony. */
+export const LINIA_RUCHU = Object.freeze({ KANAL_MIASTO: 0, KANAL_KOSMOS: 1, PROMY: 2, FRACHT_BRAM: 6, PROMY_BRAM: 7, ODPRAWA: 8, DWORZEC: 9, POCHYLNIE: 10, PARKING: 11 });
+export const PROSTE = 6, LINII = 12;
 /** Zasięg rysowania [m]: kanał według rodzaju statku, promy, stanowiska w bramach. Szlaki bram mają swój w `SZLAKI_BRAM_21`. */
-export const ZASIEG_RUCHU = Object.freeze({ kanal: Object.freeze([8900, 20600, 25000]), promy: 12800, odprawa: 10100, dworzec: 16000, pochylnie: 9000 });
+export const ZASIEG_RUCHU = Object.freeze({ kanal: Object.freeze([8900, 20600, 25000]), promy: 12800, odprawa: 10100, dworzec: 16000, pochylnie: 9000, parkingi: 25000 });
 
 /**
  * KORYTARZE [m od osi kanału]: dokąd wolno sięgnąć burtą. Kanał jest wolny do 1020 m na całym obwodzie, także w portach: żebra zaczynają
@@ -108,8 +117,8 @@ export function utworzRuchRingu21({ orbita: o, montaz = null, dworce = null }) {
   const TYP = new Uint8Array(MAKS_STATKOW), LINIA = new Uint8Array(MAKS_STATKOW), ODC = new Int32Array(MAKS_STATKOW), NR = new Int32Array(MAKS_STATKOW), REK = new Int16Array(MAKS_STATKOW), FAZA = new Uint8Array(MAKS_STATKOW), BRAMA = new Int32Array(MAKS_STATKOW);
   /** [czas, s, bok, z, najdalszy zasięg, cofnięcie obrazu za migawką s]. Liczby wchodzą tablicą: ułamek w argumencie to obiekt na stercie. */
   const WE = Float64Array.of(0, 0, 0, 0, Infinity, 0);
-  /** Które linie liczyć (1 / 0) i zasięg całej linii zamiast zasięgu rysowania (NaN — jak na ekranie). `zawszeZapisy` — statki z poprawką także spoza zasięgu. */
-  const CZYNNE = new Uint8Array(LINII).fill(1), ZASIEG = new Float64Array(LINII).fill(NaN);
+  /** Które linie liczyć (1 / 0; parkingi domyślnie nie, bo rysuje je lewa strona) i zasięg całej linii zamiast zasięgu rysowania (NaN — jak na ekranie). `zawszeZapisy` — statki z poprawką także spoza zasięgu. */
+  const CZYNNE = new Uint8Array(LINII).fill(1).fill(0, LINIA_RUCHU.PARKING), ZASIEG = new Float64Array(LINII).fill(NaN);
   const stan = { n: 0, zawszeZapisy: false, przepelnienie: 0 };
 
   // ── Zapisy poprawek ──
@@ -250,6 +259,32 @@ export function utworzRuchRingu21({ orbita: o, montaz = null, dworce = null }) {
     }
   }
 
+  // ── Parkingi lewej strony ──
+  const lewa = lewaOrbity21(o), spisy = lewa.parkingi.map(() => null), LOT = { jest: 0, leci: 0, s: 0, bok: 0, z: 0, kurs: 0, ciag: 0 };
+  /** Łoża parkingu `i` spisane raz, przy pierwszym podejściu: miejsce, kurs, rodzaj statku (255 — puste) i jego numer w rozkładzie przylotów (−1 — stoi zawsze). */
+  function spis(i) {
+    const p = lewa.parkingi[i], n = p.miejsca, q = { s: new Float64Array(n), bok: new Float64Array(n), kurs: new Float64Array(n), typ: new Uint8Array(n).fill(255), ruch: new Int16Array(n).fill(-1), rozklad: rozkladParkingu(lewa, p) }, w = { s: 0, bok: 0, z: 0, kurs: 0, rzad: 0, zajete: 0, ruch: 0, model: 0, lakier: 0 };
+    for (let j = 0; j < n; j++) { lewa.loze(p.id, j, w); q.s[j] = w.s; q.bok[j] = w.bok; q.kurs[j] = w.kurs; if (w.zajete || w.ruch) q.typ[j] = TYP_PARKINGU[w.model]; } q.rozklad.statki.forEach((e, k) => { q.ruch[e.nr] = k; });
+    return (spisy[i] = q);
+  }
+  /** Małe statki w łożach i te, które właśnie przylatują albo odlatują. Rozbity znika, dopóki gracz widzi jego łoże. */
+  function parkingi() {
+    const zas2 = zasieg2(LINIA_RUCHU.PARKING, ZASIEG_RUCHU.parkingi), zas = Math.sqrt(zas2);
+    for (let i = 0; i < spisy.length; i++) {
+      const p = lewa.parkingi[i], srodek = (p.od + p.do) / 2, okr = o.obwod * Math.round((WE[1] - srodek) / o.obwod), polowa = (p.do - p.od) / 2; if (Math.abs(srodek + okr - WE[1]) > zas + polowa) continue;
+      const L = spisy[i] ?? spis(i), POL = o.krok / 2, a = Math.max(0, Math.floor((WE[1] - okr - zas - p.start) / POL)), b = Math.min(p.ile - 1, Math.floor((WE[1] - okr + zas - p.start) / POL));
+      for (let j = a * p.naModul, kres = (b + 1) * p.naModul; j < kres; j++) {
+        const typ = L.typ[j]; if (typ === 255) continue; klucz(LINIA_RUCHU.PARKING, i, j); const r = licz.zapisow ? szukaj() : -1; if (r >= 0) { ZNAK[r] = licz.znak; if (STAN[r] !== ZAPIS.ZYWY) continue; }
+        Q[4] = Q[5] = Q[7] = Q[9] = 0; let faza = 3, z = POKLAD_LEWY.loze; const e = L.ruch[j];
+        if (e < 0) { Q[0] = L.s[j] + okr; Q[1] = L.bok[j]; Q[3] = L.kurs[j]; } else {
+          const R = L.rozklad, st = R.statki[e]; pozaStatku(R, st, WE[0], LOT); if (!LOT.jest) continue; const s = LOT.s, bok = LOT.bok; z = LOT.z; Q[0] = s + okr; Q[1] = bok; Q[3] = LOT.kurs;
+          if (LOT.leci) { pozaStatku(R, st, WE[0] + .05, LOT); const vs = (LOT.s - s) * 20, vb = (LOT.bok - bok) * 20; Q[4] = Math.sqrt(vs * vs + vb * vb); Q[9] = (LOT.z - z) * 20; faza = 1; }
+        }
+        Q[2] = z - STATKI_RUCHU[typ].z0; Q[6] = Q[0]; Q[8] = Q[3]; dodaj(LINIA_RUCHU.PARKING, i, j, typ, r, zas2, faza, 0); Q[9] = 0;
+      }
+    }
+  }
+
   /** Numer linii prostej `nr` na rozwiniętej drodze: z dwóch okrążeń to, w którym statek po poprawce `ds` stoi najbliżej. */
   const rozwin = (L, nr, ds) => nr + L.n * Math.round(((WE[1] - WE[0] * L.v) / L.krok - (L.v > 0 ? ds : -ds) / L.krok - nr) / L.n);
   /** Brama `odc` (0 … ile − 1) na rozwiniętej drodze, najbliższa miejscu `WE`. */
@@ -264,6 +299,7 @@ export function utworzRuchRingu21({ orbita: o, montaz = null, dworce = null }) {
     else if (l === LINIA_RUCHU.FRACHT_BRAM || l === LINIA_RUCHU.PROMY_BRAM) { const q = odcinekBram21(odcinek, o, rozwinBrame(odcinekKlucza(k)), SZLAKI_BRAM_21[l - LINIA_RUCHU.FRACHT_BRAM]), w = pozycjaNaWlocie21(cel, q, pozycjaKursu21(q, nr, WE[0])); s = w.s; bok = w.bok; z = w.z; }
     else if (l === LINIA_RUCHU.ODPRAWA) { const q = odcinekBram21(odcinek, o, rozwinBrame(odcinekKlucza(k)), SZLAKI_BRAM_21[0]); s = q.a; bok = STANOWISKA_G[nr]; z = -460; }
     else if (l === LINIA_RUCHU.DWORZEC && dworce) { const C = dworce[odcinekKlucza(k)].cumy, c = C[nr - 256 * Math.floor(nr / 256)] ?? C[0]; s = c.s + o.obwod * Math.round((WE[1] - c.s) / o.obwod); bok = c.bok; z = c.z; }
+    else if (l === LINIA_RUCHU.PARKING) { const i = odcinekKlucza(k), L = spisy[i] ?? spis(i); s = L.s[nr] + o.obwod * Math.round((WE[1] - L.s[nr]) / o.obwod); bok = L.bok[nr]; z = POKLAD_LEWY.loze; }
     else return Infinity;
     const a = s - WE[1], b = bok - WE[2], c = z - WE[3]; return a * a + b * b + c * c;
   }
@@ -293,6 +329,7 @@ export function utworzRuchRingu21({ orbita: o, montaz = null, dworce = null }) {
     if (licz.zapisow) spoznione();
     if (dworce && CZYNNE[LINIA_RUCHU.DWORZEC]) molo();
     if (CZYNNE[LINIA_RUCHU.POCHYLNIE]) pochylnie();
+    if (CZYNNE[LINIA_RUCHU.PARKING]) parkingi();
     return stan.n;
   }
 

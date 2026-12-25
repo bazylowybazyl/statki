@@ -28,7 +28,7 @@ import { materialDrzew, wczytajDrzewa21 } from './drzewaToru.js';
 import { ZASIEG_PEDU } from './falaToru.js';
 import { utworzSwiatlaRuchu } from './swiatlaRuchu.js';
 import { miejsceNaLuku } from './luk21.js';
-import { IGLICA_ZEJSCIA } from './miejscaSieci21.js';
+import { IGLICA_ZEJSCIA } from '../../game/tor21/miejscaSieci21.js';
 import { OTWOROW, STREFA } from './siecToru21.js';
 
 const CIENI_NAJWIECEJ = 6, SZYNA_ZEJSCIA = 'szyny-zejscie', OTWARCIE = .52, NAZWA = 'RingStocznia:tor:';
