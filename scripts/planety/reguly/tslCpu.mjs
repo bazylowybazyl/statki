@@ -103,8 +103,12 @@ export function If(warunek, tak) {
   const dalej = { ElseIf(war, f) { const m = naV(war).c[0]; wykonaj(petla('a*b', [reszta, m]), f); reszta = petla('a*(1-b)', [reszta, m]); return dalej; }, Else(f) { wykonaj(reszta, f); } };
   return dalej;
 }
-/** Tylko stała liczba obrotów (`Loop(n, …)`). */
-export function Loop(ile, f) { for (let i = 0; i < ile; i++) f({ i: float(i) }); }
+/** Stała liczba obrotów (`Loop(n, …)`) albo `{ start: 0, end }` z końcem liczonym w pikselu. */
+export function Loop(ile, f) {
+  if (typeof ile === 'number') { for (let i = 0; i < ile; i++) f({ i: float(i) }); return; }
+  const koniec = naV(ile.end), c = koniec.c[0], razy = typeof c === 'number' ? c : c.reduce((a, b) => Math.max(a, b), 0);
+  for (let i = 0; i < razy; i++) If(koniec.greaterThan(i), () => f({ i: float(i) }));
+}
 
 /** Funkcja spoza TSL liczona na paczce: `f(i, wyjscia, …składowe)`. Tak wchodzą szum i odczyty tablic. */
 export function wlasna(ile, f, ...arg) {

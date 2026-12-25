@@ -1,0 +1,19 @@
+// Daleka tarcza planety z reguł. Gdy piksel ma kilkanaście kilometrów, brzeg morza czy metropolia mieszczą się w ułamku piksela i w ruchu migoczą.
+// Reguły liczą się wtedy w czterech punktach piksela, a wynik się uśrednia. Tarcza jest już mała, więc kosztuje to mniej niż jeden kadr z ringu.
+const OD = 15000, DO = 30000;             // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
+const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
+
+/** `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół (jednostkowe wektory kuli). Zwraca średnie { barwa, woda, nachylenie, noc }. */
+export function gruntPiksela(T, { grunt, noc }, dir, dx, dy, piksel) {
+  const { Loop, If, float, int, normalize, smoothstep, step, vec2, vec3 } = T;
+  const daleko = smoothstep(OD, DO, piksel).toVar(), ile = step(OD, piksel).mul(3).add(1).toVar(), waga = float(1).div(ile).toVar();
+  const barwa = vec3(0).toVar(), swiatla = vec3(0).toVar(), woda = float(0).toVar(), nachylenie = vec2(0).toVar(), p = daleko.mul(-0.5).add(1).mul(piksel).toVar();
+  Loop({ start: int(0), end: int(ile), type: 'int', condition: '<' }, ({ i }) => {
+    const nr = float(i).toVar(), o = vec2(0).toVar();
+    PUNKTY.forEach((q, k) => { If(nr.greaterThan(k - 0.5), () => { o.assign(vec2(...q)); }); });
+    const w = grunt(normalize(dir.add(dx.mul(o.x.mul(daleko))).add(dy.mul(o.y.mul(daleko)))).toVar(), p);
+    barwa.addAssign(w.barwa.mul(waga)); woda.addAssign(w.woda.mul(waga)); nachylenie.addAssign(w.nachylenie.mul(waga));
+    if (noc) swiatla.addAssign(noc(w).mul(waga));
+  });
+  return { barwa, woda, nachylenie, noc: swiatla };
+}

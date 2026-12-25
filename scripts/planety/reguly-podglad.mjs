@@ -33,7 +33,7 @@ if (isMainThread) {
   const { kadry, piksele, W, H, skala, mapa, co } = workerData;
   const T = await import('./reguly/tslCpu.mjs'), { daneZiemiCpu } = await import('./reguly/dane.mjs'), { regulyZiemi } = await import('../../src/3d/ziemiaLot/regulyZiemi.js');
   const { acesGryCpu, linearDoSrgbCpu } = await import('../../src/3d/tsl/kolorGry.js');
-  const { grunt, noc } = regulyZiemi(T, mapa ? {} : daneZiemiCpu()), R = 6371, obrazy = mapa ? mapy() : null;
+  const { gruntPiksela } = await import('../../src/3d/planetaReguly/zDaleka.js'), zestaw = regulyZiemi(T, mapa ? {} : daneZiemiCpu()), R = 6371, obrazy = mapa ? mapy() : null;
   parentPort.on('message', ([nr, y0, y1]) => {
     const [lon, lat, wys, odch, kurs, fov, slon, slat] = kadry[nr], c = wektor(lon, lat), cl = Math.hypot(c[0], c[2]), E = [c[2] / cl, 0, -c[0] / cl], N = [-c[1] * c[0] / cl, cl, -c[1] * c[2] / cl];
     const s = wektor(slon, slat), r = R + wys, sk = Math.sin(kurs * D), ck = Math.cos(kurs * D), st = Math.sin(odch * D), ct = Math.cos(odch * D);
@@ -50,8 +50,10 @@ if (isMainThread) {
     for (let od = 0; od < gdzie.length; od += PACZKA) {
       const ile = Math.min(PACZKA, gdzie.length - od), wez = t => Float32Array.from(t.slice(od, od + ile));
       T.paczka(ile);
-      const dir = new T.V(kier.map(wez)), w = mapa ? zMapy(obrazy, kier, od, ile, pikseli) : grunt(dir, new T.V([wez(pikseli)]));
-      const kol = [0, 1, 2].map(k => w.barwa.c[k]), [gE, gN] = w.nachylenie.c, woda = w.woda.c[0], swiatla = mapa ? w.noc : noc(w).c, liczba = (t, i) => typeof t === 'number' ? t : t[i];
+      // Przesunięcie o piksel w płaszczyźnie stycznej: na wschód i na północ (na karcie to pochodne ekranu).
+      const dir = new T.V(kier.map(wez)), px = new T.V([wez(pikseli)]), bok = px.div(6371000), wsch = T.vec3(dir.z, 0, dir.x.negate()).div(T.max(T.length(dir.xz), 0.01));
+      const w = mapa ? zMapy(obrazy, kier, od, ile, pikseli) : gruntPiksela(T, zestaw, dir, wsch.mul(bok), T.cross(dir, wsch).mul(bok), px);
+      const kol = [0, 1, 2].map(k => w.barwa.c[k]), [gE, gN] = w.nachylenie.c, woda = w.woda.c[0], swiatla = mapa ? w.noc : w.noc.c, liczba = (t, i) => typeof t === 'number' ? t : t[i];
       for (let i = 0; i < ile; i++) {
         const q = [kier[0][od + i], kier[1][od + i], kier[2][od + i]], cL = Math.max(1e-4, Math.hypot(q[0], q[2])), Ei = [q[2] / cL, 0, -q[0] / cL], Ni = [-q[1] * q[0] / cL, cL, -q[1] * q[2] / cL];
         // Pochylenie jak na dzisiejszym globie: rzeźba przewyższona 3,2 raza, normalna z mapy × 0,8.
