@@ -70,6 +70,26 @@ function pierscien(ctx, r, we, o, c, s, pokladRgb, wyp, rgb, kraw, lw) {
   kreska(ctx, rgb, Math.min(1, kraw * 1.5), lw);
 }
 
+/** Wieże na brzegu ringu: `W` — po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze]. Małe kropki w barwie sojusznika, bez podpisów i bez namiaru; przy zasięgu ponad `MUR_DO` same wielkie. */
+const MUR_DO = 20000, KROPKA = [0.95, 1.6];
+function wieze(ctx, r, we, W, c, s) {
+  const K = 1 / we.zasieg, u = we.kadr.u, od = we.zasieg > MUR_DO ? 1 : 0;
+  for (let duza = od; duza < 2; duza++) {
+    let ile = 0; ctx.beginPath();
+    for (let i = 0; i < W.length; i += 3) {
+      if (W[i + 2] !== duza) continue;
+      zRadaru((W[i] - we.okret.x) * K, (W[i + 1] - we.okret.y) * K, 0, c, s, p);
+      if (p.X * p.X + p.Y * p.Y > 0.96) continue;
+      rzutuj(r, p.X, p.Y, 0, q);
+      const b = Math.max(1, KROPKA[duza] * u * q.s);
+      ctx.moveTo(q.x + b, q.y); ctx.arc(q.x, q.y, b, 0, Math.PI * 2); ile++;
+    }
+    if (!ile) continue;
+    ctx.fillStyle = radarColor(RADAR_RGB.friendly, duza ? 0.8 : 0.6);
+    ctx.fill();
+  }
+}
+
 /** Podkład dysku. c, s — cosinus i sinus `we.theta`, lw — grubość cienkiej linii [px]. */
 export function rysujPodklad(ctx, r, we, c, s, lw) {
   const T = we.teren, O = we.okret, K = 1 / we.zasieg;
@@ -85,7 +105,11 @@ export function rysujPodklad(ctx, r, we, c, s, lw) {
     ctx.beginPath();
     if (brzeg(ctx, r, X, Y, ro)) kreska(ctx, rgb, slonce ? 0.9 : 0.7, lw);
   }
-  for (let i = 0; i < T.pierscienie.length; i++) pierscien(ctx, r, we, T.pierscienie[i], c, s, RADAR_RGB.grid, 0.1, RADAR_RGB.structure, 0.5, lw);
+  for (let i = 0; i < T.pierscienie.length; i++) {
+    const o = T.pierscienie[i];
+    pierscien(ctx, r, we, o, c, s, RADAR_RGB.grid, 0.1, RADAR_RGB.structure, 0.5, lw);
+    if (o.wieze) wieze(ctx, r, we, o.wieze, c, s);
+  }
 }
 
 /** Fala skanu X: pas za czołem i ostre czoło. u — px na jednostkę projektu. */

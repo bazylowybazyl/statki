@@ -64,6 +64,8 @@ export function podlaczRadar3D(ctx, kp, sw, env) {
         weTeren.kule = ctx.kule; weTeren.halo = ctx.sw?.haloWorld?.entries || null; weTeren.pas = ctx.sw?.beltWorld || null;
         weTeren.ring = ctx.kam?.ring?.u || null;
         odswiezTeren(teren, weTeren);
+        // wieże lewego brzegu (`src/gra/wieze21/modul.js`): kropki Terra Novy na obrysie ringu, nie kontakty
+        for (let i = 0; i < teren.pierscienie.length; i++) teren.pierscienie[i].wieze = teren.pierscienie[i].id === 'terra-nova' ? ctx.wiezeRadaru || null : null;
         zasiegCelu = zasiegNamiaru(sw.gracz);
       }
       plotno.rozmiar();
