@@ -1,7 +1,7 @@
 // ============================================================
 // ŚWIATŁA OKRĘTÓW — KAFLE EKRANU, przez które przechodzi jakiś snop (moduł czysty: bez three i DOM).
 //
-// Nakładka snopów czyta 32 teksele na piksel, więc rysuje tylko kafle, w których naprawdę coś jest. Snop to kilkanaście kul wzdłuż osi
+// Nakładka snopów czyta 32 teksele na piksel, więc rysuje tylko kafle, w których naprawdę coś jest. Snop to dwadzieścia kilka kul wzdłuż osi
 // (coraz dłuższe odcinki, bo stożek się rozszerza), a kafel zapala prostokąt rzutu każdej z nich. Kula, w której albo za którą stoi
 // bliska płaszczyzna, zapala cały kadr. Wynik: poziome ciągi kafli, po jednej instancji rysunku na ciąg.
 // ============================================================
@@ -9,7 +9,7 @@
 /** Bok kafla [px bufora]. */
 export const KAFEL = 64;
 export const MAX_CIAGOW = 2048;
-const KUL_NA_SNOP = 12, BOK_MAX = 512;
+const KUL_NA_SNOP = 28, BOK_MAX = 512;
 
 export class KafleSnopow {
   constructor() {

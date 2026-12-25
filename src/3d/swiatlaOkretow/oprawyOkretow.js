@@ -40,7 +40,7 @@ export const LAMPY = {
   nawigacyjna: { zasieg: 0.05, min: 22, max: 85, I: 9, bokiem: 2.5, przedBurta: 0.3 },
   sigma: SIGMA_DOM, rdzen: RDZEN_DOM,
   /** Snop widać krócej, niż sięga światło; przy zapalaniu rośnie od lampy. */
-  dlugoscSnopu: 0.8,
+  dlugoscSnopu: 0.9,
   /** W pełnym Słońcu lampy przygasają do tylu. */
   slonce: { plama: 0.45, snop: 0.15, kadlub: 0.15, szklo: 0.7 }
 };

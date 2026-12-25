@@ -1,6 +1,6 @@
 // ============================================================
 // NOWA GRA — MODUŁ ŚWIATEŁ OKRĘTÓW: reflektory ze snopami, podświetlenie kadłuba, lampy nawigacyjne i reflektor za kursorem (`;`).
-// Kontrakt haków: `src/gra/moduly.js`; obraz i zachowanie lamp: `src/3d/swiatlaOkretow/`, reguła `swiatla-nawigacyjne`.
+// Kontrakt haków: `src/gra/moduly.js`; obraz i zachowanie lamp: `src/3d/swiatlaOkretow/`, reguła `swiatla-okretow`.
 //
 // Klej strony: klawisz i kursor → punkt, na który ma patrzeć lampa; napęd i dok → moc; trafienia z walki → migotanie; powietrze planety,
 // kanał ringu i dym po wybuchach → w czym widać światło. Włącza i wyłącza to przełącznik „Światło tylko ze źródeł”

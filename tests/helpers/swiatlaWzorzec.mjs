@@ -33,7 +33,7 @@ export function wzorzecSnopu(rek, o, oko, D, tS, { osrodek = null, widac = null,
     const w = widac ? widac(S) : 1;
     if (!w) continue;
     const g = osrodek ? gest(S) : 0;
-    suma += P(q, s, r) * (1 - u ** 4) ** 2 * fazaWzorca(-skal(X, D) / d, g) * (1 + 4 * g) * w * (1 - Math.exp(-t / (0.2 * R))) * Math.exp(-gasi * (d - b + t) - dymu((d - b) / R)) / d2 * (h * h + tau * tau) / h;
+    suma += P(q, s, r) * (1 - u * u) ** 2 * fazaWzorca(-skal(X, D) / d, g) * (1 + 4 * g) * w * (1 - Math.exp(-t / (0.2 * R))) * Math.exp(-gasi * (d - b + t) - dymu((d - b) / R)) / d2 * (h * h + tau * tau) / h;
   }
   const j = K * suma * (k1 - k0) / probek;
   return [j * v('CR'), j * v('CG'), j * v('CB')];

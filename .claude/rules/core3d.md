@@ -271,7 +271,7 @@ paths:
 - PAS: w pyle pasa snop liczy ośrodek (`volumetrics.js`, z cieniami skał), więc reflektor stojący w pyle nie dostaje snopu 3D — waga 1 − smoothstep(`dustFrom`, `dustTo`, gęstość ośrodka przy lampie), gęstość z lustra CPU `getBeltMedium().dustAt(x, y)` (ustawia `VolumeLight`: `dustAtLocal` = `_column` bez szumu, 0 przy wyłączonym ośrodku).
 - Wpięcie (tylko dawne kadłuby; nowa gra ma własne snopy): `ensureSnopy3D()` w `prewarmHexShips3D` — krok `Core3D.fx` „snopy 3D” (`update`, po budowie siatki); siatka w początku siatki świateł. Strojenie na żywo (tryb off): `(await import('/src/3d/snopy/snopy3D.js')).SNOPY_TUNE` (`enabled` — A/B), liczniki `Snopy3D.stats`. Testy `tests/snopy3D.test.mjs`.
 
-- `Core3D.addPoSwiecie(fn)`: `fn(kamera)` po świecie i tarczach, przed FG, także przy rozmyciu ruchu. `grid.shadows` ma jednego właściciela (`maskiSiatki`), nowe mapy cienia świateł wpinaj przez `podlaczMapySkal`. Szczegóły: reguła `swiatla-nawigacyjne`, „część obrazu”.
+- `Core3D.addPoSwiecie(fn)`: `fn(kamera)` po świecie i tarczach, przed FG, także przy rozmyciu ruchu. `grid.shadows` ma jednego właściciela (`maskiSiatki`), nowe mapy cienia świateł wpinaj przez `podlaczMapySkal`. Szczegóły: reguła `swiatla-okretow`, „Część obrazu”.
 
 ## Wydajność (CPU three r183, wysyłki, łaty Core3D, narzędzia)
 

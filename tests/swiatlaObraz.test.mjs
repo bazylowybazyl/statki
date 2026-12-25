@@ -74,7 +74,7 @@ test('półcień: brzeg cienia tuż za bryłą jest ostry, daleko za nią szerok
   // szerokość przejścia [ułamek połowy wiązki] na przekroju w odległości z: tam, gdzie cień nie jest ani pełny, ani żaden
   const szer = (n, z) => { let ile = 0; for (let k = -60; k <= 60; k++) { const u = k / 400, y = -u * z * T, a = S.widac(n, z, y, 0), b = m.widacCpu(n - NR_MASKI, z, y, 0) || 1; if (a / b > 0.03 && a / b < 0.97) ile++; } return ile / 400; };
   const blisko0 = szer(nr, 640), daleko = szer(nr, 4800), bez = szer(ostry, 4800);
-  assert.ok(daleko > 3 * blisko0 && daleko > 4 * bez && daleko < 0.1, `blisko ${blisko0}, daleko ${daleko}, bez półcienia ${bez}`);
+  assert.ok(daleko > 2 * blisko0 && daleko > 4 * bez && daleko < 0.1, `blisko ${blisko0}, daleko ${daleko}, bez półcienia ${bez}`);
   // jasność rośnie przez brzeg stopniowo, bez widocznych schodów
   let byla = 0; for (let k = -40; k <= 40; k++) { const u = k / 800, y = -u * 4800 * T, v = S.widac(nr, 4800, y, 0) / m.widacCpu(nr - NR_MASKI, 4800, y, 0); assert.ok(v >= byla - 0.02 && v - byla < 0.16, `schodek ${byla} → ${v} przy ${u}`); byla = v; }
   blisko(byla, 1, 1e-3, 'poza cieniem pełne światło');

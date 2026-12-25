@@ -232,7 +232,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
 | `okrety-glb` | Okręty z Blendera w grze (GLB): eksport, LOD z brył, palety, gniazda |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
-| `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora; nowa gra: reflektory ze snopami, podświetlenie kadłuba, oprawy nieruchome (`src/3d/swiatlaOkretow/`) |
+| `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
+| `swiatla-okretow` | Nowa gra: światła okrętów — reflektory ze snopami i cieniem, podświetlenie kadłuba, reflektor za kursorem (;), oprawy ringu |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |
 | `dzwiek` | Dźwięk: scena `?scena=dzwieki`, warstwa dźwięku gry `src/audio/`, dźwięki hali K-7 (reżyser `k7HallSound.js`, spiker), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI |
 | `electron-wydanie` | Electron, paczka i wydanie |

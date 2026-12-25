@@ -16,7 +16,7 @@ const { POLE } = H, W = 640, Hh = 360, GESTO = process.env.HULLFALL_TESTY_DLUGIE
 
 const M = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8, { samples: 4 }); rt.depthTexture = new THREE.DepthTexture(8, 8);
 const S = new Snopy(M, rt.depthTexture), wgsl = H.zbuduj(S.stozki), { SUFIT_PROZNI } = await import('../src/3d/swiatlaOkretow/snopy.js');
-S.U.sufitProzni.value = 1e9; S.U.fala.value.w = 0;     // wzorzec liczy samą całkę w jednolitym ośrodku, sufit snopu i kłębienie mają własne testy
+S.U.sufitProzni.value = 1e9; S.U.klebi.value = 0;     // wzorzec liczy samą całkę w jednolitym ośrodku, sufit snopu i kłębienie mają własne testy
 let glebia = null, mapa = null, K = H.kamera([0, 0, 0], [1, 0, 0]);
 const kam = { get projectionMatrix() { return K.projectionMatrix; }, get matrixWorld() { return K.matrixWorld; }, get matrixWorldInverse() { return K.matrixWorldInverse; } };
 const O = H.srodowisko(wgsl, kam, { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = glebia ? glebia(2 * x + (q & 1), 2 * y + (q >> 1)) : 0; }, 'swiatlaOkretow: mapy cienia': (G, x, y) => { G[0] = mapa ? mapa(x, y) : 0; } });
@@ -85,7 +85,7 @@ test('jasność przy szkle z boku to J, niezależnie od wielkości lampy; tabela
     K = H.kamera([szklo * 0.02, -1.2 * R, 0], [szklo * 0.02, 0, 0], { W, H: Hh, fov: 200 * szklo / R, near: 0.1 }); mapa = glebia = null;
     S.przygotuj(r, { maska: new Int16Array(1).fill(-1), gracz: null, obrazy: null, wej: utworzWejscie(), moc: 1 }, K, W, Hh);
     const w = Math.max(...Array.from({ length: 12 }, (_, i) => piks(W / 4 + i, Hh / 4, { vSnopNr: 0 })[0])); assert.ok(w > 0.17 && w < 0.21, `szkło ${szklo}: ${w}`);
-    if (szklo === 3.7) for (const [z, w2] of [[85, 0.0409], [426, 0.0103], [1704, 0.0026]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
+    if (szklo === 3.7) for (const [z, w2] of [[85, 0.0409], [426, 0.0103], [1704, 0.0022]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
   }
 });
 
@@ -105,13 +105,13 @@ test('sufit snopu: próżnia nie zalewa ekranu pod światło, gęsty ośrodek i 
 test('kłębienie: średnio nic nie dodaje, nie schodzi poniżej zera, nie zależy od miejsca w świecie i płynie razem z czasem', () => {
   const r = new RekordySwiatel(1), wej = utworzWejscie(), P = { maska: new Int16Array(1).fill(-1), gracz: null, obrazy: null, wej, moc: 1, czas: 0 };
   wej.osrodek = { tlo: 0.05, powietrze: null, kule: [{ x: 0, y: 0, z: 0, r: 1700, gestosc: 0.5 }], n: 1 };
-  const rzad = (dx, czas, w) => { r.zacznij(); H.lampa(r, { x: dx }); wej.osrodek.kule[0].x = dx + 2200; mapa = glebia = null; K = H.kamera([dx + 2200, -2600, 1500], [dx + 2200, 0, 0], { W, H: Hh }); P.czas = czas; S.U.fala.value.w = w; S.przygotuj(r, P, K, W, Hh); return Array.from({ length: 70 }, (_, i) => piks(6 + 4 * i, Hh / 4 + (i & 3), { vSnopNr: 0 })[0]); };
+  const rzad = (dx, czas, w) => { r.zacznij(); H.lampa(r, { x: dx }); wej.osrodek.kule[0].x = dx + 2200; mapa = glebia = null; K = H.kamera([dx + 2200, -2600, 1500], [dx + 2200, 0, 0], { W, H: Hh }); P.czas = czas; S.U.klebi.value = w; S.przygotuj(r, P, K, W, Hh); return Array.from({ length: 70 }, (_, i) => piks(6 + 4 * i, Hh / 4 + (i & 3), { vSnopNr: 0 })[0]); };
   try {
     const gladko = rzad(0, 0, 0), klebi = rzad(0, 0, 1), sr = (a) => a.reduce((x, y) => x + y, 0) / a.length, st = klebi.map((v, i) => v / Math.max(gladko[i], 1e-6)).filter((_, i) => gladko[i] > 0.004);
     assert.ok(st.length > 30 && Math.min(...st) > 0.1 && Math.max(...st) < 2.6 && Math.max(...st) - Math.min(...st) > 0.4, `kłęby ${Math.min(...st)}…${Math.max(...st)}`); assert.ok(Math.abs(sr(klebi) / sr(gladko) - 1) < 0.25, `średnia ${sr(klebi) / sr(gladko)}`);
-    // okres fali 1400 j.: 7 mln j. dalej to samo miejsce w fali daje ten sam obraz, a po dwóch sekundach inny, ale podobny
+    // wzór leci z kłębem: 7 mln j. dalej ten sam obraz, a po dwóch sekundach inny, ale podobny
     const dalej = rzad(1400 * 5000, 0, 1), potem = rzad(0, 2, 1); assert.ok(dalej.every((v, i) => Math.abs(v - klebi[i]) < 0.002 + 0.02 * klebi[i]), 'daleko od zera ten sam obraz'); const zm = potem.map((v, i) => Math.abs(v - klebi[i])); assert.ok(Math.max(...zm) > 1e-4 && Math.max(...zm) < 0.25 * Math.max(...klebi), 'dryf jest powolny');
-  } finally { S.U.fala.value.w = 0; }
+  } finally { S.U.klebi.value = 0; }
 });
 
 test('dym po drodze gasi snop: kłąb między snopem a okiem i kłąb przed miejscem, na które patrzy oko', () => {
@@ -120,7 +120,7 @@ test('dym po drodze gasi snop: kłąb między snopem a okiem i kłąb przed miej
 });
 
 test('losowe lampy i promienie: ani jednego NaN, nieskończoności i liczby ujemnej', () => {
-  S.U.fala.value.w = 1;
+  S.U.klebi.value = 1;
   let z = 11; const los = () => (z = (z * 16807) % 2147483647) / 2147483647, os = () => [los() - 0.5, los() - 0.5, los() - 0.5];
   for (let s = 0; s < 220; s++) {
     const L = s % 3 ? ZERO : WYSOKO, r = new RekordySwiatel(1), a = s % 7 === 0 ? [0, 0, -1] : s % 7 === 1 ? [1, 0, 0] : os(), R = 20 + 9000 * los() ** 2, szklo = 0.3 + 4 * los();

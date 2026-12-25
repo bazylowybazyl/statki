@@ -35,9 +35,9 @@ export const ATLAS_W = 2048, ATLAS_H = 1024;
 export const SKALA_MAPY = 100, ZAPAS_WZGL = 0.0025, ZAPAS_J = 2;
 /**
  * Półcień: lampa ma swoją wielkość, więc brzeg cienia mięknie z odległością od zasłaniającej bryły. `POLCIEN` — ile razy szersze niż samo
- * szkło jest to, co świeci (szkło z odbłyśnikiem); szerokość ma sufit na powierzchni [teksele] i w snopie [ułamek połowy kafla].
+ * szkło jest to, co świeci (szkło z odbłyśnikiem), w snopie dwa razy tyle; szerokość ma sufit na powierzchni [teksele] i w snopie [ułamek połowy kafla].
  */
-export const POLCIEN = 2.5, POLCIEN_MAX = 6, POLCIEN_SNOPU = 0.05;
+export const POLCIEN = 1.2, POLCIEN_MAX = 3, POLCIEN_SNOPU = 0.05;
 const KAT_ZLOTY = 2.39996, PROB_POLCIENIA = 8;
 /** Ściana sama ma być oświetlona. */
 const ZAPAS_SCIANY = 8;
@@ -137,7 +137,7 @@ export class MaskiLamp {
       const n = zmienna(vec2, vec2(dot(M.element(i).xyz, d), dot(M.element(i.add(1)).xyz, d)).div(z));
       if (los !== null) {
         const p = zmienna(vec4, M.element(i.add(6)));
-        n.addAssign(spirala(los, 16).mul(clamp(p.y.sub(p.x.div(z)), 0, POLCIEN_SNOPU)));
+        n.addAssign(spirala(los, 16).mul(clamp(p.y.sub(p.x.div(z)).mul(2), 0, POLCIEN_SNOPU)));
       }
       v.assign(this._zMapy(kafel, n, z));
     });
