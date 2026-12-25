@@ -9,12 +9,12 @@
 //   okrąg o promieniu ρ wokół środka:  y0 = yh + F · h · D / (D² − ρ²),  a = F · ρ / √(D² − ρ²),  b = F · h · ρ / (D² − ρ²)
 // ============================================================
 
-/** Geometria w jednostkach projektu kokpitu (kopuła 236 × 130, środek kopuły 118, 118) i w promieniach dysku. */
+/** Geometria w jednostkach projektu dysku i w promieniach dysku. */
 export const DYSK = Object.freeze({
   oko: 6,          // odległość oka od środka dysku [promienie] — im mniej, tym mocniejsza perspektywa
   polos: 101,      // pozioma półoś dysku
   wysokosc: 74,    // wysokość dysku na ekranie (skraj bliższy − dalszy)
-  srodek: 79,      // y środka dysku (własnego okrętu)
+  srodek: 79,      // y środka dysku (własnego okrętu), gdy kadr nie podaje swojego
   nozka: 27        // najdłuższa nóżka przy środku dysku
 });
 
@@ -39,8 +39,8 @@ export function ustawRzut(kadr, out = {}) {
   out.D = D;
   out.F = g.polos * u * Math.sqrt(D * D - 1);
   out.h = g.wysokosc * u * (D * D - 1) / (2 * out.F);
-  out.cx = kadr.kolo.x;
-  out.cy = g.srodek * u;
+  out.cx = kadr.srodek ? kadr.srodek.x : kadr.kolo.x;
+  out.cy = kadr.srodek ? kadr.srodek.y : g.srodek * u;
   out.yh = out.cy - out.F * out.h / D;
   out.H = g.nozka * u * D / out.F;     // wysokość pełnej nóżki [promienie dysku]
   out.R = g.polos * u;                 // px na promień dysku przy środku (w poziomie, w przybliżeniu)

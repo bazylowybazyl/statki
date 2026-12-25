@@ -33,7 +33,7 @@ function napisy(doc) {
   const el = doc.createElement('div');
   el.id = 'tor-napis';
   const o = '0 0 3px #000,0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000,0 0 10px #000a';
-  el.innerHTML = `<style>#tor-napis{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;white-space:pre;color:#eef4f7;text-shadow:${o};font:500 clamp(15px,1.75vh,26px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.04em}#tor-napis small{display:block;margin-top:5px;font-size:.72em;color:#b9d7de}#tor-napis:empty,body.bez-hud #tor-napis,body.na-torze #naped-panel{display:none}</style><span></span><small></small>`;
+  el.innerHTML = `<style>#tor-napis{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;white-space:pre;color:#eef4f7;text-shadow:${o};font:500 clamp(15px,1.75vh,26px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.04em}#tor-napis small{display:block;margin-top:5px;font-size:.72em;color:#b9d7de}#tor-napis:empty,body.bez-hud #tor-napis{display:none}</style><span></span><small></small>`;
   doc.body.appendChild(el);
   return { el, stan: el.querySelector('span'), klawisze: el.querySelector('small') };
 }

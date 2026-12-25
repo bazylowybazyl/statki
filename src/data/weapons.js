@@ -807,6 +807,23 @@ export const MASTER_WEAPONS = {
     energyCost: 40, recoil: 20, shake: 12, vfxColor: '#ff00ff', model3D: 'marsValkyrie', render3dOnly: true,
     description: 'Para dział szynowych po krótkim ładowaniu przebija poszycie i razi wnętrze okrętu.'
   },
+  // Superkapitał Marsa „Olimp”: wielka wieża z czterema lufami. Sięga dalej niż każda kula laserowa Terra Novy.
+  mars_valkyrie4: {
+    id: 'mars_valkyrie4', name: 'Valkyrie IV', mountType: 'special', category: 'rail', size: 'Capital',
+    baseDamage: 820, baseRange: 5200, baseSpeed: 15500, cooldown: 5.4, spread: 0.0008, traverse: 24,
+    chargeTime: 0.5, structuralPenetration: { depth: 420, radius: 6 }, barrelsPerShot: 4,
+    energyCost: 90, recoil: 60, shake: 22, impactScale: 1.6, vfxColor: '#ff00ff', model3D: 'marsValkyrie4', render3dOnly: true,
+    description: 'Cztery działa szynowe w jednej wieży superkapitału. Salwa przebija burtę i sięga głęboko do wnętrza.'
+  },
+  mars_kerber: {
+    id: 'mars_kerber', name: 'Kerber', mountType: 'missile', category: 'torpedo', size: 'L',
+    baseDamage: 1500, baseRange: 4300, baseSpeed: 1250, cooldown: 18, ammo: 6,
+    burstCount: 1, burstDelay: 0.1, turnRate: 130, homingDelay: 0.5, explosionRadius: 190,
+    ejectSpeed: 380, ignitionDelay: 0.4, boostAccel: 1100, launchTurnRate: 110,
+    dispersal: 16, dispersalTime: 0.6, weave: 0.6, weaveHz: 0.5, cruiseAltitude: 30, launchPorts: 1, pdHp: 260, bodyScale: 2.2,
+    recoil: 6, shake: 4, vfxColor: '#ff5a2a',
+    description: 'Ciężka torpeda z rury w dziobie superkapitału. Leci wolno, ale wyrywa dziurę na kilka pokładów.'
+  },
   mars_hydra: {
     id: 'mars_hydra', name: 'Hydra', mountType: 'missile', category: 'rocket', size: 'M',
     baseDamage: 240, baseRange: 4500, baseSpeed: 2000, cooldown: 7, ammo: 10,
@@ -842,6 +859,15 @@ export const MASTER_WEAPONS = {
     chargeTime: 3, structuralPenetration: { depth: 620, radius: 7 }, barrels: 8, barrelsPerShot: 2, burstCount: 4, burstDelay: 0.30,
     energyCost: 200, recoil: 100, shake: 45, vfxColor: '#ff6030',
     description: 'Osiowa bateria ośmiu dział szynowych. Po ładowaniu oddaje cztery salwy parami.'
+  },
+  // Superlaser (użytkownik 2026-12-02: „superlasery będą miały statki Marsa, nie Terra Novy”): jedna wiązka przez cały kadłub „Olimpa”.
+  // `baseDamage` to impuls w tarczę co `impuls` s. Bez tarczy wiązka wierci się w okręt z prędkością `wiercenie` [j./s].
+  mars_superlaser: {
+    id: 'mars_superlaser', name: 'Superlaser', mountType: 'builtin', category: 'superweapon', size: 'Capital',
+    baseDamage: 1150, baseRange: 10000, baseSpeed: Infinity, cooldown: 55, spread: 0, chargeTime: 5,
+    superlaser: { sustain: 2.6, fade: 0.7, impuls: 1 / 12, promien: 95, wiercenie: 650 },
+    burstCount: 1, energyCost: 1500, recoil: 0, shake: 60, vfxColor: '#ff2a18',
+    description: 'Laser długości połowy okrętu. Strzela tylko na wprost: najpierw przepala tarczę, potem wierci się w kadłub.'
   },
   // Niszczyciel M-07: stałe szyny w korycie dziobu (jak Deimos — strzał tylko w stożku od osi dziobu), jedna lufa.
   mars_grot: {

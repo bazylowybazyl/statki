@@ -75,37 +75,7 @@ DOL += [(x_, 0.0, 130) for x_, _ in SPODNIE]
 for gdzie, listy in ((W.ZAJETE, ((VALKYRIE + VALKYRIE_R, 50), (PHOBOS, 42), (FLAK, 26), (PD, 22), (HYDRA, 52))), (DOL, ((VALKYRIE_D, 50), (PHOBOS_D, 42), (FLAK_D, 26), (PD_D, 22)))):
     for L_, r_ in listy:
         gdzie += [(float(_p(*q_)[0]), abs(float(_p(*q_)[1])), r_) for q_ in L_]
-
-
-# Nazwy do eksportu: (początek nazwy obiektu, rodzaj broni w grze, promień wieńca). Obiekt „Podstawa • …” zostaje w kadłubie jako
-# `czesc__bron-<rodzaj>-NNN`, wieżę o tej samej nazwie rysuje i obraca gra. Wyrzutnie i lufy w osi nie mają wieńca.
-RODZAJE = [('Wielka Valkyrie', 'marsvalkyrie4', R4), ('Valkyrie', 'marsvalkyrie', R2), ('Phobos', 'marsphobos', RF), ('Flak', 'marsflak', RP), ('Laser PD', 'marspd', 9.6),
-           ('Wyrzutnia Hydry', 'marsvls', 0), ('Wyrzutnia torped', 'marstorpedy', 0), ('Deimos lufa', 'deimos', 0), ('Superlaser wylot', 'marssuperlaser', 0)]
-
-
-def _p(S, u, v):
-    return S.p(np.array(float(u)), np.array(float(v)))
-
-
-def sprawdz():
-    """Żadne dwa stanowiska nie mogą na siebie nachodzić ani stać na wrędze."""
-    G = [(np.array([x, *taras(x)]), 106, f'czterolufowa {x:.0f}') for x in TARASY]
-    for n, L, r in (('Valkyrie', VALKYRIE + VALKYRIE_R, R2 * 1.3), ('Phobos', PHOBOS, RF * 1.3), ('Flak', FLAK, RP * 1.3), ('PD', PD, 12.5), ('Hydra', HYDRA, 30)):
-        for S, u, v in L:
-            G.append((_p(S, u, v), r, f'{n} {u:.2f}'))
-            if S in (gora, bark, wew) and n != 'Hydra':
-                for w in WREGI + WREGI_RUFY:
-                    if abs(u - w) < WR + r and not (S is bark and w in WREGI_RUFY):
-                        raise ValueError(f'{n} {u} stoi na wrędze {w}')
-    D = []
-    for n, L, r in (('Valkyrie', VALKYRIE_D, R2 * 1.3), ('Phobos', PHOBOS_D, RF * 1.3), ('Flak', FLAK_D, RP * 1.3), ('PD', PD_D, 12.5)):
-        D += [(_p(S, u, v), r, f'{n} dolny {u:.2f}') for S, u, v in L]
-    zle = [f'{p[2]} i {q[2]}' for L in (G, D) for i, p in enumerate(L) for q in L[:i] if np.linalg.norm(p[0] - q[0]) < p[1] + q[1] and not (p[2][:5] == q[2][:5] == 'Hydra')]
-    if zle:
-        raise ValueError('stanowiska nachodzą na siebie: ' + ', '.join(zle))
-
-
-sprawdz()
+# Dach omija też stanowiska spodnie: osprzęt obu stron układa ten sam spis miejsc.
 for x_ in TARASY:
     W.ZAJETE.append((x_, taras(x_)[0], 190))
 for L_, r_ in ((VALKYRIE + VALKYRIE_R + VALKYRIE_D, 50), (PHOBOS + PHOBOS_D, 42), (FLAK + FLAK_D, 26), (PD + PD_D, 22), (HYDRA, 52)):

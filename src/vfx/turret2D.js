@@ -137,6 +137,7 @@ function kulaLaserowa(r) {
 const SPECS = {
   mars_phobos: marsWieza(32, 20, 66, 9, [-11, 11]),
   mars_valkyrie: marsWieza(40, 27, 98, 8, [-20, 20]),
+  mars_valkyrie4: marsWieza(92, 58, 328, 18, [-48, -17, 17, 48]),
   mars_hydra: marsWieza(20, 2, 26, 15, [-9, 9]),
   mars_flak: marsWieza(15, 3, 50, 4, [-5, 5]),
   mars_pd: marsWieza(13, 5, 25, 10, [0]),
@@ -441,9 +442,9 @@ function resolveSpec(weaponId, category) {
 // src/game/weaponFeel.js — zadanie 18-D); dawne liczby tej tabeli (FX_PROFILE, jak w
 // weapon3DSystem) 18-A przepisało do danych 1:1, warianty S/L, CIWS Mk II i Hexlance — z dema.
 const FX_PROFILE = {
-  tn_orbis: { key: 'beam' }, tn_orbis_g: { key: 'beam' }, tn_orbis_m: { key: 'beam' }, mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_flak: { key: 'flak' },
+  tn_orbis: { key: 'beam' }, tn_orbis_g: { key: 'beam' }, tn_orbis_m: { key: 'beam' }, mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_valkyrie4: { key: 'tempest' }, mars_flak: { key: 'flak' },
   mars_pd: { key: 'laserPD' }, mars_hydra: { key: 'rocket' }, mars_hydra_sub: { key: 'rocket' },
-  mars_deimos: { key: 'siegeRail' }, mars_grot: { key: 'siegeRail' },
+  mars_deimos: { key: 'siegeRail' }, mars_grot: { key: 'siegeRail' }, mars_superlaser: { key: 'siegeRail' }, mars_kerber: { key: 'rocket' },
   pirate_fang: { key: 'autocannon' },
   pirate_ripper: { key: 'armata' },
   vulcan_minigun: { key: 'vulcan' },

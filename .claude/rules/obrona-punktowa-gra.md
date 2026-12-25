@@ -163,8 +163,8 @@ paths:
 - MIGAWKA: wieże okrętu niosą `pd` (slot celu na wieżę) i `pdAkt`; pakiet — `pdTryb`, `nPd`, `male` (małe cele w rejestrze,
   lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`, `pdWlasnyTor`, `pdLinia`.
 - STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / bez Atlasa / wyłączona, `naZywo`, po resecie
-  wysyłany od nowa) i „Wygląd CIWS” (`naZywo`, niżej); kokpit — „PD 19/19” w linii nad kopułą (żywe / wszystkie lufy;
-  wyłączona albo w skoku — „PD … WYŁ.” na czerwono), linia HUD modułu tak samo. Hak `__gra.walka`: `obrona()` (obiekt trwały:
+  wysyłany od nowa) i „Wygląd CIWS” (`naZywo`, niżej); pas walki — „Obrona pkt. 19/19” przy okręcie (żywe / wszystkie lufy;
+  wyłączona albo w skoku — „wyłączona”), linia HUD modułu tak samo. Hak `__gra.walka`: `obrona()` (obiekt trwały:
   wieże, żywe, celujące, aktywna, zestrzelone, pociski PD, małe cele, tryb, wygląd), `ustawObrone(tryb)`, `wygladCiws(v)`,
   `salwaOkretu(id, celId)` (salwa NPC w cel — narzędzia), `wiezePd(id?)` (czopy wież PD), `stats().fx.rakietyOkretow`
   (trafienia rakietą na okręt).

@@ -7,12 +7,11 @@ import { AKCJE_GRY } from '../src/gra/akcje.js';
 import { applyCameraRigRing } from '../src/game/cameraRig.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 
-const BRON = [{ id: 'a', nazwa: 'Działo A (Special)', zasieg: 14000, sila: 500, moc: 60, koszt: 46000 }, { id: 'b', nazwa: 'Działo B', zasieg: 9000, sila: 640, moc: 72, koszt: 41000 }];
 const stan = (o = {}) => ({ id: 'D01', nazwa: 'Dok D01', faza: 'stoi', wolne: true, wStrefie: true, blisko: true, odleglosc: 0, uchwyt: 1,
   naprawa: { trwa: false, postep: 0, czas: 0, zakres: null, kadlub: .81, wszystko: { czas: 63, koszt: 17700 }, uklady: { czas: 20, koszt: 9000 }, zostalo: { plyty: 117, belki: 136, wieze: 6, silniki: 0, dysze: 1, rdzen: .02 } },
-  uzbrojenie: { moc: 480, ile: 3, dMoc: 36, czas: 41, trwa: null, grupy: [{ id: 2, nazwa: 'Bateria', ile: 4, zniszczone: 1, gniazda: [0, 1, 2, 3], bron: 'a', bronie: BRON }, { id: 1, nazwa: 'Działa', ile: 12, zniszczone: 0, gniazda: [], bron: 'a', bronie: BRON }] },
+  uzbrojenie: { moc: 480, trwa: null, kolejka: null, odmowa: '', grupy: [{ nazwa: 'Bateria', zniszczone: 1, bron: 'Yamato ×4' }, { nazwa: 'Działa', zniszczone: 0, bron: 'Lanca ×9, Helios ×3' }] },
   paliwo: { ile: 1456, maks: 4160, trwa: false, podpiete: 0, czas: 31, koszt: 8100 }, ...o });
-const q = (o = {}) => ({ otwarta: 'naprawa', grupa: 2, bron: null, gniazdo: null, okret: 'Atlas', ...o });
+const q = (o = {}) => ({ otwarta: 'naprawa', okret: 'Atlas', ...o });
 const czesc = (o, id) => o.czesci.find((c) => c.id === id), tekst = (o) => JSON.stringify(o);
 
 test('panel: daleko od doku go nie ma, przed bramą prosi o dok, poza strefą mówi, gdzie podlecieć', () => {
@@ -23,19 +22,22 @@ test('panel: daleko od doku go nie ma, przed bramą prosi o dok, poza strefą m�
 });
 test('panel: naprawa pokazuje tylko to, co zepsute, z czasem i ceną; w trakcie da się ją przerwać', () => {
   const n = czesc(opisDoku(stan(), q()), 'naprawa'); assert.deepEqual(n.wiersze.map((w) => w[0]), ['Poszycie', 'Szkielet', 'Wieże', 'Dysze manewrowe', 'Reaktor']); assert.equal(n.wiersze[0][1], '117 płyt'); assert.match(n.przyciski[0].dopisek, /1:03.*17\s700/u); assert.equal(n.przyciski.length, 2);
-  const s = stan(); s.naprawa = { ...s.naprawa, trwa: true, postep: .4, czas: 38 }; const t = opisDoku(s, q({ otwarta: 'uzbrojenie', bron: 'b' })); assert.deepEqual(czesc(t, 'naprawa').przyciski.map((p) => p.akcja), ['naprawa.stop']); assert.match(t.wskazowka, /przerywa naprawę/);
-  assert.match(czesc(t, 'uzbrojenie').uwaga, /po naprawie/); assert.equal(czesc(t, 'uzbrojenie').przyciski.length, 0);
+  const s = stan(); s.naprawa = { ...s.naprawa, trwa: true, postep: .4, czas: 38 }; const t = opisDoku(s, q({ otwarta: 'uzbrojenie' })); assert.deepEqual(czesc(t, 'naprawa').przyciski.map((p) => p.akcja), ['naprawa.stop']); assert.match(t.wskazowka, /przerywa naprawę/);
+  assert.match(czesc(t, 'uzbrojenie').uwaga, /po naprawie/);
 });
-test('panel: wybór broni pokazuje zmianę poboru, prawdziwy czas i sam numer sztuk; odlot działa zawsze, a z bronią w powietrzu mówi, na co poczeka', () => {
-  const u = czesc(opisDoku(stan(), q({ bron: 'b' })), 'uzbrojenie'); assert.equal(u.przyciski[0].tekst, 'Zamień 3 gniazda'); assert.match(u.przyciski[0].dopisek, /0:41.*123\s000/u); assert.deepEqual(u.wiersze, [['Pobór po zmianie', '516 MW (+36)']]); assert.equal(u.bronie[0].nazwa, 'Działo A');
-  const T = { bron: 'Działo B', zostalo: 2, ile: 3, czas: 20, postep: .5, etap: 2, nosnik: 'suwnica', przyplywa: false, odplywa: false, trzyma: true }, s = stan(); s.uzbrojenie = { ...s.uzbrojenie, trwa: T };
+test('panel: uzbrojenie mówi, co stoi na okręcie, i otwiera zbrojownię; w trakcie wymiany pokazuje postęp, a odlot mówi, na co poczeka', () => {
+  const u = czesc(opisDoku(stan(), q()), 'uzbrojenie'); assert.deepEqual(u.wiersze, [['Bateria', 'Yamato ×4'], ['Działa', 'Lanca ×9, Helios ×3']]); assert.deepEqual(u.przyciski.map((p) => p.akcja), ['zbrojownia']); assert.match(u.uwaga, /1 gniazdo jest zniszczone/);
+  const T = { bron: 'Goliath', zostalo: 2, ile: 3, czas: 20, postep: .5, etap: 2, nosnik: 'suwnica', przyplywa: false, odplywa: false, trzyma: true }, s = stan(); s.uzbrojenie = { ...s.uzbrojenie, trwa: T };
   const a = opisDoku(s, q()); assert.equal(a.przyciski[0].wylaczony, false); assert.match(a.wskazowka, /po osadzeniu broni/); assert.deepEqual(czesc(a, 'uzbrojenie').wiersze[1], ['Suwnica', 'odkłada ją na barkę']);
   s.uzbrojenie.trwa = { ...T, etap: -1, przyplywa: true, trzyma: false }; const b = opisDoku(s, q()); assert.equal(b.wskazowka, ''); assert.equal(czesc(b, 'uzbrojenie').wiersze[1][0], 'Barka');
-  for (const o of [a, b, opisDoku(stan(), q({ bron: 'b' }))]) assert.doesNotMatch(tekst(o), /undefined|NaN/);
+  // kilka wymian po kolei: numer, czas razem z następnymi i pasek całości; ostatnie gniazdo ostatniej wymiany nie ma czego przerywać
+  s.uzbrojenie = { ...s.uzbrojenie, trwa: { ...T, zostalo: 1 }, kolejka: { nr: 2, ile: 3, czas: 40, postep: .4 } }; const c = czesc(opisDoku(s, q()), 'uzbrojenie'); assert.deepEqual(c.wiersze.at(-1), ['Wymiana', '2 z 3']); assert.match(c.stan, /1 gniazdo.*1:00/); assert.equal(c.pasek, .4); assert.deepEqual(c.przyciski.map((p) => p.akcja), ['bron.stop']);
+  s.uzbrojenie.kolejka = { nr: 3, ile: 3, czas: 0, postep: .9 }; assert.equal(czesc(opisDoku(s, q()), 'uzbrojenie').przyciski.length, 0);
+  s.uzbrojenie = { ...stan().uzbrojenie, odmowa: 'Goliath: Nie ma gdzie jej osadzić' }; assert.match(czesc(opisDoku(s, q()), 'uzbrojenie').uwaga, /Goliath/);
+  for (const o of [a, b, opisDoku(s, q())]) assert.doesNotMatch(tekst(o), /undefined|NaN/);
 });
-test('panel: w grupie z różną bronią da się wrócić do tej, która przeważa, a pogięty szkielet bez braków też można naprawić', () => {
-  const a = czesc(opisDoku(stan(), q({ bron: 'a' })), 'uzbrojenie'); assert.equal(a.przyciski[0].tekst, 'Zamień 3 gniazda');
-  const s = stan(); s.uzbrojenie = { ...s.uzbrojenie, ile: 0, dMoc: 0 }; assert.equal(czesc(opisDoku(s, q({ bron: 'a' })), 'uzbrojenie').przyciski.length, 0);
+test('panel: pogięty szkielet bez braków też można naprawić, okręt bez gniazd mówi to wprost', () => {
+  const s = stan(); s.uzbrojenie = { ...s.uzbrojenie, grupy: [] }; assert.match(czesc(opisDoku(s, q()), 'uzbrojenie').uwaga, /nie ma gniazd/);
   s.naprawa = { ...s.naprawa, kadlub: 1, wszystko: { czas: 9, koszt: 200 }, uklady: { czas: 0, koszt: 0 }, zostalo: { plyty: 0, belki: 0, krzywe: 30, wieze: 0, silniki: 0, dysze: 0, rdzen: 0 } };
   const n = czesc(opisDoku(s, q()), 'naprawa'); assert.deepEqual(n.wiersze, [['Szkielet', 'pogięty']]); assert.equal(n.przyciski[0].akcja, 'naprawa.wszystko');
 });

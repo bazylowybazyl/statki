@@ -167,8 +167,8 @@ function promien(d, p, k, maks) {
   return { t: t0, n };
 }
 
-// Augusta ma te same dysze trzy razy większe, więc miary odległości rosną z nią (`sk`).
-for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3]]) test(`dysze skośne TN (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
+// Augusta i „Olimp” Marsa mają te same dysze trzy razy większe, więc miary odległości rosną z nimi (`sk`).
+for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3], ['olimp-mars', 3]]) test(`dysze skośne (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
   const d = await daneModelu(okret), D = DYSZE_MODELI[okret], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
   const dy = new DyszeOkretu({ d, stan: { M: d.M, poza: null, stan: new Uint8Array(d.M.n) } }, D);
   const tabela = [...D.pion, ...D.bok];

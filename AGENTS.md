@@ -135,7 +135,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `superbronie-gry` | Nowa gra 3D — Hexlance i Gungnir na Atlasie, uzbrojenie Marsa i bateria Deimos, gesty celownika, przebicie tarcz i cięcie kadłubów |
 | `supercapital-tn` | Nowa gra 3D — superkapitał Terra Novy („Aquila”): generator w Blenderze, eksport, wieże, widoczne belki |
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
-| `interfejs-gry` | Nowa gra 3D — interfejs (krok 4): kokpit (hologram okrętu, napęd, grupy broni), radar w kopule, skan X, namiar celu (encje po okręcie), znaczniki w świecie i celownik w rzucie kamery perspektywy, układ deweloperski klawiszy F4–F10; czujka w perspektywie — plan na osobną rundę |
+| `interfejs-gry` | Nowa gra 3D — interfejs lotu i walki: pas (broń, radar w wieżyczce, okręt), znaki stron, celownik, skan X, namiar, barwy frakcji, nakładka wydajności; czujka — osobna runda |
+| `ekrany-gry` | Nowa gra 3D — mapa układu (M), wezwania okrętów (G), uzbrojenie w doku |
 | `ai-gry` | Nowa gra 3D — AI okrętów (krok 5): pilot i mózg NPC w rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu i wykrywanie, dystans bojowy i spust z zasięgu po mnożniku (`walka.lot`), omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F1 / F3, przełącznik kukieł) |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–49), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |

@@ -18,7 +18,7 @@ test('Każda karta działa ma wylot i trafienie. Wszystkie nagrania to FLAC ster
   const ladowania = new Map([
     [SUPERDZIALA.hexlance.laduj.id, 'hexlance_siege'], [SUPERDZIALA.gungnir.laduj.id, 'death_ray'],
     [DZIALA.mars_valkyrie.laduj.id, 'mars_valkyrie'], [DZIALA.mars_deimos.laduj.id, 'mars_deimos'],
-    [DZIALA.tn_orbis.laduj.id, 'tn_orbis']
+    [DZIALA.tn_orbis.laduj.id, 'tn_orbis'], [DZIALA.mars_valkyrie4.laduj.id, 'mars_valkyrie4'], [SUPERDZIALA.superlaser.laduj.id, 'mars_superlaser']
   ]);
   for (const id of karabiny) {
     const p = DZIALA[id];

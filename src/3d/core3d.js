@@ -3405,7 +3405,10 @@ export const Core3D = {
   // wojny; scena gry STOI (_syncSceneMatrices nie chodzi po zamrożonej scenie). Rulon gaszony na czas tej klatki
   // (uniform wspólny z passami świata — ustawia go warp, którego w strefie nie ma). Nieaktywna strefa = ta funkcja
   // nie jest wołana: klatka gry bez zmian.
-  renderZone(scene, camera) {
+  // EKRAN NOWEJ GRY na całym oknie (mapa układu, uzbrojenie — `ctx.scenaEkranu`, src/gra/start.js) rysuje się tą samą drogą, ale
+  // gra pod nim biegnie dalej: `swiatBiegnie` puszcza macierze sceny i klatkę efektów, inaczej emisje broni czekałyby
+  // w kolejkach i po zamknięciu ekranu wyszły naraz.
+  renderZone(scene, camera, swiatBiegnie = false) {
     if (!this.isInitialized || !this.gpuReady || !scene || !camera) return;
     const renderer = this.renderer;
     const tRenderTotal0 = performance.now();
@@ -3416,7 +3419,9 @@ export const Core3D = {
     }
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
+    if (swiatBiegnie) this._syncSceneMatrices();
     this._beginRenderInfo();
+    if (swiatBiegnie) this._runFxFrame(this.isFreePerspectiveCamera());
     const prevAutoClear = renderer.autoClear;
     const prevClearAlpha = renderer.getClearAlpha();
     const prevClearColor = this._clearColorScratch;

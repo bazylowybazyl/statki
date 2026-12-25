@@ -111,9 +111,10 @@ const _e = { x: 0, y: 0, glebia: 0, przed: false };
  * rzut na cel). `u` — początek fizyki w scenie (`ctx.u`). Brzeg tarczy to promienie styczne do kuli. W perspektywie
  * tworzą elipsę o krótszej półosi rp = fR/√(g²−R²). Poza osią widoku jej środek leży dalej od środka kadru niż
  * rzut środka kuli, a dłuższa półoś biegnie wzdłuż tego przesunięcia.
- * Ciało poza kadrem (i nie punkt startu przy okręcie) — `naKrawedzi` i punkt grota `kraw` (`kp` — dolny margines kokpitu).
+ * Ciało poza kadrem (i nie punkt startu przy okręcie) — `naKrawedzi` i punkt grota `kraw` (`kp` — dolny margines kokpitu, `skala` — px na jednostkę
+ * interfejsu: grot stoi tyle samo jednostek od brzegu na każdym ekranie). `wybrany` — id celu podróży: jego grot jest zawsze.
  */
-export function rzutujCiala(cele, u, cam, out = [], kp = 0) {
+export function rzutujCiala(cele, u, cam, out = [], kp = 0, skala = 1, wybrany = null) {
   out.length = cele.length;
   const f = cam.pxNaJednostke * cam.odleglosc; // ogniskowa w px CSS
   for (let i = 0; i < cele.length; i++) {
@@ -147,8 +148,8 @@ export function rzutujCiala(cele, u, cam, out = [], kp = 0) {
       const px = Math.max(0, Math.min(cam.viewW, r.x)), py = Math.max(0, Math.min(cam.viewH, r.y));
       r.wKadrze = promienTrafiaKule(cam, px, py, X, Y, Z, c.R);
     }
-    r.naKrawedzi = NAMIAR_CIAL.krawedz && !r.wKadrze;
-    if (r.naKrawedzi) punktKrawedzi(r.x, r.y, r.depth, cam.viewW, cam.viewH, NAMIAR_CIAL.marginesKrawedzi, kp, r.kraw);
+    r.naKrawedzi = !r.wKadrze && (NAMIAR_CIAL.krawedz || c.id === wybrany);
+    if (r.naKrawedzi) punktKrawedzi(r.x, r.y, r.depth, cam.viewW, cam.viewH, NAMIAR_CIAL.marginesKrawedzi * skala, kp, r.kraw);
   }
   return out;
 }
@@ -226,10 +227,10 @@ export function krokNamiaruCial(st, kandydat, wybrany, dt) {
     if (st.zanikLadunek <= 0) { st.zanik = null; st.zanikLadunek = 0; }
   }
   if (kandydat !== st.ladowany) {
+    // powrót na ciało, które jeszcze gaśnie — ładunek wraca stamtąd (bez skoku do zera), także gdy po drodze zahaczyło się o inne
+    const wraca = kandydat && kandydat === st.zanik ? st.zanikLadunek : 0; if (wraca) { st.zanik = null; st.zanikLadunek = 0; }
     if (st.ladowany && st.ladunek > 0 && st.ladowany !== wybrany) { st.zanik = st.ladowany; st.zanikLadunek = st.ladunek; }
-    // powrót na ciało, które jeszcze gaśnie — ładunek wraca stamtąd (bez skoku do zera)
-    if (kandydat && kandydat === st.zanik) { st.ladunek = st.zanikLadunek; st.zanik = null; st.zanikLadunek = 0; } else st.ladunek = 0;
-    st.ladowany = kandydat;
+    st.ladunek = wraca; st.ladowany = kandydat;
   }
   if (!kandydat) return null;
   if (kandydat === wybrany) { st.ladunek = 1; return null; }

@@ -22,13 +22,13 @@ function zasoby(bronie, moc = 10, maks = 100) {
 const bron = (energia, amunicja = -1, pd = false) => ({ energia, amunicja, pd });
 
 test('charakter flot: Terra Nova ma większe reaktory, Mars mocniejszą i dalszą broń, rakiety energetyczne są słabsze i bez magazynu', () => {
-  for (const [tn, mars] of [['supercapital-tn', 'supercapital-mars'], ['bellator', 'pancernik-mars'], ['hasta', 'niszczyciel-mars'], ['custos', 'fregata-mars']]) {
+  for (const [tn, mars] of [['supercapital-tn', 'supercapital-mars'], ['augusta-tn', 'olimp-mars'], ['bellator', 'pancernik-mars'], ['hasta', 'niszczyciel-mars'], ['custos', 'fregata-mars']]) {
     assert.ok(ENERGIA_MODELI[tn].moc >= 1.5 * ENERGIA_MODELI[mars].moc, `${tn}: moc`);
     assert.ok(ENERGIA_MODELI[tn].maks >= 1.4 * ENERGIA_MODELI[mars].maks, `${tn}: akumulator`);
   }
   for (const k of Object.keys(ENERGIA_MODELI)) assert.ok(MODELE_SZKIELETU[k], `${k} jest w rejestrze okrętów`);
   // każda broń Terra Novy sięga bliżej niż jej odpowiednik u Marsa
-  for (const [tn, mars] of [['tn_orbis', 'mars_valkyrie'], ['tn_orbis_m', 'mars_phobos'], ['tn_orbis_g', 'mars_deimos'], ['tn_fulmen', 'mars_hydra'], ['tn_fulmen_t', 'torpedo_salvo']])
+  for (const [tn, mars] of [['tn_orbis', 'mars_valkyrie'], ['tn_orbis_m', 'mars_phobos'], ['tn_orbis_g', 'mars_deimos'], ['tn_orbis_g', 'mars_valkyrie4'], ['tn_fulmen', 'mars_hydra'], ['tn_fulmen_t', 'torpedo_salvo'], ['tn_fulmen_t', 'mars_kerber']])
     assert.ok(bronOkretu(tn).zasieg < bronOkretu(mars).zasieg, `${tn}: zasięg`);
   for (const id of ['tn_fulmen', 'tn_fulmen_t']) {
     assert.ok(isEnergy(id) && MASTER_WEAPONS[id].ammo === undefined, id);
@@ -41,7 +41,7 @@ test('charakter flot: Terra Nova ma większe reaktory, Mars mocniejszą i dalsz�
   assert.ok(C.energia === 0 && C.amunicja > 0, 'zwykła rakieta ma policzone salwy');
 });
 
-test('siła ognia: Aquila bije słabiej niż okręt Marsa tej samej klasy, a Augusta mocniej od obu, bo jest trzy razy dłuższa', BEZ, async () => {
+test('siła ognia: w każdej klasie Terra Nova bije słabiej niż Mars, a superkapitały mocniej od okrętów klasy Capital', BEZ, async () => {
   const { wiezeModelu } = await import('../src/okrety-szkielet/walka/gniazda.js');
   // obrażenia na sekundę z całego cyklu, bez obrony punktowej; Hydra liczy się z mikrorakiet, które wypuszcza
   const naS = (id) => {
@@ -53,6 +53,10 @@ test('siła ognia: Aquila bije słabiej niż okręt Marsa tej samej klasy, a Aug
   const aquila = await sila('supercapital-tn'), mars = await sila('supercapital-mars') + D.baseDamage * D.barrels / D.cooldown, augusta = await sila('augusta-tn');
   assert.ok(aquila < 0.95 * mars, `Aquila ${Math.round(aquila)}, Mars ${Math.round(mars)}`);
   assert.ok(augusta > 3 * mars, `Augusta ${Math.round(augusta)}`);
+  // superlaser liczony ostrożnie: same impulsy w tarczę na cały cykl (ładowanie, wiązka, przeładowanie)
+  const L = MASTER_WEAPONS.mars_superlaser, superlaser = L.baseDamage * L.superlaser.sustain / L.superlaser.impuls / (L.chargeTime + L.cooldown);
+  const olimp = await sila('olimp-mars') + D.baseDamage * D.barrels / D.cooldown + superlaser;
+  assert.ok(augusta < 0.95 * olimp, `Augusta ${Math.round(augusta)}, Olimp ${Math.round(olimp)}`);
 });
 
 test('akumulator: zapłata, ładowanie, zwrot przerwanego strzału', () => {

@@ -56,6 +56,12 @@ export const RAKIETY = Object.freeze({
     plomien: Object.freeze({ dl: 16, szer: 3.2, jasn: 14 }),
     dym: Object.freeze({ w0: 1.4, w1: 6, zycie: 1.6, gestosc: 0.25 })
   }),
+  // Ciężka torpeda z rur dziobowych „Olimpa”.
+  mars_kerber: Object.freeze({
+    rodzaj: 'cruise', dlugosc: 30, promien: 2.1,
+    plomien: Object.freeze({ dl: 58, szer: 13, jasn: 15 }),
+    dym: Object.freeze({ w0: 5, w1: 24, zycie: 5, gestosc: 0.5 })
+  }),
   // Groty plazmy Terra Novy: `dlugosc` i `promien` samego grotu, `plomien` to jego warkocz, `dym` to ślad zjonizowanego gazu.
   tn_fulmen: Object.freeze({
     rodzaj: 'plazma', dlugosc: 13, promien: 1.5,

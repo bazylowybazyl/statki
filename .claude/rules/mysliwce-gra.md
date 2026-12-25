@@ -61,8 +61,8 @@ paths:
   6 km przed dziobem. Przełączniki F2 (na żywo): „Myśliwce” wł. / wył., „Skład hangarów Atlasa” (6 × myśliwce /
   4 × myśliwce + 2 × bombowce — domyślnie), „Wróg wypuszcza myśliwce” (okręt piratów z AI — F3 — wypuszcza partię
   maszyn z burt, gdy wróg jest w 12 km; skład dawnego `CARRIER_WING_MIX.pirate`: przechwytujące, kanonierka, bombowiec,
-  myśliwiec, torpedowiec). Panel stanu eskadr nad przyciskiem F2 („MYŚLIWCE · ESKORTA · w locie 54 · wrogie 6 · Z”),
-  komunikaty przy celowniku (`ctx.komunikatWalki`), linia ściągi klawiszy; panel: „· w hangarach 20/32”.
+  myśliwiec, torpedowiec). Stan eskadr stoi przy klawiszu Z na pasie walki („Eskorta 54”),
+  komunikaty przy celowniku (`ctx.komunikatWalki`).
 - PRZENIESIONE, NIE NAPISANE OD NOWA: mózg (`src/ai/fighterBrain.js` — dawny `fighterAI.js` z decyzjami bez zmian; świat
   przez obiekt `SW`, `ustawSwiatMozgu`; `fighterAI.js` to dziś cienka warstwa starej gry: `window` → `SW`, testy `fighter*`
   bit w bit), pilot (`fighterFlight.js` bez zmian), karty eskadr, geometria startu (`fighterLaunch.js`), spadek bomb
@@ -141,9 +141,9 @@ paths:
   lustro trzyma ostatnie);
   lustro: `sc.mysliwce.lustro`. Pakiet walki niesie stronę pocisku (`stronaP`) — obraz bomb w barwie strony. Rakiety i torpedy maszyn rysuje
   obraz myśliwców (korpus) i receptura `WeaponFx` (płomień); `ObrazRakiet` (smugi rakiet okrętowych) je pomija.
-- STRONA (`src/gra/mysliwce/`): `modul.js` (Z, J, przełączniki, cele walki → rozkaz `cele`, wynik Z → komunikat, panel,
+- STRONA (`src/gra/mysliwce/`): `modul.js` (Z, J, przełączniki, cele walki → rozkaz `cele`, wynik Z → komunikat,
   ENCJE INTERFEJSU — `ctx.encjeDodatkowe` → OSOBNA lista interfejsu `sw.maszyny` (nie `npcs`): radar (klin myśliwca —
-  `env.npcs` składane z obu list w rytmie radaru) i kwadraty IFF wrogich maszyn (sojusznicze — bez); NAMIAR T / Tab, skan X,
+  `env.npcs` składane z obu list w rytmie radaru) i małe romby przy wrogich maszynach (sojusznicze — bez); NAMIAR T / Tab, skan X,
   `SensorSystem` i znaczniki krawędzi — tylko okręty (decyzja prowadzącego 2026-12-15; strażnik `fighter` w
   `moznaNamierzyc` i `encjaPodKursorem`); encje klatki w dwóch tablicach na zmianę (zniknięcia z poprzedniej, bez
   iteracji mapy), cele walki porównane liczbami (bez klucza tekstowego)), `obraz.js` (partie

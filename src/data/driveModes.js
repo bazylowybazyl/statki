@@ -82,7 +82,9 @@ export const CRUISE_BY_CLASS = Object.freeze({
 export const PLAYER_HULL_DRIVE = Object.freeze({
   atlas: Object.freeze({ boostSpeed: 1137, hypercruise: 'hypercruise_mk1', warp: 'warp_mk2' }),
   // „Augusta” (superkapitał Terra Novy): dopalacz wolniejszy, napędy podróżne swojej klasy (Mk III)
-  augusta: Object.freeze({ boostSpeed: 967 })
+  augusta: Object.freeze({ boostSpeed: 967 }),
+  // „Olimp” (superkapitał Marsa): cięższy i ospalszy od Augusty
+  olimp: Object.freeze({ boostSpeed: 913 })
 });
 
 /**

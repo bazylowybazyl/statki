@@ -23,10 +23,10 @@ import { MODELE_SZKIELETU } from '../modele.js';
 export const BRON_MODELU = Object.freeze({ bellator: Object.freeze({ heliospd: 'ciws_mk1' }) });
 /** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
 export const RODZAJ_Z_NAZWY = Object.freeze({
-  marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
+  marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marsvalkyrie4: 'mars_valkyrie4', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
   wiezaciezka: 'pirate_ripper', wiezapiracka: 'pirate_fang',
-  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo',
+  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo', marstorpeda: 'mars_kerber',
   tnwielka: 'tn_orbis_g', tnglowna: 'tn_orbis', tnbateria: 'tn_orbis_m', tndzialko: 'ciws_mk1', tnvls: 'tn_fulmen', tntorpeda: 'tn_fulmen_t'
 });
 /**
@@ -39,9 +39,9 @@ export const RODZINA_Z_NAZWY = Object.freeze({ tnwielka: 'tnGlowna', tnglowna: '
 /**
  * Wyrzutnie bez wieży (rodzaj z nazwy części → kierunek wylotu). `pion` — wyrzutnia pionowa (Hydra z kaset M-07 i M-14,
  * porty wzdłuż osi przód, wylot w „górę” mocowania jak komory Atlasa), `przod` — wyloty torped M-14 w osi dziobu (`tuba`),
- * `rura` — to samo, ale w osi stanowiska: rury torped superkapitału Terra Novy patrzą skosem za burtę.
+ * `rura` — to samo, ale w osi stanowiska: rury torped superkapitałów patrzą skosem (Terra Nova za burtę, Mars spod dziobu w dół).
  */
-export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod', tnvls: 'pion', tntorpeda: 'rura' });
+export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod', marstorpeda: 'rura', tnvls: 'pion', tntorpeda: 'rura' });
 /** Wieża Marsa na podstawie: wieniec = `WIENIEC_PODSTAWY` × promień podstawy (pół mniejszego boku pudła części). */
 export const WIENIEC_PODSTAWY = 0.95;
 

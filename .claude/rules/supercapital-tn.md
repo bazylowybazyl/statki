@@ -39,7 +39,7 @@ paths:
   z Aquilą: `pancernik_tn/rodzina.py`, potem `rodzina_plansza.py`.
   Warsztat, kule laserowe i silniki biorą z `supercapital_tn`. Same modele, ocena czeka; do gry na słowo użytkownika. Długa płyta na wklęsłej burcie
   (talia) przebija lico własnym dnem, bo dno jest jednym wielokątem: tam płyty do ~54 j., a gładka tablica przez `podklad(…, gr=…)`.
-- W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel flot (G). Przełącznik jest tymczasowy: czeka na
+- W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel „Bitwa testowa” (`[`). Przełącznik jest tymczasowy: czeka na
   ocenę „ptaka” i docelowy sposób zmiany okrętu (reguła `superbronie-gry`).
 - Superlasera nie ma (superlasery tylko u Marsa). Kształty okrętu są opływowe: bez nóg i wsporników na zewnątrz.
 

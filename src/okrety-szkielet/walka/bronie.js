@@ -30,6 +30,8 @@ const PCHNIECIE_ROZMIARU = Object.freeze({ S: 7, M: 9, L: 14, Capital: 26 });
 const RODZINY = {
   marsPhobos: Object.freeze({ t: [20, 28], lufy: [[-11, 0], [11, 0]], przes: null, wylot: 46, pion: [-9, 70] }),
   marsValkyrie: Object.freeze({ t: [27, 23], lufy: [[-20, 0], [20, 0]], przes: null, wylot: 71, pion: [-5, 50] }),
+  // Czterolufowa wieża superkapitału: w jednostkach okrętu (scripts/blender/olimp_mars/wieza_gry.py).
+  marsValkyrie4: Object.freeze({ t: [58, 31], lufy: [[-48, 0], [-17, 0], [17, 0], [48, 0]], przes: null, wylot: 270, pion: [-5, 45] }),
   marsHydra: Object.freeze({ t: [2, 19], lufy: [[-9, 0], [9, 0]], przes: null, wylot: 24, pion: [0, 80], wyrzutnia: true }),
   marsFlak: Object.freeze({ t: [3, 14], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 47, pion: [-10, 85] }),
   marsPd: Object.freeze({ t: [5, 13], lufy: [[0, 0]], przes: null, wylot: 20, pion: [-10, 85] }),
@@ -59,6 +61,8 @@ const RODZINY = {
   plasmaGatling: Object.freeze({ t: [18, 7.2], lufy: [[0, 0]], przes: null, wylot: 24, pion: [-8, 65] }),
   valkyrie: Object.freeze({ t: [15, 6.4], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 19, pion: [-8, 65] })
 };
+/** Miejsca w pamięci odrzutu na jedną wieżę: tyle luf ma największa z nich. */
+export const LUF_NA_WIEZE = 4;
 export const RODZINY_WIEZ = Object.freeze(Object.fromEntries(Object.entries(RODZINY).map(([k, r]) =>
   [k, Object.freeze({ ...r, katMin: r.pion[0] * DEG, katMax: r.pion[1] * DEG })])));
 
@@ -66,13 +70,13 @@ export const RODZINY_WIEZ = Object.freeze(Object.fromEntries(Object.entries(RODZ
  * Promień wieńca obrotnicy wież Marsa w jednostkach generatora (`wiezeMarsa.js`: `wieniec(R, r, …)`). Okręty Marsa
  * z `wiezeZPodstawy` (pancernik, M-07, M-14) dobierają skalę wieży tak, żeby wieniec wypełnił podstawę z Blendera.
  */
-export const WIENIEC_MARSA = Object.freeze({ marsValkyrie: 39, marsPhobos: 32, marsHydra: 19, marsFlak: 15, marsPd: 13 });
+export const WIENIEC_MARSA = Object.freeze({ marsValkyrie4: 92, marsValkyrie: 39, marsPhobos: 32, marsHydra: 19, marsFlak: 15, marsPd: 13 });
 /** To samo dla wież Terra Novy: na „Aquili” stoją w swoim rozmiarze, na mniejszym okręcie z `wiezeZPodstawy` (jacht) maleją do podstawy. */
 export const WIENIEC_TN = Object.freeze({ tnGlowna: 36.18, tnBateria: 16.08, tnDzialko: 6.4 });
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
-  mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
+  mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_valkyrie4: 'marsValkyrie4', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
   tn_orbis_g: 'tnGlowna', tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria', special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
@@ -119,7 +123,7 @@ export function bronOkretu(id) {
     promien: rakieta ? 40 : wiazka ? Math.min(9, PCHNIECIE_ROZMIARU[w.size] || 9) : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
     promienPrzebicia: w.structuralPenetration?.radius, glebokoscPrzebicia: w.structuralPenetration?.depth,
     wybuch: rakieta ? (Number(w.explosionRadius) || 72) * 0.76 : bomba ? 34 : 0,
-    falaWewnatrz: w.energyMissile || id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' ? FALA_WEWNATRZ : null,
+    falaWewnatrz: w.energyMissile || id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' || id === 'mars_kerber' ? FALA_WEWNATRZ : null,
     // lot
     predkosc: wiazka ? 0 : (Number(w.baseSpeed) || 3000),
     zasieg: Number(w.baseRange) || 2000,

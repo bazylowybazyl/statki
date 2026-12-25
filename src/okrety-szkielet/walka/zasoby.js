@@ -27,6 +27,7 @@ export const ENERGIA_MODELI = Object.freeze({
   custos: Object.freeze({ moc: 38, maks: 250 }),
   frachtowiec: Object.freeze({ moc: 16, maks: 100 }),
   'jacht-tn': Object.freeze({ moc: 20, maks: 130 }),
+  'olimp-mars': Object.freeze({ moc: 640, maks: 4300 }),          // superlaser bierze trzecią część akumulatora
   'supercapital-mars': Object.freeze({ moc: 125, maks: 800 }),
   'pancernik-mars': Object.freeze({ moc: 70, maks: 420 }),
   'niszczyciel-mars': Object.freeze({ moc: 42, maks: 270 }),

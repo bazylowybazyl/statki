@@ -1,8 +1,8 @@
 // ============================================================
-// NOWA GRA — DANE KOKPITU (moduł czysty: bez three, DOM i okna). Składa trzy obiekty wejścia `CockpitUI.update(ship,
+// DANE KOKPITU SPRZED 2026-12-25 (tylko demo; moduł czysty: bez three, DOM i okna). Składa trzy obiekty wejścia `CockpitUI.update(ship,
 // systems, environment)` z encji gracza (`encje.js`) i stanu modułów (napęd `window.__gra.naped`, walka
 // `window.__gra.walka` — opcjonalne: brak nie psuje kokpitu) oraz teksty odczytów spoza klastra starej gry.
-// Obraz (DOM): `kokpit.js`.
+// Obraz (DOM): `kokpitGry.js`.
 // ADAPTERY KROKÓW 2 i 3 (kształty z ich modułów — zmiana tam = zmiana tutaj i w teście `graInterfejs`):
 //  - napęd: `naped.stan()` → migawka automatu (`src/okrety-szkielet/naped/automat.js`, `migawka()`): `{ tryb: 'bojowy' |
 //    'warp' | 'hiper', warp: { state: 'idle' | 'charging' | 'active', speed, cruise… }, hiper: { state, speed, vmax, vcap… },
@@ -12,11 +12,11 @@
 //    (grupa 1 — działa, 2 — bateria główna, 3 — rakiety) → `stanWalki` (sloty 1 / 2 / 3 kokpitu).
 // Oba adaptery piszą do obiektów trwałych (bez alokacji w rytmie kokpitu; napisy budowane tylko przy zmianie).
 // ============================================================
-import { PION } from '../../okrety-szkielet/lot.js';
-import { powerHudLabel, powerStartupLeft, powerStateOf } from '../../game/shipPower.js';
-import { engineHudLabel, engineRunning } from '../../game/engineIgnition.js';
-import { kursNawigacyjny, fizykaNaGre } from '../uklad.js';
-import { opisEncji, afiliacja, odleglosc3D } from './encje.js';
+import { PION } from '../../src/okrety-szkielet/lot.js';
+import { powerHudLabel, powerStartupLeft, powerStateOf } from '../../src/game/shipPower.js';
+import { engineHudLabel, engineRunning } from '../../src/game/engineIgnition.js';
+import { kursNawigacyjny, fizykaNaGre } from '../../src/gra/uklad.js';
+import { opisEncji, afiliacja, odleglosc3D } from '../../src/gra/interfejs/encje.js';
 
 /** v_max Atlasa w zwykłym locie [j/s] (łuk prędkości; `KAMERA_GRY.maxSpeed`). */
 export const V_MAX_LOTU = 700;

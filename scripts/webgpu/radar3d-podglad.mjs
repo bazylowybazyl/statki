@@ -1,5 +1,5 @@
 // Podgląd radaru 3D bez gry (kilka sekund): te same sztuczne sceny co w testach, prawdziwa droga danych
-// (feed → tracker → `RadarKokpitu`), kopuła w rozmiarze gry powiększona bez wygładzania.
+// (feed → tracker → `RadarKokpitu`), szyba wieżyczki w rozmiarze gry powiększona bez wygładzania.
 //   node scripts/webgpu/radar3d-podglad.mjs [--sceny bitwa,tlok] [--skala 1.333] [--lupa 2] [--kolumn 2]
 //     [--mysz BELLATOR] [--kamera 0.7] [--zasieg 60000] [--orientacja head] [--out .tmp/radar-3d/podglad.png] [--koszt 1]
 // `--koszt 1` — czas rysunku na scenach przy obracającej się kamerze (CPU strony i z rastrem) → konsola i <out>-koszt.json.

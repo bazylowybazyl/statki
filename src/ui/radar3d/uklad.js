@@ -1,29 +1,32 @@
 // ============================================================
-// RADAR 3D KOKPITU — MIEJSCE W KOPULE (moduł czysty): jak wysoko i nisko może stać symbol przy danym x i gdzie stanie
-// napis. Kopuła to koło ucięte cięciwą, a u góry środka leżą napisy kokpitu (wrogowie · zasięg · orientacja).
+// RADAR 3D KOKPITU — MIEJSCE W SZYBIE (moduł czysty): jak wysoko i nisko może stać symbol przy danym x i gdzie stanie
+// napis. Szyba wieżyczki to trapez ze ściętymi górnymi rogami (`we.kadr.szyba`, `wejscie.js`).
 // ============================================================
 
-/** Połowa szerokości napisów kokpitu nad dyskiem [jednostki projektu]. */
-const POL_NAPISOW = 62;
 const NAJWIECEJ = 24;
+
+/** Górna krawędź szyby przy odległości dx od osi [px od góry płótna]. */
+function gornaKrawedz(K, dx) {
+  const s = K.szyba;
+  if (dx <= s.gora) return 0;
+  if (dx <= s.zlam) return (dx - s.gora) / (s.zlam - s.gora) * s.y;
+  return s.y + (dx - s.zlam) / (s.dol - s.zlam) * (K.H - s.y);
+}
 
 /** Najwyższy (out.gora) i najniższy (out.dol) środek symbolu o półrozmiarze `prom` przy danym x [px]. */
 export function granice(K, x, prom, out) {
-  const dx = Math.abs(x - K.kolo.x), r = K.kolo.r - prom - 1.5 * K.u;
-  let g = r > dx ? K.kolo.y - Math.sqrt(r * r - dx * dx) : K.kolo.y;
-  if (dx < POL_NAPISOW * K.u + prom && g < K.gora + prom) g = K.gora + prom;
-  out.gora = g;
   out.dol = K.dol - 1 - prom;
+  out.gora = Math.min(out.dol, gornaKrawedz(K, Math.abs(x - K.srodek.x) + prom) + prom + K.u);
   return out;
 }
 
-/** Szerokość napisu [px] z liczby znaków (Consolas ma stałą szerokość znaku) — bez `measureText`. */
-export const szerNapisu = (K, tekst) => tekst.length * K.czcionka * 0.55 + 2;
+/** Szerokość napisu [px]: zmierzona, gdy jest płótno (`K.mierz`), inaczej z liczby znaków. */
+export const szerNapisu = (K, tekst) => (K.mierz ? K.mierz(tekst) : tekst.length * K.czcionka * 0.5) + 2;
 
-/** Połowa szerokości kopuły na wysokości y (górna krawędź napisu) z marginesem [px]. */
+/** Połowa szerokości szyby na wysokości y (górna krawędź napisu) z marginesem [px]. */
 function polowa(K, y) {
-  const d = K.kolo.y - y;
-  return (d > 0 ? Math.sqrt(Math.max(0, K.kolo.r * K.kolo.r - d * d)) : K.kolo.r) - 2 * K.u;
+  const s = K.szyba, d = Math.max(0, y);
+  return (d <= s.y ? s.gora + (s.zlam - s.gora) * d / s.y : s.zlam + (s.dol - s.zlam) * Math.min(1, (d - s.y) / (K.H - s.y))) - 2 * K.u;
 }
 
 /** Osiem miejsc wokół symbolu: strona w poziomie i w pionie (−1, 0, 1). Najpierw boki, potem góra i dół, na końcu rogi. */
@@ -42,7 +45,6 @@ export function utworzUklad() {
     zacznij(kadr) {
       K = kadr;
       n = 0;
-      uk.zajmij(K.kolo.x - POL_NAPISOW * K.u, 0, K.kolo.x + POL_NAPISOW * K.u, K.gora);
     },
     zajmij(x0, y0, x1, y1) {
       if (n >= NAJWIECEJ) return;
@@ -50,11 +52,11 @@ export function utworzUklad() {
       z[k] = x0; z[k + 1] = y0; z[k + 2] = x1; z[k + 3] = y1;
       n++;
     },
-    /** Czy prostokąt jest cały w kopule i nie nachodzi na zajęte? */
+    /** Czy prostokąt jest cały w szybie i nie nachodzi na zajęte? */
     wolny(x0, y0, x1, y1) {
-      if (x0 < 2 || x1 > K.W - 2 || y1 > K.dol - 1) return false;
+      if (x0 < 2 || x1 > K.W - 2 || y0 < 1 || y1 > K.dol - 1) return false;
       const pol = polowa(K, y0);
-      if (x0 < K.kolo.x - pol || x1 > K.kolo.x + pol) return false;
+      if (x0 < K.srodek.x - pol || x1 > K.srodek.x + pol) return false;
       for (let k = 0; k < n * 4; k += 4) if (x0 < z[k + 2] && x1 > z[k] && y0 < z[k + 3] && y1 > z[k + 1]) return false;
       return true;
     },
@@ -65,12 +67,12 @@ export function utworzUklad() {
       for (let i = 0; i < 8; i++) {
         const sx = MIEJSCA[i][0], sy = MIEJSCA[i][1];
         let x0 = sx > 0 ? x + o : sx < 0 ? x - o - szer : x - szer / 2;
-        // obok symbolu przy dolnym skraju kopuły napis zsuwa się w górę, zamiast wypaść z kopuły
+        // obok symbolu przy dolnym skraju szyby napis zsuwa się w górę, zamiast z niej wypaść
         const y0 = sy < 0 ? y - o - wys : sy > 0 ? y + o : Math.min(y - wys / 2, K.dol - 1.5 - wys);
         if (sy !== 0) {
-          // przy ścianie kopuły napis nad albo pod symbolem przesuwa się do środka
+          // przy skosie szyby napis nad albo pod symbolem przesuwa się do środka
           const pol = polowa(K, y0);
-          x0 = Math.max(K.kolo.x - pol, Math.min(K.kolo.x + pol - szer, x0));
+          x0 = Math.max(K.srodek.x - pol, Math.min(K.srodek.x + pol - szer, x0));
         }
         if (!uk.wolny(x0, y0, x0 + szer, y0 + wys)) continue;
         // kolejność miejsc rozstrzyga przy równym koszcie; `pion` wybiera górę albo dół zamiast boku

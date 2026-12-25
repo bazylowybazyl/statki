@@ -76,8 +76,14 @@ export const HULL_DRIVE_CONFIGS = Object.freeze({
     defaultAuto: false,
     maxSpeed: Object.freeze({})
   }),
-  // Superkapitał Terra Novy: te same tryby co Atlas, własny wiersz tabeli lotu.
+  // Superkapitały: te same tryby co Atlas, własne wiersze tabeli lotu.
   augusta: Object.freeze({
+    defaultMode: 'combat',
+    availableModes: Object.freeze(['combat', 'maneuver']),
+    defaultAuto: false,
+    maxSpeed: Object.freeze({})
+  }),
+  olimp: Object.freeze({
     defaultMode: 'combat',
     availableModes: Object.freeze(['combat', 'maneuver']),
     defaultAuto: false,

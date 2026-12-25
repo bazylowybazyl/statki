@@ -149,8 +149,8 @@ async function main() {
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
   const okretGracza = przelaczniki.dodaj({
     id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
+    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Olimp to superkapitał Marsa: superlaser w dziobie pod klawiszem 8 i bateria Deimos pod 4. Mars, jego mniejszy brat, ma samą baterię Deimos. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
     domyslna: 'atlas', tryb: 'przeladuj'
   });
   const superkapitalBitwy = przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
@@ -346,7 +346,8 @@ async function main() {
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);
     const tR = performance.now();
-    Core3D.render();
+    // ekran na całym oknie (mapa układu, uzbrojenie) rysuje własną scenę zamiast świata; gra pod nim biegnie dalej
+    if (ctx.scenaEkranu) Core3D.renderZone(ctx.scenaEkranu.scena, ctx.scenaEkranu.kamera, true); else Core3D.render();
     const tP = performance.now();
     modulyHak('poRenderze', ctx, T);
     ctx.pamiec?.klatka();

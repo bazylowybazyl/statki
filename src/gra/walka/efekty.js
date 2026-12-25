@@ -34,7 +34,7 @@ import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { PLAT_POLA, platPola } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, ZD_ROZDZIAL, ZD_TARCZA, ramaWiezy, wylotLufy } from '../../okrety-szkielet/walka/walka.js';
 import { wylotDeimosa, DEIMOS } from '../../okrety-szkielet/walka/deimos.js';
-import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
+import { LUF_NA_WIEZE, RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
@@ -92,6 +92,7 @@ export class ObrazWalki {
     this.wolne = [];
     this._g2 = [0, 0]; this._g3 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
     this._lad = { n: 0, dane: new Float64Array(512 * 8) };
+    this._laseryOsi = []; this._laseryPula = [];   // superlasery w użyciu (`_superlasery`)
     this._czop = new Float64Array(3); this._os = new Float64Array(9);
     this._wylot = new Float64Array(3); this._kier = new Float64Array(3);
     this._strzalyWg = new Uint32Array(ID_BRONI.length);
@@ -224,11 +225,11 @@ export class ObrazWalki {
       if (defS && (id === 'ciws_mk1' || id === 'ciws_mk2')) {
         this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);
       } else if (defS && (id === 'pirate_fang' || id === 'pirate_ripper' || id === 'special_yamato_cannon' ||
-        id === 'mars_flak' || id === 'mars_valkyrie')) {
+        id === 'mars_flak' || id === 'mars_valkyrie' || id === 'mars_valkyrie4')) {
         if (id === 'pirate_fang') this.stat.kiel++;
         if (id === 'pirate_ripper') this.stat.rozpruwacz++;
         const lufy = this._obrazOkretu(okS)?.ostatniStrzal;
-        if (lufy) lufy[3 * S[o + 11] + S[o + 14]] = this.ctx.fiz.czas;
+        if (lufy) lufy[LUF_NA_WIEZE * S[o + 11] + S[o + 14]] = this.ctx.fiz.czas;
       }
       if (id === 'mars_hydra') {
         this.dziala?.hydra(false, SimClock.sim, g[0],-g[1],S[o+2], dx,-dy,S[o+5], v[0],-v[1],S[o+8]);
@@ -383,6 +384,19 @@ export class ObrazWalki {
     L.n += 8;
   }
 
+  /** Superlasery w użyciu: stan działa i oś okrętu z ramy obrazu tej klatki. */
+  _superlasery(okrety) {
+    const L = this._laseryOsi; L.length = 0;
+    for (let j = 0; j < okrety.length; j++) {
+      const ok = okrety[j], D = ok.superlaser;
+      if (!D?.stan.faza) continue;
+      const w = this._laseryPula[L.length] ??= { stan: null, x: 1, y: 0, z: 0, wylot: 0, cewki: null }, R = ok.model.ramaM.R;
+      w.stan = D.stan; w.x = R[0]; w.y = R[3]; w.z = R[6]; w.wylot = D.cfg.os[0]; w.cewki = D.cfg.cewki;
+      L.push(w);
+    }
+    return L;
+  }
+
   _ladowania(okrety, dt) {
     this._lad.n = 0;
     for (let j = 0; j < okrety.length; j++) {
@@ -443,6 +457,6 @@ export class ObrazWalki {
     this.pociski.forEach(this._martwe);
     this.stat.pociski = L.length;
     this._ladowania(fiz.okrety, dtO);
-    try { WeaponFx.sync(L, SimClock.sim + dtO, fiz.superbronie?.stan, ctx.u, this._lad); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
+    try { WeaponFx.sync(L, SimClock.sim + dtO, fiz.superbronie?.stan, ctx.u, this._lad, this._superlasery(fiz.okrety)); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
   }
 }

@@ -371,7 +371,7 @@ export const modulWalki = {
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
       if (typ === 'down') {
         const id = okretPodKursorem(ctx, e.clientX, e.clientY), r = wskazLubZdejmij(S, id);
-        komunikat(r === 'dodany' ? `CEL ${S.wskazane.length} WSKAZANY` : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
+        komunikat(r === 'dodany' ? 'CEL WSKAZANY' : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
       }
       return true;
     }
@@ -427,8 +427,8 @@ export const modulWalki = {
     const a = (gr) => (S.auto[gr] ? 'AUTO' : 'RĘKA');
     const O = stanObrony(ctx);
     const pd = O.wieze ? ` · PD ${O.zywe}/${O.wieze}${O.aktywna ? '' : ' wył.'}` : '';
-    const d = ctx.fiz?.gracz?.deimos?.stan, s = ctx.fiz?.superbronie?.stan;
-    const superbron = d ? ` · 4 Deimos${d.deimos ? ' ' + Math.ceil(d.deimos) + ' s' : ''}` : s ? ` · 4 Hexlance${s.hexlance > 0 ? ' ' + Math.ceil(s.hexlance) + ' s' : ''} · 8 Gungnir${s.gungnir > 0 ? ' ' + Math.ceil(s.gungnir) + ' s' : ''}` : '';
+    const d = ctx.fiz?.gracz?.deimos?.stan, l = ctx.fiz?.gracz?.superlaser?.stan, s = ctx.fiz?.superbronie?.stan;
+    const superbron = d ? ` · 4 Deimos${d.deimos ? ' ' + Math.ceil(d.deimos) + ' s' : ''}${l ? ` · 8 Superlaser${l.superlaser ? ' ' + Math.ceil(l.superlaser) + ' s' : ''}` : ''}` : s ? ` · 4 Hexlance${s.hexlance > 0 ? ' ' + Math.ceil(s.hexlance) + ' s' : ''} · 8 Gungnir${s.gungnir > 0 ? ' ' + Math.ceil(s.gungnir) + ' s' : ''}` : '';
     return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa${superbron} · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''}${pd} · F7 broń testowa`;
   },
 
@@ -440,6 +440,8 @@ export const modulWalki = {
       efektyDzial(v) { efektyDzial(v); return v; },
       get spust() { return S.spust; },
       superbron: () => ({ ...(ctx.fiz.gracz?.deimos?.stan || ctx.fiz.superbronie.stan), wybor: ctx.superbronie.wybor, bok: ctx.superbronie.bok }),
+      /** Superlaser okrętu gracza („Olimp”) albo null. */
+      superlaser: () => (ctx.fiz.gracz?.superlaser ? { ...ctx.fiz.gracz.superlaser.stan } : null),
       get narzGrupa() { return S.narzGrupa; },
       get namierzanie() { return S.namierzanie; },
       /** Kierowanie ogniem: stan grup { 1: true (AUTO) | false (RĘKA), 2: … }. */

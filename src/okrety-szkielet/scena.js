@@ -55,6 +55,7 @@ import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 import { Bomby } from './walka/bomby.js';
 import { Superbronie } from './walka/superbronie.js';
 import { bateriaOsiowa } from './walka/deimos.js';
+import { superlaserOkretu } from './walka/superlaser.js';
 // AGENT (myśliwce, 2026-12-15): eskadry maszyn (mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki) — `mysliwce/`
 import { Mysliwce } from './mysliwce/mysliwce.js';
 import { PowrotyFal } from './plyty/powrotFali.js';
@@ -241,6 +242,7 @@ export class OkretSzkieletu {
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
       klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
     if (!lustro) this.styk.plyty = this.stan;
+    this.superlaser = superlaserOkretu(this);   // superkapitał Marsa „Olimp” albo null
     this.deimos = bateriaOsiowa(this);   // działo osiowe Marsa (Deimos supercapitalu, Grot M-07) albo null
     // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
     for (let o = 0; o < d.M.n; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) this.stan.ukryj(o);

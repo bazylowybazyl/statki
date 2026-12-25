@@ -17,6 +17,7 @@
  *  - Supercapital TN: szyb reaktora w śródokręciu, widoczny między żebrami grzbietu (x 10, z 10);
  *  - Augusta: dwa reaktory w dolinach między lancą a kadłubami burt (`para` — druga komora to odbicie w y). Wytrzymałość mają
  *    wspólną: wybuch jednego rozrywa okręt;
+ *  - Olimp: pod cytadelą, za kanałem superlasera, najgrubszy pancerz na okręcie;
  *  - Bellator: części `czesc__rdzen-001/002` modelu (x −2…31, z 6…44);
  *  - Custos i Hasta: środek między kołami bębna z raportu Blendera, promień koła;
  *  - Iron Skull: za strefą mostka w osi pokładu (dawny marker gry: x −70 j.);
@@ -30,6 +31,7 @@ export const RDZENIE_MODELI = Object.freeze({
   'supercapital-mars': Object.freeze({ x: -245, y: 0, z: null, r: 44, hp: 5400 }),
   'supercapital-tn': Object.freeze({ x: 10, y: 0, z: 10, r: 44, hp: 5600 }),
   'augusta-tn': Object.freeze({ x: -20, y: 335, z: 26, r: 92, hp: 14000, para: true }),
+  'olimp-mars': Object.freeze({ x: -1010, y: 0, z: -20, r: 96, hp: 15000 }),
   'pancernik-mars': Object.freeze({ x: -256, y: 0, z: 12, r: 26, hp: 1100 }),
   'niszczyciel-mars': Object.freeze({ x: -122, y: 0, z: 2, r: 10, hp: 540 }),
   'fregata-mars': Object.freeze({ x: -57, y: 0, z: 3, r: 6, hp: 240 }),

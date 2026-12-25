@@ -2,8 +2,8 @@
 // DEMO „HOLOGRAM OKRĘTU W KOKPICIE” — propozycje zamiast łuków KADŁUB / TARCZA (prośba użytkownika 2026-12-22: „pasek HP oraz
 // SHIELD zastąpić wizualizacją — model 3D statku pokazujący uszkodzenia oraz model 3D tarczy”; „przygotuj propozycje”).
 //
-// Decyzja użytkownika 2026-12-22: „Jeden hologram” — jest w grze (`src/gra/interfejs/hologram.js`, przełącznik pod F2). Hologram
-// i kopuła bez łuków to kod gry (`src/3d/hologram/`, `src/gra/interfejs/kokpitHologram.js`); demo zostaje do porównania układów.
+// Decyzja użytkownika 2026-12-22: „Jeden hologram” — jest w grze (`src/gra/interfejs/hologram.js`, od 2026-12-25 z góry na pasie walki). Hologram
+// i kopuła bez łuków to kod gry (`src/3d/hologram/`; kopuła — `kokpitHologram.js` obok); demo zostaje do porównania układów.
 //
 // Prawdziwy Atlas (rdzeń gry liczony na stronie — okret.js), prawdziwe trafienia (uszkodzenia.js), kokpit gry bez dwóch łuków
 // (kokpit.js) i hologram w czterech układach, przełączanych na tym samym stanie okrętu:
@@ -35,7 +35,7 @@ import { ObrazTarcz } from '../../src/gra/tarcze/obraz.js';
 import { wczytajLod } from '../../src/gra/lod.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu } from '../../src/gra/interfejs/encje.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu } from '../../src/gra/interfejs/radar.js';
-import { utworzDaneKokpitu, daneKokpitu } from '../../src/gra/interfejs/kokpitDane.js';
+import { utworzDaneKokpitu, daneKokpitu } from './kokpitDane.js';
 import { HologramOkretu, PIERSCIEN } from '../../src/3d/hologram/hologram.js';
 import { zbierzUszkodzenia } from '../../src/okrety-szkielet/wnetrznosci/strefy.js';
 import { DROGA, DoStanu, STANY, STRONY, strzalSwiat, torSalwy } from './uszkodzenia.js';

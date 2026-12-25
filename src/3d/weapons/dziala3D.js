@@ -21,6 +21,7 @@ const PLASMA = { r: 0.04, g: 2.25, b: 2.1, promien: 10, dlugosc: 29, ogon: 154, 
 const KIEL = { r: 3.2, g: 1.04, b: 0.12, promien: 3.8, dlugosc: 19, ogon: 68, piksele: 2.2, ciezki: false };
 const ROZPRUWACZ = { r: 3.8, g: 0.36, b: 0.043, promien: 8, dlugosc: 38, ogon: 128, piksele: 3.5, ciezki: true };
 const VALKYRIE = { r: 2.85, g: 0.12, b: 2.9, promien: 4.8, dlugosc: 98, ogon: 480, piksele: 2.8, ciezki: true, szyna: true };
+const VALKYRIE4 = { ...VALKYRIE, promien: 6.4, dlugosc: 128, ogon: 620, piksele: 3.4 };
 const DEIMOS = { r: 4.7, g: 0.46, b: 0.055, promien: 8.6, dlugosc: 170, ogon: 820, piksele: 4.3, ciezki: true, szyna: true };
 // Grot M-07: ten sam pocisk szynowy co Deimos, w skali niszczyciela.
 const GROT = { ...DEIMOS };
@@ -38,6 +39,7 @@ const ORBIS_MINOR = { r: 0.12, g: 0.85, b: 4.2, wiazka: 3.9, luna: [0.008, 0.05,
 
 export function profilDziala(rodzina, id) {
   if (id === 'mars_valkyrie') return VALKYRIE;
+  if (id === 'mars_valkyrie4') return VALKYRIE4;
   if (id === 'mars_deimos') return DEIMOS;
   if (id === 'mars_grot') return GROT;
   if (id === 'mars_flak') return FLAK;
@@ -55,6 +57,7 @@ function skala(profil, rozmiar) {
   if (profil === DEIMOS) return 1.72;
   if (profil === GROT) return 1.15;
   if (profil === VALKYRIE) return 0.94;
+  if (profil === VALKYRIE4) return 1.4;
   if (profil === ORBIS) return 1.7;
   if (profil === ORBIS_MAIOR) return 2.7;
   if (profil === FULMEN) return rozmiar === 'L' ? 4 : 1.8;
@@ -557,6 +560,65 @@ export class Dziala3D {
   }
 
   // Poza z migawki. Czas fazy steruje też rozbłyskiem, więc pauza zamraża całą wiązkę.
+  /**
+   * Superlaser superkapitału Marsa. `s` — stan działa (`walka/superlaser.js`), `O` — oś okrętu w układzie gry (x, y, z), odległość wylotu
+   * od środka układu modelu (`wylot`) i cewki lufy (`cewki`: x pierwszej i ostatniej, ile, promień).
+   */
+  superlaser(s, O, X, Y) {
+    const x = X + s.ax, y = Y + s.ay, z = s.az, u = s.u, lad = s.faza === 'ladowanie';
+    const f = s.faza === 'zanik' ? (1 - u) * (1 - u) : 1, r = 4.4, g = 0.1, b = 0.045;
+    // Żar biegnie po cewkach od komory do wylotu. Widać go z góry w otwartym kanale lufy.
+    const C = O.cewki, ile = C.ile, czolo = lad ? u * (ile + 4) : ile + 4;
+    for (let i = 0; i < ile; i++) {
+      const w = Math.min(1, Math.max(0, czolo - i));
+      if (!(w > 0)) continue;
+      const q = O.wylot - (C.x0 + (C.x1 - C.x0) * i / (ile - 1)), swiezo = lad ? Math.max(0, 1 - Math.abs(czolo - i - 1) / 1.6) : 0;
+      const moc = (f * w * (lad ? 0.3 + 0.7 * u * u : 1.25) + 1.3 * swiezo) * 0.6;
+      this._bryla(x - O.x * q, y - O.y * q, z - O.z * q, O.x, O.y, O.z, 42, C.r * 1.75, RDZEN, r * moc, g * moc, b * moc, 1, u, i, 0.5 * swiezo + (lad ? 0 : 0.5 * f));
+    }
+    if (lad) {
+      const moc = 0.1 + u * u, a = 70 + 190 * u * u, h = Math.sqrt(O.x * O.x + O.y * O.y), nx = h ? -O.y / h : 1, ny = h ? O.x / h : 0;
+      this._bryla(x, y, z, O.x, O.y, O.z, a * 1.2, a, RDZEN, r * moc, g * moc, b * moc, 4, u, 0, 4 * moc * u);
+      this.swiatla.point(x, -y, r, g, b, 7 * moc, 1300, z);
+      // strugi zbiegające do wylotu lejem sprzed dziobu, coraz szybciej
+      for (let i = 0; i < 26; i++) {
+        const t = (u * (3 + 5 * u) + i * 0.7549) % 1, kat = i * 3.5804 + u * 4, c = 0.62 * Math.cos(kat), e = 0.62 * Math.sin(kat), p = 0.785;
+        const sx = nx * c - O.z * ny * e + O.x * p, sy = ny * c + O.z * nx * e + O.y * p, sz = h * e + O.z * p, d = 90 + 620 * (1 - t), k = moc * t;
+        this._bryla(x + sx * d, y + sy * d, z + sz * d, -sx, -sy, -sz, 84, 9, STRUGA, r * k, g * k, b * k, 1.2, t, i, 0);
+      }
+      return;
+    }
+    const vx = s.bx - s.ax, vy = s.by - s.ay, vz = s.bz - s.az, l = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    if (!(l > 1)) return;
+    const dx = vx / l, dy = vy / l, dz = vz / l, k = f * (1 + 0.07 * Math.sin(u * 210) + 0.05 * Math.sin(u * 87));
+    this._bryla(x, y, z, dx, dy, dz, 350, 235, RDZEN, r * k, g * k, b * k, 5, u, 0, 6 * k);
+    this.swiatla.point(x, -y, r, g, b, 9 * f, 1500, z);
+    const n = Math.ceil(l / 900) + 1, a = l / (n + 0.8);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.9) * a, px = x + dx * t, py = y + dy * t, pz = z + dz * t;
+      this._bryla(px, py, pz, dx, dy, dz, a * 1.08, 80, RDZEN, r * k, g * k, b * k, 3, u, 0, 3.4 * k);
+      this._bryla(px, py, pz, dx, dy, dz, a * 1.1, 270, RDZEN, r * k * 0.2, g * k * 0.2, b * k * 0.2, 0, u, 0, 0);
+    }
+    // pierścienie sprężonej plazmy lecące wzdłuż wiązki
+    for (let i = 0; i < 9; i++) {
+      const q = (u * 11 + i / 9) % 1, t = q * l, m = 0.7 * f * Math.min(1, 6 * q) * (1 - q);
+      this._bryla(x + dx * t, y + dy * t, z + dz * t, dx, dy, dz, 34, 120 + 60 * q, FALA, r * m, g * m, b * m, 0, q, i * 0.37, 0);
+    }
+    if (s.kontakt < 0 || s.kontakt >= 0.3) return;
+    const px = X + s.ix, py = Y + s.iy, pz = s.iz, w = (1 - s.kontakt / 0.3) * f, pole = !!s.pole;
+    this._bryla(px, py, pz, dx, dy, dz, pole ? 90 : 170, pole ? 330 : 230, RDZEN, 4.2 * w, (pole ? 0.5 : 1.3) * w, 0.3 * w, 5, u, 0, 7 * w);
+    this._bryla(px, py, pz, dx, dy, dz, pole ? 60 : 240, pole ? 420 : 340, pole ? FALA : PLAZMA, 2.6 * w, 0.7 * w, 0.1 * w, 0, (u * 5) % 1, 0.3, 0);
+    this.swiatla.point(px, -py, 1, 0.34, 0.1, 13 * w, 1500, pz);
+    // Metal i plazma bryzgają na boki i z powrotem ku działu.
+    for (let i = 0; i < 30; i++) {
+      const sz = (i - 14.5) * 0.066, h = Math.sqrt(1 - sz * sz), t = (u * 9 + i * 0.7549) % 1, e = (1 - t) * w;
+      let sx = Math.cos(i * 3.5804) * h - 0.5 * dx, sy = Math.sin(i * 3.5804) * h - 0.5 * dy, sw = sz - 0.5 * dz;
+      const m = 1 / (Math.sqrt(sx * sx + sy * sy + sw * sw) || 1); sx *= m; sy *= m; sw *= m;
+      const d = 90 + (260 + (i * 61 % 330)) * t;
+      this._bryla(px + sx * d, py + sy * d, pz + sw * d, sx, sy, sw, 88 * (1 - 0.5 * t), 8, STRUGA, 4 * e, 1.15 * e, 0.17 * e, 1.6, t, i, 1.4 * e);
+    }
+  }
+
   superbron(s, X, Y) {
     const x = X + s.ax, y = Y + s.ay, z = s.az;
     const vx = s.bx - s.ax, vy = s.by - s.ay, vz = s.bz - s.az;

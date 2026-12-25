@@ -30,7 +30,7 @@ test('rejestr ogólny: rodzina → assets/weapons3d/<plik>[_lod1].glb, w grze Ya
   assert.equal(weaponGlbFile('yamato2'), 'yamato');
   // 2026-10-13 (decyzja użytkownika): Yamato, Yamato L, Tempest 1 / 2 i Lanca na stałe, LOD wg oddalenia kamery;
   // 2026-10-20: Promień Śmierci „Gungnir” (deathRay — wieża supercapitala Terra Nova)
-  assert.deepEqual(Object.keys(WEAPON_GLB_GAME).sort(), ['deathRay', 'lance', 'tempest1', 'tempest2', 'tnBateria', 'tnDzialko', 'tnGlowna', 'yamato', 'yamato2']);
+  assert.deepEqual(Object.keys(WEAPON_GLB_GAME).sort(), ['deathRay', 'lance', 'marsValkyrie4', 'tempest1', 'tempest2', 'tnBateria', 'tnDzialko', 'tnGlowna', 'yamato', 'yamato2']);
   for (const [fam, mode] of Object.entries(WEAPON_GLB_GAME)) {
     assert.equal(mode, WEAPON_GLB_AUTO, `${fam}: tryb AUTO (LOD0 z bliska, LOD1 z daleka)`);
     for (const lod of [0, 1]) assert.ok(readFileSync(fileURLToPath(weaponGlbUrl(fam, lod))).length > 1000, `plik ${fam} LOD${lod}`);

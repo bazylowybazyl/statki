@@ -7,7 +7,7 @@ import { zbierzKrok } from '../src/okrety-szkielet/migawka.js';
 import { orientacjaStartu, strefaPlanety } from '../src/okrety-szkielet/lotPlanetarny.js';
 import { oplyw, rozkazLotu } from '../src/okrety-szkielet/aerodynamika.js';
 import { stanPodejscia } from '../src/gra/planeta21/wskazniki.js';
-import { daneKokpitu } from '../src/gra/interfejs/kokpitDane.js';
+import { utworzStanPasa, wypelnijStanPasa } from '../src/gra/interfejs/stanPasa.js';
 import { odczytHud } from '../src/gra/hud.js';
 import { akcjaZbocza } from '../src/gra/akcje.js';
 import { przygotujPole } from '../src/game/planeta21/pole.js';
@@ -373,12 +373,11 @@ test('pionowy lot ma tę samą prędkość w kokpicie i nad okrętem', () => {
   lec(2,'F+');
   assert.ok(a.predkosc>200 && a.v<2);
   const gracz={vx:11,vy:5,vz:3,kurs:0,wys:0,hp:1,maxHp:1};
-  const d=daneKokpitu({gracz,atmosfera:a});
+  const d=wypelnijStanPasa(utworzStanPasa(),{gracz,atmosfera:a});
   assert.equal(odczytHud(null,null,0,a).v, Math.round(a.predkosc));
-  assert.equal(d.sys.driveSpeed3D,a.predkosc);
-  assert.equal(d.ship.vel.x,a.vx);
-  daneKokpitu({gracz},d);
-  assert.equal(d.sys.driveSpeed3D,null);
+  assert.equal(d.predkosc,String(Math.round(a.predkosc)));
+  wypelnijStanPasa(d,{gracz});
+  assert.equal(d.predkosc,'12');
 });
 
 test('S trzymane z F do końca podejścia nie rozpędza statku z powrotem', () => {

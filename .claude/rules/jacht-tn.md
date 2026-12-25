@@ -24,7 +24,7 @@ paths:
 
 ## Statek
 
-- Turystyczny, 437 × 175 × 112 j., klucz `jacht-tn`: okręt gracza w F2 („Okręt gracza”) i jednostka panelu „Floty (G)” po obu
+- Turystyczny, 437 × 175 × 112 j., klucz `jacht-tn`: okręt gracza w F2 („Okręt gracza”) i jednostka panelu „Bitwa testowa” (`[`) po obu
   stronach. Bez broni głównej, sześć działek obrony punktowej w skali podstawy (`wiezeZPodstawy`), napęd niszczyciela, tarcza 1200.
 - Radar i czujniki biorą się z `klasa: 'jacht'` (`src/gra/interfejs/encje.js`), masa i dysze z `modele.js`; nazwa „Stella Nova” to propozycja sesji, nie użytkownika.
 - KAMERA: mały okręt gracza (< 900 j.) ma własne najbliższe zbliżenie (`ustawZblizenie`, `src/gra/kamera.js`): zablokowana ~8,6 px/j.

@@ -599,7 +599,7 @@ function fazaWWorkerze(z, gotowe) {
  * `swiatlaWlasne.js`). Czyste (bez three) — test.
  */
 export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
-  'Mars • bialy': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
+  'Mars • bialy': 'lampa', 'Mars • swietlowka': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
 export const LAMPY_NA_MODEL = 48;
 /**
  * Nazwa świecenia obiektu. Błękit „Mars • lod” to na częściach silnika ramka dyszy (żar), a na reszcie okrętu lampki

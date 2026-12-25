@@ -10,7 +10,6 @@
 import { GRUPY, NAZWY_GRUP, RODZINY_WIEZ, bronOkretu, skalaWiezy } from '../walka/bronie.js';
 import { wiezeModelu } from '../walka/gniazda.js';
 import { indeksBroni } from '../walka/walka.js';
-import { weaponPowerMW } from '../../data/shipClasses.js';
 
 export const WYMIANA = Object.freeze({
   suwnica: Object.freeze([['jedzie', 4], ['zdejmuje', 3.2], ['odwozi', 5.4], ['przywozi', 5.4], ['osadza', 3.6]]),
@@ -22,7 +21,7 @@ export const WYMIANA = Object.freeze({
 });
 
 /** Promień pierścienia obrotnicy każdej rodziny, w jednostkach modelu wieży (z `weapons3D.js`): nowa broń dostaje skalę, w której pasuje na tę samą podstawę. */
-export const PIERSCIEN = Object.freeze({ marsPhobos: 32.16, marsValkyrie: 39.19, marsHydra: 19.09, marsFlak: 15.07, marsPd: 13.06, tnGlowna: 28.35, tnBateria: 12.6, tnDzialko: 6,
+export const PIERSCIEN = Object.freeze({ marsPhobos: 32.16, marsValkyrie: 39.19, marsValkyrie4: 92.45, marsHydra: 19.09, marsFlak: 15.07, marsPd: 13.06, tnGlowna: 28.35, tnBateria: 12.6, tnDzialko: 6,
   pirateFang: 16.22, pirateRipper: 64.48, tempest1: 7.9, tempest2: 11.46, yamato2: 22.88, yamato: 22.88, heliosPd: 6.76, ciws1: 6.36, ciws2: 7.43, cruise: 8.42,
   vulcan: 11.44, helios: 16.64, heavy: 11.96, lance: 7.9, goliath: 24.96, plasmaGatling: 19.76, valkyrie: 17.68 });
 
@@ -95,12 +94,17 @@ export function grupyBroni(ok, lot) {
     const bron = [...licz].sort((a, b) => b[1] - a[1])[0][0], lista = [...new Set([F[gniazda[0]].bron, ...MAGAZYN[g]])].filter((id) => gniazda.some((i) => pasuje(F[i], id)));
     G.push({ id: g, nazwa: { [GRUPY.BATERIA]: 'Bateria', [GRUPY.DZIALA]: 'Działa', [GRUPY.RAKIETY]: 'Rakiety', [GRUPY.OBRONA]: 'Obrona' }[g] ?? NAZWY_GRUP[g], ile: gniazda.length, gniazda, bron, mieszana: licz.size > 1,
       zniszczone: W ? gniazda.filter((i) => !zywe(ok, W, i)).length : 0,
-      bronie: lista.map((id) => { const B = bronOkretu(id); return { id, nazwa: B.nazwa, zasieg: lot ? lot(B).zasieg : B.zasieg, sila: silaBroni(id), moc: weaponPowerMW(id), koszt: cenaBroni(id) }; }) });
+      bronie: lista.map((id) => { const B = bronOkretu(id); return { id, nazwa: B.nazwa, zasieg: lot ? lot(B).zasieg : B.zasieg, sila: silaBroni(id), moc: poborBroni(id), koszt: cenaBroni(id) }; }) });
   }
   return G;
 }
-/** Pobór mocy wszystkich broni na okręcie [MW]. */
-export const mocBroni = (ok) => (ok.walka?.def ?? fabryczne(ok)).reduce((s, w) => s + (w.puste ? 0 : weaponPowerMW(w.bron)), 0);
+/** Pobór mocy broni przy ciągłym ogniu [MW]: energia strzału (`walka/zasoby.js`) na czas przeładowania. Działa balistyczne i zwykłe rakiety nie biorą nic. */
+export function poborBroni(id) { const B = bronOkretu(id); return B?.energia > 0 ? B.energia / B.przeladowanie : 0; }
+/** Pobór mocy wszystkich broni na okręcie [MW], bez obrony punktowej (strzela tylko do rakiet), chyba że okręt ma tylko ją. */
+export function mocBroni(ok) {
+  const D = ok.walka?.def ?? fabryczne(ok), sama = D.every((w) => w.grupa === GRUPY.OBRONA);
+  return D.reduce((s, w) => s + (w.puste || (w.grupa === GRUPY.OBRONA && !sama) ? 0 : poborBroni(w.bron)), 0);
+}
 
 /** Które z tych gniazd naprawdę zmienią broń na `id`: żywe, pasujące i jeszcze bez niej. To samo sito ma rozkaz, cena, czas i pobór mocy w panelu. */
 export function doZamiany(ok, gniazda, id) {
@@ -108,7 +112,7 @@ export function doZamiany(ok, gniazda, id) {
   return [...new Set(Array.isArray(gniazda) ? gniazda : [])].filter((i) => Number.isInteger(i) && F[i] && pasuje(F[i], id) && W.def[i].bron !== id && zywe(ok, W, i));
 }
 /** O ile zmieni się pobór mocy [MW]. */
-export const zmianaMocy = (ok, gniazda, id) => gniazda.reduce((s, i) => s + weaponPowerMW(id) - weaponPowerMW(ok.walka.def[i].bron), 0);
+export const zmianaMocy = (ok, gniazda, id) => gniazda.reduce((s, i) => s + poborBroni(id) - poborBroni(ok.walka.def[i].bron), 0);
 
 /** Baterię na pokładzie podnosi suwnica, resztę (burty, dno, małe wieże) drony. */
 export const nosnik = (w) => (w.grupa === GRUPY.BATERIA && w.gora > 0 && (!w.osie || w.osie[8] > .8) ? 'suwnica' : 'drony');
@@ -206,8 +210,12 @@ export class WymianaBroni {
   }
   /** Broń wisi w powietrzu: odlot musi poczekać. */
   get trzyma() { return this.wToku.some((q) => q.etap > 0); }
-  /** Zaczęte gniazda dostają swoją broń, następnych nikt nie zaczyna. */
-  przerwij() { this.konczy = true; for (let i = this.wToku.length - 1; i >= 0; i--) if (this.wToku[i].etap === 0) this.wToku.splice(i, 1); }
+  /** Zaczęte gniazda dostają swoją broń, następnych nikt nie zaczyna; zapowiadany czas to już tylko one i odpłynięcie barki. */
+  przerwij() {
+    this.konczy = true; let r = 0; for (let i = this.wToku.length - 1; i >= 0; i--) if (this.wToku[i].etap === 0) this.wToku.splice(i, 1);
+    for (const q of this.wToku) { const E = WYMIANA[q.nosnik]; let s = -q.t; for (let e = q.etap; e < E.length; e++) s += E[e][1]; r = Math.max(r, s); }
+    this.razem = this.t + r + this.barka.jest * WYMIANA.odplywa;
+  }
   krok(dt) {
     this.t += dt; this.zmiany.length = 0;
     const K = this.barka, koniec = !this.wToku.length && (this.konczy || !this.kolejka.length);
@@ -224,8 +232,8 @@ export class WymianaBroni {
       const q = this.wToku[j], E = WYMIANA[q.nosnik];
       q.t += dt;
       while (q.etap < E.length && q.t >= E[q.etap][1]) {
-        // trafione w międzyczasie: nie ma czego zdejmować ani na czym osadzić, nowa broń zostaje na barce
-        if (q.etap === 0 && !zywe(this.ok, this.ok.walka, q.i)) { this.wToku.splice(j, 1); break; }
+        // trafione w międzyczasie: nie ma czego zdejmować ani na czym osadzić, nowa broń zostaje na swoim łożu, a następny odkłada starą na łoże, którego ten nie użył
+        if (q.etap === 0 && !zywe(this.ok, this.ok.walka, q.i)) { const n = this.kolejka.find((k) => k.odklada === q.bierze); if (n) n.odklada = q.odklada; this.wToku.splice(j, 1); break; }
         q.t -= E[q.etap][1]; q.etap++;
         if (q.etap === 1) this.zmien(q.i, null);
         if (q.etap === 3) { this.loza.splice(this.loza.findIndex((l) => l[0] === q.bierze), 1); this.loza.push([q.odklada, q.i, q.stara]); }

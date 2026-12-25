@@ -1816,7 +1816,7 @@ export const WeaponFx = {
    * Co klatkę renderu (updateHexShips3D, po Turret2D.sync): stan pocisków (styl, smuga,
    * lot, światło), bufor rysunku pocisków, wstrząs strzałów, bank Fx3D.
    */
-  sync(bullets, czasObrazu = SimClock.sim, superbron = null, poczatekGry = null, ladowanie = null) {
+  sync(bullets, czasObrazu = SimClock.sim, superbron = null, poczatekGry = null, ladowanie = null, superlasery = null) {
     // zegar klatki efektów (znacznik rAF strony — Core3D.frameNowMs), nie chwila rysowania: krok banku Fx3D i migawka
     // pocisków równe co vsync
     const nowMs = Core3D.frameNowMs();
@@ -1845,6 +1845,7 @@ export const WeaponFx = {
     if (dziala) dziala.poczatek(ox, oy);
     if (dziala && ladowanie?.n) dziala.ladowanieMarsa(ladowanie);
     if (dziala && superbron?.faza) dziala.superbron(superbron, poczatekGry.X, poczatekGry.Y);
+    if (dziala && superlasery) for (let i = 0; i < superlasery.length; i++) dziala.superlaser(superlasery[i].stan, superlasery[i], poczatekGry.X, poczatekGry.Y);
     const lights = Core3D.fx.lights;
     let live = 0, drawn = 0;
     for (let i = 0; i < list.length; i++) {

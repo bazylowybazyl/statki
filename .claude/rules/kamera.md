@@ -133,7 +133,7 @@ paths:
   się oddala / mniejszy zoom na stałe / zostaje), słowa użytkownika: „tak kamera sama sie oddala.”
 - CO ROBI: w stanie ZABLOKOWANYM, w walce, kamera przesuwa środek kadru między gracza a cele i oddala się tyle, żeby gracz
   i cele (kule: środek + promień okrętu × 1,15) mieściły się w bezpiecznym prostokącie kadru (boki 5%, góra 7%, dół 5%)
-  i nie wchodziły w strefy UI (kopuła kokpitu, panel napędu, karta celu, wyniki skanu, przycisk i panel przełączników —
+  i nie wchodziły w strefy UI (pas walki, przyciski i panele F2 oraz bitwy testowej —
   hak interfejsu `strefyUi`). Po walce wraca do zoomu gracza. Zasady wzięte z reżysera kadru starej gry (wyżej): człon
   przejściowy log(zoom) nad zoomem gracza (automat ≤ 0), szybko na zewnątrz, z opóźnieniem i wolno do środka, granica
   oddalenia, najbliższa grupa wrogów, kółko zabiera władzę nad zoomem, skok gasi kadr. Cel za granicą: kadr pochyla się ku

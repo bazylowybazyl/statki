@@ -1,6 +1,6 @@
-// dema/hologram-okretu/kokpit.js — kokpit gry bez łuków (`src/gra/interfejs/kokpitHologram.js`) i jeden styl odczytów tylko dla
+// dema/hologram-okretu/kokpit.js — dawny kokpit gry bez łuków (`kokpitHologram.js`) i jeden styl odczytów tylko dla
 // dema: 'maly' — same liczby bez podpisów przy hologramie obok kursora (wariant „przy celowniku”).
-import { KokpitHologramu } from '../../src/gra/interfejs/kokpitHologram.js';
+import { KokpitHologramu } from './kokpitHologram.js';
 
 const CSS_DEMA = `
   .holo-odczyty.maly .vital-readout small { display: none; }

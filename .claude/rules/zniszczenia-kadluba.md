@@ -71,7 +71,7 @@ paths:
     zerwaniu lub zmianie ciał. Przy zapisie częściowych obrażeń poza trafieniem ustaw `ok.wn.kadlubBrudny`, jeżeli
     istnieje stan wnętrzności. Przy zerze okręt staje się wrakiem z powodu utraty nośności, ze zdarzeniem `SMIERC`.
     W kroku wnętrzności zniszczenie rdzenia ma pierwszeństwo przed oceną nośności. Pomiar w `docs/nowa-gra/KADLUB-2026-12-18.md`.
-    Ten sam wzór w strefach kadłuba liczy `strefy.js` dla hologramu kokpitu (reguła `interfejs-gry`): zmiana wzoru = zmiana
+    Ten sam wzór w strefach kadłuba liczy `strefy.js` dla okrętu na pasie walki (reguła `interfejs-gry`): zmiana wzoru = zmiana
     obu, zgodność pilnuje `tests/hologramOkretu.test.mjs`.
   - CO NISZCZY RDZEŃ: energia pocisku po trafionej płycie I po belkach na torze PRZED komorą (`belkiStrzalu(…, tRdzen)` →
     `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu); wybuch rakiety — obrażenia z zanikiem MINUS
@@ -104,7 +104,7 @@ paths:
     min(0,8; 0,9 · obrotK) × obrót tabeli — stery zawsze przeważają, `s.obrotK` — obrót × (0,6 + 0,4 · udział)); GRACZ skręca momentem dysz (reguła
     `naped-gry`, „Obrót kadłuba z dysz”), więc mnożnik `obrotK` dotyczy AI i trybu dawnego, a sufit momentu liczy się od jego całych dysz zamiast od tabeli. Udział
     < 0,3 (`progNapedu`) — automat napędu gracza nie startuje skoku ani hipercruise'u (`NapedGracza.ustawBlokadeSilnikow`
-    z `wpiecie.js`; trwające przerwane, komunikat `BLOKADA_SILNIKOW` w panelu napędu; linia HUD modułu). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
+    z `wpiecie.js`; trwające przerwane, komunikat `BLOKADA_SILNIKOW` nad taśmą broni; linia HUD modułu). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
     mózgu nie ma). Domyślne pola lotu = dawny lot bit w bit.
   - ROZSZCZELNIENIE (bez ciśnienia i przedziałów): płyta (nie część) oderwana w kroku nad wnętrzem (mapa wysokości pod płytą
     > 14 j.) → zdarzenie WYRWA z normalną od osi przekroju; zapas powietrza okrętu 1 − 0,15 na wyrwę, ≤ 2 czynne na okręt (7 s), ≤ 6 czynnych w całej
@@ -120,7 +120,7 @@ paths:
     (przeżywa reset) i narzędziowy `zniszczRdzen(id)`; rdzeń domyślnie WYŁ. (testy, dema), gra wysyła stan przełącznika
     przy starcie i po resecie. Krok bez alokacji (test; bez `performance.now` — w Node alokuje).
 - STRONA (`src/gra/wnetrznosci/`, w `MODULY_GRY` po walce): przełącznik w grze „Wnętrzności okrętu” (wł. / wył., na żywo),
-  linia HUD (gracz zniszczony, rdzeń, silniki), kokpit i karta celu (`kokpitDane.js`: RDZEŃ % · SILNIKI n/m, OKRĘT ZNISZCZONY).
+  linia HUD (gracz zniszczony, rdzeń, silniki), uwagi na pasie walki i opis celu (rdzeń %, silniki n/m, „Okręt zniszczony”).
   `kolejkaWybuchow.js` (czysta): opóźnione wybuchy po OBIEKCIE okrętu lustra, czyszczona przy resecie (F9 — czas fizyki od
   0, id od 1); `ObrazWnetrznosci.poResecie` gasi też emitery efektów zniszczeń starych okrętów (pośrednik `removed`).
   WYBUCH REAKTORA (12-16, wzór z Nexus: The Jupiter Incident — `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`, zlecenie

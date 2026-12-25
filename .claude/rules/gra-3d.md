@@ -62,7 +62,7 @@ paths:
   belka wystająca z poszycia to sprawa danych z Blendera.
 - Gra wczytuje cały rejestr `MODELE_SZKIELETU`. `KUKLY` określa tylko rząd startowy i reset. Custos (fregata TN,
   154 j.), Hasta (niszczyciel TN, 249 j.) oraz pancernik, M-07 i M-14 Marsa (`superbronie-gry`)
-  są dostępne przez Floty G. `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
+  są dostępne przez panel „Bitwa testowa” (`[`). `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
   też geometrie modeli bez kukły przed pierwszym przywołaniem. Wszystkie korzystają ze wspólnych materiałów.
   Eksport eskorty w `.tmp/blender/fizyka-wspolne/` używa skali 1 i oczka 14 / 16 j. dla profilu rzadkiego.
   Przed podziałem płyt `node fizyka-wspolne/napisy.mjs fregata-tn niszczyciel-tn` (z `.tmp/blender/`) czyta
@@ -122,9 +122,8 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 
 - Słowa użytkownika i zasada — `AGENTS.md`, „Haki przekrojowe”. Wariant,
   A/B albo strojenie do oceny użytkownika = wpis w REJESTRZE `src/gra/przelaczniki.js` (czysty; magazyn i adres wstrzykuje
-  `start.js`) i PANEL W GRZE (`src/gra/przelaczniki/`): F2 albo przycisk „☰ Przełączniki F2” w LEWYM DOLNYM rogu, panel
-  w górę nad nim (lewy górny róg — dziennik kokpitu, prawy górny — cele podróży i karta celu, środek dołu — kokpit; bez
-  kokpitu przycisk staje nad małym HUD-em). Otwarty panel zasłania lewą kolumnę paneli kokpitu (dziś pusta). Przycisk pokazuje krótko wartości inne niż domyślne („· skala układu
+  `start.js`) i PANEL W GRZE (`src/gra/przelaczniki/`): F2 albo przycisk „☰ Przełączniki F2” w LEWYM GÓRNYM rogu, panel
+  pod nim (dół ekranu należy do pasa walki). Przycisk pokazuje krótko wartości inne niż domyślne („· skala układu
   ×5”), to samo idzie do linii HUD. Panel: nazwa, jednozdaniowy opis, przyciski opcji (bieżąca — obwódka akcentu,
   wybrana do zastosowania — przerywana); nie pauzuje gry, mysz nad nim nie dochodzi do kanwy (strzał, namiar, obrót
   kamery), przyciski nie biorą fokusu (Enter / Spacja zostają grze), chowa się z `body.bez-hud`; style — blok
@@ -168,8 +167,7 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   i pomarańczowa — czekają na wybór użytkownika spośród wersji autorów i na barwę; reguła `zniszczenia-kadluba`, „Nowa gra”)
   oraz „Promienie wybuchu” wyłączone / zwykłe / mocne (`promienieWybuchu`, `naZywo`, domyślnie zwykłe — czeka na wybór siły);
   „Zderzenia dużych okrętów” kruche (nowe) / sztywne (dawne) (`zderzenia`, `naZywo`, domyślnie kruche — moduł wnętrzności;
-  czeka na ocenę użytkownika: reguła `zniszczenia-kadluba`, „ZDERZENIA KRUCHE”); „Kadłub i tarcza w kokpicie”
-  (`hologramOkretu` — reguła `interfejs-gry`). Parametry
+  czeka na ocenę użytkownika: reguła `zniszczenia-kadluba`, „ZDERZENIA KRUCHE”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
