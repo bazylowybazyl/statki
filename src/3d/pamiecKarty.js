@@ -12,7 +12,7 @@
 // zadaniu (kilkaset MB bez przerwy) musi za to sama czekać na kartę: wzór `MapyPlanet._pilnuj`.
 
 /** Liczniki dla narzędzi pomiaru. */
-export const stanPamieciKarty = { moduly: 0, modulyPonownie: 0, bufory: 0, tekstury: 0, obrazy: 0 };
+export const stanPamieciKarty = { moduly: 0, modulyPonownie: 0, bufory: 0, buforyMB: 0, zeraMB: 0, tekstury: 0, obrazy: 0 };
 
 /**
  * three pyta o moduł tylko przy budowie pipeline'u, więc dostaje go z kodu dopiero wtedy, a trzyma słabo. Kod i tak zostaje na stronie
@@ -40,17 +40,23 @@ export function lekkieModulyShaderow(backend) {
 }
 
 /**
- * Największa porcja [bajty]. Zapis do 1 MB jedzie w buforze poleceń (stałe 16 MB na stronę), a większy dostaje własny kawałek pamięci
- * wspólnej: 128 MB po 1 MB zostawiło 15 MB, po 4 MB wszystkie 128 MB. Obraz ma inną drogę, na której jeden pas kosztuje kartę 2,5 ms bez
- * względu na wielkość, więc jego pasy są większe.
+ * Największa porcja [bajty]. AGENT: nie zmniejszać do 1 MB, choć pusta strona zostawia wtedy mniej pamięci wspólnej. Tak małe zapisy jadą w buforze
+ * poleceń (16 MB), a na ekranie ładowania karta buduje shadery i go nie opróżnia: strona stała w `writeBuffer` i `writeTexture` 9 s zamiast 0,3 s.
  */
-export const PORCJA = 1 << 20, PORCJA_OBRAZU = 4 << 20;
+export const PORCJA = 4 << 20;
 
 const wysokoscBloku = (format) => (/^(bc|etc2|eac)/.test(format) ? 4 : Number(/^astc-\d+x(\d+)/.exec(format)?.[1] ?? 1));
 const os = (p, k, i, brak) => (p == null ? brak : p[k] ?? p[i] ?? brak);
 
 /** Ile wierszy po `bajty` mieści się w porcji (co najmniej jeden). */
 const wierszyNaraz = (bajty, porcja) => Math.max(1, Math.floor(porcja / bajty));
+
+/** Czy kawałek bufora to same zera. Nowy bufor karty jest wyzerowany (WebGPU), więc takiej porcji się nie wysyła: puste pule efektów to setki MB. */
+function zera(ab, od, ile) {
+  const a = new Uint32Array(ab, od, ile >> 2);
+  for (let i = 0; i < a.length; i++) if (a[i] !== 0) return false;
+  return (ile & 3) === 0;
+}
 
 const klasyRealmu = () => ({
   GPUQueue: typeof GPUQueue === 'undefined' ? null : GPUQueue, GPUDevice: typeof GPUDevice === 'undefined' ? null : GPUDevice,
@@ -76,7 +82,11 @@ export function wysylkaPorcjami(g = klasyRealmu()) {
     bufor.unmap = () => {
       delete bufor.getMappedRange; delete bufor.unmap;
       for (const [od, ab] of zakresy) {
-        for (let i = 0; i < ab.byteLength; i += PORCJA) writeBuffer.call(kolejka, bufor, od + i, ab, i, Math.min(PORCJA, ab.byteLength - i));
+        for (let i = 0; i < ab.byteLength; i += PORCJA) {
+          const ile = Math.min(PORCJA, ab.byteLength - i);
+          stanPamieciKarty.buforyMB += ile / 1e6;
+          if (zera(ab, i, ile)) stanPamieciKarty.zeraMB += ile / 1e6; else writeBuffer.call(kolejka, bufor, od + i, ab, i, ile);
+        }
         ab.transfer?.(0);      // jak po prawdziwym `unmap`: tablica pusta, pamięć oddana od razu
       }
     };
@@ -101,9 +111,9 @@ export function wysylkaPorcjami(g = klasyRealmu()) {
   // Tylko gotowy obraz: kanwa i film robiłyby migawkę przy każdym pasie.
   Q.copyExternalImageToTexture = function (skad, cel, rozmiar) {
     const w = os(rozmiar, 'width', 0, 1), h = os(rozmiar, 'height', 1, 1);
-    if (!g.ImageBitmap || !(skad.source instanceof g.ImageBitmap) || w * h * 4 <= PORCJA_OBRAZU) return copyExternalImageToTexture.call(this, skad, cel, rozmiar);
+    if (!g.ImageBitmap || !(skad.source instanceof g.ImageBitmap) || w * h * 4 <= PORCJA) return copyExternalImageToTexture.call(this, skad, cel, rozmiar);
     stanPamieciKarty.obrazy++;
-    const naraz = wierszyNaraz(w * 4, PORCJA_OBRAZU), sx = os(skad.origin, 'x', 0, 0), sy = os(skad.origin, 'y', 1, 0);
+    const naraz = wierszyNaraz(w * 4, PORCJA), sx = os(skad.origin, 'x', 0, 0), sy = os(skad.origin, 'y', 1, 0);
     const x = os(cel.origin, 'x', 0, 0), y = os(cel.origin, 'y', 1, 0), z = os(cel.origin, 'z', 2, 0);
     for (let r = 0; r < h; r += naraz) {
       const n = Math.min(naraz, h - r);

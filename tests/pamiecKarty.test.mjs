@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { PORCJA, PORCJA_OBRAZU, lekkieModulyShaderow, stanPamieciKarty, wysylkaPorcjami } from '../src/3d/pamiecKarty.js';
+import { PORCJA, lekkieModulyShaderow, stanPamieciKarty, wysylkaPorcjami } from '../src/3d/pamiecKarty.js';
 
 const BLOK = { rgba8unorm: [4, 1], r8unorm: [1, 1], 'bc7-rgba-unorm': [16, 4] };
 class ImageBitmap { constructor(w, h) { this.width = w; this.height = h; } }
@@ -62,6 +62,14 @@ test('bufor zakładany z danymi: te same bajty, porcje, tablica oddana', () => {
   assert.equal(ab.byteLength, 0, 'po unmap tablica nie trzyma pamięci');
 });
 
+test('nowy bufor: porcje z samych zer nie jadą na kartę, a bajty są te same', () => {
+  const dane = new Uint8Array(PORCJA * 4 + 8); dane.set(szum(64), PORCJA * 2 - 32); dane[dane.length - 1] = 9;      // dane na styku porcji 2 i 3 oraz w ostatnim bajcie
+  const wyslij = (g) => { const d = g.dev.createBuffer({ size: dane.length, usage: 128, mappedAtCreation: true }); new Uint8Array(d.getMappedRange()).set(dane); d.unmap(); return d.dane; };
+  const a = realm(), b = realm(); wysylkaPorcjami(b);
+  assert.ok(Buffer.compare(wyslij(a), wyslij(b)) === 0);
+  assert.deepEqual(b.wyslane, [PORCJA, PORCJA, 8]);
+});
+
 test('mały bufor i bufor bez danych idą jak dawniej', () => {
   const g = realm(); wysylkaPorcjami(g);
   const maly = g.dev.createBuffer({ size: 1024, usage: 32, mappedAtCreation: true });
@@ -78,7 +86,7 @@ test('tekstury z danych: warstwy, przesunięcia, formaty blokowe', () => {
 
 test('obraz: pasy, także odwrócony; kanwa w całości', () => {
   for (const flipY of [false, true]) {
-    porownaj((g) => { const t = tekstura(3000, 1700, 1, 'rgba8unorm'); g.dev.queue.copyExternalImageToTexture({ source: new ImageBitmap(3000, 1700), flipY }, { texture: t, origin: { x: 0, y: 0, z: 0 } }, { width: 3000, height: 1700, depthOrArrayLayers: 1 }); return t.dane; }, PORCJA_OBRAZU);
+    porownaj((g) => { const t = tekstura(3000, 1700, 1, 'rgba8unorm'); g.dev.queue.copyExternalImageToTexture({ source: new ImageBitmap(3000, 1700), flipY }, { texture: t, origin: { x: 0, y: 0, z: 0 } }, { width: 3000, height: 1700, depthOrArrayLayers: 1 }); return t.dane; }, PORCJA);
   }
   const g = realm(); wysylkaPorcjami(g);
   g.dev.queue.copyExternalImageToTexture({ source: { width: 3000, height: 1700 } }, { texture: tekstura(3000, 1700, 1, 'rgba8unorm') }, [3000, 1700]);
