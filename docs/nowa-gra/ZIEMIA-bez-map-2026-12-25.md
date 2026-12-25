@@ -44,6 +44,17 @@ Planeta 21 powyżej 120 km też rysuje kulę z barwą w pikselu (`barwaGlobu` w 
 | z generatora, dobra kolejność wymuszona w pomiarze | 2,42 ms |
 | bez kuli | 1,69 ms |
 
+Po poprawce, drugi przebieg, obie wersje po kolei (mediana, w nawiasie 10. percentyl):
+
+| Kadr | Z generatora | Z mapą |
+|---|---|---|
+| start, 2560 × 1440 | 2,89 ms (2,87) | 3,00 ms (2,63) |
+| start, 5120 × 1440 | 4,53 ms (4,22) | 3,82 ms (3,64) |
+| cała kula z góry, 2560 × 1440 | 2,83 ms (sama kula 1,34) | 1,86 ms (sama kula 0,20) |
+| demo, Ziemia na całym ekranie z 368 km | 3,05 ms | 1,25 ms |
+
+Pipeline'y w klatce: 0 w obu. Wczytanie gry 74 s (generator) i 170 s (mapa), ale maszyna była zajęta innymi sesjami, więc to tylko kierunek.
+
 Przyczyną nadwyżki był warunek `freePerspective === true` w `core3d.js`: funkcja oddaje obiekt, więc kula nigdy nie przechodziła za ring. Dlatego zostaje liczenie w pikselu, bez okien.
 Ławka na pełnym ekranie: reguły 1,50 ms, chmury 0,03 ms osobno i 0,20 ms razem z gruntem, reguły z chmurami za zasłoną 65% ekranu 0,74 ms.
 
@@ -61,6 +72,6 @@ Przyczyną nadwyżki był warunek `freePerspective === true` w `core3d.js`: funk
 
 - [x] Reguły dnia i nocy, dane wysokości, wpięcie w kulę dema i gry, test `ziemiaReguly` (barwy 14 krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km).
 - [x] Uwagi sesji prowadzącej (25.12): dno startu z nazwanych form, rzeki z danych spływu, nierówne światła miast, tabela zamiast masek, bez gwiazdek i odcisków palców.
-- [ ] Bramka 1: miejsce startu, Himalaje i horyzont z 368 km z chmurami obok dzisiejszej wersji, wycinki 1:1, czas karty przy starcie (najwyżej +0,5 ms). Najpierw do sesji prowadzącej, do użytkownika dopiero po jej słowie.
+- [ ] Bramka 1 (plansza oddana sesji prowadzącej 25.12, `.tmp/bez-map/bramka1.jpg`): miejsce startu, Himalaje i horyzont z 368 km z chmurami obok dzisiejszej wersji, wycinki 1:1, czas karty przy starcie (najwyżej +0,5 ms). Najpierw do sesji prowadzącej, do użytkownika dopiero po jej słowie.
 - [ ] Bramka 2: chmury z pogody silnika (`pogodaPrzelotu`, atlas już się wypieka), grunt pod okrętem z tych samych reguł, `p.rzezba` Ziemi w siatce i fizyce, daleka tarcza, brzeg gryzu, lód, odkrywki z tabeli.
 - [ ] Bramka 3: przełącznik domyślnie na `generator`, pamięć, ładowanie, klatka.

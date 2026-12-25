@@ -52,6 +52,8 @@ paths:
 - CHMURY KULI (`obloki.js`): krycie z atlasu pogody silnika, więc układ jest ten sam, przez który potem leci okręt. Brzeg i kłęby robi szum w czterech skalach, światło druga próbka ku
   Słońcu, cień na gruncie próbka przesunięta o wysokość chmury. Razem ok. 15 odczytów i 0,03 ms na pełnym ekranie. Nie rozmywaj krycia, żeby ukryć piksele atlasu: ostry próg na sumie krycia
   i szumu daje czytelny brzeg, rozmycie robi placki.
+  Atlas jest prawie zero-jedynkowy, więc z wysoka (od 1–6 km na piksel) jego brzeg wygląda jak wycięty z papieru. Wtedy atlas daje rozmytą obwiednię, brzeg robi szum, krycie rzednie ku brzegowi
+  i dochodzą cienkie zasłony wokół frontów. Strojenie na procesorze: `reguly-podglad.mjs --chmury <zrzut atlasu>`, obraz zgadza się z kartą.
 - KOLEJNOŚĆ: chmury liczą się przed gruntem (`przed` w `wytnijKule`), bo pod pełną chmurą grunt się nie liczy. Ciało zagnieżdżonego `Fn` three buduje PÓŹNIEJ niż JS wokół niego,
   więc wartość przekazana zwykłą zmienną JS trafia do shadera jako zero, bez błędu (tak wyszły granatowe chmury).
 - DALEKO: do 12 km na piksel wystarcza filtr pomiaru (mipmapy i pas przejścia w `teren.js`), dalej grunt liczy się w czterech punktach piksela (`zDaleka.js`). Niższy próg kosztuje
