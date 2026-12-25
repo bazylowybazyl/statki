@@ -176,7 +176,7 @@ export function przemysl(T, D, t) {
         const granica = linia(sqrt(b2).sub(sqrt(b1)).mul(bok * 0.5), 330).toVar();
         // Kwartały w osi dzielnicy: bok od 0,7 do 1,9 km.
         const a = los.x.mul(3.14).toVar(), ca = cos(a).toVar(), sa = sin(a).toVar(), kw = vec2(p.x.mul(ca).sub(p.y.mul(sa)), p.x.mul(sa).add(p.y.mul(ca))).toVar(), rozm = vec2(los.y.mul(1100).add(750), los3.mul(700).add(620)).toVar(), uk = kw.div(rozm).toVar(), fk = fract(uk).toVar();
-        const uliczki = linia(min(min(fk.x, odw(fk.x)).mul(rozm.x), min(fk.y, odw(fk.y)).mul(rozm.y)), 110).mul(wchodzi(900, piksel)).toVar(), losK = mix(0.5, los2(floor(uk).add(id.mul(7.1))), wchodzi(1100, piksel)).toVar();
+        const siatka = linia(min(min(fk.x, odw(fk.x)).mul(rozm.x), min(fk.y, odw(fk.y)).mul(rozm.y)), 110).toVar(), widacU = wchodzi(900, piksel).toVar(), uliczki = siatka.mul(widacU).toVar(), losK = mix(0.5, los2(floor(uk).add(id.mul(7.1))), wchodzi(1100, piksel)).toVar();
         // Arterie: promieniste i dwie obwodnice; te same wjazdy co drogi między miastami.
         const ile = floor(o.cechy.z.mul(4)).add(5).toVar(), prom = abs(fract(kat.div(6.2832).mul(ile).add(szum.x.mul(0.16)).add(szum.y.mul(0.05))).sub(0.5)).mul(6.2832).div(ile).mul(d).toVar();
         const obw = min(abs(d.sub(o.r.mul(0.17)).add(szum.x.mul(5000))), abs(d.sub(o.r.mul(0.4)).add(szum.x.mul(9000)))).toVar(), arterie = max(max(linia(prom, 420).mul(smoothstep(0.75, 1.15, u).oneMinus()), linia(obw, 380)), linia(zjezdne, 450)).toVar();
@@ -186,10 +186,14 @@ export function przemysl(T, D, t) {
         const rozebrane = step(0.2, los3).mul(step(los3, 0.32)).mul(smoothstep(0.05, 0.09, sqrt(b2).sub(sqrt(b1)))).mul(widacD).toVar(), tasma = kw.x.div(1040).toVar();
         pokos.assign(rozebrane.mul(zyje)); pasy.assign(abs(fract(tasma).sub(0.5)).mul(4).sub(1).mul(0.6).add(los2(vec2(floor(tasma), los.x)).sub(0.5).mul(0.8)).mul(wchodzi(1040, piksel)));
         maska.assign(zyje.mul(postrzep).mul(odw(rozebrane.mul(0.9)))); gestosc.assign(clamp(gestD.mul(zyje).add(srodek.mul(0.9)), 0, 1)); blok.assign(mix(losK, los3, 0.35));
-        ulice.assign(max(arterie.mul(smoothstep(0.9, 1.2, u).oneMinus()), max(granica.mul(0.22), uliczki.mul(gestosc.mul(0.55).add(0.12))).mul(zyje)).mul(odw(rozebrane.mul(0.7))));
-        // Światło: śródmieście, arterie i co któryś kwartał, reszta miasta jest ciemna.
-        const prog = odw(gestosc.mul(0.72)).toVar(), kwartal = smoothstep(prog, prog.add(0.3), losK).mul(mix(0.3, los2(floor(uk).add(vec2(5.1, 2.7))), wchodzi(1100, piksel)).mul(0.62).add(0.06)).add(0.012).toVar();
-        jasno.assign(maska.mul(kwartal).mul(gestosc.mul(0.9).add(0.1)).add(ulice.mul(gestosc.mul(0.42).add(0.12)).mul(zyje.mul(0.8).add(0.2))).add(srodek.mul(srodek).mul(maska).mul(0.3)));
+        const zUliczek = q => max(arterie.mul(smoothstep(0.9, 1.2, u).oneMinus()), max(granica.mul(0.22), q.mul(gestosc.mul(0.55).add(0.12))).mul(zyje)).mul(odw(rozebrane.mul(0.7))).toVar();
+        ulice.assign(zUliczek(uliczki));
+        // Światło: śródmieście, arterie i co któryś kwartał, reszta miasta jest ciemna. Gdy kwartały giną w pikselu, zostaje ich prawdziwa średnia:
+        // próg policzony ze średniego losu gasiłby całe dzielnice i z orbity świeciłby sam środek miasta.
+        // Gęstość świateł maleje ku przedmieściom, a dzielnice widać dopóki mają ze dwa piksele, inaczej miasto z daleka to równa plama.
+        const widacS = wchodzi(bok * 2.2, piksel), swiecS = clamp(mix(0.55, mix(0.05, 1.05, los.y).mul(step(0.2, los3)).mul(1.12), widacS).mul(zyje).mul(clamp(float(1.62).sub(u.mul(1.3)), 0.1, 1.5)).add(srodek.mul(0.9)), 0, 1).toVar();
+        const widacK = wchodzi(2000, piksel).toVar(), losS = los2(floor(uk).add(id.mul(7.1))), prog = odw(swiecS.mul(0.72)).toVar(), kwartal = mix(max(swiecS.mul(0.72).sub(0.12), swiecS.mul(swiecS).mul(0.2)), smoothstep(prog, prog.add(0.3), losS), widacK).mul(mix(0.5, los2(floor(uk).add(vec2(5.1, 2.7))), widacK).mul(0.62).add(0.06)).add(0.012).toVar();
+        jasno.assign(maska.mul(kwartal).mul(swiecS.mul(0.9).add(0.1)).add(zUliczek(mix(0.4, siatka, widacU)).mul(swiecS.mul(0.46).add(0.08)).mul(zyje.mul(0.8).add(0.2))).add(srodek.mul(srodek).mul(maska).mul(0.3)));
       });
     });
     return { maska, blok, ulice, jasno, gestosc, pokos, pasy };

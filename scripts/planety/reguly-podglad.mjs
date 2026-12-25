@@ -4,7 +4,7 @@
 //     [--chmury <atlas.bin>]  chmury z `obloki.js` na atlasie pogody zrzuconym z karty (RGBA, 5120 × 2560)
 //     [--mapa]  ten sam kadr z dawnej mapy (surowe `.tmp/bez-map/ref/*.rgb`), [--watki 6]
 //
-// Kadr: nazwa z listy albo „lon:lat:wys_km:odchylenie:kurs:fov”. `--skala 0.5` liczy środkowy wycinek z pikselem pełnego obrazu 2560 × 1440.
+// Kadr: nazwa z listy albo „lon:lat:wys_km:odchylenie:kurs:fov[:lon_Słońca:lat_Słońca]”. `--skala 0.5` liczy środkowy wycinek z pikselem pełnego obrazu 2560 × 1440.
 import { mkdirSync, openSync, readSync, readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -19,7 +19,7 @@ if (isMainThread) {
   for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) args[a[i].slice(2)] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
   const out = args.out || '.tmp/bez-map/podglad', W = Number(args.width || 1280), H = Number(args.height || 720), skala = Number(args.skala || 1);
   mkdirSync(out, { recursive: true });
-  const kadry = String(args.kadry || 'ring').split(',').map(n => [n.replaceAll(':', '_'), KADRY[n] ?? (([lon, lat, w, o, k, f]) => [lon, lat, w, o || 0, k || 0, f || 50, lon + 45, lat / 3])(n.split(':').map(Number))]);
+  const kadry = String(args.kadry || 'ring').split(',').map(n => [n.replaceAll(':', '_'), KADRY[n] ?? (([lon, lat, w, o, k, f, sl = lon + 45, st = lat / 3]) => [lon, lat, w, o || 0, k || 0, f || 50, sl, st])(n.split(':').map(Number))]);
   const piksele = kadry.map(() => new Uint8Array(new SharedArrayBuffer(3 * W * H))), pas = 24, zadania = [];
   kadry.forEach((_, k) => { for (let y = 0; y < H; y += pas) zadania.push([k, y, Math.min(H, y + pas)]); });
   const t0 = performance.now();
