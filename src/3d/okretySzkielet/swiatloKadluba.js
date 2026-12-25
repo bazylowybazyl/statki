@@ -20,15 +20,28 @@
 // „Kadłub: nowy / dawny” (`nowy` 1 / 0) działa na żywo — przy `nowy` = 0 mnożniki wracają do 1 (dawny wygląd + cień ciał).
 // Mapa otoczenia płyt jest w kluczu programu (`osobneMapy`), więc dawna i nowa to DWA materiały (oba w rozgrzewce) —
 // `obrazOkretow.js`. Kopia na okręt niesie mapę bazy (`klonZHakami`).
+//
+// ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, `ZRODLA.nowe` = 1; słowa użytkownika 2026-12-24: „źródłami światła powinny być lampy, neony, źródła
+// światła i oczywiście słońce”). Dawne gałęzie zostają w shaderze do decyzji. W nowym świetle:
+//   Słońce    × cień planet × cień brył ringu (`cienRinguNaOkret`): pod dachem bramy i w doku okręt stoi w cieniu, z włączonymi lampami;
+//   walka     — siatka świateł gry działa zawsze, także na oświetlonym kadłubie. Suma idzie osobno (`K.walka`), dostaje zapas do bieli
+//               i dopiero wtedy wchodzi do obrazu, więc ciemna burta rozbłyskuje, a jasna nie robi się biała;
+//   lampy     — własne lampy okrętu (właściciel `MODEL_LIGHT_OWNER`) idą obok tego, z mocą jak dawniej (decyzja: moc lamp bez zmian);
+//   ring      — wypieczone pole lamp, neonów i okien (`poleRingu`) z tej strony, z której świecą, i Słońce odbite od jego brył;
+//   niebo     — mapa otoczenia i poświata planety × tyle nieba, ile naprawdę widać z tego miejsca;
+//   stałego otoczenia sceny (AmbientLight) i zastępczych lamp kanału nie ma.
 // ============================================================
 import {
-  If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, positionViewDirection, renderGroup,
-  select, sin, smoothstep, uniform, vec3, vec4
+  If, acos, min, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, dot, exp, float, length, max, metalness, mix, normalView, normalize, positionViewDirection, pow, reflect,
+  renderGroup, roughness, select, sin, smoothstep, sqrt, step, uniform, vec3, vec4
 } from 'three/tsl';
-import { Vector4 } from 'three/webgpu';
-import { enableGridLights } from '../fx/lightGrid.js';
+import { Vector3, Vector4 } from 'three/webgpu';
+import { MODEL_LIGHT_OWNER, enableGridLights } from '../fx/lightGrid.js';
 import { barwaOprawy, kanalAktywny, poleKanalu, wZasieguKanalu } from '../swiatloKanalu.js';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
+import { cienRinguNaOkret } from '../ringStocznia/cienPortu21.js';
+import { POLE_RINGU, barwaLamp, mocDoku, poleRingu } from '../ringStocznia/poleSwiatla21.js';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 
@@ -57,8 +70,26 @@ export const SWIATLO_KADLUBA = Object.freeze({
   sufitPolysku: shared(0.55),
   sufitKrawedzi: shared(1.5),
   swiatla: shared(1.0),
-  swiatlaOd: shared(0.2),
-  swiatlaProg: shared(0.45)
+  swiatlaOd: shared(0.2),        // oba progi tylko w dawnym świetle (`tor`, `dok` podnoszą je na czas pędu i spawania)
+  swiatlaProg: shared(0.45),
+  // ŚWIATŁO WALKI (nowe): moc siatki świateł na kadłubie, próg ściskania pojedynczego światła (bomba 90, reaktor 120 nie wybielają),
+  // o ile szybciej niż na ringu gaśnie z odległością (jasna plama przy trafieniu, ciemno kilka płyt dalej), do jakiej jasności dochodzi na wprost
+  // jedno światło, najjaśniej, jak rozświetlą kadłub wszystkie razem z resztą światła (z połyskiem tuż pod progiem bloomu gry .9), od jakiej mocy
+  // POJEDYNCZE światło ma oślepiać (bomba 90; cała salwa trafień po 6 jeszcze nie), połysk i zawinięcie świateł tuż przy poszyciu
+  walka: shared(1.15),
+  walkaScisk: shared(6.0),
+  walkaSpadek: shared(12.0),
+  walkaPlyta: shared(1.0),
+  walkaSufit: shared(0.75),
+  walkaOslepia: shared(30.0),
+  walkaPolysk: shared(0.6),
+  walkaBlisko: shared(0.35),
+  // RING (nowe): ile odbicia nieba i poświaty zostaje głęboko pod dachem, gdy pola światła tam nie ma, i sufit połysku lamp ringu
+  podDachem: shared(0.12),
+  // ile z pary lamp zastępczych (żebra bramy, oprawy krawędzi kanału, reflektory stanowiska w doku) zostaje przy polu ringu: pole wie, ile światła jest dookoła,
+  // ale ma za rzadką siatkę na snop z opraw, a bez niego pancerz w doku i kanale jest płaski
+  lampyPary: shared(0.5),
+  polePolysk: shared(0.6)
 });
 /** Wartości domyślne (narzędzia, test). */
 export const SWIATLO_KADLUBA_DOMYSLNE = Object.freeze(Object.fromEntries(Object.entries(SWIATLO_KADLUBA).map(([k, u]) => [k, u.value])));
@@ -118,6 +149,67 @@ export function ustawSwiatloDoku(kamera, x, y, z, dx, dy, moc) {
 
 const U = SWIATLO_KADLUBA;
 const nowe = (x) => mix(float(1.0), x, U.nowy);
+// Zmienna o stałym typie przypisana w miejscu (pułapki 29 i 40).
+const zm = (w, v = float(0.0).toVar()) => { v.assign(w); return v; };
+const zm3 = (w) => zm(w, vec3(0.0).toVar());
+const najw = (e) => max(e.x, max(e.y, e.z));
+
+// RAMKA ŚWIATEŁ KLATKI: komórka siatki to słup w pionie, więc bez ramki kadłub nad miastem przeglądałby lampy kilometr pod sobą,
+// a w spokojnym locie pętla nie rusza wcale. Reflektor liczy się tylko w swoim stożku.
+const ramki = new WeakMap();
+const siega = (os, c, r) => (c <= 0 || os >= c ? r : Math.max(1, r * (os * c + Math.sqrt(Math.max(0, (1 - os * os) * (1 - c * c))))));
+/** Prostopadłościan wszystkich świateł siatki [układ lokalny] → a, b (Vector3); bez świateł pusty (a > b). */
+export function obejmijSwiatlaKadluba(grid, a, b) {
+  a.set(1, 1, 1); b.set(-1, -1, -1);
+  const L = grid.lights;
+  for (let i = 0; i < grid.count; i++) {
+    const o = i * 16, r = L[o + 3], c = L[o + 11];
+    const x0 = L[o] - siega(-L[o + 8], c, r), y0 = L[o + 1] - siega(-L[o + 9], c, r), z0 = L[o + 2] - siega(-L[o + 10], c, r);
+    const x1 = L[o] + siega(L[o + 8], c, r), y1 = L[o + 1] + siega(L[o + 9], c, r), z1 = L[o + 2] + siega(L[o + 10], c, r);
+    if (i === 0) { a.set(x0, y0, z0); b.set(x1, y1, z1); continue; }
+    if (x0 < a.x) a.x = x0; if (y0 < a.y) a.y = y0; if (z0 < a.z) a.z = z0;
+    if (x1 > b.x) b.x = x1; if (y1 > b.y) b.y = y1; if (z1 > b.z) b.z = z1;
+  }
+}
+function ramkaSwiatel(grid) {
+  let r = ramki.get(grid);
+  if (r) return r;
+  const od = uniform(new Vector3(1, 1, 1)).setName('kadlubSwiatlaOd').setGroup(renderGroup), po = uniform(new Vector3(-1, -1, -1)).setName('kadlubSwiatlaDo').setGroup(renderGroup);
+  od.onRenderUpdate(() => { obejmijSwiatlaKadluba(grid, od.value, po.value); });
+  po.onRenderUpdate(() => { obejmijSwiatlaKadluba(grid, od.value, po.value); });
+  ramki.set(grid, r = { od, po });
+  return r;
+}
+/** Czy punkt P (względem oka) leży w ramce świateł klatki. */
+function wRamce(grid, P) {
+  const r = ramkaSwiatel(grid), p = zm3(P.add(grid.camLocal));
+  return p.greaterThan(r.od).all().and(p.lessThan(r.po).all());
+}
+/** Pojedyncze światło siatki na kadłubie: słabe bez zmian, silne rośnie pierwiastkiem. */
+const scisnij = (e) => { const w = zm3(e.mul(U.walka)); return w.div(sqrt(najw(w).div(U.walkaScisk).add(1.0))); };
+/** Światło siatki o numerze właściciela `owner` jest lampą kadłuba, a nie błyskiem walki: 1 / 0. */
+const jestLampa = (owner) => step(MODEL_LIGHT_OWNER - 0.5, owner).mul(step(owner, MODEL_LIGHT_OWNER + 0.5));
+/** Ostrzejszy spadek błysku na kadłubie: `x` — odległość / zasięg. Błyski o zasięgu poniżej 960 m (pociski, trafienia w tarczę) gasną z samej odległości, bo
+ *  krótkie światło straciłoby od razu całą moc. */
+const spadekBlysku = (x, zasieg) => { const r = min(zasieg.div(960.0), 1.0); return float(1.0).div(x.mul(x).mul(r.mul(r)).mul(U.walkaSpadek).add(1.0)); };
+/** Bomba ma oślepiać: oba sufity rosną z mocą pojedynczego światła, a nie z sumą salwy. */
+const oslepia = (moc) => pow(max(moc.div(U.walkaOslepia), 1.0), 0.35);
+/**
+ * ZAPAS DO BIELI w dwóch krokach, oba tylko rosną, gdy dochodzi światło (test „dołożenie światła nie przyciemnia płyty”).
+ *   1. Pojedyncze światło (`scisnijNaPlycie`): mnożnik z jasności, jaką płyta miałaby zwrócona do niego wprost, a nie z tej, którą ma.
+ *      Skośna ściana gaśnie wtedy tak samo jak sąsiednia i biała burta zachowuje bryłę.
+ *   2. Suma `D` na powierzchni, która ma już jasność `reszta` (`wZapasie`): do 70% zapasu bez zmian, dalej łagodnie do sufitu. Połysk `S` dostaje
+ *      to, co po rozproszonym zostało do progu bloomu, więc salwa nie robi z białego pancerza lampy. Krawędzie mają własny sufit (iskry).
+ */
+const scisnijNaPlycie = (z, moc) => float(1.0).div(najw(z).mul(najw(diffuseColor.rgb)).mul(float(1.0).sub(metalness)).mul(1 / Math.PI).div(U.walkaPlyta.mul(oslepia(moc))).add(1.0));
+function wZapasie(D, S, reszta, naj, krawedz) {
+  const A = zm(max(U.walkaSufit.mul(oslepia(naj)).sub(najw(reszta)), 0.15)), m = zm(max(najw(D), 1e-4)), k = A.mul(0.7), r = A.mul(0.3);
+  const g = zm(min(m, k).add(r.mul(float(1.0).sub(exp(min(k.sub(m), 0.0).div(r))))));
+  const doProgu = min(U.walkaPolysk, A.add(0.12).sub(g)), sufitS = krawedz ? mix(doProgu, U.sufitKrawedzi, krawedz) : doProgu;
+  return { D: D.mul(g.div(m)), S: S.div(najw(S).div(sufitS).add(1.0)) };
+}
+// Pole światła ringu wczytane i ring w pobliżu, przy nowym świetle.
+const jestPole = POLE_RINGU.miejsce.w.mul(ZRODLA.nowe).greaterThan(0.0);
 const isGameSun = (ln) => { const L = ln && ln.light; return !!(L && L.isDirectionalLight === true && L.castShadow === true); };
 
 /** Poświata planety w punkcie P (względem oka): { kierunek (świat, do ciała), barwa (bez fill), tarcza (jasność tarczy, bez fill), zawinięcie }. */
@@ -147,15 +239,21 @@ function odbicieTarczy(tarcza, Lv) {
   return tarcza.mul(mix(f0, vec3(1.0), x2.mul(x2).mul(x))).mul(U.granicaPoswiaty);
 }
 
-function owin(model, V, fill, P, gasnie, sufit, krawedz) {
+/**
+ * K — zmienne piksela z `setupLightingModel`: P (względem oka), V (cień planet), slonce (V × cień ringu), fill (umbra), gasnie (dawna siatka),
+ * sufit i krawedz (połysk Słońca), okolica, pole (`poleRingu`), N i R (normalna i odbicie, osie sceny), nieboN, nieboR (ile nieba widać),
+ * walka { directDiffuse, directSpecular, naj (moc najsilniejszego światła) }, wybuchy (źródła reaktorów w układzie widoku), siatka (czy materiał czyta siatkę).
+ */
+function owin(model, K) {
   if (!model || model.__swiatloKadluba === true) return model;
+  const { P, fill, gasnie, sufit, krawedz } = K;
   model.__swiatloKadluba = true;
   const direct = model.direct;
   if (typeof direct === 'function') {
     model.direct = function swiatloKadlubaDirect(input, builder) {
       const ln = input.lightNode;
       if (isGameSun(ln)) {
-        input.lightColor = input.lightColor.mul(V).mul(nowe(U.klucz));
+        input.lightColor = input.lightColor.mul(K.slonce).mul(nowe(U.klucz));
         // sufit połysku Słońca (płaska płyta — bez białej połaci; krawędź fazy — iskra zostaje)
         const rl = input.reflectedLight;
         if (sufit && rl && rl.directSpecular) {
@@ -167,8 +265,29 @@ function owin(model, V, fill, P, gasnie, sufit, krawedz) {
         }
       }
       else if (ln && ln.isGridLightsNode === true) {
-        // światła własne i efektów (siatka): bez cienia ciał, gasną płynnie ku progowi bramki
-        input.lightColor = input.lightColor.mul(gasnie).toVar();
+        // światła walki: suma osobno (`K.walka`), do obrazu wchodzi na końcu światła pośredniego z zapasem do bieli
+        const W = K.walka, rl = input.reflectedLight, g = input.gridLight, Lv = input.lightDirection, nl = zm(dot(normalView, Lv)), odl = g ? g.x.mul(g.range) : float(1e4);
+        const lampa = zm(g ? jestLampa(g.owner) : float(0.0)), e = zm3(input.lightColor.mul(g ? zeZrodel(float(1.0), mix(spadekBlysku(g.x, g.range), float(1.0), lampa)) : float(1.0)));
+        // trafienie w burtę świeci tuż nad poszyciem: bez zawinięcia sąsiednie płyty, widziane na płask, zostają czarne
+        const zaw = zm(float(1.0).sub(smoothstep(15.0, 60.0, odl)).mul(U.walkaBlisko).mul(ZRODLA.nowe).mul(lampa.oneMinus()));
+        let swieci = nl.greaterThan(zaw.negate());
+        // wybuch reaktora świeci na kadłuby wprost (`SWIATLO_WYBUCHU`), więc jego światło w siatce liczyłoby się drugi raz
+        if (g) for (let i = 0; i < SWIATLO_WYBUCHU.length; i++) {
+          const d = Lv.mul(odl).sub(K.wybuchy[i]), prog = max(g.range.mul(0.01), 8.0);
+          swieci = swieci.and(SWIATLO_WYBUCHU[i].poz.w.mul(ZRODLA.nowe).lessThanEqual(0.0).or(dot(d, d).greaterThan(prog.mul(prog))));
+        }
+        If(swieci, () => {
+          const moc = zm(najw(e)), blysk = zm3(scisnij(e)), naPlycie = zm(zeZrodel(float(1.0), mix(scisnijNaPlycie(blysk, moc), float(1.0), lampa)));
+          const kol = zm3(zeZrodel(e.mul(gasnie), mix(blysk, e, lampa)).mul(naPlycie)), D = zm3(W.directDiffuse), P0 = zm3(W.directSpecular), wprost = zm(max(nl.add(zaw).div(zaw.add(1.0)), 0.0));
+          direct.call(this, { ...input, lightColor: kol, reflectedLight: W }, builder);
+          W.directSpecular.assign(P0.add(W.directSpecular.sub(P0).div(naPlycie)));      // połysk ma własny sufit
+          If(lampa.greaterThan(0.5), () => {
+            rl.directDiffuse.addAssign(W.directDiffuse.sub(D)); rl.directSpecular.addAssign(W.directSpecular.sub(P0));
+            W.directDiffuse.assign(D); W.directSpecular.assign(P0);
+          }).Else(() => { W.naj.assign(max(W.naj, moc.mul(smoothstep(0.0, 0.3, wprost)))); });      // światło na płask nie podnosi sufitu skokiem
+          W.directDiffuse.addAssign(kol.mul(max(wprost.sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
+        });
+        return;
       }
       else if (ln && ln.light && (ln.light.isDirectionalLight === true || ln.light.isPointLight === true)) input.lightColor = input.lightColor.mul(nowe(U.inne));
       return direct.call(this, input, builder);
@@ -179,7 +298,7 @@ function owin(model, V, fill, P, gasnie, sufit, krawedz) {
     model.indirectDiffuse = function swiatloKadlubaIndD(builder) {
       const ctx = builder.context, ir = ctx.irradiance;
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(nowe(U.otoczenie)).mul(fill);
+      ctx.irradiance = ir.mul(nowe(U.otoczenie)).mul(fill).mul(ZRODLA.nowe.oneMinus());      // stałe otoczenie sceny nie ma źródła
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
@@ -188,8 +307,8 @@ function owin(model, V, fill, P, gasnie, sufit, krawedz) {
     model.indirectSpecular = function swiatloKadlubaIndS(builder) {
       const ctx = builder.context, r = ctx.radiance, ib = ctx.iblIrradiance;
       if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
-      ctx.radiance = r.mul(nowe(U.envOdb)).mul(fill);
-      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(fill);
+      ctx.radiance = r.mul(nowe(U.envOdb)).mul(fill).mul(K.nieboR);
+      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(fill).mul(K.nieboN);
       try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
     };
   }
@@ -199,15 +318,15 @@ function owin(model, V, fill, P, gasnie, sufit, krawedz) {
       const wynik = indirect.call(this, builder);
       const rl = builder.context.reflectedLight;
       if (rl && rl.directDiffuse) If(U.nowy.mul(U.poswiata).mul(cienCialUniforms.poswiata.w).greaterThan(0.0), () => {
-        const p = poswiataPlanety(P);
-        const barwa = vec3(p.barwa.mul(fill)).toVar();
+        const p = poswiataPlanety(P), widac = zm(fill.mul(K.nieboKu(p.L)));
+        const barwa = vec3(p.barwa.mul(widac)).toVar();
         const Lv = vec3(normalize(cameraViewMatrix.mul(vec4(p.L, 0.0)).xyz)).toVar();
         // połysk i rozproszone modelu klasy (jak światło kierunkowe od środka tarczy), połysk do jasności tarczy (faza krawędzi — iskra jak od Słońca) …
         const przed = vec3(0.0).toVar();
         if (rl.directSpecular) przed.assign(rl.directSpecular);
         direct.call(this, { lightDirection: Lv, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
         if (rl.directSpecular) {
-          const granica = vec3(odbicieTarczy(p.tarcza.mul(fill), Lv)).toVar('kadlubOdbicieTarczy');
+          const granica = vec3(odbicieTarczy(p.tarcza.mul(widac), Lv)).toVar('kadlubOdbicieTarczy');
           if (krawedz) granica.assign(mix(granica, max(granica, vec3(U.sufitKrawedzi)), krawedz));
           rl.directSpecular.assign(przed.add(min(rl.directSpecular.sub(przed), granica)));
         }
@@ -224,28 +343,48 @@ function owin(model, V, fill, P, gasnie, sufit, krawedz) {
         direct.call(this, { lightDirection: Lw, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
         rl.directDiffuse.addAssign(barwa.mul(max(max(nl.add(zw).div(zw.add(1.0)), 0.0).sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
       });
-      // Jedna para źródeł na fragment. Każdy okręt korzysta z przęsła, pod którym leci.
-      // W samym doku przejście na oprawy żeber i suwnicy, niezależnie od pory dnia.
+      // RING: lampy, neony i okna z wypieku, miasto pod okrętem i Słońce odbite od brył, każde z własnej strony
+      if (rl && rl.indirectDiffuse) If(jestPole, () => {
+        const E = zm3(K.pole.natezenie(K.N).add(K.pole.odbiteSlonce(K.N, cienCialUniforms.barwaSlonca.mul(nowe(U.klucz)), K.V, K.okolica)));
+        rl.indirectDiffuse.addAssign(E.mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))));
+        const x = zm(float(1.0).sub(clamp(dot(normalView, positionViewDirection), 0.0, 1.0))), x2 = zm(x.mul(x)), f0 = zm3(mix(vec3(0.04), diffuseColor.rgb, metalness));
+        const F = f0.add(max(vec3(float(1.0).sub(roughness)), f0).sub(f0).mul(x2.mul(x2).mul(x)));
+        rl.indirectSpecular.addAssign(min(K.pole.jasnosc(K.R).mul(F), vec3(U.polePolysk)));
+      });
+      // OPRAWY RINGU, które świecą na okręt z bliska: jedna para zastępczych źródeł na fragment, z przęsła, pod którym leci okręt.
+      // W samym doku i w bramie przejście na oprawy żeber i suwnicy, niezależnie od pory dnia. Przy wypieczonym polu ringu z częścią mocy.
       if (rl && rl.directDiffuse) If(wZasieguKanalu(P).or(SWIATLO_DOKU[0].w.greaterThan(0.0)), () => {
-        const pole = poleKanalu(P);
+        const pole = poleKanalu(P), zPolem = select(jestPole, mix(U.lampyPary, float(1.0), clamp(mocDoku(P).sub(1.0).div(0.75), 0.0, 1.0)), float(1.0));      // w uchwytach stacja zapala okrętowi całe reflektory
         const udzial = smoothstep(0, .35, pole.moc).mul(kanalAktywny().select(1, 0)).toVar();
+        // W otwartym kanale przy polu ringu para stoi tam, gdzie naprawdę świecą ściany (moc × pole trójkątów wypieku): od portu łuki i hale, −500…750 m,
+        // ciepłe (pokład widzi tę połowę, która jest nad nim, średnio 400 m), od miasta tylko chłodny pas −1000…−750 m, osiem razy słabszy. Pokład dostaje przez
+        // to wyraźnie mniej niż burta, a obie burty mają inną barwę.
+        const otwarty = zm(select(jestPole, udzial, float(0.0))), zaw = zm(mix(float(.38), float(.2), otwarty));
         for (let i = 0; i < SWIATLO_DOKU.length; i++) {
           const lampa = SWIATLO_DOKU[i];
-          const d = mix(lampa.xyz.sub(P), pole.doOprawy(i ? 1 : -1), udzial).toVar();
+          const d = mix(lampa.xyz.sub(P), pole.doOprawy(i ? 1 : -1, mix(float(655), float(i ? 400 : -875), otwarty)), udzial).toVar();
           const r = float(max(length(d), 1.0)).toVar();
           const L = vec3(cameraViewMatrix.mul(vec4(d.div(r), 0.0)).xyz).toVar();
           const spadek = float(1.0).sub(smoothstep(650, 2320, r));
-          const moc = mix(lampa.w.mul(1.22), pole.moc, udzial);
-          const barwa = barwaOprawy(i).mul(moc).mul(spadek).toVar();
+          const wKanale = i ? pole.moc : pole.moc.mul(mix(float(1.0), float(0.25), otwarty));
+          const moc = mix(lampa.w.mul(1.22), wKanale, udzial).mul(zPolem);
+          const kolor = mix(barwaOprawy(i), i ? barwaOprawy(0) : vec3(.5, .95, 1), otwarty), barwa = mix(kolor, barwaLamp(kolor), select(jestPole, float(1.0), float(0.0))).mul(moc).mul(spadek).toVar();
           // Szerokie źródło: miękkie przejście na pokład i ograniczony błysk na płaskiej stali.
           const przed = vec3(0.0).toVar();
           if (rl.directSpecular) przed.assign(rl.directSpecular);
           direct.call(this, { lightDirection: L, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
           if (rl.directSpecular) rl.directSpecular.assign(przed.add(min(rl.directSpecular.sub(przed), barwa.mul(0.22))));
           const nl = dot(normalView, L).toVar();
-          const dod = max(nl.add(0.38).div(1.38), 0.0).sub(max(nl, 0.0));
+          const dod = max(nl.add(zaw).div(zaw.add(1.0)), 0.0).sub(max(nl, 0.0));
           rl.directDiffuse.addAssign(barwa.mul(max(dod, 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
         }
+      });
+      // ŚWIATŁO WALKI na końcu: wie, ile kadłub już ma światła
+      if (rl && rl.directDiffuse && K.siatka) If(K.bramka.greaterThan(0.5), () => {
+        const { directDiffuse: D, directSpecular: S } = K.walka, reszta = zm3(rl.directDiffuse.add(rl.directSpecular).add(rl.indirectDiffuse).add(rl.indirectSpecular));
+        const w = wZapasie(D, S, reszta, K.walka.naj, krawedz);
+        rl.directDiffuse.addAssign(zeZrodel(D, w.D));
+        rl.directSpecular.addAssign(zeZrodel(S, w.S));
       });
       return wynik;
     };
@@ -271,7 +410,7 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
   const bramka = float(0.0).toVar('kadlubBramkaSiatki');
   mat.gridLightsGate = bramka;
   // luminancja widoczności Słońca i maska krawędzi — zmienne przypisane w modelu światła (przed światłami i emisją)
-  const lumSl = float(1.0).toVar('kadlubLumSlonca');
+  const lumSl = float(1.0).toVar('kadlubLumSlonca');     // z cieniem ringu: pod dachem lampy i okna świecą pełnie
   const maskaKr = float(0.0).toVar('kadlubMaskaKrawedzi');
   // poświata krawędzi materiału wież (udawane światło nieba) — gaśnie w cieniu ciał i w nowym wyglądzie (× `krawedz`);
   // widoczność ze zmiennej modelu światła (jedna pętla cienia na shader)
@@ -289,21 +428,28 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
     P.assign(pozycjaWzglOka());
     const V = vec3(1.0).toVar();
     V.assign(widocznoscSlonca3D(P));
-    const lum = float(1.0).toVar();
-    lum.assign(luminancjaWidocznosci(V));
-    const fill = float(1.0).toVar();
-    fill.assign(mix(U.umbra, float(1.0), lum));
-    const gasnie = float(0.0).toVar();
-    gasnie.assign(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
-    bramka.assign(select(lum.lessThan(U.swiatlaProg).and(U.swiatla.greaterThan(0.0)), float(1.0), float(0.0)));
+    // osie sceny: normalna i kierunek odbicia z układu widoku
+    const N = zm3(cameraWorldMatrix.mul(vec4(normalView, 0.0)).xyz), R = zm3(cameraWorldMatrix.mul(vec4(reflect(positionViewDirection.negate(), normalView), 0.0)).xyz);
+    // cień brył ringu i jego światło (przy „dawne” i z dala od ringu: 1, 1 i zero)
+    const cien = cienRinguNaOkret(P, N), slonce = zm3(V.mul(cien.s)), lumP = zm(luminancjaWidocznosci(V)), pole = poleRingu(P, lumP);
+    const bezPola = zm(mix(U.podDachem, float(1.0), cien.okolica)), nieboKu = (d) => pole.nieboKu(d, bezPola);
+    const nieboN = zm(pole.niebo(N, bezPola)), nieboR = zm(nieboKu(R));
+    const lum = zm(lumP.mul(cien.s));
+    const fill = zm(mix(U.umbra, float(1.0), lumP));      // decyzja: cień PLANETY = czerń; dach ringu gasi tylko to niebo, które zasłania
+    const gasnie = zm(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
+    const grid = builder.lightsNode?.isGridLightsNode === true ? builder.lightsNode.grid : null;
+    const czynna = grid ? wRamce(grid, P) : lum.lessThan(U.swiatlaProg);
+    bramka.assign(select(U.swiatla.greaterThan(0.0).and(ZRODLA.nowe.greaterThan(0.5).and(czynna).or(ZRODLA.nowe.lessThan(0.5).and(lum.lessThan(U.swiatlaProg)))), float(1.0), float(0.0)));
     lumSl.assign(lum);
+    const walka = { directDiffuse: zm3(vec3(0.0)), directSpecular: zm3(vec3(0.0)), naj: zm(float(0.0)) };
+    const wybuchy = SWIATLO_WYBUCHU.map((Z) => zm3(cameraViewMatrix.mul(vec4(Z.poz.xyz.sub(P), 0.0)).xyz));
     let sufit = null, krawedz = null;
     if (maskaKrawedzi && maskaKrawedzi.isNode) {
       maskaKr.assign(clamp(maskaKrawedzi, 0.0, 1.0));
       sufit = mix(float(1e4), mix(U.sufitPolysku, U.sufitKrawedzi, maskaKr), U.nowy);
       krawedz = maskaKr;
     }
-    return owin(model, V, fill, P, gasnie, sufit, krawedz);
+    return owin(model, { P, V, N, R, slonce, fill, gasnie, sufit, krawedz, okolica: cien.okolica, pole, nieboN, nieboR, nieboKu, walka, wybuchy, bramka, siatka: !!grid });
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
@@ -334,11 +480,44 @@ export function klonZHakami(base) {
 }
 
 /**
- * Bryły belek (MeshBasic z własnym Lambertem): mnożnik członu Słońca (vec3) i otoczenia (float) z cienia ciał.
- * → { slonce, otoczenie } węzły do wstawienia w `colorNode` (fragment).
+ * Światło walki dla materiału, który liczy światło sam (belki, myśliwce): natężenie / π dla normalnej N w punkcie P [osie sceny, od oka].
+ * `grid` — siatka świateł gry (null — zero, bez kodu w shaderze).
  */
-export function swiatloBelek() {
-  const V = vec3(widocznoscSlonca3D(pozycjaWzglOka())).toVar();
-  return { slonce: V.mul(nowe(U.belkiKlucz)), otoczenie: mix(U.umbra, float(1.0), luminancjaWidocznosci(V)).mul(nowe(U.belkiOtoczenie)) };
+function walkaProsta(grid, N, P) {
+  const E = zm3(vec3(0.0));
+  if (!grid) return E;
+  If(ZRODLA.nowe.mul(U.swiatla).greaterThan(0.5).and(wRamce(grid, P)), () => {
+    grid.loop(zm3(P.add(grid.camLocal)), ({ toL, att, col, x, range, owner }) => { E.addAssign(scisnij(col.mul(att).mul(mix(spadekBlysku(x, range), float(1.0), jestLampa(owner)))).mul(max(dot(N, toL).add(0.15).div(1.15), 0.0))); });
+    E.mulAssign(1 / Math.PI);
+  });
+  return E;
 }
 
+/**
+ * Całe światło prostego materiału okrętu poza Słońcem: { slonce, reszta }. `slonce` — ile Słońca dochodzi (cień planet i ringu, z barwą),
+ * `reszta` — natężenie / π z poświaty planety, ringu, miasta i walki. Przy „dawne” reszta = 0 i bez cienia ringu. N — normalna w osiach sceny.
+ */
+export function swiatloProste(N, grid = null, P = pozycjaWzglOka()) {
+  const p = zm3(P), n = zm3(N), V = zm3(widocznoscSlonca3D(p)), lumP = zm(luminancjaWidocznosci(V)), cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lumP), reszta = zm3(vec3(0.0));
+  If(ZRODLA.nowe.greaterThan(0.5), () => {
+    const niebo = zm(mix(U.podDachem, float(1.0), cien.okolica));
+    If(cienCialUniforms.poswiata.w.greaterThan(0.0), () => {
+      const q = poswiataPlanety(p), nl = max(dot(n, q.L).add(q.wrap).div(q.wrap.add(1.0)), 0.0);
+      reszta.assign(q.barwa.mul(nl).mul(lumP).mul(pole.nieboKu(q.L, niebo)).mul(1 / Math.PI));
+    });
+    If(jestPole, () => { reszta.addAssign(pole.natezenie(n).add(pole.odbiteSlonce(n, cienCialUniforms.barwaSlonca, V, cien.okolica))); });
+  });
+  reszta.addAssign(walkaProsta(grid, n, p));
+  return { slonce: zm3(V.mul(cien.s)), reszta, V, lumP };
+}
+
+/**
+ * Bryły belek (MeshBasic z własnym Lambertem): mnożnik członu Słońca (vec3) i reszta światła (vec3, do pomnożenia przez barwę).
+ * → { slonce, otoczenie } węzły do wstawienia w `colorNode` (fragment). N — normalna w osiach sceny.
+ */
+export function swiatloBelek(N, grid = null) {
+  const S = swiatloProste(N, grid);
+  // dawne: stałe otoczenie .35 gasnące tylko w cieniu planety; nowe: światło ze źródeł, w skali Słońca belek (1,5 × klucz wobec .9 płyt)
+  const dawne = mix(U.umbra, float(1.0), S.lumP).mul(nowe(U.belkiOtoczenie)).mul(0.35);
+  return { slonce: S.slonce.mul(nowe(U.belkiKlucz)), otoczenie: zeZrodel(vec3(dawne), S.reszta.mul(2.0)) };
+}

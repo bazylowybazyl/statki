@@ -10,7 +10,8 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, positionGeometry, pow, renderGroup, screenCoordinate, select, sin, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { cienCialUniforms, pozycjaWzglOka } from '../slonce/cienCial.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { planetaWOdbiciu, swiatloPlanety } from '../tor21/materialToru.js';
 import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
@@ -99,14 +100,15 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     });
     // ── Światło ──
     const nl = max(dot(N, L), 0).toVar(), cien = float(1).toVar(); If(nl.greaterThan(0).and(rodzaj.lessThan(1.5)), () => { cien.assign(dal ? vC : sl(nrDw, vM, normalize(vNl))); });
-    const wyp = N.z.mul(.37).add(.48), Es = vec3(swiatloPortu(N, L, cien.mul(.86), wyp, true)).toVar(), luna = vec3(...LUNA).mul(vN.w).mul(U.noc).mul(1.55).toVar(), E = Es.add(luna).add(swiatloPlanety(P, N).mul(.6)).add(.019).toVar(); E.assign(mix(E, vec3(.40, .385, .36).mul(N.z.mul(.30).add(.72)).add(luna), step(WNETRZE - .5, nrDw)));
+    // Własna mapa cienia, a z kaskad ringu okolica i cień okrętów. Światło planety jest już w pośrednim, więc dawny człon zostaje przy „dawne”.
+    const punkt = sloncePunktu(N, { wlasny: true }), wyp = N.z.mul(.37).add(.48), Es = vec3(swiatloPortu(N, L, .86, wyp, true, { wlasny: cien, punkt })).toVar(), luna = vec3(...LUNA).mul(vN.w).mul(U.noc).mul(1.55).toVar(), E = Es.add(luna).add(zeZrodel(swiatloPlanety(P, N).mul(.6).add(.019), 0)).toVar(); E.assign(mix(E, vec3(.40, .385, .36).mul(N.z.mul(.30).add(.72)).add(luna), step(WNETRZE - .5, nrDw)));
     E.addAssign(wspolne.walka(N, P));
     const H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar(), blask = nl.mul(cien).mul(dot(Es, vec3(.3333))).toVar();
-    const otocz = planetaWOdbiciu(P, R, float(.25)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1))).add(luna.mul(.55)).add(E.mul(.12)).toVar();      // co widać w połysku: planeta, niebo i oświetlone sąsiedztwo
+    const otocz = planetaWOdbiciu(P, R, float(.25)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1)).mul(punkt.niebo)).add(luna.mul(.55)).add(E.mul(.12)).toVar();      // co widać w połysku: planeta, niebo i oświetlone sąsiedztwo
     const gladkie = max(marmur.mul(.55), max(szklo, step(.5, rodzaj).mul(.8))).toVar();
     const kolor = barwa.mul(E).mul(mix(float(1), .36, mosiadz)).add(otocz.mul(F5.mul(.9).add(.035)).mul(gladkie.add(.12))).add(blask.mul(pow(nh, mix(float(24), 160, gladkie))).mul(mix(float(.10), .7, gladkie))).toVar();
     kolor.addAssign(otocz.mul(.9).add(E.mul(smoothstep(-.5, .85, R.z).mul(.72).add(.20))).mul(k.rgb).mul(mosiadz).mul(1.2).add(k.rgb.mul(blask).mul(pow(nh, 18)).mul(mosiadz).mul(1.5)));
-    If(szklo.greaterThan(.5), () => { kolor.assign(mix(k.rgb.mul(E.mul(.6).add(.05)), vec3(.10, .062, .028), .35).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
+    If(szklo.greaterThan(.5), () => { kolor.assign(mix(k.rgb.mul(E.mul(.6).add(punkt.niebo.mul(.05))), vec3(.10, .062, .028), .35).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
     // Okno arkady z daleka: za szkłem widać salę. Promień oka trafia w posadzkę z ludźmi albo w tylną ścianę z witrynami i galerią, a w połowie
     // głębi wisi koło światła, to samo co w pełnym modelu. Dół okna wynika z kondygnacji.
     If(witraz.greaterThan(.5), () => {
@@ -120,7 +122,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
       const wnetrze = mix(sciana, podloga, posadzka).mul(l.mul(.34).add(.72)).add(vec3(1, .66, .34).mul(lampa.mul(1.15).add(blask2.mul(1.6)))).toVar(), dawne = vec3(1, .60, .28).mul(l.mul(.40).add(.72)).mul(.30);
       kolor.assign(mix(dawne, wnetrze, sala).mul(vI.w).mul(1.12).add(k.rgb.mul(E).mul(.12)).add(otocz.mul(F5.mul(.8).add(.10))));
     });
-    If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(.2)).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });
+    If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(punkt.niebo.mul(.2))).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });
     If(kod.greaterThan(.55), () => {
       const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)).mul(vI.w); kolor.assign(k.rgb.mul(moc).mul(mix(float(1), nv.mul(.55).add(.70), rowne(kod, .81, .01))));      // klosz ma jaśniejszy środek niż brzeg
       // wnętrza witryn nie są równą plamą: ciemniejsze słupki i światło gęstniejące ku sufitowi, dopóki to widać

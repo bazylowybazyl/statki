@@ -88,6 +88,7 @@ import { modulInterfejsu } from './interfejs/modul.js';
 import { modulPylu } from './pyl/modul.js';
 import { modulSlonca } from './slonce/modul.js';
 import { modulSwiatla } from './swiatlo/modul.js';
+import { modulSwiatel } from './swiatla/modul.js';
 import { modulSzkla } from './szklo/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
@@ -117,7 +118,7 @@ import { modulUzbrojenia } from './uzbrojenie/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
- * skoku, Słońce, światło okrętów (cień planet, wygląd kadłuba), AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
+ * skoku, Słońce, światło okrętów (cień planet, wygląd kadłuba), światła okrętów (po świetle: czytają jego przełącznik), AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
  * start i hak narzędzi), tor szybkiego ruchu (po stoczni: ring z przerwą i grupa sceny), dok okrętu (po stoczni: port R01), miasto rozrywki (po torze, w tej samej grupie), pierścienie planet (po stoczni: start nad dyskiem jest ważniejszy niż start przy ringu), ruch w ringu (po stoczni i dworcach: statki ustępują okrętom i zderzają się z nimi), kolizje w ringu (po wszystkim, co stoi w ringu: wczytuje pole ścian do workera, przełącza je razem z ruchem), wieże ringu (po stoczni i kolizjach: układ i grupa sceny stoczni), propaganda — ekrany w ścianach ringu (po stoczni i torze: bierze z nich ring, montaż i arkusze ekranów toru), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
  * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
@@ -128,7 +129,7 @@ import { modulUzbrojenia } from './uzbrojenie/modul.js';
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSwiatel, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

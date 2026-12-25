@@ -10,7 +10,7 @@
 const POLA = { x: 0, y: 1, z: 2, w: 3 }, NA_LICZBE = { f32: 'f', i32: 'i', u32: 'u', bool: 'b' };
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const FUNKCJE = {
-  floor: Math.floor, fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign,
+  floor: Math.floor, ceil: Math.ceil, fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign,
   asin: Math.asin, acos: Math.acos, log: Math.log, exp: Math.exp, exp2: (x) => 2 ** x, pow: Math.pow, log2: Math.log2, atan2: Math.atan2, round: Math.round, min: Math.min, max: Math.max,
   clamp: (x, a, b) => Math.min(Math.max(x, a), b), mix: (a, b, t) => a + (b - a) * t, step: (e, x) => x >= e ? 1 : 0, smoothstep
 };

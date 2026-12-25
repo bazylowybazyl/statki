@@ -6,6 +6,7 @@ import { Discard, Fn, If, abs, atan, attribute, clamp, cos, cross, dot, float, f
 import { OSOB, PAS_LUDZI, POLE_X, SCHODY, TLUM, osoby21 } from '../../game/dworzec21/tlum21.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { JAZDA } from '../../game/dworzec21/jazda21.js';
 import { LUNA, slonceZMapy, smoothstep, wspolny } from './material.js';
@@ -44,7 +45,7 @@ function osobaTSL({ u, v, a, b, nr, l1, l2, drogi }) {
 }
 
 const ubranie = (los) => { const t = BARWY.map((c) => vec3(...c)), k = floor(los.mul(BARWY.length * .9999)); let w = t[0]; for (let i = 1; i < t.length; i++) w = select(k.greaterThan(i - .5), t[i], w); return w; };
-const oswietl = (N, L, slon, lampa) => vec3(swiatloPortu(N, L, slon.mul(.9), N.z.mul(.3).add(.5), true)).add(vec3(...LUNA).mul(lampa)).add(.02);
+const oswietl = (N, L, slon, lampa) => vec3(swiatloPortu(N, L, .9, N.z.mul(.3).add(.5), true, { wlasny: slon })).add(vec3(...LUNA).mul(lampa)).add(zeZrodel(.02, 0));
 
 export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
   const osoby = osoby21(), bO = storage(new THREE.StorageBufferAttribute(osoby, 4), 'vec4', OSOB).toReadOnly().setName('dwOsoby'), drogi = wspolny(new THREE.Vector4(), 'dwDrogi'), oko = wspolny(new THREE.Vector3(), 'dwOkoLudzi'), wiersz = wspolny(.0009, 'dwPikselLudzi'), promien = wspolny(BLISKO, 'dwPromienLudzi');

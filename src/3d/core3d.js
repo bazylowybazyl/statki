@@ -2344,6 +2344,16 @@ export const Core3D = {
     if (!(shadow.shadowNode instanceof PassShadowNode)) shadow.shadowNode = new PassShadowNode(this._sunShadowLight, { precyzyjny: this.jedenSwiat === true });
   },
 
+  // Sam odczyt mapy cienia Słońca gry dla materiałów spoza świateł sceny (ring: cień okrętów na posadzkach). Treść odświeża się przed
+  // passem gry, więc rysunki tego passa widzą bieżącą klatkę. null, dopóki mapy nie ma.
+  cienSlonca() {
+    const light = this._sunShadowLight, tekstura = light?.castShadow ? light.shadow?.shadowNode?.shadowMap?.depthTexture : null;
+    if (!tekstura || this.perfToggles?.threeShadows === false) return null;
+    const C = this._cienSlonca ??= { tekstura: null, swiatlo: null };
+    C.tekstura = tekstura; C.swiatlo = light;
+    return C;
+  },
+
   // Mapa cienia przed passem sceny: rzucający z warstw `layersMask` (kamera passa), odbiorcy tego passa
   // czytają świeżą mapę; passy bez żądania — ostatnią (planety, ring-planety — jak na WebGL).
   _requestSunShadowUpdate(toggles, layersMask) {
@@ -2664,6 +2674,7 @@ export const Core3D = {
       } else if (pass === this.renderPassOrtho) this._passSunShadow(t, 1 << pass.layer, this.shadowCatcher, false);
       else if (pass === this.renderPassFg) this._passSunShadow(t, (1 << pass.layer) | (1 << SHADOW_WARM_LAYER), this.shadowCatcherFg, true);
       this._resolveSkipTarget = resolvePass !== null && pass !== resolvePass ? this.composerTarget : null;
+      if (pass === this.renderPassFg) this._runPoSwiecie();
       if (pass === this.renderPassKilwater) this._runKilwaterPass(pass);
       else if (smugaRuchu && (pass === this.renderPassOrtho || pass === this.renderPassFg)) {
         if (pass === this.renderPassOrtho) this._runSwiatZRozmyciem(pass);
@@ -3803,6 +3814,36 @@ export const Core3D = {
       /** Oddaje pamięć karty. Następne `rysuj` przywraca rozmiar. */
       zwolnij: () => resizeRenderTarget(cel, 1, 1, renderer)
     };
+  },
+
+  // KROKI PO ŚWIECIE (światła okrętów, src/3d/swiatlaOkretow/): fn(kamera) po świecie i tarczach, przed FG — rysuje do własnych
+  // celów i dokłada do celu sceny (alfa bez zmian: niesie znaczniki Słońca). Głębia świata jest wtedy gotowa także przy rozmyciu
+  // ruchu; haki passa FG idą tam PRZED światem. Krok sam oddaje cel, kolor czyszczenia i warstwy kamery albo zostawia je tej pętli.
+  // Bez zgłoszeń nic się nie dzieje; przy wyłączonym passie FG kroki nie idą.
+  _poSwiecie: null,
+  addPoSwiecie(fn) {
+    if (typeof fn !== 'function') return fn;
+    const list = this._poSwiecie || (this._poSwiecie = []);
+    if (!list.includes(fn)) list.push(fn);
+    return fn;
+  },
+  removePoSwiecie(fn) {
+    const i = this._poSwiecie ? this._poSwiecie.indexOf(fn) : -1;
+    if (i >= 0) this._poSwiecie.splice(i, 1);
+  },
+  _runPoSwiecie() {
+    const list = this._poSwiecie;
+    if (!list || !list.length) return;
+    const renderer = this.renderer, before = this._renderInfoBefore, kamera = this.getPassCamera(this.renderPassFg.ortho);
+    this._readRenderInfoInto(before);
+    const t0 = performance.now(), maska = kamera.layers.mask, cel = renderer.getRenderTarget(), skip = this._resolveSkipTarget;
+    this._resolveSkipTarget = this.composerTarget;   // MSAA rozwiązuje dopiero ostatni pass sceny
+    try { for (let i = 0; i < list.length; i++) list[i](kamera); } finally {
+      renderer.setRenderTarget(cel);
+      kamera.layers.mask = maska;
+      this._resolveSkipTarget = skip;
+    }
+    this._addRenderInfoDelta('post', performance.now() - t0, before);
   },
 
   // Haki przed passem sceny (zadanie 23): fn(camera, pass) tuż przed renderer.render passa o tej nazwie

@@ -34,6 +34,7 @@ paths:
   - "scripts/ring21-*.mjs"
   - "scripts/webgpu/ring21-profil.mjs"
   - "scripts/webgpu/ring21-lod.mjs"
+  - "scripts/webgpu/swiatlo-zasada*"
 ---
 
 # Ring Terra Novy nad Planetą 21
@@ -115,6 +116,7 @@ Uwaga użytkownika 2026-12-23: „nie podoba mi sie ze budowle "pomocnicze" na r
 
 Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etapy 1 i 2 są w grze pod F2 → „Światło ringu” (lampy i walka) i „Światło odbite ringu” (nowe / dawne). Oba przełączniki czekają na ocenę użytkownika, potem wpisy i bramki znikają.
 
+- ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, domyślnie nowe). Cień Słońca z brył portu, bram, przęseł i doków, stałe jasności bez źródła, lampy ringu na okrętach i nocne szkło wież opisuje reguła `swiatlo-zrodel`. Nowy materiał ringu bierze Słońce z `sloncePunktu` / `swiatloPortu`, nowa nieruchoma bryła dopisuje się do `rzucajacyPortu`.
 - WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel, miejsce)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Sam wzór światła walki i jego strojenie leżą w `src/3d/swiatloWalki.js`, wspólnym z powierzchnią planet (reguła `planeta-seamless`): zmiana liczby zmienia oba miejsca. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. Powierzchnia jaśniejsza niż ok. .35 (farba, lakier) bierze ją przez `walkaNa`. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
 - LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i wąskie jezdnie mają plamy latarni wypieczone i listy nie czytają. Czytają ją arterie od 42 m szerokości, auta, piesi i rabaty.
 - RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy. Reflektor liczy się w niej jako stożek, nie jako kula.
@@ -131,6 +133,7 @@ Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, 
 - CIEŃ STYKU (`cienStyku21.js`, partia „Styk”). Jeden rysunek dla aut, pieszych, latarni i sygnalizatorów. Rekord to rama pojazdu z ruchu, przepisana w `rozdzielAuta`. Nowy rodzaj rzeczy na ulicy to numer w `STYK_21`, wiersz w tabelach brył i zapis rekordu, a po zmianie modelu w `r01-auta.py` albo `oprawy21.js` trzeba poprawić te tabele. Alfa mnoży jezdnię, `renderOrder` −1,5 (między cieniami koron a plamami reflektorów). Przyciemnienie styku działa zawsze, rzut tylko w Słońcu, całość tylko przy nowym świetle. Test `tests/ring21Styk.test.mjs`, porównanie na tej samej klatce: uniform `STYK.moc`.
 - RZECZ NA ULICY stoi na jezdni, nie na gruncie: jezdnia między końcami odcinka jest prosta. Na pochyłości woła `pochyl(q, spad)`, na łuku tarasu dodaje `podniesienie(…)` (`transport21.js`), inaczej koła i cień wchodzą w asfalt.
 - Sprawdzenie: `node scripts/webgpu/ring21-swiatlo.mjs [--podejscia CENTRUM,ALEJA]` (zrzuty z salwą, Gungnirem i bombą, czas karty członów na zmianę, wykrywanie bieli) i `tests/ring21Swiatlo.test.mjs`.
+- OKRĘT, RING I BITWA W JEDNYM PRZEBIEGU: `node scripts/webgpu/swiatlo-zasada.mjs [--sceny START,BRAMA,…] [--stany dawne,nowe]` — brama, dok, kanał, miasto w dzień i w nocy, bitwa w Słońcu, w cieniu Ziemi i nad miastem. Jasność i udział czerni osobno dla kadłuba i ringu, czas karty stanów na zmianę. W bitwie para `kadlub-bez` / `kadlub` pokazuje samo światło wybuchu na ciemnej burcie. Zegar efektów zatrzymuje `Core3D.fxNowMs`.
 - BRAKI: reflektory i lampy okrętów nie rzucają cienia pojedynczych domów, okręty nie rzucają cienia na miasto, a wnęki i okapy nie ciemnieją osobno, bo plan ich nie zna (etap 3). Cień Słońca na gruncie zawiniętego tarasu ma z bliska ziarno.
 
 ### Światło odbite i zasłonięcie nieba (GI)

@@ -12,6 +12,8 @@
 // kończy smugę w swoim ostatnim miejscu — smuga zostaje w świecie i gaśnie po `dym.zycie`. Czas efektów = czas obrazu
 // (pauza — stoi; ten sam zegar co pozycje rakiet). Początek klatki przy celu kamery (grupa w grupie okrętów — początek
 // fizyki; bufory względem początku — małe liczby). Losowość z ziarna (mulberry32), nie `Math.random`.
+// ŚWIATŁO (2026-12-25, F2 „Światło tylko ze źródeł: nowe”): płomień każdej z pierwszych `swiatlo.najwiecej` rakiet i każdy wybuch
+// dokładają światło do siatki gry (`Core3D.fx.lights`), na prawdziwej wysokości, więc salwa rozświetla pokład przy starcie i burtę celu.
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
@@ -20,7 +22,8 @@ import { utworzEfektyBomb } from '../../3d/bomby/efektyBomb3D.js';
 import { parametryRakiety } from '../../okrety-szkielet/walka/rakietyLot.js';
 import { ID_BRONI, BRON_MASZYN } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
-import { scenaNaFizyke } from '../uklad.js';
+import { ZRODLA } from '../../3d/swiatloZrodel.js';
+import { fizykaNaGre, scenaNaFizyke } from '../uklad.js';
 import { TrafieniaRakiet } from './trafieniaRakiet.js';
 // rakiety i torpedy MASZYN (`BRON_MASZYN` rdzenia) rysuje obraz myśliwców (korpus w partii rakiet) i płomień receptury `WeaponFx`
 
@@ -35,7 +38,10 @@ export const OBRAZ_RAKIET = Object.freeze({
   /** Grot plazmy z bliska (do pierwszej liczby [j.] od oka) jest cieńszy i bardziej niebieski, z daleka (od drugiej) grubszy i jaśniejszy. */
   grotBlisko: 500, grotDaleko: 2600,
   /** Ślad grotu zaczyna się tyle [s] po zapłonie: w pierwszym skręcie (65° na 50 j.) wstęga zaginała się w ostre V. */
-  sladGrotuPo: 0.14
+  sladGrotuPo: 0.14,
+  // światło płomienia: barwa, moc i zasięg [j.] przy grubości ×1; najwyżej tyle rakiet świeci naraz (salwa Atlasa ma 57)
+  swiatlo: Object.freeze({ barwa: Object.freeze([1, 0.42, 0.13]), moc: 2.4, zasieg: 95, najwiecej: 64,
+    grot: Object.freeze([0.22, 0.52, 1]) })
 });
 
 /**
@@ -72,11 +78,18 @@ export class ObrazRakiet {
       r.slad = -1;
       this.rak.delete(s); this.wolne.push(r);
     };
-    this.stat = { wLocie: 0, slady: 0, poswiaty: 0, kadlubki: 0 };
+    this.stat = { wLocie: 0, slady: 0, poswiaty: 0, kadlubki: 0, swiatla: 0 };
     // parametry obrazu na broń (indeks karty → `parametryRakiety`: wymiary, płomień, dym z tabeli `RAKIETY` + zapłon z karty;
     // sama tabela nie ma `zaplon` — narastanie płomienia wychodziło NaN, a NaN w buforze połówkowym rysuje się na czarno)
     this._par = new Map();
     this.skala = PRZELACZNIK_SMUG_RAKIET.domyslna;   // grubość względem dema (przełącznik „Smugi rakiet”)
+    this._g = [0, 0];
+    this._swiatlo = (x, y, z, r, g, b, moc, zasieg) => {
+      const p = fizykaNaGre(this.ctx.u, x, y, this._g);
+      const jest = !!Core3D.fx?.lights?.point(p[0], p[1], r, g, b, moc, zasieg, z);
+      if (jest) this.stat.swiatla++;
+      return jest;
+    };
   }
 
   start() {
@@ -183,8 +196,9 @@ export class ObrazRakiet {
     if (dysze?.nDym > 0 && dt > 0) dysze.emitujDym(e, dt);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
-    const s = this.skala, B = OBRAZ_RAKIET.barwaDymu;
-    let wLocie = 0;
+    const s = this.skala, B = OBRAZ_RAKIET.barwaDymu, S = OBRAZ_RAKIET.swiatlo, swieca = ZRODLA.nowe.value > 0.5;
+    let wLocie = 0, swiatel = 0;
+    this.stat.swiatla = 0;
     for (let i = 0; i < W.n; i++) {
       if (W.rodzaj[i] !== RODZAJ.RAKIETA || BRON_MASZYN[W.bron[i]]) continue;
       let P = this._par.get(W.bron[i]);
@@ -202,6 +216,7 @@ export class ObrazRakiet {
       if (P.rodzaj === 'plazma') {
         wLocie++;
         this._grot(r, P, x, y, z, ex, ey, ez, v, t, narast, mig, faza, s);
+        if (swieca && narast > 0 && swiatel < S.najwiecej && this._swiatlo(x, y, z, S.grot[0], S.grot[1], S.grot[2], S.moc * narast * mig, S.zasieg * s)) swiatel++;
         continue;
       }
       if (nowe) e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 3, narast, 1.3 * mig);
@@ -217,6 +232,11 @@ export class ObrazRakiet {
       e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
       e.glowaSladu(r.slad, nx, ny, nz);
       const L = P.plomien.dl * s * narast * mig;
+      // światło w środku płomienia: im większy płomień rakiety, tym dalej sięga
+      if (swieca && narast > 0 && swiatel < S.najwiecej) {
+        const k = Math.sqrt(Math.max(0.25, P.plomien.szer / 4)) * s;
+        if (this._swiatlo(nx - ex * L * 0.4, ny - ey * L * 0.4, nz - ez * L * 0.4, S.barwa[0], S.barwa[1], S.barwa[2], S.moc * narast * mig, S.zasieg * k)) swiatel++;
+      }
       if (P.rodzaj === 'hydra' || P.rodzaj === 'micro') {
         const szer = P.plomien.szer * s, mikro = P.rodzaj === 'micro';
         e.swiatlo(nx, ny, nz, nx-ex*L, ny-ey*L, nz-ez*L, szer*0.56, 1, mikro ? 0.1 : 0.39, 0.04, P.plomien.jasn*narast, nowe ? 4 : 0);
@@ -233,7 +253,7 @@ export class ObrazRakiet {
       e.swiatlo(nx, ny, nz, nx, ny, nz, P.plomien.szer * s * 1.4, 1.0, 0.55, 0.2, 2.2 * narast, 2);
     }
     this.rak.forEach(this._koniec);
-    this.trafienia.rysuj(e, czasObrazu);
+    this.trafienia.rysuj(e, czasObrazu, swieca ? this._swiatlo : null);
     const ks = ctx.okr3d?.kierunekSlonca, SL = this._slonce;
     if (ks) { SL[0] = ks.x; SL[1] = ks.y; SL[2] = ks.z; }
     e.klatka(dt, K, ks ? SL : null);

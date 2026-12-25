@@ -8,7 +8,9 @@ import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } f
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { pasekTN, wysokoscDachu } from './cienDzielnicy.js';
 import { cienSlonca } from './cienSlonca21.js';
-import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { zmienna } from './materialMetropolii.js';
 import { wzgledemOka, zgieciePrzyOku } from './miejscePlanu.js';
@@ -17,6 +19,7 @@ import { brzegDachu, natezenieUlicy } from './swiatloUlicy.js';
 
 const KONTAKT=.6;   // o tyle ciemnieje grunt przy samej ścianie domu
 const KONTAKT_W_SWIETLE=.35*KONTAKT;   // w Słońcu i w błysku: styk zabiera światło odbite, nie bezpośrednie. Nocą połowa, bo pod ścianą świecą okna
+const GZYMSY=.3;   // tyle dawnego „światła w cieniu” zostaje gzymsom, stropom i dachowi tarasu przy świetle tylko ze źródeł (planeta, miasto pod nimi)
 const NIEBO_ODBITE=.47*.105;   // stała część `E`: odbicie nieba, gaśnie razem ze Słońcem
 // Natężenie na gruncie, wspólne dla bliskiej nawierzchni i dalekiej panoramy (inaczej spotykałyby się skokiem). `o` — odczyt
 // `posrednieGruntu`.
@@ -65,13 +68,13 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,swiatlo,kolor) {
       okna.assign(mix(okna,m,fasada));
       swieci.assign(max(swieci,t.b.mul(widac).mul(.81)));
     }
-    const brzeg=sciana.mul(smoothstep(.03,.61,rzut)).toVar();
+    const brzeg=sciana.mul(smoothstep(.03,.61,rzut)).toVar(), z=zostawZrodla(GZYMSY).toVar();
     const luna=o.odbite.mul(gi);
-    const ulica=vec3(.104,.129,.15).mul(E.mul(.27).add(.11).mul(niebo).add(luna));
-    const dach=vec3(.214,.245,.27).mul(E.mul(.42).add(.16).mul(niebo).add(luna));
+    const ulica=vec3(.104,.129,.15).mul(E.mul(.27).add(z.mul(.11)).mul(niebo).add(luna));
+    const dach=vec3(.214,.245,.27).mul(E.mul(.42).add(z.mul(.16)).mul(niebo).add(luna));
     const grunt=mix(ulica,dach,smoothstep(7,67,budynek)).mul(tex.r.mul(2.03).add(.47));
-    const drzewo=vec3(.026,.073,.035).mul(E.add(.18).mul(niebo).add(luna));
-    const szyby=vec3(.013,.026,.043).mul(E.mul(.24).add(.29));
+    const drzewo=vec3(.026,.073,.035).mul(E.add(z.mul(.18)).mul(niebo).add(luna));
+    const szyby=vec3(.013,.026,.043).mul(E.mul(.24).add(z.mul(.29)));
     const cieple=vec3(1,.486,.193);
     // Na ukośnym stoku jasne piętra tworzą ciągi wzdłuż zabudowy.
     // Wysokość zgrupowanych dachów odróżnia osiedla od parków i placów.
@@ -95,7 +98,7 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,swiatlo,kolor) {
     const pierzeje=mix(vec3(.15,.13,.11),vec3(.18,.156,.132),gi).mul(okna.mul(.5).add(.75));
     const zaDnia=mix(teren,pierzeje,brzeg).mul(sw);
     const obraz=mix(miasto,zaDnia,dzien);
-    const mgla=smoothstep(16000,125000,odl).mul(mix(float(.36),.2,dzien));
+    const mgla=smoothstep(16000,125000,odl).mul(mix(z.mul(.36),.2,dzien));
     const horyzont=mix(obraz.add(cieple.mul(lampy)),vec3(.026,.041,.067),mgla);
     kolor.assign(mix(kolor,horyzont,dal));
   });
@@ -119,7 +122,7 @@ function materialDzielnicy(slonce,mapa) {
     N.mulAssign(mix(float(-1),1,step(0,dot(N,V))));
     // Ten sam rachunek co `swiatloPortu(N, slonce, .72, .47, false)`, z widocznością Słońca pod ręką:
     // daleka panorama przechodzi po niej między obrazem dnia i nocy.
-    const widocznosc=vec3(widocznoscSlonca3D(wzglOka)).toVar();
+    const widocznosc=zmienna(widocznoscMiasta(wzglOka));
     const E=widocznosc.mul(max(0,dot(N,slonce)).mul(.72).add(.47*.105)).toVar();
     const dzien=luminancjaWidocznosci(widocznosc).toVar();
     // Wysoka półka ma przesunięty plan. Ten sam wybór XY obowiązuje
@@ -195,8 +198,9 @@ function materialDzielnicy(slonce,mapa) {
     const spoina=clamp(float(3.2).sub(d).div(px).add(.5),0,min(1,float(6).div(px)));
     const szyba=smoothstep(.04,.19,a.w).mul(float(1).sub(smoothstep(.76,.94,a.w)));
     const okna=szyba.mul(smoothstep(.67,2.7,x)).mul(float(1).sub(spoina));
-    const pas=vec3(.15,.128,.10).mul(E.add(.095));
-    const panel=vec3(.49,.456,.366).mul(E.add(.056)).mul(spoina.mul(-.61).add(.93));
+    const zk=zmienna(zostawZrodla(GZYMSY),float(0));
+    const pas=vec3(.15,.128,.10).mul(E.add(zk.mul(.095)));
+    const panel=vec3(.49,.456,.366).mul(E.add(zk.mul(.056))).mul(spoina.mul(-.61).add(.93));
     const pasy=pasekTN(a.w,1/6,.021);
     // W pobliżu attyki zostaje plac wejściowy Korony. Pokrycie
     // dolnych pięter nie może przyciemniać otwartych promenad na dachu.
@@ -204,13 +208,13 @@ function materialDzielnicy(slonce,mapa) {
     const ogrod=mix(vec3(.142,.144,.139),vec3(.043,.106,.056),smoothstep(.19,.89,rzut.g));
     const faktura=ogrod.mul(float(1).sub(fuga).add(rozeta));
     // Plac i promenada nie biorą światła odbitego: plan ma tu domy, których na dachu nie ma, i rzucałyby widmowe cienie.
-    const plac=faktura.mul(E.mul(cien.mul(-.29).add(1)).add(.18)).add(cieply.mul(rzut.b).mul(.28));
+    const plac=faktura.mul(E.mul(cien.mul(-.29).add(1)).add(zk.mul(.18))).add(cieply.mul(rzut.b).mul(.28));
     const gornyTaras=mix(kolor,plac,plaza.mul(.997)).toVar();
     If(a.z.greaterThan(.5),()=>{
       // 1 gzyms, 2 szkło, 3 mosiądz, 4 światło, 5 linia turkusowa.
       kolor.assign(panel);
       If(a.z.greaterThan(1.5),()=>{
-        kolor.assign(vec3(.018,.035,.041).mul(E.add(.15)).add(cieply.mul(okna.mul(.36))));
+        kolor.assign(vec3(.018,.035,.041).mul(E.add(zk.mul(.15))).add(cieply.mul(okna.mul(.36))));
       });
       If(a.z.greaterThan(2.5),()=>{ kolor.assign(pas); });
       If(a.z.greaterThan(3.5),()=>{ kolor.assign(cieply.mul(spoina.mul(-.79).add(1.24))); });
@@ -221,7 +225,7 @@ function materialDzielnicy(slonce,mapa) {
         const oprawa=smoothstep(48,55,d).mul(float(1).sub(smoothstep(108,118,d)))
           .mul(float(1).sub(smoothstep(.054,.115,b)));
         const ruszt=step(.93,podzial).mul(.17).add(spoina.mul(.29));
-        kolor.assign(vec3(.056,.068,.093).mul(E.add(.25)).add(panel.mul(ruszt))
+        kolor.assign(vec3(.056,.068,.093).mul(E.add(zk.mul(.25))).add(panel.mul(ruszt))
           .add(cieply.mul(oprawa.mul(1.75).add(max(0,float(.84).sub(a.w)).mul(.056)))));
       });
       If(a.z.greaterThan(6.5),()=>{
@@ -230,7 +234,7 @@ function materialDzielnicy(slonce,mapa) {
         // Aleja po obu stronach szczytu i miękkie światło na krawędziach.
         const brzeg=abs(a.w.sub(.5));
         const spacer=smoothstep(.441,.462,brzeg);
-        const promenada=vec3(.27,.247,.213).mul(E.add(.164));
+        const promenada=vec3(.27,.247,.213).mul(E.add(zk.mul(.164)));
         const tor=abs(brzeg.sub(.461));
         const mosiadz=smoothstep(.001,.0027,tor).oneMinus();
         const swiatla=smoothstep(.004,.006,tor).oneMinus().mul(step(d,23));
@@ -240,12 +244,12 @@ function materialDzielnicy(slonce,mapa) {
         // 8 zewnętrzna wręga od strony planety.
         const rytm=abs(fract(a.w.mul(13)).sub(.5));
         const rura=step(.39,rytm);
-        kolor.assign(vec3(.065,.083,.115).mul(E.add(.075)).add(panel.mul(rura.mul(.31)))
+        kolor.assign(vec3(.065,.083,.115).mul(E.add(zk.mul(.075))).add(panel.mul(rura.mul(.31)))
           .add(pas.mul(spoina)).add(cieply.mul(okna.mul(step(rytm,.135)).mul(.19))));
       });
     });
     If(a.z.greaterThan(8.5),()=>{
-      const ciag=vec3(.027,.047,.061).mul(E.add(.28));
+      const ciag=vec3(.027,.047,.061).mul(E.add(zk.mul(.28)));
       kolor.assign(ciag.add(pasy.mul(vec3(.64,.381,.128))).add(cieply.mul(spoina.mul(.49))));
     });
     // Zewnętrzny okap za balustradą. W przekroju pełnym stanowi
@@ -258,7 +262,7 @@ function materialDzielnicy(slonce,mapa) {
     If(a.z.greaterThan(9.5),()=>{
       const koryto=smoothstep(.22,.25,nawis).oneMinus();
       const laczenia=max(lacznik,fugaStropu).mul(.74);
-      const szklo=vec3(.019,.063,.078).mul(E.add(.55)).add(vec3(.092,.165,.178)
+      const szklo=vec3(.019,.063,.078).mul(E.add(zk.mul(.55))).add(vec3(.092,.165,.178).mul(mix(zk,1,dzien))
         .mul(float(1).sub(clamp(dot(normalize(V),N),0,1))));
       const poszycie=mix(panel.mul(.694),szklo,koryto).mul(laczenia.oneMinus());
       const lokator=cieply.mul(obwod.mul(oprawa.mul(1.17).add(.27)));

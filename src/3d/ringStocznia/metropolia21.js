@@ -908,7 +908,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     // Licznik zatwierdzony, nie `p.n`: w trakcie przebudowy w porcjach `p.n` siatek stałych dopiero rośnie.
     for (const p of partie) p.mesh.visible=wZasiegu && p.mesh.geometry.instanceCount>0;
   }
-  return {siatki,stan,pozycja,zabudowa:{ domy:d, montaz, tn2 },restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod,odbicia,
+  return {siatki,stan,pozycja,zabudowa:{ domy:d, montaz, tn2, mapa:dane.mapa },restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod,odbicia,
     // szyby oranżerii: siatki i oba materiały (przełącznik F2 „Szkło oranżerii” — `src/gra/szklo/modul.js`)
     szklo:{ siatki:tafle.map(p=>p.mesh), materialy:szkla }};
 }

@@ -257,7 +257,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   Rzecz o rytmie 1892 m jadąca z prawdziwą prędkością przy 60 kl./s stałaby albo się cofała.
 - STROBOSKOP: przy 90 km/s i 60 kl./s klatka to 0,79 przęsła. `migawkaToru` wydłuża wtedy migawkę rozmycia do całego przęsła i rytm znika w
   ciągłej smudze (przy 144–240 kl./s najwyżej × 1,35). Działa także z wyłączonym efektem pędu, a przy wyłączonym rozmyciu w F2 — nie.
-- ŚWIATŁA: kadłub czyta siatkę świateł gry tylko w cieniu planety, więc w pędzie klej podnosi `SWIATLO_KADLUBA.swiatlaOd / swiatlaProg` ponad
+- ŚWIATŁA: przy dawnym świetle (F2 „Światło tylko ze źródeł”) kadłub czyta siatkę świateł gry tylko w cieniu planety, więc w pędzie klej podnosi `SWIATLO_KADLUBA.swiatlaOd / swiatlaProg` ponad
   pełne Słońce i oddaje je po przejeździe. Te same światła widzą platforma, szyny i mijane konstrukcje (`walka`).
 - Grupa `PedToru` stoi w scenie obok `RingStocznia`, nie w niej: przezroczyste rzeczy ringu smuży post. W tunelu jej nie ma.
 

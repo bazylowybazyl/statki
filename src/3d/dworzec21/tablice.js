@@ -9,6 +9,7 @@ import { JAZDA, celKursu, fazaToru, godzina21, odjazdy21, wskazowki21 } from '..
 import { createCanvas2D } from '../canvas2d.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { LUNA, smoothstep, ustawEgzemplarz } from './material.js';
 
 /** Plansza [px]: szerokość, wysokość; pasek ekranu gzymsu; pasek toru i liczba kolumn. */
@@ -102,7 +103,7 @@ export function materialZegarow({ U, slonce, katy }) {
     const ro = length(p).toVar(), fi = atan(p.x, p.y).toVar(), wPasie = (a, b) => smoothstep(float(a).sub(px), float(a).add(px), ro).mul(smoothstep(float(b).add(px), float(b).sub(px), ro)), bok = (n) => abs(fract(fi.mul(n / 6.2831853).add(.5)).sub(.5)).mul(6.2831853 / n).mul(ro);
     const kw = step(bok(4), .12), gr = mix(float(.026), .040, kw), godziny = max(smoothstep(gr.add(px.mul(.6)), gr.sub(px.mul(.6)), bok(12)).mul(wPasie(mix(float(.76), .68, kw), .93)), smoothstep(px.mul(.6).add(.008), float(.008).sub(px.mul(.6)), bok(60)).mul(wPasie(.88, .93)).mul(smoothstep(.02, .006, px))).toVar();
     const ciemne = max(max(max(reka(katy.x, .52, .078, .14), reka(katy.y, .80, .052, .16)), smoothstep(px.add(.095), float(.095).sub(px), length(p))), godziny).toVar(), sek = max(reka(katy.z, .86, .011, .22), smoothstep(px.add(.036), float(.036).sub(px), length(p))).toVar(), a = max(ciemne, sek).toVar();
-    Discard(a.lessThan(.06)); const N = normalize(vN), E = vec3(swiatloPortu(N, vec3(slonce), float(.8), float(.5), true)).add(vec3(...LUNA).mul(.35)).add(.02);
+    Discard(a.lessThan(.06)); const N = normalize(vN), E = vec3(swiatloPortu(N, vec3(slonce), float(.8), float(.5), true)).add(vec3(...LUNA).mul(.35)).add(zeZrodel(.02, 0));
     return vec4(mix(vec3(.010, .016, .036), vec3(.55, .055, .02), sek.div(max(a, .01)).mul(step(ciemne, .999))).mul(E), a);
   })();
   return mat;
