@@ -2,29 +2,13 @@
 // i `earth_lot.bin` oraz z tabel położeń (`przemysl.js`).
 import * as TSL from 'three/tsl';
 import { FloatType, HalfFloatType } from 'three/webgpu';
-import { DataUtils } from 'three/src/extras/DataUtils.js';
 import { daneRegul, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
 import { SIATKA_SPLYWU } from '../planetaReguly/formy.js';
-import { KTO, LINIE, OBIEKTY, polaPrzemyslu } from './przemysl.js';
-import { poleProwincji, regulyZiemi } from './regulyZiemi.js';
-import { cechyZiemi, warstwyZiemi } from '../../game/planeta21/ziemiaDane.js';
-import { rozpakujRzezbe } from '../../game/planeta21/rzezbaPomiaru.js';
-import { rzezbaKarty } from '../../../dema/planeta-seamless/daneKarty.js';
+import { KTO, LINIE, OBIEKTY } from './przemysl.js';
+import { daneZiemi } from './daneZiemi.js';
+import { regulyZiemi } from './regulyZiemi.js';
 
 const { texture, float, floor, int, ivec2, textureLoad } = TSL, R = 6371000, KATALOG = 'assets/planety/solar/earth/';
-
-async function rozpakuj(plik) {
-  const p = await fetch(KATALOG + plik);
-  if (!p.ok) throw new Error(`Dane Ziemi ${plik} · ${p.status}`);
-  return new Response(p.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-
-/** Osobne płaszczyzny bajtów → RGBA. */
-function zPlaszczyzn(b, ile) {
-  const n = b.length / ile, w = new Uint8Array(4 * n);
-  for (let k = 0; k < ile; k++) for (let i = 0, j = k; i < n; i++, j += 4) w[j] = b[k * n + i];
-  return w;
-}
 
 export function zestawZiemi() {
   const dane = daneRegul(R), cechy = polePlanety('Ziemia — cechy gruntu', 2048, 1024), prowincje = polePlanety('Ziemia — prowincje', 512, 256);
@@ -41,12 +25,20 @@ export function zestawZiemi() {
   const { grunt, noc } = regulyZiemi(TSL, dane);
   let wczytane = null;
   return { dane, grunt, noc, tekstury: dane.tekstury,
-    /** Pliki → karta, raz na stronę. */
-    wczytaj: () => wczytane ??= Promise.all([rozpakuj('earth_rzezba.bin'), rozpakuj('earth_lot.bin'), rozpakuj('earth_splyw.bin')]).then(([a, b, c]) => {
-      const wloz = (t, d) => { t.image.data = d; t.needsUpdate = true; };
-      dane.wczytaj(rzezbaKarty(rozpakujRzezbe(a).rzezba));
-      wloz(cechy, cechyZiemi(warstwyZiemi(b)).dane); wloz(prowincje, poleProwincji().dane); wloz(splyw, zPlaszczyzn(new Uint8Array(c), 3));
-      const p = polaPrzemyslu(); wloz(linie, Uint16Array.from(p.linie, DataUtils.toHalfFloat)); wloz(kto, p.kto); wloz(obiekty, p.obiekty);
+    /** Liczby → karta, raz na stronę. Rozpakowanie i tabele liczy worker, bo na wątku strony to ponad sekunda. */
+    wczytaj: () => wczytane ??= policz(new URL(KATALOG, document.baseURI).href).then(d => {
+      dane.wczytaj(d.rzezba);
+      for (const [t, tablica] of [[cechy, d.cechy], [prowincje, d.prowincje], [splyw, d.splyw], [linie, d.linie], [kto, d.kto], [obiekty, d.obiekty]]) { t.image.data = tablica; t.needsUpdate = true; }
       return dane.tekstury;
     }) };
+}
+
+/** Worker, a gdy nie wstanie, ten sam rachunek tutaj. */
+function policz(adres) {
+  return new Promise((ok, zle) => {
+    const w = new Worker(new URL('./daneZiemi.worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }) => { w.terminate(); data.d ? ok(data.d) : zle(new Error(data.blad)); };
+    w.onerror = e => { w.terminate(); console.warn('Dane Ziemi: worker nie wstał, liczy strona.', e.message); daneZiemi(adres).then(ok, zle); };
+    w.postMessage({ adres });
+  });
 }
