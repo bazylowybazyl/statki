@@ -127,7 +127,7 @@ paths:
 - ZŁOTO I MIEDŹ mają w grze własne farby (`FARBY_GRY` w `eksport_gry.py`, te same w `wiezeTN.js`): metaliczność 0,92 z renderów dawała
   w czarnym kosmosie ciemny brąz. Samą barwę zmienia się bez liczenia szkieletu: `eksport_gry.py farby lod gra` (pół minuty).
 - Świecące farby okrętu mają kanał zasilania w `kanalSwiatla` (`src/3d/okretySzkielet/zasilanie.js`): `TN • zar_j` idzie z ciągiem
-  silników, `TN • okno_c` gaśnie jak okna. Farba bez kanału świeci stale, dopóki okręt ma prąd (tak ma reaktor).
+  silników, `TN • okno_c` gaśnie i w słońcu przygasa jak okna. Farba bez kanału świeci stale, dopóki okręt ma prąd (tak ma reaktor).
 
 ## Sprawdzenie
 

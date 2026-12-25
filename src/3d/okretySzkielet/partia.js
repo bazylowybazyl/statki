@@ -598,9 +598,25 @@ function fazaWWorkerze(z, gotowe) {
  * z emisji, waga = jasność × rozmiar. Raz na model; najwyżej `LAMPY_NA_MODEL` najmocniejszych (w biegu poza z pozy płyty —
  * `swiatlaWlasne.js`). Czyste (bez three) — test.
  */
-export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
+export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', 'TN • okno_c': 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
   'Mars • bialy': 'lampa', 'Mars • swietlowka': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
 export const LAMPY_NA_MODEL = 48;
+/**
+ * Chłodne okna Terra Novy (głównie długie listwy) świecą OBOK lamp okrętu, nie zamiast nich: osobna mała pula na końcu listy, z zapasem
+ * na zerwane płyty. Pierwsze są te o największej świecącej powierzchni, bo rozmiar obiektu myli (dwa okienka na końcach wielkiej płyty).
+ */
+export const CHLODNE_OKNA = 'TN • okno_c', CHLODNE_NA_MODEL = 12;
+/** Powierzchnia trójkątów każdego obiektu partii GLB. */
+function poleObiektow(P) {
+  const I = P.idxP0 || P.idx, p = P.pos, pole = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, o = P.obj[I[t]];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    pole.set(o, (pole.get(o) || 0) + Math.sqrt(x * x + y * y + z * z) / 2);
+  }
+  return pole;
+}
 /**
  * Nazwa świecenia obiektu. Błękit „Mars • lod” to na częściach silnika ramka dyszy (żar), a na reszcie okrętu lampki
  * mostka i burt: `Mars • lampka`. Pozostałe materiały mają tę samą nazwę na każdym obiekcie.
@@ -626,7 +642,7 @@ export function lampyModelu(partie, ukryte = null, nazwy = null, obrys = null) {
     if (!rodzaj) return;
     const gm = P.material, em = gm.emissiveFactor || [0, 0, 0];
     const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
-    const ob = new Map();
+    const ob = new Map(), pola = nazwa === CHLODNE_OKNA ? poleObiektow(P) : null;
     const n = P.pos.length / 3;
     for (let k = 0; k < n; k++) {
       const o = P.obj[k];
@@ -647,17 +663,20 @@ export function lampyModelu(partie, ukryte = null, nazwy = null, obrys = null) {
       const nl = Math.sqrt(a.nn[0] * a.nn[0] + a.nn[1] * a.nn[1] + a.nn[2] * a.nn[2]) || 1;
       const kol = [em[0] * es, em[1] * es, em[2] * es], s = a.s.map((v) => v / a.c);
       let n = a.nn.map((v) => v / nl), jas = Math.max(kol[0], kol[1], kol[2]);
+      const pole = pola ? pola.get(o) || 0 : 0, zewn = obrys && (pola || nazwa.startsWith('Mars •')) ? naZewnatrz(s, obrys) : null;
       // Lampy Marsa to zamknięte kostki, więc suma normalnych nie ma kierunku: świecą na zewnątrz kadłuba. Mają też po kilka
       // lamp na obiekt i dużo czerwonych diod: w budżecie pierwsze są jasne dla oka, a spód (niewidoczny z góry) na końcu.
-      if (obrys && nazwa.startsWith('Mars •')) {
-        n = naZewnatrz(s, obrys);
+      if (zewn) {
+        n = zewn;
         jas = (0.2126 * kol[0] + 0.7152 * kol[1] + 0.0722 * kol[2]) * (n[2] < -0.5 ? 0.25 : 1);
       }
-      out.push({ obj: o, mat: m, rodzaj, nazwa, x: s[0], y: s[1], z: s[2], nx: n[0], ny: n[1], nz: n[2], rozm, kol, waga: jas * Math.max(rozm, 0.5) });
+      // Chłodna listwa świeci z siebie na to, co ma wokół (bywa we wnęce albo w hangarze pod poszyciem): bez odsuwania światła.
+      if (pola) n = [0, 0, 0];
+      out.push({ obj: o, mat: m, rodzaj, nazwa, x: s[0], y: s[1], z: s[2], nx: n[0], ny: n[1], nz: n[2], rozm, kol, waga: jas * (pola ? pole : Math.max(rozm, 0.5)), chlodne: !!pola, pole });
     }
   });
   out.sort((a, b) => b.waga - a.waga);
-  return out.slice(0, LAMPY_NA_MODEL);
+  return [...out.filter((l) => !l.chlodne).slice(0, LAMPY_NA_MODEL), ...out.filter((l) => l.chlodne).slice(0, CHLODNE_NA_MODEL)];
 }
 
 /**

@@ -368,6 +368,9 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   nazwa świecącego materiału → `LAMPY_MATERIALY` (`partia.js`) i `kanalSwiatla`, inaczej okręt jest w cieniu czarny (test
   `lampyOkretow`). MARS: „Mars • lod” na `czesc__silnik` to żar dyszy, gdzie indziej lampka z własnym wpisem PBR (`nazwaSwiecenia`);
   lampy to zamknięte kostki, więc świecą na zewnątrz kadłuba (normalna elipsoidy): najpierw jasne dla oka, spód na końcu.
+  CHŁODNE OKNA (`TN • okno_c`: Aquila, Augusta, jacht) to głównie listwy. Mają osobną pulę (`chlodnychNaOkret` 8 obok 32 lamp, nie
+  wypychają ich): najpierw największa powierzchnia, światło z samej listwy, siła z powierzchni × emisji (najwyżej jak lampa, poniżej
+  `progOkna` wcale).
   Krok `Core3D.fx` dokłada do siatki świateł lampy okrętów w cieniu (lustro CPU < `prog` 0,5; gracz, potem najbliżsi celu
   kamery, `okretow` 8 × `lampNaOkret` 32) z pozą płyty tej klatki; na płycie w locie lub rozbitej gasną. Zasięg 6,5 × rozmiar
   lampy, ≥ 23 j., ≤ 0,08 długości kadłuba, moc 14 × `mocLampy`. Płyty i wieże czytają siatkę przez bramkę `gridLightsGate`

@@ -261,3 +261,35 @@ jaśniejsze niż na kadrze bez wież):
 - Dawny wygląd kadłuba (przełącznik F2) w trzech kadrach: w pracy 0 pikseli różnicy, na wyłączonym 0 świecących. Ciemne są też wieże
   zniszczonego okrętu (0) i oderwane od pracującego: ich obudowy oświetlają lampy kadłuba, akcenty nie świecą.
 - Pipeline'y skompilowane w klatce po całym cyklu na siedmiu okrętach: 0. Klatka 183 wież na procesorze: około 130 µs przed i po.
+
+## Runda 7 (2026-12-25): chłodne okna Terra Novy
+
+### Co było nie tak
+- Niebieskawe okna (`TN • okno_c`: Aquila 231 obiektów, Augusta 641, jacht 19) gasły z zasilaniem, ale w pełnym słońcu świeciły całą mocą,
+  a w cieniu planety nie oświetlały kadłuba. Ciepłe okna obok nich przygasały w słońcu do 40%.
+
+### Naprawa (użytkownik 2026-12-25: „ok poprawiaj”)
+- `TN • okno_c` to okno jak każde inne: ta sama flaga dnia i ten sam kanał zasilania co ciepłe okna.
+- Samo dopisanie nazwy nie dawało światła w cieniu. Na Aquili i Auguście żadne z tych okien nie wchodziło do 32 lamp okrętu, a na jachcie
+  wypychały cztery dotychczasowe. Mają więc osobną pulę: 8 na okręt obok 32 lamp (12 na model, zapas na zerwane płyty).
+- Pierwsza wersja (wybór po rozmiarze obiektu, światło odsunięte na zewnątrz kadłuba, moc jak lampa) była zła: części wybranych okien
+  w ogóle nie widać z góry, a na jachcie listwy z hangaru łodzi oświetlały skrzydło z góry, znikąd. Dwa rzędy okienek na płetwie
+  oświetlały ją całą jak reflektor.
+- Zasada, która została: pierwsze są okna o największej świecącej powierzchni (długie listwy), światło stoi w samej listwie, a jego siła
+  zależy od powierzchni i emisji: min(1, emisja × pole / (2 × (0,25 × zasięg)²)) mocy lampy. Okno poniżej 0,28 (`progOkna`) nie oświetla
+  kadłuba. Listwy Aquili mają pełną moc, Augusty 0,7–0,8, cztery listwy jachtu 0,31–0,51.
+
+### Ile światła trafia w widoczne powierzchnie
+Podgląd na procesorze jak w rundzie 5: średnia luminancja kadłuba i część kadłuba w świetle.
+
+| okręt | przed | po |
+|---|---|---|
+| Aquila | 0,023 / 10,7% | 0,033 / 13,7% |
+| Augusta | 0,040 / 14,5% | 0,047 / 17,5% |
+| jacht | 0,043 / 13,6% | 0,046 / 14,9% |
+
+### Sprawdzone w grze (ta sama zatrzymana klatka, dawny i nowy stan)
+- Słońce: ciemnieje 5,5% pikseli kadru z całą Aquilą, 2,5% z Augustą i 0,1% z jachtem. Żaden nie jaśnieje.
+- Cień: żaden piksel nie ciemnieje, więc dotychczasowe lampy świecą bez zmian. Listy lamp pozostałych okrętów są takie same jak przed zmianą.
+- Klatka GPU z okrętem na cały ekran (1600 × 900, mediana z 24 próbek): Aquila 1,28 → 1,32 ms, Augusta 1,20 → 1,23 ms.
+- Pipeline'y w klatce: 0, błędy: 0, także w domyślnym świecie z graczem na Aquili.
