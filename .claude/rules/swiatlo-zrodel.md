@@ -40,16 +40,20 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   160–250 m niesie barwę i stronę, z której świeci, oraz ile nieba widać. Miasto pod okrętem świeci z planu ulic. Zmiana lamp, ekranów, modeli
   albo układu przęseł = zmiana `emisja` / `lampy*` w narzędziu i nowy wypiek: `node scripts/ring21-pole-swiatla.mjs` (ok. 15 min, bez karty).
   Nową lampę materiału licz tym samym wzorem w `lampy*`, inaczej ściana jest jasna, a okręt obok niej nie.
-  Pole jest stałe: zniszczona lampa ringu dalej świeci na kadłub, a hasło na ekranie nie miga. Zastępcze lampy kanału i doku liczą się
-  tylko przy „dawne” i gdy pliku brak.
+  Pole jest stałe: zniszczona lampa ringu dalej świeci na kadłub, a hasło na ekranie nie miga. Za skrajem siatki w stronę kosmosu ostatni punkt świeci
+  dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła.
+- OPRAWY OBOK OKRĘTU. Pole ma punkt co 160–250 m i wie, ile światła jest dookoła, ale nie zna snopa z lampy tuż przy burcie: pancerz w doku i w kanale
+  wychodził płaski i brunatny. Dlatego para opraw (żebra bramy, krawędzie kanału, reflektory stanowiska w doku: `oswietlWlot`, `oswietlPochylnie`,
+  `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`. Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
+  wzorem z `poleSwiatla21.js` (ten sam na karcie i na procesorze); zwykła suma `c + 2 · m·n` spłaszczała bryłę.
 - CIEŃ I NIEBO. Słońce × cień planet × cień brył ringu (`cienRinguNaOkret`). Dach zabiera tyle odbicia nieba i poświaty planety, ile nieba
   zasłania; cień planety gasi oba (decyzja). Stałego otoczenia sceny nie ma. Lampy okrętu zapalają się też pod dachem bramy (`cienRinguCpu`).
 - ŹRÓDŁA OKRĘTÓW. Silnik MAIN (jedno światło za rufą, moc z ciągu), płomień i wybuch rakiety (`smugiRakiet.js`, `trafieniaRakiet.js`: trafienia
   salwy obok siebie łączą się w jedno, mocniejsze) dokładają się do siatki, więc widzi je kadłub, ring i grunt.
 - MATERIAŁ Z WŁASNYM ŚWIATŁEM (belki, maszyny) bierze wszystko z `swiatloProste(N, grid)`, szyba okrętu z `szkloTSL({ okret })`.
-- SPRAWDZENIE bez karty: `node scripts/okret-podglad-swiatla.mjs okret=atlas sceny=bitwa,cien,brama,kanal,noc,miasto` rysuje prawdziwe płyty prawdziwym WGSL na procesorze
+- SPRAWDZENIE bez karty: `node scripts/okret-podglad-swiatla.mjs okret=atlas sceny=bitwa,cien,brama,kanal,noc,miasto` rysuje prawdziwe płyty prawdziwym WGSL na procesorze (także `start`, `dok`, `kanalnoc`, `wlotnoc`; `moc=` i `pary=` stroją lampy bez zmiany kodu)
   (dawne i nowe obok siebie, ok. 5 s na kadr). Testy `swiatloZrodelOkrety` (piksel kadłuba, `helpers/pikselKadluba.mjs`) i `poleSwiatla21`. W grze:
-  `scripts/webgpu/swiatlo-zasada.mjs`, strojenie `__gra.swiatlo.ustaw({ nastawy: { walka, walkaSufit, … }, pole: { mocOpraw, mocMiasta, odbite } })`.
+  `scripts/webgpu/swiatlo-zasada.mjs`, strojenie `__gra.swiatlo.ustaw({ nastawy: { walka, walkaSufit, … }, pole: { mocOpraw, mocMiasta, odbite } })` (`lampyPary` jest w `nastawy`).
 
 ## Ring
 
@@ -74,7 +78,9 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   Zastępcza głębia w materiale musi mieć `RenderTarget`.
 - PUŁAPKA. Filtr cienia porównuje sąsiednie teksele z powierzchnią odbiorcy pochyloną do Słońca (`g` w `swiatlo`). Bez tego posadzka zasłania samą siebie i brzeg cienia
   przesuwa się o pół półcienia.
-- BRAKI. Palma Nova i czoła toru nie rzucają cienia na kanał, budynki miasta na port też nie. Promy i pociągi nie mają cienia na sobie nawzajem. Tarcza Słońca w portowych
-  cieniach ma 1,2°, w mapie miasta prawdziwe ok. 6° nad Ziemią, więc cienie domów są miększe.
+- BRAKI. Palma Nova i czoła toru nie rzucają cienia na kanał, budynki miasta na port też nie. Promy i pociągi nie mają cienia na sobie nawzajem. Cień wieżowca urywa się
+  950 m od gruntu wzdłuż promienia (`MAPA_SLONCA.PONAD`).
+- OSTROŚĆ. Słońce widać stąd jako tarczę o promieniu 6,7° i wierny cień rozpływa się po kilkuset metrach. Port, okręty na posadzkach i miasto biorą jedną
+  mniejszą tarczę 1,2° (`KASKADY.ALFA`), żeby cienie były ostre jak w próżni. W mieście to stała kerneli, więc działa też przy F2 „dawne”.
 - SPRAWDZENIE bez karty: `node scripts/ring21-podglad-swiatla.mjs start,brama,kanal,dok,zewn,taras,huta [noc=1] [stany=dawne,nowe]` rysuje prawdziwe przęsła i porty prawdziwym WGSL
   z kaskadami policzonymi na procesorze (ok. minuty na kadr; miasto zastępuje szara skorupa). Test `kaskadySlonca` (z `HULLFALL_TESTY_DLUGIE=1` także brama z trójkątów GLB).
