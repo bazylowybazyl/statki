@@ -26,16 +26,26 @@ Start w porcie, 1920 × 1080, limit 60 klatek, ta sama wersja kodu z łatami i b
 | Cała gra: RAM | 8276 | 7786 |
 
 - Sumy RAM-u nie wolno tu porównywać: przy ładowaniu bez łat zostało 187 MB wolnego RAM-u i Windows wypchnął część strony na dysk (prywatna jest ta sama, RAM o 1,3 GB
-  mniejszy). Pewny jest proces karty: −1,8 GB RAM-u i −1,4 GB prywatnej. Trzy inne starty z łatami dały 8,26–8,31 GB na całą grę.
+  mniejszy).
+- 1234 MB z tabeli to najniższy z sześciu startów z łatami. Pozostałe: 1742, 1957, 1788, 1814 i 1715 MB (dwa ostatnie z mapami BC7); przyczyny odchyłki nie ustalono. Łaty zdejmują więc
+  z procesu karty ok. 1,1–1,3 GB RAM-u, a prywatnej 1,3–1,6 GB (7372–7635 wobec 8956, pełne mapy). „Bez łat” zmierzono tylko raz.
+- Cała gra z łatami i starą stroną: 7,8–8,3 GB w sześciu startach. Suma „bez łat” jest zaniżona, więc zysku na całej grze ten pomiar nie pokazuje.
 - Szczyt ładowania z łatami: 8,5 GB RAM, z tego 6,6 GB strona. Pipeline'y w klatce 0, błędy 0, `gpuMs` 1,1 wobec 1,5.
 - Moduły: 774 zbudowane, 10 drugi raz.
 
 Pusta strona, ile pamięci wspólnej przybywa po wysłaniu 128 MB: zapisy po 1 MB — 15 MB, po 4 MB — 128 MB, jeden zapis 128 MB — 128 MB. Kolejne wysyłki biorą już te same
 kawałki. Stąd porcja 1 MB dla zapisów (128 MB trwa wtedy 0,13 s zamiast 0,05). Obraz: pas kosztuje kartę 2,5 ms bez względu na wielkość, więc 4 MB.
 
+W grze porcja 1 MB (dwa starty wobec czterech z 4 MB): pamięć wspólna procesu karty 1488–1513 → 1365–1390 MB, strony 787–812 → 681–706 MB. Bez łat było 1776 i 1074. Szczyt ładowania
+8,1 GB. Ładowanie trwało 95 s wobec 78 s przy 4 MB, po jednym przebiegu: nie wiadomo, czy to porcja, czy zajęty komputer. Do powtórzenia przy pomiarze całości.
+
 BC7, proces karty (prywatna): start 7,45–7,64 → 6,52 GB, przy Marsie 7,89–8,05 → 6,66 GB. Obraz z niskiej orbity (0,1 promienia): od pełnych map różni się o więcej niż 8 / 255
 0,27% pikseli przy Ziemi i 1,05% przy Marsie (dwa przebiegi pełnych map: poniżej 0,01%). W powiększeniu 4 : 1 widać na Marsie matowsze kolorowe krawędzie małych kraterów:
 tryb 6 ma jedną linię barw na blok. Stąd opcja „bez barwy”.
+
+BC7 „bez barwy” (noc, chmury, woda), proces karty (prywatna): start 7,37 → 6,79 GB (ten sam kod), przy Marsie 7,89–8,05 → 6,77 GB (pełne mapy mierzone jeszcze z porcją 4 MB, a mapa wody
+Marsa mogła się jeszcze wczytywać). RAM-u nie zmienia. Obraz z 0,1 promienia: ponad 8 / 255 różni się 0,012–0,017% pikseli przy Ziemi (szum 0,009%) i 0,032% przy Marsie (szum 0,006%),
+a w powiększeniu 4 : 1 różnicy nie widać. Nie porównano nocnej strony Ziemi (światła miast) ani kadrów z 0,004 promienia: zrobić to przed włączeniem.
 
 ## Zostało
 
