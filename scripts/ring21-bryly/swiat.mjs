@@ -7,7 +7,11 @@ import { otworyDna21, studniaNawy } from '../../src/game/ringStocznia/krawedzieP
 import { PROMIEN_WYPIEKU } from '../../src/3d/ringStocznia/lukTN.js';
 import { geometriaKadlubaPrzerwy } from '../../src/3d/ringStocznia/kadlubPrzerwy21.js';
 import { kadlubZUjsciem } from '../../src/3d/miastoB/kadlubUjscia.js';
+import { brzegOrbity21 } from '../../src/game/ringStocznia/brzeg21.js';
+import { KLIN_KULI, RODZAJE_WIEZ, wiezeOrbity21 } from '../../src/game/ringStocznia/wieze21.js';
+import { DL_MURU, POLA_MURU } from '../../src/game/ringStocznia/bryly21/mur21.js';
 import { Bvh } from './bvh.mjs';
+import { modelMuru } from './mur.mjs';
 import { klockiHali } from './przepisy.mjs';
 import { bezDrobiazgow, bezNaklejek, modelRingu, polacz, przesun, rozwin, rozwinLukTN, wybierz } from './siatki.mjs';
 
@@ -30,6 +34,18 @@ export function kadlub(uklad, s0, s1, margines) {
   return { t: Float32Array.from(t), czesc: new Uint16Array(t.length / 9), nazwy: ['kadlub'] };
 }
 
+/** Bryła obrotowa wokół osi (s, bok) z profilu [promień, z] idącego w dół. */
+function toczona(profil, s, bok, n = 96) { const t = []; for (let j = 1; j < profil.length; j++) for (let i = 0; i < n; i++) { const p = (q, w) => { const a = q / n * 2 * Math.PI; return [s + profil[w][0] * Math.cos(a), bok + profil[w][0] * Math.sin(a), profil[w][1]]; }, A = p(i, j - 1), B = p(i + 1, j - 1), C = p(i, j), D = p(i + 1, j); t.push(...A, ...C, ...D, ...A, ...D, ...B); } return t; }
+/** Mur (modele albo ich obrysy) i wieże z zarysu w oknie: baszta i kule tak duże, jak je liczy pole (1,25 promienia, w każdym położeniu). */
+export async function murIWieze(uklad, s0, s1) {
+  const { orbita: o } = uklad.droga; if (!o.przerwa) return []; const B = brzegOrbity21(o), W = wiezeOrbity21(o), w = [], srodek = (s0 + s1) / 2, pol = (s1 - s0) / 2 + 3000, naMiejscu = (s) => { const d = s - srodek; return d - o.obwod * Math.round(d / o.obwod) + srodek - s0; }, E = [];
+  for (let k = Math.floor((srodek - pol) / o.krok); k <= Math.floor((srodek + pol) / o.krok); k++) B.burta(k, (id, s, bok, kat, dl, odmiana, zwrot) => { if (POLA_MURU[id]) E.push({ id, s, bok, kat, dl, odmiana, zwrot }); });
+  for (const e of E) { const q = await modelMuru(e.id, e.odmiana), t = q.t.slice(), c = Math.cos(e.kat), d = Math.sin(e.kat), roz = e.dl / DL_MURU[e.id] * e.zwrot, x0 = naMiejscu(e.s); for (let i = 0; i < t.length; i += 3) { const x = q.t[i] * roz, y = q.t[i + 1]; t[i] = x0 + x * c - y * d; t[i + 1] = e.bok + x * d + y * c; } w.push({ ...q, t }); }
+  for (const q of W.wieze) if (POLA_MURU['konsola-' + q.konsola] && Math.abs(naMiejscu(q.s) - (srodek - s0)) < pol) w.push(przesun(await modelMuru('konsola-' + q.konsola), naMiejscu(q.s), q.bok));
+  const t = []; for (const q of W.wieze) { const x = naMiejscu(q.s); if (Math.abs(x - (srodek - s0)) > pol) continue; const T = RODZAJE_WIEZ[q.rodzaj], gora = [[0, T.podloga], ...T.zarys]; t.push(...toczona([...gora, ...gora.slice(0, -1).reverse().map(([r, z]) => [r, 2 * T.zs - z])], x, q.bok)); for (const nr of q.kule) { const k = W.kule[nr], R = k.R * KLIN_KULI, n = 48; t.push(...toczona(Array.from({ length: n + 1 }, (_, i) => [R * Math.sin(Math.PI * i / n), k.z + R * Math.cos(Math.PI * i / n)]), x + k.s - q.s, k.bok)); } }
+  w.push({ t: Float32Array.from(t), czesc: new Uint16Array(t.length / 9), nazwy: ['wieże'] }); return w;
+}
+
 /** `uklad` z `ukladRingu`. → { t: Float32Array × 9, bvh }. */
 export async function okolica(uklad, s0, s1, { dworce = false } = {}) {
   const { orbita: o, montaz } = uklad.droga, przeslo = coStoi21(o, montaz), czekaja = [], r = o.r, n = o.liczba, obok = 3;
@@ -50,5 +66,5 @@ export async function okolica(uklad, s0, s1, { dworce = false } = {}) {
   if (blisko(5000, 15000)) for (const id of ['R01-Arc', 'R01-Tunel']) czekaja.push(model(id).then((q) => przesun(rozwinLukTN(q, PROMIEN_WYPIEKU), naMiejscu(0))));
   if (blisko(o.przeladunek, 1000)) czekaja.push(model('Zatoka').then((q) => przesun(q, naMiejscu(o.przeladunek), -1360, -1190)));
   if (blisko(o.hala, 9000)) { czekaja.push(przesun(klockiHali(uklad), naMiejscu(o.hala))); const { portalHali } = await import('./przepisy.mjs'); for (const id of ['C01', 'C02']) czekaja.push(portalHali(uklad, id).then((q) => przesun(q, naMiejscu(o.hala)))); }
-  czekaja.push(kadlub(uklad, s0, s1, 3000)); const q = polacz(...(await Promise.all(czekaja)).filter(Boolean)); return { ...q, bvh: new Bvh(q.t) };
+  czekaja.push(kadlub(uklad, s0, s1, 3000), ...await murIWieze(uklad, s0, s1)); const q = polacz(...(await Promise.all(czekaja)).filter(Boolean)); return { ...q, bvh: new Bvh(q.t) };
 }

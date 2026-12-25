@@ -12,6 +12,7 @@ import { PROMIEN_WYPIEKU } from '../../src/3d/ringStocznia/lukTN.js';
 import { join } from 'node:path';
 import { REPO, bezDrobiazgow, bezNaklejek, bryly, graniastoslup, modelRingu, polacz, przesun, rozdzielLustro, rozwin, rozwinLukTN, wybierz } from './siatki.mjs';
 import { Bvh } from './bvh.mjs';
+import { PRZEPISY_MURU } from './mur.mjs';
 import { ukladRingu } from './uklady.mjs';
 
 /** Długość połówki przęsła w modelach [m]; na orbicie różni się o ułamek metra. */
@@ -186,5 +187,7 @@ export const PRZEPISY = [
   ['hala', async () => ({ ...PORT, lustro: 1, od: [0, -5632, -3072], n: [17, 37, 14], tol: 6, wlasne: polacz(czesciHali()[0], rura(KADLUB_HALI, -10500, 10500, 1000)), tlo: polacz(await portalHali(uklad, 'C01'), await portalHali(uklad, 'C02'), rura(TARAS_PORTU, -10500, 10500, 1000)), bryly: [KADLUB_HALI, TARAS_PORTU], ziarna: OSIE_HALI, luzno: HALA })],
   ['hala-reszta', async () => ({ ...PORT, pelne: 0, od: [-7680, -5632, -3072], n: [30, 37, 14], tol: 6, wlasne: czesciHali()[1], tlo: polacz(czesciHali()[0], rura(KADLUB_HALI, -10500, 10500, 1000)), bryly: [KADLUB_HALI], ziarna: OSIE_HALI, luzno: HALA })],
   // Portal C01; C02 jest jego odbiciem.
-  ['portal-c', async () => ({ pelne: 0, od: [-8704, -5632, -2560], komorka: [256, 256, 256], n: [8, 44, 25], glebokosc: 4, tol: 6, h: 10, zapas: { x: 160 }, sciany: ['z1', 'y1'], wlasne: await portalHali(uklad, 'C01'), tlo: polacz(klockiHali(uklad), rura(KADLUB_HALI, -10500, 10500, 1000)), bryly: [KADLUB_HALI], ziarna: os(-8600, 6700, 200, (x) => [x, 0, 0]), luzno: [[-W, -2150, -2750, W, 2150, 1600, 1], zewnatrz(2)] })]
+  ['portal-c', async () => ({ pelne: 0, od: [-8704, -5632, -2560], komorka: [256, 256, 256], n: [8, 44, 25], glebokosc: 4, tol: 6, h: 10, zapas: { x: 160 }, sciany: ['z1', 'y1'], wlasne: await portalHali(uklad, 'C01'), tlo: polacz(klockiHali(uklad), rura(KADLUB_HALI, -10500, 10500, 1000)), bryly: [KADLUB_HALI], ziarna: os(-8600, 6700, 200, (x) => [x, 0, 0]), luzno: [[-W, -2150, -2750, W, 2150, 1600, 1], zewnatrz(2)] })],
+  // Mur lewej strony: wąski brzeg, skosy i pogrubienia (`mur.mjs`).
+  ...PRZEPISY_MURU
 ];

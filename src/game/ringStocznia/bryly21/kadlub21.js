@@ -1,9 +1,12 @@
 // KADŁUB RINGU JAKO POLE ODLEGŁOŚCI (czyste, wzorem, bez wypieku): zamknięty profil `profilKadluba21` ciągnięty po łuku, z tym, co wycinają z niego
 // hala C (obniżony pokład), przerwa na tor szybkiego ruchu (ściany miast, tunel, szyby, otwory w dnie) i ujście Zapadliska w mieście rozrywki.
+// Gdzie brzeg od strony kosmosu jest węższy, burtę liczy `burta21.js`.
 // Te same liczby rysuje obraz: `korpusOrbity21`, `kadlubPrzerwy21.js`, `src/3d/miastoB/kadlubUjscia.js`.
 //
 // Liczby wchodzą i wychodzą tablicą (`Q`), bo wywołanie z ułamkami w argumentach zostawia śmieci na stercie.
-import { POD_HALA21, profilKadluba21, zPodHala21 } from '../orbita21.js';
+import { BRZEG_PROFILU, POD_HALA21, profilKadluba21, zPodHala21 } from '../orbita21.js';
+import { brzegOrbity21 } from '../brzeg21.js';
+import { Burta21, OD_BOKU } from './burta21.js';
 import { DNO_KANALU_21, opisPrzerwy21 } from '../krawedziePrzerwy21.js';
 import { PRZESLA_UJSCIA } from '../../miastoB/uklad.js';
 import { PEWNE21 } from './drzewo21.js';
@@ -60,6 +63,7 @@ export class Kadlub21 {
     const o = this.o = orbita, profil = profilKadluba21(), D = DNO_KANALU_21; this.obwod = o.obwod;
     // profile od zwykłego do obniżonego pod halą C: między wierszami siatki pokład schodzi po prostej
     this.profile = Array.from({ length: STOPNI + 1 }, (_, i) => new Wielokat21(profil.map(([y, z]) => [y, z + (zPodHala21(y, z) - z) * i / STOPNI]))); this.wiersz = o.obwod / 3072 / 14;
+    const brzeg = o.przerwa ? brzegOrbity21(o) : null; this.burta = brzeg !== null && brzeg.miasta.length > 0 ? new Burta21(brzeg, o.krok, o.obwod, Wielokat21, profil, BRZEG_PROFILU) : null;
     this.przerwa = null; const puste = [], pelne = [];
     if (o.przerwa) {
       const P = opisPrzerwy21(o), a = P.krawedzie[0].s, b = o.przerwa.do * o.krok, [[t0, t1, d0, d1]] = P.krawedzie[1].otwory;
@@ -88,12 +92,15 @@ export class Kadlub21 {
 
   czytaj() {
     const Q = this.Q, o = this.o, luk = Q[0], bok = Q[1], z = Q[2], zaw = this.obwod;
-    let d, ny, nz, nx = 0;
-    // hala C: ile z obniżenia pokładu przypada na to miejsce łuku
-    const odHali = luk - o.hala - zaw * Math.round((luk - o.hala) / zaw), W = this.wiersz; let pod = 0;
-    if (odHali > -POD_HALA21 - W && odHali < POD_HALA21 + W) { const s = Math.floor((odHali + o.hala) / W) * W - o.hala, a = Math.abs(s) <= POD_HALA21 ? 1 : 0, b = Math.abs(s + W) <= POD_HALA21 ? 1 : 0; pod = (a + (b - a) * (odHali - s) / W) * STOPNI; }
-    const st = pod | 0, P = this.profile[st]; let q = P.Q; q[0] = bok; q[1] = z; P.czytaj(); d = q[2]; ny = q[3]; nz = q[4];
-    if (pod > st) { const f = pod - st, H = this.profile[st + 1]; q = H.Q; q[0] = bok; q[1] = z; H.czytaj(); d += (q[2] - d) * f; ny += (q[3] - ny) * f; nz += (q[4] - nz) * f; const l = Math.sqrt(ny * ny + nz * nz); if (l > 1e-6) { ny /= l; nz /= l; } }
+    const F = this.burta; let d = 0, ny = 0, nz = 0, nx = 0, swoja = false;
+    if (F !== null && bok > OD_BOKU) { const w = F.Q; w[0] = luk; w[1] = bok; w[2] = z; if (F.czytaj()) { swoja = true; d = w[3]; nx = w[4]; ny = w[5]; nz = w[6]; } }
+    if (!swoja) {
+      // hala C: ile z obniżenia pokładu przypada na to miejsce łuku
+      const odHali = luk - o.hala - zaw * Math.round((luk - o.hala) / zaw), W = this.wiersz; let pod = 0;
+      if (odHali > -POD_HALA21 - W && odHali < POD_HALA21 + W) { const s = Math.floor((odHali + o.hala) / W) * W - o.hala, a = Math.abs(s) <= POD_HALA21 ? 1 : 0, b = Math.abs(s + W) <= POD_HALA21 ? 1 : 0; pod = (a + (b - a) * (odHali - s) / W) * STOPNI; }
+      const st = pod | 0, P = this.profile[st]; let q = P.Q; q[0] = bok; q[1] = z; P.czytaj(); d = q[2]; ny = q[3]; nz = q[4];
+      if (pod > st) { const f = pod - st, H = this.profile[st + 1]; q = H.Q; q[0] = bok; q[1] = z; H.czytaj(); d += (q[2] - d) * f; ny += (q[3] - ny) * f; nz += (q[4] - nz) * f; const l = Math.sqrt(ny * ny + nz * nz); if (l > 1e-6) { ny /= l; nz /= l; } }
+    }
     const G = this.przerwa;
     if (G !== null) {
       // miejsce od krawędzi miasta B: kadłub stoi na [sciana, dl], a na [0, sciana] sama blacha poszycia

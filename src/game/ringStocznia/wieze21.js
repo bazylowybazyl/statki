@@ -153,6 +153,16 @@ export function utworzWieze21(o) {
     _gr[0] = a; _gr[1] = b;
   }
   const granice = (nr, alfa, wy) => { _gr[2] = alfa; graniceKuli(nr); wy[0] = _gr[0]; wy[1] = _gr[1]; return wy; };
+  // Sąsiednie wieże też zasłaniają cel: słup od kuli do kuli, a przed nim kula w ścianie, po pięć liczb: [s, bok, promień, dół, góra]. Każda kula ma spis tych, do których
+  // sięga jej ogień. Liczą się dokładnie, przy samym celu: w masce co 5° zabrałyby dziesiątą część przedpola przy murze.
+  const SLUPY = wieze.flatMap((w) => { const T = RODZAJE_WIEZ[w.rodzaj], gora = T.podloga + T.kula.nad + KLIN_KULI * T.kula.R, s = T.sciana, r = s && KLIN_KULI * s.R; return [{ id: w.id, p: [w.s, w.bok, T.rk, 2 * T.zs - gora, gora] }, ...(s ? [{ id: w.id, p: [w.s + s.od * Math.sin(w.kurs), w.bok + s.od * Math.cos(w.kurs), r, T.zs - r, T.zs + r] }] : [])]; });
+  const SL = Float64Array.from(SLUPY.flatMap((q) => q.p)), obok = kule.map((k) => SLUPY.flatMap((q, i) => (q.id !== k.wieza && Math.sqrt(sZnakiem(q.p[0] - k.s) ** 2 + (q.p[1] - k.bok) ** 2) - q.p[2] < 1.25 * k.zasieg ? [i] : []))), OBOK = Int32Array.from(obok.flat()), OD_OBOK = new Int32Array(n + 1); obok.forEach((l, i) => { OD_OBOK[i + 1] = OD_OBOK[i] + l.length; });
+  /** Zakazane podniesienia [°] działka w kierunku `kat` [°] ± pół sektora: stożek styczny do wielkiej kuli własnej korony → [dół, góra, droga do niej] albo null. */
+  function zaKula(k, kat) {
+    if (k.model !== 'dzialko') return null;
+    const w = wieze.find((q) => q.id === k.wieza), g = kule[w.kule[k.strona === 'dol' ? 1 : 0]], a = g.s - k.s, b = g.bok - k.bok, c = g.z - k.z, d = Math.sqrt(a * a + b * b + c * c), cr = Math.sqrt(1 - Math.min(1, (KLIN_KULI * g.R / d) ** 2)); let r = kat * KAT - Math.atan2(a, b); r -= 2 * Math.PI * Math.round(r / (2 * Math.PI)); r = Math.max(0, Math.abs(r) - Math.PI / SEKTOROW_MASKI);
+    const A = Math.sqrt(a * a + b * b) / d * Math.cos(r), C = c / d, l = Math.sqrt(A * A + C * C); if (l <= cr) return null; const f = Math.atan2(C, A) * STOPNI, u = Math.acos(cr / l) * STOPNI; return [f - u, f + u, Math.max(0, d - KLIN_KULI * g.R)];
+  }
   /** Kierunek `i` maski kuli `nr`: podniesienie [od, do] + 90 (od > do: zamknięty) i droga, na której nie ma nic zakazanego, × 120 m. Najgorszy z trzech promieni. */
   function kierunek(nr, i) {
     const k = kule[nr], M = MASKI[nr], m = B.miasta[miastoKuli[nr]], kat = i * 360 / SEKTOROW_MASKI, [a0, a1] = granice(nr, kat * KAT, [0, 0]); let gora = -90, dol = 90, jest = false, wolne = 255;
@@ -165,6 +175,7 @@ export function utworzWieze21(o) {
         const e1 = Math.atan2(_zg - k.z, d) * STOPNI, e0 = Math.atan2(_zd - k.z, d) * STOPNI; jest = true; if (e1 > gora) gora = e1; if (e0 < dol) dol = e0; if (e1 > a0 && e0 < a1) wolne = Math.min(wolne, Math.floor(d / KROK_MASKI));
       }
     }
+    const w = zaKula(k, kat); if (w !== null) { jest = true; if (w[1] > gora) gora = w[1]; if (w[0] < dol) dol = w[0]; if (w[1] > a0 && w[0] < a1) wolne = Math.min(wolne, Math.floor(w[2] / KROK_MASKI)); }
     let od = a0, kres = a1;
     if (jest) { const nad = Math.max(a0, Math.ceil(gora)), pod = Math.min(a1, Math.floor(dol)); if (a1 - nad >= pod - a0) od = nad; else kres = pod; if (od > kres) { od = 1; kres = 0; } }      // nad przeszkodą albo pod nią, co szersze
     M[3 * i] = od + 90; M[3 * i + 1] = kres + 90; M[3 * i + 2] = wolne;
@@ -203,6 +214,11 @@ export function utworzWieze21(o) {
     const d = Math.sqrt(d2), e = Math.asin(c / d) * STOPNI, alfa = Math.atan2(a, b); _gr[2] = alfa; graniceKuli(nr); if (e < _gr[0] || e > _gr[1]) return false;
     let i = Math.round(alfa * SEKTOROW_MASKI / (2 * Math.PI)); if (i < 0) i += SEKTOROW_MASKI; if (i >= SEKTOROW_MASKI) i -= SEKTOROW_MASKI;
     const M = MASKI[nr]; if (d + ZA_CELEM >= KROK_MASKI * M[3 * i + 2] && (e + 90 < M[3 * i] || e + 90 > M[3 * i + 1])) return false;
+    const h2 = a * a + b * b;
+    for (let q = OD_OBOK[nr]; q < OD_OBOK[nr + 1]; q++) {      // odcinek do celu i słup sąsiedniej wieży: od wejścia do wyjścia w rzucie z góry, potem wysokości w tych miejscach
+      const p = 5 * OBOK[q]; let x = SL[p] - S_[nr]; x -= o.obwod * Math.floor(x / o.obwod + .5); const r = SL[p + 2]; if (a > 0 ? x < -r || x > a + r : x > r || x < a - r) continue; const y = SL[p + 1] - B_[nr], r2 = SL[p + 2] * SL[p + 2], t = (x * a + y * b) / h2, u = x - t * a, v = y - t * b, w = r2 - u * u - v * v; if (w <= 0) continue;
+      const l = Math.sqrt(w / h2), t0 = t - l > 0 ? t - l : 0, t1 = t + l < 1 ? t + l : 1; if (t0 >= t1) continue; const z0 = Z_[nr] + t0 * c, z1 = Z_[nr] + t1 * c; if ((z0 < SL[p + 3] && z1 < SL[p + 3]) || (z0 > SL[p + 4] && z1 > SL[p + 4])) continue; return false;
+    }
     const f = (d + ZA_CELEM) / d, u = a * f, s0 = S_[nr]; _p[0] = s0; _p[1] = B_[nr]; _p[2] = Z_[nr]; _p[3] = u; _p[4] = b * f; _p[5] = c * f;
     for (let j = 0; j < nKor; j++) if (KOR[6 * j] < (u > 0 ? s0 + u : s0) && KOR[6 * j + 1] > (u > 0 ? s0 : s0 + u) && przecina(j)) return false;
     return true;

@@ -5,7 +5,8 @@
 //   K.zbierz(Q)                    // to samo bez śmieci: Q = [luk, bok, z, najbliżej, nWzdłuż, nWPoprzek, nWGórę, rodzaj]
 //
 // CO TU JEST: kadłub ringu (`kadlub21.js`), ściany kanału z krawędzią i wnękami, pasaż, kil, doki na lewym pokładzie, bramy G, porty R01 / H02 / M03 / P04
-// i hala C. Co stoi w którym przęśle, rozstrzyga `coStoi21.js`, ten sam co w obrazie. Miasto, tor i dworce: sąsiednie moduły.
+// i hala C, a na lewym brzegu miasta przy starcie mur i wieże (`mur21.js`). Co stoi w którym przęśle, rozstrzyga `coStoi21.js`, ten sam co w obrazie.
+// Miasto, tor i dworce: sąsiednie moduły.
 //
 // JAK. Łuk daje numer przęsła, przęsło daje listę pól, punkt przechodzi do osi modelu i czyta wypiek (`drzewo21.js`). Pole przęsła zawiera też to, co
 // w nim zawsze jest obok (kadłub, żebro pod budowlą, dalszy ciąg ściany), więc zwykle wystarcza jeden odczyt. Poza pudłem pola odległość liczy się
@@ -18,9 +19,11 @@ import { dno21 } from '../../dworzec21/dno21.js';
 import { sektorWPrzerwie21 } from '../../tor21/przerwa21.js';
 import { PEWNE21 } from './drzewo21.js';
 import { Kadlub21 } from './kadlub21.js';
+import { Wieze21, elementyMuru21 } from './mur21.js';
+import { W_PELNY, brzegOrbity21 } from '../brzeg21.js';
 
 /** `rodzaj` w odpowiedzi pola: co jest najbliżej. */
-export const RODZAJ_KANALU = Object.freeze({ kadlub: 1, dno: 2, zebro: 3, krawedz: 4, wneka: 5, pasaz: 6, nabrzeze: 7, kil: 8, brama: 9, port: 10, hala: 11 });
+export const RODZAJ_KANALU = Object.freeze({ kadlub: 1, dno: 2, zebro: 3, krawedz: 4, wneka: 5, pasaz: 6, nabrzeze: 7, kil: 8, brama: 9, port: 10, hala: 11, mur: 12, wiezaObrony: 13 });
 const R = RODZAJ_KANALU;
 /** Poza tym przekrojem ringu nic z tej części nie stoi [m]. */
 export const PAS_KANALU = Object.freeze({ bokOd: -22100, bokDo: 15200, zOd: -5540, zDo: 5700 });
@@ -57,7 +60,7 @@ export class Kanal21 {
     this.podHala = POD_HALA21 - this.kadlub.wiersz - 10;
     // Zespoły dużych brył na stałym miejscu ringu: { od, do } na łuku i [{ pole, luk, bok, zx: −1 odbicie, rodzaj }]. Bramy G mają własną tabelę.
     const zespol = (...c) => ({ od: Math.min(...c.map((q) => q.luk + Math.min(q.zx * q.P.x0, q.zx * q.P.x1, q.P.lustro === 1 ? -q.P.x1 : Infinity))), do: Math.max(...c.map((q) => q.luk + Math.max(q.zx * q.P.x0, q.zx * q.P.x1, q.P.lustro === 1 ? q.P.x1 : -Infinity))), c });
-    const b = (P, luk, rodzaj = R.port, bok = 0, zx = 1) => { if (!P) throw new Error('kanal21.bin: brak pola'); return { P, luk, bok, zx, rodzaj }; }, { porty: Q } = o;
+    const b = (P, luk, rodzaj = R.port, bok = 0, zx = 1) => { if (!P) throw new Error('kanal21.bin: brak pola'); return { P, luk, bok, zx, rodzaj, kres: [-Infinity, Infinity] }; }, { porty: Q } = o;
     this.DUZE = [zespol(b(F.r01, Q.R01), b(F['r01-tunel'], Q.R01), b(F['r01-miasto'], Q.R01), b(F['r01-reszta'], Q.R01), ...SUWNICE_R01.map(([bok, zx]) => b(F['r01-suwnica'], Q.R01, R.port, bok, zx))),
       zespol(b(F.port, Q.H02), b(F.h02, Q.H02)), zespol(b(F.port, Q.M03), b(F.m03, Q.M03)), zespol(b(F.port, Q.P04), b(F.p04, Q.P04)), zespol(b(F.zatoka, o.przeladunek), b(F['m03-fracht'], o.przeladunek)),
       zespol(b(F.hala, o.hala, R.hala), b(F['hala-reszta'], o.hala, R.hala), b(F['portal-c'], o.hala, R.hala), b(F['portal-c'], o.hala, R.hala, 0, -1))];
@@ -68,6 +71,12 @@ export class Kanal21 {
     const n = this.n; this.zebra = new Uint8Array(4 * n); this.krawedzie = new Uint8Array(4 * n); this.wneki = new Uint8Array(4 * n);
     this.pasaze = new Uint8Array(n); this.zaklady = new Uint8Array(n); this.kile = new Uint8Array(n); this.bramy = new Uint8Array(n); this.duze = new Uint8Array(2 * n);
     this.odswiez();
+    /** Mur i wieże na lewym brzegu; `kresy` — gdzie brzeg za dużą bryłą zaczyna się zwężać: dalej jej wypiek ma w sobie kadłub, którego już tam nie ma. */
+    const brzeg = o.przerwa ? brzegOrbity21(o) : null; this.mur = null; this.wieze = null; this.X = new Float64Array(2); this.X[0] = -Infinity; this.X[1] = Infinity;
+    if (brzeg !== null && brzeg.miasta.length > 0) {
+      this.wieze = new Wieze21(o, R.wiezaObrony); this.mur = elementyMuru21(o); this.POLA_MURU = this.mur.nazwy.map((k) => { if (!F[k]) throw new Error('kanal21.bin: brak pola ' + k); return F[k]; });
+      for (const Z of this.DUZE) for (const d of Z.c) if (d.P.pelne) for (const m of brzeg.miasta) for (let h = 1; h + 1 < m.W.length; h++) if (m.W[h] === W_PELNY) { const s = (m.od + h / 2) * o.krok - d.luk; if (m.W[h + 1] < W_PELNY && s >= 0 && s < d.kres[1]) d.kres[1] = s; if (m.W[h - 1] < W_PELNY && s <= 0 && s > d.kres[0]) d.kres[0] = s; }
+    }
     /** Pytanie i najlepsza odpowiedź, miejsce w osiach modelu, metry od początku przęsła i od środka połówki. Tablice, bo ułamek w argumencie zostawia śmieci. */
     this.Q = new Float64Array(8); this.A = new Float64Array(7); this.L = new Float64Array(3); this.M = new Float64Array(2); this.q = null;
   }
@@ -132,13 +141,25 @@ export class Kanal21 {
     const L = this.L;
     for (let i = 2 * k; i < 2 * k + 2; i++) {
       if (this.duze[i] === 0) continue; const C = this.DUZE[this.duze[i] - 1].c;
-      for (let j = 0; j < C.length; j++) { const d = C[j], u = Q[0] - d.luk; L[0] = u - this.obwod * Math.round(u / this.obwod); L[1] = bok - d.bok; L[2] = z; if (this._pole(d.P, d.rodzaj, d.zx, 1) && (d.rodzaj !== R.hala || Math.abs(L[0]) < this.podHala)) zKadlubem = true; }
+      for (let j = 0; j < C.length; j++) { const d = C[j], u = Q[0] - d.luk; L[0] = u - this.obwod * Math.round(u / this.obwod); L[1] = bok - d.bok; L[2] = z; this.X[0] = d.kres[0]; this.X[1] = d.kres[1]; if (this._pole(d.P, d.rodzaj, d.zx, 1) && (d.rodzaj !== R.hala || Math.abs(L[0]) < this.podHala)) zKadlubem = true; }
+      this.X[0] = -Infinity; this.X[1] = Infinity;
     }
     if (bok > 1280 - dal) {
       const g = this.bramy[k]; if (g) { L[0] = x - this.pol + (g - 3) * this.krok; L[1] = bok; L[2] = z; if (this._pole(this.brama, R.brama, 1, 1)) zKadlubem = true; this._pole(this.odprawa, R.brama, 1, 1); }
       if (this._nabrzeze(k)) zKadlubem = true;
     }
     if (!zKadlubem) this._kadlub();
+    if (this.wieze !== null && bok > 4600 - dal) { if (z < -768 + dal) this._mur(k); this.wieze.zbierz(Q); }
+  }
+
+  /** Elementy muru przy punkcie: każdy ma własny obrót i rozciągnięcie wzdłuż muru. */
+  _mur(k) {
+    const Q = this.q, L = this.L, E = this.mur, h = 2 * k + (this.M[0] >= this.pol ? 1 : 0), O = E.spis.od;
+    for (let q = O[h]; q < O[h + 1]; q++) {
+      const i = E.spis.lista[q], c = E.C[i], s = E.D[i], b = Q[1] - E.BOK[i]; let u = Q[0] - E.S[i]; u -= this.obwod * Math.round(u / this.obwod);
+      L[0] = (u * c + b * s) / E.ROZ[i]; L[1] = b * c - u * s; L[2] = Q[2]; const przed = Q[3]; this._pole(this.POLA_MURU[E.POLE[i]], R.mur, E.ZX[i], 1);
+      if (Q[3] !== przed) { const x = Q[4], y = Q[5]; Q[4] = x * c - y * s; Q[5] = x * s + y * c; }
+    }
   }
 
   /** Ściana kanału i pasaż przy punkcie. Zwraca true, gdy odczyt zawierał już kadłub. */
@@ -225,8 +246,10 @@ export class Kanal21 {
    * gdy jest bliższa. Zwraca true, gdy punkt leży w pudle pola, które ma w sobie kadłub. Poza pudłem liczy się droga do niego i odległość z jego brzegu.
    */
   _pole(P, rodzaj, zx, zy) {
-    const L = this.L, A = this.A, Q = this.q, z = L[2]; let x = zx * L[0], y = zy * L[1]; if (P.lustro !== 0) { if (P.lustro === 1) { if (x < 0) { x = -x; zx = -zx; } } else if (y < 0) { y = -y; zy = -zy; } }
-    const a = x < P.odX ? P.odX : x > P.x1 ? P.x1 : x, b = y < P.y0 ? P.y0 : y > P.y1 ? P.y1 : y, c = z < P.z0 ? P.z0 : z > P.z1 ? P.z1 : z, wx = x - a, wy = y - b, wz = z - c, r2 = wx * wx + wy * wy + wz * wz;
+    const L = this.L, A = this.A, Q = this.q, z = L[2], X = this.X; let x = zx * L[0], y = zy * L[1], za = 0;
+    if (L[0] < X[0]) { za = L[0] - X[0]; x = zx * X[0]; } else if (L[0] > X[1]) { za = L[0] - X[1]; x = zx * X[1]; }      // za kresem brzegu liczy się droga do niego i odległość z tego miejsca
+    if (P.lustro !== 0) { if (P.lustro === 1) { if (x < 0) { x = -x; zx = -zx; } } else if (y < 0) { y = -y; zy = -zy; } }
+    const a = x < P.odX ? P.odX : x > P.x1 ? P.x1 : x, b = y < P.y0 ? P.y0 : y > P.y1 ? P.y1 : y, c = z < P.z0 ? P.z0 : z > P.z1 ? P.z1 : z, wx = x - a + zx * za, wy = y - b, wz = z - c, r2 = wx * wx + wy * wy + wz * wz;
     if (r2 > 1e-4) {
       const naj = Q[3]; if (naj <= 0 || r2 >= naj * naj) return false;
       A[0] = a; A[1] = b; A[2] = c; P.czytaj(A); let m = A[3]; m = m >= PEWNE21 ? m : m > OD ? OD + (m - OD) * SKALA : m > 0 ? m : 0;

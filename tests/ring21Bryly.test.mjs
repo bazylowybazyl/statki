@@ -34,7 +34,7 @@ test('kod odległości: krok pół metra przy ścianie, kilka procent dalej, ca�
   assert.equal(DEKODER21[koduj21(400) & 255], 400); assert.equal(DEKODER21[koduj21(-400) & 255], -400); assert.equal(koduj21(0), 0);
 });
 test('plik: rozmiar, przekrój kadłuba ten sam co w układzie stoczni', () => {
-  assert.ok(statSync(PLIK).size < 3.6e6, `kanal21.bin ma ${(statSync(PLIK).size / 1e6).toFixed(2)} MB`);
+  assert.ok(statSync(PLIK).size < 3.8e6, `kanal21.bin ma ${(statSync(PLIK).size / 1e6).toFixed(2)} MB`);
   const P = swiat().uklad.droga.przekroj; for (const k in PRZEKROJ_KADLUBA21) assert.equal(P[k], PRZEKROJ_KADLUBA21[k], k);
 });
 
@@ -46,6 +46,10 @@ const KADLUB_MIEJSCA = [
   ['ściana miasta B od strony toru', 'pelny', (o) => 858 * o.krok - 2500, 2000, (l) => [l() * 4000, 8000 * l() - 4000, 4000 * l() - 6000]],
   ['rampa toru', 'pelny', (o) => 1000 * o.krok, 4000, (l) => [l() * 8000, 2000 * l() - 1000, 2500 * l() - 2400]],
   ['klapa kolejki', 'pelny', (o) => 153 * o.krok + 1500, 3000, (l) => [l() * 6000, 2000 * l() - 1000, 2500 * l() - 2400]],
+  // lewy brzeg, na zewnątrz burty: z dołu, z przodu i znad pokładu; skos w obie strony, wąski mur i doki
+  ['skos 10 600 → 5500 za bramą', 'pelny', (o) => 60 * o.krok, 2600, (l) => [l() * 5200, 11900 + 900 * l(), 1500 * l() - 5500]],
+  ['skosy przed dokami', 'pelny', (o) => 72.5 * o.krok, 3500, (l) => [l() * 7000, 11900 + 900 * l(), 6000 * l() - 5500]],
+  ['wąski mur', 'pelny', (o) => 65 * o.krok, 2000, (l) => [l() * 4000, 6200 + 1500 * l(), 6000 * l() - 5500]],
   ['nabrzeże przy lagunie', 'pelny', (o) => 1005.5 * o.krok, 2500, (l) => [l() * 5000, 2000 * l() - 1000, 2500 * l() - 2400]]
 ];
 test('kadłub: wzór zgadza się z siatką, którą rysuje gra, także przy hali, przerwie na tor i lagunie', async () => {
@@ -65,6 +69,8 @@ const MIEJSCA = [
   ['kanał między portami', 'zwykly', (o) => 60 * o.krok, 1900, (l) => [l() * 3800, 1800 * l() - 900, 3000 * l() - 2400]],
   ['kanał, inne odmiany krawędzi', 'zwykly', (o) => 7003 * o.krok, 2800, (l) => [l() * 5600, 1800 * l() - 900, 3000 * l() - 2400]],
   ['brama G0001, przelot', 'zwykly', (o) => lukBramy21(o, 0), 3000, (l) => [3000 + 3000 * l() - 1500, 1500 + 13500 * l(), 1500 * l() - 500]],
+  ['wąski mur z wieżą', 'pelny', (o) => 65 * o.krok, 1500, (l) => [l() * 3000, 6700 + 1500 * l(), 5500 * l() - 5000], .75],
+  ['skos i wielka wieża na rogu', 'pelny', (o) => 59.6 * o.krok, 1700, (l) => [l() * 3400, 12500 + 1500 * l(), 5500 * l() - 5000], .75],
   ['kanał w dworcu', 'pelny', (o) => 144 * o.krok, 1500, (l) => [l() * 3000, 1800 * l() - 900, 3000 * l() - 2400]]
 ], MIEJSCA_PORTU = [
   ['dok D01', 'zwykly', () => 3110, 1500, (l) => [1500 + 1800 * l() - 900, 2300 + 10000 * l(), 1500 * l() - 550]],
@@ -76,16 +82,19 @@ const MIEJSCA = [
   ['huta H02', 'zwykly', (o) => o.porty.H02, 3000, (l) => [3000 + 3000 * l() - 1500, 2500 + 9000 * l(), 1500 * l() - 500]],
   ['magazyn M03 z halą przeładunku', 'zwykly', (o) => o.porty.M03, 1500, (l) => [l() * 3000, 1800 * l() - 900, 3000 * l() - 2400]]
 ];
-async function sprawdzMiejsce([nazwa, wariant, gdzie, pol, zrodla], ile, planeta = 'Planeta 21') {
-  const { uklad, o, K } = swiat(planeta, wariant), s0 = Math.floor(gdzie(o) - pol), T = await okolica(uklad, s0, s0 + 2 * pol, WARIANTY[wariant]);
+async function sprawdzMiejsce([nazwa, wariant, gdzie, pol, zrodla0, zgodnych = .8], ile, planeta = 'Planeta 21') {
+  const { uklad, o, K } = swiat(planeta, wariant), s0 = Math.floor(gdzie(o) - pol), T = await okolica(uklad, s0, s0 + 2 * pol, WARIANTY[wariant]), mur = zgodnych < .8;
+  // przy murze promień zaczyna poza wieżą
+  const zrodla = (l) => { for (;;) { const p = zrodla0(l); if (!mur || K.odstep(s0 + p[0], p[1], p[2], null) > 15) return p; } };
   // w dworcu ściany są w sąsiednim polu, więc patrzymy tylko na dno i na przęsła przed nim
-  const wOknie = wariant === 'pelny' ? (x, y, z) => x > 0 && x < 2 * pol && (x < pol - 1100 || z < -2500) : (x) => x > 0 && x < 2 * pol;
+  const wOknie = wariant === 'pelny' && !mur ? (x, y, z) => x > 0 && x < 2 * pol && (x < pol - 1100 || z < -2500) : (x) => x > 0 && x < 2 * pol;
   const w = promienie(K, T, s0, zrodla, ile, { odbic: 2, wOknie });
-  assert.ok(w.trafien > ile, nazwa);
+  assert.ok(w.trafien > (mur ? .25 : 1) * ile, nazwa);
   // Najgorsze promile to wierzchołki drobiazgów i szczeliny węższe niż 20 m: tam pole wygładza kształt.
   assert.ok(kwantyl(w.zawyzenia, .999) <= K.blad, `${nazwa}: ${opis(w)}\n zawyża ${w.zawyzaGdzie.slice(0, 5).join(' | ')}`);
-  assert.ok(kwantyl(w.sciany, .99) <= 8 && kwantyl(w.sciany, .01) >= -11, `${nazwa}: ${opis(w)}`);
-  assert.ok(w.zgodne.filter((c) => c > .866).length > w.zgodne.length * .8 && w.zgodne.filter((c) => c < 0).length < w.zgodne.length * .04, `${nazwa}: ${opis(w)}`);
+  assert.ok(kwantyl(w.sciany, .99) <= 8 && kwantyl(w.sciany, .01) >= (mur ? -14 : -11), `${nazwa}: ${opis(w)}`);
+  // żebra i rury muru są cieńsze niż 30 m, więc normalna częściej wychodzi z ich drugiej strony
+  assert.ok(w.zgodne.filter((c) => c > .866).length > w.zgodne.length * zgodnych && w.zgodne.filter((c) => c < 0).length < w.zgodne.length * (mur ? .16 : .04), `${nazwa}: ${opis(w)}`);
   assert.ok(kwantyl(w.zjawy, .99) <= 12, `${nazwa}: ${opis(w)}\n bryła w wolnym miejscu ${w.zjawaGdzie.slice(0, 5).join(' | ')}`);
 }
 test('ściany kanału, bramy i dna pod dworcem stoją tam, gdzie trójkąty modeli', async () => { for (const m of MIEJSCA) await sprawdzMiejsce(m, 700); });
