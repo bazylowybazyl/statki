@@ -16,7 +16,7 @@ import { RODZAJ, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { ID_BRONI, ZD_TRAF } from '../../okrety-szkielet/walka/walka.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { mocWNapedzie, punktPodKursorem } from './celowanie.js';
-import { OSRODEK, OsrodekGry, gestoscKanalu } from './osrodek.js';
+import { OSRODEK, OsrodekGry, gestoscKanalu, wPylePasa } from './osrodek.js';
 import { PRZELACZNIK_SNOPOW, SILA_SNOPOW, wlaczoneWRejestrze } from './przelaczniki.js';
 
 const WYGLADZENIE = 0.35;      // [s] gaszenie i zapalanie przy skoku i w doku
@@ -31,12 +31,13 @@ export const modulSwiatel = {
   osrodek: null,
   szukacz: false,
   reczny: null,
+  wPasie: false,
   narzedzia: null,
   moc: 0,
 
   async start(ctx) {
     this.ctx = ctx;
-    this.szukacz = false; this.reczny = null; this.narzedzia = null; this.moc = 0; this._zd = null; this._martwe = new WeakSet(); this._pierwsza = true;
+    this.szukacz = false; this.reczny = null; this.narzedzia = null; this.moc = 0; this.wPasie = false; this._zd = null; this._martwe = new WeakSet(); this._pierwsza = true;
     const S = new SwiatlaOkretow();
     if (!(await S.start(ctx.okr3d, Object.values(ctx.fiz.modele)))) { ctx.zglos?.('światła okrętów: obraz nie wstał (Core3D bez sceny)'); return; }
     this.obraz = S;
@@ -115,10 +116,15 @@ export const modulSwiatel = {
     this.moc += (cel - this.moc) * (t.dtK > 0 ? 1 - Math.exp(-t.dtK / WYGLADZENIE) : 0);
     if (Math.abs(cel - this.moc) < 0.004) this.moc = cel;
     W.moc = this.moc;
-    W.encja = ctx.stan?.ship ?? null;
     this._smierci(ctx);
     if (!og) { W.szukacz.wl = false; return; }
-    const p = og.rama.pos, a = fiz.atmosfera, x = ctx.u.X + p[0], y = ctx.u.Y + p[1];
+    const p = og.rama.pos, a = fiz.atmosfera, x = ctx.u.X + p[0], y = ctx.u.Y + p[1], statek = ctx.stan?.ship;
+    // Pas asteroid zapala graczowi własną parę reflektorów wszędzie, gdzie się budzi, także przy rzadkich skałach nad Ziemią. Poza pyłem
+    // świeci nasza para, a dawna (parę stopni w dół, ze stałej wysokości) zostaje zgaszona.
+    this.wPasie = wPylePasa(ctx.sw?.beltWorld?.field, x, -y, this.wPasie);
+    W.pas += ((this.wPasie ? 1 : 0) - W.pas) * (t.dtK > 0 ? 1 - Math.exp(-t.dtK / WYGLADZENIE) : 0);
+    if (Math.abs((this.wPasie ? 1 : 0) - W.pas) < 0.004) W.pas = this.wPasie ? 1 : 0;
+    if (statek) statek.roadLightsOff = W.wl && W.pas < 0.5;
     this.osrodek.klatka(t.dtGry > 0 ? t.dtGry : 0, gestoscKanalu(this._kanal(), x, y, p[2]), a ? ctx.lot21?.k ?? null : null, a ? a.h : 0);
     W.szukacz.wl = this.szukacz;
     if (!this.szukacz) return;
@@ -134,7 +140,7 @@ export const modulSwiatel = {
   hak(ctx) {
     const m = this;
     return {
-      stan: () => ({ wlaczone: wlaczoneWRejestrze(ctx.przelaczniki), moc: +m.moc.toFixed(3), szukacz: m.szukacz, ...m.obraz?.stat, pamiecMB: m.obraz ? +(m.obraz.pamiec() / 1048576).toFixed(1) : 0,
+      stan: () => ({ wlaczone: wlaczoneWRejestrze(ctx.przelaczniki), moc: +m.moc.toFixed(3), szukaczWl: m.szukacz, pas: m.obraz ? +m.obraz.wej.pas.toFixed(2) : 0, ...m.obraz?.stat, pamiecMB: m.obraz ? +(m.obraz.pamiec() / 1048576).toFixed(1) : 0,
         osrodek: m.obraz ? { tlo: +m.obraz.wej.osrodek.tlo.toFixed(3), kule: m.obraz.wej.osrodek.n, powietrze: m.obraz.wej.osrodek.powietrze ? +m.obraz.wej.osrodek.powietrze.gestosc.toFixed(3) : 0 } : null }),
       /** Tylko te światła, bez reszty przełącznika (pomiar czasu karty): true, false, null — za przełącznikiem. */
       ustaw(wl = null) { m.narzedzia = wl === null ? null : !!wl; return m.narzedzia; },

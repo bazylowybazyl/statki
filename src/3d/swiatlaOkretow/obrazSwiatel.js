@@ -12,7 +12,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
-import { MODEL_LIGHT_OWNER, OMNI, shipLightsAdded } from '../fx/lightGrid.js';
+import { MODEL_LIGHT_OWNER, OMNI } from '../fx/lightGrid.js';
 import { WARIANT_INSTANCJI, compileAsyncNaCelu } from '../rozgrzewka.js';
 import { KAFLE, CienieBryl } from './cienieBryl.js';
 import { MASEK, NR_MASKI, maskiSiatki } from './maski.js';
@@ -95,9 +95,9 @@ export class ObrazSwiatel {
   swiatla(ctx) {
     if (!this._gotowe) return;
     const L = this.rekordy, D = L.dane, W = this.wej, T = this.strojenie, st = this.stat, grid = ctx.grid, obrazy = this.swiat.obrazy, gracz = this.swiat.obrazGracza(), K = this._maskaR, P = this._P;
-    // w pyle pasa asteroid gracz ma własną parę reflektorów pasa ze snopem liczonym przez pył: druga by się dublowała
-    const wPasie = W.encja !== null && gracz !== null && shipLightsAdded(grid, W.encja);
-    if (wPasie) for (let i = 0; i < L.n; i++) { const o = i * KROK_REKORDU; if (D[o + POLE.RODZAJ] === RODZAJ.REFLEKTOR && D[o + POLE.OKRET] >= 0 && obrazy[D[o + POLE.OKRET]] === gracz) { D[o + POLE.I] = 0; D[o + POLE.J] = 0; } }
+    // w gęstym pyle pasa asteroid gracz ma parę reflektorów pasa ze snopem liczonym przez pył: druga by się dublowała
+    const swoje = 1 - Math.min(1, Math.max(0, W.pas));
+    if (swoje < 1 && gracz !== null) for (let i = 0; i < L.n; i++) { const o = i * KROK_REKORDU; if (D[o + POLE.RODZAJ] === RODZAJ.REFLEKTOR && D[o + POLE.OKRET] >= 0 && obrazy[D[o + POLE.OKRET]] === gracz) { D[o + POLE.I] *= swoje; D[o + POLE.J] *= swoje; } }
     this.cienie.przydziel(L, obrazy, gracz, T.cienie ? W.jakosc : 0, W.pudla);
     this.maski.zacznij();
     P.ox = grid.originX; P.oy = grid.originY; P.moc = T.plama;

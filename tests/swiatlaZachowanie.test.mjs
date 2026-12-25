@@ -187,6 +187,11 @@ test('Słońce: w pełnym lampy przygasają, w cieniu planety pełna moc', () =>
   } finally { Object.assign(STAN_CIENIA, zapas); }
 });
 
+test('lampa pokładowa: z góry i zza niej pełna moc, z niska pod światło przygasa', () => {
+  const g = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], p = [0, 0, 0, 1, 0, 0], ile = (x, y, z) => { const e = new Float64Array(16); e[12] = x; e[13] = y; e[14] = z; M._oko = e; return M._podSwiatlo(p, g); };
+  assert.equal(ile(600, 0, 770), 1, 'kamera gry'); assert.equal(ile(-900, 0, 100), 1, 'zza lampy'); assert.ok(Math.abs(ile(900, 0, 100) - 0.25) < 1e-9, 'naprzeciw'); const bok = ile(100, 900, 100); assert.ok(bok > 0.7 && bok < 1);
+});
+
 test('nawigacyjne: lewa burta czerwona, prawa zielona, światło na poszyciu tylko w błysku', () => {
   nowaScena(); patrz(0, -500, 700);
   const g = okret(5), P = NAV_BLINK_PATTERNS[0], okres = P.period * 1000, chwila = (u) => { klatki([g], PELNO); const cel = (((u - navPhaseFromId(5)) % 1) + 1) % 1 * okres; return klatki([g], 1, ((cel - teraz % okres + okres) % okres + okres) / 1000); };

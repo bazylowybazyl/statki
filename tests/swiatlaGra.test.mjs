@@ -145,6 +145,15 @@ test('gra: kursor prowadzi reflektor, prąd, skok i dok gaszą, trafienie mruga'
   assert.equal(klatka().length, 0); assert.equal(S.wej.wl, false);
 });
 
+test('pas asteroid: nad Ziemią i przy ringu świeci nasza para, w gęstym polu para pasa, granica nie mruga', async () => {
+  const { wPylePasa } = await import('../src/gra/swiatla/osrodek.js'), { createBeltWorld } = await import('../src/game/beltWorld.js'), { zbudujUklad } = await import('../src/gra/mapaUkladu.js');
+  const u = zbudujUklad(), pas = createBeltWorld({ planets: u.planets, sun: u.SUN, auToWorld: u.auInWorldUnits }), Z = u.planets.find((k) => k.id === 'earth');
+  for (const [dx, dy] of [[0, 0], [45000, 0], [-60000, 30000], [0, 250000]]) assert.equal(wPylePasa(pas.field, Z.x + dx, Z.y + dy), false, `Ziemia ${dx}, ${dy}`);
+  const S = (pas.field.familyPeaks() || pas.field._famPeaks).filter((s) => pas.field.densityAt(s.x, s.y) > 0); assert.ok(S.length); assert.ok(S.filter((q) => wPylePasa(pas.field, q.x, q.y)).length > 0.9 * S.length, 'szczyty pola');
+  const pole = (cluster) => ({ sampleMacro: (x, y, m) => { m.cluster = cluster; m.rim = 0; return m; } });
+  assert.equal(wPylePasa(pole(0.06), 0, 0, false), false); assert.equal(wPylePasa(pole(0.06), 0, 0, true), true, 'raz w pyle, zostaje do wyraźnego wyjścia'); assert.equal(wPylePasa(pole(0.01), 0, 0, true), false); assert.equal(wPylePasa(null, 0, 0, true), false);
+});
+
 test('strażnik: reflektor nie rusza wykrywania, moduł nie używa starych snopów', () => {
   const src = ['modul', 'celowanie', 'osrodek', 'przelaczniki', 'akcje'].map((f) => readFileSync(new URL(`../src/gra/swiatla/${f}.js`, import.meta.url), 'utf8')).join('\n');
   assert.doesNotMatch(src, /snopy3D|zdalna|wKrokach|sygnatur|Math\.random/);

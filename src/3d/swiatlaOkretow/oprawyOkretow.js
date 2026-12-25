@@ -296,7 +296,7 @@ export class OprawyOkretow {
       const g = ob.partie.grupa.matrixWorld.elements, b = l.obj * POZA_FLOAT, V = ob.partie.poza, nx = V[b] * l.nx + V[b + 1] * l.ny + V[b + 2] * l.nz, ny = V[b + 4] * l.nx + V[b + 5] * l.ny + V[b + 6] * l.nz, nz = V[b + 8] * l.nx + V[b + 9] * l.ny + V[b + 10] * l.nz;
       const NX = g[0] * nx + g[4] * ny + g[8] * nz, NY = g[1] * nx + g[5] * ny + g[9] * nz, NZ = g[2] * nx + g[6] * ny + g[10] * nz;
       D[o + P.NX] = NX; D[o + P.NY] = NY; D[o + P.NZ] = NZ; D[o + P.ND] = l.wys - l.gleb - (NX * p[0] + NY * p[1] + NZ * p[2]);
-      if (l.klasa === 'poklad' && m > 0) D[o + P.I] *= this._podSwiatlo(p, NX, NY, NZ);
+      if (l.klasa === 'poklad' && m > 0) D[o + P.I] *= this._podSwiatlo(p, g);
       if (m > 0) st.podswietlenie++;
     }
     if (st.okrety <= LIMITY.nawigacja) this._nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy);
@@ -304,11 +304,11 @@ export class OprawyOkretow {
 
   /**
    * Lampa pokładowa świeci płasko, więc kamera stojąca nisko naprzeciw niej widzi w lakierze sam połysk, jaśniejszy od wszystkiego dookoła.
-   * Taka lampa przygasa do 40%; z kamery gry (z góry) i zza lampy nic się nie zmienia.
+   * Taka lampa przygasa do jednej czwartej; z kamery gry (z góry) i zza lampy nic się nie zmienia. `g` — macierz okrętu.
    */
-  _podSwiatlo(p, nx, ny, nz) {
+  _podSwiatlo(p, g) {
     const e = this._oko, x = e[12] - p[0], y = e[13] - p[1], z = e[14] - p[2], d = Math.sqrt(x * x + y * y + z * z) || 1;
-    return 1 - 0.6 * gladko(-0.1, 0.7, (x * p[3] + y * p[4] + z * p[5]) / d) * (1 - gladko(0.4, 0.75, (x * nx + y * ny + z * nz) / d));
+    return 1 - 0.75 * gladko(-0.1, 0.6, (x * p[3] + y * p[4] + z * p[5]) / d) * (1 - gladko(0.3, 0.7, Math.abs(x * g[8] + y * g[9] + z * g[10]) / d));
   }
 
   /** Mała lampa wisząca krzywo: ta sama odchyłka przez całe życie okrętu. */

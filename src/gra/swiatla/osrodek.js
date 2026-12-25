@@ -10,6 +10,7 @@ import { powietrzeCiala } from '../../game/planeta21/powietrzeCial.js';
 
 export const OSRODEK = Object.freeze({
   kanal: 0.2, zapasKanalu: 1400, sufitKanalu: 2700, dnoKanalu: -2250,
+  pylPasa: Object.freeze([0.03, 0.09]),   // pole pasa asteroid (skupisko + obrzeże), od którego za gracza świeci para pasa: powrót, wejście
   poBitwie: 0.04,                         // resztki dymu wszędzie, gdy kłębów jest dużo
   powietrzePelne: 1.0,                    // [kg/m³] taka gęstość to pełna gęstość snopu
   rakieta: Object.freeze({ r: 170, gestosc: 0.35, trwa: 7 }), smierc: Object.freeze({ r: 0.75, gestosc: 0.6, trwa: 45 })
@@ -21,6 +22,17 @@ export function gestoscKanalu(K, x, y, z) {
   if (!K || z > OSRODEK.sufitKanalu || z < OSRODEK.dnoKanalu) return 0;
   const dx = x - K.x, dy = y - K.y;
   return OSRODEK.kanal * pas(Math.sqrt(dx * dx + dy * dy) - K.r, K.pol, OSRODEK.zapasKanalu);
+}
+
+const _makro = { weight: 0, gap: 1, cluster: 0, rim: 0, depth: 0, density: 0, ice: 0, region: null, hole: 1, gas: 0 };
+/**
+ * Czy gracz w (x, y) świata gry jest w gęstym pyle pasa. `pole` — `beltWorld.field`, `byl` — poprzednia odpowiedź. Sam region pasa nie
+ * wystarcza: rzadkie skały bliskie Ziemi budzą pas także nad ringiem, a pyłu tam nie ma.
+ */
+export function wPylePasa(pole, x, y, byl = false) {
+  if (!pole || typeof pole.sampleMacro !== 'function') return false;
+  const m = pole.sampleMacro(x, y, _makro);
+  return m.cluster + m.rim > OSRODEK.pylPasa[byl ? 0 : 1];
 }
 
 const _a = { temp: 0, rho: 0, cis: 0, dzwiek: 0 }, _b = { temp: 0, rho: 0, cis: 0, dzwiek: 0 };

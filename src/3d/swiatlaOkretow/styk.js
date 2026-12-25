@@ -83,7 +83,10 @@ export function utworzWejscie() {
     snopy: 1,
     /** 0 niska, 1 średnia, 2 wysoka, 3 ultra. */
     jakosc: 2,
-    /** Obiekt gracza, którego pas asteroid oświetla własną parą (`shipLightsAdded`); null — brak pasa. */
-    encja: null
+    /**
+     * 0…1: gracz leci w gęstym pyle pasa asteroid, gdzie świeci za niego para reflektorów pasa (snop liczony przez pył, cień skał).
+     * Nasza para ustępuje jej o tyle; reszta lamp świeci dalej.
+     */
+    pas: 0
   };
 }
