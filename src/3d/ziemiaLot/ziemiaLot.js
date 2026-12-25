@@ -146,9 +146,9 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
 
   /**
    * Co klatkę, także z orbity. `oko` — kamera sceny; `x, y, z` — jej miejsce względem środka Ziemi (osie sceny);
-   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1; `czas` — zegar chmur, ten sam co w `obraz.ustaw`. Zwraca wagę globu po uwzględnieniu gryzu.
+   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1; `czas` i `chmury` — jak w `obraz.ustaw`. Zwraca wagę globu po uwzględnieniu gryzu.
    */
-  function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0) {
+  function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0, chmury = 1) {
     // Chmury globu płyną z tym samym wiatrem co ławice silnika, więc po godzinie nadal stoją nad tym samym miejscem.
     const kat = gruntGlobu && !zRegul ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
@@ -163,7 +163,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
       gruntGlobu.klatka(transformacja, sun, wGen, pole.mapa && r < k.R + 1.6e6 && r > k.R ? gryz.wysokoscPod(wGen, r) : 0);
     }
     // Poniżej przejścia nadpisuje to `obraz.ustaw`.
-    if (scenaGruntu && waga >= 1) scenaGruntu.ustawZDaleka(wGen, sun, czas);
+    if (scenaGruntu && waga >= 1) scenaGruntu.ustawZDaleka(wGen, sun, czas, Number(chmury));
     const g = gryz.ustaw(wGen.x, wGen.y, wGen.z, sun, 1 - waga);
     gryz.osadz(oko.position, orientacja, oko.quaternion);
     // Kula świata gryzu widziana z kamery, za progiem widoczności schowana z powrotem za horyzont.

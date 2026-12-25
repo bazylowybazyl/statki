@@ -65,7 +65,7 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
     const lokalnie = 1 - lokalnie0 * lokalnie0 * (3 - 2 * lokalnie0);
     doSlonca.set(slonce.x - k.x - x * lokalnie, k.y - slonce.y - y * lokalnie, -z * lokalnie).normalize();
     sun.copy(doSlonca).transformDirection(transformacja);
-    globus.ustaw(ziemia.klatka(oko, x, y, z, doSlonca, waga, dt, czas));
+    globus.ustaw(ziemia.klatka(oko, x, y, z, doSlonca, waga, dt, czas, chmury));
     core.markPlanetLayersActive(true, false);
     if (h >= globus.koniec || h < DNO_NIEBA) { grupa.visible = false; return stan; }
     grupa.visible = true;
