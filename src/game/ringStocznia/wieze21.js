@@ -214,7 +214,7 @@ export function utworzWieze21(o) {
     const d = Math.sqrt(d2), e = Math.asin(c / d) * STOPNI, alfa = Math.atan2(a, b); _gr[2] = alfa; graniceKuli(nr); if (e < _gr[0] || e > _gr[1]) return false;
     let i = Math.round(alfa * SEKTOROW_MASKI / (2 * Math.PI)); if (i < 0) i += SEKTOROW_MASKI; if (i >= SEKTOROW_MASKI) i -= SEKTOROW_MASKI;
     const M = MASKI[nr]; if (d + ZA_CELEM >= KROK_MASKI * M[3 * i + 2] && (e + 90 < M[3 * i] || e + 90 > M[3 * i + 1])) return false;
-    const h2 = a * a + b * b;
+    const h2 = a * a + b * b + 1e-6;
     for (let q = OD_OBOK[nr]; q < OD_OBOK[nr + 1]; q++) {      // odcinek do celu i słup sąsiedniej wieży: od wejścia do wyjścia w rzucie z góry, potem wysokości w tych miejscach
       const p = 5 * OBOK[q]; let x = SL[p] - S_[nr]; x -= o.obwod * Math.floor(x / o.obwod + .5); const r = SL[p + 2]; if (a > 0 ? x < -r || x > a + r : x > r || x < a - r) continue; const y = SL[p + 1] - B_[nr], r2 = SL[p + 2] * SL[p + 2], t = (x * a + y * b) / h2, u = x - t * a, v = y - t * b, w = r2 - u * u - v * v; if (w <= 0) continue;
       const l = Math.sqrt(w / h2), t0 = t - l > 0 ? t - l : 0, t1 = t + l < 1 ? t + l : 1; if (t0 >= t1) continue; const z0 = Z_[nr] + t0 * c, z1 = Z_[nr] + t1 * c; if ((z0 < SL[p + 3] && z1 < SL[p + 3]) || (z0 > SL[p + 4] && z1 > SL[p + 4])) continue; return false;

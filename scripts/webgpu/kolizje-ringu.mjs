@@ -1,8 +1,8 @@
 // Kolizje w ringu w PRAWDZIWEJ grze: ściany ringu i statki w kanale, klawiszami gracza.
 //   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
-//     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka]
+//     [--sceny otarcie,brama,obrot,wieza,ksztalt,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka]
 // otarcie — burta kanału pod małym kątem; brama — bramą G środkiem do kanału i czołem w ścianę obok wlotu; obrot — pełny obrót na osi kanału; wieza — lot w wieżę nad
-// miastem; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
+// miastem; ksztalt — lewy brzeg miasta przy starcie: lot przez wycięty pokład, czołem w wąski mur i w wieżę na rogu, dolot do bramy G0004 między wielkimi wieżami; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
 // ścianę albo pole się zmieniło (końce tarasu, pokład hali C, M03, rampa i stacja w mieście B, ujście, grobla), wolną kamerą; przelot — 30 s kanałem, czasy klatek i kroku fizyki z kolizjami i bez; wylaczone — F2 „Kolizje w ringu” wyłączone na żywo, okręt przelatuje przez burtę, a
 // włączone z powrotem w ścianie wyprowadzają go na zewnątrz; tor — druga gra z torem: przejazd do miasta B i obwód z powrotem nad kolejką statków.
 // zblizka (osobno) — czołem we frachtowiec, w ścianę i otarcie burty, wolną kamerą z boku.
@@ -14,7 +14,7 @@ import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, s
 import { czekajNaMiejsceChrome } from '../../dema/rdzen-cdp.js';
 
 const args = parseArgs(), okret = args.okret || 'atlas', out = join(repo, args.out || `.tmp/kolizje/gra-${okret}`), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
-const SCENY = String(args.sceny || 'otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor').split(','), LUK = 200000;
+const SCENY = String(args.sceny || 'otarcie,brama,obrot,wieza,ksztalt,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor').split(','), LUK = 200000;
 mkdirSync(out, { recursive: true });
 process.env.HULLFALL_CHROME_MAX ??= '1'; await czekajNaMiejsceChrome('kolizje-ringu: miejsce przed serwerem');
 const { server, base } = await startVite(5900 + Math.floor(Math.random() * 40));
@@ -80,6 +80,14 @@ const S = {
   },
   async obrot() { await start({ luk: LUK }); await lec(9, ['KeyA']); await zrzut('obrot'); await lec(16, ['KeyA']); await koniec('obrót na osi', 'nic'); await start({ luk: LUK, bok: 1000, z: -1300 }); await lec(8, ['KeyA'], 'U.length > 3'); await zrzut('obrot-przy-burcie'); await lec(6, ['KeyA']); await koniec('obrót przy burcie', null); },
   async wieza() { await start({ luk: -28950, bok: -8500, z: 160, v: 350 }); await zrzut('wieza-dolot'); await lec(12, ['KeyW'], 'U.length > 0'); await zrzut('wieza-uderzenie'); await lec(1.5, ['KeyW']); await zrzut('wieza-zgniot'); await lec(3); await koniec('wieża', 'sciana'); },
+  async ksztalt() {
+    const K = await js('return h.stocznia.stan().orbita.krok'), W = await js("return h.wieze21?.wieze?.() ?? null"); if (!W?.length) zle('ksztalt: gra nie ma wież'); const w = (id) => W?.find((q) => q.id === id) ?? { s: 72 * K, bok: 9572 };
+    await start({ luk: 63 * K, bok: 9000, z: -1500, v: 300 }); await lec(2, ['KeyW']); await zrzut('wyciecie'); await lec(6, ['KeyW']); await koniec('lot przez wycięty pokład', 'nic');
+    await start({ luk: 66 * K, bok: 9600, z: -1950, kurs: -90, v: 320 }); await lec(1, ['KeyW']); await zrzut('mur-dolot'); await lec(12, ['KeyW'], 'U.length > 0'); await zrzut('mur-uderzenie'); await lec(2); await zrzut('mur-po'); let s = await koniec('czołem w wąski mur', 'sciana'); if (s.gdzie.bok < 6200) zle('mur: okręt za ścianą, bok ' + s.gdzie.bok.toFixed(0));
+    const r = w('R72'); await start({ luk: r.s, bok: r.bok + 4200, z: -900, kurs: -90, v: 320 }); await lec(1, ['KeyW']); await zrzut('wieza-rog-dolot'); await lec(14, ['KeyW'], 'U.length > 0'); await zrzut('wieza-rog-uderzenie'); await lec(3); await zrzut('wieza-rog-po'); s = await koniec('czołem w wielką wieżę', 'sciana'); if (s.gdzie.bok < r.bok + 700) zle('wieża: okręt w baszcie, bok ' + s.gdzie.bok.toFixed(0));
+    const b = await js("const M = await import('/src/game/ringStocznia/bramy21.js'); return M.lukBramy21(h.stocznia.stan().orbita, 3)"); await start({ luk: b, bok: 26000, kurs: -90, v: 420 }); await lec(3, ['KeyW']); await zrzut('dolot-26'); await lec(9, ['KeyW']); await zrzut('dolot-21'); await lec(9, ['KeyW']); await zrzut('dolot-16'); await koniec('dolot między wieżami bramy', 'nic');
+    await start({ luk: 121000, bok: 0, v: 300 }); await lec(5, ['KeyW']); await zrzut('kanal-121'); await lec(20, ['KeyW']); await zrzut('kanal-127'); await start({ luk: 163000, bok: 0, kurs: 180, v: 300 }); await lec(5, ['KeyW']); await zrzut('kanal-163-wstecz'); await koniec('kanałem obok wąskiego muru', 'nic');
+  },
   async statek() {
     await start({ luk: LUK, bok: -705, z: -350 }); await lec(12, ['KeyF']); await zrzut('ustepowanie'); await lec(10); await koniec('zejście na szlak', 'nic');
     await start({ luk: LUK, bok: -705, z: -1110, kurs: 180, v: 320 }); await js('window.__roz = h.ruchRingu.stan().rozbite; return 1'); await lec(20, ['KeyW'], 'h.ruchRingu.stan().rozbite > window.__roz'); await sleep(120); await zrzut('zderzenie-ze-statkiem'); await lec(.6); await zrzut('zderzenie-wybuch'); const s = await koniec('czołem w ruch', null); console.log('statki', JSON.stringify(s.ruch));
