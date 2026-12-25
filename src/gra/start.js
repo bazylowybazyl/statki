@@ -25,10 +25,10 @@ import { wyborStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_LOD, wczytajLod } from './lod.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
+import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, zoomStartu, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
-import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
+import { wczytajModele, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
 import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
@@ -147,7 +147,14 @@ async function main() {
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
-  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona');
+  const okretGracza = przelaczniki.dodaj({
+    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
+    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
+    domyslna: 'atlas', tryb: 'przeladuj'
+  });
+  const superkapitalBitwy = przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
+  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', [okretGracza, superkapitalBitwy]);
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
   // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
@@ -190,12 +197,6 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true });
   okr3d.trybLod = przelaczniki.dodaj({ ...PRZELACZNIK_LOD, przyZmianie: v => { okr3d.trybLod = v; } });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
-  const okretGracza = przelaczniki.dodaj({
-    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz superkapitał do próby uzbrojenia. Aquila to nowy okręt Terra Novy. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
-    domyslna: 'atlas', tryb: 'przeladuj'
-  });
   const F = utworzFizyke(dane, {
     okretGracza: probaSzkla === 'gracz' ? 'proba-szkla' : okretGracza,
     // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
@@ -225,6 +226,7 @@ async function main() {
     let wierzch = 0;
     for (let i = 5; i < A.length; i += 6) if (A[i] > wierzch) wierzch = A[i];
     ustawZblizenie(kam, stan.ship.h, wierzch);
+    kam.zoom = kam.zoomCel = zoomStartu(kam);
   }
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
   if (!F.zdalna.gotowy) zglos('worker fizyki nie zgłosił gotowości w 20 s');

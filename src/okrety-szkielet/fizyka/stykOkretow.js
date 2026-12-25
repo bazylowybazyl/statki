@@ -22,7 +22,7 @@ import { SiatkaWezlow } from './siatkaWezlow.js';
  *  zgniotKrok / zgniotDroga — sufit przesunięcia węzła zgniotem w jednym kroku: stała [j.] + udział drogi zbliżania
  *  ciał w kroku (reszta wniknięcia schodzi w następnych krokach). */
 export const STROJ_OKRETOW = { luz: 1, beta: 0.1, vRozsuw: 8, zapasWstepny: 6, zgniotKrok: 2, zgniotDroga: 1.5 };
-export const R_WEZ = 18;        // promień szukania węzłów Q wokół punktu [j.] (przemieszczenie lokalne, druga strona styku)
+export const R_WEZ = 18;        // promień szukania węzłów Q wokół punktu [j.] (przemieszczenie lokalne, druga strona styku), × oczko okrętu Q
 const KQ = 4;
 /** Część (ciało ≠ 0) poniżej tylu węzłów w styku z obcym okrętem dostaje sam impuls, bez zgniotu (12-10). */
 export const CZESC_BEZ_ZGNIOTU = 8;
@@ -254,7 +254,7 @@ export class StykOkretow {
     const ruch = vl > 5;
     if (ruch) { vx /= vl; vy /= vl; vz /= vl; }
     const ocena = (d, nx, ny, nz) => ruch ? d / Math.max(0.15, -(nx * vx + ny * vy + nz * vz)) : d;
-    const kwez = this._kwez, kwag = this._kwag;
+    const kwez = this._kwez, kwag = this._kwag, R0 = R_WEZ * Q.oczko;
     // Wystające brzegi mogą być poza indeksem próbek spoczynkowych. Jak inne punkty
     // kadłuba testujemy je o bryłę sąsiada, z ramieniem siły w miejscu kontaktu.
     const od = cialo === 0 ? P.plyty?.odgiecia : null;
@@ -284,7 +284,7 @@ export class StykOkretow {
       if (SW === null) SW = Q.siatkaKroku(XQ, this._krokId);
       // węzły ciała głównego Q w kuli R — siatka węzłów na bieżących pozycjach (`siatkaWezlow.js`; ten sam zbiór
       // i ta sama kolejność co dawne zapytanie indeksu punktów, bez przeglądu próbek i nadmiaru)
-      for (let proba = 0, R = R_WEZ; proba < 3 && nw === 0; proba++, R *= 2) {
+      for (let proba = 0, R = R0; proba < 3 && nw === 0; proba++, R *= 2) {
       this.stat.zapytania++;
       const nq = SW.zapytaj(XQ, _m[0], _m[1], _m[2], R);
       this.stat.wezlyQ += nq;
@@ -639,17 +639,17 @@ export class StykOkretow {
     // stan na OKRĘCIE (`StykSzkieletu`), wspólny dla wszystkich par z jego udziałem — bryła liczona raz na okręt
     const S = strona === 0 ? this.A : this.B, m = S.model, V0 = this._obj0[strona];
     const st = S._brylaGlowna || (S._brylaGlowna = { wer: -1, glowne: -1, V0, V: V0 });
-    if (st.wer !== m.wersjaCial) { st.wer = m.wersjaCial; this._przebudujBryle(st, m); }
+    if (st.wer !== m.wersjaCial) { st.wer = m.wersjaCial; this._przebudujBryle(st, m, S.oczko); }
     this.objetosc[strona] = st.V;
   }
 
-  _przebudujBryle(st, m) {
+  _przebudujBryle(st, m, oczko) {
     const b0 = m.bodies[0], g = b0 && !b0.dead ? b0.activeNodes : 0;
     if (st.glowne < 0 && g >= m.n) { st.glowne = g; return; }
     if (st.glowne >= 0 && Math.abs(g - st.glowne) < PROG_BRYLY * m.n) return;
     st.glowne = g;
     const V0 = st.V0, M0 = V0.mapa, W = M0.W, H = M0.H, cell = M0.cell, P0 = m.P0;
-    const zyje = new Uint8Array(W * H), r = PROMIEN_BRYLY / cell, r2 = r * r;
+    const zyje = new Uint8Array(W * H), r = PROMIEN_BRYLY * oczko / cell, r2 = r * r;
     for (let k = 0; k < m.n; k++) {
       if (m.indeksCiala(k) !== 0) continue;
       const fx = (P0[k * 3] - M0.x0) / cell, fy = (P0[k * 3 + 1] - M0.y0) / cell;

@@ -606,7 +606,7 @@ export const MASTER_WEAPONS = {
   // `burstCount` impulsów co `burstDelay` s, wieża przez cały czas prowadzi cel (`traverse` — obrót kuli [°/s]).
   tn_orbis: {
     id: 'tn_orbis', name: 'Orbis', mountType: 'special', category: 'beam', size: 'Capital',
-    baseDamage: 330, baseRange: 3000, baseSpeed: Infinity, cooldown: 3.8, duration: 0.17, spread: 0, shieldDamageMul: 0.7,
+    baseDamage: 210, baseRange: 3000, baseSpeed: Infinity, cooldown: 3.8, duration: 0.17, spread: 0, shieldDamageMul: 0.7,
     chargeTime: 0.5, burstCount: 11, burstDelay: 0.075, traverse: 60,
     structuralPenetration: { depth: 215, radius: 7 }, barrelsPerShot: 1,
     energyCost: 60, recoil: 0, shake: 4, impactScale: 2, vfxColor: '#3d9bff', model3D: 'tnGlowna', render3dOnly: true,
@@ -615,9 +615,38 @@ export const MASTER_WEAPONS = {
   // Mała kula laserowa (użytkownik 2026-12-25: mniejsze lasery zamiast Tempestów). Krótkie impulsy, siła na sekundę jak Tempest Mk II.
   tn_orbis_m: {
     id: 'tn_orbis_m', name: 'Orbis Minor', mountType: 'main', category: 'beam', size: 'M',
-    baseDamage: 24, baseRange: 2150, baseSpeed: Infinity, cooldown: 0.85, duration: 0.12, spread: 0, traverse: 95,
+    baseDamage: 24, baseRange: 1650, baseSpeed: Infinity, cooldown: 0.85, duration: 0.12, spread: 0, traverse: 95,
     barrelsPerShot: 1, energyCost: 7.5, recoil: 0, shake: 1, vfxColor: '#58b0ff', model3D: 'tnBateria', render3dOnly: true,
     description: 'Mniejsza kula laserowa. Bije krótkimi impulsami, które trafiają natychmiast.'
+  },
+  // Wielka kula superkapitału: ta sama wiązka co Orbis, grubsza i dłuższa. Dalej krótszy zasięg niż działa szynowe Marsa.
+  tn_orbis_g: {
+    id: 'tn_orbis_g', name: 'Orbis Maior', mountType: 'special', category: 'beam', size: 'Capital',
+    baseDamage: 480, baseRange: 3400, baseSpeed: Infinity, cooldown: 8.5, duration: 0.17, spread: 0, shieldDamageMul: 0.7,
+    chargeTime: 1.1, burstCount: 17, burstDelay: 0.075, traverse: 26,
+    structuralPenetration: { depth: 320, radius: 10 }, barrelsPerShot: 1,
+    energyCost: 170, recoil: 0, shake: 9, impactScale: 3.2, vfxColor: '#3d9bff', model3D: 'tnGlowna', render3dOnly: true,
+    description: 'Wielka kula laserowa superkapitału. Ładuje się ponad sekundę, potem długo tnie poszycie grubą wiązką.'
+  },
+  // RAKIETY ENERGETYCZNE Terra Novy (użytkownik 2026-12-25: „niebieskie energetyczne rakiety pociski (…) słabsze obrażenia ale nie mają
+  // limitu amunicji”): grot plazmy w polu magnetycznym, bez korpusu, dymu i `ammo`. Salwa bierze energię z reaktora (`energyMissile`).
+  tn_fulmen: {
+    id: 'tn_fulmen', name: 'Fulmen', mountType: 'missile', category: 'rocket', size: 'M', energyMissile: true,
+    baseDamage: 250, baseRange: 3900, baseSpeed: 2700, cooldown: 5.5,
+    burstCount: 4, burstDelay: 0.11, turnRate: 820, homingDelay: 0.08, explosionRadius: 34,
+    launchElevation: 78, ejectSpeed: 640, ignitionDelay: 0.16, boostAccel: 4200, launchTurnRate: 520,
+    dispersal: 46, dispersalTime: 0.26, weave: 5, weaveHz: 1.6, cruiseAltitude: 70, launchPorts: 4, pdHp: 26,
+    energyCost: 36, recoil: 1, shake: 0.8, rocketVfx: 'plasma', vfxColor: '#49b4ff',
+    description: 'Salwa czterech naprowadzanych grotów plazmy. Słabsze od rakiet, ale nie mają amunicji: wystarcza im reaktor.'
+  },
+  tn_fulmen_t: {
+    id: 'tn_fulmen_t', name: 'Fulmen Maior', mountType: 'missile', category: 'torpedo', size: 'L', energyMissile: true,
+    baseDamage: 900, baseRange: 3400, baseSpeed: 1500, cooldown: 14,
+    burstCount: 1, burstDelay: 0.1, turnRate: 210, homingDelay: 0.3, explosionRadius: 105,
+    ejectSpeed: 420, ignitionDelay: 0.3, boostAccel: 1500, launchTurnRate: 150,
+    dispersal: 14, dispersalTime: 0.5, weave: 1, weaveHz: 0.7, cruiseAltitude: 40, launchPorts: 1, pdHp: 130, bodyScale: 2.4,
+    energyCost: 95, recoil: 2, shake: 2.4, rocketVfx: 'plasma', vfxColor: '#6fc4ff',
+    description: 'Ciężki grot plazmy z rury torpedowej superkapitału. Leci wolno, ale jeden wyrywa całą płytę.'
   },
   hexlance_siege: {
     id: 'hexlance_siege', name: 'Hexlance Siege Cannon', mountType: 'builtin', category: 'superweapon', size: 'Capital',
@@ -890,6 +919,8 @@ const CATEGORY_PROFILE = Object.freeze({
   // a nie od samego gniazda.
   hangar: { damage: DAMAGE_TYPE.CARRIER, ammo: null, shotsPerAmmo: 0, good: WEAPON_GOOD.SQUADRON }
 });
+/** Rakieta energetyczna (`energyMissile`) lata jak rakieta, ale jest bronią energetyczną: bez magazynu, z reaktora. */
+const ENERGY_MISSILE_PROFILE = Object.freeze({ damage: DAMAGE_TYPE.ENERGY, ammo: null, shotsPerAmmo: 0, good: WEAPON_GOOD.ENERGY });
 
 /**
  * Ile skrzyń amunicji zjada rozmiar. Większa lufa to nie tylko mocniejszy
@@ -918,7 +949,7 @@ function weaponDef(weaponOrId) {
 
 function profileOf(weaponOrId) {
   const def = weaponDef(weaponOrId);
-  return def ? CATEGORY_PROFILE[def.category] || null : null;
+  return def ? (def.energyMissile ? ENERGY_MISSILE_PROFILE : CATEGORY_PROFILE[def.category]) || null : null;
 }
 
 /**

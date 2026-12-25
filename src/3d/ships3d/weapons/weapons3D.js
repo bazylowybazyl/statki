@@ -44,7 +44,7 @@ export function weapon3DScale(def, hullTier = 'Capital') {
 export const WEAPON3D_FAMILY = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra',
   mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null, mars_grot: null,
-  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper', tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria',
+  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper', tn_orbis: 'tnGlowna', tn_orbis_g: 'tnGlowna', tn_orbis_m: 'tnBateria',
   railgun_mk1: 'tempest1', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1', tempest_ion_mk1: 'tempest1',
   railgun_mk2: 'tempest2', tempest_ion_mk2: 'tempest2',
   vulcan_minigun: 'vulcan', gatling_s: 'vulcan',
@@ -54,6 +54,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
   beam_continuous: 'beamC', beam_pulse: 'beamP',
   ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', laser_pd_mk1: 'heliosPd',
   flak_s: 'flakL', flak_m: 'flakL', flak_l: 'flakH', flak_capital: 'flakH',
+  tn_fulmen: 'cruise', tn_fulmen_t: 'torpedo',
   missile_rack: 'cruise', torpedo_salvo: 'cruise', fast_missile_rack: 'fast', osa_micro_missile: 'osa',
   roj_pod: 'osa', grad_launcher: 'cruise', hydra_mirv: 'cruise',
   supernova_missile: 'supernova', siege_torpedo: 'torpedo', siege_torpedo_mk2: 'torpedo',

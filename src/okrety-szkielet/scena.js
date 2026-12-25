@@ -21,7 +21,7 @@ import { BRONIE, promienWObiekty, pudlaObiektow, strzal } from './plyty/bron.js'
 import { BrylyOkretow } from './plyty/lotOdlamkow.js';
 import { promienWBelki, belkiStrzalu } from './plyty/bronBelki.js';
 import { partieZGlb, trojkatyGlb } from './obraz/glb.js';
-import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_SZKIELETU } from './modele.js';
+import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, oczkoModelu, MODELE_SZKIELETU } from './modele.js';
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
@@ -111,7 +111,8 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   const M = mocowaniaZJson(pj, com, uklad);
   const glb = partieZGlb(glbPlyt, new Map(pj.obiekty.map((o, i) => [o.nazwa, i])), M, com, uklad);
   glb.trafienia.aabb = pudlaObiektow(glb.trafienia, M.n);
-  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
+  const oczko = oczkoModelu(klucz);        // okręt dużo większy od reszty: rzadsza mapa, próbki i siatki styku
+  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4 * oczko, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
   const pole = polePowierzchni(mapa);
   let objetosc = 0, zLo = Infinity, zHi = -Infinity;
   for (let c = 0; c < mapa.W * mapa.H; c++) if (Number.isFinite(mapa.top[c])) {
@@ -128,8 +129,8 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   // rzadki — surowe pliki profilu „rzadki” z Blendera ({ sj, pj }); wariant liczony dopiero, gdy scena go wybierze
   const rzadkiZrodlo = rzadki && rzadki.sj && rzadki.pj ? { sj: rzadki.sj, pj: rzadki.pj } : null;
   return { klucz, nazwa, uklad, siatka: 'pelna', szkielet: 'pelny', rzadkiZrodlo, sj, pj, szS, szB, masyS: masyWezlow(szS, masa), masyB: masyWezlow(szB, masa), com, M, glb, mapa, pole, masa,
-    objetoscBryly: objetosc, twardosc,
-    probki: probkiPowierzchni(mapa), objetosc: objetoscZMapy(mapa), promien: R,
+    objetoscBryly: objetosc, twardosc, oczko,
+    probki: probkiPowierzchni(mapa, { krokBok: 8 * oczko, krokPlyta: 14 * oczko }), objetosc: objetoscZMapy(mapa), promien: R,
     obrys: { x0: mapa.x0, x1: mapa.x0 + mapa.W * mapa.cell, y0: mapa.y0, y1: mapa.y0 + mapa.H * mapa.cell, z0: zLo, z1: zHi } };
 }
 
@@ -232,8 +233,8 @@ export class OkretSzkieletu {
     const tw = d.twardosc || 1;
     this.model = new ModelSilnik(sz, stezenia ? d.masyS : d.masyB, { cfg, com: d.com, wytrz: this.wytrzBelek });
     this.model.twardosc = tw;
-    this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
-    this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk);
+    this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0], { oczko: d.oczko });
+    this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk, d.oczko);
     this.los = prng(ziarno);
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
       klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
@@ -613,7 +614,7 @@ export class ScenaSzkieletu {
       this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
       this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna startu (granice wysokości ± LOT_3D.granicaZ)
       this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
-      this.lot.naped = createDriveTransmission({ hullClass: this.modele[this.kluczGracza].naped || 'atlas' });
+      this.lot.naped = createDriveTransmission({ hullClass: MODELE_SZKIELETU[this.kluczGracza]?.lotGracza || 'atlas' });
       this.lot.spec = this.lot.naped.flightSpec;
     }
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();

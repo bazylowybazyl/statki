@@ -36,6 +36,7 @@ export const KAMERA_GRY = Object.freeze({
   zoomMin: 0.02, zoomMax: 3, // px CSS na j. świata przy celu kamery
   malyOkret: 900,          // j. — krótszy okręt gracza ma własne, bliższe zbliżenie (`ustawZblizenie`)
   kadrStartu: 4800,        // j. świata na wysokość kadru przy celu na starcie (zoom = wysokość okna / kadr)
+  wielkiOkret: 2500, kadrWielkiego: 2.4,   // j. — dłuższy okręt gracza (superkapitał) startuje z kadrem tyle razy większym od swojej długości
   zoomOmega: 10,           // 1/s — sprężyna log(zoom)
   kolko: 0.0012,           // mnożnik zoomu na px kółka: zoom · e^(−Δ · kolko)
   fov: 50,                 // ° — FOV (pionowy) kamery
@@ -85,18 +86,24 @@ export function ustawOkno(k, w, h) {
 
 /**
  * Najbliższe zbliżenie dla okrętu gracza. Mały (jacht, fregata) podchodzi tak blisko, że widać ludzi na pokładzie, ale oko
- * zablokowanej kamery zostaje nad najwyższym punktem kadłuba (`wierzch` — nad środkiem masy). Duże okręty jak dotąd.
+ * zablokowanej kamery zostaje nad najwyższym punktem kadłuba (`wierzch` — nad środkiem masy). Duże okręty jak dotąd. Na
+ * kilkukilometrowym superkapitale oko przy zwykłym zbliżeniu byłoby w środku kadłuba, więc on ma zbliżenie mniejsze.
  */
 export function ustawZblizenie(k, dlugosc, wierzch) {
   const T = KAMERA_GRY;
   k.okret = [dlugosc, wierzch];
   k.zoomMax = k.zoomMaxWolna = T.zoomMax;
-  if (!(dlugosc > 0) || dlugosc > T.malyOkret) return k.zoomMax;
+  k.kadr = dlugosc > T.wielkiOkret ? T.kadrWielkiego * dlugosc : T.kadrStartu;
+  if (!(dlugosc > 0) || (dlugosc > T.malyOkret && dlugosc <= T.wielkiOkret)) return k.zoomMax;
   const d = (Math.max(0, wierzch) + 0.03 * dlugosc + 4) / Math.cos(T.tiltDeg * DEG);
+  if (dlugosc > T.wielkiOkret) return (k.zoomMax = Math.min(T.zoomMax, k.viewH / (2 * d * Math.tan(T.fov * DEG / 2))));
   k.zoomMax = Math.max(T.zoomMax, Math.min(12, k.viewW / (0.36 * dlugosc), k.viewH / (2 * d * Math.tan(T.fov * DEG / 2))));
   k.zoomMaxWolna = Math.max(k.zoomMax, 24);
   return k.zoomMax;
 }
+
+/** Zoom kadru startowego okrętu gracza [px/j.]. */
+export const zoomStartu = (k) => k.viewH / (k.kadr || KAMERA_GRY.kadrStartu);
 
 /** Stan kamery: 'zablokowana' (także w trakcie powrotu) albo 'wolna'. Alt przełącza (bez argumentu). */
 export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wolna') {

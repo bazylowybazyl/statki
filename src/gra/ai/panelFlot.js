@@ -60,6 +60,8 @@ function wiersz(k, d) {
 export function panelFlot(ctx) {
   const { fiz, F } = ctx;
   const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => fiz.modele[k]);
+  // duży model, którego ta gra nie wczytała (`naZyczenie`): panel mówi, gdzie go włączyć
+  const brak = Object.keys(MODELE_SZKIELETU).filter((k) => MODELE_SZKIELETU[k].naZyczenie && !fiz.modele[k]).map((k) => MODELE_SZKIELETU[k].nazwa).join(', ');
   const przycisk = document.createElement('button');
   przycisk.id = 'floty-przycisk';
   przycisk.innerHTML = `${IKONA} Floty <b>G</b>`;
@@ -90,7 +92,7 @@ export function panelFlot(ctx) {
     </div>
     <button class="bitwa" data-bitwa></button>
     <div class="info" role="status"></div>
-    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Liczby dotyczą tylko okrętów AI. <button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
+    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Liczby dotyczą tylko okrętów AI. ${brak ? `${brak}: włącz w F2, „Superkapitał w bitwie testowej”. ` : ''}<button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
   for (const b of [przycisk, ...el.querySelectorAll('button')]) { b.type = 'button'; b.tabIndex = -1; }
   document.body.append(przycisk, el);
   const szukaj = (s) => el.querySelector(s);

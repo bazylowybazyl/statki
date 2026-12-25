@@ -8,6 +8,11 @@
 // `naped` — klasa kadłuba w tabeli lotu gry (`createDriveTransmission({ hullClass })`), także dla pilota AI.
 // `klasaWiez` — skala uzbrojenia na gniazdach z Blendera (domyślnie L). `mars` — okręt Marsa (podstawy wież zostają w obrazie,
 // dysze MAIN w barwie ARES); `wiezeZPodstawy` — skala wieży Marsa z promienia jej podstawy (`gniazda.js`).
+// `oczko` — ile razy rzadsza jest mapa wysokości i siatki styku okrętu dużo większego od reszty (`oczkoModelu`).
+// `kursOgnia: 'sila'` — pilot NPC ustawia okręt tak, żeby strzelała największa SIŁA ognia, nie najwięcej luf (`burtyModelu`, `ai/mozg.js`):
+// okręt z dwiema wielkimi kulami i dziesięcioma małymi walczy dziobem, bo obie wielkie sięgają tylko na wprost.
+// `lotGracza` — wiersz tabeli lotu okrętu gracza, gdy ma latać inaczej niż Atlas. `naZyczenie` — duży model, który gra wczytuje
+// tylko temu, kto nim leci albo włączył go w bitwie testowej (`wczytajModele`, `src/gra/okrety.js`).
 //
 // TWARDOŚĆ (12-09, użytkownik: „Atlas ma zniszczony przód, chciałbym, żeby ledwo to poczuł — był wytrzymalszy —
 // a Bellator łatwiej się poddawał niszczeniu. Coś jak twardość jest potrzebne”): JEDNA liczba na okręt, `twardosc`
@@ -28,9 +33,15 @@ const B = DANE_SZKIELETU;
 
 export const MODELE_SZKIELETU = Object.freeze({
   atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
-  'supercapital-mars': Object.freeze({ nazwa: 'Mars', kat: `${B}/supercapital-mars`, glb: 'supercapital-mars-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4, mars: true }),
+  'supercapital-mars': Object.freeze({ nazwa: 'Mars', kat: `${B}/supercapital-mars`, glb: 'supercapital-mars-plyty.glb', uklad: null, naped: 'atlas', klasa: 'kapitał', klasaWiez: 'Capital', twardosc: 4, mars: true }),
   // Supercapital Terra Novy z `scripts/blender/supercapital_tn/eksport_gry.py`: własne wieże w jednostkach okrętu (`RODZINA_Z_NAZWY`, gniazda.js).
-  'supercapital-tn': Object.freeze({ nazwa: 'Aquila', kat: `${B}/supercapital-tn`, glb: 'supercapital-tn-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
+  // Aquila i Mars to klasa kapitałowa, nie superkapitał (użytkownik 2026-12-25: „coś pomiędzy pancernikiem a supercapitalem - Capital”,
+  // „obecny Capital jak aquilla”). Superkapitał jest trzy razy dłuższy.
+  'supercapital-tn': Object.freeze({ nazwa: 'Aquila', kat: `${B}/supercapital-tn`, glb: 'supercapital-tn-plyty.glb', uklad: null, naped: 'atlas', klasa: 'kapitał', klasaWiez: 'Capital', twardosc: 4, kursOgnia: 'sila' }),
+  // Superkapitał Terra Novy, 5,3 km (użytkownik 2026-12-25: „X3 aquilla i to będzie supercapital”), z `scripts/blender/augusta_tn/eksport_gry.py`.
+  // Model w pliku ma skalę 1:3 i tyle węzłów co Aquila, więc siatki styku też są trzy razy rzadsze (`oczko`).
+  'augusta-tn': Object.freeze({ nazwa: 'Augusta', kat: `${B}/augusta-tn`, glb: 'augusta-tn-plyty.glb', uklad: Object.freeze({ s: 3, dx: 0, dy: 0 }), oczko: 3, naZyczenie: true,
+    naped: 'augusta', lotGracza: 'augusta', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 5, wiezeZPodstawy: true, kursOgnia: 'sila' }),
   // Okręty Marsa z `scripts/blender/mars/eksport_gry.py <model>`: wieże Marsa w skali z promienia podstawy (`wiezeZPodstawy`).
   'pancernik-mars': Object.freeze({ nazwa: 'Pancernik Marsa', kat: `${B}/pancernik-mars`, glb: 'pancernik-mars-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.7, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
   'niszczyciel-mars': Object.freeze({ nazwa: 'Niszczyciel M-07', kat: `${B}/niszczyciel-mars`, glb: 'niszczyciel-mars-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', twardosc: 0.55, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
@@ -102,12 +113,15 @@ export function stabilizatorModelu(klucz) {
  * nie ma wpisu w tabeli okrętów — masa klasy pancernika (50 tys.), do zmiany, gdy dostanie swój. Bez wpisu — masa z objętości.
  */
 // Okręty Marsa: klasa TN × ~1,2 (dłuższe kadłuby: pancernik 700 j., M-07 320 j., M-14 160 j.).
-export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
+export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'augusta-tn': 4200000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
   'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000, 'jacht-tn': 36000 });
 export function masaGryModelu(klucz) {
   const m = MASY_GRY[klucz] ?? MODELE_SZKIELETU[klucz]?.masaGry;   // obiekt próbny niesie masę we własnym wpisie
   return Number.isFinite(m) && m > 0 ? m : null;
 }
+
+/** Ile razy rzadsza jest mapa wysokości, próbki powierzchni i siatki styku modelu (1 — jak u wszystkich okrętów do ~1,8 km). */
+export const oczkoModelu = (klucz) => MODELE_SZKIELETU[klucz]?.oczko || 1;
 
 /** Twardość okrętu z rejestru (nieznany klucz — 1, dawne strojenie). */
 export function twardoscModelu(klucz) {
@@ -185,6 +199,27 @@ export const DYSZE_MODELI = Object.freeze({
     { x: 9, y: -302.6, z: -48, nx: -0.552, ny: -0.834, r: 11 },
     { x: -702, y: 231.7, z: 5, nx: -0.099, ny: 0.88, nz: 0.465, r: 12 },
     { x: -702, y: -231.7, z: 5, nx: -0.099, ny: -0.88, nz: 0.465, r: 12 }
+  ]) }),
+  // Augusta: wyloty trzy razy większe niż u Aquili, wszystkie na gładkich blachach kadłubów burtowych, z wolną drogą strugi i z dala
+  // od kul laserowych razem z ich owiewkami.
+  'augusta-tn': Object.freeze({ pion: Object.freeze([
+    { x: 1649.9, y: 619.7, z: 150.2, nx: 0.069, ny: 0.334, nz: 0.94, r: 36 },
+    { x: 1649.9, y: -619.7, z: 150.2, nx: 0.069, ny: -0.334, nz: 0.94, r: 36 },
+    { x: 1600, y: 740, z: 13.8, nx: -0.056, ny: 0.058, nz: -0.997, r: 36 },
+    { x: 1600, y: -740, z: 13.8, nx: -0.056, ny: -0.058, nz: -0.997, r: 36 },
+    { x: 200.1, y: 759.5, z: 146.6, nx: -0.113, ny: 0.522, nz: 0.845, r: 36 },
+    { x: 200.1, y: -759.5, z: 146.6, nx: -0.113, ny: -0.522, nz: 0.845, r: 36 },
+    { x: 275, y: 690, z: -221.9, nx: -0.081, ny: 0.168, nz: -0.982, r: 36 },
+    { x: 275, y: -690, z: -221.9, nx: -0.081, ny: -0.168, nz: -0.982, r: 36 },
+    { x: -1250, y: 799.9, z: 123, nx: 0.126, ny: 0.581, nz: 0.804, r: 36 },
+    { x: -1250, y: -799.9, z: 123, nx: 0.126, ny: -0.581, nz: 0.804, r: 36 },
+    { x: -1600, y: 610, z: -233.8, nx: -0.05, ny: 0.01, nz: -0.999, r: 36 },
+    { x: -1600, y: -610, z: -233.8, nx: -0.05, ny: -0.01, nz: -0.999, r: 36 }
+  ]), bok: Object.freeze([
+    { x: 549.9, y: 841.2, z: 78.8, nx: 0.094, ny: 0.538, nz: 0.838, r: 36 },
+    { x: 549.9, y: -841.2, z: 78.8, nx: 0.094, ny: -0.538, nz: 0.838, r: 36 },
+    { x: -1600, y: 941.6, z: 0, nx: -0.045, ny: 0.846, nz: 0.532, r: 36 },
+    { x: -1600, y: -941.6, z: 0, nx: -0.045, ny: -0.846, nz: 0.532, r: 36 }
   ]) }),
   // M-14: rozstaw z automatu, środkowa dolna para przesunięta z x 2 na x −26 — pod dnem w x 2,9 stoi Flak („Obrona dolna”).
   'fregata-mars': Object.freeze({ pion: Object.freeze([

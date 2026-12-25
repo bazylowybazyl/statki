@@ -313,7 +313,8 @@ export class SwiatOkretow3D {
   ustawLod(cam) {
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], b = ob.d.obrys;
-      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0), this.trybLod);
+      // Superkapitał ma płyty i detal tyle razy większe, ile wynosi jego `oczko`, a z połowy tej różnicy korzysta wcześniejszy lżejszy poziom.
+      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0) * 2 / (1 + (ob.d.oczko || 1)), this.trybLod);
     }
   }
 

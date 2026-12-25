@@ -234,7 +234,7 @@ export class HologramOkretu {
 
   // ------------------------------------------------------------------------------------------------------ rdzeń i silniki
   _budujWnetrze(wn) {
-    const U = this.U, S = wn.silniki, n = S.n + 1;
+    const U = this.U, S = wn.silniki, D = wn.druga, n = S.n + 1 + (D ? 1 : 0);
     const a = new Float32Array(n * 4);                       // środek, promień
     this.stanWn = new Float32Array(n * 4);                   // stan 0…1 (1 — cały), rodzaj (0 rdzeń, 1 silnik), moc, −
     a.set([wn.rdzen.x, wn.rdzen.y, wn.rdzen.z, wn.rdzen.r * 1.3], 0);
@@ -244,6 +244,7 @@ export class HologramOkretu {
       a.set([S.x[i] - this.d.M.rozmiar[S.o[i]] * 0.55, S.y[i], S.z[i], Math.max(13, S.r[i] * 0.85)], (i + 1) * 4);
       this.stanWn.set([1, 1, 1, 0], (i + 1) * 4);
     }
+    if (D) { a.set([D.rdzen.x, D.rdzen.y, D.rdzen.z, D.rdzen.r * 1.3], (n - 1) * 4); this.stanWn.set([1, 0, 0, 0], (n - 1) * 4); }   // drugi reaktor
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -690,6 +691,7 @@ export class HologramOkretu {
       W[0] = r; W[2] = Math.max(0, Math.min(1, zagr * 2.2));
       // na wraku silnik, który przetrwał, gaśnie jak wszystkie światła okrętu; stracony zostaje oznaczony
       for (let i = 0; i < sil.n; i++) { const jest = this._wKadlubie(ok, sil.o[i]), k = (i + 1) * 4; W[k] = jest ? 1 : 0; W[k + 2] = jest && ok.zniszczony ? 0 : 1; }
+      if (this.wn.druga) { const k = (sil.n + 1) * 4; W[k] = W[0]; W[k + 2] = W[2]; }
       this.atrWn.needsUpdate = true;
     }
   }

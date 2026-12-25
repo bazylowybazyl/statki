@@ -26,10 +26,12 @@ import { TrafieniaRakiet } from './trafieniaRakiet.js';
 
 /** Strojenie obrazu rakiet (liczby z dema). */
 export const OBRAZ_RAKIET = Object.freeze({
-  pule: Object.freeze({ sladowMax: 512, kadlubkowMax: 512, poswiatMax: 3072, kulMax: 768, punktowSladu: 96 }),
+  pule: Object.freeze({ sladowMax: 512, kadlubkowMax: 512, poswiatMax: 4608, kulMax: 768, punktowSladu: 96 }),
   barwaDymu: Object.freeze([0.78, 0.77, 0.76]), gorace: 0.7,
   // kadłubek: w demie szary w świetle nieba miasta; w próżni strona bez Słońca jest czarna — lekka emisja (czytelny szary)
-  kadlubekEm: 0.3
+  kadlubekEm: 0.3,
+  /** Łuki wokół grotu plazmy rysują się do tej odległości oka [j.]; dalej mają mniej niż piksel. */
+  lukiDo: 6500
 });
 
 /**
@@ -104,6 +106,46 @@ export class ObrazRakiet {
   }
 
   /**
+   * Grot plazmy (rakieta energetyczna Terra Novy): biały rdzeń w niebieskiej łunie, warkocz po zapłonie i dwa łuki wyładowań
+   * okręcone wokół niego. Bez korpusu i dymu, zostaje ślad zjonizowanego gazu. Rdzeń, osłona i łuki to poświaty rodzaju 3: ta jedna gaśnie
+   * do zera przed brzegiem kwadu, a łuk (rodzaj 1) z bliska pokazywał prostokąty.
+   */
+  _grot(r, P, x, y, z, ex, ey, ez, v, t, narast, mig, faza, s) {
+    const e = this.efekty, moc = Math.min(1, 0.25 + t / 0.12), L = P.dlugosc * s, R = P.promien * s, szer = P.plomien.szer * s;
+    const a = 0.45 * L, b = (0.2 + 0.35 * narast) * L;           // przed zapłonem krótka kropla, potem wydłużony grot
+    e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b, y - ey * b, z - ez * b, 1.5 * R, 0.62, 0.9, 1, 5.2 * moc * mig, 3);
+    e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b * 1.5, y - ey * b * 1.5, z - ez * b * 1.5, 3.4 * R, 0.03, 0.36, 1, 2.6 * moc * mig, 3);
+    e.swiatlo(x, y, z, x, y, z, szer * (1.6 + 0.4 * narast), 0.01, 0.17, 1, 0.95 * moc * mig, 3);
+    const o = this._oko, ox = x - o[0], oy = y - o[1], oz = z - o[2];
+    if (ox * ox + oy * oy + oz * oz < OBRAZ_RAKIET.lukiDo * OBRAZ_RAKIET.lukiDo) {
+      const h = Math.sqrt(ex * ex + ey * ey), nx = h > 1e-4 ? -ey / h : 1, ny = h > 1e-4 ? ex / h : 0;
+      const mx = -ez * ny, my = ez * nx, mz = ex * ny - ey * nx;
+      // każdy łuk to trzy odcinki linii śrubowej, która zacieśnia się ku ogonowi
+      const tyl = (0.55 + 0.9 * narast) * L;
+      for (let k = 0; k < 2; k++) {
+        const jasn = (1.9 + 1.5 * Math.sin(faza * 3.1 + k * 4)) * moc;
+        let px = 0, py = 0, pz = 0;
+        for (let i = 0; i <= 3; i++) {
+          const u = i / 3, q = faza * 0.9 + k * Math.PI + 2.9 * u, w = R * (1.75 - 1.35 * u + 0.35 * Math.sin(faza * 2.3 + k * 2 + 4 * u));
+          const c = Math.cos(q) * w, d = Math.sin(q) * w, s1 = 0.3 * L - (0.3 * L + tyl) * u;
+          const qx = x + ex * s1 + nx * c + mx * d, qy = y + ey * s1 + ny * c + my * d, qz = z + ez * s1 + mz * d;
+          if (i > 0) e.swiatlo(px, py, pz, qx, qy, qz, 0.34 * R, 0.3, 0.68, 1, jasn * (1.15 - 0.6 * u), 3);
+          px = qx; py = qy; pz = qz;
+        }
+      }
+    }
+    if (!(narast > 0)) return;
+    const nx = x - ex * b, ny = y - ey * b, nz = z - ez * b, D = P.plomien.dl * s * narast * mig;
+    const odst = 14 * s;
+    r.x = nx; r.y = ny; r.z = nz;
+    // Ślad: styl 6 (gaz stygnie z błękitu w fiolet). W dawnych efektach zwykła niebieska smuga bez żaru.
+    if (r.slad < 0) r.slad = e.slad(P.dym.w0 * s, P.dym.w1 * s, P.dym.zycie, P.dym.gestosc, 0.1, 0.24, 0.62, 0, odst, 6);
+    e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
+    e.glowaSladu(r.slad, nx, ny, nz);
+    e.swiatlo(x, y, z, x - ex * D, y - ey * D, z - ez * D, szer * 0.62, 0.02, 0.3, 1, P.plomien.jasn * narast * 0.36, this.nowe ? 4 : 0);
+  }
+
+  /**
    * Klatka obrazu: rakiety z lustra walki na chwilę `czasObrazu` (`dtO` — przesunięcie od czasu kroku lustra), kamera
    * tej klatki (`t.cam`).
    */
@@ -141,6 +183,11 @@ export class ObrazRakiet {
       const ex = v ? vx / v : 1, ey = v ? vy / v : 0, ez = v ? vz / v : 0, t = Math.max(0, W.wiek[i] + dtO);
       const narast = Math.max(0, Math.min(1, (t - P.zaplon) / 0.08));
       const faza = ser * 2.4 + t * 43, mig = 1 + 0.08 * Math.sin(faza) + 0.05 * Math.sin(faza * 1.73);
+      if (P.rodzaj === 'plazma') {
+        wLocie++;
+        this._grot(r, P, x, y, z, ex, ey, ez, v, t, narast, mig, faza, s);
+        continue;
+      }
       if (nowe) e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 3, narast, 1.3 * mig);
       else e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 0.5, 0.52, 0.55, OBRAZ_RAKIET.kadlubekEm);
       wLocie++;

@@ -230,7 +230,8 @@ export function krokDoku(sc, dt) {
   } else if (t.faza === 'osiada') {
     t.uchwyt = Math.min(1, t.uchwyt + dt / D.uchwyty);
     if (t.uchwyt > .7 && !t.zgaszony) { rozkazZasilania(sc, 'okret', false); t.zgaszony = true; }
-    if (t.uchwyt === 1 && powerStateOf(g) === POWER_OFF) { t.faza = 'stoi'; zapowiedz(sc, t, g); }
+    // pełne wyrzutnie i akumulator od razu po zacumowaniu (`walka/zasoby.js`), bez osobnego zlecenia
+    if (t.uchwyt === 1 && powerStateOf(g) === POWER_OFF) { t.faza = 'stoi'; g.walka?.zasoby.uzupelnij(); zapowiedz(sc, t, g); }
   } else if (t.faza === 'odpina') {
     const praca = t.naprawa || t.bron || (t.paliwo && t.paliwo.podpiete > 0);
     if (!praca) {
