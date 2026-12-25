@@ -30,7 +30,10 @@ export const KADRY = {
   start: [-18000, 9900 + 9200, 1500, [0, -1, -.13], 50], 'po-skrecie': [-21500, 60, 1500, [1, .0, -.27], 50], port: [-17000, 100, 1550, [1, .22, -.30], 50], 'port-w-lewo': [-14600, 700, 700, [.55, 1, -.36], 50],
   M2: [109300, 60, 1500, [1, .06, -.27], 50], 'M2-w-lewo': [115200, 600, 900, [.75, 1, -.38], 50], poklad: [-13300, 5300, -420, [1, .12, -.18], 50], parking: [113200, 6300, -480, [.8, .55, -.35], 50], dok: [138300, 60, 1500, [1, .10, -.25], 50],
   statek: [-14300, 7420, -795, [.25, 1, -.22], 50], jacht: [-14650, 5450, -640, [.9, .55, -.35], 50],
-  'z-gory': [113000, 2500, 9500, [.35, .35, -1], 50], kosmos: [112000, 16500, 1500, [.6, -1, -.25], 50], daleko: [-60000, 200, 6000, [1, .08, -.16], 50], orbita: [60000, 15000, 130000, [.45, -.05, -1], 50], wolny: [5676000, 60, 1500, [1, .12, -.27], 50]
+  'z-gory': [113000, 2500, 9500, [.35, .35, -1], 50], kosmos: [112000, 16500, 1500, [.6, -1, -.25], 50], daleko: [-60000, 200, 6000, [1, .08, -.16], 50], orbita: [60000, 15000, 130000, [.45, -.05, -1], 50],
+  // kształt brzegu: wąski mur z kanału w obie strony, z góry, od kosmosu, od spodu, skos z bliska i z pokładu, z orbity
+  'mur-kanal': [121000, 60, 1500, [1, .10, -.25], 50], 'mur-wstecz': [165000, 60, 1500, [-1, .10, -.25], 50], 'mur-z-gory': [125000, 3500, 9500, [.55, .30, -1], 50], 'mur-od-kosmosu': [120000, 15500, 700, [.62, -1, -.22], 50], 'mur-spod': [125000, 9000, -8000, [.75, -.55, .62], 50], 'mur-spod-szeroki': [106000, 16500, -7000, [.8, -1, .5], 50], skos: [131500, 9800, 900, [.85, -.55, -.36], 50], 'skos-poklad': [134600, 4100, -300, [.9, .55, -.16], 50],
+  'mur-orbita': [150000, 26000, 130000, [.05, -.2, -1], 50], 'mur-orbita-335': [150000, 60000, 334000, [.02, -.16, -1], 50], wolny: [5676000, 60, 1500, [1, .12, -.27], 50]
 };
 /** `oko=s,bok,z,wzdłuż,ku kosmosowi,w górę[,kąt]` — własny kadr pod nazwą `oko`. */
 if (ARG.oko) { const v = ARG.oko.split(',').map(Number); KADRY.oko = [v[0], v[1], v[2], v.slice(3, 6), v[6] || 50]; }
@@ -41,7 +44,7 @@ const BARWY_STOCZNI = new Function('return ' + /BARWY_STOCZNI = Object\.freeze\(
 const mapa = zbudujDuzyUklad(), we = wejscieStoczni(mapa, [], 'C'); ustawPrzerwe21(we.orbita); const uklad = ukladStoczni(we), o = uklad.droga.orbita, S = uklad.srodekRingu, slonce = uniform(new THREE.Vector3(0, 0, 1)), SUN = mapa.SUN, glb = (n) => { const b = readFileSync(new URL('../assets/' + n + '.glb', import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 uklad.alfaSlonca = SUN.r / Math.hypot(SUN.x - S.x - o.r * Math.cos(o.kat), -SUN.y - S.y - o.r * Math.sin(o.kat));
 const { zestawZPudelek } = await import('../tests/helpers/zestawLewej.mjs'), P = await wczytajPrzesla21(uklad, slonce, glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (p, l) => glb('ships3d/' + p + '_lod' + l), ARG.zestaw === 'pudelka' ? zestawZPudelek() : undefined), L = P.lewa; L.kolej(ARG.kolej === '1');
-uklad.droga.korpus.bezPokladu = true; const kadlub = siatkiPortowC([], uklad.poczatek, slonce, uklad.droga.korpus, BARWY_STOCZNI).find((m) => m.name === 'RingStocznia:korpus'); kadlub.visible = true; kadlub.matrixAutoUpdate = true;
+uklad.droga.korpus.bezPokladu = true; uklad.droga.korpus.brzeg = L.brzeg; const kadlub = siatkiPortowC([], uklad.poczatek, slonce, uklad.droga.korpus, BARWY_STOCZNI).find((m) => m.name === 'RingStocznia:korpus'); kadlub.visible = true; kadlub.matrixAutoUpdate = true;
 const grupa = new THREE.Group(); P.siatki.splice(P.siatki.findIndex((m) => m.name.endsWith('światła statków')), 1);      // macierz rzutu po indeksach: tego rysownik nie zna
 grupa.position.set(uklad.poczatek.x, uklad.poczatek.y, 0); const Z_RINGU = /:(Brama|Portal|Odprawa|Przelot|Pylon|PasDna|Pochylnia|Kil|Wneka|Taras|Warsztat|Pasaz)/, moje = P.siatki.filter((m) => m.name.includes(':lewa:') || (!bez.has('przesla') && Z_RINGU.test(m.name))); grupa.add(...moje); if (!bez.has('kadlub')) grupa.add(kadlub);
 console.log('wczytanie', Math.round(performance.now() - t0), 'ms; modeli', L.stan.modele, 'trójkątów w bibliotece', L.biblioteka.trojkatow); mkdirSync(WY, { recursive: true });

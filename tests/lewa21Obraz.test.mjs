@@ -7,8 +7,10 @@ import * as T from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
-import { zestawZPudelek } from './helpers/zestawLewej.mjs';
-import { CO_LEWA, MODULY_LEWA, POKLAD_LEWY, PRZESZKODA_LEWA, STATKI_LEWA, utworzLewa21 } from '../src/game/ringStocznia/lewa21.js';
+import { ELEMENTY_MURU, zestawZPudelek } from './helpers/zestawLewej.mjs';
+import { W_PELNY, W_WASKI, brzegOrbity21 } from '../src/game/ringStocznia/brzeg21.js';
+import { KLIN_KULI, RODZAJE_WIEZ, wiezeOrbity21 } from '../src/game/ringStocznia/wieze21.js';
+import { CO_LEWA, MODULY_LEWA, POKLAD_LEWY, PRZESZKODA_LEWA, STATKI_LEWA, lewaOrbity21 } from '../src/game/ringStocznia/lewa21.js';
 import { korpusOrbity21, montazOrbity21, planOrbity21, wierszeKorpusu21 } from '../src/game/ringStocznia/orbita21.js';
 import { lukBramy21 } from '../src/game/ringStocznia/bramy21.js';
 import { ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
@@ -19,16 +21,16 @@ import { mapaTechnikiTN } from '../src/3d/ringStocznia/technikaTN.js';
 import { DOKI_PRZESEL, wczytajLewaStrone, PROGI_LEWEJ } from '../src/3d/lewa21/lewaStrona.js';
 import { LAKIERY, PAS } from '../src/3d/lewa21/material.js';
 import { POLA_MIEJSCA, KAWALEK } from '../src/3d/lewa21/pula.js';
-import { KOLUMNY, wierszePokladu } from '../src/3d/lewa21/wiersze.js';
-import { PRZESUNIECIE_PARKINGU, mapaPokladu } from '../src/3d/lewa21/mapaPokladu.js';
+import { KOLUMNY, ZA_KRAWEDZIA, wierszePokladu } from '../src/3d/lewa21/wiersze.js';
+import { PRZESUNIECIE_PARKINGU, ZNAKI_DROGI, mapaPokladu } from '../src/3d/lewa21/mapaPokladu.js';
 import { RUCH_PARKINGU, pozaStatku, rozkladParkingu } from '../src/3d/lewa21/ruchParkingu.js';
 import { widocznoscCpu } from '../src/3d/lewa21/cien.js';
 import { WARIANT_INSTANCJI } from '../src/3d/rozgrzewka.js';
 import { oddajNieruchome } from '../src/gra/pamiec.js';
 
 const HALA = { dlugosc: 1, gruboscBramy: 1, odRingu: 0, polowaObrysu: 1 }, SLONCE = { x: 5.9e7, y: 2.4e7 };
-const ring = (R, tor) => { const p = planOrbity21({ x: 3e6, y: -2e6, R }, SLONCE, HALA), o = p.orbita; if (tor) ustawPrzerwe21(o); return { o, S: p.srodek, lewa: utworzLewa21(o), wiersze: wierszeKorpusu21(o) }; };
-const Z = ring(6371000, true), RINGI = [['Ziemia', Z], ['Planeta 21', ring(5675000, true)], ['Ziemia bez toru', ring(6371000, false)]], { o, S, lewa } = Z, K = o.krok, montaz = montazOrbity21(o), POCZATEK = { x: S.x + 9e5, y: S.y - 7e5 };
+const ring = (R, tor) => { const p = planOrbity21({ x: 3e6, y: -2e6, R }, SLONCE, HALA), o = p.orbita; if (tor) ustawPrzerwe21(o); return { o, S: p.srodek, lewa: lewaOrbity21(o), brzeg: brzegOrbity21(o), wiersze: wierszeKorpusu21(o) }; };
+const Z = ring(6371000, true), RINGI = [['Ziemia', Z], ['Planeta 21', ring(5675000, true)], ['Ziemia bez toru', ring(6371000, false)]], { o, S, lewa, brzeg } = Z, K = o.krok, montaz = montazOrbity21(o), POCZATEK = { x: S.x + 9e5, y: S.y - 7e5 };
 const slonce = uniform(new T.Vector3(.5, .4, .756).normalize()), zestaw = zestawZPudelek(), L = await wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadluba: Z.wiersze, uklad: { srodekRingu: S, poczatek: POCZATEK }, slonce, alfa: .117, arkusz: blachaTN(), technika: mapaTechnikiTN(), zestaw });
 /** Oko w osiach ringu: droga, bok, wysokość; kierunek patrzenia (wzdłuż lotu, ku kosmosowi, w górę). */
 function kadr(s, bok, z, k = [1, 0, -.25], czas = 100, wiersze = 1080) {
@@ -37,12 +39,14 @@ function kadr(s, bok, z, k = [1, 0, -.25], czas = 100, wiersze = 1080) {
 }
 
 for (const [nazwa, q] of RINGI) test(`Pokład, ${nazwa}: wiersze rosną, sięgają za horyzont i mieszczą się wszędzie; pod halą C biegnie po krawędzi kadłuba`, () => {
-  const W = wierszePokladu({ orbita: q.o, lewa: q.lewa, wierszeKadluba: q.wiersze }), N = q.o.liczba, k0 = q.o.krok, C = q.o.hala / k0; let najwiecej = 0;
+  const W = wierszePokladu({ orbita: q.o, lewa: q.lewa, wierszeKadluba: q.wiersze, brzeg: q.brzeg }), N = q.o.liczba, k0 = q.o.krok, C = q.o.hala / k0; let najwiecej = 0;
   for (const sektor of [0, 1, 26, 120, 159, 160, 500, 857, 858, 5000, N / 2 | 0, -(N / 2 | 0), -3]) for (const kolej of [false, true]) for (const caly of [false, true]) {
     const n = W.wiersze(sektor, kolej, caly); najwiecej = Math.max(najwiecej, n); assert.ok(n <= W.MAX, `${n} wierszy`);
     for (let i = 1; i < n; i++) assert.ok(W.S[i] > W.S[i - 1]);
     if (caly) assert.ok(Math.abs(W.S[n - 1] - W.S[0] - q.o.obwod) < .5, 'cały pierścień jest zamknięty'); else { assert.ok(W.S[n - 1] > 2 * Math.acos(1 - q.o.wysokosc / q.o.r) * q.o.r - 24 * k0); for (let i = 1; i < n; i++) if (Math.abs(W.S[i]) < 50 * k0) assert.ok(W.S[i] - W.S[i - 1] < k0 + .1); }
   }
+  // każde załamanie brzegu ma swój wiersz przy każdej odległości oka: bez niego daleki pokład wystawałby w kosmos
+  const wezly = [...q.brzeg.wezly].filter((_, i) => !(i & 1)); assert.equal(wezly.length > 30, !!q.o.przerwa); for (const [sektor, caly] of [[0, false], [120, false], [700, false], [-1500, false], [0, true]]) { const n = W.wiersze(sektor, true, caly), S2 = [...W.S.subarray(0, n)]; for (const s of wezly) assert.ok(S2.some((x) => Math.abs(((x + sektor * k0 - s) / q.o.obwod + .5) % 1 - .5) * q.o.obwod < .03), `przęsło ${sektor}, cały ${caly}: brak wiersza w ${s}`); }
   // kadłub pod halą C leży 180 m niżej: wysokość pokładu na wierszach kadłuba zgadza się z jego wierzchołkami
   const profil = korpusOrbity21({ poklad: -842, polKanalu: 1540, dno: -2700, spod: -4350 }, 1, q.o, 0), j = profil.profil.findIndex((p) => p[0] === 1950 && p[1] === -842); assert.ok(j >= 0);
   q.wiersze.forEach((s, i) => { if (Math.abs(s - q.o.hala) < 20000) assert.ok(Math.abs(W.z(s) - profil.punkty[3 * (i * profil.profil.length + j) + 2]) < .01, `s ${s}`); }); assert.equal(W.z(q.o.hala), -1022); assert.equal(W.z(-20000), POKLAD_LEWY.z); void C; void najwiecej;
@@ -53,22 +57,27 @@ test('Pokład: siatka bez dziur poza otworami szyn, bez niczego nad odkrytym tor
   for (const [sektor, kolej] of [[60, false], [60, true], [-7, true], [150, false], [900, true]]) {
     L.kolej(kolej); kadr((sektor + .4) * K, 0, 500); const ile = g.drawRange.count, ix = g.index.array, n = L.poklad.stan.wiersze; let pole = 0;
     for (let i = 0; i < ile; i += 3) {
-      const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]], ds = [b, c].map((v) => pk[2 * v] - pk[2 * a]), db = [b, c].map((v) => pk[2 * v + 1] - pk[2 * a + 1]), P = ds[0] * db[1] - ds[1] * db[0], s = (sektor + (pk[2 * a] + pk[2 * b] + pk[2 * c]) / 3 / K), nr = s - o.liczba * Math.floor(s / o.liczba); pole += P / 2;
+      const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]], ds = [b, c].map((v) => pk[3 * v] - pk[3 * a]), db = [b, c].map((v) => pk[3 * v + 1] - pk[3 * a + 1]), P = ds[0] * db[1] - ds[1] * db[0], s = (sektor + (pk[3 * a] + pk[3 * b] + pk[3 * c]) / 3 / K), nr = s - o.liczba * Math.floor(s / o.liczba); pole += P / 2;
       if ([a, b, c].every((v) => v % (kol + 1) < kol)) assert.ok(P > 0, 'trójkąt licem w dół'); assert.ok(nr < 160 || nr > 858, `pokład nad torem, przęsło ${nr}`);
     }
-    // pole siatki = cały pas minus przerwa na tor minus odsłonięte otwory
-    const s0 = pk[0], s1 = pk[2 * (n * (kol + 1) - 1)], szer = KOLUMNY.at(-1) - KOLUMNY[0]; let brak = 0; const znak = (s) => s - o.obwod * Math.floor(s / o.obwod + .5), od = znak(160 * K - sektor * K), po = znak(858 * K - sektor * K); brak += Math.max(0, Math.min(s1, po) - Math.max(s0, od)) * szer;
+    // pole siatki = pas od kei do krawędzi, która zmienia bok, minus przerwa na tor minus odsłonięte otwory
+    const s0 = pk[0], s1 = pk[3 * (n * (kol + 1) - 1)], szer = KOLUMNY.at(-1) - KOLUMNY[0]; let brak = 0;
+    for (let i = 2; i < brzeg.wezly.length; i += 2) { const a = brzeg.wezly[i - 2], b = brzeg.wezly[i], x = a - sektor * K, dl = b - a; if (x > s0 && x + dl < s1) brak += dl * (W_PELNY - (brzeg.wezly[i - 1] + brzeg.wezly[i + 1]) / 2); }
+    for (let v = 0; v < n * (kol + 1); v++) { const s = pk[3 * v] + sektor * K; assert.ok(Math.abs(pk[3 * v + 2] - brzeg.szer(s)) < .2 && pk[3 * v + 1] <= brzeg.szer(s) + ZA_KRAWEDZIA + .2, `wierzchołek ${pk[3 * v + 1]} za krawędzią w ${s}`); }
+    const zera = []; for (let i = 0; i < ile; i += 3) { const [a, b, c] = [ix[i], ix[i + 1], ix[i + 2]]; if (Math.abs((pk[3 * b] - pk[3 * a]) * (pk[3 * c + 1] - pk[3 * a + 1]) - (pk[3 * b + 1] - pk[3 * a + 1]) * (pk[3 * c] - pk[3 * a])) < 1e-3 && [a, b, c].every((v) => v % (kol + 1) < kol)) zera.push(i); } assert.equal(zera.length, 0, 'trójkąty bez pola na wąskim brzegu'); const znak = (s) => s - o.obwod * Math.floor(s / o.obwod + .5), od = znak(160 * K - sektor * K), po = znak(858 * K - sektor * K); brak += Math.max(0, Math.min(s1, po) - Math.max(s0, od)) * szer;
     let otw = 0; if (kolej) for (const q of lewa.otwory) if (Math.abs((q.od + q.do) / 2 - sektor * K) < 55 * K) { brak += (q.do - q.od) * (q.b1 - q.b0); otw++; } if (kolej && sektor < 100) assert.ok(otw > 3);
     assert.ok(Math.abs(pole - ((s1 - s0) * szer - brak)) < 1e-5 * pole + 2000, `przęsło ${sektor}, szyny ${kolej}: pole ${pole / 1e6} zamiast ${((s1 - s0) * szer - brak) / 1e6}`);
     for (let i = 0; i < 3 * n * (kol + 1); i++) if (!Number.isFinite(poz[i])) assert.fail('NaN');
   }
   // z daleka widać cały pierścień
-  kadr(0, 0, 3e6, null); assert.equal(L.stan.rysunki, 1); assert.equal(L.poklad.stan.caly, true); L.kolej(false);
+  kadr(0, 0, 3e6, null); assert.equal(L.stan.rysunki, 2, 'pokład i linie muru'); assert.equal(L.poklad.stan.caly, true); L.kolej(false);
 });
 
 test('Mapa pokładu: opis przęseł z układu, a poziomy są średnimi', () => {
-  const M = mapaPokladu(lewa, o.liczba, K), w = {}, u = (l, k, q) => M.udzialy[4 * (M.od[l] + k) + q];
+  const M = mapaPokladu(lewa, o.liczba, K, brzeg), w = {}, u = (l, k, q) => M.udzialy[4 * (M.od[l] + k) + q];
   for (let k = 0; k < o.liczba; k += 7) { lewa.przeslo(k, w); assert.equal(M.opis[4 * k], w.co); assert.equal(u(0, k, 2), w.co === CO_LEWA.dok ? 255 : 0); assert.equal(u(0, k, 0), w.kolej ? 255 : 0); if (w.przeszkoda === PRZESZKODA_LEWA.brama || w.co === CO_LEWA.nic) assert.equal(u(0, k, 3), 0, 'droga nie przechodzi przez bramę'); }
+  // droga z kosmosu tylko na pełnym brzegu, za dokami jeden pas, przy samych szynach nic; tam, gdzie się kończy, ma znak
+  const D = ZNAKI_DROGI, zn = (k) => M.opis[4 * (((k % o.liczba) + o.liczba) % o.liczba) + 2]; assert.equal(zn(57) & 3, 2); assert.equal(zn(47) & 3, 1); assert.equal(zn(65) & 3, 0); assert.equal(zn(5000), 2); assert.ok(zn(50) & D.drogaOd && zn(58) & D.drogaDo && zn(58) & D.pasDo && !(zn(50) & D.pasOd) && zn(47) & D.pasOd);
   for (const l of [3, 6, 9]) for (const k of [0, 4, 11]) for (let q = 0; q < 4; q++) { let sr = 0; const n = 2 ** l; for (let i = 0; i < n; i++) sr += u(0, k * n + i, q) / n; assert.ok(Math.abs(u(l, k, q) - sr) < l + 1, `poziom ${l}: ${u(l, k, q)} zamiast ${sr}`); }
   // łączniki parkingów: rysunek pokładu ma je w środku każdego modułu i nigdzie indziej
   const przes = (k) => (M.opis[4 * k + 1] & 64 ? PRZESUNIECIE_PARKINGU : 0); for (const p of lewa.parkingi) if (p.przyloty) for (let m = 0; m <= p.ile; m++) { const s = p.start + (m + .5) * K / 2, i = Math.floor(s / K), k = ((i % o.liczba) + o.liczba) % o.liczba, x = s - i * K - przes(k), f = (x / K * 2) % 1; if (m < p.ile) { assert.ok(Math.abs(f - .5) < .002, `${p.id} moduł ${m}: ${f}`); assert.ok(x > 0 && !(M.opis[4 * k + 1] & 128 && x > K / 2)); } else if (M.opis[4 * k + 1] & 64) assert.ok(M.opis[4 * k + 1] & 128 && x > K / 2, `${p.id}: łącznik bez modułu`); }
@@ -105,6 +114,35 @@ test('doki: każdy, którego nie rysują przęsła ringu, ma sylwetę, a żaden 
   }
 });
 
+/** Oko nad przęsłem `k0` bez odsiewu kadrem → Map(model → drogi jego egzemplarzy względem przęsła), dowolny poziom. */
+function egzemplarze(k0, wzor) {
+  const a = o.kat - (k0 + .3) * K / o.r, d = L.bufory.miejsca, zakresy = new Map([...L.biblioteka.zakres].filter(([n, z]) => z[1] && wzor.test(n)).map(([n, z]) => [z[0], n])), ile = new Map(); L.pozycja({ x: S.x + o.r * Math.cos(a), y: S.y + o.r * Math.sin(a), z: 1500 }, 100, true, null, NaN);
+  for (const r of [L.listy.rBlisko, L.listy.rProg, L.listy.rPrzod, L.listy.rTyl, L.listy.rLinie, L.listy.rLinieDal]) for (let i = 0; i < r.l.ile; i++) { const n = zakresy.get(r.l.d[2 * i] & 0xffffff); if (!n) continue; const id = n.replace(/:.*/, ''), s = d[r.l.d[2 * i + 1] * POLA_MIEJSCA + 8]; if (!ile.has(id)) ile.set(id, []); if (!ile.get(id).some((q) => Math.abs(q - s) < 1)) ile.get(id).push(s); }
+  return ile;
+}
+test('mur: każdy element układu stoi na swoim miejscu, przy oku i w dali, a kil i skraj tylko poza nim', () => {
+  L.kolej(true); const k0 = 70, jest = egzemplarze(k0, new RegExp('^(' + Object.keys(ELEMENTY_MURU).join('|') + ')(~\\d)?:z')), ma = new Map(); let ile = 0;
+  for (let k = k0 - 170; k <= k0 + 170; k++) brzeg.burta(k, (id, s, bok, kat, dl, odmiana) => { ile++; const n = id + (odmiana ? '~' + odmiana : ''); if (!ma.has(n)) ma.set(n, []); ma.get(n).push(s - k0 * K); });
+  assert.ok(ile > 600, `elementów ${ile}`); assert.deepEqual([...jest.keys()].sort(), [...ma.keys()].sort()); for (const [n, l] of ma) { const q = jest.get(n); assert.equal(q.length, l.length, n); for (const s of l) assert.ok(q.some((x) => Math.abs(x - s) < 1), `${n} w ${s | 0} m`); }
+  // skos: element leży wzdłuż krawędzi, a jego skrajne punkty wypadają na niej (4 m)
+  const d = L.bufory.miejsca, z = L.biblioteka.zakres.get('gzyms:z2')[0]; let sprawdzone = 0;
+  for (const r of [L.listy.rPrzod, L.listy.rTyl]) for (let i = 0; i < r.l.ile; i++) if ((r.l.d[2 * i] & 0xffffff) === z) { const m = r.l.d[2 * i + 1] * POLA_MIEJSCA, s = d[m + 8] + k0 * K, b = d[m + 9], kat = d[m + 11], pol = 473 * d[m + 6]; for (const zn of [-1, 1]) { const x = s + zn * pol * Math.cos(kat) / (1 + b / o.r), y = b + zn * pol * Math.sin(kat); assert.ok(Math.abs(brzeg.szer(x) - y) < 4, `gzyms w ${s | 0}: ${y | 0} zamiast ${brzeg.szer(x) | 0}`); sprawdzone++; } } assert.ok(sprawdzone > 250);
+});
+
+test('linie światła muru: dolna przez całe miasto, górna z przerwą w portach i bramach, a z orbity zostają same', () => {
+  const m = brzeg.miasta[0], w = {}, suma = { 'linia-gorna': 0, 'linia-dolna': 0 }, konce = new Map(); let gora = 0;
+  for (let k = m.od - 3; k <= m.do + 3; k++) { const p = lewa.przeslo(k, w).przeszkoda, wolne = k >= m.od && k <= m.do && [PRZESZKODA_LEWA.brak, PRZESZKODA_LEWA.zajezdnia, PRZESZKODA_LEWA.dworzec].includes(p); if (wolne) gora++; let ile = 0; L.linie.przeslo(k, (id, s, bok, kat, dl) => { suma[id] += dl * Math.cos(kat); ile += id === 'linia-gorna'; if (id === 'linia-gorna') assert.ok(Math.abs(bok - brzeg.szer(s) - 4) < .01); const pol = dl / 2 - 3; for (const zn of [-1, 1]) { const q = `${id}:${Math.round((s + zn * pol * Math.cos(kat)) / 20)}`; konce.set(q, [...(konce.get(q) ?? []), bok + zn * pol * Math.sin(kat)]); } }); assert.equal(ile, wolne ? 2 : 0, `przęsło ${k}`); }
+  const dl = (m.do - m.od + 1) * K; assert.ok(Math.abs(suma['linia-dolna'] - dl) < .01 * dl, `dolna ${suma['linia-dolna']} zamiast ${dl}`); assert.ok(gora > 100 && Math.abs(suma['linia-gorna'] - gora * K) < .01 * dl);
+  for (const [q, b] of konce) if (b.length === 2) assert.ok(Math.abs(b[0] - b[1]) < 3, `${q}: odcinki rozjechane o ${Math.abs(b[0] - b[1])}`);
+  kadr(150000, 60000, 334000, null); assert.equal(L.stan.rysunki, 2); assert.equal(L.stan.brak, 0); assert.ok(L.stan.kawalki >= 2 * (m.do - m.od + 1) + 2 * gora - 1, `odcinków ${L.stan.kawalki}`);
+});
+
+for (const [nazwa, q] of RINGI.slice(0, 2)) test(`Krawędź pokładu i kadłuba to ta sama linia, ${nazwa}; wąski brzeg oddaje ponad 500 km² pokładu`, () => {
+  const korpus = korpusOrbity21({ poklad: -842, polKanalu: 1540, dno: -2700, spod: -4350 }, 1, q.o, 0), k = korpus.profil.length, j = korpus.profil.findIndex((p) => p[0] === W_PELNY), m = q.brzeg.miasta[0], K1 = q.o.krok; let w = 0, wasko = 0;
+  q.wiersze.forEach((s0, i) => { const s = s0 - q.o.obwod * Math.floor(s0 / q.o.obwod + .5); if (s < (m.od - 2) * K1 || s > (m.do + 1) * K1) return; const p = 3 * (i * k + j), b = Math.hypot(korpus.punkty[p], korpus.punkty[p + 1] + 1) - q.o.r; assert.ok(Math.abs(b - q.brzeg.szer(s)) < 1.2, `kadłub ${b} zamiast ${q.brzeg.szer(s)} w ${s}`); w++; }); assert.ok(w > 200);
+  for (let s = m.od * K1 + 5; s < (m.do + 1) * K1; s += 10) wasko += (W_PELNY - q.brzeg.szer(s)) * 10; assert.ok(wasko > 5e8 && wasko < 5.6e8, `wycięte ${(wasko / 1e6) | 0} km²`); assert.equal(q.brzeg.szer(121000), W_WASKI);
+});
+
 test('statki stoją na łożach: miejsce, kurs i lakier z układu, a wolne łoża są puste', () => {
   kadr(-13000, 5000, 300, null); const p = lewa.parkingi.find((q) => q.id === 'PORT'), w = {}, d = L.bufory.miejsca, m = L.listy.mBlisko, sa = o.kat - L.stan.sektor * K / o.r, x0 = Math.round(o.r * Math.cos(sa)), y0 = Math.round(o.r * Math.sin(sa)); let zajetych = 0, trafionych = 0;
   for (let i = 0; i < p.miejsca; i++) {
@@ -137,18 +175,31 @@ test('przyloty i odloty: płynnie, najwyżej dziesięć naraz, z dala od bram, d
   console.log(`# najwięcej naraz ${najwiecejNaraz}, nalot z ${RUCH_PARKINGU.daleko} m`);
 });
 
+for (const [nazwa, q] of RINGI.slice(0, 2)) test(`nalot omija wieże o co najmniej 60 m na każdym parkingu, ${nazwa}`, () => {
+  const wieze = wiezeOrbity21(q.o).wieze.filter((w) => w.rodzaj !== 'molo'), wy = {}; let naj = Infinity, gdzie = '', parkingow = 0;
+  for (const p of q.lewa.parkingi) if (p.przyloty && p.nalot) {
+    parkingow++; const R = rozkladParkingu(q.lewa, p), blisko = wieze.filter((w) => w.s > p.od - 6000 && w.s < p.do + 6000);
+    for (const st of R.statki) { const m = STATKI_LEWA[st.model]; for (let t = 0; t < R.okres; t += .1) { pozaStatku(R, st, t, wy); if (!wy.jest || !wy.leci) continue; if (wy.bok > 9800) assert.ok(Math.abs(wy.s - p.nalot.s) + m.szer / 2 < p.nalot.szer / 2 - 59, `${p.id}: ${m.id} poza oknem, ${(wy.s - p.nalot.s) | 0} m od osi`);
+      const c = Math.cos(wy.kurs), s = Math.sin(wy.kurs); for (const w of blisko) { const ds = w.s - wy.s, db = w.bok - wy.bok, u = Math.abs(ds * c + db * s), v = Math.abs(db * c - ds * s), T = RODZAJE_WIEZ[w.rodzaj], d = Math.hypot(Math.max(0, u - m.dl / 2), Math.max(0, v - m.szer / 2)) - Math.max(T.rk, KLIN_KULI * T.kula.R); if (d < naj) { naj = d; gdzie = `${p.id}, ${m.id}, wieża ${w.id}`; } } } }
+  }
+  console.log(`# ${nazwa}: ${parkingow} parkingów z oknem, najbliżej wieży ${naj | 0} m (${gdzie})`); assert.ok(parkingow >= 8 && naj > 60, `${naj | 0} m: ${gdzie}`);
+});
+
 test('cień Słońca: po właściwej stronie także przy świetle od dziobu, miękki z wysokością, strop hali nie zasłania wszystkiego pod sobą', () => {
   // ściana wysoka na 300 m, gruba na 20: pole wysokości w rzucie wzdłuż światła
   const sciana = (L) => { const sh = L[0] / L[2]; return (s) => { let h = 0, dol = 1e9; for (let z = 0; z <= 300; z += 4) if (Math.abs(s + sh * z) < 12) { h = z; dol = Math.min(dol, z); } return [h, dol]; }; };
   for (const zwrot of [1, -1]) { const Ls = [zwrot * .6, 0, .8], f = sciana(Ls), widac = (s, a = .03) => widocznoscCpu((x) => f(x), s, 5000, Ls, a), dl = 300 * .6 / .8; assert.ok(widac(-zwrot * dl * .5) < .15, 'cień za ścianą'); assert.ok(widac(zwrot * dl * .5) > .95, 'Słońce przed ścianą'); assert.ok(widac(-zwrot * dl * 1.4) > .95); const szer = (a) => { let n = 0; for (let s = 0; s < 500; s += 4) { const v = widac(-zwrot * s, a); if (v > .1 && v < .9) n += 4; } return n; }; assert.ok(szer(.117) > 1.6 * szer(.03), 'większa tarcza, miększy brzeg'); }
   const strop = (s) => (Math.abs(s) < 28 ? [600, 580] : [0, 1e9]), wieza = (s) => (Math.abs(s) < 28 ? [600, 0] : [0, 1e9]), Lp = [0, 0, 1], pod = widocznoscCpu(strop, 0, 5000, Lp, .117); assert.ok(pod > .25 && pod < .9, `pod łukiem szerokim na 56 m, 600 m nad pokładem, jest półcień: ${pod}`); assert.equal(widocznoscCpu(wieza, 0, 5000, Lp, .117), 0, 'w pełnej bryle nie ma Słońca'); assert.equal(widocznoscCpu(strop, 400, 5000, Lp, .117), 1);
   // lista brył okna zawiera moduły i zaparkowane statki
+  // cień wielkiej wieży i niskiej burty nad krawędzią: bryły są w oknie, a elementy wiszące pod pokładem nie zajmują w nim miejsca
+  const rog = wiezeOrbity21(o).wieze.find((w) => w.id === 'R59'), wOknie = (wzor) => { let ile = 0; const zak = [...L.biblioteka.zakres].filter(([n]) => wzor.test(n)).map(([, z]) => z[0]); for (let i = 0; i < L.listy.lCien.ile; i++) ile += zak.includes(L.listy.lCien.d[2 * i] & 0xffffff); return ile; };
+  L.kolej(true); kadr(rog.s, 500, 600); L.cien.praca.srodek = rog.s; L.zbudujCien(); assert.ok(wOknie(/^cien:wieza-rog$/) >= 1 && wOknie(/^cien:wieza-mur$/) >= 2 && wOknie(/^gzyms/) > 5); assert.equal(wOknie(/^(rama|pas-|spod-|slup)/), 0);
   L.kolej(true); kadr(-13000, 500, 600); L.cien.praca.srodek = -13000; L.zbudujCien(); assert.ok(L.cien.stan.kawalki > 300 && L.listy.lCien.brak === 0, `kawałków ${L.cien.stan.kawalki}, zabrakło ${L.listy.lCien.brak}`);
 });
 
 test('kadłub oddaje pokład: poziome pole znika z obu odmian kadłuba, reszta zostaje', () => {
   for (const [nazwa, q] of RINGI.filter((_, i) => i !== 1)) {
-    const korpus = () => korpusOrbity21({ poklad: -842, polKanalu: 1540, dno: -2700, spod: -4350 }, 1, q.o, 0), pole = (k) => { const g = siatkiPortowC([], { x: 0, y: 0 }, slonce, k, BARWY_STOCZNI)[0].geometry, P = g.attributes.position.array, ix = g.index.array; let plaskie = 0, trojkaty = ix.length / 3; for (let i = 0; i < ix.length; i += 3) { const b = [0, 1, 2].map((e) => { const v = 3 * ix[i + e]; return [Math.hypot(P[v], P[v + 1]) - q.o.r, P[v + 2]]; }); const [p, q2, r] = [0, 1, 2].map((e) => 3 * ix[i + e]), gora = (P[q2] - P[p]) * (P[r + 1] - P[p + 1]) - (P[q2 + 1] - P[p + 1]) * (P[r] - P[p]) > 0; if (gora && b.every(([y, z]) => y > 1900 && y < 10650 && z > -1100 && z < -800)) plaskie++; } g.dispose(); return { plaskie, trojkaty }; };
+    const korpus = () => korpusOrbity21({ poklad: -842, polKanalu: 1540, dno: -2700, spod: -4350 }, 1, q.o, 0), pole = (k) => { const g = siatkiPortowC([], { x: 0, y: 0 }, slonce, k, BARWY_STOCZNI)[0].geometry, P = g.attributes.position.array, ix = g.index.array; let plaskie = 0, trojkaty = ix.length / 3; for (let i = 0; i < ix.length; i += 3) { const b = [0, 1, 2].map((e) => { const v = 3 * ix[i + e]; return [Math.hypot(P[v], P[v + 1] + 1) - q.o.r, P[v + 2], q.brzeg.szer((q.o.kat - Math.atan2(P[v + 1], P[v])) * q.o.r)]; }); const [p, q2, r] = [0, 1, 2].map((e) => 3 * ix[i + e]), gora = (P[q2] - P[p]) * (P[r + 1] - P[p + 1]) - (P[q2 + 1] - P[p + 1]) * (P[r] - P[p]) > 0; if (gora && b.every(([y, z, W]) => y > 1900 && y < W + 3 && z > -1100 && z < -800)) plaskie++; } g.dispose(); return { plaskie, trojkaty }; };
     const przed = pole(korpus()), po = pole(Object.assign(korpus(), { bezPokladu: true })); assert.ok(przed.plaskie > 5000, nazwa); assert.equal(po.plaskie, 0, nazwa); assert.ok(Math.abs(przed.trojkaty - po.trojkaty - przed.plaskie) < 1, `${nazwa}: ${przed.trojkaty - po.trojkaty} zamiast ${przed.plaskie}`);
   }
 });

@@ -392,7 +392,7 @@ export class KlockiStoczni3D {
       this.stats.instancjeDachu = D.count;
     }
     if (this.porty.length || u.droga?.korpus) {
-      if (u.droga?.korpus) u.droga.korpus.bezPokladu = !!this.przesla?.lewa;      // poziome pole od strony kosmosu ma własną siatkę (`src/3d/lewa21/`)
+      if (u.droga?.korpus) { u.droga.korpus.bezPokladu = !!this.przesla?.lewa; u.droga.korpus.brzeg = this.przesla?.lewa?.brzeg ?? null; }      // poziome pole od strony kosmosu ma własną siatkę (`src/3d/lewa21/`), a kadłub wykończenie według jej brzegu
       const modele = siatkiPortowC(this.porty, u.poczatek, U.slonce, u.droga?.korpus, BARWY_STOCZNI, U.czas, U.atlas, U.kurs);
       for (const m of modele) { grupa.add(m); this.siatki.push(m); }
       this.glebia = new GlebiaStoczni(grupa, modele);

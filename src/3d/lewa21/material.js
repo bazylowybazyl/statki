@@ -27,6 +27,8 @@ export const ATRAPA_POZYCJI = new THREE.BufferAttribute(new Float32Array(3 * 3 *
 export const PAS = .015;
 /** Najmniejsza szerokość linii światła na ekranie [px] i największe poszerzenie. */
 export const LINIA_LEWA = Object.freeze({ px: 1.25, najwiecej: 60 });
+/** Linie muru (`mur.js`) rysują z orbity kształt ringu: grubieją dalej niż zwykłe linie, a ich blask spada wolniej niż rośnie szerokość (wykładnik), najwyżej do `najmniej`. */
+export const LINIA_KSZTALTU = Object.freeze({ najwiecej: 2500, zanik: .32, najmniej: .16 });
 /**
  * Zestawy lakieru małych statków: [kadłub, pas i skrzydła], liniowo. Lustro `LAKIERY` z `scripts/blender/lewa21/statki/barwy_statkow.py` (kolejność = numer `lakier`
  * z `lewa21.js`), pilnuje test `lewa21Obraz`.
@@ -150,14 +152,14 @@ export const STANOW_W_LICZBIE = 15;
 export function materialLinii({ Z, U, nazwa, kregi = false }) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), wierzcholek = wierzcholekPuli(Z, U), vK = varyingProperty('vec4', 'vLeLiK'), vI = varyingProperty('vec3', 'vLeLiI'); mat.name = nazwa; mat.map = mat.alphaMap = null; mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -8;
   mat.positionNode = Fn(() => {
-    const W = wierzcholek(), poz = W.poz.toVar(), odl = float(0).toVar(); odl.assign(length(modelViewMatrix.mul(vec4(poz, 1)).xyz)); const pol = max(W.luna.mul(8), .02).toVar(), k = float(1).toVar(); k.assign(min(max(odl.mul(U.piksel).mul(LINIA_LEWA.px / 2).div(pol), 1), LINIA_LEWA.najwiecej));
+    const W = wierzcholek(), poz = W.poz.toVar(), odl = float(0).toVar(); odl.assign(length(modelViewMatrix.mul(vec4(poz, 1)).xyz)); const pol = max(W.luna.mul(8), .02).toVar(), muru = float(0).toVar(), k = float(1).toVar(); if (!kregi) muru.assign(W.I.w.mul(.5)); k.assign(min(max(odl.mul(U.piksel).mul(muru.add(LINIA_LEWA.px / 2)).div(pol), 1), mix(float(LINIA_LEWA.najwiecej), LINIA_KSZTALTU.najwiecej, step(.01, muru))));
     if (kregi) {
       const nr = floor(W.k.r.mul(65535).add(.5)).toVar(), grupa = floor(nr.div(STANOW_W_LICZBIE).add(.01)).toVar(), paka = select(grupa.lessThan(.5), W.I.w, select(grupa.lessThan(1.5), W.J.x, W.J.y)).toVar(), stan = floor(paka.div(pow(float(3), nr.sub(grupa.mul(STANOW_W_LICZBIE)))).add(1e-3)).mod(3).toVar();
       vK.assign(vec4(select(stan.lessThan(.5), vec3(...KREGI[0]), select(stan.lessThan(1.5), vec3(...KREGI[1]), vec3(...KREGI[2]))).div(k), 1)); vI.assign(vec3(W.I.xy, .53));
       // Odcinek z zerem w zielonym kanale (`KREG_Z` w barwach modelu) świeci tylko przy statku: przy wolnym łożu chowa się pod pokład i z okręgu zostają kreski.
       poz.z.subAssign(step(W.k.g, .5).mul(step(stan, .5)).mul(60)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
     }
-    vK.assign(vec4(W.k.rgb.div(k), W.k.a)); vI.assign(vec3(W.I.xy, W.J.x)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
+    vK.assign(vec4(W.k.rgb.mul(mix(float(1).div(k), max(pow(k, -LINIA_KSZTALTU.zanik), LINIA_KSZTALTU.najmniej), step(.01, muru))), W.k.a)); vI.assign(vec3(W.I.xy, W.J.x)); return poz.add(W.N.mul(pol.mul(k.sub(1))));
   })();
   mat.colorNode = Fn(() => { maskaPoziomu(length(pozycjaWzglOka()).toVar(), vI.x, vI.y); const kod = vK.a, moc = select(kod.lessThan(.77), float(.64), select(kod.lessThan(.98), float(1.89), float(2.94))); return vec4(max(vK.rgb.mul(moc).mul(vI.z), vec3(0)), 1); })();
   return mat;

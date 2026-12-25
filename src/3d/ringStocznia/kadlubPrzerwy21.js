@@ -11,8 +11,8 @@ import { DNO_KANALU_21 } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 
 /** Numer pola profilu, które jest poziomym pokładem od strony kosmosu (bok 1950…10 600 m): z własną siatką (`src/3d/lewa21/poklad.js`) kadłub je oddaje. */
 export const polePokladu = (profil) => profil.findIndex((p, j) => { const q = profil[(j + 1) % profil.length]; return p[1] === q[1] && p[0] > 0 && p[0] < 2500 && q[0] > 10000; });
-/** Spód pokładu widziany z wnętrza kadłuba: pasy między wykopami szyn, pod płytą. */
-const POD_POKLADEM = Object.freeze({ z: -880, pasy: [[1950, 2350], [3450, 4440], [5130, 10600]] });
+/** Spód pokładu widziany z wnętrza kadłuba: pasy między wykopami szyn, pod płytą. Ostatni sięga krawędzi pokładu, która zmienia bok wzdłuż ringu (`brzeg21.js`), i kończy się `skraj` metrów przed nią. */
+const POD_POKLADEM = Object.freeze({ z: -880, skraj: 40, pasy: [[1950, 2350], [3450, 4440], [5130, Infinity]] });
 
 /** Ściany krawędzi stoją za czołami miast z Blendera (`assets/terra-nova/tor21/brama-*`, `klif-*`): gładkie i ciemne, żeby w szczelinach
  *  między bryłami czoła nic nie świeciło. Domykają bryłę miasta także wtedy, gdy czoła jeszcze się wczytują. */
@@ -169,10 +169,11 @@ export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P, bezPokl
   b.sciana(grodz, wnetrze, -1);
   // To samo pod miastem A, od grodzi za portem do Bramy. Spód pokładu ma szczeliny tam, gdzie schodzą szyny i windy.
   if (P.wnetrzeA) {
+    const brzeg = (polePokladu(profil) + 1) % k, doBrzegu = (i, y) => { if (y < Infinity) return y; const p = 3 * (i * k + brzeg); return Math.hypot(punkty[p] - P.cx, punkty[p + 1] - P.cy) - P.r - POD_POKLADEM.skraj; };
     for (let i = wA; i < n - 1; i++) {
       const nawa = luk[i] > luk[n - 1] || luk[i] < P.wnetrzeA.nawa;
       for (let j = 0; j < k; j++) if (j !== polePokladu(profil) && (!nawa || !kanal(j))) pas(i, j, 'glebiaC', true);
-      if (luk[i + 1] > luk[i]) for (const [y0, y1] of POD_POKLADEM.pasy) b.plyta([luk[i], y0, POD_POKLADEM.z], [luk[i + 1], y0, POD_POKLADEM.z], [luk[i + 1], y1, POD_POKLADEM.z], [luk[i], y1, POD_POKLADEM.z], [0, 0, -1], 'glebiaC');
+      if (luk[i + 1] > luk[i]) for (const [y0, y1] of POD_POKLADEM.pasy) b.plyta([luk[i], y0, POD_POKLADEM.z], [luk[i + 1], y0, POD_POKLADEM.z], [luk[i + 1], doBrzegu(i + 1, y1), POD_POKLADEM.z], [luk[i], doBrzegu(i, y1), POD_POKLADEM.z], [0, 0, -1], 'glebiaC');
     }
     b.sciana(grodz, luk[wA], 1);
   }

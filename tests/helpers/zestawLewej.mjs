@@ -16,6 +16,12 @@ function okregi(szeregi, z) {
 }
 /** Trójkąty modułów z umowy (punkt 12.2): z bliska, średnio, daleko. */
 const BUDZET = { 'keja-gladka': [3000, 500, 60], 'keja-rozdzielnia': [3000, 500, 60], 'keja-wezwanie': [3000, 500, 60], maszt: [1200, 250, 40], hala: [22000, 5000, 240], 'hala-czolo': [14000, 3000, 260], 'znak-stacji': [12000, 2500, 200], 'pawilon-a': [16000, 3000, 180], 'pawilon-b': [16000, 3000, 180], 'parking-l': [9000, 1500, 120], 'parking-m': [14000, 1800, 130], 'parking-s': [16000, 2200, 150], 'parking-koniec': [6000, 1500, 120], 'parking-dworzec': [16000, 2200, 150], 'wieza-nadzoru': [9000, 1500, 120], skraj: [1500, 300, 40] };
+/** Elementy muru z umowy kształtu (punkt 5.2): [dl, y0, y1, z0, z1, trójkąty z bliska, średnio, daleko, odmian]; Y względem miejsca elementu, w spodach skosów bezwzględne. */
+export const ELEMENTY_MURU = Object.freeze({
+  gzyms: [946, -55, 20, -860, -780, 900, 250, 20, 1], 'pas-szeroki': [946, -900, 260, -2480, -1000, 2500, 500, 60, 2], 'pas-waski': [946, -390, 260, -2480, -1000, 2500, 500, 60, 2],
+  rama: [1350, -60, 400, -2790, -1100, 1400, 350, 60, 1], slup: [300, -100, 320, -2790, -1000, 1200, 300, 30, 1], 'spod-szeroki': [946, -500, 1200, -4110, -2500, 1500, 350, 30, 1], 'spod-waski': [946, 0, 480, -4460, -2500, 1500, 350, 30, 1],
+  'spod-skos-a': [946, 8400, 11800, -4110, -2500, 1500, 350, 40, 1], 'spod-skos-b': [1892, 5500, 10100, -4460, -2500, 3000, 700, 80, 1]
+});
 export function zestawZPudelek({ kody = [0, .06, .17, .41, .44, .47, .85] } = {}) {
   const moduly = new Map(), statki = new Map(); let nr = 0; const paski = (t) => Math.max(1, Math.round((t - 4) / 6));
   for (const [id, m] of Object.entries(MODULY_LEWA)) if (m.zestaw === 'poklad') {
@@ -25,6 +31,7 @@ export function zestawZPudelek({ kody = [0, .06, .17, .41, .44, .47, .85] } = {}
       szyby: id === 'hala' ? { siatka: pudelko([p[0], p[1] + 40, p[5] - 80, p[3], p[4] - 40, p[5] - 70], 40, [.5, .5, .5, .471]), poziomy: [0, 1] } : null, ekrany: id === 'znak-stacji' ? { siatka: pudelko([-60, 1760, 0, 60, 2180, 140], 1), lista: [{ nazwa: 'odjazdy', nr: 0 }] } : null, drzewa: null, odmiany: new Map() });
   }
   const pusto = [null, null, null], dal = pudelko([-934, 1841, -861, 934, 8198, 799], paski(200), [.4, .4, .4, .41]); moduly.set('Pochylnia-DAL', { id: 'Pochylnia-DAL', dl: 1868, poziomy: [dal, dal, dal], linie: pusto, kregi: pusto, lampa: pusto, szyby: null, ekrany: null, drzewa: null, odmiany: new Map() });
+  for (const [id, [dl, y0, y1, z0, z1, a, b, c, odmian]] of Object.entries(ELEMENTY_MURU)) { const zrob = () => ({ id, dl, poziomy: [a, b, c].map((t) => pudelko([-dl / 2, y0, z0, dl / 2, y1, z1], paski(t), [.3, .3, .32, kody[nr % kody.length]])), linie: pusto, kregi: pusto, lampa: pusto, szyby: null, ekrany: null, drzewa: null, odmiany: new Map() }), m = zrob(); nr++; for (let i = 1; i < odmian; i++) m.odmiany.set(i, zrob()); moduly.set(id, m); }
   for (const s of STATKI_LEWA) statki.set(s.id, { id: s.id, dl: s.dl, szer: s.szer, poziomy: [4000, 900, 120].map((t) => pudelko([-s.dl / 2, -s.szer * .4, -s.dl * .06, s.dl / 2, s.szer * .4, s.dl * .08], paski(t), [.8, .2, .9, .52])) });
   return { opis: { wersja: 0 }, moduly, statki, drzewa: null };
 }

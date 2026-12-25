@@ -1,5 +1,5 @@
 // ZESTAW LEWEJ STRONY: wczytanie `assets/terra-nova/lewa21/` (robią go generatory z `scripts/blender/lewa21/` i `scripts/lewa21-gry.mjs`, tam jest opis plików) oraz
-// gotowych statków z zestawu toru.
+// gotowych statków z zestawu toru. Elementy muru leżą obok wież, w `assets/terra-nova/wieze21/burta.json`, w tym samym formacie.
 //
 // Wynik bez three: siatka = { pos: Float32 × 3, nor: Int16 × 4 (znorm., czwarta liczba to łuna lamp / 4, a w siatkach linii pół szerokości pasa / 8 m), kol: Uint16 × 4
 // (znorm., RGB liniowe + kod powierzchni), uv?, idx, n, trojkaty, pudlo }. Okręgi łóż niosą w czerwonym kanale numer łoża w module (/ 65535). Brak katalogu nie
@@ -10,6 +10,7 @@ import { STATKI_LEWA } from '../../game/ringStocznia/lewa21.js';
 
 // AGENT: adres jako szablon z `import.meta.url` w jednym wyrażeniu: tak rozpoznaje go Vite i pakuje cały katalog do wydania.
 const adres = (n) => new URL(`../../../assets/terra-nova/lewa21/${n}`, import.meta.url), adresStatku = (n) => new URL(`../../../assets/terra-nova/tor21-statki/${n}`, import.meta.url);
+const adresMuru = (n) => new URL(`../../../assets/terra-nova/wieze21/${n}`, import.meta.url);
 async function plik(u) { const r = await fetch(u); if (!r.ok) throw new Error(`lewa21: ${String(u).split('/').pop()} ${r.status}`); return r; }
 
 function zwarta(a, k, Typ) {
@@ -43,17 +44,25 @@ function trzyPoziomy(zbiory, wpisy, id) {
 /** Siatki dodatkowe na poziomach 0…2: linie światła, okręgi łóż, lampa masztu. */
 const naPoziomach = (zbior, wpisy, nazwa, id) => { const p = [null, null, null]; (wpisy ?? []).forEach((w, i) => { p[w.poziom ?? i] = wybierz(zbior, w, nazwa + (w.poziom ?? i), id); }); return p; };
 
-/** → { opis, moduly: Map(id → { id, dl, poziomy, linie, kregi, lampa: [siatka × 3], szyby, ekrany, drzewa, odmiany: Map(nr → to samo) }), statki: Map(id → { id, dl, szer, poziomy }), drzewa: Float32Array | null }. */
-export async function wczytajZestawLewej() {
-  await MeshoptDecoder.ready; const opis = await (await plik(adres('lewa21.json'))).json(), S = new Map(), nazwy = new Set(), moduly = new Map(), statki = new Map(), wpisyModulow = Object.entries(opis.moduly ?? {}).flatMap(([id, o]) => [[id, o], ...Object.entries(o.odmiany ?? {}).map(([nr, q]) => [id + '~' + nr, q])]);
-  for (const [, o] of [...wpisyModulow, ...Object.entries(opis.statki ?? {})]) for (const w of o.poziomy) nazwy.add(w.plik ?? o.plik);
-  await Promise.all([...nazwy].map(async (n) => { S.set(n, await siatki(adres(n))); }));
-  const drzewa = await plik(adres('drzewa.bin')).then((r) => r.arrayBuffer()).then((b) => (b.byteLength ? new Float32Array(b) : null)).catch(() => null);
-  for (const [klucz, o] of wpisyModulow) {
+/** Moduły jednego opisu (`lewa21.json`, `burta.json`): → Map(id → moduł z odmianami). */
+async function wczytajModuly(opis, adresPliku) {
+  const S = new Map(), nazwy = new Set(), moduly = new Map(), wpisy = Object.entries(opis.moduly ?? {}).flatMap(([id, o]) => [[id, o], ...Object.entries(o.odmiany ?? {}).map(([nr, q]) => [id + '~' + nr, q])]);
+  for (const [, o] of wpisy) for (const w of o.poziomy) nazwy.add(w.plik ?? o.plik);
+  await Promise.all([...nazwy].map(async (n) => { S.set(n, await siatki(adresPliku(n))); }));
+  for (const [klucz, o] of wpisy) {
     const [id, odm] = klucz.split('~'), zbior = S.get(o.plik ?? o.poziomy[0].plik), m = { id: klucz, dl: o.dl, poziomy: trzyPoziomy(S, o.poziomy, klucz), linie: naPoziomach(zbior, o.linie, 'linie', klucz), kregi: naPoziomach(zbior, o.kregi, 'kregi', klucz), lampa: naPoziomach(zbior, o.lampa, 'lampa', klucz),
       szyby: o.szyby ? { siatka: wybierz(zbior, o.szyby, 'szklo0', klucz), poziomy: o.szyby.poziomy ?? [0] } : null, ekrany: o.ekrany ? { siatka: wybierz(zbior, o.ekrany, 'ekrany', klucz), lista: o.ekrany.lista ?? [] } : null, drzewa: o.drzewa ?? null, odmiany: new Map() };
     if (odm === undefined) moduly.set(id, m); else moduly.get(id).odmiany.set(+odm, m);
   }
+  return moduly;
+}
+/** → { opis, moduly: Map(id → { id, dl, poziomy, linie, kregi, lampa: [siatka × 3], szyby, ekrany, drzewa, odmiany: Map(nr → to samo) }), statki: Map(id → { id, dl, szer, poziomy }), drzewa: Float32Array | null }. */
+export async function wczytajZestawLewej() {
+  await MeshoptDecoder.ready; const opis = await (await plik(adres('lewa21.json'))).json(), S = new Map(), statki = new Map(), nazwy = new Set(Object.values(opis.statki ?? {}).flatMap((o) => o.poziomy.map((w) => w.plik ?? o.plik)));
+  // bez zestawu muru zostaje sam kształt kadłuba z liniami światła
+  const [moduly, mur] = await Promise.all([wczytajModuly(opis, adres), plik(adresMuru('burta.json')).then((r) => r.json()).then((q) => wczytajModuly(q, adresMuru)).catch((e) => { console.warn('lewa21: mur bez elementów, ' + e.message); return new Map(); }), ...[...nazwy].map(async (n) => { S.set(n, await siatki(adres(n))); })]);
+  for (const [id, m] of mur) moduly.set(id, m);
+  const drzewa = await plik(adres('drzewa.bin')).then((r) => r.arrayBuffer()).then((b) => (b.byteLength ? new Float32Array(b) : null)).catch(() => null);
   for (const [id, o] of Object.entries(opis.statki ?? {})) statki.set(id, { id, dl: o.dl, szer: o.szer, poziomy: trzyPoziomy(S, o.poziomy.map((w) => ({ plik: o.plik, ...w })), id) });
   await Promise.all(STATKI_LEWA.filter((s) => s.gotowy).map(async (s) => { try { const q = await siatki(adresStatku(`statek-${s.id}.glb`)); statki.set(s.id, { id: s.id, dl: s.dl, szer: s.szer, poziomy: [q.poziom0, q.poziom1 ?? q.poziom0, q.poziom2 ?? q.poziom1 ?? q.poziom0] }); } catch (e) { console.warn('lewa21: ' + e.message); } }));
   return { opis, moduly, statki, drzewa };

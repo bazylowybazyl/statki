@@ -6,6 +6,8 @@ import { pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
 
 const srodek = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
 const przesla = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
+// Oko w osiach ringu, policzone w podwójnej precyzji: (kierunek od środka x, y; bok; z) i (promień osi, droga oka w jego przęśle, krok, numer przęsła × 2 ze znakiem).
+const okoA = uniform(new Vector4(1, 0, 0, 0)).setGroup(renderGroup), okoB = uniform(new Vector4(1, 0, 1, 0)).setGroup(renderGroup);
 export const kanalAktywny = () => srodek.w.greaterThan(0);
 
 // PRZERWA W RINGU na tor szybkiego ruchu: kanału tam nie ma, więc jego lampy gasną za krawędzią miasta. (cos, sin) kierunku środka
@@ -40,6 +42,17 @@ export function ustawSwiatloKanalu(kamera, uklad) {
   o.set(uklad.srodekRingu.x - oko[12], uklad.srodekRingu.y - oko[13], -oko[14], r);
   const n = korpus.liczbaLamp ?? korpus.n;
   k.set(a, n, 2 * Math.PI * r / n, przekroj.polKanalu);
+  const orb = uklad.droga.orbita; if (!orb) return;
+  const x = oko[12] - uklad.srodekRingu.x, y = oko[13] - uklad.srodekRingu.y, R = Math.sqrt(x * x + y * y) || 1, luk = (orb.kat - Math.atan2(y, x)) * orb.r, s = luk - orb.obwod * Math.floor(luk / orb.obwod + .5), nr = Math.floor(s / orb.krok);
+  okoA.value.set(x / R, y / R, R - orb.r, oko[14]); okoB.value.set(orb.r, s - nr * orb.krok, orb.krok, 2 * nr);
+}
+/**
+ * Punkt `P` (względem oka) w osiach ringu 21, dokładny także daleko od środka świata: { s — droga od oka [m], bok, z, faza — droga od początku przęsła oka,
+ * przeslo — numer połówki przęsła z ułamkiem, od R01 }. Działa w materiałach rysowanych kamerą, dla której zawołano `ustawSwiatloKanalu`.
+ */
+export function miejsceNaRingu(P) {
+  const dn = dot(P.xy, okoA.xy).toVar(), dt = P.x.mul(okoA.y).sub(P.y.mul(okoA.x)).toVar(), Q = okoB.x.add(okoA.z).add(dn).toVar(), s = atan(dt, Q).mul(okoB.x).toVar(), faza = s.add(okoB.y).toVar();
+  return { s, bok: okoA.z.add(dn).add(dt.mul(dt).div(length(vec2(Q, dt)).add(Q).max(1))), z: P.z.add(okoA.w), faza, przeslo: faza.div(okoB.z).mul(2).add(okoB.w) };
 }
 
 // Szeroka oprawa w połowie każdego przęsła. Sinus zaokrągla zmianę kierunku

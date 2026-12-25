@@ -1,8 +1,9 @@
-// POKŁAD LEWEJ STRONY RINGU: jedna siatka od kei (bok 1950 m) do krawędzi od kosmosu (10 600 m), po horyzont, i jej materiał.
+// POKŁAD LEWEJ STRONY RINGU: jedna siatka od kei (bok 1950 m) do krawędzi od kosmosu, po horyzont, i jej materiał. Krawędź leży na boku 5500, 8900 albo
+// 10 600 m (`brzeg21.js`), między nimi idzie skosem. Wierzchołek niesie jej bok, więc rysunek zna swoją odległość od brzegu, a za brzegiem nie ma nic.
 //
 // Rysunek powstaje w pikselu z drogi wzdłuż ringu i boku, a co stoi w przęśle, mówi mapa (`mapaPokladu.js`), więc jeden rysunek obsługuje parkingi,
 // szyny, doki i wolny pokład. Od kanału ku kosmosowi: pas serwisowy z lampami, łoże szyny gracza, peron, łoże kolejki, aleja, płyta postojowa, droga
-// małych statków z kosmosu (dwa pasy, lampy brzegowe). Każda linia i spoina jest uśredniona po szerokości piksela (`tasma`, `co`), więc w ruchu nic
+// małych statków z kosmosu (dwa pasy, lampy brzegowe; tylko na pełnym brzegu, za dokami zostaje z niej jeden pas dojazdu). Każda linia i spoina jest uśredniona po szerokości piksela (`tasma`, `co`), więc w ruchu nic
 // nie migocze, a z orbity zostają dwie turkusowe nitki szyn i plamy parkingów.
 //
 // `U.kolej` = 0: szyn jeszcze nie ma (tor ich nie rysuje), więc pokład jest zamknięty i bez łoża pod szyny. Zmiana przestawia też otwory (`ustaw`).
@@ -17,7 +18,7 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { POZIOMY_MAPY, PRZESUNIECIE_PARKINGU, mapaPokladu } from './mapaPokladu.js';
 import { KROK_WZORU, co, prog, tasma } from './wzory.js';
-import { FARTUCH, KOLUMNY, wierszePokladu } from './wiersze.js';
+import { FARTUCH, KOLUMNY, bokKolumny, wierszePokladu } from './wiersze.js';
 
 /** Barwy powierzchni (liniowe) i świateł. */
 export const BARWY_POKLADU = Object.freeze({
@@ -26,6 +27,8 @@ export const BARWY_POKLADU = Object.freeze({
 });
 /** Lampy w posadzce: bok osi rzędu [m], ile na przęsło, promień plamy, natężenie, przesunięcie w okresie (maszty stoją na 0,8 połówki przęsła, `lewa21.js`). */
 export const LAMPY_POKLADU = Object.freeze({ serwis: [2150, 16, 34, .95, 0], aleja: [5300, 32, 26, .55, 0], drogaA: [8500, 16, 30, 1, 0], drogaB: [10200, 16, 30, 1, 0], maszt: [3560, 2, 105, .9, .8] });
+/** Pas przy gołej krawędzi [m od niej]: szerokość jasnego kamienia i oś rzędu lamp; `cos` — skos krawędzi względem ringu (`SPADEK` w `brzeg21.js`). */
+const KRAWEDZ = Object.freeze({ pas: 72, lampy: 112, cos: .4863 });
 const KROK = KROK_WZORU;
 
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
@@ -62,38 +65,48 @@ export function mapaTSL(M, U) {
 export function materialPokladu({ U, M, slonce, arkusz, cien = null }) {
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), mapa = mapaTSL(M, U), B = BARWY_POKLADU, L = LAMPY_POKLADU, C = CO_LEWA; mat.name = 'Terra Nova / pokład lewej strony';
   mat.colorNode = Fn(() => {
-    const q = attribute('pk', 'vec2').toVar(), P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), V = P.div(odl).negate().toVar(), N = vec3(0, 0, 1), Ls = vec3(slonce).toVar();
+    const pk = attribute('pk', 'vec3').toVar(), q = pk.xy, P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), V = P.div(odl).negate().toVar(), N = vec3(0, 0, 1), Ls = vec3(slonce).toVar();
     const dx = vec2(0).toVar(), dy = vec2(0).toVar(); dx.assign(dFdx(q)); dy.assign(dFdy(q));      // pochodne przed gałęziami (pułapka 29)
+    const dW = vec2(0).toVar(); dW.assign(vec2(dFdx(pk.z), dFdy(pk.z)));
     const px = max(max(abs(dx.x), abs(dy.x)), .02).toVar(), py = max(max(abs(dx.y), abs(dy.y)), .02).toVar(), K = U.krok, kr = floor(q.x.div(K)).toVar(), s = q.x.sub(kr.mul(K)).toVar(), b = q.y.toVar(), k = kr.add(U.sektor).toVar();
     const opis = mapa.opis(k).mul(255).add(.5).floor().toVar(), W = mapa.udzialy(k, px).toVar(), znak = (n) => step(.5, opis.y.div(n).floor().mod(2)), jest = (c) => step(abs(opis.x.sub(c)), .5);
-    const blisko = prog(1200, 300, px).toVar(), kolej = zm(W.x.mul(U.kolej)), dok = zm(W.z), droga = zm(W.w), parking = zm(W.y), dworzec = zm(znak(4).mul(blisko));
+    // Brzeg: `wolny` — nic nie zasłania pokładu aż po krawędź, `droga` — z drogą z kosmosu, `dojazd1` — za dokami jeden pas. Z daleka zostaje średnia z mapy.
+    const blisko = prog(1200, 300, px).toVar(), kolej = zm(W.x.mul(U.kolej)), dok = zm(W.z), brzegWolny = zm(W.w), bit = (n) => step(.5, opis.z.div(n).floor().mod(2)), rodzajDrogi = opis.z.mod(4).toVar(), pelna = step(1.5, rodzajDrogi), doKonca = (a, c) => min(mix(float(1e6), s, bit(a)), mix(float(1e6), K.sub(s), bit(c)));
+    const konDrogi = zm(doKonca(4, 8)), konPasa = zm(doKonca(16, 32)), droga = zm(brzegWolny.mul(mix(float(1), pelna.mul(tasma(konDrogi, 40, 1e7, px)), blisko))), pasDojazdu = zm(brzegWolny.mul(mix(float(1), step(.5, rodzajDrogi).mul(tasma(konPasa, 40, 1e7, px)), blisko)));
+    // Odległość od krawędzi pod prostym kątem: na skosie krótsza niż w poprzek ringu. `goly` — krawędź bez modułu `skraj`.
+    const skosny = step(.5, abs(dot(dW, vec2(dx.x, dy.x)).div(max(dx.x.mul(dx.x).add(dy.x.mul(dy.x)), 1e-9)))).toVar(), kosinus = mix(float(1), KRAWEDZ.cos, skosny), doKrawedzi = zm(pk.z.sub(b).mul(kosinus)), pd = zm(max(max(abs(dW.x.sub(dx.y)), abs(dW.y.sub(dy.y))).mul(kosinus), .02)), goly = zm(prog(10598, 10540, pk.z));
+    const parking = zm(W.y), dworzec = zm(znak(4).mul(blisko));
     // ── Pasy pokładu ──
-    const T = (a, c) => tasma(b, a, c, py), serwis = zm(T(1900, 2350)), lozeSzyny = zm(T(2350, 3450).mul(kolej)), peron = zm(T(3450, 4200).mul(kolej)), lozeMalej = zm(T(4440, 4960).mul(kolej)), aleja = zm(T(5200, 5400).mul(max(kolej, step(.05, parking)))), jezdnia = zm(T(8520, 10180).mul(droga));
+    const T = (a, c) => tasma(b, a, c, py), serwis = zm(T(1900, 2350)), lozeSzyny = zm(T(2350, 3450).mul(kolej)), peron = zm(T(3450, 4200).mul(kolej)), lozeMalej = zm(T(4440, 4960).mul(kolej)), aleja = zm(T(5200, 5400).mul(max(kolej, step(.05, parking))));
     // Tam, gdzie nie ma szyn, wzdłuż kei biegnie droga serwisowa do sąsiednich doków. Dwa pasy drogi z kosmosu: kołowanie bliżej doków, przyziemienie dalej. Do każdego doku i modułu parkingu prowadzi od niej łącznik (u modułu tam, gdzie łuk ostatniej uliczki podchodzi najbliżej).
-    const srodek = abs(s.sub(K.mul(.5))).toVar(), sParkingu = s.sub(znak(64).mul(PRZESUNIECIE_PARKINGU)).toVar(), polowki = abs(fract(sParkingu.div(K).mul(2)).sub(.5)).mul(K).mul(.5).toVar(), rozjazd = abs(b.sub(8458)).div(82).clamp(0, 1).toVar(), lacznikDoku = tasma(b, 8200, 8540, py).mul(tasma(srodek, -400, 340, px)).mul(dok), lacznikParkingu = tasma(b, 8376, 8540, py).mul(tasma(polowki, -400, rozjazd.mul(rozjazd).mul(rozjazd).mul(44).add(58), px)).mul(step(.05, parking)).mul(jest(C.dworzec).oneMinus()).mul(step(0, sParkingu)).mul(znak(128).mul(step(K.mul(.5), sParkingu)).oneMinus()), dojazd = zm(tasma(b, 2590, 2830, py).mul(kolej.oneMinus()).mul(dok.oneMinus()).mul(droga)), pasy = zm(max(max(dojazd, max(tasma(b, 8560, 8840, py), tasma(b, 9020, 9680, py)).mul(droga)), max(lacznikDoku, lacznikParkingu)));
+    const srodek = abs(s.sub(K.mul(.5))).toVar(), sParkingu = s.sub(znak(64).mul(PRZESUNIECIE_PARKINGU)).toVar(), polowki = abs(fract(sParkingu.div(K).mul(2)).sub(.5)).mul(K).mul(.5).toVar(), rozjazd = abs(b.sub(8458)).div(82).clamp(0, 1).toVar(), lacznikDoku = tasma(b, 8200, 8540, py).mul(tasma(srodek, -400, 340, px)).mul(dok), lacznikParkingu = tasma(b, 8376, 8540, py).mul(tasma(polowki, -400, rozjazd.mul(rozjazd).mul(rozjazd).mul(44).add(58), px)).mul(step(.05, parking)).mul(jest(C.dworzec).oneMinus()).mul(step(0, sParkingu)).mul(znak(128).mul(step(K.mul(.5), sParkingu)).oneMinus()), dojazd = zm(tasma(b, 2590, 2830, py).mul(kolej.oneMinus()).mul(dok.oneMinus()).mul(brzegWolny)), pasy = zm(max(max(dojazd, max(tasma(b, 8560, 8840, py).mul(pasDojazdu), tasma(b, 9020, 9680, py).mul(droga))), max(lacznikDoku, lacznikParkingu)));
     // ── Płyty: pole 473 × 400 m w ramie z ciemnego kamienia, w nim gładkie płyty 118 × 100 m, a z bliska ich podział ──
     const okS = K.div(16), okD = okS.div(4), pole = floor(vec2(s.div(okS), b.div(100))).toVar(), ton = zm(los(pole.add(vec2(opis.w.mul(3.7), opis.w)))), drobne = floor(vec2(s.div(okD), b.div(25))), ton2 = los(drobne.add(opis.w)), widac = zm(prog(70, 18, max(px, py))), widac2 = zm(prog(11, 3, max(px, py)));
     const rama = zm(max(co(s.add(8), KROK / 4, 16, px), co(b.add(8 - 50), 400, 16, py))), fuga = zm(max(co(s.add(1.2), KROK / 16, 2.4, px), co(b.add(1.2), 100, 2.4, py))), fuga2 = zm(max(co(s.add(.35), KROK / 64, .7, px), co(b.add(.35), 25, .7, py)).mul(widac2));
-    const techn = zm(max(serwis, max(dok.mul(blisko), float(1).sub(droga)).mul(.8))), barwa = zm3(mix(vec3(...B.kamien), vec3(...B.techniczny), techn));
+    const techn = zm(max(serwis, max(dok.mul(blisko), brzegWolny.oneMinus()).mul(.8))), barwa = zm3(mix(vec3(...B.kamien), vec3(...B.techniczny), techn));
     const przyziemienie = zm(tasma(b, 9020, 9680, py).mul(droga)), grafit = zm(max(lozeSzyny, lozeMalej));
     // Drogi to ten sam kamień o ton ciemniejszy, satynowy, jak w modułach parkingu; najciemniejszy jest pas przyziemienia.
-    barwa.assign(mix(barwa, vec3(...B.peron), max(peron, aleja))); barwa.assign(mix(barwa, mix(vec3(...B.jezdnia), vec3(...B.pas), przyziemienie), pasy)); barwa.assign(mix(barwa, vec3(...B.grafit), grafit));
-    barwa.assign(mix(barwa, vec3(...B.techniczny).mul(.78), rama.mul(float(1).sub(max(max(grafit, pasy), max(peron, aleja)))).mul(.62)));
+    const pasBrzegu = zm(tasma(doKrawedzi, -20, KRAWEDZ.pas, pd).mul(goly)); barwa.assign(mix(barwa, vec3(...B.peron), max(max(peron, aleja), pasBrzegu))); barwa.assign(mix(barwa, mix(vec3(...B.jezdnia), vec3(...B.pas), przyziemienie), pasy)); barwa.assign(mix(barwa, vec3(...B.grafit), grafit));
+    barwa.assign(mix(barwa, vec3(...B.techniczny).mul(.78), rama.mul(float(1).sub(max(max(max(grafit, pasy), pasBrzegu), max(peron, aleja)))).mul(.62)));
     barwa.mulAssign(mix(float(1), ton.mul(.085).add(.958), widac).mul(mix(float(1), ton2.mul(.05).add(.975), widac2)).mul(fuga.mul(mix(float(-.52), -.25, max(grafit, pasy.mul(.6)))).add(1)).mul(fuga2.mul(-.30).add(1)));
     // ślady użytkowania: rozległe, ledwie widoczne plamy, które rozbijają równą płytę, a z bliska drobne zarysowania
     const m0 = texture(arkusz, vec2(0)), slad = m0.sample(q.mul(1 / 5200)).x, rysy = m0.sample(q.mul(1 / 190)).x; barwa.mulAssign(slad.mul(.22).add(.86)); barwa.mulAssign(mix(float(1), rysy.mul(.30).add(.79), prog(6, 1.5, max(px, py))));
-    // mosiężne wstawki: krawędzie peronu, alei i dzielników
-    const wstawki = zm(tasma(b, 2344, 2350, py).add(tasma(b, 3450, 3457, py)).add(tasma(b, 4193, 4200, py)).mul(kolej).add(tasma(b, 5196, 5202, py).add(tasma(b, 5398, 5404, py)).mul(max(kolej, step(.05, parking)))).min(1)); barwa.assign(mix(barwa, vec3(...B.mosiadz), wstawki));
-    // znaki poziome drogi: przerywana oś pasa przyziemienia, krawędzie, próg przed łącznikiem
-    const kreska = co(s, KROK / 16, 62, px), farba = zm(tasma(b, 9347, 9353, py).mul(kreska).add(tasma(b, 9026, 9029, py)).add(tasma(b, 9671, 9674, py)).add(tasma(b, 8699, 8701, py).mul(co(s, KROK / 32, 28, px))).mul(droga).add(tasma(srodek, 325, 330, px).mul(lacznikDoku)).add(tasma(b, 2708, 2712, py).mul(co(s, KROK / 32, 24, px)).mul(dojazd)).min(1)); barwa.assign(mix(barwa, vec3(...B.biel), farba.mul(.8)));
+    // mosiężne wstawki: krawędzie peronu, alei, dzielników i pasa przy krawędzi pokładu
+    const wstawki = zm(tasma(b, 2344, 2350, py).add(tasma(b, 3450, 3457, py)).add(tasma(b, 4193, 4200, py)).mul(kolej).add(tasma(b, 5196, 5202, py).add(tasma(b, 5398, 5404, py)).mul(max(kolej, step(.05, parking)))).add(tasma(doKrawedzi, KRAWEDZ.pas, KRAWEDZ.pas + 5, pd).mul(goly)).min(1)); barwa.assign(mix(barwa, vec3(...B.mosiadz), wstawki));
+    // znaki poziome drogi: przerywana oś pasa przyziemienia, krawędzie, próg przed łącznikiem i progi tam, gdzie droga się kończy, bo pokład zwęża się dalej
+    const koniec = zm(tasma(konDrogi, 74, 146, px).mul(co(b.sub(9020 + 22 - 9), 44, 18, py)).add(tasma(konDrogi, 40, 48, px)).mul(tasma(b, 9020, 9680, py)).mul(droga).add(tasma(konPasa, 40, 46, px).mul(tasma(b, 8560, 8840, py)).mul(pasDojazdu)).mul(blisko));
+    const kreska = co(s, KROK / 16, 62, px), farba = zm(tasma(b, 9347, 9353, py).mul(kreska).add(tasma(b, 9026, 9029, py)).add(tasma(b, 9671, 9674, py)).mul(droga).add(koniec).add(tasma(b, 8699, 8701, py).mul(co(s, KROK / 32, 28, px)).mul(pasDojazdu)).add(tasma(srodek, 325, 330, px).mul(lacznikDoku)).add(tasma(b, 2708, 2712, py).mul(co(s, KROK / 32, 24, px)).mul(dojazd)).min(1)); barwa.assign(mix(barwa, vec3(...B.biel), farba.mul(.8)));
     // ── Światło ──
     const S = zm(cien ? cien(q) : float(1)), E = zm3(swiatloPortu(N, Ls, S.mul(.86), float(.85), false).add(swiatloPlanety(P, N).mul(.6)).add(.021)); If(b.lessThan(KRES_LAMP_KANALU), () => { E.addAssign(lampyKanalu(P, N)); });
     const wsp = (l) => plamy(s.sub(l[4] * KROK / l[1]), b.sub(l[0]), KROK / l[1], l[2], px).mul(l[3]);
-    const cieple = wsp(L.serwis).mul(prog(1900, 1960, b)).add(wsp(L.aleja).mul(max(kolej, step(.05, parking))).mul(.8)).add(wsp(L.maszt).mul(kolej)), burszt = wsp(L.drogaA).add(wsp(L.drogaB)).mul(droga);
+    const cieple = wsp(L.serwis).mul(prog(1900, 1960, b)).add(wsp(L.aleja).mul(max(kolej, step(.05, parking))).mul(.8)).add(wsp(L.maszt).mul(kolej)), burszt = wsp(L.drogaA).mul(pasDojazdu).add(wsp(L.drogaB).mul(droga));
+    // Rząd lamp wzdłuż gołej krawędzi: na skosie stoją dwa razy gęściej po ringu, więc co tyle samo metrów wzdłuż muru. Na najwęższym brzegu wystarcza aleja. Sama krawędź ma nad sobą linię światła (`linieMuru.js`).
+    const okresL = mix(float(KROK / 16), KROK / 32, skosny).toVar(), wzdluzMuru = fract(s.div(okresL)).sub(.5).mul(okresL).div(kosinus).toVar(), odLampy = doKrawedzi.sub(KRAWEDZ.lampy).toVar(), pm = zm(max(px.div(kosinus), pd)), lampyMuru = zm(goly.mul(prog(5640, 6000, pk.z)).mul(brzegWolny)), plamaMuru = mix(float(1).div(wzdluzMuru.mul(wzdluzMuru).add(odLampy.mul(odLampy)).div(30 * 30).add(1)), float(Math.PI * 30 / (KROK / 16)).div(sqrt(odLampy.mul(odLampy).div(900).add(1))), prog(.35, 1.1, pm.div(KROK / 16)));
+    const linia0 = zm(float(1).div(max(doKrawedzi, 0).div(46).pow2().add(1)).mul(goly));
     const nitka = (b0) => float(1).div(b.sub(b0).div(24).pow2().add(1)), turkusowe = nitka(2362).add(nitka(3438)).mul(.34).add(nitka(4450).add(nitka(4950)).mul(.20)).mul(kolej);
     // Lampy pokładu na skrzyżowaniach ram: siatka drobnych świateł, dzięki której wolny pokład ma nocą skalę.
-    const wolny = zm(T(3450, 8460).mul(droga).mul(dok.oneMinus()).mul(parking.min(1).mul(.8).oneMinus())), bR = b.add(50 - 200).div(400).floor().mul(400).add(150).toVar(), krzyz = plamy(s, b.sub(bR).sub(200).abs().sub(0), KROK / 4, 30, px).mul(prog(110, 60, py)).mul(wolny);
-    E.addAssign(vec3(...B.cieple).mul(cieple.add(krzyz.mul(.8))).add(vec3(...B.bursztyn).mul(burszt)).add(vec3(...B.turkus).mul(turkusowe)).mul(.62));
+    const wolny = zm(T(3450, 8460).mul(brzegWolny).mul(prog(60, 150, doKrawedzi)).mul(dok.oneMinus()).mul(parking.min(1).mul(.8).oneMinus())), bR = b.add(50 - 200).div(400).floor().mul(400).add(150).toVar(), krzyz = plamy(s, b.sub(bR).sub(200).abs().sub(0), KROK / 4, 30, px).mul(prog(110, 60, py)).mul(wolny);
+    E.addAssign(vec3(...B.cieple).mul(cieple.add(krzyz.mul(.8)).add(plamaMuru.mul(lampyMuru).mul(.9)).add(linia0.mul(.85))).add(vec3(...B.bursztyn).mul(burszt)).add(vec3(...B.turkus).mul(turkusowe)).mul(.62));
     E.addAssign(vec3(...B.cieple).mul(parking.mul(T(5400, 8450)).mul(.055).add(dok.mul(T(2000, 8200)).mul(.05)))); E.addAssign(wspolne.walka(N, P));
     // ── Połysk: wypolerowany grafit i kamień odbijają niebo z planetą, dalekie lampy i Słońce ──
     const nv = clamp(V.z, 0, 1), F = zm(pow(nv.oneMinus(), 5)), R = zm3(vec3(V.x.negate(), V.y.negate(), V.z)), otocz = zm3(planetaWOdbiciu(P, R, float(.3)).add(vec3(.012, .017, .028))), gladkie = grafit.mul(.55).add(pasy.mul(.25)).add(.24), H = normalize(V.add(Ls)), blask = pow(max(H.z, 0), 60).mul(S).mul(max(Ls.z, 0));
@@ -102,7 +115,8 @@ export function materialPokladu({ U, M, slonce, arkusz, cien = null }) {
     const linia = (a, w) => tasma(b, float(a - w / 2), float(a + w / 2), py), pp = (l, r) => punkt(s, b.sub(l[0]), KROK / l[1], r, px, py);
     kolor.addAssign(vec3(...B.turkus).mul(linia(2362, 7).add(linia(3438, 7)).mul(1.7).add(linia(4450, 4).add(linia(4950, 4)).mul(1.35)).mul(kolej)));
     kolor.addAssign(vec3(...B.cieple).mul(linia(5204, 1.6).add(linia(5396, 1.6)).mul(max(kolej, step(.05, parking))).mul(1.1).add(pp(L.serwis, 3).mul(2.4)).add(punkt(s, b.sub(bR).sub(200), KROK / 4, 3.4, px, py).mul(wolny).mul(2.6))));
-    kolor.addAssign(vec3(...B.bursztyn).mul(pp(L.drogaA, 4).add(pp(L.drogaB, 4)).mul(droga).mul(3)));
+    kolor.addAssign(vec3(...B.bursztyn).mul(pp(L.drogaA, 4).mul(pasDojazdu).add(pp(L.drogaB, 4).mul(droga)).mul(3)));
+    { const r = max(pm.mul(.75), 3.4), g = wzdluzMuru.mul(wzdluzMuru).add(odLampy.mul(odLampy)).div(r.mul(r)); kolor.addAssign(vec3(...B.cieple).mul(exp(g.mul(-1.6))).mul(float(3.4 * 3.4).div(r.mul(r))).mul(prog(80, 34, pm)).mul(lampyMuru).mul(2.6)); }
     // Z daleka parkingi i doki są plamami światła: łoża i modele zniknęły, zostaje ich udział w pikselu.
     const dal = prog(60000, 140000, odl); kolor.addAssign(vec3(...B.cieple).mul(parking.mul(T(5400, 8450)).mul(.085).add(dok.mul(T(1950, 8200)).mul(.034))).mul(dal));
     return vec4(max(kolor, vec3(0)), 1);
@@ -114,29 +128,30 @@ export function materialPokladu({ U, M, slonce, arkusz, cien = null }) {
 }
 
 /**
- * Siatka i materiał. `srodek` — { cx, cy } środka ringu względem grupy sceny. `ustaw(sektor)` przepisuje wiersze wokół przęsła oka (raz na zmianę
+ * Siatka i materiał. `brzeg` — `brzegOrbity21(orbita)`. `srodek` — { cx, cy } środka ringu względem grupy sceny. `ustaw(sektor)` przepisuje wiersze wokół przęsła oka (raz na zmianę
  * przęsła), `kolej(wl)` odsłania otwory i łoża szyn.
  */
-export function utworzPoklad21({ orbita: o, lewa, wierszeKadluba, slonce, arkusz, srodek, U = uniformyPokladu(o), cien = null }) {
-  const W = wierszePokladu({ orbita: o, lewa, wierszeKadluba }), kolumn = KOLUMNY.length + 1, n = W.MAX * kolumn, g = new THREE.BufferGeometry();
-  const poz = new THREE.BufferAttribute(new Float32Array(3 * n), 3), pk = new THREE.BufferAttribute(new Float32Array(2 * n), 2), indeks = new THREE.BufferAttribute(new Uint32Array(6 * W.MAX * (kolumn - 1)), 1);
+export function utworzPoklad21({ orbita: o, lewa, brzeg, wierszeKadluba, slonce, arkusz, srodek, U = uniformyPokladu(o), cien = null }) {
+  const W = wierszePokladu({ orbita: o, lewa, wierszeKadluba, brzeg }), kolumn = KOLUMNY.length + 1, n = W.MAX * kolumn, g = new THREE.BufferGeometry();
+  const poz = new THREE.BufferAttribute(new Float32Array(3 * n), 3), pk = new THREE.BufferAttribute(new Float32Array(3 * n), 3), indeks = new THREE.BufferAttribute(new Uint32Array(6 * W.MAX * (kolumn - 1)), 1);
   g.setAttribute('position', poz); g.setAttribute('pk', pk); g.setIndex(indeks); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7); g.setDrawRange(0, 0);
-  const material = materialPokladu({ U, M: mapaPokladu(lewa, o.liczba, o.krok), slonce, arkusz, cien }), mesh = new THREE.Mesh(g, material); mesh.name = 'RingStocznia:21:lewa:pokład'; mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 1.2;      // po budowlach: karta odrzuca zasłonięte piksele
+  const material = materialPokladu({ U, M: mapaPokladu(lewa, o.liczba, o.krok, brzeg), slonce, arkusz, cien }), mesh = new THREE.Mesh(g, material); mesh.name = 'RingStocznia:21:lewa:pokład'; mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 1.2;      // po budowlach: karta odrzuca zasłonięte piksele
   const stan = { sektor: NaN, kolej: false, caly: false, wiersze: 0, trojkaty: 0 };
   function ustaw(sektor, x0, y0, kolej = stan.kolej, caly = false) {
     if (stan.sektor === sektor && stan.kolej === kolej && stan.caly === caly) return false; stan.sektor = sektor; stan.kolej = kolej; stan.caly = caly;
-    const K = o.krok, ile = W.wiersze(sektor, kolej, caly), otw = caly ? 0 : W.otworyPrzy(sektor, kolej), P3 = poz.array, P2 = pk.array, I = indeks.array, S = W.S; let v = 0, ix = 0;
+    const K = o.krok, ile = W.wiersze(sektor, kolej, caly), otw = caly ? 0 : W.otworyPrzy(sektor, kolej), P3 = poz.array, P2 = pk.array, I = indeks.array, S = W.S, ost = KOLUMNY.length; let v = 0, ix = 0, w0 = 0;
     for (let j = 0; j < ile; j++) {
-      const s = S[j], a = o.kat - (sektor * K + s) / o.r, c = Math.cos(a), d = Math.sin(a), z = W.z(sektor * K + s);
-      for (let i = 0; i < kolumn; i++, v++) { const b = i < KOLUMNY.length ? KOLUMNY[i] : FARTUCH.bok, R = o.r + b; P3[3 * v] = R * c - x0; P3[3 * v + 1] = R * d - y0; P3[3 * v + 2] = i < KOLUMNY.length ? z : z + FARTUCH.z; P2[2 * v] = s; P2[2 * v + 1] = b; }
+      const s = S[j], a = o.kat - (sektor * K + s) / o.r, c = Math.cos(a), d = Math.sin(a), z = W.z(sektor * K + s), kraw = W.szer(sektor * K + s), w1 = w0; w0 = kraw;
+      for (let i = 0; i < kolumn; i++, v++) { const b = bokKolumny(i, kraw), R = o.r + b; P3[3 * v] = R * c - x0; P3[3 * v + 1] = R * d - y0; P3[3 * v + 2] = i < ost ? z : z + FARTUCH.z; P2[3 * v] = s; P2[3 * v + 1] = b; P2[3 * v + 2] = kraw; }
       if (!j) continue; const sr = (S[j - 1] + s) / 2, nr = W.zeZnakiem(sektor + Math.floor(sr / K));
       if (o.przerwa && nr >= o.przerwa.od && nr < o.przerwa.do) continue;
       for (let i = 0; i < kolumn - 1; i++) {
         if (otw && i < KOLUMNY.length - 1 && W.wOtworze(otw, sr, (KOLUMNY[i] + KOLUMNY[i + 1]) / 2)) continue;
-        const l = v - 2 * kolumn + i, r = l + kolumn; I[ix++] = l; I[ix++] = r; I[ix++] = l + 1; I[ix++] = r; I[ix++] = r + 1; I[ix++] = l + 1;
+        // na wąskim brzegu kolumny za krawędzią leżą w jednym punkcie: trójkąt bez pola nie idzie na kartę (`w1` — krawędź w poprzednim wierszu)
+        const l = v - 2 * kolumn + i, r = l + kolumn; if (i === ost - 1 || bokKolumny(i, w1) < bokKolumny(i + 1, w1)) { I[ix++] = l; I[ix++] = r; I[ix++] = l + 1; } if (i === ost - 1 || bokKolumny(i, kraw) < bokKolumny(i + 1, kraw)) { I[ix++] = r; I[ix++] = r + 1; I[ix++] = l + 1; }
       }
     }
-    g.setDrawRange(0, ix); zbierzZakres(poz, 0, 3 * v); zbierzZakres(pk, 0, 2 * v); zbierzZakres(indeks, 0, ix); mesh.position.set(x0 + srodek.cx, y0 + srodek.cy, 0); mesh.updateMatrix();
+    g.setDrawRange(0, ix); zbierzZakres(poz, 0, 3 * v); zbierzZakres(pk, 0, 3 * v); zbierzZakres(indeks, 0, ix); mesh.position.set(x0 + srodek.cx, y0 + srodek.cy, 0); mesh.updateMatrix();
     U.sektor.value = sektor - o.liczba * Math.floor(sektor / o.liczba); U.kolej.value = kolej ? 1 : 0; stan.wiersze = ile; stan.trojkaty = ix / 3; return true;
   }
   return { mesh, material, ustaw, stan, uniformy: U, siatka: W, dispose() { g.dispose(); material.dispose(); } };
