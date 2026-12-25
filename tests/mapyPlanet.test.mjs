@@ -220,7 +220,7 @@ test('Ziemia → Mars → Ziemia z kompletem pięciu map: jedna mapa na klatkę,
 test('BC7: mapa barwy w mniejszym formacie, normalne bez zmian, kopia do małej całymi blokami, zepsuty koder nie zatrzymuje map', async () => {
   A.device.features.add('texture-compression-bc'); globalThis.GPUBufferUsage ??= {};
   for (const zepsuty of [false, true]) {
-    const s = stanowisko({ 'barwa.jpg': [8192, 4096], 'earth_normal.jpg': [8192, 4096] }), c = s.cialo('p', 1.1); s.m.kompresja = true;
+    const s = stanowisko({ 'barwa.jpg': [8192, 4096], 'earth_normal.jpg': [8192, 4096] }), c = s.cialo('p', 1.1); s.m.kompresja = 'bc7';
     const cp = A.device.createComputePipelineAsync; if (zepsuty) A.device.createComputePipelineAsync = async () => { throw new Error('próba'); };
     const ostrzez = console.warn; console.warn = () => {};
     const barwa = s.m.mapa(c, 'barwa.jpg'), normalne = s.m.mapa(c, 'earth_normal.jpg'); barwa.colorSpace = THREE.SRGBColorSpace;
@@ -239,6 +239,15 @@ test('BC7: mapa barwy w mniejszym formacie, normalne bez zmian, kopia do małej 
   }
   A.device.features.delete('texture-compression-bc');
   assert.deepEqual(A.zle, []);
+});
+
+test('BC7 bez barwy: kolor planety zostaje pełny, noc i chmury się kompresują', async () => {
+  A.device.features.add('texture-compression-bc');
+  const s = stanowisko({ 'mars_hf_color.jpg': [8192, 4096], 'mars_hf_night.jpg': [8192, 4096] }), c = s.cialo('p', 1.1); s.m.kompresja = 'bezBarwy';
+  const barwa = s.m.mapa(c, 'mars_hf_color.jpg'), noc = s.m.mapa(c, 'mars_hf_night.jpg');
+  s.m.startPrzy(0, 0, 0, PX); await s.laduj();
+  assert.deepEqual([s.naKarcie(barwa).format, s.naKarcie(noc).format], ['rgba8unorm', 'bc7-rgba-unorm']);
+  s.koniec(); A.device.features.delete('texture-compression-bc');
 });
 
 test('BC7: plan kodowania pokrywa każdy blok każdego poziomu raz', () => {

@@ -49,8 +49,8 @@ export function stopien(szerokosc) {
 /** F2, wybór użytkownika czeka: po jego decyzji zostaje jedna droga, a wpis i druga znikają. */
 const PRZELACZNIK_MAP = {
   id: 'mapyPlanet', nazwa: 'Mapy planet na karcie graficznej', krotko: 'mapy',
-  opis: 'Skompresowane mapy barwy, nocy, chmur i wody zajmują cztery razy mniej: planeta z bliska 0,34 GB zamiast 0,85. Porównaj Ziemię i Marsa tuż nad gruntem, tam mapa jest rozciągnięta najbardziej.',
-  opcje: [{ wartosc: 'pelne', etykieta: 'Pełne (dziś)' }, { wartosc: 'bc7', etykieta: 'Skompresowane' }], domyslna: 'pelne', tryb: 'przeladuj'
+  opis: 'Skompresowana mapa zajmuje cztery razy mniej. „Bez barwy” kompresuje noc, chmury i wodę, „wszystkie” także kolor planety: drobne kolorowe krawędzie na Marsie lekko wtedy matowieją. Porównuj z niskiej orbity, tam mapa jest rozciągnięta najbardziej.',
+  opcje: [{ wartosc: 'pelne', etykieta: 'Pełne (dziś)' }, { wartosc: 'bezBarwy', etykieta: 'Skompresowane bez barwy' }, { wartosc: 'bc7', etykieta: 'Wszystkie skompresowane' }], domyslna: 'pelne', tryb: 'przeladuj'
 };
 
 const poziomy = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
@@ -109,13 +109,13 @@ export class MapyPlanet {
     this.pilnuje = false;
     this.wDrodze = 0;
     /** Mapy poza normalnymi w BC7 (`mapyBc7.js`). Ustawia się przed pierwszą mapą; `koder` powstaje z urządzeniem. */
-    this.kompresja = false;
+    this.kompresja = '';      // '' | 'bezBarwy' | 'bc7'
     this.koder = null;
   }
 
   /** Koder, gdy ta mapa ma iść do BC7: na karcie, która go umie, i dopiero z gotowym kernelem (ekran ładowania go zbuduje). */
   _koder(m) {
-    if (!this.kompresja || /normal/i.test(m.tekstura.name)) return null;
+    if (!this.kompresja || (this.kompresja === 'bezBarwy' ? /normal|color/i : /normal/i).test(m.tekstura.name)) return null;
     const d = this.renderer().backend.device;
     if (!moznaBc7(d, m.W, m.H)) return null;
     this.koder ??= new KoderBc7(d);
@@ -384,5 +384,6 @@ export function startMapPlanet(x, y) {
 
 /** Wybór z panelu F2 (`PRZELACZNIK_MAP`), zanim powstanie pierwsza mapa. */
 export function wybierzMapyPlanet(przelaczniki) {
-  mapyPlanet.kompresja = przelaczniki.dodaj(PRZELACZNIK_MAP) === 'bc7';
+  const wybor = przelaczniki.dodaj(PRZELACZNIK_MAP);
+  mapyPlanet.kompresja = wybor === 'pelne' ? '' : wybor;
 }
