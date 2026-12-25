@@ -158,6 +158,8 @@ grunt w tej samej barwie, więc nie widać pustego brzegu.
 
 ## 6. Drzewa — zrobione (2026-12-24, `gestyLas.js`, F2 „Las na Planecie 21”)
 
+Decyzja użytkownika 2026-12-25: gęsty las zostaje w grze razem z kosztem karty podanym niżej. Dzisiejszy las jest dalej pod F2.
+
 Zasady: reguła `planeta-seamless`, „GĘSTY LAS”. Różnice wobec projektu z § 3:
 - Drzewo ma ok. 1750 kępek po dwie gałązki zamiast 3500–4000 kartek, a na najdalszym poziomie 14. Pełny model kończy się przy
   ok. 100 m, geometria między 1,24 a 1,62 km.

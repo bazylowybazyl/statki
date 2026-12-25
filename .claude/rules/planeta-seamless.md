@@ -77,8 +77,8 @@ paths:
 - `dalekiLas.js` rysuje buki za zasięgiem obrazków w pikselu gruntu, po horyzont. Czas rośnie z obrotami
   pętli, nie z warunkami w środku. Zasady i pomiary: `docs/nowa-gra/LAS-po-horyzont-2026-12-21.md`.
 - NOWA TRAWA (`trawa.js`, tylko Planeta 21 w grze: `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
-  do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY,
-  czeka na ocenę użytkownika: potem dawne `trawa`, `kępy` i `runo` znikają. Siana i rysowana jest tylko wybrana.
+  do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY.
+  Użytkownik wybrał nową (2026-12-24). Dawne `trawa`, `kępy` i `runo` znikają z Planety 21 dopiero na jego słowo. Siana i rysowana jest tylko wybrana.
   - Barwa, światło, podmuch wiatru, płaty bujniejszej trawy i półcień lasu są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`,
     `podmuch`, `bujnosc`, `wLesie`. Zmiana w jednym miejscu zmienia oba. Wybuchy i strzały dokłada osobny kernel (rozdział niżej).
     Warunki wzrostu mają trzy kopie: `gestoscLaki`, `zasiej` i `laki` w `krajobraz` (ta pomija kępy w kanionach i tundrę).
@@ -91,8 +91,8 @@ paths:
   - Każde źdźbło ma własny los i znika osobno, a te, które zostają, są szersze. Wspólne zanikanie całego piętra daje widoczną linię.
   - Test `trawaPlanety`. Granicę w ruchu mierzy zmiana obrazu między klatkami lotu w pasmach odległości: nie może mieć skoku.
 - GĘSTY LAS (`gestyLas.js`, tylko Planeta 21 w grze: `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
-  dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY, czeka na ocenę
-  użytkownika: potem dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają.
+  dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY. Użytkownik
+  wybrał gęsty razem z jego kosztem (2026-12-25). Dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają z Planety 21 dopiero na jego słowo.
   - Zestaw `assets/las/`: `las_buk.py -- galazki model obrazki` w Blenderze (kształt z Easy Tree, ok. 2 min), potem `node scripts/las-grupy.mjs`.
   - Drzewo to grupy po najwyżej 64 kartki albo 128 trójkątów kory, każda z progami `blad` i `rodzic` w metrach (`src/3d/odsiew/poziomy.js`,
     bez wiedzy o lesie, do użycia też dla ringu). Kernel rysuje grupę, gdy `blad ≤ t < rodzic`, gdzie t to `prog` pikseli w odległości drzewa.
