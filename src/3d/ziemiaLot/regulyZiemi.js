@@ -89,7 +89,7 @@ export function regulyZiemi(T, D) {
     const w60 = t.szum(P2, 60000, 2), n60 = w60.w.mul(wchodzi(60000, piksel)).toVar(), w22 = t.szum(P2.add(w60.xyz.mul(60000 * 4000)), 22000, 3), n22 = w22.w.mul(wchodzi(22000, piksel)).toVar();
     const w7 = t.szum(m.P, 7400, 6), n7 = w7.w.mul(wchodzi(7400, piksel)).toVar();
     // Dolina czy grzbiet: wysokość względem okolicy 30 i 150 km, w miarze szorstkości. Stąd bierze się rysunek wnętrza lądów.
-    const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(28)), -1.6, 1.6);
+    const okolica = l => D.poziom(m.uv, l).add(BIAS), wzgl = (l, miara) => clamp(h.sub(okolica(l)).div(sigma.mul(miara).add(75)), -1.6, 1.6);
     const garb = wzgl(2.6, 0.55).mul(smoothstep(14000, 30000, piksel).oneMinus()).toVar(), plyta = wzgl(5, 0.9).toVar();
 
     // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22 i 7 km.
