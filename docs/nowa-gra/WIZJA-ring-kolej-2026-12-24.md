@@ -65,3 +65,14 @@ Dosłownie: „i tak parkingi po lewej spok, przy stacjach spoko, przy kolei i d
 Pliki: `C:/Users/Szymon/Documents/GitHub/statki/.tmp/codex-lewa/out/{1-stacja,2-wezwanie,3-parking,4-zjazd}.png`, arkusz `.tmp/tor21/podglad/55-lewa-strona-koncepcje.jpg`. Użytkownik o nich: „może byc, zobaczmy co wyjdzie” (zgoda na kierunek; wygląd oceni w grze).
 
 Co z nich bierzemy: jasny, spokojny pokład z wolnym miejscem między rzeczami; ciąg wysokich łuków z porcelany i mosiądzu ze szklanym dachem i turkusowym światłem jako brama stacji; platformy z łukowymi chwytakami, które otwierają się w górę; światło prowadzące okręt na platformę; niskie maszty przy miejscach wzywania; parking w łukach jak w marinie, okrąg światła przy zajętym miejscu, pasy drzew; owalny portal zjazdu do wnętrza ringu z ciepłymi pierścieniami światła; dok towarowy nad miejscem, w którym szyny schodzą pod spód. Czego nie: ludzi w skali kilometra (na obrazie 1 są za duzi), okrętów wyglądających jak morskie, pustego pokładu bez funkcji.
+
+## 2026-12-25 ok. 14:15, siódma wypowiedź: przyciąć lewą stronę
+
+Kontekst: pierwszy zrzut z gry pokazał długi, płaski, dość pusty pokład; zapytałem, czy zagęścić go zielenią i parkingami.
+
+Dosłownie: „Przyciąć też ta lewą stronę, pod kątem wieżyczek uzbrojenia i usuńmy ta wolna przestrzeń. Pogrubienia lewego ringu to Docki parkingi itp - w ten sposb bym poszedł poprawiając kształt a nie dodając drzewa. Skoro jest pustka to ja usuńmy”
+
+- DECYZJA: pustej przestrzeni nie wypełniać, tylko wyciąć. Lewy brzeg ringu wąski (szyny, keja, brzeg z wieżami), a grubszy tylko przy dokach, parkingach, stacjach, bramach i portach. Kształt i sylwetka zamiast drzew.
+- DECYZJA: na przyciętym brzegu mają stanąć wieżyczki uzbrojenia (wcześniej, 22.11: „myślę o dodaniu wieżyczek, uzbrojenia — ring musi się jakoś umieć bronić”).
+- Moja interpretacja, pokazana mu na rysunku, czeka na jego słowo: wąski brzeg ok. 4,4 km od kanału zamiast 10,3; pogrubienia ze ściętymi skosem bokami działają jak bastiony: wieże na rogach mają ostrzał wzdłuż wąskiego brzegu; mniejsze wieże co kilka km na wąskim brzegu; droga z kosmosu tylko przy pogrubieniach.
+- Granica od wewnątrz: komory rozrządowe i tunel boczny sięgają boku 5450, więc węziej niż ok. 5900 się nie da bez ich przesuwania.

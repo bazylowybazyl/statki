@@ -1,4 +1,4 @@
-# Blender 5.2 --background --factory-startup --python scripts/blender/porty-ringu-c.py -- porty-c.glb
+# Blender 5.2 --background --factory-startup --python scripts/blender/porty-ringu-c.py -- porty-c.glb --montaz porty-c.montaz.json
 # Zestaw C. Jednostki wejściowe jak w symulacji. Blender w kilometrach, dodatnie Y od Ziemi.
 from pathlib import Path
 
@@ -215,4 +215,14 @@ for y in (1340,6220):
         block((j-9)*247,y,2295,112,961,43,panel)
     section('05   /   Łączniki pasażerskie')
 
-if __name__=='__main__': export(os.path.abspath(sys.argv[sys.argv.index('--')+1]))
+if __name__=='__main__':
+    if '--tylko-montaz' in sys.argv: raise SystemExit('Podział zależy od wycięcia spodów: eksportuj porty razem z GLB.')
+    glb=os.path.abspath(sys.argv[sys.argv.index('--')+1])
+    export(glb)
+    # Fundamenty schowane w zamkniętym kadłubie ringu wypadają dopiero z gotowego pliku. Okluzja liczy się z pełnej bryły,
+    # więc kil i galerie mają te same barwy co przedtem. Pod portami jest dzięki temu wolna droga dla tunelu kolei.
+    sys.path.insert(0,str(Path(__file__).parent))
+    from porty_spody import wytnij
+    if '--montaz' in sys.argv: wytnij(glb,sys.argv[sys.argv.index('--montaz')+1])
+    else:
+        zapisz_montaz(glb+'.json'); wytnij(glb,glb+'.json'); os.remove(glb+'.json')

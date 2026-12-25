@@ -153,7 +153,8 @@ test('Tor 21, zestaw: poziom średni ma obrys i jasność pełnego w granicy kil
 });
 
 test('Tor 21, zestaw: rozmiar plików i nic poza opisem', () => {
-  const pliki = fs.readdirSync(ZESTAW), znane = new Set(['tor21.json', 'drzewa.bin', ...ids.flatMap((id) => Z.czesci[id].poziomy.map((p) => p.plik))]); assert.deepEqual(pliki.filter((f) => !znane.has(f)), []);
+  // części lewej strony ringu (`lewa`) mają własny opis i własny test (`tor21Lewa`), dzisiejszy tor ich nie wczytuje
+  const lewa = new Set([Z.lewa?.drzewa, ...Object.values(Z.lewa?.czesci ?? {}).map((c) => c.poziomy[0].plik)]), pliki = fs.readdirSync(ZESTAW).filter((f) => !lewa.has(f)), znane = new Set(['tor21.json', 'drzewa.bin', ...ids.flatMap((id) => Z.czesci[id].poziomy.map((p) => p.plik))]); assert.deepEqual(pliki.filter((f) => !znane.has(f)), []);
   const waga = (l) => l.reduce((s, f) => s + fs.statSync(path.join(ZESTAW, f)).size, 0) / 1048576, mb = waga(pliki), bez = waga(pliki.filter((f) => !Z.czesci[f.replace('.glb', '')]?.obwod));
   assert.ok(bez < 60 && mb < 75, `${bez} MB bez rozjazdów, ${mb} MB razem`);
 });

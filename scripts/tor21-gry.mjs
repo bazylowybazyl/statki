@@ -33,6 +33,8 @@
 // CZOŁA MIAST (`czola.<nazwa>` = { przeslo, czesci }): X od krawędzi miasta, Z od osi pasów. Światło zakamarków jest wypieczone promieniami
 // po całym czole (`wypiek`): zacienienie mnoży barwę, a łuna lamp i okien (natężenie / 4) leży w U siatek `poziom0…2` (`luna: true`).
 // Ekran czoła ma w opisie `nazwa`, a jego siatka nazywa się `ekran-<nazwa>`.
+//
+// CZĘŚCI LEWEJ STRONY RINGU (wykopy, portale, rury, komory, windy, tunel pod miastem A) mają w `tor21.json` osobne pole `lewa` i osobne narzędzie: scripts/tor21-lewa-gry.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -681,9 +683,9 @@ async function main() {
     w.on('error', zle); w.on('message', (q) => { if (q) { gotowe_[q.id] = q.wpis; bajty += q.bajty; console.log(q.log); } dalej(); });
   })));
   const czesci = Object.fromEntries(Object.keys(gotowe_).sort().map((id) => [id, gotowe_[id]])), { przeslo, pierwsze, koniec, przesla, wysokosci, zamkniecia, czola, statki, rampa, fala, obwod } = surowe;
-  for (const f of fs.readdirSync(ZESTAW)) if (f.endsWith('.glb') && !czesci[f.slice(0, -4)]) fs.unlinkSync(path.join(ZESTAW, f));      // części, której koncepcja już nie ma
+  for (const f of fs.readdirSync(ZESTAW)) if (f.endsWith('.glb') && !czesci[f.slice(0, -4)] && !stare.lewa?.czesci[f.slice(0, -4)]) fs.unlinkSync(path.join(ZESTAW, f));      // części, której koncepcja już nie ma; `lewa` ma własne narzędzie (tor21-lewa-gry.mjs)
   console.log(`drzewa i rośliny: ${zapiszDrzewa(czesci, stare)}`);
-  fs.writeFileSync(cel, JSON.stringify({ wersja: WERSJA, przeslo, pierwsze, koniec, czesci, przesla, wysokosci, zamkniecia, czola, rampa, statki, fala, obwod }) + '\n');
+  fs.writeFileSync(cel, JSON.stringify({ wersja: WERSJA, przeslo, pierwsze, koniec, czesci, przesla, wysokosci, zamkniecia, czola, rampa, statki, fala, obwod, ...(stare.lewa ? { lewa: stare.lewa } : {}) }) + '\n');
   console.log(`${Object.keys(czesci).length} części, zapisano ${(bajty / 1048576).toFixed(1)} MB`);
 }
 if (!isMainThread && workerData?.tor21) { await gotowe(); parentPort.on('message', (id) => parentPort.postMessage(zrob(id))); parentPort.postMessage(null); }

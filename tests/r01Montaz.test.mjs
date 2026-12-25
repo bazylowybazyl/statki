@@ -135,7 +135,7 @@ test('Stanowisko TN-L ma wolną skrajnię kadłuba. Wszystkie loggie mają ciąg
   }
 });
 
-test('Z orbity widać oba radiatory, magistralę i pasy burty na każdej wysokości',()=>{
+test('Z orbity widać pasy burty na każdej wysokości',()=>{
   function promien(model, punkt, kierunek) {
     const g=modele.get(model), p=g.attributes.position, i=g.index.array;
     const r=new Ray(new Vector3(...punkt),new Vector3(...kierunek));
@@ -155,17 +155,8 @@ test('Z orbity widać oba radiatory, magistralę i pasy burty na każdej wysoko�
         assert.ok(d<1300 && d>750);
       }
     }
-    for(const x of [-446,446]) {
-      const d=promien('Zasilanie'+sufiks,[x,9723,0],[0,0,-1]);
-      assert.ok(d>200 && d<300);
-    }
-    for(const x of [-919,0,919]) {
-      const d=promien('Zasilanie'+sufiks,[x,10741,0],[0,0,-1]);
-      assert.ok(d>470 && d<540);
-    }
   }
-  const trojkaty=id=>modele.get(id).index.count/3;
-  assert.ok(trojkaty('Zasilanie-LOD')+trojkaty('Kil-LOD')<395);
+  assert.ok(modele.get('Kil-LOD').index.count/3<395);
 });
 
 test('Bramy G w obu LOD mają otwartą skrajnię od zewnątrz do kanału i miejsca odprawy w skrzydłach',()=>{

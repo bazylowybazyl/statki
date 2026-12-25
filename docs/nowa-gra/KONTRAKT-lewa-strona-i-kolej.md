@@ -15,7 +15,7 @@
 4. Szyny nie przechodzą przez doki, bramy ani porty. Na końcu każdego odcinka schodzą pod pokład, a pod dokami i bramą, w komorze rozrządowej, wchodzą na tor główny pod kanałem.
 5. Doki zostają. Ustępują tylko tam, gdzie w mieście A leżą szyny, stacja i parkingi: jest ich tam 31 zamiast 73, po trzy przed każdą bramą G i przy portach. Towar z nich schodzi szybem prosto do komory. Na reszcie ringu nie znika żaden dok.
 6. Powrót z Palma Nova wyrzuca okręt w górę, do kanału, na km +24,6, dziobem do R01.
-7. Z portu do Palma Nova jedzie się 69 s, z Palma Nova do kanału przy porcie 63 s.
+7. Z portu do Palma Nova jedzie się 69 s, z Palma Nova do kanału przy porcie 64 s.
 
 ### Spory między planami i rozstrzygnięcia
 
@@ -44,7 +44,7 @@ Rysunek `2-przekroj.png`. Pokład jest płaski na boku 1950…10 600 [Z].
 | Bok [m] | Co | Wysokość z [m] | Funkcja |
 |---|---|---|---|
 | 1189…1660 | żebra i wnęki kanału, bez zmian | −2705…−672 | ściana kanału, lampy, **ekrany na głowicach żeber** (zostają wszystkie) |
-| 1326…1950 | keja (nowa, zamiast `Nabrzeze-0…5`) | do −560 na boku 1326…1660, dalej do −700 | turkusowa linia światła na krawędzi, rozdzielnie zasilania szyn, strzałki do miejsc wezwania |
+| 1326…1950 | keja (nowa, zamiast `Nabrzeze-0…5`) | −691…−560 na boku 1326…1660, dalej do −700; sprzęt do boku 1840, bo na 1841…1950 stoi ściana doku | turkusowa linia światła na krawędzi, rozdzielnie zasilania szyn, strzałki do miejsc wezwania |
 | 1950…2350 | pas serwisowy | −842 | dojazd do rozdzielni i wind; pusty, z lampami w posadzce. W PORCIE stoi na nim i na kei znak stacji (punkt 4) |
 | 2350…3450 | **szyna wsiadania**, oś 2900, z = 0 | klinga 2448…3427, od −840 do −465 | tu platforma zabiera okręt gracza |
 | 3450…4200 | peron główny | do −700, maszty do −420 | pawilon, maszty wezwania (bok 3560), drzewa pod szkłem przy przystankach |
@@ -115,7 +115,7 @@ Policzone prototypem reguły z punktu 3.2 na prawdziwym układzie bram, portów 
 | 132…135 | 249,7…257,3 | zjazd M5 | | tor główny |
 | 136…138 / 139…141 | 257,3…268,7 | doki / brama G0007 | | komora M5 |
 | 142…143 | 268,7…272,4 | doki | dwie pochylnie, towar dla dworca | tor główny |
-| 144…151 | 272,4…287,6 | Dworzec Centralny (TN-C) | bez zmian; parking S (tylko bok 7350…8450) w przęsłach 145…146 i 149…150, za lądowiskami promów | tor główny |
+| 144…151 | 272,4…287,6 | Dworzec Centralny (TN-C) | bez zmian; parking S (tylko bok 7900…8500) w przęsłach 145…146 i 149…150, za hangarami płyty promów | tor główny |
 | 152…155 | 287,6…295,1 | parking | L, M, S, dla dworca i stacji przy Bramie | tor główny; w przęśle 153 klapa kolejki przy Bramie (punkt 5.5) |
 | 156 | 295,1…297,0 | wolny pokład | keja, droga z kosmosu | tor główny |
 | 157…159 | 297,0…302,7 | doki | trzy pochylnie, towar z odkrytego toru | tor główny |
@@ -142,7 +142,7 @@ Okno ma 5,69 km: od ściany bramy G0001 (jej bryła sięga do km −15,15) do ś
 | Winda gracza | −15,12…−13,18 | 2380…3420 | −842 | pomost z kawałkiem klingi; dwie klapy rozsuwają się 1,2 s, pomost wjeżdża 5,5 s z −1100 |
 | Szczyt zjazdu | −13,35 | 2900 | 0 | odtąd profil `stromy` |
 | Wykop | −12,93…−9,71 | 2350…3450 | od −842 w dół | ściany z ciepłymi pierścieniami światła |
-| **Portal zjazdu** | −9,71…−9,47 | 2150…3650 | otwór od dna wykopu do −930, tarcza do −300 | owal z porcelany i mosiądzu, w tarczy ekran z celem i czasem |
+| **Portal zjazdu** | −9,71…−9,47 | 2150…3650 | otwór od dna wykopu do −470, łuk do −158 | trzy koncentryczne pierścienie z porcelany i mosiądzu, w kluczu ekran z celem i czasem, z tyłu maszynownia wrót |
 | **Hala** | −14,35…−11,51 | 4200…5200 | −842…−220 | trzy moduły po 946 m, szkło, łuki co 118 m, turkusowa linia, perony po obu stronach szyny kolejki |
 | Czoła hali | −14,35 i −11,51 | 4050…5350 | do −100 | łuk bez napisu: czoła −14,35 nie widać z żadnego miejsca między startem a stacją [Z] |
 | **Znak stacji** | −11,08…−10,92 | 1700…2300 | −842…+250 | wieża z ekranem po obu stronach: napis PORT literami 120 m, pod nim ekran 420 × 140 m z najbliższymi odjazdami i strzałka do miejsca wsiadania. 160 m od platformy jadącej w wykopie |
@@ -151,7 +151,7 @@ Okno ma 5,69 km: od ściany bramy G0001 (jej bryła sięga do km −15,15) do ś
 | Wykop kolejki i jego portal | −11,30…−9,94 | 4440…4960 | od −842 w dół | dalej rura 500 m szeroka, na km −3,1 wrota |
 | Pawilon | −13,0 | 3500…4150 | −842…−700 | wejście z parkingu przez halę, poczekalnia, zejście z napisem „Dworzec Port R01” |
 | Maszty | co 946 m | 3560 | do −420 | lampa: turkus można wezwać, bursztyn platforma w drodze albo zajęta, zgaszona nie jeździ |
-| Parking | −15,10…−10,05 | 5400…8450 | | pięć modułów i dwa zakończenia, 265 miejsc; dalej do −9,46 kołowanie z drogi do alei |
+| Parking | −15,10…−10,05 | 5400…8450 | | pięć modułów i dwa zakończenia, 245 miejsc; dalej do −9,46 kołowanie z drogi do alei |
 | Wieża nadzoru | −10,13, w module `parking-koniec` | 8300 | −842…−580 | steruje nalotem; jedna na każdy parking |
 
 **Co widać** [Z, promienie przez prawdziwe siatki z kamery gry; obraz: `kontrola/widok-start-i-skret.png`]:
@@ -184,7 +184,7 @@ Przystanek na odcinkach M2…M5 to jeden moduł hali z dwoma czołami, pawilon i
 
 Strop w licu portalu jest 650 m nad osią: 490 m na oko kamery i 160 m na jej bliską płaszczyznę.
 
-**Platforma Atlasa na łuku** [Z]. Sztywna płyta 1850 m odstaje końcami od wypukłej szyny: na szczycie `stromy` o 132 m, na `dlugi` o 51 m, na dzisiejszej rampie w Palma Nova o 47 m. W dole wchodzi w szynę o 44 i 30 m (dziś 47). Szczyt PORTU i M1 widać z kanału, więc szyna `stromy` na pierwszych 2,4 km ma boczne prowadnice wyższe o 150 m, które zasłaniają szparę [P]. Pochylenie platformy to cięciwa ±800 m dla każdego okrętu, jak dziś (`POL_PLATFORMY`).
+**Platforma Atlasa na łuku** [Z]. Sztywna płyta 1850 m odstaje końcami od wypukłej szyny: na szczycie `stromy` o 132 m, na `dlugi` o 51 m, na dzisiejszej rampie w Palma Nova o 47 m. W dole wchodzi w szynę o 44 i 30 m (dziś 47). Szczyt PORTU i M1 widać z kanału, więc szyna `stromy` na pierwszych 2,4 km ma boczne prowadnice wyższe o 150 m, które zasłaniają szparę [Z]: rząd porcelanowych płatków z ramionami jak chwytaki platform. Pochylenie platformy to cięciwa ±800 m dla każdego okrętu, jak dziś (`POL_PLATFORMY`).
 
 ### 5.2. Odcinki
 
@@ -193,13 +193,13 @@ Położenie szczytu wynika z doków: `dlugi` 7100 m przed pierwszym dokiem, `str
 | Id | Początek | Miejsca wsiadania | Windy gracza | Szczyt | Wykop | Stopa | Przejście w bok | Komora (przęsła) | Kolejka: winda / czoło / wykop |
 |---|---|---|---|---|---|---|---|---|---|
 | PORT | −15,14 | −14,11 | −14,11 | −13,35 | −12,93…−9,71 | −2,10 | patrz 5.3 | 23…29 | −14,75 / −11,55 / −11,30…−9,94 |
-| M1 | 81,39 | 82,40…83,76 | 82,90 | 84,52 | 84,94…88,16 | 95,77 | 93,82…107,82 | 47…52 | 83,00 / 87,02 / 87,27…88,63 |
-| M2 | 100,28 | 101,32…128,36 | 106, 122 | 129,12 | 129,87…135,36 | 144,72 | 141,12…155,12 | 72…77 | 101,78 / 134,32 / 134,57…135,93 |
-| M3 | 147,58 | 148,62…168,10 | 153, 164 | 168,86 | 169,60…175,09 | 184,46 | 180,86…194,86 | 93…98 | 149,08 / 174,06 / 174,30…175,67 |
-| M4 | 187,31 | 188,35…202,15 | 195 | 202,91 | 203,66…209,15 | 218,51 | 214,91…228,91 | 111…116 | 188,81 / 208,11 / 208,36…209,72 |
-| M5 | 221,36 | 222,41…249,45 | 227, 243 | 250,21 | 250,96…256,45 | 265,81 | 262,21…276,21 | 136…141 | 222,86 / 255,41 / 255,66…257,02 |
+| M1 | 81,39 | 82,40…83,76 | 82,87 | 84,52 | 84,94…88,16 | 95,77 | 93,82…107,82 | 47…52 | 83,00 / 87,02 / 87,27…88,63 |
+| M2 | 100,28 | 101,32…128,36 | 106,02, 122,15 | 129,12 | 129,87…135,36 | 144,72 | 141,12…155,12 | 72…77 | 101,78 / 134,32 / 134,57…135,93 |
+| M3 | 147,58 | 148,62…168,10 | 152,84, 163,77 | 168,86 | 169,60…175,09 | 184,46 | 180,86…194,86 | 93…98 | 149,08 / 174,06 / 174,30…175,67 |
+| M4 | 187,31 | 188,35…202,15 | 194,94 | 202,91 | 203,66…209,15 | 218,51 | 214,91…228,91 | 111…116 | 188,81 / 208,11 / 208,36…209,72 |
+| M5 | 221,36 | 222,41…249,45 | 227,10, 243,23 | 250,21 | 250,96…256,45 | 265,81 | 262,21…276,21 | 136…141 | 222,86 / 255,41 / 255,66…257,02 |
 
-Miejsca podane są dla platform Atlasa i Aquili. Mniejsza platforma może stanąć bliżej początku o różnicę połów długości. Pokład nad zjazdem jest zamknięty od lica portalu, więc doki stoją na pełnym pokładzie.
+Miejsca podane są dla platform Atlasa i Aquili. Mniejsza platforma może stanąć bliżej początku o różnicę połów długości. Windy stoją tak, żeby szyna przed nimi i między nimi składała się z całych kawałków po ćwierć przęsła (473 m). Pokład nad zjazdem jest zamknięty od lica portalu, więc doki stoją na pełnym pokładzie.
 
 ### 5.3. Przejście w bok
 
@@ -212,7 +212,7 @@ Miejsca podane są dla platform Atlasa i Aquili. Mniejsza platforma może staną
 Sala, w której zjazd z góry wchodzi do nawy toru głównego. Funkcje: włączenie, szyb towarowy z doku (kontenery schodzą na platformy), wrota kolejki, postój pustych platform dla wind.
 
 - Wysoka (M1…M5): platforma gracza wchodzi od góry na z = −2100, bok 2900, i widzi pod sobą tor główny. Przechodzi w bok i w dół na oś.
-- Niska (PORT, pod halą C): wchodzi z tunelu bocznego na z = −3600, bok 4200.
+- Niska (PORT, pod halą C): wchodzi z tunelu bocznego na z = −3600, bok 3984. Droga schodzi z boku 4200 na oś już od km 37,0, więc na czole komory (km 43,5) otwór ma środek na 3984, a na przęśle 26 droga jest na 3150 [Z].
 - W skrajni drogi gracza (±1000 m w bok, −450…+700) nie ma słupów. Szyna kolejki kończy się na boku 4700, z = −3600, we wrotach w zewnętrznej ścianie. Małe pasy toru zaczynają się na wewnętrznym boku −1550 od przęsła 30.
 - Dopóki odcinek M nie jest zbudowany, w jego przęsłach stoi zwykły tunel.
 
@@ -221,10 +221,11 @@ Sala, w której zjazd z góry wchodzi do nawy toru głównego. Funkcje: włącze
 - Oś z = −3600 od rampy powrotu (stopa km 37,9) do przęsła 191,7, gdzie wchodzi w dzisiejszy tor. Na wschód od przęsła 191,7 nic się nie zmienia: te same `s`, prędkości i czasy.
 - Pod Bramą idzie środkowym portalem na −3600. Trzeba usunąć wrota w `brama-srodek` **i otworzyć ścianę kadłuba za nimi**: w `opisPrzerwy21` krawędź miasta A ma dziś otwory tylko na pasy boczne [Z]. Dostaje taki sam otwór tunelu jak krawędź miasta B (±2790, −4290…−2795), a wnętrze kadłuba zamyka się od środka także pod miastem A.
 - **Ślepe szyby pasów bocznych** (przęsła 157…159, bok ±1246…1854, −4290…−2990) stoją w środku nowej nawy [Z]. Szyb −1550 znika, bo pas biegnie dalej na zachód. Szyb +1550 zostaje jako rura z wrotami na końcu i dostaje obudowę z zewnątrz: statki z tego pasa nadal wyjeżdżają na tor spod Bramy.
-- Widełki zejścia w przęsłach 178…186 stoją w skrajni [Z]: rozstawić je na boki. Szyna zejścia w przęsłach 180…191 jest **iglicą**, jak na obwodzie: podniesiona prowadzi ze stacji przy Bramie, opuszczona chowa się w szynie głównej i zwalnia drogę z tunelu. Ruch 3 s, skończony, zanim okręt jest 40 km przed nią.
+- Widełki zejścia w przęsłach 178…186 i sierp `zejscie-sierpy-177` (bok 871, z −2975) stoją w skrajni [Z]: rozstawić je na boki. Szyna zejścia w przęsłach 180…191 jest **iglicą**, jak na obwodzie: podniesiona prowadzi ze stacji przy Bramie, opuszczona chowa się w szynie głównej i zwalnia drogę z tunelu. Ruch 3 s, skończony, zanim okręt jest 40 km przed nią.
 - **Klapa kolejki przy Bramie** (km 289,5…291,5) wypada nad torem głównym. Ściany jej szybu poniżej −2790 znikają, w stropie tunelu zostaje obramiony otwór. Platformy tamtej kolejki wynurzają się więc z toru głównego: gdy gracz jedzie tunelem w dowolną stronę, kolejka `A` stoi, a klapa jest zamknięta, zanim okręt jest 60 km przed nią.
-- Otoczenie: przęsła 13…22 „Akwedukt” (nawa rampy), 30…77 „Struna”, 78…92 „Akwedukt”, 99…110 „Struna”, 117…159 „Akwedukt” i „Struna” na zmianę po sześć przęseł. Odmian `studnia` nie używać, bo przebijają dno kanału. Nigdzie nie ma okien mieszkań.
-- Pas +1550 zostaje pusty do przęsła 157, bo z tej strony wchodzą zjazdy. Jego miejsce zajmują po kolei trzy wnęki: rozdzielnia cewek, pas wozów serwisowych, peron ewakuacyjny.
+- Otoczenie: przęsła 13…22 nawa rampy (`tunel-tn-nawa`), 30…159 cztery odmiany tunelu Terra Novy, nigdy dwie takie same obok siebie, w kolejności co 11 przęseł; rozkład jest w `tor21.json`, `lewa.przesla`. Odmian `studnia` nie używać, bo przebijają dno kanału. Nigdzie nie ma okien mieszkań.
+- Pas +1550 zostaje pusty do przęsła 157, bo z tej strony wchodzą zjazdy: ma tylko płaską posadzkę z torem wózków i polami odstawczymi. Za nim jest wnęka z trzema polami; odmiana przęsła to inny ich zestaw (zasobniki, szafy, pompy, warsztat, gródź przejścia, puste pole z drzwiami, peron ewakuacyjny). W 24 przęsłach, w których szyna leży już na osi, a z żadnego wykopu ich nie widać, na pustym pasie stoi peron techniczny (`tunel-tn-pomost`, bok 1215…2520).
+- W osi stropu idzie prosta belka lamp. Tablice w ścianach są po jednej na przęsło i stronę (od kosmosu x −669…196, od planety −120…760), a odmiana `przejscie` nie ma ich wcale.
 - Promienie światła, ekrany w ścianach i mgiełka jak w tunelu pod Palma Nova. Tunel jest oświetlony na całej długości.
 
 ## 6. Powrót i wyrzut w kanale
@@ -232,16 +233,16 @@ Sala, w której zjazd z góry wchodzi do nawy toru głównego. Funkcje: włącze
 | Etap | Miejsce | Uwagi |
 |---|---|---|
 | Palma Nova, obwód | bez zmian do przęsła 228 | wielki pas powrotny |
-| Most na tor główny | przęsła 228 → 200 | kształt `MOST_POWROTU`, odbity; strona planety jest tam pusta [Z]. Przy wyjściu `port` limit prędkości schodzi z 90 do 34 km/s na 130 km przed przęsłem 228. Dzisiejszy limit wpuściłby platformę na most z 40 km/s [Z] |
+| Most na tor główny | przęsła 228 → 200 | kształt `MOST_POWROTU`, odbity; strona planety jest tam pusta [Z]. Przy wyjściu `port` limit prędkości schodzi z 90 do 27 km/s na 150 km przed przęsłem 228. Przy 34 km/s kadr pochylałby się na moście 30°/s [Z], a wolno 24 |
 | Tor główny pod prąd | przęsła 200 → 20 | 34, potem 30 km/s; wspólny z wyjazdem |
 | Rampa portu | stopa km 37,87, szczyt km **+24,60** | odbicie rampy z Palma Nova, te same części |
 | Otwór rampy w dnie kanału | km 31,34…36,66 | odbity otwór z Palma Nova, bo ramę niosą te same części [Z]; dopisać **na końcu** `otworyDna21`; trzeci wpis to zawsze klapa kolejki |
 | Wyrzut | km +24,60, z = 0, 500 m/s, dziobem do R01 | okręt włącza się 6,2 s wcześniej, jak dziś |
-| Zjazd pustej platformy | profil `stromy` w stronę malejącej drogi, otwór km 18,1…20,2, stopa km 13,4 | dalej wrota zajezdni na km 11 |
+| Zjazd pustej platformy | profil `stromy` w stronę malejącej drogi, otwór km 18,47…20,44, stopa km 13,4 | dalej wrota zajezdni na km 11 |
 
 - Stąd do doku D01 jest 43 s lotu, do stacji PORT 78 s.
 - Dzisiejszy koniec przed Bramą zostaje jako drugie wyjście (zwrotnica na przęśle 215). Bez wyboru jedzie się do portu.
-- Promy i statki kanału przecinają tor rampy [Z z kodu]: pasy ±705 na −1110, ±503 na −1225 i ±902 na −794. Na km 17…38 trzeba je odsunąć tak, jak robi to `objazd21.js` przy wyrzutni.
+- Promy i statki kanału przecinają tor rampy [Z z kodu]: pasy ±705 na −1110, ±503 na −1225 i ±902 na −794. Na km 14,5…39,5 `objazd21.js` prowadzi je górą, 1750–2150 m wyżej, pod sklepieniami R01 i hali C, bo z boku rampy nie ma miejsca. Działa z polem `orbita.tunelA`.
 - Miejsce startu `PRZELADUNEK` (km 26,49, bok 0, z −1140) wypada w szynie rampy: okręt wchodziłby w nią na 157 m [Z]. Potrzebuje nowego miejsca. Nisko nad dnem oś kanału jest zajęta na km 18,1…21,2 i 30,1…36,7, na płaszczyźnie gry wolna wszędzie.
 - Tor główny jest jeden dla obu kierunków. Gdy gracz nim jedzie, stoi kolejka stacji przy Bramie. Kolejki na pokładzie jeżdżą dalej, bo kończą się we wrotach i na tor główny nie wchodzą.
 
@@ -261,7 +262,7 @@ Sala, w której zjazd z góry wchodzi do nawy toru głównego. Funkcje: włącze
 
 **Droga okrętu nad miejsce** (dzisiejsza funkcja `lot` jej nie zna, sam warunek wysokości nie wystarcza):
 
-1. W kanale najpierw do środka: |bok| ≤ 1140 m minus to, ile kadłub zajmuje w poprzek przy swoim kursie. Dopóki spód okrętu jest niżej niż −300, a okręt jest bliżej ściany, nie wznosi się. Ściana kanału ma prześwit ±1202 [Z].
+1. W kanale najpierw do środka: |bok| ≤ 1140 m, a gdy spód okrętu jest niżej niż −1100, ≤ 1040 m, minus to, ile kadłub zajmuje w poprzek przy swoim kursie. Dopóki spód jest niżej niż −300, a okręt jest bliżej ściany, nie wznosi się, nie jedzie wzdłuż kanału i nie obraca się w poprzek. Ściana kanału ma prześwit ±1202 tylko powyżej −1100, niżej wieże dworca przy porcie sięgają do 1101 m od osi, a stopy żeber do 1117 [Z].
 2. Wzdłuż kanału aż oba końce kadłuba miną ściany sąsiednich budowli o 50 m. **Dopiero wtedy w bok.** Bez tego okręt wezwany zaraz po wlocie (km −18), a to najczęstszy przypadek, wchodzi w bramę G0001 [Z, wszystkie cztery kadłuby].
 3. Nad kanałem nie wyżej niż z = 0. Do 420 m nad miejsce (małe okręty 300 m) wznosi się dopiero za bokiem 750. Nad kanałem biegną pasy ruchu bram G (bok 344 na z 363 i bok −272 na z 563): przy wznoszeniu od razu statek wchodził w kadłub Atlasa w 170 z 200 prób, po zmianie w żadnej, a czas jest ten sam [Z].
 4. Rezygnacja idzie tą samą drogą z powrotem: w górę, w bok, przed bokiem 750 z powrotem na z = 0, stery na boku 700.
@@ -286,10 +287,11 @@ Sala, w której zjazd z góry wchodzi do nawy toru głównego. Funkcje: włącze
 | tunel boczny i komora PORTU, do km 71 | 14 000 | 7200 |
 | komora M, do końca przejścia w bok | 2800 | — |
 | tor główny | 30 000 | 7200 |
+| most z pasa powrotnego | 27 000 | 7200 |
 
 Tempo obrotu kadru [Z, na wzorach]: PORT 18,0°/s w pionie i 16,6°/s w bok, M1 18,6 i 13,1 (z dalszego końca), M2…M5 16,3 i 13,1. Dzisiejszy obwód ma 23,5 i 22,9.
 
-Czas do Palma Nova i dookoła (do Bramy), z obu końców odcinka: PORT 69 / 79 s, M1 67…69 / 77…78, M2 67…77 / 77…87, M3 65…73 / 75…83, M4 64…70 / 74…80, M5 63…73 / 73…83. Palma Nova → port 62,7 s. PORT → dookoła → port 96 s.
+Czas do Palma Nova i dookoła (do Bramy), z obu końców odcinka: PORT 69 / 79 s, M1 67…69 / 77…78, M2 67…77 / 77…87, M3 65…73 / 75…83, M4 64…70 / 74…80, M5 63…73 / 73…83. Palma Nova → port 63,9 s. PORT → dookoła → port 97,3 s.
 
 ### 7.3. Zapasy
 
@@ -328,7 +330,7 @@ Czas do Palma Nova i dookoła (do Bramy), z obu końców odcinka: PORT 69 / 79 s
 
 ### 8.3. Zajezdnia, przęsła 5…9
 
-Miejsce przeglądów i postoju pustych platform. Pięć rzędów na boku 5000…8300, po jednym na rozmiar (kurier, fregata, niszczyciel, jacht, liniowiec), gotowe części z toru, razem 24 sztuki. Rzędy omijają przęsło 7, gdzie stoi hala przeglądów (dzisiejszy `Warsztat`, bok 4764…8026). Dwie windy (km 11,3 i 17,0), co 40 s jedna platforma zjeżdża albo wyjeżdża. Pod spodem kończy się zjazd pustych z rampy powrotu.
+Miejsce przeglądów i postoju pustych platform. Pięć rzędów na boku 5420, 6070, 6720, 7370 i 8020, po jednym na rozmiar (od kanału: liniowiec, jacht, niszczyciel, fregata, kurier), gotowe części z toru, razem 24 sztuki. Rzędy omijają przęsło 7, gdzie stoi hala przeglądów (dzisiejszy `Warsztat`, bok 4764…8026). Dwie windy (km 11,3 i 17,0, bok 4950, bo łuki R01 sięgają tam do boku 4721 [Z]), co 40 s jedna platforma zjeżdża albo wyjeżdża. Pod spodem kończy się zjazd pustych z rampy powrotu.
 
 ## 9. Parkingi
 
@@ -336,16 +338,18 @@ Dla małych prywatnych statków. Atlas tu nie staje.
 
 | Rząd | Bok | Łoże | Na moduł 946 m | Statki |
 |---|---|---|---|---|
-| L, najbliżej kanału | 5400…6100 | 480 × 220 m | 3 | jacht 437 m (gotowy) |
-| M | 6100…7350 | 260 × 140 m | 12, dwa rzędy z aleją 260 m | nowe 150 i 220 m |
-| S, najbliżej drogi | 7350…8450 | 110 × 60 m | 38, trzy rzędy pod łukiem | nowe 38, 62 i 96 m, kurier 64 m (gotowy) |
+| L, najbliżej kanału | 5400…6100 | 480 × 220 m | 3, pod łukiem | jacht 437 m (gotowy) |
+| M | 6100…7350 | 260 × 140 m | 10, dwa rzędy pod łukiem | nowe 150 i 220 m |
+| S, najbliżej drogi | 7350…8450 (przy dworcu 7900…8500) | 110 × 60 m | 36, trzy rzędy pod łukiem (przy dworcu 24, dwa rzędy) | nowe 38, 62 i 96 m, kurier 64 m (gotowy) |
 
 - Duże stoją najbliżej kanału, bo z kamery Atlasa statek 64 m ma ok. 19 pikseli, a jacht ok. 130 [Z].
-- Miejsc: PORT 265; przystanki M2…M5 po 200; parkingi 59…62, 123…126 i 152…155 po 424; dworzec 304. Razem ok. 2600 od PORTU do Bramy.
-- **Dworzec Centralny**: na płycie są lądowiska promów z rozkładu (bok 4060, 5050, 6040 i 7030, po dwa na pole 946 m [Z]). Parkujemy tylko w rzędzie S na boku 7350…8450. Te łoża nie mają własnych przylotów, bo przez ten sam pas odlatują promy i liniowce.
-- Zajęte 75%. Model, lakier i zajętość wynikają z numeru łoża, więc po powrocie stoją te same. Zajęte łoże ma wokół okrąg ciepłego światła, wolne słaby turkusowy.
+- Miejsc: PORT 245; przystanki M2…M5 po 184; parkingi 59…62, 123…126 i 152…155 po 392; dworzec 192. Razem ok. 2350 od PORTU do Bramy.
+- Łoża stoją w grupach po trzy (L), pięć (M) i sześć (S), każda grupa w wachlarzu na wspólnej fali co 946 m. W przerwach między grupami stoi to, czego statek potrzebuje: dystrybutor pod dachem, stanowisko obsługi z żurawiem, zejście pod pokład, słupy światła. Model parkingu bierze liczby prosto z `SZEREGI_LOZ` i sam wypełnia przerwy.
+- Drogi kołowania mają tę samą porcelanę co pokład, o ton ciemniejszą, mosiężne obrzeże i krótkie lampy wpuszczone w oś; przed każdym łożem turkusowa strzałka wjazdu.
+- **Dworzec Centralny**: na płycie są lądowiska promów z rozkładu (bok 4060, 5050, 6040 i 7030, po dwa na pole 946 m [Z]). Dalej jest droga kołowania (bok 7560) i rząd hangarów (7680…7896, wysokość 64 m) [Z]. Parkujemy tylko za nimi, na boku 7900…8500, przed drogą z kosmosu. Płyta leży na −840 do boku 8020, więc wierzch łóż jest wszędzie na −838. Te łoża nie mają własnych przylotów, bo przez ten sam pas odlatują promy i liniowce.
+- Zajęte 75%. Model, lakier i zajętość wynikają z numeru łoża, więc po powrocie stoją te same. Zajęte łoże ma wokół pełny okrąg ciepłego światła, przy wolnym świeci tylko co czwarty odcinek, słabo i turkusowo.
 - Statki leżą w płytkich łożach z uchwytami, nie na podwoziach.
-- Między łukami M i S jest pas drzew pod szkłem i chodnik do alei na boku 5200…5400. Stamtąd wchodzi się do hali, na peron i do pawilonu. Przy dworcu chodnik prowadzi do molo.
+- Między łukami M i S są drzewa pod szkłem, obok niskie rabaty w murkach (bez drzew i bez lamp), i chodnik do alei na boku 5200…5400. Stamtąd wchodzi się do hali, na peron i do pawilonu. Przy dworcu chodnik prowadzi do molo.
 - **Ruch**: 6% łóż żyje. Przylot od kosmosu korytarzem szerokim na 1200 m, na wysokości środka parkingu, bok 16 000 → 9350, zniżanie z +250 do −700 m, kołowanie 60 m/s drogą i aleją, razem ok. 35 s. Naraz najwyżej 10 statków przy jednym parkingu. Położenie jest funkcją czasu gry, bez zapisu stanu.
 - Korytarz parkingu leży co najmniej 2,8 km od osi najbliższej bramy G, więc nie przecina jej szlaków (x do 1600 m, promień skrętu do 1420).
 - Przy pawilonie PORTU jedno łoże M jest zawsze wolne i oznaczone. To miejsce na przyszły własny statek gracza. Teraz nic nie robi i nic o nim nie piszemy w grze.
@@ -413,46 +417,64 @@ Trójkąty: z bliska / średnio / daleko. Stan: **G** gotowe, **P** przeróbka, 
 | Id | Wymiar | Budżet | Stan |
 |---|---|---|---|
 | `szyny-zejscie` na pokładzie, `szyny-rampa` w łukach (gięte shaderem, strzałka najwyżej 2 m) | 1892 m, 473 m | jak dziś | G |
-| `szyny-rampa-wysoka`: ta sama szyna z prowadnicami +150 m na szczyt `stromy` | 473 m | jak `szyny-rampa` | P |
+| `szyny-poklad`: `szyny-zejscie` w kawałku 473 m (spód 840), na reszty płaskiej szyny i szczyt `dlugi`; podział wzdłuż toru co 118 m. `szyny-poklad-calosc`: to samo na całe przęsło prostego pokładu | 473 m, 1892 m | 5,6 / 1,3 / 0,12 i 12,7 / 2,3 / 0,07 tys., razem z zakończeniem toru na obu końcach | G |
+| `szyny-rampa-wysoka`: szyna na szczyt `stromy` z prowadnicami +150 m (cztery płatki i cztery ramiona na stronę), spód 840, podział wzdłuż toru co 118 m. `szyny-rampa-gieta`: `szyny-rampa` z takim samym podziałem | 473 m | 7 / 1,3 / 0,66 i 2,2 / 0,56 / 0,1 tys. | G |
+| `szyna-kolejki`: `lacznica-szyna` w kawałku 473 m z podziałem co 59 m, na zjazd kolejki. `szyna-kolejki-calosc`: to samo na prosty pokład, zamiast `lacznica-szyna`; wszystkie szyny pokładu mają denka na końcach | 473 m, 1892 m | 1540 / 478 / 48, 2984 / 246 / 48 | G |
 | `lacznica-szyna` jako szyna kolejki, na ławie 46 m (spód modelu −386, pokład 432 m pod osią) | 1892 m | 1948 / 58 / 18 | G, ława w pokładzie |
-| `winda-gracza`: pomost z klingą, dwie klapy, szyb 1100 m | 1940 × 1040 m, szyb do z −1940 | 14 / 2,5 / 0,2 tys. | N |
-| `winda-statkow` | 660 × 360 m | 5 / 0,9 / 0,08 tys. | N |
-| `wykop-stromy`, `wykop-dlugi` | 3220 i 5490 m × 1100 m | 30 / 5 / 0,4 i 36 / 6 / 0,4 tys. | N |
-| `wykop-kolejki` z portalem | 1360 × 520 m | 16 / 2,8 / 0,25 tys. | N |
-| `portal-zjazdu` | 240 × 1500 m, do z −300 | 45 / 7 / 0,5 tys. | N |
-| `rura-a`, `rura-b` (równe światło, dwa rytmy), `rura-port` (przewody i kładki obsługi pod R01), `rura-arkada` (okna na nawę rampy, km 28…43) | 946 m, ±1180 | po 9 / 1,4 / 0,12 tys. | N, gięcie `TRYB.wiraz` |
-| `rura-kolejki` | 946 m, ±250 | 3 / 0,5 / 0,06 tys. | N |
-| `komora-niska-a/b`, `komora-wysoka-a/b` (szyb towarowy tylko w b) | 1892 m | po 40 / 6 / 0,25 tys. | N |
-| `komora-czolo-niskie`, `komora-czolo-wysokie`, `komora-wylot` | ściany z otworami | po 30 / 5 / 0,2 tys. | N |
-| `tunel-tn-rozdzielnia`, `-serwis`, `-peron` | 1892 m, ±2800 | po 28 / 4,4 / 0,2 tys. | P z `tunel-struna-przeslo` |
-| `szyny-tunel-tn`, bez pasa +1550 | 1892 m | jak dziś | P |
-| rampa portu: `rampa-*`, `tunel-akwedukt-*` | odbicie | jak dziś | G |
-| `zejscie-widelki-178…186` rozstawione, iglica 180…191 | | jak dziś | P |
-| ściana kadłuba miasta A z otworem na tunel, szyb −1550 usunięty, szyb +1550 z obudową i wrotami (punkt 5.5) | przęsła 157…160 | bez wzrostu | P, `krawedziePrzerwy21.js`, `kadlubPrzerwy21.js`; N obudowa |
-| `brama-srodek` bez wrót na −3600; strop tunelu z otworem klapy (przęsło 153) | czoło; 1892 m | bez wzrostu; 28 / 4,4 / 0,2 tys. | P, `czolo_brama_portal.py`; N |
-| `platforma-aquila`, `platforma-pancernik` | 1890, 785 m | jak wersje „pod prąd” | P, sam eksport |
-| `porty-c.glb` bez ukrytych spodów, H02, R01, M03, P04. Wypada **tylko to, co w całości leży wewnątrz zamkniętego kadłuba**: niżej niż −900 na boku ponad 1700 i niżej niż −2720 na boku −3800…1700. Belki ramy kila R01 (z −3360…−1970) biegną od środka na zewnątrz: przeciąć je na boku 5600 i usunąć część bliższą kanału. **Kil i galerie maszynowni zostają**, bo widać je z orbity [Z]: samo cięcie według boku i wysokości zabrałoby 13 937 widocznych trójkątów R01 i po 1500 pozostałych portów | | maleje | P, `porty-ringu-c.py`, `base()` i rama kila R01 |
+| `winda-gracza`: szyb, `-pomost` z klingą, `-klapa` (cztery skrzydła, po dwa na stronę) | 1940 × 1040 m, szyb do z −2150, mechanizm klap na dłuższych bokach do 64 m za otworem i 45 m nad pokład | 20 / 2,2 / 0,2 tys. bez klingi | G |
+| `winda-statkow`, `-pomost`, `-klapa` (dwa skrzydła) | 660 × 360 m, szyb do z −2150 | 8 / 0,9 / 0,08 tys. | G |
+| `wykop-stromy`, `wykop-dlugi` | 3220 i 5490 m × 1100 m, burta z przyporami do boku ±640 i z −665, dwa maszty 176 m przy wlocie | 15 / 3,8 / 0,4 i 22 / 4,4 / 0,4 tys. | G |
+| `wykop-kolejki` z portalem i tablicą STATKI | 1360 × 520 m, portal do z −662 | 5,9 / 2,4 / 0,25 tys. | G |
+| `portal-zjazdu`: `portal-stromy`, `portal-dlugi` | 240 × 1500 m, do z −158; gardziel pod pokładem do 510 m | 14,4 / 4,6 / 0,5 tys. | G |
+| `rura-a`, `rura-b` (równe światło, dwa rytmy), `rura-b-przejscie` (drzwi i znak drogi ucieczki), `rura-port` (przewody i kładki obsługi pod R01), `rura-port-grodz` (gródź przejścia poprzecznego), `rura-port-szafy` (szafy rozdzielni, puste pole, światła), `rura-arkada` (okna na nawę rampy, km 28…43). Która odmiana gdzie stoi, mówi numer odmiany z `lewa21.js`; dopóki jest 0, stoją pierwsze | 946 m, ±1180 | po 6…9,5 / 0,8 / 0,15 tys. | G |
+| `rura-kolejki`, druga odmiana z wrotami na końcu (PORT, km −3,12) | 946 m, ±250 | 3,2 / 0,24 / 0,09 tys. | G |
+| `komora-niska-a/b`, `komora-wysoka-a/b` (szyb towarowy tylko w b; suwnica pod sklepieniem tylko w wysokiej a; w wysokiej galeria obsługi na ścianie nad kanałem) | 1892 m | po 10…18 / 4,2 / 0,25 tys. | G |
+| `komora-czolo-niskie`, `komora-czolo-wysokie`, `komora-wylot-niska`, `komora-wylot-wysoka` | ściany z otworami, przed wylotem brama sygnałowa | po 3…11 / 3,2 / 0,2 tys. | G |
+| `podpora-szyny`, `podpora-kolejki`: pylony pod szynami, które schodzą przez komorę; `wrota-kolejki`: śluza na końcu szyny kolejki w M1…M5 | 1000 m, trzon rozciągany, siodło obejmuje szynę dwoma łukami do 128 m nad jej spód; 200 m | 1,8 i 1,3 / 0,34 / 0,09 oraz 1 / 0,5 / 0,06 tys. | G |
+| `tunel-tn-rozdzielnia`, `-serwis`, `-peron`, `-przejscie` | 1892 m, ±2800, wnęki od kosmosu do 3050 | po 11…14 / 3,3 / 0,2 tys. | G |
+| `tunel-tn-pomost`: peron techniczny między torem a ścianą | 1806 m, bok 1146…2523 (krawędź 1215), do −294 od osi toru | 5,6 / 1,1 / 0,12 tys. | G |
+| `szyny-tunel-tn`, bez pasa +1550 | 1892 m | jak dziś | G |
+| rampa portu: `rampa-*` i nawa bez okien `tunel-tn-nawa`, `-przy-rampie`, `-boczne` (bryły Akweduktu z żaluzjami); `tunel-tn-zamkniecie` na styku nawy z komorą PORTU | odbicie | jak dziś | G |
+| `zejscie-sierpy-176-tn`, `zejscie-widelki-177…186-tn` rozstawione, `iglica-ramie` | | jak dziś | G |
+| ściana kadłuba miasta A z otworem na tunel, szyb −1550 usunięty, szyb +1550 z obudową i wrotami (punkt 5.5) | przęsła 157…160 | bez wzrostu | P, `krawedziePrzerwy21.js`, `kadlubPrzerwy21.js`; obudowa G: `szyb-boczny`, `szyb-boczny-koniec` |
+| `brama-srodek-otwarta`: środek Bramy bez wrót na −3600; `tunel-tn-klapa`: strop tunelu z otworem klapy (przęsło 153) | czoło; 1892 m | bez wzrostu; 28 / 4,4 / 0,2 tys. | G |
+| `platforma-aquila`, `platforma-pancernik` | 1890, 840 m | jak wersje „pod prąd” | G |
+| `porty-c.glb` bez ukrytych spodów, H02, R01, M03, P04. Wypada **tylko to, co w całości leży wewnątrz zamkniętego kadłuba**: niżej niż −900 na boku ponad 1700 i niżej niż −2720 na boku −6000…1700. Płyty kila wszystkich czterech portów biegną od środka na zewnątrz: są przecięte na boku 7000, za rezerwą zachodnią, a część bliższa kanału usunięta. **Kil i galerie maszynowni zostają**, bo widać je z orbity [Z]. Wycięte kawałki leżą w tym samym pliku jako `<port>-Spod` i rysuje je tylko dawny mały ring (F2, dawny układ), bo tam widać je od spodu | | −6116 trójkątów | G, `porty_spody.py` wołane z `porty-ringu-c.py`, test `portySpody` |
 
 ### 12.2. Pokład (droga dworca: generatory numpy w `scripts/blender/lewa21/`, potem `scripts/lewa21-gry.mjs`)
 
 | Id | Wymiar | Budżet | Stan |
 |---|---|---|---|
 | pokład lewy | cały ring, bok 1950…10 600 | razem 25 tys. | liczy go kod, wzór `nawierzchnia21.js` |
-| `keja-gladka`, `keja-rozdzielnia`, `keja-wezwanie` | 946 m | 3 / 0,5 / 0,06 tys. | N |
-| `maszt` | 420 m | 1,2 / 0,25 / 0,04 tys. | N |
-| `hala` | 946 × 1000 × 620 m | 22 / 5 / 0,24 tys. + szyby 600 | N, wzór `hala.py` dworca (880 m rozpiętości) |
-| `hala-czolo` | 120 × 1300 m, do z −100 | 14 / 3 / 0,26 tys. | N |
-| `znak-stacji` | 160 × 600 m, z −842…+250, ekran po obu stronach | 12 / 2,5 / 0,2 tys. | N |
-| `pawilon-a`, `pawilon-b` | 420 × 180 × 70 m | 16 / 3 / 0,18 tys. | N |
-| `parking-l`, `parking-m`, `parking-s`, `parking-koniec` | 946 m; koniec 160 m | 9, 14, 16, 6 tys. / 1,5…2,2 / 0,12…0,15 tys. | N, drzewa G (`tor21-drzewa`) |
-| `wieza-nadzoru` | 90 × 90 × 260 m | 9 / 1,5 / 0,12 tys. | N |
-| `skraj` | 946 m, bok 10 200…10 600 | 1,5 / 0,3 / 0,04 tys. | N |
-| `Pochylnia-DAL` | sylwetka doku | 0,2 tys. | N; dziś z daleka każdą budowlę udaje `Hala-LOD` |
+| `keja-gladka`, `keja-wezwanie` | 946 m | 3 / 0,5 / 0,06 tys. | G |
+| `keja-rozdzielnia` | 946 m | 4 / 1,1 / 0,06 tys. | G |
+| `maszt` | 420 m; pierścień stanu 36 m na z −572, krąg światła na pokładzie 97 m | 1,2 / 0,25 / 0,04 tys. | G |
+| `hala` | 946 × 1000 × 620 m | 24 / 5,7 / 0,26 tys. + szyby 600 | G |
+| `hala-czolo` | 120 × 1300 m, do z −100 | 14 / 3 / 0,26 tys. | G |
+| `znak-stacji` | 160 × 600 m, z −842…+250, ekran po obu stronach | 12 / 2,5 / 0,31 tys. | G |
+| `pawilon-a`, `pawilon-b` | 420 m, bok 3500…4150, łącznik do ściany hali (4212), do z −730 | 16 / 3 / 0,18 tys. | G |
+| `parking-l`, `parking-m`, `parking-s`, `parking-koniec` | 946 m; koniec 160 m | 9, 14, 16, 6 tys. / 1,5…2,4 / 0,12…0,21 tys. | G, drzewa z `tor21-drzewa` |
+| `parking-dworzec`: dwa rzędy małych łóż | 946 m, bok 7900…8500 | jak `parking-s` | G |
+| `wieza-nadzoru` | 90 × 90 × 260 m | 9 / 1,5 / 0,14 tys. | G |
+| `skraj` | 946 m, bok 10 200…10 600, dwie odmiany | 1,5 / 0,5 / 0,06 tys. | G |
+| `Pochylnia-DAL` | sylwetka doku | 0,26 tys. | G; dziś z daleka każdą budowlę udaje `Hala-LOD` |
 | `Pochylnia`, `Warsztat`, bramy G, żebra, wnęki, kil | | bez zmian | G |
 
 ### 12.3. Małe statki (`scripts/blender/lewa21/statki/`)
 
-Pięć kadłubów cywilnych: 38, 62, 96, 150 i 220 m. Po 4000 / 900 / 120 trójkątów, lakier w dwóch barwach pod kodem .52, bez gniazd broni. Sylwetki mają się różnić z 3 km. Tylko do oglądania, bez szkieletu fizyki.
+Pięć kadłubów cywilnych: 38, 62, 96, 150 i 220 m. Po 4000 / 900 / 120 trójkątów, lakier w dwóch barwach pod kodem .52, bez gniazd broni. Sylwetki mają się różnić z 3 km. Tylko do oglądania, bez szkieletu fizyki. Stan: **G**, test `lewa21Statki`.
+
+| Id | Obrys z góry | Długość × szerokość × wysokość [m] |
+|---|---|---|
+| `statek-38` | kropla: szeroki szklany przód, wąski ogon ze śluzą, dwie gondole | 38 × 22 × 9 |
+| `statek-62` | dwa pływaki, między nimi salon na łukach | 62 × 31 × 13 |
+| `statek-96` | sierp: wąski kadłub i jeden wielki zakrzywiony płat | 96 × 49 × 13 |
+| `statek-150` | tarcza: okrągły przód z galerią, rotunda ogrodu | 150 × 103 × 30 |
+| `statek-220` | arkada: długi kadłub i łuk nad rufą z silnikami w stopach | 220 × 107 × 65 |
+
+- Osie: `+X` dziób, `+Y` lewa burta, `+Z` góra. Spód na z = 0, środek długości na x = 0, tak samo w każdym poziomie.
+- **Lakier (.52)** nie niesie koloru: `barwa = mix(A, B, r / g) · g`, `g` to zacienienie z wypieku. Pary A i B są w `lakiery[numer]`, dwanaście sztuk, numer z `loze`. Mosiądz, szkło, grafit i światła mają stałe barwy.
+- Silniki są zgaszone. Dla statków w ruchu wpis ma `dysze` `[x, y, z, promień]` i `swiatla` `[x, y, z, 'czerwone' | 'zielone' | 'biale']`.
 
 ### 12.4. Zasady dla modeli
 
@@ -484,12 +506,14 @@ utworzLewa21(orbita) → {
 - Dziury w pokładzie, kadłub i kolizje czytają tę samą listę `otwory`. Kadłub oddaje poziome pole lewego pokładu (bok 1950…10 600), w to miejsce wchodzi siatka pokładu. Pod halą C leży ona 180 m niżej, jak dziś kadłub.
 - Po wgraniu gałęzi `kolizje-ringu` układ woła `coStoi21.js`, a nie `przesla21.js` wprost.
 
+**Zgody prowadzącego.** 2026-12-25 12:55, modelarz pokładu: zmienia liczby w `SZEREGI_LOZ` i `SZEREGI_DWORCA` oraz pole `x0` w `loze` (`lewa21.js`) i dwa wiersze okręgów w `materialLinii` (`src/3d/lewa21/material.js`). PORT ma 245 miejsc.
+
 ## 14. Pliki i właściciele
 
 | Kto | Pliki | Może zacząć |
 |---|---|---|
 | **Układ** (pierwszy, krótki krok) | `src/game/ringStocznia/lewa21.js`, `zakladOrbity21` (zostaje, mówi, gdzie dziś stoi dok), `tests/lewa21.test.mjs`; wzór `lewa21.proto.mjs` | od razu |
-| **Rdzeń** | nowe `src/game/tor21/{siec21,zbiorcze21,tunelA21}.js`, `src/okrety-szkielet/naped/kolejkaPokladu.js`; zmiany `trasa21.js`, `powrotB21.js`, `stacjeToru.js`, `dokowanieToru.js` (droga z punktu 7.1), `tor.js`, `objazd21.js`; testy `tor21*` | od razu, z tabelą 5.2 |
+| **Rdzeń** | nowe `src/game/tor21/{siec21,zbiorcze21,tunelA21}.js`, `src/okrety-szkielet/naped/{kolejkaPokladu,dokowaniePokladu,ruchOsi}.js`; zmiany `trasa21.js`, `powrotB21.js`, `stacjeToru.js`, `dokowanieToru.js` (droga z punktu 7.1), `tor.js`, `objazd21.js`; testy `tor21*` | od razu, z tabelą 5.2 |
 | **Modelarz torów** | `scripts/blender/tor21/koncepcje/lewa/`, `czolo_brama_portal.py`, widełki, `eksport_gry.py`, `tor21-gry.mjs`, `assets/terra-nova/tor21/` | od razu |
 | **Modelarz pokładu** | `scripts/blender/lewa21/`, `scripts/lewa21-gry.mjs`, `assets/terra-nova/lewa21/` | od razu |
 | **Modelarz statków** | `scripts/blender/lewa21/statki/`, wpisy w `lewa21.json` | od razu |
@@ -545,14 +569,14 @@ Cudzego pliku nie zmienia się bez zgody właściciela. Zmiana styku z punktu 13
 - [ ] Przez każdą bramę G i do każdego doku da się wlecieć tak jak przed zmianą.
 - [ ] Każda nowa rzecz na pokładzie ma w tej umowie podaną funkcję.
 
-Do zmiany w testach: `orbita21` (układ zakładów, limit trójkątów), `r01Montaz` (wymaga dziś dwóch radiatorów widzianych z orbity), `ring21Technika`, `tor21Trasa`, `tor21Dokowanie`, `tor21Klej`, `tor21Kamera`, `tor21Przejazd`, `tor21Zestaw`. Nowe: `lewa21`, `tor21Siec`, `tor21Zbiorcze`, `tor21KolejkaPokladu`, `tor21Port`.
+Do zmiany w testach: `orbita21` (układ zakładów, limit trójkątów), `r01Montaz` (wymaga dziś dwóch radiatorów widzianych z orbity), `ring21Technika`, `tor21Trasa`, `tor21Dokowanie`, `tor21Klej`, `tor21Kamera`, `tor21Przejazd`, `tor21Zestaw`. Nowe: `lewa21`, `tor21Siec`, `tor21Zbiorcze`, `tor21KolejkaPokladu`, `tor21Port` (prześwity, z długim zestawem na prawdziwych trójkątach), `tor21PortScena` (jazda w scenie fizyki).
 
 ## 17. Zagrożenia
 
 - Okno PORTU ma po 25–30 m zapasu na długość Aquili. Wymiary windy i klap są wiążące.
 - Bez wycięcia spodów portów, wrót Bramy razem ze ścianą kadłuba i widełek zjazd z PORTU nie połączy się z torem. Te przeróbki idą pierwsze.
 - Obraz toru zna dziś jedną rampę i jeden ciąg przęseł 157…1040. Lista ramp i okna wokół oka to największa zmiana w tej części.
-- Otwór zjazdu pustych (km 18,1…20,2) leży 130 m za łukami R01, które nad osią kończą się na km 17,97. W samym otworze są tylko pasy dna żeber, a te mają gotową odmianę do otworu [Z].
+- Otwór zjazdu pustych (km 18,47…20,44) leży 500 m za łukami R01, które nad osią kończą się na km 17,97. W samym otworze są tylko pasy dna żeber, a te mają gotową odmianę do otworu [Z].
 - Wolny pokład po blokach ORC poza miastem A (ok. 4490 przęseł) ma dopóki co tylko keję i drogę do sąsiednich doków. Jeśli po obejrzeniu będzie wyglądał na pusty, reguła 3.2 pozwala wstawić tam parking jedną liczbą (`e ≤ 4`).
 - Za R01, na km 9,5…18,9, gracz widzi zajezdnię pełną platform, ale nie może ich tam wezwać: najbliższe miejsce to PORT. Panel musi to powiedzieć.
 - Cień toru zakłada dziś Słońce zza rufy. Na 30% ringu Ziemi świeci od dziobu [Z].
@@ -585,4 +609,107 @@ Skrypty i wyniki: `.tmp/tor21/siec/kontrola/` (`k1`…`k16`, uruchamiać z katal
 | spód małej szyny 432 m | 386 m i ława 46 m | `tor21.json`, `prostokat` |
 | kadr Custosa z 0,9 km | z 0,5 km | `k8`, `k15`: 10% szerokości zamiast 18% |
 
+Co zmienił układ (`src/game/ringStocznia/lewa21.js`, test `lewa21`; skrypty i lista modeli z miejscami: `.tmp/lewa21/`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| parking przy dworcu na boku 7350…8450 | 7900…8500, dwa rzędy zamiast trzech | płyta dworca ma drogę na boku 7560 i hangary 7680…7896, z −776 (`plyta.py`, siatki dworca) |
+| windy zajezdni bez podanego boku | bok 4950 | `obrysy.mjs`: na boku 4700 wchodzą w `R01-Arc` (bok do 4721, z −855…−660) |
+| windy na 82,90, 106, 122, 153, 164, 195, 227, 243 | do 237 m dalej lub bliżej | między windami nie mieściła się całkowita liczba kawałków szyny |
+| na łukach zjazdów `szyny-rampa` i `lacznica-szyna`, „strzałka najwyżej 2 m” | nowe kawałki 473 m z gęstszym podziałem | `podzial-szyn.mjs`: szczyt `stromy` ma promień 2,7 km (załamanie 10° na styku), szczyt kolejki 1,3 km, a `lacznica-szyna` ma trójkąty na całe 1892 m |
+| `szyny-rampa` (spód 690) także na pokładzie | tam `szyny-poklad` ze spodem 840 | przy osi na 0 spód 690 wisiałby 152 m nad pokładem |
+| keja do boku 1950 wszędzie | sprzęt tylko do 1840 | `Pochylnia` zaczyna się na boku 1841 |
+
+Co zmieniły porty i małe statki (`porty_spody.py`, `lewa21/statki/`; rzuty, korytarze i skrypty: `.tmp/lewa21/porty/`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| wnętrze pod dnem kanału do boku −3800 | do −6000 | `koryt.mjs`: podłużnice R01 idą do boku −5760 i zostawały w rezerwie przeciwnego kierunku oraz w tunelu bocznym; kadłub sięga tam do z −5540 |
+| przecięte tylko belki R01, na boku 5600 | płyty kila czterech portów, na boku 7000 | rezerwa zachodnia kończy się na 6950, a w R01 zajmowały ją do końca; cięcie wszędzie leży w środku kadłuba |
+| spody usunięte z pliku | osobne siatki `<port>-Spod`, rysowane tylko na dawnym małym ringu | `rzuty-dawny.mjs`: tamten kadłub jest cieńszy i od spodu widać połączenia portów z habitatem |
+| wpis statku z punktu 13: `{ dl, szer, poziomy }` | w pliku są też `wys`, `dysze`, `swiatla`, a obok `statki` lista `lakiery: [{ nazwa, a, b }]` (dodatek, punkt 13 dopisuje prowadzący) | dwanaście malowań i światła lotu nie miały gdzie leżeć |
+
+Co zmienił pokład (`scripts/blender/lewa21/`, `scripts/lewa21-gry.mjs`, test `lewa21Zestaw`; obrazy: `.tmp/lewa21/poklad/`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| budżet kei 3 / 0,5 tys. dla każdej odmiany | `keja-rozdzielnia` 4 / 1,1 tys. | sześć uzwojeń w jarzmach, szyny zbiorcze i dwie nastawnie widać z kanału z ok. 1,5 km; razem wychodzi mniej, bo dwie pozostałe odmiany mają po 1,6 tys. |
+| hala 22 / 5 / 0,24, znak 0,2 z daleka, parking S 0,15 z daleka | 24 / 5,7 / 0,26, 0,31 i 0,21 tys. | ten sam kadr na dwóch sąsiednich poziomach: bez tych trójkątów hala i znak gasły nocą za progiem 12 km, a z parkingu znikały łoża |
+| pawilon do boku 4150 | oszklony łącznik do 4212 | wejście z parkingu przez halę kończyło się 62 m przed drzwiami |
+| pawilon 70 m wysokości | 112 m | przy 70 m ginął pod halą wysoką na 620 m; limit układu to z −700, jest −730 |
+| witryna .44 w pawilonie i hali | także w pylonach czoła hali | czoło jest częścią hali |
+| w opisie zestawu `linie?, szyby?, ekrany?, cien?` | także `kregi`, `lampa`, `drzewa: [od, ile]`, `odmiany`; opis pól w nagłówku `lewa21-gry.mjs` (dodatek, punkt 13 dopisuje prowadzący) | barwę okręgu łoża i lampy masztu daje gra ze stanu, więc muszą być osobno |
+
+Po uwagach dyrektora artystycznego (25.12; przed i po: `.tmp/lewa21/poklad/final/ARKUSZ-przed-po.jpg`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| łoża L w prostym rzędzie, M na fali 18 m, S co 72,8 m bez przerw; PORT 265 miejsc | fala 40, 40 i 60 m, grupy po 3, 5 i 6 z przerwami 58…71 m; PORT 245 | przy sześciu łożach M na moduł fala powyżej 20 m nakłada na siebie ich końce; teraz między łożami zostaje co najmniej 4,8 m (`styki.py`, test `lewa21`) |
+| okrąg łoża jednolity | co czwarty odcinek zawsze, reszta tylko przy zajętym: zielony kanał barwy okręgu 1 albo 0 | nocą pole jednakowych obwódek czytało się jak dywan |
+| maszt w obrysie 20 m | trzon jak dotąd, pierścień do 18 m od osi, krąg na posadzce do 48,5 m | z 3 km czubka nie widać; od osi szyny gracza do kręgu jest 611 m, skrajnia ma 550 |
+| arkady hali z witrynami .44 | bramy techniczne z roletą i numerem peronu, co trzecia otwarta z galeriami w głębi, w środku modułu portal pod attyką, nad nim oko w dachu | witryny czytały się z daleka jak regały albo okna kamienicy |
+| drzwi łącznika pawilonu na x 60 i −80 | 34 i −18 | trafiają w portal hali w PORCIE i na przystankach |
+| ekrany puste, dopóki gra nie da treści | stan spoczynkowy w modelu (strzałka i linie rozkładu), płaszczyzna treści 2,5 m przed nim | czarne pole w znaku stacji wyglądało jak dziura |
+| końce modułów ciągniętych wzdłuż ringu bez łuny sąsiada | łuna końców ze środka modułu (`zeSrodka`) | na poziomie 1 ściana ma wierzchołki tylko na końcach, więc cała keja była nocą ciemna |
+| lampy skraju w trzech barwach | sama czerwień; żółta tylko przy wieży nadzoru i na drogach | jedna barwa na funkcję |
+
+Nocą w kadrze z kanału na km −16,5 świeci 2,9% pikseli samego pokładu i modeli (było 1,5–1,8%), a z szynami, wykopem i portalem, na obrazie z Blendera, 8% całej lewej strony i 9% odcinka stacji (kryterium 4%).
+
+Łuna lamp jest wypieczona w wierzchołkach razem z trzema odbiciami światła, więc hala i pawilony świecą nocą od środka tylko z lamp, które w nich stoją.
+
+Co zmienił rdzeń (`trasa21`, `siec21`, `zbiorcze21`, `tunelA21`, `dokowaniePokladu`, `kolejkaPokladu`; pomiary, czasy i wykresy: `.tmp/lewa21/rdzen/PRZEBIEGI.md`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| kadłub w kanale do 1140 m od osi na każdej wysokości | poniżej −1100 do 1040 m, a przy ścianie najpierw do środka, dopiero potem wzdłuż i obrót | `szer-z.mjs`, `tor21Port`: Atlas i Aquila nisko na km −13,6 przechodziły burtą przez wieżę dworca (1101 m) |
+| most na tor główny 34 km/s, limit od 130 km | 27 km/s, od 150 km; powrót trwa 63,9 s zamiast 62,7 | `jazda1.mjs`: ten sam most w Palma Nova pochyla kadr 29,7°/s, tutaj 23,6 |
+| otwór zjazdu pustych km 18,1…20,2 | 18,47…20,44 | `otworyPortu21`, ten sam wzór i zapas co przy rampie w Palma Nova |
+| szlaki kanału odsunięte przy rampie portu w bok | poprowadzone górą | `kanal-ruch.mjs`: między halą C a R01 rampa zajmuje kanał od ściany do ściany |
+| w skrajni pod zejściem stoją widełki 178…186 | także `zejscie-sierpy-177`; nowe części `…-tn` i `brama-srodek-otwarta` są już poza skrajnią | `tor21Port` |
+| komora PORTU: wejście na boku 4200 | 3984, bo zejście na oś zaczyna się 6,5 km wcześniej; późniejsze przekroczyłoby 19°/s. Modele już poprawione: otwór w `komora-czolo-niskie`, `tunel-tn-zamkniecie` (do boku 2780) i suwnice w `komora-niska-b` | `komory.mjs`, `tor21Port` (oznaczenie `todo` można zdjąć), `tor21Lewa` |
+| okręt na platformie po 16,2 s, gdy stoi naprzeciw | 15,5 s: zejście zaczyna się 12 m od miejsca, resztę okręt dociąga w dół | `dok-czasy.mjs` |
+
+Dodatki do punktu 13 (do wpisania przez prowadzącego): migawka toru ma w grze z siecią także `cel` i `wyjscie` obok `kolejka`; rozkaz `kierunek` ustawia najbliższą zwrotnicę (`'zjazd'` / `'prosto'` przed Palma Nova, `'port'` / `'prosto'` na pasie powrotnym) i odmawia nieznanej nazwy; `daneToru(…, okret, siec)` z `siec: true` włącza stacje na pokładzie. Dziura pod rampą i objazd szlaków czekają na `orbita.tunelA`.
+
+Co zmienił modelarz torów (`scripts/blender/tor21/koncepcje/lewa/`, `scripts/tor21-lewa-gry.mjs`, test `tor21Lewa`; obrazy: `.tmp/lewa21/tory/`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| szyby wind do z −1940 | −2150 | pomost zjeżdża o 1100 m, bo pod klapą ma się zmieścić platforma z uchwytami; jego deska jest wtedy na −1942, a pod nią 190 m rusztu i stóp wchodziło w posadzkę |
+| przęsła 78…92 i co drugie sześć z 117…159: „Akwedukt” | wszędzie tunel Terra Novy | nawa Akweduktu ma na przęsło 2,2 km² okien mieszkań, a jej postument pasa +1550 stoi w drodze zjazdów |
+| nawa rampy z gotowych `tunel-akwedukt-*` | te same bryły z żaluzjami zamiast okien | jak wyżej; `lewa.zamiany` |
+| skrajnia w wykopie i portalu ±550 × 650 m | ±550 do 540 m nad osią, wyżej ±430 | otwór portalu jest łukiem, który zaczyna się na 547 m; Aquila ma ±426, a powyżej 450 m jest już tylko oko kamery |
+| naroże tunelu dla skrajni do 2650 m od osi | do 2680 m | pierwsze przęsło za komorą M1 stoi tam, gdzie droga jest jeszcze na boku 1680 |
+| szyny pokładu bez końcówek | denka na obu końcach | przy opuszczonej windzie i na początku odcinka widać przekrój szyny, bez denka byłby pusty w środku |
+| galeria z oknami w obuchu klingi | żaluzje chłodzenia cewek | zasada 12.4: na szynach lewej strony nie ma okien mieszkań |
+| płaskie głowice pylonów | łożysko walcowe | na stromym zjeździe kolejki płaska głowica wchodziła 31 m w drogę platformy |
+| portal do z −302, owal z żłobkowanym kołnierzem | łuk z trzech pierścieni do −158, otwór do −470 | uwagi dyrektora artystycznego: z kanału z 3 km nie było widać, że to wjazd; `final/A01`, `A17`. Na trasę okrętu nad pokład nie wpływa: miejsce wsiadania jest 4,4 km dalej |
+| gładkie prowadnice szczytu, burta grubości 36 m | płatki z ramionami; burta 48…88 m u stopy z przyporami, mosiężną koroną i masztami | jak wyżej, `final/A03`, `25` |
+| złote i turkusowe kreski na każdej krawędzi | mocne złoto tylko w portalach i na głównych żebrach, turkus prowadzi po szynie; ściany oświetlają oprawy (`kinkiet`) z reflektorami, które liczy wypiek i podgląd (warstwa `swiatla`) | jak wyżej; światło na całej długości trzyma test `tor21Lewa` |
+| w osi stropu szczelina do 52 m między połówkami sklepienia, przez którą było widać gwiazdy | belka lamp ±96 m zachodzi na obie połówki | `sufit.mjs` autora obrazu i lista tyłów ścian: 0 dziur; test promieni w `tor21Lewa` |
+| cała długość ścian tunelu jako ekran | jedna tablica na przęsło i stronę, dalej porcelana z numerem toru i znakiem drogi ucieczki | układ ekranów (`ukladToru.js`) czyta zakres `u`, więc bierze to bez zmian |
+| gołe denko klingi przy opuszczonej windzie | zakończenie toru: gniazda rygli, końce szyn prądowych, wręgi, lampy | zrzut z gry `final/gra/wykop.png`: 1000 × 370 m gładkiej ściany w środku kadru zaraz po odjeździe |
+| czarna polerowana posadzka | kamień z torem wózków, polami odstawczymi, kratami i lampami; tafla zostaje pasem 60…120 m przy klindze | jak wyżej |
+| numery i strzałki na częściach komory i rur | litery symetryczne (B C D E, H K O X), bez strzałek | układ stawia te części także w lustrze, więc cyfry i strzałki wychodziły odwrócone |
+| daleki poziom przęseł zejścia „różny o 40…59%” | różnica 13…17% obrysu, dziś 12…18% | poziomy 1 i 2 całego przęsła wozi jedna część, a poprzedni pomiar porównywał je z samą podporą; `dal2.mjs`: całe przęsło wobec poziomu, sześć przęseł |
+
+Opis tych części leży w `tor21.json` w osobnym polu `lewa` (układ pól: nagłówek `scripts/tor21-lewa-gry.mjs`), więc dzisiejszy tor ich nie czyta. Światło lamp jest wypieczone w wierzchołkach razem z odbiciami od ścian: U siatek `poziom0…2` = natężenie / 4, tak samo jak w czołach miast. Części z `wnetrze: true` nie widzą Słońca i mają tylko to światło.
+
+Co zmienił obraz pokładu (`src/3d/lewa21/`, testy `lewa21Obraz`, `orbita21`; zrzuty z gry przed i po: `.tmp/lewa21/obraz/`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| osobny rysunek na moduł i poziom, do 45 w kadrze | wspólna pula trójkątów, najwyżej 12 rysunków i 0,46 mln trójkątów | `raport.json`, 16 kadrów w grze |
+| pokład do 25 tys. trójkątów | ok. 10 tys. przy oku, 24 tys. cały pierścień z daleka | wiersz co przęsło przy oku, dalej co 3, 6, 12 i 24 |
+| cień z opisu modułu (`cien`) | własna mapa 16 × 9,4 km wokół oka, liczona tylko po odjeździe oka albo obrocie Słońca | na 30% ringu Słońce świeci od dziobu, więc cień wypieczony w module padałby w złą stronę |
+| doki z daleka udaje `Hala-LOD` | do 12 przęseł od okrętu rysuje je `przesla21.js`, dalej sylweta `Pochylnia-DAL` | moduł przęseł liczy odległość od okrętu, a pokład od kamery: numer środka przechodzi w `pozycja(…, dokiPrzy)`, inaczej na styku ginął jeden dok (test) |
+| lampy krawędzi co 118 m po obu stronach kanału (`plamaPomostu`) i plama `taras` | tylko od strony miasta, `taras` usunięty | po stronie kosmosu stoi keja z własnym światłem |
+| ciemne pasy jezdni na pokładzie | ten sam kamień o ton ciemniejszy, jak `JEZDNIA` w parkingach; łączniki z drogi do parkingu w środku każdego modułu | parkingi wciśnięte między budowle są przesunięte o 196 m, bez poprawki łączniki trafiały obok uliczek |
+
+Obraz portów przed i po [Z]: 48 rzutów z orbity, z boku, od spodu i od kanału, razem ze ścianami kadłuba, bez jednego różnego piksela na obu ringach. Wszystkie korytarze toru pod portami są puste na Ziemi i Planecie 21.
+
 Potwierdzone bez zmian [Z]: szyny, wykopy, rury, komory i przekrój toru głównego do przęsła 157 bez kolizji z tym, co zostaje (jedyny wyjątek to szyb klapy przy Bramie, który umowa usuwa); wszystkie zjazdy całe w kadłubie; czasy jazdy na obu planetach co do 1 s; tempo obrotu do 18,6°/s; ten sam układ przęseł −8…160 na Ziemi i Planecie 21; czekanie w kolejce do 53 s.
+
+- 2026-12-25: UWAGA prowadzącego o przycięciu pokładu: `.tmp/lewa21/UWAGA-przycinamy-pokladu.md` (nie wypełniać wolnego pokładu; kształt burty czeka na słowo użytkownika).
+
+- 2026-12-25 ok. 15:20: uwagi modelarzy do obrazu toru i kleju wraz ze zgodami: `.tmp/lewa21/OD-MODELARZY.md` (czarne plamy w `materialToru.js`, odmiany rur, otwór wykopu +205 m).

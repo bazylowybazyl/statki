@@ -18,7 +18,9 @@ const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
 const PROMIENI = 30, SWIECI = .55, moc = (k) => (k < .77 ? .64 : k < .98 ? 1.89 : 2.94), lum = (r, g, b) => r * .2126 + g * .7152 + b * .0722;
 /** Zasięg zacienienia [m]: na ścianie dworca liczy się cała kondygnacja, na pociągu i meblach sam szczegół. */
 const ZASIEG = { wagon: 14, czlo: 14, kolejka: 8, meble: 40, 'hala-meble': 24, miejski: 30, 'miejski-tor': 20 };
-const KIER = Array.from({ length: PROMIENI }, (_, i) => { const r = Math.sqrt((i + .5) / PROMIENI), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
+/** Kierunki próbek nad powierzchnią: im jaśniej w daną stronę, tym gęściej (cosinus). */
+export const kierunki = (ile) => Array.from({ length: ile }, (_, i) => { const r = Math.sqrt((i + .5) / ile), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
+const KIER = kierunki(PROMIENI);
 
 /** Wnętrza, do których nie dochodzi Słońce: pudło [x0, y0, z0, x1, y1, z1] i ciepłe światło sali dokładane do łuny lamp (słabnie ku sklepieniu). */
 const SALE = { miejski: { pudlo: [-168.5, -62.6, -3.45, 168.5, 54.6, 104], luna: .30, pelna: 24 } };
@@ -32,22 +34,30 @@ function wyrownaj(w, ...pola) {
   for (const pole of pola) { pole.set(pole.nowe); delete pole.nowe; }
 }
 
-/** Zacienienie i łuna w narożnikach warstwy `w`; promienie trafiają w `cale`. → { ao, luna } na narożnik. */
-export function wypiek(w, cale, zasieg) {
+/** Zacienienie i łuna w narożnikach warstwy `w`; promienie trafiają w `cale`. `kier` — zestaw próbek (`kierunki`), `odbic` — ile razy światło
+ *  odbija się od brył warstwy (ta musi stać w `cale` pierwsza), zanim zgaśnie. → { ao, luna } na narożnik. */
+export function wypiek(w, cale, zasieg, kier = KIER, odbic = 0) {
+  const PROMIENI = kier.length;
   const traf = drzewo(cale, true), ao = new Float32Array(w.n), luna = new Float32Array(w.n), pamiec = new Map(), sk = zasieg < 60 ? 8 : 1.6, odsun = Math.min(1.2, zasieg / 120);
   const swiatlo = (px, py, pz, nx, ny, nz) => {
     const klucz = `${Math.round(px * sk)},${Math.round(py * sk)},${Math.round(pz * sk)},${Math.round(nx * 4)},${Math.round(ny * 4)},${Math.round(nz * 4)}`; let q = pamiec.get(klucz); if (q) return q;
-    const s = nz < 0 ? -1 : 1, a = -1 / (s + nz), b = nx * ny * a, t = [1 + s * nx * nx * a, s * b, -s * nx], u = [b, s + ny * ny * a, -ny]; let cien = 0, styk = 0, l = 0;
+    const s = nz < 0 ? -1 : 1, a = -1 / (s + nz), b = nx * ny * a, t = [1 + s * nx * nx * a, s * b, -s * nx], u = [b, s + ny * ny * a, -ny]; let cien = 0, styk = 0, l = 0; const sciany = odbic ? [] : null;
     // `styk` — drugi, siedem razy krótszy zasięg: cień pod gzymsem i przy filarze
-    for (const [x, y, z] of KIER) {
+    for (const [x, y, z] of kier) {
       const tr = traf(px + nx * odsun, py + ny * odsun, pz + nz * odsun, t[0] * x + u[0] * y + nx * z, t[1] * x + u[1] * y + ny * z, t[2] * x + u[2] * y + nz * z, zasieg * 2.5); if (tr < 0) continue;
-      const c = tr * 12, kod = cale.kol[c + 3]; cien += Math.max(0, 1 - traf.d / zasieg); styk += Math.max(0, 1 - traf.d * 7 / zasieg); if (kod > SWIECI) l += lum(cale.kol[c], cale.kol[c + 1], cale.kol[c + 2]) * moc(kod);
+      const c = tr * 12, kod = cale.kol[c + 3]; cien += Math.max(0, 1 - traf.d / zasieg); styk += Math.max(0, 1 - traf.d * 7 / zasieg); if (kod > SWIECI) l += lum(cale.kol[c], cale.kol[c + 1], cale.kol[c + 2]) * moc(kod); else if (sciany && tr < w.n / 3) sciany.push(tr);
     }
-    q = [(1 - cien / PROMIENI) * (1 - .45 * styk / PROMIENI), l / PROMIENI]; pamiec.set(klucz, q); return q;
+    q = [(1 - cien / PROMIENI) * (1 - .45 * styk / PROMIENI), l / PROMIENI]; if (sciany) q.push(Uint32Array.from(sciany), q[1]); pamiec.set(klucz, q); return q;
   };
+  const probki = odbic ? new Array(w.n) : null;
   for (let t = 0; t < w.n / 3; t++) {
     const P = (v, k) => w.p[t * 9 + v * 3 + k], c = [0, 1, 2].map((k) => (P(0, k) + P(1, k) + P(2, k)) / 3), bok = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(P(a, 0) - P(b, 0), P(a, 1) - P(b, 1), P(a, 2) - P(b, 2)))), f = Math.min(.3, .03 + 1.2 / Math.max(bok, .1));
-    for (let v = 0; v < 3; v++) { const i = t * 3 + v; [ao[i], luna[i]] = swiatlo(...[0, 1, 2].map((k) => P(v, k) + (c[k] - P(v, k)) * f), w.nor[i * 3], w.nor[i * 3 + 1], w.nor[i * 3 + 2]); }
+    for (let v = 0; v < 3; v++) { const i = t * 3 + v; const q = swiatlo(...[0, 1, 2].map((k) => P(v, k) + (c[k] - P(v, k)) * f), w.nor[i * 3], w.nor[i * 3 + 1], w.nor[i * 3 + 2]); [ao[i], luna[i]] = q; if (probki) probki[i] = q; }
+  }
+  for (let b = 0; b < odbic; b++) {
+    const oddaje = new Float32Array(w.n / 3); for (let t = 0; t < oddaje.length; t++) if (w.kol[t * 12 + 3] <= SWIECI) oddaje[t] = lum(w.kol[t * 12], w.kol[t * 12 + 1], w.kol[t * 12 + 2]) * (luna[t * 3] + luna[t * 3 + 1] + luna[t * 3 + 2]) / 3;
+    for (const q of pamiec.values()) { let l = 0; for (const t of q[2]) l += oddaje[t]; q[3] = q[1] + l / PROMIENI; }
+    for (let i = 0; i < w.n; i++) luna[i] = probki[i][3];
   }
   wyrownaj(w, ao, luna); return { ao, luna };
 }

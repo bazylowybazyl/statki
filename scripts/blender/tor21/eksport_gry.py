@@ -537,4 +537,5 @@ def main():
 
 
 from blokada import LekkaPraca                                             # noqa: E402
-with LekkaPraca(): main()
+if __name__ == '__main__':                                                   # `koncepcje/lewa/eksport_lewa.py` bierze stąd same funkcje
+    with LekkaPraca(): main()
