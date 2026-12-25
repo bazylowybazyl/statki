@@ -6,7 +6,9 @@
 // klatce), więc oś reflektora to dziób okrętu z kursem, pochyleniem, przechyłem i wysokością. Lampa znika z płytą, która odpadła albo
 // odjechała z odciętą częścią, i gaśnie na płycie wygiętej o ponad 35°.
 // MOC: prąd okrętu (`pradOkretu`) → obwiednia rozpalania frakcji → migotanie → Słońce (w pełnym Słońcu lampy przygasają) → `wej.moc`.
-// Ta sama liczba mnoży plamę, snop i szkło, więc wszystko mruga razem.
+// Ta sama liczba mnoży plamę, snop i szkło, więc wszystko mruga razem. Lampy kadłuba idą za falą światła od reaktora (rozruch i gaszenie
+// sekcja po sekcji), reflektory zapalają się po nich, a ich snop rośnie od lampy.
+// KOLEJNOŚĆ REKORDÓW: oprawy nieruchome, lampy okrętów, które świecą, a na końcu ciemne obudowy, więc brak miejsca nie gasi żadnej lampy.
 // ILE: długość okrętu na ekranie wybiera poziom (same szkła, jeden snop, dwa snopy, komplet), przejścia trwają 0,35 s. Snopów i lamp
 // podświetlenia jest na klatkę ograniczona liczba; dostają je najpierw gracz, potem największe na ekranie, a kto już świeci, ten ma
 // pierwszeństwo, więc nic nie mruga między dwoma okrętami.
@@ -23,22 +25,27 @@ import { BARWA_ZARU, frakcjaModelu } from './frakcje.js';
 import { lampyWlasneModelu } from './lampyWlasne.js';
 import { dlugoscModelu, odczytOpraw, policzOprawy, zapisOpraw } from './oprawyModelu.js';
 import { OprawyStale } from './oprawyStale.js';
+import { RDZEN_DOM, SIGMA_DOM } from './profil.js';
 import { CIEN, KROK_REKORDU, POLE as P, RODZAJ } from './styk.js';
-import { MAX_TRAFIEN, ZACHOWANIE, gladko, hasz, impulsTrafien, kierunekSzukacza, krokObwiedni, krokSzukacza, krokWagi, migotanie, poziomSwiatel, zaplon } from './zachowanie.js';
+import { MAX_TRAFIEN, ZACHOWANIE, gladko, hasz, impulsTrafien, kierunekSzukacza, krokObwiedni, krokSzukacza, krokWagi, migotanie, poziomSwiatel, zapasc, zaplon } from './zachowanie.js';
 
 const RAD = Math.PI / 180, TG = (k) => Math.tan(k * RAD), ogr = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Wymiary i moce lamp. Kąty to połowa wiązki [°], zasięgi z długości okrętu, `I` plama, `J` snop, `osiowo` / `bokiem` szkło. */
 export const LAMPY = {
-  reflektor: { kat: 9, zasieg: 5, zasiegDuzy: 3.2, min: 800, max: 9000, I: 12, J: 0.5, osiowo: 10, bokiem: 1.4 },
-  szukacz: { kat: 5, zasieg: 5, min: 2400, max: 9000, I: 20, J: 0.7, osiowo: 12, bokiem: 1.4 },
+  reflektor: { kat: 9, zasieg: 5, zasiegDuzy: 3.2, min: 800, max: 9000, I: 18, J: 1.1, osiowo: 10, bokiem: 1.4 },
+  szukacz: { kat: 5, zasieg: 5, min: 2400, max: 9000, I: 28, J: 1.4, osiowo: 12, bokiem: 1.4 },
+  /** Światło, które reflektor rozlewa na własną obudowę i blachę pod sobą: snop ma wychodzić z czegoś, co widać. Zasięg z długości okrętu. */
+  odblask: { zasieg: 0.1, min: 26, max: 190, wys: 0.24, wstecz: 0.35, kat: 68, I: 5 },
   podswietlenie: { I: 1, poklad: 1, sigma: 0.45, rdzen: 0.7, osiowo: 1.4, bokiem: 0.7 },     // `I`, `poklad` — mnożniki mocy lampy ścian i lampy pokładowej
   nawigacyjna: { zasieg: 0.05, min: 22, max: 85, I: 9, bokiem: 2.5, przedBurta: 0.3 },
-  sigma: 0.3, rdzen: 0.82,
+  sigma: SIGMA_DOM, rdzen: RDZEN_DOM,
+  /** Snop widać krócej, niż sięga światło; przy zapalaniu rośnie od lampy. */
+  dlugoscSnopu: 0.8,
   /** W pełnym Słońcu lampy przygasają do tylu. */
-  slonce: { plama: 0.45, snop: 0.4, kadlub: 0.15, szklo: 0.7 }
+  slonce: { plama: 0.45, snop: 0.15, kadlub: 0.15, szklo: 0.7 }
 };
 /** Limity klatki. */
-export const LIMITY = Object.freeze({ snopy: 24, podswietlenie: 200, nawigacja: 48, okrety: 64, obudowyOdPx: 60, zaDaleko: 0.12 });
+export const LIMITY = Object.freeze({ snopy: 24, podswietlenie: 200, odblaski: 48, nawigacja: 48, okrety: 64, obudowyOdPx: 60, punktyDoPx: 20 });
 const MAX = LIMITY.okrety, COS_WYGIECIA = Math.cos(35 * RAD), LUZ = 0.12;
 
 const liniowa = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -79,18 +86,19 @@ export function pozaLampy(partie, l, os, out) {
   return ax * kx + ay * ky + az * kz < COS_WYGIECIA ? 2 : 1;
 }
 
-/** Prąd okrętu dla lamp: { reflektory, nav } 0…1; wrak, okręt zniszczony albo ukryty — zera. */
+/** Prąd okrętu dla lamp: { reflektory, nav, kadlub (czoło fali światła doszło do okrętu) } 0…1; wrak, okręt zniszczony albo ukryty — zera. */
 export function pradOkretu(ob, gracz, out) {
   const ok = ob.okret, Z = ob.partie.zasilanie;
-  out.reflektory = 0; out.nav = 0;
+  out.reflektory = 0; out.nav = 0; out.kadlub = 0;
   // `dzialajacy` gracza jest zawsze fałszem (pole kukieł), jego śmierć to `zniszczony`
   if (!ok || ok.zniszczony || (!ok.dzialajacy && ob !== gracz) || ob.partie.grupa.visible === false) return out;
-  if (!Z) { out.reflektory = 1; out.nav = 1; return out; }
+  if (!Z) { out.reflektory = 1; out.nav = 1; out.kadlub = 1; return out; }
   if (Z.faza.x === -1) return out;
   const L = Z.kanaly;
   // w rozruchu reflektory zapalają się ostatnie i migoczą jak świetlówki obwodu 0
   out.reflektory = L.flood * (L.flicker ? Z.lampy.x : 1);
   out.nav = Z.faza.z;
+  out.kadlub = 1;
   return out;
 }
 
@@ -100,13 +108,16 @@ class StanOkretu {
     this.wersja = -1; this.okret = null; this.dl = dlugoscModelu(d);
     this.F = frakcjaModelu(d.klucz); this.oprawy = null; this.faza = 0; this.nr = 0;
     this.t = new Float64Array(5 * MAX_TRAFIEN); this.nT = 0;            // trafienia
-    this.w = new Float64Array(9);                                       // wagi i obwiednie: miejsca niżej
+    this.w = new Float64Array(11);                                      // wagi i obwiednie: miejsca niżej
     this.kier = new Float64Array(6); this.kier[0] = 1;                  // reflektor za myszą
+    this.czolo = 2; this.gasnie = false; this.ciemne = false; this.zaKamera = false;     // fala światła po kadłubie, czy zostały ciemne obudowy
     this.mruga = false; this.tOst = -1e9; this.poziom = -1; this.snopy = 0; this.px = 0; this.slonce = 1; this.prad = 0; this.nav = 0; this.rosnie = false; this.plynnie = false;
   }
 }
-/** Miejsca w `StanOkretu.w`: obwiednia i żar lamp, obwiednia i żar szukacza, waga szkieł, snopów, drugiej lampy pary, liczba lamp kadłuba, waga plamy. */
-const E = 0, ZAR = 1, ES = 2, ZAR_S = 3, W_SZKLO = 4, W_SNOP = 5, W_DRUGA = 6, N_KADLUB = 7, W_PLAMA = 8;
+/** Miejsca w `StanOkretu.w`: obwiednia i żar lamp, obwiednia i żar szukacza, waga szkieł, snopów, drugiej lampy pary, liczba lamp kadłuba, waga plamy, obwiednia i żar lamp kadłuba. */
+const E = 0, ZAR = 1, ES = 2, ZAR_S = 3, W_SZKLO = 4, W_SNOP = 5, W_DRUGA = 6, N_KADLUB = 7, W_PLAMA = 8, EK = 9, ZAR_K = 10;
+/** Przebiegi po okrętach: najpierw lampy, które świecą, potem same obudowy. */
+const SWIECACE = 0, CIEMNE = 1;
 
 export class OprawyOkretow {
   /** `swiat` — `SwiatOkretow3D`, `rekordy` — `RekordySwiatel`, `wej` — `utworzWejscie()`. */
@@ -118,7 +129,7 @@ export class OprawyOkretow {
     this.modele = new Map();
     this._stany = new WeakMap(); this._wersja = 0; this._czas = NaN;
     this._kol = new Array(MAX).fill(null); this._waga = new Float64Array(MAX); this._nr = new Int32Array(MAX); this._n = 0;
-    this._p = new Float64Array(10); this._b1 = new Float64Array(3); this._b2 = new Float64Array(3); this._os = new Float64Array(6); this._cel = new Float64Array(3); this._v = [1, 1, 1]; this._prad = { reflektory: 0, nav: 0 };
+    this._p = new Float64Array(10); this._b1 = new Float64Array(3); this._b2 = new Float64Array(3); this._os = new Float64Array(6); this._cel = new Float64Array(3); this._v = [1, 1, 1]; this._prad = { reflektory: 0, nav: 0, kadlub: 0 };
     this._sciana = (D, o) => this._zaSciana(D, o);
   }
 
@@ -160,7 +171,7 @@ export class OprawyOkretow {
     if (S.wersja !== this._wersja || S.okret !== ob.okret) {
       // nowa scena albo okręt od nowa: ciemno, lampa za myszą zaparkowana na wprost
       S.wersja = this._wersja; S.okret = ob.okret; S.oprawy = this.oprawy(ob.d); S.w.fill(0); S.t.fill(-1e9); S.nT = 0; S.tOst = -1e9; S.poziom = -1; S.snopy = 0;
-      S.kier.fill(0); S.kier[0] = 1; S.nr = (ob.okret?.id | 0) * 64; S.faza = navPhaseFromId(ob.okret?.id);
+      S.czolo = 2; S.gasnie = false; S.kier.fill(0); S.kier[0] = 1; S.nr = (ob.okret?.id | 0) * 64; S.faza = navPhaseFromId(ob.okret?.id);
     }
     return S;
   }
@@ -172,13 +183,15 @@ export class OprawyOkretow {
     const r = t - this._czas, dt = r > 0 ? Math.min(0.1, r) : 0;     // zegar stoi albo się cofnął: nic nie narasta
     this._czas = t;
     L.zacznij();
+    this._odblaskow = 0;
     st.okrety = 0; st.reflektory = 0; st.podswietlenie = 0; st.nawigacyjne = 0; st.szukacz = 0;
     this._wybierz(O, gracz, oko, skala, dt, t);
     this._przydziel(gracz, dt);
     const n = this._n;
-    for (let i = 0; i < n; i++) this._okret(O[this._nr[i]], this._nr[i], this._kol[i], gracz, W, t, dt);
     this.stale.krok(dt);
-    st.stale = this.stale.lista.length ? this.stale.zapisz(L, oko, skala, this._sciana) : 0;
+    st.stale = this.stale.lista.length ? this.stale.zapisz(L, oko, skala, this._sciana, dt) : 0;
+    for (let i = 0; i < n; i++) { this._kol[i].ciemne = false; this._okret(O[this._nr[i]], this._nr[i], this._kol[i], gracz, W, t, dt, SWIECACE); }
+    for (let i = 0; i < n; i++) if (this._kol[i].ciemne) this._okret(O[this._nr[i]], this._nr[i], this._kol[i], gracz, W, t, 0, CIEMNE);
     st.pominiete = L.pominiete;
     for (let i = 0; i < n; i++) this._kol[i] = null;
   }
@@ -197,10 +210,19 @@ export class OprawyOkretow {
       S.rosnie = cel > w[E];
       w[E] = krokObwiedni(w[E], cel, S.F.zaplon, dt);
       w[ZAR] = krokObwiedni(w[ZAR], cel, cel ? S.F.zaplon : ZACHOWANIE.stygnie, dt);
+      // lampy kadłuba: fala światła od reaktora; kiedy się cofa, szkła stygną
+      const Zs = ob.partie.zasilanie, czolo = Zs ? Zs.faza.x : 2, celK = prad.kadlub > 0 && czolo > -0.5 ? 1 : 0;
+      if (czolo < S.czolo - 1e-6) S.gasnie = true; else if (czolo > S.czolo + 1e-6) S.gasnie = false;
+      S.czolo = czolo;
+      w[EK] = krokObwiedni(w[EK], celK, 0.6 * S.F.zaplon, dt);
+      w[ZAR_K] = krokObwiedni(w[ZAR_K], celK && !S.gasnie ? 1 : 0, celK && !S.gasnie ? S.F.zaplon : ZACHOWANIE.stygnie, dt);
       const dx = m[12] - oko[12], dy = m[13] - oko[13], dz = m[14] - oko[14], odl = Math.sqrt(dx * dx + dy * dy + dz * dz), px = S.dl * skala / Math.max(odl - 0.5 * S.dl, 0.25 * S.dl);
       // skok kamery (inne ujęcie) to nie jest lot: poziom bez pamięci i bez przejścia
       const skok = !(dt > 0) || !(S.px > 0) || px > 2 * S.px || S.px > 2 * px;
       S.px = px; S.plynnie = !skok;
+      // cały snop za kamerą: lampa i koniec zasięgu (z szerokością wiązki) po złej stronie jej płaszczyzny
+      const R = zasiegReflektora(this.strojenie.reflektor, S.dl), wprzod = -(dx * oko[8] + dy * oko[9] + dz * oko[10]), wDziob = -(m[0] * oko[8] + m[1] * oko[9] + m[2] * oko[10]);
+      S.zaKamera = wprzod + S.dl < 0 && wprzod + S.dl + (R + S.dl) * wDziob + 0.2 * R < 0;
       S.poziom = poziomSwiatel(px, skok ? -1 : S.poziom);
       if (S.poziom === 0 && (skok || !(w[W_SZKLO] > 0))) { w[W_SZKLO] = w[W_SNOP] = w[W_DRUGA] = w[N_KADLUB] = w[W_PLAMA] = 0; S.snopy = 0; continue; }
       const waga = ob === gracz ? Infinity : px * (!skok && S.snopy ? 1.25 : 1);
@@ -223,11 +245,16 @@ export class OprawyOkretow {
   _przydziel(gracz, dt) {
     const K = this._kol, n = this._n, W = this.wej, ileStalych = Math.min(10, this.stale.lista.length);
     let snopy = LIMITY.snopy - ileStalych - (W.szukacz.wl ? 1 : 0), lampy = LIMITY.podswietlenie;
-    for (let i = 0; i < n; i++) { const S = K[i], ma = S.w[E] > 0 && S.poziom >= 2 && snopy > 0 ? 1 : 0; S.snopy = ma; snopy -= ma; }
-    for (let i = 0; i < n && snopy > 0; i++) { const S = K[i]; if (S.snopy && S.poziom >= 3) { S.snopy = 2; snopy--; } }
+    // snop w całości za kamerą dostaje to, co zostanie
+    for (let i = 0; i < n; i++) K[i].snopy = 0;
+    for (let q = 0; q < 2; q++) {
+      for (let i = 0; i < n; i++) { const S = K[i]; if (S.zaKamera === (q === 1) && S.w[E] > 0 && S.poziom >= 2 && snopy > 0) { S.snopy = 1; snopy--; } }
+      for (let i = 0; i < n && snopy > 0; i++) { const S = K[i]; if (S.zaKamera === (q === 1) && S.snopy === 1 && S.poziom >= 3) { S.snopy = 2; snopy--; } }
+    }
     for (let i = 0; i < n; i++) {
       const S = K[i], w = S.w, d = S.plynnie ? dt : 0, kom = S.oprawy.podswietlenie.length;
-      const chce = S.poziom >= 4 ? kom : S.poziom === 3 ? Math.min(12, kom) : S.poziom === 2 ? Math.min(4, kom) : 0, ile = Math.min(chce, lampy);
+      // wrak i okręt bez prądu nie zajmują miejsc lampom, które świecą
+      const chce = !(w[EK] > 0) ? 0 : S.poziom >= 4 ? kom : S.poziom === 3 ? Math.min(12, kom) : S.poziom === 2 ? Math.min(4, kom) : 0, ile = Math.min(chce, lampy);
       lampy -= ile;
       w[W_SZKLO] = krokWagi(w[W_SZKLO], S.poziom > 0 ? 1 : 0, d);
       w[W_PLAMA] = krokWagi(w[W_PLAMA], S.poziom >= 2 ? 1 : 0, d);
@@ -251,34 +278,37 @@ export class OprawyOkretow {
   /** Barwa: lampa rozpala się z żaru do barwy frakcji (obwiednia `e`). */
   _barwa(out, b, e) { const s = gladko(0, 0.7, e); for (let k = 0; k < 3; k++) out[k] = BARWA_ZARU[k] + (b[k] - BARWA_ZARU[k]) * s; }
   /** Migotanie lampy `nr` stojącej w `l`; spokojny okręt z pełnym prądem nic tu nie liczy. */
-  _mruga(S, l, nr, t, prad) { return S.mruga || prad < ZACHOWANIE.slabyPrad ? migotanie(nr, t, S.mruga ? impulsTrafien(S.t, t, l.x, l.y, l.z, S.dl) : 0, prad) : 1; }
+  _mruga(S, l, nr, t, prad) { return S.mruga || prad < ZACHOWANIE.slabyPrad ? migotanie(nr, t, S.mruga ? impulsTrafien(S.t, t, l.x, l.y, l.z, S.dl) : 0, prad) * (S.mruga ? zapasc(S.t, t, l.x, l.y, l.z, S.dl) : 1) : 1; }
 
-  _okret(ob, nr, S, gracz, W, t, dt) {
+  _okret(ob, nr, S, gracz, W, t, dt, przebieg) {
     const T = this.strojenie, D = this.rekordy.dane, st = this.stat, O = S.oprawy, F = S.F, w = S.w, dl = S.dl, p = this._p, jego = ob === gracz, zewn = jego ? W.moc : W.mocInnych;
     const jasno = S.slonce, sPlama = 1 + (T.slonce.plama - 1) * jasno, sSnop = 1 + (T.slonce.snop - 1) * jasno, sKadlub = 1 + (T.slonce.kadlub - 1) * jasno, sSzklo = 1 + (T.slonce.szklo - 1) * jasno;
     const e = w[E], obudowy = S.px >= LIMITY.obudowyOdPx, moc = zaplon(e, S.rosnie, F.przygasa) * S.prad * zewn * F.moc, swieci = moc > 0.003 && w[W_SZKLO] > 0;
-    st.okrety++;
+    if (przebieg === SWIECACE) st.okrety++;
     p[9] = (LUZ * dl) ** 2;
-    this._barwa(this._b1, F.barwa, e); this._barwa(this._b2, F.kopula, e);
+    this._barwa(this._b1, F.barwa, e); this._barwa(this._b2, F.kopula, w[EK]);
     const b1 = this._b1, b2 = this._b2;
-    // para reflektorów; z daleka świeci jedna prawdziwa lampa za dwie
-    const druga = w[W_DRUGA], tg = TG(T.reflektor.kat * F.wiazka), R = zasiegReflektora(T.reflektor, dl);
-    for (let i = 0; i < O.reflektory.length; i++) {
-      const l = O.reflektory[i], jest = pozaLampy(ob.partie, l, null, p);
+    // para reflektorów; z daleka świeci jedna prawdziwa lampa za dwie, a gdy sprawna jest tylko jedna, to ona
+    const druga = w[W_DRUGA], tg = TG(T.reflektor.kat * F.wiazka), R = zasiegReflektora(T.reflektor, dl), Q = O.reflektory;
+    const obie = Q.length < 2 || (pozaLampy(ob.partie, Q[0], null, p) === 1 && pozaLampy(ob.partie, Q[1], null, p) === 1);
+    for (let i = 0; i < Q.length; i++) {
+      const l = Q[i], jest = pozaLampy(ob.partie, l, null, p);
       if (!jest || (!swieci && !obudowy)) continue;
+      const m = jest === 1 && swieci ? moc * this._mruga(S, l, S.nr + i, t, S.prad) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 11) - 1)) : 0, udzial = !obie ? 1 : i ? druga : 2 - druga;
+      if (this._nieTeraz(S, m > 0, przebieg)) continue;
       const o = this._rekord(l, S, nr, i, RODZAJ.REFLEKTOR);
       if (o < 0) return;
-      const m = jest === 1 ? moc * this._mruga(S, l, S.nr + i, t, S.prad) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 11) - 1)) : 0, udzial = i ? druga : 2 - druga;
       D[o + P.CR] = b1[0]; D[o + P.CG] = b1[1]; D[o + P.CB] = b1[2];
-      D[o + P.TB] = tg; D[o + P.TG] = tg; D[o + P.R] = R; D[o + P.SIGMA] = T.sigma; D[o + P.RDZEN] = T.rdzen;
+      D[o + P.TB] = tg; D[o + P.TG] = tg; D[o + P.R] = R; D[o + P.SIGMA] = T.sigma; D[o + P.RDZEN] = T.rdzen; D[o + P.SNOP] = T.dlugoscSnopu * (0.12 + 0.88 * gladko(0.1, 1, e));
       D[o + P.I] = T.reflektor.I * m * udzial * sPlama * w[W_PLAMA]; D[o + P.J] = T.reflektor.J * m * udzial * w[W_SNOP] * sSnop; D[o + P.S] = m * w[W_SZKLO] * sSzklo;
       D[o + P.OSIOWO] = T.reflektor.osiowo; D[o + P.BOKIEM] = T.reflektor.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25, m);
       D[o + P.CIEN] = S.poziom >= 4 && jego ? CIEN.DUZY : S.poziom >= 3 ? CIEN.MALY : CIEN.BRAK;
-      if (m > 0) { this._zaSciana(D, o); st.reflektory++; }
+      if (m > 0) { this._zaSciana(D, o); st.reflektory++; if (druga > 0.004) this._odblask(o, dl, sKadlub * druga); }
     }
-    if (jego && O.szukacz) this._szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, obudowy);
-    // podświetlenie kadłuba
+    if (jego && O.szukacz) this._szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, sKadlub, obudowy, przebieg);
+    // podświetlenie kadłuba: sekcje idą za falą światła od reaktora
     const ile = Math.min(O.podswietlenie.length, obudowy ? O.podswietlenie.length : Math.ceil(w[N_KADLUB])), suma = S.poziom === 2 ? 1.6 : S.poziom === 3 ? 1.2 : 1, B = T.podswietlenie;
+    const Zs = ob.partie.zasilanie, mocK = zaplon(w[EK], !S.gasnie, F.przygasa) * zewn * F.moc, praca = !Zs || S.czolo > 1.5;
     for (let i = 0; i < ile; i++) {
       const l = O.podswietlenie[i], waga = ogr(w[N_KADLUB] - i, 0, 1);
       if (!(waga > 0) && !obudowy) break;
@@ -286,12 +316,14 @@ export class OprawyOkretow {
       if (F.krzywo) os = this._krzywo(l, S.nr + 16 + i, F.krzywo);
       const jest = pozaLampy(ob.partie, l, os, p);
       if (!jest) continue;
+      const fala = praca ? 1 : Zs.mocObwodu(l.x, l.obj), m = jest === 1 && mocK * waga * fala > 0.003 ? mocK * waga * fala * this._mruga(S, l, S.nr + 16 + i, t, S.gasnie ? S.prad : 1) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 23) - 1)) : 0;
+      if (this._nieTeraz(S, m > 0, przebieg)) continue;
       const o = this._rekord(l, S, nr, 16 + i, RODZAJ.PODSWIETLENIE);
       if (o < 0) return;
-      const m = jest === 1 ? moc * waga * this._mruga(S, l, S.nr + 16 + i, t, S.prad) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 23) - 1)) : 0;
       D[o + P.CR] = b2[0]; D[o + P.CG] = b2[1]; D[o + P.CB] = b2[2];
       D[o + P.TB] = l.tb; D[o + P.TG] = l.tg; D[o + P.R] = l.r; D[o + P.SIGMA] = B.sigma; D[o + P.RDZEN] = B.rdzen;
-      D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad * F.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25 * waga, m);
+      D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad * F.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem;
+      D[o + P.ZAR] = Math.max(S.gasnie ? w[ZAR_K] * zewn * 0.3 : 0, m);
       // własna ściana: światło nie wychodzi po jej drugiej stronie
       const g = ob.partie.grupa.matrixWorld.elements, b = l.obj * POZA_FLOAT, V = ob.partie.poza, nx = V[b] * l.nx + V[b + 1] * l.ny + V[b + 2] * l.nz, ny = V[b + 4] * l.nx + V[b + 5] * l.ny + V[b + 6] * l.nz, nz = V[b + 8] * l.nx + V[b + 9] * l.ny + V[b + 10] * l.nz;
       const NX = g[0] * nx + g[4] * ny + g[8] * nz, NY = g[1] * nx + g[5] * ny + g[9] * nz, NZ = g[2] * nx + g[6] * ny + g[10] * nz;
@@ -299,7 +331,32 @@ export class OprawyOkretow {
       if (l.klasa === 'poklad' && m > 0) D[o + P.I] *= this._podSwiatlo(p, g);
       if (m > 0) st.podswietlenie++;
     }
-    if (st.okrety <= LIMITY.nawigacja) this._nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy);
+    if (st.okrety <= LIMITY.nawigacja) this._nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy, przebieg);
+  }
+
+  /** Czy rekord należy do drugiego przebiegu; ciemna obudowa zapisuje okręt na przebieg CIEMNE. */
+  _nieTeraz(S, swieci, przebieg) {
+    if (swieci) return przebieg !== SWIECACE;
+    if (przebieg === SWIECACE) { S.ciemne = true; return true; }
+    return false;
+  }
+
+  /**
+   * Odblask reflektora z rekordu `o` na jego obudowie i na blasze pod nią: słabe, szerokie światło tuż nad lampą, zwrócone w dół i trochę
+   * wstecz. Bez niego czubek dziobu jest czarny i snop zaczyna się w próżni.
+   */
+  _odblask(o, dl, sKadlub) {
+    if (this._odblaskow >= LIMITY.odblaski) return;
+    const L = this.rekordy, D = L.dane, T = this.strojenie.odblask, q = L.nowy();
+    if (q < 0) return;
+    this._odblaskow++;
+    const r = ogr(T.zasieg * dl, T.min, T.max), h = T.wys * r, m = D[o + P.S], c = Math.sqrt(1 - T.wstecz * T.wstecz);
+    for (let k = 0; k < 3; k++) {
+      const a = D[o + P.AX + k], g = D[o + P.GX + k];
+      D[q + k] = D[o + k] + g * h; D[q + P.AX + k] = -T.wstecz * a - c * g; D[q + P.GX + k] = c * a - T.wstecz * g; D[q + P.CR + k] = D[o + P.CR + k];
+    }
+    D[q + P.TB] = D[q + P.TG] = TG(T.kat); D[q + P.SZKLO] = D[o + P.SZKLO]; D[q + P.R] = r; D[q + P.I] = T.I * m * sKadlub; D[q + P.RODZAJ] = RODZAJ.PODSWIETLENIE; D[q + P.OKRET] = D[o + P.OKRET];
+    D[q + P.SIGMA] = 0.6; D[q + P.RDZEN] = 0.6; D[q + P.PX] = D[o + P.PX]; D[q + P.ID] = D[o + P.ID] + 3;
   }
 
   /**
@@ -321,7 +378,7 @@ export class OprawyOkretow {
   }
 
   /** Reflektor za myszą gracza: kąt liczy się od lampy, w ramie okrętu, w jej łuku. */
-  _szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, obudowy) {
+  _szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, sKadlub, obudowy, przebieg) {
     const l = S.oprawy.szukacz, T = this.strojenie.szukacz, D = this.rekordy.dane, w = S.w, F = S.F, p = this._p, q = this._os, C = this._cel, wl = W.szukacz.wl && S.prad > 0.02, b = this._b1;
     w[ES] = krokObwiedni(w[ES], wl ? 1 : 0, wl ? F.zaplon : 0.18, dt);
     w[ZAR_S] = krokObwiedni(w[ZAR_S], wl ? 1 : 0, wl ? F.zaplon : ZACHOWANIE.stygnie, dt);
@@ -332,30 +389,39 @@ export class OprawyOkretow {
     } else { C[0] = 1; C[1] = 0; C[2] = 0; }
     const K = S.kier;
     // ciemna lampa po zmianie sceny stoi już tam, gdzie zaświeci: nie widać dojazdu, którego nie było
-    if (wl && w[ES] === 0 && !(dt > 0)) { K.fill(0); K[0] = C[0]; K[1] = C[1]; K[2] = C[2]; } else krokSzukacza(K, C, dt);
-    q[0] = K[0]; q[1] = K[1]; q[2] = K[2]; q[3] = -K[2] * K[0]; q[4] = -K[2] * K[1]; q[5] = 1 - K[2] * K[2];
+    if (wl && w[ES] === 0 && !(dt > 0)) { K.fill(0); K[0] = C[0]; K[1] = C[1]; K[2] = C[2]; } else {
+      krokSzukacza(K, C, dt);
+      // między dwoma miejscami łuku prosta droga wychodzi poza łuk (przez własny pokład): kierunek zostaje w łuku w każdej klatce
+      if (wl && dt > 0) kierunekSzukacza(K[0], K[1], K[2], l.dol, K);
+    }
+    // płyta pod lampą bywa wygięta: kierunek jest w ramie okrętu, więc idzie przez odwrotny obrót płyty
+    const V = ob.partie.poza, v = l.obj * POZA_FLOAT;
+    const g0 = -K[2] * K[0], g1 = -K[2] * K[1], g2 = 1 - K[2] * K[2];
+    for (let k = 0; k < 3; k++) { q[k] = V[v + k] * K[0] + V[v + 4 + k] * K[1] + V[v + 8 + k] * K[2]; q[3 + k] = V[v + k] * g0 + V[v + 4 + k] * g1 + V[v + 8 + k] * g2; }
     const jest = pozaLampy(ob.partie, l, q, p), e = w[ES], moc = zaplon(e, wl, F.przygasa) * S.prad * W.moc * F.moc;
     if (!jest || (!(moc > 0.003) && !obudowy)) return;
+    const m = jest === 1 && moc > 0.003 ? moc * this._mruga(S, l, S.nr + 2, t, S.prad) : 0, tg = TG(T.kat);
+    if (this._nieTeraz(S, m > 0, przebieg)) return;
     const o = this._rekord(l, S, nr, 2, RODZAJ.SZUKACZ);
     if (o < 0) return;
-    const m = jest === 1 ? moc * this._mruga(S, l, S.nr + 2, t, S.prad) : 0, tg = TG(T.kat);
     this._barwa(b, F.barwa, e);
     D[o + P.CR] = b[0]; D[o + P.CG] = b[1]; D[o + P.CB] = b[2];
-    D[o + P.TB] = tg; D[o + P.TG] = tg; D[o + P.R] = zasiegReflektora(T, S.dl); D[o + P.SIGMA] = this.strojenie.sigma; D[o + P.RDZEN] = this.strojenie.rdzen;
+    D[o + P.TB] = tg; D[o + P.TG] = tg; D[o + P.R] = zasiegReflektora(T, S.dl); D[o + P.SIGMA] = this.strojenie.sigma; D[o + P.RDZEN] = this.strojenie.rdzen; D[o + P.SNOP] = this.strojenie.dlugoscSnopu * (0.12 + 0.88 * gladko(0.1, 1, e));
     D[o + P.I] = T.I * m * sPlama; D[o + P.J] = T.J * m * sSnop; D[o + P.S] = m * sSzklo; D[o + P.OSIOWO] = T.osiowo; D[o + P.BOKIEM] = T.bokiem;
     D[o + P.ZAR] = Math.max(w[ZAR_S] * W.moc * 0.25, m); D[o + P.CIEN] = CIEN.DUZY;
-    if (m > 0) { this._zaSciana(D, o); this.stat.szukacz++; }
+    if (m > 0) { this._zaSciana(D, o); this.stat.szukacz++; this._odblask(o, S.dl, sKadlub); }
   }
 
   /** Sześć lamp nawigacyjnych: lewa burta czerwona, prawa zielona. Kadłub i sąsiadów oświetlają tylko w błysku. */
-  _nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy) {
+  _nawigacja(ob, nr, S, zewn, t, sSzklo, obudowy, przebieg) {
     const T = this.strojenie.nawigacyjna, D = this.rekordy.dane, w = S.w, p = this._p, L = S.oprawy.nawigacyjne, moc = S.nav * zewn * w[W_SZKLO] * NAV.moc;
     if (!(moc > 0.003) && !obudowy) return;
-    const lewy = navBlinkValue(t, navBlinkCode(NAV.wzor, S.faza)), prawy = NAV.przesuniecie ? navBlinkValue(t, navBlinkCode(NAV.wzor, S.faza + NAV.przesuniecie)) : lewy, R = ogr(T.zasieg * S.dl, T.min, T.max);
-    for (let i = 0; i < L.length; i++) {
+    const lewy = navBlinkValue(t, navBlinkCode(NAV.wzor, S.faza)), prawy = NAV.przesuniecie ? navBlinkValue(t, navBlinkCode(NAV.wzor, S.faza + NAV.przesuniecie)) : lewy, R = ogr(T.zasieg * S.dl, T.min, T.max), ile = S.px < LIMITY.punktyDoPx ? Math.min(2, L.length) : L.length;     // z bardzo daleka po jednej lampie na burtę
+    for (let i = 0; i < ile; i++) {
       const l = L[i], jest = pozaLampy(ob.partie, l, null, p);
       if (!jest) continue;
-      const lewa = l.burta > 0, blysk = lewa ? lewy : prawy, k = lewa ? NAV.lewa : NAV.prawa, m = jest === 1 ? moc * this._mruga(S, l, S.nr + 8 + i, t, S.nav) : 0;
+      const lewa = l.burta > 0, blysk = lewa ? lewy : prawy, k = lewa ? NAV.lewa : NAV.prawa, m = jest === 1 && moc > 0.003 ? moc * this._mruga(S, l, S.nr + 8 + i, t, S.nav) : 0;
+      if (this._nieTeraz(S, m > 0, przebieg)) continue;
       const o = this._rekord(l, S, nr, 8 + i, RODZAJ.NAWIGACYJNA);
       if (o < 0) return;
       D[o + P.CR] = k[0]; D[o + P.CG] = k[1]; D[o + P.CB] = k[2]; D[o + P.R] = R; D[o + P.BOKIEM] = T.bokiem;

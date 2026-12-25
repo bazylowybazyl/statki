@@ -37,6 +37,8 @@ test('ośrodek: dym narasta, płynie z prędkością miejsca, rzednie i znika; w
   for (let i = 0; i < 10; i++) O.klatka(0.1);
   const g = W.kule[0].gestosc; assert.ok(g > 0.25); blisko(W.kule[0].x, 1102, 1e-6, 'płynie'); assert.ok(W.tlo > 0 && W.tlo <= OSRODEK.poBitwie);
   O.dym(1150, 0, 0, 0, 0, 0, 200, 0.4, 10); for (let i = 0; i < 3; i++) O.klatka(0.1); assert.equal(W.n, 1); assert.ok(W.kule[0].gestosc > g);
+  // seria rakiet w jedno miejsce: dym nie rzednie ani nie kurczy się w chwili kolejnego wybuchu
+  let mg = W.kule[0].gestosc, mr = W.kule[0].r; for (let q = 0; q < 6; q++) { O.dym(1150, 0, 0, 0, 0, 0, 200, 0.35, 7); for (let i = 0; i < 6; i++) { O.klatka(1 / 60); assert.ok(W.kule[0].gestosc > 0.95 * mg && W.kule[0].r >= mr, `wybuch ${q}: gęstość ${mg} → ${W.kule[0].gestosc}, promień ${mr} → ${W.kule[0].r}`); mg = W.kule[0].gestosc; mr = W.kule[0].r; } }
   for (let i = 0; i < 20; i++) O.dym(1e4 * (i + 1), 0, 0, 0, 0, 0, 300, 0.5, 10);
   O.klatka(0.1); assert.equal(W.n, 8);
   for (let i = 0; i < 120; i++) O.klatka(0.1); assert.equal(W.n, 0); assert.equal(W.tlo, 0);

@@ -49,7 +49,14 @@ export class KafleSnopow {
       z0 = z1;
       const X = x * e[0] + y * e[1] + z * e[2], Y = x * e[4] + y * e[5] + z * e[6], Z = -(x * e[8] + y * e[9] + z * e[10]);
       if (Z + r < near) continue;
-      if (Z - r < near) { this.pelny = true; return true; }
+      if (Z - r < near) {
+        // Kula obok kamery: rzut nie ma sensu, ale gdy leży cała za boczną, górną albo dolną ścianą pola widzenia, kadru nie dotyka.
+        // Ściana prawa: X·p0 − Z·(1 + p8) = 0 (tak samo reszta), więc odległość środka od niej wystarczy porównać z promieniem.
+        const a = (X * P[0] - Z * (1 + P[2])) / Math.sqrt(P[0] * P[0] + (1 + P[2]) * (1 + P[2])), b1 = (-X * P[0] - Z * (1 - P[2])) / Math.sqrt(P[0] * P[0] + (1 - P[2]) * (1 - P[2]));
+        const c = (Y * P[1] - Z * (1 + P[3])) / Math.sqrt(P[1] * P[1] + (1 + P[3]) * (1 + P[3])), d1 = (-Y * P[1] - Z * (1 - P[3])) / Math.sqrt(P[1] * P[1] + (1 - P[3]) * (1 - P[3]));
+        if (a > r || b1 > r || c > r || d1 > r) continue;
+        this.pelny = true; return true;
+      }
       // rzut kuli w perspektywie: tangensy stycznych z osobna w poziomie i w pionie; zapas 2 px, granica ±1e6 kafli
       const m = 1 / (Z * Z - r * r), sx = r * Math.sqrt(Math.max(0, X * X + Z * Z - r * r)), sy = r * Math.sqrt(Math.max(0, Y * Y + Z * Z - r * r)), W = P[5] / KAFEL, H = P[6] / KAFEL, z2 = 2 / KAFEL;
       const l = (((X * Z - sx) * m * P[0] - P[2]) * 0.5 + 0.5) * W - z2, p = (((X * Z + sx) * m * P[0] - P[2]) * 0.5 + 0.5) * W + z2;

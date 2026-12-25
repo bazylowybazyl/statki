@@ -22,7 +22,7 @@ import { OBWODKA, Soczewki } from './soczewki.js';
 import { KROK_REKORDU, MAX_REKORDOW, POLE, RODZAJ } from './styk.js';
 
 /** Światło w dymie i pyle (siatka) i rozbłysk lampy w ośrodku pasa: pełne dla reflektorów, lampki kadłuba tylko barwią dym przy sobie. */
-const ROZPRASZANIE = 0.8, ROZBLYSK = 1, ROZPRASZANIE_LAMPEK = 0.3;
+const ROZPRASZANIE = 0.5, ROZBLYSK = 1, ROZPRASZANIE_LAMPEK = 0.3;
 /** Oś bardziej stroma albo wiązka szersza: siatka gubi wtedy komórki wycinka (`lightGrid.build`), więc światło idzie dookólne, a stożek robi maska. */
 const STROMO = 0.9, SZEROKO = 0.6;
 
@@ -114,7 +114,7 @@ export class ObrazSwiatel {
         if (wSiatce >= 0) plamy++;
         if (!nr) continue;     // lampa bez wiązki (nawigacyjna): samo światło dookoła
       }
-      if (wSiatce >= 0 || (kafel >= 0 && D[o + POLE.J] > 0)) K[i] = this.maski.zapisz(D, o, P, KAFLE, kafel);
+      if (wSiatce >= 0 || (kafel >= 0 && D[o + POLE.J] > 0)) K[i] = this.maski.zapisz(D, o, P, KAFLE, kafel, this.cienie.zaslona, i);
     }
     this.maski.koniec();
     const g = gracz ? gracz.partie.grupa.matrixWorld.elements : null, e = Core3D.getPassCamera(true).matrixWorld.elements;

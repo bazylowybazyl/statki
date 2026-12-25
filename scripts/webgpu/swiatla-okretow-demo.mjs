@@ -1,7 +1,7 @@
 // Światła okrętów: zrzuty wszystkich scen podglądu (`dema/swiatla-okretow.html`), czas karty z światłami i bez na zmianę, potoki w klatce
 // i błędy konsoli, w jednym uruchomieniu Chrome. Własny serwer Vite (nigdy 5173), kolejka Chrome na cały komputer (wspolne.mjs).
 //   node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny SAM,RING,…] [--out .tmp/swiatla/stare] [--rozm 2560x1440]
-//     [--bez 0] [--para stare] [--koszt SAM,BITWA,… | 0] [--czesci BITWA] [--rund 4] [--limit 420]
+//     [--bez 0] [--para stare] [--koszt SAM,BITWA,BITWA:nisko,… | 0] [--czesci BITWA] [--rund 4] [--limit 420]
 // Bez `--tryb` bierze nowe światła, a gdy modułu jeszcze nie ma, stare. ZEGAR STOI na czas zrzutu i pomiaru, więc ta sama scena wychodzi zawsze
 // w tej samej chwili. GASNIE to seria klatek (chwile w `dema/swiatla-okretow/sceny.js`).
 // `--para stare`: każde ujęcie jeszcze raz w drugim trybie, w tej samej chwili (<SCENA>-<ujęcie>-stare.png), do porównań.
@@ -20,7 +20,7 @@ import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, s
 const args = parseArgs();
 const [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
 const lista = (v) => String(v).split(',').filter(Boolean);
-const HAK = 'window.__swiatla', PARA = args.para || null, KOSZT = args.koszt === '0' ? [] : lista(args.koszt || 'SAM,RING,BITWA'), RUND = Number(args.rund || 4), PROBEK = 4;
+const HAK = 'window.__swiatla', PARA = args.para || null, KOSZT = args.koszt === '0' ? [] : lista(args.koszt || 'SAM,RING,BITWA,BITWA:nisko'), RUND = Number(args.rund || 4), PROBEK = 4;
 const mediana = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n ? (n % 2 ? b[n >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2) : NaN; };
 
 /** Hak strony przed startem: pamięć karty żywych tekstur i buforów, osobno te, które moduł świateł nazwał `swiatlaOkretow…`. */
@@ -164,8 +164,9 @@ try {
   for (const id of sceny) if (spis[id].seria) { const q = spis[id].seria; await scena(id, q.ujecie); for (const t of q.klatki) { await json(`${HAK}.przewin(${t})`); await zrzut(`${id}-ruch-${t.toFixed(2).padStart(5, '0').replace('.', '_')}`, true); } }
   raport.zrzutyMs = Date.now() - t0 - raport.gotowoscMs;
   const t1 = Date.now();
-  for (const id of KOSZT.filter((k) => spis[k])) {
-    await tryb(T); await scena(id); await json(`${HAK}.przewin(${chwila})`);
+  for (const id of KOSZT.filter((k) => spis[k.split(':')[0]])) {
+    const [sc, uj] = id.split(':');
+    await tryb(T); await scena(sc, uj ? spis[sc].ujecia.indexOf(uj) : 0); await json(`${HAK}.przewin(${chwila})`);
     const z = [], b = [], cz = [], cb = [], wSiatce = async (t) => { await tryb(t); return (await stats()).siatka.swiatla; };
     // zegar stoi, więc światła muszą wrócić od razu po włączeniu, bez rozpalania: inaczej pomiar porównałby ciemność z ciemnością
     const siatka = [await wSiatce(T), await wSiatce('bez'), await wSiatce(T)];

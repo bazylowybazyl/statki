@@ -47,6 +47,8 @@ export class CienieBryl {
     this._poKluczu = new Map();
     /** Kafel rekordu (numer) albo −1, w tej klatce. */
     this.kafel = new Int16Array(MAX_REKORDOW).fill(-1);
+    /** Odległość najbliższej bryły w stożku rekordu [j. wzdłuż osi]: od niej zaczyna się półcień. */
+    this.zaslona = new Float64Array(MAX_REKORDOW);
     this._trzyma = new Float64Array(KAFLI).fill(-1);
     this._lampy = new Int16Array(MAX_REKORDOW);
     this._waga = new Float64Array(MAX_REKORDOW);
@@ -163,6 +165,7 @@ export class CienieBryl {
   _pary_lampy(D, o, r, obrazy, pudla) {
     const x = D[o + POLE.X], y = D[o + POLE.Y], z = D[o + POLE.Z], ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], R = D[o + POLE.R];
     const t = Math.max(D[o + POLE.TB], D[o + POLE.TG]), c = 1 / Math.sqrt(1 + t * t), s = t * c, wlasny = D[o + POLE.OKRET], szukacz = D[o + POLE.RODZAJ] === RODZAJ.SZUKACZ;
+    let naj = R;
     for (let i = 0; i < obrazy.length && this.nPar < MAX_PAR; i++) {
       const ob = obrazy[i];
       if (!ob || !ob.okret || (i === wlasny && !szukacz)) continue;
@@ -177,6 +180,8 @@ export class CienieBryl {
       if (!M) continue;
       const p = this.nPar++ * 3;
       this._pary[p] = M.nr; this._pary[p + 1] = i; this._pary[p + 2] = r;
+      // własny kadłub zaczyna się tuż przed lampą
+      naj = Math.min(naj, i === wlasny ? 0.3 * kula : Math.max(0.3 * w, w - 0.4 * kula));
     }
     for (let i = 0; pudla !== null && i < pudla.n && this.nPar < MAX_PAR; i++) {
       const B = pudla.dane, b = i * 12, dx = B[b] - x, dy = B[b + 1] - y, dz = B[b + 2] - z, w = dx * ax + dy * ay + dz * az;
@@ -185,7 +190,9 @@ export class CienieBryl {
       if (w + kula < 0 || w - kula > R || Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - w * w)) * c - w * s > kula) continue;
       const p = this.nPar++ * 3;
       this._pary[p] = this._pudla.nr; this._pary[p + 1] = -1 - i; this._pary[p + 2] = r;
+      naj = Math.min(naj, Math.max(0.3 * w, w - 0.4 * kula));
     }
+    this.zaslona[r] = Math.max(1, naj);
   }
 
   /** Lampa zostaje przy swoim kaflu; nowe biorą wolne. */

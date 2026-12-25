@@ -71,8 +71,10 @@ for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej p
   }
   for (const l of O.nawigacyjne) {
     assert.ok((l.y - os) * l.burta > 0, 'lampa nawigacyjna po swojej burcie');
+    assert.ok(Math.abs(Math.hypot(l.gx, l.gy, l.gz) - 1) < 1e-6 && Math.abs(l.gx * l.ax + l.gy * l.ay + l.gz * l.az) < 1e-6, 'obudowa lampy nawigacyjnej ma swoją „górę” także na pionowej burcie');
     assert.ok(odCzesci(d, l.obj, l.x, l.y, l.z) < 3 * l.szklo + 1, `lampa nawigacyjna ${odCzesci(d, l.obj, l.x, l.y, l.z).toFixed(1)} j. od kadłuba`);
   }
+  for (const l of O.podswietlenie) assert.ok(Math.abs(Math.hypot(l.gx, l.gy, l.gz) - 1) < 1e-6);
   for (const l of O.podswietlenie) {
     const w = odCzesci(d, l.obj, l.x - l.nx * l.wys, l.y - l.ny * l.wys, l.z - l.nz * l.wys);
     assert.ok(w < 0.5, `wspornik ${w.toFixed(2)} j. od ściany ${d.M.nazwa[l.obj]}`);

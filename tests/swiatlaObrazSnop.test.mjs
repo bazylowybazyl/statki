@@ -74,7 +74,7 @@ test('snop wobec wzorca: ściana ucina światło, dym i powietrze je rozjaśniaj
   for (const L of [ZERO, WYSOKO]) {
     const bok = { oko: [1400, -1600, 1000], cel: [1400, 0, 0] }, wolny = ujecie({ L, ...bok });
     const sc = ujecie({ L, ...bok, lampa: (Q) => ({ sciana: [-0.9, 0.3, 0.1, 0.9 * (Q[0] + 1500) - 0.3 * Q[1] - 0.1 * Q[2]] }) }); assert.ok(sc.blad < 0.002 && sc.swieci < wolny.swieci, `ściana: ${sc.swieci} z ${wolny.swieci}`);
-    const dym = ujecie({ L, ...bok, osrodek: (Q) => ({ kule: [{ x: Q[0] + 1400, y: Q[1] + 50, z: Q[2], r: 420, gestosc: 0.8 }] }) }); assert.ok(dym.blad < 0.004 && dym.naj > 2.5 * wolny.naj, `dym ${dym.naj} wobec ${wolny.naj}, błąd ${dym.blad}`);
+    const dym = ujecie({ L, ...bok, osrodek: (Q) => ({ kule: [{ x: Q[0] + 1400, y: Q[1] + 50, z: Q[2], r: 420, gestosc: 0.8 }] }) }); assert.ok(dym.blad < 0.004 && dym.naj > 1.9 * wolny.naj, `dym ${dym.naj} wobec ${wolny.naj}, błąd ${dym.blad}`);
     const pow = ujecie({ L, ...bok, osrodek: (Q) => ({ powietrze: { x: Q[0], y: Q[1], z: Q[2] - 38700, R: 37800, h: 900, gestosc: 0.9 } }) }); assert.ok(pow.blad < 0.004 && pow.naj > wolny.naj, `powietrze ${pow.naj}, błąd ${pow.blad}`);
   }
 });
@@ -85,7 +85,7 @@ test('jasność przy szkle z boku to J, niezależnie od wielkości lampy; tabela
     K = H.kamera([szklo * 0.02, -1.2 * R, 0], [szklo * 0.02, 0, 0], { W, H: Hh, fov: 200 * szklo / R, near: 0.1 }); mapa = glebia = null;
     S.przygotuj(r, { maska: new Int16Array(1).fill(-1), gracz: null, obrazy: null, wej: utworzWejscie(), moc: 1 }, K, W, Hh);
     const w = Math.max(...Array.from({ length: 12 }, (_, i) => piks(W / 4 + i, Hh / 4, { vSnopNr: 0 })[0])); assert.ok(w > 0.17 && w < 0.21, `szkło ${szklo}: ${w}`);
-    if (szklo === 3.7) for (const [z, w2] of [[85, 0.0545], [426, 0.0183], [1704, 0.0062]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
+    if (szklo === 3.7) for (const [z, w2] of [[85, 0.0409], [426, 0.0103], [1704, 0.0026]]) assert.ok(Math.abs(j(z) - w2) < 0.001, `${z} j. od szkła: ${j(z)}`);
   }
 });
 
@@ -95,7 +95,7 @@ test('sufit snopu: próżnia nie zalewa ekranu pod światło, gęsty ośrodek i 
     const wprost = [[3000, 60, 30], [0, 0, 0]], bok = [[600, -1500, 900], [600, 0, 0]];
     assert.ok(licz(...wprost, 0, 1e9) > 0.6); assert.ok(licz(...wprost, 0, SUFIT_PROZNI) <= SUFIT_PROZNI);
     for (const tlo of [0, 0.3]) { const a = licz(...bok, tlo, 1e9), b = licz(...bok, tlo, SUFIT_PROZNI); assert.ok(a > 0.01 && b > 0.9 * a && b <= a * 1.0001, `z boku ${b} wobec ${a}`); }
-    assert.ok(licz(...wprost, 0.5, SUFIT_PROZNI) > 1.2, 'w gęstym powietrzu pod światło jest jasno');
+    const gesto = licz(...wprost, 0.5, SUFIT_PROZNI); assert.ok(gesto > 1.4 * licz(...wprost, 0, SUFIT_PROZNI) && gesto < 0.8, `w gęstym powietrzu pod światło jaśniej, ale bez białej plamy: ${gesto}`);
     // cały promień w cieniu: zero, a nie 0 / 0
     r.zacznij(); const o = H.lampa(r), maska = new Int16Array(1); M.zacznij(); maska[0] = M.zapisz(r.dane, o, { ox: 0, oy: 0, moc: 1 }, KAFLE, 0); mapa = () => 50; K = H.kamera(...bok, { W, H: Hh });
     S.przygotuj(r, { maska, gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh); assert.deepEqual(piks(W / 4, Hh / 4, { vSnopNr: 0 }), [0, 0, 0, 0]); mapa = null;
@@ -114,6 +114,11 @@ test('kłębienie: średnio nic nie dodaje, nie schodzi poniżej zera, nie zale�
   } finally { S.U.fala.value.w = 0; }
 });
 
+test('dym po drodze gasi snop: kłąb między snopem a okiem i kłąb przed miejscem, na które patrzy oko', () => {
+  const bok = { L: ZERO, oko: [2600, -3000, 900], cel: [2600, 0, 0] }, wolny = ujecie(bok), przed = ujecie({ ...bok, osrodek: (Q) => ({ kule: [{ x: Q[0] + 2600, y: Q[1] - 1500, z: Q[2] + 450, r: 900, gestosc: 0.9 }] }) }), wczesniej = ujecie({ ...bok, osrodek: (Q) => ({ kule: [{ x: Q[0] + 500, y: Q[1], z: Q[2], r: 400, gestosc: 0.9 }] }) });
+  assert.ok(przed.blad < 0.002 && przed.naj < 0.8 * wolny.naj, `za dymem ${przed.naj} wobec ${wolny.naj}, błąd ${przed.blad}`); assert.ok(wczesniej.blad < 0.004 && wczesniej.naj > 0, `błąd ${wczesniej.blad}`);
+});
+
 test('losowe lampy i promienie: ani jednego NaN, nieskończoności i liczby ujemnej', () => {
   S.U.fala.value.w = 1;
   let z = 11; const los = () => (z = (z * 16807) % 2147483647) / 2147483647, os = () => [los() - 0.5, los() - 0.5, los() - 0.5];
@@ -124,7 +129,7 @@ test('losowe lampy i promienie: ani jednego NaN, nieskończoności i liczby ujem
     K = H.kamera(oko, s % 2 ? L.map((x, i) => x + a[i] * R * los()) : oko.map((x, i) => x + (i === 0 ? 1 : 0) + 1e-3 * los()), { W, H: Hh, near: 0.1 }); if (!K.matrixWorld.elements.every(Number.isFinite)) continue;
     glebia = s % 2 ? (x, y) => ((x * 7 + y * 13) % 5 === 0 ? 1e4 : (x + y) % 3 ? 0 : 0.3) : null; M.zacznij(); const maska = new Int16Array(1).fill(-1); if (s % 2) { maska[0] = M.zapisz(r.dane, 0, { ox: L[0], oy: L[1], moc: 1 }, KAFLE, 5); mapa = (x, y) => ((x ^ y) & 7 ? 0 : 0.5); } else mapa = null;
     if (!S.przygotuj(r, { maska, gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh)) continue;
-    assert.ok(S.dane.array.subarray(0, 28).every(Number.isFinite), `dane snopu ${s}`);
+    assert.ok(S.dane.array.subarray(0, 36).every(Number.isFinite), `dane snopu ${s}`);
     for (let q = 0; q < 24; q++) { const x = Math.floor(los() * W / 2), y = Math.floor(los() * Hh / 2), w = piks(x, y, { vSnopNr: 0 }); assert.ok(w.every((u, k) => Number.isFinite(u) && u >= 0 && (k > 2 || u <= 1000)), `snop ${s}, piksel ${x}, ${y}: ${w}`); }
   }
 });

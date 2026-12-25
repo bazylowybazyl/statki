@@ -13,7 +13,8 @@ import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { SIGMA_DOM } from './profil.js';
 import { zmienna } from './maski.js';
 import { SKALA_GLEBI } from './snopy.js';
-import { KROK_REKORDU, MAX_KUL, POLE, RODZAJ } from './styk.js';
+import { gruboscDymu, ileKlebow } from './dym.js';
+import { KROK_REKORDU, POLE, RODZAJ } from './styk.js';
 
 export const MAX_SOCZEWEK = 512, VEC4_SOCZEWKI = 3;
 const WYS_WZORCOWA = 1440;
@@ -21,8 +22,8 @@ const WYS_WZORCOWA = 1440;
 const RDZEN_MIN = 0.7, JASNOSC_MIN = 0.25;
 /** Obwódka [px przy 1440]: od, do; siła i sufit jasności; `oslepia` — o ile razy większa na osi wiązki. */
 export const OBWODKA = { od: 2, do: 26, wzrost: 3.2, sila: 0.15, sufit: 0.9, oslepia: 6 };
-/** Dym o gęstości 1 między lampą a okiem: grubość optyczna przez środek kłębu. */
-const DYM = 1.5;
+/** Ogon blasku poza wiązką: lampę widać jako gorący punkt jeszcze `kat` stopni od osi, choć światło już tam nie pada. */
+const OGON = { sila: 0.13, cos: Math.cos(26 * Math.PI / 180) };
 // punkty próby zasłonięcia w krążku: środek i dwa pierścienie
 const PROBY = [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55], [0.75, 0.75], [-0.75, 0.75], [0.75, -0.75], [-0.75, -0.75]];
 
@@ -41,6 +42,7 @@ export class Soczewki {
     this.siatka.name = 'światła okrętów: soczewki'; this.siatka.frustumCulled = false; this.siatka.renderOrder = 1;
     this.n = 0;
     this._przepuszcza = new Float64Array(1);
+    this._odcinek = new Float64Array(7);
   }
 
   // Wpis: l0 = (NDC x, y środka, odległość wzdłuż osi widoku, zapas zasłonięcia), l1 = (barwa × jasność, rdzeń [px]),
@@ -56,7 +58,9 @@ export class Soczewki {
       const i = zmienna(int, int(instanceIndex).mul(VEC4_SOCZEWKI)), a = zmienna(vec4, S.element(i)), b = zmienna(vec4, S.element(i.add(1))), c = zmienna(vec4, S.element(i.add(2)));
       const sr = zmienna(vec2, vec2(a.x.mul(0.5).add(0.5), float(0.5).sub(a.y.mul(0.5))).mul(U.px.xy).mul(2)), ost = zmienna(ivec2, ivec2(U.px.xy.mul(2)).sub(1)), r = max(b.w, 1.5);
       const prog = zmienna(float, float(SKALA_GLEBI).div(max(a.z.sub(a.w), 0.05))), widac = float(0).toVar();
-      for (const [x, y] of PROBY) widac.addAssign(step(this.snopy.glebiaPiksela(zmienna(ivec2, clamp(ivec2(sr.add(r.mul(vec2(x, y)))), ivec2(0), ost))), prog));
+      // próby leżą w tej samej elipsie co szkło widziane z ukosa (piksele mają y w dół, kierunek spłaszczenia w górę)
+      const e = c.yz, k = max(c.w, 0.12);
+      for (const [x, y] of PROBY) widac.addAssign(step(this.snopy.glebiaPiksela(zmienna(ivec2, clamp(ivec2(sr.add(r.mul(vec2(e.x.mul(k).mul(x).sub(e.y.mul(y)), e.y.mul(k).mul(x).add(e.x.mul(y)).negate())))), ivec2(0), ost))), prog));
       widac.divAssign(PROBY.length);
       const obw = zmienna(float, c.x.mul(sqrt(widac))), R = zmienna(float, max(obw, b.w.add(1)).mul(step(0.01, widac)));
       vP.assign(positionGeometry.xy.mul(R));
@@ -99,7 +103,8 @@ export class Soczewki {
         // `profil(q)` wpisany w miejscu: ułamek zwracany z funkcji V8 pakuje do pamięci przy każdej lampie
         const sg = D[o + POLE.SIGMA] > 0 ? D[o + POLE.SIGMA] : SIGMA_DOM, rd = D[o + POLE.RDZEN], w = Math.max(0, 1 - q);
         wprost = w * w * (rd * Math.exp(-0.5 * q / (sg * sg)) + 1 - rd);
-        L = S * (D[o + POLE.OSIOWO] * wprost + D[o + POLE.BOKIEM]) * t * t * (3 - 2 * t);
+        const og = Math.max(0, (cos - OGON.cos) / (1 - OGON.cos));
+        L = S * (D[o + POLE.OSIOWO] * (wprost + OGON.sila * og * (1 - wprost)) + D[o + POLE.BOKIEM]) * t * t * (3 - 2 * t);
         ex = ax * e[0] + ay * e[1] + az * e[2]; ey = ax * e[4] + ay * e[5] + az * e[6];
         const l = Math.sqrt(ex * ex + ey * ey);
         if (l > 1e-4) { ex /= l; ey /= l; } else { ex = 1; ey = 0; }
@@ -123,25 +128,18 @@ export class Soczewki {
 
   /** Ile światła przechodzi z lampy `o` do oka przez kłęby dymu i powietrze → `_przepuszcza[0]`. */
   _przezDym(O, D, o, e) {
-    const n = Math.min(MAX_KUL, O.n | 0, O.kule.length), p = O.powietrze;
-    this._przepuszcza[0] = 1;
+    const n = ileKlebow(O), p = O.powietrze, A = this._odcinek, T = this._przepuszcza;
+    T[0] = 1;
     if (!n && !p) return;
-    const x = D[o + POLE.X], y = D[o + POLE.Y], z = D[o + POLE.Z];
-    let tau = 0, dx = e[12] - x, dy = e[13] - y, dz = e[14] - z;
-    const odl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    dx /= odl; dy /= odl; dz /= odl;
-    for (let i = 0; i < n; i++) {
-      const k = O.kule[i], cx = k.x - x, cy = k.y - y, cz = k.z - z, w = cx * dx + cy * dy + cz * dz, d2 = cx * cx + cy * cy + cz * cz - w * w, r2 = k.r * k.r;
-      if (!(d2 < r2) || !(k.gestosc > 0)) continue;
-      // ∫ (h − t²)² dt po cięciwie w promieniach kłębu, obcięta do odcinka lampa → oko
-      const h = 1 - Math.max(0, d2) / r2, pol = Math.sqrt(h), t0 = Math.max(-pol, -w / k.r), t1 = Math.min(pol, (odl - w) / k.r);
-      if (t1 > t0) tau += DYM * k.gestosc * (15 / 16) * (h * h * (t1 - t0) - (2 * h / 3) * (t1 * t1 * t1 - t0 * t0 * t0) + (t1 ** 5 - t0 ** 5) / 5);
-    }
+    const x = D[o + POLE.X], y = D[o + POLE.Y], z = D[o + POLE.Z], dx = e[12] - x, dy = e[13] - y, dz = e[14] - z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    A[0] = x; A[1] = y; A[2] = z; A[3] = dx / odl; A[4] = dy / odl; A[5] = dz / odl; A[6] = odl;
+    T[0] = 0;
+    gruboscDymu(O, n, A, T, 0);
     if (p && p.gestosc > 0) {
-      const mx = x + dx * odl * 0.5 - p.x, my = y + dy * odl * 0.5 - p.y, mz = z + dz * odl * 0.5 - p.z;
-      tau += Math.min(1, p.gestosc * Math.exp(-Math.max(-2 * p.h, Math.sqrt(mx * mx + my * my + mz * mz) - p.R) / p.h)) * odl / 6000;
+      const mx = x + dx * 0.5 - p.x, my = y + dy * 0.5 - p.y, mz = z + dz * 0.5 - p.z;
+      T[0] += Math.min(1, p.gestosc * Math.exp(-Math.max(-2 * p.h, Math.sqrt(mx * mx + my * my + mz * mz) - p.R) / p.h)) * odl / 6000;
     }
-    this._przepuszcza[0] = Math.exp(-tau);
+    T[0] = Math.exp(-T[0]);
   }
 
   pamiec() { return this.dane.array.byteLength; }

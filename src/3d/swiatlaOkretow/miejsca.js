@@ -256,8 +256,9 @@ export function nawigacyjne(d, B, ukryte = null) {
         out.push({ obj: l.obj, x: l.x + kx * q, y: l.y + ky * q, z: l.z + kz * q, ax: kx, ay: ky, az: kz, gx: pion ? 1 : 0, gy: 0, gz: pion ? 0 : 1, wys: 0, r: 0, szklo: Math.min(r, Math.max(0.5, 0.4 * l.rozm)), burta, miejsce, wlasna: true });
         return;
       }
-      const w = 0.8 * r, g = Math.sqrt(Math.max(1e-6, 1 - W.ny * W.ny));     // „góra” leży w płaszczyźnie blachy
-      out.push({ obj: W.obj, x: W.x + W.nx * w, y: W.y + W.ny * w, z: W.z + W.nz * w, ax: W.nx, ay: W.ny, az: W.nz, gx: -W.nx * W.ny / g, gy: g, gz: -W.nz * W.ny / g, wys: 0, r: 0, szklo: r, burta, miejsce, wlasna: false });
+      // „góra” leży w płaszczyźnie blachy: w bok okrętu, a na burcie, która sama patrzy w bok, do góry
+      const w = 0.8 * r, bok = Math.abs(W.ny) < 0.95, k = bok ? W.ny : W.nz, g = Math.sqrt(1 - k * k);
+      out.push({ obj: W.obj, x: W.x + W.nx * w, y: W.y + W.ny * w, z: W.z + W.nz * w, ax: W.nx, ay: W.ny, az: W.nz, gx: -k * W.nx / g, gy: ((bok ? 1 : 0) - k * W.ny) / g, gz: ((bok ? 0 : 1) - k * W.nz) / g, wys: 0, r: 0, szklo: r, burta, miejsce, wlasna: false });
     });
   }
   return out;

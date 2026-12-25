@@ -7,20 +7,20 @@
 // Położenie w SCENIE (X = x gry, Y = −y gry, Z w górę), dx dy dz — oś, `kat` — pełny kąt stożka [°], `zasieg` [j.], `moc` względem
 // reflektora okrętu (1 = tyle samo), `barwa` liniowa. Do wyboru: `tylkoSnop` — sam snop i szkło, gdy materiał już liczy to światło
 // (inaczej ściana dostałaby je dwa razy), `cien` — okręty rzucają w nim cień (domyślnie tak), `szklo` — promień szkła [j.],
-// `obudowa` — dorysuj lampę (ring ma własne). Na klatkę idzie najwyżej `naKlatke` opraw najbliższych oka; ostatnie z nich
-// przygasają, więc żadna nie wyskakuje.
+// `obudowa` — dorysuj lampę (ring ma własne). Na klatkę idzie najwyżej `naKlatke` opraw najbliższych oka. Oprawa, która wypada z listy
+// albo na nią wchodzi, robi to w `przejscie` sekund, a reszta świeci pełną mocą.
 // ============================================================
 import { CIEN, POLE, RODZAJ } from './styk.js';
-import { krokObwiedni } from './zachowanie.js';
+import { krokObwiedni, krokWagi } from './zachowanie.js';
 
-export const STALE = Object.freeze({ naKlatke: 64, gaszenie: 0.5, I: 12, J: 0.3, sigma: 0.3, rdzen: 0.82 });
+export const STALE = Object.freeze({ naKlatke: 64, gasnace: 16, gaszenie: 0.5, przejscie: 0.4, I: 14, J: 0.6, sigma: 0.27, rdzen: 0.82, dlugoscSnopu: 0.9 });
 
 export class OprawyStale {
   constructor() {
     this.lista = [];
     this.grupy = new Map();
     this._nr = 0;
-    this._d = new Float64Array(STALE.naKlatke + 1); this._i = new Int32Array(STALE.naKlatke + 1);
+    this._d = new Float64Array(STALE.naKlatke); this._i = new Int32Array(STALE.naKlatke); this._klatka = 0;
   }
 
   dodaj(o) {
@@ -36,7 +36,7 @@ export class OprawyStale {
     if (!grupa) this.grupy.set(nazwa, grupa = { cel: 1, moc: 1 });
     const id = ++this._nr;
     this.lista.push({ id, grupa, x: o.x, y: o.y, z: o.z, ax, ay, az, gx, gy, gz, tg: Math.tan(Math.min(80, Math.max(1, (o.kat || 20) / 2)) * Math.PI / 180), R: o.zasieg, moc: o.moc ?? 1,
-      r: barwa[0] / naj, g: barwa[1] / naj, b: barwa[2] / naj, snop: !!o.tylkoSnop, cien: o.cien !== false, szklo: o.szklo || Math.min(4, Math.max(1, o.zasieg / 500)), obudowa: !!o.obudowa });
+      r: barwa[0] / naj, g: barwa[1] / naj, b: barwa[2] / naj, snop: !!o.tylkoSnop, cien: o.cien !== false, szklo: o.szklo || Math.min(4, Math.max(1, o.zasieg / 500)), obudowa: !!o.obudowa, waga: 1, klatka: -1 });
     return id;
   }
   usun(id) { const i = this.lista.findIndex((o) => o.id === id); if (i >= 0) this.lista.splice(i, 1); return i >= 0; }
@@ -47,38 +47,48 @@ export class OprawyStale {
   krok(dt) { for (const g of this.grupy.values()) g.moc = krokObwiedni(g.moc, g.cel, STALE.gaszenie / 3, dt); }
 
   /** Rekordy najbliższych opraw. `sciana(D, o)` dopisuje ścianę, w którą świeci. Zwraca ile. */
-  zapisz(L, oko, skala, sciana) {
-    const A = this.lista, d = this._d, I = this._i, max = STALE.naKlatke;
+  zapisz(L, oko, skala, sciana, dt = 0) {
+    const A = this.lista, d = this._d, I = this._i, max = STALE.naKlatke, nr = ++this._klatka;
     let n = 0;
     for (let i = 0; i < A.length; i++) {
       const o = A[i];
       if (!(o.moc * o.grupa.moc > 0.002)) continue;
-      const x = o.x - oko[12], y = o.y - oko[13], z = o.z - oko[14], q = x * x + y * y + z * z;
-      if (n > max && q >= d[max]) continue;
-      let k = Math.min(n, max);
+      const x = o.x - oko[12], y = o.y - oko[13], z = o.z - oko[14], q = (x * x + y * y + z * z) * (o.waga > 0.5 ? 0.9 : 1);     // kto już świeci, ustępuje dopiero wyraźnie bliższej
+      if (n >= max && q >= d[max - 1]) continue;
+      let k = Math.min(n, max - 1);
       while (k > 0 && d[k - 1] > q) { d[k] = d[k - 1]; I[k] = I[k - 1]; k--; }
       d[k] = q; I[k] = i;
-      if (n <= max) n++;
+      if (n < max) n++;
     }
-    // kolejna oprawa tuż za listą: ostatnie na liście gasną do zera, zanim z niej wypadną
-    const prog = n > max ? Math.sqrt(d[max]) : Infinity, D = L.dane;
+    for (let k = 0; k < n; k++) A[I[k]].klatka = nr;
     let ile = 0;
-    for (let k = 0; k < Math.min(n, max); k++) {
-      const o = A[I[k]], r = Math.sqrt(d[k]), m = o.moc * o.grupa.moc * Math.min(1, prog === Infinity ? 1 : (prog - r) / (0.08 * prog));
-      if (!(m > 0.002)) continue;
-      const b = L.nowy();
-      if (b < 0) break;
-      D[b + POLE.X] = o.x; D[b + POLE.Y] = o.y; D[b + POLE.Z] = o.z;
-      D[b + POLE.AX] = o.ax; D[b + POLE.AY] = o.ay; D[b + POLE.AZ] = o.az; D[b + POLE.GX] = o.gx; D[b + POLE.GY] = o.gy; D[b + POLE.GZ] = o.gz;
-      D[b + POLE.TB] = o.tg; D[b + POLE.TG] = o.tg; D[b + POLE.SZKLO] = o.szklo; D[b + POLE.R] = o.R;
-      D[b + POLE.CR] = o.r; D[b + POLE.CG] = o.g; D[b + POLE.CB] = o.b;
-      D[b + POLE.I] = o.snop ? 0 : STALE.I * m; D[b + POLE.J] = STALE.J * m; D[b + POLE.S] = m;
-      D[b + POLE.RODZAJ] = RODZAJ.OPRAWA; D[b + POLE.CIEN] = o.cien ? CIEN.MALY : CIEN.BRAK;
-      D[b + POLE.SIGMA] = STALE.sigma; D[b + POLE.RDZEN] = STALE.rdzen; D[b + POLE.OSIOWO] = 10; D[b + POLE.BOKIEM] = 1.4;
-      D[b + POLE.BRYLA] = o.obudowa ? 1 : 0; D[b + POLE.ZAR] = Math.min(1, m); D[b + POLE.PX] = o.R * skala / Math.max(r, 1); D[b + POLE.ID] = 1e7 + o.id;
-      sciana(D, b);
-      ile++;
+    for (let k = 0; k < n; k++) { const o = A[I[k]]; o.waga = krokWagi(o.waga, 1, dt, STALE.przejscie); if (this._rekord(L, o, oko, skala, sciana)) ile++; }
+    // te, które właśnie wypadły z listy, dogasają; gdy wypada ich naraz bardzo dużo (skok kamery), reszta znika od razu
+    let gasnie = 0;
+    for (let i = 0; i < A.length; i++) {
+      const o = A[i];
+      if (o.klatka === nr || !(o.waga > 0)) continue;
+      o.waga = gasnie < STALE.gasnace ? krokWagi(o.waga, 0, dt, STALE.przejscie) : 0;
+      if (o.waga > 0) { gasnie++; if (this._rekord(L, o, oko, skala, sciana)) ile++; }
     }
     return ile;
+  }
+
+  _rekord(L, o, oko, skala, sciana) {
+    const m = o.moc * o.grupa.moc * o.waga, D = L.dane;
+    if (!(m > 0.002)) return false;
+    const b = L.nowy();
+    if (b < 0) return false;
+    const x = o.x - oko[12], y = o.y - oko[13], z = o.z - oko[14], r = Math.sqrt(x * x + y * y + z * z);
+    D[b + POLE.X] = o.x; D[b + POLE.Y] = o.y; D[b + POLE.Z] = o.z;
+    D[b + POLE.AX] = o.ax; D[b + POLE.AY] = o.ay; D[b + POLE.AZ] = o.az; D[b + POLE.GX] = o.gx; D[b + POLE.GY] = o.gy; D[b + POLE.GZ] = o.gz;
+    D[b + POLE.TB] = o.tg; D[b + POLE.TG] = o.tg; D[b + POLE.SZKLO] = o.szklo; D[b + POLE.R] = o.R;
+    D[b + POLE.CR] = o.r; D[b + POLE.CG] = o.g; D[b + POLE.CB] = o.b;
+    D[b + POLE.I] = o.snop ? 0 : STALE.I * m; D[b + POLE.J] = STALE.J * m; D[b + POLE.S] = m;
+    D[b + POLE.RODZAJ] = RODZAJ.OPRAWA; D[b + POLE.CIEN] = o.cien ? CIEN.MALY : CIEN.BRAK;
+    D[b + POLE.SIGMA] = STALE.sigma; D[b + POLE.RDZEN] = STALE.rdzen; D[b + POLE.SNOP] = STALE.dlugoscSnopu; D[b + POLE.OSIOWO] = 10; D[b + POLE.BOKIEM] = 1.4;
+    D[b + POLE.BRYLA] = o.obudowa ? 1 : 0; D[b + POLE.ZAR] = Math.min(1, m); D[b + POLE.PX] = o.R * skala / Math.max(r, 1); D[b + POLE.ID] = 1e7 + o.id;
+    sciana(D, b);
+    return true;
   }
 }

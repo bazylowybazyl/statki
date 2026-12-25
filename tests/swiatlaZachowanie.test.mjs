@@ -18,7 +18,7 @@ const { FRAKCJE, frakcjaModelu } = await import('../src/3d/swiatlaOkretow/frakcj
 const { ZasilanieObrazu } = await import('../src/3d/okretySzkielet/zasilanie.js');
 const { POZA_FLOAT, LOT_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js');
 const { STAN_CIENIA } = await import('../src/3d/slonce/cienCial.js');
-const { POWER_OFF, POWER_ON, POWER_STARTUP } = await import('../src/game/shipPower.js');
+const { POWER_OFF, POWER_SHUTDOWN, POWER_STARTUP } = await import('../src/game/shipPower.js');
 const { NAV_BLINK_PATTERNS, navPhaseFromId } = await import('../src/data/shipNavLights.js');
 
 const X = 6e6, Y = -5e6, D = Math.PI / 180;
@@ -58,6 +58,8 @@ function klatki(obrazy, ile = 1, dt = 1 / 30, w = {}) {
 }
 const rekordy = () => Array.from({ length: rek.n }, (_, i) => { const o = i * KROK_REKORDU, r = {}; for (const k in POLE) r[k] = rek.dane[o + POLE[k]]; return r; });
 const rodz = (L, r) => L.filter((l) => l.RODZAJ === r), refl = (L) => rodz(L, RODZAJ.REFLEKTOR), swieca = (L) => L.filter((l) => l.I > 0 || l.J > 0 || l.S > 0);
+/** Lampy kadłuba (odblask reflektora ma ten sam rodzaj, ale nie ma szkła). */
+const kadl = (L) => rodz(L, RODZAJ.PODSWIETLENIE).filter((l) => l.BRYLA > 0 || l.S > 0), odbl = (L) => rodz(L, RODZAJ.PODSWIETLENIE).filter((l) => l.I > 0 && !(l.S > 0));
 const nowaScena = () => { M.wyczysc(); wej.szukacz.wl = false; wej.sciany.n = 0; M.stale.wyczysc(); };
 const PELNO = 120;     // klatek do pełnej mocy
 
@@ -82,9 +84,12 @@ test('para reflektorów z daleka zamienia się w jeden prawdziwy snop o tej same
   // powolne oddalanie od 1500 do 20 px długości i z powrotem: jasność snopów zmienia się płynnie
   let byla = null, najwiekszy = 0;
   const pol = (px) => { const o = 600 * 1500 / px + 300; patrz(0, -0.6 * o, 0.8 * o); const L = klatki([g]); const s = [0, 1].map((i) => refl(L)[i]?.J ?? 0); if (byla) for (const i of [0, 1]) najwiekszy = Math.max(najwiekszy, Math.abs(s[i] - byla[i])); byla = s; return L; };
-  for (let px = 700; px > 15; px *= 0.985) pol(px);
-  assert.equal(swieca(pol(15)).length, 0, 'najmniejszy na ekranie nie świeci');
-  for (let px = 15; px < 700; px *= 1.015) pol(px);
+  for (let px = 700; px > 6; px *= 0.985) pol(px);
+  assert.equal(swieca(pol(6)).length, 0, 'najmniejszy na ekranie nie świeci');
+  for (let px = 6; px < 700; px *= 1.015) pol(px);
+  byla = null; for (let i = 0; i < 40; i++) { pol(14); byla = null; }
+  const punkty = swieca(pol(14)); assert.ok(punkty.length === 4 && punkty.every((l) => l.I === 0 && l.J === 0), `z bardzo daleka cztery same szkła, jest ${punkty.length}`);
+  for (let px = 14; px < 700; px *= 1.015) pol(px);
   assert.ok(najwiekszy < 0.12 * suma(pelne), `skok jasności snopu ${najwiekszy.toFixed(4)} między klatkami`);
   let L; for (let i = 0; i < 40; i++) L = pol(70);
   const jeden = refl(L).filter((l) => l.J > 0);
@@ -179,7 +184,7 @@ test('Słońce: w pełnym lampy przygasają, w cieniu planety pełna moc', () =>
     patrz(0, -700, 900);
     const moc = (yCiala) => {
       Object.assign(STAN_CIENIA, { aktywny: true, wlaczony: true, slonce: { x: X + 1e9, y: Y, z: 0, R: 1e7 }, wszystkie: [{ x: X + 1e7, y: Y + yCiala, z: 0, R: 5e6, atm: 0, zasieg: [1e12, 2e12], tint: [1, 1, 1] }], nWszystkich: 1 });
-      nowaScena(); const L = klatki([okret(1)], PELNO); return { I: refl(L)[0].I, J: refl(L)[0].J, kadlub: rodz(L, RODZAJ.PODSWIETLENIE)[0].I };
+      nowaScena(); const L = klatki([okret(1)], PELNO); return { I: refl(L)[0].I, J: refl(L)[0].J, kadlub: kadl(L)[0].I };
     };
     const cien = moc(0), slonce = moc(2e7);
     blisko(cien.I, LAMPY.reflektor.I, 1e-6, 'cień'); blisko(cien.J, LAMPY.reflektor.J, 1e-6, 'cień, snop'); blisko(cien.kadlub, 24 * LAMPY.podswietlenie.I, 1e-6, 'cień, kadłub');
@@ -237,7 +242,7 @@ test('bitwa: limity klatki, gracz zawsze pierwszy, nikt nie traci snopu przez zm
   nowaScena(); patrz(0, -2600, 2400);
   const O = [okret(1, 0, 5200)];     // gracz daleko od oka
   for (let i = 0; i < 40; i++) O.push(okret(10 + i, (i % 8) * 700 - 2450, -1200 + Math.floor(i / 8) * 900));
-  const L = klatki(O, PELNO), snopy = L.filter((l) => l.J > 0), kadlub = rodz(L, RODZAJ.PODSWIETLENIE).filter((l) => l.I > 0);
+  const L = klatki(O, PELNO), snopy = L.filter((l) => l.J > 0), kadlub = kadl(L).filter((l) => l.I > 0);
   assert.ok(snopy.length <= LIMITY.snopy && snopy.length >= LIMITY.snopy - 2, `${snopy.length} snopów`);
   assert.ok(kadlub.length <= LIMITY.podswietlenie, `${kadlub.length} lamp kadłuba`); assert.equal(rek.pominiete, M.stat.pominiete);
   assert.ok(snopy.filter((l) => l.OKRET === 0).length >= 1, 'gracz świeci mimo odległości');
@@ -276,8 +281,11 @@ test('oprawy nieruchome: dodaj, moc grupy, sam snop, usuń, wyczyść; z setki i
   assert.equal(A.usun(id), true); assert.equal(A.usun(id), false); A.wyczysc(); assert.equal(opr().length, 0);
   assert.throws(() => A.dodaj({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, zasieg: 10 }));
   for (let i = 0; i < 100; i++) daj({ x: X + 50 * i, grupa: 'g' });
-  L = opr(); assert.ok(L.length <= 64 && L.length > 55);
-  const naj = Math.max(...L.map((l) => l.X)); assert.ok(L.find((l) => l.X === naj).S < 0.2 && L.find((l) => l.X === X).S === 1); assert.ok(naj < X + 50 * 64);
+  L = opr(30); assert.equal(L.length, 64); assert.ok(L.every((l) => l.S === 1), 'cała lista świeci pełną mocą, także z daleka'); assert.ok(Math.max(...L.map((l) => l.X)) < X + 50 * 64);
+  // kamera jedzie wzdłuż rzędu: lampy wchodzą i wypadają płynnie, żadna nie wyskakuje
+  let byly = new Map(L.map((l) => [l.ID, l.S])), skok = 0;
+  for (let q = 1; q <= 90; q++) { patrz(20 * q, 0, 500); const t = new Map(opr().map((l) => [l.ID, l.S])); for (const [k, v] of byly) skok = Math.max(skok, Math.abs(v - (t.get(k) ?? 0))); for (const [k, v] of t) if (!byly.has(k)) skok = Math.max(skok, v); byly = t; }
+  assert.ok(skok < 0.12, `skok ${skok}`); assert.ok(byly.size >= 64 && byly.size <= 80);
   A.wyczysc();
 });
 
@@ -290,6 +298,56 @@ test('klatka bitwy nie śmieci', async () => {
   const raz = () => { teraz += 8.3; M.klatka(null, oko, 1500); }, dobrze = (b) => b < 300 * 12288;
   const b = await untilSteady(() => allocatedBytes(raz, 300), dobrze, { warm: () => { for (let i = 0; i < 300; i++) raz(); } });
   assert.ok(dobrze(b), `${(b / 300).toFixed(0)} B na klatkę`);
+});
+
+test('kadłub zapala się sekcjami za falą od reaktora, przed reflektorami, a gaśnie od krańców i dogasa żarem; snop rośnie od lampy', () => {
+  nowaScena(); patrz(0, -700, 900);
+  const g = okret(1, 0, 0, 0, { stan: { state: POWER_STARTUP, t: 0 } }), krok = (t, stan = POWER_STARTUP) => { g.okret.shipPower = { state: stan, t }; g.partie.zasilanie.ustaw(g.okret, 0); return klatki([g], 1, 1 / 60); };
+  let kadlubOd = null, reflOd = null, byla = 0, najSkok = 0, snop = [];
+  for (let t = 0; t < 5; t += 1 / 60) { const L = krok(t), k = kadl(L).reduce((s, l) => s + l.S, 0) / 12, r = refl(L)[0]; if (kadlubOd === null && k > 0.05) kadlubOd = t; if (reflOd === null && r?.J > 0.02) reflOd = t; if (t < 2.4) { najSkok = Math.max(najSkok, k - byla); byla = k; } if (r?.J > 0) snop.push(r.SNOP); }
+  assert.ok(kadlubOd > 0.4 && kadlubOd < 2 && reflOd > kadlubOd + 0.8, `kadłub od ${kadlubOd}, reflektory od ${reflOd}`); assert.ok(najSkok < 0.08, `skok kadłuba ${najSkok}`);
+  assert.ok(snop[0] < 0.3 * LAMPY.dlugoscSnopu && snop.every((v, i) => !i || Math.abs(v - snop[i - 1]) < 0.06) && snop.at(-1) > 0.8 * LAMPY.dlugoscSnopu, 'snop wydłuża się od lampy');
+  const pelny = kadl(klatki([g], PELNO)); assert.ok(pelny.every((l) => l.S > 0));
+  const mniej = kadl(krok(0.9, POWER_SHUTDOWN)); assert.ok(mniej.some((l) => l.S > 0) && mniej.some((l) => !(l.S > 0) && l.ZAR > 0.05), 'część sekcji już ciemna i żarzy się');
+});
+
+test('odblask reflektora oświetla dziób pod lampą i gaśnie razem z nią', () => {
+  nowaScena(); patrz(0, -700, 900);
+  const g = okret(1), L = klatki([g], PELNO), O = odbl(L), [r] = refl(L); assert.equal(O.length, 2);
+  for (const l of O) { assert.ok(l.AZ < -0.8 && l.AX < 0 && l.J === 0 && l.R < 0.2 * 600 && l.Z > r.Z, 'z góry na blachę, bez snopu'); assert.ok(Math.abs(l.AX * l.GX + l.AY * l.GY + l.AZ * l.GZ) < 1e-9); }
+  g.partie.lot[7] = 1; assert.equal(odbl(klatki([g], 2)).length, 1);
+});
+
+test('jeden snop na okręt, a jego płyta odpadła: świeci druga lampa, swoją mocą', () => {
+  nowaScena(); const daleko = 600 * 1500 / 84 + 300; patrz(0, -0.6 * daleko, 0.8 * daleko);
+  const g = okret(1); let L = refl(klatki([g], PELNO)); assert.deepEqual(L.map((l) => l.J > 0), [true, false]); const para = L[0].J;
+  g.partie.lot[7] = 1; L = refl(klatki([g], 40)); assert.equal(L.length, 1); assert.ok(L[0].I > 0 && Math.abs(L[0].J - para / 2) < 1e-6, `${L[0].J}`);
+});
+
+test('wraki przy kamerze nie zabierają lamp kadłuba, a ich ciemne obudowy miejsca lampom, które świecą', () => {
+  nowaScena(); patrz(0, -700, 900);
+  const O = [okret(1, 0, 200)]; for (let i = 0; i < 40; i++) { const w = okret(10 + i, (i % 8) * 60 - 200, -300 + 40 * Math.floor(i / 8)); w.okret.dzialajacy = false; O.push(w); }
+  O.push(okret(90, 0, 4500));
+  const L = klatki(O, PELNO); assert.equal(kadl(L).filter((l) => l.OKRET === 0 && l.I > 0).length, 12); assert.ok(kadl(L).filter((l) => l.OKRET === 41 && l.I > 0).length > 0, 'sprawny okręt za wrakami');
+  assert.ok(M.stat.pominiete > 0 && refl(L).filter((l) => l.OKRET === 41 && l.J > 0).length > 0, `pominięte ${M.stat.pominiete}`);
+  const id = M.stale.dodaj({ x: X, y: Y, z: 300, dx: 0, dy: 0, dz: -1, zasieg: 1500 }); assert.equal(rodz(klatki(O), RODZAJ.OPRAWA).length, 1, 'oprawa ringu mieści się zawsze'); M.stale.usun(id);
+});
+
+test('reflektor za kursorem: droga między skrajami łuku nie schodzi pod własny pokład, a wygięta płyta nie przestawia celu', () => {
+  const dol = Array(13).fill(0).map((_, i) => (i === 0 || i === 12 ? -40 : -5)), v = [0, 0, 0], S = new Float64Array([Math.cos(60 * D) * Math.cos(20 * D), -Math.sin(60 * D) * Math.cos(20 * D), -Math.sin(20 * D), 0, 0, 0]);
+  let nizej = 0; Z.kierunekSzukacza(100, 100 * Math.tan(59 * D), -90, dol, v);
+  for (let i = 0; i < 90; i++) { Z.krokSzukacza(S, v, 1 / 60); Z.kierunekSzukacza(S[0], S[1], S[2], dol, S); nizej = Math.min(nizej, Math.asin(S[2]) - Z.dolLuku(dol, Math.atan2(S[1], S[0]))); }
+  assert.ok(nizej > -1e-6, `poniżej łuku o ${(-nizej / D).toFixed(1)}°`);
+  nowaScena(); patrz(0, -700, 900); const g = okret(1), k = 20 * D, p = g.partie.poza, b = 2 * POZA_FLOAT; Object.assign(wej.szukacz, { wl: true, x: X + 3000, y: Y + 900, z: 100 });
+  // płyta pod lampą skręcona o 20° wokół samej lampy (0,2 · 600, 0, 0,06 · 600)
+  p[b] = Math.cos(k); p[b + 1] = -Math.sin(k); p[b + 4] = Math.sin(k); p[b + 5] = Math.cos(k); p[b + 3] = 120 - 120 * Math.cos(k); p[b + 7] = -120 * Math.sin(k);
+  const [s] = rodz(klatki([g], PELNO), RODZAJ.SZUKACZ), c = [X + 3000 - s.X, Y + 900 - s.Y, 100 - s.Z], l = Math.hypot(...c), kat = Math.acos(Math.min(1, (c[0] * s.AX + c[1] * s.AY + c[2] * s.AZ) / l)) / D; assert.ok(kat < 0.2, `mija cel o ${kat.toFixed(2)}°`); wej.szukacz.wl = false;
+});
+
+test('trafienie widać na kadłubie: lampy obok gasną na chwilę razem do trzeciej części, daleka burta świeci dalej', () => {
+  nowaScena(); patrz(0, -700, 900); const g = okret(1), spokoj = kadl(klatki([g], PELNO)).map((l) => l.I);
+  const l0 = kadl(rekordy())[0]; M.trafienie(1, 0.45, l0.X - X, l0.Y - Y, l0.Z); const L = kadl(klatki([g], 1, 0.06)).map((l, i) => l.I / spokoj[i]);
+  assert.ok(L[0] < 0.42, `obok ${L[0].toFixed(2)}`); assert.ok(kadl(klatki([g], 1, 0.4)).length === 12); const po = kadl(klatki([g], 1, 0.8)).map((l, i) => l.I / spokoj[i]); assert.ok(po.every((v) => Math.abs(v - 1) < 1e-9));
 });
 
 test('strażnik: moduły opraw bez okna, DOM, Math.random i zegara ściany; miejsca i zachowanie bez three', () => {

@@ -62,7 +62,7 @@ export const PRZEBIEG_GASNIE = Object.freeze({
     Object.freeze({ t: 0, co: 'wylaczony' }), Object.freeze({ t: 0.5, co: 'wlacz' }),
     Object.freeze({ t: 7.6, co: 'trafienie', sila: 0.45 }), Object.freeze({ t: 9.6, co: 'urwij' }), Object.freeze({ t: 12, co: 'wylacz' })
   ]),
-  klatki: Object.freeze([0.4, 2.2, 3.1, 3.5, 4.1, 5, 7.5, 7.66, 7.74, 7.9, 8.5, 9.5, 9.68, 9.9, 11.8, 12.4, 13, 13.8]),
+  klatki: Object.freeze([0.4, 1.6, 2.2, 2.7, 3.1, 3.5, 3.9, 4.3, 5, 7.5, 7.64, 7.66, 7.7, 7.74, 7.9, 8.5, 9.5, 9.68, 11.8, 12.3, 12.6, 12.9, 13.2, 13.8]),
   petla: 15.5
 });
 
@@ -127,7 +127,9 @@ export const SCENY = Object.freeze({
     ujecia: [
       { id: 'gra', kadr: 4200, srodek: vw(1900, 0, 0) },
       { id: 'bok', kadr: 2600, az: 12, kat: 74, cel: vw(2300, 0, 0) },
-      { id: 'pod-swiatlo', oko: vw(4700, 420, 330), cel: vw(1900, 0, 0) }
+      { id: 'pod-swiatlo', oko: vw(4700, 420, 330), cel: vw(1900, 0, 0) },
+      // zza lewej burty: widać tę stronę pancernika, w którą bije światło, i cień po drugiej
+      { id: 'oswietlony', kadr: 1900, az: -58, kat: 68, cel: vw(2500, -160, 0) }
     ]
   },
   'W-SNOPIE': {

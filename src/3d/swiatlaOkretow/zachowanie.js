@@ -7,10 +7,11 @@
 export const ZACHOWANIE = Object.freeze({
   stygnie: 1.6,                               // [s] szkło żarzy się po zgaszeniu
   trafienie: 0.9, szumTrafienia: 18, glebia: 0.85,  // [s] zanik impulsu, [Hz], jak głęboko przygasa
+  zapasc: Object.freeze([0.02, 0.09, 0.2]), zapascDo: 0.33,   // lampy tuż przy trafieniu gasną razem do tylu: spadek, dół, powrót [s]
   slabyPrad: 0.4, szumPradu: 6,               // poniżej tylu prądu lampy mrugają, [Hz]
   omega: 7, najszybciej: 2.2,                 // reflektor za myszą: sprężyna [1/s], prędkość [rad/s]
   luk: 60, lukPionu: 40,                      // [°] w bok i w pionie (decyzja użytkownika z 11 listopada)
-  progi: Object.freeze([20, 40, 115, 300]), zapas: 0.12, przejscie: 0.35   // długość okrętu na ekranie [px CSS], [s]
+  progi: Object.freeze([8, 40, 115, 300]), zapas: 0.12, przejscie: 0.35   // długość okrętu na ekranie [px CSS], [s]
 });
 const D = Math.PI / 180, ogr = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const gladko = (a, b, x) => { const t = ogr((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -68,6 +69,20 @@ export function impulsTrafien(H, t, x, y, z, dl) {
     if (v > s) s = v;
   }
   return s > 1 ? 1 : s;
+}
+
+/** Krótka zapaść napięcia obok trafienia: mnożnik lampy `zapascDo`…1. Mruganie jest losowe, ta zapaść wspólna, więc trafienie widać na kadłubie. */
+export function zapasc(H, t, x, y, z, dl) {
+  const Z = ZACHOWANIE, [a, b, c] = Z.zapasc;
+  let m = 1;
+  for (let i = 0; i < MAX_TRAFIEN; i++) {
+    const o = i * 5, w = t - H[o];
+    if (!(w >= 0 && w < c) || !(H[o + 1] > 0)) continue;
+    const dx = x - H[o + 2], dy = y - H[o + 3], dz = z - H[o + 4], r = 0.25 * dl, q = (dx * dx + dy * dy + dz * dz) / (r * r);
+    const k = Math.min(1, 1.6 * Math.sqrt(H[o + 1])) * Math.exp(-q * q) * gladko(0, a, w) * (1 - gladko(b, c, w));
+    m = Math.min(m, 1 - (1 - Z.zapascDo) * k);
+  }
+  return m;
 }
 
 /** Poziom szczegółu z długości na ekranie: 0 nic, 1 same szkła, 2 jeden snop, 3 dwa snopy, 4 komplet. Powrót wymaga 12% zapasu. */

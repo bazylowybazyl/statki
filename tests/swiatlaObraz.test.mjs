@@ -24,8 +24,8 @@ const P0 = (ox = 0, oy = 0) => ({ ox, oy, moc: 1 });
 
 test('rozkład: gorący środek, zero na brzegu, stałe jak w projekcie', () => {
   const przy = (st) => profil((Math.tan(st * DEG) / Math.tan(9 * DEG)) ** 2);
-  for (const [st, w] of [[0, 1], [2, 0.73], [3, 0.5], [5, 0.16], [7, 0.03], [9, 0]]) blisko(przy(st), w, 0.012, `${st}°`);
-  blisko(calkaProfilu(), 0.7126, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.5526, 2e-4, 'faza z boku'); blisko(fazaOsrodka(1, 1), 14, 0.1, 'pod światło w dymie'); blisko(fazaOsrodka(1, 0), 1.8, 0.05, 'pod światło w pustce'); assert.ok(fazaOsrodka(-1, 1) < 0.7, 'za światłem mniej niż z boku'); assert.equal(fazaOsrodka(0, 0), 1);
+  for (const [st, w] of [[0, 1], [2, 0.695], [3, 0.45], [5, 0.136], [7, 0.031], [9, 0]]) blisko(przy(st), w, 0.012, `${st}°`);
+  blisko(calkaProfilu(), 0.6749, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.6293, 2e-4, 'faza z boku'); blisko(fazaOsrodka(1, 1), 7.9, 0.1, 'pod światło w dymie'); blisko(fazaOsrodka(1, 0), 1.58, 0.05, 'pod światło w pustce'); assert.ok(fazaOsrodka(-1, 1) < 0.7, 'za światłem mniej niż z boku'); assert.equal(fazaOsrodka(0, 0), 1);
   assert.equal(profil(1.2), 0); assert.equal(profil(NaN), 0);
 });
 
@@ -48,7 +48,7 @@ test('maska: WGSL = lustro CPU, rozkład i brzeg co do kąta także 6 mln j. od 
       const t = Math.tan(st * DEG), v = a.map((q, i) => q + (b[i] * Math.cos(f) + g[i] * Math.sin(f)) * t), x = [X, Y, Z].map((q, i) => q + v[i] * d);
       const wynik = S.widac(NR_MASKI + nr, x[0] - ox, x[1] - oy, x[2]), cpu = m.widacCpu(nr, Math.fround(x[0] - ox), Math.fround(x[1] - oy), Math.fround(x[2]));
       // wzór wprost z odwróceniem błędu na kąt: rozkład między kątami st ± 0,1°
-      const x2 = (d / 5450) ** 2, att = (1 - x2) ** 2 / (1 + 4 * x2), wz = (s) => { const p = profil((Math.tan(Math.max(0, s) * DEG) / Math.tan(9 * DEG)) ** 2); return p / (1 + 12 / 9 * p * att); };
+      const x2 = (d / 5450) ** 2, att = (1 - x2) ** 2 / (1 + 4 * x2), wz = (s) => { const p = profil((Math.tan(Math.max(0, s) * DEG) / Math.tan(9 * DEG)) ** 2); return p / (1 + 18 / 12 * p * att); };
       const zapas = d < 100 && Z ? 0.6 : 0.1;     // przy samej lampie 2100 km wyżej krok liczby f32 to 0,25 j.
       assert.ok(wynik <= wz(st - zapas) + 2e-3 && wynik >= wz(st + zapas) - 2e-3, `${st}° w ${d} j.: ${wynik}, wzór ${wz(st)}`);
       blisko(wynik, cpu, 2e-3, 'lustro CPU');
@@ -62,9 +62,32 @@ test('maska: ściana zatrzymuje światło, a sama jest oświetlona; miękki sufi
   const m = new MaskiLamp(), S = sonda(m), L = new RekordySwiatel(4), o = H.lampa(L, { sciana: [-1, 0, 0, 1000] });
   m.zapisz(L.dane, o, P0(), KAFLE, -1);
   assert.ok(S.widac(NR_MASKI, 999, 0, 0) > 0.3 && S.widac(NR_MASKI, 1004, 0, 0) > 0.3); assert.equal(S.widac(NR_MASKI, 1012, 0, 0), 0);
-  // jasność stali o albedo 0,4 przy padaniu wprost: tabela projektu, wszystko pod progiem poświaty 0,9
+  // jasność stali o albedo 0,4 przy padaniu wprost: tylko tuż przy lampie dochodzi do progu poświaty 0,9
   m.zacznij(); L.zacznij(); m.zapisz(L.dane, H.lampa(L), P0(), KAFLE, -1);
-  for (const [u, w] of [[0.01, 0.65], [0.2, 0.59], [1 / 3, 0.47], [0.5, 0.31], [0.7, 0.12]]) { const x = u * u, att = (1 - x) ** 2 / (1 + 4 * x); blisko(0.4 / Math.PI * 12 * att * S.widac(NR_MASKI, u * 5450, 0, 0), w, 0.02, `d/R ${u}`); }
+  for (const [u, w] of [[0.01, 0.917], [0.2, 0.831], [1 / 3, 0.689], [0.5, 0.453], [0.7, 0.178]]) { const x = u * u, att = (1 - x) ** 2 / (1 + 4 * x); blisko(0.4 / Math.PI * 18 * att * S.widac(NR_MASKI, u * 5450, 0, 0), w, 0.02, `d/R ${u}`); }
+});
+
+test('półcień: brzeg cienia tuż za bryłą jest ostry, daleko za nią szeroki; w snopie to samo daje przesuwanie prób', () => {
+  const m = new MaskiLamp(), S = sonda(m), L = new RekordySwiatel(4), o = H.lampa(L), zb = 600, T = Math.tan(9 * DEG);
+  const nr = NR_MASKI + m.zapisz(L.dane, o, P0(), KAFLE, 0, [zb], 0), ostry = NR_MASKI + m.zapisz(L.dane, o, P0(), KAFLE, 0);
+  S.mapa((x) => (x < 256 ? 100 / zb : 0));     // bryła zasłania lewą połowę wiązki
+  // szerokość przejścia [ułamek połowy wiązki] na przekroju w odległości z: tam, gdzie cień nie jest ani pełny, ani żaden
+  const szer = (n, z) => { let ile = 0; for (let k = -60; k <= 60; k++) { const u = k / 400, y = -u * z * T, a = S.widac(n, z, y, 0), b = m.widacCpu(n - NR_MASKI, z, y, 0) || 1; if (a / b > 0.03 && a / b < 0.97) ile++; } return ile / 400; };
+  const blisko0 = szer(nr, 640), daleko = szer(nr, 4800), bez = szer(ostry, 4800);
+  assert.ok(daleko > 3 * blisko0 && daleko > 4 * bez && daleko < 0.1, `blisko ${blisko0}, daleko ${daleko}, bez półcienia ${bez}`);
+  // jasność rośnie przez brzeg stopniowo, bez widocznych schodów
+  let byla = 0; for (let k = -40; k <= 40; k++) { const u = k / 800, y = -u * 4800 * T, v = S.widac(nr, 4800, y, 0) / m.widacCpu(nr - NR_MASKI, 4800, y, 0); assert.ok(v >= byla - 0.02 && v - byla < 0.16, `schodek ${byla} → ${v} przy ${u}`); byla = v; }
+  blisko(byla, 1, 1e-3, 'poza cieniem pełne światło');
+});
+
+test('kafle ekranu: snop obok kamery, cały poza kadrem, niczego nie zapala; okiem w snopie zapala cały kadr', () => {
+  const m = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8, { samples: 4 }); rt.depthTexture = new THREE.DepthTexture(8, 8);
+  const S = new Snopy(m, rt.depthTexture), wej = utworzWejscie(), W = 2560, Hh = 1440, licz = (lampy, oko, cel) => { const L = new RekordySwiatel(80); for (const l of lampy) H.lampa(L, l); return S.przygotuj(L, { maska: new Int16Array(80).fill(-1), gracz: null, obrazy: null, wej, moc: 1 }, H.kamera(oko, cel, { W, H: Hh, near: 1 }), W, Hh); };
+  assert.equal(licz([{ x: -2500, y: 5000 }], [0, 0, 0], [1000, 0, 0]), 0, 'równolegle 5 km w bok'); assert.equal(licz([{ x: -2500, z: -2500 }], [0, 0, 0], [1000, 0, 0]), 0, 'pod kamerą');
+  assert.equal(licz([{ x: -900 }], [0, 0, 0], [1000, 0, 0]), 1); assert.equal(S.kafle.ile, S.kafle.tx * S.kafle.ty, 'oko w snopie');
+  // trzydzieści lamp za kamerą nie zabiera miejsc tym w kadrze, choć są większe na ekranie
+  const za = Array.from({ length: 30 }, (_, i) => ({ x: -9000 - 40 * i, os: [-1, 0, 0], px: 900 })), w = Array.from({ length: 6 }, (_, i) => ({ x: 3000 + 100 * i, y: 200 * i, os: [0, 1, 0], px: 100 }));
+  assert.equal(licz([...za, ...w], [0, 0, 0], [3000, 300, 0]), 6);
 });
 
 test('numery 1–24 idą dalej do map cienia skał, a maska jest jedna na siatkę', () => {
@@ -80,10 +103,10 @@ test('siatka świateł z lampą: światło o numerze maski daje rozkład, a nie 
   const grid = new LightGrid({ name: 'fxGrid' }), m = maskiSiatki(grid), L = new RekordySwiatel(4), o = H.lampa(L);
   grid.begin(0, 0); grid.setBounds(-8000, -8000, 8000, 8000);
   const nr = NR_MASKI + m.n, t = 9 * DEG;
-  assert.ok(grid.add(0, 0, 0, 5450, 12, 11.5, 10.8, 0.8, 1, 0, 0, Math.cos(1.06 * t), Math.cos(t), 1, nr, 4000) >= 0); m.zapisz(L.dane, o, P0(), KAFLE, -1); grid.build();
+  assert.ok(grid.add(0, 0, 0, 5450, 18, 17.3, 16.2, 0.8, 1, 0, 0, Math.cos(1.06 * t), Math.cos(t), 1, nr, 4000) >= 0); m.zapisz(L.dane, o, P0(), KAFLE, -1); grid.build();
   const p = uniform(new THREE.Vector3()), mat = new THREE.NodeMaterial(); mat.fragmentNode = Fn(() => { const s = float(0).toVar(); grid.loop(p.toVar(), ({ att, col }) => { s.addAssign(att.mul(col.x)); }); return vec4(s, 0, 0, 1); })();
   const b = H.zbuduj(new THREE.Mesh(new THREE.PlaneGeometry(), mat)), f = H.piksele(b, H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: mapy cienia': (G) => { G[0] = 0; } }));
-  const E = (x, y, z = 0) => { p.value.set(x, y, z); return f(0, 0)[0]; }, wz = (d, st) => { const x = d / 5450, a = (1 - x * x) ** 2 / (1 + 4 * x * x), q = profil((Math.tan(st * DEG) / Math.tan(t)) ** 2); return 12 * a * q / (1 + 12 / 9 * a * q); };
+  const E = (x, y, z = 0) => { p.value.set(x, y, z); return f(0, 0)[0]; }, wz = (d, st) => { const x = d / 5450, a = (1 - x * x) ** 2 / (1 + 4 * x * x), q = profil((Math.tan(st * DEG) / Math.tan(t)) ** 2); return 18 * a * q / (1 + 18 / 12 * a * q); };
   for (const d of [300, 1500, 3500]) for (const st of [0, 3, 5, 8]) blisko(E(d * Math.cos(st * DEG), d * Math.sin(st * DEG)), wz(d, st), 0.03, `${d} j., ${st}°`);
   assert.equal(E(1500, 1500 * Math.tan(9.7 * DEG)), 0);
 });

@@ -10,7 +10,7 @@ export const krzyz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * 
 
 /** Reflektor okrętu jak w tabeli projektu (wiązka 9°, szkło 3,7 j., zasięg 5450 j.), pola do podmiany w `o`. Zwraca początek rekordu. */
 export function lampa(L, o = {}) {
-  const i = L.nowy(), D = L.dane, p = { x: 0, y: 0, z: 0, os: [1, 0, 0], pol: 9, polG: null, szklo: 3.7, R: 5450, barwa: [1, 0.96, 0.9], I: 12, J: 0.2, S: 1, rodzaj: RODZAJ.REFLEKTOR, cien: CIEN.BRAK, okret: -1, sigma: 0.3, rdzen: 0.82, osiowo: 10, bokiem: 1.4, bryla: 1, zar: 1, px: 400, id: L.n, wys: 9, ...o };
+  const i = L.nowy(), D = L.dane, p = { x: 0, y: 0, z: 0, os: [1, 0, 0], pol: 9, polG: null, szklo: 3.7, R: 5450, barwa: [1, 0.96, 0.9], I: 18, J: 0.6, S: 1, rodzaj: RODZAJ.REFLEKTOR, cien: CIEN.BRAK, okret: -1, sigma: 0.27, rdzen: 0.82, osiowo: 10, bokiem: 1.4, bryla: 1, zar: 1, px: 400, id: L.n, wys: 9, ...o };
   const a = jedn(p.os), g0 = p.gora ?? (Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]), b = jedn(krzyz(a, g0)), g = krzyz(b, a);
   const W = { X: p.x, Y: p.y, Z: p.z, AX: a[0], AY: a[1], AZ: a[2], GX: g[0], GY: g[1], GZ: g[2], TB: Math.tan(p.pol * DEG), TG: Math.tan((p.polG ?? p.pol) * DEG), SZKLO: p.szklo, R: p.R, CR: p.barwa[0], CG: p.barwa[1], CB: p.barwa[2],
     I: p.I, J: p.J, S: p.S, RODZAJ: p.rodzaj, CIEN: p.cien, OKRET: p.okret, SIGMA: p.sigma, RDZEN: p.rdzen, OSIOWO: p.osiowo, BOKIEM: p.bokiem, BRYLA: p.bryla, ZAR: p.zar, PX: p.px, ID: p.id, WYS: p.wys };

@@ -16,7 +16,7 @@ export const POKLAD = {
   sigma: 0.45, rdzen: 0.7,          // rozkład w wiązce, ten sam co w podświetleniu
   bok: 60, gora: 48, ku: 3,        // połowy kątów wiązki i pochylenie osi ku blasze [°]
   maszt: Object.freeze([0.07, 0.11, 0.045]),   // wysokość lampy w ułamku zasięgu; druga i trzecia, gdy pierwszej coś zawadza
-  moc: 5, sufit: 3.4,               // z tej liczby bierze moc `LAMPY` (oprawyOkretow.js); sufit jak `SUFIT_LAMPEK` (maski.js)
+  moc: 5, sufit: 3.4,               // z tej liczby bierze moc `LAMPY` (oprawyOkretow.js); `sufit` to ten, z którym dobrano miejsca (na ekranie `SUFIT_LAMPEK` w maski.js jest niższy: ścina same najjaśniejsze plamki)
   cel: 0.65, najwiecej: 2.2,         // oświetlenie, przy którym blacha jest już czytelna, i powyżej którego jest za jasna
   kara: 1.6, przeciek: 0.8,         // ile kosztuje prześwietlenie i światło za zasłoną
   polac: 0.45,                      // lampa stoi na blasze o takiej pionowej składowej normalnej
