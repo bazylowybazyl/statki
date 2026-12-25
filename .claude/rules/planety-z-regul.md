@@ -10,6 +10,9 @@ paths:
   - "scripts/planety/reguly/**"
   - "scripts/planety/ziemia-splyw.mjs"
   - "scripts/planety/ziemia-rzezba.py"
+  - "scripts/planety/ziemia-gory.py"
+  - "src/game/planeta21/goryPomiaru.js"
+  - "dema/planeta-seamless/goryTSL.js"
   - "scripts/webgpu/ziemia-bez-map.mjs"
   - "tests/ziemiaReguly.test.mjs"
 ---
@@ -38,6 +41,10 @@ paths:
   jest przypadkowy i wychodzą gwiazdki albo „odciski palców”. Szum niech tylko wygina ich brzegi.
 - Żadnych kwadratowych działek ani siatek na gruncie: z orbity czytają się jak piksele mapy. Regularny wzór tylko tam, gdzie widać, że to budowla (droga, zagon kopalni, pokos).
 - Maska wokół rzeki nie może być szersza niż `zasieg` spływu (okno 3 × 3 komórek), inaczej urywa się prostą krawędzią.
+- GÓRY biorą kształt z pomiaru, nie ze wzoru: `earth_gory.bin` to poprawka co 2 km w kaflach, które mają rzeźbę (27 MB na karcie), i z niej jest sieć grani i dolin. Żleby (`zleby`) tylko przedłużają
+  jej stoki: każda drobniejsza skala bierze kierunek ze stoku razem z poprzednimi. Za silne robią na stokach futro, a sam szum albo `granie` zgnieciony papier. Śnieg idzie z wysokości pomiaru
+  i strony zbocza, nie z kształtu żlebów. Ocena zawsze w dwóch widokach: cały kadr i wycinek 1:1 (użytkownik gra w 5120 × 1440).
+- Wysokość liczą cztery miejsca i muszą się zgadzać: reguły (`teren.js`), wierzchołek terenu (`goryTSL.js`, `rzezbaTSL.js`) i fizyka (`goryPomiaru.js`, `rzezbaPomiaru.js`). Test `ziemiaReguly`.
 - Klasa gruntu (ląd, dno, woda) bierze się z samego pomiaru. Drobny szum dodany do wysokości przy progu robi wyspy i koraliki, których z daleka nie ma.
 - Rzeki, drogi i miasta to te same linie z orbity i z gruntu, bo idą z danych, nie z szumu.
 - Kula z drogim gruntem rysuje się PO świecie (`Core3D.rysujPoSwiecie`), więc nie płaci za piksele za ringiem i okrętami. W skoku i przy zejściu wraca do passa planet.
@@ -46,6 +53,7 @@ paths:
 ## Co musi podać następna planeta
 
 1. Drobny pomiar wysokości 8192 × 4096 w formacie `rzezbaPomiaru.js` (Mars już go ma; wzór skryptu: `scripts/planety/ziemia-rzezba.py`).
+   Do gór opcjonalnie pełny pomiar źródła w kaflach (wzór: `scripts/planety/ziemia-gory.py`, 30 s).
 2. Siatkę cech co najmniej 2048 × 1024: szorstkość, lód, to, co ma być widać (na Ziemi także głębokość mórz).
 3. Spływ, jeśli były rzeki: `scripts/planety/ziemia-splyw.mjs` liczy go z pomiaru (kierunek D8, przepływ, panwie bez odpływu).
 4. Krótką tabelę krain (`PROWINCJE`: miejsce, promień, udział puszczy, pustyni, laterytu) i tabelę obiektów (miasta, kopalnie, rurociągi).
