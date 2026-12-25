@@ -733,6 +733,15 @@ Co zmieniło wykończenie układu i obrazu (25.12 wieczorem; testy `lewa21`, `to
 | strzałki na kei stale w 30% | w spoczynku przygaszone, po wezwaniu narastają do pełnego turkusu z błyskiem idącym ku szynie; bez nowego rysunku, materiał poznaje je po barwie `TURKUS_W` | `STRZALKI` w `src/3d/lewa21/material.js`; stan ten sam co lampy masztów (`lewa.maszty('zajeta')`) |
 | „M03, przeładunek z bliska” patrzyło 310 m pod suwnicę | oko na dawnej wysokości | `nadZTunelem` w `KADRY_STOCZNI` |
 
+Co zmieniły kolizje (25.12 wieczorem; opis: `KONTRAKT-kolizje-ringu.md`, część „Lewa strona i kolej miasta A”; test `kolizjeRinguLewa`):
+
+| Było | Jest | Dowód |
+|---|---|---|
+| przez halę, znak, keję, parkingi i burty wykopów okręt przelatywał | są twarde, w tych samych miejscach co w obrazie | pole bierze te same listy: `lewa21.js` i `miejscaSieci21.js` |
+| wykopy, rury, komory i tor główny pod portami były w polu litym kadłubem | są puste | `wnetrza21.js`; na tej samej osi było −400 m, jest ok. +330 do szyny |
+| statki na parkingach przenikały | rozbijają się jak statki w kanale i znikają z łóż | linia PARKING w `ruchRingu21.js` |
+| `miejscaSieci21.js` i `stale21.js` w `src/3d/tor21/`, `ruchParkingu.js` w `src/3d/lewa21/` | w `src/game/tor21/` i `src/game/ringStocznia/ruchParkingu21.js` | czyta je też rdzeń |
+
 Obraz portów przed i po [Z]: 48 rzutów z orbity, z boku, od spodu i od kanału, razem ze ścianami kadłuba, bez jednego różnego piksela na obu ringach. Wszystkie korytarze toru pod portami są puste na Ziemi i Planecie 21.
 
 Potwierdzone bez zmian [Z]: szyny, wykopy, rury, komory i przekrój toru głównego do przęsła 157 bez kolizji z tym, co zostaje (jedyny wyjątek to szyb klapy przy Bramie, który umowa usuwa); wszystkie zjazdy całe w kadłubie; czasy jazdy na obu planetach co do 1 s; tempo obrotu do 18,6°/s; ten sam układ przęseł −8…160 na Ziemi i Planecie 21; czekanie w kolejce do 53 s.

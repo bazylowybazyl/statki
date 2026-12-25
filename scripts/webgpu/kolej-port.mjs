@@ -31,6 +31,12 @@ async function zrzut(nazwa) {
   await js('window.__stop = true; h.ustaw({ pauza: true }); await h.runFrames(2); return 1'); const s = await stan(), plik = join(out, `${okret}-${String(nr++).padStart(2, '0')}-${nazwa}.png`); await screenshotPng(cdp, plik); await js('h.ustaw({ pauza: false }); await h.runFrames(3); window.__stop = false; window.__przerwa = true; return 1');      // w pauzie kamera dogania, a zegar gry stoi: tych klatek pomiar nie liczy
   console.log(`${okret} ${nazwa}`.padEnd(30), `km ${(s.okret.s / 1000).toFixed(1)} faza ${s.faza} v ${Math.round(s.v ?? 0)} zasilanie ${s.zasilanie} | ${s.tekst || s.napis?.stan || ''}`); if (s.brak) zle(`${nazwa}: przepełniona lista toru (${s.brak})`); return s;
 }
+/** Kadr w pauzie z miejsca, na które nikt nie patrzy: oko i cel w osiach ringu [m od R01, bok, z]. */
+async function zrzutZ(nazwa, oko, cel) {
+  await js(`window.__stop = true; h.ustaw({ pauza: true }); const { kam: k } = h.wnetrze, o = h.stocznia.stan().orbita, m = h.tor.okret(), T = h.tor.trasaCzysta(), t = h.wnetrze.fiz.torStan, z0 = h.wnetrze.okr3d.obrazGracza().rama.pos[2], sO = t.trzyma ? T.sRingu(t.s) : m.s, a = o.kat - sO / o.r, c = Math.cos(a), s = Math.sin(a), na = ([w, b, z]) => { const l = w - sO, e = b - (t.trzyma ? 0 : m.bok); return [s * l + c * e, -c * l + s * e, z - z0]; }, E = na(${JSON.stringify(oko)}), C = na(${JSON.stringify(cel)}), d = E.map((v, i) => v - C[i]), L = Math.hypot(...d);
+    h.kamera({ tryb: 'wolna' }); if (k.ring) k.ring.podglad = false; k.zoomMin = Math.min(k.zoomMin, 1e-4); h.kamera({ az: Math.atan2(d[0], -d[1]) * 180 / Math.PI, kat: Math.acos(d[2] / L) * 180 / Math.PI, zoom: k.viewH / (2 * L * Math.tan(25 * Math.PI / 180)) / Math.exp((k.bitwa?.log || 0) + (k.ring?.log || 0)), przes: C }); await h.runFrames(12); return 1`);
+  await screenshotPng(cdp, join(out, `${okret}-${String(nr++).padStart(2, '0')}-${nazwa}.png`)); await js("h.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] }); await h.runFrames(4); h.ustaw({ pauza: false }); await h.runFrames(3); window.__stop = false; window.__przerwa = true; return 1"); console.log(`${okret} ${nazwa}`);
+}
 const czekajNa = async (warunek, limit, co) => {
   const w = await js(`const t0 = performance.now(); while (performance.now() - t0 < ${limit * 1000}) { await h.runFrames(1); const t = h.wnetrze.fiz.torStan, k = t?.kolejka, T = window.__T ??= h.tor.trasaCzysta(), sr = t?.trzyma ? T.sRingu(t.s) : NaN, nr = t?.trzyma ? Math.floor((t.s + 5e7) / 1e8) : -1; if (${warunek}) return { ok: true, t: h.wnetrze.fiz.czas }; } return { ok: false, t: h.wnetrze.fiz.czas };`, limit * 1000 + 60000);
   if (!w.ok) { const s = await stan(); zle(`${co}: nie doczekał po ${limit} s (faza ${s.faza}, przed ${s.przede}, s ${s.s}, zasilanie ${s.zasilanie})`); } return w;
@@ -104,6 +110,8 @@ try {
       await js(`await h.tor.postaw(${s}, ${zwrot}); await h.runFrames(5); return 1`); await sleep(6000); await zrzut(`${co}-miejsce`);
       if (await zadokuj(co)) {
         await rusz(); const tJ = await js('return h.wnetrze.fiz.czas'); for (const [n, d] of [['wykop', 4500], ['zjazd', 9000], ['rura', 14000], ['komora', 22000]]) { await czekajNa(`nr === 3 || nr === 0 || sr > ${s} + ${d}`, 40, n); await zrzut(`${co}-${n}`); }
+        // nad torem głównym zamyka się klapa, którą na odkryty tor wynurza się kolejka: gracz widzi ją przez ułamek sekundy
+        if (co === 'm5') { await czekajNa('nr === 3 && sr > 286500', 40, 'klapa'); await zrzutZ('m5-klapa-z-dolu', [288600, 350, -3500], [291001, 0, -2650]); await zrzutZ('m5-klapa-z-kanalu', [288900, 500, -900], [291001, 0, -2540]); }
         await czekajNa(`nr === 0 && sr > ${168 * 1892}`, 60, `${co}: odkryty tor`); R[co].doToru = +((await js('return h.wnetrze.fiz.czas')) - tJ).toFixed(1); await zrzut(`${co}-odkryty-tor`); await pomiar(co);
         await js(`await h.tor.przerwij(); await h.runFrames(30); return 1`); await stuknij('F9'); await sleep(4000);
       }
