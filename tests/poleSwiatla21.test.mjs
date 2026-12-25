@@ -70,7 +70,7 @@ test('karta czyta to samo co procesor: natężenie, odbicie i niebo w bramie, ka
   t.after(() => { ustawPoleRingu(); ZRODLA.nowe.value = 1; });
   const N = () => cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz, material = (graf) => { const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(graf)(); return S.material(m); };
   const nat = material(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(N()), 1)), jas = material(() => vec4(poleRingu(pozycjaWzglOka()).jasnosc(N()), 1)), nieb = material(() => { const q = poleRingu(pozycjaWzglOka()); return vec4(vec3(q.niebo(N()), q.nieboKu(N()), q.jest), 1); });
-  const moc = POLE_RINGU.mocOpraw.value;
+  const moc = POLE_RINGU.mocOpraw.value, nasycenie = POLE_RINGU.nasycenie.value; POLE_RINGU.nasycenie.value = 1; t.after(() => { POLE_RINGU.nasycenie.value = nasycenie; });      // porównanie z wypiekiem, więc bez zdejmowania nasycenia
   let bladMax = 0;
   for (const [przeslo, bok, z] of [[-9.5, 6000, 0], [-9.1, 3000, 700], [3.2, 0, -300], [3.7, 6060, 500], [70.4, 400, 0], [1.99, 5000, 0]]) for (const [dx, dy, dz] of [[0, 0, -900], [350, -500, -1500]]) {
     // oko stoi tak, że punkt siatki leży w kadrze; osie sceny: na zewnątrz (cos a, sin a), wzdłuż ringu (sin a, −cos a)
@@ -83,6 +83,8 @@ test('karta czyta to samo co procesor: natężenie, odbicie i niebo w bramie, ka
     assert.ok(Math.abs(q - nieboPola21(p, ...w)) < 0.01, `niebo ${q} / ${nieboPola21(p, ...w)}`); assert.ok(jest > 0.99);
   }
   assert.ok(bladMax < 0.006, `największa różnica ${bladMax}`);
+  // mniejsze nasycenie zmienia barwę lamp, nie jasność
+  { const pelna = nat([0, 0, -900], [0, 0, 1]); POLE_RINGU.nasycenie.value = .5; const lzejsza = nat([0, 0, -900], [0, 0, 1]); assert.ok(Math.abs(lum(pelna) - lum(lzejsza)) < 1e-6 && lzejsza[0] / lzejsza[2] < pelna[0] / pelna[2]); }
   ZRODLA.nowe.value = 0; assert.deepEqual(nat([0, 0, -900], [0, 0, 1]), [0, 0, 0]); ZRODLA.nowe.value = 1;
   ustawPoleRingu(); assert.deepEqual(nieb([0, 0, -900], [0, 0, 1]), [1, 1, 0], 'ring schowany: pełne niebo, zero lamp');
 });

@@ -46,6 +46,8 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   Pole jest stałe: zniszczona lampa ringu dalej świeci na kadłub, a hasło na ekranie nie miga. Za skrajem siatki w stronę kosmosu ostatni punkt świeci
   dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła. Od strony planety światło miasta
   kończy pancerz (`ZA_MIASTEM`). Mnożnik reflektorów doku (`mocDoku`) działa tylko wokół okrętu w uchwytach.
+  Barwa lamp na kadłubie ma zdjęte nasycenie (`POLE_RINGU.nasycenie`, `barwaLamp`): z pełną barwą biały pancerz był nocą jednolicie żółty, choć ściany obok są
+  na ekranie prawie białe.
   Nieba za skrajem pola nie miesza materiał, tylko `niebo(n, poza)` i `nieboKu(d, poza)`: drugie mieszanie z tą samą wagą zostawiało go na skraju za dużo.
 - OPRAWY OBOK OKRĘTU. Pole ma punkt co 160–250 m i wie, ile światła jest dookoła, ale nie zna snopa z lampy tuż przy burcie: pancerz w doku i w kanale
   wychodził płaski i brunatny. Dlatego para opraw (żebra bramy, krawędzie kanału, reflektory stanowiska w doku: `oswietlWlot`, `oswietlPochylnie`,

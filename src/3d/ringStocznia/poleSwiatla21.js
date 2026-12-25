@@ -26,6 +26,9 @@ const ZA_MIASTEM = [PLAN_TN.pancerz + 2600, PLAN_TN.pancerz - 400];      // [m o
 /** Strojenie. Jasność w polu jest taka jak na ekranie, więc 1 znaczy: ring oświetla okręt tak samo jak sam siebie. */
 export const POLE_RINGU = Object.freeze({
   mocOpraw: shared(2.2),                  // lampy portu, bram i kanału; 1,3 zostawiało ciemny pancerz w doku i kanale czarny na tle jasnych ścian
+  // Bursztynowe lampy barwiły biały pancerz na jednolity żółty, choć na ekranie ich ściany są prawie białe (krzywa tonów zdejmuje nasycenie z jasnych
+  // miejsc, a z kadłuba w półcieniu nie): 1 — barwa lamp z modelu, 0 — szarość
+  nasycenie: shared(.62),
   dok: shared(1),                         // × lampy, gdy stanowisko doku zapala nad okrętem swoje pasy pracy (`src/gra/dok/modul.js`) …
   dokGdzie: shared(new THREE.Vector4(0, 0, 0, 1)),      // … tylko w tym stanowisku: miejsce względem oka i promień [m]
   mocMiasta: shared(4.5),                 // miasto od spodu nocą (kanał B planu)
@@ -100,6 +103,8 @@ const numer = (W, x) => [0, 1, 2].reduce((n, i) => n.add(clamp(x.sub(W[i][0]).di
 
 /** Mnożnik lamp stanowiska doku w punkcie `rel` (względem oka): 1 poza stanowiskiem, w którym stoi okręt. */
 export const mocDoku = (rel) => { const P = POLE_RINGU, d = rel.sub(P.dokGdzie.xyz); return mix(float(1), P.dok, smoothstep(.75, 1, sqrt(dot(d, d)).div(P.dokGdzie.w)).oneMinus()); };
+/** Barwa światła lamp na kadłubie: ta sama luminancja, mniejsze nasycenie. */
+export const barwaLamp = (e) => { const x = zm(e, v3()); return mix(vec3(dot(x, vec3(.2126, .7152, .0722))), x, POLE_RINGU.nasycenie); };
 /** Odczyt pola w punkcie. Wołać raz, w głównym stosie fragmentu. Przy przełączniku „dawne” i poza ringiem — jedna gałąź i nic. */
 export function poleRingu(rel, lum = float(0)) {
   const P = POLE_RINGU, jest = float(0).toVar(), c = v3(), mx = v3(), my = v3(), mz = v3(), niebo = vec4(1, 0, 0, 0).toVar(), miasto = v3(), nadMiastem = float(0).toVar(), wTabeli = float(0).toVar();
@@ -146,8 +151,8 @@ export function poleRingu(rel, lum = float(0)) {
   const widokNieba = (k, sila, poza) => mix(mix(float(1), clamp(k.z.mul(.25 * sila).add(.5), 0, 1), nadMiastem).mul(poza), clamp(dot(niebo.yzw, k).mul(sila).add(niebo.x), 0, 1), jest);
   return {
     jest,
-    natezenie: (n) => { const L = zm(wOsiach(n), v3()); const k = udzial.mul(2).add(1), a = udzial.oneMinus().div(udzial.add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(L.z.mul(-.5).add(.5))); },
-    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); const k = udzial.mul(udzial).mul(7).add(1), a = udzial.oneMinus().div(udzial.mul(2).add(1)); return c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
+    natezenie: (n) => { const L = zm(wOsiach(n), v3()); const k = udzial.mul(2).add(1), a = udzial.oneMinus().div(udzial.add(1)); return barwaLamp(c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy)).add(miasto.mul(L.z.mul(-.5).add(.5))); },
+    jasnosc: (d) => { const L = zm(wOsiach(d), v3()); const k = udzial.mul(udzial).mul(7).add(1), a = udzial.oneMinus().div(udzial.mul(2).add(1)); return barwaLamp(c.mul(a.add(a.oneMinus().mul(k.add(1)).mul(pow(ku(L), k)))).mul(lampy)).add(miasto.mul(smoothstep(-.2, .1, L.z).oneMinus())); },
     niebo: (n, poza = float(1)) => widokNieba(zm(wOsiach(n), v3()), 2, poza),
     nieboKu: (d, poza = float(1)) => widokNieba(zm(wOsiach(d), v3()), 3, poza),
     /** Słońce odbite od brył ringu i ulic miasta: `V` — cień planet w tym miejscu, `okolica` — ile otoczenia stoi w Słońcu. */

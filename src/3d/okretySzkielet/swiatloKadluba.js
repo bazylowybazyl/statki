@@ -41,7 +41,7 @@ import { barwaOprawy, kanalAktywny, poleKanalu, wZasieguKanalu } from '../swiatl
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
 import { cienRinguNaOkret } from '../ringStocznia/cienPortu21.js';
-import { POLE_RINGU, mocDoku, poleRingu } from '../ringStocznia/poleSwiatla21.js';
+import { POLE_RINGU, barwaLamp, mocDoku, poleRingu } from '../ringStocznia/poleSwiatla21.js';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 
@@ -368,7 +368,7 @@ function owin(model, K) {
           const spadek = float(1.0).sub(smoothstep(650, 2320, r));
           const wKanale = i ? pole.moc : pole.moc.mul(mix(float(1.0), float(0.25), otwarty));
           const moc = mix(lampa.w.mul(1.22), wKanale, udzial).mul(zPolem);
-          const barwa = mix(barwaOprawy(i), i ? barwaOprawy(0) : vec3(.5, .95, 1), otwarty).mul(moc).mul(spadek).toVar();
+          const kolor = mix(barwaOprawy(i), i ? barwaOprawy(0) : vec3(.5, .95, 1), otwarty), barwa = mix(kolor, barwaLamp(kolor), select(jestPole, float(1.0), float(0.0))).mul(moc).mul(spadek).toVar();
           // Szerokie źródło: miękkie przejście na pokład i ograniczony błysk na płaskiej stali.
           const przed = vec3(0.0).toVar();
           if (rl.directSpecular) przed.assign(rl.directSpecular);

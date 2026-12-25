@@ -76,7 +76,7 @@ export const modulSwiatla = {
         if (o.plyty) for (const [k, v] of Object.entries(o.plyty)) if (PLYTY_WYGLAD[k] && Number.isFinite(Number(v))) PLYTY_WYGLAD[k].value = Number(v);
         if (o.swiatlaWlasne) Object.assign(SWIATLA_WLASNE, o.swiatlaWlasne);
         // światło ringu na okrętach: moc lamp, miasta i Słońca odbitego od brył
-        if (o.pole) for (const k of ['mocOpraw', 'mocMiasta', 'odbite']) if (Number.isFinite(Number(o.pole[k]))) POLE_RINGU[k].value = Number(o.pole[k]);
+        if (o.pole) for (const k of ['mocOpraw', 'mocMiasta', 'odbite', 'nasycenie']) if (Number.isFinite(Number(o.pole[k]))) POLE_RINGU[k].value = Number(o.pole[k]);
         return { cien: m.cien, kadlub: m.kadlub, nastawy };
       },
       widocznosc,

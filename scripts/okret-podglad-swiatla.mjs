@@ -30,7 +30,7 @@ import { stanowiskaR01, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('=')));
 const klucz = arg.okret ?? 'supercapital-mars', SCENY = (arg.sceny ?? 'bitwa,cien,brama,kanal,noc').split(','), STANY = (arg.stany ?? 'dawne,nowe').split(','), W = Number(arg.szer ?? 960), H = Math.round(W * 9 / 16), katalog = arg.katalog ?? '.tmp/okret-podglad';
 mkdirSync(katalog, { recursive: true });
-if (arg.moc) POLE_RINGU.mocOpraw.value = Number(arg.moc); if (arg.pary) SWIATLO_KADLUBA.lampyPary.value = Number(arg.pary); if (arg.miastoMoc) POLE_RINGU.mocMiasta.value = Number(arg.miastoMoc); if (arg.odbite) POLE_RINGU.odbite.value = Number(arg.odbite);
+if (arg.moc) POLE_RINGU.mocOpraw.value = Number(arg.moc); if (arg.pary) SWIATLO_KADLUBA.lampyPary.value = Number(arg.pary); if (arg.miastoMoc) POLE_RINGU.mocMiasta.value = Number(arg.miastoMoc); if (arg.odbite) POLE_RINGU.odbite.value = Number(arg.odbite); if (arg.nasycenie) POLE_RINGU.nasycenie.value = Number(arg.nasycenie);
 
 // ── okręt ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const t0 = performance.now(), d = wariantRzadki(await daneModelu(klucz)), A = atrapaGpu({ szer: W, wys: H }), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }), grid = new LightGrid();
