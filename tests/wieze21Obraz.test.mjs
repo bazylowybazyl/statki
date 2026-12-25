@@ -46,6 +46,11 @@ test('każda wieża ma basztę i dwie takie same kule, u góry i u dołu, a żad
   for (const q of O.czesci) if (q.kula >= 0) assert.ok(Math.abs(q.skala * PROMIEN_MODELU[q.model] - W.kule[q.kula].R) < 1e-9);
 });
 
+test('Planeta 21: ta sama lista z jej układu, bez braków w locie wzdłuż miasta', async () => {
+  const q = ring(5675000), P = await wczytajWieze({ orbita: q.o, wieze: q.W, uklad: { srodekRingu: q.S, poczatek: POCZATEK }, slonce, alfa: .1, arkusz: blachaTN(), technika: mapaTechnikiTN(), zestaw: zestawWiez() }); assert.ok(q.W.wieze.length > 80 && P.stan.wieze === q.W.wieze.length);
+  for (let s = -60000; s < 305000; s += 7000) { const a = q.o.kat - s / q.o.r; P.pozycja({ x: q.S.x + q.o.r * Math.cos(a), y: q.S.y + q.o.r * Math.sin(a), z: 800 }, .5, 1, true, null); assert.equal(P.stan.brak, 0); assert.ok(P.stan.rysunki === 3 && P.stan.trojkaty > 10000, `s ${s}`); } P.dispose();
+});
+
 test('składanie: szczelina kuli patrzy w kierunku ze stanu, dolna kula to górna do góry nogami, a jarzmo nie podnosi się razem z nią', () => {
   for (const q of O.czesci.filter((c) => c.kula >= 0 && c.wieza < 12)) for (const [a, e] of [[0, 0], [1.1, .7], [-2.6, -.4], [3.1, 1.4]]) {
     const R = PROMIEN_MODELU[q.model], w = zlozPunkt(q, a, e, 0, 1.25 * R, 0).map((v) => v / (1.25 * R * q.skala)), jarzmo = q.rodzaj === CZESC.jarzmo, ce = jarzmo ? 1 : Math.cos(e), se = jarzmo ? 0 : Math.sin(e);
