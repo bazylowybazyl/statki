@@ -189,8 +189,9 @@ function wRamce(grid, P) {
 const scisnij = (e) => { const w = zm3(e.mul(U.walka)); return w.div(sqrt(najw(w).div(U.walkaScisk).add(1.0))); };
 /** Światło siatki o numerze właściciela `owner` jest lampą kadłuba, a nie błyskiem walki: 1 / 0. */
 const jestLampa = (owner) => step(MODEL_LIGHT_OWNER - 0.5, owner).mul(step(owner, MODEL_LIGHT_OWNER + 0.5));
-/** Ostrzejszy spadek błysku na kadłubie: `x` — odległość / zasięg. */
-const spadekBlysku = (x) => float(1.0).div(x.mul(x).mul(U.walkaSpadek).add(1.0));
+/** Ostrzejszy spadek błysku na kadłubie: `x` — odległość / zasięg. Błyski o zasięgu poniżej 960 m (pociski, trafienia w tarczę) gasną z samej odległości, bo
+ *  krótkie światło straciłoby od razu całą moc. */
+const spadekBlysku = (x, zasieg) => { const r = min(zasieg.div(960.0), 1.0); return float(1.0).div(x.mul(x).mul(r.mul(r)).mul(U.walkaSpadek).add(1.0)); };
 /** Bomba ma oślepiać: oba sufity rosną z mocą pojedynczego światła, a nie z sumą salwy. */
 const oslepia = (moc) => pow(max(moc.div(U.walkaOslepia), 1.0), 0.35);
 /**
@@ -266,7 +267,7 @@ function owin(model, K) {
       else if (ln && ln.isGridLightsNode === true) {
         // światła walki: suma osobno (`K.walka`), do obrazu wchodzi na końcu światła pośredniego z zapasem do bieli
         const W = K.walka, rl = input.reflectedLight, g = input.gridLight, Lv = input.lightDirection, nl = zm(dot(normalView, Lv)), odl = g ? g.x.mul(g.range) : float(1e4);
-        const lampa = zm(g ? jestLampa(g.owner) : float(0.0)), e = zm3(input.lightColor.mul(g ? zeZrodel(float(1.0), mix(spadekBlysku(g.x), float(1.0), lampa)) : float(1.0)));
+        const lampa = zm(g ? jestLampa(g.owner) : float(0.0)), e = zm3(input.lightColor.mul(g ? zeZrodel(float(1.0), mix(spadekBlysku(g.x, g.range), float(1.0), lampa)) : float(1.0)));
         // trafienie w burtę świeci tuż nad poszyciem: bez zawinięcia sąsiednie płyty, widziane na płask, zostają czarne
         const zaw = zm(float(1.0).sub(smoothstep(15.0, 60.0, odl)).mul(U.walkaBlisko).mul(ZRODLA.nowe).mul(lampa.oneMinus()));
         let swieci = nl.greaterThan(zaw.negate());
@@ -356,11 +357,12 @@ function owin(model, K) {
         const pole = poleKanalu(P), zPolem = select(jestPole, mix(U.lampyPary, float(1.0), clamp(mocDoku(P).sub(1.0).div(0.75), 0.0, 1.0)), float(1.0));      // w uchwytach stacja zapala okrętowi całe reflektory
         const udzial = smoothstep(0, .35, pole.moc).mul(kanalAktywny().select(1, 0)).toVar();
         // W otwartym kanale przy polu ringu para stoi tam, gdzie naprawdę świecą ściany (moc × pole trójkątów wypieku): od portu łuki i hale, −500…750 m,
-        // ciepłe, od miasta tylko chłodny pas −1000…−750 m, osiem razy słabszy. Pokład dostaje przez to dużo mniej niż burty, a obie burty mają inną barwę.
-        const otwarty = zm(select(jestPole, udzial, float(0.0))), zaw = zm(mix(float(.38), float(.12), otwarty));
+        // ciepłe (pokład widzi tę połowę, która jest nad nim, średnio 400 m), od miasta tylko chłodny pas −1000…−750 m, osiem razy słabszy. Pokład dostaje przez
+        // to wyraźnie mniej niż burta, a obie burty mają inną barwę.
+        const otwarty = zm(select(jestPole, udzial, float(0.0))), zaw = zm(mix(float(.38), float(.2), otwarty));
         for (let i = 0; i < SWIATLO_DOKU.length; i++) {
           const lampa = SWIATLO_DOKU[i];
-          const d = mix(lampa.xyz.sub(P), pole.doOprawy(i ? 1 : -1, mix(float(655), float(i ? 150 : -875), otwarty)), udzial).toVar();
+          const d = mix(lampa.xyz.sub(P), pole.doOprawy(i ? 1 : -1, mix(float(655), float(i ? 400 : -875), otwarty)), udzial).toVar();
           const r = float(max(length(d), 1.0)).toVar();
           const L = vec3(cameraViewMatrix.mul(vec4(d.div(r), 0.0)).xyz).toVar();
           const spadek = float(1.0).sub(smoothstep(650, 2320, r));
@@ -485,7 +487,7 @@ function walkaProsta(grid, N, P) {
   const E = zm3(vec3(0.0));
   if (!grid) return E;
   If(ZRODLA.nowe.mul(U.swiatla).greaterThan(0.5).and(wRamce(grid, P)), () => {
-    grid.loop(zm3(P.add(grid.camLocal)), ({ toL, att, col, x, owner }) => { E.addAssign(scisnij(col.mul(att).mul(mix(spadekBlysku(x), float(1.0), jestLampa(owner)))).mul(max(dot(N, toL).add(0.15).div(1.15), 0.0))); });
+    grid.loop(zm3(P.add(grid.camLocal)), ({ toL, att, col, x, range, owner }) => { E.addAssign(scisnij(col.mul(att).mul(mix(spadekBlysku(x, range), float(1.0), jestLampa(owner)))).mul(max(dot(N, toL).add(0.15).div(1.15), 0.0))); });
     E.mulAssign(1 / Math.PI);
   });
   return E;

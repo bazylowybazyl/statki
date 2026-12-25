@@ -31,6 +31,8 @@ import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { siatkiPortowC } from './portyC.js';
 import { GlebiaStoczni } from './glebiaStoczni.js';
 import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
+import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { poleRingu } from './poleSwiatla21.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { lukRuchu21 } from './lukTN.js';
 import { ustawOdbiciaRingu } from './swiatloRingu.js';
@@ -260,7 +262,8 @@ function wezlyPolozenia(U, pref) {
   return { positionNode, v };
 }
 
-function materialBryl(U) {
+const LAMPY_HALI = 1.2, ODSUN = 90;      // moc wypieku na bryłach i odczyt przed ścianą [m]: w jej wnętrzu pole ma średnią z obu stron
+export function materialBryl(U) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'ringStocznia/bryły';
   const { positionNode, v } = wezlyPolozenia(U, 'Sb');
@@ -282,7 +285,10 @@ function materialBryl(U) {
     const siatka = float(1.0).sub(smoothstep(3.0, fK.add(6.0), dG)).mul(clamp(float(1.0).sub(fK.div(22.0)), 0.0, 1.0)).mul(0.12).toVar();
     // poziom dobrany do zrzutów w grze (post gry: ACES z ekspozycją — szarości 0,2 przy pełnym Lambercie wychodziły białe)
     const otoczenie = float(0.07).add(n.z.mul(0.5).add(0.5).mul(0.045));
-    const cien = swiatloPortu(n, U.slonce, .36, otoczenie, U.droga).mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
+    const swiatlo = vec3(swiatloPortu(n, U.slonce, .36, otoczenie, U.droga)).toVar();
+    // Hala C ma dach, więc Słońce jej nie rozjaśnia: jej lampy sufitu, szyldy i okna świecą na ściany i pokłady z tego samego wypieku, co na okręty.
+    if (U.droga) swiatlo.addAssign(poleRingu(pozycjaWzglOka().add(n.mul(ODSUN))).natezenie(n).mul(LAMPY_HALI));
+    const cien = swiatlo.mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
     const col = vec3(v.col).toVar();
     const em = float(v.emis).toVar();
     const jestEm = step(0.001, em);
