@@ -25,7 +25,10 @@ import { okretWOslonie, powlokaGlobu, ustawOslone, uniformyOslony } from '../../
 import { PELNY_PRZELOT, PIKSEL_SLADU, START_PRZELOTU } from '../../../dema/planeta-seamless/przelot.js';
 import { celGruntu, gruntWSkali } from '../../../dema/planeta-seamless/gruntWSkali.js';
 import { KRES_POSWIATY } from '../../../dema/planeta-seamless/nieboGry.js';
+import { MOC_WALKI, walkaPlanety } from '../../../dema/planeta-seamless/walkaTSL.js';
+import { cienWzgorz } from '../../../dema/planeta-seamless/cienWzgorz.js';
 import { wczytajDrzewaLiscie } from '../../../dema/budynki-miasta/drzewaLiscie3D.js';
+import { wczytajGestyLas } from '../../../dema/planeta-seamless/gestyLas.js';
 
 async function powierzchnia(renderer, k) {
   if (PLANETY_LOTU[k.id]) return PLANETY_LOTU[k.id].pole(k);
@@ -52,7 +55,9 @@ const OS_PLANETY = new Vector3(0, 1, 0);
 export async function zbudujObraz(core, k, okrety, wspolne = null) {
   if (bezGruntu(k)) return (await import('./obrazOlbrzyma.js')).zbudujObrazOlbrzyma(core, k, okrety, wspolne);
   const renderer = core.renderer, powietrze = gestoscPowietrza(k) > 0;
-  const [buki, pole] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k)]);
+  const [buki, pole, gestyLas] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k),
+    // Bez zestawu nowego lasu zostaje dzisiejszy.
+    k.id === 'planeta21' ? wczytajGestyLas().catch(e => { console.warn('Gęsty las:', e.message); return null; }) : null]);
   if (wspolne) pole.noise = wspolne.wez('szum', () => szum3D(21));
   const puste = { ...pole };
   // Pogoda, woda i rośliny Planety 21. Suchy grunt z pomiaru ma własną scenę, a powietrze najwyżej jako `profil.oslona`.
@@ -91,8 +96,10 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
   const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
-    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
+    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
   const { oslona } = obraz;
+  // Światło wybuchów i strzałów: przed dodatkiem planety i rozgrzewką, bo materiały pytają o nie przy budowie.
+  const walka = core.fx?.grid ? obraz.uniformy.walka = walkaPlanety(core.fx.grid, obraz.uniformy, cienWzgorz(obraz.wysokosc, { R: k.R, szczyt: pole.szczyt })) : null;
   // Pełna pokrywa rysuje się na globie własnym materiałem. Wchodzi przed rozgrzewką, więc glob nie kompiluje się dwa razy.
   const powloka = oslona && !oslonaProfilu.luki && globus.cialo.clouds ? powlokaGlobu(oslonaProfilu, globus.cialo.cloudUniforms.cloudTexture.value) : null;
   if (powloka) {
@@ -177,7 +184,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     // Przy oglądaniu całego globu terminator ma zostać na swoim miejscu.
     const dal = Math.min(1, Math.max(0, (h - przelot) / k.R));
     const lokalnie = 1 - dal*dal*(3 - 2*dal);
-    s.doSlonca = doSlonca.set(slonce.x-k.x-x*lokalnie, k.y-slonce.y-y*lokalnie, -z*lokalnie).length();
+    s.doSlonca = doSlonca.set(slonce.x-k.x-x*lokalnie, k.y-slonce.y-y*lokalnie, (slonce.z ?? 0)-z*lokalnie).length();
     doSlonca.normalize();
     if (globus) {
       const t = Math.min(1, Math.max(0, (h - globus.poczatek) / (przelot - globus.poczatek)));
@@ -222,6 +229,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     osieGlobu(lon,lat,m);
     obrot.makeBasis(a.fromArray(m), b.fromArray(m,3), c.fromArray(m,6));
     grupa.quaternion.setFromRotationMatrix(obrot);
+    walka?.klatka(grupa.quaternion);
     probka(pole,lon,lat,s,Math.max(1,h));
     const wys = Math.max(2, h - s.gladka);
     s.baza = h - wys;
@@ -272,6 +280,16 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
       core.addFxStep({ name: krok.name, warm: krok.warm, update: ctx => grupa.visible && krok.update(ctx) });
     }
   }
+  const laka = obraz.trawaNowa;
+  if (laka) core.addFxStep({ name: laka.krok.name, warm: laka.krok.warm, update: ctx => grupa.visible && laka.krok.update(ctx) });
+  const las = obraz.lasNowy;
+  if (las) core.addFxStep({ name: las.krok.name, warm: las.krok.warm, update: ctx => grupa.visible && las.krok.update(ctx) });
+  if (walka) core.addFxStep({ name: 'Planeta — cień wzgórz', warm: ({ renderer }) => walka.wzgorza.warm(renderer),
+    update: ({ renderer, dt }) => grupa.visible ? walka.cienie(renderer, oko.position, dt) : (walka.wzgorza.zgas(), false) });
+  // Światło wybuchów na nowej trawie i drzewach: po ich wyborze i po cieniu wzgórz.
+  const oswietlane = walka ? [laka, las].filter(Boolean) : [];
+  if (oswietlane.length) core.addFxStep({ name: 'Planeta 21 — światło wybuchów na roślinach', warm: ctx => { for (const r of oswietlane) r.swiatlo.warm(ctx); },
+    update: ctx => { if (!grupa.visible) return; const jest = walka.wKernelu(oko.position); for (const r of oswietlane) r.swiatlo.update(ctx, jest); } });
   // Po chmurach, bo grunt czyta z nich cień i zasłonięcie.
   core.addFxStep({ name: wSkali.krok.name, warm: wSkali.krok.warm, update: ctx => grupa.visible && wSkali.krok.update(ctx) });
   /**
@@ -306,7 +324,13 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     Object.assign(pole, puste);
   }
   return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: pogoda ? slad : null, plusk: pogoda ? plusk : null, woda, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
-    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; },
+    /** Światło wybuchów na powierzchni (wspólne dla wszystkich planet): false — dawny obraz. */
+    swiatloWalki: wl => { MOC_WALKI.value = wl ? 1 : 0; },
+    /** Wybór trawy (`PRZELACZNIK_TRAWY`); null, gdy planeta ma tylko dawną. */
+    ustawTrawe: laka ? w => { laka.wlaczona.value = Number(w !== 'dawna'); } : null,
+    /** Wybór lasu (`PRZELACZNIK_LASU`); null, gdy planeta ma tylko dzisiejszy. */
+    ustawLas: las ? w => { las.wlaczona.value = Number(w !== 'dawny'); } : null, las,
+    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; las?.ustawZasieg(1.5 * s - 0.5); },
     // Czy w tej klatce rysuje się teren albo jego chmury, a nie sam glob z daleka.
     widac: () => grupa.visible && (siatka.visible || wSkali.kadr.visible) };
 }

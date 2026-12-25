@@ -4,7 +4,7 @@
 // Część jest prosta jak każde przęsło (X od −946 do 946). Karta gnie ją wzdłuż łuku: środek części to poza drogi, a dalej liczy się
 // krzywizna w osiach środka i skręcenie na metr (`ustawienie` w `materialToru.js`). Przy najciaśniejszym łuku (90 km) błąd na końcu części ma
 // ułamek metra, więc sąsiednie przęsła schodzą się bez uskoku.
-import { IGLICA, RAMIE_PRZESEL, S_OBWODU, ZA_KONCEM, Z_TORU } from '../../game/tor21/trasa21.js';
+import { IGLICA, MOST_POWROTU, RAMIE_PRZESEL, S_OBWODU, S_POWROTU, ZA_KONCEM, Z_TORU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
 import { TRYB } from './rozklad21.js';
 
 const L = 1892, H = 700;
@@ -14,6 +14,19 @@ export const MIEJSCE_GRACZA = 0, STALE_MIEJSCA = 1;
 export const DROGA_OBWODU = 3e6;
 /** Droga przęseł łącznic: jeszcze dalej, żeby światło platformy gracza nigdy do nich nie trafiło (numer przęsła zostaje w `s`). */
 const DROGA_LACZNIC = 4e6;
+/** Droga na moście powrotu z miasta B: przed obwodem, tak samo daleko od niego. Rośnie z drogą ringu, czyli pod prąd jazdy, bo przęsła mostu stoją jak na pasie głównym. */
+const DROGA_MOSTU = -1e6;
+/** Części mostu powrotu: ta sama szyna co na łuku i na środku, gdzie stoi na stałe, jej kil. */
+export const CZESCI_MOSTU = Object.freeze({ szyna: 'wiraz-szyna', kil: 'wiraz-kil' });
+
+/**
+ * Gdzie dla obrazu jest platforma w drodze `s`: `luk` — na szynie z `utworzLuk` (obwód, most powrotu i dalej), `u` — jej droga w miarze przęseł łuku, `sr` — miejsce
+ * na ringu, `zwrot` — czy jedzie z rosnącą drogą swoich przęseł.
+ */
+export function miejsceNaLuku(trasa, s, wy) {
+  const P = naPowrocie(s) ? trasa.powrot : null, x = P ? s - S_POWROTU - P.wMostu : 0;
+  wy.luk = P ? x > 0 : naObwodzie(s); wy.zwrot = P ? -1 : 1; wy.sr = P ? trasa.sRingu(s) : s; wy.u = P ? DROGA_MOSTU - x : s - S_OBWODU; return wy;
+}
 
 /** Lustro `ustawienie` dla miejsca na obwodzie: punkt części → metry względem środka ringu. `m` — { x, y, z, kurs, kat, roll, skret, ky, kz }. */
 export function wygnijPunkt(m, p, wy = [0, 0, 0]) {
@@ -32,6 +45,7 @@ export function utworzLuk({ trasa, opis, czesci }) {
     const ile = Math.round(O.uPowrotu / K), dl = O.uPowrotu / ile, n = wzor.luk.length;
     for (let i = 0; i < ile; i++) elementy.push({ u: (i + .5) * dl, skala: dl / K, ids: wzor.luk[i < ile / 2 ? i : n - ile + i], zjazd: false });
     const ile2 = Math.floor((O.koniec - O.uZjazdu) / K), m = wzor.zjazd.length; for (let i = -ZA_KONCEM.przesel; i < ile2; i++) elementy.push({ u: O.koniec - (i + .5) * K, skala: 1, ids: wzor.zjazd[Math.max(0, Math.min(i, m - 1))], zjazd: true });
+    const P = trasa.powrot; if (P && czesci.has(CZESCI_MOSTU.szyna)) { const ile = Math.round(MOST_POWROTU.koniec / K), dl = MOST_POWROTU.koniec / ile; for (let i = 0; i < ile; i++) { const x = (i + .5) * dl, ruchoma = P.iglica(x - dl / 2) || P.iglica(x + dl / 2); elementy.push({ u: DROGA_MOSTU - x, w: P.wMostu + x, skala: dl / K, ids: ruchoma ? [CZESCI_MOSTU.szyna] : [CZESCI_MOSTU.szyna, CZESCI_MOSTU.kil], zjazd: false, most: true, ruchoma }); } }
     for (const q of wzor.lacznice ?? []) { const nr = trasa.lacznice.srodki.findIndex((c) => Math.abs(c - (q.srodek + .5) * K) < 1); if (nr >= 0) for (let k = -RAMIE_PRZESEL; k <= RAMIE_PRZESEL; k++) elementy.push({ u: DROGA_LACZNIC + (q.srodek + .5 + k) * K, skala: 1, ids: q.przesla[k + RAMIE_PRZESEL], zjazd: false, lacznica: nr, s: (q.srodek + .5 + k) * K }); }
   }
   const bufor = new Float32Array(8 * (STALE_MIEJSCA + elementy.length)), A = {}, B = {}, C = {};
@@ -48,18 +62,20 @@ export function utworzLuk({ trasa, opis, czesci }) {
     const w = trasa.lacznice, o = trasa.o, R = w.R; R[0] = s; w.gdzie(); const a = o.kat - s / o.r, r = o.r + R[1], x = Math.sqrt(1 + R[3] * R[3]);
     wy.x = r * Math.cos(a); wy.y = r * Math.sin(a); wy.z = Z_TORU + R[2]; wy.kurs = a - Math.PI / 2 + Math.atan(R[3]); wy.kat = Math.atan(R[4] / x); wy.przechyl = 0; return wy;
   }
+  /** Poza mostu z osią X w stronę rosnącej drogi ringu: tak samo leżą szyny pasa głównego i powrotnego, z którymi most się styka. */
+  function pozaMostu(w, wy, a) { trasa.powrot.poza(w, 0, 0, wy, a); wy.kurs -= Math.PI; wy.kat = -wy.kat; wy.przechyl = -wy.przechyl; return wy; }
   function ustaw(e, a) {
     const boczna = e.lacznica !== undefined, zaKoncem = !boczna && e.u > O.koniec, u = boczna ? e.s : zaKoncem ? e.u : Math.max(H, Math.min(O.koniec - H, e.u));
-    if (boczna) { pozaLacznicy(u, A); pozaLacznicy(u - H, B); pozaLacznicy(u + H, C); } else if (zaKoncem) { O.pozaPustej(u, 0, A); O.pozaPustej(u - H, 0, B); O.pozaPustej(u + H, 0, C); } else { O.poza(u, 0, 0, A, a); O.poza(u - H, 0, 0, B, a); O.poza(u + H, 0, 0, C, a); }
+    if (e.most) { const q = e.ruchoma ? a : 1; pozaMostu(e.w, A, q); pozaMostu(e.w + H, B, q); pozaMostu(e.w - H, C, q); e.skala = e.dlugosc * Math.sqrt((C.x - B.x) ** 2 + (C.y - B.y) ** 2 + (C.z - B.z) ** 2) / (2 * H); } else if (boczna) { pozaLacznicy(u, A); pozaLacznicy(u - H, B); pozaLacznicy(u + H, C); } else if (zaKoncem) { O.pozaPustej(u, 0, A); O.pozaPustej(u - H, 0, B); O.pozaPustej(u + H, 0, C); } else { O.poza(u, 0, 0, A, a); O.poza(u - H, 0, 0, B, a); O.poza(u + H, 0, 0, C, a); }
     osie(A, osP); osie(B, osB); osie(C, osC); const h = H * H, kx = (C.x - 2 * A.x + B.x) / h, ky = (C.y - 2 * A.y + B.y) / h, kz = (C.z - 2 * A.z + B.z) / h;
     e.ky = kx * osP[0] + ky * osP[1] + kz * osP[2]; e.kz = kx * osP[3] + ky * osP[4] + kz * osP[5]; e.skret = (Math.asin(lewoGora(osC, osP)) - Math.asin(lewoGora(osB, osP))) / (2 * H);
-    if (!boczna && u !== e.u) O.poza(e.u, 0, 0, A, a);
+    if (!boczna && !e.most && u !== e.u) O.poza(e.u, 0, 0, A, a);
     e.x = A.x; e.y = A.y; e.z = A.z; e.kurs = A.kurs; e.kat = A.kat; e.roll = A.przechyl;
     wpisz(e.miejsce, e);
   }
   function wpisz(i, e) { const o = i * 8; bufor[o] = e.roll; bufor[o + 1] = e.skret; bufor[o + 2] = e.ky; bufor[o + 3] = e.kz; bufor[o + 4] = e.kat; }
   elementy.forEach((e, i) => {
-    e.miejsce = STALE_MIEJSCA + i; e.tryb = TRYB.wiraz + e.miejsce; e.czesci = e.ids.map((id) => czesci.get(id)).filter(Boolean); e.iglica = !e.zjazd && e.lacznica === undefined && e.u - K / 2 < IGLICA;
+    e.dlugosc = e.skala; e.miejsce = STALE_MIEJSCA + i; e.tryb = TRYB.wiraz + e.miejsce; e.czesci = e.ids.map((id) => czesci.get(id)).filter(Boolean); e.iglica = !e.zjazd && !e.most && e.lacznica === undefined && e.u - K / 2 < IGLICA;
     e.szyna = e.czesci.find((c) => c.dodatki?.fala) ?? null; e.pudlo = [-L / 2, -500, -900, L / 2, 500, 500]; for (const c of e.czesci) for (let k = 0; k < 3; k++) { e.pudlo[k] = Math.min(e.pudlo[k], c.pudlo[k]); e.pudlo[k + 3] = Math.max(e.pudlo[k + 3], c.pudlo[k + 3]); }
     e.promien = Math.hypot(L / 2, Math.max(-e.pudlo[1], e.pudlo[4]), Math.max(-e.pudlo[2], e.pudlo[5])); if (e.lacznica !== undefined) { const R = trasa.lacznice.R; R[0] = e.s; trasa.lacznice.gdzie(); e.skala = Math.sqrt((1 + R[1] / trasa.o.r) ** 2 + R[3] * R[3] + R[4] * R[4]); }      // skos wydłuża przęsło
     ustaw(e, 1);
@@ -75,7 +91,15 @@ export function utworzLuk({ trasa, opis, czesci }) {
     podniesiona = a; for (const e of elementy) if (e.iglica) ustaw(e, a);
     return true;
   }
+  /** To samo dla obu iglic mostu powrotu; na 0 leżą w szynach obu pasów i nie ma ich co rysować. */
+  let most = 1;
+  function iglicaMostu(a) {
+    if (Math.abs(a - most) < 1e-5) return false;
+    most = a; for (const e of elementy) if (e.ruchoma) ustaw(e, a);
+    return true;
+  }
   /** Platforma gracza na obwodzie: sztywna, więc niesie sam przechył i pochylenie. */
   function gracz(kat, roll) { bufor[MIEJSCE_GRACZA * 8] = roll; bufor[MIEJSCE_GRACZA * 8 + 4] = kat; }
-  return { elementy, slupy, bufor, iglica, gracz, get podniesiona() { return podniesiona; }, ileIglicy: elementy.filter((e) => e.iglica).length, odZjazdu: elementy.findIndex((e) => e.zjazd), odLacznic: elementy.findIndex((e) => e.lacznica !== undefined) < 0 ? elementy.length : elementy.findIndex((e) => e.lacznica !== undefined), droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
+  const odMostu = elementy.findIndex((e) => e.most), ileMostu = elementy.filter((e) => e.most).length; iglicaMostu(0);
+  return { elementy, slupy, bufor, iglica, iglicaMostu, gracz, odMostu, ileMostu, get podniesiona() { return podniesiona; }, get mostPodniesiony() { return most; }, ileIglicy: elementy.filter((e) => e.iglica).length, odZjazdu: elementy.findIndex((e) => e.zjazd), odLacznic: elementy.findIndex((e) => e.lacznica !== undefined) < 0 ? elementy.length : elementy.findIndex((e) => e.lacznica !== undefined), droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
 }

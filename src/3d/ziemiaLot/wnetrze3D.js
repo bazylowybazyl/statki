@@ -88,6 +88,7 @@ export function wnetrzeGryzu(g) {
     barwa.addAssign(vec3(...EARTH_BITE_TSL.field).mul(sh.field.mul(EARTH_BITE_TSL.fieldGain))
       .mul(fr.mul(fr).mul(0.65).add(0.35)).mul(float(1).sub(min(prosto.mul(2), 1).mul(0.85))));
     barwa.addAssign(sh.emit.mul(mix(1.15, 0.8, zaglebienie)));
+    if (g.walka) barwa.addAssign(g.walka.siatka({ n, barwa: albedo, reszta: barwa }));
     return vec4(max(powietrzeGryzu(g, barwa, lok), vec3(0)), 1);
   })();
   const mesh = new THREE.Mesh(siatka(), mat);

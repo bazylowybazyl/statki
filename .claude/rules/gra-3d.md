@@ -120,7 +120,7 @@ Opcjonalne `poleZapisu` w definicji przełącznika rozdziela zapamiętane ustawi
 przy tym samym identyfikatorze w panelu i adresie gry. Przykładem są podejścia do stoczni
 przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator przełącznika.
 
-- Słowa użytkownika: „żeby nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze”. Wariant,
+- Słowa użytkownika i zasada — `AGENTS.md`, „Haki przekrojowe”. Wariant,
   A/B albo strojenie do oceny użytkownika = wpis w REJESTRZE `src/gra/przelaczniki.js` (czysty; magazyn i adres wstrzykuje
   `start.js`) i PANEL W GRZE (`src/gra/przelaczniki/`): F2 albo przycisk „☰ Przełączniki F2” w LEWYM DOLNYM rogu, panel
   w górę nad nim (lewy górny róg — dziennik kokpitu, prawy górny — cele podróży i karta celu, środek dołu — kokpit; bez
@@ -302,10 +302,7 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
     kamerze — teraz w całej grze; pass kilwatera skoku gracza działa w perspektywie od kroku 2 — reguła `naped-gry`).
     WARSTWA SIATEK DIST (`FX_DISTORT_LAYER`) przy `jedenSwiat` działa w perspektywie — refrakcja w nowej grze idzie tędy
     (opływ hipercruise'u, kula fali bomb `src/3d/bomby/falaKulista3D.js`: przesunięcie liczone w przestrzeni widoku);
-  - pas asteroid: POLE 3D (2026-12-14) — skały w objętości wokół płaszczyzny gry (warstwa lotu: pasmo gry i gruz; środek
-    i głębia — tło poza nią po obu stronach), wysokość z `src/game/beltVolume.js` (dana świata), grubość — przełącznik
-    w grze „Pas asteroid” (`pasGrubosc`, `naZywo`); okno pola z `View3D` (moduł napędu, `obrazSkoku.js: _widok3D`)
-    i odsiew bryłą widoku — reguła `pas-asteroid`, „Nowa gra: pole 3D”; kwad dna ośrodka objętościowego
+  - pas asteroid jest polem 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”; okno pola z `View3D` — `obrazSkoku.js: _widok3D`); kwad dna ośrodka objętościowego
     (`AsteroidBelt:volumeFloor`, płaski prostokąt pod kadrem z widoku z góry — w perspektywie czarna krawędź przez kadr)
     i zasłona pola z błyskami burzy przy `Core3D.jedenSwiat` się nie rysują (reguła `pas-asteroid`, „Ośrodek
     objętościowy”); ośrodek dalej barwi skały;
@@ -340,7 +337,8 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   w umbrze czerń, emisja (okna, lampy, żar) zostaje; światła siatki (`isGridLightsNode`) — światła własne (niżej); fiolet
   i punkt rdzenia Core3D × `inne` (0). POŚWIATA PLANETY: ciało o największym rozmiarze kątowym z oka, barwa albedo
   (`src/data/swiatloCial.js`) × światło Słońca × (R / d)² × faza Lamberta × `poswiata`, rozproszone z zawinięciem + połysk
-  modelu klasy, × 8 (fizycznie ~3% Słońca przy 2 R — niewidoczne). Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
+  modelu klasy, × 8 (fizycznie ~3% Słońca przy 2 R — niewidoczne). Jej połysk na płycie ≤ odbicie tarczy planety (`odbicieTarczy` ×
+  `granicaPoswiaty`), na fazie krawędzi ≤ `sufitKrawedzi`; czemu — reguła `tor-ringu`, „ŚWIATŁO KADŁUBA NA ŁUKU”. Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
   NOWY / DAWNY WYGLĄD: płyty i wieże mają po DWA materiały na jednym grafie, każdy z własną mapą otoczenia (`otoczenie.js`,
   PMREM: dawny — niebo studyjne dema, nowy — „kosmos”: prawie czarne niebo, łuna Słońca, obracana za nim: jeden `SwiatOkretow3D.obrotOtoczenia` dla płyt, wież i podwozia),
   oba w rozgrzewce (wpisy „drugi wygląd kadłuba”), przełącznik podmienia materiał siatek (`SwiatOkretow3D.ustawWyglad`,

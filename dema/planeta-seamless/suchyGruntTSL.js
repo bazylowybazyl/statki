@@ -219,6 +219,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
       ziemia.addAssign(mix(srednia.mul(jasno), lampy, osobno).mul(moc).mul(zmrok.mul(0.75).add(0.25)).mul(0.8));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));
+    if (u.walka) ziemia.addAssign(u.walka.grunt({ n: normalna, barwa: wykop ? wykop.barwa : barwa, reszta: ziemia }));
 
     // Droga przez czysty gaz. Nad spodem pokrywy resztę dokłada marsz przez chmury.
     const oko = min(o.oko, o.zakres.x).toVar(), podPokrywa = oko.sub(z).div(max(o.oko.sub(z).abs(), 0.001)).abs().clamp(0, 1);

@@ -99,7 +99,7 @@ def arkada(b, i, detal=2):
         b.archiwolta(c, LUK, zl, LUK, g, KAMIEN_J, 9, 4.5, 20 if detal > 1 else 10, dol=zb)
         if detal > 1: b.archiwolta(c, LUK - 2.2, zl, LUK - 2.2, g + 3, MOSIADZ, 2.6, 5.5, 20, dol=zb)
         b.pudlo(c - 7, c + 7, g - 9, g, zl + LUK - 6, zl + LUK + 24, KAMIEN_J, 'g+', faza=2.0); gwiazda(b, c, g - 9.2, zl + LUK + 9, 6.5)
-        b.witraz(c, LUK, zl, LUK, zb, g + 9, GALERIA, MOSIADZ_C, piony=11 if detal > 1 else 5, poziomy=(zb + 12, zb + 48, zb + 86) if detal > 1 else (zb + 48,), gr=1.7, gl=2.4, wachlarz=13 if detal > 1 else 7, pierscienie=(.62, .86) if detal > 1 else (.62,), n=20 if detal > 1 else 10)
+        b.witraz(c, LUK, zl, LUK, zb, g + 9, GALERIA, MOSIADZ_C, piony=7 if detal > 1 else 3, poziomy=(zb + 12, zb + 62) if detal > 1 else (zb + 62,), gr=1.35, gl=2.2, wachlarz=9 if detal > 1 else 5, pierscienie=(.62, .86) if detal > 1 else (.62,), n=20 if detal > 1 else 10)
         if detal > 1:
             for s in (-1, 1): b.prety(A(c + s * LUK * .333, g + 6.6, zb), A(c + s * LUK * .333, g + 6.6, zl), 4.2, 4.2, MOSIADZ)
             for s in (-1, 1): medalion(b, c + s * (LUK + 6), g, zl + LUK - 2)

@@ -21,7 +21,7 @@ export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 
 /** Barwa łuny lamp i oświetlonych wnętrz na kamieniu. */
 export const LUNA = [1, .77, .50];
 /** Szerokość pasa progu poziomu (ułamek odległości): w nim piksele dzielą się między dwie postacie. */
-export const PAS = .025;
+export const PAS = .015;
 
 /** Gładki próg także dla odwróconych krawędzi: `smoothstep` WGSL z dolną stałą większą od górnej to błąd budowy shadera. */
 export const smoothstep = (a, b, x) => { const t = clamp(float(x).sub(a).div(float(b).sub(a)), 0, 1); return t.mul(t).mul(float(3).sub(t.mul(2))); };
@@ -36,15 +36,16 @@ export function wpiszBaze(U, nr, B) {
   const t = U.cien.array, z = B.znak; t[nr * 3].set(B.a[0] * B.sx * z, B.a[1] * B.sx * z, B.a[2] * B.sx * z, B.skokGlebi * z); t[nr * 3 + 1].set(0, B.b[1] * B.sy, B.b[2] * B.sy, -B.y0 * B.sy); t[nr * 3 + 2].set(B.L[0], B.L[1], B.L[2], 1);
 }
 
-/** Słońce w punkcie `m` (osie dworca) przesuniętym wzdłuż normalnej `n`: 0 cień … 1. Cztery próbki z wagami dwuliniowymi. */
+/** Słońce w punkcie `m` (osie dworca) przesuniętym wzdłuż normalnej `n`: 0 cień … 1. Dziewięć próbek z gładkimi wagami: przy molu komórka mapy ma
+ *  w poprzek ok. 5 m i przy czterech próbkach brzeg cienia szedł w schodki. */
 export function slonceZMapy(U, mapa) {
   const t = texture(mapa);
   return (nr, m, n) => {
     const k = int(nr.add(.5)).mul(3).toVar(), A = U.cien.element(k).toVar(), B = U.cien.element(k.add(1)).toVar(), L = U.cien.element(k.add(2)).toVar(), S = step(-.5, L.w).toVar();
     If(L.w.greaterThan(.5).and(U.jestCien.greaterThan(.5)), () => {
-      const P = m.add(n.mul(2.6)).toVar(), q = vec2(dot(P, A.xyz), dot(P, B.xyz).add(B.w)).sub(.5).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar(), d = dot(P, L.xyz).toVar();
-      const pr = (dx, dy) => { const u = i.x.add(dx), okr = floor(u.div(MAPA.nx)); return clamp(d.sub(okr.mul(A.w)).sub(t.load(ivec2(u.sub(okr.mul(MAPA.nx)), clamp(i.y.add(dy), 0, MAPA.ny - 1))).depth(int(min(nr, WARSTW - 1).add(.5))).r).add(5.5).div(4), 0, 1); };
-      If(i.y.greaterThan(0).and(i.y.lessThan(MAPA.ny - 2)), () => { S.assign(mix(mix(pr(0, 0), pr(1, 0), f.x), mix(pr(0, 1), pr(1, 1), f.x), f.y)); });
+      const P = m.add(n.mul(3.2)).toVar(), q = vec2(dot(P, A.xyz), dot(P, B.xyz).add(B.w)).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar(), g = f.oneMinus().toVar(), wagi = [g.mul(g).mul(.5).toVar(), f.mul(g).add(.5).toVar(), f.mul(f).mul(.5).toVar()], d = dot(P, L.xyz).toVar();
+      const pr = (dx, dy) => { const u = i.x.add(dx), okr = floor(u.div(MAPA.nx)); return clamp(d.sub(okr.mul(A.w)).sub(t.load(ivec2(u.sub(okr.mul(MAPA.nx)), clamp(i.y.add(dy), 0, MAPA.ny - 1))).depth(int(min(nr, WARSTW - 1).add(.5))).r).add(6.5).div(5), 0, 1); };
+      If(i.y.greaterThan(0).and(i.y.lessThan(MAPA.ny - 2)), () => { S.assign([0, 1, 2].map((y) => [0, 1, 2].map((x) => pr(x - 1, y - 1).mul(wagi[x].x)).reduce((a, b) => a.add(b)).mul(wagi[y].y)).reduce((a, b) => a.add(b))); });
     });
     return S;
   };
@@ -103,8 +104,8 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     const H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar(), blask = nl.mul(cien).mul(dot(Es, vec3(.3333))).toVar();
     const otocz = planetaWOdbiciu(P, R, float(.25)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1))).add(luna.mul(.55)).add(E.mul(.12)).toVar();      // co widać w połysku: planeta, niebo i oświetlone sąsiedztwo
     const gladkie = max(marmur.mul(.55), max(szklo, step(.5, rodzaj).mul(.8))).toVar();
-    const kolor = barwa.mul(E).mul(mix(float(1), .46, mosiadz)).add(otocz.mul(F5.mul(.9).add(.035)).mul(gladkie.add(.12))).add(blask.mul(pow(nh, mix(float(24), 160, gladkie))).mul(mix(float(.10), .7, gladkie))).toVar();
-    kolor.addAssign(otocz.mul(.9).add(E.mul(.52)).mul(k.rgb).mul(mosiadz).mul(1.2).add(k.rgb.mul(blask).mul(pow(nh, 18)).mul(mosiadz).mul(1.5)));
+    const kolor = barwa.mul(E).mul(mix(float(1), .36, mosiadz)).add(otocz.mul(F5.mul(.9).add(.035)).mul(gladkie.add(.12))).add(blask.mul(pow(nh, mix(float(24), 160, gladkie))).mul(mix(float(.10), .7, gladkie))).toVar();
+    kolor.addAssign(otocz.mul(.9).add(E.mul(smoothstep(-.5, .85, R.z).mul(.72).add(.20))).mul(k.rgb).mul(mosiadz).mul(1.2).add(k.rgb.mul(blask).mul(pow(nh, 18)).mul(mosiadz).mul(1.5)));
     If(szklo.greaterThan(.5), () => { kolor.assign(mix(k.rgb.mul(E.mul(.6).add(.05)), vec3(.10, .062, .028), .35).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
     // Okno arkady z daleka: za szkłem widać salę. Promień oka trafia w posadzkę z ludźmi albo w tylną ścianę z witrynami i galerią, a w połowie
     // głębi wisi koło światła, to samo co w pełnym modelu. Dół okna wynika z kondygnacji.
@@ -117,7 +118,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
       const podloga = vec3(.62, .46, .30).mul(szum(vec2(u.div(46), gl.div(38))).mul(.7).add(.55)).mul(ludzie.mul(-.62).add(1)), sciana = vec3(.23, .155, .085).add(vec3(1, .60, .28).mul(pas(0, 11).mul(.95).add(pas(58, 68).mul(.8)))).add(vec3(1, .72, .42).mul(pas(15, 17).add(pas(73, 75)).mul(.7))).mul(mix(float(1), step(.10, fract(u.div(29.56))), .35).mul(smoothstep(210, 60, h).mul(.5).add(.5)));
       const c = oz.add(.5).mul(skok).sub(u0).toVar(), tk = G.mul(.53).div(dn).toVar(), sk = vec2(du.mul(tk).sub(c), h0.add(w.z.mul(tk)).sub(131)).toVar(), kolo = length(vec2(sk.x, sk.y.div(max(w.z.abs(), .16)))).toVar(), lampa = smoothstep(float(4).add(pt), 1, abs(kolo.sub(17))).mul(step(tk, tt)).toVar(), blask2 = float(60).div(dot(sk, sk).add(900));
       const wnetrze = mix(sciana, podloga, posadzka).mul(l.mul(.34).add(.72)).add(vec3(1, .66, .34).mul(lampa.mul(1.15).add(blask2.mul(1.6)))).toVar(), dawne = vec3(1, .60, .28).mul(l.mul(.40).add(.72)).mul(.30);
-      kolor.assign(mix(dawne, wnetrze, sala).mul(vI.w).mul(.92).add(k.rgb.mul(E).mul(.12)).add(otocz.mul(F5.mul(.8).add(.10))));
+      kolor.assign(mix(dawne, wnetrze, sala).mul(vI.w).mul(1.12).add(k.rgb.mul(E).mul(.12)).add(otocz.mul(F5.mul(.8).add(.10))));
     });
     If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(.2)).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });
     If(kod.greaterThan(.55), () => {

@@ -2,10 +2,10 @@
 // Wody, roślin i ich wypieków nie ma, a gwiazdy, Słońce i planety na niebie rysuje gra. Ciało z polem `profil.oslona`
 // (Wenus) ma też powietrze i zwartą pokrywę chmur (`oslonaTSL.js`), a jego grunt świeci światłem rozproszonym.
 import * as THREE from 'three/webgpu';
-import { dot, float, length, normalize, smoothstep, uniform, varyingProperty, vec3 } from 'three/tsl';
+import { dot, float, length, normalize, smoothstep, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { daneKarty } from './daneKarty.js';
 import { N, SKALE, zasieg } from './pole.js';
-import { jedenMinus, kolorSceny, szumChmur, ustawPolozenie, wektor } from './planeta.js';
+import { jedenMinus, kolorSceny, szumChmur, ustawPolozenie, wektor, wysokoscWPunkcie } from './planeta.js';
 import { ostance } from './ostance.js';
 import { gruntRegolitu, krajobrazRegolitu, mapaStokow } from './regolitTSL.js';
 import { cienPokrycia, rumosz, skalaRumoszu, zasiegRumoszu, zegarSiania } from './roslinnosc.js';
@@ -55,7 +55,7 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
     start: uniform(1), log: uniform(1), widokLokalny: uniform(kamera.matrixWorld), miaraPiksela: uniform(1), sianie: zegarSiania(), wycinki: wycinkiLotu(p.R, p.szczyt) };
   const v = { pos: varyingProperty('vec3', 'vLok'), delta: varyingProperty('vec3', 'vDelta'), warunki: varyingProperty('vec4', 'vWarunki') };
   // Kamienie z Planety 21 pytają o cień chmur, mgłę i koronę drzew nad sobą.
-  let proznia = { cien: () => float(1), widok: (gdzie, barwa) => kolorSceny(u, barwa) }, oslona = null;
+  let proznia = { cien: () => float(1), get walka() { return u.walka; }, widok: (gdzie, barwa, walka = null) => kolorSceny(u, walka ? barwa.add(walka) : barwa) }, oslona = null;
   if (p.profil.oslona) {
     const o = wspolne ? wspolne.wez('osłona', uniformyOslony) : uniformyOslony();
     u.oslona = o;
@@ -63,11 +63,12 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
     const pokrywa = pokrywaOslony({ p, o, szum: tex.plamy, mapa: chmury, noc: tex.globus.noc, kamera, globus, u });
     oslona = { o, pokrywa, widok: (...a) => okretWOslonie(o, ...a) };
     // Kamienie: światło całego nieba zamiast tarczy Słońca i ta sama mgła co na gruncie.
-    proznia = { cien: () => float(0), widok(gdzie, barwa) {
+    proznia = { cien: () => float(0), get walka() { return u.walka; }, widok(gdzie, barwa, walka = null) {
       const droga = gdzie.sub(vec3(0, 0, u.wys)).toVar(), z = gdzie.z.add(u.baza).sub(poziom).mul(0.001).toVar();
       const mu = dot(normalize(vec3(gdzie.xy.div(p.R), 1)), u.sun).toVar();
       const m = mglaOslony(o, o.oko, z, length(droga).mul(0.001), mu);
-      return kolorSceny(u, barwa.mul(niebaNaGruncie(o, z, mu, p.profil.oslona.niebo)).mul(m.przez).add(m.blask));
+      const oswietlona = barwa.mul(niebaNaGruncie(o, z, mu, p.profil.oslona.niebo));
+      return kolorSceny(u, (walka ? oswietlona.add(walka) : oswietlona).mul(m.przez).add(m.blask));
     } };
   }
   const podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
@@ -114,5 +115,6 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
     podstawa.aktywne.value = odlamy.mesh.visible ? 1 : 0;
   }
   if (oslona) ustawOslone(oslona.o, p.profil.oslona, p.R * NADIR + poziom * NADIR);
-  return { scena, ustaw, wczytaj, wczytajMapy, zwolnij, tekstury: [pasma, stoki, ...(wlasne ? Object.values(wlasne) : [])], uniformy: u, oslona };
+  const wysokosc = xy => wysokoscWPunkcie(u, xy, u2 => gruntRegolitu(p, tex, u2, { pos: vec3(0).toVar(), delta: vec3(0).toVar(), warunki: vec4(0).toVar() }));
+  return { scena, ustaw, wysokosc, wczytaj, wczytajMapy, zwolnij, tekstury: [pasma, stoki, ...(wlasne ? Object.values(wlasne) : [])], uniformy: u, oslona };
 }

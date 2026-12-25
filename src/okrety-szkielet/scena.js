@@ -779,7 +779,7 @@ export class ScenaSzkieletu {
     // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
     if (this.gracz?.zniszczony && this.planeta21) zacznijSpadek(this.planeta21);
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
-    if (this.gracz?.zniszczony) this.tor?.kol?.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
+    if (this.gracz?.zniszczony) this.tor?.st?.kol.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
     this._postawaEfekt = false;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();

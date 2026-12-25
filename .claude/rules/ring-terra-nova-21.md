@@ -18,6 +18,7 @@ paths:
   - "tests/ring21Swiatlo.test.mjs"
   - "src/gra/stocznia/swiatloRingu.js"
   - "src/3d/ringStocznia/swiatloRingu.js"
+  - "src/3d/swiatloWalki.js"
   - "src/3d/ringStocznia/swiatloUlicy.js"
   - "src/3d/ringStocznia/odbiciaRingu.js"
   - "src/3d/ringStocznia/miejscePlanu.js"
@@ -83,9 +84,10 @@ Uwaga użytkownika 2026-12-23: „nie podoba mi sie ze budowle "pomocnicze" na r
 
 Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etapy 1 i 2 są w grze pod F2 → „Światło ringu” (lampy i walka) i „Światło odbite ringu” (nowe / dawne). Oba przełączniki czekają na ocenę użytkownika, potem wpisy i bramki znikają.
 
-- WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel, miejsce)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. Powierzchnia jaśniejsza niż ok. .35 (farba, lakier) bierze ją przez `walkaNa`. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
+- WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel, miejsce)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Sam wzór światła walki i jego strojenie leżą w `src/3d/swiatloWalki.js`, wspólnym z powierzchnią planet (reguła `planeta-seamless`): zmiana liczby zmienia oba miejsca. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. Powierzchnia jaśniejsza niż ok. .35 (farba, lakier) bierze ją przez `walkaNa`. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
 - LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i wąskie jezdnie mają plamy latarni wypieczone i listy nie czytają. Czytają ją arterie od 42 m szerokości, auta, piesi i rabaty.
-- RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy.
+- RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy. Reflektor liczy się w niej jako stożek, nie jako kula.
+- DWIE DROGI CIENIA w `natezenieWalki`. Ring podaje `start`, `swiatlo` i `koniec` (stożek nieba i mapy zabudowy), planety `start` i `przez(poz)` (udział każdego światła osobno). Zmieniasz jedną, sprawdź WGSL drugiej. Kontrola ringu bez karty: kod shaderów z `tests/ring21Materialy.test.mjs` przed zmianą i po niej ma być ten sam.
 - OSIE DZIAŁKI. W planie oś X to (cos, sin), a oś Y (sin, −cos). Odwrotny znak przy Y czyta mapę wysokości z lustrzanego odbicia domu.
 - PUNKT POD GRUNTEM. Podpory tarasu schodzą setki metrów poniżej zera, więc wzór z `exp(−h)` bierze `max(0, h)`. Bez tego wychodzi nieskończoność i bloom zalewa kadr bielą.
 - WYBUCHY. Moce z gry idą od 1 (lekkie działa) do 120 (reaktor), więc `scisnijWalke` ściska sumę i zachowuje barwę. Strojenie: `SWIATLO_RINGU` (`prog`, `scisk`, `barwa`, `ognisko`, `rdzen`). Reflektory i lampy okrętów nie są skupiane. Błysk bliżej niż 700 m od OKA przygasa w całości (`przyOku`, tylko przy nowym świetle), bo z poziomu ulicy zalewał kadr bielą. Przygaszania nie licz od powierzchni: pod wybuchem wychodzi ciemna dziura.

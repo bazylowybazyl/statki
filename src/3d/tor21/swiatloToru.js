@@ -2,7 +2,8 @@
 // prąd w łękach Akweduktu i para przy zaworach. Powierzchnie leżą w zestawie jako warstwy `fala` i `para`.
 //
 // Egzemplarz (`rozklad21.js: dodajSwiatlo`): tor0 = położenie i kurs; tor1 = droga, platforma względem środka przęsła, pół platformy,
-// zasięg za nią; tor2 = zakres puli, zasięg przed nią, moc; tor3 = skala, tryb, pas (0 / .5 / 1), typ (0 cewki, 1 otoczenie, 2 para).
+// zasięg za nią; tor2 = zakres puli, zasięg przed nią, moc; tor3 = skala, tryb, pas (0 / .5 / 1), typ (0 cewki, 1 otoczenie, 2 para;
+// cewki w tunelu .25, a −1 i −1,25, gdy platforma jedzie ku malejącemu X, czyli wraca z miasta B).
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, dot, exp, float, fract, length, max, min, mix, normalize, pow, select, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
@@ -22,11 +23,11 @@ export function materialSwiatla({ U, F, pula, mapy }) {
   mat.colorNode = Fn(() => {
     const k = vK, x = vP.x, P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), wynik = vec3(0).toVar(), kryje = float(0).toVar(), px = max(length(vec2(vE.w.dFdx(), vE.w.dFdy())), 1e-3).toVar(), nv = abs(dot(normalize(vN), P.div(max(odl, 1)))).toVar();
     If(vE.z.lessThan(.75), () => {
-      const dx = x.sub(vD.x).mul(select(vE.y.greaterThan(.75), float(-1), float(1))), f = jasnoscFaliTSL(F, dx, vD.y, vD.z, vD.w).toVar(), zar = float(0).toVar();
+      const dx = x.sub(vD.x).mul(select(vE.y.greaterThan(.75).or(vE.z.lessThan(-.5)), float(-1), float(1))), f = jasnoscFaliTSL(F, dx, vD.y, vD.z, vD.w).toVar(), zar = float(0).toVar();
       // efekt pędu na szynie gracza: ładowanie przed kopem, ślad po nim, żar hamulców
       If(vE.y.lessThan(.25), () => { f.assign(max(f, ladowanieTSL(U.ped, dx))); zar.assign(zarHamulcaTSL(U.ped, dx, vD.y)); });
       // osobne głowy uzwojeń, a przy prędkości i z daleka ta sama energia rozciągnięta na całą podziałkę (`ped` w fala.py)
-      const podz = select(vE.z.greaterThan(.1), float(1892 / 40), float(1892 / 72)).toVar(), odSrodka = abs(fract(vE.w.div(podz)).sub(.5)).mul(podz), glowa = smoothstep(px.mul(.7), px.mul(-.7), odSrodka.sub(k.y.mul(.5).mul(podz)));
+      const podz = select(fract(abs(vE.z)).greaterThan(.1), float(1892 / 40), float(1892 / 72)).toVar(), odSrodka = abs(fract(vE.w.div(podz)).sub(.5)).mul(podz), glowa = smoothstep(px.mul(.7), px.mul(-.7), odSrodka.sub(k.y.mul(.5).mul(podz)));
       const maska = mix(glowa, k.y, max(U.rytm.x, smoothstep(.22, .6, px.div(podz)))).toVar();
       const m = select(k.y.greaterThan(.99), float(1), maska).toVar(); wynik.assign(mix(barwaFaliTSL(F, f), barwaZaruTSL(zar).mul(1.5), min(zar.mul(1.6), 1)).mul(k.x.mul(F.maska)).mul(m).mul(vE.x).mul(SWIECI)); kryje.assign(m.mul(smoothstep(0, .3, max(f, zar))));      // zapalona głowa cewki zasłania swoją oświetloną Słońcem powierzchnię
     }).ElseIf(vE.z.lessThan(1.5), () => {

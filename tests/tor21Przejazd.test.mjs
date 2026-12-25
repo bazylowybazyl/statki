@@ -12,9 +12,10 @@ import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { modulStoczni } from '../src/gra/stocznia/modul.js';
 import { modulToru } from '../src/gra/tor/modul.js';
-import { PRZELACZNIK_TORU, otworzPrzerwe } from '../src/gra/tor/stanToru.js';
+import { CEL_POWROTU, STACJE_KOLEI } from '../src/gra/tor/opisKolei.js';
+import { PRZELACZNIK_TORU, opisJazdy, otworzPrzerwe } from '../src/gra/tor/stanToru.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { naObwodzie } from '../src/game/tor21/trasa21.js';
+import { S_POWROTU, naObwodzie } from '../src/game/tor21/trasa21.js';
 import { MODELE_SZKIELETU, plikiModelu } from '../src/okrety-szkielet/modele.js';
 import { ScenaSzkieletu, daneModelu } from '../src/okrety-szkielet/scena.js';
 import { parsujGlb } from '../src/okrety-szkielet/obraz/glb.js';
@@ -30,7 +31,7 @@ const element = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add()
 async function gra(k) {
   const siec = globalThis.fetch; globalThis.fetch = async (u, ...r) => (String(u).startsWith('file:') ? new Response(readFileSync(new URL(String(u)))) : siec(u, ...r)); globalThis.ProgressEvent ??= class {};
   globalThis.document = { createElement: element, body: element(), head: element() };
-  const R = utworzRejestr({ magazyn: { getItem: (n) => (n === 'hullfall.gra.przelaczniki' ? JSON.stringify({ torRingu: 'wlaczony' }) : null), setItem() {} } }); R.dodaj(PRZELACZNIK_TORU);
+  const R = utworzRejestr({ magazyn: { getItem: (n) => (n === 'hullfall.gra.przelaczniki' ? JSON.stringify({ [PRZELACZNIK_TORU.poleZapisu]: 'wlaczony' }) : null), setItem() {} } }); R.dodaj(PRZELACZNIK_TORU);
   const mapa = zbudujDuzyUklad(1, 'wyl'), we = wejscieStoczni(mapa, [], 'C'); otworzPrzerwe(R, we); const uklad = ukladStoczni(we), p = plikiModelu(k), o = uklad.droga.orbita;
   const model = daneModelu(json(p.szkielet), json(p.plyty), parsujGlb(plik(p.glb)), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, nazwa: MODELE_SZKIELETU[k].nazwa, rzadki: existsSync(`.${p.rzadki.szkielet}`) ? { sj: json(p.rzadki.szkielet), pj: json(p.rzadki.plyty) } : null });
   const sc = new ScenaSzkieletu({ [k]: model }, { szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace', zderzenia: 'kruche', gracz: k, kukly: [] }); sc.wnetrznosci.ustaw(true); sc.ustawTarcze(true); sc.naped = utworzNapedSceny(sc);
@@ -49,18 +50,29 @@ async function gra(k) {
   };
   G.do = async (war, s, co) => { let n = 0; while (!war() && n++ < s * 60) await G.klatka(); assert.ok(war(), `${co}: nie po ${s} s (${JSON.stringify({ ...sc.torStan, kolejka: sc.torStan?.kolejka?.faza })})`); return n / 60; };
   G.stacja = () => { zdejmijTor(sc); const c = G.T.poza(G.T.sStart - 5200, 0, 0, {}), S = uklad.srodekRingu; sc.gracz.ustawPoze(c.x + S.x - ctx.u.X, c.y + S.y - ctx.u.Y, 0, c.kurs, 0, 0, 0); };
+  G.miastoB = () => { const c = G.T.poza(S_POWROTU - 4000, 0, 0, {}), S = uklad.srodekRingu; sc.gracz.ustawPoze(c.x + S.x - ctx.u.X, c.y + S.y - ctx.u.Y, 0, c.kurs + Math.PI, 0, 0, 0); };
   return G;
 }
 
-for (const okret of ['atlas', 'jacht-tn']) test(`${okret}: dokowanie, obwód z powrotem przed Bramę, F9, dokowanie i zjazd do miasta B`, DLUGI, async () => {
+for (const okret of ['atlas', 'jacht-tn']) test(`${okret}: dokowanie, obwód z powrotem przed Bramę, F9, dokowanie, zjazd do miasta B i powrót`, DLUGI, async () => {
   const G = await gra(okret), { sc, T, wej } = G;
   for (const cel of ['obwod', 'miasto B']) {
     G.stacja(); for (let i = 0; i < 30; i++) await G.klatka();
     assert.equal(modulToru.opisStacji(G.stan())?.przyciski[0].akcja, 'zamow'); assert.ok((await modulToru.stacja('zamow')).ok);
     await G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, 75, 'wolna droga'); assert.equal(sc.gracz.shipPower.state, 0, 'okręt zgaszony');
-    if (cel === 'miasto B') { wej.bokP = true; await G.klatka(); await G.klatka(); wej.bokP = false; await G.do(() => G.stan().wybor === 'zjazd', 1, 'E wybiera miasto'); }
+    assert.equal(G.stan().wybor, 'zjazd', 'bez wyboru do Palma Nova'); const panel = () => { const w = modulToru.opisStacji(G.stan()); return [w.wiersze[0][1], w.przyciski.map((p) => p.klawisz).join('')]; }; assert.deepEqual(panel(), [STACJE_KOLEI.A.cel, 'WEU']);
+    if (cel === 'obwod') { wej.bokP = true; await G.klatka(); await G.klatka(); wej.bokP = false; await G.do(() => G.stan().wybor === 'prosto', 1, 'E wybiera powrót'); assert.deepEqual(panel(), [CEL_POWROTU, 'WEU']); await modulToru.stacja('kierunek'); assert.equal(G.stan().wybor, 'zjazd', 'przycisk panelu'); await modulToru.stacja('kierunek'); }
+    assert.ok(modulToru.rozjazd.zmienny());
     wej.naprzod = true; await G.do(() => G.stan().v > 1000, 6, 'odjazd'); wej.naprzod = false; const czas = await G.do(() => !G.stan().trzyma, 90, 'puszczenie');
     assert.equal(naObwodzie(G.stan().s), cel === 'obwod'); assert.ok(czas > 40 && czas < 70, `jazda ${czas} s`); assert.equal(sc.gracz.shipPower.state, 2, 'okręt włączony'); assert.ok(G.stan().pusta, 'platforma jedzie dalej sama');
     for (let i = 0; i < 60 * 25; i++) await G.klatka(); const q = G.stan().pusta; assert.ok(cel === 'obwod' ? q.v === 0 && q.s > T.koniecJazdy(q.s) + 2000 : q.v > 200 && q.s > T.sKorony + 5000, `${cel}: pusta platforma ${JSON.stringify(q)}`);
   }
+  // powrót: ten sam okręt zawraca w kanale miasta B, zamawia platformę przy Koronie i jedzie nią pod Bramę
+  G.miastoB(); for (let i = 0; i < 60; i++) await G.klatka();
+  assert.equal(G.stan().kolejka.stacja, 'B'); assert.match(modulToru.opisStacji(G.stan()).stan, /Koronie/); assert.ok((await modulToru.stacja('zamow')).ok);
+  await G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, 190, 'wolna droga w mieście B'); assert.equal(sc.gracz.shipPower.state, 0); assert.deepEqual([modulToru.opisStacji(G.stan()).przyciski.map((p) => p.klawisz).join(''), modulToru.rozjazd.zmienny()], ['WU', false], 'z Palma Nova jest jedna droga');
+  wej.naprzod = true; await G.do(() => G.stan().v > 1000, 6, 'odjazd z miasta B'); wej.naprzod = false; let most = 0; const nazwy = new Set();
+  const czas = await G.do(() => { const s = G.stan(); if (s.trzyma) nazwy.add(opisJazdy(s, T, { stan: '', klawisze: '' }, 0).stan.split('  ·')[0]); if (G.O.rozklad.LUK.mostPodniesiony === 1) most++; return !s.trzyma; }, 80, 'puszczenie przed Bramą');
+  assert.ok(naObwodzie(G.stan().s) && czas > 38 && czas < 50, `powrót ${czas} s`); assert.equal(sc.gracz.shipPower.state, 2); assert.ok(most > 600, 'iglice mostu stoją'); assert.deepEqual([...nazwy], ['RAMPA POD MIASTO', 'TUNEL', 'MOST NA PAS POWROTNY', 'PAS POWROTNY', 'ZJAZD DO MIASTA A']);
+  for (let i = 0; i < 60 * 8; i++) await G.klatka(); assert.equal(G.O.rozklad.LUK.mostPodniesiony, 0, 'iglice znowu schowane');
 });

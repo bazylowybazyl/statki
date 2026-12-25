@@ -115,11 +115,47 @@ Użytkownik 2026-12-22: „nie zapomnij o planecie - na powierzchni tez sie bedz
 to propozycja, termin do jego decyzji. Kierunek rozgrywki na powierzchni (ostrzał, desant, RTS) opisał wcześniej.
 
 Stan na 2026-12-22: scena planety (`dema/planeta-seamless/`, `src/gra/planeta21/`, `src/3d/ziemiaLot/`) ma cień gór
-(`cienGor`) i przyciemnienie nieba z wysokości grzbietów (`pasma.js`). Siatki świateł walki `Core3D.fx.grid` nie czyta,
-więc wybuchy i strzały nie oświetlają gruntu, lasu ani miasta. Światła odbitego nie ma.
+(`cienGor`) i przyciemnienie nieba z wysokości grzbietów (`pasma.js`). Światła odbitego nie ma. Światła walki doszły
+2026-12-23 (punkt 1).
 
-1. ŚWIATŁA WALKI na gruncie, roślinach i budynkach. `walka(N, rel)` z `swiatloRingu.js` nie zależy od planu ringu. Trzeba
-   ją wydzielić do wspólnego modułu i dać materiałom planety. Najmniejszy krok, od razu widoczny przy ostrzale.
+1. ŚWIATŁA WALKI na gruncie, roślinach, wodzie, skałach i budynkach: ZROBIONE 2026-12-23, F2 „Światło wybuchów na planetach”
+   (nowe / dawne) czeka na ocenę użytkownika. Wspólny wzór jest w `src/3d/swiatloWalki.js`, planetarna część w
+   `dema/planeta-seamless/walkaTSL.js` i `cienWzgorz.js`. Zasady i pułapki: reguła `planeta-seamless`.
+   - Ring liczy to samo co przedtem: WGSL 14 z 15 materiałów różni się tylko kolejnością i nazwami uniformów, w jednym
+     wariancie (bez adresu w planie) znikły trzy nieużywane zmienne.
+   - KOSZT KARTY przed przeglądami (RTX 5080, 2560 × 1440, nowe i dawne na zmianę w jednym uruchomieniu, różnica median). Bez wybuchów od −0,02
+     do +0,02 ms. Trzy błyski naraz: ruiny 0,19, Mars 0,07, Luna 0,03, pustkowie 0,03, las 0,13, łąka 0,08, trawa z bliska 0,15,
+     korony z bliska 0,23, góry 0,03, woda 0,04 ms. Klatka, w której liczy się mapa cienia wzgórz: 0,04–0,07 ms więcej.
+   - Pierwsza wersja liczyła światła w pikselu i kosztowała w lesie 0,48, w ruinach 0,60 i w trawie 0,33 ms. Przeniesienie
+     pętli do wierzchołka dało liczby wyżej przy tym samym obrazie.
+   - Czas wczytania gry z mapą cienia wzgórz i bez niej (4 starty na zmianę): 87–93 i 89–91 s, bez mierzalnej różnicy.
+   - PO PRZEGLĄDACH (2026-12-23, wieczór). Wybuchy okrętów, zniszczenia kadłuba i reflektory świeciły w płaszczyźnie z = 0, więc nad
+     planetą nie dawały nic. Teraz stoją przy okręcie, a wybuch śmierci ma nad planetą kulę ognia z gazu zamiast kilku iskier.
+     Cień wzgórz zna krater i bruzdę po okręcie, a parę błysków w jednym miejscu traktuje jak jedno światło. Pocisk poznaje po
+     prędkości, bo przy 240 klatkach na sekundę mapa liczyła się co klatkę jego lotu. Średni kierunek pozostałych błysków ma
+     najwyżej długość 1 (smuga na wodzie była 4–15 razy za jasna).
+   - RING po poprawkach: WGSL 15 materiałów identyczny z tym sprzed przeglądów, a kadr `CENTRUM` z salwą różni się od kodu z HEAD
+     tylko autami na jezdniach (0,48% pikseli, tyle samo co ten sam przebieg 20 klatek później).
+   - GRUNT W MNIEJSZEJ SKALI rysuje siatkę dwa razy i oba wierzchołki liczą światła. Zostaje tak: salwa kosztuje w ruinach 0,188 ms
+     w najlżejszym stopniu i 0,194 ms w pełnym.
+   - KRATER w cieniu wzgórz sprawdzony w grze na Lunie: błysk 90 m pod dawnym gruntem oświetla ściany, a przez szczerby wału światło
+     pada pasami. Mapa sięga 0,74 zasięgu światła (było 0,62) i gaśnie szerzej, bo cień wału kończył się widoczną linią.
+   - KOSZT PO POPRAWKACH (te same warunki, `planeta-swiatlo-walki.mjs`, 12 miejsc w nocy i w dzień). Bez wybuchów od −0,02 do +0,02 ms. Trzy błyski naraz: korony z bliska 0,23, ruiny 0,17, trawa z bliska 0,16, las 0,13, łąka 0,08,
+     Mars 0,06, woda 0,04, góry, Luna, Wenus i zielone miejsce na Marsie po 0,03 ms. Pierwsza wersja poprawek kosztowała w koronach
+     0,31 ms: cień liczy się teraz bez pierwiastka i z gotowego położenia światła (`l.poz`).
+   - REFLEKTORY OKRĘTU świecą na grunt stale: do 0,02 ms, a nad ruinami 0,05–0,13 ms (pomiar zaszumiony, obok działała gra użytkownika).
+     Przed pominięciem gruntu poza stożkiem było tam 0,2–0,36 ms.
+   - NOWY LAS I TRAWA PLANETY 21 (`gestyLas.js`, `trawa.js`, w `main` od 2026-12-24) dostały to światło 2026-12-25. Liczy je kernel raz na kępę,
+     drzewo i zagajnik, a nie wierzchołek. Karta, noc, trzy błyski / Gungnir / bomba atomowa: trawa z bliska 0,10 / 0,11 / 0,13, korony z bliska
+     0,12 / 0,13 / 0,15, las 0,15 / 0,16 / 0,20, łąka 0,12 / 0,14 / 0,18 ms. Bez świateł od −0,01 do +0,01 ms, a „dawne” i „nowe” różnią się
+     najwyżej o 1/255. Same reflektory okrętu kosztują nad lasem 0,075, a nad łąką 0,05 ms. Dawne rośliny pod przełącznikiem mają ten sam
+     obraz co przedtem: trawa 0,16, las 0,14, łąka 0,10 ms. Koron z bliska ten przebieg nie rozstrzygnął: mediana 0,07, a 10% najkrótszych
+     klatek 0,19 ms (wcześniej 0,23).
+   - OSTATNI PRZEBIEG na końcowym kodzie (2026-12-25, 12 miejsc w nocy i w dzień, z prawdziwą baterią, śmiercią okrętu, rozerwanym silnikiem i bombą):
+     bez usterek, 0 pipeline'ów w klatce, 0 błędów konsoli. Trzy błyski: ruiny 0,17, woda 0,08, góry 0,06, Mars 0,05, pustkowie i zielone miejsce
+     na Marsie 0,04, Luna 0,03, Wenus 0,02 ms. Reflektory nad ruinami 0,05 ms, w innych miejscach bez lasu do 0,03 ms.
+   - RING na dzisiejszym `main` (dworzec, miasto rozrywki): kadr `CENTRUM` z salwą różni się od kodu z HEAD tylko autami (0,46% pikseli, tyle samo
+     co ten sam przebieg 20 klatek później), a światło walki kosztuje 0,414 ms wobec 0,416 ms.
 2. MIASTA. Miasto stoi, więc niebo i noc można wypiec jak na ringu, osobno dla każdego planu miasta. Kernele biorą dziś
    wymiary i zawijanie planu ringu na stałe, więc to ma być parametr. Zburzony budynek wymaga przeliczenia kawałka
    wokół siebie (okno odbić już liczy się porcjami kolumn).
