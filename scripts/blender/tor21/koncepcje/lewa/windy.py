@@ -91,7 +91,7 @@ def _szyb(a, b, lico, wreg, prowadnice, brama):
     P = Lico((0, 0, DOL), (1, 0, 0), (0, 1, 0), (0, 0, 1)); P.plyta([(-ax, -lico), (ax, -lico), (ax, lico), (-ax, lico)], 0, KAMIEN)
     for s in (1, -1): pole_z(-ax, ax, s * by * .52, s * (by * .52 - 9), DOL + .5, FARBA_T); P.kostka(-ax, ax, *sorted((s * (lico - 26), s * lico)), 0, 14, KOSC, 5); _pas_ostrzegawczy(-ax, ax, s * (by * .86), s * (by * .86 + (16 if duzy else 8)), DOL + .4, 24.0, s)
     for x in np.linspace(-a * .8, a * .8, 4):
-        for y in (-by * .72, by * .72): w.drum(x, y, DOL, 19, 10, KOSC, 12, 22); w.drum(x, y, DOL + 10, 13, 26, TYT, 12); w.drum(x, y, DOL + 36, 16, 5, MOS, 12)
+        for y in (-by * .72, by * .72): w.drum(x, y, DOL, 19, 10, KOSC, 7, 22); w.drum(x, y, DOL + 10, 13, 26, TYT, 7); w.drum(x, y, DOL + 36, 16, 5, MOS, 7)      # zderzaki na dnie, 1,3 km pod pokładem
 
 
 def _drabina_szybu(F, u, v0, v1):

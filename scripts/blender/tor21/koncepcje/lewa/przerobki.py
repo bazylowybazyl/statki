@@ -1,6 +1,7 @@
 # PRZERÓBKI ISTNIEJĄCYCH CZĘŚCI pod tor główny, który przechodzi pod miastem A i pod Bramą na odkryty tor. Dzisiejsze części zostają w zestawie bez
 # zmian; nowe mają własne nazwy, a `lewa.zamiany` i `lewa.zejscie` w tor21.json mówią, co czym zastąpić, gdy tunel działa.
 #   tunel-tn-klapa           przęsło 153: otwór w stropie, którym platformy kolejki przy Bramie wyjeżdżają z toru głównego do kanału
+#   klapa-kolejki            skrzydło, które zamyka ten otwór w dnie kanału, gdy torem jedzie gracz; cztery sztuki, po dwie z każdej strony
 #   szyb-boczny(-koniec)     obudowa szybu pasa +1550 (przęsła 157–159), który stoi w nawie tunelu; koniec z wrotami
 #   zejscie-…-tn             przęsła 176–186: podpory opadającej szyny rozstawione na boki, bo dzisiejsze stoją w skrajni toru głównego
 #   iglica-ramie             ramię obrotowe, które trzyma podniesioną iglicę; złożone leży wzdłuż toru
@@ -30,6 +31,41 @@ def tunel_klapa():
     for zx in (1, -1):                                                       # narożne lampy ostrzegawcze
         for zy in (1, -1): x_, y_ = (x1 if zx > 0 else x0) - zx * 40, zy * (y - 40); kostka(x_ - 13, x_ + 13, y_ - 13, y_ + 13, 706, 716, BURSZTYN, 0, True)
     ws['bryla'] = sklej([ws['bryla'], zbierz_bufor('rama klapy')]); return ws
+
+
+# ── Klapa w dnie kanału ──
+# Skrzydło leży w poprzek kanału: x od −1182 do 1182 (na bok), y od szwu w głąb kieszeni, z = 0 na wierzchu. Zamknięte i schowane mieści się w grubości dna
+# (−2705…−2631), więc nie wystaje ani do kanału, ani do tunelu. W tę samą stronę otwierają się dwa skrzydła: dalsze unosi się nad bliższe i oba jadą pod płytę dna.
+KL_X, KL_Y, KL_G = 1182.0, 262.5, 31.0
+Z_KLAPY = -2672.0                                    # wierzch zamkniętego skrzydła, bezwzględnie
+RUCH = {'klapa-kolejki': dict(z=Z_KLAPY, klapy=[[0, 0, 530, 0], [KL_Y, 0, 530 - KL_Y, 33]], czasKlap=3.0)}      # ten sam zapis co przy windach; każdy wiersz stoi po obu stronach otworu
+
+
+def klapa_kolejki():
+    """Wierzch to osiem porcelanowych arkuszy w mosiężnej ramie, z linią ostrzegawczą i lampami przy szwie. Spód widać z toru głównego: kaseton z dźwigarów i żeber,
+    w polach płyty techniczne i oprawy, przy końcach wózki jezdne."""
+    from windy import _pas_ostrzegawczy
+    a, y0, y1, dol = KL_X, 0.0, KL_Y, -KL_G; P = Lico((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)); kostka(-a, a, y0, y1, -9, -.3, TYT); P.plyta([(-a, y0), (a, y0), (a, y1), (-a, y1)], -.2, GRA)
+    for b0, b1 in ((y0, y0 + 4), (y1 - 4, y1)): P.kostka(-a, a, b0, b1, -.2, 1.0, MOS)
+    _pas_ostrzegawczy(-a + 8, a - 8, y0 + 7, y0 + 25, .2, 44.0); v0, v1, c, n = y0 + 33, y1 - 34, 20.0, 8
+    for i in range(n):
+        u0, u1 = -a + 8 + i * (2 * a - 16) / n + 2.5, -a + 8 + (i + 1) * (2 * a - 16) / n - 2.5; P.plyta(np.array([(u0 + c, v0), (u1 - c, v0), (u1, v0 + c), (u1, v1 - c), (u1 - c, v1), (u0 + c, v1), (u0, v1 - c), (u0, v0 + c)]), .5, K(PORC if i % 2 else KOSC, .97)); P.kostka((u0 + u1) / 2 - 26, (u0 + u1) / 2 + 26, v0 + 10, v0 + 17, .5, 2.4, BURSZTYN, 1)
+    for i in range(n * 2): x = -a + 8 + (i + .5) * (a - 8) / n; P.plyta([(x - 52, v1 + 7), (x + 52, v1 + 7), (x + 52, y1 - 8), (x - 52, y1 - 8)], .4, w.vent)
+    # spód: dwa dźwigary wzdłuż skrzydła, żebra co 148 m, między nimi płyty; licem w dół
+    D = Lico((0, 0, -9.0), (1, 0, 0), (0, -1, 0), (0, 0, -1)); D.plyta([(-a, -y1), (a, -y1), (a, -y0), (-a, -y0)], 0, TYT); g = KL_G - 9
+    for y, b, m in ((22, 15, KOSC), (131, 9, PORC), (240, 15, KOSC)): D.kostka(-a, a, -y - b, -y + b, 0, g, m, 5); D.kostka(-a, a, -y - 2.2, -y + 2.2, g, g + .9, MOS)
+    m_ = 16; dx = 2 * a / m_
+    for i in range(m_ + 1): x = min(max(-a + i * dx, -a + 8), a - 8); D.kostka(x - 7, x + 7, -y1 + 2, -y0 - 2, 0, g - 7, KOSC, 3)
+    for i in range(m_):
+        x = -a + (i + .5) * dx
+        for j, y in enumerate((77, 185)):
+            D.kostka(x - 60, x + 60, -y - 36, -y + 36, 0, 4, (TECHN_J, KOSC, TECHN)[(i + j * 2) % 3])
+            if (i + j) % 2: D.kostka(x - 30, x + 30, -y - 5, -y + 5, 4, 9, w.soft, 1); reflektor((x, y, dol - 6), (0, 0, -1), 60)
+            elif (i + 2 * j) % 4 == 0: [D.kostka(x - 34, x + 34, -y - 24 + k * 14, -y - 16 + k * 14, 4, 7, w.vent, 1) for k in range(4)]
+    for x in (-a + 60, -a * .5, 0.0, a * .5, a - 60):                         # wózki jezdne na szynach kieszeni
+        for y in (22, 240): w.drum(x, y, dol + 1, 9, 9, MOS, 10)
+    for x in (-900.0, -300.0, 300.0, 900.0): reflektor((x, 131, -420), (0, 0, 1), 24000)      # światło tunelu od spodu
+    return zbierz_bufor('klapa kolejki')
 
 
 # ── Obudowa szybu pasa +1550 ──

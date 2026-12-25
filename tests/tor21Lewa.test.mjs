@@ -8,6 +8,8 @@ import path from 'node:path';
 import { KRATA, ZESTAW, drzewo, kodSzkla, rozpisz } from '../scripts/tor21-gry.mjs';
 import { pomiar, wczytajCzesc } from '../scripts/tor21-podglad.mjs';
 import { orbitaRingu, podpory, punktCzesci, rozstaw } from '../scripts/tor21-lewa-podglad.mjs';
+import { DNO_KANALU_21 } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
+import { KLAPA_KOLEJKI } from '../src/game/tor21/trasa21.js';
 import { MODULY_LEWA, POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, nachylenieZjazdu, utworzLewa21, zZjazdu } from '../src/game/ringStocznia/lewa21.js';
 
 const Z = JSON.parse(fs.readFileSync(path.join(ZESTAW, 'tor21.json'), 'utf8')), W = Z.lewa, C = W.czesci, ids = Object.keys(C), siatki = (id) => wczytajCzesc(ZESTAW, id), Z_TORU = -3600;
@@ -35,12 +37,12 @@ test('Lewa strona toru: każdy model, który stawia układ, jest w zestawie, raz
   assert.ok(Object.values(W.przesla).filter((l) => l.includes('tunel-tn-pomost')).length > 18);
   for (const [id] of W.dodatki) { assert.ok(C[id], id); uzyte.add(id); } for (const [stara, nowa] of Object.entries(W.zamiany)) { assert.ok(Z.czesci[stara] && C[nowa], `${stara} → ${nowa}`); uzyte.add(nowa); }
   for (let n = 176; n < 187; n++) { const l = W.zejscie[n]; assert.equal(l.length, Z.przesla[n].filter((id) => !Z.czesci[id].obwod).length, `przęsło ${n}`); for (const id of l) { assert.ok(C[id] ?? Z.czesci[id], id); uzyte.add(id); } assert.equal(l.filter((id) => /(sierpy|widelki)-\d+-tn$/.test(id)).length, 1); }
-  for (const [id, r] of Object.entries(W.ruch)) for (const k of ['', '-pomost', '-klapa']) { assert.ok(C[id + k]); uzyte.add(id + k); assert.ok(r.klapy.length >= 2); }
+  for (const [id, r] of Object.entries(W.ruch)) for (const k of id.startsWith('winda') ? ['', '-pomost', '-klapa'] : ['']) { assert.ok(C[id + k]); uzyte.add(id + k); assert.ok(r.klapy.length >= 2); }
   for (const id of ['platforma-aquila', 'platforma-pancernik', 'iglica-ramie']) uzyte.add(id); for (const l of Object.values(W.odmiany)) for (const id of l) { assert.ok(C[id], id); uzyte.add(id); } assert.deepEqual(ids.filter((id) => !uzyte.has(id)), [], 'części bez miejsca');
 });
 
 test('Lewa strona toru: budżety trójkątów i wielkość plików z umowy', () => {
-  const LIM = { 'wykop-stromy': [30000, 5000, 400], 'wykop-dlugi': [36000, 6000, 400], 'wykop-kolejki': [16000, 2800, 250], 'portal-stromy': [45000, 7000, 500], 'portal-dlugi': [45000, 7000, 500], rura: [10500, 1400, 150], komora: [40000, 6000, 250], czolo: [30000, 5000, 200], tunel: [28000, 4400, 200], szyny: [12800, 2300, 320], 'szyny-rampa-wysoka': [7600, 1450, 700], 'platforma-aquila': [120000, 12000, 1000], 'platforma-pancernik': [120000, 12000, 1000], 'szyna-kolejki': [1700, 480, 48] };
+  const LIM = { 'wykop-stromy': [30000, 5000, 400], 'wykop-dlugi': [36000, 6000, 400], 'wykop-kolejki': [16000, 2800, 250], 'portal-stromy': [45000, 7000, 500], 'portal-dlugi': [45000, 7000, 500], rura: [10500, 1400, 150], komora: [40000, 6000, 250], czolo: [30000, 5000, 200], tunel: [28000, 4400, 200], szyny: [12800, 2300, 320], 'szyny-rampa-wysoka': [7600, 1450, 700], 'platforma-aquila': [120000, 12000, 1000], 'platforma-pancernik': [120000, 12000, 1000], 'szyna-kolejki': [1700, 480, 48], 'tunel-tn-nawa': [28000, 4440, 200] };
   const lim = (id) => LIM[id] ?? (/^rura/.test(id) ? LIM.rura : /^komora-(czolo|wylot)/.test(id) ? LIM.czolo : /^komora/.test(id) ? LIM.komora : /^tunel/.test(id) ? LIM.tunel : /^szyn/.test(id) ? LIM.szyny : null);
   for (const id of ids) { const l = lim(id); if (l) C[id].poziomy.forEach((p, i) => assert.ok(p.trojkaty <= l[i], `${id}, poziom ${i}: ${p.trojkaty} > ${l[i]}`)); }
   // winda: szyb, skrzydła klapy i pomost; klingę na pomoście liczą szyny (74 pary cewek na 1940 m, jak na każdym odcinku pokładu)
@@ -69,7 +71,8 @@ test('Lewa strona toru: bryły mieszczą się w obrysie z umowy, a otwory na pok
   for (const id of ['portal-stromy', 'portal-dlugi']) {      // nad pokładem łuk ± 750 do −158, pod nim gardziel, która przechodzi w obudowę rury
     const g = (await siatki(id)).poziom0; let y = 0, dol = 0, gora = -1e9; for (let i = 0; i < g.pos.length; i += 3) { if (g.pos[i + 2] > POKLAD_LEWY.z + .5) y = Math.max(y, Math.abs(g.pos[i + 1])); else dol = Math.max(dol, Math.abs(g.pos[i + 1])); gora = Math.max(gora, g.pos[i + 2]); } assert.ok(y <= 750.1 && dol <= 1180 && gora <= -157.9 && gora > -162, `${id}: ${y} ${dol} ${gora}`);
   }
-  for (const id of ids.filter((q) => /^rura-(a|b|port|arkada)$/.test(q))) { const q = p(id); assert.ok(q[1] >= -1181 && q[4] <= 1181 && q[2] >= -700 && q[5] <= 781 && q[0] > -476 && q[3] < 476, `${id}: ${q}`); }
+  for (const id of ids.filter((q) => /^rura-(a|b|port|arkada)$/.test(q))) { const q = p(id); assert.ok(q[1] >= (id === 'rura-arkada' ? -1366 : -1181) && q[4] <= 1181 && q[2] >= -700 && q[5] <= 781 && q[0] > -476 && q[3] < 476, `${id}: ${q}`); }
+  { const g = (await siatki('rura-arkada')).poziom0; for (let i = 0; i < g.pos.length; i += 3) if (g.pos[i + 1] < -1181) assert.ok(g.pos[i + 2] > -480 && g.pos[i + 2] < -300, 'za oknami rury jest tylko półka, która łączy ją z tarasem nawy'); }
   for (const id of ids.filter((q) => /^rura-kolejki/.test(q))) { const q = p(id); assert.ok(q[1] >= -251 && q[4] <= 251, `${id}: ${q}`); }
   for (const id of ids.filter((q) => /^komora-(niska|wysoka)/.test(q))) { const q = p(id), m = MODULY_LEWA[id]; assert.ok(q[1] >= m.bok[0] - 5 && q[4] <= m.bok[1] + 1 && q[2] >= m.z[0] - 11 && q[5] <= m.z[1] + 9, `${id}: ${q}`); }
   assert.ok(Math.abs(p('szyny-poklad')[2] + W.miary.spod.poklad) < 8 && Math.abs(p('szyny-rampa-wysoka')[2] + W.miary.spod.poklad) < 1 && Math.abs(p('szyny-rampa-gieta')[2] + W.miary.spod.tunel) < 1, 'spody kling'); assert.ok(Math.abs(p('szyna-kolejki')[2] + W.miary.spod.kolejka) < 1);
@@ -140,6 +143,25 @@ test('Lewa strona toru: z drogi gracza nie widać dziur ani tyłów ścian w rur
     const dod = [w, id.startsWith('rura') ? cala : tor]; for (const k of Object.keys(S)) if (k === 'szklo0' || k.startsWith('ekran-')) { const q = rozpisz(S[k]); if (hala) for (let i = 2; i < q.p.length; i += 3) q.p[i] -= Z_TORU; dod.push(q); }
     for (const oko of id.startsWith('rura') ? [[0, 0, 300], [150, -400, 100]] : hala ? [[0, 0, 300], [200, 2900, id.includes('wysoka') ? 1500 : 200]] : [[-200, 0, 300], [100, 900, 200]]) { const [tyl, ucieka] = zeSrodka(zlacz(dod), oko, 1500, id.startsWith('rura') ? 470 : 940); assert.ok(tyl < .012, `${id} z ${oko}: ${(tyl * 100).toFixed(1)}% promieni trafia w tył ściany`); assert.ok(ucieka < (id === 'tunel-tn-klapa' ? .16 : .02), `${id} z ${oko}: ${(ucieka * 100).toFixed(1)}% promieni ucieka przez dziurę`); }
   }
+});
+
+test('Lewa strona toru: na styku nawy rampy z komorą PORTU i za oknami rury nie widać pustki', async () => {
+  const w = async (id, x, y = 0, z = 0) => { const S = await siatki(id), q = rozpisz(S.poziom0); if (S.szklo0 && id.startsWith('tunel')) { const g = rozpisz(S.szklo0); return [q, g].map((r) => ({ n: r.n, p: r.p.map((v, i) => v + [x, y, z][i % 3]) })); } return [{ n: q.n, p: q.p.map((v, i) => v + [x, y, z][i % 3]) }]; }, zlozone = async (l) => zlacz((await Promise.all(l.map((q) => w(...q)))).flat());
+  // z kadru powrotu (okręt jedzie ku −x): w każdy punkt muru pod chodnikami nawy i w szpary przy ścianach galerii
+  const styk = await zlozone([['tunel-tn-zamkniecie', 0], ['komora-czolo-niskie', 0, 0, -Z_TORU], ['komora-niska-b', 946, 0, -Z_TORU], ['komora-niska-a', 2838, 0, -Z_TORU], ['szyny-tunel-tn', 946], ['szyny-tunel-tn', 2838], ...[0, 1, 2].flatMap((i) => [['tunel-tn-nawa', -946 - 1892 * i], ['szyny-tunel-tn', -946 - 1892 * i]])]), traf = drzewo(styk);
+  const celuj = (t, oko, cel, zasieg) => { const d = cel.map((v, k) => v - oko[k]), n = Math.hypot(...d), i = t(...oko, ...d.map((v) => v / n), zasieg); return i >= 0; }; let zle = [];
+  for (const oko of [[3480, 0, 545], [1780, 0, 545], [780, 0, 500], [1200, 1800, 200], [1200, -900, 300]]) for (let y = -2370; y <= 2370; y += 30) for (let h = -684; h < 80; h += 24) if (!celuj(traf, oko, [0, y + 3, h], 9000)) zle.push([oko[0], y, h]); assert.ok(zle.length < 12, `z komory widać pustkę w ${zle.length} punktach, np. ${JSON.stringify(zle.slice(0, 4))}`);
+  // z rury: przez dolną połowę okien, w poprzek i skosem do przodu; oś rury 4200 m od osi nawy, a przed samą komorą ok. 100 m bliżej
+  for (const [nawa, bok] of [['tunel-tn-przy-rampie', 4200], ['tunel-tn-nawa', 4175], ['tunel-tn-nawa', 4090]]) {
+    const t = drzewo(await zlozone([['rura-arkada', 0, bok], ['szyny-rampa-gieta', -236.5, bok], ['szyny-rampa-gieta', 236.5, bok], ...[-1892, 0, 1892].map((x) => [nawa, x])])); zle = [];
+    for (const oko of [[0, bok, 480], [-330, bok + 60, 300], [-420, bok - 200, 480]]) for (let x = -440; x < 250; x += 11) for (let h = -440; h < 60; h += 20) if (!celuj(t, oko, [x + .5, bok - 1131, h], 9000)) zle.push([oko[0], x, h]); assert.ok(zle.length < 25, `${nawa}, bok ${bok}: przez okna widać pustkę w ${zle.length} punktach, np. ${JSON.stringify(zle.slice(0, 4))}`);
+  }
+});
+
+test('Lewa strona toru: klapa w dnie kanału zamyka cały otwór, a otwarta mieści się w grubości dna', () => {
+  const r = W.ruch['klapa-kolejki'], p = C['klapa-kolejki'].poziomy[0].prostokat, pol = (KLAPA_KOLEJKI.do - KLAPA_KOLEJKI.od) / 2, zakres = (otw) => r.klapy.map(([od, , droga]) => [p[1] + od + droga * otw, p[4] + od + droga * otw]).sort((a, b) => a[0] - b[0]), [z0, z1] = [zakres(0), zakres(1)];
+  assert.ok(z0[0][0] >= 0 && z0[0][0] < 2 && z0.at(-1)[1] > pol - 2, `zamknięte: ${z0}`); for (let i = 1; i < z0.length; i++) assert.ok(z0[i][0] - z0[i - 1][1] > -.01 && z0[i][0] - z0[i - 1][1] < 3, 'szpara między skrzydłami'); for (const [a] of z1) assert.ok(a >= pol, `otwarte skrzydło zostaje w otworze: ${a}`);
+  assert.ok(p[0] < -1175 && p[3] > 1175 && p[3] < DNO_KANALU_21.pol, 'skrzydło sięga od ściany do ściany kanału'); for (const [, , , wyzej] of r.klapy) assert.ok(r.z + p[2] > DNO_KANALU_21.spod - .5 && r.z + wyzej + p[5] < DNO_KANALU_21.wierzch, 'skrzydło wystaje z dna'); assert.ok(r.klapy[1][3] - r.klapy[0][3] >= p[5] - p[2] - 2.5, 'schowane skrzydła wchodzą w siebie');
 });
 
 test('Lewa strona toru: światło wypieczone wszędzie, a rury, komory i tunel oświetlone na całej długości', async () => {
