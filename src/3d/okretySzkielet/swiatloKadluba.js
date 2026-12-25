@@ -337,7 +337,7 @@ function owin(model, K) {
       // OPRAWY RINGU, które świecą na okręt z bliska: jedna para zastępczych źródeł na fragment, z przęsła, pod którym leci okręt.
       // W samym doku i w bramie przejście na oprawy żeber i suwnicy, niezależnie od pory dnia. Przy wypieczonym polu ringu z częścią mocy.
       if (rl && rl.directDiffuse) If(wZasieguKanalu(P).or(SWIATLO_DOKU[0].w.greaterThan(0.0)), () => {
-        const pole = poleKanalu(P), zPolem = select(jestPole, U.lampyPary, float(1.0));
+        const pole = poleKanalu(P), zPolem = select(jestPole, mix(U.lampyPary, float(1.0), clamp(POLE_RINGU.dok.sub(1.0).div(0.75), 0.0, 1.0)), float(1.0));      // w uchwytach stacja zapala okrętowi całe reflektory
         const udzial = smoothstep(0, .35, pole.moc).mul(kanalAktywny().select(1, 0)).toVar();
         for (let i = 0; i < SWIATLO_DOKU.length; i++) {
           const lampa = SWIATLO_DOKU[i];

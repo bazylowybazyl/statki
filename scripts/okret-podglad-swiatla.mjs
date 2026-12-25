@@ -130,7 +130,7 @@ const OPIS = {
   wlot: { ring: [0, 14500, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], para: [1510, 892, 2.2] },
   start: { ring: [0, 16270, 0, 'kosmos'], oko: [28, 68, 0.85], swiatla: [], para: [1510, 892, .4] },
   wlotnoc: { ring: [0, 16270, 0, 'kosmos'], oko: [28, 68, 0.85], swiatla: [], para: [1510, 892, .4], umbra: true },
-  dok: { dok: [6000, 0, 0], ring: true, oko: [30, 52, 0.85], swiatla: [], para: [480, 1120, 3] },
+  dok: { dok: [6000, 0, 0], ring: true, oko: [30, 52, 0.85], swiatla: [], para: [480, 1120, 3], mnoznik: 1.75 },
   kanalnoc: { ring: [9500, 0, -300, 'kanal'], oko: [-30, 66, 0.85], swiatla: [], umbra: true },
   kanal: { ring: [9500, 0, 0, 'kanal'], oko: [28, 66, 0.85], swiatla: [] },
   noc: { ring: [0, 4200, 0, 'kosmos'], oko: [24, 72, 0.85], swiatla: [], para: [1510, 892, 2.1], umbra: true },
@@ -151,6 +151,7 @@ function ustawScene(o) {
   const [az, kat, odl] = o.oko, f = kurs + Math.PI + az * Math.PI / 180, q = kat * Math.PI / 180, D = odl * dl;
   kamera.position.set(D * Math.sin(q) * Math.cos(f), D * Math.sin(q) * Math.sin(f), D * Math.cos(q)); kamera.lookAt(0, 0, 0); kamera.updateMatrixWorld();
   // oprawy w metrach od okrętu, a kanał liczy miejsce w ringu: osobna kamera w prawdziwym miejscu
+  POLE_RINGU.dok.value = o.mnoznik ?? 1;
   if (o.para) { const [h, bok, moc] = o.para, dol = Q[2]; ustawSwiatloDoku(kamera, 0, 0, h - dol, sa * bok, -ca * bok, moc); } else ustawSwiatloDoku();
   if (Q) { wRingu.position.set(Q[0] + kamera.position.x, Q[1] + kamera.position.y, Q[2] + kamera.position.z); wRingu.updateMatrixWorld(); ustawSwiatloKanalu(wRingu, ring.uk); } else ustawSwiatloKanalu();
   sun.position.set(...L).multiplyScalar(1000); sun.intensity = 1.45;

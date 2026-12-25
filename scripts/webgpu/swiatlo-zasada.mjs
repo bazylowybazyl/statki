@@ -174,7 +174,7 @@ async function main() {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${hakPamieci})()` });
     await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy&okretGracza=${args.okret}${args.query ? '&' + args.query : ''}` });
     for (;;) { const s = await stan(); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 420000) throw new Error('strona nie wstała'); await sleep(500); }
-    console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`, await evaluate(cdp, `JSON.stringify((({ czasy, warmup }) => ({ czasy, warmup }))(window.__gra.stats()))`).catch(() => ''));
     kod = await przebieg(gra, args);
     // Sesja: jedno miejsce w kolejce Chrome wystarcza na poprawianie narzędzia i powtórkę wybranych scen.
     if (args.sesja) for (let zrobione = 0, cisza = Date.now(); Date.now() - cisza < 100000;) {
