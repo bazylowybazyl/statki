@@ -279,7 +279,7 @@ export function regulyZiemi(T, D) {
     const sod = w.jasnoMiasta.mul(0.95).add(w.droga.mul(smoothstep(-0.22, 0.1, w.n22.add(w.ziarno.mul(0.6))).mul(0.75).add(0.25)).mul(0.5)).add(w.kopalnia.mul(0.8));
     const huta = smoothstep(0.93, 0.99, w.losMiasta).mul(w.miasto).mul(0.9), biel = w.gestosc.mul(w.gestosc).mul(w.gestosc).mul(w.jasnoMiasta).mul(0.22);
     // Z daleka całe miasto to kilka pikseli. Punkt światła widać mimo to, więc im większy piksel, tym mocniej świeci.
-    return vec3(...NOC.sod).mul(sod).add(vec3(...NOC.huta).mul(huta)).add(vec3(...NOC.biel).mul(biel)).mul(smoothstep(1800, 9000, w.piksel).mul(2.2).add(1));
+    return vec3(...NOC.sod).mul(sod).add(vec3(...NOC.huta).mul(huta)).add(vec3(...NOC.biel).mul(biel)).mul(smoothstep(1800, 9000, w.piksel).mul(0.9).add(1));
   }
   return { grunt, noc, teren: t };
 }

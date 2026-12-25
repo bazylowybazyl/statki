@@ -48,7 +48,7 @@ export function obloki(T, C) {
     const pod1 = float(0).toVar(), pod2 = float(0).toVar(), cien = float(0).toVar();
     // Blisko: krycie z atlasu pogody silnika (ten sam, przez który potem leci okręt), kształt brzegu z pola.
     If(zDala.lessThan(1), () => {
-      const lod = C.lod(piksel, dir).toVar(), falki = vec3(f1.mul(0.9 / R * 4), f1.mul(-0.7 / R * 4), f1.mul(0.5 / R * 4)).toVar(), a1 = C.atlas(d1.add(falki), lod).toVar();
+      const lod = C.lod(piksel, dir).toVar(), falowanie = f => vec3(f.mul(0.9 / R * 4), f.mul(-0.7 / R * 4), f.mul(0.5 / R * 4)).toVar(), falki = falowanie(f1), a1 = C.atlas(d1.add(falki), lod).toVar();
       const miek = max(px.mul(0.05), 0.14).add(0.12).toVar(), masa1 = f1.sub(prog(clamp(a1.w.mul(1.06), 0.0005, 0.985))).toVar();
       const niskie = smoothstep(miek.negate(), miek, masa1).mul(smoothstep(0.002, 0.02, a1.w)), grubo1 = clamp(masa1.mul(0.62), 0, 1);
       // Duże chmury frontów i burz: trzy piętra atlasu, brzeg postrzępiony tym samym polem.
@@ -59,7 +59,9 @@ export function obloki(T, C) {
       // Cień na gruncie: to samo pole w miejscu, z którego Słońce widzi ten punkt.
       const dc = normalize(dir.add(wBok.mul(cot.mul(H_NISKIE / R)))).toVar(), fc = pole(C.dryf(dc).mul(R), px, 2).toVar(), ac = C.atlas(dc, lod).toVar();
       const cienNiski = smoothstep(-0.35, 0.45, fc.sub(prog(clamp(ac.w.mul(1.06), 0.0005, 0.985)))).mul(smoothstep(0.002, 0.02, ac.w));
-      const cienDuzy = smoothstep(-0.3, 0.6, pelne(C.atlas(normalize(dir.add(wBok.mul(cot.mul(H_WYSOKIE / R)))), lod).toVar()).add(fc.mul(0.52)));
+      // Brzeg cienia strzępi to samo pole co brzeg chmury. Sam atlas ma teksel 8 km i cień wychodziłby kanciasty.
+      const dw = normalize(dir.add(wBok.mul(cot.mul(H_WYSOKIE / R)))).toVar(), fw = pole(C.dryf(dw).mul(R), px, 2).toVar();
+      const cienDuzy = smoothstep(-0.5, 0.9, pelne(C.atlas(dw.add(falowanie(fw).mul(2.2)), lod).toVar()).add(fw.mul(0.8)));
       cien.assign(max(cienNiski.mul(0.58), cienDuzy.mul(0.74)).mul(blisko));
     });
     // Daleko: atlas jest prawie zero-jedynkowy i wygląda jak wycinanka, więc układ frontów i pasów idzie wprost z pola pogody, brzeg robi szum, a masa rzednie ku brzegowi.
