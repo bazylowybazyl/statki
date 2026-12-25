@@ -61,6 +61,17 @@ paths:
 - Strojenie na żywo: `__gra.swiatla.strojenie` (`lampy` — `LAMPY`, `obraz`), hak: `stan()`, `ustaw(wl)`, `szukacz(wl)`, `kat(az, el)`.
 - Testy: `node --test tests/swiatlaOprawy.test.mjs tests/swiatlaZachowanie.test.mjs tests/swiatlaGra.test.mjs`, obraz: `tests/swiatlaObraz*.test.mjs`.
 
+## Światła okrętów: część obrazu (`obrazSwiatel.js` i pliki, które woła)
+
+- KROK PO ŚWIECIE: `Core3D.addPoSwiecie(fn)` (`removePoSwiecie`) woła `fn(kamera)` po passie świata i tarczach, tuż przed FG, także przy rozmyciu ruchu (haki passa FG idą tam PRZED światem). Głębię celu sceny wolno wtedy czytać we własnym celu, w celu sceny już nie, bo jest załącznikiem. Rysunek do celu sceny: mieszanie (One, One), alfa 0 (niesie znaczniki Słońca). Cel, warstwy kamery i rozwiązanie MSAA oddaje Core3D, kolor czyszczenia krok. Bez zgłoszeń nic nie kosztuje.
+- MASKA (`maski.js`) siedzi w `grid.shadows` siatki świateł i jest jego jedynym właścicielem: numery 1–24 to mapy skał pasa, od `NR_MASKI` (64) lampy okrętów. Nowe mapy wpinaj przez `podlaczMapySkal`, bo `grid.shadows = …` zgasiłoby cień i rozkład wszystkich reflektorów. Musi stać przed budową pierwszego materiału i kernela, który czyta siatkę; w grze zakłada ją pas asteroid, bo dotyka siatki pierwszy.
+- KOSZT WIĄZAŃ: maska dokłada każdemu czytelnikowi siatki jeden bufor storage i jedną teksturę. Najbliżej normy WebGPU (8 buforów na etap) jest światło dymu rakiet: 7. Nowy kernel z siatką i pięcioma własnymi buforami jest już na granicy.
+- PLAMA: rozkład, ściana, cień i miękki sufit są w masce, więc światło siatki ma pełną moc i właściciela `MODEL_LIGHT_OWNER`. Oś bardziej stroma niż 64° i szeroka wiązka idą jako światło dookólne (siatka gubi komórki takich wycinków), stożek robi maska.
+- CIEŃ: atlas 2048 × 1024 R16F bez głębi, zapis 100 / odległość, mieszanie MAX, bryła to LOD 2 z pozami płyt z puli okrętów. Rysują się ściany odwrócone od lampy: na wszystkich 12 modelach nawinięcie LOD 2 zgadza się z normalnymi, a oświetlona burta wpada we własny cień w najwyżej 4% punktów (przy ścianach obustronnych do 22%). Model bez LOD 2 cienia nie rzuca.
+- SNOP: całka wzdłuż promienia oka z próbkami równo w kącie widzianym z lampy, w połowie rozdzielczości; nakładka w pełnej wybiera teksele z głębi własnej powierzchni. Wzór zmieniaj razem z testem: `tests/swiatlaObrazSnop.test.mjs` liczy prawdziwy WGSL obok gęstego marszu.
+- Zmienna w pętli i w funkcji używanej przez wiele materiałów: `zmienna(typ, wyrażenie)` z `maski.js` (pułapka 40). Liczby do funkcji wołanych raz na lampę podawaj tablicą: V8 pakuje ułamki z argumentów i wyniku do pamięci.
+- Testy: `node --test tests/swiatlaObraz.test.mjs tests/swiatlaObrazSnop.test.mjs` (pomocniki `tests/helpers/swiatlaProbne.mjs`, `swiatlaWzorzec.mjs`: rekordy próbne, wierzchołek i piksel z WGSL w Node).
+
 ## Podgląd świateł okrętów bez całej gry (`dema/swiatla-okretow.html`)
 
 Lekka strona do strojenia świateł: Core3D, okręty, wieże i kamera nowej gry, Ziemia z prawdziwym cieniem, kawałek ringu i dym. Bez workera fizyki: okręty stoją w pozach sceny, zasilanie idzie automatem gry. Panel ma tylko wybór sceny i nowe / stare / bez świateł; drugi klik w wybraną scenę daje następne ujęcie, Alt i mysz działają jak w grze, `;` zapala reflektor za kursorem.
