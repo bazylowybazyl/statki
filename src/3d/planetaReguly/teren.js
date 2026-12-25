@@ -82,5 +82,11 @@ export function teren(T, D) {
     return vec3(c, s.mul(bok.x), s.mul(bok.y)).toVar();
   }
 
-  return { miejsce, pomiar, stok, szum, zleby, naroza, wchodzi, odbij, SKALE };
+  /** Granie: szum zawinięty w miejscu zera daje sieć ostrych grzbietów. vec4(gradient [1/m], wartość −1…1), średnia ok. 0. */
+  function granie(P, l, i) {
+    const n = szum(P, l, i), v = n.w.mul(3.1).toVar(), znak = T.step(0, v).mul(2).sub(1), g = max(abs(v).oneMinus(), 0).toVar();
+    return vec4(n.xyz.mul(znak.mul(-6.2)).mul(T.step(0.0001, g)).mul(g.mul(0.6).add(0.4)), g.mul(g.mul(0.6).add(0.4)).mul(2).sub(0.75)).toVar();
+  }
+
+  return { miejsce, pomiar, stok, szum, granie, zleby, naroza, wchodzi, odbij, SKALE };
 }

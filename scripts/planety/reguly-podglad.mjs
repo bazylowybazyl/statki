@@ -8,7 +8,7 @@ import { mkdirSync, openSync, readSync, readFileSync, writeFileSync } from 'node
 import { deflateSync } from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-const KADRY = { nocUSA: [-84, 38, 900, 0, 0, 50, 60, -10], zmierzch: [-90, 32, 700, 0, 0, 50, -4, 0], start2: [-92.27, 10.8, 368, -9, 17.5, 50, -9, 0], ring: [-92.27, 10.8, 368, -9, 17.5, 50, -42.4, -6.95], andy: [-68, -20, 368, 0, 0, 50, -20, -10], himalaje: [86, 28.5, 368, 0, 0, 50, 40, 5], europa: [12, 44, 700, 0, 0, 50, -30, 10], sahara: [8, 23, 368, 0, 0, 50, -30, 5],
+const KADRY = { him2: [86, 28.3, 368, 0, 0, 50, 30, 5], row: [-88.6, 12.6, 368, 0, 0, 50, -42, -7], nocUSA: [-84, 38, 900, 0, 0, 50, 60, -10], zmierzch: [-90, 32, 700, 0, 0, 50, -4, 0], start2: [-92.27, 10.8, 368, -9, 17.5, 50, -9, 0], ring: [-92.27, 10.8, 368, -9, 17.5, 50, -42.4, -6.95], andy: [-68, -20, 368, 0, 0, 50, -20, -10], himalaje: [86, 28.5, 368, 0, 0, 50, 40, 5], europa: [12, 44, 700, 0, 0, 50, -30, 10], sahara: [8, 23, 368, 0, 0, 50, -30, 5],
   atlantyk: [-32, 14, 700, 0, 0, 50, -70, 0], amazonia: [-60, -8, 368, 0, 0, 50, -20, 0], tarcza: [-60, 5, 16000, 0, 0, 50, -90, 5], azja: [95, 25, 16000, 0, 0, 50, 60, 5], limb: [-75, 0, 368, 55, 20, 50, -40, 0], grenlandia: [-42, 66, 700, 0, 0, 50, -40, 10] };
 const WZOR_H = 1440, D = Math.PI / 180, PACZKA = 4096;
 const wektor = (lon, lat) => { const l = (lon + 180) * D, a = lat * D; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };

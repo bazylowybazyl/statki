@@ -98,17 +98,26 @@ export function regulyZiemi(T, D) {
 
     // Żleby tylko na prawdziwych stokach. Na równinie kierunek stoku to przypadek i wychodziły z niego gwiazdki.
     const zleb = float(0).toVar(), drobne = vec4(0).toVar(), naStoku = smoothstep(0.007, 0.03, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).mul(smoothstep(0.03, 0.11, stokPomiaru).mul(0.75).add(0.7)).toVar();
-    [[9000, 4, 0.13], [4300, 5, 0.115], [2000, 6, 0.085]].forEach(([l, i, sila], nr) => {
+    [[9000, 4, 0.085], [4300, 5, 0.05]].forEach(([l, i, sila], nr) => {
       const w = wchodzi(l * 0.45, piksel).mul(naStoku).toVar();
       If(w.greaterThan(0.01), () => {
         const z = t.zleby(m, l, i, g), a = min(length(g), 0.3).mul(l * sila).mul(w).toVar();
         h.addAssign(a.mul(z.x.sub(0.3))); g.addAssign(vec2(z.y, z.z).mul(a)); zleb.addAssign(z.x.mul(min(w, 1)).mul([0.42, 0.28, 0.18][nr]));
       });
     });
+    // Góry: sieć ostrych grani w trzech skalach. Wygina ją szum 7 km, żeby nie układała się w siatkę.
+    const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(rusza).mul(smoothstep(-25, 60, h)).toVar(), gran = float(0).toVar();
+    If(gorzysto.greaterThan(0.02), () => {
+      const Pg = m.P.add(w7.xyz.mul(7400 * 700)).toVar();
+      [[7600, 1, 330], [3300, 3, 125], [1450, 5, 46]].forEach(([l, i, a], nr) => {
+        const w = wchodzi(l * 0.6, piksel).mul(gorzysto).toVar();
+        If(w.greaterThan(0.01), () => { const n = t.granie(Pg, l, i); h.addAssign(n.w.mul(w).mul(a)); g.addAssign(naStyczna(n).mul(w).mul(a)); gran.addAssign(n.w.mul(w).mul([0.5, 0.3, 0.2][nr])); });
+      });
+    });
     [[3860, 2, 210], [1690, 3, 62], [752, 4, 22], [334, 5, 8]].forEach(([l, i, a], nr) => {
       const w = wchodzi(l, piksel).toVar();
       If(w.greaterThan(0.01), () => {
-        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).add(naBrzegu.mul([95, 48, 24, 12][nr]))).toVar();
+        const n = t.szum(m.P, l, i), sila = w.mul(ostro.mul(a).mul(odw(gorzysto.mul(0.7))).add(naBrzegu.mul([95, 48, 24, 12][nr]))).toVar();
         h.addAssign(n.w.mul(sila)); g.addAssign(naStyczna(n).mul(sila));
         drobne.assign(drobne.add(vec4(...[0, 1, 2, 3].map(k => k === nr ? n.w.mul(w) : float(0)))));
       });
@@ -163,7 +172,7 @@ export function regulyZiemi(T, D) {
     lad.assign(mix(lad, P3('tundra'), smoothstep(61, 70, szer.add(n60.mul(5)).add(rwany.mul(4))).mul(0.8)));
     lad.assign(mix(lad, P3('skala'), max(smoothstep(0.1, 0.34, stokPomiaru.add(ziarno.mul(0.05))).mul(0.6), smoothstep(2300, 4300, e.add(rwany.mul(500))).mul(0.45))));
     // Dna dolin zasypane pyłem, grzbiety wywiane. Suche koryta są jaśniejsze od puszczy i stepu.
-    lad.mulAssign(garb.mul(-0.1).add(plyta.mul(-0.05)).add(zleb.mul(-0.2)).add(ziarno.mul(0.16)).add(n60.mul(0.12)).add(1));
+    lad.mulAssign(gran.mul(-0.1).add(garb.mul(-0.1)).add(plyta.mul(-0.05)).add(zleb.mul(-0.2)).add(ziarno.mul(0.16)).add(n60.mul(0.12)).add(1));
     // Z daleka drobne koryta są węższe od piksela: puszcza przejmuje ich średnią jasność.
     lad.mulAssign(smoothstep(900, 11000, piksel).mul(las).mul(0.15).add(1));
     lad.assign(mix(lad, mix(lad, P3('korytoLadu'), 0.45), rownina.mul(0.4)));
@@ -204,7 +213,7 @@ export function regulyZiemi(T, D) {
 
     // ── Śnieg gór i lądolody ──
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();
-    const snieg = smoothstep(-150, 650, e.add(ziarno.mul(420)).add(zleb.mul(260)).add(garb.mul(380)).add(sigma.mul(1.3)).sub(granica)).mul(odw(smoothstep(0.35, 0.7, stromo).mul(0.75))).mul(smoothstep(0, 200, e)).toVar();
+    const snieg = smoothstep(-150, 650, e.add(ziarno.mul(300)).add(gran.mul(520)).add(zleb.mul(160)).add(garb.mul(380)).add(sigma.mul(1.3)).sub(granica)).mul(odw(smoothstep(0.35, 0.7, stromo).mul(0.75))).mul(smoothstep(0, 200, e)).toVar();
     barwa.assign(mix(barwa, P3('snieg'), snieg.mul(0.88)));
     const lod = smoothstep(0.42, 0.56, cechy.y.add(rwany.mul(0.14))).toVar();
     barwa.assign(mix(barwa, mix(P3('lod'), P3('lodBrudny'), smoothstep(0, 0.8, n170.add(rwany.mul(0.6))).mul(0.8)), lod));
