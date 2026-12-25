@@ -58,7 +58,7 @@ export function formy(T, D, t) {
 
   /** Uskoki: proste progi o ostrej krawędzi, łagodnym grzbiecie i skończonej długości. `l` [m] odstęp, `wys` [m] wysokość progu, `ile` 0…1 udział. */
   function uskoki(m, P, l, i, wys, ile, os, piksel) {
-    const dh = float(0).toVar(), dg = vec3(0).toVar(), linia = float(0).toVar(), wPolu = float(l).mul(2).toVar(), ostro = max(piksel.mul(0.7), 260).div(wPolu).toVar();
+    const dh = float(0).toVar(), dg = vec3(0).toVar(), linia = float(0).toVar(), wPolu = float(l).mul(2).toVar(), szer = max(piksel.mul(0.7), 260).toVar(), ostro = szer.div(wPolu).toVar(), widac = min(float(420).div(szer), 1).toVar();
     naroza(odbij(P, i).div(l), (r, los) => {
       const jest = step(los.w, ile).toVar();
       // Kierunek trzyma się osi krainy z odchyłką do ±35°.
@@ -68,7 +68,8 @@ export function formy(T, D, t) {
       dh.addAssign(sig.sub(0.5).mul(2).mul(zanik).mul(okno)); dg.addAssign(kier.mul(sig.mul(sig.oneMinus()).mul(2).div(ostro).mul(okno).mul(zanik)));
       linia.assign(max(linia, exp(x.mul(x).mul(-0.6)).mul(min(okno.mul(3), 1))));
     });
-    return { h: dh.mul(wys), g: naStyczna(m, odbij(dg, i)).mul(float(wys).div(wPolu)), linia };
+    // Linia poszerzona do piksela blednie, bo próg ma 260 m.
+    return { h: dh.mul(wys), g: naStyczna(m, odbij(dg, i)).mul(float(wys).div(wPolu)).mul(widac), linia: linia.mul(widac) };
   }
 
   /** Stożki wulkaniczne z kraterem na szczycie. `l` [m] odstęp siatki, promień do 0,55 l. */

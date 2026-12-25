@@ -73,7 +73,7 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null
   const doOka = droga(poziomy, mu).toVar();
   const doSlonca = droga(poziomy, max(slonce, 0.035)).toVar();
   const lod = clamp(log2(piksel.mul(W / (R * 1000 * TAU)).div(max(0.34, length(dir.xz)))), 0, 7).toVar();
-  const falowanie = bezKraty ? texture3D(p.n, dir.sub(p.dryf).mul(171), float(0)).rgb.sub(0.49).mul(4.4 * TAU / W).mul(smoothstep(900, 2600, piksel)).toVar() : null;
+  const falowanie = bezKraty ? texture3D(p.n, dir.sub(p.dryf).mul(23), float(0)).rgb.sub(0.49).mul(7 * TAU / W).mul(smoothstep(900, 2600, piksel)).toVar() : null;
   if (bezKraty) lod.assign(max(lod, smoothstep(900, 2600, piksel).mul(1.1)));
   const czytaj = q => texture(tex.przelot.mapa, uv(bezKraty ? normalize(q).sub(p.dryf).add(falowanie) : normalize(q).sub(p.dryf)), lod).toVar();
   const dol = czytaj(dir.sub(ray.mul(doOka.x)));

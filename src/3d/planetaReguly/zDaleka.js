@@ -1,6 +1,6 @@
-// Daleka tarcza planety z reguł. Gdy piksel ma kilkanaście kilometrów, brzeg morza czy metropolia mieszczą się w ułamku piksela i w ruchu migoczą.
+// Daleka tarcza planety z reguł. Gdy piksel ma kilka kilometrów, brzeg morza czy metropolia mieszczą się w ułamku piksela: widać schodki, a w ruchu migocą.
 // Reguły liczą się wtedy w czterech punktach piksela, a wynik się uśrednia. Tarcza jest już mała, więc kosztuje to mniej niż jeden kadr z ringu.
-const OD = 15000, DO = 30000;             // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
+const OD = 2200, DO = 5000;               // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
 const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
 
 /** `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół (jednostkowe wektory kuli). Zwraca średnie { barwa, woda, nachylenie, noc }. */
