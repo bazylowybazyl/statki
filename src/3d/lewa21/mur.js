@@ -9,8 +9,8 @@
 // swoje linie samo, gdy tylko ma tam swój kształt.
 import { PRZESZKODA_LEWA } from '../../game/ringStocznia/lewa21.js';
 
-/** Pół grubości pręta [m], wysokość górnej linii i jej odsunięcie od krawędzi pokładu, odległość dolnej od obu ścian przy dolnej krawędzi (tyle wystają tam żebra), długość modelu. */
-export const LINIA_MURU = Object.freeze({ pol: 4, zGornej: -800, odKrawedzi: 4, nadZebrami: 74, dl: 946, naZakladke: 3 });
+/** Pół grubości pręta [m], wysokość górnej linii i jej miejsce względem krawędzi pokładu (na koronie niskiej burty, więc widać ją i z kanału, i z kosmosu), odległość dolnej od obu ścian przy dolnej krawędzi (tyle wystają tam żebra), długość modelu. */
+export const LINIA_MURU = Object.freeze({ pol: 4, zGornej: -783, odKrawedzi: -4, nadZebrami: 74, dl: 946, naZakladke: 3 });
 /** Barwa łuny ringu (1; 0,77; 0,50) przygaszona tak, żeby z mnożnikiem kodu 1,0 (2,94) miała luminancję 1,9: nad progiem bloomu, bez bieli. */
 const BARWA = [.81, .62, .405, 1];
 const POLOWKA = 2;

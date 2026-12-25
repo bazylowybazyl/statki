@@ -40,7 +40,7 @@ const DOK_Z_DALEKA = 'Pochylnia-DAL', NAD_RINGIEM = 330000, PRZY_RINGU = 30000;
 const MAX = Object.freeze({ blisko: 26000, prog: 9000, daleko: 7000, ruch: 1200, linie: 7000, linieDal: 3600, kregi: 1600, szyby: 1600, cien: 14000, miejscaBlisko: 5400, miejscaDaleko: 5600, miejscaRuchu: 64, miejscaCienia: 2400, obrecze: 1900 });
 
 /** Moduły pokładu niższe od niego nie rzucają na niego cienia: cały mur poza niską burtą na krawędzi. */
-const NAD_POKLADEM = POKLAD_LEWY.z + 5;
+const NAD_POKLADEM = POKLAD_LEWY.z + 20;
 /** Elementy muru z `brzeg.burta` i jego linie światła (`mur.js`). */
 const MUR = /^(gzyms|pas-|rama|slup|spod-|linia-)/;
 /** Linia światła muru w liczbie `lakier` miejsca: o tyle pikseli jest na ekranie szersza od zwykłych linii (`materialLinii`). */
