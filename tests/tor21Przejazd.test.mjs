@@ -63,7 +63,7 @@ async function jedz(G, limit, wKlatce = () => {}) {
 }
 const gotowy = (G, limit = 75) => G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, limit, 'wolna droga');
 
-for (const okret of ['custos', 'atlas', 'jacht-tn']) test(`${okret}: PORT, tunel pod miastem, Palma Nova i z powrotem do kanału przy porcie; potem Brama, E i obwód`, DLUGI, async () => {
+for (const okret of ['custos', 'atlas', 'jacht-tn', 'supercapital-tn']) test(`${okret}: PORT, tunel pod miastem, Palma Nova i z powrotem do kanału przy porcie; potem Brama, E i obwód`, DLUGI, async () => {
   const G = await gra(okret), { sc, T } = G, uklad = modulStoczni.uklad; assert.equal(uklad.droga.orbita.tunelA, true); assert.ok(T.siec && G.O.rozklad.SIEC, 'sieć w trasie i w obrazie');
   // ── port: U w miejscu startu, panel z dwoma celami, domyślnie Palma Nova ──
   const st = uklad.punkty.podejscia; assert.ok(!st.STACJA, 'miejsce startu dokłada lista strony'); wKanale(G, -19300); for (let i = 0; i < 30; i++) await G.klatka();

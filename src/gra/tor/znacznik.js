@@ -35,9 +35,9 @@ export function naEkranie(c, X, Y, Z, wy) {
   wy.x = wPrawo > 0 ? x1 : x0; wy.y = Math.max(y0, Math.min(y1, cy + Math.sin(kat) / ux * (W / 2 - Q.brzeg))); wy.kraw = true; wy.kat = kat; return wy;
 }
 
-// W doku znacznik znika razem z resztą znaków w świecie: okręt stoi, a napis zasłaniałby pracę przy nim.
+// W doku i na ekranach całego okna (mapa, uzbrojenie: `body[data-ekran]`) znacznik znika razem z resztą znaków w świecie.
 const STYL = `#tor-znacznik{${SKALA};position:fixed;left:0;top:0;z-index:19;pointer-events:none;white-space:nowrap;color:#fff4ec;font:600 ${U(19)}/1.2 ${PISMO};font-stretch:75%;font-variant-numeric:tabular-nums;${OBWODKA};will-change:transform}
-#tor-znacznik[hidden],body.bez-hud #tor-znacznik,body.na-torze #tor-znacznik,body.w-doku #tor-znacznik{display:none}
+#tor-znacznik[hidden],body.bez-hud #tor-znacznik,body.na-torze #tor-znacznik,body.w-doku #tor-znacznik,body[data-ekran] #tor-znacznik{display:none}
 #tor-znacznik div{position:absolute;bottom:calc(100% + ${U(24)});left:0;transform:translateX(-50%);text-align:center}
 #tor-znacznik small{display:block;font-size:${U(17)};color:#d9b3a7}
 #tor-znacznik svg{position:absolute;left:${U(-10)};top:${U(-22)};width:${U(20)};height:${U(20)};overflow:visible;filter:drop-shadow(0 0 ${U(1.5)} #0a0305) drop-shadow(0 0 ${U(2)} #0a0305)}
