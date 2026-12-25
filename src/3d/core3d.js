@@ -1935,7 +1935,7 @@ export const Core3D = {
   _ulozCialaPoSwiecie(freePerspective) {
     const lista = this.cialaPoSwiecie;
     if (!lista) return;
-    const mozna = freePerspective === true && this.jedenSwiat === true && this.layerActivity.warp !== true && this.fx?.kilwaterLayerActive !== true;
+    const mozna = freePerspective === true && this.jedenSwiat === true && this.fx?.kilwaterLayerActive !== true;
     for (let i = 0; i < lista.length; i++) {
       const c = lista[i], po = mozna && c.wolno() === true;
       if (po === c.po) continue;

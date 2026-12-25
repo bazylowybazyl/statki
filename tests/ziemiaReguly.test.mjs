@@ -70,3 +70,26 @@ test('morza, lód i noc stoją tam, gdzie mają', () => {
   const gren = okolica(-42, 72, 2000).barwa; assert.ok(jas(gren) > 0.35, 'Grenlandia jasna');
   assert.ok(jas(okolica(-74, 40.7, 2000, 1).noc) > 10 * (jas(okolica(-62, -5, 2000, 1).noc) + 1e-4), 'metropolia świeci, puszcza nie');
 });
+
+test('pętle na skale i sąsiednie komórki dają to samo co kod rozwinięty', () => {
+  const rozwiniete = regulyZiemi(T, { ...daneZiemiCpu(), bezSerii: true, bezPetli: true }), n = 600, k = [[], [], []];
+  for (let i = 0; i < n; i++) { const y = 1.96 * ((i + 0.5) / n) - 0.98, r = Math.sqrt(1 - y * y), f = i * 2.399963; k[0].push(r * Math.cos(f)); k[1].push(y); k[2].push(r * Math.sin(f)); }
+  for (const piksel of [90, 1500]) {
+    const w = [grunt, rozwiniete.grunt].map(f => { T.paczka(n); return f(new T.V(k.map(x => Float32Array.from(x))), new T.V([new Float32Array(n).fill(piksel)])).barwa.c; });
+    let naj = 0;
+    for (let c = 0; c < 3; c++) for (let i = 0; i < n; i++) naj = Math.max(naj, Math.abs(w[0][c][i] - w[1][c][i]));
+    assert.ok(naj < 2e-3, `piksel ${piksel}: różnica ${naj}`);
+  }
+});
+
+test('kula z reguł rysuje się po świecie, a w skoku i przy zejściu wraca do passa planet', async () => {
+  const { Core3D } = await import('../src/3d/core3d.js'), s = new THREE.Mesh(); s.layers.set(6);
+  let sama = true;
+  const c = { jedenSwiat: true, fx: { kilwaterLayerActive: false }, cialaPoSwiecie: null };
+  Core3D.rysujPoSwiecie.call(c, [s], () => sama);
+  const uloz = wolna => { Core3D._ulozCialaPoSwiecie.call(c, wolna); return s.layers.mask; };
+  assert.equal(uloz(true), 1);
+  c.fx.kilwaterLayerActive = true; assert.equal(uloz(true), 64);
+  c.fx.kilwaterLayerActive = false; sama = false; assert.equal(uloz(true), 64);
+  sama = true; assert.equal(uloz(false), 64); assert.equal(uloz(true), 1);
+});
