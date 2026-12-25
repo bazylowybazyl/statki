@@ -1,0 +1,111 @@
+// Pamięć kafli gruntu na karcie: kernel liczy reguły planety do dwóch atlasów, a materiał kuli odczytuje z nich barwę, wodę, pochylenie i światła nocy.
+// Wybór kafli i zasada działania: `kafle.js`.
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { BRAK, ILE, KAFEL, NAJWYZSZY, OSTROSC, PAS, PELNY, RAMKA, W_RZEDZIE, teksel0, utworzKafle } from './kafle.js';
+
+const { Break, Fn, If, ceil, Loop, abs, atan, clamp, cross, dot, float, floor, instanceIndex, int, length, log2, max, min, mix, normalize, screenUV, sign, smoothstep, sqrt, step, storage, tan, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } = TSL;
+const BOK = W_RZEDZIE * PELNY, GRUPA = 64, NA_RAZ = 128, KAT_SLONCA = Math.cos(0.4 * Math.PI / 180), WEJSCIE = 260;
+const POCHYL = 0.62, JASNOC = 2.5;                         // zakresy zapisu: największe pochylenie i najmocniejsze światło nocy
+const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
+
+/** Miejsce na ścianie sześcianu z kierunku: { sciana, st }. Odwrotność `kierunekKafla`. */
+function naScianie(dir) {
+  const a = abs(dir).toVar(), sciana = uint(0).toVar(), q = vec2(0).toVar();
+  If(a.x.greaterThanEqual(a.y).and(a.x.greaterThanEqual(a.z)), () => { sciana.assign(dir.x.lessThan(0).select(uint(1), uint(0))); q.assign(dir.yz.div(a.x)); })
+    .ElseIf(a.y.greaterThanEqual(a.z), () => { sciana.assign(dir.y.lessThan(0).select(uint(3), uint(2))); q.assign(dir.xz.div(a.y)); })
+    .Else(() => { sciana.assign(dir.z.lessThan(0).select(uint(5), uint(4))); q.assign(dir.xy.div(a.z)); });
+  return { sciana, st: clamp(vec2(atan(q.x), atan(q.y)).mul(2 / Math.PI).add(0.5), 0, 0.9999999).toVar() };
+}
+function kierunekKafla(sciana, st) {
+  const q = tan(st.mul(2).sub(1).mul(Math.PI / 4)).toVar(), z = float(1).sub(float(sciana.bitAnd(uint(1))).mul(2)), os = sciana.shiftRight(uint(1)).toVar(), v = vec3(q.x, q.y, z).toVar();
+  If(os.equal(uint(0)), () => { v.assign(vec3(z, q.x, q.y)); }).ElseIf(os.equal(uint(1)), () => { v.assign(vec3(q.x, z, q.y)); });
+  return normalize(v).toVar();
+}
+
+/** `zestaw` — reguły planety na karcie ({ grunt, noc, dane }), `R` [m]. */
+export function kafleKuli(nazwa, zestaw, R) {
+  const atlas = ['barwa i woda', 'pochylenie i noc'].map(n => { const t = new THREE.StorageTexture(BOK, BOK); t.name = `${nazwa} — kafle: ${n}`; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
+  const cpu = utworzKafle(), dane = new THREE.StorageBufferAttribute(cpu.wezly, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
+  dane.name = nazwa + ' — drzewo kafli'; lista.name = nazwa + ' — kafle do wypieku';
+  const wezly = storage(dane, 'uvec4', ILE).toReadOnly(), prosby = storage(lista, 'uvec4', NA_RAZ).toReadOnly(), teraz = uniform(0, 'uint'), zapas = uniform(0), T0 = teksel0(R);
+
+  // ── Wypiek ──
+  const kernel = Fn(() => {
+    const p = prosby.element(instanceIndex.div(uint(PELNY * PELNY))).toVar(), reszta = instanceIndex.mod(uint(PELNY * PELNY)).toVar(), x = reszta.mod(uint(PELNY)).toVar(), y = reszta.div(uint(PELNY)).toVar();
+    const sciana = p.x.bitAnd(uint(255)).toVar(), poziom = p.x.shiftRight(uint(8)).toVar(), dzieli = float(uint(1).shiftLeft(poziom)).toVar(), teksel = float(T0).div(dzieli).toVar();
+    // Grube kafle (z daleka) liczą się w czterech punktach teksela, inaczej brzegi mórz i miasta rwą się na schodki.
+    const ile = teksel.greaterThan(4000).select(int(4), int(1)).toVar(), barwa = vec3(0).toVar(), woda = float(0).toVar(), g = vec2(0).toVar(), noc = vec3(0).toVar(), waga = float(1).div(float(ile)).toVar();
+    Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => {
+      const o = vec2(0).toVar(), nr = float(i).toVar();
+      PUNKTY.forEach((q, k) => { If(ile.greaterThan(int(1)).and(nr.greaterThan(k - 0.5)), () => { o.assign(vec2(...q)); }); });
+      const st = vec2(p.yz).add(vec2(float(x), float(y)).add(0.5 - RAMKA).add(o).div(KAFEL)).div(dzieli), w = zestaw.grunt(kierunekKafla(sciana, st), teksel.mul(0.8).toVar());
+      barwa.addAssign(w.barwa.mul(waga)); woda.addAssign(w.woda.mul(waga)); g.addAssign(w.nachylenie.mul(waga));
+      if (zestaw.noc) noc.addAssign(zestaw.noc(w).mul(waga));
+    });
+    // Ośmiobitowy zapis z pierwiastkiem: ciemne barwy, łagodne stoki i słabe światła dostają drobniejszy krok.
+    const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = clamp(noc.z.div(max(jas, 1e-5)), 0, 1), gdzie = uvec2(p.w.mod(uint(W_RZEDZIE)).mul(uint(PELNY)).add(x), p.w.div(uint(W_RZEDZIE)).mul(uint(PELNY)).add(y)).toVar();
+    const s = clamp(g.div(POCHYL), -1, 1).toVar();
+    textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda));
+    textureStore(atlas[1], gdzie, vec4(sign(s).mul(sqrt(abs(s))).mul(0.5).add(0.5), sqrt(clamp(jas.div(JASNOC), 0, 1)), cieplo));
+  })().compute(NA_RAZ * PELNY * PELNY, [GRUPA]).setName('kafleGruntu_' + nazwa);
+  const ileGrup = [0, 1, 1]; kernel.count = ileGrup;
+
+  // ── Odczyt ──
+  const zMiejsca = (nr, w) => uvec2(nr.mod(uint(W_RZEDZIE)), nr.div(uint(W_RZEDZIE))).toVec2().mul(PELNY).add(RAMKA).add(w.mul(KAFEL)).div(BOK);
+  /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
+  function punkt(dir, poziomow, A, B, waga) {
+    const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, NAJWYZSZY).toUint().toVar(), kom = st.mul(2).toVar();
+    Loop({ start: uint(0), end: uint(NAJWYZSZY), type: 'uint', condition: '<' }, () => {
+      If(L.greaterThanEqual(cel), () => { Break(); });
+      const c = uvec2(kom).bitAnd(uvec2(1)).toVar(), w = wezly.element(nr).toVar(), slowo = c.y.equal(uint(0)).select(w.x, w.y), d = c.x.equal(uint(0)).select(slowo.bitAnd(uint(0xffff)), slowo.shiftRight(uint(16))).toVar();
+      If(d.equal(uint(BRAK)), () => { Break(); });
+      od.assign(nr); nr.assign(d); L.addAssign(uint(1)); kom.mulAssign(2);
+    });
+    // `kom` to miejsce w siatce poziomu L + 1, więc połowa daje miejsce w kaflu, ćwierć w jego rodzicu.
+    const tu = kom.mul(0.5).fract().toVar(), wyzej = kom.mul(0.25).fract(), wiek = float(teraz.sub(wezly.element(nr).z)).div(WEJSCIE);
+    const m = min(clamp(wiek, 0, 1), L.equal(cel).select(smoothstep(0, PAS, poziomow.sub(float(cel)).add(1)), float(1))).toVar(), a = zMiejsca(nr, tu).toVar();
+    const x = texture(atlas[0], a, float(0)).toVar(), y = texture(atlas[1], a, float(0)).toVar();
+    If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => { const b = zMiejsca(od, wyzej).toVar(); x.assign(mix(texture(atlas[0], b, float(0)), x, m)); y.assign(mix(texture(atlas[1], b, float(0)), y, m)); });
+    A.addAssign(vec4(x.rgb.mul(x.rgb), x.a).mul(waga)); B.addAssign(vec4(y.xy.mul(2).sub(1), y.zw).mul(waga));
+  }
+  /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }. */
+  function czytaj(dir, dx, dy, piksel, widac = null) {
+    const e = screenUV.x.mul(2).sub(1).div(1.04), poziomow = log2(float(T0).div(piksel.mul(OSTROSC))).sub(zapas.mul(e.mul(e))).toVar(), A = vec4(0).toVar(), B = vec4(0).toVar();
+    // Przy widnokręgu piksel jest wydłużony: kilka odczytów wzdłuż niego zamiast rozmycia w obie strony.
+    const dl = length(dx).toVar(), dp = length(dy).toVar(), wzdluz = dl.greaterThan(dp).select(dx, dy).toVar(), ile = clamp(ceil(max(dl, dp).mul(R).div(piksel.mul(1.7))), 1, 4).toInt().toVar(), waga = float(1).div(float(ile)).toVar();
+    if (widac) If(widac.lessThan(0.012), () => { ile.assign(int(0)); });
+    Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => { punkt(normalize(dir.add(wzdluz.mul(float(i).add(0.5).mul(waga).sub(0.5)))).toVar(), poziomow, A, B, waga); });
+    const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
+    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia.
+    return { barwa: A.rgb, woda: A.a, nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+  }
+
+  // ── Klatka ──
+  const kam = { x: 0, y: 0, z: 3, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, tx: 1, ty: 1, px: 1e-3, teraz: 1, najwyzej: 48 }, slonce = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), rozmiar = new THREE.Vector2();
+  const stan = { dane: false, czynne: true, kafli: 0, wypiekow: 0 };
+  function krok(renderer, teraz_ms) {
+    if (!stan.dane || !stan.czynne) return 0;
+    // Cienie gór leżą w kaflach razem z barwą, więc po zmianie kierunku Słońca liczą się od nowa.
+    const s = zestaw.dane.slonce?.value;
+    if (s && s.dot(slonce) < KAT_SLONCA) { slonce.copy(s); cpu.wyczysc(); }
+    // Zanim kadr się ułoży, idzie pełna porcja (ok. 1 ms karty). Potem mniej, bo w locie dochodzi po kilka kafli na klatkę.
+    kam.najwyzej = cpu.stan.gotowe ? 40 : NA_RAZ; kam.teraz = Math.max(1, teraz_ms) >>> 0;
+    const n = cpu.krok(kam);
+    teraz.value = kam.teraz; zapas.value = cpu.stan.zapas; stan.kafli = cpu.stan.zajetych;
+    if (!n) return 0;
+    dane.needsUpdate = lista.needsUpdate = true; stan.wypiekow += n;
+    ileGrup[0] = Math.ceil(n * PELNY * PELNY / GRUPA); renderer.compute(kernel);
+    return n;
+  }
+  return { atlas, czytaj, krok, kernel, stan, cpu, kam,
+    /** Kamera w osiach planety: \`oko\` [m] od jej środka, \`obrot\` — obrót kamery względem planety, \`rzut\` — macierz rzutu, \`wysokoscPx\` bufora. */
+    widok(oko, obrot, rzut, wysokoscPx) {
+      kam.x = oko.x / R; kam.y = oko.y / R; kam.z = oko.z / R; q.copy(obrot);
+      v.set(0, 0, -1).applyQuaternion(q); kam.fx = v.x; kam.fy = v.y; kam.fz = v.z; v.set(1, 0, 0).applyQuaternion(q); kam.rx = v.x; kam.ry = v.y; kam.rz = v.z; v.set(0, 1, 0).applyQuaternion(q); kam.ux = v.x; kam.uy = v.y; kam.uz = v.z;
+      // Zapas na obrót kamery: kafle tuż za brzegiem kadru są gotowe, zanim wejdą.
+      kam.tx = 1.04 / rzut.elements[0]; kam.ty = 1.04 / rzut.elements[5]; kam.px = 2 / rzut.elements[5] / Math.max(1, wysokoscPx);
+    },
+    warm(renderer) { ileGrup[0] = 0; renderer.compute(kernel); },
+    dispose() { atlas.forEach(t => t.dispose()); } };
+}

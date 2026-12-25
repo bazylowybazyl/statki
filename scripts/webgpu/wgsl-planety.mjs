@@ -168,8 +168,7 @@ async function zbuduj(tryb, out, walka = false) {
     const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb.startsWith('ziemia')) t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     const globus = tryb === 'mars' || tryb.startsWith('ziemia') ? { dzien: mapa(), noc: mapa(), ...(tryb.startsWith('ziemia') ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
     s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
-    if (tryb.startsWith('ziemia')) await gruntZiemi(s, p, globus, tryb === 'ziemiaReguly');
-    const jadra = [];
+    const jadra = (tryb.startsWith('ziemia') && await gruntZiemi(s, p, globus, tryb === 'ziemiaReguly')) || [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
     for (const q of [s.trawaNowa, s.lasNowy]) q?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });
     dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
@@ -240,7 +239,7 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
   gryz.wytnijGrunt(s.scena.children[0].material, Z);
   if (!zRegul) return;
   // Kula z reguł z chmurami silnika i dziurą gryzu.
-  const { materialZRegul } = await import('../../src/3d/planetaReguly/globZRegul.js');
+  const { kaflePlanety, materialZRegul } = await import('../../src/3d/planetaReguly/globZRegul.js');
   const kula = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), materialZRegul('ziemia', { ...cialo.uniforms, uPlanetBloom: v(0), specularTexture: v(null), hasNightTexture: v(0), sunPosition: v(new THREE.Vector3()), uSpecular: v(1),
     uRingShadowStrength: v(0), uRingShadowRadius: v(0), uRingShadowReach: v(1), uRingShadowCenter: v(new THREE.Vector2()), uSunShadowRecv: v(0), uPitMode: v(0), uBite: v(new THREE.Vector4()) }));
   kula.name = kula.material.name = 'Ziemia z reguł — kula';
@@ -248,4 +247,5 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
   gryz.wytnijKule(kula, { smuga: true, szczegol: s.uniformy.zOrbity.szczegolKuli, przed: s.uniformy.zOrbity.przedKula });
   const glebiaKuli = gryz.glebiaKuli(kula);
   s.scena.add(kula, glebiaKuli);
+  return [kaflePlanety('ziemia').kernel];
 }

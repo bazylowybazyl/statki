@@ -3,9 +3,9 @@
 //
 // Kolejność: `utworzZiemieLotu` przed `scenaPlanety` (oddaje przebieg głębi z dziurą), `wepnij(obraz)` po niej,
 // w klatce `klatka(…)` zawsze i `grunt(…)` obok `obraz.ustaw`.
-import { Group, SphereGeometry, Vector3 } from 'three/webgpu';
+import { Group, SphereGeometry, Vector3, Quaternion } from 'three/webgpu';
 import { Fn, cameraProjectionMatrix, max, min, uniform, vec4 } from 'three/tsl';
-import { zestawPlanety } from '../planetaReguly/globZRegul.js';
+import { kaflePlanety, zestawPlanety } from '../planetaReguly/globZRegul.js';
 import { utworzGryz } from './gryz3D.js';
 import { utworzGruntZOrbity } from './gruntZOrbity.js';
 import { utworzRuiny } from './ruiny3D.js';
@@ -20,6 +20,7 @@ export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
 /** Liczby Ziemi z reguł na kartę (ekran ładowania). `baza` — `document.baseURI` strony. */
 export async function wczytajReguly(core, baza) {
   for (const t of await zestawPlanety('ziemia').wczytaj(baza)) core.renderer.initTexture(t);
+  kaflePlanety('ziemia').stan.dane = true;
 }
 const OS = new Vector3(0, 1, 0);
 export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';
@@ -66,6 +67,9 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   if (zRegul && pole.rzezba) Object.defineProperty(pole.rzezba, 'tekstura', { value: zRegul.dane.tekstury[0], configurable: true });
   const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
   let scenaGruntu = null;
+  // Grunt kuli z pamięci kafli: reguły liczą się raz na miejsce, a piksel tylko je odczytuje.
+  const kafle = zRegul ? kaflePlanety('ziemia') : null, obrotOka = new Quaternion();
+  if (kafle) core.addFxStep({ name: 'Ziemia — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => stan.waga > 0 && kafle.krok(renderer, core.frameNowMs()) });
   gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli, przed: zRegul ? gruntGlobu.przedKula : null });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
@@ -89,7 +93,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     for (const [nazwa, s] of Object.entries(style)) s.obiekt.visible = nazwa === id;
     stan.styl = id;
   }
-  const stan = { h: 0, wGryzie: false, budzetRuin: 2.5, styl: '' };
+  const stan = { h: 0, waga: 1, wGryzie: false, budzetRuin: 2.5, styl: '' };
   ustawStyl('terraNova');
   const dziura = new Group();
   dziura.name = 'Ziemia — gryz';
@@ -154,8 +158,9 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
     gryz.uniformy.obrotChmur.value = kat;
     kamera = oko;
-    sama = waga >= 1;
+    sama = waga >= 1; stan.waga = waga;
     wGen.set(x, y, z).applyMatrix4(transformacja);
+    if (kafle) kafle.widok(wGen, obrotOka.copy(orientacja).invert().multiply(oko.quaternion), oko.projectionMatrix, core.composerTarget?.height || 1440);
     sun.copy(doSlonca).transformDirection(transformacja);
     // Wysokość gruntu wygładzona na 200 km: ma przesunąć rysunek globu na jego miejsce, a nie falować z każdą górą.
     if (gruntGlobu) {
