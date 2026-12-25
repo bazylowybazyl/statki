@@ -89,7 +89,8 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   (`cienTarasu21.js`). Dach działa jak planeta: pod nim gasną Słońce i odbicia, a zapalają się okna i latarnie. Wzór nie zna odległości, więc bliski i daleki taras są
   tak samo jasne. Szkło wież odbija nocą sąsiednie okna i ulice (`MIASTO_ZE_ZRODEL.szklo`): bez tego między oknami zostawała czerń. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
 - HALA C (`klockiStoczni3D.js`) ma dach, więc jej ściany i pokłady świecą lampami sufitu, szyldami i oknami z tego samego wypieku, co okręty (`poleRingu`, moc
-  `LAMPY_HALI`), z odczytem 90 m przed ścianą. Tak samo zrób każdą zamkniętą bryłę bez własnych wzorów lamp.
+  `LAMPY_HALI`), z odczytem 90 m przed ścianą, tylko w cieniu i do 30 km od oka (odczyt pola na wszystkich klockach kosztował w hali 0,3 ms). Tak samo zrób
+  każdą zamkniętą bryłę bez własnych wzorów lamp.
 - OKRĘT NA RINGU. Cień okrętów na posadzkach to mapa cienia Słońca gry (`Core3D.cienSlonca`), czytana tylko w kołach ośmiu okrętów najbliższych oka (`ustawOkretyCienia`).
 - PUŁAPKA. Tekstura głębi bez własnego celu bierze w three r183 liczbę próbek z celu, który akurat się rysuje: w passie z MSAA shader dostawał teksturę wielopróbkową.
   Zastępcza głębia w materiale musi mieć `RenderTarget`.

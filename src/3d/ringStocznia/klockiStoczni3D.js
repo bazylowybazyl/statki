@@ -23,15 +23,14 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, uniform, vec2, vec3, vec4, float, sign, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
+  Fn, If, attribute, length, uniform, vec2, vec3, vec4, float, sign, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
   positionGeometry, varyingProperty, step, mix, fract, fwidth, clamp, smoothstep
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { siatkiPortowC } from './portyC.js';
 import { GlebiaStoczni } from './glebiaStoczni.js';
-import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
-import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { sloncePunktu, swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
 import { poleRingu } from './poleSwiatla21.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { lukRuchu21 } from './lukTN.js';
@@ -285,9 +284,13 @@ export function materialBryl(U) {
     const siatka = float(1.0).sub(smoothstep(3.0, fK.add(6.0), dG)).mul(clamp(float(1.0).sub(fK.div(22.0)), 0.0, 1.0)).mul(0.12).toVar();
     // poziom dobrany do zrzutów w grze (post gry: ACES z ekspozycją — szarości 0,2 przy pełnym Lambercie wychodziły białe)
     const otoczenie = float(0.07).add(n.z.mul(0.5).add(0.5).mul(0.045));
-    const swiatlo = vec3(swiatloPortu(n, U.slonce, .36, otoczenie, U.droga)).toVar();
+    const punkt = sloncePunktu(n), swiatlo = vec3(swiatloPortu(n, U.slonce, .36, otoczenie, U.droga, { punkt })).toVar();
     // Hala C ma dach, więc Słońce jej nie rozjaśnia: jej lampy sufitu, szyldy i okna świecą na ściany i pokłady z tego samego wypieku, co na okręty.
-    if (U.droga) swiatlo.addAssign(poleRingu(pozycjaWzglOka().add(n.mul(ODSUN))).natezenie(n).mul(LAMPY_HALI));
+    // Tylko w cieniu i do 30 km od oka: na ścianach w Słońcu lamp nie widać, a odczyt pola kosztuje.
+    if (U.droga) {
+      const lampy = float(0).toVar(); lampy.assign(max(smoothstep(.4, .7, punkt.okolica).oneMinus(), smoothstep(.02, .2, punkt.lum).oneMinus()).mul(smoothstep(20000, 30000, length(punkt.P)).oneMinus()));
+      If(lampy.greaterThan(.001), () => { swiatlo.addAssign(poleRingu(punkt.P.add(n.mul(ODSUN))).natezenie(n).mul(LAMPY_HALI).mul(lampy)); });
+    }
     const cien = swiatlo.mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
     const col = vec3(v.col).toVar();
     const em = float(v.emis).toVar();
