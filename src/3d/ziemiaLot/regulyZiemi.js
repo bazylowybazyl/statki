@@ -125,7 +125,7 @@ export function regulyZiemi(T, D) {
     });
     // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22, 7 i 4 km.
     const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)).add(drobne.x.mul(900)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420)).add(drobne.y.mul(520))));
-    const koryto = S.koryto.mul(sucho).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
+    const koryto = S.koryto.mul(sucho).mul(odw(smoothstep(82, 86, abs(m.uv.y.sub(0.5)).mul(180)))).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
     const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
     // Szum granic: plamy lądu mają ostre, postrzępione brzegi na każdej skali, którą widać.
     const rwany = n60.mul(0.5).add(n22.mul(0.42)).add(drobne.x.mul(0.36)).add(drobne.y.mul(0.28)).add(drobne.z.mul(0.2)).toVar();
@@ -146,12 +146,14 @@ export function regulyZiemi(T, D) {
       const pole = smoothstep(0.08, 0.2, n170.add(n60.mul(0.5))).mul(w).toVar();
       If(pole.greaterThan(0.02), () => { t.seria([[21000, 2, 0.2], [6500, 5, 0.1]], (l, i, ile) => { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); }); });
     });
-    // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna.
+    const lod = smoothstep(0.42, 0.56, cechy.y.add(rwany.mul(0.14))).toVar();
+    // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna. Na lądolodzie te same grzbiety układa wiatr w śniegu.
     piaski.assign(max(pustynia.mul(smoothstep(-0.05, 0.12, n170.mul(0.6).add(n60.mul(0.7)))), naDnie.mul(smoothstep(0.06, 0.2, n60.mul(0.75).sub(n170.mul(0.45)).add(n22.mul(0.22)).sub(0.06)))).mul(rowno).mul(smoothstep(30, 160, h)).mul(odw(panew)).mul(odw(wulkan)).mul(odw(koryto)).mul(odw(rownina.mul(0.7))));
-    If(piaski.mul(wchodzi(3400, piksel)).greaterThan(0.02), () => {
+    const zaspy = max(piaski, lod.mul(rowno).mul(0.55)).toVar();
+    If(zaspy.mul(wchodzi(3400, piksel)).greaterThan(0.02), () => {
       const Pw = m.P.add(w60.xyz.mul(60000 * 2600)).toVar();
       wydma.assign(0);
-      t.seria([[2700, 2, 150, 0.7], [1050, 4, 38, 0.3]], (l, i, wys, udzial) => { const a = F.wydmy(m, Pw, l, i, wys, piksel); doloz(a, piaski); wydma.addAssign(a.grzbiet.mul(udzial)); });
+      t.seria([[2700, 2, 150, 0.7], [1050, 4, 38, 0.3]], (l, i, wys, udzial) => { const a = F.wydmy(m, Pw, l, i, wys, piksel); doloz(a, zaspy); wydma.addAssign(a.grzbiet.mul(udzial)); });
     });
     // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
     const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
@@ -227,8 +229,9 @@ export function regulyZiemi(T, D) {
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();
     const snieg = smoothstep(-150, 650, e.add(ziarno.mul(300)).add(gran.mul(520)).add(zleb.mul(160)).add(garb.mul(380)).add(sigma.mul(1.3)).sub(granica)).mul(odw(smoothstep(0.35, 0.7, stromo).mul(0.75))).mul(smoothstep(0, 200, e)).toVar();
     barwa.assign(mix(barwa, P3('snieg'), snieg.mul(0.88)));
-    const lod = smoothstep(0.42, 0.56, cechy.y.add(rwany.mul(0.14))).toVar();
-    barwa.assign(mix(barwa, mix(P3('lod'), P3('lodBrudny'), smoothstep(0, 0.8, n170.add(rwany.mul(0.6))).mul(0.8)), lod));
+    // Pył osiada w smugach wzdłuż spadku lodu, a na brzegu lądolodu odsłania się stary, brudny lód.
+    const smugi = smoothstep(0.02, 0.4, n22.mul(0.6).add(drobne.x.mul(0.35)).add(n170.mul(0.5)).add(wydma.sub(0.3).mul(0.25))).mul(0.22), brzegLodu = odw(smoothstep(0.55, 0.86, cechy.y.add(rwany.mul(0.12)))).mul(0.75);
+    barwa.assign(mix(barwa, mix(P3('lod'), P3('lodBrudny'), max(smugi, brzegLodu)), lod));
 
     // ── Przemysł ──
     const wolne = odw(lod).toVar();

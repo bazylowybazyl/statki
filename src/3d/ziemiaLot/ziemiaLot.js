@@ -102,15 +102,14 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // gryzu (wiązka elektrowni leży na kuli). Przy zejściu, gdy kula miesza się z terenem, wszystko wraca do passa planet.
   let sama = true;
   if (zRegul) {
-    const siatki = [cialo.mesh];
+    const siatki = [cialo.mesh, gryz.glebiaKuli(cialo.mesh)];
     dziura.traverse(o => { if (o.isMesh) siatki.push(o); });
-    cialo.mesh.renderOrder = 2;
     core.rysujPoSwiecie?.(siatki, () => sama);
   }
   core.warmup.add({ name: dziura.name, objects: () => [gryz.wnetrze, elektrownia], layer: 6, phase: 'loading' });
 
   // Przy starcie pod 145 km glob jest schowany i zwykłe klatki ładowania go nie kompilują.
-  core.warmup.add({ name: 'Ziemia — glob i chmury', objects: () => [cialo.mesh, cialo.clouds, cialo.halo].filter(Boolean),
+  core.warmup.add({ name: 'Ziemia — glob i chmury', objects: () => [cialo.mesh, ...cialo.mesh.children, cialo.clouds, cialo.halo].filter(Boolean),
     ortho: false, phase: 'loading' });
 
   const dal = uniform(1);

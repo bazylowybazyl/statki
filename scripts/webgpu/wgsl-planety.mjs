@@ -245,5 +245,6 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
   kula.name = kula.material.name = 'Ziemia z reguł — kula';
   s.uniformy.zOrbity.wepnijPogode(s.przelot.pogoda, s.uniformy.obloki);
   gryz.wytnijKule(kula, { smuga: true, szczegol: s.uniformy.zOrbity.szczegolKuli });
-  s.scena.add(kula);
+  const glebiaKuli = gryz.glebiaKuli(kula);
+  s.scena.add(kula, glebiaKuli);
 }
