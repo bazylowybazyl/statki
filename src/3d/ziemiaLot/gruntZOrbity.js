@@ -43,8 +43,9 @@ export function teksturaMasek(dane, w = MASKI.w, h = MASKI.h) {
   return oddajDanePoWyslaniu(t);
 }
 
-/** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. */
-export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
+/** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. `zestaw` — reguły planety (`zestawPlanety`): barwa,
+ * woda, rzeźba i światła nocy idą z nich zamiast z map, reszta wzoru (światło, mgiełka, powietrze) jest ta sama. */
+export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = null) {
   const c = cialo.uniforms, powloka = cialo._atmGry, mgielka = powloka.mgielka;
   const barwaMgielki = mgielka ? mgielka.baza.clone().multiplyScalar(mgielka.mnoznik) : c.uHazeColor.value;
   const U = { uHazeStrength: float(c.uHazeStrength.value), uHazeBeta: vec3(...c.uHazeBeta.value), uHazeColor: vec3(...barwaMgielki) };
@@ -75,10 +76,12 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
 
   /** Rozpraszanie w powłoce od oka do gruntu. Lustro `atmosphereScatter`, w wierzchołku, bo zmienia się powoli. */
   function wierzcholek({ u, lokalne, dir, odstep }) {
+    if (!zestaw) {
     const uv = naKuli(dir).uv, m = vec2(fract(uv.x), uv.y).toVar(), wiatr = u.profil?.chmuryGlobu?.wiatr ?? 0, poziom = clamp(log2(max(odstep.div(4900), 1)), 0, 8).toVar();
     const odplynely = vec2(fract(uv.x.sub(u.czasChmur.mul(wiatr / (TAU * R)))), uv.y);
     const q = chmury ? texture(chmury, odplynely, poziom).rgb.toVar() : vec3(0), pyl = dot(q, vec3(0.299, 0.587, 0.114)).mul(smoothstep(0.85, 0.5, q.b.div(max(q.r, 0.001))));
     nocIPyl.assign(vec4(texture(noc, m, poziom).rgb, pyl));
+    }
     // Grunt i oko względem poziomu zera globu: glob też nie wie, że dawne lądy leżą na 5 km.
     const oko = vec3(0, 0, float(1).add(u.wys.div(R))).toVar(), P = lokalne.div(R).add(vec3(0, 0, 1)).toVar();
     const droga = P.sub(oko).toVar(), t1 = length(droga).toVar(), rd = droga.div(max(t1, 1e-7)).toVar();
@@ -143,6 +146,12 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
    * z ok. 1000 km w dół przybywa go po trochu i nic nie zależy od tego, co akurat się rysuje. `szum(i, skala, przes)` — szum
    * plam w punkcie przesuniętym o `przes` metrów. Zwraca barwę mapy, normalną z mapy i mnożnik jasności o średniej 1.
    */
+  /** To samo z reguł: szczegół mają w sobie, więc mnożnik jest równy 1. */
+  function szczegolZRegul({ szum: rowny, dir, piksel, naSlonce, miejsce: { E, N, uv } }) {
+    const g = zestaw.grunt(dir, piksel), pochyly = normalize(dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y))).toVar(), szum = bezPowtorek(rowny, dir);
+    const zero = vec4(0.5125, 0.4809, 0.4804, 0.5), pobierz = (i, skala, okres) => { const q = zero.toVar(); If(piksel.lessThan(okres), () => { q.assign(szum(i, skala)); }); return q; };
+    return { mapa: vec3(g.barwa).toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: vec3(zestaw.noc(g, piksel)).toVar() };
+  }
   function szczegol({ szum: rowny, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: ileRzezby = float(1), miejsce: { E, N, naMape, uv } }) {
     // Szum odejmuje własną średnią: inaczej grunt byłby stale o kilka procent jaśniejszy albo ciemniejszy od mapy.
     const R0 = 0.5125, G0 = 0.4809, B0 = 0.4804, A0 = 0.5, zero = vec4(R0, G0, B0, A0);
@@ -298,7 +307,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
   function barwa({ u, dir, ray, dx, dy, piksel, slonce: mu, faktura, stromo, szum }) {
     const miejsce = naKuli(dir), gx = miejsce.naMape(dx).toVar(), gy = miejsce.naMape(dy).toVar();
     const naSlonce = u.E.mul(u.sun.x).add(u.N.mul(u.sun.y)).add(u.Z.mul(u.sun.z)).toVar();
-    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male } = szczegol({ szum, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
+    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male, woda: wodaRegul, noc: nocRegul } = (zestaw ? szczegolZRegul : szczegol)({ szum, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
     // Słońce globu: Lambert na mapie normalnych, z bliska płaski grunt, bo rzeźbę daje już teren.
     const kat = max(mu, 0).toVar(), zGlobu = sunTransmittance(mu, U).mul(mix(kat, rzezba, zMapy(u))).mul(jasnosc).toVar();
     // Nocą glob jest czarny. Przy gruncie zostaje poświata silnika, żeby było widać ziemię pod okrętem.
@@ -306,7 +315,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     const wSilniku = vec3(...NIEBO).add(vec3(...SLONCE).mul(kat));
     const detal = faktura.mul(mnoznik).toVar();
     // Woda na mapie jest chłodna, każdy ląd ciepły. Połysk jak na globie.
-    const mokro = smoothstep(1.02, 1.3, zMapki.b.div(max(zMapki.r, 0.001))).toVar();
+    const mokro = (wodaRegul ?? smoothstep(1.02, 1.3, zMapki.b.div(max(zMapki.r, 0.001)))).toVar();
     const naOko = u.E.mul(ray.x).add(u.N.mul(ray.y)).add(u.Z.mul(ray.z)).negate();
     const polysk = pow(max(dot(pochyly, normalize(naSlonce.add(naOko))), 0), 42).mul(rzezba).mul(1.2).mul(sunTransmittance(mu, U));
     // Brzegi mórz na mapie są dokładniejsze niż w terenie. Sucha ziemia z barwą wody zostaje nią z wysoka, a z bliska to osad
@@ -316,7 +325,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     // Śnieg na mapie to średnia z grani i ścian. Z bliska ściany są gołą skałą, a śnieg między nimi o tyle jaśniejszy.
     const bialo = smoothstep(0.3, 0.52, min(zMapki.r, zMapki.b)).mul(smoothstep(110000, 40000, u.wys)), skala = smoothstep(0.3, 0.62, stromo);
     osad.mulAssign(mix(1, mix(1.07, 0.42, skala), bialo));
-    return { mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), albedo: osad.mul(detal), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
+    return { noc: nocRegul, mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), albedo: osad.mul(detal), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
       woda: zMapki.mul(zGlobu.add(poswiata)).add(vec3(0.55, 0.62, 0.78).mul(polysk)) };
   }
 
@@ -338,7 +347,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     const zostaje = (miasto ? mix(miasto.swiatla, 1, smoothstep(9000, 17000, dystans)) : float(1)).mul(odw(woda));
     const wynik = warstwa.add(vec3(0.55, 0.62, 0.78).mul(orbita.polysk.mul(odw(woda)))).toVar();
     If(mu.lessThan(0.06), () => {
-      const n = nocIPyl.rgb.toVar(), jas = dot(n, vec3(0.299, 0.587, 0.114)).toVar();
+      const n = (orbita.noc ?? nocIPyl.rgb).toVar(), jas = dot(n, vec3(0.299, 0.587, 0.114)).toVar();
       const miasta = n.mul(0.55).mul(smoothstep(0.006, 0.025, jas)).add(n.mul(jas.mul(jas)).mul(5)).mul(odw(smoothstep(-0.10, 0.06, mu)));
       wynik.addAssign(swiatlaMiast(miasta, orbita.dir.mul(R), orbita.piksel, orbita.srednie, orbita.male, miasto?.ulice).mul(zostaje));
     });
