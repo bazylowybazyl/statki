@@ -182,8 +182,9 @@ try {
     snopy: ['n.obraz.snopy = 0', 'n.obraz.snopy = 1'], soczewki: ['n.obraz.soczewki = 0', 'n.obraz.soczewki = 1'], cienie: ['n.obraz.cienie = false', 'n.obraz.cienie = true'],
     lampy: ['n.lampy.podswietlenie.I = n.lampy.podswietlenie.poklad = 0', 'n.lampy.podswietlenie.I = n.lampy.podswietlenie.poklad = 1'] };
   for (const id of T === 'nowe' && args.czesci ? lista(args.czesci) : []) {
-    await tryb(T); await scena(id); await json(`${HAK}.przewin(${chwila})`); await evaluate(cdp, `${HAK}.limit = 0`);
-    const w = raport.koszt[id].czesci = {};
+    const [sc, uj] = id.split(':');
+    await tryb(T); await scena(sc, uj ? spis[sc].ujecia.indexOf(uj) : 0); await json(`${HAK}.przewin(${chwila})`); await evaluate(cdp, `${HAK}.limit = 0`);
+    const w = (raport.koszt[id] ??= {}).czesci = {};
     for (const [co, [gas, zapal]] of Object.entries(CZESCI)) {
       const d = [];
       for (let r = 0; r < 3; r++) { const z = (await probki(T))[0]; await evaluate(cdp, `(() => { const n = ${NASTAWY}; ${gas}; })()`); const b = (await probki(T))[0]; await evaluate(cdp, `(() => { const n = ${NASTAWY}; ${zapal}; })()`); d.push(z - b); }

@@ -352,7 +352,7 @@ export class Snopy {
       const nx = D[o + POLE.NX], ny = D[o + POLE.NY], nz = D[o + POLE.NZ];
       A[s + 12] = nx; A[s + 13] = ny; A[s + 14] = nz; A[s + 15] = nx * e[12] + ny * e[13] + nz * e[14] + D[o + POLE.ND];
       const nr = P.maska[r], cien = nr >= 0 && this.maski.dane.array[nr * VEC4_MASKI * 4 + 14] > 0, wKlebie = this._wKlebie(D, o, R);
-      A[s + 16] = cien ? nr : -1; A[s + 17] = cien ? (q > 2 ? 16 : q > 1 ? 8 : 6) : q > 2 ? 12 : wKlebie ? 8 : 6; A[s + 18] = 1; A[s + 19] = wKlebie ? U.kul.value : 0;     // snop z dala od dymu nie pyta o kłęby
+      A[s + 16] = cien ? nr : -1; A[s + 17] = cien ? (q > 2 ? 16 : q > 1 && wKlebie ? 8 : 6) : q > 2 ? 12 : wKlebie ? 8 : 6; A[s + 18] = 1; A[s + 19] = wKlebie ? U.kul.value : 0;     // snop z dala od dymu nie pyta o kłęby
       const tlo = Math.max(0, wej.osrodek.tlo || 0);
       this._powietrze(wej.osrodek, D, o, A, s);
       A[s + 24] = tlo; A[s + 25] += Math.min(1, tlo) / DROGA_GASZENIA;

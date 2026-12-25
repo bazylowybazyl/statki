@@ -7,13 +7,13 @@
 // ============================================================
 
 /** Bok kafla [px bufora]. */
-export const KAFEL = 64;
+export const KAFEL = 32;
 export const MAX_CIAGOW = 2048;
-const KUL_NA_SNOP = 28, BOK_MAX = 512;
+const KUL_NA_SNOP = 28, KAFLI_NA_START = 16384;
 
 export class KafleSnopow {
   constructor() {
-    this.maska = new Uint8Array(BOK_MAX * 4);
+    this.maska = new Uint8Array(KAFLI_NA_START);
     this.tx = 0; this.ty = 0; this.pelny = false; this.n = 0; this.ile = 0;
     /** Ciągi: x · 1, y · 2¹⁰, długość · 2²⁰ [kafle]. */
     this.ciagi = new Uint32Array(MAX_CIAGOW);
