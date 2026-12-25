@@ -109,10 +109,12 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
     zbior(n, s, zwrot, bok, dl);
   }
   /** Wieża, która może rzucić cień na element muru w `s`: ostatnia od strony Słońca przed jego końcem → `CW` = [droga względem przęsła, bok; ujemny dla mniejszej, 0 bez wieży]. */
-  const CW = [0, 0], naMurze = wieze.filter((w) => w.rodzaj !== 'molo'), CIEN_WIEZY = 4500; let zSlonca = -1;
+  const CW = new Float64Array(2), naMurze = wieze.filter((w) => w.rodzaj !== 'molo'), wiezeS = Float64Array.from(naMurze, (w) => w.s), CIEN_WIEZY = 4500; let zSlonca = -1;
   function cienWiezy(m, s) {
-    CW[0] = m.muru; CW[1] = 0; if (m.rodzaj !== RODZAJ.mur && m.rodzaj !== RODZAJ.lico) return; let naj = CIEN_WIEZY;
-    for (let i = 0; i < naMurze.length; i++) { const w = naMurze[i], x = s - w.s, d = -zSlonca * (x - o.obwod * Math.round(x / o.obwod)) + m.dl / 2; if (d > 0 && d < naj) { naj = d; CW[0] = wzgl(w.s); CW[1] = w.rodzaj === 'mur' ? -w.bok : w.bok; } }
+    CW[0] = m.muru; CW[1] = 0; if (m.rodzaj !== RODZAJ.mur && m.rodzaj !== RODZAJ.lico) return;
+    const kres = s - zSlonca * m.dl / 2; let a = 0, b = wiezeS.length; while (a < b) { const c = (a + b) >> 1; if (wiezeS[c] < kres) a = c + 1; else b = c; }      // wieże stoją w kolejności drogi
+    const i = zSlonca < 0 ? a - 1 : a; if (i < 0 || i >= wiezeS.length || Math.abs(kres - wiezeS[i]) > CIEN_WIEZY) return;
+    CW[0] = wzgl(wiezeS[i]); CW[1] = naMurze[i].rodzaj === 'mur' ? -naMurze[i].bok : naMurze[i].bok;
   }
   /** Skala wzdłuż: długość miejsca mierzy się na osi kanału, a dalej od niej łuk jest dłuższy (Y samego modelu dolicza shader). */
   const skalaM = (m, bok, dl) => dl * (1 + bok / r) / m.dl;

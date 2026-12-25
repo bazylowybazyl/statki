@@ -127,6 +127,9 @@ test('mur: każdy element układu stoi na swoim miejscu, przy oku i w dali, a ki
   // skos: element leży wzdłuż krawędzi, a jego skrajne punkty wypadają na niej (4 m)
   const d = L.bufory.miejsca, z = L.biblioteka.zakres.get('gzyms:z2')[0]; let sprawdzone = 0;
   for (const r of [L.listy.rPrzod, L.listy.rTyl]) for (let i = 0; i < r.l.ile; i++) if ((r.l.d[2 * i] & 0xffffff) === z) { const m = r.l.d[2 * i + 1] * POLA_MIEJSCA, s = d[m + 8] + k0 * K, b = d[m + 9], kat = d[m + 11], pol = 473 * d[m + 6]; for (const zn of [-1, 1]) { const x = s + zn * pol * Math.cos(kat) / (1 + b / o.r), y = b + zn * pol * Math.sin(kat); assert.ok(Math.abs(brzeg.szer(x) - y) < 4, `gzyms w ${s | 0}: ${y | 0} zamiast ${brzeg.szer(x) | 0}`); sprawdzone++; } } assert.ok(sprawdzone > 250);
+  // cień wieży: element za nią (Słońce świeci tu zza rufy) zna jej oś, a element daleko od wież nie ma żadnej
+  const M65 = wiezeOrbity21(o).wieze.find((w) => w.id === 'M65'), lica = [...L.biblioteka.zakres].filter(([n]) => /^pas-waski.*:z/.test(n)).map(([, q]) => q[0]); slonce.value.set(.5, .4, .756).normalize(); let zCieniem = 0; const katK = o.kat - k0 * K / o.r, zRufy = slonce.value.x * Math.sin(katK) - slonce.value.y * Math.cos(katK) < 0 ? 1 : -1;
+  for (const r of [L.listy.rBlisko, L.listy.rProg, L.listy.rPrzod]) for (let i = 0; i < r.l.ile; i++) if (lica.includes(r.l.d[2 * i] & 0xffffff)) { const m = r.l.d[2 * i + 1] * POLA_MIEJSCA, za = (d[m + 8] + k0 * K - M65.s) * zRufy; if (za > 0 && za < 1800) { assert.ok(d[m + 15] === -Math.fround(M65.bok) && Math.abs(d[m + 12] + k0 * K - M65.s) < 1, `element ${za | 0} m za wieżą: ${d[m + 15]} ${d[m + 12]}`); assert.ok(Math.abs(d[m + 7] - .4) < 1e-6); zCieniem++; } } assert.ok(zCieniem >= 2);
 });
 
 test('linie światła muru: dolna przez całe miasto, górna z przerwą w portach i bramach, a z orbity zostają same', () => {
