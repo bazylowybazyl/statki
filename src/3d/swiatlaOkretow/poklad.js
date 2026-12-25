@@ -15,7 +15,7 @@ export const POKLAD = {
   zasieg: [0.3, 36, 560],          // × długość okrętu, najmniej, najwięcej [j.]
   sigma: 0.45, rdzen: 0.7,          // rozkład w wiązce, ten sam co w podświetleniu
   bok: 60, gora: 48, ku: 3,        // połowy kątów wiązki i pochylenie osi ku blasze [°]
-  maszt: Object.freeze([0.11, 0.07, 0.045]),   // wysokość lampy w ułamku zasięgu: niższa tam, gdzie wyższą zawadziłyby lufy
+  maszt: Object.freeze([0.07, 0.11, 0.045]),   // wysokość lampy w ułamku zasięgu; druga i trzecia, gdy pierwszej coś zawadza
   moc: 8, sufit: 4.5,               // z tej liczby bierze moc `LAMPY` (oprawyOkretow.js); sufit jak `SUFIT_LAMPEK` (maski.js)
   cel: 0.9, najwiecej: 2.6,         // oświetlenie, przy którym blacha jest już czytelna, i powyżej którego jest za jasna
   kara: 1.6, przeciek: 0.8,         // ile kosztuje prześwietlenie i światło za zasłoną
@@ -23,7 +23,7 @@ export const POKLAD = {
   rozstaw: 0.55                     // najbliższa druga lampa pokładowa, w zasięgach
 };
 /** Ile lamp pokładowych ma okręt (parzyście). */
-export const kompletPokladu = (dl) => 2 * Math.round(ogr(4 + dl / 170, 4, 14) / 2);
+export const kompletPokladu = (dl) => 2 * Math.round(ogr(5 + dl / 150, 4, 14) / 2);
 export const zasiegPokladu = (dl) => ogr(POKLAD.zasieg[0] * dl, POKLAD.zasieg[1], POKLAD.zasieg[2]);
 
 const wiazka = (q, s = POKLAD.sigma, r = POKLAD.rdzen) => (q >= 1 ? 0 : (1 - q) ** 2 * (r * Math.exp(-q / (2 * s * s)) + 1 - r));
