@@ -1,7 +1,7 @@
 // Stacja kolei ringu w PRAWDZIWEJ grze: podejście w kanale, zamówienie klawiszem U, kolejka, dokowanie, przejazd wyłączonym okrętem, rozruch,
 // rezygnacja i okręt z priorytetem. Klawisze idą przez zdarzenia okna, tak jak u gracza.
 //   node scripts/webgpu/tor-stacja.mjs [--uklad duzy|dzisiejszy] [--rozm 1920x1080] [--out .tmp/tor21/stacja] [--okret atlas|jacht-tn|…]
-//     [--trasa obwod,miasto]   dokąd w scenach `dok` i `jazda`: do miasta B (klawisz E) albo obwodem z powrotem przed Bramę; dwie trasy jadą po kolei
+//     [--trasa obwod,miasto]   dokąd w scenach `dok` i `jazda`: do miasta B (bez wyboru) albo obwodem z powrotem przed Bramę (klawisz E); dwie trasy jadą po kolei
 //     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec,tablica,odbicia,powrot]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
 //                                                       widoki — wolna kamera nad wyrzutnią i pod nią (przebieg platform w kanale),
 //                                                       koniec — ostatnie 20 km i odjazd pustej platformy (osobno, bo przestawia miejsce startu),
@@ -99,7 +99,8 @@ try {
     if (SCENY.includes('jazda')) {
       const tJ = Date.now(); await klawisz('KeyW'); await czekajNa("t.stan === 'jedzie' && t.v > 1500", 10, 'odjazd'); await klawisz('KeyW', 'keyup'); await zrzut('odjazd');
       const K = await js('return h.tor.trasa().krok'), sR = await js('return h.tor.trasa().sRozjazdu');
-      if (sR && !OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'zjazd'", 5, 'wybór miasta B klawiszem E'); }
+      if (sR) await czekajNa("t.wybor === 'zjazd'", 5, 'bez wyboru kierunek na miasto B');
+      if (sR && OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'prosto'", 5, 'wybór powrotu klawiszem E'); }
       const U = OBWOD ? await js('const O = h.tor.wnetrze().trasa.obwod; return { od: h.tor.wnetrze().trasa.koniecJazdy(1e12) - O.koniec, luk: O.uPowrotu, koniec: O.koniec }') : null;
       const kadry = OBWOD ? [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['zwrotnica', sR - 12000], ['na-obwodzie', U.od + 40000], ['luk', U.od + 147000], ['wiraz', U.od + .35 * U.luk], ['pod-ringiem', U.od + .7 * U.luk], ['pas-powrotny', U.od + U.luk + 2e5], ['zjazd-a', U.od + U.koniec - 150000]] : [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['portal-klif', 836 * K], ['portal-klif-blisko', 847 * K], ['tunel', 915 * K]];
       for (const [n, s0] of kadry) { await czekajNa(`t.s > ${s0}`, 60, n); const s = await zrzut(n); if (s.zasilanie !== 0) zle(`${n}: okręt nie jest wyłączony`); }
@@ -174,7 +175,7 @@ try {
       const q = { lista: !!el && getComputedStyle(el).display !== 'none', znak: !!z && !z.hidden, strefy: S, na: N.filter((n) => S.some((r) => r.x1 > r.x0 && n.x0 < r.x1 && n.x1 > r.x0 && n.y0 < r.y1 && n.y1 > r.y0)).map((n) => n.txt) };`;
     const hud = () => js(HUD + ' return q;'), lista = async (ma, gdzie) => { await sleep(300); const q = await hud(); if (q.lista !== ma) zle(`${gdzie}: lista celów ${q.lista ? 'widoczna' : 'schowana'}`); return q; };
     await zrzut('tablica-stacja'); await lista(true, 'stacja');
-    await js('await h.tor.przestaw(735); await h.runFrames(60); return 1'); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
+    await js("await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await lista(false, 'platforma czeka'); await zrzut('tablica-czeka');
     await klawisz('KeyW'); await czekajNa('h.tor.rozjazd().widac > .9', 30, 'znak rozjazdu'); const z = await hud(); await zrzut('tablica-znak'); await klawisz('KeyW', 'keyup');
     if (z.strefy.length !== 2 || !z.strefy.every((r) => r.x1 > r.x0)) zle('strefy toru: ' + JSON.stringify(z.strefy));
     const w = await js(`const w = { klatek: 0, zZnakiem: 0, na: {} }, U = h.tor.wnetrze().trasa, t0 = performance.now(), od = U.koniecJazdy(1e12) - U.obwod.koniec; while (h.wnetrze.fiz.torStan.s < od + 147000 && performance.now() - t0 < 60000) { await h.runFrames(1); ${HUD} w.klatek++; if (q.znak) w.zZnakiem++; for (const n of q.na) w.na[n] = (w.na[n] ?? 0) + 1; } return w;`);
@@ -191,7 +192,7 @@ try {
     const W0 = { dawne: { granicaPoswiaty: 1e4 }, nowe: {} }, W1 = { ...W0, 'dawne-bez-planety': { poswiata: 0 }, 'dawne-bez-slonca': { granicaPoswiaty: 1e4, klucz: 0 }, 'dawne-bez-nieba': { granicaPoswiaty: 1e4, envOdb: 0, envRozpr: 0 }, 'dawne-bez-pedu': { granicaPoswiaty: 1e4, ped: 0 }, 'nowe-przygaszone': { envOdb: .84, sufitPolysku: .143, sufitKrawedzi: .6 } };
     const seria = async (n, w) => { await js("document.body.classList.add('bez-hud'); h.ustaw({ pauza: true }); await h.runFrames(3); return 1"); for (const k in w) { await ust(w[k]); await zrzut(`${n}-${k}`, { pauza: true }); } await ust({}); };
     for (const az of [0, 90, 180, 270]) { await js(`h.kamera({ tryb: 'wolna' }); h.kamera({ az: ${az}, kat: 48, zoom: .62, przes: [0, 0, 0] }); await h.runFrames(6); return 1`); await seria('stacja-' + az, W0); }
-    await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); await h.tor.przestaw(735); await h.runFrames(60); return 1"); await klawisz('KeyW');
+    await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); await h.tor.przestaw(735); await h.tor.kierunek('prosto'); await h.runFrames(60); return 1"); await klawisz('KeyW');
     const od = await js('const U = h.tor.wnetrze().trasa; return U.koniecJazdy(1e12) - U.obwod.koniec');
     for (const km of String(args.km || '75,105,147,180,225,285,345,400').split(',').map(Number)) { await czekajNa(`t.s > ${od + km * 1000}`, 60, km + ' km'); await seria('km' + km, km === 147 ? W1 : { nowe: {}, 'nowe-przygaszone': W1['nowe-przygaszone'] }); await js('h.ustaw({ pauza: false }); return 1'); }
     await klawisz('KeyW', 'keyup'); await js("document.body.classList.remove('bez-hud'); return 1");

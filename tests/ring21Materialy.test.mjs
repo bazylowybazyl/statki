@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
 import { Fn, float, textureStore, uniform, uvec2, vec3, vec4 } from 'three/tsl';
 import { RING, U21, kerneleWNode, miasto } from './helpers/giRinguCpu.mjs';
+import { pozaGalezia } from './helpers/pozaGalezia.mjs';
 import { LightGrid } from '../src/3d/fx/lightGrid.js';
 import { materialMetropolii, OSIE_MIASTA, OSIE_PARCELI, stykSciany, swiatloOtoczenia } from '../src/3d/ringStocznia/materialMetropolii.js';
 import { geometriaSylwety21, materialSylwet21 } from '../src/3d/ringStocznia/sylwety21.js';
@@ -46,28 +47,6 @@ function wgsl(mesh) {
   return [b.vertexShader, b.fragmentShader];
 }
 const ile = (kod, wzorzec) => (kod.match(wzorzec) || []).length;
-
-/** Zmienne czytane poza gałęzią, w której dostały wartość: three tworzy zmienną przy pierwszym użyciu, więc wyrażenie policzone
- *  najpierw w `If` jest poza nim zerem, bez błędu. Przypisanie w obu gałęziach `if / else` liczy się jak przed nimi. */
-function pozaGalezia(kod) {
-  const zle = [], stos = [new Set()], gora = () => stos[stos.length - 1];
-  for (const l of kod.slice(kod.indexOf('// flow')).split('\n')) {
-    const s = l.trim();
-    if (!s || /^(var|let) /.test(s)) continue;
-    if (s.startsWith('}')) {
-      const b = stos.pop();
-      if (!stos.length) break;
-      if (s !== '}') { gora().obok = b; stos.push(new Set()); continue; }   // } else {
-      if (gora().obok) { for (const v of b) if (gora().obok.has(v)) gora().add(v); gora().obok = null; } else if (b.warunek) gora().obok = b;
-      continue;
-    }
-    if (!s.startsWith('if')) gora().obok = null;
-    const a = s.match(/^(nodeVar\d+)(\.\w+)? = (.*)/);
-    for (const [v] of (a ? a[3] : s).matchAll(/\bnodeVar\d+/g)) if (!stos.some((b) => b.has(v))) zle.push(v);
-    if (s.endsWith('{')) { const b = new Set(); b.warunek = s.startsWith('if'); stos.push(b); } else if (a) gora().add(a[1]);
-  }
-  return zle;
-}
 
 test('Ring 21, materiały miasta: każda postać czyta światło odbite, a bez odbić nie dostaje żadnej z ich tekstur', () => {
   for (const jest of [true, false]) {

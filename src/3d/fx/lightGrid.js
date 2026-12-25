@@ -424,8 +424,8 @@ export class LightGrid {
 
   /**
    * TSL: pętla po światłach komórki punktu P (vec3, układ LOKALNY siatki). Dla każdego
-   * światła w zasięgu woła cb({ toL, att, col, scatter, dist, flare, owner, x, range }):
-   *   toL — wektor jednostkowy od P do światła, att — tłumienie × stożek × cień,
+   * światła w zasięgu woła cb({ poz, toL, att, col, scatter, dist, flare, owner, x, range }):
+   *   poz — położenie światła (układ siatki), toL — wektor jednostkowy od P do światła, att — tłumienie × stożek × cień,
    *   col — barwa × moc × gain, scatter — rozpraszanie w ośrodku (L1.w),
    *   dist — odległość, flare — rozbłysk lampy (L3.y), owner — właściciel (L3.w),
    *   x — odległość / zasięg, range — zasięg (kadłuby skupiają zanik świateł efektów po swojemu —
@@ -471,7 +471,7 @@ export class LightGrid {
               att.mulAssign(this.shadows.visibility(L3.z, P));
             });
           }
-          cb({ toL, att, col: L1.xyz.mul(this.gain), scatter: L1.w, dist, flare: L3.y, owner: L3.w, x, range: L0.w });
+          cb({ poz: L0.xyz, toL, att, col: L1.xyz.mul(this.gain), scatter: L1.w, dist, flare: L3.y, owner: L3.w, x, range: L0.w });
         });
       });
     });
@@ -755,6 +755,32 @@ function bowPairAlive(entity, along, side) {
   return set.alive[0] | (set.alive[1] << 1);
 }
 
+// RAMA 3D (`opts.pose.rama` = { pos, R }, osie sceny, R wierszami; nowa gra): lampy układają się jak na płaszczyźnie gry, a rama
+// przenosi je razem z kadłubem. Bez niej reflektory okrętu nad planetą świeciły w płaszczyźnie z = 0, tysiące kilometrów pod nim.
+const _rama = { on: false, q: new Float64Array(9), cx: 0, cy: 0, z: 0 };
+const _wRamie = { x: 0, y: 0, z: 0 };
+function ustawRame(rama, angle, cx, cy) {
+  const R = rama ? rama.R : null;
+  _rama.on = !!R && Number.isFinite(rama.pos?.[2]);
+  if (!_rama.on) return;
+  const c = Math.cos(angle), s = Math.sin(angle), q = _rama.q;
+  _rama.cx = cx; _rama.cy = cy; _rama.z = rama.pos[2];
+  // Kurs zdjęty z ramy (kąt gry = −kurs w scenie), bo lampy leżą już w kursie okrętu.
+  for (let i = 0; i < 9; i += 3) { q[i] = R[i] * c + R[i + 1] * s; q[i + 1] = R[i + 1] * c - R[i] * s; q[i + 2] = R[i + 2]; }
+}
+function naRamie(x, y, z) {
+  const p = _wRamie;
+  p.x = x; p.y = y; p.z = z;
+  if (_rama.on) { obrocNaRame(x - _rama.cx, y - _rama.cy, z); p.x += _rama.cx; p.y += _rama.cy; p.z += _rama.z; }
+  return p;
+}
+function obrocNaRame(x, y, z) {
+  const p = _wRamie, q = _rama.q;
+  p.x = x; p.y = y; p.z = z;
+  if (_rama.on) { p.x = q[0] * x + q[1] * y + q[2] * z; p.y = q[3] * x + q[4] * y + q[5] * z; p.z = q[6] * x + q[7] * y + q[8] * z; }
+  return p;
+}
+
 /**
  * Światła pola statku: reflektory dalekie (znaczniki `road` edytora), reflektory
  * otoczenia (`flood`, z obrysu: rufa i burty), światło dookoła, grupy czerwonych lamp
@@ -766,7 +792,9 @@ function bowPairAlive(entity, along, side) {
  * opts: { floods, nav, strength, time, owner, profile (FIELD_/CAVE_SHIP_LIGHTS),
  *         shadows (atlas z `request(...)`), spotShadows, pose }.
  * `pose` { x, y, angle } (świat gry; kąt jak `entity.angle`, bez obrotu sprite'a) — poza, w której rysuje się kadłub
- * (gracz: poza renderu, RenderWorld.playerPose); brak / niepełna — poza encji (koniec kroku fizyki).
+ * (gracz: poza renderu, RenderWorld.playerPose); brak / niepełna — poza encji (koniec kroku fizyki). `pose.rama` — rama 3D
+ * okrętu: reflektory i lampy idą z kadłubem na jego wysokość i w jego przechyle. Światło dookoła zostaje w płaszczyźnie gry, bo to
+ * sztuczne doświetlenie pyłu pasa: przy kadłubie rozjaśniałoby okręt w cieniu planety, a ten ma świecić tylko własnymi lampami.
  * Reflektory dalekie dzielą jedną mapę cienia (średnia poza pary na dziobie), każdy
  * reflektor otoczenia ma własną. Zwraca wspólny obiekt `far` (średnia pozycja i oś
  * reflektorów dalekich — kamera mapy cienia), nadpisywany przy kolejnym wywołaniu.
@@ -801,6 +829,7 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
   // NPC w grze całkują x/y (pos to lustro) — jak FieldLights.addShip.
   const ex = _pose.on ? _pose.x : (Number(entity.pos?.x ?? entity.x) || 0);
   const ey = _pose.on ? _pose.y : (Number(entity.pos?.y ?? entity.y) || 0);
+  ustawRame(_pose.on ? pose.rama : null, angle, ex - ox, -(ey - oy));
   _one[0] = entity;
   _emitters.length = 0;
   buildRoadLightWorldEmitters(_one, _emitterOptions);
@@ -832,23 +861,25 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
     for (let i = 0; i < _farCount; i++) {
       const f = _far[i];
       spotAxis(f.dx, f.dy, sp.tiltDeg, a);
-      f.ax = a.ax; f.ay = a.ay; f.az = a.az;
+      const os = obrocNaRame(a.ax, a.ay, a.az);
+      f.ax = os.x; f.ay = os.y; f.az = os.z;
       far.n++;
       far.x += f.x - ox; far.y += -(f.y - oy);
-      far.ax += a.ax; far.ay += a.ay; far.az += a.az;
+      far.ax += f.ax; far.ay += f.ay; far.az += f.az;
     }
-    far.x /= far.n; far.y /= far.n;
+    const sr = naRamie(far.x / far.n, far.y / far.n, sp.z);
+    far.x = sr.x; far.y = sr.y; far.z = sr.z;
     const al = Math.hypot(far.ax, far.ay, far.az) || 1;
     far.ax /= al; far.ay /= al; far.az /= al;
     far.coneDeg = sp.coneDeg;
     far.range = range;
-    if (atlas && opts.spotShadows !== false) far.shadow = atlas.request(true, far.x, far.y, sp.z, far.ax, far.ay, far.az, sp.coneDeg, range);
+    if (atlas && opts.spotShadows !== false) far.shadow = atlas.request(true, far.x, far.y, far.z, far.ax, far.ay, far.az, sp.coneDeg, range);
     const half = Math.max(1, Math.min(170, sp.coneDeg)) * Math.PI / 360;
     const I = sp.intensity / Math.sqrt(farShare);
     for (let i = 0; i < _farCount; i++) {
-      const f = _far[i];
+      const f = _far[i], p = naRamie(f.x - ox, -(f.y - oy), sp.z);
       grid.add(
-        f.x - ox, -(f.y - oy), sp.z, range,
+        p.x, p.y, p.z, range,
         sp.color[0] * I * k, sp.color[1] * I * k, sp.color[2] * I * k,
         sp.scatter ?? 1, f.ax, f.ay, f.az,
         Math.cos(half), Math.cos(half * (sp.innerFrac ?? 0.45)), sp.flare ?? 1, far.shadow, owner
@@ -863,14 +894,14 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
       const em = _emitters[i];
       if (!em.flood) continue;
       spotAxis(em.dir.x, em.dir.y, fl.tiltDeg, a);
-      const x = em.x - ox;
-      const y = -(em.y - oy);
-      const shadow = atlas && opts.spotShadows !== false ? atlas.request(false, x, y, fl.z, a.ax, a.ay, a.az, fl.coneDeg, floodRange) : 0;
+      const os = obrocNaRame(a.ax, a.ay, a.az), ax = os.x, ay = os.y, az = os.z;
+      const p = naRamie(em.x - ox, -(em.y - oy), fl.z);
+      const shadow = atlas && opts.spotShadows !== false ? atlas.request(false, p.x, p.y, p.z, ax, ay, az, fl.coneDeg, floodRange) : 0;
       const fI = fl.intensity * (Number(em.power) || 1.5) / 1.5;
       grid.add(
-        x, y, fl.z, floodRange,
+        p.x, p.y, p.z, floodRange,
         fl.color[0] * fI * k, fl.color[1] * fI * k, fl.color[2] * fI * k,
-        fl.scatter ?? 0.5, a.ax, a.ay, a.az,
+        fl.scatter ?? 0.5, ax, ay, az,
         Math.cos(fh), Math.cos(fh * (fl.innerFrac ?? 0.4)), fl.flare ?? 0.3, shadow, owner
       );
     }
@@ -888,8 +919,8 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
       const c = _clusters[i];
       // Lampa świeci tylko w błysku: poza nim bez światła w siatce.
       if (!(c.pulse > 0.004)) continue;
-      const intensity = nv.intensity * c.power * c.pulse * k;
-      grid.add(c.x - ox, -(c.y - oy), nv.z, Math.max(nv.minRange, c.rangeWorld * nv.rangeMul),
+      const intensity = nv.intensity * c.power * c.pulse * k, p = naRamie(c.x - ox, -(c.y - oy), nv.z);
+      grid.add(p.x, p.y, p.z, Math.max(nv.minRange, c.rangeWorld * nv.rangeMul),
         c.color.r * intensity, c.color.g * intensity, c.color.b * intensity, nv.scatter,
         0, 0, -1, OMNI, 0, 0, 0, owner);
     }

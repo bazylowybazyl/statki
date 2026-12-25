@@ -14,8 +14,9 @@ import { doSceny, wzgledemOka, zagnij } from './ramaB.js';
 import { BOK_KORON } from './morzeTekstury.js';
 import { siatkaSkrawkow } from './skrawki.js';
 import { ogrodyMariny, wMarinie } from './marina.js';
-import { PLAZA, ZASIEG_PARASOLI, barwaParasola, losyParasola } from './parasole.js';
+import { PLAZA, ZASIEG_PARASOLI, barwaParasola, losyParasola, sredniaParasoli, wolnaPlaza } from './parasole.js';
 import { SWIATLO, dzienZ, gladko, kolo, komorka, kregi, los2, natezenie, pas, trzy, wOczku, widocznosc, z1, z2, z3 } from './morzeSwiatlo.js';
+import { lampyWzgorz, lunaMiasta, poswiataZabudowy } from './morzeOdbicia.js';
 import { szumPlanu, woda, wodaDna } from './morzeWoda.js';
 
 /** Co rysuje siatka stała: numer w czwartej liczbie pozycji. */
@@ -26,18 +27,18 @@ const PIASEK = [[.80, .69, .50], [.70, .575, .39]], MOKRY = [.47, .375, .25], BR
  * Piasek z rysunkiem plaży: rzędy parasoli z cieniem i leżakami w kwaterach jednej barwy, między kwaterami przejścia. Z daleka oczko mniejsze od
  * piksela przechodzi w średnią barwę kwatery, więc plaża zostaje kolorowa i nie migocze.
  */
-function plaza({ W, q, w, n2, n3, L, S, brzegW, zOka, zarosla }) {
+function plaza({ W, q, w, n2, n3, L, S, brzegW, zOka, zarosla, plac }) {
   const piach = z3(mix(trzy(PIASEK[0]), trzy(PIASEK[1]), n2).mul(n3.mul(.14).add(.93))); piach.assign(mix(trzy(MOKRY), piach, gladko(2, 13, L)));
   const { oczko: o, promien: r0, cos: C, sin: D } = PLAZA, u = z2(vec2(q.x.mul(C).sub(q.y.mul(D)), q.y.mul(C).add(q.x.mul(D)))), k = z2(komorka(u, o)), { los, los_b, losK, wolne } = losyParasola(k);
-  const daleko = z1(gladko(2.6, 7, w)), srodek = z2(wOczku(u, o).sub(vec2(los.sub(.5), los_b.sub(.5)).mul(1.3)));
+  const daleko = z1(gladko(2.6, 7, w)), srodek = z2(wOczku(u, o).sub(vec2(los.sub(.5), los_b.sub(.5)).mul(PLAZA.rozrzut)));
   // czy parasol stoi, rozstrzyga miejsce jego środka, inaczej brzeg plaży ucinałby koła
-  const Ls = z1(brzegW(q.sub(vec2(srodek.x.mul(C).add(srodek.y.mul(D)), srodek.y.mul(C).sub(srodek.x.mul(D)))))), stoi = z1(wolne.mul(step(.10, los)).mul(step(20, Ls)).mul(step(Ls, S.sub(9))).mul(step(1, L)).mul(gladko(.22, .08, zarosla)));
+  const Ls = z1(brzegW(q.sub(vec2(srodek.x.mul(C).add(srodek.y.mul(D)), srodek.y.mul(C).sub(srodek.x.mul(D)))))), stoi = z1(wolnaPlaza({ los: { los, wolne }, L: Ls, piasek: S, plac, zarosla }).mul(step(1, L)));
   const ku = vec2(W.slonce.x.mul(C).add(W.slonce.y.mul(D)), W.slonce.x.mul(D).sub(W.slonce.y.mul(C))).div(max(W.slonce.z, .3)).mul(2.3), odl = z1(length(srodek)), pod = kolo(srodek.add(ku), r0 + .1, w), lezak = clamp(float(.42).sub(abs(abs(srodek.x).sub(.75))).div(w).add(.5), 0, 1).mul(clamp(float(1.05).sub(abs(srodek.y.add(3.1))).div(w).add(.5), 0, 1)), dach = kolo(srodek, r0, w);
   const barwa = barwaParasola(losK, los_b), rysunek = gladko(ZASIEG_PARASOLI[0], ZASIEG_PARASOLI[1], zOka);      // bliżej stoją prawdziwe parasole (`parasole.js`), zostaje sam cień
   // osiem klinów tkaniny: strona do Słońca jaśniejsza, szew co 45 stopni
   const kl = abs(srodek.x.mul(srodek.y).mul(4).mul(srodek.x.mul(srodek.x).sub(srodek.y.mul(srodek.y)))).div(max(odl.pow(4), .05)), swiatlo = dot(srodek, ku).div(max(length(ku), .1)).div(r0).mul(.20).add(.94).sub(gladko(.10, .0, kl).mul(.13).mul(gladko(.6, .1, w)));
   const blisko = z3(piach.mul(pod.mul(-.45).add(1))); blisko.assign(mix(blisko, vec3(.86, .82, .74), lezak.mul(rysunek))); blisko.assign(mix(blisko, barwa.mul(swiatlo), dach.mul(rysunek)));
-  const srednio = mix(piach.mul(.86), barwa, Math.PI * r0 * r0 / (o * o)); return mix(piach, mix(blisko, srednio, daleko), stoi.mul(mix(float(1), .92, daleko)));
+  const srednio = mix(piach.mul(.86), sredniaParasoli(losK), Math.PI * r0 * r0 / (o * o)); return mix(piach, mix(blisko, srednio, daleko), stoi.mul(mix(float(1), .92, daleko)));
 }
 
 /** Dżungla na wzgórzach i skała na stromym. `N` — normalna zbocza (rama), zwraca barwę i normalną z koronami. */
@@ -46,7 +47,9 @@ function wzgorza({ T, q, qx, qy, h, N, n2, n3, w }) {
   kA.assign(t.sample(a).grad(ax, ay)); kB.assign(t.sample(vec2(a.x.mul(.31).sub(a.y.mul(.42)), a.x.mul(.42).add(a.y.mul(.31))).add(.31)).grad(vec2(ax.x.mul(.31).sub(ax.y.mul(.42)), ax.x.mul(.42).add(ax.y.mul(.31))), vec2(ay.x.mul(.31).sub(ay.y.mul(.42)), ay.x.mul(.42).add(ay.y.mul(.31)))));
   // drobne korony i rzadsza warstwa drzew wyższych od reszty: z daleka zostaje jej rysunek
   const nk = kA.xy.sub(.5).add(kB.xy.sub(.5).mul(.55)), swiatlo = z1(kA.b.mul(.62).add(kB.b.mul(.38))), ton = z1(kA.a.mul(.6).add(n2.mul(.7)).sub(.12));
-  k1.assign(mix(vec3(.018, .036, .016), vec3(.044, .072, .026), ton)); k1.assign(mix(k1, vec3(.078, .088, .030), gladko(.88, .99, kA.a).mul(gladko(.47, .6, n2)))); k1.mulAssign(swiatlo.mul(1.18).add(.10));
+  k1.assign(mix(vec3(.018, .036, .016), vec3(.044, .072, .026), ton));
+  // płaty lasu po 150–500 m: chłodny, ciemny gaj, młody jasny las i oliwkowe zbocza; grzbiety jaśniejsze od dolin
+  const p1 = z1(szumPlanu(T, 'w', q, qx, qy, 460)), p2 = z1(szumPlanu(T, 'y', q.add(310), qx, qy, 210)); k1.assign(mix(k1, k1.mul(vec3(.60, .74, 1.02)), gladko(.50, .59, p1).mul(.85))); k1.assign(mix(k1, k1.mul(vec3(1.42, 1.36, 1.02)).add(vec3(.003, .007, .001)), gladko(.49, .41, p1).mul(gladko(.45, .57, p2)))); k1.assign(mix(k1, k1.mul(vec3(1.22, 1.04, .80)), gladko(.52, .60, p2).mul(.6))); k1.assign(mix(k1, vec3(.078, .088, .030), gladko(.88, .99, kA.a).mul(gladko(.47, .6, n2)))); k1.mulAssign(swiatlo.mul(1.18).add(.10));
   const pion = z1(szumPlanu(T, 'x', vec2(q.x.add(q.y.mul(.6)).mul(.5), h.mul(2.2)), qx, qy, 60)), skala = z3(mix(vec3(.170, .165, .130), vec3(.345, .325, .270), pion).mul(n3.mul(.5).add(.75))); skala.assign(mix(skala, vec3(.050, .085, .028), gladko(.50, .60, n2).mul(.75)));
   const stromo = z1(gladko(.50, .66, N.z.oneMinus().add(n2.sub(.5).mul(.24))));
   return { barwa: z3(mix(k1, skala, stromo)), N: z3(normalize(N.add(vec3(nk.x, nk.y.negate(), 0).mul(stromo.oneMinus()).mul(1.25).mul(gladko(60, 6, w))))), las: stromo.oneMinus() };
@@ -57,7 +60,7 @@ function wzgorza({ T, q, qx, qy, h, N, n2, n3, w }) {
  * o gotowych wierzchołkach. `T` — tekstury (`mapyGruntu`, `wzoryMorza`), `S` — `morze.json: stale`, `M` — opis rastra.
  */
 export function materialGruntu({ W, T, O, S, M, X0, co }) {
-  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cienB = cienMiasta(W), stale = co === 'stale', vQ = varyingProperty('vec4', 'vMorzeQ'), vR = varyingProperty('vec3', 'vMorzeR'), vS = varyingProperty('vec3', 'vMorzeS'), mapaWys = { t: T.wysokosc, x0: M.x0 - X0, g0: M.g0, krok: M.krok, nx: M.nx, ny: M.ny };
+  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cienB = cienMiasta(W), lunaP = lunaMiasta(W, X0), stale = co === 'stale', vQ = varyingProperty('vec4', 'vMorzeQ'), vR = varyingProperty('vec3', 'vMorzeR'), vS = varyingProperty('vec3', 'vMorzeS');
   mat.name = 'Palma Nova / ' + ({ kafle: 'grunt i laguna', krawedz: 'grunt przy krawędzi', stale: 'lustra palmy i mury' })[co];
   mat.positionNode = Fn(() => {
     const plan = vec3(0).toVar(), dol = float(0).toVar(), rodzaj = float(0).toVar();
@@ -89,18 +92,18 @@ export function materialGruntu({ W, T, O, S, M, X0, co }) {
       const E = z3(natezenie({ W, N: plaskie, NS: plaskie, relS, wid, dzien, cien: cien.mul(.58).add(.42), ao: float(1) })); E.addAssign(wspolne.walka(plaskie, relS));
       // lustro zatoki sięga do lica liścia, a `brzeg` liczy się od stopy plaży 34 m dalej i w głębi zatoki rośnie pięć razy szybciej niż metry
       const d = z1(mix(max(L.negate(), 0), max(float(36).sub(select(L.greaterThan(0), L, L.div(5))), 1.5), lustro));
-      kolor.assign(woda({ W, T, O, q, qx, qy, w, h, V, relS, odl, d, bas: lustro.mul(.42), E, sl, noc, mapaWys }));
+      kolor.assign(woda({ W, T, O, X0, q, qx, qy, w, h, V, relS, odl, d, bas: lustro.mul(.42), E, sl, wid, noc, dzien }));
     });
     If(lad.greaterThan(.001).and(dno.lessThan(.5)), () => {
       const pias = z1(p2.x.mul(255)), plac = p2.y, gory = z1(g4.z), ao = z1(g4.w), wP = z1(max(wL, .3)), odPromenady = L.sub(pias);
-      const n2 = z1(szumPlanu(T, 'y', q, qx, qy, 110)), n3 = z1(szumPlanu(T, 'z', q, qx, qy, 26)), barwa = z3(plaza({ W, q, w, n2, n3, L, S: pias, zOka: odl, zarosla: gory, brzegW: (p) => texture(T.brzeg, vec2(0)).sample(p.sub(vec2(M.x0 - X0, M.g0)).div(M.krok).add(.5).div(vec2(M.nx, M.ny))).level(0).r })), N = z3(N0);
+      const n2 = z1(szumPlanu(T, 'y', q, qx, qy, 110)), n3 = z1(szumPlanu(T, 'z', q, qx, qy, 26)), barwa = z3(plaza({ W, q, w, n2, n3, L, S: pias, zOka: odl, zarosla: gory, plac, brzegW: (p) => texture(T.brzeg, vec2(0)).sample(p.sub(vec2(M.x0 - X0, M.g0)).div(M.krok).add(.5).div(vec2(M.nx, M.ny))).level(0).r })), N = z3(N0);
       // ogrody: trawniki, kępy drzew i wijące się alejki; promenada za plażą i place z płyt 24 m
       // Z bliska kępy drzew stoją na trawniku naprawdę (`drzewaMorza.js`). Dalej zostaje po nich miękki, ciemniejszy park, a nie łaty jak na siatce maskującej.
-      const zDala = z1(gladko(1.1, 4.5, w)), szumK = z1(szumPlanu(T, 'w', q, qx, qy, 150).add(n3.sub(.5).mul(.3))), kepa = z1(mix(gladko(.50, .56, szumK), gladko(.36, .60, szumK).mul(.62).add(.26), zDala)), trawa = z3(mix(trzy(TRAWA[0]), trzy(TRAWA[1]), n2).mul(n3.mul(.55).add(.72)).mul(mix(vec3(1), vec3(.62, .66, .72), zDala))), wz = wzgorza({ T, q, qx, qy, h, N: stale ? z3(mix(N0, normalize(attributeN().add(vec3(0, 0, 1.2))), skr)) : N0, n2, n3, w });
+      const zDala = z1(gladko(1.1, 4.5, w)), szumK = z1(szumPlanu(T, 'w', q, qx, qy, 150).add(n3.sub(.5).mul(.3))), kepa = z1(mix(gladko(.50, .56, szumK), gladko(.40, .60, szumK).mul(.78).add(.11), zDala)), trawa = z3(mix(trzy(TRAWA[0]), trzy(TRAWA[1]), n2).mul(n3.mul(.55).add(.72)).mul(mix(vec3(1), vec3(.88, .88, .84), zDala))), wz = wzgorza({ T, q, qx, qy, h, N: stale ? z3(mix(N0, normalize(attributeN().add(vec3(0, 0, 1.2))), skr)) : N0, n2, n3, w });
       const a1 = abs(szumPlanu(T, 'x', q, qx, qy, 260).sub(.5)), a2 = abs(szumPlanu(T, 'y', q.add(90), qx, qy, 340).sub(.48)), wA = w.mul(.0008).add(.0022), alejka = z1(gladko(1, 0, min(a1, a2).div(wA).sub(.7)).mul(clamp(float(.0030).div(wA), 0, 1)).mul(gladko(.47, .53, szumPlanu(T, 'z', q.add(700), qx, qy, 420))));      // co druga kończy się w trawie, bo zamknięte pętle wyglądały jak warstwice
       const fugi = max(pas(q.x, 24, 1.1, w), pas(q.y, 24, 1.1, w)), plyty = max(pas(q.x, 6, .22, w), pas(q.y, 6, .22, w)), bruk = z3(mix(trzy(BRUK[0]), trzy(BRUK[1]), fugi.mul(.9)).mul(los2(komorka(q.sub(3), 6)).sub(.5).mul(.10).mul(gladko(8, 2, w)).add(1)).mul(plyty.mul(-.16).add(1)).mul(n3.mul(.2).add(.9)));
       const ogrod = z3(mix(trawa, wz.barwa.mul(1.05), kepa.mul(.85))); ogrod.assign(mix(ogrod, bruk.mul(vec3(.74, .68, .56)), alejka.mul(mix(float(.62), .06, zDala)))); ogrod.assign(mix(ogrod, bruk, gladko(.42, .58, plac)));
-      if (!stale) ogrodyMariny({ W, S, X0, q, L, w, n2, n3, bruk, trawa: z3(trawa.mul(mix(vec3(1), vec3(1.72, 1.62, 1.45), zDala))), kolor: ogrod });
+      if (!stale) ogrodyMariny({ W, S, X0, q, L, w, n2, n3, bruk, trawa: z3(trawa.mul(mix(vec3(1), vec3(1.22, 1.20, 1.24), zDala))), kolor: ogrod });
       const promenada = clamp(odPromenady.div(wP).add(.5), 0, 1).mul(clamp(float(24).sub(odPromenady).div(wP).add(.5), 0, 1)), zaPlaza = clamp(odPromenady.div(wP).add(.5), 0, 1);
       ogrod.assign(mix(ogrod, bruk, stale || !S.marina ? promenada : promenada.mul(wMarinie(S, X0, q).oneMinus()))); barwa.assign(mix(barwa, ogrod, zaPlaza)); barwa.assign(mix(barwa, wz.barwa, gory)); N.assign(normalize(mix(N, wz.N, max(gory, zaPlaza.mul(kepa).mul(plac.oneMinus())))));
       const krawedznik = z1(gladko(2.2, .8, abs(odPromenady.sub(1.2))).mul(clamp(float(1.4).div(w), 0, 1)).mul(gory.oneMinus())); barwa.assign(mix(barwa, vec3(.78, .75, .68), krawedznik.mul(.8)));
@@ -111,8 +114,13 @@ export function materialGruntu({ W, T, O, S, M, X0, co }) {
         const kraj = gladko(.0, .10, fract(vQ.w).add(n2.sub(.5).mul(.16))); barwa.assign(mix(trawa.mul(.72), wz.barwa, kraj)); N.assign(normalize(mix(attributeN(), wz.N, kraj)));
       });
       // liście i korony łapią Słońce także z boku
-      const lisc = z1(max(max(gory.mul(wz.las), zaPlaza.mul(kepa).mul(plac.oneMinus()).mul(promenada.oneMinus())).mul(mur.oneMinus()), skr.mul(wz.las))), nl = z1(mix(max(dot(N, W.slonce), 0), max(dot(N, W.slonce).add(.22).div(1.22), 0), lisc)), NS = z3(doSceny(W, N)), E = z3(natezenie({ W, N, NS, relS, wid, dzien, cien, ao: max(ao, skr), nl }));
-      E.addAssign(wspolne.walka(NS, relS));
+      const lisc = z1(max(max(gory.mul(wz.las), zaPlaza.mul(kepa).mul(plac.oneMinus()).mul(promenada.oneMinus())).mul(mur.oneMinus()), skr.mul(wz.las))), nl = z1(mix(max(dot(N, W.slonce), 0), max(dot(N, W.slonce).add(.22).div(1.22), 0), lisc)), NS = z3(doSceny(W, N)), E = z3(natezenie({ W, N, NS, relS, wid, dzien, cien: stale ? mix(cien, float(1), skr.mul(.5)) : cien, ao: max(ao, skr), nl }));
+      E.addAssign(wspolne.walka(NS, relS)); E.addAssign(lunaP(Pr, N).mul(3));
+      // noc na zboczach: chłodne niebo, łuna miasta od strony laguny, turkus wody u stóp, ciepło lamp przy drogach i świateł hoteli
+      If(noc.greaterThan(.02), () => {
+        const zb = z1(max(gory, skr).mul(noc)), kuMiastu = z1(clamp(N.y.mul(.75).add(.25), 0, 1)), lampy = z1(lampyWzgorz({ O, X0, q })), swiatla = z3(poswiataZabudowy({ O, X0, q }));
+        E.addAssign(vec3(.13, .16, .22).mul(N.z.mul(.6).add(.4)).add(vec3(.42, .27, .15).mul(kuMiastu)).add(vec3(.04, .30, .34).mul(gladko(150, 14, h)).mul(kuMiastu)).mul(zb)); E.addAssign(vec3(1, .52, .24).mul(lampy.mul(2.4).mul(noc)).add(swiatla.mul(noc.mul(1.1))));
+      });
       const ziemia = z3(barwa.mul(E));
       // mokry piasek odbija niebo i Słońce, sucha reszta jest matowa
       const Hv = normalize(V.add(W.slonce)), mokro = gladko(11, 1, L).mul(zaPlaza.oneMinus()).mul(skr.oneMinus()); ziemia.addAssign(sl.mul(max(dot(N, Hv), 0).pow(40)).mul(mokro.mul(.35)));

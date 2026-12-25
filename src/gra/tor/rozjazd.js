@@ -1,14 +1,15 @@
 // ROZJAZDY TORU W GRZE: wybór kierunku na zwrotnicy, znak przed nią i ruch iglicy. Stan jazdy to migawka `fiz.torStan`, tu jest tylko to, co widzi
 // i naciska gracz. Logika (`krokRozjazdu`, `opisRozjazdu`) jest czysta, DOM ma `utworzZnak`.
 //
-// Bez wyboru platforma jedzie dalej, obwodem. E przełącza na zjazd do miasta i z powrotem, od startu aż do chwili, w której iglica musi już stać.
+// Bez wyboru platforma z miasta A jedzie do Palma Nova ('zjazd'). E przełącza na pętlę powrotną ('prosto', obwód) i z powrotem, od startu aż do chwili,
+// w której iglica musi już stać.
 import { S_OBWODU, S_POWROTU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
-import { IGLICA, LUKI } from '../../game/tor21/obwod21.js';
+import { LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
 
 export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
   id: 'torRozjazdy', nazwa: 'Rozjazdy i dodatkowe pasy toru', krotko: 'rozjazdy', tryb: 'przeladuj', domyslna: 'wlaczone',
-  opis: 'Tor szybkiego ruchu: pasy od strony planety z wielkim pasem z naprzeciwka, zwrotnica przed miastem B (E — zjazd do miasta, bez wyboru obwód z zakrętem na burcie) i powrót pod miasto A.',
+  opis: 'Tor szybkiego ruchu: pasy od strony planety z wielkim pasem z naprzeciwka i zwrotnica przed Palma Nova. Platforma jedzie do Palma Nova, a E zawraca ją: zakręt na burcie nad planetą i z powrotem do miasta, z którego jedziesz.',
   opcje: Object.freeze([Object.freeze({ wartosc: 'wlaczone', etykieta: 'włączone' }), Object.freeze({ wartosc: 'wylaczone', etykieta: 'wyłączone' })])
 });
 
@@ -21,11 +22,11 @@ export const ROZJAZD = Object.freeze({
   poRozjezdzie: 1.6    // [s] znak zostaje jeszcze chwilę
 });
 
-export function utworzStanRozjazdu() { return { iglica: 1, ruch: 1, most: 0, ruchMostu: 0, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false }; }
+export function utworzStanRozjazdu() { return { iglica: 0, ruch: 0, most: 0, ruchMostu: 0, wybor: 'zjazd', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false }; }
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
- * Krok raz na klatkę: `st` — migawka toru, `klawisz` — czy gracz trzyma klawisz zjazdu. Zwraca kierunek do zlecenia rdzeniowi ('zjazd' | 'prosto')
+ * Krok raz na klatkę: `st` — migawka toru, `klawisz` — czy gracz trzyma klawisz zmiany kierunku. Zwraca kierunek do zlecenia rdzeniowi ('zjazd' | 'prosto')
  * albo null. Zmiana kierunku działa od pierwszej chwili na platformie; po blokadzie klawisz już nic nie robi.
  */
 export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
@@ -33,8 +34,8 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   if (!trasa.obwod) return null;
   // most powrotu podnosi się, gdy platforma rusza z miasta B, 280 km przed nim, a chowa się dopiero za nią
   { const k = dt / ROZJAZD.ruch, cel = st?.trzyma && naPowrocie(st.s) ? 1 : 0; Q.ruchMostu += Math.max(-k, Math.min(k, cel - Q.ruchMostu)); Q.most = gladko(Q.ruchMostu); }
-  if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'prosto'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 1, dt); }
-  Q.wybor = st.wybor ?? 'prosto'; if (Q.zlecony === Q.wybor) Q.zlecony = null;
+  if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'zjazd'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 0, dt); }
+  Q.wybor = st.wybor ?? 'zjazd'; if (Q.zlecony === Q.wybor) Q.zlecony = null;
   const przed = !naObwodzie(st.s) && st.s < trasa.sRozjazdu, droga = trasa.sRozjazdu - st.s;
   // czas z prędkości, z jaką platforma tam dojedzie: przed zwrotnicą hamuje, więc zwykłe dzielenie zaniżałoby go o jedną trzecią
   Q.zostalo = przed ? droga / Math.max(400, (st.v + Math.min(st.v, trasa.limit(trasa.sRozjazdu - 1))) / 2) : Infinity;
@@ -44,8 +45,8 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   let rozkaz = null; if (wcisniety && przed && !Q.zablokowany) rozkaz = Q.zlecony = (Q.zlecony ?? Q.wybor) === 'zjazd' ? 'prosto' : 'zjazd';
   Q.po = przed ? 0 : Q.po + dt; const pokaz = przed ? Q.zostalo < ROZJAZD.znak && st.v > 1000 : Q.po < ROZJAZD.poRozjezdzie && Q.widac > 0;
   Q.widac = Math.min(1, Math.max(0, Q.widac + (pokaz ? dt * 3 : -dt * 2.5)));
-  // opuszczona zostaje, dopóki cała platforma z niej nie zjedzie, także na postoju
-  const naIglicy = przed || !naObwodzie(st.s) && st.s < trasa.sRozjazdu + IGLICA + 4000, cel = (Q.zlecony ?? Q.wybor) === 'zjazd' && naIglicy ? 0 : 1;
+  // za zwrotnicą nie rusza się pod platformą: na obwodzie stoi podniesiona, w drodze do miasta leży
+  const cel = naObwodzie(st.s) || przed && (Q.zlecony ?? Q.wybor) !== 'zjazd' ? 1 : 0;
   krokIglicy(Q, cel, dt); Q.czekaj = przed && st.v === 0 && droga < 60000 && Q.ruch !== cel;
   return rozkaz;
 }
@@ -66,7 +67,7 @@ export function nazwaPowrotu(trasa, s) {
 /** Treść znaku: { widac, zjazd, sekundy, uwaga }. */
 export function opisRozjazdu(Q, wy) {
   wy.widac = Q.widac; wy.zjazd = (Q.zlecony ?? Q.wybor) === 'zjazd'; wy.sekundy = Number.isFinite(Q.zostalo) ? Math.max(0, Math.ceil(Q.zostalo)) : 0;
-  wy.uwaga = Q.zablokowany ? (wy.zjazd ? 'zjeżdżasz do miasta' : 'jedziesz dalej obwodem') : wy.zjazd ? 'E  jednak dalej' : 'E  zjazd do miasta';
+  wy.uwaga = Q.zablokowany ? (wy.zjazd ? 'jedziesz do Palma Nova' : 'wracasz do miasta') : wy.zjazd ? 'E  zawróć do miasta' : 'E  jedź do Palma Nova';
   return wy;
 }
 
@@ -79,7 +80,7 @@ export function utworzZnak(doc) {
 #tor-rozjazd .plyta svg{width:2.1em;height:2.1em;flex:none}#tor-rozjazd .plyta small{display:block;font-weight:500;font-size:.72em;letter-spacing:.02em;color:#8fa3ae;margin-top:.15em}
 #tor-rozjazd .plyta.wybrana{background:#0f3358f2;border-color:#f3f8fa;color:#fff;box-shadow:0 0 1.2em #37c3ff55}#tor-rozjazd .plyta.wybrana svg{color:#ffc861}#tor-rozjazd .plyta.wybrana small{color:#cfe3ec}
 #tor-rozjazd .pod{display:inline-block;margin-top:.5em;padding:.28em .9em;border-radius:.35em;background:#0b1a2ecc;font-size:.86em;font-weight:500;letter-spacing:.03em;text-shadow:0 0 3px #000,0 1px 2px #000,0 0 10px #000a}#tor-rozjazd b{font-variant-numeric:tabular-nums;color:#ffc861}body.bez-hud #tor-rozjazd{display:none}</style>
-<div class="plyty"><div class="plyta" data-k="zjazd">${strzalka('M24 42V8M12 20 24 8l12 12')}<span>PALMA NOVA<small>zjazd do miasta, prosto</small></span></div><div class="plyta" data-k="prosto">${strzalka('M12 42V26c0-8 5-12 12-12h14M28 4l11 10-11 10')}<span>OBWÓD<small>dalej, zakręt nad planetą</small></span></div></div><div class="pod"><b></b><span class="uwaga"></span></div>`;
+<div class="plyty"><div class="plyta" data-k="zjazd">${strzalka('M24 42V8M12 20 24 8l12 12')}<span>PALMA NOVA<small>jedziesz dalej, prosto</small></span></div><div class="plyta" data-k="prosto">${strzalka('M12 42V26c0-8 5-12 12-12h14M28 4l11 10-11 10')}<span>POWRÓT<small>do miasta, z którego jedziesz</small></span></div></div><div class="pod"><b></b><span class="uwaga"></span></div>`;
   doc.body.appendChild(el);
   const zjazd = el.querySelector('[data-k=zjazd]'), prosto = el.querySelector('[data-k=prosto]'), czas = el.querySelector('b'), uwaga = el.querySelector('.uwaga'); let bylo = '';
   return { el, pokaz(w) {
@@ -98,6 +99,8 @@ export function utworzRozjazd(trasa, rozkaz, strefa = null) {
   return { stan: Q,
     /** Pierwszeństwo na torze z zamówionej platformy: ma je każdy okręt wojskowy (`prawoPrzejazdu`). */
     priorytet: (st) => st?.priorytet ?? true,
+    /** Czy E zmieni jeszcze kierunek (pyta się o to z okrętem na platformie). */
+    zmienny: () => !!trasa.obwod && !Q.zablokowany,
     krok(st, dt, klawisz) { const w = krokRozjazdu(Q, st, trasa, dt, klawisz); if (w) rozkaz(w); },
     klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); obraz.iglicaMostu(Q.most); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) { znak = utworzZnak(document); if (strefa) pilnujStrefy(strefa, znak.el); } znak?.pokaz(opisRozjazdu(Q, wy)); } };
 }

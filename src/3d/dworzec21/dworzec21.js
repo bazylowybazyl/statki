@@ -15,6 +15,7 @@ import { bryly21, cumy21, pasy21, pasyWezla21, statek21, wezel21 } from '../../g
 import { JAZDA, kursPrzyPeronie, pociagi21 } from '../../game/dworzec21/jazda21.js';
 import { KOLEJKA, punktKolejki, skladyKolejki } from '../../game/dworzec21/kolejka21.js';
 import { OSOB, POLE_X, TLUM, drogi21, osoba21 } from '../../game/dworzec21/tlum21.js';
+import { wyslijGeometrie, zwolnijCzesc, zwolnijSiatke } from '../tsl/kopiaCpu.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { MAPA, bazaCienia, rysujCien, widacSlonce } from './cien.js';
 import { drzewaZapas, wczytajDrzewaDworca, materialDrzewDworca } from './drzewa.js';
@@ -295,5 +296,10 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   }
 
   return { siatki, pozycja, stan, dworce, dno: plytyDna, uniformy: U, materialy: M, listy: { partie, ludzieL, ludzieB }, zestaw: Z,
+    /** Kopie siatek, które są na karcie (`src/gra/pamiec.js`). W biegu procesor czyta tylko pozycje i indeksy modeli rzucających cień (`licz`: średni, bez niego pełny). */
+    oddajKopie(renderer, wyslij = false) {
+      let n = 0; for (const c of czesci.values()) { const rzuca = c.poziomy[1] ?? c.poziomy[0]; for (const g of new Set([...c.poziomy, c.linie, c.linie2, c.szklo, c.tablice])) n += zwolnijCzesc(renderer, g, g === rzuca ? ['pos', 'idx'] : [], wyslij); }
+      for (const D of dworce) for (const p of [D.dal, D.dalLinie]) if (p) { if (wyslij) wyslijGeometrie(renderer, p.mesh.geometry); n += zwolnijSiatke(renderer, p.mesh, ['dw0', 'dw1', 'dw2']); } return n;
+    },
     dispose() { plytyDna?.dispose(); for (const m of siatki) m.geometry.dispose(); for (const m of Object.values(M)) m?.dispose(); mapaCienia.dispose(); tablica.tekstura.dispose(); drzewa?.barwa.dispose(); drzewa?.ksztalt.dispose(); } };
 }

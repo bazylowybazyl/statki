@@ -12,6 +12,7 @@ import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { modulStoczni } from '../src/gra/stocznia/modul.js';
 import { modulToru } from '../src/gra/tor/modul.js';
+import { CEL_POWROTU, STACJE_KOLEI } from '../src/gra/tor/opisKolei.js';
 import { PRZELACZNIK_TORU, opisJazdy, otworzPrzerwe } from '../src/gra/tor/stanToru.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { S_POWROTU, naObwodzie } from '../src/game/tor21/trasa21.js';
@@ -59,7 +60,9 @@ for (const okret of ['atlas', 'jacht-tn']) test(`${okret}: dokowanie, obwód z p
     G.stacja(); for (let i = 0; i < 30; i++) await G.klatka();
     assert.equal(modulToru.opisStacji(G.stan())?.przyciski[0].akcja, 'zamow'); assert.ok((await modulToru.stacja('zamow')).ok);
     await G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, 75, 'wolna droga'); assert.equal(sc.gracz.shipPower.state, 0, 'okręt zgaszony');
-    if (cel === 'miasto B') { wej.bokP = true; await G.klatka(); await G.klatka(); wej.bokP = false; await G.do(() => G.stan().wybor === 'zjazd', 1, 'E wybiera miasto'); }
+    assert.equal(G.stan().wybor, 'zjazd', 'bez wyboru do Palma Nova'); const panel = () => { const w = modulToru.opisStacji(G.stan()); return [w.wiersze[0][1], w.przyciski.map((p) => p.klawisz).join('')]; }; assert.deepEqual(panel(), [STACJE_KOLEI.A.cel, 'WEU']);
+    if (cel === 'obwod') { wej.bokP = true; await G.klatka(); await G.klatka(); wej.bokP = false; await G.do(() => G.stan().wybor === 'prosto', 1, 'E wybiera powrót'); assert.deepEqual(panel(), [CEL_POWROTU, 'WEU']); await modulToru.stacja('kierunek'); assert.equal(G.stan().wybor, 'zjazd', 'przycisk panelu'); await modulToru.stacja('kierunek'); }
+    assert.ok(modulToru.rozjazd.zmienny());
     wej.naprzod = true; await G.do(() => G.stan().v > 1000, 6, 'odjazd'); wej.naprzod = false; const czas = await G.do(() => !G.stan().trzyma, 90, 'puszczenie');
     assert.equal(naObwodzie(G.stan().s), cel === 'obwod'); assert.ok(czas > 40 && czas < 70, `jazda ${czas} s`); assert.equal(sc.gracz.shipPower.state, 2, 'okręt włączony'); assert.ok(G.stan().pusta, 'platforma jedzie dalej sama');
     for (let i = 0; i < 60 * 25; i++) await G.klatka(); const q = G.stan().pusta; assert.ok(cel === 'obwod' ? q.v === 0 && q.s > T.koniecJazdy(q.s) + 2000 : q.v > 200 && q.s > T.sKorony + 5000, `${cel}: pusta platforma ${JSON.stringify(q)}`);
@@ -67,7 +70,7 @@ for (const okret of ['atlas', 'jacht-tn']) test(`${okret}: dokowanie, obwód z p
   // powrót: ten sam okręt zawraca w kanale miasta B, zamawia platformę przy Koronie i jedzie nią pod Bramę
   G.miastoB(); for (let i = 0; i < 60; i++) await G.klatka();
   assert.equal(G.stan().kolejka.stacja, 'B'); assert.match(modulToru.opisStacji(G.stan()).stan, /Koronie/); assert.ok((await modulToru.stacja('zamow')).ok);
-  await G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, 190, 'wolna droga w mieście B'); assert.equal(sc.gracz.shipPower.state, 0);
+  await G.do(() => G.stan().kolejka?.faza === 'gotowy' && G.stan().kolejka.droga, 190, 'wolna droga w mieście B'); assert.equal(sc.gracz.shipPower.state, 0); assert.deepEqual([modulToru.opisStacji(G.stan()).przyciski.map((p) => p.klawisz).join(''), modulToru.rozjazd.zmienny()], ['WU', false], 'z Palma Nova jest jedna droga');
   wej.naprzod = true; await G.do(() => G.stan().v > 1000, 6, 'odjazd z miasta B'); wej.naprzod = false; let most = 0; const nazwy = new Set();
   const czas = await G.do(() => { const s = G.stan(); if (s.trzyma) nazwy.add(opisJazdy(s, T, { stan: '', klawisze: '' }, 0).stan.split('  ·')[0]); if (G.O.rozklad.LUK.mostPodniesiony === 1) most++; return !s.trzyma; }, 80, 'puszczenie przed Bramą');
   assert.ok(naObwodzie(G.stan().s) && czas > 38 && czas < 50, `powrót ${czas} s`); assert.equal(sc.gracz.shipPower.state, 2); assert.ok(most > 600, 'iglice mostu stoją'); assert.deepEqual([...nazwy], ['RAMPA POD MIASTO', 'TUNEL', 'MOST NA PAS POWROTNY', 'PAS POWROTNY', 'ZJAZD DO MIASTA A']);

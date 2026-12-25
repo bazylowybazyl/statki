@@ -13,7 +13,7 @@ import { nazwaObwodu, nazwaPowrotu } from './rozjazd.js';
  */
 export const PRZELACZNIK_TORU = Object.freeze({
   id: 'torRingu', poleZapisu: 'torRingu.wRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wlaczony',
-  opis: 'Kolej ringu Terra Novy, ze stacją w kanale przed Bramą. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W mieście rozrywki przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsca startu „Stacja kolei ringu” i „Platforma toru” są na liście miejsc startu ringu. Działa przy ringu nad Ziemią i nad Planetą 21.',
+  opis: 'Kolej ringu Terra Novy, ze stacją w kanale przed Bramą. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do Palma Nova, ok. 50 s, do 90 km/s. E przed zwrotnicą zmienia kierunek: zamiast do Palma Nova wracasz do miasta, z którego jedziesz. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W Palma Nova przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsca startu „Stacja kolei ringu” i „Platforma toru” są na liście miejsc startu ringu. Działa przy ringu nad Ziemią i nad Planetą 21.',
   opcje: Object.freeze([{ wartosc: 'wylaczony', etykieta: 'wyłączony' }, { wartosc: 'wlaczony', etykieta: 'włączony' }])
 });
 
@@ -82,15 +82,15 @@ export function nazwaOdcinka(trasa, s) {
 
 export const tekstPredkosci = (v) => (v >= 950 ? `${(v / 1000).toFixed(1).replace('.', ',')} km/s` : `${Math.round(v / 10) * 10} m/s`);
 
-/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*). */
-export function opisJazdy(st, trasa, wy, zasilanie = null) {
+/** Napisy przejazdu z migawki toru (`fiz.torStan`): wy.stan i wy.klawisze, puste, gdy okręt nie stoi na platformie. `zasilanie` — stan okrętu (POWER_*), `kierunek` — czy E zmieni jeszcze kierunek. */
+export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
   if (!st?.trzyma) { wy.stan = wy.klawisze = ''; return wy; }
-  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka';
+  const gdzie = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', e = kierunek ? '     E  zmień kierunek' : '';
   if (st.stan === 'jedzie' && st.uchwyt < 1) wy.stan = `${gdzie}  ·  UCHWYTY ZAMYKAJĄ SIĘ`;
   else if (czeka) wy.stan = `${gdzie}  ·  do miasta ${zegar(st.zostalo)}`;
   else if (st.stan === 'puszcza') wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  UCHWYTY OTWARTE`;
   else wy.stan = `${gdzie}  ·  ${tekstPredkosci(st.v)}  ·  ${st.hamuje ? 'HAMOWANIE' : `do miasta ${zegar(st.zostalo)}`}`;
-  wy.klawisze = czeka ? 'W  ruszaj     Alt  kamera wolna     F9  na start'
-    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? 'W  jedź dalej' : 'S  hamuj     Alt  kamera wolna     F9  na start';
+  wy.klawisze = czeka ? `W  ruszaj${e}     Alt  kamera wolna     F9  na start`
+    : st.stan === 'puszcza' ? 'stery wracają do Ciebie' : zasilanie === POWER_STARTUP ? 'okręt się włącza' : st.hamuje ? `W  jedź dalej${e}` : `S  hamuj${e}     Alt  kamera wolna     F9  na start`;
   return wy;
 }

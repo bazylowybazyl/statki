@@ -74,9 +74,11 @@ function miejsceW(T, v) {
   return a + (v - T[a]) / (T[b] - T[a]);
 }
 
-/** Miejsce i osie na torze dla położenia `j` w próbkach. Bez wektora góry (rynna) góra jest prostopadła do toru i najbliższa pionu. */
-function zToru(T, j, wy) {
-  const { p, u, n } = T; let i = Math.floor(j), f = j - i, k, a, b;
+/** Położenie w próbkach dla `zToru` (liczba w argumencie byłaby w pętli klatki nowym obiektem). */
+const J = new Float64Array(1);
+/** Miejsce i osie na torze dla położenia `J[0]` w próbkach. Bez wektora góry (rynna) góra jest prostopadła do toru i najbliższa pionu. */
+function zToru(T, wy) {
+  const { p, u, n } = T, j = J[0]; let i = Math.floor(j), f = j - i, k, a, b;
   if (T.zamkniety) { i = reszta(i, n); k = (i + 1) % n; a = (i + n - 1) % n; b = (i + 2) % n; } else { if (i > n - 2) { i = n - 2; f = 1; } if (i < 0) { i = 0; f = 0; } k = i + 1; a = i > 0 ? i - 1 : i; b = i < n - 2 ? i + 2 : k; }
   i *= 3; k *= 3; a *= 3; b *= 3; const w = 1 - f;
   wy.x = p[i] * w + p[k] * f; wy.g = p[i + 1] * w + p[k + 1] * f; wy.h = p[i + 2] * w + p[k + 2] * f;
@@ -100,41 +102,47 @@ export function utworzPark(dane) {
   const tory = { sztorm: przygotujTor(dane.sztorm, true), ryba: przygotujTor(dane.ryba, true), harpun: przygotujTor(dane.harpun, false), bystrze: przygotujTor(dane.bystrze, false) };
   const droga = Float64Array.from(dane.harpun.droga), S = dane.sklady, GO = dane.gondole, LI = dane.liliowiec, UK = dane.ukwial, KO = dane.kolyska, KD = [Math.cos(KO.kurs), Math.sin(KO.kurs)], VX = -Math.sin(GO.os), VG = Math.cos(GO.os), czasRynny = tory.bystrze.t[tory.bystrze.n - 1];
 
+  // chwila i droga chodzą między funkcjami przez tę tablicę: liczba w argumencie byłaby w pętli klatki nowym obiektem
+  const C = new Float64Array(2);
   /** Droga środka składu `i` na torze [m]. */
-  function drogaSkladu(k, i, t) {
-    if (k === 'harpun') { const c = reszta(t + dane.harpun.faza, dane.harpun.czas) / dane.harpun.krok, j = Math.min(Math.floor(c), droga.length - 2); return droga[j] + (droga[j + 1] - droga[j]) * Math.min(1, c - j); }
+  function drogaSkladu(k, i, t) { C[0] = t; droga_(k, i); return C[1]; }
+  function droga_(k, i) {
+    const t = C[0];
+    if (k === 'harpun') { const c = reszta(t + dane.harpun.faza, dane.harpun.czas) / dane.harpun.krok, j = Math.min(Math.floor(c), droga.length - 2); C[1] = droga[j] + (droga[j + 1] - droga[j]) * Math.min(1, c - j); return; }
     const T = tory[k], c = reszta(t + i * T.czas / S[k].ile, T.czas); const n = T.n;
-    if (c >= T.t[n - 1]) return (n - 1 + (c - T.t[n - 1]) / (T.czas - T.t[n - 1])) * T.dl / n;
-    return miejsceW(T.t, c) * T.dl / n;
+    C[1] = (c >= T.t[n - 1] ? n - 1 + (c - T.t[n - 1]) / (T.czas - T.t[n - 1]) : miejsceW(T.t, c)) * T.dl / n;
   }
 
-  function wagon(k, sklad, nr, t, wy) {
-    const D = S[k], T = tory[k], s = drogaSkladu(k, sklad, t) + ((D.wag - 1) / 2 - nr) * (D.dl + D.przerwa) * D.k;
-    return zToru(T, T.zamkniety ? reszta(s, T.dl) / T.dl * T.n : Math.max(0, Math.min(1, s / T.dl)) * (T.n - 1), wy);
+  function wagon(k, sklad, nr, wy) {
+    droga_(k, sklad); const D = S[k], T = tory[k], s = C[1] + ((D.wag - 1) / 2 - nr) * (D.dl + D.przerwa) * D.k;
+    J[0] = T.zamkniety ? reszta(s, T.dl) / T.dl * T.n : Math.max(0, Math.min(1, s / T.dl)) * (T.n - 1); return zToru(T, wy);
   }
 
   /** Gondola `nr` (0 … 31). Mieszkalna i towarowa jadą w tych samych miejscach; widać jedną z nich. */
-  function gondola(nr, t, wy, towar = false) {
-    const f = GO.faza + TAU * (nr / GO.ile + reszta(t, GO.okres) / GO.okres), v = GO.promien * Math.cos(f);
+  function gondola(nr, t, wy, towar = false) { C[0] = t; return gondola_(nr, wy, towar); }
+  function gondola_(nr, wy, towar) {
+    const t = C[0], f = GO.faza + TAU * (nr / GO.ile + reszta(t, GO.okres) / GO.okres), v = GO.promien * Math.cos(f);
     obrocony(wy, GO.x + v * VX, GO.g + v * VG, GO.h + GO.promien * Math.sin(f), GO.os + Math.PI / 2);
     wy.widac = (wy.h <= GO.zmiana) === towar; return wy;
   }
 
   const IDY = {
-    sztorm_dziob: (i, t, wy) => wagon('sztorm', i, 0, t, wy), sztorm_wagon: (i, t, wy) => wagon('sztorm', Math.floor(i / (S.sztorm.wag - 1)), 1 + i % (S.sztorm.wag - 1), t, wy),
-    ryba_dziob: (i, t, wy) => wagon('ryba', i, 0, t, wy), ryba_wagon: (i, t, wy) => wagon('ryba', Math.floor(i / (S.ryba.wag - 1)), 1 + i % (S.ryba.wag - 1), t, wy),
-    harpun_dziob: (i, t, wy) => wagon('harpun', 0, 0, t, wy), harpun_wagon: (i, t, wy) => wagon('harpun', 0, 1 + i, t, wy),
-    lodz_bystrza: (i, t, wy) => zToru(tory.bystrze, miejsceW(tory.bystrze.t, reszta(t + i * czasRynny / S.lodz.ile, czasRynny)), wy),
-    liliowiec_pierscien: (i, t, wy) => obrocony(wy, LI.x, LI.g, wysokoscLiliowca(LI, t), 0),
-    ukwial_korona: (i, t, wy) => obrocony(wy, UK.x, UK.g, UK.h, UK.omega * t),
-    talerz_muszle: (i, t, wy) => { const p = dane.perly[i]; return obrocony(wy, p.x, p.g, dane.plac, p.omega * t, p.skala); },
-    kolyska_lupina: (i, t, wy) => { const a = katKolyski(KO, t), c = Math.cos(a), s = Math.sin(a); obrocony(wy, KO.x, KO.g, KO.os, KO.kurs); wy.xx = KD[0] * c; wy.xg = KD[1] * c; wy.xh = s; wy.zx = -KD[0] * s; wy.zg = -KD[1] * s; wy.zh = c; return wy; },
-    gondola: (i, t, wy) => gondola(i, t, wy, false), gondola_towar: (i, t, wy) => gondola(i, t, wy, true)
+    sztorm_dziob: (i, wy) => wagon('sztorm', i, 0, wy), sztorm_wagon: (i, wy) => wagon('sztorm', Math.floor(i / (S.sztorm.wag - 1)), 1 + i % (S.sztorm.wag - 1), wy),
+    ryba_dziob: (i, wy) => wagon('ryba', i, 0, wy), ryba_wagon: (i, wy) => wagon('ryba', Math.floor(i / (S.ryba.wag - 1)), 1 + i % (S.ryba.wag - 1), wy),
+    harpun_dziob: (i, wy) => wagon('harpun', 0, 0, wy), harpun_wagon: (i, wy) => wagon('harpun', 0, 1 + i, wy),
+    lodz_bystrza: (i, wy) => { J[0] = miejsceW(tory.bystrze.t, reszta(C[0] + i * czasRynny / S.lodz.ile, czasRynny)); return zToru(tory.bystrze, wy); },
+    liliowiec_pierscien: (i, wy) => obrocony(wy, LI.x, LI.g, wysokoscLiliowca(LI, C[0]), 0),
+    ukwial_korona: (i, wy) => obrocony(wy, UK.x, UK.g, UK.h, UK.omega * C[0]),
+    talerz_muszle: (i, wy) => { const p = dane.perly[i]; return obrocony(wy, p.x, p.g, dane.plac, p.omega * C[0], p.skala); },
+    kolyska_lupina: (i, wy) => { const a = katKolyski(KO, C[0]), c = Math.cos(a), s = Math.sin(a); obrocony(wy, KO.x, KO.g, KO.os, KO.kurs); wy.xx = KD[0] * c; wy.xg = KD[1] * c; wy.xh = s; wy.zx = -KD[0] * s; wy.zg = -KD[1] * s; wy.zh = c; return wy; },
+    gondola: (i, wy) => gondola_(i, wy, false), gondola_towar: (i, wy) => gondola_(i, wy, true)
   };
   const ILE = { ...dane.idy, gondola: GO.ile, gondola_towar: GO.ile };
   return {
     idy: Object.keys(ILE), ma: id => id in ILE, ile: id => ILE[id] ?? 0,
-    poza(id, nr, t, wy) { return IDY[id](nr, t, wy); },
+    poza(id, nr, t, wy) { C[0] = t; return IDY[id](nr, wy); },
+    /** Dla pętli klatki: `chwila(t)` raz, potem `pozaTeraz` dla każdej rzeczy. */
+    chwila(t) { C[0] = t; }, pozaTeraz(id, nr, wy) { return IDY[id](nr, wy); },
     gondola, drogaSkladu
   };
 }

@@ -2,16 +2,18 @@
 //   node scripts/webgpu/miasto-b.mjs [--out .tmp/miasto-b/gra] [--kadry x0,x6,zapadlisko] [--noc x0,laguna | --noc 0] [--rozm 1920x1080]
 //     [--wersje palma,dawne]    wersje po kolei w jednym Chrome; „dawne” to ten sam ring bez miasta rozrywki (sam przelot, bez nocy)
 //     [--lot 30]                na koniec przelot kanałem przez miasto pod sterami (s): skoki klatek i pipeline'y
+//     [--slad 1]                pierwszy przelot pod śladem Chrome: skąd najdłuższe klatki, co powstało i poszło na kartę w biegu
 //     [--zejscie 1]             lot Atlasem do Zapadliska i nad wodę: czy pole miasta trzyma okręt
 //     [--bez zestaw,ruch]       wyłącza części miasta (koszt jednej części: ta sama klatka z nią i bez niej)
 //     [--karta 60] [--limit 900] [--okret klucz] [--graf 1]   samo przejście modułów przez Vite, bez Chrome
 //     [--sesja 1]               po zrobieniu listy Chrome zostaje do końca limitu i czyta polecenia z <out>/polecenia.txt, po jednym w wierszu:
-//                               kadry x0,laguna | noc x3 | punkt nazwa x,g,h x,g,h [r] | profil x sekund [0 — postój] | sterta x sekund | gc x sekund | migawka | przeladuj | js <kod> | koniec      (poprawka w kodzie → przeladuj → kadry)
+//                               kadry x0,laguna | noc x3 | punkt nazwa x,g,h x,g,h [r] | profil x sekund [0 — postój] | lot sekund | slad x sekund | sterta x sekund | gc x sekund | migawka | przeladuj [czysto — bez zaczepów śladu] | strona [zapytanie adresu; puste — zwykły start] | js <kod> | koniec      (poprawka w kodzie → przeladuj → kadry)
 // Kadry x… to miejsca przelotu z kontraktu (okręt na osi kanału, zwykła kamera gry), reszta powtarza kamery projektu
 // (`koncepcje/miasto-rozrywki/koncepcja.py: KADRY`), więc zrzut można położyć obok obrazu projektu. Jeden Chrome na komputer:
 // skrypt sam ustawia HULLFALL_CHROME_MAX=1 i czeka w kolejce. Kod wyjścia 1: błąd strony albo konsoli, brak miasta, pipeline w klatce.
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ZACZEPY, ZNAKI, dlugie, drukujDlugie, kompilacje, sladuj, wBiegu } from './sladKlatek.mjs';
 process.env.HULLFALL_CHROME_MAX ||= '1';
 const { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } = await import('./wspolne.mjs');
 
@@ -24,14 +26,15 @@ export const KADRY = {
   'laguna': { oko: [7600, 4300, 1250], cel: [15800, 4950, 230] },
   'park': { oko: [15560, 330, 600], cel: [17850, 1470, 470] },
   'wir': { oko: [14560, 1640, 600], cel: [13905, 520, 165] },
-  'promenada': { oko: [15760, 330, 47], cel: [18360, 2140, 215], r: 160 },
+  'promenada': { oko: [15760, 157, 50], cel: [18360, 1937, 215], r: 160 },
   'z-gory': { oko: [6700, -5300, 11200], cel: [11900, 3000, 0] },
   'pocztowka': { oko: [3300, 1750, 800], cel: [12800, 3300, 120] },
   'dworzec': { oko: [2650, 2150, 210], cel: [3700, 1600, 160] },
   'dno': { oko: [8600, -1700, -1750], cel: [10900, 700, -1900] },
   'granica-zachod': { oko: [2500, 900, 1500], cel: [-2600, 3800, 0] },
   'granica-wschod': { oko: [34500, 900, 1500], cel: [39800, 3800, 0] },
-  'wejscie': { x: -9000 },
+  'wejscie': { x: -9000 }, 'wybrzeze': { x: 20500 }, 'hologram': { oko: [10161, -3420, 2054], cel: [13300, -2145, 685] }, 'hologram-kolo': { oko: [4761, -3149, 2054], cel: [8000, -2155, 685] },
+  'korona': { oko: [19350, 5000, 1000], cel: [16700, 5750, 260] }, 'marina-projekt': { oko: [20350, 1900, 420], cel: [22600, 900, 300] }, 'wachlarz-projekt': { oko: [23000, 1650, 900], cel: [25050, 980, 930] }, 'lej': { oko: [17030, 560, 330], cel: [17760, 1560, 420] },
   // zbliżenia do oceny styków i powierzchni
   'palma-korona': { oko: [15200, 3600, 900], cel: [16400, 5600, 420] }, 'palma-blisko': { oko: [14900, 4150, 260], cel: [15900, 5000, 170], r: 600 }, 'progi': { oko: [14300, 3300, 620], cel: [15700, 4900, 240] },
   'marina': { oko: [20300, -250, 380], cel: [22000, 230, 20] }, 'wachlarz': { oko: [23700, -500, 800], cel: [25050, 1080, 500] }, 'opera': { oko: [26900, -500, 420], cel: [27700, 300, 150] },
@@ -57,6 +60,7 @@ async function przejdzGraf() {
 }
 { const b = await przejdzGraf(); if (b.length) { console.log(b.slice(0, 10).join('\n')); process.exit(1); } if (args.graf) process.exit(0); }
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
+let zaczepy = args.slad ? (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: ZACZEPY })).identifier : null;
 let server = null;
 const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server?.close(); } catch { /* */ } };
 setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 900) * 1000).unref();
@@ -104,6 +108,16 @@ async function profil(x, s, ruch) {
   for (const [k, v] of [...T].sort((a, b) => b[1] - a[1]).slice(0, 34)) console.log(`  ${(v / 1000 / w.klatek).toFixed(3)} ms/kl  ${k}`);
 }
 
+/** Przelot kanałem przez miasto pod sterami, `s` sekund od x −2,5 km. `slad` — pod śladem Chrome: najdłuższe klatki i co wtedy robiła strona i karta. */
+async function lot(s, slad = false, x = -2500) {
+  await js(POSTAW(x) + `h.kamera({ tryb: 'zablokowana' }); await h.runFrames(60); (window.__pam ??= {}).log = []; return 1`);
+  const lec = () => js(`${slad ? ZNAKI : ''} h.ustaw({ klawisze: ['KeyW'] }); const k = [], c = [], p0 = h.stats().pipelineSync || 0, t0 = performance.now(); let p = t0;
+      while (performance.now() - t0 < ${1000 * s}) { await h.runFrames(1); ${slad ? 'znak();' : ''} const q = performance.now(); k.push(q - p); p = q; c.push(h.stats().klatka.cpuMs); } h.ustaw({ klawisze: [], pauza: true });
+      const kolejno = k.map((v, i) => [+v.toFixed(1), i]).sort((a, b) => b[0] - a[0]).slice(0, 8); k.sort((x, y) => x - y); c.sort((x, y) => x - y); const s = h.stats(); return { klatek: k.length, mediana: k[k.length >> 1], p95: k[Math.floor(k.length * .95)], p99: k[Math.floor(k.length * .99)], max: k[k.length - 1], cpuMs: c[c.length >> 1], najdluzsze: kolejno, sync: (s.pipelineSync || 0) - p0, nazwy: s.pipelineSyncNazwy, bledy: s.bledy }`, 180000);
+  if (slad) { const { zd, w } = await sladuj(cdp, lec); raport.lot = w; console.log('lot', JSON.stringify(w)); raport.wBiegu = await wBiegu(js); kompilacje(zd); raport.dlugie = drukujDlugie('lot, ślad', dlugie(zd, 12)); } else { raport.lot = await lec(); console.log('lot', JSON.stringify(raport.lot)); }
+  if (raport.lot.sync || raport.lot.bledy.length) zle('lot: ' + JSON.stringify(raport.lot).slice(0, 400));
+}
+
 /** Kto tworzy śmieci na postoju w miejscu `x`: próbkowany profil sterty przez `s` sekund, bajty na klatkę według funkcji. */
 async function sterta(x, s) {
   await js(POSTAW(x) + `h.kamera({ tryb: 'zablokowana' }); await h.runFrames(60); return 1`); await cdp.send('HeapProfiler.enable');
@@ -139,8 +153,13 @@ async function sesja(out) {
       if (co === 'koniec') return;
       if (co === 'kadry' || co === 'noc') { if (co === 'noc') await js('return B.noc(true)'); for (const n of reszta.split(',')) await kadr(n, out, co === 'noc', co === 'kadry'); if (co === 'noc') await js('return B.noc()'); }
       else if (co === 'punkt') { const [n, o, c, d] = r; KADRY[n] = { oko: o.split(',').map(Number), cel: c.split(',').map(Number), ...(d ? { r: +d } : {}) }; await kadr(n, out, false, false); }
-      else if (co === 'przeladuj') { logi.clear?.(); await cdp.send('Page.navigate', { url: 'about:blank' }); await server.close(); await wczytaj(true, out); console.log('części:', JSON.stringify(await js('return B?.stan()?.czesci.map((q) => q.id + (q.gotowe ? "" : "?"))')), 'błędy:', JSON.stringify(await js('return h.stats().bledy')).slice(0, 900)); }
+      else if (co === 'przeladuj') { logi.clear?.(); if (r[0] === 'czysto' && zaczepy) { await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: zaczepy }); zaczepy = null; } await cdp.send('Page.navigate', { url: 'about:blank' }); await server.close(); await wczytaj(true, out); console.log('części:', JSON.stringify(await js('return B?.stan()?.czesci.map((q) => q.id + (q.gotowe ? "" : "?"))')), 'błędy:', JSON.stringify(await js('return h.stats().bledy')).slice(0, 900)); }
+      else if (co === 'strona') {      // ta sama gra z innym adresem (zwykły start, dawne miasto, Planeta 21), potem zrzut i stan
+        await js(`setTimeout(() => { location.href = '/gra.html${reszta ? '?' + reszta : ''}'; }, 100); return 1`); await sleep(3000); const t1 = Date.now(); while (Date.now() - t1 < 240000) { const s = await js('return h ? { r: !!h.ready, e: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.e) zle('strona: ' + s.e); if (s?.r) break; await sleep(500); }
+        await sleep(6000); await screenshotPng(cdp, join(out, 'strona-' + (reszta.replace(/\W+/g, '-').slice(0, 60) || 'zwykly-start') + '.png')); await js("document.body.classList.add('bez-hud'); return 1"); console.log(JSON.stringify(await js('const s = h.stats(); return { bledy: s.bledy, sync: s.pipelineSync, karta: s.klatka.gpuMs, procesor: s.klatka.cpuMs, sterta: Math.round(performance.memory.usedJSHeapSize / 1e6), miasto: B?.stan()?.czesci.map((q) => q.id) ?? null }')));
+      }
       else if (co === 'profil') await profil(+r[0], +(r[1] ?? 10), r[2] !== '0');
+      else if (co === 'lot') await lot(+(r[0] ?? 30)); else if (co === 'slad') await lot(+(r[1] ?? 10), true, +(r[0] ?? -2500));
       else if (co === 'sterta') await sterta(+r[0], +(r[1] ?? 4));
       else if (co === 'gc') await odsmiecanie(+r[0], +(r[1] ?? 4));
       else if (co === 'migawka') await migawka(join(OUT, 'sterta.heapsnapshot'));
@@ -189,12 +208,7 @@ async function wersja(nazwa) {
     console.log('zejście', JSON.stringify(raport.zejscie)); await screenshotPng(cdp, join(out, 'zejscie.png'));
     if (raport.zejscie.bledy.length || raport.zejscie.najnizej < -2175 + 188) zle('zejście: ' + JSON.stringify(raport.zejscie).slice(0, 400));
   });
-  if (args.lot) await proba(async () => {
-    raport.lot = await js(POSTAW(-2500) + `h.kamera({ tryb: 'zablokowana' }); await h.runFrames(60); h.ustaw({ klawisze: ['KeyW'] }); const k = [], p0 = h.stats().pipelineSync || 0, t0 = performance.now(); let p = t0;
-      while (performance.now() - t0 < ${1000 * (Number(args.lot) > 1 ? Number(args.lot) : 30)}) { await h.runFrames(1); const q = performance.now(); k.push(q - p); p = q; } h.ustaw({ klawisze: [], pauza: true });
-      k.sort((x, y) => x - y); const s = h.stats(); return { klatek: k.length, mediana: k[k.length >> 1], p99: k[Math.floor(k.length * .99)], max: k[k.length - 1], sync: (s.pipelineSync || 0) - p0, nazwy: s.pipelineSyncNazwy, bledy: s.bledy }`, 180000);
-    console.log('lot', JSON.stringify(raport.lot)); if (raport.lot.sync || raport.lot.bledy.length) zle('lot: ' + JSON.stringify(raport.lot).slice(0, 400));
-  });
+  if (args.lot) await proba(() => lot(Number(args.lot) > 1 ? Number(args.lot) : 30, args.slad));
   raport.pamiec = await js('const m = performance.memory; return { stertaMB: Math.round(m.usedJSHeapSize / 1e6), geometrie: window.Core3D.renderer.info.memory.geometries, tekstury: window.Core3D.renderer.info.memory.textures }'); console.log('pamięć strony', JSON.stringify(raport.pamiec));
   if (args.sesja) await sesja(out);
   for (const l of logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 8)) zle('konsola: ' + String(l).slice(0, 500));

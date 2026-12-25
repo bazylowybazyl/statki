@@ -33,14 +33,18 @@ export function zmiekcz(T, nx, ny, r) {
 // ── Mapy gruntu ──
 /**
  * Kępy dżungli na atolach (0…255) dopisane do kanału wzgórz: raster zna tam sam piasek, a w projekcie środek pierścienia zarastają palmy. Kanał
- * steruje i barwą gruntu, i drzewami, więc shadery nic o atolach nie wiedzą. `atole` = [[[x, g], promień, połowa szerokości], …] z `uklad.json`.
+ * steruje i barwą gruntu, i drzewami, więc shadery nic o atolach nie wiedzą. Brzeg kępy rwie szum, a na otwartym piasku stoją pojedyncze palmy. `atole` = [[[x, g], promień, połowa szerokości], …] z `uklad.json`.
  */
+const los2 = (i, j) => { let t = Math.imul(i, 374761393) + Math.imul(j, 668265263); t = Math.imul(t ^ (t >>> 13), 1274126177); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
+/** Szum wartości 0…1 w planie; okres w metrach. */
+const szumPola = (x, g, okres) => { const u = x / okres, v = g / okres, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b); return (los2(i, j) * (1 - p) + los2(i + 1, j) * p) * (1 - q) + (los2(i, j + 1) * (1 - p) + los2(i + 1, j + 1) * p) * q; };
 function kepyAtoli(G, { nx, ny, krok, x0, g0, brzeg }, atole) {
   (atole ?? []).forEach(([[ax, ag], r, sz], nr) => {
     const R = r + sz, i0 = Math.max(0, Math.floor((ax - R - x0) / krok)), i1 = Math.min(nx - 1, Math.ceil((ax + R - x0) / krok)), j0 = Math.max(0, Math.floor((ag - R - g0) / krok)), j1 = Math.min(ny - 1, Math.ceil((ag + R - g0) / krok));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const dx = x0 + i * krok - ax, dg = g0 + j * krok - ag, d = Math.sqrt(dx * dx + dg * dg), k = j * nx + i, L = brzeg[k] * .1; if (d > R || L < 30) continue;
-      const f = Math.atan2(dg, dx), fala = Math.sin(f * 5 + nr * 2.1) + .8 * Math.sin(f * 9 - nr * 1.3) + .5 * Math.sin(f * 17 + nr) + .35 * Math.sin((d - r) / 14 + f * 11), w = Math.min(1, Math.max(0, (L - 30) / 12)) * Math.min(1, Math.max(0, (fala + .68) / .3));
+      const f = Math.atan2(dg, dx), fala = Math.sin(f * 5 + nr * 2.1) + .8 * Math.sin(f * 9 - nr * 1.3) + .5 * Math.sin(f * 17 + nr) + 2.6 * (szumPola(x0 + i * krok, g0 + j * krok, 62) - .5) + 1.7 * (szumPola(x0 + i * krok, g0 + j * krok, 25) - .5), brzegiem = 30 + 16 * (szumPola(x0 + i * krok, g0 + j * krok, 40) - .3);
+      let w = Math.min(1, Math.max(0, (L - brzegiem) / 12)) * Math.min(1, Math.max(0, (fala + .62) / .3)); if (w < .3 && L > 34 && los2(i + nr * 977, j) < .045) w = .72;      // samotna palma, czasem dwie
       G[k * 4 + 2] = Math.max(G[k * 4 + 2], w * 255);
     }
   });

@@ -149,6 +149,7 @@ def siodlo(S):
             warstwy(S, ob, -300, h1, S.p(13, 13), zwez=lambda t: 1.0 - .02 * abs(t - .5)); warstwy(S, superelipsa(gl / 2 - 6, sz / 2 - 8, n, 4.2, PI / n) + (x, y), -560, -300, S.p(5, 5), okap=KREM, swiatlo=barwa(CIEPLE2, 1.0), wysun=3.4)
         else: warstwy(S, ob, h0 + (9 if k else 0), h1, (6, 5, 6, 5, 5)[k], okap=PORC, szklo=OKNA)
         f = superelipsa(gl / 2 + 4, sz / 2 + 5, n, 4.2, PI / n) + (x, y); g = superelipsa(gl / 2 - 1, sz / 2 - 1, n, 4.2, PI / n) + (x, y); S.bryla(np.stack([np.column_stack([g, np.full(n, h1 - .5)]), np.column_stack([f, np.full(n, h1 + 1.5)]), np.column_stack([f, np.full(n, h1 + 4)]), np.column_stack([f, np.full(n, h1 + 10)]), np.column_stack([f - (f - (x, y)) * .025, np.full(n, h1 + 10.6)]), np.column_stack([f - (f - (x, y)) * .025, np.full(n, h1 + 9)])]), np.array([CIEPLE2, CIEPLE, PORC, PORC, PORC]), (None, KREM if ost else ZIELEN), pokaz=(False, True))
+    _oprawa_wstegi(S)
     if S.q == 2: return
     # Pawilon na szczycie: talerz widokowy pod mosiężnym daszkiem, jak czapka słupa.
     x, y = STOPNIE[4][1] - 238, STOPNIE[4][0]; S.toczona([(38, 440, OKNA), (38, 452, CIEPLE), (46, 454, PORC), (47, 458, PORC), (30, 463, ZLOTO), (6, 470, ZLOTO), (1, 492, None)], (x, y, 0), S.p(24, 10), 1.0, 1.35)
@@ -169,6 +170,28 @@ def siodlo(S):
         a = (gl / 2 + x + du1 - 238 + gl1 / 2) / 2; S.pudla([(a, y, h1 + 8.8)], (max(9, (gl - gl1) / 2 + 2), 42, 1.4), PORC, (.045, .52, .58, .52)); b = (sz / 2 + y + dv1 + sz1 / 2) / 2; S.pudla([(x, b, h1 + 8.8)], (54, max(12, (sz - sz1) / 2 + dv - dv1 - 12), 1.4), PORC, (.045, .52, .58, .52))
     # Portal stacji gondoli po stronie obręczy.
     f = np.linspace(0, PI, 15); O = np.stack([0 * f - 96.5, -60 + 34 * np.cos(f), -80 + 58 * np.sin(f)], 1); S.rura(O, 4.0, ZLOTO, 6); S.bryla(np.stack([np.column_stack([np.full(15, xx), O[:, 1], O[:, 2]]) for xx in (-93, -97)]), KABINA)
+
+
+# Wstęga ekranu dookoła drugiego stopnia siodła: kasyno widać z kanału, z laguny i z góry. (wysokość dołu, góry, odstęp od ściany)
+WSTEGA = (62.0, 118.0, 7.0)
+
+
+def _obrys_wstegi(n, d, zn=1):
+    """Zamknięty obrys w stronę czytania (dla kogoś z zewnątrz od lewej do prawej), szew po stronie obręczy. `zn` −1: siodło lustrzane."""
+    dv, du, sz, gl = STOPNIE[1][:4]; a = np.linspace(PI, -PI, n + 1); c, s = np.cos(a), np.sin(a); return np.column_stack([(gl / 2 + d) * np.sign(c) * np.abs(c) ** (2 / 4.2) + du - 238, (sz / 2 + d) * np.sign(s) * np.abs(s) ** (2 / 4.2) + zn * dv])
+
+
+def _oprawa_wstegi(S):
+    """Skrzynia ekranu wpuszczona w stopień: półka, porcelanowe wargi ze złotą listwą, ciemne plecy za szkłem."""
+    z0, z1, d = WSTEGA; P = ((-6, z0 - 9, PORC2), (d + 3, z0 - 7, PORC), (d + 4, z0 - 1.5, ZLOTO), (d + 1, z0, SMOLA), (d - 1.2, z0 + .5, SMOLA), (d - 1.2, z1 - .5, SMOLA), (d + 1, z1, ZLOTO), (d + 4, z1 + 1.5, PORC), (d + 3, z1 + 7, CIEPLE2), (-6, z1 + 9, PORC))
+    if S.q == 2: P = ((d - 1.2, z0 - 4, SMOLA), (d - 1.2, z1, PORC), (d + 3, z1 + 6, PORC))
+    n = S.p(56, 28, 16); S.bryla(np.stack([np.column_stack([_obrys_wstegi(n, o)[:-1][::-1], np.full(n, z)]) for o, z, _ in P]), np.array([q[2] for q in P[:-1]], float), pokaz=(False, False))
+
+
+def wstega(zn=1):
+    """Arkusz wstęgi; siodło lustrzane ma własny, bo odbity napis czytałoby się od tyłu."""
+    z0, z1, d = WSTEGA; q = _obrys_wstegi(144, d, zn); u = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]); o = q - (STOPNIE[1][1] - 238, zn * STOPNIE[1][0])
+    return [('Ekran Siodło', arkusz(np.stack([np.column_stack([q, np.full(len(q), h)]) for h in (z0, z1)], 1), u, [0, 1], np.repeat(np.column_stack([o, 0 * q[:, 0]])[:, None], 2, 1)))]
 
 
 def zdawka(S):
@@ -213,11 +236,11 @@ def rozstaw():
 
 def czesci():
     r = dict(rodzaj='obreg', srodek=(float(U.KOLO['s'][0]), float(U.KOLO['s'][1]), HS), kat=U.OS + 90, promien=R_GOND, okres=2400.0)
-    W = dict(kolo=czesc(obrecz, dict(nazwa='Koło Fortuny', budzet=90000, jedyny=True, progi=(3500, 13000, 90000)), ekrany=ekrany()), siodlo=czesc(siodlo, dict(nazwa='Siodło Koła', budzet=12500, progi=(4000, 11500, 90000))), zdawka=czesc(zdawka, dict(nazwa='Dom zdawczy gondoli', budzet=6000, progi=(3000, 10000, 90000))),
+    W = dict(kolo=czesc(obrecz, dict(nazwa='Koło Fortuny', budzet=90000, jedyny=True, progi=(3500, 13000, 90000)), ekrany=ekrany()), siodlo=czesc(siodlo, dict(nazwa='Siodło Koła', budzet=14000, progi=(4000, 11500, 90000)), ekrany=wstega()), zdawka=czesc(zdawka, dict(nazwa='Dom zdawczy gondoli', budzet=6000, progi=(3000, 10000, 90000))),
              kolebka=czesc(kolebka, dict(nazwa='Kołyska dolnego łuku', budzet=6000, progi=(3000, 11000, 90000))), kolebka_s=czesc(kolebka, dict(nazwa='Kołyska dolnego łuku, środek', budzet=6000, progi=(3000, 11000, 90000)), pieter=4),
              gondola=czesc(gondola, dict(nazwa='Gondola', budzet=6000, progi=(1700, 12000, 90000), ruch=dict(r, powyzej=H_ZMIANY))), gondola_towar=czesc(gondola, dict(nazwa='Gondola towarowa', budzet=6000, progi=(2600, 12000, 90000), ruch=dict(r, ponizej=H_ZMIANY)), towar=True))
     def lustro(q): return None if q is None else dict(poz=(q['poz'] * (1, -1, 1))[_odw(len(q['poz']))].astype(np.float32), nor=(q['nor'] * (1, -1, 1))[_odw(len(q['poz']))].astype(np.float32), kol=q['kol'][_odw(len(q['poz']))], uv=None)
-    W['siodlo_l'] = dict(poziomy=[lustro(q) for q in W['siodlo']['poziomy']], szklo=None, ekrany=[], opis=dict(nazwa='Siodło Koła, lustro', budzet=12500, progi=(4000, 11500, 90000))); return W
+    W['siodlo_l'] = dict(poziomy=[lustro(q) for q in W['siodlo']['poziomy']], szklo=None, ekrany=[dict(nazwa=n, siatka=q) for n, q in wstega(-1)], opis=dict(nazwa='Siodło Koła, lustro', budzet=14000, progi=(4000, 11500, 90000))); return W
 
 
 def _odw(n): return np.arange(n).reshape(-1, 3)[:, ::-1].ravel()

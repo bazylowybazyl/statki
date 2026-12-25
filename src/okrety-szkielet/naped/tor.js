@@ -55,6 +55,8 @@ export function daneToru(orbita, srodek, u, start = PRZESLO_STARTU, nad = 0, roz
 }
 
 const odmowa = (powod) => ({ ok: false, powod });
+/** Kierunek bez wyboru gracza: z miasta A dalej, do Palma Nova. Droga z miasta B nie mija zwrotnicy i sama wraca pod Bramę. */
+const bezWyboru = (t) => (t.st?.id === 'B' ? 'prosto' : 'zjazd');
 const poza = (t, s) => { t.T.poza(s, 0, t.nad, t.cel); t.cel.x += t.x; t.cel.y += t.y; t.cel.z += t.z; return t.cel; };
 
 /**
@@ -74,7 +76,7 @@ export function rozkazToru(sc, nazwa, dane) {
       T, x, y, z, nad, pol,                                             // środek ringu w układzie fizyki, okręt nad osią, połowa jego platformy
       stan: null, s: T.sStart, v: 0, a: 0, czas: 0, zostalo: 0, uchwyt: 0,
       trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null, pusta: null, priorytet: true,
-      wybor: 'prosto', q: { x: 0, y: 0, z: 0, w: 1 }, p: [0, 0, 0],      // kierunek na zwrotnicy: 'zjazd' do miasta B albo dalej obwodem
+      wybor: 'zjazd', q: { x: 0, y: 0, z: 0, w: 1 }, p: [0, 0, 0],      // kierunek na zwrotnicy: 'zjazd' do Palma Nova albo 'prosto', obwodem z powrotem
       zgaszony: false, obudzony: false, zapina: false, odpina: false,   // zasilanie i uchwyty: co tor zrobił z okrętem
       klient: t?.klient ?? { wojskowy: 1 }, prawo: null, zam: null, prowadzi: false, gdzie: { s: 0, y: 0, z: 0, psi: 0, kat: 0, fi: 0 }, od: Infinity, pomoc: { z: 0, kat: 0 },
       stacje, st: stacje[0] ?? null,
@@ -199,7 +201,7 @@ function naPlatforme(sc, t) {
   t.stan = 'czeka'; t.s = t.T.sStart; t.uchwyt = t.s < t.T.sA ? 0 : 1; t.trzyma = true; t.okret = g;
   // W wyrzutni okręt stoi włączony i gaśnie z uchwytami, w przerwie uchwyty są już zamknięte, a okręt zgaszony.
   t.zgaszony = t.uchwyt === 1; ustawZasilanie(sc, g, !t.zgaszony);
-  t.wybor = 'prosto'; t.prawo = prawoPrzejazdu(t.klient); t.priorytet = t.prawo.naTorze; t.st = t.stacje[0] ?? null; t.st?.kol.naMiejscu();
+  t.prawo = prawoPrzejazdu(t.klient); t.priorytet = t.prawo.naTorze; t.st = t.stacje[0] ?? null; t.wybor = bezWyboru(t); t.st?.kol.naMiejscu();
   t.zostalo = czasDoKorony(t, t.s, 0) + (t.zgaszony ? 0 : SHIP_POWER_TUNE.shutdownTime);
   const c = poza(t, t.s), R = macierzToru(c);
   g.ustawPoze(c.x, c.y, c.z, c.kurs, 0, 0, 0, R);
@@ -298,7 +300,7 @@ function jazda(t, dt) {
 
 /** Okręt osiadł na platformie w wyrzutni: uchwyty zamykają się same, a on gaśnie. */
 function osiada(t) {
-  t.stan = 'czeka'; t.s = t.st.slot; t.wybor = 'prosto'; t.v = t.a = t.czas = t.uchwyt = 0; t.trzyma = t.zapina = true; t.okret = t.osiada; t.osiada = null;
+  t.stan = 'czeka'; t.s = t.st.slot; t.wybor = bezWyboru(t); t.v = t.a = t.czas = t.uchwyt = 0; t.trzyma = t.zapina = true; t.okret = t.osiada; t.osiada = null;
   t.zostalo = czasDoKorony(t, t.s, 0);
 }
 
@@ -356,7 +358,7 @@ export function krokToru(sc, dt) {
   if (!g || g !== t.okret || g.zniszczony || b.dead || przestawiony(t, g)) { zdejmijTor(sc); return null; }
   if (t.stan === 'puszcza' && t.uchwyt <= 0 && (t.zaKorona || t.v === 0)) {
     if (!pracuje(g)) ustawZasilanie(sc, g, true);      // jazda krótsza od rozruchu: okręt i tak oddaje stery włączony
-    t.trzyma = t.zgaszony = t.obudzony = false; t.okret = null; t.pusta = { s: t.s, v: t.v, czas: 0, uchwyt: 0 };
+    t.trzyma = t.zgaszony = t.obudzony = false; t.okret = null; t.pusta = { s: t.s, v: t.v, czas: 0, uchwyt: 0, wybor: 'zjazd' };
     // środek masy leży za początkiem modelu i przy opadającym dziobie unosił się o 3 m/s: dysze gasiłyby to pełnym błyskiem
     sc.lot.vz = 0;
     wyrownajKadlub(sc.lot); prostujDziob(sc, t);

@@ -44,6 +44,7 @@ import { resizeRenderTarget } from './renderTargetResize.js';
 import { CZYSZCZENIE_AB, renderCzyszczac } from './czyszczenieWPassie.js';
 import { FxFrame, FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from './fx/fxFrame.js';
 import { Rozgrzewka, compileAsyncNaCelu } from './rozgrzewka.js';
+import { rozgrzejRysunekPosredni } from './rysunekPosredni.js';
 import { zainstalujKluczSwiatel } from './tsl/kluczSwiatel.js';
 import { syncSky3D } from './sky3D.js';
 import { setBillboard3DCamera, setBillboard3DView, setTiltLayerShift } from './tsl/billboard3D.js';
@@ -117,6 +118,13 @@ function uploadFullUnlessSame(utils, binding, orig, stats) {
   rec = { gpu, src: array, srcWords: new Uint32Array(array.buffer, array.byteOffset, words), words: new Uint32Array(words) };
   rec.words.set(rec.srcWords);
   data.__core3dShadow = rec;
+}
+
+// klasa bazowa wiązań storage (`StorageBuffer` three): najniższy prototyp z getterem `attribute`
+function prototypPola(b) {
+  let p = Object.getPrototypeOf(b), wynik = p;
+  for (; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) if (Object.getOwnPropertyDescriptor(p, 'attribute')) wynik = p;
+  return wynik;
 }
 
 // pudło cienia kadłuba w masce słońca (hullShadowAabb) — bez alokacji w klatce
@@ -1450,6 +1458,8 @@ export const Core3D = {
     };
     w.now(postQuad('_post'), { name: 'Core3D: post (uber, bloom)', target: canvas });
     w.now(postQuad('_postBezBloomu'), { name: 'Core3D: post bez bloomu', target: canvas });
+    // Kernel, którym przeglądarka sprawdza rekordy rysunków pośrednich, powstaje przy pierwszym z nich (31 ms): tu, pod kurtyną.
+    if (this.renderer) w.run('Core3D: pierwszy rysunek pośredni', () => rozgrzejRysunekPosredni(this.renderer));
     // Kernel pamięci szumu mgły wojny: pipeline compute powstaje synchronicznie przy pierwszym dispatchu — tu, pod
     // kurtyną menu (kratka 1 × 1 teksel; rozmiar do bufora przy pierwszym renderze z mgłą).
     const cache = this._fogCache;
@@ -1502,6 +1512,7 @@ export const Core3D = {
     zainstalujKluczSwiatel();
     this._coalesceUniformUploads(renderer);
     this._dedupeInterleavedUploads(renderer);
+    this._lekkieWiazaniaStorage(renderer);
     this._uniqueComputeListTimestamps(renderer);
     this._skipIntermediateResolves(renderer);
     this._installGpuFrameClock(renderer);
@@ -1572,6 +1583,25 @@ export const Core3D = {
         }
       }
       return orig.call(this, attribute);
+    };
+  },
+
+  // three r183: wiązanie bufora storage pamięta w `_buffer` tablicę, z jaką powstało, choć czyta zawsze `attribute.array`. Kopie
+  // oddane przez `oddajKopieCpu` (dym rakiet, ośrodek warpa, pule broni) zostawały więc na stronie: ok. 100 MB. Pole staje się widokiem
+  // na bieżącą tablicę. Klasa nie jest eksportowana: prototyp poprawia pierwsze wiązanie storage, które trafi na kartę.
+  _lekkieWiazaniaStorage(renderer) {
+    const utils = renderer?.backend?.bindingUtils;
+    if (!utils || typeof utils.createBindGroup !== 'function' || utils.__core3dLekkieStorage) return;
+    const orig = utils.createBindGroup;
+    let jest = false;
+    utils.__core3dLekkieStorage = true;
+    utils.createBindGroup = function (group, layout) {
+      for (const b of group.bindings) {
+        if (b.isStorageBuffer !== true) continue;
+        if (!jest) { jest = true; Object.defineProperty(prototypPola(b), '_buffer', { configurable: true, get() { return this.attribute?.array ?? null; }, set() {} }); }
+        if (Object.hasOwn(b, '_buffer')) b._buffer = null;      // powstało przed łatą; `delete` zmieniłby kształt obiektu z gorącej pętli
+      }
+      return orig.call(this, group, layout);
     };
   },
 

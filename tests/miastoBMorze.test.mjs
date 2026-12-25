@@ -65,9 +65,9 @@ test('rzeczy stałe: osiem luster palmy, czarna woda dna i mur, licem na zewnąt
 
 test('spadająca woda: tory z projektu, przyspieszenie z hamowaniem powietrza, same liczby, budżet', () => {
   const t = czasSpadania([[0, 0, 5700], [0, 0, 0]], 118, 6); assert.ok(t[1] > 48 && t[1] < 62, `Welon leci ${t[1]} s`); const k = czasSpadania([[0, 0, 80], [0, 0, 60], [0, 0, 0]], 1e9, 3); assert.ok(Math.abs(k[2] - 3.75) < .15, `swobodny spadek 80 m: ${k[2]} s`);
-  const q = siatkaWody(D, U), n = q.A.length / 4; for (const a of [q.A, q.B, q.N]) assert.ok(a.every(Number.isFinite)); assert.ok(q.ix.length / 3 < 62000 && q.ix.every((i) => i < n), String(q.ix.length / 3));
+  const q = siatkaWody(D, U), n = q.A.length / 4; for (const a of [q.A, q.B, q.N]) assert.ok(a.every(Number.isFinite)); assert.ok(q.ix.length / 3 < 80000 && q.ix.every((i) => i < n), String(q.ix.length / 3));
   const rodzaje = new Set(), zakres = {}; for (let i = 0; i < n; i++) { const r = Math.floor(q.B[i * 4 + 3]); rodzaje.add(r); const z = zakres[r] ??= [1e9, -1e9]; z[0] = Math.min(z[0], q.A[i * 4 + 2]); z[1] = Math.max(z[1], q.A[i * 4 + 2]); if (r < 5) assert.ok(Math.abs(Math.hypot(q.N[i * 4], q.N[i * 4 + 1], q.N[i * 4 + 2]) - 1) < 1e-3, `normalna ${i}`); }
-  assert.equal(rodzaje.size, 7); assert.ok(zakres[RODZAJ_WODY.welon][1] > 7000 && zakres[RODZAJ_WODY.welon][0] < 1500 && zakres[RODZAJ_WODY.kurtyna][0] < -2100, JSON.stringify(zakres));
+  assert.equal(rodzaje.size, 8); assert.ok(zakres[RODZAJ_WODY.welon][1] > 7000 && zakres[RODZAJ_WODY.welon][0] < 1500 && zakres[RODZAJ_WODY.kurtyna][0] < -2100, JSON.stringify(zakres));
 });
 
 test('drzewa: stały rozrzut, żadne nie stoi na podłodze świetlnej ani w wodzie, nad laguną mieszczą się w budżecie zieleni', async () => {
@@ -82,8 +82,8 @@ test('drzewa: stały rozrzut, żadne nie stoi na podłodze świetlnej ani w wodz
 const A = atrapaGpu(), renderer = new T.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init(); renderer.highPrecision = true;
 const potoki = []; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync']) { const f = A.device[k]; A.device[k] = (d) => { potoki.push(d.label); return f(d); }; }
 
-test('materiały: sześć grafów, limity karty, bez planu dawnego miasta i bez zmiennych czytanych przed przypisaniem', () => {
-  const mat = new Set(O.siatki.map((m) => m.material)); assert.equal(O.siatki.length, 6); assert.equal(mat.size, 6);
+test('materiały: osiem grafów, limity karty, bez planu dawnego miasta i bez zmiennych czytanych przed przypisaniem', () => {
+  const mat = new Set(O.siatki.map((m) => m.material)); assert.equal(O.siatki.length, 8); assert.equal(mat.size, 8);
   for (const m of O.siatki) {
     const b = renderer.backend.createNodeBuilder(m, renderer); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build(); const n = m.material.name; assert.ok(m.name.startsWith('RingStocznia:B:morze:'), m.name);
     for (const kod of [b.vertexShader, b.fragmentShader]) {
@@ -115,7 +115,7 @@ test('rysunek na atrapie: po rozgrzewce żaden kadr nie tworzy pipeline’u; kla
   const scena = new T.Scene(), grupa = new T.Group(), kam = new T.PerspectiveCamera(50, 16 / 9, 30, 1e6); grupa.add(...O.siatki); scena.add(grupa); for (const m of O.siatki) { m.visible = true; WARIANT_INSTANCJI.apply(m); for (const [n, a] of Object.entries(m.geometry.attributes)) assert.notEqual((a.data ?? a).usage, T.DynamicDrawUsage, m.name + ' ' + n); }
   kam.position.set(0, 0, 1200); kam.updateMatrixWorld(true); renderer.render(scena, kam); const po = potoki.length; assert.ok(po > 0); let naj = 0, rys = 0, las = 0;
   for (let x = -3000; x < 36000; x += 3000) for (const p of [[.93, 0, -.37], [.4, -.88, -.25]]) { const [oko, w] = kadr(x, -2160, 1619, p); O.klatka(oko, x / 500 + 10, w); kam.position.set(oko.x, oko.y, oko.z); kam.lookAt(oko.x + p[0], oko.y + p[1], oko.z + p[2]); kam.updateMatrixWorld(true); renderer.render(scena, kam); naj = Math.max(naj, O.stan.trojkaty - O.stan.drzewa); las = Math.max(las, O.stan.drzewa); rys = Math.max(rys, O.stan.rysunki); }
-  assert.equal(potoki.length, po, 'pipeline w biegu'); assert.deepEqual(A.zle, []); assert.ok(naj < 460000, `trójkąty ${naj}`); assert.ok(rys <= 5, `rysunki ${rys}`); assert.ok(las < 60000, `drzewa z kanału: ${las}`);
+  assert.equal(potoki.length, po, 'pipeline w biegu'); assert.deepEqual(A.zle, []); assert.ok(naj < 460000, `trójkąty ${naj}`); assert.ok(rys <= 5, `rysunki ${rys}`); assert.ok(las < 125000, `drzewa z kanału: ${las}`);      // z ogrodami nabrzeża (zasięg 4,2 km); sama dżungla mieściła się w 60 tys.
   const [oko, w] = kadr(6000); let x = 0; const klatka = () => { oko.x += Math.sin(x++); O.klatka(oko, x / 60, w); }; for (let i = 0; i < 400; i++) klatka(); const bajty = await untilSteady(() => allocatedBytes(klatka, 200) / 200, (b) => b < 900, { warm: () => { for (let i = 0; i < 300; i++) klatka(); } }); assert.ok(bajty < 900, `${bajty | 0} B na klatkę`);
   w.gotowe = false; O.klatka(oko, 1, w); assert.ok(O.siatki.every((m) => !m.visible) && O.stan.rysunki === 0);
 });

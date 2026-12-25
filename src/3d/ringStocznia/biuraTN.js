@@ -2,12 +2,16 @@
 import * as THREE from 'three/webgpu';
 import { abs, dot, float, length, max, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import skala from './skalaTN.json' with { type: 'json' };
+import { wspolnaTekstura } from '../tsl/kopiaCpu.js';
 
 const LOKALE = 128;
 
 // RGB w świetle liniowym. Sprzętowe mipmapy uśredniają energię zapalonych
 // okien, a następnie całych biur i pasm pięter, bez zmiany rozmiarów fasady.
-export function mapaBiurTN() {
+let arkuszBiur = null;
+/** Jeden arkusz na stronę, wspólny dla stoczni, miasta, toru i propagandy. */
+export const mapaBiurTN = () => arkuszBiur ??= wspolnaTekstura(malujBiura());
+function malujBiura() {
   const bok = LOKALE * 8, piksele = new Uint8Array(bok * bok * 4);
   let seed = 87233;
   const los = () => {

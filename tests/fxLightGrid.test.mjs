@@ -322,6 +322,25 @@ test('addShipLights: opts.pose — światła jak encja przeniesiona do tej pozy 
   }
 });
 
+test('addShipLights: rama 3D okrętu niesie reflektory na jego wysokość i w jego przechył, światło dookoła zostaje w płaszczyźnie', () => {
+  const e = { pos: { x: 0, y: 0 }, angle: 0 }, pose = (rama) => ({ x: 1601230, y: 2340, angle: 0.7, rama });
+  const run = (rama) => { const g = new LightGrid(); g.begin(1600000, -2000); addShipLights(g, e, 1000, { owner: 3, time: 0.7, pose: pose(rama) }); return { g, n: g.count, w: (i, k) => g.lights[i * LIGHT_FLOATS + k] }; };
+  // Kąt gry 0,7 to kurs −0,7 w scenie (oś y odwrócona).
+  const k = -0.7, c = Math.cos(k), s = Math.sin(k), Z = 266128, plasko = run(null), poziomo = run({ pos: [0, 0, Z], R: [c, -s, 0, s, c, 0, 0, 0, 1] });
+  assert.equal(poziomo.n, plasko.n);
+  for (let i = 0; i < 2; i++) for (let q = 0; q < 16; q++) close(poziomo.w(i, q), plasko.w(i, q) + (q === 2 ? Z : 0), q === 2 ? 0.05 : 1e-3, `okręt w poziomie: światło ${i}, pole ${q}`);
+  for (let q = 0; q < 16; q++) close(poziomo.w(2, q), plasko.w(2, q), 0, 'światło dookoła bez zmian');
+  // Dziób 90° w dół: reflektory świecą pod okręt i stoją pod jego środkiem, a „góra” kadłuba patrzy w kurs.
+  const wDol = run({ pos: [0, 0, Z], R: [0, -s, c, 0, c, s, -1, 0, 0] });
+  for (let i = 0; i < 2; i++) {
+    assert.ok(wDol.w(i, 10) < -0.99, `oś w dół: ${wDol.w(i, 10)}`);
+    close(wDol.w(i, 2), Z - 470, 0.1, 'reflektor pod środkiem okrętu');
+    const x = wDol.w(i, 0) - 1230, y = wDol.w(i, 1) + 340;
+    close(x * c + y * s, FIELD_SHIP_LIGHTS.spot.z, 0.01, 'wysokość nad pokładem idzie w stronę kursu');
+  }
+  assert.deepEqual(Array.from(run(null).g.lights.subarray(0, 48)), Array.from(plasko.g.lights.subarray(0, 48)), 'rama nie zostaje na następne wywołanie');
+});
+
 // --- graf GridLighting (WGSL w Node) --------------------------------------------
 
 test('GridLighting „optIn”: materiał bez flagi ma WGSL identyczny jak bez siatki (obraz bez zmian)', () => {

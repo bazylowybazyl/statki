@@ -1,7 +1,6 @@
 """Mostek: niska, kanciasta nadbudówka jak na korwecie. Pokład z oknami, wstęga szyb, skrzydła mostka i pochylony maszt z radarem."""
 import numpy as np
 
-import uzbrojenie as U
 import warsztat as W
 from fg_poszycie import okno
 from fg_skala import pomniejsz
@@ -24,13 +23,28 @@ GZYMS = caly([(-12.2, 1.9), (-14.7, 4.6), (-27.0, 5.0), (-29.4, 2.9)])
 GORA = caly([(-14.8, 1.3), (-16.6, 3.5), (-26.2, 3.8), (-28.0, 2.0)])
 
 
+def pietrowa(poziomy, mat):
+    """Bryła z obrysów na kolejnych wysokościach: [(obrys, z)…]."""
+    loft(np.array([[(x, y, z) for x, y in p] for p, z in poziomy]), mat, False)
+
+
+def pancerz(poziomy, cel, h, szew):
+    """Bryła z osobnych płyt: ciemny rdzeń, a na każdej ścianie i na wierzchu blachy ze szczelinami na krawędziach."""
+    pietrowa([(W.odsun(p, .25), z) for p, z in poziomy], 'szew')
+    sciany = [[(*p[i], z0), (*p[(i + 1) % len(p)], z0), (*g[(i + 1) % len(p)], z1), (*g[i], z1)]
+              for (p, z0), (g, z1) in zip(poziomy, poziomy[1:]) for i in range(len(p))]
+    p, z = poziomy[-1]
+    for q in sciany + [[(x, y, z) for x, y in p]]:
+        W.polac(q, cel, 'kosc', h, szew, szew * .5, 1.0, 0, os=(1, 0, 0), faza=h[0] * .4)
+
+
 def bryla(poziomy, cel=9.0, h=(.34, .52)):
-    """Bryła z osobnych płyt na ścianach (ta sama metoda co wieże)."""
+    """Bryła z osobnych płyt na ścianach."""
     if W.POZIOM > 1:
-        U.pietrowa(poziomy, 'kosc')
+        pietrowa(poziomy, 'kosc')
         return
     with pomniejsz(K):
-        U.pancerz([([(x / K, y / K) for x, y in p], z / K) for p, z in poziomy], cel / K, (h[0] / K, h[1] / K), .30 / K)
+        pancerz([([(x / K, y / K) for x, y in p], z / K) for p, z in poziomy], cel / K, (h[0] / K, h[1] / K), .30 / K)
 
 
 def sciana(p, g, z0, z1, i):
@@ -44,7 +58,7 @@ def zbuduj():
         W.nowa('Nadbudówka', 'Pokładówka')
         bryla([(DOL, Z[0]), (DACH, Z[1])])
         W.nowa('Nadbudówka', 'Szyby mostka')
-        U.pietrowa([(SZYBA_D, Z[1]), (SZYBA_G, Z[2])], 'szklo')
+        pietrowa([(SZYBA_D, Z[1]), (SZYBA_G, Z[2])], 'szklo')
         W.nowa('Nadbudówka', 'Dach mostka')
         bryla([(GZYMS, Z[2]), (GORA, Z[3])], 7.0, (.28, .42))
         if W.POZIOM < 2:

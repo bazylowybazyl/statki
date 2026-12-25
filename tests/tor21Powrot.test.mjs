@@ -98,7 +98,7 @@ for (const [okret, o] of [['custos', {}], ['custos', { w: -8000, y: 900, z: 500,
       v0 = tor.prowadzi ? v : null; q0 = q; return tor.trzyma; }, 130);
     assert.ok(a < 420 && om < 1.2, `${a.toFixed(0)} m/s², ${om.toFixed(2)} rad/s²`); assert.ok(bok < 900, `między jarzmami ${bok.toFixed(0)} m od osi`); assert.ok(czas < 120);
     S.do(() => S.k().faza === 'gotowy' && tor.st.kol.wolna(), 70); assert.equal(powerStateOf(S.g), POWER_OFF);
-    const p = T.poza(S_POWROTU, 0, S.O.nad, {}), z = S.zero(); assert.ok(dl(z[0] - p.x - d.x, z[1] - p.y - d.y, z[2] - p.z) < 1e-3, 'leży dokładnie na wierzchołku'); assert.ok(Math.abs(kat(Math.atan2(S.R[3], S.R[0]), p.kurs)) < 1e-6);
+    assert.equal(tor.wybor, 'prosto', 'z miasta B jest jedna droga'); const p = T.poza(S_POWROTU, 0, S.O.nad, {}), z = S.zero(); assert.ok(dl(z[0] - p.x - d.x, z[1] - p.y - d.y, z[2] - p.z) < 1e-3, 'leży dokładnie na wierzchołku'); assert.ok(Math.abs(kat(Math.atan2(S.R[3], S.R[0]), p.kurs)) < 1e-6);
     // cała droga powrotna aż do puszczenia przed Bramą
     const zapowiedz = tor.zostalo; assert.ok(S.rozkaz('jedz').ok); let n = 0, maksV = 0, blad = 0, budzi = null, naMoscie = 0;
     while (tor.trzyma && n < 80 * 60) { S.krok(); n++; maksV = Math.max(maksV, tor.v); if (tor.trzyma) { const q = T.poza(tor.s, 0, S.O.nad, {}), z = S.zero(); blad = Math.max(blad, dl(z[0] - q.x - d.x, z[1] - q.y - d.y, z[2] - q.z)); if (naPowrocie(tor.s) && tor.s > S_POWROTU + T.powrot.wMostu && tor.s < S_POWROTU + T.powrot.wPasa) naMoscie++; if (powerStateOf(S.g) === POWER_STARTUP) budzi ??= tor.zostalo; } }
@@ -114,8 +114,8 @@ test('w mieście B: rezygnacja w każdej fazie, F9 i postój na rampie; po przyj
   assert.ok(S.rozkaz('jedz').ok); S.krok(600); S.rozkaz('przerwij'); S.do(() => tor.v === 0, 12); assert.match(S.rozkaz('przerwij').powod, /nie ma kanału/, 'w tunelu uchwyty trzymają'); assert.ok(S.rozkaz('jedz').ok); S.krok(30);
   // F9: znowu wyrzutnia miasta A
   assert.ok(S.rozkaz('start').ok); assert.deepEqual([tor.s, tor.st.id, powerStateOf(S.g)], [T.sStart, 'A', POWER_ON]); S.krok(2); assert.equal(tor.stacje[1].kol.lista.length, 0);
-  // jazda do miasta B
-  S.rozkaz('kierunek', 'zjazd'); S.rozkaz('jedz'); S.do(() => !tor.trzyma, 70); S.krok(5); assert.equal(tor.st.id, 'A'); S.do(() => !tor.stan, 6); S.krok(2); assert.equal(tor.st.id, 'B'); assert.ok(tor.pusta && tor.stacje[1].kol.lista.length === 0, 'szyną zjeżdża jeszcze pusta platforma'); assert.equal(S.k().droga, false);
+  // jazda do miasta B, bez wyboru kierunku
+  S.rozkaz('jedz'); S.do(() => !tor.trzyma, 70); S.krok(5); assert.equal(tor.st.id, 'A'); S.do(() => !tor.stan, 6); S.krok(2); assert.equal(tor.st.id, 'B'); assert.ok(tor.pusta && tor.stacje[1].kol.lista.length === 0, 'szyną zjeżdża jeszcze pusta platforma'); assert.equal(S.k().droga, false);
   const w = S.rozkaz('zamow', tor.klient); assert.ok(w.ok, w.powod); S.krok(60); assert.ok(tor.zam, 'zamówienie poczeka');
   S.sc.wejscie.wstecz = true; S.krok(240); S.sc.wejscie.wstecz = false; S.ustaw(-3500, 0, 0, Math.PI, 0); S.do(() => S.k().faza === 'gotowy' && tor.st.kol.wolna(), 200); assert.equal(tor.pusta, null); assert.equal(tor.s, S_POWROTU);
 });

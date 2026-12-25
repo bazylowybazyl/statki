@@ -33,7 +33,7 @@ export function utworzStanRenderu(uklad) {
     camera2: null,
     // okręt gracza dla nieba, pasa i ringu (pola jak `ship` starej gry: pos, vel, angle, w, h, dead) — układ GRY
     ship: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, angle: 0, w: 600, h: 1700, dead: false, x: 0, y: 0, vx: 0, vy: 0 },
-    playerPose: { x: 0, y: 0, angle: 0 },
+    playerPose: { x: 0, y: 0, angle: 0, rama: null },
     options: { planetQuality: 'high', spaceDust: 'off' },
     frameNowMs: 0,
     splitScreenMode: false,

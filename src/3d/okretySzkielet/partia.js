@@ -36,6 +36,7 @@ import { SzybyOkretu, danePodzialu, rozdzielIndeks, szklaModelu, wydzielSzyby, z
 import { materialSzkla } from '../szklo/szkloTSL.js';
 import { KLASA_SZKLA } from '../../okrety-szkielet/plyty/szklo.js';
 import { KawalkiModelu, PulaSzkla, pekniecieTSL, podzielWWorkerze, pozycjaKawalka } from './odlamkiSzyb.js';
+import { wyslijGeometrie, zwolnijGeometrie } from '../tsl/kopiaCpu.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
@@ -299,6 +300,26 @@ export class ZasobyPlyt {
     Object.assign(g0.faza, stat, { gotowa: true, msPodmiany: Math.round(performance.now() - t0) });
   }
 
+  /**
+   * PAMIĘĆ STRONY: geometrie modeli leżą na karcie, więc strona oddaje swoje kopie (ok. 440 MB na dwanaście modeli). Zostają indeks płyt,
+   * który `IndeksPlyt` przestawia przy uszkodzeniach, i indeksy złomu. Modele, których nikt jeszcze nie rysował, idą na kartę tutaj:
+   * okręt dodany w biegu nie wysyła wtedy kilkudziesięciu MB w swojej pierwszej klatce. Wołać po `dodajLod`. `ile` — najwyżej tyle modeli.
+   * → { bajty, czeka } — `czeka`: modele, którym worker jeszcze liczy fazę krawędzi (podmienia całą geometrię).
+   */
+  oddajKopie(renderer, ile = Infinity) {
+    let bajty = 0, czeka = 0;
+    for (const g0 of this.geometrie.values()) {
+      if (g0.naKarcie) continue;
+      if ((g0.faza && !g0.faza.gotowa) || ile <= 0) { czeka++; continue; }
+      const S = g0.szyby, lista = [g0.geo, g0.lod[0.5], g0.lod[1], g0.lod[2], S?.geo, S?.lod[1]];
+      if (!lista.every((g) => !g || wyslijGeometrie(renderer, g))) { czeka++; continue; }
+      for (const g of lista) bajty += zwolnijGeometrie(renderer, g, g === g0.geo && g0.podzial || g === S?.geo && S?.podzial ? ['index'] : []);
+      g0.indeksLod = null;          // czekał na maskę LOD 0,5, której model nie ma
+      g0.naKarcie = true; ile--;
+    }
+    return { bajty, czeka };
+  }
+
   /** Punkty podziału i kawałki szyb wszystkich modeli (`odlamkiSzyb.js`), tworzone przy pierwszym szkle. */
   get pulaSzkla() { return this._pulaSzkla ||= new PulaSzkla(); }
 
@@ -546,18 +567,20 @@ function nowaGeometria(G, faza) {
 // Worker fazy (jeden na stronę, zadania po kolei); wynik → `gotowe(U, stat)` (podmiana geometrii modelu).
 let _wFazy = null, _nrFazy = 0;
 const _czekaFaza = new Map();
+// Osobna funkcja: domknięcie wewnątrz `fazaWWorkerze` trzymałoby do końca gry tablice modelu, od którego zaczął się worker (Atlas: ok. 35 MB).
+function wynikFazy(ev) {
+  const r = ev.data, c = _czekaFaza.get(r.id);
+  if (!c) return;
+  _czekaFaza.delete(r.id);
+  if (r.blad) { console.warn(`[płyty] faza krawędzi: ${r.blad}`); return; }
+  c(r.U, { ...r.stat, msWorker: Math.round(r.ms) });
+}
 function fazaWWorkerze(z, gotowe) {
   const naWatku = () => { const F = fazaKrawedzi(z.pos, z.nor, z.idx, { f32: false }); gotowe(ukladZFaza(z, F), F.stat); };
   try {
     if (!_wFazy) {
       _wFazy = new Worker(new URL('./faza.worker.js', import.meta.url), { type: 'module', name: 'faza-krawedzi' });
-      _wFazy.onmessage = (ev) => {
-        const r = ev.data, c = _czekaFaza.get(r.id);
-        if (!c) return;
-        _czekaFaza.delete(r.id);
-        if (r.blad) { console.warn(`[płyty] faza krawędzi: ${r.blad}`); return; }
-        c(r.U, { ...r.stat, msWorker: Math.round(r.ms) });
-      };
+      _wFazy.onmessage = wynikFazy;
     }
     const id = ++_nrFazy;
     _czekaFaza.set(id, gotowe);

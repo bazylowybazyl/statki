@@ -27,8 +27,8 @@ def wczytaj(p, w):
 CALY, TRZ = SZER - 2 * ODST, (SZER - 4 * ODST) // 3
 lot, skala = wczytaj(OUT / 'rodzina-lot.png', CALY), wczytaj(OUT / 'rodzina-skala.png', CALY)
 trzy = [(wczytaj(KAT / k / 'out' / 'final-dziob.png', TRZ), t) for k, t in (
-    ('pancernik-tn-nowy', 'Pancernik: trzy wieże trzylufowe, trzy silniki'), ('niszczyciel-tn-nowy', 'Niszczyciel: pięć dwulufowych, dwa silniki'),
-    ('fregata-tn-nowa', 'Fregata: dwie dwulufowe i torpedy, jeden silnik'))]
+    ('pancernik-tn-nowy', 'Pancernik: cztery duże lasery, osiem małych, trzy silniki'), ('niszczyciel-tn-nowy', 'Niszczyciel: pięć laserów, dwa silniki'),
+    ('fregata-tn-nowa', 'Fregata: dwa lasery i torpedy, jeden silnik'))]
 gora = [(wczytaj(KAT / k / 'out' / 'final-gra.png', TRZ), '') for k in ('pancernik-tn-nowy', 'niszczyciel-tn-nowy', 'fregata-tn-nowa')]
 h1, h2 = min(i.height for i, _ in trzy), min(i.height for i, _ in gora)
 P = Image.new('RGB', (SZER, lot.height + skala.height + h1 + h2 + 5 * ODST), TLO)
@@ -49,7 +49,7 @@ for rzad, h in ((trzy, h1), (gora, h2)):
         x, dy = ODST + k * (TRZ + ODST), (i.height - h) // 2
         P.paste(i.crop((0, dy, TRZ, dy + h)), (x, y))
         if t:
-            podpis(x + 18, y + h - 46, t, 26)
+            podpis(x + 18, y + 14, t, 26)
     y += h + ODST
 P.paste(skala, (ODST, y))
 podpis(ODST + 24, y + 22, 'W jednej skali')

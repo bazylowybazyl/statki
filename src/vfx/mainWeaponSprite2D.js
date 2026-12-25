@@ -43,6 +43,8 @@ const VARIANTS = Object.freeze({
   // Podgląd 2D Kła — wyloty jak w modelu Iron Skulla.
   pirate_fang: { ...HEAVY, base: [-14, -15, 32, 30], barrels: [[10, -5.28, 41.68, 7], [10, 5.28, 41.68, 7]] },
   mars_phobos: { ...PULSE, base: [-30, -30, 55, 60], barrels: [[20, -11, 46, 9], [20, 11, 46, 9]], recoil: 0 },
+  // Mała kula laserowa Terra Novy: krótki emiter, wylot jak w modelu 3D.
+  tn_orbis_m: { ...PULSE, base: [-12, -12, 24, 24], barrels: [[6, 0, 10.08, 7]], recoil: 0 },
   armata_mk1: ARMATA, beam_continuous: CONTINUOUS, beam_pulse: PULSE
 });
 

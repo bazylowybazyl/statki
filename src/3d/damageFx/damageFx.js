@@ -19,6 +19,7 @@
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { fxNoise } from '../fx/noise.js';
+import { swiatlaZdarzenia } from '../fx/fxLights.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { WeaponFx } from '../weapons/weaponFx.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
@@ -210,7 +211,7 @@ export const DamageFx = {
     for (let i = 0; i < ENGINE_CAP; i++) this._engines.push(createEngine());
     for (let i = 0; i < HARDPOINT_CAP; i++) this._hardpoints.push(createHardpoint());
     this.ctx = {
-      jet: this.jet.pool, gpu: WeaponFx.gpu, lights: fx.lights, look: this.look, budget: 1,
+      jet: this.jet.pool, gpu: WeaponFx.gpu, lights: swiatlaZdarzenia(fx.lights), look: this.look, budget: 1,
       /** Żar na mapie ran kadłuba (jak receptury broni: WeaponFx.ctx.stamp → HullDamageMap.stampRecipe). */
       stamp(hull, x, y, r, heat, scorch) { WeaponFx.ctx?.stamp(hull, x, y, r, heat, scorch, 0, 0); },
       /** Źródła zniekształceń tej klatki (implozja, gorące powietrze z kierunkiem — Core3D.fxDistortion()). */

@@ -24,6 +24,6 @@ try {
 const osiedla = globalThis.__osiedla.map(([s, t, a, b]) => [s - L * Math.floor(s / L), t, a, b].map((v) => Math.round(v * 10) / 10)).sort((p, q) => p[0] - q[0]);
 // Pałace (modele 270–272, 1800 × 960 m) stoją już w gotowym planie, nagłówek jak w `daneDzielnic21.js`.
 const b = readFileSync(new URL('../assets/terra-nova/miasto-21.bin', import.meta.url)), p = b[0] === 0x1f ? gunzipSync(b) : b, n = p.readUInt32LE(12), domy = new Float32Array(p.buffer.slice(p.byteOffset + 32, p.byteOffset + 32 + n * 32)), palace = [];
-for (let j = 0; j < domy.length; j += 8) if (domy[j + 3] >= 270 && domy[j + 3] < 280) palace.push([domy[j], domy[j + 1], domy[j + 4] / 2, domy[j + 5] / 2].map((v) => Math.round(v * 10) / 10));
-writeFileSync(new URL('../assets/terra-nova/miasto-b/osiedla.json', import.meta.url), JSON.stringify({ opis: 'środek (s, t) w planie miasta i półosie [m]: osiedle jako elipsa, pałac jako prostokąt', okres: L, osiedla, palace }) + '\n');
+for (let j = 0; j < domy.length; j += 8) if (domy[j + 3] >= 270 && domy[j + 3] < 280) palace.push([domy[j], domy[j + 1], domy[j + 4] / 2, domy[j + 5] / 2, domy[j + 3] - 270, domy[j + 2]].map((v) => Math.round(v * 1000) / 1000));
+writeFileSync(new URL('../assets/terra-nova/miasto-b/osiedla.json', import.meta.url), JSON.stringify({ opis: 'środek (s, t) w planie miasta i półosie [m]: osiedle jako elipsa, pałac jako prostokąt; pałac ma jeszcze numer modelu (Arkadia 0–2) i obrót [rad]', okres: L, osiedla, palace }) + '\n');
 console.log(osiedla.length, 'osiedli', JSON.stringify(osiedla), palace.length, 'pałaców', JSON.stringify(palace));

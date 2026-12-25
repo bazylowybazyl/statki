@@ -69,7 +69,7 @@ export const modulToru = {
     const w = await this.rozkaz('trasa', this.daneTrasy(orbita, PRZESLO_STARTU));
     this.rozjazd = utworzRozjazd(T, (k) => this.rozkaz('kierunek', k), this.strefy[1]);
     if (!w?.ok) { ctx.zglos?.(`tor: ${w?.powod ?? 'rdzeń nie przyjął trasy'}`); ctx.tor = null; return; }
-    this.czasJazdy = { A: w.czas, B: T.powrot ? T.czasPrzejazdu(1 / 60, 'prosto', S_POWROTU) : w.czas };
+    this.czasJazdy = { A: w.czas, petla: T.obwod ? T.czasPrzejazdu(1 / 60, 'prosto') : w.czas, B: T.powrot ? T.czasPrzejazdu(1 / 60, 'prosto', S_POWROTU) : w.czas };
     // Kto zamawia platformę: rodzaj okrętu i reputacja u Terra Novy (dziś z przełącznika próby).
     const R = ctx.przelaczniki, d = ctx.fiz.gracz?.d, klasa = MODELE_SZKIELETU[d?.klucz]?.klasa;
     const klient = (v) => { this.klient = klientKolei(klasa, v); return this.rozkaz('gracz', this.klient); };
@@ -102,7 +102,8 @@ export const modulToru = {
   },
   /** Przycisk panelu albo klawisz U: odmowę rdzenia pokazuje napis przy celowniku. */
   stacja(co) {
-    return this.rozkaz(co, co === 'zamow' ? this.klient : undefined).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`KOLEJ RINGU: ${String(w.powod).toUpperCase()}`, 'poza'); return w; });
+    const dane = co === 'zamow' ? this.klient : co === 'kierunek' ? (this.ctx.fiz.torStan?.wybor === 'zjazd' ? 'prosto' : 'zjazd') : undefined;
+    return this.rozkaz(co, dane).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`KOLEJ RINGU: ${String(w.powod).toUpperCase()}`, 'poza'); return w; });
   },
 
   /** Smugi, iskry, fala refrakcji i światła pędu. Grupa stoi obok ringu, nie w nim: rzeczy ringu rozmywa post. */
@@ -273,12 +274,15 @@ export const modulToru = {
     this.panel.ustaw(this.opisStacji(st));
     document.body.classList.toggle('na-torze', !!st?.trzyma);
     // na stacji mówi panel, w drodze napis przejazdu
-    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas), N = this.napis;
+    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas, this.rozjazd.zmienny()), N = this.napis;
     if (N.stan.textContent !== w.stan) N.stan.textContent = w.stan;
     if (N.klawisze.textContent !== w.klawisze) N.klawisze.textContent = w.klawisze;
   },
 
-  opisStacji(st) { return opisKolei(st?.kolejka, { okret: this.okret, platforma: this.plyta.id, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy[st?.kolejka?.stacja ?? 'A'] }); },
+  opisStacji(st) {
+    const k = st?.kolejka, wybor = this.trasa?.obwod && k?.stacja !== 'B' ? (st?.trzyma ? st.wybor : 'zjazd') : null;      // z Palma Nova jest jedna droga
+    return opisKolei(k, { okret: this.okret, platforma: this.plyta.id, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy[wybor === 'prosto' ? 'petla' : k?.stacja ?? 'A'], wybor });
+  },
 
   liniaHud(ctx) {
     if (!this.trasa) return '';

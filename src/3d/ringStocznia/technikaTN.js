@@ -2,6 +2,7 @@
 // Kody powierzchni w alfie COLOR_0: .41 ściana techniczna, .26 przeszklona sterownia, .44 witryna. Zwykłe okna biur i mieszkań
 // zostają przy `biuraTN.js` (kod .35), na ringu tylko po stronie miasta.
 import * as THREE from 'three/webgpu';
+import { wspolnaTekstura } from '../tsl/kopiaCpu.js';
 import { abs, clamp, dot, float, floor, fract, length, max, mix, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 
 export const KOD_TECHNIKI = .41, KOD_STEROWNI = .26, KOD_WITRYNY = .44;
@@ -153,7 +154,8 @@ const maluj = () => malowanie ??= malujTechnike();
 /** Jeden arkusz na stronę: przęsła i stocznia R01 dzielą teksturę. */
 export function mapaTechnikiTN() {
   if (arkusz) return arkusz;
-  const { dane, W, H } = maluj(), tex = arkusz = new THREE.DataTexture(dane, W, H, THREE.RGBAFormat);
+  const { dane, W, H } = maluj(), tex = arkusz = wspolnaTekstura(new THREE.DataTexture(dane, W, H, THREE.RGBAFormat));
+  malowanie.dane = null;      // zostaje średnia; piksele trzyma tekstura, dopóki nie pójdą na kartę
   tex.name = 'Terra Nova • elewacje techniczne';
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;

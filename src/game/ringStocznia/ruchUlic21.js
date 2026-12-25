@@ -256,7 +256,10 @@ export function falaAut21(trasa,wezly,v,poprzeczna=false) {
     for(let j=0;j<n;j++) cykle.push({start,d,czas,predkosc,t:j*f.okres});
   }
   const faza=poprzeczna?f.okres*.5:grupa===3?.43:0;
-  return {dl:trasa.dl,cykle,grupa,znak,faza,rozbieg,n:cykle.length*grupa};
+  // Kilometry, na których może stać grupa w danym cyklu (`kmFali21` przed zawinięciem): pętla ruchu pomija nimi grupy poza kadrem.
+  const zakres=new Float64Array(2*cykle.length), ogon=f.linia+f.odstep*(grupa-1);
+  cykle.forEach(({start,d},i)=>{ zakres[2*i]=znak>0?start-ogon:start-d+f.linia; zakres[2*i+1]=znak>0?start+d-f.linia:start+ogon; });
+  return {dl:trasa.dl,cykle,grupa,znak,faza,rozbieg,zakres,n:cykle.length*grupa};
 }
 
 export function kmFali21(p,j,czas) {

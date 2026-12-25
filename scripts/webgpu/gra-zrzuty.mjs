@@ -3349,7 +3349,9 @@ try {
         await kadr('aquila-05-gora', 0, 2, [0, 90, 0], 0.62);
         await kadr('aquila-06-spod', 215, 128, [0, 60, 0], 0.72);
         await kadr('aquila-07-reaktor', 205, 48, [0, 210, 20], 2.1);
-        await kadr('aquila-08-wieze', 200, 60, [-165, 130, 85], 3.2);
+        await kadr('aquila-08-wieze', 200, 60, [-184, 50, 80], 4.2);
+        await kadr('aquila-08-kula', 218, 66, [-184, 34, 84], 9);
+        await kadr('aquila-08-kula-tyl', 40, 52, [-184, 0, 80], 6);
         await kadr('aquila-09-biodro', 330, 55, [-170, -330, 70], 2.6);
         await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`);
         await biegnij(2.2);
@@ -3367,7 +3369,7 @@ try {
         g = await gracz();
         for (const [nazwa, az, kat, przes, zoom] of [['22-bark', 215, 42, [-232, 216, 30], 4.6], ['23-nasada-skrzydla', 303, 84, [-305, 210, -44], 5], ['24-burta-rufy', 276, 62, [-234, -501, 9], 5]]) await kadr(`aquila-${nazwa}`, az, kat, przes, zoom);
         for (const [nazwa, zoom] of [['pol', 0.16], ['lod1', 0.06], ['lod2', 0.03]]) await kadr(`aquila-12-${nazwa}`, 212, 55, [0, 0, 0], zoom);
-        // ogień: Bellator prosto przed dziobem (obie wieże główne muszą go sięgać), zrzut tuż po strzale, potem salwa rakiet
+        // ogień: Bellator prosto przed dziobem (obie kule laserowe muszą go sięgać), ładowanie, wiązka na celu, potem salwa rakiet
         const [x, y, z] = g.pozycja;
         const id = await json(`${W}.dodajOkret('bellator',{x:${x},y:${y + 2900},z:${z + 60},kurs:0,strona:'piraci',ai:false})`);
         await json(`${W}.ustawAuto(1,false)`); await json(`${W}.ustawAuto(2,false)`);
@@ -3380,12 +3382,45 @@ try {
           while (await strzaly(b) < n0 + ile) { if (Date.now() - w0 > 20000) throw Error(`aquila: ${b} nie strzela`); await klatki(1); }
           await json(`${HAK}.ustaw({pauza:true})`); await json(`${W}.ogien(false)`);
         };
-        await poStrzale(2, 'special_yamato_cannon', 6);
+        const wLadowaniu = async (ile) => json(`(async () => {
+          const gra = ${HAK}, t0 = performance.now();
+          gra.walka.ustaw({ grupa: 2 }); gra.walka.ogien(true); gra.ustaw({ pauza: false });
+          while (!((gra.walka.ladowania?.(${g.id}) || []).some((u) => u > ${ile}))) {
+            if (performance.now() - t0 > 20000) throw Error('aquila: kula się nie ładuje');
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({ pauza: true });
+        })()`);
+        await wLadowaniu(0.7);
+        await kadr('aquila-13-ladowanie', 218, 66, [-184, 34, 84], 7);
+        await poStrzale(2, 'tn_orbis', 12);
         await kadr('aquila-13-ogien-glowny', 205, 58, [-60, 60, 40], 1.05);
-        await biegnij(1.5);
-        await poStrzale(1, 'railgun_mk2', 8);
-        await kadr('aquila-14-ogien-baterii', 30, 58, [-120, 300, 40], 0.8);
-        await json(`${W}.ogien(false)`);
+        await kadr('aquila-13-wiazka-kula', 232, 62, [-184, 60, 84], 5);
+        await kadr('aquila-13-wiazka-cel', 150, 62, [-40, 2830, 70], 1.6);
+        await kadr('aquila-13-wiazka-daleko', 180, 40, [0, 1400, 40], 0.24);
+        await biegnij(1.2);
+        if (await strzaly('tn_orbis') < 22) { console.log(`aquila: tylko ${await strzaly('tn_orbis')} impulsów lasera, powinny strzelać obie kule`); kod = 1; }
+        await kadr('aquila-13-po-strzale', 150, 62, [-40, 2830, 70], 1.6);
+        // małe kule: cel z lewej burty, bo prosto przed dziób sięga tylko jedna; klatka, w której bije kilka naraz
+        const bok = await json(`${W}.dodajOkret('bellator',{x:${x - 2300},y:${y + 900},z:${z + 160},kurs:${Math.PI / 2},strona:'piraci',ai:false})`);
+        await json(`${W}.celuj({okret:${bok},lokalny:[0,0,0]})`);
+        await poStrzale(1, 'tn_orbis_m', 8);
+        await json(`(async () => {
+          const gra = ${HAK}, t0 = performance.now(), H = [], ile = () => gra.walka.stats().fx.strzalyBroni.tn_orbis_m;
+          gra.walka.ogien(true); gra.ustaw({ pauza: false });
+          for (;;) {
+            await new Promise(requestAnimationFrame);
+            const c = gra.stats().fizyka.czas; H.push([c, ile()]);
+            while (H[0][0] < c - 0.07) H.shift();
+            if (H[H.length - 1][1] - H[0][1] >= 3 || performance.now() - t0 > 15000) break;
+          }
+          gra.ustaw({ pauza: true }); gra.walka.ogien(false);
+        })()`);
+        await kadr('aquila-14-ogien-baterii', 30, 52, [-700, 100, 60], 0.62);
+        await kadr('aquila-14-male-kule', 322, 58, [-190, -330, 70], 2.3);
+        await kadr('aquila-14-male-cel', 60, 60, [-2240, 860, 150], 1.6);
+        await json(`${W}.usunOkret(${bok})`);
+        await json(`${W}.celuj({okret:${id},lokalny:[0,0,0]})`);
         await json(`${W}.wskaz(${id})`); await biegnij(0.15);
         await json(`${W}.salwa()`); await biegnij(0.7);
         await kadr('aquila-15-rakiety', 330, 60, [0, -100, 60], 0.95);
@@ -3403,7 +3438,7 @@ try {
         wynik.klatka = s.klatka; wynik.krokMs = s.fizyka.krokMs; wynik.pipelineSync = s.pipelineSync;
         await zrzut('aquila-17-gra-razem');
         const bron = wynik.fx?.strzalyBroni || {};
-        if (['special_yamato_cannon', 'railgun_mk2'].some((k) => !bron[k])) { console.log(`aquila: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
+        if (['tn_orbis', 'tn_orbis_m'].some((k) => !bron[k])) { console.log(`aquila: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
         console.log(`aquila: strzały ${JSON.stringify(bron)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
       } else if (sc === 'superbronie') {
         // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.

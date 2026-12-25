@@ -16,7 +16,7 @@ import { PLATFORMA_TORU, daneToru } from '../src/okrety-szkielet/naped/tor.js';
 import { readFileSync } from 'node:fs';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
-import { STACJE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
+import { CEL_POWROTU, STACJE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
 import { utworzZnak } from '../src/gra/tor/rozjazd.js';
 import { ZAPAS_STREFY, pilnujStrefy, utworzStrefyToru } from '../src/gra/tor/strefyToru.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
@@ -92,6 +92,10 @@ test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodz
   w = o({ faza: 'kolejka', przede: 3, czas: 28 }); assert.equal(w.kropki, 3); assert.equal(wiersz(w, 'Przed Tobą'), '3 statki, ok. 0:30'); assert.deepEqual(akcje(w), ['rezygnuj']);
   for (const f of ['naprowadza', 'opada', 'wpina']) assert.deepEqual(akcje(o({ faza: f })), ['rezygnuj'], f);
   assert.deepEqual(akcje(o({ faza: 'gotowy' })), ['rezygnuj']); assert.deepEqual(akcje(o({ faza: 'gotowy', przede: 0, droga: true })), ['jedz', 'rezygnuj']); assert.deepEqual(akcje(o({ faza: 'stoi', przede: 0, droga: true })), ['jedz', 'rezygnuj']);
+  // zmiana kierunku: tylko na platformie i tylko tam, gdzie jest z czego wybierać; cel idzie za wyborem
+  const z = (faza, wybor) => { const r = opisKolei({ ...k, faza, przede: 0, droga: true }, { ...q, wybor }); return [wiersz(r, 'Cel'), akcje(r).join()]; };
+  for (const f of ['gotowy', 'stoi']) assert.deepEqual([z(f, 'zjazd'), z(f, 'prosto'), z(f, null)], [[STACJE_KOLEI.A.cel, 'jedz,kierunek,rezygnuj'], [CEL_POWROTU, 'jedz,kierunek,rezygnuj'], [STACJE_KOLEI.A.cel, 'jedz,rezygnuj']]);
+  assert.deepEqual([z('wpina', 'zjazd')[1], z('opada', 'zjazd')[1], z(null, 'zjazd')[1]], ['kierunek,rezygnuj', 'rezygnuj', 'zamow']); assert.match(STACJE_KOLEI.A.cel, /Palma Nova/);
   assert.deepEqual([1, 2, 5, 12, 22, 25].map(statkow), ['1 statek', '2 statki', '5 statków', '12 statków', '22 statki', '25 statków']);
   const K = (m, r) => klientKolei(MODELE_SZKIELETU[m].klasa, r);
   assert.deepEqual([K('atlas', 'mala'), K('jacht-tn', 'dobra'), K('custos', 'wroga')], [{ wojskowy: 1, reputacja: 0 }, { wojskowy: 0, reputacja: 25 }, { wojskowy: 1, reputacja: -60 }]);
@@ -109,6 +113,9 @@ test('napisy: odcinek, prędkość i czas do miasta; poza platformą pusto', () 
   assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['WYRZUTNIA', 'BRAMA', 'BRAMA', 'PRZEDMIEŚCIE']);
   opisJazdy({ stan: 'jedzie', trzyma: true, s: 450 * K, v: 30000, zostalo: 38 }, T, wy);
   assert.match(wy.stan, /PAS FABRYCZNY.*30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
+  // podpowiedź o E: przed ruszeniem, w drodze i w hamowaniu, dopóki kierunek można zmienić
+  for (const st of [{ stan: 'czeka' }, { stan: 'jedzie' }, { stan: 'jedzie', hamuje: true }]) for (const mozna of [true, false]) assert.equal(/E  zmień kierunek/.test(opisJazdy({ trzyma: true, s: 450 * K, v: 30000, zostalo: 38, ...st }, T, wy, null, mozna).klawisze), mozna, JSON.stringify(st));
+  assert.doesNotMatch(opisJazdy({ stan: 'puszcza', trzyma: true, s: T.sKorony - 100, v: 500 }, T, wy, null, true).klawisze, /E  /);
 });
 
 test('miejsca napisów toru: prostokąt idzie za elementem, schowany nic nie zajmuje; tablica znika z układu strony, gdy jej nie widać', () => {
@@ -120,7 +127,7 @@ test('miejsca napisów toru: prostokąt idzie za elementem, schowany nic nie zaj
   zmiana(); assert.deepEqual(S[1], { x0: 600 - ZAPAS_STREFY, y0: 130 - ZAPAS_STREFY, x1: 1300 + ZAPAS_STREFY, y1: 240 + ZAPAS_STREFY, cicha: true });
   assert.equal(okno[0][0], 'resize'); el.r = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; okno[0][1](); assert.deepEqual(S[1], { x0: 0, y0: 0, x1: 0, y1: 0, cicha: true });
   const czesc = () => ({ style: {}, classList: { toggle() {} }, textContent: '', querySelector: () => czesc(), appendChild() {} }), znak = utworzZnak({ createElement: czesc, body: czesc() });
-  znak.pokaz({ widac: .4, zjazd: false, sekundy: 6, uwaga: 'E  zjazd do miasta' }); assert.equal(znak.el.hidden, false); znak.pokaz({ widac: 0, zjazd: false, sekundy: 0, uwaga: '' }); assert.equal(znak.el.hidden, true);
+  znak.pokaz({ widac: .4, zjazd: false, sekundy: 6, uwaga: 'E  zawróć do miasta' }); assert.equal(znak.el.hidden, false); znak.pokaz({ widac: 0, zjazd: false, sekundy: 0, uwaga: '' }); assert.equal(znak.el.hidden, true);
 });
 
 const OPIS = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21/tor21.json', import.meta.url)));

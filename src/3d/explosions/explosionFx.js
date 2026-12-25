@@ -413,6 +413,7 @@ export class ExplosionFx {
     this.bN = 0;
     this.bX = new Float64Array(BLAST_CAP);
     this.bY = new Float64Array(BLAST_CAP);
+    this.bZ = new Float64Array(BLAST_CAP);      // wysokość zdarzenia (opcja `z`)
     this.bT0 = new Float64Array(BLAST_CAP);
     this.bD = new Float32Array(BLAST_CAP * BF);
     // Wybuchy wtórne (kolejka).
@@ -549,8 +550,8 @@ export class ExplosionFx {
     //   z            — wysokość zdarzenia (z sceny; rozpad stacji 3D — punkt bryły na z ≈ −100). Kamera pochylona (tk ≠ 0):
     //                  wybuch zostaje na płaszczyźnie gry (warstwy gazu bez głębi — dzieli je płaszczyzna z = 0: przód kuli nad
     //                  bryłami FG, tył pod nimi), a jego punkt przesuwa się w świecie tak, żeby w kadrze leżał na wysokości
-    //                  zdarzenia (−tk · z — jak tiltLayerShift). Kamery 3D (tk = 0) — domena gazu, źródła, żar, błysk
-    //                  i płonące odłamki na prawdziwej wysokości (światło siatki zostaje 70 + R/4 nad płaszczyzną). Bez — płaszczyzna gry (0). Wołający podaje ją tylko
+    //                  zdarzenia (−tk · z — jak tiltLayerShift). Kamery 3D (tk = 0) — domena gazu, źródła, żar, błysk,
+    //                  płonące odłamki i światło siatki (70 + R/4 nad zdarzeniem) na prawdziwej wysokości. Bez — płaszczyzna gry (0). Wołający podaje ją tylko
     //                  w obrazie z wysokością — z góry obraz bit w bit.
     const oz = Number(opts?.z);
     let zEv = Number.isFinite(oz) ? oz : 0;
@@ -578,7 +579,7 @@ export class ExplosionFx {
     const view = core.fx?.view || null;
     const reach = R * 2.6;
     const inView = explosionInView(view && view.x1 > view.x0 ? view : null, x, y, reach);
-    const ppu = this._pxPerUnit(x, y);
+    const ppu = this._pxPerUnit(x, y, this._optZ);
     const gasAllowed = T.gas && prof.gas && this.grid.S > 0;
     let lod = explosionLod(R, ppu, inView, gasAllowed);
     let slot = -1;
@@ -681,7 +682,7 @@ export class ExplosionFx {
           half *= pr.k; gx = pr.x; gy = pr.y;
           ppu = this._pxPerUnit(gx, gy);
         } else ppu = this._pxPerUnitZ(gx, gy, s.cz);
-      } else ppu = this._pxPerUnit(gx, gy);
+      } else ppu = this._pxPerUnit(gx, gy, Number(s.cz) || 0);
       const ox = Math.min(x1, gx + half) - Math.max(x0, gx - half);
       const oy = Math.min(y1, gy + half) - Math.max(y0, gy - half);
       if (ox <= 0 || oy <= 0) continue;
@@ -696,15 +697,15 @@ export class ExplosionFx {
     return this._stepK;
   }
 
-  // Px ekranu na j. świata w punkcie (x, y): kamera z góry — zoom; kamera 3D — rzut z odległości.
-  _pxPerUnit(x, y) {
+  // Px ekranu na j. świata w punkcie (x, y) na wysokości z: kamera z góry — zoom; kamera 3D — rzut z odległości.
+  _pxPerUnit(x, y, z = 0) {
     const core = this.core;
     const H = Number(core.composerTarget?.height) || 1080;
     if (typeof core.isFreePerspectiveCamera === 'function' && core.isFreePerspectiveCamera()) {
       const cam = core.cameraPersp;
       if (cam) {
         const p = cam.position;
-        const dx = p.x - x, dy = p.y + y, dz = p.z;
+        const dx = p.x - x, dy = p.y + y, dz = p.z - z;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
         const tanH = Math.tan(((Number(cam.fov) || 50) * Math.PI / 180) * 0.5);
         return (H * 0.5) / (d * tanH);
@@ -720,7 +721,7 @@ export class ExplosionFx {
       for (let k = 1; k < this.bN; k++) if (this.bT0[k] < this.bT0[oldest]) oldest = k;
       i = oldest;
     } else this.bN++;
-    this.bX[i] = x; this.bY[i] = y; this.bT0[i] = this.time;
+    this.bX[i] = x; this.bY[i] = y; this.bZ[i] = this._optZ; this.bT0[i] = this.time;
     const o = i * BF, D = this.bD;
     D[o] = R; D[o + 1] = size; D[o + 2] = lod; D[o + 3] = slot; D[o + 4] = cx; D[o + 5] = cy;
     D[o + 6] = prof.flash * power; D[o + 7] = prof.light * power; D[o + 8] = prof.shock * power; D[o + 9] = prof.haze * power;
@@ -945,7 +946,7 @@ export class ExplosionFx {
     const R = rec.R * (S > 0 ? S : 1) * (I > 0 ? I : 1);
     const view = this.core.fx?.view || null;
     if (!explosionInView(view && view.x1 > view.x0 ? view : null, x, y, R * 4)) { this.stats.mzOff++; return null; }
-    if (R * this._pxPerUnit(x, y) < T.muzzleMinPx) { this.stats.mzSmall++; return null; }
+    if (R * this._pxPerUnit(x, y, Number(carrier?.z) || 0) < T.muzzleMinPx) { this.stats.mzSmall++; return null; }
     const k = Number(T.muzzleCarrier) || 0;
     const cvx = (Number(carrier?.vx) || 0) * k, cvy = (Number(carrier?.vy) || 0) * k;
     const host = T.muzzleHostExclude === false ? 0 : (Number(shooter?.beamHull?.dmgKey) || 0);
@@ -1654,7 +1655,7 @@ export class ExplosionFx {
       // dym oświetla emisja i blask z objętości światła), w cudzym dymie i na kadłubach — normalnie (0 = bez domeny).
       const slot = D[o + 3];
       const owner = slot >= 0 ? GAS_LIGHT_OWNER_BASE + slot : 0;
-      if (grid.addWorld(x, y, 70 + R * 0.25, range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
+      if (grid.addWorld(x, y, 70 + R * 0.25 + this.bZ[i], range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
     }
     this.stats.lights = n;
   }
@@ -1699,7 +1700,7 @@ export class ExplosionFx {
       if (a > BLAST_LIFE) {
         const last = --this.bN;
         if (i !== last) {
-          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bT0[i] = this.bT0[last];
+          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bZ[i] = this.bZ[last]; this.bT0[i] = this.bT0[last];
           for (let k = 0; k < BF; k++) D[o + k] = D[last * BF + k];
         }
         continue;
