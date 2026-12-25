@@ -61,7 +61,8 @@ function sladNaGlobie(p, dir, ray, doOka, doSlonca, piksel, chmura, cien) {
 }
 
 // Postać z ilorazem zachowuje precyzję również w pobliżu horyzontu.
-function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null, wysokoscPx = screenSize.y) {
+// `bezKraty` — odczyt przesunięty szumem i z dalszego poziomu: jeden teksel atlasu to 8 km i z kilku tysięcy km widać było jego siatkę.
+function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null, wysokoscPx = screenSize.y, bezKraty = false) {
   const p = parametryChmur(tex, u, R);
   p.wysokoscPx = wysokoscPx;
   const poziomy = vec3(1 / 6, 0.5, 5 / 6).mul(p.grubosc).add(p.r0.sub(1)).toVar();
@@ -72,7 +73,9 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null
   const doOka = droga(poziomy, mu).toVar();
   const doSlonca = droga(poziomy, max(slonce, 0.035)).toVar();
   const lod = clamp(log2(piksel.mul(W / (R * 1000 * TAU)).div(max(0.34, length(dir.xz)))), 0, 7).toVar();
-  const czytaj = q => texture(tex.przelot.mapa, uv(normalize(q).sub(p.dryf)), lod).toVar();
+  const falowanie = bezKraty ? texture3D(p.n, dir.sub(p.dryf).mul(171), float(0)).rgb.sub(0.49).mul(4.4 * TAU / W).mul(smoothstep(900, 2600, piksel)).toVar() : null;
+  if (bezKraty) lod.assign(max(lod, smoothstep(900, 2600, piksel).mul(1.1)));
+  const czytaj = q => texture(tex.przelot.mapa, uv(bezKraty ? normalize(q).sub(p.dryf).add(falowanie) : normalize(q).sub(p.dryf)), lod).toVar();
   const dol = czytaj(dir.sub(ray.mul(doOka.x)));
   const srodek = czytaj(dir.sub(ray.mul(doOka.y)));
   const gora = czytaj(dir.sub(ray.mul(doOka.z)));
@@ -214,7 +217,7 @@ export function przelot(p, tex, u, kolorSceny, rosliny) {
   // do zasłaniania okrętu przy oddaleniu kamery nad powierzchnią.
   if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)),
     // Kula planety z reguł bierze stąd te same chmury (`gruntZOrbity.js`): { cien, kolor, przez }, kierunki w osiach generatora.
-    pogoda: (dir, ray, mu, piksel, slonce) => pogodaPrzelotu(tex, u.doChmur ?? u, p.R * 0.001, dir, ray, mu, piksel, slonce) };
+    pogoda: (dir, ray, mu, piksel, slonce) => pogodaPrzelotu(tex, u.doChmur ?? u, p.R * 0.001, dir, ray, mu, piksel, slonce, null, screenSize.y, true) };
   const mat = new MeshBasicNodeMaterial({ toneMapped: false });
   const n = varyingProperty('vec3', 'vGlob');
   mat.positionNode = Fn(() => {
