@@ -4,7 +4,7 @@
 //   P(q) = (1 − q)² · (RDZEN · e^(−q / (2·SIGMA²)) + 1 − RDZEN),  q = kwadrat odległości od osi w ułamkach brzegu wiązki.
 // Gorący środek, miękki spadek i zero (razem ze spadkiem) na brzegu: jak odbłyśnik prawdziwego reflektora.
 // ============================================================
-import { exp, float, max, sqrt } from 'three/tsl';
+import { exp, float, max, min, pow, sqrt } from 'three/tsl';
 
 export const SIGMA_DOM = 0.3, RDZEN_DOM = 0.82;
 
@@ -42,6 +42,14 @@ const hg = (c, g) => { const x = 1 + g * g - 2 * g * c; return (1 - g * g) / (x 
 /** Ile światła idzie w stronę oka; `c` — cosinus kąta między biegiem światła a kierunkiem do oka (1 = pod światło). */
 export const faza = (c) => PLATY.udzial * hg(c, PLATY.przod) + (1 - PLATY.udzial) * hg(c, PLATY.tyl);
 export const FAZA_Z_BOKU = faza(0);
+/**
+ * W pustce światło rozprasza rzadki, gruby pył: pod światło snop jaśnieje 7 razy, a nie 34, bo inaczej reflektor świecący w oczy zalewałby
+ * cały ekran szarą mgłą. Od gęstości `PELNA_FAZA_OD` faza jest pełna. Z boku (kąt 90°) nic się nie zmienia.
+ */
+export const FAZA_PROZNI = 0.55, PELNA_FAZA_OD = 0.25;
+/** Jasność względem widoku z boku; `g` — gęstość ośrodka 0…1. */
+export const fazaOsrodka = (c, g) => Math.pow(faza(c) / FAZA_Z_BOKU, FAZA_PROZNI + (1 - FAZA_PROZNI) * Math.min(1, g / PELNA_FAZA_OD));
 
 const hgTSL = (c, g) => { const x = max(float(1 + g * g).sub(c.mul(2 * g)), 1e-3).toVar(); return float(1 - g * g).div(x.mul(sqrt(x))); };
 export const fazaTSL = (c) => hgTSL(c, PLATY.przod).mul(PLATY.udzial).add(hgTSL(c, PLATY.tyl).mul(1 - PLATY.udzial));
+export const fazaOsrodkaTSL = (c, g) => pow(fazaTSL(c).div(FAZA_Z_BOKU), min(g.div(PELNA_FAZA_OD), 1).mul(1 - FAZA_PROZNI).add(FAZA_PROZNI));

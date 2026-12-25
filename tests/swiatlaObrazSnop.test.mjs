@@ -15,7 +15,8 @@ const H = await import('./helpers/swiatlaProbne.mjs'), Wz = await import('./help
 const { POLE } = H, W = 640, Hh = 360, GESTO = process.env.HULLFALL_TESTY_DLUGIE === '1' ? 5 : 19;
 
 const M = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8, { samples: 4 }); rt.depthTexture = new THREE.DepthTexture(8, 8);
-const S = new Snopy(M, rt.depthTexture), wgsl = H.zbuduj(S.stozki);
+const S = new Snopy(M, rt.depthTexture), wgsl = H.zbuduj(S.stozki), { SUFIT_PROZNI } = await import('../src/3d/swiatlaOkretow/snopy.js');
+S.U.sufitProzni.value = 1e9;     // wzorzec liczy samą całkę, sufit snopu ma własny test
 let glebia = null, mapa = null, K = H.kamera([0, 0, 0], [1, 0, 0]);
 const kam = { get projectionMatrix() { return K.projectionMatrix; }, get matrixWorld() { return K.matrixWorld; }, get matrixWorldInverse() { return K.matrixWorldInverse; } };
 const O = H.srodowisko(wgsl, kam, { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = glebia ? glebia(2 * x + (q & 1), 2 * y + (q >> 1)) : 0; }, 'swiatlaOkretow: mapy cienia': (G, x, y) => { G[0] = mapa ? mapa(x, y) : 0; } });
@@ -84,6 +85,19 @@ test('jasność przy szkle z boku to J, niezależnie od wielkości lampy; tabela
     const w = Math.max(...Array.from({ length: 12 }, (_, i) => piks(W / 4 + i, Hh / 4, { vSnopNr: 0 })[0])); assert.ok(w > 0.17 && w < 0.21, `szkło ${szklo}: ${w}`);
     if (szklo === 3.7) for (const [z, w2] of [[85, 0.07], [426, 0.029], [1704, 0.012]]) assert.ok(Math.abs(j(z) - w2) < 0.003, `${z} j. od szkła: ${j(z)}`);
   }
+});
+
+test('sufit snopu: próżnia nie zalewa ekranu pod światło, gęsty ośrodek i widok z boku zostają bez zmian', () => {
+  const r = new RekordySwiatel(1), wej = utworzWejscie(), licz = (oko, cel, tlo, sufit) => { r.zacznij(); H.lampa(r); wej.osrodek = { tlo, powietrze: null, kule: [], n: 0 }; mapa = glebia = null; K = H.kamera(oko, cel, { W, H: Hh }); S.U.sufitProzni.value = sufit; S.przygotuj(r, { maska: new Int16Array(1).fill(-1), gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh); return piks(W / 4, Hh / 4, { vSnopNr: 0 })[0]; };
+  try {
+    const wprost = [[3000, 60, 30], [0, 0, 0]], bok = [[600, -1500, 900], [600, 0, 0]];
+    assert.ok(licz(...wprost, 0, 1e9) > 1.5); assert.ok(licz(...wprost, 0, SUFIT_PROZNI) <= SUFIT_PROZNI);
+    for (const tlo of [0, 0.3]) { const a = licz(...bok, tlo, 1e9), b = licz(...bok, tlo, SUFIT_PROZNI); assert.ok(a > 0.01 && b > 0.9 * a && b <= a * 1.0001, `z boku ${b} wobec ${a}`); }
+    assert.ok(licz(...wprost, 0.5, SUFIT_PROZNI) > 1.2, 'w gęstym powietrzu pod światło jest jasno');
+    // cały promień w cieniu: zero, a nie 0 / 0
+    r.zacznij(); const o = H.lampa(r), maska = new Int16Array(1); M.zacznij(); maska[0] = M.zapisz(r.dane, o, { ox: 0, oy: 0, moc: 1 }, KAFLE, 0); mapa = () => 50; K = H.kamera(...bok, { W, H: Hh });
+    S.przygotuj(r, { maska, gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh); assert.deepEqual(piks(W / 4, Hh / 4, { vSnopNr: 0 }), [0, 0, 0, 0]); mapa = null;
+  } finally { S.U.sufitProzni.value = 1e9; }
 });
 
 test('losowe lampy i promienie: ani jednego NaN, nieskończoności i liczby ujemnej', () => {

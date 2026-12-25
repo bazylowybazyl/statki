@@ -17,7 +17,7 @@ import { WARIANT_INSTANCJI, compileAsyncNaCelu } from '../rozgrzewka.js';
 import { KAFLE, CienieBryl } from './cienieBryl.js';
 import { MASEK, NR_MASKI, maskiSiatki } from './maski.js';
 import { Oprawy3D } from './oprawy3D.js';
-import { Snopy } from './snopy.js';
+import { SUFIT_PROZNI, Snopy } from './snopy.js';
 import { Soczewki } from './soczewki.js';
 import { KROK_REKORDU, MAX_REKORDOW, POLE, RODZAJ } from './styk.js';
 
@@ -31,8 +31,8 @@ export class ObrazSwiatel {
   constructor(swiat, rekordy, wej) {
     this.swiat = swiat; this.rekordy = rekordy; this.wej = wej;
     this.stat = { plamy: 0, snopy: 0, mapy: 0, rzucajacy: 0, soczewki: 0, obudowy: 0, kafle: 0 };
-    /** Mnożniki dróg (strojenie z konsoli) i sufit jasności snopów. */
-    this.strojenie = { plama: 1, snopy: 1, sufitSnopow: 0.8, soczewki: 1, blask: 0.1, cienie: true, obudowy: true };
+    /** Mnożniki dróg (strojenie z konsoli), sufit jasności wszystkich snopów razem i jednego snopu w próżni. */
+    this.strojenie = { plama: 1, snopy: 1, sufitSnopow: 0.8, sufitProzni: SUFIT_PROZNI, soczewki: 1, blask: 0.1, cienie: true, obudowy: true };
     this._maskaR = new Int16Array(MAX_REKORDOW).fill(-1);
     this._P = { ox: 0, oy: 0, moc: 1 };
     this._PS = { maska: this._maskaR, gracz: null, obrazy: null, wej, moc: 1 };
@@ -133,7 +133,7 @@ export class ObrazSwiatel {
     st.snopy = 0; st.soczewki = 0; st.kafle = 0;
     if (!this._pasuje || !this.wej.wl || kamera.isPerspectiveCamera !== true || !this.rekordy.n) return;
     const W = cel.width, H = cel.height, P = this._PS;
-    P.moc = T.snopy; this.snopy.U.sufit.value = T.sufitSnopow;
+    P.moc = T.snopy; this.snopy.U.sufit.value = T.sufitSnopow; this.snopy.U.sufitProzni.value = T.sufitProzni * Math.max(1, T.snopy * this.wej.snopy);
     const n = this.snopy.przygotuj(this.rekordy, P, kamera, W, H);
     P.moc = T.soczewki; this.soczewki.U.sila.value = T.blask;
     const s = this.soczewki.przygotuj(this.rekordy, P, kamera, W, H);

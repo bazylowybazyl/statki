@@ -3,6 +3,7 @@
 //
 // Snop zaczyna się dokładnie w szkle. Wierzchołek pozorny V stoi za nim na osi (b = SZKLO / TB), więc stożek od `z = b` ma przy szkle jego
 // szerokość. Jasność w punkcie: rozkład lampy × spadek 1/d² × faza (pod światło mocno, z boku delikatnie) × gęstość ośrodka × cień z mapy.
+// Im gęstszy ośrodek, tym mocniej widać snop pod światło (`fazaOsrodka`).
 //
 // PRÓBKI leżą równo w KĄCIE widzianym z lampy (podstawienie τ = h·tan θ): 1/d² znika z całki, więc 6 próbek wystarcza także z okiem w snopie
 // i patrząc pod światło. Snop z mapą cienia albo w kłębach dymu ma 8 i przesunięcie z kraty 4 × 4 (stałe w czasie, bez migotania);
@@ -24,7 +25,7 @@ import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { resizeRenderTarget } from '../renderTargetResize.js';
 import { renderCzyszczac } from '../czyszczenieWPassie.js';
 import { KAFEL, KafleSnopow, MAX_CIAGOW } from './kafle.js';
-import { FAZA_Z_BOKU, SIGMA_DOM, calkaProfilu, fazaTSL, profilTSL, wykladnikProfilu } from './profil.js';
+import { SIGMA_DOM, calkaProfilu, fazaOsrodkaTSL, profilTSL, wykladnikProfilu } from './profil.js';
 import { zmienna } from './maski.js';
 import { KROK_REKORDU, MAX_KUL, POLE, RODZAJ } from './styk.js';
 
@@ -36,6 +37,8 @@ const GESTO = 6, DROGA_GASZENIA = 6000;
 const WZDLUZ = 0.35;
 /** Skala głębi w celu połówkowym. */
 export const SKALA_GLEBI = 1000;
+/** Próżnia ma być ledwie widoczna: jeden snop nie przekracza w niej tej jasności, a oślepia sama lampa (`soczewki.js`). */
+export const SUFIT_PROZNI = 0.25;
 const HZ = 1e7;     // „nieskończona” odległość promienia
 
 const celPolowki = (nazwa) => {
@@ -73,6 +76,8 @@ export class Snopy {
       rozm: uniform(new THREE.Vector4(1, 1, 1, 1)),          // bufor sceny [px], cel połówkowy [teksele]
       bliskoDaleko: uniform(new THREE.Vector2(1, 0)),         // SKALA_GLEBI / near, SKALA_GLEBI / far
       sufit: uniform(0.8),
+      // najjaśniej, jak może świecić jeden snop w próżni; w gęstszym ośrodku rośnie jak gęstość do potęgi 1,5
+      sufitProzni: uniform(SUFIT_PROZNI),
       kul: uniform(0, 'int')
     };
     /** Kłęby dymu względem oka (xyz, promień) i ich gęstość. */
@@ -194,24 +199,30 @@ export class Snopy {
       const h = zmienna(float, sqrt(oc2.add(b.mul(b).mul(T).mul(T)))), h2 = zmienna(float, h.mul(h));
       const k0 = zmienna(float, atan(t0.div(h))), kr = zmienna(float, atan(t1.div(h)).sub(k0).div(s4.y));
       const j = zmienna(float, mix(float(0.5), float(krata(t.x.bitAnd(3), t.y.bitAnd(3))).add(0.5).div(16), s4.z));
-      const doMaski = zmienna(int, int(s4.x)), suma = float(0).toVar();
+      const doMaski = zmienna(int, int(s4.x)), suma = float(0).toVar(), czysta = float(0).toVar();
       Loop({ start: int(0), end: int(s4.y), type: 'int', condition: '<', name: 'probka' }, ({ probka }) => {
         const tau = zmienna(float, clamp(h.mul(tan(k0.add(kr.mul(float(probka).add(j))))), t0, t1));
         const X = zmienna(vec3, Oc.add(D.mul(tau))), z = zmienna(float, max(dot(X, a), b)), d2 = zmienna(float, max(dot(X, X), z.mul(z))), d = zmienna(float, sqrt(d2));
         const q = d2.sub(z.mul(z)).div(z.mul(z).mul(T).mul(T)), u = min(d.sub(b).div(R), 1), u2 = u.mul(u), okno = float(1).sub(u2.mul(u2));
-        const v = zmienna(float, profilTSL(zmienna(float, q), s6.z, s6.w).mul(okno.mul(okno)).mul(pow(z.div(b), WZDLUZ)).mul(fazaTSL(zmienna(float, clamp(dot(X, D).negate().div(d), -1, 1)))));
+        const v = zmienna(float, profilTSL(zmienna(float, q), s6.z, s6.w).mul(okno.mul(okno)).mul(pow(z.div(b), WZDLUZ)));
         // to, przez co świeci: stałe tło, powietrze planety, kłęby dymu
         const g = zmienna(float, s6.x.add(s5.w.mul(exp(min(dot(s5.xyz, X).negate(), 20)))));
         Loop({ start: int(0), end: this.U.kul, type: 'int', condition: '<', name: 'klab' }, ({ klab }) => {
           const K = this.wezelKul.element(klab.mul(2)), e = X.add(s0.xyz).sub(K.xyz), x = max(float(1).sub(dot(e, e).div(K.w.mul(K.w))), 0);
           g.addAssign(this.wezelKul.element(klab.mul(2).add(1)).x.mul(x).mul(x));
         });
-        v.mulAssign(min(g, 1).mul(GESTO).add(1));
+        const sigma = zmienna(float, min(g, 1).mul(GESTO).add(1));
+        v.mulAssign(sigma.mul(fazaOsrodkaTSL(zmienna(float, clamp(dot(X, D).negate().div(d), -1, 1)), g)));
         If(doMaski.greaterThanEqual(0).and(v.greaterThan(0)), () => { v.mulAssign(this.maski.cienOd(doMaski, X.sub(a.mul(b)))); });
         v.mulAssign(exp(s6.y.mul(d.sub(b).add(max(tau.add(tp), 0))).negate()));
-        suma.addAssign(v.mul(h2.add(tau.mul(tau))).div(d2));
+        const w = zmienna(float, v.mul(h2.add(tau.mul(tau))).div(d2));
+        suma.addAssign(w); czysta.addAssign(w.div(sigma));
       });
-      wynik.assign(min(s2.xyz.mul(suma.mul(kr).div(h)), 1000));
+      // miękki sufit snopu: L / (1 + (L / c)^1,5)^⅔ prawie nie rusza tego, co ciemniejsze od c, a wyżej zostawia łagodny spadek zamiast płaskiej tarczy.
+      // Średnia gęstość ≥ 1 także wtedy, gdy cały promień leży w cieniu (0 / 0)
+      const L = zmienna(vec3, min(s2.xyz.mul(suma.mul(kr).div(h)), 1000)), sr = zmienna(float, max(suma.div(max(czysta, 1e-20)), 1));
+      const x = zmienna(float, max(max(L.x, L.y), L.z).div(this.U.sufitProzni.mul(sr).mul(sqrt(sr))));
+      wynik.assign(L.mul(pow(x.mul(sqrt(x)).add(1), -2 / 3)));
     });
     return wynik;
   }
@@ -286,7 +297,7 @@ export class Snopy {
       if (!K.snop(A, s, e, Z)) continue;
       if (sg !== C[0] || rd !== C[1]) { C[0] = sg; C[1] = rd; C[2] = calkaProfilu(sg, rd); }
       // J to wprost jasność przy szkle widziana z boku w próżni, niezależnie od wielkości lampy
-      const Kj = D[o + POLE.J] * P.moc * wej.snopy * b / (T * C[2] * FAZA_Z_BOKU);
+      const Kj = D[o + POLE.J] * P.moc * wej.snopy * b / (T * C[2]);
       A[s + 8] = D[o + POLE.CR] * Kj; A[s + 9] = D[o + POLE.CG] * Kj; A[s + 10] = D[o + POLE.CB] * Kj;
       const nx = D[o + POLE.NX], ny = D[o + POLE.NY], nz = D[o + POLE.NZ];
       A[s + 12] = nx; A[s + 13] = ny; A[s + 14] = nz; A[s + 15] = nx * e[12] + ny * e[13] + nz * e[14] + D[o + POLE.ND];
