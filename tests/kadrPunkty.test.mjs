@@ -272,3 +272,20 @@ test('Koszt: 40 pytań o prześwit i spis w klatce poniżej 0,1 ms', WYDAJNOSC, 
   for (let i = 0; i < 3000; i++) klatka(i); let naj = Infinity; for (let q = 0; q < 8; q++) { const t = performance.now(); for (let i = 0; i < 500; i++) klatka(i); naj = Math.min(naj, (performance.now() - t) / 500); } assert.ok(naj < .1, `${naj.toFixed(3)} ms`);
 });
 assert.ok(WLOT_21.gora === 1110);
+
+test('Nowy brzeg: kamera nie wejdzie w basztę, kulę ani w skos, a nad wyciętym pokładem ma wolne', async () => {
+  const { RODZAJ_KANALU, utworzKanal21 } = await import('../src/game/ringStocznia/bryly21/kanal21.js'), { odczytajDrzewa } = await import('../src/game/ringStocznia/bryly21/drzewo21.js'), { wiezeOrbity21 } = await import('../src/game/ringStocznia/wieze21.js');
+  const F = odczytajDrzewa(new Uint8Array(gunzipSync(readFileSync('assets/terra-nova/bryly21/kanal21.bin'))));
+  for (const planeta of ['ziemia', 'p21']) {
+    const { V, P, o } = ring({ planeta }), K = o.krok, W = wiezeOrbity21(o), out = { n: [0, 0, 0], rodzaj: 0 }, liczySie = new Set([RODZAJ_KANALU.kadlub, RODZAJ_KANALU.mur, RODZAJ_KANALU.wiezaObrony]), pole = utworzKanal21({ orbita: o, bryly: F, dworce: true }), r = los(23); let blisko = 0, najgorzej = 0, gdzie = '';
+    // przy każdej wieży i na każdym skosie: prześwit nigdy nie jest większy niż odległość do prawdziwego pola ścian (wypiek zaniża dalekie odległości do 0,78)
+    const sprawdz = (l, y, z) => { const a = P.oka(l, y, z), d = pole.odstep(l, y, z, out); if (d < 390 && liczySie.has(out.rodzaj)) { blisko++; const e = a - (d > 0 ? d / .78 : d); if (a > 0 && e > najgorzej) { najgorzej = e; gdzie = `(${l.toFixed(0)}, ${y.toFixed(0)}, ${z.toFixed(0)}): kamera ${a.toFixed(0)}, ściana ${d.toFixed(0)}`; } } };
+    for (const w of W.wieze) if (w.rodzaj !== 'molo') for (let i = 0; i < 60; i++) sprawdz(w.s + 3200 * r() - 1600, w.bok + 3000 * r() - 1000, 900 - 2600 * r());
+    for (const x of [-27.7, 5.3, 43.8, 46.4, 59.9, 71.5, 80.7, 110.6, 135.4]) for (let i = 0; i < 200; i++) sprawdz((x + r() - .5) * K, 5300 + 7000 * r(), 700 - 3200 * r());
+    assert.ok(blisko > 1500 && najgorzej < 30, `${planeta}: ${gdzie}`);
+    // w środku baszty i kuli jest pełno, nad kulą na murze przelot jest wolny, a w wyciętym miejscu wolno nawet pod dawnym pokładem
+    const m = W.wieze.find((w) => w.id === 'M65'), g = W.wieze.find((w) => w.id === 'R72'); for (const w of [m, g]) { assert.ok(P.oka(w.s, w.bok, -1500) < 0 && P.oka(w.s, w.bok, W.kule[w.kule[0]].z) < 0); } assert.ok(P.oka(m.s, m.bok, 400) > 500 && P.oka(65.5 * K, 9000, -1500) === PRZESWIT_MAX && P.oka(20000 + 2 * K, 9000, -1500) < 0);
+    // stacja PORT i jej zjazd widać dalej, a wieże w spisie to tylko te, które widać z kanału
+    const N = V.miejsca.filter((q) => q.rodzaj === 'wiezaRogu'); assert.ok(N.length >= 12 && N.every((q) => q.widac >= .5 && q.strona === 1 && q.ranga === 'tlo')); assert.ok(V.id('WIEZA-R72') && V.id('WIEZA-R59'));
+  }
+});

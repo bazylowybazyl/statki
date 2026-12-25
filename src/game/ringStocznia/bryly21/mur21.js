@@ -14,10 +14,10 @@ export const poleMuru = (id, odmiana) => (POLA_MURU[id] > 1 ? `${id}~${odmiana}`
 
 /** Rzeczy na połówkach przęseł: `od[h] … od[h + 1]` w `lista`. Trafia tu wszystko, co przy tej połówce może być bliżej niż `PEWNE21`. */
 class Spis {
-  constructor(rzeczy, polowek, pol, obwod) {
+  constructor(rzeczy, polowek, pol, zapas = PEWNE21) {
     const w = Array.from({ length: polowek }, () => null), n = polowek;
-    rzeczy.forEach(([s0, s1], i) => { const a = Math.floor((s0 - PEWNE21) / pol), b = Math.floor((s1 + PEWNE21) / pol); for (let h = a; h <= b; h++) { const j = h - n * Math.floor(h / n); (w[j] ??= []).push(i); } });
-    this.od = new Int32Array(n + 1); let ile = 0; for (let h = 0; h < n; h++) { this.od[h] = ile; ile += w[h]?.length ?? 0; } this.od[n] = ile; this.lista = Int32Array.from(w.flatMap((q) => q ?? [])); void obwod;
+    rzeczy.forEach(([s0, s1], i) => { const a = Math.floor((s0 - zapas) / pol), b = Math.floor((s1 + zapas) / pol); for (let h = a; h <= b; h++) { const j = h - n * Math.floor(h / n); (w[j] ??= []).push(i); } });
+    this.od = new Int32Array(n + 1); let ile = 0; for (let h = 0; h < n; h++) { this.od[h] = ile; ile += w[h]?.length ?? 0; } this.od[n] = ile; this.lista = Int32Array.from(w.flatMap((q) => q ?? []));
   }
 }
 
@@ -29,9 +29,9 @@ export function elementyMuru21(o) {
   return { n: w.length, nazwy, S: T((e) => e.s), BOK: T((e) => e.bok), C: T((e) => Math.cos(e.kat)), D: T((e) => Math.sin(e.kat)), ROZ: T((e) => e.roz), ZX: Int8Array.from(w, (e) => e.zwrot), POLE: Uint8Array.from(w, (e) => e.nr), spis: new Spis(w.map((e) => [e.s - e.pol, e.s + e.pol]), 2 * o.liczba, o.krok / 2) };
 }
 
-/** Baszty z kulami: `zbierz(Q)` jak w `kanal21.js`. */
+/** Baszty z kulami: `zbierz(Q)` jak w `kanal21.js`. `zapas` — z ilu metrów wieża ma być widoczna wzdłuż ringu (kamera pyta dalej niż ściany). */
 export class Wieze21 {
-  constructor(o, rodzaj) {
+  constructor(o, rodzaj, zapas = PEWNE21) {
     const W = wiezeOrbity21(o), w = W.wieze, typy = Object.keys(RODZAJE_WIEZ); this.obwod = o.obwod; this.pol = o.krok / 2; this.polowek = 2 * o.liczba; this.n = w.length; this.rodzaj = rodzaj;
     // zarys górnej połowy: od osi po podłodze korony, w dół trzonem do płaszczyzny odbicia; odcinek: początek, wektor, 1 / długość², normalna na zewnątrz
     this.zarysy = typy.map((t) => { const R = RODZAJE_WIEZ[t], p = [[0, R.podloga], ...R.zarys], e = []; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i], x = c - a, y = d - b, l = Math.sqrt(x * x + y * y); e.push(a, b, x, y, 1 / (l * l), -y / l, x / l); } return Float64Array.from(e); });
@@ -40,7 +40,7 @@ export class Wieze21 {
     this.ZASIEG = Float64Array.from(w, (q) => Math.max(RODZAJE_WIEZ[q.rodzaj].rk, ...q.kule.map((nr) => { const k = W.kule[nr]; return Math.sqrt((k.s - q.s) ** 2 + (k.bok - q.bok) ** 2) + k.R * KLIN_KULI; })));
     this.OD = Int32Array.from([0, ...w.map((q) => q.kule.length)]); for (let i = 1; i < this.OD.length; i++) this.OD[i] += this.OD[i - 1];
     this.KULE = Float64Array.from(w.flatMap((q) => q.kule.flatMap((nr) => { const k = W.kule[nr]; return [k.s, k.bok, k.z, k.R * KLIN_KULI]; })));
-    this.spis = new Spis(w.map((q, i) => [q.s - this.ZASIEG[i], q.s + this.ZASIEG[i]]), this.polowek, this.pol);
+    this.spis = new Spis(w.map((q, i) => [q.s - this.ZASIEG[i], q.s + this.ZASIEG[i]]), this.polowek, this.pol, zapas);
   }
   zbierz(Q) {
     const x = Q[0] / this.pol, a = Math.floor(x), h = a - this.polowek * Math.floor(a / this.polowek), od = this.spis.od[h], kon = this.spis.od[h + 1], L = this.spis.lista; if (od === kon) return;

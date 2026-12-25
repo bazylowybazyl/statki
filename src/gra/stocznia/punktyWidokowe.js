@@ -29,6 +29,8 @@ import { ZJAZD_A } from '../../game/tor21/obwod21.js';
 import { LACZNICA, LACZNICE } from '../../game/tor21/lacznice21.js';
 import { WYMIARY_DWORCA, dworce21 } from '../../game/dworzec21/miejsca21.js';
 import { MODULY_LEWA, POKLAD_LEWY, lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
+import { brzegOrbity21 } from '../../game/ringStocznia/brzeg21.js';
+import { KLIN_KULI, RODZAJE_WIEZ, wiezeOrbity21 } from '../../game/ringStocznia/wieze21.js';
 import { utworzPrzeswit } from './przeswitOka.js';
 
 const { brzeg: BRZEG, poziom: POZIOM, W: SZER, pancerz: PANCERZ } = PLAN_TN, B = DANE.pudla, RAD = Math.PI / 180, POL_KANALU = 1540;
@@ -46,7 +48,7 @@ const ZASIEG_SPISU = 60000, KUBELEK = 10000, W_WYNIKU = 12;
 const RODZAJE = Object.freeze({      // waga — ile znaczy przy wyborze ujęcia
   bramaMiasta: 1, klif: 1, kolo: 1, zapadlisko: .95, wachlarz: .9, zagiel: .85, korona: .35, dworzec: .8, tunelR01: .75, halaC: .75, palma: .75, stocznia: .7, welon: .7, wir: .65,
   zwrotnica: .65, huta: .6, manta: .6, opera: .55, tunelToru: .55, terminal: .55, magazyn: .5, szczyt: .5, zjazd: .5, bramaG: .4, palac: .4, lacznica: .3, dworzecMiejski: .25,
-  stacjaKolei: .7, portalKolei: .45
+  stacjaKolei: .7, portalKolei: .45, wiezaRogu: .4
 });
 export const nowyWynik = () => ({ ile: 0, nr: new Int32Array(W_WYNIKU), odl: new Float64Array(W_WYNIKU), waga: new Float64Array(W_WYNIKU) });
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -84,6 +86,11 @@ function spisRingu(uklad, P, dworce) {
   for (const q of lewa.odcinki) {
     if (q.stacja) L.push(miejsce('STACJA-' + q.id, 'stacjaKolei', q.nazwa, [q.hala[0], H.bok[0], z0, q.hala[0] + q.hala[1] * o.krok / 2, H.bok[1], H.z[1]], { lico: [0, -1] }));
     L.push(miejsce('PORTAL-' + q.id, 'portalKolei', 'Zjazd szybkiej kolei ' + (q.stacja ? q.id : 'km ' + Math.round(q.portal[0] / 1000)), [q.portal[0], PZ.bok[0], z0, q.portal[1], PZ.bok[1], PZ.z[1]], { lico: [-1, 0], waga: q.stacja ? .45 : .35 }));
+  }
+  // Wielkie wieże na rogach, gdzie brzeg się łamie: skos, mur i kula na tle kosmosu. Wież przy bramach pilnuje sama brama, a wieże na murze są za małe, żeby dla nich obracać kadr.
+  if (o.przerwa && brzegOrbity21(o).miasta.length > 0) {
+    const R = RODZAJE_WIEZ.rog, gora = R.podloga + R.kula.nad + KLIN_KULI * R.kula.R;
+    for (const w of wiezeOrbity21(o).wieze) if (w.rodzaj === 'rog' && w.kurs !== 0) L.push(miejsce('WIEZA-' + w.id, 'wiezaRogu', 'Wielka wieża na rogu muru, km ' + Math.round(w.s / 1000), [w.s - R.rk, w.bok - R.rk, z0, w.s + R.rk, w.bok + R.rk, gora], { lico: [0, -1] }));
   }
   // Korony: zespoły z pełnym zgięciem tarasu. Bryłą jest cała nadwieszona ściana miasta, a sam pałac Korony stoi w głębi jej dachu i z kanału go nie widać (`palacKorony.okoMin`: oko
   // dopiero kilka kilometrów wyżej). Dlatego waga jest mała: kadr obrócony ku niej pokazuje długie zbocze, a nie pałac.
@@ -226,8 +233,8 @@ function spisOdcinkow(uklad, P, L, dworce) {
 /** `dworce` — true, gdy przełącznik dworców jest włączony (albo gotowa lista z `dworce21`); `rozjazdy` — tor ma zwrotnicę i obwód. */
 export function utworzPunktyWidokowe(uklad, { dworce = false, rozjazdy = false, przeswit = null } = {}) {
   const o = uklad.droga?.orbita ?? null, D = !o || !dworce ? [] : Array.isArray(dworce) ? dworce : dworce21(o), R = rozjazdy && !!o?.przerwa, P = przeswit ?? utworzPrzeswit(uklad, { dworce: D, rozjazdy: R }), obwod = P.obwod;
-  const M = spisRingu(uklad, P, D).sort((a, b) => a.luk - b.luk), n = M.length, A = [0, 0, 0], C = [0, 0, 0];
-  for (let i = 0; i < n; i++) { M[i].nr = i; if (!M[i].wzor) pomiar(M[i], P, A, C); }
+  const A = [0, 0, 0], C = [0, 0, 0], M = spisRingu(uklad, P, D).sort((a, b) => a.luk - b.luk).filter((m) => { if (m.rodzaj !== 'wiezaRogu') return true; pomiar(m, P, A, C); return m.widac >= .5; }), n = M.length;      // wieża za dokami nie jest widoczna z kanału, więc nie ma po co na nią patrzeć
+  for (let i = 0; i < n; i++) { M[i].nr = i; if (!M[i].wzor && !M[i].okno) pomiar(M[i], P, A, C); }
   for (const m of M) if (m.wzor) { if (m.palacKorony) m.palacKorony.okoMin = m.wzor.palacKorony.okoMin; for (const k of ['okno', 'naj', 'widok', 'widokWstecz', 'widac', 'zDna', 'okoMin']) m[k] = m.wzor[k]; m.wzor = m.wzor.id; }
   const odcinki = spisOdcinkow(uklad, P, M, D);
   // Płaskie tablice dla zapytań: liczby w obiektach V8 pakuje osobno

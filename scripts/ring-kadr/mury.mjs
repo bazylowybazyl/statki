@@ -8,6 +8,9 @@
 import { PLAN_TN, przekrojMiasta21, zgiecie21 } from '../../src/game/ringStocznia/dzielnice21.js';
 import { WLOT_21, poleBramy21 } from '../../src/game/ringStocznia/bramy21.js';
 import { CO_LEWA, MODULY_LEWA, lewaOrbity21 } from '../../src/game/ringStocznia/lewa21.js';
+import { brzegOrbity21 } from '../../src/game/ringStocznia/brzeg21.js';
+import { BRZEG_PROFILU } from '../../src/game/ringStocznia/orbita21.js';
+import { KLIN_KULI, RODZAJE_WIEZ, wiezeOrbity21 } from '../../src/game/ringStocznia/wieze21.js';
 import { WYMIARY_DWORCA as W } from '../../src/game/dworzec21/miejsca21.js';
 import { DOK_R01 } from '../../src/okrety-szkielet/dok/stanowiska.js';
 
@@ -43,6 +46,16 @@ export function utworzMury(R) {
   // W ujściu Zapadliska nie ma ściany kanału od strony miasta: zostaje dno i połowa od kosmosu.
   const srodek = profil.findIndex(([b, z]) => b > 0 && z === uklad.droga.przekroj.dno), spod = profil.findIndex(([b, z]) => b > 0 && z === uklad.droga.przekroj.spod);
   const ujscie = [[-14000, uklad.droga.przekroj.dno], ...profil.slice(srodek, spod + 1), [-14000, uklad.droga.przekroj.spod]];
+  // Gdzie brzeg od kosmosu jest węższy: przekrój z tego miejsca, a na skosie odległość w przekroju razy cosinus skosu. Wieże to słupy od kuli do kuli.
+  const brzeg = o.przerwa ? brzegOrbity21(o) : null, wieze = brzeg ? wiezeOrbity21(o).wieze : [], _p = new Float64Array(20), kraj = profil.map((p) => p.slice());
+  function kadlubTu(s, bok, z) {
+    if (!brzeg || bok < 4000 || brzeg.szer(s) >= 10600) return odWielokata(profil, bok, z);
+    brzeg.profil(s, _p); for (let i = 0; i < 10; i++) { kraj[BRZEG_PROFILU + i][0] = _p[2 * i]; kraj[BRZEG_PROFILU + i][1] = _p[2 * i + 1]; } const d = odWielokata(kraj, bok, z); return d > 0 ? d / Math.sqrt(1 + brzeg.nachylenie(s) ** 2) : d;
+  }
+  function doWiezy(s, bok, z) {
+    let d = DALEKO; for (const w of wieze) { const x = blisko(s, w.s) - w.s; if (Math.abs(x) > DALEKO + 800) continue; const T = RODZAJE_WIEZ[w.rodzaj], gora = T.podloga + T.kula.nad + KLIN_KULI * T.kula.R, dol = 2 * T.zs - gora, r = Math.sqrt(x * x + (bok - w.bok) ** 2) - T.rk, v = Math.max(z - gora, dol - z); d = Math.min(d, r > 0 || v > 0 ? Math.sqrt(Math.max(0, r) ** 2 + Math.max(0, v) ** 2) : Math.max(r, v)); }
+    return d;
+  }
   const hala = uklad.bryly.filter((b) => b.kolizja).map((b) => ({ x: b.x, y: b.y, z: b.z, c: Math.cos(b.yaw), s: Math.sin(b.yaw), a: b.sx, b: b.sy, w: b.sz, r: Math.hypot(b.sx, b.sy) }));
   const miasta = new Map(), T = { y: 0, z: 0, c: 1, s: 0 };
   /** Bryła miasta w przekroju przy zgięciu tarasu `f`: od krawędzi przy kanale po dach. */
@@ -116,7 +129,8 @@ export function utworzMury(R) {
     const x = blisko(s, B.s0 + 18400) - B.s0, wB = x > -900 && x < 37700, g = PLAN_TN.brzeg - bok, hh = z - PLAN_TN.poziom, przerwa = wPrzerwie(Math.floor(s / K));
     if (!przerwa) {
       const wUjsciu = wB && Math.abs(x - Z.x) < Z.a && bok < 0;
-      if (z < 2600) daj(odWielokata(wUjsciu ? ujscie : profil, bok, z), bok > -1700 && z < -700 ? 'ściana kanału' : 'kadłub ringu');
+      if (z < 2600) daj(wUjsciu ? odWielokata(ujscie, bok, z) : kadlubTu(s, bok, z), bok > -1700 && z < -700 ? 'ściana kanału' : 'kadłub ringu');
+      if (wieze.length && bok > 2500) daj(doWiezy(s, bok, z), 'wieża obrony');
       // miasto: poza Palma Novą, a przy stoczni i hali C dopiero za ich zapleczem
       const wPorcie = (blisko(s, 0) > -5 * K && blisko(s, 0) < 10 * K) || (blisko(s, 0) > 21 * K && blisko(s, 0) < 31 * K);
       if (!(wB && B.granica.odleglosc(x, Math.max(g, 1)) < 0) && !wUjsciu) {

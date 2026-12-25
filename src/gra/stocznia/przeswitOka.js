@@ -18,6 +18,8 @@ import DANE from './kadrRinguDane.json' with { type: 'json' };
 import { PLAN_TN, miejsceKorony21, rozwiniecie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { lukBramy21, najblizszaBrama21, poleBramy21, sektorBramy21 } from '../../game/ringStocznia/bramy21.js';
 import { CO_LEWA, MODULY_LEWA, lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
+import { brzegOrbity21 } from '../../game/ringStocznia/brzeg21.js';
+import { Wieze21 } from '../../game/ringStocznia/bryly21/mur21.js';
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { SKRAJNIA_TORU, Z_TORU, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { Y_POWROTU } from '../../game/tor21/obwod21.js';
@@ -30,7 +32,9 @@ const { brzeg: BRZEG, poziom: POZIOM, zalom: ZALOM, dlugoscLuku: DL_LUKU, W: SZE
 /** Kadłub ringu: pokład, dno kanału, spód (do niego jest pełno pod miastem). */
 const POKLAD = -842, DNO = -2640, SPOD = -5650, SPOD_TORU = -6100;
 /** Niskie rzeczy na lewym pokładzie, wszędzie tak samo [bok od, do, wierzch]: keja na krawędzi kanału i parkingi ze statkami. Wyższe (hala i znak stacji, portale, maszty, pawilony) mają własne pudła z układu. */
-const KEJA = Object.freeze([1326, 1950, -560]), PARKINGI = Object.freeze([5200, 10600, -690]), WYSOKIE_LEWA = Object.freeze(['hala', 'hala-czolo', 'znak-stacji', 'portal-zjazdu', 'maszt', 'pawilon-a', 'pawilon-b', 'wieza-nadzoru', 'Warsztat']);
+const KEJA = Object.freeze([1326, 1950, -560]), PARKINGI = Object.freeze([5200, -690]), WYSOKIE_LEWA = Object.freeze(['hala', 'hala-czolo', 'znak-stacji', 'portal-zjazdu', 'maszt', 'pawilon-a', 'pawilon-b', 'wieza-nadzoru', 'Warsztat']);
+/** Lico kadłuba przy pełnym brzegu i ile przed lico wystają ramy i maszyny muru. */
+const LICO = 11800, MASZYNY = 420;
 /** Statek na zajętej pochylni sięga trochę ponad płaszczyznę gry. */
 const NA_POCHYLNI = Object.freeze({ polowa: 260, od: 2000, do: 3800, z: 80 });
 /** Mały ring przy dawnej Ziemi: miasto za kanałem ma inny plan, więc kamera trzyma się ponad nim. */
@@ -146,11 +150,29 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
     }
   }
 
+  // ── Brzeg miasta przy starcie: pokład i mur tak szerokie, jak każe `brzeg21.js`, i wieże ──
+  const brzeg = o?.przerwa ? brzegOrbity21(o) : null, wieze = brzeg !== null && brzeg.miasta.length > 0 ? new Wieze21(o, 1, PRZESWIT_MAX) : null, QW = new Float64Array(8);
+  /** Na granicach połówek przęseł: bok krawędzi pokładu i bok lica. */
+  const KRAJ = brzeg === null ? [] : brzeg.miasta.map((m) => ({ od: 2 * m.od, n: m.W.length - 1, W: Float64Array.from(m.W), lico: Float64Array.from(m.W, (_, h) => brzeg.lico((m.od + h / 2) * krok)) }));
+  /** Jak `polka`, ale z krawędzią od kosmosu, która biegnie skosami: odległość od niej liczy się w planie, prostopadle. `ktora` 0 — krawędź pokładu, 1 — lico z tym, co z niego wystaje. */
+  function poklad(y0, z1, ktora) {
+    const x = T[0] / krok * 2, y = T[1], z = T[2]; let m = null; for (let i = 0; i < KRAJ.length; i++) { const v = x - KRAJ[i].od; if (v > 0 && v < KRAJ[i].n) { m = KRAJ[i]; break; } }
+    if (m === null) { polka(y0, ktora ? LICO : 10600, z1); return; }
+    const B = ktora ? m.lico : m.W, v = x - m.od, h = v | 0, pol = krok / 2; let a = y < y0 ? y0 - y : 0;
+    if (y > B[h] + (B[h + 1] - B[h]) * (v - h)) {
+      a = 1e18; for (let i = Math.max(0, h - 1); i <= h + 1 && i < m.n; i++) { const db = B[i + 1] - B[i], u = (v - i) * pol, w = y - B[i]; let t = (u * pol + w * db) / (pol * pol + db * db); t = t < 0 ? 0 : t > 1 ? 1 : t; const p = u - t * pol, q = w - t * db; a = Math.min(a, p * p + q * q); }
+      a = Math.sqrt(a); if (ktora) a = Math.max(0, a - MASZYNY);
+    }
+    const b = z > z1 ? z - z1 : 0; if (a === 0 && b === 0) { T[3] = Math.min(T[3], z - z1); return; } const d = Math.sqrt(a * a + b * b); if (d < T[3]) T[3] = d;
+  }
+  /** Baszty i kule w ruchu, tym samym wzorem co w polu ścian. */
+  function wiezeMuru() { QW[0] = T[0]; QW[1] = T[1]; QW[2] = T[2]; QW[3] = T[3]; wieze.zbierz(QW); T[3] = QW[3]; }
+
   /** Pokład od strony kosmosu z tym, co na nim niskie i wysokie. */
   function lewyPoklad() {
-    const y = T[1]; polka(1655, 11800, POKLAD);
+    const y = T[1]; poklad(1655, POKLAD, 1);
     if (y < KEJA[1] + PRZESWIT_MAX) polka(KEJA[0], KEJA[1], KEJA[2]);
-    if (y > PARKINGI[0] - PRZESWIT_MAX) polka(PARKINGI[0], PARKINGI[1], PARKINGI[2]);
+    if (y > PARKINGI[0] - PRZESWIT_MAX) poklad(PARKINGI[0], PARKINGI[1], 0);
     if (PUD.length) moduly();
   }
 
@@ -308,6 +330,7 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
         // dno kanału, pokład od strony kosmosu; ściany kanału dają przęsła i porty
         if (y > -1600 && y < 13300) { if (y < 1700) polka(-1190, 1190, DNO); if (y > 500) lewyPoklad(); }
         else if (y <= -1600 && !nadZapadliskiem()) polka(-6100, -1655, POKLAD);
+        if (wieze !== null && y > 4600) wiezeMuru();
         przesla(); brama();
       }
       if (T[3] >= 0) miasto();
