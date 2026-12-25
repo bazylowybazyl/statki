@@ -69,7 +69,7 @@ function pierscien(ctx, r, we, o, c, s, pokladRgb, wyp, rgb, kraw, lw) {
   kreska(ctx, rgb, Math.min(1, kraw * 1.5), lw);
 }
 
-/** Wieże na brzegu ringu: `W` — po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze]. Małe kropki w barwie sojusznika, bez podpisów i bez namiaru; przy zasięgu ponad `MUR_DO` same wielkie. */
+/** Wieże na brzegu ringu: `W` — po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze]. Małe kropki w barwie budowli, bez podpisów i bez namiaru; przy zasięgu ponad `MUR_DO` same wielkie. */
 const MUR_DO = 20000, KROPKA = [0.95, 1.6];
 function wieze(ctx, r, we, W, c, s) {
   const K = 1 / we.zasieg, u = we.kadr.u, od = we.zasieg > MUR_DO ? 1 : 0;
@@ -84,7 +84,7 @@ function wieze(ctx, r, we, W, c, s) {
       ctx.moveTo(q.x + b, q.y); ctx.arc(q.x, q.y, b, 0, Math.PI * 2); ile++;
     }
     if (!ile) continue;
-    ctx.fillStyle = radarColor(RADAR_RGB.friendly, duza ? 0.8 : 0.6);
+    ctx.fillStyle = radarColor(we.barwy.budowla, duza ? 0.8 : 0.6);
     ctx.fill();
   }
 }
