@@ -61,7 +61,7 @@ export class Miejsca {
   /** Moduł z tablicy obrazu `T` od miejsca `j` (układ: `doTablicy` w `lewaStrona.js`), w progach `P[a]`…`P[b]`. Liczby idą tablicami, nie argumentami, bo V8 pakuje każdy argument, który nie jest całkowity. `S` — trzy liczby stanów łóż albo null. */
   zTablicy(T, j, E, P, a, b, rodzaj, nr, S) {
     const n = this.wez(); if (n < 0) return -1; const d = this.d, i = n * POLA_MIEJSCA;
-    d[i] = T[j] - E.x0; d[i + 1] = T[j + 1] - E.y0; d[i + 2] = d[i + 10] = T[j + 15]; d[i + 3] = T[j + 2]; d[i + 4] = P[a]; d[i + 5] = P[b]; d[i + 6] = T[j + 3]; d[i + 7] = rodzaj; d[i + 8] = T[j + 4]; d[i + 9] = T[j + 5]; d[i + 11] = T[j + 12]; d[i + 15] = T[j + 14];
+    d[i] = T[j] - E.x0; d[i + 1] = T[j + 1] - E.y0; d[i + 2] = d[i + 10] = 0; d[i + 3] = T[j + 2]; d[i + 4] = P[a]; d[i + 5] = P[b]; d[i + 6] = T[j + 3]; d[i + 7] = rodzaj; d[i + 8] = T[j + 4]; d[i + 9] = T[j + 5]; d[i + 11] = T[j + 12]; d[i + 15] = T[j + 14];
     if (S === null) { d[i + 12] = T[j + 13]; d[i + 13] = 1; d[i + 14] = nr; } else { d[i + 12] = S[0]; d[i + 13] = S[1]; d[i + 14] = S[2]; }
     return n;
   }

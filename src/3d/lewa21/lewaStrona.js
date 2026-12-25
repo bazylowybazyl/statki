@@ -92,7 +92,7 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
 
   const przyParkingu = [], POL_K = K / 2;      // parkingi w zasięgu statków
   // Miejsca modułów wokół oka: tablice liczb (podwójna precyzja, względem środka ringu), odświeżane przy zmianie przęsła.
-  const POL_M = 16, MAX_M = 1800, mod = new Float64Array(MAX_M * POL_M), modNr = new Int16Array(MAX_M), modPark = new Int16Array(MAX_M), modM = new Int16Array(MAX_M); let modIle = 0, budowaSektora = 0, zbior = null;
+  const POL_M = 15, MAX_M = 1800, mod = new Float64Array(MAX_M * POL_M), modNr = new Int16Array(MAX_M), modPark = new Int16Array(MAX_M), modM = new Int16Array(MAX_M); let modIle = 0, budowaSektora = 0, zbior = null;
   /** Droga względem początku przęsła oka: układ podaje ją ze znakiem, więc po drugiej stronie ringu różni się o cały obwód. */
   const wzgl = (s) => { const d = s - budowaSektora * K; return d - o.obwod * Math.round(d / o.obwod); };
   const adres = (id, s) => { const k = Math.floor(s / K + 1e-6), b = s / K - k > .5 ? 2 : 0; return montaz.adres(k, MUR.test(id) ? montaz.pola.kil : id.startsWith('keja') ? montaz.pola.zebra + b : id === DOK_Z_DALEKA ? montaz.pola.zaklad : montaz.pola.zasilanie); };
@@ -107,22 +107,22 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   }
   /** Skala wzdłuż: długość miejsca mierzy się na osi kanału, a dalej od niej łuk jest dłuższy (Y samego modelu dolicza shader). */
   const skalaM = (m, bok, dl) => dl * (1 + bok / r) / m.dl;
-  /** Wiersz tablicy: x, y, kąt, skala, droga [m od R01], bok, promień i środek kuli, cos, sin, skręt względem ringu, wieża od strony Słońca (droga, bok), wysokość. */
-  function doWiersza(T, i, m, s, skala, bok, skret, wys) {
+  /** Wiersz tablicy: x, y, kąt, skala, droga [m od R01], bok, promień i środek kuli, cos, sin, skręt względem ringu, wieża od strony Słońca (droga, bok). */
+  function doWiersza(T, i, m, s, skala, bok, skret) {
     const a = o.kat - s / r, R = r + bok, x = R * Math.cos(a), y = R * Math.sin(a), kat = a - Math.PI / 2 + skret, p = m.pudlo, sy = (p[1] + p[4]) / 2, C = Math.cos(kat), Sn = Math.sin(kat);
-    T[i] = x; T[i + 1] = y; T[i + 2] = kat; T[i + 3] = skala; T[i + 4] = s; T[i + 5] = bok; T[i + 6] = Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2]) / 2; T[i + 7] = x - sy * Sn; T[i + 8] = y + sy * C; T[i + 9] = (p[2] + p[5]) / 2 + wys; T[i + 10] = C; T[i + 11] = Sn; T[i + 12] = skret; T[i + 13] = m.muru; T[i + 14] = 0; T[i + 15] = wys;
+    T[i] = x; T[i + 1] = y; T[i + 2] = kat; T[i + 3] = skala; T[i + 4] = s; T[i + 5] = bok; T[i + 6] = Math.hypot(p[3] - p[0], p[4] - p[1], p[5] - p[2]) / 2; T[i + 7] = x - sy * Sn; T[i + 8] = y + sy * C; T[i + 9] = (p[2] + p[5]) / 2; T[i + 10] = C; T[i + 11] = Sn; T[i + 12] = skret; T[i + 13] = m.muru; T[i + 14] = 0;
   }
   /** Moduł przy oku do tablicy, z drogą względem przęsła. */
   function doTablicy(n, s, zwrot, bok, dl) {
-    if (modIle >= MAX_M) { stan.brak++; return; } const m = M[n], i = POL_M * modIle; doWiersza(mod, i, m, s, zwrot * skalaM(m, bok, dl), bok, 0, 0); mod[i + 4] = wzgl(s); modPark[modIle] = -1;
+    if (modIle >= MAX_M) { stan.brak++; return; } const m = M[n], i = POL_M * modIle; doWiersza(mod, i, m, s, zwrot * skalaM(m, bok, dl), bok, 0); mod[i + 4] = wzgl(s); modPark[modIle] = -1;
     if (m.zKregami) for (let g = 0; g < przyParkingu.length; g++) { const q = przyParkingu[g].p, d = s - q.start, x = d - o.obwod * Math.round(d / o.obwod), nr = Math.floor(x / POL_K); if (nr >= 0 && nr < q.ile) { modPark[modIle] = g; modM[modIle] = nr; } }
     modNr[modIle++] = n;
   }
   // MUR nie zmienia się w biegu, więc jego wiersze (elementy z `brzeg.burta` i linie światła) liczą się raz, a zmiana przęsła tylko je przepisuje z nowym początkiem.
   const mur = { od: 0, wiersze: null, T: null, nr: null, adr: null, slonce: 0 }, naMurze = wieze.filter((w) => w.rodzaj !== 'molo'), CIEN_WIEZY = 4500;
-  { const lista = [], kra = brzeg.miasta.length ? [Math.min(...brzeg.miasta.map((m) => m.od)), Math.max(...brzeg.miasta.map((m) => m.do))] : [0, -1], pocz = [0], dodaj = (id, s, bok, kat, dl, odmiana, zwrot, wys = 0) => { const n = nrOdmiany(id, odmiana); if (n !== undefined) lista.push([n, s, bok, kat, dl, zwrot, wys, adres(id, s)]); };
+  { const lista = [], kra = brzeg.miasta.length ? [Math.min(...brzeg.miasta.map((m) => m.od)), Math.max(...brzeg.miasta.map((m) => m.do))] : [0, -1], pocz = [0], dodaj = (id, s, bok, kat, dl, odmiana, zwrot) => { const n = nrOdmiany(id, odmiana); if (n !== undefined) lista.push([n, s, bok, kat, dl, zwrot, adres(id, s)]); };
     for (let k = kra[0]; k <= kra[1]; k++) { brzeg.burta(k, dodaj); linie.przeslo(k, dodaj); pocz.push(lista.length); }
-    mur.od = kra[0]; mur.wiersze = Int32Array.from(pocz); mur.T = new Float64Array(lista.length * POL_M); mur.nr = Int16Array.from(lista, (q) => q[0]); mur.adr = Int32Array.from(lista, (q) => q[7]); lista.forEach(([n, s, bok, kat, dl, zwrot, wys], i) => doWiersza(mur.T, i * POL_M, M[n], s, zwrot * skalaM(M[n], bok, dl), bok, kat, wys)); }
+    mur.od = kra[0]; mur.wiersze = Int32Array.from(pocz); mur.T = new Float64Array(lista.length * POL_M); mur.nr = Int16Array.from(lista, (q) => q[0]); mur.adr = Int32Array.from(lista, (q) => q[6]); lista.forEach(([n, s, bok, kat, dl, zwrot], i) => doWiersza(mur.T, i * POL_M, M[n], s, zwrot * skalaM(M[n], bok, dl), bok, kat)); }
   /** Wieża, która może rzucić cień na element muru: ostatnia od strony Słońca (`strona` −1: zza rufy) przed jego końcem; ujemny bok to mniejsza wieża, 0 — żadna. */
   function wiezeMuru(strona) {
     mur.slonce = strona; const T = mur.T; for (let e = 0; e < mur.nr.length; e++) { const m = M[mur.nr[e]], i = e * POL_M; if (m.rodzaj === RODZAJ.budowla) continue; let naj = CIEN_WIEZY; T[i + 13] = T[i + 14] = 0; for (const w of naMurze) { const d = strona * (w.s - T[i + 4]) + m.dl / 2; if (d > 0 && d < naj) { naj = d; T[i + 13] = w.s; T[i + 14] = w.rodzaj === 'mur' ? -w.bok : w.bok; } } }
@@ -137,7 +137,7 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   function murWDali(k, cel) {
     muruW(k); const T = mur.T, d = daneMiejsc; for (let e = POLE[0]; e < POLE[1]; e++) {
       const m = M[mur.nr[e]]; if ((cel === null && m.muru === 0) || !muruObecny(e)) continue; const n = mDaleko.wez(); if (n < 0) return; const a = e * POL_M, i = n * POLA_MIEJSCA, s = wzgl(T[a + 4]);
-      d[i] = T[a] - E.x0; d[i + 1] = T[a + 1] - E.y0; d[i + 2] = d[i + 10] = T[a + 15]; d[i + 3] = T[a + 2]; d[i + 4] = 0; d[i + 5] = 1e9; d[i + 6] = T[a + 3]; d[i + 7] = m.rodzaj; d[i + 8] = s; d[i + 9] = T[a + 5]; d[i + 11] = T[a + 12]; d[i + 12] = T[a + 14] !== 0 ? wzgl(T[a + 13]) : T[a + 13]; d[i + 13] = 1; d[i + 14] = numer(s); d[i + 15] = T[a + 14];
+      d[i] = T[a] - E.x0; d[i + 1] = T[a + 1] - E.y0; d[i + 2] = d[i + 10] = 0; d[i + 3] = T[a + 2]; d[i + 4] = 0; d[i + 5] = 1e9; d[i + 6] = T[a + 3]; d[i + 7] = m.rodzaj; d[i + 8] = s; d[i + 9] = T[a + 5]; d[i + 11] = T[a + 12]; d[i + 12] = T[a + 14] !== 0 ? wzgl(T[a + 13]) : T[a + 13]; d[i + 13] = 1; d[i + 14] = numer(s); d[i + 15] = T[a + 14];
       if (cel !== null) cel.model(m.z[2], n); if (m.linie[2][1]) rLinieDal.l.model(m.linie[2], n);
     }
   }
@@ -148,8 +148,8 @@ export async function wczytajLewaStrone({ orbita: o, lewa, montaz, wierszeKadlub
   function dodajModul(nrM) {
     const i = nrM, c = M[modNr[i]], j = POL_M * i; if (!wStozku(mod[j + 7] - E.x, mod[j + 8] - E.y, mod[j + 9] - E.z, mod[j + 6] + ZAPAS)) return;
     // najbliższy i najdalszy punkt pudła od oka
-    const p = c.pudlo, sk = Math.abs(mod[j + 3]), dx = E.x - mod[j], dy = E.y - mod[j + 1], ck = mod[j + 10], ss = mod[j + 11], lx = dx * ck + dy * ss, ly = dy * ck - dx * ss, wys = mod[j + 15], pol = Math.max(-p[0], p[3]) * sk; let a2 = 0, b2 = 0;
-    for (let k = 0; k < 3; k++) { const v = k === 0 ? lx : k === 1 ? ly : E.z - wys, lo = k === 0 ? -pol : p[k], hi = k === 0 ? pol : p[k + 3], d = v < lo ? lo - v : v > hi ? v - hi : 0, e = Math.max(Math.abs(v - lo), Math.abs(v - hi)); a2 += d * d; b2 += e * e; }
+    const p = c.pudlo, sk = Math.abs(mod[j + 3]), dx = E.x - mod[j], dy = E.y - mod[j + 1], ck = mod[j + 10], ss = mod[j + 11], lx = dx * ck + dy * ss, ly = dy * ck - dx * ss, pol = Math.max(-p[0], p[3]) * sk; let a2 = 0, b2 = 0;
+    for (let k = 0; k < 3; k++) { const v = k === 0 ? lx : k === 1 ? ly : E.z, lo = k === 0 ? -pol : p[k], hi = k === 0 ? pol : p[k + 3], d = v < lo ? lo - v : v > hi ? v - hi : 0, e = Math.max(Math.abs(v - lo), Math.abs(v - hi)); a2 += d * d; b2 += e * e; }
     const P_ = PROGI_LEWEJ, q = E.q, dMin = Math.max(0, Math.sqrt(a2) - ZAPAS), dMax = Math.sqrt(b2) + ZAPAS, bl = P_.blisko * q, da = P_.srednio * q, nr = numer(mod[j + 4]); PG[1] = bl; PG[2] = da;
     const miejsce = (a, b, S = null) => mBlisko.zTablicy(mod, j, E, PG, a, b, c.rodzaj, nr, S);
     // jeden poziom modułu: bryły, linie światła i lampa na tym samym miejscu, okręgi łóż na własnym, bo niosą stany łóż
