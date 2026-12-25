@@ -83,7 +83,7 @@ function tekstury(p, globus = null) {
   function zwolnij() { for (const t of zPola) { t.dispose(); t.image.data = null; } }
   if (p.mapa) wczytaj();
   const chmury = szumChmur();
-  return { zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
+  return { gory: p.gory?.karta ?? null, zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
 }
 
 function zakola(adres, t, pochodna = false) {
@@ -318,10 +318,10 @@ function grunt(p, tex, u, v, samaGlebia = false) {
         pole.x.assign(mix(pole.x, z.add(dno), waga));
         pomiar.assign(vec3(waga, r.y.mul(RAZY / krok), r.z.mul(RAZY / krok)));
         // Prawdziwe granie co 2 km (Ziemia): tylko tam, gdzie siatka ma na nie dość wierzchołków.
-        if (p.gory) {
+        if (tex.gory) {
           const wagaGor = jedenMinus(smoothstep(420, 900, odstep)).mul(waga).toVar();
           If(wagaGor.greaterThan(0), () => {
-            const gor = goryPomiaru(p.gory.karta, q, u).mul(wagaGor).toVar(), naMetr = GORY.w / p.w / krok;
+            const gor = goryPomiaru(tex.gory, q, u).mul(wagaGor).toVar(), naMetr = GORY.w / p.w / krok;
             pole.x.addAssign(gor.x); pomiar.assign(vec3(pomiar.x, pomiar.y.add(gor.y.mul(naMetr)), pomiar.z.add(gor.z.mul(naMetr))));
           });
         }

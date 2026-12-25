@@ -230,20 +230,20 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   }
 
   /** Chmury na kuli z reguł: pogoda silnika z tego samego atlasu, przez który potem przelatuje okręt. `pogoda` i `obloki` podaje `wepnijPogode`. */
-  let policzone = null;
-  /** Chmury liczą się przed gruntem (`globZRegul.js` pyta o nie pierwszy): pod gęstą chmurą grunt nie liczy się wcale. */
+  let przedKula = null;
+  /** Chmury liczą się przed gruntem (`wytnijKule`, `przed`), a `globZRegul.js` bierze z nich krycie: pod gęstą chmurą grunt nie liczy się wcale. */
   const wepnijPogode = (pogoda, obloki) => {
-    zestaw.chmury = kula => {
+    przedKula = kula => {
       const piksel = max(length(dFdx(kula)), length(dFdy(kula))).mul(R).toVar(), ray = kula.sub(okoKuli).normalize().toVar(), mu = clamp(dot(kula, ray).negate(), 0, 1).toVar();
       const c = { cien: float(1).toVar(), przez: float(1).toVar(), kolor: vec3(0).toVar() };
       If(obloki.greaterThan(0), () => {
         const w = pogoda(kula, ray, mu, piksel, dot(kula, slonceGruntu).toVar());
         c.cien.assign(mix(1, w.cien, obloki)); c.przez.assign(mix(1, w.przez, obloki)); c.kolor.assign(w.kolor.mul(obloki));
       });
-      return policzone = c;
+      zestaw.chmury = c;
     };
   };
-  const chmuryKuli = (kula, rgb) => policzone ? rgb.mul(policzone.cien).mul(policzone.przez).add(policzone.kolor) : rgb;
+  const chmuryKuli = (kula, rgb) => zestaw.chmury ? rgb.mul(zestaw.chmury.cien).mul(zestaw.chmury.przez).add(zestaw.chmury.kolor) : rgb;
 
   /** Barwa globu ze szczegółem (`wytnijKule`): próbka mapy zamieniona na tę z terenu. `dir` — punkt kuli jednostkowej w osiach generatora. */
   function szczegolKuli(kula, rgb) {
@@ -380,5 +380,5 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
       .add(sunsetGlow(muAir, masa, float(1), U)).mul(spieczony()).add(swiatloPowloki), mgla, wzdluz));
     return wynik;
   }
-  return { niebo: NIEBO, ileRzezby, klatka, wepnijPogode, szczegolKuli: zestaw ? chmuryKuli : szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
+  return { niebo: NIEBO, ileRzezby, klatka, wepnijPogode, przedKula: kula => przedKula?.(kula), szczegolKuli: zestaw ? chmuryKuli : szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
 }

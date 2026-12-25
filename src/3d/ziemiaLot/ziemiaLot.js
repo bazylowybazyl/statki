@@ -66,7 +66,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   if (zRegul && pole.rzezba) Object.defineProperty(pole.rzezba, 'tekstura', { value: zRegul.dane.tekstury[0], configurable: true });
   const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
   let scenaGruntu = null;
-  gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
+  gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli, przed: zRegul ? gruntGlobu.przedKula : null });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
     gryz.wytnijKule(cialo.clouds, { kleby: gruntGlobu?.klebyKuli, plynie: true });

@@ -87,7 +87,7 @@ test('kula z reguł rysuje się po świecie, a w skoku i przy zejściu wraca do 
   let sama = true;
   const c = { jedenSwiat: true, fx: { kilwaterLayerActive: false }, cialaPoSwiecie: null };
   Core3D.rysujPoSwiecie.call(c, [s], () => sama);
-  const uloz = wolna => { Core3D._ulozCialaPoSwiecie.call(c, wolna); return s.layers.mask; };
+  const uloz = wolna => { wolna &&= { x: 0 }; Core3D._ulozCialaPoSwiecie.call(c, wolna); return s.layers.mask; };
   assert.equal(uloz(true), 1);
   c.fx.kilwaterLayerActive = true; assert.equal(uloz(true), 64);
   c.fx.kilwaterLayerActive = false; sama = false; assert.equal(uloz(true), 64);

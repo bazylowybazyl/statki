@@ -183,13 +183,15 @@ export function utworzGryz(pole) {
   }
 
   /** Glob gry i jego chmury: ta sama krawędź co w gruncie. Materiały mają własny `fragmentNode`, więc owijamy go. */
-  function wytnijKule(mesh, { smuga = false, szczegol = null, kleby = null, plynie = false } = {}) {
+  function wytnijKule(mesh, { smuga = false, szczegol = null, kleby = null, plynie = false, przed = null } = {}) {
     const dawny = mesh.material.fragmentNode;
     const vKula = varying(positionLocal, 'vGryzKula');
     mesh.material.fragmentNode = Fn(() => {
       // Chmury płyną nad gryzem, a otwór stoi: punkt chmury wraca najpierw do osi gruntu.
       const s = sin(g.obrotChmur), c = cos(g.obrotChmur), n = vKula.normalize();
       const P = wRamieGryzu(g, plynie ? vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))) : n);
+      // Chmury kuli z reguł przed samą kulą: jej shader pyta, ile gruntu przez nie widać.
+      przed?.(vKula.normalize().toVar());
       const wynik = vec4(dawny).toVar();
       if (szczegol) wynik.rgb.assign(szczegol(vKula.normalize().toVar(), wynik.rgb.toVar()));
       if (kleby) wynik.assign(kleby(vKula.normalize().toVar(), wynik));

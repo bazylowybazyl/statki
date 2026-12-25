@@ -245,7 +245,7 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
     uRingShadowStrength: v(0), uRingShadowRadius: v(0), uRingShadowReach: v(1), uRingShadowCenter: v(new THREE.Vector2()), uSunShadowRecv: v(0), uPitMode: v(0), uBite: v(new THREE.Vector4()) }));
   kula.name = kula.material.name = 'Ziemia z reguł — kula';
   s.uniformy.zOrbity.wepnijPogode(s.przelot.pogoda, s.uniformy.obloki);
-  gryz.wytnijKule(kula, { smuga: true, szczegol: s.uniformy.zOrbity.szczegolKuli });
+  gryz.wytnijKule(kula, { smuga: true, szczegol: s.uniformy.zOrbity.szczegolKuli, przed: s.uniformy.zOrbity.przedKula });
   const glebiaKuli = gryz.glebiaKuli(kula);
   s.scena.add(kula, glebiaKuli);
 }
