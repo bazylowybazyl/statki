@@ -96,6 +96,6 @@ test('losowe lampy i promienie: ani jednego NaN, nieskończoności i liczby ujem
     glebia = s % 2 ? (x, y) => ((x * 7 + y * 13) % 5 === 0 ? 1e4 : (x + y) % 3 ? 0 : 0.3) : null; M.zacznij(); const maska = new Int16Array(1).fill(-1); if (s % 2) { maska[0] = M.zapisz(r.dane, 0, { ox: L[0], oy: L[1], moc: 1 }, KAFLE, 5); mapa = (x, y) => ((x ^ y) & 7 ? 0 : 0.5); } else mapa = null;
     if (!S.przygotuj(r, { maska, gracz: null, obrazy: null, wej, moc: 1 }, K, W, Hh)) continue;
     assert.ok(S.dane.array.subarray(0, 28).every(Number.isFinite), `dane snopu ${s}`);
-    for (let q = 0; q < 24; q++) { const x = Math.floor(los() * W / 2), y = Math.floor(los() * Hh / 2), w = piks(x, y, { vSnopNr: 0 }); assert.ok(w.every((u) => Number.isFinite(u) && u >= 0 && u <= 1000), `snop ${s}, piksel ${x}, ${y}: ${w}`); }
+    for (let q = 0; q < 24; q++) { const x = Math.floor(los() * W / 2), y = Math.floor(los() * Hh / 2), w = piks(x, y, { vSnopNr: 0 }); assert.ok(w.every((u, k) => Number.isFinite(u) && u >= 0 && (k > 2 || u <= 1000)), `snop ${s}, piksel ${x}, ${y}: ${w}`); }
   }
 });

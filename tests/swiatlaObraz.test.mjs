@@ -181,9 +181,12 @@ test('nakładka: ta sama powierzchnia bierze swoje teksele, niebo swoje, suma je
   const S = new Snopy(m, rt.depthTexture), b = H.zbuduj(S.nakladka); S.U.rozm.value.set(64, 64, 32, 32);
   // lewa połowa ekranu: kadłub 500 j. przed okiem z jasnością 0,1 w snopie; prawa: niebo z jasnością 0,5
   const kadlub = (px) => px < 31, g = (px) => (kadlub(px) ? 2 : 0);
-  const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x) => { G[0] = G[2] = g(2 * x); G[1] = G[3] = g(2 * x + 1); }, 'swiatlaOkretow: snopy': (G, x, y) => { const teksel = (x + y) & 1 ? Math.min(g(2 * x), g(2 * x + 1)) : Math.max(g(2 * x), g(2 * x + 1)); G[0] = G[1] = G[2] = teksel > 0 ? 0.1 : 0.5; G[3] = 0; } }), f = H.piksele(b, O), mk = (x) => 0.8 * (1 - Math.exp(-x / 0.8));
+  const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x) => { G[0] = G[2] = g(2 * x); G[1] = G[3] = g(2 * x + 1); }, 'swiatlaOkretow: snopy': (G, x, y) => { const teksel = (x + y) & 1 ? Math.min(g(2 * x), g(2 * x + 1)) : Math.max(g(2 * x), g(2 * x + 1)); G[0] = G[1] = G[2] = teksel > 0 ? 0.1 : 0.5; G[3] = teksel; } }), f = H.piksele(b, O), mk = (x) => 0.8 * (1 - Math.exp(-x / 0.8));
   for (const y of [9, 20, 41]) for (let x = 20; x < 44; x++) { const w = f(x, y); blisko(w[0], mk(kadlub(x) ? 0.1 : 0.5), 0.004, `piksel ${x}, ${y}`); assert.equal(w[3], 0, 'alfa sceny niesie znaczniki Słońca'); }
-  const pelna = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G) => { G[0] = 900; G[1] = 600; G[2] = 0; } }), w = H.piksele(b, pelna)(10, 10); assert.ok(w[0] <= 0.8001 && w[1] < w[0] && Math.abs(w[1] / w[0] - 2 / 3) < 1e-4, 'sufit nie zmienia barwy');
+  // krata 4 × 4 o średniej 0,3 i stały spadek w poprzek: ziarno znika co do cyfry, a jasność rośnie równo z piksela na piksel
+  const krata = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G, x, y) => { G[0] = G[1] = G[2] = 0.3 + 0.01 * (x + 0.5) + ((((x & 3) * 5 + (y & 3) * 7) % 16) - 7.5) / 40; G[3] = 0; } }), fk = H.piksele(b, krata), lin = (v) => -0.8 * Math.log(1 - v / 0.8), rzad = Array.from({ length: 12 }, (_, i) => lin(fk(24 + i, 21)[0]));
+  for (let i = 1; i < 12; i++) blisko(rzad[i] - rzad[i - 1], 0.005, 1e-3, `przyrost ${i}`);
+  const pelna = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G) => { G[0] = 900; G[1] = 600; G[2] = 0; G[3] = 0; } }), w = H.piksele(b, pelna)(10, 10); assert.ok(w[0] <= 0.8001 && w[1] < w[0] && Math.abs(w[1] / w[0] - 2 / 3) < 1e-4, 'sufit nie zmienia barwy');
 });
 
 test('głębia: 1000 / odległość w czterech pikselach naraz, niebo to zero', () => {

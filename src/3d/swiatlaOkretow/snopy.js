@@ -6,11 +6,12 @@
 //
 // PRÓBKI leżą równo w KĄCIE widzianym z lampy (podstawienie τ = h·tan θ): 1/d² znika z całki, więc 6 próbek wystarcza także z okiem w snopie
 // i patrząc pod światło. Snop z mapą cienia albo w kłębach dymu ma 8 i przesunięcie z kraty 4 × 4 (stałe w czasie, bez migotania);
-// nakładka zbiera okno 4 × 4 teksele, w którym każde przesunięcie jest raz, więc ziarno znika samo.
+// nakładka zbiera okno szerokie na 4 teksele, w którym każde przesunięcie waży tyle samo, więc ziarno znika samo.
 //
 // TRZY RYSUNKI, kamerą tego renderu, po świecie i tarczach (`Core3D.addPoSwiecie`):
 //   1. głębia w połowie rozdzielczości: cztery składowe to cztery piksele (1000 / odległość wzdłuż osi widoku, 0 — niebo),
-//   2. stożki w połowie rozdzielczości: tylne ściany bez testu głębi, dodawane. Oko w snopie nie jest osobnym przypadkiem,
+//   2. stożki w połowie rozdzielczości: tylne ściany bez testu głębi, dodawane; w alfie głębia teksela (MAX, każdy snop pisze tę samą).
+//      Oko w snopie nie jest osobnym przypadkiem,
 //   3. nakładka na cel sceny tylko w kaflach ze snopem: z okna wybiera teksele z głębi własnej powierzchni, więc krawędź kadłuba jest ostra.
 // Wszystkie położenia są względem OKA, różnice liczy procesor w double.
 // ============================================================
@@ -132,6 +133,7 @@ export class Snopy {
     m.transparent = true; m.depthTest = m.depthWrite = false; m.lights = false; m.fog = false;
     m.side = THREE.BackSide;
     blendAddytywnePremul(m);
+    m.blendEquationAlpha = THREE.MaxEquation; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneFactor;
     const vNr = varyingProperty('float', 'vSnopNr');
     m.vertexNode = Fn(() => {
       const i = zmienna(int, int(instanceIndex).mul(VEC4_SNOPU)), s0 = zmienna(vec4, S.element(i)), s1 = zmienna(vec4, S.element(i.add(1))), R = S.element(i.add(2)).w;
@@ -150,7 +152,7 @@ export class Snopy {
       const l = zmienna(float, length(w)), D = zmienna(vec3, cameraWorldMatrix.mul(vec4(w.div(l), 0)).xyz);
       const g = zmienna(float, this._glebiaTeksela(t)), tS = select(g.greaterThan(0), float(SKALA_GLEBI).div(max(g, 1e-5)).mul(l), float(HZ));
       const L = this.swiatlo(int(vNr.add(0.5)), D, zmienna(float, tS), t);
-      return vec4(L, 0);
+      return vec4(L, g);
     })();
     return m;
   }
@@ -228,14 +230,19 @@ export class Snopy {
     })();
     m.fragmentNode = Fn(() => {
       const px = zmienna(ivec2, ivec2(screenCoordinate.xy)), g = zmienna(float, this.glebiaPiksela(px));
-      const ost = zmienna(ivec2, ivec2(this.U.rozm.zw).sub(1)), od = zmienna(ivec2, ivec2(floor(vec2(px).add(0.5).mul(0.5).sub(1.5))));
+      // okno szerokie na 4 teksele, wyśrodkowane w pikselu: skrajne teksele z pięciu wchodzą ułamkiem (razem 1, mają to samo przesunięcie próbek),
+      // więc jasność przechodzi z piksela na piksel gładko, a nie schodkiem co teksel
+      const rog = zmienna(vec2, vec2(px).add(0.5).mul(0.5).sub(2)), od = zmienna(vec2, floor(rog)), f = zmienna(vec2, rog.sub(od));
+      const ost = zmienna(ivec2, ivec2(this.U.rozm.zw).sub(1)), poz = zmienna(ivec2, ivec2(od));
       const suma = vec3(0).toVar(), wagi = float(0).toVar(), naj = vec3(0).toVar(), najR = float(1e30).toVar();
-      Loop({ start: int(0), end: int(16), type: 'int', condition: '<', name: 'okno' }, ({ okno }) => {
-        const t = zmienna(ivec2, clamp(od.add(ivec2(okno.bitAnd(3), okno.shiftRight(2))), ivec2(0), ost)), c = zmienna(vec3, textureLoad(this.cel.texture, t).xyz);
+      const skraj = (k, u) => select(k.equal(0), float(1).sub(u), select(k.equal(4), u, float(1)));
+      Loop({ start: int(0), end: int(25), type: 'int', condition: '<', name: 'okno' }, ({ okno }) => {
+        const ky = zmienna(int, okno.div(5)), kx = zmienna(int, okno.sub(ky.mul(5)));
+        const c = zmienna(vec4, textureLoad(this.cel.texture, clamp(poz.add(ivec2(kx, ky)), ivec2(0), ost)));
         // |odległość piksela / odległość teksela − 1|; niebo przy niebie daje zero, niebo przy czymkolwiek bliższym dużą liczbę
-        const r = zmienna(float, min(abs(this._glebiaTeksela(t).sub(g)).div(max(g, 1e-6)), 1e6)), e = r.mul(40), w = zmienna(float, float(1).div(e.mul(e).add(1)));
-        suma.addAssign(c.mul(w)); wagi.addAssign(w);
-        If(r.lessThan(najR), () => { najR.assign(r); naj.assign(c); });
+        const r = zmienna(float, min(abs(c.w.sub(g)).div(max(g, 1e-6)), 1e6)), e = r.mul(40), w = zmienna(float, skraj(kx, f.x).mul(skraj(ky, f.y)).div(e.mul(e).add(1)));
+        suma.addAssign(c.xyz.mul(w)); wagi.addAssign(w);
+        If(r.lessThan(najR), () => { najR.assign(r); naj.assign(c.xyz); });
       });
       // żaden teksel okna nie leży na tej powierzchni: bierze się najbliższy głębią
       const c = zmienna(vec3, select(wagi.lessThan(0.05), naj, suma.div(max(wagi, 1e-3)))), n = zmienna(float, max(max(c.x, c.y), c.z)), S = this.U.sufit;

@@ -70,6 +70,8 @@ export class ObrazSwiatel {
       const r = Core3D.renderer, S = this.snopy, kam = Core3D.cameraPersp, atrapa = this.cienie.atrapa(), przed = r.getRenderTarget(), maska = kam.layers.mask;
       // three liczy węzły kompilacji pod numerem następnego renderu; przed pierwszym renderem karty ten numer by się powtórzył (pułapka 45)
       if (r.info.calls === 0) r.info.calls = 1;
+      // głębia sceny musi już wiedzieć, ile ma próbek: od tego zależy rodzaj tekstury w shaderze
+      r.initRenderTarget(Core3D.composerTarget);
       const wroc = [S.stozki, S.nakladka, this.soczewki.siatka].map((s) => { const n = s.geometry.instanceCount, v = s.visible; s.geometry.instanceCount = 2; s.visible = true; return () => { s.geometry.instanceCount = n; s.visible = v; }; });
       this.cienie.scena.add(atrapa);
       const czeka = [];
