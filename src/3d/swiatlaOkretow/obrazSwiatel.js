@@ -21,8 +21,8 @@ import { Snopy } from './snopy.js';
 import { Soczewki } from './soczewki.js';
 import { KROK_REKORDU, MAX_REKORDOW, POLE, RODZAJ } from './styk.js';
 
-/** Światło w dymie i pyle (siatka) i rozbłysk lampy w ośrodku pasa. */
-const ROZPRASZANIE = 0.8, ROZBLYSK = 1;
+/** Światło w dymie i pyle (siatka) i rozbłysk lampy w ośrodku pasa: pełne dla reflektorów, lampki kadłuba tylko barwią dym przy sobie. */
+const ROZPRASZANIE = 0.8, ROZBLYSK = 1, ROZPRASZANIE_LAMPEK = 0.3;
 /** Oś bardziej stroma albo wiązka szersza: siatka gubi wtedy komórki wycinka (`lightGrid.build`), więc światło idzie dookólne, a stożek robi maska. */
 const STROMO = 0.9, SZEROKO = 0.6;
 
@@ -103,14 +103,14 @@ export class ObrazSwiatel {
     P.ox = grid.originX; P.oy = grid.originY; P.moc = T.plama;
     let plamy = 0;
     for (let i = 0; i < L.n; i++) {
-      const o = i * KROK_REKORDU, I = D[o + POLE.I] * T.plama, kafel = this.cienie.kafel[i];
+      const o = i * KROK_REKORDU, I = D[o + POLE.I] * T.plama, kafel = this.cienie.kafel[i], lampka = D[o + POLE.RODZAJ] === RODZAJ.PODSWIETLENIE || D[o + POLE.RODZAJ] === RODZAJ.NAWIGACYJNA;
       K[i] = -1;
       let wSiatce = -1;
       if (I > 0 && this.maski.n < MASEK) {
         const tb = D[o + POLE.TB], tg = D[o + POLE.TG], t = Math.max(tb, tg), dookola = !(t > 0) || t > SZEROKO || Math.abs(D[o + POLE.AZ]) > STROMO;
         const nr = tb > 0 && tg > 0 ? NR_MASKI + this.maski.n : 0, pol = dookola ? 0 : Math.atan(t);     // pół wiązki [rad]
-        wSiatce = grid.add(D[o + POLE.X] - P.ox, D[o + POLE.Y] - P.oy, D[o + POLE.Z], D[o + POLE.R], D[o + POLE.CR] * I, D[o + POLE.CG] * I, D[o + POLE.CB] * I, ROZPRASZANIE,
-          D[o + POLE.AX], D[o + POLE.AY], D[o + POLE.AZ], dookola ? OMNI : Math.cos(1.06 * pol), dookola ? 0 : Math.cos(pol), ROZBLYSK, nr, MODEL_LIGHT_OWNER);
+        wSiatce = grid.add(D[o + POLE.X] - P.ox, D[o + POLE.Y] - P.oy, D[o + POLE.Z], D[o + POLE.R], D[o + POLE.CR] * I, D[o + POLE.CG] * I, D[o + POLE.CB] * I, lampka ? ROZPRASZANIE_LAMPEK : ROZPRASZANIE,
+          D[o + POLE.AX], D[o + POLE.AY], D[o + POLE.AZ], dookola ? OMNI : Math.cos(1.06 * pol), dookola ? 0 : Math.cos(pol), lampka ? 0 : ROZBLYSK, nr, MODEL_LIGHT_OWNER);
         if (wSiatce >= 0) plamy++;
         if (!nr) continue;     // lampa bez wiązki (nawigacyjna): samo światło dookoła
       }
