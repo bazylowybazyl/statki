@@ -86,6 +86,7 @@ import { modulSzkla } from './szklo/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
 import { modulKadru } from './kadr/modul.js';
+import { modulRezysera } from './stocznia/rezyserModul.js';
 import { modulWnetrznosci } from './wnetrznosci/modul.js';
 import { modulLudzi } from './ludzie/modul.js';
 import { modulTarcz } from './tarcze/modul.js';
@@ -108,12 +109,13 @@ import { modulRozmycia } from './rozmycie/modul.js';
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
  * start i hak narzędzi), tor szybkiego ruchu (po stoczni: ring z przerwą i grupa sceny), dok okrętu (po stoczni: port R01), miasto rozrywki (po torze, w tej samej grupie), pierścienie planet (po stoczni: start nad dyskiem jest ważniejszy niż start przy ringu), propaganda — ekrany w ścianach ringu (po stoczni i torze: bierze z nich ring, montaż i arkusze ekranów toru), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
  * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
+ * reżyser kadru w ringu (po stoczni, torze i dworcach: jeden ring i jedne przełączniki; zaraz po kadrze bitwy: te same cele tej klatki),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);
