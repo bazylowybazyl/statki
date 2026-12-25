@@ -8,6 +8,7 @@ import { WeaponFx } from '../src/3d/weapons/weaponFx.js';
 import { FX_LAYER_Z } from '../src/3d/weapons/gpuFx.js';
 import { PROJECTILE_LAYER_Z } from '../src/3d/weapons/projectiles.js';
 import { WEAPON_FX } from '../src/3d/weapons/weaponFxTable.js';
+import { MASTER_WEAPONS } from '../src/data/weapons.js';
 import { RECIPES as DEMO } from '../dema/bronie-webgpu/recipes.js';
 import * as PRZELACZNIKI_WALKI from '../src/gra/walka/przelaczniki.js';
 import { readFileSync } from 'node:fs';
@@ -54,6 +55,30 @@ test('Yamato Capital — trzy strugi, wspólna fala i światło, większy pocisk
   };
   const l = wymiary('L'), cap = wymiary('Capital');
   assert.ok(cap.every((v, i) => v > l[i]), `${cap} vs ${l}`);
+});
+
+test('Kula laserowa Terra Novy — impulsy co 5 kroków składają się w wiązkę o stałej jasności, ładowanie zbiera światło przy soczewce', () => {
+  const orbis = profilDziala('beamP', 'tn_orbis'), karta = MASTER_WEAPONS.tn_orbis, d = nowaPartia();
+  assert.equal(profilDziala('beamP', 'beam_pulse'), null);
+  // odstęp impulsów karty zaokrąglony w górę do kroku fizyki = okres obrazu
+  const okres = Math.ceil(karta.burstDelay * 60) / 60;
+  assert.ok(Math.abs(okres - orbis.okres) < 1e-9);
+  for (let k = 0; k < karta.burstCount; k++) d.zdarzenie(orbis, 'Capital', false, 1 + k * okres, X, Y, 20, 4000, 0, 0, 0, 0, 0, true, -1);
+  const jasnosc = (t) => {
+    d.poczatek(X, Y); d.koniec(t);
+    let s = 0;
+    for (let i = 0; i < d.ile; i++) if (Math.abs(d.dane[i * 16] - d.dane[0]) < 1 && d.dane[i * 16 + 7] === d.dane[7]) s += d.dane[i * 16 + 10];
+    return s;
+  };
+  const w = Array.from({ length: 40 }, (_, i) => jasnosc(1 + okres * 1.02 + i * 0.0173));
+  assert.ok(Math.max(...w) / Math.min(...w) < 1.02, `wiązka miga: ${Math.min(...w).toFixed(2)}–${Math.max(...w).toFixed(2)}`);
+  assert.ok(jasnosc(1 + 0.01) < 0.2 * w[0], 'narasta od zera');
+  d.poczatek(X, Y); d.koniec(1 + (karta.burstCount + 1) * okres + 0.01);
+  assert.equal(d.ile, 0);
+  const L = { n: 8, dane: new Float64Array([X, Y, 30, 1, 0, 0, 0.8, -2]) };
+  d.poczatek(X, Y); d.ladowanieMarsa(L);
+  assert.ok(d.ile > 6 && d.dane.subarray(0, d.ile * 16).every((v) => Number.isFinite(v)));
+  for (let i = 0; i < d.ile; i++) assert.ok(d.dane[i * 16 + 8] >= 0 && d.dane[i * 16 + 10] > d.dane[i * 16 + 8], 'niebieskie, bez ujemnego światła');
 });
 
 test('Kieł i Rozpruwacz — złote i czerwone pociski kinetyczne, bez niebieskiej otoczki Yamato', () => {

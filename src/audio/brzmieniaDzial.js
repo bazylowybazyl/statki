@@ -33,6 +33,9 @@ const stopienie = fx('stopienie', .064, 2);
 // odpowiadają kartom MASTER_WEAPONS, także dla niewyposażonych wariantów.
 let deimosP;
 export const DZIALA = Object.freeze({
+  // Kula laserowa Terra Novy: jedno nagranie na całą serię impulsów, na celu to samo cięcie co Gungnir.
+  tn_orbis:      profil(fx('orbis', .16, 4), SUPERDZIALA.gungnir.traf, 1, .86, fx('orbisLadowanie', 0, 4)),
+  tn_orbis_m:    profil(wiazka, stopienie, 1.16, .64),
   mars_phobos:   profil(fx('phobos', .074, 3, true), stopienie, 1, .77),
   mars_valkyrie: profil(fx('valkyrie', .095, 4), fx('przebicieValkyrie', .082, 4), 1, .88, fx('valkyrieLadowanie', 0, 4)),
   mars_flak:     profil(fx('flakMarsa', .063, 2, true), fx('odlamkiFlaku', .062, 2, true), 1, .7),

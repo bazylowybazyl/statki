@@ -13,7 +13,8 @@ const FARBY = {
   zloto: [0.76, 0.47, 0.16, 0.35, 0.27], miedz: [0.42, 0.19, 0.09, 0.5, 0.34], stal: [0.145, 0.145, 0.148, 0.8, 0.34],
   tytan: [0.250, 0.245, 0.235, 0.75, 0.34], dzialo: [0.105, 0.122, 0.145, 0.75, 0.30], dzialo_j: [0.215, 0.240, 0.272, 0.7, 0.30],
   szew: [0.012, 0.012, 0.014, 0.3, 0.58], szklo: [0.006, 0.012, 0.020, 0.3, 0.08],
-  rdzen: [0.010, 0.020, 0.050, 0.2, 0.4, [0.06, 0.30, 1.0], 8]         // żar w wylotach luf
+  rdzen: [0.010, 0.020, 0.050, 0.2, 0.4, [0.06, 0.30, 1.0], 8],        // żar w wylotach luf, cewki i szczeliny kuli
+  rdzen_j: [0.020, 0.040, 0.080, 0.2, 0.4, [0.16, 0.48, 1.0], 14]      // środek soczewki
 };
 const barwa = (r, g, b) => new Color().setRGB(r, g, b);
 
@@ -35,17 +36,22 @@ function bryla({ R, H, L }, k, { wieniec, obrys, h, tuleja, r, wylot }) {
   L.cylinder([0, 0, 0], [wylot * k, 0, 0], r * k, r * 0.8 * k, { mat: M.METAL, capMat: M.DARK, seg: 12 });
 }
 
+// Kula laserowa o promieniu r (generator: kula.py): czop w środku kuli, emiter zamiast lufy.
+function kula({ R, H, L }, r) {
+  const z = 0.42 * r, wylot = Math.round(134 * r) / 100;
+  R.cylinder([0, 0, -0.42 * r], [0, 0, 0], r * 0.8, r, { mat: M.DARK, seg: 20 });
+  for (const y of [-1, 1]) H.cylinder([0, y * r * 0.96, z], [0, y * r * 1.1, z], r * 0.6, r * 0.5, { mat: M.PAINT, seg: 16 });
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 8, b = a + Math.PI / 8;
+    L.cylinder([0, r * Math.sin(a), 0], [0, r * Math.sin(b), 0], Math.max(0.02 * r, r * Math.cos(a)), Math.max(0.02 * r, r * Math.cos(b)), { mat: i === 3 || i === 4 ? M.DARK : M.PAINT, seg: 20 });
+  }
+  L.cylinder([r * 0.8, 0, 0], [wylot, 0, 0], r * 0.38, r * 0.29, { mat: M.METAL, capMat: M.DARK, seg: 16 });
+  return { trunnion: [0, z], barrels: [[0, 0]], muzzleX: wylot, recoil: 0, light: 'cyan', kind: 'beam', pitch: [-12, 85] };
+}
+
 export const WIEZE_TN = {
-  // trzylufowa wieża główna (w generatorze × 1,26)
-  tnGlowna: (P) => {
-    const k = 1.26;
-    bryla(P, k, { wieniec: 21, obrys: [-42, 32, 24], h: 19, tuleja: 14, r: 2.75, wylot: 86 });
-    return { trunnion: [27.72, 13.356], barrels: [[-12.096, 0], [0, 0], [12.096, 0]], muzzleX: 108.36, recoil: 9, powrot: 0.62, light: 'cyan', kind: 'ballistic', pitch: [-9, 50] };
-  },
-  tnBateria: (P) => {
-    bryla(P, 1, { wieniec: 11.4, obrys: [-21, 16, 12], h: 10.5, tuleja: 8, r: 1.45, wylot: 45.5 });
-    return { trunnion: [12, 6], barrels: [[-3.9, 0], [3.9, 0]], muzzleX: 45.5, recoil: 3.6, powrot: 0.34, light: 'cyan', kind: 'ballistic', pitch: [-8, 70] };
-  },
+  tnGlowna: (P) => kula(P, 27),       // „Orbis”
+  tnBateria: (P) => kula(P, 12),      // „Orbis Minor”
   // sześć luf obrotowych
   tnDzialko: (P) => {
     bryla(P, 1, { wieniec: 6, obrys: [-6, 5, 5], h: 5, tuleja: 6, r: 1.7, wylot: 3.2 });

@@ -10,7 +10,7 @@ RZEDY = [
     [('final-dziob', 'Niszczyciel Terra Novy')],
     [('final-gora_s', 'Z góry: dziób rozcięty na dwa ostrza, talia z reaktorem, biodra nad dwoma silnikami')],
     [('final-gra', 'Kamera jak w grze'), ('final-rufa', 'Od rufy: dwa duże silniki, między nimi rzędy okien')],
-    [('final-przod', 'Od dziobu: trzy wieże obok siebie, dwie wyżej na biodrach'), ('final-wieze', 'Przednie baterie, wyrzutnie i reaktor pod belkami')],
+    [('final-przod', 'Od dziobu: trzy lasery z przodu, dwa wyżej na biodrach'), ('final-wieze', 'Przednie lasery, wyrzutnie i reaktor pod belkami')],
     [('final-ostrza', 'Ostrza z bliska: maszynownia w ścianach rozcięcia'), ('final-wlot', 'Wlot między kadłubem a biodrem')],
     [('final-mostek', 'Nadbudówka z masztem'), ('final-pawez', 'Pawęż i silniki')],
     [('skala', 'W jednej skali')],
