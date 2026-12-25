@@ -45,7 +45,7 @@ import { DT } from '../stale.js';
 
 /** Rodzaje małych celów (indeks tablicy obsług — stały). */
 export const RODZAJ_MALEGO = Object.freeze({ RAKIETA: 1, MYSLIWIEC: 2, BOMBA: 3 });
-export const MALE_CELE = Object.freeze({ maks: 1024 });
+export const MALE_CELE = Object.freeze({ maks: 2048 });
 /** Zapalnik zbliżeniowy pocisku CIWS przeciw myśliwcom [j.] (gra 2D: `ciwsFuse` 20 j.). */
 export const ZAPALNIK_CIWS = 20;
 /** Zapas kuli trafienia pocisku broni kategorii `kategoria` (karta gry) w cel rodzaju `rodzaj`. */

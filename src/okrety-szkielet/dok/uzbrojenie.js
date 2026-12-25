@@ -30,7 +30,7 @@ export const PIERSCIEN = Object.freeze({ marsPhobos: 32.16, marsValkyrie: 39.19,
 export const MAGAZYN = Object.freeze({
   [GRUPY.BATERIA]: Object.freeze(['special_yamato_cannon', 'special_valkyrie_railgun', 'special_plasma_gatling', 'special_goliath_autocannon']),
   [GRUPY.DZIALA]: Object.freeze(['railgun_mk2', 'lance_rail_m', 'helios_laser', 'heavy_autocannon', 'vulcan_minigun']),
-  [GRUPY.RAKIETY]: Object.freeze(['missile_rack', 'fast_missile_rack', 'grad_launcher']),
+  [GRUPY.RAKIETY]: Object.freeze(['missile_rack', 'fast_missile_rack', 'grad_launcher', 'tn_fulmen']),
   [GRUPY.OBRONA]: Object.freeze(['ciws_mk1', 'laser_pd_mk1'])
 });
 const CENA_ROZMIARU = Object.freeze({ S: 1800, M: 6400, L: 17500, Capital: 46000 });
@@ -58,6 +58,7 @@ export function ustawBron(ok, i, id) {
   if (id === F.bron) W.def[i] = F;
   else { const q = wygladBroni(F, id); W.def[i] = Object.freeze({ ...F, bron: id, rodzina: q.rodzina ?? F.rodzina, rodzinaObrazu: q.rodzina, skala: q.skala, wyrzutnia: F.wyrzutnia || !!RODZINY_WIEZ[B.rodzina]?.wyrzutnia }); }
   W.bron[i] = B; W.bi[i] = indeksBroni(id);
+  W.zasoby?.zmianaBroni(i, W.bron);
   W.przel[i] = W.ladowanie[i] = W.salwaT[i] = 0; W.salwa[i] = W.lufa[i] = 0; W.celA[i] = W.rakC[i] = -1; W.blad[i] = 9;
   W.yaw[i] = F.yaw0; W.pitch[i] = B.katWyrzutu;
   if (W.yawPoprz) { W.yawPoprz[i] = W.yaw[i]; W.pitchPoprz[i] = W.pitch[i]; }

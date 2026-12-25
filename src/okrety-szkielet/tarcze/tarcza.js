@@ -70,6 +70,7 @@ export const TARCZE_MODELI = Object.freeze({
   atlas: Object.freeze({ max: 18000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'supercapital-mars': Object.freeze({ max: 16000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'supercapital-tn': Object.freeze({ max: 17000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
+  'augusta-tn': Object.freeze({ max: 62000, odbudowa: 480, opoznienie: 2.5, twardosc: 3 }),
   'pancernik-mars': Object.freeze({ max: 8600, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
   'niszczyciel-mars': Object.freeze({ max: 2600, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
   'fregata-mars': Object.freeze({ max: 800, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),

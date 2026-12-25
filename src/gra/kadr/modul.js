@@ -183,6 +183,7 @@ export const modulKadru = {
     const wylaczony = KADR_BITWY.tryb === 'stala' || K.blokada;
     const walka = !wylaczony && zbierzCeleKadru(ctx, gx, rg, t.teraz);
     K.walka = walka; K.nCelow = walka ? K.we.n - 1 : 0;
+    B.cele = walka ? K.we : null;      // te same cele czyta reżyser kadru w ringu (`src/gra/stocznia/rezyserRingu.js`)
     let wynik = null;
     if (walka && kam.tryb !== 'wolna') {
       const we = K.we;

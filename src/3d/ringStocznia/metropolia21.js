@@ -6,7 +6,7 @@ import { geometriaDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { wczytajModele } from '../haloRing/terraNova/modele.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { MONTAZ_TN, przypiszMontaz } from './montazTN.js';
-import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, pasmo21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, przejscie21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { wczytajDzielnice21, ramaMiasta21, partia21, ustawOsie21, ustawOsie21cs } from './daneDzielnic21.js';
 import { nawierzchnia21 } from './nawierzchnia21.js';
@@ -635,12 +635,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     }
   }
 
-  const odcinek={};
-  function przejscie(s,t,r) {
-    if(t<10100 || t>17200 || (t>11900 && t<15210) || zgiecie21(u,s)<.095) return false;
-    const g=pasmo21(u,s,t<14300?0:1,odcinek);
-    return abs(g.t-t)<247*g.w+r;
-  }
+  const przejscie=(s,t,r)=>przejscie21(u,s,t,r);
   function pierzeja(j,t,id,dl) {
     wPare(bloki[d[j+3]],dl,id,Math.min(1.05,d[j+4]/95),Math.min(1.32,d[j+5]/59),d[j],t,d[j+2]);
     stan.pierzeje++;

@@ -27,7 +27,7 @@ export function opisKolei(k, q) {
   const { cel, gdzie } = STACJE_KOLEI[k.stacja] ?? STACJE_KOLEI.A, zmiana = q.wybor ? [KIERUNEK] : [], przed = ['Przed Tobą', `${statkow(k.przede)}, ${okolo(k.czas)}`], czeka = !k.droga && k.przede > 0;
   const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, wiersze: [['Cel', q.wybor === 'prosto' ? CEL_POWROTU : cel], ...wiersze], wskazowka, przyciski, kropki });
   switch (k.faza) {
-    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);
+    case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], !k.wStrefie ? 'Wróć do stacji' : k.zaslania ? 'Zasłaniasz tor statkom przed Tobą, odsuń okręt' : 'Zostań przy stacji', [REZYGNUJ], k.przede || null);
     case 'naprowadza': return W('dokowanie', [['Okręt', `prowadzi stacja, ${tekstDrogi(Math.abs(k.odleglosc))}`], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'opada': return W('dokowanie', [['Okręt', 'schodzi na platformę'], ...(czeka ? [przed] : [])], '', [REZYGNUJ], czeka ? k.przede : null);
     case 'wpina': return W('dokowanie', [['Okręt', 'uchwyty zamknięte, zasilanie gaśnie'], ...(czeka ? [przed] : [])], '', [...zmiana, REZYGNUJ], czeka ? k.przede : null);

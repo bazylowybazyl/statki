@@ -8,7 +8,8 @@ import { daneModelu } from './helpers/aiScena.mjs';
 
 // [j.²]; bez naprawy: Atlas 772 tys., supercapital Marsa 1329 tys., pancernik Marsa 134 tys., Iron Skull 57 tys., Bellator 37 tys.,
 // Hasta 7,1 tys., Custos 1,7 tys. Reszta pola to zaokrąglone części okrętów TN (gładkie normalne) i ściany wzięte wprost z modelu.
-const LIMIT = { atlas: 6000, 'supercapital-tn': 1500, 'supercapital-mars': 22000, 'pancernik-mars': 500, 'niszczyciel-mars': 32000, 'fregata-mars': 8500, bellator: 16000, hasta: 2500, custos: 700, frachtowiec: 800, 'iron-skull': 500 };
+// Augusta (powierzchnia dziesięć razy większa niż Aquila): 276 tys. to ciemne, zaokrąglone dna dolin obu reaktorów, blachy mają 14 tys.
+const LIMIT = { atlas: 6000, 'supercapital-tn': 1500, 'augusta-tn': 300000, 'supercapital-mars': 22000, 'pancernik-mars': 500, 'niszczyciel-mars': 32000, 'fregata-mars': 8500, bellator: 16000, hasta: 2500, custos: 700, frachtowiec: 800, 'iron-skull': 500 };
 
 for (const [klucz, limit] of Object.entries(LIMIT)) {
   const brak = !existsSync(`.${MODELE_SZKIELETU[klucz].kat}/plyty.json`);

@@ -9,7 +9,7 @@
 // liczby z układu modeli broni 3D (`src/3d/ships3d/weapons/weapons3D.js`, `buildWeapon3D(rodzina).trunnion …`), w
 // jednostkach LOKALNYCH wieży (× `skala` gniazda). Rdzeń nie importuje modułów obrazu — zgodność liczb pilnuje test
 // `tests/walkaRdzen.test.mjs`.
-import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { MASTER_WEAPONS, isEnergy } from '../../data/weapons.js';
 import { FALA_WEWNATRZ } from '../plyty/bron.js';
 
 const DEG = Math.PI / 180;
@@ -75,7 +75,7 @@ export const RODZINA_BRONI = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria', special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
+  tn_orbis_g: 'tnGlowna', tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria', special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
   vulcan_minigun: 'vulcan', helios_laser: 'helios', heavy_autocannon: 'heavy', lance_rail_m: 'lance',
   special_goliath_autocannon: 'goliath', special_plasma_gatling: 'plasmaGatling', special_valkyrie_railgun: 'valkyrie'
 });
@@ -106,6 +106,8 @@ export function bronOkretu(id) {
   const rodzina = RODZINA_BRONI[id] || null;
   const R = rodzina ? RODZINY_WIEZ[rodzina] : null;
   const obrot = (Number(w.traverse) || OBROT_ROZMIARU[w.size] || 80) * DEG;
+  // zasoby (`zasoby.js`): broń energetyczna i osiowa płaci energią, zwykła rakieta salwą z wyrzutni
+  const naEnergie = isEnergy(id) || w.mountType === 'builtin';
   const b = Object.freeze({
     id, nazwa: w.name || id, rozmiar: w.size || 'M', kategoria: w.category || '',
     pd: w.mountType === 'aux',      // obrona punktowa — własny stały mnożnik zasięgu (`MNOZNIK_PD`), nie „Zasięg dział”
@@ -117,7 +119,7 @@ export function bronOkretu(id) {
     promien: rakieta ? 40 : wiazka ? Math.min(9, PCHNIECIE_ROZMIARU[w.size] || 9) : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
     promienPrzebicia: w.structuralPenetration?.radius, glebokoscPrzebicia: w.structuralPenetration?.depth,
     wybuch: rakieta ? (Number(w.explosionRadius) || 72) * 0.76 : bomba ? 34 : 0,
-    falaWewnatrz: id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' ? FALA_WEWNATRZ : null,
+    falaWewnatrz: w.energyMissile || id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' ? FALA_WEWNATRZ : null,
     // lot
     predkosc: wiazka ? 0 : (Number(w.baseSpeed) || 3000),
     zasieg: Number(w.baseRange) || 2000,
@@ -130,11 +132,15 @@ export function bronOkretu(id) {
     // rakiety: salwa z wyrzutni; wiązka z `burstCount` > 1 stoi na celu tyle impulsów
     salwa: Math.max(1, (w.burstCount | 0) || 1), odstepSalwy: Number(w.burstDelay) || 0.1,
     // wieża
-    obrot, obrotPion: obrot * 0.8
+    obrot, obrotPion: obrot * 0.8,
+    energia: naEnergie ? Number(w.energyCost) || 0 : 0, amunicja: rakieta && !naEnergie && w.ammo > 0 ? ZAPAS_SALW * (w.ammo | 0) : -1
   });
   _cache.set(id, b);
   return b;
 }
+
+/** Salwy na wyrzutnię w nowej grze: tyle razy `ammo` karty. Sama karta starcza na minutę ciągłego ognia, a bitwa trwa kilka minut. */
+export const ZAPAS_SALW = 3;
 
 /** Grupy broni (klawisze 1 / 2 / 3 jak w starej grze; 4 — obrona punktowa, bez klawisza w kroku 3). */
 export const GRUPY = Object.freeze({ DZIALA: 1, BATERIA: 2, RAKIETY: 3, OBRONA: 4 });
@@ -167,10 +173,10 @@ export const PREDKOSC_POCISKOW = Object.freeze({ Z_ZASIEGIEM: 'zZasiegiem', STAL
 /** Opcje przełączników w grze (mnożniki). */
 export const OPCJE_ZASIEGU = Object.freeze({ dziala: Object.freeze([1, 2, 3, 4]), rakiety: Object.freeze([1, 1.5, 2, 3]) });
 /** Nastawy domyślne RDZENIA: ×1 — liczby karty (sceny bez rozkazu: testy, narzędzia, AI, dema). */
-export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM, zasoby: false });
 /** Domyślne PRZEŁĄCZNIKÓW nowej gry (decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3” — ×4 działa, ×3 rakiety,
  * prędkość rośnie z zasięgiem). Karty `MASTER_WEAPONS` nie zmieniamy — balans broni osobno. */
-export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM, zasoby: true });
 /**
  * Zasięg OBRONY PUNKTOWEJ (CIWS, laser PD, flak): własny STAŁY mnożnik, nie przełącznik „Zasięg dział” (rozstrzygnięcie sesji
  * prowadzącej 2026-12-15: ×4 dawał oknu ostrzału rakiety ~3,3 s i z salwy nie dochodziło nic; bez nowego przełącznika —
@@ -188,7 +194,8 @@ export function nastawyWalki(n = {}, baza = NASTAWY_WALKI) {
   return Object.freeze({
     zasiegDzial: kd > 0 && kd <= 8 ? kd : baza.zasiegDzial,
     zasiegRakiet: kr > 0 && kr <= 8 ? kr : baza.zasiegRakiet,
-    predkosc: n?.predkosc === PREDKOSC_POCISKOW.STALA || n?.predkosc === PREDKOSC_POCISKOW.Z_ZASIEGIEM ? n.predkosc : baza.predkosc
+    predkosc: n?.predkosc === PREDKOSC_POCISKOW.STALA || n?.predkosc === PREDKOSC_POCISKOW.Z_ZASIEGIEM ? n.predkosc : baza.predkosc,
+    zasoby: typeof n?.zasoby === 'boolean' ? n.zasoby : !!baza.zasoby      // energia z reaktora i amunicja (`zasoby.js`)
   });
 }
 

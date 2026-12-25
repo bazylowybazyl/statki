@@ -36,13 +36,26 @@ def linia(S, v, u=None, n=90, h=0.0):
     return Krzywa(p + m * h, t)
 
 
+def _szyby():
+    """W siatce do gry szyby i światła idą do osobnego obiektu: każda jedzie potem z płytą, na której leży."""
+    c = W.CZESCI[-1]
+    s = c.nazwa[-2:] if c.nazwa[-2:] in (' L', ' P') else ''
+    nazwa = (c.nazwa[:-2] if s else c.nazwa) + ' okna' + s
+    for o in reversed(W.CZESCI[-6:]):
+        if o.nazwa == nazwa:
+            return o
+    t = W.Czesc(c.dzial, nazwa, None)
+    W.CZESCI.insert(-1, t)
+    return t
+
+
 def kwadraty(P, X, Y, a, b, mat):
     """Wiele małych prostokątów naraz: środki P, osie X i Y (jednostkowe), wymiary a x b."""
     if not len(P):
         return
     a, b = (np.broadcast_to(np.asarray(q, float), (len(P),))[:, None] / 2 for q in (a, b))
     V = np.stack([P - X * a - Y * b, P + X * a - Y * b, P + X * a + Y * b, P - X * a + Y * b], 1).reshape(-1, 3)
-    emituj_np(V, [(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3) for i in range(len(P))], mat, False)
+    emituj_np(V, [(4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3) for i in range(len(P))], mat, False, cel=_szyby() if W.POZIOM == 1 else None)
 
 
 def okna(S, u, v, dx=9.0, a=3.0, b=2.4, gest=.7, h=.3, zimne=.16, grupy=True):

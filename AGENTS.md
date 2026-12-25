@@ -131,6 +131,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |
 | `grunt-i-woda` | Nowa gra: okręt wbija się w ziemię i wodę |
 | `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx, blokada broni w skoku, hak `__gra.walka`; bomby atomowa / plazmowa (5 / 6: `walka/bomby.js`, `src/3d/bomby/`) |
+| `energia-amunicja` | Nowa gra: energia z reaktora, amunicja, rakiety energetyczne |
 | `superbronie-gry` | Nowa gra 3D — Hexlance i Gungnir na Atlasie, uzbrojenie Marsa i bateria Deimos, gesty celownika, przebicie tarcz i cięcie kadłubów |
 | `supercapital-tn` | Nowa gra 3D — superkapitał Terra Novy („Aquila”): generator w Blenderze, eksport, wieże, widoczne belki |
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
@@ -162,9 +163,10 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
-| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
+| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
-| `miasto-rozrywki` | Miasto rozrywki Palma Nova na ringu: układ, wycięcia w ringu, części obrazu, lot nad wodą |
+| `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
+| `miasto-rozrywki` | Miasto Palma Nova na ringu TN: układ, obraz, woda |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
 | `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |

@@ -29,8 +29,11 @@ def modul(sz, H, gl, rodzaj=None, lampy=None):
         for j in range(rz):
             for k in range(kol):
                 if los.random() < .74:
-                    W.pud((k + .5) * s / kol - s / 2, (j - (rz - 1) / 2) * 6.4, -4.6, -4.0, 2.5, 2.0,
-                          'okno' if los.random() < .82 else 'okno_c', 0)
+                    x, y, m = (k + .5) * s / kol - s / 2, (j - (rz - 1) / 2) * 6.4, 'okno' if los.random() < .82 else 'okno_c'
+                    if W.POZIOM:                            # w grze szyba jest płaska: okien są tysiące
+                        W.kwadrat(x, y, -4.0, 2.5, 2.0, m)
+                    else:
+                        W.pud(x, y, -4.6, -4.0, 2.5, 2.0, m, 0)
     elif r == 'rury':
         n = max(2, int(h / 8))
         for j in range(n):

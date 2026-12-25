@@ -21,7 +21,7 @@ import { BRONIE, promienWObiekty, pudlaObiektow, strzal } from './plyty/bron.js'
 import { BrylyOkretow } from './plyty/lotOdlamkow.js';
 import { promienWBelki, belkiStrzalu } from './plyty/bronBelki.js';
 import { partieZGlb, trojkatyGlb } from './obraz/glb.js';
-import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_SZKIELETU } from './modele.js';
+import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, oczkoModelu, MODELE_SZKIELETU } from './modele.js';
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
@@ -111,7 +111,8 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   const M = mocowaniaZJson(pj, com, uklad);
   const glb = partieZGlb(glbPlyt, new Map(pj.obiekty.map((o, i) => [o.nazwa, i])), M, com, uklad);
   glb.trafienia.aabb = pudlaObiektow(glb.trafienia, M.n);
-  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
+  const oczko = oczkoModelu(klucz);        // okręt dużo większy od reszty: rzadsza mapa, próbki i siatki styku
+  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4 * oczko, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
   const pole = polePowierzchni(mapa);
   let objetosc = 0, zLo = Infinity, zHi = -Infinity;
   for (let c = 0; c < mapa.W * mapa.H; c++) if (Number.isFinite(mapa.top[c])) {
@@ -128,8 +129,8 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   // rzadki — surowe pliki profilu „rzadki” z Blendera ({ sj, pj }); wariant liczony dopiero, gdy scena go wybierze
   const rzadkiZrodlo = rzadki && rzadki.sj && rzadki.pj ? { sj: rzadki.sj, pj: rzadki.pj } : null;
   return { klucz, nazwa, uklad, siatka: 'pelna', szkielet: 'pelny', rzadkiZrodlo, sj, pj, szS, szB, masyS: masyWezlow(szS, masa), masyB: masyWezlow(szB, masa), com, M, glb, mapa, pole, masa,
-    objetoscBryly: objetosc, twardosc,
-    probki: probkiPowierzchni(mapa), objetosc: objetoscZMapy(mapa), promien: R,
+    objetoscBryly: objetosc, twardosc, oczko,
+    probki: probkiPowierzchni(mapa, { krokBok: 8 * oczko, krokPlyta: 14 * oczko }), objetosc: objetoscZMapy(mapa), promien: R,
     obrys: { x0: mapa.x0, x1: mapa.x0 + mapa.W * mapa.cell, y0: mapa.y0, y1: mapa.y0 + mapa.H * mapa.cell, z0: zLo, z1: zHi } };
 }
 
@@ -227,13 +228,14 @@ export class OkretSzkieletu {
     // wnętrzności (`wnetrznosci/`): stan rdzenia i silników (worker, leniwie), stan z migawki (lustro), okręt zginął
     // (rdzeń albo rozpad — także gracz: bez lotu i ognia)
     this.wn = null; this.wnStan = null; this.zniszczony = false;
+    this.ring = null;             // styk ze ścianami ringu (`ring/stan.js`): punkty i kotwice, dopiero przy ringu
     this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
     const tw = d.twardosc || 1;
     this.model = new ModelSilnik(sz, stezenia ? d.masyS : d.masyB, { cfg, com: d.com, wytrz: this.wytrzBelek });
     this.model.twardosc = tw;
-    this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
-    this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk);
+    this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0], { oczko: d.oczko });
+    this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk, d.oczko);
     this.los = prng(ziarno);
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
       klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
@@ -482,7 +484,7 @@ export class ScenaSzkieletu {
     this.powrotPlaszczyzny = false;      // klawisz Home: powrót do płaszczyzny gry (reset kasuje)
     this.momentDysz = utworzMoment();
     this._alfaKursu = new Float64Array(2);   // przyspieszenie kursu A / D z dysz [w lewo, w prawo] — model lotu i autopilot
-    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0, mysliwceMs: 0 };
+    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0, mysliwceMs: 0, ringMs: 0, ruchRinguMs: 0 };
     // AI okrętów (krok 5): ustawienia i przełącznik kukieł przeżywają reset
     this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
     // wnętrzności okrętów: przełącznik (rozkaz `wnetrznosci`) przeżywa reset; domyślnie wył. (testy, demo, narzędzia)
@@ -502,6 +504,9 @@ export class ScenaSzkieletu {
     // okręt wolniejszy; przeżywa reset
     this.postawaTarcz = false;
     this._postawaEfekt = false;                     // tryb TARCZE w tym kroku (z polem, poza skokiem) — tarcza, lot, migawka
+    // ściany ringu (`ring/stan.js`, `ustawRing`): null — ringu nie ma i nic się nie liczy; przeżywa reset
+    this.ring = null; this.zdarzeniaRingu = null; this._nrRingu = 0;
+    this.ruchRingu = null;                          // statki w ringu (`ruchRingu/stan.js`, rozkaz `ruchRingu`): null — nic się nie liczy; reset oddaje je wzorowi
     this.miastoB = null;                            // miasto rozrywki na ringu (`src/game/miastoB/lot.js`, rozkaz `miastoB`): pole nad wodą i przy murach
     this.tor = null;                                // tor szybkiego ruchu (`naped/tor.js`): jest dopiero po rozkazie strony z trasą
     // dok okrętu gracza (`dok/dok.js`): stanowiska przychodzą rozkazem strony; wyposażenie i paliwo gracza przeżywają reset
@@ -613,7 +618,7 @@ export class ScenaSzkieletu {
       this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
       this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna startu (granice wysokości ± LOT_3D.granicaZ)
       this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
-      this.lot.naped = createDriveTransmission({ hullClass: this.modele[this.kluczGracza].naped || 'atlas' });
+      this.lot.naped = createDriveTransmission({ hullClass: MODELE_SZKIELETU[this.kluczGracza]?.lotGracza || 'atlas' });
       this.lot.spec = this.lot.naped.flightSpec;
     }
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
@@ -647,6 +652,8 @@ export class ScenaSzkieletu {
     this.mysliwce?.wyczysc();
     this.powrotyFal.n = 0;
     this.pierscienie?.wyczysc();
+    this.ruchRingu?.wyczysc();
+    if (this.ring !== null && !this.lustro) for (const ok of this.okrety) this.ring.przygotuj(ok);
   }
 
   /**
@@ -769,6 +776,8 @@ export class ScenaSzkieletu {
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
     this.pierscienie?.poczatekKroku();
+    this.ruchRingu?.poczatekKroku();
+    this.ring?.poczatekKroku();
     krokZasilania(this, DT);
     this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
@@ -870,7 +879,8 @@ export class ScenaSzkieletu {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
       if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && !this.miastoB?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
-      if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos);
+      // ze ścianami ringu pole miasta trzyma okręt już tylko nad wodą: mury, grunt i budowle są twarde (`ring/stan.js`)
+      if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos, this.ring !== null);
       if (nap?.tor) obrotToru(b, nap, this.sterDysz);
       else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
@@ -923,6 +933,10 @@ export class ScenaSzkieletu {
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu
+    // statki w ringu przed ścianami: ściana ma ostatnie słowo
+    st.ruchRinguMs = st.ringMs = 0;
+    if (this.ruchRingu !== null) { const a = performance.now(); this.ruchRingu.krok(this, duch); st.ruchRinguMs = performance.now() - a; }
+    if (this.ring !== null) { const a = performance.now(); this.ring.krok(this, duch); st.ringMs = performance.now() - a; }      // okręty i ich odłamy na ścianach ringu
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)
@@ -945,6 +959,7 @@ export class ScenaSzkieletu {
     const bryly = this.zderzeniaOdlamkow ? this.bryly : null;
     if (bryly) bryly.poKrokuSilnika();
     for (const ok of this.okrety) ok.poKroku(this.czas, ok === cel && T.aktywny ? T : null, !(ok === cel && T.aktywny), bryly);
+    if (this.ring !== null) for (const ok of this.okrety) this.ring.krokPlyt(ok, this.czas + DT);   // oderwane płyty odbijają się od ringu
     if (this.sprezystosc) for (const ok of this.okrety) ok.drgania.krok();
     // działający okręt rozbity → wrak (sam)
     for (const ok of this.kukly) if (ok.dzialajacy) { const p = ok.ocenRozbicie(); if (p) { ok.dzialajacy = false; ok.wrakPowod = p; this.wnetrznosci.smierc(ok, p); } }

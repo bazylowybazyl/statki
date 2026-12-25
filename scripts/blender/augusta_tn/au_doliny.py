@@ -31,14 +31,21 @@ R = liczba([(X0, 90), (0, 95), (X1, 90)])
 
 
 def pierscien(x, dl, r, mat, y):
-    W.obrot((x, y, OS_Z), (1, 0, 0), [(0, r - 7), (0, r - 2), (2, r), (dl - 2, r), (dl, r - 2), (dl, r - 7)], mat, 56, zamknij=False)
+    prof = [(0, r - 7), (0, r - 2), (2, r), (dl - 2, r), (dl, r - 2), (dl, r - 7)] if not W.POZIOM else [(0, r - 7), (0, r), (dl, r), (dl, r - 7)]
+    W.obrot((x, y, OS_Z), (1, 0, 0), prof, mat, 56, zamknij=False)
 
 
 def reaktor():
     W.nowa('Systemy', 'Reaktor')
     n = 17
     w = (X1 - 50 - X0) / n
-    for i in range(n):
+    if W.POZIOM > 1:                            # z daleka: jeden walec, na nim świecące i miedziane obręcze
+        y, r = float(OS_Y(np.array(0.0))), float(R(np.array(0.0)))
+        W.obrot((X0, y, OS_Z), (1, 0, 0), [(0, r * .88), (X1 - 50 - X0, r * .88)], 'grafit_j', 48)
+        for i in range(n):
+            for q, d, m in ((.08, .24, 'rdzen'), (.62, .20, 'miedz'))[:4 - W.POZIOM]:
+                W.obrot((X0 + (i + q) * w, y, OS_Z), (1, 0, 0), [(0, r * .92), (w * d, r * .92)], m, 48, zamknij=False)
+    for i in range(n if W.POZIOM < 2 else 0):
         x = X0 + i * w
         y, r = float(OS_Y(np.array(x + w / 2))), float(R(np.array(x + w / 2)))
         W.obrot((x, y, OS_Z), (1, 0, 0), [(0, r * .72), (w, r * .72)], 'grafit', 48)
@@ -59,7 +66,7 @@ def reaktor():
     W.obrot((X1 + 14, y, OS_Z), os, [(0, r * 1.17), (3, r * 1.19), (8, r * 1.19), (11, r * 1.14)], 'zloto', 64, zamknij=False)
     W.obrot((X1 - 40, y, OS_Z), os, [(0, r * .92), (1, r * .92)], 'rdzen', 56)
     W.obrot((X1 - 38, y, OS_Z), os, [(0, r * .34), (26, r * .30), (52, r * .16), (60, 0)], 'grafit_j', 40, zamknij=False)
-    for k in range(26):
+    for k in range(26 if W.POZIOM < 2 else 0):
         a = math.tau * k / 26
         c, s = math.cos(a), math.sin(a)
         W.belka((X1 - 14, y + c * r * .30, OS_Z + s * r * .30), (X1 - 14, y + c * r * .95, OS_Z + s * r * .95), 20, 2.6, 'stal', (.55, -s, c))
@@ -150,6 +157,11 @@ def zebro(x, nr):
             c = c + S * (bok[0] * ww / 2 + bok[1])[:, None]
         listwa(c, ww * sz[0] + sz[1], h, mat, g, faza, dh)
     W.nowa('Kadłub', f'Żebro {nr + 1}')
+    if W.POZIOM > 1:                            # z daleka jeden łuk pancerza ze złotą linią
+        pasmo(dl[0], dl[-1], (1, 0), 19, 'kosc')
+        if W.POZIOM == 2:
+            pasmo(dl[0] + 18, dl[-1] - 40, (.0, 6), 3, 'zloto', 19)
+        return
     pasmo(dl[0], dl[-1], (1, -5), 4.6, 'popiel', faza=1.2)
     pasmo(dl[0], dl[-1], (1, -13), 10, 'grafit', 3.6)
     for z, o in ((1, obj[1]), (-1, -obj[0])):

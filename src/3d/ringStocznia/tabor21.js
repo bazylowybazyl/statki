@@ -1,21 +1,17 @@
 // Ruch poglądowy do oceny skali. Te same GLB, punkty dysz i układy kadłubów
 // co w ruchu Terra Novy. Bez tworzenia NPC, rezerwacji slotów lub ładunku.
+// Gdzie jest który statek, mówi `src/game/ringStocznia/ruchRingu21.js` (czyta go też rdzeń zderzeń). Tutaj zostaje wybór modelu.
 import * as THREE from 'three/webgpu';
 import { TRAFFIC_HULL_LAYOUTS } from '../../data/trafficHullLayouts.js';
 import { parseShipGlb, placeShipGlbData, shipGlbUrl, SHIP_GLB_PALETTES } from '../ships3d/ships/shipGlb.js';
-import { lukRuchu21 } from './lukTN.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 
-import { odbiorBramy21, STANOWISKA_G, SZLAKI_BRAM_21, odcinekBram21, najblizszaBrama21, pozycjaKursu21, pozycjaNaWlocie21 } from '../../game/ringStocznia/bramy21.js';
-import { planPromow21, kilometrPromu21 } from '../../game/ringStocznia/ruchPromow21.js';
-import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
-import { objazdWyrzutni21 } from '../../game/tor21/objazd21.js';
+import { LINIA_RUCHU, PROSTE, utworzRuchRingu21 } from '../../game/ringStocznia/ruchRingu21.js';
 
 const TYPY = ['inter_station_shuttle', 'container_ship', 'long_haul_freighter'];
 // Przy 1080p zmiana na LOD2 następuje w pobliżu 120 px długości burty.
 // Od rufy zanika sylwetka węższa niż około trzy piksele.
 const ODLEGLOSC = [940, 2730, 4510];
-const ZASIEG = [8900, 20600, 25000];
 
 async function pobierz(plik,lod) {
   const odp = await fetch(shipGlbUrl(plik,lod));
@@ -108,11 +104,10 @@ function dalekiProm(uklad) {
 
 export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
   const { pula, orbita } = uklad.droga;
-  const cywile = uklad.ruchome.filter(r=>r.rola==='ruch');
-  // Model przypisujemy raz do kursu. Długość służy wyłącznie do wyboru
-  // klasy z makiety. Fizyczne metry wynikają z oryginalnego układu TN.
-  const typ = Uint8Array.from(cywile,r=>r.sx>220 ? 2 : r.sx>120 ? 1 : 0);
-  const szlaki=planPromow21(orbita);
+  // Miejsca w buforach: kursy z makiety. Rodzaj kadłuba podaje `ruchRingu21`.
+  const kursow = uklad.ruchome.filter(r=>r.rola==='ruch').length;
+  const statki = utworzRuchRingu21({ orbita, montaz: uklad.droga.montaz });
+  statki.CZYNNE[LINIA_RUCHU.DWORZEC] = statki.CZYNNE[LINIA_RUCHU.POCHYLNIE] = 0;   // rysuje je dworzec i lista przęseł
   function partia(g, nazwa) {
     const mesh=new THREE.Mesh(g,material);
     mesh.name='RingStocznia:21:ruch:'+nazwa;
@@ -124,7 +119,7 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
     const dane=placeShipGlbData(await parseShipGlb(await czytaj(u.file,lod)),u.uklad);
     const postoj=id==='heavy_freighter';
     // Statki na kołyskach nie świecą dyszami.
-    const g=geometria(dane,postoj?[]:u.axes,postoj?32:cywile.length);
+    const g=geometria(dane,postoj?[]:u.axes,postoj?32:kursow);
     return partia(g,u.file+'-'+lod);
   }
   const wszystkie=await Promise.all([...TYPY,'heavy_freighter'].flatMap(id=>[1,2].map(lod=>wczytaj(id,lod))));
@@ -133,13 +128,6 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
   ruch.push(daleko);
   wszystkie.push(daleko);
   const siatki=wszystkie.map(p=>p.mesh);
-  // Przy przerwie na tor szybkiego ruchu: połowa długości kadłuba każdego typu. Statek przecięty krawędzią miasta znika cały.
-  const polowy=orbita.przerwa ? TYPY.map((_,t)=>{
-    const p=ruch[2*t].mesh.geometry.attributes.position;
-    let m=0;
-    for(let i=0;i<p.count;i++) m=Math.max(m,Math.abs(p.getX(i)));
-    return m;
-  }) : null;
   // Obsada doku jest częścią danego stanowiska. Zmienia się tylko
   // po zmianie sektora lub odczepieniu przęsła. Znak osi kadłuba
   // odpowiada podejściu od strony kanału (dziób w -Y pochylni).
@@ -151,57 +139,9 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
     p.a.setXYZW(p.ile++,(promien+2890)*Math.cos(kat)-x0,(promien+2890)*Math.sin(kat)-y0,-331,kat-Math.PI);
     p.a.needsUpdate=true;
   }
-  // Linie promieniowe obsługują sąsiednie węzły po tym samym łuku.
-  // Obie fazy zakrętu i odcinek prosty korzystają z jednego kilometrażu.
-  const relacja={}, cel={}, objazd={bok:0,gora:0,kurs:0};   // przed wyrzutnią toru szlaki kanału odchodzą w bok
-  function przejazdy(s0,bok,z0,czas,x0,y0,stan) {
-    const najblizsza=najblizszaBrama21(orbita,s0);
-    const montaz=uklad.droga.montaz;
-    for(let i=najblizsza-1;i<=najblizsza+2;i++) {
-      for(let linia=0;linia<SZLAKI_BRAM_21.length;linia++) {
-        const pas=SZLAKI_BRAM_21[linia];
-        const q=odcinekBram21(relacja,orbita,i,pas);
-        if(!linia && Math.abs(q.a-s0)<10100 && Math.abs(bok-6850)<13200 &&
-           montaz.obecny(montaz.adres(q.osA-1,montaz.pola.zaklad)) &&
-           montaz.obecny(montaz.adres(q.osA+1,montaz.pola.zaklad))) {
-          // Pozycje stanowisk są w płaszczyźnie modelu, nie na okręgu.
-          const a=orbita.kat-q.a/orbita.r, c=Math.cos(a), s=Math.sin(a);
-          for(let j=0;j<STANOWISKA_G.length;j++) {
-            const w=odbiorBramy21(cel,q.id,j,czas);
-            const d=(q.a+w.x-s0)**2 + (bok-w.y)**2 + (z0-w.z)**2;
-            if(d>10100**2) continue;
-            const p=j===2?ruch[d>2650**2?3:2]:d>2010**2?daleko:ruch[d>636**2?1:0];
-            const r=orbita.r+w.y;
-            p.a.setXYZW(p.ile++,c*r+s*w.x-x0,s*r-c*w.x-y0,w.z,a-Math.PI/2+w.kat);
-            stan.trojkatyBram+=p.koszt;
-            stan.odprawa++;
-          }
-        }
-        if(s0<q.b-pas.zasieg || s0>q.a+pas.zasieg) continue;
-        if(!montaz.obecny(montaz.adres(q.osA,montaz.pola.zaklad)) ||
-           !montaz.obecny(montaz.adres(q.osB,montaz.pola.zaklad))) continue;
-        const {rozstaw,v,zasieg}=pas;
-        const tor=q.a-pas.x-pas.r+q.zakret-s0;
-        const od=tor>zasieg+2000 ? tor-zasieg-1100 : -Math.min(80000,bok+zasieg+1700);
-        const doKm=q.l-tor>zasieg+2000 ? tor+zasieg+1100 : q.l+Math.min(80000,bok+zasieg+1700);
-        const stop=Math.ceil((doKm-czas*v)/rozstaw);
-        for(let nr=Math.floor((od-czas*v)/rozstaw); nr<=stop; nr++) {
-          const d=pozycjaKursu21(q,nr,czas);
-          const w=pozycjaNaWlocie21(cel,q,d);
-          const d2=(w.s-s0)**2+(w.bok-bok)**2+(w.z-z0)**2;
-          if(d2>zasieg*zasieg) continue;
-          const typ=linia?0:((nr+q.id)%3?1:2);
-          const p=linia && d2>2190**2 ? daleko : ruch[typ*2 + (d2>ODLEGLOSC[typ]**2*.56?1:0)];
-          const a=orbita.kat-w.s/orbita.r, r=orbita.r+w.bok;
-          p.a.setXYZW(p.ile++,r*Math.cos(a)-x0,r*Math.sin(a)-y0,w.z,a-Math.PI/2+w.kat);
-          if(d<0) stan.wchodzace++;
-          else if(d>q.l) stan.wychodzace++;
-          else stan.tranzyt++;
-          stan.trojkatyBram+=p.koszt;
-        }
-      }
-    }
-  }
+  // Statki jadą według czasu gry, nie zegara strony: rdzeń liczy ich zderzenia z tego samego wzoru, a pauza je zatrzymuje. Ustawia go
+  // klej stoczni. `cofnij` — o tyle [s] obraz jest za migawką fizyki. Bez zegara (narzędzia, testy) liczy się `czas` z wywołania.
+  const zegar={czas:null,cofnij:0};
   function ustaw(x0,y0,czas,blisko,stan,oko) {
     stan.odprawa=stan.wchodzace=stan.wychodzace=stan.tranzyt=stan.trojkatyBram=0;
     stan.cywile=stan.trojkatyRuchu=stan.promy=stan.wDoku=0;
@@ -217,35 +157,33 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
       z0=oko.z;
     }
     if (blisko) {
-      for (let i=0; i<cywile.length; i++) {
-        const c=cywile[i],t=typ[i],s=lukRuchu21(c,czas,pula);
-        if(polowy && (wPrzerwie21(orbita,s,polowy[t]) || !objazdWyrzutni21(orbita,s,c.pas,objazd))) continue;
-        const d=(s-s0)**2+(y0Oka-c.pas-objazd.bok)**2+(z0-c.z-objazd.gora)**2;
-        if(d>ZASIEG[t]**2) continue;
-        const p=ruch[t*2 + (d>ODLEGLOSC[t]**2 ? 1:0)];
-        const a=orbita.kat-s/r,promien=r+c.pas+objazd.bok;
-        p.a.setXYZW(p.ile++,promien*Math.cos(a)-x0,promien*Math.sin(a)-y0,c.z+objazd.gora,a+(c.omega>0 ? -1:1)*Math.PI/2+objazd.kurs);
-        stan.cywile++;
-      }
-      for(const linia of szlaki) {
-        const {krok,bok,z,v}=linia;
-        const k=Math.round((s0-czas*v)/krok);
-        const promien=r+bok;
-        const d2=(y0Oka-bok)**2+(z0-z)**2;
-        if(d2>12800**2 && !(polowy && Math.abs(y0Oka-bok)<30000)) continue;
-        for(let i=k-29;i<=k+29;++i) {
-          const s=kilometrPromu21(linia,i,czas);
-          if(polowy && (wPrzerwie21(orbita,s,polowy[0]) || !objazdWyrzutni21(orbita,s,bok,objazd))) continue;
-          const d=objazd.gora ? (s-s0)**2+(y0Oka-bok-objazd.bok)**2+(z0-z-objazd.gora)**2 : (s-s0)**2+d2;
-          if(d>12800**2) continue;
-          const p=d>2360**2 ? daleko : ruch[d>675**2 ? 1:0];
-          const a=orbita.kat-s/r;
-          p.a.setXYZW(p.ile++,(promien+objazd.bok)*Math.cos(a)-x0,(promien+objazd.bok)*Math.sin(a)-y0,z+objazd.gora,a+(v>0?-1:1)*Math.PI/2+objazd.kurs);
+      const {WE,S,BOK,Z,KURS,TYP,LINIA,D2,FAZA}=statki;
+      WE[0]=zegar.czas??czas; WE[1]=s0; WE[2]=y0Oka; WE[3]=z0; WE[5]=zegar.cofnij;
+      const n=statki.zbierz();
+      for (let i=0; i<n; i++) {
+        const l=LINIA[i], t=TYP[i], d2=D2[i];
+        let p;
+        if (l<LINIA_RUCHU.PROMY) {
+          p=ruch[t*2 + (d2>ODLEGLOSC[t]**2 ? 1:0)];
+          stan.cywile++;
+        } else if (l<PROSTE) {
+          p=d2>2360**2 ? daleko : ruch[d2>675**2 ? 1:0];
           stan.promy++;
           stan.trojkatyPromow+=p.koszt;
+        } else if (l===LINIA_RUCHU.ODPRAWA) {
+          p=t?ruch[d2>2650**2?3:2]:d2>2010**2?daleko:ruch[d2>636**2?1:0];
+          stan.trojkatyBram+=p.koszt;
+          stan.odprawa++;
+        } else {
+          p=l===LINIA_RUCHU.PROMY_BRAM && d2>2190**2 ? daleko : ruch[t*2 + (d2>ODLEGLOSC[t]**2*.56?1:0)];
+          if(FAZA[i]===0) stan.wchodzace++;
+          else if(FAZA[i]===2) stan.wychodzace++;
+          else stan.tranzyt++;
+          stan.trojkatyBram+=p.koszt;
         }
+        const a=orbita.kat-S[i]/r, promien=r+BOK[i];
+        p.a.setXYZW(p.ile++,promien*Math.cos(a)-x0,promien*Math.sin(a)-y0,Z[i],a-Math.PI/2+KURS[i]);
       }
-      przejazdy(s0,y0Oka,z0,czas,x0,y0,stan);
       stan.wDoku=doki[0].ile+doki[1].ile;
       stan.trojkatyLadowni=doki[0].ile*doki[0].koszt+doki[1].ile*doki[1].koszt;
     }
@@ -263,5 +201,5 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
       }
     }
   }
-  return {siatki,ustaw,wyzerujDoki,zajmijDok};
+  return {siatki,ustaw,wyzerujDoki,zajmijDok,statki,zegar};
 }

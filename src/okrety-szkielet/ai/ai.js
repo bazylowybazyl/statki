@@ -20,6 +20,7 @@ import { ticksAt120 } from '../../game/stepDecay.js';
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA, AI_DOMYSLNE } from '../../data/aiOkretow.js';
 import { nowyZamiar, krokPilota, wejscieLotu } from './pilot.js';
 import { nowyMozg, decyzja, TRYB_AI, burtyModelu } from './mozg.js';
+import { nowyRingAi } from './ring.js';
 import { indeksStrony, stronaZIndeksu, poprawnaStrona, stronaModelu } from './strony.js';
 
 export { TRYB_AI };
@@ -30,7 +31,7 @@ export const POLA_AI = 6;    // migawka na okręt: strona, wł., tryb, id celu, 
 
 /** Rekord AI okrętu (włączony). */
 export function nowyRekordAi(ok) {
-  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)) };
+  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, ring: nowyRingAi(), m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)) };
 }
 
 export class AiSceny {

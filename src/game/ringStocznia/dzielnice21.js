@@ -108,6 +108,14 @@ export function pasmo21(u, s, nr, wynik) {
   return wynik;
 }
 
+const odcinekPasma={};
+// Czy pasaż techniczny przechodzi przez miejsce (s,t) o promieniu r: tam nie stoi żaden dom. Pyta obraz i pole kolizji.
+export function przejscie21(u,s,t,r) {
+  if(t<10100 || t>17200 || (t>11900 && t<15210) || zgiecie21(u,s)<.095) return false;
+  const g=pasmo21(u,s,t<14300?0:1,odcinekPasma);
+  return Math.abs(g.t-t)<247*g.w+r;
+}
+
 // Jedna krawędź dla blachy, ogrodów i linii widoku nad wnęką.
 // Dach jest poziomy w poprzek pierścienia, natomiast stopniowo opada
 // wzdłuż orbity po wyjściu z wysokiej dzielnicy.

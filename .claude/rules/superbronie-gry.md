@@ -14,9 +14,11 @@ paths:
 ## Mars i bateria Deimos
 
 - F2 → Okręt gracza → Mars → Zastosuj uruchamia grę na `supercapital-mars`. Domyślny jest Atlas. Przełącznik
-  służy do porównania uzbrojenia superkapitałów do czasu wyboru docelowego sposobu zmiany okrętu. Trzecia pozycja, Aquila
-  (superkapitał Terra Novy, bez superbroni), czeka na ocenę użytkownika — reguła `supercapital-tn`.
+  służy do porównania uzbrojenia wielkich okrętów do czasu wyboru docelowego sposobu zmiany okrętu. Aquila i Augusta (Terra Nova, bez
+  superbroni) czekają na ocenę użytkownika — reguła `supercapital-tn`. Mars jest klasą kapitałową jak Aquila (użytkownik 2026-12-25),
+  a superkapitał Marsa, około trzy razy dłuższy, powstaje w `scripts/blender/olimp_mars/`.
   Panel flot (G) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
+- Superbronie biorą energię z reaktora na początku ładowania i oddają ją po anulowaniu: reguła `energia-amunicja`.
 - `scripts/blender/mars/eksport_gry.py` eksportuje wariant pełny i rzadki oraz poziomy LOD 0,5 / 1 / 2.
   Wymaga warsztatu `.tmp/blender/fizyka-wspolne`. Po zmianie geometrii trzeba wygenerować cały pakiet,
   bo ponowne cięcie może zmienić numery płyt. Dwie dysze główne ARES biorą pozycje z części silników.

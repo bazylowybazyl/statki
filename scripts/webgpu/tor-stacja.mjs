@@ -134,7 +134,7 @@ try {
       h.kamera({ tryb: 'wolna' }); await h.runFrames(2); h.kamera({ az: w.kurs * 180 / Math.PI - 90 + ${az}, kat: ${kat}, zoom: ${zoom}, przes: [S.x + w.x - G.u.X - r[0], S.y + w.y - G.u.Y - r[1], ${z} - r[2]] }); await h.runFrames(12); return 1`);
     const wKadr = () => js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(3); return 1");
     if (SCENY.includes('jazda')) {      // okręt puszczony na rampie leci 500 m/s: gracz hamuje i zamawia od razu, a platforma czeka, aż pusta zniknie pod dnem
-      await klawisz('KeyS'); await czekajNa("(() => { const v = h.wnetrze.fiz.gracz.model.bodies[0].vel; return Math.sqrt(v.x * v.x + v.y * v.y) < 40; })()", 40, 'hamowanie w mieście B'); await klawisz('KeyS', 'keyup'); await js('await h.runFrames(4); return 1');
+      await klawisz('KeyS'); await czekajNa("(() => { const v = h.wnetrze.fiz.gracz.model.bodies[0].vel; return Math.sqrt(v.x * v.x + v.y * v.y) < 40; })()", 40, 'hamowanie w mieście B'); await klawisz('KeyS', 'keyup'); await czekajNa("k?.stacja === 'B'", 8, 'stacja B po puszczeniu');      // stacja zgłasza się 4 s po puszczeniu, a okręt zdąży wyhamować wcześniej
       const q = await zrzut('b-po-przyjezdzie'), p = await js('const t = h.wnetrze.fiz.torStan; return { stacja: t.kolejka?.stacja, strefa: t.kolejka?.wStrefie, odl: t.kolejka?.odleglosc, pusta: t.pusta }'); console.log('po przyjeździe:', JSON.stringify(p)); if (p.stacja !== 'B' || !p.strefa) zle('po przyjeździe okręt jest poza stacją B: ' + JSON.stringify(p)); if (q.droga && p.pusta) zle('droga wolna, choć szyną zjeżdża pusta platforma');
     }
     const b = await stan(); if (b.panel?.przyciski?.[0]?.akcja !== 'zamow') zle('w mieście B panel nie pozwala zamówić: ' + JSON.stringify(b.panel));

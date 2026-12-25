@@ -3,7 +3,7 @@
 // scripts/blender/supercapital_tn/wieze_gry.py. Tu jest układ (czop, lufy, wylot; te same liczby ma RODZINY_WIEZ
 // rdzenia), farby i prosta bryła na wypadek braku pliku.
 import { Color } from 'three';
-import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT, octPoly } from '../meshBuilder3D.js';
+import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT, octPoly, rectPoly } from '../meshBuilder3D.js';
 
 // Farby z materialy.py generatora: barwa liniowo, metaliczność, szorstkość (× 0,8 jak na płytach kadłuba); złoto i miedź
 // z FARBY_GRY w eksport_gry.py.
@@ -14,7 +14,8 @@ const FARBY = {
   tytan: [0.250, 0.245, 0.235, 0.75, 0.34], dzialo: [0.105, 0.122, 0.145, 0.75, 0.30], dzialo_j: [0.215, 0.240, 0.272, 0.7, 0.30],
   szew: [0.012, 0.012, 0.014, 0.3, 0.58], szklo: [0.006, 0.012, 0.020, 0.3, 0.08],
   rdzen: [0.010, 0.020, 0.050, 0.2, 0.4, [0.06, 0.30, 1.0], 8],        // żar w wylotach luf, cewki i szczeliny kuli
-  rdzen_j: [0.020, 0.040, 0.080, 0.2, 0.4, [0.16, 0.48, 1.0], 14]      // środek soczewki
+  rdzen_j: [0.020, 0.040, 0.080, 0.2, 0.4, [0.16, 0.48, 1.0], 14],     // środek soczewki
+  plazma: [0.004, 0.012, 0.050, 0.1, 0.4, [0.035, 0.22, 1.0], 1.4]     // ciemniejszy błękit rakiet energetycznych, bez poświaty
 };
 const barwa = (r, g, b) => new Color().setRGB(r, g, b);
 
@@ -49,7 +50,42 @@ function kula({ R, H, L }, r) {
   return { trunnion: [0, z], barrels: [[0, 0]], muzzleX: wylot, recoil: 0, light: 'cyan', kind: 'beam', pitch: [-12, 85] };
 }
 
+/**
+ * Komora rakiet energetycznych „Fulmen”: blok czterech wyrzutni z grzbietu okrętu (generator: `wyrzutnia` w uzbrojenie.py), wyjęty
+ * z kadłuba, z dwiema otwartymi pokrywami i grotami w locie. Okręty mają ją w poszyciu, więc model widać na ikonie broni.
+ */
+function komoraFulmena({ R, H, L }) {
+  const T = SLOTY, y0 = 4.6, prost = (x, y, a, b) => rectPoly(x - a / 2, y - b / 2, x + a / 2, y + b / 2), blok = octPoly(-13.5, -10.5, 13.5, 10.5, 2);
+  R.prism(blok, 0, 9, { mat: T.TN_KOSC, cap: false, bottom: true, bottomMat: T.TN_SZEW });
+  R.prism(octPoly(-12.9, -9.9, 12.9, 9.9, 1.8), 0.4, 1, { mat: T.TN_SZEW });
+  R.slab(blok, [prost(6.1, -y0, 9.8, 7.4), prost(6.1, y0, 9.8, 7.4)], 9, 10, { mat: T.TN_POPIEL, bevel: [0.5, 0.5] });
+  for (const [a, b, z, h, mat] of [[13.62, 10.62, 3.4, 0.5, T.TN_SZEW], [13.7, 10.7, 7.9, 0.7, T.TN_ZLOTO]]) R.slab(octPoly(-a, -b, a, b, 2.05), [blok], z, z + h, { mat, bottom: true });
+  for (const y of [-y0, y0]) {
+    // szyb z żarem w głębi i mosiężnym obrzeżem, dalej druga komora pod zamkniętą pokrywą
+    R.slab(prost(6.1, y, 9.8, 7.4), [prost(6.1, y, 8.4, 6)], 1, 8.2, { mat: T.TN_PLAZMA });
+    R.slab(prost(6.1, y, 9.8, 7.4), [prost(6.1, y, 8.4, 6)], 8.2, 10.5, { mat: T.TN_GRAFIT, capMat: T.TN_ZLOTO });
+    H.box(-6.1, y, 10.9, 11, 8, 1.6, { mat: T.TN_KOSC_J, bevel: [0.45, 1.5] });
+    H.box(-6.1, y, 11.8, 6.4, 1.3, 0.4, { mat: T.TN_ZLOTO });
+    H.box(-12, y, 10.8, 1.3, 4.6, 1.8, { mat: T.TN_STAL, bevel: 0.2 });
+    H.box(12.3, y, 10.6, 1.3, 4.6, 1.8, { mat: T.TN_STAL, bevel: 0.2 });
+    H.with((B) => B.translate(12.6, y, 11.4).rotateY(1.8), () => {
+      H.box(-5.7, 0, 0, 11, 8, 1.6, { mat: T.TN_KOSC_J, bevel: [0.45, 1.5] });
+      H.box(-5.7, 0, -0.95, 9.4, 6.4, 0.3, { mat: T.TN_GRAFIT_J });
+      H.box(-5.7, 0, -1.15, 7.4, 0.9, 0.2, { mat: T.TN_PLAZMA });
+    });
+  }
+  // grot plazmy z dwoma łukami wyładowań, jak w locie (`smugiRakiet.js`)
+  L.lathe([[0, -9.5], [0.8, -5.6], [1.35, -2.4], [1.75, 0.8], [1.6, 3], [0.95, 5.6], [0, 7.6]],
+    { mats: [T.TN_PLAZMA, T.TN_PLAZMA, T.TN_RDZEN, T.TN_RDZEN_J, T.TN_RDZEN_J, T.TN_RDZEN_J], seg: 18 });
+  for (const f of [0, Math.PI]) for (let i = 0; i < 14; i++) {
+    const p = (k) => { const u = k / 14, a = f + u * 7.2, r = 0.7 + 2.3 * Math.sin(Math.PI * (0.12 + 0.8 * u)); return [r * Math.cos(a), r * Math.sin(a), -5 + 12.4 * u]; };
+    L.cylinder(p(i), p(i + 1), 0.28, 0.28, { mat: T.TN_PLAZMA, seg: 6 });
+  }
+  return { trunnion: [6.1, 13], barrels: [[-y0, 0], [y0, 6.5]], muzzleX: 6, recoil: 0, light: 'cyan', kind: 'missile', launcher: true, pitch: [0, 60] };
+}
+
 export const WIEZE_TN = {
+  tnFulmen: komoraFulmena,
   tnGlowna: (P) => kula(P, 27),       // „Orbis”
   tnBateria: (P) => kula(P, 12),      // „Orbis Minor”
   // sześć luf obrotowych

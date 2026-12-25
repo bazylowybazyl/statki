@@ -192,6 +192,9 @@ paths:
 
 ## Lot (`src/game/miastoB/lot.js`, worker)
 
+- Z KOLIZJAMI W RINGU (F2, domyślnie; reguła `kolizje-ringu`) z tego pola zostaje poduszka nad wodą: duży okręt wisi 60 m nad lustrem, jacht siada na nim.
+  Mury Zapadliska, półki, grunt i budowle są twarde (`bryly21/rozrywka21.js`), uderzenie gniecie kadłub, a AI i pociski je znają. Po zmianie zestawu puść też
+  `node scripts/kolizje21-miasto.mjs rozrywka`. Punkty niżej o murach, gruncie i budowlach dotyczą wyłączonych kolizji.
 - Pole ogranicza prędkość ZBLIŻANIA do wody, gruntu, półek i murów: dozwolona maleje jak √(2 · a · odstęp), więc okręt hamuje, a nie uderza.
   Prześwity i hamowania: `LOT_B`. Krok kosztuje ok. 20 µs. Na platformie toru i w skoku pole nie działa.
 - BUDOWLE zna z pola odległości `bryly.bin` (oczko 64 m, bryły poziomu 2, bez rzeczy ruchomych i drobnych), a kadłub to rząd kul. Atlas mieści
@@ -199,8 +202,7 @@ paths:
 - Przy mieście nie działa granica ±1000 m od płaszczyzny startu (dno Zapadliska leży na z −2570).
 - Kamera w Zapadlisku idzie za rufą (`src/gra/miastoB/kadr.js`): widok z góry zasłaniałby pokład ringu. Ramię kończy się przed murem za okrętem,
   bo mury mają tylko lico od środka.
-- CZEGO NIE MA: uderzenie w mur nie robi szkód, składy kolejki, gondole i belka toru nie zatrzymują okrętu, okręty AI i pociski pola nie znają,
-  a kanał poza miastem nadal nie ma zderzeń ze ścianami. Statki z rozkładu też go nie zatrzymują: wzór ruchu jest gotowy (`utworzRuch`), rdzeń go jeszcze nie czyta.
+- CZEGO NIE MA: składy kolejki, gondole, łodzie i belka toru nie zatrzymują okrętu. Statki z rozkładu Palma Nova też nie: wzór ruchu jest gotowy (`utworzRuch`), rdzeń go jeszcze nie czyta.
 
 ## Jak sprawdzić
 

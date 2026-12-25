@@ -66,7 +66,9 @@ export const MYSLIWCE = Object.freeze({
   dzialkaWOkrety: 0.2,
   /** Odbudowa strat hangaru gracza [s]: jedna maszyna na wyrzutnię co tyle (decyzja prowadzącego 2026-12-15 — straty nie
    *  uzupełniają się od ręki; maszyna wylądowana wraca do zapasu, zniszczona i zostawiona w skoku — odbudowa). */
-  odbudowaS: 15
+  odbudowaS: 15,
+  /** Przy ścianach ringu (`_odRingu`): odstęp [m], hamowanie ku ścianie [m/s²], najszybsze odsuwanie [m/s]. */
+  ring: Object.freeze({ luz: 30, a: 700, odsuwa: 120 })
 });
 
 /** Rodzaj obrazu na doktrynę (kolejność `FIGHTER_KINDS` obrazu: myśliwiec, przechwytujący, szturmowy, bombowiec, torpedowiec, kanonierka). */
@@ -169,7 +171,7 @@ export class Mysliwce {
     this._traf = -1;
     this._lead = new Float64Array(4);
     this._v = new Float64Array(3); this._v2 = new Float64Array(3);
-    this._p = [0, 0, 0];
+    this._p = [0, 0, 0]; this._qR = new Float64Array(7);
     this.lustro = null;            // strona: ostatni pakiet migawki
     // MAŁE CELE (`walka/maleCele.js`, obrona punktowa): rejestr sceny (`sc.walka.male` — nowy po każdym resecie, obsługi
     // zapinane przy zmianie), slot i wcielenie na maszynę (`f.maly`, `f.malyGen`); funkcje obsług stałe (bez domknięć w kroku)
@@ -493,6 +495,15 @@ export class Mysliwce {
     return Number.isFinite(m.top[cy * m.W + cx]);
   }
 
+  /** Ściana ringu blisko maszyny: ku niej najwyżej tyle, ile zdąży wyhamować, więc maszyna skręca wzdłuż ściany i się o nią nie rozbija. */
+  _odRingu(f, G) {
+    const Q = this._qR, M = MYSLIWCE.ring; Q[0] = f.x; Q[1] = f.y; Q[2] = f.z + this.zRef; G.odstepT(Q, true); const d = Q[3];
+    if (d >= 399) return;
+    const vn = f.vx * Q[4] + f.vy * Q[5] + f.vz * Q[6], wolno = d > M.luz ? -Math.sqrt(2 * M.a * (d - M.luz)) : Math.min(M.odsuwa, 3 * (M.luz - d));
+    if (vn >= wolno) return;
+    const w = wolno - vn; f.vx += w * Q[4]; f.vy += w * Q[5]; f.vz += w * Q[6];
+  }
+
   /** Zapytanie siatki (2D): maszyny i okręty w promieniu r → buf, zwraca liczbę. */
   zapytaj(x, y, r, buf) {
     let n = 0;
@@ -793,6 +804,7 @@ export class Mysliwce {
       const f = this.lista[i];
       if (f.dead || f.landed) continue;
       stepFighterFlight(f, DT);
+      if (sc.ring !== null) this._odRingu(f, sc.ring);
       f.x += f.vx * DT; f.y += f.vy * DT; f.z += f.vz * DT;
     }
     const tk = performance.now();

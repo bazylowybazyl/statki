@@ -63,6 +63,11 @@ paths:
 - KOLEJKA `kolejkaToru.js` (czysta, w workerze): jedna lista platform od Bramy do tyłu. Statki nadjeżdżają nisko nad dnem kanału, wchodzą na dziób szyny,
   ustawiają się przed miejscem gracza i ruszają co 8 s tym samym `trasa.krok` co gracz. Kto się nie mieści na szynie, czeka przed jej dziobem. Przy
   małej platformie (jacht) mieści się pięć, przy dużej dwa do trzech, więc jacht dokuje od razu i czeka już na platformie. Zwykły ruch trwa też bez zamówienia.
+- KOLIZJE (reguła `kolizje-ringu`): na platformie i w dojeździe okręt się nie zderza, po puszczeniu tak. Pierwszy statek nie rusza, gdy okręt gracza zagradza szynę przed
+  kolejką (`tor.js: zaslaniaTor`), a panel mówi mu wtedy, żeby się odsunął. Czekający nad miejscem postoju niczego nie zagradza, inaczej zatrzymałby kolejkę, w której stoi.
+  Po zmianie modeli toru puść `node scripts/kolizje21-miasto.mjs tor`; miejsca części (stacja B, most, iglice) liczy z trasy `bryly21/tor21.js`, a iglice w polu rusza rdzeń (`ring/budowa.js`).
+- PO OBWODZIE i po powrocie z miasta B okręt schodzi z toru 1750 m od osi kanału, na wprost filara Bramy, a na samej osi stoi kolejka statków do wyrzutni. Ze ścianami ringu dysze zsuwają go na oś NAD
+  kolejką i dopiero za ostatnim statkiem wraca na płaszczyznę gry (`tor.js: ustawNaOs`, `naOs.nad`). Ster pilota przerywa to od razu, sam ciąg naprzód nie.
 - KOLEJKA NIE MOŻE STANĄĆ. Kolejność na liście to miejsce na torze, nie chwila dopisania. Kto dostał wjazd na szynę (`naSzyne`), nie traci go, a kto wraca
   z boku, zajmuje miejsce tam, gdzie stoi. Dopóki tył platformy gracza nie minie Bramy (`tylGracza` w `krok`), nikt za nią nie rusza i nikt nie wraca z boku.
   Po rezygnacji platforma gracza zostaje na liście jako `pusta` i odjeżdża sama. Zmianę zasad sprawdza test losowych przebiegów (zastoje, wjeżdżanie w siebie).
@@ -74,10 +79,13 @@ paths:
 - REPUTACJA w nowej grze nie istnieje: F2 → „Kolej ringu — reputacja u Terra Novy” (`reputacjaKolei`, na żywo, domyślnie mała) podaje ją do próby.
   TYMCZASOWY: znika, gdy gra zacznie liczyć reputację. Tabela `factions.js` daje dziś na start 15 u Terra Novy, czyli „Życzliwy”.
 - DOKOWANIE `dokowanieToru.js` prowadzi kinematycznie w osiach toru (droga, bok, wysokość, kurs, pochylenie, przechył), każda oś z własnym sufitem
-  przyspieszenia, od prawdziwej prędkości okrętu. Między jarzma wlatuje dopiero na osi. Ciało dostaje prędkość i obrót tą samą funkcją `prowadz` co na szynie.
+  przyspieszenia, od prawdziwej prędkości okrętu. Oś, która weszłaby w ścianę, czeka (`ring/straz.js`), a gdy czekają wszystkie, okręt leci objazdem
+  na innej wysokości przed jarzma, w mieście B 1000 m obok szyny od strony planety (`zbiorka`), bo tam szyna opada w obie strony i spod niej nie ma drogi prosto w górę.
+  Bez drogi oddaje stery z komunikatem. Między jarzma wlatuje dopiero na osi. Ciało dostaje prędkość i obrót tą samą funkcją `prowadz` co na szynie.
   Okręt jest wtedy duchem, a `t.prowadzi` blokuje napęd podróżny tak jak `trzyma`.
 - DWIE STACJE, JEDEN KOD: `stacjeToru.js` podaje kolejce, dokowaniu i jeździe dane stacji (`t.st`: `slot`, `brama`, `jarzma`, `zwrot`, `kol`). Położenia są zawsze w drodze jazdy z tej stacji,
-  więc „przed graczem” znaczy w obu to samo. Wolny okręt należy do bliższej. Nowe miejsce, które pyta o stację, bierze `t.st`, nie `T.sStart`. Opis stacji B: sekcja „Powrót z miasta B”.
+  więc „przed graczem” znaczy w obu to samo, a na oś ringu przelicza je `st.naRing` (kto bierze z rdzenia miejsca platform, jak `ruchRingu/stan.js`, odwraca też kurs i prędkość o `zwrot`).
+  Wolny okręt należy do bliższej, a wracający z miasta B od początku pasa powrotnego (`naObwodzie`) już do stacji A. Nowe miejsce, które pyta o stację, bierze `t.st`, nie `T.sStart`. Opis stacji B: sekcja „Powrót z miasta B”.
 - KONIEC JAZDY (słowa użytkownika 2026-12-23: „po przyjeździe wózek spada a jak się obroce to tor znika”): szyna nie urywa się przy Koronie. Schodzi za nią pod
   kanał odbiciem rampy (`trasa.osPustej`, `sPustych`), przez drugi otwór w dnie. Pusta platforma (`t.pusta`, migawka `pusta`) trzyma prędkość 1,6 s, żeby szyna
   opadła jej spod okrętu, hamuje do 220 m/s, zjeżdża, składa palce i znika 6,5 km za końcem zjazdu, pod miastem. Krócej się nie da: przy wcześniejszym hamowaniu kadłub
@@ -218,7 +226,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - ŚWIATŁO KANAŁU mają w wyrzutni rzeczy toru do Bramy (`wKanale` w materiale), za nią samo Słońce. Szyby pasów bocznych pod miastem A są bez Słońca
   (warstwa cienia −2), a statki pojawiają się i znikają w kurtynie na ich końcu, na przęśle 157.
 - RUCH KANAŁU: szlaki statków miasta A od przęsła 146 wznoszą się i odchodzą w kosmos (`src/game/tor21/objazd21.js`), więc nic nie przelatuje przez
-  jarzma. Nowy ruch w kanale przy krawędzi A pyta `objazdWyrzutni21`.
+  jarzma. W mieście B (przęsła 997–1011) wznoszą się nad obudowę rampy na z −310. Nowy ruch w kanale przy krawędzi A albo nad rampą pyta `objazdWyrzutni21`.
 - KADR WYRZUTNI: na starcie zwykły kadr kanału, niski kadr narasta z zamykaniem uchwytów i drogą (`niskoNaTorze`), żeby oko minęło łuk Bramy
   (prześwit 1600 m) już nisko. Skrajnia oka obowiązuje od Bramy.
 - EKRANY CZÓŁ są w `obraz.ekrany` z polami `czolo`, `nazwa` i `przesloCzola`, bez przęseł, U w metrach w stronę czytania. Hasła i widoki daje moduł
@@ -312,6 +320,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - `tests/tor21Ped.test.mjs`: krzywe pędu przy 60 / 144 / 240 kl./s, kamera w skrajni razem z efektem, migawka, WGSL smug.
 - `tests/tor21Kolejka.test.mjs` (prawo przejazdu, czas czekania dla każdej reputacji, ruch platform bez wjeżdżania w siebie), `tests/tor21Dokowanie.test.mjs`
   (prawdziwa scena fizyki: naprowadzenie z różnych miejsc i prędkości, zasilanie przez cały przejazd, rezygnacja w każdej fazie).
+- `tests/kolizjeRinguStacje.test.mjs`: pełny obieg A → B → A na prawdziwym polu ścian, dokowanie przy Koronie z kilkunastu miejsc, zasłanianie toru.
 - `tests/tor21Powrot.test.mjs`: droga powrotu, prześwity mostu, kolejka i dokowanie w mieście B, cała jazda pod Bramę w scenie fizyki; kadr powrotu jest w `tor21Kamera`.
 - `HULLFALL_TESTY_DLUGIE=1 node --test tests/tor21Przejazd.test.mjs`: cały przejazd przez prawdziwy klej strony bez karty (stacja, obwód, F9, stacja, miasto B, powrót pod Bramę; Atlas i jacht, 30 s).
   Puszczaj po każdym scaleniu, bo łączy klej, rdzeń i listy obrazu.

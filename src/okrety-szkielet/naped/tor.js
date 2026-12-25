@@ -21,7 +21,7 @@ import { resetLotu } from '../lotPlanetarny.js';
 import { wyrownajKadlub } from '../obrotKadluba.js';
 import { NAPED } from './automat.js';
 import { DOKOWANIE, krokDokowania, miejsceOkretu, rezygnujZPlatformy, unies, wStrefie, zamowPlatforme } from './dokowanieToru.js';
-import { KOLEJKA_TORU, prawoPrzejazdu } from './kolejkaToru.js';
+import { KOLEJKA_TORU, POL_STATKU, prawoPrzejazdu } from './kolejkaToru.js';
 import { czasPustej, najblizszaStacja, utworzStacje, zajetaSzyna } from './stacjeToru.js';
 import { rozkazZasilania, ustawZasilanie } from './zasilanie.js';
 import { macierzToru, punktNaTorze, ustawienieToru } from './torPrzechyl.js';
@@ -36,6 +36,9 @@ export const PLATFORMA_TORU = Object.freeze({
   // Pusta platforma za Koroną (`trasa.osPustej`): jedzie z okrętem, aż szyna opadnie mu spod kadłuba, hamuje, zjeżdża otworem w dnie i znika pod miastem.
   pusta: Object.freeze({ zwloka: 1.6, hamowanie: 160, wolno: 220, rozped: 45, szybko: 620, doZjazdu: 2600, zamyka: 4, uchwyty: 2.4, postoj: 6, znika: 6500, staje: 2800, lagodnie: 63, odjazdZKonca: 60 }),
   rozruch: Math.max(SHIP_POWER_TUNE.startupTime, SHIP_POWER_TUNE.startupTime * SHIP_POWER_TUNE.enginesAt + engineIgnitionDuration()) + .6,   // [s] przed Koroną okręt się włącza
+  // Po obwodzie (`ustawNaOs`): zsuwanie ku osi kanału [m/s], ułamek ciągu bocznego, [m], [m]; `nad` — przelot nad statkami kolejki: ich wierzch nad szyną [m],
+  // prześwit pod kadłubem [m], ile za końcem kolejki okręt wraca na płaszczyznę gry [m], jak dokładnie trzyma wysokość [m], dysze pionowe [m/s²]
+  naOs: Object.freeze({ v: 120, zapas: .6, blisko: 40, najdalej: 2600, nad: Object.freeze({ wierzch: 10, luz: 90, za: 2500, celnie: 25, a: 240 }) }),
   przestawienie: 25      // [m] okręt dalej od swojego miejsca ktoś przestawił (narzędzia, taran pokazowy): tor go puszcza
 });
 
@@ -78,9 +81,10 @@ export function rozkazToru(sc, nazwa, dane) {
       trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null, pusta: null, priorytet: true,
       wybor: 'zjazd', q: { x: 0, y: 0, z: 0, w: 1 }, p: [0, 0, 0],      // kierunek na zwrotnicy: 'zjazd' do Palma Nova albo 'prosto', obwodem z powrotem
       zgaszony: false, obudzony: false, zapina: false, odpina: false,   // zasilanie i uchwyty: co tor zrobił z okrętem
-      klient: t?.klient ?? { wojskowy: 1 }, prawo: null, zam: null, prowadzi: false, gdzie: { s: 0, y: 0, z: 0, psi: 0, kat: 0, fi: 0 }, od: Infinity, pomoc: { z: 0, kat: 0 },
+      klient: t?.klient ?? { wojskowy: 1 }, prawo: null, zam: null, prowadzi: false, gdzie: { s: 0, y: 0, z: 0, psi: 0, kat: 0, fi: 0 }, od: Infinity, zaslania: false, pomoc: { z: 0, kat: 0 },
       stacje, st: stacje[0] ?? null,
       cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },                // miejsce początku modelu po ostatnim kroku
+      naOs: false, kuOsi: { kinematyka: false, duch: false, tor: false, stery: {}, kat: 0 },      // po obwodzie okręt zsuwa się na oś kanału (`ustawNaOs`)
       wyj: { kinematyka: true, duch: true, stery: null, tor: true, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0 }
     };
     return { ok: true, sStart: T.sStart, sKorony: T.sKorony, czas: czasDoKorony(sc.tor, T.sStart, 0) };
@@ -152,7 +156,7 @@ export function zdejmijTor(sc) {
   if (t.trzyma && t.zgaszony && t.okret === sc.gracz) obudz(t);      // żywy okręt nie zostaje bez zasilania
   if (t.st?.kol.gracza()) t.st.kol.zwolnij();
   t.zam = t.prawo = null; t.prowadzi = t.zgaszony = t.obudzony = t.zapina = t.odpina = false;
-  t.stan = null; t.trzyma = t.hamuje = t.zaKorona = false; t.okret = t.pusta = null;
+  t.stan = null; t.trzyma = t.hamuje = t.zaKorona = t.naOs = false; t.okret = t.pusta = null;
   t.v = t.a = t.czas = t.zostalo = t.uchwyt = t.odjazd = 0;
 }
 
@@ -170,14 +174,14 @@ function fazaStacji(t) {
 }
 
 const _p = { z: 0, kat: 0 };
-/** Stan stacji: { stacja: 'A' | 'B', faza, przede, czas, droga, wStrefie, odleglosc, blisko, plyta, statki }. Statek i platforma to liczby, opis w kontrakcie. */
+/** Stan stacji: { stacja: 'A' | 'B', faza, przede, czas, droga, wStrefie, zaslania, odleglosc, blisko, plyta, statki }. Statek i platforma to liczby, opis w kontrakcie. */
 function zbierzKolejke(t) {
   const K = t.st.kol, m = t.gdzie, faza = fazaStacji(t), P = t.prawo ?? prawoPrzejazdu(t.klient), g = K.gracza(), D = DOKOWANIE, slot = t.st.slot;
   const zamowione = !!t.zam || faza !== null, przede = zamowione ? K.miejsce() : K.zapowiedz(P);
   const zajeta = zajetaSzyna(t) ? czasPustej(t) : 0, dojazd = (g ? Math.max(0, slot - g.s) / 700 + (t.zam ? D.opada + 3 : 0) : zamowione && !zajeta ? 0 : 24) + zajeta;
   const wiersz = (e) => { K.poza(e, _p); return [e.s, e.y, _p.z, _p.kat, e.v]; };
   return { stacja: t.st.id, faza, przede, czas: Math.max(K.czasDoWolnej(przede) + zajeta, dojazd), droga: K.wolna() && !zajeta, wolno: P.wolno, nastawienie: P.nastawienie.id, priorytet: P.priorytet,
-    wStrefie: wStrefie(t, m), odleglosc: slot - m.s, blisko: !t.trzyma && t.od < D.widok && m.s < slot + t.st.za,
+    wStrefie: wStrefie(t, m), zaslania: t.zaslania, odleglosc: slot - m.s, blisko: !t.trzyma && t.od < D.widok && m.s < slot + t.st.za,
     plyta: g && !t.trzyma ? wiersz(g) : null, statki: K.lista.filter((e) => !e.gracza).map((e) => [e.rodzaj ?? 'pusta', ...wiersz(e)]) };
 }
 
@@ -318,6 +322,41 @@ function uchwytyStacji(sc, t, dt) {
   return true;
 }
 
+/** Pilot rusza okrętem na boki, w pionie albo hamuje. */
+const sterPilota = (w) => w.lewo || w.prawo || w.bokL || w.bokP || w.gora || w.dol || w.wstecz || w.dziobGora || w.dziobDol || w.beczkaL || w.beczkaP;
+
+/**
+ * Pas powrotny obwodu leży 1750 m od osi kanału, na wprost filara Bramy miasta A: okręt puszczony bez sterów dryfował prosto w niego. Ze ścianami ringu dysze
+ * boczne zsuwają go na oś kanału. Na tej osi stoi za Bramą kolejka statków do wyrzutni, więc okręt przelatuje nad nimi i dopiero za ostatnim wraca na
+ * płaszczyznę gry. Pierwszy ruch pilota (skręt, bok, pion, hamulec) albo rozkaz podróży oddaje stery od razu; ciąg naprzód działa cały czas.
+ */
+function ustawNaOs(sc, t) {
+  const g = sc.gracz, w = sc.wejscie, m = t.gdzie, n = sc.naped, N = PLATFORMA_TORU.naOs, b = g?.model.bodies[0];
+  if (!b || b.dead || g.zniszczony || !sc.ring || sterPilota(w)
+    || Math.abs(m.y) > N.najdalej || !powerAllowsEngines(g) || n && (n._startPodrozy || n._zadanie || n.podroz || n.zajety())) { t.naOs = false; return null; }
+  const R = g.model.ramaM.R, a = t.T.o.kat - m.s / t.T.o.r, c = Math.cos(a), s = Math.sin(a), vy = b.vel.x * c + b.vel.y * s, d = -m.y;
+  // nad kolejką: od wylotu z obwodu aż za poczekalnię, w której czekają platformy
+  const H = N.nad, kolejka = !!sc.ruchRingu && t.st === t.stacje[0] && !!t.st && m.s > KOLEJKA_TORU.poczekalnia * t.T.o.krok - H.za - 2500 && m.s < t.T.sA + 60000, zNad = kolejka ? Math.max(0, H.wierzch + H.luz - g.d.obrys.z0 - g.d.com[2]) : 0;
+  if (!kolejka && Math.abs(d) < N.blisko && Math.abs(vy) < 6) { t.naOs = false; if (Math.abs(m.z) > 60 && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); return null; }
+  const e = Math.sign(d) * Math.min(N.v, Math.sqrt(2 * N.zapas * (sc.lot.spec.strafeAccel || 40) * Math.abs(d))) - vy, wLewo = e * (s * R[0] - c * R[3]) > 0, S = t.kuOsi.stery;
+  for (const k in w) S[k] = w[k];
+  S.bokL = Math.abs(e) > 3 && wLewo; S.bokP = Math.abs(e) > 3 && !wLewo;
+  if (kolejka) { const vz = b.vel.z, w = zNad - m.z - vz * Math.abs(vz) / (2 * H.a); S.gora = w > H.celnie; S.dol = w < -H.celnie; }
+  return t.kuOsi;
+}
+
+/**
+ * Okręt gracza lata sam i zagradza szynę: od rufy pierwszych statków kolejki do 12 km za jej czołem (przy Bramie na otwarty tor, przy Koronie w dół rampy) albo
+ * wraca tamtędy z obwodu. Statek, który ruszy, uderzyłby w niego (`ruchRingu/stan.js`, platformy). Kto wisi za nimi albo ponad nimi, nikogo nie zatrzymuje,
+ * inaczej gracz czekający nad miejscem postoju zatrzymałby kolejkę, w której sam stoi.
+ */
+function zaslaniaTor(sc, t, m) {
+  if (t.trzyma || t.prowadzi || !sc.ruchRingu || !sc.gracz) return false;
+  const S = t.st, d = sc.gracz.d, o = d.obrys, N = PLATFORMA_TORU.naOs.nad, dziob = Math.max(o.x1 + d.com[0], -o.x0 - d.com[0]), z = m.z - t.T.os(m.s, t.pomoc).z;
+  return m.s + dziob > S.brama - KOLEJKA_TORU.czolo - 2 * POL_STATKU.liniowiec && m.s < S.brama + 12000 && Math.abs(m.y) < (S.id === 'A' && m.s > S.brama ? 2600 : 700)
+    && z > -650 && z + o.z0 + d.com[2] < N.wierzch + N.luz / 2;
+}
+
 /**
  * Krok platformy przed lotem gracza (zamiast `krokNapedu`). Zwraca prowadzenie kinematyczne albo null, gdy okrętem rządzi
  * gracz. Pierwszy wolny krok następuje po pełnym kroku za Koroną: prędkość to wtedy dokładnie 500 m/s w poziomie (dziób
@@ -327,6 +366,8 @@ export function krokToru(sc, dt) {
   const t = sc.tor, P = PLATFORMA_TORU;
   if (t.pusta) krokPustej(t, dt);
   if (t.st) {
+    // od końca łuku droga z miasta B jest tą samą co obwód, więc prowadzi już do stacji przy Bramie: jej kolejka stoi, zanim gracz tam dojedzie
+    if (t.trzyma && t.st !== t.stacje[0] && naObwodzie(t.s)) t.st = t.stacje[0];
     let m = miejsceOkretu(t, sc.gracz, t.gdzie);
     if (!t.stan && !t.zam && t.stacje.length > 1) {      // wolny okręt należy do bliższej stacji
       const st = najblizszaStacja(t.stacje, t.st.naRing(m.s));
@@ -336,10 +377,10 @@ export function krokToru(sc, dt) {
     const S = t.st, d = m.s - S.slot;
     t.od = Math.sqrt(d * d + m.y * m.y + m.z * m.z);
     // nikt nie rusza za graczem, dopóki ten może jeszcze zahamować na odcinku, który przejeżdżają statki kolejki
-    S.kol.krok(dt, t.od, t.trzyma && t.s > S.slot && t.s < S.brama + KOLEJKA_TORU.znika + 20000 ? t.s - t.pol : Infinity, zajetaSzyna(t));
+    S.kol.krok(dt, t.od, t.trzyma && t.s > S.slot && t.s < S.brama + KOLEJKA_TORU.znika + 20000 ? t.s - t.pol : Infinity, zajetaSzyna(t), t.zaslania = zaslaniaTor(sc, t, m));
   }
   if (!t.stan) {
-    if (!t.zam) return null;
+    if (!t.zam) return t.naOs ? ustawNaOs(sc, t) : null;
     if (t.zam.wPowietrzu && przestawiony(t, sc.gracz)) { zdejmijTor(sc); return null; }
     t.osiada = sc.gracz;
     if (!krokDokowania(sc, t, dt, osiada)) return null;
@@ -351,14 +392,16 @@ export function krokToru(sc, dt) {
     if (t.pusta) { t.s = t.pusta.s; t.v = t.pusta.v; }
     prostujDziob(sc, t);
     // Mały okręt schodzi z niskiej platformy pod płaszczyzną gry: wraca na nią sam, jak po klawiszu Home (R / F przerywa).
-    if (t.odjazd >= P.odjazd) { const pusta = t.pusta; t.prawo = null; zdejmijTor(sc); t.pusta = pusta; if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); }
-    return null;
+    if (t.odjazd >= P.odjazd) { const { pusta, naOs } = t; t.prawo = null; zdejmijTor(sc); t.pusta = pusta; t.naOs = naOs; if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); }
+    if (t.naOs && sterPilota(sc.wejscie)) t.naOs = false;
+    return t.naOs && t.odjazd > P.poziom ? ustawNaOs(sc, t) : null;
   }
   const g = sc.gracz, b = g?.model.bodies[0];
   if (!g || g !== t.okret || g.zniszczony || b.dead || przestawiony(t, g)) { zdejmijTor(sc); return null; }
   if (t.stan === 'puszcza' && t.uchwyt <= 0 && (t.zaKorona || t.v === 0)) {
     if (!pracuje(g)) ustawZasilanie(sc, g, true);      // jazda krótsza od rozruchu: okręt i tak oddaje stery włączony
     t.trzyma = t.zgaszony = t.obudzony = false; t.okret = null; t.pusta = { s: t.s, v: t.v, czas: 0, uchwyt: 0, wybor: 'zjazd' };
+    t.naOs = !!sc.ring && naObwodzie(t.s);
     // środek masy leży za początkiem modelu i przy opadającym dziobie unosił się o 3 m/s: dysze gasiłyby to pełnym błyskiem
     sc.lot.vz = 0;
     wyrownajKadlub(sc.lot); prostujDziob(sc, t);

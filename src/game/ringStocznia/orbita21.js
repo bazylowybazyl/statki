@@ -86,17 +86,29 @@ export function planOrbity21(k, slonce, M) {
     porty, zajete, orbita, katAurelii: kat - 19700 / r };
 }
 
+/** Liczby orbity, które przechodzą przez `postMessage` do workera fizyki: plan po stronie gry niesie też funkcje (`miastoB`). */
+export function liczbyOrbity21(o) {
+  const { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty, wloty } = o;
+  return { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty: { ...porty }, wloty: { osie: wloty.osie, pola: wloty.pola, ile: wloty.ile }, przerwa: o.przerwa ? { ...o.przerwa } : null };
+}
+
 export function punktOrbity21(srodek, orbita, luk, bok = 0, z = 0) {
   const a = orbita.kat - luk / orbita.r, r = orbita.r + bok;
   return { x: srodek.x + r * Math.cos(a), y: srodek.y + r * Math.sin(a), z, kurs: a - Math.PI / 2 };
 }
 
+/** Wysokości przekroju wariantu C (`przekrojC`) dla kolizji, które nie budują całego układu stoczni. */
+export const PRZEKROJ_KADLUBA21 = Object.freeze({ polKanalu: 1540, dno: -2700, poklad: -842, spod: -4350 });
+/** Hala C stoi niżej: na tym odcinku łuku od jej środka pokład kadłuba po stronie kanału schodzi pod jej podłogę. */
+export const POD_HALA21 = 8450;
+export const zPodHala21 = (bok, z) => (bok > -6000 && z >= -1080 ? z - (z === -1050 ? 60 : 180) : z);
+
 // Pełny zamknięty kadłub. Po profilu obiegamy wnętrze od strony planety,
 // wspinamy się przez tarasy miasta, schodzimy do kanału, potem przez nabrzeże
 // przemysłu wracamy kilem. Współrzędne poprzeczne są liczone od osi kanału.
-export function korpusOrbity21(P, R, orbita, kurs) {
+export function profilKadluba21(P = PRZEKROJ_KADLUBA21) {
   const h = P.poklad, l = -P.polKanalu, d = P.dno, r = P.polKanalu;
-  const profil = [
+  return [
     [-20500, -4100, 'szynaC'], [-21690,-2900,'pancerzC'], [-22100,-2050,'ramaC'],
     [-22100,-972,'metalC'], [-21800,-842,'metalC'],
     [-6050,h, 'metalC'], [l - 410, h, 'ramaC'], [l - 240, h + 130, 'pancerzC'],
@@ -112,6 +124,11 @@ export function korpusOrbity21(P, R, orbita, kurs) {
     [7020, P.spod, 'szynaC'], [-3100, P.spod, 'pancerzC'], [-5000, -5540, 'ramaC'],
     [-12920, -5540, 'pancerzC'], [-18200, -4610, 'szynaC']
   ];
+}
+
+/** Siatka punktów kadłuba: profil powtórzony w wierszach wzdłuż ringu. */
+export function korpusOrbity21(P, R, orbita, kurs) {
+  const profil = profilKadluba21(P);
   // W promieniu 100 km od portów podział co 946 m, poza nim błąd cięciwy < 3,2 m.
   const dziel = 3072, krok = orbita.obwod / dziel;
   let luk = [];
@@ -126,14 +143,16 @@ export function korpusOrbity21(P, R, orbita, kurs) {
   for (const s of luk) {
     const a = orbita.kat - s / orbita.r;
     const c = Math.cos(a), t = Math.sin(a);
-    const podHala = Math.abs(s - orbita.hala) <= 8450;
+    const podHala = Math.abs(s - orbita.hala) <= POD_HALA21;
     for (const [bok, z] of profil) {
       punkty[o++] = cx + (orbita.r + bok) * c;
       punkty[o++] = cy + (orbita.r + bok) * t;
-      punkty[o++] = podHala && bok > -6000 && z >= -1080 ? z - (z === -1050 ? 60 : 180) : z;
+      punkty[o++] = podHala ? zPodHala21(bok, z) : z;
     }
   }
   const korpus = { profil, punkty, n, liczbaLamp: 2 * orbita.liczba, katLamp: orbita.kat };
+  // Końce tarasu miasta na granicach portów R01 i hali C (`wPorcie21`): ściana patrzy w stronę portu (`src/3d/ringStocznia/czolaTarasu21.js`).
+  korpus.tarasy = { cx, cy, r: orbita.r, kat: orbita.kat, krok: orbita.krok, konce: [[-5, 1], [10, -1], [21, 1], [31, -1]] };
   // Z przerwą pierścień jest otwarty: wiersze idą od krawędzi miasta B do krawędzi miasta A (`kadlubPrzerwy21.js`).
   if (orbita.przerwa) korpus.przerwa = { ...opisPrzerwy21(orbita), luk, cx, cy, r: orbita.r, kat: orbita.kat };
   // Miasto rozrywki wycina w kadłubie ujście Zapadliska (`src/3d/miastoB/kadlubUjscia.js`).

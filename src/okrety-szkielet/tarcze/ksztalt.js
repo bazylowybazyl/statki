@@ -21,7 +21,7 @@
 export const KSZTALT_TARCZY = Object.freeze({
   bok: 24,
   // odstęp pola od kadłuba [j.]: 0,06 × połowa największego wymiaru + 12 (jak dawne `pad` = 1,6 · heks + 0,06 · r),
-  // w granicach odstepMin…odstepMax
+  // w granicach odstepMin…odstepMax (górna × komórka mapy / 4 j.: okręt z rzadką mapą jest wiele razy większy)
   odstepUdzial: 0.06, odstepStaly: 12, odstepMin: 24, odstepMax: 54,
   probka: 0.8,          // odstęp próbek kadłuba ≤ probka × odstęp
   wygladzenie: 3,       // przejścia wygładzenia binów (po domknięciu)
@@ -64,7 +64,7 @@ function zbudujKsztalt(mapa, obrys) {
   const T = KSZTALT_TARCZY, N = T.bok, M = N + 2;
   const ob = obrys || { x0: mapa.x0, x1: mapa.x0 + mapa.W * mapa.cell, y0: mapa.y0, y1: mapa.y0 + mapa.H * mapa.cell, z0: -10, z1: 10 };
   const polMax = Math.max(ob.x1 - ob.x0, ob.y1 - ob.y0, ob.z1 - ob.z0) / 2;
-  const pad = Math.min(T.odstepMax, Math.max(T.odstepMin, T.odstepUdzial * polMax + T.odstepStaly));
+  const pad = Math.min(T.odstepMax * mapa.cell / 4, Math.max(T.odstepMin, T.odstepUdzial * polMax + T.odstepStaly));
   const c = [(ob.x0 + ob.x1) / 2, (ob.y0 + ob.y1) / 2, (ob.z0 + ob.z1) / 2];
   const e = [(ob.x1 - ob.x0) / 2 + pad, (ob.y1 - ob.y0) / 2 + pad, (ob.z1 - ob.z0) / 2 + pad];
 

@@ -75,7 +75,7 @@ export function liniaOgniaZajeta(M, A, B, krok = LINIA_OGNIA.krok, zapas = LINIA
     if (tb < t1) t1 = tb;
   }
   if (t0 > t1) return false;
-  const n = Math.max(1, Math.ceil(((t1 - t0) * L) / krok));
+  const n = Math.max(1, Math.ceil(((t1 - t0) * L) * 4 / (krok * M.cell)));      // krok jest pod mapę co 4 j., rzadsza ma dłuższy
   for (let i = 0; i <= n; i++) {
     const t = t0 + ((t1 - t0) * i) / n;
     const ix = Math.round((ax + dx * t - M.x0) / M.cell), iy = Math.round((ay + dy * t - M.y0) / M.cell);

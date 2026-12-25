@@ -11,7 +11,7 @@ import { fxRandom } from '../fx/fxRandom.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 
-const MAKS = 16384, ZDARZENIA = 256, SNOP = 24;
+const MAKS = 16384, ZDARZENIA = 768, SNOP = 24;      // superkapitał Terra Novy: do ~400 żywych zdarzeń z samych jego luf
 export const RDZEN = 0, STRUGA = 1, FALA = 2, PLAZMA = 3, SLAD = 4, OGIEN = 5;
 // Półosie w j. świata. Szerokość świetlistego jądra to ułamek obwiedni. Długość nie rośnie
 // z mnożnikiem zasięgu ani czasem klatki. Barwa w liniowym HDR.
@@ -29,9 +29,11 @@ const FLAK = { r: 3.8, g: 1.65, b: 0.25, promien: 4.2, dlugosc: 32, ogon: 107, p
 const PHOBOS = { r: 4.6, g: 0.018, b: 0.19, wiazka: 5.2, luna: [0.41, 0.003, 0.012] };
 const PD = { r: 3.25, g: 0.085, b: 0.16, wiazka: 2.35 };
 const HYDRA = { r: 3.1, g: 0.58, b: 0.15 };
+const FULMEN = { r: 0.1, g: 0.95, b: 4.4 };          // wyrzut grotu plazmy z komory
 // Kula laserowa Terra Novy stoi wiązką na celu: seria impulsów co `okres` s (5 kroków fizyki, `burstDelay` karty). Każdy narasta i gaśnie
 // przez dwa okresy, a suma dwóch sąsiednich jest stała, więc wiązka nie miga.
 const ORBIS = { r: 0.2, g: 1.15, b: 4.6, wiazka: 9.5, okres: 1 / 12 };
+const ORBIS_MAIOR = { ...ORBIS, wiazka: 19 };       // wielka kula superkapitału
 const ORBIS_MINOR = { r: 0.12, g: 0.85, b: 4.2, wiazka: 3.9, luna: [0.008, 0.05, 0.3] };
 
 export function profilDziala(rodzina, id) {
@@ -42,6 +44,7 @@ export function profilDziala(rodzina, id) {
   if (id === 'mars_phobos') return PHOBOS;
   if (id === 'mars_pd') return PD;
   if (id === 'tn_orbis') return ORBIS;
+  if (id === 'tn_orbis_g') return ORBIS_MAIOR;
   if (id === 'tn_orbis_m') return ORBIS_MINOR;
   if (id === 'pirate_fang') return KIEL;
   if (id === 'pirate_ripper') return ROZPRUWACZ;
@@ -53,6 +56,8 @@ function skala(profil, rozmiar) {
   if (profil === GROT) return 1.15;
   if (profil === VALKYRIE) return 0.94;
   if (profil === ORBIS) return 1.7;
+  if (profil === ORBIS_MAIOR) return 2.7;
+  if (profil === FULMEN) return rozmiar === 'L' ? 4 : 1.8;
   if (profil === PLASMA && rozmiar === 'Capital') return 1.65;
   if (profil.ciezki) return rozmiar === 'Capital' ? 1.32 : 1;
   return rozmiar === 'L' ? 1.22 : rozmiar === 'S' ? 0.76 : 1;
@@ -297,7 +302,7 @@ export class Dziala3D {
     if (profil.wiazka) {
       e.zycie = traf ? 0.21 : 0.09;
       e.n = Math.min(e.n, profil === PD ? 3 : 7);
-      if (profil === ORBIS) e.zycie = traf ? 0.27 : 2 * ORBIS.okres;
+      if (profil.okres) e.zycie = traf ? 0.27 : 2 * profil.okres;
       if (profil === ORBIS_MINOR) e.zycie = traf ? 0.23 : 0.13;
     }
     if (profil === FLAK && traf) { e.skala = 0.87; e.zycie = 0.43; e.n = pelne ? SNOP : 0; }
@@ -314,6 +319,11 @@ export class Dziala3D {
 
   hydra(rozdzial, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
     this.zdarzenie(HYDRA, 'M', rozdzial, czas, x,y,z, dx,dy,dz, vx,vy,vz, true);
+  }
+
+  /** Grot plazmy Terra Novy wychodzi z komory krótkim niebieskim błyskiem. */
+  fulmen(ciezki, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
+    this.zdarzenie(FULMEN, ciezki ? 'L' : 'M', false, czas, x, y, z, dx, dy, dz, vx, vy, vz, true);
   }
 
   poczatek(ox, oy) {
@@ -459,26 +469,27 @@ export class Dziala3D {
   }
 
   // Ładowanie kuli: soczewka rozpala się od środka, a wokół osi zbiegają się do niej włókna światła.
-  _ladowanieOrbis(x, y, z, dx, dy, dz, u) {
-    const p = ORBIS, moc = 0.1 + 0.9 * u * u, r = 5 + 9 * u;
+  _ladowanieOrbis(x, y, z, dx, dy, dz, u, k = 1) {
+    const p = ORBIS, moc = 0.1 + 0.9 * u * u, r = (5 + 9 * u) * k;
     this._bryla(x, y, z, dx, dy, dz, 1.2 * r, r, RDZEN, p.r * moc, p.g * moc, p.b * moc, 3, u, 0, 1.1 * moc);
     const h = Math.sqrt(dx * dx + dy * dy), nx = h ? -dy / h : 1, ny = h ? dx / h : 0;
     for (let i = 0; i < 9; i++) {
       const t = (u * 2.2 + i * 0.618) % 1, kat = i * 2.4 + u * 3, c = Math.cos(kat), a = Math.sin(kat);
       const sx = nx * c - dz * ny * a, sy = ny * c + dz * nx * a, sz = h * a;
-      const d = 9 + 52 * (1 - t), k = moc * t * 0.7;
-      this._bryla(x + sx * d + dx * 6, y + sy * d + dy * 6, z + sz * d + dz * 6, -sx, -sy, -sz, 13, 1.6, STRUGA, p.r * k, p.g * k, p.b * k, 0.9, t, i, 0);
+      const d = (9 + 52 * (1 - t)) * k, j = moc * t * 0.7;
+      this._bryla(x + sx * d + dx * 6 * k, y + sy * d + dy * 6 * k, z + sz * d + dz * 6 * k, -sx, -sy, -sz, 13 * k, 1.6 * k, STRUGA, p.r * j, p.g * j, p.b * j, 0.9, t, i, 0);
     }
-    this.swiatla.point(x, -y, p.r, p.g, p.b, 0.8 * moc, 150, z);
+    this.swiatla.point(x, -y, p.r, p.g, p.b, 0.8 * moc, 150 * k, z);
   }
 
-  // Bufor ładowania współdzieli układ współrzędnych sceny z pociskami. Ostatnie pole: numer szyny Deimosa, −1 Valkyrie, −2 kula laserowa.
+  // Bufor ładowania współdzieli układ współrzędnych sceny z pociskami. Ostatnie pole: numer szyny Deimosa, −1 Valkyrie, −2 kula laserowa,
+  // −3 wielka kula.
   ladowanieMarsa(L) {
     const d = L.dane;
     for (let i = 0; i < L.n; i += 8) {
       const x = d[i], y = d[i+1], z = d[i+2], dx = d[i+3], dy = d[i+4], dz = d[i+5];
       const u = d[i+6], l = d[i+7], p = l < 0 ? VALKYRIE : LADUNEK_DEIMOSA;
-      if (l === -2) { this._ladowanieOrbis(x, y, z, dx, dy, dz, u); continue; }
+      if (l <= -2) { this._ladowanieOrbis(x, y, z, dx, dy, dz, u, l === -3 ? 2.2 : 1); continue; }
       const moc = (0.16 + 0.84*u*u)*(1 + 0.08*Math.sin(u*71+l)), r = 4 + 9*u;
       this._bryla(x,y,z, dx,dy,dz, 1.25*r,r, RDZEN, p.r*moc,p.g*moc,p.b*moc, 3,u,l,0.2*moc);
       const a = 1 - ((u*(l < 0 ? 1 : 4) + (l>>1)*0.18) % 1);
@@ -530,7 +541,7 @@ export class Dziala3D {
     const p = e.profil, u = e.u, f = 1 - u, k = e.skala, x = e.px, y = e.py, z = e.pz;
     // Przy samym kontakcie cały snop leży w jednym punkcie. Rozświetl go dopiero przy rozlocie.
     const zaplon = Math.min(1, u * 18), moc = f * f * f * zaplon;
-    const v = e.strugi, droga = k * (1 - Math.exp(-3.2 * u)), smuga = k * f * (p.ciezki ? 25 : 36), metal = p.ciezki || p === ORBIS;
+    const v = e.strugi, droga = k * (1 - Math.exp(-3.2 * u)), smuga = k * f * (p.ciezki ? 25 : 36), metal = p.ciezki || !!p.okres;
     for (let i = 0; i < e.n; i++) {
       const j = i * 4, sx = v[j], sy = v[j + 1], sz = v[j + 2], w = v[j + 3];
       if (i % 4 === 0) {
@@ -614,7 +625,7 @@ export class Dziala3D {
       e.px = e.x + e.vx * t; e.py = e.y + e.vy * t; e.pz = e.z + e.vz * t;
       if (e.profil.ciws) this._ciws(e);
       else if (e.traf) this._trafienie(e);
-      else if (e.profil === ORBIS) this._wiazkaOrbis(e, czas);
+      else if (e.profil.okres) this._wiazkaOrbis(e, czas);
       else if (e.profil.wiazka) this._impuls(e);
       else if (e.capital) this._wylotCapital(e);
       else this._wylot(e);

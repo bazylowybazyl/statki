@@ -80,7 +80,9 @@ export const CRUISE_BY_CLASS = Object.freeze({
  * nieokrągło), silnik hipercruise, napęd warp. Kadłub bez wpisu — NPC_CLASS_DRIVE swojej klasy.
  */
 export const PLAYER_HULL_DRIVE = Object.freeze({
-  atlas: Object.freeze({ boostSpeed: 1137, hypercruise: 'hypercruise_mk1', warp: 'warp_mk2' })
+  atlas: Object.freeze({ boostSpeed: 1137, hypercruise: 'hypercruise_mk1', warp: 'warp_mk2' }),
+  // „Augusta” (superkapitał Terra Novy): dopalacz wolniejszy, napędy podróżne swojej klasy (Mk III)
+  augusta: Object.freeze({ boostSpeed: 967 })
 });
 
 /**

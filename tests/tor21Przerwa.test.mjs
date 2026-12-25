@@ -75,7 +75,7 @@ for (const [nazwa, mapa] of PLANETY) {
     const u = zPrzerwa(mapa), o = u.droga.orbita, K = u.droga.korpus, P = K.przerwa, a = PRZERWA_21.od * o.krok, b = PRZERWA_21.do * o.krok;
     const mesh = siatkiPortowC([], u.poczatek, uniform(new T.Vector3(0, 0, 1)), K, BARWY_STOCZNI).find((m) => m.name === 'RingStocznia:korpus'), g = mesh.geometry;
     const poz = g.attributes.position.array, ix = g.index.array, { kadlub, miasto, wnetrze } = g.userData.czesciPrzerwy, v = [0, 0, 0], n = ix.length / 3;
-    assert.ok(poz.every(Number.isFinite) && g.attributes.normal.array.every(Number.isFinite) && wnetrze[1] === ix.length);
+    assert.ok(poz.every(Number.isFinite) && g.attributes.normal.array.every(Number.isFinite) && wnetrze[1] === g.userData.czolaTarasu[0] && g.userData.czolaTarasu[1] === ix.length);      // na końcu siatki: czoła tarasu przy portach
     // każdy wierzchołek w układzie ringu: łuk, bok, z
     const lok = new Float64Array(poz.length);
     for (let i = 0; i < poz.length; i += 3) { const x = poz[i] - P.cx, y = poz[i + 1] - P.cy; lok[i] = zawin((o.kat - Math.atan2(y, x)) * o.r, o.obwod); lok[i + 1] = Math.sqrt(x * x + y * y) - o.r; lok[i + 2] = poz[i + 2]; }

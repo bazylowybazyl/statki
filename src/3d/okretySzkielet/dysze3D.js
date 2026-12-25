@@ -128,7 +128,7 @@ export class DyszeOkretu {
     this.okret = okret;
     this.zasilanie = zasilanie;
     const k = okret.d.klucz;
-    this.paletaMain = MODELE_SZKIELETU[k]?.mars ? ARES : SIDE_JET_PALETTES[MODELE_SZKIELETU[k]?.naped === 'atlas' ? PALETA_DYSZ : 0];
+    this.paletaMain = MODELE_SZKIELETU[k]?.mars ? ARES : SIDE_JET_PALETTES[['atlas', 'augusta'].includes(MODELE_SZKIELETU[k]?.naped) ? PALETA_DYSZ : 0];
     this.glowne = zasilanie ? wylotyModelu(okret.d).map(n => ({
       ...n, stan: createSideJetState(), wylot: [0, 0, 0], os: [0, 0, 0], dym: false
     })) : [];
