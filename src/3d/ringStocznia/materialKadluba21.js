@@ -54,6 +54,8 @@ export function materialKadluba21({ slonce, brzeg = null }) {
     });
     return vec4(barwa.mul(mix(swiatlo, vec3(1.22), k.a)).add(zar), 1);
   })();
+  // Żebra i płyty muru leżą kilkanaście metrów nad kadłubem, a głębia ze 100 km ma grubsze stopnie: kadłub ustępuje im tak samo jak pokład modułom (`poklad.js`).
+  mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 4;
   mat.map = mat.alphaMap = null; if (W) mat.addEventListener('dispose', () => W.t.dispose());
   return mat;
 }

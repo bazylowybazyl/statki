@@ -209,13 +209,16 @@ test('kadłub oddaje pokład: poziome pole znika z obu odmian kadłuba, reszta z
 
 const A = atrapaGpu(), renderer = new T.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init();
 test('materiały: WGSL się buduje i mieści w limitach karty', () => {
-  const nazwy = []; for (const m of [...new Map(L.siatki.map((q) => [q.material, q])).values(), L.cien.siatka]) {
+  // kadłub z brzegiem dostaje własny materiał z wykończeniem spodu, bez nowych danych w siatce; bez brzegu (dawny mały ring) zostaje przy materiale portów
+  const korpus = (x) => siatkiPortowC([], { x: 0, y: 0 }, slonce, Object.assign(korpusOrbity21({ poklad: -842, polKanalu: 1540, dno: -2700, spod: -4350 }, 1, o, 0), { bezPokladu: true }, x), BARWY_STOCZNI)[0], kadlub = korpus({ brzeg }), dawny = korpus({});
+  assert.notEqual(kadlub.material.name, dawny.material.name); assert.deepEqual(Object.keys(kadlub.geometry.attributes).sort(), Object.keys(dawny.geometry.attributes).sort()); assert.ok(kadlub.material.polygonOffset, 'kadłub ustępuje płytom muru, inaczej z daleka migoczą');
+  const nazwy = []; for (const m of [...new Map(L.siatki.map((q) => [q.material, q])).values(), L.cien.siatka, kadlub]) {
     const b = renderer.backend.createNodeBuilder(m, renderer); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build(); const v = b.vertexShader, f = b.fragmentShader, n = m.material.name; nazwy.push(n);
     assert.ok(!/\bNaN\b|\bInfinity\b|undefined/.test(v + f), n); for (const kod of [v, f]) { assert.ok((kod.match(/var<uniform>/g) || []).length <= 12, n); assert.ok((kod.match(/var<storage/g) || []).length <= 8, n); assert.ok((kod.match(/: texture_/g) || []).length <= 16, n); }
     for (const [, a, c] of (v + f).matchAll(/smoothstep\( (-?[\d.]+), (-?[\d.]+),/g)) assert.ok(+a < +c || +a === .16 || n.startsWith('Tor TN'), `${n}: smoothstep(${a}, ${c})`);      // .16 → −.22 ma `sterowniaTN`, ten sam kod działa w przęsłach ringu i na torze
      assert.ok(new Set(b.getAttributesArray().map((a) => a.name)).size <= 8, n);
   }
-  assert.ok(nazwy.length >= 8, nazwy.join(', '));
+  assert.ok(nazwy.length >= 9, nazwy.join(', '));
 });
 
 test('rysunek na atrapie: po rozgrzewce żaden kadr ani okno cienia nie tworzy pipeline’u', async () => {
