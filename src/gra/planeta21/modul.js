@@ -16,7 +16,7 @@ import { utworzWymiane } from './wymiana.js';
 import { wspolneDlaPlanet } from '../../../dema/planeta-seamless/profil.js';
 import { FIELD_SHIP_LIGHTS, MODEL_LIGHT_OWNER, addShipLights, shipLightsAdded, shipLightsHullLength } from '../../3d/fx/lightGrid.js';
 
-// Reflektory gracza nad gruntem. Pas asteroid zapala je tylko tam, gdzie sam się rysuje, więc bez tego nad Marsem okręt ich nie miał.
+// Dawne reflektory gracza nad gruntem (gdy świecą nowe, `roadLightsOff` je gasi: moduł `swiatla`). Pas asteroid zapala je tylko tam, gdzie sam się rysuje, więc bez tego nad Marsem okręt ich nie miał.
 const REFLEKTORY = { profile: { ...FIELD_SHIP_LIGHTS, omni: { ...FIELD_SHIP_LIGHTS.omni, intensity: 0 } }, owner: MODEL_LIGHT_OWNER, nav: false, pose: null };
 
 // TYMCZASOWY (2026-12-22): czeka na ocenę użytkownika, potem wpis i wariant 'sztywny' znikają (reguła `grunt-i-woda`).
@@ -205,7 +205,7 @@ export const modulPlanety = {
     }
     Core3D.addFxStep({ name: 'Planeta — reflektory okrętu', order: 10, lights({ grid }) {
       const okret = ctx.stan.ship;
-      if (!(ctx.fiz.atmosfera?.nad < 8000) || okret.dead || !lot.obraz?.widac() || shipLightsAdded(grid, okret)) return;
+      if (!(ctx.fiz.atmosfera?.nad < 8000) || okret.dead || okret.roadLightsOff || !lot.obraz?.widac() || shipLightsAdded(grid, okret)) return;
       REFLEKTORY.pose = ctx.stan.playerPose;
       addShipLights(grid, okret, shipLightsHullLength(okret), REFLEKTORY);
     } });

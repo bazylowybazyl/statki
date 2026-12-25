@@ -145,7 +145,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `slonce-gry` | Nowa gra 3D — Słońce: tarcza z granulacją i korona, blask w poście, sonda zasłonięcia, znacznik tarczy w alfie, smugi („god rays”), przełączniki (wariant, blask, barwa, smugi) |
-| `swiatlo-zrodel` | Nowa gra: światło tylko ze źródeł (F2): cienie brył ringu, lampy i walka na okrętach |
+| `swiatlo-zrodel` | Nowa gra: światło tylko ze źródeł (F2) |
 | `rozmycie-ruchu` | Rozmycie ruchu przy ogromnych prędkościach |
 | `szklo` | Szkło: szyby okrętów i budynków |
 | `jacht-tn` | Jacht „Stella Nova” (nowa gra): tłukące się szyby, pomieszczenia i dekompresja, ludzie na pokładach |
@@ -202,7 +202,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `tarcze` | Tarcze: pula slotów, przebicie, wygląd; nowa gra — pole 3D dookoła okrętu (rdzeń, przebicie na CPU, obraz) |
 | `maskowanie` | Maskowanie: wygląd, efekty, wizjer |
 | `warp` | Warp gracza, TRAVEL TO, wezwania wsparcia, warp „Nurt” w Core3D |
-| `warp-efekty` | Efekty boków kadru w skoku gracza (W1 haze DIST, W2 smugi, W3 zorza): przepływ równoległy do kursu, `?warpFx=`; przylot i wylot „jak w Gwiezdnych Wojnach” (domyślnie, dawny wygląd `?warpSW=0`); niewrażliwe drobiny przylotów i odlotów NPC (bez ośrodka, `?warpDrobiny=0`); kilwater skoku gracza i lejek ze śladem (demo `warp-lejek`) |
+| `warp-efekty` | Efekty boków kadru w skoku gracza (haze, smugi, zorza; `?warpFx=`); przylot i wylot „jak w Gwiezdnych Wojnach” (domyślnie, dawny wygląd `?warpSW=0`); niewrażliwe drobiny przylotów i odlotów NPC (bez ośrodka, `?warpDrobiny=0`); kilwater skoku gracza i lejek ze śladem (demo `warp-lejek`) |
 | `hipercruise` | Obraz hipercruise'u: warstwa warpa w trybie `hyper`, opływ kadłuba (DIST), plazma dysz w locie, A/B `?hcStary=1` |
 | `mapa-gwiezdna` | Mapa gwiezdna (`src/game/sector/`, demo): sektor z ziarna, punkty skoku, paliwo, mgławice, burze, mgła eksploracji, floty |
 | `strefa-w-grze` | Strefa międzygwiezdna w grze: strony układu i pustki, tryby, przejścia, zapis |
@@ -237,7 +237,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
 | `okrety-glb` | Okręty z Blendera w grze (GLB): eksport, LOD z brył, palety, gniazda |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
-| `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
+| `swiatla-nawigacyjne` | Światła nawigacyjne dawnych kadłubów: sześć lamp, błyski czerwono-zielone, style, zapis edytora |
+| `swiatla-okretow` | Nowa gra: światła okrętów — reflektory ze snopami, lampy kadłuba, reflektor (;) |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |
 | `dzwiek` | Dźwięk: scena `?scena=dzwieki`, warstwa dźwięku gry `src/audio/`, dźwięki hali K-7 (reżyser `k7HallSound.js`, spiker), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI |
 | `electron-wydanie` | Electron, paczka i wydanie |

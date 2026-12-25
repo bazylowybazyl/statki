@@ -32,6 +32,10 @@ paths:
 - BILLBOARD (`shipLights3D.js`, warstwa FG): w błysku rdzeń i halo HDR z bloomem; między błyskami sam mały punkt `NAV_LIGHT_LOOK.idle` pod progiem bloomu, bez halo. Pula `MAX_NAV_LIGHT_SPRITES` = 1024: sześć lamp na okręt, kadłuby przed proxy.
 - ROZMIAR PRZY ODDALENIU (zgłoszenie użytkownika 2026-11-11: „jak oddalę kamerę, mocno się powiększają; są za duże”): halo skaluje się z kadłubem (`minHaloPx` 1 — tylko przeciw migotaniu subpiksela, dawniej 3,2 px trzymało stały rozmiar na ekranie), a lampy gasną z promieniem kadłuba na ekranie od `NAV_SPRITE_FADE_PX` [10, 30] px (`shipLightRuntime.js`; proxy — `LIGHT_VIEW_MIN_PX` 10). Z daleka lampa nie jest większa względem kadłuba niż z bliska.
 
+## Nowa gra
+
+Reflektory ze snopami, podświetlenie kadłuba, reflektor za kursorem i oprawy ringu mają własną regułę: `swiatla-okretow`. Lampy nawigacyjne okrętów na szkielecie biorą stąd wzór migania, fazę okrętu i barwy burt (`NAV_BLINK_PATTERNS`, `navBlinkValue`, `navPhaseFromId`, `NAV_LIGHT_STYLES`), a miejsca z tabeli `src/data/oprawyOkretow.js`, nie z `NAV_LIGHT_POINTS`: zmiana wzoru tutaj zmienia też nową grę.
+
 ## Reflektory otoczenia
 
 Generator z obrysu lamp (`computeAutoFloodMarkers`) nie ma z sześciu lamp obrysu: reflektory kadłubów, które je miały, stoją na stałe w `SHIP_FLOOD_LIGHTS` (Atlas, Citadella, Colossus po 5, Hasta 1 — miejsca i progi z dawnego obrysu; Citadella od 2026-12-03 przeniesiona na sprite z rzutu modelu), reszta floty ich nie ma, jak dotąd. Generator w grze działa tylko przy `autoFlood: true` w źródle (kreator); przycisk „wstaw” edytora dalej z niego korzysta.
