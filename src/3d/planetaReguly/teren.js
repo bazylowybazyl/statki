@@ -46,13 +46,13 @@ export function teren(T, D) {
 
   /** Pomiar: vec3(wysokość [m], przyrost na wschód, na północ [m/m]). Z bliska krzywa sklejana, z daleka mipmapy. */
   function pomiar(m, piksel) {
-    const wynik = vec3(0).toVar(), naE = m.cosLat.mul(TAU * R / W), naN = Math.PI * R / H, daleko = smoothstep(naN * 0.7, naN * 1.5, piksel).toVar();
+    const wynik = vec3(0).toVar(), naE = m.cosLat.mul(TAU * R / W), naN = Math.PI * R / H, daleko = smoothstep(naN * 0.4, naN * 0.85, piksel).toVar();
     If(daleko.lessThan(1), () => {
       const z = sklejana(m.uv.mul(vec2(W, H)).sub(0.5).toVar(), c => (i, j) => D.wezel(c.x.add(i), c.y.add(j))).toVar();
       wynik.assign(vec3(z.x.add(BIAS), z.y.div(naE), z.z.div(naN)));
     });
     If(daleko.greaterThan(0), () => {
-      const lod = max(log2(piksel.div(naN)), 0).toVar(), krok = max(piksel, naN).toVar(), du = krok.div(m.cosLat.mul(TAU * R)), dv = krok.div(Math.PI * R);
+      const lod = max(log2(piksel.mul(1.45).div(naN)), 0).toVar(), krok = max(piksel, naN).toVar(), du = krok.div(m.cosLat.mul(TAU * R)), dv = krok.div(Math.PI * R);
       const z = (x, y) => D.poziom(vec2(fract(m.uv.x.add(du.mul(x))), clamp(m.uv.y.add(dv.mul(y)), 0, 1)), lod);
       const z0 = z(0, 0);
       wynik.assign(mix(wynik, vec3(z0.add(BIAS), z(1, 0).sub(z0).div(krok), z(0, 1).sub(z0).div(krok)), daleko));

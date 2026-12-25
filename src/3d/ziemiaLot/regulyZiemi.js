@@ -238,7 +238,8 @@ export function regulyZiemi(T, D) {
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();
     // Śnieg trzyma się wysokości i strony zbocza: od bieguna schodzi niżej, od równika wyżej, a ze stromych ścian się osuwa. Kształtu żlebów nie powtarza.
     const strona = clamp(baza.z.negate().mul(T.sign(m.uv.y.sub(0.5))).mul(3.2), -1, 1).toVar();
-    const snieg = smoothstep(-230, 330, baza.x.sub(DAWNE_MORZE).add(strona.mul(420)).add(garb.mul(160)).add(n22.mul(260)).add(n7.mul(200)).add(ziarno.mul(110)).sub(granica)).mul(odw(smoothstep(0.5, 1.05, stromo).mul(0.7))).mul(smoothstep(0, 200, e)).toVar();
+    // Z daleka średnia wysokość piksela gubi szczyty, a śnieg leży właśnie na nich.
+    const snieg = smoothstep(-230, 330, baza.x.sub(DAWNE_MORZE).add(sigma.mul(0.75).mul(smoothstep(2500, 9000, piksel))).add(strona.mul(420)).add(garb.mul(160)).add(n22.mul(260)).add(n7.mul(200)).add(ziarno.mul(110)).sub(granica)).mul(odw(smoothstep(0.5, 1.05, stromo).mul(0.7))).mul(smoothstep(0, 200, e)).toVar();
     barwa.assign(mix(barwa, P3('snieg'), snieg.mul(0.88)));
     // Pył osiada w smugach wzdłuż spadku lodu, a na brzegu lądolodu odsłania się stary, brudny lód.
     const smugi = smoothstep(0.02, 0.4, n22.mul(0.6).add(drobne.x.mul(0.35)).add(n170.mul(0.5)).add(wydma.sub(0.3).mul(0.25))).mul(0.22), brzegLodu = odw(smoothstep(0.55, 0.86, cechy.y.add(rwany.mul(0.12)))).mul(0.75);

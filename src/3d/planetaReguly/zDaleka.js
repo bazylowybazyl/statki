@@ -1,6 +1,7 @@
 // Daleka tarcza planety z reguł. Gdy piksel ma kilka kilometrów, brzeg morza czy metropolia mieszczą się w ułamku piksela: widać schodki, a w ruchu migocą.
 // Reguły liczą się wtedy w czterech punktach piksela, a wynik się uśrednia. Tarcza jest już mała, więc kosztuje to mniej niż jeden kadr z ringu.
-const OD = 2200, DO = 5000;               // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
+// AGENT: niższy próg kosztuje: przy 4 km na piksel tarcza zajmuje pół ekranu i cztery punkty dokładały 2,6 ms. Bliżej wygładza filtr pomiaru (`teren.js`).
+const OD = 12000, DO = 24000;             // [m gruntu na piksel]: między nimi punkty rozchodzą się od środka, więc nic nie przeskakuje
 const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
 
 /** `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół (jednostkowe wektory kuli). Zwraca średnie { barwa, woda, nachylenie, noc }.
