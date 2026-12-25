@@ -93,3 +93,13 @@ export function dopasujZiemie(p, dane) {
 
 /** Długość wschodnia [°] → długość siatki [rad] (kolumna 0 = 180° W). */
 export const lonSiatki = stopnie => (stopnie + 180) * Math.PI / 180;
+
+/** Cechy siatki `earth_lot.bin` w czterech bajtach: szorstkość, lód, ruiny miast, głębokość mórz co 6000 / 255 m. */
+export function cechyZiemi({ wysokosc, odchylenie, lod, zabudowa }) {
+  const w = 2048, h = 1024, dane = new Uint8Array(4 * w * h);
+  for (let i = 0; i < w * h; i++) {
+    dane[4 * i] = odchylenie[i]; dane[4 * i + 1] = lod[i]; dane[4 * i + 2] = zabudowa[i] < 128 ? 2 * zabudowa[i] : 0;
+    dane[4 * i + 3] = Math.min(255, Math.max(0, -wysokosc[i]) / 6000 * 255);
+  }
+  return { dane, w, h };
+}

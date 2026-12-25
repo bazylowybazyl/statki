@@ -7,7 +7,7 @@ import { globusLadowania } from '../../src/3d/planet3d.assets.js';
 import { geografia, osieGlobu } from '../../src/game/planeta21/uklad.js';
 import { probka } from '../../src/game/planeta21/pole.js';
 import { poleZiemi } from '../../src/game/planeta21/ziemia.js';
-import { DNO_NIEBA, gotowaMapa, utworzZiemieLotu, wczytajDaneZiemi, wczytajMaski, wczytajPowierzchnie } from '../../src/3d/ziemiaLot/ziemiaLot.js';
+import { DNO_NIEBA, gotowaMapa, utworzZiemieLotu, wczytajDaneZiemi, wczytajMaski, wczytajPowierzchnie, wczytajReguly } from '../../src/3d/ziemiaLot/ziemiaLot.js';
 import { scenaPlanety } from '../planeta-seamless/planeta.js';
 import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 
@@ -15,11 +15,12 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   const renderer = core.renderer;
   postep('Wczytywanie wysokości lądów i dna oceanów (ETOPO 2022)…');
   const buki = wczytajDrzewaLiscie(), powierzchnia = new URLSearchParams(location.search).get('ruiny') === 'dawne' ? null : wczytajPowierzchnie();
-  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' ? null : wczytajMaski()]);
+  const zRegul = k.zrodlo === 'generator';
+  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajReguly(core) : null]);
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
   const pole = poleZiemi(bufor, { gryz: 0 });
-  if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
+  if (k.zBliska === 'dawna' || zRegul) pole.profil.chmuryGlobu = false;
   postep('Budowa sceny planety…');
   await new Promise(ok => setTimeout(ok, 20));
 

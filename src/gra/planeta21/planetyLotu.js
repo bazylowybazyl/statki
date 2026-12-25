@@ -18,6 +18,7 @@
 // pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
 // opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
 // wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
+// zrodlo — opcjonalnie: przełącznik F2 „z generatora / z mapą”, wartość trafia do `ladowanie.zrodlo`, a `mapy[wartość]` zastępuje zestaw map ciała
 // zBliska — opcjonalnie: drugi przełącznik F2 planety (barwy gruntu), wartość trafia do `ladowanie.zBliska`
 // cialoWygladu — opcjonalnie: wartość `wyglad` → dodatkowe pola `cialo` tego wyglądu (np. inne mapy globu)
 //           `mapyGruntu`: { dzien, noc } gruntu, gdy na globie widać co innego (Wenus: chmury). Wchodzą z danymi planety.

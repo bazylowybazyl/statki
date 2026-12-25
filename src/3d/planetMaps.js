@@ -27,6 +27,8 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
         spec: 'assets/planety/solar/earth/earth_lot_water.jpg', normal: 'assets/planety/solar/earth/earth_lot_normal.jpg',
         clouds: 'assets/planety/solar/earth/earth_lot_clouds.jpg', pit: false,
         haze: { strength: 0.8, color: [0.80, 0.72, 0.60], beta: [0.06, 0.085, 0.12] } },
+    // Ta sama Ziemia bez żadnej mapy: barwa, woda, rzeźba i światła z reguł (`src/3d/ziemiaLot/regulyZiemi.js`).
+    earthReguly: { reguly: 'ziemia', pit: false, haze: { strength: 0.8, color: [0.80, 0.72, 0.60], beta: [0.06, 0.085, 0.12] } },
     // Luna w skali lotu (`src/gra/planeta21/planetyLotu.js`) ma materiał planety, te same mapy co księżyc przy Ziemi.
     lunaLot: { day: 'assets/planety/solar/moons/luna_hf_color.jpg', night: 'assets/planety/solar/moons/luna_hf_night.jpg',
         normal: 'assets/planety/solar/moons/luna_hf_normal.jpg' },

@@ -127,6 +127,8 @@ async function main() {
     if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
     const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
     if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
+    const zrodlo = PLANETY_LOTU[c?.id]?.zrodlo;
+    if (zrodlo) { c.zrodlo = przelaczniki.dodaj(zrodlo); c.mapy = zrodlo.mapy[c.zrodlo] ?? c.mapy; }
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');

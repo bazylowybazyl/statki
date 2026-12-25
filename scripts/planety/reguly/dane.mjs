@@ -1,0 +1,42 @@
+// Dane liczbowe Ziemi dla reguł liczonych na procesorze (`tslCpu.mjs`): te same pliki i te same odczyty co na karcie.
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { BIAS, rozpakujRzezbe } from '../../../src/game/planeta21/rzezbaPomiaru.js';
+import { cechyZiemi, warstwyZiemi } from '../../../src/game/planeta21/ziemiaDane.js';
+import { N, szum3D } from '../../../src/game/planeta21/pole.js';
+import { poleProwincji } from '../../../src/3d/ziemiaLot/regulyZiemi.js';
+import { wlasna } from './tslCpu.mjs';
+
+const K = 'public/assets/planety/solar/earth/', czytaj = p => { const b = gunzipSync(readFileSync(K + p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+const zawin = (x, w) => ((x % w) + w) % w, przytnij = (y, h) => Math.min(h - 1, Math.max(0, y));
+
+/** Odczyt dwuliniowy tablicy `ile` kanałów w punkcie uv, jak próbnik karty: długość zawinięta, szerokość przycięta. */
+function liniowo(ile, { dane, w, h }, zamien) {
+  return uv => wlasna(ile, (i, wy, u, v) => {
+    const x = u[i] * w - 0.5, y = v[i] * h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), a = x - x0, b = y - y0;
+    const X0 = zawin(x0, w), X1 = zawin(x0 + 1, w), Y0 = przytnij(y0, h) * w, Y1 = przytnij(y0 + 1, h) * w;
+    for (let k = 0; k < ile; k++) {
+      const z = p => zamien(dane[ile * p + k], k);
+      wy[k][i] = (z(Y0 + X0) * (1 - a) + z(Y0 + X1) * a) * (1 - b) + (z(Y1 + X0) * (1 - a) + z(Y1 + X1) * a) * b;
+    }
+  }, uv);
+}
+
+export function daneZiemiCpu(R = 6371000) {
+  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), maski = new Uint8Array(czytaj('earth_lot_maski.bin')), szum = szum3D(21);
+  const mipy = [rzezba];
+  while (mipy.at(-1).w > 8) {
+    const { wys, w, h } = mipy.at(-1), W = w >> 1, H = h >> 1, nowe = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) nowe[y * W + x] = (wys[2 * y * w + 2 * x] + wys[2 * y * w + 2 * x + 1] + wys[(2 * y + 1) * w + 2 * x] + wys[(2 * y + 1) * w + 2 * x + 1]) / 4;
+    mipy.push({ wys: nowe, w: W, h: H });
+  }
+  const zPoziomu = (p, u, v) => { const { wys, w, h } = mipy[p], x = u * w - 0.5, y = v * h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), a = x - x0, b = y - y0;
+    const z = (i, j) => wys[przytnij(y0 + j, h) * w + zawin(x0 + i, w)]; return (z(0, 0) * (1 - a) + z(1, 0) * a) * (1 - b) + (z(0, 1) * (1 - a) + z(1, 1) * a) * b; };
+  return { R,
+    wezel: (x, y) => wlasna(1, (i, [o], X, Y) => { o[i] = rzezba.wys[przytnij(Y[i], rzezba.h) * rzezba.w + zawin(X[i], rzezba.w)] - BIAS; }, x, y),
+    poziom: (uv, lod) => wlasna(1, (i, [o], u, v, l) => { const p = Math.min(mipy.length - 1, Math.max(0, l[i])), a = Math.floor(p), t = p - a; const z = zPoziomu(a, u[i], v[i]);
+      o[i] = (t > 0 ? z * (1 - t) + zPoziomu(Math.min(a + 1, mipy.length - 1), u[i], v[i]) * t : z) - BIAS; }, uv, lod),
+    losowe: p => wlasna(4, (i, wy, x, y, z) => { const a = 4 * ((x[i] * 13 & (N - 1)) + N * ((y[i] * 19 & (N - 1)) + N * (z[i] * 23 & (N - 1)))); for (let k = 0; k < 4; k++) wy[k][i] = szum[a + k] / 255; }, p),
+    cechy: liniowo(4, cechyZiemi(lot), v => v / 255), prowincje: liniowo(4, poleProwincji(), v => v / 255),
+    maski: liniowo(4, { dane: maski, w: 4096, h: 2048 }, (v, k) => k === 2 ? v / 255 : (v - 128) / 127) };
+}

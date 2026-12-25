@@ -5,6 +5,7 @@
 // w klatce `klatka(…)` zawsze i `grunt(…)` obok `obraz.ustaw`.
 import { Group, SphereGeometry, Vector3 } from 'three/webgpu';
 import { Fn, cameraProjectionMatrix, max, min, uniform, vec4 } from 'three/tsl';
+import { zestawPlanety } from '../planetaReguly/globZRegul.js';
 import { utworzGryz } from './gryz3D.js';
 import { utworzGruntZOrbity } from './gruntZOrbity.js';
 import { utworzRuiny } from './ruiny3D.js';
@@ -16,6 +17,10 @@ import { utworzKorek } from './korek.js';
 import { utworzTerraNove } from './terraNova/terraNova.js';
 
 export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
+/** Liczby Ziemi z reguł na kartę (ekran ładowania). */
+export async function wczytajReguly(core) {
+  for (const t of await zestawPlanety('ziemia').wczytaj()) core.renderer.initTexture(t);
+}
 const OS = new Vector3(0, 1, 0);
 export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';
 /** Niżej w dziurze nie ma gruntu ani nieba silnika, tylko ściany i gwiazdy w otworze [m]. */
@@ -54,7 +59,8 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // Glob gry: gęstsza kula (przy 128 odcinkach cięciwa schodzi 2 km pod powierzchnię) i ta sama krawędź gryzu.
   cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
   // Domyślnie grunt w barwach globu, a glob ze szczegółem gruntu. `dawna` — paleta pustyni silnika z bliska (F2 „Ziemia z bliska”).
-  const gruntGlobu = k.zBliska === 'dawna' ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski);
+  // Ziemia z reguł nie ma map, z których korzysta `gruntZOrbity`: barwę kuli liczy jej własny materiał (`zestawZiemi.js`).
+  const gruntGlobu = k.zBliska === 'dawna' || k.zrodlo === 'generator' ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski);
   gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);

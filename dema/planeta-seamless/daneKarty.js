@@ -5,7 +5,7 @@ import { BIAS } from '../../src/game/planeta21/rzezbaPomiaru.js';
 import { dalej } from './dorzecza.js';
 
 // Wysokości drobnego pomiaru są wielokrotnością 8 m, więc przeliczenie na half float to odczyt z tablicy.
-function rzezbaKarty({ wys }) {
+export function rzezbaKarty({ wys }) {
   const NAJNIZEJ = -1024, kody = new Uint16Array(4224);
   for (let i = 0; i < kody.length; i++) kody[i] = DataUtils.toHalfFloat(8 * i + NAJNIZEJ - BIAS);
   const dane = new Uint16Array(wys.length);
