@@ -133,7 +133,7 @@ export function przemysl(T, D, t) {
         // ODKRYWKA: obrys z kilku garbów, 6 tarasów o różnej szerokości, zjazd ukośnie przez tarasy.
         const kat = atan(p.y, p.x).toVar(), garby = sin(kat.mul(3).add(o.cechy.z.mul(6))).mul(0.1).add(sin(kat.mul(5).add(o.cechy.w.mul(6))).mul(0.06)).add(szum.x.mul(0.1)).add(szum.y.mul(0.03)).add(0.86).toVar();
         const u = o.u.div(garby).toVar(), wDole = smoothstep(ostro.div(o.r).negate(), ostro.div(o.r), odw(u)).toVar(), gleb = odw(u).mul(4.4).add(sin(kat.mul(2).add(o.cechy.w.mul(9))).mul(0.35)).add(szum.x.mul(0.4)).toVar();
-        const st = fract(gleb).toVar(), nr = floor(gleb).toVar(), miek = min(ostro.mul(4.4).div(o.r), 0.3).toVar(), sciana = odw(smoothstep(miek.mul(0.5), miek.mul(1.6), st)).toVar(), widac = wchodzi(o.r.mul(0.22), piksel).toVar();
+        const st = fract(gleb).toVar(), nr = floor(gleb).toVar(), miek = min(ostro.mul(4.4).div(o.r), 0.3).toVar(), sciana = odw(smoothstep(0.34, max(miek.mul(1.6), 0.5), st)).mul(smoothstep(0, max(miek, 0.06), st)).toVar(), widac = wchodzi(o.r.mul(0.22), piksel).toVar();
         const naZewn = p.div(max(length(p), 1)).toVar(), zjazd = odw(smoothstep(0.012, 0.03, abs(fract(kat.div(6.283).add(u.mul(0.42)).add(o.cechy.z)).sub(0.5)))).mul(smoothstep(0.1, 0.2, u)).toVar();
         const wys = o.r.mul(0.022).toVar(), dol = max(nr.add(smoothstep(0, miek, st)), 0).toVar();
         // Zwałowiska: płaskie wierzchy, strome boki, sektorami wokół dołu.
@@ -144,8 +144,8 @@ export function przemysl(T, D, t) {
         const wStawie = odw(smoothstep(0.2, 0.21, length(p.div(o.r).sub(vec2(cos(o.cechy.w.mul(6.28)), sin(o.cechy.w.mul(6.28))).mul(1.45)).mul(vec2(1, 1.5))).add(szum.x.mul(0.16)).add(szum.y.mul(0.05)))).toVar();
         staw.assign(wStawie); maska.assign(max(max(wDole, halda), wStawie));
         h.assign(dol.mul(wys.negate()).mul(wDole).add(halda.mul(140)));
-        g.assign(zObrotu(o, naZewn.mul(sciana.mul(0.42).mul(odw(zjazd)).mul(widac).add(mix(0.05, 0.02, widac)).mul(wDole).sub(stokH.mul(znak).mul(0.3).mul(odw(wStawie))))));
-        jasno.assign(mix(halda.mul(0.35).sub(stokH.mul(0.2)), mix(0.1, mix(sciana.mul(-0.55).add(0.25), 0.7, zjazd), widac).sub(odw(u).mul(0.3)), wDole));
+        g.assign(zObrotu(o, naZewn.mul(sciana.mul(0.36).mul(odw(zjazd)).mul(widac).add(mix(0.05, 0.02, widac)).mul(wDole).sub(stokH.mul(znak).mul(0.3).mul(odw(wStawie))))));
+        jasno.assign(mix(halda.mul(0.35).sub(stokH.mul(0.2)), mix(0.1, mix(sciana.mul(-0.12).add(0.2), 0.7, zjazd), widac).sub(odw(u).mul(0.75)), wDole));
         swiatla.assign(max(wDole.mul(zjazd).mul(0.5), wDole.mul(step(0.9, los2(floor(p.div(900)))))));
       }); });
     });
