@@ -20,8 +20,9 @@ import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng,
 
 const args = parseArgs(), out = args.out || '.tmp/duzy-uklad/a', wyb = String(args.sceny || 'start,ciala,podroze').split(',');
 mkdirSync(out, { recursive: true });
-const { server, base } = await startVite(Number(args.port || 5641));
 const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
+// Serwer dopiero po dostaniu miejsca w kolejce Chrome: uruchomiony wcześniej nie zna plików dodanych w czasie czekania.
+const { server, base } = await startVite(Number(args.port || 5641));
 const { cdp } = chrome, logs = await attachLogs(chrome);
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
 // Zrzut zatrzymuje stronę, więc pomiar przestojów klatek pomija klatkę, w której wypadł.
