@@ -22,7 +22,7 @@
 
 import { MeshBuilder3D, SHIP3D_MAT as M, octPoly, rectPoly, ngonPoly } from '../meshBuilder3D.js';
 import { weaponGlbParts, WeaponGlbPart } from './weaponGlb.js';
-import { WIEZE_MARSA } from './wiezeMarsa.js';
+import { WIEZE_MARSA, WIEZE_OLIMPA } from './wiezeMarsa.js';
 import { WIEZE_TN } from './wiezeTN.js';
 
 // Skale z turret2D.js (SCALE_BY_SIZE, CATEGORY_TRIM) i ships.js (WEAPON_TIER_SCALE) —
@@ -44,6 +44,7 @@ export function weapon3DScale(def, hullTier = 'Capital') {
 export const WEAPON3D_FAMILY = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra',
   mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null, mars_grot: null,
+  mars_valkyrie4: 'marsValkyrie4', mars_kerber: 'torpedo', mars_superlaser: null,
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper', tn_orbis: 'tnGlowna', tn_orbis_g: 'tnGlowna', tn_orbis_m: 'tnBateria',
   railgun_mk1: 'tempest1', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1', tempest_ion_mk1: 'tempest1',
   railgun_mk2: 'tempest2', tempest_ion_mk2: 'tempest2',
@@ -74,7 +75,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
 
 /** Etykiety rodzin (galeria dema). */
 export const WEAPON3D_FAMILY_LABEL = Object.freeze({
-  marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsHydra: 'Mars · Hydra MIRV',
+  marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsValkyrie4: 'Mars · Valkyrie IV', marsHydra: 'Mars · Hydra MIRV',
   marsFlak: 'Mars · Flak', marsPd: 'Mars · Laser PD',
   tnGlowna: 'Terra Nova · kula laserowa', tnBateria: 'Terra Nova · mała kula laserowa', tnDzialko: 'Terra Nova · działko', tnFulmen: 'Terra Nova · komora Fulmena',
   pirateFang: 'Kieł', pirateRipper: 'Rozpruwacz',
@@ -224,6 +225,7 @@ function pirateTurret({ R, H, L }, heavy) {
 
 const FAMILIES = {
   ...WIEZE_MARSA,
+  ...WIEZE_OLIMPA,
   ...WIEZE_TN,
   pirateFang: P => pirateTurret(P, false),
   pirateRipper: P => pirateTurret(P, true),

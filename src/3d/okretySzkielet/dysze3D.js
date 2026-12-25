@@ -78,6 +78,12 @@ function wylotyMarsa(d) {
   for (let plyta = 0; plyta < ob.length; plyta++) {
     if (!ob[plyta].nazwa.startsWith('czesc__silnik-')) continue;
     const e = ob[plyta], [x, y, z] = e.transformacja.poczatek;
+    if (e.wylot) {      // wymiary z eksportu, [pół szerokości, pół wysokości]: „Olimp” ma szczeliny i okrągłe dysze naraz
+      const s = d.uklad?.s || 1, r = e.wylot[0] * s, k = e.wylot[1] / e.wylot[0];
+      wynik.push({ plyta, r, proporcja: k > 1.2 ? k : 1, skalaDlugosci: k > 1.2 ? 0.86 * r * Math.sqrt(k) : r,
+        p: [x * s - d.com[0], y * s - d.com[1], z * s - d.com[2]], d: [-1, 0, 0] });
+      continue;
+    }
     const r = szczelina ? 28 * SKALA_MARSA
       : 0.4 * Math.min(e.pudlo.max[1] - e.pudlo.min[1], e.pudlo.max[2] - e.pudlo.min[2]);
     wynik.push({ plyta, r, proporcja: szczelina ? 74 / 28 : 1, skalaDlugosci: szczelina ? 39 * SKALA_MARSA : r,

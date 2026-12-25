@@ -2,14 +2,20 @@
 // w ramie celu lub fizyki. Zmiana kamery po puszczeniu LPM nie obraca rzazu.
 // Opis stoi przy kursorze (kursor = centrum informacji, bez pudełek) pismem i barwami interfejsu (`src/gra/interfejs/rysik.js`).
 import { emiter, odcinekCiecia, SUPERBRON } from '../../okrety-szkielet/walka/superbronie.js';
-import { DEIMOS, wSektorzeDeimosa } from '../../okrety-szkielet/walka/deimos.js';
+import { osDeimosa, wSektorzeDeimosa } from '../../okrety-szkielet/walka/deimos.js';
 import { rzutNaEkran } from '../kamera.js';
 import { B } from '../interfejs/barwy.js';
 import { kmBitwy, luk, naTekst, szerTekstu, tekst } from '../interfejs/rysik.js';
 
-const stan = fiz => fiz.gracz?.deimos?.stan || fiz.superbronie?.stan;
+/** Działo osiowe okrętu gracza: superlaser („Olimp”, klawisz 8) albo bateria Deimos / Grot (4). */
+const osiowe = (g, rodzaj) => (rodzaj === 'superlaser' ? g?.superlaser : g?.deimos);
+/** Stan działa `rodzaj`. Bez rodzaju: tego, które jest w użyciu (okręt z superlaserem ma dwa takie działa, reszta jeden wspólny stan). */
+const stan = (fiz, rodzaj) => {
+  const g = fiz.gracz, L = g?.superlaser?.stan;
+  return L && (rodzaj === 'superlaser' || (!rodzaj && L.faza)) ? L : g?.deimos?.stan || fiz.superbronie?.stan;
+};
 const KOMUNIKATY = {
-  os: 'USTAW DZIÓB NA CEL  ±8°',
+  os: 'USTAW DZIÓB NA CEL',
   zajeta: 'SUPERBROŃ W UŻYCIU', czekaj: 'PRZEŁADOWANIE', cel: 'WSKAŻ OKRĘT',
   blokada: 'SUPERBROŃ ZABLOKOWANA', utrata: 'UTRACONO CEL', zasieg: 'POZA ZASIĘGIEM', anulowano: 'ANULOWANO',
   energia: 'ZA MAŁO ENERGII'
@@ -47,19 +53,21 @@ export class CelownikSuperbroni {
   reset() {
     this.wybor = ''; this.chwyt = null; this.bok = false;
     this.oczekuje = false;
-    this.nr = 0; this.faza = '';
+    this.nr = this.nrLasera = 0; this.faza = '';
   }
 
   poKroku() {
-    const s = stan(this.ctx.fiz);
+    const fiz = this.ctx.fiz, s = stan(fiz, 'deimos'), L = fiz.gracz?.superlaser?.stan;
     if (!s) return;
-    if (s.nr !== this.nr) {
-      this.oczekuje = false;
-      this.nr = s.nr;
-      const txt = KOMUNIKATY[s.wynik];
-      if (txt) this.ctx.komunikatWalki(txt, 'poza');
-    }
-    this.faza = s.faza;
+    if (s.nr !== this.nr) { this.nr = s.nr; this.odpowiedz(s.wynik); }
+    if (L && L.nr !== this.nrLasera) { this.nrLasera = L.nr; this.odpowiedz(L.wynik); }
+    this.faza = L?.faza || s.faza;
+  }
+
+  odpowiedz(wynik) {
+    this.oczekuje = false;
+    const txt = KOMUNIKATY[wynik];
+    if (txt) this.ctx.komunikatWalki(txt, 'poza');
   }
 
   anuluj() {
@@ -69,18 +77,25 @@ export class CelownikSuperbroni {
   }
 
   wybierz(rodzaj) {
-    if (this.ctx.fiz.gracz?.deimos && rodzaj === 'hexlance') rodzaj = 'deimos';
-    const ctx = this.ctx, s = stan(ctx.fiz);
+    const g = this.ctx.fiz.gracz;
+    if (g?.deimos && rodzaj === 'hexlance') rodzaj = 'deimos';
+    if (g?.superlaser && rodzaj === 'gungnir') rodzaj = 'superlaser';
+    const ctx = this.ctx, s = stan(ctx.fiz), czeka = stan(ctx.fiz, rodzaj)?.[rodzaj] || 0;
     if (this.oczekuje || this.wybor === rodzaj || s?.faza === 'ladowanie') { this.anuluj(); return; }
     this.anuluj();
-    if (ctx.S.pauza || !s || (rodzaj !== 'deimos' && ctx.fiz.gracz?.d.klucz !== 'atlas')) {
+    if (ctx.S.pauza || !s || (!osiowe(g, rodzaj) && g?.d.klucz !== 'atlas')) {
       ctx.komunikatWalki(ctx.S.pauza ? 'PAUZA' : 'WYMAGANY ATLAS', 'poza'); return;
     }
-    if (s.faza || s[rodzaj] > 0) {
-      ctx.komunikatWalki(s.faza ? KOMUNIKATY.zajeta : SUPERBRON[rodzaj].nazwa + ' · ' + Math.ceil(s[rodzaj]) + ' s', 'poza');
+    if (s.faza || czeka > 0) {
+      ctx.komunikatWalki(s.faza ? KOMUNIKATY.zajeta : SUPERBRON[rodzaj].nazwa + ' · ' + Math.ceil(czeka) + ' s', 'poza');
       return;
     }
     this.wybor = rodzaj;
+  }
+
+  /** Wylot działa → `p`. */
+  wylot(g, rodzaj) {
+    if (rodzaj === 'superlaser' && g.superlaser) osDeimosa(g, this.p, g.superlaser.cfg); else emiter(g, this.p);
   }
 
   // Znak osi poprzecznej ustalamy w chwili potwierdzenia, także w wolnej kamerze.
@@ -92,7 +107,7 @@ export class CelownikSuperbroni {
   ustawCel(cel) {
     const g = this.ctx.fiz.gracz;
     if (!cel || !g) return false;
-    emiter(g, this.p);
+    this.wylot(g, this.wybor);
     if (cel.okret != null) {
       const o = this.ctx.fiz.okrety;
       for (let i = 0; i < o.length; i++) if (o[i].id === cel.okret) {
@@ -152,7 +167,7 @@ export class CelownikSuperbroni {
   rysuj(k, cam, mysz, u1 = cam.viewH / 1080, celownik = null) {
     const ctx = this.ctx, s = stan(ctx.fiz);
     if (!s || (!ctx.fiz.gracz?.deimos && ctx.fiz.gracz?.d.klucz !== 'atlas')) return;
-    const lad = s.faza === 'ladowanie', seria = s.rodzaj === 'deimos' && s.faza === 'strzal';
+    const lad = s.faza === 'ladowanie', kil = (this.wybor || s.rodzaj) === 'superlaser', seria = (kil || s.rodzaj === 'deimos') && s.faza === 'strzal';
     const rodzaj = this.wybor || ((lad || seria) && s.rodzaj);
     if (!rodzaj) return;
     const laser = rodzaj === 'gungnir', u = ctx.u;
@@ -165,11 +180,11 @@ export class CelownikSuperbroni {
       jest = this.ustawCel(this.chwyt || (mysz.nad && this.celKursora(ctx)));
       if (jest && laser) poziom = this.poziom();
     }
-    const p = this.p, c = this.c, karta = SUPERBRON[rodzaj];
+    const g = ctx.fiz.gracz, mars = kil || rodzaj === 'deimos', cfg = mars ? osiowe(g, rodzaj)?.cfg : null;
+    const p = this.p, c = this.c, karta = cfg || SUPERBRON[rodzaj];
     const d = Math.sqrt((c[0]-p[0])**2 + (c[1]-p[1])**2 + (c[2]-p[2])**2);
-    const mars = rodzaj === 'deimos', g = ctx.fiz.gracz;
-    if (mars && !jest) emiter(g, p);
-    const os = !mars || wSektorzeDeimosa(g, p, c, d);
+    if (mars && !jest) this.wylot(g, rodzaj);
+    const os = !mars || wSektorzeDeimosa(g, p, c, d, karta);
     const ok = jest && os && d <= karta.zasieg;
     const kolor = !ok ? '#ffb573' : mars ? '#ff6760' : laser ? '#74ffc4' : '#92deff';
     k.save(); k.lineCap = 'round'; k.shadowColor = '#020b11'; k.shadowBlur = 4;
@@ -177,7 +192,7 @@ export class CelownikSuperbroni {
       const R = g.model.ramaM.R, a = rzutNaEkran(cam, u.X+p[0], u.Y+p[1], p[2], this.a);
       k.strokeStyle = '#ff7466'; k.globalAlpha = 0.62; k.lineWidth = 1.4; k.setLineDash(KRESKI);
       for (let i = -1; i <= 1; i += 2) {
-        const h = Math.tan(DEIMOS.kat)*i;
+        const h = Math.tan(karta.kat)*i;
         const b = rzutNaEkran(cam, u.X+p[0]+R[0]+h*R[1], u.Y+p[1]+R[3]+h*R[4], p[2]+R[6]+h*R[7], this.b);
         const dx = b.x-a.x, dy = b.y-a.y, t = 2*Math.max(cam.viewW,cam.viewH)/(Math.max(Math.abs(dx),Math.abs(dy)) || 1);
         b.x = a.x + dx*t; b.y = a.y + dy*t;
@@ -217,7 +232,7 @@ export class CelownikSuperbroni {
     if (przy) {
       if (lad) luk(k, przy.x, przy.y, 19*u1, 19*u1, -Math.PI/2, -Math.PI/2 + 2*Math.PI*Math.max(0.01, s.u), u1, B.zar, 3.4, 1.7);
       const sposob = mars ? 'z dziobu' : laser ? (poziom ? 'tnie w poprzek' : 'tnie od dołu do góry') : 'przebija na wylot';
-      const stanB = seria ? 'salwa ' + s.pary + ' z 4' : lad ? naTekst((1-s.u)*karta.karta.chargeTime, 1) + ' s' : 'gotowa';
+      const stanB = seria ? (kil ? naTekst((1-s.u)*karta.karta.superlaser.sustain, 1) + ' s' : 'salwa ' + s.pary + ' z 4') : lad ? naTekst((1-s.u)*karta.karta.chargeTime, 1) + ' s' : 'gotowa';
       const opis = !jest ? 'wskaż cel' : !os ? 'obróć okręt dziobem na cel' : ok ? sposob + ', ' + kmBitwy(d) : 'poza zasięgiem, ' + kmBitwy(d);
       const rada = seria ? 'trzymaj cel przed dziobem' : lad ? 'prawy przycisk przerywa' : !laser ? 'lewy strzela, prawy anuluje'
         : this.chwyt ? 'puść, żeby strzelić, prawy anuluje' : 'przeciągnij w bok, żeby ciąć w poprzek';

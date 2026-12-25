@@ -42,8 +42,8 @@ paths:
   z trafionym reaktorem. Pobór uzbrojenia przy ciągłym ogniu obok mocy reaktora pokazuje ekran uzbrojenia (`poborBroni`).
 - Siłę sprawdza się POJEDYNKIEM w rdzeniu, nie samą sumą obrażeń: Aquila rozbija dwa Iron Skulle w ~145 s, okręt Marsa w ~80 s. Dwie
   pułapki, które suma ukryła: impuls wiązki zadaje pełne `baseDamage` (seria 11 impulsów = 11 ×), a rakieta bez `falaWewnatrz` wybucha
-  w środku kadłuba z pełną siłą, dwadzieścia razy mocniej niż Cruise.
-- Pilot okrętu z `kursOgnia: 'sila'` (Aquila, Augusta) ustawia się po sile ognia, nie po liczbie luf. Bez tego Aquila walczyła bokiem
+  w środku kadłuba z pełną siłą, dwadzieścia razy mocniej niż Cruise. Wyjątkiem jest `torpedo_salvo`; Kerber „Olimpa” ma falę jak rakiety.
+- Pilot okrętu z `kursOgnia: 'sila'` (Aquila, Augusta, Olimp) ustawia się po sile ognia, nie po liczbie luf. Bez tego Aquila walczyła bokiem
   i jedna z dwóch wielkich kul nigdy nie strzelała.
 
 ## Rakiety energetyczne

@@ -18,6 +18,7 @@ const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
   'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], tn_fulmen: [8, 0] },
   'augusta-tn': { tn_orbis_g: [5, 0], tn_orbis: [17, 3], tn_orbis_m: [38, 8], ciws_mk1: [48, 10], tn_fulmen: [38, 0], tn_fulmen_t: [12, 0] },
+  'olimp-mars': { mars_valkyrie4: [12, 3], mars_valkyrie: [42, 12], mars_phobos: [40, 14], mars_flak: [34, 12], mars_pd: [50, 16], mars_hydra: [30, 0], mars_kerber: [12, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
   'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
   'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },
@@ -79,16 +80,24 @@ const male = {
 };
 // Superkapitał ma 5,3 km długości i 2,3 km szerokości: punkty z tabel wyżej wypadałyby w jego kadłubie albo tuż przy nim.
 // Małe kule przy lancy patrzą między kadłubami w górę, więc dostają jeszcze cele wysoko nad obiema burtami.
-const sektoryOkretu = (k) => (k !== 'augusta-tn' ? sektory : { ...Object.fromEntries(Object.entries(sektory).map(([n, p]) => [n, p.map((v) => 2 * v)])),
+const DUZE = ['augusta-tn', 'olimp-mars'];
+const sektoryOkretu = (k) => (!DUZE.includes(k) ? sektory : { ...Object.fromEntries(Object.entries(sektory).map(([n, p]) => [n, p.map((v) => 2 * v)])),
   nadLewa: [600, 2600, 5200], nadPrawa: [600, -2600, 5200], nadDziobem: [4200, 0, 4400], nadRufa: [-3600, 0, 4800] });
-const maleOkretu = (k) => (k !== 'augusta-tn' ? male : {
+const maleOkretu = (k) => (!DUZE.includes(k) ? male : {
   nad: [600, 900, 1700], pod: [600, 900, -1700], lewa: [0, 2300, 0], prawa: [0, -2300, 0],
   dziob: [1800, 0, -1400], rufa: [-1500, 0, -1500], pion: [135, 0, -1800], zasloniety: [0, 0, 0]
 });
-// Cel pod samym kilem: działo z lufami nie podnosi się tak stromo, a kula laserowa (do 85°) sięga go spod kadłuba.
+// Cel pod samym kilem: działo z lufami nie podnosi się tak stromo, a kula laserowa (do 85°) i działo na pochyłej burcie sięgają go spod
+// kadłuba. Podniesienie liczy się od płaszczyzny obrotu wieży, więc przy pochyłej osi trzeba mniej.
 function siegaPionu(w, [x, y, z]) {
-  const dx = x - w.p[0], dy = y - w.p[1], dz = z - w.p[2];
-  return w.grupa <= 2 && w.gora < 0 && Math.atan2(Math.abs(dz), Math.hypot(dx, dy)) <= RODZINY_WIEZ[w.rodzina].katMax;
+  const v = [x - w.p[0], y - w.p[1], z - w.p[2]], os = w.osie ? [w.osie[2], w.osie[5], w.osie[8]] : [0, 0, w.gora], R = RODZINY_WIEZ[w.rodzina];
+  const kat = Math.asin((v[0] * os[0] + v[1] * os[1] + v[2] * os[2]) / Math.hypot(...v));
+  return w.grupa <= 2 && w.gora < 0 && kat <= R.katMax && kat >= R.katMin;
+}
+/** Wieża na cokole obraca lufy ponad niższym sąsiadem (dolne czterolufowe „Olimpa” pod stępką). */
+function ponad(w, v) {
+  const lufy = (q) => -q.p[2] + RODZINY_WIEZ[q.rodzina].t[1] * q.skala, wysunieta = (q) => (RODZINY_WIEZ[q.rodzina].t[0] + RODZINY_WIEZ[q.rodzina].wylot) * q.skala;
+  return lufy(w) + wysunieta(w) * Math.sin(RODZINY_WIEZ[w.rodzina].katMin) > lufy(v) + 15 * v.skala;
 }
 function sprawdzSektor(salwa, nazwa, pionowo) {
   const obie = nazwa === 'lewa' || nazwa === 'prawa';
@@ -117,17 +126,20 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
       }
       assert.deepEqual(stan, uzbrojenie[k]);
       const dysze = (DYSZE_MODELI[k] || rozstawDysz(d)).pion.filter(n => n.nz < 0);
+      const zerwane = new Set();
+      const plytaNosna = (w) => { let o = w.o; for (let j = 0; j < 2 && ob[o].podpora; j++) o = M.nazwa.indexOf(ob[o].podpora); return o; };
       for (const w of dol) {
-        assert.equal(T.zyje[T.def.indexOf(w)], 1, w.nazwa + ' działa po utracie sąsiednich płyt');
+        const wspolna = zerwane.has(plytaNosna(w));       // na superkapitale dwie wieże potrafią stać na jednej blasze: giną razem z nią
+        assert.equal(T.zyje[T.def.indexOf(w)], wspolna ? 0 : 1, w.nazwa + ' działa po utracie sąsiednich płyt');
+        if (wspolna) continue;
         const [x, y, z] = w.p.map((q, i) => q + d.com[i]);
         assert.ok(z < 0 && !w.wyrzutnia);
         for (const n of dysze) assert.ok(Math.hypot(n.x - x, n.y - y) > n.r + promien(w), w.nazwa + ' dysza');
         for (const v of dol) if (v !== w) {
-          assert.ok(Math.hypot(v.p[0] - w.p[0], v.p[1] - w.p[1]) > promien(w) + promien(v), w.nazwa + ' i ' + v.nazwa);
+          assert.ok(Math.hypot(v.p[0] - w.p[0], v.p[1] - w.p[1]) > promien(w) + promien(v) || ponad(w, v) || ponad(v, w), w.nazwa + ' i ' + v.nazwa);
         }
-        let o = w.o;
-        const stopa = w.ukryjCzesc ? M.nazwa.indexOf(ob[w.o].podpora) : w.o;
-        for (let j = 0; j < 2 && ob[o].podpora; j++) o = M.nazwa.indexOf(ob[o].podpora);
+        const o = plytaNosna(w), stopa = w.ukryjCzesc ? M.nazwa.indexOf(ob[w.o].podpora) : w.o;
+        zerwane.add(o);
         assert.equal(ob[o].typ, 'plyta', w.nazwa);
         // W osi czopa musi leżeć trójkąt wskazanej płyty, dosięgany przez barbetę.
         const [cx, cy, cz] = w.p, pudla = d.glb.trafienia.aabb;

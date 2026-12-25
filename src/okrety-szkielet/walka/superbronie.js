@@ -4,23 +4,23 @@
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { DT } from '../stale.js';
-import { POZA_FLOAT } from '../plyty/plyty.js';
-import { odcinekOdcinek } from '../wnetrznosci/wnetrznosci.js';
 import { wejscieOdcinka } from '../tarcze/ksztalt.js';
 import { KLASA_TARCZY, POSTAWA_TARCZ } from '../tarcze/tarcza.js';
 import { RODZAJ } from './bronie.js';
 import { blokadaNapedu } from './walka.js';
 import { DEIMOS, osDeimosa } from './deimos.js';
+import { SUPERLASER } from './superlaser.js';
+import { tnijKadlub } from './ciecie.js';
 
 const H = MASTER_WEAPONS.hexlance_siege, G = MASTER_WEAPONS.death_ray;
 const ROZLOT = 64;  // j./s prędkości względnej od rozprężenia plazmy w rzazie
 export const SUPERBRON = Object.freeze({
-  deimos: DEIMOS,
+  deimos: DEIMOS, superlaser: SUPERLASER,
   hexlance: Object.freeze({ nazwa: 'HEXLANCE', karta: H, zasieg: H.baseRange * 2, promien: 38 }),
   gungnir: Object.freeze({ nazwa: 'GUNGNIR', karta: G, zasieg: G.baseRange * 2, promien: G.deathRay.cutHalfWidth })
 });
 export const POL_CIECIA = 360;
-const tmp = new Float64Array(3), A = new Float64Array(3), B = new Float64Array(3), D = new Float64Array(2);
+const tmp = new Float64Array(3), A = new Float64Array(3), B = new Float64Array(3), D = new Float64Array(3);
 
 export function emiter(g, p) {
   if (g.deimos) return osDeimosa(g, p);
@@ -96,7 +96,8 @@ export class Superbronie {
   }
 
   uruchom(rodzaj, cel, poziom = 0) {
-    const g = this.sc.gracz;
+    const g = this.sc.gracz, L = g?.superlaser;
+    if (L && (rodzaj === 'superlaser' || (rodzaj === 'anuluj' && L.stan.faza))) return L.uruchom(this.sc, g, rodzaj, cel);
     if (g?.deimos) return g.deimos.uruchom(this.sc, g, rodzaj, cel);
     const s = this.stan;
     if (rodzaj === 'anuluj') {
@@ -136,7 +137,7 @@ export class Superbronie {
 
   krok() {
     const okrety = this.sc.okrety;
-    for (let i = 0; i < okrety.length; i++) okrety[i].deimos?.krok(this.sc, okrety[i]);
+    for (let i = 0; i < okrety.length; i++) { okrety[i].deimos?.krok(this.sc, okrety[i]); okrety[i].superlaser?.krok(this.sc, okrety[i]); }
     const s = this.stan;
     if (!s.faza && !s.hexlance && !s.gungnir) return;
     this.doWyslania = true;
@@ -258,47 +259,9 @@ export class Superbronie {
         s.tarcze++; traf = t;
       }
     }
-    // Kapsuła odcinka w ramie M. Test całych belek chwyta też długie przęsła,
-    // których oba węzły leżą po przeciwnych stronach rzazu.
-    const X = ok.X, sz = ok.sz, maska = ok.maskaCiecia, r2 = r*r;
-    let nb = 0, np = 0;
-    for (let e = 0; e < sz.a.length; e++) {
-      if (ok.zerw[e] || sz.niewid?.[e]) continue;
-      const i = 3*sz.a[e], j = 3*sz.b[e];
-      odcinekOdcinek(X[i], X[i+1], X[i+2], X[j], X[j+1], X[j+2], x, y, z, B[0], B[1], B[2], D);
-      if (!(D[0] <= r2)) continue;
-      maska[e] = 1; nb++; traf = Math.min(traf, D[1]);
-    }
-    if (nb) {
-      m.zerwijBelkiMaska(maska);
-      const R = m.ramaM.R;
-      for (let e = 0; e < maska.length; e++) if (maska[e]) {
-        maska[e] = 0; ok.zerw[e] = 1;
-        const a = sz.a[e], b = sz.b[e], i = a*3, j = b*3;
-        const u = X[i]-X[j], v = X[i+1]-X[j+1], w = X[i+2]-X[j+2];
-        const k = 18 / (Math.sqrt(u*u + v*v + w*w) || 1);
-        const vx = (R[0]*u + R[1]*v + R[2]*w)*k, vy = (R[3]*u + R[4]*v + R[5]*w)*k, vz = (R[6]*u + R[7]*v + R[8]*w)*k;
-        m.pchnij(a, vx, vy, vz); m.pchnij(b, -vx, -vy, -vz);
-      }
-    }
-    const st = ok.stan, C = st.M.srodek, P = st.poza;
-    for (let o = 0; o < st.n; o++) {
-      if (st.stan[o] !== 0) continue;
-      const j = o*POZA_FLOAT, i = o*3, u = C[i], v = C[i+1], w = C[i+2];
-      const px = P[j]*u + P[j+1]*v + P[j+2]*w + P[j+3] - x;
-      const py = P[j+4]*u + P[j+5]*v + P[j+6]*w + P[j+7] - y;
-      const pz = P[j+8]*u + P[j+9]*v + P[j+10]*w + P[j+11] - z;
-      const t = Math.max(0, Math.min(1, (px*dx + py*dy + pz*dz) / dl2));
-      if ((px - dx*t)**2 + (py - dy*t)**2 + (pz - dz*t)**2 <= r2) {
-        st.hp[o] = 0; st.ukryj(o); np++; traf = Math.min(traf, t);
-      }
-    }
-    if (nb || np) {
-      s.belki += nb; s.plyty += np;
-      ok.wymusBelki = ok.liniaBrudna = ok.brylyBrudne = true;
-      if (ok.wn) ok.wn.kadlubBrudny = true;
-      ok.ostatniStyk = this.sc.czas;
-    }
+    tnijKadlub(ok, x, y, z, B, r, this.sc.czas, D);
+    s.belki += D[0]; s.plyty += D[1];
+    traf = Math.min(traf, D[2]);
     if (traf <= 1) {
       s.ix = ax + (bx-ax)*traf; s.iy = ay + (by-ay)*traf; s.iz = az + (bz-az)*traf; s.kontakt = 0;
     }

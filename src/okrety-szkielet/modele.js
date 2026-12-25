@@ -42,6 +42,10 @@ export const MODELE_SZKIELETU = Object.freeze({
   // Model w pliku ma skalę 1:3 i tyle węzłów co Aquila, więc siatki styku też są trzy razy rzadsze (`oczko`).
   'augusta-tn': Object.freeze({ nazwa: 'Augusta', kat: `${B}/augusta-tn`, glb: 'augusta-tn-plyty.glb', uklad: Object.freeze({ s: 3, dx: 0, dy: 0 }), oczko: 3, naZyczenie: true,
     naped: 'augusta', lotGracza: 'augusta', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 5, wiezeZPodstawy: true, kursOgnia: 'sila' }),
+  // Superkapitał Marsa, 5,3 km (użytkownik 2026-12-25: „Trzeba też wymodelować supercapital Marsa”, potem „wpinaj”), z
+  // `scripts/blender/olimp_mars/eksport_gry.py`. Nazwa robocza. Superlaser w osi kadłuba: `walka/superlaser.js`.
+  'olimp-mars': Object.freeze({ nazwa: 'Olimp', kat: `${B}/olimp-mars`, glb: 'olimp-mars-plyty.glb', uklad: Object.freeze({ s: 3, dx: 0, dy: 0 }), oczko: 3, naZyczenie: true,
+    naped: 'olimp', lotGracza: 'olimp', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 5, mars: true, wiezeZPodstawy: true, kursOgnia: 'sila' }),
   // Okręty Marsa z `scripts/blender/mars/eksport_gry.py <model>`: wieże Marsa w skali z promienia podstawy (`wiezeZPodstawy`).
   'pancernik-mars': Object.freeze({ nazwa: 'Pancernik Marsa', kat: `${B}/pancernik-mars`, glb: 'pancernik-mars-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.7, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
   'niszczyciel-mars': Object.freeze({ nazwa: 'Niszczyciel M-07', kat: `${B}/niszczyciel-mars`, glb: 'niszczyciel-mars-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', twardosc: 0.55, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
@@ -113,7 +117,7 @@ export function stabilizatorModelu(klucz) {
  * nie ma wpisu w tabeli okrętów — masa klasy pancernika (50 tys.), do zmiany, gdy dostanie swój. Bez wpisu — masa z objętości.
  */
 // Okręty Marsa: klasa TN × ~1,2 (dłuższe kadłuby: pancernik 700 j., M-07 320 j., M-14 160 j.).
-export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'augusta-tn': 4200000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
+export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'augusta-tn': 4200000, 'olimp-mars': 5000000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
   'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000, 'jacht-tn': 36000 });
 export function masaGryModelu(klucz) {
   const m = MASY_GRY[klucz] ?? MODELE_SZKIELETU[klucz]?.masaGry;   // obiekt próbny niesie masę we własnym wpisie
@@ -220,6 +224,26 @@ export const DYSZE_MODELI = Object.freeze({
     { x: 549.9, y: -841.2, z: 78.8, nx: 0.094, ny: -0.538, nz: 0.838, r: 36 },
     { x: -1600, y: 941.6, z: 0, nx: -0.045, ny: 0.846, nz: 0.532, r: 36 },
     { x: -1600, y: -941.6, z: 0, nx: -0.045, ny: -0.846, nz: 0.532, r: 36 }
+  ]) }),
+  // Olimp: dziób jest gęsto obstawiony wieżami, więc przednie dysze stoją na skosach ramion i na ich dnie.
+  'olimp-mars': Object.freeze({ pion: Object.freeze([
+    { x: 2080, y: 172, z: 108.9, nx: 0.067, ny: -0.44, nz: 0.895, r: 36 },
+    { x: 2080, y: -172, z: 108.9, nx: 0.067, ny: 0.44, nz: 0.895, r: 36 },
+    { x: 2059.9, y: 237.6, z: -134.3, nx: 0.084, ny: 0.295, nz: -0.952, r: 36 },
+    { x: 2059.9, y: -237.6, z: -134.3, nx: 0.084, ny: -0.295, nz: -0.952, r: 36 },
+    { x: -150, y: 497.8, z: 276.2, nx: 0.008, ny: 0.413, nz: 0.911, r: 36 },
+    { x: -150, y: -497.8, z: 276.2, nx: 0.008, ny: -0.413, nz: 0.911, r: 36 },
+    { x: -120, y: 385, z: -294.5, nx: 0.035, ny: 0.21, nz: -0.977, r: 36 },
+    { x: -120, y: -385, z: -294.5, nx: 0.035, ny: -0.21, nz: -0.977, r: 36 },
+    { x: -1830, y: 564.9, z: 213.8, nx: -0.092, ny: -0.14, nz: 0.986, r: 36 },
+    { x: -1830, y: -564.9, z: 213.8, nx: -0.092, ny: 0.14, nz: 0.986, r: 36 },
+    { x: -1650, y: 700, z: -191.1, nx: -0.005, ny: 0.173, nz: -0.985, r: 36 },
+    { x: -1650, y: -700, z: -191.1, nx: -0.005, ny: -0.173, nz: -0.985, r: 36 }
+  ]), bok: Object.freeze([
+    { x: 2160, y: 326.1, z: 50, nx: 0.139, ny: 0.62, nz: 0.772, r: 36 },
+    { x: 2160, y: -326.1, z: 50, nx: 0.139, ny: -0.62, nz: 0.772, r: 36 },
+    { x: -1230, y: 861.9, z: 139.7, nx: 0.002, ny: 0.687, nz: 0.727, r: 36 },
+    { x: -1230, y: -861.9, z: 139.7, nx: 0.002, ny: -0.687, nz: 0.727, r: 36 }
   ]) }),
   // M-14: rozstaw z automatu, środkowa dolna para przesunięta z x 2 na x −26 — pod dnem w x 2,9 stoi Flak („Obrona dolna”).
   'fregata-mars': Object.freeze({ pion: Object.freeze([

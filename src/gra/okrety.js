@@ -54,9 +54,10 @@ export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace')
 /** Superkapitał w bitwie testowej: duży model, więc wczytuje się tylko na życzenie (`naZyczenie` w rejestrze modeli). */
 export const PRZELACZNIK_SUPERKAPITALU = Object.freeze({
   id: 'superkapitalBitwy', nazwa: 'Superkapitał w bitwie testowej', krotko: 'superkapitał', tryb: 'przeladuj', domyslna: 'nie',
-  opis: 'Augusta ma 5,3 km i sporo waży w pamięci, więc gra wczytuje ją tylko na życzenie: gdy nią lecisz albo gdy włączysz ją tutaj. Wtedy jest też na liście w panelu „Bitwa testowa” ([).',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'nie', etykieta: 'bez niej' }), Object.freeze({ wartosc: 'augusta-tn', etykieta: 'Augusta' })])
+  opis: 'Augusta (Terra Nova) i Olimp (Mars) mają po ponad 5 km i sporo ważą w pamięci, więc gra wczytuje je tylko na życzenie: gdy nimi lecisz albo gdy włączysz je tutaj. Wtedy są też na liście w panelu „Bitwa testowa” ([).',
+  opcje: Object.freeze([['nie', 'bez nich'], ['augusta-tn', 'Augusta'], ['olimp-mars', 'Olimp'], ['oba', 'oba']].map(([wartosc, etykieta]) => Object.freeze({ wartosc, etykieta })))
 });
+const SUPERKAPITALY = Object.freeze(['augusta-tn', 'olimp-mars']);
 
 /**
  * Pliki wszystkich modeli, także okrętów dodawanych z panelu flot dopiero w biegu, i taranu-bryły. `potrzebne` — klucze dużych
@@ -65,7 +66,8 @@ export const PRZELACZNIK_SUPERKAPITALU = Object.freeze({
 export async function wczytajModele(postep = () => {}, probne = false, potrzebne = []) {
   const t0 = performance.now(), uwagi = [];
   postep('okręty: szkielety, płyty, modele…');
-  const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => (probne || !MODELE_SZKIELETU[k].probny) && (!MODELE_SZKIELETU[k].naZyczenie || potrzebne.includes(k)));
+  const naZyczenie = (k) => potrzebne.includes(k) || (potrzebne.includes('oba') && SUPERKAPITALY.includes(k));
+  const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => (probne || !MODELE_SZKIELETU[k].probny) && (!MODELE_SZKIELETU[k].naZyczenie || naZyczenie(k)));
   const surowe = {};
   await Promise.all(klucze.map(async (k) => {
     const p = plikiModelu(k);

@@ -340,6 +340,9 @@ export function decyzja(sc, ok, A, dt, U, K) {
     const oA = doCelu - burty.bias, oB = doCelu + burty.bias;
     Z.face = !burty.sym || Math.abs(zawin(oA - npc.angle)) <= Math.abs(zawin(oB - npc.angle)) ? oA : oB;
   }
+  // superlaser w użyciu: dziób stoi na jego punkcie celu od ładowania do końca wiązki (`walka/superlaser.js`)
+  const laser = ok.superlaser;
+  if (laser?.stan.faza && laser.cel === cel) Z.face = Math.atan2(laser.c[1] - p.y, laser.c[0] - p.x);
   // odwrót daleko od dystansu odwrotu: dziób w kierunku lotu (ucieka naprzód z dopalaczem; wstecz okręt cofa się wolno
   // i nie wychodzi z zasięgu ognia przed odbudową) — na dystansie odwrotu znów kurs bojowy
   if (presja > 1 && dist < band.range * 0.9) Z.face = NaN;

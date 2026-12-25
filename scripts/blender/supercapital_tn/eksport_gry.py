@@ -39,6 +39,8 @@ SKALA = 1.0                                         # model w pliku gry względe
 # Oś lampy i żaru rozpoznaje gra po nazwie materiału (`zasilanie.js`, `dysze3D.js`). Reszta zachowuje nazwę generatora.
 MATERIALY = {'swiatlo': 'lampaBiala', 'okno': 'okno', 'lampa_c': 'lampaCzerwona', 'lampa_z': 'lampaZielona', 'zar': 'zar',
              'grafit': 'stalCiemna'}
+ZAR = 'zar'                                         # farba żaru w dyszach: jej brzeg wyznacza wylot
+WYLOTY = False                                      # zapisz wymiary wylotów w `plyty.json` (dysze Marsa: szczeliny i koła na jednym okręcie)
 # Złoto i miedź tylko w grze: barwa, metaliczność, szorstkość. W czarnym kosmosie metal nie ma czego odbijać i z farbą z renderów
 # okucia były ciemnobrązowe. Te same liczby ma `wiezeTN.js` (szorstkość × 0,8).
 FARBY_GRY = {'zloto': ((.76, .47, .16), .35, .34), 'zloto_c': ((.45, .26, .095), .35, .42), 'miedz': ((.42, .19, .09), .5, .42)}
@@ -213,9 +215,9 @@ def scena_plyt():
             raise ValueError('Powtórzona nazwa ' + nowa)
         if nowa.startswith('systemy__silnik-'):
             zar = [ob.matrix_world @ ob.data.vertices[i].co for p in ob.data.polygons
-                   if ob.material_slots[p.material_index].material.name == 'zar' for i in p.vertices]
-            silniki.append(dict(nazwa=nowa, wylot=list(ob.matrix_world.translation),
-                                promien=(max(v.y for v in zar) - min(v.y for v in zar)) / 2))
+                   if ob.material_slots[p.material_index].material.name == ZAR for i in p.vertices]
+            silniki.append(dict(nazwa=nowa, wylot=list(ob.matrix_world.translation), promien=(max(v.y for v in zar) - min(v.y for v in zar)) / 2,
+                                wysokosc=(max(v.z for v in zar) - min(v.z for v in zar)) / 2))
         obiekty.append(ob)
         if nowa.startswith('pancerz__napis'):
             obiekty.append(odetnij_litery(bpy, ob))
@@ -428,6 +430,8 @@ def przygotuj():
         zmien('wnetrze.py', *zmiana)
     for zmiana in LUZNE:
         zmien('rzadki.py', *zmiana)
+    # Węzły wręgi leżą w jednej płaszczyźnie dopiero po zaokrągleniu przy zapisie. Bez tego szum w czwartym miejscu udawał sztywność.
+    zmien('rzadki.py', 'P = g.P[:N].copy(); baza = ', 'P = g.P[:N].round(3); baza = ')
     zmien('rzadki.py', 'if not n.startswith(tuple(pomin))})\n', 'if not n.startswith(tuple(pomin))}, skosy=96, szyja=%r)\n' % (SZYJA,))
     with (NARZEDZIA / 'modele.py').open('a', encoding='utf8') as plik:
         plik.write(f'\nMODELE[{MODEL!r}] = ' + repr(dict(katalog=MODEL, glb=f'eksport/{MODEL}.glb', wyjscie=f'{MODEL}-plyty.glb',
@@ -530,7 +534,8 @@ def dopisz():
     """Płyty nośne dolnych wież, promienie obrotnic i objętość do masy w `plyty.json` obu profili."""
     sys.path.insert(0, str(TU.parent))
     from dolne_baterie import koduj
-    mocowania = json.loads((EKS / 'raport.json').read_text(encoding='utf8'))['mocowania']
+    raport = json.loads((EKS / 'raport.json').read_text(encoding='utf8'))
+    mocowania, wyloty = raport['mocowania'], {s['nazwa']: s for s in raport['silnikiMain']} if WYLOTY else {}
     zrodlo = {f: json.loads((EKS / f / 'plyty.json').read_text(encoding='utf8')) for f in ('.', 'rzadki')}
     dolne = [e for e in zrodlo['.']['obiekty'] if e['nazwa'].startswith('czesc__bron-') and e['transformacja']['macierz'][2][2] < 0]
     # pod wieżą na skosie płyta nośna leży wzdłuż jej osi, nie w pionie: pytamy tuż nad czopem
@@ -543,6 +548,9 @@ def dopisz():
         for e in pj['obiekty']:
             if e['nazwa'] in podpory:
                 e['podpora'] = podpory[e['nazwa']]
+            if e.get('obiektSceny') in wyloty and e['nazwa'].startswith('czesc__silnik'):
+                s = wyloty[e['obiektSceny']]
+                e['wylot'] = [round(s['promien'], 3), round(s['wysokosc'], 3)]
             m = mocowania.get(e.get('obiektSceny'))
             if m and 'skala' in m:
                 e['skala'] = m['skala']

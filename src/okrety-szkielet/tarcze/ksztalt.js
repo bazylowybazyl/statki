@@ -67,6 +67,13 @@ function zbudujKsztalt(mapa, obrys) {
   const pad = Math.min(T.odstepMax * mapa.cell / 4, Math.max(T.odstepMin, T.odstepUdzial * polMax + T.odstepStaly));
   const c = [(ob.x0 + ob.x1) / 2, (ob.y0 + ob.y1) / 2, (ob.z0 + ob.z1) / 2];
   const e = [(ob.x1 - ob.x0) / 2 + pad, (ob.y1 - ob.y0) / 2 + pad, (ob.z1 - ob.z0) / 2 + pad];
+  // Wysoka wieża dowodzenia potrafi wynieść środek pudła ponad kadłub („Olimp” ma tam otwarty kanał lasera). Pole liczone z punktu
+  // poza bryłą zapadało się w lej aż do niego, więc środek schodzi wtedy w połowę kadłuba pod sobą.
+  const kol = Math.floor((c[1] - mapa.y0) / mapa.cell) * mapa.W + Math.floor((c[0] - mapa.x0) / mapa.cell), gora = mapa.top[kol], dol = mapa.bot[kol];
+  if (Number.isFinite(gora) && Number.isFinite(dol) && (c[2] > gora || c[2] < dol)) {
+    c[2] = (gora + dol) / 2;
+    e[2] = Math.max(ob.z1 - c[2], c[2] - ob.z0) + pad;
+  }
 
   // próbki kadłuba: bloki st × st komórek mapy — najwyższa góra i najniższy dół bloku w jego środku; burty (blok
   // z pustym sąsiadem) — punkty co ≤ krok w pionie

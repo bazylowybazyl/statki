@@ -431,13 +431,15 @@ function wejsciePasa(ctx, t, W, naped, napedStan, g) {
   return we;
 }
 
-/** Superbronie okrętu: 4 — Hexlance (Atlas) albo działo osiowe (Mars, M-07), 8 — Gungnir (Atlas). */
+/** Superbronie okrętu: 4 — Hexlance (Atlas) albo działo osiowe (Mars, M-07), 8 — Gungnir (Atlas) albo superlaser („Olimp”). */
 function superbronie(ctx, ok, out) {
   out.czwarta = out.osma = null; out.celuje = false; if (!ok) return;
   const wybor = ctx.superbronie?.wybor || ''; out.celuje = !!wybor;
   if (ok.deimos) {
     const s = ok.deimos.stan; if (!s) return; const id = ok.d.klucz === 'niszczyciel-mars' ? 'mars_grot' : 'mars_deimos', K = bronOkretu(id) || bronOkretu('mars_deimos');
     out.czwarta = wpis(I._czwarta, K.nazwa, s.deimos, K.przeladowanie, SUPERBRON.deimos.zasieg, wybor === 'deimos', s, 'deimos', K.energia);
+    const L = ok.superlaser?.stan, J = SUPERBRON.superlaser;
+    if (L) out.osma = wpis(I._osma, 'Superlaser', L.superlaser, J.karta.cooldown, J.zasieg, wybor === 'superlaser', L, 'superlaser', J.karta.energyCost);
     return;
   }
   if (ok.d.klucz !== 'atlas' || !ctx.fiz.superbronie) return;

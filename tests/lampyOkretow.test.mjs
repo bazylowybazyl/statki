@@ -21,6 +21,7 @@ const ZAR_DYSZ = new Set(['zar', 'atlasZar', 'TN • zar_j', 'Mars • dysza', '
 const NIE_LAMPY = {
   rdzenNiebieski: 'rdzeń reaktora', rdzen: 'rdzeń reaktora', rdzen_j: 'rdzeń reaktora', blask: 'poświata rdzenia',
   cieplo: 'wnętrze jachtu za szybą', pokoj: 'wnętrze jachtu za szybą', pokoj_s: 'wnętrze jachtu za szybą', pokoj_c: 'wnętrze jachtu za szybą',
+  'Mars • laser': 'cewki i wylot superlasera', 'Mars • laser_j': 'cewki i wylot superlasera',
   woda: 'basen', holo: 'hologram na mostku jachtu', planeta: 'hologram na mostku jachtu',
   okno_c: 'chłodne okna Aquili i jachtu: ma kanał okien, świeci w dzień pełną mocą (do decyzji użytkownika)'
 };

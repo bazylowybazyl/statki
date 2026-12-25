@@ -52,6 +52,7 @@ const profile = {
   aerial_torpedo:     profil(pilony, zaplonCiezki, 'napedTorpedy', torpeda, 1.22, .71),
   siege_torpedo:      profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, 1, .79),
   siege_torpedo_mk2:  profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, .8, .86),
+  mars_kerber:        profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, .72, .92),
   torpedo_salvo:      profil(prowadnica, zaplonCiezki, 'napedTorpedy', kasetowa, 1.12, .68)
 };
 for (const [id, p] of Object.entries(profile)) {

@@ -3559,6 +3559,116 @@ try {
         if (!e0?.wl || !(e2.energia < e0.energia) || e2.salwy[1] !== -1) { console.log(`augusta: energia ${JSON.stringify(wynik.zasoby)}`); kod = 1; }
         if (wynik.fx?.trafieniaWlasne) { console.log(`augusta: ${wynik.fx.trafieniaWlasne} trafień we własny kadłub`); kod = 1; }
         console.log(`augusta: strzały ${JSON.stringify(bron)}; energia ${Math.round(e0.energia)} → ${Math.round(e2.energia)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
+      } else if (sc === 'olimp') {
+        // Superkapitał Marsa jako okręt gracza (`--query "okretGracza=olimp-mars&superkapitalBitwy=oba"`), 5,3 km: kadłub, silniki, dysze
+        // manewrowe, superlaser od klawisza 8 i kliknięcia (tarcza zatrzymuje wiązkę, goła burta daje się przewiercić), salwy i skala.
+        const W = HAK + '.walka';
+        const kadr = async (nazwa, az, kat, przes, zoom) => {
+          await json(`${HAK}.kamera({tryb:'wolna',az:${az},kat:${kat},przes:[${przes}],zoom:${zoom}})`);
+          await klatki(6); await zrzut(nazwa);
+        };
+        /** Gra biegnie, aż warunek na stronie będzie prawdziwy (`s` — stan superlasera, `t` — sekundy fizyki od startu), i staje w tej samej klatce. */
+        const doChwili = async (co, warunek, przed = '') => json(`(async () => {
+          const gra = ${HAK}, w0 = performance.now(), t0 = gra.stats().fizyka.czas; ${przed} gra.ustaw({ pauza: false });
+          for (;;) {
+            const s = gra.walka.superlaser(), t = gra.stats().fizyka.czas - t0;
+            if (${warunek}) break;
+            if (performance.now() - w0 > 40000) throw Error('olimp: ${co} ' + JSON.stringify(s));
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({ pauza: true }); return gra.walka.superlaser();
+        })()`);
+        const biegnij = (sek) => doChwili('fizyka stoi', `t >= ${sek}`);
+        const wPustke = async () => {
+          for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+          await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`); await biegnij(0.5);
+          return (await json(`${W}.okrety()`)).find((o) => o.gracz);
+        };
+        await biegnij(1); await zrzut('olimp-00-start');         // tak widzi go gracz zaraz po wczytaniu
+        let g = await wPustke();
+        if (g.model !== 'olimp-mars') throw Error('Wybierz okręt przez --query "okretGracza=olimp-mars&superkapitalBitwy=oba"');
+        const wynik = raport.sceny[sc] = { model: g.model, wieze: g.wieze };
+        await zrzut('olimp-01-gra');
+        await json("document.body.classList.add('bez-hud')");
+        // dziób na północ (+Y), lewa burta na zachód: az 0 — od rufy, 180 — od dziobu
+        for (const [nazwa, ...k] of [['02-dziob', 212, 62, [0, 180, 0], 0.24], ['03-przod', 176, 78, [0, 360, 0], 0.3], ['04-burta', 90, 82, [0, 180, 0], 0.24],
+          ['05-gora', 0, 2, [0, 200, 0], 0.2], ['06-spod', 215, 128, [0, 180, 0], 0.24], ['07-wieza', 222, 62, [0, -1200, 620], 0.75], ['08-kanal', 196, 40, [0, 1300, 60], 0.62],
+          ['09-czterolufowe', 214, 58, [-274, 1180, 300], 1.9], ['09-burta-blisko', 285, 66, [-600, 700, 40], 1.4], ['10-paszcza', 172, 74, [0, 2560, 0], 1.7]]) await kadr(`olimp-${nazwa}`, ...k);
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`); await biegnij(2.5);
+        await kadr('olimp-11-rufa-ciag', 28, 66, [0, -540, 0], 0.24);
+        await kadr('olimp-11-dysze', 14, 74, [0, -2300, 0], 0.6);
+        for (const [nazwa, klawisz, az, kat, przes, zoom] of [['12-dysze-gorne', 'KeyF', 200, 62, [0, 180, 60], 0.27], ['12-dysze-dolne', 'KeyR', 215, 118, [0, 180, -60], 0.27], ['12-dysze-boczne', 'KeyA', 0, 24, [0, 180, 0], 0.24]]) {
+          await json(`${HAK}.ustaw({ klawisze: ['${klawisz}'] })`); await biegnij(0.8); await kadr(`olimp-${nazwa}`, az, kat, przes, zoom);
+        }
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        g = await wPustke();
+        for (const [nazwa, zoom] of [['pol', 0.1], ['lod1', 0.045], ['lod2', 0.02]]) await kadr(`olimp-13-${nazwa}`, 212, 55, [0, 0, 0], zoom);
+        // superlaser: cel bokiem przed dziobem, klawisz 8 i lewy przycisk na kadłubie, jak gracz
+        const strzal = async (nazwa, tarcze) => {
+          await json(`${HAK}.tarcze.ustaw(${tarcze})`); await json(`${W}.ustawAuto(1,false)`); await json(`${W}.ustawAuto(2,false)`);
+          const [x, y, z] = g.pozycja, id = await json(`${W}.dodajOkret('augusta-tn',{x:${x},y:${y + 7600},z:${z},kurs:0,strona:'piraci',ai:false})`);
+          await biegnij(tarcze ? 4 : 0.5);
+          await json("document.body.classList.remove('bez-hud')");
+          await json(`${HAK}.kamera({tryb:'wolna',az:0,kat:52,przes:[0,3600,0],zoom:0.12})`); await klatki(6);
+          const p = await json(`(() => { const b = ${HAK}.bomby, p = b.rzut(${x},${y + 7600},${z});
+            for (const dy of [0,4,-4,9,-9,16,-16]) for (const dx of [0,6,-6,14,-14]) { const a = Math.round(p.x + dx), c = Math.round(p.y + dy); if (b.celPod(a, c)?.okret === ${id}) return { x: a, y: c }; }
+            throw Error('olimp: kursor omija cel ' + JSON.stringify(p)); })()`);
+          const mysz = (type, buttons) => cdp.send('Input.dispatchMouseEvent', { type, ...p, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+          await mysz('mouseMoved', 0); await klawisz('Digit8'); await klatki(3); await zrzut(`olimp-${nazwa}-0-celownik`);
+          await mysz('mousePressed', 1); await mysz('mouseReleased', 0);
+          const lad = await doChwili('superlaser się nie ładuje', "s.faza === 'ladowanie' && s.u >= 0.45");
+          if (lad.celId !== id) throw Error('olimp: superlaser nie trafił kursorem w cel ' + JSON.stringify(lad));
+          await zrzut(`olimp-${nazwa}-1-gra-ladowanie`);
+          await json("document.body.classList.add('bez-hud')");
+          await kadr(`olimp-${nazwa}-1-cewki`, 204, 34, [0, 1300, 60], 0.36);
+          await doChwili('ładowanie stoi', "s.faza === 'ladowanie' && s.u >= 0.93");
+          await kadr(`olimp-${nazwa}-2-paszcza`, 168, 70, [0, 2500, 0], 0.9);
+          const ogien = await doChwili('brak strzału', `s.faza === 'strzal' && s.u >= ${tarcze ? 0.3 : 0.55}`);
+          await kadr(`olimp-${nazwa}-3-wiazka`, 214, 56, [0, 3300, 60], 0.13);
+          await kadr(`olimp-${nazwa}-3-wylot`, 206, 52, [0, 2300, 100], 0.42);
+          await kadr(`olimp-${nazwa}-3-cel`, 158, 58, [0, 7300, 60], 0.6);
+          await kadr(`olimp-${nazwa}-3-cel-tyl`, 24, 58, [0, 7900, 60], 0.5);
+          const ile = await json('window.WeaponFx.dziala3D.ile');
+          const koniec = await doChwili('strzał się nie kończy', "!s.faza");
+          await kadr(`olimp-${nazwa}-4-po`, 158, 58, [0, 7300, 60], 0.6);
+          const po = (await json(`${W}.okrety()`)).find((o) => o.id === id);
+          wynik[nazwa] = { ogien, koniec, ile, po };
+          return { id, koniec, po, ile, ogien };
+        };
+        const wPole = await strzal('20-tarcza', true);
+        // przeładowanie trwa niecałą minutę, więc drugi strzał idzie z nowego okrętu
+        await json(`${HAK}.reset()`); await klatki(10); g = await wPustke();
+        const wBurte = await strzal('21-burta', false);
+        // zwykła broń: czterolufowe i podwójne wieże, potem Hydry i Kerbery
+        await json(`${W}.celuj({okret:${wBurte.id},lokalny:[900,0,0]})`);
+        await doChwili('czterolufowe nie strzelają', '(gra.walka.stats().fx.strzalyBroni.mars_valkyrie4 || 0) >= 16', 'gra.walka.ustaw({ grupa: 2 }); gra.walka.ogien(true);');
+        await kadr('olimp-22-salwa', 206, 58, [0, 1500, 100], 0.3);
+        await kadr('olimp-22-salwa-calosc', 60, 62, [0, 3600, 100], 0.12);
+        await json(`${W}.ogien(false)`); await biegnij(1);
+        await json(`${W}.wskaz(${wBurte.id})`); await biegnij(0.1); await json(`${W}.salwa()`);
+        await biegnij(1.1); await kadr('olimp-23-hydry', 235, 60, [-200, 300, 300], 0.36);
+        await biegnij(1.4); await kadr('olimp-23-lot', 214, 56, [0, 3600, 300], 0.16);
+        wynik.fx = await json(`${W}.stats().fx`);
+        // skala: superkapitał Terra Novy i dotychczasowe wielkie okręty
+        await json(`${W}.usunOkret(${wBurte.id})`); g = await wPustke();
+        const [x, y, z] = g.pozycja;
+        for (const [m, dx, dy] of [['augusta-tn', 2900, 0], ['supercapital-mars', -2100, 700], ['supercapital-tn', -2100, -1500], ['atlas', -3000, -300]])
+          await json(`${W}.dodajOkret('${m}',{x:${x + dx},y:${y + dy},z:${z},kurs:${Math.PI / 2},strona:'tn',ai:false})`);
+        await klatki(20);
+        await kadr('olimp-30-skala', 200, 46, [500, 180, 0], 0.155);
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.17 })`);
+        await json(`${HAK}.ustaw({pauza:false})`); await czekaj(1500);
+        const s = await json(`${HAK}.stats()`);
+        wynik.klatka = s.klatka; wynik.krokMs = s.fizyka.krokMs; wynik.pipelineSync = s.pipelineSync;
+        await zrzut('olimp-31-gra-razem');
+        const bron = wynik.fx?.strzalyBroni || {}, zle = [];
+        if (['mars_valkyrie4', 'mars_valkyrie', 'mars_hydra', 'mars_kerber'].some((k) => !bron[k])) zle.push('brak strzałów');
+        if (wynik.fx?.trafieniaWlasne || wynik.fx?.bledyFx) zle.push('trafienia we własny kadłub albo błędy efektów');
+        if (wPole.koniec.belki || !wPole.ile) zle.push('tarcza przepuściła superlaser');
+        if (!wBurte.koniec.belki || !wBurte.koniec.plyty) zle.push('superlaser nie wierci');
+        if (zle.length) { console.log(`olimp: ${zle.join(', ')} ${JSON.stringify(wynik)}`); kod = 1; }
+        console.log(`olimp: strzały ${JSON.stringify(bron)}; tarcza ${JSON.stringify(wPole.koniec)}; burta ${JSON.stringify(wBurte.koniec)} ${JSON.stringify(wBurte.po)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
       } else if (sc === 'superbronie') {
         // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.
         const W = HAK + '.walka';
