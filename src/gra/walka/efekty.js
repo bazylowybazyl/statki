@@ -34,7 +34,7 @@ import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { PLAT_POLA, platPola } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, ZD_ROZDZIAL, ZD_TARCZA, ramaWiezy, wylotLufy } from '../../okrety-szkielet/walka/walka.js';
 import { wylotDeimosa, DEIMOS } from '../../okrety-szkielet/walka/deimos.js';
-import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
+import { LUF_NA_WIEZE, RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
@@ -92,6 +92,7 @@ export class ObrazWalki {
     this.wolne = [];
     this._g2 = [0, 0]; this._g3 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
     this._lad = { n: 0, dane: new Float64Array(512 * 8) };
+    this._laseryOsi = []; this._laseryPula = [];   // superlasery w użyciu (`_superlasery`)
     this._czop = new Float64Array(3); this._os = new Float64Array(9);
     this._wylot = new Float64Array(3); this._kier = new Float64Array(3);
     this._strzalyWg = new Uint32Array(ID_BRONI.length);
@@ -106,6 +107,7 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, ivz: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null, oderwane: 0, pole: 0, plat: null };
     this._plat = new Float32Array(PLAT_POLA);
+    this._grotPole = new Float64Array(9);      // punkt, normalna i prędkość nośnika (`_grotNaPolu`)
     // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
       maszynyTanie: 0, kiel: 0, rozpruwacz: 0, trafieniaPol: 0 };
@@ -223,14 +225,17 @@ export class ObrazWalki {
       if (defS && (id === 'ciws_mk1' || id === 'ciws_mk2')) {
         this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);
       } else if (defS && (id === 'pirate_fang' || id === 'pirate_ripper' || id === 'special_yamato_cannon' ||
-        id === 'mars_flak' || id === 'mars_valkyrie')) {
+        id === 'mars_flak' || id === 'mars_valkyrie' || id === 'mars_valkyrie4')) {
         if (id === 'pirate_fang') this.stat.kiel++;
         if (id === 'pirate_ripper') this.stat.rozpruwacz++;
         const lufy = this._obrazOkretu(okS)?.ostatniStrzal;
-        if (lufy) lufy[3 * S[o + 11] + S[o + 14]] = this.ctx.fiz.czas;
+        if (lufy) lufy[LUF_NA_WIEZE * S[o + 11] + S[o + 14]] = this.ctx.fiz.czas;
       }
       if (id === 'mars_hydra') {
         this.dziala?.hydra(false, SimClock.sim, g[0],-g[1],S[o+2], dx,-dy,S[o+5], v[0],-v[1],S[o+8]);
+      }
+      if (MASTER_WEAPONS[id].energyMissile) {
+        this.dziala?.fulmen(MASTER_WEAPONS[id].category === 'torpedo', SimClock.sim, g[0], -g[1], S[o + 2], dx, -dy, S[o + 5], v[0], -v[1], S[o + 8]);
       }
       // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
       const D = this._det, Q = this._pre;
@@ -279,7 +284,7 @@ export class ObrazWalki {
       // trafienie WIĄZKI: receptura wiązki ma sygnaturę `impact(ctx, hull, hit)` — `WeaponFx.impact` (pociski: `(ctx, p, hull,
       // hit)`) dawał jej `hit` = undefined (wyjątek połykany po zdjęciu miejsca z budżetu trafień, nic się nie rysowało)
       const fw = T[o + 12] === RODZAJ.WIAZKA ? rodzinaWiazki(id) : null;
-      if (fw && (id === 'mars_phobos' || id === 'mars_pd')) {
+      if (fw && profilDziala(WEAPON_FX[id]?.fx, id)?.wiazka) {
         if (WeaponFx.impact(b, g[0], g[1], 1, h)) this.stat.trafieniaWiazek++;
       } else if (fw) {
         const H = this._hitW;
@@ -293,7 +298,7 @@ export class ObrazWalki {
         }
       } else {
         // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
-        if (salwa) this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, o, this.ctx.fiz.czas, zestrz);
+        if (salwa) this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, o, this.ctx.fiz.czas, zestrz, def.energyMissile, def.category === 'torpedo' && def.energyMissile ? 2 : 1);
         else try {
           if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
           else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
@@ -327,11 +332,24 @@ export class ObrazWalki {
     if (zd.nTarcz && this.dziala) this._trafieniaPol(zd);
   }
 
+  /** Grot plazmy (rakieta energetyczna) rozbryzguje się na polu tarczy tak samo jak na pancerzu. Zwykłe rakiety zostawiają samą falę pola. */
+  _grotNaPolu(Z, o, def) {
+    const ok = this.okretPoId(Z[o]), M = ok?.model;
+    if (!M || this.rakietyStare || !this.rakiety.nowe) return;
+    const R = M.ramaM.R, v = M.bodies[0].vel, a = Z[o + 4], c = Z[o + 5], d = Z[o + 6], T = this._grotPole;
+    T[0] = Z[o + 11]; T[1] = Z[o + 12]; T[2] = Z[o + 13];
+    T[3] = R[0] * a + R[1] * c + R[2] * d; T[4] = R[3] * a + R[4] * c + R[5] * d; T[5] = R[6] * a + R[7] * c + R[8] * d;
+    T[6] = v.x; T[7] = v.y; T[8] = v.z;
+    this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, 0, this.ctx.fiz.czas, false, true, def.category === 'torpedo' ? 2 : 1);
+  }
+
   /** Pociski dział ciężkich rozbite o pole tarczy: punkt ze zdarzenia, normalna z ramy okrętu, nośnik = prędkość okrętu. */
   _trafieniaPol(zd) {
     const Z = zd.tarcze, g = this._g2, b = this._b, h = this._hit;
     for (let k = 0; k < (zd.nTarcz | 0); k++) {
-      const o = k * ZD_TARCZA, id = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.POCISK ? ID_BRONI[Z[o + 10]] : null;
+      const o = k * ZD_TARCZA, rak = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.RAKIETA ? MASTER_WEAPONS[ID_BRONI[Z[o + 10]]] : null;
+      if (rak?.energyMissile) { this._grotNaPolu(Z, o, rak); continue; }
+      const id = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.POCISK ? ID_BRONI[Z[o + 10]] : null;
       if (!id || !profilDziala(WEAPON_FX[id]?.fx, id)?.ciezki) continue;
       const ok = this.okretPoId(Z[o]), M = ok?.model;
       if (!M) continue;
@@ -366,13 +384,26 @@ export class ObrazWalki {
     L.n += 8;
   }
 
+  /** Superlasery w użyciu: stan działa i oś okrętu z ramy obrazu tej klatki. */
+  _superlasery(okrety) {
+    const L = this._laseryOsi; L.length = 0;
+    for (let j = 0; j < okrety.length; j++) {
+      const ok = okrety[j], D = ok.superlaser;
+      if (!D?.stan.faza) continue;
+      const w = this._laseryPula[L.length] ??= { stan: null, x: 1, y: 0, z: 0, wylot: 0, cewki: null }, R = ok.model.ramaM.R;
+      w.stan = D.stan; w.x = R[0]; w.y = R[3]; w.z = R[6]; w.wylot = D.cfg.os[0]; w.cewki = D.cfg.cewki;
+      L.push(w);
+    }
+    return L;
+  }
+
   _ladowania(okrety, dt) {
     this._lad.n = 0;
     for (let j = 0; j < okrety.length; j++) {
-      const ok = okrety[j], s = ok.deimos?.stan;
-      if (!s || !ok.walka) continue; // pierwsza klatka przed migawką wież
-      const v = ok.model.bodies[0].vel, w = ok.walka, def = w.def;
-      if (s.faza) {
+      const ok = okrety[j], s = ok.deimos?.stan, w = ok.walka;
+      if (!w) continue;               // pierwsza klatka przed migawką wież
+      const v = ok.model.bodies[0].vel, def = w.def;
+      if (s?.faza) {
         const R = ok.model.ramaM.R;
         this._kier[0] = R[0]; this._kier[1] = R[3]; this._kier[2] = R[6];
         const K = ok.deimos.cfg?.karta || DEIMOS.karta;   // Deimos supercapitalu albo Grot M-07
@@ -384,9 +415,10 @@ export class ObrazWalki {
       for (let i = 0; i < def.length; i++) {
         if (!w.ladowanie[i]) continue;
         ramaWiezy(ok, def[i], this._czop, this._os);
-        for (let l = 0; l < 2; l++) {
+        const kod = w.bron[i].rodzaj !== RODZAJ.WIAZKA ? -1 : w.bron[i].id === 'tn_orbis_g' ? -3 : -2;
+        for (let l = 0; l < w.bron[i].lufy; l++) {
           wylotLufy(def[i], w.yaw[i], w.pitch[i], l, this._czop, this._os, this._wylot, this._kier);
-          this._dodajLadowanie(v, dt, w.ladowanie[i], -1);
+          this._dodajLadowanie(v, dt, w.ladowanie[i], kod);
         }
       }
     }
@@ -425,6 +457,6 @@ export class ObrazWalki {
     this.pociski.forEach(this._martwe);
     this.stat.pociski = L.length;
     this._ladowania(fiz.okrety, dtO);
-    try { WeaponFx.sync(L, SimClock.sim + dtO, fiz.superbronie?.stan, ctx.u, this._lad); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
+    try { WeaponFx.sync(L, SimClock.sim + dtO, fiz.superbronie?.stan, ctx.u, this._lad, this._superlasery(fiz.okrety)); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
   }
 }

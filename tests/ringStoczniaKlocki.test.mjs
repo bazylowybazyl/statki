@@ -438,7 +438,7 @@ test('C: siatki z Blendera mają wolne podejścia z F2, obie pochylnie R01 i po�
   const glb = readFileSync(new URL('../assets/porty-c.glb', import.meta.url));
   const modele = await wczytajPortyC(porty, glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length));
   assert.deepEqual(modele.map(m => m.p.id).sort(), ['H02', 'M03', 'P04', 'R01']);
-  for (const { p, geo, kanal, tunel } of modele) {
+  for (const { p, geo, kanal, tunel, spod } of modele) {
     tunel?.dispose();
     const c = Math.cos(p.kurs), s = Math.sin(p.kurs), a = podejscia[p.id];
     const x = (a.x - p.x) * c + (a.y - p.y) * s, y = (a.y - p.y) * c - (a.x - p.x) * s;
@@ -446,11 +446,16 @@ test('C: siatki z Blendera mają wolne podejścia z F2, obie pochylnie R01 i po�
     geo.rotateZ(-p.kurs);
     const v = geo.getAttribute('position'), ind = geo.index;
     assert.ok(v.count > 5000 && geo.getAttribute('color').count === v.count);
+    // Połączenia z habitatem to osobna siatka: rysuje ją tylko dawny mały ring, na orbicie 21 idzie tamtędy tunel kolei.
     let doRingu = 0;
+    spod.rotateZ(-p.kurs);
+    const w = spod.getAttribute('position');
+    for (let i = 0; i < w.count; i++) if (w.getY(i) < -5000) { assert.ok(w.getZ(i) < -2850); doRingu++; }
+    spod.dispose();
     for (let i = 0; i < ind.count; i += 3) {
       const a = ind.getX(i), b = ind.getX(i + 1), d = ind.getX(i + 2);
       const dol = Math.min(v.getZ(a), v.getZ(b), v.getZ(d)), gora = Math.max(v.getZ(a), v.getZ(b), v.getZ(d));
-      if (v.getY(a) < -5000) { assert.ok(gora < -2850); doRingu++; }
+      assert.ok(v.getY(a) > -5000, p.id + ' fundament w tunelu kolei');
       if (gora < PAS_LOTU[0] || dol > PAS_LOTU[1]) continue;
       const lewo = Math.min(v.getX(a), v.getX(b), v.getX(d)), prawo = Math.max(v.getX(a), v.getX(b), v.getX(d));
       const wolny = os => prawo < os - 1050 || lewo > os + 1050;

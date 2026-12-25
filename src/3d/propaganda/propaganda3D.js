@@ -109,7 +109,7 @@ export class Propaganda3D {
   start() {
     const C = this.core; C.scene.add(this.grupa); this.grupa.updateMatrixWorld(true); if (this.ciagi) this.ciagi.dodajDo(C.scene);
     this.krokFx = { name: 'propaganda', update: () => this._krok() }; C.addFxStep(this.krokFx);
-    const wpis = C.warmup?.add?.({ name: 'propaganda', objects: () => [...Object.values(this.partie).map((p) => p.siatka), ...(this.ciagi?.siatki || []), ...(this.ciagi?.toru?.siatki || []), ...(this.ciagi?.czola?.siatki || [])], phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    const wpis = C.warmup?.add?.({ name: 'propaganda', objects: () => [...Object.values(this.partie).map((p) => p.siatka), ...(this.ciagi?.siatki || []), ...(this.ciagi?.toru?.siatki || []), ...(this.ciagi?.czola?.siatki || []), ...(this.ciagi?.kolej?.siatki || [])], phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
     this.gotowe = Promise.all([this.telebim?.rozgrzej(C.renderer), wpis?.promise]).then(() => { this.rozgrzane = true; return this; }); return this;
   }
   get teraz() { return this.core.frameNowMs() / 1000 - this.t0; }

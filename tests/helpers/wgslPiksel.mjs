@@ -7,16 +7,19 @@
 //   R = { v, dx, dy } — wartości pod pochodnymi i ich różnice; `P.poczatek(we, O, R)` liczy sam początek shadera, do ostatniej pochodnej.
 // Tekstura wpisuje wynik w `O.g` (cztery liczby). Działania na f32 zaokrągla `Math.fround`, więc widać też precyzję karty.
 const POLA = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 }, NA_LICZBE = { f32: 'f', i32: 'i', u32: 'u', bool: 'b' };
-const FUNKCJE = {
-  floor: Math.floor, ceil: Math.ceil, fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign, asin: Math.asin, acos: Math.acos, atan: Math.atan, inverseSqrt: (x) => 1 / Math.sqrt(x),
+const WBUDOWANE = {
+  ZERA: new Float32Array(1024),      // tablica, której test nie podał (np. cienie statków)
+  floor: Math.floor, ceil: Math.ceil, nasycone: (x) => Math.min(1, Math.max(0, x)), fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign, asin: Math.asin, acos: Math.acos, atan: Math.atan, inverseSqrt: (x) => 1 / Math.sqrt(x),
   exp: Math.exp, exp2: (x) => 2 ** x, log: Math.log, pow: (a, b) => (a < 0 ? NaN : Math.pow(a, b)), log2: Math.log2, atan2: Math.atan2, round: Math.round, trunc: Math.trunc, min: Math.min, max: Math.max,
   clamp: (x, a, b) => Math.min(Math.max(x, a), b), mix: (a, b, t) => a + (b - a) * t, step: (e, x) => (x >= e ? 1 : 0), smoothstep: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mod: (x, y) => x - y * Math.floor(x / y)
 };
 const TYP = (t) => { const v = /^vec(\d)<(\w+)>$/.exec(t), m = /^mat(\d)x(\d)<f32>$/.exec(t); return m ? { r: 'm', n: +m[1] * +m[2], w: +m[2], k: +m[1] } : v ? { r: NA_LICZBE[v[2]], n: +v[1] } : { r: NA_LICZBE[t], n: 1 }; };
 const PIERWSZENSTWO = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']], LOGICZNE = new Set(['||', '&&', '==', '!=', '<', '>', '<=', '>=']);
 
-/** `galezie` — zgadza się na pochodną w gałęzi (podgląd cudzych materiałów): sąsiedni piksel z innej gałęzi daje wtedy zero. */
-export function tlumaczRysunek(wgsl, { galezie = false } = {}) {
+/** `galezie` — zgadza się na pochodną w gałęzi (podgląd cudzych materiałów): sąsiedni piksel z innej gałęzi daje wtedy zero.
+ *  `funkcje` — funkcje skalarne three spoza `main` (połysk GGX i podobne) napisane w JS: { nazwa: (…liczby) => liczba }. */
+export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null } = {}) {
+  const FUNKCJE = wlasne ? { ...WBUDOWANE, ...wlasne } : WBUDOWANE;
   const od = wgsl.lastIndexOf('fn main'), naglowek = wgsl.slice(od, wgsl.indexOf('{', od)), main = wgsl.slice(od), cialo = main.slice(main.indexOf('// flow')).replace(/\/\/.*$/gm, '');
   const zmienne = {}, bufory = {}, petle = {}, pola = {}, grupy = new Set(), wejscia = [], struktury = {};
   for (const m of main.matchAll(/var (\w+) : ([\w<>]+);/g)) zmienne[m[1]] = TYP(m[2]);
@@ -57,7 +60,7 @@ export function tlumaczRysunek(wgsl, { galezie = false } = {}) {
     if (jest('!')) { const e = jednoargumentowe(); return { r: 'b', s: e.s.map((k) => `(!${k})`) }; }
     if (jest('~')) { const e = jednoargumentowe(); return { r: e.r, s: e.s.map((k) => `(~${k}>>>0)`) }; }
     let e = podstawowe();
-    for (;;) { if (jest('.')) { const pole = zn[p++]; e = { r: e.r, s: [...pole].map((c) => e.s[POLA[c]]) }; } else if (e.r === 'm' && jest('[')) { const i = stala(wyrazenie()); oczekuj(']'); if (!/^\d+$/.test(i.s[0])) blad('zmienny numer kolumny'); e = { r: 'f', s: e.s.slice(+i.s[0] * e.w, (+i.s[0] + 1) * e.w) }; } else break; }
+    for (;;) { if (jest('.')) { const pole = zn[p++]; e = { r: e.r, s: [...pole].map((c) => e.s[POLA[c]]) }; } else if (e.r === 'm' && jest('[')) { const i = stala(wyrazenie()); oczekuj(']'); if (!/^\d+$/.test(i.s[0])) blad('zmienny numer kolumny'); e = { r: 'f', s: e.s.slice(+i.s[0] * e.w, (+i.s[0] + 1) * e.w) }; } else if (e.s.length > 1 && jest('[')) { const i = stala(wyrazenie()); oczekuj(']'); const skladowe = stala(e).s; e = { r: e.r, s: [/^\d+$/.test(i.s[0]) ? skladowe[+i.s[0]] : `(${skladowe.slice(0, -1).map((v, k) => `${i.s[0]}===${k}?${v}:`).join('')}${skladowe.at(-1)})`] }; } else break; }
     return e;
   }
   const argumenty = () => { const a = []; while (zn[p] !== ')') { a.push(wyrazenie()); jest(','); } oczekuj(')'); return a; };
@@ -90,17 +93,21 @@ export function tlumaczRysunek(wgsl, { galezie = false } = {}) {
       case 'length': return { r: 'f', s: [licz('f', `Math.sqrt(${suma(0, 0)})`)] };
       case 'distance': return { r: 'f', s: [licz('f', `Math.sqrt(${S[0].s.map((k, i) => `(${k}-${S[1].s[i]})**2`).join('+')})`)] };
       case 'normalize': { const d = '_t' + tmp++; przed.push(`const ${d}=1/Math.sqrt(${suma(0, 0)});`); return { r: 'f', s: S[0].s.map((k) => licz('f', `${k}*${d}`)) }; }
+      case 'reflect': { const d = '_t' + tmp++; przed.push(`const ${d}=2*(${suma(0, 1)});`); return { r: 'f', s: S[0].s.map((k, i) => licz('f', `${k}-${d}*${S[1].s[i]}`)) }; }
       case 'cross': { const [x, y] = S.map((q) => q.s); return { r: 'f', s: [[1, 2], [2, 0], [0, 1]].map(([i, j]) => licz('f', `${x[i]}*${y[j]}-${x[j]}*${y[i]}`)) }; }
+      case 'unpack2x16snorm': return { r: 'f', s: [16, 0].map((q) => licz('f', `Math.max(-1,(${S[0].s[0]}<<${q}>>16)/32767)`)) };
+      case 'reflect': { const d = '_t' + tmp++; przed.push(`const ${d}=2*(${suma(0, 1)});`); return { r: 'f', s: S[0].s.map((k, i) => licz('f', `${k}-${d}*${S[1].s[i]}`)) }; }
       case 'all': return { r: 'b', s: [`(${S[0].s.join('&&')})`] };
       case 'any': return { r: 'b', s: [`(${S[0].s.join('||')})`] };
       case 'select': return { r: S[0].r, s: Array.from({ length: Math.max(S[0].s.length, S[1].s.length) }, (_, i) => `(${skl(S[2], i)}?${skl(S[1], i)}:${skl(S[0], i)})`) };
+      case 'textureDimensions': return stala({ r: 'u', s: [`${T}.wym.width`, `${T}.wym.height`] });
       case 'textureLoad': return zTekstury(`${T}.load(${S[1].s.join(',')}${S.slice(2).map((q) => ',' + q.s[0]).join('')})`);
       case 'textureSampleLevel': return zTekstury(`${T}.lod(${S[2].s.join(',')},${S[3].s[0]})`);
       case 'textureSampleGrad': return zTekstury(`${T}.grad(${S[2].s.join(',')},${S[3].s.join(',')},${S[4].s.join(',')},1)`);
       case 'textureSampleBias': case 'textureSample': { const u = pochodna(S[2], 'dpdx'), n = pochodne - u.s.length; return zTekstury(`${T}.grad(${S[2].s.join(',')},DX[${n}],DX[${n + 1}],DY[${n}],DY[${n + 1}],${S[3] ? `2**${S[3].s[0]}` : 1})`); }
       default:
     }
-    const nazwa = t.startsWith('tsl_mod_') ? 'mod' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
+    const nazwa = t.startsWith('tsl_mod_') ? 'mod' : /^tsl_coord_clampS_clamp_/.test(t) ? 'nasycone' : /^tsl_coord_repeatS_repeat_/.test(t) ? 'fract' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
     const n = Math.max(...S.map((e) => e.s.length)); return { r: S[0].r, s: Array.from({ length: n }, (_, i) => licz(S[0].r, `F_${nazwa}(${S.map((e) => skl(e, i)).join(',')})`)) };
   }
   const uzyteU = new Set(), uzyteB = new Set(), uzyteT = new Set(), zStalymi = (f) => { const zapas = przed; przed = []; const k = f(), s = przed.join(''); przed = zapas; return s ? s + k : k; };
@@ -131,7 +138,7 @@ export function tlumaczRysunek(wgsl, { galezie = false } = {}) {
   const wstep = [
     'const fr=Math.fround,G=O.g,V=R&&R.v,DX=R&&R.dx,DY=R&&R.dy;', ...[...funkcje].map((n) => `const F_${n}=F.${n};`), ...wejscia.flatMap((q) => Array.from({ length: q.n }, (_, i) => `const I_${q.nazwa}_${i}=I[${q.od + i}];`)),
     ...[...uzyteU].map((n) => { const f = pola[n]; return f.r === 'm' ? `const _m${n}=O.uniformy.${n}.elements;` + Array.from({ length: f.n }, (_, i) => `const U_${n}_${i}=_m${n}[${i}];`).join('') : f.n === 1 ? `const U_${n}_0=fr(+O.uniformy.${n});` : `const _u${n}=O.uniformy.${n};` + [...'xyzw'].slice(0, f.n).map((c, i) => `const U_${n}_${i}=fr(_u${n}.${c}??_u${n}.${'rgba'[i]});`).join(''); }),
-    ...[...uzyteB].map((n) => `const B_${n}=O.bufory.${n};`), ...[...uzyteT].map((n) => `const X_${n}=O.tekstury.${n};`)
+    ...[...uzyteB].map((n) => `const B_${n}=O.bufory.${n}??F.ZERA;`), ...[...uzyteT].map((n) => `const X_${n}=O.tekstury.${n};`)
   ].join('\n');
   const deklaracje = (k) => Object.keys(zmienne).filter((n) => k.includes(n)).map((n) => `let ${skladowe(n).map((x) => `${x}=${zmienne[n].r === 'b' ? 'false' : '0'}`).join(',')};`).join('\n');
   const zrob = (k) => { const f = new Function('I', 'O', 'W', 'R', 'F', `${wstep}\n${deklaracje(k)}\n${k}\nreturn true;`); return (I, O, W, R) => f(I, O, W, R, FUNKCJE); };
@@ -150,6 +157,7 @@ export function probnikTekstury({ poziomy, kan, polowki, powtarza, liniowo = tru
   const zeruj = () => { G[0] = G[1] = G[2] = 0; G[3] = 1; for (let k = 0; k < kan; k++) G[k] = 0; };
   function probka(u, v, l, waga) { l = Math.min(n - 1, Math.max(0, l)); const a = Math.floor(l), f = l - a; dodaj(a, u, v, waga * (1 - f)); if (f > 0) dodaj(a + 1, u, v, waga * f); }
   return {
+    wym: poziomy[0],
     load(x, y, l = 0) { const P = poziomy[Math.min(n - 1, l)], i = Math.trunc(y) * P.width + Math.trunc(x); zeruj(); if (x >= 0 && y >= 0 && x < P.width && y < P.height) for (let k = 0; k < kan; k++) G[k] = wart(P.data, i * kan + k); },
     lod(u, v, l) { zeruj(); if (!liniowo) { const P = poziomy[0]; return this.load(Math.floor((u - Math.floor(u)) * P.width), Math.floor((v - Math.floor(v)) * P.height)); } probka(u, v, l, 1); },
     grad(u, v, ux, vx, uy, vy, mnoz) {

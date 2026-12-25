@@ -9,7 +9,8 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, clamp, float, floor, fract, ivec2, mix, renderGroup, step, texture, uniform, vec2 } from 'three/tsl';
 
-import { zwolnijTeksture } from './zwolnijPamiec.js';
+import { cienStatkow } from './ruchomeCien.js';
+import { oddajDanePoWyslaniu, zwolnijTeksture } from './zwolnijPamiec.js';
 
 /** Zasięg w ramie miasta po rzucie [m]. */
 export const CIEN_B = Object.freeze({ x0: -20600, y0: -14300, krok: 10, nx: 4120, ny: 1420, pusto: -20000 });
@@ -27,6 +28,7 @@ export function mapaCieniaB() {
    * `L` — kierunek ku Słońcu w ramie miasta. Generator: oddaje sterowanie co kilkaset egzemplarzy.
    */
   function* rysuj(siatki, E, L) {
+    if (!dane) dane = t.image.data = new Uint16Array(nx * ny);      // kopia odeszła po poprzedniej wysyłce
     const lz = Math.max(.14, L.z), sx = L.x / lz, sy = L.y / lz, pole = new Float32Array(nx * ny).fill(pusto); let praca_ = 0;
     for (let i = 0; i < E.n; i++) { const s = siatki(i); if (!s) continue; rysujBryle(pole, s, E, i, sx, sy); praca_ += s.g.ile; if (praca_ > 24000) { praca_ = 0; yield; } }
     for (let o = 0; o < pole.length; o++) { dane[o] = pole[o] === pusto ? PUSTY : THREE.DataUtils.toHalfFloat(pole[o]); if ((o & 0x3ffff) === 0x3ffff) yield; }
@@ -34,19 +36,34 @@ export function mapaCieniaB() {
   }
   wspolna = {
     tekstura: t, uniform: u, get dane() { return dane; },
-    /** Kopia w pamięci strony odchodzi: Słońce nad miastem stoi, więc mapa się już nie zmieni. → bajty. */
-    zwolnij(renderer) { const n = zwolnijTeksture(renderer, t); if (n) dane = null; return n; },
+    /** Kopia w pamięci strony odchodzi teraz i po każdym następnym przeliczeniu (F2 „Światło Słońca” zmienia kierunek w biegu). → bajty. */
+    zwolnij(renderer) {
+      const n = zwolnijTeksture(renderer, t); if (!n) return 0;
+      dane = null; const oddaj = oddajDanePoWyslaniu(t).onUpdate; t.onUpdate = () => { oddaj(); dane = null; }; return n;
+    },
     /** Cała mapa pod kurtyną; `oddech` — przerwa między porcjami. */
     async zbuduj(siatki, E, L, oddech = () => Promise.resolve()) { for (const _ of rysuj(siatki, E, L)) await oddech(_); },
     /** Raz na klatkę: gdy Słońce się przesunęło, mapa liczy się od nowa po jednej porcji. → czy pracowała. */
     klatka(siatki, E, L) {
-      if (!dane) return false;
       if (!praca) { if (!kierunek || kierunek.x * L.x + kierunek.y * L.y + kierunek.z * L.z > ZMIANA) return false; praca = rysuj(siatki, E, { x: L.x, y: L.y, z: L.z }); }
       if (praca.next().done) praca = null; return true;
     },
     dispose() { t.dispose(); u.value.set(0, 0, 0, 0); dane?.fill(PUSTY); kierunek = praca = null; wspolna = null; }
   };
   return wspolna;
+}
+
+/**
+ * Siatki cienia jako osobna, mała kopia: zostają na stronie, gdy wielkie bufory zestawu odchodzą na kartę. `wzor` — na model albo null:
+ * { wierzcholki, indeksy, g }, wynik ma ten sam kształt.
+ */
+export function zwartyWzorCienia(wzor) {
+  const byly = new Map();
+  return wzor.map((s) => {
+    if (!s) return null; const { wierzcholki: w, indeksy, g } = s; let z = byly.get(g);
+    if (!z) { z = { wierzcholki: new Uint8Array(w.buffer, w.byteOffset + g.baza * 16, g.wierzcholki * 16).slice(), indeksy: indeksy.slice(g.od, g.od + g.ile), g: { ...g, baza: 0, od: 0 } }; byly.set(g, z); }
+    return z;
+  });
 }
 
 /** Trójkąty jednego egzemplarza do pola wysokości. Bryła cieńsza od teksela i tak zostawia ślad. */
@@ -78,9 +95,10 @@ export function cienCpu(pole, sx, sy, x, y, z, nx_, ny_, nz_) {
 /**
  * TSL: ile Słońca dochodzi do punktu. Punkt odsuwa się wzdłuż normalnej, a teksel wyżej niż 17 m zasłania w pełni. Dziewięć próbek z wagami krzywej
  * drugiego stopnia: przy czterech brzeg wielkiego cienia na wodzie był schodkami po 10 m.
+ * Na końcu dochodzi cień statków w locie, których w mapie nie ma (`ruchomeCien.js`).
  */
-export function cienMiasta() {
-  const M = mapaCieniaB(), mapa = texture(M.tekstura, vec2(0)), u = M.uniform, { x0, y0, krok, nx, ny } = CIEN_B;
+export function cienMiasta(W) {
+  const M = mapaCieniaB(), statki = cienStatkow(W), mapa = texture(M.tekstura, vec2(0)), u = M.uniform, { x0, y0, krok, nx, ny } = CIEN_B;
   return Fn(([p, n]) => {
     const S = float(1).toVar(), P = p.add(n.mul(7)).toVar(), q = vec2(P.x.sub(u.x.mul(P.z)).sub(x0), P.y.sub(u.y.mul(P.z)).sub(y0)).div(krok).toVar(), i = floor(q).toVar(), d = fract(q).sub(.5).toVar();
     If(u.z.greaterThan(.5).and(i.x.greaterThanEqual(1)).and(i.y.greaterThanEqual(1)).and(i.x.lessThan(nx - 1)).and(i.y.lessThan(ny - 1)), () => {
@@ -88,6 +106,6 @@ export function cienMiasta() {
       const a = float(.5).sub(d).toVar(), c = float(.5).add(d).toVar(), w = [a.mul(a).mul(.5).toVar(), float(.75).sub(d.mul(d)).toVar(), c.mul(c).mul(.5).toVar()], rzad = (y) => pr(-1, y).mul(w[0].x).add(pr(0, y).mul(w[1].x)).add(pr(1, y).mul(w[2].x));
       S.assign(rzad(-1).mul(w[0].y).add(rzad(0).mul(w[1].y)).add(rzad(1).mul(w[2].y)));
     });
-    return mix(float(1), S, step(.5, u.z));
+    return mix(float(1), S, step(.5, u.z)).mul(statki(p));
   });
 }

@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, fract, max, mix, normalGeometry, normalize,
   positionGeometry, pow, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
-import { swiatloPortu, ustawPrzerweKanalu } from '../swiatloKanalu.js';
+import { bokKanalu, sloncePunktu, swiatloPortu, ustawPrzerweKanalu } from '../swiatloKanalu.js';
+import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
 import { LAMPA_TECHNIKI, mapaTechnikiTN, numerBudowli, sterowniaTN, technikaTN, witrynaTN } from './technikaTN.js';
 import { swiatloRingu } from './swiatloRingu.js';
 import { blachaTN } from './mapyStoczni.js';
@@ -12,12 +13,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { wczytajPrzeladunek } from './przeladunekM03.js';
 import { przypiszMontaz } from './montazTN.js';
 import { wczytajMiasto21 } from './metropolia21.js';
-import { poleBramy21 } from '../../game/ringStocznia/bramy21.js';
+import { CO21, coStoi21 } from '../../game/ringStocznia/coStoi21.js';
 import { numeryBram21 } from './tabliceBram21.js';
-import { zakladOrbity21 } from '../../game/ringStocznia/orbita21.js';
-import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
-import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
-import { otworyDna21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
+import { lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
+import { wierszeKorpusu21 } from '../../game/ringStocznia/orbita21.js';
+import { DOKI_PRZESEL, wczytajLewaStrone } from '../lewa21/lewaStrona.js';
 import { wczytajTabor21 } from './tabor21.js';
 import { PASAZE_B, przytnijGeometrie } from '../miastoB/pasazPrzyB.js';
 
@@ -29,18 +29,30 @@ const PI = Math.PI;
 export const ZASIEG_PRZESEL = 177;
 const TYPY = Object.freeze({
   Brama: 2, 'Brama-LOD': 2, PasDna: 64, Pylon: 16, 'Pylon-M': 40, 'Pylon-LOD': 1440, Pasaz: 24, 'Pasaz-LOD': 360, Pochylnia: 8,
-  'Pochylnia-LOD': 36, Chlodnia: 8, 'Chlodnia-LOD': 36, 'Chlodnia-B': 8, 'Chlodnia-B-LOD': 36, 'Chlodnia-C': 8, 'Chlodnia-C-LOD': 36,
+  'Pochylnia-LOD': 36,
   Portal: 2, 'Portal-LOD': 24, Odprawa: 2, 'Odprawa-LOD': 24, Przelot: 2, 'Przelot-LOD': 24,
-  'Hala-LOD': 360, Zatoka: 2, Kil: 36, 'Kil-LOD': 360, Warsztat: 8, Zasilanie: 12, 'Zasilanie-LOD': 360,
-  ...Object.fromEntries([['Nabrzeze', 6, 8, 16], ['Taras', 4, 8, 24], ['Wneka', 3, 16, 64]].flatMap(([typ, n, blisko, daleko]) =>
+  Zatoka: 2, Kil: 36, 'Kil-LOD': 360, Warsztat: 2,
+  ...Object.fromEntries([['Taras', 4, 8, 24], ['Wneka', 3, 16, 64]].flatMap(([typ, n, blisko, daleko]) =>
     Array.from({ length: n }, (_, i) => [[`${typ}-${i}`, blisko], [`${typ}-${i}-LOD`, daleko]]).flat()))
 });
-// WYPOSAŻENIE ŻEBRA (r01-krawedz.py): budowle na krawędzi kanału i osprzęt wnęk pod nią. Stoją na adresie swojego żebra i znikają
+// LEWA STRONA (od kosmosu): co stoi w przęśle, mówi układ `lewa21.js`, a pokład, keję, stację, parkingi i statki rysuje `src/3d/lewa21/`. Tutaj zostają
+// żebra, wnęki, kil, bramy, doki (`Pochylnia`) i jedna hala przeglądów w zajezdni (`Warsztat`).
+// WYPOSAŻENIE ŻEBRA (r01-krawedz.py): budowle na krawędzi kanału od strony miasta i osprzęt wnęk pod nią. Stoją na adresie swojego żebra i znikają
 // razem z nim. Zasięg w sektorach [pełny model, daleki]: budowla ma ok. 100 m wysokości, więc na końcu zasięgu ma kilka pikseli.
-const ZASIEG_KRAWEDZI = [1, 12], ZASIEG_WNEKI = [1, 7];
-/** Odmiana `n` modeli dla kolejnego miejsca `nr`: sąsiad jest zawsze inny, a co `skok` miejsc rytm się przesuwa (skok + 1 niepodzielne przez n). */
-export function odmiana21(nr, n, skok) {
-  return (nr + Math.floor(nr / skok)) % n;
+const ZASIEG_KRAWEDZI = [1, 12], ZASIEG_WNEKI = [1, 7], ZASIEG_WARSZTATU = 60;
+// Co stoi w przęśle (odmiany, porty, bramy, wycięcia), rozstrzyga `coStoi21.js`, wspólny z kolizjami.
+
+// CZOŁO OD STRONY KOSMOSU (`Kil`, `Zasilanie` z r01-burta.py): listwy na ramionach Y, lampa w ich rozwidleniu, listwa pod koroną i oprawy na
+// dachu baterii. Same świecą od dawna, tutaj dochodzi ich światło na konstrukcji obok. W cieniu planety to one rysują bok ringu.
+function lampyCzola(p,n) {
+  const x=abs(p.x), od=(a,b,szer)=>{ const d=vec2(a,b).div(szer).toVar(); return float(1).div(dot(d,d).add(1)); };
+  const lico=smoothstep(11300,11900,p.y).mul(step(p.z,-900)).mul(max(0,n.y).mul(.75).add(.25));
+  // ramię: odcinek od (60, −1980) do (520, −1200)
+  const t=clamp(x.sub(60).mul(.561).add(p.z.add(1980).mul(.951)).div(1000),0,.82), ramie=od(x.sub(60).sub(t.mul(561)),p.z.add(1980).sub(t.mul(951)),75);
+  const wezel=od(x,p.z.add(2100),165), slup=od(x.sub(946),max(abs(p.z.add(1650)).sub(150),0),80), korona=od(p.z.add(1190),fract(p.x.div(300)).sub(.5).mul(110),95);
+  const dach=smoothstep(8000,8300,p.y).mul(smoothstep(11500,11800,p.y).oneMinus()).mul(step(-1000,p.z)), rzad=fract(x.sub(180).div(540).add(.5)).sub(.5).mul(540);
+  const naDachu=od(rzad,p.y.sub(10250),130).add(od(rzad,p.y.sub(10780),110).mul(.7)).add(od(rzad,p.y.sub(8500),90).mul(.5));
+  return vec3(1,.47,.17).mul(lico.mul(ramie.mul(.62).add(wezel.mul(1.05)).add(slup.mul(.4)).add(korona.mul(.42))).add(dach.mul(naDachu).mul(max(0,n.z).mul(.6).add(.4)).mul(.5)));
 }
 
 function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
@@ -69,7 +81,7 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     const uv = mix(mix(p.xz, p.yz, step(a.y,a.x)), p.xy, gora);
     const blacha = texture(arkusz, uv.mul(1/412)).toVar();
     const wypelnienie = float(.48).add(n.z.mul(.37));
-    const energia = swiatloPortu(N, slonce, .86, wypelnienie, true).toVar();
+    const punkt = sloncePunktu(N), energia = swiatloPortu(N, slonce, .86, wypelnienie, true, { punkt }).toVar();
     if(zegar) {
       // W śluzie dwie przykryte galerie i otwarte patio między nimi.
       // Zasięg opraw w metrach, impuls podróżuje zgodnie z ruchem.
@@ -88,7 +100,7 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
       const kolor=mix(vec3(1,.373,.087),vec3(.058,.593,.84),lewo);
       const nawigacja=kolor.mul(oswietlenie).mul(fala.mul(1.33).add(.53)).mul(dol).mul(pas);
       const lampyPodLukiem=vec3(1,.573,.242).mul(burta.mul(.52).add(.14)).mul(wrota).mul(oswietlenie.add(.28));
-      energia.mulAssign(cien.mul(-.87).add(1));
+      energia.mulAssign(zeZrodel(cien.mul(-.87).add(1), 1));   // cień dachu udawany mnożnikiem: teraz rzuca go mapa
       energia.addAssign(nawigacja.add(lampyPodLukiem));
     }
     energia.addAssign(wspolne.walka(N, pozycjaWzglOka()));
@@ -104,8 +116,9 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     // klamrami podejścia. Rytm pochodzi z lokalnego początku przęsła. Budowle na pomoście (od -638) stoją już ponad niszą.
     const podpory=step(-1683,p.y).mul(step(p.y,-1090)).mul(step(p.z,-640));
     const koryto=step(p.z,-2530).mul(smoothstep(-2740,-2690,p.z));
-    const nisza=smoothstep(-1516,-1218,p.y).mul(.78).add(.208);
-    const skraj=mix(float(1),nisza,podpory);
+    // Nisza zabiera lampom i światłu odbitemu; tam, gdzie wpada prawdziwe Słońce, nic nie przyciemnia.
+    const nisza=smoothstep(-1516,-1218,p.y).mul(.78).add(.208), wSloncu=punkt.lum.mul(punkt.s).mul(max(0,dot(N,slonce)).mul(4).min(1));
+    const skraj=mix(float(1),zeZrodel(nisza,max(nisza,wSloncu)),podpory);
     const rzut=p.z.add(1360);
     const blask=podpory.div(float(1).add(p.x.mul(p.x).mul(.000033)).add(rzut.mul(rzut).mul(.000017)));
     const rozstaw=vec2(p.x.mul(.011),p.z.add(775).mul(.008));
@@ -117,17 +130,23 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
     const dzienne = mix(float(1),float(.61).add(skraj.mul(.32)),podpory);
     // Pomost nad niszą: lampy kanału stoją tuż obok, więc jasny kamień bierze światło ściśnięte. Ku górze budowli ściskanie zanika.
     const pomost=step(-1683,p.y).mul(step(p.y,-1090)).mul(step(-640,p.z)).mul(smoothstep(-480,-360,p.z).oneMinus());
-    // Lampy robocze co 118,25 m (`tek_latarnia` w r01-krawedz.py): ciepła plama na bruku i na ścianach obok, między nimi półcień.
+    // Lampy robocze co 118,25 m (`tek_latarnia` w r01-krawedz.py): ciepła plama na bruku i na ścianach obok, między nimi półcień. Stoją tylko od strony
+    // miasta: po drugiej stronie kanału jest keja (`src/3d/lewa21/`) z własnym światłem.
     const lampaPomostu=vec3(fract(p.x.div(118.25)).sub(.5).mul(118.25),p.y.add(1438),p.z.add(616)).toVar();
-    const plamaPomostu=pomost.mul(float(1).div(dot(lampaPomostu,lampaPomostu).mul(.0013).add(1)));
-    const lampy=vec3(1,.474,.183).mul(cieple.mul(.117).add(wneka.mul(.109)).mul(skraj).add(park))
+    const odMiasta=step(bokKanalu(pozycjaWzglOka()),0);
+    const plamaPomostu=pomost.mul(odMiasta).mul(float(1).div(dot(lampaPomostu,lampaPomostu).mul(.0013).add(1)));
+    // Pas ciepłego światła wzdłuż krawędzi i wnęk świeci spod tych samych lamp co 118,25 m: plama przy lampie, między nimi półcień.
+    // Posadzka bramy ma własne lampy pod łukami i na pasach, więc z tego pasa dostaje resztkę, bez rytmu.
+    const odLampy=lampaPomostu.x.div(31), rytmLamp=zeZrodel(1,zegar ? float(.25) : float(1).div(odLampy.mul(odLampy).add(1)).mul(1.45).add(.1));
+    const czolo=zegar ? vec3(0) : lampyCzola(p,n).mul(ZRODLA.nowe);
+    const lampy=czolo.add(vec3(1,.474,.183).mul(cieple.mul(.117).add(wneka.mul(.109)).mul(rytmLamp).mul(skraj).add(park)))
       .add(vec3(1,.438,.119).mul(blask).mul(1.63))
       .add(vec3(.047,.479,.72).mul(zrodlo).mul(.64))
       .add(vec3(1,.641,.312).mul(reflektor).mul(.69))
       .add(vec3(1,.56,.25).mul(plamaPomostu).mul(.9));
     const lagodne=mix(float(1),float(1).div(dot(energia,vec3(.2126,.7152,.0722)).max(0).mul(.6).add(1)).mul(plamaPomostu.mul(.3).add(.8)),pomost);
     const korekcja=dzienne.mul(float(1).sub(posadzka.mul(.67))).mul(koryto.mul(-.61).add(1)).mul(lagodne);
-    const odbicie = pow(max(0,dot(N,normalize(V.add(slonce)))),29).mul(.21);
+    const odbicie = pow(max(0,dot(N,normalize(V.add(slonce)))),29).mul(.21).mul(zeZrodel(1,punkt.s.mul(punkt.lum)));
     // Ściana techniczna zmienia tylko okładzinę: światło ma to samo co metal obok, oprawy dochodzą na końcu.
     const okladzina = k.rgb.toVar(), oprawy = float(0).toVar(), faktura = blacha.r.mul(.83).add(.52).toVar();
     If(abs(k.a.sub(.41)).lessThan(.012), () => {
@@ -136,20 +155,20 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
       oprawy.assign(sciana.a);
       faktura.assign(mix(faktura,.95,.6));
     });
-    const kolor = okladzina.mul(energia.mul(korekcja).mul(skraj).add(lampy).add(.021)).mul(faktura)
-      .add(vec3(...LAMPA_TECHNIKI).mul(oprawy)).add(energia.mul(odbicie.mul(skraj))).add(vec3(.048,.061,.084).mul(F)).toVar();
+    const kolor = okladzina.mul(energia.mul(korekcja).mul(skraj).add(lampy).add(zeZrodel(.021,0))).mul(faktura)
+      .add(vec3(...LAMPA_TECHNIKI).mul(oprawy)).add(energia.mul(odbicie.mul(skraj))).add(vec3(.048,.061,.084).mul(F).mul(punkt.niebo)).toVar();
     If(abs(k.a.sub(.26)).lessThan(.012), () => {
-      kolor.assign(sterowniaTN(p,n,v,F,energia,dx,dy));
+      kolor.assign(sterowniaTN(p,n,v,F,energia,dx,dy,punkt.niebo));
     });
     If(abs(k.a.sub(.44)).lessThan(.012), () => {
-      kolor.assign(witrynaTN(p,n,v,F,energia,k.rgb,nr,dx,dy));
+      kolor.assign(witrynaTN(p,n,v,F,energia,k.rgb,nr,dx,dy,punkt.niebo));
     });
     If(abs(k.a.sub(.47)).lessThan(.016), () => {
-      kolor.assign(vec3(.157,.088,.035).add(vec3(.27,.44,.49).mul(F)).add(energia.mul(.17)));
+      kolor.assign(vec3(.157,.088,.035).add(vec3(.27,.44,.49).mul(F).mul(punkt.niebo)).add(energia.mul(.17)));
     });
     If(abs(k.a.sub(.28)).lessThan(.01), () => {
-      // Burty mijanych promów łapią światło opraw znad linii ruchu.
-      kolor.addAssign(k.rgb.mul(vec3(.135,.105,.083)).mul(max(0,n.z).add(.39)));
+      // Burty mijanych promów łapią światło opraw znad linii ruchu: pokład, a boki tylko z ukosa.
+      kolor.addAssign(k.rgb.mul(vec3(.135,.105,.083)).mul(max(0,n.z).add(zeZrodel(.39,.09))));
     });
     If(k.a.greaterThan(.55), () => {
       // Lampy pozycyjne (kod .70) świecą mocniej niż płytki `soft`: mała czerwona lampka ma być widoczna w nocy.
@@ -175,7 +194,7 @@ function materialTarasow(slonce,arkusz,technika,liczba,zegar=null,prog=null) {
   return mat;
 }
 
-export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null, czytajStatek) {
+export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null, czytajStatek, zestawLewej = undefined) {
   ustawPrzerweKanalu(uklad.droga.orbita);   // przed budową materiałów: lampy kanału nie świecą tam, gdzie kanału nie ma
   async function kit() {
     if (!bufor) {
@@ -184,6 +203,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       bufor = await res.arrayBuffer();
     }
     const { scene } = await new GLTFLoader().parseAsync(bufor, '');
+    bufor = null;      // geometrie mają własne tablice, a plik (33 MB) trzymałyby domknięcia tej funkcji
     return scene;
   }
   const arkusz=blachaTN(), technika=mapaTechnikiTN(), zegar=uniform(0), { liczba } = uklad.droga.orbita;
@@ -218,8 +238,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     model.material.dispose();
   }
   // Żebra nad rampą toru szybkiego ruchu i nad studniami jego nawy nie mają płyty dna: te same wierzchołki, indeksy bez trójkątów leżących w otworze kadłuba.
-  const rampy=uklad.droga.orbita.przerwa ? otworyDna21(uklad.droga.orbita) : null;
-  if(rampy) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
+  if(uklad.droga.orbita.przerwa) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
     const wzor=partie[nazwa].mesh.geometry, z=wzor.attributes.position, ix=wzor.index, g=new THREE.InstancedBufferGeometry(), zostaje=[];
     for(let i=0;i<ix.count;i+=3) {
       const v=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
@@ -257,6 +276,16 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
   const ekrany=numeryBram21(material,uklad.droga.orbita);
   siatki.push(fracht.mesh, ...tabor.siatki, ...ekrany.siatki, ...miasto.siatki);
   const { orbita: o, pula, montaz } = uklad.droga;
+  // Układ lewej strony wisi na orbicie: ten sam obiekt biorą klej, napisy i ekrany.
+  const strona = lewaOrbity21(o), przeslo = coStoi21(o, montaz);
+  const lewa = await wczytajLewaStrone({ orbita: o, lewa: strona, montaz, wierszeKadluba: wierszeKorpusu21(o), uklad, slonce, alfa: uklad.alfaSlonca, arkusz, technika, modele: (n) => partie[n]?.mesh.geometry, zestaw: zestawLewej });
+  // Cień na lewy pokład rzucają też doki i bramy G.
+  const W_CIENIU = { [CO21.pochylnia]: 'Pochylnia-LOD', [CO21.brama]: 'Portal-LOD', [CO21.odprawa]: 'Odprawa-LOD', [CO21.przelot]: 'Przelot-LOD' };
+  lewa.ustawPrzeslaCienia((k0, k1, dodaj) => {
+    const cien = (co, adres, luk) => { const typ = W_CIENIU[co]; if (typ) dodaj(typ, luk); };
+    for (let k = k0; k <= k1; k++) przeslo(k, cien);
+  });
+  siatki.push(...lewa.siatki);
   const pola = montaz.pola, nrZatoki = montaz.adres(Math.floor(o.przeladunek/o.krok), pola.zatoka);
   const lista = Object.values(partie);
   const stan = { miasto: miasto.stan, sektor: NaN, przeladunek: false, instancje: 0, trojkaty: 0 };
@@ -283,20 +312,42 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     p.adresy[p.ile] = adres;
     p.bufor.setXYZW(p.ile++, (o.r + bok) * Math.cos(a) - x0, (o.r + bok) * Math.sin(a) - y0, z, a - PI/2 + obrot);
   }
-  // Krawędź i wnęka po obu stronach kanału. `j` — numer pary żeber wzdłuż ringu, `miasto` — czy od strony miasta stoi żebro
-  // (przy M03 jest tam hala przeładunku). Przy bramie G krawędź zostaje pusta: jednostki skręcają tuż nad nią.
-  function wyposaz(nr, j, od, t, wlot, miasto) {
-    const k = j - 2 * o.liczba * Math.floor(j / (2 * o.liczba));
-    if (!wlot && od <= ZASIEG_KRAWEDZI[1]) {
-      const lod = od <= ZASIEG_KRAWEDZI[0] ? '' : '-LOD';
-      dodaj(nr, 'Nabrzeze-' + odmiana21(k, 6, 6) + lod, t, 0, 0, PI);
-      if (miasto) dodaj(nr + 1, 'Taras-' + odmiana21(k, 4, 6) + lod, t);
+  // Postać budowli z `coStoi21.js` w odległości `od` przęseł od oka; poza swoim zasięgiem budowla się nie rysuje.
+  let od = 0;
+  function stawiaj(co, adres, luk, kosmos, odmiana, wlot) {
+    let typ;
+    switch (co) {
+      case CO21.dno: typ = 'PasDna'; break;
+      // Pod wlotem zachowujemy żebro i jego numer, ale bez nadbudówki głowicy. Pylon-M kończy się 60 m pod jezdnią.
+      case CO21.zebro: case CO21.zebroNadRampa:
+        typ = (od <= 1 && !(wlot && kosmos) ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD') + (co === CO21.zebroNadRampa ? '-Rampa' : ''); break;
+      case CO21.krawedz:
+        if (od > ZASIEG_KRAWEDZI[1]) return;
+        typ = 'Taras-' + odmiana + (od <= ZASIEG_KRAWEDZI[0] ? '' : '-LOD'); break;
+      case CO21.wneka:
+        if (od > ZASIEG_WNEKI[1]) return;
+        typ = 'Wneka-' + odmiana + (od <= ZASIEG_WNEKI[0] ? '' : '-LOD'); break;
+      case CO21.pasaz: typ = ['Pasaz', 'Pasaz-Brzeg', 'Pasaz-Bastion'][odmiana] + (od <= 1 ? '' : '-LOD'); break;
+      case CO21.brama:
+        typ = od <= 5 ? 'Portal' : 'Portal-LOD';
+        stan.bramy++;
+        if (od <= 24) {
+          const kat = o.kat - luk / o.r;
+          ekrany.wpisz(wlot, o.r * Math.cos(kat) - x0, o.r * Math.sin(kat) - y0, kat - PI / 2, montaz.obecny(montaz.adres((adres >> 4) + 1, pola.zaklad)));
+        }
+        break;
+      case CO21.odprawa: typ = od <= 2 ? 'Odprawa' : 'Odprawa-LOD'; break;
+      case CO21.przelot: typ = od <= 2 ? 'Przelot' : 'Przelot-LOD'; break;
+      case CO21.kil: typ = od <= 4 ? 'Kil' : 'Kil-LOD'; break;
+      case CO21.warsztat:
+        if (od > ZASIEG_WARSZTATU) return;
+        typ = 'Warsztat'; break;
+      default:
+        if (od > DOKI_PRZESEL) return;      // dalej sylwetę doku rysuje pokład lewej strony
+        typ = od <= 2 ? 'Pochylnia' : 'Pochylnia-LOD';
+        if (odmiana === 2 && od <= 8) tabor.zajmijDok(o.kat - luk / o.r, o.r, x0, y0, od > 2);
     }
-    if (od <= ZASIEG_WNEKI[1]) {
-      const lod = od <= ZASIEG_WNEKI[0] ? '' : '-LOD';
-      dodaj(nr, 'Wneka-' + odmiana21(k, 3, 4) + lod, t, 0, 0, PI);
-      if (miasto) dodaj(nr + 1, 'Wneka-' + odmiana21(k + 1, 3, 6) + lod, t);
-    }
+    postaw(adres, typ, luk, 0, 0, kosmos ? PI : 0);
   }
   function wypelnij(sektor) {
     // Pozycja grupy w double, reszta w metrach blisko oka, nawet po drugiej
@@ -311,78 +362,8 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     // wzdłuż kanału zasłaniają się nawzajem — bliższe pierwsze zapisują głębię i karta odrzuca zasłonięte piksele dalszych.
     for (let q = 0; q <= 2 * ZASIEG_PRZESEL; q++) {
       const j = q & 1 ? -((q + 1) >> 1) : q >> 1;
-      const k = sektor + j;
-      if (sektorWPrzerwie21(o, k)) continue;   // odkryty tor zamiast miasta
-      const i = k - o.liczba * Math.floor(k / o.liczba + .5);
-      const podstawa = montaz.adres(i, 0);
-      const s = (i + .5) * o.krok, od = Math.abs(j);
-      const wlot=poleBramy21(o,i);
-      const hala = Math.abs(s - o.hala) < 9100;
-      const r01 = s > -9460 && s < 17974;
-      // Własne okładziny portów zastępują powtarzalny detal, ciągłość
-      // ściany i podbudowy daje wspólny zamknięty profil.
-      {
-        for (let b = -1; b <= 1; b += 2) {
-          const t = s + b * .25 * o.krok;
-          if (t > -9460 && t < 17974) continue;
-          // Pod wlotem zachowujemy żebro i jego numer, ale bez
-          // nadbudówki głowicy. Pylon-M kończy się 60 m pod jezdnią.
-          const prog = hala || Math.abs(t-o.hala)<8500;
-          const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
-          const nr = podstawa + pola.zebra + b + 1;
-          if (!prog) wyposaz(nr, i * 2 + (b + 1) / 2, od, t, wlot, Math.abs(t-o.przeladunek) > 946);
-          const nadOtworem = rampy && (rampy.some((q) => t > q.od - o.krok/4 && t < q.do + o.krok/4) || studniaNawy(i));
-          // Ujście Zapadliska (miasto rozrywki): żebra od strony miasta nie ma, zostaje z niego płyta dna kanału, chyba że jest tam zjazd toru.
-          if (!nadOtworem && o.miastoB?.bezMiejsca(nr+1)) postaw(nr+1,'PasDna',t);
-          if (nadOtworem) {
-            dodaj(nr, (wlot && od<=3 ? 'Pylon-M' : model)+'-Rampa', t, 0, 0, PI);
-            dodaj(nr+1, model+'-Rampa', t);
-            continue;
-          }
-          dodaj(nr, wlot && od<=3 ? 'Pylon-M' : model, t, 0, 0, PI);
-          dodaj(nr+1, Math.abs(t-o.przeladunek) > 946 ? model : 'PasDna', t);
-        }
-        if (!wPorcie21(o,s,0)) dodaj(podstawa + pola.pasaz, od <= 1 ? 'Pasaz' : 'Pasaz-LOD', s);
-        const przyciety = o.miastoB?.pasaz(i);
-        if (przyciety) postaw(podstawa + pola.pasaz, przyciety + (od <= 1 ? '' : '-LOD'), s);
-      }
-      const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 ||
-        Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;
-      if(wlot>0) {
-        // Trzy miejsca przejmują inne funkcje. Każda część zachowuje
-        // swój numer nawet po rozdzieleniu terminala i elewacji.
-        const fasada=podstawa+pola.zaklad;
-        dodaj(fasada,od<=5?'Portal':'Portal-LOD',s);
-        dodaj(montaz.adres(i-1,pola.zaklad),od<=2?'Odprawa':'Odprawa-LOD',s);
-        dodaj(montaz.adres(i+1,pola.zaklad),od<=2?'Przelot':'Przelot-LOD',s);
-        if(montaz.obecny(fasada)) {
-          stan.bramy++;
-          if(od<=24) {
-            const kat=o.kat-s/o.r;
-            const drogowskaz=montaz.obecny(montaz.adres(i+1,pola.zaklad));
-            ekrany.wpisz(wlot,o.r*Math.cos(kat)-x0,o.r*Math.sin(kat)-y0,kat-PI/2,drogowskaz);
-          }
-        }
-      }
-      // Kil przechodzi też pod wysuniętym molem wszystkich trzech
-      // przęseł bramy. Wolna skrajnia zaczyna się ponad jego żebrami.
-      if (wlot || (!dok && !hala)) {
-        dodaj(podstawa + pola.kil, od <= 4 ? 'Kil' : 'Kil-LOD', s);
-        if (wlot) continue;
-        // Nad wręgami ciągnie się magistrala. To samo mocowanie i ten
-        // sam obrys chłodnic po zmianie modelu na uproszczony z orbity.
-        dodaj(podstawa + pola.zasilanie, od <= 4 ? 'Zasilanie' : 'Zasilanie-LOD', s);
-        const pole=podstawa+pola.zaklad;
-        if(r01 || od>12) {
-          dodaj(pole,r01?'Warsztat':'Hala-LOD',s);
-        } else {
-          const zaklad=zakladOrbity21(o,i);
-          const typ=zaklad?'Pochylnia':'Chlodnia'+['','-B','-C'][odmiana21(i-o.liczba*Math.floor(i/o.liczba),3,4)];
-          dodaj(pole,od<=2?typ:typ+'-LOD',s);
-          if(zaklad===2 && od<=8 && montaz.obecny(pole))
-            tabor.zajmijDok(o.kat-s/o.r,o.r,x0,y0,od>2);
-        }
-      }
+      od = Math.abs(j);
+      przeslo(sektor + j, stawiaj);
     }
     if (Math.abs(sektor * o.krok - o.przeladunek) < 23900) dodaj(nrZatoki, 'Zatoka', o.przeladunek, -1360, Z.z);
     for(const b of bramy) {
@@ -404,7 +385,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     }
   }
   // `budzet` — { ms, teraz() } na porcje przebudowy list miasta w tej klatce (`metropolia21.js`); bez niego naraz.
-  function pozycja(x,y,z,czas,gotowe,cam = null,budzet = null) {
+  function pozycja(x,y,z,czas,gotowe,cam = null,budzet = null,czasGry = czas) {
     zegar.value=czas;
     const oko=cam?.position;
     miasto.pozycja(oko?.x ?? x, oko?.y ?? y, oko?.z ?? z, czas, gotowe,cam,budzet);
@@ -413,6 +394,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     const k = Math.round(pula.luk / o.krok);
     const sektor = k - o.liczba * Math.floor(k / o.liczba + .5);
     if (blisko && (stan.sektor !== sektor || stan.rewizja !== montaz.rewizja)) wypelnij(sektor);
+    lewa.pozycja(oko ?? { x, y, z }, czasGry, gotowe, cam, blisko ? stan.sektor : NaN);      // sylwety doków zaczynają się tam, gdzie kończą się tutejsze modele
     for (const p of lista) p.mesh.visible = gotowe && blisko && p.ile > 0;
     for(const m of ekrany.siatki) m.visible=gotowe && blisko && m.geometry.instanceCount>0;
     tabor.ustaw(x0, y0, czas, gotowe && blisko && dal < 50000 && Math.abs(z) < 28000, stan, oko);
@@ -429,6 +411,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     sygnalProgu.value.set(c,s,kolor);
     stan.prog=kolor;
   }
-  return { siatki, pozycja, stan, fracht, tabor, miasto, prog,
+  stan.lewa = lewa.stan;
+  return { siatki, pozycja, stan, fracht, tabor, miasto, lewa, prog,
     restart() { aktywacja = -1; prog(0,0,0); miasto.restart(); } };
 }

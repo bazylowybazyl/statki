@@ -199,8 +199,9 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     /**
      * Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `tylGracza` — tył jego platformy jadącej torem [m drogi], gdy jest tak blisko, że
      * nikt nie może za nią ruszyć (w innym razie Infinity). `zajety` — szyną przy stacji jedzie coś innego (gracz do miasta B, pusta platforma): kolejki nie ma.
+     * `wSkrajni` — okręt gracza zagradza szynę przed pierwszą platformą: rusza dopiero, gdy odleci.
      */
-    krok(dt, odGracza, tylGracza = Infinity, zajety = false) {
+    krok(dt, odGracza, tylGracza = Infinity, zajety = false, wSkrajni = false) {
       czas += dt;
       const blisko = !zajety && (odGracza < Q.zasieg || !!gracza());
       if (blisko !== czynna) { czynna = blisko; if (blisko) wypelnij(!!wjazd && odGracza < Q.zPustej); else { lista.length = 0; dodaj = 0; } }
@@ -233,7 +234,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
       }
       // start pierwszego
       const p = lista.find((e) => czeka(e) && !e.ustepuje);
-      if (p && tylGracza === Infinity && !p.gracza && p.naSzyne && p.s > sDziobu && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; }
+      if (p && !wSkrajni && tylGracza === Infinity && !p.gracza && p.naSzyne && p.s > sDziobu && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; }
       // nowe statki: brakujące przed graczem, poza tym zwykły ruch, gdy gracz niczego nie zamówił
       const za = lista.reduce((m, e) => (czeka(e) && !e.gracza && Math.abs(e.y) < 560 ? Math.min(m, e.s - e.pol) : m), Infinity);
       if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || !gracza() && czekaja < Q.stale)) { lista.push(wpis(nastepny(), sWejscia)); if (dodaj > 0) dodaj--; }

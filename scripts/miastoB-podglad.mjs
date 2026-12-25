@@ -5,7 +5,7 @@
 //   node scripts/miastoB-podglad.mjs gra 1500 7500 --noc            — kadr gry z okrętem w x = 1500 i 7500 m planu
 //   node scripts/miastoB-podglad.mjs punkt 3300,1750,800:12800,3300,120:50   — z punktu na punkt planu (x,g,h), kąt widzenia
 //   node scripts/miastoB-podglad.mjs miara                         — tabela modeli: trójkąty, progi, sylwetka i barwa poziomów
-// Parametry: --zestaw=<katalog> (domyślnie assets/terra-nova/miasto-b) --wy=<katalog> --szer=1920 --ss=1 --noc --watki=6 --dal=<razy: odległość modelu>
+// Parametry: --zestaw=<katalog> (domyślnie assets/terra-nova/miasto-b) --wy=<katalog> --szer=1920 --ss=1 --noc --czas=12 --watki=6 --dal=<razy: odległość modelu>
 // Na żywo w grze i na karcie: `scripts/webgpu/miasto-b.mjs`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,11 @@ const par = isMainThread ? process.argv.slice(2) : [], opcja = (n, d) => { const
 // ── Wątek obrazu ──
 async function watek() {
   const { scenaB, kadrGry, kadrPunkt, wgslSiatek } = await import('./miastoB-scena.mjs'), { tlumacz } = await import('../tests/helpers/wgslNaJs.mjs'), { CIEN_B, cienCpu, mapaCieniaB } = await import('../src/3d/miastoB/cienMiastaB.js'), { cienCialUniforms } = await import('../src/3d/slonce/cienCial.js'), { tabelaWzorow } = await import('../src/3d/miastoB/zestaw.js'), { DataUtils } = await import('three/webgpu');
-  const { kat, noc } = workerData, S = await scenaB({ kat }), { z, uklad, W, pliki: Z } = S, E = z.egzemplarze, L = z.listy, M = z.modele, NZ = 'RingStocznia:B:zestaw:', { wyn } = await wgslSiatek(z.siatki.filter((m) => /:(bryły|ekrany|szkło)$/.test(m.name)), W, uklad);
+  const { kat, noc } = workerData, S = await scenaB({ kat }), { z, uklad, W, pliki: Z } = S, RU = z.ruchome, L = z.listy, M = z.modele, NZ = 'RingStocznia:B:zestaw:', { wyn } = await wgslSiatek(z.siatki.filter((m) => /:(bryły|ekrany|szkło)$/.test(m.name)), W, uklad);
+  // egzemplarze nieruchome i za nimi ruchome (`ruchome.js`) w jednej tabeli; miejsca ruchomych odświeża `dopisz` po każdej klatce
+  const E0 = z.egzemplarze, E = RU ? (() => { const n = E0.n + RU.n, T = (K, k) => new K(n * k), q = { n, dane: E0.dane, poz: T(Float64Array, 3), r: T(Float64Array, 1), skala: T(Float32Array, 1), model: T(Uint16Array, 1), ruch: T(Uint8Array, 1), sr: T(Float32Array, 3) }; for (const k of ['poz', 'r', 'skala', 'model', 'ruch', 'sr']) q[k].set(E0[k]); for (let i = 0; i < RU.n; i++) q.model[E0.n + i] = RU.modele[i]; return q; })() : E0;
+  const dopisz = () => { if (RU) for (let i = 0; i < RU.n; i++) { const n = E0.n + i, o = n * 16; E.r[n] = RU.E.r[i]; E.skala[n] = RU.E.skala[i]; for (let k = 0; k < 3; k++) { E.poz[n * 3 + k] = RU.E.poz[i * 3 + k]; E.sr[n * 3 + k] = E.poz[n * 3 + k] - E.dane[o + k]; } } }; dopisz();
+  const RUCH = RU ? await (await import('../src/3d/miastoB/ruch.js')).wczytajRuch({ uklad, ctx: { zestaw: z }, W }) : null, { cienStatkowCpu, cienieStatkow } = await import('../src/3d/miastoB/ruchomeCien.js'), CIENIE_S = new Float32Array(256), przepiszCienie = () => cienieStatkow().dane.forEach((v, i) => v.toArray(CIENIE_S, i * 4));
   const mapa = mapaCieniaB(), H = (o) => DataUtils.fromHalfFloat(mapa.dane[o]), tex = { load: (x, y) => [H(y * CIEN_B.nx + x), 0, 0, 1] };
   /** Shader pikseli z WGSL jako funkcja JS: wejścia wierzchołków to pola `we`, wynik wraca przez textureStore. */
   function shader(nazwa) {
@@ -28,7 +32,7 @@ async function watek() {
     for (const [n] of wej) cialo = cialo.replace(new RegExp(`\\b${n}\\b`, 'g'), `we.${n}`);
     cialo = cialo.replace(/\n\s*Output = [^;]+;/, '').replace(/output\.color = ([^;]+);/, 'textureStore(wynik, vec2<u32>( 0u, 0u ), $1);').replace(/return output;/, 'return;');
     f = f.slice(0, i0) + `struct weStruct {\n${wej.map(([n, t]) => `${n} : ${t}`).join(',\n')},\nwzglOka : vec3<f32>,\npdx : vec3<f32>,\npdy : vec3<f32>\n};\nvar<uniform> we : weStruct;\n` + cialo;
-    const biegnij = tlumacz(f), we = Object.fromEntries([...wej.map(([n]) => n), 'wzglOka', 'pdx', 'pdy'].map((n) => [n, { x: 0, y: 0, z: 0, w: 0 }])), O = { uniformy: { ...we }, bufory: {}, tekstury: { wynik: { store: (_, c) => { KOLOR = c; } } } }, byly = new Set();
+    const biegnij = tlumacz(f), we = Object.fromEntries([...wej.map(([n]) => n), 'wzglOka', 'pdx', 'pdy'].map((n) => [n, { x: 0, y: 0, z: 0, w: 0 }])), O = { uniformy: { ...we }, bufory: { mbCienStatkow: CIENIE_S }, tekstury: { wynik: { store: (_, c) => { KOLOR = c; } } } }, byly = new Set();
     for (const u of [...q.builder.uniforms.fragment, ...q.builder.uniforms.vertex]) if (!byly.has(u.name) && !(u.name in we)) { byly.add(u.name); Object.defineProperty(O.uniformy, u.name, { get: () => u.node.value ?? u.value, enumerable: true, configurable: true }); }
     for (const m of f.matchAll(/var (\w+) : texture_2d<f32>/g)) O.tekstury[m[1]] = tex;
     return { we, licz() { biegnij(0, O); return KOLOR; } };
@@ -50,8 +54,8 @@ async function watek() {
 
   /** Obraz pasa wierszy [y0, y1): zwraca liniowe RGB. `zadanie`: { oko, przod, fov, W, H, wiersze, wymus? } */
   function obraz({ oko, widok, szer, wys, y0, y1, czas = 12, wymus = null }) {
-    ustawOko(oko); z.odNowa(); if (!wymus) z.klatka(oko, czas, widok); const wier = y1 - y0, gl = new Float32Array(szer * wier).fill(Infinity), nr = new Int32Array(szer * wier).fill(-1), T = [], fw = widok.przod, u0 = [fw[1], -fw[0], 0], lu = Math.hypot(...u0) || 1, pr = u0.map((v) => v / lu), up = [pr[1] * fw[2] - pr[2] * fw[1], pr[2] * fw[0] - pr[0] * fw[2], pr[0] * fw[1] - pr[1] * fw[0]], fo = wys / 2 / Math.tan(widok.fov * Math.PI / 360);
-    let cel = null; const lista = []; if (wymus) lista.push(...wymus); else for (const [R, zast] of [[L.pelne, 0], [L.zProgiem, 1]]) for (const b of R) { const r = b / 4, od = L.rekordy[r + 4], ile = L.rekordy[r + 1]; for (let i = od; i < od + ile; i++) { const e = L.lista[i], n = e & 0xfffff, p = e >>> 20; if (zast) { const m = M[E.model[n]], q = E.skala[n], a = n * 3, d = Math.max(0, Math.hypot(E.poz[a] - oko.x, E.poz[a + 1] - oko.y, E.poz[a + 2] - oko.z) - E.r[n]), wl = d < m.progi[0] * q ? 0 : d < m.progi[1] * q ? 1 : 2; if (p !== wl) continue; } lista.push([n, p, i]); } }
+    ustawOko(oko); z.odNowa(); if (!wymus) { z.klatka(oko, czas, widok); dopisz(); RUCH?.klatka(oko, czas, { ...widok, noc: noc ? 1 : 0 }); przepiszCienie(); } const wier = y1 - y0, gl = new Float32Array(szer * wier).fill(Infinity), nr = new Int32Array(szer * wier).fill(-1), T = [], fw = widok.przod, u0 = [fw[1], -fw[0], 0], lu = Math.hypot(...u0) || 1, pr = u0.map((v) => v / lu), up = [pr[1] * fw[2] - pr[2] * fw[1], pr[2] * fw[0] - pr[0] * fw[2], pr[0] * fw[1] - pr[1] * fw[0]], fo = wys / 2 / Math.tan(widok.fov * Math.PI / 360);
+    let cel = null; const lista = []; if (wymus) lista.push(...wymus); else for (const [R, zast, rek] of [[L.pelne, 0, L.rekordy], [L.zProgiem, 1, L.rekordy], ...(RU ? [[RU.L.pelne, 0, RU.L.rekordy], [RU.L.zProgiem, 1, RU.L.rekordy]] : [])]) for (const b of R) { const r = b / 4, od = rek[r + 4], ile = rek[r + 1]; for (let i = od; i < od + ile; i++) { const e = L.lista[i], n = e & 0xfffff, p = e >>> 20; if (zast) { const m = M[E.model[n]], q = E.skala[n], a = n * 3, d = Math.max(0, Math.hypot(E.poz[a] - oko.x, E.poz[a + 1] - oko.y, E.poz[a + 2] - oko.z) - E.r[n]), wl = d < m.progi[0] * q ? 0 : d < m.progi[1] * q ? 1 : 2; if (p !== wl) continue; } lista.push([n, p, i]); } }
     const rysuj = (v, idx, od, ile, ref) => {      // v: w kamerze x, y, z(głąb)
       for (let t = od; t < od + ile; t += 3) {
         const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, za = v[a + 2], zb = v[b + 2], zc = v[c + 2]; if (za < 4 || zb < 4 || zc < 4) { if (za < 4 && zb < 4 && zc < 4) continue; obetnij(v, a, b, c, ref + (t - od) / 3); continue; }
@@ -91,7 +95,7 @@ async function watek() {
     for (let y = y0; y < y1; y++) for (let x = 0; x < szer; x++) {
       const q = (y - y0) * szer + x, r = nr[q], o = q * 3; if (r < 0) { tloNieba(promien(x, y), wynik, o); continue; }
       const d = promien(x, y), g = gl[q], P = [oko.x + d[0] * g, oko.y + d[1] * g, oko.z + d[2] * g];
-      if (r >= odTla) { grunt.barwa(r - odTla, P, d, g, wynik, o, { noc, S: noc ? 0 : cienCpu(H, u.x, u.y, P[0], P[1], P[2], 0, 0, 1), L: W.slonce.value, czas, los2 }); continue; }
+      if (r >= odTla) { grunt.barwa(r - odTla, P, d, g, wynik, o, { noc, S: noc ? 0 : cienCpu(H, u.x, u.y, P[0], P[1], P[2], 0, 0, 1) * cienStatkowCpu(P[0], P[1], P[2], W.slonce.value), L: W.slonce.value, czas, los2 }); continue; }
       if (r >= odDrzew) { const t = LAS.lista[r - odDrzew >> 1], g = Math.floor(LAS.dane.b[t * 4 + 1]), S_ = noc ? 0 : cienCpu(H, u.x, u.y, LAS.dane.a[t * 4], LAS.dane.a[t * 4 + 1], LAS.dane.a[t * 4 + 2] + 6, 0, 0, 1), m = (noc ? .16 : .30 + .75 * S_) * (.8 + .4 * los2(t, 3)), k = g === 9 || g === 10 ? [.105, .150, .045] : g === 8 ? [.30, .14, .16] : [.060, .110, .030]; for (let j = 0; j < 3; j++) wynik[o + j] = k[j] * m * (noc ? [1.3, .9, .5][j] : 1); continue; }
       if (r >= odEkranow) { let k = TA.length - 1; while (TA[k].od > r) k--; const { e, od } = TA[k], G = e.siatka, v = (r - od) * 3, A = [0, 1, 2].map((i) => [0, 1, 2].map((j) => G.pos[(v + i) * 3 + j])), a1 = [0, 1, 2].map((j) => A[1][j] - A[0][j]), a2 = [0, 1, 2].map((j) => A[2][j] - A[0][j]), a3 = [0, 1, 2].map((j) => P[j] - A[0][j]), dt = (m, n) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2], d11 = dt(a1, a1), d12 = dt(a1, a2), d22 = dt(a2, a2), d31 = dt(a3, a1), d32 = dt(a3, a2), dd = d11 * d22 - d12 * d12 || 1, m1 = (d22 * d31 - d12 * d32) / dd, m2 = (d11 * d32 - d12 * d31) / dd, uv = (j) => G.uv[v * 2 + j] * (1 - m1 - m2) + G.uv[(v + 1) * 2 + j] * m1 + G.uv[(v + 2) * 2 + j] * m2; Object.assign(EK.we.vMbEu, { x: uv(0), y: uv(1), z: e.wysokosc, w: z.ekrany.indexOf(e) * .137 % 1 }); const c_ = EK.licz(); wynik[o] = c_[0]; wynik[o + 1] = c_[1]; wynik[o + 2] = c_[2]; continue; }
       const zz = znajdz(r); if (zz.zS) { const c_ = zVaryingow(BR, zz.zS, Z.indeksy, zz.g, zz.g.od + (r - zz.od) * 3, P, x, y); wynik[o] = c_[0]; wynik[o + 1] = c_[1]; wynik[o + 2] = c_[2]; continue; }
@@ -107,12 +111,30 @@ async function watek() {
     }
     // ── Szkło i kilwatery: od najdalszych, mieszanie jak w grze (One, OneMinusSrcAlpha) ──
     const szk = { gl: new Float32Array(gl.length).fill(Infinity), nr: new Int32Array(gl.length), ruszone: [] };
-    if (SZ && !wymus) for (const b of L.szklo) { const r = b / 4, od = L.szkloRek[r + 4], nr = b / 20, m = M[nr >> 1], g = m.szklo[nr & 1] ?? m.szklo[0]; for (let i = od; i < od + L.szkloRek[r + 1]; i++) {
+    if (SZ && !wymus) for (const [LS, MS] of [[L, M], ...(RU ? [[RU.L, RU.wzory]] : [])]) for (const b of LS.szklo) { const r = b / 4, od = LS.szkloRek[r + 4], nr = b / 20, m = MS[nr >> 1], g = m.szklo[nr & 1] ?? m.szklo[0]; for (let i = od; i < od + LS.szkloRek[r + 1]; i++) {
       const n = L.szkloLista[i] & 0xfffff, dx = E.poz[n * 3] - oko.x, dy = E.poz[n * 3 + 1] - oko.y, dz = E.poz[n * 3 + 2] - oko.z, w_ = dx * fw[0] + dy * fw[1] + dz * fw[2], r_ = E.r[n] * 3 + 60; if (w_ > r_ * 1.5) { const v = wys / 2 - (dx * up[0] + dy * up[1] + dz * up[2]) / w_ * fo, p = r_ / (w_ - r_) * fo; if (v + p < y0 || v - p > y1) continue; }      // poza pasem wierszy
       const t = zShadera(wS, i, g, Z.indeksyS, (w) => { cel = szk; rysuj(w, Z.indeksyS, g.od, g.ile, 0); cel = null; });
       for (const q of szk.ruszone) { const x = q % szer, y = y0 + (q - x) / szer, d = promien(x, y), G = szk.gl[q], P = [oko.x + d[0] * G, oko.y + d[1] * G, oko.z + d[2] * G], c_ = zVaryingow(SZ, t, Z.indeksyS, g, g.od + szk.nr[q] * 3, P, x, y), a = c_[3] ?? 1, o = q * 3; for (let k = 0; k < 3; k++) wynik[o + k] = c_[k] + wynik[o + k] * (1 - a); szk.gl[q] = Infinity; } szk.ruszone.length = 0;
     } }
+    if (RUCH && !wymus) efekty(wynik, gl, { szer, wys, y0, y1, oko, fw, pr, up, fo });
     return { wynik, stan: { trojkaty: ref, rekordy: z.stan.rekordy, instancje: lista.length, poziomy: [...z.stan.poziomy] } };
+  }
+  /** Światła, smugi i ślady na wodzie (`ruch.js`) z tablic, które idą na kartę: kształt jak w materiale, bez szumu piany. */
+  function efekty(wynik, gl, { szer, wys, y0, y1, oko, fw, pr, up, fo }) {
+    const T = RUCH.swiatla, Q = RUCH.slady, px = 1 / fo, rzut = (x, y, h) => { const X = x - oko.x, Y = y - oko.y, Z_ = h - oko.z, d = X * fw[0] + Y * fw[1] + Z_ * fw[2]; return [szer / 2 + (X * pr[0] + Y * pr[1] + Z_ * pr[2]) / d * fo, wys / 2 - (X * up[0] + Y * up[1] + Z_ * up[2]) / d * fo, d]; };
+    for (let k = 0; k < RUCH.stan.sladow; k++) for (let j = 0; j < 27; j++) {
+      const o = (k * 28 + j) * 8, e = o + 8, P = [[-1, o], [1, o], [1, e], [-1, e]].map(([u, a]) => [...rzut(Q[a] + Q[a + 4] * Q[a + 3] * u, Q[a + 1] + Q[a + 5] * Q[a + 3] * u, Q[a + 2]), u, Q[a + 6], Q[a + 7]]); if (P.some((q) => q[2] < 5)) continue;
+      for (const [a, b, c] of [[P[0], P[1], P[2]], [P[0], P[2], P[3]]]) { const pole = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(pole) < 1e-6) continue;
+        for (let y = Math.max(y0, Math.floor(Math.min(a[1], b[1], c[1]))); y <= Math.min(y1 - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); x <= Math.min(szer - 1, Math.max(a[0], b[0], c[0])); x++) { const X = x + .5, Y = y + .5, l0 = ((b[0] - X) * (c[1] - Y) - (c[0] - X) * (b[1] - Y)) / pole, l1 = ((c[0] - X) * (a[1] - Y) - (a[0] - X) * (c[1] - Y)) / pole, l2 = 1 - l0 - l1; if (l0 < 0 || l1 < 0 || l2 < 0) continue; const d = a[2] * l0 + b[2] * l1 + c[2] * l2, q = (y - y0) * szer + x; if (d > gl[q] * 1.004 + 3) continue; const u = Math.abs(a[3] * l0 + b[3] * l1 + c[3] * l2), s = a[4] * l0 + b[4] * l1 + c[4] * l2, m = a[5], t = 1 - s, gr = .74 + (.30 - .74) * s, sr = Math.min(1, Math.max(0, (gr - u) / (gr - .06))) * Math.max(0, .98 - s * .8) * t ** 1.15, ra = Math.max(0, 1 - Math.abs(u - (.52 + .36 * Math.sqrt(s))) / .16) * .62 * t ** 1.6, al = Math.min(.9, (m < 0 ? (1 - u) * .42 : sr * .88 + ra * .62) * Math.abs(m)), w = noc ? [.05, .19, .2] : [.78, .86, .86]; for (let i = 0; i < 3; i++) wynik[q * 3 + i] = wynik[q * 3 + i] * (1 - al) + w[i] * al; } }
+    }
+    for (let i = 0; i < RUCH.stan.swiatel; i++) {
+      const o = i * 16, sm = T[o + 11] > .5, A = rzut(T[o], T[o + 1], T[o + 2]), B = sm ? rzut(T[o + 4], T[o + 5], T[o + 6]) : A; if (A[2] < 5 || B[2] < 5) continue; const w = (r, d) => { const n = d * px * (sm ? .85 : 1.35), q = Math.max(r, n); return [q / d * fo, Math.min(1, r / q) ** (sm ? .85 : .75)]; }, [ra, ja] = w(T[o + 3], A[2]), [rb, jb] = w(T[o + 7], B[2]), R = Math.max(ra, rb) * (sm ? 2.2 : 5), dx = B[0] - A[0], dy = B[1] - A[1], dd = dx * dx + dy * dy || 1;
+      for (let y = Math.max(y0, Math.floor(Math.min(A[1], B[1]) - R)); y <= Math.min(y1 - 1, Math.max(A[1], B[1]) + R); y++) for (let x = Math.max(0, Math.floor(Math.min(A[0], B[0]) - R)); x <= Math.min(szer - 1, Math.max(A[0], B[0]) + R); x++) {
+        const X = x + .5 - A[0], Y = y + .5 - A[1], q = (y - y0) * szer + x; let k, c0; if (sm) { const u = (X * dx + Y * dy) / dd; if (u < 0 || u > 1) continue; const v = Math.abs(X * dy - Y * dx) / Math.sqrt(dd) / (ra + (rb - ra) * u); if (v > 2.2 || A[2] + (B[2] - A[2]) * u > gl[q]) continue; const m = (T[o + 12] + (T[o + 13] - T[o + 12]) * u) * (ja + (jb - ja) * u) * T[o + 14]; k = (Math.exp(-2.4 * v * v) + .9 * Math.exp(-16 * v * v)) * m; c0 = .35 * Math.exp(-16 * v * v) * m; }
+        else { const l = Math.hypot(X, Y) / ra; if (l > 5 || A[2] - T[o + 3] * 1.6 > gl[q]) continue; const j = Math.exp(-1.3 * l * l), h = Math.min(1, Math.max(0, (5 - l) / 3.5)); k = (j + .085 / (l * l * .5 + 1) * h * h * (3 - 2 * h)) * 1.6 * ja * T[o + 14]; c0 = .9 * j * j * ja * T[o + 14]; }
+        for (let c = 0; c < 3; c++) wynik[q * 3 + c] += T[o + 8 + c] * k + c0;
+      }
+    }
   }
   const tloNieba = (d, w, o) => { const l = Math.hypot(...d), y = d[1] / l, h = d[2] / l, s = los2(Math.floor(d[0] / l * 700), Math.floor(h * 700)) > .9985 ? .5 : 0, t = Math.max(0, -y); const planeta = t > .22 && !workerData.bezTla ? Math.min(1, (t - .22) * 18) : 0; const m = noc ? .04 : 1; w[o] = s + planeta * .10 * m; w[o + 1] = s + planeta * .19 * m; w[o + 2] = s + planeta * .42 * m; };
   /** Zadanie wyższego poziomu → kadr. */
@@ -121,7 +143,7 @@ async function watek() {
     const nr = M.findIndex((m) => m.id === q.id); if (nr < 0) throw new Error(`nie ma modelu ${q.id}`); const n = E.model.indexOf(nr), a = n * 16, m = M[nr], s = [0, 1, 2].map((k) => E.dane[a + k] + E.sr[n * 3 + k]), k = q.kat * Math.PI / 180, e = q.gora * Math.PI / 180, w = 2 * Math.atan2(E.dane[a + 6], E.dane[a + 7]), d = E.r[n] * q.dal / Math.tan(q.fov * Math.PI / 360), f = [-Math.cos(e) * Math.cos(k + w), -Math.cos(e) * Math.sin(k + w), -Math.sin(e)];
     return { oko: { x: s[0] - f[0] * d, y: s[1] - f[1] * d, z: s[2] - f[2] * d }, widok: { przod: f, fov: q.fov, aspect: q.szer / q.wys, wiersze: q.wys, gotowe: true }, wymus: [[n, q.poziom]] };
   }
-  parentPort.on('message', (q) => { try { const k = kadr(q), w = obraz({ ...k, szer: q.szer, wys: q.wys, y0: q.y0, y1: q.y1 }); parentPort.postMessage({ y0: q.y0, ...w }, [w.wynik.buffer]); } catch (e) { parentPort.postMessage({ blad: e.stack }); } });
+  parentPort.on('message', (q) => { try { const k = kadr(q), w = obraz({ ...k, czas: q.czas, szer: q.szer, wys: q.wys, y0: q.y0, y1: q.y1 }); parentPort.postMessage({ y0: q.y0, ...w }, [w.wynik.buffer]); } catch (e) { parentPort.postMessage({ blad: e.stack }); } });
   parentPort.postMessage({ gotowe: true, modele: M.map((m) => m.id) });
 }
 function obrotM(D, o) { const [x, y, z, w] = [D[o + 4], D[o + 5], D[o + 6], D[o + 7]]; return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]; }
@@ -149,7 +171,7 @@ async function main() {
     const t0 = performance.now(), kol = z.kol, rzedy = Math.ceil(z.kafle.length / kol), plotno = Buffer.alloc(szer * kol * wys * rzedy * 4); let stan = null;
     for (const [nr, k] of z.kafle.entries()) {
       const lin = new Float32Array(W * H * 3), pas = Math.max(8, Math.ceil(H / (ile * 4))), kolejka = []; for (let y = 0; y < H; y += pas) kolejka.push([y, Math.min(H, y + pas)]);
-      await Promise.all(watki.map((w) => new Promise((ok, zle) => { const dalej = () => { const q = kolejka.shift(); if (!q) { w.removeAllListeners('message'); ok(); return; } w.postMessage({ ...k, szer: W, wys: H, y0: q[0], y1: q[1] }); }; w.on('message', (m) => { if (m.blad) { zle(new Error(m.blad)); return; } lin.set(m.wynik, m.y0 * W * 3); stan = m.stan; dalej(); }); dalej(); })));
+      await Promise.all(watki.map((w) => new Promise((ok, zle) => { const dalej = () => { const q = kolejka.shift(); if (!q) { w.removeAllListeners('message'); ok(); return; } w.postMessage({ ...k, czas: Number(opcja('czas', 12)), szer: W, wys: H, y0: q[0], y1: q[1] }); }; w.on('message', (m) => { if (m.blad) { zle(new Error(m.blad)); return; } lin.set(m.wynik, m.y0 * W * 3); stan = m.stan; dalej(); }); dalej(); })));
       const o = wywolaj(lin, W, H, ss), x0 = nr % kol * szer, y0 = Math.floor(nr / kol) * wys; for (let y = 0; y < wys; y++) o.b.copy(plotno, ((y0 + y) * szer * kol + x0) * 4, y * szer * 4, (y + 1) * szer * 4);
     }
     const plik = path.join(wy, `${z.nazwa}.png`); fs.writeFileSync(plik, encodePng({ width: szer * kol, height: wys * rzedy, data: plotno })); console.log(`${plik}  ${JSON.stringify(stan)}  ${((performance.now() - t0) / 1000).toFixed(1)} s`);

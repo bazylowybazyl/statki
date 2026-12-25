@@ -52,29 +52,19 @@ def pierwszy(p, k, dl=1e4):
     return (None, dl) if q is None else (nazwa[wl[i]], d)
 
 
-# ---------------- wieże: strzał prosto przed dziób z każdej lufy, przy lufach w poziomie i podniesionych
+# ---------------- kule laserowe: strzał prosto przed dziób, przy emiterze w poziomie i podniesionym
+import kula as K
 import ns_bron as Br
-import uzbrojenie as U
 
 print('ostrzał prosto przed dziób (kąt podniesienia, od którego linia jest wolna):')
-from mathutils import Matrix
-from ns_linie import biodro
-
-wieze = [('Bateria 1', Matrix.Translation(Br.RAMIE[:3]), Br.RAMIE[3], True), ('Bateria osiowa', Matrix.Translation((Br.OS[0], 0, Br.OS[1])), Br.OS[2], True),
-         ('Bateria 2', U.gniazdo(biodro, Br.BIODRO[0], Br.BIODRO[1], 1, Br.BIODRO[3]), Br.BIODRO[2], False)]
-for nz, M, k, przednia in wieze:
+for nz, M, przednia in Br.mocowania():
     wolne = None
-    for kat in range(-6, 31):
-        dobrze = True
-        for y in U.LUFY_BATERII:
-            a = math.radians(kat)
-            # oś podniesienia luf w x = 16.5, z = 6; wylot 41 j. dalej (jednostki wieży)
-            o = M @ Vector(((16.5 + 41 * math.cos(a)) * k, y * k, (6 + 41 * math.sin(a)) * k))
-            d = (M.to_3x3() @ Vector((math.cos(a), 0, math.sin(a)))).normalized()
-            for dy, dz in ((0, 0), (0, -.9), (.9, 0), (-.9, 0)):
-                if pierwszy(o + Vector((.5, dy, dz)), d, 400)[0]:
-                    dobrze = False
-        if dobrze:
+    for kat in range(-12, 31):
+        a = math.radians(kat)
+        w = Vector((math.cos(a), 0, math.sin(a)))
+        o = M @ (Vector((0, 0, K.SRODEK * Br.R)) + w * K.WYLOT * Br.R)          # czoło emitera
+        d = (M.to_3x3() @ w).normalized()
+        if not any(pierwszy(o + Vector((.3, dy, dz)), d, 400)[0] for dy, dz in ((0, 0), (0, -.9), (.9, 0), (-.9, 0))):
             wolne = kat
             break
     poch = math.degrees(math.asin((M.to_3x3() @ Vector((1, 0, 0))).normalized().z))

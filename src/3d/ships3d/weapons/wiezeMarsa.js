@@ -199,3 +199,15 @@ function marsHydra({ R, H, L }, lod) {
 }
 
 export const WIEZE_MARSA = Object.freeze({ marsPhobos, marsValkyrie, marsHydra, marsFlak, marsPd });
+
+// Czterolufowa Valkyrie superkapitału „Olimp”, w jednostkach okrętu. Części są w assets/weapons3d/marsValkyrie4[_lod1].glb
+// (scripts/blender/olimp_mars/wieza_gry.py), tu jest układ i prosta bryła na wypadek braku pliku.
+function marsValkyrie4({ R, H, L }) {
+  wieniec(R, 88, 9, 1);
+  H.box(-6, 0, 34, 200, 150, 50, { mat: M.STEEL, corner: 26, bevel: 4 });
+  H.box(-30, 0, 64, 120, 90, 10, { mat: M.PAINT, corner: 14, bevel: 3 });
+  L.tubeX(0, 270, 0, 0, 14, 10, { mat: M.METAL, seg: 10 });
+  return { trunnion: [58, 31], barrels: [[-48, 0], [-17, 0], [17, 0], [48, 0]], muzzleX: 270, pitch: [-5, 45],
+    recoil: 24, powrot: 0.9, kind: 'rail', light: 'magenta' };
+}
+export const WIEZE_OLIMPA = Object.freeze({ marsValkyrie4 });

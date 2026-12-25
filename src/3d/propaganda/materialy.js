@@ -5,7 +5,9 @@ import {
   Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalGeometry, normalize,
   positionGeometry, reflect, sin, smoothstep, step, texture, uv, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
+import { slonceRingu } from '../ringStocznia/cienPortu21.js';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { biuraTN } from '../ringStocznia/biuraTN.js';
 import { EKRAN, PROJEKTOR } from './wymiary.js';
@@ -25,12 +27,14 @@ export function szybaEkranu({ c, metry, mpp, raster, panel, N, V, U, niebo = nul
   const sp = abs(fract(metry.div(panel).add(.5)).sub(.5)).mul(panel), spoina = float(1).sub(smoothstep(.12, .42, min(sp.x, sp.y))).mul(smoothstep(1.6, .25, mpp)).mul(.55);
   const pan = floor(metry.div(panel)), roz = fract(sin(dot(pan, vec2(12.99, 78.23))).mul(43758.5)).sub(.5).mul(.05).mul(smoothstep(4, 1, mpp));
   const slon = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())).toVar(); if (niebo) slon.mulAssign(niebo); const moc = mix(U.noc, U.dzien, slon);
+  // Odblask Słońca i szarość dnia na szybie: tylko tam, gdzie bramy i dachy ringu nie zasłaniają (`slonceRingu` — 1 poza ringiem i przy „dawne”).
+  const c21 = slonceRingu(pozycjaWzglOka(), N, { kiedy: slon.greaterThan(.002) }), naSzybie = slon.mul(c21.s.mul(.7).add(c21.okolica.mul(.3))).toVar();
   // Jasne partie planszy świecą mocniej niż wynika z pliku (diody mają zapas), biel zostaje pod progiem blasku w nocy.
   const lum = max(c.r, max(c.g, c.b)), zar = mix(float(1), float(1.28), smoothstep(.55, 1, lum.sub(min(c.r, min(c.g, c.b)).mul(.5))));
   const swieci = c.mul(moc).mul(zar).mul(mix(float(.62), 1, smoothstep(.02, .55, nv))).mul(mix(float(1), dioda, bliski)).mul(roz.add(1)).mul(float(1).sub(spoina)).toVar();
   // Szyba: dzień kładzie na czerń szarość, ostry kąt odbija niebo i tarczę Słońca.
-  const F = float(.03).add(float(1).sub(nv).pow(5).mul(.5)), odb = reflect(V.negate(), N), blik = max(dot(odb, U.slonce), 0).pow(220).mul(slon).mul(.7);
-  return { barwa: swieci.add(vec3(.016, .019, .024).mul(slon.add(.12))).add(vec3(.10, .15, .22).mul(F).mul(slon.mul(.8).add(.2))).add(vec3(1, .86, .66).mul(blik)), slon, nv, bliski, dioda };
+  const F = float(.03).add(float(1).sub(nv).pow(5).mul(.5)), odb = reflect(V.negate(), N), blik = max(dot(odb, U.slonce), 0).pow(220).mul(slon).mul(c21.s).mul(.7);
+  return { barwa: swieci.add(vec3(.016, .019, .024).mul(naSzybie.add(zeZrodel(.12, .01)))).add(vec3(.10, .15, .22).mul(F).mul(naSzybie.mul(.8).add(zeZrodel(.2, 0)))).add(vec3(1, .86, .66).mul(blik)), slon, nv, bliski, dioda };
 }
 
 /** EKRAN: obraz z atlasu, panele, piksele diodowe z bliska, szkło. `U` — uniformy { slonce, zegar, noc, dzien }. */
@@ -44,7 +48,7 @@ export function materialEkranu({ atlas, U }) {
     const g = vec2(0).toVar(); g.assign(fwidth(w));                         // ile obrazu mieści piksel ekranu gracza
     const c = obraz.sample(k).rgb.toVar(), metry = w.mul(vec2(EKRAN.szer, EKRAN.wys)), mpp = max(g.x.mul(EKRAN.szer), g.y.mul(EKRAN.wys)).toVar();
     const { barwa: wynik, slon } = szybaEkranu({ c, metry, mpp, raster: EKRAN.raster, panel: 50, N, V, U });
-    return mix(vec3(.02, .023, .028).mul(slon.mul(max(dot(N, U.slonce), 0)).add(.25)), wynik, step(0, dot(normalize(vN), V)));
+    return mix(vec3(.02, .023, .028).mul(slon.mul(max(dot(N, U.slonce), 0)).add(zeZrodel(.25, .03))), wynik, step(0, dot(normalize(vN), V)));
   })();
   Object.assign(m, { toneMapped: false, fog: false, lights: false });
   return m;
@@ -64,9 +68,9 @@ export function materialNosnika({ atlas = null, blacha, biura, U, ekran = false,
     const V = normalize(pozycjaWzglOka().negate()).toVar(), v = vec3(dot(V.xy, vOs), V.y.mul(vOs.x).sub(V.x.mul(vOs.y)), V.z), F = float(1).sub(clamp(dot(N, V), 0, 1)).pow(4).toVar();
     const dx = vec3(0).toVar(), dy = vec3(0).toVar(); dx.assign(dFdx(p)); dy.assign(dFdy(p));
     const a = abs(n), gora = step(max(a.x, a.y), a.z), q = mix(mix(p.xz, p.yz, step(a.y, a.x)), p.xy, gora), bl = texture(blacha, q.div(190)).toVar();
-    const wyp = float(.5).add(n.z.mul(.34)), energia = vec3(0).toVar(); energia.assign(swiatloPortu(N, U.slonce, .92, wyp, true));
+    const punkt = sloncePunktu(N), wyp = float(.5).add(n.z.mul(.34)), energia = vec3(0).toVar(); energia.assign(swiatloPortu(N, U.slonce, .92, wyp, true, { punkt }));
     // Reflektory z placu na porcelanie i własne ciepłe światło cokołu.
-    const dol = obrazCiagu ? float(.16) : exp(max(p.z, 0).div(-150)), lampy = vec3(1, .62, .30).mul(dol.mul(.34).mul(float(1).sub(gora.mul(.45)))).add(vec3(1, .74, .46).mul(.055)).toVar();
+    const dol = obrazCiagu ? float(.16) : exp(max(p.z, 0).div(-150)), lampy = vec3(1, .62, .30).mul(dol.mul(.34).mul(float(1).sub(gora.mul(.45)))).add(vec3(1, .74, .46).mul(zeZrodel(.055, .012))).toVar();
     if (ekran) {
       // Łuna: punkt planszy najbliższy tej powierzchni, kierunek i odległość od lica ekranu.
       const u = clamp(float(.5).sub(p.x.div(EKRAN.szer)), .02, .98), w = clamp(p.z.sub(EKRAN.dol).div(EKRAN.wys), .02, .98);
@@ -79,8 +83,8 @@ export function materialNosnika({ atlas = null, blacha, biura, U, ekran = false,
     if (obrazCiagu) lampy.addAssign(obrazCiagu(vOk).mul(U.noc));            // łuna liczona w Blenderze razy średnia barwa obrazu obok
     if (soczewka) { const r = length(p.xy); lampy.addAssign(U.holo.mul(exp(r.div(-150)).mul(.5)).mul(max(0, n.z).add(.3))); }
     const odb = max(0, dot(N, normalize(V.add(U.slonce)))).pow(mix(float(26), 90, step(.10, k.a).mul(step(k.a, .2)))).mul(.26);
-    const kol = k.rgb.mul(energia.add(lampy).add(.02)).mul(bl.r.mul(.62).add(.62)).add(energia.mul(odb)).add(vec3(.05, .063, .086).mul(F)).toVar();
-    If(abs(k.a.sub(.35)).lessThan(.03), () => { kol.assign(biuraTN(p, n, v, F, energia.add(.087), biura, dx, dy)); });
+    const kol = k.rgb.mul(energia.add(lampy).add(zeZrodel(.02, 0))).mul(bl.r.mul(.62).add(.62)).add(energia.mul(odb).mul(zeZrodel(1, punkt.s.mul(punkt.lum)))).add(vec3(.05, .063, .086).mul(F).mul(punkt.niebo)).toVar();
+    If(abs(k.a.sub(.35)).lessThan(.03), () => { kol.assign(biuraTN(p, n, v, F, energia.add(punkt.niebo.mul(.087)), biura, dx, dy)); });
     If(k.a.greaterThan(.55), () => { kol.assign(k.rgb.mul(mix(float(.7), 1.75, step(.77, k.a)).add(step(.98, k.a).mul(.9)).sub(step(abs(k.a.sub(.89)), .02).mul(.62)))); });   // godło niżej — duża plama
     return kol;
   })();

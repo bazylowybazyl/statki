@@ -105,6 +105,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     if (chmury) chmury.pogoda = gryz.pogodaBezOtworu;
     gruntSiatka = obraz.scena.children[0];
     if (gruntGlobu) obraz.uniformy.zOrbity = gruntGlobu;
+    gryz.uniformy.walka = obraz.uniformy.walka;            // wybuchy na ścianach gryzu i zabudowie w środku
     gryz.wytnijGrunt(gruntSiatka.material, Z, !gruntGlobu);
     if (powierzchnia) {
       ruiny = utworzMiasto(core, pole, obraz, powierzchnia.katalog, () => k.gryz);

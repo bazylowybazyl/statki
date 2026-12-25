@@ -7,7 +7,7 @@ import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { dodajPlanete } from '../src/gra/planeta21/modul.js';
 import { podejsciaOrbity, startPrzyRingu, wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
-import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
+import { prowadzonePodejscie, utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { utworzKamere, krokKamery, przelaczTryb, kolko, rzutNaEkran } from '../src/gra/kamera.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { SKRAJNIA_TORU, utworzTrase21 } from '../src/game/tor21/trasa21.js';
@@ -20,7 +20,7 @@ import { STACJE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
 import { utworzZnak } from '../src/gra/tor/rozjazd.js';
 import { ZAPAS_STREFY, pilnujStrefy, utworzStrefyToru } from '../src/gra/tor/strefyToru.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
-import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
+import { NAZWY_ODCINKOW, PODEJSCIE_BRAMY, PODEJSCIE_STACJI, PODEJSCIE_TORU, START_PRZY_PORCIE, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, trasaToru, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
 
 const DEG = Math.PI / 180;
 function rejestr(wybor) {
@@ -55,22 +55,28 @@ test('przełącznik: kolej stoi w ringu bez włączania, wyłączyć ją można,
 for (const swiat of Object.keys(SWIATY)) {
   test(`${swiat}: wyłączony tor nie robi przerwy, lista miejsc startu i kamera zostają te same`, () => {
     const { mapa, uklad } = ring(swiat, 'wylaczony'), lista = podejsciaOrbity(mapa);
-    assert.equal(uklad.droga.orbita.przerwa ?? null, null);
+    assert.equal(uklad.droga.orbita.przerwa ?? null, null); assert.ok(!uklad.droga.orbita.tunelA);
     assert.equal(uklad.droga.korpus.przerwa, undefined);
     assert.equal(zPodejsciemToru(lista, uklad), lista, 'ten sam obiekt');
     const r = utworzKadrRingu(uklad);
     assert.deepEqual([r.tor, r.pochyl], [null, 0]);
   });
 
-  test(`${swiat}: tor robi przerwę przed budową kadłuba, dokłada dwa miejsca startu, a gra zaczyna tam gdzie bez niego`, () => {
+  test(`${swiat}: tor robi przerwę przed budową kadłuba, dokłada miejsca startu, a gra zaczyna tam gdzie bez niego`, () => {
     const { mapa, uklad } = ring(swiat), o = uklad.droga.orbita, T = utworzTrase21(o, { start: PRZESLO_STARTU }), S = uklad.srodekRingu;
-    assert.deepEqual(o.przerwa, { od: 160, do: 858 });
+    assert.deepEqual(o.przerwa, { od: 160, do: 858 }); assert.equal(o.tunelA, true, 'kolej w mieście A jest włączona od razu');
     assert.ok(uklad.droga.korpus.przerwa, 'kadłub zna przerwę');
     assert.ok(startPrzyRingu(mapa));
     const lista = podejsciaOrbity(mapa), nowa = zPodejsciemToru(lista, uklad);
-    assert.equal(nowa.domyslna, lista.domyslna); assert.deepEqual(nowa.opcje.slice(0, 2).map((q) => q.wartosc), [PODEJSCIE_STACJI, PODEJSCIE_TORU]); assert.equal(nowa.opcje.length, lista.opcje.length + 2);
-    const st = uklad.punkty.podejscia[PODEJSCIE_STACJI], w0 = T.poza(T.sStart, 0, 0, {}); assert.ok(Math.abs(Math.hypot(st.x - S.x, st.y - S.y) - o.r) < 1e-3 && st.z === 0);
-    assert.ok(Math.abs(Math.hypot(st.x - S.x - w0.x, st.y - S.y - w0.y) - 5200) < 30 && Math.cos(st.kurs - Math.atan2(w0.y + S.y - st.y, w0.x + S.x - st.x)) > .9999, 'przed stacją, dziobem do niej');
+    assert.equal(nowa.domyslna, lista.domyslna); assert.deepEqual(nowa.opcje.slice(0, 3).map((q) => q.wartosc), [PODEJSCIE_STACJI, PODEJSCIE_BRAMY, PODEJSCIE_TORU]); assert.equal(nowa.opcje.length, lista.opcje.length + 3);
+    // „Stacja kolei PORT”: w kanale, tak blisko miejsca wsiadania, że U działa od razu; dawne miejsce zostaje przed stacją przy Bramie
+    const siec = trasaToru(o), port = siec.siec.stacje[0], miejsca = [[PODEJSCIE_STACJI, port.dane.slot0, port.dane.slot0 - START_PRZY_PORCIE], [PODEJSCIE_BRAMY, T.sStart, 5200]];
+    for (const [id, s, dl] of miejsca) {
+      const st = uklad.punkty.podejscia[id], w0 = T.poza(s, 0, 0, {}); assert.ok(Math.abs(Math.hypot(st.x - S.x, st.y - S.y) - o.r) < 1e-3 && st.z === 0);
+      assert.ok(Math.abs(Math.hypot(st.x - S.x - w0.x, st.y - S.y - w0.y) - dl) < 30 && Math.cos(st.kurs - Math.atan2(w0.y + S.y - st.y, w0.x + S.x - st.x)) > .9999, `${id}: przed stacją, dziobem do niej`); assert.ok(prowadzonePodejscie({ tryb: 'auto' }, id));
+    }
+    const wez = siec.siec.lewa.wezwanie(START_PRZY_PORCIE, 945, {}); assert.ok(wez.wolno && wez.odcinek === 'PORT', 'z miejsca startu platforma podjedzie od razu');
+    assert.equal(o.tunelA && uklad.punkty.podejscia.PRZELADUNEK.z, -1450, 'nad miejscem przeładunku wisi szyna rampy portu');
     assert.equal(nowa.poleZapisu, lista.poleZapisu, 'wybrane miejsce startu zostaje');
     // Żadne miejsce startu z listy nie może wypaść na odkrytym torze: nie ma tam ani kanału, ani miasta.
     for (const q of lista.opcje) { const m = uklad.punkty.podejscia[q.wartosc]; assert.ok(m, q.wartosc); assert.ok(!wPrzerwie21(o, (o.kat - Math.atan2(m.y - S.y, m.x - S.x)) * o.r), `${q.wartosc} w przerwie`); }
@@ -92,6 +98,10 @@ test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodz
   w = o({ faza: 'kolejka', przede: 3, czas: 28 }); assert.equal(w.kropki, 3); assert.equal(wiersz(w, 'Przed Tobą'), '3 statki, ok. 0:30'); assert.deepEqual(akcje(w), ['rezygnuj']);
   for (const f of ['naprowadza', 'opada', 'wpina']) assert.deepEqual(akcje(o({ faza: f })), ['rezygnuj'], f);
   assert.deepEqual(akcje(o({ faza: 'gotowy' })), ['rezygnuj']); assert.deepEqual(akcje(o({ faza: 'gotowy', przede: 0, droga: true })), ['jedz', 'rezygnuj']); assert.deepEqual(akcje(o({ faza: 'stoi', przede: 0, droga: true })), ['jedz', 'rezygnuj']);
+  // cel jazdy: lista z czasami, a E przełącza go od zamówienia aż do ruszenia; w rezygnacji już nie
+  const cele = [{ id: 'PN', nazwa: 'Palma Nova', czas: 69, wybrany: true }, { id: 'dookola', nazwa: 'Dookoła, do portu', czas: 97, wybrany: false }], z = (faza) => opisKolei({ ...k, faza, przede: 0, droga: true }, { ...q, cele });
+  for (const f of ['opada', 'wpina', 'gotowy', 'stoi']) assert.equal(z(f).zmiana, 'E', f); for (const f of ['odpina', 'unosi', null]) assert.equal(z(f).zmiana, '', f); assert.deepEqual(z('gotowy').cele.map((c) => [c.nazwa, c.czas, c.wybrany]), [['Palma Nova', '1:09', true], ['Dookoła, do portu', '1:37', false]]);
+  assert.match(STACJE_KOLEI.A.cel, /Palma Nova/); assert.match(o({ faza: 'kolejka', zaslania: true }).wskazowka, /Zasłaniasz tor/); assert.match(o({ faza: 'kolejka' }).wskazowka, /Zostań/);
   assert.deepEqual([1, 2, 5, 12, 22, 25].map(statkow), ['1 statek', '2 statki', '5 statków', '12 statków', '22 statki', '25 statków']);
   const K = (m, r) => klientKolei(MODELE_SZKIELETU[m].klasa, r);
   assert.deepEqual([K('atlas', 'mala'), K('jacht-tn', 'dobra'), K('custos', 'wroga')], [{ wojskowy: 1, reputacja: 0 }, { wojskowy: 0, reputacja: 25 }, { wojskowy: 1, reputacja: -60 }]);
@@ -101,26 +111,29 @@ test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodz
 test('napisy: odcinek, prędkość i czas do miasta; poza platformą pusto', () => {
   const T = utworzTrase21(ring('Ziemia', 'wlaczony').uklad.droga.orbita), wy = {}, K = T.o.krok;
   assert.deepEqual([200, 300, 450, 600, 800, 900, 980, 1000].map((n) => nazwaOdcinka(T, (n + .5) * K)), NAZWY_ODCINKOW);
-  assert.deepEqual({ ...opisJazdy(null, T, wy) }, { stan: '', klawisze: '' });
+  assert.deepEqual({ ...opisJazdy(null, T, wy) }, { dokad: '', czas: '', gdzie: '', stan: '', klawisze: '', guziki: [] });
   assert.equal(opisJazdy({ stan: 'puszcza', trzyma: false, s: T.sKorony, v: 500 }, T, wy).stan, '');
   opisJazdy({ stan: 'czeka', trzyma: true, s: T.sStart, v: 0, zostalo: 67.4 }, T, wy);
-  assert.match(wy.stan, /WYRZUTNIA.*1:08/); assert.match(wy.klawisze, /^W /);
-  assert.match(opisJazdy({ stan: 'jedzie', trzyma: true, s: T.sStart, v: 0, uchwyt: .4, zostalo: 50 }, T, wy).stan, /WYRZUTNIA.*UCHWYTY/);
-  assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['WYRZUTNIA', 'BRAMA', 'BRAMA', 'PRZEDMIEŚCIE']);
+  assert.deepEqual([wy.dokad, wy.czas, wy.gdzie], ['Do miasta', '1:08', 'Wyrzutnia']); assert.match(wy.stan, /Wyrzutnia.*1:08/); assert.match(wy.klawisze, /^W /);
+  assert.match(opisJazdy({ stan: 'jedzie', trzyma: true, s: T.sStart, v: 0, uchwyt: .4, zostalo: 50 }, T, wy).stan, /Wyrzutnia.*Uchwyty zamykają się$/);
+  assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['Wyrzutnia', 'Brama', 'Brama', 'Przedmieście']);
   opisJazdy({ stan: 'jedzie', trzyma: true, s: 450 * K, v: 30000, zostalo: 38 }, T, wy);
-  assert.match(wy.stan, /PAS FABRYCZNY.*30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
+  assert.match(wy.stan, /Pas fabryczny, 30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
+  // podpowiedź o E: przed ruszeniem, w drodze i w hamowaniu, dopóki kierunek można zmienić
+  for (const st of [{ stan: 'czeka' }, { stan: 'jedzie' }, { stan: 'jedzie', hamuje: true }]) for (const mozna of [true, false]) assert.equal(/E  zmień cel/.test(opisJazdy({ trzyma: true, s: 450 * K, v: 30000, zostalo: 38, ...st }, T, wy, null, mozna).klawisze), mozna, JSON.stringify(st));
+  assert.doesNotMatch(opisJazdy({ stan: 'puszcza', trzyma: true, s: T.sKorony - 100, v: 500 }, T, wy, null, true).klawisze, /E  /); assert.match(wy.gdzie, /stery wracają do Ciebie$/); assert.equal(wy.czas, '');
 });
 
 test('miejsca napisów toru: prostokąt idzie za elementem, schowany nic nie zajmuje; tablica znika z układu strony, gdy jej nie widać', () => {
   const S = utworzStrefyToru(), el = { r: { left: 600, top: 130, right: 1300, bottom: 240, width: 700, height: 110 }, getBoundingClientRect() { return this.r; } }, bylo = [globalThis.ResizeObserver, globalThis.addEventListener];
-  assert.equal(S.length, 2); assert.ok(S.every((o) => o.cicha && o.x1 === 0));
+  assert.equal(S.length, 4); assert.ok(S.every((o) => o.cicha && o.x1 === 0));
   let zmiana = null; const okno = [];
   globalThis.ResizeObserver = class { constructor(f) { zmiana = f; } observe(e) { assert.equal(e, el); } }; globalThis.addEventListener = (typ, f) => okno.push([typ, f]);
   try { pilnujStrefy(S[1], el); } finally { [globalThis.ResizeObserver, globalThis.addEventListener] = bylo; }
   zmiana(); assert.deepEqual(S[1], { x0: 600 - ZAPAS_STREFY, y0: 130 - ZAPAS_STREFY, x1: 1300 + ZAPAS_STREFY, y1: 240 + ZAPAS_STREFY, cicha: true });
   assert.equal(okno[0][0], 'resize'); el.r = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; okno[0][1](); assert.deepEqual(S[1], { x0: 0, y0: 0, x1: 0, y1: 0, cicha: true });
   const czesc = () => ({ style: {}, classList: { toggle() {} }, textContent: '', querySelector: () => czesc(), appendChild() {} }), znak = utworzZnak({ createElement: czesc, body: czesc() });
-  znak.pokaz({ widac: .4, zjazd: false, sekundy: 6, uwaga: 'E  zjazd do miasta' }); assert.equal(znak.el.hidden, false); znak.pokaz({ widac: 0, zjazd: false, sekundy: 0, uwaga: '' }); assert.equal(znak.el.hidden, true);
+  znak.pokaz({ widac: .4, zjazd: false, sekundy: 6, uwaga: 'E  zawróć do miasta' }); assert.equal(znak.el.hidden, false); znak.pokaz({ widac: 0, zjazd: false, sekundy: 0, uwaga: '' }); assert.equal(znak.el.hidden, true);
 });
 
 const OPIS = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21/tor21.json', import.meta.url)));

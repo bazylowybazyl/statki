@@ -17,7 +17,7 @@ const FAMILIES = new Set(['tempest', 'vulcan', 'autocannon', 'helios', 'armata',
   'fighterGun', 'fighterGunHeavy', 'fighterLaser', 'fighterMissile']);
 
 test('wszystkie wpisy tabeli efektów mają broń i rodzinę z listy receptur, w tym działa Iron Skulla', () => {
-  assert.equal(WEAPON_FX_IDS.length, 48);
+  assert.equal(WEAPON_FX_IDS.length, 53);
   for (const id of WEAPON_FX_IDS) {
     assert.ok(MASTER_WEAPONS[id], `${id}: brak w MASTER_WEAPONS`);
     assert.ok(FAMILIES.has(WEAPON_FX[id].fx), `${id}: nieznana rodzina ${WEAPON_FX[id].fx}`);

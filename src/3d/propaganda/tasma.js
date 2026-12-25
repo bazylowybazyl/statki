@@ -5,7 +5,7 @@ import { POLE_ZNAKU, STYLE_KROJU, odlegloscOdZnaku, przygotujZnak, ulozNapis } f
 import { FRAKCJE_PROPAGANDY } from '../../data/propaganda.js';
 import { RZEDY_TASMY, TASMY_FRAKCJI } from '../../data/propagandaCiagi.js';
 
-export const TASMA = Object.freeze({ W: 4096, rzad: 128, rzedow: 8, wersalik: 72, dol: 29 });
+export const TASMA = Object.freeze({ W: 4096, rzad: 128, rzedow: 9, wersalik: 72, dol: 29 });
 const Z = POLE_ZNAKU.zasieg, PI = Math.PI;
 
 /** Godło Terra Novy: [odległość skrzydeł i promieni, odległość tarczy], wysokość godła 1, środek w 0 (ten sam znak co `godloTN` w telebimTSL.js). */

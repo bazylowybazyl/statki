@@ -228,3 +228,21 @@ test('pocisk CIWS: z lufy na wysokość obrazu rakiety przy środku toru (raz pr
     });
   } finally { WeaponFx.reset(); topDown(); }
 });
+
+test('Światło receptury zapala się na wysokości zdarzenia, a nie w płaszczyźnie z = 0 (walka nad planetą)', () => {
+  topDown();
+  const L = Core3D.fx.lights, z = -3_310_000;
+  L.clear(); L.clearView();
+  ActiveCarrier.set({ vx: 0, vy: 0, t0: 0, z: z - FX_LAYER_Z });
+  try {
+    WeaponFx.ctx.lights.flash(0, 0, 1, 0.8, 0.55, 26, 2600, 0.35, 2, 0, 70);
+    WeaponFx.ctx.lights.point(0, 0, 1, 1, 1, 2, 300);
+    assert.ok(near(L.fz[0], z + 70 - FX_LAYER_Z, 1), `błysk na ${L.fz[0]}`);
+    assert.ok(near(L.pdata[0], z + 40 - FX_LAYER_Z, 1), `światło punktowe na ${L.pdata[0]}`);
+    ActiveCarrier.clear();
+    WeaponFx.ctx.lights.flash(0, 0, 1, 1, 1, 5, 200, 0.2);
+    assert.equal(L.fz[1], 60, 'bez nośnika wysokość z receptury');
+    WeaponFx.ctx.lights.owner = 7;
+    assert.equal(L.owner, 7, 'właściciel błysku trafia do puli');
+  } finally { L.owner = 0; L.clear(); ActiveCarrier.clear(); }
+});

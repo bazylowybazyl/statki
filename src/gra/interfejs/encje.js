@@ -28,9 +28,9 @@ export function stronaInterfejsu(stronaRdzenia, klucz) {
   return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
 }
 /** Typ starej gry (klasa radaru, wzrok, sygnatura) z klasy rejestru modeli. */
-const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', niszczyciel: 'destroyer', fregata: 'frigate', frachtowiec: 'freighter-large', jacht: 'freighter-large' });
+const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', 'kapitał': 'supercapital', pancernik: 'battleship', niszczyciel: 'destroyer', fregata: 'frigate', frachtowiec: 'freighter-large', jacht: 'freighter-large' });
 /** Profil czujników z tabeli gry (`SHIP_SENSOR_PROFILES`) — gracz (Atlas) i klasy kukieł. */
-const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', niszczyciel: 'destroyer_combat', fregata: 'frigate_combat', frachtowiec: 'frigate_combat', jacht: 'frigate_combat' });
+const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', 'kapitał': 'atlas_combat', pancernik: 'battleship_combat', niszczyciel: 'destroyer_combat', fregata: 'frigate_combat', frachtowiec: 'frigate_combat', jacht: 'frigate_combat' });
 /** Skupiska części okrętów: komórka siatki [j.], najwięcej skupisk na okręt, najmniej węzłów skupiska, zasięg dopasowania
  * skupiska do wpisu z poprzedniego przeliczenia [j.]. */
 export const CZESCI = Object.freeze({ komorka: 220, maksNaOkret: 8, minWezlow: 3, dopasuj: 1500 });
@@ -211,12 +211,15 @@ function skupiskaCzesci(wl, d, u, sw) {
   const kom = CZESCI.komorka, siatka = sw._siatka;
   siatka.clear();
   const X = d.X, cz = d.czescWezla, N = Math.min(d.n, cz.length);
+  let ix0 = NaN, iy0 = 0, iz0 = 0;
   for (let k = 0; k < N; k++) {
     if (cz[k] !== 1) continue;
-    const x = X[k * 3], y = X[k * 3 + 1], z = X[k * 3 + 2];
-    const key = Math.floor(x / kom) * 73856093 ^ Math.floor(y / kom) * 19349663 ^ Math.floor(z / kom) * 83492791;
+    const x = X[k * 3], y = X[k * 3 + 1], z = X[k * 3 + 2], ix = Math.floor(x / kom), iy = Math.floor(y / kom), iz = Math.floor(z / kom);
+    // numer komórki względem pierwszej: jednoznaczny do 4096 komórek w każdą stronę
+    if (ix0 !== ix0) { ix0 = ix; iy0 = iy; iz0 = iz; }
+    const key = ((ix - ix0 + 4096) * 8192 + (iy - iy0 + 4096)) * 8192 + (iz - iz0 + 4096);
     let c = siatka.get(key);
-    if (!c) { c = { n: 0, x: 0, y: 0, z: 0, ix: Math.floor(x / kom), iy: Math.floor(y / kom), iz: Math.floor(z / kom), grupa: -1 }; siatka.set(key, c); }
+    if (!c) { c = { n: 0, x: 0, y: 0, z: 0, ix, iy, iz, grupa: -1 }; siatka.set(key, c); }
     c.n++; c.x += x; c.y += y; c.z += z;
   }
   // łączenie komórek sąsiednich (26-sąsiedztwo) w skupiska — mało komórek (rzadki szkielet), liczone ~10 Hz

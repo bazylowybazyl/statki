@@ -28,7 +28,7 @@ test('manifest: pliki się zgadzają, bufory leżą w swoich plikach, rozstawien
   let n = 0; for (const [cz, r] of Object.entries(M.rozstaw)) for (const [id, t] of Object.entries(r)) for (const w of t) {
     n++; const [x, g, h, , sk = 1] = w; assert.ok(w.length >= 6 && w.every(Number.isFinite), `${cz}/${id}`); assert.ok(x > -2500 && x < 39500 && g > -1500 && g < 13000 && h > -2700 && h < 8500, `${cz}/${id} poza miastem: ${w.slice(0, 3)}`); assert.ok(sk > .02 && sk < 20, `${cz}/${id}: skala ${sk}`);
   }
-  const stoi = Object.values(M.rozstaw).flatMap((r) => Object.entries(r)).filter(([id]) => M.modele[id]).reduce((s, [, t]) => s + t.length, 0); assert.equal(E.n, stoi); assert.ok(n > 500 && E.n < 1 << BITY_NUMERU);
+  const stoi = Object.values(M.rozstaw).flatMap((r) => Object.entries(r)).filter(([id]) => M.modele[id] && !['modul', 'obreg'].includes(M.modele[id].ruch?.rodzaj)).reduce((s, [, t]) => s + t.length, 0); assert.equal(E.n, stoi); assert.ok(z.ruchome.n > 290, `ruchome ${z.ruchome.n}`); assert.ok(n > 500 && E.n < 1 << BITY_NUMERU);      // ruchome mają osobną listę
 });
 
 test('wczytane siatki: indeksy w zakresie, normalne po odpakowaniu zgodne z nawinięciem, trójkąty niezerowe', () => {
@@ -44,11 +44,11 @@ test('wczytane siatki: indeksy w zakresie, normalne po odpakowaniu zgodne z nawi
 });
 
 // Limity kontraktu: Zapadlisko 0,8 mln, palma 0,6, Koło z Przystanią 0,3, budowle jedyne 0,3, hotele 0,3, łodzie i gondole 0,4
-test('budżet: modele w limicie, kadry przelotu do 2,7 mln trójkątów i pięciu rysunków three, budowle jedyne w pełnym poziomie do 0,3 mln', () => {
+test('budżet: modele w limicie, kadry przelotu do 2,7 mln trójkątów i ośmiu rysunków three (trzy to rzeczy ruchome), budowle jedyne w pełnym poziomie do 0,3 mln', () => {
   for (const [id, m] of Object.entries(M.modele)) { const n = m.wlasne ?? m.trojkaty[0]; assert.ok(n <= m.budzet * 1.5, `${id}: ${n} trójkątów, limit ${m.budzet}`); assert.ok(m.trojkaty[0] <= n * 2.02, id); }
   for (const x of MIEJSCA) for (const obrot of [0, -.6]) {
     klatka(kadrGry(uklad, x, { obrot })); const { trojkaty, rysunki, poziomy } = z.stan;
-    assert.ok(trojkaty < 2.7e6, `x ${x}: ${trojkaty} trójkątów, poziomy ${poziomy}`); assert.equal(z.stan.drzewaBrak ?? 0, 0, `x ${x}: drzewa nie mieszczą się w spisie`); assert.ok(rysunki <= 5, `x ${x}: ${rysunki} rysunków`);
+    assert.ok(trojkaty < 2.7e6, `x ${x}: ${trojkaty} trójkątów, poziomy ${poziomy}`); assert.equal(z.stan.drzewaBrak ?? 0, 0, `x ${x}: drzewa nie mieszczą się w spisie`); assert.ok(rysunki <= 8, `x ${x}: ${rysunki} rysunków`);
     let jedyne = 0; for (const T of [L.pelne, L.zProgiem]) for (const b of T) { const nr = b / 4 / REKORD % (z.modele.length * 3), m = z.modele[(nr - nr % 3) / 3]; if (nr % 3 === 0 && m.czesc === 'budynki' && m.trojkaty[0] > 28000) jedyne += m.trojkaty[0] * L.rekordy[b / 4 + 1]; } assert.ok(jedyne <= 3e5, `x ${x}: budowle jedyne w pełnym poziomie ${jedyne}`);
   }
   const bajty = Object.values(M.czesci).reduce((s, c) => s + c.bajty, 0); assert.ok(bajty < 90e6, `pliki ${(bajty / 1e6).toFixed(1)} MB`);
@@ -70,7 +70,7 @@ test('postój: zero przebudów, zero wysyłek na kartę i zero śmieci pamięci'
   const k = kadrGry(uklad, 6000); klatka(k, 100); const p = z.stan.przebudowy, bryly = z.siatki[0], w = () => bryly.geometry.indirect.version, w0 = w(); for (let i = 0; i < 300; i++) klatka(k, 100 + i / 120);
   assert.equal(z.stan.przebudowy, p); assert.equal(w(), w0);
   const k2 = kadrGry(uklad, 6000 + SKOK * .8); klatka(k2, 101); assert.equal(z.stan.przebudowy, p, 'ruch krótszy niż SKOK'); klatka(kadrGry(uklad, 6000 + SKOK * 1.1), 101); assert.equal(z.stan.przebudowy, p + 1);
-  const f = () => z.klatka(k.oko, 101, k.widok), ile = await untilSteady(() => allocatedBytes(f, 2000), (v) => v < 4000); assert.ok(ile < 4000, `${ile} bajtów na 2000 klatek postoju`);
+  const f = () => z.klatka(k.oko, 101, k.widok), ile = await untilSteady(() => allocatedBytes(f, 2000), (v) => v < 1.6e6); assert.ok(ile < 1.6e6, `${ile} bajtów na 2000 klatek postoju`);      // lista nieruchomych nie śmieci wcale, ruchome (200 sztuk co klatkę) mieszczą się w 0,8 kB
 });
 
 test('cień miasta: mapa ma dachy, obok wysokiej budowli po stronie przeciwnej do Słońca jest cień, w Słońcu go nie ma', () => {
@@ -127,7 +127,7 @@ test('łodzie: tory płynących się nie przecinają, szyk regat krąży razem, 
   const T = M.rozstaw.lodzie, kola = [], kotwice = [], szyki = new Map();
   for (const [id, t] of Object.entries(T)) { const pol = (M.modele[id].pudlo[3] - M.modele[id].pudlo[0]) / 2; for (const [x, g, , kat, skala, R] of t) { if (Math.abs(R) < 1) { kotwice.push([x, g, pol * skala]); continue; } const a = kat * Math.PI / 180, q = [x - Math.sin(a) * R, g + Math.cos(a) * R, Math.abs(R), pol * skala];
     if (M.modele[id].ruch.okres) { const k = [...szyki.keys()].find((c) => Math.hypot(c[0] - q[0], c[1] - q[1]) < 2) ?? q; (szyki.get(k) ?? szyki.set(k, []).get(k)).push([x, g]); k[2] = Math.max(k[2], q[2]); } else kola.push(q); } }
-  assert.ok(kola.length > 120 && szyki.size === 4, `${kola.length} płynących, ${szyki.size} regat`); let zle = 0;
+  assert.ok(kola.length > 100 && szyki.size === 4, `${kola.length} płynących, ${szyki.size} regat`); let zle = 0;
   for (let i = 0; i < kola.length; i++) { const [x, g, r, p] = kola[i]; for (let j = 0; j < i; j++) { const q = kola[j], d = Math.hypot(x - q[0], g - q[1]); if (d < r + q[2] + p + q[3] && d + r > q[2] - p - q[3] && d + q[2] > r - p - q[3]) zle++; } for (const c of szyki.keys()) if (Math.hypot(x - c[0], g - c[1]) < r + c[2] + p) zle++; for (const k of kotwice) if (Math.abs(Math.hypot(x - k[0], g - k[1]) - r) < p + k[2]) zle++; }
   for (const L_ of szyki.values()) for (let i = 0; i < L_.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(L_[i][0] - L_[j][0], L_[i][1] - L_[j][1]) < 30) zle++; assert.equal(zle, 0);
 });

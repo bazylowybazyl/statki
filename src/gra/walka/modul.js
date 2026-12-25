@@ -34,10 +34,10 @@ import { utworzDzwiekDzial } from './dzwiekDzial.js';
 import { utworzDzwiekRakiet } from './dzwiekRakiet.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
-import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
+import { GRUPY, NAZWY_GRUP, RODZAJ, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
-import { ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
+import { ID_BRONI, ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
 import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
 import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS, PRZELACZNIK_DZIAL_CIEZKICH } from './przelaczniki.js';
 import { ustawWygladCiws } from '../../3d/weapons/recipes.js';
@@ -204,21 +204,22 @@ function stanObrony(ctx) {
 }
 /** Wynik `grupy()` — obiekty TRWAŁE (kokpit czyta co klatkę: bez alokacji); pola broni i zasięgu liczone przy zmianie. */
 const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false, auto: false,
-  zasieg: 0, predkosc: 0, czasLotu: 0 }));
+  zasieg: 0, predkosc: 0, czasLotu: 0, salwy: -1, salwyMaks: -1, brakEnergii: false }));
 /** Pamięć przeliczenia pól broni grupy (osobno — wynik `grupy()` idzie do JSON narzędzi). */
 const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null, bron: 0 }));
 
 /**
  * Grupy broni gracza (hak `grupy()`): wieże, żywe, gotowe, przeładowanie, w ręku; broń, zasięg, prędkość i czas lotu —
  * z JEDNEJ broni (wieża o najmniejszym zasięgu żywych — `wiezaZasieguGrupy`), lot z lustra (`fiz.walka.lot`: nastawy
- * sceny, pamięć po id), przeliczane tylko przy zmianie okrętu, nastaw albo żywych wież grupy.
+ * sceny, pamięć po id), przeliczane tylko przy zmianie okrętu, nastaw albo żywych wież grupy. Zasoby (`walka/zasoby.js`): `salwy` /
+ * `salwyMaks` — salwy w żywych wyrzutniach grupy (−1: broń bez limitu), `brakEnergii` — akumulator nie starcza na strzał żadnej z wież.
  */
 function stanGrup(ctx) {
   const g = gracz(ctx), W = g?.walka, fw = ctx.fiz.walka;
-  const wieze = g ? wiezeNaOkrecie(g) : [], bron = W?.wersjaBroni ?? 0;
+  const wieze = g ? wiezeNaOkrecie(g) : [], bron = W?.wersjaBroni ?? 0, Z = W && fw?.nastawy?.zasoby ? W.zasoby : null;
   for (let q = 0; q < _grupy.length; q++) {
     const o = _grupy[q], m = _pamGrup[q], grupa = o.grupa;
-    let n = 0, zywe = 0, gotowe = 0, przel = 0, klucz = 0;
+    let n = 0, zywe = 0, gotowe = 0, przel = 0, klucz = 0, salwy = 0, maks = 0, koszt = Infinity;
     for (let i = 0; i < wieze.length; i++) {
       if (wieze[i].grupa !== grupa) continue;
       n++;
@@ -226,7 +227,10 @@ function stanGrup(ctx) {
       zywe++; klucz = (klucz * 31 + i + 1) | 0;
       if (W.przel[i] <= 0 && !W.salwa[i]) gotowe++;
       if (W.przel[i] > przel) przel = W.przel[i];
+      if (Z && Z.amunicjaMaks[i] > 0) { salwy += Z.amunicja[i]; maks += Z.amunicjaMaks[i]; }
+      if (Z && Z.koszt[i] < koszt) koszt = Z.koszt[i];
     }
+    o.salwy = maks ? salwy : -1; o.salwyMaks = maks || -1; o.brakEnergii = !!Z && koszt < Infinity && koszt > Z.energia;
     o.wieze = n; o.zywe = zywe; o.gotowe = gotowe; o.przeladowanieS = Math.round(przel * 100) / 100;
     o.auto = S.tryb === 'wieze' && !!S.auto[grupa];
     o.wRece = S.tryb === 'wieze' && GRUPY_AUTO.includes(grupa) && !S.auto[grupa];
@@ -367,7 +371,7 @@ export const modulWalki = {
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
       if (typ === 'down') {
         const id = okretPodKursorem(ctx, e.clientX, e.clientY), r = wskazLubZdejmij(S, id);
-        komunikat(r === 'dodany' ? `CEL ${S.wskazane.length} WSKAZANY` : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
+        komunikat(r === 'dodany' ? 'CEL WSKAZANY' : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
       }
       return true;
     }
@@ -423,8 +427,8 @@ export const modulWalki = {
     const a = (gr) => (S.auto[gr] ? 'AUTO' : 'RĘKA');
     const O = stanObrony(ctx);
     const pd = O.wieze ? ` · PD ${O.zywe}/${O.wieze}${O.aktywna ? '' : ' wył.'}` : '';
-    const d = ctx.fiz?.gracz?.deimos?.stan, s = ctx.fiz?.superbronie?.stan;
-    const superbron = d ? ` · 4 Deimos${d.deimos ? ' ' + Math.ceil(d.deimos) + ' s' : ''}` : s ? ` · 4 Hexlance${s.hexlance > 0 ? ' ' + Math.ceil(s.hexlance) + ' s' : ''} · 8 Gungnir${s.gungnir > 0 ? ' ' + Math.ceil(s.gungnir) + ' s' : ''}` : '';
+    const d = ctx.fiz?.gracz?.deimos?.stan, l = ctx.fiz?.gracz?.superlaser?.stan, s = ctx.fiz?.superbronie?.stan;
+    const superbron = d ? ` · 4 Deimos${d.deimos ? ' ' + Math.ceil(d.deimos) + ' s' : ''}${l ? ` · 8 Superlaser${l.superlaser ? ' ' + Math.ceil(l.superlaser) + ' s' : ''}` : ''}` : s ? ` · 4 Hexlance${s.hexlance > 0 ? ' ' + Math.ceil(s.hexlance) + ' s' : ''} · 8 Gungnir${s.gungnir > 0 ? ' ' + Math.ceil(s.gungnir) + ' s' : ''}` : '';
     return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa${superbron} · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''}${pd} · F7 broń testowa`;
   },
 
@@ -436,6 +440,8 @@ export const modulWalki = {
       efektyDzial(v) { efektyDzial(v); return v; },
       get spust() { return S.spust; },
       superbron: () => ({ ...(ctx.fiz.gracz?.deimos?.stan || ctx.fiz.superbronie.stan), wybor: ctx.superbronie.wybor, bok: ctx.superbronie.bok }),
+      /** Superlaser okrętu gracza („Olimp”) albo null. */
+      superlaser: () => (ctx.fiz.gracz?.superlaser ? { ...ctx.fiz.gracz.superlaser.stan } : null),
       get narzGrupa() { return S.narzGrupa; },
       get namierzanie() { return S.namierzanie; },
       /** Kierowanie ogniem: stan grup { 1: true (AUTO) | false (RĘKA), 2: … }. */
@@ -463,6 +469,8 @@ export const modulWalki = {
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
       /** Cele wież automatu gracza (id okrętu na wieżę, −1 brak) z migawki. */
       celeWiez: () => { const T = gracz(ctx)?.walka; return T ? Array.from(T.celA) : []; },
+      /** Postęp ładowania wież okrętu `id` (domyślnie gracza): działa szynowe i kule laserowe, 0 — nie ładuje. */
+      ladowania(id) { const T = (id == null ? gracz(ctx) : okretLustra(ctx, id))?.walka; return T ? Array.from(T.ladowanie) : []; },
       /** Obraz dla nakładki interfejsu (obiekt trwały): ids / n / namiar, tryb namierzania, komunikat. */
       obrazCelow() {
         const O = _obraz, K = S.komunikat;
@@ -473,9 +481,9 @@ export const modulWalki = {
       },
       /**
        * Punkt celowania gracza: SCENA (x, y, z — do `rzutNaEkran(t.cam, …)`, celownik kroku 4), fizyka (x, y, z),
-       * okręt pod kursorem (id) albo null.
+       * okręt pod kursorem (id) albo null. Wstrząs kadru jest w punkcie sceny doliczony, więc celownik zostaje przy kursorze.
        */
-      punktCelowania: () => ({ scena: [...S.punkt.scena], fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
+      punktCelowania: () => ({ scena: S.punkt.scena.map((v, q) => v + (ctx.kam.cam.wstrzas?.[q] ?? 0)), fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
       /**
        * Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku; `zasieg` [j. świata] PO mnożniku
        * nastaw (najmniejszy zasięg broni żywych wież grupy — „cała salwa doleci”; rakiety — po mnożniku rakiet; zmienia się
@@ -483,6 +491,17 @@ export const modulWalki = {
        * Obiekty TRWAŁE (te same w każdej klatce — kopiuj, jeśli trzymasz dłużej).
        */
       grupy: () => stanGrup(ctx),
+      /** Rakiety w locie w układzie fizyki (narzędzia: ujęcie z bliska). */
+      pociski() {
+        const P = ctx.fiz.walka, w = [];
+        for (let i = 0; i < (P?.n ?? 0) && w.length < 512; i++) if (P.rodzaj[i] === RODZAJ.RAKIETA) w.push({ id: ID_BRONI[P.bron[i]], x: P.px[i], y: P.py[i], z: P.pz[i] });
+        return w;
+      },
+      /** Energia i amunicja okrętu (domyślnie gracza): { wl, energia, maks [MJ], moc [MW], mocMaks, salwy: [zostało, zapas] | [−1, −1] }. */
+      zasoby(id) {
+        const T = (id == null ? gracz(ctx) : okretLustra(ctx, id))?.walka?.zasoby;
+        return T ? { wl: !!ctx.fiz.walka?.nastawy?.zasoby, energia: T.energia, maks: T.maks, moc: T.moc, mocMaks: T.mocMaks, salwy: T.salwy() } : null;
+      },
       /**
        * Obrona punktowa gracza (obiekt TRWAŁY — kokpit czyta co klatkę): wieże PD (CIWS), żywe, celujące teraz, obrona
        * działa (przełącznik, skok, zniszczony), zestrzelone małe cele (wszystkie strony, od resetu), pociski PD w locie, małe

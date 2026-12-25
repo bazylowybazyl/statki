@@ -20,6 +20,7 @@ export function wygnij(V, W, P, b, i, j, out) {
 // niezależnie od egzemplarza okrętu i ruchu odłamka. Wierzchołek GLB
 // należy do jednego obiektu, więc zapis nie unieważnia sąsiedniej blachy.
 export function przygotujLuk(S, P, o, b) {
+  if (!S.wygiete) pamiecZgiec(S);
   const poprzednia = S.ksztalt, k = o * (POZA_FLOAT - 12);
   let i = 12;
   while (i < POZA_FLOAT && poprzednia[k + i - 12] === P[b + i]) i++;
@@ -64,17 +65,22 @@ function przygotujBloki(S, n) {
   S.bloki = new Float32Array(start[n] * 6);
 }
 
+// Pamięć zgięć modelu powstaje przy jego pierwszej zgiętej płycie. Strona nie liczy trafień, więc jej lustro nie ma tej
+// pamięci nigdy: na wszystkie modele wychodziło ok. 140 MB zer. Rezerwacja zer nie kosztuje czasu, strony daje system przy zapisie.
+function pamiecZgiec(S) {
+  const n = S.n;
+  przygotujBloki(S, n);
+  S.policzone = new Uint32Array(S.pos.length / 3);
+  S.ksztalt = new Float32Array(n * (POZA_FLOAT - 12));
+  S.brzeg = new Int32Array(n);
+  S.aabb = new Float32Array(n * 6);
+  S.wygiete = new Float32Array(S.pos.length);
+}
+
 export function pudlaObiektow(dane, n) {
   const S = dane.zagiete;
-  if (S) {
-    przygotujBloki(S, n);
-    S.znak = 0;
-    S.policzone = new Uint32Array(S.pos.length / 3);
-    S.wygiete = new Float32Array(S.pos.length);
-    S.ksztalt = new Float32Array(n * (POZA_FLOAT - 12));
-    S.brzeg = new Int32Array(n);
-    S.aabb = new Float32Array(n * 6);
-  }
+  // pola od razu, żeby obiekt nie zmieniał kształtu w biegu
+  if (S) { S.n = n; S.znak = 0; S.blokStart = S.bloki = S.policzone = S.ksztalt = S.brzeg = S.aabb = S.wygiete = null; }
   przygotujBloki(dane, n);
   const A = new Float32Array(n * 6);
   for (let o = 0; o < n; o++) przeliczPudla(dane, o, A, null, 0);

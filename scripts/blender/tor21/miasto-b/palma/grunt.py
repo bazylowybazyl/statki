@@ -110,9 +110,13 @@ def pietro(i, s, k, a, c, poziom):
     if poziom < 2:
         t.pas(b, q, 32.0, np.maximum(w1 - 1.5, 32.0), -.15, mk(1)); t.pas(b, q, -32.0, -np.maximum(w0 - 7.8, 32.5), -.15, mk(2)); t.pas(b, q, -32.2, 32.2, -.15, KREM)
     else: t.pas(b, q, 30.0, np.maximum(w1 - 1.5, 30.0), -.15, OGROD); t.pas(b, q, -30.0, -np.maximum(w0 - 7.8, 30.5), -.15, OGROD); t.pas(b, q, -30, 30, -.15, KREM)
-    brzeg(b, t, np.append(q, qc + 4), np.append(r, r[-1]), -1, -8.0, poziom)
+    def poza_pniem(q_, r_, zn):                                               # murek liścia zaczyna się przy krawędzi pnia; dalej przecinałby jego kanał
+        if not pierwsze: return q_, r_
+        x = np.linspace(q_[0], q_[-1], 900); P = L.wez(x); v = U.w_osi(*(P[0] + P[2] * (zn * P[3])[:, None]).T)[1]; v = v * np.sign(v[-1]); j = int(np.argmax(v >= K.PIEN - 3)); m = q_ > x[j] + .5
+        return np.append(x[j], q_[m]), np.append(np.interp(x[j], q_, r_), r_[m])
+    brzeg(b, t, *poza_pniem(np.append(q, qc + 4), np.append(r, r[-1]), -1), -1, -8.0, poziom)
     if ql > qa + 2:
-        qb = np.linspace(qa, ql + 4, max(2, math.ceil((ql + 4 - qa) / krok)) + 1); brzeg(b, t, qb, L.wez(qb)[3], 1, -8.0, poziom)
+        qb = np.linspace(qa, ql + 4, max(2, math.ceil((ql + 4 - qa) / krok)) + 1); brzeg(b, t, *poza_pniem(qb, L.wez(qb)[3], 1), 1, -8.0, poziom)
     # Basen środkiem piętra i koryto do krawędzi czoła.
     b0 = qb0; b1 = qk + K.TYL_LICA + .6; mokre = b1 - b0 > 60
     if mokre:

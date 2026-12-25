@@ -1,7 +1,10 @@
-// Strona podglądu radaru 3D: sceny z `radar3d-sceny.mjs` w rozmiarze kopuły gry (`skala` = `--s` kokpitu), powiększone
+// Strona podglądu radaru 3D: sceny z `radar3d-sceny.mjs` w rozmiarze szyby wieżyczki (`skala` — px na jednostkę pasa walki), powiększone
 // `lupa` razy bez wygładzania. Steruje nią `radar3d-podglad.mjs`; ręcznie w Vite — z `?pokaz=1` (wszystkie sceny).
 import { utworzObraz } from '/src/ui/radar3d/obraz.js';
-import { NAPIS_ORIENTACJI } from '/src/ui/radar3d/wejscie.js';
+import { NAPIS_ORIENTACJI, SZYBA } from '/src/ui/radar3d/wejscie.js';
+import { ustawBarwy } from '/src/gra/interfejs/barwy.js';
+import { barwyRadaru } from '/src/gra/interfejs/radar3d.js';
+import { godlo } from '/src/gra/interfejs/rysik.js';
 import { RadarKokpitu } from '/src/ui/radar3d/widok.js';
 import { SCENY, rozbieg, zbudujScene } from './radar3d-sceny.mjs';
 
@@ -11,9 +14,10 @@ function przygotuj(nazwa, skala, o = {}) {
   localStorage.setItem('hullfall.radar3d.orientacja', o.orientacja || 'kamera');
   const s = zbudujScene(nazwa), widok = new RadarKokpitu(utworzObraz());
   s.podlacz(widok);
+  ustawBarwy(o.barwy || 'tn'); widok.we.znak = godlo; widok.we.barwy = barwyRadaru();
   if (o.zasieg) { s.we.zasieg = o.zasieg; widok.setRange(o.zasieg); widok.rangeShown = o.zasieg; }
   const c = document.createElement('canvas');
-  c.width = Math.round(236 * skala); c.height = Math.round(130 * skala);
+  c.width = Math.round(SZYBA.szer * skala); c.height = Math.round(SZYBA.wys * skala);
   widok.ustawKadr(c.width, c.height, 1);
   const zegar = { t: 1000 };
   const feed = rozbieg(s, widok, zegar, o.sekundy || 8);
@@ -36,9 +40,8 @@ function kafel(nazwa, skala, lupa, o = {}) {
   p.c.style.width = `${p.c.width * lupa}px`;
   p.c.style.height = `${p.c.height * lupa}px`;
   const wrog = p.widok.counts.hostile;
-  d.innerHTML = `<p>${nazwa}${o.mysz ? ` · kursor: ${o.mysz}` : ''} — ${p.s.opis}</p><div class="kopula"><div class="gora">${wrog ? `<b>WRÓG ${wrog}</b>` : ''}<i>${p.widok.range / 1000}K</i><span>${NAPIS_ORIENTACJI[o.orientacja || 'kamera']}</span></div></div>`;
-  d.querySelector('.kopula').prepend(p.c);
-  d.querySelector('.kopula').style.width = `${p.c.width * lupa}px`;
+  d.innerHTML = `<p>${nazwa}${o.mysz ? `, kursor: ${o.mysz}` : ''}, wrogów ${wrog}, zasięg ${p.widok.range / 1000} km ${NAPIS_ORIENTACJI[o.orientacja || 'kamera']}: ${p.s.opis}</p><div class="wieza"></div>`;
+  d.querySelector('.wieza').append(p.c);
   siatka.appendChild(d);
 }
 

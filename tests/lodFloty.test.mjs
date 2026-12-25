@@ -6,6 +6,7 @@ import { poziomDetalu, dlugoscNaEkranie, odczytajLod, podpisModelu, podpisIndeks
 import { OBJ_MAT, PartiePlyt, ZasobyPlyt } from '../src/3d/okretySzkielet/partia.js';
 import { wartosciDrgan } from '../src/3d/okretySzkielet/drganiaTSL.js';
 import { wariantRzadki } from '../src/okrety-szkielet/scena.js';
+import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { daneModelu } from './helpers/aiScena.mjs';
 import { createFighters3D } from '../src/3d/fighters/fighters3D.js';
@@ -31,7 +32,7 @@ test('LOD floty zależy od rzutu w perspektywie, uwzględnia początek świata i
   assert.deepEqual([60, 33, 10].map(x => poziomDetalu(x, -1, LOD_MASZYN)), [0, 1, 2]);
 });
 
-for (const k of ['atlas', 'supercapital-tn', 'supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'bellator', 'hasta', 'custos', 'iron-skull', 'frachtowiec', 'jacht-tn']) {
+for (const k of ['atlas', 'supercapital-tn', 'augusta-tn', 'olimp-mars', 'supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'bellator', 'hasta', 'custos', 'iron-skull', 'frachtowiec', 'jacht-tn']) {
   test(`LOD ${k} ma właściwy układ, materiały i mocowania rzadkiego szkieletu`, async () => {
     const d = wariantRzadki(await daneModelu(k));
     const ukryte = new Set(wiezeModelu(d).filter(w => w.ukryjCzesc).map(w => w.o));
@@ -92,7 +93,8 @@ for (const k of ['atlas', 'supercapital-tn', 'supercapital-mars', 'pancernik-mar
         const pudlo = new THREE.Box3(), punkt = new THREE.Vector3();
         for (const i of G.idx) if (G.obj[i] % OBJ_MAT === o) pudlo.expandByPoint(punkt.fromArray(G.pos, i * 3));
         const P = d.glb.trafienia.aabb, j = 6 * o;
-        assert.ok(pudlo.max.x - pudlo.min.x > 0.9 * (P[j + 3] - P[j]), d.M.nazwa[o] + ' lufa');
+        // sama podstawa (wieżę rysuje gra) nie ma lufy, a z daleka może zgubić śruby na obwodzie
+        assert.ok(pudlo.max.x - pudlo.min.x > (MODELE_SZKIELETU[k].wiezeZPodstawy ? 0.85 : 0.9) * (P[j + 3] - P[j]), d.M.nazwa[o] + ' lufa');
         assert.ok(pudlo.max.z > P[j + 2] + 0.6 * (P[j + 5] - P[j + 2]), d.M.nazwa[o] + ' wieża');
       }
       new Uint8Array(ab)[4] ^= 1;

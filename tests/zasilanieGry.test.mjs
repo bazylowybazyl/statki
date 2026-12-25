@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
-import { POWER_OFF, POWER_STARTUP, POWER_ON, POWER_SHUTDOWN, powerSignatureMul } from '../src/game/shipPower.js';
+import { POWER_OFF, POWER_STARTUP, POWER_ON, POWER_SHUTDOWN, powerSignatureMul, powerStateOf } from '../src/game/shipPower.js';
 import { ENGINE_OFF, ENGINE_IGNITION, ENGINE_RUNNING, ENGINE_SHUTDOWN, ignitionPhase } from '../src/game/engineIgnition.js';
 import { rozkazZasilania } from '../src/okrety-szkielet/naped/zasilanie.js';
 import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
@@ -13,7 +13,7 @@ import { DT } from '../src/okrety-szkielet/stale.js';
 import { akcjaZbocza } from '../src/gra/akcje.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { daneOkretu, utworzSwiatInterfejsu, odswiezSwiat } from '../src/gra/interfejs/encje.js';
-import { daneKokpitu } from '../src/gra/interfejs/kokpitDane.js';
+import { utworzStanPasa, wypelnijStanPasa } from '../src/gra/interfejs/stanPasa.js';
 import { impuls, utworzSkaner } from '../src/gra/interfejs/skaner.js';
 import { wybierzCel } from '../src/okrety-szkielet/ai/mozg.js';
 
@@ -144,13 +144,13 @@ test('worker → lustro → kokpit, niezależne stany gracza i NPC, zachowane ob
   assert.deepEqual(l.kukly[0].shipPower, sc.kukly[0].shipPower);
   const sw = utworzSwiatInterfejsu();
   odswiezSwiat(sw, { u: utworzUklad(0, 0), dane: [daneOkretu(l.gracz, null, true)], klasy: {} });
-  assert.match(daneKokpitu(sw).linia.naped, /ZAPŁON/);
+  assert.ok(wypelnijStanPasa(utworzStanPasa(), sw).uwagi.includes('Zapłon silników'));
   rozkazZasilania(sc, 'okret', false);
   po(sc, 0.5);
   rozkazZasilania(sc, 'okret', true);
   zastosujKrok(l, zbierzKrok(sc, DT));
-  assert.equal(daneKokpitu(sw).sys.power, POWER_STARTUP);
-  assert.equal(daneKokpitu(sw).sys.powerLeft, 3.75);
+  assert.equal(powerStateOf(sw.gracz), POWER_STARTUP);
+  const pas = wypelnijStanPasa(utworzStanPasa(), sw); assert.equal(pas.tryb, 'Bez zasilania'); assert.match(pas.uwagi[0], /^Rozruch zasilania \d+%$/);
   assert.equal(impuls(utworzSkaner(), sw.gracz, [], 0), null);
   assert.deepEqual(p, sc.gracz.shipPower);
 });

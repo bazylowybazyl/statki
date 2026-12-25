@@ -1,6 +1,7 @@
 // Bitwy testowe (G). Worker wybiera miejsca dla CAŁEJ grupy przed zmianą sceny. Lustro
 // dostaje gotowy plan, bo nie ma kul napędu, a gracz może już być dwa kroki dalej.
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
+import { wolnePrzyRingu } from '../ring/miejsce.js';
 
 // Budżet poligonu z zapasem na okręty dodawane skrótami (pula płyt, 131 072 obiekty).
 export const LIMIT_FLOT = Object.freeze({ okrety: 40, obiekty: 120000 });
@@ -18,17 +19,19 @@ function wolne(x, y, z, r, zajete, kule) {
 
 /** Swoi przed graczem, wrogowie naprzeciw. Szukamy od osi na obie burty,
  * potem w kolejnych szeregach. Odstępy uwzględniają również poprzednie posiłki. */
-function miejsce(d, strona, p, kurs, zajete, kule) {
+function miejsce(d, strona, p, kurs, zajete, kule, ring) {
   const swoj = strona === 'tn', c = Math.cos(kurs), s = Math.sin(kurs);
   const r = d.promien, krok = 1050;
-  for (let rzad = 0; rzad < 10; rzad++) {
+  // w kanale ringu obok siebie mieszczą się dwa albo trzy okręty, więc szyk rośnie w głąb
+  const rzedow = ring?.wPoblizu(p) ? 44 : 10;
+  for (let rzad = 0; rzad < rzedow; rzad++) {
     const przod = swoj ? 2400 - rzad * krok : 7900 + rzad * krok;
     // Najpierw bliskie szeregi, żeby skrzydła dużej floty były w zasięgu wzroku wroga.
     const szerokosc = 4 + Math.floor(rzad / 2);
     for (let i = 0; i <= 2 * szerokosc; i++) {
       const bok = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * krok;
       const x = p.x + c * przod - s * bok, y = p.y + s * przod + c * bok;
-      if (!wolne(x, y, p.z, r, zajete, kule)) continue;
+      if (!wolne(x, y, p.z, r, zajete, kule) || (ring && !wolnePrzyRingu(ring, d, x, y, p.z, kurs))) continue;
       zajete.push({ x, y, z: p.z, r });
       return { x, y, z: p.z, kurs: swoj ? kurs : kurs + Math.PI, strona, ai: true, dzialajacy: true };
     }
@@ -60,7 +63,7 @@ export function planFlot(sc, { tn = [], piraci = [], odNowa = false }) {
       const d = sc.modele[model];
       obiekty += d.M.n;
       if (obiekty > LIMIT_FLOT.obiekty) return { blad: 'Za dużo płyt kadłubów. Zmniejsz liczbę ciężkich modeli.' };
-      const m = miejsce(d, strona, p, kurs, zajete, kule);
+      const m = miejsce(d, strona, p, kurs, zajete, kule, sc.ring);
       if (!m) return { blad: 'Brak miejsca na całą flotę. Odleć od przeszkód lub zmniejsz skład.' };
       dodaj.push({ model, miejsce: m });
     }

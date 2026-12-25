@@ -154,7 +154,9 @@ test('geometria: normalna w puli, cień płyty, wstęga i linie tunelu', () => {
   const sx = -.8, sy = .34, mapa = mapaCienia([plyta(500, -200, 200, -300, 300)], sx, sy);
   assert.equal(slonceZMapy(mapa, sx, sy, 0 - sx * 500, -sy * 500, 0), 0, 'pod płytą, na promieniu Słońca'); assert.equal(slonceZMapy(mapa, sx, sy, 0, 0, 600), 1, 'nad płytą'); assert.equal(slonceZMapy(mapa, sx, sy, -700, 0, 0), 1, 'obok');
   assert.ok(mapa.some((v) => v === 500) && mapa.length === CIEN.nx * CIEN.ny);
-  const z = zbudujPule([{ klucz: 'a', g: plyta(1, 0, 1, 0, 1) }, { klucz: 'b', g: plyta(2, 0, 1, 0, 1, .35) }]); assert.deepEqual(z.zakres, { a: [0, 6], b: [6, 6] }); assert.equal(z.a[6 * 4 + 2], 2); assert.equal(z.b[6 * 2 + 1] >>> 16, Math.round(.35 * 65535));
+  const z = zbudujPule([{ klucz: 'a', g: plyta(1, 0, 1, 0, 1) }, { klucz: 'b', g: plyta(2, 0, 1, 0, 1, .35) }]); assert.deepEqual(z.zakres, { a: [0, 6], b: [6, 6] }); assert.equal(z.a[6 * 4 + 2], 2); assert.equal(z.b[6 * 2 + 1] >>> 16 & 255, Math.round(.35 * 255)); assert.equal(z.b[6 * 2 + 1] >>> 24, 0);
+  // łuna lamp z czwartej składowej normalnej: tylko dla części, które ją mają; pierwiastek, więc ćwierć zakresu to pół skali
+  const zLuna = plyta(1, 0, 1, 0, 1); zLuna.nor = zLuna.nor.slice(); for (let i = 3; i < zLuna.nor.length; i += 4) zLuna.nor[i] = Math.round(32767 / 4); assert.equal(zbudujPule([{ klucz: 'a', g: zLuna, luna: true }]).b[1] >>> 24, 128); assert.equal(zbudujPule([{ klucz: 'a', g: zLuna }]).b[1] >>> 24, 0);
   const ws = wstega([plyta(0, -946, 946, -500, 500)]); assert.ok(ws.trojkaty >= 20 && ws.trojkaty < 60 && ws.pos.every(Number.isFinite));
   const lin = linieTunelu([plyta(700, -946, 946, -20, 20, .85), plyta(-700, -946, 946, -2000, 2000)]); assert.equal(lin.linie.length, 1); assert.ok(Math.abs(lin.linie[0].szer - 40) < .1 && Math.abs(lin.linie[0].z - 700) < 1 && lin.tlo[0] > 0);
   assert.equal(mocKodu(.35), 0); assert.ok(Math.abs(mocKodu(1) - 2.94) < 1e-9);

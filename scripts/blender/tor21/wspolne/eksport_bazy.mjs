@@ -65,6 +65,7 @@ const KONIEC_KADLUBA = 470000;
 // (rzut planu miasta z mapy, jak w grze za zasięgiem modeli). widoki — oko kamery (x, y, z) do rzeczy bliskich: drzewa,
 // latarnie, pojazdy, statki. puste — odkryty tor bez miasta; skorupa — sam kadłub (tunel daleko od centrum, miasta nie widać). Wartości oka biorą się z `baza.py` (te same nazwy); dla listy bliskiej starczy przybliżenie.
 export const MIEJSCA = {
+  port: { s0: -8 * o.krok, od: -9000, do: 26000, daleko: [-40000, 260000], oko: 4000, widoki: { port: [-2000, 0, 1600], port2: [3000, 0, 1600] } },      // stacja PORT po lewej stronie kanału (scripts/blender/lewa21)
   koniec_a: { s0: EDGE_A, od: -46000, do: 0, daleko: [-300000, 0], krawedz: 'do', widoki: { start: [-6300, 0, 1635] } },
   przedmiescie: { s0: 405000, puste: true, widoki: {} },
   odkryty: { s0: 1000000, puste: true, widoki: {} },

@@ -12,8 +12,10 @@ import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { planetaWOdbiciu, swiatloPlanety } from '../tor21/materialToru.js';
 import { ustawMieszanieSzkla } from '../szklo/szkloTSL.js';
 import { cienMiasta } from './cienMiastaB.js';
+import { lunaMiasta } from './morzeOdbicia.js';
 import { doSceny } from './ramaB.js';
-import { WYGLAD } from './zestawMaterial.js';
+import { WYGLAD, ZE_ZRODEL } from './zestawMaterial.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { BITY_MIEJSCA, BITY_RZECZY, CZESCI, SLAD } from './kolejkaListy.js';
 
 /** Rodzaje parametru wierzchołka, te same liczby co w `ksztalty.py`. */
@@ -74,7 +76,7 @@ const mocKodu = (kod) => mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod
 const kreska = (x, okres, szer, px) => mix(clamp(float(szer / 2).sub(abs(fract(x.div(okres).add(.5)).sub(.5)).mul(okres)).div(max(px, .02)).add(.5), 0, 1), float(szer / okres), smoothstep(.45, 1.1, px.div(okres)));
 
 export function materialKolejki({ B, U, W, slonce, nazwa }) {
-  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cien = cienMiasta(W); mat.name = nazwa;
+  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cien = cienMiasta(W), podlogiNaBelce = lunaMiasta(W); mat.name = nazwa;
   const vP = varyingProperty('vec4', 'vKolP'), vNn = varyingProperty('vec3', 'vKolN'), vR = varyingProperty('vec3', 'vKolR'), vNr = varyingProperty('vec3', 'vKolNr'), vK = varyingProperty('vec4', 'vKolK'), vL = varyingProperty('vec4', 'vKolL'), vS = varyingProperty('vec4', 'vKolS');
   mat.positionNode = Fn(() => {
     const w = wierzcholek(B, U, W); vP.assign(vec4(w.p, w.rzecz)); vNn.assign(w.n); vR.assign(w.P); vNr.assign(w.N); vK.assign(vec4(w.k.rgb.mul(w.k.rgb), w.k.a)); vL.assign(vec4(w.l.x, w.rodz, w.wart, w.jasno)); vS.assign(vec4(w.smuga, w.cecha, w.droga, w.glebia));
@@ -96,10 +98,10 @@ export function materialKolejki({ B, U, W, slonce, nazwa }) {
     // ── Światło ──
     const wid = vec3(widocznoscSlonca3D(P)).toVar(), dzien = clamp(float(luminancjaWidocznosci(wid)), 0, 1).toVar(), noc = max(dzien.oneMinus(), W.noc).toVar(), nl = max(dot(N, L), 0).toVar(), S = float(1).toVar();
     If(nl.greaterThan(0).and(dzien.greaterThan(.002)), () => { S.assign(cien(vR.add(vec3(0, 0, 26)), Nr)); });      // mapa cienia miasta zna też samą belkę: punkt czyta ją ponad nią
-    const sl = wid.mul(S).mul(smoothstep(0, .34, ao).mul(.45).add(.55)).mul(vec3(1, .97, .925)).toVar(), gora = Nr.z.mul(.5).add(.5).toVar(), dol = gora.oneMinus().toVar(), hW = vR.z.sub(WYGLAD_KOLEJKI.WODA).toVar(), nadWoda = exp(max(hW, 0).div(-170)).mul(smoothstep(-40, 0, hW)).toVar();
+    const sl = wid.mul(S).mul(smoothstep(0, .34, ao).mul(.45).add(.55)).mul(vec3(1, .97, .925)).toVar(), gora = Nr.z.mul(.5).add(.5).toVar(), dol = gora.oneMinus().toVar(), hW = vR.z.sub(WYGLAD_KOLEJKI.WODA).toVar(), nadLustrem = smoothstep(-40, 0, hW).toVar(), nadWoda = exp(max(hW, 0).div(-170)).mul(nadLustrem).toVar();
     const E = sl.mul(nl).mul(WYGLAD.slonce).toVar();
-    E.addAssign(trzy(WYGLAD.niebo).mul(gora.mul(.75).add(.25)).mul(dzien).add(trzy(WYGLAD.zWody).mul(dol).add(trzy(WYGLAD.zPlacow).mul(gora.mul(dol).mul(4))).mul(dzien)).add(trzy(WYGLAD.nocNieba).mul(gora.mul(.6).add(.4))).add(trzy(WYGLAD.nocMiasta).mul(dol.mul(.8).add(.2))).add(trzy(WYGLAD.nocWody).mul(dol.mul(.85).add(.15)).mul(nadWoda)).mul(ao));
-    E.addAssign(swiatloPlanety(P, N).mul(ao.mul(.8).add(.2)));
+    E.addAssign(trzy(WYGLAD.niebo).mul(zostawZrodla(ZE_ZRODEL.niebo)).mul(gora.mul(.75).add(.25)).mul(dzien).add(mix(trzy(WYGLAD.zOtchlani), trzy(WYGLAD.zWody), nadLustrem).mul(dol).add(trzy(WYGLAD.zPlacow).mul(gora.mul(dol).mul(4))).mul(dzien).mul(zostawZrodla(ZE_ZRODEL.odbite))).add(trzy(WYGLAD.nocNieba).mul(zostawZrodla(ZE_ZRODEL.nocNieba)).mul(gora.mul(.6).add(.4))).add(trzy(WYGLAD.nocMiasta).mul(zostawZrodla(ZE_ZRODEL.nocMiasta)).mul(dol.mul(.8).add(.2))).add(trzy(WYGLAD.nocWody).mul(dol.mul(.85).add(.15)).mul(nadWoda)).mul(ao));
+    E.addAssign(swiatloPlanety(P, N).mul(zostawZrodla(ZE_ZRODEL.planeta)).mul(ao.mul(.8).add(.2)));
     // własne światła: listwy na kantach grzeją porcelanę obok siebie, żar pod burtą wózki, a w wagonie świeci podłoga
     const slad = trzy(WYGLAD_KOLEJKI.slad).toVar(), barwaLinii = mix(trzy(WYGLAD_KOLEJKI.linia), trzy(WYGLAD_KOLEJKI.naped), naped).toVar(), moc = mix(float(.55), 1.25, noc).toVar();
     If(naBelce, () => {
@@ -107,13 +109,13 @@ export function materialKolejki({ B, U, W, slonce, nazwa }) {
     }).Else(() => {
       E.addAssign(vec3(1, .20, .09).mul(exp(abs(p.z.add(8.7)).div(-1.9))).mul(wagon).mul(moc).mul(1.1)); const wSrodku = smoothstep(-2.3, -1.7, p.z).mul(maleje(11.9, 12.4, abs(p.y))).mul(maleje(10.6, 13.5, p.x)).toVar(); E.addAssign(vec3(1, .62, .36).mul(wSrodku).mul(mix(float(.05), .34, noc)).mul(ao.mul(.5).add(.5)));
     });
-    E.addAssign(wspolne.walka(N, P));
+    E.addAssign(wspolne.walka(N, P)); E.addAssign(podlogiNaBelce(vR, Nr).mul(WYGLAD.podlogi));      // „disco podłogi” kładą barwę także na belce i wagonach
     // ── Połysk i odbicie ──
     const nv = clamp(dot(N, V), 0, 1).toVar(), F5 = pow(nv.oneMinus(), 5).toVar(), Rf = N.mul(dot(N, V).mul(2)).sub(V).toVar(), nh = max(dot(N, normalize(V.add(L))), 0).toVar(), lakier = wagon.mul(step(barwa.y.mul(3), barwa.x)).mul(swieci.oneMinus()).toVar();
-    const otoczenie = planetaWOdbiciu(P, Rf, mix(float(.30), .06, max(szyba, lakier))).add(mix(vec3(.030, .060, .066).mul(dzien).add(vec3(.004, .014, .017)), vec3(.040, .052, .070).mul(dzien).add(vec3(.006, .008, .012)), smoothstep(-.15, .25, Rf.z))).toVar();
+    const otoczenie = planetaWOdbiciu(P, Rf, mix(float(.30), .06, max(szyba, lakier))).add(mix(vec3(.030, .060, .066).mul(dzien).add(vec3(.004, .014, .017)), vec3(.040, .052, .070).mul(dzien).add(vec3(.006, .008, .012)), smoothstep(-.15, .25, Rf.z)).mul(zostawZrodla(ZE_ZRODEL.lustro))).toVar();
     const polysk = sl.mul(min(nl.mul(4), 1)).mul(pow(nh, mix(mix(float(34), 90, lakier), 260, szyba)).mul(mix(mix(float(.16), .55, lakier), 2.1, szyba))).mul(F5.mul(2.5).add(1)).mul(czlowiek.mul(-.7).add(1)).toVar();
     const kolor = barwa.mul(E).add(polysk).add(otoczenie.mul(F5.mul(.8).add(mix(float(.045), .09, lakier))).mul(ao).mul(czlowiek.oneMinus())).toVar();
-    kolor.assign(mix(kolor, barwa.mul(E).mul(.62).add(barwa.mul(otoczenie.mul(2.4).add(E.mul(.42)).add(vec3(.05)))).add(polysk.mul(barwa).mul(2.6)), mosiadz));
+    kolor.assign(mix(kolor, barwa.mul(E).mul(.62).add(barwa.mul(otoczenie.mul(2.4).add(E.mul(.42)).add(zostawZrodla(0).mul(.05)))).add(polysk.mul(barwa).mul(2.6)), mosiadz));
     If(szyba.greaterThan(.5), () => { kolor.assign(vec3(.020, .027, .031).add(vec3(1, .60, .30).mul(noc.mul(.05).add(.015))).add(otoczenie.mul(F5.mul(.9).add(.085))).add(polysk.mul(.8))); });
     // ── Światła ──
     If(swieci.greaterThan(.5), () => {

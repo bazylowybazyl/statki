@@ -72,8 +72,8 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
   wielki pas z naprzeciwka i kończy się przed Bramą miasta A. Każdy kierunek da się przejechać do końca.
 - Trasa: `utworzTrase21(orbita, { start, rozjazdy })`. Bez `rozjazdy` droga na ringu, prędkości i czas przejazdu są takie jak przedtem. `start` ≥ `NA_OBWODZIE` (1e5) to kilometry od zwrotnicy (narzędzia).
 - Rdzeń: `tor('trasa', dane)` ma pole `rozjazdy` (0 / 1), rozkaz `tor('kierunek', 'zjazd' | 'prosto')` działa od stania w wyrzutni, `tor('priorytet', bool)` włącza i wyłącza pierwszeństwo.
-  Migawka toru ma dodatkowo `wybor`. Po `start` kierunek wraca na „prosto”, czyli dalej obwodem.
-- Zamówienie platformy z celem „miasto B” ma wysłać `kierunek: 'zjazd'` po `start`.
+  Migawka toru ma dodatkowo `wybor`. Po `trasa`, `start` i osadzeniu na platformie w mieście A kierunek to 'zjazd', czyli miasto B (Palma Nova).
+- Pętla powrotna do miasta A (obwód) wymaga rozkazu `kierunek: 'prosto'` po `start` albo po osadzeniu. Z miasta B zwrotnicy nie ma i `wybor` to 'prosto'.
 - Zestaw: pole `obwod` w `tor21.json` = { luk: [[id…] na przęsło], zjazd, podpora }, a nowe części mają `obwod: true` w opisie. Statki `atlas`, `frachtowiec`, `pancernik`, `aquila` w `tor21-statki`.
 
 ## Stan po złożeniu (2026-12-23)
@@ -104,7 +104,7 @@ Zlecenie użytkownika: „nie uzywamy silnikow statku […] statek nalezy wylacz
 - Rozkazy `tor(...)`: `gracz` { wojskowy: 0 | 1, reputacja } — kto zamawia; `zamow` (te same dane, opcjonalnie) → { ok, przede, czas, priorytet } albo { ok: false, powod }; `rezygnuj`. `jedz` odmawia („Tor zajęty”), dopóki droga nie jest wolna. Dane `trasa` mają dodatkowo `pod` (platforma względem osi) i `pol` (połowa jej długości).
 - Migawka `fiz.torStan` dostaje dwa pola, znaczenie dawnych się nie zmienia:
   - `priorytet` — zwykły ruch na torze ma ustąpić graczowi: jedzie okrętem wojskowym, przy każdej reputacji. Ważne od zamówienia, przez cały przejazd, do zejścia platformy. Pierwszeństwo w kolejce to osobne pole `kolejka.priorytet` i zależy też od reputacji.
-  - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `stacja` ('A' | 'B', od 2026-12-24), `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
+  - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `stacja` ('A' | 'B', od 2026-12-24), `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `zaslania` (okręt gracza zagradza szynę przed kolejką), `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
   - `faza`: null → 'kolejka' → 'naprowadza' → 'opada' → 'wpina' → 'gotowy'; 'stoi' (start na platformie, uchwyty otwarte); 'odpina' → 'unosi' po rezygnacji.
 - `s` w stanie toru to droga jazdy: na ringu, na obwodzie `S_OBWODU` + metry, a z miasta B `S_POWROTU` + metry od Korony (od 2026-12-24). Także `s` w `plyta` i `statki` stacji B. Miejsce na ringu daje `trasa.sRingu(s)`, koniec jazdy `trasa.doKonca(s)`.
 - `trzyma` jest prawdziwe dopiero od osadzenia na platformie. W czasie prowadzenia (`naprowadza`, `opada`, `unosi`) kamera, napisy i miasto działają jak w zwykłym locie w kanale.

@@ -21,6 +21,7 @@ import { WidocznoscBelek } from '../../okrety-szkielet/obraz/widocznoscBelek.js'
 import { zUgieciem } from './drganiaTSL.js';
 import { teksturaObiektu } from '../tsl/teksturaObiektu.js';
 import { swiatloBelek } from './swiatloKadluba.js';
+import { Core3D } from '../core3d.js';
 
 const SZER = 256;                          // szerokość tekstury węzłów
 export const STROJ_BELEK_3D = Object.freeze({ grubosc: 1, gruboscStezen: 0.7, kikut: 0.35 });
@@ -81,11 +82,10 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
     const k = vK.toVar();
     const c0 = vec3(...BARWA_KLASY[0]), c1 = vec3(...BARWA_KLASY[1]), c2 = vec3(...BARWA_KLASY[2]), c3 = vec3(...BARWA_KLASY[3]), c4 = vec3(...BARWA_KLASY[4]);
     const base = select(k.lessThan(0.5), c0, select(k.lessThan(1.5), c1, select(k.lessThan(2.5), c2, select(k.lessThan(3.5), c3, c4))));
-    // ciemne jak wręgi modelu (Lambert + otoczenie); GRA: człon Słońca × cień ciał 3D (z barwą), otoczenie × wypełnienie
-    // (w umbrze 0) — `swiatloKadluba.js`
+    // ciemne jak wręgi modelu (Lambert + otoczenie); GRA: Słońce × cień planet i ringu, reszta ze źródeł (walka, ring, planeta) — `swiatloKadluba.js`
     if (!nowyWyglad) return vec4(base.mul(lam.mul(1.5).add(0.35)), 1.0);
-    const sw = swiatloBelek();
-    return vec4(base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie.mul(0.35))), 1.0);
+    const sw = swiatloBelek(nw, Core3D.fx?.grid ?? null);
+    return vec4(base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie)), 1.0);
   })();
   m.side = THREE.FrontSide;
   if (tex) m._wezly = [la, lb];   // węzły tekstury (dawny materiał na okręt: podmiana wartości — ten sam graf)

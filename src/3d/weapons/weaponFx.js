@@ -40,6 +40,7 @@ import {
 import { WEAPON_FX, projectileFamilyFor, hexHdr, SIZE_POWER, TRAIL_FAMILIES } from './weaponFxTable.js';
 import { RAY_HIT, RAY_STATE, RAY_FLAG } from '../../render/renderCommands.js';
 import { fxNoise } from '../fx/noise.js';
+import { swiatlaZdarzenia } from '../fx/fxLights.js';
 import { FX_DISTORT_LAYER } from '../fx/fxFrame.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { Fx3D } from '../fxParticles3D.js';
@@ -210,7 +211,7 @@ function createBulletState() {
   };
 }
 function createAfter() {
-  return { t: 0, kind: 0, a0: 0, a1: 0, a2: 0, a3: 0, a4: 0, a5: 0, ref: null, cvx: 0, cvy: 0, ct0: 0, cclock: CLOCK_SIM };
+  return { t: 0, kind: 0, a0: 0, a1: 0, a2: 0, a3: 0, a4: 0, a5: 0, ref: null, cvx: 0, cvy: 0, cz: 0, ct0: 0, cclock: CLOCK_SIM };
 }
 function createBurner() {
   return { active: false, entity: null, lx: 0, ly: 0, lnx: 0, lny: 0, x: 0, y: 0, nx: 0, ny: 0, age: 0, dur: 1, power: 1, pal: 'armata', seed: 0, stampAcc: 0 };
@@ -418,7 +419,7 @@ export const WeaponFx = {
 
   _createCtx() {
     const self = this;
-    const lights = Core3D.fx.lights;
+    const lights = swiatlaZdarzenia(Core3D.fx.lights);
     return {
       fx: this.gpu,
       lights,
@@ -468,7 +469,7 @@ export const WeaponFx = {
     e.kind = kind;
     e.a0 = a0; e.a1 = a1; e.a2 = a2; e.a3 = a3; e.a4 = a4; e.a5 = a5;
     e.ref = ref || null;
-    e.cvx = ActiveCarrier.vx; e.cvy = ActiveCarrier.vy; e.ct0 = ActiveCarrier.t0; e.cclock = ActiveCarrier.clock;
+    e.cvx = ActiveCarrier.vx; e.cvy = ActiveCarrier.vy; e.cz = ActiveCarrier.z; e.ct0 = ActiveCarrier.t0; e.cclock = ActiveCarrier.clock;
   },
 
   _runAfterQueue(time) {
@@ -478,7 +479,7 @@ export const WeaponFx = {
     for (let i = n - 1; i >= 0; i--) {
       const e = A[i];
       if (e.t > time) continue;
-      _carrier.vx = e.cvx; _carrier.vy = e.cvy; _carrier.t0 = e.ct0; _carrier.clock = e.cclock;
+      _carrier.vx = e.cvx; _carrier.vy = e.cvy; _carrier.z = e.cz; _carrier.t0 = e.ct0; _carrier.clock = e.cclock;
       ActiveCarrier.set(_carrier);
       try { runAfter(this.ctx, e); } finally { ActiveCarrier.clear(); }
       e.ref = null;
@@ -1018,7 +1019,7 @@ export const WeaponFx = {
       const ax = p.x0 + p.cvx * T; const ay = p.y0 + p.cvy * T;
       const bx = p.x1 + p.cvx * T; const by = p.y1 + p.cvy * T;
       beams.addRgb(ax - ox, -ay - oy, bx - ox, -by - oy, p.style, wdt, p.col[0], p.col[1], p.col[2], power, p.seed, p.age, p.z0, 1, 1, p.z1);
-      if (p.hit && p.style === BEAM.PULSE && p.age >= p.hitAt) this.ctx.lights.point(bx, by, 1.0, 0.3, 0.3, 2 * power, 180, 30);
+      if (p.hit && p.style === BEAM.PULSE && p.age >= p.hitAt) this.ctx.lights.point(bx, by, 1.0, 0.3, 0.3, 2 * power, 180, 30 + p.z1);
     }
     // promienie śmierci i ich ładowanie (ten sam bufor wiązek tej klatki)
     this._stepRays(c);
@@ -1334,6 +1335,7 @@ export const WeaponFx = {
     return h;
   },
 
+  // Rozkaz bez wysokości: używa go tylko superbroń w płaszczyźnie gry i dema. Nowa gra ma własną Hexlance (reguła `superbronie-gry`).
   hexlanceStep(h, x0, y0, x1, y1, vx, vy) {
     if (!h || !h.active) return;
     h.lastX = x0; h.lastY = y0; h.x = x1; h.y = y1;
@@ -1814,7 +1816,7 @@ export const WeaponFx = {
    * Co klatkę renderu (updateHexShips3D, po Turret2D.sync): stan pocisków (styl, smuga,
    * lot, światło), bufor rysunku pocisków, wstrząs strzałów, bank Fx3D.
    */
-  sync(bullets, czasObrazu = SimClock.sim, superbron = null, poczatekGry = null, ladowanie = null) {
+  sync(bullets, czasObrazu = SimClock.sim, superbron = null, poczatekGry = null, ladowanie = null, superlasery = null) {
     // zegar klatki efektów (znacznik rAF strony — Core3D.frameNowMs), nie chwila rysowania: krok banku Fx3D i migawka
     // pocisków równe co vsync
     const nowMs = Core3D.frameNowMs();
@@ -1843,6 +1845,7 @@ export const WeaponFx = {
     if (dziala) dziala.poczatek(ox, oy);
     if (dziala && ladowanie?.n) dziala.ladowanieMarsa(ladowanie);
     if (dziala && superbron?.faza) dziala.superbron(superbron, poczatekGry.X, poczatekGry.Y);
+    if (dziala && superlasery) for (let i = 0; i < superlasery.length; i++) dziala.superlaser(superlasery[i].stan, superlasery[i], poczatekGry.X, poczatekGry.Y);
     const lights = Core3D.fx.lights;
     let live = 0, drawn = 0;
     for (let i = 0; i < list.length; i++) {
@@ -1904,7 +1907,7 @@ export const WeaponFx = {
             b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed, czasObrazu, st, ivx, -ivy, st.ivz);
         } else {
           const L = st.conf.light;
-          if (L) lights.point(x, y, L[0], L[1], L[2], L[3], L[4], 30);
+          if (L) lights.point(x, y, L[0], L[1], L[2], L[3], L[4], 30 + z);
           this._addProjectile(st.conf, x, y, st.rvx, st.rvy, Number(b.age) || 0, st.wScale, st.seed, ox, oy, st);
         }
       }

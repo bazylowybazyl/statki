@@ -37,7 +37,7 @@ import { geometriaProbna } from './odlamkiSzyb.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { dlugoscNaEkranie } from './lod.js';
 import { BelkiBryly, materialBelek } from './belki3D.js';
-import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
+import { DyszeObraz, DyszeOkretu, wylotyModelu } from './dysze3D.js';
 import { wartosciDrgan, ustawDrgania } from './drganiaTSL.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { IskryObraz, ISKRA_FLOAT } from './iskry.js';
@@ -48,8 +48,10 @@ import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowa
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
 import { prng, DT } from '../../okrety-szkielet/stale.js';
-import { DYSZE_MODELI } from '../../okrety-szkielet/modele.js';
+import { DYSZE_MODELI, MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
+import { LUF_NA_WIEZE } from '../../okrety-szkielet/walka/bronie.js';
 import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
+import { oddajPartie } from '../../okrety-szkielet/obraz/glb.js';
 
 const _rzut = new THREE.Vector3();
 /** Iskry: budżet na krok fizyki (wspólny dla styku, zerwanych belek i płyt) — jak demo (zgłoszenie 12-09 „biała plama”). */
@@ -78,7 +80,7 @@ export class ObrazOkretu {
     this.cur = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
     this.rama = { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] };
     this.lodWiez = new Int8Array(wiezeModelu(d).length);
-    this.ostatniStrzal = d.klucz === 'iron-skull' || d.klucz === 'atlas' ? new Float64Array(3 * this.lodWiez.length) : null;
+    this.ostatniStrzal = d.klucz === 'iron-skull' || d.klucz === 'atlas' || MODELE_SZKIELETU[d.klucz]?.mars ? new Float64Array(LUF_NA_WIEZE * this.lodWiez.length) : null;   // chwila strzału każdej lufy (odrzut)
     this.okret = null;
     this._qa = new Float64Array(4);
     this._wyslaneLot = 0;
@@ -206,7 +208,8 @@ export class SwiatOkretow3D {
     // AGENT (krok 2 — dług FLOAT32): początek pierścienia iskier (układ fizyki) — „lepki”: przeskakuje za graczem
     // dalej niż `POCZATEK_ISKIER.odjazd`, żywe iskry przesuwane o różnicę (pierścień CPU, wysyłka całości)
     this.poczIskier = [0, 0, 0];
-    this.stat = { wyslane: 0, klatki: 0 };
+    this.stat = { wyslane: 0, klatki: 0, oddaneMB: 0 };
+    this._czekaKopie = false; this._nrKopii = 0;
     /** false — gracz (płyty, belki, dysze) niewidoczny (pomiar widoczności narzędzi: obraz z graczem i bez). */
     this.pokazGracza = true;
     this._wRozgrzewce = false;
@@ -311,7 +314,8 @@ export class SwiatOkretow3D {
   ustawLod(cam) {
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], b = ob.d.obrys;
-      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0), this.trybLod);
+      // Superkapitał ma płyty i detal tyle razy większe, ile wynosi jego `oczko`, a z połowy tej różnicy korzysta wcześniejszy lżejszy poziom.
+      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0) * 2 / (1 + (ob.d.oczko || 1)), this.trybLod);
     }
   }
 
@@ -407,6 +411,8 @@ export class SwiatOkretow3D {
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.copy(obrot); }
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu); }
     this.zasoby.koniecKlatki();
+    // model, któremu worker liczył fazę krawędzi jeszcze po odsłonięciu gry
+    if (this._czekaKopie && ++this._nrKopii % 60 === 0) this._oddajKopie(1);
     const og = this.obrazGracza();
     // początek pul dysz = rama gracza tej klatki; iskry — lepki początek (przesuw żywych przy odjeździe)
     if (og) { const p = og.rama.pos; this.dysze.poczatek(p[0], p[1], p[2]); this._przesunIskry(p, czasObrazu); }
@@ -436,6 +442,24 @@ export class SwiatOkretow3D {
     const e = _rzut.set(o.x + p[0] + r, o.y + p[1], o.z + p[2]).project(c);
     const rp = Math.max(4, Math.abs(e.x * w / 2 - (cx / w * 2 - 1) * w / 2));
     return { cx, cy, r: rp, glebia, x0: cx - rp, y0: cy - rp, x1: cx + rp, y1: cy + rp };
+  }
+  /**
+   * Koniec wczytywania (`start.js`, jeszcze pod kurtyną): geometrie wszystkich modeli idą na kartę, a strona oddaje ich kopie i dane
+   * obrazu partii. Kto potrzebuje z nich czegoś w biegu, liczy to przed tą chwilą, jak wyloty dysz okrętów dodawanych z panelu flot.
+   */
+  poWczytaniu() {
+    for (const k of Object.keys(this.fiz.modele)) {
+      const d = this.fiz.dane(k);
+      if (this.nowyWyglad) wylotyModelu(d);
+      this.stat.oddaneMB += oddajPartie(d) / 1e6;
+    }
+    this._nrKopii = 0;
+    this._oddajKopie(Infinity);
+  }
+  _oddajKopie(ile) {
+    const w = this.zasoby.oddajKopie(Core3D.renderer, ile);
+    this.stat.oddaneMB += w.bajty / 1e6;
+    this._czekaKopie = w.czeka > 0;
   }
   /** Siatki do rozgrzewki (wszystkie pokazane na czas kompilacji przez rejestr). */
   siatkiRozgrzewki() {

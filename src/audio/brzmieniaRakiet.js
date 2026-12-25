@@ -18,6 +18,8 @@ const glowica = fx('glowica', .142, 4, 'glowica1', 'glowica2');
 const kasetowa = fx('kasetowa', .105, 3), torpeda = fx('torpeda', .114, 4), supernova = fx('supernova', .33, 5);
 const hydraWyrzut = fx('hydraWyrzut', .069, 3), hydraZaplon = fx('hydraZaplon', .072, 3);
 const hydraRozdzial = fx('hydraRozdzial', .071, 3), hydraZaplonRoju = fx('hydraZaplonRoju', .071, 2);
+// Fulmen, grot plazmy Terra Novy: trzask wyładowania, brzęczenie lotu, grom z łukami (`scripts/dzwieki-terra-nova.py`).
+const fulmenWyrzut = fx('fulmenWyrzut', .06, 3), fulmenZaplon = fx('fulmenZaplon', .078, 3), fulmenTraf = fx('fulmenTraf', .095, 3, 'fulmenTraf1', 'fulmenTraf2');
 const hydraNosiciel = fx('hydraNosiciel', .116, 4), hydraMikro = fx('hydraMikro', .074, 3, 'hydraMikro1', 'hydraMikro2');
 
 export const PRZECHWYCENIE = fx('przechwycenie', .074, 2, 'przechwycenie1', 'przechwycenie2');
@@ -26,7 +28,7 @@ export const KONIEC_POLA = fx('wygaszenie', .16, 4, 'dziala/wygaszenie');
 export const ROZPAD_OKRETU = fx('rozpad', .155, 5, 'dziala/rozpad');
 
 // Jedna para przestrzenna na rodzinę dysz, także dla salwy z wielu komór.
-export const SILNIKI_RAKIET = Object.freeze(['marszowy', 'szybki', 'mikro', 'napedTorpedy', 'korona', 'hydraLot', 'hydraRoj']);
+export const SILNIKI_RAKIET = Object.freeze(['marszowy', 'szybki', 'mikro', 'napedTorpedy', 'korona', 'hydraLot', 'hydraRoj', 'fulmenLot']);
 export const BRZMIENIA_RAKIET = Object.freeze(brzmienia);
 export const PLIKI_RAKIET = Object.freeze([...SILNIKI_RAKIET, ...brzmienia.flatMap(b => b.pliki)]);
 
@@ -41,6 +43,8 @@ const profile = {
   hydra_mirv:         profil(komora, zaplon, 'marszowy', kasetowa, .89, .74),
   mars_hydra:         profil(hydraWyrzut, hydraZaplon, 'hydraLot', hydraNosiciel, 1, .82),
   mars_hydra_sub:     profil(hydraRozdzial, hydraZaplonRoju, 'hydraRoj', hydraMikro, 1, .68),
+  tn_fulmen:          profil(fulmenWyrzut, fulmenZaplon, 'fulmenLot', fulmenTraf, 1, .7),
+  tn_fulmen_t:        profil(fulmenWyrzut, fulmenZaplon, 'fulmenLot', fulmenTraf, .7, .88),
   osa_micro_missile:  profil(kaseta, mikroZaplon, 'szybki', rozprysk, 1.26, .63),
   supernova_missile:  profil(silos, zaplonPlazmy, 'korona', supernova, .95, .88),
   fighter_missile:    profil(pilony, mikroZaplon, 'mikro', rozprysk, 1.13, .59),
@@ -48,6 +52,7 @@ const profile = {
   aerial_torpedo:     profil(pilony, zaplonCiezki, 'napedTorpedy', torpeda, 1.22, .71),
   siege_torpedo:      profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, 1, .79),
   siege_torpedo_mk2:  profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, .8, .86),
+  mars_kerber:        profil(prowadnica, zaplonCiezki, 'napedTorpedy', torpeda, .72, .92),
   torpedo_salvo:      profil(prowadnica, zaplonCiezki, 'napedTorpedy', kasetowa, 1.12, .68)
 };
 for (const [id, p] of Object.entries(profile)) {

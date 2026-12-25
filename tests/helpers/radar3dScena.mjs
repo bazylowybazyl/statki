@@ -5,6 +5,8 @@ import { podlaczRadar3D } from '../../src/gra/interfejs/radar3d.js';
 import { createRadarFeed } from '../../src/ui/radar/radarFeed.js';
 import { utworzObraz } from '../../src/ui/radar3d/obraz.js';
 import { RadarKokpitu } from '../../src/ui/radar3d/widok.js';
+import { SZYBA } from '../../src/ui/radar3d/wejscie.js';
+import { utworzPlotnoRadaru } from '../../src/ui/radar3d/plotno.js';
 import { rozbieg, zbudujScene } from '../../scripts/webgpu/radar3d-sceny.mjs';
 
 const MIARA = { width: 0, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 7, actualBoundingBoxDescent: 2 };
@@ -92,13 +94,13 @@ function element() {
 // (dziesiątki tablic kresek na klatkę) i pomiar alokacji mierzyłby drogę, której w grze nie ma.
 if (typeof globalThis.document === 'undefined') globalThis.document = { body: element(), createElement: element };
 
-/** Radar na scenie w stanie ustalonym. skala — `--s` kokpitu (1,333 przy 5120 × 1440, 0,833 przy 1600 × 900). */
+/** Radar na scenie w stanie ustalonym. skala — px na jednostkę pasa (1,333 przy 5120 × 1440, 0,833 przy 1600 × 900). */
 export function widokSceny(nazwa, skala = 4 / 3) {
   const s = zbudujScene(nazwa);
   const widok = new RadarKokpitu(utworzObraz());
   widok.orientacja = 'kamera';
   s.podlacz(widok);
-  widok.ustawKadr(Math.round(236 * skala), Math.round(130 * skala), 1);
+  widok.ustawKadr(Math.round(SZYBA.szer * skala), Math.round(SZYBA.wys * skala), 1);
   const zegar = { t: 1000 };
   const feed = rozbieg(s, widok, zegar);
   return { s, widok, zegar, feed, we: widok.we, obraz: widok.obraz };
@@ -110,12 +112,10 @@ export function widokSceny(nazwa, skala = 4 / 3) {
  * wypełnia (`loot`, `bodies`); cele — `ctx.celeFabuly`; ctx — płótno rysunku.
  */
 export function radarGry(swiat, { cele = new Map(), env = {}, zasieg = 20000, skala = 4 / 3, ctx = new PlotnoTestowe() } = {}) {
-  // `plotno.js` czyta rozmiar okna i gęstość ekranu w każdej klatce
-  if (typeof globalThis.window === 'undefined') Object.assign(globalThis, { window: { devicePixelRatio: 1 }, innerWidth: 5120, innerHeight: 1440 });
   const s = zbudujScene('pusto'), wejscie = Object.assign(utworzEnvRadaru(), env), zbieracz = createRadarFeed(), wybrane = [];
   Object.assign(s.sw, swiat);
   s.we.zasieg = zasieg;
-  const kp = { scale: skala, radar: null, shadow: element(), els: { radarCanvas: { after() {} } }, selectRadarTrack: (t) => wybrane.push(t), cycleRadarRange() {} };
+  const kp = { podlaczRadar(w) { const P = utworzPlotnoRadaru(element(), w, { wybierz: (t) => wybrane.push(t), zasieg() {} }); P.rozmiar(5120, 1440, skala, 1); return P; } };
   const radar = podlaczRadar3D({ celeFabuly: cele, kule: [] }, kp, s.sw, wejscie), { widok, plotno } = radar;
   widok.orientacja = 'kamera';
   widok.setRange(zasieg);
@@ -139,7 +139,7 @@ export function radarGry(swiat, { cele = new Map(), env = {}, zasieg = 20000, sk
     rysuj() { widok.odswiez(); teraz += 4; klatka(); },
     /** Zdarzenie myszy w punkcie płótna: 'pointermove' | 'click'. */
     mysz(rodzaj, x, y) { plotno.el.sluchacze[rodzaj]({ clientX: x, clientY: y }); },
-    raczka: () => plotno.el.klasy.has('nad-kontaktem'),
+    raczka: () => plotno.el.style.cursor === 'pointer',
     /** Symbol encji z ostatniego rysunku. */
     symbol: (e) => widok.obraz.wskazania().find((w) => w.slad.key === e) || null
   };

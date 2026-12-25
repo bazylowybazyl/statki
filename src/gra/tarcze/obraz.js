@@ -182,7 +182,7 @@ export class ObrazTarcz {
     if (!K) return;
     // dawne sizeK = clamp(maxR obrysu / 900, 0,35, 1,2) — obrys płaski: połowa długości (z odstępem pola)
     const maxR = Math.max(K.e[0], K.e[1]);
-    r.sizeK = Math.max(0.35, Math.min(1.2, maxR / 900));
+    r.sizeK = Math.max(0.35, Math.min(1.2 * (ok.d.oczko || 1), maxR / 900));      // superkapitał: fala trzy razy większa, jak on sam
     r.meanR = (K.e[0] + K.e[1]) * 0.5;
   }
   get dawny() { return this.wyglad === WYGLAD_TARCZ.dawny; }

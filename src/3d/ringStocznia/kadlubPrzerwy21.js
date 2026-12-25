@@ -9,6 +9,11 @@
 import * as THREE from 'three/webgpu';
 import { DNO_KANALU_21 } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 
+/** Numer pola profilu, które jest poziomym pokładem od strony kosmosu (bok 1950…10 600 m): z własną siatką (`src/3d/lewa21/poklad.js`) kadłub je oddaje. */
+export const polePokladu = (profil) => profil.findIndex((p, j) => { const q = profil[(j + 1) % profil.length]; return p[1] === q[1] && p[0] > 0 && p[0] < 2500 && q[0] > 10000; });
+/** Spód pokładu widziany z wnętrza kadłuba: pasy między wykopami szyn, pod płytą. Ostatni sięga krawędzi pokładu, która zmienia bok wzdłuż ringu (`brzeg21.js`), i kończy się `skraj` metrów przed nią. */
+const POD_POKLADEM = Object.freeze({ z: -880, skraj: 40, pasy: [[1950, 2350], [3450, 4440], [5130, Infinity]] });
+
 /** Ściany krawędzi stoją za czołami miast z Blendera (`assets/terra-nova/tor21/brama-*`, `klif-*`): gładkie i ciemne, żeby w szczelinach
  *  między bryłami czoła nic nie świeciło. Domykają bryłę miasta także wtedy, gdy czoła jeszcze się wczytują. */
 const ROLA_SCIANY = 'glebiaC';
@@ -78,7 +83,8 @@ class Budowa {
   }
 }
 
-export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P }, barwy) {
+export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P, bezPokladu = false }, barwy) {
+  const poklad = bezPokladu ? polePokladu(profil) : -1;
   const k = profil.length, obrys = profil.map(([y, z]) => [y, z]), { luk, krawedzie, rampy, klapa, studnie, szyby, wnetrze } = P, dno = profil.findIndex((p, j) => p[1] === -2700 && profil[(j + 1) % k][1] === -2700);
   if (dno < 0 || luk.length !== n) throw new Error('Kadłub z przerwą: niezgodny profil albo wiersze');
   const sciany = krawedzie.map((e) => ({ e, kadlub: polaSciany(obrys, e.otwory), nad: e.nadPokladem.map((w) => polaSciany(w, [])) }));
@@ -87,7 +93,8 @@ export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P }, barwy
   const wB = luk.findIndex((s) => s === wnetrze);
   if (wB < 0) throw new Error('Kadłub z przerwą: brak wiersza na końcu toru');
   const naScene = (s, y, z, t, i) => { const a = P.kat - s / P.r; t[i] = P.cx + (P.r + y) * Math.cos(a); t[i + 1] = P.cy + (P.r + y) * Math.sin(a); t[i + 2] = z; };
-  const b = new Budowa((n - 1 + wB) * k * 4 + 3 * trojkatow + 2000, naScene, barwy), zakresy = {};
+  const klucz = (s) => (s >= krawedzie[1].s - 1000 ? s : s + 1e9), wA = P.wnetrzeA ? luk.findIndex((s) => klucz(s) >= klucz(P.wnetrzeA.od)) : n;
+  const b = new Budowa((n - 1 + wB + (n - Math.min(n, wA))) * k * 4 + 5 * trojkatow + 3000, naScene, barwy), zakresy = {};
   const koniecCzesci = (nazwa, od) => { zakresy[nazwa] = [od, b.ind.length]; return b.ind.length; };
 
   // Powłoka: ta sama kolejność wierzchołków co w `geometriaKorpusu`, tylko bez zamknięcia pierścienia.
@@ -101,7 +108,7 @@ export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P }, barwy
     }
     b.ind.push(v, v + 1, v + 2, v, v + 2, v + 3);
   };
-  for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) if (j !== dno || !nadRampa(i)) pas(i, j, profil[j][2], false);
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < k; j++) if (j !== poklad && (j !== dno || !nadRampa(i))) pas(i, j, profil[j][2], false);
   for (const { e, kadlub } of sciany) b.sciana(kadlub, e.s, e.zwrot);
   let od = koniecCzesci('kadlub', 0);
   for (const { e, nad } of sciany) for (const w of nad) b.sciana(w, e.s, e.zwrot);
@@ -117,7 +124,7 @@ export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P }, barwy
   // Dno nad studniami nawy: z kanału płyta jak wszędzie, od spodu jej nie ma, więc przez latarnię widać niebo i ściany kanału.
   for (const [s0, s1] of studnie) b.plyta([s0, -D.pol, D.wierzch], [s1, -D.pol, D.wierzch], [s1, D.pol, D.wierzch], [s0, D.pol, D.wierzch], [0, 0, 1], 'szynaC');
   // Ślepe szyby pasów bocznych w kadłubie miasta A: cztery ściany do środka, linia światła na bokach, dno na końcu.
-  for (const { s, zwrot, dl, y0, y1, z0, z1 } of szyby) {
+  for (const { s, zwrot, dl, y0, y1, z0, z1, obudowa = 0 } of szyby) {
     const kroki = Math.ceil(dl / 946), x = (i) => s - zwrot * dl * i / kroki, lampa = (z0 + z1) / 2;
     for (let i = 0; i < kroki; i++) {
       const p = x(i), q = x(i + 1);
@@ -128,25 +135,48 @@ export function geometriaKadlubaPrzerwy({ profil, punkty, n, przerwa: P }, barwy
           b.plyta([p, y, a], [q, y, a], [q, y, c], [p, y, c], [0, ku, 0], rola);
     }
     const q = x(kroki);
+    // W nawie tunelu pod miastem szyb jest widoczny z zewnątrz: płaszcz z pasem światła i ściana czołowa z wrotami.
+    if (obudowa) {
+      const Y0 = y0 - obudowa, Y1 = y1 + obudowa, Z1 = z1 + obudowa, koniec = q - zwrot * obudowa, lampa = z0 + 260;
+      for (let i = 0; i < kroki; i++) {
+        const p = i ? x(i) : s, r = i === kroki - 1 ? koniec : x(i + 1);
+        b.plyta([p, Y0, Z1], [r, Y0, Z1], [r, Y1, Z1], [p, Y1, Z1], [0, 0, 1], 'ramaC');
+        for (const [y, ku] of [[Y0, -1], [Y1, 1]]) for (const [a, c, rola] of [[z0, lampa - 9, 'szynaC'], [lampa - 9, lampa + 9, 'bielC'], [lampa + 9, Z1 - 60, 'metalC'], [Z1 - 60, Z1, 'ramaC']]) b.plyta([p, y, a], [r, y, a], [r, y, c], [p, y, c], [0, ku, 0], rola);
+      }
+      const M = 70; for (const [ya, yb, za, zb, rola] of [[Y0, Y1, z0, Z1, 'ramaC'], [Y0 + M, Y1 - M, z0, Z1 - M, 'szynaC']]) { const dx = rola === 'szynaC' ? -zwrot * 2 : 0; b.plyta([koniec + dx, ya, za], [koniec + dx, yb, za], [koniec + dx, yb, zb], [koniec + dx, ya, zb], [-zwrot, 0, 0], rola); }
+      const sr = (Y0 + Y1) / 2; b.plyta([koniec - zwrot * 4, sr - 5, z0], [koniec - zwrot * 4, sr + 5, z0], [koniec - zwrot * 4, sr + 5, Z1 - M], [koniec - zwrot * 4, sr - 5, Z1 - M], [-zwrot, 0, 0], 'turkusC');      // szczelina wrót
+    }
     // Na końcu szybu kurtyna śluzy: statki pasów bocznych pojawiają się i znikają w jej ciemnym polu.
     for (const [m, rola, dx] of [[0, 'szynaC', 0], [40, 'turkusC', 2], [58, 'glebiaC', 4]]) b.plyta([q + zwrot * dx, y0 + m, z0 + m], [q + zwrot * dx, y1 - m, z0 + m], [q + zwrot * dx, y1 - m, z1 - m], [q + zwrot * dx, y0 + m, z1 - m], [zwrot, 0, 0], rola);
   }
   // Szyb pod klapą, z której wynurzają się platformy kolejki: posadzka, strop poza otworem, boki z linią światła i kurtyna śluzy z tyłu.
   {
-    const { od: s0, do: s1, pol: y, dno: z0, otwor } = klapa, z1 = D.spod - 1, lampa = (z0 + z1) / 2, kroki = Math.ceil((s1 - s0) / 946), x = (i) => s0 + (s1 - s0) * i / kroki;
+    // Z tunelem pod miastem szyb kończy się na jego stropie i nie ma posadzki ani kurtyny: platformy wynurzają się z toru głównego.
+    const { od: s0, do: s1, pol: y, otwor, otwarta } = klapa, z0 = otwarta ? P.stropTunelu : klapa.dno, z1 = D.spod - 1, lampa = (z0 + z1) / 2, kroki = Math.ceil((s1 - s0) / 946), x = (i) => s0 + (s1 - s0) * i / kroki;
     for (let i = 0; i < kroki; i++) {
       const p = x(i), q = x(i + 1);
-      b.plyta([p, -y, z0], [q, -y, z0], [q, y, z0], [p, y, z0], [0, 0, 1], 'szynaC');
+      if (!otwarta) b.plyta([p, -y, z0], [q, -y, z0], [q, y, z0], [p, y, z0], [0, 0, 1], 'szynaC');
       for (const ku of [1, -1]) for (const [a, c, rola] of [[z0, lampa - 16, 'szynaC'], [lampa - 16, lampa + 16, 'bielC'], [lampa + 16, z1, 'glebiaC']]) b.plyta([p, -ku * y, a], [q, -ku * y, a], [q, -ku * y, c], [p, -ku * y, c], [0, ku, 0], rola);
     }
     for (const [p, q] of [[s0, otwor.od], [otwor.do, s1]]) b.plyta([p, -y, z1], [q, -y, z1], [q, y, z1], [p, y, z1], [0, 0, -1], 'glebiaC');
     b.plyta([s1, -y, z0], [s1, y, z0], [s1, y, z1], [s1, -y, z1], [-1, 0, 0], 'szynaC');
+    if (otwarta) b.plyta([s0, -y, z0], [s0, y, z0], [s0, y, z1], [s0, -y, z1], [1, 0, 0], 'szynaC'); else
     for (const [m, rola, dx] of [[0, 'szynaC', 0], [40, 'turkusC', 2], [58, 'glebiaC', 4]]) b.plyta([s0 + dx, m - y, z0 + m], [s0 + dx, y - m, z0 + m], [s0 + dx, y - m, z1 - m], [s0 + dx, m - y, z1 - m], [1, 0, 0], rola);
   }
   // Kadłub miasta B od środka. Za szybkim tunelem bez ścian i dna kanału: studnie nawy i rampa wychodzą przez nie w górę.
   const kanal = (j) => { const a = profil[j], q = profil[(j + 1) % k]; return Math.abs(a[0]) < 1700 && Math.abs(q[0]) < 1700; };
   for (let i = 0; i < wB; i++) for (let j = 0; j < k; j++) if (luk[i + 1] <= P.nawa || !kanal(j)) pas(i, j, 'glebiaC', true);
   b.sciana(grodz, wnetrze, -1);
+  // To samo pod miastem A, od grodzi za portem do Bramy. Spód pokładu ma szczeliny tam, gdzie schodzą szyny i windy.
+  if (P.wnetrzeA) {
+    const brzeg = (polePokladu(profil) + 1) % k, doBrzegu = (i, y) => { if (y < Infinity) return y; const p = 3 * (i * k + brzeg); return Math.hypot(punkty[p] - P.cx, punkty[p + 1] - P.cy) - P.r - POD_POKLADEM.skraj; };
+    for (let i = wA; i < n - 1; i++) {
+      const nawa = luk[i] > luk[n - 1] || luk[i] < P.wnetrzeA.nawa;
+      for (let j = 0; j < k; j++) if (j !== polePokladu(profil) && (!nawa || !kanal(j))) pas(i, j, 'glebiaC', true);
+      if (luk[i + 1] > luk[i]) for (const [y0, y1] of POD_POKLADEM.pasy) b.plyta([luk[i], y0, POD_POKLADEM.z], [luk[i + 1], y0, POD_POKLADEM.z], [luk[i + 1], doBrzegu(i + 1, y1), POD_POKLADEM.z], [luk[i], doBrzegu(i, y1), POD_POKLADEM.z], [0, 0, -1], 'glebiaC');
+    }
+    b.sciana(grodz, luk[wA], 1);
+  }
   koniecCzesci('wnetrze', od);
 
   if (3 * b.v > b.poz.length) throw new Error('Kadłub z przerwą: za mały bufor');

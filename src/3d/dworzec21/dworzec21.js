@@ -13,8 +13,10 @@ import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 import { DLUGOSC_SKLADU, WYMIARY_DWORCA as W, dworce21 } from '../../game/dworzec21/miejsca21.js';
 import { bryly21, cumy21, pasy21, pasyWezla21, statek21, wezel21 } from '../../game/dworzec21/bryly21.js';
 import { JAZDA, kursPrzyPeronie, pociagi21 } from '../../game/dworzec21/jazda21.js';
+import { LINIA_RUCHU, kluczRuchu } from '../../game/ringStocznia/ruchRingu21.js';
 import { KOLEJKA, punktKolejki, skladyKolejki } from '../../game/dworzec21/kolejka21.js';
 import { OSOB, POLE_X, TLUM, drogi21, osoba21 } from '../../game/dworzec21/tlum21.js';
+import { wyslijGeometrie, zwolnijCzesc, zwolnijSiatke } from '../tsl/kopiaCpu.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { MAPA, bazaCienia, rysujCien, widacSlonce } from './cien.js';
 import { drzewaZapas, wczytajDrzewaDworca, materialDrzewDworca } from './drzewa.js';
@@ -226,9 +228,11 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   };
   function budujKolejke(D, czas) { if (!kCzl || !kSr) return; J.D = D; J.kat = D.a + Math.PI / 2; J.ck = Math.cos(J.kat); J.sk = Math.sin(J.kat); skladyKolejki(czas, jednaKolejka); }
   for (const D of dworce) for (const c of D.cumy) { c.partie = rusza.get('statek-' + c.rodzaj); c.pudlo = czesci.get('statek-' + c.rodzaj)?.poziomy[0].pudlo; }
+  /** Ruch ringu (`ruchRingu21.js`), gdy rdzeń liczy zderzenia: statek uderzony przez okręt znika z tej wizyty. */
+  const ruch = { statki: null };
   function budujStatki(D, czas) {
     const q = E.q; for (let i = 0; i < D.cumy.length; i++) {
-      const c = D.cumy[i], p = c.partie; if (!p) continue; statek21(c, czas, S); if (!S.jest) continue; const a = o.kat - S.s / r, R = r + S.bok, g = c.pudlo, x = R * Math.cos(a), y = R * Math.sin(a), z = S.z - g[2], dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const c = D.cumy[i], p = c.partie; if (!p) continue; statek21(c, czas, S); if (!S.jest || ruch.statki !== null && ruch.statki.brak(kluczRuchu(LINIA_RUCHU.DWORZEC, dworce.indexOf(D), S.obieg * 256 + c.nr))) continue; const a = o.kat - S.s / r, R = r + S.bok, g = c.pudlo, x = R * Math.cos(a), y = R * Math.sin(a), z = S.z - g[2], dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (odl > (c.rodzaj === 'kurier' ? P_.kurier : P_.statki) * q || !wStozku(dx, dy, dz, (g[3] - g[0]) / 2)) continue; wpisz(p[odl < P_.statek[0] * q ? 0 : odl < P_.statek[1] * q ? 1 : 2], x, y, z, a - Math.PI / 2 + S.kurs, 0, 1e9, RODZAJ.statek + 8 * WARSTW, 1, S.s - D.s, S.bok, z, S.kurs);
     }
   }
@@ -294,6 +298,11 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     ludzie.cien.visible = ludzieL.ile > 0; ludzie.cien.geometry.instanceCount = ludzieL.ile; stan.ludzie = ludzieL.ile;
   }
 
-  return { siatki, pozycja, stan, dworce, dno: plytyDna, uniformy: U, materialy: M, listy: { partie, ludzieL, ludzieB }, zestaw: Z,
+  return { siatki, pozycja, stan, ruch, dworce, dno: plytyDna, uniformy: U, materialy: M, listy: { partie, ludzieL, ludzieB }, zestaw: Z,
+    /** Kopie siatek, które są na karcie (`src/gra/pamiec.js`). W biegu procesor czyta tylko pozycje i indeksy modeli rzucających cień (`licz`: średni, bez niego pełny). */
+    oddajKopie(renderer, wyslij = false) {
+      let n = 0; for (const c of czesci.values()) { const rzuca = c.poziomy[1] ?? c.poziomy[0]; for (const g of new Set([...c.poziomy, c.linie, c.linie2, c.szklo, c.tablice])) n += zwolnijCzesc(renderer, g, g === rzuca ? ['pos', 'idx'] : [], wyslij); }
+      for (const D of dworce) for (const p of [D.dal, D.dalLinie]) if (p) { if (wyslij) wyslijGeometrie(renderer, p.mesh.geometry); n += zwolnijSiatke(renderer, p.mesh, ['dw0', 'dw1', 'dw2']); } return n;
+    },
     dispose() { plytyDna?.dispose(); for (const m of siatki) m.geometry.dispose(); for (const m of Object.values(M)) m?.dispose(); mapaCienia.dispose(); tablica.tekstura.dispose(); drzewa?.barwa.dispose(); drzewa?.ksztalt.dispose(); } };
 }

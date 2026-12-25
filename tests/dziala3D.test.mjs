@@ -8,6 +8,7 @@ import { WeaponFx } from '../src/3d/weapons/weaponFx.js';
 import { FX_LAYER_Z } from '../src/3d/weapons/gpuFx.js';
 import { PROJECTILE_LAYER_Z } from '../src/3d/weapons/projectiles.js';
 import { WEAPON_FX } from '../src/3d/weapons/weaponFxTable.js';
+import { MASTER_WEAPONS } from '../src/data/weapons.js';
 import { RECIPES as DEMO } from '../dema/bronie-webgpu/recipes.js';
 import * as PRZELACZNIKI_WALKI from '../src/gra/walka/przelaczniki.js';
 import { readFileSync } from 'node:fs';
@@ -28,6 +29,24 @@ test('Obie superbronie w partii dział w każdej fazie, także przy pionowym str
     assert.equal(d.dane[1], -0.125);
     assert.equal(d.dane[6], 1);
   }
+});
+
+test('Superlaser „Olimpa”: żar biegnie po cewkach od komory do wylotu, wiązka sięga celu, a trafienie gaśnie razem z nią', () => {
+  const d = nowaPartia(), cewki = { x0: 238, x1: 2210, ile: 18, r: 84 }, O = { x: 0.6, y: -0.8, z: 0, wylot: 2560, cewki };
+  const s = { faza: 'ladowanie', u: 0, ax: 10, ay: -20, az: 100, bx: 10 + 0.6 * 9000, by: -20 - 0.8 * 9000, bz: 100, ix: 3010, iy: -4020, iz: 100, kontakt: -1, pole: 0 };
+  const klatka = (o) => { d.poczatek(X, Y); d.superlaser(Object.assign(s, o), O, X, Y); d.koniec(1); assert.ok(d.dane.subarray(0, d.ile * 16).every(Number.isFinite)); return d.ile; };
+  /** Najdalsza od wylotu żarząca się bryła na osi lufy, w jednostkach okrętu. */
+  const glab = () => { let n = 0; for (let i = 0; i < d.ile; i++) { const q = -((d.dane[i * 16] - s.ax) * O.x + (d.dane[i * 16 + 1] - s.ay) * O.y); if (d.dane[i * 16 + 7] > 100 && q > n) n = q; } return n; };
+  const ile = [0.05, 0.4, 0.95].map((u) => klatka({ u }));
+  assert.ok(ile[0] < ile[1] && ile[1] < ile[2], `cewki zapalają się po kolei: ${ile}`);
+  assert.ok(Math.abs(glab() - (O.wylot - cewki.x0)) < 1, 'żar zaczyna się w głębi okrętu');
+  const pusta = klatka({ faza: 'strzal', u: 0.5 }), trafia = klatka({ kontakt: 0 }), pole = klatka({ pole: 1 });
+  assert.ok(trafia > pusta + 20 && pole === trafia, 'odpryski tam, gdzie wiązka się wierci');
+  let zasieg = 0;
+  for (let i = 0; i < d.ile; i++) zasieg = Math.max(zasieg, (d.dane[i * 16] - s.ax) * O.x + (d.dane[i * 16 + 1] - s.ay) * O.y + d.dane[i * 16 + 3]);
+  assert.ok(zasieg > 9000 && zasieg < 9500, `wiązka kończy się na celu: ${zasieg}`);
+  const jasnosc = () => d.dane.subarray(0, d.ile * 16).reduce((a, v, i) => a + (i % 16 === 8 ? v : 0), 0);
+  klatka({ faza: 'zanik', u: 0.1, pole: 0 }); const przed = jasnosc(); klatka({ u: 0.9 }); assert.ok(jasnosc() < 0.05 * przed, 'gaśnie do zera');
 });
 
 test('Tempest i Yamato we wszystkich rozmiarach, bez zmiany CIWS i broni maszyn', () => {
@@ -54,6 +73,30 @@ test('Yamato Capital — trzy strugi, wspólna fala i światło, większy pocisk
   };
   const l = wymiary('L'), cap = wymiary('Capital');
   assert.ok(cap.every((v, i) => v > l[i]), `${cap} vs ${l}`);
+});
+
+test('Kula laserowa Terra Novy — impulsy co 5 kroków składają się w wiązkę o stałej jasności, ładowanie zbiera światło przy soczewce', () => {
+  const orbis = profilDziala('beamP', 'tn_orbis'), karta = MASTER_WEAPONS.tn_orbis, d = nowaPartia();
+  assert.equal(profilDziala('beamP', 'beam_pulse'), null);
+  // odstęp impulsów karty zaokrąglony w górę do kroku fizyki = okres obrazu
+  const okres = Math.ceil(karta.burstDelay * 60) / 60;
+  assert.ok(Math.abs(okres - orbis.okres) < 1e-9);
+  for (let k = 0; k < karta.burstCount; k++) d.zdarzenie(orbis, 'Capital', false, 1 + k * okres, X, Y, 20, 4000, 0, 0, 0, 0, 0, true, -1);
+  const jasnosc = (t) => {
+    d.poczatek(X, Y); d.koniec(t);
+    let s = 0;
+    for (let i = 0; i < d.ile; i++) if (Math.abs(d.dane[i * 16] - d.dane[0]) < 1 && d.dane[i * 16 + 7] === d.dane[7]) s += d.dane[i * 16 + 10];
+    return s;
+  };
+  const w = Array.from({ length: 40 }, (_, i) => jasnosc(1 + okres * 1.02 + i * 0.0173));
+  assert.ok(Math.max(...w) / Math.min(...w) < 1.02, `wiązka miga: ${Math.min(...w).toFixed(2)}–${Math.max(...w).toFixed(2)}`);
+  assert.ok(jasnosc(1 + 0.01) < 0.2 * w[0], 'narasta od zera');
+  d.poczatek(X, Y); d.koniec(1 + (karta.burstCount + 1) * okres + 0.01);
+  assert.equal(d.ile, 0);
+  const L = { n: 8, dane: new Float64Array([X, Y, 30, 1, 0, 0, 0.8, -2]) };
+  d.poczatek(X, Y); d.ladowanieMarsa(L);
+  assert.ok(d.ile > 6 && d.dane.subarray(0, d.ile * 16).every((v) => Number.isFinite(v)));
+  for (let i = 0; i < d.ile; i++) assert.ok(d.dane[i * 16 + 8] >= 0 && d.dane[i * 16 + 10] > d.dane[i * 16 + 8], 'niebieskie, bez ujemnego światła');
 });
 
 test('Kieł i Rozpruwacz — złote i czerwone pociski kinetyczne, bez niebieskiej otoczki Yamato', () => {

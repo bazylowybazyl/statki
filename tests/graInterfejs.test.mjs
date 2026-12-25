@@ -6,7 +6,7 @@ import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js'
 import { utworzEnvRadaru, odswiezEnv, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, pilnujCelu, zasiegNamiaru, encjaPodKursorem } from '../src/gra/interfejs/namierzanie.js';
-import { daneKokpitu, linieKokpitu, opisCelu, stanNapedu, stanWalki } from '../src/gra/interfejs/kokpitDane.js';
+import { SYSTEMY_PASA, AKCJA_BRONI, dodajKomunikat, komunikatNapedu, listwaRadaru, stanNapedu, utworzStanPasa, wygasKomunikaty, wypelnijStanPasa } from '../src/gra/interfejs/stanPasa.js';
 import { AKCJE_INTERFEJSU } from '../src/gra/interfejs/akcje.js';
 import { utworzUklad, fizykaNaScene } from '../src/gra/uklad.js';
 import { utworzKamere, krokKamery, przelaczTryb, promienEkranu, rzutNaEkran, obroc } from '../src/gra/kamera.js';
@@ -296,183 +296,102 @@ test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   assert.equal(encjaPodKursorem(v, sw.npcs, p0.x, p0.y + 60), null, 'pod punktem płaszczyzny (poza obrysem kadłuba w kadrze) — nic');
 });
 
-test('kadłub z symulacji na obu paskach, rozpad bez fałszywej informacji o zniszczeniu reaktora', () => {
-  const atlas = okret('atlas', 0, 0, 0, { gracz: true });
-  const cel = okret('bellator', 1000, 0, 0, { zerw: 10, oderwane: 20 });
-  atlas.wnStan = { kadlub: 0.57, rdzen: 1 };
-  cel.wnStan = { kadlub: 0.3, rdzen: 0.8 };
-  const sw = swiatZ([atlas, cel]);
-  const d = daneKokpitu(sw);
-  assert.equal(Math.round(d.ship.hull.val), 57); assert.equal(d.ship.hull.max, 100);
-  const karta = opisCelu(sw.npcs[0], sw.gracz, null);
-  assert.equal(karta.hp, 30); assert.equal(karta.hpMax, 100);
-  assert.match(karta.unitClass, /RDZEŃ 80%/);
-  cel.wnStan.kadlub = 0.002;
-  assert.equal(opisCelu(swiatZ([atlas, cel]).npcs[0]).hp, 1, 'żywy okręt nie pokazuje 0%');
-  cel.zniszczony = true; cel.dzialajacy = false;
-  const wrak = opisCelu(swiatZ([atlas, cel]).npcs[0]);
-  assert.equal(wrak.hp, 0); assert.equal(wrak.unitClass, 'WRAK · ROZPAD KADŁUBA');
-  cel.wnStan.rdzenZniszczony = true;
-  assert.equal(opisCelu(swiatZ([atlas, cel]).npcs[0]).unitClass, 'WRAK · WYBUCH REAKTORA');
-});
+/** Stan pasa z samej encji gracza i podanych pól wejścia. */
+const pas = (o, st = utworzStanPasa()) => wypelnijStanPasa(st, { gracz: null, okret: null, naped: stanNapedu(null, null), ...o });
 
-test('kokpit (dane): bez wnętrzności kadłub z płyt, tarcza z rdzenia, wysokość i pion, broń w ręku', () => {
+test('pas: kadłub z symulacji (wnętrzności albo płyty), tarcza tylko gdy pole stoi, wysokość, pion, uwagi', () => {
   const tarcza = { val: 9000, max: 18000, stan: 2, wl: true, blokuje: () => true };
-  const sw = swiatZ([okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2, tarcza })]);
-  const d = daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', skaner: { numer: 3 }, namiar: utworzNamiar(), radar: null,
-    naped: stanNapedu(null, null), walka: stanWalki(null) });
-  assert.equal(Math.hypot(d.ship.vel.x, d.ship.vel.y), 500);
-  assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [90, 100, 9000, 18000], 'kadłub = procent płyt, tarcza = HP pola');
-  assert.equal(sw.gracz.tarczaBlokuje, true);
-  // okręt bez tarczy (frachtowiec, wrak): pasek tarczy pusty
-  const sw2 = swiatZ([okret('frachtowiec', 0, 0, 0, { gracz: true })]);
-  const d2 = daneKokpitu({ gracz: sw2.gracz, naped: stanNapedu(null, null), walka: stanWalki(null) });
-  assert.deepEqual([d2.ship.shield.val, d2.ship.shield.max], [0, 1]);
-  // pole nie istnieje (przełącznik „Tarcze” wył. albo wrak — `wl` false) albo wyłączone / gaszone — pasek 0, choć HP się ładuje
-  for (const t of [{ ...tarcza, wl: false }, { ...tarcza, stan: 0 }, { ...tarcza, stan: 4 }]) {
-    const sw3 = swiatZ([okret('atlas', 0, 0, 0, { gracz: true, tarcza: t })]);
-    const d3 = daneKokpitu({ gracz: sw3.gracz, naped: stanNapedu(null, null), walka: stanWalki(null) });
-    assert.deepEqual([d3.ship.shield.val, d3.ship.shield.max], [0, 18000], `stan ${t.stan}, wl ${t.wl}`);
-    assert.equal(sw3.gracz.tarczaBlokuje, false);
-  }
-  assert.equal(d.env.scanSerial, 3);
-  assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false);
-  assert.equal(d.linia.wys, '+340'); assert.equal(d.linia.pion, 'PION −50 J/S'); assert.equal(d.linia.kamera, 'KAMERA WOLNA');
-  assert.equal(d.linia.czesci, 'CZĘŚCI 2');
-  assert.equal(d.sys.driveModeMaxSpeed, 700); assert.equal(d.sys.warpState, 'idle'); assert.equal(d.linia.naped, '');
-  assert.ok(d.sys.driveRpm > 0 && d.sys.driveRpm < 1);
-  // bez zmian — te same napisy (bez nowych łańcuchów w rytmie kokpitu)
-  const kurs = d.linia.kurs;
-  daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', naped: stanNapedu(null, null), walka: stanWalki(null) }, d);
-  assert.equal(d.linia.kurs, kurs);
-  assert.equal(linieKokpitu({ gracz: null }, {}).kurs, 'KURS ---');
+  const atlas = okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2, tarcza });
+  const sw = swiatZ([atlas]), d = pas({ gracz: sw.gracz, kamera: 'wolna' });
+  assert.equal(d.kadlubPct, '90%', 'bez wnętrzności: procent płyt'); assert.equal(d.tarczaPct, '50%'); assert.equal(d.tarczaHp.replace(/\s/g, ''), '9000'); assert.equal(sw.gracz.tarczaBlokuje, true);
+  assert.equal(d.predkosc, String(Math.round(Math.sqrt(300 * 300 + 400 * 400 + 50 * 50)))); assert.equal(d.jednostka, 'm/s'); assert.equal(d.wys, '340 m'); assert.equal(d.pion, '−50 m/s');
+  assert.equal(d.tryb, 'Lot bojowy'); assert.ok(d.uwagi.includes('Okręt w 2 częściach') && d.uwagi.some((t) => t.startsWith('Kamera wolna')), d.uwagi.join(' | '));
+  atlas.wnStan = { kadlub: 0.57, rdzen: 0.8 }; assert.equal(pas({ gracz: swiatZ([atlas]).gracz }).kadlubPct, '57%'); assert.ok(pas({ gracz: swiatZ([atlas]).gracz }).uwagi.includes('Rdzeń 80%'));
+  // okręt bez tarczy nie ma powłoki; pole wyłączone, gaszone albo zdjęte w F2 pokazuje 0, choć HP się ładuje
+  assert.equal(pas({ gracz: swiatZ([okret('frachtowiec', 0, 0, 0, { gracz: true })]).gracz }).tarczaMax, 0);
+  for (const t of [{ ...tarcza, wl: false }, { ...tarcza, stan: 0 }, { ...tarcza, stan: 4 }]) { const g = swiatZ([okret('atlas', 0, 0, 0, { gracz: true, tarcza: t })]).gracz; assert.equal(pas({ gracz: g }).tarczaPct, '0%', `stan ${t.stan}, wl ${t.wl}`); assert.equal(g.tarczaBlokuje, false); }
+  atlas.zniszczony = true; atlas.dzialajacy = false; const z = pas({ gracz: swiatZ([atlas]).gracz }); assert.equal(z.tryb, 'Okręt zniszczony'); assert.equal(z.kadlubPct, '0%');
+  // te same liczby — te same napisy (bez nowych łańcuchów w rytmie pasa)
+  const kurs = d.kurs, wys = d.wys; pas({ gracz: sw.gracz, kamera: 'wolna' }, d); assert.ok(Object.is(d.kurs, kurs) && Object.is(d.wys, wys));
+  assert.equal(pas({}).predkosc, '0', 'bez okrętu gracza pas stoi');
 });
 
-test('kokpit (adaptery): prawdziwy kształt migawki napędu kroku 2 i grup broni kroku 3', () => {
-  const u = utworzUklad(1e6, -2e6);
-  // migawka automatu napędu (`automat.js` → migawka()): warp jako obiekt, bez vMax
-  const N = stanNapedu(null, u);
-  const mig = (o) => ({ tryb: 'bojowy', czas: 1, warp: { state: 'idle', speed: 0, cruise: 90000 }, hiper: { state: 'idle', speed: 0, vmax: 20000, vcap: 20000 },
-    cel: null, podroz: null, komunikat: '', ...o });
-  stanNapedu(mig(), u, N);
-  assert.deepEqual([N.tryb, N.napis, N.warpState, N.vMax, N.zimna, N.cel], ['bojowy', '', 'idle', 700, false, null]);
-  stanNapedu(mig({ warp: { state: 'charging', speed: 0, cruise: 90000 } }), u, N);
-  assert.equal(N.warpState, 'charging'); assert.equal(N.zimna, true, 'ładowanie skoku — broń zablokowana, celownik zimny');
-  stanNapedu(mig({ tryb: 'warp', warp: { state: 'active', speed: 60000, cruise: 90000 } }), u, N);
-  assert.deepEqual([N.napis, N.warpState, N.vMax, N.zimna], ['WARP', 'active', 90000, true]);
-  stanNapedu(mig({ tryb: 'hiper', hiper: { state: 'cruise', speed: 15000, vmax: 20000, vcap: 18000 } }), u, N);
-  assert.deepEqual([N.napis, N.warpState, N.vMax, N.zimna], ['HIPERCRUISE', 'idle', 20000, true]);
-  // cel podróży (układ fizyki) → punkt radaru w układzie gry
-  stanNapedu(mig({ podroz: { cel: { x: 100, y: 200, z: 0, nazwa: 'Mars', id: 'mars' }, etap: 'obrot' } }), u, N);
-  assert.deepEqual([N.cel.x, N.cel.y, N.cel.label], [1e6 + 100, 2e6 - 200, 'Mars']);
-  const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true })]);
-  const d = daneKokpitu({ gracz: sw.gracz, naped: N, walka: stanWalki(null) });
-  assert.equal(d.sys.driveModeMaxSpeed, 700); assert.equal(typeof d.sys.warpState, 'string');
-  // walka: `grupy()` kroku 3 (grupa 1 działa, 2 bateria główna, 3 rakiety, 4 obrona punktowa — bez slotu)
-  const W = stanWalki({ grupy: () => [
-    { grupa: 1, nazwa: 'działa', bron: 'tempest', wieze: 4, zywe: 4, gotowe: 2, przeladowanieS: 0.4, wRece: false },
-    { grupa: 2, nazwa: 'bateria główna', bron: 'yamato', wieze: 3, zywe: 2, gotowe: 2, przeladowanieS: 0, wRece: true },
-    { grupa: 3, nazwa: 'rakiety', bron: 'rakieta', wieze: 2, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false },
-    { grupa: 4, nazwa: 'obrona punktowa', bron: 'pd', wieze: 6, zywe: 6, gotowe: 6, przeladowanieS: 0, wRece: false }] });
-  assert.equal(W.jest, true); assert.equal(W.wReku, 'BATERIA GŁÓWNA');
-  assert.deepEqual([W.main.nazwa, W.main.gotowosc, W.main.przeladowanie], ['DZIAŁA', 0.5, 0.4]);
-  assert.deepEqual([W.special.wReku, W.special.gotowosc], [true, 1]);
-  assert.equal(W.missile.gotowosc, 0, 'wszystkie wyrzutnie zniszczone — slot pusty');
-  daneKokpitu({ gracz: sw.gracz, bron: 'lekka', naped: N, walka: W }, d);
-  assert.equal(d.env.weaponHud.main.weapon.name, 'DZIAŁA'); assert.equal(d.env.weaponHud.main.charge, 0.5);
-  assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false, 'w ręku według modułu walki, nie broni testowej');
-  assert.equal(stanWalki({ grupy: () => { throw new Error('x'); } }).jest, false);
-  // zasięg grupy w ręku tylko z haka (pole `zasieg`); bez pola — NaN (interfejs nie liczy go z tabeli)
-  assert.ok(Number.isNaN(W.zasieg), 'hak bez zasięgu — NaN');
-  const Wz = stanWalki({ grupy: () => [{ grupa: 1, nazwa: 'działa', wieze: 2, zywe: 2, gotowe: 2, wRece: false, zasieg: 3000 },
-    { grupa: 2, nazwa: 'bateria główna', wieze: 3, zywe: 3, gotowe: 3, wRece: true, zasieg: 14000 }] });
-  assert.equal(Wz.zasieg, 14000, 'zasięg grupy W RĘKU');
-  // obrona punktowa (hak `obrona()`): linia kokpitu „PD żywe/wszystkie”, wyłączona — „WYŁ.” na czerwono; bez haka — pusto
-  const grupyPd = () => [{ grupa: 1, nazwa: 'działa', wieze: 2, zywe: 2, gotowe: 2, wRece: false }];
-  const Wp = stanWalki({ grupy: grupyPd, obrona: () => ({ wieze: 19, zywe: 17, aktywna: true }) });
-  const lp = linieKokpitu({ gracz: null, walka: Wp }, {});
-  assert.equal(lp.pd, 'PD 17/19'); assert.equal(lp.pdWyl, false);
-  stanWalki({ grupy: grupyPd, obrona: () => ({ wieze: 19, zywe: 17, aktywna: false }) }, Wp);
-  linieKokpitu({ gracz: null, walka: Wp }, lp);
-  assert.equal(lp.pd, 'PD 17/19 WYŁ.'); assert.equal(lp.pdWyl, true);
-  assert.equal(linieKokpitu({ gracz: null, walka: stanWalki({ grupy: grupyPd }) }, {}).pd, '', 'bez obrony punktowej — bez napisu');
+test('pas (adaptery): prawdziwy kształt migawki napędu — tryb, granica prędkości, zimna broń, cel podróży na radarze', () => {
+  const u = utworzUklad(1e6, -2e6), N = stanNapedu(null, u);
+  const mig = (o) => ({ tryb: 'bojowy', czas: 1, warp: { state: 'idle', speed: 0, cruise: 90000, charge: 0, chargeTime: 0.8 }, hiper: { state: 'idle', speed: 0, vmax: 20000, vcap: 20000 }, cel: null, podroz: null, komunikat: '', ...o });
+  const g = swiatZ([okret('atlas', 0, 0, 0, { gracz: true })]).gracz, tryb = (m) => { stanNapedu(m, u, N); return pas({ gracz: g, naped: N, napedStan: m }); };
+  assert.equal(tryb(mig()).tryb, 'Lot bojowy'); assert.deepEqual([N.warpState, N.vMax, N.zimna, N.cel], ['idle', 700, false, null]);
+  const l = tryb(mig({ warp: { state: 'charging', speed: 0, cruise: 90000, charge: 0.2, chargeTime: 0.8 } })); assert.equal(l.tryb, 'Ładowanie warpa'); assert.equal(N.zimna, true, 'ładowanie skoku — broń zablokowana, celownik zimny'); assert.deepEqual([l.systemy.warp.wl, l.systemy.warp.postep], [true, 0.25]);
+  assert.equal(tryb(mig({ tryb: 'warp', warp: { state: 'active', speed: 60000, cruise: 90000 } })).tryb, 'Warp'); assert.deepEqual([N.vMax, N.zimna], [90000, true]);
+  const h = tryb(mig({ tryb: 'hiper', hiper: { state: 'cruise', speed: 15000, vmax: 20000, vcap: 18000 } })); assert.equal(h.tryb, 'Hipercruise'); assert.equal(h.systemy.hiper.wl, true); assert.deepEqual([N.vMax, N.zimna], [20000, true]);
+  tryb(mig({ podroz: { cel: { x: 100, y: 200, z: 0, nazwa: 'Mars', id: 'mars' }, etap: 'obrot' } })); assert.deepEqual([N.cel.x, N.cel.y, N.cel.label], [1e6 + 100, 2e6 - 200, 'Mars']);
 });
 
-test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obok celu dwa bez nakładania; poza zasięgiem z haka', async () => {
+test('pas: broń 1–8 z modułów — ręka, automat, salwa, bomby, superbronie; puste miejsca, zasięg broni w ręce', () => {
+  const g = swiatZ([okret('atlas', 0, 0, 0, { gracz: true })]).gracz, wzor = { gracz: g, okret: { d: { klucz: 'atlas' } }, bomby: [['Atomowa', 0, 1.2], ['Plazmowa', 0.6, 1.2], ['Supernova', 12, 45]].map(([nazwa, sekundy, cykl]) => ({ nazwa, sekundy, cykl, zasieg: 15000 })) };
+  const grupy = [{ grupa: 1, bron: 'mars_phobos', wieze: 5, zywe: 4, gotowe: 2, przeladowanieS: 0.1, wRece: false, auto: true, zasieg: 7000 }, { grupa: 2, bron: 'mars_valkyrie', wieze: 3, zywe: 3, gotowe: 3, przeladowanieS: 0, wRece: true, auto: false, zasieg: 18000 }, { grupa: 3, bron: 'mars_hydra', wieze: 4, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false, auto: false, zasieg: 13500 }];
+  const d = pas({ ...wzor, grupy, superbron: { czwarta: { nazwa: 'Deimos', sekundy: 12, cykl: 30, zasieg: 18000, wybrana: false }, osma: null } });
+  assert.deepEqual(d.bronie.map((b) => b?.k ?? null), ['1', '2', '3', '4', '5', '6', '7', null]); assert.deepEqual(d.bronie.slice(0, 3).map((b) => b.napis), ['AUTO', 'RĘKA', 'BRAK']);
+  assert.deepEqual([d.bronie[0].krotko, d.bronie[0].licznik], ['Phobos', '4/5']); assert.equal(d.bronie[3].sekundy, '12'); assert.ok(Math.abs(d.bronie[3].gotowosc - 0.6) < 1e-9); assert.equal(d.bronie[6].sekundy, '12');
+  assert.deepEqual(d.wRece.map((b) => b.nazwa), ['Bateria główna']); assert.equal(d.zasiegReki, 18000, 'zasięg podaje moduł walki, pas go nie liczy'); assert.equal(d.uklad, '11111110');
+  // superbroń wybrana — jest w ręce; okręt bez superbroni i bomb — puste ogniwa, bez broni w ręce — brak zasięgu
+  assert.ok(pas({ ...wzor, superbron: { czwarta: { nazwa: 'Hexlance', sekundy: 0, cykl: 6, zasieg: 15000, wybrana: true }, osma: null } }).wRece[0].nazwa === 'Hexlance');
+  const pusty = pas({ gracz: g }); assert.equal(pusty.uklad, '00000000'); assert.ok(Number.isNaN(pusty.zasiegReki)); assert.equal(pusty.pd, '');
+  // obrona punktowa: lufy żywe / wszystkie, ubytek i wyłączona na barwę ostrzegawczą
+  assert.deepEqual([pas({ gracz: g, obrona: { wieze: 19, zywe: 17, aktywna: true } })].map((q) => [q.pd, q.pdUbytek])[0], ['17/19', true]); assert.equal(pas({ gracz: g, obrona: { wieze: 19, zywe: 19, aktywna: false } }).pd, 'wyłączona');
+  assert.equal(AKCJA_BRONI.length, 8); assert.deepEqual(SYSTEMY_PASA.map((s) => s.k), ['X', 'Z', 'V', 'O', '9', 'M', 'G']);
+  // grupa bez ani jednej sprawnej lufy i broń zniszczonego okrętu: zgaszony kafel „BRAK”, nic w ręce, a wrak nie ma celownika
+  assert.deepEqual(d.bronie.slice(0, 3).map((b) => b.martwa), [false, false, true]);
+  const w = pas({ ...wzor, gracz: { ...g, zniszczony: true }, grupy, superbron: { czwarta: { nazwa: 'Deimos', sekundy: 0, cykl: 30, zasieg: 18000, wybrana: true }, osma: null } }), B = w.bronie.filter(Boolean);
+  assert.ok(B.length === 7 && B.every((b) => b.martwa && b.napis === 'BRAK' && b.gotowosc === 0 && !b.sekundy)); assert.deepEqual([w.bronie[0].licznik, w.wRece.length, w.zniszczony, d.zniszczony], ['0/5', 0, true, false]);
+});
+
+test('pas: energia z reaktora i salwy rakiet — szyna, BRAK MOCY z tym, co już zebrane, PUSTE, liczba pełnych salw; bez liczenia zasobów nic z tego', async () => {
+  const { bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js'), koszt = bronOkretu('tn_orbis').energia; assert.ok(koszt > 0 && bronOkretu('tn_orbis_m').energia > 0, 'lasery Terra Novy biorą energię');
+  const g = swiatZ([okret('atlas', 0, 0, 0, { gracz: true })]).gracz, okr = { d: { klucz: 'supercapital-tn' } }, Z = { energia: 0.6 * koszt, maks: 1000, rezerwa: 0 }, grupa = (o) => ({ wieze: 8, zywe: 8, gotowe: 8, przeladowanieS: 0, wRece: false, auto: false, zasieg: 9000, salwy: -1, salwyMaks: -1, brakEnergii: false, ...o });
+  const we = { gracz: g, okret: okr, zasoby: Z, grupy: [grupa({ grupa: 1, bron: 'tn_orbis_m', auto: true }), grupa({ grupa: 2, bron: 'tn_orbis', wRece: true, brakEnergii: true }), grupa({ grupa: 3, bron: 'missile_rack', zywe: 6, salwy: 13, salwyMaks: 48 })], superbron: { czwarta: { nazwa: 'Hexlance', sekundy: 0, cykl: 6, zasieg: 15000, wybrana: false, koszt: 5000 }, osma: null } };
+  const d = pas(we); assert.deepEqual(d.bronie.slice(0, 4).map((b) => b.napis), ['AUTO', 'BRAK MOCY', 'SALWA', 'BRAK MOCY']); assert.equal(d.bronie[2].licznik, '3 salwy', '13 salw w sześciu wyrzutniach to trzy naciśnięcia'); assert.ok(Math.abs(d.bronie[1].gotowosc - 0.6) < 1e-9, 'kafel pokazuje energię zebraną na strzał');
+  assert.equal(d.energiaTxt, `Energia ${Math.round(Z.energia / 10)}%`); assert.equal(d.maloEnergii, true); assert.equal(d.wRece.length, 1, 'broń bez energii zostaje w ręce');
+  we.grupy[2].salwy = 0; we.grupy[1].brakEnergii = false; Z.energia = 1000; we.superbron.czwarta.koszt = 200; pas(we, d); assert.deepEqual(d.bronie.slice(1, 4).map((b) => b.napis), ['RĘKA', 'PUSTE', 'GOTOWA']); assert.deepEqual([d.bronie[2].gotowosc, d.bronie[2].licznik], [0, '0 salw']); assert.deepEqual([d.energiaTxt, d.maloEnergii], ['Energia 100%', false]);
+  // przełącznik „bez ograniczeń”, okręt bez broni na energię i wrak: szyny nie ma
+  assert.ok(Number.isNaN(pas({ ...we, zasoby: null }).energia)); const bez = pas({ ...we, zasoby: null }, d); pas({ ...we, zasoby: null }, d); assert.deepEqual([bez.bronie[2].napis, bez.bronie[2].licznik], ['SALWA', '6/8'], 'przełączone w biegu: wraca liczba wyrzutni');
+  assert.ok(Number.isNaN(pas({ gracz: g, okret: okr, zasoby: Z, grupy: [grupa({ grupa: 1, bron: 'railgun_mk2' })] }).energia)); assert.ok(pas({ gracz: g, okret: okr, zasoby: { ...Z, rezerwa: 60 }, grupy: [] }).energia >= 0, 'lasery obrony punktowej też biorą energię');
+  assert.ok(Number.isNaN(pas({ ...we, gracz: { ...g, zniszczony: true } }).energia));
+});
+
+test('pas: komunikaty (powtórzony odświeża wpis, stare gasną) i listwa radaru', () => {
+  const st = utworzStanPasa(); dodajKomunikat(st, 'A'); dodajKomunikat(st, 'B', 'zle', 2); dodajKomunikat(st, 'A', '', 6);
+  assert.deepEqual(st.komunikaty.map((q) => q.txt), ['A', 'B']); st.czas = 3; wygasKomunikaty(st); assert.deepEqual(st.komunikaty.map((q) => q.txt), ['A']);
+  assert.deepEqual(['TRAVEL TO: Mars', 'WARP: skok kursem 40 tys. j. (przed: Ziemia)', 'HIPERCRUISE: wyjście', 'Przylot: Mars (41,2 s)'].map(komunikatNapedu), ['Podróż: Mars', 'Warp: skok kursem 40 km (przed: Ziemia)', 'Hipercruise: wyjście', 'Przylot: Mars (41,2 s)']);
+  listwaRadaru(st, 3, 2, 59, 20000, ''); assert.deepEqual([...st.ile, st.zasiegRadaru], ['3', '2', '59', 'zasięg 20 km']); listwaRadaru(st, 3, 2, 59, 20000, 'dziób w górę'); assert.equal(st.zasiegRadaru, 'dziób w górę, zasięg 20 km');
+});
+
+/** Kanwa zastępcza nakładki: zapisuje teksty, liczy szerokość ze znaków. */
+globalThis.Path2D ??= class {};
+const kanwaZastepcza = (dodatki = {}) => { const teksty = [], o = { getTransform: () => ({ a: 1 }), ...dodatki }; return { teksty, width: 0, height: 0, getContext: () => new Proxy(o, { get: (q, k) => (k in q ? q[k] : k === 'fillText' ? (t) => teksty.push(String(t)) : k === 'measureText' ? (t) => ({ width: String(t).length * 6 }) : () => {}), set: (q, k, v) => { q[k] = v; return true; } }) }; };
+const stanRysunku = (o = {}) => ({ wRece: [{ k: '2', nazwa: 'Bateria główna', krotko: 'Valkyrie', gotowosc: 1, laduje: 0 }], zasiegReki: NaN, tarcza: 1, tarczaMax: 100, kadlub: 1, ...o });
+
+test('nakładka: opis celu, celownik i panele nie nachodzą na siebie, opis zostaje w kadrze; „poza zasięgiem” liczy się do kadłuba', async () => {
   const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
-  const teksty = [];
-  const ctx = new Proxy({}, {
-    get: (o, k) => (k in o ? o[k] : k === 'fillText' ? (t) => teksty.push(String(t)) : k === 'measureText' ? (t) => ({ width: String(t).length * 6 }) : () => {}),
-    set: (o, k, v) => { o[k] = v; return true; }
-  });
-  const N = utworzNakladke({ width: 0, height: 0, getContext: () => ctx });
-  N.rozmiar(1600, 900, 1);
-  // widok prosty: gra (x, y) → px (x, y), scena (X, Y) → px (X, −Y); skala 0,2 px / j. — pierścień celu r = 36 px
-  const widok = {
-    project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; },
-    projectScene(X, Y, Z, out) { out.x = X; out.y = -Y; out.depth = 1; return out; },
-    skalaPrzy: () => 0.2, screenAngle: () => 0, poseOf: () => null, zDomyslne: 0
-  };
-  const gracz = { x: 200, y: 450, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 400, strona: 'gracz' };
-  const cel = { x: 800, y: 400, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 300, nazwa: 'Bellator', strona: 'wrog', klucz: 'bellator' };
-  const s = (px, py, walka, o = {}) => ({ ...o, widok, swiat: { gracz, npcs: [cel] }, namiar: { cel }, czas: 1, mysz: { x: px, y: py, nad: true },
-    bron: 'ciezka', walka, kokpit: o.kokpit || 0, tracks: null, pokazCelownik: true, punkt: [px, -py, 0], bronZimna: false, zFali: NaN, strefy: null, ciala: null });
-  const nakladania = () => {
-    const n = N.napisy(), out = [];
-    for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
-      const a = n[i], b = n[j];
-      if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;   // pola celownika / kokpitu między sobą
-      if (b.txt.startsWith('⟋')) continue;   // pas podpisu skanu — ułożony dokładnie wobec wcześniejszych
-      if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(`${a.txt} × ${b.txt}`);
-    }
-    return out;
-  };
-  const walka = { wReku: 'BATERIA GŁÓWNA', zasieg: NaN };
-  // kursor na celu: jeden wiersz „broń · CEL …” pod pierścieniem, bez osobnego podpisu celu i podpisu broni
-  teksty.length = 0; N.rysuj(s(800, 400, walka));
-  assert.equal(N.stat.wspolnyWiersz, true);
-  assert.ok(teksty.some((t) => t.startsWith('BATERIA GŁÓWNA · CEL BELLATOR · ')), teksty.join(' | '));
-  assert.ok(!teksty.some((t) => t.startsWith('CEL · ')) && !teksty.includes('BATERIA GŁÓWNA'), teksty.join(' | '));
-  assert.deepEqual(nakladania(), []);
-  // kursor tuż obok celu (poza pierścieniem): podpis broni nad celownikiem, podpis celu pod pierścieniem — bez nakładania
-  teksty.length = 0; N.rysuj(s(840, 430, walka));
-  assert.equal(N.stat.wspolnyWiersz, false);
-  assert.ok(teksty.includes('BATERIA GŁÓWNA') && teksty.some((t) => t.startsWith('CEL · BELLATOR · ')), teksty.join(' | '));
-  assert.deepEqual(nakladania(), []);
-  const n = N.napisy(), tag = n.find((q) => q.txt === 'BATERIA GŁÓWNA'), celownik = n.find((q) => q.txt === '◎ celownik');
-  assert.ok(tag.y1 <= celownik.y0 + 0.5, 'podpis broni NAD celownikiem');
-  // cel przy krawędzi kadru: napis w kadrze
-  cel.x = 1530; teksty.length = 0; N.rysuj(s(1530, 400, walka));
-  const kraw = N.napisy().find((q) => q.txt.startsWith('BATERIA GŁÓWNA · CEL'));
-  assert.ok(kraw && kraw.x1 <= 1600 - 3, JSON.stringify(kraw));
-  cel.x = 800;
-  // zasięg z haka: cel 602 j. od okrętu, promień 150 — kadłub 452 j.: przy zasięgu 400 dopisek, przy 500 i 2000 nie
-  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 500 }));
-  assert.equal(N.stat.pozaZasiegiem, false, 'pocisk doleci do kadłuba (odległość − promień celu)');
-  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
-  assert.equal(N.stat.pozaZasiegiem, true); assert.ok(teksty.some((t) => t.endsWith(' · POZA ZASIĘGIEM')), teksty.join(' | '));
-  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 2000 }));
-  assert.equal(N.stat.pozaZasiegiem, false); assert.ok(!teksty.some((t) => t.includes('POZA ZASIĘGIEM')));
-  teksty.length = 0; N.rysuj(s(840, 430, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
-  assert.ok(teksty.includes('BATERIA GŁÓWNA · POZA ZASIĘGIEM') && teksty.some((t) => t.startsWith('CEL · BELLATOR') && t.endsWith('POZA ZASIĘGIEM')), teksty.join(' | '));
-  assert.deepEqual(nakladania(), []);
-  // histereza wspólnego wiersza (r = 36 px): w środku → 40 px od środka nadal wspólny (wyjście przy r + 8); świeżo 40 px — osobno
-  N.rysuj(s(800, 400, walka)); N.rysuj(s(840, 400, walka));
-  assert.equal(N.stat.wspolnyWiersz, true, 'na brzegu pierścienia wiersz nie miga');
-  N.rysuj(s(900, 400, walka)); N.rysuj(s(840, 400, walka));
-  assert.equal(N.stat.wspolnyWiersz, false);
-  N.rysuj(s(831, 400, walka));
-  assert.equal(N.stat.wspolnyWiersz, true, 'wejście przy r');
-  // pion: celownik przy górnej krawędzi — podpis broni w kadrze (pod celownikiem), bez nakładania
-  N.rysuj(s(300, 12, walka));
-  const gora = N.napisy().find((q) => q.txt === 'BATERIA GŁÓWNA');
-  assert.ok(gora && gora.y0 >= 4, JSON.stringify(gora)); assert.deepEqual(nakladania(), []);
-  // kopuła kokpitu zajęta: cel tuż nad nią — podpis celu nad kopułą (strona przeciwna), nie na niej
-  cel.y = 640; N.rysuj(s(200, 200, walka, { kokpit: 220 }));
-  const nadKopula = N.napisy().find((q) => q.txt.startsWith('CEL · BELLATOR')), kop = N.napisy().find((q) => q.txt === '▭ kokpit');
-  assert.ok(kop && nadKopula && (nadKopula.y1 <= kop.y0 + 0.5 || nadKopula.x1 <= kop.x0 || nadKopula.x0 >= kop.x1), JSON.stringify({ nadKopula, kop }));
-  assert.deepEqual(nakladania(), []);
-  cel.y = 400;
+  const K = kanwaZastepcza(), N = utworzNakladke(K); N.rozmiar(1600, 900, 1);
+  // widok prosty: gra (x, y) → px (x, y), scena (X, Y) → px (X, −Y)
+  const widok = { project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; }, projectScene(X, Y, Z, out) { out.x = X; out.y = -Y; out.depth = 1; return out; }, skalaPrzy: () => 0.2, zDomyslne: 0 };
+  const gracz = { x: 200, y: 450, z: 0, angle: 0, dlugosc: 100, strona: 'gracz' }, cel = { x: 800, y: 400, z: 0, angle: 0, dlugosc: 300, szerokosc: 90, nazwa: 'Bellator', klasa: 'pancernik', strona: 'wrog', hp: 40, maxHp: 100, tarcza: 10, tarczaMax: 100, rdzen: 0.8, _ok: { id: 7 } };
+  const rysuj = (px, py, o = {}) => { K.teksty.length = 0; N.rysuj({ widok, swiat: { gracz, npcs: [cel] }, cel, czas: 1, dt: 1, mysz: { x: px, y: py, nad: true }, pas: stanRysunku(o.pas), hud: o.hud || 0, strefy: o.strefy || null, ciala: null, cele: o.cele || null, punkt: [px, -py, 0], zimny: false, auto: false, superbron: null, kamera: null }); return N.napisy(); };
+  const rozlaczne = (L) => { for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (/^▭/.test(a.txt) && /^▭/.test(b.txt)) continue; assert.ok(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) <= 1 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) <= 1, `${a.txt} × ${b.txt}`); } };
+  for (const [x, y] of [[800, 400], [840, 430], [980, 390], [300, 14], [1590, 400]]) { const L = rysuj(x, y); rozlaczne(L); assert.ok(L.some((q) => q.txt === '◆ cel') && L.some((q) => q.txt === '◎ celownik')); assert.equal(N.stat.celownik, true); }
+  assert.ok(K.teksty.some((t) => t.includes('pancernik, rdzeń 80%')), K.teksty.join(' | ')); assert.ok(K.teksty.includes('Tarcza') && K.teksty.includes('Kadłub') && K.teksty.includes('40%'));
+  cel.x = 1530; const brzeg = rysuj(1200, 300).find((q) => q.txt === '◆ cel'); assert.ok(brzeg.x1 <= 1600 && brzeg.x0 >= 0, JSON.stringify(brzeg)); cel.x = 800;
+  const strefa = { x0: 830, y0: 300, x1: 1600, y1: 520 }, obok = rysuj(300, 200, { strefy: [strefa] }).find((q) => q.txt === '◆ cel'); assert.ok(obok.x1 <= strefa.x0 || obok.y1 <= strefa.y0 + 1 || obok.y0 >= strefa.y1 - 1, 'opis celu poza panelem');
+  // cel 602 j. od okrętu, promień 150: przy zasięgu 500 pocisk doleci do kadłuba, przy 400 nie
+  rysuj(800, 400, { pas: { zasiegReki: 500 } }); assert.equal(N.stat.pozaZasiegiem, false); rysuj(800, 400, { pas: { zasiegReki: 400 } }); assert.equal(N.stat.pozaZasiegiem, true); assert.ok(K.teksty.includes('poza zasięgiem'));
+  // tryb namierzania: numer kolejności celu i podpowiedź, komunikat walki zwykłym zdaniem
+  rysuj(840, 430, { cele: { n: 1, ids: [7], namierzanie: true, komunikat: 'RAKIETY: BRAK CELÓW W ZASIĘGU', komunikatKolor: 'poza' } }); assert.equal(N.stat.wskazane, 1); assert.ok(K.teksty.includes('Rakiety: brak celów w zasięgu') && K.teksty.some((t) => t.startsWith('Lewy przycisk')), K.teksty.join(' | '));
+  // poza kadrem: ostrze przy krawędzi z nazwą; za pasem walki okręt też jest „poza kadrem”
+  cel.x = 5000; rysuj(300, 200); assert.equal(N.stat.celNaEkranie, false); assert.ok(K.teksty.some((t) => t.startsWith('Bellator ')), K.teksty.join(' | ')); cel.x = 800; cel.y = 860; rysuj(300, 200, { hud: 220 }); assert.equal(N.stat.celNaEkranie, false); cel.y = 400;
+  // własne okręty poza kadrem: eskorta tuż obok bez ostrza (widać ją na radarze), dalszy sojusznik i wróg z ostrzem
+  const widokT = { ...widok, project(x, y, out) { out.x = x < 1600 ? x : 5000; out.y = y; out.depth = 1; return out; } }, krawedz = (o) => { K.teksty.length = 0; N.rysuj({ widok: widokT, swiat: { gracz, npcs: [{ ...cel, tarcza: 0, _ok: { id: 9 }, ...o }] }, cel: null, czas: 1, dt: 1, mysz: { x: 300, y: 200, nad: true }, pas: stanRysunku(), hud: 0, strefy: null, ciala: null, cele: null, punkt: [300, -200, 0], zimny: false, auto: false, superbron: null, kamera: null }); return K.teksty; };
+  assert.ok(!krawedz({ strona: 'sojusznik', x: 4200 }).includes('4,0 km')); assert.ok(krawedz({ strona: 'sojusznik', x: 8200 }).includes('8,0 km')); assert.ok(krawedz({ strona: 'wrog', x: 4200 }).includes('4,0 km'));
 });
 
 test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujników', () => {
@@ -485,11 +404,24 @@ test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujn
   assert.equal(SensorSystem.hides(sw.npcs[1]), false, 'mgła wyłączona — nic nie jest ukryte');
 });
 
-test('akcje interfejsu: X skan, T cel, Tab następny', () => {
+test('akcje interfejsu: X skan, T cel, Tab następny, Esc zamyka wierzchni ekran', () => {
   const k = Object.fromEntries(AKCJE_INTERFEJSU.map((a) => [a.id, a.klawisze]));
   assert.deepEqual(k['interfejs.skan'], ['KeyX']);
   assert.deepEqual(k['interfejs.namierz'], ['KeyT']);
-  assert.deepEqual(k['interfejs.nastepny'], ['Tab']);
+  assert.deepEqual(k['interfejs.nastepny'], ['Tab']); assert.deepEqual(k['interfejs.zamknij'], ['Escape']);
+});
+
+test('ściąga w pauzie: każda akcja istnieje w rejestrze i ma klawisz', async () => {
+  const { SCIAGA, klawiszAkcji } = await import('../src/gra/interfejs/pauza.js');
+  const id = SCIAGA.flatMap(([, L]) => L.flatMap(([, ...q]) => q)); assert.equal(new Set(id).size, id.length);
+  for (const q of id) assert.ok(klawiszAkcji(q), q);
+  assert.deepEqual(['lot.naprzod', 'naped.warp', 'lot.dziobGora', 'kamera.wolna', 'naped.zasilanie'].map(klawiszAkcji), ['W', '9', '↓', 'Alt', '−']);
+});
+
+test('krój nagłówków: liczby z twardą spacją i nietypowe nazwy nie zatrzymują rysowania', async () => {
+  const { sciezkiNapisu } = await import('../src/gra/interfejs/kroj.js'), { naTekst } = await import('../src/gra/interfejs/liczby.js');
+  assert.equal(naTekst(4414), '4\u00a0414'); assert.equal(sciezkiNapisu(naTekst(4414), 'waski').d, sciezkiNapisu('4 414', 'waski').d);
+  for (const t of ['−12,5', 'M-07 „Grot” (×2) @#', 'Żółw ÆØ', '']) assert.ok(Number.isFinite(sciezkiNapisu(t).szer), t);
 });
 
 test('czujka (niewpięta — runda perspektywy): obraz czujników na encjach, kierunek struny z promienia kamery', async () => {
@@ -512,7 +444,7 @@ test('czujka (niewpięta — runda perspektywy): obraz czujników na encjach, ki
 // STRAŻNIK CZYSTOŚCI części interfejsu, która ma przejść do rdzenia / workera (reguła `interfejs-gry`, „Pliki i rytm”):
 // cały graf importów modułów czystych — bez bibliotek (three), obrazu (`src/3d`, `src/vfx`, `src/ui` poza tabelą radaru),
 // dem, DOM i okna; znane wyjątki ze starych modułów z DOKŁADNĄ liczbą wystąpień i powodem (nowe wystąpienie pada).
-const CZYSTE_INTERFEJSU = ['encje', 'widok', 'radar', 'skaner', 'namierzanie', 'czujka', 'kokpitDane', 'akcje'].map((n) => `src/gra/interfejs/${n}.js`);
+const CZYSTE_INTERFEJSU = ['encje', 'widok', 'radar', 'skaner', 'namierzanie', 'czujka', 'stanPasa', 'liczby', 'ukladNapisow', 'akcje'].map((n) => `src/gra/interfejs/${n}.js`);
 const WYJATKI_CZYSTOSCI = {
   // strojenie na żywo z konsoli starej gry: `if (typeof window !== 'undefined') window.RadarTune = RADAR_TUNE` (w Node nic)
   'src/ui/radar/radarConfig.js': ['window', 2, 'window.RadarTune — strojenie z konsoli, za typeof window'],
@@ -583,21 +515,19 @@ test('obrys planety w perspektywie: promienie tuż po obu stronach łuku rozdzie
   }
 });
 
-test('nakładka planety: cztery zewnętrzne łuki, postęp i PPM poza panelem, bez obręczy przy powierzchni', async () => {
+test('nakładka planety: cztery zewnętrzne łuki, postęp i podpowiedź lotu poza panelem, bez obręczy przy powierzchni', async () => {
   const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
   const { rzutujCiala, utworzNamiarCial } = await import('../src/gra/interfejs/namiarCial.js');
   const u = utworzUklad(0, 0), kam = utworzKamere(1600, 900);
   const cam = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   const luki = [], kola = [];
-  const ctx = new Proxy({ ellipse: (...args) => luki.push(args), arc: (...args) => kola.push(args) },
-    { get: (o, k) => o[k] ?? (() => {}) });
-  const hud = utworzNakladke({ getContext: () => ctx });
+  const hud = utworzNakladke(kanwaZastepcza({ ellipse: (...args) => luki.push(args), arc: (...args) => kola.push(args) }));
   hud.rozmiar(1600, 900);
   const cel = { id: 'earth', nazwa: 'Ziemia', x: 1200, y: 0, z: 0, R: 1400, odleglosc: 21000 };
   const rzuty = rzutujCiala([cel], u, cam);
   const r = rzuty[0], nc = utworzNamiarCial();
   const ciala = { rzuty, nc, wybrany: null, kandydat: cel.id };
-  const s = { widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: [] }, namiar: {}, czas: 1,
+  const s = { widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: [] }, cel: null, czas: 1, dt: 0, mysz: { x: -99, y: -99, nad: false }, pas: stanRysunku(), hud: 0, cele: null,
     ciala, strefy: [{ x0: 900, y0: 0, x1: 1600, y1: 250 }] };
   nc.ladunek = 0.5;
   hud.rysuj(s);
@@ -605,7 +535,7 @@ test('nakładka planety: cztery zewnętrzne łuki, postęp i PPM poza panelem, b
   ciala.wybrany = cel.id;
   luki.length = 0;
   hud.rysuj(s);
-  assert.ok(hud.napisy().some(n => n.txt.includes('PPM — LEĆ') && n.y0 > r.y + r.polWys));
+  assert.ok(hud.napisy().some(n => n.txt.includes('prawy przycisk') && n.y0 > r.y + r.polWys));
   assert.equal(luki.length, 4);
   for (const [, , a, b, , start, koniec] of luki) {
     assert.ok(a > r.rpDluga && b > r.rp && koniec > start && koniec - start < Math.PI / 4);
@@ -617,36 +547,36 @@ test('nakładka planety: cztery zewnętrzne łuki, postęp i PPM poza panelem, b
   hud.rysuj(s);
   assert.equal(luki.length, 0);
   assert.equal(kola.length, 0);
-  assert.ok(hud.napisy().some(n => n.txt.includes('ZIEMIA')));
+  assert.ok(hud.napisy().some(n => n.txt.startsWith('Ziemia, ')));
   // Środek poza kadrem, widoczny brzeg planety nadal przyjmuje namiar.
   cel.x = 1.5 * cam.odleglosc;
   cel.R = 1.1 * cam.odleglosc;
   rzutujCiala([cel], u, cam, rzuty);
   assert.ok(r.x > cam.viewW && r.wKadrze && !r.naKrawedzi);
   hud.rysuj(s);
-  assert.ok(hud.napisy().some(n => n.txt.includes('ZIEMIA') && n.y0 < r.y && n.y1 > r.y));
+  assert.ok(hud.napisy().some(n => n.txt.startsWith('Ziemia, ') && n.y0 < r.y && n.y1 > r.y));
 });
 
 test('nakładka: na cichej strefie (tablica rozjazdu toru) podpis ciała znika, na zwykłej się przesuwa, a cel broni zostaje', async () => {
   const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
   const { rzutujCiala, utworzNamiarCial } = await import('../src/gra/interfejs/namiarCial.js');
   const u = utworzUklad(0, 0), kam = utworzKamere(1600, 900), cam = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
-  const hud = utworzNakladke({ getContext: () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } }) });
+  const hud = utworzNakladke(kanwaZastepcza());
   hud.rozmiar(1600, 900);
   const cele = [{ id: 'mars', nazwa: 'Mars', x: 0, y: 1500, z: 0, R: 5, odleglosc: 21000 }, { id: 'luna', nazwa: 'Luna', x: 0, y: 4e6, z: 0, R: 5, odleglosc: 9000 }];
   const ciala = { rzuty: rzutujCiala(cele, u, cam), nc: utworzNamiarCial(), wybrany: 'mars', kandydat: null }, [m, l] = ciala.rzuty;
   assert.ok(m.wKadrze && !l.wKadrze && l.naKrawedzi, 'Mars w kadrze, Luna poza nim');
   const wrog = { x: cele[0].x, y: -cele[0].y, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 300, nazwa: 'Bellator', strona: 'wrog', klucz: 'bellator' };
-  const rysuj = (strefy, cel = null) => { hud.rysuj({ widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: cel ? [cel] : [] }, namiar: { cel }, czas: 1, ciala, strefy }); return hud.napisy().filter((n) => !n.txt.startsWith('▭')); };
-  const jest = (L, w) => L.find((n) => n.txt.includes(w)), bez = rysuj([]), napis = jest(bez, 'MARS');
+  const rysuj = (strefy, cel = null) => { hud.rysuj({ widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: cel ? [cel] : [] }, cel, czas: 1, dt: 1, mysz: { x: -99, y: -99, nad: false }, pas: stanRysunku(), hud: 0, cele: null, ciala, strefy }); return hud.napisy().filter((n) => !n.txt.startsWith('▭')); };
+  const jest = (L, w) => L.find((n) => n.txt.includes(w)), bez = rysuj([]), napis = jest(bez, 'Mars');
   assert.ok(napis && jest(bez, 'Luna'), JSON.stringify(bez));
   // tablica zasłania miejsce podpisu Marsa i grot Luny przy górnej krawędzi
   const tablica = (cicha) => [{ x0: Math.min(napis.x0, l.kraw.x) - 40, y0: Math.min(napis.y0, l.kraw.y) - 40, x1: Math.max(napis.x1, l.kraw.x) + 40, y1: napis.y1 + 4, cicha }];
-  const zwykla = jest(rysuj(tablica(false)), 'MARS'); assert.ok(zwykla && zwykla.y0 >= napis.y1, 'panel: podpis obok niego');
+  const zwykla = jest(rysuj(tablica(false)), 'Mars'); assert.ok(zwykla && zwykla.y0 >= napis.y1, 'panel: podpis obok niego');
   assert.deepEqual(rysuj(tablica(true)), [], 'tablica: bez podpisów ciał');
-  assert.ok(jest(rysuj(tablica(true), wrog), 'BELLATOR'), 'namierzony okręt ma podpis dalej');
+  assert.ok(jest(rysuj(tablica(true), wrog), '◆ cel'), 'namierzony okręt ma podpis dalej');
   // pusta strefa niczego nie chowa
-  assert.ok(jest(rysuj([{ x0: 0, y0: 0, x1: 0, y1: 0, cicha: true }]), 'MARS'));
+  assert.ok(jest(rysuj([{ x0: 0, y0: 0, x1: 0, y1: 0, cicha: true }]), 'Mars'));
 });
 
 test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, najbliższy, tolerancja), wykluczenia i okręt', async () => {
@@ -702,6 +632,26 @@ test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, naj
   const v = utworzWidok(kam), p = {};
   v.project(sw.npcs[0].x, sw.npcs[0].y, p, 0);
   assert.equal(encjaPodKursorem(v, sw.npcs, p.x, p.y), sw.npcs[0]);
+});
+
+test('znaki: skan podpisuje mały okręt obok jego znaku, grot celu za kamerą wskazuje właściwą stronę, usunięte okręty nie zostają', async () => {
+  const { utworzZnaki } = await import('../src/gra/interfejs/znakiSwiata.js'), { utworzUkladNapisow } = await import('../src/gra/interfejs/ukladNapisow.js'), { utworzEkran, ustawEkran } = await import('../src/gra/interfejs/rysik.js');
+  const Z = utworzZnaki(), U = utworzUkladNapisow(), E = ustawEkran(utworzEkran(), 1366, 768, 1), K = kanwaZastepcza(), g = K.getContext('2d'), gracz = { x: 0, y: 0, z: 0 };
+  const widok = { project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; } }, wrog = (x, y, dlugosc) => ({ x, y, z: 0, angle: 0, dlugosc, szerokosc: dlugosc / 3, nazwa: 'Custos', strona: 'wrog', hp: 100, maxHp: 100 }), skan = { count: 1, podpisany: () => true };
+  // kadłub szeroki na 15…170 px: podpis stoi przy znaku, bo nic innego nie ma w kadrze
+  for (const dl of [15, 40, 90, 170]) { K.teksty.length = 0; U.zacznij(1366, 768, null); Z.zbierz(E, widok, gracz, [wrog(700, 300, dl)], null, 160); Z.zajmijZnaki(U); Z.rysuj(g, U, null, skan); assert.ok(K.teksty.some((t) => t.startsWith('Custos ')), `podpis przy kadłubie ${dl} px`); }
+  // za kamerą rzut jest odbity względem środka ekranu: punkt tuż nad środkiem to cel z tyłu, czyli w dole kadru
+  const zaKamera = { project(x, y, out) { out.x = 683; out.y = 370; out.depth = -5; return out; } }, cel = wrog(0, 9000, 100); U.zacznij(1366, 768, null); Z.zbierz(E, zaKamera, gracz, [cel], cel, 160); Z.rysuj(g, U, null, null);
+  const o = U.lista().find((q) => /poza kadrem/.test(q.txt)); assert.ok(o && (o.y0 + o.y1) / 2 > 384, 'grot w dół'); const p = {}; assert.ok(Z.celNa(p) && p.krawedz);
+  Z.zbierz(E, widok, gracz, [], null, 160); assert.equal(Z.celNa(p), false); assert.equal(Z.pod(700, 300), null);
+});
+
+test('groty planet: kursor trafia w narysowany grot na każdym ekranie, cel podróży ma go zawsze, zahaczenie o inną planetę nie kasuje ładowania', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js'), u = utworzUklad(1e6, -2e6), kam = utworzKamere(1600, 900); krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
+  const cele = [{ id: 'z', nazwa: 'Z', x: 0, y: 4e6, z: 0, R: 5000, odleglosc: 0 }], bylo = N.NAMIAR_CIAL.krawedz;
+  for (const s of [0.71, 1, 1.333]) { const [r] = N.rzutujCiala(cele, u, kam.cam, [], 200, s); assert.ok(Math.abs(r.kraw.y - 72 * s) < 1, `margines ${r.kraw.y}`); assert.equal(N.kandydatCiala([r], u, kam.cam, r.kraw.x + 6, r.kraw.y), 'z'); }
+  try { N.NAMIAR_CIAL.krawedz = false; assert.equal(N.rzutujCiala(cele, u, kam.cam, [], 200)[0].naKrawedzi, false); const [r] = N.rzutujCiala(cele, u, kam.cam, [], 200, 1, 'z'); assert.equal(N.kandydatCiala([r], u, kam.cam, r.kraw.x, r.kraw.y), 'z'); } finally { N.NAMIAR_CIAL.krawedz = bylo; }
+  const st = N.utworzNamiarCial(), dt = 1 / 60; for (let i = 0; i < 30; i++) N.krokNamiaruCial(st, 'a', null, dt); const przed = st.ladunek; N.krokNamiaruCial(st, 'b', null, dt); N.krokNamiaruCial(st, 'a', null, dt); assert.ok(przed > 0.6 && st.ladunek > przed - 0.1, `${przed} → ${st.ladunek}`);
 });
 
 test('namierzanie ciał: ładowanie 0,7 s, zejście kasuje płynnie, powrót wznawia, wybrany się nie ładuje', async () => {

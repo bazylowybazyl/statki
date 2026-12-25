@@ -6,10 +6,11 @@
 //   { typ: 'kroki', id, n, wejscie, rozkazy? }                                    → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
 //     (rozkazy — [[nazwa, ...args]] wykonane przed krokami, bez wyniku: celowanie i spust broni — `walka/walka.js`)
 //   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
+//     (`args` wracają w wyniku, bo lustro robi to samo z tymi samymi argumentami; wielkie bufory zostają tutaj — `BEZ_ODDANIA`)
 import { buforyOsrodka } from './osrodek/osrodek.js';
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { planFlot, zastosujFloty } from './swiat/floty.js';
-import { parsujGlb } from './obraz/glb.js';
+import { oddajPartie, parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
@@ -24,8 +25,14 @@ import { blokadaDoku, blokadaZasilaniaDoku, rozkazDoku } from './dok/dok.js';
 import { brakPaliwa } from './dok/paliwo.js';
 import { ustawPierscienie } from './pierscienie/stan.js';
 import { ustawMiastoSceny } from '../game/miastoB/lot.js';
+// AGENT (kolizje w ringu, 2026-12-24): ściany ringu Terra Novy i statki, które w nim latają — reguła `kolizje-ringu`
+import { BudowaRingu, NAZWY_SCIAN } from './ring/budowa.js';
+import { ustawRuchRingu } from './ruchRingu/stan.js';
 
 let sc = null;
+let budowaRingu = new BudowaRingu();
+/** Rozkazy z wielkimi buforami: argumenty nie wracają na stronę. */
+const BEZ_ODDANIA = new Set(['ringPlik', 'ring']);
 const znane = { wolne: new Map(), stan: new Map() };
 
 // wynik strzału bez obiektów silnika (okręt — indeks; pola, których strona używa)
@@ -45,6 +52,17 @@ const ROZKAZY = {
   pierscienie: (lista) => ustawPierscienie(sc, lista),
   // miasto rozrywki na ringu (`src/game/miastoB/lot.js`): dane układu albo null
   miastoB: (dane) => ustawMiastoSceny(sc, dane),
+  // ściany ringu (`ring/budowa.js`): pliki pola po jednym (rozpakowane bajty), opis ringu (`daneRingu`) albo null, wyłącznik z przełącznika
+  // w grze; przeżywają reset. Pytania narzędzi: odstęp punktu świata od ściany, prześwit całego okrętu
+  ringPlik: (nazwa, bajty) => budowaRingu.plik(nazwa, bajty),
+  ring: (dane) => budowaRingu.zbuduj(sc, dane),
+  ringWl: (wl) => budowaRingu.ustaw(sc, wl),
+  ringOdstep: (x, y, z) => { const w = sc.ring?.opis(x, y, z); return w ? { ...w, sciana: w.odstep >= 399 ? 'daleko' : NAZWY_SCIAN[w.rodzaj] ?? w.rodzaj } : null; },
+  ringPrzeswit: (id) => { const ok = sc.okrety.find((o) => o.id === id) ?? sc.gracz; return sc.ring && ok ? sc.ring.przeswit(ok) : null; },
+  ringStan: () => ({ wl: budowaRingu.wl, zbudowany: !!budowaRingu.ring, dziala: sc.ring !== null, ms: { ...budowaRingu.ms }, licz: sc.ring ? { ...sc.ring.licz } : null,
+    ruch: sc.ruchRingu ? { ...sc.ruchRingu.licz, narysowanych: sc.ruchRingu.R.stan.n, zapisow: sc.ruchRingu.R.zapisy.licz.zapisow } : null }),
+  // statki w ringu (`ruchRingu/stan.js`): dane z `daneRuchuRingu` albo null; lustro robi to samo w `okrety.js`
+  ruchRingu: (dane) => ustawRuchRingu(sc, dane),
   steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
@@ -114,7 +132,7 @@ const ROZKAZY = {
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
-    const tor = blokadaToru(sc, nazwa) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
+    const tor = blokadaToru(sc, nazwa, a[0]) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
     if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
@@ -146,12 +164,13 @@ self.onmessage = (ev) => {
       const t0 = performance.now();
       // modele z surowych plików — te same co na stronie (budowa deterministyczna: lustro strony ma identyczne struktury)
       const modele = {};
-      for (const [k, r] of Object.entries(m.surowe)) modele[k] = daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta);
+      for (const [k, r] of Object.entries(m.surowe)) { modele[k] = daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta); oddajPartie(modele[k]); }
       sc = new ScenaSzkieletu(modele, m.opcje);
       const u = m.ustawienia || {};
       if (u.zderzeniaOdlamkow !== undefined) sc.zderzeniaOdlamkow = u.zderzeniaOdlamkow;
       if (u.sprezystosc !== undefined) sc.ustawSprezystosc(u.sprezystosc);
       sc.naped = utworzNapedSceny(sc);
+      budowaRingu = new BudowaRingu();
       self.postMessage({ typ: 'gotowy', ms: performance.now() - t0 });
     } else if (m.typ === 'kroki') {
       Object.assign(sc.wejscie, m.wejscie);
@@ -173,7 +192,7 @@ self.onmessage = (ev) => {
       if (reset) { znane.wolne.clear(); znane.stan.clear(); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, reset);
       buforyWalki(krok.walka, transfer); buforyMysliwcow(krok.mysliwce, transfer);
-      self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
+      self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: BEZ_ODDANIA.has(m.nazwa) ? [] : m.args, wynik, krok, paczka }, transfer);
     }
   } catch (e) { self.postMessage({ typ: 'blad', id: m.id, blad: String(e?.stack || e) }); }
 };

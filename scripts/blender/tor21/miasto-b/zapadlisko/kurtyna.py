@@ -12,6 +12,11 @@ _x, _g = (float(q) for q in U.punkt_zapadu(1.0, A0)); _T = np.array([-U.ZAPAD['a
 def lok(P):
     """Układ lokalny: X wzdłuż korony (ku rosnącemu kątowi), Y na zewnątrz przepaści (0 = krawędź q 1,0), Z = h. X × Y wychodzi w dół, więc odbicie X trzyma zwroty."""
     return np.column_stack([_x - _T[0] * P[:, 0] + _N[0] * P[:, 1], _g - _T[1] * P[:, 0] + _N[1] * P[:, 1], P[:, 2]])
+def _skos():
+    """O ile metrów w bok schodzi promień elipsy na metr drogi ku osi Zapadliska. Mosty, domy i kaskada stoją na tym promieniu, nie na normalnej do krawędzi."""
+    d = np.array(U.punkt_zapadu(.5, A0)) - (_x, _g); return float(-(d @ _T) / (d @ _N))
+SKOS = _skos(); LUSTRO = 1.6                         # pochylenie osi koryta; woda w korycie nad półką (posadzka przy gzymsie leży na 1,0)
+def koryto(P): return lok(np.column_stack([P[:, 0] + SKOS * P[:, 1], P[:, 1], P[:, 2]]))
 def y_q(q): return (q - 1) * math.hypot(U.ZAPAD['a'] * math.cos(A0) * _N[0] / 1, U.ZAPAD['b'] * math.sin(A0) * _N[1] / 1) if False else float(np.dot(np.array(U.punkt_zapadu(q, A0)) - (_x, _g), _N))
 
 
@@ -47,11 +52,11 @@ def most(lod=0):
 
 
 def niecki(lod=0):
-    """Na każdej półce: basen, w który uderza woda, i koryto do krawędzi; burty z linią światła, schodki dla ludzi, mosiężne albo stalowe dysze."""
+    """Na każdej półce: basen, w który uderza woda, i koryto do krawędzi wzdłuż promienia (`koryto`, ten sam wzór ma kaskada w `morze/wypiek.py`); burty z linią światła, schodki dla ludzi, mosiężne albo stalowe dysze."""
     w_ = S(lod)
     for w in range(3):
         s = S(lod); q0, q1 = M.PIETRA[w][0], M.PIETRA[w + 1][0]; h = M.WYSOKOSC[w]; ya, yb = y_q(q0 - .012), y_q(q1 - M.GZYMS + .001); B, li = ((BIEL, (.10, .72, .85, .85)), (RDZA, (1.0, .42, .10, .81)), (BETON_J, (1.0, .045, .38, .81)))[w]; pol0 = 262.0 if w == 0 else 128.0; n = (17, 7, 3)[lod]
-        t = np.linspace(0, 1, n); y = ya + (yb - ya) * t; p = KANAL + (pol0 - KANAL) * (1 - gladko(.10, .30, t)); X = np.stack([-p, -p * .5, 0 * p, p * .5, p], 1) if lod < 2 else np.stack([-p, p], 1); s.plat(np.stack([X, np.broadcast_to(y[:, None], X.shape), np.full(X.shape, h + .5)], -1), WODA if w < 2 else (.008, .035, .045, .52), False, odwroc=True)
+        t = np.linspace(0, 1, n); y = ya + (yb - ya) * t; p = KANAL + (pol0 - KANAL) * (1 - gladko(.10, .30, t)); X = np.stack([-p, -p * .5, 0 * p, p * .5, p], 1) if lod < 2 else np.stack([-p, p], 1); s.plat(np.stack([X, np.broadcast_to(y[:, None], X.shape), np.full(X.shape, h + LUSTRO)], -1), WODA if w < 2 else (.008, .035, .045, .52), False, odwroc=True)
         for z in (-1, 1):                                                                       # burty: 7 m, wierzch 5 m szerokości
             E = lambda o, hh: np.column_stack([z * (p + o), y, np.full(n, hh)]); f = lambda a, b, k, g=False: s.plat(np.stack([a, b]), k, g, odwroc=z < 0)
             f(E(0, h), E(0, h + 7), barwa(B, .8)); f(E(0, h + 7), E(5, h + 7), B); f(E(5, h + 7), E(6.5, h), B)
@@ -62,7 +67,7 @@ def niecki(lod=0):
         if lod < 2:                                                                             # grzebień rozbijający wodę u stóp ściany i przed krawędzią
             for yy, m in ((ya - 78, 9), (yb + 44, 7)): pp = float(np.interp(-yy, -y, p)); q = np.linspace(-pp + 16, pp - 16, m); s.pudla(np.column_stack([q, np.full(m, yy), np.full(m, h)]), [(7, 15, 8.4)], B, barwa(B, .9))
         c = (ZLOTY, AMBER, np.array((1.0, .16, .34)))[w]; swiec(s, [], tlo=lambda P, N, c=c, h=h: (.34 * np.exp(-np.maximum(P[:, 2] - h - 6, 0) / 20) * np.where(N[:, 2] > .5, 1.3, 1))[:, None] * c + np.array(M.TON) * (.22 if w == 0 else .05)); w_.dodaj(s)
-    return w_.odksztalc(lok)
+    return w_.odksztalc(koryto)
 
 
 def _kolejka():

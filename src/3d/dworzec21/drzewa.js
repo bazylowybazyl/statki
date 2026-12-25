@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, acos, atan, attribute, clamp, cos, cross, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, pow, select, sin, sqrt, step, storage, texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu } from '../swiatloKanalu.js';
+import { zeZrodel } from '../swiatloZrodel.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { swiatloPlanety } from '../tor21/materialToru.js';
 import { wczytajDrzewa21 } from '../tor21/drzewaToru.js';
@@ -54,8 +55,9 @@ export function materialDrzewDworca({ U, D, slonce, mapaCienia }) {
     const c0 = vec4(0).toVar(), c1 = vec4(0).toVar(), n0 = vec2(0).toVar(), n1 = vec2(0).toVar(); c0.assign(pr(tB, u0)); c1.assign(pr(tB, u1)); n0.assign(pr(tK, u0).rg); n1.assign(pr(tK, u1).rg);
     const a = float(0).toVar(), alfa = float(0).toVar(); a.assign(mix(c0.a, c1.a, w)); alfa.assign(clamp(a.sub(.5).div(max(fwidth(a), .34)).add(.5), 0, 1)); Discard(alfa.lessThan(prog));
     const q = w.mul(c1.a.add(.01)).div(mix(c0.a, c1.a, w).add(.01)).toVar(), barwa = pow(mix(c0.rgb, c1.rgb, q), vec3(2.2)).mul(vT), xy = mix(n0, n1, q).mul(2).sub(1).toVar(), d = normalize(vD).toVar(), prawo = normalize(vec3(d.y.negate(), d.x, 0)).toVar(), gora = cross(d, prawo).toVar(), N = normalize(prawo.mul(xy.x).add(gora.mul(xy.y)).add(d.mul(sqrt(max(float(1).sub(dot(xy, xy)), .02))))).toVar();
-    const L = vec3(slonce).toVar(), nl = max(dot(N, L).add(.18).div(1.18), 0), E = vec3(swiatloPortu(N, L, vS.z.mul(1.5), N.z.mul(.4).add(1.1), true)).mul(1.9).toVar();
-    E.addAssign(vec3(nl.mul(vS.z).mul(.12)).add(vec3(...LUNA).mul(.055)).add(swiatloPlanety(P, N)).add(max(dot(d, L).negate(), 0).mul(vS.z).mul(.35)).mul(dot(E, vec3(.33)).mul(2).clamp(.15, 1))); E.addAssign(wspolne.walka(N, P));
+    const L = vec3(slonce).toVar(), punkt = sloncePunktu(N, { wlasny: true }), nl = max(dot(N, L).add(.18).div(1.18), 0), E = vec3(swiatloPortu(N, L, 1.5, N.z.mul(.4).add(1.1), true, { wlasny: vS.z, punkt })).mul(1.9).toVar();
+    const wSloncu = vS.z.mul(zeZrodel(1, punkt.lum));      // mapa dworca nie zna cienia planety
+    E.addAssign(vec3(nl.mul(wSloncu).mul(.12)).add(vec3(...LUNA).mul(.055)).add(swiatloPlanety(P, N).mul(zeZrodel(1, 0))).add(max(dot(d, L).negate(), 0).mul(wSloncu).mul(.35)).mul(dot(E, vec3(.33)).mul(2).clamp(.15, 1))); E.addAssign(wspolne.walka(N, P));
     return vec4(max(barwa.mul(E), vec3(0)), alfa);
   })();
   return mat;

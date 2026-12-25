@@ -63,13 +63,30 @@ def _rzadziej(t):
     d = t['dl'] - t['dl'][0]; n = max(2, int(round(d[-1] / 16.0)) + 1); q = np.linspace(0, d[-1], n) if len(d) > n else d; f = lambda a: np.stack([np.interp(q, d, a[:, k]) for k in range(a.shape[1])], 1); N = f(t['N']); N /= np.linalg.norm(N, axis=1, keepdims=True); return f(t['S']), N, q
 
 
+def kaskada():
+    """Trzy liny kaskady w korytach modelu (`zapadlisko/kurtyna.py: niecki`): płasko do krawędzi półki, łukiem przed murem na następną. Tor z projektu
+    spadał w połowie półki, przez posadzkę: w grze gzyms wystaje 118 m przed mur. Oś koryta to promień elipsy przy kącie Kurtyny."""
+    A0 = U.KURTYNA[0]; o = np.array(U.punkt_zapadu(1.0, A0), float); T = np.array([-U.ZAPAD['a'] * math.sin(A0), U.ZAPAD['b'] * math.cos(A0)]); T /= np.linalg.norm(T); N = np.array([T[1], -T[0]]); N *= np.sign(N @ (o - np.array(U.punkt_zapadu(.5, A0), float)))
+    glab = lambda q: float((np.array(U.punkt_zapadu(q, A0), float) - o) @ N); d = np.array(U.punkt_zapadu(.5, A0), float) - o; W = []
+    for nr, bok in enumerate((-58.0, 0.0, 58.0)):
+        P, w = [], []; p = lambda y, h, sz: (P.append([*(o + d * (y / float(d @ N)) + T * bok + 0 * N), h]), w.append(sz)); y = -121.0
+        for i, h in enumerate([q[1] for q in U.PIETRA[:3]]):
+            k = glab(U.PIETRA[i + 1][0] - .034) + 3; dol = U.PIETRA[i + 1][1] + (2.2 if i < 2 else 4.4); p(y, h + 2.2, 44); p(k, h + 2.0, 44); p(k - 9, h - 4, 44)
+            for a, b in ((20, .05), (31, .22), (39, .55), (45, 1)): p(k - a, h - 4 + (dol - h + 4) * b, 46 + 5 * b)
+            y = k - 78
+        p(y, U.PIETRA[3][1] + 4.4, 44); W.append(dict(r='kaskada', p=_r(P, 1), w=_r(w, 1), nr=12 + nr, sila=.95))
+    return W
+
+
 def wodospady():
     """Tory wody dla `wodospady.js`: kurtyny (próg, liść, pień) i smugi (Welon, Kurtyna, kaskada, potoki) oraz miejsca mgły."""
     K, S = [], []
     for t in TW.tory(): s, n, q = _rzadziej(t); K.append(dict(r=t['rodzaj'], s=_r(s, 2), n=_r(n, 4), t=_r(t['tor'], 2), d=_r(q, 1)))
     for t in TW.smugi():
+        if t['rodzaj'] == 'kaskada': continue
         P, w = t['tor'], t['szer']; k = slice(None, None, 3) if t['rodzaj'] == 'welon' else slice(None); P, w = np.concatenate([P[k], P[-1:]]) if t['rodzaj'] == 'welon' else P, np.concatenate([w[k], w[-1:]]) if t['rodzaj'] == 'welon' else w
         S.append(dict(r=t['rodzaj'], p=_r(P, 1), w=_r(w, 1), nr=t['nr'], sila=t['sila']))
+    S += kaskada()
     # porcelanowy wlot tunelu kolejki rozcina Kurtynę (`bryly_kolejki.kolnierz`), a z leja w parku idzie pył
     import kolejka as F
     P, _, _, Up = F.ramka(F.s_zn('kurtyna') - 70); c = np.asarray(P, float).ravel() - 8 * np.asarray(Up, float).ravel(); x, g = U.LEJ['s']; M = [[k, *_r(v, 1)] for k, *v in TW.kule()]

@@ -2,7 +2,7 @@
 // stają w tych samych miejscach naprawdę: czasza z ośmiu klinów, maszt i dwa leżaki. Miejsce, barwę i to, czy parasol stoi, liczy wierzchołek tymi
 // samymi wzorami co rysunek, więc listy nie ma, a przejście niczego nie przesuwa. Poza zasięgiem plaży część niczego nie rysuje.
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { cienMiasta } from './cienMiastaB.js';
@@ -10,20 +10,32 @@ import { doSceny, wzgledemOka, zagnij } from './ramaB.js';
 import { SWIATLO, dzienZ, gladko, los2, natezenie, trzy, widocznosc, z1, z2, z3 } from './morzeSwiatlo.js';
 
 /** Układ plaży wspólny z rysunkiem: oczko [m], obrót siatki, promień czaszy, kwatera w oczkach. Sinus dokładny: przy ,57 modele na atolach stały 30 m od swoich cieni. */
-export const PLAZA = Object.freeze({ oczko: 8.4, cos: .82, sin: Math.sqrt(1 - .82 * .82), promien: 2.75, kwatera: [7, 9] });
+export const PLAZA = Object.freeze({ oczko: 7.2, cos: .82, sin: Math.sqrt(1 - .82 * .82), promien: 2.6, kwatera: [11, 7], rozrzut: 2.1 });
 /** Barwy parasoli na plaży kanałowej, jak w kadrze „promenada”: biel, żółć, koral, turkus. */
 export const PARASOLE = [[.90, .85, .76], [.90, .62, .10], [.86, .20, .11], [.05, .52, .60]];
 /** Zasięg [m]: do pierwszej liczby stoją modele, do drugiej rysunek przejmuje je płynnie. */
 export const ZASIEG_PARASOLI = Object.freeze([330, 400]);
-const { oczko: O, cos: C, sin: S_, promien: R0 } = PLAZA, BOK = 10, NAJ = 90, WYS = 2.7;
+const { oczko: O, cos: C, sin: S_, promien: R0 } = PLAZA, BOK = 10, NAJ = 130, WYS = 2.7;
 
-/** Losy oczka `k`: { los, los_b, losK, wolne } — jedno źródło dla rysunku i modeli. */
+/**
+ * Losy oczka `k`: { los, los_b, losK, wolne } — jedno źródło dla rysunku i modeli. Kwatery stoją jak cegły, każdy pas przesunięty o inną liczbę
+ * oczek, więc z góry nie układają się w szachownicę; przejście to jedna pusta kolumna i co drugi rząd.
+ */
 export function losyParasola(k) {
-  const kw = z2(floor(k.div(vec2(...PLAZA.kwatera)))), wKw = z2(k.sub(kw.mul(vec2(...PLAZA.kwatera)))), losK = z1(los2(kw.add(3))), los = z1(los2(k)), los_b = z1(los2(k.yx.add(7)));
-  // przejście między kwaterami to jedna pusta kolumna i jeden rząd; część kwater jest pusta: wolny piasek
-  return { los, los_b, losK, wolne: step(.5, wKw.x).mul(step(.5, wKw.y)).mul(step(.10, los2(kw.mul(1.7).add(8)))) };
+  const [a, b] = PLAZA.kwatera, rzad = z1(floor(k.y.div(b))), kx = z1(k.x.add(floor(los2(vec2(rzad, 5.5)).mul(a)))), kw = z2(vec2(floor(kx.div(a)), rzad)), losK = z1(los2(kw.add(3))), los = z1(los2(k)), los_b = z1(los2(k.yx.add(7)));
+  return { los, los_b, losK, wolne: step(.5, kx.sub(kw.x.mul(a))).mul(max(step(.5, k.y.sub(rzad.mul(b))), step(1, mod(rzad, 2)))).mul(step(.07, los2(kw.mul(1.7).add(8)))) };
 }
-export function barwaParasola(losK, los_b) { const b = z3(mix(trzy(PARASOLE[0]), trzy(PARASOLE[1]), step(.20, losK))); b.assign(mix(b, trzy(PARASOLE[2]), step(.52, losK))); b.assign(mix(b, trzy(PARASOLE[3]), step(.76, losK))); b.assign(mix(b, trzy(PARASOLE[0]), step(.78, los_b))); return b; }
+const barwaKwatery = (losK) => { const b = z3(mix(trzy(PARASOLE[0]), trzy(PARASOLE[1]), step(.16, losK))); b.assign(mix(b, trzy(PARASOLE[2]), step(.46, losK))); b.assign(mix(b, trzy(PARASOLE[3]), step(.74, losK))); return b; }, drugaBarwa = (losK) => barwaKwatery(fract(losK.mul(7.31).add(.37)));
+/** W kwaterze przeważa jedna barwa, do niej domieszana druga i biel. */
+export function barwaParasola(losK, los_b) { const b = z3(mix(barwaKwatery(losK), drugaBarwa(losK), step(.50, los_b))); b.assign(mix(b, trzy(PARASOLE[0]), step(.76, los_b))); return b; }
+/** Średnia barwa kwatery z daleka. */
+export const sredniaParasoli = (losK) => barwaKwatery(losK).mul(.50).add(drugaBarwa(losK).mul(.26)).add(trzy(PARASOLE[0]).mul(.24));
+/** Oczko plaży, w którym leży punkt planu `q` (x − X0, g): losy i środek parasola w planie. */
+export function komorkaParasola(q) { const u = z2(vec2(q.x.mul(C).sub(q.y.mul(S_)), q.y.mul(C).add(q.x.mul(S_)))), k = z2(floor(u.div(O).add(.5))), los = losyParasola(k), s = z2(k.mul(O).add(vec2(los.los.sub(.5), los.los_b.sub(.5)).mul(PLAZA.rozrzut))); return { k, los, srodek: vec2(s.x.mul(C).add(s.y.mul(S_)), s.y.mul(C).sub(s.x.mul(S_))) }; }
+/** Czy parasol stoi: suchy piasek, nie w kępie na atolu ani w miejscu baru, namiotu i boiska (kanał `plac`). `L`, `piasek` — metry od wody i szerokość plaży. */
+export const wolnaPlaza = ({ los, L, piasek, plac, zarosla }) => los.wolne.mul(step(.08, los.los)).mul(step(18, L)).mul(step(L, piasek.sub(7))).mul(step(zarosla, .15)).mul(step(plac, .22));
+/** To samo z map gruntu, dla wierzchołka. */
+export const stoiParasol = ({ T, mapa, los, q }) => { const p = z2(mapa(T.plaza, q).rg); return z1(wolnaPlaza({ los, L: z1(mapa(T.brzeg, q).r), piasek: p.x.mul(255), plac: p.y, zarosla: mapa(T.grunt, q).z })); };
 
 /** Jeden parasol z leżakami: [x, y, z, część] na wierzchołek i normalna. Część 0 czasza, 1 maszt, 2 leżak. Y wskazuje od Słońca, jak w rysunku. */
 function model() {
@@ -41,9 +53,9 @@ export function utworzParasole({ D, uklad, W, T }) {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), wspolne = swiatloRingu(), cienB = cienMiasta(W), vK = varyingProperty('vec4', 'vParK'), vN = varyingProperty('vec3', 'vParN'), vR = varyingProperty('vec3', 'vParR'), vS = varyingProperty('vec3', 'vParS'); mat.name = 'Palma Nova / parasole'; mat.map = mat.alphaMap = null;
   const uv = (q) => q.sub(vec2(M.x0 - X0, M.g0)).div(M.krok).add(.5).div(vec2(M.nx, M.ny)), mapa = (t, q) => texture(t, vec2(0)).sample(uv(q)).level(0);
   mat.positionNode = Fn(() => {
-    const p = attribute('parP', 'vec4'), nn = attribute('parN', 'vec3'), k = z2(attribute('kwadrat', 'vec2').add(attribute('parK', 'vec2'))), los = losyParasola(k), u = z2(k.mul(O).add(vec2(los.los.sub(.5), los.los_b.sub(.5)).mul(1.3))), q = z2(vec2(u.x.mul(C).add(u.y.mul(S_)), u.y.mul(C).sub(u.x.mul(S_)))), wynik = vec3(0).toVar();
-    const L = z1(mapa(T.brzeg, q).r), pias = z1(mapa(T.plaza, q).r.mul(255)), ij = floor(q.sub(vec2(M.x0 - X0, M.g0)).div(M.krok).add(.5)), h = z1(texture(T.wysokosc).load(ivec2(int(ij.x), int(ij.y))).r), S = z3(zagnij(W, vec3(q.x, q.y.negate().sub(2160), h.sub(419)))), odl = z1(length(S.sub(W.oko)));
-    const stoi = los.wolne.mul(step(.10, los.los)).mul(step(20, L)).mul(step(L, pias.sub(9))).mul(step(mapa(T.grunt, q).z, .15)).mul(step(odl, ZASIEG_PARASOLI[1]));      // w kępie na atolu parasol nie stoi
+    const p = attribute('parP', 'vec4'), nn = attribute('parN', 'vec3'), k = z2(attribute('kwadrat', 'vec2').add(attribute('parK', 'vec2'))), los = losyParasola(k), u = z2(k.mul(O).add(vec2(los.los.sub(.5), los.los_b.sub(.5)).mul(PLAZA.rozrzut))), q = z2(vec2(u.x.mul(C).add(u.y.mul(S_)), u.y.mul(C).sub(u.x.mul(S_)))), wynik = vec3(0).toVar();
+    const ij = floor(q.sub(vec2(M.x0 - X0, M.g0)).div(M.krok).add(.5)), h = z1(texture(T.wysokosc).load(ivec2(int(ij.x), int(ij.y))).r), S = z3(zagnij(W, vec3(q.x, q.y.negate().sub(2160), h.sub(419)))), odl = z1(length(S.sub(W.oko)));
+    const stoi = stoiParasol({ T, mapa, los, q }).mul(step(odl, ZASIEG_PARASOLI[1]));
     wynik.assign(S);
     If(stoi.greaterThan(.5), () => {      // osie siatki plaży → plan → rama (Y = −g)
       const r = p.xyz.mul(gladko(ZASIEG_PARASOLI[1], ZASIEG_PARASOLI[0], odl)), dq = vec2(r.x.mul(C).add(r.y.mul(S_)), r.y.mul(C).sub(r.x.mul(S_))), dn = vec2(nn.x.mul(C).add(nn.y.mul(S_)), nn.y.mul(C).sub(nn.x.mul(S_)));
@@ -65,9 +77,10 @@ export function utworzParasole({ D, uklad, W, T }) {
   function klatka(oko, widok) {
     const x = oko.x + X0, gg = -2160 - oko.y - oko.x * oko.x * krz, h = oko.z + 405, d = a.array, f = widok.przod; let k = 0;
     if (h < Z) {
+      const tg = Math.tan(widok.fov * Math.PI / 360) * Math.sqrt(1 + widok.aspect * widok.aspect) * 1.04, sek = Math.sqrt(1 + tg * tg), kr = bok * .75;
       const qx = oko.x, u0 = qx * C - gg * S_, v0 = gg * C + qx * S_, r = Math.sqrt(Z * Z - Math.max(0, h) * Math.max(0, h)), i0 = Math.floor((u0 - r) / bok), i1 = Math.floor((u0 + r) / bok), j0 = Math.floor((v0 - r) / bok), j1 = Math.floor((v0 + r) / bok);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const u = (i + .5) * bok, v = (j + .5) * bok, px = u * C + v * S_, pg = v * C - u * S_, dx = px - qx, dg = pg - gg; if (dx * dx + dg * dg > (r + bok) * (r + bok) || dx * f[0] - dg * f[1] - h * f[2] < -bok || k >= NAJ || !jestPlaza(px + X0, pg)) continue;
+        const u = (i + .5) * bok, v = (j + .5) * bok, px = u * C + v * S_, pg = v * C - u * S_, dx = px - qx, dg = pg - gg, w = dx * f[0] - dg * f[1] - h * f[2], d2 = dx * dx + dg * dg; if (d2 > (r + bok) * (r + bok) || w < -bok || Math.sqrt(Math.max(0, d2 + h * h - w * w)) - kr * sek > Math.max(0, w) * tg || k >= NAJ || !jestPlaza(px + X0, pg)) continue;
         d[k * 2] = i * BOK; d[k * 2 + 1] = j * BOK; k++;
       }
     }

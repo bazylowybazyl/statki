@@ -17,7 +17,7 @@ paths:
 ## Nowa gra (2026-12-14)
 
 - Wybuchy na gazie są w `/gra.html` przez „wnętrzności” okrętu (`src/gra/wnetrznosci/obraz.js`, reguła `zniszczenia-kadluba`,
-  „Nowa gra”): śmierć od rdzenia i przez rozpad, opcja `z` fabryki (kamera perspektywy — domena na wysokości zdarzenia).
+  „Nowa gra”): śmierć od rdzenia i przez rozpad, opcja `z` fabryki (kamera perspektywy — domena, światło siatki i wielkość na ekranie z wysokości zdarzenia).
   Gaz w perspektywie rysuje się passem gry / FG bez testu głębi (obraz 2,5D — kula leży nad kadłubami bliżej kamery).
   Fabryka wpina hak `WeaponFx.muzzleGas` — nowa gra go zdejmuje (gaz z luf — osobna decyzja). Przeszkód gazu (kadłuby)
   nowa gra nie podaje.

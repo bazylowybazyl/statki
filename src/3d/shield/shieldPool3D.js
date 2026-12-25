@@ -33,8 +33,8 @@ import { PLYTKA_VEC4, PLYTKA_FLOAT, plytkiTarczy } from './plytkiTarczy3D.js';
 
 export const SLOTY_3D = 12;
 export const POJEMNOSC_3D = 6144;
-/** Różne kształty pól ładowane na starcie (także okręty z panelu flot bez kukły; 11 modeli z tarczą w rejestrze, ~0,8 MB na kształt). */
-export const MODELE_3D = 12;
+/** Różne kształty pól ładowane na starcie (także okręty z panelu flot bez kukły; 13 modeli z tarczą w rejestrze, ~0,8 MB na kształt). */
+export const MODELE_3D = 14;
 export const TRAFIEN_SLOTU = 16;
 export const ISKRY_3D = 8192;
 export const ISKRA_3D_FLOAT = 12;

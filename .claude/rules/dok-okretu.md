@@ -19,7 +19,8 @@ paths:
 - Rezygnacja i odlot działają zawsze. Broń, która wisi na suwnicy albo na dronach, trafia najpierw na gniazdo, a dopiero potem puszczają uchwyty (rozkaz jest
   zapamiętany, następnych sztuk nikt nie zaczyna). Odlot przerywa naprawę i zostawia to, co już zrobione.
 - NAPRAWA: „Napraw wszystko” albo „Tylko układy” (wieże, silniki, dysze, rdzeń razem z tym, na czym stoją). Czas i koszt są podane przed startem.
-- BROŃ: grupa, lista z zasięgiem, siłą i poborem mocy, zamiana całej grupy albo jednego gniazda klikniętego na okręcie (pierścienie na gniazdach).
+- BROŃ: panel mówi, co stoi na gniazdach, i otwiera zbrojownię (`src/gra/uzbrojenie/`, reguła `ekrany-gry`). Kilka rodzajów broni to kilka wymian po kolei: panel pokazuje
+  „Wymiana 2 z 3” i czas całości, a „Przerwij” i odlot kasują resztę. Pod otwartym ekranem I oraz ] nic nie robią.
 - PALIWO: w nowej grze nic go nie zużywa. F2 → „Paliwo”: bez zużycia (domyślnie) / zużywa podróż (tylko warp i hipercruise). Pytanie zadane użytkownikowi,
   odpowiedzi nie ma; rekomendacja sesji: podróż, żeby nikt nie utknął w próżni.
 - KOSZT jest tylko pokazany: nowa gra nie ma jeszcze portfela gracza.
@@ -32,7 +33,7 @@ paths:
   `stopBroni`, `paliwo`, `uszkodz`), `stanowiska.js` wymiary i osie doku, `naprawa.js` harmonogram brygad, `odbudowa.js` zmiany w okręcie, `uzbrojenie.js`
   bronie, barka i droga broni, `paliwo.js`. Migawka `fiz.dokStan`; daleko od doku i bez doku jest pusta.
 - OBRAZ `src/3d/dok/`: `ruchDoku.js` (czysty) liczy z migawki macierze maszyn, `dok3D.js` je rysuje. Nic z obrazu nie wraca do rdzenia.
-- KLEJ `src/gra/dok/`: `modul.js`, `opisDoku.js` (treść panelu, czysta), `panelDoku.js` (DOM), `stanDoku.js` (przełączniki, zapis, kamera), `dzwiekDoku.js`.
+- KLEJ `src/gra/dok/`: `modul.js`, `opisDoku.js` (treść panelu, czysta), `panelDoku.js` (DOM w piśmie, skali i barwach interfejsu, reguła `interfejs-gry`), `stanDoku.js` (przełączniki, zapis, kamera), `dzwiekDoku.js`.
 - OSIE DOKU: `d` wzdłuż, od planety w kosmos, `b` w bok, `z` w górę. W doku stoi POCZĄTEK MODELU okrętu, a rama okrętu liczy od środka masy, więc przeliczenie
   zawsze dodaje `com` (`RuchDoku._wPorcie`, `podajnik`).
 
@@ -40,6 +41,9 @@ paths:
 
 - Okręt prowadzi ta sama kinematyka co na torze (`prowadz`, `przestawiony`, `pilnujNapedu` z `naped/tor.js`, `dojedz` z `kolejkaToru.js`): ciało dostaje
   prędkość i obrót, nigdy samą pozycję. Każda oś ma własny sufit przyspieszenia. W uchwytach okręt jest duchem i nie ma ciągu.
+- ŚCIANY PORTU: osie jadą przez `StrazScian` (`ring/straz.js`, reguła `kolizje-ringu`). Oś, która weszłaby w mur, czeka. Gdy okręt utknie nad murami, leci objazdem
+  na innej wysokości i schodzi dopiero przed bramą. Bez drogi oddaje stery z `BRAK_DROGI_DOKU`. Przez to rezygnacja zawsze puszcza okręt w wolnym miejscu, a `naped.zatrzymaj`
+  gasi prędkość prowadzenia.
 - Każde zejście z doku zostawia okręt włączony (`zdejmijDok`): odlot, rezygnacja, F9, śmierć, przestawienie. Nowa ścieżka też przez nią przechodzi.
 
 ## Naprawa = przeszczep
@@ -80,19 +84,19 @@ paths:
   Jej cień na ścianach zostaje w miejscu postoju, na kadłubie jest prawdziwy. Pod chwytakiem wisi ZAWIESIE (`_zawiesie`): pierścień z zaciskami i cztery liny, bo
   sama wieża między szczękami wyglądała na zawieszoną w powietrzu.
 - Broń na barce, suwnicy i dronach rysuje partia wież okrętów (`WiezeObraz.wolne`).
-- W czasie naprawy próg świateł siatki na kadłubie idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
+- W czasie naprawy próg świateł siatki na kadłubie (liczy się tylko przy dawnym świetle, reguła `gra-3d`) idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
   samo i w tym samym czasie nie może działać.
 - METALE I LAKIERY mają własne kody w alfie barwy (stal, tytan, grafit .44–.48, granat .50, szampan .52), czyta je tylko `materialDoku.js`. Pasy `aqua` świecą
   mocno tylko przy pracy (`iDok.z`), w spoczynku ledwo: krytycy słusznie nie wiedzieli, co jest czynne.
 - SPAWANIE (`RuchDoku._robota`): każda osadzona płyta, belka i blacha to spoina, którą ramię obchodzi palnikiem parę sekund; między nimi czeka tam, gdzie zaraz
   siądzie płyta. Spodu pilnują pary dronów. Test wymaga łuku przez większość naprawy.
 - RAMIONA wychodzą od ściany tylko na czas naprawy, w spoczynku stoją złożone. Pusty dok po 14 s przestaje się liczyć (`RuchDoku.stoi`).
-- W doku znikają przyrządy lotu, cele podróży i znaczniki planet (`body.w-doku` w `panelDoku.js`), a lampy doku nad okrętem świecą mocniej (`modulStoczni.dok.mnoznik`).
+- W doku znika pas walki i znaki w świecie (`body.w-doku` w `panelDoku.js` i `widac()` interfejsu), a lampy doku nad okrętem świecą mocniej (`modulStoczni.dok.mnoznik`).
 - Jasność lamp nad okrętem i łuków zależy od jasności kadłuba (`jasnosc.js`): moc dobrana pod Atlasa przepalała białą Aquilę i jacht.
 - KAMERA: ten sam rig co w ringu (`prowadzDok` w `rozpoznajRing`), okiem od strony kosmosu, gdzie nie zasłania jej suwnica. W czasie wymiany
   kadr podchodzi do gniazda i barki (`miejscePracy` → `kuPracy`, `przybliz` w rigu), bo z całego okrętu w kadrze nie widać, co robi suwnica.
 - PRZESKOK okrętu (szybka próba, narzędzia) przechodzi przez `kameraNa`: kamera ringu czeka na okręt w `ring.start` i bez tego nie prowadzi aż do klawisza Alt.
-- KLIK w gniazdo: moduł walki stoi na liście przed dokiem i zabierał każdy LPM, dlatego w doku go oddaje.
+- LPM w doku nic nie robi: moduł walki, który stoi na liście przed dokiem, oddaje go, a dok go zjada, więc okręt nie strzela i nie wskazuje celów.
 
 ## Jak sprawdzić
 

@@ -23,14 +23,15 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, uniform, vec2, vec3, vec4, float, sign, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
+  Fn, If, attribute, length, uniform, vec2, vec3, vec4, float, sign, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
   positionGeometry, varyingProperty, step, mix, fract, fwidth, clamp, smoothstep
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { siatkiPortowC } from './portyC.js';
 import { GlebiaStoczni } from './glebiaStoczni.js';
-import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
+import { sloncePunktu, swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
+import { poleRingu } from './poleSwiatla21.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { lukRuchu21 } from './lukTN.js';
 import { ustawOdbiciaRingu } from './swiatloRingu.js';
@@ -189,7 +190,8 @@ function ustawRuchOrbity(dane, ruchome, { orbita, pula }, czas) {
   }
 }
 
-function geometria(data, count) {
+/** Partia sześcianów 1 × 1 × 1 z danymi `daneInstancji` (atrybuty iA…iD). */
+export function geometria(data, count) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const geo = new THREE.InstancedBufferGeometry();
   geo.setIndex(box.index);
@@ -259,7 +261,8 @@ function wezlyPolozenia(U, pref) {
   return { positionNode, v };
 }
 
-function materialBryl(U) {
+const LAMPY_HALI = 1.2, ODSUN = 90;      // moc wypieku na bryłach i odczyt przed ścianą [m]: w jej wnętrzu pole ma średnią z obu stron
+export function materialBryl(U) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'ringStocznia/bryły';
   const { positionNode, v } = wezlyPolozenia(U, 'Sb');
@@ -281,7 +284,14 @@ function materialBryl(U) {
     const siatka = float(1.0).sub(smoothstep(3.0, fK.add(6.0), dG)).mul(clamp(float(1.0).sub(fK.div(22.0)), 0.0, 1.0)).mul(0.12).toVar();
     // poziom dobrany do zrzutów w grze (post gry: ACES z ekspozycją — szarości 0,2 przy pełnym Lambercie wychodziły białe)
     const otoczenie = float(0.07).add(n.z.mul(0.5).add(0.5).mul(0.045));
-    const cien = swiatloPortu(n, U.slonce, .36, otoczenie, U.droga).mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
+    const punkt = sloncePunktu(n), swiatlo = vec3(swiatloPortu(n, U.slonce, .36, otoczenie, U.droga, { punkt })).toVar();
+    // Hala C ma dach, więc Słońce jej nie rozjaśnia: jej lampy sufitu, szyldy i okna świecą na ściany i pokłady z tego samego wypieku, co na okręty.
+    // Tylko w cieniu i do 30 km od oka: na ścianach w Słońcu lamp nie widać, a odczyt pola kosztuje.
+    if (U.droga) {
+      const lampy = float(0).toVar(); lampy.assign(max(smoothstep(.4, .7, punkt.okolica).oneMinus(), smoothstep(.02, .2, punkt.lum).oneMinus()).mul(smoothstep(20000, 30000, length(punkt.P)).oneMinus()));
+      If(lampy.greaterThan(.001), () => { swiatlo.addAssign(poleRingu(punkt.P.add(n.mul(ODSUN))).natezenie(n).mul(LAMPY_HALI).mul(lampy)); });
+    }
+    const cien = swiatlo.mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
     const col = vec3(v.col).toVar();
     const em = float(v.emis).toVar();
     const jestEm = step(0.001, em);
@@ -337,6 +347,8 @@ export class KlockiStoczni3D {
     this.glebia = null;
     /** Przebudowa list miasta ringu 21 w porcjach (false — naraz; tylko narzędzia pomiaru: `__gra.stocznia.porcje`). */
     this.porcjeMiasta = true;
+    /** Czas gry [s] tej klatki (klej strony): z niego jest ruch małych statków po lewej stronie, więc pauza go zatrzymuje. */
+    this.czasGry = 0;
     const p = uklad.poczatek;
     const s = uklad.srodekRingu;
     this.U = {
@@ -390,6 +402,7 @@ export class KlockiStoczni3D {
       this.stats.instancjeDachu = D.count;
     }
     if (this.porty.length || u.droga?.korpus) {
+      if (u.droga?.korpus) { u.droga.korpus.bezPokladu = !!this.przesla?.lewa; u.droga.korpus.brzeg = this.przesla?.lewa?.brzeg ?? null; }      // poziome pole od strony kosmosu ma własną siatkę (`src/3d/lewa21/`), a kadłub wykończenie według jej brzegu
       const modele = siatkiPortowC(this.porty, u.poczatek, U.slonce, u.droga?.korpus, BARWY_STOCZNI, U.czas, U.atlas, U.kurs);
       for (const m of modele) { grupa.add(m); this.siatki.push(m); }
       this.glebia = new GlebiaStoczni(grupa, modele);
@@ -423,6 +436,8 @@ export class KlockiStoczni3D {
     } };
     Core3D.addFxStep(this._krok);
     // Światło odbite miasta ringu 21: `warm` kroku tworzy kernele synchronicznie, więc musi iść tutaj, pod kurtyną.
+    this._lewa = this.przesla?.lewa ?? null;
+    if (this._lewa) Core3D.addFxStep(this._lewa.krok);
     this._odbicia = this.przesla?.miasto?.odbicia ?? null;
     if (this._odbicia) Core3D.addFxStep(this._odbicia.krok);
     const gotowe = () => { this.rozgrzany = true; this.stats.rozgrzany = true; for (const m of this.siatki) m.visible = true; };
@@ -447,7 +462,7 @@ export class KlockiStoczni3D {
     if (droga?.pula && liczy) {
       const s = this.uklad.srodekRingu;
       droga.pula.luk = (droga.orbita.kat - Math.atan2(y - s.y, x - s.x)) * droga.orbita.r;
-      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany && !pod, oko, this.porcjeMiasta ? budzet : null);
+      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany && !pod, oko, this.porcjeMiasta ? budzet : null, this.czasGry);
     }
     if (this.dok) {
       const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);
@@ -495,6 +510,11 @@ export class KlockiStoczni3D {
       this.grupa.parent?.remove(this.grupa);
       for (const m of this.siatki) m.geometry.dispose();
       for (const mat of new Set(this.siatki.map(m => m.material))) mat.dispose();
+    }
+    if (this._lewa) {
+      Core3D.fx?.removeStep?.(this._lewa.krok);
+      this._lewa.dispose();
+      this._lewa = null;
     }
     if (this._odbicia) {
       Core3D.fx?.removeStep?.(this._odbicia.krok);

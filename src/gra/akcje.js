@@ -17,6 +17,7 @@ import { AKCJE_PRZELACZNIKOW } from './przelaczniki/akcje.js';
 import { AKCJE_PYLU } from './pyl/akcje.js';
 import { AKCJE_SLONCA } from './slonce/akcje.js';
 import { AKCJE_SWIATLA } from './swiatlo/akcje.js';
+import { AKCJE_SWIATEL } from './swiatla/akcje.js';
 import { AKCJE_AI } from './ai/akcje.js';
 import { AKCJE_KADRU } from './kadr/akcje.js';
 import { AKCJE_TARCZ } from './tarcze/akcje.js';
@@ -26,6 +27,9 @@ import { AKCJE_MYSLIWCOW } from './mysliwce/akcje.js';
 import { AKCJE_PERF } from './perf/akcje.js';
 import { AKCJE_TORU } from './tor/akcje.js';
 import { AKCJE_DOKU } from './dok/akcje.js';
+import { AKCJE_MAPY } from './mapa/akcje.js';
+import { AKCJE_WEZWAN } from './wezwania/akcje.js';
+import { AKCJE_UZBROJENIA } from './uzbrojenie/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
@@ -63,7 +67,7 @@ const AKCJE_BAZOWE = [
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_PLANETY, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PERF, ...AKCJE_TORU, ...AKCJE_DOKU, ...AKCJE_PRZELACZNIKOW]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_PLANETY, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_SWIATEL, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PERF, ...AKCJE_TORU, ...AKCJE_DOKU, ...AKCJE_MAPY, ...AKCJE_WEZWAN, ...AKCJE_UZBROJENIA, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */
@@ -124,5 +128,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D kurs · Q/E bok · R/F pion · ↓↑ dziób (jak drążek) · ←→ beczka · Spacja wyrównaj · L stabilizacja · Home do płaszczyzny · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · U kolej ringu (przy stacji) · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
+  return 'W/S ciąg · A/D kurs · Q/E bok · R/F pion · ↓↑ dziób (jak drążek) · ←→ beczka · Spacja wyrównaj · L stabilizacja · Home do płaszczyzny · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · ; reflektor za kursorem · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · U kolej ringu (przy stacji) · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
 }

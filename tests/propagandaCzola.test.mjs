@@ -55,7 +55,7 @@ test('hasła są całe, wewnątrz ekranu, środkowe dokładnie na osi, a litery 
 test('własna taśma: rząd bez zawijania, a taśma miasta bez zmian', () => {
   const E = obraz(), { dane, W, H, hasla } = E.zlozone; assert.equal(H, TASMA.rzad * 11); const nr = E.rzedy.indexOf('okno-panoramy-2'), e = E.uklad.ekrany[nr];
   let poza = 0; for (let j = 0; j < TASMA.rzad; j++) for (const i of [0, 100, Math.floor(W / 2 - e.dlugosc / 2), Math.ceil(W / 2 + e.dlugosc / 2), W - 1]) if (dane[((nr * TASMA.rzad + j) * W + i) * 4]) poza++; assert.equal(poza, 0, 'litery poza ekranem');
-  const M = zlozTasmy('terra_nova', { tylko: ['praca'] }); assert.equal(M.H, 1024); assert.ok(M.hasla.praca.length >= 2 && hasla.praca === undefined);
+  const M = zlozTasmy('terra_nova', { tylko: ['praca'] }); assert.equal(M.H, TASMA.rzad * TASMA.rzedow); assert.ok(M.hasla.praca.length >= 2 && hasla.praca === undefined);
 });
 
 test('widać je od strony toru, z daleka stoją przed ścianą, w tunelu i na rampie wcale', () => {

@@ -103,6 +103,7 @@ export function gruntRegolitu(p, tex, u, v) {
     v.delta.assign(przes);
     v.warunki.assign(vec4(h, n.x, odleglosc, min(n.x, n.y)));
     v.pos.assign(pos);
+    if (u.walka) u.walka.wierzcholek(pos);
     return pos;
   })();
 }
@@ -252,6 +253,9 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     const naNoc = smoothstep(-0.1, 0.06, mu).oneMinus().mul(smoothstep(2300, 25000, dystans)).toVar();
     const noc = texture(tex.globus.noc, zMapy).grad(gx, gy).rgb.toVar(), jasnosc = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
     ziemia.addAssign(noc.mul(smoothstep(0.006, 0.025, jasnosc).mul(0.55).add(jasnosc.mul(jasnosc).mul(5))).mul(naNoc));
-    return kolorSceny(u, u.ladowisko ? u.ladowisko.barwa(v.pos, ziemia, slonce, float(0), ton, float(1)) : ziemia);
+    if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, slonce, float(0), ton, float(1)));
+    // Wybuchy i strzały (`walkaTSL.js`): po cieniu okrętu, bo świecą niezależnie od Słońca.
+    if (u.walka) ziemia.addAssign(u.walka.grunt({ n: normalna, barwa: wykop ? wykop.barwa : barwa, reszta: ziemia }));
+    return kolorSceny(u, ziemia);
   })();
 }

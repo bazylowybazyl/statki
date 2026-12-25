@@ -14,7 +14,7 @@ export function tlumienieSalwy(d) {
   return Math.sqrt(g * Math.sqrt(g));
 }
 
-function glos(audio, szyna) {
+export function glos(audio, szyna) {
   const pan = audio.createStereoPanner(), gain = audio.createGain();
   pan.connect(gain).connect(szyna);
   return { pan: pan.pan, gain: gain.gain, wejscie: pan, zrodlo: null,
@@ -22,7 +22,7 @@ function glos(audio, szyna) {
     ladunek: null, okret: -1, wieza: -1 };
 }
 
-function przestrzen(v, cam, t, start) {
+export function przestrzen(v, cam, t, start) {
   const p = cam.position, r = cam.prawo;
   const x = v.x - p.x, y = v.y - p.y, z = v.z - p.z, d = Math.sqrt(odleglosc(x, y, z));
   // Duży wybuch wypełnia szerszy kąt i niesie dalej. Ten sam kres zasięgu 16 tys. j.

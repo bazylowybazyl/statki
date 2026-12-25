@@ -11,10 +11,12 @@ import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp, exp2, float, floor, fract, instanceIndex, length, log2, max, min, mix, normalize, pow, screenCoordinate, select, sin, smoothstep as gladkiProg, step, storage, uint, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { planetaWOdbiciu, swiatloPlanety } from '../tor21/materialToru.js';
 import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
 import { szkloTSL, ustawMieszanieSzkla } from '../szklo/szkloTSL.js';
 import { cienMiasta } from './cienMiastaB.js';
+import { lunaMiasta } from './morzeOdbicia.js';
 import { doSceny, zeSceny } from './ramaB.js';
 import { BITY_NUMERU, PAS } from './zestawListy.js';
 
@@ -23,8 +25,10 @@ export const smoothstep = (a, b, x) => (typeof a === 'number' && typeof b === 'n
 
 /** Strojenie wyglądu (stałe: jeden graf). Dzień dobrany do kadrów projektu, noc do `po_rampie-noc.png`. */
 export const WYGLAD = Object.freeze({
-  slonce: .84, niebo: [.125, .146, .180], zWody: [.075, .135, .135], zPlacow: [.100, .088, .068], nocNieba: [.056, .057, .061], nocMiasta: [.080, .063, .047], nocWody: [.010, .058, .070], luna: 1.05, lunaDzien: .55, LUNA: 4
+  slonce: .84, niebo: [.125, .146, .180], zWody: [.075, .135, .135], zOtchlani: [.118, .100, .076], zPlacow: [.100, .088, .068], nocNieba: [.056, .057, .061], nocMiasta: [.080, .063, .047], nocWody: [.010, .058, .070], luna: 1.05, lunaDzien: .55, LUNA: 4, podlogi: 2.1
 });
+/** Ile dawnych stałych zostaje przy świetle tylko ze źródeł: nieba w próżni nie ma, a za resztą stoją oświetlone place, woda i lampy. */
+export const ZE_ZRODEL = Object.freeze({ niebo: .4, odbite: .6, nocNieba: .15, nocMiasta: .55, planeta: .4, lustro: .25 });
 /** Gładki szum wartości na kracie 1 × 1. */
 const szum2 = (p) => { const i = floor(p).toVar(), f = fract(p).toVar(), u = f.mul(f).mul(float(3).sub(f.mul(2))).toVar(); return mix(mix(los2(i), los2(i.add(vec2(1, 0))), u.x), mix(los2(i.add(vec2(0, 1))), los2(i.add(1)), u.x), u.y); };
 const los1 = (p) => fract(sin(p).mul(43758.5453)), los2 = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)), rowne = (a, b, d) => step(abs(a.sub(b)), d);
@@ -99,7 +103,7 @@ function okna(p, n, vt, vn, vz, E, noc, ziarno, dx, dy) {
 
 /** Bryły zestawu. Wzory są policzone, jedyna tekstura to mapa cienia miasta. `maska` — wersja z odrzucaniem pikseli dla pasa progu. */
 export function materialZestawu({ B, U, W, slonce, maska = false, nazwa }) {
-  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cien = cienMiasta(W); mat.name = nazwa;
+  const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), cien = cienMiasta(W), podlogiNaScianie = lunaMiasta(W); mat.name = nazwa;
   const vp = varyingProperty('vec4', 'vMbP'), vn = varyingProperty('vec3', 'vMbN'), vR = varyingProperty('vec3', 'vMbR'), vNr = varyingProperty('vec3', 'vMbNr'), vK = varyingProperty('vec4', 'vMbK'), vL = varyingProperty('vec4', 'vMbL'), vF = varyingProperty('vec4', 'vMbF');
   mat.positionNode = Fn(() => {
     const w = wierzcholek(B, U, W, false); const f = zanik(w.odl, w.od, w.po).toVar();
@@ -136,23 +140,25 @@ export function materialZestawu({ B, U, W, slonce, maska = false, nazwa }) {
     const wid = vec3(widocznoscSlonca3D(P)).toVar(), dzien = clamp(float(luminancjaWidocznosci(wid)), 0, 1).toVar(), noc = max(dzien.oneMinus(), W.noc).toVar(), nl = max(dot(N, L), 0).toVar(), S = float(1).toVar();
     If(nl.greaterThan(0).and(dzien.greaterThan(.002)), () => { S.assign(cien(vR, Nr)); });
     const wCieniu = smoothstep(.0, .34, ao).mul(.35).add(.65), s = wid.mul(S).mul(wCieniu).mul(vec3(1, .955, .88)).mul(fasada.mul(-.30).add(1)).toVar(), gora = Nr.z.mul(.5).add(.5).toVar(), dol = gora.oneMinus().toVar();
-    // podświetlona laguna oświetla nocą dolne piętra i brzuchy budowli, w Zapadlisku jej nie ma
-    const hWody = vR.z.add(405).toVar(), nadWoda = exp(max(hWody, 0).div(-170)).mul(smoothstep(-40, 0, hWody)).toVar();
+    // laguna oświetla od spodu piętra i brzuchy budowli (nocą sama świeci); w Zapadlisku pod nimi są kamień i galerie, więc odbicie jest ciepłe
+    const hWody = vR.z.add(405).toVar(), nadLustrem = smoothstep(-40, 0, hWody).toVar(), nadWoda = exp(max(hWody, 0).div(-170)).mul(nadLustrem).toVar(), otwarcie = smoothstep(-1900, -250, hWody).mul(.58).add(.42).toVar();      // z dna Zapadliska widać mniej niż pół nieba: półświatek ma być ciemny, a neony ostre
     const E = s.mul(nl).mul(WYGLAD.slonce).toVar();
-    E.addAssign(vec3(...WYGLAD.niebo).mul(gora.mul(.75).add(.25)).mul(dzien).add(vec3(...WYGLAD.zWody).mul(dol).add(vec3(...WYGLAD.zPlacow).mul(gora.mul(dol).mul(4))).mul(dzien)).add(vec3(...WYGLAD.nocNieba).mul(gora.mul(.6).add(.4)).add(vec3(...WYGLAD.nocMiasta).mul(dol.mul(.8).add(.2))).add(vec3(...WYGLAD.nocWody).mul(dol.mul(.8).add(.2)).mul(nadWoda)).mul(noc.mul(.85).add(.15))).mul(ao.mul(ao).mul(.55).add(ao.mul(.45))));
-    E.addAssign(swiatloPlanety(P, N).mul(ao.mul(.8).add(.2)));
+    E.addAssign(vec3(...WYGLAD.niebo).mul(zostawZrodla(ZE_ZRODEL.niebo)).mul(gora.mul(.75).add(.25)).mul(dzien).add(mix(vec3(...WYGLAD.zOtchlani), vec3(...WYGLAD.zWody), nadLustrem).mul(dol).add(vec3(...WYGLAD.zPlacow).mul(gora.mul(dol).mul(4))).mul(dzien).mul(zostawZrodla(ZE_ZRODEL.odbite))).add(vec3(...WYGLAD.nocNieba).mul(zostawZrodla(ZE_ZRODEL.nocNieba)).mul(gora.mul(.6).add(.4)).add(vec3(...WYGLAD.nocMiasta).mul(zostawZrodla(ZE_ZRODEL.nocMiasta)).mul(dol.mul(.8).add(.2))).add(vec3(...WYGLAD.nocWody).mul(dol.mul(.8).add(.2)).mul(nadWoda)).mul(noc.mul(.85).add(.15))).mul(ao.mul(ao).mul(.55).add(ao.mul(.45))).mul(otwarcie));
+    E.addAssign(swiatloPlanety(P, N).mul(zostawZrodla(ZE_ZRODEL.planeta)).mul(ao.mul(.8).add(.2)));
     E.addAssign(luna.mul(mix(float(WYGLAD.lunaDzien), WYGLAD.luna, noc)));
     E.addAssign(wspolne.walka(N, P));
+    // podłogi świetlne i ekrany obok: ściana bierze ich barwę tym mocniej, im bliżej nich stoi
+    const zPodlogi = podlogiNaScianie(vR, Nr).mul(WYGLAD.podlogi).toVar(); E.addAssign(zPodlogi);
     // ── Połysk i odbicie ──
     const R = N.mul(dot(N, V).mul(2)).sub(V).toVar(), H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar(), gl = max(szyba, max(woda, gladka)).toVar();
-    const otoczenie = planetaWOdbiciu(P, R, mix(float(.30), .05, gl)).add(mix(vec3(.030, .060, .066).mul(dzien).add(vec3(.004, .014, .017)), vec3(.040, .052, .070).mul(dzien).add(vec3(.006, .008, .012)), smoothstep(-.15, .25, R.z))).toVar();
+    const otoczenie = planetaWOdbiciu(P, R, mix(float(.30), .05, gl)).add(mix(vec3(.030, .060, .066).mul(dzien).add(vec3(.004, .014, .017)), vec3(.040, .052, .070).mul(dzien).add(vec3(.006, .008, .012)), smoothstep(-.15, .25, R.z)).mul(zostawZrodla(ZE_ZRODEL.lustro))).toVar();
     const polysk = s.mul(min(nl.mul(4), 1)).mul(pow(nh, mix(float(34), 260, gl)).mul(mix(float(.16), 2.1, gl))).mul(F5.mul(2.5).add(1)).toVar();
     const kolor = barwa.mul(E).add(polysk.mul(mix(vec3(1), barwa.mul(3), mosiadz))).add(otoczenie.mul(F5.mul(.8).add(mix(float(.045), .16, posadzka)).mul(ao))).toVar();
-    If(mosiadz.greaterThan(.5), () => { kolor.assign(barwa.mul(E).mul(.62).add(barwa.mul(otoczenie.mul(2.4).add(E.mul(.42)).add(vec3(.05)))).add(polysk.mul(barwa).mul(2.4))); });
+    If(mosiadz.greaterThan(.5), () => { kolor.assign(barwa.mul(E).mul(.62).add(barwa.mul(otoczenie.mul(2.4).add(E.mul(.42)).add(zostawZrodla(0).mul(.05)))).add(polysk.mul(barwa).mul(2.4))); });
     If(max(szyba, fasada).greaterThan(.5), () => {
       // promień oka w osiach ściany: wzdłuż niej, w głąb i w pionie (model stoi pionowo, więc wystarczy rama miasta)
       const Vr = zeSceny(W, V).toVar(), m = Nr.xy.div(max(length(Nr.xy), .02)).toVar();
-      const w = okna(p, n, dot(Vr.xy, vec2(m.y, m.x.negate())).negate(), max(dot(Vr.xy, m), .12), Vr.z.negate(), E, noc, ziarno, dx, dy); const szklo = mix(w, vec3(.030, .040, .046).add(vec3(1, .66, .36).mul(noc.mul(.05))), smoothstep(.75, .92, abs(n.z))).add(otoczenie.mul(F5.mul(.9).add(.075))).add(polysk.mul(.8)).toVar();
+      const w = okna(p, n, dot(Vr.xy, vec2(m.y, m.x.negate())).negate(), max(dot(Vr.xy, m), .12), Vr.z.negate(), E, noc, ziarno, dx, dy); const szklo = mix(w, vec3(.030, .040, .046).add(vec3(1, .66, .36).mul(noc.mul(.05))), smoothstep(.75, .92, abs(n.z))).add(otoczenie.mul(F5.mul(.9).add(.075))).add(polysk.mul(.8)).add(zPodlogi.mul(.20)).toVar();
       // elewacja z daleka (kody 0,290 / 0,302 / 0,314): warstwy po 14 m, biały okap nad pasem okien, pod okapem cień; na dachach sam kamień
       // im dalej, tym grubsze warstwy (14, 28, 56 m), żeby pas miał co najmniej trzy piksele i wieżowiec nie zlewał się w gładką bryłę
       const lg = log2(max(px.mul(2.8).div(14), 1)).toVar(), k0 = min(floor(lg), 2).toVar(), ok = exp2(k0).mul(14).toVar(), pasy = (o) => { const f = fract(p.z.div(o)).toVar(), m = clamp(px.div(o), .01, 1).toVar(); return smoothstep(m.negate(), m, udzialOkien.sub(f)).mul(smoothstep(m.negate(), m, f)); };

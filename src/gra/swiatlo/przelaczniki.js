@@ -26,3 +26,11 @@ export const PRZELACZNIK_KIERUNKU_SLONCA = Object.freeze({
   opcje: [{ wartosc: '49', etykieta: 'z góry 49°' }, { wartosc: '30', etykieta: 'niżej 30°' }, { wartosc: '0', etykieta: 'prawdziwy kierunek' }],
   domyslna: SWIATLO_DOMYSLNE.kierunek, tryb: 'naZywo'
 });
+
+/** Wspólny dla ringu i okrętów (uniform `ZRODLA.nowe`, `src/3d/swiatloZrodel.js`). Czeka na decyzję użytkownika (reguła `swiatlo-zrodel`). */
+export const PRZELACZNIK_ZRODEL = Object.freeze({
+  id: 'swiatloZrodla', nazwa: 'Światło tylko ze źródeł', krotko: 'światło ze źródeł',
+  opis: 'Nowe — jasno jest tam, gdzie świeci Słońce, lampa, neon, okno, silnik, pocisk albo wybuch: dachy i ściany ringu rzucają prawdziwe cienie, a bitwa oświetla kadłuby także w Słońcu. Dawne — ring równo jasny, bez cieni dachów i bram.',
+  opcje: [{ wartosc: 'nowe', etykieta: 'nowe' }, { wartosc: 'dawne', etykieta: 'dawne' }],
+  domyslna: 'nowe', tryb: 'naZywo'
+});

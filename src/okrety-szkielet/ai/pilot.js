@@ -6,7 +6,9 @@
 // w ciało, poziomowanie kadłuba (ω.x / ω.y), granica wysokości ± `granicaZ` od płaszczyzny startu; styk liczy fizyka.
 //
 // ZAMIAR (pisze mózg, 10 Hz — `mozg.js`): punkt (px, py), prędkość punktu (mvx, mvy — punkt jedzie z celem), promień
-// przybycia, kurs bojowy `face` (NaN — dziób w kierunku lotu), wysokość `zc`, dopalacz, przesunięcie separacji (sx, sy —
+// przybycia, kurs bojowy `face` (NaN — dziób w kierunku lotu), `wychyl` — ile dziób może od niego odejść w szybkim locie [rad]
+// (kolumna w ringu zmienia pas dyszami bocznymi, nie skrętem), `limit` — najwyższa prędkość zadana [j/s] (zakręt), wysokość `zc`,
+// dopalacz, przesunięcie separacji (sx, sy —
 // unik taranu i kul planet, [j/s]). Pilot co krok: prędkość zadana = prędkość punktu + dolot (hamowanie z tabeli) +
 // separacja; błąd prędkości w osiach kadłuba → W / S / Q / E; kurs: szybki lot — dziobem w kierunku lotu, wolno — kurs
 // bojowy (cofanie zostaje dziobem do wroga, jak `backFace` w `capitalAI.js`); obrót z hamowaniem przed kursem; pion —
@@ -16,13 +18,15 @@ import { createDriveTransmission } from '../../game/flight/driveTransmission.js'
 import { MODELE_SZKIELETU } from '../modele.js';
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
 import { DT } from '../stale.js';
+import { ograniczPredkosc } from './ring.js';
 
 const DEG = Math.PI / 180, TWO_PI = Math.PI * 2;
+const _V = new Float64Array(3);      // prędkość zadana z ograniczeniami przy ringu
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
 
 /** Zamiar lotu (obiekt trwały na okręt). */
 export function nowyZamiar() {
-  return { aktywny: false, px: 0, py: 0, mvx: 0, mvy: 0, przybycie: 60, face: NaN, zc: 0, dopalacz: false, sx: 0, sy: 0 };
+  return { aktywny: false, px: 0, py: 0, mvx: 0, mvy: 0, przybycie: 60, face: NaN, zc: 0, dopalacz: false, sx: 0, sy: 0, wychyl: Infinity, limit: Infinity };
 }
 
 /** Stan lotu NPC (`lot.js`) z napędem kadłuba okrętu (tabela lotu gry). */
@@ -35,9 +39,9 @@ export function lotOkretu(ok) {
 
 /**
  * Stery z zamiaru (bez kroku lotu) → `w` (wejście lotu). Czyste: stan ciała i zamiar na wejściu, klawisze na wyjściu
- * (test w Node). b — ciało główne, kurs [rad], sp — tabela lotu (`flightSpec`).
+ * (test w Node). b — ciało główne, kurs [rad], sp — tabela lotu (`flightSpec`), ring — ograniczenia przy ścianach ringu (`ring.js`) albo null.
  */
-export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
+export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT, ring = null) {
   const P = AI_OKRETOW.pilot;
   const px = b.pos.x, py = b.pos.y, vx = b.vel.x, vy = b.vel.y, vz = b.vel.z, om = b.angVel.z;
   // — prędkość zadana: punkt + dolot z hamowaniem tabeli + separacja
@@ -48,15 +52,21 @@ export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
   else vApp = d * 0.5;
   let vdx = Z.mvx + Z.sx, vdy = Z.mvy + Z.sy;
   if (d > 1e-6) { vdx += dx / d * vApp; vdy += dy / d * vApp; }
+  let vd = Math.sqrt(vdx * vdx + vdy * vdy);
+  if (vd > Z.limit) { vdx *= Z.limit / vd; vdy *= Z.limit / vd; vd = Z.limit; }
+  // — pion ku zc
+  const dz = Z.zc - b.pos.z;
+  let vzDes = Math.sign(dz) * Math.min(PION.maks * 0.8, Math.sqrt(2 * PION.trzymaj * 0.8 * Math.abs(dz)));
+  const przyScianie = ring !== null && ring.n > 0;
+  if (przyScianie) { _V[0] = vdx; _V[1] = vdy; _V[2] = vzDes; ograniczPredkosc(ring, _V); vdx = _V[0]; vdy = _V[1]; vzDes = _V[2]; vd = Math.sqrt(vdx * vdx + vdy * vdy); }
   const ex = vdx - vx, ey = vdy - vy;
-  const vd = Math.sqrt(vdx * vdx + vdy * vdy);
   // — kurs: szybki lot dziobem naprzód; wolno — kurs bojowy; cofanie (prędkość zadana > `cofanie` od kursu bojowego) —
   //   dziobem do wroga (ciąg wsteczny i hamulec)
   const lotKat = Math.atan2(vdy, vdx);
   let hdg = kurs;
   if (Number.isFinite(Z.face)) {
     const wstecz = Math.abs(zawin(lotKat - Z.face)) > P.cofanie;
-    hdg = vd > P.szybko && !wstecz ? lotKat : Z.face;
+    hdg = vd > P.szybko && !wstecz ? Z.face + Math.max(-Z.wychyl, Math.min(Z.wychyl, zawin(lotKat - Z.face))) : Z.face;
   } else if (vd > P.martwa * 2) hdg = lotKat;
   // — oś ciągu w osiach kadłuba
   const c = Math.cos(kurs), s = Math.sin(kurs);
@@ -69,12 +79,10 @@ export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
   w.dopalacz = !!Z.dopalacz && w.naprzod && Math.abs(bladKursu) < 0.2;
   // — obrót: prędkość kątowa zadana z drogi hamowania
   const wmax = (sp.turnRate || 30) * DEG, acc = (sp.turnAccel || 30) * DEG;
-  const wDes = Math.sign(bladKursu) * Math.min(wmax, Math.sqrt(2 * acc * 0.85 * Math.abs(bladKursu)));
+  let wDes = Math.sign(bladKursu) * Math.min(wmax, Math.sqrt(2 * acc * 0.85 * Math.abs(bladKursu)));
+  if (przyScianie && ((wDes > 0 && !ring.lewo) || (wDes < 0 && !ring.prawo))) wDes = 0;
   const tol = acc * dt;     // martwa strefa = przyrost ω w jednym kroku
   w.lewo = om < wDes - tol; w.prawo = om > wDes + tol;
-  // — pion ku zc
-  const dz = Z.zc - b.pos.z;
-  const vzDes = Math.sign(dz) * Math.min(PION.maks * 0.8, Math.sqrt(2 * PION.trzymaj * 0.8 * Math.abs(dz)));
   w.gora = vz < vzDes - P.pion; w.dol = vz > vzDes + P.pion;
   return w;
 }
@@ -88,7 +96,7 @@ export function krokPilota(ok, A, dt, lot3d, zStartu, wn = null, pier = null) {
   if (b.dead) return;
   const s = A.lot || (A.lot = lotOkretu(ok));
   const R0 = D._refreshRot(b), kurs = Math.atan2(R0[3], R0[0]);     // = ok.kurs() (bez wywołania — liczba bez pudełka)
-  if (Z.aktywny) steryZZamiaru(Z, b, kurs, s.spec, w, dt);
+  if (Z.aktywny) steryZZamiaru(Z, b, kurs, s.spec, w, dt, A.ring);
   else { w.naprzod = w.wstecz = w.lewo = w.prawo = w.bokL = w.bokP = w.gora = w.dol = w.dopalacz = false; }
   // stan lotu z ciała (jak gracz: wysokość lotu w środku przedziału `PION` — granicę trzyma scena)
   s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = kurs; s.omega = b.angVel.z;

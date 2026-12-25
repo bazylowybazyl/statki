@@ -10,13 +10,13 @@ import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
 const LAMPA = 1, OKNO = 2, NAV = 3, ZAR = 4;
 export function kanalSwiatla(nazwa, model) {
   switch (nazwa) {
-    case 'lampaBiala': case 'Mars • bialy': return LAMPA;
+    case 'lampaBiala': case 'Mars • bialy': case 'Mars • swietlowka': return LAMPA;
     case 'okno': case 'oknoPirat': case 'TN • okno_c': case 'Mars • okno': case 'Mars • lampka': return OKNO;
     case 'lampaCzerwona': case 'lampaZielona': case 'Mars • led': return NAV;
     case 'atlasZar': case 'zar': case 'TN • zar_j': return ZAR;
     // Wnętrza i ramki dysz Marsa (lampki z tego samego błękitu: `nazwaSwiecenia`, `partia.js`). Na mniejszych okrętach
     // żar pali się, dopóki okręt ma zasilanie, także przy wyłączonych silnikach.
-    case 'Mars • dysza': case 'Mars • lod': return model === 'supercapital-mars' ? ZAR : 0;
+    case 'Mars • dysza': case 'Mars • lod': return model === 'supercapital-mars' || model === 'olimp-mars' ? ZAR : 0;
     default: return 0;
   }
 }

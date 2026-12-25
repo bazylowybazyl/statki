@@ -3,7 +3,6 @@
 // fala skanu X jako rosnący pierścień. Wszystko w płaszczyźnie dysku, przycięte do niego rachunkiem (`koloWDysku`), bez
 // `clip` i bez pamięci podręcznej: podkład obraca się z kamerą, a kształtów w zasięgu jest kilka.
 // ============================================================
-import { RADAR_RGB } from '../radar/radarConfig.js';
 import { radarColor } from '../radar/radarSymbols.js';
 import { czoloFali, zRadaru } from './wejscie.js';
 import { koloWDysku, rzutuj } from './rzut.js';
@@ -70,14 +69,34 @@ function pierscien(ctx, r, we, o, c, s, pokladRgb, wyp, rgb, kraw, lw) {
   kreska(ctx, rgb, Math.min(1, kraw * 1.5), lw);
 }
 
+/** Wieże na brzegu ringu: `W` — po trzy liczby [x, y w układzie gry, 1 wielka albo 0 na murze]. Małe kropki w barwie budowli, bez podpisów i bez namiaru; przy zasięgu ponad `MUR_DO` same wielkie. */
+const MUR_DO = 20000, KROPKA = [0.95, 1.6];
+function wieze(ctx, r, we, W, c, s) {
+  const K = 1 / we.zasieg, u = we.kadr.u, od = we.zasieg > MUR_DO ? 1 : 0;
+  for (let duza = od; duza < 2; duza++) {
+    let ile = 0; ctx.beginPath();
+    for (let i = 0; i < W.length; i += 3) {
+      if (W[i + 2] !== duza) continue;
+      zRadaru((W[i] - we.okret.x) * K, (W[i + 1] - we.okret.y) * K, 0, c, s, p);
+      if (p.X * p.X + p.Y * p.Y > 0.96) continue;
+      rzutuj(r, p.X, p.Y, 0, q);
+      const b = Math.max(1, KROPKA[duza] * u * q.s);
+      ctx.moveTo(q.x + b, q.y); ctx.arc(q.x, q.y, b, 0, Math.PI * 2); ile++;
+    }
+    if (!ile) continue;
+    ctx.fillStyle = radarColor(we.barwy.budowla, duza ? 0.8 : 0.6);
+    ctx.fill();
+  }
+}
+
 /** Podkład dysku. c, s — cosinus i sinus `we.theta`, lw — grubość cienkiej linii [px]. */
 export function rysujPodklad(ctx, r, we, c, s, lw) {
-  const T = we.teren, O = we.okret, K = 1 / we.zasieg;
-  for (let i = 0; i < T.pasy.length; i++) pierscien(ctx, r, we, T.pasy[i], c, s, RADAR_RGB.rock, 0.1, RADAR_RGB.rock, 0.22, lw);
+  const T = we.teren, O = we.okret, K = 1 / we.zasieg, Q = we.barwy;
+  for (let i = 0; i < T.pasy.length; i++) pierscien(ctx, r, we, T.pasy[i], c, s, Q.skala, 0.1, Q.skala, 0.24, lw);
   for (let i = 0; i < T.kule.length; i++) {
     const o = T.kule[i];
     zRadaru((o.x - O.x) * K, (o.y - O.y) * K, 0, c, s, p);
-    const X = p.X, Y = p.Y, ro = o.r * K, slonce = o.rodzaj === 'slonce', rgb = slonce ? RADAR_RGB.structure : RADAR_RGB.body;
+    const X = p.X, Y = p.Y, ro = o.r * K, slonce = o.rodzaj === 'slonce', rgb = slonce ? Q.slonce : Q.cialo;
     ctx.beginPath();
     if (!obszar(ctx, r, X, Y, ro)) continue;
     ctx.fillStyle = radarColor(rgb, slonce ? 0.4 : 0.24);
@@ -85,7 +104,11 @@ export function rysujPodklad(ctx, r, we, c, s, lw) {
     ctx.beginPath();
     if (brzeg(ctx, r, X, Y, ro)) kreska(ctx, rgb, slonce ? 0.9 : 0.7, lw);
   }
-  for (let i = 0; i < T.pierscienie.length; i++) pierscien(ctx, r, we, T.pierscienie[i], c, s, RADAR_RGB.grid, 0.1, RADAR_RGB.structure, 0.5, lw);
+  for (let i = 0; i < T.pierscienie.length; i++) {
+    const o = T.pierscienie[i];
+    pierscien(ctx, r, we, o, c, s, Q.okrag, 0.08, Q.budowla, 0.55, lw);
+    if (o.wieze) wieze(ctx, r, we, o.wieze, c, s);
+  }
 }
 
 /** Fala skanu X: pas za czołem i ostre czoło. u — px na jednostkę projektu. */
@@ -98,11 +121,11 @@ export function rysujFale(ctx, r, we, c, s, u) {
   ctx.beginPath();
   if (obszar(ctx, r, X, Y, ro)) {
     if (ro > 0.12) obszar(ctx, r, X, Y, ro - 0.12);
-    ctx.fillStyle = radarColor(RADAR_RGB.ping, 0.1 * czolo.alfa);
+    ctx.fillStyle = radarColor(we.barwy.skan, 0.12 * czolo.alfa);
     ctx.fill('evenodd');
   }
   ctx.beginPath();
   if (!brzeg(ctx, r, X, Y, ro)) return;
-  kreska(ctx, RADAR_RGB.ping, 0.28 * czolo.alfa, 3 * u);
-  kreska(ctx, RADAR_RGB.ping, 0.95 * czolo.alfa, Math.max(1, 1.1 * u));
+  kreska(ctx, we.barwy.skan, 0.28 * czolo.alfa, 3 * u);
+  kreska(ctx, we.barwy.skan, 0.95 * czolo.alfa, Math.max(1, 1.1 * u));
 }

@@ -9,7 +9,7 @@
 // na której maleje cała łąka naraz.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atomicAdd, atomicStore, attribute, clamp, cos, dot, exp, float, floor, fract, instanceIndex, length, max, mix, normalize,
+  Fn, If, abs, atomicAdd, atomicLoad, atomicStore, attribute, clamp, cos, dot, exp, float, floor, fract, instanceIndex, length, max, mix, normalize,
   sin, smoothstep, step, storage, texture3D, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { mozeBycZielono, probka, smooth, N, SKALE, TAU } from './pole.js';
@@ -51,7 +51,7 @@ export function barwaLaki(siano, rozrzut = 0) {
 /**
  * Światło na trawie, jedno dla źdźbeł i dla gruntu. `ku` — cosinus kąta między pionem łąki a Słońcem (z nachyleniem),
  * `cien` — ile Słońca przepuszczają chmury, `ray` — kierunek patrzenia. Materiał gruntu sam przyciemnia noc (`noc: false`).
- * AGENT: kolejne źródło światła (wybuchy, strzały) dochodzi tutaj, w tym jednym miejscu.
+ * AGENT: światło wybuchów i strzałów dokłada kernel `walka` niżej, raz na kępę, a w pikselu gruntu `walkaTSL.js`.
  */
 export function swiatloTrawy(p, u, { ku, cien, ray, noc = true }) {
   const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
@@ -308,6 +308,20 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
       });
     })().compute(ILE);
     wybierz.name = 'trawa: ' + pietro.nazwa;
+    // Światło wybuchów (`walkaTSL.js`): raz na wybraną kępę, tylko gdy coś świeci. Dokłada się do światła słońca, więc rysunek o nim nie wie.
+    const walka = Fn(() => {
+      const bliskich = zm(uint, atomicLoad(licznik.element(uint(1)))), dalszych = zm(uint, atomicLoad(licznik.element(uint(6))));
+      If(instanceIndex.lessThan(bliskich).or(instanceIndex.greaterThanEqual(uint(ILE).sub(dalszych))), () => {
+        const nr = instanceIndex.mul(uint(KEPA)), lok = zm(vec4, zapis.element(nr)), zrodlo = pogoda.walka.kepa(lok.xyz);
+        If(pogoda.walka.pada(zrodlo), () => {
+          const swiatlo = zm(vec4, zapis.element(nr.add(uint(1)))), stok = zm(vec4, zapis.element(nr.add(uint(2))));
+          const barwa = zm(vec3, zabarw(barwaLaki(abs(lok.w)), p.profil?.rosliny?.barwa)), n = zm(vec3, normalize(vec3(stok.xy.negate(), 1)));
+          const swieci = pogoda.walka.rosliny({ n, barwa, reszta: barwa.mul(swiatlo.xyz), zdzbla: true, zrodlo });
+          zapis.element(nr.add(uint(1))).assign(vec4(swiatlo.xyz.add(swieci.div(max(barwa, 0.004)).mul(odw(korony.probkuj(lok.xyz).mul(0.5)))), swiatlo.w));
+        });
+      });
+    })().compute(ILE);
+    walka.name = 'trawa: ' + pietro.nazwa + ', światło wybuchów';
 
     const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false, side: THREE.DoubleSide });
     mat.name = 'Planeta 21 — nowa trawa, ' + pietro.nazwa;
@@ -374,10 +388,10 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
     });
     obiekty.push(...meshe);
     jadra.push(zeruj, wybierz);
-    return { okno, meshe, zeruj, wybierz, pietro, rozkaz };
+    return { okno, meshe, zeruj, wybierz, walka, pietro, rozkaz };
   });
 
-  const doPolicz = [];
+  const doPolicz = [], oswietlane = [];
   return {
     obiekty, wlaczona, pietra,
     /** Po przełączeniu dawna trawa znika dopiero, gdy najbliższe piętro nowej jest zasiane. */
@@ -385,7 +399,7 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
     /** Raz na klatkę, zamiast okien dawnej trawy. Zwraca `true`, gdy wszystkie potrzebne płaty stoją. */
     ustaw(lon, lat, wys, s) {
       let komplet = true;
-      doPolicz.length = 0;
+      doPolicz.length = oswietlane.length = 0;
       macierz.multiplyMatrices(u.kamera.projectionMatrix, u.kamera.matrixWorldInverse);
       kadr.setFromProjectionMatrix(macierz, u.kamera.coordinateSystem);
       // `lokalna` kamera stoi w (0, 0, wys) osi E, N, pion.
@@ -397,15 +411,20 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
         for (const m of q.meshe) m.visible = widac;
         if (gotowe === false) komplet = false;
         if (q === pietra[0] && gotowe !== false) this.gotowa = true;
-        if (widac) doPolicz.push(q.zeruj, q.wybierz);
+        if (widac) { doPolicz.push(q.zeruj, q.wybierz); oswietlane.push(q.walka); }
       }
       return komplet;
     },
-    ukryj() { for (const q of pietra) for (const m of q.meshe) m.visible = false; doPolicz.length = 0; this.gotowa = false; },
+    ukryj() { for (const q of pietra) for (const m of q.meshe) m.visible = false; doPolicz.length = oswietlane.length = 0; this.gotowa = false; },
     krok: {
       name: 'Planeta 21 — wybór trawy',
       warm({ renderer }) { renderer.compute(jadra); },
       update({ renderer }) { if (doPolicz.length) renderer.compute(doPolicz); }
+    },
+    /** Światło wybuchów na wybranych kępach, po kroku wyżej. `jest` — czy cokolwiek świeci. Tylko w scenie z `pogoda.walka`. */
+    swiatlo: {
+      warm({ renderer }) { renderer.compute(pietra.map(q => q.walka)); },
+      update({ renderer }, jest) { if (jest && oswietlane.length) renderer.compute(oswietlane); }
     }
   };
 }

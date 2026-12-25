@@ -396,6 +396,7 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   }
   // życie pocisku: do punktu wyprzedzenia + zapas, przy prędkości względnej pocisku (broń × k; prędkość okrętu bez znaczenia)
   // Flak ma też zapalnik czasowy ustawiony na punkt wyprzedzenia.
+  if (B.energia > 0 && walka.nastawy.zasoby && !W.zasoby.bierzWprost(B.energia)) return;      // laser PD bez energii czeka
   walka._pdZycie[0] = lot.predkosc > 0 ? (l + (PD_FLAK[bi] ? 0 : PD.zapasLotu)) / lot.predkosc : 0;
   walka._pdDlugosc[0] = l + PD.zapasLotu;      // wiązka (laser PD): do celu z zapasem
   walka.strzalPd(ok, w, i, B, bi, _wy, _kd, _v);

@@ -41,7 +41,7 @@ export const maBastiony = (zestaw) => { const m = zestaw?.modele ?? zestaw?.czes
 export function otworzMiasto(R, wejscie, D) {
   if (!wejscie?.orbita || !D || !miastoWlaczone(R)) return null;
   const uklad = utworzUkladB({ orbita: wejscie.orbita, dane: D.dane, mapy: D.mapy, osiedla: D.osiedla });
-  uklad.bryly = D.bryly ?? null;
+  uklad.bryly = D.bryly ?? null; uklad.osiedla = D.osiedla ?? null;      // osiedla: ta sama granica z dawnym miastem powstaje w rdzeniu (`ring/budowa.js`)
   ustawMiastoB(wejscie.orbita, uklad, { bastiony: D.bastiony });
   return uklad;
 }

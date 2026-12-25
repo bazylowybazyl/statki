@@ -25,14 +25,15 @@ import { wyborStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_LOD, wczytajLod } from './lod.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
+import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, zoomStartu, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
-import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
+import { wczytajModele, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
 import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
+import { utworzPamiec } from './pamiec.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
@@ -146,7 +147,14 @@ async function main() {
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
-  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona');
+  const okretGracza = przelaczniki.dodaj({
+    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
+    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Olimp to superkapitał Marsa: superlaser w dziobie pod klawiszem 8 i bateria Deimos pod 4. Mars, jego mniejszy brat, ma samą baterię Deimos. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'custos', etykieta: 'Custos' }],
+    domyslna: 'atlas', tryb: 'przeladuj'
+  });
+  const superkapitalBitwy = przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
+  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', [okretGracza, superkapitalBitwy]);
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
   // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
@@ -189,12 +197,6 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true });
   okr3d.trybLod = przelaczniki.dodaj({ ...PRZELACZNIK_LOD, przyZmianie: v => { okr3d.trybLod = v; } });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
-  const okretGracza = przelaczniki.dodaj({
-    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz superkapitał do próby uzbrojenia. Aquila to nowy okręt Terra Novy. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
-    domyslna: 'atlas', tryb: 'przeladuj'
-  });
   const F = utworzFizyke(dane, {
     okretGracza: probaSzkla === 'gracz' ? 'proba-szkla' : okretGracza,
     // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
@@ -224,6 +226,7 @@ async function main() {
     let wierzch = 0;
     for (let i = 5; i < A.length; i += 6) if (A[i] > wierzch) wierzch = A[i];
     ustawZblizenie(kam, stan.ship.h, wierzch);
+    kam.zoom = kam.zoomCel = zoomStartu(kam);
   }
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
   if (!F.zdalna.gotowy) zglos('worker fizyki nie zgłosił gotowości w 20 s');
@@ -334,6 +337,7 @@ async function main() {
     sh.pos.x = sh.x = _g[0]; sh.pos.y = sh.y = _g[1];
     sh.vel.x = sh.vx = _f[0]; sh.vel.y = sh.vy = -_f[1]; sh.angle = -yaw;
     stan.playerPose.x = _g[0]; stan.playerPose.y = _g[1]; stan.playerPose.angle = -yaw;
+    stan.playerPose.rama = og ? og.rama : null;       // wysokość i przechył: reflektory okrętu (`addShipLights`)
     // wlot w kulę ciała z atmosferą (lądowanie — w budowie; bez blokady)
     S.wlot = wlotWCialo(kule, _g[0], _g[1], pos[2]);
     // kierunek DO słońca dla brył belek: jak światło słońca planet (ku Słońcu, elewacja z przełącznika „Światło Słońca”)
@@ -342,9 +346,11 @@ async function main() {
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);
     const tR = performance.now();
-    Core3D.render();
+    // ekran na całym oknie (mapa układu, uzbrojenie) rysuje własną scenę zamiast świata; gra pod nim biegnie dalej
+    if (ctx.scenaEkranu) Core3D.renderZone(ctx.scenaEkranu.scena, ctx.scenaEkranu.kamera, true); else Core3D.render();
     const tP = performance.now();
     modulyHak('poRenderze', ctx, T);
+    ctx.pamiec?.klatka();
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }
     // seria lekkiej broni przy trzymanym LPM
     if (S.mysz.lewy && S.bron === 'lekka' && !S.pauza && teraz - S.mysz.ost >= 1000 / BRONIE.lekka.kadencja) { S.mysz.ost = teraz; strzelEkran('lekka', S.mysz.x, S.mysz.y); }
@@ -366,6 +372,7 @@ async function main() {
   // ---------------------------------------------------------------------------------------------- rozgrzewka i start
   kurtyna('moduły gry…');
   await modulyStart(ctx);
+  const pamiec = ctx.pamiec = utworzPamiec(ctx);
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   klatka(performance.now());     // pierwsza klatka zgłasza to, co widać (planety, ring, pas, okręty)
@@ -373,6 +380,7 @@ async function main() {
   // Osłona na czas oczekiwania na GPU nie obejmuje niewysłanych zadań.
   await Core3D.warmup.flush?.({ timeoutMs: 30000, pelnaKolejka: true });
   S.czasy.flushMs = Math.round(performance.now() - tR);
+  pamiec.poWczytaniu();      // geometrie na kartę, kopie ze strony
   requestAnimationFrame(petla);
   await czekajKlatek(KLATKI_POD_KURTYNA);
   S.odsloniete = true;

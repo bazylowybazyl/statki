@@ -3,6 +3,7 @@
 import { abs, clamp, dot, exp, float, floor, fract, max, min, mix, sin, smoothstep, step, vec2, vec3 } from 'three/tsl';
 import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { swiatloPlanety } from '../tor21/materialToru.js';
+import { zostawZrodla } from '../swiatloZrodel.js';
 import { doSceny } from './ramaB.js';
 
 /** Światło dnia i nocy, te same miary co `WYGLAD` w `zestawMaterial.js`: biel prosto w Słońcu ma ok. 0,84. */
@@ -33,8 +34,9 @@ export const dzienZ = (wid) => clamp(float(luminancjaWidocznosci(wid)), 0, 1);
  */
 export function natezenie({ W, N, NS, relS, wid, dzien, cien, ao, nl = null, planeta = true }) {
   const n = nl ?? max(dot(N, W.slonce), 0), gora = N.z.mul(.5).add(.5), E = z3(wid.mul(cien).mul(trzy(SWIATLO.barwa)).mul(n).mul(SWIATLO.slonce));
-  E.addAssign(trzy(SWIATLO.niebo).mul(gora.mul(.75).add(.25)).mul(dzien).add(trzy(SWIATLO.nocNieba)).mul(ao));
-  if (planeta) E.addAssign(swiatloPlanety(relS, NS).mul(ao.mul(.8).add(.2)));
+  // Te same udziały co `ZE_ZRODEL` w `zestawMaterial.js`: w próżni nieba nie ma, zostaje planeta i światło odbite od miasta.
+  E.addAssign(trzy(SWIATLO.niebo).mul(zostawZrodla(.4)).mul(gora.mul(.75).add(.25)).mul(dzien).add(trzy(SWIATLO.nocNieba).mul(zostawZrodla(.15))).mul(ao));
+  if (planeta) E.addAssign(swiatloPlanety(relS, NS).mul(zostawZrodla(.4)).mul(ao.mul(.8).add(.2)));
   return E;
 }
 export const doScenyN = (W, N) => doSceny(W, N);

@@ -127,6 +127,21 @@ export const SHIP_FLIGHT_SPECS = Object.freeze({
     // Dopalacz gracza (Shift): z tabeli napędów (driveModes.js — 1137 j/s od 2026-10-22; PRZELOTU nie ma).
     boostSpeed: PLAYER_HULL_DRIVE.atlas.boostSpeed
   }),
+  // „Augusta”, superkapitał Terra Novy 5,3 km (2026-12-25), gracz i NPC: trzy razy dłuższy od Atlasa, więc przy tym samym obrocie
+  // dziób leciałby bokiem kilometr na sekundę. Rozpęd ~5,5 s, zawrócenie ~26 s.
+  augusta: Object.freeze({
+    flightClass: 'supercapital',
+    maxSpeed: 418, accel: 78, decel: 98, strafeAccel: 30, reverseAccel: 28,
+    turnRate: 8, turnAccel: 3.4, ...C.supercapital,
+    boostSpeed: PLAYER_HULL_DRIVE.augusta.boostSpeed
+  }),
+  // „Olimp”, superkapitał Marsa (2026-12-25): więcej pancerza niż Augusta, więc wolniej się rozpędza i obraca.
+  olimp: Object.freeze({
+    flightClass: 'supercapital',
+    maxSpeed: 397, accel: 70, decel: 88, strafeAccel: 26, reverseAccel: 25,
+    turnRate: 7.2, turnAccel: 3, ...C.supercapital,
+    boostSpeed: PLAYER_HULL_DRIVE.olimp.boostSpeed
+  }),
   // Flagowiec — superkapitał Terra Novy od 2026-12-03 (dopracowany Colossus): NPC i kadłub z rynku latają jak Colossus.
   // Okręt startowy gracza (`flagship`) — wpis Atlasa (PLAYER_HULL_FLIGHT_SPEC): gracz lata jak dotąd.
   terran_flagship: Object.freeze({

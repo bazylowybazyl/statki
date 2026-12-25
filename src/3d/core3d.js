@@ -44,6 +44,7 @@ import { resizeRenderTarget } from './renderTargetResize.js';
 import { CZYSZCZENIE_AB, renderCzyszczac } from './czyszczenieWPassie.js';
 import { FxFrame, FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from './fx/fxFrame.js';
 import { Rozgrzewka, compileAsyncNaCelu } from './rozgrzewka.js';
+import { rozgrzejRysunekPosredni } from './rysunekPosredni.js';
 import { zainstalujKluczSwiatel } from './tsl/kluczSwiatel.js';
 import { syncSky3D } from './sky3D.js';
 import { setBillboard3DCamera, setBillboard3DView, setTiltLayerShift } from './tsl/billboard3D.js';
@@ -52,6 +53,7 @@ import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
 import { FOG_CACHE_MIN_ZOOM, FogNoiseCache } from './fog/fogOfWarPost.js';
 import { ZBIERACZ, ZGLOSZENIE_POWOD, wyslijZgloszenia, zainstalujZbieranieZgloszen } from './zbieraczZgloszen.js';
+import { lekkieModulyShaderow, obrazyPasami } from './pamiecKarty.js';
 import { RozmycieRuchu } from './rozmycie/rozmycieRuchu.js';
 
 // Rulon warpa zgina CAŁĄ grę (src/3d/warp/rulon.js): hak w każdym materiale węzłowym — zainstalowany
@@ -116,6 +118,13 @@ function uploadFullUnlessSame(utils, binding, orig, stats) {
   rec = { gpu, src: array, srcWords: new Uint32Array(array.buffer, array.byteOffset, words), words: new Uint32Array(words) };
   rec.words.set(rec.srcWords);
   data.__core3dShadow = rec;
+}
+
+// klasa bazowa wiązań storage (`StorageBuffer` three): najniższy prototyp z getterem `attribute`
+function prototypPola(b) {
+  let p = Object.getPrototypeOf(b), wynik = p;
+  for (; p && p !== Object.prototype; p = Object.getPrototypeOf(p)) if (Object.getOwnPropertyDescriptor(p, 'attribute')) wynik = p;
+  return wynik;
 }
 
 // pudło cienia kadłuba w masce słońca (hullShadowAabb) — bez alokacji w klatce
@@ -556,6 +565,14 @@ const _cienT = new THREE.Matrix4();
 export class PassShadowNode extends THREE.ShadowNode {
   static get type() {
     return 'PassShadowNode';
+  }
+
+  // Barwę mapy cienia czyta tylko cień przepuszczający światło (`shadowMap.transmitted`), którego gra nie używa: jeden kanał zamiast czterech
+  // to 16 MB zamiast 64 przy mapie 4096.
+  setupRenderTarget(shadow, builder) {
+    const r = super.setupRenderTarget(shadow, builder);
+    if (builder.renderer.shadowMap.transmitted !== true) r.shadowMap.texture.format = THREE.RedFormat;
+    return r;
   }
 
   /**
@@ -1337,13 +1354,17 @@ export const Core3D = {
       const value = adapter.limits?.[key];
       if (Number.isFinite(value)) requiredLimits[key] = value;
     }
+    // Pamięć przeglądarki (pamiecKarty.js): pasy obrazów przed zbieraczem zgłoszeń, moduły shaderów zaraz po init(). `?pamiecKarty=0` — narzędzia A/B.
+    const lekkaKarta = !/[?&]pamiecKarty=0(?:&|$)/.test(String(RenderWorld.pageSearch || ''));
+    if (lekkaKarta) obrazyPasami();
     // Zbieranie zgłoszeń kolejki (zbieraczZgloszen.js) PRZED urządzeniem: każdy enkoder, grupa wiązań i widok tekstury
     // three ma numer śledzenia — obiekt sprzed instalacji liczyłby się zachowawczo jako konflikt z każdym zapisem.
     if (this._submitBatchingWanted !== false && !/[?&]gpuSubmit=0(?:&|$)/.test(String(RenderWorld.pageSearch || ''))) {
       zainstalujZbieranieZgloszen();
     }
     const renderer = new THREE.WebGPURenderer({
-      canvas: this.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits
+      canvas: this.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits,
+      depth: this.jedenSwiat !== true      // na kanwę idzie sam quad obrazu końcowego, więc nowa gra nie zakłada jej głębi
     });
     // Bez zapasowego backendu: nieudane urządzenie = odrzucone init(), nie WebGL2.
     renderer._getFallback = null;
@@ -1359,6 +1380,7 @@ export const Core3D = {
       return this._failGpu(`init urządzenia: ${err?.message || err}`);
     }
     if (renderer.backend?.isWebGPUBackend !== true) return this._failGpu('backend nie jest WebGPU');
+    if (lekkaKarta) lekkieModulyShaderow(renderer.backend);
     this._configureRenderer(renderer);
     this.renderer = renderer;
     this._post = this._createPost(renderer);
@@ -1436,6 +1458,8 @@ export const Core3D = {
     };
     w.now(postQuad('_post'), { name: 'Core3D: post (uber, bloom)', target: canvas });
     w.now(postQuad('_postBezBloomu'), { name: 'Core3D: post bez bloomu', target: canvas });
+    // Kernel, którym przeglądarka sprawdza rekordy rysunków pośrednich, powstaje przy pierwszym z nich (31 ms): tu, pod kurtyną.
+    if (this.renderer) w.run('Core3D: pierwszy rysunek pośredni', () => rozgrzejRysunekPosredni(this.renderer));
     // Kernel pamięci szumu mgły wojny: pipeline compute powstaje synchronicznie przy pierwszym dispatchu — tu, pod
     // kurtyną menu (kratka 1 × 1 teksel; rozmiar do bufora przy pierwszym renderze z mgłą).
     const cache = this._fogCache;
@@ -1488,6 +1512,7 @@ export const Core3D = {
     zainstalujKluczSwiatel();
     this._coalesceUniformUploads(renderer);
     this._dedupeInterleavedUploads(renderer);
+    this._lekkieWiazaniaStorage(renderer);
     this._uniqueComputeListTimestamps(renderer);
     this._skipIntermediateResolves(renderer);
     this._installGpuFrameClock(renderer);
@@ -1558,6 +1583,25 @@ export const Core3D = {
         }
       }
       return orig.call(this, attribute);
+    };
+  },
+
+  // three r183: wiązanie bufora storage pamięta w `_buffer` tablicę, z jaką powstało, choć czyta zawsze `attribute.array`. Kopie
+  // oddane przez `oddajKopieCpu` (dym rakiet, ośrodek warpa, pule broni) zostawały więc na stronie: ok. 100 MB. Pole staje się widokiem
+  // na bieżącą tablicę. Klasa nie jest eksportowana: prototyp poprawia pierwsze wiązanie storage, które trafi na kartę.
+  _lekkieWiazaniaStorage(renderer) {
+    const utils = renderer?.backend?.bindingUtils;
+    if (!utils || typeof utils.createBindGroup !== 'function' || utils.__core3dLekkieStorage) return;
+    const orig = utils.createBindGroup;
+    let jest = false;
+    utils.__core3dLekkieStorage = true;
+    utils.createBindGroup = function (group, layout) {
+      for (const b of group.bindings) {
+        if (b.isStorageBuffer !== true) continue;
+        if (!jest) { jest = true; Object.defineProperty(prototypPola(b), '_buffer', { configurable: true, get() { return this.attribute?.array ?? null; }, set() {} }); }
+        if (Object.hasOwn(b, '_buffer')) b._buffer = null;      // powstało przed łatą; `delete` zmieniłby kształt obiektu z gorącej pętli
+      }
+      return orig.call(this, group, layout);
     };
   },
 
@@ -1924,14 +1968,24 @@ export const Core3D = {
     this.pxScale = bufH / height;
     const readyRenderer = this.gpuReady ? this.renderer : null;
     resizeRenderTarget(this.composerTarget, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.sunShadowTarget, bufW, bufH, readyRenderer);
+    // Nowa gra nie rysuje poświat planet do własnego celu (shader je wiąże, więc zostaje 1 × 1), a maska słońca i nakładka dostają pełny
+    // rozmiar przy pierwszym rysunku (`_pelnyCel`). Przy 5120 × 1440 to 0,5 GB karty.
+    for (const cel of [this.sunShadowTarget, this.overlayTarget, this.planetHaloTarget]) {
+      const czeka = this.jedenSwiat === true && cel?.__rysowany !== true;
+      resizeRenderTarget(cel, czeka ? 1 : bufW, czeka ? 1 : bufH, readyRenderer);
+    }
     resizeRenderTarget(this.distortionTarget, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.overlayTarget, bufW, bufH, readyRenderer);
     resizeRenderTarget(this.kilwaterBackdrop, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.planetHaloTarget, bufW, bufH, readyRenderer);
     // Bloom sam bierze rozmiar bufora rysowania w każdym renderze (BloomNode.updateBefore);
     // tu tylko skala rozdzielczości.
     if (this.bloomPass) this.bloomPass.resolutionScale = this._getBloomConfig().resolutionScale;
+  },
+
+  /** Cel, który w nowej grze czeka na pierwszy rysunek z rozmiarem 1 × 1 (`resize`): teraz dostaje rozmiar bufora sceny. */
+  _pelnyCel(cel) {
+    if (cel.__rysowany === true) return;
+    cel.__rysowany = true;
+    if (this.jedenSwiat === true) resizeRenderTarget(cel, this.composerTarget.width, this.composerTarget.height, this.renderer);
   },
 
   // Px bufora rysowania na px kanwy gry: skala renderu z opcji grafiki albo (bez niej) dawne
@@ -2290,6 +2344,16 @@ export const Core3D = {
     if (!(shadow.shadowNode instanceof PassShadowNode)) shadow.shadowNode = new PassShadowNode(this._sunShadowLight, { precyzyjny: this.jedenSwiat === true });
   },
 
+  // Sam odczyt mapy cienia Słońca gry dla materiałów spoza świateł sceny (ring: cień okrętów na posadzkach). Treść odświeża się przed
+  // passem gry, więc rysunki tego passa widzą bieżącą klatkę. null, dopóki mapy nie ma.
+  cienSlonca() {
+    const light = this._sunShadowLight, tekstura = light?.castShadow ? light.shadow?.shadowNode?.shadowMap?.depthTexture : null;
+    if (!tekstura || this.perfToggles?.threeShadows === false) return null;
+    const C = this._cienSlonca ??= { tekstura: null, swiatlo: null };
+    C.tekstura = tekstura; C.swiatlo = light;
+    return C;
+  },
+
   // Mapa cienia przed passem sceny: rzucający z warstw `layersMask` (kamera passa), odbiorcy tego passa
   // czytają świeżą mapę; passy bez żądania — ostatnią (planety, ring-planety — jak na WebGL).
   _requestSunShadowUpdate(toggles, layersMask) {
@@ -2377,6 +2441,7 @@ export const Core3D = {
       if (pass) pass.material.uniforms.uSunActive.value = 0;
       return false;
     }
+    this._pelnyCel(target);
     const uShafts = pass.material.uniforms;
     uShafts.uFieldOccOn.value = fieldOn ? fieldK : 0;
     // Węzeł tekstury nie przyjmuje null — bez pola zastępcza (i tak nieczytana).
@@ -2609,6 +2674,7 @@ export const Core3D = {
       } else if (pass === this.renderPassOrtho) this._passSunShadow(t, 1 << pass.layer, this.shadowCatcher, false);
       else if (pass === this.renderPassFg) this._passSunShadow(t, (1 << pass.layer) | (1 << SHADOW_WARM_LAYER), this.shadowCatcherFg, true);
       this._resolveSkipTarget = resolvePass !== null && pass !== resolvePass ? this.composerTarget : null;
+      if (pass === this.renderPassFg) this._runPoSwiecie();
       if (pass === this.renderPassKilwater) this._runKilwaterPass(pass);
       else if (smugaRuchu && (pass === this.renderPassOrtho || pass === this.renderPassFg)) {
         if (pass === this.renderPassOrtho) this._runSwiatZRozmyciem(pass);
@@ -3196,6 +3262,7 @@ export const Core3D = {
     if (fx) fx.stats.overlayLayer = layerOn;
     u.uOverlayLayerOn.value = layerOn ? 1 : 0;
     if (!layerOn) return;
+    this._pelnyCel(target);
     const renderer = this.renderer;
     const prevTarget = renderer.getRenderTarget();
     const before = this._renderInfoBefore;
@@ -3349,7 +3416,10 @@ export const Core3D = {
   // wojny; scena gry STOI (_syncSceneMatrices nie chodzi po zamrożonej scenie). Rulon gaszony na czas tej klatki
   // (uniform wspólny z passami świata — ustawia go warp, którego w strefie nie ma). Nieaktywna strefa = ta funkcja
   // nie jest wołana: klatka gry bez zmian.
-  renderZone(scene, camera) {
+  // EKRAN NOWEJ GRY na całym oknie (mapa układu, uzbrojenie — `ctx.scenaEkranu`, src/gra/start.js) rysuje się tą samą drogą, ale
+  // gra pod nim biegnie dalej: `swiatBiegnie` puszcza macierze sceny i klatkę efektów, inaczej emisje broni czekałyby
+  // w kolejkach i po zamknięciu ekranu wyszły naraz.
+  renderZone(scene, camera, swiatBiegnie = false) {
     if (!this.isInitialized || !this.gpuReady || !scene || !camera) return;
     const renderer = this.renderer;
     const tRenderTotal0 = performance.now();
@@ -3360,7 +3430,9 @@ export const Core3D = {
     }
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
+    if (swiatBiegnie) this._syncSceneMatrices();
     this._beginRenderInfo();
+    if (swiatBiegnie) this._runFxFrame(this.isFreePerspectiveCamera());
     const prevAutoClear = renderer.autoClear;
     const prevClearAlpha = renderer.getClearAlpha();
     const prevClearColor = this._clearColorScratch;
@@ -3742,6 +3814,36 @@ export const Core3D = {
       /** Oddaje pamięć karty. Następne `rysuj` przywraca rozmiar. */
       zwolnij: () => resizeRenderTarget(cel, 1, 1, renderer)
     };
+  },
+
+  // KROKI PO ŚWIECIE (światła okrętów, src/3d/swiatlaOkretow/): fn(kamera) po świecie i tarczach, przed FG — rysuje do własnych
+  // celów i dokłada do celu sceny (alfa bez zmian: niesie znaczniki Słońca). Głębia świata jest wtedy gotowa także przy rozmyciu
+  // ruchu; haki passa FG idą tam PRZED światem. Krok sam oddaje cel, kolor czyszczenia i warstwy kamery albo zostawia je tej pętli.
+  // Bez zgłoszeń nic się nie dzieje; przy wyłączonym passie FG kroki nie idą.
+  _poSwiecie: null,
+  addPoSwiecie(fn) {
+    if (typeof fn !== 'function') return fn;
+    const list = this._poSwiecie || (this._poSwiecie = []);
+    if (!list.includes(fn)) list.push(fn);
+    return fn;
+  },
+  removePoSwiecie(fn) {
+    const i = this._poSwiecie ? this._poSwiecie.indexOf(fn) : -1;
+    if (i >= 0) this._poSwiecie.splice(i, 1);
+  },
+  _runPoSwiecie() {
+    const list = this._poSwiecie;
+    if (!list || !list.length) return;
+    const renderer = this.renderer, before = this._renderInfoBefore, kamera = this.getPassCamera(this.renderPassFg.ortho);
+    this._readRenderInfoInto(before);
+    const t0 = performance.now(), maska = kamera.layers.mask, cel = renderer.getRenderTarget(), skip = this._resolveSkipTarget;
+    this._resolveSkipTarget = this.composerTarget;   // MSAA rozwiązuje dopiero ostatni pass sceny
+    try { for (let i = 0; i < list.length; i++) list[i](kamera); } finally {
+      renderer.setRenderTarget(cel);
+      kamera.layers.mask = maska;
+      this._resolveSkipTarget = skip;
+    }
+    this._addRenderInfoDelta('post', performance.now() - t0, before);
   },
 
   // Haki przed passem sceny (zadanie 23): fn(camera, pass) tuż przed renderer.render passa o tej nazwie

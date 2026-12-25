@@ -9,7 +9,8 @@
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, positionGeometry, smoothstep,
   sqrt, step, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { widocznoscMiasta } from './cienTarasu21.js';
 import { cienSlonca } from './cienSlonca21.js';
 import { partia21 } from './daneDzielnic21.js';
 import { OSIE_MIASTA, zmienna } from './materialMetropolii.js';
@@ -72,7 +73,7 @@ function material(L, mapa) {
     const wys = zmienna(dot(L, Z), float(0)), poziomo = zmienna(vec2(dot(L, X), dot(L, Y)), vec2(0));
     // Cień dłuższy niż trzy wysokości ginie w szumie ulicy, a prostokąt zasłaniałby pół skrzyżowania.
     const dl = zmienna(length(poziomo), float(0)), cot = min(dl.div(max(wys, .02)), 3);
-    const slonce = zmienna(luminancjaWidocznosci(widocznoscSlonca3D(rel)).mul(smoothstep(.03, .2, wys)).mul(max(0, wys)), float(0));
+    const slonce = zmienna(luminancjaWidocznosci(widocznoscMiasta(rel)).mul(smoothstep(.03, .2, wys)).mul(max(0, wys)), float(0));
     const d = zmienna(poziomo.div(max(dl, 1e-4)).mul(cot).negate().mul(step(.004, slonce)), vec2(0));
     const skala = c.w, D = zmienna(wiersz(DOLNA, typ).mul(skala)), G = zmienna(wiersz(GORNA, typ).mul(skala), vec4(0)), P = zmienna(wiersz(PIETRO, typ).mul(skala), vec2(0));
     // Halo styku sięga dalej przy pojeździe niż przy nogach. Rzut wierzchu bryły wyznacza resztę prostokąta.

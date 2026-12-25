@@ -54,16 +54,16 @@ export class UkladToru {
   /** Taśma reakcji (alarm, zwycięstwo) zamiast własnej: pola między filarami środkują jej hasła. */
   ustawRzad(rzad) { this.rzad = rzad; for (let i = 0; i < this.pasma.length; i++) { const p = this.pasma[i]; p.hasla = this.hasla[rzad ?? p.c.tasma]; } }
 
-  /** Listy egzemplarzy. `odkryty` — widać Akwedukt; `tunel` — jak daleko widać tunel i nawę [m], 0 = wcale; `zasieg` [m]. True, gdy się zmieniły. */
-  ustaw(sOka, odkryty, tunel, zasieg) {
-    const { o } = this, sektor = Math.round(sOka / o.krok), zas = Math.floor(zasieg / o.krok), maska = (odkryty ? 1 : 0) + 2 * Math.min(1000, Math.ceil(tunel / o.krok)); if (sektor === this.sektor && maska === this.maska && zas === this.zasieg && !this.ruszone) return false;
+  /** Listy egzemplarzy. `odkryty` — widać Akwedukt; `tunel` — jak daleko widać tunel i nawę [m], 0 = wcale; `zasieg` [m]; `tunelA` — jak daleko widać tunel pod miastem A. True, gdy się zmieniły. */
+  ustaw(sOka, odkryty, tunel, zasieg, tunelA = 0) {
+    const { o } = this, sektor = Math.round(sOka / o.krok), zas = Math.floor(zasieg / o.krok), maska = (odkryty ? 1 : 0) + 2 * Math.min(1000, Math.ceil(tunel / o.krok)) + 4096 * Math.min(1000, Math.ceil(tunelA / o.krok)); if (sektor === this.sektor && maska === this.maska && zas === this.zasieg && !this.ruszone) return false;
     this.ruszone = false; this.sektor = sektor; this.maska = maska; this.zasieg = zas; this.s0 = sektor * o.krok; const a0 = o.kat - this.s0 / o.r; this.x0 = o.r * Math.cos(a0); this.y0 = o.r * Math.sin(a0);
     for (const r of this.rodzaje) r.n = 0;
     this.pedListy = this.ped; for (const p of this.pasma) { const w = p.znak * this._wysuniecie(p); p.dr = -p.gora[1] * w; p.dz = p.gora[0] * w; }
     for (let q = 0; q <= 2 * zas; q++) {      // od najbliższych oka
       const lista = this.wgPrzesla.get(sektor + (q & 1 ? -((q + 1) >> 1) : q >> 1)); if (!lista) continue;
       for (const m of lista) {
-        if (m.s > this.sTunelu ? Math.abs(m.s - sOka) > tunel : !odkryty) continue;
+        if (m.s > this.sTunelu ? Math.abs(m.s - sOka) > tunel : this.dane.strefy[m.nr].podMiastemA ? Math.abs(m.s - sOka) > tunelA : !odkryty) continue;
         const r = this.rodzaje[m.rodzaj], d = r.dane, k = r.n++ * REKORD, p = this.pasma[m.pasmo];
         d[k] = (o.r + p.dr) * m.c - this.x0; d[k + 1] = (o.r + p.dr) * m.t - this.y0; d[k + 2] = Z_TORU + p.z + p.dz; d[k + 3] = m.obrot; d[k + 4] = m.znak * (m.s - this.s0) + m.prze; d[k + 5] = m.znak; d[k + 6] = p.tresc; d[k + 7] = p.d.dach ? -p.rozciag : p.rozciag;
       }
@@ -111,7 +111,7 @@ export class UkladToru {
     if (!(this.ped > 0) || this.sektor !== this.sektor) return 0;
     const { o, _M: M } = this, e = cam.position, sOka = this.sOka(e.x - srodek.x, e.y - srodek.y), ty = Math.tan(cam.fov * PI / 360) * 1.04, tx = Math.tan(cam.fov * PI / 360) * cam.aspect * 1.04; let ile = 0;
     for (const p of this.pasma) {
-      if (p.sOd > this.sTunelu - 1 ? this.maska < 2 : !(this.maska & 1)) continue; const b = Math.abs(p.bok);
+      if (p.sOd > this.sTunelu - 1 ? !(this.maska & 4094) : p.d.podMiastemA ? this.maska < 4096 : !(this.maska & 1)) continue; const b = Math.abs(p.bok);
       for (let i = 0; i + 1 < PUDLA.length; i++) {
         const od = PUDLA[i], po = PUDLA[i + 1]; if (p.d.bliskie && Math.max(-od, po) > 14000) continue; const s1 = Math.max(p.sOd, sOka + (od * od < 1 ? od * b : od)), s2 = Math.min(p.sDo, sOka + (po * po < 1 ? po * b : po)); if (s2 - s1 < 1) continue;
         let widac = false; for (let k = 0; k <= 6 && !widac; k++) { const kat = o.kat - (s1 + (s2 - s1) * k / 6) / o.r, x = (o.r + p.bok) * Math.cos(kat) + srodek.x - e.x, y = (o.r + p.bok) * Math.sin(kat) + srodek.y - e.y, z = Z_TORU + p.z - e.z, g = x * cam.przod[0] + y * cam.przod[1] + z * cam.przod[2]; widac = g > 0 && Math.abs(x * cam.prawo[0] + y * cam.prawo[1] + z * cam.prawo[2]) < g * tx + p.wys && Math.abs(x * cam.gora[0] + y * cam.gora[1] + z * cam.gora[2]) < g * ty + p.wys; }

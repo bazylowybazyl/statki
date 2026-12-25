@@ -7,6 +7,8 @@ paths:
   - "tests/dziala3D.test.mjs"
   - "src/3d/ships3d/weapons/*.js"
   - "scripts/blender/mars/*.py"
+  - "scripts/blender/olimp_mars/**"
+  - "scripts/dzwieki-olimp.py"
 ---
 
 # Superbronie i uzbrojenie Marsa w grze 3D
@@ -14,9 +16,11 @@ paths:
 ## Mars i bateria Deimos
 
 - F2 → Okręt gracza → Mars → Zastosuj uruchamia grę na `supercapital-mars`. Domyślny jest Atlas. Przełącznik
-  służy do porównania uzbrojenia superkapitałów do czasu wyboru docelowego sposobu zmiany okrętu. Trzecia pozycja, Aquila
-  (superkapitał Terra Novy, bez superbroni), czeka na ocenę użytkownika — reguła `supercapital-tn`.
-  Panel flot (G) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
+  służy do porównania uzbrojenia wielkich okrętów do czasu wyboru docelowego sposobu zmiany okrętu. Aquila i Augusta (Terra Nova, bez
+  superbroni) czekają na ocenę użytkownika — reguła `supercapital-tn`. Mars jest klasą kapitałową jak Aquila (użytkownik 2026-12-25),
+  a superkapitałem jest dużo większy „Olimp” (niżej).
+  Panel „Bitwa testowa” (`[`) pozwala wybrać stronę NPC. Model bez przypisanej strony jest neutralny.
+- Superbronie biorą energię z reaktora na początku ładowania i oddają ją po anulowaniu: reguła `energia-amunicja`.
 - `scripts/blender/mars/eksport_gry.py` eksportuje wariant pełny i rzadki oraz poziomy LOD 0,5 / 1 / 2.
   Wymaga warsztatu `.tmp/blender/fizyka-wspolne`. Po zmianie geometrii trzeba wygenerować cały pakiet,
   bo ponowne cięcie może zmienić numery płyt. Dwie dysze główne ARES biorą pozycje z części silników.
@@ -44,7 +48,7 @@ paths:
 
 - Wpisy `pancernik-mars`, `niszczyciel-mars`, `fregata-mars` w rejestrze (`mars: true`, `wiezeZPodstawy: true`), eksport
   `eksport_gry.py <model>` (reguła `okrety-glb`, § „Eksport okrętów Marsa do gry”). Strona domyślna — brak (neutralni jak
-  supercapital); panel G wystawia je po wybranej stronie, przycisk „Flota Marsa” wpisuje skład `SKLAD_MARSA` (supercapital,
+  supercapital); panel „Bitwa testowa” wystawia je po wybranej stronie, przycisk „Flota Marsa” wpisuje skład `SKLAD_MARSA` (supercapital,
   pancernik, 2 × M-07, 3 × M-14) do kolumny „Moja flota” albo „Wróg”.
 - Liczby: odpowiednik TN tej klasy × ~1,2 — tarcza 8 600 / 2 600 / 800 (`TARCZE_MODELI`), reaktor 1 100 / 540 / 240 HP
   (`RDZENIE_MODELI`: rdzeń rufy pancernika, przed osłoną reaktora M-07, komora paliwowa M-14), masa 60 / 30 / 12 tys.,
@@ -69,9 +73,46 @@ paths:
   1,6 s, 900 obrażeń, przebicie 320 / 5 j., przeładowanie 14 s, odrzut 4 j./s. Strzela tylko AI (gracz lata Atlasem albo
   supercapitalem); stan `ok.deimos` jak Deimos, obraz `profilDziala('mars_grot')`, dźwięk Deimosa.
 - Testy: `tests/marsOkrety.test.mjs`, `tests/dolneBaterie.test.mjs`, `tests/lodFloty.test.mjs`. Strona:
-  `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel G → „Flota Marsa” po stronie wroga,
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel pod `[` → „Flota Marsa” po stronie wroga,
   każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela);
   `--sceny wiezeMarsa` — pochylone wieże obu burt w spoczynku, z celem z boku i z góry, Bellator dla porównania.
+
+## Superkapitał Marsa „Olimp” (nazwa robocza)
+
+- W GRZE od 2026-12-25 („Trzeba też wymodelować supercapital Marsa (obecny Capital jak aquilla)”, po obejrzeniu modelu „wpinaj”): F2 →
+  „Okręt gracza” → Olimp, a jako NPC F2 → „Superkapitał w bitwie testowej” (Olimp albo oba), potem panel `[`. Model jest duży, więc gra
+  wczytuje go tylko wtedy (`naZyczenie`). Oba przełączniki są tymczasowe, ocena użytkownika czeka. Dotychczasowy okręt
+  (`supercapital-mars`) jest klasą kapitałową. W doku R01 i na kolei ringu Olimp się nie mieści i dostaje odmowę, jak Augusta.
+- Generator: `scripts/blender/olimp_mars/` (moduły `ol_*`, linie w `ol_linie.py`), warsztat kształtów z `supercapital_tn`, farby floty
+  Marsa. Podgląd `scena.py -- widoki=dziob,gora gwiazdy strugi`, siatki gry `poziom=1|2|3`, porównanie z Augustą `porownanie.py`, plansza
+  `plansza.py`, spis broni i próba ognia na wprost `spis.py`. Wyniki: `.tmp/blender/olimp-mars/`.
+- 5321 j. długości (Augusta 5344). Broń: superlaser, bateria Deimos w obu ramionach dziobu (utrata ramienia odbiera połowę luf), 12
+  czterolufowych Valkyrie IV, 42 Valkyrie, 40 Phobosów, 34 Flaki, 50 laserów PD, 30 kaset Hydry, 12 rur torped Kerber. Superlaser leży
+  w otwartym kanale na osi, po bokach dwie kaskady czterolufowych wież, każda dalsza wyżej, więc tylna strzela nad przednią. Bez nóg
+  i wsporników. Doki w burtach są w grze puste (eskorta to osobne okręty).
+- Pierścienie żaru superlasera mają być z góry CIĄGŁE: przecięte prętami wyglądały jak panel lampek. Baszta z mostkiem pochyla się ku
+  rufie (`w_tyl`): pionowa wyglądała na przyczepioną.
+- EKSPORT: `python scripts/blender/olimp_mars/eksport_gry.py [etap…]`, etapy i skala 1:3 jak u Augusty (reguła `supercapital-tn`), całość
+  ~17 min. Okapy i listwy biegną przez cały okręt, więc generator robi je w kawałkach ze szwem (`listwy_w_kawalkach`): cięcie ich nie
+  domykało i zostawiało jedną blachę na 4,6 km. Wieża Valkyrie IV: `wieza_gry.py` → `assets/weapons3d/marsValkyrie4[_lod1].glb`.
+- SUPERLASER (`walka/superlaser.js`, karta `mars_superlaser`), tylko u Marsa: klawisz 8, celowanie całym okrętem w stożku ±5° (`SUPERLASERY`:
+  część z wylotem, oś, cewki). Ładowanie 5 s za 1500 MJ, wiązka 2,6 s, przeładowanie 55 s, zasięg 20 tys. j. Własny stan `ok.superlaser` obok
+  baterii Deimos (klawisz 4), `migawka.superlaser` niesie zmiany.
+  - Tarcza zatrzymuje wiązkę i traci 1150 co 1/12 s: pełna tarcza superkapitału wytrzymuje jeden strzał. Goły kadłub wiązka WIERCI
+    (kapsuła 95 j., 650 j./s przez pierwiastek z twardości okrętu), a przewiercony przepuszcza ją do następnego. Bez hamowania przez
+    twardość jeden strzał w burtę dochodził do reaktora i kończył pojedynek superkapitałów w 12. sekundzie.
+  - Wylot ma czterokrotną wytrzymałość stanowiska (`PANCERZ_WYLOTU`), inaczej działo milkło po minucie walki. Lufa i cewki dają się rozbić.
+  - Pilot NPC celuje w miejsce na osi kadłuba celu, na które patrzy dziób (`_punkt`), i trzyma dziób na nim do końca strzału (`mozg.js`):
+    punkt wież leży nawet półtora kilometra od środka celu, poza stożkiem. Nie strzela przez okręt swojej strony ani neutralny (`_wolno`).
+  - Obraz (`dziala3D.js`, `superlaser`): żar biegnie po cewkach od komory do wylotu, potem gruba czerwona wiązka; dźwięki
+    `scripts/dzwieki-olimp.py`.
+- WYLOTY SILNIKÓW: cztery szczeliny i sześć okrągłych dysz naraz, wymiary niesie `wylot` w `plyty.json` (eksport z `E.WYLOTY`). Osłony ciągu
+  wstecznego dostają same szczeliny. Strugi ARES jak u całej floty.
+- POLE SIŁOWE: baszta (1100 j.) wynosiła środek pudła nad otwarty kanał, a pole liczone z punktu poza kadłubem zapadało się w lej. Środek
+  schodzi wtedy w połowę kadłuba (`tarcze/ksztalt.js`); to samo naprawiło pancernik Marsa.
+- SIŁA: w pojedynku rozbija Augustę, tracąc połowę tego co ona (ta sama proporcja co okręt Marsa wobec Aquili), choć reaktor ma o jedną
+  trzecią mniejszy. Sprawdzenie: `node --test tests/superlaser.test.mjs`, wiersze `olimp-mars` w testach floty i
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny olimp --query "okretGracza=olimp-mars&superkapitalBitwy=oba" --out .tmp/olimp/gra`.
 
 ## Hexlance (4) i Gungnir (8)
 

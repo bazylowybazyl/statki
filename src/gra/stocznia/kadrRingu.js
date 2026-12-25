@@ -19,7 +19,7 @@ export const KADR_RINGU = {
 };
 
 // Ujęcia detali (np. z poziomu ulicy) pozostają wolne do rozpoczęcia lotu.
-const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
+const LOT = new Set(['STACJA', 'STACJA_BRAMY', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
   'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04', 'PALMA', 'LAGUNA']);
 export function prowadzonePodejscie(r, id) {
   return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));
@@ -32,6 +32,8 @@ export function utworzKadrRingu(u, tryb = 'auto') {
     sila: 0, ciasno: 0, skret: 0, strop: 0, kierunek: 0,
     sciana: 0, normalna: 0, bok: 0, polowa: 0,
     w: 0, axis: 0, az: 0, kat: 40, nad: 0, log: 0, logH: 0, start: null, podglad: false,
+    // Dla reżysera kadru (`rezyserRingu.js`): kto prowadzi (0 nikt, 1 tor, 2 dok, 3 Zapadlisko, 4 ring), oś miejsca, waga wlotu, ciasność bez reszty kadru toru i sama ciasność kanału (bez bram i doków z boku).
+    kto: 0, os: 0, wlot: 0, ciasnoTu: 0, ciasnoKanalu: 0, rezyser: null,
     // Przejazd torem szybkiego ruchu (`src/gra/tor/kadrToru.js`): stan prowadzenia i pochylenie ramienia razem z torem [°].
     tor: u.kadrToru ?? null, pochyl: 0,
     // Dok okrętu w R01 (`src/gra/dok/stanDoku.js`): kadr przy okręcie w uchwytach.
@@ -53,12 +55,12 @@ function odcinek(x, poczatek, koniec, zapas) {
 const ZA_RUFA = 3300;
 
 export function rozpoznajRing(r, x, y, z, kurs) {
-  r.sila = r.ciasno = r.skret = r.sciana = 0;
-  if (r.tor && prowadzTor(r, x, y, z, kurs)) return;
-  if (prowadzDok(r)) return;
+  r.sila = r.ciasno = r.skret = r.sciana = r.kto = r.wlot = r.ciasnoTu = 0;
+  if (r.tor && prowadzTor(r, x, y, z, kurs)) { r.kto = 1; return; }
+  if (prowadzDok(r)) { r.kto = 2; return; }
   if (r.tryb === 'ujecia' || z > 2700) return;
   const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y, B = u.droga.orbita?.miastoB;
-  if (B && kadrZapadliska(r, B.uklad, dx, dy, z, kurs)) return;
+  if (B && kadrZapadliska(r, B.uklad, dx, dy, z, kurs)) { r.kto = 3; return; }
   if (z < -2250) return;
   const bok = Math.sqrt(dx * dx + dy * dy) - r.promien;
   if (bok < PLAN_TN.pancerz || bok > 22200) return;
@@ -97,6 +99,7 @@ export function rozpoznajRing(r, x, y, z, kurs) {
       r.polowa = M.wlotS / 2;
     }
   }
+  r.ciasnoKanalu = ciasno;
   if (o && bok > -4000) {
     const i = najblizszaBrama21(o, (o.kat - a) * o.r);
     const b = o.kat - lukBramy21(o, i) / o.r;
@@ -133,7 +136,8 @@ export function rozpoznajRing(r, x, y, z, kurs) {
   if (r.tryb === 'przekroj') sila = Math.max(brama, r.tor?.waga ?? 0);
   if (!sila) return;
   r.sila = sila * odcinek(z, -1025, 1475, 1225);
-  r.ciasno = ciasno;
+  r.ciasno = r.ciasnoTu = ciasno;
+  r.kto = 4; r.os = os; r.wlot = wlot;
   r.strop = WLOT_21.gora - 125 - z;
   wygasTor(r);
   // Kierunek dzioba określa zwrot także przy hamowaniu i cofaniu. Na prostym odcinku

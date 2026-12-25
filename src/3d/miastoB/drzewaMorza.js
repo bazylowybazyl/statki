@@ -2,7 +2,7 @@
 // same co na torze (`drzewaToru.js`), tylko miejsca nie są zapisane: kafel 192 m ma stały rozrzut drzew, a wierzchołek czyta z map gruntu, co w tym
 // miejscu rośnie, na jakiej wysokości i czy w ogóle. Dzięki temu 178 km² lasu kosztuje kilkaset liczb na klatkę i zawsze stoi na gruncie.
 //   · Dalej niż `ZASIEG` drzewa przechodzą w rysunek koron w materiale gruntu (`grunt.js`): każde rośnie na ostatnich metrach swojego zasięgu.
-//   · Drzewa bulwarów przesuwają się na linię szpaleru wzdłuż brzegu, więc rząd idzie za każdą zatoką.
+//   · Palmy promenad (pas 24 m za plażą) mają prawdziwe miejsca i model z bliska: sadzi je `zycie.js`, rysuje `zielen.js`.
 //   · Gdzie stoi budowla albo podłoga świetlna, drzewa nie ma (`zajeteMiejsca`: obrysy z zestawu modeli i siatki podłóg).
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, acos, attribute, atan, clamp, cross, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, pow, select, sqrt, step, storage, texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, vertexIndex } from 'three/tsl';
@@ -16,9 +16,12 @@ import { SWIATLO, dzienZ, gladko, natezenie, trzy, widocznosc, z1, z2, z3 } from
 import { OCZEK } from './morzeTekstury.js';
 import { drzewoMariny, wMarinie } from './marina.js';
 
-/** Kafel zieleni: bok w oczkach rastra (12 m), drzew w kaflu, zasięg od oka [m], najwięcej kafli na klatkę. */
-export const KAFEL_ZIELENI = Object.freeze({ oczek: 16, drzew: 306, zasieg: 2600, najwiecej: 260 });
-const { oczek: OCZ, drzew: ILE, zasieg: ZASIEG, najwiecej: NAJ } = KAFEL_ZIELENI, KOLUMN = 18;
+/**
+ * Kafel zieleni: bok w oczkach rastra (12 m), drzew w kaflu, zasięg od oka [m], najwięcej kafli na klatkę. Ogrody i szpalery sięgają dalej niż dżungla,
+ * bo z kanału (3,6 km od nabrzeża) były bez drzew płaskimi zielonymi plamami; las ma korony w rysunku gruntu.
+ */
+export const KAFEL_ZIELENI = Object.freeze({ oczek: 16, drzew: 306, zasieg: 2600, ogrody: 4200, najwiecej: 420 });
+const { oczek: OCZ, drzew: ILE, zasieg: ZASIEG, ogrody: ZASIEG_OGRODU, najwiecej: NAJ } = KAFEL_ZIELENI, KOLUMN = 18;
 /** Numery gatunków w `drzewa.json`. */
 const G = { platan: 0, pinia: 6, kwitnace: 8, palma: 9, daktylowiec: 10, bananowiec: 11, krzew: 12, dab: 14, paproc: 15 };
 /** Mieszanki z kontraktu („Zieleń”): [gatunek, waga, wysokość m]. */
@@ -64,10 +67,15 @@ export async function zajeteMiejsca(D, uklad, zestaw = null, oddech = null) {
   return z;
 }
 
+const wMarinieB = (D, x, g) => !!D.marina && x > D.marina[0] - 300 && x < D.marina[1] + 200 && g > 2 && g < 700;
+/** Poza palmą i Zapadliskiem, które mają własne drzewa. */
+function ogrodTu(S, x, g) { const a = (x - S.zapad[0]) / S.zapad[2], b = Math.max(g - S.zapad[1], 0) / S.zapad[3]; return a * a + b * b > 1.17 && (x - S.palma[0]) ** 2 + (g - S.palma[1]) ** 2 > 2790 * 2790 && g > 0; }
+
 /** Czy w kaflu cokolwiek może rosnąć: ląd poza podniesionymi liśćmi palmy, Zapadliskiem i dawnym miastem. */
 export function kafleZieleni(D) {
-  const M = D.mapy, S = D.opis.stale, kx = Math.ceil(M.nx / OCZ), ky = Math.ceil(M.ny / OCZ), w = new Uint8Array(kx * ky), lo = new Float32Array(kx * ky).fill(1e9), hi = new Float32Array(kx * ky).fill(-1e9);
-  for (let j = 0; j < M.ny; j++) for (let i = 0; i < M.nx; i++) { const k = j * M.nx + i, q = Math.floor(j / OCZ) * kx + Math.floor(i / OCZ), h = M.grunt[k] * .1; if (M.brzeg[k] > 0 && h > 8 && M.g0 + j * M.krok > S.grobla[0] - 12) { w[q] = 1; if (h < lo[q]) lo[q] = h; if (h > hi[q]) hi[q] = h; } }
+  const M = D.mapy, S = D.opis.stale, kx = Math.ceil(M.nx / OCZ), ky = Math.ceil(M.ny / OCZ), w = new Uint8Array(kx * ky), lo = new Float32Array(kx * ky).fill(1e9), hi = new Float32Array(kx * ky).fill(-1e9), ogrod = new Uint16Array(kx * ky);
+  for (let j = 0; j < M.ny; j++) for (let i = 0; i < M.nx; i++) { const k = j * M.nx + i, q = Math.floor(j / OCZ) * kx + Math.floor(i / OCZ), h = M.grunt[k] * .1; if (M.brzeg[k] > 0 && h > 8 && M.g0 + j * M.krok > S.grobla[0] - 12) { if (M.gory && M.gory[k] < 60 && M.brzeg[k] > (M.piasek[k] + 26) * 10 && (M.plac[k] < 64 || wMarinieB(D, M.x0 + i * M.krok, M.g0 + j * M.krok)) && ogrodTu(S, M.x0 + i * M.krok, M.g0 + j * M.krok)) ogrod[q]++; w[q] = 1; if (h < lo[q]) lo[q] = h; if (h > hi[q]) hi[q] = h; } }
+  for (let q = 0; q < w.length; q++) if (ogrod[q] > 24) w[q] = 2;      // jest gdzie rosnąć ogrodom: kafel z dalszym zasięgiem
   return { kx, ky, w, lo, hi };
 }
 
@@ -89,18 +97,16 @@ export function materialDrzewMorza({ W, T, S, M, X0, D, zajete }) {
     const zapad = vec2(q.x.add(X0 - S.zapad[0]).div(S.zapad[2]), max(q.y.sub(S.zapad[1]), 0).div(S.zapad[3])), qz = z1(length(zapad)), rP = length(q.sub(vec2(S.palma[0] - X0, S.palma[1]))), wPalmie = step(rP, 2790), xg = q.x.add(X0), grobla = z1(step(q.y, -2).mul(step(S.grobla[0], q.y)).mul(step(S.grobla[1] + 12, xg)).mul(step(xg, S.grobla[2] - 12)));
     const korona = z1(step(1.004, qz).mul(step(qz, 1.080)).mul(step(8, q.y))), gory = z1(step(l1, g4.z.mul(1.25).sub(.12))), naLadzie = step(2, L), stromo = step(.60, sqrt(max(float(1).sub(dot(g4.xy.sub(.5), g4.xy.sub(.5)).mul(4.032)), .01)));
     // co tu rośnie: 1 dżungla, 2 ogród, 3 szpaler
-    const kepa = z1(gladko(.50, .56, szum(q, 150, 'w').add(l2.sub(.5).mul(.06)))), rzad = z1(step(0, od).mul(step(od, 24)).mul(korona.oneMinus()).mul(grobla.oneMinus()).mul(gory.oneMinus())), ogrod = z1(max(step(25, od).mul(gory.oneMinus()).mul(step(pS.y, .25)).mul(step(l1, kepa.mul(.72).add(.05))), S.marina ? wMarinie(S, X0, q).mul(step(.5, pS.y)).mul(drzewoMariny(q, L, l1)) : float(0))), naPlazy = z1(step(od, 0).mul(step(-26, od)).mul(step(26, L)).mul(step(l1, .10)));
+    const kepa = z1(gladko(.50, .56, szum(q, 150, 'w').add(l2.sub(.5).mul(.06)))), ogrod = z1(max(step(25, od).mul(gory.oneMinus()).mul(step(pS.y, .25)).mul(step(l1, kepa.mul(.72).add(.05))), S.marina ? wMarinie(S, X0, q).mul(step(.5, pS.y)).mul(drzewoMariny(q, L, l1, X0)) : float(0)));
     // kępa na atolu leży w pasie plaży: tam rosną same palmy
-    const typ = z1(select(gory.mul(stromo).greaterThan(.5), mix(float(1), 3, step(od, 0)), select(korona.add(grobla).add(rzad).greaterThan(.5), float(3), select(ogrod.greaterThan(.5), float(2), select(naPlazy.greaterThan(.5), float(3), float(0))))));
+    const typ = z1(select(gory.mul(stromo).greaterThan(.5), mix(float(1), 3, step(od, 0)), select(korona.add(grobla).greaterThan(.5), float(3), select(ogrod.greaterThan(.5), float(2), float(0)))));
     const dalej = z1(step(.5, typ).mul(naLadzie).mul(wPalmie.oneMinus()).mul(step(1.004, qz)).mul(step(-6, q.y.add(grobla.mul(1000)))));
     If(dalej.greaterThan(.5), () => {
-      // szpaler: przesunięcie w poprzek brzegu na najbliższą linię, w której mają stać palmy
-      const e = float(8), grad = z2(vec2(mapa(T.brzeg, q.add(vec2(e, 0))).r.sub(mapa(T.brzeg, q.sub(vec2(e, 0))).r), mapa(T.brzeg, q.add(vec2(0, e))).r.sub(mapa(T.brzeg, q.sub(vec2(0, e))).r)).div(16)), p = z2(q);
-      p.addAssign(grad.div(max(dot(grad, grad), .2)).mul(select(od.lessThan(12), float(3.2), float(20.8)).sub(od)).mul(rzad).mul(step(1.5, typ)));
+      const p = z2(q);      // korona zapory i grobla: drzewo przesuwa się na linię szpaleru
       p.addAssign(vec2(q.x.add(X0 - S.zapad[0]), q.y.sub(S.zapad[1])).mul(select(qz.lessThan(1.04), float(1.0115), float(1.0695)).div(qz).sub(1)).mul(korona)); p.y.addAssign(select(q.y.lessThan(-422), float(-431), select(q.y.lessThan(-404), float(-413), float(-396))).sub(q.y).mul(grobla));
       const mijsce = z2(p.sub(vec2(M.x0 - X0, M.g0)).div(M.krok)), ij = z2(clamp(floor(mijsce), vec2(0), px.sub(2))), f = z2(mijsce.sub(ij)), H = (a, b) => texture(T.wysokosc).load(ivec2(int(ij.x.add(a + .5)), int(ij.y.add(b + .5)))).r, h00 = z1(H(0, 0)), h11 = z1(H(1, 1)), hb = z1(select(f.x.greaterThan(f.y), H(1, 0), H(0, 1))), h = z1(select(f.x.greaterThan(f.y), h00.add(hb.sub(h00).mul(f.x)).add(h11.sub(hb).mul(f.y)), h00.add(hb.sub(h00).mul(f.y)).add(h11.sub(hb).mul(f.x))));
       const wolne = texture(zajete).load(ivec2(int(mijsce.x.add(.5)), int(mijsce.y.add(.5)))).r.lessThan(.002), [n1, w1] = mieszanka(l2, MIESZANKI.dzungla), [n2, w2] = mieszanka(l2, MIESZANKI.ogrod), [n3, w3] = mieszanka(l2, MIESZANKI.szpaler), gat = z1(select(typ.lessThan(1.5), n1, select(typ.lessThan(2.5), n2, n3)).add(.01).floor());
-      const P0 = z3(zagnij(W, vec3(p.x, p.y.negate().sub(2160), h.sub(419.35)))), ku0 = z3(W.oko.sub(P0)), odl = z1(max(length(ku0), .1)), kon = z1(float(ZASIEG).mul(fract(l1.mul(7.31).add(l2)).mul(.38).add(.62))), rosnie = z1(gladko(kon, kon.mul(.86), odl)), wys = z1(select(typ.lessThan(1.5), w1, select(typ.lessThan(2.5), w2, w3)).mul(fract(l1.mul(3.7).add(l2.mul(5.3))).mul(.5).add(.76)).mul(rosnie));
+      const P0 = z3(zagnij(W, vec3(p.x, p.y.negate().sub(2160), h.sub(419.35)))), ku0 = z3(W.oko.sub(P0)), odl = z1(max(length(ku0), .1)), kon = z1(select(typ.lessThan(1.5), float(ZASIEG), ZASIEG_OGRODU).mul(fract(l1.mul(7.31).add(l2)).mul(.38).add(.62))), rosnie = z1(gladko(kon, kon.mul(.86), odl)), wys = z1(select(typ.lessThan(1.5), w1, select(typ.lessThan(2.5), w2, w3)).mul(fract(l1.mul(3.7).add(l2.mul(5.3))).mul(.5).add(.76)).mul(rosnie));
       If(wolne.and(rosnie.greaterThan(.02)).and(h.greaterThan(6)), () => {
         const sz = z1(wys.mul(fract(l2.mul(9.1)).mul(.24).add(.90))), ku = z3(ku0.sub(vec3(0, 0, wys.mul(.5)))), d = z3(normalize(ku)), prawo = z3(normalize(vec3(d.y.negate(), d.x, 0).add(vec3(1e-5, 0, 0)))), gora = z3(cross(d, prawo)), el = z1(float(Math.PI / 2).sub(acos(clamp(d.z, 0, 1))).mul(180 / Math.PI));
         const ie = z1(clamp(floor(select(el.lessThan(30), el.div(30), el.sub(30).div(35).add(1)).add(.5).add(l1.sub(.5).mul(.5))), 0, 2)), strona = z1(fract(atan(d.y, d.x).div(2 * Math.PI).add(l2.mul(3.3)).add(2)).mul(O.strony)), kadr = vec4(0).toVar(); kadr.assign(kadry.element(int(gat.mul(O.wysokosci.length).add(ie).add(.5))));
@@ -132,14 +138,14 @@ export function materialDrzewMorza({ W, T, S, M, X0, D, zajete }) {
 
 /** `zajete` — wynik `zajeteMiejsca`. Obrazki bierze z toru; bez nich (brak plików) część po prostu nie rysuje drzew. */
 export async function utworzDrzewaMorza({ D, uklad, W, T, zajete, obrazki = null }) {
-  const img = obrazki ?? await obrazkiDrzew(), M = D.mapy, K = kafleZieleni(D), tz = new THREE.DataTexture(zajete, M.nx, M.ny, THREE.RedFormat, THREE.UnsignedByteType); Object.assign(tz, { name: 'Palma Nova • miejsca bez drzew', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, unpackAlignment: 1, needsUpdate: true });
+  const img = obrazki ?? await obrazkiDrzew(), M = D.mapy, K = kafleZieleni({ ...D, marina: uklad.dane.marina?.x }), tz = new THREE.DataTexture(zajete, M.nx, M.ny, THREE.RedFormat, THREE.UnsignedByteType); Object.assign(tz, { name: 'Palma Nova • miejsca bez drzew', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, unpackAlignment: 1, needsUpdate: true });
   const g = new THREE.InstancedBufferGeometry(), a = new THREE.InstancedBufferAttribute(new Float32Array(NAJ * 4), 4); g.setAttribute('kafel', a); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ILE * 12 * 3), 3)); g.setDrawRange(0, ILE * 12);      // three rysuje najwyżej tyle wierzchołków, ile ma „position” g.instanceCount = 1; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const m = new THREE.Mesh(g, materialDrzewMorza({ W, T, S: { ...D.opis.stale, marina: uklad.dane.marina?.x }, M, X0: uklad.X0, D: img, zajete: tz })); m.name = 'RingStocznia:B:morze:drzewa'; m.renderOrder = 1.2; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
   const stan = { trojkaty: 0, rysunki: 0, kafli: 0, brak: 0 }, bok = OCZ * M.krok, X0 = uklad.X0, krz = .5 / uklad.r;
   function klatka(oko, widok) {
-    const d = a.array, px = oko.x + X0, pg = -2160 - oko.y - oko.x * oko.x * krz, i0 = Math.max(0, Math.floor((px - ZASIEG - M.x0) / bok)), i1 = Math.min(K.kx - 1, Math.floor((px + ZASIEG - M.x0) / bok)), j0 = Math.max(0, Math.floor((pg - ZASIEG - M.g0) / bok)), j1 = Math.min(K.ky - 1, Math.floor((pg + ZASIEG - M.g0) / bok)), f = widok.przod, tg = Math.tan(widok.fov * Math.PI / 360) * Math.sqrt(1 + widok.aspect * widok.aspect) * 1.04, sek = Math.sqrt(1 + tg * tg), hz = oko.z + 419; let n = 0; stan.brak = 0;
+    const d = a.array, px = oko.x + X0, pg = -2160 - oko.y - oko.x * oko.x * krz, Z0 = ZASIEG_OGRODU, i0 = Math.max(0, Math.floor((px - Z0 - M.x0) / bok)), i1 = Math.min(K.kx - 1, Math.floor((px + Z0 - M.x0) / bok)), j0 = Math.max(0, Math.floor((pg - Z0 - M.g0) / bok)), j1 = Math.min(K.ky - 1, Math.floor((pg + Z0 - M.g0) / bok)), f = widok.przod, tg = Math.tan(widok.fov * Math.PI / 360) * Math.sqrt(1 + widok.aspect * widok.aspect) * 1.04, sek = Math.sqrt(1 + tg * tg), hz = oko.z + 419; let n = 0; stan.brak = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const q = j * K.kx + i; if (!K.w[q]) continue; const dx = M.x0 + (i + .5) * bok - px, dg = M.g0 + (j + .5) * bok - pg, hs = (K.lo[q] + K.hi[q]) / 2 + 10, dz = hs - hz, r = bok * .75 + (K.hi[q] - K.lo[q]) / 2 + 14, dd = dx * dx + dg * dg + dz * dz; if (dd > (ZASIEG + r) * (ZASIEG + r)) continue;
+      const q = j * K.kx + i; if (!K.w[q]) continue; const dx = M.x0 + (i + .5) * bok - px, dg = M.g0 + (j + .5) * bok - pg, hs = (K.lo[q] + K.hi[q]) / 2 + 10, dz = hs - hz, r = bok * .75 + (K.hi[q] - K.lo[q]) / 2 + 14, dd = dx * dx + dg * dg + dz * dz, zs = (K.w[q] === 2 ? ZASIEG_OGRODU : ZASIEG) + r; if (dd > zs * zs) continue;
       const w = dx * f[0] - dg * f[1] + dz * f[2], b = Math.sqrt(Math.max(0, dd - w * w)); if (b - r * sek > w * tg) continue; if (n >= NAJ) { stan.brak++; continue; }
       d[n * 4] = i * OCZ; d[n * 4 + 1] = j * OCZ; d[n * 4 + 2] = (i * 5 + j * 3 + ((i * j) % 7)) % 8; d[n * 4 + 3] = 0; n++;
     }

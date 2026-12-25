@@ -36,6 +36,7 @@ import { SzybyOkretu, danePodzialu, rozdzielIndeks, szklaModelu, wydzielSzyby, z
 import { materialSzkla } from '../szklo/szkloTSL.js';
 import { KLASA_SZKLA } from '../../okrety-szkielet/plyty/szklo.js';
 import { KawalkiModelu, PulaSzkla, pekniecieTSL, podzielWWorkerze, pozycjaKawalka } from './odlamkiSzyb.js';
+import { wyslijGeometrie, zwolnijGeometrie } from '../tsl/kopiaCpu.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
@@ -299,6 +300,26 @@ export class ZasobyPlyt {
     Object.assign(g0.faza, stat, { gotowa: true, msPodmiany: Math.round(performance.now() - t0) });
   }
 
+  /**
+   * PAMIĘĆ STRONY: geometrie modeli leżą na karcie, więc strona oddaje swoje kopie (ok. 440 MB na dwanaście modeli). Zostają indeks płyt,
+   * który `IndeksPlyt` przestawia przy uszkodzeniach, i indeksy złomu. Modele, których nikt jeszcze nie rysował, idą na kartę tutaj:
+   * okręt dodany w biegu nie wysyła wtedy kilkudziesięciu MB w swojej pierwszej klatce. Wołać po `dodajLod`. `ile` — najwyżej tyle modeli.
+   * → { bajty, czeka } — `czeka`: modele, którym worker jeszcze liczy fazę krawędzi (podmienia całą geometrię).
+   */
+  oddajKopie(renderer, ile = Infinity) {
+    let bajty = 0, czeka = 0;
+    for (const g0 of this.geometrie.values()) {
+      if (g0.naKarcie) continue;
+      if ((g0.faza && !g0.faza.gotowa) || ile <= 0) { czeka++; continue; }
+      const S = g0.szyby, lista = [g0.geo, g0.lod[0.5], g0.lod[1], g0.lod[2], S?.geo, S?.lod[1]];
+      if (!lista.every((g) => !g || wyslijGeometrie(renderer, g))) { czeka++; continue; }
+      for (const g of lista) bajty += zwolnijGeometrie(renderer, g, g === g0.geo && g0.podzial || g === S?.geo && S?.podzial ? ['index'] : []);
+      g0.indeksLod = null;          // czekał na maskę LOD 0,5, której model nie ma
+      g0.naKarcie = true; ile--;
+    }
+    return { bajty, czeka };
+  }
+
   /** Punkty podziału i kawałki szyb wszystkich modeli (`odlamkiSzyb.js`), tworzone przy pierwszym szkle. */
   get pulaSzkla() { return this._pulaSzkla ||= new PulaSzkla(); }
 
@@ -546,18 +567,20 @@ function nowaGeometria(G, faza) {
 // Worker fazy (jeden na stronę, zadania po kolei); wynik → `gotowe(U, stat)` (podmiana geometrii modelu).
 let _wFazy = null, _nrFazy = 0;
 const _czekaFaza = new Map();
+// Osobna funkcja: domknięcie wewnątrz `fazaWWorkerze` trzymałoby do końca gry tablice modelu, od którego zaczął się worker (Atlas: ok. 35 MB).
+function wynikFazy(ev) {
+  const r = ev.data, c = _czekaFaza.get(r.id);
+  if (!c) return;
+  _czekaFaza.delete(r.id);
+  if (r.blad) { console.warn(`[płyty] faza krawędzi: ${r.blad}`); return; }
+  c(r.U, { ...r.stat, msWorker: Math.round(r.ms) });
+}
 function fazaWWorkerze(z, gotowe) {
   const naWatku = () => { const F = fazaKrawedzi(z.pos, z.nor, z.idx, { f32: false }); gotowe(ukladZFaza(z, F), F.stat); };
   try {
     if (!_wFazy) {
       _wFazy = new Worker(new URL('./faza.worker.js', import.meta.url), { type: 'module', name: 'faza-krawedzi' });
-      _wFazy.onmessage = (ev) => {
-        const r = ev.data, c = _czekaFaza.get(r.id);
-        if (!c) return;
-        _czekaFaza.delete(r.id);
-        if (r.blad) { console.warn(`[płyty] faza krawędzi: ${r.blad}`); return; }
-        c(r.U, { ...r.stat, msWorker: Math.round(r.ms) });
-      };
+      _wFazy.onmessage = wynikFazy;
     }
     const id = ++_nrFazy;
     _czekaFaza.set(id, gotowe);
@@ -575,9 +598,25 @@ function fazaWWorkerze(z, gotowe) {
  * z emisji, waga = jasność × rozmiar. Raz na model; najwyżej `LAMPY_NA_MODEL` najmocniejszych (w biegu poza z pozy płyty —
  * `swiatlaWlasne.js`). Czyste (bez three) — test.
  */
-export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
-  'Mars • bialy': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
+export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', 'TN • okno_c': 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
+  'Mars • bialy': 'lampa', 'Mars • swietlowka': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
 export const LAMPY_NA_MODEL = 48;
+/**
+ * Chłodne okna Terra Novy (głównie długie listwy) świecą OBOK lamp okrętu, nie zamiast nich: osobna mała pula na końcu listy, z zapasem
+ * na zerwane płyty. Pierwsze są te o największej świecącej powierzchni, bo rozmiar obiektu myli (dwa okienka na końcach wielkiej płyty).
+ */
+export const CHLODNE_OKNA = 'TN • okno_c', CHLODNE_NA_MODEL = 12;
+/** Powierzchnia trójkątów każdego obiektu partii GLB. */
+function poleObiektow(P) {
+  const I = P.idxP0 || P.idx, p = P.pos, pole = new Map();
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, o = P.obj[I[t]];
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    pole.set(o, (pole.get(o) || 0) + Math.sqrt(x * x + y * y + z * z) / 2);
+  }
+  return pole;
+}
 /**
  * Nazwa świecenia obiektu. Błękit „Mars • lod” to na częściach silnika ramka dyszy (żar), a na reszcie okrętu lampki
  * mostka i burt: `Mars • lampka`. Pozostałe materiały mają tę samą nazwę na każdym obiekcie.
@@ -603,7 +642,7 @@ export function lampyModelu(partie, ukryte = null, nazwy = null, obrys = null) {
     if (!rodzaj) return;
     const gm = P.material, em = gm.emissiveFactor || [0, 0, 0];
     const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
-    const ob = new Map();
+    const ob = new Map(), pola = nazwa === CHLODNE_OKNA ? poleObiektow(P) : null;
     const n = P.pos.length / 3;
     for (let k = 0; k < n; k++) {
       const o = P.obj[k];
@@ -624,17 +663,20 @@ export function lampyModelu(partie, ukryte = null, nazwy = null, obrys = null) {
       const nl = Math.sqrt(a.nn[0] * a.nn[0] + a.nn[1] * a.nn[1] + a.nn[2] * a.nn[2]) || 1;
       const kol = [em[0] * es, em[1] * es, em[2] * es], s = a.s.map((v) => v / a.c);
       let n = a.nn.map((v) => v / nl), jas = Math.max(kol[0], kol[1], kol[2]);
+      const pole = pola ? pola.get(o) || 0 : 0, zewn = obrys && (pola || nazwa.startsWith('Mars •')) ? naZewnatrz(s, obrys) : null;
       // Lampy Marsa to zamknięte kostki, więc suma normalnych nie ma kierunku: świecą na zewnątrz kadłuba. Mają też po kilka
       // lamp na obiekt i dużo czerwonych diod: w budżecie pierwsze są jasne dla oka, a spód (niewidoczny z góry) na końcu.
-      if (obrys && nazwa.startsWith('Mars •')) {
-        n = naZewnatrz(s, obrys);
+      if (zewn) {
+        n = zewn;
         jas = (0.2126 * kol[0] + 0.7152 * kol[1] + 0.0722 * kol[2]) * (n[2] < -0.5 ? 0.25 : 1);
       }
-      out.push({ obj: o, mat: m, rodzaj, nazwa, x: s[0], y: s[1], z: s[2], nx: n[0], ny: n[1], nz: n[2], rozm, kol, waga: jas * Math.max(rozm, 0.5) });
+      // Chłodna listwa świeci z siebie na to, co ma wokół (bywa we wnęce albo w hangarze pod poszyciem): bez odsuwania światła.
+      if (pola) n = [0, 0, 0];
+      out.push({ obj: o, mat: m, rodzaj, nazwa, x: s[0], y: s[1], z: s[2], nx: n[0], ny: n[1], nz: n[2], rozm, kol, waga: jas * (pola ? pole : Math.max(rozm, 0.5)), chlodne: !!pola, pole });
     }
   });
   out.sort((a, b) => b.waga - a.waga);
-  return out.slice(0, LAMPY_NA_MODEL);
+  return [...out.filter((l) => !l.chlodne).slice(0, LAMPY_NA_MODEL), ...out.filter((l) => l.chlodne).slice(0, CHLODNE_NA_MODEL)];
 }
 
 /**

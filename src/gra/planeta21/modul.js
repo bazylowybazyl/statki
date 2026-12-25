@@ -14,12 +14,23 @@ import { czyWoda } from '../../okrety-szkielet/przyziemienie.js';
 import { WodaPlanety } from '../../okrety-szkielet/walka/wodaPlanety.js';
 import { utworzWymiane } from './wymiana.js';
 import { wspolneDlaPlanet } from '../../../dema/planeta-seamless/profil.js';
+import { FIELD_SHIP_LIGHTS, MODEL_LIGHT_OWNER, addShipLights, shipLightsAdded, shipLightsHullLength } from '../../3d/fx/lightGrid.js';
+
+// Dawne reflektory gracza nad gruntem (gdy świecą nowe, `roadLightsOff` je gasi: moduł `swiatla`). Pas asteroid zapala je tylko tam, gdzie sam się rysuje, więc bez tego nad Marsem okręt ich nie miał.
+const REFLEKTORY = { profile: { ...FIELD_SHIP_LIGHTS, omni: { ...FIELD_SHIP_LIGHTS.omni, intensity: 0 } }, owner: MODEL_LIGHT_OWNER, nav: false, pose: null };
 
 // TYMCZASOWY (2026-12-22): czeka na ocenę użytkownika, potem wpis i wariant 'sztywny' znikają (reguła `grunt-i-woda`).
 export const PRZELACZNIK_GRUNTU = {
   id: 'gruntPlanety', nazwa: 'Grunt i woda przy zderzeniu', krotko: 'grunt', tryb: 'naZywo', domyslna: 'ustepuje',
   opis: 'Ustępują: okręt wbija się w ziemię, ryje bruzdę, rozpycha wodę i łamie się, a lżejsze zarycie da się przeżyć (R wyprowadza z dziury). Sztywne: dawne odbijanie się od nieruchomej powierzchni. Zmiana działa od następnego zderzenia.',
   opcje: [{ wartosc: 'ustepuje', etykieta: 'Ustępują (nowe)' }, { wartosc: 'sztywny', etykieta: 'Sztywne (dawne)' }]
+};
+
+// TYMCZASOWY (2026-12-23): czeka na ocenę użytkownika, potem „nowe” zostaje stałą, a wpis i bramka znikają (reguła `planeta-seamless`).
+export const PRZELACZNIK_SWIATLA_PLANET = {
+  id: 'swiatloPlanet', nazwa: 'Światło wybuchów na planetach', krotko: 'światło na planetach', tryb: 'naZywo', domyslna: 'nowe',
+  opis: 'Nowe: wybuchy, strzały i reflektory okrętów oświetlają grunt, drzewa, wodę, skały i ruiny (najlepiej widać nocą). Dawne: powierzchnia nie reaguje na światła gry.',
+  opcje: [{ wartosc: 'nowe', etykieta: 'Nowe' }, { wartosc: 'dawne', etykieta: 'Dawne' }]
 };
 
 export const PRZELACZNIK_PLANETY = {
@@ -192,8 +203,16 @@ export const modulPlanety = {
       lot.ustaw(lot.obrazy[0]);
       await F.zdalna.rozkaz('planeta21', lot.lokalnie(k), lot.obraz.pole);
     }
+    Core3D.addFxStep({ name: 'Planeta — reflektory okrętu', order: 10, lights({ grid }) {
+      const okret = ctx.stan.ship;
+      if (!(ctx.fiz.atmosfera?.nad < 8000) || okret.dead || okret.roadLightsOff || !lot.obraz?.widac() || shipLightsAdded(grid, okret)) return;
+      REFLEKTORY.pose = ctx.stan.playerPose;
+      addShipLights(grid, okret, shipLightsHullLength(okret), REFLEKTORY);
+    } });
     const grunt = w => ctx.F.grunt(w);
     grunt(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_GRUNTU, przyZmianie: grunt }));
+    const swiatlo = w => { for (const o of lot.obrazy) o.swiatloWalki?.(w === 'nowe'); };
+    swiatlo(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_SWIATLA_PLANET, przyZmianie: swiatlo }));
     const plynnosc = lot.plynnosc = utworzPlynnosc(Core3D, lot.regulowany);
     plynnosc.ustawTryb(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLYNNOSCI, przyZmianie: w => plynnosc.ustawTryb(w) }));
     const zWoda = lot.obrazy.filter(o => gestoscPowietrza(o.k) > 0);
@@ -278,7 +297,7 @@ export const modulPlanety = {
       const p = ctx.fiz.gracz?.model.bodies[0].pos, c = t.cam.position;
       if (p) { OKO.x = c.x - ctx.u.X; OKO.y = c.y - ctx.u.Y; OKO.z = c.z; a.wymiana.klatka(p, OKO, ctx.fiz.napedStan?.podroz?.cel?.id); }
     }
-    for (const o of a.obrazy) o.ustaw(ctx.uklad.SUN, a.pomiar?.czas ?? SimClock.render, a.pomiar?.chmury ?? 1,
+    for (const o of a.obrazy) o.ustaw(a.pomiar?.slonce ?? ctx.uklad.SUN, a.pomiar?.czas ?? SimClock.render, a.pomiar?.chmury ?? 1,
       ctx.fiz.atmosfera, ctx.okr3d.obrazGracza(), ctx.u, SimClock.render, a.pomiar?.slad !== false);
     a.plynnosc.klatka(t.teraz);
     if (t.teraz - a.ostatnio < 100) return;

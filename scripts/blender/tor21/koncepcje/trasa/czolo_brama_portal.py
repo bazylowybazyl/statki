@@ -10,6 +10,9 @@ W = PROMIENIE[0]                                     # blok wypełnia światło 
 RAMA = 108.0                                         # szerokość archiwolty; dwie obok siebie mieszczą się na filarze
 GL = 330.0                                           # o tyle otwór leży za licem bloku
 EKRAN_NADPROZA = dict(y=1905.0, dol=-2392.0, gora=-2142.0)
+# Miasto A z tunelem pod kanałem: środkowy portal jest otwarty i wchodzi w niego tor główny. `baza.BRAMA_TUNEL` = obrys tego tunelu (y, z bezwzględne,
+# przeciwnie do zegara); None — dzisiejsza Brama z wrotami. Ustawia go `koncepcje/lewa/przerobki.py`, które robi część `brama-srodek-otwarta`.
+TUNEL_A = getattr(baza, 'BRAMA_TUNEL', None) if NA_A else None
 
 
 def otwory(d=0.0, n=20):
@@ -65,11 +68,11 @@ def przejazd():
     """Wnętrza portali od ościeży do muszli: podniebienia z żebrami i światłem, ściany filarów z galeriami, posadzka na wysokości klingi."""
     F = przod(X_PORTALU); xl, zl = -44.0, -2872.0; g1 = X_PORTALU - 6.0; ile = 4                      # w = −x: koniec przejazdu 6 m za krawędzią miasta, zachodzi na muszlę
     for k, q in enumerate(otwory()):
-        if NA_A and not k: wrota(q); continue
+        if NA_A and TUNEL_A is None and not k: wrota(q); continue
         F.oscieze(q, g1 if k else X_PORTALU - xl, -GL, [POSADZKA] + [KAMIEN if k else KOSC] * (len(q) - 2) + [KAMIEN if k else KOSC]); li = otwarta(q)
         for i in range(ile):
             a = -GL - 70 - i * (-g1 - GL - 90) / ile; F.pas(li, [(0, a, PORC), (-.1, a, PORC), (2.2, a, PORC), (2.2, a - 16, JASNE), (2.2, a - 40, PORC), (2.2, a - 56, PORC), (0, a - 56, PORC)], False, 24, False, True)
-    if NA_A:                                                                 # za bocznymi portalami jest ślepy szyb kadłuba, środkowy zamykają wrota
+    if NA_A and TUNEL_A is None:                                             # za bocznymi portalami jest ślepy szyb kadłuba, środkowy zamykają wrota
         for s in (-1, 1): luneta_boczna(s); okna_filarow(((s * (Y_BO - R_BO), s), (s * (Y_BO + R_BO), -s)))
         postumenty(); return
     # luneta: nad muszlą tunelu łuk portalu domyka ściana z zegarem ruchu i oknami dyspozytorni
@@ -144,7 +147,7 @@ def luneta_boczna(s):
     siec_ku([[(x, y, z0) for y in (ym - r, ym - 6, ym + 6, ym + r)] for x in (xs, 7.0)], lambda i, j: JASNE if j == 1 else KOSC, (0, 0, -1), kat=1)
     for F, wyst in ((przod(xs), 1.0), (tyl(6.0), .4)):
         m = luk_elipsy(ym, Z_BO, r, r, 0, 180, 24); m = m[m[:, 1] > z0 + .5]; F.plyta(np.concatenate([[(ym - r, z0), (ym + r, z0)], m]), 0, KOSC)
-        q = luk_elipsy(ym, z0 + 46, 208, 208, 0, 180, 12); F.okno_w_ramie(q, 24, 14 * wyst, PORC, MOS, ZAR)
+        q = luk_elipsy(ym, z0 + 46, 208, 208, 0, 180, 12); F.okno_w_ramie(q, 24, 14 * wyst, PORC, MOS, ZAR, LUPEK if TUNEL_A is not None and wyst < 1 else None)
         for k in (-1, 0, 1): F.slupek(ym + k * 92 - 5, ym + k * 92 + 5, z0 + 46, z0 + 46 + math.sqrt(208 ** 2 - (92 * k) ** 2) - 4, 1, 12 * wyst, KAMIEN)
         F.polka(ym - 176, ym + 176, z0 + 150, z0 + 158, 1, 12 * wyst, KAMIEN)
     listwa_y([(xs, z0 + 26, PORC), (xs - 18, z0 + 23, MOS), (xs - 22, z0 + 12, JASNE), (xs - 18, z0 + 4, PORC), (xs, z0, KOSC)], ym - R_BO + 1, ym + R_BO - 1)
@@ -155,10 +158,10 @@ def od_tunelu(zl):
     otwory mają opaski ze światłem, na zewnątrz stoją okna dyspozytorni."""
     a, h, z0, w_ = MUSZLA; y = a * .9985 * np.cos(np.linspace(0, math.pi, 33)); z = Z_PASOW + z0 + h * (1 - (np.abs(y) / a) ** w_) ** (1 / w_); T = tyl(8.0)
     g = np.array([(-Y_GL, PODLOGA - 4), (Y_GL, PODLOGA - 4), (Y_GL, zl), (-Y_GL, zl)]); b = [nisza(s * Y_BO - R_BO, s * Y_BO + R_BO, PODLOGA - 4, Z_BO, R_BO, 14) for s in (-1, 1)]
-    T.plyta(np.concatenate([[(-a, PODLOGA - 8), (a, PODLOGA - 8)], np.stack([y, z], 1)]), 0, KOSC, [g, *b])
+    T.plyta(np.concatenate([[(-a, PODLOGA - 8), (a, PODLOGA - 8)], np.stack([y, z], 1)]) if TUNEL_A is None else np.asarray(TUNEL_A, float), 0, KOSC, [g, *b])
     for q in (g, *b): T.pas(otwarta(q), [(-44, 0, PORC), (-44, 12, PORC), (-20, 16, MOS), (-16, 8, ZAR), (0, 6, KOSC), (0, -10, KOSC)], False, 24)
     for s in (-1, 1):
-        u, v = sorted((s * 2010, s * 2560)); T.pietra(u, v, -4060, -3420, .8, 91, 9, 12, KAMIEN, 3); T.pas(np.array([(u, -4060), (v, -4060), (v, -3420), (u, -3420)]), [(-30, 0, PORC), (-30, 16, PORC), (-10, 18, MOS), (-6, 10, ZAR), (0, 1, KOSC)])
+        u, v = sorted((s * 2010, s * 2560)); T.pietra(u, v, -4060, -3420, .8, 91, 9, 12, KAMIEN, 3, None if TUNEL_A is None else LUPEK); T.pas(np.array([(u, -4060), (v, -4060), (v, -3420), (u, -3420)]), [(-30, 0, PORC), (-30, 16, PORC), (-10, 18, MOS), (-6, 10, ZAR), (0, 1, KOSC)])
 
 
 def postumenty():
@@ -166,7 +169,7 @@ def postumenty():
     Górna linia to profil podłogi tunelu (y, z od osi pasów), cokół kończy się pod spodem klingi."""
     for s, pr in ((1, ((474, -646), (520, -652), (540, -660), (600, -676), (880, -690), (1180, -676), (1290, -612), (1330, -567), (1366, -522), (1400, -480), (1424, -420), (1440, -384), (1441, -326), (1660, -376), (1924, -388), (1927, -454), (1945, -466))),
                   (-1, ((474, -646), (510, -652), (530, -660), (590, -676), (880, -690), (1190, -676), (1300, -612), (1340, -562), (1368, -522), (1400, -480), (1424, -420), (1439, -390), (1446, -330), (1560, -352), (1636, -314), (1641, -384), (1656, -397), (1704, -470), (1740, -520), (1780, -570), (1850, -622), (1945, -632)))):
-        p = [(s * y, Z_PASOW + z) for y, z in pr if not NA_A or y > 1250]; przod(-4).plyta([(p[0][0], PODLOGA - 6), (p[-1][0], PODLOGA - 6), *p[::-1]][::s], 0, LUPEK)
+        p = [(s * y, Z_PASOW + z) for y, z in pr if not NA_A or y > 1250 or TUNEL_A is not None and s < 0]; przod(-4).plyta([(p[0][0], PODLOGA - 6), (p[-1][0], PODLOGA - 6), *p[::-1]][::s], 0, LUPEK)
         lo, hi = Y_BO - R_BO + 4, Y_BO + R_BO - 4; g = [(y, z) for y, z in pr if lo < y < hi]; q = np.array([(s * lo, PODLOGA - 4), (s * hi, PODLOGA - 4)] + [(s * y, Z_PASOW + z) for y, z in [(hi, np.interp(hi, *zip(*pr))), *g[::-1], (lo, np.interp(lo, *zip(*pr)))]])
         q = q if s > 0 else q[::-1]; x0 = X_PORTALU + 40; F = przod(x0); F.plyta(q, 0, PORC); F.oscieze(q, -(-4 - x0), 0, [MARMUR, KAMIEN], True, False)
         a, b = sorted((s * 1452, s * 1632)); F.pietra(a, b, PODLOGA + 40, Z_PASOW - 440, 1, 60, 8, 10, KAMIEN); F.kostka(a, b, PODLOGA + 14, PODLOGA + 22, 0, 6, ZAR)

@@ -2,10 +2,14 @@
 // względem oka. Wspólny układ dla statków, ruchu cywilnego i płyt kanału.
 import { Vector4 } from 'three/webgpu';
 import { abs, atan, cos, dot, float, length, max, mix, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
+import { nieboRingu, posrednieRingu, slonceRingu } from './ringStocznia/cienPortu21.js';
+import { zeZrodel } from './swiatloZrodel.js';
 
 const srodek = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
 const przesla = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
+// Oko w osiach ringu, policzone w podwójnej precyzji: (kierunek od środka x, y; bok; z) i (promień osi, droga oka w jego przęśle, krok, numer przęsła × 2 ze znakiem).
+const okoA = uniform(new Vector4(1, 0, 0, 0)).setGroup(renderGroup), okoB = uniform(new Vector4(1, 0, 1, 0)).setGroup(renderGroup);
 export const kanalAktywny = () => srodek.w.greaterThan(0);
 
 // PRZERWA W RINGU na tor szybkiego ruchu: kanału tam nie ma, więc jego lampy gasną za krawędzią miasta. (cos, sin) kierunku środka
@@ -40,6 +44,17 @@ export function ustawSwiatloKanalu(kamera, uklad) {
   o.set(uklad.srodekRingu.x - oko[12], uklad.srodekRingu.y - oko[13], -oko[14], r);
   const n = korpus.liczbaLamp ?? korpus.n;
   k.set(a, n, 2 * Math.PI * r / n, przekroj.polKanalu);
+  const orb = uklad.droga.orbita; if (!orb) return;
+  const x = oko[12] - uklad.srodekRingu.x, y = oko[13] - uklad.srodekRingu.y, R = Math.sqrt(x * x + y * y) || 1, luk = (orb.kat - Math.atan2(y, x)) * orb.r, s = luk - orb.obwod * Math.floor(luk / orb.obwod + .5), nr = Math.floor(s / orb.krok);
+  okoA.value.set(x / R, y / R, R - orb.r, oko[14]); okoB.value.set(orb.r, s - nr * orb.krok, orb.krok, 2 * nr);
+}
+/**
+ * Punkt `P` (względem oka) w osiach ringu 21, dokładny także daleko od środka świata: { s — droga od oka [m], bok, z, faza — droga od początku przęsła oka,
+ * przeslo — numer połówki przęsła z ułamkiem, od R01 }. Działa w materiałach rysowanych kamerą, dla której zawołano `ustawSwiatloKanalu`.
+ */
+export function miejsceNaRingu(P) {
+  const dn = dot(P.xy, okoA.xy).toVar(), dt = P.x.mul(okoA.y).sub(P.y.mul(okoA.x)).toVar(), Q = okoB.x.add(okoA.z).add(dn).toVar(), s = atan(dt, Q).mul(okoB.x).toVar(), faza = s.add(okoB.y).toVar();
+  return { s, bok: okoA.z.add(dn).add(dt.mul(dt).div(length(vec2(Q, dt)).add(Q).max(1))), z: P.z.add(okoA.w), faza, przeslo: faza.div(okoB.z).mul(2).add(okoB.w) };
 }
 
 // Szeroka oprawa w połowie każdego przęsła. Sinus zaokrągla zmianę kierunku
@@ -56,11 +71,14 @@ export function poleKanalu(P) {
   const poza = przerwa ? pozaPrzerwa(promien, r).toVar() : null;
   const moc = (poza ? zasieg.mul(poza) : zasieg).mul(mix(2.5, 5.3, t)).toVar();
   const os = vec2(promien.y.negate(), promien.x).mul(sin(faza).mul(przesla.z).mul(.19));
-  const doOprawy = (bokLampy) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(655).sub(d.z));
+  const doOprawy = (bokLampy, wys = 655) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(wys).sub(d.z));      // `wys` — wysokość oprawy [m]
   return { doOprawy, moc, t, brzeg, z: d.z, pas, bok, poza };
 }
 
 export const barwaOprawy = i => i === 0 ? vec3(1, .606, .292) : vec3(.42, .59, .87);
+
+/** Metry od osi kanału, dodatnie ku kosmosowi; `P` względem oka. */
+export const bokKanalu = (P) => length(P.xy.sub(srodek.xy)).sub(srodek.w);
 
 // Światło na obu półkach i dnie. Niska emisja kierunkowa zostawia
 // ciemne odcinki między kolejnymi plamami na blachach i ciężarówkach.
@@ -78,11 +96,11 @@ function oswietlenieTrasy(P, n) {
   const wiazka = krawedz.mul(.89).mul(float(1).sub(smoothstep(580, 1360, z)));
   const dno = vec3(.43, .67, 1).mul(oprawa.mul(.45).add(.052))
     .mul(pas).mul(mix(.67, .31, pod)).mul(wierzch);
-  // Galerie pod blokami, warsztaty i lampy wpuszczone w zewnętrzny taras.
+  // Galerie pod blokami od strony miasta. Taras od kosmosu nie ma tu stałej lampy: co na nim stoi, wie `lewa21.js`,
+  // a światło pokładu, stacji i parkingów liczą materiały z `src/3d/lewa21/`.
   const okna = spadek(bok.add(4660).div(540), z.sub(95).div(490));
   const mostki = spadek(bok.add(3700).div(480), z.sub(1690).div(340));
-  const taras = spadek(bok.sub(3850).div(1230), z.add(540).div(370));
-  const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53).add(taras.mul(.227)))
+  const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53))
     .mul(oprawa.mul(.85).add(.15));
   const suma = pasma.mul(wiazka).add(dno).add(zlote)
     .mul(float(1).sub(smoothstep(2550, 4100, abs(z))))
@@ -90,10 +108,31 @@ function oswietlenieTrasy(P, n) {
   return poza ? suma.mul(poza) : suma;
 }
 
-// Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia.
-export function swiatloPortu(n, L, moc, otoczenie, kanal) {
-  const P = pozycjaWzglOka().toVar();
-  const V = vec3(widocznoscSlonca3D(P)).toVar();
-  const slonce = V.mul(max(0, dot(n, L)).mul(moc).add(otoczenie.mul(.105)));
+/** Samo światło lamp kanału, bez Słońca: keja stoi tuż pod nimi, więc jej materiał ściska je osobno (`src/3d/lewa21/material.js`). */
+export const lampyKanalu = (P, n) => oswietlenieTrasy(P, n).mul(kanalAktywny().select(1, 0));
+/** Dalej od osi [m, ku kosmosowi] lampy kanału już nie świecą: brzeg gaśnie 885 m za krawędzią, dno 215 m, a galerie od strony miasta dają tam mniej niż 0,01. */
+export const KRES_LAMP_KANALU = 2430;
+
+/**
+ * Słońce w punkcie materiału ringu, w zmiennych (wołać na początku `colorNode`): P — punkt względem oka, V — widoczność zza planet (vec3),
+ * s — zza brył ringu i okrętów, okolica — ile przestrzeni przed powierzchnią jest w Słońcu, niebo — ile zostaje z dawnych stałych „odbicia nieba”.
+ * `n` — normalna bryły w osiach sceny (bez faktury), `wlasny` — materiał ma własną mapę cienia: `s` to wtedy sam cień okrętów.
+ */
+export function sloncePunktu(n, { wlasny = false } = {}) {
+  const P = pozycjaWzglOka().toVar(), V = vec3(widocznoscSlonca3D(P)).toVar(), lum = float(0).toVar(), niebo = float(0).toVar();
+  lum.assign(luminancjaWidocznosci(V));
+  const { s, okolica } = slonceRingu(P, n, { bezposrednie: !wlasny, kiedy: lum.greaterThan(.002) });
+  niebo.assign(nieboRingu(lum, okolica));
+  return { P, V, lum, s, okolica, niebo };
+}
+
+// Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia. n — normalna bryły w osiach sceny, moc — natężenie Słońca.
+// `wlasny` — cień z własnej mapy materiału (dworzec, tor): kaskady ringu dają mu wtedy samą okolicę. `punkt` — gotowy wynik
+// `sloncePunktu`, gdy materiał używa go także gdzie indziej albo woła tę funkcję dwa razy.
+// `otoczenie` to dawna stała jasność bez źródła: działa tylko przy F2 „Światło tylko ze źródeł: dawne”.
+export function swiatloPortu(n, L, moc, otoczenie, kanal, { wlasny = null, punkt = null } = {}) {
+  const { P, V, s, okolica } = punkt ?? sloncePunktu(n, { wlasny: !!wlasny });
+  const wprost = max(0, dot(n, L)).mul(moc).mul(wlasny ?? 1).toVar();
+  const slonce = zeZrodel(V.mul(wprost.add(otoczenie.mul(.105))), V.mul(wprost).mul(s).add(posrednieRingu(P, n, okolica, V, moc)));
   return kanal ? slonce.add(oswietlenieTrasy(P, n).mul(kanalAktywny().select(1, 0))) : slonce;
 }

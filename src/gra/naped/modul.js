@@ -3,15 +3,14 @@
 // TRAVEL TO, pas asteroid). Kontrakt haków: `src/gra/moduly.js`; reguła obszaru `.claude/rules/naped-gry.md`.
 //
 // KLEJ STRONY (logika w rdzeniu — `src/okrety-szkielet/naped/`, liczona w workerze fizyki): wejście → rozkazy
-// `naped` (kule i pas przy starcie, cel, lec, warp, hiper, przerwij), migawka kroku (`fiz.napedStan`) → panel celów,
-// linia HUD, kamera skoku i obraz skoku (`obrazSkoku.js`). Strona nie liczy napędu.
-// Panel celów (DOM, prawy górny róg): lista ciał układu i pas z odległością; N / B — wybór, Enter — TRAVEL TO.
+// `naped` (kule i pas przy starcie, cel, lec, warp, hiper, przerwij), migawka kroku (`fiz.napedStan`) → linia HUD,
+// kamera skoku i obraz skoku (`obrazSkoku.js`). Strona nie liczy napędu.
+// Cel podróży: N / B — wybór po kolei, Enter — TRAVEL TO; na ekranie pokazują go mapa układu (M) i znaki interfejsu.
 // Hak narzędzi `window.__gra.naped`: stan(), cele(), kule(), wybierz(id), lec(id), warp(), hiper(), przerwij(); wejścia
 // dla interfejsu (namierzanie ciał kursorem — krok 4): celeSwiata(), wybrany(), lecDoWybranego() — te same ścieżki co
-// N / B / Enter (wybór w panelu, rozkaz `lec`), bez nowej logiki.
+// N / B / Enter (wybór, rozkaz `lec`), bez nowej logiki.
 // ============================================================
 import { kuleFizyki, pasFizyki, polePasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
-import { SCIAGA_NAPEDU } from './akcje.js';
 import { ObrazSkoku, KADR_SKOKU } from './obrazSkoku.js';
 import { utworzDzwiekNapedu } from './dzwiekNapedu.js';
 import { mapyPlanet } from '../../3d/mapyPlanet.js';
@@ -24,7 +23,7 @@ const ETAPY = {
 /**
  * OBRÓT OKRĘTU STRZAŁKAMI I A/D (rdzeń `src/okrety-szkielet/obrotKadluba.js` + `momentDysz.js`, rozkaz `obrotKadluba`).
  * Przełącznik TYMCZASOWY — czeka na ocenę użytkownika (wyczucie: jak ciężko / szybko; potem wybrana wartość zostaje
- * stałą, dawny tryb znika z gry). Stabilizacja — domyślnie włączona, klawisz L + stan w kokpicie (decyzja użytkownika
+ * stałą, dawny tryb znika z gry). Stabilizacja — domyślnie włączona, klawisz L + stan na pasie walki (decyzja użytkownika
  * 2026-12-21: „klawisz l + kokpit”) — rozkaz `stabilizacja`; powrót do płaszczyzny gry — Home, rozkaz `powrotPlaszczyzny`.
  */
 export const PRZELACZNIK_OBROTU = Object.freeze({
@@ -36,18 +35,6 @@ export const PRZELACZNIK_OBROTU = Object.freeze({
 
 
 const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
-
-function stworzPanel(doc) {
-  const el = doc.createElement('div');
-  el.id = 'naped-panel';
-  el.style.cssText = 'position:fixed;right:12px;top:12px;z-index:20;pointer-events:none;min-width:230px;padding:8px 10px;'
-    + 'background:#070b10cc;border:1px solid #b0c8d826;border-radius:5px;font:12px ui-monospace,Consolas,monospace;color:#dde4ea;';
-  el.innerHTML = '<div style="color:#8b9aa5;margin-bottom:4px">CELE PODRÓŻY</div><div id="naped-lista"></div>'
-    + '<div id="naped-stan" style="margin-top:6px;color:#ffb070;white-space:pre-line"></div>'
-    + `<div style="margin-top:6px;color:#8b9aa5;font-size:11px">${SCIAGA_NAPEDU}</div>`;
-  doc.body.appendChild(el);
-  return { el, lista: el.querySelector('#naped-lista'), stan: el.querySelector('#naped-stan'), wiersze: [] };
-}
 
 export const modulNapedu = {
   nazwa: 'naped',
@@ -66,8 +53,6 @@ export const modulNapedu = {
       const tryb = (v) => F.zdalna.wKrokach('obrotKadluba', { tryb: v });
       tryb(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_OBROTU, przyZmianie: tryb }) : PRZELACZNIK_OBROTU.domyslna);
     }
-    if (typeof document !== 'undefined') this.panel = stworzPanel(document);
-    this._panelT = -1e9;
     this.obraz = new ObrazSkoku(ctx);
     await this.obraz.start();
     this.dzwiek = utworzDzwiekNapedu(ctx, globalThis);
@@ -103,20 +88,20 @@ export const modulNapedu = {
   _komunikat(txt, kolor = '') { this.ctx.komunikatWalki?.(txt, kolor); },
   zasilanie(co, wl, id) { return this.ctx.F.zdalna.rozkaz('zasilanie', co, wl, id); },
 
-  /** Wybór celu po id (jak N / B — panel podświetla wiersz od następnego odświeżenia). → indeks albo −1. */
+  /** Wybór celu po id (jak N / B). → indeks albo −1. */
   wybierzCel(id) {
     const i = this.cele.findIndex((c) => c.id === id);
-    if (i >= 0 && i !== this.wybor) { this.wybor = i; this._panelT = -1e9; }
+    if (i >= 0 && i !== this.wybor) this.wybor = i;
     return i;
   },
 
   /**
    * Cele podróży z pozycją (układ FIZYKI) i promieniem kuli ciała — lista TRWAŁA (obiekty odświeżane w miejscu):
-   * { id, nazwa, rodzaj, x, y, z, R (0 — punkt: start, pas), odleglosc (jak w panelu) }. Pas — punkt, do którego poleci
+   * { id, nazwa, rodzaj, x, y, z, R (0 — punkt: start, pas), odleglosc }. Pas — punkt, do którego poleci
    * TRAVEL TO (najbliższe gęste pole pasa od okrętu).
    */
   celeSwiata() {
-    if (!this._celeSw) this._celeSw = this.cele.map((c) => ({ id: c.id, nazwa: c.nazwa, rodzaj: c.rodzaj, x: 0, y: 0, z: 0, R: 0, odleglosc: NaN }));
+    if (!this._celeSw) this._celeSw = this.cele.map((c) => ({ id: c.id, nazwa: c.nazwa, rodzaj: c.rodzaj, ring: c.ring === true, x: 0, y: 0, z: 0, R: 0, odleglosc: NaN }));
     const p = this._poz();
     for (let i = 0; i < this.cele.length; i++) {
       const c = this.cele[i], o = this._celeSw[i];
@@ -139,8 +124,8 @@ export const modulNapedu = {
   akcja(id) {
     if (!id.startsWith('naped.')) return false;
     const n = this.cele.length;
-    if (id === 'naped.celNastepny') { this.wybor = (this.wybor + 1) % n; this._panelT = -1e9; }
-    else if (id === 'naped.celPoprzedni') { this.wybor = (this.wybor + n - 1) % n; this._panelT = -1e9; }
+    if (id === 'naped.celNastepny') this.wybor = (this.wybor + 1) % n;
+    else if (id === 'naped.celPoprzedni') this.wybor = (this.wybor + n - 1) % n;
     else if (id === 'naped.lec') {
       const st = this.stan();
       if (st && st.podroz) this.rozkaz('przerwij', 'przerwane (Enter)');
@@ -177,27 +162,7 @@ export const modulNapedu = {
     mapyPlanet.zapowiedz(cialo, id !== null);
   },
 
-  poRenderze(ctx, t) {
-    if (!this.panel || t.teraz - this._panelT < 200) return;
-    this._panelT = t.teraz;
-    const p = this._poz(), st = this.stan();
-    const P = this.panel;
-    if (P.wiersze.length !== this.cele.length) {
-      P.lista.textContent = '';
-      P.wiersze = this.cele.map(() => { const d = document.createElement('div'); P.lista.appendChild(d); return d; });
-    }
-    const celPodrozy = st?.podroz?.cel?.id;
-    this.cele.forEach((c, i) => {
-      const d = odlegloscCelu(c, this.kule, this.pas, p.x, p.y, p.z);
-      const t2 = `${i === this.wybor ? '▸' : ' '} ${c.nazwa.padEnd(14)} ${tekstOdleglosci(d,c.id).padStart(12)}${celPodrozy === c.id ? ' ◂ lot' : ''}`;
-      if (P.wiersze[i].textContent !== t2) P.wiersze[i].textContent = t2;
-      P.wiersze[i].style.color = i === this.wybor ? '#fff' : '#9fb0bc';
-    });
-    const s = this.tekstStanu(st);
-    if (P.stan.textContent !== s) P.stan.textContent = s;
-  },
-
-  /** Stan napędu (panel): tryb, etap podróży, prędkość, komunikat. */
+  /** Stan napędu słowami (narzędzia): tryb, etap podróży, prędkość, komunikat. */
   tekstStanu(st) {
     if (!st) return '';
     const b = this.ctx.fiz?.gracz?.model.bodies[0];
@@ -236,7 +201,7 @@ export const modulNapedu = {
       kule: () => m.kule.map((k) => ({ ...k })),
       pas: () => ({ ...m.pas }),
       wybierz: (id) => m.wybierzCel(id),
-      /** Id wybranego celu podróży (panel: wiersz z ▸). */
+      /** Id wybranego celu podróży. */
       wybrany: () => m.cele[m.wybor]?.id || null,
       celeSwiata: () => m.celeSwiata(),
       lecDoWybranego: () => m.lecDoWybranego(),

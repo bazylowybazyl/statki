@@ -70,10 +70,12 @@ function kawalki(geo, ix, zakres, nv, ile) {
 
 export async function utworzRysownik() {
   const [THREE, { atrapaGpu }] = await Promise.all([import('three/webgpu'), import('../../tests/helpers/atrapaGpu.mjs')]), K = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: K.kanwa, device: K.device, context: K.kontekst }); await renderer.init(); renderer.highPrecision = true;
+  // tekstury, które po wysłaniu oddają kopię (`kopiaCpu.js: oddajDanePoWyslaniu`), tutaj ją zachowują: rysownik próbkuje je na procesorze
+  { const Te = renderer._textures, f = Te.updateTexture; Te.updateTexture = function (t, ...r) { const po = t.onUpdate; t.onUpdate = null; try { return f.call(this, t, ...r); } finally { t.onUpdate = po; } }; }
   const pamiecTekstur = new Map(), programy = new Map(), rysunki = []; 
   // wartości czyta się w chwili rysowania: grupa „render” jest wspólna i następny rysunek (przejście na ekran) ma już inną kamerę
   renderer.backend.draw = (ro) => { if (ro.object.isQuadMesh || !ro.camera.isPerspectiveCamera) return; const v = ro.getNodeBuilderState().vertexShader; let P = programy.get(v); if (!P) programy.set(v, P = tlumaczRysunek(v, { galezie: true })); rysunki.push({ ro, P, O0: srodowisko(ro, P.struktury) }); };
-  const teks = (t) => { let o = pamiecTekstur.get(t); if (!o) { o = opisTekstury(t); if (!o.poziomy[0].data) throw new Error('rysownik: tekstura bez danych na procesorze: ' + t.name + ' ' + t.constructor.name); o.poziomy = o.poziomy.map((q) => ({ ...q, data: naSab(q.data) })); pamiecTekstur.set(t, o); } return o; };
+  const teks = (t) => { let o = pamiecTekstur.get(t); if (!o || o.zrodlo !== t.mipmaps?.[0]?.data) { o = t.isDepthTexture ? { poziomy: [{ data: Float32Array.of(1), width: 1, height: 1 }], kan: 1 } : opisTekstury(t); if (!o.poziomy[0].data) throw new Error('rysownik: tekstura bez danych na procesorze: ' + t.name + ' ' + t.constructor.name); o.poziomy = o.poziomy.map((q) => ({ ...q, data: naSab(q.data) })); o.zrodlo = t.mipmaps?.[0]?.data; pamiecTekstur.set(t, o); } return o; };
   const wartosc = (v) => (typeof v === 'number' || typeof v === 'boolean' ? +v : v.elements ? { elements: Array.from(v.elements) } : v.isColor ? { x: v.r, y: v.g, z: v.b } : { x: v.x, y: v.y, z: v.z, w: v.w });
   /** Uniformy, bufory i tekstury rysunku, odczytane w chwili rysowania. */
   function srodowisko(ro, struktury) {

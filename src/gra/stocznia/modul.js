@@ -6,21 +6,25 @@
 // C, tunel R01; opcje A / A2 / B / C — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
 // okręty na starcie z lustra fizyki (gracz i kukły — łuk zaczyna się za nimi) → czysty układ
 // `src/game/ringStocznia/ukladStoczni.js` → obraz `src/3d/ringStocznia/klockiStoczni3D.js` (import dynamiczny; wpis
-// rozgrzewki przed `Core3D.warmup.flush`). Bez kolizji (świadoma decyzja na etap makiety).
+// rozgrzewki przed `Core3D.warmup.flush`). Ściany ringu Terra Novy w fizyce: moduł `src/gra/kolizje/`; makiety A, A2 i B nie mają kolizji.
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
 import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
-import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
+import { przelaczTryb, zoomStartu } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
+import { zerujRezysera } from './rezyserRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
+import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
+import { KASKADY } from '../../game/slonce/kaskady.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
 import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
+import { DT } from '../../okrety-szkielet/stale.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
 const KADR_BRAMY = { obrot: 0, kat: 81, wysokosc: 5250, nad: 0 };
@@ -55,7 +59,8 @@ const KADRY_STOCZNI = {
   NOC: { obrot: -1, kat: 82, wysokosc: 2570, nad: 147 },
   STANOWISKO: { obrot: 73, kat: 84, wysokosc: 2130, nad: 150, bok: 3184, wzdluz: 0, naStanowisko: true },
   LOGGIA: { obrot: -21, kat: 81, wysokosc: 206, nad: -612, bok: 264, wzdluz: 163, naStanowisko: true },
-  PRZELADUNEK: { obrot: -59, kat: 87, wysokosc: 515, nad: -2, bok: -1360, wzdluz: -33, naStanowisko: true },
+  // z tunelem pod miastem A okręt czeka 310 m niżej (`ukladStoczni.js`), bo w dawnym miejscu wisi szyna rampy portu; oko zostaje przy suwnicy
+  PRZELADUNEK: { obrot: -59, kat: 87, wysokosc: 515, nad: -2, nadZTunelem: 308, bok: -1360, wzdluz: -33, naStanowisko: true },
   MIASTO: { obrot: -18, kat: 67, wysokosc: 10200, nad: 0 },
   AURELIA: { obrot: -56, kat: 78, wysokosc: 4750, nad: 920 }
 };
@@ -180,6 +185,7 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
 // klatkach), nie więcej niż ćwierć taktu i 3 ms. Sztywny budżet 0,6 ms przepychał za takt 240 Hz co trzecią klatkę
 // z porcją (pomiar 2026-12-21: zwykła klatka to 2–4 ms z 4,17 ms).
 const WIDOK_CIENI = { przod: [0, 0, -1], piksel: 0, wolno: true };
+const WIDOK_PORTU = { oko: { x: 0, y: 0, z: 0 }, przod: [0, 0, -1] };
 const BUDZET_MIASTA = { ms: 0, ciagle: false, teraz: () => performance.now() };
 const ZAPAS_KLATKI = 0.5, BUDZET_MAX = 3;
 export function budzetPorcji(K, odRaf) {
@@ -198,12 +204,16 @@ export const modulStoczni = {
   obraz: null,
   odbicia: null,
   cienie: null,
+  port: null,
   dok: null,
   lotBrama: null,
 
   async start(ctx) {
     this.dok?.ustaw();
-    this.dok = this.odbicia = this.cienie = null;
+    this.port?.dispose();
+    this.dok = this.odbicia = this.cienie = this.port = null;
+    this.klatkaWolna = null;
+    this.nrKlatki = 0;
     this.lotBrama = null;
     const R = ctx.przelaczniki;
     if (!R || typeof R.dodaj !== 'function') return;
@@ -242,13 +252,16 @@ export const modulStoczni = {
     if (this.uklad.droga?.orbita) {
       const { wczytajPrzesla21 } = await import('../../3d/ringStocznia/przesla21.js');
       const ustawMape = await this.dodajCienie(ctx);   // przed materiałami miasta: biorą mapę przy tworzeniu
+      this.uklad.alfaSlonca = this.cienie?.alfa;      // tarcza Słońca z tego miejsca: miękkość cieni lewej strony ringu
       try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
       ustawMape(R);
       await this.dodajOdbicia(R);
+      await startPolaRingu(ctx, this.uklad, this.obraz.przesla?.miasto?.zabudowa?.mapa);      // lampy ringu na kadłubach okrętów
     }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
     if (this.cienie?.rzucajace) ctx.Core3D.addFxStep(this.cienie.krok);   // po kroku odbić: `wolno` pyta, czy ten już pracował
+    if (this.wariant === 'C' && this.uklad.droga?.orbita) await this.dodajCienPortu(ctx);
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
       this.kanal = ustawSwiatloKanalu;
@@ -288,7 +301,8 @@ export const modulStoczni = {
   // Cienie Słońca na mieście (`cienSlonca21.js`). Zwraca krok drugi, po wczytaniu miasta: budynki, które rzucają cień, i przełącznik F2.
   async dodajCienie(ctx) {
     const { alfaSlonca, cienSlonca21, ustawMapeSlonca } = await import('../../3d/ringStocznia/cienSlonca21.js'), o = this.uklad.droga.orbita, c = this.uklad.srodekRingu;
-    const C = this.cienie = cienSlonca21({ orbita: o, alfa: alfaSlonca(ctx.uklad.SUN, c.x + o.r * Math.cos(o.kat), c.y + o.r * Math.sin(o.kat)) });
+    // Tarcza Słońca ma stąd 6,7° promienia i cień wieżowca rozpływał się po kilkuset metrach. Miasto bierze tę samą ostrzejszą tarczę co port.
+    const C = this.cienie = cienSlonca21({ orbita: o, alfa: Math.min(KASKADY.ALFA, alfaSlonca(ctx.uklad.SUN, c.x + o.r * Math.cos(o.kat), c.y + o.r * Math.sin(o.kat))) });
     ustawMapeSlonca(C.mapa);
     return (R) => {
       const miasto = this.obraz.przesla?.miasto;
@@ -296,8 +310,12 @@ export const modulStoczni = {
       C.ustawMiasto({ ...miasto.zabudowa, siatki: this.obraz.przesla.siatki });
       // Kawałek mapy nie idzie w klatce z porcją list miasta ani z kolumną światła odbitego.
       const okno = miasto.odbicia.okno;
-      let a = 0, b = 0;
-      this.klatkaWolna = () => { const praca = okno.A !== a || okno.B !== b; a = okno.A; b = okno.B; return !praca && !miasto.wToku(); };
+      // Pytają o to dwie mapy (miasto i port), a odpowiedź liczy się raz na klatkę: drugie pytanie nie widziałoby już zmiany.
+      let a = 0, b = 0, nr = -1, wolna = true;
+      this.klatkaWolna = () => {
+        if (nr !== this.nrKlatki) { nr = this.nrKlatki; wolna = okno.A === a && okno.B === b && !miasto.wToku(); a = okno.A; b = okno.B; }
+        return wolna;
+      };
       const ustaw = (v) => C.ustawNowe(v === 'nowe');
       ustaw(R.dodaj({ ...PRZELACZNIK_CIENI_SLONCA, przyZmianie: ustaw }));
     };
@@ -313,13 +331,53 @@ export const modulStoczni = {
     } catch (e) { ctx.zglos?.('cienie Słońca ringu: ' + e.message); }
   },
 
+  // Cienie i światło pośrednie portu (`cienPortu21.js`): bramy, przęsła, doki, kanał i kadłub ringu zasłaniają Słońce sobie i okrętom.
+  // Materiały czytają kaskady od importu, tu dochodzi treść. Rzucających zbiera pierwsza klatka (pod kurtyną): stoją już wszystkie moduły
+  // ringu, a pula przęseł jest przy okręcie.
+  async dodajCienPortu(ctx) {
+    const { cienPortu21, rzucajacyPortu } = await import('../../3d/ringStocznia/cienPortu21.js'), C3 = ctx.Core3D;
+    const P = this.port = cienPortu21({ uklad: this.uklad, cienGry: () => C3.cienSlonca() });
+    P.kola = new Float64Array(32); P.odl = new Float64Array(8); P.pierwsza = true;
+    P.zbierz = () => {
+      const siatki = [];
+      this.obraz.grupa.traverse((m) => { if (m.isMesh) siatki.push(m); });
+      P.ustawRzucajace(rzucajacyPortu(siatki), this.obraz.przesla?.stan ?? null);
+    };
+    let kawalkow = 0;
+    // Porcja portu nie idzie w klatce z kawałkiem mapy miasta, światłem odbitym ani listami miasta.
+    P.wolno = () => { const n = this.cienie?.mapa.licz.kawalki ?? 0, praca = n !== kawalkow; kawalkow = n; return !praca && (this.klatkaWolna?.() ?? true); };
+    C3.addFxStep(P.krok);
+  },
+  /** Oko, Słońce i okręty tej klatki dla cieni portu. */
+  okoPortu(ctx, widok) {
+    const P = this.port, C3 = ctx.Core3D, O = ctx.okr3d;
+    if (!widok) return P.ustawOko();
+    const e = C3.cameraPersp.matrixWorld.elements, W = WIDOK_PORTU, k = P.kola, odl = P.odl, u = O.grupa.position;
+    W.oko.x = e[12]; W.oko.y = e[13]; W.oko.z = e[14]; W.przod[0] = -e[8]; W.przod[1] = -e[9]; W.przod[2] = -e[10];
+    P.ustawOko(W.oko, W.przod, ctx.kam?.cam?.odleglosc ?? 0, O.kierunekSlonca, 2 / (C3.cameraPersp.projectionMatrix.elements[5] * Math.max(1, C3.height)), P.wolno);
+    // Osiem okrętów najbliższych oka: wstawianie do krótkiej listy, bez alokacji.
+    let n = 0;
+    for (let i = 0; i < O.obrazy.length; i++) {
+      const ob = O.obrazy[i], p = ob.rama.pos, x = u.x + p[0], y = u.y + p[1], z = u.z + p[2], dx = x - e[12], dy = y - e[13], dz = z - e[14], d = dx * dx + dy * dy + dz * dz;
+      if (n === 8 && d >= odl[7]) continue;
+      let j = n < 8 ? n++ : 7;
+      for (; j > 0 && odl[j - 1] > d; j--) { odl[j] = odl[j - 1]; for (let q = 0; q < 4; q++) k[4 * j + q] = k[4 * j - 4 + q]; }
+      odl[j] = d; k[4 * j] = x; k[4 * j + 1] = y; k[4 * j + 2] = z; k[4 * j + 3] = ob.d.promien || 1000;
+    }
+    P.ustawOkretyCienia(k, n);
+  },
+  /** Pod kurtyną, po pierwszej klatce: pipeline'y i cztery poziomy naraz. Błąd zostawia ring bez cieni portu. */
+  async wypieczPort(ctx) {
+    try { this.port.zbierz(); await this.port.wypiecz(ctx.Core3D.renderer); } catch (e) { ctx.zglos?.('cienie portu ringu: ' + (e?.message ?? e)); }
+  },
+
   // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka. Bramka
   // `gi` otwiera się dopiero po wypieku: puste tekstury znaczą „nie widać nieba” i miasto stałoby w czerni.
   async dodajOdbicia(R) {
     const odbicia = this.obraz.przesla?.miasto.odbicia;
     if (!odbicia) return;
-    const [{ GI }, { ustawPlanOka }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js')]);
-    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
+    const [{ GI }, { ustawPlanOka }, { SLONCE_TARASU }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js'), import('../../3d/ringStocznia/cienTarasu21.js')]);
+    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, slonceTarasu: SLONCE_TARASU.value, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
     const ustaw = (v) => { o.nowe = v === 'nowe'; o.brama(); };
     ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
   },
@@ -342,11 +400,12 @@ export const modulStoczni = {
 
   // Oko względem środka ringu w double, z kamery i ze Słońca tej klatki.
   okoOdbic(ctx, widok) {
-    const { swiatlo, ustawPlanOka, u } = this.odbicia;
+    const { swiatlo, ustawPlanOka, slonceTarasu, u } = this.odbicia;
     if (!widok) { this.cienie?.ustawOko(); return swiatlo.ustawOko(); }
     const e = ctx.Core3D.cameraPersp.matrixWorld.elements, c = this.uklad.srodekRingu, x = e[12] - c.x, y = e[13] - c.y;
     swiatlo.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca);
     ustawPlanOka(x, y, e[14], this.uklad.droga.orbita, u);
+    slonceTarasu.copy(ctx.okr3d.kierunekSlonca);
     if (!this.cienie) return;
     const W = WIDOK_CIENI, C3 = ctx.Core3D;
     W.przod[0] = -e[8]; W.przod[1] = -e[9]; W.przod[2] = -e[10]; W.piksel = 2 / (C3.cameraPersp.projectionMatrix.elements[5] * Math.max(1, C3.height)); W.wolno = this.klatkaWolna;
@@ -360,12 +419,12 @@ export const modulStoczni = {
     const p = this.uklad.punkty.podejscia[wybrane];
     const k = ctx.kam;
     this.lotBrama = null;
-    if (k.ring) k.ring = utworzKadrRingu(this.uklad, k.ring.tryb);
+    if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');
       k.powrotT = -1;
-      k.zoom = k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+      k.zoom = k.zoomCel = zoomStartu(k);
       k.ring.start = p;
       return ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs);
     }
@@ -380,7 +439,7 @@ export const modulStoczni = {
       const a = (widok.wzdluz ?? 0) - (com?.[0] ?? 0), b = (widok.bok ?? 0) - (com?.[1] ?? 0);
       przes[0] = a * Math.cos(p.kurs) - b * Math.sin(p.kurs);
       przes[1] = a * Math.sin(p.kurs) + b * Math.cos(p.kurs);
-      przes[2] = widok.nad - (com?.[2] ?? 0);
+      przes[2] = (this.uklad.droga?.orbita?.tunelA ? widok.nadZTunelem ?? widok.nad : widok.nad) - (com?.[2] ?? 0);
     }
     this.lotBrama = wybrane==='BRAMA' || wybrane==='SLUZA' || wybrane==='WLOTNOC'
       ? { p, widok, gotowe:false, kurs:p.kurs, start:k.az, az:k.az, kat:k.kat, nad:widok.nad, zoom:k.zoom }
@@ -403,7 +462,7 @@ export const modulStoczni = {
     const k = ctx.kam;
     if (k?.ring?.podglad && t?.dtGry && (t.wej?.naprzod || t.wej?.wstecz)) {
       przelaczTryb(k, 'zablokowana');
-      k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+      k.zoomCel = zoomStartu(k);
     }
     if(this.lotBrama && !kadrujWlot(this.lotBrama,ctx.kam,ctx.okr3d.obrazGracza()?.rama,ctx.u))
       this.lotBrama=null;
@@ -418,6 +477,9 @@ export const modulStoczni = {
     BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
     BUDZET_MIASTA.ciagle = !!ctx.tor?.szybko();
     this.obraz.podMiastem = !!ctx.tor?.podMiastem();
+    // Czas gry z chwili obrazu: statki na parkingach lewej strony, w kanale i przy bramach (te same wzory co w rdzeniu, `src/okrety-szkielet/ruchRingu/`).
+    const cofnij = (1 - (t.alpha ?? 1)) * DT, Z = this.obraz.przesla?.tabor?.zegar;
+    if (Number.isFinite(ctx.fiz?.czas)) { this.obraz.czasGry = ctx.fiz.czas - cofnij; if (Z) { Z.cofnij = cofnij; Z.czas = this.obraz.czasGry; } }
     this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
     const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
     if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;
@@ -425,7 +487,8 @@ export const modulStoczni = {
     K.koniec = b;
   },
 
-  poRenderze() {
+  poRenderze(ctx) {
+    if (this.port?.pierwsza) { this.port.pierwsza = false; ctx.Core3D.warmup?.track(this.wypieczPort(ctx)); }
     const K = this.klatka;
     if (!K.koniec) return;
     const reszta = performance.now() - K.koniec;
@@ -446,13 +509,15 @@ export const modulStoczni = {
 
   przedRenderem(ctx) {
     const widok = this.wlaczona && this.wariant === 'C' && this.obraz?.grupa?.visible;
+    this.nrKlatki++;
     this.kanal?.(widok ? ctx.Core3D.cameraPersp : null, this.uklad);
     if (this.odbicia) this.okoOdbic(ctx, widok);
-    const d = this.dok;
+    if (this.port) this.okoPortu(ctx, widok);
+    const d = this.dok, p = ctx.okr3d.obrazGracza()?.rama.pos;
+    klatkaPolaRingu(widok ? ctx.Core3D.cameraPersp : null, p ? d?.mnoznik : 1, p ? ctx.u.X + p[0] : 0, p ? ctx.u.Y + p[1] : 0, p ? p[2] : 0);
     if (!d) return;
     if (!widok) return d.ustaw();
     if(d.model?.visible) this.cienPortu(ctx);
-    const p = ctx.okr3d.obrazGracza()?.rama.pos;
     if (!p) return d.ustaw();
     if(oswietlWlot(this.uklad,d,ctx.Core3D.cameraPersp,ctx.u.X+p[0],ctx.u.Y+p[1],p[2],
       this.obraz.przesla,ctx.fiz?.gracz?.model?.bodies?.[0]?.vel)) return;
@@ -484,8 +549,12 @@ export const modulStoczni = {
       },
       /** Narzędzia: cienie Słońca (`cienSlonca21.js`; `scripts/webgpu/ring21-cienie.mjs`). */
       cienie: () => m.cienie,
+      /** Narzędzia: cienie portu (`cienPortu21.js`): kaskady, rzucający, liczby. */
+      port: () => m.port,
       /** Narzędzia: miasto ringu 21 (`metropolia21.js` — `stan`, `lod.wymus`, `lod.oko`, `lod.progi`). */
-      miasto: () => m.obraz?.przesla?.miasto ?? null
+      miasto: () => m.obraz?.przesla?.miasto ?? null,
+      /** Narzędzia i obraz toru: lewa strona ringu (`src/3d/lewa21/lewaStrona.js` — `stan`, `kolej(true)`, `cien`). */
+      lewa: () => m.obraz?.przesla?.lewa ?? null
     };
   }
 };

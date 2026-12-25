@@ -30,6 +30,7 @@ import { CARGO_LIGHT, cargoSurfaceCap } from '../cargo/cargoLight.tsl.js';
 import { hexToLinear } from '../cargo/containers.tsl.js';
 import { SHIP_GLB_PALETTES } from '../ships3d/ships/shipGlb.js';
 import { SHIP3D_MAT } from '../ships3d/meshBuilder3D.js';
+import { ZRODLA } from '../swiatloZrodel.js';
 
 /** Liczby instancji na rekord: iPos (x, y, z, skala), iF (nos, emisja), iL (lewe skrzydło, strona), iS (maska, wieża, ziarno, —). */
 export const FIGHTER_FLOATS = 16;
@@ -471,8 +472,12 @@ function linearRow(hex) {
   return new THREE.Vector4(t[0], t[1], t[2], 1);
 }
 
-/** Materiał partii maszyn i bomb (jeden na moduł — wspólny węzeł palety o stałej nazwie). */
-export function buildFighterMaterial() {
+/**
+ * Materiał partii maszyn i bomb (jeden na moduł — wspólny węzeł palety o stałej nazwie). `swiatlo(N)` — nowa gra: światło ze źródeł
+ * (`swiatloProste` w `okretySzkielet/swiatloKadluba.js`), czyli cień planet i ringu, poświata planety, lampy ringu i błyski walki; bez niego
+ * samo Słońce i stałe otoczenie. Wariant wybiera uniform przełącznika F2 „Światło tylko ze źródeł”.
+ */
+export function buildFighterMaterial({ swiatlo = null } = {}) {
   const rows = FIGHTER_PAINT.map(linearRow);
   const ACC = rows.length;                                                                  // akcent: 11, 12
   rows.push(linearRow(FIGHTER_ACCENT[0]), linearRow(FIGHTER_ACCENT[1]));
@@ -548,13 +553,17 @@ export function buildFighterMaterial() {
       specK.assign(0.7); specPow.assign(32.0);
     });
     const N = normalize(vN).toVar();
+    const zeZrodel = swiatlo ? swiatlo(N) : null;
     const L = CARGO_LIGHT.shadowDir;
     const ndl = dot(N, L);
     // otoczenie półkulą (góra jaśniej — czytelna bryła z boku słońca), rozproszone i połysk bez maski słońca
     const amb = float(0.3).add(N.z.mul(0.12));
-    const col = albedo.mul(amb.add(max(ndl, 0.0).mul(1.05))).toVar();
+    const slonce = zeZrodel ? mix(vec3(1.0), zeZrodel.slonce, ZRODLA.nowe) : vec3(1.0);
+    // reszta w skali kadłubów, gdzie pełne Słońce to .9 barwy, a tu 1,05
+    const reszta = zeZrodel ? mix(vec3(amb), zeZrodel.reszta.mul(1.2), ZRODLA.nowe) : amb;
+    const col = albedo.mul(slonce.mul(max(ndl, 0.0).mul(1.05)).add(reszta)).toVar();
     const H = normalize(L.add(vec3(0.0, 0.0, 1.0)));
-    col.addAssign(vec3(pow(max(dot(N, H), 0.0), specPow).mul(specK).mul(0.3).mul(select(ndl.greaterThan(0.0), float(1.0), float(0.0)))));
+    col.addAssign(slonce.mul(pow(max(dot(N, H), 0.0), specPow).mul(specK).mul(0.3).mul(select(ndl.greaterThan(0.0), float(1.0), float(0.0)))));
     const outCol = cargoSurfaceCap(max(col, vec3(0.0))).toVar();
     // dysze i lampa bomby: emisja HDR (luminancja > 1 przy ciągu — bloom daje żar)
     const eng = mix(engH, engF, side);

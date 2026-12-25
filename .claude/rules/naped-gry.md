@@ -35,9 +35,9 @@ paths:
 
 ## Co gracz robi
 
-- Minus lub przycisk w kokpicie przełącza zasilanie, 0 same silniki główne (reguła `zasilanie-okretu`). Przy włączonym okręcie i zgaszonych silnikach W / S uruchamiają zapłon. TRAVEL TO, warp i hipercruise również uruchamiają zapłon i czekają na jego koniec. Ponowienie przełącznika w trakcie zapłonu odwołuje żądanie. Wyłączenie silników lub okrętu odwołuje podróż. Oba przełączniki są zablokowane, gdy `NapedGracza.zajety()` (także ładowanie i wyjście).
+- Minus przełącza zasilanie, 0 same silniki główne (reguła `zasilanie-okretu`). Przy włączonym okręcie i zgaszonych silnikach W / S uruchamiają zapłon. TRAVEL TO, warp i hipercruise również uruchamiają zapłon i czekają na jego koniec. Ponowienie przełącznika w trakcie zapłonu odwołuje żądanie. Wyłączenie silników lub okrętu odwołuje podróż. Oba przełączniki są zablokowane, gdy `NapedGracza.zajety()` (także ładowanie i wyjście).
 
-- Panel CELE PODRÓŻY (prawy górny róg, DOM modułu): planety od Słońca (polskie nazwy), „Start (kukły)” przy Ziemi
+- CELE PODRÓŻY (lista w haku `celeSwiata()`, na ekranie mapa układu pod M — reguła `ekrany-gry`): planety od Słońca (polskie nazwy), „Start (kukły)” przy Ziemi
   (początek fizyki — tam stoją kukły) i „Pas asteroid” (najbliższe GĘSTE pole pasa — szczyty pól `familyPeaks` modelu pasa; środek szerokości pasa
   bywa pustą przestrzenią), z odległością
   od brzegu strefy omijania. N / B — wybór, Enter — TRAVEL TO (w podróży: przerwij), O — hipercruise kursem (drugi raz /
@@ -50,7 +50,7 @@ paths:
   wyjście przed punktem, ślizg, hamulec), krótszy — dolot autopilotem bojowym. Stery ręczne (W S A D Q E) w locie
   zwykłym przerywają podróż (cel zostaje), w skoku i hipercruise'ie nie (warp nietykalny).
 - Podróż trwa zwykle 40–60 s, niezależnie od skali układu (liczby: `docs/nowa-gra/SKALA-x10-2026-12-14.md`,
-  `UKLAD-duzych-planet-2026-12-22.md`).
+  `UKLAD-duzych-planet-2026-12-22.md`). Przy ringu: `kolizje-ringu`.
 
 ## Lot planetarny Atlasa
 
@@ -304,7 +304,7 @@ paths:
   „Dysze okrętów na szkielecie”.
 - STABILIZACJA W GRZE: klawisz L + stan w kokpicie (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”; akcja
   `naped.stabilizacja`, rozkaz workera `stabilizacja(wl?)` — bez argumentu przełącza, przeżywa reset, domyślnie włączona).
-  Linia nad kopułą: „STABILIZACJA [L]”, wyłączona — „STABILIZACJA WYŁ. [L]” na żółto; napis przy celowniku przy zmianie.
+  Pas walki pokazuje tylko wyłączoną („Stabilizacja wyłączona, włącz: L”); napis przy celowniku przy zmianie.
 - POWRÓT DO PŁASZCZYZNY GRY — klawisz Home (prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do
   płaszczyzny gameplayowej”; nad strzałkami — prawa ręka zostaje przy dziobie i beczce): `ScenaSzkieletu.powrotDoPlaszczyzny`
   (rozkaz `powrotPlaszczyzny` → `{ wl, powod }`, akcja `naped.plaszczyzna`). Dysze pionowe prowadzą okręt do wysokości
@@ -356,8 +356,8 @@ paths:
   i kierunek czynnych dysz względem kamery. F2 → „Głośność silników” ustala maksimum z bliska (reguła `dzwiek`).
 - WEJŚCIA DLA INTERFEJSU (namierzanie ciał kursorem — krok 4, reguła `interfejs-gry`; te same ścieżki co klawisze, bez
   nowej logiki), w haku `__gra.naped`: `celeSwiata()` — cele podróży z pozycją (układ FIZYKI), promieniem kuli R (0 —
-  punkt: start, pas) i odległością jak w panelu (lista TRWAŁA, odświeżana w miejscu; pas — punkt, do którego poleci
-  TRAVEL TO), `wybrany()` — id wybranego celu, `wybierz(id)` — wybór jak N / B (panel od następnego odświeżenia),
+  punkt: start, pas) i odległością od brzegu strefy omijania (lista TRWAŁA, odświeżana w miejscu; pas — punkt, do którego poleci
+  TRAVEL TO), `wybrany()` — id wybranego celu, `wybierz(id)` — wybór jak N / B,
   `lecDoWybranego()` — TRAVEL TO jak Enter, ale trwającej podróży NIE przerywa (→ false).
 
 ## Zasady

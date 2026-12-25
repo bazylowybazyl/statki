@@ -12,7 +12,8 @@ import { DYSZE_MODELI } from '../src/okrety-szkielet/modele.js';
 import { PION } from '../src/okrety-szkielet/lot.js';
 import { przygotujMoment, utworzMoment } from '../src/okrety-szkielet/momentDysz.js';
 import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
-import { NASTAWY_GRY, RODZINY_WIEZ } from '../src/okrety-szkielet/walka/bronie.js';
+import { NASTAWY_GRY, RODZINY_WIEZ, bronOkretu } from '../src/okrety-szkielet/walka/bronie.js';
+import { ZD_STRZAL, ID_BRONI } from '../src/okrety-szkielet/walka/walka.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { daneModelu, scenaAi } from './helpers/aiScena.mjs';
 
@@ -49,19 +50,72 @@ test('gniazda TN: własne wieże w skali kadłuba, pochylone na skosach, pokrywy
   }
 });
 
-test('działa główne TN: obie wieże strzelają do celu prosto przed dziobem', dane, async () => {
-  const sc = await scenaAi(klucz), g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+/** Aquila z celem przed dziobem i spustem baterii głównej; `krok()` zwraca impulsy lasera z tego kroku: [wieża, koniec wiązki]. */
+async function scenaKul(odl = 2900, bok = 0) {
+  const sc = await scenaAi(klucz), g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g), bi = ID_BRONI.indexOf('tn_orbis');
   g.ustawPoze(0, 0, 0, 0);
   W.ustawNastawy(NASTAWY_GRY);
-  const cel = sc.dodajOkret('bellator', { x: 2900, y: 0, z: 0, kurs: Math.PI / 2, ai: false });
-  W.ogien(g.id, 2, true, { okret: cel, lokalny: [0, 0, 0] });
-  const glowne = T.def.map((w, i) => i).filter((i) => T.def[i].rodzina === 'tnGlowna'), strzelily = new Set();
-  assert.equal(glowne.length, 2);
-  for (let k = 0; k < 240 && strzelily.size < 2; k++) {
+  const cel = sc.dodajOkret('bellator', { x: odl, y: bok, z: 0, kurs: Math.PI / 2, ai: false });
+  const kule = T.def.map((w, i) => i).filter((i) => T.def[i].rodzina === 'tnGlowna');
+  const krok = () => {
     W.krok();
-    for (const i of glowne) if (T.przel[i] > 0) strzelily.add(i);
+    const w = [];
+    for (let k = 0; k < W.nStrzalow; k++) { const o = k * ZD_STRZAL; if (W.strzaly[o + 9] === bi) w.push([W.strzaly[o + 11], W.strzaly.slice(o, o + 3), W.strzaly.slice(o + 12, o + 15)]); }
+    return w;
+  };
+  return { sc, g, W, T, cel, kule, krok, B: bronOkretu('tn_orbis') };
+}
+
+test('kule laserowe TN: ładują się i obie strzelają do celu prosto przed dziobem', dane, async () => {
+  const { W, T, g, cel, kule, krok } = await scenaKul();
+  assert.equal(kule.length, 2);
+  for (const i of kule) assert.equal(T.def[i].bron, 'tn_orbis');
+  W.ogien(g.id, 2, true, { okret: cel, lokalny: [0, 0, 0] });
+  const strzelily = new Set(), ladowaly = new Set();
+  for (let k = 0; k < 240 && strzelily.size < 2; k++) {
+    for (const [i] of krok()) { assert.ok(ladowaly.has(i), 'najpierw ładowanie'); strzelily.add(i); }
+    for (const i of kule) if (T.ladowanie[i] > 0) ladowaly.add(i);
   }
   assert.equal(strzelily.size, 2);
+});
+
+test('kula laserowa TN: jedna wiązka to stała seria impulsów, trzyma cel po puszczeniu spustu i gaśnie bez niego', dane, async () => {
+  const { sc, W, T, g, cel, kule, krok, B } = await scenaKul(2600, 1500);
+  W.ogien(g.id, 2, true, { okret: cel, lokalny: [0, 0, 0] });
+  const i = kule[0], kroki = [];
+  let koniec = null, k = 0;
+  const cialo = sc.okrety.find((o) => o.id === cel).model.bodies[0];
+  for (; k < 400 && kroki.length < B.salwa; k++) {
+    for (const [w, , e] of krok()) if (w === i) { kroki.push(k); koniec = e; }
+    if (kroki.length === 1) W.ogien(g.id, 2, false, { okret: cel, lokalny: [0, 0, 0] });    // spust puszczony po pierwszym impulsie
+  }
+  assert.equal(kroki.length, B.salwa);
+  const odstepy = kroki.slice(1).map((v, n) => v - kroki[n]);
+  assert.ok(odstepy.every((v) => v === 5), `impulsy co 5 kroków: ${odstepy}`);
+  assert.ok(Math.hypot(koniec[0] - cialo.pos.x, koniec[1] - cialo.pos.y, koniec[2] - cialo.pos.z) < 420, 'wiązka kończy się na celu');
+  assert.ok(T.przel[i] > 0 && T.salwa[i] === 0);
+  for (let q = 0; q < 60; q++) assert.equal(krok().filter(([w]) => w === i).length, 0, 'po serii cisza');
+  // cel zabrany w trakcie wiązki: reszta serii nie wychodzi
+  T.przel[i] = 0;
+  W.ogien(g.id, 2, true, { okret: cel, lokalny: [0, 0, 0] });
+  let n = 0;
+  for (let q = 0; q < 200 && n < 2; q++) n += krok().filter(([w]) => w === i).length;
+  assert.equal(n, 2);
+  W.celuj(g.id, null);
+  for (let q = 0; q < 60; q++) n += krok().filter(([w]) => w === i).length;
+  assert.equal(n, 2);
+});
+
+test('kula laserowa TN: na automacie wiązka gaśnie razem z celem, choć kursor wskazuje inne miejsce', dane, async () => {
+  const { sc, W, g, cel, krok } = await scenaKul(2600, 1500);
+  W.celuj(g.id, { punkt: [1500, 3000, 400] });
+  W.celeWskazane(g.id, [cel]);
+  W.autoGrup(g.id, 1 << 2);
+  let n = 0;
+  for (let k = 0; k < 400 && n < 3; k++) n += krok().length;
+  assert.ok(n >= 3 && n < 11, `wiązka w toku: ${n} impulsów`);
+  sc.usunOkret(cel);
+  for (let k = 0; k < 90; k++) assert.equal(krok().length, 0, 'bez celu cisza');
 });
 
 test('dysze TN: manewrowe na poszyciu, cztery strugi główne wewnątrz dzwonów', dane, async () => {
@@ -113,8 +167,9 @@ function promien(d, p, k, maks) {
   return { t: t0, n };
 }
 
-test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne', dane, async () => {
-  const d = await daneModelu(klucz), D = DYSZE_MODELI[klucz], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
+// Augusta i „Olimp” Marsa mają te same dysze trzy razy większe, więc miary odległości rosną z nimi (`sk`).
+for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3], ['olimp-mars', 3]]) test(`dysze skośne (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
+  const d = await daneModelu(okret), D = DYSZE_MODELI[okret], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
   const dy = new DyszeOkretu({ d, stan: { M: d.M, poza: null, stan: new Uint8Array(d.M.n) } }, D);
   const tabela = [...D.pion, ...D.bok];
   assert.equal(dy.lista.length, 16);
@@ -124,16 +179,16 @@ test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, 
     const m = tabela[i ^ 1];
     assert.deepEqual([m.x, m.y, m.z, m.nx, m.ny, m.nz, m.r], [w.x, -w.y, w.z, w.nx, -w.ny, w.nz, w.r], `${opis}: para`);
     // blacha pod środkiem i pod kołnierzem (boczna dziobowa stoi na narożniku nasady skrzydła — tylko środek)
-    const pod = promien(d, plus(10), k.map((v) => -v), 30);
-    assert.ok(Math.abs(pod.t - 10) < 3, `${opis}: blacha ${(10 - pod.t).toFixed(1)} j. od wylotu`);
-    const naroznik = i >= D.pion.length && w.x > 0;
+    const pod = promien(d, plus(10 * sk), k.map((v) => -v), 30 * sk);
+    assert.ok(Math.abs(pod.t - 10 * sk) < 3 * sk, `${opis}: blacha ${(10 * sk - pod.t).toFixed(1)} j. od wylotu`);
+    const naroznik = okret === klucz && i >= D.pion.length && w.x > 0;
     if (!naroznik) {
       assert.ok(pod.n[0] * k[0] + pod.n[1] * k[1] + pod.n[2] * k[2] > Math.cos(8 * Math.PI / 180), `${opis}: prostopadle do blachy`);
       const a = Math.abs(k[2]) < 0.9 ? [k[1], -k[0], 0] : [0, k[2], -k[1]], la = Math.hypot(...a), u = a.map((v) => v / la);
       const v = [k[1] * u[2] - k[2] * u[1], k[2] * u[0] - k[0] * u[2], k[0] * u[1] - k[1] * u[0]];
       for (let q = 0; q < 8; q++) {
-        const f = q * Math.PI / 4, R = 1.25 * r, o = plus(10).map((x, c) => x + (u[c] * Math.cos(f) + v[c] * Math.sin(f)) * R);
-        const h = 10 - promien(d, o, k.map((x) => -x), 30).t;
+        const f = q * Math.PI / 4, R = 1.25 * r, o = plus(10 * sk).map((x, c) => x + (u[c] * Math.cos(f) + v[c] * Math.sin(f)) * R);
+        const h = 10 * sk - promien(d, o, k.map((x) => -x), 30 * sk).t;
         assert.ok(h < 0.13 * r && h > -r, `${opis}: kołnierz ${h.toFixed(1)} j. nad blachą`);
       }
     }
@@ -142,7 +197,7 @@ test('dysze skośne TN: obudowa płasko na blasze, struga omija kadłub i lufy, 
       const R = RODZINY_WIEZ[g.rodzina], os = g.osie ? [g.osie[2], g.osie[5], g.osie[8]] : [0, 0, g.gora];
       for (let s = 0; s <= 12 * r; s += 3) {
         const q = plus(s).map((x, c) => x - g.p[c]), h = q[0] * os[0] + q[1] * os[1] + q[2] * os[2];
-        assert.ok(h < 0 || h > R.t[1] + 4 || Math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - h * h) > R.wylot, `${opis}: struga w lufach ${g.nazwa}`);
+        assert.ok(h < 0 || h > (R.t[1] + 4) * g.skala || Math.sqrt(q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - h * h) > R.wylot * g.skala, `${opis}: struga w lufach ${g.nazwa}`);
       }
     }
   });

@@ -56,6 +56,7 @@ import { createRockShared, RockNodeMaterial, RockDepthStampMaterial, ROCK_LIGHT_
 import { RockLayer, ROCK_LOD_ORDER, V3_CULL_MARGIN } from './rockLayers.js';
 import { MineralTemplates, MineralLayer, MineralMaterial } from './minerals.js';
 import { ShadowAtlas } from './spotShadows.js';
+import { podlaczMapySkal } from '../swiatlaOkretow/maski.js';
 import { FieldMap } from './fieldMap.js';
 import { VolumeLight } from './volumetrics.js';
 import { getBeltMedium } from './beltMedium.js';
@@ -238,7 +239,7 @@ export class AsteroidBelt {
     // budową materiałów czytających siatkę (lightGrid.js: `loop` sprawdza `shadows`).
     this.atlas = new ShadowAtlas();
     this.grid = Core3D.fx ? Core3D.fx.grid : null;
-    if (this.grid) this.grid.shadows = this.atlas;
+    if (this.grid) podlaczMapySkal(this.grid, this.atlas);   // numery 1–24; wyżej lampy okrętów
     this.enabled = true;
     this.ready = false;
     this.failed = null;
@@ -362,7 +363,7 @@ export class AsteroidBelt {
     const fx = Core3D.fx;
     this.renderer = renderer;
     this.grid = fx.grid;
-    this.grid.shadows = this.atlas;
+    podlaczMapySkal(this.grid, this.atlas);
     const t0 = performance.now();
     this.bank = await new RockShapeBankGPU().bake(renderer);
     const noise = createRockNoiseVolume(renderer, 64);
@@ -423,6 +424,8 @@ export class AsteroidBelt {
     this.mined = new MinedRocks({
       renderer, parent: root, layer: BELT_LAYER_PLAY, bank: this.bank, shared, playMaterial, grid: this.grid,
       mining: this.mining, mineralTemplates: this.mineralTemplates, shadows: this.atlas, sunT: this.sunT,
+      // AGENT: nowa gra nie ma wydobycia, więc nie trzyma też atlasu wykopanych skał (32 MB karty). Wraca razem z nim.
+      bezWydobycia: Core3D.jedenSwiat === true,
       onUploaded: (body) => this.world.ackMinedUpload(body)
     });
     this.miningView = new MiningView({ parent: root, layer: BELT_LAYER_PLAY, shared, grid: this.grid, sparks: this.sparks });

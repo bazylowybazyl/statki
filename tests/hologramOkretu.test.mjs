@@ -260,49 +260,41 @@ test('hologram: dziury pola gaszą swoje płytki i rozświetlają sąsiednie, za
   assert.deepEqual([licz(0), licz(2)], [0, 0], 'pole znów całe');
 });
 
-test('klej kokpitu: błąd oddaje łuki, po przerwie okręt od nowa, pakiet zdarzeń liczy się raz', async () => {
-  const { HologramKokpitu, PRZELACZNIK_HOLOGRAMU } = await import('../src/gra/interfejs/hologram.js');
+test('klej pasa: po przerwie okręt od nowa, pakiet zdarzeń liczy się raz, błąd zostawia same liczby', async () => {
+  const { HologramKokpitu } = await import('../src/gra/interfejs/hologram.js');
   const { Core3D } = await import('../src/3d/core3d.js');
   const { ZD_TARCZA, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
-  assert.deepEqual(PRZELACZNIK_HOLOGRAMU.opcje.map((o) => o.wartosc), ['hologram', 'luki']);
-  assert.equal(PRZELACZNIK_HOLOGRAMU.tryb, 'naZywo');
-  const dziennik = [], kokpit = { scale: 1, vitals: { hull: { shown: 1, ghost: 1, hit: 0 }, shield: { shown: 1, ghost: 1, hit: 0 } },
-    ustawLuki: (wl) => dziennik.push(`luki ${wl}`), ustawOdczyty: (s) => dziennik.push(`odczyty ${s}`), polozOdczyt() {} };
+  const plotno = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } }) });
+  const dok = globalThis.document; globalThis.document = { createElement: plotno };
+  const obrysy = [], blyski = [], kokpit = { ekran: { s: 1, dpr: 1 }, vitals: { hull: { shown: 1, ghost: 1, hit: 0 }, shield: { shown: 1, ghost: 1, hit: 0 } }, pas: { ustawObrys: (o) => obrysy.push(!!o), trafienieTarczy: (...a) => blyski.push(a) } };
   let odrzuc = null;
   const rend = Core3D.renderer, run = Core3D.warmup.run;
   Core3D.renderer = { getPixelRatio: () => 1 };
   Core3D.warmup.run = (nazwa, fn) => fn();
   try {
-    const licz = { przywiaz: 0, pole: 0, kadlub: 0, klatka: 0, rysuj: 0 };
+    const licz = { przywiaz: 0, kadlub: 0, klatka: 0, rysuj: 0 };
     const h = { gotowy: true, d: { klucz: 'proba' }, stat: { rysunki: 0, wysylki: 0 }, rozgrzej: () => new Promise((_, no) => { odrzuc = no; }),
-      przywiaz: () => licz.przywiaz++, trafieniePola: () => licz.pole++, trafienieKadluba: () => licz.kadlub++, klatka: () => licz.klatka++, rysuj: () => licz.rysuj++,
-      ustawProstokat() {}, ustawKamere() {}, dolPierscienia: () => 100, lukNaEkranie: (w, f, o) => o };
+      przywiaz: () => licz.przywiaz++, trafienieKadluba: () => licz.kadlub++, klatka: () => licz.klatka++, rysuj: () => licz.rysuj++, ustawProstokat() {}, ustawKamere() {}, naEkran: (w, x, y, z, o) => { o.x = x; o.y = y; return o; } };
     const k = new HologramKokpitu(kokpit);
-    k.ustaw(true);
-    assert.deepEqual(dziennik, ['luki true', 'odczyty barki'], 'bez bryły przełącznik zostawia łuki');
-    k.holo = h; k.widok = { px: {}, rt: {}, wl: false }; dziennik.length = 0; k.ustaw(true);
-    assert.deepEqual(dziennik, ['luki false', 'odczyty obok']);
-    const gracz = { id: 7, model: { doRamy: (x, y, zz, q) => { q[0] = x; q[1] = y; q[2] = zz; } } }, strefa = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    k.holo = h; k.wl = true; k.widok = { px: {}, rt: {}, wl: false }; k._lod = { pos: new Float32Array(9), idx: new Uint32Array([0, 1, 2]) };
+    const gracz = { id: 7, model: { doRamy: (x, y, zz, q) => { q[0] = x; q[1] = y; q[2] = zz; } } };
     const zd = () => { const T = new Float64Array(ZD_TARCZA * 2), K = new Float64Array(ZD_TRAF * 2); T[0] = 7; T[7] = 900; T[ZD_TARCZA] = 3; K[10] = 7; K[ZD_TRAF + 10] = 3; return { tarcze: T, nTarcz: 2, trafienia: K, nTrafien: 2 }; };
-    const we = (o) => ({ fiz: { gracz, walka: { zd: null } }, dt: 1 / 240, dtK: 1 / 240, W: 1600, H: 900, widac: true, strefa, ...o });
+    const we = (o) => ({ fiz: { gracz, walka: { zd: null } }, dt: 1 / 240, dtK: 1 / 240, W: 1600, H: 900, widac: true, ...o });
     k.klatka(we());
-    assert.equal(licz.przywiaz, 1); assert.ok(strefa.x1 > strefa.x0, 'hologram zajmuje strefę interfejsu');
+    assert.equal(licz.przywiaz, 1); assert.deepEqual(obrysy, [true], 'obrys tarczy wypieczony raz na okno');
     const pakiet = { gracz, walka: { zd: zd() } };
     k.klatka(we({ fiz: pakiet })); k.klatka(we({ fiz: pakiet })); k.zdarzenia(pakiet);
-    assert.deepEqual([licz.pole, licz.kadlub], [1, 1], 'pakiet raz, tylko trafienia gracza');
-    k.klatka(we({ widac: false }));
-    assert.equal(strefa.x1, 0, 'ukryty interfejs zwalnia strefę');
-    k.klatka(we());
-    assert.equal(licz.przywiaz, 2, 'po przerwie okręt od nowa');
+    assert.deepEqual([blyski.length, licz.kadlub], [1, 1], 'pakiet raz, tylko trafienia gracza');
+    k.klatka(we({ widac: false })); k.klatka(we());
+    assert.equal(licz.przywiaz, 2, 'po przerwie okręt od nowa'); assert.equal(obrysy.length, 1, 'to samo okno — ten sam obrys');
     // rytm: okręt ~60 razy na sekundę, kwad w każdej klatce
     const a = licz.klatka, b = licz.rysuj;
     for (let i = 0; i < 240; i++) k.klatka(we());
     assert.ok(Math.abs(licz.klatka - a - 60) <= 2 && licz.rysuj - b === 240, `rysunków okrętu ${licz.klatka - a}, kwadu ${licz.rysuj - b}`);
-    // nieudana rozgrzewka: łuki wracają, moduł dostaje powód, przełącznik już niczego nie chowa
-    let powod = ''; k.naBlad = (t) => { powod = t; }; dziennik.length = 0;
+    // nieudana rozgrzewka: hologram gaśnie razem z obrysem, moduł dostaje powód
+    let powod = ''; k.naBlad = (t) => { powod = t; };
     odrzuc(new Error('próba')); await new Promise((r) => setTimeout(r, 0));
-    assert.ok(/rozgrzewka/.test(powod) && /próba/.test(powod));
-    k.ustaw(true); k.klatka(we());
-    assert.deepEqual(dziennik, ['luki true', 'odczyty barki', 'luki true', 'odczyty barki']);
-  } finally { Core3D.renderer = rend; Core3D.warmup.run = run; }
+    assert.ok(/rozgrzewka/.test(powod) && /próba/.test(powod)); assert.equal(obrysy.at(-1), false);
+    k.klatka(we()); assert.equal(licz.rysuj - b, 240, 'po błędzie nic nie rysuje');
+  } finally { Core3D.renderer = rend; Core3D.warmup.run = run; globalThis.document = dok; }
 });

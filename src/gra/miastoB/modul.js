@@ -9,23 +9,20 @@ import { daneLotu } from '../../game/miastoB/lot.js';
 import { ZASIEG_MIASTA } from '../../game/miastoB/uklad.js';
 import { utworzRameB } from '../../3d/miastoB/ramaB.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
-import { zwolnijSiatke } from '../../3d/miastoB/zwolnijPamiec.js';
 import { cienCialUniforms } from '../../3d/slonce/cienCial.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { PODEJSCIE_C } from '../stocznia/stanStoczni.js';
 import { STARTY_MIASTA } from './stanMiasta.js';
 
+/** Niżej niż tyle [m nad tarasem] oko na platformie toru jedzie pod dnem kanału i Zapadliska. */
+const POD_KANALEM = -2400;
+
 /** Części w kolejności budowy: [plik, funkcja, podpis, zasięg]. Zestaw pierwszy: jego mapę cienia czytają pozostałe. Morze i grunt zastępują płytę tarasu, więc widać je z każdej odległości. */
 export const CZESCI = Object.freeze([
   ['zestaw', 'wczytajZestaw', 'budowle'], ['laguna', 'wczytajLagune', 'morze i grunt', Infinity], ['podlogi', 'wczytajPodlogi', 'podłogi świetlne'],
   ['kolejka', 'wczytajKolejke', 'wielka kolejka'], ['hologramy', 'wczytajHologramy', 'hologramy'], ['zielen', 'wczytajZielen', 'zieleń'], ['ruch', 'wczytajRuch', 'statki i łodzie']
 ]);
-/**
- * Wielkie nieruchome siatki spoza miasta (ok. 175 MB kopii). Ich właściciele czytają tablice tylko przy budowie. Bez tego gra z Palmą Nova stoi przy
- * pułapie pamięci V8 i odśmieca bez przerwy: 47 razy w 3 s, po 7 ms. Nowa siatka na tej liście: najpierw sprawdź, że nikt nie czyta jej w biegu.
- */
-export const NIERUCHOME = Object.freeze(['Ziemia — bryły Terra Novy', 'Ziemia — roboty gryzu', 'RingStocznia:R01:kanal', 'RingStocznia:korpus', 'RingStocznia:M03:przeladunek']);
 // Vite zna listę plików przy starcie serwera: brakująca część nie daje błędu 404. W Node (testy) funkcji nie ma.
 // Vite podmienia samo wywołanie, więc warunek `import.meta.glob ? …` byłby w przeglądarce fałszem.
 let PLIKI = {};
@@ -55,7 +52,7 @@ export const modulMiasta = {
   wymusNoc: null,
 
   async start(ctx) {
-    this.ctx = ctx; this.uklad = this.W = this.grupa = null; this.czesci = []; this.ekrany = []; this.braki = []; this.wymusNoc = null; this.zwolnione = 0; this.klatek = 0; this.nieruchome = null;
+    this.ctx = ctx; this.uklad = this.W = this.grupa = null; this.czesci = []; this.ekrany = []; this.braki = []; this.wymusNoc = null; this.zwolnione = 0; this.klatek = 0;
     const S = modulStoczni.uklad, B = S?.droga?.orbita?.miastoB, ring = modulStoczni.obraz?.grupa;
     if (!B || !ring) return;
     const U = this.uklad = B.uklad.wScenie(S.srodekRingu, S.poczatek), W = this.W = utworzRameB(U), g = this.grupa = new THREE.Group();
@@ -113,13 +110,15 @@ export const modulMiasta = {
 
   poKamerze(ctx, t) {
     if (!this.grupa) return;
-    // część siatek trafia na kartę później (Ziemia dopiero w kadrze), a zmiana gryzu buduje je od nowa: stąd powtórka co kilka
-    // sekund. Także z dala od miasta: inaczej gra odśmieca bez przerwy od samego startu
+    // Część siatek trafia na kartę później, stąd powtórka co kilka sekund. Także z dala od miasta: inaczej gra odśmieca bez przerwy
+    // od samego startu. Wielkie siatki spoza miasta oddaje `src/gra/pamiec.js`.
     if (this.czesci.length && ++this.klatek % 600 === 90 && this.czesci.every((q) => q.gotowe)) this.zwolnijKopie(ctx);
     const c = t.cam, V = this.widok, U = this.uklad, od = V.odleglosc = this.klatkaUkladu(ctx, c);
     // Dalej niż przęsła ringu (335 km) wraca dawna płyta tarasu (`nawierzchnia21.js`), więc miasto znika w całości.
-    // W szybkim tunelu toru miasta nie widać, tak samo jak reszty ringu.
-    const widac = od < 177 * U.orbita.krok && !ctx.tor?.podMiastem?.();
+    // W szybkim tunelu toru miasta nie widać, tak samo jak reszty ringu, a w nawie i na początku rampy zasłania je dno kanału: przy tej
+    // prędkości listy budowałyby się od nowa w każdej klatce.
+    const podKanalem = ctx.fiz?.torStan?.trzyma === true && this.oko.h < POD_KANALEM;
+    const widac = od < 177 * U.orbita.krok && !podKanalem && !ctx.tor?.podMiastem?.();
     this.grupa.visible = widac;
     if (!widac) return;
     const C = Math.cos(U.kurs0), T = Math.sin(U.kurs0), f = c.przod;
@@ -140,8 +139,6 @@ export const modulMiasta = {
 
   /** Kopie wierzchołków i obrazów, które są już na karcie, znikają z pamięci strony (`zwolnijPamiec.js`), gdy wszystkie części stoją. */
   zwolnijKopie(ctx) {
-    if (!this.nieruchome) { this.nieruchome = []; ctx.Core3D.scene?.traverse?.((m) => { if (NIERUCHOME.includes(m.name)) this.nieruchome.push(m); }); }
-    for (const m of this.nieruchome) this.zwolnione += zwolnijSiatke(ctx.Core3D.renderer, m);
     for (const q of this.czesci) if (q.naKarcie) try { this.zwolnione += q.O.zwolnij?.(ctx.Core3D.renderer) ?? 0; } catch (e) { q.naKarcie = false; ctx.zglos?.(`Palma Nova, pamięć, ${q.id}: ${e?.message ?? e}`); }
   },
 
