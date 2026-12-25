@@ -18,8 +18,23 @@ Jeden przebieg, 1920 × 1080, limit 60 klatek, odczyt 20 s po ustawieniu miejsca
 - Cel 7 GB jest spełniony w grze, ale NIE przy ładowaniu i przez pierwsze kilkadziesiąt sekund: strona trzyma wtedy jeszcze ok. 2,3 GB śmieci z wczytywania.
 - W dwóch ostatnich miejscach z RAM-u procesu karty wypadły strony wspólne (bez nich 646–649 MB, tyle samo co w Palma Nova), przy 11 GB wolnego RAM-u. Tak samo wygląda
   niski wynik 1234 MB niżej. Zysku tam nie ma, przyczyny nie ustalono.
-- Pipeline'y w klatce 0, błędy 0, konsola pusta. Klatka 16,6 ms, 95% poniżej 18,2, najdłuższa 20,5. Ładowanie 68 s, więc porcja 1 MB go nie wydłuża.
+- Pipeline'y w klatce 0, błędy 0, konsola pusta. Klatka 16,6 ms, 95% poniżej 18,2, najdłuższa 20,5.
 - Pamięć karty graficznej (cały komputer): 3,4 GB przed startem, najwięcej 10,8, na końcu 8,4. Jedna gra to więc 5–7,4 GB z 16; w szczycie mógł mieć udział inny program.
+
+Wobec czystego `main` (25.12, 18:06, po dwa wczytania na przemian, port 5 s po odsłonięciu, porcje jeszcze po 1 MB):
+
+| [MB] | `main` | Z łatami |
+|---|---|---|
+| Proces karty: RAM / prywatna | 4065–4302 / ok. 10200 | 1780–2181 / 7300–7726 |
+| Proces strony: RAM | 6206–6458 | 5539–5765 |
+| Pamięć wspólna: karta / strona | 2100–2386 / 1416–1694 | 1334–1378 / 650–694 |
+
+## Czas ładowania
+
+Porcje po 1 MB wydłużały ładowanie: `main` 64 i 61 s, gałąź 74 i 75 s. Zegary na prototypach WebGPU pokazały przyczynę: `writeBuffer` 5,6 s zamiast 0,05 s i `writeTexture`
+4,6 s zamiast 0,2–0,9 s. Tak małe zapisy jadą w buforze poleceń (16 MB), a na ekranie ładowania karta buduje shadery i go nie opróżnia, więc strona stoi. Porcja 4 MB idzie przez pamięć
+wspólną i nie czeka; zostawia jej ok. 0,1 GB więcej w każdym procesie. Pomiar na pustej stronie (niżej) tego nie widział, bo karta nic tam nie buduje.
+Z 1542 MB buforów zakładanych z danymi 254 MB to porcje z samych zer (puste pule efektów). Nowy bufor karty jest wyzerowany, więc się ich nie wysyła.
 
 ## Próg dla kolejki Chrome
 
@@ -78,8 +93,18 @@ a w powiększeniu 4 : 1 różnicy nie widać. Noc nad Ziemią (światła miast) 
 też bez widocznej różnicy: najwyżej 0,017% pikseli ponad 8 / 255. Zmierzona wersja kompresowała też kolor Wenus (`venus_atmosphere.jpg`) i połysk Merkurego; stała lista
 `KOMPRESOWANE` zostawia je pełne, więc zysk jest odrobinę mniejszy.
 
+## Te same kadry co w `main`
+
+Czysty `main` i gałąź, zegar efektów zatrzymany: Ziemia (dzień, noc, z 0,02 promienia), Mars, Wenus, Neptun, Merkury, Jowisz, Saturn i Luna różnią się najwyżej tyle, co dwa przebiegi
+`main`. Uran obrócił się między zrzutami, więc porównany tylko wzrokiem. W porcie i w Palma Nova różnią się przewijane napisy, płomienie i kurz.
+
+Błąd zastany, nie z tej gałęzi: nad ruinami Ziemi potrafi zabraknąć całej dzielnicy. `miasto3D.js: zbuduj` stawia ją w dwóch krokach, a `okolica()` między nimi czyści kolejkę i dzielnicy,
+która ma już miejsce, nie dodaje z powrotem. Odtworzone w Node na kodzie z `main`: nieparzysta liczba kroków przed zmianą okolicy gubi 293–560 kwartałów z 49 804.
+
 ## Zostało
 
 1. Szczyt ładowania, jedyne miejsce ponad celem: pliki dwunastu okrętów (226 MB) leżą naraz na stronie i w kopii dla workera (`src/gra/okrety.js`, `fizykaZdalna.js`), po scaleniu `claude/kolizje-ringu`.
+2. Mapy planet: bez dalszej pracy. Użytkownik chce planet bez map obrazkowych, jak Planeta 21 (25.12, według sesji „Audyt Planet 21 i Mars”); pilotem jest Ziemia, która ma
+   docelowo zająć na karcie do 300 MB zamiast ok. 850. Kompresja nocy, chmur i wody jest rozwiązaniem przejściowym.
 
 Zostaje poza tą gałęzią: dawna mgławica `assets/nebula.webp` (83 MB karty, `planet3d.assets.js` ma cudze niezapisane zmiany), hala K-7 wczytywana przy imporcie (28 MB strony).
