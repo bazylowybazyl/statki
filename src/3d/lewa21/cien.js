@@ -54,7 +54,7 @@ export function utworzCien({ Z, U, alfa, para, max: najwiecej }) {
    * mapie tylko to, co stoi nad pokładem, a gdy Słońce świeci od strony planety, zasłania go sam ring.
    */
   function naBryle(m, n) {
-    const p = m.add(n.mul(5)).toVar(), h = p.z.sub(POKLAD_LEWY.z).toVar(), nad = max(h, -5).toVar(), S = step(h, -8).mul(step(P.rzut.y, 0)).oneMinus().toVar(), q = p.xy.sub(P.rzut.mul(h)).toVar(), c = uv(q, P.okno.x).toVar(), brzeg = clamp(float(.5).sub(abs(c.x.sub(.5))).mul(14), 0, 1).mul(step(.002, c.y)).mul(step(c.y, .998)).mul(P.jest).toVar();
+    const p = m.add(n.mul(5)).toVar(), h = p.z.sub(POKLAD_LEWY.z).toVar(), nad = max(h, -5).toVar(), S = step(h, -8).mul(step(P.rzut.y, 0)).mul(P.jest).oneMinus().toVar(), q = p.xy.sub(P.rzut.mul(h)).toVar(), c = uv(q, P.okno.x).toVar(), brzeg = clamp(float(.5).sub(abs(c.x.sub(.5))).mul(14), 0, 1).mul(step(.002, c.y)).mul(step(c.y, .998)).mul(P.jest).toVar();
     If(brzeg.greaterThan(0), () => {
       const ile = float(0).toVar(), suma = float(0).toVar(), prog = nad.add(8).toVar(); for (const [a, r] of SZUKA) { const z = zPrzodu(W, uv(q.add(vec2(Math.cos(a) * r, Math.sin(a) * r)), P.okno.x)).toVar(), jest = step(prog, z).toVar(); ile.addAssign(jest); suma.addAssign(z.sub(h).mul(jest)); }
       If(ile.greaterThan(.5), () => {
