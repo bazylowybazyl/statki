@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { BIAS, rozpakujRzezbe } from '../../../src/game/planeta21/rzezbaPomiaru.js';
 import { cechyZiemi, warstwyZiemi } from '../../../src/game/planeta21/ziemiaDane.js';
-import { N, szum3D } from '../../../src/game/planeta21/pole.js';
 import { poleProwincji } from '../../../src/3d/ziemiaLot/regulyZiemi.js';
 import { KTO, LINIE, OBIEKTY, polaPrzemyslu } from '../../../src/3d/ziemiaLot/przemysl.js';
 import { SIATKA_SPLYWU } from '../../../src/3d/planetaReguly/formy.js';
@@ -25,7 +24,7 @@ function liniowo(ile, { dane, w, h }, zamien) {
 }
 
 export function daneZiemiCpu(R = 6371000) {
-  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), splyw = new Uint8Array(czytaj('earth_splyw.bin')), P = polaPrzemyslu(), szum = szum3D(21);
+  const { rzezba } = rozpakujRzezbe(czytaj('earth_rzezba.bin')), lot = warstwyZiemi(czytaj('earth_lot.bin')), splyw = new Uint8Array(czytaj('earth_splyw.bin')), P = polaPrzemyslu();
   const mipy = [rzezba];
   while (mipy.at(-1).w > 8) {
     const { wys, w, h } = mipy.at(-1), W = w >> 1, H = h >> 1, nowe = new Float32Array(W * H);
@@ -38,7 +37,12 @@ export function daneZiemiCpu(R = 6371000) {
     wezel: (x, y) => wlasna(1, (i, [o], X, Y) => { o[i] = rzezba.wys[przytnij(Y[i], rzezba.h) * rzezba.w + zawin(X[i], rzezba.w)] - BIAS; }, x, y),
     poziom: (uv, lod) => wlasna(1, (i, [o], u, v, l) => { const p = Math.min(mipy.length - 1, Math.max(0, l[i])), a = Math.floor(p), t = p - a; const z = zPoziomu(a, u[i], v[i]);
       o[i] = (t > 0 ? z * (1 - t) + zPoziomu(Math.min(a + 1, mipy.length - 1), u[i], v[i]) * t : z) - BIAS; }, uv, lod),
-    losowe: p => wlasna(4, (i, wy, x, y, z) => { const a = 4 * ((x[i] * 13 & (N - 1)) + N * ((y[i] * 19 & (N - 1)) + N * (z[i] * 23 & (N - 1)))); for (let k = 0; k < 4; k++) wy[k][i] = szum[a + k] / 255; }, p),
+    // Ten sam hasz co na karcie (`daneRegul.js`): pcg3d na liczbach 32-bitowych.
+    losowe: p => wlasna(4, (i, wy, X, Y, Z) => {
+      let x = Math.imul(Math.trunc(X[i]), 1664525) + 1013904223 | 0, y = Math.imul(Math.trunc(Y[i]), 1664525) + 1013904223 | 0, z = Math.imul(Math.trunc(Z[i]), 1664525) + 1013904223 | 0;
+      for (let k = 0; k < 2; k++) { x = x + Math.imul(y, z) | 0; y = y + Math.imul(z, x) | 0; z = z + Math.imul(x, y) | 0; if (!k) { x ^= x >>> 16; y ^= y >>> 16; z ^= z >>> 16; } }
+      wy[0][i] = (x & 65535) / 65535; wy[1][i] = (y & 65535) / 65535; wy[2][i] = (z & 65535) / 65535; wy[3][i] = (x >>> 16) / 65535;
+    }, p),
     cechy: liniowo(4, cechyZiemi(lot), v => v / 255), prowincje: liniowo(4, poleProwincji(), v => v / 255),
     splyw: (x, y) => wlasna(3, (i, wy, X, Y) => { const { w, h } = SIATKA_SPLYWU, k = przytnij(Y[i], h) * w + zawin(X[i], w); for (let c = 0; c < 3; c++) wy[c][i] = splyw[c * w * h + k]; }, x, y),
     linie: (x, y) => wlasna(4, (i, wy, X, Y) => { const k = 4 * (przytnij(Y[i], LINIE.h) * LINIE.w + zawin(X[i], LINIE.w)); for (let c = 0; c < 4; c++) wy[c][i] = P.linie[k + c]; }, x, y),

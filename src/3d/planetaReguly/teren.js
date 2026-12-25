@@ -5,8 +5,8 @@
 //   R                    promień [m]
 //   wezel(x, y)          współczynnik drobnej rzeźby minus BIAS w węźle siatki (8192 × 4096), x zawinięte, y przycięte
 //   poziom(uv, lod)      ta sama tekstura z filtrem i poziomem mipmapy
-//   losowe(ivec3)        vec4 0…1 z kostki szumu N³ (`szum3D` w `pole.js`)
-import { N, OSIE, SKALE, WZMOCNIENIE } from '../../game/planeta21/pole.js';
+//   losowe(vec3)         vec4 0…1 z węzła całkowitego (hasz)
+import { OSIE, SKALE, WZMOCNIENIE } from '../../game/planeta21/pole.js';
 import { BIAS, RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
 
 const TAU = Math.PI * 2, W = 2048 * RAZY, H = 1024 * RAZY;

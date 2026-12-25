@@ -1,9 +1,8 @@
-// Dane planety z reguł na karcie: drobne wysokości, kostka szumu i kilka małych pól liczbowych. Materiał buduje się z pustych tekstur, a liczby
+// Dane planety z reguł na karcie: drobne wysokości, hasz szumu i kilka małych pól liczbowych. Materiał buduje się z pustych tekstur, a liczby
 // wchodzą przez `wczytaj`, więc planeta nic nie dokłada do kompilacji shaderów. Odczyty odpowiadają `scripts/planety/reguly/dane.mjs`.
-import { ClampToEdgeWrapping, Data3DTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
-import { clamp, float, fract, int, ivec2, ivec3, texture, texture3D, textureLoad, vec2 } from 'three/tsl';
+import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
+import { clamp, float, fract, int, ivec2, ivec3, texture, textureLoad, uint, uvec3, vec2, vec3, vec4 } from 'three/tsl';
 import { mapaRzezby } from '../../../dema/planeta-seamless/rzezbaTSL.js';
-import { N, szum3D } from '../../game/planeta21/pole.js';
 import { RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
 
 /** Tablica bajtów RGBA jako tekstura: długość zawinięta, wiersz 0 = biegun południowy. */
@@ -19,14 +18,23 @@ export function polePlanety(nazwa, w, h, { filtr = true, typ = UnsignedByteType 
 /** Dokładny teksel (x, y): długość zawinięta, szerokość przycięta. Bez próbnika, a karta ma ich 16 na etap. */
 export const teksel = (t, w, h) => (x, y) => textureLoad(t, ivec2(int(x).add(w).mod(w), clamp(int(y), 0, h - 1)));
 
+/**
+ * Cztery liczby 0…1 z węzła całkowitego: hasz pcg3d liczony na karcie. Kostka szumu silnika powtarza się co 64 komórki, więc drobne skale
+ * układały się z orbity w powtarzalny wzór. To samo na procesorze: `scripts/planety/reguly/dane.mjs`.
+ */
+function losowe(p) {
+  const v = uvec3(ivec3(p)).toVar(), wymieszaj = () => { v.x.addAssign(v.y.mul(v.z)); v.y.addAssign(v.z.mul(v.x)); v.z.addAssign(v.x.mul(v.y)); };
+  v.assign(v.mul(uint(1664525)).add(uint(1013904223))); wymieszaj();
+  v.assign(v.bitXor(v.shiftRight(uvec3(16)))); wymieszaj();
+  return vec4(vec3(v.bitAnd(uvec3(65535))).div(65535), float(v.x.shiftRight(uint(16))).div(65535));
+}
+
 /** Część `D` wspólna dla planet: wysokości i szum. `wczytaj({ rzezba })` — half float `Uint16Array` (`rzezbaKarty`). */
 export function daneRegul(R) {
   const w = 2048 * RAZY, h = 1024 * RAZY, rzezba = mapaRzezby({ w, h }, null);
-  const szum = new Data3DTexture(szum3D(21), N, N, N);
-  szum.format = RGBAFormat; szum.needsUpdate = true;
-  return { R, tekstury: [rzezba, szum],
+  return { R, tekstury: [rzezba],
     wezel: (x, y) => textureLoad(rzezba, ivec2(int(x).bitAnd(int(w - 1)), clamp(int(y), 0, h - 1))).r,
     poziom: (uv, lod) => texture(rzezba, vec2(fract(uv.x), uv.y), float(lod)).r,
-    losowe: p => texture3D(szum, ivec3(p).mul(ivec3(13, 19, 23)).bitAnd(ivec3(N - 1))).setSampler(false),
+    losowe,
     wczytaj(dane) { rzezba.image.data = dane; rzezba.needsUpdate = true; } };
 }
