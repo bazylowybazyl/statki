@@ -1,7 +1,7 @@
 // Dane planety z reguł na karcie: drobne wysokości, hasz szumu i kilka małych pól liczbowych. Materiał buduje się z pustych tekstur, a liczby
 // wchodzą przez `wczytaj`, więc planeta nic nie dokłada do kompilacji shaderów. Odczyty odpowiadają `scripts/planety/reguly/dane.mjs`.
-import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
-import { clamp, float, fract, int, ivec2, ivec3, texture, textureLoad, uint, uvec3, vec2, vec3, vec4 } from 'three/tsl';
+import { ClampToEdgeWrapping, DataTexture, Vector3, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
+import { clamp, float, fract, int, ivec2, ivec3, texture, textureLoad, uint, uniform, uvec3, vec2, vec3, vec4 } from 'three/tsl';
 import { mapaRzezby } from '../../../dema/planeta-seamless/rzezbaTSL.js';
 import { RAZY } from '../../game/planeta21/rzezbaPomiaru.js';
 
@@ -32,7 +32,8 @@ function losowe(p) {
 /** Część `D` wspólna dla planet: wysokości i szum. `wczytaj({ rzezba })` — half float `Uint16Array` (`rzezbaKarty`). */
 export function daneRegul(R) {
   const w = 2048 * RAZY, h = 1024 * RAZY, rzezba = mapaRzezby({ w, h }, null);
-  return { R, tekstury: [rzezba],
+  // Oko w promieniach planety (osie generatora) i wysokość gruntu pod nim w tej samej miarze: pisze je `gruntZOrbity.klatka`.
+  return { R, tekstury: [rzezba], oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0),
     wezel: (x, y) => textureLoad(rzezba, ivec2(int(x).bitAnd(int(w - 1)), clamp(int(y), 0, h - 1))).r,
     poziom: (uv, lod) => texture(rzezba, vec2(fract(uv.x), uv.y), float(lod)).r,
     losowe,

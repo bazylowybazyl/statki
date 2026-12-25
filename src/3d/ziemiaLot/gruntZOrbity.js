@@ -65,7 +65,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   // Powłoka globu bierze Słońce ze środka planety, a grunt z miejsca pod kamerą. Blisko Słońca to kilkanaście stopni różnicy.
   const slonceKuli = uniform(new Vector3(0, 0, 1)), slonceGruntu = uniform(new Vector3(0, 0, 1));
   // Oko i wysokość gruntu pod nim w promieniach planety, osie generatora.
-  const okoKuli = uniform(new Vector3(0, 0, 3)), gruntPodOkiem = uniform(0);
+  const okoKuli = zestaw?.dane.oko ?? uniform(new Vector3(0, 0, 3)), gruntPodOkiem = zestaw?.dane.gruntPodOkiem ?? uniform(0);
   /** Co klatkę, po `ustawSlonce` powłoki. `transformacja` — scena → osie generatora, `sun` — Słońce widziane z kamery, `oko` [m] —
    * kamera względem środka, oba w tych osiach, `h` — wysokość gruntu pod nią [m]. */
   const klatka = (transformacja, sun, oko, h) => {

@@ -5,7 +5,7 @@ import { PlanetBodyNodeMaterial, registerPlanetFlowKind } from '../planet3d.asse
 import { zestawZiemi } from '../ziemiaLot/zestawZiemi.js';
 import { gruntPiksela } from './zDaleka.js';
 
-const { cross, dFdx, dFdy, length, max, min, normalize, transformNormalToView, vec3 } = TSL;
+const { cross, dFdx, dFdy, dot, length, max, min, normalize, smoothstep, sqrt, transformNormalToView, vec3 } = TSL;
 
 /** Planety z reguł: id → funkcja, która oddaje { grunt(dir, piksel), noc?(wynik), dane } na działaniach TSL. */
 const ZESTAWY = { ziemia: zestawZiemi };
@@ -19,7 +19,13 @@ export function zestawPlanety(id) {
 export function materialZRegul(id, uniforms) {
   const zestaw = zestawPlanety(id), rodzaj = 'reguly-' + id;
   registerPlanetFlowKind(rodzaj, { keys: {}, name: 'PlanetaZRegul_' + id, surface({ local }) {
-    const dir = normalize(local).toVar(), vx = dFdx(dir).toVar(), vy = dFdy(dir).toVar(), dx = length(vx).mul(zestaw.dane.R).toVar(), dy = length(vy).mul(zestaw.dane.R).toVar();
+    const R = zestaw.dane.R, naKuli = normalize(local).toVar(), daleko = max(length(dFdx(naKuli)), length(dFdy(naKuli))).mul(R).toVar(), oko = zestaw.dane.oko;
+    // Kula ma promień poziomu zera, a dawne lądy leżą 5 km wyżej. Rysunek przesuwa się po promieniu widzenia na wysokość gruntu pod kamerą,
+    // inaczej w przejściu kuli w teren (245–145 km) oba obrazy mijają się o kilometry.
+    const wzrok = normalize(naKuli.sub(oko)).toVar(), r = zestaw.dane.gruntPodOkiem.mul(smoothstep(1300, 2600, daleko).oneMinus()).add(1).toVar(), b = dot(oko, wzrok).toVar();
+    const przesuniety = normalize(oko.add(wzrok.mul(b.negate().sub(sqrt(max(b.mul(b).sub(dot(oko, oko)).add(r.mul(r)), 0))))));
+    // Z daleka przesunięcia nie ma, a przecięcie z kulą w float32 zaczyna drżeć.
+    const dir = daleko.lessThan(2600).select(przesuniety, naKuli).toVar(), vx = dFdx(dir).toVar(), vy = dFdy(dir).toVar(), dx = length(vx).mul(R).toVar(), dy = length(vy).mul(R).toVar();
     // Przy krawędzi tarczy piksel jest wydłużony. Pełna większa strona rozmywa widnokrąg, a sama mniejsza migocze w ruchu.
     const piksel = max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar(), g = gruntPiksela(TSL, zestaw, dir, vx, vy, piksel);
     const E = vec3(dir.z, 0, dir.x.negate()).div(max(length(dir.xz), 0.004)).toVar(), N = cross(dir, E), normalna = dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y));
