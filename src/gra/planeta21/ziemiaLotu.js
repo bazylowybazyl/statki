@@ -32,10 +32,11 @@ export const ZIEMIA_LOTU = {
   // Wielkość gryzu wybrał użytkownik 2026-12-22 („Średni”). Mały 0,10 i duży 0,22 są w demie.
   cialo: { mapy: 'earthLot', gryz: 0.16 },
   async pole(k) {
-    const [{ poleZiemi }, dane, drobny] = await Promise.all([import('../../game/planeta21/ziemia.js'),
+    const zRegul = k?.zrodlo === 'generator', [{ poleZiemi }, dane, drobny, gory] = await Promise.all([import('../../game/planeta21/ziemia.js'),
       rozpakuj('assets/planety/solar/earth/earth_lot.bin', 'Dane wysokości Ziemi'),
-      k?.zrodlo === 'generator' ? rozpakuj('assets/planety/solar/earth/earth_rzezba.bin', 'Drobna rzeźba Ziemi') : null]);
-    return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz, drobny });
+      zRegul ? rozpakuj('assets/planety/solar/earth/earth_rzezba.bin', 'Drobna rzeźba Ziemi') : null,
+      zRegul ? rozpakuj('assets/planety/solar/earth/earth_gory.bin', 'Góry Ziemi') : null]);
+    return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz, drobny, gory });
   },
   opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna', k?.zrodlo === 'generator'),
   async dodatek(core, k, pole, globus, orientacja, transformacja, opcje) {

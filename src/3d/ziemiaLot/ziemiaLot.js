@@ -62,6 +62,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // Ziemia z reguł nie ma map: barwę kuli liczy jej własny materiał (`zestawZiemi.js`), a grunt bierze ten sam zestaw.
   const zRegul = k.zrodlo === 'generator' ? zestawPlanety('ziemia') : null;
   // Niewyliczalna: pole idzie do workera fizyki, a tekstury nie da się tam wysłać.
+  if (zRegul && pole.gory) Object.defineProperty(pole.gory, 'karta', { value: zRegul.gory, configurable: true });
   if (zRegul && pole.rzezba) Object.defineProperty(pole.rzezba, 'tekstura', { value: zRegul.dane.tekstury[0], configurable: true });
   const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
   let scenaGruntu = null;

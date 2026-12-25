@@ -30,7 +30,7 @@ export function zestawZiemi() {
   dane.obiekt = (wiersz, nr) => textureLoad(obiekty, ivec2(int(nr), wiersz));
   const { grunt, noc } = regulyZiemi(TSL, dane);
   let wczytane = null;
-  return { dane, grunt, noc, tekstury: dane.tekstury,
+  return { dane, grunt, noc, tekstury: dane.tekstury, gory: { indeks: kafleGor, atlas: gory, wRzedzie: dane.kafliGor },
     /** Liczby → karta, raz na stronę. Rozpakowanie i tabele liczy worker, bo na wątku strony to ponad sekunda. `baza` — adres strony. */
     wczytaj: baza => wczytane ??= policz(new URL(KATALOG, baza).href).then(d => {
       dane.wczytaj(d.rzezba);

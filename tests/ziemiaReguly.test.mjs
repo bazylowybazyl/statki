@@ -93,3 +93,21 @@ test('kula z reguł rysuje się po świecie, a w skoku i przy zejściu wraca do 
   c.fx.kilwaterLayerActive = false; sama = false; assert.equal(uloz(true), 64);
   sama = true; assert.equal(uloz(false), 64); assert.equal(uloz(true), 1);
 });
+
+test('góry co 2 km: reguły i fizyka liczą tę samą wysokość, bez progów między kaflami', async () => {
+  const { gunzipSync } = await import('node:zlib'), { readFileSync } = await import('node:fs'), K = 'public/assets/planety/solar/earth/';
+  const plik = n => { const b = gunzipSync(readFileSync(K + n)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const { rozpakujGory, wysokoscGor, GORY } = await import('../src/game/planeta21/goryPomiaru.js'), { teren } = await import('../src/3d/planetaReguly/teren.js');
+  const G = rozpakujGory(plik('earth_gory.bin')), t = teren(T, daneZiemiCpu()), n = 3000, k = [[], [], []], miejsca = [];
+  for (let i = 0; i < n; i++) { const lon = 70 + 30 * ((i * 0.61803) % 1), lat = 26 + 12 * ((i * 0.75488) % 1); miejsca.push([lon, lat]); const l = (lon + 180) * D, a = lat * D; k[0].push(-Math.cos(a) * Math.cos(l)); k[1].push(Math.sin(a)); k[2].push(Math.cos(a) * Math.sin(l)); }
+  T.paczka(n);
+  const m = t.miejsce(new T.V(k.map(x => Float32Array.from(x)))), w = t.gory(m, new T.V([new Float32Array(n).fill(200)])).c[0];
+  let naj = 0, duze = 0;
+  miejsca.forEach(([lon, lat], i) => { const z = wysokoscGor(G, (lon + 180) / 360, lat / 180 + 0.5); naj = Math.max(naj, Math.abs(z - w[i])); if (Math.abs(z) > 150) duze++; });
+  // We float32 miejsce na siatce 20480 ma dokładność ok. 5 m, a stok do 1 : 1.
+  assert.ok(naj < 12, `różnica ${naj} m`); assert.ok(duze > 250, `poprawka powyżej 150 m w ${duze} miejscach z ${n}`);
+  // Przez granice kafli wysokość przechodzi gładko.
+  let prog = 0;
+  for (let x = 0; x < 4000; x++) { const u = (Math.floor(0.735 * GORY.w / 40) * 40 + x * 40) / GORY.w % 1, v = 0.66; prog = Math.max(prog, Math.abs(wysokoscGor(G, u - 1e-7, v) - wysokoscGor(G, u + 1e-7, v))); }
+  assert.ok(prog < 9, `próg na granicy kafla ${prog} m`);
+});

@@ -102,7 +102,7 @@ export function regulyZiemi(T, D) {
     // więc wpada do większej i sieć się rozgałęzia. Na równinie kierunek stoku to przypadek: wychodziły z niego gwiazdki, dlatego żlebów tam nie ma.
     const zleb = float(0).toVar(), drobne = vec4(0).toVar(), gran = float(0).toVar(), naLadzie = rusza.mul(smoothstep(-25, 60, h)).toVar();
     const gorzysto = smoothstep(0.02, 0.09, stokPomiaru).mul(naLadzie).toVar();
-    t.seria([[5200, 4, 0.062, 0.4], [2500, 5, 0.036, 0.3], [1250, 3, 0.017, 0.12]], (l, i, sila, udzial) => {
+    t.seria([[5200, 4, 0.062, 0.4], [2500, 5, 0.036, 0.3], [1250, 3, 0.019, 0.12], [620, 1, 0.02, 0.05], [300, 2, 0.017, 0.03]], (l, i, sila, udzial) => {
       const stromo = length(g).toVar(), w = wchodzi(float(l).mul(0.6), piksel).mul(naLadzie).mul(smoothstep(0.012, 0.07, stromo)).toVar();
       If(w.greaterThan(0.01), () => {
         const z = t.zleby(m, l, i, g), a = min(stromo, 0.42).mul(float(l).mul(sila)).mul(w).toVar();

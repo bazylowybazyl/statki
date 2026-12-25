@@ -100,7 +100,8 @@ async function zbuduj(tryb, out, walka = false) {
     Object.assign(p, { graniePomiaru, profil, gryz: 0.16 });
     // Drobny pomiar: jedna tekstura dla kuli i gruntu, jak w `utworzZiemieLotu`.
     if (rzezba) Object.assign(p, { amplitudy, jeziora: new Uint16Array(n), rzezba: { w: rzezba.w, h: rzezba.h, wys: new Int16Array(rzezba.w * rzezba.h),
-      tekstura: (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia').dane.tekstury[0] } });
+      tekstura: (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia').dane.tekstury[0] },
+      gory: { ...(await import('../../src/game/planeta21/goryPomiaru.js')).rozpakujGory(Uint32Array.from({ length: 4 + 512 * 256 }, (_, i) => [0, 186, 44][i] ?? 0).buffer), karta: (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia').gory } });
   }
 
   const suchy = tryb === 'regolit' || tryb === 'wenus';

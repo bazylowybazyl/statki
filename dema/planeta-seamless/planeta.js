@@ -23,6 +23,7 @@ import { daneKarty } from './daneKarty.js';
 import { KRES_REFLEKSU, teksturaWody, parametryFal, ustawFale, wysokoscFali, swiatloWody } from './woda.js';
 import { mapaPasm, swiatloPasm } from './pasma.js';
 import { cienRzezby, mapaRzezby, rzezbaPomiaru } from './rzezbaTSL.js';
+import { goryPomiaru, wezelGor } from './goryTSL.js';
 import { barwaLadu, barwaProfilu, gruntZMapy, pylZMapy, razyProfil, zabarw } from './profil.js';
 import { krateryOktawy, silaKraterow } from './krateryTSL.js';
 import { OKTAWY_KRATEROW, SZCZEGOL_KRATERU } from '../../src/game/planeta21/kratery.js';
@@ -34,6 +35,7 @@ import { chmury3D, cienChmur, lokalneChmury, mapaPogody, POGODA, przeswity, usta
 import { AMPLITUDY, BRZEG, DOLINA, LINIA_BRZEGU, N, OSIE, SKALE, TAU, UDZIAL_DETALU, fract as ulamek, pierscienie, zasieg } from './pole.js';
 
 import { BIAS, BRZEG_JEZIOR, DNO_POMIARU, RAZY, SPADEK_JEZIOR } from '../../src/game/planeta21/rzezbaPomiaru.js';
+import { GORY } from '../../src/game/planeta21/goryPomiaru.js';
 import { If, Loop, dFdx, dFdy } from 'three/tsl';
 import { GRAN, KATY, PASY, PROBEK_MIN, PROBEK_PELNA, PASMO, OKRES, WZMOCNIENIE,
   kierunek, GRANIE, SZCZYT, LUK, PION, WYDMY, ZMARSZCZKI, WAGI_EROZJI, ZEBRA, fazaWiatru, PAK, BRYLA, ZASPA, ZBOCZE } from './pole.js';
@@ -315,6 +317,14 @@ function grunt(p, tex, u, v, samaGlebia = false) {
         const dno = min(0, pole.x.add(DNO_POMIARU)).mul(jedenMinus(smoothstep(-DNO_POMIARU, -DNO_POMIARU / 2, z)));
         pole.x.assign(mix(pole.x, z.add(dno), waga));
         pomiar.assign(vec3(waga, r.y.mul(RAZY / krok), r.z.mul(RAZY / krok)));
+        // Prawdziwe granie co 2 km (Ziemia): tylko tam, gdzie siatka ma na nie dość wierzchołków.
+        if (p.gory) {
+          const wagaGor = jedenMinus(smoothstep(420, 900, odstep)).mul(waga).toVar();
+          If(wagaGor.greaterThan(0), () => {
+            const gor = goryPomiaru(p.gory.karta, q, u).mul(wagaGor).toVar(), naMetr = GORY.w / p.w / krok;
+            pole.x.addAssign(gor.x); pomiar.assign(vec3(pomiar.x, pomiar.y.add(gor.y.mul(naMetr)), pomiar.z.add(gor.z.mul(naMetr))));
+          });
+        }
       });
     }
     const dolina = smoothstep(0, DOLINA, rzeka).toVar();
@@ -1083,6 +1093,7 @@ export function ustawPolozenie(p, u, lon, lat, s, sun) {
   if (u.oczko) {
     const X = ulamek(lon / TAU) * p.rzezba.w - 0.5, Y = (lat / Math.PI + 0.5) * p.rzezba.h - 0.5;
     u.oczko.value.set(Math.floor(X), Math.floor(Y), X - Math.floor(X), Y - Math.floor(Y));
+    if (u.gory) wezelGor(u, Math.floor(X), Math.floor(Y));
   }
   for (let i = 0; i < SKALE.length; i++) {
     const l = OKRES * SKALE[i];
@@ -1132,6 +1143,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   u.doChmur = unos ? Object.assign(Object.create(u), { baza: uniform(0), zwykle: u }) : u;
   u.profil = p.profil;
   if (p.rzezba) u.oczko = uniform(new THREE.Vector4(0, 0, 0, 0));
+  if (p.gory) u.gory = uniform(new THREE.Vector4(0, 0, 0, 0));
   if (gra) {
     u.widokLokalny = oko('widok', () => uniform(kamera.matrixWorld));
     u.miaraPiksela = uniform(1);

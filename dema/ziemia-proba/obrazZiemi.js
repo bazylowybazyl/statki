@@ -16,10 +16,10 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   postep('Wczytywanie wysokości lądów i dna oceanów (ETOPO 2022)…');
   const buki = wczytajDrzewaLiscie(), powierzchnia = new URLSearchParams(location.search).get('ruiny') === 'dawne' ? null : wczytajPowierzchnie();
   const zRegul = k.zrodlo === 'generator';
-  const [bufor, maski, drobny] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajDaneZiemi('earth_rzezba.bin') : null, zRegul ? wczytajReguly(core, document.baseURI) : null]);
+  const [bufor, maski, drobny, gory] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' || zRegul ? null : wczytajMaski(), zRegul ? wczytajDaneZiemi('earth_rzezba.bin') : null, zRegul ? wczytajDaneZiemi('earth_gory.bin') : null, zRegul ? wczytajReguly(core, document.baseURI) : null]);
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
-  const pole = poleZiemi(bufor, { gryz: 0, drobny });
+  const pole = poleZiemi(bufor, { gryz: 0, drobny, gory });
   if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
   postep('Budowa sceny planety…');
   await new Promise(ok => setTimeout(ok, 20));
