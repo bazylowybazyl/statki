@@ -3,7 +3,7 @@
 //     [--sceny otarcie,brama,obrot,wieza,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor]
 // otarcie — burta kanału pod małym kątem; brama — bramą G środkiem do kanału i czołem w ścianę obok wlotu; obrot — pełny obrót na osi kanału; wieza — lot w wieżę nad
 // miastem; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
-// ścianę albo pole się zmieniło (końce tarasu, pokład hali C, M03, ujście, grobla), wolną kamerą; przelot — 30 s kanałem, czasy klatek i kroku fizyki z kolizjami i bez; wylaczone — F2 „Kolizje w ringu” wyłączone na żywo, okręt przelatuje przez burtę, a
+// ścianę albo pole się zmieniło (końce tarasu, pokład hali C, M03, rampa i stacja w mieście B, ujście, grobla), wolną kamerą; przelot — 30 s kanałem, czasy klatek i kroku fizyki z kolizjami i bez; wylaczone — F2 „Kolizje w ringu” wyłączone na żywo, okręt przelatuje przez burtę, a
 // włączone z powrotem w ścianie wyprowadzają go na zewnątrz; tor — druga gra z torem: przejazd do miasta B i obwód z powrotem nad kolejką statków.
 // Zrzuty w chwili uderzenia i po nim, raport.json. Kod wyjścia 1: błąd strony albo konsoli, pipeline zbudowany w klatce, dotknięta ściana tam, gdzie droga jest wolna,
 // brak uderzenia tam, gdzie stoi ściana, pole niezbudowane. Chrome czeka na swoją kolej w kolejce całego komputera.
@@ -81,6 +81,8 @@ const S = {
   },
   async widoki() {
     for (const [n, oko, cel] of [['taras-hala-od', [21.6, -2600, 100], [21, -4100, -640]], ['taras-hala-do', [30.25, -2600, 100], [31, -4100, -640]], ['taras-R01', [9.3, -2700, 100], [10, -4500, -640]], ['poklad-hali', [20.8, 3900, -100], [21.6, 3900, -950]], ['m03-frachtowiec', [13.2, 300, -500], [14, -1290, -1190]]]) await widok(n, oko, cel);
+    // miasto B: szlaki statków unoszą się nad obudowę rampy, obok stacja przy Koronie (tylko z torem)
+    if (await js('return !!h.tor?.trasa?.()')) for (const [n, oko, cel] of [['rampa-statki', [995.2, -300, 500], [1003, -500, -500]], ['stacja-b', [1008.6, 700, 500], [1004, 0, -250]], ['stacja-b-bok', [1003.4, -1250, 300], [1005, 0, -500]]]) await widok(n, oko, cel);
     if (await js('return !!h.miastoB?.stan?.()')) for (const [n, oko, cel] of [['ujscie-wschod', [1010.4, 500, -300], [1011.2, -1800, -760]], ['grobla', [1005.2, 200, 700], [1006.2, -2160, -450]], ['tarasy-na-scianie', [1009, -9000, 4200], [1009.45, -13000, 3600]]]) await widok(n, oko, cel);
   },
   async zapadlisko() {
