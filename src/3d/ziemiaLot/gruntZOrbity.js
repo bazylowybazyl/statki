@@ -208,8 +208,9 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
    * a między nimi ciemno. Sama mapa przepala z bliska cały kadr na biało. `P` — punkt w metrach od środka planety, `ulice` — plan
    * miasta pod kamerą (`gruntMiasta`), dalej wystarcza prosta siatka. Każdy składnik jest podzielony przez swój udział powierzchni.
    */
+  // Światła z reguł mają własne arterie i kwartały, więc siatka ulic dochodzi dopiero tam, gdzie te robią się za grube.
   function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null) {
-    const wynik = rgb.toVar(), bliskie = smoothstep(420, 130, piksel).toVar();
+    const wynik = rgb.toVar(), bliskie = (zestaw ? odw(smoothstep(16, 60, piksel)) : smoothstep(420, 130, piksel)).toVar();
     If(bliskie.greaterThan(0), () => {
       // Siatka na ścianie sześcianu najbliższej poziomu, lekko powyginana, żeby nie wyglądała jak linijka.
       const os = abs(P), rzut = os.y.greaterThan(max(os.x, os.z)).select(P.xz, os.x.greaterThan(os.z).select(P.yz, P.xy));
