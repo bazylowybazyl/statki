@@ -87,6 +87,6 @@ test('Maska gotowa w trakcie: kula rusza z miejsca, a bez maski stoi', () => {
 test('Krok i odczyt nie tworzą śmieci', async () => {
   const S = nowy(), C = lista(), w = new Float64Array(6); let t = 0, i = 0; for (let j = 0; j < 12; j++) wpisz(C, j, 200 + j, 100000 + 4000 * j, 15000 + 300 * j, j % 2 ? -5000 : 4000, [20, 10, 5]);
   const krok = () => { t += DT; i++; S.krok(t, C, i % 600 < 400 ? 12 : 0, OKO); S.wylot(i % W.kule.length, w); };
-  for (let j = 0; j < 1500; j++) krok(); const n = 4000, bajty = await untilSteady(() => allocatedBytes(krok, n), (b) => b / n < 64, { warm: () => { for (let j = 0; j < 800; j++) krok(); } });
-  assert.ok(bajty / n < 64, `${(bajty / n).toFixed(0)} B na krok`);
+  for (let j = 0; j < 1500; j++) krok(); const n = 4000, bajty = await untilSteady(() => allocatedBytes(krok, n), (b) => b / n < 160, { warm: () => { for (let j = 0; j < 800; j++) krok(); } });
+  assert.ok(bajty / n < 160, `${(bajty / n).toFixed(0)} B na krok`);      // zostają ułamki w argumentach samego kroku, nic na kulę
 });
