@@ -50,7 +50,9 @@ export function obloki(T, C) {
     const pelne = odw(odw(a2.x).mul(odw(a2.y)).mul(odw(a2.z))).toVar(), masa2 = pelne.sub(0.44).mul(4.6).add(f1.mul(0.52)).toVar(), duze = smoothstep(-0.22, 0.55, masa2).toVar(), grubo2 = clamp(masa2.mul(0.34), 0, 1).toVar();
     // Światło: strona kłębu od Słońca jasna, przeciwna w cieniu własnym. Druga próbka pola kawałek dalej ku Słońcu.
     const krok = float(2.4).add(px.mul(0.8)).toVar(), dalej = pole(x1.add(wBok.mul(krok)), px, 2).toVar(), wierzch = f1.sub(dalej).toVar();
-    const swiatlo = clamp(wierzch.mul(0.15).add(0.82).add(grubo1.mul(0.12)), 0.5, 1.1).toVar(), swiatlo2 = clamp(wierzch.mul(0.16).add(0.86).add(a2.z.sub(C.atlas(d2.add(wBok.mul(11 / R)), lod).z).mul(0.55)), 0.4, 1.12).toVar();
+    const swiatlo = clamp(wierzch.mul(0.15).add(0.82).add(grubo1.mul(0.12)), 0.5, 1.1).toVar(), rzezba = f1.sub(pole(x1.add(wBok.mul(krok.mul(3.4))), px, 2)).toVar();
+    // W wielkich masach widać wieże i bruzdy: druga próbka idzie dalej, a zagłębienia pola są ciemniejsze.
+    const swiatlo2 = clamp(rzezba.mul(0.13).add(wierzch.mul(0.1)).add(f1.mul(0.07)).add(0.8).add(a2.z.sub(C.atlas(d2.add(wBok.mul(11 / R)), lod).z).mul(0.6)), 0.34, 1.12).toVar();
     // Cień na gruncie: to samo pole w miejscu, z którego Słońce widzi ten punkt.
     const dc = normalize(dir.add(wBok.mul(cot.mul(H_NISKIE / R)))).toVar(), fc = pole(dc.sub(C.dryf).mul(R), px, 2).toVar(), ac = C.atlas(dc, lod).toVar();
     const cienNiski = smoothstep(-0.35, 0.45, fc.sub(prog(clamp(ac.w.mul(1.06), 0.0005, 0.985)))).mul(smoothstep(0.002, 0.02, ac.w)), wys = C.atlas(normalize(dir.add(wBok.mul(cot.mul(H_WYSOKIE / R)))), lod).toVar();
