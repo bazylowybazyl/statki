@@ -125,3 +125,11 @@ na Lunie 3039 MB (2994). Merkury po odlocie oddaje kafle i pełny pomiar. Przyci
 
 `ciag.py` porównuje ten sam grunt na sąsiednich wysokościach (1500 → 3 km, 8 miejsc). W dzień zwykle do 5%. Od 140 do 45 km jasność rośnie o 10–18%, głównie na ciemnych morzach i przy drogach:
 to celowe przystosowanie oka (`szarosc` w profilu), które ma też wersja z mapą.
+
+## Testy po scaleniu z `main` `0197d1d5` (26.12)
+
+- Obszar i strażnicy: `regolitReguly`, `mapaGry` (z nowym testem kul bez tekstury dnia), `kafleKuli`, `kafleKuliKarta`, `ziemiaReguly`, `mapyPlanet`, `duzyUklad`, `graNowa`, `przelaczniki`, `regolit`, `szewRenderu`,
+  `graBezGlsl`, `graBezHeksow`, `wizualiaFxRandom`, `overlayContextMerge`, `rozgrzewka`, `agentsMd`, `devPublicShadow`: przechodzą.
+- Shadery pozostałych planet (`wgsl-planety.mjs`, dziesięć trybów) są identyczne z `main` `0197d1d5`.
+- Pełny zestaw: 8431 testów, 13 niezaliczonych. Dziesięć to znane usterki `main` i braki plików w worktree (`hullCutPush`, `kaskadySlonca`, `poleSwiatla21`, `portBuildingSkinBake` ×2, `warpBezSkal`, `demaIndex`,
+  trzy od budynków miasta). `hallGas` i `shadowShaftsQuality` padają w worktree przez końce linii CRLF (po zamianie na LF, jak w folderze gry, przechodzą), a `fleetFormation` puszczony osobno przeszedł trzy razy na trzy.
