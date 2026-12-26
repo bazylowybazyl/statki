@@ -15,6 +15,12 @@ paths:
   - "dema/planeta-seamless/goryTSL.js"
   - "scripts/webgpu/ziemia-bez-map.mjs"
   - "tests/ziemiaReguly.test.mjs"
+  - "src/3d/regolitLot/**"
+  - "src/data/merkuryPrzemysl.js"
+  - "src/data/lunaBazy.js"
+  - "scripts/planety/morza-lawy.py"
+  - "scripts/planety/tabele-regolitu.py"
+  - "tests/regolitReguly.test.mjs"
 ---
 
 # Planety z reguł zamiast map
@@ -85,6 +91,13 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 4. `obloki` dostaje `dryf` jako funkcję (punkt cofnięty o wiatr) i `pogoda(dir)`. Planeta z chmurami potrzebuje wpisu w `POGODY` i nazwy w `profil.chmuryGlobu.pogoda`.
 5. `dwuliniowo` w `daneRegul.js` czyta tabelę bez próbnika. Małe siatki rób z `filtr: false`.
 6. `reguly-podglad.mjs`: kadr przyjmuje na końcu miejsce Słońca (`…:fov:lon:lat`), więc da się oglądać noc.
+
+## Merkury i Luna (reguły gotowe, jeszcze nie w grze)
+
+- Stan, pliki i pułapki: `docs/nowa-gra/MERKURY-LUNA-bez-map-2026-12-26.md`.
+- Kratery i fale z orbity są TE SAME co w terenie pod okrętem: `bezPowietrza.js` czyta tę samą kostkę szumu co `regolit.js` i `regolitTSL.js`. Zmiana wzoru albo tabeli `regolit.kratery` dotyczy wszystkich trzech (test `regolitReguly`).
+- Trasy i obiekty planety bierz z `siecObiektow.js`: droga jest krzywą liczoną w punkcie, `pokrycie` daje dokładną średnią z piksela. Ziemia ma na razie własny `przemysl.js`.
+- Obiekty nakładają się według numeru (wyższy na wierzchu), więc kolejność w tabeli to kolejność rysowania.
 
 ## Co musi podać następna planeta
 
