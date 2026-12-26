@@ -86,6 +86,61 @@ test('WGSL płytek i iskier: buduje się, limity wiązań, bez pow, stałe nazwy
   for (const v of pula.slotData) assert.equal(v.w, 0);
 });
 
+// Iskry tarczy nie zawijają się do środka okrętu (zgłoszenie użytkownika 2026-12-26, Bellator). Kernel dociągał je do pola po
+// promieniu ze środka: na płaskim polu rój z rufy przelatywał nad kadłubem i zbierał się nad środkiem, tym szybciej, im więcej klatek.
+const dl = (a) => Math.hypot(a[0], a[1], a[2]);
+async function trafieniaPola(k) {
+  const { ksztaltTarczy, punktPowierzchni, normalnaPola } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
+  const K = ksztaltTarczy(await daneModelu(k)), T = [];
+  for (let i = 0; i < 60; i++) {
+    const az = i * 2.39996, z = ((i * 7) % 60) / 30 - 1, r = Math.sqrt(1 - z * z), P = [0, 0, 0], N = [0, 0, 0];
+    punktPowierzchni(K, Math.cos(az) * r * K.e[0], Math.sin(az) * r * K.e[1], z * K.e[2], P); normalnaPola(K, P[0], P[1], P[2], N);
+    const u = Math.abs(N[2]) < 0.9 ? [N[1], -N[0], 0] : [0, N[2], -N[1]], l = dl(u); for (let q = 0; q < 3; q++) u[q] /= l;
+    T.push({ P, N, u, w: [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]] });
+  }
+  return { K, T };
+}
+
+test('iskry tarczy (jak w starej grze): suną od trafienia z zadaną prędkością, na polu, tak samo przy 30 i 240 klatkach', BEZ, async () => {
+  const { krokIskryPola, polePunktu, ISKRA_POLA } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
+  for (const k of ['bellator', 'atlas', 'custos']) {
+    const { K, T } = await trafieniaPola(k);
+    for (const { P, N, u, w } of T) for (const v0 of [0, 90, 260]) {
+      const S = [0, 0, 0]; let zadana = 0;
+      for (const kl of [30, 240]) for (let a = 0; a < 6; a++) {
+        const c = Math.cos(a * Math.PI / 3) * v0, s = Math.sin(a * Math.PI / 3) * v0, p = P.map((x, q) => x + N[q] * 2), v = u.map((x, q) => x * c + w[q] * s);
+        zadana = 0;
+        for (let i = 0; i < kl * 0.6; i++) { zadana += dl(v) / kl; krokIskryPola(K, p, v, 1 / kl); }
+        const d = Math.hypot(p[0] - P[0], p[1] - P[1], p[2] - P[2]);
+        assert.ok(d <= 1.1 * zadana + 5, `${k}, ${kl} kl/s: iskra uciekła na ${d.toFixed(0)} j. zamiast ${zadana.toFixed(0)}`);
+        assert.ok(Math.abs(polePunktu(K, p[0], p[1], p[2])) * Math.min(...K.e) < 6, `${k}: iskra zeszła z pola`);
+        assert.ok(Math.abs(dl(v) - v0 * Math.exp(-0.6 * ISKRA_POLA.opor)) < 0.02 * v0 + 1e-6, `${k}: prędkość iskry`);
+        for (let q = 0; q < 3; q++) S[q] += (p[q] - P[q]) / 12;
+      }
+      assert.ok(dl(S) <= 0.75 * zadana + 5, `${k}: rój iskier odjeżdża w jedną stronę o ${dl(S).toFixed(0)} j. przy drodze ${zadana.toFixed(0)}`);
+    }
+  }
+});
+
+test('iskry tarczy (wygląd uproszczony): tor trzyma się pola, nie wchodzi w kadłub', BEZ, async () => {
+  const { ObrazTarcz } = await import('../src/gra/tarcze/obraz.js');
+  const { polePunktu, normalnaPola, PLAT_POLA } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
+  const { K, T } = await trafieniaPola('bellator');
+  let los = 1;
+  const I = [], G = [0, 0, 0], obraz = { czas: 0, dawny: false, stat: { trafienia: 0, iskry: 0 }, los: () => (los = (los * 16807) % 2147483647) / 2147483647,
+    _plat: new Float32Array(PLAT_POLA), _luk: new Float64Array(3), _przydziel: () => 0, _swiatlo() {}, pula: { dodajIskre: (...a) => I.push(a) },
+    _rekord: () => ({ traf: new Float64Array(96), glowa: 0, ostPunkt: [0, 0, 0], slot: 0, epoka: 1 }) };
+  for (const { P, N } of T) for (const kl of [0, 1, 2]) ObrazTarcz.prototype._trafienie.call(obraz, { tarcza: { K } }, [1, ...P, ...N, 850, kl, 0, 0, ...P, 1], 0);
+  let wKadlubie = 0;
+  for (const [x, y, z, vx, vy, vz, , zycie, , , , , ox, oy, oz, tLuk] of I) for (const t of [zycie / 2, zycie]) {
+    const s = Math.min(t, tLuk), m = s * (2 * t - s), p = [x + vx * t + ox * m, y + vy * t + oy * m, z + vz * t + oz * m], f = polePunktu(K, ...p);
+    if (f >= 0) continue;
+    normalnaPola(K, p[0], p[1], p[2], G);
+    if (polePunktu(K, p[0] + G[0] * K.odstep, p[1] + G[1] * K.odstep, p[2] + G[2] * K.odstep) < 0) wKadlubie++;   // głębiej niż odstęp pola od kadłuba
+  }
+  assert.ok(I.length > 2000 && wKadlubie / (2 * I.length) < 0.02, `${wKadlubie} z ${2 * I.length} położeń iskier w kadłubie`);
+});
+
 test('pula: model raz, aktywne sloty → liczba instancji, iskry w pierścieniu z zakresami wysyłki', BEZ, async () => {
   const { ShieldPool3D, POJEMNOSC_3D, ISKRY_3D, ISKRA_3D_FLOAT } = await import('../src/3d/shield/shieldPool3D.js');
   const { ksztaltTarczy } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
