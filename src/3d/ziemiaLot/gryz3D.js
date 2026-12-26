@@ -9,6 +9,7 @@ import { earthBiteRadius, earthBiteRimRadius } from '../earthBiteShape.js';
 import { EARTH_BITE } from '../../data/earthBite.js';
 import { probka } from '../../game/planeta21/pole.js';
 import { BRZEG_PROBEK, KOLUMNY, SOL_PLYTY, WIERSZE, odKrawedzi, osmalenie, powietrzeGryzu, uniformyGryzu, wRamieGryzu, zajechanaBarwa } from './ksztaltTSL.js';
+import { niezmiennaPozycja } from '../okretySzkielet/glebiaKadluba.js';
 import { wnetrzeGryzu } from './wnetrze3D.js';
 
 const { C, E, N } = RAMA_GRYZU, TAU = Math.PI * 2;
@@ -182,13 +183,15 @@ export function utworzGryz(pole) {
   }
 
   /** Glob gry i jego chmury: ta sama krawędź co w gruncie. Materiały mają własny `fragmentNode`, więc owijamy go. */
-  function wytnijKule(mesh, { smuga = false, szczegol = null, kleby = null, plynie = false } = {}) {
+  function wytnijKule(mesh, { smuga = false, szczegol = null, kleby = null, plynie = false, przed = null } = {}) {
     const dawny = mesh.material.fragmentNode;
     const vKula = varying(positionLocal, 'vGryzKula');
     mesh.material.fragmentNode = Fn(() => {
       // Chmury płyną nad gryzem, a otwór stoi: punkt chmury wraca najpierw do osi gruntu.
       const s = sin(g.obrotChmur), c = cos(g.obrotChmur), n = vKula.normalize();
       const P = wRamieGryzu(g, plynie ? vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))) : n);
+      // Chmury kuli z reguł przed samą kulą: jej shader pyta, ile gruntu przez nie widać.
+      przed?.(vKula.normalize().toVar());
       const wynik = vec4(dawny).toVar();
       if (szczegol) wynik.rgb.assign(szczegol(vKula.normalize().toVar(), wynik.rgb.toVar()));
       if (kleby) wynik.assign(kleby(vKula.normalize().toVar(), wynik));
@@ -198,6 +201,27 @@ export function utworzGryz(pole) {
       return wynik;
     })();
     mesh.material.needsUpdate = true;
+  }
+
+  /**
+   * Kula z drogim gruntem w dwóch rysunkach: najpierw sama głębia z wyciętym otworem, potem barwa bez zapisu głębi. `Discard` razem z zapisem
+   * wyłącza karcie wczesny test, więc liczyłaby też piksele za ringiem (start gry: 5,1 ms zamiast 2,2). Zwraca siatkę głębi, dziecko `mesh`.
+   */
+  function glebiaKuli(mesh) {
+    const m = new THREE.NodeMaterial(), vKula = varying(positionLocal, 'vGryzKula');
+    m.name = 'Ziemia — głębia kuli'; m.lights = m.fog = false; m.colorWrite = false;
+    m.fragmentNode = Fn(() => {
+      const P = wRamieGryzu(g, vKula.normalize()).toVar();
+      If(length(P).lessThan(g.b.mul(R).mul(1.6)), () => { const e = odKrawedzi(g, P); Discard(e.x.lessThan(e.y.mul(-0.1))); });
+      return vec4(0);
+    })();
+    const s = new THREE.Mesh(mesh.geometry, m);
+    s.name = m.name; s.renderOrder = 1; mesh.renderOrder = 2;
+    s.layers.mask = mesh.layers.mask; s.userData = mesh.userData; s.frustumCulled = mesh.frustumCulled;
+    mesh.material.depthWrite = false;
+    niezmiennaPozycja(m); niezmiennaPozycja(mesh.material);
+    mesh.add(s);
+    return s;
   }
 
   /**
@@ -243,6 +267,6 @@ export function utworzGryz(pole) {
     wnetrze.matrixWorldNeedsUpdate = true;
     wnetrze.updateMatrixWorld(true);
   }
-  return { uniformy: g, wnetrze, stan, ustawRozmiar, wczytaj, ustaw, osadz, podKamera, wysokoscPod, wytnijGrunt, spieczonyGrunt, wytnijKule, pogodaBezOtworu, zamglij, brzegGruntu,
+  return { uniformy: g, wnetrze, stan, ustawRozmiar, wczytaj, ustaw, osadz, podKamera, wysokoscPod, wytnijGrunt, spieczonyGrunt, wytnijKule, glebiaKuli, pogodaBezOtworu, zamglij, brzegGruntu,
     get b() { return b; }, kolumny: KOLUMNY, wiersze: WIERSZE, zasieg: () => zasiegGryzu(b, R) };
 }

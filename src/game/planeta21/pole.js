@@ -4,6 +4,7 @@ import { dalej, dorzecza, fazaZakola, zakole, skret, STREFA } from './dorzecza.j
 export { PROG } from './dorzecza.js';
 import { decodeClimate, PLACE_M, PLACE_T } from '../../data/formatTerenu.js';
 import { BRZEG_JEZIOR, DNO_POMIARU, SPADEK_JEZIOR, wysokoscRzezby } from './rzezbaPomiaru.js';
+import { wysokoscGor } from './goryPomiaru.js';
 import { kratery, silaKraterow } from './kratery.js';
 import { probkaRegolitu } from './regolit.js';
 
@@ -449,7 +450,7 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
   const pomiar = p.rzezba, amplitudy = p.amplitudy ?? AMPLITUDY;
   if (pomiar) {
     // Pomiar gęstszy niż pole. Przy rzece zostaje pole, bo z niego pochodzą poziomy koryt.
-    const z = wysokoscRzezby(pomiar, x, y);
+    const z = wysokoscRzezby(pomiar, x, y) + (p.gory ? wysokoscGor(p.gory, (x + 0.5) / p.w, (y + 0.5) / p.h) : 0);
     out[0] = mix(out[0], z + Math.min(0, out[0] + DNO_POMIARU) * smooth(-DNO_POMIARU / 2, -DNO_POMIARU, z),
       smooth(STREFA, 0.75, out.rzeka));
   }

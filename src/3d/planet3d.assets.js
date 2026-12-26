@@ -58,6 +58,7 @@ import { SaturnAtmosphere } from './saturnAtmosphere.js';
 import { AtmosferaNeptuna } from './neptunAtmosfera.js';
 import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
 import { UranAtmosfera } from './uranAtmosfera.js';
+import { materialZRegul } from './planetaReguly/globZRegul.js';
 import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
 import { osPierscieni, materialZCieniemPierscieni, wpiszCienPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
@@ -879,14 +880,16 @@ class DirectPlanet {
         const maps = PLANET_MAPS[this.data.ladowanie?.mapy] || PLANET_MAPS[name] || null;
         const R = this.data.ladowanie?.R ?? (this.isRingAnchored ? resolveRingPlanetWorldRadius(this.data) : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER);
         const mapy = mapyCiala(String(this.data.id || name), (o) => { o.x = this.data.x; o.y = -this.data.y; o.z = RING_PLANET_VISUAL_Z; o.R = R; });
-        const dayTex = loadTex(maps?.day || `assets/planety/solar/${name}/${name}_color.jpg`, mapy); dayTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.dayTexture.value = dayTex;
+        // Planeta z reguł nie ma żadnej mapy: materiał liczy barwę z liczb (`src/3d/planetaReguly/`).
+        const zRegul = maps?.reguly ? materialZRegul(maps.reguly, this.uniforms) : null;
+        const dayTex = zRegul ? new THREE.Texture() : loadTex(maps?.day || `assets/planety/solar/${name}/${name}_color.jpg`, mapy); dayTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.dayTexture.value = dayTex;
         if (maps?.night) {
             const nightTex = loadTex(maps.night, mapy); nightTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.nightTexture.value = nightTex;
             this.uniforms.specularTexture.value = maps.spec ? loadTex(maps.spec, mapy) : new THREE.Texture();
             this.uniforms.normalTexture.value = loadTex(maps.normal, mapy);
             this.uniforms.hasNightTexture.value = 1.0;
         } else {
-            const empty = new THREE.Texture(); this.uniforms.specularTexture.value = empty; this.uniforms.normalTexture.value = empty; this.uniforms.hasNightTexture.value = 0.0;
+            const empty = new THREE.Texture(); if (zRegul) this.uniforms.nightTexture.value = empty; this.uniforms.specularTexture.value = empty; this.uniforms.normalTexture.value = empty; this.uniforms.hasNightTexture.value = 0.0;
         }
 
         // Graf TSL wspólny dla wszystkich planet (planet3d.assets.tsl.js), wartości i tekstury
@@ -901,10 +904,12 @@ class DirectPlanet {
         // Uran: żywa atmosfera na mapie z generatora (scripts/planety/uran.py, src/data/uranAtmosfera.js).
         if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex, maps.wysokieChmury ? loadTex(maps.wysokieChmury, mapy) : null);
         if (this.lodowaAtm && this.data.pierscienie) wpiszCienPierscieni(this.data.pierscienie, this.uniforms);
-        const material = this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
+        const material = zRegul ?? (this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
             : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)
-                : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms)));
+                : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms))));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
+        // Kula z reguł czeka na chmury i dziurę gryzu (`ziemiaLot.wepnij`), inaczej duży shader kompilowałby się dwa razy.
+        if (zRegul) this.mesh.visible = false;
         // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
         if (this.data.ladowanie?.glob) this.zaTerenem = odsunGlebie(material);
         if (maps?.pit) {

@@ -43,8 +43,9 @@ export function teksturaMasek(dane, w = MASKI.w, h = MASKI.h) {
   return oddajDanePoWyslaniu(t);
 }
 
-/** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. */
-export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
+/** `cialo` — glob gry (`DirectPlanet`), `spieczony(u)` — mnożnik barwy przy krawędzi gryzu. `zestaw` — reguły planety (`zestawPlanety`): barwa,
+ * woda, rzeźba i światła nocy idą z nich zamiast z map, reszta wzoru (światło, mgiełka, powietrze) jest ta sama. */
+export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = null) {
   const c = cialo.uniforms, powloka = cialo._atmGry, mgielka = powloka.mgielka;
   const barwaMgielki = mgielka ? mgielka.baza.clone().multiplyScalar(mgielka.mnoznik) : c.uHazeColor.value;
   const U = { uHazeStrength: float(c.uHazeStrength.value), uHazeBeta: vec3(...c.uHazeBeta.value), uHazeColor: vec3(...barwaMgielki) };
@@ -64,21 +65,24 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
   // Powłoka globu bierze Słońce ze środka planety, a grunt z miejsca pod kamerą. Blisko Słońca to kilkanaście stopni różnicy.
   const slonceKuli = uniform(new Vector3(0, 0, 1)), slonceGruntu = uniform(new Vector3(0, 0, 1));
   // Oko i wysokość gruntu pod nim w promieniach planety, osie generatora.
-  const okoKuli = uniform(new Vector3(0, 0, 3)), gruntPodOkiem = uniform(0);
+  const okoKuli = zestaw?.dane.oko ?? uniform(new Vector3(0, 0, 3)), gruntPodOkiem = zestaw?.dane.gruntPodOkiem ?? uniform(0);
   /** Co klatkę, po `ustawSlonce` powłoki. `transformacja` — scena → osie generatora, `sun` — Słońce widziane z kamery, `oko` [m] —
    * kamera względem środka, oba w tych osiach, `h` — wysokość gruntu pod nią [m]. */
   const klatka = (transformacja, sun, oko, h) => {
     const s = A.uShSun.value;
     slonceKuli.value.set(s.x, s.y, s.z).transformDirection(transformacja);
+    if (zestaw) { zestaw.dane.slonce.value.copy(sun); zestaw.dane.ileCienia.value = Math.min(1, Math.max(0, (oko.length() - R - RZEZBA_Z_MAPY[0]) / (RZEZBA_Z_MAPY[1] - RZEZBA_Z_MAPY[0]))); }
     slonceGruntu.value.copy(sun); okoKuli.value.copy(oko).divideScalar(R); gruntPodOkiem.value = h / R;
   };
 
   /** Rozpraszanie w powłoce od oka do gruntu. Lustro `atmosphereScatter`, w wierzchołku, bo zmienia się powoli. */
   function wierzcholek({ u, lokalne, dir, odstep }) {
+    if (!zestaw) {
     const uv = naKuli(dir).uv, m = vec2(fract(uv.x), uv.y).toVar(), wiatr = u.profil?.chmuryGlobu?.wiatr ?? 0, poziom = clamp(log2(max(odstep.div(4900), 1)), 0, 8).toVar();
     const odplynely = vec2(fract(uv.x.sub(u.czasChmur.mul(wiatr / (TAU * R)))), uv.y);
     const q = chmury ? texture(chmury, odplynely, poziom).rgb.toVar() : vec3(0), pyl = dot(q, vec3(0.299, 0.587, 0.114)).mul(smoothstep(0.85, 0.5, q.b.div(max(q.r, 0.001))));
     nocIPyl.assign(vec4(texture(noc, m, poziom).rgb, pyl));
+    }
     // Grunt i oko względem poziomu zera globu: glob też nie wie, że dawne lądy leżą na 5 km.
     const oko = vec3(0, 0, float(1).add(u.wys.div(R))).toVar(), P = lokalne.div(R).add(vec3(0, 0, 1)).toVar();
     const droga = P.sub(oko).toVar(), t1 = length(droga).toVar(), rd = droga.div(max(t1, 1e-7)).toVar();
@@ -143,6 +147,14 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
    * z ok. 1000 km w dół przybywa go po trochu i nic nie zależy od tego, co akurat się rysuje. `szum(i, skala, przes)` — szum
    * plam w punkcie przesuniętym o `przes` metrów. Zwraca barwę mapy, normalną z mapy i mnożnik jasności o średniej 1.
    */
+  /** To samo z reguł: szczegół mają w sobie, więc mnożnik jest równy 1. */
+  function szczegolZRegul({ szum: rowny, dir, dx, dy, piksel, naSlonce, miejsce: { E, N, uv } }) {
+    // Reguły czyta z tej samej pamięci kafli co kula, aż do samego gruntu: najdrobniejsza ich rzecz ma ponad 100 m, a najdrobniejszy teksel 7 m. Bliżej szczegół daje silnik.
+    const g = zestaw.kafle.czytaj(dir, dx.div(R), dy.div(R), piksel);
+    const pochyly = normalize(dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y))).toVar(), szum = bezPowtorek(rowny, dir);
+    const zero = vec4(0.5125, 0.4809, 0.4804, 0.5), pobierz = (i, skala, okres) => { const q = zero.toVar(); If(piksel.lessThan(okres), () => { q.assign(szum(i, skala)); }); return q; };
+    return { mapa: g.barwa.toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: g.noc.toVar() };
+  }
   function szczegol({ szum: rowny, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: ileRzezby = float(1), miejsce: { E, N, naMape, uv } }) {
     // Szum odejmuje własną średnią: inaczej grunt byłby stale o kilka procent jaśniejszy albo ciemniejszy od mapy.
     const R0 = 0.5125, G0 = 0.4809, B0 = 0.4804, A0 = 0.5, zero = vec4(R0, G0, B0, A0);
@@ -198,9 +210,12 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
    * a między nimi ciemno. Sama mapa przepala z bliska cały kadr na biało. `P` — punkt w metrach od środka planety, `ulice` — plan
    * miasta pod kamerą (`gruntMiasta`), dalej wystarcza prosta siatka. Każdy składnik jest podzielony przez swój udział powierzchni.
    */
-  function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null) {
-    const wynik = rgb.toVar(), bliskie = smoothstep(420, 130, piksel).toVar();
-    If(bliskie.greaterThan(0), () => {
+  // Światła z reguł mają własne arterie i kwartały, więc siatka ulic dochodzi dopiero tam, gdzie te robią się za grube.
+  function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null, wys = null) {
+    const wynik = rgb.toVar(), bliskie = (zestaw ? odw(smoothstep(16, 60, piksel)) : smoothstep(420, 130, piksel)).toVar();
+    // Z bliska światła przygasają jak w oku przyzwyczajonym do jasnego miasta. Z reguł dopiero poniżej przejścia kuli w teren (145 km), bo kula tego nie robi.
+    const scisk = zestaw ? pow(odw(smoothstep(24000, 140000, wys)), 2.2).toVar() : bliskie;
+    If(scisk.greaterThan(0), () => {
       // Siatka na ścianie sześcianu najbliższej poziomu, lekko powyginana, żeby nie wyglądała jak linijka.
       const os = abs(P), rzut = os.y.greaterThan(max(os.x, os.z)).select(P.xz, os.x.greaterThan(os.z).select(P.yz, P.xy));
       const q = rzut.add(vec2(srednie.r.sub(0.5125), srednie.g.sub(0.4809)).mul(900)).toVar();
@@ -212,12 +227,28 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
       const duzy = kwartal(2700).mul(0.75).add(0.25).toVar(), maly = kwartal(900).toVar(), lampy = smoothstep(0.56, 0.7, male.b).div(0.0964);
       const siec = duzy.mul(siatka(2700, 42).mul(0.45).add(maly.mul(mix(1, siatka(900, 16), smoothstep(110, 45, piksel))).mul(0.33)).add(maly.mul(mix(1, lampy, smoothstep(90, 35, piksel))).mul(0.22))).toVar();
       if (ulice) siec.assign(mix(siec, ulice.x.mul(3).add(0.03), ulice.y));
-      const jas = dot(rgb, vec3(0.299, 0.587, 0.114)), srednio = rgb.div(jas.mul(bliskie).mul(3).add(1));
+      const jas = dot(rgb, vec3(0.299, 0.587, 0.114)), srednio = rgb.div(jas.mul(scisk).mul(3).add(1));
       const swieci = srednio.mul(mix(1, siec, bliskie)).toVar();
-      wynik.assign(swieci.div(dot(swieci, vec3(0.299, 0.587, 0.114)).mul(bliskie).mul(0.5).add(1)));
+      wynik.assign(swieci.div(dot(swieci, vec3(0.299, 0.587, 0.114)).mul(scisk).mul(0.5).add(1)));
     });
     return wynik;
   }
+
+  /** Chmury na kuli z reguł: pogoda silnika z tego samego atlasu, przez który potem przelatuje okręt. `pogoda` i `obloki` podaje `wepnijPogode`. */
+  let przedKula = null;
+  /** Chmury liczą się przed gruntem (`wytnijKule`, `przed`), a `globZRegul.js` bierze z nich krycie: pod gęstą chmurą grunt nie liczy się wcale. */
+  const wepnijPogode = (pogoda, obloki) => {
+    przedKula = kula => {
+      const piksel = max(length(dFdx(kula)), length(dFdy(kula))).mul(R).toVar(), ray = kula.sub(okoKuli).normalize().toVar(), mu = clamp(dot(kula, ray).negate(), 0, 1).toVar();
+      const c = { cien: float(1).toVar(), przez: float(1).toVar(), kolor: vec3(0).toVar() };
+      If(obloki.greaterThan(0), () => {
+        const w = pogoda(kula, ray, mu, piksel, dot(kula, slonceGruntu).toVar());
+        c.cien.assign(mix(1, w.cien, obloki)); c.przez.assign(mix(1, w.przez, obloki)); c.kolor.assign(w.kolor.mul(obloki));
+      });
+      zestaw.chmury = c;
+    };
+  };
+  const chmuryKuli = (kula, rgb) => zestaw.chmury ? rgb.mul(zestaw.chmury.cien).mul(zestaw.chmury.przez).add(zestaw.chmury.kolor) : rgb;
 
   /** Barwa globu ze szczegółem (`wytnijKule`): próbka mapy zamieniona na tę z terenu. `dir` — punkt kuli jednostkowej w osiach generatora. */
   function szczegolKuli(kula, rgb) {
@@ -298,7 +329,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
   function barwa({ u, dir, ray, dx, dy, piksel, slonce: mu, faktura, stromo, szum }) {
     const miejsce = naKuli(dir), gx = miejsce.naMape(dx).toVar(), gy = miejsce.naMape(dy).toVar();
     const naSlonce = u.E.mul(u.sun.x).add(u.N.mul(u.sun.y)).add(u.Z.mul(u.sun.z)).toVar();
-    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male } = szczegol({ szum, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
+    const { mapa: zMapki, wsp: uv, pochyly, rzezba, mnoznik, srednie, male, woda: wodaRegul, noc: nocRegul } = (zestaw ? szczegolZRegul : szczegol)({ szum, dir, dx, dy, piksel, gx, gy, naSlonce, slonce: mu, zMapy: zMapy(u), miejsce });
     // Słońce globu: Lambert na mapie normalnych, z bliska płaski grunt, bo rzeźbę daje już teren.
     const kat = max(mu, 0).toVar(), zGlobu = sunTransmittance(mu, U).mul(mix(kat, rzezba, zMapy(u))).mul(jasnosc).toVar();
     // Nocą glob jest czarny. Przy gruncie zostaje poświata silnika, żeby było widać ziemię pod okrętem.
@@ -306,7 +337,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     const wSilniku = vec3(...NIEBO).add(vec3(...SLONCE).mul(kat));
     const detal = faktura.mul(mnoznik).toVar();
     // Woda na mapie jest chłodna, każdy ląd ciepły. Połysk jak na globie.
-    const mokro = smoothstep(1.02, 1.3, zMapki.b.div(max(zMapki.r, 0.001))).toVar();
+    const mokro = (wodaRegul ?? smoothstep(1.02, 1.3, zMapki.b.div(max(zMapki.r, 0.001)))).toVar();
     const naOko = u.E.mul(ray.x).add(u.N.mul(ray.y)).add(u.Z.mul(ray.z)).negate();
     const polysk = pow(max(dot(pochyly, normalize(naSlonce.add(naOko))), 0), 42).mul(rzezba).mul(1.2).mul(sunTransmittance(mu, U));
     // Brzegi mórz na mapie są dokładniejsze niż w terenie. Sucha ziemia z barwą wody zostaje nią z wysoka, a z bliska to osad
@@ -316,7 +347,7 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     // Śnieg na mapie to średnia z grani i ścian. Z bliska ściany są gołą skałą, a śnieg między nimi o tyle jaśniejszy.
     const bialo = smoothstep(0.3, 0.52, min(zMapki.r, zMapki.b)).mul(smoothstep(110000, 40000, u.wys)), skala = smoothstep(0.3, 0.62, stromo);
     osad.mulAssign(mix(1, mix(1.07, 0.42, skala), bialo));
-    return { mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), albedo: osad.mul(detal), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
+    return { noc: nocRegul, mapa: zMapki, uv, gx, gy, dir, srednie, male, piksel, mokro, polysk: polysk.mul(mokro).mul(smoothstep(20000, 90000, u.wys)), albedo: osad.mul(detal), barwa: osad.mul(detal).mul(zGlobu.add(poswiata)).div(wSilniku),
       woda: zMapki.mul(zGlobu.add(poswiata)).add(vec3(0.55, 0.62, 0.78).mul(polysk)) };
   }
 
@@ -338,9 +369,9 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
     const zostaje = (miasto ? mix(miasto.swiatla, 1, smoothstep(9000, 17000, dystans)) : float(1)).mul(odw(woda));
     const wynik = warstwa.add(vec3(0.55, 0.62, 0.78).mul(orbita.polysk.mul(odw(woda)))).toVar();
     If(mu.lessThan(0.06), () => {
-      const n = nocIPyl.rgb.toVar(), jas = dot(n, vec3(0.299, 0.587, 0.114)).toVar();
+      const n = (orbita.noc ?? nocIPyl.rgb).toVar(), jas = dot(n, vec3(0.299, 0.587, 0.114)).toVar();
       const miasta = n.mul(0.55).mul(smoothstep(0.006, 0.025, jas)).add(n.mul(jas.mul(jas)).mul(5)).mul(odw(smoothstep(-0.10, 0.06, mu)));
-      wynik.addAssign(swiatlaMiast(miasta, orbita.dir.mul(R), orbita.piksel, orbita.srednie, orbita.male, miasto?.ulice).mul(zostaje));
+      wynik.addAssign(swiatlaMiast(miasta, orbita.dir.mul(R), orbita.piksel, orbita.srednie, orbita.male, miasto?.ulice, u.wys).mul(zostaje));
     });
     if (chmury) If(u.obloki.greaterThan(0).and(u.wys.greaterThan(1500)), () => {
       // Burze pyłowe z mapy chmur. Białe ławice rysuje silnik (`mapaPogody`), brązowy pył zostaje zawiesiną nad gruntem.
@@ -354,5 +385,5 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null) {
       .add(sunsetGlow(muAir, masa, float(1), U)).mul(spieczony()).add(swiatloPowloki), mgla, wzdluz));
     return wynik;
   }
-  return { niebo: NIEBO, ileRzezby, klatka, szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
+  return { niebo: NIEBO, ileRzezby, klatka, wepnijPogode, przedKula: kula => przedKula?.(kula), szczegolKuli: zestaw ? chmuryKuli : szczegolKuli, klebyKuli, wierzcholek, slonce, barwa, kolorWody, calosc };
 }

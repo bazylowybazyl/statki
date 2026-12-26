@@ -146,7 +146,7 @@ function liczenieWTle() {
       worker.onerror = e => { for (const c of czeka.values()) c.zle(new Error('Worker danych planety: ' + e.message)); czeka.clear(); };
     }
     czeka.set(++nr, { ok, zle });
-    worker.postMessage({ nr, id: k.id, ladowanie: { wyglad: k.wyglad }, baza: document.baseURI });
+    worker.postMessage({ nr, id: k.id, ladowanie: { wyglad: k.wyglad, zrodlo: k.zrodlo }, baza: document.baseURI });
   });
 }
 

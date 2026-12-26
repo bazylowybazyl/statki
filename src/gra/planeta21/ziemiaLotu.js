@@ -25,17 +25,24 @@ export const ZIEMIA_LOTU = {
   zBliska: { id: 'ziemiaZBliska', nazwa: 'Ziemia z bliska', krotko: 'Ziemia z bliska', tryb: 'przeladuj', domyslna: 'orbita',
     opis: 'Barwy gruntu przy zejściu. Jak z orbity: ta sama planeta z każdej wysokości, przybywa tylko szczegółów. Dawna: od 200 km w dół pomarańczowa pustynia.',
     opcje: [{ wartosc: 'orbita', etykieta: 'Jak z orbity (nowa)' }, { wartosc: 'dawna', etykieta: 'Dawna' }] },
+  // Tymczasowy: czeka na ocenę użytkownika. Po niej mapy `earth_lot_*.jpg` i `gruntZOrbity.js` znikają.
+  zrodlo: { id: 'ziemiaObraz', nazwa: 'Ziemia', krotko: 'Ziemia', tryb: 'przeladuj', domyslna: 'mapa', mapy: { generator: 'earthReguly' },
+    opis: 'Skąd bierze się wygląd Ziemi. Z generatora: barwa, morza, góry i miasta liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.',
+    opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] },
   // Wielkość gryzu wybrał użytkownik 2026-12-22 („Średni”). Mały 0,10 i duży 0,22 są w demie.
   cialo: { mapy: 'earthLot', gryz: 0.16 },
-  async pole() {
-    const [{ poleZiemi }, dane] = await Promise.all([import('../../game/planeta21/ziemia.js'),
-      rozpakuj('assets/planety/solar/earth/earth_lot.bin', 'Dane wysokości Ziemi')]);
-    return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz });
+  async pole(k) {
+    const zRegul = k?.zrodlo === 'generator', [{ poleZiemi }, dane, drobny, gory] = await Promise.all([import('../../game/planeta21/ziemia.js'),
+      rozpakuj('assets/planety/solar/earth/earth_lot.bin', 'Dane wysokości Ziemi'),
+      zRegul ? rozpakuj('assets/planety/solar/earth/earth_rzezba.bin', 'Drobna rzeźba Ziemi') : null,
+      zRegul ? rozpakuj('assets/planety/solar/earth/earth_gory.bin', 'Góry Ziemi') : null]);
+    return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz, drobny, gory });
   },
-  opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna'),
+  opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna', k?.zrodlo === 'generator'),
   async dodatek(core, k, pole, globus, orientacja, transformacja, opcje) {
-    const { gotowaMapa, utworzZiemieLotu, wczytajMaski, wczytajPowierzchnie } = await import('../../3d/ziemiaLot/ziemiaLot.js');
-    const [powierzchnia, maski] = await Promise.all([k.wyglad === 'dawne' ? null : wczytajPowierzchnie(), k.zBliska === 'dawna' ? null : wczytajMaski(), gotowaMapa(globus.chmury)]);
+    const { gotowaMapa, utworzZiemieLotu, wczytajMaski, wczytajPowierzchnie, wczytajReguly } = await import('../../3d/ziemiaLot/ziemiaLot.js');
+    if (k.zrodlo === 'generator') await wczytajReguly(core, document.baseURI);
+    const [powierzchnia, maski] = await Promise.all([k.wyglad === 'dawne' ? null : wczytajPowierzchnie(), k.zBliska === 'dawna' || k.zrodlo === 'generator' ? null : wczytajMaski(), gotowaMapa(globus.chmury)]);
     return utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { ...opcje, powierzchnia, maski });
   }
 };

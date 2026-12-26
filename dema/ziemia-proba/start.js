@@ -33,7 +33,7 @@ async function start() {
   const mapa = zbudujUklad(ZIARNO_STARTU, { orbity: 16 });
   const ziemia = mapa.planets.find(p => p.id === 'earth');
   let rozmiar = Math.max(0, ROZMIARY_GRYZU.findIndex(r => r.id === (args.get('gryz') || 'sredni')));
-  const k = ziemia.ladowanie = { id: 'earth', nazwa: 'Ziemia', mapy: 'earthLot', x: ziemia.x, y: ziemia.y, R, atm: ORBITA,
+  const k = ziemia.ladowanie = { id: 'earth', nazwa: 'Ziemia', zrodlo: args.get('zrodlo') || 'mapa', mapy: args.get('zrodlo') === 'generator' ? 'earthReguly' : 'earthLot', x: ziemia.x, y: ziemia.y, R, atm: ORBITA,
     gryz: ROZMIARY_GRYZU[rozmiar].b, zBliska: args.get('zBliska') || 'orbita' };
   const stan = utworzStanRenderu(mapa), kam = utworzKamere(innerWidth, innerHeight);
   const c = stan.camera = kam.cam;

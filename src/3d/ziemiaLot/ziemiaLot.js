@@ -3,8 +3,10 @@
 //
 // Kolejność: `utworzZiemieLotu` przed `scenaPlanety` (oddaje przebieg głębi z dziurą), `wepnij(obraz)` po niej,
 // w klatce `klatka(…)` zawsze i `grunt(…)` obok `obraz.ustaw`.
-import { Group, SphereGeometry, Vector3 } from 'three/webgpu';
+import { Group, SphereGeometry, Vector3, Quaternion } from 'three/webgpu';
 import { Fn, cameraProjectionMatrix, max, min, uniform, vec4 } from 'three/tsl';
+import { kaflePlanety, zestawPlanety } from '../planetaReguly/globZRegul.js';
+import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { utworzGryz } from './gryz3D.js';
 import { utworzGruntZOrbity } from './gruntZOrbity.js';
 import { utworzRuiny } from './ruiny3D.js';
@@ -16,14 +18,20 @@ import { utworzKorek } from './korek.js';
 import { utworzTerraNove } from './terraNova/terraNova.js';
 
 export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
+/** Liczby Ziemi z reguł na kartę (ekran ładowania). `baza` — `document.baseURI` strony. */
+export async function wczytajReguly(core, baza) {
+  // Liczby są już na karcie, a fizyka i ruiny mają własne pole: kopia na stronie (ok. 90 MB) jest zbędna.
+  for (const t of await zestawPlanety('ziemia').wczytaj(baza)) { oddajDanePoWyslaniu(t); core.renderer.initTexture(t); }
+  kaflePlanety('ziemia').stan.dane = true;
+}
 const OS = new Vector3(0, 1, 0);
 export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';
 /** Niżej w dziurze nie ma gruntu ani nieba silnika, tylko ściany i gwiazdy w otworze [m]. */
 export const DNO_NIEBA = -6000;
 
 /** Rozpakowany plik wysokości (`scripts/planety/ziemia-lot.py`). */
-export async function wczytajDaneZiemi() {
-  const plik = await fetch(DANE_ZIEMI);
+export async function wczytajDaneZiemi(nazwa = null) {
+  const plik = await fetch(nazwa ? DANE_ZIEMI.replace('earth_lot.bin', nazwa) : DANE_ZIEMI);
   if (!plik.ok) throw new Error('Dane wysokości Ziemi · ' + plik.status);
   return new Response(plik.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
@@ -54,8 +62,17 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   // Glob gry: gęstsza kula (przy 128 odcinkach cięciwa schodzi 2 km pod powierzchnię) i ta sama krawędź gryzu.
   cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
   // Domyślnie grunt w barwach globu, a glob ze szczegółem gruntu. `dawna` — paleta pustyni silnika z bliska (F2 „Ziemia z bliska”).
-  const gruntGlobu = k.zBliska === 'dawna' ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski);
-  gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
+  // Ziemia z reguł nie ma map: barwę kuli liczy jej własny materiał (`zestawZiemi.js`), a grunt bierze ten sam zestaw.
+  const zRegul = k.zrodlo === 'generator' ? zestawPlanety('ziemia') : null;
+  // Niewyliczalna: pole idzie do workera fizyki, a tekstury nie da się tam wysłać.
+  if (zRegul && pole.gory) Object.defineProperty(pole.gory, 'karta', { value: zRegul.gory, configurable: true });
+  if (zRegul && pole.rzezba) Object.defineProperty(pole.rzezba, 'tekstura', { value: zRegul.dane.tekstury[0], configurable: true });
+  const gruntGlobu = k.zBliska === 'dawna' && !zRegul ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski, zRegul);
+  let scenaGruntu = null;
+  // Grunt kuli z pamięci kafli: reguły liczą się raz na miejsce, a piksel tylko je odczytuje.
+  const kafle = zRegul ? kaflePlanety('ziemia') : null, obrotOka = new Quaternion(), okoKafli = new Vector3();
+  if (kafle) core.addFxStep({ name: 'Ziemia — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => !stan.wGryzie && kafle.krok(renderer, core.frameNowMs()) });
+  gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli, przed: zRegul ? gruntGlobu.przedKula : null });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
     gryz.wytnijKule(cialo.clouds, { kleby: gruntGlobu?.klebyKuli, plynie: true });
@@ -88,10 +105,18 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   elektrownia.scale.setScalar(k.R);
   core.enableRingPlanet3D(dziura);
   core.scene.add(dziura);
+  // Grunt z reguł kosztuje w każdym pikselu, a przy ringu większość kadru zasłania ring. Kula rysuje się więc po nim, razem z wnętrzem
+  // gryzu (wiązka elektrowni leży na kuli). Przy zejściu, gdy kula miesza się z terenem, wszystko wraca do passa planet.
+  let sama = true;
+  if (zRegul) {
+    const siatki = [cialo.mesh, gryz.glebiaKuli(cialo.mesh)];
+    dziura.traverse(o => { if (o.isMesh) siatki.push(o); });
+    core.rysujPoSwiecie?.(siatki, () => sama);
+  }
   core.warmup.add({ name: dziura.name, objects: () => [gryz.wnetrze, elektrownia], layer: 6, phase: 'loading' });
 
   // Przy starcie pod 145 km glob jest schowany i zwykłe klatki ładowania go nie kompilują.
-  core.warmup.add({ name: 'Ziemia — glob i chmury', objects: () => [cialo.mesh, cialo.clouds, cialo.halo].filter(Boolean),
+  core.warmup.add({ name: 'Ziemia — glob i chmury', objects: () => [cialo.mesh, ...cialo.mesh.children, cialo.clouds, cialo.halo].filter(Boolean),
     ortho: false, phase: 'loading' });
 
   const dal = uniform(1);
@@ -105,6 +130,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     if (chmury) chmury.pogoda = gryz.pogodaBezOtworu;
     gruntSiatka = obraz.scena.children[0];
     if (gruntGlobu) obraz.uniformy.zOrbity = gruntGlobu;
+    if (zRegul) { scenaGruntu = obraz; gruntGlobu.wepnijPogode(obraz.przelot.pogoda, obraz.uniformy.obloki); cialo.mesh.material.needsUpdate = cialo.mesh.visible = true; }
     gryz.uniformy.walka = obraz.uniformy.walka;            // wybuchy na ścianach gryzu i zabudowie w środku
     gryz.wytnijGrunt(gruntSiatka.material, Z, !gruntGlobu);
     if (powierzchnia) {
@@ -126,14 +152,15 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
 
   /**
    * Co klatkę, także z orbity. `oko` — kamera sceny; `x, y, z` — jej miejsce względem środka Ziemi (osie sceny);
-   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1; `czas` — zegar chmur, ten sam co w `obraz.ustaw`. Zwraca wagę globu po uwzględnieniu gryzu.
+   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1; `czas` i `chmury` — jak w `obraz.ustaw`. Zwraca wagę globu po uwzględnieniu gryzu.
    */
-  function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0) {
+  function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0, chmury = 1) {
     // Chmury globu płyną z tym samym wiatrem co ławice silnika, więc po godzinie nadal stoją nad tym samym miejscem.
-    const kat = gruntGlobu ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
+    const kat = gruntGlobu && !zRegul ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
     globus.obrotChmur?.setFromAxisAngle(OS, kat);
     gryz.uniformy.obrotChmur.value = kat;
     kamera = oko;
+    sama = waga >= 1;
     wGen.set(x, y, z).applyMatrix4(transformacja);
     sun.copy(doSlonca).transformDirection(transformacja);
     // Wysokość gruntu wygładzona na 200 km: ma przesunąć rysunek globu na jego miejsce, a nie falować z każdą górą.
@@ -141,6 +168,10 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
       const r = wGen.length();
       gruntGlobu.klatka(transformacja, sun, wGen, pole.mapa && r < k.R + 1.6e6 && r > k.R ? gryz.wysokoscPod(wGen, r) : 0);
     }
+    // Grunt pod okrętem bywa kilka kilometrów nad poziomem zera, więc piksel jest drobniejszy, niż wynika z odległości od kuli.
+    if (kafle) { const r = wGen.length(); kafle.widok(okoKafli.copy(wGen).multiplyScalar(Math.max(k.R + 30, r - zRegul.dane.gruntPodOkiem.value * k.R) / r), obrotOka.copy(orientacja).invert().multiply(oko.quaternion), oko.projectionMatrix, core.composerTarget?.height || 1440); }
+    // Poniżej przejścia nadpisuje to `obraz.ustaw`.
+    if (scenaGruntu && waga >= 1) scenaGruntu.ustawZDaleka(wGen, sun, czas, Number(chmury));
     const g = gryz.ustaw(wGen.x, wGen.y, wGen.z, sun, 1 - waga);
     gryz.osadz(oko.position, orientacja, oko.quaternion);
     // Kula świata gryzu widziana z kamery, za progiem widoczności schowana z powrotem za horyzont.

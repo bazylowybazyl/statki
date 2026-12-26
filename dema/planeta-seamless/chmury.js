@@ -134,6 +134,7 @@ function wysokoscGruntu(mapa, uv) {
 }
 
 // `globu` — { mapa: chmury modelu orbitalnego, obrot: ich wiatr [rad/s] }: ławice stoją tam, gdzie widać je z kosmosu, bez niżów silnika.
+// Zamiast `mapa` może być `masa(dir)` → vec2(masa, niskie ławice) z reguł planety (`src/3d/planetaReguly/pogoda.js`).
 export function mapaPogody(szum, suche, wyzyny = null, globu = null) {
   const mapa = new StorageTexture(BOK, BOK);
   mapa.name = 'Planeta 21 — fronty';
@@ -168,7 +169,11 @@ export function mapaPogody(szum, suche, wyzyny = null, globu = null) {
     if (czysto) niz.w.mulAssign(odw(czysto));
     let masa = max(niz.w.mul(1.09), smoothstep(0.414, 0.74, front.add(niz.w.mul(0.245)).sub(susza.mul(0.158))));
     if (czysto) masa = masa.mul(odw(czysto));
-    if (globu) {
+    const lawice = globu?.masa ? float(0).toVar() : null;
+    if (lawice) {
+      const w = globu.masa(dir).toVar();
+      lawice.assign(w.y); masa = max(w.x.mul(0.92), w.y.mul(0.36)).toVar(); niz.w.mulAssign(0);
+    } else if (globu) {
       const c = texture(globu.mapa, vec2(uv.x.fract(), uv.y), float(1)).rgb.toVar();
       // Brązowe są burze pyłowe. Rysuje je grunt, bo krople ich nie oddadzą.
       const biale = smoothstep(0.5, 0.85, c.b.div(max(c.r, 0.001)));
@@ -180,7 +185,8 @@ export function mapaPogody(szum, suche, wyzyny = null, globu = null) {
     // Nad pustynią silnik nie robi ławic. Mapa globu rozstrzyga o nich sama: tam, gdzie ma chmury, pogoda między ławicą a kłębami,
     // gdzie indziej bez ławicy, bo sam jej rodzaj dodaje krycia.
     const rodzajPogody = cloudRegime(dir, szum, float(0), float(0)).x;
-    const reg = globu ? mix(0.52, rodzajPogody.mul(0.2).add(0.22), smoothstep(0.02, 0.09, masa)) : mix(rodzajPogody, 0.52, czysto ? max(bezLawicy, czysto) : bezLawicy);
+    let reg = globu ? mix(0.52, rodzajPogody.mul(0.2).add(0.22), smoothstep(0.02, 0.09, masa)) : mix(rodzajPogody, 0.52, czysto ? max(bezLawicy, czysto) : bezLawicy);
+    if (lawice) reg = mix(reg, 0.1, lawice);
     const pole = vec4(masa, reg, niz.w, 0).toVar();
     let skupiska = skupiskaOrbity(szum, dir, rodzaj(pole, vec4(0), masa, niz.w)).sub(susza.mul(0.21));
     if (czysto) skupiska = skupiska.sub(czysto.mul(0.4));
@@ -205,12 +211,21 @@ function pogoda(p, dir, orbita = false) {
   return p.zmiana?.pogoda ? p.zmiana.pogoda(dir, front, p) : front();
 }
 
-function pogodaFrontu(p, dir, orbita) {
+function polePogody(p, dir) {
   const v = p.bezDryfu(dir).toVar();
   const q = v.xz.div(v.x.abs().add(v.y.abs()).add(v.z.abs())).toVar();
   const bok = v.y.lessThan(0).select(znak(q).mul(vec2(1).sub(q.yx.abs())), q);
   const uv = bok.mul((BOK - 2) / (2 * BOK)).add(0.5);
-  const pole = texture(p.mapa, uv).level(0).toVar();
+  return texture(p.mapa, uv).level(0).toVar();
+}
+/** Pole pogody z reguł (`globu.masa`) odczytane z powrotem: vec2(masa, niskie ławice). */
+export function masaZReguly(p, dir) {
+  const w = polePogody(p, dir), lawice = odw(smoothstep(0.13, 0.36, w.g)).toVar();
+  return vec2(w.r.div(0.92).mul(odw(lawice)), lawice);
+}
+
+function pogodaFrontu(p, dir, orbita) {
+  const pole = polePogody(p, dir);
   const auto = odw(dot(p.w, vec4(1)));
   const ilosc = orbita ? pole.r.mul(smoothstep(13, 30, odOsiNizu(dir).mul(p.R).add(pole.a.sub(0.5).mul(8))))
     : mix(pole.r.mul(0.26).add(0.41), pole.r.mul(0.60).add(pole.a.mul(0.65)).sub(0.14), max(pole.b, auto));

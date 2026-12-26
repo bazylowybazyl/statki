@@ -415,7 +415,7 @@ function buildSurfaceGraph(flow = null) {
     // z pochodnymi w gałęzi zależnej od piksela dawałaby nieokreślony poziom mipmapy.
     const dayRgb = hook?.day ? hook.day : (flow?.color ? flow.color({ dayTex, uv: vUv, st0, st1, U }) : vec4(dayTex).rgb);
     const dayColor = vec4(mix(dayRgb, pitAlbedo, pitOwn), 1.0).toVar();
-    const nightColor = vec4(nightTex).toVar();
+    const nightColor = (hook?.night ? vec4(hook.night, 1.0) : vec4(nightTex)).toVar();
     const specularMask = vec4(specTex).toVar().r;
     const waterMask = hook?.water ? hook.water : smoothstep(0.08, 0.82, specularMask);
     const NdotH = max(0.0, dot(normal, halfVector));
@@ -898,7 +898,7 @@ const EXTRA_MATERIAL_NAMES = {};
  * generatora z powierzchnią, src/3d/planetGen/planetGenSurface.tsl.js): wołany raz w Fn fragmentu, przed gałęziami,
  * z { U, uv, local, geoN, worldPos, dayTex, specTex, nightTex }; zwraca opcjonalne { normal (widok), shadow (mnożnik
  * słońca), sunVis (mnożnik słońca także dla mgiełki — cień pierścieni), day (barwa dnia), water (maska połysku),
- * emit (świecenie po mgiełce) }. Rodzaje gry i ich WGSL bez zmian
+ * night (światła miast zamiast mapy nocy), emit (świecenie po mgiełce) }. Rodzaje gry i ich WGSL bez zmian
  * (bez haka gałęzie JS nie budują nic nowego); graf budowany przy pierwszym materiale rodzaju. Drugie wywołanie z tym
  * samym rodzajem nic nie robi.
  */

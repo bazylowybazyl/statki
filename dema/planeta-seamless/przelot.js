@@ -6,7 +6,9 @@ import {
   max, mix, normalize, positionGeometry, pow, reflect, screenCoordinate, screenSize, sin, smoothstep, sqrt,
   texture, texture3D, textureLoad, textureStore, uvec2, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { klebyPrzelotu, kolumnaPrzelotu, parametryChmur, pierzaste } from './chmury.js';
+import * as TSL from 'three/tsl';
+import { obloki } from '../../src/3d/planetaReguly/obloki.js';
+import { klebyPrzelotu, kolumnaPrzelotu, masaZReguly, parametryChmur, pierzaste } from './chmury.js';
 import { gestoscChmur, PIETRO_WYSOKIE, PODSTAWA } from './poleChmur.js';
 import { swiatloPasm, wysokoscPasm } from './pasma.js';
 import { pokryciePustyni } from './pustyniaTSL.js';
@@ -212,7 +214,14 @@ export function przelot(p, tex, u, kolorSceny, rosliny) {
   const { mapa, wypiek } = atlasChmur(tex, p.R * 0.001);
   // Sol ma własną kulę z mapami gry. Atlas chmur nadal jest potrzebny
   // do zasłaniania okrętu przy oddaleniu kamery nad powierzchnią.
-  if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)) };
+  if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)),
+    // Kula planety z reguł bierze stąd te same chmury (`gruntZOrbity.js`): { cien, kolor, przez }, kierunki w osiach generatora.
+    // Krycie z tego atlasu, a kształt kłębów i cień z `obloki.js`: tańsze i z ostrym brzegiem.
+    pogoda(...a) {
+      const R = p.R * 0.001, c = parametryChmur(tex, u.doChmur ?? u, R);
+      return obloki(TSL, { R, slonce: c.slonce, dryf: c.bezDryfu, pogoda: d => masaZReguly(c, normalize(d)), szum: q => texture3D(tex.chmury, q, float(0)), atlas: (d, lod) => texture(mapa, uv(c.bezDryfu(normalize(d))), lod),
+        lod: (piksel, dir) => clamp(log2(piksel.mul(W / (p.R * TAU)).div(max(0.34, length(dir.xz)))), 0, 7).toVar() })(...a);
+    } };
   const mat = new MeshBasicNodeMaterial({ toneMapped: false });
   const n = varyingProperty('vec3', 'vGlob');
   mat.positionNode = Fn(() => {

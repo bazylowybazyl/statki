@@ -23,6 +23,7 @@ import { daneKarty } from './daneKarty.js';
 import { KRES_REFLEKSU, teksturaWody, parametryFal, ustawFale, wysokoscFali, swiatloWody } from './woda.js';
 import { mapaPasm, swiatloPasm } from './pasma.js';
 import { cienRzezby, mapaRzezby, rzezbaPomiaru } from './rzezbaTSL.js';
+import { goryPomiaru, wezelGor } from './goryTSL.js';
 import { barwaLadu, barwaProfilu, gruntZMapy, pylZMapy, razyProfil, zabarw } from './profil.js';
 import { krateryOktawy, silaKraterow } from './krateryTSL.js';
 import { OKTAWY_KRATEROW, SZCZEGOL_KRATERU } from '../../src/game/planeta21/kratery.js';
@@ -30,11 +31,14 @@ import { przelot, PELNY_PRZELOT } from './przelot.js';
 import { kadrNieba, nieboGry } from './nieboGry.js';
 import { wycinkiGruntu, wycinkiLotu } from './wycinek.js';
 import { chmuryLotu, JASNY_OBLOK, PROG_KRYCIA } from './chmuryLotu.js';
+import { pogodaPlanety, POGODY } from '../../src/3d/planetaReguly/pogoda.js';
 import { chmury3D, cienChmur, lokalneChmury, mapaPogody, POGODA, przeswity, ustawFazeChmur, ustawPowloke } from './chmury.js';
 import { AMPLITUDY, BRZEG, DOLINA, LINIA_BRZEGU, N, OSIE, SKALE, TAU, UDZIAL_DETALU, fract as ulamek, pierscienie, zasieg } from './pole.js';
 
 import { BIAS, BRZEG_JEZIOR, DNO_POMIARU, RAZY, SPADEK_JEZIOR } from '../../src/game/planeta21/rzezbaPomiaru.js';
+import { GORY } from '../../src/game/planeta21/goryPomiaru.js';
 import { If, Loop, dFdx, dFdy } from 'three/tsl';
+import * as TSL from 'three/tsl';
 import { GRAN, KATY, PASY, PROBEK_MIN, PROBEK_PELNA, PASMO, OKRES, WZMOCNIENIE,
   kierunek, GRANIE, SZCZYT, LUK, PION, WYDMY, ZMARSZCZKI, WAGI_EROZJI, ZEBRA, fazaWiatru, PAK, BRYLA, ZASPA, ZBOCZE } from './pole.js';
 
@@ -72,14 +76,17 @@ function tekstury(p, globus = null) {
   const szum = new THREE.Data3DTexture(p.noise, N, N, N);
   szum.format = THREE.RGBAFormat;
   szum.needsUpdate = true;
-  const pasma = p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null), zPola = [pola, odcinki, poziomy, suche, pasma];
+  // Planeta z reguł ma drobny pomiar na karcie od startu (kula), więc teren bierze tę samą teksturę i jej nie wczytuje ani nie zwalnia.
+  const pasma = p.rzezba?.tekstura ?? (p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null)), zPola = [pola, odcinki, poziomy, suche, ...(p.rzezba?.tekstura ? [] : [pasma])];
   function wczytaj(d = daneKarty(p)) {
-    [p.mapa, d.odcinki, d.poziomy, p.suche, d.pasma].forEach((dane, i) => { zPola[i].image.data = dane; zPola[i].needsUpdate = true; });
+    const dane = [p.mapa, d.odcinki, d.poziomy, p.suche, d.pasma];
+    zPola.forEach((t, i) => { t.image.data = dane[i]; t.needsUpdate = true; });
   }
   function zwolnij() { for (const t of zPola) { t.dispose(); t.image.data = null; } }
   if (p.mapa) wczytaj();
   const chmury = szumChmur();
-  return { zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
+  return { gory: p.gory?.karta ?? null, zPola, wczytaj, zwolnij, pola, odcinki, poziomy, widmo: teksturaWody(), suche, szum, chmury, fronty: mapaPogody(chmury, suche, p.profil?.wyzyny ? { mapa: pola, zakres: p.profil.wyzyny } : null, p.profil?.chmuryGlobu && globus?.chmury ? { mapa: globus.chmury, obrot: p.profil.chmuryGlobu.wiatr / p.R }
+    : POGODY[p.profil?.chmuryGlobu?.pogoda] ? { masa: pogodaPlanety(TSL, q => texture3D(chmury, q, float(0)), POGODY[p.profil.chmuryGlobu.pogoda]), obrot: p.profil.chmuryGlobu.wiatr / p.R } : null), pasma };
 }
 
 function zakola(adres, t, pochodna = false) {
@@ -313,6 +320,14 @@ function grunt(p, tex, u, v, samaGlebia = false) {
         const dno = min(0, pole.x.add(DNO_POMIARU)).mul(jedenMinus(smoothstep(-DNO_POMIARU, -DNO_POMIARU / 2, z)));
         pole.x.assign(mix(pole.x, z.add(dno), waga));
         pomiar.assign(vec3(waga, r.y.mul(RAZY / krok), r.z.mul(RAZY / krok)));
+        // Prawdziwe granie co 2 km (Ziemia): tylko tam, gdzie siatka ma na nie dość wierzchołków.
+        if (tex.gory) {
+          const wagaGor = jedenMinus(smoothstep(420, 900, odstep)).mul(waga).toVar();
+          If(wagaGor.greaterThan(0), () => {
+            const gor = goryPomiaru(tex.gory, q, u).mul(wagaGor).toVar(), naMetr = GORY.w / p.w / krok;
+            pole.x.addAssign(gor.x); pomiar.assign(vec3(pomiar.x, pomiar.y.add(gor.y.mul(naMetr)), pomiar.z.add(gor.z.mul(naMetr))));
+          });
+        }
       });
     }
     const dolina = smoothstep(0, DOLINA, rzeka).toVar();
@@ -1081,6 +1096,7 @@ export function ustawPolozenie(p, u, lon, lat, s, sun) {
   if (u.oczko) {
     const X = ulamek(lon / TAU) * p.rzezba.w - 0.5, Y = (lat / Math.PI + 0.5) * p.rzezba.h - 0.5;
     u.oczko.value.set(Math.floor(X), Math.floor(Y), X - Math.floor(X), Y - Math.floor(Y));
+    if (u.gory) wezelGor(u, Math.floor(X), Math.floor(Y));
   }
   for (let i = 0; i < SKALE.length; i++) {
     const l = OKRES * SKALE[i];
@@ -1130,6 +1146,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   u.doChmur = unos ? Object.assign(Object.create(u), { baza: uniform(0), zwykle: u }) : u;
   u.profil = p.profil;
   if (p.rzezba) u.oczko = uniform(new THREE.Vector4(0, 0, 0, 0));
+  if (p.gory) u.gory = uniform(new THREE.Vector4(0, 0, 0, 0));
   if (gra) {
     u.widokLokalny = oko('widok', () => uniform(kamera.matrixWorld));
     u.miaraPiksela = uniform(1);
@@ -1306,6 +1323,20 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
       grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
     }
   }
+  /** Powyżej terenu, gdy rysuje się sama kula: tyle, ile potrzebują jej chmury. `oko` [m] i `sun` w osiach generatora. */
+  function ustawZDaleka(oko, sun, czas, chmury = 1) {
+    const r = oko.length(), wys = r - p.R;
+    u.Z.value.copy(oko).divideScalar(r);
+    u.E.value.set(u.Z.value.z, 0, -u.Z.value.x).normalize();
+    u.N.value.crossVectors(u.Z.value, u.E.value);
+    u.sun.value.set(u.E.value.dot(sun), u.N.value.dot(sun), u.Z.value.dot(sun));
+    u.wys.value = wys; u.baza.value = 0;
+    if (unos) u.doChmur.baza.value = -unos * 1000;
+    u.czasChmur.value = czasPogody ?? czas;
+    u.obloki.value = chmury;
+    u.pogoda.value.fromArray(POGODA[0].wagi);
+    ustawPowloke(u.powloka.value, p.R + unos * 1000, wys - unos * 1000, gra);
+  }
   function jakoscChmur(oszczedne) { u.oszczedne.value = Number(oszczedne); }
   function iloscKlebow(rzadkie) { u.rzadkie.value = Number(rzadkie); }
   function rzezbaOrbity(wlaczona) { u.relief.value = Number(wlaczona); }
@@ -1320,6 +1351,6 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     const z = Object.fromEntries(Object.entries(v).map(([n, w]) => [n, ({ float, vec2, vec3, vec4 })[w.nodeType](0).toVar()]));
     return wysokoscWPunkcie(u, xy, u2 => grunt(p, tex, u2, z, true));
   };
-  return { scena, ustaw, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
+  return { scena, ustaw, ustawZDaleka, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
     promienie: tex.swiatlo, sdf: tex.sdf, przelot: tex.przelot, chmuryLotu: tex.chmuryLotu };
 }

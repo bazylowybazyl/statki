@@ -19,6 +19,7 @@ export function udostepnij(p) {
   };
   for (const k in p) p[k] = wspolna(p[k]);
   if (p.rzezba) p.rzezba = { ...p.rzezba, wys: wspolna(p.rzezba.wys) };
+  if (p.gory) p.gory = { ...p.gory, indeks: wspolna(p.gory.indeks), atlas: wspolna(p.gory.atlas) };
   return p;
 }
 

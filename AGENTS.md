@@ -155,6 +155,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `mars-proba` | Mars w grze i demie: rzeźba z pomiaru, jeziora, kratery, barwy i niebo (F2) |
 | `regolit` | Merkury i Luna w skali lotu: bez powietrza i wody, kratery, cienie, próżnia |
 | `ziemia-proba` | Ziemia w prawdziwej skali: gryz, ruiny, Żniwiarze |
+| `planety-z-regul` | Planety z reguł zamiast map |
 | `wenus` | Wenus w skali lotu: pokrywa chmur, lawa, gęste powietrze (`powietrzeCial`) |
 | `olbrzymy` | Gazowe olbrzymy: lot w głąb chmur, profil planety, jeden graf marszu |
 | `pierscienie` | Pierścienie planet: dysk, bryły lodu, cienie, zderzenia, trasy |
