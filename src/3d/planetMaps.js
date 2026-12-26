@@ -76,6 +76,8 @@ const ZESTAWY = {
 // Dawna preferencja galerii nie może wyłączyć zestawu z generatora wybranego w F2.
 export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     ...Object.fromEntries(Object.entries(ZESTAWY).filter(([, v]) => v.reguly)),
+    // Dwa wyglądy lotu z mapą w F2 też potrzebują pokrywy chmur, nawet przy dawnym ustawieniu galerii.
+    venusPelna: ZESTAWY.venusPelna, venusPrzerwy: ZESTAWY.venusPrzerwy,
     earth: { day: 'assets/planety/solar/earth/earth_color.jpg', night: 'assets/planety/images/earth_nightmap.jpg',
         spec: 'assets/planety/images/earth_specularmap.jpg', normal: 'assets/planety/solar/earth/earth_normal.jpg',
         clouds: 'assets/planety/solar/earth/earth_clouds.jpg', pit: false }

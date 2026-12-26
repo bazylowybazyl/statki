@@ -121,6 +121,12 @@ test('Wenus — generator korzysta wyłącznie z pomiaru i reguł, nawet przy pe
 
 test('Wenus — F2 wybiera źródło niezależnie od chmur, mapa M pokazuje pokrywę albo wspólne kafle gruntu', async () => {
   const { PLANET_MAPS } = await import('../src/3d/planetMaps.js');
+  const { RenderWorld } = await import('../src/render/renderWorld.js');
+  RenderWorld.setSource({ storage: { sc_planet_maps: 'stare' } });
+  try {
+    const stare = await import('../src/3d/planetMaps.js?stare-wenus');
+    for (const nazwa of ['venusPelna', 'venusPrzerwy', 'venusReguly']) assert.deepEqual(stare.PLANET_MAPS[nazwa], PLANET_MAPS[nazwa]);
+  } finally { RenderWorld.setSource(null); }
   const { ScenaMapy } = await import('../src/gra/mapa/scena.js');
   const { kaflePlanety } = await import('../src/3d/planetaReguly/globZRegul.js');
   const { chmuryWenus } = await import('../src/3d/wenusLot/chmuryWenus.js');
