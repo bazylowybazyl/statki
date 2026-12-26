@@ -95,7 +95,7 @@ paths:
   za czołem (od szczytu pola do dna — `t` płytki w `plytkiTarczy3D.js`), słabe pole, ISKRY compute (32 768 w pierścieniu,
   rysunek i kernel tylko po ŁUKU ŻYWYCH — `zakresIskier`: od najstarszego żywego zgłoszenia; z łącznej liczby wyemitowanych,
   więc po obiegu pierścienia łuk = cała pula; przepełnienie rejestru zgłoszeń łączy dwa najstarsze; ślizg po
-  POWIERZCHNI pola: promień z mapy sześcianu kształtu w buforze `rbB`, mniejszość odlatuje), poświata na pancerzu,
+  POWIERZCHNI pola: „RUCH ISKIER” niżej, mniejszość odlatuje), poświata na pancerzu,
   DIST (przechył płytek; soczewka czaszy), tarcza POKAZANA (czasza z mapy kształtu, brzeg = SYLWETKA — fresnel, grubość
   jak dawny brzeg ≥ `limbPx`, prądy energii trójrzutem, migotanie, zmarszczki `_zmarszczki`). Strojenie i światła z dawnej
   gry (`TARCZE_DAWNE` w `obraz.js` = `SHIELD_TUNING`, `HIT_LIGHT`, `BREAK_SPARKS`, `CRACKLE`, światła rozgrzanych miejsc;
@@ -126,7 +126,7 @@ paths:
   Płytka = 7 wierzchołków z indeksem (stan liczy się w każdym wierzchołku). Strojenie jasności: promienie trafień = połowa
   `SHIELD_HIT_CLASS` (10 / 22 / 55 j.), żar z energii klasy × 2,2, szczyt żaru 2,4, błysk 0,75, fala gaśnie z odległością.
   Barwy i rampa żaru — z dawnej puli. ISKRY: pierścień 8192 (CPU pisze przy trafieniu, zakresy wysyłki), smuga jak
-  iskry okrętów, ślizg po kuli przez punkt trafienia wokół środka kształtu, epoka slotu gasi iskry wypartej tarczy, iskra
+  iskry okrętów, tor z opadu pola wokół trafienia („RUCH ISKIER” niżej), epoka slotu gasi iskry wypartej tarczy, iskra
   za okiem ginie; siatka iskier znika po końcu życia ostatniej (`iskryKoniec`).
   Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
 - PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
@@ -136,6 +136,12 @@ paths:
   obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; GRACZ i POLE POKAZANE — pierwszeństwo bezwzględne (bez
   ochrony, zapasu i limitu klatki; pękające dalej chronione); zejście z kadru oddaje slot — dawne priorytety
   `shield3D.js` w czystym `src/gra/tarcze/sloty.js` (test). Bez nich tarcze obudzone ponad pojemność puli wypierały się
+- RUCH ISKIER (zgłoszenie użytkownika 2026-12-26, Bellator: „iskry zawijają się do jego środka”): pole jest długie i płaskie, więc
+  promień ze środka okrętu biegnie prawie wzdłuż powierzchni. Nic, co ma leżeć na polu, nie wolno dociągać po tym promieniu ani
+  prowadzić po kuli o środku w okręcie: ściąga to efekt do środka, a krok co klatkę robi to tym szybciej, im więcej klatek.
+  Wygląd dawny: kernel dosuwa iskrę wzdłuż PRAWDZIWEJ normalnej pola (gradient mapy kształtu, nie normalna elipsoidy) i trzyma
+  jej prędkość; lustro CPU `krokIskryPola` (`ksztalt.js`) zmieniaj razem z kernelem. Wygląd uproszczony: opad pola w kierunku iskry
+  z `platPola` / `wzdluzPlata` (wspólne z rozbryzgiem dział ciężkich), za końcem płata lot prosto. Test `tarczeObraz` („iskry tarczy”).
   co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Obudzenie (`budzonyT`) liczą tylko trafienia i zmiany stanu —
   pętla budzenia przydziela slot BEZ odświeżania wieku (`_przydziel(r, false, false)`; inaczej kandydat ma zawsze wiek 0
   i po ustaniu ostrzału tarcze wymieniały się w kółko — scena `tarczeSloty`). Rysunki: płytki (instancje = aktywne sloty × 6144)

@@ -8,7 +8,7 @@
 // linia rośnie razem z pociskiem, najstarszy koniec gaśnie pierwszy i nic nie zależy od liczby klatek. Po trafieniu
 // koniec zostaje w punkcie styku i dryfuje z prędkością odziedziczoną po strzelcu.
 import { fxRandom } from '../fx/fxRandom.js';
-import { AZYMUTY_PLATA, PLAT_POLA } from '../../okrety-szkielet/tarcze/ksztalt.js';
+import { PLAT_POLA, wzdluzPlata } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { RDZEN, STRUGA, SLAD, OGIEN, profilDziala, snop } from './dziala3D.js';
 
 const SLADY = 256, ZDARZENIA = 320, KONTAKTY = 64, SNOP = 32;
@@ -433,11 +433,7 @@ export class DzialaCiezkie {
   _wzdluzPola(e, sx, sy, sz) {
     const o = this._skora, P = e.plat;
     if (!e.maPlat) { o[0] = e.pole * 0.9; o[1] = 0.5 / e.pole; o[2] = 0; return o; }
-    const k = Math.atan2(sx * P[3] + sy * P[4] + sz * P[5], sx * P[0] + sy * P[1] + sz * P[2]) / (2 * Math.PI) * AZYMUTY_PLATA;
-    const d = Math.floor(k), f = k - d, i = 6 + 3 * ((d + AZYMUTY_PLATA) % AZYMUTY_PLATA), j = 6 + 3 * ((d + 1 + AZYMUTY_PLATA) % AZYMUTY_PLATA);
-    for (let n = 0; n < 3; n++) o[n] = P[i + n] + (P[j + n] - P[i + n]) * f;
-    o[0] = Math.min(P[i], P[j]);
-    return o;
+    return wzdluzPlata(P, sx, sy, sz, o);
   }
 
   /** Pole tarczy: pocisk rozlewa się po powierzchni. Bez stopionego metalu i kuli ognia, samo pole rysuje moduł tarcz. */

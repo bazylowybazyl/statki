@@ -306,6 +306,33 @@ export function normalnaPola(K, x, y, z, out) {
   return out;
 }
 
+/** Ślizg iskry po polu: odstęp od pola [j.], hamowanie [1/s], próbka gradientu (przestrzeń ścieśniona). */
+export const ISKRA_POLA = Object.freeze({ nadPolem: 1.5, opor: 2, probka: 0.05 });
+
+/**
+ * KROK ISKRY sunącej po polu — lustro CPU kernela iskier (`_buildSparks` w `tarczaDawna3D.js`), dla testów. `p`, `v`
+ * (rama M) zmieniane w miejscu. Iskra wraca na pole WZDŁUŻ jego prawdziwej normalnej (gradient, nie normalna elipsoidy)
+ * i zachowuje prędkość. Dociąganie po promieniu ze środka okrętu zabierało iskry do środka: na płaskim polu promień idzie
+ * prawie wzdłuż powierzchni, więc każda poprawka o ułamek jednostki przesuwała iskrę o kilka, i to w każdej klatce.
+ */
+export function krokIskryPola(K, p, v, dt) {
+  const I = ISKRA_POLA, q = [0, 0, 0], g = [0, 0, 0];
+  for (let i = 0; i < 3; i++) { p[i] += v[i] * dt; q[i] = (p[i] - K.c[i]) / K.e[i]; }
+  const l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]) || 1e-4;
+  for (let i = 0; i < 3; i++) {
+    const s = q[i];
+    q[i] = s + I.probka; const a = promienScisniety(K, q[0], q[1], q[2]);
+    q[i] = s - I.probka; const b = promienScisniety(K, q[0], q[1], q[2]);
+    q[i] = s; g[i] = (s / l - (a - b) / (2 * I.probka)) / K.e[i];
+  }
+  const gl = Math.sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]) || 1e-6;
+  const od = (l - promienScisniety(K, q[0], q[1], q[2])) / gl - I.nadPolem;
+  const vl = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), vn = (v[0] * g[0] + v[1] * g[1] + v[2] * g[2]) / gl;
+  for (let i = 0; i < 3; i++) { p[i] -= g[i] / gl * od; v[i] -= g[i] / gl * vn; }
+  const k = vl * Math.exp(-dt * I.opor) / Math.max(1e-3, Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+  v[0] *= k; v[1] *= k; v[2] *= k;
+}
+
 /** Kierunki próbkowania płata pola i długość jego zapisu: osie styczne u, w (rama M), potem [zasięg, a, b] na kierunek. */
 export const AZYMUTY_PLATA = 8, PLAT_POLA = 6 + 3 * AZYMUTY_PLATA;
 
@@ -343,6 +370,15 @@ export function platPola(K, x, y, z, nx, ny, nz, zasieg, out) {
     const o = 6 + 3 * i, A = (16 * h1 - h2) / (3 * G * G);
     out[o] = G; out[o + 1] = A; out[o + 2] = (h2 - A * G * G) / (G * G * G * G);
   }
+  return out;
+}
+
+/** Płat w kierunku stycznym s → out [zasięg, a, b]: pole leży a·g² + b·g⁴ pod płaszczyzną styczną (między azymutami liniowo). */
+export function wzdluzPlata(P, sx, sy, sz, out) {
+  const k = Math.atan2(sx * P[3] + sy * P[4] + sz * P[5], sx * P[0] + sy * P[1] + sz * P[2]) / (2 * Math.PI) * AZYMUTY_PLATA;
+  const d = Math.floor(k), f = k - d, i = 6 + 3 * ((d + AZYMUTY_PLATA) % AZYMUTY_PLATA), j = 6 + 3 * ((d + 1 + AZYMUTY_PLATA) % AZYMUTY_PLATA);
+  for (let n = 0; n < 3; n++) out[n] = P[i + n] + (P[j + n] - P[i + n]) * f;
+  out[0] = Math.min(P[i], P[j]);
   return out;
 }
 

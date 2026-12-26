@@ -27,7 +27,7 @@ import {
 } from '../../3d/shield/tarczaDawna3D.js';
 import { PLYTKA_FLOAT } from '../../3d/shield/plytkiTarczy3D.js';
 import { STAN_TARCZY, TARCZE, tarczaModelu, NAZWY_KLAS_TARCZY } from '../../okrety-szkielet/tarcze/tarcza.js';
-import { ksztaltTarczy } from '../../okrety-szkielet/tarcze/ksztalt.js';
+import { ksztaltTarczy, normalnaPola, platPola, wzdluzPlata, PLAT_POLA } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { ZD_TARCZA } from '../../okrety-szkielet/walka/walka.js';
 import { prng } from '../../okrety-szkielet/stale.js';
 import { fizykaNaGre, fizykaNaScene } from '../uklad.js';
@@ -107,6 +107,7 @@ export class ObrazTarcz {
     this._akt = new Int32Array(SLOTY_3D);
     this._epoka = new Int32Array(SLOTY_3D);
     this.los = prng(0x7a3c1);
+    this._plat = new Float32Array(PLAT_POLA); this._luk = new Float64Array(3);   // kształt pola wokół trafienia (iskry)
     this.pokaz = true;
     this.stres = 0;
     // narzędzia (rozbicie kadru na warstwy wyglądu dawnego): ukryte warstwy — plytki, iskry, poswiata, czasza, dist
@@ -229,15 +230,20 @@ export class ObrazTarcz {
     // iskry ślizgające się po polu: kierunki styczne do normalnej, rozrzut z klasy
     const I = TARCZE_OBRAZ.iskry[kl], L = this.los;
     const n = Math.round((I.n[0] + (I.n[1] - I.n[0]) * L()) * TARCZE_3D_STROJENIE.iskry);
-    const R = TARCZE_OBRAZ.promienKlasy[kl];
+    const R = TARCZE_OBRAZ.promienKlasy[kl], A = this._luk;
+    const P = platPola(ok.tarcza.K, x, y, z, nx, ny, nz, Math.max(60, R * I.v[1] * I.zycie[1]), this._plat);
     for (let s = 0; s < n; s++) {
       let dx = L() * 2 - 1, dy = L() * 2 - 1, dz = L() * 2 - 1;
       const dn = dx * nx + dy * ny + dz * nz; dx -= dn * nx; dy -= dn * ny; dz -= dn * nz;
       const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
       const v = R * (I.v[0] + (I.v[1] - I.v[0]) * L());
       const vl = v * I.lot * L();
+      const zycie = I.zycie[0] + (I.zycie[1] - I.zycie[0]) * L() * L();
+      // opad pola w kierunku iskry, dopasowany na końcu jej drogi (g = v · t → a · g² = opad · t²)
+      wzdluzPlata(P, dx, dy, dz, A);
+      const g = Math.min(A[0], v * zycie), op = -(A[1] + A[2] * g * g) * v * v;
       this.pula.dodajIskre(x, y, z, dx / l * v + nx * vl, dy / l * v + ny * vl, dz / l * v + nz * vl, this.czas,
-        I.zycie[0] + (I.zycie[1] - I.zycie[0]) * L() * L(), r.slot, r.epoka, I.zar * (0.8 + 0.4 * L()), 0.7 + 0.7 * L());
+        zycie, r.slot, r.epoka, I.zar * (0.8 + 0.4 * L()), 0.7 + 0.7 * L(), nx * op, ny * op, nz * op, A[0] / v);
       this.stat.iskry++;
     }
     // światło trafienia w punkcie świata (barwa pola z HP)
@@ -579,7 +585,6 @@ export class ObrazTarcz {
     p.slotVec(s, SLOT_3D.STAN).set(postep, tryb, slabe, r.epoka);
     p.slotVec(s, SLOT_3D.SHAT).set(r.pekP[0], r.pekP[1], r.pekP[2], r.pekT >= 0 ? r.pekT : -1);
     p.slotVec(s, SLOT_3D.MISC).set(w.h, T.K.odstep, w.n, 0);
-    p.slotVec(s, SLOT_3D.CEN).set(T.K.c[0], T.K.c[1], T.K.c[2], 0);
     // trafienia (pierścień rekordu; puste — energia 0)
     const t = r.traf;
     for (let i = 0; i < TRAFIEN_SLOTU; i++) {
@@ -713,10 +718,8 @@ export class ObrazTarcz {
         this._swiatlo(c[0], c[1], c[2], 0, hl.breakDome.power * r.sizeK * D.lights, hl.breakDome.range * r.sizeK, hl.breakDome.life);
       }
       if (s < 0 || !w) return;
-      // snop iskier w punkcie pęknięcia (normalna pola w punkcie — kierunek od środka kształtu)
-      const B = D.breakSparks, p = r.pekP;
-      let nx = p[0] - K.c[0], ny = p[1] - K.c[1], nz = p[2] - K.c[2];
-      const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      // snop iskier w punkcie pęknięcia, od prawdziwej normalnej pola (kierunek od środka leży na płaskim polu prawie w nim)
+      const B = D.breakSparks, p = r.pekP, [nx, ny, nz] = normalnaPola(K, p[0], p[1], p[2], [0, 0, 1]);
       this._iskry(r, p[0] + nx * 2, p[1] + ny * 2, p[2] + nz * 2, nx, ny, nz, B.count, B.speed[0], B.speed[1], B.life[0], B.life[1], B.fly, B.heat, B.width, B.spread);
       // trzaski: losowe płytki, każda w chwili, gdy dojdzie do niej czoło
       const Dt = this.pula.tilesB.value.array, L = this.los, C = D.crackle;

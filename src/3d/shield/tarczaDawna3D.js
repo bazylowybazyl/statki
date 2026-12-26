@@ -40,6 +40,7 @@ import { fxNoise } from '../fx/noise.js';
 import { PLYTKA_VEC4, PLYTKA_FLOAT, sasiedziPlytek } from './plytkiTarczy3D.js';
 import { SLOTY_3D, POJEMNOSC_3D, MODELE_3D, SLOWA_DZIUR } from './shieldPool3D.js';
 import { SHIELD_SHATTER, SHIELD_HIT_CLASS, SHIELD_SPARK_CLASS, SHIELD_SPARK_COUNT_SCALE, shieldHash12 } from './shieldPool.js';
+import { ISKRA_POLA } from '../../okrety-szkielet/tarcze/ksztalt.js';
 
 export { SHIELD_SHATTER, SHIELD_HIT_CLASS, SHIELD_SPARK_CLASS, SHIELD_SPARK_COUNT_SCALE };
 const CAP = POJEMNOSC_3D;
@@ -1051,16 +1052,24 @@ export class PulaTarczDawnych3D {
       const lifeAbs = abs(v.w).toVar();
       If(p.w.lessThan(lifeAbs), () => {
         If(v.w.greaterThan(0.0), () => {
-          // ślizg po polu slotu: krok, rzut na powierzchnię (R' z mapy kształtu), prędkość w płaszczyźnie stycznej
+          // ślizg po polu slotu: krok, dosunięcie do pola WZDŁUŻ jego normalnej (R' z mapy kształtu), prędkość styczna
           const cen = prm(slot, SLOT_D.CEN).toVar(), ext = prm(slot, SLOT_D.EXT).toVar();
           const model = int(prm(slot, SLOT_D.POS).w).toVar();
-          const q = p.xyz.add(v.xyz.mul(U.dt)).sub(cen.xyz).div(ext.xyz).toVar();
-          const dq = normalize(q.add(vec3(1e-5, 0.0, 0.0))).toVar();
-          const Rq = promienRB(model, dq);
-          const nn = normalize(dq.div(ext.xyz)).toVar();
-          const xyz = cen.xyz.add(ext.xyz.mul(dq).mul(Rq)).add(nn.mul(1.5));
-          const vt = v.xyz.sub(nn.mul(dot(v.xyz, nn))).mul(exp(U.dt.mul(-2.0)));
-          v.assign(vec4(vt, v.w));
+          // AGENT: wzór jak w lustrze CPU `krokIskryPola` (`ksztalt.js`, tam opis) — zmieniaj oba naraz.
+          const a = p.xyz.add(v.xyz.mul(U.dt)).toVar();
+          const q = a.sub(cen.xyz).div(ext.xyz).toVar();
+          const l = max(length(q), 1e-4).toVar();
+          const h = ISKRA_POLA.probka;
+          const dR = (o) => promienRB(model, q.add(o)).sub(promienRB(model, q.sub(o)));
+          const gR = vec3(0.0).toVar();
+          gR.assign(vec3(dR(vec3(h, 0.0, 0.0)), dR(vec3(0.0, h, 0.0)), dR(vec3(0.0, 0.0, h))).div(2.0 * h));
+          const g = q.div(l).sub(gR).div(ext.xyz).toVar();
+          const gl = max(length(g), 1e-6).toVar();
+          const nn = g.div(gl).toVar();
+          const xyz = a.sub(nn.mul(l.sub(promienRB(model, q)).div(gl).sub(ISKRA_POLA.nadPolem)));
+          const vt = v.xyz.sub(nn.mul(dot(v.xyz, nn))).toVar();
+          const vn = length(v.xyz).mul(exp(U.dt.mul(-ISKRA_POLA.opor))).div(max(length(vt), 1e-3));
+          v.assign(vec4(vt.mul(vn), v.w));
           p.assign(vec4(xyz, p.w.add(U.dt)));
         }).Else(() => {
           const nv = v.xyz.mul(exp(U.dt.mul(-2.4)));

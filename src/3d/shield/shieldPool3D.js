@@ -37,20 +37,19 @@ export const POJEMNOSC_3D = 6144;
 export const MODELE_3D = 14;
 export const TRAFIEN_SLOTU = 16;
 export const ISKRY_3D = 8192;
-export const ISKRA_3D_FLOAT = 12;
+export const ISKRA_3D_FLOAT = 16;
 /** Słowa bitów przebicia na slot (biny kształtu: 6 × 24² = 3456 → 108). */
 export const SLOWA_DZIUR = 108;
 
 /** Blok slotu: `SLOT_3D_VEC4` × vec4. */
-export const SLOT_3D_VEC4 = 9;
+export const SLOT_3D_VEC4 = 8;
 export const SLOT_3D = Object.freeze({
   POS: 0,    // przesunięcie ramy okrętu od początku siatki xyz, indeks modelu
   R0: 1, R1: 2, R2: 3,   // wiersze macierzy obrotu ramy M (xyz)
   LOOK: 4,   // barwa pola rgb (liniowa), HP / max
   STAN: 5,   // postęp rozruchu, tryb (0 — spokój, 1 — rozruch, 2 — gaszenie), słabość pola 0…1, epoka slotu
   SHAT: 6,   // pęknięcie: punkt ramy M xyz, chwila startu (< 0 — brak)
-  MISC: 7,   // odstęp płytek, —, liczba płytek modelu, —
-  CEN: 8     // środek kształtu (rama M) xyz — iskry ślizgają się po kuli przez punkt trafienia
+  MISC: 7    // odstęp płytek, —, liczba płytek modelu, —
 });
 
 /** Strojenie wyglądu (wartości przepisywane do uniformów co klatkę — konsola: `window.__gra.tarcze.strojenie`). */
@@ -291,6 +290,7 @@ export class ShieldPool3D {
     const IA = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 0);   // p0 xyz (rama M), narodziny
     const IB = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 4);   // v xyz, życie
     const IC = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 8);   // slot, epoka, żar, rozmiar
+    const ID = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 12);  // opad pola pod styczną [j./s²] xyz, chwila końca łuku [s]
     const vI = varyingProperty('vec4', 'v_tarcza3dIskra');   // u wzdłuż, v w poprzek, żar, gaśnięcie
     const vIC = varyingProperty('vec3', 'v_tarcza3dIskraBarwa');
     const ms = this.iskryMaterial = new THREE.MeshBasicNodeMaterial();
@@ -299,25 +299,24 @@ export class ShieldPool3D {
     ms.side = THREE.DoubleSide; ms.forceSinglePass = true;
     blendAddytywnePremul(ms);
     ms.vertexNode = Fn(() => {
-      const a = vec4(IA).toVar(), b = vec4(IB).toVar(), c = vec4(IC).toVar();
+      const a = vec4(IA).toVar(), b = vec4(IB).toVar(), c = vec4(IC).toVar(), o = vec4(ID).toVar();
       const slot = int(c.x).toVar();
       const sb = slot.mul(SV).toVar();
       const pos = vec4(P.element(sb.add(SLOT_3D.POS))).toVar();
       const r0 = vec4(P.element(sb.add(SLOT_3D.R0))).toVar(), r1 = vec4(P.element(sb.add(SLOT_3D.R1))).toVar(), r2 = vec4(P.element(sb.add(SLOT_3D.R2))).toVar();
       const stn = vec4(P.element(sb.add(SLOT_3D.STAN))).toVar();
       const look = vec4(P.element(sb.add(SLOT_3D.LOOK))).toVar();
-      const cen = vec4(P.element(sb.add(SLOT_3D.CEN))).toVar();
       const wiek = float(U.czas.sub(a.w)).toVar();
       const zycie = float(max(b.w, 1e-3)).toVar();
       const zyje = float(step(0.0, wiek).mul(step(wiek, zycie)).mul(step(abs(c.y.sub(stn.w)), 0.5))).toVar();
       const tw = float(clamp(wiek, 0.0, zycie)).toVar();
-      // ślizg po polu: punkt w odległości od środka kształtu jak punkt trafienia (kula przez punkt trafienia)
-      const R0 = float(length(a.xyz.sub(cen.xyz))).toVar();
-      const naKuli = (t) => {
-        const q = vec3(a.xyz.add(b.xyz.mul(t))).toVar();
-        return cen.xyz.add(normalize(q.sub(cen.xyz)).mul(R0));
+      // ślizg po polu: opad pola w kierunku iskry (`platPola`), za końcem łuku prosto. Kula o środku w okręcie zawijała
+      // iskry w kadłub, bo pole jest długie i płaskie.
+      const naPolu = (t) => {
+        const s = min(t, o.w);
+        return a.xyz.add(b.xyz.mul(t)).add(o.xyz.mul(s.mul(t.mul(2.0).sub(s))));
       };
-      const lg = vec3(naKuli(tw)).toVar(), lo = vec3(naKuli(max(tw.sub(U.smuga), 0.0))).toVar();
+      const lg = vec3(naPolu(tw)).toVar(), lo = vec3(naPolu(max(tw.sub(U.smuga), 0.0))).toVar();
       const glowa = vec3(dot(r0.xyz, lg), dot(r1.xyz, lg), dot(r2.xyz, lg)).add(pos.xyz).toVar();
       const ogon = vec3(dot(r0.xyz, lo), dot(r1.xyz, lo), dot(r2.xyz, lo)).add(pos.xyz).toVar();
       const cg = vec4(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(glowa, 1.0)))).toVar();
@@ -407,12 +406,16 @@ export class ShieldPool3D {
     this.mesh.visible = n > 0;
   }
 
-  /** Iskra: punkt i prędkość w ramie M slotu, narodziny (czas obrazu), życie, slot, epoka slotu, żar, rozmiar. */
-  dodajIskre(x, y, z, vx, vy, vz, t0, zycie, slot, epoka, zar, rozm) {
+  /**
+   * Iskra: punkt i prędkość w ramie M slotu, narodziny (czas obrazu), życie, slot, epoka slotu, żar, rozmiar; ox, oy, oz —
+   * opad pola pod płaszczyzną styczną [j./s²], tLuk — chwila, od której iskra leci już prosto [s].
+   */
+  dodajIskre(x, y, z, vx, vy, vz, t0, zycie, slot, epoka, zar, rozm, ox = 0, oy = 0, oz = 0, tLuk = 0) {
     const i = this.iskraGlowa, o = i * ISKRA_3D_FLOAT, d = this.iskryDane;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = t0;
     d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = zycie;
     d[o + 8] = slot; d[o + 9] = epoka; d[o + 10] = zar; d[o + 11] = rozm;
+    d[o + 12] = ox; d[o + 13] = oy; d[o + 14] = oz; d[o + 15] = tLuk;
     if (this._iskryN === 0) this._iskryOd = i;
     this._iskryN++;
     this.iskraGlowa = i + 1 === ISKRY_3D ? 0 : i + 1;
