@@ -14,11 +14,11 @@ import { teren } from './teren.js';
 
 const TAU = Math.PI * 2, DNO = 0.4, NAJDROBNIEJSZA = 7;   // oktawa 65 m: drobniejszych teksel kafla nie niesie, rysuje je sam teren
 /**
- * Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka: [zmierzona od 230 m na piksel, zmierzona od 6 km, drobne kratery i fale]. Przy gruncie wszystko jest
+ * Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka: [zmierzona od 330 m na piksel, zmierzona od 6 km, drobne kratery i fale]. Przy gruncie wszystko jest
  * prawdziwe. Pomiar uśrednia stoki, więc dostaje więcej niż kratery ze wzoru, które mają prawdziwe ściany. Ciało o gładszym pomiarze podaje `D.przewyzszenie`. Cienie liczą się
  * z niższą wartością, bo rosłyby na pół kadru.
  */
-const PRZEWYZSZENIE = [4, 7, 2.2], W_CIENIU = 1.3, OD = 18, DO = 230;
+const PRZEWYZSZENIE = [4, 7, 2.2], W_CIENIU = 1.3, OD = 18, DO = 330;
 
 /** Młode kratery: [długość, szerokość, promień [km], moc 0…1, zasięg promieni w promieniach, liczba długich promieni, omijany kierunek [°] albo null] → dwa wiersze po 4 liczby. */
 export function tabelaMlodych(lista) {

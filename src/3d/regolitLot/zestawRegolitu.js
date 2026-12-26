@@ -1,7 +1,7 @@
 // Reguły Merkurego i Luny na karcie: te same wzory co w podglądzie na procesorze (`scripts/planety/reguly/daneRegolitu.mjs`), z liczbami z plików i tabel.
 // Materiał i kernel powstają z pustych tekstur, a liczby wchodzą przez `wczytaj`.
 import * as TSL from 'three/tsl';
-import { Data3DTexture, DataTexture, FloatType, HalfFloatType, RGBAFormat, RGFormat, RedFormat, RepeatWrapping, Vector3 } from 'three/webgpu';
+import { Data3DTexture, DataTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RedFormat, RepeatWrapping, Vector3 } from 'three/webgpu';
 import { mapaRzezby } from '../../../dema/planeta-seamless/rzezbaTSL.js';
 import { dwuliniowo, losowe, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
 import { SIATKI, TABLICA, WIERSZE_LUKOW } from '../planetaReguly/siecObiektow.js';
@@ -27,7 +27,9 @@ export function zestawRegolitu(nazwa) {
   const kostka = new Data3DTexture(null, 64, 64, 64); kostka.name = C.nazwa + ' — kostka szumu gruntu'; kostka.format = RGBAFormat;
   const stoki = new DataTexture(null, 2048, 1024, RGFormat); stoki.name = C.nazwa + ' — nachylenia'; stoki.wrapS = RepeatWrapping;
   // PEŁNY pomiar (89 MB z mipmapami) jest wspólny z terenem i ma go tylko ciało, przy którym jest gracz (`pelny`). Bez niego w shaderze stoi pusty teksel, a kula czyta mały.
-  const pelna = mapaRzezby({ w: W, h: H }, null), mala = mapaRzezby(MALA, null), pusta = new DataTexture(new Uint16Array(1), 1, 1, RedFormat, HalfFloatType); pelna.name = C.nazwa + ' — pomiar'; mala.name = C.nazwa + ' — pomiar z daleka'; pusta.needsUpdate = true;
+  const pelna = mapaRzezby({ w: W, h: H }, null), mala = mapaRzezby(MALA, null), pusta = new DataTexture(new Uint16Array(1), 1, 1, RedFormat, HalfFloatType); pelna.name = C.nazwa + ' — pomiar'; mala.name = C.nazwa + ' — pomiar z daleka';
+  // Sposób odczytu three wybiera przy budowie z tekstury, która akurat stoi w węźle. Bez filtra tutaj pełny pomiar czytałby się skokami, a cienie gór miałyby schodki.
+  pusta.magFilter = LinearFilter; pusta.minFilter = LinearMipmapLinearFilter; pusta.needsUpdate = true;
   const zPelnej = texture(pusta), maPelna = uniform(0);
   const dane = { R: C.R, oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0), slonce: uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1), losowe, maPelna,
     wezel: (x, y) => textureLoad(zPelnej, ivec2(int(x).bitAnd(int(W - 1)), clamp(int(y), 0, H - 1))).r,

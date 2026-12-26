@@ -29,7 +29,7 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 
 ## Czego pilnować
 
-- Przewyższenie rzeźby w świetle rośnie z pikselem (1 przy 40 m, potem na Lunie 3 od 320 m i 7 od 6 km, na Merkurym 6,5 i 10), bo uśrednione stoki są łagodniejsze, a pomiar Merkurego gładszy.
+- Przewyższenie rzeźby w świetle rośnie z pikselem (1 do 18 m, dalej osobno dla zmierzonej rzeźby: na Lunie 4 od 330 m i 7 od 6 km, na Merkurym 8, a dla kraterów ze wzoru 2,2). Za duże już ze 140 km robi z gładkich dołków rozmazane czarne plamy, bo uśrednione stoki są łagodniejsze, a pomiar Merkurego gładszy.
   Przy wysokim Słońcu samo pochylenie daje kilka procent jasności, więc strome ściany są też jaśniejsze z barwy, jak na zdjęciach. Dawna mapa miała w tym miejscu cienie wypalone ze zdjęcia. Bez tego z daleka znikały kratery. Cienie liczą się z 1,3.
 - Bez powietrza kula nie ma własnego wygaszenia za linią cienia: przewyższone zbocza świeciłyby po nocnej stronie. Pilnuje tego `cienGor` (pełny cień za terminatorem).
 - Grzbiety lawy są wyższe niż jej poziom. Gdzie okolica jest gładka, poziom się podnosi, inaczej na morzach wychodzą jasne wyspy.
@@ -69,15 +69,15 @@ Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W
 
 | | Merkury, generator | Merkury, mapa | Luna, generator | Luna, mapa |
 |---|---|---|---|---|
-| cała tarcza | 0,61 ms | 0,55 ms | 0,70 ms | 0,63 ms |
-| 400 km | 0,68 ms | 0,57 ms | 0,78 ms | 0,67 ms |
-| 140 km | 1,87 ms | 4,31 ms | 1,95 ms | 4,12 ms |
-| 30 km | 1,64 ms | 4,92 ms | 1,77 ms | 4,77 ms |
-| 10 km | 1,79 ms | 5,15 ms | 1,90 ms | 4,94 ms |
-| 5 km | 2,33 ms | 5,54 ms | 2,44 ms | 5,39 ms |
-| 3 km | 2,23 ms | 5,29 ms | 2,35 ms | 5,19 ms |
-| 1 km | 6,45 ms | 6,20 ms | 6,39 ms | 6,10 ms |
-| 30 km, ukośnie | 1,38 ms | 3,27 ms | 1,31 ms | 2,90 ms |
+| cała tarcza | 0,60 ms | 0,55 ms | 0,72 ms | 0,63 ms |
+| 400 km | 0,67 ms | 0,57 ms | 0,81 ms | 0,67 ms |
+| 140 km | 1,86 ms | 4,31 ms | 1,93 ms | 4,12 ms |
+| 30 km | 1,66 ms | 4,92 ms | 1,76 ms | 4,77 ms |
+| 10 km | 1,75 ms | 5,15 ms | 1,90 ms | 4,94 ms |
+| 5 km | 2,33 ms | 5,54 ms | 2,42 ms | 5,39 ms |
+| 3 km | 2,26 ms | 5,29 ms | 2,37 ms | 5,19 ms |
+| 1 km | 6,43 ms | 6,20 ms | 6,34 ms | 6,10 ms |
+| 30 km, ukośnie | 1,37 ms | 3,27 ms | 1,30 ms | 2,90 ms |
 
 5120 × 1440:
 
@@ -106,6 +106,9 @@ prosto w dół (+0,3–0,4 ms), gdzie teren liczy kratery sam, a kafel czyta tyl
 
 Luna bierze przy ciele więcej, bo jej dawne mapy miały 4096 px, a pełne kafle to 133 MB. Z daleka każde ciało trzyma kafle 2–23 MB i liczby (Merkury 32 MB, Luna 17 MB).
 Szczyt przy wczytywaniu: proces karty 8,7 GB (generator) i 7,7 GB (mapa), po jednym przebiegu, więc to może być przypadek. Wczytanie gry 97 i 98 s.
+
+W pełnej grze (`uklad-gra.mjs --sceny ladowania --cele mercury,luna`): dolot, lądowanie i start na obu ciałach, zero pipeline'ów w klatce. Tekstury na gruncie Merkurego 2507 MB (z mapą 2782),
+na Lunie 3039 MB (2994). Merkury po odlocie oddaje kafle i pełny pomiar. Przycięcie 0,3–0,4 s na wysokości ok. 142 km, gdy pierwszy raz rysuje się teren, ma też wersja z mapą.
 
 ## Zejście
 
