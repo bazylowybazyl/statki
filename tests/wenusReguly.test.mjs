@@ -110,6 +110,8 @@ test('Wenus — generator korzysta wyłącznie z pomiaru i reguł, nawet przy pe
   assert.equal(zestaw.dane.R, R_WENUS);
   assert.equal(typeof kafle.luna, 'function');
   const [poczatek, koniec] = W.globus, p = await W.opis({ wyglad: 'pelna' });
+  // Opis dostaje wspólny szum tak jak w zbudujObraz, zanim powstaną materiały i lista kandydatów.
+  p.noise = (await import('../src/game/planeta21/pole.js')).szum3D(21);
   const globus = { poczatek, koniec, dzien: chmuryWenus(false).tekstura, noc: null };
   // Nawet jeśli opis ciała zachował adresy z wariantu porównawczego, żadnego nie wolno odczytać.
   const mapyGruntu = new Proxy(W.cialo.mapyGruntu, { get() { assert.fail('odczyt dawnej mapy Wenus'); } });
@@ -153,5 +155,30 @@ test('Wenus — F2 wybiera źródło niezależnie od chmur, mapa M pokazuje pokr
     assert.equal(u.uWagi.value.x, Number(przerwy), 'światła widoczne tylko przez przerwy');
     if (przerwy) assert.equal(reguly.kafle, kaflePlanety('wenus'));
     else assert.equal(reguly, null);
+  }
+});
+
+test('Wenus — przesiew zachowuje wszystkie kratery i kopuły także na szwach szumu', async () => {
+  const { kandydaciKraterow } = await import('../dema/planeta-seamless/krateryTSL.js');
+  const { N, szum3D } = await import('../src/game/planeta21/pole.js');
+  const szum = szum3D(21), M = N - 1;
+  const adres = (x, y, z, o) => ((13 * x + o) & M) + N * (((19 * y + o) & M) + N * ((23 * z + o) & M));
+  // Nieparzyste kroki przechodzą przez wszystkie adresy kostki. Próg 0 sprawdza też równość.
+  for (const [prog, o] of [[0.035, 0], [0.10, 61], [0.14, 53], [0, 0]]) {
+    const maski = kandydaciKraterow(szum, prog);
+    assert.ok(maski instanceof Uint8Array);
+    assert.equal(maski.length, N ** 3);
+    for (let z = -N; z < 0; z++) for (let y = -N / 2; y < N / 2; y++) for (let x = 0; x < N; x++) {
+      const maska = maski[adres(x, y, z, o)];
+      for (let k = 0; k < 8; k++) {
+        const i = 4 * adres(x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2), o);
+        const los = (5 * szum[i] + 11 * szum[i + 1] + 17 * szum[i + 2] + 29 * szum[i + 3]) & 255;
+        const granica = los * 0.9 / 255, jest = maska & (1 << k);
+        // Od góry dopuszczamy zapas jednego kroku bajtu. Ostateczny wybór nadal sprawdza shader.
+        if (jest ? granica > prog + 0.9 / 255 + 1e-7 : granica <= prog) {
+          assert.fail(`próg ${prog}, odmiana ${o}, komórka ${x},${y},${z}, bit ${k}: granica ${granica}, maska ${maska}`);
+        }
+      }
+    }
   }
 });

@@ -56,14 +56,14 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
         const w = wagaSiatki(l * SZCZEGOL_KRATERU, piksel).toVar();
         If(w.greaterThan(0.004), () => {
           szlif.addAssign(odbij(krateryOktawy(tex.szum, lokalnaFaza(u, v.delta, i).toVar(), u.wezel[i], odbij(dir, i).toVar(),
-            udzialKraterow([k, a, b], smoothstep(prog[0], prog[1], v.warunki.w)).toVar(), { zatarcie, odmiana }).xyz, i).mul(w));
+            udzialKraterow([k, a, b], smoothstep(prog[0], prog[1], v.warunki.w)).toVar(), { zatarcie, odmiana, kandydaci: tex.kandydaci }).xyz, i).mul(w));
         });
       }
       for (const [k, a, b, odmiana] of lawa.kopuly) if (k === i) {
         const w = wagaSiatki(l * SZCZEGOL_KRATERU, piksel).toVar();
         If(w.greaterThan(0.004), () => {
           szlif.addAssign(odbij(krateryOktawy(tex.szum, lokalnaFaza(u, v.delta, i).toVar(), u.wezel[i], odbij(dir, i).toVar(),
-            mix(float(a), b, wyzyna).toVar(), { zatarcie: 1, odmiana, ksztalt: ksztaltKopuly }).xyz, i).mul(w));
+            mix(float(a), b, wyzyna).toVar(), { zatarcie: 1, odmiana, ksztalt: ksztaltKopuly, kandydaci: tex.kandydaci }).xyz, i).mul(w));
         });
       }
     }

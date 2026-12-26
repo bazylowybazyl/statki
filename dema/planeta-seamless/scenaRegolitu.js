@@ -10,6 +10,7 @@ import { ostance } from './ostance.js';
 import { gruntRegolitu, krajobrazRegolitu, mapaStokow } from './regolitTSL.js';
 import { cienPokrycia, rumosz, skalaRumoszu, zasiegRumoszu, zegarSiania } from './roslinnosc.js';
 import { mapaRzezby } from './rzezbaTSL.js';
+import { kandydaciKraterow } from './krateryTSL.js';
 import { krajobrazPodOslona } from './suchyGruntTSL.js';
 import { mglaOslony, niebaNaGruncie, okretWOslonie, pokrywaOslony, uniformyOslony, ustawBlyski, ustawOslone } from './oslonaTSL.js';
 import { loadImageBitmap } from '../../src/3d/canvas2d.js';
@@ -37,6 +38,14 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
   pasma.anisotropy = 16;
   const wlasne = !zestaw && mapyGruntu && { dzien: pustaMapa('Grunt — dzień'), noc: pustaMapa('Grunt — światła') };
   const tex = { zestaw, pasma, stoki, szum, plamy: szumChmur(), globus: wlasne ? { ...globus, ...wlasne } : globus };
+  if (zestaw && p.profil.oslona) {
+    const { kratery, lawa } = p.profil.regolit;
+    let prog = 0;
+    for (const [, a, b] of [...kratery, ...lawa.kopuly]) prog = Math.max(prog, a, b);
+    const t = new THREE.Data3DTexture(kandydaciKraterow(p.noise, prog), N, N, N);
+    t.format = THREE.RedFormat; t.needsUpdate = true;
+    tex.kandydaci = t;
+  }
   function wczytaj(d = daneKarty(p)) {
     [[pasma, d.pasma], [stoki, p.stoki]].forEach(([t, dane]) => { t.image.data = dane; t.needsUpdate = true; });
   }

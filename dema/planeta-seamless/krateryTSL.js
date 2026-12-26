@@ -7,6 +7,20 @@ const DNO = 0.4;
 // Środek krateru leży najwyżej 0,2 komórki od środka swojej komórki w każdej osi. Dalej niż tyle żaden nie sięga punktu.
 const LUZ = 0.2, WZDLUZ = 0.36, W_POPRZEK = (ZASIEG_KRATERU * (PROMIEN_KRATERU[0] + PROMIEN_KRATERU[1]) + LUZ * Math.sqrt(3) + 0.01) ** 2;
 
+/** Przy rzadkich kraterach odrzucamy od razu te narożniki komórki szumu, których próg przewyższa największy
+ * udział w profilu. Jeden bajt na osiem kandydatów. Zapas uwzględnia zaokrąglenie iloczynu w shaderze. */
+export function kandydaciKraterow(szum, prog) {
+  const bity = new Uint8Array(N ** 3), kres = Math.ceil(prog * 255 / 0.9);
+  for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 4) {
+    if (((5 * szum[i] + 11 * szum[i + 1] + 17 * szum[i + 2] + 29 * szum[i + 3]) & 255) > kres) continue;
+    const a = (x - 13) & (N - 1), b = (y - 19) & (N - 1), c = (z - 23) & (N - 1);
+    const j = N * (y + N * z), k = N * (b + N * z), l = N * (y + N * c), m = N * (b + N * c);
+    bity[x + j] |= 1; bity[a + j] |= 2; bity[x + k] |= 4; bity[a + k] |= 8;
+    bity[x + l] |= 16; bity[a + l] |= 32; bity[x + m] |= 64; bity[a + m] |= 128;
+  }
+  return bity;
+}
+
 export const silaKraterow = (mnoznik, susza, piasek, szorstkosc, brzeg) => smoothstep(0.34, 0.91, susza).mul(mnoznik)
   .mul(piasek.oneMinus()).mul(smoothstep(0.05, 0.36, szorstkosc).mul(0.62).add(0.38)).mul(smoothstep(0.05, 0.2, brzeg));
 
@@ -17,7 +31,7 @@ export const silaKraterow = (mnoznik, susza, piasek, szorstkosc, brzeg) => smoot
  * `ksztalt(t, wiek)` zastępuje profil krateru: vec2(wysokość, pochodna po t) w promieniach (kopuły lawy). `dodatek` dostaje też
  * `wzdluz(s)`: współczynniki a, b równania brzegu na prostej w poziomym kierunku `s`, w promieniach krateru.
  */
-export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null, ksztalt = null } = {}) {
+export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null, ksztalt = null, kandydaci = null } = {}) {
   const poczatek = floor(q.sub(0.5)).toVar(), wynik = vec4(0).toVar();
   const wzdluz = dot(abs(pion), vec3(LUZ)).add(WZDLUZ).toVar();
   const komorka = kom => {
@@ -71,6 +85,10 @@ export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana =
   const kwadrat = vec4(a.x.add(a.y), b.x.add(a.y), a.x.add(b.y), b.x.add(b.y)).toVar();
   const wZasiegu = (w, d) => dot(step(abs(w), vec4(wzdluz)).mul(step(d.sub(w.mul(w)), vec4(W_POPRZEK))), vec4(1, 2, 4, 8));
   const maska = int(wZasiegu(wzdluzPionu, kwadrat.add(a.z)).add(wZasiegu(wzdluzPionu.sub(pion.z), kwadrat.add(b.z)).mul(16)).add(0.5)).toVar();
+  if (kandydaci) {
+    const adres = ivec3(poczatek.add(wezel)).mul(ivec3(13, 19, 23)).add(ivec3(odmiana)).bitAnd(ivec3(N - 1));
+    maska.assign(maska.bitAnd(int(texture3D(kandydaci, adres).setSampler(false).r.mul(255).add(0.5))));
+  }
   Loop(maska.notEqual(int(0)), () => {
     const bit = maska.bitAnd(maska.negate()).toVar();
     maska.assign(maska.bitXor(bit));
