@@ -10,8 +10,9 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 - [x] Etap 3: trzy poprawki wyglądu (spokojny grunt i prawdziwy cień od 600 do 140 km, promienie Kopernika, zwały), scalenie z `main` `0197d1d5`, oba przełączniki domyślnie na `generator`,
   mapa układu (M) czyta kafle, testy. Do `main` wpina sesja prowadząca na słowo użytkownika.
 - Kopalnie i doki zostają namalowane na terenie (decyzja sesji prowadzącej). Bryły to osobne zadanie po wpięciu.
-- Znane, zostawione: przycięcie klatki 0,3–0,4 s na wysokości ok. 142 km, gdy teren rysuje się pierwszy raz. Zmierzone w `uklad-gra.mjs --sceny ladowania --cele mercury,luna`: z generatorem 336–435 ms,
-  z mapą 325–341 ms, czyli było już przed tą zmianą.
+- Znane, zostawione: przycięcie klatki 0,3–0,4 s na wysokości ok. 142 km, gdy teren rysuje się pierwszy raz. Etap 2 (`uklad-gra.mjs --sceny ladowania`): z generatorem 336–435 ms, z mapą 325–341 ms.
+  Po scaleniu z `main`, na wolnym komputerze, sam Merkury: z generatorem 438 ms w dolocie i 436, 402 ms w zejściu, z mapą 429 ms i 810, 741 ms. To po jednym przebiegu, a komputer dzielą inne sesje, więc różnica między wersjami nic nie znaczy: przycięcie było już przed tą zmianą. Przy pełnym obciążeniu procesora (testy w tle)
+  ta sama klatka trwała 1,8 s.
 
 ## Pliki
 
@@ -62,10 +63,10 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 | | kafel | cały kadr | kompilacja |
 |---|---|---|---|
 | Ziemia | 11–25 µs | 2–14 ms | 1,3 s |
-| Merkury | 28–52 µs | 6–21 ms | 3,3 s |
-| Luna | 22–55 µs | 6–27 ms | 2,8 s |
+| Merkury | 27–34 µs | 6–16 ms | 2,1 s |
+| Luna | 23–39 µs | 8–21 ms | 1,9 s |
 
-Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W locie dochodzi po kilka kafli.
+Merkury i Luna po etapie 3 (w etapie 2: 28–52 i 22–55 µs); promienie kraterów czytają szum raz, a nie dla każdego promienia. Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W locie dochodzi po kilka kafli.
 
 ## Czas karty (26.12, `mars-gra.mjs --szybko --pomiar`, cała klatka bez okrętów, mediana)
 
