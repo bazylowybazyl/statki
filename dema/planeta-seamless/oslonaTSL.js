@@ -126,7 +126,7 @@ const watki = (w, h) => Math.ceil(w / 8) * Math.ceil(h / 8) * 64;
  * Pokrywa chmur i niebo pod nią dla całego ekranu. `mapa` — tekstura wierzchu chmur z globu, `noc` — światła gruntu.
  * Zwraca krok efektów, siatkę do sceny planety i `ustaw` wołane co klatkę po uniformach położenia.
  */
-export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
+export function pokrywaOslony({ p, o, szum, mapa, noc, luna, kamera, globus, u }) {
   const profil = p.profil.oslona, R = o.promien;
   const obraz = new StorageTexture(1, 1);
   obraz.name = 'Planeta — pokrywa chmur';
@@ -191,7 +191,10 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
       const poziom = max(0, log2(wejscie.mul(krokKata).div(5).max(0.001)));
       const m = texture(mapa, uvM, poziom).rgb.toVar(), jasnosc = dot(m, vec3(0.299, 0.587, 0.114)).toVar();
       const barwaMapy = mix(vec3(1), m.div(max(jasnosc, 0.05)), profil.barwaMapy).toVar();
-      const odSpodu = texture(noc, uvM, float(4.5)).rgb.mul(oko.lessThan(gora).select(1, 0)).toVar();
+      // Wiatr przesuwa pasma nad hutami. Łunę liczymy w osiach nieruchomego terenu.
+      const grunt = luna && vec3(ray.mul(wejscie)).add(vec3(0, 0, r)).toVar();
+      const lampy = luna ? luna(u.E.mul(grunt.x).add(u.N.mul(grunt.y)).add(u.Z.mul(grunt.z))) : texture(noc, uvM, float(4.5)).rgb;
+      const odSpodu = lampy.mul(oko.lessThan(gora).select(1, 0)).toVar();
       const luz = profil.luki ? smoothstep(profil.luki[0], profil.luki[1], jasnosc).toVar() : null;
       const wierzch = gora.add(jasnosc.sub(profil.srednia).mul(relief).mul(1.5).clamp(-2.4, 2.4)).toVar();
       const droga = min(dokad.sub(od), max(mix(float(70), 260, sat(od.div(900))), smoothstep(0.02, 0.2, ray.z.abs()).oneMinus().mul(420))).toVar();

@@ -10,7 +10,7 @@ import { gruntPiksela } from './zDaleka.js';
 const { cross, dFdx, dFdy, dot, length, max, min, normalize, smoothstep, sqrt, transformNormalToView, vec3 } = TSL;
 
 /** Planety z reguł: id → funkcja, która oddaje { grunt(dir, piksel), noc?(wynik), dane } na działaniach TSL. */
-const ZESTAWY = { ziemia: zestawZiemi, merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
+const ZESTAWY = { ziemia: zestawZiemi, wenus: () => zestawRegolitu('wenus'), merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
 const gotowe = new Map();
 /** Zestaw planety, jeden na stronę. */
 export function zestawPlanety(id) {

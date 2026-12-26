@@ -1,4 +1,4 @@
-// Reguły Merkurego i Luny na karcie: te same wzory co w podglądzie na procesorze (`scripts/planety/reguly/daneRegolitu.mjs`), z liczbami z plików i tabel.
+// Reguły Merkurego, Luny i Wenus na karcie: te same wzory co w podglądzie na procesorze (`scripts/planety/reguly/daneRegolitu.mjs`), z liczbami z plików i tabel.
 // Materiał i kernel powstają z pustych tekstur, a liczby wchodzą przez `wczytaj`.
 import * as TSL from 'three/tsl';
 import { Data3DTexture, DataTexture, FloatType, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RGFormat, RedFormat, RepeatWrapping, Vector3 } from 'three/webgpu';
@@ -9,19 +9,24 @@ import { NACHYLENIE } from '../../game/planeta21/regolit.js';
 import { PROFIL_LUNY, PROFIL_MERKUREGO } from '../../game/planeta21/profileRegolitu.js';
 import { MLODE as MLODE_LUNY, R_LUNY } from './daneLuny.js';
 import { MLODE as MLODE_MERKUREGO, R_MERKUREGO } from './daneMerkurego.js';
+import { PROFIL_WENUS } from '../../game/planeta21/profilWenus.js';
+import { R_WENUS } from '../wenusLot/daneWenus.js';
+import { regulyWenus } from '../wenusLot/regulyWenus.js';
 import { regulyLuny } from './regulyLuny.js';
 import { regulyMerkurego } from './regulyMerkurego.js';
 
 const { clamp, float, floor, fract, int, ivec2, ivec3, max, mix, select, texture, texture3D, textureLoad, uniform, vec2, vec4 } = TSL, W = 8192, H = 4096, MALA = { w: 2048, h: 1024 };
 // Rzędy tablic zależą od liczby tras i obiektów. Są stałą shadera, więc stoją tutaj, a `wczytaj` sprawdza je z danymi.
 const CIALA = {
+  wenus: { R: R_WENUS, nazwa: 'Wenus', reguly: regulyWenus, profil: PROFIL_WENUS, luki: 4, obiekty: 1 },
   merkury: { R: R_MERKUREGO, nazwa: 'Merkury', reguly: regulyMerkurego, profil: PROFIL_MERKUREGO, mlodych: MLODE_MERKUREGO.length, luki: 4, obiekty: 1 },
   luna: { R: R_LUNY, nazwa: 'Luna', reguly: regulyLuny, profil: PROFIL_LUNY, mlodych: MLODE_LUNY.length, luki: 1, obiekty: 1 }
 };
 
 export function zestawRegolitu(nazwa) {
   const C = CIALA[nazwa], { profil } = C, zwykla = { filtr: false }, liczby = { filtr: false, typ: FloatType }, pole = (co, w, h, o = zwykla) => polePlanety(`${C.nazwa} — ${co}`, w, h, o);
-  const { trasy: ST, obiekty: SO } = SIATKI[nazwa], cechy = pole('poziom lawy', 1024, 512), krainy = pole('krainy', 512, 256), mlode = pole('młode kratery', C.mlodych, 3, liczby);
+  const { trasy: ST, obiekty: SO } = SIATKI[nazwa];
+  const cechy = C.mlodych && pole('poziom lawy', 1024, 512), krainy = C.mlodych && pole('krainy', 512, 256), mlode = C.mlodych && pole('młode kratery', C.mlodych, 3, liczby);
   const luki = pole('łuki tras', TABLICA.w, WIERSZE_LUKOW * C.luki, liczby), obiekty = pole('obiekty', TABLICA.w, 3 * C.obiekty, liczby);
   const ktoTrasy = pole('trasy w pobliżu', ST.w * ST.ile / 2, ST.h), ktoObiekt = pole('obiekty w pobliżu', SO.w * SO.ile / 2, SO.h);
   const kostka = new Data3DTexture(null, 64, 64, 64); kostka.name = C.nazwa + ' — kostka szumu gruntu'; kostka.format = RGBAFormat;
@@ -31,10 +36,10 @@ export function zestawRegolitu(nazwa) {
   // Sposób odczytu three wybiera przy budowie z tekstury, która akurat stoi w węźle. Bez filtra tutaj pełny pomiar czytałby się skokami, a cienie gór miałyby schodki.
   pusta.magFilter = LinearFilter; pusta.minFilter = LinearMipmapLinearFilter; pusta.needsUpdate = true;
   const zPelnej = texture(pusta), maPelna = uniform(0);
-  const dane = { R: C.R, oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0), slonce: uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1), losowe, maPelna,
+  const dane = { R: C.R, oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0), slonce: profil.oslona ? null : uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1), losowe, maPelna,
     wezel: (x, y) => textureLoad(zPelnej, ivec2(int(x).bitAnd(int(W - 1)), clamp(int(y), 0, H - 1))).r,
     poziom: (uv, lod) => { const L = float(lod).toVar(), q = vec2(fract(uv.x), uv.y).toVar(); return select(maPelna.greaterThan(0.5).and(L.lessThan(2)), texture(zPelnej, q, L).r, texture(mala, q, max(L.sub(2), 0)).r); },
-    tekstury: [mala, stoki, cechy, krainy, mlode, luki, obiekty, ktoTrasy, ktoObiekt, kostka] };
+    tekstury: [mala, stoki, cechy, krainy, mlode, luki, obiekty, ktoTrasy, ktoObiekt, kostka].filter(Boolean) };
 
   const bajty = v => floor(v.mul(255).add(0.5));
   /** Dwuliniowo z wartości policzonej w tekselu: kwadrat nachylenia i liczba z dwóch bajtów nie mogą się mieszać przed rozkodowaniem. */
@@ -46,8 +51,8 @@ export function zestawRegolitu(nazwa) {
   Object.assign(dane, { profil, siatki: SIATKI[nazwa], ileMlodych: C.mlodych,
     kostka: p => texture3D(kostka, ivec3(p).bitAnd(ivec3(63))).setSampler(false),
     stoki: zTeksela(stoki, 2048, 1024, v => v.xy.mul(v.xy).mul(NACHYLENIE)),
-    cechy: zTeksela(cechy, 1024, 512, v => vec4(v.x.mul(255).add(v.y.mul(255 * 256)), v.z, v.w, 0)),
-    krainy: dwuliniowo(krainy, 512, 256), mlody: (wiersz, nr) => textureLoad(mlode, ivec2(int(nr), wiersz)),
+    ...(mlode && { cechy: zTeksela(cechy, 1024, 512, v => vec4(v.x.mul(255).add(v.y.mul(255 * 256)), v.z, v.w, 0)),
+    krainy: dwuliniowo(krainy, 512, 256), mlody: (wiersz, nr) => textureLoad(mlode, ivec2(int(nr), wiersz)) }),
     luk: tablica(luki, C.luki), obiekt: tablica(obiekty, C.obiekty), ktoTrasy: kto(ktoTrasy, ST), ktoObiekt: kto(ktoObiekt, SO) });
   const { grunt, noc } = C.reguly(TSL, dane);
   let wczytane = null;
@@ -59,7 +64,7 @@ export function zestawRegolitu(nazwa) {
     /** Liczby → karta, raz na stronę. `baza` — adres strony. */
     wczytaj: baza => wczytane ??= policz(nazwa, new URL('assets/planety/solar/', baza).href, profil).then(d => {
       if (d.luki.length !== 4 * TABLICA.w * WIERSZE_LUKOW * C.luki || d.obiekty.length !== 4 * TABLICA.w * 3 * C.obiekty) throw new Error(`${C.nazwa}: inna liczba rzędów tablic tras albo obiektów`);
-      for (const [t, tab] of [[mala, d.rzezba], [stoki, d.stoki], [cechy, d.cechy], [krainy, d.krainy], [mlode, d.mlode], [luki, d.luki], [obiekty, d.obiekty], [ktoTrasy, d.ktoTrasy], [ktoObiekt, d.ktoObiekt], [kostka, d.kostka]]) { t.image.data = tab; t.needsUpdate = true; }
+      for (const [t, tab] of [[mala, d.rzezba], [stoki, d.stoki], [cechy, d.cechy], [krainy, d.krainy], [mlode, d.mlode], [luki, d.luki], [obiekty, d.obiekty], [ktoTrasy, d.ktoTrasy], [ktoObiekt, d.ktoObiekt], [kostka, d.kostka]]) if (t) { t.image.data = tab; t.needsUpdate = true; }
       return dane.tekstury;
     }) };
 }

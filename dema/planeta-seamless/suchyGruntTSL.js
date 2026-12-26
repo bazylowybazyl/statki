@@ -79,7 +79,8 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     // Popękane płyty zastygłej lawy. Najmłodszy jęzor jest gładszy i ciemniejszy, najstarszy pokruszony.
     const szczeliny = float(0).toVar(), odcienPlyt = float(0).toVar(), glebiaSzczelin = float(0).toVar();
     // W zakładach grunt jest wyrównany i utwardzony.
-    const noc = texture(tex.globus.noc, zMapy).grad(gx, gy).rgb.toVar(), jasno = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
+    const kafel = tex.zestaw?.kafle.czytaj(dir, dx.div(p.R), dy.div(p.R), piksel);
+    const noc = (kafel ? kafel.noc : texture(tex.globus.noc, zMapy).grad(gx, gy).rgb).toVar(), jasno = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
     const zabudowa = smoothstep(0.25, 0.7, jasno).mul(0.6).toVar();
     szlif.addAssign(czolo.mul(zabudowa.oneMinus()));
     const spekany = rownina.mul(0.85).add(0.15).mul(zabudowa.mul(-0.92).add(1)).toVar();
@@ -120,7 +121,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     };
     const plamy = plama(1, 2, 1500).mul(0.3).add(plama(3, 3, 240).mul(0.55)).add(plama(7, 3, 9).mul(0.35)).add(plama(11, 9, 0.4).mul(0.3)).toVar();
     const szeroko = d => naUv(d.mul(max(1, float(S.rozmycie).div(max(1e-4, length(d))))));
-    const mapa = texture(tex.globus.dzien, zMapy).grad(szeroko(dx), szeroko(dy)).rgb.toVar(), jasnosc = dot(mapa, vec3(...LUMINANCJA)).toVar();
+    const mapa = (kafel ? kafel.surowa : texture(tex.globus.dzien, zMapy).grad(szeroko(dx), szeroko(dy)).rgb).toVar(), jasnosc = dot(mapa, vec3(...LUMINANCJA)).toVar();
     // Mapa jest pomarańczowa, bo tak pokazuje się dane radaru. Dzielimy ją przez średni odcień, zostają prowincje.
     const prowincja = jasnosc.div(S.szarosc).pow(0.75).clamp(0.45, 2.3).toVar();
     const skala = mix(vec3(...S.bazalt), mapa.mul(vec3(0.62, 0.90, 1.4)), S.mapa).toVar();
@@ -175,7 +176,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
       ziemia.assign(mix(ziemia, vec3(...S.zar).mul(zar.mul(1.2).add(0.1)), zar.clamp(0, 0.96)));
     });
 
-    // Światła hut i kopalń z mapy nocnej. Z daleka świeci średnia z mapy, bliżej rozpada się na lampy, piece i ulice.
+    // Światła hut i kopalń. Z daleka świeci średnia, bliżej rozpada się na lampy, piece i ulice.
     const zmrok = jedenMinus(smoothstep(-0.08, 0.42, mu)).toVar();
     If(jasno.greaterThan(0.002), () => {
       const l = SKALE[ZAKLADY], osobno = jedenMinus(smoothstep(l * 0.055, l * 0.17, dlugi)).toVar();
@@ -228,7 +229,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const muDrogi = u.sun.z.add(dot(ray.xy, u.sun.xy).mul(min(km.mul(0.4), 160)).div(o.promien));
     const m = mglaOslony(o, oko, z, km, muDrogi);
     // Łuna: światła miasta rozproszone w gęstym powietrzu.
-    const luna = texture(tex.globus.noc, zMapy, float(4)).rgb.mul(vec3(1.25, 0.72, 0.36)).mul(zmrok.mul(0.8).add(0.2)).mul(m.przez.oneMinus()).mul(0.3);
+    const luna = (kafel ? tex.zestaw.kafle.luna(dir) : texture(tex.globus.noc, zMapy, float(4)).rgb).mul(vec3(1.25, 0.72, 0.36)).mul(zmrok.mul(0.8).add(0.2)).mul(m.przez.oneMinus()).mul(0.3);
     return kolorSceny(u, ziemia.mul(m.przez).add(m.blask).add(luna));
   })();
 }

@@ -35,7 +35,7 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
   // Z reguł pełny pomiar jest jeden dla kuli i terenu.
   const pasma = zestaw ? zestaw.pelna : mapaRzezby(p.rzezba, p.stoki ? daneKarty(p).pasma : null), stoki = mapaStokow(p);
   pasma.anisotropy = 16;
-  const wlasne = mapyGruntu && { dzien: pustaMapa('Grunt — dzień'), noc: pustaMapa('Grunt — światła') };
+  const wlasne = !zestaw && mapyGruntu && { dzien: pustaMapa('Grunt — dzień'), noc: pustaMapa('Grunt — światła') };
   const tex = { zestaw, pasma, stoki, szum, plamy: szumChmur(), globus: wlasne ? { ...globus, ...wlasne } : globus };
   function wczytaj(d = daneKarty(p)) {
     [[pasma, d.pasma], [stoki, p.stoki]].forEach(([t, dane]) => { t.image.data = dane; t.needsUpdate = true; });
@@ -62,7 +62,7 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
     const o = wspolne ? wspolne.wez('osłona', uniformyOslony) : uniformyOslony();
     u.oslona = o;
     const chmury = globus.cialo?.cloudUniforms.cloudTexture.value ?? globus.dzien;
-    const pokrywa = pokrywaOslony({ p, o, szum: tex.plamy, mapa: chmury, noc: tex.globus.noc, kamera, globus, u });
+    const pokrywa = pokrywaOslony({ p, o, szum: tex.plamy, mapa: chmury, noc: tex.globus.noc, luna: zestaw?.kafle.luna, kamera, globus, u });
     oslona = { o, pokrywa, widok: (...a) => okretWOslonie(o, ...a) };
     // Kamienie: światło całego nieba zamiast tarczy Słońca i ta sama mgła co na gruncie.
     proznia = { cien: () => float(0), get walka() { return u.walka; }, widok(gdzie, barwa, walka = null) {

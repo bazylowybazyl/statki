@@ -6,7 +6,8 @@
 //   D.luk(wiersz, nr)                    wiersz 0…2: punkt krzywej (kierunek) i liczba: klasa, droga od początku trasy [m], numer trasy; 3: na początku i końcu łuku [m]: droga do najbliższego węzła, potem długość odcinka między węzłami
 //   D.obiekt(wiersz, nr)                 0: kierunek, promień [m]; 1: rodzaj, obrót, dwa losy; 2: cztery liczby rodzaju
 /** Siatki „kto w pobliżu” ciała: `ile` — numerów na komórkę, po dwa bajty każdy (teksel tablicy mieści dwa). Gęstość dobiera się do sieci: Merkury ma 7 tys. łuków, Luna 300. */
-export const SIATKI = { merkury: { trasy: { w: 1536, h: 768, ile: 4 }, obiekty: { w: 1024, h: 512, ile: 8 } }, luna: { trasy: { w: 512, h: 256, ile: 4 }, obiekty: { w: 512, h: 256, ile: 8 } } };
+const DUZA_SIEC = { trasy: { w: 1536, h: 768, ile: 4 }, obiekty: { w: 1024, h: 512, ile: 8 } };
+export const SIATKI = { merkury: DUZA_SIEC, wenus: DUZA_SIEC, luna: { trasy: { w: 512, h: 256, ile: 4 }, obiekty: { w: 512, h: 256, ile: 8 } } };
 export const TABLICA = { w: 2048 };
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 export const kierunekMiejsca = (lon, lat) => { const l = (lon + 180) * D2R, a = lat * D2R; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };

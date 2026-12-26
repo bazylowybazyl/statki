@@ -45,7 +45,7 @@ export class ScenaMapy {
   _cialo(c) {
     const W = WYGLAD[c.id] || {}, u = kluczeKuli(), gaz = c.pierscienie !== null || c.id === 'jupiter', v = u.uSwiatlo.value, grupa = new THREE.Group(), air = W.air;
     u.uSlonce.value.set(...c.slonce); v.set(W.jasno ?? 1, air ? -0.1 : -0.015, air ? 0.3 : 0.12, gaz ? 1 : 0); u.uGryz.value = c.gryz; if (air) u.uPowietrze.value.set(...air[0], air[1]);
-    const id = PLANET_MAPS[c.mapy]?.reguly, reguly = id ? { kafle: kaflePlanety(id), R: zestawPlanety(id).dane.R } : null, kula = siatka(this.kula, materialKuli(c.id, u, reguly)), S = { reguly, c, W, u, grupa, kula, niebo: null, dysk: null, ring: null, ksiezyce: [] }; grupa.add(kula); this.scena.add(grupa);
+    const id = !c.pelnaPokrywa && PLANET_MAPS[c.mapy]?.reguly, reguly = id ? { kafle: kaflePlanety(id), R: zestawPlanety(id).dane.R } : null, kula = siatka(this.kula, materialKuli(c.id, u, reguly)), S = { reguly, c, W, u, grupa, kula, niebo: null, dysk: null, ring: null, ksiezyce: [] }; grupa.add(kula); this.scena.add(grupa);
     if (c.osie) { const o = c.osie, a = (i) => new THREE.Vector3(o[i], o[i + 1], o[i + 2]); kula.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(a(0), a(3), a(6))); }
     if (air) { const p = kluczePowietrza(u.uSlonce); p.uGaz.value.set(...air[0], air[1]); p.uGruby.value = POWIETRZE[c.id]; S.niebo = siatka(this.kula, materialPowietrza(c.id, p), 2); S.niebo.scale.setScalar(1 + PROMIEN_POWIETRZA * POWIETRZE[c.id]); grupa.add(S.niebo); }
     const P = c.pierscienie;
@@ -86,11 +86,11 @@ export class ScenaMapy {
   /** Tekstury z gry (przy starcie i przy każdym otwarciu: Wenus dostaje je później) i odcień mgławicy frakcji. */
   odswiez(mgla) {
     this.mgla.value.set(...mgla);
-    for (const { c, W, u, kula, ksiezyce } of this.ciala) {
-      const T = this.zrodlo(c.id), w = u.uWagi.value, b = W.chmury; u.tDzien.value = T?.dzien ?? null; u.tNoc.value = T?.noc ?? null; u.tWoda.value = T?.woda ?? null; u.tChmury.value = T?.chmury ?? null;
+    for (const { c, W, u, kula, ksiezyce, reguly } of this.ciala) {
+      const T = this.zrodlo(c.id), w = u.uWagi.value, b = W.chmury; u.tDzien.value = (c.pelnaPokrywa ? T?.chmury : T?.dzien) ?? null; u.tNoc.value = T?.noc ?? null; u.tWoda.value = T?.woda ?? null; u.tChmury.value = T?.chmury ?? null;
       // Wenus z przerwami w chmurach (F2) pokazuje mapę gruntu, więc barwa pokrywy jej nie dotyczy
-      const grunt = c.mapy === 'venusPrzerwy'; u.uBarwa.value.set(...(grunt ? BIEL : W.barwa ?? BIEL), grunt ? 1 : W.kontrast ?? 1);
-      const zReg = PLANET_MAPS[c.mapy]?.reguly ? 1 : 0; w.set(T?.noc ? 1 : zReg, T?.woda ? 1 : zReg, T?.chmury && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
+      const grunt = c.mapy === 'venusPrzerwy' || (c.mapy === 'venusReguly' && !c.pelnaPokrywa); u.uBarwa.value.set(...(grunt ? BIEL : W.barwa ?? BIEL), grunt ? 1 : W.kontrast ?? 1);
+      const zReg = reguly ? 1 : 0; w.set(T?.noc ? 1 : zReg, T?.woda ? 1 : zReg, T?.chmury && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
       if (!c.osie) { if (c.pierscienie && !c.pierscienie.zGry) kula.quaternion.setFromUnitVectors(Y, u.uPierscien.value); else if (T?.obrot) kula.quaternion.copy(T.obrot); }
       u.uOs.value.copy(Y).applyQuaternion(kula.quaternion);
       c.ksiezyce.forEach((k, i) => { const t = this.zrodlo(k.id)?.dzien ?? null, q = ksiezyce[i].material.uniforms; q.tDzien.value = t; q.uBarwa.value.w = t ? 1 : 0; });

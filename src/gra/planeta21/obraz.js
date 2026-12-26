@@ -190,7 +190,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
       const t = Math.min(1, Math.max(0, (h - globus.poczatek) / (przelot - globus.poczatek)));
       const waga = gotowy ? t*t*(3-2*t) : 1;
       globus.ustaw(dodatek ? dodatek.klatka(oko, x, y, z, doSlonca, waga,
-        Math.max(0, czasLotu - (poprzednio ?? czasLotu)), czas) : waga);
+        Math.max(0, czasLotu - (poprzednio ?? czasLotu)), czas, chmury) : waga);
       poprzednio = czasLotu;
       if (oslona) {
         // Chmury okrążają planetę szybciej niż grunt. Pod pełną pokrywą obraca się z nimi także kula, bo też jest chmurą.

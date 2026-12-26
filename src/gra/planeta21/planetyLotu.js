@@ -34,9 +34,9 @@ import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js
 
 const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
-/** Przełącznik „z generatora / z mapą” ciała bez powietrza. Tymczasowy: czeka na ocenę użytkownika, potem mapy znikają. */
+/** Przełącznik „z generatora / z mapą” skalistego ciała. Tymczasowy: czeka na ocenę użytkownika, potem mapy znikają. */
 const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'przeladuj', domyslna: 'generator', mapy: { generator: mapy },
-  opis: `Skąd bierze się wygląd. Z generatora: barwa, kratery, drogi, zakłady i światła liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.`,
+  opis: `Skąd bierze się wygląd. Z generatora: barwa, rzeźba, drogi, zakłady i światła liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.`,
   opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] });
 /** Dodatek obrazu ciała z reguł. Z mapą nie robi nic. */
 const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja) => {
@@ -106,6 +106,8 @@ export const PLANETY_LOTU = {
     wyglad: { id: 'chmuryWenus', nazwa: 'Chmury Wenus', krotko: 'chmury Wenus', tryb: 'przeladuj', domyslna: 'pelna',
       opis: 'Pełna: z orbity widać same chmury, a fabryki dopiero po przebiciu się pod nie. Z przerwami: przez luki widać z góry grunt i światła fabryk.',
       opcje: [{ wartosc: 'pelna', etykieta: 'Pełna pokrywa' }, { wartosc: 'przerwy', etykieta: 'Z przerwami' }] },
+    zrodlo: zGeneratora('wenusObraz', 'Wenus', 'venusReguly'),
+    dodatek: zRegul('wenus'),
     cialo: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS },
     cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
     pole: k => regolit('venus', 'venus/venus_lot.bin', profilWenus(k), profileWenus),

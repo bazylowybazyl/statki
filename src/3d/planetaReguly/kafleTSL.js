@@ -57,6 +57,17 @@ export function kafleKuli(nazwa, zestaw, R) {
 
   // ── Odczyt ──
   const zMiejsca = (nr, w) => uvec2(nr.mod(wRzedzie), nr.div(wRzedzie)).toVec2().mul(PELNY).add(RAMKA).add(w.mul(KAFEL)).div(bok);
+  // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
+  function nocKafla(b) {
+    const c = b.w, jas = b.z.mul(b.z).mul(JASNOC);
+    return vec3(1, zestaw.zielenNocy ? zestaw.zielenNocy(c) : mix(0.12, 1, sqrt(c)).min(1), c).mul(jas);
+  }
+  // Łuna odległych skupisk lamp na spodzie pokrywy i w gazie. Pierwsze sześć miejsc to zawsze całe
+  // ściany kuli (na Wenus ok. 60 km na teksel), więc marsz chmur nie potrzebuje drzewa ani współrzędnych ekranu.
+  function luna(dir) {
+    const { sciana, st } = naScianie(dir), b = texture(atlas[1], zMiejsca(sciana, st), float(0)).toVar();
+    return nocKafla(b);
+  }
   /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
   function punkt(dir, poziomow, A, B, waga) {
     const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, NAJWYZSZY).toUint().toVar(), kom = st.mul(2).toVar();
@@ -81,9 +92,8 @@ export function kafleKuli(nazwa, zestaw, R) {
     if (widac) If(widac.lessThan(0.012), () => { ile.assign(int(0)); });
     Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => { punkt(normalize(dir.add(wzdluz.mul(float(i).add(0.5).mul(waga).sub(0.5)))).toVar(), poziomow, A, B, waga); });
     const wc = A.a.mul(255).sub(128).toVar(), cien = max(0, wc.div(-128)).mul(zestaw.dane.ileCienia ?? 1);
-    const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
-    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
-    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, zestaw.zielenNocy ? zestaw.zielenNocy(c) : mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+    const s = B.xy;
+    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: nocKafla(B) };
   }
 
   // ── Klatka ──
@@ -109,7 +119,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     ileGrup[0] = Math.ceil(n * PELNY * PELNY / GRUPA); renderer.compute(kernel);
     return n;
   }
-  return { atlas, czytaj, krok, kernel, stan, cpu, kam,
+  return { atlas, czytaj, luna, krok, kernel, stan, cpu, kam,
     /** Kamera w osiach planety: `oko` [m] od jej środka, `obrot` — obrót kamery względem planety, `rzut` — macierz rzutu, `wysokoscPx` bufora.
      * `ekran` — tę samą kulę pokazuje ekran na całym oknie (mapa układu) własną kamerą. Dopóki trwa (`stan.ekran`), kamera gry czeka, a pamięć nie maleje: po zamknięciu grunt pod okrętem jest od razu. */
     widok(oko, obrot, rzut, wysokoscPx, ekran = false) {

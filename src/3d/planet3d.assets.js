@@ -58,6 +58,7 @@ import { SaturnAtmosphere } from './saturnAtmosphere.js';
 import { AtmosferaNeptuna } from './neptunAtmosfera.js';
 import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
 import { UranAtmosfera } from './uranAtmosfera.js';
+import { chmuryWenus } from './wenusLot/chmuryWenus.js';
 import { materialZRegul } from './planetaReguly/globZRegul.js';
 import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
@@ -971,8 +972,11 @@ class DirectPlanet {
             this.group.add(this.saturnRing);
         }
 
-        if (maps?.clouds) {
-            const cloudTex = loadTex(maps.clouds, mapy); cloudTex.colorSpace = THREE.SRGBColorSpace;
+        const wypiek = maps?.reguly === 'wenus' ? chmuryWenus(this.data.ladowanie.wyglad === 'przerwy') : null;
+        if (maps?.clouds || wypiek) {
+            const cloudTex = wypiek?.tekstura ?? loadTex(maps.clouds, mapy);
+            if (wypiek) Core3D.addFxStep({ name: 'Wenus — pasma pokrywy', warm: ({ renderer }) => wypiek.warm(renderer) });
+            else cloudTex.colorSpace = THREE.SRGBColorSpace;
             this.cloudUniforms = { cloudTexture: { value: cloudTex }, sunPosition: { value: new THREE.Vector3(0, 0, -50000) }, uOpacity: { value: maps.cloudOpacity ?? 0.62 }, uHazeStrength: this.uniforms.uHazeStrength, uHazeColor: this.uniforms.uHazeColor, uHazeBeta: this.uniforms.uHazeBeta, uRingShadowStrength: this.uniforms.uRingShadowStrength, uRingShadowRadius: this.uniforms.uRingShadowRadius, uRingShadowReach: this.uniforms.uRingShadowReach, uRingShadowCenter: this.uniforms.uRingShadowCenter, uSunShadowRecv: this.uniforms.uSunShadowRecv,
                 // gryz: chmury nad otworem wycięte (środek gryzu w układzie chmur — _orient)
                 uPitMode: { value: this.pit ? 1.0 : 0.0 }, uBite: { value: earthBiteVector() } };

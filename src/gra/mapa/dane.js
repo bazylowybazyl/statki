@@ -36,7 +36,7 @@ export function zbudujMape(uklad, u) {
     const lot = p.ladowanie, R = promienPlanety(p), q = miejsce(p), r = dl(q[0], q[1], 0) || 1;
     const P = p.pierscienie ?? (maPierscienie(p.id) ? pierscienieSwiata(p.id, p.x, p.y, R, S.x, S.y) : null);
     return { id: p.id, nazwa: NAZWY_CIAL[p.id] || p.label || p.id, R: R / 1000, p: q, r, slonce: [-q[0] / r, -q[1] / r, 0], matka: p.type === 'moon' ? 'earth' : '', laduje: !!lot && !bezGruntu(p),
-      osie: lot ? lot.bazaMapy ?? OSIE : null, pierscienie: P ? { n: P.n, od: P.od / R, dokad: P.dokad / R, zGry: !!p.pierscienie } : null, ring: p.ringTN ? p.ringTN.plan.orbita.r / 1000 : 0, gryz: lot?.gryz || 0, mapy: lot?.mapy || '',
+      osie: lot ? lot.bazaMapy ?? OSIE : null, pierscienie: P ? { n: P.n, od: P.od / R, dokad: P.dokad / R, zGry: !!p.pierscienie } : null, ring: p.ringTN ? p.ringTN.plan.orbita.r / 1000 : 0, gryz: lot?.gryz || 0, mapy: lot?.mapy || '', pelnaPokrywa: lot?.mapy === 'venusReguly' && lot.wyglad !== 'przerwy',
       ksiezyce: (p.ksiezyce ?? []).filter((k) => !ids.has(k.id)).map((k) => ({ id: k.id, nazwa: k.label, R: k.R / 1000, p: miejsce(k) })).sort((a, b) => b.R - a.R) };
   });
   const k21 = uklad.planeta21;

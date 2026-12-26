@@ -53,6 +53,7 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
         clouds: 'assets/planety/solar/venus/venus_hf_clouds.jpg', cloudOpacity: 0.4, specular: 0.5 },
     // Wenus w skali lotu (`src/gra/planeta21/planetyLotu.js`), dwa warianty z F2. Pełna: powłoka chmur kryje całą kulę
     // (scripts/planety/wenus-lot.py), więc glob nie ma mapy gruntu ani świateł, a jej światło liczy `powlokaGlobu` (oslonaTSL.js). Z przerwami: dawny glob, a pasma chmur kryją prawie całkiem, żeby zgadzały się z tymi z bliska.
+    venusReguly: { reguly: 'wenus', cloudOpacity: 1.15, specular: 0.5 },
     venusPelna: { day: 'assets/planety/solar/venus/venus_atmosphere.jpg', clouds: 'assets/planety/solar/venus/venus_lot_clouds.jpg' },
     venusPrzerwy: { day: 'assets/planety/solar/venus/venus_hf_color.jpg', night: 'assets/planety/solar/venus/venus_hf_night.jpg',
         spec: 'assets/planety/solar/venus/venus_hf_spec.jpg', normal: 'assets/planety/solar/venus/venus_hf_normal.jpg',
