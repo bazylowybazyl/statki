@@ -132,8 +132,9 @@ export function pomiarWPikselu(p, tex, u, v, { dir, cosLat, wschod, polnoc, dx, 
   return { komorki, uv, naUv, gx, gy, pomiar, szlif };
 }
 
-// Z reguł kratery i fale od 65 m wzwyż ma już kafel, razem z cieniem. Teren liczy je sam dopiero tam, gdzie piksel jest drobniejszy od teksela kafla (7 m).
-const Z_KAFLI = 7, SAM = [5, 10];
+// Z reguł kratery i fale od 65 m wzwyż ma już kafel, razem z cieniem. Teksel kafla schodzi na tych ciałach do 2–3 m, a najmniejszy z tych kraterów ma ich dwadzieścia,
+// więc teren liczy je sam dopiero tuż nad gruntem (piksel [m], między tymi wartościami oba obrazy się mieszają).
+const Z_KAFLI = 7, SAM = [0.6, 1.4];
 
 /** Piksel: pełna rzeźba w świetle Słońca, cienie i barwa z mapy orbitalnej albo z kafli reguł (`tex.zestaw`). */
 export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
