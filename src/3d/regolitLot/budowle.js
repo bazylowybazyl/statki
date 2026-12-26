@@ -6,10 +6,10 @@ export function budowle(T, D, t, G) {
   const { If, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, sqrt, step, vec2, vec3 } = T, odw = x => x.oneMinus();
   const { pokrycie, rytm } = G, { wchodzi } = t;
 
-  /** Prostokątne hale w komórkach `bok` × `bok2` [m]. { dach: pokrycie 0…1, los vec4 hali, x, y [m] od jej środka }. `ile` 0…1 udział zabudowanych komórek. */
+  /** Prostokątne hale w komórkach `bok` × `bok2` [m] (liczby albo węzły). { dach: pokrycie 0…1, los vec4 hali, x, y [m] od jej środka }. `ile` 0…1 udział zabudowanych komórek. */
   function hale(p, bok, bok2, ziarno, ile, piksel) {
     const q = vec2(p.x.div(bok), p.y.div(bok2)).toVar(), c = floor(q).toVar(), l = D.losowe(vec3(c.x, c.y, ziarno)).toVar(), f = q.sub(c).sub(0.5).mul(vec2(bok, bok2)).toVar();
-    const a = l.x.mul(0.2).add(0.26).mul(bok).toVar(), b = l.y.mul(0.2).add(0.24).mul(bok2).toVar(), x = f.x.sub(l.z.sub(0.5).mul(0.08 * bok)).toVar(), y = f.y.sub(l.w.sub(0.5).mul(0.08 * bok2)).toVar();
+    const a = l.x.mul(0.2).add(0.26).mul(bok).toVar(), b = l.y.mul(0.2).add(0.24).mul(bok2).toVar(), x = f.x.sub(l.z.sub(0.5).mul(0.08).mul(bok)).toVar(), y = f.y.sub(l.w.sub(0.5).mul(0.08).mul(bok2)).toVar();
     const dach = pokrycie(x, a.negate(), a, piksel).mul(pokrycie(y, b.negate(), b, piksel)).mul(step(fract(l.x.mul(7.3).add(l.w)), ile)).toVar();
     return { dach, los: l, x, y, a, b };
   }
@@ -29,6 +29,26 @@ export function budowle(T, D, t, G) {
     });
     const los = D.losowe(vec3(id.x, id.y, float(ziarno).add(31))).toVar(), a = floor(los.x.mul(6)).mul(Math.PI / 6).toVar(), cs = cos(a).toVar(), sn = sin(a).toVar(), w = p.sub(sr.mul(bok)).toVar();
     return { id, brzeg: sqrt(b2).sub(sqrt(b1)).mul(bok * 0.5).toVar(), srodek: sr.mul(bok).toVar(), los, lok: vec2(w.x.mul(cs).add(w.y.mul(sn)), w.y.mul(cs).sub(w.x.mul(sn))).toVar(), cs, sn };
+  }
+
+  /**
+   * Kwartały zakładu: prostokąty różnej wielkości. Oczka `bok` × `bok2` [m] rozdzielają szerokie aleje, a każde dzieli się na 2–4 działki losowymi cięciami, jak prawdziwy
+   * plan przemysłowy. { id vec2, glowna i brzeg [m] do osi alei i do granicy działki, srodek vec2 oczka [m], lok i pol vec2 [m] działki, los vec4 }.
+   */
+  function kwartaly(p, bok, bok2, ziarno) {
+    const c = floor(p.div(vec2(bok, bok2))).toVar(), l = D.losowe(vec3(c.x, c.y, ziarno)).toVar(), f = p.sub(c.mul(vec2(bok, bok2))).toVar();
+    const cx = l.x.mul(0.34).add(0.33).mul(bok).toVar(), st = step(cx, f.x).toVar(), x0 = mix(0, cx, st).toVar(), x1 = mix(cx, float(bok), st).toVar(), l2 = D.losowe(vec3(c.x.mul(2).add(st), c.y, float(ziarno).add(5))).toVar();
+    // Druga połowa oczka bywa niepodzielona: wielka hala na całą głębokość.
+    const cy = l2.x.mul(0.4).add(0.3).mul(bok2).toVar(), dzieli = step(0.28, l2.y).toVar(), g = step(cy, f.y).mul(dzieli).toVar(), y0 = cy.mul(g).toVar(), y1 = mix(float(bok2), mix(cy, float(bok2), g), dzieli).toVar();
+    const lok = f.sub(vec2(x0.add(x1), y0.add(y1)).mul(0.5)).toVar(), pol = vec2(x1.sub(x0), y1.sub(y0)).mul(0.5).toVar(), id = vec2(c.x.mul(2).add(st), c.y.mul(2).add(g)).toVar();
+    return { id, glowna: min(min(f.x, float(bok).sub(f.x)), min(f.y, float(bok2).sub(f.y))).toVar(), brzeg: min(pol.x.sub(abs(lok.x)), pol.y.sub(abs(lok.y))).toVar(), srodek: c.add(0.5).mul(vec2(bok, bok2)).toVar(), lok, pol, los: D.losowe(vec3(id.x, id.y, float(ziarno).add(31))).toVar() };
+  }
+
+  /** Fronty robót na dnie misy: równoległe zabierki tej samej długości, każda z własnym czołem, za nim pasy po urobku, między nimi drogi. { pasy −1…1, droga, czolo, przed } */
+  function fronty(p, zasieg, ziarno, piksel) {
+    const szer = 5200, nr = floor(p.y.div(szer)).toVar(), l = D.losowe(vec3(nr, ziarno, 61)).toVar(), wp = p.y.sub(nr.add(0.5).mul(szer)).toVar(), czoloX = l.x.sub(0.45).mul(zasieg).mul(1.3).toVar(), za = pokrycie(p.x, zasieg.mul(-2), czoloX, piksel).toVar();
+    const pasy = rytm(p.x.add(l.y.mul(900)), 940, 0.5, piksel).mul(2).sub(1).mul(za).toVar(), droga = pokrycie(abs(wp).sub(szer / 2), float(-190), float(190), piksel).toVar();
+    return { pasy, droga, czolo: pokrycie(p.x, czoloX, czoloX.add(620), piksel).mul(odw(droga)).toVar(), za };
   }
 
   /**
@@ -73,5 +93,5 @@ export function budowle(T, D, t, G) {
     const scianaR = pokrycie(x, front.add(1500), front.add(1900), piksel).sub(pokrycie(x, front, front.add(500), piksel).mul(0.7)).mul(boki).toVar();
     return { maska, zwaly: wysZ.mul(2).toVar(), row, droga, grzb, g: vec2(stoki.mul(widac).mul(150).div(okres).mul(maska).add(scianaR.mul(0.45)), 0).toVar(), x, front, wPasmie };
   }
-  return { hale, lampy, dzielnice, odkrywka, zagony };
+  return { hale, lampy, dzielnice, kwartaly, fronty, odkrywka, zagony };
 }

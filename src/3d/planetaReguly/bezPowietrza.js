@@ -13,8 +13,12 @@ import { udzialFali } from '../../game/planeta21/regolit.js';
 import { teren } from './teren.js';
 
 const TAU = Math.PI * 2, DNO = 0.4, NAJDROBNIEJSZA = 7;   // oktawa 65 m: drobniejszych teksel kafla nie niesie, rysuje je sam teren
-/** Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka. Przy gruncie jest prawdziwa. Cienie liczą się z niższą, bo rosłyby na pół kadru. */
-const PRZEWYZSZENIE = [3, 7], W_CIENIU = 1.3;       // [od 320 m, od 6 km na piksel]; ciało o gładszym pomiarze podaje `D.przewyzszenie`
+/**
+ * Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka: [zmierzona od 230 m na piksel, zmierzona od 6 km, drobne kratery i fale]. Przy gruncie wszystko jest
+ * prawdziwe. Pomiar uśrednia stoki, więc dostaje więcej niż kratery ze wzoru, które mają prawdziwe ściany. Ciało o gładszym pomiarze podaje `D.przewyzszenie`. Cienie liczą się
+ * z niższą wartością, bo rosłyby na pół kadru.
+ */
+const PRZEWYZSZENIE = [4, 7, 2.2], W_CIENIU = 1.3, OD = 18, DO = 230;
 
 /** Młode kratery: [długość, szerokość, promień [km], moc 0…1, zasięg promieni w promieniach, liczba długich promieni, omijany kierunek [°] albo null] → dwa wiersze po 4 liczby. */
 export function tabelaMlodych(lista) {
@@ -31,7 +35,7 @@ export function tabelaMlodych(lista) {
 export function bezPowietrza(T, D, t) {
   const { If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log2, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R;
   const { wchodzi, odbij, BIAS } = t, odw = x => x.oneMinus(), { prog, fale, kratery } = D.profil.regolit;
-  const [naSrednio, naDaleko] = D.przewyzszenie ?? PRZEWYZSZENIE;
+  const [naSrednio, naDaleko, drobna] = D.przewyzszenie ?? PRZEWYZSZENIE;
   const tK = teren(T, { ...D, losowe: p => D.kostka(p.mul(vec3(13, 19, 23))) });
   const naStyczna = (m, v) => vec2(dot(v, m.E), dot(v, m.N));
 
@@ -92,10 +96,10 @@ export function bezPowietrza(T, D, t) {
   }
 
   /**
-   * Rzeźba punktu: { h, g [m/m], wyzyna, stara, swiezy 0…1, cien 0…1, S }. `h` zgadza się z `probkaRegolitu` co do tego, co niesie piksel (test `regolitReguly`).
+   * Rzeźba punktu: { h, duzy — pochylenie z pomiaru, g — fal i kraterów ponad nim [m/m], wyzyna, stara, swiezy 0…1, cien 0…1, S }. `h` zgadza się z `probkaRegolitu` co do tego, co niesie piksel (test `regolitReguly`).
    */
   function ksztalt(m, piksel) {
-    const pom = t.pomiar(m, piksel), h = float(pom.x).toVar(), g = vec2(pom.y, pom.z).toVar(), stok = D.stoki(m.uv).toVar();
+    const pom = t.pomiar(m, piksel).toVar(), h = float(pom.x).toVar(), duzy = vec2(pom.y, pom.z).toVar(), g = vec2(duzy).toVar(), stok = D.stoki(m.uv).toVar();
     const wyzyna = smoothstep(prog[0], prog[1], stok.x).toVar(), stara = smoothstep(prog[0], prog[1], min(stok.x, stok.y)).toVar(), swiezy = float(0).toVar();
     const S = slonce(m), cien = cienGor(m, pom.x, piksel, S).toVar(), tgS = S.tg, nisko = odw(smoothstep(0.06, 0.5, tgS)).mul(smoothstep(-0.03, 0.02, S.mu)).toVar();
     const A = WIERSZE.map(w => vec4(...w[0])), B = WIERSZE.map(w => vec4(...w[1])), tabA = T.array(A), tabB = T.array(B);
@@ -123,11 +127,14 @@ export function bezPowietrza(T, D, t) {
       // Kratery węższe od piksela zostawiają swoją średnią: świeże rozjaśniają grunt, a przy niskim Słońcu ich misy są w cieniu.
       const brak = odw(w).mul(K).toVar(); swiezy.addAssign(brak.mul(0.016)); cien.assign(cien.add(odw(cien).mul(brak).mul(nisko).mul(0.032)));
     });
-    return { h, g, pom, stok, wyzyna, stara, swiezy: clamp(swiezy, 0, 1).toVar(), cien, S };
+    g.subAssign(duzy);
+    return { h, g, duzy, pom, stok, wyzyna, stara, swiezy: clamp(swiezy, 0, 1).toVar(), cien, S };
   }
 
+  /** Przewyższenie przy tym pikselu: vec2(rzeźby z pomiaru, drobnej). To samo bierze teren pod okrętem (`regolitTSL.js`), żeby przejście nie zmieniało cieniowania. */
+  const przewyzszenie = piksel => { const w = smoothstep(OD, DO, piksel).toVar(); return vec2(mix(1, naSrednio, w).add(smoothstep(500, 6000, piksel).mul(naDaleko - naSrednio)), mix(1, drobna, w)); };
   /** Pochylenie dla światła: z daleka przewyższone, przy gruncie prawdziwe, strome ściany łagodnie ścięte do zakresu zapisu. */
-  const naSwiatlo = (g, piksel) => { const p = mix(1, naSrednio, smoothstep(40, 320, piksel)).add(smoothstep(500, 6000, piksel).mul(naDaleko - naSrednio)).toVar(); return g.mul(p).div(length(g).mul(p).mul(0.8).add(1)); };
+  const naSwiatlo = (duzy, g, piksel) => { const p = przewyzszenie(piksel).toVar(), s = duzy.mul(p.x).add(g.mul(p.y)).toVar(); return s.div(length(s).mul(smoothstep(OD, DO, piksel).mul(0.7)).add(1)); };
 
   /** Grzbiet czy niecka: wysokość względem okolicy ok. 9 i 34 km w miarze jej nierówności, −1,5…1,5. Dna kraterów są ciemniejsze, wały i grzbiety jaśniejsze. */
   function garby(m, wys, sigma) {
@@ -144,11 +151,11 @@ export function bezPowietrza(T, D, t) {
 
   /**
    * Lawa: { lawa 0…1, brzeg tam, gdzie poziom zalania spotyka stok; nad [m] wysokość nad tym poziomem; strefa 0…1 czy w ogóle jest tu morze }.
-   * `szum` [m] postrzępienie, `rwie` to samo dla granicy strefy, `stokPomiaru` pilnuje, żeby brzeg na równinie nie był rozmytą plamą. Grzbiety samej lawy bywają
+   * `miekko` 0…1: brzeg zawiany pyłem zamiast ostrego. `szum` [m] postrzępienie, `rwie` to samo dla granicy strefy, `stokPomiaru` pilnuje, żeby brzeg na równinie nie był rozmytą plamą. Grzbiety samej lawy bywają
    * wyższe niż poziom, ale okolica jest tam gładka (`sigma`), więc poziom się dla nich podnosi. Inaczej wychodziły jasne wyspy pośrodku morza.
    */
-  function lawa(cechy, h, sigma, szum, rwie, stokPomiaru, piksel) {
-    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(0.425, 0.445, cechy.y.add(rwie)).toVar();
+  function lawa(cechy, h, sigma, szum, rwie, stokPomiaru, piksel, miekko = 0) {
+    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).add(float(miekko).mul(300)).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(float(0.425).sub(float(miekko).mul(0.12)), float(0.445).add(float(miekko).mul(0.12)), cechy.y.add(rwie)).toVar();
     return { lawa: odw(smoothstep(pol.negate(), pol, nad)).mul(strefa).toVar(), nad, strefa };
   }
 
@@ -163,21 +170,23 @@ export function bezPowietrza(T, D, t) {
       If(u.lessThan(b.y), () => {
         const o = D.mlody(2, nr).toVar(), cl = max(length(a.xz), 0.01).toVar(), E = vec3(a.z, 0, a.x.negate()).div(cl), N = vec3(a.y.mul(a.x).negate(), a.x.mul(a.x).add(a.z.mul(a.z)), a.y.mul(a.z).negate()).div(cl);
         const p = vec2(dot(roz, E), dot(roz, N)).toVar(), k = p.div(max(length(p), 1e-6)).toVar(), kat = atan(k.y, k.x).div(TAU).add(0.5).toVar(), wPoprzek = sin(luk).mul(R).toVar();
-        const dl = u.div(b.y).toVar(), gasnie = odw(smoothstep(0.45, 1, dl)).toVar(), blisko = exp(max(u.sub(1), 0).mul(-0.62)).toVar(), prom = float(0).toVar();
+        const dl = u.div(b.y).toVar(), gasnie = odw(smoothstep(0.45, 1, dl)).toVar(), blisko = exp(max(u.sub(1), 0).mul(-0.42)).toVar(), prom = float(0).toVar();
         // Dwie rodziny: kilka długich i kilkadziesiąt krótkich. Sąsiednie sektory też, bo promień stoi w dowolnym miejscu swojego.
         t.seria([[1, 11, 1, 0.17], [2.7, 23, 0.42, 0.1]], (razy, ziarno, zasieg, szer) => {
-          const ile = floor(b.z.mul(razy)).toVar(), x = kat.add(kepy.x.mul(0.006)).mul(ile).toVar(), c = floor(x).toVar();
+          const ile = floor(b.z.mul(razy)).toVar(), x = kat.add(kepy.x.mul(0.012)).add(kepy.y.mul(0.004)).mul(ile).toVar(), c = floor(x).toVar();
           Loop(3, ({ i: j }) => {
             const s = c.add(float(j)).sub(1).toVar(), id = s.sub(floor(s.div(ile)).mul(ile)).toVar(), l = D.losowe(vec3(id, b.w, float(ziarno))).toVar(), odl = abs(x.sub(s).sub(0.5).sub(l.x.sub(0.5).mul(0.9))).div(ile).mul(TAU).mul(wPoprzek).toVar();
             const w = a.w.mul(l.y.mul(0.9).add(0.45)).mul(szer).mul(sqrt(u).mul(0.5).add(1)).add(piksel.mul(0.35)).toVar(), kres = l.z.mul(l.z).mul(0.8).add(0.25).mul(zasieg).toVar();
-            prom.assign(max(prom, exp(odl.div(w).mul(odl.div(w)).negate()).mul(odw(smoothstep(kres.mul(0.45), kres, dl))).mul(l.w.mul(0.6).add(0.4)).mul(step(0.16, l.w))));
+            // Promień jest łańcuchem plam: przerwy i jaśniejsze odcinki ma własne, a jego oś mija środek krateru o ułamek promienia.
+            const odcinek = t.stok(vec3(id.mul(3.7).add(b.w), log2(u.add(1)).mul(4.2), float(ziarno).mul(1.3))).w.toVar();
+            prom.assign(max(prom, exp(odl.div(w).mul(odl.div(w)).negate()).mul(odw(smoothstep(kres.mul(0.35), kres, dl))).mul(l.w.mul(0.75).add(0.2)).mul(smoothstep(-0.22, 0.3, odcinek)).mul(step(0.2, l.w))));
           });
         });
         const biegun = vec3(k.x, k.y, 0), smuga = t.stok(vec3(biegun.x.mul(7), biegun.y.mul(7), log2(u.add(1)).mul(1.1).add(b.w))).w.mul(0.6).add(t.stok(vec3(biegun.x.mul(19), biegun.y.mul(19), log2(u.add(1)).mul(2.2).add(b.w))).w.mul(0.55)).toVar();
         const kepa = smoothstep(-0.34, 0.3, kepy.x.mul(0.5).add(kepy.y.mul(0.55)).add(kepy.z.mul(0.3))).toVar();
         const omija = mix(1, smoothstep(-0.62, -0.1, dot(k, o.xy).negate()), o.z).toVar();
-        const pokrywa = blisko.mul(smoothstep(-0.55, 0.35, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.9)).sub(0.12))).toVar(), dalekie = min(max(prom.mul(kepa.mul(0.7).add(0.42)), smoothstep(0.02, 0.42, smuga).mul(exp(dl.mul(-2.6)).mul(0.62).add(exp(u.mul(-0.25)).mul(0.45))).mul(kepa.mul(0.8).add(0.2))).mul(gasnie), 0.95).toVar();
-        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), kepy.y.mul(0.35).add(kepy.z.mul(0.3)).add(0.6), wnetrze).mul(b.x).toVar();
+        const pokrywa = blisko.mul(0.66).mul(smoothstep(-0.5, 0.45, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.7)).add(kepy.x.mul(0.5)).add(kepy.y.mul(0.35)).sub(0.2))).toVar(), dalekie = min(max(prom.mul(1.2).mul(kepa.mul(0.7).add(0.35)), smoothstep(0.02, 0.42, smuga).mul(exp(dl.mul(-2.2)).mul(0.7).add(exp(u.mul(-0.18)).mul(0.6))).mul(kepa.mul(0.8).add(0.2))).mul(gasnie), 0.95).toVar();
+        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), kepy.y.mul(0.35).add(kepy.z.mul(0.3)).add(0.42), wnetrze).mul(b.x).toVar();
         jasno.assign(jasno.add(odw(jasno).mul(ile))); topi.assign(max(topi, smoothstep(0.98, 1.12, u).mul(odw(smoothstep(1.3, 1.75, u.add(smuga.mul(0.4))))).mul(b.x))); pokrywaW.assign(max(pokrywaW, odw(smoothstep(1.3, 2.7, u.add(smuga.mul(0.9)))).mul(smoothstep(0.35, 0.8, b.x))));
       });
     });
@@ -189,13 +198,13 @@ export function bezPowietrza(T, D, t) {
     const jasno = float(0).toVar(), w = wchodzi(l * 0.5, piksel).toVar();
     If(w.greaterThan(0.004), () => {
       siatkaKraterow(m, float(l), i, float(K), float(1), float(odmiana), o => {
-        const k = o.wP.div(max(length(o.wP), 1e-5)).toVar(), ramie = t.stok(k.mul(1.7).add(o.los.xyz.mul(40))).w.mul(0.8).add(t.stok(k.mul(3.6).add(o.los.zxy.mul(40)).add(o.u)).w.mul(0.3)).toVar(), zas = ramie.add(0.6).max(0.24).toVar();
+        const k = o.wP.div(max(length(o.wP), 1e-5)).toVar(), ramie = t.stok(k.mul(1.7).add(o.los.xyz.mul(40))).w.mul(0.5).add(t.stok(k.mul(3).add(o.los.zxy.mul(40)).add(o.u.mul(2))).w.mul(0.25)).toVar(), zas = ramie.add(kepy.y.mul(0.35)).add(0.62).max(0.3).toVar();
         const v = o.u.div(zas).toVar(), rdzen = odw(smoothstep(0.04, 0.1, o.u)).toVar(), kepa = smoothstep(-0.3, 0.25, kepy.y.mul(0.6).add(kepy.z.mul(0.5)));
-        jasno.assign(max(jasno, max(exp(v.mul(-2.6)).mul(kepa.mul(0.55).add(0.45)).mul(0.8), rdzen).mul(o.waga).mul(o.los.y.mul(o.los.y).mul(0.85).add(0.15))));
+        jasno.assign(max(jasno, max(exp(v.mul(v).mul(-1.8)).mul(kepa.mul(0.75).add(0.25)).mul(0.6), rdzen.mul(0.75)).mul(o.waga).mul(o.los.y.mul(o.los.y).mul(0.85).add(0.15))));
       });
     });
     return jasno.mul(w).add(odw(w).mul(K).mul(0.045));
   }
 
-  return { ksztalt, siatkaKraterow, naSwiatlo, garby, osypiska, lawa, promienie, rozbryzgi, slonce, tK };
+  return { ksztalt, siatkaKraterow, przewyzszenie, naSwiatlo, garby, osypiska, lawa, promienie, rozbryzgi, slonce, tK };
 }

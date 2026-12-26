@@ -43,7 +43,18 @@ export const MLODE = [
 export const RODZAJ = { odkrywka: 0, wielka: 1, pole: 2, lod: 3, huta: 4, zuzel: 5, farma: 6, wyciag: 7 };
 const D = Math.PI / 180, obok = (lon, lat, km, a) => [lon + km * Math.cos(a) * 1000 / R_MERKUREGO / D / Math.max(0.2, Math.cos(lat * D)), lat + km * Math.sin(a) * 1000 / R_MERKUREGO / D];
 
-export function obiektyMerkurego() {
+/** Kierunek (od wschodu ku północy [rad]) magistrali wychodzącej z huty, mierzony ok. 60 km od niej. */
+function kierunekDojazdu(lon, lat, trasy) {
+  const c = kierunekMiejsca(lon, lat), cl = Math.hypot(c[0], c[2]), E = [c[2] / cl, 0, -c[0] / cl], N = [-c[1] * c[0] / cl, cl, -c[1] * c[2] / cl]; let naj = null;
+  for (const [klasa, P] of trasy) if (klasa === 3) for (const Q of [P, P.slice().reverse()]) {
+    if (Math.hypot(...Q[0].map((x, i) => x - c[i])) * R_MERKUREGO > 30000) continue;
+    const p = Q.find(q => Math.hypot(...q.map((x, i) => x - c[i])) * R_MERKUREGO > 60000) ?? Q.at(-1), v = p.map((x, i) => x - c[i]);
+    naj ??= Math.atan2(v[0] * N[0] + v[1] * N[1] + v[2] * N[2], v[0] * E[0] + v[2] * E[2]);
+  }
+  return naj ?? 0;
+}
+
+export function obiektyMerkurego(trasy = []) {
   const o = [], dodaj = (lon, lat, km, rodzaj, zasieg, dane, obrot) => o.push({ c: kierunekMiejsca(lon, lat), r: km * 1000, rodzaj: RODZAJ[rodzaj], zasieg, dane, obrot });
   ODKRYWKI.forEach(([lon, lat, r, wielka]) => dodaj(lon, lat, r, wielka ? 'wielka' : 'odkrywka', 3));
   POLA.forEach(([lon, lat, dl, szer, obrot, postep]) => dodaj(lon, lat, 0.5 * Math.hypot(dl, szer), 'pole', 1.15, [dl * 1000, szer * 1000, postep, 0], obrot));
@@ -56,7 +67,7 @@ export function obiektyMerkurego() {
     for (let k = 0; k < jezykow; k++) { const a = strona + (los(10 + k) - 0.5) * 2.1; dodaj(...obok(lon, lat, r * (1.0 + 0.55 * los(20 + k)), a), r * (0.2 + 0.26 * los(30 + k)), 'zuzel', 1.9, undefined, a + (los(40 + k) - 0.5) * 0.9); }
     const farm = 2 + Math.floor(los(3) * 3);
     for (let k = 0; k < farm; k++) { const a = strona + Math.PI + (los(50 + k) - 0.5) * 3.4, w = 14 + 26 * los(60 + k), h = 9 + 15 * los(70 + k); dodaj(...obok(lon, lat, r * (1.45 + 1.5 * los(80 + k)), a), Math.hypot(w, h), 'farma', 1.05, [w * 1000, h * 1000, 0, 0], (los(90 + k) - 0.5) * 0.24); }
-    dodaj(lon, lat, r, 'huta', 1.3, [b, 0, 0, 0]);
+    dodaj(lon, lat, r, 'huta', 1.35, [b, 0, 0, 0], kierunekDojazdu(lon, lat, trasy));
   });
   return o;
 }
@@ -70,7 +81,7 @@ export function polaMerkurego() {
     const P = []; for (let i = 0, ile = Math.ceil(km / 40); i <= ile; i++) { const k = (40 + km * i / ile) * 1000 / R_MERKUREGO; P.push(c.map((x, j) => x * Math.cos(k) + v[j] * Math.sin(k))); }
     trasy.push([4, P]);
   });
-  return { ...polaSieci({ R: R_MERKUREGO, trasy, obiekty: obiektyMerkurego(), zasiegTrasy: 13000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
+  return { ...polaSieci({ R: R_MERKUREGO, trasy, obiekty: obiektyMerkurego(trasy), zasiegTrasy: 13000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
 }
 
 /** Pole krain w × h × 4 bajty: jasność (128 = zwykła), brąz. Gładkie i małe, bo brzegi krain rwie szum reguł. */
