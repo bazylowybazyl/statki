@@ -141,7 +141,8 @@ test('Wenus — F2 wybiera źródło niezależnie od chmur, mapa M pokazuje pokr
     const Z = new ScenaMapy(M, new Rozstaw(M), id => id === 'venus' ? { chmury } : null);
     Z.odswiez([0, 0, 0]);
     const { u, reguly } = Z.ciala.find(o => o.c.id === 'venus');
-    assert.equal(u.tChmury.value, chmury);
+    assert.equal(u.tChmury.value, przerwy ? chmury : null);
+    assert.equal(u.uWagi.value.z, Number(przerwy), 'pokrywa pojawia się na kuli tylko raz');
     assert.equal(u.tDzien.value, przerwy ? null : chmury);
     assert.equal(u.uWagi.value.x, Number(przerwy), 'światła widoczne tylko przez przerwy');
     if (przerwy) assert.equal(reguly.kafle, kaflePlanety('wenus'));

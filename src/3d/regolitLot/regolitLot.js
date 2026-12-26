@@ -39,7 +39,12 @@ export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacj
       wGen.set(x, y, z).applyMatrix4(transformacja); sun.copy(doSlonca).transformDirection(transformacja);
       const r = wGen.length(), h = wysokoscPod(r), { dane } = zestaw;
       dane.slonce?.value.copy(sun); dane.oko.value.copy(wGen).divideScalar(glob); dane.gruntPodOkiem.value = (k.R + h - glob) / glob;
-      // Powyżej chmur potrzebna jest jedynie łuna ze ścian bazowych. Niższe poziomy wchodzą stopniowo.
+      // Nad pełną pokrywą nie ma ani gruntu, ani łuny. Przy odlocie najpierw pozwól pamięci kafli zmaleć.
+      if (pelna) {
+        kafle.stan.czynne = !chmury || r - k.R - poziom < (pokrywa.gora + 48) * 1000 || kafle.cpu.stan.rozmiar > 0;
+        if (!kafle.stan.czynne) return waga;
+      }
+      // W drodze pod pokrywę kafle wchodzą stopniowo.
       const skala = pelna && chmury ? Math.max(1, (r - k.R - poziom - (pokrywa.gora + 12) * 1000) / 2500) : 1;
       // Kafle liczą piksel z odległości od kuli o promieniu R, a grunt leży wyżej.
       kafle.widok(oko.copy(wGen).multiplyScalar(Math.max(k.R + 30, r - h) / r), obrot.copy(orientacja).invert().multiply(kamera.quaternion), kamera.projectionMatrix, (core.composerTarget?.height || 1440) / (skala * skala));

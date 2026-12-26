@@ -23,7 +23,7 @@
 // cialoWygladu — opcjonalnie: wartość `wyglad` → dodatkowe pola `cialo` tego wyglądu (np. inne mapy globu)
 //           `mapyGruntu`: { dzien, noc } gruntu, gdy na globie widać co innego (Wenus: chmury). Wchodzą z danymi planety.
 // dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
-//           klatka(oko, x, y, z, doSlonca, waga, dt) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
+//           klatka(oko, x, y, z, doSlonca, waga, dt, czas, chmury) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
 //           po wejściu danych do `pole` (`await nastepna()` = następna klatka), zwolnij() }
 //           Rzeczy, których nie ma zwykła planeta. `obraz.js` woła je w tej kolejności.
 import { CIALA_LOTU, KRES, ORBITA } from '../../game/planeta21/uklad.js';

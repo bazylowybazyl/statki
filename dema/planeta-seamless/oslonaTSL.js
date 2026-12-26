@@ -192,9 +192,11 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, luna, kamera, globus, u }
       const m = texture(mapa, uvM, poziom).rgb.toVar(), jasnosc = dot(m, vec3(0.299, 0.587, 0.114)).toVar();
       const barwaMapy = mix(vec3(1), m.div(max(jasnosc, 0.05)), profil.barwaMapy).toVar();
       // Wiatr przesuwa pasma nad hutami. Łunę liczymy w osiach nieruchomego terenu.
-      const grunt = luna && vec3(ray.mul(wejscie)).add(vec3(0, 0, r)).toVar();
-      const lampy = luna ? luna(u.E.mul(grunt.x).add(u.N.mul(grunt.y)).add(u.Z.mul(grunt.z))) : texture(noc, uvM, float(4.5)).rgb;
-      const odSpodu = lampy.mul(oko.lessThan(gora).select(1, 0)).toVar();
+      const odSpodu = luna ? vec3(0).toVar() : texture(noc, uvM, float(4.5)).rgb.mul(oko.lessThan(gora).select(1, 0)).toVar();
+      if (luna) If(oko.lessThan(gora), () => {
+        const grunt = vec3(ray.mul(wejscie)).add(vec3(0, 0, r)).toVar();
+        odSpodu.assign(luna(u.E.mul(grunt.x).add(u.N.mul(grunt.y)).add(u.Z.mul(grunt.z))));
+      });
       const luz = profil.luki ? smoothstep(profil.luki[0], profil.luki[1], jasnosc).toVar() : null;
       const wierzch = gora.add(jasnosc.sub(profil.srednia).mul(relief).mul(1.5).clamp(-2.4, 2.4)).toVar();
       const droga = min(dokad.sub(od), max(mix(float(70), 260, sat(od.div(900))), smoothstep(0.02, 0.2, ray.z.abs()).oneMinus().mul(420))).toVar();

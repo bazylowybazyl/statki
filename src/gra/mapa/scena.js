@@ -87,10 +87,12 @@ export class ScenaMapy {
   odswiez(mgla) {
     this.mgla.value.set(...mgla);
     for (const { c, W, u, kula, ksiezyce, reguly } of this.ciala) {
-      const T = this.zrodlo(c.id), w = u.uWagi.value, b = W.chmury; u.tDzien.value = (c.pelnaPokrywa ? T?.chmury : T?.dzien) ?? null; u.tNoc.value = T?.noc ?? null; u.tWoda.value = T?.woda ?? null; u.tChmury.value = T?.chmury ?? null;
+      const T = this.zrodlo(c.id), w = u.uWagi.value, b = W.chmury; u.tDzien.value = (c.pelnaPokrywa ? T?.chmury : T?.dzien) ?? null; u.tNoc.value = T?.noc ?? null; u.tWoda.value = T?.woda ?? null; u.tChmury.value = c.pelnaPokrywa ? null : T?.chmury ?? null;
       // Wenus z przerwami w chmurach (F2) pokazuje mapę gruntu, więc barwa pokrywy jej nie dotyczy
       const grunt = c.mapy === 'venusPrzerwy' || (c.mapy === 'venusReguly' && !c.pelnaPokrywa); u.uBarwa.value.set(...(grunt ? BIEL : W.barwa ?? BIEL), grunt ? 1 : W.kontrast ?? 1);
-      const zReg = reguly ? 1 : 0; w.set(T?.noc ? 1 : zReg, T?.woda ? 1 : zReg, T?.chmury && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
+      // W pełnej pokrywie dzień jest już warstwą chmur. Ten sam odcień mapy układu bez drugiej warstwy i jej cienia.
+      if (c.pelnaPokrywa) u.uBarwa.value.set(0.62, 0.51, 0.43, 1);
+      const zReg = reguly ? 1 : 0; w.set(T?.noc ? 1 : zReg, T?.woda ? 1 : zReg, u.tChmury.value && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
       if (!c.osie) { if (c.pierscienie && !c.pierscienie.zGry) kula.quaternion.setFromUnitVectors(Y, u.uPierscien.value); else if (T?.obrot) kula.quaternion.copy(T.obrot); }
       u.uOs.value.copy(Y).applyQuaternion(kula.quaternion);
       c.ksiezyce.forEach((k, i) => { const t = this.zrodlo(k.id)?.dzien ?? null, q = ksiezyce[i].material.uniforms; q.tDzien.value = t; q.uBarwa.value.w = t ? 1 : 0; });
