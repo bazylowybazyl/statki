@@ -152,3 +152,8 @@ to celowe przystosowanie oka (`szarosc` w profilu), które ma też wersja z map�
 - Shadery pozostałych planet (`wgsl-planety.mjs`, dziesięć trybów) są identyczne z `main` `0197d1d5`.
 - Pełny zestaw: 8431 testów, 13 niezaliczonych. Dziesięć to znane usterki `main` i braki plików w worktree (`hullCutPush`, `kaskadySlonca`, `poleSwiatla21`, `portBuildingSkinBake` ×2, `warpBezSkal`, `demaIndex`,
   trzy od budynków miasta). `hallGas` i `shadowShaftsQuality` padają w worktree przez końce linii CRLF (po zamianie na LF, jak w folderze gry, przechodzą), a `fleetFormation` puszczony osobno przeszedł trzy razy na trzy.
+
+## Kontrola po scaleniu z `main` `c7a8f0eb` (26.12)
+
+- Planety i strażnicy — 134 testy zaliczone, 2 pominięte. Oświetlenie i port R01 — 37 zaliczonych.
+- `node scripts/pelne-testy.mjs` — 8435 testów, 8239 zaliczonych, 185 pominiętych, jedno TODO, 10 błędów. Siedem znanych na `main` (`hullCutPush`, `kaskadySlonca`, `poleSwiatla21`, `portBuildingSkinBake` ×2, `warpBezSkal`, `demaIndex`) i trzy związane z plikami miasta w worktree (`budynkiMiastaTekstury`, `budynkiMiastaUklad` ×2). W tym przebiegu `hallGas`, `shadowShaftsQuality` i `fleetFormation` przechodzą.
