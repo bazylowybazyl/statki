@@ -26,7 +26,7 @@ export const ZIEMIA_LOTU = {
     opis: 'Barwy gruntu przy zejściu. Jak z orbity: ta sama planeta z każdej wysokości, przybywa tylko szczegółów. Dawna: od 200 km w dół pomarańczowa pustynia.',
     opcje: [{ wartosc: 'orbita', etykieta: 'Jak z orbity (nowa)' }, { wartosc: 'dawna', etykieta: 'Dawna' }] },
   // Tymczasowy: czeka na ocenę użytkownika. Po niej mapy `earth_lot_*.jpg` i `gruntZOrbity.js` znikają.
-  zrodlo: { id: 'ziemiaObraz', nazwa: 'Ziemia', krotko: 'Ziemia', tryb: 'przeladuj', domyslna: 'mapa', mapy: { generator: 'earthReguly' },
+  zrodlo: { id: 'ziemiaObraz', nazwa: 'Ziemia', krotko: 'Ziemia', tryb: 'przeladuj', domyslna: 'generator', mapy: { generator: 'earthReguly' },
     opis: 'Skąd bierze się wygląd Ziemi. Z generatora: barwa, morza, góry i miasta liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.',
     opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] },
   // Wielkość gryzu wybrał użytkownik 2026-12-22 („Średni”). Mały 0,10 i duży 0,22 są w demie.

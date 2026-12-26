@@ -244,7 +244,7 @@ test('BC7: mapa nocy w mniejszym formacie, kolor bez zmian, kopia do małej cał
 test('BC7 bez koloru: z map gry kompresują się tylko noc, chmury i woda', async () => {
   const { PLANET_MAPS, MOON_MAPS } = await import('../src/3d/planetMaps.js'), ROLE = { night: true, clouds: true, wysokieChmury: true, day: false, normal: false, bump: false };
   for (const [id, mapy] of Object.entries({ ...PLANET_MAPS, ...MOON_MAPS })) for (const [rola, plik] of Object.entries(mapy)) {
-    if (typeof plik !== 'string') continue;
+    if (typeof plik !== 'string' || rola === 'reguly') continue;   // planeta z reguł nie ma plików map
     const nazwa = plik.slice(plik.lastIndexOf('/') + 1);
     assert.equal(KOMPRESOWANE.test(nazwa), rola === 'spec' ? nazwa.includes('water') : ROLE[rola], `${id}: ${nazwa}`);
   }
