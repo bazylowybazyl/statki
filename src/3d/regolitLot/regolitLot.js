@@ -17,7 +17,8 @@ export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacj
   kafle.stan.dane = true;
   // Zwarta pokrywa ma własny materiał i zwykłą kulę chmur. Szczegóły gruntu liczymy na zapas przed wejściem w chmury.
   const pokrywa = pole.profil.oslona, pelna = pokrywa && !pokrywa.luki;
-  if (!pelna) cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
+  // Na Wenus nad gruntem zostaje ta sama kula co w wersji z mapami. Kierunek próbki koryguje przecięcie promienia z kulą w materiale.
+  if (!pokrywa) cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
   cialo.mesh.visible = true;
   core.addFxStep({ name: k.nazwa + ' — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => kafle.krok(renderer, core.frameNowMs()) });
   // Kula rysuje się po okrętach i ringu, więc zasłonięte piksele nic nie kosztują. W przejściu w teren wraca do passa planet.

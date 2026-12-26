@@ -105,6 +105,14 @@ test('planet3d.assets.js bez GLSL — materiały z grafów TSL, kontrakty unifor
   assert.equal(material.depthWrite, false);
 });
 
+test('Wenus z kafli pomija wycięcie fragmentów, zwykła kula zachowuje obsługę gryzu Ziemi', async () => {
+  const { materialZRegul } = await import('../src/3d/planetaReguly/globZRegul.js');
+  const wenus = buildWGSL(materialZRegul('wenus', surfaceUniforms())).fragment;
+  assert.doesNotMatch(wenus, /\bdiscard\b/);
+  assert.match(wenus, /2654435761u/, 'odczyt indeksu kafli');
+  assert.match(buildWGSL(createPlanetSurfaceMaterial(surfaceUniforms())).fragment, /\bdiscard\b/);
+});
+
 test('powierzchnia planety: jeden graf dla wszystkich planet, wartości i tekstury per obiekt', () => {
   const buildsBefore = PLANET_TSL_STATS.builds.surface;
   const earth = createPlanetSurfaceMaterial(surfaceUniforms({ hasNightTexture: { value: 1.0 } }));

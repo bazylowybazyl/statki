@@ -37,7 +37,7 @@ export function materialZRegul(id, uniforms, { wPikselu = false } = {}) {
     // Przy krawędzi tarczy piksel jest wydłużony. Pełna większa strona rozmywa widnokrąg, a sama mniejsza migocze w ruchu.
     const piksel = max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar(), chmury = zestaw.chmury ?? null, g = kafle ? kafle.czytaj(dir, vx, vy, piksel, chmury?.przez) : gruntPiksela(TSL, zestaw, dir, vx, vy, piksel, chmury?.przez);
     const E = vec3(dir.z, 0, dir.x.negate()).div(max(length(dir.xz), 0.004)).toVar(), N = cross(dir, E), normalna = dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y));
-    return { normal: normalize(transformNormalToView(normalna)), day: g.barwa, water: g.woda, night: g.noc };
+    return { bezGryzu: id === 'wenus', normal: normalize(transformNormalToView(normalna)), day: g.barwa, water: g.woda, night: g.noc };
   } });
   return new PlanetBodyNodeMaterial(rodzaj, uniforms);
 }

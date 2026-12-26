@@ -379,7 +379,7 @@ function buildSurfaceGraph(flow = null) {
     const pitAir = float(1.0).toVar();
     // rozmiar piksela w układzie obiektu — pochodne poza gałęziami (detal gryzu z daleka gaśnie do średniej)
     const pixL = length(fwidth(vLocal)).toVar();
-    If(U.uPitMode.greaterThan(0.5), () => {
+    if (!hook?.bezGryzu) If(U.uPitMode.greaterThan(0.5), () => {
       const east = earthBiteEast(U.uBite.xyz).toVar();
       const pL = vec3(vLocal).toVar();
       If(U.uPitMode.lessThan(1.5), () => {
@@ -483,7 +483,7 @@ function buildSurfaceGraph(flow = null) {
     const bloomPush = smoothstep(0.85, 1.0, luminance).mul(U.uPlanetBloom);
     finalColor.addAssign(finalColor.mul(bloomPush));
     // Kula Ziemi bez obszaru gryzu — tam leży łata (bryła).
-    Discard(U.uPitMode.greaterThan(0.5).and(U.uPitMode.lessThan(1.5)).and(biteC.x.lessThan(biteC.w.add(EARTH_BITE_TSL.cutPad))));
+    if (!hook?.bezGryzu) Discard(U.uPitMode.greaterThan(0.5).and(U.uPitMode.lessThan(1.5)).and(biteC.x.lessThan(biteC.w.add(EARTH_BITE_TSL.cutPad))));
     return vec4(finalColor, alfaCiala());
   })();
 
