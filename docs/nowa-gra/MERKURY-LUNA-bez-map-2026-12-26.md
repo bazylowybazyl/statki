@@ -10,9 +10,15 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 - [x] Etap 3: trzy poprawki wyglądu (spokojny grunt i prawdziwy cień od 600 do 140 km, promienie Kopernika, zwały), scalenie z `main` `0197d1d5`, oba przełączniki domyślnie na `generator`,
   mapa układu (M) czyta kafle, testy. Do `main` wpina sesja prowadząca na słowo użytkownika.
 - Kopalnie i doki zostają namalowane na terenie (decyzja sesji prowadzącej). Bryły to osobne zadanie po wpięciu.
-- Znane, zostawione: przycięcie klatki 0,3–0,4 s na wysokości ok. 142 km, gdy teren rysuje się pierwszy raz. Etap 2 (`uklad-gra.mjs --sceny ladowania`): z generatorem 336–435 ms, z mapą 325–341 ms.
-  Po scaleniu z `main`, na wolnym komputerze, sam Merkury: z generatorem 438 ms w dolocie i 436, 402 ms w zejściu, z mapą 429 ms i 810, 741 ms. To po jednym przebiegu, a komputer dzielą inne sesje, więc różnica między wersjami nic nie znaczy: przycięcie było już przed tą zmianą. Przy pełnym obciążeniu procesora (testy w tle)
-  ta sama klatka trwała 1,8 s.
+- Kopia raportu z etapu 2 ma przestoje ok. 142 km po 336–435 ms z generatorem i 325–341 ms z mapą. Przy obciążeniu testami jeden z lotów miał dwa duże skoki, 1841 i 920 ms.
+- Weryfikacja czasu plików i procesów pokazała, że również późniejsze pomiary z 17:48 (generator, 436 i 402 ms) i 17:55 (mapa, 810 i 741 ms) zachodzą na pełne testy. Do porównania używamy osobnych lotów poniżej.
+
+## Kontrola zejścia na Merkurego
+
+Pełna gra w 1920 × 1080, `uklad-gra.mjs --sceny ladowania --cele mercury`. W trakcie obu zejść generatora nie działały testy. Druga próba powtarza pierwszą, bo monitor wziął chwilowe obciążenie CPU przy starcie Chrome za obce zadanie. Osobny zapis procesów testowych pozwolił to rozróżnić.
+
+- Generator, pierwszy lot. Dolot 320 ms. Zejście 276 ms na 141,9 km i 292 ms na 139,8 km.
+- Generator, drugi lot. Dolot 288 ms. Najdłuższe odstępy na zejściu 427 ms (139,8 km), 402 ms (141,9 km), 48 ms (143,2 km).
 
 ## Pliki
 
