@@ -5,8 +5,9 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 
 ## Stan
 
-- [x] Etap 1: reguły, tabele, podgląd na procesorze, test. Plansze: `.tmp/ml/plansze/merkury-*.jpg`, `luna-*.jpg` (kopie w folderze notatek sesji). Czeka na ocenę.
-- [ ] Etap 2: zestaw na kartę, kula i grunt w grze, zejście bez skoku, czas karty i pamięć obu wersji.
+- [x] Etap 1: reguły, tabele, podgląd na procesorze, test. Przyjęty przez sesję prowadzącą 26.12, z pięcioma uwagami do wyglądu (wprowadzone w etapie 2).
+- [x] Etap 2: zestaw na kartę, kula i grunt w grze pod F2 (`merkuryObraz`, `lunaObraz`, domyślnie `mapa`), zejście bez skoku, czas karty i pamięć obu wersji. Czeka na ocenę.
+- [ ] Decyzja sesji prowadzącej: kopalnie i doki są namalowane na terenie z kraterami. Do ok. 30 km czytelne, od ok. 15 km widać farbę na gruncie.
 - [ ] Etap 3: przełącznik F2 domyślnie na generator, stare mapy się nie wczytują, scalenie z `main`, testy.
 
 ## Pliki
@@ -42,9 +43,71 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
   `--mapa` potrzebuje rozpakowanych dawnych map w `.tmp/ml/ref/<ciało>-color.rgb` (RGB, pełny rozmiar; też `-normal`, `-night`).
 - `node --test tests/regolitReguly.test.mjs` (12 s): wysokość kontra `probkaRegolitu`, ta sama jasność przy pikselu 90 m, 700 m i 5 km (do 12%), krainy, złączenia tras.
 
-## Do etapu 2
+## Jak to stoi w grze
 
-- Zestaw na kartę: tekstury rzeźby (jest w terenie), kostka szumu, nachylenia, cechy, krainy, młode kratery, łuki, obiekty i dwie siatki. Z obliczenia ok. 30 MB na ciało ponad rzeźbę; niezmierzone.
-- Kernel kafli jest cięższy niż na Ziemi (10–12 oktaw kraterów po 8 komórek, 28–34 młode kratery). Koszt zmierzyć najpierw.
-- Grunt (`regolitTSL.js`) bierze z kafli barwę i noc, a rzeźbę liczy sam. Żeby zejście było bez skoku, dostaje to samo przewyższenie od piksela. Nachylenia budowli musi wziąć z kafli.
-- Kopalnie i doki są namalowane: teren pod nimi jest płaski. Z bliska (poniżej ok. 30 km) trzeba zdecydować, czy to wystarczy.
+- `dodatek` planety (`planetyLotu.js` → `regolitLot.js`): krok kafli, kamera i Słońce dla kafli co klatkę, kula 512 × 256, rysowanie po świecie.
+- GRUNT (`regolitTSL.js`, `tex.zestaw`): barwa, noc, cień i pochylenie form od 65 m wzwyż idą z tego samego kafla co kula. Teren liczy kratery sam dopiero przy pikselu poniżej 1,4 m (`SAM`),
+  a drobniejsze od 65 m zawsze. Teksel kafla schodzi tu do 2–3 m, nie do 7 m jak na Ziemi. Bez zestawu shader jest identyczny z dawnym (`wgsl-planety.mjs`).
+- PEŁNY POMIAR (89 MB z mipmapami) jest jeden dla kuli i terenu i trzyma go tylko ciało, przy którym jest gracz (`zestaw.pelny`). Z daleka kula czyta pomiar 2048 × 1024 (6 MB).
+  Zmiana wymaga `kafle.cpu.wyczysc()`. W shaderze podmienia się wartość węzła bazowego, a nie tekstura w miejscu: zwolnioną teksturę three założyłby od nowa w pełnym rozmiarze.
+- Światło nocy w kaflu ma jedną liczbę na barwę. Zestaw z własną paletą lamp podaje `zielenNocy`, inaczej czerwony żar wychodzi pomarańczowy.
+- Cień nocy nakłada się na końcu reguł (`wNocy`), po budowlach. Wyrównanie gruntu pod zakładem zdejmowało go i zbocza zwałów świeciły w nocy.
+
+## Kernel kafli (26.12, `scripts/webgpu/reguly-lawka.mjs`, kadr 2560 × 1440 od zera)
+
+| | kafel | cały kadr | kompilacja |
+|---|---|---|---|
+| Ziemia | 11–25 µs | 2–14 ms | 1,3 s |
+| Merkury | 28–52 µs | 6–21 ms | 3,3 s |
+| Luna | 22–55 µs | 6–27 ms | 2,8 s |
+
+Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W locie dochodzi po kilka kafli.
+
+## Czas karty (26.12, `mars-gra.mjs --szybko --pomiar`, cała klatka bez okrętów, mediana)
+
+2560 × 1440:
+
+| | Merkury, generator | Merkury, mapa | Luna, generator | Luna, mapa |
+|---|---|---|---|---|
+| cała tarcza | 0,61 ms | 0,55 ms | 0,70 ms | 0,63 ms |
+| 400 km | 0,68 ms | 0,57 ms | 0,78 ms | 0,67 ms |
+| 140 km | 1,87 ms | 4,31 ms | 1,95 ms | 4,12 ms |
+| 30 km | 1,64 ms | 4,92 ms | 1,77 ms | 4,77 ms |
+| 10 km | 1,79 ms | 5,15 ms | 1,90 ms | 4,94 ms |
+| 5 km | 2,33 ms | 5,54 ms | 2,44 ms | 5,39 ms |
+| 3 km | 2,23 ms | 5,29 ms | 2,35 ms | 5,19 ms |
+| 1 km | 6,45 ms | 6,20 ms | 6,39 ms | 6,10 ms |
+| 30 km, ukośnie | 1,38 ms | 3,27 ms | 1,31 ms | 2,90 ms |
+
+5120 × 1440:
+
+| | Merkury, generator | Merkury, mapa | Luna, generator | Luna, mapa |
+|---|---|---|---|---|
+| cała tarcza | 1,43 ms | 1,39 ms | 1,15 ms | 1,09 ms |
+| 400 km | 1,30 ms | 1,08 ms | 1,38 ms | 1,20 ms |
+| 140 km | 2,93 ms | 6,95 ms | 3,05 ms | 6,55 ms |
+| 30 km | 2,75 ms | 7,97 ms | 2,73 ms | 7,55 ms |
+| 10 km | 2,81 ms | 8,40 ms | 2,93 ms | 7,99 ms |
+| 5 km | 3,73 ms | 9,12 ms | 3,84 ms | 8,81 ms |
+| 3 km | 3,62 ms | 8,72 ms | 3,74 ms | 8,41 ms |
+| 1 km | 10,61 ms | 10,22 ms | 10,51 ms | 10,08 ms |
+| 30 km, ukośnie | 2,48 ms | 5,98 ms | 2,33 ms | 5,24 ms |
+
+Od 140 do 3 km nowa wersja jest dwa–trzy razy tańsza, bo teren czyta gotowe kratery z kafla. Droższa jest z wysoka (400 km: +0,1 ms, przy 5120 × 1440 +0,2 ms) i na ok. 1 km
+prosto w dół (+0,3–0,4 ms), gdzie teren liczy kratery sam, a kafel czyta tylko dla barwy.
+
+## Pamięć (26.12)
+
+| Tekstury na karcie | generator | mapa |
+|---|---|---|
+| cała gra, start nad Ziemią (`mapy-pamiec.mjs`) | 2656 MB | 2716 MB |
+| przy Merkurym (lekka strona, bez tła kosmosu) | ok. 495 MB | 778 MB |
+| przy Lunie (jw.) | ok. 480 MB | 431 MB |
+
+Luna bierze przy ciele więcej, bo jej dawne mapy miały 4096 px, a pełne kafle to 133 MB. Z daleka każde ciało trzyma kafle 2–23 MB i liczby (Merkury 32 MB, Luna 17 MB).
+Szczyt przy wczytywaniu: proces karty 8,7 GB (generator) i 7,7 GB (mapa), po jednym przebiegu, więc to może być przypadek. Wczytanie gry 97 i 98 s.
+
+## Zejście
+
+`ciag.py` porównuje ten sam grunt na sąsiednich wysokościach (1500 → 3 km, 8 miejsc). W dzień zwykle do 5%. Od 140 do 45 km jasność rośnie o 10–18%, głównie na ciemnych morzach i przy drogach:
+to celowe przystosowanie oka (`szarosc` w profilu), które ma też wersja z mapą.

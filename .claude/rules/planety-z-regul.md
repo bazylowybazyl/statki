@@ -92,12 +92,14 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 5. `dwuliniowo` w `daneRegul.js` czyta tabelę bez próbnika. Małe siatki rób z `filtr: false`.
 6. `reguly-podglad.mjs`: kadr przyjmuje na końcu miejsce Słońca (`…:fov:lon:lat`), więc da się oglądać noc.
 
-## Merkury i Luna (reguły gotowe, jeszcze nie w grze)
+## Merkury i Luna (w grze pod F2, domyślnie mapa)
 
 - Stan, pliki i pułapki: `docs/nowa-gra/MERKURY-LUNA-bez-map-2026-12-26.md`.
 - Kratery i fale z orbity są TE SAME co w terenie pod okrętem: `bezPowietrza.js` czyta tę samą kostkę szumu co `regolit.js` i `regolitTSL.js`. Zmiana wzoru albo tabeli `regolit.kratery` dotyczy wszystkich trzech (test `regolitReguly`).
 - Trasy i obiekty planety bierz z `siecObiektow.js`: droga jest krzywą liczoną w punkcie, `pokrycie` daje dokładną średnią z piksela. Ziemia ma na razie własny `przemysl.js`.
 - Obiekty nakładają się według numeru (wyższy na wierzchu), więc kolejność w tabeli to kolejność rysowania.
+- Wzór dla następnej planety: `regolitLot.js` (właściciel kuli), `zestawRegolitu.js` (`pelny` — duże liczby tylko przy ciele, przy którym jest gracz). Koszt kernela przed resztą: `node scripts/webgpu/reguly-lawka.mjs`.
+- Teren może wziąć z kafla także pochylenie i cień (`surowa`, `cien` w `czytaj`), nie tylko barwę. Dla Merkurego i Luny to dwa–trzy razy tańszy grunt ze 140–3 km.
 
 ## Co musi podać następna planeta
 

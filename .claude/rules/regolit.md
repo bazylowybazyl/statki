@@ -75,6 +75,7 @@ paths:
   czarny, a cień na ziemi szedł w inną stronę niż światło na burcie.
 - Merkury jest z natury ciemny, ale świeci mu kilka razy mocniejsze Słońce: `swiatlo.moc` 1,45 i to samo na globie
   (`cialo.jasnosc`), inaczej w przejściu zmienia się jasność.
+- Z REGUŁ (F2 „Merkury” i „Luna”: „Z generatora”) barwa, noc, cień i formy od 65 m idą z kafli kuli (`tex.zestaw`, reguła `planety-z-regul`). Poniższe dotyczy wersji z mapą.
 - Barwa pochodzi z mapy orbitalnej. Mapa jest ze zdjęć z wyostrzonym światłem i cieniem, więc przy zejściu znikają z niej
   plamy mniejsze od `swiatlo.rozmycie`, a jasność prowincji zbliża się do `swiatlo.szarosc` (jak przystosowanie oka).
 - Przejście w glob (145–245 km): glob ma promień odniesienia, więc doliny leżą pod jego powierzchnią (Theophilus 4,7 km).
