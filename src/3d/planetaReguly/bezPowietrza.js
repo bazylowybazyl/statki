@@ -156,7 +156,7 @@ export function bezPowietrza(T, D, t) {
    * wyższe niż poziom, ale okolica jest tam gładka (`sigma`), więc poziom się dla nich podnosi. Inaczej wychodziły jasne wyspy pośrodku morza.
    */
   function lawa(cechy, h, sigma, szum, rwie, stokPomiaru, piksel, miekko = 0) {
-    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).add(float(miekko).mul(300)).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(float(0.425).sub(float(miekko).mul(0.12)), float(0.445).add(float(miekko).mul(0.12)), cechy.y.add(rwie)).toVar();
+    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).add(float(miekko).mul(300)).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(float(0.4).sub(float(miekko).mul(0.12)), float(0.5).add(float(miekko).mul(0.12)), cechy.y.add(rwie)).toVar();
     return { lawa: odw(smoothstep(pol.negate(), pol, nad)).mul(strefa).toVar(), nad, strefa };
   }
 
@@ -179,14 +179,14 @@ export function bezPowietrza(T, D, t) {
             const s = c.add(float(j)).sub(1).toVar(), id = s.sub(floor(s.div(ile)).mul(ile)).toVar(), l = D.losowe(vec3(id, b.w, float(ziarno))).toVar(), odl = abs(x.sub(s).sub(0.5).sub(l.x.sub(0.5).mul(0.9))).div(ile).mul(TAU).mul(wPoprzek).toVar();
             const w = a.w.mul(l.y.mul(0.9).add(0.45)).mul(szer).mul(sqrt(u).mul(0.5).add(1)).add(piksel.mul(0.35)).toVar(), kres = l.z.mul(l.z).mul(0.8).add(0.25).mul(zasieg).toVar();
             // Promień jest łańcuchem plam: przerwy i jaśniejsze odcinki ma własne, a jego oś mija środek krateru o ułamek promienia.
-            const odcinek = t.stok(vec3(id.mul(3.7).add(b.w), log2(u.add(1)).mul(4.2), float(ziarno).mul(1.3))).w.toVar();
-            prom.assign(max(prom, exp(odl.div(w).mul(odl.div(w)).negate()).mul(odw(smoothstep(kres.mul(0.35), kres, dl))).mul(l.w.mul(0.75).add(0.2)).mul(smoothstep(-0.22, 0.3, odcinek)).mul(step(0.2, l.w))));
+            const odcinek = t.stok(vec3(k.x.mul(9), k.y.mul(9), log2(u.add(1)).mul(4.6).add(b.w))).w.add(kepy.y.mul(0.3)).toVar();
+            prom.assign(max(prom, exp(odl.div(w).mul(odl.div(w)).negate()).mul(odw(smoothstep(kres.mul(0.35), kres, dl))).mul(l.w.mul(0.75).add(0.2)).mul(smoothstep(-0.32, 0.34, odcinek)).mul(step(0.2, l.w))));
           });
         });
         const biegun = vec3(k.x, k.y, 0), smuga = t.stok(vec3(biegun.x.mul(7), biegun.y.mul(7), log2(u.add(1)).mul(1.1).add(b.w))).w.mul(0.6).add(t.stok(vec3(biegun.x.mul(19), biegun.y.mul(19), log2(u.add(1)).mul(2.2).add(b.w))).w.mul(0.55)).toVar();
         const kepa = smoothstep(-0.34, 0.3, kepy.x.mul(0.5).add(kepy.y.mul(0.55)).add(kepy.z.mul(0.3))).toVar();
         const omija = mix(1, smoothstep(-0.62, -0.1, dot(k, o.xy).negate()), o.z).toVar();
-        const pokrywa = blisko.mul(0.66).mul(smoothstep(-0.5, 0.45, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.7)).add(kepy.x.mul(0.5)).add(kepy.y.mul(0.35)).sub(0.2))).toVar(), dalekie = min(max(prom.mul(1.2).mul(kepa.mul(0.7).add(0.35)), smoothstep(0.02, 0.42, smuga).mul(exp(dl.mul(-2.2)).mul(0.7).add(exp(u.mul(-0.18)).mul(0.6))).mul(kepa.mul(0.8).add(0.2))).mul(gasnie), 0.95).toVar();
+        const pokrywa = blisko.mul(0.66).mul(smoothstep(-0.5, 0.45, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.7)).add(kepy.x.mul(0.5)).add(kepy.y.mul(0.35)).sub(0.2))).toVar(), dalekie = min(max(prom.mul(kepa.mul(0.7).add(0.35)), smoothstep(0.02, 0.42, smuga).mul(exp(dl.mul(-2.2)).mul(0.7).add(exp(u.mul(-0.18)).mul(0.6))).mul(kepa.mul(0.8).add(0.2))).mul(gasnie), 0.95).toVar();
         const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), kepy.y.mul(0.35).add(kepy.z.mul(0.3)).add(0.42), wnetrze).mul(b.x).toVar();
         jasno.assign(jasno.add(odw(jasno).mul(ile))); topi.assign(max(topi, smoothstep(0.98, 1.12, u).mul(odw(smoothstep(1.3, 1.75, u.add(smuga.mul(0.4))))).mul(b.x))); pokrywaW.assign(max(pokrywaW, odw(smoothstep(1.3, 2.7, u.add(smuga.mul(0.9)))).mul(smoothstep(0.35, 0.8, b.x))));
       });

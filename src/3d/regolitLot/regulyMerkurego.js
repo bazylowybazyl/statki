@@ -17,7 +17,7 @@ const PAL = wLiniowe({
 const NOC = wLiniowe({ sod: '#ffb35a', biel: '#fff1d8', huta: '#ff6a2a', zar: '#ff3a10', tor: '#bfe0ff', zimna: '#d8e8ff' });
 
 // Pomiar MESSENGER-a jest gładszy niż LOLA, więc te same kratery potrzebują w świetle większego przewyższenia.
-const PRZEWYZSZENIE = [8, 11, 2.2];
+const PRZEWYZSZENIE = [8, 8, 2.2];
 
 export function regulyMerkurego(T, D) {
   D.przewyzszenie = PRZEWYZSZENIE;
@@ -66,8 +66,8 @@ export function regulyMerkurego(T, D) {
       gT.addAssign(o.bok.mul(T.sign(o.d)).mul(pokrycie(d, pol.mul(0.93), pol.mul(1.02), piksel).sub(pokrycie(d, pol.mul(0.82), pol.mul(0.91), piksel)).mul(-0.3).mul(o.naOsi)));
       // Pył zwiany z jezdni: jasny, w smugach wzdłuż trasy, najgęstszy przy samym poboczu.
       const zas = mix(k.mul(1100).add(1300), 6800, mag).toVar(), sm = t.stok(vec3(o.s.div(9000), o.d.div(1500), o.nr)).w.toVar(); kurz.assign(max(kurz, exp(d.div(zas.mul(sm.mul(0.8).add(0.9)).max(400)).negate()).mul(mix(0.35, 0.42, mag)).mul(odw(wyrz.mul(0.5)))));
-      // Bliżej osi ciemny nalot rudy zsypanej z wozów: dzięki niemu sieć magistral widać na całej tarczy, choć sama droga ma 4 km.
-      ruda.assign(max(ruda, exp(d.sub(pol).max(0).div(mix(k.mul(520).add(350), 3600, mag).mul(sm.mul(0.9).add(1)).max(200)).negate()).mul(mix(k.mul(0.16).add(0.18), 0.74, mag)).mul(odw(wyrz)))); 
+      // Bliżej osi ciemny nalot rudy zsypanej z wozów. Z całej tarczy nie schodzi poniżej piksela: sieć magistral jest znakiem rozpoznawczym planety, a sama droga ma 4 km.
+      ruda.assign(max(ruda, exp(d.sub(pol).max(0).div(max(mix(k.mul(520).add(350), 3600, mag).mul(sm.mul(0.9).add(1)).max(200), piksel.mul(k.mul(0.28)))) .negate()).mul(mix(k.mul(0.16).add(0.18), 0.74, mag)).mul(odw(wyrz)))); 
       // Place obsługi przy magistrali: prostokąt co ok. 27 km, raz z lewej, raz z prawej.
       const co = o.s.div(27000).toVar(), nr = floor(co).toVar(), l = D.losowe(vec3(nr, o.nr, 77)).toVar(), wzdl = co.sub(nr).sub(0.5).mul(27000).add(l.y.sub(0.5).mul(9000)).toVar(), bokP = o.d.mul(step(0.5, l.x).mul(2).sub(1)).toVar(), dl = l.z.mul(1400).add(900).toVar();
       const plac = pokrycie(wzdl, dl.negate(), dl, piksel).mul(pokrycie(bokP, pol, pol.add(l.w.mul(1100).add(900)), piksel)).mul(step(1.5, k)).mul(odw(wyrz)).mul(o.naOsi).toVar();
@@ -78,11 +78,11 @@ export function regulyMerkurego(T, D) {
       const luna = exp(d.div(pol.mul(0.9).add(piksel.mul(0.4))).mul(d.div(pol.mul(0.9).add(piksel.mul(0.4)))).negate()).mul(min(pol.div(piksel).mul(1.6), 1)).toVar();
       nocT.assign(max(nocT, N3('sod').mul(pkt.mul(1.5).add(luna.mul(mix(k.mul(0.1).add(0.2), 0.62, mag))).mul(przerwa).mul(odw(wyrz))).add(N3('biel').mul(plac.mul(0.35).mul(H.los.y)))));
       const cewka = pokrycie(o.s.sub(floor(o.s.div(40500)).mul(40500)), float(0), float(27000), piksel).mul(rytm(o.s, 4500, 0.72, piksel)).toVar();
-      nocT.assign(max(nocT, N3('tor').mul(cewka).mul(wyrz).mul(luna.mul(0.6).add(pokrycie(d, float(-330), float(330), piksel).mul(1.3)))));
+      nocT.assign(max(nocT, N3('tor').mul(cewka).mul(wyrz).mul(smoothstep(700, 4000, piksel).mul(1.6).add(1)).mul(luna.mul(0.6).add(pokrycie(d, float(-330), float(330), piksel).mul(1.3)))));
       barwa.assign(mix(barwa, P3('stal'), pob.mul(wyrz).mul(0.85)));
     });
     barwa.assign(mix(barwa, P3('kurz').mul(0.55).add(barwa.mul(0.62)), clamp(kurz.sub(ruda.mul(0.8)), 0, 1).mul(0.5).mul(odw(pobocze))));
-    barwa.assign(mix(barwa, P3('tor').mul(1.5), clamp(ruda.mul(smoothstep(900, 4000, piksel).mul(0.45).add(1)), 0, 0.95).mul(odw(pobocze))));
+    barwa.assign(mix(barwa, P3('tor').mul(1.5), clamp(ruda.mul(smoothstep(900, 4000, piksel).mul(0.6).add(1)), 0, 0.95).mul(odw(pobocze))));
     barwa.assign(mix(barwa, P3('pobocze'), pobocze.sub(jezdnia).max(0).mul(0.85))); barwa.assign(mix(barwa, P3('halda'), wal.mul(0.4)));
     // Jezdnia ma pasy ruchu: ubity, ciemny grunt i dwie jaśniejsze koleiny.
     barwa.assign(mix(barwa, P3('tor').mul(ziarno.mul(0.18).add(1)), jezdnia.mul(0.93))); barwa.assign(mix(barwa, P3('stal'), rura.mul(0.9)));

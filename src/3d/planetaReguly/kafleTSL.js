@@ -82,8 +82,8 @@ export function kafleKuli(nazwa, zestaw, R) {
     Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => { punkt(normalize(dir.add(wzdluz.mul(float(i).add(0.5).mul(waga).sub(0.5)))).toVar(), poziomow, A, B, waga); });
     const wc = A.a.mul(255).sub(128).toVar(), cien = max(0, wc.div(-128)).mul(zestaw.dane.ileCienia ?? 1);
     const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
-    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia.
-    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
+    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, zestaw.zielenNocy ? zestaw.zielenNocy(c) : mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
   }
 
   // ── Klatka ──

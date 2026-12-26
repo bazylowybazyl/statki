@@ -50,6 +50,8 @@ export function zestawRegolitu(nazwa) {
   const { grunt, noc } = C.reguly(TSL, dane);
   let wczytane = null;
   return { dane, grunt, noc, tekstury: dane.tekstury, pelna,
+    // Żar żużlu (niebieski 0,005), piece (0,02), sód (0,1) i biel (0,7) z palety NOC leżą na jednej krzywej.
+    zielenNocy: c => c.mul(6.3).div(c.mul(5.3).add(1)),
     /** Pełny pomiar jest na karcie (true) albo właśnie z niej schodzi (false). Kafle trzeba potem policzyć od nowa. */
     pelny(jest) { zPelnej.value = jest ? pelna : pusta; maPelna.value = Number(jest); },
     /** Liczby → karta, raz na stronę. `baza` — adres strony. */
