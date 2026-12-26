@@ -147,20 +147,21 @@ export function regulyWenus(T, D) {
         const bok = vec2(el.mul(0.5).add(1.7), 1).mul(p).toVar(), q = lok.div(bok).toVar(), blok = los(floor(q));
         const od = abs(fract(q).sub(0.5)).mul(bok).sub(bok.mul(0.5)).toVar();
         const cala = brzeg(-1200, -600, max(od.x, od.y)).toVar();
-        const hala = mix(cala, float(0.72), smoothstep(0.2, 0.8, piksel.div(p))).mul(step(0.32, blok.x)).toVar();
+        const dachy = mix(step(0.32, blok.x), smoothstep(0.18, 0.46, blok.x).mul(0.68).add(0.32), el);
+        const hala = mix(cala, float(0.72), smoothstep(0.2, 0.8, piksel.div(p))).mul(dachy).toVar();
         const chlodnica = el.mul(step(0.14, blok.x)).mul(step(blok.x, 0.32)).mul(cala).mul(rytm(lok.y, 1400, 0.48, piksel)).toVar();
         const dach = mix(kolor('ciemny'), kolor('dach'), el).mul(blok.z.mul(0.15).add(0.90));
         maluj(mix(kolor('plac'), dach, hala.mul(0.75).add(el.mul(0.24))), mc.mul(0.9));
         maluj(kolor('szklo'), chlodnica.mul(mc).mul(0.22));
         polysk.assign(max(polysk, mc.mul(hala.mul(0.35).add(chlodnica.mul(0.6)))));
         const zabudowa = hala.mul(0.75).add(0.34).mul(mc).toVar();
-        swiec('led', zabudowa.add(mc.mul(0.45)).add(gauss(d.div(16000))).mul(el));
+        swiec('led', zabudowa.add(mc.mul(0.21)).add(gauss(d.div(11500))).mul(el));
         swiec('sod', zabudowa.mul(el.oneMinus()).mul(0.74));
         swiec('huta', gauss(u.div(0.45)).mul(el.oneMinus()).mul(blok.y.mul(0.8).add(0.3)));
         // Miasto wokół fabryki elektroniki, kwartały mniejsze od hal.
         const miasto = brzeg(0.92, 1.52, u.add(krzywizna)).mul(mc.oneMinus()).mul(plasko).mul(el);
         const domy = los(floor(lok.div(3000)));
-        const osiedle = miasto.mul(smoothstep(0.24, 0.62, domy.x)).toVar();
+        const osiedle = miasto.mul(smoothstep(0.26, 0.68, domy.x)).mul(smoothstep(-0.2, 0.03, szum.w)).toVar();
         maluj(kolor('miasto'), osiedle.mul(0.55));
         swiec('biel', osiedle.mul(domy.z.mul(0.58).add(0.19)));
         swiec('sod', brzeg(1, 1.8, u).mul(el).mul(step(0.95, domy.y)).mul(0.48));
