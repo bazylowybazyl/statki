@@ -1,11 +1,12 @@
 // Trasy i obiekty planety z tabel położeń: droga jest krzywą liczoną w punkcie, więc ma ostrą krawędź na każdej odległości, a nie teksele mapy.
 //
-// `polaSieci` liczy raz przy ładowaniu (worker): łuki tras, obiekty i siatkę „kto jest w pobliżu” (po cztery numery na komórkę, pierwszy najbliższy).
+// `polaSieci` liczy raz przy ładowaniu (worker): łuki tras, obiekty i siatkę „kto jest w pobliżu” (kilka numerów na komórkę, pierwszy najbliższy).
 // `siec(T, D, t)` czyta je w regułach:
-//   D.ktoTrasy(x, y), D.ktoObiekt(x, y)  → { a, b } po cztery bajty: cztery numery + 1, młodszy i starszy bajt
+//   D.ktoTrasy(x, y, k), D.ktoObiekt(x, y, k)  numer + 1 z miejsca k komórki (0 = pusto), pierwszy najbliższy
 //   D.luk(wiersz, nr)                    wiersz 0…2: punkt krzywej (kierunek) i liczba: klasa, droga od początku trasy [m], numer trasy
 //   D.obiekt(wiersz, nr)                 0: kierunek, promień [m]; 1: rodzaj, obrót, dwa losy; 2: cztery liczby rodzaju
-export const SIATKA_TRAS = { w: 2048, h: 1024 }, SIATKA_OBIEKTOW = { w: 1024, h: 512 }, TABLICA = { w: 2048 };
+/** `ile` — numerów na komórkę, po dwa bajty każdy. Teksel tablicy mieści dwa. */
+export const SIATKA_TRAS = { w: 2048, h: 1024, ile: 4 }, SIATKA_OBIEKTOW = { w: 1024, h: 512, ile: 8 }, TABLICA = { w: 2048 };
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 export const kierunekMiejsca = (lon, lat) => { const l = (lon + 180) * D2R, a = lat * D2R; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };
 /** Los 0…1 z numeru: ten sam przy każdym ładowaniu. */
@@ -20,13 +21,32 @@ export function lamana(tekst) {
   return P;
 }
 
+/** Na skrzyżowaniu dwie trasy tej samej klasy, które idą prawie prosto, stają się jedną: bez tego magistrala łamie się w każdym miejscu, w którym dochodzi odnoga. */
+export function polaczTrasy(trasy) {
+  const klucz = p => p.map(x => Math.round(x * 3e4)).join(), zyje = trasy.map(([k, P]) => ({ k, P })), konce = new Map(), wpisz = t => [0, 1].forEach(e => { const q = klucz(e ? t.P.at(-1) : t.P[0]); if (!konce.has(q)) konce.set(q, []); konce.get(q).push([t, e]); });
+  zyje.forEach(wpisz);
+  const odKonca = (t, e) => { const P = e ? t.P.slice().reverse() : t.P, d = [0, 1, 2].map(i => P[1][i] - P[0][i]), l = Math.hypot(...d) || 1; return d.map(x => x / l); };
+  for (const [q, lista] of konce) {
+    const ramiona = lista.filter(([t, e]) => !t.wlaczona && klucz(e ? t.P.at(-1) : t.P[0]) === q); let naj = null;
+    for (let i = 0; i < ramiona.length; i++) for (let j = i + 1; j < ramiona.length; j++) {
+      const [a, ea] = ramiona[i], [b, eb] = ramiona[j]; if (a === b || a.k !== b.k) continue;
+      const c = iloczyn(odKonca(a, ea), odKonca(b, eb)) - a.k; if (c + a.k < -0.35 && (!naj || c < naj.c)) naj = { c, a, ea, b, eb };
+    }
+    if (!naj) continue;
+    const { a, ea, b, eb } = naj, A = ea ? a.P : a.P.slice().reverse(), B = eb ? b.P.slice().reverse() : b.P;
+    // Zostaje pierwsza trasa, dłuższa o drugą. Jej drugi koniec trzeba dopisać do spisu, bo mógł być końcem tej wchłoniętej.
+    a.P = [...A, ...B.slice(1)]; b.wlaczona = true; wpisz(a);
+  }
+  return zyje.filter(t => !t.wlaczona).map(t => [t.k, t.P]);
+}
+
 /**
  * `trasy`: [klasa, punkty na kuli], `obiekty`: { c, r [m], rodzaj, obrot, dane: [4], zasieg (w promieniach) }, `zasiegTrasy` [m] od osi: tak daleko sięga pobocze.
  */
 export function polaSieci({ R, trasy, obiekty, zasiegTrasy = 12000 }) {
   // Łuki: od środka odcinka, przez węzeł, do środka następnego. Sąsiednie mają wspólną styczną, więc trasa nie ma załamań.
   const luki = [];
-  trasy.forEach(([klasa, P], nr) => {
+  polaczTrasy(trasy).forEach(([klasa, P], nr) => {
     let s = 0; const dl = P.slice(1).map((p, i) => kat(P[i], p) * R);
     const dodaj = (a, b, c, ile) => { luki.push({ p: [a, b, c], klasa, s, nr, ile }); s += ile; };
     if (P.length === 2) { dodaj(P[0], srodek(P[0], P[1]), P[1], dl[0]); return; }
@@ -38,16 +58,19 @@ export function polaSieci({ R, trasy, obiekty, zasiegTrasy = 12000 }) {
   obiekty.forEach((o, i) => { const v = [[...o.c, o.r], [o.rodzaj, o.obrot ?? losNr(i + 2100) * TAU, losNr(i + 2500), losNr(i + 2900)], o.dane ?? [0, 0, 0, 0]]; v.forEach((x, w) => tabObiekty.set(x, 4 * (w * hO * wT + i))); });
 
   const komorkaKierunku = (x, y, w, h) => { const a = ((y + 0.5) / h - 0.5) * Math.PI, l = (x + 0.5) / w * TAU, c = Math.cos(a); return [-c * Math.cos(l), Math.sin(a), c * Math.sin(l)]; };
-  /** Wpisuje numer do czterech miejsc komórki, od najbliższego. */
-  function siatka({ w, h }) {
-    const kto = new Uint8Array(8 * w * h), miary = new Float32Array(4 * w * h).fill(1e9), numery = new Uint16Array(4 * w * h);
-    return { kto, wpisz(x, y, nr, miara) {
-      const i = 4 * (y * w + ((x % w) + w) % w); let k = 0;
-      for (; k < 4; k++) { if (numery[i + k] === nr + 1) { if (miara >= miary[i + k]) return; break; } }
-      if (k === 4) k = 3; if (miara >= miary[i + k]) return;
+  /** Wpisuje numer do miejsc komórki, od najbliższego. */
+  function siatka({ w, h, ile }) {
+    const kto = new Uint8Array(2 * ile * w * h), miary = new Float32Array(ile * w * h).fill(1e9), numery = new Uint16Array(ile * w * h);
+    return { wpisz(x, y, nr, miara) {
+      const i = ile * (y * w + ((x % w) + w) % w); let k = 0;
+      for (; k < ile; k++) { if (numery[i + k] === nr + 1) { if (miara >= miary[i + k]) return; break; } }
+      if (k === ile) k = ile - 1; if (miara >= miary[i + k]) return;
       while (k > 0 && miary[i + k - 1] > miara) { miary[i + k] = miary[i + k - 1]; numery[i + k] = numery[i + k - 1]; k--; }
       miary[i + k] = miara; numery[i + k] = nr + 1;
-    }, gotowe() { for (let i = 0; i < w * h; i++) for (let k = 0; k < 4; k++) { const n = numery[4 * i + k]; kto[8 * i + k] = n & 255; kto[8 * i + 4 + k] = n >> 8; } return kto; } };
+    }, gotowe(wedlugNumeru = false) {
+      // Obiekty nakładają się zawsze w tej samej kolejności (wyższy numer na wierzchu). Według odległości kolejność zmieniałaby się na granicy komórek prostą krawędzią.
+      if (wedlugNumeru) for (let i = 0; i < numery.length; i += ile) numery.subarray(i, i + ile).sort().reverse();
+      numery.forEach((n, i) => { kto[2 * i] = n & 255; kto[2 * i + 1] = n >> 8; }); return kto; } };
   }
   /** Komórki, do których sięga koło o środku `c` i promieniu `r` [rad]. */
   function wKole(c, r, { w, h }, f) {
@@ -68,23 +91,21 @@ export function polaSieci({ R, trasy, obiekty, zasiegTrasy = 12000 }) {
   });
   const O = siatka(SIATKA_OBIEKTOW), polO = 0.75 * Math.PI / SIATKA_OBIEKTOW.h;
   obiekty.forEach((o, nr) => wKole(o.c, o.r * o.zasieg / R + polO, SIATKA_OBIEKTOW, (x, y, dir) => { const d = kat(o.c, dir) * R / o.r; if (d < o.zasieg + polO * R / o.r) O.wpisz(x, y, nr, d / o.zasieg); }));
-  return { luki: { dane: tabLuki, w: wT, h: 3 * hL, rzedow: hL, ile: luki.length }, obiekty: { dane: tabObiekty, w: wT, h: 3 * hO, rzedow: hO, ile: obiekty.length }, ktoTrasy: G.gotowe(), ktoObiekt: O.gotowe() };
+  return { luki: { dane: tabLuki, w: wT, h: 3 * hL, rzedow: hL, ile: luki.length }, obiekty: { dane: tabObiekty, w: wT, h: 3 * hO, rzedow: hO, ile: obiekty.length }, ktoTrasy: G.gotowe(), ktoObiekt: O.gotowe(true) };
 }
 
 export function siec(T, D, t) {
-  const { If, Loop, abs, clamp, cos, dot, float, floor, length, max, min, mix, sin, sqrt, step, vec2, vec3 } = T, R = D.R;
-  const zPola = (v, i) => dot(v, t.naPozycji(i));
-
+  const { If, Loop, abs, clamp, cos, dot, float, floor, length, max, min, mix, sin, step, vec2, vec3 } = T, R = D.R;
   /** Średnia z piksela o boku `p` pasa od `a` do `b` w odległości `d` od osi. Dokładna, więc cienka droga blednie, zamiast znikać. */
   const pokrycie = (d, a, b, p) => clamp(min(d.add(p.mul(0.5)), b).sub(max(d.sub(p.mul(0.5)), a)), 0, p).div(p);
   /** To samo dla rzeczy powtarzanej co `okres` [m]: `x` w metrach, element szeroki `ile` 0…1 okresu. */
   const rytm = (x, okres, ile, p) => { const f = x.div(okres).sub(floor(x.div(okres))).sub(0.5).toVar(), q = p.div(okres).toVar(); return mix(pokrycie(f, float(ile).mul(-0.5), float(ile).mul(0.5), min(q, 1)), float(ile), T.smoothstep(0.35, 1, q)); };
 
-  /** `f({ d [m] ze znakiem, s [m] od początku, klasa, nr, kier })` dla każdej trasy w pobliżu, od najdalszej w kolejce do najbliższej. */
+  /** `f({ d [m] ze znakiem, s [m] od początku, klasa, nr, kier, bok, naOsi })` (`naOsi` = 0 za końcem łuku, gdzie rządzi już następny; rzeczy powtarzane wzdłuż trasy robiłyby tam pierścienie) dla każdej trasy w pobliżu, od najdalszej w kolejce do najbliższej. */
   function trasy(m, f) {
-    const kom = floor(m.uv.mul(vec2(SIATKA_TRAS.w, SIATKA_TRAS.h))).toVar(), kto = D.ktoTrasy(kom.x, kom.y), A = kto.a.toVar(), B = kto.b.toVar();
-    If(A.x.add(B.x).greaterThan(0.5), () => { Loop(4, ({ i }) => {
-      const k = float(3).sub(float(i)).toVar(), id = zPola(A, k).add(zPola(B, k).mul(256)).toVar();
+    const kom = floor(m.uv.mul(vec2(SIATKA_TRAS.w, SIATKA_TRAS.h))).toVar();
+    If(D.ktoTrasy(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(SIATKA_TRAS.ile, ({ i }) => {
+      const id = D.ktoTrasy(kom.x, kom.y, float(SIATKA_TRAS.ile - 1).sub(float(i))).toVar();
       If(id.greaterThan(0.5), () => {
         const naPlasko = w => { const v = D.luk(w, id.sub(1)).toVar(), o = v.xyz.sub(m.dir).mul(R).toVar(); return [vec2(dot(o, m.E), dot(o, m.N)).toVar(), v.w]; };
         const [a, klasa] = naPlasko(0), [b, od] = naPlasko(1), [c, nr] = naPlasko(2), e = b.sub(a).toVar(), g = a.sub(b.mul(2)).add(c).toVar();
@@ -93,16 +114,16 @@ export function siec(T, D, t) {
         for (let krok = 0; krok < 3; krok++) { const q = punkt(u).toVar(), d1 = e.add(g.mul(u)).mul(2).toVar(); u.assign(clamp(u.sub(dot(q, d1).div(max(dot(d1, d1).add(dot(q, g).mul(2)), 1))), 0, 1)); }
         const q = punkt(u).toVar(), d1 = e.add(g.mul(u)).toVar(); d1.divAssign(max(length(d1), 1));
         const znak = step(0, q.x.mul(d1.y).sub(q.y.mul(d1.x))).mul(2).sub(1), bok = vec2(d1.y.negate(), d1.x).toVar();
-        f({ d: length(q).mul(znak).toVar(), s: od.add(length(c.sub(a)).mul(u)).toVar(), klasa, nr, kier: d1, bok });
+        f({ d: length(q).mul(znak).toVar(), s: od.add(length(c.sub(a)).mul(u)).toVar(), klasa, nr, kier: d1, bok, naOsi: step(abs(dot(q, d1)), 60) });
       });
     }); });
   }
 
-  /** `f({ lok vec2 [m] w osiach obiektu, u, r, rodzaj, losA, losB, dane vec4, slonce(v), naGrunt(v) })` dla każdego obiektu w pobliżu, od najdalszego do najbliższego. */
+  /** `f({ lok vec2 [m] w osiach obiektu, u, r, rodzaj, losA, losB, dane vec4, slonce(v), naGrunt(v) })` dla każdego obiektu w pobliżu, od dolnego do wierzchniego. */
   function obiekty(m, f) {
-    const kom = floor(m.uv.mul(vec2(SIATKA_OBIEKTOW.w, SIATKA_OBIEKTOW.h))).toVar(), kto = D.ktoObiekt(kom.x, kom.y), A = kto.a.toVar(), B = kto.b.toVar();
-    If(A.x.add(B.x).greaterThan(0.5), () => { Loop(4, ({ i }) => {
-      const k = float(3).sub(float(i)).toVar(), id = zPola(A, k).add(zPola(B, k).mul(256)).toVar();
+    const kom = floor(m.uv.mul(vec2(SIATKA_OBIEKTOW.w, SIATKA_OBIEKTOW.h))).toVar();
+    If(D.ktoObiekt(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(SIATKA_OBIEKTOW.ile, ({ i }) => {
+      const id = D.ktoObiekt(kom.x, kom.y, float(SIATKA_OBIEKTOW.ile - 1).sub(float(i))).toVar();
       If(id.greaterThan(0.5), () => {
         const o = D.obiekt(0, id.sub(1)).toVar(), v = m.dir.sub(o.xyz).mul(R).toVar(), cl = max(length(o.xz), 0.01).toVar(), E = vec3(o.z, 0, o.x.negate()).div(cl), N = vec3(o.y.mul(o.x).negate(), o.x.mul(o.x).add(o.z.mul(o.z)), o.y.mul(o.z).negate()).div(cl);
         const p = vec2(dot(v, E), dot(v, N)).toVar(), c = D.obiekt(1, id.sub(1)).toVar(), cs = cos(c.y).toVar(), sn = sin(c.y).toVar(), obroc = q => vec2(q.x.mul(cs).add(q.y.mul(sn)), q.y.mul(cs).sub(q.x.mul(sn)));
@@ -110,5 +131,5 @@ export function siec(T, D, t) {
       });
     }); });
   }
-  return { pokrycie, rytm, trasy, obiekty, sqrt };
+  return { pokrycie, rytm, trasy, obiekty };
 }

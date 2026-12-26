@@ -38,7 +38,7 @@ export async function daneRegolituCpu(nazwa, tablice = null) {
   const C = CIALA[nazwa], { mipy, stoki, noise, cechy, P } = tablice ?? await tabliceRegolitu(nazwa), rzezba = mipy[0];
   const zPoziomu = (p, u, v) => { const { wys, w, h } = mipy[p], x = u * w - 0.5, y = v * h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), a = x - x0, b = y - y0, z = (i, j) => wys[przytnij(y0 + j, h) * w + zawin(x0 + i, w)];
     return (z(0, 0) * (1 - a) + z(1, 0) * a) * (1 - b) + (z(0, 1) * (1 - a) + z(1, 1) * a) * b; };
-  const kto = (dane, { w, h }) => (x, y) => { const f = od => wlasna(4, (i, wy, X, Y) => { const k = 8 * (przytnij(Y[i], h) * w + zawin(X[i], w)) + od; for (let c = 0; c < 4; c++) wy[c][i] = dane[k + c]; }, x, y); return { a: f(0), b: f(4) }; };
+  const kto = (dane, { w, h, ile }) => (x, y, nr) => wlasna(1, (i, [o], X, Y, K) => { const k = 2 * (ile * (przytnij(Y[i], h) * w + zawin(X[i], w)) + K[i]); o[i] = dane[k] + 256 * dane[k + 1]; }, x, y, nr);
   const tablica = ({ dane, w, rzedow = 1 }) => (wiersz, nr) => wlasna(4, (i, wy, n) => { const k = 4 * (wiersz * rzedow * w + Math.max(0, Math.round(n[i]))); for (let c = 0; c < 4; c++) wy[c][i] = dane[k + c]; }, nr);
   return { R: C.cialo.R, ileMlodych: P.mlode.w,
     wezel: (x, y) => wlasna(1, (i, [o], X, Y) => { o[i] = rzezba.wys[przytnij(Y[i], rzezba.h) * rzezba.w + zawin(X[i], rzezba.w)] - BIAS; }, x, y),

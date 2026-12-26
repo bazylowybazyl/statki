@@ -14,7 +14,7 @@ import { teren } from './teren.js';
 
 const TAU = Math.PI * 2, DNO = 0.4, NAJDROBNIEJSZA = 7;   // oktawa 65 m: drobniejszych teksel kafla nie niesie, rysuje je sam teren
 /** Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka. Przy gruncie jest prawdziwa. Cienie liczą się z niższą, bo rosłyby na pół kadru. */
-const PRZEWYZSZENIE = 3, W_CIENIU = 1.3;
+const PRZEWYZSZENIE = [3, 7], W_CIENIU = 1.3;
 
 /** Młode kratery: [długość, szerokość, promień [km], moc 0…1, zasięg promieni w promieniach, liczba długich promieni, omijany kierunek [°] albo null] → dwa wiersze po 4 liczby. */
 export function tabelaMlodych(lista) {
@@ -86,7 +86,8 @@ export function bezPowietrza(T, D, t, profil) {
       const miekko = max(piksel.mul(0.000004), 0.012);
       wynik.assign(smoothstep(miekko.negate(), miekko, najw.mul(W_CIENIU).sub(S.tg)).mul(smoothstep(-0.03, 0.02, S.mu)));
     });
-    return wynik;
+    // Za linią cienia jest pełny cień, także na zboczach, które przewyższona rzeźba odwraca do Słońca.
+    return max(wynik, odw(smoothstep(-0.03, 0.012, S.mu)));
   }
 
   /**
@@ -95,7 +96,7 @@ export function bezPowietrza(T, D, t, profil) {
   function ksztalt(m, piksel) {
     const pom = t.pomiar(m, piksel), h = float(pom.x).toVar(), g = vec2(pom.y, pom.z).toVar(), stok = D.stoki(m.uv).toVar();
     const wyzyna = smoothstep(prog[0], prog[1], stok.x).toVar(), stara = smoothstep(prog[0], prog[1], min(stok.x, stok.y)).toVar(), swiezy = float(0).toVar();
-    const S = slonce(m), cien = cienGor(m, pom.x, piksel, S).toVar(), tgS = S.tg.div(W_CIENIU).toVar(), nisko = odw(smoothstep(0.06, 0.5, tgS)).mul(smoothstep(-0.03, 0.02, S.mu)).toVar();
+    const S = slonce(m), cien = cienGor(m, pom.x, piksel, S).toVar(), tgS = S.tg, nisko = odw(smoothstep(0.06, 0.5, tgS)).mul(smoothstep(-0.03, 0.02, S.mu)).toVar();
     const A = WIERSZE.map(w => vec4(...w[0])), B = WIERSZE.map(w => vec4(...w[1])), tabA = T.array(A), tabB = T.array(B);
     Loop(WIERSZE.length, ({ i }) => {
       const a = tabA.element(i).toVar(), b = tabB.element(i).toVar(), l = a.x, os = T.int(a.y).toVar();
@@ -125,12 +126,19 @@ export function bezPowietrza(T, D, t, profil) {
   }
 
   /** Pochylenie dla światła: z daleka przewyższone, przy gruncie prawdziwe, strome ściany łagodnie ścięte do zakresu zapisu. */
-  const naSwiatlo = (g, piksel) => { const p = mix(1, PRZEWYZSZENIE, smoothstep(40, 320, piksel)).toVar(); return g.mul(p).div(length(g).mul(p).mul(0.8).add(1)); };
+  const naSwiatlo = (g, piksel) => { const p = mix(1, PRZEWYZSZENIE[0], smoothstep(40, 320, piksel)).add(smoothstep(500, 6000, piksel).mul(PRZEWYZSZENIE[1] - PRZEWYZSZENIE[0])).toVar(); return g.mul(p).div(length(g).mul(p).mul(0.8).add(1)); };
 
   /** Grzbiet czy niecka: wysokość względem okolicy ok. 9 i 34 km w miarze jej nierówności, −1,5…1,5. Dna kraterów są ciemniejsze, wały i grzbiety jaśniejsze. */
   function garby(m, wys, sigma) {
     const wzgl = (lod, miara) => clamp(wys.sub(D.poziom(m.uv, lod).add(BIAS)).div(sigma.mul(miara).add(45)), -1.5, 1.5);
     return vec2(wzgl(2.3, 0.7), wzgl(4.2, 1.2)).toVar();
+  }
+
+  /** Smugi osypisk na stromych zmierzonych ścianach: jasny i ciemny gruz w dół stoku, −1…1. Na równinie zero, bo kierunek stoku jest tam przypadkowy. */
+  function osypiska(m, g, piksel, kepy) {
+    const wynik = float(0).toVar(), stromo = smoothstep(0.09, 0.26, length(g)).toVar();
+    If(stromo.greaterThan(0.01), () => { t.seria([[2300, 4, 0.55], [980, 5, 0.45], [420, 3, 0.4]], (l, i, udzial) => { const w = wchodzi(float(l).mul(0.5), piksel).toVar(); If(w.greaterThan(0.01), () => { wynik.addAssign(t.zleby(m, l, i, g).x.mul(w).mul(udzial)); }); }); });
+    return wynik.mul(stromo).mul(smoothstep(-0.25, 0.3, kepy.y.add(kepy.z.mul(0.7))));
   }
 
   /** Lawa: 0…1, brzeg tam, gdzie poziom zalania spotyka stok. `szum` [m] postrzępienie, `stokPomiaru` pilnuje, żeby brzeg na równinie nie był rozmytą plamą. */
@@ -163,8 +171,8 @@ export function bezPowietrza(T, D, t, profil) {
         const biegun = vec3(k.x, k.y, 0), smuga = t.stok(vec3(biegun.x.mul(7), biegun.y.mul(7), log2(u.add(1)).mul(1.1).add(b.w))).w.mul(0.6).add(t.stok(vec3(biegun.x.mul(19), biegun.y.mul(19), log2(u.add(1)).mul(2.2).add(b.w))).w.mul(0.55)).toVar();
         const kepa = smoothstep(-0.34, 0.3, kepy.x.mul(0.5).add(kepy.y.mul(0.55)).add(kepy.z.mul(0.3))).toVar();
         const omija = mix(1, smoothstep(-0.62, -0.1, dot(k, o.xy).negate()), o.z).toVar();
-        const pokrywa = blisko.mul(smoothstep(-0.55, 0.35, smuga.add(blisko.mul(0.7)).sub(0.12))).toVar(), dalekie = max(prom.mul(kepa.mul(0.8).add(0.2)), smoothstep(0.1, 0.42, smuga).mul(exp(u.mul(-0.22))).mul(0.55).mul(kepa)).mul(gasnie).toVar();
-        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), float(0.85), wnetrze).mul(b.x).toVar();
+        const pokrywa = blisko.mul(smoothstep(-0.55, 0.35, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.9)).sub(0.12))).toVar(), dalekie = max(prom.mul(kepa.mul(0.8).add(0.2)), smoothstep(0.1, 0.42, smuga).mul(exp(u.mul(-0.22))).mul(0.55).mul(kepa)).mul(gasnie).toVar();
+        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), smuga.mul(0.35).add(0.62), wnetrze).mul(b.x).toVar();
         jasno.assign(jasno.add(odw(jasno).mul(ile))); topi.assign(max(topi, smoothstep(0.98, 1.12, u).mul(odw(smoothstep(1.3, 1.75, u.add(smuga.mul(0.4))))).mul(b.x)));
       });
     });
@@ -184,5 +192,5 @@ export function bezPowietrza(T, D, t, profil) {
     return jasno.mul(w).add(odw(w).mul(K).mul(0.045));
   }
 
-  return { ksztalt, siatkaKraterow, naSwiatlo, garby, lawa, promienie, rozbryzgi, slonce, tK };
+  return { ksztalt, siatkaKraterow, naSwiatlo, garby, osypiska, lawa, promienie, rozbryzgi, slonce, tK };
 }

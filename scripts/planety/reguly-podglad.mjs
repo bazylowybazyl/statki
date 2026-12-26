@@ -20,7 +20,7 @@ const KADRY_CIAL = {
   luna: { tarcza: [0, 5, 3350, 0, 0, 50, 28, 4], tarcza2: [150, -5, 3350, 0, 0, 50, 115, 4], tarczaNoc: [-5, 12, 3350, 0, 0, 50, 175, 0], morze400: [-16, 29, 400, 0, 0, 50, 15, 10], kopernik400: [-20, 9.6, 400, 0, 0, 50, 20, 4], tycho400: [-11.3, -43, 400, 0, 0, 50, 30, -20], start140: [26.64, -10.86, 140, 0, 0, 50, 95, -5],
     stocznia140: [-16, 29, 140, 0, 0, 50, 35, 15], brzeg140: [-3.5, 26, 140, 0, 0, 50, 55, 15], stocznia140Noc: [-16, 29, 140, 0, 0, 50, 170, 0], port400Noc: [1.5, 1, 400, 0, 0, 50, 170, 0], limb: [10, 0, 400, 55, 30, 50, 60, 0] }
 };
-const WZOR_H = 1440, D = Math.PI / 180, PACZKA = 4096;
+const WZOR_H = 1440, D = Math.PI / 180, PAS = 48, BLOK = 64, PACZKA = PAS * BLOK;
 const wektor = (lon, lat) => { const l = (lon + 180) * D, a = lat * D; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };
 
 if (isMainThread) {
@@ -30,7 +30,7 @@ if (isMainThread) {
   mkdirSync(out, { recursive: true });
   const cialo = args.planeta || '', tablice = cialo && !args.mapa ? await (await import('./reguly/daneRegolitu.mjs')).tabliceRegolitu(cialo) : null, lista = cialo ? KADRY_CIAL[cialo] : KADRY;
   const kadry = String(args.kadry || 'ring').split(',').map(n => [n.replaceAll(':', '_'), lista[n] ?? (([lon, lat, w, o, k, f, sl = lon + 45, st = lat / 3]) => [lon, lat, w, o || 0, k || 0, f || 50, sl, st])(n.split(':').map(Number))]);
-  const piksele = kadry.map(() => new Uint8Array(new SharedArrayBuffer(3 * W * H))), pas = 24, zadania = [];
+  const piksele = kadry.map(() => new Uint8Array(new SharedArrayBuffer(3 * W * H))), pas = PAS, zadania = [];
   kadry.forEach((_, k) => { for (let y = 0; y < H; y += pas) zadania.push([k, y, Math.min(H, y + pas)]); });
   const t0 = performance.now();
   await Promise.all(Array.from({ length: Number(args.watki || 6) }, () => new Promise((ok, zle) => {
@@ -52,7 +52,8 @@ if (isMainThread) {
     const s = wektor(slon, slat), r = R + wys, sk = Math.sin(kurs * D), ck = Math.cos(kurs * D), st = Math.sin(odch * D), ct = Math.cos(odch * D);
     const przod = [0, 1, 2].map(i => (E[i] * sk + N[i] * ck) * st - c[i] * ct), gora = [0, 1, 2].map(i => (E[i] * sk + N[i] * ck) * ct + c[i] * st), prawo = [0, 1, 2].map(i => E[i] * ck - N[i] * sk);
     const tg = Math.tan(fov * D / 2) * 2 / WZOR_H / skala * (WZOR_H / H > 1 && skala === 1 ? WZOR_H / H : 1), kier = [[], [], []], wzrok = [[], [], []], pikseli = [], gdzie = [], oko = [];
-    for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
+    // Kolejność kwadratami: w paczce leżą sąsiedzi, więc gałęzie, których tam nie ma (kopalnia, huta), nie liczą się wcale.
+    for (let xb = 0; xb < W; xb += BLOK) for (let y = y0; y < y1; y++) for (let x = xb; x < Math.min(W, xb + BLOK); x++) {
       const a = (x + 0.5 - W / 2) * tg, b = (H / 2 - y - 0.5) * tg, d = [0, 1, 2].map(i => przod[i] + prawo[i] * a + gora[i] * b), l = Math.hypot(...d), p = d.map(v => v / l);
       const cp = r * (c[0] * p[0] + c[1] * p[1] + c[2] * p[2]), delta = cp * cp - r * r + R * R;
       if (delta <= 0) continue;
