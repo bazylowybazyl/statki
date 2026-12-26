@@ -68,12 +68,13 @@ export function dodajPlanete(uklad, R, tryb) {
     x: uklad.SUN.x - 0.8*d, y: uklad.SUN.y - 0.6*d, tryb };
 }
 
-export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) {
+/** `t` — udział horyzontu planety z rdzenia (`horyzont.js`), NaN — z wysokości. Kamera obraca się razem ze sterami. */
+export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false, t = NaN) {
   if (c.naObwodzie) return;      // łuk toru schodzi pod 310 km, ale kamerą rządzi szyna
   const x = pozycja[0] + u.X, y = pozycja[1] + u.Y, z = pozycja[2];
   const dx = x - k.x, dy = y + k.y;
-  if (dx*dx + dy*dy + z*z >= (k.R + KRES)**2) return;
-  bazaLotu(dx, dy, z, k.R, m);
+  if (dx*dx + dy*dy + z*z >= (k.R + KRES)**2 && !(t > 0)) return;
+  bazaLotu(dx, dy, z, k.R, m, t);
   o[0] = c.cel[0] - x; o[1] = c.cel[1] - y; o[2] = c.cel[2] - z;
   // Po zatonięciu wraku śledź miejsce na powierzchni oceanu. Nad gryzem Ziemi (`otwor`) kamera schodzi z okrętem.
   // Olbrzym nie ma powierzchni, więc kamera zawsze schodzi razem z okrętem.
@@ -118,6 +119,13 @@ function startNadPlaneta(ctx, k) {
 }
 
 const OKO = { x: 0, y: 0, z: 0 };
+
+// Horyzont gracza z dwóch ostatnich kroków fizyki: kamera obraca się płynnie także przy 240 klatkach na sekundę.
+const HORYZONT_OBRAZU = { id: null, poprz: NaN, t: NaN };
+function horyzontObrazu(k, alpha) {
+  const H = HORYZONT_OBRAZU;
+  return H.id === (k.id ?? 'planeta21') ? H.poprz + (H.t - H.poprz) * alpha : NaN;
+}
 
 // Punkt gruntu albo wody na promieniu kursora (o, d w układzie fizyki) → out, false — promień idzie w niebo. Bez niego działa nad
 // planetą celowałyby w płaszczyznę gry, która leży tam ukosem do gruntu.
@@ -240,7 +248,8 @@ export const modulPlanety = {
   // Strzały w wodę: zdarzenia rdzenia z każdego przyjętego kroku.
   // Wykop, fale i wyrzut spod kadłuba (`paczka.osrodek`) — przed strzałami, bo zmieniają ślad okrętu w wodzie.
   poKrokuFizyki(ctx) {
-    const o = ctx.lot21?.obraz;
+    const o = ctx.lot21?.obraz, H = HORYZONT_OBRAZU, h = ctx.fiz.horyzontStan;
+    H.poprz = h && h.id === H.id ? H.t : h ? h.t : NaN; H.id = h ? h.id : null; H.t = h ? h.t : NaN;
     if (!o) return;
     o.zOsrodka(ctx.fiz.osrodek, SimClock.sim);
     o.woda.zKroku(ctx.fiz, ctx.u, SimClock.sim);
@@ -282,7 +291,7 @@ export const modulPlanety = {
     const gracz = ctx.okr3d.obrazGracza();
     // Każda planeta, także zanim wejdą jej dane: poza strefą lotu funkcja nic nie robi.
     if (gracz) for (const { k } of a.obrazy) ustawKamerePlanety(t.cam, k, ctx.kule, a.m, a.o, gracz.rama.pos, ctx.u,
-      ctx.fiz.atmosfera?.otwor);
+      ctx.fiz.atmosfera?.otwor, horyzontObrazu(k, t.alpha));
   },
   przedRenderem(ctx, t) {
     const a = ctx.lot21;

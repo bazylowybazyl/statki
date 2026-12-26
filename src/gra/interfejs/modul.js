@@ -88,6 +88,7 @@ function odswiezEncje(ctx, zCzesciami) {
     I.odczyty[i] = daneOkretu(ok, obrazy[i] || null, ok === fiz.gracz, I.odczyty[i] || {});
   }
   I.odczyty.length = n;
+  I.zPl = ctx.fiz.poziom ?? 0;      // poziom walki: na płaszczyźnie ringu stały, z dala od niej wysokość gracza (`poziom.js`)
   odswiezSwiat(I.sw, { u: ctx.u, dane: I.odczyty, zPlaszczyzny: I.zPl, klasy: I.klasy, czesci: zCzesciami });
   // maszyny innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): OSOBNA lista `sw.maszyny` — radar
   // i małe znaki; namiar T / Tab, skan X i `SensorSystem` liczą tylko okręty (`sw.npcs`)
@@ -105,7 +106,6 @@ export const modulInterfejsu = {
     SensorSystem.setFogEnabled(false);
     SensorSystem.init();
     for (const [k, m] of Object.entries(MODELE_SZKIELETU)) I.klasy[k] = m.klasa;
-    I.zPl = ctx.fiz.zStartu ?? 0;     // nie z pozy gracza: start nad planetą ustawia go setki km od płaszczyzny gry
     I.sw = utworzSwiatInterfejsu();
     I.widok = utworzWidok(ctx.kam);
     I.sk = utworzSkaner();
@@ -423,6 +423,7 @@ function wejsciePasa(ctx, t, W, naped, napedStan, g) {
   we.miejsce = I._miejsce;
   we.dopalacz = !!t.wej?.dopalacz && engineRunning(g); we.hamulec = !!t.wej?.wstecz;
   // obrót kadłuba (lustro z migawki): stabilizacja (L), powrót do płaszczyzny gry (Home)
+  we.nadRingiem = g ? g.z - (fiz.zStartu ?? 0) : 0;
   we.stabilizacja = fiz.stabilizacja !== false; we.powrot = !!fiz.powrotPlaszczyzny; we.kamera = ctx.kam.tryb;
   const T = ok?.tarcza; we.postawa = !!T?.postawa;
   const M = fiz.mysliwce?.lustro?.gracz; we.maszyny = '';

@@ -9,8 +9,8 @@
 //    pionowy, awaryjne wypchnięcie z pasa kadłuba — myśliwiec nie rozbija się o kadłub); pozycję całkuje ten moduł;
 //  - START z wyrzutni (`fighterLaunch.js`: katapulta burtą, klin przy burcie, kolejka co 0,26 s na wyrzutnię) — wyrzutnie
 //    z danych kadłuba (`hangary.js`).
-// UKŁAD MÓZGU: x, y — fizyka (X wschód, Y północ); z — wysokość nad PŁASZCZYZNĄ STARTU sceny (`sc.zStartu`), tej samej, od
-// której liczy się granica wysokości okrętów (± `LOT_3D.granicaZ`). Sufit pilota (`altCeil`) = granica + 600 (dawny zakres
+// UKŁAD MÓZGU: x, y — fizyka (X wschód, Y północ); z — wysokość nad POZIOMEM WALKI sceny (`sc.poziom`), tym samym, od
+// którego liczy się granica wysokości okrętów (± `LOT_3D.granicaZ`). Sufit pilota (`altCeil`) = granica + 600 (dawny zakres
 // lotu maszyn nad najwyżej lecącym okrętem). Przelot, lądowanie i kocioł — względem wysokości NOSICIELA (`altRef`).
 // Świat → maszyna: okręty widzi mózg przez WIDOKI (`_widoki`: środek obrysu, kurs ramy M, półosie obrysu mapy, pas
 // wysokości z obrysu i ramy, prędkość ciała) — trwały obiekt na okręt, odświeżany co krok.
@@ -44,6 +44,7 @@ import { wrogie, indeksStrony, STRONY } from '../ai/strony.js';
 import { utworzSwiatMozgu } from './swiatMozgu.js';
 import { wyrzutnieModelu } from './hangary.js';
 import { RODZAJ_MALEGO } from '../walka/maleCele.js';
+import { POZIOM } from '../poziom.js';
 
 export const MYSLIWCE = Object.freeze({
   maks: 512,                 // pula maszyn sceny
@@ -739,13 +740,18 @@ export class Mysliwce {
   // --------------------------------------------------------------------------------------------- krok
 
   /**
-   * Płaszczyzna, od której mózg liczy wysokość (`zRef`): płaszczyzna startu, a przy planecie z pierścieniami wysokość gracza,
-   * gdy odleci od dotychczasowej o więcej niż granica lotu. Maszyny w locie zostają na swoim miejscu w świecie.
+   * Płaszczyzna, od której mózg liczy wysokość (`zRef`): poziom walki (`poziom.js`). Maszyny w locie zostają na swoim miejscu
+   * w świecie. Gdy gracz odleciał od wszystkich, walczą dalej tam, gdzie były.
    */
   _plaszczyzna() {
-    const sc = this.sc, p = sc.pierscienie && sc.gracz ? sc.gracz.model.bodies[0].pos : null, z0 = sc.zStartu ?? 0;
-    const z = p && sc.pierscienie.wPoblizu(p) ? (Math.abs(p.z - this.zRef) > this.granicaZ ? p.z : this.zRef) : z0;
-    if (p && z !== this.zRef) for (const f of this.lista) f.z += this.zRef - z;
+    const sc = this.sc, z = sc.poziom ?? sc.zStartu ?? 0, p = sc.gracz ? sc.gracz.model.bodies[0].pos : null;
+    if (z === this.zRef) return;
+    if (p && this.lista.length) {
+      let blisko = false;
+      for (const f of this.lista) { const x = f.x - p.x, y = f.y - p.y, h = f.z + this.zRef - p.z; if (x * x + y * y + h * h < POZIOM.spotkanie * POZIOM.spotkanie) { blisko = true; break; } }
+      if (!blisko) return;
+      for (const f of this.lista) f.z += this.zRef - z;
+    }
     this.zRef = z;
   }
 

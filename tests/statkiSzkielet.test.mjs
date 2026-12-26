@@ -467,7 +467,7 @@ test('iskry styku lecą zgodnie z fizyką uderzenia: od uderzonego kadłuba w st
   });
 
 // ---- Lot 3D (12-09: „fizyka 3d sterowanie 3d. Góra dół”) ------------------------------------------------------------
-test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, granica ±1000 j.), Atlas zostaje w poziomie',
+test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, bez granicy wysokości), Atlas zostaje w poziomie',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu, LOT_3D } = await import('../src/okrety-szkielet/scena.js');
     const { PION } = await import('../src/okrety-szkielet/lot.js');
@@ -481,7 +481,7 @@ test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, 
     assert.ok(Math.abs(k / 60 - PION.maks / PION.trzymaj) < 0.1, `gaśnie w ${(k / 60).toFixed(2)} s`);
     sc.wejscie.gora = true;
     for (let i = 0; i < 900; i++) sc.krok();
-    assert.ok(Math.abs(b.pos.z - z0 - LOT_3D.granicaZ) < 6, `granica wysokości: ${(b.pos.z - z0).toFixed(0)}`);
+    assert.ok(b.pos.z - z0 > LOT_3D.granicaZ * 3, `wznosi się dalej niż ${LOT_3D.granicaZ} j.: ${(b.pos.z - z0).toFixed(0)}`);
     assert.ok(sc.gracz.model.D._refreshRot(b)[8] > 0.999, 'kadłub w poziomie');
   });
 

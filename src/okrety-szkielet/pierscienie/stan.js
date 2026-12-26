@@ -43,9 +43,7 @@ export const BRYLA = Object.freeze({
   /** odłam okrętu mniejszy niż tyle węzłów nie zderza się z bryłami */
   odlam: 6,
   /** pamięć rozbitych brył: najstarsze wracają dopiero po tylu następnych */
-  pamiec: 20000,
-  /** granica wysokości lotu nie działa bliżej planety niż tyle promieni dysku */
-  zasieg: 1.3
+  pamiec: 20000
 });
 
 const RMAX = KLASY[0].a1, PUSTE = Object.freeze([]);
@@ -85,12 +83,6 @@ export class Pierscienie {
     this._T = { cx: 0, cy: 0, cz: 0, rMax: 0, radius: () => this._T.rMax, friction: BRYLA.tarcie, restAngDamp: 0, armorMul: 1,
       onContact: (b, s) => { const q = this._styk; q.impulse = s.impulse; q.approach = s.approach; q.x = s.x; q.y = s.y; q.z = s.z; q.nx = s.nx; q.ny = s.ny; q.nz = s.nz; } };
     this.licz = { styki: 0, trafienia: 0, rozbite: 0, tarcza: 0 };
-  }
-
-  /** Punkt przy planecie z pierścieniami: lot na dowolnej wysokości (granica ± `LOT_3D.granicaZ` nie działa). */
-  wPoblizu(p) {
-    for (const P of this.lista) { const x = p.x - P.x, y = p.y - P.y, z = p.z, R = BRYLA.zasieg * P.dokad; if (x * x + y * y + z * z < R * R) return true; }
-    return false;
   }
 
   /** Reset sceny: wszystkie bryły całe. Numeracja zdarzeń biegnie dalej. */

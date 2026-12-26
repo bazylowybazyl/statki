@@ -176,9 +176,12 @@ export function wypelnijStanPasa(st, we) {
   const v = A?.predkosc ?? Math.sqrt(vx * vx + vy * vy + vz * vz), duza = v >= 20000, vq = duza ? Math.round(v / 1000) : Math.round(v);
   if (vq !== c.v || duza !== c.duza) { c.v = vq; c.duza = duza; st.predkosc = naTekst(vq); st.jednostka = duza ? 'km/s' : 'm/s'; }
   st.predkoscUlamek = Math.min(1, v / Math.max(1, N ? N.vMax : V_MAX_LOTU));
-  const w = Math.round(A?.gaz ? A.h : A?.nad ?? g?.wys ?? 0), daleko = Math.abs(w) >= 100000, wq = daleko ? Math.round(w / 1000) : w;
+  // bez planety pod okrętem wysokość liczy się od płaszczyzny ringu i orbit (dawne wejścia bez pola: od poziomu walki)
+  st.wysNazwa = A ? 'Wysokość' : 'Od poziomu ringu';
+  const w = Math.round(A?.gaz ? A.h : A?.nad ?? we.nadRingiem ?? g?.wys ?? 0), daleko = Math.abs(w) >= 100000, wq = daleko ? Math.round(w / 1000) : w;
   if (wq !== c.wys || daleko !== c.daleko) { c.wys = wq; c.daleko = daleko; st.wys = `${naTekst(wq)} ${daleko ? 'km' : 'm'}`; }
-  const p = Math.round(vz); if (p !== c.pion) { c.pion = p; st.pion = `${p > 0 ? '+' : p < 0 ? '−' : ''}${naTekst(Math.abs(p))} m/s`; }
+  // obok długiej wysokości („−4 771 km”) pion traci jednostkę, bo zachodziłby na kurs
+  const p = Math.round(vz), ciasno = st.wys.length > 7; if (p !== c.pion || ciasno !== c.ciasno) { c.pion = p; c.ciasno = ciasno; const q = naTekst(Math.abs(p)); st.pion = `${p > 0 ? '+' : p < 0 ? '−' : ''}${q}${ciasno && q.length > 3 ? '' : ' m/s'}`; }
   st.pionUlamek = Math.min(1, Math.abs(p) / PION.maks);
   const k = Math.round(kursNawigacyjny(A?.kurs ?? g?.kurs ?? 0)) % 360; if (k !== c.kurs) { c.kurs = k; st.kurs = `${k}°`; }
   tryb(st, we, N, g);
@@ -212,7 +215,7 @@ function tryb(st, we, N, g) {
   const moc = powerStateOf(g), sil = engineStateOf(g);
   st.hamuje = !!we.hamulec;
   st.tryb = g?.zniszczony ? 'Okręt zniszczony' : moc !== POWER_ON ? 'Bez zasilania' : N?.warpState === 'charging' ? 'Ładowanie warpa' : N?.tryb === 'warp' ? 'Warp' : N?.tryb === 'hiper' ? 'Hipercruise'
-    : we.powrot ? 'Powrót do płaszczyzny' : we.dopalacz && sil === ENGINE_RUNNING ? 'Dopalacz' : 'Lot bojowy';
+    : we.powrot ? 'Powrót na poziom ringu' : we.dopalacz && sil === ENGINE_RUNNING ? 'Dopalacz' : 'Lot bojowy';
   st.miejsce = we.miejsce || '';
   const U = st.uwagi; U.length = 0;
   if (!g) return;

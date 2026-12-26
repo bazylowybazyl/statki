@@ -28,6 +28,7 @@ export function strefaPlanety(k, pole) {
       wrakX0: 0, wrakX1: 0, wrakY0: 0, wrakY1: 0, wrakZ0: 0, wrakZ1: 0,
       przeplywX: 0, przeplywY: 0, przeplywZ: 0, zar: 0, ciagDol: 0, piasek: 0, snieg: 0, woda: false, otwor: false, wGryzie: false,
       gaz: !!pole?.gaz },                          // olbrzym bez gruntu: `nad` i `zapas` nic nie znaczą, wysokość to `h` nad 1 barem
+    horyzont: NaN,                                  // udział horyzontu planety (`horyzont.js`), pisze scena; NaN — z wysokości
     oporDawny: false,                               // przełącznik „Opór powietrza” (`oporPowietrza.js`), pisze scena
     osrodek: null, ustepuje: false,                 // grunt i woda ustępują (`osrodek/`; wariant pisze scena)
     dolot: null, aktywna: false, kruche: false };   // kruche — zderzenia sceny (`ScenaSzkieletu.zderzenia`), pisze scena
@@ -38,7 +39,7 @@ export function strefaPlanety(k, pole) {
 export function orientacjaStartu(p, x, y, z, kurs) {
   if (!p) return null;
   const m = p.baza, k = p.k;
-  if (bazaLotu(x-k.x, y-k.y, z, k.R, m) >= KRES) return null;
+  if (bazaLotu(x-k.x, y-k.y, z, k.R, m, 1) >= KRES) return null;
   const c = Math.cos(kurs), s = Math.sin(kurs), R = new Float64Array(9);
   for (let i = 0; i < 3; i++) {
     R[i*3] = c*m[i] + s*m[i+3];
@@ -65,12 +66,13 @@ export function resetLotu(p) {
 export function przygotujLot(p, g, s, nap, dolot = null) {
   const b = g.model.bodies[0], k = p.k;
   const x = b.pos.x - k.x, y = b.pos.y - k.y, z = b.pos.z;
-  if (x*x + y*y + z*z >= (k.R + KRES)**2 || nap?.kinematyka || nap?.stery) {
+  // nad `KRES` strefa trwa, dopóki horyzont nie obróci się do poziomu kosmosu: przejście nie zmienia wtedy ani osi, ani prędkości
+  if (x*x + y*y + z*z >= (k.R + KRES)**2 && !(p.horyzont > 0) || nap?.kinematyka || nap?.stery) {
     if (p.aktywna) resetLotu(p);
     return null;
   }
   const m = p.baza, R = g.model.D._refreshRot(b);
-  const a = p.stan, h = bazaLotu(x, y, z, k.R, m);
+  const a = p.stan, h = bazaLotu(x, y, z, k.R, m, p.horyzont);
   a.h = h;
   if (h > LOT_LOKALNY) a.klapyWl = false;
   geografia(x, y, z, p.geo);

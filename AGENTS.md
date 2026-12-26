@@ -125,7 +125,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | Reguła | Obszar |
 |---|---|
 | `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), jedna kamera perspektywy (zablokowana 40° / wolna pod Altem), jeden świat 3D, moduły gry, narzędzie zrzutów, znane długi |
-| `naped-gry` | Nowa gra 3D — napęd i lot między planetami (krok 2): TRAVEL TO, hipercruise i warp w rdzeniu, trasy omijające kule ciał, obraz skoku „kilwater” |
+| `naped-gry` | Napęd nowej gry: TRAVEL TO, hipercruise i warp w rdzeniu, trasy, obraz skoku |
+| `poziom-walki` | Odlot z planety, horyzont, poziom walki, Home |
 | `opor-powietrza` | Nowa gra 3D — opór powietrza: prędkość ustalona i cięższe manewry dużego okrętu z gęstości powietrza, przełącznik F2 |
 | `duzy-uklad` | Nowa gra: układ dużych planet (F2), tabela ciał |
 | `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |

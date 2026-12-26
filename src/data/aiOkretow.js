@@ -39,7 +39,7 @@ export const AI_OKRETOW = Object.freeze({
    */
   // odpychanie: min(`maksGlebia`, głębokość / `zapas`) × siła × limit bojowy; głębokość liczona z drogą hamowania przy
   // ruchu ku kuli; `bezPamieci` — najbliższy punkt odcinka bliżej środka niż ten ułamek strefy: strona objazdu z pamięci
-  kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400, maksGlebia: 2, bezPamieci: 0.2 }),
+  kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400, maksGlebia: 2, bezPamieci: 0.2, przekroj: 1000 }),      // `przekroj` [j.]: od takiej wysokości strefa zwęża się jak kula
   /**
    * PRZY RINGU TERRA NOVY (`ai/ring.js`, tylko z kolizjami w ringu): jak daleko przed dziób patrzy okręt [m], luz między kadłubem a ścianą [m],
    * odsuwanie z bliska [m/s], kąt skrętu sprawdzany naprzód [rad]. `miasto` — przekrój, w który AI nie wlatuje: bok od osi kanału (ujemny ku

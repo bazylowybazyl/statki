@@ -67,7 +67,7 @@ paths:
   OKRĘT ↔ OKRĘT (`ostatniStykOkretu`, taran — nie trafienie pociskiem) działa tłumik kukły (`stabilizuj(…, mocne)`).
 - `ai/pilot.js` — stery z zamiaru (`steryZZamiaru`, czyste) → `krokLotu` (`lot.js`, tabela lotu kadłuba z
   `createDriveTransmission`, ta sama ścieżka co gracz: stan lotu z ciała, prędkość i ω.z z powrotem, poziomowanie, granica
-  ± `LOT_3D.granicaZ` od płaszczyzny startu). Prędkość zadana = prędkość punktu + dolot z hamowaniem tabeli
+  ± `LOT_3D.granicaZ` od poziomu walki — `poziom.js`, reguła `poziom-walki`). Prędkość zadana = prędkość punktu + dolot z hamowaniem tabeli
   (`decel × pilot.hamowanie`) + separacja; kurs: szybki lot dziobem naprzód, wolno — kurs bojowy, cofanie zostaje dziobem
   do wroga (`backFace` capitalAI); pion — regulator ku `zc` z `PION.trzymaj`. Pilot NIE pisze pozycji. Zamiar ma też `limit`
   (najwyższa prędkość zadana) i `wychyl` (ile dziób odchodzi od `face`): używa ich eskorta wezwanych okrętów, reszta ma ∞. Wezwany

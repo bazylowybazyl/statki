@@ -415,7 +415,7 @@ function ustawNaOs(sc, t) {
   const R = g.model.ramaM.R, a = t.T.o.kat - m.s / t.T.o.r, c = Math.cos(a), s = Math.sin(a), vy = b.vel.x * c + b.vel.y * s, d = -m.y;
   // nad kolejką: od wylotu z obwodu aż za poczekalnię, w której czekają platformy
   const H = N.nad, kolejka = !!sc.ruchRingu && m.s > KOLEJKA_TORU.poczekalnia * t.T.o.krok - H.za - 2500 && m.s < t.T.sA + 60000, zNad = kolejka ? Math.max(0, H.wierzch + H.luz - g.d.obrys.z0 - g.d.com[2]) : 0;
-  if (!kolejka && Math.abs(d) < N.blisko && Math.abs(vy) < 6) { t.naOs = false; if (Math.abs(m.z) > 60 && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); return null; }
+  if (!kolejka && Math.abs(d) < N.blisko && Math.abs(vy) < 6) { t.naOs = false; if (Math.abs(m.z) > 60 && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(true); return null; }
   const e = Math.sign(d) * Math.min(N.v, Math.sqrt(2 * N.zapas * (sc.lot.spec.strafeAccel || 40) * Math.abs(d))) - vy, wLewo = e * (s * R[0] - c * R[3]) > 0, S = t.kuOsi.stery;
   for (const k in w) S[k] = w[k];
   S.bokL = Math.abs(e) > 3 && wLewo; S.bokP = Math.abs(e) > 3 && !wLewo;
@@ -478,7 +478,7 @@ export function krokToru(sc, dt) {
     if (t.pusta) { t.s = t.pusta.s; t.v = t.pusta.v; }
     prostujDziob(sc, t);
     // Mały okręt schodzi z niskiej platformy pod płaszczyzną gry: wraca na nią sam, jak po klawiszu Home (R / F przerywa).
-    if (t.odjazd >= P.odjazd) { const { pusta, naOs } = t; t.prawo = null; zdejmijTor(sc); t.pusta = pusta; t.naOs = naOs; if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); }
+    if (t.odjazd >= P.odjazd) { const { pusta, naOs } = t; t.prawo = null; zdejmijTor(sc); t.pusta = pusta; t.naOs = naOs; if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(true); }
     if (t.naOs && sterPilota(sc.wejscie)) t.naOs = false;
     return t.naOs && t.odjazd > P.poziom ? ustawNaOs(sc, t) : null;
   }

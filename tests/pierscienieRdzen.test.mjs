@@ -173,7 +173,7 @@ test('rozbite nie wracają, reset je przywraca, a lustro dostaje każde zdarzeni
   assert.deepEqual([...lustro.pierscienie.zbite], [...pi.zbite]);
 });
 
-test('granica wysokości: przy planecie z pierścieniami jej nie ma, dalej i bez pierścieni działa jak dotąd', BEZ, async () => {
+test('gracz wznosi się bez granicy wysokości przy planecie z pierścieniami i bez niej', BEZ, async () => {
   const wznos = async (pier, r) => {
     const sc = await scenaAi('atlas', []), P = saturn(), b = sc.gracz.model.bodies[0];
     if (pier) ustawPierscienie(sc, [P]); else assert.equal(sc.pierscienie, null);
@@ -183,8 +183,8 @@ test('granica wysokości: przy planecie z pierścieniami jej nie ma, dalej i bez
     return b.pos.z - sc.zStartu;
   };
   assert.ok(await wznos(true, 1.2) > LOT_3D.granicaZ + 250);
-  assert.ok(await wznos(true, 1.4) < LOT_3D.granicaZ + 6);
-  assert.ok(await wznos(false, 1.2) < LOT_3D.granicaZ + 6);
+  assert.ok(await wznos(true, 1.4) > LOT_3D.granicaZ + 250);
+  assert.ok(await wznos(false, 1.2) > LOT_3D.granicaZ + 250);
 });
 
 /** Duży układ z pierścieniami Saturna (pole planety ustawia w grze `duzyUklad.js`). */

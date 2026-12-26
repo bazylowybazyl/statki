@@ -26,7 +26,7 @@ import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, oczkoMod
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
-import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu } from './lot.js';
+import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu, pedOdlotu } from './lot.js';
 import { STAN_TARCZY, POSTAWA_TARCZ } from './tarcze/tarcza.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
@@ -39,6 +39,8 @@ import { krokDoku, pracujWDoku, zdejmijDok } from './dok/dok.js';
 import { nowyZbiornik, zuzywajPaliwo } from './dok/paliwo.js';
 import { nalozUzbrojenie, spisUzbrojenia } from './dok/uzbrojenie.js';
 import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetarny.js';
+import { nowyHoryzont, zerujHoryzont, krokHoryzontu, trzymajKierunek } from './horyzont.js';
+import { zerujPoziom, krokPoziomu } from './poziom.js';
 import { manewryWPowietrzu } from './oporPowietrza.js';
 import { oddajStery } from './aerodynamika.js';
 import { sterujKadlubem, obrocKadlub, wyrownajKadlub, alfaWzdluz } from './obrotKadluba.js';
@@ -66,13 +68,13 @@ export const MASS_PER_AREA = 1.19;            // HULL_BODY_CONFIG.massPerArea gr
 /** Gęstość masy z objętości: 1,19 na j² pola przy średniej wysokości Bellatora (64 j.) — Bellator ma dawną masę. */
 export const GESTOSC = MASS_PER_AREA / 64;
 export const MASA_TARANU = 800000;            // Atlas w silniku gry
-/** Lot 3D gracza (12-09, „fizyka 3d sterowanie 3d. Góra dół”): granica wysokości od płaszczyzny startu [j.],
+/** Lot 3D (12-09, „fizyka 3d sterowanie 3d. Góra dół”): granica wysokości NPC od poziomu walki [j.] (`poziom.js`; gracz nie ma żadnej),
  *  regulacja pochylenia i przechyłu kadłuba gracza [1/s],
  *  wygaszanie obrotu kukieł [1/s] (łagodne — wrak nie kręci się wiecznie, ale kołysze się w 3D). */
 export const LOT_3D = Object.freeze({ granicaZ: 1000, poziomuj: 2.5, gasnieObrotu: 0.25 });
-/** Powrót do płaszczyzny gry (Home): hamowanie dyszami pionu z zapasem [j/s²] (pełne — `PION.trzymaj`), tempo przy samej
+/** Powrót na poziom ringu i planet (Home). Bliżej niż `dysze` [j.] prowadzą dysze pionowe, dalej podróż (`punktPowrotu`): hamowanie dyszami pionu z zapasem [j/s²] (pełne — `PION.trzymaj`), tempo przy samej
  *  płaszczyźnie k · odległość [1/s], koniec — odległość i pion poniżej tylu [j., j/s] przy wyrównanym kadłubie. */
-export const POWROT_PLASZCZYZNY = Object.freeze({ hamowanie: 165, k: 1.2, koniec: 0.5 });
+export const POWROT_PLASZCZYZNY = Object.freeze({ hamowanie: 165, k: 1.2, koniec: 0.5, dysze: 3000 });
 /** Poligon (12-09, „statki lubią wylecieć poza kadr”): kukła po `ciszaS` s bez styku i trafień łagodnie wyhamowuje
  *  ruch postępowy (`gasnieRuchu` [1/s]) — wrak zostaje w zasięgu. W styku i zaraz po nim — pełna fizyka (pęd zachowany). */
 export const POLIGON = Object.freeze({ ciszaS: 2, gasnieRuchu: 0.5 });
@@ -485,6 +487,7 @@ export class ScenaSzkieletu {
     this.trybObrotu = 'dysze';
     this.stabilizacja = true;            // klawisz L (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”)
     this.powrotPlaszczyzny = false;      // klawisz Home: powrót do płaszczyzny gry (reset kasuje)
+    this.horyzont = nowyHoryzont();      // horyzont planety albo kosmosu, z którego gracz ma „górę” (`horyzont.js`)
     this.momentDysz = utworzMoment();
     this._alfaKursu = new Float64Array(2);   // przyspieszenie kursu A / D z dysz [w lewo, w prawo] — model lotu i autopilot
     this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0, mysliwceMs: 0, ringMs: 0, ruchRinguMs: 0 };
@@ -544,19 +547,21 @@ export class ScenaSzkieletu {
     return this.stabilizacja;
   }
   /**
-   * POWRÓT DO PŁASZCZYZNY GRY (klawisz Home; prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do
-   * płaszczyzny gameplayowej”): dysze pionowe prowadzą okręt do wysokości płaszczyzny startu (`zStartu`) i hamują przed
-   * nią, kadłub się wyrównuje (kąt i przechył 0, kurs zostaje). R / F i strzałki przejmują stery (przerywa), drugie
-   * wciśnięcie — przerywa. Nie w locie planetarnym (płaszczyzny gry tam nie ma), w skoku / hipercruise'ie, bez zasilania.
-   * → { wl, powod }.
+   * POWRÓT NA POZIOM RINGU I PLANET (klawisz Home; prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do
+   * płaszczyzny gameplayowej”). Blisko (`POWROT_PLASZCZYZNY.dysze`) dysze pionowe prowadzą okręt do wysokości płaszczyzny
+   * (`zStartu`) i hamują przed nią, kadłub się wyrównuje (kąt i przechył 0, kurs zostaje). R / F i strzałki przejmują stery
+   * (przerywa), drugie wciśnięcie — przerywa. Dalej i znad planety: `podroz` w wyniku, a okręt wiezie automat napędu
+   * (`fizyka.worker.js`, `powrotPodroza`); `tylkoDysze` — tor ringu odstawia okręt sam. Nie w skoku / hipercruise'ie, bez zasilania. → { wl, powod, podroz? }.
    */
-  powrotDoPlaszczyzny() {
+  powrotDoPlaszczyzny(tylkoDysze = false) {
     if (this.powrotPlaszczyzny) { this.powrotPlaszczyzny = false; return { wl: false, powod: 'przerwany' }; }
     const g = this.gracz;
-    const powod = !g || g.zniszczony ? 'okręt zniszczony' : this.planeta21?.aktywna ? 'lot planetarny — tu nie ma płaszczyzny gry'
+    const powod = !g || g.zniszczony ? 'okręt zniszczony'
       : this.tor?.trzyma ? 'okręt na platformie toru' : this.tor?.prowadzi ? 'okręt prowadzi stacja kolei' : this.dok?.faza ? 'okręt trzyma dok'
       : this.naped?.zajety?.() ? 'napęd zajęty (skok / hipercruise)' : !powerAllowsEngines(g) ? 'bez zasilania' : '';
     if (powod) return { wl: false, powod };
+    if (this.naped && !tylkoDysze && (this.planeta21?.aktywna || Math.abs(g.model.bodies[0].pos.z - this.zStartu) > POWROT_PLASZCZYZNY.dysze)) return { wl: true, powod: '', podroz: true };
+    if (this.planeta21?.aktywna) return { wl: false, powod: 'lot planetarny' };
     this.powrotPlaszczyzny = true;
     wyrownajKadlub(this.lot);
     return { wl: true, powod: '' };
@@ -620,7 +625,7 @@ export class ScenaSzkieletu {
     if (dG) {
       this.gracz = new OkretSzkieletu(dG, this.stezenia, this.cfg, 0x7a2a, { lustro: this.lustro, sufitBelek: this.sufitBelek() });
       this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
-      this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna startu (granice wysokości ± LOT_3D.granicaZ)
+      this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna ringu i orbit planet, stała; poziom walki idzie za graczem (`poziom.js`)
       this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
       this.lot.naped = createDriveTransmission({ hullClass: MODELE_SZKIELETU[this.kluczGracza]?.lotGracza || 'atlas' });
       this.lot.spec = this.lot.naped.flightSpec;
@@ -651,6 +656,8 @@ export class ScenaSzkieletu {
     zdejmijTor(this);
     zdejmijDok(this);
     resetLotu(this.planeta21);
+    zerujHoryzont(this.horyzont);
+    zerujPoziom(this);
     this.bomby.wyczysc();
     this.superbronie.reset();
     this.mysliwce?.wyczysc();
@@ -798,7 +805,7 @@ export class ScenaSzkieletu {
       const a = performance.now();
       const b = this.gracz.model.bodies[0], s = this.lot;
       // oś pionowa z modelu lotu (`PION`: R / F na stronie dema, puszczone — pion gaśnie); wysokość w lot.js liczy się w mieście
-      // (granice nad gruntem) — tu stan lotu trzyma środek przedziału, granica ± LOT_3D.granicaZ od płaszczyzny startu
+      // (granice nad gruntem) — tu stan lotu trzyma środek przedziału, a gracz nie ma granicy wysokości
       s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = this.gracz.kurs(); s.omega = b.angVel.z - s.obrotZ;
       // obrót kadłuba strzałkami (`obrotKadluba.js`): pionowa składowa ustawienia z poprzedniego kroku, tryb i stabilizacja
       // sceny (rozkaz `obrotKadluba`), budżet dysz liczony niżej (bez niego — w kinematyce automatu — tryb dawny)
@@ -825,6 +832,9 @@ export class ScenaSzkieletu {
         this.planeta21.oporDawny = this.trybOporu === 'dawny';
         if (!this.planeta21.ustepuje && this.planeta21.osrodek) osrodekStrefy(this.planeta21);
       }
+      const H = this.horyzont, automat = !!(nap?.kinematyka || nap?.stery);
+      krokHoryzontu(H, this.planeta21?.k ?? null, b.pos, this.wejscie.gora || this.wejscie.dol, automat, DT);
+      if (this.planeta21) this.planeta21.horyzont = H.k === this.planeta21.k ? H.t : NaN;
       const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
       s.obrotZ = 0;
       if (nap?.stery || nap?.kinematyka) { wyrownajKadlub(s); s.zadanyKat = nap.kat || 0; }   // dziób ku celowi podróży w 3D
@@ -843,11 +853,17 @@ export class ScenaSzkieletu {
       // moment dysz manewrowych (żywe dysze × ramię / bezwładność kadłuba; tryb TARCZE — moc do pola, × obrotPostawa)
       s.alfaDysz = liczMoment(this.momentDysz, this.gracz, s.spec, s.obrotPostawa);
       if (strefa) oddajStery(strefa,s,wejL);
+      if (strefa && H.obraca) trzymajKierunek(strefa, s, wejL, LOT_3D.poziomuj);
+      if (H.koniec) s.zadanyPrzechyl = 0;            // przechył z obrotu horyzontu nie jest manewrem gracza
       if (!nap?.stery && !strefa?.stan.naGruncie && !strefa?.stan.rozbity) sterujKadlubem(s,wejL,DT);
       const szybowanie = strefa && (strefa.stan.reczny || strefa.hamowanie) ? strefa : null;
       const R = strefa ? null : this.gracz.model.D._refreshRot(b);
       this._kursZDysz(s, strefa, R);
       const pionDziobu = s.zadanyKat && !strefa ? R[6] : 0;
+      // prędkość z odlotu zostaje, dopóki okręt jest na ciągu
+      const v3 = Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z);
+      if (strefa) s.ped = H.t < 1 ? v3 : 0;
+      pedOdlotu(s, v3, wejL.naprzod, DT);
       krokLotu(s, wejL, DT, szybowanie, pionDziobu);
       if (strefa) sterPionowy(strefa, s, wejL, DT);
       else if (this.powrotPlaszczyzny) this._powrot(s, wejL, b, vz0, R);
@@ -880,9 +896,6 @@ export class ScenaSzkieletu {
         }
       }
       else {
-      const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
-      // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
-      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && !this.miastoB?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
       // ze ścianami ringu pole miasta trzyma okręt już tylko nad wodą: mury, grunt i budowle są twarde (`ring/stan.js`)
       if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos, this.ring !== null);
       if (nap?.tor) obrotToru(b, nap, this.sterDysz);
@@ -903,6 +916,7 @@ export class ScenaSzkieletu {
     if (this.gracz?.zniszczony && this.planeta21?.stan.rozbity)
       krokWraku(this.planeta21, this.gracz, DT);
     if (T.aktywny) T.przewiduj(DT);
+    krokPoziomu(this, DT);
     // AI okrętów (krok 5): decyzje w takcie i pilot (stery modelu lotu) — przed krokiem silnika, w miejscu stabilizatorów
     { const a = performance.now(); this.ai.krok(this._krokSwiata); st.aiMs = performance.now() - a; }
     // stabilizatory działających kukieł (przed krokiem silnika: hamują ruch, zanim styk go przeliczy)

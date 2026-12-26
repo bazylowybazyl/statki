@@ -177,6 +177,11 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   Planetą 21 czy Ziemi): „Terra Nova”.
 - 2026-12-22, DOMYŚLNY ŚWIAT: „planety 21 - nowe - musza byc jako domyslne,w raz z nowym ringiem terra novy.” Gra zaczyna się
   w układzie dużych planet przed bramą ringu Terra Novy nad Ziemią (reguła `duzy-uklad`), dawny układ zostaje pod F2.
+- 2026-12-26, EKSPLORACJA A PŁASZCZYZNA GRY: „zastanawiam sie jak polaczyc swobodna eksploracje z plaszczyzną gry. Wyeliminowac
+  plaszczyzne gry i przejsc na pelne 3d? czyz mienic start z planety tak zeby zawsze kierowal gracza na plaszczyzne gry?” Wybór po analizie
+  („Tak, od odlotu”, „bez przelącznika”): płaszczyzna idzie za okrętem. Przy planecie poziomem jest jej horyzont, przy ringu pokład, w pustce
+  wysokość gracza. R prowadzi od planety, gracz nie ma granicy wysokości, Home wraca do ringu na życzenie. Zmienia pas ±1000 j. z D4
+  (`docs/PLAN-lot-wysokosc.md`) na granicę samych NPC. Opis: reguła `poziom-walki`.
 
 ## 2. Stan (2026-12-13)
 

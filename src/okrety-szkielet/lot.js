@@ -94,6 +94,7 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
     obrotPostawa: 1, obrotMaksPostawa: 1,
     // gęste powietrze (`oporPowietrza.js`): mnożnik ciągu bocznego i tłumienie obrotu bez stabilizacji [1/s]
     bokPowietrza: 1, tlumObrotu: 0,
+    ped: 0, pedPoziom: 0,   // pęd wyniesiony znad planety [j/s] (`pedOdlotu`), 0 — zwykłe limity
     struga: STRUGA_LOTU.jalowy,
     przechyl: 0, pochyl: 0, // poza obrazu [rad]
     predkosc: 0,            // prędkość pozioma [j/s]
@@ -133,6 +134,26 @@ function krokKursuDysz(s, ster, wmax, dt) {
   s.omega += zab + s.dKurs;
 }
 
+/** Pion po kroku dysz: rozpędzają najwyżej do `maks`, ale szybszego (po odlocie z planety) nie tną. Przeciw niemu hamują tempem `ham`. */
+function pionBezCiecia(vz, dv, ham, maks = PION.maks) {
+  if (vz >= -maks && vz <= maks) return clamp(vz + dv, -maks, maks);
+  return dv * vz >= 0 ? vz : zbliz(vz, 0, Math.max(Math.abs(dv), ham));
+}
+
+/**
+ * PĘD ODLOTU (gracz): prędkość wyniesiona znad planety jest wyższa niż limit bojowy. Na ciągu zostaje, puszczony gaz wytraca ją
+ * tempem dysz trzymających wysokość, a nie regulatorem napędu. Woła scena przed `krokLotu`; `v` — cała prędkość ciała.
+ */
+export function pedOdlotu(s, v, ciag, dt) {
+  if (!(s.ped > 0)) return;
+  // na ciągu silnik odrabia to, co co krok zjada tłumienie silnika fizyki; większy ubytek (zderzenie, S) zostaje
+  const poziom = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
+  s.ped = Math.min(s.ped, ciag ? v + 60 : v);
+  if (s.ped <= s.spec.maxSpeed) s.ped = 0;
+  // limit regulatora w poziomie: na ciągu reszta pędu ponad to, co jest w pionie, bez ciągu równe hamowanie (pion hamuje osobno)
+  s.pedPoziom = !s.ped ? 0 : ciag ? Math.sqrt(Math.max(0, s.ped * s.ped - s.vz * s.vz)) : Math.max(0, poziom - PION.trzymaj * dt);
+}
+
 /** Jeden krok fizyki lotu (dt — krok stały). */
 export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0) {
   const p = s.p;
@@ -147,6 +168,7 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
   s.hamulec = s.ciag > 0 && !!w.wstecz;
   s.dopalacz = s.ciag > 0 && !!w.dopalacz;
   s.naped.boostLimit = s.dopalacz ? driveBoostSpeed(s.naped) : 0;
+  if (s.ped > 0) s.naped.boostLimit = Math.max(s.naped.boostLimit, s.pedPoziom);
 
   // — automat retro (thrusterModel.resolveRetroThrusterState)
   const vFwd = s.vx * cos + s.vy * sin;
@@ -169,7 +191,7 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
     } else if (pionDziobu) {
       const poziom = a * Math.sqrt(Math.max(0, 1 - pionDziobu*pionDziobu));
       ax += cos * poziom; ay += sin * poziom;
-      if (!w.gora && !w.dol) s.vz = clamp(s.vz + a * pionDziobu * dt, -PION.maks, PION.maks);
+      if (!w.gora && !w.dol) s.vz = pionBezCiecia(s.vz, a * pionDziobu * dt, PION.przysp * dt, Math.max(PION.maks, s.ped * Math.abs(pionDziobu)));
     } else { ax += cos * a; ay += sin * a; }
     // ciąg niesymetryczny (zniszczone silniki po jednej burcie): linia ciągu poza środkiem masy — ZNOS w bok (składowa
     // ciągu w stronę martwych dysz) i moment (niżej, po sterach: skręt w stronę martwych łatwiejszy, w stronę żywych trudniejszy)
@@ -199,7 +221,8 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
     }
   } else {
     // — opór trybu bojowego (gra: pow(linearFriction, dt · 60))
-    const opor = Math.pow(s.naped.linearFriction, dt * 60);
+    // (na ciągu nie zjada pędu z odlotu, bo przy takiej prędkości silnik by go nie odrobił)
+    const opor = s.ped > 0 && glowny > 0 ? 1 : Math.pow(s.naped.linearFriction, dt * 60);
     s.vx *= opor; s.vy *= opor;
 
     // — hamulec S przed wstecznym (gra: tłumik z tabelowym `decel` przeciw całej prędkości)
@@ -230,7 +253,7 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
   if (!szybowanie) {
     // — pion (demo): dysze pionowe, utrzymanie wysokości, granice
     const pion = (w.gora ? 1 : 0) - (w.dol ? 1 : 0);
-    if (pion !== 0) s.vz = clamp(s.vz + pion * PION.przysp * dt, -PION.maks, PION.maks);
+    if (pion !== 0) s.vz = pionBezCiecia(s.vz, pion * PION.przysp * dt, PION.trzymaj * dt);
     else if (!glowny || !pionDziobu) s.vz = zbliz(s.vz, 0, PION.trzymaj * dt);
   }
 

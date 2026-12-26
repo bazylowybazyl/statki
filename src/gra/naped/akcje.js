@@ -14,5 +14,5 @@ export const AKCJE_NAPEDU = Object.freeze([
   // obrót kadłuba (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”): stabilizacja wł. / wył.; powrót do płaszczyzny
   // gry (prośba tego samego dnia) — Home, nad strzałkami (prawa ręka na dziobie i beczce)
   { id: 'naped.stabilizacja', nazwa: 'Stabilizacja obrotu wł. / wył.', rodzaj: 'edge', klawisze: ['KeyL'] },
-  { id: 'naped.plaszczyzna', nazwa: 'Powrót do płaszczyzny gry / przerwij', rodzaj: 'edge', klawisze: ['Home'] }
+  { id: 'naped.plaszczyzna', nazwa: 'Powrót na poziom ringu / przerwij', rodzaj: 'edge', klawisze: ['Home'] }
 ]);

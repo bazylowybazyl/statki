@@ -56,7 +56,7 @@ paths:
 - Pociski, rakiety i wiązki zatrzymuje pierwsza bryła na torze (`odcinek`, jedno wywołanie w `walka._zderzenie`); wytrzymałość ~ r².
 - Zdarzenia `{ nr, ip, k, i, j, m, x, y, z, cx, cy, cz, r, n, predkosc, rodzaj }` są numerowane; lustro trzyma tylko ostatni krok,
   więc czytaj je w `poKrokuFizyki`. F9 przywraca wszystkie bryły.
-- Granica wysokości ±1000 m nie działa bliżej planety niż 1,3 promienia dysku (`wPoblizu`).
+- Gracz lata tu na dowolnej wysokości, jak wszędzie (reguła `poziom-walki`).
 - TRASY (`naped/dysk.js`): podróż do każdego olbrzyma kończy się tuż nad jego strefą lotu, w dzień (`punktNadChmurami`, osie i Słońce w `dzien`
   z `kule.js`), a z pierścieniami na półkuli po oświetlonej stronie dysku. Wiersz pierścieni nic o tym nie mówi. Gęste pierścienie mają osobny cel „Pierścienie Saturna”, 600 km nad dyskiem przy 2,2 promienia. Żaden punkt trasy nie leży
   w warstwie, trasa obok omija cały dysk, skok kursem i ręczny hipercruise wychodzą przed bryłami.
