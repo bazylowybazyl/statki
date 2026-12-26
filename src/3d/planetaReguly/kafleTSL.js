@@ -73,7 +73,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => { const b = zMiejsca(od, wyzej).toVar(); x.assign(mix(texture(atlas[0], b, float(0)), x, m)); y.assign(mix(texture(atlas[1], b, float(0)), y, m)); });
     A.addAssign(vec4(x.rgb.mul(x.rgb), x.a).mul(waga)); B.addAssign(vec4(y.xy.mul(2).sub(1), y.zw).mul(waga));
   }
-  /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }. */
+  /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }, a dla terenu, który sam nakłada cień, także `surowa` (barwa bez cienia) i `cien`. */
   function czytaj(dir, dx, dy, piksel, widac = null) {
     const e = screenUV.x.mul(2).sub(1).div(1.04), poziomow = log2(float(T0).div(piksel.mul(OSTROSC))).sub(zapas.mul(e.mul(e))).toVar(), A = vec4(0).toVar(), B = vec4(0).toVar();
     // Przy widnokręgu piksel jest wydłużony: kilka odczytów wzdłuż niego zamiast rozmycia w obie strony.
@@ -83,7 +83,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     const wc = A.a.mul(255).sub(128).toVar(), cien = max(0, wc.div(-128)).mul(zestaw.dane.ileCienia ?? 1);
     const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
     // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia.
-    return { barwa: A.rgb.mul(cien.oneMinus()), woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
   }
 
   // ── Klatka ──

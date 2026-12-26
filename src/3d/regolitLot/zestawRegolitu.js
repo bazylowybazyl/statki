@@ -3,8 +3,9 @@
 import * as TSL from 'three/tsl';
 import { Data3DTexture, FloatType, RGBAFormat } from 'three/webgpu';
 import { daneRegul, dwuliniowo, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
-import { SIATKA_OBIEKTOW, SIATKA_TRAS, TABLICA } from '../planetaReguly/siecObiektow.js';
+import { SIATKA_OBIEKTOW, SIATKA_TRAS, TABLICA, WIERSZE_LUKOW } from '../planetaReguly/siecObiektow.js';
 import { NACHYLENIE } from '../../game/planeta21/regolit.js';
+import { PROFIL_LUNY, PROFIL_MERKUREGO } from '../../game/planeta21/profileRegolitu.js';
 import { MLODE as MLODE_LUNY, R_LUNY } from './daneLuny.js';
 import { MLODE as MLODE_MERKUREGO, R_MERKUREGO } from './daneMerkurego.js';
 import { regulyLuny } from './regulyLuny.js';
@@ -13,14 +14,14 @@ import { regulyMerkurego } from './regulyMerkurego.js';
 const { float, floor, int, ivec2, ivec3, mix, select, texture3D, textureLoad, vec2, vec4 } = TSL;
 // Rzędy tablic zależą od liczby tras i obiektów. Są stałą shadera, więc stoją tutaj, a `wczytaj` sprawdza je z danymi.
 const CIALA = {
-  merkury: { R: R_MERKUREGO, nazwa: 'Merkury', reguly: regulyMerkurego, mlodych: MLODE_MERKUREGO.length, luki: 4, obiekty: 1 },
-  luna: { R: R_LUNY, nazwa: 'Luna', reguly: regulyLuny, mlodych: MLODE_LUNY.length, luki: 1, obiekty: 1 }
+  merkury: { R: R_MERKUREGO, nazwa: 'Merkury', reguly: regulyMerkurego, profil: PROFIL_MERKUREGO, mlodych: MLODE_MERKUREGO.length, luki: 4, obiekty: 1 },
+  luna: { R: R_LUNY, nazwa: 'Luna', reguly: regulyLuny, profil: PROFIL_LUNY, mlodych: MLODE_LUNY.length, luki: 1, obiekty: 1 }
 };
 
-export function zestawRegolitu(nazwa, profil) {
-  const C = CIALA[nazwa], zwykla = { filtr: false }, liczby = { filtr: false, typ: FloatType }, pole = (co, w, h, o = zwykla) => polePlanety(`${C.nazwa} — ${co}`, w, h, o);
+export function zestawRegolitu(nazwa) {
+  const C = CIALA[nazwa], { profil } = C, zwykla = { filtr: false }, liczby = { filtr: false, typ: FloatType }, pole = (co, w, h, o = zwykla) => polePlanety(`${C.nazwa} — ${co}`, w, h, o);
   const dane = daneRegul(C.R), stoki = pole('nachylenia', 2048, 1024), cechy = pole('poziom lawy', 1024, 512), krainy = pole('krainy', 512, 256), mlode = pole('młode kratery', C.mlodych, 3, liczby);
-  const luki = pole('łuki tras', TABLICA.w, 3 * C.luki, liczby), obiekty = pole('obiekty', TABLICA.w, 3 * C.obiekty, liczby);
+  const luki = pole('łuki tras', TABLICA.w, WIERSZE_LUKOW * C.luki, liczby), obiekty = pole('obiekty', TABLICA.w, 3 * C.obiekty, liczby);
   const ktoTrasy = pole('trasy w pobliżu', SIATKA_TRAS.w * SIATKA_TRAS.ile / 2, SIATKA_TRAS.h), ktoObiekt = pole('obiekty w pobliżu', SIATKA_OBIEKTOW.w * SIATKA_OBIEKTOW.ile / 2, SIATKA_OBIEKTOW.h);
   const kostka = new Data3DTexture(null, 64, 64, 64); kostka.name = C.nazwa + ' — kostka szumu gruntu'; kostka.format = RGBAFormat;
   dane.tekstury.push(stoki, cechy, krainy, mlode, luki, obiekty, ktoTrasy, ktoObiekt, kostka);
@@ -43,7 +44,7 @@ export function zestawRegolitu(nazwa, profil) {
   return { dane, grunt, noc, tekstury: dane.tekstury,
     /** Liczby → karta, raz na stronę. `baza` — adres strony. */
     wczytaj: baza => wczytane ??= policz(nazwa, new URL('assets/planety/solar/', baza).href, profil).then(d => {
-      if (d.luki.length !== 4 * TABLICA.w * 3 * C.luki || d.obiekty.length !== 4 * TABLICA.w * 3 * C.obiekty) throw new Error(`${C.nazwa}: inna liczba rzędów tablic tras albo obiektów`);
+      if (d.luki.length !== 4 * TABLICA.w * WIERSZE_LUKOW * C.luki || d.obiekty.length !== 4 * TABLICA.w * 3 * C.obiekty) throw new Error(`${C.nazwa}: inna liczba rzędów tablic tras albo obiektów`);
       const zRG = new Uint8Array(2 * d.stoki.length); for (let i = 0, j = 0; i < d.stoki.length; i += 2, j += 4) { zRG[j] = d.stoki[i]; zRG[j + 1] = d.stoki[i + 1]; }
       dane.wczytaj(d.rzezba);
       for (const [t, tab] of [[stoki, zRG], [cechy, d.cechy], [krainy, d.krainy], [mlode, d.mlode], [luki, d.luki], [obiekty, d.obiekty], [ktoTrasy, d.ktoTrasy], [ktoObiekt, d.ktoObiekt], [kostka, d.kostka]]) { t.image.data = tab; t.needsUpdate = true; }

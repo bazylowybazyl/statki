@@ -2,6 +2,7 @@
 // pochylenie i światła nocy liczy z reguł w pikselu. Każda planeta daje własny zestaw reguł, reszta jest wspólna.
 import * as TSL from 'three/tsl';
 import { PlanetBodyNodeMaterial, registerPlanetFlowKind } from '../planet3d.assets.tsl.js';
+import { zestawRegolitu } from '../regolitLot/zestawRegolitu.js';
 import { zestawZiemi } from '../ziemiaLot/zestawZiemi.js';
 import { kafleKuli } from './kafleTSL.js';
 import { gruntPiksela } from './zDaleka.js';
@@ -9,7 +10,7 @@ import { gruntPiksela } from './zDaleka.js';
 const { cross, dFdx, dFdy, dot, length, max, min, normalize, smoothstep, sqrt, transformNormalToView, vec3 } = TSL;
 
 /** Planety z reguł: id → funkcja, która oddaje { grunt(dir, piksel), noc?(wynik), dane } na działaniach TSL. */
-const ZESTAWY = { ziemia: zestawZiemi };
+const ZESTAWY = { ziemia: zestawZiemi, merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
 const gotowe = new Map();
 /** Zestaw planety, jeden na stronę. */
 export function zestawPlanety(id) {

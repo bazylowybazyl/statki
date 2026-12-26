@@ -96,7 +96,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
   const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
-    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
+    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom, zestaw: dodatek?.zestaw });
   const { oslona } = obraz;
   // Światło wybuchów i strzałów: przed dodatkiem planety i rozgrzewką, bo materiały pytają o nie przy budowie.
   const walka = core.fx?.grid ? obraz.uniformy.walka = walkaPlanety(core.fx.grid, obraz.uniformy, cienWzgorz(obraz.wysokosc, { R: k.R, szczyt: pole.szczyt })) : null;

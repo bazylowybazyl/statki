@@ -32,6 +32,8 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // Luna w skali lotu (`src/gra/planeta21/planetyLotu.js`) ma materiał planety, te same mapy co księżyc przy Ziemi.
     lunaLot: { day: 'assets/planety/solar/moons/luna_hf_color.jpg', night: 'assets/planety/solar/moons/luna_hf_night.jpg',
         normal: 'assets/planety/solar/moons/luna_hf_normal.jpg' },
+    // Merkury i Luna bez żadnej mapy (`src/3d/regolitLot/`).
+    mercuryReguly: { reguly: 'merkury', specular: 0.6 }, lunaReguly: { reguly: 'luna' },
     // Mars w trakcie terraformacji: ocean północny, morza Hellas i Argyre, zieleń; gęstsze powietrze (mgiełka
     // mocniej niż dziś, nadal błękitne zachody — beta z większym R)
     mars: { day: 'assets/planety/solar/mars/mars_hf_color.jpg', night: 'assets/planety/solar/mars/mars_hf_night.jpg',

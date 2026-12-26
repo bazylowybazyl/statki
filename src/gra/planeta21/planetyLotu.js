@@ -34,6 +34,14 @@ import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js
 
 const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
+/** Przełącznik „z generatora / z mapą” ciała bez powietrza. Tymczasowy: czeka na ocenę użytkownika, potem mapy znikają. */
+const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'przeladuj', domyslna: 'mapa', mapy: { generator: mapy },
+  opis: `Skąd bierze się wygląd. Z generatora: barwa, kratery, drogi, zakłady i światła liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.`,
+  opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] });
+/** Dodatek obrazu ciała z reguł. Z mapą nie robi nic. */
+const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja) => k.zrodlo === 'generator'
+  ? (await import('../../3d/regolitLot/regolitLot.js')).utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, CIALA_LOTU[k.id].poziom) : null;
+
 export const PLANETY_LOTU = {
   mars: {
     nazwa: 'Mars',
@@ -76,6 +84,8 @@ export const PLANETY_LOTU = {
     // Przy orbitach ×10 Słońce stoi 3,4 mln m od środka planety, ledwie półtora jej promienia.
     skala: 20,
     cialo: { glob: 2439400, jasnosc: 1.45 },
+    zrodlo: zGeneratora('merkuryObraz', 'Merkury', 'mercuryReguly'),
+    dodatek: zRegul('merkury'),
     pole: () => regolit('mercury', 'mercury/mercury_lot.bin', 'PROFIL_MERKUREGO'),
     opis: () => regolit('mercury', null, 'PROFIL_MERKUREGO')
   },
@@ -108,6 +118,8 @@ export const PLANETY_LOTU = {
     zGory: { kat: 8, pole: 7000 },
     globus: [145000, 245000],
     cialo: { mapy: 'lunaLot', glob: 1737400 },
+    zrodlo: zGeneratora('lunaObraz', 'Luna', 'lunaReguly'),
+    dodatek: zRegul('luna'),
     dodaj: dodajLune,
     pole: () => regolit('luna', 'moons/luna_lot.bin', 'PROFIL_LUNY'),
     opis: () => regolit('luna', null, 'PROFIL_LUNY')

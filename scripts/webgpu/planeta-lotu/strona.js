@@ -35,6 +35,8 @@ async function start() {
   if (p21) dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb);
   const k = uklad.ladowanie ?? uklad.planeta21, cialo = uklad.planets.find(p => p.id === k.id) ?? k, wyglad = PLANETY_LOTU[k.id]?.wyglad;
   if (wyglad) ustawWyglad(k, args.get(wyglad.id) ?? wyglad.domyslna);
+  const zrodlo = PLANETY_LOTU[k.id]?.zrodlo;
+  if (zrodlo) { k.zrodlo = args.get(zrodlo.id) ?? zrodlo.domyslna; k.mapy = zrodlo.mapy[k.zrodlo] ?? k.mapy; }
   // `?slonce=duzy` — Słońce tak, jak stoi w domyślnym układzie dużych planet; liczba — kąt [°] wokół planety.
   if (args.has('slonce')) {
     const s = args.get('slonce'), D = Math.PI / 180;

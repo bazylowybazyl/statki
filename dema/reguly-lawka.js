@@ -5,10 +5,9 @@ import '../src/3d/tsl/pamiecTypow.js';
 import { kafleKuli } from '../src/3d/planetaReguly/kafleTSL.js';
 import { zestawRegolitu } from '../src/3d/regolitLot/zestawRegolitu.js';
 import { zestawZiemi } from '../src/3d/ziemiaLot/zestawZiemi.js';
-import { PROFIL_LUNY, PROFIL_MERKUREGO } from '../src/game/planeta21/profileRegolitu.js';
 import { kierunekMiejsca } from '../src/3d/planetaReguly/siecObiektow.js';
 
-const ZESTAWY = { ziemia: zestawZiemi, merkury: () => zestawRegolitu('merkury', PROFIL_MERKUREGO), luna: () => zestawRegolitu('luna', PROFIL_LUNY) };
+const ZESTAWY = { ziemia: zestawZiemi, merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
 const L = window.__lawka = { gotowe: false, blad: null };
 try {
   const adapter = await navigator.gpu.requestAdapter(), chce = ['maxSampledTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxBufferSize', 'maxTextureDimension2D', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupStorageSize'];
