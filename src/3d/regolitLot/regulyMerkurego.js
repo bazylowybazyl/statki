@@ -17,7 +17,7 @@ const PAL = wLiniowe({
 const NOC = wLiniowe({ sod: '#ffb35a', biel: '#fff1d8', huta: '#ff6a2a', zar: '#ff3a10', tor: '#bfe0ff', zimna: '#d8e8ff' });
 
 // Pomiar MESSENGER-a jest gładszy niż LOLA, więc te same kratery potrzebują w świetle większego przewyższenia.
-const PRZEWYZSZENIE = [8, 8, 2.2];
+const PRZEWYZSZENIE = [3.2, 5.5, 1.7];
 
 export function regulyMerkurego(T, D) {
   D.przewyzszenie = PRZEWYZSZENIE;

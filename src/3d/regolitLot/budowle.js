@@ -69,14 +69,18 @@ export function budowle(T, D, t, G) {
     const b = dot(p, kier).div(garby).toVar(), droga = sqrt(max(b.mul(b).sub(u.mul(u)).add(1), 0)).sub(b).toVar(), cien = smoothstep(-0.006, 0.006, x.mul(GLEB * 1.25).sub(tg.mul(droga))).mul(maska).toVar();
     // Zwałowiska: płaskie wierzchy w dwóch piętrach, strome boki, w co drugim sektorze.
     const sekt = kat.div(TAU).add(0.5).mul(7).add(o.losA).toVar(), nr = floor(sekt).toVar(), ls = D.losowe(vec3(nr.sub(floor(nr.div(7)).mul(7)), floor(o.losA.mul(997)), 3)).toVar(), wS = abs(sekt.sub(nr).sub(0.5)).toVar();
-    const zasieg = ls.y.mul(0.55).add(1.34).toVar(), odBrzegu = min(min(u.sub(1.13), zasieg.sub(u)), float(0.43).sub(wS).mul(u).mul(0.86)).add(szum.y.mul(0.05)).add(szum.z.mul(0.03)).toVar();
-    const jest = step(0.45, ls.x), zwal = clamp(odBrzegu.div(max(os, 0.004)).add(0.5), 0, 1).mul(jest).toVar(), pietro = clamp(odBrzegu.sub(ls.z.mul(0.06).add(0.07)).div(max(os, 0.004)).add(0.5), 0, 1).mul(jest).toVar();
-    const stok = (d, sz) => pokrycie(d, float(0), float(sz), max(os, 0.002)).mul(jest), kuSrodkowi = step(zasieg.add(1.13).mul(0.5), u).mul(2).sub(1).negate().toVar(), boki = stok(odBrzegu, 0.045).add(stok(odBrzegu.sub(ls.z.mul(0.06).add(0.07)), 0.035)).toVar();
+    // Obrys zwału to wycinek pierścienia o zaokrąglonych rogach: `naroze` jest odległością od niego po promieniu i w bok, `odBrzegu` rośnie do środka.
+    const RB = 0.13, zasieg = ls.y.mul(0.5).add(1.42).toVar(), srodek = zasieg.add(1.13).mul(0.5).toVar(), naroze = vec2(abs(u.sub(srodek)).sub(zasieg.sub(srodek)).add(RB), wS.sub(0.43).mul(u).mul(0.86).add(RB)).toVar();
+    const odBrzegu = float(RB).sub(length(max(naroze, 0))).sub(min(max(naroze.x, naroze.y), 0)).add(szum.y.mul(0.05)).add(szum.z.mul(0.03)).toVar();
+    const jest = step(0.45, ls.x), wys2 = ls.z.mul(0.06).add(0.1).toVar(), zwal = smoothstep(float(0).sub(os), max(os, 0.035), odBrzegu).mul(jest).toVar(), pietro = smoothstep(wys2.sub(max(os, 0.03)), wys2.add(max(os, 0.03)), odBrzegu).mul(jest).toVar();
+    // Skarpa to miękki wał nachylenia szeroki na dziesiątą część promienia misy, a nie obwódka: w górę, prostopadle do obrysu zwału.
+    const skarpa = d => { const x = d.div(max(os, 0.045)); return exp(x.mul(x).negate()); }, styczna = vec2(k.y.negate(), k.x), os2 = max(naroze, 0).add(vec2(step(naroze.y, naroze.x), step(naroze.x, naroze.y)).mul(1e-3)).toVar(), wBok = os2.div(length(os2)).toVar();
+    const wGore = k.mul(step(srodek, u).mul(-2).add(1)).mul(wBok.x).add(styczna.mul(step(0.5, sekt.sub(nr)).mul(-2).add(1)).mul(wBok.y)).toVar(), boki = skarpa(odBrzegu.sub(0.05)).add(skarpa(odBrzegu.sub(wys2)).mul(0.6)).mul(jest).toVar();
     const obwod = pokrycie(abs(u.sub(1.065)).mul(o.r), float(-1), max(o.r.mul(0.012), 170), piksel).mul(odw(zwal)).toVar();
     // Ciemny rozrzut po strzałach: smugi promieniste, nie równa plama.
     const smugi = t.stok(vec3(k.x.mul(4.5), k.y.mul(4.5), u.mul(0.7).add(o.losA.mul(50)))).w.mul(0.65).add(t.stok(vec3(k.x.mul(13), k.y.mul(13), u.mul(1.3).add(o.losB.mul(50)))).w.mul(0.5)).toVar();
     const aureola = odw(smoothstep(1, smugi.mul(1.7).add(2.05).max(1.15), u)).mul(smoothstep(-0.4, 0.25, smugi).mul(0.6).add(0.4)).mul(odw(maska)).toVar();
-    const g = k.mul(poziomo.mul(maska)).add(k.mul(kuSrodkowi).mul(boki).mul(0.4)).toVar();
+    const g = k.mul(poziomo.mul(maska)).add(wGore.mul(boki).mul(0.17)).toVar();
     return { maska, zwal, pietro, sciana, zjazd: zjazd.mul(maska).toVar(), dno: smoothstep(0.9, 1, x).toVar(), obwod, aureola, g: vec2(g.x.div(ex), g.y).toVar(), cien, kat, u, x, los: ls };
   }
 
