@@ -3,7 +3,6 @@
 import { teren } from '../planetaReguly/teren.js';
 import { bezPowietrza } from '../planetaReguly/bezPowietrza.js';
 import { siec } from '../planetaReguly/siecObiektow.js';
-import { PROFIL_LUNY } from '../../game/planeta21/profileRegolitu.js';
 import { budowle } from './budowle.js';
 import { RODZAJ } from './daneLuny.js';
 import { kolor } from './regulyMerkurego.js';
@@ -17,7 +16,7 @@ const NOC = wLiniowe({ biel: '#fff4e2', cieplo: '#ffd9a0', niebo: '#a9d2ff', cze
 
 export function regulyLuny(T, D) {
   const { If, abs, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, step, vec2, vec3, vec4 } = T;
-  const t = teren(T, D), B = bezPowietrza(T, D, t, PROFIL_LUNY), G = siec(T, D, t), F = budowle(T, D, t, G), { wchodzi } = t, { pokrycie, rytm } = G, P3 = k => vec3(...PAL[k]), N3 = k => vec3(...NOC[k]), odw = x => x.oneMinus();
+  const t = teren(T, D), B = bezPowietrza(T, D, t), G = siec(T, D, t), F = budowle(T, D, t, G), { wchodzi } = t, { pokrycie, rytm } = G, P3 = k => vec3(...PAL[k]), N3 = k => vec3(...NOC[k]), odw = x => x.oneMinus();
 
   function grunt(dir, piksel) {
     const m = t.miejsce(dir), K = B.ksztalt(m, piksel), g = K.g, h = K.h, pom = vec2(K.pom.y, K.pom.z).toVar(), stokPomiaru = length(pom).toVar(), cechy = D.cechy(m.uv).toVar();
@@ -28,7 +27,7 @@ export function regulyLuny(T, D) {
 
     // ── Wyżyny i morza ──
     const kraina = D.krainy(vec2(fract(m.uv.x.add(duze.x.mul(0.01)).add(duze.y.mul(0.007))), clamp(m.uv.y.add(duze.y.mul(0.014)).sub(duze.z.mul(0.006)), 0, 1))).toVar(), ton = kraina.x.mul(2).sub(1).toVar(), cieplo = kraina.y;
-    const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma); const Z = B.lawa(cechy, h, sigma, duze.z.mul(60).add(duze.w.mul(40)).add(male.x.mul(18)).add(male.y.mul(9)), duze.y.mul(0.35).add(duze.z.mul(0.3)).add(duze.w.mul(0.12)), stokPomiaru, piksel), morze = Z.lawa, garb = B.garby(m, K.pom.x, sigma);
+    const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma); const Z = B.lawa(cechy, h, sigma, duze.z.mul(60).add(duze.w.mul(40)).add(male.x.mul(18)).add(male.y.mul(9)), duze.y.mul(0.35).add(duze.z.mul(0.3)).add(duze.w.mul(0.16)).add(male.x.mul(0.08)).add(male.y.mul(0.05)), stokPomiaru, piksel), morze = Z.lawa, garb = B.garby(m, K.pom.x, sigma);
     const jasno = float(0.31).add(ton.mul(0.48)).add(duze.x.mul(0.26)).add(duze.y.mul(0.3)).add(duze.z.mul(0.18)).add(duze.w.mul(0.08)).add(garb.x.mul(0.11)).add(garb.y.mul(0.05)).add(smoothstep(0.06, 0.4, stokPomiaru).mul(0.24)).add(B.osypiska(m, pom, piksel, kepy).mul(0.16)).toVar();
     const barwa = mix(mix(P3('wyzynaCiemna'), P3('wyzyna'), smoothstep(-0.1, 0.5, jasno)), P3('wyzynaJasna'), smoothstep(0.45, 1.1, jasno)).toVar();
     const mlode = B.promienie(m, piksel, kepy);
@@ -38,7 +37,7 @@ export function regulyLuny(T, D) {
     const jm = float(0.42).add(ton.mul(0.42)).add(wylew.mul(0.13)).sub(wylew2.mul(0.14)).add(rwany.mul(0.1)).add(garb.x.mul(0.05)).toVar(), lawa = mix(P3('morzeCiemne'), mix(P3('morze'), P3('morzeJasne'), smoothstep(0.5, 1, jm)), smoothstep(0, 0.5, jm)).toVar();
     lawa.assign(mix(lawa, P3('morzeCieple'), clamp(cieplo.mul(0.75).add(wylew.mul(0.12)), 0, 0.8).mul(smoothstep(0, 0.4, jm))));
     // Brzeg jest ostry tylko u stóp gór. Wał krateru na morzu i niski grzbiet są wymieszane z bazaltem: jaśnieją z wysokością, bez obwódki.
-    const gorzysto = smoothstep(70, 190, sigma).toVar(), nadMorze = max(smoothstep(-30, 1000, Z.nad.add(rwany.mul(260))), odw(morze).mul(gorzysto).mul(0.6)).toVar();
+    const gorzysto = smoothstep(70, 190, sigma).toVar(), nadMorze = max(smoothstep(-30, 1000, Z.nad.add(rwany.mul(260))), odw(morze).mul(gorzysto).mul(0.36)).toVar();
     // Głębokie misy na morzach są młodsze od lawy: ich dna nie są czarne.
     barwa.assign(mix(barwa, mix(mix(lawa, P3('morzeJasne'), smoothstep(420, 1300, Z.nad.negate()).mul(0.8)), barwa, nadMorze.mul(0.95).add(0.02)), Z.strefa.mul(odw(mlode.pokrywa))));
     barwa.mulAssign(ziarno.mul(0.16).add(1)); barwa.mulAssign(K.swiezy.mul(0.6).add(smoothstep(0.34, 0.8, length(g)).mul(0.25)).add(1));

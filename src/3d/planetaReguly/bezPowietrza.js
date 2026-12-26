@@ -5,16 +5,16 @@
 //   kostka(vec3)      bajty kostki szumu silnika (`szum3D(21)`, 64³) pod adresem całkowitym, 0…1. Z niej są kratery i fale terenu, więc układ musi być ten sam.
 //   stoki(uv)         vec2: zmierzone nachylenie (tangens) na miejscu i w okolicy (`poleRegolitu`)
 //   cechy(uv)         vec4: poziom zalania lawą [m], waga morza, nierówność okolicy √σ·8/255, — (`scripts/planety/morza-lawy.py`)
+//   profil            profil gruntu z terenu (`profileRegolitu.js`): stamtąd idą te same tabele fal i kraterów
 //   mlody(wiersz, nr) tabela młodych kraterów (`tabelaMlodych`), `ileMlodych` ich liczba
 import { AMPLITUDY, SKALE, kierunek } from '../../game/planeta21/pole.js';
 import { ELIPSA_KRATERU, GRZBIET_KRATERU, MISA_KRATERU, PROMIEN_KRATERU, SZCZEGOL_KRATERU, WAL_KRATERU, ZASIEG_KRATERU } from '../../game/planeta21/kratery.js';
 import { udzialFali } from '../../game/planeta21/regolit.js';
-import { BIAS } from '../../game/planeta21/rzezbaPomiaru.js';
 import { teren } from './teren.js';
 
 const TAU = Math.PI * 2, DNO = 0.4, NAJDROBNIEJSZA = 7;   // oktawa 65 m: drobniejszych teksel kafla nie niesie, rysuje je sam teren
 /** Tyle razy rzeźba w świetle jest wyższa niż naprawdę, gdy patrzymy z daleka. Przy gruncie jest prawdziwa. Cienie liczą się z niższą, bo rosłyby na pół kadru. */
-const PRZEWYZSZENIE = [3, 7], W_CIENIU = 1.3;
+const PRZEWYZSZENIE = [3, 7], W_CIENIU = 1.3;       // [od 320 m, od 6 km na piksel]; ciało o gładszym pomiarze podaje `D.przewyzszenie`
 
 /** Młode kratery: [długość, szerokość, promień [km], moc 0…1, zasięg promieni w promieniach, liczba długich promieni, omijany kierunek [°] albo null] → dwa wiersze po 4 liczby. */
 export function tabelaMlodych(lista) {
@@ -28,9 +28,10 @@ export function tabelaMlodych(lista) {
   return { dane, w, h: 3 };
 }
 
-export function bezPowietrza(T, D, t, profil) {
+export function bezPowietrza(T, D, t) {
   const { If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log2, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, vec2, vec3, vec4 } = T, R = D.R;
-  const { wchodzi, odbij } = t, odw = x => x.oneMinus(), { prog, fale, kratery } = profil.regolit;
+  const { wchodzi, odbij, BIAS } = t, odw = x => x.oneMinus(), { prog, fale, kratery } = D.profil.regolit;
+  const [naSrednio, naDaleko] = D.przewyzszenie ?? PRZEWYZSZENIE;
   const tK = teren(T, { ...D, losowe: p => D.kostka(p.mul(vec3(13, 19, 23))) });
   const naStyczna = (m, v) => vec2(dot(v, m.E), dot(v, m.N));
 
@@ -126,7 +127,7 @@ export function bezPowietrza(T, D, t, profil) {
   }
 
   /** Pochylenie dla światła: z daleka przewyższone, przy gruncie prawdziwe, strome ściany łagodnie ścięte do zakresu zapisu. */
-  const naSwiatlo = (g, piksel) => { const p = mix(1, PRZEWYZSZENIE[0], smoothstep(40, 320, piksel)).add(smoothstep(500, 6000, piksel).mul(PRZEWYZSZENIE[1] - PRZEWYZSZENIE[0])).toVar(); return g.mul(p).div(length(g).mul(p).mul(0.8).add(1)); };
+  const naSwiatlo = (g, piksel) => { const p = mix(1, naSrednio, smoothstep(40, 320, piksel)).add(smoothstep(500, 6000, piksel).mul(naDaleko - naSrednio)).toVar(); return g.mul(p).div(length(g).mul(p).mul(0.8).add(1)); };
 
   /** Grzbiet czy niecka: wysokość względem okolicy ok. 9 i 34 km w miarze jej nierówności, −1,5…1,5. Dna kraterów są ciemniejsze, wały i grzbiety jaśniejsze. */
   function garby(m, wys, sigma) {
@@ -147,7 +148,7 @@ export function bezPowietrza(T, D, t, profil) {
    * wyższe niż poziom, ale okolica jest tam gładka (`sigma`), więc poziom się dla nich podnosi. Inaczej wychodziły jasne wyspy pośrodku morza.
    */
   function lawa(cechy, h, sigma, szum, rwie, stokPomiaru, piksel) {
-    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(0.36, 0.5, cechy.y.add(rwie)).toVar();
+    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(0.425, 0.445, cechy.y.add(rwie)).toVar();
     return { lawa: odw(smoothstep(pol.negate(), pol, nad)).mul(strefa).toVar(), nad, strefa };
   }
 

@@ -157,5 +157,5 @@ export function teren(T, D) {
     return vec4(n.xyz.mul(znak.mul(-12.4).mul(g)), g.mul(g).mul(2).sub(0.65)).toVar();
   }
 
-  return { miejsce, pomiar, gory, cien, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, gory, cien, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE, BIAS };
 }

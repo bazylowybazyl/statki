@@ -3,7 +3,6 @@
 import { teren } from '../planetaReguly/teren.js';
 import { bezPowietrza } from '../planetaReguly/bezPowietrza.js';
 import { siec } from '../planetaReguly/siecObiektow.js';
-import { PROFIL_MERKUREGO } from '../../game/planeta21/profileRegolitu.js';
 import { budowle } from './budowle.js';
 import { RODZAJ } from './daneMerkurego.js';
 
@@ -11,15 +10,19 @@ const lin = v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 export const kolor = s => [1, 3, 5].map(i => lin(parseInt(s.slice(i, i + 2), 16) / 255));
 const wLiniowe = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, kolor(v)]));
 const PAL = wLiniowe({
-  ciemna: '#4b4b4d', skala: '#7e7d7c', jasna: '#a9a7a5', lawa: '#918e8b', braz: '#8d8078', promien: '#d6d5d8', zbocze: '#b3b1af',
+  ciemna: '#4b4b4d', skala: '#7e7d7c', jasna: '#a9a7a5', lawa: '#918e8b', braz: '#8d8078', promien: '#e4e3e7', zbocze: '#b3b1af',
   dno: '#33353a', polka: '#5b5d61', sciana: '#43454a', halda: '#9d9a94', haldaJasna: '#b8b5ae', zuzel: '#262322', zuzelRdza: '#4a382d', hala: '#c2c1bc', halaCiemna: '#66676b', plac: '#86857f', ulica: '#4a4b4e',
   panel: '#1d2333', rama: '#454c5a', tor: '#303235', pobocze: '#57585a', kurz: '#b9b7b3', lod: '#d9e2e8', lodBrudny: '#8f969b', stal: '#aeb1b4'
 });
 const NOC = wLiniowe({ sod: '#ffb35a', biel: '#fff1d8', huta: '#ff6a2a', zar: '#ff3a10', tor: '#bfe0ff', zimna: '#d8e8ff' });
 
+// Pomiar MESSENGER-a jest gładszy niż LOLA, więc te same kratery potrzebują w świetle większego przewyższenia.
+const PRZEWYZSZENIE = [6.5, 10];
+
 export function regulyMerkurego(T, D) {
+  D.przewyzszenie = PRZEWYZSZENIE;
   const { If, abs, clamp, dot, exp, float, floor, fract, length, max, min, mix, sin, smoothstep, step, vec2, vec3, vec4 } = T;
-  const t = teren(T, D), B = bezPowietrza(T, D, t, PROFIL_MERKUREGO), G = siec(T, D, t), F = budowle(T, D, t, G), { wchodzi } = t, { pokrycie, rytm } = G, P3 = k => vec3(...PAL[k]), N3 = k => vec3(...NOC[k]), odw = x => x.oneMinus();
+  const t = teren(T, D), B = bezPowietrza(T, D, t), G = siec(T, D, t), F = budowle(T, D, t, G), { wchodzi } = t, { pokrycie, rytm } = G, P3 = k => vec3(...PAL[k]), N3 = k => vec3(...NOC[k]), odw = x => x.oneMinus();
 
   /** Grunt w punkcie kuli `dir` przy pikselu `piksel` [m]: albedo, połysk (`woda`), nachylenie dla światła (wschód, północ), wysokość, cień i światła nocy. */
   function grunt(dir, piksel) {
@@ -34,11 +37,11 @@ export function regulyMerkurego(T, D) {
     // ── Skała, lawa, krainy ──
     const kraina = D.krainy(vec2(fract(m.uv.x.add(duze.x.mul(0.012)).add(duze.y.mul(0.006))), clamp(m.uv.y.add(duze.y.mul(0.014)).sub(duze.z.mul(0.006)), 0, 1))).toVar(), ton = kraina.x.mul(2).sub(1).toVar(), braz = kraina.y;
     const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma);
-    const { lawa } = B.lawa(cechy, h, sigma, duze.z.mul(130).add(duze.w.mul(70)).add(male.x.mul(30)).add(male.y.mul(14)), duze.y.mul(0.3).add(duze.z.mul(0.25)), stokPomiaru, piksel);
+    const { lawa } = B.lawa(cechy, h, sigma, duze.z.mul(130).add(duze.w.mul(70)).add(male.x.mul(30)).add(male.y.mul(14)), duze.y.mul(0.3).add(duze.z.mul(0.25)).add(duze.w.mul(0.16)).add(male.x.mul(0.08)).add(male.y.mul(0.05)), stokPomiaru, piksel);
     // Wylewy: na równinie lawy kolejne pokrywy różnią się odcieniem i kończą ostrym, zatokowym czołem.
     const wylew = smoothstep(-0.03, 0.03, duze.y.mul(0.8).add(duze.z.mul(0.5)).add(duze.w.mul(0.3)).add(male.x.mul(0.12))).toVar();
     const garb = B.garby(m, K.pom.x, sigma);
-    const jasno = float(0.47).add(ton.mul(0.4)).add(duze.x.mul(0.22)).add(duze.y.mul(0.22)).add(duze.z.mul(0.1)).add(duze.w.mul(0.07)).add(lawa.mul(wylew.mul(0.16))).add(garb.x.mul(0.11)).add(garb.y.mul(0.07)).add(smoothstep(0.05, 0.32, stokPomiaru).mul(0.14)).add(B.osypiska(m, vec2(K.pom.y, K.pom.z), piksel, kepy).mul(0.16)).toVar();
+    const jasno = float(0.47).add(ton.mul(0.4)).add(duze.x.mul(0.22)).add(duze.y.mul(0.22)).add(duze.z.mul(0.07)).add(duze.w.mul(0.03)).add(lawa.mul(wylew.mul(0.16))).add(garb.x.mul(0.05)).add(garb.y.mul(0.05)).add(smoothstep(0.03, 0.24, stokPomiaru.mul(ziarno.mul(1.5).add(1))).mul(mix(0.15, 0.27, smoothstep(90, 380, piksel)).mul(ziarno.add(1)))).sub(smoothstep(90, 380, piksel).mul(0.02)).add(B.osypiska(m, vec2(K.pom.y, K.pom.z), piksel, kepy).mul(0.16)).toVar();
     const barwa = mix(mix(P3('ciemna'), P3('skala'), smoothstep(-0.05, 0.5, jasno)), P3('jasna'), smoothstep(0.42, 1, jasno)).toVar();
     barwa.assign(mix(barwa, P3('braz').mul(jasno.mul(0.9).add(0.55)), clamp(braz.mul(0.6).add(lawa.mul(0.08)), 0, 0.7)));
     barwa.mulAssign(ziarno.mul(0.16).add(1));
@@ -47,7 +50,7 @@ export function regulyMerkurego(T, D) {
 
     const mlode = B.promienie(m, piksel, kepy), plamki = B.rozbryzgi(m, 105000, 2, 0.3, 5, piksel, kepy).add(B.rozbryzgi(m, 23000, 5, 0.12, 11, piksel, kepy).mul(0.7)).toVar();
     barwa.mulAssign(odw(mlode.topi.mul(0.22)));
-    const swiezo = clamp(mlode.jasno.mul(0.85).add(odw(mlode.jasno).mul(plamki).mul(0.75)), 0, 0.92).toVar();
+    const swiezo = clamp(mlode.jasno.mul(0.95).add(odw(mlode.jasno).mul(plamki).mul(0.75)), 0, 0.92).toVar();
     barwa.assign(mix(barwa, P3('promien').mul(ziarno.mul(0.12).add(0.94)), swiezo));
 
     // ── Trasy ──
@@ -79,7 +82,7 @@ export function regulyMerkurego(T, D) {
       barwa.assign(mix(barwa, P3('stal'), pob.mul(wyrz).mul(0.85)));
     });
     barwa.assign(mix(barwa, P3('kurz').mul(0.55).add(barwa.mul(0.62)), clamp(kurz.sub(ruda.mul(0.8)), 0, 1).mul(0.5).mul(odw(pobocze))));
-    barwa.assign(mix(barwa, P3('tor').mul(1.5), clamp(ruda, 0, 1).mul(odw(pobocze))));
+    barwa.assign(mix(barwa, P3('tor').mul(1.5), clamp(ruda.mul(smoothstep(900, 4000, piksel).mul(0.45).add(1)), 0, 0.95).mul(odw(pobocze))));
     barwa.assign(mix(barwa, P3('pobocze'), pobocze.sub(jezdnia).max(0).mul(0.85))); barwa.assign(mix(barwa, P3('halda'), wal.mul(0.4)));
     // Jezdnia ma pasy ruchu: ubity, ciemny grunt i dwie jaśniejsze koleiny.
     barwa.assign(mix(barwa, P3('tor').mul(ziarno.mul(0.18).add(1)), jezdnia.mul(0.93))); barwa.assign(mix(barwa, P3('stal'), rura.mul(0.9)));
