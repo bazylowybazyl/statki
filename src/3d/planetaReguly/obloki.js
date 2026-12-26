@@ -10,9 +10,9 @@ const SKALE = [[310, [0.5, 0.34, 0.26]], [47, [0.3, 0.24, 0.17]], [8.7, [0.13, 0
 const DALEKA = [2350, [0.34, 0.3, 0.26]];
 const H_NISKIE = 3.1, H_WYSOKIE = 7.6;                     // [km] nad gruntem
 
-export function obloki(T, C) {
-  const { If, abs, clamp, dot, exp, float, length, log, log2, max, min, mix, normalize, smoothstep, sqrt, vec3 } = T, odw = x => x.oneMinus(), R = C.R;
-
+/** Pole kłębów kuli jako osobna funkcja: tym samym rysunkiem cieniują wielkie chmury z bliska (`swiatloMas.js`). `szum(q)` jak w `obloki`. */
+export function poleKlebow(T, szum) {
+  const { If, float, mix, smoothstep, vec3 } = T, C = { szum };
   /** Pole kłębów o średniej 0 i odchyleniu ok. 1 w punkcie `x` [km]. Kłąb mniejszy od dwóch pikseli znika. `ile` — ile skal. */
   function pole(x, pikselKm, ile = 3) {
     const suma = float(0).toVar(), wir = vec3(0).toVar(), daleko = smoothstep(0.8, 2.6, pikselKm).toVar();
@@ -29,6 +29,11 @@ export function obloki(T, C) {
     });
     return suma.mul(mix(1.32, 1.12, daleko)).toVar();
   }
+  return pole;
+}
+
+export function obloki(T, C) {
+  const { If, abs, clamp, dot, exp, float, length, log, log2, max, min, mix, normalize, smoothstep, sqrt, vec3 } = T, odw = x => x.oneMinus(), R = C.R, pole = poleKlebow(T, C.szum);
   /** Próg pola, nad którym leży udział `c` nieba (przybliżona odwrotność dystrybuanty normalnej). */
   const prog = c => log(odw(c).div(c)).mul(0.59);
 

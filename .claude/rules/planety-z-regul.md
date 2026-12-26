@@ -70,6 +70,11 @@ paths:
   - Cień gór leży w kanale wody (poniżej 128 cień, powyżej woda) i liczy się od nowa, gdy Słońce przesunie się o 0,4°. Reguły oddają go osobno od barwy (`cien`), bo przy gruncie rzuca go sam teren.
 - POGODA (`pogoda.js`): fronty, niże i pasy chmur planety z krótkiej tabeli (`POGODY`). Wchodzi do pogody silnika (`mapaPogody`), więc z orbity i w locie stoi to samo. Losowe skupiska
   silnika rozsypują chmury równo po całej kuli i z daleka wyglądają jak okruchy.
+- CHMURY Z BLISKA rysuje silnik Planety 21, a planeta ustawia je w profilu (`profil.chmury`, `swiatloMas.js` obok silnika; bez tych pól kod shadera się nie zmienia):
+  - `rzezba`: wielkie masy widziane z góry dostają zamiast równej bieli rysunek z tego samego pola kłębów co kula (`poleKlebow`).
+  - `noc`: szary księżyc zamiast granatu Planety 21 i łuna miast. Kształt nocnej chmury bierze się z wysokości W CHMURZE, od jej własnej podstawy: wierzchołki szare, doliny i spód ciepłe.
+    Wspólna podstawa psuje to po cichu, bo ławica wisi 2 km wyżej niż kłęby i cała wychodzi „wierzchołkiem”.
+  - Łunę podaje hak `u.luna(kierunek)` 0…1. Na Ziemi to mała mapa z tabeli metropolii (`poleLuny`), nie obraz.
 - ŚREDNIA, NIE PRÓG ZE ŚREDNIEJ: gdy wzór ma próg („co któryś kwartał świeci”), a jego elementy giną w pikselu, podstaw prawdziwą średnią wyniku. Próg policzony ze średniego losu gasił
   całe miasta i dawał skoki przy zejściu. Sprawdzian: średnia jasność miejsca przy pikselu 60 m, 400 m i 2,5 km.
 

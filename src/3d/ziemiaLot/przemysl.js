@@ -78,6 +78,24 @@ export function polaPrzemyslu() {
   return { linie, kto, obiekty, ile: { miasta: miasta.length, kopalnie: kopalnie.length, drogi: krawedzie.size, rurociagi: RUROCIAGI.length } };
 }
 
+/** Łuna miast na chmurach: rozmyty blask metropolii, RGBA w × h (liczy się R), wiersz 0 = biegun południowy. */
+export const LUNA = { w: 1024, h: 512 };
+export function poleLuny({ obiekty, ile }) {
+  const { w, h } = LUNA, dane = new Uint8Array(4 * w * h), jas = new Float32Array(w * h);
+  for (let i = 0; i < ile.miasta; i++) {
+    const c = obiekty.subarray(4 * i, 4 * i + 3), r = obiekty[4 * i + 3], b = obiekty[4 * (OBIEKTY.w + i)], lat = Math.asin(c[1]), lon = Math.atan2(c[2], -c[0]), zas = 2.2 * r / R;
+    for (let y = Math.max(0, Math.floor(((lat - zas) / Math.PI + 0.5) * h)); y <= Math.min(h - 1, Math.ceil(((lat + zas) / Math.PI + 0.5) * h)); y++) {
+      const a = ((y + 0.5) / h - 0.5) * Math.PI, dl = zas / Math.max(0.1, Math.cos(a)) * 1.1;
+      for (let x = Math.floor((lon - dl) / TAU * w); x <= Math.ceil((lon + dl) / TAU * w); x++) {
+        const l = (x + 0.5) / w * TAU, u = kat(c, [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]) * R / r;
+        jas[y * w + ((x % w) + w) % w] += (0.35 + 0.65 * b) * (0.55 * Math.exp(-((u / 0.6) ** 2)) + 0.45 * Math.exp(-((u / 1.15) ** 2)));
+      }
+    }
+  }
+  for (let i = 0; i < jas.length; i++) { dane[4 * i] = Math.min(255, 255 * jas[i]); dane[4 * i + 3] = 255; }
+  return dane;
+}
+
 /**
  * Część reguł na działaniach `T`. `D.linie(x, y)`, `D.kto(uv)`, `D.obiekt(wiersz, numer)` czytają tablice z `polaPrzemyslu`.
  */
