@@ -91,9 +91,10 @@ export function bezPowietrza(T, D, t) {
       const miekko = max(piksel.mul(0.000004), 0.012);
       wynik.assign(smoothstep(miekko.negate(), miekko, najw.mul(W_CIENIU).sub(S.tg)).mul(smoothstep(-0.03, 0.02, S.mu)));
     });
-    // Za linią cienia jest pełny cień, także na zboczach, które przewyższona rzeźba odwraca do Słońca.
-    return max(wynik, odw(smoothstep(-0.03, 0.012, S.mu)));
+    return max(wynik, wNocy(S));
   }
+  /** Za linią cienia jest pełny cień, także na zboczach, które przewyższona rzeźba odwraca do Słońca. Reguły nakładają go jeszcze raz na końcu, po budowlach. */
+  const wNocy = S => odw(smoothstep(-0.03, 0.012, S.mu));
 
   /**
    * Rzeźba punktu: { h, duzy — pochylenie z pomiaru, g — fal i kraterów ponad nim [m/m], wyzyna, stara, swiezy 0…1, cien 0…1, S }. `h` zgadza się z `probkaRegolitu` co do tego, co niesie piksel (test `regolitReguly`).
@@ -206,5 +207,5 @@ export function bezPowietrza(T, D, t) {
     return jasno.mul(w).add(odw(w).mul(K).mul(0.045));
   }
 
-  return { ksztalt, siatkaKraterow, przewyzszenie, naSwiatlo, garby, osypiska, lawa, promienie, rozbryzgi, slonce, tK };
+  return { ksztalt, wNocy, siatkaKraterow, przewyzszenie, naSwiatlo, garby, osypiska, lawa, promienie, rozbryzgi, slonce, tK };
 }

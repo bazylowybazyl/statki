@@ -32,16 +32,17 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
   const szum = new THREE.Data3DTexture(p.noise, N, N, N);
   szum.format = THREE.RGBAFormat;
   szum.needsUpdate = true;
-  // Z reguł rzeźba jest jedna dla kuli i terenu i zostaje na karcie po odlocie.
-  const pasma = zestaw ? zestaw.dane.tekstury[0] : mapaRzezby(p.rzezba, p.stoki ? daneKarty(p).pasma : null), stoki = mapaStokow(p);
+  // Z reguł pełny pomiar jest jeden dla kuli i terenu.
+  const pasma = zestaw ? zestaw.pelna : mapaRzezby(p.rzezba, p.stoki ? daneKarty(p).pasma : null), stoki = mapaStokow(p);
   pasma.anisotropy = 16;
   const wlasne = mapyGruntu && { dzien: pustaMapa('Grunt — dzień'), noc: pustaMapa('Grunt — światła') };
   const tex = { zestaw, pasma, stoki, szum, plamy: szumChmur(), globus: wlasne ? { ...globus, ...wlasne } : globus };
   function wczytaj(d = daneKarty(p)) {
-    [...(zestaw ? [] : [[pasma, d.pasma]]), [stoki, p.stoki]].forEach(([t, dane]) => { t.image.data = dane; t.needsUpdate = true; });
+    [[pasma, d.pasma], [stoki, p.stoki]].forEach(([t, dane]) => { t.image.data = dane; t.needsUpdate = true; });
   }
+  if (zestaw && p.stoki) wczytaj();
   function zwolnij() {
-    for (const t of zestaw ? [stoki] : [pasma, stoki]) { t.dispose(); t.image.data = null; }
+    for (const t of [pasma, stoki]) { t.dispose(); t.image.data = null; }
     if (wlasne) for (const t of Object.values(wlasne)) { t.dispose(); t.image?.close?.(); t.image = null; }
     oslona?.pokrywa.zwolnijEkran();
     if (oslona) oslona.o.aktywna.value = 0;
@@ -117,5 +118,5 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
   }
   if (oslona) ustawOslone(oslona.o, p.profil.oslona, p.R * NADIR + poziom * NADIR);
   const wysokosc = xy => wysokoscWPunkcie(u, xy, u2 => gruntRegolitu(p, tex, u2, { pos: vec3(0).toVar(), delta: vec3(0).toVar(), warunki: vec4(0).toVar() }));
-  return { scena, ustaw, wysokosc, wczytaj, wczytajMapy, zwolnij, tekstury: [...(zestaw ? [] : [pasma]), stoki, ...(wlasne ? Object.values(wlasne) : [])], uniformy: u, oslona };
+  return { scena, ustaw, wysokosc, wczytaj, wczytajMapy, zwolnij, tekstury: [pasma, stoki, ...(wlasne ? Object.values(wlasne) : [])], uniformy: u, oslona };
 }

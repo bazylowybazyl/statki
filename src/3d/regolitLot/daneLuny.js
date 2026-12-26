@@ -1,7 +1,7 @@
 // Luna w liczbach: krainy, młode kratery z promieniami i bazy Terra Novy. Bez map: położenia baz z tabeli (`src/data/lunaBazy.js`), morza z pomiaru (`luna_cechy.bin`).
 import { BAZY, PLACOWKI, TRASY } from '../../data/lunaBazy.js';
 import { tabelaMlodych } from '../planetaReguly/bezPowietrza.js';
-import { kierunekMiejsca, lamana, losNr, polaSieci } from '../planetaReguly/siecObiektow.js';
+import { SIATKI, kierunekMiejsca, lamana, losNr, polaSieci } from '../planetaReguly/siecObiektow.js';
 import { poleKrain } from './daneMerkurego.js';
 
 export const R_LUNY = 1728400;
@@ -67,5 +67,5 @@ export function obiektyLuny() {
 
 /** Wszystkie tablice baz i kraterów. Liczone raz, w workerze. */
 export function polaLuny() {
-  return { ...polaSieci({ R: R_LUNY, trasy: TRASY.map(([klasa, tekst]) => [klasa, lamana(tekst)]), obiekty: obiektyLuny(), zasiegTrasy: 8000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
+  return { ...polaSieci({ R: R_LUNY, siatki: SIATKI.luna, trasy: TRASY.map(([klasa, tekst]) => [klasa, lamana(tekst)]), obiekty: obiektyLuny(), zasiegTrasy: 8000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
 }

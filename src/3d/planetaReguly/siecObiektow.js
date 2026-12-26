@@ -1,12 +1,13 @@
 // Trasy i obiekty planety z tabel położeń: droga jest krzywą liczoną w punkcie, więc ma ostrą krawędź na każdej odległości, a nie teksele mapy.
 //
 // `polaSieci` liczy raz przy ładowaniu (worker): łuki tras, obiekty i siatkę „kto jest w pobliżu” (kilka numerów na komórkę, pierwszy najbliższy).
-// `siec(T, D, t)` czyta je w regułach:
+// `siec(T, D, t)` czyta je w regułach (`D.siatki` — wymiary siatek ciała):
 //   D.ktoTrasy(x, y, k), D.ktoObiekt(x, y, k)  numer + 1 z miejsca k komórki (0 = pusto), pierwszy najbliższy
 //   D.luk(wiersz, nr)                    wiersz 0…2: punkt krzywej (kierunek) i liczba: klasa, droga od początku trasy [m], numer trasy; 3: na początku i końcu łuku [m]: droga do najbliższego węzła, potem długość odcinka między węzłami
 //   D.obiekt(wiersz, nr)                 0: kierunek, promień [m]; 1: rodzaj, obrót, dwa losy; 2: cztery liczby rodzaju
-/** `ile` — numerów na komórkę, po dwa bajty każdy. Teksel tablicy mieści dwa. */
-export const SIATKA_TRAS = { w: 2048, h: 1024, ile: 4 }, SIATKA_OBIEKTOW = { w: 1024, h: 512, ile: 8 }, TABLICA = { w: 2048 };
+/** Siatki „kto w pobliżu” ciała: `ile` — numerów na komórkę, po dwa bajty każdy (teksel tablicy mieści dwa). Gęstość dobiera się do sieci: Merkury ma 7 tys. łuków, Luna 300. */
+export const SIATKI = { merkury: { trasy: { w: 1536, h: 768, ile: 4 }, obiekty: { w: 1024, h: 512, ile: 8 } }, luna: { trasy: { w: 512, h: 256, ile: 4 }, obiekty: { w: 512, h: 256, ile: 8 } } };
+export const TABLICA = { w: 2048 };
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 export const kierunekMiejsca = (lon, lat) => { const l = (lon + 180) * D2R, a = lat * D2R; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };
 /** Los 0…1 z numeru: ten sam przy każdym ładowaniu. */
@@ -43,9 +44,9 @@ export function polaczTrasy(trasy) {
 }
 
 /**
- * `trasy`: [klasa, punkty na kuli], `obiekty`: { c, r [m], rodzaj, obrot, dane: [4], zasieg (w promieniach) }, `zasiegTrasy` [m] od osi: tak daleko sięga pobocze.
+ * `siatki` z `SIATKI`, `trasy`: [klasa, punkty na kuli], `obiekty`: { c, r [m], rodzaj, obrot, dane: [4], zasieg (w promieniach) }, `zasiegTrasy` [m] od osi: tak daleko sięga pobocze.
  */
-export function polaSieci({ R, trasy, obiekty, zasiegTrasy = 12000 }) {
+export function polaSieci({ R, siatki, trasy, obiekty, zasiegTrasy = 12000 }) {
   // Łuki: od środka odcinka, przez węzeł, do środka następnego. Sąsiednie mają wspólną styczną, więc trasa nie ma załamań.
   const luki = [], wezly = new Set(trasy.flatMap(([, P]) => [klucz(P[0]), klucz(P.at(-1))]));
   polaczTrasy(trasy).forEach(([klasa, P], nr) => {
@@ -86,22 +87,22 @@ export function polaSieci({ R, trasy, obiekty, zasiegTrasy = 12000 }) {
       for (let x = x0; x <= x1; x++) f(x, y, komorkaKierunku(x, y, w, h));
     }
   }
-  const G = siatka(SIATKA_TRAS), pol = 0.75 * Math.PI / SIATKA_TRAS.h;
+  const G = siatka(siatki.trasy), pol = 0.75 * Math.PI / siatki.trasy.h;
   luki.forEach((k, nr) => {
     // Krzywa w kilku punktach; miara to odległość komórki od osi, więc zostają łuki najbliższe.
     const [a, b, c] = k.p, kroki = Math.max(3, Math.ceil(k.ile / 5000));
     for (let j = 0; j <= kroki; j++) {
       const u = j / kroki, v = [0, 1, 2].map(i => a[i] * (1 - u) * (1 - u) + 2 * b[i] * u * (1 - u) + c[i] * u * u), l = Math.hypot(...v), q = v.map(x => x / l);
-      wKole(q, zasiegTrasy * (k.klasa >= 3 ? 1 : 0.6) / R + pol, SIATKA_TRAS, (x, y, dir) => { const d = kat(q, dir); if (d * R < zasiegTrasy + pol * R) G.wpisz(x, y, nr, d * R - k.klasa * 700); });
+      wKole(q, zasiegTrasy * (k.klasa >= 3 ? 1 : 0.6) / R + pol, siatki.trasy, (x, y, dir) => { const d = kat(q, dir); if (d * R < zasiegTrasy + pol * R) G.wpisz(x, y, nr, d * R - k.klasa * 700); });
     }
   });
-  const O = siatka(SIATKA_OBIEKTOW), polO = 0.75 * Math.PI / SIATKA_OBIEKTOW.h;
-  obiekty.forEach((o, nr) => wKole(o.c, o.r * o.zasieg / R + polO, SIATKA_OBIEKTOW, (x, y, dir) => { const d = kat(o.c, dir) * R / o.r; if (d < o.zasieg + polO * R / o.r) O.wpisz(x, y, nr, d / o.zasieg); }));
+  const O = siatka(siatki.obiekty), polO = 0.75 * Math.PI / siatki.obiekty.h;
+  obiekty.forEach((o, nr) => wKole(o.c, o.r * o.zasieg / R + polO, siatki.obiekty, (x, y, dir) => { const d = kat(o.c, dir) * R / o.r; if (d < o.zasieg + polO * R / o.r) O.wpisz(x, y, nr, d / o.zasieg); }));
   return { luki: { dane: tabLuki, w: wT, h: WIERSZE_LUKOW * hL, rzedow: hL, ile: luki.length }, obiekty: { dane: tabObiekty, w: wT, h: 3 * hO, rzedow: hO, ile: obiekty.length }, ktoTrasy: G.gotowe(), ktoObiekt: O.gotowe(true) };
 }
 
 export function siec(T, D, t) {
-  const { If, Loop, abs, clamp, cos, dot, float, floor, length, max, min, mix, sin, step, vec2, vec3 } = T, R = D.R;
+  const { If, Loop, abs, clamp, cos, dot, float, floor, length, max, min, mix, sin, step, vec2, vec3 } = T, R = D.R, { trasy: ST, obiekty: SO } = D.siatki;
   /** Średnia z piksela o boku `p` pasa od `a` do `b` w odległości `d` od osi. Dokładna, więc cienka droga blednie, zamiast znikać. */
   const pokrycie = (d, a, b, p) => clamp(min(d.add(p.mul(0.5)), b).sub(max(d.sub(p.mul(0.5)), a)), 0, p).div(p);
   /** To samo dla rzeczy powtarzanej co `okres` [m]: `x` w metrach, element szeroki `ile` 0…1 okresu. */
@@ -109,9 +110,9 @@ export function siec(T, D, t) {
 
   /** `f({ d [m] ze znakiem, s [m] od początku, doWezla [m] do najbliższego węzła sieci, odcinek [m] między węzłami, klasa, nr, kier, bok, naOsi })` (`naOsi` = 0 za końcem łuku, gdzie rządzi już następny; rzeczy powtarzane wzdłuż trasy robiłyby tam pierścienie) dla każdej trasy w pobliżu, od najdalszej w kolejce do najbliższej. */
   function trasy(m, f) {
-    const kom = floor(m.uv.mul(vec2(SIATKA_TRAS.w, SIATKA_TRAS.h))).toVar();
-    If(D.ktoTrasy(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(SIATKA_TRAS.ile, ({ i }) => {
-      const id = D.ktoTrasy(kom.x, kom.y, float(SIATKA_TRAS.ile - 1).sub(float(i))).toVar();
+    const kom = floor(m.uv.mul(vec2(ST.w, ST.h))).toVar();
+    If(D.ktoTrasy(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(ST.ile, ({ i }) => {
+      const id = D.ktoTrasy(kom.x, kom.y, float(ST.ile - 1).sub(float(i))).toVar();
       If(id.greaterThan(0.5), () => {
         const naPlasko = w => { const v = D.luk(w, id.sub(1)).toVar(), o = v.xyz.sub(m.dir).mul(R).toVar(); return [vec2(dot(o, m.E), dot(o, m.N)).toVar(), v.w]; };
         const [a, klasa] = naPlasko(0), [b, od] = naPlasko(1), [c, nr] = naPlasko(2), e = b.sub(a).toVar(), g = a.sub(b.mul(2)).add(c).toVar();
@@ -128,9 +129,9 @@ export function siec(T, D, t) {
 
   /** `f({ lok vec2 [m] w osiach obiektu, u, r, rodzaj, losA, losB, dane vec4, slonce(v), naGrunt(v) })` dla każdego obiektu w pobliżu, od dolnego do wierzchniego. */
   function obiekty(m, f) {
-    const kom = floor(m.uv.mul(vec2(SIATKA_OBIEKTOW.w, SIATKA_OBIEKTOW.h))).toVar();
-    If(D.ktoObiekt(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(SIATKA_OBIEKTOW.ile, ({ i }) => {
-      const id = D.ktoObiekt(kom.x, kom.y, float(SIATKA_OBIEKTOW.ile - 1).sub(float(i))).toVar();
+    const kom = floor(m.uv.mul(vec2(SO.w, SO.h))).toVar();
+    If(D.ktoObiekt(kom.x, kom.y, float(0)).greaterThan(0.5), () => { Loop(SO.ile, ({ i }) => {
+      const id = D.ktoObiekt(kom.x, kom.y, float(SO.ile - 1).sub(float(i))).toVar();
       If(id.greaterThan(0.5), () => {
         const o = D.obiekt(0, id.sub(1)).toVar(), v = m.dir.sub(o.xyz).mul(R).toVar(), cl = max(length(o.xz), 0.01).toVar(), E = vec3(o.z, 0, o.x.negate()).div(cl), N = vec3(o.y.mul(o.x).negate(), o.x.mul(o.x).add(o.z.mul(o.z)), o.y.mul(o.z).negate()).div(cl);
         const p = vec2(dot(v, E), dot(v, N)).toVar(), c = D.obiekt(1, id.sub(1)).toVar(), cs = cos(c.y).toVar(), sn = sin(c.y).toVar(), obroc = q => vec2(q.x.mul(cs).add(q.y.mul(sn)), q.y.mul(cs).sub(q.x.mul(sn)));

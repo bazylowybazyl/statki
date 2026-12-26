@@ -164,7 +164,7 @@ export function regulyMerkurego(T, D) {
         noc.addAssign(N3('biel').mul(plyta.mul(kregi).mul(1.3).add(pokrycie(d, float(-1), float(2400), piksel).mul(1.2)).add(plyta.mul(0.1)))); noc.addAssign(N3('zimna').mul(podp.mul(0.9).add(droga.mul(rytm(d, 1500, 0.14, piksel)).mul(0.8))));
       });
     });
-    return { m, barwa: max(barwa, 0.002), cien: clamp(cien, 0, 1), woda: clamp(polysk, 0, 1), nachylenie: B.naSwiatlo(duzy, g, piksel), h, piksel, swiatla: noc };
+    return { m, barwa: max(barwa, 0.002), cien: clamp(max(cien, B.wNocy(K.S)), 0, 1), woda: clamp(polysk, 0, 1), nachylenie: B.naSwiatlo(duzy, g, piksel), h, piksel, swiatla: noc };
   }
 
   /** Światła nocy w jednostkach dawnej mapy nocy. Punkt światła widać i wtedy, gdy jest dużo mniejszy od piksela, więc z daleka świeci mocniej, niż wynika ze średniej. */

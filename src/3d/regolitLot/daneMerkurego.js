@@ -1,7 +1,7 @@
 // Merkury w liczbach: krainy, młode kratery z promieniami i obiekty przemysłu. Bez map: położenia pochodzą z tabel (`src/data/merkuryPrzemysl.js`) i ze znanych nazw.
 import { HUTY, LOD, ODKRYWKI, POLA, TRASY, WYCIAGI, WYRZUTNIE } from '../../data/merkuryPrzemysl.js';
 import { tabelaMlodych } from '../planetaReguly/bezPowietrza.js';
-import { kierunekMiejsca, lamana, losNr, polaSieci } from '../planetaReguly/siecObiektow.js';
+import { SIATKI, kierunekMiejsca, lamana, losNr, polaSieci } from '../planetaReguly/siecObiektow.js';
 
 export const R_MERKUREGO = 2434000;
 
@@ -81,7 +81,7 @@ export function polaMerkurego() {
     const P = []; for (let i = 0, ile = Math.ceil(km / 40); i <= ile; i++) { const k = (40 + km * i / ile) * 1000 / R_MERKUREGO; P.push(c.map((x, j) => x * Math.cos(k) + v[j] * Math.sin(k))); }
     trasy.push([4, P]);
   });
-  return { ...polaSieci({ R: R_MERKUREGO, trasy, obiekty: obiektyMerkurego(trasy), zasiegTrasy: 13000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
+  return { ...polaSieci({ R: R_MERKUREGO, siatki: SIATKI.merkury, trasy, obiekty: obiektyMerkurego(trasy), zasiegTrasy: 13000 }), mlode: tabelaMlodych(MLODE), krainy: poleKrain(KRAINY) };
 }
 
 /** Pole krain w × h × 4 bajty: jasność (128 = zwykła), brąz. Gładkie i małe, bo brzegi krain rwie szum reguł. */

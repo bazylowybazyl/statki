@@ -30,7 +30,7 @@ export function regulyLuny(T, D) {
     const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma);
     // Brzeg morza jest ostry tylko miejscami. Na długich odcinkach zawiewa go jasny pył wyżyn: `zawiane` 0…1 zmienia się co kilkadziesiąt kilometrów.
     const zawiane = smoothstep(-0.16, 0.2, duze.y.mul(0.55).sub(duze.z.mul(0.75)).add(duze.w.mul(0.25))).toVar();
-    const Z = B.lawa(cechy, h, sigma, duze.z.mul(90).add(duze.w.mul(60)).add(male.x.mul(26)).add(male.y.mul(12)), duze.y.mul(0.35).add(duze.z.mul(0.3)).add(duze.w.mul(0.16)).add(male.x.mul(0.08)).add(male.y.mul(0.05)), stokPomiaru, piksel, zawiane), morze = Z.lawa, garb = B.garby(m, K.pom.x, sigma);
+    const Z = B.lawa(cechy, h, sigma, duze.z.mul(90).add(duze.w.mul(60)).add(male.x.mul(26)).add(male.y.mul(12)), duze.y.mul(0.4).add(duze.z.mul(0.55)).add(duze.w.mul(0.34)).add(male.x.mul(0.16)).add(male.y.mul(0.08)), stokPomiaru, piksel, zawiane), morze = Z.lawa, garb = B.garby(m, K.pom.x, sigma);
     // Bliskość lądu: średnia wysokość okolicy 25 i 60 km nad poziomem lawy. Na otwartym morzu zero, przy brzegu rośnie.
     const okolica = l => D.poziom(m.uv, l).add(t.BIAS).sub(cechy.x), blisko = smoothstep(-220, 420, okolica(4.2).mul(0.6).add(okolica(5.4).mul(0.4)).add(rwany.mul(160))).mul(Z.strefa).toVar();
     const jasno = float(0.31).add(ton.mul(0.48)).add(duze.x.mul(0.26)).add(duze.y.mul(0.3)).add(duze.z.mul(0.18)).add(duze.w.mul(0.08)).add(garb.x.mul(0.11)).add(garb.y.mul(0.05)).add(smoothstep(0.06, 0.4, stokPomiaru).mul(0.24)).add(B.osypiska(m, pom, piksel, kepy).mul(0.16)).toVar();
@@ -127,7 +127,7 @@ export function regulyLuny(T, D) {
         noc.addAssign(N3('biel').mul(obw.mul(1.1).add(pas.mul(F.lampy(b, 420, 90, float(57), 0.6, piksel))))); noc.addAssign(N3('czerwien').mul(clamp(float(190).sub(length(q)).div(piksel).add(0.5), 0, 1).mul(1.3)));
       });
     });
-    return { m, barwa: max(barwa, 0.002), cien: clamp(cien, 0, 1), woda: clamp(polysk, 0, 1), nachylenie: B.naSwiatlo(duzy, g, piksel), h, piksel, swiatla: noc };
+    return { m, barwa: max(barwa, 0.002), cien: clamp(max(cien, B.wNocy(K.S)), 0, 1), woda: clamp(polysk, 0, 1), nachylenie: B.naSwiatlo(duzy, g, piksel), h, piksel, swiatla: noc };
   }
   /** Światła nocy w jednostkach dawnej mapy nocy, z daleka mocniejsze, bo punkt światła widać i wtedy, gdy jest dużo mniejszy od piksela. */
   const noc = w => w.swiatla.mul(smoothstep(700, 7000, w.piksel).mul(3).add(1));

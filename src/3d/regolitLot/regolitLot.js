@@ -24,7 +24,9 @@ export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacj
     for (const [a, b] of OKOLICA) h += wysokoscRzezby(pole.rzezba, (lon + a / 360) * pole.w - 0.5, (lat + b / 180) * pole.h - 0.5) / OKOLICA.length;
     return h;
   }
-  return { zestaw, wepnij() {}, grunt() {}, async wczytaj() {}, zwolnij() {},
+  // Pełny pomiar należy do terenu: wchodzi z jego danymi i z nim schodzi. Kafle liczą się wtedy od nowa, od najgrubszych, więc dziury nie widać.
+  const pelny = jest => { zestaw.pelny(jest); kafle.cpu.wyczysc(); };
+  return { zestaw, wepnij() { if (pole.stoki) pelny(true); }, grunt() {}, async wczytaj() { pelny(true); }, zwolnij() { pelny(false); },
     /** Co klatkę, także z orbity: kamera i Słońce w osiach planety. Oddaje wagę kuli bez zmian. */
     klatka(kamera, x, y, z, doSlonca, waga) {
       sama = waga >= 1;

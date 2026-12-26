@@ -5,7 +5,7 @@ import { CIALA_LOTU } from '../../../src/game/planeta21/uklad.js';
 import { NACHYLENIE, poleRegolitu } from '../../../src/game/planeta21/regolit.js';
 import { PROFIL_LUNY, PROFIL_MERKUREGO } from '../../../src/game/planeta21/profileRegolitu.js';
 import { BIAS } from '../../../src/game/planeta21/rzezbaPomiaru.js';
-import { SIATKA_OBIEKTOW, SIATKA_TRAS } from '../../../src/3d/planetaReguly/siecObiektow.js';
+import { SIATKI } from '../../../src/3d/planetaReguly/siecObiektow.js';
 import { wlasna } from './tslCpu.mjs';
 
 const S = 'public/assets/planety/solar/', zawin = (x, w) => ((x % w) + w) % w, przytnij = (y, h) => Math.min(h - 1, Math.max(0, y));
@@ -40,7 +40,7 @@ export async function daneRegolituCpu(nazwa, tablice = null) {
     return (z(0, 0) * (1 - a) + z(1, 0) * a) * (1 - b) + (z(0, 1) * (1 - a) + z(1, 1) * a) * b; };
   const kto = (dane, { w, h, ile }) => (x, y, nr) => wlasna(1, (i, [o], X, Y, K) => { const k = 2 * (ile * (przytnij(Y[i], h) * w + zawin(X[i], w)) + K[i]); o[i] = dane[k] + 256 * dane[k + 1]; }, x, y, nr);
   const tablica = ({ dane, w, rzedow = 1 }) => (wiersz, nr) => wlasna(4, (i, wy, n) => { const k = 4 * (wiersz * rzedow * w + Math.max(0, Math.round(n[i]))); for (let c = 0; c < 4; c++) wy[c][i] = dane[k + c]; }, nr);
-  return { R: C.cialo.R, profil: C.profil, ileMlodych: P.mlode.w,
+  return { R: C.cialo.R, profil: C.profil, siatki: SIATKI[nazwa], ileMlodych: P.mlode.w,
     wezel: (x, y) => wlasna(1, (i, [o], X, Y) => { o[i] = rzezba.wys[przytnij(Y[i], rzezba.h) * rzezba.w + zawin(X[i], rzezba.w)] - BIAS; }, x, y),
     poziom: (uv, lod) => wlasna(1, (i, [o], u, v, l) => { const p = Math.min(mipy.length - 1, Math.max(0, l[i])), a = Math.floor(p), r = p - a, z = zPoziomu(a, u[i], v[i]); o[i] = (r > 0 ? z * (1 - r) + zPoziomu(Math.min(a + 1, mipy.length - 1), u[i], v[i]) * r : z) - BIAS; }, uv, lod),
     // Hasz pcg3d jak na karcie (`daneRegul.js`).
@@ -53,5 +53,5 @@ export async function daneRegolituCpu(nazwa, tablice = null) {
     stoki: liniowo(2, 2048, 1024, (p, k) => NACHYLENIE * (stoki[2 * p + k] / 255) ** 2),
     cechy: liniowo(4, 1024, 512, (p, k) => k === 0 ? cechy[4 * p] + 256 * cechy[4 * p + 1] : k === 3 ? 0 : cechy[4 * p + k + 1] / 255),
     krainy: liniowo(4, P.krainy.w, P.krainy.h, (p, k) => P.krainy.dane[4 * p + k] / 255),
-    mlody: tablica(P.mlode), luk: tablica(P.luki), obiekt: tablica(P.obiekty), ktoTrasy: kto(P.ktoTrasy, SIATKA_TRAS), ktoObiekt: kto(P.ktoObiekt, SIATKA_OBIEKTOW) };
+    mlody: tablica(P.mlode), luk: tablica(P.luki), obiekt: tablica(P.obiekty), ktoTrasy: kto(P.ktoTrasy, SIATKI[nazwa].trasy), ktoObiekt: kto(P.ktoObiekt, SIATKI[nazwa].obiekty) };
 }
