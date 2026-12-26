@@ -33,10 +33,11 @@ export function regulyMerkurego(T, D) {
 
     // ── Skała, lawa, krainy ──
     const kraina = D.krainy(vec2(fract(m.uv.x.add(duze.x.mul(0.012)).add(duze.y.mul(0.006))), clamp(m.uv.y.add(duze.y.mul(0.014)).sub(duze.z.mul(0.006)), 0, 1))).toVar(), ton = kraina.x.mul(2).sub(1).toVar(), braz = kraina.y;
-    const lawa = B.lawa(cechy, h, duze.z.mul(130).add(duze.w.mul(70)).add(male.x.mul(30)).add(male.y.mul(14)), stokPomiaru, piksel);
+    const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma);
+    const { lawa } = B.lawa(cechy, h, sigma, duze.z.mul(130).add(duze.w.mul(70)).add(male.x.mul(30)).add(male.y.mul(14)), duze.y.mul(0.3).add(duze.z.mul(0.25)), stokPomiaru, piksel);
     // Wylewy: na równinie lawy kolejne pokrywy różnią się odcieniem i kończą ostrym, zatokowym czołem.
     const wylew = smoothstep(-0.03, 0.03, duze.y.mul(0.8).add(duze.z.mul(0.5)).add(duze.w.mul(0.3)).add(male.x.mul(0.12))).toVar();
-    const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma); const garb = B.garby(m, K.pom.x, sigma);
+    const garb = B.garby(m, K.pom.x, sigma);
     const jasno = float(0.47).add(ton.mul(0.4)).add(duze.x.mul(0.22)).add(duze.y.mul(0.22)).add(duze.z.mul(0.1)).add(duze.w.mul(0.07)).add(lawa.mul(wylew.mul(0.16))).add(garb.x.mul(0.11)).add(garb.y.mul(0.07)).add(smoothstep(0.05, 0.32, stokPomiaru).mul(0.14)).add(B.osypiska(m, vec2(K.pom.y, K.pom.z), piksel, kepy).mul(0.16)).toVar();
     const barwa = mix(mix(P3('ciemna'), P3('skala'), smoothstep(-0.05, 0.5, jasno)), P3('jasna'), smoothstep(0.42, 1, jasno)).toVar();
     barwa.assign(mix(barwa, P3('braz').mul(jasno.mul(0.9).add(0.55)), clamp(braz.mul(0.6).add(lawa.mul(0.08)), 0, 0.7)));
@@ -56,7 +57,7 @@ export function regulyMerkurego(T, D) {
       const d = abs(o.d).toVar(), k = o.klasa, wyrz = step(3.5, k).toVar(), mag = step(2.5, k).mul(odw(wyrz)).toVar(), pol = mix(mix(k.mul(k).mul(150).add(k.mul(110)).add(240), 2150, mag), 1000, wyrz).toVar();
       // Magistrala: dwie jezdnie, między nimi pas z rurociągiem. Mniejsze: jedna jezdnia. Wyrzutnia: jasna estakada z dwiema szynami.
       const jz = mix(pokrycie(d, pol.negate().mul(0.62), pol.mul(0.62), piksel), pokrycie(d, float(420), float(1330), piksel), mag).mul(odw(wyrz)).toVar();
-      const pob = pokrycie(d, pol.negate(), pol, piksel).toVar(), wl = pokrycie(d, pol.mul(0.86), pol, piksel).mul(odw(wyrz)).toVar();
+      jz.mulAssign(o.naOsi); const pob = pokrycie(d, pol.negate(), pol, piksel).mul(o.naOsi).toVar(), wl = pokrycie(d, pol.mul(0.86), pol, piksel).mul(odw(wyrz)).mul(o.naOsi).toVar();
       jezdnia.assign(max(jezdnia, max(jz, pokrycie(d, float(330), float(560), piksel).mul(wyrz)))); pobocze.assign(max(pobocze, pob)); wal.assign(max(wal, wl)); zmieniony.assign(max(zmieniony, pob));
       rura.assign(max(rura, pokrycie(d, float(-95), float(95), piksel).mul(mag)));
       gT.addAssign(o.bok.mul(T.sign(o.d)).mul(pokrycie(d, pol.mul(0.93), pol.mul(1.02), piksel).sub(pokrycie(d, pol.mul(0.82), pol.mul(0.91), piksel)).mul(-0.3)));
@@ -66,7 +67,7 @@ export function regulyMerkurego(T, D) {
       ruda.assign(max(ruda, exp(d.sub(pol).max(0).div(mix(k.mul(520).add(350), 3600, mag).mul(sm.mul(0.9).add(1)).max(200)).negate()).mul(mix(k.mul(0.16).add(0.18), 0.74, mag)).mul(odw(wyrz)))); 
       // Place obsługi przy magistrali: prostokąt co ok. 27 km, raz z lewej, raz z prawej.
       const co = o.s.div(27000).toVar(), nr = floor(co).toVar(), l = D.losowe(vec3(nr, o.nr, 77)).toVar(), wzdl = co.sub(nr).sub(0.5).mul(27000).add(l.y.sub(0.5).mul(9000)).toVar(), bokP = o.d.mul(step(0.5, l.x).mul(2).sub(1)).toVar(), dl = l.z.mul(1400).add(900).toVar();
-      const plac = pokrycie(wzdl, dl.negate(), dl, piksel).mul(pokrycie(bokP, pol, pol.add(l.w.mul(1100).add(900)), piksel)).mul(step(1.5, k)).mul(odw(wyrz)).toVar();
+      const plac = pokrycie(wzdl, dl.negate(), dl, piksel).mul(pokrycie(bokP, pol, pol.add(l.w.mul(1100).add(900)), piksel)).mul(step(1.5, k)).mul(odw(wyrz)).mul(o.naOsi).toVar();
       const H = F.hale(vec2(wzdl, bokP), 700, 420, float(5), 0.62, piksel); barwa.assign(mix(barwa, mix(P3('plac'), P3('hala'), H.dach.mul(wchodzi(520, piksel))), plac.mul(0.9)));
       // Noc: lampy po obu stronach jezdni, z ciemnymi odcinkami. Z daleka cały pas świeci swoją średnią.
       const przerwa = smoothstep(-0.12, 0.05, sin(o.s.div(l.x.mul(0).add(43000)).add(o.nr)).mul(0.6).add(sin(o.s.div(117000).add(o.nr.mul(2.3))).mul(0.5)).add(k.mul(0.09)).add(0.06)).toVar();
@@ -95,6 +96,7 @@ export function regulyMerkurego(T, D) {
         maluj(P3('kurz'), Q.obwod.mul(0.7));
         const wnetrze = mix(P3('polka'), P3('dno'), smoothstep(0.1, 0.85, Q.x)).toVar(); wnetrze.assign(mix(wnetrze, P3('sciana').mul(0.8), Q.sciana.mul(0.75))); wnetrze.assign(mix(wnetrze, P3('haldaJasna'), Q.zjazd.mul(0.75)));
         // Dno: ubite place i ciemne kałuże żużlu, żeby nie było równą plamą.
+        If(wielka.mul(Q.dno).greaterThan(0.01), () => { const W = F.dzielnice(o.lok, 9000, float(71)), rowy = rytm(W.lok.y, 1500, 0.4, piksel); wnetrze.mulAssign(odw(rowy.mul(0.4)).mul(W.los.y.mul(0.5).add(0.85)).mul(wielka).mul(Q.dno).add(odw(wielka.mul(Q.dno)))); wnetrze.assign(mix(wnetrze, P3('kurz'), pokrycie(W.brzeg, float(-1), float(150), piksel).mul(wielka).mul(Q.dno).mul(0.45))); });
         wnetrze.mulAssign(szum.y.mul(0.3).add(szum.z.mul(0.25)).mul(Q.dno.mul(0.8).add(0.2)).add(1)); maluj(wnetrze, Q.maska.mul(0.97));
         wyrownaj(o, Q.g, max(Q.maska, Q.zwal.mul(0.8))); cien.assign(mix(cien, max(Q.cien, cien.mul(0.4)), Q.maska));
         // Zakład przy krawędzi: hale i plac po stronie zjazdu.
@@ -102,7 +104,7 @@ export function regulyMerkurego(T, D) {
         const plac = pokrycie(z.x, pz.negate(), pz, piksel).mul(pokrycie(z.y, pz.mul(-1.7), pz.mul(1.7), piksel)).toVar(), H = F.hale(z, 1500, 760, float(9), 0.7, piksel), hw = wchodzi(900, piksel).toVar();
         maluj(P3('plac'), plac.mul(0.85)); maluj(mix(P3('halaCiemna'), P3('hala'), step(0.42, H.los.z)), plac.mul(mix(0.35, H.dach, hw)));
         const lawki = Q.sciana.mul(Q.maska).toVar(), lamp = F.lampy(o.lok, 1100, 150, float(21), 0.75, piksel).toVar();
-        noc.addAssign(N3('sod').mul(lawki.mul(lamp).mul(1.9).add(Q.zjazd.mul(0.55)).add(Q.obwod.mul(lamp).mul(1.8)).add(pokrycie(abs(Q.u.sub(1)).mul(o.r), float(-1), max(o.r.mul(0.05), 700), piksel).mul(0.16)).mul(odw(wielka.mul(0.25)))));
+        noc.addAssign(N3('sod').mul(lawki.mul(lamp).mul(1.9).add(Q.zjazd.mul(0.55)).add(Q.obwod.mul(lamp).mul(1.8)).add(pokrycie(abs(Q.u.sub(1)).mul(o.r), float(-1), max(o.r.mul(0.05), 700), piksel).mul(0.07)).mul(odw(wielka.mul(0.25)))));
         noc.addAssign(N3('biel').mul(plac.mul(F.lampy(z, 620, 130, float(23), 0.8, piksel).mul(1.6).add(0.1)))); noc.addAssign(N3('huta').mul(plac.mul(H.dach).mul(step(0.86, H.los.y)).mul(0.9)));
       }).ElseIf(o.rodzaj.lessThan(RODZAJ.pole + 0.5), () => {
         const Q = F.zagony(o, piksel, szum);

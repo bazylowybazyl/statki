@@ -17,8 +17,8 @@ export const KRAINY = [
 /** Młode kratery z promieniami (nazwy IAU), po kolei jak w `tabelaMlodych`. */
 export const MLODE = [
   [-11.3, -43.3, 43, 1, 34, 12, null],           // Tycho
-  [-20.1, 9.6, 46, 0.78, 10, 14, null],          // Kopernik
-  [-38, 8.1, 15.5, 0.85, 17, 11, null],          // Kepler
+  [-20.1, 9.6, 46, 0.85, 13, 14, null],          // Kopernik
+  [-38, 8.1, 15.5, 0.9, 20, 11, null],          // Kepler
   [-47.5, 23.7, 20, 1, 9, 10, null],             // Arystarch
   [102.9, 35.9, 11, 1, 95, 12, null],            // Giordano Bruno
   [-163.3, 22.1, 35.5, 0.95, 19, 10, null],      // Jackson

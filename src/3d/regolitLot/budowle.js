@@ -37,12 +37,13 @@ export function budowle(T, D, t, G) {
    */
   function odkrywka(o, piksel, szum, kier, tg) {
     const ex = o.losA.mul(0.42).add(1).toVar(), p = vec2(o.lok.x.div(ex), o.lok.y).div(o.r).toVar(), kat = atan(p.y, p.x).toVar(), dl = max(length(p), 1e-4).toVar(), os = piksel.div(o.r).toVar(), k = p.div(dl).toVar();
-    const garby = sin(kat.mul(3).add(o.losA.mul(6))).mul(0.08).add(sin(kat.mul(5).add(o.losB.mul(9))).mul(0.05)).add(szum.x.mul(0.09)).add(szum.y.mul(0.05)).add(szum.z.mul(0.02)).add(0.97).toVar(), u = dl.div(garby).toVar();
+    // Szum ma stałą długość w metrach, więc w wielkiej misie musi być słabszy względem promienia, inaczej tarasy falują jak słoje drewna.
+    const drga = clamp(float(13000).div(o.r), 0.1, 1).toVar(), garby = sin(kat.mul(3).add(o.losA.mul(6))).mul(0.08).add(sin(kat.mul(5).add(o.losB.mul(9))).mul(0.05)).add(szum.x.mul(0.09).add(szum.y.mul(0.05)).add(szum.z.mul(0.02)).mul(drga)).add(0.97).toVar(), u = dl.div(garby).toVar();
     const maska = clamp(odw(u).div(max(os, 0.004)).add(0.5), 0, 1).toVar();
     // Tarasy: ściana zajmuje trzecią część stopnia. Pochylenie idzie z pokrycia ściany, więc z daleka zostaje dokładnie średni spadek misy.
-    const GLEB = 0.062, pas = 0.7, nT = clamp(o.r.div(1300), 4, 20).toVar(), x = clamp(odw(u).div(pas), 0, 1).toVar(), st = x.mul(nT).add(sin(kat.mul(2).add(o.losB.mul(11))).mul(0.4)).add(szum.y.mul(0.35)).toVar();
+    const GLEB = 0.062, pas = 0.7, nT = clamp(o.r.div(1300), 4, 20).toVar(), x = clamp(odw(u).div(pas), 0, 1).toVar(), st = x.mul(nT).add(sin(kat.mul(2).add(o.losB.mul(11))).mul(0.4)).add(szum.y.mul(drga).mul(0.35)).toVar();
     const wPasie = step(1e-3, x).mul(step(x, 0.999)).toVar(), sciana = rytm(st, 1, 0.34, os.mul(nT).div(pas)).mul(wPasie).toVar();
-    const obrot = fract(kat.div(TAU).add(x.mul(1.35)).add(o.losB)).sub(0.5).toVar(), zjazd = pokrycie(obrot.mul(TAU).mul(u).mul(o.r), float(-260), float(260), max(piksel, 1)).mul(wPasie).toVar();
+    const obrot = fract(kat.div(TAU).add(x.mul(1.35)).add(o.losB)).sub(0.5).toVar(), zjazd = pokrycie(obrot.mul(TAU).mul(u).mul(o.r), max(o.r.mul(0.011), 260).negate(), max(o.r.mul(0.011), 260), max(piksel, 1)).mul(wPasie).toVar();
     const poziomo = sciana.mul(odw(zjazd)).mul(GLEB / pas / 0.34).toVar();
     // Cień misy: droga do krawędzi w stronę Słońca na okręgu, głębokość liczona z tego samego profilu.
     const b = dot(p, kier).div(garby).toVar(), droga = sqrt(max(b.mul(b).sub(u.mul(u)).add(1), 0)).sub(b).toVar(), cien = smoothstep(-0.006, 0.006, x.mul(GLEB * 1.25).sub(tg.mul(droga))).mul(maska).toVar();

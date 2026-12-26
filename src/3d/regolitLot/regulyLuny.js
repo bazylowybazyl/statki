@@ -28,17 +28,21 @@ export function regulyLuny(T, D) {
 
     // ── Wyżyny i morza ──
     const kraina = D.krainy(vec2(fract(m.uv.x.add(duze.x.mul(0.01)).add(duze.y.mul(0.007))), clamp(m.uv.y.add(duze.y.mul(0.014)).sub(duze.z.mul(0.006)), 0, 1))).toVar(), ton = kraina.x.mul(2).sub(1).toVar(), cieplo = kraina.y;
-    const morze = B.lawa(cechy, h, duze.z.mul(60).add(duze.w.mul(40)).add(male.x.mul(18)).add(male.y.mul(9)), stokPomiaru, piksel), sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma); const garb = B.garby(m, K.pom.x, sigma);
-    const jasno = float(0.5).add(ton.mul(0.5)).add(duze.x.mul(0.2)).add(duze.y.mul(0.2)).add(duze.z.mul(0.12)).add(duze.w.mul(0.08)).add(garb.x.mul(0.11)).add(garb.y.mul(0.05)).add(smoothstep(0.06, 0.4, stokPomiaru).mul(0.24)).add(B.osypiska(m, pom, piksel, kepy).mul(0.16)).toVar();
+    const sigma = cechy.z.mul(255 / 8).toVar(); sigma.mulAssign(sigma); const Z = B.lawa(cechy, h, sigma, duze.z.mul(60).add(duze.w.mul(40)).add(male.x.mul(18)).add(male.y.mul(9)), duze.y.mul(0.35).add(duze.z.mul(0.3)).add(duze.w.mul(0.12)), stokPomiaru, piksel), morze = Z.lawa, garb = B.garby(m, K.pom.x, sigma);
+    const jasno = float(0.31).add(ton.mul(0.48)).add(duze.x.mul(0.26)).add(duze.y.mul(0.3)).add(duze.z.mul(0.18)).add(duze.w.mul(0.08)).add(garb.x.mul(0.11)).add(garb.y.mul(0.05)).add(smoothstep(0.06, 0.4, stokPomiaru).mul(0.24)).add(B.osypiska(m, pom, piksel, kepy).mul(0.16)).toVar();
     const barwa = mix(mix(P3('wyzynaCiemna'), P3('wyzyna'), smoothstep(-0.1, 0.5, jasno)), P3('wyzynaJasna'), smoothstep(0.45, 1.1, jasno)).toVar();
+    const mlode = B.promienie(m, piksel, kepy);
     barwa.assign(mix(barwa, P3('morzeJasne'), smoothstep(0.1, 0.8, ton.negate().add(rwany.mul(0.3))).mul(0.55)));
     // Wylewy: pokrywy lawy o różnym odcieniu, każda kończy się zatokowym czołem. Tytanowe są ciemne i chłodne, starsze jaśniejsze i ciepłe.
     const granica = (n, prog) => smoothstep(-0.025, 0.025, n.sub(prog)), wylew = granica(duze.y.mul(0.8).add(duze.z.mul(0.5)).add(duze.w.mul(0.28)).add(male.x.mul(0.1)), 0.02).toVar(), wylew2 = granica(duze.x.mul(0.8).sub(duze.y.mul(0.4)).add(duze.z.mul(0.45)).add(duze.w.mul(0.2)), 0.08).toVar();
     const jm = float(0.42).add(ton.mul(0.42)).add(wylew.mul(0.13)).sub(wylew2.mul(0.14)).add(rwany.mul(0.1)).add(garb.x.mul(0.05)).toVar(), lawa = mix(P3('morzeCiemne'), mix(P3('morze'), P3('morzeJasne'), smoothstep(0.5, 1, jm)), smoothstep(0, 0.5, jm)).toVar();
     lawa.assign(mix(lawa, P3('morzeCieple'), clamp(cieplo.mul(0.75).add(wylew.mul(0.12)), 0, 0.8).mul(smoothstep(0, 0.4, jm))));
-    barwa.assign(mix(barwa, lawa, morze.mul(0.97)));
+    // Brzeg jest ostry tylko u stóp gór. Wał krateru na morzu i niski grzbiet są wymieszane z bazaltem: jaśnieją z wysokością, bez obwódki.
+    const gorzysto = smoothstep(70, 190, sigma).toVar(), nadMorze = max(smoothstep(-30, 1000, Z.nad.add(rwany.mul(260))), odw(morze).mul(gorzysto).mul(0.6)).toVar();
+    // Głębokie misy na morzach są młodsze od lawy: ich dna nie są czarne.
+    barwa.assign(mix(barwa, mix(mix(lawa, P3('morzeJasne'), smoothstep(420, 1300, Z.nad.negate()).mul(0.8)), barwa, nadMorze.mul(0.95).add(0.02)), Z.strefa.mul(odw(mlode.pokrywa))));
     barwa.mulAssign(ziarno.mul(0.16).add(1)); barwa.mulAssign(K.swiezy.mul(0.6).add(smoothstep(0.34, 0.8, length(g)).mul(0.25)).add(1));
-    const mlode = B.promienie(m, piksel, kepy), plamki = B.rozbryzgi(m, 88000, 2, 0.34, 5, piksel, kepy).add(B.rozbryzgi(m, 21000, 5, 0.12, 11, piksel, kepy).mul(0.7)).toVar();
+    const plamki = B.rozbryzgi(m, 88000, 2, 0.4, 5, piksel, kepy).add(B.rozbryzgi(m, 43000, 4, 0.55, 7, piksel, kepy)).add(B.rozbryzgi(m, 21000, 5, 0.12, 11, piksel, kepy).mul(0.7)).toVar();
     barwa.mulAssign(odw(mlode.topi.mul(0.25)));
     barwa.assign(mix(barwa, P3('promien').mul(ziarno.mul(0.12).add(0.94)), clamp(mlode.jasno.mul(0.8).add(odw(mlode.jasno).mul(plamki).mul(0.7)), 0, 0.9).mul(morze.mul(-0.2).add(1))));
 
@@ -46,7 +50,7 @@ export function regulyLuny(T, D) {
     const noc = vec3(0).toVar(), polysk = float(0).toVar(), cien = float(K.cien).toVar(), jezdnia = float(0).toVar(), wal = float(0).toVar(), kurz = float(0).toVar(), nocT = vec3(0).toVar();
     G.trasy(m, o => {
       const d = abs(o.d).toVar(), pol = o.klasa.mul(230).add(90).toVar(), l = D.losowe(vec3(floor(o.s.div(19000)), o.nr, 77)).toVar();
-      jezdnia.assign(max(jezdnia, pokrycie(d, float(-1), pol, piksel))); wal.assign(max(wal, pokrycie(d, pol, pol.mul(1.3), piksel))); kurz.assign(max(kurz, exp(d.div(pol.mul(2.6)).negate())));
+      jezdnia.assign(max(jezdnia, pokrycie(d, float(-1), pol, piksel).mul(o.naOsi))); wal.assign(max(wal, pokrycie(d, pol, pol.mul(1.3), piksel).mul(o.naOsi))); kurz.assign(max(kurz, exp(d.div(pol.mul(2.6)).negate())));
       const pkt = rytm(o.s, 2400, 0.075, piksel).mul(o.naOsi).mul(pokrycie(d, float(-1), pol.mul(1.3), piksel)).toVar(), luna = exp(d.div(pol.add(piksel.mul(0.45))).mul(d.div(pol.add(piksel.mul(0.45)))).negate()).mul(min(pol.div(piksel).mul(1.6), 1));
       nocT.assign(max(nocT, N3('biel').mul(pkt.mul(1.3).add(luna.mul(0.1))).mul(step(0.38, l.x))));
     });
@@ -80,11 +84,11 @@ export function regulyLuny(T, D) {
         // Pole lądowisk: płyty rozrzucone w nieregularnych odstępach, od każdej droga kołowania do magistrali pola.
         const Q = F.dzielnice(o.lok, 5600, floor(o.losA.mul(977))), jest = step(length(Q.srodek).div(o.r).add(Q.los.y.sub(0.5).mul(0.2)), 0.86).toVar(), r = Q.los.z.mul(700).add(950).toVar(), p = o.lok.sub(Q.srodek).toVar();
         const osia = pokrycie(o.lok.y, float(-230), float(230), piksel).mul(pokrycie(o.lok.x, o.r.mul(-0.9), o.r.mul(0.9), piksel)).toVar(), dojazd = pokrycie(p.x, float(-130), float(130), piksel).mul(step(0, p.y.mul(T.sign(Q.srodek.y)).negate())).mul(jest).toVar(); maluj(P3('plac'), max(osia, dojazd).mul(0.85));
-        If(jest.greaterThan(0.5), () => { const obw = plyta(Q.lok, r, Q.los.w); noc.addAssign(mix(N3('biel'), N3('niebo'), step(0.6, Q.los.w)).mul(obw.mul(1.5).add(clamp(r.sub(length(p)).div(piksel).add(0.5), 0, 1).mul(0.1)))); });
+        If(jest.greaterThan(0.5), () => { const obw = plyta(Q.lok, r, Q.los.w); noc.addAssign(mix(N3('biel'), N3('niebo'), step(0.6, Q.los.w)).mul(obw.mul(1.5).add(clamp(r.sub(length(p)).div(piksel).add(0.5), 0, 1).mul(0.05)))); });
         noc.addAssign(N3('biel').mul(osia.mul(rytm(o.lok.x, 700, 0.2, piksel)).mul(1.1)));
       }).ElseIf(o.rodzaj.lessThan(RODZAJ.stocznia + 0.5), () => {
         // Plac stoczni: ubity grunt z siecią dróg transportowych, na południu rząd hal montażowych i składów.
-        const brzeg = odw(smoothstep(0.62, 0.95, length(vec2(o.lok.x, o.lok.y.mul(1.05))).div(o.r).add(szum.x.mul(0.18)).add(szum.y.mul(0.05)))).toVar(); maluj(P3('plac'), brzeg.mul(szum.y.mul(0.25).add(0.42))); g.mulAssign(odw(brzeg.mul(0.35)));
+        const brzeg = odw(smoothstep(0.62, 0.95, length(vec2(o.lok.x, o.lok.y.mul(1.05))).div(o.r).add(szum.x.mul(0.18)).add(szum.y.mul(0.05)))).toVar(); maluj(P3('plac'), brzeg.mul(szum.y.mul(0.07).add(szum.z.mul(0.08)).add(0.45))); g.mulAssign(odw(brzeg.mul(0.35)));
         const drogi = max(rytm(o.lok.x.add(o.lok.y.mul(0.06)), 15500, 0.032, piksel), rytm(o.lok.y, 21000, 0.022, piksel)).mul(brzeg).toVar(); maluj(P3('droga'), drogi.mul(0.8));
         const v = o.lok.y.add(56000).toVar(), wPasie = pokrycie(v, float(-6500), float(6500), piksel).mul(pokrycie(o.lok.x, float(-44000), float(40000), piksel)).toVar(), H = F.hale(vec2(o.lok.x, v), 7200, 3900, float(9), 0.85, piksel), dach = mix(float(0.42), H.dach, wchodzi(3600, piksel)).mul(wPasie).toVar();
         maluj(P3('plac'), wPasie.mul(0.8)); maluj(mix(P3('halaCiemna'), P3('hala'), step(0.3, H.los.z)).mul(rytm(H.x, 520, 0.5, piksel).mul(0.16).add(0.92)), dach.mul(0.96)); const HC = F.hale(vec2(o.lok.x, v).add(kier.mul(clamp(float(160).div(max(tg, 0.1)), 0, 1300))), 7200, 3900, float(9), 0.85, piksel); cien.assign(max(cien, HC.dach.mul(wPasie).mul(odw(H.dach)).mul(wchodzi(3600, piksel)).mul(0.85)));
@@ -92,7 +96,7 @@ export function regulyLuny(T, D) {
       }).ElseIf(o.rodzaj.lessThan(RODZAJ.dok + 0.5), () => {
         // Suchy dok: niecka o pionowych ścianach z tarasem, na dnie kadłub w budowie, nad nim suwnice bramowe.
         const a = o.dane.x.mul(0.5).toVar(), b = o.dane.y.mul(0.5).toVar(), p = o.lok, prost = za => pokrycie(p.x, a.add(za).negate(), a.add(za), piksel).mul(pokrycie(p.y, b.add(za).negate(), b.add(za), piksel)).toVar(), koron = prost(900), nieck = prost(0), dno = prost(-420);
-        maluj(P3('plyta'), koron.mul(0.92)); maluj(P3('sciana'), nieck.mul(0.95)); maluj(P3('dok').mul(rytm(p.x, 2100, 0.06, piksel).mul(1.4).add(1)), dno.mul(0.96)); g.mulAssign(odw(koron.mul(0.95)));
+        maluj(P3('plyta'), koron.mul(0.92)); noc.mulAssign(odw(koron)); maluj(P3('sciana'), nieck.mul(0.95)); maluj(P3('dok').mul(rytm(p.x, 2100, 0.06, piksel).mul(1.4).add(1)), dno.mul(0.96)); g.mulAssign(odw(koron.mul(0.95)));
         // Cień ściany od strony Słońca, głębokość 700 m.
         const doX = a.sub(p.x.mul(T.sign(kier.x))).div(max(abs(kier.x), 0.05)), doY = b.sub(p.y.mul(T.sign(kier.y))).div(max(abs(kier.y), 0.05)), wCieniu = smoothstep(-90, 90, float(700).div(max(tg, 0.05)).sub(min(doX, doY))).toVar(); cien.assign(mix(cien, wCieniu, nieck));
         // Kadłub: zwężony dziób, rufa z blokami silników, segmenty poszycia, w połowie długości jeszcze odkryte wręgi.
@@ -100,7 +104,7 @@ export function regulyLuny(T, D) {
         const kad = pokrycie(abs(p.y), float(-1), sz, piksel).mul(clamp(float(1).sub(abs(x)).mul(dl).div(piksel).add(0.5), 0, 1)).mul(jest).toVar(), nad = pokrycie(abs(p.y), float(-1), sz.mul(0.42), piksel).mul(step(-0.55, x)).mul(step(x, 0.35)).mul(jest).toVar(), wregi = smoothstep(0.02, 0.05, x.add(szum.z.mul(0.05))).mul(rytm(p.x, 900, 0.45, piksel)).mul(step(x, 0.62)).toVar();
         maluj(P3('kadlub').mul(rytm(p.x, 3300, 0.94, piksel).mul(0.3).add(0.72)), kad.mul(odw(wregi.mul(0.8))).mul(0.96)); maluj(P3('kadlubJasny'), nad.mul(odw(wregi.mul(0.7))).mul(0.9)); cien.assign(mix(cien, cien.mul(0.35), kad)); polysk.assign(max(polysk, kad.mul(0.2)));
         const sw = rytm(p.x.add(o.losA.mul(7000)), 11500, 0.055, piksel).mul(pokrycie(abs(p.y), float(-1), b.add(700), piksel)).mul(pokrycie(p.x, a.negate(), a, piksel)).toVar(); maluj(P3('suwnica'), sw.mul(0.9)); cien.assign(mix(cien, 0, sw.mul(0.8)));
-        const obw = koron.sub(nieck).max(0).toVar(); noc.addAssign(N3('biel').mul(obw.mul(F.lampy(p, 1150, 150, float(51), 0.8, piksel).mul(1.9).add(0.1)).add(dno.mul(0.05)).add(sw.mul(0.5)).add(kad.mul(0.09)))); noc.addAssign(N3('spaw').mul(kad.mul(wregi).mul(F.lampy(p, 1900, 210, float(53), 0.28, piksel, 0.03)).mul(3)));
+        const obw = koron.sub(nieck).max(0).toVar(); noc.addAssign(N3('biel').mul(obw.mul(F.lampy(p, 1150, 150, float(51), 0.8, piksel).mul(1.9).add(0.1)).add(dno.mul(0.015)).add(sw.mul(0.32)).add(kad.mul(0.05)))); noc.addAssign(N3('spaw').mul(kad.mul(wregi).mul(F.lampy(p, 1900, 210, float(53), 0.28, piksel, 0.03)).mul(3)));
         noc.addAssign(N3('czerwien').mul(pokrycie(abs(p.x).sub(a.add(500)), float(-170), float(170), piksel).mul(pokrycie(abs(p.y).sub(b.add(500)), float(-170), float(170), piksel)).mul(1.4)));
       }).Else(() => {
         // Placówka: jedna płyta, kopuła radaru, kilka baraków i maszt z czerwonym światłem.

@@ -141,24 +141,28 @@ export function bezPowietrza(T, D, t, profil) {
     return wynik.mul(stromo).mul(smoothstep(-0.25, 0.3, kepy.y.add(kepy.z.mul(0.7))));
   }
 
-  /** Lawa: 0…1, brzeg tam, gdzie poziom zalania spotyka stok. `szum` [m] postrzępienie, `stokPomiaru` pilnuje, żeby brzeg na równinie nie był rozmytą plamą. */
-  function lawa(cechy, h, szum, stokPomiaru, piksel) {
-    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).toVar();
-    return smoothstep(pol.negate(), pol, cechy.x.sub(h).add(szum)).mul(smoothstep(0.35, 0.6, cechy.y)).toVar();
+  /**
+   * Lawa: { lawa 0…1, brzeg tam, gdzie poziom zalania spotyka stok; nad [m] wysokość nad tym poziomem; strefa 0…1 czy w ogóle jest tu morze }.
+   * `szum` [m] postrzępienie, `rwie` to samo dla granicy strefy, `stokPomiaru` pilnuje, żeby brzeg na równinie nie był rozmytą plamą. Grzbiety samej lawy bywają
+   * wyższe niż poziom, ale okolica jest tam gładka (`sigma`), więc poziom się dla nich podnosi. Inaczej wychodziły jasne wyspy pośrodku morza.
+   */
+  function lawa(cechy, h, sigma, szum, rwie, stokPomiaru, piksel) {
+    const pol = clamp(stokPomiaru.mul(piksel).mul(0.8), 6, 160).toVar(), nad = h.sub(cechy.x).sub(odw(smoothstep(35, 105, sigma)).mul(420)).sub(szum).toVar(), strefa = smoothstep(0.36, 0.5, cechy.y.add(rwie)).toVar();
+    return { lawa: odw(smoothstep(pol.negate(), pol, nad)).mul(strefa).toVar(), nad, strefa };
   }
 
   /**
    * Młode kratery z tabeli: wnętrze i pokrywa wyrzutu są jasne, dalej idą promienie. Długie promienie mają własny azymut, długość i szerokość, włókna między
-   * nimi robi szum rozciągnięty wzdłuż promienia, a gęstość urywa się kępami, bo promień to łańcuch wtórnych uderzeń. Zwraca { jasno 0…1, topi 0…1 ciemny pierścień }.
+   * nimi robi szum rozciągnięty wzdłuż promienia, a gęstość urywa się kępami, bo promień to łańcuch wtórnych uderzeń. Zwraca { jasno 0…1, topi 0…1 ciemny pierścień, pokrywa 0…1 zwarty wyrzut wokół krateru }.
    */
   function promienie(m, piksel, kepy) {
-    const jasno = float(0).toVar(), topi = float(0).toVar();
+    const jasno = float(0).toVar(), topi = float(0).toVar(), pokrywaW = float(0).toVar();
     Loop(D.ileMlodych, ({ i }) => {
       const nr = float(i).toVar(), a = D.mlody(0, nr).toVar(), b = D.mlody(1, nr).toVar(), roz = m.dir.sub(a.xyz).toVar(), luk = T.asin(min(length(roz).mul(0.5), 1)).mul(2).toVar(), d = luk.mul(R).toVar(), u = d.div(a.w).toVar();
       If(u.lessThan(b.y), () => {
         const o = D.mlody(2, nr).toVar(), cl = max(length(a.xz), 0.01).toVar(), E = vec3(a.z, 0, a.x.negate()).div(cl), N = vec3(a.y.mul(a.x).negate(), a.x.mul(a.x).add(a.z.mul(a.z)), a.y.mul(a.z).negate()).div(cl);
         const p = vec2(dot(roz, E), dot(roz, N)).toVar(), k = p.div(max(length(p), 1e-6)).toVar(), kat = atan(k.y, k.x).div(TAU).add(0.5).toVar(), wPoprzek = sin(luk).mul(R).toVar();
-        const dl = u.div(b.y).toVar(), gasnie = odw(smoothstep(0.35, 1, dl)).toVar(), blisko = exp(max(u.sub(1), 0).mul(-0.62)).toVar(), prom = float(0).toVar();
+        const dl = u.div(b.y).toVar(), gasnie = odw(smoothstep(0.45, 1, dl)).toVar(), blisko = exp(max(u.sub(1), 0).mul(-0.62)).toVar(), prom = float(0).toVar();
         // Dwie rodziny: kilka długich i kilkadziesiąt krótkich. Sąsiednie sektory też, bo promień stoi w dowolnym miejscu swojego.
         t.seria([[1, 11, 1, 0.17], [2.7, 23, 0.42, 0.1]], (razy, ziarno, zasieg, szer) => {
           const ile = floor(b.z.mul(razy)).toVar(), x = kat.add(kepy.x.mul(0.006)).mul(ile).toVar(), c = floor(x).toVar();
@@ -171,12 +175,12 @@ export function bezPowietrza(T, D, t, profil) {
         const biegun = vec3(k.x, k.y, 0), smuga = t.stok(vec3(biegun.x.mul(7), biegun.y.mul(7), log2(u.add(1)).mul(1.1).add(b.w))).w.mul(0.6).add(t.stok(vec3(biegun.x.mul(19), biegun.y.mul(19), log2(u.add(1)).mul(2.2).add(b.w))).w.mul(0.55)).toVar();
         const kepa = smoothstep(-0.34, 0.3, kepy.x.mul(0.5).add(kepy.y.mul(0.55)).add(kepy.z.mul(0.3))).toVar();
         const omija = mix(1, smoothstep(-0.62, -0.1, dot(k, o.xy).negate()), o.z).toVar();
-        const pokrywa = blisko.mul(smoothstep(-0.55, 0.35, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.9)).sub(0.12))).toVar(), dalekie = max(prom.mul(kepa.mul(0.8).add(0.2)), smoothstep(0.1, 0.42, smuga).mul(exp(u.mul(-0.22))).mul(0.55).mul(kepa)).mul(gasnie).toVar();
-        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), smuga.mul(0.35).add(0.62), wnetrze).mul(b.x).toVar();
-        jasno.assign(jasno.add(odw(jasno).mul(ile))); topi.assign(max(topi, smoothstep(0.98, 1.12, u).mul(odw(smoothstep(1.3, 1.75, u.add(smuga.mul(0.4))))).mul(b.x)));
+        const pokrywa = blisko.mul(smoothstep(-0.55, 0.35, smuga.mul(odw(blisko.mul(0.55))).add(blisko.mul(0.9)).sub(0.12))).toVar(), dalekie = min(max(prom.mul(kepa.mul(0.7).add(0.42)), smoothstep(0.02, 0.42, smuga).mul(exp(dl.mul(-2.6)).mul(0.62).add(exp(u.mul(-0.25)).mul(0.45))).mul(kepa.mul(0.8).add(0.2))).mul(gasnie), 0.95).toVar();
+        const wnetrze = odw(smoothstep(0.96, 1.05, u)).toVar(), ile = mix(max(pokrywa, dalekie).mul(omija), kepy.y.mul(0.35).add(kepy.z.mul(0.3)).add(0.6), wnetrze).mul(b.x).toVar();
+        jasno.assign(jasno.add(odw(jasno).mul(ile))); topi.assign(max(topi, smoothstep(0.98, 1.12, u).mul(odw(smoothstep(1.3, 1.75, u.add(smuga.mul(0.4))))).mul(b.x))); pokrywaW.assign(max(pokrywaW, odw(smoothstep(1.3, 2.7, u.add(smuga.mul(0.9)))).mul(smoothstep(0.35, 0.8, b.x))));
       });
     });
-    return { jasno, topi };
+    return { jasno, topi, pokrywa: pokrywaW };
   }
 
   /** Drobne świeże uderzenia poniżej pomiaru: jasna plamka z gwiazdą wyrzutu. `l` [m] odstęp siatki, promień plamki 0,17–0,4 l, `K` udział komórek. */
@@ -184,7 +188,7 @@ export function bezPowietrza(T, D, t, profil) {
     const jasno = float(0).toVar(), w = wchodzi(l * 0.5, piksel).toVar();
     If(w.greaterThan(0.004), () => {
       siatkaKraterow(m, float(l), i, float(K), float(1), float(odmiana), o => {
-        const k = o.wP.div(max(length(o.wP), 1e-5)).toVar(), ramie = t.stok(k.mul(2.1).add(o.los.xyz.mul(40))).w.mul(0.75).add(t.stok(k.mul(5.3).add(o.los.zxy.mul(40)).add(o.u.mul(0.8))).w.mul(0.5)).toVar(), zas = ramie.add(0.6).max(0.24).toVar();
+        const k = o.wP.div(max(length(o.wP), 1e-5)).toVar(), ramie = t.stok(k.mul(1.7).add(o.los.xyz.mul(40))).w.mul(0.8).add(t.stok(k.mul(3.6).add(o.los.zxy.mul(40)).add(o.u)).w.mul(0.3)).toVar(), zas = ramie.add(0.6).max(0.24).toVar();
         const v = o.u.div(zas).toVar(), rdzen = odw(smoothstep(0.04, 0.1, o.u)).toVar(), kepa = smoothstep(-0.3, 0.25, kepy.y.mul(0.6).add(kepy.z.mul(0.5)));
         jasno.assign(max(jasno, max(exp(v.mul(-2.6)).mul(kepa.mul(0.55).add(0.45)).mul(0.8), rdzen).mul(o.waga).mul(o.los.y.mul(o.los.y).mul(0.85).add(0.15))));
       });
