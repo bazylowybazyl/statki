@@ -9,6 +9,24 @@ const GRUPA = 64, NA_RAZ = 128, KAT_SLONCA = Math.cos(0.4 * Math.PI / 180), WEJS
 const POCHYL = 0.62, JASNOC = 2.5;                         // zakresy zapisu: największe pochylenie i najmocniejsze światło nocy
 const PUNKTY = [[-0.125, -0.375], [0.375, -0.125], [0.125, 0.375], [-0.375, 0.125]];
 
+// Opcjonalny skrót do kafla żądanego poziomu w tym samym buforze co drzewo.
+// 3 bity ściany, 1 znacznik i po L bitów obu współrzędnych (L ≤ 13). Zero oznacza puste miejsce.
+const MIEJSC = 4096, MNOZNIK = 0x9e3779b1;
+function wypelnijIndeks(cpu, tab) {
+  const { wezly, zajety, poziom, sciana, kx, ky, uzyty, rodzic } = cpu;
+  tab.set(wezly); tab.fill(0, 4 * ILE);
+  for (let nr = 0; nr < cpu.stan.pojemnosc; nr++) {
+    if (!zajety[nr]) continue;
+    const L = poziom[nr], klucz = (sciana[nr] << 27) | (((1 << L) | kx[nr]) << L) | ky[nr];
+    const i = 4 * (ILE + (Math.imul(klucz, MNOZNIK) >>> 20));
+    if (tab[i]) {
+      const inny = tab[i + 1];
+      if (uzyty[inny] > uzyty[nr] || (uzyty[inny] === uzyty[nr] && poziom[inny] >= L)) continue;
+    }
+    tab[i] = klucz; tab[i + 1] = nr; tab[i + 2] = L ? rodzic[nr] : nr; tab[i + 3] = wezly[4 * nr + 2];
+  }
+}
+
 /** Miejsce na ścianie sześcianu z kierunku: { sciana, st }. Odwrotność `kierunekKafla`. */
 function naScianie(dir) {
   const a = abs(dir).toVar(), sciana = uint(0).toVar(), q = vec2(0).toVar();
@@ -29,9 +47,11 @@ export function kafleKuli(nazwa, zestaw, R) {
   const wRzedzie = uniform(ROZMIARY[0], 'uint'), bok = uniform(ROZMIARY[0] * PELNY);
   const atlas = ['barwa i woda', 'pochylenie i noc'].map(n => { const t = new THREE.StorageTexture(bok.value, bok.value); t.name = `${nazwa} — kafle: ${n}`; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
   const cpu = utworzKafle(); cpu.stan.rozmiar = 0; cpu.stan.pojemnosc = ROZMIARY[0] ** 2;
-  const dane = new THREE.StorageBufferAttribute(cpu.wezly, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
+  const indeks = !!zestaw.dane.indeksKafli, tab = indeks ? new Uint32Array(4 * (ILE + MIEJSC)) : cpu.wezly;
+  if (indeks) cpu.indeks = tab;
+  const dane = new THREE.StorageBufferAttribute(tab, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
   dane.name = nazwa + ' — drzewo kafli'; lista.name = nazwa + ' — kafle do wypieku';
-  const wezly = storage(dane, 'uvec4', ILE).toReadOnly(), prosby = storage(lista, 'uvec4', NA_RAZ).toReadOnly(), teraz = uniform(0, 'uint'), zapas = uniform(0), T0 = teksel0(R);
+  const wezly = storage(dane, 'uvec4', dane.count).toReadOnly(), prosby = storage(lista, 'uvec4', NA_RAZ).toReadOnly(), teraz = uniform(0, 'uint'), zapas = uniform(0), T0 = teksel0(R);
 
   // ── Wypiek ──
   const kernel = Fn(() => {
@@ -71,14 +91,29 @@ export function kafleKuli(nazwa, zestaw, R) {
   /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
   function punkt(dir, poziomow, A, B, waga) {
     const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, NAJWYZSZY).toUint().toVar(), kom = st.mul(2).toVar();
-    Loop({ start: uint(0), end: uint(NAJWYZSZY), type: 'uint', condition: '<' }, () => {
-      If(L.greaterThanEqual(cel), () => { Break(); });
-      const c = uvec2(kom).bitAnd(uvec2(1)).toVar(), w = wezly.element(nr).toVar(), slowo = c.y.equal(uint(0)).select(w.x, w.y), d = c.x.equal(uint(0)).select(slowo.bitAnd(uint(0xffff)), slowo.shiftRight(uint(16))).toVar();
-      If(d.equal(uint(BRAK)), () => { Break(); });
-      od.assign(nr); nr.assign(d); L.addAssign(uint(1)); kom.mulAssign(2);
-    });
+    function zejdz() {
+      Loop({ start: uint(0), end: uint(NAJWYZSZY), type: 'uint', condition: '<' }, () => {
+        If(L.greaterThanEqual(cel), () => { Break(); });
+        const c = uvec2(kom).bitAnd(uvec2(1)).toVar(), w = wezly.element(nr).toVar(), slowo = c.y.equal(uint(0)).select(w.x, w.y), d = c.x.equal(uint(0)).select(slowo.bitAnd(uint(0xffff)), slowo.shiftRight(uint(16))).toVar();
+        If(d.equal(uint(BRAK)), () => { Break(); });
+        od.assign(nr); nr.assign(d); L.addAssign(uint(1)); kom.mulAssign(2);
+      });
+    }
+    let czas;
+    if (indeks) {
+      // naScianie ogranicza st do [0, 0.9999999], więc nawet na krawędzi xy < 2^cel.
+      const dzieli = uint(1).shiftLeft(cel).toVar(), xy = uvec2(st.mul(float(dzieli))).toVar();
+      const klucz = sciana.shiftLeft(uint(27)).bitOr(dzieli.bitOr(xy.x).shiftLeft(cel)).bitOr(xy.y).toVar();
+      const wpis = wezly.element(klucz.mul(uint(MNOZNIK)).shiftRight(uint(20)).add(uint(ILE))).toVar();
+      czas = uint(0).toVar();
+      If(wpis.x.equal(klucz), () => {
+        nr.assign(wpis.y); od.assign(wpis.z); L.assign(cel); kom.mulAssign(float(dzieli)); czas.assign(wpis.w);
+      }).Else(() => {
+        zejdz(); czas.assign(wezly.element(nr).z);
+      });
+    } else zejdz();
     // `kom` to miejsce w siatce poziomu L + 1, więc połowa daje miejsce w kaflu, ćwierć w jego rodzicu.
-    const tu = kom.mul(0.5).fract().toVar(), wyzej = kom.mul(0.25).fract(), wiek = float(teraz.sub(wezly.element(nr).z)).div(WEJSCIE);
+    const tu = kom.mul(0.5).fract().toVar(), wyzej = kom.mul(0.25).fract(), wiek = float(teraz.sub(czas ?? wezly.element(nr).z)).div(WEJSCIE);
     const m = min(clamp(wiek, 0, 1), L.equal(cel).select(smoothstep(0, PAS, poziomow.sub(float(cel)).add(1)), float(1))).toVar(), a = zMiejsca(nr, tu).toVar();
     const x = texture(atlas[0], a, float(0)).toVar(), y = texture(atlas[1], a, float(0)).toVar();
     If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => { const b = zMiejsca(od, wyzej).toVar(); x.assign(mix(texture(atlas[0], b, float(0)), x, m)); y.assign(mix(texture(atlas[1], b, float(0)), y, m)); });
@@ -115,6 +150,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     const n = cpu.krok(kam);
     teraz.value = kam.teraz; zapas.value = cpu.stan.zapas; stan.kafli = cpu.stan.zajetych;
     if (!n) return 0;
+    if (indeks) wypelnijIndeks(cpu, tab);
     dane.needsUpdate = lista.needsUpdate = true; stan.wypiekow += n;
     ileGrup[0] = Math.ceil(n * PELNY * PELNY / GRUPA); renderer.compute(kernel);
     return n;

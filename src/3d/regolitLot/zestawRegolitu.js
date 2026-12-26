@@ -36,7 +36,7 @@ export function zestawRegolitu(nazwa) {
   // Sposób odczytu three wybiera przy budowie z tekstury, która akurat stoi w węźle. Bez filtra tutaj pełny pomiar czytałby się skokami, a cienie gór miałyby schodki.
   pusta.magFilter = LinearFilter; pusta.minFilter = LinearMipmapLinearFilter; pusta.needsUpdate = true;
   const zPelnej = texture(pusta), maPelna = uniform(0);
-  const dane = { R: C.R, oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0), slonce: profil.oslona ? null : uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1), losowe, maPelna,
+  const dane = { R: C.R, indeksKafli: nazwa === 'wenus', oko: uniform(new Vector3(0, 0, 3)), gruntPodOkiem: uniform(0), slonce: profil.oslona ? null : uniform(new Vector3(0, 1, 0)), ileCienia: uniform(1), losowe, maPelna,
     wezel: (x, y) => textureLoad(zPelnej, ivec2(int(x).bitAnd(int(W - 1)), clamp(int(y), 0, H - 1))).r,
     poziom: (uv, lod) => { const L = float(lod).toVar(), q = vec2(fract(uv.x), uv.y).toVar(); return select(maPelna.greaterThan(0.5).and(L.lessThan(2)), texture(zPelnej, q, L).r, texture(mala, q, max(L.sub(2), 0)).r); },
     tekstury: [mala, stoki, cechy, krainy, mlode, luki, obiekty, ktoTrasy, ktoObiekt, kostka].filter(Boolean) };

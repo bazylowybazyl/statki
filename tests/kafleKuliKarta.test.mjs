@@ -50,3 +50,48 @@ test('krążenie na granicy rozmiaru niczego nie przelicza w kółko', () => {
   assert.equal(mb(p), mbPrzed); assert.ok(p.kafle.stan.wypiekow - n < 200, `w kółko ${p.kafle.stan.wypiekow - n} kafli`);
   assert.deepEqual(A.zle, []);
 });
+
+test('indeks kafli wskazuje te same miejsca, rodziców i czasy co drzewo, także po wyczyszczeniu', () => {
+  const k = kafleKuli('indeks', { grunt: dir => ({ barwa: dir, woda: float(0), nachylenie: vec2(0) }), dane: { indeksKafli: true } }, R);
+  const c = k.cpu, tab = c.indeks, pocz = c.wezly.length, karta = { compute() {} };
+  assert.equal(p.kafle.cpu.indeks, undefined);
+  assert.equal(tab.length, pocz + 4096 * 4);
+  k.stan.dane = true;
+  let t = 0, trafienia = 0, najwyzej = 0;
+  function sprawdz() {
+    assert.deepEqual(tab.subarray(0, pocz), c.wezly);
+    const miejsca = new Set();
+    for (let nr = 0; nr < c.zajety.length; nr++) {
+      if (!c.zajety[nr]) continue;
+      const L = c.poziom[nr], n = 2 ** L, sciana = c.sciana[nr];
+      // Dolna krawędź kafla i ostatni punkt tuż przed górną. Tak jak naScianie, wykluczamy st = 1.
+      for (const f of [0, 1 - 2 ** -10]) {
+        const s = Math.fround(Math.min((c.kx[nr] + f) / n, 0.9999999)), v = Math.fround(Math.min((c.ky[nr] + f) / n, 0.9999999));
+        const klucz = sciana * 2 ** 27 + n * n + Math.floor(s * n) * n + Math.floor(v * n);
+        const i = pocz + 4 * (Math.imul(klucz, 0x9e3779b1) >>> 20);
+        assert.ok(tab[i]);
+        if (tab[i] !== klucz) {
+          const inny = tab[i + 1];
+          assert.ok(c.uzyty[inny] > c.uzyty[nr] || (c.uzyty[inny] === c.uzyty[nr] && c.poziom[inny] >= L));
+          continue;
+        }
+        let a = sciana, b = a, x = 2 * s, y = 2 * v;
+        for (let j = 0; j < L; j++) {
+          b = a; a = c.dzieci[4 * b + (x & 1) + 2 * (y & 1)];
+          x *= 2; y *= 2;
+        }
+        assert.equal(a, nr); assert.equal(tab[i + 1], a); assert.equal(tab[i + 2], b); assert.equal(tab[i + 3], c.wezly[4 * a + 2]);
+        assert.equal(x, 2 * n * s); assert.equal(y, 2 * n * v);
+        miejsca.add(i); trafienia++; najwyzej = Math.max(najwyzej, L);
+      }
+    }
+    for (let i = pocz; i < tab.length; i += 4) if (tab[i]) assert.ok(miejsca.has(i), 'brak starego wpisu');
+  }
+  for (const h of [3e8, 3000, 368000, 3e8]) {
+    k.widok(oko.set(0, 0, R + h), patrzy, kam.projectionMatrix, 1440);
+    for (let j = 0; j < 32; j++) if (k.krok(karta, t += 100)) sprawdz();
+  }
+  c.wyczysc(); assert.ok(k.krok(karta, t += 100)); sprawdz();
+  assert.ok(trafienia > 0); assert.equal(najwyzej, 13);
+  k.dispose();
+});
