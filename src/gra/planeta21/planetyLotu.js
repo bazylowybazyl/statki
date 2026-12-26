@@ -35,7 +35,7 @@ import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js
 const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
 /** Przełącznik „z generatora / z mapą” ciała bez powietrza. Tymczasowy: czeka na ocenę użytkownika, potem mapy znikają. */
-const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'przeladuj', domyslna: 'mapa', mapy: { generator: mapy },
+const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'przeladuj', domyslna: 'generator', mapy: { generator: mapy },
   opis: `Skąd bierze się wygląd. Z generatora: barwa, kratery, drogi, zakłady i światła liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.`,
   opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] });
 /** Dodatek obrazu ciała z reguł. Z mapą nie robi nic. */

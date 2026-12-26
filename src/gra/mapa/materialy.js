@@ -7,7 +7,7 @@
 // AGENT: tekstura zastępcza osobna na każdy węzeł, bo three skleja wiązania po uuid tekstury z chwili budowy.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, atan, attribute, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, length, max, mix, modelViewMatrix, modelWorldMatrix, normalGeometry, normalize, positionGeometry, positionWorld, pow, reflect, screenSize, sin, smoothstep, sqrt, step, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, atan, attribute, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, modelViewMatrix, modelWorldMatrix, normalGeometry, normalize, positionGeometry, positionWorld, pow, reflect, screenSize, sin, smoothstep, sqrt, step, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { EARTH_BITE } from '../../data/earthBite.js';
 import { earthBiteFrame } from '../../game/earthBiteShape.js';
 import { earthBiteCoords } from '../../3d/earthBite.tsl.js';
@@ -50,22 +50,33 @@ const wnetrzeGryzu = (P, D, L, w, piksel) => {
   return metal.mul(slonce.mul(0.9).add(0.4)).mul(smoothstep(0, 0.4, h).mul(0.65).add(0.35)).add(mix(vec3(2.6, 1.35, 0.55), vec3(0.7, 1.9, 2.5), step(0.82, k.x)).mul(swiatlo).mul(k.y.mul(1.4).add(0.5)).mul(smoothstep(0.02, 0.12, h)));
 };
 
-let KULA = null;
+const KULE = new Map();
+/**
+ * Powierzchnia planety bez mapy: te same kafle reguł co w grze (`src/3d/planetaReguly/`), czytane z kamery mapy. { dzien, noc, woda, N — normalna z rzeźbą }.
+ * Miarą szczegółu jest piksel, liczony jak w `globZRegul.js`.
+ */
+function zKafli(kafle, R) {
+  const dir = normalize(positionGeometry).toVar(), vx = dFdx(dir).toVar(), vy = dFdy(dir).toVar(), dx = length(vx).mul(R).toVar(), dy = length(vy).mul(R).toVar();
+  const g = kafle.czytaj(dir, vx, vy, max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar()), E = vec3(dir.z, 0, dir.x.negate()).div(max(length(dir.xz), 0.004)).toVar();
+  return { dzien: g.barwa, noc: g.noc, woda: g.woda, N: normalize(modelWorldMatrix.mul(vec4(dir.sub(E.mul(g.nachylenie.x)).sub(cross(dir, E).mul(g.nachylenie.y)), 0)).xyz).toVar() };
+}
 /**
  * Kula planety. Klucze: uSlonce — kierunek ku Słońcu, uOs — biegun; uBarwa — barwa i kontrast mapy dnia; uSwiatlo — jasność, brzegi zmroku, gaz; uWagi — noc, woda,
  * chmury, barwa z mapy chmur; uChmury — barwa i krycie; uPowietrze — barwa i siła przy brzegu tarczy; uPierscien — oś i waga cienia, uZakres — od, dokąd [promienie]; uGryz.
+ * `reguly` { kafle, R [m] } — planeta bez map: własny graf, bo czyta własne kafle. Reszta planet dzieli jeden.
  */
-function grafKuli() {
-  if (KULA) return KULA;
+function grafKuli(reguly = null) {
+  if (KULE.has(reguly?.kafle)) return KULE.get(reguly?.kafle);
   const L = v3('uSlonce'), os = v3('uOs'), barwa = v4('uBarwa'), sw = v4('uSwiatlo'), wagi = v4('uWagi'), kolChmur = v4('uChmury'), air = v4('uPowietrze'), pier = v4('uPierscien'), zakres = v4('uZakres'), gryz = f1('uGryz');
   const tDzien = mapa('tDzien', uv(), 110, 104, 98), tNoc = mapa('tNoc', uv()), tWoda = mapa('tWoda', uv()), tChmury = mapa('tChmury', uv()), tProfil = mapa('tProfil', vec2(0.5));
-  return KULA = Fn(() => {
+  const graf = Fn(() => {
     const N = normalna().toVar(), D = normalize(positionWorld).toVar(), q = uv().toVar(), ndl = dot(N, L).toVar(), ndv = max(dot(N, D).negate(), 0).toVar();
-    const dzien = smoothstep(sw.y, sw.z, ndl).toVar(), s = max(ndl, 0).mul(0.82).add(dzien.mul(0.18)).toVar(), wsch = normalize(cross(os, N).add(1e-5)).toVar();
+    const grunt = reguly ? zKafli(reguly.kafle, reguly.R) : { dzien: tDzien.rgb, noc: tNoc.rgb.mul(vec3(1.5, 1.12, 0.8)), woda: tWoda.r, N: null };
+    const dzien = smoothstep(sw.y, sw.z, ndl).toVar(), s = max(grunt.N ? dot(grunt.N, L) : ndl, 0).mul(0.82).add(dzien.mul(0.18)).toVar(), wsch = normalize(cross(os, N).add(1e-5)).toVar();
     // chmura, która rzuca cień na to miejsce, stoi od niego w stronę Słońca
     const chm = vec3(tChmury.rgb).toVar(), cien = pow(tChmury.sample(q.add(vec2(dot(L, wsch).mul(0.0035), dot(L, cross(N, wsch)).mul(0.003)))).r, 1 / 2.2).toVar();
-    const c = pow(tDzien.rgb, vec3(barwa.w)).mul(barwa.rgb).mul(s).mul(sw.x).toVar();
-    const odblask = max(dot(reflect(L.negate(), N), D.negate()), 0).toVar(); c.addAssign(vec3(1, 0.93, 0.8).mul(pow(odblask, 320).mul(0.6).add(pow(odblask, 36).mul(0.1))).mul(tWoda.r).mul(dzien).mul(wagi.y));
+    const c = pow(grunt.dzien, vec3(barwa.w)).mul(barwa.rgb).mul(s).mul(sw.x).toVar();
+    const odblask = max(dot(reflect(L.negate(), N), D.negate()), 0).toVar(); c.addAssign(vec3(1, 0.93, 0.8).mul(pow(odblask, 320).mul(0.6).add(pow(odblask, 36).mul(0.1))).mul(grunt.woda).mul(dzien).mul(wagi.y));
     c.mulAssign(cien.mul(0.42).mul(wagi.z).oneMinus());
     const krycie = smoothstep(0.1, 0.85, pow(chm.r, 1 / 2.2)).mul(wagi.z).mul(kolChmur.w);
     c.assign(mix(c, kolChmur.rgb.mul(mix(vec3(1), chm.div(max(chm.r, 0.02)), wagi.w)).mul(s), krycie));
@@ -73,7 +84,7 @@ function grafKuli() {
     const naDysk = dot(N, pier.xyz).negate().div(max(abs(dot(L, pier.xyz)), 1e-3).mul(mix(-1, 1, step(0, dot(L, pier.xyz))))).toVar(), r = length(N.add(L.mul(naDysk))).toVar();
     c.mulAssign(tProfil.sample(vec2(r.sub(zakres.x).div(max(zakres.y.sub(zakres.x), 1e-3)), 0.5)).a.mul(step(0, naDysk)).mul(step(zakres.x, r)).mul(step(r, zakres.y)).mul(0.72).mul(pier.w).oneMinus());
     c.mulAssign(mix(1, pow(ndv, 0.42).mul(0.72).add(0.28), sw.w));
-    c.addAssign(tNoc.rgb.mul(vec3(1.5, 1.12, 0.8)).mul(spad(0.06, -0.14, ndl)).mul(3).mul(wagi.x));
+    c.addAssign(grunt.noc.mul(spad(0.06, -0.14, ndl)).mul(3).mul(wagi.x));
     const P = normalize(positionGeometry).toVar(), piksel = float(0).toVar(); piksel.assign(fwidth(length(P.sub(GRYZ_C))));   // pochodna przed gałęzią
     If(gryz.greaterThan(0), () => {
       const w = earthBiteCoords(P, vec4(GRYZ_C, gryz), GRYZ_E).toVar(), e = w.x.div(w.w).toVar();
@@ -88,11 +99,12 @@ function grafKuli() {
     c.addAssign(vec3(1, 0.42, 0.16).mul(brzeg.mul(brzeg)).mul(zachod).mul(air.w.mul(0.16)));
     return vec4(max(c, 0), 1);
   })();
+  KULE.set(reguly?.kafle, graf); return graf;
 }
 export const kluczeKuli = () => ({ uSlonce: { value: new THREE.Vector3(1, 0, 0) }, uOs: { value: new THREE.Vector3(0, 1, 0) }, uBarwa: { value: new THREE.Vector4(1, 1, 1, 1) }, uSwiatlo: { value: new THREE.Vector4(1, -0.015, 0.12, 0) }, uWagi: { value: new THREE.Vector4(0, 0, 0, 0) },
   uChmury: { value: new THREE.Vector4(0, 0, 0, 0) }, uPowietrze: { value: new THREE.Vector4(0, 0, 0, 0) }, uPierscien: { value: new THREE.Vector4(0, 0, 1, 0) }, uZakres: { value: new THREE.Vector4(0, 1, 0, 0) }, uGryz: { value: 0 },
   tDzien: { value: null }, tNoc: { value: null }, tWoda: { value: null }, tChmury: { value: null }, tProfil: { value: null } });
-export const materialKuli = (nazwa, uniforms) => material(nazwa, grafKuli(), { uniforms });
+export const materialKuli = (nazwa, uniforms, reguly = null) => material(nazwa, grafKuli(reguly), { uniforms });
 
 let POWIETRZE_G = null;
 /** Powłoka powietrza za kulą: jasność z najmniejszej odległości promienia od planety. uSrodek — środek od oka i promień, uGaz — barwa i siła, uGruby — grubość [promienie]. */

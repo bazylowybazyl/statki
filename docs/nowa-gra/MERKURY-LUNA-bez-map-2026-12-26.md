@@ -6,9 +6,12 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 ## Stan
 
 - [x] Etap 1: reguły, tabele, podgląd na procesorze, test. Przyjęty przez sesję prowadzącą 26.12, z pięcioma uwagami do wyglądu (wprowadzone w etapie 2).
-- [x] Etap 2: zestaw na kartę, kula i grunt w grze pod F2 (`merkuryObraz`, `lunaObraz`, domyślnie `mapa`), zejście bez skoku, czas karty i pamięć obu wersji. Czeka na ocenę.
-- [ ] Decyzja sesji prowadzącej: kopalnie i doki są namalowane na terenie z kraterami. Do ok. 30 km czytelne, od ok. 15 km widać farbę na gruncie.
-- [ ] Etap 3: przełącznik F2 domyślnie na generator, stare mapy się nie wczytują, scalenie z `main`, testy.
+- [x] Etap 2: zestaw na kartę, kula i grunt w grze pod F2 (`merkuryObraz`, `lunaObraz`), zejście bez skoku, czas karty i pamięć obu wersji. Przyjęty 26.12.
+- [x] Etap 3: trzy poprawki wyglądu (spokojny grunt i prawdziwy cień od 600 do 140 km, promienie Kopernika, zwały), scalenie z `main` `0197d1d5`, oba przełączniki domyślnie na `generator`,
+  mapa układu (M) czyta kafle, testy. Do `main` wpina sesja prowadząca na słowo użytkownika.
+- Kopalnie i doki zostają namalowane na terenie (decyzja sesji prowadzącej). Bryły to osobne zadanie po wpięciu.
+- Znane, zostawione: przycięcie klatki 0,3–0,4 s na wysokości ok. 142 km, gdy teren rysuje się pierwszy raz. Zmierzone w `uklad-gra.mjs --sceny ladowania --cele mercury,luna`: z generatorem 336–435 ms,
+  z mapą 325–341 ms, czyli było już przed tą zmianą.
 
 ## Pliki
 
@@ -29,8 +32,9 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 
 ## Czego pilnować
 
-- Przewyższenie rzeźby w świetle rośnie z pikselem (1 do 18 m, dalej osobno dla zmierzonej rzeźby: na Lunie 4 od 330 m i 7 od 6 km, na Merkurym 8, a dla kraterów ze wzoru 2,2). Za duże już ze 140 km robi z gładkich dołków rozmazane czarne plamy, bo uśrednione stoki są łagodniejsze, a pomiar Merkurego gładszy.
-  Przy wysokim Słońcu samo pochylenie daje kilka procent jasności, więc strome ściany są też jaśniejsze z barwy, jak na zdjęciach. Dawna mapa miała w tym miejscu cienie wypalone ze zdjęcia. Bez tego z daleka znikały kratery. Cienie liczą się z 1,3.
+- Przewyższenie rzeźby w świetle: 1 do 18 m na piksel, potem rośnie i od 85 do 800 m STOI (Luna 2,4, Merkury 3,2, kratery ze wzoru 1,7), a od 6 km dochodzi do 4,5 i 5,5. Pierwsza wersja rosła przez cały zakres
+  (na Merkurym do 8) i z 400 km dawała „kalafior” z czarnymi wężami cieni. Łagodne stoki poniżej 0,02–0,1 dostają 0,45 tego, żeby grunt między kraterami był spokojny. Cień rzucany idzie z prawdziwej wysokości.
+  Przy wysokim Słońcu samo pochylenie daje kilka procent jasności, więc strome ściany są też jaśniejsze z barwy, jak na zdjęciach. Bez tego z daleka znikały kratery.
 - Bez powietrza kula nie ma własnego wygaszenia za linią cienia: przewyższone zbocza świeciłyby po nocnej stronie. Pilnuje tego `cienGor` (pełny cień za terminatorem).
 - Grzbiety lawy są wyższe niż jej poziom. Gdzie okolica jest gładka, poziom się podnosi, inaczej na morzach wychodzą jasne wyspy.
 - Obiekty nakładają się według numeru, nie odległości. Kolejność według odległości zmienia się na granicy komórek i tnie zwał prostą krawędzią.
@@ -95,6 +99,13 @@ Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W
 
 Od 140 do 3 km nowa wersja jest dwa–trzy razy tańsza, bo teren czyta gotowe kratery z kafla. Droższa jest z wysoka (400 km: +0,1 ms, przy 5120 × 1440 +0,2 ms) i na ok. 1 km
 prosto w dół (+0,3–0,4 ms), gdzie teren liczy kratery sam, a kafel czyta tylko dla barwy.
+
+## Mapa układu i pobierane pliki (26.12)
+
+- Przy domyślnym generatorze gra (2148 plików od startu po otwarcie mapy układu, spis z serwera, więc razem z workerami) nie prosi o żaden `mercury_hf_*` ani `luna_hf_*`. Idą tylko
+  `mercury_lot.bin`, `mercury_cechy.bin`, `luna_lot.bin`, `luna_cechy.bin`. Pliki map zostają w repo dla opcji „Z mapą” pod F2.
+- Mapa układu (M) brała barwę kuli z tekstury dnia, której ciało z reguł nie ma: Merkury, Luna i (już w `main`) Ziemia były na niej czarne. Teraz kula na mapie czyta te same kafle co gra, wybierane kamerą mapy.
+  Ziemia jest na niej bez chmur, bo jej chmury liczy osobna warstwa globu.
 
 ## Pamięć (26.12)
 
