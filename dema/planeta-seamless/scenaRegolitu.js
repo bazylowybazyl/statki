@@ -27,18 +27,20 @@ function pustaMapa(nazwa) {
   return t;
 }
 
-/** `p` z `poleRegolitu`, `globus` z `globusLadowania`: mapa dnia i nocy oraz wysokości przejścia w model orbitalny. */
-export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, mapyGruntu = null, poziom = 0 } = {}) {
+/** `p` z `poleRegolitu`, `globus` z `globusLadowania`: mapa dnia i nocy oraz wysokości przejścia w model orbitalny. `zestaw` — reguły zamiast map (`src/3d/regolitLot/`): grunt czyta te same kafle co kula. */
+export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, mapyGruntu = null, poziom = 0, zestaw = null } = {}) {
   const szum = new THREE.Data3DTexture(p.noise, N, N, N);
   szum.format = THREE.RGBAFormat;
   szum.needsUpdate = true;
-  const pasma = mapaRzezby(p.rzezba, p.stoki ? daneKarty(p).pasma : null), stoki = mapaStokow(p);
+  // Z reguł pełny pomiar jest jeden dla kuli i terenu.
+  const pasma = zestaw ? zestaw.pelna : mapaRzezby(p.rzezba, p.stoki ? daneKarty(p).pasma : null), stoki = mapaStokow(p);
   pasma.anisotropy = 16;
   const wlasne = mapyGruntu && { dzien: pustaMapa('Grunt — dzień'), noc: pustaMapa('Grunt — światła') };
-  const tex = { pasma, stoki, szum, plamy: szumChmur(), globus: wlasne ? { ...globus, ...wlasne } : globus };
+  const tex = { zestaw, pasma, stoki, szum, plamy: szumChmur(), globus: wlasne ? { ...globus, ...wlasne } : globus };
   function wczytaj(d = daneKarty(p)) {
     [[pasma, d.pasma], [stoki, p.stoki]].forEach(([t, dane]) => { t.image.data = dane; t.needsUpdate = true; });
   }
+  if (zestaw && p.stoki) wczytaj();
   function zwolnij() {
     for (const t of [pasma, stoki]) { t.dispose(); t.image.data = null; }
     if (wlasne) for (const t of Object.values(wlasne)) { t.dispose(); t.image?.close?.(); t.image = null; }

@@ -15,6 +15,12 @@ paths:
   - "dema/planeta-seamless/goryTSL.js"
   - "scripts/webgpu/ziemia-bez-map.mjs"
   - "tests/ziemiaReguly.test.mjs"
+  - "src/3d/regolitLot/**"
+  - "src/data/merkuryPrzemysl.js"
+  - "src/data/lunaBazy.js"
+  - "scripts/planety/morza-lawy.py"
+  - "scripts/planety/tabele-regolitu.py"
+  - "tests/regolitReguly.test.mjs"
 ---
 
 # Planety z reguł zamiast map
@@ -90,6 +96,20 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 4. `obloki` dostaje `dryf` jako funkcję (punkt cofnięty o wiatr) i `pogoda(dir)`. Planeta z chmurami potrzebuje wpisu w `POGODY` i nazwy w `profil.chmuryGlobu.pogoda`.
 5. `dwuliniowo` w `daneRegul.js` czyta tabelę bez próbnika. Małe siatki rób z `filtr: false`.
 6. `reguly-podglad.mjs`: kadr przyjmuje na końcu miejsce Słońca (`…:fov:lon:lat`), więc da się oglądać noc.
+
+## Merkury i Luna (domyślnie z generatora, dawna mapa pod F2)
+
+- Stan, pliki i pułapki: `docs/nowa-gra/MERKURY-LUNA-bez-map-2026-12-26.md`.
+- Kratery i fale z orbity są TE SAME co w terenie pod okrętem: `bezPowietrza.js` czyta tę samą kostkę szumu co `regolit.js` i `regolitTSL.js`. Zmiana wzoru albo tabeli `regolit.kratery` dotyczy wszystkich trzech (test `regolitReguly`).
+- Trasy i obiekty planety bierz z `siecObiektow.js`: droga jest krzywą liczoną w punkcie, `pokrycie` daje dokładną średnią z piksela. Ziemia ma na razie własny `przemysl.js`.
+- Obiekty nakładają się według numeru (wyższy na wierzchu), więc kolejność w tabeli to kolejność rysowania.
+- Wzór dla następnej planety: `regolitLot.js` (właściciel kuli), `zestawRegolitu.js` (`pelny` — duże liczby tylko przy ciele, przy którym jest gracz). Koszt kernela przed resztą: `node scripts/webgpu/reguly-lawka.mjs`.
+- PRZEWYŻSZENIE rzeźby w świetle jest stałe między 85 a 800 m na piksel (140–1200 km), inaczej ten sam grunt zmienia charakter przy zejściu. Łagodne pofałdowanie dostaje go mniej niż ściany
+  kraterów (`SPOKOJ`), a cień rzucany liczy się zawsze z prawdziwej wysokości. Sprawdzian: to samo miejsce z 600, 400, 250 i 140 km obok siebie.
+- PROMIENIE kraterów to miękkie pole siły pomnożone przez włókna i kępy, dokładane do poświaty (`1 − (1 − a)(1 − b)`). `max` i obcięcie dają białe kreski z ostrym końcem.
+- MAPA UKŁADU (M) rysuje planety z reguł z tych samych kafli (`trzymajKafle` w `src/gra/mapa/scena.js`, `stan.ekran` i `widok(…, true)` w `kafleTSL.js`). Planeta z reguł nie ma tekstury dnia,
+  więc każdy ekran, który bierze `uniforms.dayTexture`, pokaże czarną kulę: idź tą samą drogą.
+- Teren może wziąć z kafla także pochylenie i cień (`surowa`, `cien` w `czytaj`), nie tylko barwę. Dla Merkurego i Luny to dwa–trzy razy tańszy grunt ze 140–3 km.
 
 ## Co musi podać następna planeta
 

@@ -134,3 +134,21 @@ test('scena: podpis leży na ciele (ten sam rzut co kamera sceny), jeden program
   }
   assert.equal(A.zle.length, 0, A.zle.join('\n'));
 });
+
+test('planety z reguł nie mają tekstury dnia: kula na mapie czyta ich kafle, a wybiera je kamera mapy tylko przy otwartej mapie', async () => {
+  const A = atrapaGpu(), THREE = await import('three/webgpu'), { ScenaMapy } = await import('../src/gra/mapa/scena.js'), { kaflePlanety } = await import('../src/3d/planetaReguly/globZRegul.js');
+  const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init();
+  const REGULY = { earth: ['earthReguly', 'ziemia'], mercury: ['mercuryReguly', 'merkury'], luna: ['lunaReguly', 'luna'] }, ciala = DUZY.M.ciala.map((c) => ({ ...c, mapy: REGULY[c.id]?.[0] ?? c.mapy }));
+  const M = { ...DUZY.M, ciala, poId: Object.fromEntries(ciala.map((c) => [c.id, c])) }, K = kamera(), R = new Rozstaw(M), Z = new ScenaMapy(M, R, () => ({ dzien: new THREE.Texture(), noc: null, woda: null, chmury: null, obrot: null })); Z.odswiez([0, 0, 0]); R.skaly.p = DUZY.C.poId.pas.p;
+  const kadr = (id) => { K.ustaw(widokCelu(M, K, M.poId[id])); K.krok(0); R.krok(K, 1); Z.klatka(K, 1, 1080); Z.scena.updateMatrixWorld(); };
+  for (const [id, [, zestaw]] of Object.entries(REGULY)) {
+    const kafle = kaflePlanety(zestaw), S = Z.ciala.find((q) => q.c.id === id), b = renderer.backend.createNodeBuilder(S.kula, renderer); assert.equal(S.reguly.kafle, kafle); assert.equal(S.u.uWagi.value.x, 1, `${id}: światła nocy`);
+    b.material = S.kula.material; b.scene = Z.scena; b.camera = Z.kamera; b.context.material = S.kula.material; b.build(); const f = b.fragmentShader;
+    assert.ok(/drzewo|BRAK|65535u/.test(f), `${id}: brak odczytu drzewa kafli`); assert.ok((f.match(/var \w+ : texture_2d/g) || []).length <= 16 && (f.match(/var \w+ : sampler/g) || []).length <= 16, `${id}: limity`);
+    const przed = kafle.kam.x; kadr(id); assert.equal(kafle.kam.x, przed, `${id}: zamknięta mapa nie rusza kafli gry`);
+    Z.trzymajKafle(true); kadr(id); const k = kafle.kam, dal = S.c.dal / S.c.rys, w = Math.sqrt(k.x ** 2 + k.y ** 2 + k.z ** 2); assert.ok(Math.abs(w / dal - 1) < 1e-6, `${id}: oko ${w} zamiast ${dal} promieni`);
+    // środek kuli leży w kadrze: kierunek patrzenia z powrotem przez środek mija go najwyżej o przesunięcie kadru (karta celu po prawej)
+    assert.ok(-(k.x * k.fx + k.y * k.fy + k.z * k.fz) / w > 0.97, `${id}: kamera kafli patrzy obok planety`); Z.trzymajKafle(false); assert.equal(kafle.stan.ekran, false);
+  }
+  assert.equal(A.zle.length, 0, A.zle.join('\n'));
+});

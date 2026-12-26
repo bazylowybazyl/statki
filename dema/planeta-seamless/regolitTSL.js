@@ -3,7 +3,7 @@
 // `src/game/planeta21/regolit.js` (kamera i fizyka), więc zmiana tutaj to zmiana tam. Światło powstaje w pikselu.
 // Nie ma nieba, które rozjaśnia cień, dlatego bryłę pokazują głównie cienie: gór z pomiaru i każdego krateru osobno.
 import * as THREE from 'three/webgpu';
-import { Fn, If, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, log2, max, min, mix, normalize, smoothstep, sqrt,
+import { Fn, If, cross, dFdx, dFdy, dot, exp, float, floor, fract, length, log2, max, min, mix, normalize, smoothstep, sqrt, step,
   texture, texture3D, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { AMPLITUDY, N, SKALE, kierunek } from './pole.js';
 import { NACHYLENIE } from '../../src/game/planeta21/regolit.js';
@@ -132,7 +132,11 @@ export function pomiarWPikselu(p, tex, u, v, { dir, cosLat, wschod, polnoc, dx, 
   return { komorki, uv, naUv, gx, gy, pomiar, szlif };
 }
 
-/** Piksel: pełna rzeźba w świetle Słońca, cienie i barwa z mapy orbitalnej. */
+// Z reguł kratery i fale od 65 m wzwyż ma już kafel, razem z cieniem. Teksel kafla schodzi na tych ciałach do 2–3 m, a najmniejszy z tych kraterów ma ich dwadzieścia,
+// więc teren liczy je sam dopiero tuż nad gruntem (piksel [m], między tymi wartościami oba obrazy się mieszają).
+const Z_KAFLI = 7, SAM = [0.6, 1.4];
+
+/** Piksel: pełna rzeźba w świetle Słońca, cienie i barwa z mapy orbitalnej albo z kafli reguł (`tex.zestaw`). */
 export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
   const { prog, fale, kratery } = p.profil.regolit, S = p.profil.swiatlo;
   const oczko = Math.PI * p.R / p.h / RAZY;
@@ -153,11 +157,12 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     const kuSloncu = u.E.mul(slonce.x).add(u.N.mul(slonce.y)).add(u.Z.mul(slonce.z)).sub(dir.mul(mu)).div(poziomo).toVar();
 
     const { uv, naUv, gx, gy, pomiar, szlif } = pomiarWPikselu(p, tex, u, v, { dir, cosLat, wschod, polnoc, dx, dy, dlugi });
+    const kafel = tex.zestaw ? tex.zestaw.kafle.czytaj(dir, dx.div(p.R), dy.div(p.R), piksel) : null, sam = kafel ? jedenMinus(smoothstep(SAM[0], SAM[1], piksel)).toVar() : null;
 
     // Cień gór: najwyższy horyzont zmierzonego terenu w stronę Słońca. Dalej sięgają coraz rzadsze próbki
     // coraz bardziej uśrednionego terenu.
     const cien = float(0).toVar();
-    If(tg.lessThan(0.9), () => {
+    If(sam ? tg.lessThan(0.9).and(sam.greaterThan(0)) : tg.lessThan(0.9), () => {
       const naMetr = vec2(dot(kuSloncu, wschod), dot(kuSloncu, polnoc)).toVar(), horyzont = float(-1).toVar();
       const skret = dir.y.div(cosLat).div(p.R).toVar();
       for (let d = CIEN_OD; d < CIEN_DO; d *= CIEN_KROK) {
@@ -175,17 +180,22 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     const swiezy = float(0).toVar();
     const wzdluzSlonca = [];
     for (let i = 0; i < SKALE.length; i++) {
-      const l = SKALE[i];
+      const l = SKALE[i], zKafla = kafel && i <= Z_KAFLI;
+      if (kafel && i === Z_KAFLI + 1) {
+        // Dalej idą już tylko formy drobniejsze niż w kaflu.
+        szlif.assign(mix(wschod.mul(kafel.nachylenie.x).add(polnoc.mul(kafel.nachylenie.y)), szlif, sam));
+        cien.assign(mix(kafel.cien, cien, sam)); swiezy.assign(0);
+      }
       if (i <= kratery.at(-1)[0]) wzdluzSlonca[i] = zmienna(float(0), dot(szlif, kuSloncu));
       if (i >= fale.od) {
-        const waga = wagaSiatki(l, piksel).toVar();
+        const waga = (zKafla ? wagaSiatki(l, piksel).mul(step(0.001, sam)) : wagaSiatki(l, piksel)).toVar();
         If(waga.greaterThan(0.004), () => {
           const n = rzezbaStoku(tex.szum, lokalnaFaza(u, v.delta, i), u.wezel[i]);
           szlif.addAssign(odbij(n.xyz, i).mul(mix(float(p.fale[i][0]), p.fale[i][1], wyzyna)).mul(waga).mul(kierunek(i) * AMPLITUDY[i] / l));
         });
       }
       for (const oktawa of kratery) if (oktawa[0] === i) {
-        const waga = wagaSiatki(l * SZCZEGOL_KRATERU, piksel).toVar();
+        const waga = (zKafla ? wagaSiatki(l * SZCZEGOL_KRATERU, piksel).mul(step(0.001, sam)) : wagaSiatki(l * SZCZEGOL_KRATERU, piksel)).toVar();
         If(waga.greaterThan(0.004), () => {
           const kier = odbij(kuSloncu, i).toVar(), nadStokiem = tg.sub(wzdluzSlonca[Math.max(0, i - 1)]).toVar();
           const k = krateryOktawy(tex.szum, lokalnaFaza(u, v.delta, i).toVar(), u.wezel[i], odbij(dir, i).toVar(),
@@ -231,11 +241,11 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     // deseń, więc przy zejściu zostają z niej tylko większe plamy.
     const rozmycie = jedenMinus(smoothstep(110000, 235000, u.wys)).mul(S.rozmycie).toVar();
     const szeroko = d => naUv(d.mul(max(1, rozmycie.div(max(1e-4, length(d))))));
-    const mapa = texture(tex.globus.dzien, zMapy).grad(szeroko(dx), szeroko(dy)).rgb.toVar();
+    const mapa = (kafel ? kafel.surowa : texture(tex.globus.dzien, zMapy).grad(szeroko(dx), szeroko(dy)).rgb).toVar();
     mapa.mulAssign(float(S.szarosc).div(max(0.02, dot(mapa, vec3(0.27, 0.62, 0.11)))).pow(blisko.mul(0.45)));
     const barwa = mapa
       .mul(plamy.mul(S.plamy).add(ton.mul(S.plamy)).add(1).clamp(0.5, 1.6))
-      .mul(swiezy.mul(S.swieze).add(smoothstep(0.3, 0.75, length(spadek)).mul(S.stoki)).add(1)).toVar();
+      .mul(kafel ? swiezy.mul(S.swieze).add(1) : swiezy.mul(S.swieze).add(smoothstep(0.3, 0.75, length(spadek)).mul(S.stoki)).add(1)).toVar();
 
     // Pył na próżni rozprasza światło wstecz. Pod Słońce i z boku jest ciemniejszy, wokół własnego cienia jaśnieje.
     const nl = max(0, dot(normalna, slonce)).toVar(), nv = max(0.05, dot(normalna, ray).negate());
@@ -250,8 +260,8 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     const odbite = barwaProfilu(S.wypelnienie).mul(smoothstep(-0.03, 0.3, mu)).mul(jedenMinus(normalna.z.mul(0.45)));
     const ziemia = (wykop ? wykop.barwa.mul(odbite.mul(wykop.niebo).add(oswietlone)).add(wykop.zar) : barwa.mul(odbite.add(oswietlone))).toVar();
     // Światła kopalń i baz z mapy nocnej tym samym wzorem co na globie. Przy ziemi gasną, bo zabudowy tu nie ma.
-    const naNoc = smoothstep(-0.1, 0.06, mu).oneMinus().mul(smoothstep(2300, 25000, dystans)).toVar();
-    const noc = texture(tex.globus.noc, zMapy).grad(gx, gy).rgb.toVar(), jasnosc = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
+    const naNoc = smoothstep(-0.1, 0.06, mu).oneMinus().mul(kafel ? smoothstep(120, 900, dystans) : smoothstep(2300, 25000, dystans)).toVar();
+    const noc = (kafel ? kafel.noc : texture(tex.globus.noc, zMapy).grad(gx, gy).rgb).toVar(), jasnosc = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
     ziemia.addAssign(noc.mul(smoothstep(0.006, 0.025, jasnosc).mul(0.55).add(jasnosc.mul(jasnosc).mul(5))).mul(naNoc));
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, slonce, float(0), ton, float(1)));
     // Wybuchy i strzały (`walkaTSL.js`): po cieniu okrętu, bo świecą niezależnie od Słońca.

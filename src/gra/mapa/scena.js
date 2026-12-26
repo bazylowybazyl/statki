@@ -3,13 +3,15 @@
 //
 // Miejsce i wielkość każdego ciała liczy `rozstaw.js` (oko w zerze, `k` — kawałek głębi), kamera to rzut `kamera.js`, wygląd — `materialy.js`.
 // TEKSTURY SĄ Z GRY, bez drugiego kompletu: `zrodlo(id)` oddaje te same obiekty { dzien, noc, woda, chmury, obrot }, a ciało, którego gra nie rysuje,
-// dostaje sam kolor. Oś i obrót kuli: osie lądowania (`dane.js`), a w dawnym układzie obrót siatki gry.
+// dostaje sam kolor. Planeta z reguł nie ma tekstur: jej kula czyta kafle gry (`kaflePlanety`), a przy otwartej mapie wybiera je kamera mapy (`trzymajKafle`). Oś i obrót kuli: osie lądowania (`dane.js`), a w dawnym układzie obrót siatki gry.
 // Świateł nie ma, cały zestaw siatek jest stały, więc rozgrzewka (`siatki()`) obejmuje wszystko, co mapa kiedykolwiek narysuje.
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { prng } from '../../okrety-szkielet/stale.js';
 import { teksturyProfilu } from '../../3d/pierscienie/tekstury.js';
+import { PLANET_MAPS } from '../../3d/planetMaps.js';
+import { kaflePlanety, zestawPlanety } from '../../3d/planetaReguly/globZRegul.js';
 import { POLE_WIDZENIA, SRODEK_KADRU } from './kamera.js';
 import { PROMIEN_POWIETRZA, kluczeDysku, kluczeKsiezyca, kluczeKuli, kluczePowietrza, materialBlasku, materialDysku, materialKsiezyca, materialKuli, materialNieba, materialPasa, materialPowietrza, materialRingu, materialSkal, materialSlonca } from './materialy.js';
 import { POWIETRZE, SKALY, rozrzucSkaly } from './rozstaw.js';
@@ -24,7 +26,7 @@ const WYGLAD = Object.freeze({
 });
 /** Barwy księżyców bez mapy. */
 const KSIEZYCE = Object.freeze({ tytan: [0.86, 0.62, 0.3], io: [0.86, 0.74, 0.36], europa: [0.82, 0.78, 0.7] }), SZARY = [0.6, 0.58, 0.55], BIEL = [1, 1, 1];
-const PUNKTOW_PASA = 22000, SZER_RINGU = 56, Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const PUNKTOW_PASA = 22000, SZER_RINGU = 56, Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), _oko = new THREE.Vector3(), _obrot = new THREE.Quaternion();
 const siatka = (geo, mat, kolejnosc = 0) => { const m = new THREE.Mesh(geo, mat); m.name = mat.name; m.frustumCulled = false; m.renderOrder = kolejnosc; return m; };
 
 export class ScenaMapy {
@@ -43,7 +45,7 @@ export class ScenaMapy {
   _cialo(c) {
     const W = WYGLAD[c.id] || {}, u = kluczeKuli(), gaz = c.pierscienie !== null || c.id === 'jupiter', v = u.uSwiatlo.value, grupa = new THREE.Group(), air = W.air;
     u.uSlonce.value.set(...c.slonce); v.set(W.jasno ?? 1, air ? -0.1 : -0.015, air ? 0.3 : 0.12, gaz ? 1 : 0); u.uGryz.value = c.gryz; if (air) u.uPowietrze.value.set(...air[0], air[1]);
-    const kula = siatka(this.kula, materialKuli(c.id, u)), S = { c, W, u, grupa, kula, niebo: null, dysk: null, ring: null, ksiezyce: [] }; grupa.add(kula); this.scena.add(grupa);
+    const id = PLANET_MAPS[c.mapy]?.reguly, reguly = id ? { kafle: kaflePlanety(id), R: zestawPlanety(id).dane.R } : null, kula = siatka(this.kula, materialKuli(c.id, u, reguly)), S = { reguly, c, W, u, grupa, kula, niebo: null, dysk: null, ring: null, ksiezyce: [] }; grupa.add(kula); this.scena.add(grupa);
     if (c.osie) { const o = c.osie, a = (i) => new THREE.Vector3(o[i], o[i + 1], o[i + 2]); kula.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(a(0), a(3), a(6))); }
     if (air) { const p = kluczePowietrza(u.uSlonce); p.uGaz.value.set(...air[0], air[1]); p.uGruby.value = POWIETRZE[c.id]; S.niebo = siatka(this.kula, materialPowietrza(c.id, p), 2); S.niebo.scale.setScalar(1 + PROMIEN_POWIETRZA * POWIETRZE[c.id]); grupa.add(S.niebo); }
     const P = c.pierscienie;
@@ -88,21 +90,25 @@ export class ScenaMapy {
       const T = this.zrodlo(c.id), w = u.uWagi.value, b = W.chmury; u.tDzien.value = T?.dzien ?? null; u.tNoc.value = T?.noc ?? null; u.tWoda.value = T?.woda ?? null; u.tChmury.value = T?.chmury ?? null;
       // Wenus z przerwami w chmurach (F2) pokazuje mapę gruntu, więc barwa pokrywy jej nie dotyczy
       const grunt = c.mapy === 'venusPrzerwy'; u.uBarwa.value.set(...(grunt ? BIEL : W.barwa ?? BIEL), grunt ? 1 : W.kontrast ?? 1);
-      w.set(T?.noc ? 1 : 0, T?.woda ? 1 : 0, T?.chmury && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
+      const zReg = PLANET_MAPS[c.mapy]?.reguly ? 1 : 0; w.set(T?.noc ? 1 : zReg, T?.woda ? 1 : zReg, T?.chmury && b ? 1 : 0, b ? b[2] : 0); if (b) u.uChmury.value.set(...b[0], b[1]);
       if (!c.osie) { if (c.pierscienie && !c.pierscienie.zGry) kula.quaternion.setFromUnitVectors(Y, u.uPierscien.value); else if (T?.obrot) kula.quaternion.copy(T.obrot); }
       u.uOs.value.copy(Y).applyQuaternion(kula.quaternion);
       c.ksiezyce.forEach((k, i) => { const t = this.zrodlo(k.id)?.dzien ?? null, q = ksiezyce[i].material.uniforms; q.tDzien.value = t; q.uBarwa.value.w = t ? 1 : 0; });
     }
   }
 
-  /** Klatka po `Rozstaw.krok`: K — `KameraMapy`, s — px na jednostkę projektu. */
-  klatka(K, s) {
+  /** Otwarta mapa przejmuje wybór kafli planet z reguł (`true`), zamknięta oddaje go kamerze gry. */
+  trzymajKafle(tak) { for (const { reguly } of this.ciala) if (reguly) reguly.kafle.stan.ekran = tak; }
+
+  /** Klatka po `Rozstaw.krok`: K — `KameraMapy`, s — px na jednostkę projektu, pxH — wiersze obrazu na karcie. */
+  klatka(K, s, pxH = K.H) {
     const { R, kamera } = this, okno = `${K.W}×${K.H}`;
     if (okno !== this._okno) { this._okno = okno; kamera.aspect = K.W / K.H; kamera.setViewOffset(K.W, K.H, (0.5 - SRODEK_KADRU.x) * K.W, (0.5 - SRODEK_KADRU.y) * K.H, K.W, K.H); }
     kamera.near = R.near; kamera.far = R.far; kamera.position.set(0, 0, 0); kamera.lookAt(K.v[0], K.v[1], K.v[2]); kamera.updateProjectionMatrix();
-    for (const { c, grupa, niebo, dysk, ring, ksiezyce } of this.ciala) {
+    for (const { c, reguly, grupa, kula, niebo, dysk, ring, ksiezyce } of this.ciala) {
       grupa.visible = c.widac; const k = c.k, r = c.rys * k; if (!c.widac) { for (const q of ksiezyce) q.visible = false; continue; }
       grupa.position.set(c.w[0] * k, c.w[1] * k, c.w[2] * k); grupa.scale.setScalar(r);
+      if (reguly) { _obrot.copy(kula.quaternion).invert(); reguly.kafle.widok(_oko.set(-c.w[0], -c.w[1], -c.w[2]).multiplyScalar(reguly.R / c.rys).applyQuaternion(_obrot), _obrot.multiply(kamera.quaternion), kamera.projectionMatrix, pxH, true); }
       if (niebo) { niebo.visible = c.px > 3; niebo.material.uniforms.uSrodek.value.set(c.w[0] * k, c.w[1] * k, c.w[2] * k, r); }
       if (dysk) dysk.material.uniforms.uSrodek.value.set(c.w[0] * k, c.w[1] * k, c.w[2] * k, r);
       if (ring) { ring.visible = c.px > 5; this.ringSrodek.value.copy(grupa.position); }

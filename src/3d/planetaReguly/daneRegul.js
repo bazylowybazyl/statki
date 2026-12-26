@@ -27,7 +27,7 @@ export function dwuliniowo(t, w, h) {
  * Cztery liczby 0…1 z węzła całkowitego: hasz pcg3d liczony na karcie. Kostka szumu silnika powtarza się co 64 komórki, więc drobne skale
  * układały się z orbity w powtarzalny wzór. To samo na procesorze: `scripts/planety/reguly/dane.mjs`.
  */
-function losowe(p) {
+export function losowe(p) {
   const v = uvec3(ivec3(p)).toVar(), wymieszaj = () => { v.x.addAssign(v.y.mul(v.z)); v.y.addAssign(v.z.mul(v.x)); v.z.addAssign(v.x.mul(v.y)); };
   v.assign(v.mul(uint(1664525)).add(uint(1013904223))); wymieszaj();
   v.assign(v.bitXor(v.shiftRight(uvec3(16)))); wymieszaj();

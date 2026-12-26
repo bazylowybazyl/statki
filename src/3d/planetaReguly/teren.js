@@ -47,6 +47,8 @@ export function teren(T, D) {
   /** Pomiar: vec3(wysokość [m], przyrost na wschód, na północ [m/m]). Z bliska krzywa sklejana, z daleka mipmapy. */
   function pomiar(m, piksel) {
     const wynik = vec3(0).toVar(), naE = m.cosLat.mul(TAU * R / W), naN = Math.PI * R / H, daleko = smoothstep(naN * 0.4, naN * 0.85, piksel).toVar();
+    // Ciało, przy którym nie ma gracza, trzyma tylko zmniejszony pomiar (`zestawRegolitu.js`).
+    if (D.maPelna) daleko.assign(max(daleko, D.maPelna.oneMinus()));
     If(daleko.lessThan(1), () => {
       const z = sklejana(m.uv.mul(vec2(W, H)).sub(0.5).toVar(), c => (i, j) => D.wezel(c.x.add(i), c.y.add(j))).toVar();
       wynik.assign(vec3(z.x.add(BIAS), z.y.div(naE), z.z.div(naN)));
@@ -157,5 +159,5 @@ export function teren(T, D) {
     return vec4(n.xyz.mul(znak.mul(-12.4).mul(g)), g.mul(g).mul(2).sub(0.65)).toVar();
   }
 
-  return { miejsce, pomiar, gory, cien, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE };
+  return { miejsce, pomiar, gory, cien, stok, szum, granie, zleby, naroza, seria, naPozycji, sasiedzi, wchodzi, odbij, SKALE, BIAS };
 }

@@ -73,7 +73,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => { const b = zMiejsca(od, wyzej).toVar(); x.assign(mix(texture(atlas[0], b, float(0)), x, m)); y.assign(mix(texture(atlas[1], b, float(0)), y, m)); });
     A.addAssign(vec4(x.rgb.mul(x.rgb), x.a).mul(waga)); B.addAssign(vec4(y.xy.mul(2).sub(1), y.zw).mul(waga));
   }
-  /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }. */
+  /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }, a dla terenu, który sam nakłada cień, także `surowa` (barwa bez cienia) i `cien`. */
   function czytaj(dir, dx, dy, piksel, widac = null) {
     const e = screenUV.x.mul(2).sub(1).div(1.04), poziomow = log2(float(T0).div(piksel.mul(OSTROSC))).sub(zapas.mul(e.mul(e))).toVar(), A = vec4(0).toVar(), B = vec4(0).toVar();
     // Przy widnokręgu piksel jest wydłużony: kilka odczytów wzdłuż niego zamiast rozmycia w obie strony.
@@ -82,20 +82,20 @@ export function kafleKuli(nazwa, zestaw, R) {
     Loop({ start: int(0), end: ile, type: 'int', condition: '<' }, ({ i }) => { punkt(normalize(dir.add(wzdluz.mul(float(i).add(0.5).mul(waga).sub(0.5)))).toVar(), poziomow, A, B, waga); });
     const wc = A.a.mul(255).sub(128).toVar(), cien = max(0, wc.div(-128)).mul(zestaw.dane.ileCienia ?? 1);
     const s = B.xy, jas = B.z.mul(B.z).mul(JASNOC).toVar(), c = B.w;
-    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia.
-    return { barwa: A.rgb.mul(cien.oneMinus()), woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
+    // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
+    return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: vec3(1, zestaw.zielenNocy ? zestaw.zielenNocy(c) : mix(0.12, 1, sqrt(c)).min(1), c).mul(jas) };
   }
 
   // ── Klatka ──
   const kam = { x: 0, y: 0, z: 3, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, tx: 1, ty: 1, px: 1e-3, teraz: 1, najwyzej: 48 }, slonce = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), rozmiar = new THREE.Vector2();
-  const stan = { dane: false, czynne: true, kafli: 0, wypiekow: 0, mb: Math.round(bok.value * bok.value * 8 / 1e6) };
+  const stan = { dane: false, czynne: true, ekran: false, kafli: 0, wypiekow: 0, mb: Math.round(bok.value * bok.value * 8 / 1e6) };
   function krok(renderer, teraz_ms) {
     if (!stan.dane || !stan.czynne) return 0;
     // Cienie gór leżą w kaflach razem z barwą, więc po zmianie kierunku Słońca liczą się od nowa.
     const s = zestaw.dane.slonce?.value;
     if (s && s.dot(slonce) < KAT_SLONCA) { slonce.copy(s); cpu.wyczysc(); }
     kam.teraz = Math.max(1, teraz_ms) >>> 0;
-    if (cpu.dopasuj(kam)) {
+    if (cpu.dopasuj(kam, stan.ekran)) {
       wRzedzie.value = ROZMIARY[cpu.stan.rozmiar]; bok.value = wRzedzie.value * PELNY; stan.mb = Math.round(bok.value * bok.value * 8 / 1e6);
       // Sam nowy rozmiar zwalnia teksturę karty. Bez `needsUpdate` grupy wiązań trzymałyby zwolnioną.
       for (const t of atlas) { t.setSize(bok.value, bok.value); t.needsUpdate = true; }
@@ -110,12 +110,14 @@ export function kafleKuli(nazwa, zestaw, R) {
     return n;
   }
   return { atlas, czytaj, krok, kernel, stan, cpu, kam,
-    /** Kamera w osiach planety: \`oko\` [m] od jej środka, \`obrot\` — obrót kamery względem planety, \`rzut\` — macierz rzutu, \`wysokoscPx\` bufora. */
-    widok(oko, obrot, rzut, wysokoscPx) {
+    /** Kamera w osiach planety: `oko` [m] od jej środka, `obrot` — obrót kamery względem planety, `rzut` — macierz rzutu, `wysokoscPx` bufora.
+     * `ekran` — tę samą kulę pokazuje ekran na całym oknie (mapa układu) własną kamerą. Dopóki trwa (`stan.ekran`), kamera gry czeka, a pamięć nie maleje: po zamknięciu grunt pod okrętem jest od razu. */
+    widok(oko, obrot, rzut, wysokoscPx, ekran = false) {
+      if (stan.ekran !== ekran) return;
       kam.x = oko.x / R; kam.y = oko.y / R; kam.z = oko.z / R; q.copy(obrot);
       v.set(0, 0, -1).applyQuaternion(q); kam.fx = v.x; kam.fy = v.y; kam.fz = v.z; v.set(1, 0, 0).applyQuaternion(q); kam.rx = v.x; kam.ry = v.y; kam.rz = v.z; v.set(0, 1, 0).applyQuaternion(q); kam.ux = v.x; kam.uy = v.y; kam.uz = v.z;
       // Zapas na obrót kamery: kafle tuż za brzegiem kadru są gotowe, zanim wejdą.
-      kam.tx = 1.04 / rzut.elements[0]; kam.ty = 1.04 / rzut.elements[5]; kam.px = 2 / rzut.elements[5] / Math.max(1, wysokoscPx);
+      kam.tx = (1.04 + Math.abs(rzut.elements[8])) / rzut.elements[0]; kam.ty = (1.04 + Math.abs(rzut.elements[9])) / rzut.elements[5]; kam.px = 2 / rzut.elements[5] / Math.max(1, wysokoscPx);
     },
     warm(renderer) { ileGrup[0] = 0; renderer.compute(kernel); },
     dispose() { atlas.forEach(t => t.dispose()); } };

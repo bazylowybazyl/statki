@@ -49,6 +49,7 @@ paths:
 - GŁĘBIA: bufor 24 bity nie obejmuje 900 km i 5 mln km naraz, więc każde ciało ze swoim otoczeniem dostaje własny kawałek głębi (skala razem
   z odległością od oka). Nowa rzecz na mapie → przez `rozstaw.js`, nie własną pozycją.
 - PEŁNE MAPY planety (8K) trzyma najwyżej jedno ciało — to, które zajmuje duży kawałek ekranu (`mapyPlanet.trzymaj`).
+- Planeta z reguł (Ziemia, Merkury, Luna) nie ma tekstur: jej kula czyta kafle gry, a otwarta mapa przejmuje ich wybór (`trzymajKafle`, reguła `planety-z-regul`).
 - Czyste: `dane.js`, `rozstaw.js`, `kamera.js`, `widoki.js`. Rzut `kamera.js` = rzut sceny, więc podpis leży na ciele.
 
 ## Wezwania (`src/gra/wezwania/`, rdzeń `src/okrety-szkielet/wezwania/`)

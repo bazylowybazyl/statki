@@ -85,11 +85,11 @@ export function utworzKafle(ile = ILE) {
     const h = Math.max(1e-6, Math.sqrt(kam.x * kam.x + kam.y * kam.y + kam.z * kam.z) - 1) * blizej, L = Math.ceil(Math.log2(Math.PI / 2 / KAFEL / (OSTROSC * h * kam.px)));
     return DO_POZIOMU.findIndex(d => L <= d);
   }
-  /** Rośnie od razu, maleje dopiero, gdy okręt od kilku sekund jest wyraźnie dalej: przy krążeniu na granicy nic się nie przelicza. Zwraca true po zmianie, kafle liczą się wtedy od nowa. */
-  function dopasuj(kam) {
+  /** Rośnie od razu, maleje dopiero, gdy okręt od kilku sekund jest wyraźnie dalej: przy krążeniu na granicy nic się nie przelicza. `trzymaj` — nie maleje wcale. Zwraca true po zmianie, kafle liczą się wtedy od nowa. */
+  function dopasuj(kam, trzymaj = false) {
     const chce = rozmiarDla(kam), stary = stan.rozmiar;
     if (chce > stary) stan.rozmiar = chce;
-    else { const dalej = rozmiarDla(kam, 0.8); if (dalej >= stary) stan.mniejszyOd = 0; else if (!stan.mniejszyOd) stan.mniejszyOd = kam.teraz; else if (kam.teraz - stan.mniejszyOd > ZWLOKA) stan.rozmiar = dalej; }
+    else if (!trzymaj) { const dalej = rozmiarDla(kam, 0.8); if (dalej >= stary) stan.mniejszyOd = 0; else if (!stan.mniejszyOd) stan.mniejszyOd = kam.teraz; else if (kam.teraz - stan.mniejszyOd > ZWLOKA) stan.rozmiar = dalej; }
     if (stan.rozmiar === stary) return false;
     stan.mniejszyOd = 0; stan.zapas = 0; stan.pojemnosc = ROZMIARY[stan.rozmiar] ** 2; wyczysc();
     return true;

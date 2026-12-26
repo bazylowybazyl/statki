@@ -143,8 +143,9 @@ for (const [nazwa, liczby] of wlasne) {
 const wybrane = args.kadry ? String(args.kadry).split(',') : wlasne.length ? wlasne.map(w => w[0]) : Object.keys(KADRY);
 for (const n of wybrane) if (!KADRY[n]) throw new Error('Nieznany kadr: ' + n + ' (są: ' + Object.keys(KADRY).join(', ') + ')');
 
-const { server, base } = await startVite(Number(args.port || 5623));
 const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
+// Serwer dopiero po dostaniu miejsca w kolejce: uruchomiony wcześniej podaje pliki sprzed czekania.
+const { server, base } = await startVite(Number(args.port || 5623));
 const { cdp } = chrome, logs = await attachLogs(chrome);
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
 const raport = { kadry: {} };

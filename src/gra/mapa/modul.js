@@ -75,12 +75,12 @@ function koniecPodrozy() {
 function otworz(ctx) {
   otworzEkran('mapa', () => zamknij(ctx)); const { M, K } = S, W = innerWidth, H = innerHeight;
   S.otwarta = true; miejsceOkretu(ctx); S.nrTrasy = ''; odswiezDane(ctx); S.tCele = -1e9; S.cel = ctx.hak.naped.wybrany(); S.wPodrozy = false;
-  S.scena.odswiez(scena3d().mgla); S.ekran.pokaz(true); K.okno(W, H); ctx.scenaEkranu = { scena: S.scena.scena, kamera: S.scena.kamera };
+  S.scena.odswiez(scena3d().mgla); S.ekran.pokaz(true); K.okno(W, H); S.scena.trzymajKafle(true); ctx.scenaEkranu = { scena: S.scena.scena, kamera: S.scena.kamera };
   S.tryb = 'cel'; if (S.podroz) { zacznijPodroz(); if (S.wPodrozy) K.ustaw(S.kadr.krok(S.postep.u, S.ja)); return; }
   // start tuż przy okręcie, potem kamera odlatuje i pokazuje jego planetę
   const w = widokMoj(M, K, S.ja, wybranyCel()); K.ustaw({ cel: S.ja, odl: Math.min(900 * M.skala.ciala, w.odl), az: w.az + 0.5, el: 0.1 }); K.lec(w, 2.6); S.tryb = 'ja';
 }
-function zamknij(ctx) { S.otwarta = false; ctx.scenaEkranu = null; S.ekran.pokaz(false); S.pelna = null; pusc(); }
+function zamknij(ctx) { S.otwarta = false; S.scena.trzymajKafle(false); ctx.scenaEkranu = null; S.ekran.pokaz(false); S.pelna = null; pusc(); }
 
 /** Pełna mapa ciała przy oku. Następna dopiero, gdy poprzednia weszła i została puszczona. */
 function pusc() { S.pusc?.(); S.pusc = null; }
@@ -129,7 +129,7 @@ export const modulMapy = {
     if (S.podroz && !S.wPodrozy && S.cele.poId[S.podroz.cel.id]) { odswiezDane(ctx); zacznijPodroz(); K.lec(S.kadr.krok(S.postep.u, S.ja)); S.ekran.karta(); } else if (!S.podroz && S.wPodrozy) { odswiezDane(ctx); koniecPodrozy(); S.ekran.karta(); }
     if (S.tryb === 'podroz') { const p = S.kadr.krok(S.postep.u, S.ja); if (!K.lot) K.ustaw(p); } else if (S.tryb === 'ja' && !S.dom && !K.lot) for (let i = 0; i < 3; i++) K.cel[i] = S.ja[i];
     K.krok(t.dtK, przyCiele(M, K.cel)); const b = S.cele.poId.pas; if (b) for (let i = 0; i < 3; i++) R.skaly.p[i] = b.p[i];
-    R.krok(K, E.s); S.scena.klatka(K, E.s); pelneMapy(ctx);
+    R.krok(K, E.s); S.scena.klatka(K, E.s, ctx.Core3D.composerTarget?.height); pelneMapy(ctx);
   },
 
   poRenderze(ctx, t) { if (S.otwarta) S.ekran.rysuj(t.dtK); },
