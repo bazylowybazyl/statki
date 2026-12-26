@@ -77,6 +77,19 @@ const losowe = (z) => () => (z = (z * 16807) % 2147483647) / 2147483647;
 const doPlanu = (d) => d - P.L * Math.round(d / P.L), wzgledem = (p, oko) => [p.x - oko.x, p.y - oko.y, p.z - oko.z];
 const { abs, max } = Math;
 
+test('Miejsce w planie 21: próba płaskiego ringu zeruje zgięcie w obu funkcjach TSL', () => {
+  const { o } = ring(.7);
+  o.proba = { ksztalt: 'plaski' };
+  const u = rozwiniecie21(o), rama = ramaMiasta21(o, u), oko = rama.punkt(0, 6000, 1250, {});
+  ustawPlanOka(oko.x, oko.y, oko.z, o, u);
+  for (const s of [-24000, 0, 6000, 19000, u.zespol]) {
+    const rel = wzgledem(rama.punkt(s, 15300, 50, {}), oko), m = miejsce(rel);
+    assert.equal(m[3], 0);
+    assert.equal(samoZgiecie(rel)[0], 0);
+    assert.ok(abs(m[1] - 15300) < .1 && abs(m[2] - 50) < .1);
+  }
+});
+
 test('Miejsce w planie 21: zgodne z ramą miasta, także przy szwie planu, szwie ringu i w pasie zmiany zgięcia', () => {
   const los = losowe(4711), q = [];
   // Drugi kąt stawia szew ringu przy ±π, gdzie skacze też `atan2` oka.

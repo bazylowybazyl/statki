@@ -1,4 +1,6 @@
 import { wPrzerwie21 } from '../tor21/przerwa21.js';
+import { cofniecieLadu21, glebiaWyspy21, pozaWyspa21 } from './wyspy21.js';
+export { glebiaWyspy21 };
 // Terra Nova, metry. Rozwinięcie nawierzchni jest wspólne dla budynków,
 // komunikacji, sylwety kadłuba i punktów inspekcji. +s wzdłuż kanału,
 // +t w głąb dzielnicy, h nad lokalnym gruntem (także na pionowej części).
@@ -18,12 +20,20 @@ export function rozwiniecie21(o) {
   const powtorzenia = Math.round(o.obwod / P.L);
   const okres = o.obwod / powtorzenia;
   const zespoly = Math.max(1, Math.round(o.obwod / 146000));
-  return { okres, skala: okres / P.L, powtorzenia, zespol: o.obwod / zespoly, zespoly };
+  const u = { okres, skala: okres / P.L, powtorzenia, zespol: o.obwod / zespoly, zespoly };
+  if (o.proba?.ksztalt === 'plaski') u.plaski = true;
+  return u;
 }
 
 // Pierwsza wnęka przy R01, za nią otwarcie na planetę przy M03. Na dalszych
 // odcinkach są także półamfiteatry i długie, całkiem płaskie ogrody.
 export function zgiecie21(u, s) {
+  if (u.plaski) return 0;
+  return zgieciePlanu21(u, s);
+}
+
+// Dworce pozostają w swoich okresach planu, także gdy na potrzeby próby rozprostowano cały plan.
+export function zgieciePlanu21(u, s) {
   const f = s / u.zespol, odc = Math.round(f);
   const nr = odc - u.zespoly * Math.floor(odc / u.zespoly);
   const x = Math.abs(pol(f) * u.zespol);
@@ -83,11 +93,19 @@ export function wPorcie21(o, luk, t, r = 0) {
   if (o.przerwa && wPrzerwie21(o, luk, r)) return true;
   // Miasto rozrywki (`src/game/miastoB/wyciecia21.js`) zastępuje swój kawałek planu, a przy t ≤ 0 pas pasażu przy kanale.
   if (o.miastoB && o.miastoB.usuwa(luk, t, r)) return true;
+  if (o.proba?.ksztalt === 'plaski' && pozaWyspa21(o, luk, t, r)) return true;
   if (t-r >= P.zaplecze) return false;
   const i = pol(luk / o.obwod) * o.liczba;
   const zapas = r / o.krok;
   return (i > -5 - zapas && i < 10 + zapas) ||
     (i > 21 - zapas && i < 31 + zapas);
+}
+
+// Ta sama krawędź co dla domów. Tylko przy portach, krawędziach toru i Palmie pokład dochodzi
+// do wycięcia w lądzie nawet tam, gdzie nie ma domów. Pasy zachodzą na siebie, żeby nie było szczelin.
+export function glebiaPlyty21(o, s) {
+  const g = glebiaWyspy21(o, s), d = cofniecieLadu21(o, s);
+  return d > 0 ? Math.max(g, Math.min(d * 1.4, d + 1100)) : g;
 }
 
 

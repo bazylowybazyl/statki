@@ -6,6 +6,7 @@
 // poziomu kosmosu, ale stoi, dopóki pilot trzyma R albo F: ster w górę prowadzi od planety tak długo, jak go trzyma. W skoku
 // i hipercruise'ie obrót jest szybki (okręt i tak leci kursem automatu). Ten sam `t` dostaje z migawki kamera strony.
 import { KRES, horyzontZWysokosci } from '../game/planeta21/uklad.js';
+import { horyzontRingu } from '../game/ringSzeroki/horyzont.js';
 import { MAX_KAT } from './obrotKadluba.js';
 
 export const HORYZONT = Object.freeze({
@@ -26,6 +27,16 @@ export function zerujHoryzont(H) { H.k = null; H.t = H.cel = 0; H.obraca = H.kon
 /** Krok przed lotem gracza. `k` — planeta z danymi terenu albo null, `trzyma` — R albo F, `skok` — prowadzi automat. */
 export function krokHoryzontu(H, k, pos, trzyma, skok, dt) {
   H.obraca = H.koniec = false;
+  if (k?.probaRingu) {
+    const t = horyzontRingu(k, pos.x - k.x, pos.y - k.y, pos.z);
+    if (Number.isFinite(t)) {
+      H.obraca = !skok && H.k === k && H.t !== t;
+      H.koniec = H.obraca && (t === 0 || Math.abs(t) === 1);
+      H.k = k; H.t = t; H.cel = t > 0 ? 1 : 0;
+      return;
+    }
+  }
+  if (H.t < 0) zerujHoryzont(H); // przeskok automatu lub zmiana planety poza pasem
   if (k && k !== H.k) {
     const x = pos.x - k.x, y = pos.y - k.y, z = pos.z, h = Math.sqrt(x*x + y*y + z*z) - k.R;
     if (h < KRES) { H.k = k; H.cel = h < KRES - HORYZONT.histereza ? 1 : 0; H.t = skok ? horyzontZWysokosci(h) : H.cel; }

@@ -26,7 +26,7 @@ function krawedz(ds) {
 /** 1 — z punktu `rel` (względem oka, osie sceny) widać Słońce zza dachu i ściany tarasu, 0 — zasłaniają je. Bez tekstur i pochodnych. */
 export function slonceTarasu(rel) {
   const s = zm(float(1)), L = SLONCE_TARASU;
-  If(ZRODLA.nowe.greaterThan(.5).and(L.z.greaterThan(.03)), () => {
+  If(ZRODLA.nowe.greaterThan(.5).and(L.z.greaterThan(.03)).and(PLAN_OKA.zespol.w.greaterThan(0)), () => {
     const q = wPrzekroju(rel), O = PLAN_OKA.oko, os = zm(normalize(O.xy.mul(O.z).add(rel.xy)), vec2(0).toVar());
     const naZewnatrz = zm(L.x.mul(os.x).add(L.y.mul(os.y)).div(L.z)), wzdluz = zm(L.x.mul(os.y).sub(L.y.mul(os.x)).div(L.z));
     // Dach nad innym miejscem ringu niż punkt: krawędź czyta się tam, gdzie promień dochodzi do jej wysokości (drugi krok wystarcza).

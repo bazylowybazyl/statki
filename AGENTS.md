@@ -168,6 +168,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `doki-portow` | Doki portów bez ringu: geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu ze stocznią (demo, niewpięty): doki, droga, hala K-7, suchy dok floty, refit |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
+| `ring-szeroki-proba` | Terra Nova nad Ziemią (F2), ułożenie, szerokość, ląd i przylot |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
 | `miasto-rozrywki` | Miasto Palma Nova na ringu TN: układ, obraz, woda |

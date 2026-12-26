@@ -46,8 +46,8 @@ test('przełącznik: kolej stoi w ringu bez włączania, wyłączyć ją można,
   assert.equal(torWlaczony(rejestr('wylaczony')), false);
   const dawny = utworzRejestr({ magazyn: { getItem: () => JSON.stringify({ torRingu: 'wylaczony' }), setItem() {} } }); dawny.dodaj(PRZELACZNIK_TORU);
   assert.equal(torWlaczony(dawny), true, 'dawny zapis „wyłączony” dotyczył miejsca startu, nie ringu');
-  // Start przy innej planecie nie pyta o tor: `start.js` podaje układowi sam wybór z „Lot planetarny”.
-  const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21\)/); assert.doesNotMatch(S, /torWlaczony/);
+  // Start przy innej planecie nie zależy od toru. Próba ringu zmienia plan Ziemi, zachowując wybór „Lot planetarny”.
+  const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21, wybierzRing\(przelaczniki\)\)/); assert.doesNotMatch(S, /torWlaczony/);
   const M = readFileSync(new URL('../src/gra/tor/modul.js', import.meta.url), 'utf8'); assert.match(M, /if \(startPrzyRingu\(ctx\.uklad\) && [^\n]*PODEJSCIE_TORU\)\) await this\.naStart\(\)/);
   for (const R of [null, {}, { dodaj() {} }]) assert.equal(torWlaczony(R), false);
 });

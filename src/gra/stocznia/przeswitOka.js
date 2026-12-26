@@ -15,7 +15,7 @@
 // (sprawdza to test na prawdziwych trójkątach). NIE ZNA rzeczy ruchomych (statki w kanale i przy molu, składy, gondole Koła), belki wielkiej kolejki,
 // drzew i latarń, a między rusztowaniami toru w przerwie poza skrajnią zawsze mówi 0.
 import DANE from './kadrRinguDane.json' with { type: 'json' };
-import { PLAN_TN, miejsceKorony21, rozwiniecie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, miejsceKorony21, rozwiniecie21, zgiecie21, wPorcie21, glebiaPlyty21 } from '../../game/ringStocznia/dzielnice21.js';
 import { lukBramy21, najblizszaBrama21, poleBramy21, sektorBramy21 } from '../../game/ringStocznia/bramy21.js';
 import { CO_LEWA, MODULY_LEWA, lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
 import { brzegOrbity21 } from '../../game/ringStocznia/brzeg21.js';
@@ -222,6 +222,7 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
       if (o.przerwa && sektorWPrzerwie21(o, Math.floor(p))) continue;
       for (let j = j0; j <= j1; j++) {
         const H = D.h[m + ns * j] * D.krok; if (H === 0 || (!naDachu && wPorcie && j * oT < ZAPLECZE)) continue;
+        if (u.plaski && wPorcie21(o, sr, (j + .5) * oT)) continue;
         const ey = (t < j * oT ? j * oT - t : t > (j + 1) * oT ? t - (j + 1) * oT : 0) * skalaT, r2 = ex * ex + ey * ey; if (r2 >= naj * naj) continue;
         if (G !== null && x > G.x0 && x < G.x0 + (G.nx - 1) * G.oczko && G.maska[Math.round((x - G.x0) / G.oczko) + G.nx * Math.min(G.ny - 1, Math.round((j + .5) * oT / G.oczko))]) continue;
         if (r2 === 0 && h < H) { T[3] = Math.max(-PRZESWIT_MAX, h - H); return; }
@@ -246,6 +247,13 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
     const wB = B !== null && palma();
     if (T[3] < 0) return;
     let t = BRZEG - y, h = z - POZIOM, sk = 1;
+    if (u.plaski) {
+      if (wB || t > glebiaPlyty21(o, l) + PRZESWIT_MAX) return;
+      T[4] = l; T[5] = t; T[6] = h; T[7] = 1;
+      if (!wPorcie21(o, l, t) && h < T[3]) T[3] = h;
+      if (T[3] >= 0) domy(false);
+      return;
+    }
     if (t > ZALOM && k > 1e-9) {
       const R = 1 / k, m = t - ZALOM, w = R - h, d = Math.sqrt(m * m + w * w), fi = Math.atan2(m, w), koniec = DL_LUKU * k;
       if (fi <= koniec && w > -m) { t = ZALOM + fi * R; h = R - d; sk = Math.max(.3, 1 - h * k); }
