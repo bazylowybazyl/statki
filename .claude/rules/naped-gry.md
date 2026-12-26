@@ -77,7 +77,7 @@ paths:
   Przekrój, orientację i próbę wlotu w cień opisuje reguła `stocznia-ringu`.
 - `src/gra/planeta21/modul.js` dopisuje kulę do `kuleSwiata` przez `uklad.planeta21`. Standardowy automat omija
   atmosferę (135 km) z zapasem 2 km. Do końca podróży steruje automat. Napęd podróżny wymaga wysokości 137 km.
-  `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 160 km pion jest radialny, do 310 km wraca płynnie do Z.
+  `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 310 km pion jest radialny, wyżej przechodzi w Z (reguła `poziom-walki`).
 - `src/okrety-szkielet/lotPlanetarny.js` w workerze przelicza prędkość i kurs na płaszczyznę styczną dla
   `krokLotu`. R/F zawsze sterują pionem, również na plecach. F dobiera tempo do prześwitu, R startuje.
   Po TRAVEL TO z dziobem w stronę planety automat zatrzymuje obrót. W podejmuje nurkowanie, Spacja
@@ -305,16 +305,8 @@ paths:
 - STABILIZACJA W GRZE: klawisz L + stan w kokpicie (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”; akcja
   `naped.stabilizacja`, rozkaz workera `stabilizacja(wl?)` — bez argumentu przełącza, przeżywa reset, domyślnie włączona).
   Pas walki pokazuje tylko wyłączoną („Stabilizacja wyłączona, włącz: L”); napis przy celowniku przy zmianie.
-- POWRÓT DO PŁASZCZYZNY GRY — klawisz Home (prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do
-  płaszczyzny gameplayowej”; nad strzałkami — prawa ręka zostaje przy dziobie i beczce): `ScenaSzkieletu.powrotDoPlaszczyzny`
-  (rozkaz `powrotPlaszczyzny` → `{ wl, powod }`, akcja `naped.plaszczyzna`). Dysze pionowe prowadzą okręt do wysokości
-  płaszczyzny startu (`zStartu`): tempo ku niej ≤ `PION.maks`, ≤ √(2 · 165 · d) (hamowanie z zapasem, pełne —
-  `PION.trzymaj`), ≤ 1,2 · d przy samej płaszczyźnie (`POWROT_PLASZCZYZNY`); kadłub się wyrównuje (`wyrownajKadlub` —
-  kąt i przechył 0, kurs zostaje), koniec przy |dz| i |pion| < 0,5 i kadłubie w poziomie (potem zwykłe trzymanie
-  wysokości). W / A / D / Q / E działają dalej; R / F i strzałki przejmują stery (przerywa), drugi Home przerywa, automat
-  napędu i utrata zasilania też. Odmowa w locie planetarnym (płaszczyzny gry tam nie ma), w skoku / hipercruise'ie, bez
-  zasilania — napis przy celowniku. Kokpit: „· DO PŁASZCZYZNY [Home]” w linii stabilizacji. Migawka: `stab`, `powrot`,
-  `trybObrotu` → lustro `sc.stabilizacja`, `sc.powrotPlaszczyzny`, `sc.trybObrotu`.
+- POWRÓT NA POZIOM RINGU (Home): reguła `poziom-walki`. Migawka: `stab`, `powrot`, `trybObrotu` → lustro `sc.stabilizacja`,
+  `sc.powrotPlaszczyzny`, `sc.trybObrotu`.
 - PRZEŁĄCZNIK W GRZE (F2, na żywo, moduł napędu `src/gra/naped/modul.js`, rozkaz workera `obrotKadluba({ tryb })`,
   przeżywa reset): „Obrót okrętu (strzałki i A/D)” dysze / dawny (`obrotStrzalek`). TYMCZASOWY — czeka na ocenę użytkownika (wyczucie:
   jak ciężko / szybko), potem dawny tryb znika z gry.
@@ -383,8 +375,7 @@ paths:
   kierunku prędkości. `warp.cel` to cel skoku minus ślizg i hamowanie, osobno w poziomie i w pionie (`slizgPoWyjsciu`, co 5°
   pochylenia, pion hamują dysze). Automat zadaje pochylenie dzioba `wyj.kat` (do 82°),
   prowadzi do niego scena tym samym regulatorem co strzałki (`s.zadanyKat`); skok rusza przy odchyłce pochylenia < 6°.
-  Szybszego pionu po skoku sterami nie ruszać: model lotu ścina go do 280 j/s w jednym kroku (`_pionStery`). Granica ±1000 j.
-  od płaszczyzny (`LOT_3D.granicaZ`) nie działa pod automatem. Skok kursem (CapsLock) i ręczny hipercruise idą za
+  Szybszego pionu po skoku autopilot sterami nie rusza (`_pionStery`), bo wydłużyłby hamowanie. Skok kursem (CapsLock) i ręczny hipercruise idą za
   pochylonym dziobem tylko poza płaszczyzną gry (|z| > 1000 j.), w niej lecą poziomo.
 - PO ZATRZYMANIU trasa liczy się od nowa z BIEŻĄCEGO miejsca do celu (`_przeplanuj`: ślizg zostawia okręt
   obok punktu trasy, a prosta stamtąd do następnego punktu mogła przeciąć kulę).

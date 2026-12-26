@@ -16,8 +16,10 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
+import { punktPowrotu } from './naped/trasa.js';
 import { blokadaToru, blokadaZasilania, rozkazToru } from './naped/tor.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
+import { zerujHoryzont } from './horyzont.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
 import { rozkazZasilania } from './naped/zasilanie.js';
@@ -43,6 +45,14 @@ function wynikStrzalu(w) {
   return { trafienie: true, okret: sc.okrety.indexOf(w.okret), traf: { o: t.o, belka: t.belka, x: t.x, y: t.y, z: t.z, t: t.t },
     swiat: w.swiat, nSw: w.nSw, pochloniete: w.pochloniete, reszta: w.reszta, oderwaneN: w.oderwane.length, wezly: w.wezly, belkiZerwane: w.belkiZerwane || 0,
     hp: t.o >= 0 ? w.okret.stan.hp[t.o] : null, ms: w.ms, msPromien: w.msPromien, msPrawo: w.msPrawo };
+}
+
+/** Powrót na poziom ringu i planet z daleka: zwykła podróż (skok albo hipercruise), z tymi samymi blokadami co TRAVEL TO. */
+const POWROT = 'poziom';
+function powrotPodroza(port) {
+  const b = sc.gracz.model.bodies[0].pos, z0 = sc.zStartu ?? 0, q = punktPowrotu({ x: b.x, y: b.y, z: b.z - z0 }, sc.naped.kule, port);
+  const nazwa = q.port ? 'Ring Terra Novy' : 'Poziom ringu i planet', blad = ROZKAZY.naped('lec', { id: POWROT, nazwa, x: q.x, y: q.y, z: q.z || 0, kurs: q.kurs });
+  return sc.naped._startPodrozy ? { wl: true, powod: '', podroz: true, nazwa } : { wl: false, powod: blad || 'napęd zajęty' };
 }
 
 const ROZKAZY = {
@@ -98,16 +108,23 @@ const ROZKAZY = {
   // obrót kadłuba gracza strzałkami (`obrotKadluba.js`): { tryb: 'dysze' | 'dawny', stabilizacja } — przełączniki w grze;
   // przeżywa reset
   obrotKadluba: (o) => sc.ustawObrot(o),
-  // klawisz L — stabilizacja obrotu wł. / wył. (bez argumentu — przełącz) → stan; Home — powrót do płaszczyzny gry
-  // (drugi raz — przerywa) → { wl, powod }
+  // klawisz L — stabilizacja obrotu wł. / wył. (bez argumentu — przełącz) → stan; Home — powrót na poziom ringu i planet:
+  // blisko dyszami, z daleka i znad planety podróżą (drugi raz — przerywa). `port` — brama ringu { x, y, z, kurs } → { wl, powod, podroz?, nazwa? }
   stabilizacja: (wl) => sc.przelaczStabilizacje(wl),
-  powrotPlaszczyzny: () => sc.powrotDoPlaszczyzny(),
+  powrotPlaszczyzny: (port = null) => {
+    const P = sc.naped?.podroz;
+    if (P?.cel.id === POWROT) { sc.naped.przerwij('powrót przerwany'); return { wl: false, powod: 'przerwany' }; }
+    const w = sc.powrotDoPlaszczyzny();
+    return w.podroz ? powrotPodroza(port) : w;
+  },
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw) — narzędzia nowej gry (`__gra.ustawGracza`); prędkość
   // i orientacja (macierz 3 × 3 wierszami) opcjonalne
   ustawGracza: (x, y, z, yaw = Math.PI / 2, vx = 0, vy = 0, vz = 0, R = null) => {
     if (!sc.gracz) return false;
     resetLotu(sc.planeta21);
+    zerujHoryzont(sc.horyzont);
+    sc.lot.ped = 0;
     wyrownajKadlub(sc.lot);
     sc.lot.obrotZ = 0;
     sc.gracz.ustawPoze(x, y, z, yaw, vx, vy, vz, R || orientacjaStartu(sc.planeta21, x, y, z, yaw));

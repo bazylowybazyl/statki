@@ -13,6 +13,7 @@ import { mix as zmieszaj, smooth } from './pole.js';
 import { polePrzeplywu, skaleKlebow, srednia } from './filtrKlebow.js';
 import { cienPrzeswitow, mapaSwiatla, rozproszenieLotu, smugi, ZASIEG_SMUG } from './promienie.js';
 import { barwaProfilu } from './profil.js';
+import { lunaChmury, nocChmur, rzezbaMas } from './swiatloMas.js';
 
 export { PODSTAWA, STROP, PIETRO_WYSOKIE };
 // Wagi wymuszeń w jednym grafie. Przy zerowych wagach o rodzaju decyduje pogoda regionu.
@@ -52,7 +53,7 @@ function parametry(tex, u, R) {
   return { n: tex.chmury, mapa: tex.fronty.mapa, skale: tex.fronty.skale, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste, naMape, rzadkie: u.rzadkie,
     zmiana: tex.zmianaChmur, dryf, bezDryfu: cofnij ?? (v => v.sub(dryf)), bezWiatru: cofnij, wiatr: wiatr(u).toVar(), w: u.pogoda, R,
     r0: u.powloka.x, grubosc: u.powloka.y, dal: u.powloka.z, lekko: u.oszczedne,
-    slonce: doGlobu(u, u.sun).toVar(), czas: u.czasChmur, fazaChmur: u.fazaChmur, barwy: u.profil?.chmury };
+    slonce: doGlobu(u, u.sun).toVar(), czas: u.czasChmur, fazaChmur: u.fazaChmur, barwy: u.profil?.chmury, luna: u.luna };
 }
 
 // Osie niżów na planecie 21. Obrót domeny wokół lokalnego pionu nie wprowadza
@@ -624,8 +625,13 @@ function swiatlo(p, pog, x, h, mu, faza, zenit, pole) {
     .mul(float(0.82).add(zenit.mul(0.16))).mul(odw(pog.z.mul(0.43))).mul(odw(p.w.z.mul(0.29)));
   const cieplo = mix(vec3(1.48, 0.34, 0.13), vec3(1.12, 0.951, 0.79), smoothstep(-0.022, 0.42, mu));
   const dzien = smoothstep(-0.105, 0.19, mu);
-  const ksiezyc = vec3(0.03, 0.052, 0.105).mul(przelot).mul(noc);
-  return ambient.mul(niebo.mul(0.48).add(0.52)).mul(dzien.mul(0.94).add(0.075)).add(ksiezyc)
+  // Ławica wisi 2 km wyżej niż kłęby, więc miejsce w chmurze liczy się od jej własnej podstawy.
+  const wChmurze = p.barwy?.noc ? sat(h.sub(PODSTAWA).sub(pog.y.mul(PODNIESIENIE_LAWICY)).div(gruboscKolumny(pog).mul(0.62))).toVar() : wysokosc;
+  // Nocą kształt daje wysokość: wypiętrzone wierzchołki są szare od księżyca, a w dolinach między nimi prześwituje łuna miasta spod chmury.
+  const zGory = barwaProfilu(p.barwy?.noc?.ksiezyc, [0.03, 0.052, 0.105]).mul(przelot).mul(noc), ksiezyc = p.barwy?.noc ? zGory.mul(wChmurze.mul(1.15).add(0.12)) : zGory;
+  const luna = lunaChmury(p, normalize(x), noc, odw(wChmurze)), zNieba = p.barwy?.noc ? ambient.mul(mix(vec3(1), vec3(...p.barwy.noc.niebo), noc)) : ambient;
+  const nocne = zNieba.mul(niebo.mul(0.48).add(0.52)).mul(dzien.mul(0.94).add(0.075)).add(ksiezyc);
+  return (luna ? nocne.add(luna) : nocne)
     .add(cieplo.mul(przelot).mul(faza).mul(smoothstep(-0.072, 0.09, mu)).mul(odw(p.w.z.mul(0.27))));
 }
 
@@ -649,7 +655,7 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
     .add(pow(cosS, 13).mul(1.7)).add(pow(cosS, 132).mul(20)).toVar();
   const kolor = vec3(0).toVar(), przez = float(1).toVar(), odlegle = float(0).toVar();
   const zmierzch = odw(smoothstep(0.015, 0.3, mu));
-  const powietrze = mix(vec3(0.009, 0.018, 0.043),
+  const powietrze = mix(barwaProfilu(p.barwy?.noc?.powietrze, [0.009, 0.018, 0.043]),
     mix(barwaProfilu(p.barwy?.powietrze, [0.215, 0.396, 0.694]), barwaProfilu(p.barwy?.zmierzch, [0.61, 0.24, 0.17]), zmierzch),
     smoothstep(-0.22, 0.19, mu)).toVar();
   const mgla = odw(smoothstep(9, 29, oko)).mul(-0.016);
@@ -839,8 +845,9 @@ function niskieZOrbity(p, o, ray, poczatek, koniec, tlo, przepuszcza, grunt, kol
       const rdzen = zwartosc(p, pog.w);
       const gora = length(punkt).sub(p.R + PODSTAWA).sub(pog.y.mul(PODNIESIENIE_LAWICY)).div(gruboscKolumny(pog));
       const dostep = mix(1, smoothstep(0.17, 0.69, gora).mul(0.68).add(0.41), rdzen);
-      const barwa = niebo.add(cieplo.mul(exp(cien.mul(mix(-2.8, -1.8, rdzen)))).mul(dostep))
+      const rzezba = rzezbaMas(p, pion, piksel), luna = lunaChmury(p, pion, nocChmur(mu), 0.35), jasna = niebo.add(cieplo.mul(exp(cien.mul(mix(-2.8, -1.8, rdzen)))).mul(dostep))
         .mul(smoothstep(-0.10, 0.15, mu)).mul(0.81);
+      const wDzien = rzezba ? jasna.mul(rzezba) : jasna, barwa = luna ? wDzien.add(luna) : wDzien;
       // Uśrednienie jasnej krawędzi nad ciemnym gruntem w przestrzeni
       // liniowej zawyża jej jasność po krzywej ACES. Korygujemy tylko
       // niepełne pokrycie, w miarę jak detal mieści się w pikselu.

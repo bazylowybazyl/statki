@@ -82,7 +82,7 @@ paths:
   (prawdziwa bryła zamiast dawnego pasa sprite'a), wybór i ocena celu (kopie `aiPickBestTarget` / `scoreAiTarget` /
   `getLeadAim` — `aiUtils.js` publikuje się przez `window`), separacja par maszyn w 3D, broń, lądowanie, bomby, losowanie
   (`prng` sceny). `hangary.js` — wyrzutnie z danych kadłuba (niżej).
-- UKŁAD MÓZGU: x, y — fizyka; z — nad płaszczyzną startu (`sc.zStartu`); sufit pilota = `LOT_3D.granicaZ` + 600 (ustawia
+- UKŁAD MÓZGU: x, y — fizyka; z — nad poziomem walki (`sc.poziom`, reguła `poziom-walki`); sufit pilota = `LOT_3D.granicaZ` + 600 (ustawia
   rdzeń w `FIGHTER_FLIGHT_TUNE.altCeil` — moduł pilota wspólny, ale stara gra liczy w innym procesie). Okręt dla mózgu =
   WIDOK (`_widoki`, obiekt trwały na id): środek obrysu, kurs ramy M, półosie obrysu, pas wysokości z obrysu i ramy
   (`__hullBand` w kształcie `hullBandOf`), prędkość ciała, `isCapitalShip`. WRAK — widok neutralny (nie cel, dalej
@@ -160,7 +160,7 @@ paths:
   `ustaw({ tanieEfekty })` — A/B w jednym przebiegu.
 - KRESKI OKRĘTÓW (decyzja użytkownika 2026-12-16: „zostawic kreski i dodac kreski do statkow”): każdy okręt (gracz
   i pozostałe) ma w TEJ SAMEJ siatce co kreski maszyn (`obraz.js`, zero dodatkowych rysunków, odcinki okrętów pierwsze —
-  miejsce 64 × 3 odcinki zarezerwowane przed maszynami) kreskę od środka kadłuba do płaszczyzny startu (`L.zRef`, bez
+  miejsce 64 × 3 odcinki zarezerwowane przed maszynami) kreskę od środka kadłuba do poziomu walki (`L.zRef`, bez
   lustra maszyn — z gracza przy starcie) i znak u stopy: odcinek wzdłuż kursu (0,32 długości kadłuba ku dziobowi, 0,18 ku
   rufie) i poprzeczkę w stopie (± 0,06 długości). Czysta część `kreski.js` (`kreskaOkretu`, `progKreski`, `barwaKreski`,
   `napedBlokujeKreski`; test `tests/kreskiWysokosci.test.mjs`). Pozycja i kurs z RAMY OBRAZU (`okr3d.obrazy[i].rama` — chwila

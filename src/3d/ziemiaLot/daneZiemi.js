@@ -6,7 +6,7 @@ import { rozpakujRzezbe } from '../../game/planeta21/rzezbaPomiaru.js';
 import { rozpakujGory } from '../../game/planeta21/goryPomiaru.js';
 import { cechyZiemi, warstwyZiemi } from '../../game/planeta21/ziemiaDane.js';
 import { przeplywWOknie } from '../planetaReguly/formy.js';
-import { polaPrzemyslu } from './przemysl.js';
+import { polaPrzemyslu, poleLuny } from './przemysl.js';
 import { poleProwincji } from './regulyZiemi.js';
 
 /** Osobne płaszczyzny bajtów → RGBA. */
@@ -28,5 +28,5 @@ export async function daneZiemi(adres) {
   const [rzezba, splyw, lot, gory] = await Promise.all(['earth_rzezba.bin', 'earth_splyw.bin', 'earth_lot.bin', 'earth_gory.bin'].map(rozpakuj)), p = polaPrzemyslu(), G = rozpakujGory(gory);
   const S = k => new Uint8Array(splyw, k * splyw.byteLength / 3, splyw.byteLength / 3);
   return { rzezba: rzezbaKarty(rozpakujRzezbe(rzezba).rzezba), splyw: zPlaszczyzn(S(0), S(1), S(2), przeplywWOknie(S(0))), cechy: cechyZiemi(warstwyZiemi(lot)).dane, prowincje: poleProwincji().dane,
-    linie: Uint16Array.from(p.linie, DataUtils.toHalfFloat), kto: p.kto, obiekty: p.obiekty, kafleGor: G.indeks, gory: G.atlas };
+    linie: Uint16Array.from(p.linie, DataUtils.toHalfFloat), kto: p.kto, obiekty: p.obiekty, kafleGor: G.indeks, gory: G.atlas, luna: poleLuny(p) };
 }

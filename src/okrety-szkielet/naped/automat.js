@@ -586,7 +586,7 @@ export class NapedGracza {
 
   /**
    * Lot zwykły w podróży: R / F autopilota ku wysokości `zc`, liczone od miejsca, w którym pion stanie sam. Szybszego pionu
-   * po skoku nie ruszamy: model lotu przyciąłby go do tempa dysz w jednym kroku.
+   * po skoku nie ruszamy: droga hamowania w planie skoku liczy same dysze trzymające wysokość.
    */
   _pionStery(st, zc, s) {
     if (Math.abs(s.vz) > NAPED.pionLot + 1) return;

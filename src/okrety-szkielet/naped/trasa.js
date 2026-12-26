@@ -24,7 +24,9 @@ export const TRASA = Object.freeze({
   /** najwyżej tyle podziałów odcinka przy objeździe (głębokość rekurencji) */
   glebokosc: 10,
   /** najwięcej punktów trasy */
-  maksPunktow: 24
+  maksPunktow: 24,
+  /** powrót pod Home prowadzi do bramy ringu, gdy okręt jest bliżej jego planety niż tyle jej promieni */
+  przyPorcie: 10
 });
 
 /** Najbliższy punkt odcinka a → b (3D) do punktu c: parametr t ∈ [0, 1]. */
@@ -179,6 +181,26 @@ export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }
   const r = k.rOmin + odstep, z = k.nadRingiem || 0, p = Math.sqrt(r * r - z * z);
   return { x: k.x + ux * p, y: k.y + uy * p, z };
+}
+
+/**
+ * Cel powrotu na poziom ringu i planet (klawisz Home): brama ringu `port` { x, y, z, kurs }, gdy okręt jest przy jego planecie (to ona jest najbliżej), inaczej
+ * najbliższy punkt płaszczyzny orbit poza ciałami. Układ automatu (z = 0 — płaszczyzna).
+ */
+export function punktPowrotu(s, kule, port = null) {
+  if (port) {
+    let k = null, min = Infinity;
+    for (const q of kule) { const x = s.x - q.x, y = s.y - q.y, z = s.z - q.z, d = Math.sqrt(x * x + y * y + z * z) - q.R; if (d < min) { min = d; k = q; } }
+    if (k && min < TRASA.przyPorcie * k.R && (k.x - port.x) ** 2 + (k.y - port.y) ** 2 < (4 * k.R) ** 2) return { ...port, port: true };
+  }
+  const p = { x: s.x, y: s.y, z: 0 };
+  for (const k of kule) {
+    let ux = p.x - k.x, uy = p.y - k.y; const d = Math.sqrt(ux * ux + uy * uy), r = k.rOmin + TRASA.odstepDolotu;
+    if (d >= r) continue;
+    if (d > 1e-6) { ux /= d; uy /= d; } else { ux = -1; uy = 0; }
+    p.x = k.x + ux * r; p.y = k.y + uy * r;
+  }
+  return p;
 }
 
 /** Promień bryły ciała bez zapasu (kula z atmosferą albo płyta ringu; bez tych pól — 0,95 promienia omijania). */

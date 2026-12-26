@@ -24,7 +24,7 @@ const ETAPY = {
  * OBRÓT OKRĘTU STRZAŁKAMI I A/D (rdzeń `src/okrety-szkielet/obrotKadluba.js` + `momentDysz.js`, rozkaz `obrotKadluba`).
  * Przełącznik TYMCZASOWY — czeka na ocenę użytkownika (wyczucie: jak ciężko / szybko; potem wybrana wartość zostaje
  * stałą, dawny tryb znika z gry). Stabilizacja — domyślnie włączona, klawisz L + stan na pasie walki (decyzja użytkownika
- * 2026-12-21: „klawisz l + kokpit”) — rozkaz `stabilizacja`; powrót do płaszczyzny gry — Home, rozkaz `powrotPlaszczyzny`.
+ * 2026-12-21: „klawisz l + kokpit”) — rozkaz `stabilizacja`; powrót na poziom ringu — Home, rozkaz `powrotPlaszczyzny`.
  */
 export const PRZELACZNIK_OBROTU = Object.freeze({
   id: 'obrotStrzalek', nazwa: 'Obrót okrętu (strzałki i A/D)', krotko: 'obrót okrętu',
@@ -138,9 +138,10 @@ export const modulNapedu = {
     else if (id === 'naped.stabilizacja') {
       this.ctx.F.zdalna.rozkaz('stabilizacja').then((wl) => this._komunikat(wl ? 'STABILIZACJA WŁ.' : 'STABILIZACJA WYŁ. — obrót trwa, aż go wyhamujesz', wl ? '' : 'poza'));
     } else if (id === 'naped.plaszczyzna') {
-      this.ctx.F.zdalna.rozkaz('powrotPlaszczyzny').then((r) => {
-        if (r?.wl) this._komunikat('POWRÓT DO PŁASZCZYZNY GRY');
-        else if (r?.powod) this._komunikat(r.powod === 'przerwany' ? 'POWRÓT DO PŁASZCZYZNY PRZERWANY' : `DO PŁASZCZYZNY: ${r.powod.toUpperCase()}`, 'poza');
+      const port = this.cele.find((c) => c.id === 'start' && Number.isFinite(c.punkt?.kurs))?.punkt ?? null;
+      this.ctx.F.zdalna.rozkaz('powrotPlaszczyzny', port).then((r) => {
+        if (r?.wl) this._komunikat(r.podroz ? `POWRÓT: ${r.nazwa.toUpperCase()}` : 'POWRÓT NA POZIOM RINGU');
+        else if (r?.powod) this._komunikat(r.powod === 'przerwany' ? 'POWRÓT PRZERWANY' : `POWRÓT: ${r.powod.toUpperCase()}`, 'poza');
       });
     }
     return true;
@@ -158,7 +159,7 @@ export const modulNapedu = {
     if (id === this._zapowiedziany) return;
     this._zapowiedziany = id;
     const c = this.cele.find((q) => q.id === id), p = c && this._celRdzenia(c);
-    let cialo = id;
+    let cialo = c ? id : null;      // powrót pod Home nie jest na liście celów
     if (p && Number.isFinite(p.x)) cialo = this.kule.find((k) => { const dx = k.x - p.x, dy = k.y - p.y; return dx * dx + dy * dy < 9 * k.R * k.R; })?.id ?? null;
     mapyPlanet.zapowiedz(cialo, id !== null);
   },

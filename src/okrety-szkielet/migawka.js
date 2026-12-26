@@ -74,6 +74,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     // obrót kadłuba gracza: stabilizacja (L), powrót do płaszczyzny (Home), tryb A/B — lustro: `sc.stabilizacja`,
     // `sc.powrotPlaszczyzny`, `sc.trybObrotu` (kokpit)
     stab: sc.stabilizacja !== false, powrot: !!sc.powrotPlaszczyzny, trybObrotu: sc.trybObrotu || 'dysze',
+    // poziom walki (`poziom.js`) i horyzont planety, z którego kamera ma „górę” (`horyzont.js`); lustro: `sc.poziom`, `sc.horyzontStan`
+    poziom: sc.poziom ?? 0, horyzont: sc.horyzont?.k ? { id: sc.horyzont.k.id ?? 'planeta21', t: sc.horyzont.t } : null,
     sterDysz: sc.sterDysz ? { ...sc.sterDysz,
       glowny: lot ? lot.ciagGlowny * lot.ciag : 0, obroty: lot?.naped?.rpm ?? 0,
       dopalacz: !!lot?.dopalacz, hamowanie: lot?.hamulec ? lot.ciag : 0
@@ -181,6 +183,8 @@ export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
   if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   sc.atmosfera = k.atmosfera;
+  if (k.poziom !== undefined) sc.poziom = k.poziom;
+  sc.horyzontStan = k.horyzont ?? null;
   sc.torStan = k.tor ?? null;
   sc.dokStan = k.dok ?? null;
   if (k.paliwo && sc.gracz) { const P = sc.gracz.paliwo ??= { ile: 0, maks: 0 }; P.ile = k.paliwo[0]; P.maks = k.paliwo[1]; }

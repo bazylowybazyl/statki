@@ -96,7 +96,7 @@ paths:
 - Z — eskadry Atlasa (start z wyrzutni we wnękach burtowych, eskorta, atak, powrót), J — wroga eskadra (deweloperski), okręt
   piratów z AI wypuszcza swoje maszyny (przełącznik). Rdzeń `src/okrety-szkielet/mysliwce/` (mózg i pilot ze starej gry przez
   adapter świata `SW`, broń przez pulę walki), strona `src/gra/mysliwce/`, encje interfejsu przez `ctx.encjeDodatkowe` —
-  reguła `mysliwce-gra`. Kreski wysokości (do płaszczyzny startu, znak kursu u stopy) mają też
+  reguła `mysliwce-gra`. Kreski wysokości (do poziomu walki, znak kursu u stopy) mają też
   wszystkie okręty — ta sama siatka co kreski maszyn (`src/gra/mysliwce/kreski.js`, reguła `mysliwce-gra`, „KRESKI OKRĘTÓW”).
 
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)

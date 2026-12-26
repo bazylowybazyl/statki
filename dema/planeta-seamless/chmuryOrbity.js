@@ -10,6 +10,7 @@ import {
   CLOUD_VOLUME_STEPS_MIN, cloudShape
 } from '../../src/3d/planetGen/planetGenCloudVolume.tsl.js';
 import { gestoscChmur } from './poleChmur.js';
+import { lunaChmury, nocChmur, rzezbaMas } from './swiatloMas.js';
 
 const odw = x => float(1).sub(x);
 const masaBazowa = s => max(s.sheet, s.d).mul(s.fade);
@@ -219,6 +220,9 @@ export function brylaOrbity(p, oKm, ray, bKm, dystans, pogoda) {
         const osw = exp(tau.negate()).mul(0.74).add(exp(tau.mul(-0.14)).mul(0.26));
         kolor.addAssign(bezposrednie.mul(odw(brzeg)).mul(osw));
       });
+      const rzezba = rzezbaMas(p, pion, piksel.mul(p.R)), luna = lunaChmury(p, pion, nocChmur(mu), 0.35);
+      if (rzezba) kolor.mulAssign(rzezba);
+      if (luna) kolor.addAssign(luna.mul(odw(przez)));
     });
   });
   return vec4(kolor, przez).toVar();

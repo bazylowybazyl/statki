@@ -110,9 +110,9 @@ test('Atlas w prawdziwej scenie: z kanału do Zapadliska, nad wodę i z powrotem
   A.postaw(9900, -2160, 419, 90); const start = lec(1, {}); assert.ok(Math.abs(start.h - 419) < 60 && Math.abs(start.g + 2160) < 200, JSON.stringify(start));
   const a = lec(9, { naprzod: true }); assert.ok(a.g > -900, `wlot ${a.g}`); lec(8, { wstecz: true });
   const b = lec(26, { dol: true }), dol = sc.gracz.d.obrys.z0;
-  assert.ok(b.h < -1700, `zwykła granica ±1000 m nie trzyma: h ${b.h}`); assert.ok(b.h + dol > U.dane.lustroDna + 45, `kadłub nad wodą: ${b.h + dol}`);
+  assert.ok(b.h < -1700, `schodzi do wody: h ${b.h}`); assert.ok(b.h + dol > U.dane.lustroDna + 45, `kadłub nad wodą: ${b.h + dol}`);
   const c = lec(6, {}); assert.ok(Math.abs(c.h - b.h) < 60 && Math.abs(sc.gracz.model.bodies[0].vel.z) < 6, 'wisi');
   const d = lec(30, { gora: true }); assert.ok(d.h > 300, `wznosi się ${d.h}`); assert.equal(sc.gracz.model.bodies.filter((q) => !q.dead).length, 1, 'kadłub cały');
-  // bez miasta ta sama scena zostaje przy granicy wysokości
-  const B = scena('atlas', false); B.postaw(9900, -900, 419, 0); Object.assign(B.sc.wejscie, { dol: true }); for (let i = 0; i < 30 * 60; i++) B.sc.krok(); assert.ok(B.plan().h > 419 - 1100, `${B.plan().h}`);
+  // bez miasta i ścian ringu pod okrętem nic nie ma, więc schodzi dalej: to pole miasta trzymało go nad wodą
+  const B = scena('atlas', false); B.postaw(9900, -900, 419, 0); Object.assign(B.sc.wejscie, { dol: true }); for (let i = 0; i < 30 * 60; i++) B.sc.krok(); assert.ok(B.plan().h < b.h - 1000, `${B.plan().h}`);
 });

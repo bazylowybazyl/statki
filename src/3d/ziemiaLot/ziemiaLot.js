@@ -130,7 +130,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     if (chmury) chmury.pogoda = gryz.pogodaBezOtworu;
     gruntSiatka = obraz.scena.children[0];
     if (gruntGlobu) obraz.uniformy.zOrbity = gruntGlobu;
-    if (zRegul) { scenaGruntu = obraz; gruntGlobu.wepnijPogode(obraz.przelot.pogoda, obraz.uniformy.obloki); cialo.mesh.material.needsUpdate = cialo.mesh.visible = true; }
+    if (zRegul) { scenaGruntu = obraz; obraz.uniformy.luna = zRegul.luna; gruntGlobu.wepnijPogode(obraz.przelot.pogoda, obraz.uniformy.obloki); cialo.mesh.material.needsUpdate = cialo.mesh.visible = true; }
     gryz.uniformy.walka = obraz.uniformy.walka;            // wybuchy na ścianach gryzu i zabudowie w środku
     gryz.wytnijGrunt(gruntSiatka.material, Z, !gruntGlobu);
     if (powierzchnia) {

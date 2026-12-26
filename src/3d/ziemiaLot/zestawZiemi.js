@@ -5,11 +5,11 @@ import { DataTexture, FloatType, HalfFloatType, RedFormat } from 'three/webgpu';
 import { daneRegul, dwuliniowo, polePlanety, teksel } from '../planetaReguly/daneRegul.js';
 import { SIATKA_SPLYWU } from '../planetaReguly/formy.js';
 import { GORY } from '../../game/planeta21/goryPomiaru.js';
-import { KTO, LINIE, OBIEKTY } from './przemysl.js';
+import { KTO, LINIE, LUNA, OBIEKTY } from './przemysl.js';
 import { daneZiemi } from './daneZiemi.js';
 import { regulyZiemi } from './regulyZiemi.js';
 
-const { floor, int, ivec2, textureLoad } = TSL, R = 6371000, KATALOG = 'assets/planety/solar/earth/';
+const { atan, float, floor, fract, int, ivec2, length, texture, textureLoad, vec2 } = TSL, R = 6371000, KATALOG = 'assets/planety/solar/earth/';
 
 export function zestawZiemi() {
   const zwykla = { filtr: false }, dane = daneRegul(R), cechy = polePlanety('Ziemia — cechy gruntu', 2048, 1024, zwykla), prowincje = polePlanety('Ziemia — prowincje', 512, 256, zwykla);
@@ -18,7 +18,8 @@ export function zestawZiemi() {
   // Góry co 2 km: indeks kafli i atlas po bajcie na komórkę. Rozmiar atlasu zna dopiero plik, a shader pyta tylko o liczbę kafli w rzędzie.
   const kafleGor = polePlanety('Ziemia — indeks gór', GORY.tw, GORY.th, zwykla), gory = new DataTexture(null, 1, 1, RedFormat);
   gory.name = 'Ziemia — góry z pomiaru';
-  dane.tekstury.push(cechy, prowincje, splyw, linie, kto, obiekty, kafleGor, gory);
+  const mapaLuny = polePlanety('Ziemia — łuna miast', LUNA.w, LUNA.h);
+  dane.tekstury.push(cechy, prowincje, splyw, linie, kto, obiekty, kafleGor, gory, mapaLuny);
   const calkowite = v => floor(v.mul(255).add(0.5)), zKto = teksel(kto, KTO.w, KTO.h), zSplywu = teksel(splyw, SIATKA_SPLYWU.w, SIATKA_SPLYWU.h);
   dane.cechy = dwuliniowo(cechy, 2048, 1024);
   dane.prowincje = dwuliniowo(prowincje, 512, 256);
@@ -30,11 +31,13 @@ export function zestawZiemi() {
   dane.obiekt = (wiersz, nr) => textureLoad(obiekty, ivec2(int(nr), wiersz));
   const { grunt, noc } = regulyZiemi(TSL, dane);
   let wczytane = null;
-  return { dane, grunt, noc, tekstury: dane.tekstury, gory: { indeks: kafleGor, atlas: gory, wRzedzie: dane.kafliGor },
+  /** Blask miast 0…1 nad punktem kuli: podświetla od spodu nocne chmury. */
+  const luna = d => texture(mapaLuny, vec2(fract(atan(d.z, d.x.negate().add(1e-12)).div(2 * Math.PI)), atan(d.y, length(d.xz)).div(Math.PI).add(0.5)), float(0)).r;
+  return { dane, grunt, noc, luna, tekstury: dane.tekstury, gory: { indeks: kafleGor, atlas: gory, wRzedzie: dane.kafliGor },
     /** Liczby → karta, raz na stronę. Rozpakowanie i tabele liczy worker, bo na wątku strony to ponad sekunda. `baza` — adres strony. */
     wczytaj: baza => wczytane ??= policz(new URL(KATALOG, baza).href).then(d => {
       dane.wczytaj(d.rzezba);
-      for (const [t, tablica] of [[cechy, d.cechy], [prowincje, d.prowincje], [splyw, d.splyw], [linie, d.linie], [kto, d.kto], [obiekty, d.obiekty], [kafleGor, d.kafleGor]]) { t.image.data = tablica; t.needsUpdate = true; }
+      for (const [t, tablica] of [[cechy, d.cechy], [prowincje, d.prowincje], [splyw, d.splyw], [linie, d.linie], [kto, d.kto], [obiekty, d.obiekty], [kafleGor, d.kafleGor], [mapaLuny, d.luna]]) { t.image.data = tablica; t.needsUpdate = true; }
       if (d.gory.length % (dane.kafliGor * GORY.bok)) throw new Error('Góry Ziemi: inny układ atlasu');
       Object.assign(gory.image, { data: d.gory, width: dane.kafliGor * GORY.bok, height: d.gory.length / dane.kafliGor / GORY.bok }); gory.needsUpdate = true;
       return dane.tekstury;

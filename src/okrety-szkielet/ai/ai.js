@@ -21,6 +21,7 @@ import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA, AI_DOMYSLNE } from '../../data/aiOk
 import { nowyZamiar, krokPilota, wejscieLotu } from './pilot.js';
 import { nowyMozg, decyzja, TRYB_AI, burtyModelu } from './mozg.js';
 import { nowyRingAi } from './ring.js';
+import { poziomOkretu } from '../poziom.js';
 import { indeksStrony, stronaZIndeksu, poprawnaStrona, stronaModelu } from './strony.js';
 import { ustawEskorte } from '../wezwania/eskorta.js';
 import { sledzGracza } from '../wezwania/kolumna.js';
@@ -35,7 +36,7 @@ const ZWARCIE_ESKORTY = 1.2;
 
 /** Rekord AI okrętu (włączony). */
 export function nowyRekordAi(ok) {
-  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, ring: nowyRingAi(), m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)), eskorta: null, wSzyku: false, wezwany: false, bok: 1, kolumna: null, zwarcie: 0 };
+  return { wl: true, zam: nowyZamiar(), wej: wejscieLotu(), lot: null, ring: nowyRingAi(), m: nowyMozg(prng(0xa11ce + (ok.id | 0) * 104729)), eskorta: null, wSzyku: false, wezwany: false, bok: 1, kolumna: null, zwarcie: 0, poziom: NaN };
 }
 
 export class AiSceny {
@@ -122,7 +123,7 @@ export class AiSceny {
       const zwarcie = sc.trybStabilizatorow === 'mocne' && sc.czas - (ok.ostatniStykOkretu ?? -1e9) < this.K.STABILIZATOR.oknoMocnych;
       A.zwarcie = zwarcie ? A.zwarcie + DT : 0; if (zwarcie && !(A.wezwany && A.zwarcie > ZWARCIE_ESKORTY)) continue;
       const a = performance.now();
-      krokPilota(ok, A, DT, this.K, sc.zStartu, sc.wnetrznosci, sc.pierscienie);
+      krokPilota(ok, A, DT, this.K, poziomOkretu(sc, ok, A), sc.wnetrznosci);
       A.steruje = true;
       tP += performance.now() - a;
     }

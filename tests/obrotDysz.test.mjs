@@ -300,7 +300,7 @@ test('Home: powrót do płaszczyzny gry — pion dyszami z hamowaniem, kadłub w
   assert.equal(sc.powrotDoPlaszczyzny().powod, 'bez zasilania');
 });
 
-test('Home w locie planetarnym — odmowa (płaszczyzny gry tam nie ma)', async () => {
+test('Home w locie planetarnym bez automatu napędu — odmowa (z nim okręt wiezie podróż: `odlotPoziom`)', async () => {
   const { strefaPlanety } = await import('../src/okrety-szkielet/lotPlanetarny.js');
   const S = scena();
   S.sc.planeta21 = strefaPlanety({ x: 0, y: 0, R: 5675000 }, null);

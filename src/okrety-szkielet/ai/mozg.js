@@ -29,6 +29,7 @@ import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
 import { eskortuj, odstepWSzyku, ominKadluby } from '../wezwania/eskorta.js';
 import { ogladajRing } from './ring.js';
+import { poziomOkretu } from '../poziom.js';
 
 const TWO_PI = Math.PI * 2;
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
@@ -346,8 +347,8 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // odwrót daleko od dystansu odwrotu: dziób w kierunku lotu (ucieka naprzód z dopalaczem; wstecz okręt cofa się wolno
   // i nie wychodzi z zasięgu ognia przed odbudową) — na dystansie odwrotu znów kurs bojowy
   if (presja > 1 && dist < band.range * 0.9) Z.face = NaN;
-  // wysokość: cel + nadCelem, w granicach sceny
-  const z0 = sc.zStartu ?? 0, G = sc.pierscienie?.wPoblizu(p) ? Infinity : K.granicaZ;
+  // wysokość: cel + nadCelem, w granicach poziomu walki (`poziom.js`)
+  const z0 = poziomOkretu(sc, ok, A), G = K.granicaZ;
   Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));
   separacja(sc, ok, Z, A);
   if (A.wezwany) ominKadluby(sc, ok, A, Z);
@@ -465,8 +466,11 @@ function separacja(sc, ok, Z, A) {
     // strefa kuli z pól kuli automatu napędu (`src/gra/naped/kule.js`): większe z (kula + atmosfera, zewnętrzna krawędź
     // płyty ringu „Halo”) + zapas AI. NIE `rOmin`: ten ma zapas tras podróży (2000 j.), a start gry stoi 400 j. za nim —
     // walka przy starcie wpadała w strefę (wróg stawał w kanale między kukłami a strefą)
-    const k = kule[i], R = Math.max((k.R || 0) + (k.atm || 0), k.ring || 0) + KU.zapas;
+    const k = kule[i]; let R = Math.max((k.R || 0) + (k.atm || 0), k.ring || 0) + KU.zapas;
     if (!(k.R > 0)) continue;
+    // z dala od płaszczyzny orbit strefa jest węższa: liczy się przekrój kuli na wysokości okrętu
+    const hk = p.z - (k.z || 0);
+    if (hk > KU.przekroj || hk < -KU.przekroj) { const r2 = R * R - hk * hk; if (r2 <= 0) continue; R = Math.sqrt(r2); }
     const M = A.m;
     // 1) punkt zamiaru w strefie → na brzeg; prędkość punktu bez składowej w głąb strefy (gracz lecący w strefie przy ringu
     //    nie wciąga wroga za sobą)
