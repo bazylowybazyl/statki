@@ -197,7 +197,7 @@ export class SwiatOkretow3D {
     this.trybLod = -1;
     this.poId = new Map();
     this.fiz = null;
-    this.dysze = new DyszeObraz(64);
+    this.dysze = new DyszeObraz(64, this);
     this.dyszeGracza = null;
     this.iskry = new IskryObraz({ max: ISKRY_GRY.max, ziarno: 0x1f2e3d });
     this.iskry.siatka.castShadow = false;

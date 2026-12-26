@@ -40,6 +40,9 @@ paths:
   kołnierz prostopadły do poszycia (`PROFIL_OBUDOWY` w `dysze3D.js`, partia `obudowy`: jeden rysunek, tylko gdy taki okręt jest
   w kadrze). Tuleja na skosie tonęła z jednej strony w blasze i z daleka wyglądała jak czarny sierp. Na pochyłym poszyciu dawaj
   dyszę skośną, a miejsce i kierunek bierz z `scripts/blender/miejsca_dysz.py <model> gora:x,y | dol:x,y | burta:x,z`.
+  ŚWIATŁO obudów i tulei to światło płyt (`new DyszeObraz(maks, okrety)`: hak `zastosujSwiatloKadluba`, mapa otoczenia z obrotem,
+  `receiveShadow`). Bez niego obudowa w cieniu planety jest czarnym krążkiem na poszyciu, które oświetlają lampy okrętu. Tak samo
+  każda następna część doczepiana do kadłuba.
 
 - OBRÓT KADŁUBA DYSZAMI (2026-12-21; prośba użytkownika: „czy to skręcanie strzałkami jest fizyczne — silnikowe?”):
   strzałki i stabilizacja gracza obracają kadłub momentem dysz pionowych i bocznych (rdzeń `momentDysz.js`

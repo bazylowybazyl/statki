@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { SHIP3D_MAT_COUNT } from '../src/3d/ships3d/meshBuilder3D.js';
 import { parseWeaponGlb, weaponGlbUrl } from '../src/3d/ships3d/weapons/weaponGlb.js';
 import { PALETA_WIEZ_TN } from '../src/3d/ships3d/weapons/wiezeTN.js';
-import { PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { Euler, PerspectiveCamera, Scene, Texture, WebGPURenderer } from 'three/webgpu';
 import { DyszeObraz, DyszeOkretu } from '../src/3d/okretySzkielet/dysze3D.js';
 import { DYSZE_MODELI } from '../src/okrety-szkielet/modele.js';
 import { PION } from '../src/okrety-szkielet/lot.js';
@@ -220,6 +220,18 @@ test('dysze skośne TN: siła w fizyce obrotu idzie przeciwnie do strugi z obraz
   // obrót nie słabszy niż na dyszach w osiach kadłuba: beczka ~62, pochylenie ~23, zwrot ~10 °/s²
   const a = Array.from(m.alfaPelne, (v) => v * 180 / Math.PI);
   assert.ok(Math.min(a[0], a[1]) > 60 && Math.min(a[2], a[3]) > 21.5 && Math.min(a[4], a[5]) > 9.5, a.map((v) => v.toFixed(1)).join(' '));
+});
+
+test('obudowy dysz w grze mają światło kadłuba: lampy okrętu, niebo z obrotem za Słońcem i cień', () => {
+  // bez tego obudowa w cieniu planety była czarnym krążkiem na oświetlonym poszyciu
+  const okrety = { envMap: new Texture(), envMapNowy: new Texture(), obrotOtoczenia: new Euler() }, obraz = new DyszeObraz(4, okrety);
+  for (const s of [obraz.tuleje, obraz.obudowy]) {
+    assert.equal(s.material.gridLights, true, s.name);
+    assert.equal(s.material.envMap, okrety.envMapNowy, s.name);
+    assert.equal(s.material.envMapRotation, okrety.obrotOtoczenia, s.name);
+    assert.equal(s.receiveShadow, true, s.name);
+  }
+  assert.match(readFileSync('src/3d/okretySzkielet/obrazOkretow.js', 'utf8'), /new DyszeObraz\(\d+, this\)/);
 });
 
 test('dysze skośne TN w obrazie: obudowy zamiast tulei, struga i obudowa wzdłuż osi dyszy', dane, async () => {

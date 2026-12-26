@@ -8,6 +8,7 @@ import { fxRandom } from '../fx/fxRandom.js';
 import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
+import { zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { kierunekDyszy, skosna, momentDyszy, maksMomentow, udzialDyszy } from '../../okrety-szkielet/momentDysz.js';
 
 export { materialStrugi3D };
@@ -232,7 +233,8 @@ export class DyszeOkretu {
 
 /** Partia strug wszystkich dysz (jeden rysunek), tuleje (jeden rysunek) i obudowy dysz skośnych (jeden, gdy są). */
 export class DyszeObraz {
-  constructor(maks = 128) {
+  /** `okrety` — `SwiatOkretow3D` (mapa otoczenia płyt i jej obrót); bez niego (dema) metal ma tylko światła sceny. */
+  constructor(maks = 128, okrety = null) {
     this.maks = maks;
     const { g, arr, buf } = geometriaStrug(maks);
     this.geo = g; this.dane = arr; this.bufor = buf;
@@ -243,6 +245,12 @@ export class DyszeObraz {
     this.siatka.renderOrder = 6;
     const mt = new THREE.MeshStandardNodeMaterial({ color: 0x23272d, metalness: 0.55, roughness: 0.55 });
     mt.name = 'statkiSzkielet/dysze (tuleja)';
+    // Światło jak na płytach obok: lampy okrętu, planeta i odbicie nieba. Bez tego obudowa w cieniu to czarny krążek.
+    if (okrety) {
+      zastosujSwiatloKadluba(mt, { tag: 'dysze' });
+      mt.envMap = okrety.envMapNowy || okrety.envMap;
+      mt.envMapRotation = okrety.obrotOtoczenia;
+    }
     widokWAtmosferze(mt);
     this.tuleje = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.15, 1, 14, 1, true), mt, maks);
     this.tuleje.name = 'dysze: tuleje';
@@ -254,6 +262,7 @@ export class DyszeObraz {
     this.obudowy.name = 'dysze: obudowy skośnych';
     this.obudowy.frustumCulled = false;
     this.obudowy.count = 0;
+    this.tuleje.receiveShadow = this.obudowy.receiveShadow = true;
     this.n = 0; this.nT = 0; this.nO = 0;
     this.zrodlaDymu = new Array(8).fill(null);  // gracz pierwszy, zapas puli kłębów na trafienia rakiet
     this.nDym = 0;
