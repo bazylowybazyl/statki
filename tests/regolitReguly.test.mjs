@@ -8,6 +8,18 @@ import { probkaRegolitu, udzialFali } from '../src/game/planeta21/regolit.js';
 import { SKALE } from '../src/game/planeta21/pole.js';
 import { polaczTrasy, kierunekMiejsca } from '../src/3d/planetaReguly/siecObiektow.js';
 
+test('Dawna preferencja map pozostawia dostęp do generatorów lotu wybranych w F2', async () => {
+  const { RenderWorld } = await import('../src/render/renderWorld.js');
+  RenderWorld.setSource({ storage: { sc_planet_maps: 'stare' } });
+  try {
+    const { PLANET_MAPS } = await import('../src/3d/planetMaps.js?stare');
+    assert.equal(PLANET_MAPS.earth.pit, false);
+    assert.equal(PLANET_MAPS.mercuryReguly.reguly, 'merkury');
+    assert.equal(PLANET_MAPS.lunaReguly.reguly, 'luna');
+    assert.equal(PLANET_MAPS.earthReguly.reguly, 'ziemia');
+  } finally { RenderWorld.setSource(null); }
+});
+
 const D2R = Math.PI / 180, tablica = (n, f) => Float32Array.from({ length: n }, (_, i) => f(i));
 const kierunki = miejsca => { const p = miejsca.map(([lon, lat]) => kierunekMiejsca(lon, lat)); T.paczka(p.length); return new T.V([0, 1, 2].map(k => Float32Array.from(p.map(v => v[k])))); };
 const gotowe = {};
