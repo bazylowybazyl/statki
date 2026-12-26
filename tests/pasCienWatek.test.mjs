@@ -1,12 +1,16 @@
-// Cień pól pasa z osobnego wątku (nowa gra, 2026-12-22): ekran ładowania na niego nie czeka, wątek pisze kolumny prosto
-// w sektorach strony i daje te same bity co liczenie naraz. Wyrwa w trakcie liczenia nie zostawia kolumny z dawną
-// gęstością, a po awarii wątku resztę liczy klatka. Wątek jest prawdziwy (`worker_threads`), siatka rzadka.
+// Cień pól pasa i lista ich szczytów z osobnego wątku (nowa gra, 2026-12-22): ekran ładowania na niego nie czeka, wątek
+// pisze kolumny prosto w sektorach strony i daje te same bity co liczenie naraz. Wyrwa w trakcie liczenia nie zostawia
+// kolumny z dawną gęstością, a po awarii wątku resztę liczy klatka. Wątek jest prawdziwy (`worker_threads`), siatka rzadka.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { zbudujUklad, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { BeltWorld } from '../src/game/beltWorld.js';
+import { AsteroidBeltField, BELT_FIELD_CONFIG } from '../src/game/asteroidBeltField.js';
 import { FieldSunOcclusion } from '../src/game/asteroidFieldLight.js';
+import { modulNapedu } from '../src/gra/naped/modul.js';
+import { pasFizyki, polePasa, punktPasa } from '../src/gra/naped/kule.js';
+import { utworzUklad } from '../src/gra/uklad.js';
 import { workerPrzegladarki } from './helpers/workerPrzegladarki.mjs';
 
 const RZADKA = { dTheta: 1 / 40, sectorColumns: 8 };
@@ -27,6 +31,11 @@ function swiat({ odbior = null, ...opcje } = {}) {
   bw.cienWTle();
   if (odbior) { const w = bw._watekCienia, dalej = w.onmessage; w.onmessage = (e) => odbior(e, dalej, bw, w); }
   return { bw, wyslane };
+}
+/** Świat pasa z wątkiem-atrapą: nic się nie liczy, wiadomości wątku podaje test. */
+function swiatZAtrapa() {
+  const w = { wyslane: [], zamkniety: 0, postMessage: (d) => w.wyslane.push(d), terminate: () => { w.zamkniety++; } };
+  return { w, bw: swiat({ createShadowWorker: () => w }).bw };
 }
 /** Klatki gry aż do końca liczenia (limit awaryjny). */
 async function doKonca(bw, gx = NaN, gy = NaN) {
@@ -130,13 +139,9 @@ test('awaria wątku: resztę kolumn liczy klatka, wynik ten sam', async (t) => {
 });
 
 test('miejsce gracza idzie do wątku tylko po zmianie kolumny, a jego kolumna liczy się pierwsza', async () => {
-  const wyslane = [];
-  const bw = new BeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits, lightConfig: RZADKA, createBuilder: () => ({}),
-    createShadowWorker: () => ({ postMessage: (d) => wyslane.push(d), terminate() {} }) });
-  bw.cienWTle();
-  const S = uklad.SUN, r = 38.6 * bw.au;
+  const { bw, w } = swiatZAtrapa(), S = uklad.SUN, r = 38.6 * bw.au;
   for (const [x, y] of [[S.x + r, S.y + 9], [S.x + r, S.y + 9], [S.x + r, S.y + 10], [NaN, NaN], [S.x - 9, S.y + r]]) assert.equal(bw.dokonczCien(1, x, y), false);
-  assert.deepEqual(wyslane.slice(1), [{ gracz: [S.x + r, S.y + 9] }, { gracz: [S.x - 9, S.y + r] }]);
+  assert.deepEqual(w.wyslane.slice(1), [{ gracz: [S.x + r, S.y + 9] }, { gracz: [S.x - 9, S.y + r] }]);
   assert.equal(bw.occlusion.stats.deferredSamples, 0, 'strona nie liczy, gdy pracuje wątek');
 
   const { bw: b } = swiat();
@@ -151,8 +156,58 @@ test('układ bez pól: nie ma czego liczyć — bez wątku, wszędzie pełne sł
   assert.equal(bw.sunT(1e6, 0), 1);
 });
 
-test('start nowej gry nie czeka na cień pól', () => {
+test('lista szczytów pól: liczy ją wątek, a strona i obraz dostają te same bity bez wspinania się po szumie', async () => {
+  // własne skale pola i rodzin, jak w domyślnym układzie gry — wątek ma je wziąć ze świata pasa
+  const { bw } = swiat({ fieldConfig: { clusterScale: BELT_FIELD_CONFIG.clusterScale / 2 }, familyConfig: { peakScanStep: 30000 } });
+  const pola = [bw.field, bw.createFieldReplica()];
+  for (const f of pola) f._climbPeak = () => assert.fail('szczyty liczone na stronie');
+  bw.familyPeaks();
+  await doKonca(bw);
+  const wzor = new AsteroidBeltField(bw.fieldArgs).familyPeaks();
+  assert.ok(wzor.length > 100);
+  for (const f of pola) assert.deepEqual(f._famPeaks, wzor);
+});
+
+test('wątek zamyka się dopiero z kompletem: cień i lista, w dowolnej kolejności', () => {
+  for (const kolejnosc of [[0, 1], [1, 0]]) {
+    const { bw, w } = swiatZAtrapa();
+    bw.familyPeaks();
+    const wiadomosci = [{ szczyty: new Float64Array(2) }, { wersja: bw.field.holeVersion, kolumny: Array.from({ length: bw.occlusion.columns }, (_, c) => c) }];
+    const zamkniecia = kolejnosc.map((i) => { w.onmessage({ data: wiadomosci[i] }); return w.zamkniety; });
+    assert.deepEqual(zamkniecia, [0, 1], `kolejność ${kolejnosc}`);
+  }
+});
+
+test('awaria wątku: brakującą listę szczytów liczy od razu strona, gotowej nie liczy drugi raz', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { bw, w } = swiatZAtrapa(), obraz = bw.createFieldReplica(), wzor = new AsteroidBeltField(bw.fieldArgs);
+  bw.familyPeaks();
+  w.onerror(new Error('próba'));
+  for (const f of [bw.field, obraz]) assert.deepEqual(f._famPeaks, wzor.familyPeaks());
+
+  const { bw: b, w: v } = swiatZAtrapa();
+  b.familyPeaks();
+  v.onmessage({ data: { szczyty: wzor.familyPeakPositions() } });
+  b.field.familyPeakPositions = () => assert.fail('lista już jest');
+  v.onerror(new Error('próba'));
+});
+
+test('cel podróży „Pas asteroid”: bez listy środek szerokości pasa, z listą najbliższe gęste pole; klatka jej nie liczy', () => {
+  const { bw, w } = swiatZAtrapa(), u = utworzUklad(uklad.SUN.x, -uklad.SUN.y), pas = pasFizyki(uklad, u), pos = { x: 5e5, y: 1e5, z: 0 };
+  const naped = Object.assign(Object.create(modulNapedu), { pas, ctx: { u, sw: { beltWorld: bw }, fiz: { gracz: { model: { bodies: [{ pos }] } } } } });
+  const cel = () => { const { x, y, z } = naped._celRdzenia({ id: 'pas', nazwa: 'Pas asteroid' }); return { x, y, z }; };
+  bw.familyPeaks();
+  bw.field._climbPeak = () => assert.fail('szczyty liczone w klatce');
+  const srodek = punktPasa(pas, pos.x, pos.y), wzor = new AsteroidBeltField(bw.fieldArgs);
+  assert.deepEqual(cel(), srodek);
+  w.onmessage({ data: { szczyty: wzor.familyPeakPositions() } });
+  const pole = polePasa(pas, wzor.familyPeaks().filter((q) => wzor.densityAt(q.x, q.y) > 0), u, pos.x, pos.y);
+  assert.notDeepEqual(pole, srodek);
+  assert.deepEqual(cel(), pole);
+});
+
+test('start nowej gry nie czeka na cień pól i nie liczy listy szczytów na stronie', () => {
   const kod = readFileSync(new URL('../src/gra/swiat.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
-  assert.match(kod, /beltWorld\.cienWTle\(\);/);
-  assert.doesNotMatch(kod, /precompute/);
+  assert.match(kod, /beltWorld\.cienWTle\(\);[\s\S]*beltWorld\.familyPeaks\(\);/);
+  assert.doesNotMatch(kod, /precompute|familyPeaks[\s\S]*cienWTle/);
 });

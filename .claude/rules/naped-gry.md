@@ -454,10 +454,11 @@ paths:
   kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia. Dolot w mini-symulacji: ~1 j. od punktu w ×1, ×5, ×10.
 - KAMERA: `farMax` w obiekcie kamery (`utworzKamere(W, H, { farMax })`, `start.js`: `KAMERA_GRY.farMax` × N).
 - CEL „Pas asteroid”: tylko szczyty pól o gęstości > 0 (skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa).
+  Listę liczy wątek pasa; bez niej cel to środek szerokości pasa.
 - PAS przy AU × N: gęstość skał na j² bez zmian (pola mają stały rozmiar w świecie, jest ich N² razy więcej), szczytów
-  pól ×10 — 5379 (×1 — 51). ŁADOWANIE (ekran startu): szczyty liczy RAZ pole gry (~2 s przy ×10), kopie pola (obraz,
-  worker renderu) dostają położenia w operacji `peaks` (`adoptFamilyPeaks` — wynik bit w bit); cień pól liczy osobny wątek
-  w tle (reguła `pas-asteroid`, „CIEŃ PÓL W TLE”): kolumny od kąta gracza, także po skoku, niegotowa — T = 1. Gotowa
+  pól ×10 — 5379 (×1 — 51). ŁADOWANIE (ekran startu): szczyty i cień pól liczy RAZ osobny wątek w tle (reguła
+  `pas-asteroid`, „CIEŃ PÓL W TLE”). Szczyty: pole gry i kopie (obraz, worker renderu) biorą położenia z operacji
+  `peaks` (`adoptFamilyPeaks`, bit w bit). Cień: kolumny od kąta gracza, także po skoku, niegotowa — T = 1. Gotowa
   podnosi `occlusion.wersjaSwiatla`; obraz pasa (`AsteroidBelt._odswiezSwiatlo`, co `SWIATLO_CO_KLATEK` = 12 klatek i na
   końcu) odświeża słońce wczytanych skał warstw, których prostokąt dotyka gotowych kolumn (`RockLayer.odswiezSlonce` —
   `zmianySwiatla`), i mapę pola. Worker renderu (odłożony) tego nie widzi: bez SharedArrayBuffer sektory idą kopią —
@@ -490,7 +491,7 @@ paths:
 ## Znane długi (przegląd 2026-12-14 — do zrobienia przy podanej okazji)
 
 - KULE I CEL „PAS” Z OBRAZU: kule tras (`kule.js` — promienie jak obraz jednego świata) i szczyty pól pasa (`modul.js`,
-  `_celRdzenia` — `beltWorld.field.familyPeaks()` modelu obrazu) liczy strona i wysyła rozkazem. Przy podmianie obrazu
+  `_celRdzenia` — `beltWorld.field._famPeaks`) bierze strona i wysyła rozkazem. Przy podmianie obrazu
   albo przeniesieniu rdzenia — do rdzenia (dane układu i pasa jako tabela, nie z modułów obrazu).
 - `View3D` pisze moduł napędu (`obrazSkoku.js: _widok3D`), a `WarpNurt.update` woła strona — z workerem renderu oba do
   migawki / kamery obrazu (`View3D` — razem z kamerą w `kamera.js` / `start.js`).

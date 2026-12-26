@@ -79,9 +79,53 @@ porównanie z gotową siatką:
 
 Bez wątku najdłuższa klatka w pasie miała 25 ms. W każdej wersji pipeline'y w klatce: 0.
 
-## Co zostało z pasa na ekranie ładowania
+## Lista szczytów pól w tym samym wątku (2026-12-25)
 
-Lista szczytów pól (`familyPeaks`): 2,5–2,9 s na wątku strony. Nie zależy od ziarna ani od gracza, a ten sam wątek mógłby ją
-policzyć przed cieniem. Czyta ją cel podróży „Pas asteroid” od pierwszej klatki, więc strona musi mieć ją przed odsłoną albo
-policzyć sama. Start pasa na karcie (`initGpu`) trwa teraz na zegarku dłużej niż przed zmianą, bo wczytywanie okrętów,
-które wchodziło w przerwy liczenia cienia, wchodzi w jego przerwy.
+Lista gęstych pól pasa głównego (`familyPeaks`) powstaje przez wspinanie się po szumie z siatki startów: 5040 pól
+w domyślnym układzie dużych planet, 5379 w dawnym ×10, ~3,2 s procesora. Liczyła ją strona na ekranie ładowania. Czytają ją
+skład skał (rodziny) i cel podróży „Pas asteroid”.
+
+- `beltWorld.familyPeaks()` po `cienWTle()` prosi o listę wątek cienia. Liczy ją przed kolumnami i oddaje położenia, a pole
+  gry i pole obrazu je przejmują (`adoptFamilyPeaks`, w Node razem ~20 ms).
+- Wątek zamyka się, gdy oddał listę i wszystkie kolumny.
+- Zapas: bez wątku listę od razu liczy strona, a po jego awarii tylko wtedy, gdy lista jeszcze nie doszła.
+- Cel podróży czyta gotową listę. Dopóki jej nie ma, wskazuje środek szerokości pasa, zamiast liczyć ją w klatce.
+
+Porównanie z listą liczoną na stronie (położenie, odległość, kąt, rodzina i kotwica każdego pola, w polu gry i w polu obrazu):
+
+| gdzie | układ | pól | różnic |
+|---|---|---|---|
+| Node, prawdziwy wątek | duże planety | 5040 | 0 |
+| Node, prawdziwy wątek | ×10 | 5379 | 0 |
+| gra w Chrome, lista z jej wątku | duże planety | 5040 | 0 |
+
+Cel „Pas asteroid” jest ten sam z 200 miejsc układu i z miejsca startu w grze. Dziewięć celowo zepsutych wariantów wywraca
+test `pasCienWatek`.
+
+Siedem ładowań w kolejności z tabeli (serwer deweloperski, okno 1600 × 900, świat domyślny, komputer mocno zajęty innymi
+sesjami). Czasy w sekundach od startu skryptu gry:
+
+| wersja | lista na wątku strony | świat i dane okrętów | okręty gotowe | całe ładowanie | procesor na wątku strony |
+|---|---|---|---|---|---|
+| przed | 3,1 | 15,5 | 29,3 | 93,4 | 64,6 |
+| po | 0,0 | 8,7 | 21,9 | 87,6 | 61,0 |
+| po | 0,0 | 10,2 | 24,5 | 100,6 | 62,6 |
+| przed | 2,4 | 10,6 | 24,1 | 88,7 | 63,5 |
+| po | 0,0 | 9,2 | 23,2 | 105,0 | 64,3 |
+| po, wątek wyłączony | po awarii | 11,6 | 24,5 | 83,7 | 62,4 |
+| przed | 3,0 | 17,5 | 43,9 | 138,1 | 83,9 |
+
+- Z wątku strony znika 2,4–3,1 s pracy. Całe ładowanie trwało 84–138 s i różniło się między przebiegami bardziej, niż wynosi
+  ten zysk, więc w nim go nie widać.
+- Lista dochodzi 7–14 s po utworzeniu wątku i 58–72 s przed pierwszą klatką, która o nią pyta. Cały cień jest gotowy
+  71–88 s przed odsłoną.
+- Pipeline'ów w klatce 0. Błędów strony 0, a z wyłączonym wątkiem jeden, zamierzony.
+- Ósmy przebieg, z licznikiem wywołań przeglądarki, nie wstał w 200 s (licznik wyłącza optymalizację kodu), więc nie ma go
+  w tabeli.
+- Próbne pakowanie świata pasa daje wątek w osobnym pliku. Samej paczki Electrona nie budowałem.
+
+## Co zajmuje ekran ładowania
+
+W tych samych siedmiu przebiegach: świat i dane okrętów 9–17 s, obraz i fizyka okrętów kolejne 13–26 s, start modułów gry
+40–58 s, kompilacja shaderów 19–45 s. Start modułów (`modulyStart`) jest największą częścią i nie ma jeszcze podziału
+na poszczególne moduły. Start pasa na karcie (`initGpu`) trwa na zegarku 4–12 s, bo w jego przerwach wczytują się okręty.

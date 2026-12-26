@@ -67,11 +67,12 @@ export const modulNapedu = {
   /** Cel dla rdzenia: planeta — { id }; pas — punkt pasa najbliżej okrętu. */
   _celRdzenia(c) {
     if (c.id === 'pas') {
-      // najbliższe gęste pole pasa (szczyty pól modelu pasa — `sw.beltWorld.field`, liczone raz przy starcie świata)
+      // najbliższe gęste pole pasa (szczyty pól modelu pasa — `sw.beltWorld.field`; listę liczy wątek pasa w czasie
+      // ładowania, przed nią cel to środek szerokości pasa — `familyPeaks()` tutaj liczyłoby ją w klatce, ~3 s)
       // tylko szczyty z gęstością > 0: skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa (przy `?orbity=N`
       // najbliższy szczyt leżał tam — cel w pustce); lista raz
       const f = this.ctx.sw?.beltWorld?.field;
-      if (f && !this._szczyty) this._szczyty = (f.familyPeaks() || f._famPeaks || []).filter((q) => f.densityAt(q.x, q.y) > 0);
+      if (f?._famPeaks && !this._szczyty) this._szczyty = f._famPeaks.filter((q) => f.densityAt(q.x, q.y) > 0);
       const szczyty = this._szczyty || null;
       const p = this._poz(), q = polePasa(this.pas, szczyty, this.ctx.u, p.x, p.y);
       return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };

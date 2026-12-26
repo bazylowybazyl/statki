@@ -256,6 +256,9 @@ Różnice względem dema (świadome):
 - Zrzuty obok dema: `scripts/webgpu/asteroidy-demo.mjs` (demo) i sesja `pas` w `zrzuty.mjs` / `asteroidy-gra.mjs` (gra)
   w tych samych miejscach i zoomie; burza powtarzalna (`STORM_STAGE`: ten sam los symulatora, piorun i błysk w chmurach) —
   bez niej fioletowa łuna zależy od chwilowego błysku w chmurach (rozproszenie 0,8).
+- Sceny `asteroidy-gra.mjs` do porównań wyglądu (narzędzie jest w tagu starej gry): `paleta-czerwona` (kontrola, że zmiany
+  `typeData` docierają do GPU), `iskry-bez`, `zaglebienia-bez`, `mineraly-bez` (po scenie miejsca); `rodzina-skaner` zapisuje
+  komunikat strefy i dziennik hakiem `pushAlert`, bo linia alertów gaśnie po ~4 s czasu rzeczywistego.
 
 **Wydajność w grze — stan końcowy** (po scaleniu 15–19 i 22; headless Chrome, RTX 5080, 1920 × 1080, czas
 rzeczywisty; `asteroidy-gra.mjs --wydajnosc`: konfiguracje w świeżych stronach, 3 przebiegi na przemian, mediana median,

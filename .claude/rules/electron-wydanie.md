@@ -43,7 +43,8 @@ paths:
 - **Build nie skraca startu** (pomiar 2026-12-21, komputer zajęty dwoma innymi narzędziami): Chrome headless — `dist/`
   63–66 s, serwer Vite 60–67 s; Electron 79 s (nowy profil), 66 s (drugi start, pamięć shaderów na dysku). Start to w ~połowie
   kompilacja shaderów (`flush` rozgrzewki 29–36 s, limit 30 s), w ~⅓ budowa świata (cień pasa 7–12 s, bryły ringu 3–5 s,
-  szczyty i GPU pasa ~2 + 2 s), równolegle dane okrętów 9–15 s (~217 MB JSON + GLB i ich przeróbka). `dist/` ~806 MB.
+  szczyty i GPU pasa ~2 + 2 s), równolegle dane okrętów 9–15 s (~217 MB JSON + GLB i ich przeróbka). `dist/` ~806 MB. Cień
+  i szczyty pasa liczy dziś osobny wątek (`docs/nowa-gra/LADOWANIE-cien-pasa-2026-12-22.md`).
 
 ## Znane długi
 

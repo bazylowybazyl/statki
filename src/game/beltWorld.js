@@ -91,6 +91,7 @@ export class BeltWorld {
     this.occlusion = new FieldSunOcclusion(this.field, lightConfig || {});
     this._nowyWatekCienia = createShadowWorker;
     this._watekCienia = null;
+    this._szczytyWDrodze = false;
     this._kolumnaGracza = -1;
     this.giants = new BeltGiants({
       field: this.field, sunX: this.sun.x, sunY: this.sun.y, au: auToWorld,
@@ -180,11 +181,13 @@ export class BeltWorld {
   }
 
   /**
-   * Lista szczytów pól rodzin (~20 ms przy ×1, ~2,2 s przy skali układu ×10) — teraz, nie w klatce pierwszego wlotu
-   * w pas. Liczy ją pole gry; kopie (obraz, worker renderu) dostają położenia w operacji i ich nie liczą drugi raz.
+   * Lista szczytów pól rodzin (~3 s procesora w świecie gry) — na starcie, nie w klatce pierwszego wlotu w pas. Gdy pracuje
+   * wątek cienia (`cienWTle`), liczy ją on i lista dochodzi później; inaczej od razu pole gry. Kopie (obraz, worker
+   * renderu) dostają położenia w operacji i ich nie liczą drugi raz.
    */
   familyPeaks() {
-    this._fieldOp('peaks', this.field.familyPeakPositions());
+    if (this._watekCienia) { this._szczytyWDrodze = true; this._watekCienia.postMessage({ szczyty: true }); }
+    else this._fieldOp('peaks', this.field.familyPeakPositions());
   }
 
   /**
@@ -269,11 +272,17 @@ export class BeltWorld {
     if (!watek) return;
     this._watekCienia = watek;
     const koniec = () => { watek.terminate(); this._watekCienia = null; };
-    watek.onmessage = ({ data: { wersja, kolumny } }) => {
-      if (wersja !== this.field.holeVersion) watek.postMessage({ kolumny });
-      else { occ.kolumnyGotowe(kolumny); if (!occ.deferredPending) koniec(); }
+    watek.onmessage = ({ data: { szczyty, wersja, kolumny } }) => {
+      if (szczyty) { this._szczytyWDrodze = false; this._fieldOp('peaks', szczyty); }
+      else if (wersja !== this.field.holeVersion) watek.postMessage({ kolumny });
+      else occ.kolumnyGotowe(kolumny);
+      if (!occ.deferredPending && !this._szczytyWDrodze) koniec();
     };
-    watek.onerror = (e) => { console.error('asteroidFieldLightWorker', e?.message || e); koniec(); };
+    watek.onerror = (e) => {
+      console.error('asteroidFieldLightWorker', e?.message || e);
+      koniec();
+      if (this._szczytyWDrodze) { this._szczytyWDrodze = false; this.familyPeaks(); }
+    };
     watek.postMessage({
       start: { fieldArgs: this.fieldArgs, lightConfig: this.lightConfig, sektory },
       wyrwy: [...this._holes.values()], wersja: this.field.holeVersion

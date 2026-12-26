@@ -2,11 +2,13 @@
 //
 // Worker: cień pól pasa (FieldSunOcclusion, asteroidFieldLight.js) poza wątkiem gry — przy skali układu ×10 to ~20 mln
 // próbek pola, ~11 s procesora. Kolumny pisze WPROST w sektorach strony (SharedArrayBuffer), tymi samymi wzorami co
-// strona, od kąta gracza. Uruchamia go i kończy BeltWorld.cienWTle (beltWorld.js).
+// strona, od kąta gracza. Przed nimi, na prośbę strony, lista szczytów pól (AsteroidBeltField.familyPeaks, ~3 s).
+// Uruchamia go i kończy BeltWorld.cienWTle (beltWorld.js).
 //
-// Strona → worker: { start: { fieldArgs, lightConfig, sektory } }, { wyrwy, wersja } — nowa gęstość pola,
-//   { gracz: [x, y] } — świat gry, { kolumny } — te jeszcze raz (policzone sprzed ostatnich wyrw).
-// Worker → strona: { wersja, kolumny } — gotowe, policzone z wyrwami tej wersji.
+// Strona → worker: { start: { fieldArgs, lightConfig, sektory } }, { szczyty: true } — prośba o listę,
+//   { wyrwy, wersja } — nowa gęstość pola, { gracz: [x, y] } — świat gry, { kolumny } — te jeszcze raz (policzone sprzed
+//   ostatnich wyrw).
+// Worker → strona: { szczyty } — położenia [x0, y0, x1, y1, …], { wersja, kolumny } — gotowe, policzone z wyrwami tej wersji.
 
 import { AsteroidBeltField } from './asteroidBeltField.js';
 import { FieldSunOcclusion } from './asteroidFieldLight.js';
@@ -26,6 +28,7 @@ self.onmessage = ({ data: d }) => {
     occ = new FieldSunOcclusion(new AsteroidBeltField(d.start.fieldArgs), d.start.lightConfig || {});
     occ.adoptSectors(d.start.sektory).odloz();
   }
+  if (d.szczyty) { const szczyty = occ.field.familyPeakPositions(); self.postMessage({ szczyty }, [szczyty.buffer]); }
   if (d.wyrwy) {
     occ.field.setHoles(d.wyrwy);
     wersja = d.wersja;

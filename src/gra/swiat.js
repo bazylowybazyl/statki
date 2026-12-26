@@ -67,8 +67,9 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits, ...uklad.pas });
   const bezSkal = strefaBezSkal(uklad);
   if (bezSkal.length) beltWorld.setExtraExclusions('ladowanie', bezSkal);
-  // Cień pól liczy osobny wątek w czasie reszty ładowania. Kurtyna na niego nie czeka: kolumny pod graczem idą pierwsze
-  // (`klatkaSwiata`), a zwykły start przy Ziemi leży poza cieniem pasa.
+  // Cień pól i listę ich szczytów liczy osobny wątek w czasie reszty ładowania. Kurtyna na niego nie czeka: kolumny pod
+  // graczem idą pierwsze (`klatkaSwiata`), a zwykły start przy Ziemi leży poza cieniem pasa. Kolejność ma znaczenie:
+  // `familyPeaks` przed `cienWTle` liczyłoby listę na stronie (~3 s).
   beltWorld.cienWTle();
   odcinek('pasCienMs');
   beltWorld.familyPeaks();
