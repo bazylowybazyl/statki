@@ -123,6 +123,9 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 
 - F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Tymczasowy do oceny wyglądu i decyzji o wpięciu.
 - `src/3d/wenusLot/`, wspólne kafle `regolitLot`, pomiar `venus_lot.bin` oraz położenia z `wenusPrzemysl.js`. Na globie, w powietrzu i na ekranie M ten sam wypiek pasm z karty. Łuna fabryk jest nieruchoma w osiach gruntu. Przy pełnej pokrywie daleki grunt można pominąć po zmniejszeniu pamięci kafli.
+- Wenus używa skrótu do kafla zadanego poziomu (`dane.indeksKafli`). Po zmianie drzewa indeks powstaje z zajętych miejsc. Nigdy nie odczytuj samego numeru bez sprawdzenia klucza. Przy braku lub kolizji działa pełne drzewo, z tym samym przejściem między poziomami.
+- Grunt generatora pod pokrywą wyklucza puste narożniki szumu przed liczeniem kraterów i kopuł. `kandydaciKraterow` i shader `krateryOktawy` mają wspólny adres (kroki 13, 19, 23), próg i kolejność bitów. Po zmianie wzoru sprawdź `tests/wenusReguly.test.mjs`.
+- W wariancie z prześwitami zostaw zwykłą siatkę globu. Materiał Wenus pomija wycinanie fragmentów na potrzeby gryzu Ziemi (`bezGryzu`). Przy kontroli wydajności uwzględnij całą tarczę również po poszerzeniu okna do 5120 oraz ujęcia 250–600 km z prześwitami.
 - Przejście przez chmury, prześwity i grunt sprawdzaj osobno. Sam widok pełnej pokrywy z orbity nie sprawdza gruntu. Opis i wyniki w `docs/nowa-gra/WENUS-bez-map-2026-12-26.md`.
 
 ## Co musi podać następna planeta
