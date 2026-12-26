@@ -2,16 +2,18 @@
 import { Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
 import { kaflePlanety, zestawPlanety } from '../planetaReguly/globZRegul.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
-import { wysokoscRzezby } from '../../game/planeta21/rzezbaPomiaru.js';
 
 const TAU = Math.PI * 2;
 // Średnia wysokość gruntu pod kamerą z tylu stopni dookoła: ma przesunąć rysunek kuli na miejsce terenu, a nie falować z każdym kraterem.
 const OKOLICA = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]];
 
-/** `k` — ciało (`zrodlo` = 'generator'), `reguly` — id zestawu, `globus` i `transformacja` jak w `utworzZiemieLotu`, `poziom` [m] — promień odniesienia nad R. */
-export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, poziom) {
+/**
+ * `k` — ciało (`zrodlo` = 'generator'), `reguly` — id zestawu, `globus` i `transformacja` jak w `utworzZiemieLotu`, `poziom` [m] — promień odniesienia nad R,
+ * `wysokosc(x, y)` — zmierzona wysokość w komórkach pola, `baza` — adres strony (dane planety).
+ */
+export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, { poziom, wysokosc, baza }) {
   const zestaw = zestawPlanety(reguly), kafle = kaflePlanety(reguly), cialo = globus.cialo, wGen = new Vector3(), oko = new Vector3(), obrot = new Quaternion(), sun = new Vector3(), glob = k.glob ?? k.R;
-  for (const t of await zestaw.wczytaj(document.baseURI)) { oddajDanePoWyslaniu(t); core.renderer.initTexture(t); }
+  for (const t of await zestaw.wczytaj(baza)) { oddajDanePoWyslaniu(t); core.renderer.initTexture(t); }
   kafle.stan.dane = true;
   cialo.mesh.geometry = new SphereGeometry(1, 512, 256); cialo.mesh.visible = true;
   core.addFxStep({ name: k.nazwa + ' — kafle gruntu', warm: ({ renderer }) => kafle.warm(renderer), update: ({ renderer }) => kafle.krok(renderer, core.frameNowMs()) });
@@ -21,7 +23,7 @@ export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacj
   function wysokoscPod(r) {
     if (!pole.rzezba?.wys || r > k.R + 1.6e6) return poziom;
     const lon = (Math.atan2(wGen.z, -wGen.x) / TAU + 1) % 1, lat = Math.asin(wGen.y / r) / Math.PI + 0.5; let h = 0;
-    for (const [a, b] of OKOLICA) h += wysokoscRzezby(pole.rzezba, (lon + a / 360) * pole.w - 0.5, (lat + b / 180) * pole.h - 0.5) / OKOLICA.length;
+    for (const [a, b] of OKOLICA) h += wysokosc((lon + a / 360) * pole.w - 0.5, (lat + b / 180) * pole.h - 0.5) / OKOLICA.length;
     return h;
   }
   // Pełny pomiar należy do terenu: wchodzi z jego danymi i z nim schodzi. Kafle liczą się wtedy od nowa, od najgrubszych, więc dziury nie widać.

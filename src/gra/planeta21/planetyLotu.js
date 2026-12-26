@@ -39,8 +39,11 @@ const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'prz
   opis: `Skąd bierze się wygląd. Z generatora: barwa, kratery, drogi, zakłady i światła liczone z reguł na każdej odległości. Z mapą: dawny obraz naciągnięty na kulę.`,
   opcje: [{ wartosc: 'generator', etykieta: 'Z generatora' }, { wartosc: 'mapa', etykieta: 'Z mapą (dawna)' }] });
 /** Dodatek obrazu ciała z reguł. Z mapą nie robi nic. */
-const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja) => k.zrodlo === 'generator'
-  ? (await import('../../3d/regolitLot/regolitLot.js')).utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, CIALA_LOTU[k.id].poziom) : null;
+const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja) => {
+  if (k.zrodlo !== 'generator') return null;
+  const [{ utworzRegolitLotu }, { wysokoscRzezby }] = await Promise.all([import('../../3d/regolitLot/regolitLot.js'), import('../../game/planeta21/rzezbaPomiaru.js')]);
+  return utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, { poziom: CIALA_LOTU[k.id].poziom, wysokosc: (x, y) => wysokoscRzezby(pole.rzezba, x, y), baza: document.baseURI });
+};
 
 export const PLANETY_LOTU = {
   mars: {
