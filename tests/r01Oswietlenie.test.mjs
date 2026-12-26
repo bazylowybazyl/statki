@@ -8,8 +8,38 @@ import { kuleSwiata } from '../src/gra/cialaNiebieskie.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { ATLAS, ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
+import { SWIATLO_SLONCA, przesuniecieSwiatla } from '../src/data/kierunekSwiatlaSlonca.js';
 import { modulStoczni } from '../src/gra/stocznia/modul.js';
 import { SWIATLO_DOKU, ustawSwiatloDoku } from '../src/3d/okretySzkielet/swiatloKadluba.js';
+
+test('R01: podejście do Merkurego lub Luny nie zmienia cienia portu przy Ziemi, wybór elewacji w F2 nadal go zmienia', () => {
+  const poprzednie = { ...SWIATLO_SLONCA }, plyta = new THREE.BoxGeometry(6200, 3400, 1750);
+  const cien = cienSlonecznyTN([plyta], .47, 128), ctx = { uklad: { SUN: { x: 3100, y: 1200 } } };
+  const dok = { p: { x: 17, y: -4 }, kierunek: new THREE.Vector3(), przesuniecie: [0, 0, 0],
+    model: { material: { aktualizujCienTN: cien.aktualizuj } } };
+  const aktualizuj = () => modulStoczni.cienPortu.call({ dok }, ctx);
+  try {
+    SWIATLO_SLONCA.elewacja = 49;
+    SWIATLO_SLONCA.przyCiele = 0;
+    aktualizuj();
+    const wersja = cien.tekstura.version, kierunek = dok.kierunek.clone();
+    for (const w of [0.2, 0.97, 0.99, 1, 0.5, 0]) {
+      SWIATLO_SLONCA.przyCiele = w;
+      aktualizuj();
+      assert.equal(cien.tekstura.version, wersja);
+      assert.ok(dok.kierunek.equals(kierunek));
+      if (w === 1) assert.equal(przesuniecieSwiatla(1, 0)[2], 0, 'światło okrętu pozostaje przy horyzoncie');
+    }
+    SWIATLO_SLONCA.elewacja = 0;
+    aktualizuj();
+    assert.ok(cien.tekstura.version > wersja);
+    assert.equal(dok.kierunek.z, 0);
+  } finally {
+    Object.assign(SWIATLO_SLONCA, poprzednie);
+    cien.tekstura.dispose();
+    plyta.dispose();
+  }
+});
 
 test('R01: rzuty z dwu siatek w osiach obróconego doku zachowują górny punkt', () => {
   const geo = z => new THREE.PlaneGeometry(4100, 4100)

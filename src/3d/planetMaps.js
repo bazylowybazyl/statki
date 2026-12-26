@@ -10,11 +10,7 @@ const PLANET_MAPS_OLD = (() => {
         return RenderWorld.storageItem('sc_planet_maps') === 'stare';
     } catch { return false; }
 })();
-export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
-    earth: { day: 'assets/planety/solar/earth/earth_color.jpg', night: 'assets/planety/images/earth_nightmap.jpg',
-        spec: 'assets/planety/images/earth_specularmap.jpg', normal: 'assets/planety/solar/earth/earth_normal.jpg',
-        clouds: 'assets/planety/solar/earth/earth_clouds.jpg', pit: false }
-} : {
+const ZESTAWY = {
     earth: { day: 'assets/planety/solar/earth/earth_hf_color.jpg', night: 'assets/planety/solar/earth/earth_hf_night.jpg',
         spec: 'assets/planety/solar/earth/earth_hf_water.jpg', normal: 'assets/planety/solar/earth/earth_hf_normal.jpg',
         clouds: 'assets/planety/solar/earth/earth_hf_clouds.jpg', pit: true,
@@ -76,7 +72,14 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // `wysokieChmury`: krycie białych chmur dla lotu (piętro `wysokie` profilu), kula ich z tej mapy nie rysuje
     uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', wysokieChmury: 'assets/planety/solar/uranus/uranus_hf_chmury.jpg', atmosphere: true,
         haze: { strength: 0.2, color: [0.18, 0.38, 0.44], beta: [0.14, 0.09, 0.075] } }
-});
+};
+// Dawna preferencja galerii nie może wyłączyć zestawu z generatora wybranego w F2.
+export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
+    ...Object.fromEntries(Object.entries(ZESTAWY).filter(([, v]) => v.reguly)),
+    earth: { day: 'assets/planety/solar/earth/earth_color.jpg', night: 'assets/planety/images/earth_nightmap.jpg',
+        spec: 'assets/planety/images/earth_specularmap.jpg', normal: 'assets/planety/solar/earth/earth_normal.jpg',
+        clouds: 'assets/planety/solar/earth/earth_clouds.jpg', pit: false }
+} : ZESTAWY);
 
 // Mapy księżyców (DirectMoon w planet3d.assets.js; klucz = id strojenia księżyca, Luna = 'moon'). Z generatora
 // scripts/planety/ksiezyce.py: dzień (LRO / Galileo + Voyager), noc (światła wg roli w ekonomii: Luna — Terra

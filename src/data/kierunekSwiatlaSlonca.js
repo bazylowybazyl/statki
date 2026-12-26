@@ -14,9 +14,10 @@ export const ELEWACJA_DAWNA = Math.atan2(3000, 2600) * 180 / Math.PI;
 export const RAMIE_SWIATLA = Math.sqrt(2600 * 2600 + 3000 * 3000);
 export const SWIATLO_SLONCA = { elewacja: ELEWACJA_DAWNA, przyCiele: 0, przezPowietrze: 1 };
 
-/** Przesunięcie światła od celu: (dx, dy) — kierunek do Słońca w płaszczyźnie (dowolna długość) → out [x, y, z] (scena). */
-export function przesuniecieSwiatla(dx, dy, out = [0, 0, 0]) {
-  const l = Math.sqrt(dx * dx + dy * dy) || 1, e = SWIATLO_SLONCA.elewacja * (1 - SWIATLO_SLONCA.przyCiele) * Math.PI / 180;
+/** Przesunięcie światła od celu: (dx, dy) — kierunek do Słońca w płaszczyźnie (dowolna długość) → out [x, y, z] (scena).
+ * `przyCiele` domyślnie dla okrętu gracza. Dla nieruchomej stoczni na orbicie Ziemi podaj 0. */
+export function przesuniecieSwiatla(dx, dy, out = [0, 0, 0], przyCiele = SWIATLO_SLONCA.przyCiele) {
+  const l = Math.sqrt(dx * dx + dy * dy) || 1, e = SWIATLO_SLONCA.elewacja * (1 - przyCiele) * Math.PI / 180;
   const h = Math.cos(e) * RAMIE_SWIATLA;
   out[0] = dx / l * h; out[1] = dy / l * h; out[2] = Math.sin(e) * RAMIE_SWIATLA;
   return out;

@@ -502,7 +502,8 @@ export const modulStoczni = {
   cienPortu(ctx) {
     const d = this.dok, sun = ctx.uklad?.SUN;
     if (!d?.kierunek || !sun) return;
-    const v = przesuniecieSwiatla(sun.x - d.p.x, -sun.y - d.p.y, d.przesuniecie);
+    // R01 stoi przy Ziemi. Zmiana elewacji na kadłubie nad Merkurym lub Luną nie obraca Słońca w tym porcie.
+    const v = przesuniecieSwiatla(sun.x - d.p.x, -sun.y - d.p.y, d.przesuniecie, 0);
     d.kierunek.set(v[0], v[1], v[2]).normalize();
     d.model?.material?.aktualizujCienTN?.(d.kierunek);
   },

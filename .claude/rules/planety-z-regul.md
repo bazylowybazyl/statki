@@ -105,6 +105,9 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 ## Merkury i Luna (domyślnie z generatora, dawna mapa pod F2)
 
 - Stan, pliki i pułapki: `docs/nowa-gra/MERKURY-LUNA-bez-map-2026-12-26.md`.
+- Kopalnie Merkurego i doki Luny pozostają namalowane na gruncie. Nie mają osobnych brył.
+- Zmiana `SWIATLO_SLONCA.przyCiele` przy wejściu nad ciało bez powietrza dotyczy światła okrętu. W cieniu R01 przy Ziemi używaj elewacji orbitalnej, inaczej zejście na Merkurego wywoła kosztowną rasteryzację odległego portu (reguła `stocznia-ringu`).
+- Zapisana dawna preferencja `sc_planet_maps` nie może usuwać z `PLANET_MAPS` pozycji z polem `reguly`. Pierwszeństwo ma wybór w F2.
 - Kratery i fale z orbity są TE SAME co w terenie pod okrętem: `bezPowietrza.js` czyta tę samą kostkę szumu co `regolit.js` i `regolitTSL.js`. Zmiana wzoru albo tabeli `regolit.kratery` dotyczy wszystkich trzech (test `regolitReguly`).
 - Trasy i obiekty planety bierz z `siecObiektow.js`: droga jest krzywą liczoną w punkcie, `pokrycie` daje dokładną średnią z piksela. Ziemia ma na razie własny `przemysl.js`.
 - Obiekty nakładają się według numeru (wyższy na wierzchu), więc kolejność w tabeli to kolejność rysowania.

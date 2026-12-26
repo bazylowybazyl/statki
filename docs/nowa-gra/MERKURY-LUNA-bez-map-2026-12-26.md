@@ -8,10 +8,29 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 - [x] Etap 1: reguły, tabele, podgląd na procesorze, test. Przyjęty przez sesję prowadzącą 26.12, z pięcioma uwagami do wyglądu (wprowadzone w etapie 2).
 - [x] Etap 2: zestaw na kartę, kula i grunt w grze pod F2 (`merkuryObraz`, `lunaObraz`), zejście bez skoku, czas karty i pamięć obu wersji. Przyjęty 26.12.
 - [x] Etap 3: trzy poprawki wyglądu (spokojny grunt i prawdziwy cień od 600 do 140 km, promienie Kopernika, zwały), scalenie z `main` `0197d1d5`, oba przełączniki domyślnie na `generator`,
-  mapa układu (M) czyta kafle, testy. Do `main` wpina sesja prowadząca na słowo użytkownika.
-- Kopalnie i doki zostają namalowane na terenie (decyzja sesji prowadzącej). Bryły to osobne zadanie po wpięciu.
-- Znane, zostawione: przycięcie klatki 0,3–0,4 s na wysokości ok. 142 km, gdy teren rysuje się pierwszy raz. Zmierzone w `uklad-gra.mjs --sceny ladowania --cele mercury,luna`: z generatorem 336–435 ms,
-  z mapą 325–341 ms, czyli było już przed tą zmianą.
+  mapa układu (M) czyta kafle, testy. Użytkownik zatwierdził wygląd i wpięcie po pomiarach i testach.
+- Kopalnie i doki zostają namalowane na terenie zgodnie z decyzją użytkownika. Bryły to osobne zadanie po wpięciu.
+- Kopia raportu z etapu 2 ma przestoje ok. 142 km po 336–435 ms z generatorem i 325–341 ms z mapą. Przy obciążeniu testami jeden z lotów miał dwa duże skoki, 1841 i 920 ms.
+- Weryfikacja czasu plików i procesów pokazała, że również późniejsze pomiary z 17:48 (generator, 436 i 402 ms) i 17:55 (mapa, 810 i 741 ms) zachodzą na pełne testy. Do porównania używamy osobnych lotów poniżej.
+
+## Kontrola zejścia na Merkurego
+
+Pełna gra w 1920 × 1080, `uklad-gra.mjs --sceny ladowania --cele mercury`. W trakcie obu zejść generatora nie działały testy. Druga próba powtarza pierwszą, bo monitor wziął chwilowe obciążenie CPU przy starcie Chrome za obce zadanie. Osobny zapis procesów testowych pozwolił to rozróżnić.
+
+- Generator, pierwszy lot. Dolot 320 ms. Zejście 276 ms na 141,9 km i 292 ms na 139,8 km.
+- Generator, drugi lot. Dolot 288 ms. Najdłuższe odstępy na zejściu 427 ms (139,8 km), 402 ms (141,9 km), 48 ms (143,2 km).
+- Dawna mapa. Dolot 292 ms, zejście 277 ms na 141,9 km i 268 ms na 139,8 km.
+- Dodatkowy profil V8 od podróży do 119 km wskazał to samo miejsce w obu wariantach. Kierunek światła okrętu opada ku horyzontowi, gdy gracz schodzi na ciało bez atmosfery. Zmiana trafiała też do stoczni R01 przy Ziemi. Po przekroczeniu progu 0,11° stocznia rasteryzowała na wątku strony własny cień w 2048 × 2048. W dwóch zadaniach zejścia do `mapaCieniaTN` prowadziło odpowiednio 190/195 i 192/195 aktywnych próbek generatora oraz 270/286 i 304/311 mapy. Pomiar strony nie wykazał w tych klatkach oczekiwania na kolejkę GPU. Brak kompilacji synchronicznych. Nie ma profilu z pierwotnego skoku do 1841 ms, więc całego wydłużenia tej klatki nie można przypisać samym testom.
+- Naprawa w `modulStoczni.cienPortu` zachowuje dla portu elewację orbitalną. Na okręcie i przy gruncie światło jest jak dotąd, a wybór kąta w F2 nadal zmienia cień portu. `tests/r01Oswietlenie.test.mjs` odtwarza zbędną zmianę wersji tekstury przed poprawką.
+
+Po scaleniu z `main` `c7a8f0eb` i poprawce R01 (kod `9cbf431f`) powtórzono oba loty po kolei na wolnym komputerze. Start z obciążeniem CPU 11% i 10%, GPU 2% i 4%. Podczas obu lotów kontrolowano procesy testowe.
+
+| Obraz Merkurego | Dolot powyżej 40 ms | Zejście powyżej 40 ms | Klatka na gruncie GPU / CPU | Błędy / kompilacje w klatce |
+| --- | --- | --- | --- | --- |
+| Generator | 43 i 41 ms w pierwszej sekundzie obrotu | brak | 2,89 / 1,77 ms | 0 / 0 |
+| Dawna mapa | brak | brak | 3,22 / 1,78 ms | 0 / 0 |
+
+Obie wersje lądują i startują. `przestojeZejscia` jest puste w obu raportach. Pojedynczy pomiar na gruncie nie przesądza o przewadze wydajności. Raporty w `.tmp/ml/lad-generator` i `.tmp/ml/lad-mapa`, stan przed poprawką oraz profile w `.tmp/kontrola-ml/`.
 
 ## Pliki
 
@@ -62,10 +81,10 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 | | kafel | cały kadr | kompilacja |
 |---|---|---|---|
 | Ziemia | 11–25 µs | 2–14 ms | 1,3 s |
-| Merkury | 28–52 µs | 6–21 ms | 3,3 s |
-| Luna | 22–55 µs | 6–27 ms | 2,8 s |
+| Merkury | 27–34 µs | 6–16 ms | 2,1 s |
+| Luna | 23–39 µs | 8–21 ms | 1,9 s |
 
-Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W locie dochodzi po kilka kafli.
+Merkury i Luna po etapie 3 (w etapie 2: 28–52 i 22–55 µs); promienie kraterów czytają szum raz, a nie dla każdego promienia. Kadr od zera rozkłada się na 3–5 klatek po najwyżej 128 kafli (ok. 5 ms). W locie dochodzi po kilka kafli.
 
 ## Czas karty (26.12, `mars-gra.mjs --szybko --pomiar`, cała klatka bez okrętów, mediana)
 
