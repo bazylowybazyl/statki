@@ -6,6 +6,11 @@ paths:
   - "dema/planeta-seamless/lawaTSL.js"
   - "dema/planeta-seamless/oslonaTSL.js"
   - "dema/planeta-seamless/suchyGruntTSL.js"
+  - "src/3d/wenusLot/**"
+  - "src/data/wenusPrzemysl.js"
+  - "scripts/planety/tabele-wenus.py"
+  - "tests/wenusReguly.test.mjs"
+  - "tests/chmuryWenusReguly.test.mjs"
   - "tests/wenus.test.mjs"
   - "tests/powietrzeCial.test.mjs"
 ---
@@ -21,7 +26,7 @@ paths:
 - F2 → Lot planetarny → „Wenus · start nad fabrykami Ishtar Terra” (`wenus`) albo „start przy Ziemi” (`wenusSol`).
 - PRZEŁĄCZNIK F2 „Chmury Wenus” (`chmuryWenus`): pełna pokrywa (domyślnie) albo z przerwami, przez które z orbity widać grunt i światła.
   TYMCZASOWY, czeka na wybór użytkownika. Potem przegrany profil, mapy i wpis znikają.
-- Rola w fabule: huty, elektronika i kopalnie na wyżynach. Światła są z mapy `venus_hf_night.jpg`, budynków 3D nie ma (osobna decyzja).
+- Rola w fabule: huty, elektronika i kopalnie na wyżynach. Światła powstają z tych samych współrzędnych co zakłady, budynków 3D nie ma (osobna decyzja).
 
 ## Budowa
 
@@ -32,7 +37,12 @@ paths:
 - R = 6 048 000 m to najniższy punkt, `poziom` 3800 m prowadzi do powierzchni odniesienia 6051,8 km. Wysokości osłony i tabeli
   powietrza liczą się od tej powierzchni.
 - Wygląd z F2 zmienia też model orbitalny: `cialoWygladu` (mapy globu, `glob`, `mapyGruntu`) przez `ustawWyglad`. Przy pełnej pokrywie
-  glob JEST wierzchem chmur (promień +65 km, jedna kula z materiałem `powlokaGlobu`), a mapy gruntu wchodzą na kartę dopiero z danymi planety.
+  glob JEST wierzchem chmur (promień +65 km, jedna kula z materiałem `powlokaGlobu`), a dawna wersja wczytuje mapy gruntu z danymi planety.
+- Wariant generowany pomija `mapyGruntu` także przy pełnej pokrywie. Wierzch pasm powstaje w `chmuryWenus.js` podczas rozgrzewki.
+  Na ekranie M w pełnym wariancie wypiek jest już barwą dnia. Drugie nałożenie chmur dubluje cieniowanie.
+- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Tymczasowy do oceny wyglądu i decyzji o wpięciu.
+- `src/3d/wenusLot/`, wspólne kafle `regolitLot`, pomiar `venus_lot.bin` oraz położenia z `wenusPrzemysl.js`. Na globie, w powietrzu i na ekranie M ten sam wypiek pasm z karty. Łuna fabryk jest nieruchoma w osiach gruntu. Przy pełnej pokrywie daleki grunt można pominąć po zmniejszeniu pamięci kafli.
+- Przejście przez chmury, prześwity i grunt sprawdzaj osobno. Sam widok pełnej pokrywy z orbity nie sprawdza gruntu. Opis i wyniki w `docs/nowa-gra/WENUS-bez-map-2026-12-26.md`.
 
 ## Powietrze i lot
 

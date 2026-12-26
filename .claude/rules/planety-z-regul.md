@@ -21,6 +21,11 @@ paths:
   - "scripts/planety/morza-lawy.py"
   - "scripts/planety/tabele-regolitu.py"
   - "tests/regolitReguly.test.mjs"
+  - "src/3d/wenusLot/**"
+  - "src/data/wenusPrzemysl.js"
+  - "scripts/planety/tabele-wenus.py"
+  - "tests/wenusReguly.test.mjs"
+  - "tests/chmuryWenusReguly.test.mjs"
 ---
 
 # Planety z reguł zamiast map
@@ -110,6 +115,12 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 - MAPA UKŁADU (M) rysuje planety z reguł z tych samych kafli (`trzymajKafle` w `src/gra/mapa/scena.js`, `stan.ekran` i `widok(…, true)` w `kafleTSL.js`). Planeta z reguł nie ma tekstury dnia,
   więc każdy ekran, który bierze `uniforms.dayTexture`, pokaże czarną kulę: idź tą samą drogą.
 - Teren może wziąć z kafla także pochylenie i cień (`surowa`, `cien` w `czytaj`), nie tylko barwę. Dla Merkurego i Luny to dwa–trzy razy tańszy grunt ze 140–3 km.
+
+## Wenus
+
+- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Tymczasowy do oceny wyglądu i decyzji o wpięciu.
+- `src/3d/wenusLot/`, wspólne kafle `regolitLot`, pomiar `venus_lot.bin` oraz położenia z `wenusPrzemysl.js`. Na globie, w powietrzu i na ekranie M ten sam wypiek pasm z karty. Łuna fabryk jest nieruchoma w osiach gruntu. Przy pełnej pokrywie daleki grunt można pominąć po zmniejszeniu pamięci kafli.
+- Przejście przez chmury, prześwity i grunt sprawdzaj osobno. Sam widok pełnej pokrywy z orbity nie sprawdza gruntu. Opis i wyniki w `docs/nowa-gra/WENUS-bez-map-2026-12-26.md`.
 
 ## Co musi podać następna planeta
 
