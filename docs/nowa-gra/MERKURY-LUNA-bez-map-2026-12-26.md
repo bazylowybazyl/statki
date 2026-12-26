@@ -28,7 +28,8 @@ Zlecenie prowadzi sesja `local_75a7096f-439c-4ca3-b9ae-9162be5b40c8`, gałąź `
 
 ## Czego pilnować
 
-- Przewyższenie rzeźby w świetle rośnie z pikselem (1 przy 40 m, 3 przy 320 m, 7 od 6 km), bo uśrednione stoki są łagodniejsze. Bez tego z daleka znikały kratery. Cienie liczą się z 1,3.
+- Przewyższenie rzeźby w świetle rośnie z pikselem (1 przy 40 m, potem na Lunie 3 od 320 m i 7 od 6 km, na Merkurym 6,5 i 10), bo uśrednione stoki są łagodniejsze, a pomiar Merkurego gładszy.
+  Przy wysokim Słońcu samo pochylenie daje kilka procent jasności, więc strome ściany są też jaśniejsze z barwy, jak na zdjęciach. Dawna mapa miała w tym miejscu cienie wypalone ze zdjęcia. Bez tego z daleka znikały kratery. Cienie liczą się z 1,3.
 - Bez powietrza kula nie ma własnego wygaszenia za linią cienia: przewyższone zbocza świeciłyby po nocnej stronie. Pilnuje tego `cienGor` (pełny cień za terminatorem).
 - Grzbiety lawy są wyższe niż jej poziom. Gdzie okolica jest gładka, poziom się podnosi, inaczej na morzach wychodzą jasne wyspy.
 - Obiekty nakładają się według numeru, nie odległości. Kolejność według odległości zmienia się na granicy komórek i tnie zwał prostą krawędzią.
