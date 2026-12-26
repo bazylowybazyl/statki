@@ -73,7 +73,7 @@ export function regulyMerkurego(T, D) {
       const plac = pokrycie(wzdl, dl.negate(), dl, piksel).mul(pokrycie(bokP, pol, pol.add(l.w.mul(1100).add(900)), piksel)).mul(step(1.5, k)).mul(odw(wyrz)).mul(o.naOsi).toVar();
       const H = F.hale(vec2(wzdl, bokP), 700, 420, float(5), 0.62, piksel); barwa.assign(mix(barwa, mix(P3('plac'), P3('hala'), H.dach.mul(wchodzi(520, piksel))), plac.mul(0.9)));
       // Noc: lampy po obu stronach jezdni, z ciemnymi odcinkami. Z daleka cały pas świeci swoją średnią.
-      const przerwa = smoothstep(-0.12, 0.05, sin(o.s.div(l.x.mul(0).add(43000)).add(o.nr)).mul(0.6).add(sin(o.s.div(117000).add(o.nr.mul(2.3))).mul(0.5)).add(k.mul(0.09)).add(0.06)).toVar();
+      const przerwa = smoothstep(-0.12, 0.05, sin(o.s.div(43000).add(o.nr)).mul(0.6).add(sin(o.s.div(117000).add(o.nr.mul(2.3))).mul(0.5)).add(k.mul(0.09)).add(0.06)).toVar();
       const krok = mix(mix(2600, 1500, step(1.5, k)), 900, mag).toVar(), pkt = rytm(o.s, krok, float(190).div(krok), piksel).mul(o.naOsi).mul(pokrycie(d, pol.mul(0.8), pol.mul(1.08), piksel)).toVar();
       const luna = exp(d.div(pol.mul(0.9).add(piksel.mul(0.4))).mul(d.div(pol.mul(0.9).add(piksel.mul(0.4)))).negate()).mul(min(pol.div(piksel).mul(1.6), 1)).toVar();
       nocT.assign(max(nocT, N3('sod').mul(pkt.mul(1.5).add(luna.mul(mix(k.mul(0.08).add(0.14), 0.42, mag))).mul(przerwa).mul(odw(wyrz))).add(N3('biel').mul(plac.mul(0.35).mul(H.los.y)))));
