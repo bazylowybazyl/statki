@@ -105,3 +105,21 @@ for (const model of ['atlas', 'custos']) test(`pełne rondo, oba piony i obie ł
   }
   for (let i=0; i<40; i++) krok(L.powrotZRonda + i*v*dt, v);
 });
+
+for (const model of ['atlas', 'custos']) test(`przewrót na plecy, przejazd pod gwiazdami i powrót na ląd, ${model}`, () => {
+  const { k, krok } = kamera(model), q = L.odnoga, v = 10000;
+  for (let i=-10; i<0; i++) krok(L.rozjazdOdnogi + i*v*dt, v);
+  const n = Math.ceil(q.dl / (v*dt));
+  for (let i=0; i<n; i++) {
+    const u = q.dl*i/n, s = q.s0 + u;
+    if (i === 180 || i === n - 400) przelaczTryb(k);
+    const cam = krok(s, v);
+    przeswit(cam, q, s);
+    // Na pionowych prostych góra kadru nadal wskazuje Ziemię lub otwarty kosmos.
+    const x = cam.position.x - S.x, y = cam.position.y - S.y;
+    const gora = (cam.gora[0]*x + cam.gora[1]*y) / Math.hypot(x,y);
+    if (u < q.przewrot || u > q.powrot + Math.PI*q.promien) assert.ok(gora < -.95, `Ziemia przy ${u}`);
+    if (u > q.przewrot + Math.PI*q.promien && u < q.powrot) assert.ok(gora > .95, `kosmos przy ${u}`);
+  }
+  for (let i=0; i<40; i++) krok(L.powrotZOdnogi + i*v*dt, v);
+});

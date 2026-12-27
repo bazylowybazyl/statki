@@ -361,7 +361,8 @@ function jazda(t, dt) {
     // w tunelu i na rampie obowiązuje też hamowanie trasy
     t.v = Math.max(0, Math.min(v0 - (P.hamowanie + P.hamowanieV * v0) * dt, T.limit(s0 + v0 * dt, t.wyjscie)));
     t.s = T.naZwrotnicy(s0, T.przesun(s0, (v0 + t.v) / 2 * dt), t.wybor, t.wyjscie);
-    if (T.odcinek(s0) === T.siec?.lad?.glowny && !naGlownym(t)) t.wyjscie = 'glowny';
+    const q = T.odcinek(s0);
+    if (q.lad && q.zwrotnica && T.odcinek(t.s) !== q) t.wyjscie = 'glowny';
     if (t.v > 0) return;
     t.hamuje = false; t.stan = T.doKonca(t.s, t.wyjscie) <= 0 ? 'puszcza' : 'czeka';      // w wyrzutni okręt zostaje na platformie i może ruszyć jeszcze raz
     if (t.s === t.st?.slot && t.zgaszony) t.zapina = true;                      // S, zanim uchwyty się zamknęły: domykają się same

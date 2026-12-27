@@ -47,22 +47,32 @@ function dopasuj(q, od, dl, lista) {
 
 /** N daje te same listy poziomów, stożek widoku i rysunek cewek co na obwodzie. */
 export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
-  const { glowny, zjazd, odcinki } = trasa.siec.lad;
+  const { glowny, zjazd, odcinki, rondo, odnoga } = trasa.siec.lad;
   const { D, R, E, PR, stan, wKadrze, poziomy, TRYB, RODZAJ, PROGI_TORU, cewki } = N;
   const szyna = czesci.get(CZESCI_MOSTU.szyna), kil = czesci.get(CZESCI_MOSTU.kil);
   const liczba = Math.round(glowny.dl / DL), krok = glowny.dl / liczba;
   const glowne = wygiecie(glowny, 0, krok), boczne = [];
+  function podziel(q, od, doMetra) {
+    const n = Math.ceil((doMetra - od) / DL), dl = (doMetra - od) / n;
+    for (let i = 0; i < n; i++) dopasuj(q, od + i*dl, dl, boczne);
+  }
   for (const q of odcinki) if (q !== glowny) {
-    const n = Math.ceil(q.dl / DL), dl = q.dl / n;
-    for (let i = 0; i < n; i++) dopasuj(q, i*dl, dl, boczne);
+    // Ćwiartka ronda jest wspólna. Przęsło kończy się dokładnie na rozjeździe i na styku prostej z łukiem.
+    if (q === rondo) for (let i=0; i<4; i++) podziel(q, i*q.dl/4, (i+1)*q.dl/4);
+    else if (q === odnoga) {
+      for (let i=1; i<q.wezly.length; i++) podziel(q, q.wezly[i-1], q.wezly[i]);
+    } else podziel(q, 0, q.dl);
   }
   let nr = LUK.bufor.length / 8;
   LUK.powieksz(1 + boczne.length);
   for (const e of [glowne, ...boczne]) {
     e.nr = nr++; e.tryb = TRYB.wiraz + e.nr; LUK.wpiszMiejsce(e);
   }
-  let naLad = false;
-  function kierunek(st) { naLad = st?.trzyma && st.wybor === 'lad'; }
+  let naLad = false, naPlecy = false;
+  function kierunek(st) {
+    naLad = st?.trzyma && st.wybor === 'lad';
+    naPlecy = st?.trzyma && st.wyjscie === 'odnoga';
+  }
 
   function przeslo(e, G) {
     D.x = e.x - E.x; D.y = e.y - E.y; D.z = e.z - E.z;
@@ -71,9 +81,13 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
     // Pierwsze kilometry wznoszą się nad starą Struną. Na przejeździe do Palma Nova iglica jest schowana.
     const zjazdZPortu = e.q === zjazd && e.u < 25000;
     if (zjazdZPortu && !naLad && !(G.jest && G.nr === zjazd.nr)) return;
-    const czynna = G.jest && G.nr === e.q.nr;
+    const wspolna = G.nr === odnoga.nr && e.q === rondo;
+    const czynna = G.jest && (G.nr === e.q.nr || wspolna);
     let ds = G.u - e.u;
     if (e.q === glowny) ds -= glowny.dl * Math.round(ds / glowny.dl);
+    // Cewki pod platformą i po obu stronach styku pełnego okrążenia ze wspólną ćwiartką.
+    if (wspolna && e.u > odnoga.wspolne) ds += rondo.dl;
+    if (naPlecy && G.nr === rondo.nr && e.q === rondo && ds > rondo.dl/2) ds -= rondo.dl;
     R.x = e.x - E.x0; R.y = e.y - E.y0; R.z = e.z; R.kurs = e.kurs;
     R.s = czynna ? DROGA_LADU - ds : DROGA_LADU + 1e6;
     R.kat = 0; R.warstwa = -1; R.xp = R.bok = 0; R.skala = e.skala; R.tryb = e.tryb;

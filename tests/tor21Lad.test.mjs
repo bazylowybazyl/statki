@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CELE_KOLEI, CELE_Z_LADEM, nastepnaZwrotnica, utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
-import { DOL, LICO, PLECY } from '../src/game/ringSzeroki/wymiary.js';
+import { DOL, LICO, PLECY, PRZELECZ, POWROT } from '../src/game/ringSzeroki/wymiary.js';
 import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
 import { POWER_OFF, POWER_ON, powerStateOf } from '../src/game/shipPower.js';
 import { macierzToru } from '../src/okrety-szkielet/naped/torPrzechyl.js';
@@ -242,4 +242,73 @@ test('wybór ronda w rdzeniu, blokada ostatniej chwili i zmiana drogi także pod
   S.do(() => S.tor.v === 0, 6, 'zatrzymanie za zwrotnicą');
   assert.equal(T.odcinek(S.tor.s), L.wjazdRonda);
   assert.equal(S.tor.wyjscie, 'glowny');
+});
+
+test('odnoga przechodzi dwiema przełęczami i zachowuje ramę na obu krawędziach', () => {
+  const O = L.odnoga, R = O.promien;
+  assert.ok(R >= 12000 && R <= 15000);
+  styk(L.rozjazdOdnogi, O.s0);
+  styk(O.s0 + O.wspolne, L.rondo.s0 + O.wspolne);
+  styk(O.s0 + O.dl, L.powrotZOdnogi);
+  for (const w of O.wezly) styk(O.s0 + w - 1e-5, O.s0 + w + 1e-5);
+  for (const [u, s, kierunek] of [[O.przewrot, PRZELECZ, -1], [O.powrot, POWROT, 1]]) {
+    const p0 = poza(O.s0 + u), p1 = poza(O.s0 + u + Math.PI * R);
+    const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
+    for (let i = 0; i <= 100; i++) {
+      const a = i / 100 * Math.PI, w = u + a * R, p = poza(O.s0 + w), m = macierzToru(p);
+      assert.ok(Math.abs(O.naRing(w) - s) < 100);
+      assert.ok(Math.abs(odleglosc(p, { x: cx, y: cy, z: p0.z }) - R) < .001);
+      const pion = (p.x * m[2] + p.y * m[5]) / Math.sqrt(p.x * p.x + p.y * p.y);
+      assert.ok(Math.abs(pion - kierunek * Math.cos(a)) < 1e-8);
+      assert.ok(Math.abs(m[8] + Math.sin(a)) < 1e-8, 'góra okrętu od krawędzi');
+    }
+  }
+});
+
+test('pełna pętla po W i dwóch E w scenie fizyki: tablice, wybory w migawce, zgodność obrotu i powrót na główny', () => {
+  const S = scenaToru('atlas', { plan }), { tor, g } = S, Q = utworzStanRozjazdu();
+  assert.ok(S.rozkaz('start', L.start).ok && S.rozkaz('jedz').ok);
+  const znaki = { rondo: 0, odnoga: 0 }, wybrane = [], drogi = [];
+  let t = 0, blad = 0, obrot = 0;
+  while (t < 180 && !(tor.s > L.powrotZOdnogi && T.odcinek(tor.s) === L.glowny)) {
+    const q = T.odcinek(tor.s);
+    if (q.nr !== drogi.at(-1)) drogi.push(q.nr);
+    if (Q.widac > .9 && !Q.zablokowany && Q.id in znaki) znaki[Q.id] += dt;
+    const e = znaki[Q.id] > 2 && !wybrane.includes(Q.id);
+    const id = krokRozjazdu(Q, tor, T, dt, e);
+    if (id) {
+      assert.ok(S.rozkaz('kierunek', id).ok);
+      assert.equal(S.migawka().wyjscie, id);
+      wybrane.push(id);
+    }
+    if (q === L.odnoga) assert.equal(tor.v, 10000);
+    S.krok(); t += dt;
+    assert.ok(tor.trzyma && powerStateOf(g) === POWER_OFF);
+    const p = poza(tor.s), A = macierzToru(p), v = S.zero();
+    blad = Math.max(blad, Math.abs(p.x + S.d.x - v[0]), Math.abs(p.y + S.d.y - v[1]), Math.abs(p.z - v[2]));
+    for (let i = 0; i < 9; i++) obrot = Math.max(obrot, Math.abs(S.R[i] - A[i]));
+  }
+  assert.deepEqual(wybrane, ['rondo', 'odnoga']);
+  assert.deepEqual(drogi, [5, 6, 7, 8, 16]);
+  assert.ok(znaki.rondo > 5 && znaki.odnoga > 5, JSON.stringify(znaki));
+  assert.ok(blad < .001 && obrot < 1e-6, `pozycja ${blad} m, obrót ${obrot}`);
+  assert.ok(t < 180 && tor.wyjscie === 'glowny', `czas pętli ${t} s`);
+});
+
+test('F2 na rondzie: przełączenie w obie strony i S przed odnogą nie gubi wybranej drogi', () => {
+  const S = scenaToru('custos', { plan });
+  assert.ok(S.rozkaz('start', L.rondo.s0).ok);
+  assert.equal(S.tor.wyjscie, 'glowny');
+  for (const wybor of ['odnoga', 'glowny', 'odnoga']) {
+    assert.ok(S.rozkaz('kierunek', wybor).ok);
+    assert.equal(S.migawka().wyjscie, wybor);
+  }
+  S.rozkaz('jedz');
+  S.do(() => S.tor.s > L.rozjazdOdnogi - 3500, 20, 'koniec ronda');
+  assert.equal(S.rozkaz('kierunek', 'glowny').ok, false);
+  S.rozkaz('przerwij');
+  S.do(() => S.tor.v === 0, 5, 'postój za rondem');
+  assert.equal(T.odcinek(S.tor.s), L.odnoga);
+  assert.equal(S.tor.wyjscie, 'glowny');
+  assert.equal(S.rozkaz('przerwij').ok, false);
 });

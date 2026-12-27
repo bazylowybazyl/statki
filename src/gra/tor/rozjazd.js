@@ -30,6 +30,7 @@ const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), dojdz = (
 
 /** Wyjścia zwrotnicy `id` na znaku: lewa płyta to jazda prosto, prawa to skręt. `wybor` — kierunek dla rdzenia, `jedz` i `juz` — podpis, gdy można jeszcze zmienić i gdy już nie. */
 export const PLYTY = Object.freeze({
+  odnoga: Object.freeze([Object.freeze({ wybor: 'glowny', nazwa: 'Tor główny', opis: 'wyjazd z ronda', jedz: 'E  wróć na tor główny', juz: 'wracasz na tor główny' }), Object.freeze({ wybor: 'odnoga', nazwa: 'Przez plecy', opis: 'przełęcz i przewrót', jedz: 'E  jedź przez plecy', juz: 'jedziesz przez przełęcz' })]),
   rondo: Object.freeze([Object.freeze({ wybor: 'glowny', nazwa: 'Tor główny', opis: 'dookoła Ziemi, 90 km/s', jedz: 'E  zostań na torze głównym', juz: 'jedziesz torem głównym' }), Object.freeze({ wybor: 'rondo', nazwa: 'Rondo', opis: 'zjazd na niższy poziom', jedz: 'E  zjedź na rondo', juz: 'zjeżdżasz na rondo' })]),
   lad: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'Miasta', opis: 'Palma Nova i powrót', jedz: 'E  zostań na trasie do miast', juz: 'jedziesz do miast' }), Object.freeze({ wybor: 'lad', nazwa: 'Na ląd', opis: 'tor główny wokół Ziemi', jedz: 'E  zjedź na ląd', juz: 'zjeżdżasz na ląd' })]),
   rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'Palma Nova', opis: 'jedziesz dalej, prosto', jedz: 'E  jedź do Palma Nova', juz: 'jedziesz do Palma Nova' }), Object.freeze({ wybor: 'prosto', nazwa: 'Powrót', opis: 'do miasta, z którego jedziesz', jedz: 'E  zawróć do miasta', juz: 'wracasz do miasta' })]),
@@ -72,8 +73,11 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   const droga = S ? (przed ? Q._droga : 0) : trasa.sRozjazdu - st.s;
   const P = PLYTY[Q.id];
   // Do pierwszej zwrotnicy „Dookoła” i „Palma Nova” mają wspólną szynę.
-  Q.wybor = Q.id === 'lad' && st.wybor === 'prosto' ? 'zjazd' : st[Q.pole] ?? 'prosto';
-  if (Q.wybor !== P[0].wybor && Q.wybor !== P[1].wybor) Q.wybor = P[0].wybor;
+  // Za zwrotnicą rdzeń przywraca domyślną drogę. Znikająca tablica wciąż pokazuje faktyczny wybór gracza.
+  if (przed) {
+    Q.wybor = Q.id === 'lad' && st.wybor === 'prosto' ? 'zjazd' : st[Q.pole] ?? 'prosto';
+    if (Q.wybor !== P[0].wybor && Q.wybor !== P[1].wybor) Q.wybor = P[0].wybor;
+  }
   if (Q.zlecony === Q.wybor) Q.zlecony = null;
   // czas z prędkości, z jaką platforma tam dojedzie: przed zwrotnicą hamuje, więc zwykłe dzielenie zaniżałoby go o jedną trzecią
   Q.zostalo = przed ? droga / Math.max(400, (st.v + Math.min(st.v, S ? Q._v : trasa.limit(trasa.sRozjazdu - 1))) / 2) : Infinity;

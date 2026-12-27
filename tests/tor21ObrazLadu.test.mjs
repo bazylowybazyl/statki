@@ -15,7 +15,7 @@ import { modulToru } from '../src/gra/tor/modul.js';
 const { orbita: o, srodek: S } = planRingu();
 o.tunelA = true;
 o.ladRingu = { r: o.r, kat: o.kat, seed: 1 };
-const trasa = utworzTraseSieci21(o), { glowny, zjazd, zwrotnica, wjazdRonda, rondo, wyjazdRonda } = trasa.siec.lad;
+const trasa = utworzTraseSieci21(o), { glowny, zjazd, zwrotnica, wjazdRonda, rondo, wyjazdRonda, odnoga } = trasa.siec.lad;
 // Wystarczą rozmiary i liczby trójkątów z katalogu. Zestaw geometrii i WGSL sprawdza tor21ObrazSieci.
 const opis = zSiecia21(JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21/tor21.json', import.meta.url))));
 const czesci = new Map();
@@ -28,11 +28,11 @@ for (const [id, c] of Object.entries(opis.czesci)) {
 const t = utworzRozklad({ trasa, opis, czesci }), { L, LAD, LUK, oko } = t;
 const szyny = L.pelne.get('wiraz-szyna'), platformy = L.pelne.get('platforma-atlas');
 
-function pokaz(s, wybor = 'lad', calosc = false) {
+function pokaz(s, wybor = 'lad', calosc = false, wyjscie = 'glowny') {
   const p = trasa.poza(s, 0, 0, {}), R = macierzToru(p);
   const e = { x: S.x + p.x - R[0]*3200 + R[2]*650, y: S.y + p.y - R[3]*3200 + R[5]*650, z: p.z - R[6]*3200 + R[8]*650 };
   const przod = [0, 3, 6].map((i) => R[i]*Math.cos(.16) - R[i+2]*Math.sin(.16));
-  LAD.kierunek({ trzyma: true, wybor });
+  LAD.kierunek({ trzyma: true, wybor, wyjscie });
   t.ustawOko(e.x - S.x, e.y - S.y, e.z, calosc ? null : { przod, fov: 50, aspect: 16/9 });
   t.zbuduj(20, { ...p, s, v: 90000, jest: true, jedzie: true, swieci: true, pod: 0, przod: 0, tyl: 0 }, calosc ? 1.5 : 1);
   return p;
@@ -61,18 +61,30 @@ test('iglica nad pasem głównym jest schowana podczas jazdy do Palma Nova', () 
   pokaz(zwrotnica - 2000); assert.equal(jest(), true);
 });
 
-test('pozycja i trzy osie platformy zgadzają się z okrętem przez oba piony ronda', () => {
+for (const tor of [rondo, odnoga]) test(`pozycja i trzy osie platformy zgadzają się z okrętem także w pionie, ${tor.id}`, () => {
   const plyta = { nad: -321.4, pod: -199 }, com = [75, -3, 25], rama = { pos: [0,0,0], R: null };
   const ctx = { u: { X: S.x, Y: S.y }, okr3d: { obrazGracza: () => ({ rama, okret: { d: { com } } }) } };
   const M = { srodek: S, trasa, plyta, rama: {}, drogaObrazu: modulToru.drogaObrazu,
-    obraz: { rozklad: t, gracz(s) { assert.equal(trasa.odcinek(s), rondo); } } };
-  for (let i=0; i<=64; i++) {
-    const u = rondo.dl*i/64, p = rondo.poza(u, 0, plyta.nad, {}), R = rama.R = macierzToru(p);
+    obraz: { rozklad: t, gracz(s) { assert.equal(trasa.odcinek(s), tor); } } };
+  for (let i=0; i<=256; i++) {
+    const u = tor.dl*i/256, p = tor.poza(u, 0, plyta.nad, {}), R = rama.R = macierzToru(p);
     for (let j=0; j<3; j++) rama.pos[j] = [p.x,p.y,p.z][j] + R[3*j]*com[0] + R[3*j+1]*com[1] + R[3*j+2]*com[2];
-    modulToru.platforma.call(M, ctx, { s: rondo.s0 + u, v: 12000 }, 1/120);
-    const m = M.rama, q = rondo.poza(u, 0, plyta.pod, {}), A = macierzToru(m);
+    modulToru.platforma.call(M, ctx, { s: tor.s0 + u, v: 10000 }, 1/120);
+    const m = M.rama, q = tor.poza(u, 0, plyta.pod, {}), A = macierzToru(m);
     assert.ok(Math.hypot(m.x-q.x, m.y-q.y, m.z-q.z) < 1e-5);
     assert.ok(A.every((v,j) => Math.abs(v-R[j]) < 1e-6));
+  }
+});
+
+test('pierwsza ćwiartka odnogi używa szyn ronda i tej samej fali cewek', () => {
+  const u = odnoga.wspolne;
+  const a = LAD.boczne.find((e) => e.q === odnoga), b = LAD.boczne.find((e) => e.q === rondo);
+  assert.ok(Math.abs(a.u - a.dl/2 - u) < 1e-5);
+  for (const s of [rondo.s0 + rondo.dl - 20, odnoga.s0 + 20]) {
+    pokaz(s, 'lad', true, 'odnoga');
+    let m = 0;
+    for (let i=0; i<L.swiatlo.ile; i++) if (L.swiatlo.d[i*POLA + 13] === b.tryb) m++;
+    assert.equal(m, 1, `cewka na styku przy ${s}`);
   }
 });
 
@@ -92,7 +104,7 @@ test('widoczne przęsła lądu bez alokacji w pętli', async () => {
 });
 
 test('na zjeździe i dookoła Ziemi platforma, szyny i fala cewek są przy oku, także na szwie', () => {
-  for (const q of [zjazd, glowny, wjazdRonda, rondo, wyjazdRonda]) {
+  for (const q of [zjazd, glowny, wjazdRonda, rondo, wyjazdRonda, odnoga]) {
     for (let i = 0; i < 80; i++) {
       const s = q.s0 + (i === 79 ? q.dl - .5 : q.dl * i / 79), p = pokaz(s);
       assert.equal(t.stan.brak, 0, `brak miejsc przy ${s}`);
@@ -111,7 +123,8 @@ test('na zjeździe i dookoła Ziemi platforma, szyny i fala cewek są przy oku, 
       }
     }
   }
-  for (const s of [zjazd.s0 + 1e4, zjazd.s0 + zjazd.dl - 2e4, glowny.s0 + 7e5, rondo.s0, rondo.s0 + rondo.dl/4]) {
+  for (const s of [zjazd.s0 + 1e4, zjazd.s0 + zjazd.dl - 2e4, glowny.s0 + 7e5, rondo.s0, rondo.s0 + rondo.dl/4,
+    ...odnoga.wezly.map((u) => odnoga.s0 + u)]) {
     pokaz(s, 'lad', true);
     assert.equal(t.stan.brak, 0, `widok ze wszystkich stron przy ${s}`);
   }
