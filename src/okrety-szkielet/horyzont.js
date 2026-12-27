@@ -6,7 +6,7 @@
 // poziomu kosmosu, ale stoi, dopóki pilot trzyma R albo F: ster w górę prowadzi od planety tak długo, jak go trzyma. W skoku
 // i hipercruise'ie obrót jest szybki (okręt i tak leci kursem automatu). Ten sam `t` dostaje z migawki kamera strony.
 import { KRES, horyzontZWysokosci } from '../game/planeta21/uklad.js';
-import { horyzontRingu } from '../game/ringSzeroki/horyzont.js';
+import { horyzontRingu, roznicaPionu, zawinPion } from '../game/ringSzeroki/horyzont.js';
 import { MAX_KAT } from './obrotKadluba.js';
 
 export const HORYZONT = Object.freeze({
@@ -19,24 +19,34 @@ export const HORYZONT = Object.freeze({
 });
 
 /** `obraca` — horyzont ruszył się w tym kroku ręcznego lotu, `koniec` — właśnie doszedł na miejsce. */
-export const nowyHoryzont = () => ({ t: 0, cel: 0, k: null, obraca: false, koniec: false });
+export const nowyHoryzont = () => ({ t: 0, cel: 0, k: null, obraca: false, koniec: false, ring: false, start: true });
 
 /** Okręt przestawiony (reset, start nad planetą, narzędzia): horyzont od nowa z miejsca. */
-export function zerujHoryzont(H) { H.k = null; H.t = H.cel = 0; H.obraca = H.koniec = false; }
+export function zerujHoryzont(H) { H.k = null; H.t = H.cel = 0; H.obraca = H.koniec = H.ring = false; H.start = true; }
 
 /** Krok przed lotem gracza. `k` — planeta z danymi terenu albo null, `trzyma` — R albo F, `skok` — prowadzi automat. */
-export function krokHoryzontu(H, k, pos, trzyma, skok, dt) {
+export function krokHoryzontu(H, k, pos, trzyma, skok, dt, tor = false) {
   H.obraca = H.koniec = false;
-  if (k?.probaRingu) {
-    const t = horyzontRingu(k, pos.x - k.x, pos.y - k.y, pos.z);
-    if (Number.isFinite(t)) {
-      H.obraca = !skok && H.k === k && H.t !== t;
-      H.koniec = H.obraca && (t === 0 || Math.abs(t) === 1);
-      H.k = k; H.t = t; H.cel = t > 0 ? 1 : 0;
+  const start = H.start; H.start = false;
+  if (H.ring && H.k !== k) zerujHoryzont(H);
+  if (k?.ladRingu) {
+    const x = pos.x - k.x, y = pos.y - k.y, z = pos.z;
+    const t = horyzontRingu(k, x, y, z), przy = Number.isFinite(t);
+    if (przy || H.ring) {
+      // Poza obręczą dokończ obrót do poziomu planety albo kosmosu w tym samym tempie.
+      // Ogranicznik działa także w hipercruise i podczas zawrócenia na samym brzegu.
+      const cel = przy ? t : horyzontZWysokosci(Math.sqrt(x*x+y*y+z*z) - k.R);
+      const d = roznicaPionu(H.t, cel), krok = dt * (skok ? 1 / HORYZONT.wSkoku : HORYZONT.tempo / (Math.PI * .75));
+      const koniec = tor || start || Math.abs(d) <= krok;
+      H.obraca = !skok && !start && d !== 0;
+      H.koniec = H.obraca && koniec && (cel === 0 || Math.abs(cel) === 1);
+      H.t = koniec ? cel : zawinPion(H.t + Math.sign(d)*krok);
+      H.ring = przy || !koniec;
+      H.k = H.ring || H.t !== 0 ? k : null;
+      H.cel = cel > 0 ? 1 : 0;
       return;
     }
   }
-  if (H.t < 0) zerujHoryzont(H); // przeskok automatu lub zmiana planety poza pasem
   if (k && k !== H.k) {
     const x = pos.x - k.x, y = pos.y - k.y, z = pos.z, h = Math.sqrt(x*x + y*y + z*z) - k.R;
     if (h < KRES) { H.k = k; H.cel = h < KRES - HORYZONT.histereza ? 1 : 0; H.t = skok ? horyzontZWysokosci(h) : H.cel; }

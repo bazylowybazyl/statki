@@ -8,7 +8,7 @@ export const PLIKI_RINGU = Object.freeze({ kanal: 'kanal21.bin', miasto: 'miasto
 /** Pliki, których potrzebuje ten ring, od najlżejszego: tor jest największy (23 MB) i idzie tylko przy włączonym torze szybkiego ruchu. */
 export const plikiRingu = (o, dworce) => ['dworce', 'lewa', 'miasto', 'kanal', 'rozrywka', 'tor'].filter((n) => {
   // Wypiek miasta zawiera falę i domy na całym obwodzie. Kanał, porty, tor, dworce i Palma mają własne pola.
-  if (n === 'miasto') return o.proba?.ksztalt !== 'plaski';
+  if (n === 'miasto') return !o.ladRingu;
   return n === 'tor' ? !!o.przerwa : n === 'rozrywka' ? !!o.miastoB : n === 'dworce' ? !!dworce : true;
 });
 

@@ -7,7 +7,6 @@ import { prowadzTor, wygasTor } from '../tor/kadrToru.js';
 import { kadrZapadliska } from '../miastoB/kadr.js';
 import { prowadzDok } from '../dok/stanDoku.js';
 import { dworzecZKanalu } from '../dworzec/stanDworca.js';
-import { panoramaRingu } from '../naped/probaRingu.js';
 
 export const KADR_RINGU = {
   id: 'kadrRingu', nazwa: 'Kamera w ringu', krotko: 'kamera ringu', tryb: 'naZywo', domyslna: 'auto',
@@ -36,7 +35,7 @@ export function utworzKadrRingu(u, tryb = 'auto') {
     // Dla reżysera kadru (`rezyserRingu.js`): kto prowadzi (0 nikt, 1 tor, 2 dok, 3 Zapadlisko, 4 ring), oś miejsca, waga wlotu, ciasność bez reszty kadru toru i sama ciasność kanału (bez bram i doków z boku).
     kto: 0, os: 0, wlot: 0, ciasnoTu: 0, ciasnoKanalu: 0, rezyser: null,
     // Przejazd torem szybkiego ruchu (`src/gra/tor/kadrToru.js`): stan prowadzenia i pochylenie ramienia razem z torem [°].
-    tor: u.kadrToru ?? null, pochyl: 0, panorama: panoramaRingu(u.srodekRingu, u.droga.orbita),
+    tor: u.kadrToru ?? null, pochyl: 0,
     // Dok okrętu w R01 (`src/gra/dok/stanDoku.js`): kadr przy okręcie w uchwytach.
     obsluga: u.kadrDoku ?? null
   };

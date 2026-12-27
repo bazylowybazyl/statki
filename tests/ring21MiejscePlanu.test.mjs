@@ -79,7 +79,7 @@ const { abs, max } = Math;
 
 test('Miejsce w planie 21: próba płaskiego ringu zeruje zgięcie w obu funkcjach TSL', () => {
   const { o } = ring(.7);
-  o.proba = { ksztalt: 'plaski' };
+  o.ladRingu = { r: o.r, kat: o.kat, seed: 21 };
   const u = rozwiniecie21(o), rama = ramaMiasta21(o, u), oko = rama.punkt(0, 6000, 1250, {});
   ustawPlanOka(oko.x, oko.y, oko.z, o, u);
   for (const s of [-24000, 0, 6000, 19000, u.zespol]) {

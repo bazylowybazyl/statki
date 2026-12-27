@@ -23,7 +23,6 @@ import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 import { DT } from '../../okrety-szkielet/stale.js';
-import { ustawPrzylot } from '../ringSzeroki/modul.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
 const KADR_BRAMY = { obrot: 0, kat: 81, wysokosc: 5250, nad: 0 };
@@ -410,13 +409,11 @@ export const modulStoczni = {
   podejscie(ctx) {
     this.dok?.ustaw();
     this.obraz?.przesla?.restart();
-    const wybor = ctx.przelaczniki.wartosc(PODEJSCIE_C.id);
-    const wybrane = wybor === 'PRZYLOT' && ctx.przelaczniki.wartosc('ringPrzylot') === 'brama' ? 'BRAMA' : wybor;
+    const wybrane = ctx.przelaczniki.wartosc(PODEJSCIE_C.id);
     const p = this.uklad.punkty.podejscia[wybrane];
     const k = ctx.kam;
     this.lotBrama = null;
     if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
-    if (wybrane === 'PRZYLOT') return ustawPrzylot(ctx);
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');

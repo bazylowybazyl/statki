@@ -15,14 +15,13 @@ import { ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
 import { plikiRingu } from '../src/okrety-szkielet/ring/dane.js';
 import { budowa } from './helpers/ringGry.mjs';
 
-const plan = proba => zbudujDuzyUklad(21, 'wyl', proba).planets.find(p => p.id === 'earth').ringTN.plan;
-const plaski = () => plan({ ksztalt: 'plaski', szerokosc: 150000, przylot: 'gora' });
+const plan = () => zbudujDuzyUklad(21).planets.find(p => p.id === 'earth').ringTN.plan;
 
-test('płaski ring: siedem wysp przy bramach, nieregularne obrzeża, bez zmiany kanału, stoczni i dworców', () => {
-  const o = ustawPrzerwe21(plaski().orbita), zwykly = ustawPrzerwe21(plan().orbita), u = rozwiniecie21(o);
+test('tarasy: siedem wysp przy bramach, nieregularne obrzeża, bez zmiany kanału, stoczni i dworców', () => {
+  const o = ustawPrzerwe21(plan().orbita), zwykly = ustawPrzerwe21({ ...plan().orbita, ladRingu: null }), u = rozwiniecie21(o);
   assert.deepEqual(dworce21(o), dworce21(zwykly));
   assert.equal(zgiecie21(rozwiniecie21(zwykly), 0), 1);
-  assert.equal(Object.hasOwn(liczbyOrbity21(zwykly), 'proba'), false);
+  assert.equal(Object.hasOwn(liczbyOrbity21(zwykly), 'ladRingu'), false);
   assert.equal(miejsceKorony21(u, 0), false);
   assert.ok(wPorcie21(o, 0, 1000) && !wPorcie21(o, 0, 5600));
   // Podejścia „Autostrada”, „Ulice”, „Dworzec” i „Aleja” z ukladStoczni.js.
@@ -35,7 +34,7 @@ test('płaski ring: siedem wysp przy bramach, nieregularne obrzeża, bez zmiany 
       assert.ok(glebiaPlyty21(o, d.s + x) > t + 120);
     }
   }
-  assert.equal(glebiaPlyty21(plaski().orbita, 550000), 0, 'po wyłączeniu toru zostaje sam ląd');
+  assert.equal(glebiaPlyty21(plan().orbita, 550000), 0, 'po wyłączeniu toru zostaje sam ląd');
   let wysp = 0, byla = false, luki = 0, stoja = 0;
   for (let s = -60000; s <= 300000; s += 100) {
     const g = glebiaWyspy21(o, s);
@@ -59,8 +58,8 @@ test('płaski ring: siedem wysp przy bramach, nieregularne obrzeża, bez zmiany 
   assert.equal(wPorcie21(zwykly, 7e6, 12400), false);
 });
 
-test('płaski ring: cień domu znika w tych samych lukach co zabudowa i ruch uliczny', () => {
-  const o = plaski().orbita, u = rozwiniecie21(o);
+test('tarasy: cień domu znika w tych samych lukach co zabudowa i ruch uliczny', () => {
+  const o = plan().orbita, u = rozwiniecie21(o);
   const domy = [0, 0, 0, 1, 80, 60, 75, 0], rzuca = stoi21({ domy, orbita: o, u });
   let ile = 0;
   for (let k = -2; k <= 10; k++) for (let x = 0; x < PLAN_TN.L; x += 351) {
@@ -72,8 +71,8 @@ test('płaski ring: cień domu znika w tych samych lukach co zabudowa i ruch uli
   assert.ok(ile > 100 && ile < 900);
 });
 
-test('płaski ring: rzeczywista siatka nawierzchni kończy się razem z wyspami i nie ma stropu', () => {
-  const o = ustawPrzerwe21(plaski().orbita), u = rozwiniecie21(o), mapa = new DataTexture();
+test('tarasy: rzeczywista siatka nawierzchni kończy się razem z wyspami i nie ma stropu', () => {
+  const o = ustawPrzerwe21(plan().orbita), u = rozwiniecie21(o), mapa = new DataTexture();
   const p = nawierzchnia21(o, u, uniform(new Vector3(0, 0, 1)), mapa, montazOrbity21(o));
   const g = p.mesh.geometry, a = g.attributes.ulice, xyz = g.attributes.position;
   for (const sektor of [0, 21, 132, 160, 858, 1010, 5600, -6]) {
@@ -94,8 +93,8 @@ test('płaski ring: rzeczywista siatka nawierzchni kończy się razem z wyspami 
   g.dispose(); p.mesh.material.dispose(); mapa.dispose();
 });
 
-test('płaski ring w workerze: brak starej fali i wież, czynne ściany kanału i brama', () => {
-  const { orbita: o, srodek } = plaski();
+test('tarasy w workerze: brak starej fali i wież, czynne ściany kanału i brama', () => {
+  const { orbita: o, srodek } = plan();
   assert.deepEqual(plikiRingu(o, true), ['dworce', 'lewa', 'kanal']);
   const { pole } = budowa({ o, uklad: { srodekRingu: srodek }, u: { X: 0, Y: 0 }, dworce: true }).ring;
   assert.ok(pole.odstep(-26350, -8500, 100) > 350, 'wieża z kolizjeRinguRdzen');

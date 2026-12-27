@@ -11,7 +11,7 @@ const BRYLA = [
 ];
 
 export function osadyLadu(lad) {
-  const O = lad.obwod, W = lad.szerokosc, skalaDali = Math.min(W - lad.poczatek, O / SIEC.baza);
+  const O = lad.obwod, W = lad.szerokosc, skalaDali = Math.min(W, O / SIEC.baza);
   const dane = {}, indeks = new Uint32Array(MAKS * BRYLA.length);
   for (const [pole, n] of Object.entries(POLA)) dane[pole] = new Float32Array(MAKS * 8 * n);
   for (let i = 0; i < MAKS; i++) for (let j = 0; j < BRYLA.length; j++) indeks[i * BRYLA.length + j] = 8 * i + BRYLA[j];
@@ -34,7 +34,7 @@ export function osadyLadu(lad) {
     }
     const b = k * 4;
     adresLadu[b] = s / O;
-    adresLadu[b + 1] = (d - p.od) / (W - p.od);
+    adresLadu[b + 1] = d / p.do;
     adresLadu[b + 3] = 3;
     gleba[b] = d;
     gleba[b + 1] = h;
@@ -49,10 +49,10 @@ export function osadyLadu(lad) {
     if (q.woda >= -305) return;
     for (let i = 0; i < 4; i++) {
       // Styczna do łuku × kierunek w głąb wskazuje dach tylko po wewnętrznej stronie obręczy.
-      const x = i === 1 || i === 2 ? a : -a, y = (i < 2) === (lad.kierunek < 0) ? -b : b;
+      const x = i === 1 || i === 2 ? a : -a, y = i < 2 ? -b : b;
       const luk = s + x * cos - y * sin, glab = d + x * sin + y * cos;
       const p = lad.przekroj(luk);
-      if (glab <= p.zero || glab >= W) return;
+      if (glab <= 0 || glab >= p.do) return;
       lad.probka(p, glab, q);
       // Tekstury w materiale przesuwają brzeg wody najwyżej o (470 + 112 + 19) / 2 m.
       if (q.woda >= -305 || q.las >= .80 || Math.abs(q.h - h) > 22) return;
@@ -67,11 +67,11 @@ export function osadyLadu(lad) {
     const s = (i + .5 + .27 * Math.sin(i * 2.375 + j * 4.125)) * O / KOLUMNY;
     const d = (j + .5 + .27 * Math.sin(i * 4.0625 - j * 2.4375)) * RZAD;
     const p = lad.przekroj(s);
-    if (d < p.zero + 2000 || d > W - 2000) return;
+    if (d < 0 + 2000 || d > p.do - 2000) return;
     lad.probka(p, d, q);
-    if (q.woda >= -180 || q.las >= .70 || q.h - lad.z >= 450) return;
+    if (q.woda >= -180 || q.las >= .70 || q.h >= 450) return;
     // Położenie pola i wysokość z generatora świata ustalają plan niezależnie od kierunku lotu.
-    ziarno = (Math.imul(i * 32 + j, 0x9e3779b1) ^ ((q.h - lad.z) * 1000 | 0)) || 1;
+    ziarno = (Math.imul(i * 32 + j, 0x9e3779b1) ^ ((q.h) * 1000 | 0)) || 1;
     const kat = 2 * Math.PI * los(), cos = Math.cos(kat), sin = Math.sin(kat);
     const nx = 3 + (los() * 4 | 0), ny = 3 + (los() * 2 | 0), start = ile;
     for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) {
@@ -91,8 +91,8 @@ export function osadyLadu(lad) {
       return 0;
     }
     // Rozwinięcie V biegnie od lokalnej krawędzi (zmiennej nad portami), pole osad od stałego zera.
-    const od = lad.przekroj(u * O).od;
-    const i = Math.floor((u - Math.floor(u)) * KOLUMNY), j = Math.floor((od + v * (W - od)) / RZAD);
+    const koniec = lad.przekroj(u * O).do;
+    const i = Math.floor((u - Math.floor(u)) * KOLUMNY), j = Math.floor((v * koniec) / RZAD);
     if (kolumna === i && rzad === j) return -1;
     kolumna = i;
     rzad = j;

@@ -8,6 +8,8 @@
 // MIASTO jest dla AI jedną bryłą: w pogoni za graczem okręt zostaje nad kanałem albo po stronie kosmosu. Wyjątek to odkryty tor między miastami.
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
+import { PLECY } from '../../game/ringSzeroki/wymiary.js';
+import { PASY_LADU } from '../naped/trasaRingu.js';
 
 const MAKS = 8;
 /** Punkty kadłuba w ułamkach pudła: dziób, rufa, burty i cztery ćwiartki. */
@@ -37,6 +39,30 @@ function zdazy(d, a, P) { return d > 0 ? Math.sqrt(2 * a * d) : Math.max(-P.odsu
 /** Miasto na przekroju ringu: czy (bok, z) w nim leży, z zapasem `m`. */
 const wMiescie = (M, bok, z, m) => bok > M.bokOd - m && bok < M.bokDo + m && z > M.zOd - m && z < M.zDo + m;
 
+// Szybki NPC zaczyna hamowanie daleko poza polem portu. Ogranicz tylko składową w stronę
+// najbliższej ściany każdego pasa. Wzdłuż walca i poza krawędzią okręt może lecieć dalej.
+function omijajLad(k, ok, A, p, P) {
+  const z = p.z - (k.z || 0);
+  const x = p.x - k.x, y = p.y - k.y, rho = Math.sqrt(x*x+y*y) || 1, bok = rho - k.ladRingu.r;
+  const sp = A.lot?.spec, a = (sp?.decel || 300) * AI_OKRETOW.pilot.hamowanie;
+  const vmax = Math.max(sp?.travelSpeed || 0, (sp?.maxSpeed || 500)*2);
+  if (Math.abs(bok) > 16000 + P.zasieg + vmax*vmax/(2*a)) return;
+  const ob = ok.d.obrys, pol = Math.max(Math.abs(ob.x0), Math.abs(ob.x1), Math.abs(ob.y0), Math.abs(ob.y1));
+  const wys = Math.max(Math.abs(ob.z0), Math.abs(ob.z1));
+  for (let i = 0; i < PASY_LADU.length; i++) {
+    const q = PASY_LADU[i], naZewn = bok - PLECY > q.od - bok, nad = z - q.gora > q.dol - z;
+    const dx = (naZewn ? bok - PLECY : q.od - bok) - pol;
+    const dz = (nad ? z - q.gora : q.dol - z) - wys;
+    const d = Math.max(dx, dz) - P.luz;
+    if (d >= P.zasieg + vmax*vmax/(2*a)) continue;
+    const v = zdazy(d, a, P);
+    if (dx >= dz) {
+      const znak = (naZewn ? 1 : -1)/rho;
+      dopisz(A.ring, znak*x, znak*y, 0, v);
+    } else dopisz(A.ring, 0, 0, nad ? 1 : -1, v);
+  }
+}
+
 /**
  * Raz na decyzję, po `separacja`: ograniczenia prędkości i skrętu okrętu `ok` do `A.ring`, punkt zamiaru poza miastem.
  * `cel` — ciało celu, w które okręt chce strzelać, albo null.
@@ -44,7 +70,10 @@ const wMiescie = (M, bok, z, m) => bok > M.bokOd - m && bok < M.bokDo + m && z >
 export function ogladajRing(sc, ok, A, cel = null) {
   const S = A.ring, G = sc.ring, b = ok.model.bodies[0], p = b.pos, P = AI_OKRETOW.ring;
   S.n = 0; S.lewo = S.prawo = true; S.zaslania = false;
-  if (!G || b.dead) return;
+  if (b.dead) return;
+  const kule = sc.naped?.kule;
+  if (kule) for (let i = 0; i < kule.length; i++) if (kule[i].ladRingu) omijajLad(kule[i], ok, A, p, P);
+  if (!G) return;
   const blizejRingu = G._wPasie(p, P.zasieg);
   if (cel !== null && (blizejRingu || G._wPasie(cel.pos, 400))) S.zaslania = zaslonaRingu(G, p, cel.pos);      // z daleka też: cel w kanale chowa się za nabrzeżem
   if (!blizejRingu) return;

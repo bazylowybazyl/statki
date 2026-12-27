@@ -40,7 +40,7 @@ export function strefaPlanety(k, pole) {
 export function orientacjaStartu(p, x, y, z, kurs) {
   if (!p) return null;
   const m = p.baza, k = p.k;
-  const t = k.probaRingu ? horyzontRingu(k, x-k.x, y-k.y, z) : NaN;
+  const t = k.ladRingu ? horyzontRingu(k, x-k.x, y-k.y, z) : NaN;
   if (t === 0) return null;
   const h = bazaLotuPrzyCiele(k, x-k.x, y-k.y, z, m, Number.isNaN(t) ? 1 : t);
   if (h >= KRES && Number.isNaN(t)) return null;
@@ -71,7 +71,7 @@ export function przygotujLot(p, g, s, nap, dolot = null) {
   const b = g.model.bodies[0], k = p.k;
   const x = b.pos.x - k.x, y = b.pos.y - k.y, z = b.pos.z;
   // nad `KRES` strefa trwa, dopóki horyzont nie obróci się do poziomu kosmosu: przejście nie zmienia wtedy ani osi, ani prędkości
-  const poklad = k.probaRingu && p.horyzont === 0;
+  const poklad = k.ladRingu && p.horyzont === 0;
   if (poklad || x*x + y*y + z*z >= (k.R + KRES)**2 && !(Math.abs(p.horyzont) > 0) || nap?.kinematyka || nap?.stery) {
     if (p.aktywna) resetLotu(p);
     return null;

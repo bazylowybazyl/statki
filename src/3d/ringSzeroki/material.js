@@ -13,10 +13,10 @@ import { fakturaLadu } from './faktura.js';
 const gladko = (od, do_, x) => smoothstep(od, do_, x);
 const spadek = (od, do_, x) => gladko(od, do_, x).oneMinus();
 
-export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
+export function materialLadu(lad, siec, zbocze) {
   const m = new MeshBasicNodeMaterial({ fog: false, toneMapped: false });
   m.name = 'Terra Nova: ląd i burty';
-  const poczatek = uniform(new Vector3()), oko = uniform(new Vector3()), L = uniform(kierunekSlonca);
+  const poczatek = uniform(new Vector3()), oko = uniform(new Vector3());
   const resztaOka = uniform(new Vector3());
   const gleba = varyingProperty('vec4', 'vGlebaTN');
   const miejsce = varyingProperty('vec4', 'vMiejsceTN');
@@ -36,7 +36,7 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
       // Pierwsze użycie modelViewMatrix wewnątrz If zostawia w r183 zerową macierz dla lądu.
       const zanik = gladko(16000, 24600, length(xyz.sub(resztaOka)));
       const kat = float(lad.kat).sub(a.x.mul(2 * Math.PI));
-      const dol = lad.pion ? vec3(cos(kat), sin(kat), 0).mul(-lad.kierunek) : vec3(0, 0, -1);
+      const dol = vec3(cos(kat), sin(kat), 0);
       xyz.addAssign(dol.mul(zanik.mul(370)));
     });
     return xyz;
@@ -44,12 +44,12 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
   m.fragmentNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), V = P.negate().div(max(odl, .01)).toVar();
     const u = miejsce.x, rodzaj = miejsce.y;
-    const d = gleba.x, h = gleba.y.sub(lad.z).toVar();
+    const d = gleba.x, h = gleba.y.toVar();
     const kat = float(lad.kat).sub(u.mul(2 * Math.PI));
     const radialna = vec3(cos(kat), sin(kat), 0).toVar();
     const wzdluz = vec3(radialna.y, radialna.x.negate(), 0);
-    const pion = lad.pion ? radialna.mul(lad.kierunek) : vec3(0, 0, 1);
-    const wGlab = lad.pion ? vec3(0, 0, 1) : radialna.negate();
+    const pion = radialna.negate();
+    const wGlab = vec3(0, 0, 1);
     const zWierzchu = spadek(.1, .5, abs(rodzaj));
     const burta = gladko(.5, .9, abs(rodzaj)).mul(spadek(1.1, 1.5, rodzaj));
     const dom = gladko(2.5, 2.9, rodzaj);
@@ -121,12 +121,10 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
     const faktura = kamien.rg.sub(.5).mul(.33).add(piarg.rg.sub(.5).mul(.185))
       .mul(skaly.mul(.7).add(.22)).mul(jezioro.mul(-.89).add(1));
     const N = normalize(mix(sciana, gora.sub(wzdluz.mul(faktura.x)).sub(wGlab.mul(faktura.y)), zWierzchu)).toVar();
-    // Kierunek gry dla płaskiego pokładu. Po obróceniu liczy się rzeczywista tarcza
-    // w płaszczyźnie orbity, bez podniesienia światła stosowanego na kadłubach.
-    const slonce = (lad.pion ? normalize(cienCialUniforms.slonce.xyz.sub(P)) : L).toVar();
+    const slonce = normalize(cienCialUniforms.slonce.xyz.sub(P)).toVar();
     const vis = sunVisibility().toVar();
     const nad = dot(slonce, pion);
-    const horyzont = lad.pion ? mix(float(1), gladko(0, .035, nad), max(zWierzchu, dom)) : float(1);
+    const horyzont = mix(float(1), gladko(0, .035, nad), max(zWierzchu, dom));
     const dzien = vis.mul(horyzont).toVar();
     const swiatlo = max(dot(slonce, N), 0).mul(1.48).mul(dzien);
     const odbite = swiatloPlanety(P, N).toVar();

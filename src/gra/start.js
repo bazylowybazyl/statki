@@ -38,7 +38,6 @@ import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
-import { wybierzRing } from './ringSzeroki/wybor.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -147,7 +146,7 @@ async function main() {
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
   const seed = ziarnoZAdresu(location.search);
-  const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21, wybierzRing(przelaczniki)) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
+  const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
     const planeta = PLANETY_LOTU[c?.id];
     if (!planeta) continue;

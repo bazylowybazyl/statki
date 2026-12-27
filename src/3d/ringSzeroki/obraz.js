@@ -26,8 +26,8 @@ function partia(zrodlo, pola, m, nazwa, C) {
   return { g, model, atrybuty, bajty };
 }
 
-export function obrazLadu(C, lad, srodek, kierunekSlonca, { siatkaLadu, SIEC, POLA }, zbocze, osady = null) {
-  const { m, poczatek, oko, resztaOka } = materialLadu(lad, SIEC, kierunekSlonca, zbocze);
+export function obrazLadu(C, lad, srodek, { siatkaLadu, SIEC, POLA }, zbocze, osady = null) {
+  const { m, poczatek, oko, resztaOka } = materialLadu(lad, SIEC, zbocze);
   const teren = siatkaLadu(lad);
   const grunt = partia(teren, POLA, m, 'Terra Nova: ląd', C);
   const bryly = osady && partia(osady, POLA, m, 'Terra Nova: miasteczka', C);

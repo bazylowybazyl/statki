@@ -2,7 +2,8 @@
 // przenosimy go razem z lokalną styczną. Wszystkie odległości w metrach, czasy w sekundach.
 import { HIPER_RECZNY as P, HYPERCRUISE_TUNE } from '../../data/driveModes.js';
 import { HC_ACTIVE, HC_DROP, dropHypercruise } from '../../game/flight/hypercruise.js';
-import { KRES, bazaLotu } from '../../game/planeta21/uklad.js';
+import { KRES } from '../../game/planeta21/uklad.js';
+import { bazaLotuPrzyCiele } from '../../game/ringSzeroki/horyzont.js';
 import { MAX_KAT } from '../obrotKadluba.js';
 import { macierzNaKwat } from '../plyty/mocowania.js';
 import { promienDoKuli } from './trasa.js';
@@ -64,12 +65,12 @@ function odniesienie(p, s, kule) {
   if (k) {
     const x = s.x-k.x, y = s.y-k.y, z = s.z-k.z;
     n.x = x/p.r; n.y = y/p.r; n.z = z/p.r;
-    if (udzial > 0) {
-      bazaLotu(x, y, z, k.R, p.baza, udzial);
+    if (udzial !== 0) {
+      bazaLotuPrzyCiele(k, x, y, z, p.baza, udzial);
       u.x = p.baza[6]; u.y = p.baza[7]; u.z = p.baza[8];
     }
   }
-  const lokalnie = udzial === 1;
+  const lokalnie = udzial === 1 && !H?.ring; // na plecach pion jest od osi, więc nie prowadzimy po wielkim kole
   if (!lokalnie || !p.lokalnie || k !== p.cialo) {
     p.kat = Math.asin(ogranicz(iloczyn(p.dziob, u), 1));
     if (lokalnie && (Math.abs(p.kat) < DEG || p.pierwszy && p.wyrownaj)) p.kat = 0;
@@ -194,7 +195,7 @@ export function krokHiperaRecznego(p, hc, s, w, dt, kule, ring, o) {
   const laczna = Math.sqrt(iloczyn(D, D));
   if (laczna > 0) { D.x /= laczna; D.y /= laczna; D.z /= laczna; }
   else suma(D, p.dziob, 1, p.gora, 0);
-  const r = podejscieRingu(p.ring, ring, s, D, b, dt, p.orbita);
+  const r = podejscieRingu(p.ring, ring, s, D, b, dt, p.orbita, kule);
   if (r.brama) p.brama.odWewnatrz = (s.x-ring.x)**2 + (s.y-ring.y)**2 < ring.r*ring.r;
   const a = promienDoKuli(s.x,s.y,s.z,D.x,D.y,D.z,kule,p.ray);
   // Na stycznej z F pion hamuje osobno. Prosta wbiegająca w kulę nie jest torem orbity.

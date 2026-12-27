@@ -1,3 +1,4 @@
+import { szerokoscTarasu, KROK_TARASU } from './wyspy21.js';
 import { planBram21, poleBramy21, lukBramy21, najblizszaBrama21 } from './bramy21.js';
 import { rozwiniecie21 } from './dzielnice21.js';
 import { sektorWPrzerwie21 } from '../tor21/przerwa21.js';
@@ -93,7 +94,7 @@ export function planOrbity21(k, slonce, M) {
 export function liczbyOrbity21(o) {
   const { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty, wloty } = o;
   const dane = { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty: { ...porty }, wloty: { osie: wloty.osie, pola: wloty.pola, ile: wloty.ile }, przerwa: o.przerwa ? { ...o.przerwa } : null, tunelA: !!o.tunelA, lewa21: null, brzeg21: null, wieze21: null };
-  if (o.proba) dane.proba = { ksztalt: o.proba.ksztalt };
+  if (o.ladRingu) dane.ladRingu = o.ladRingu;
   return dane;
 }
 
@@ -108,6 +109,13 @@ export function wierszeKorpusu21(orbita) {
   for (let i = 0; i < dziel; i++) {
     const n = Math.min(i, dziel - i - 1) * krok < 110000 ? 14 : 1;
     for (let j = 0; j < n; j++) luk.push((i + j / n) * krok);
+  }
+  if (orbita.ladRingu) {
+    for (let s = -61200; s <= 2000400; s += KROK_TARASU) {
+      if (s <= 310000 || s >= 1615000) luk.push(s < 0 ? s + orbita.obwod : s);
+    }
+    luk.sort((a, b) => a - b);
+    for (let i = luk.length - 1; i; i--) if (luk[i] - luk[i - 1] < .01) luk.splice(i, 1);
   }
   return orbita.przerwa ? wierszePrzerwy21(orbita, luk, brzegOrbity21(orbita).wiersze) : luk;
 }
@@ -153,10 +161,11 @@ export function korpusOrbity21(P, R, orbita, kurs) {
   for (const s of luk) {
     const a = orbita.kat - s / orbita.r;
     const c = Math.cos(a), t = Math.sin(a);
+    const granica = orbita.ladRingu ? -szerokoscTarasu(orbita, s) : -Infinity;
     const podHala = Math.abs(s - orbita.hala) <= POD_HALA21;
     const wezszy = brzeg !== null && brzeg.szer(s) < W_PELNY; if (wezszy) brzeg.profil(s, B);
     for (let j = 0; j < profil.length; j++) {
-      const b = j - BRZEG_PROFILU, swoj = wezszy && b >= 0 && b < lewe, bok = swoj ? B[2 * b] : profil[j][0], z = swoj ? B[2 * b + 1] : profil[j][1];
+      const b = j - BRZEG_PROFILU, swoj = wezszy && b >= 0 && b < lewe, bok = swoj ? B[2 * b] : Math.max(granica, profil[j][0]), z = swoj ? B[2 * b + 1] : profil[j][1];
       punkty[o++] = cx + (orbita.r + bok) * c;
       punkty[o++] = cy + (orbita.r + bok) * t;
       punkty[o++] = podHala ? zPodHala21(bok, z) : z;

@@ -40,7 +40,7 @@ function ring(swiat, wybor) {
 }
 
 test('tor działa niezależnie od starszych zapisów', () => {
-  const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21, wybierzRing\(przelaczniki\)\)/); assert.doesNotMatch(S, /torWlaczony/);
+  const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21\)/); assert.doesNotMatch(S, /torWlaczony/);
   const M = readFileSync(new URL('../src/gra/tor/modul.js', import.meta.url), 'utf8'); assert.match(M, /if \(startPrzyRingu\(ctx\.uklad\) && [^\n]*PODEJSCIE_TORU\)\) await this\.naStart\(\)/);
 });
 

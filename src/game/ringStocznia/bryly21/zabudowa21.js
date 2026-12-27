@@ -22,7 +22,7 @@ export function odczytajZabudowe21({ miasto = null, tor = null, lewa = null, dwo
 /** `dworce` — lista z `dworce21(orbita)` albo null, gdy gracz je wyłączył; `rozjazdy` — czy tor ma obwód i dodatkowe pasy; `trasa` — gotowa z `utworzTrase21`. */
 export function utworzZabudowe21({ orbita, montaz, dane, rozjazdy = true, dworce = null, trasa = null }) {
   const kawalki = [
-    dane.miasto && orbita.proba?.ksztalt !== 'plaski' && utworzMiasto21({ orbita, montaz, dane: dane.miasto }), dane.tor && utworzTor21({ orbita, dane: dane.tor, rozjazdy, trasa }),
+    dane.miasto && !orbita.ladRingu && utworzMiasto21({ orbita, montaz, dane: dane.miasto }), dane.tor && utworzTor21({ orbita, dane: dane.tor, rozjazdy, trasa }),
     dane.dworce && dworce?.length ? utworzDworce21({ orbita, dane: dane.dworce, dworce }) : null, dane.rozrywka && orbita.miastoB ? utworzRozrywke21({ uklad: orbita.miastoB.uklad, dane: dane.rozrywka }) : null,
     dane.lewa ? utworzLewaStrone21({ orbita, dane: dane.lewa }) : null
   ].filter(Boolean);

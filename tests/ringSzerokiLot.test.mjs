@@ -2,103 +2,124 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { celePodrozy, kuleFizyki } from '../src/gra/naped/kule.js';
-import { przylotRingu } from '../src/gra/naped/probaRingu.js';
-import { krokKamery, rzutNaEkran, utworzKamere } from '../src/gra/kamera.js';
-import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
-import { modulStoczni } from '../src/gra/stocznia/modul.js';
-import { PODEJSCIE_C } from '../src/gra/stocznia/stanStoczni.js';
+import { krokKamery, utworzKamere } from '../src/gra/kamera.js';
 import { ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
-import { BOK_KOSMOS } from '../src/game/ringSzeroki/wymiary.js';
-import { KRES } from '../src/game/planeta21/uklad.js';
+import { DOL, GORA, LICO, PLECY } from '../src/game/ringSzeroki/wymiary.js';
+import { bazaLotuPrzyCiele, roznicaPionu, zawinPion } from '../src/game/ringSzeroki/horyzont.js';
 import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { strefaPlanety, orientacjaStartu } from '../src/okrety-szkielet/lotPlanetarny.js';
-import { krokHoryzontu, nowyHoryzont } from '../src/okrety-szkielet/horyzont.js';
+import { krokHoryzontu, nowyHoryzont, HORYZONT } from '../src/okrety-szkielet/horyzont.js';
 import { punktPowrotu, trasaPodrozy, trasaWolna } from '../src/okrety-szkielet/naped/trasa.js';
 import { przecinaLadRingu } from '../src/okrety-szkielet/naped/trasaRingu.js';
 import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
-import { NAPED } from '../src/okrety-szkielet/naped/automat.js';
+import { NAPED, NapedGracza } from '../src/okrety-szkielet/naped/automat.js';
+import { nowyRingAi, ogladajRing, ograniczPredkosc } from '../src/okrety-szkielet/ai/ring.js';
+import { planDolotu } from '../src/okrety-szkielet/wezwania/dolot.js';
 import { DT } from '../src/okrety-szkielet/stale.js';
 import { daneModelu } from './helpers/aiScena.mjs';
 
 const blisko = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} ≠ ${y}`);
-const szerokosci = [80000, 150000, 220000];
-function swiat(ksztalt, szerokosc = 150000, wariant = {}, seed = 20261213) {
-  const uklad = zbudujDuzyUklad(seed, 'wyl', ksztalt ? { ksztalt, szerokosc, ...wariant } : null);
-  const e = uklad.planets.find(p => p.ringTN), ring = e.ringTN, o = ring.plan.orbita;
+function swiat(seed = 20261213) {
+  const uklad = zbudujDuzyUklad(seed), e = uklad.planets.find(p => p.ringTN);
   const u = { X: e.x, Y: -e.y }, kule = kuleFizyki(uklad, u), k = kule.find(q => q.id === 'earth');
   const cel = celePodrozy(uklad, u).find(c => c.id === 'start').punkt;
-  return { uklad, e, ring, o, u, kule, k, cel };
+  return { uklad, u, kule, k, cel, r: e.ringTN.plan.orbita.r, port: e.ringTN.port };
 }
 
-test('dzisiejszy ring i płaski z przylotem do bramy kończą podróż w dawnym miejscu, dziobem w stronę G0001', () => {
-  const d = swiat(null), p = swiat('plaski', 150000, { przylot: 'brama' });
-  assert.equal(d.k.probaRingu, undefined);
-  assert.deepEqual(d.cel, p.cel);
-  assert.deepEqual(przylotRingu(d.ring), { ...d.ring.port, z: 0 });
-  blisko(Math.hypot(d.cel.x, d.cel.y), d.o.r + 18000);
-  assert.equal(d.cel.z, 0);
-  blisko(Math.cos(d.cel.kurs - Math.atan2(d.cel.y, d.cel.x)), -1);
-});
-
-test('F9 z wyborem „do bramy” przywraca również prowadzenie kamery na G0001', () => {
-  const { o, ring, u } = swiat('plaski', 150000, { przylot: 'brama' });
-  const kam = utworzKamere(1600, 900), brama = { ...ring.port, y: -ring.port.y, z: 0 };
-  const uklad = { rim: o.r, droga: { przekroj: { os: 0 }, orbita: o },
-    punkty: { porty: [], podejscia: { BRAMA: brama } }, srodekRingu: ring.plan.srodek };
-  kam.ring = utworzKadrRingu(uklad);
-  const przelaczniki = { wartosc: id => id === PODEJSCIE_C.id ? 'PRZYLOT' : 'brama' };
-  modulStoczni.podejscie.call({ uklad }, { kam, u, przelaczniki, F: { ustawGracza() {} } });
-  assert.equal(kam.ring.start, brama);
-});
-
-test('panorama: 40°, oba brzegi i miejsce na Ziemię, Home zawsze do bramy', () => {
-  for (const seed of [0, 7, 20261213]) for (const szer of szerokosci) {
-    const { o, ring, u, kule, k, cel } = swiat('plaski', szer, { przylot: 'gora' }, seed);
-    const kam = utworzKamere(1600, 900);
-    kam.ring = utworzKadrRingu({ rim: o.r, droga: { przekroj: { os: 0 }, orbita: o }, punkty: { porty: [] }, srodekRingu: ring.plan.srodek });
-    const c = krokKamery(kam, { dt: DT, u, poza: [cel.x, cel.y, cel.z], kule: [] });
-    blisko(kam.kat, 40);
-    const p = punktPowrotu(cel, kule, cel);
-    assert.ok(p.port && p.z === 0);
-    blisko(p.x, ring.port.x - u.X); blisko(p.y, -ring.port.y - u.Y);
-    blisko(Math.cos(cel.kurs - Math.atan2(p.y - cel.y, p.x - cel.x)), 1);
-    const brzeg = (bok, z) => rzutNaEkran(c, u.X - (o.r + bok) * Math.cos(cel.kurs), u.Y - (o.r + bok) * Math.sin(cel.kurs), z);
-    const doki = brzeg(BOK_KOSMOS, 0), gory = brzeg(BOK_KOSMOS - szer, 8000);
-    assert.ok(doki.przed && gory.przed && doki.y < 900 && gory.y > 90 && doki.y > gory.y + 300);
-    blisko(doki.x, 800); blisko(gory.x, 800);
-    assert.equal(przecinaLadRingu(cel, p, k), false);
+test('TRAVEL TO i Home mają wspólny cel przed G0001, z dziobem w stronę bramy', () => {
+  for (const seed of [0, 7, 20261213]) {
+    const { r, k, u, kule, port, cel } = swiat(seed);
+    assert.ok(k.ladRingu && k.plyta);
+    blisko(cel.x, port.x - u.X); blisko(cel.y, -port.y - u.Y);
+    blisko(Math.hypot(cel.x, cel.y), r + 18000);
+    blisko(Math.cos(cel.kurs - Math.atan2(cel.y, cel.x)), -1);
+    assert.equal(cel.z, 0);
+    for (const bok of [LICO - 6000, PLECY + 6000]) {
+      const powrot = punktPowrotu({ x: r + bok, y: 0, z: -75000 }, kule, cel);
+      assert.deepEqual(powrot, { ...cel, port: true });
+    }
   }
 });
 
-test('poziom nad i pod lądem płaskim do 60 km pozostaje poziomem pokładu nawet poniżej KRES', () => {
-  const { k, o } = swiat('plaski', 220000), d = swiat(null);
-  const t = (k, x, z) => {
+test('pion w locie i kamera zachowują kurs i ciągłość przy obu krawędziach w obie strony', () => {
+  const { k, r } = swiat(), m = new Float64Array(9);
+  const srodek = (LICO + PLECY)/2;
+  for (const kierunek of [1, -1]) {
     const H = nowyHoryzont();
-    krokHoryzontu(H, k, { x, y: 0, z }, true, false, DT);
-    return H.t;
-  };
-  for (const z of [-60000, -5000, 0, 5000, 60000]) {
-    const r = o.r + BOK_KOSMOS - 220000;
-    assert.ok(Math.hypot(r, z) < k.R + KRES);
-    assert.equal(t(k, r, z), 0);
-    assert.equal(t(d.k, r, z), 1);
-    assert.equal(t(k, k.R + 135000, z), 1);
-    assert.equal(t(k, r - 30000, z), 1);
-    assert.equal(t(k, r, 100000), 1);
+    let t0;
+    function krok(bok, z) {
+      const x = r + bok;
+      krokHoryzontu(H, k, { x, y: 0, z }, false, false, DT);
+      const t = H.t;
+      bazaLotuPrzyCiele(k, x, 0, z, m, t);
+      blisko(m[3], 0); blisko(m[4], 1); blisko(m[5], 0); // kierunek styczny nie obraca się
+      if (t0 !== undefined) {
+        const a = m[6], b = m[8];
+        for (const alfa of [0, .5]) {
+          const u = zawinPion(t0 + roznicaPionu(t0, t)*alfa);
+          bazaLotuPrzyCiele(k, x, 0, z, m, u);
+          assert.ok(a*m[6] + b*m[8] >= Math.cos(HORYZONT.tempo*DT) - 1e-9, `skok ${t0} → ${t}`);
+        }
+      }
+      t0 = t;
+    }
+    const a = srodek - kierunek * 24000, b = srodek + kierunek * 24000;
+    for (let z = 0; z >= DOL + 2000; z -= 10) krok(a, z);
+    blisko(H.t, -kierunek);
+    for (let i = 0; i <= 3600; i++) {
+      const kat = i*Math.PI/3600;
+      krok(srodek - kierunek*24000*Math.cos(kat), DOL + 2000 - 24000*Math.sin(kat));
+      if (i === 1800) blisko(Math.abs(H.t), 2);
+    }
+    // Krążenie przy dolnej krawędzi, wielokrotnie przez szew ±π.
+    for (let i = 0; i < 7200; i++) krok(srodek + kierunek*24000*Math.cos(i*Math.PI/1800), DOL - 24000);
+    for (let z = DOL - 24000; z <= 0; z += 10) krok(b, z);
+    blisko(H.t, 0);
   }
 });
 
-test('trasy z obu stron Ziemi omijają bryłę wszystkich ułożeń, także z atmosfery pod ringiem', () => {
-  for (const ksztalt of ['plaski', 'ziemia', 'kosmos']) for (const szer of szerokosci) {
-    const { k, kule, cel } = swiat(ksztalt, szer);
-    for (const z of [-500000, 0, 500000]) for (const r of [k.R + 138000, k.R + 3000000]) for (let i = 0; i < 16; i++) {
-      const start = { x: r * Math.cos(i * Math.PI / 8), y: r * Math.sin(i * Math.PI / 8), z };
+async function scena(S, p) {
+  const { k, kule, uklad } = S;
+  const sc = new ScenaSzkieletu({ atlas: await daneModelu('atlas') }, { gracz: 'atlas', kukly: [], szkielet: 'rzadki', masy: 'gra' });
+  sc.planeta21 = strefaPlanety(k, { R: k.R, w: 2, h: 2, profil: { regolit: false } });
+  sc.naped = utworzNapedSceny(sc);
+  sc.naped.rozkaz('kule', kule, null, { skala: uklad.skalaOrbit });
+  sc.gracz.ustawPoze(p.x, p.y, p.z, p.kurs, 0, 0, 0, orientacjaStartu(sc.planeta21, p.x, p.y, p.z, p.kurs));
+  return sc;
+}
+
+test('port, ląd, plecy i dolna krawędź mają ten sam pion w sterach R, kadłubie i kamerze', async () => {
+  const S = swiat(), { k, r } = S;
+  for (const [bok, z, nx, nz] of [[18000, 0, 0, 1], [LICO-6000, -75000, -1, 0], [PLECY+6000, -75000, 1, 0],
+    [(LICO + PLECY)/2, DOL - 16000, 0, -1]]) {
+    const x = r + bok, sc = await scena(S, { x, y: 0, z, kurs: -Math.PI/2 });
+    const b = sc.gracz.model.bodies[0], R = sc.gracz.model.D._refreshRot(b);
+    blisko(R[2], nx); blisko(R[5], 0); blisko(R[8], nz);
+    const poz = [x, 0, z], u = { X: 0, Y: 0 }, kam = utworzKamere(1600, 900);
+    const c = krokKamery(kam, { dt: DT, u, poza: poz, kule: [] });
+    ustawKamerePlanety(c, k, [], new Float64Array(9), [0, 0, 0], poz, u);
+    blisko(-(nx*c.przod[0] + nz*c.przod[2]), Math.cos(40*Math.PI/180));
+    sc.wejscie.gora = true;
+    for (let i = 0; i < 60; i++) sc.krok();
+    assert.ok(nx*b.vel.x + nz*b.vel.z > 60 && Math.abs(b.vel.y) < 1);
+  }
+  const H = nowyHoryzont();
+  krokHoryzontu(H, k, { x: r, y: 0, z: 0 }, false, false, DT);
+  krokHoryzontu(H, k, { x: r-15200, y: 0, z: -75000 }, false, true, DT, true);
+  assert.equal(H.t, -1, 'zejście z platformy od razu z pionem nad lądem');
+});
+
+test('trasy z obu stron Ziemi omijają port i całą obręcz, również spod dolnej krawędzi', () => {
+  const { k, kule, cel, r } = swiat();
+  for (const z of [-500000, DOL - 8000, -75000, 0, 500000]) for (const d of [k.R + 138000, r - 35000, r + 3000000]) {
+    for (let i = 0; i < 16; i++) {
+      const start = { x: d * Math.cos(i*Math.PI/8), y: d * Math.sin(i*Math.PI/8), z };
       for (const [a, b] of [[start, cel], [cel, start]]) {
         const trasa = trasaPodrozy(a, b, kule);
-        assert.ok(trasaWolna(a, trasa, kule), JSON.stringify({ ksztalt, szer, a, b, trasa }));
+        assert.ok(trasaWolna(a, trasa, kule), JSON.stringify({ a, b, trasa }));
         let od = a;
         for (const p of trasa) {
-          assert.ok(!przecinaLadRingu(od, p, k), JSON.stringify({ ksztalt, szer, od, p }));
+          assert.ok(!przecinaLadRingu(od, p, k), JSON.stringify({ od, p }));
           od = p;
         }
         blisko(od.x, b.x); blisko(od.y, b.y); blisko(od.z, b.z);
@@ -107,93 +128,59 @@ test('trasy z obu stron Ziemi omijają bryłę wszystkich ułożeń, także z at
   }
 });
 
-const walce = [['ziemia', -1], ['kosmos', 1]];
-for (const [ksztalt, pion] of walce) test(`odlot u podnóża gór najpierw nabiera wysokości nad pasmem (${ksztalt})`, () => {
-  for (const szer of szerokosci) for (const znak of [-1, 1]) {
-    const { k, o, kule, cel } = swiat(ksztalt, szer);
-    let p = { x: -o.r - pion * 6300, y: 0, z: znak * (szer / 6 - 100) };
-    for (const q of trasaPodrozy(p, cel, kule)) {
-      assert.ok(!przecinaLadRingu(p, q, k));
-      p = q;
-    }
-  }
-});
-
-async function scena({ k, cel, kule, uklad }) {
-  const sc = new ScenaSzkieletu({ atlas: await daneModelu('atlas') }, { gracz: 'atlas', kukly: [], szkielet: 'rzadki', masy: 'gra' });
-  sc.planeta21 = strefaPlanety(k, { R: k.R, w: 2, h: 2, profil: { regolit: false } });
-  sc.naped = utworzNapedSceny(sc);
-  sc.naped.rozkaz('kule', kule, null, { skala: uklad.skalaOrbit });
-  sc.gracz.ustawPoze(cel.x, cel.y, cel.z, cel.kurs, 0, 0, 0, orientacjaStartu(sc.planeta21, cel.x, cel.y, cel.z, cel.kurs));
-  return sc;
-}
-
-for (const [ksztalt, pion] of walce) test(`kadłub, kamera i ster R mają ten sam pion w słońcu, w nocy i na brzegu (${ksztalt})`, async () => {
-  for (const start of ['slonce', 'noc']) for (const z of [0, -110000, 110000]) {
-    const S = swiat(ksztalt, 220000, { start }), { cel, ring, o, k } = S;
-    assert.equal(k.plyta, undefined);
-    assert.equal(k.bramaRingu, undefined);
-    assert.equal(cel.z, 0);
-    const sc = await scena({ ...S, cel: { ...cel, z } });
-    const n = Math.hypot(cel.x, cel.y), nx = pion * cel.x / n, ny = pion * cel.y / n;
-    blisko(n, o.r + pion * 6000);
-    const { slonce, srodek } = ring.plan, dx = slonce.x - srodek.x, dy = slonce.y - srodek.y;
-    const padanie = (nx * dx + ny * dy) / Math.hypot(dx, dy);
-    if (start === 'noc') blisko(padanie, -pion);
-    else if (pion < 0) blisko(padanie, -Math.cos(98 * Math.PI / 180));
-    else assert.ok(padanie > 0.50 && padanie < 0.65);
-    const b = sc.gracz.model.bodies[0], R = sc.gracz.model.D._refreshRot(b);
-    blisko(R[2], nx); blisko(R[5], ny); blisko(R[8], 0);
-    b.pos.z = z; // Na skraju stawiamy dokładnie środek masy. Ustawienie pozy umieszcza tam oś modelu.
-    sc.wejscie.gora = true;
-    sc.krok();
-    assert.equal(sc.horyzont.t, pion);
-    const poz = [cel.x, cel.y, z], u = { X: 0, Y: 0 }, kam = utworzKamere(1600, 900);
-    const c = krokKamery(kam, { dt: DT, u, poza: poz, kule: [] });
-    ustawKamerePlanety(c, k, [], new Float64Array(9), [0, 0, 0], poz, u, false, sc.horyzont.t);
-    blisko(-(nx * c.przod[0] + ny * c.przod[1]), Math.cos(40 * Math.PI / 180));
-    for (let i = 1; i < 60; i++) sc.krok();
-    assert.ok(nx * b.vel.x + ny * b.vel.y > 60 && Math.abs(b.vel.z) < 1);
-  }
-});
-
-for (const szer of szerokosci) test(`Home w locie z panoramy ${szer/1000} km kończy podróż przed bramą G0001 i nie przecina lądu`, async () => {
-  const S = swiat('plaski', szer), { k, cel, kule } = S, sc = await scena(S), b = sc.gracz.model.bodies[0];
+for (const [nazwa, bok, z] of [['z orbity', -203000, -35000], ['znad lądu', LICO - 6000, -75000], ['z pleców', PLECY + 6000, -75000],
+  ['spod dolnej krawędzi', -1000, DOL - 15000]]) test(`Home ${nazwa} kończy podróż przed bramą G0001`, async () => {
+  const S = swiat(), { cel, k, kule, r } = S, a = Math.atan2(cel.y, cel.x);
+  const p = { x: (r+bok)*Math.cos(a), y: (r+bok)*Math.sin(a), z, kurs: a - Math.PI/2 };
+  const sc = await scena(S, p), b = sc.gracz.model.bodies[0];
   assert.ok(sc.powrotDoPlaszczyzny().podroz);
-  const p = punktPowrotu(cel, kule, cel);
-  sc.naped.rozkaz('lec', { id: 'poziom', nazwa: 'Ring', ...p });
-  let poprzedni = { ...b.pos };
-  for (let i = 0; i < 100 / DT && !sc.naped.ostatniaPodroz; i++) {
-    sc.krok();
-    assert.ok(!przecinaLadRingu(poprzedni, b.pos, k));
-    poprzedni = { ...b.pos };
-  }
-  assert.equal(sc.naped.ostatniaPodroz?.id, 'poziom', sc.naped.podroz?.etap);
-  assert.ok(Math.hypot(b.pos.x - p.x, b.pos.y - p.y) < NAPED.przylot);
-  assert.ok(Math.abs(b.pos.z) < NAPED.przylotZ + 10);
-  assert.ok(Math.cos(sc.gracz.kurs() - p.kurs) > .99);
-});
-
-for (const ksztalt of ['plaski', 'ziemia', 'kosmos']) test(`Podróż znad Ziemi do celu „Ring Terra Novy” kończy się w miejscu startu próby ${ksztalt}`, async () => {
-  const S = swiat(ksztalt), { cel, k } = S, sc = await scena(S), b = sc.gracz.model.bodies[0];
-  const r = k.R + 147000, a = Math.atan2(cel.y, cel.x);
-  const x = r * Math.cos(a), y = r * Math.sin(a), z = -35000;
-  sc.gracz.ustawPoze(x, y, z, a, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, a));
-  sc.naped.rozkaz('lec', { id: 'start', nazwa: 'Ring Terra Novy', ...cel });
+  sc.naped.rozkaz('lec', { id: 'poziom', nazwa: 'Ring', ...punktPowrotu(p, kule, cel) });
   let poprzedni = { ...b.pos };
   for (let i = 0; i < 180 / DT && !sc.naped.ostatniaPodroz; i++) {
     sc.krok();
     assert.ok(!przecinaLadRingu(poprzedni, b.pos, k), `${sc.naped.podroz?.etap}, ${JSON.stringify(b.pos)}`);
     poprzedni = { ...b.pos };
   }
-  assert.equal(sc.naped.ostatniaPodroz?.id, 'start', sc.naped.podroz?.etap);
+  assert.equal(sc.naped.ostatniaPodroz?.id, 'poziom', sc.naped.podroz?.etap);
   assert.ok(Math.hypot(b.pos.x - cel.x, b.pos.y - cel.y) < NAPED.przylot);
-  assert.ok(Math.abs(b.pos.z - cel.z) < NAPED.przylotZ + 10);
+  assert.ok(Math.abs(b.pos.z) < NAPED.przylotZ + 10);
   assert.ok(Math.cos(sc.gracz.kurs() - cel.kurs) > .99);
-  if (ksztalt !== 'plaski') {
-    // Po oddaniu sterów przez automat stabilizator obraca kadłub do lokalnego pionu.
-    for (let i = 0; i < 3 / DT; i++) sc.krok();
-    const R = sc.gracz.model.D._refreshRot(b), pion = ksztalt === 'kosmos' ? 1 : -1;
-    assert.ok(pion * (R[2]*cel.x + R[5]*cel.y) > 0.999 * Math.hypot(cel.x, cel.y));
+});
+
+test('ręczny hipercruise pod O przerywa lot przed lądem, plecami i spodem także przy wyłączonych ścianach portu', () => {
+  const { k, r } = swiat();
+  for (const [bok, z, yaw, kat] of [[-90000, -75000, 0, 0], [90000, -75000, Math.PI, 0], [0, DOL - 90000, 0, Math.PI/2]]) {
+    const n = new NapedGracza(), H = nowyHoryzont();
+    n.ustawKule([k], null, { skala: 600 });
+    const s = { x: r + bok, y: 0, z, yaw, kat, vx: 0, vy: 0, vz: 0, omega: 0, horyzont: H };
+    n.przelaczHiper();
+    let v = 0;
+    for (let i = 0; i < 30 / DT; i++) {
+      krokHoryzontu(H, k, s, false, false, DT);
+      const o = n.krok(s, { naprzod: true }, DT);
+      const p = { x: s.x, y: s.y, z: s.z };
+      s.x += o.vx*DT; s.y += o.vy*DT; s.z += o.vz*DT;
+      s.vx = o.vx; s.vy = o.vy; s.vz = o.vz; s.yaw += o.omega*DT; s.kat = o.kat;
+      assert.ok(!przecinaLadRingu(p, s, k));
+      v = Math.max(v, n.hc.speed);
+      if (!n.zajety()) break;
+    }
+    assert.ok(v > 2000 && !n.zajety(), `v=${v}, bok=${s.x-r}, z=${s.z}`);
+  }
+});
+
+test('pilot NPC hamuje przed obiema ścianami i spodem, a wezwanie nie stawia kadłuba w lądzie', () => {
+  const { k, r, kule } = swiat();
+  const sc = { naped: { kule } }, A = { ring: nowyRingAi() };
+  const b = { pos: { x: r, y: 0, z: -75000 } };
+  const ok = { model: { bodies: [b] }, d: { obrys: { x0: -800, x1: 800, y0: -100, y1: 100, z0: -100, z1: 100 } } };
+  assert.ok(planDolotu({ klucz: 'atlas', m: 1700, szer: 200 }, { ...b.pos, kurs: 0 }, { kule }).blad);
+  for (const [bok, z, vx, vz] of [[LICO-4000, -75000, 500, 0], [PLECY+1000, -75000, -500, 0], [0, DOL-300, 0, 500]]) {
+    b.pos.x = r + bok; b.pos.z = z;
+    ogladajRing(sc, ok, A);
+    const V = [vx, 150, vz];
+    ograniczPredkosc(A.ring, V);
+    assert.ok(Math.hypot(V[0], V[2]) < 250);
+    assert.equal(V[1], 150);
   }
 });

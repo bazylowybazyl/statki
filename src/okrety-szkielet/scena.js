@@ -928,7 +928,7 @@ export class ScenaSzkieletu {
         if (!this.planeta21.ustepuje && this.planeta21.osrodek) osrodekStrefy(this.planeta21);
       }
       const H = this.horyzont, automat = !!(nap?.kinematyka || nap?.stery);
-      krokHoryzontu(H, this.planeta21?.k ?? null, b.pos, this.wejscie.gora || this.wejscie.dol, automat && !nap.reczny3D, DT);
+      krokHoryzontu(H, this.planeta21?.k ?? null, b.pos, this.wejscie.gora || this.wejscie.dol, automat && !nap.reczny3D, DT, !!nap?.tor);
       if (this.planeta21) this.planeta21.horyzont = H.k === this.planeta21.k ? H.t : NaN;
       const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
       s.obrotZ = 0;
@@ -1061,6 +1061,7 @@ export class ScenaSzkieletu {
     // statki w ringu przed ścianami: ściana ma ostatnie słowo
     st.ruchRinguMs = st.ringMs = 0;
     if (this.ruchRingu !== null) { const a = performance.now(); this.ruchRingu.krok(this, duch); st.ruchRinguMs = performance.now() - a; }
+    this.naped?.gruntLadu?.krok(this, duch);
     if (this.ring !== null) { const a = performance.now(); this.ring.krok(this, duch); st.ringMs = performance.now() - a; }      // okręty i ich odłamy na ścianach ringu
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku

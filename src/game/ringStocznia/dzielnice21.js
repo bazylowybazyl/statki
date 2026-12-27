@@ -21,7 +21,7 @@ export function rozwiniecie21(o) {
   const okres = o.obwod / powtorzenia;
   const zespoly = Math.max(1, Math.round(o.obwod / 146000));
   const u = { okres, skala: okres / P.L, powtorzenia, zespol: o.obwod / zespoly, zespoly };
-  if (o.proba?.ksztalt === 'plaski') u.plaski = true;
+  if (o.ladRingu) u.plaski = true;
   return u;
 }
 
@@ -93,7 +93,7 @@ export function wPorcie21(o, luk, t, r = 0) {
   if (o.przerwa && wPrzerwie21(o, luk, r)) return true;
   // Miasto rozrywki (`src/game/miastoB/wyciecia21.js`) zastępuje swój kawałek planu, a przy t ≤ 0 pas pasażu przy kanale.
   if (o.miastoB && o.miastoB.usuwa(luk, t, r)) return true;
-  if (o.proba?.ksztalt === 'plaski' && pozaWyspa21(o, luk, t, r)) return true;
+  if (o.ladRingu && pozaWyspa21(o, luk, t, r)) return true;
   if (t-r >= P.zaplecze) return false;
   const i = pol(luk / o.obwod) * o.liczba;
   const zapas = r / o.krok;

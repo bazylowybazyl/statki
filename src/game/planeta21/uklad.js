@@ -64,7 +64,11 @@ export function bazaLotu(x, y, z, R, m, t = NaN, zPionu = z) {
   const poziom = Math.sqrt(x*x + y*y), a = poziom ? x/poziom : 1, b = poziom ? y/poziom : 0;
   if (Number.isNaN(t)) t = horyzontZWysokosci(h);
   const cel = t < 0 ? -Math.PI / 2 : Math.atan2(poziom, zPionu);
-  const kat = cel * (t*t*(3 - 2*Math.abs(t))), s = Math.sin(kat), c = Math.cos(kat);
+  // Na spodzie obręczy pion przechodzi przez −Z. Drugi łuk kończy się
+  // w tej samej pozie przy t = −2 i +2, więc na szwie nie zmienia się kurs.
+  const u = Math.abs(t) - 1;
+  const kat = u > 0 ? cel + (Math.sign(t)*Math.PI - cel) * (u*u*(3 - 2*u)) : cel * (t*t*(3 - 2*Math.abs(t)));
+  const s = Math.sin(kat), c = Math.cos(kat);
   m[0] = 1 - a*a*(1-c); m[1] = -a*b*(1-c); m[2] = -a*s;
   m[3] = m[1]; m[4] = 1 - b*b*(1-c); m[5] = -b*s;
   m[6] = a*s; m[7] = b*s; m[8] = c;

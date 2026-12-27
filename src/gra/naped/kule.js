@@ -17,8 +17,6 @@ import { graNaFizyke, fizykaNaGre } from '../uklad.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
 import { plytaTN } from '../wezwania/teren.js';
 import { punktNadDyskiem } from '../../okrety-szkielet/naped/dysk.js';
-import { przylotRingu } from './probaRingu.js';
-import { kierunekRingu } from '../../game/ringSzeroki/wymiary.js';
 
 /** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
 export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', venus: 'Wenus', earth: 'Ziemia', mars: 'Mars', jupiter: 'Jowisz',
@@ -59,14 +57,10 @@ export function kuleFizyki(uklad, u) {
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
     if (p?.ringTN) {
-      const { proba, port, plan, zew, nad } = p.ringTN, Z = out[out.length-1];
+      const { ladRingu, plan, zew, nad } = p.ringTN, Z = out[out.length-1];
       Z.ringZew = zew; Z.nadRingiem = nad;
-      if (!kierunekRingu(proba)) Z.plyta = plytaTN(plan.orbita.r);
-      if (proba) Z.probaRingu = proba;
-      if (proba?.ksztalt === 'plaski') {
-        graNaFizyke(u, port.x, port.y, g);
-        Z.bramaRingu = { x: g[0], y: g[1], z: 0, kurs: port.kurs };
-      }
+      Z.plyta = plytaTN(plan.orbita.r);
+      if (ladRingu) Z.ladRingu = ladRingu;
     }
     // Sam pył nie zatrzymuje okrętu, więc trasa go nie omija.
     if (p?.pierscienie && !p.pierscienie.pyl) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
@@ -123,7 +117,7 @@ export function celePodrozy(uklad, u = null) {
   for (const p of pl) {
     out.push({ id: p.id, nazwa: nazwaCiala(p.id, p.label || p.name), rodzaj: 'planeta' });
     if (p.id === 'earth') {
-      const port = p.ringTN?.proba ? przylotRingu(p.ringTN) : p.ringTN?.port;
+      const port = p.ringTN?.port;
       const g = port && u ? graNaFizyke(u, port.x, port.y, [0, 0]) : [0, -ODSTEP_STARTU];
       out.push({ id: 'start', nazwa: port ? 'Ring Terra Novy' : 'Start (kukły)', rodzaj: 'punkt', punkt: { x: g[0], y: g[1], z: port?.z ?? 0, kurs: port?.kurs } });
     }

@@ -1,7 +1,6 @@
-// Wspólne rozwinięcie lądu. S rośnie od R01 zgodnie z ruchem w kanale, D od krawędzi
-// kosmicznej (w pionie od -Z). Jedna komórka szumu ma zawsze dwóch sąsiadów na obwodzie.
-import { cofniecieLadu21, glebiaWyspy21 } from '../ringStocznia/wyspy21.js';
-import { BOK_KOSMOS, BOK_LADU, POZIOM_LADU, kierunekRingu } from './wymiary.js';
+// S rośnie od R01 z ruchem w kanale, d od dolnej krawędzi ku portowi.
+// Jedna komórka szumu ma zawsze dwóch sąsiadów na obwodzie.
+import { GORA, DOL, LICO, PLECY, S_RONDA, Z_RONDA, PRZELECZ, POWROT } from './wymiary.js';
 
 const TAU = Math.PI * 2;
 const gladko = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -23,24 +22,20 @@ function szum(u, v, n, seed) {
 }
 
 export function utworzLad(o) {
-  const { r, kat, proba: P } = o, W = P.szerokosc;
-  const kierunek = kierunekRingu(P), pion = kierunek !== 0;
-  const O = TAU * r, seed = Math.imul(P.seed ?? 21, 1664525) ^ 0x216c80b;
-  const poczatek = pion ? 0 : BOK_KOSMOS - BOK_LADU;
-  const z = pion ? 0 : POZIOM_LADU;
-  const profil = { u: 0, od: 0, zero: 0, spod: 0, cos: 0, sin: 0 };
-  // Koszt wysp i zatok tylko raz na cały przekrój.
+  const { r, kat, seed: ziarno } = o.ladRingu, W = GORA - DOL;
+  const O = TAU * r, seed = Math.imul(ziarno ?? 21, 1664525) ^ 0x216c80b;
+  const profil = { u: 0, od: 0, do: W, spod: LICO - PLECY, cos: 0, sin: 0, luk: 0, przelecz: 0 };
+  // Stare szyny i dolny pas w przerwie między miastami potrzebują miejsca pod z = −5050.
+  // Kadłub kończy się przed obniżeniem półki. Góra znów zachodzi na kil pod miastem B.
   function przekroj(s) {
-    const luk = s - Math.round(s / O) * O;
-    const a = kat - luk / r;
+    const luk = s - Math.round(s / O) * O, a = kat - luk / r;
     profil.cos = Math.cos(a);
     profil.sin = Math.sin(a);
+    profil.luk = luk;
     profil.u = luk / O;
-    profil.od = poczatek + (pion ? 0 : cofniecieLadu21(o, luk));
-    profil.zero = pion ? 0 : Math.max(profil.od, poczatek + glebiaWyspy21(o, luk)) + 1100;
-    // Pod wystającym łukiem szybkiego toru podnosimy dno. Nie zamykamy w przejeździe pojazdów.
-    const tor = pion ? 0 : gladko((luk - 1480000) / 20000) * gladko((1670000 - luk) / 20000);
-    profil.spod = mieszaj(-2450, -800, tor);
+    profil.do = W - 2300 * gladko((luk - 303000) / 6800) * gladko((1623000 - luk) / 6800);
+    const odl = Math.min(Math.abs(luk - PRZELECZ), Math.abs(luk - POWROT));
+    profil.przelecz = 1 - gladko((odl - 18000) / 12500);
     return profil;
   }
 
@@ -48,7 +43,6 @@ export function utworzLad(o) {
   // współrzędną na obwodzie, więc zmiana szerokości nie rozciąga samego krajobrazu.
   function probka(p, d, out) {
     const u = p.u;
-    const teren = pion ? 1 : gladko((d - p.zero) / 4600);
     const v = d * .001;
     const duze = szum(u, v / 55, 601, seed);
     const mokro = szum(u + .092, v / 26, 1297, seed + 1);
@@ -59,15 +53,14 @@ export function utworzLad(o) {
     const rysa = szum(x + y * 430 / O, y / 6.7, 7963, seed + 4);
     const rumosz = szum(x - y * 255 / O, y / 2.45, 20231, seed + 5);
     const drobne = szum(x, y / .67, 59879, seed + 6);
-    const brzeg = (pion ? Math.min(d, W - d) : W - d) * .001;
-    const wglab = Math.min(1, W / 127000);
-    const pas = brzeg / wglab + (duze - .5) * 12 + skos * 7;
-    const gory = 1 - gladko((pas - 7) / 26);
+    const brzeg = d * .001;
+    const pas = brzeg + (duze - .5) * 12 + skos * 7;
+    const gory = (1 - gladko((pas - 7) / 19)) * (1 - gladko((brzeg - 27) / 8)) * (1 - p.przelecz);
     const lancuch = 1 - Math.abs(2 * grzbiet - 1 + .26 * (rysa - .5) + .12 * (rumosz - .5));
     const gran = 1 - Math.abs(2 * rysa - 1 + .23 * (rumosz - .5));
     const skala = 1 - Math.abs(2 * rumosz - 1);
     const faldy = .59 * lancuch + .26 * gran + .11 * skala + .04 * drobne;
-    const sciana = 1 - gladko(brzeg / (6.2 * wglab));
+    const sciana = 1 - gladko(brzeg / 6.2);
     const szczyt = Math.min(7970, 1700 + 3000 * duze + 4200 * faldy);
     const masyw = mieszaj(180 + 6180 * faldy * faldy + 570 * skos, Math.max(4050, szczyt), sciana);
 
@@ -78,27 +71,31 @@ export function utworzLad(o) {
     const rozlew = gladko((mokro + .24 * skos - .56) / .31);
     const koryto = (.009 + rozlew * .115) * 27800;
     const jezioro = (mokro + .34 * (rysa - .5) + .14 * (rumosz - .5) - .823) * 19300;
-    const prog = gory * 7300 + (1 - teren) * 6500;
-    const woda = Math.max(koryto - Math.abs(rzeka), jezioro) - prog;
+    const prog = gory * 7300 + 8000 * (1 - gladko((p.do - d) / 10500));
+    const dx = p.luk - S_RONDA, dy = d + DOL - Z_RONDA;
+    const plac = 1 - gladko((Math.sqrt(dx*dx + dy*dy) - 15300) / 3400);
+    const woda = Math.max(koryto - Math.abs(rzeka), jezioro) - prog - plac * 15000;
     const stok = gladko(-woda / 5200);
     const pagorki = 125 + 1480 * duze * duze * (.18 + .82 * faldy) + 540 * skos
       + 225 * (rysa - .5) + 93 * (rumosz - .5) + 31 * (drobne - .5);
     const grunt = 54 + Math.max(0, -woda * .031) * (1 - stok) + stok * Math.max(36, pagorki);
-    out.h = z + teren * mieszaj(grunt, masyw, gory);
+    const skraj = 1 - gladko((p.do - d) / 11900);
+    const wzgorza = mieszaj(Math.min(1980, grunt + skraj * (180 + 1290 * faldy)), masyw, gory);
+    out.h = mieszaj(wzgorza, 210, plac);
     out.woda = woda;
     out.rzeka = rzeka;
-    out.koryto = koryto - prog;
-    out.las = .53 * mokro + .31 * rysa + .38 * rumosz + .23 * (drobne - .5);
+    out.koryto = koryto - prog - plac * 15000;
+    out.las = plac + .53 * mokro + .31 * rysa + .38 * rumosz + .23 * (drobne - .5);
     return out;
   }
 
   function punkt(p, d, h, out) {
-    const rho = pion ? r + kierunek * h : r + BOK_KOSMOS - d;
+    const rho = r + LICO - h;
     out.x = rho * p.cos;
     out.y = rho * p.sin;
-    out.z = pion ? d - W / 2 : h;
+    out.z = DOL + d;
     return out;
   }
 
-  return { kierunek, pion, r, kat, obwod: O, szerokosc: W, poczatek, z, przekroj, probka, punkt };
+  return { r, kat, obwod: O, szerokosc: W, przekroj, probka, punkt };
 }

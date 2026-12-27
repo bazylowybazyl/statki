@@ -1,36 +1,44 @@
-// Jedna strefa dla sterów, pozy startu i kamery, także podczas wymiany danych planety.
-// x, y, z w metrach względem środka Ziemi, w osiach sceny. Poza pasem wynik NaN oddaje ster zwykłemu horyzontowi.
-import { BOK_KOSMOS, kierunekRingu } from './wymiary.js';
-import { bazaLotu, KRES } from '../planeta21/uklad.js';
+// Układ lotu wokół obręczy. Ten sam pion prowadzi kadłub, stery i kamerę.
+// Współrzędne w metrach od środka Ziemi, w osiach sceny.
+import { DOL, GORA, LICO, PLECY } from './wymiary.js';
+import { bazaLotu } from '../planeta21/uklad.js';
 
-const ZASIEG = 60000, PRZEJSCIE_WALCA = 18000;
+const SRODEK = (LICO + PLECY) / 2;
+const ZASIEG = 38000; // od strony Ziemi kończymy jeszcze ponad KRES
+const doJednego = t => Math.max(0, Math.min(1, t));
 
-const pozaWalcem = (P, bok, z) => Math.max(Math.abs(z) - P.szerokosc / 2, Math.abs(bok) - ZASIEG);
-
-// Przy zewnętrznym pokładzie pion biegnie od osi, więc nawet na skraju pasa nie ma składowej Z.
-// Dalej płynnie wraca promień kuli. Ujemny pion wewnętrznego pokładu obsługuje już sama bazaLotu.
-export function bazaLotuPrzyCiele(k, x, y, z, m, t) {
-  const P = k.probaRingu;
-  let zPionu = z;
-  if (kierunekRingu(P) > 0) {
-    const poza = pozaWalcem(P, Math.sqrt(x*x + y*y) - P.r, z);
-    zPionu *= Math.max(0, Math.min(1, poza / PRZEJSCIE_WALCA));
+/** Obrót od +Z w ćwiartkach obrotu. Pod dolną krawędzią −2 i +2 to ten sam pion.
+ * W porcie pozostaje poziom doków. Poza obręczą NaN oddaje ster zwykłemu horyzontowi. */
+export function horyzontRingu(k, x, y, z) {
+  const bok = Math.sqrt(x*x + y*y) - k.ladRingu.r;
+  if (Math.abs(bok) >= ZASIEG || z > 12000 || z < DOL - ZASIEG) return NaN;
+  if (z >= GORA) return 0;
+  const a = bok - SRODEK, znak = a < 0 ? -1 : 1;
+  if (z < DOL + 2000) {
+    // Mijając spód, obracamy się wokół osi stycznej, przez −Z, w obie strony.
+    return znak * (1 + Math.atan2(DOL + 2000 - z, Math.abs(a)) * (2 / Math.PI));
   }
-  return bazaLotu(x, y, z, k.R, m, t, zPionu);
+  return znak * doJednego((GORA - z) / 14000);
 }
 
-export function horyzontRingu(k, x, y, z) {
-  const P = k.probaRingu, bok = Math.sqrt(x*x + y*y) - P.r;
-  const poklad = kierunekRingu(P);
-  const poza = poklad
-    ? pozaWalcem(P, bok, z)
-    : Math.max(Math.abs(z) - ZASIEG, BOK_KOSMOS - P.szerokosc - bok, bok - BOK_KOSMOS);
-  // Płaski 220 km kończy się tylko 6,8 km ponad orbitą 135 km. Tam lot planety musi już działać w pełni.
-  const przejscie = poklad ? PRZEJSCIE_WALCA : 6000;
-  if (poza >= przejscie) return NaN;
-  // 0 = pokład poziomy, −1 = ku osi, +1 = od osi. Za krawędzią wraca lokalny horyzont.
-  if (poza <= 0) return poklad;
-  const h = Math.sqrt(x*x + y*y + z*z) - k.R;
-  const t = Math.max(0, Math.min(1, (KRES - h) / 15000));
-  return poklad + (t - poklad) * (poza / przejscie);
+// Krótszy łuk również przy przekraczaniu szwu na spodzie. Wspólny dla fizyki i interpolacji obrazu.
+export function roznicaPionu(a, b) {
+  const d = b - a;
+  return d < -2 ? d + 4 : d > 2 ? d - 4 : d;
+}
+
+export function zawinPion(t) {
+  return t < -2 ? t + 4 : t > 2 ? t - 4 : t;
+}
+
+// Na plecach pion biegnie od osi, więc nawet na dole nie ma składowej Z.
+// Na odlocie płynnie wraca promień kuli. Wysokość zawsze mierzymy względem planety.
+export function bazaLotuPrzyCiele(k, x, y, z, m, t) {
+  let zPionu = z;
+  if (k.ladRingu && t > 0) {
+    const bok = Math.sqrt(x*x + y*y) - k.ladRingu.r;
+    const poza = Math.max(Math.abs(bok) - ZASIEG, DOL - ZASIEG - z, z - 12000);
+    zPionu *= doJednego(poza / 2000);
+  }
+  return bazaLotu(x, y, z, k.R, m, t, zPionu);
 }

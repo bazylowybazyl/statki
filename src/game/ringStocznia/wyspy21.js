@@ -1,4 +1,4 @@
-// Płaski ring Terra Novy. Łuk s od R01, głębokość t od brzegu planu (bok = −2160 m), dodatnia ku Ziemi.
+// Tarasy nad lądem Terra Novy. Łuk s od R01, głębokość t od brzegu planu (bok = −2160 m), dodatnia ku Ziemi.
 // Przebieg krawędzi czytają zarówno wyspy zabudowy jak i grunt, który pod nie wchodzi. Nie powtarzamy wysp
 // co okres planu. Współrzędne na końcu okrążenia odpowiadają ujemnym kilometrom przy R01.
 // Środki dworców miejskich na dużej Ziemi, w metrach. Ich zgodności z dworce21 pilnuje test.
@@ -61,8 +61,7 @@ export function pozaWyspa21(o, luk, t, r) {
   return t + r + los(kwartal) * Math.min(2000, .66 * g) > g;
 }
 
-/** Wysunięcie lądu od brzegu kanału [m]. W portach ma wejść pod tył cokołu. Szersze wycięcie
- * zostawia otwarty tor i Zapadlisko w Palmie. Łagodne przejścia dla rzadkiej siatki gruntu. */
+// Miejsce pod podstawę dworca, port lub Palmę.
 export function cofniecieLadu21(o, luk) {
   const s = lukOdPortu(o, luk);
   if (s < -20000 || s > 2000000) return 0;
@@ -72,10 +71,28 @@ export function cofniecieLadu21(o, luk) {
     const d = Math.min(Math.abs(s - 2.5 * K) - 7.5 * K, Math.abs(s - 26 * K) - 5 * K);
     return 4020 * gladko((5800 - d) / 4200);
   }
-  if (s < 1750000) {
-    const p = o.przerwa;
-    return p ? 11000 * gladko((s - p.od * K + 8800) / 7600) * gladko((p.do * K + 8800 - s) / 7600) : 0;
-  }
+  if (s < 1750000) return 0;
   const palma = o.miastoB ? 15000 * gladko((40000 - Math.abs(s - 1014 * K)) / 11200) : 0;
   return Math.max(palma, 15700 * gladko((9600 - Math.abs(s - PN_M1)) / 7300));
+}
+
+// Zostawiamy całe wnętrze tunelu oraz kil pod kanałem. Dawny nawis 22,1 km zostaje
+// pod Palmą i na obu grodziach zamykających przerwę. Pomiędzy wyspami lico jest na 6,4 km.
+// Zmiana szerokości jest liniowa pomiędzy wspólnymi przekrojami obrazu i pola odległości.
+export const KROK_TARASU = 400;
+function szerokosc(o, s) {
+  const przyGrodzi = o.przerwa && (Math.abs(s - o.krok * o.przerwa.od) < 2800 || Math.abs(s - o.krok * o.przerwa.do) < 2800);
+  if (przyGrodzi || (s > 1850000 && s < 1990000)) return 22100;
+  return Math.min(22100, Math.max(6400, 3100 + glebia(s)));
+}
+export function szerokoscTarasu(o, luk, wynik) {
+  const s = lukOdPortu(o, luk);
+  if (s < -61000 || s > 2000000) {
+    if (wynik) wynik.stok = 0;
+    return 6400;
+  }
+  const i = Math.floor(s / KROK_TARASU) * KROK_TARASU;
+  const a = szerokosc(o, i), stok = (szerokosc(o, i + KROK_TARASU) - a) / KROK_TARASU;
+  if (wynik) wynik.stok = stok;
+  return a + (s - i) * stok;
 }

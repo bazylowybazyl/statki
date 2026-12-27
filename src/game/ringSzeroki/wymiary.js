@@ -1,9 +1,5 @@
-// Od osi kanału do zewnętrznej krawędzi doków [m]. Szerokość z F2 obejmuje także ten pas.
-export const BOK_KOSMOS = 11800;
-export const BOK_LADU = -2160;
-export const POZIOM_LADU = -435;
-
-// Znak pionu względem promienia walca. Zero oznacza zwykły pokład w płaszczyźnie gry.
-export function kierunekRingu(proba) {
-  return proba?.ksztalt === 'kosmos' ? 1 : proba?.ksztalt === 'ziemia' ? -1 : 0;
-}
+// Odległości w metrach od zera portu i od osi kanału (bok dodatni na zewnątrz).
+export const SZEROKOSC = 150000, GORA = -5000, DOL = -SZEROKOSC;
+export const LICO = -6000, PLECY = 4000;
+export const S_RONDA = 2040000, Z_RONDA = -95000;
+export const PRZELECZ = 2060000, POWROT = 2460000;

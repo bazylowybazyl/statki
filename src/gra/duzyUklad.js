@@ -26,7 +26,6 @@ import { lukBramy21, WLOT_21 } from '../game/ringStocznia/bramy21.js';
 import { wymiaryStoczni } from '../game/ringStocznia/ukladStoczni.js';
 import { pierscienieSwiata } from '../game/pierscienie/uklad.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
-import { ustawProbeRingu } from './ringSzeroki/wybor.js';
 
 export const PRZELACZNIK_UKLADU = Object.freeze({
   id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'duzy',
@@ -142,7 +141,7 @@ function ringZiemi(k, SUN) {
  * (`uklad.ladowanie`), bez wyboru gra zaczyna się przy ringu Ziemi. Każde ciało dostaje `p.ladowanie`
  * (nazwa pola z jednej planety w skali lotu: promień i strefa ciała, którego nie rysuje się w skali mapy).
  */
-export function zbudujDuzyUklad(seed, tryb = 'wyl', proba = null) {
+export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   const uklad = zbudujUklad(seed, { orbity: SKALA_DUZEGO_UKLADU, srodek: 0 });
   uklad.duzy = true;
   uklad.SUN.r = CIALA_DUZE.sun.R;
@@ -159,7 +158,8 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl', proba = null) {
     osadz(p, CIALA_DUZE[p.id]);
     if (p.id === 'earth') {
       p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
-      ustawProbeRingu(p, proba, seed);
+      const o = p.ringTN.plan.orbita;
+      o.ladRingu = p.ringTN.ladRingu = p.ladowanie.ladRingu = { r: o.r, kat: o.kat, seed };
     }
     // Pierścienie (`src/data/pierscienie.js`): obraz, bryły, zderzenia i trasy biorą je stąd; współrzędne sceny.
     const pierscienie = pierscienieSwiata(p.id, p.x, p.y, p.ladowanie.R, uklad.SUN.x, uklad.SUN.y);

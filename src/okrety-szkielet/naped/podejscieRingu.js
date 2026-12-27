@@ -2,6 +2,7 @@
 import { HIPER_RECZNY, HYPERCRUISE_RING as P, HYPERCRUISE_TUNE } from '../../data/driveModes.js';
 import { bramaWPrzerwie21, lukBramy21, najblizszaBrama21 } from '../../game/ringStocznia/bramy21.js';
 import { wejscieWDysk } from './dysk.js';
+import { doLaduRingu } from './trasaRingu.js';
 
 const OSIE = { n: [0, 0, 1], e1: [1, 0, 0], e2: [0, 1, 0] };
 const PROBEK = 128;
@@ -87,11 +88,22 @@ function brama(r, G, x, y, z) {
 
 /** D to jednostkowy kierunek ruchu łącznie z pionem. Limit [m/s] dotyczy całej prędkości.
  * Wywołuj również podczas hamowania. Punkt przed bramą służy wyłącznie do wskazania w HUD. */
-export function podejscieRingu(r, ring, s, D, hamowanie, dt, orbita = false) {
+export function podejscieRingu(r, ring, s, D, hamowanie, dt, orbita = false, kule = null) {
   r.limit = r.droga = r.odstep = r.odleglosc = Infinity;
   r.wyjdz = false; r.brama = r.x = r.y = r.z = 0;
+  if (ring?.pas) przyPorcie(r, ring, s, D, orbita);
+  else r._pas.ring = null;
+  // Wielkie koło prowadzi tylko poniżej KRES. Jego styczna przecinałaby obręcz mimo wolnej orbity.
+  if (!orbita && kule) for (let i = 0; i < kule.length; i++) {
+    const k = kule[i];
+    if (!k.ladRingu) continue;
+    r.droga = Math.min(r.droga, doLaduRingu(k, s.x-k.x, s.y-k.y, s.z-k.z, D.x, D.y, D.z, P.luz, Infinity, true));
+  }
+  return limitPodejscia(r, hamowanie, dt);
+}
+
+function przyPorcie(r, ring, s, D, orbita) {
   const p = r._pas;
-  if (!ring?.pas) { p.ring = null; return r; }
   if (p.ring !== ring) przekroj(p, ring);
   const x = s.x - ring.x, y = s.y - ring.y, z = s.z;
   const rho = Math.sqrt(x*x + y*y), R = Math.sqrt(x*x + y*y + z*z);
@@ -104,6 +116,9 @@ export function podejscieRingu(r, ring, s, D, hamowanie, dt, orbita = false) {
       (p.gora - p.dol) * .5 + P.luz, p.od - P.luz, p.do + P.luz, Infinity);
   }
   if (p.promien && r.odstep <= HIPER_RECZNY.odlot) przyTorze(r, p, x, y, z, D, orbita, R);
+}
+
+function limitPodejscia(r, hamowanie, dt) {
   if (r.droga === Infinity) return r;
   // Zapas boczny kadłuba jest już w obwiedni. Do przejścia zostawiamy dodatkowo drogę na
   // wytracenie prędkości oraz czas na zmianę kursu. Dwa kroki pokrywają ruch dyskretny.

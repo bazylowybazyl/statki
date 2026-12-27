@@ -2,7 +2,7 @@ import { SimClock } from '../../game/simClock.js';
 import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
 import { bazaLotu, bezGruntu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
-import { bazaLotuPrzyCiele, horyzontRingu } from '../../game/ringSzeroki/horyzont.js';
+import { bazaLotuPrzyCiele, horyzontRingu, roznicaPionu, zawinPion } from '../../game/ringSzeroki/horyzont.js';
 import { PLANETY_LOTU, miejsceLotu } from './planetyLotu.js';
 import { STARTY_PRZESTRZENI } from '../pierscienie/starty.js';
 import { kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
@@ -58,7 +58,7 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false, 
   if (c.naObwodzie) return;      // łuk toru schodzi pod 310 km, ale kamerą rządzi szyna
   const x = pozycja[0] + u.X, y = pozycja[1] + u.Y, z = pozycja[2];
   const dx = x - k.x, dy = y + k.y;
-  if (k.probaRingu && Number.isNaN(t)) t = horyzontRingu(k, dx, dy, z);
+  if (k.ladRingu && Number.isNaN(t)) t = horyzontRingu(k, dx, dy, z);
   if (dx*dx + dy*dy + z*z >= (k.R + KRES)**2 && !(Math.abs(t) > 0)) return;
   bazaLotuPrzyCiele(k, dx, dy, z, m, t);
   c.bazaLotu = m; c.promienLotu = k.R;
@@ -111,7 +111,7 @@ const OKO = { x: 0, y: 0, z: 0 };
 const HORYZONT_OBRAZU = { id: null, poprz: NaN, t: NaN };
 function horyzontObrazu(k, alpha) {
   const H = HORYZONT_OBRAZU;
-  return H.id === (k.id ?? 'planeta21') ? H.poprz + (H.t - H.poprz) * alpha : NaN;
+  return H.id === (k.id ?? 'planeta21') ? zawinPion(H.poprz + roznicaPionu(H.poprz, H.t) * alpha) : NaN;
 }
 
 // Punkt gruntu albo wody na promieniu kursora (o, d w układzie fizyki) → out, false — promień idzie w niebo. Bez niego działa nad
@@ -153,7 +153,7 @@ function lotNad(ctx) {
   const { u } = ctx, czesci = new Map();
   let skale = [1, 1];
   const lot = { m: new Float64Array(9), o: [0,0,0], predkosc: [0,0], ostatnio: -Infinity,
-    lokalnie: k => ({ id: k.id, x: k.x - u.X, y: -k.y - u.Y, R: k.R, minSkok: k.atm + ZAPAS_KUL.planeta, probaRingu: k.probaRingu }),
+    lokalnie: k => ({ id: k.id, x: k.x - u.X, y: -k.y - u.Y, R: k.R, minSkok: k.atm + ZAPAS_KUL.planeta, ladRingu: k.ladRingu }),
     ustaw(obraz) {
       const { k } = obraz;
       lot.panel?.ustaw(null);

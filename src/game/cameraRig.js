@@ -813,15 +813,6 @@ export function stepCameraRigRoll(rig, input, tune = CAMERA_RIG_DEFAULTS) {
   return rig;
 }
 
-// Próba szerokiego ringu. Przy punkcie dolotu z góry zablokowany kadr patrzy na Ziemię pod zwykłym kątem 40°.
-// Po oddaleniu o połowę wysokości przylotu wraca do północy. Zasięg nie sięga bramy ani pokładu.
-export function azymutPanoramyRingu(p, x, y, z, az) {
-  const d2 = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2;
-  if (d2 >= .25 * p.z * p.z) return az;
-  const w = Math.min(1, (.5 - Math.sqrt(d2) / p.z) / .4);
-  return az + wrapPi(p.kurs - Math.PI / 2 - az * Math.PI / 180) * (180 / Math.PI) * w*w*(3 - 2*w);
-}
-
 // Prowadzenie w ringu. Cel przesuwamy w górę świata zamiast wyprzedzać
 // prędkością wzdłuż ekranu (przy niskim oku takie wyprzedzenie przebija strop).
 // r.kierunek w radianach sceny, az / kat w stopniach kamery perspektywy.

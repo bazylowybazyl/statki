@@ -2,7 +2,7 @@
 // poziom zastępuje 4×4 całe płaty poprzedniego przez 8×8 dwukrotnie drobniejszych.
 // Okno jedzie co dwa płaty. Zewnętrzny pas siada na trójkątach rodzica jeszcze
 // przed przesunięciem okna. Przekroje skrajne mają również burtę i zamknięte dno.
-import { BOK_KOSMOS } from './wymiary.js';
+import { DOL, LICO } from './wymiary.js';
 
 const N = 16, RZAD = N + 1, WIERZCH = RZAD * RZAD;
 const PAS = RZAD * 2, KAFEL = WIERZCH + PAS * 3;
@@ -25,7 +25,6 @@ function poziom(l, poczatek) {
 // Dane tej samej kolumny w double. Na kartę trafia gruby początek (wielokrotność
 // 8192 m) i mała reszta. Węzeł najpierw odejmuje początek oka, dopiero dodaje resztę.
 export function siatkaLadu(lad) {
-  const doSrodka = lad.kierunek < 0;
   const poziomy = [];
   let ile = 0;
   for (let l = 0; l < POZIOMY; l++) {
@@ -39,7 +38,7 @@ export function siatkaLadu(lad) {
   const indeks = new Uint32Array(ile * 6 * (N * N + 3 * N));
   const surowe = new Float64Array(KAFEL * 3);
   const probka = { h: 0, woda: 0, las: 0 }, xyz = { x: 0, y: 0, z: 0 };
-  const O = lad.obwod, W = lad.szerokosc, skalaDali = Math.min(W - lad.poczatek, O / BAZA);
+  const O = lad.obwod, W = lad.szerokosc, skalaDali = Math.min(W, O / BAZA);
   const stan = { u: 0, v: 0, vOka: 0, dal: 0, x: 0, y: 0, z: 0, ile: 0, liczba: 0, nowe: 0, zmiana: false,
     od: new Int32Array(POZIOMY), do: new Int32Array(POZIOMY) };
 
@@ -83,7 +82,7 @@ export function siatkaLadu(lad) {
     for (let i = 0; i <= N; i++) {
       const u = (tx * N + i) / (N * L.nx), p = lad.przekroj(u * O);
       for (let j = 0; j <= N; j++) {
-        const v = od + j * dv, d = p.od + v * (W - p.od);
+        const v = od + j * dv, d = p.od + v * (p.do - p.od);
         lad.probka(p, d, probka);
         zapisz(k, i * RZAD + j, u, v, skala, p, d, probka.h, 0);
         if ((j === 0 && !ty) || (j === N && doV === 1)) {
@@ -93,8 +92,8 @@ export function siatkaLadu(lad) {
         }
       }
       const a = WIERZCH + 2 * PAS + 2 * i;
-      zapisz(k, a, u, od, skala, p, p.od + od * (W - p.od), p.spod, 2);
-      zapisz(k, a + 1, u, doV, skala, p, p.od + doV * (W - p.od), p.spod, 2);
+      zapisz(k, a, u, od, skala, p, p.od + od * (p.do - p.od), p.spod, 2);
+      zapisz(k, a + 1, u, doV, skala, p, p.od + doV * (p.do - p.od), p.spod, 2);
     }
     for (let i = 0; i <= N; i++) {
       for (let j = 0; j <= N; j++) {
@@ -138,10 +137,10 @@ export function siatkaLadu(lad) {
       for (let y = L.y; y < L.y + L.h; y++) {
         if (pod && y >= dziecko.y / 2 && y < (dziecko.y + dziecko.h) / 2) continue;
         const k = (L.poczatek + (ix % L.w) * L.h + (y % L.h)) * KAFEL;
-        pas(k, N, N, !doSrodka);
-        if (!y) pas(k + WIERZCH, N, 1, doSrodka);
-        if (y + 1 === L.ny) pas(k + WIERZCH + PAS, N, 1, !doSrodka);
-        pas(k + WIERZCH + 2 * PAS, N, 1, doSrodka);
+        pas(k, N, N, false);
+        if (!y) pas(k + WIERZCH, N, 1, true);
+        if (y + 1 === L.ny) pas(k + WIERZCH + PAS, N, 1, false);
+        pas(k + WIERZCH + 2 * PAS, N, 1, true);
       }
     }
   }
@@ -149,14 +148,13 @@ export function siatkaLadu(lad) {
   function ustaw(x, y, z) {
     const rho = Math.sqrt(x * x + y * y);
     const u = modulo((lad.kat - Math.atan2(y, x)) / (2 * Math.PI), 1);
-    const d = lad.pion ? z + W / 2 : lad.r + BOK_KOSMOS - rho;
-    const od = lad.przekroj(u * O).od;
-    const h = lad.pion ? (rho - lad.r) * lad.kierunek : z;
+    const d = z - DOL, koniec = lad.przekroj(u * O).do;
+    const h = lad.r + LICO - rho;
     // W panoramie oba brzegi muszą mieć rozdzielczość wystarczającą do odczytania rzek.
     // Wysoko nad obręczą środek okna płynnie przesuwa się znad oka na środek pasa.
-    stan.vOka = Math.max(0, Math.min(1, (d - od) / (W - od)));
+    stan.vOka = Math.max(0, Math.min(1, d / koniec));
     const v = .5 + (stan.vOka - .5) * Math.max(0, 1 - Math.max(0, Math.abs(h) - 15000) / (W - 15000));
-    const dal = Math.max(0, Math.abs(h) - 8500, od - d, d - W) / skalaDali;
+    const dal = Math.max(0, Math.abs(h) - 8500, -d, d - koniec) / skalaDali;
     stan.u = u; stan.v = v; stan.dal = dal;
     stan.x = Math.round(x / KROK) * KROK;
     stan.y = Math.round(y / KROK) * KROK;

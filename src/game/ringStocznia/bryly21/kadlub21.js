@@ -1,3 +1,4 @@
+import { szerokoscTarasu } from '../wyspy21.js';
 // KADŁUB RINGU JAKO POLE ODLEGŁOŚCI (czyste, wzorem, bez wypieku): zamknięty profil `profilKadluba21` ciągnięty po łuku, z tym, co wycinają z niego
 // hala C (obniżony pokład), przerwa na tor szybkiego ruchu (ściany miast, tunel, szyby, otwory w dnie) i ujście Zapadliska w mieście rozrywki.
 // Gdzie brzeg od strony kosmosu jest węższy, burtę liczy `burta21.js`.
@@ -64,6 +65,7 @@ export class Kadlub21 {
     // profile od zwykłego do obniżonego pod halą C: między wierszami siatki pokład schodzi po prostej
     this.profile = Array.from({ length: STOPNI + 1 }, (_, i) => new Wielokat21(profil.map(([y, z]) => [y, z + (zPodHala21(y, z) - z) * i / STOPNI]))); this.wiersz = o.obwod / 3072 / 14;
     const brzeg = o.przerwa ? brzegOrbity21(o) : null; this.burta = brzeg !== null && brzeg.miasta.length > 0 ? new Burta21(brzeg, o.krok, o.obwod, Wielokat21, profil, BRZEG_PROFILU) : null;
+    this.stok = 0;
     this.przerwa = null; const puste = [], pelne = [];
     if (o.przerwa) {
       const P = opisPrzerwy21(o), a = P.krawedzie[0].s, b = o.przerwa.do * o.krok, [[t0, t1, d0, d1]] = P.krawedzie[1].otwory;
@@ -100,6 +102,11 @@ export class Kadlub21 {
       if (odHali > -POD_HALA21 - W && odHali < POD_HALA21 + W) { const s = Math.floor((odHali + o.hala) / W) * W - o.hala, a = Math.abs(s) <= POD_HALA21 ? 1 : 0, b = Math.abs(s + W) <= POD_HALA21 ? 1 : 0; pod = (a + (b - a) * (odHali - s) / W) * STOPNI; }
       const st = pod | 0, P = this.profile[st]; let q = P.Q; q[0] = bok; q[1] = z; P.czytaj(); d = q[2]; ny = q[3]; nz = q[4];
       if (pod > st) { const f = pod - st, H = this.profile[st + 1]; q = H.Q; q[0] = bok; q[1] = z; H.czytaj(); d += (q[2] - d) * f; ny += (q[3] - ny) * f; nz += (q[4] - nz) * f; const l = Math.sqrt(ny * ny + nz * nz); if (l > 1e-6) { ny /= l; nz /= l; } }
+    }
+    if (o.ladRingu && bok < -2400) {
+      const bokLica = -szerokoscTarasu(o, luk, this);
+      const k = 1 / Math.sqrt(1 + this.stok*this.stok), e = (bokLica - bok) * k;
+      if (e > d) { d = e; nx = -this.stok * k; ny = -k; nz = 0; }
     }
     const G = this.przerwa;
     if (G !== null) {
