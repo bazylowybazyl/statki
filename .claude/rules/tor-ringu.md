@@ -55,7 +55,7 @@ paths:
 
 ## Ląd Ziemi
 
-- Tylko szeroki ring (`orbita.ladRingu`, flaga w `daneToru`). `siec21.js` dołącza `T.siec.lad` i nowe numery z `DROGI_LADU`. Z PORT wybierz „Na ląd” i rusz W.
+- Tylko szeroki ring (`orbita.ladRingu`, flaga w `daneToru`). `siec21.js` dołącza `T.siec.lad` i nowe numery z `DROGI_LADU`. W PORT wezwij platformę przez U. Gdy stacja prowadzi okręt lub trzyma go przed wyruszeniem, E zmienia cel w kolejności Palma Nova, Dookoła, Na ląd. Rusz W.
   Można też wystartować od razu na zjeździe (`tor('start', L.start)`, F9) lub na rondzie (`L.rondo.s0`). E ustawia kierunek z tablicy. Bez wyboru tor główny mija rondo
   przy 90 km/s. Na pełną pętlę wybierz E na dojeździe do ronda i ponownie E na samym rondzie. S zatrzymuje, drugie S na postoju na głównym uruchamia okręt i unosi go o 420 m.
 - `lad21.js` liczy metry po osi szyny, wraz z krzywizną walca. Odcinek 5 wyprowadza z dawnej Struny nad pasami i przechyla na ląd. 6 to zamknięty tor główny na z = −75 km.
@@ -64,8 +64,8 @@ paths:
 - `szynyLadu.js` korzysta z szyn i kila wirażu. Na głównym jedno wygięcie i przęsła widoczne do 440 km od oka. Na łącznikach skraca modele, aż odchyłka krawędzi spadnie poniżej 1 m.
   Na odnodze `wezly` wyznaczają styki prostych i łuków, a zarazem końce przęseł. Przed pierwszym węzłem widać tylko wspólną ćwiartkę ronda i na nią przechodzi fala cewek.
   Pule szyn i kila z lądem mają po 220 miejsc, żeby w kadrze ronda zmieścić obie łącznice, koło, tor główny i odnogę.
-  `kadrLadu.js` obraca kadr z rigu z poziomu obręczy do pełnej ramy okrętu z obrazu, także pod Altem. Na głównym obrót zgadza się z horyzontem t = −1, co pozwala płynnie oddać stery.
-- Sprawdzenie: `node --test tests/tor21Lad.test.mjs`, z `HULLFALL_TESTY_DLUGIE=1` także skrajnia Atlasa na polu kolizji.
+  `kadrLadu.js` obraca kadr z rigu z poziomu obręczy do pełnej ramy okrętu z obrazu, także pod Altem. Na dojeździe do przewrotu kamera przesuwa się na bok i poszerza pole widzenia. Baza kadru podąża za okrętem z tej samej klatki. Alt wygasza ruch na bok. Na głównym obrót zgadza się z horyzontem t = −1. Gdy okręt się unosi, otwarta płyta zostaje na szynie.
+- Sprawdzenie: `node --test tests/tor21Lad.test.mjs tests/tor21KadrLadu.test.mjs tests/tor21ObrazLadu.test.mjs`, z `HULLFALL_TESTY_DLUGIE=1` także skrajnia Atlasa na polu kolizji.
 
 ## Stacja: zamówienie, kolejka, dokowanie
 
