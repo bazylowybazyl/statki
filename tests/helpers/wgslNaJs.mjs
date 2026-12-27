@@ -49,6 +49,7 @@ export function tlumacz(wgsl) {
       const js = o === '==' ? '===' : o === '!=' ? '!==' : o;
       a = { r: LOGICZNE.has(o) ? 'b' : x.r, s: Array.from({ length: n }, (_, i) => {
         const u = x.r === 'u' && !LOGICZNE.has(o);   // u32 zawija się przy 2^32, przesunięcie jest bez znaku
+        if ((o === '<<' || o === '>>') && x.s.length !== y.s.length) blad('WGSL nie przesuwa wektora o liczbę');      // karta odrzuca cały shader
         if (u && o === '*') return `(Math.imul(${skl(x, i)}, ${skl(y, i)}) >>> 0)`;
         const k = `(${skl(x, i)} ${u && o === '>>' ? '>>>' : js} ${skl(y, i)})`;
         if (u && '^&|<<'.includes(o)) return `(${k} >>> 0)`;

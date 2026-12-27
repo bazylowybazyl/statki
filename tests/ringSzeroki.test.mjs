@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { kepyDrzew, MAKS_KEP } from '../src/game/ringSzeroki/drzewa.js';
 import { DataTexture, Matrix4, PerspectiveCamera, Scene } from 'three/webgpu';
 import { srodowisko, zbuduj } from './helpers/swiatlaProbne.mjs';
 import { tlumaczRysunek } from './helpers/wgslPiksel.mjs';
@@ -94,10 +96,11 @@ test('Dawny obwód od rozjazdu do miasta A z miejscem na platformę', () => {
   assert.ok(luz > 900, 'najmniejszy odstęp ' + luz);
 });
 
+const OPIS_DRZEW = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21-drzewa/drzewa.json', import.meta.url), 'utf8'));
 const obrazProbny = () => {
   const l = utworzLad(o), C = { scene: new Scene(), wpisy: [], kroki: [], warmup: { add(w) { C.wpisy.push(w); } }, addFxStep(k) { C.kroki.push(k); } };
   const S = { x: 31000000, y: -56000000 }, t = () => new DataTexture(new Uint8Array(4), 1, 1);
-  return { l, C, S, obraz: obrazLadu(C, l, MAPA_LADU, S, 1.92, { zbocze: t(), grunt: t(), blacha: t() }) };
+  return { l, C, S, obraz: obrazLadu(C, l, MAPA_LADU, S, 1.92, { zbocze: t(), grunt: t(), blacha: t() }, null, null, { opis: OPIS_DRZEW, barwa: t(), ksztalt: t() }) };
 };
 const kamera = (l, S, luk, d, nad, przod) => { const a = l.kat - luk / l.r, r = l.r + LICO - nad; return { position: { x: S.x + r * Math.cos(a), y: S.y + r * Math.sin(a), z: DOL + d }, przod, fov: 50, viewW: 1600, viewH: 900 }; };
 
@@ -149,4 +152,17 @@ test('ląd, domy i podpory w Core3D: rozgrzewka przed grą, jeden krok karty, ci
   assert.equal(obraz.okna.stan.punktow, 0);
   obraz.ustaw(kamera(l, S, 4691500, 75000, 8800, [0, 0, -1]));
   assert.ok(obraz.okna.stan.punktow > 20000 && obraz.okna.stan.punktow < 260000, 'w klatce ' + obraz.okna.stan.punktow);
+});
+
+test('las: shadery wszystkich siatek lądu przechodzą przez tłumacz WGSL, a kępy nie nakładają się na siebie', () => {
+  const { l, C, S, obraz } = obrazProbny();
+  // Karta odrzuca shader z niedozwolonym działaniem w całości i rzecz po prostu się nie rysuje.
+  for (const siatka of C.scene.children) { const b = zbuduj(siatka); tlumaczRysunek(b.vertexShader, { galezie: true }); assert.ok(b.fragmentShader.length > 500, siatka.name); }
+  obraz.ustaw(kamera(l, S, 4643400, 85600, 1000, [0, 0, -1]));
+  const okna = obraz.okna.stan, out = new Float32Array(4 * MAKS_KEP), n = kepyDrzew({ ...okna, odl: 400 }, { przod: [1, 0, 0], polowa: 1.6 }, l, out), zajete = new Set();
+  assert.ok(n > 100 && n < MAKS_KEP, n + ' kęp');
+  for (let k = 0; k < n; k++) {
+    const [i, j, p] = out.subarray(4 * k, 4 * k + 3), ile = 1 << (p - 3);
+    for (let a = 0; a < ile; a++) for (let b = 0; b < ile; b++) { const klucz = (i * ile + a) + ':' + (j * ile + b); assert.ok(!zajete.has(klucz), 'dwie kępy w ' + klucz); zajete.add(klucz); }
+  }
 });

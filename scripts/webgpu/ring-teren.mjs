@@ -22,6 +22,7 @@ async function start() {
   const blad = await js('return h.error'); if (blad) throw Error(blad);
   await js('await h.runFrames(20);return 1');
   raport.swiat = await js('return (' + naStronie + ')()');
+  for (const b of [...new Set(logi.errors().map(String))].slice(0, 8)) console.log('konsola po starcie:', b.slice(0, 700));      // zły shader zgłasza się tylko tutaj
   console.log(`start ${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(raport.swiat));
 }
 async function kadr(nazwa, k, pomiar) {

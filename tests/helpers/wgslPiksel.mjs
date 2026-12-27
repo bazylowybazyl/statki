@@ -43,6 +43,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       if (op === '*' && (x.r === 'm' || y.r === 'm') && x.s.length > 1 && y.s.length > 1) { a = mnozMacierz(x, y); continue; }
       const n = Math.max(x.s.length, y.s.length), js = op === '==' ? '===' : op === '!=' ? '!==' : op;
       a = { r: LOGICZNE.has(op) ? 'b' : x.r, w: x.w, k: x.k, s: Array.from({ length: n }, (_, i) => {
+        if ((op === '<<' || op === '>>') && x.s.length !== y.s.length) blad('WGSL nie przesuwa wektora o liczbę');      // karta odrzuca cały shader
         const u = x.r === 'u' && !LOGICZNE.has(op); if (u && op === '*') return `(Math.imul(${skl(x, i)},${skl(y, i)})>>>0)`;
         const k = `(${skl(x, i)}${u && op === '>>' ? '>>>' : js}${skl(y, i)})`; if (u && '^&|<<'.includes(op)) return `(${k}>>>0)`; return LOGICZNE.has(op) ? k : op === '/' && x.r !== 'f' ? `Math.trunc${k}` : licz(x.r, k);
       }) };

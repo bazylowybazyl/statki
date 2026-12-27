@@ -3,7 +3,7 @@
 // malowany z daleka mają ten sam odcień i przejścia nie widać.
 import { BufferAttribute, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, Sphere, Vector3, Vector4 } from 'three/webgpu';
 import { Discard, Fn, If, abs, acos, atan, attribute, clamp, cos, cross, dot, float, floor, fract, fwidth, int, ivec2, length, max, mix, mod, normalize, select, sin, smoothstep, sqrt, texture, textureLoad,
-  uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, pow } from 'three/tsl';
+  uint, uniform, uniformArray, uvec2, varyingProperty, vec2, vec3, vec4, pow } from 'three/tsl';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
 import { cienCialUniforms, pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPlanety } from '../slonce/swiatloPlanety.js';
@@ -49,7 +49,7 @@ function materialLasu(lad, wypiek, U, D) {
     const l = li(int(clamp(max(max(rx.abs(), ry.abs()).div(440).max(1).log2().ceil(), U.lMin), 2, 7))), sk = lf(float(int(1).shiftLeft(uint(l)))), w = rozklad.element(l).x;
     const tx = lf(float(U.oko.x.bitAnd(int(BOK * 128 - 1))).add(rx).div(sk)), ty = lf(float(U.oko.y).add(ry).div(sk)), i = li(int(floor(tx))), j = li(int(floor(ty))), fx = lf(tx.sub(floor(tx))), fy = lf(ty.sub(floor(ty)));
     const at = (p, q) => ivec2(i.add(int(p)).bitAnd(int(BOK - 1)), j.add(int(q)).bitAnd(int(BOK - 1))), rog = (t) => (p, q) => textureLoad(t, at(p, q)).depth(w), b2 = (f) => mix(mix(f(0, 0), f(1, 0), fx), mix(f(0, 1), f(1, 1), fx), fy);
-    const barwa = vec4(b2(rog(T.barwa))).toVar(), las = lf(clamp(barwa.a.sub(.5).mul(-2), 0, 1)), zab = textureLoad(T.swiatlo, at(0, 0).shiftRight(uint(1))).depth(w).g;
+    const barwa = vec4(b2(rog(T.barwa))).toVar(), las = lf(clamp(barwa.a.sub(.5).mul(-2), 0, 1)), zab = textureLoad(T.swiatlo, at(0, 0).shiftRight(uvec2(1))).depth(w).g;
     // W lesie gęsto, na brzegu rzednie. Pojedyncze drzewa stoją też na łąkach i miedzach, nigdy na skale, w wodzie ani na ulicy.
     const samotne = abs(barwa.a.sub(.5)).lessThan(.03).and(los(24).lessThan(.012)).and(barwa.g.greaterThan(barwa.b.mul(1.3))).and(textureLoad(T.ksztalt, at(0, 0)).depth(w).x.lessThan(.35));
     If(las.greaterThan(los(24).mul(.45).add(.28)).or(samotne).and(zab.lessThan(.2)), () => {
