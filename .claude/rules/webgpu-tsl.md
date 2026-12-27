@@ -308,6 +308,9 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   czas rozkazu wyznacza najdłuższy WĄTEK, nie liczba wątków (64 promienie w jednym wątku blokowały kartę na 26–30 ms,
   jeden promień na wątek dał 0,1 ms na kolumnę). Rozkaz ma limit 65 535 grup na oś, którego atrapa karty w testach nie
   sprawdza.
+- **Pułapka z lasu na ringu (2026-12-27):** (50) przesunięcie bitowe wektora o liczbę (`ivec2 … .shiftRight(uint(1))`) TSL przepuszcza, a WGSL odrzuca
+  cały shader. Pisz `shiftRight(uvec2(1))`. Skutek jest cichy: pipeline z rozgrzewki nie powstaje, siatka ma `visible` i instancje, a nic się nie rysuje, w klatce też
+  nie ma pipeline'u synchronicznego. Błąd stoi tylko w konsoli startu. Tłumacze WGSL w `tests/helpers/` zgłaszają go od razu, więc nowy materiał przepuść przez `tlumaczRysunek`.
 - **Pułapka r183 z czarnych plam na Merkurym (2026-12-24):** (50) materiał z własnym `vertexNode` dostaje w pikselu `positionView`
   odtworzone z rzutu (`cameraProjectionMatrixInverse · clipSpace`), nie z wierzchołka. Z daleka z / w gubi odległość: bliska 59 m,
   100 tys. km i błąd 14 tys. km. Dotyczy wszystkiego, co z niego liczy (`pozycjaWzglOka`). Pozycję bierz z własnego varyingu
