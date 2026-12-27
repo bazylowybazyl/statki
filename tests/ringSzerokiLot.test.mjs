@@ -88,6 +88,26 @@ async function scena(S, p) {
   return sc;
 }
 
+test('wąska grań między przekrojami Atlasa zatrzymuje kadłub już w pierwszym kroku', async () => {
+  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 6567635 / r, rho = r - 10587;
+  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -143745, kurs: a - Math.PI/2 });
+  const g = sc.gracz, grunt = sc.naped.gruntLadu, { rest, n } = g.d.probki, p = new Float64Array(3);
+  // Prześwit mierzymy niezależnie, próbkami powierzchni okrętu do zderzeń.
+  function przeswit() {
+    g.model.liczRame();
+    let min = Infinity;
+    for (let i = 0; i < n; i++) {
+      g.model.zRamyT(rest, 3*i, p);
+      const s = r * (k.ladRingu.kat - Math.atan2(p[1], p[0]));
+      min = Math.min(min, grunt.odstep(s, Math.hypot(p[0], p[1]) - r, p[2]));
+    }
+    return min;
+  }
+  assert.ok(przeswit() < -70);
+  assert.equal(grunt.kontakt(g), true);
+  assert.ok(przeswit() >= 0);
+});
+
 test('port, ląd, plecy i dolna krawędź mają ten sam pion w sterach R, kadłubie i kamerze', async () => {
   const S = swiat(), { k, r } = S;
   for (const [bok, z, nx, nz] of [[18000, 0, 0, 1], [LICO-6000, -75000, -1, 0], [PLECY+6000, -75000, 1, 0],
