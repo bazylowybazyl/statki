@@ -2,7 +2,7 @@
 // Wybór kafli i zasada działania: `kafle.js`.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { BRAK, ILE, KAFEL, NAJWYZSZY, OSTROSC, PAS, PELNY, RAMKA, ROZMIARY, teksel0, utworzKafle } from './kafle.js';
+import { BRAK, ILE, KAFEL, NAJWYZSZY, OSTROSC, PAS, PELNY, RAMKA, ROZMIARY, mnoznikRzedu, teksel0, utworzKafle } from './kafle.js';
 
 const { Break, Fn, If, ceil, Loop, abs, atan, clamp, cross, dot, float, floor, instanceIndex, int, length, log2, max, min, mix, normalize, screenUV, sign, smoothstep, sqrt, step, storage, tan, texture, textureStore, uint, uniform, uvec2, vec2, vec3, vec4 } = TSL;
 const GRUPA = 64, NA_RAZ = 128, KAT_SLONCA = Math.cos(0.4 * Math.PI / 180), WEJSCIE = 260;
@@ -46,12 +46,21 @@ export function kafleKuli(nazwa, zestaw, R) {
   // Atlas rośnie i maleje z odległością (`dopasuj` w `kafle.js`), więc rząd i bok są zmiennymi shadera.
   const wRzedzie = uniform(ROZMIARY[0], 'uint'), bok = uniform(ROZMIARY[0] * PELNY);
   const atlas = ['barwa i woda', 'pochylenie i noc'].map(n => { const t = new THREE.StorageTexture(bok.value, bok.value); t.name = `${nazwa} — kafle: ${n}`; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; return t; });
-  const cpu = utworzKafle(); cpu.stan.rozmiar = 0; cpu.stan.pojemnosc = ROZMIARY[0] ** 2;
+  const maxPoziom = zestaw.maxPoziom ?? NAJWYZSZY;
+  const cpu = utworzKafle(ILE, maxPoziom); cpu.stan.rozmiar = 0; cpu.stan.pojemnosc = ROZMIARY[0] ** 2;
   const indeks = !!zestaw.dane.indeksKafli, tab = indeks ? new Uint32Array(4 * (ILE + MIEJSC)) : cpu.wezly;
   if (indeks) cpu.indeks = tab;
   const dane = new THREE.StorageBufferAttribute(tab, 4), lista = new THREE.StorageBufferAttribute(cpu.lista, 4);
   dane.name = nazwa + ' — drzewo kafli'; lista.name = nazwa + ' — kafle do wypieku';
   const wezly = storage(dane, 'uvec4', dane.count).toReadOnly(), prosby = storage(lista, 'uvec4', NA_RAZ).toReadOnly(), teraz = uniform(0, 'uint'), zapas = uniform(0), T0 = teksel0(R);
+
+  // Współrzędne w obu atlasach. Dzielenie całkowite przez zmienną szerokość
+  // zastępuje jeden mnożnik obliczany przy zmianie rozmiaru.
+  const mnoznik = uniform(mnoznikRzedu(wRzedzie.value), 'uint');
+  function miejsce(nr) {
+    const y = nr.mul(mnoznik).shiftRight(uint(16)).toVar();
+    return uvec2(nr.sub(y.mul(wRzedzie)), y).mul(uint(PELNY));
+  }
 
   // ── Wypiek ──
   const kernel = Fn(() => {
@@ -70,7 +79,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = zestaw.chlodneLampy
       ? noc.z.sub(noc.x).div(max(jas, 1e-5)).mul(0.5).add(0.5)
       : clamp(noc.z.div(max(jas, 1e-5)), 0, 1);
-    const gdzie = uvec2(p.w.mod(wRzedzie).mul(uint(PELNY)).add(x), p.w.div(wRzedzie).mul(uint(PELNY)).add(y)).toVar();
+    const gdzie = miejsce(p.w).add(uvec2(x, y)).toVar();
     const s = clamp(g.div(POCHYL), -1, 1).toVar();
     // Jeden kanał na wodę i cień gór: na wodzie cienia nie ma. Środek (128) to suchy grunt w słońcu, w górę woda, w dół cień.
     textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda.mul(127).sub(cien.mul(128)).add(128).div(255)));
@@ -79,7 +88,7 @@ export function kafleKuli(nazwa, zestaw, R) {
   const ileGrup = [0, 1, 1]; kernel.count = ileGrup;
 
   // ── Odczyt ──
-  const zMiejsca = (nr, w) => uvec2(nr.mod(wRzedzie), nr.div(wRzedzie)).toVec2().mul(PELNY).add(RAMKA).add(w.mul(KAFEL)).div(bok);
+  const zMiejsca = (nr, w) => miejsce(nr).toVec2().add(RAMKA).add(w.mul(KAFEL)).div(bok);
   // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
   function nocKafla(b) {
     const c = b.w, jas = b.z.mul(b.z).mul(JASNOC);
@@ -98,9 +107,9 @@ export function kafleKuli(nazwa, zestaw, R) {
   }
   /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
   function punkt(dir, poziomow, A, B, waga) {
-    const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, NAJWYZSZY).toUint().toVar(), kom = st.mul(2).toVar();
+    const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, maxPoziom).toUint().toVar(), kom = st.mul(2).toVar();
     function zejdz() {
-      Loop({ start: uint(0), end: uint(NAJWYZSZY), type: 'uint', condition: '<' }, () => {
+      Loop({ start: uint(0), end: uint(maxPoziom), type: 'uint', condition: '<' }, () => {
         If(L.greaterThanEqual(cel), () => { Break(); });
         const c = uvec2(kom).bitAnd(uvec2(1)).toVar(), w = wezly.element(nr).toVar(), slowo = c.y.equal(uint(0)).select(w.x, w.y), d = c.x.equal(uint(0)).select(slowo.bitAnd(uint(0xffff)), slowo.shiftRight(uint(16))).toVar();
         If(d.equal(uint(BRAK)), () => { Break(); });
@@ -157,7 +166,8 @@ export function kafleKuli(nazwa, zestaw, R) {
     if (s && s.dot(slonce) < KAT_SLONCA) { slonce.copy(s); cpu.wyczysc(); }
     kam.teraz = Math.max(1, teraz_ms) >>> 0;
     if (cpu.dopasuj(kam, stan.ekran)) {
-      wRzedzie.value = ROZMIARY[cpu.stan.rozmiar]; bok.value = wRzedzie.value * PELNY; stan.mb = Math.round(bok.value * bok.value * 8 / 1e6);
+      wRzedzie.value = ROZMIARY[cpu.stan.rozmiar]; mnoznik.value = mnoznikRzedu(wRzedzie.value);
+      bok.value = wRzedzie.value * PELNY; stan.mb = Math.round(bok.value * bok.value * 8 / 1e6);
       // Sam nowy rozmiar zwalnia teksturę karty. Bez `needsUpdate` grupy wiązań trzymałyby zwolnioną.
       for (const t of atlas) { t.setSize(bok.value, bok.value); t.needsUpdate = true; }
     }

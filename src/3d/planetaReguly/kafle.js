@@ -11,6 +11,9 @@ export const OSTROSC = 1.15, PAS = 0.3;
 /** Ile poziomów mieści pamięć o tylu kaflach w rzędzie (`ROZMIARY`): z daleka planeta potrzebuje kilku grubych i resztę karty oddaje. Miara: 2, 23, 67 i 133 MB. */
 const DO_POZIOMU = [0, 2, 3, Infinity], ZWLOKA = 2500;
 export const teksel0 = R => R * Math.PI / 2 / KAFEL;
+// Dla każdego numeru kafla iloraz całkowity to (nr * mnożnik) >>> 16.
+// Zaokrąglenie w górę dodaje mniej niż ILE / 65536, czyli mniej niż krok 1 / 24.
+export const mnoznikRzedu = szerokosc => Math.ceil(65536 / szerokosc);
 
 /** Kierunek z miejsca na ścianie: `s`, `t` 0…1. To samo robi `kierunekKafla` w `kafleTSL.js`. */
 export function kierunekKafla(sciana, s, t, out, o = 0) {
@@ -23,7 +26,7 @@ export function kierunekKafla(sciana, s, t, out, o = 0) {
  * Drzewo kafli. `krok(kam)` co klatkę: `kam` = { x, y, z } oko w promieniach planety, { fx…, rx…, ux… } osie kamery, `tx`, `ty` tangensy połowy kadru, `px` kąt piksela,
  * `teraz` [ms], `najwyzej` ile kafli wolno dziś policzyć. Zwraca liczbę kafli do wypieku (`lista`: ściana, poziom, x, y, miejsce na kafel).
  */
-export function utworzKafle(ile = ILE) {
+export function utworzKafle(ile = ILE, maxPoziom = NAJWYZSZY) {
   const dzieci = new Uint16Array(4 * ile).fill(BRAK), rodzic = new Uint16Array(ile).fill(BRAK), ktore = new Uint8Array(ile), poziom = new Uint8Array(ile), sciana = new Uint8Array(ile), kx = new Uint16Array(ile), ky = new Uint16Array(ile);
   const uzyty = new Uint32Array(ile), potomkow = new Uint8Array(ile), sr = new Float64Array(3 * ile), zajety = new Uint8Array(ile);
   /** Tablica dla shadera: dwa słowa z numerami dzieci, chwila wypieku [ms], zapas. */
@@ -102,7 +105,7 @@ export function utworzKafle(ile = ILE) {
     let n = 0; for (let s = 5; s >= 0; s--) if (widoczny(kam, s, sr[3 * s], sr[3 * s + 1], sr[3 * s + 2], 0)) stos[n++] = s;
     while (n) {
       const nr = stos[--n], L = poziom[nr], j = 3 * nr; uzyty[nr] = stan.krok;
-      if (L >= NAJWYZSZY) continue;
+      if (L >= maxPoziom) continue;
       wOsiach(kam, sciana[nr], sr[j], sr[j + 1], sr[j + 2], L);
       if (1 / (1 << L) <= piksel(kam, L) * cel) continue;
       for (let k = 0; k < 4; k++) {

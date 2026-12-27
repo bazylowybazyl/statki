@@ -11,5 +11,7 @@ export function zestawMarsa() {
   });
   // Jednocześnie ciepłe LED i chłodne kopuły. Oba kolory muszą się zmieścić w dwóch kanałach kafla.
   zestaw.chlodneLampy = true;
+  // Rzędy upraw co 430 m zajmują na tym poziomie 14 tekseli. Drobniejszy detal daje teren.
+  zestaw.maxPoziom = 10;
   return zestaw;
 }

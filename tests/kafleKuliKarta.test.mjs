@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { Fn, dFdx, dFdy, float, max, length, normalize, positionLocal, vec2, vec3, vec4 } from 'three/tsl';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
+import { zestawMarsa } from '../src/3d/marsLot/zestawMarsa.js';
 import { kafleKuli } from '../src/3d/planetaReguly/kafleTSL.js';
-import { PELNY, ROZMIARY } from '../src/3d/planetaReguly/kafle.js';
+import { PELNY, ROZMIARY, mnoznikRzedu } from '../src/3d/planetaReguly/kafle.js';
 
 const A = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
 await renderer.init();
@@ -28,6 +29,24 @@ function klatki(n, hA, hB) {
   }
 }
 const mb = x => Math.round(x.kafle.atlas.reduce((s, t) => { const g = renderer.backend.get(t).texture; assert.ok(!g.zniszczona, 'atlas żyje'); return s + g.width * g.height * 4; }, 0) / 1e6);
+
+test('adresy wszystkich kafli trafiają do właściwego rzędu przy każdym rozmiarze atlasu', () => {
+  for (const w of ROZMIARY) for (let nr = 0; nr < w * w; nr++) {
+    const y = (nr * mnoznikRzedu(w)) >>> 16;
+    assert.equal(y, Math.floor(nr / w));
+    assert.equal(nr - y * w, nr % w);
+  }
+});
+
+test('zestaw Marsa nie wypieka zbędnych poziomów przy gruncie', () => {
+  const mars = zestawMarsa(), k = kafleKuli('Mars', mars, mars.dane.R);
+  k.stan.dane = true;
+  k.widok(oko.set(0, 0, mars.dane.R + 500), patrzy, kam.projectionMatrix, 1440);
+  const karta = { compute() {} };
+  for (let i = 0; i < 16; i++) k.krok(karta, 1 + i * 16);
+  assert.equal(Math.max(...k.cpu.poziom), 10);
+  assert.equal(k.cpu.stan.brakuje, 0);
+});
 
 test('odlot, inna planeta, powrót: pamięć ma tylko ta, przy której jest okręt', () => {
   const blisko = 368000, daleko = 3e8, pelna = Math.round((ROZMIARY.at(-1) * PELNY) ** 2 * 8 / 1e6);
