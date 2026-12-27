@@ -16,6 +16,7 @@ import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js
 import { zerujRezysera } from './rezyserRingu.js';
 import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
 import { KASKADY } from '../../game/slonce/kaskady.js';
+import { START_KOLEI, miejscaLadu, startLotu } from '../ringSzeroki/start.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
 import { otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
@@ -274,7 +275,7 @@ export const modulStoczni = {
       }
       const { lista, kadry } = zDworcami(zPodejsciamiMiasta(zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad), this.uklad), this.uklad, R);
       this.kadryDworcow = kadry;
-      R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
+      R.dodaj({ ...miejscaLadu(lista, this.uklad), przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
         this.lotBrama = null;
         ctx.kam.ring.tryb = v;
@@ -414,6 +415,13 @@ export const modulStoczni = {
     const k = ctx.kam;
     this.lotBrama = null;
     if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
+    if (wybrane === START_KOLEI) return ctx.tor?.naStart(ctx.tor.trasa.siec.lad.start);
+    if (wybrane === 'NAD_LADEM' || wybrane === 'PLECY') {
+      przelaczTryb(k, 'zablokowana');
+      k.powrotT = -1;
+      k.zoom = k.zoomCel = zoomStartu(k);
+      return startLotu(ctx, this.uklad, wybrane === 'PLECY');
+    }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');

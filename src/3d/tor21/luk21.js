@@ -27,7 +27,11 @@ export const CZESCI_MOSTU = Object.freeze({ szyna: 'wiraz-szyna', kil: 'wiraz-ki
  * na ringu, `zwrot` — czy jedzie z rosnącą drogą swoich przęseł, `nr` — numer odcinka sieci kolei w mieście A (od 3; na trzech dawnych drogach 0).
  */
 export function miejsceNaLuku(trasa, s, wy) {
-  const n = trasa.siec ? nrDrogi(s) : 0; wy.nr = n > 2 ? n : 0;
+  const n = trasa.siec ? nrDrogi(s) : 0; wy.nr = n > 2 ? n : 0; wy.lad = false;
+  if (trasa.siec?.lad && n > 2) {
+    const q = trasa.odcinek(s);
+    if (q.lad) { wy.lad = wy.luk = true; wy.zwrot = 1; wy.u = s - q.s0; wy.sr = q.naRing(wy.u); return wy; }
+  }
   if (n > 2) { const q = trasa.odcinek(s), u = s - q.s0, m = q.zwrot < 0 && q.naMoscie(u); wy.luk = m; wy.zwrot = q.zwrot; wy.sr = q.naRing(u); wy.u = m ? DROGA_MOSTU_A - u : u; return wy; }
   const P = naPowrocie(s) ? trasa.powrot : null, x = P ? s - S_POWROTU - P.wMostu : 0;
   wy.luk = P ? x > 0 : naObwodzie(s); wy.zwrot = P ? -1 : 1; wy.sr = P ? trasa.sRingu(s) : s; wy.u = P ? DROGA_MOSTU - x : s - S_OBWODU; return wy;

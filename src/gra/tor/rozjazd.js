@@ -7,7 +7,7 @@
 // SIEĆ KOLEI (`trasa.siec`): zwrotnice i ich wyjścia podaje `siec21.js`, a kierunek na początek jazdy wynika z celu wybranego na stacji. Są dwie: `rozjazd` przed Palma Nova i `port` na pasie
 // powrotnym. Znak pokazuje tylko wyjścia jawne. Trzy ruchome części miasta A liczą się tu dla obrazu: iglice mostu do portu, iglica zejścia spod Bramy i klapa jej kolejki.
 import { MOST_POWROTU, S_OBWODU, S_POWROTU, naObwodzie, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
-import { wyjsciaJawne } from '../../game/tor21/siec21.js';
+import { nastepnaZwrotnica, odlegloscZwrotnicy } from '../../game/tor21/siec21.js';
 import { LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
 import { KLAWISZ, OBWODKA, PISMO, SKALA, U, arkuszBarw, ciecie } from './wyglad.js';
@@ -24,19 +24,20 @@ export const ROZJAZD = Object.freeze({
 
 export function utworzStanRozjazdu() {
   return { iglica: 0, ruch: 0, most: 0, ruchMostu: 0, wybor: 'zjazd', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false,
-    zwrotnice: null, id: 'rozjazd', mostPortu: 0, zejscie: 1, klapa: 1, _mostPortu: 0, _zejscie: 1, _klapa: 1, _droga: 0, _v: 0 };
+    pole: 'wybor', id: 'rozjazd', mostPortu: 0, zejscie: 1, klapa: 1, _mostPortu: 0, _zejscie: 1, _klapa: 1, _droga: 0, _v: 0 };
 }
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t)), dojdz = (x, cel, krok) => x + Math.max(-krok, Math.min(krok, cel - x));
 
 /** Wyjścia zwrotnicy `id` na znaku: lewa płyta to jazda prosto, prawa to skręt. `wybor` — kierunek dla rdzenia, `jedz` i `juz` — podpis, gdy można jeszcze zmienić i gdy już nie. */
 export const PLYTY = Object.freeze({
+  lad: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'Miasta', opis: 'Palma Nova i powrót', jedz: 'E  zostań na trasie do miast', juz: 'jedziesz do miast' }), Object.freeze({ wybor: 'lad', nazwa: 'Na ląd', opis: 'tor główny wokół Ziemi', jedz: 'E  zjedź na ląd', juz: 'zjeżdżasz na ląd' })]),
   rozjazd: Object.freeze([Object.freeze({ wybor: 'zjazd', nazwa: 'Palma Nova', opis: 'jedziesz dalej, prosto', jedz: 'E  jedź do Palma Nova', juz: 'jedziesz do Palma Nova' }), Object.freeze({ wybor: 'prosto', nazwa: 'Powrót', opis: 'do miasta, z którego jedziesz', jedz: 'E  zawróć do miasta', juz: 'wracasz do miasta' })]),
   port: Object.freeze([Object.freeze({ wybor: 'prosto', nazwa: 'Brama', opis: 'dalej pasem, przed miasto', jedz: 'E  dalej, przed Bramę', juz: 'jedziesz przed Bramę' }), Object.freeze({ wybor: 'port', nazwa: 'Port', opis: 'pod miasto, do kanału', jedz: 'E  zjazd do portu', juz: 'zjeżdżasz do portu' })])
 });
 
 /** Części toru, które ustępują graczowi jadącemu pod miastem A, i iglice mostu do portu: Q.mostPortu, Q.zejscie, Q.klapa (0…1). Podniesiona iglica zejścia prowadzi ze stacji przy Bramie. */
 function ruchPodMiastem(Q, st, trasa, dt) {
-  const T = trasa, S = T.siec, nr = st?.trzyma ? nrDrogi(st.s) : -1, jedzie = nr >= 0 && st.v > 0, krok = dt / ROZJAZD.ruchA; if (!S) return;
+  const T = trasa, S = T.siec, nr = st?.trzyma && !T.odcinek(st.s).lad ? nrDrogi(st.s) : -1, jedzie = nr >= 0 && st.v > 0, krok = dt / ROZJAZD.ruchA; if (!S) return;
   const s = nr >= 0 ? T.sRingu(st.s) : 0, K = T.o.krok, u = nr === S.powrot.nr ? st.s - S.powrot.s0 : 0, zPokladu = nr >= 10 || nr === S.glowny.nr;
   const most = (nr === 1 || nr === 2) && st.wyjscie !== 'prosto' || nr === S.powrot.nr && u < MOST_POWROTU.koniec + ROZJAZD.za;
   // zejście spod Bramy zajmuje przęsła 180…191: opuszczone, dopóki platforma z tunelu nie minie go w swoją stronę
@@ -46,12 +47,12 @@ function ruchPodMiastem(Q, st, trasa, dt) {
 }
 /** Zwrotnica sieci przed platformą → Q._droga [m], Q._v — prędkość na niej, Q.id. Bez alokacji. */
 function zwrotnicaSieci(Q, st, T) {
-  const L = Q.zwrotnice ??= T.siec.zwrotnice.filter((z) => PLYTY[z.id] && wyjsciaJawne(z).length > 1), nr = nrDrogi(st.s);
-  for (let i = 0; i < L.length; i++) {
-    const z = L[i], tu = z.nr === nr ? st.s < z.s : z.nr === 0 ? nr > 2 && nr !== T.siec.powrot.nr : nr === 2;
-    if (tu) { if (Q.id !== z.id) { Q.id = z.id; Q.zlecony = null; } Q._droga = T.doKonca(st.s, 'prosto') - T.doKonca(z.s, 'prosto'); Q._v = z.nr === 1 ? T.siec.port.v : T.limit(z.s - 1); return true; }
-  }
-  return false;
+  const z = nastepnaZwrotnica(T, st.s);
+  if (!z || !PLYTY[z.id]) return false;
+  if (Q.id !== z.id) { Q.id = z.id; Q.pole = z.pole; Q.zlecony = null; }
+  Q._droga = odlegloscZwrotnicy(T, st.s, z);
+  Q._v = z.nr === 1 ? T.siec.port.v : T.limit(z.s - 1);
+  return true;
 }
 
 /**
@@ -68,20 +69,22 @@ export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   // znak zostaje przez chwilę za zwrotnicą, więc jej numer zmienia się dopiero, gdy zniknie
   const S = trasa.siec, przed = S ? (Q.po > 0 && Q.widac > 0 && Q.po < ROZJAZD.poRozjezdzie ? false : zwrotnicaSieci(Q, st, trasa)) : !naObwodzie(st.s) && st.s < trasa.sRozjazdu, port = Q.id === 'port';
   const droga = S ? (przed ? Q._droga : 0) : trasa.sRozjazdu - st.s;
-  Q.wybor = (port ? st.wyjscie : st.wybor) ?? 'prosto'; if (Q.zlecony === Q.wybor) Q.zlecony = null;
+  const P = PLYTY[Q.id];
+  // Do pierwszej zwrotnicy „Dookoła” i „Palma Nova” mają wspólną szynę.
+  Q.wybor = Q.id === 'lad' && st.wybor === 'prosto' ? 'zjazd' : st[Q.pole] ?? 'prosto';
+  if (Q.zlecony === Q.wybor) Q.zlecony = null;
   // czas z prędkości, z jaką platforma tam dojedzie: przed zwrotnicą hamuje, więc zwykłe dzielenie zaniżałoby go o jedną trzecią
   Q.zostalo = przed ? droga / Math.max(400, (st.v + Math.min(st.v, S ? Q._v : trasa.limit(trasa.sRozjazdu - 1))) / 2) : Infinity;
   // najwcześniejszy możliwy dojazd: pełny napęd od tej prędkości, ale nie szybciej, niż wolno
   const a = ROZJAZD.napor, dojazd = przed ? Math.max(droga / Math.max(1000, trasa.limit(st.s)), (Math.sqrt(st.v * st.v + 2 * a * droga) - st.v) / a) : 0;
   Q.zablokowany = !przed || st.v > 0 && (Math.min(Q.zostalo, dojazd) < ROZJAZD.blokada || droga < ROZJAZD.blokadaDroga);      // na postoju wolno wybierać: platforma ruszy dopiero, gdy iglica stanie (`czekaj`)
   if (S && przed && port && st.v > 1.02 * trasa.limit(st.s, Q.wybor === 'prosto' ? 'port' : 'prosto')) Q.zablokowany = true;      // za szybko, żeby wyhamować przed drugim wyjściem
-  const skret = port ? 'port' : 'zjazd';
-  let rozkaz = null; if (wcisniety && przed && !Q.zablokowany) rozkaz = Q.zlecony = (Q.zlecony ?? Q.wybor) === skret ? 'prosto' : skret;
+  let rozkaz = null; if (wcisniety && przed && !Q.zablokowany) rozkaz = Q.zlecony = (Q.zlecony ?? Q.wybor) === P[0].wybor ? P[1].wybor : P[0].wybor;
   Q.po = przed ? 0 : Q.po + dt; const pokaz = przed ? Q.zostalo < ROZJAZD.znak && st.v > 1000 : Q.po < ROZJAZD.poRozjezdzie && Q.widac > 0;
   Q.widac = Math.min(1, Math.max(0, Q.widac + (pokaz ? dt * 3 : -dt * 2.5)));
   // za zwrotnicą nie rusza się pod platformą: na obwodzie stoi podniesiona, w drodze do miasta leży
-  const cel = naObwodzie(st.s) || przed && !port && (Q.zlecony ?? st.wybor) !== 'zjazd' ? 1 : 0;
-  krokIglicy(Q, cel, dt); Q.czekaj = przed && !port && st.v === 0 && droga < 60000 && Q.ruch !== cel;
+  const cel = naObwodzie(st.s) || przed && (Q.id === 'rozjazd' || Q.id === 'lad') && (Q.zlecony ?? st.wybor) === 'prosto' ? 1 : 0;
+  krokIglicy(Q, cel, dt); Q.czekaj = przed && Q.id === 'rozjazd' && st.v === 0 && droga < 60000 && Q.ruch !== cel;
   return rozkaz;
 }
 function krokIglicy(Q, cel, dt) { const k = dt / ROZJAZD.ruch; Q.ruch += Math.max(-k, Math.min(k, cel - Q.ruch)); Q.iglica = gladko(Q.ruch); return null; }

@@ -211,7 +211,10 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   const V = RUCH_POWROTU, etapyPowrotu = P ? [{ od: 0, v: V.rampa, a: V.naRampie, kop: false }, { od: S_POWROTU + dlRampy, v: V.tunel, a: V.rozped, kop: false }, { od: S_POWROTU + sKorony - sB, v: V.most, a: V.rozped, kop: false }, { od: S_POWROTU + P.wPasa, v: V.wyjscie, a: V.kop, kop: true }] : [];
 
   // ── Tabela odcinków ──
-  const dalejRingu = (bylo, s, wybor) => (bylo <= sRozjazdu && s > sRozjazdu && wybor !== 'zjazd' ? s + S_OBWODU - sRozjazdu : s);
+  const dalejRingu = (bylo, s, wybor) => {
+    if (lad && wybor === 'lad' && bylo <= lad.zwrotnica && s > lad.zwrotnica) return lad.zjazd.s0 + (s - lad.zwrotnica);
+    return bylo <= sRozjazdu && s > sRozjazdu && wybor !== 'zjazd' ? s + S_OBWODU - sRozjazdu : s;
+  };
   const dalejObwodu = (bylo, u, wybor, wyjscie) => (port && wyjscie !== 'prosto' && bylo <= port.u && u > port.u ? port.wejdz(u) : u + S_OBWODU);
   const doKoncaObwodu = (u, wyjscie) => (port && wyjscie !== 'prosto' && u < port.u ? port.u - u + port.dl : sKonca - (u + S_OBWODU));
   const wez = (wy) => { wy.z = _os.z; wy.kat = _os.kat; return wy; };
@@ -226,6 +229,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   }
   // Kolej w mieście A: odcinki od 3 w górę i zjazd z pasa powrotnego do portu (`port`: { u, v, hamulec, dl, wejdz(u) } — miejsce na obwodzie, prędkość na moście, droga hamowania).
   const S = O && siec ? siec({ o, sA, sB, sKorony, dlRampy, sWlaczenia: sA + ZEJSCIE + POL_PLATFORMY, obwod: O, etapy: etapyTrasy, pozaRingu, os: osRingu }) : null, port = S?.port ?? null;
+  const lad = S?.lad;
   if (S) for (const q of S.odcinki) D[q.nr] = q;
 
   /** Prędkość platformy `stan` po kroku `dt` samego napędu → W[1]: pasmo etapu, w którym jest `v`, o ile platforma minęła jego kotwicę. */
@@ -266,7 +270,11 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   function krokDawny(n, stan, dt) {
     const q = D[n], bylo = stan.s, wyjscie = stan.wyjscie; W[0] = bylo + stan.v * dt - q.s0; pulap(n, wyjscie); napedz(stan, dt);
     let v = Math.min(W[1], W[2]); if (n === 0 && stan.priorytet === false) v = Math.min(v, Math.max(zwyklyRuch(bylo), stan.v - 9000 * dt));
+    // Zwalnia tylko ten, kto zjeżdża na ląd. Pozostali dostają zwykły kop przy kotwicy 239.
+    const naLad = n === 0 && lad && stan.wybor === 'lad' && bylo <= lad.zwrotnica;
+    if (naLad) v = Math.min(v, lad.zjazd.limit(W[0] - lad.zwrotnica));
     const s = bylo + (stan.v + v) / 2 * dt; stan.v = v; stan.s = s;
+    if (naLad && s > lad.zwrotnica) { stan.s = dalejRingu(bylo, s, stan.wybor); return false; }
     // w środku drogi nic więcej się nie dzieje; zwrotnica i koniec jazdy idą zwykłymi funkcjami
     if (n === 0 ? (s <= sRozjazdu || bylo > sRozjazdu || stan.wybor === 'zjazd') && sKorony - s > 0 : n === 1 ? !port && sKonca - s > 0 || port && wSrodku(s, wyjscie) : s < sPrzejscia) return false;
     stan.s = naZwrotnicy(bylo, s, stan.wybor, wyjscie);
@@ -281,7 +289,11 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   function czasPrzejazdu(dt = 1 / 60, wybor = 'zjazd', od = sStart, wyjscie = 'port') {
     const st = { s: od, v: 0, wybor, wyjscie };
     let t = 0;
-    while (!krok(st, dt) && t < 600) t += dt;
+    // Na lądzie nie ma końca jazdy, na liście celów pokazujemy czas do wjazdu na tor główny.
+    while (!krok(st, dt) && t < 600) {
+      t += dt;
+      if (lad && odcinek(st.s) === lad.glowny) break;
+    }
     return t;
   }
 

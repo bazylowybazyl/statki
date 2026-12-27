@@ -60,7 +60,7 @@ function sprawdzWpis(w) {
  * Rejestr: `magazyn` — obiekt z getItem / setItem (strona: `localStorage`; testy: atrapa; null — bez zapisu),
  * `adres` — `location.search` strony (nadpisania narzędzi), `klucz` — klucz zapisu.
  */
-export function utworzRejestr({ magazyn = null, adres = '', klucz = KLUCZ_ZAPISU } = {}) {
+export function utworzRejestr({ magazyn = null, adres = '', start = null, klucz = KLUCZ_ZAPISU } = {}) {
   const mag = bezpieczny(magazyn);
   const parametry = czytajParametry(adres);
   let zapis = {};
@@ -94,7 +94,7 @@ export function utworzRejestr({ magazyn = null, adres = '', klucz = KLUCZ_ZAPISU
       if (wpisy.has(wpis.id)) throw new Error(`przełącznik ${wpis.id}: już jest`);
       const w = Object.freeze({ ...wpis, opcje: Object.freeze(wpis.opcje.map((o) => Object.freeze({ ...o }))) });
       const nad = zAdresu(w);
-      wpisy.set(w.id, { wpis: w, aktywna: nad !== null ? nad : zZapisu(w), nadpisana: nad !== null });
+      wpisy.set(w.id, { wpis: w, aktywna: nad ?? opcjaWpisu(w, start?.[w.id])?.wartosc ?? zZapisu(w), nadpisana: nad !== null });
       return wpisy.get(w.id).aktywna;
     },
     ma: (id) => wpisy.has(id),

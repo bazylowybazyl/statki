@@ -38,6 +38,7 @@ import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
+import { startTestowy } from './ringSzeroki/start.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -112,7 +113,7 @@ async function main() {
   // orbity × N, far kamery × N; bez wyboru — jak dotąd
   let magazyn = null;
   try { magazyn = window.localStorage; } catch { magazyn = null; }
-  const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
+  const przelaczniki = utworzRejestr({ magazyn, adres: location.search, start: startTestowy() });
   let wymianaWTrakcie = false;
   const okretGracza = przelaczniki.dodaj({
     id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',

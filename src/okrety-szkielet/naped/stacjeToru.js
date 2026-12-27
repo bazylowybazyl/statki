@@ -53,6 +53,7 @@ export function najblizszaStacja(lista, s, obwod) { let naj = lista[0]; for (let
  * torze, na który ta kolejka wjeżdża (`blokuje` odcinka) — stacja przy Bramie stoi z zamkniętą klapą, gdy on jedzie torem głównym pod miastem, w którąkolwiek stronę.
  */
 export function zajetaSzyna(t, q = t.st) {
+  if ((t.trzyma || t.pusta) && t.T.odcinek(t.trzyma ? t.s : t.pusta.s).lad) return false;
   if (!q) return false;
   if (q.id === 'B') return t.trzyma && !naPowrocie(t.s) && (t.st === q || !!t.T.siec) || !!t.pusta && t.T.sRingu(t.pusta.s) > t.T.sB;
   if (!t.T.siec || !t.trzyma || t.s === t.st?.slot) return false;
