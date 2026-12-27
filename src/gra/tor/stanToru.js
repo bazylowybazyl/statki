@@ -92,7 +92,7 @@ export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
   if (!st?.trzyma) { wy.dokad = wy.czas = wy.gdzie = wy.stan = wy.klawisze = ''; wy.guziki = []; return wy; }
   const miejsce = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', puszcza = st.stan === 'puszcza', jedzie = !(st.stan === 'jedzie' && st.uchwyt < 1) && !puszcza && !st.hamuje;
   const L = trasa.siec?.lad, q = L && trasa.odcinek(st.s), glowny = !!L && q === L.glowny;
-  const cel = q?.lad ? glowny ? 'dookoła Ziemi' : 'na tor główny' : L && st.wybor === 'lad' && (q.odKanalu || q.nr === 0) ? 'na ląd' : dokadJedzie(st);
+  const cel = q?.lad ? st.wyjscie === 'rondo' ? 'na rondo' : glowny ? 'dookoła Ziemi' : 'na tor główny' : L && st.wybor === 'lad' && (q.odKanalu || q.nr === 0) ? 'na ląd' : dokadJedzie(st);
   wy.dokad = puszcza ? glowny ? 'Zejście z platformy' : 'Jesteś na miejscu' : st.stan === 'jedzie' && st.uchwyt < 1 ? 'Uchwyty zamykają się' : st.hamuje ? 'Hamowanie' : cel[0].toUpperCase() + cel.slice(1); wy.czas = jedzie && Number.isFinite(st.zostalo) ? zegar(st.zostalo) : '';
   wy.gdzie = `${miejsce}${czeka ? '' : `, ${tekstPredkosci(st.v)}`}${puszcza ? ', stery wracają do Ciebie' : !czeka && zasilanie === POWER_STARTUP ? ', okręt się włącza' : ''}`;
   wy.guziki = puszcza || !czeka && zasilanie === POWER_STARTUP ? [] : [czeka ? ['W', 'ruszaj'] : st.hamuje ? ['W', 'jedź dalej'] : ['S', 'hamuj'], ...(glowny && czeka ? [['S', 'zejdź z platformy']] : []), ...(kierunek ? [['E', 'zmień cel']] : []), ['Alt', 'wolna kamera']];

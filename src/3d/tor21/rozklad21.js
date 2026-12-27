@@ -48,7 +48,8 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   const L = { pelne: new Map(), pelneP: new Map(), szklo: new Map(), ekrany: new Map(), sredni: lista(lad ? 1200 : trasa.siec ? 760 : 480), sredniP: lista(480), daleki: lista(lad ? 6000 : trasa.siec ? 4000 : 2600), dalekiP: lista(lad ? 1600 : trasa.siec ? 1200 : 900), wstega: lista(1700), swiatlo: lista(trasa.siec ? 2700 : trasa.obwod ? 2200 : 1100), drzewa: lista(260), czola: new Map(), lustra: new Map() };
   const rytmiczne = []; for (const c of czesci.values()) { c.wygas = 0; if (c.rytm?.sila > .4) rytmiczne.push(c); }
   for (const [id, c] of czesci) {
-    if (lad && (id === 'wiraz-szyna' || id === 'wiraz-kil')) c.ile0 = 112;
+    // Przy rondzie w zasięgu oka są jednocześnie oba łączniki, główny i całe koło.
+    if (lad && (id === 'wiraz-szyna' || id === 'wiraz-kil')) c.ile0 = 220;
     // części, które stoją pojedynczo (hale komór, windy, portale), mają jedną listę na materiale z progiem: połowa rysunków
     L.pelneP.set(id, c.pelneP = lista(c.ile0 ?? 12)); if (c.jeden) c.pelne = c.pelneP; else L.pelne.set(id, c.pelne = lista(c.ile0 ?? 12)); if (c.szklo) L.szklo.set(id, c.lSzklo = lista(40)); if (c.ekrany) { const wzor = c.wzorEkranow ?? id; if (!L.ekrany.has(wzor)) L.ekrany.set(wzor, lista(c.wzorEkranow ? 160 : 40)); c.lEkrany = L.ekrany.get(wzor); } }
   for (const [id, c] of czesci) if (c.odbicie) { const l = lista(c.ile0 ?? 12); L.lustra.set(id, c.lustro = { pelne: l, pelneP: l }); }

@@ -86,3 +86,22 @@ test('po całym obwodzie tor nadal jest ciągły w kadrze', () => {
     przeswit(krok(s,90000), L.glowny, s);
   }
 });
+
+for (const model of ['atlas', 'custos']) test(`pełne rondo, oba piony i obie łącznice pod torem głównym, ${model}`, () => {
+  const { k, krok } = kamera(model), v = 12000;
+  for (let i=-10; i<0; i++) krok(L.rozjazdRonda + i*v*dt, v);
+  for (const q of [L.wjazdRonda, L.rondo, L.wyjazdRonda]) {
+    const n = Math.ceil(q.dl / (v*dt));
+    for (let i=0; i<n; i++) {
+      const s = q.s0 + q.dl*i/n;
+      if (q === L.rondo && (i === 70 || i === 560)) przelaczTryb(k);
+      const cam = krok(s, v);
+      przeswit(cam, q, s);
+      if (q === L.rondo) {
+        const x = cam.position.x - S.x, y = cam.position.y - S.y;
+        assert.ok((cam.gora[0]*x + cam.gora[1]*y) / Math.hypot(x,y) < -.95, 'góra kamery zwrócona do Ziemi');
+      }
+    }
+  }
+  for (let i=0; i<40; i++) krok(L.powrotZRonda + i*v*dt, v);
+});

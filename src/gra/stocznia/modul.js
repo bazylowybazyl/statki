@@ -415,6 +415,7 @@ export const modulStoczni = {
     const k = ctx.kam;
     this.lotBrama = null;
     if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
+    if (wybrane === 'RONDO') return ctx.tor?.naStart(ctx.tor.trasa.siec.lad.rondo.s0);
     if (wybrane === START_KOLEI) return ctx.tor?.naStart(ctx.tor.trasa.siec.lad.start);
     if (wybrane === 'NAD_LADEM' || wybrane === 'PLECY') {
       przelaczTryb(k, 'zablokowana');

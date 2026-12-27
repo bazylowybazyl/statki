@@ -89,6 +89,7 @@ export const modulToru = {
     // Miejsce startu ustawia stocznia z listy; „Platforma” stawia okręt od razu na torze. Gra zaczęta przy innej planecie zostawia okręt tam.
     const lista = 'podejscieC';
     if (startPrzyRingu(ctx.uklad) && (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU)) await this.naStart();
+    else if (startPrzyRingu(ctx.uklad) && R.wartosc(lista) === 'RONDO') await this.naStart(T.siec.lad.rondo.s0);
     else if (startPrzyRingu(ctx.uklad) && R.wartosc(lista) === START_KOLEI) await this.naStart(T.siec.lad.start);
 
     const [{ wczytajTor21 }, { WARIANT_INSTANCJI }, { utworzPedObraz }, { SWIATLO_KADLUBA }] = await Promise.all([import('../../3d/tor21/tor21.js'), import('../../3d/rozgrzewka.js'), import('../../3d/tor21/pedObraz21.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);

@@ -12,7 +12,7 @@ test('Wcześniejszy wybór w F2 nie zmienia startu gałęzi ani opcji innego uk�
   assert.equal(R.dodaj(opcje), START_KOLEI);
   assert.equal(utworzRejestr({ start: startTestowy(false) }).dodaj(opcje), 'BRAMA');
   assert.equal(utworzRejestr({ magazyn }).dodaj(opcje), 'TUNEL');
-  for (const id of ['NAD_LADEM', 'PLECY', START_KOLEI]) {
+  for (const id of ['RONDO', 'NAD_LADEM', 'PLECY', START_KOLEI]) {
     assert.equal(R.ustaw('podejscieC', id), true);
     assert.equal(R.wartosc('podejscieC'), id);
   }

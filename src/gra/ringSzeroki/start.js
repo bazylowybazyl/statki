@@ -10,6 +10,7 @@ export function miejscaLadu(lista, uklad) {
   if (!uklad.droga.orbita?.ladRingu) return lista;
   return { ...lista, opcje: [
     { wartosc: START_KOLEI, etykieta: 'Nowa kolej · W' },
+    { wartosc: 'RONDO', etykieta: 'Rondo · W' },
     { wartosc: 'NAD_LADEM', etykieta: 'Nad lądem' },
     { wartosc: 'PLECY', etykieta: 'Plecy' },
     ...lista.opcje

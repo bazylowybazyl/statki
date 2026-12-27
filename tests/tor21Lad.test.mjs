@@ -179,3 +179,67 @@ test('PORT przyjmuje cel „Na ląd”, E zmienia wybór i W prowadzi na zjazd',
   assert.deepEqual([m.cel, m.wybor, m.wyjscie], ['lad', 'lad', 'glowny']);
   assert.equal(powerStateOf(S.g), POWER_OFF);
 });
+
+test('rondo jest zamknięte, leży 4,6 km pod głównym i zostawia na środku płaskie koło 30 km', () => {
+  const { wjazdRonda: A, rondo: R, wyjazdRonda: B } = L;
+  styk(L.rozjazdRonda, A.s0);
+  styk(A.s0 + A.dl, R.s0);
+  styk(R.s0, R.s0 + R.dl);
+  styk(R.s0 + R.dl, B.s0);
+  styk(B.s0 + B.dl, L.powrotZRonda);
+  assert.ok(Math.abs(R.dl / (2 * Math.PI) - 20000) < .001);
+  const s = R.naRing(0), z = poza(R.s0).z - 20000, d = odleglosc(poza(R.s0), poza(L.glowny.s0 + L.glowny.zRingu(s)));
+  assert.ok(Math.abs(d - 4600) < .001);
+  const teren = utworzLad(o), p = {};
+  for (let x = -15000; x <= 15000; x += 500) for (let y = -15000; y <= 15000; y += 500) if (x*x + y*y <= 15000 ** 2) {
+    teren.probka(teren.przekroj(s + x), z + y - DOL, p);
+    assert.ok(Math.abs(p.h - 210) < .001 && p.woda < 0, `plac ${x}/${y}`);
+  }
+});
+
+test('bez E tor główny mija rondo z prędkością 90 km/s, po E przejazd przez rondo 12 km/s i powrót', () => {
+  for (const wybierz of [false, true]) {
+    const st = { trzyma: true, s: L.start, v: 0, wybor: 'lad', wyjscie: 'glowny' }, Q = utworzStanRozjazdu();
+    const trasa = new Set();
+    let czas = 0, widac = 0, wybrano = false;
+    while (czas < 120 && !(T.odcinek(st.s) === L.glowny && st.s > L.powrotZRonda + 50000)) {
+      const q = T.odcinek(st.s), v = st.v;
+      trasa.add(q.nr);
+      if (q === L.rondo) assert.equal(v, 12000);
+      if (q === L.glowny && st.s > L.rozjazdRonda && st.s < L.powrotZRonda) assert.equal(v, 90000);
+      if (Q.id === 'rondo' && Q.widac > .9 && !Q.zablokowany) widac += dt;
+      const id = krokRozjazdu(Q, st, T, dt, wybierz && !wybrano && widac >= 2);
+      if (id) { assert.equal(id, 'rondo'); st.wyjscie = id; wybrano = true; }
+      assert.equal(T.krok(st, dt), false);
+      assert.ok(Math.abs(st.v - v) / dt < 19000, `skok tempa przy ${st.s}`);
+      czas += dt;
+    }
+    assert.ok(czas < 120 && widac > 5, `przejazd ${czas} s, widoczność znaku ${widac} s`);
+    assert.deepEqual([...trasa], wybierz ? [5, 6, 7, 8, 9] : [5, 6]);
+    assert.equal(st.wyjscie, 'glowny');
+  }
+});
+
+test('wybór ronda w rdzeniu, blokada ostatniej chwili i zmiana drogi także podczas hamowania', () => {
+  const S = scenaToru('custos', { plan });
+  assert.ok(S.rozkaz('start', L.start).ok);
+  const Q = utworzStanRozjazdu();
+  assert.equal(krokRozjazdu(Q, S.tor, T, dt, true), 'rondo');
+  assert.ok(S.rozkaz('kierunek', 'rondo').ok);
+  assert.equal(S.migawka().wyjscie, 'rondo');
+  assert.ok(S.rozkaz('jedz').ok);
+  S.do(() => T.odcinek(S.tor.s) === L.glowny, 25, 'zjazd po wyborze na starcie');
+  assert.equal(S.migawka().wyjscie, 'rondo');
+  assert.ok(S.rozkaz('start', L.rozjazdRonda - 530000).ok);
+  for (const wybor of ['rondo', 'glowny', 'rondo']) {
+    assert.ok(S.rozkaz('kierunek', wybor).ok);
+    assert.equal(S.migawka().wyjscie, wybor);
+  }
+  S.rozkaz('jedz');
+  S.do(() => S.tor.s > L.rozjazdRonda - 5000, 15, 'dojazd do zwrotnicy');
+  assert.equal(S.rozkaz('kierunek', 'glowny').ok, false);
+  S.rozkaz('przerwij');
+  S.do(() => S.tor.v === 0, 6, 'zatrzymanie za zwrotnicą');
+  assert.equal(T.odcinek(S.tor.s), L.wjazdRonda);
+  assert.equal(S.tor.wyjscie, 'glowny');
+});

@@ -28,7 +28,7 @@ export const TORY_MIEDZY = Object.freeze([Object.freeze({ z: 'TN', do: 'PN', wzo
 export const CELE_KOLEI = Object.freeze([Object.freeze({ id: 'PN', nazwa: 'Palma Nova', wybor: 'zjazd' }), Object.freeze({ id: 'dookola', nazwa: 'Dookoła, do portu', wybor: 'prosto' })]);
 export const CELE_Z_LADEM = Object.freeze([...CELE_KOLEI, Object.freeze({ id: 'lad', nazwa: 'Na ląd', wybor: 'lad' })]);
 export const celKolei = (id) => CELE_Z_LADEM.find((c) => c.id === id) ?? null;
-export const DROGI_LADU = Object.freeze({ zjazd: 5, glowny: 6 });
+export const DROGI_LADU = Object.freeze({ zjazd: 5, glowny: 6, wjazdRonda: 7, rondo: 8, wyjazdRonda: 9 });
 
 /**
  * Miejsca na dwanaście odkrytych torów dookoła ringu dużej Ziemi: przęsła [od, do) kolejnych przerw w mieście, dobrane tak, żeby krawędzie wypadały między osiedlami planu.
@@ -79,6 +79,10 @@ export function utworzTraseSieci21(orbita, { start = PRZESLO_STARTU, lewa = utwo
       id: 'lad', nr: 0, s: L.zwrotnica, pole: 'wybor', domyslne: 'zjazd',
       wyjscia: [{ id: 'zjazd', nazwa: 'Miasta' }, { id: 'lad', nazwa: 'Na ląd' }]
     });
+    if (L) zwrotnice.push({
+      id: 'rondo', nr: L.glowny.nr, s: L.rozjazdRonda, pole: 'wyjscie', domyslne: 'glowny',
+      wyjscia: [{ id: 'glowny', nazwa: 'Tor główny' }, { id: 'rondo', nazwa: 'Rondo' }]
+    });
     return { lewa, miasto: M, odcinki: [glowny, powrot, ...stacje, ...(L?.odcinki ?? [])], glowny, powrot, stacje, port, zwrotnice, lad: L };
   } });
 }
@@ -103,6 +107,8 @@ export function nastepnaZwrotnica(T, s) {
 export function odlegloscZwrotnicy(T, s, z) {
   const q = T.odcinek(s);
   if (z.nr === q.nr) return z.s - s;
+  const L = T.siec.lad;
+  if (L && q === L.zjazd && z.nr === L.glowny.nr) return q.s0 + q.dl - s + z.s - L.wjazd;
   if (z.nr === 0 && q.odKanalu || z.nr === 1 && q.nr === 2) return T.doKonca(s, 'prosto') - T.doKonca(z.s, 'prosto');
   return Infinity;
 }
