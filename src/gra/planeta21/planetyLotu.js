@@ -191,6 +191,12 @@ function zProfilu(id, profil) {
 const profileWenus = () => import('../../game/planeta21/profilWenus.js');
 const profilWenus = k => k?.wyglad === 'przerwy' ? 'PROFIL_WENUS_PRZERWY' : 'PROFIL_WENUS';
 
+/** Źródło obrazu wybieramy po pokrywie chmur. Dawna Wenus ma dla każdej pokrywy inny zestaw map. */
+export function ustawZrodlo(k, wartosc) {
+  k.zrodlo = wartosc;
+  k.mapy = PLANETY_LOTU[k.id].zrodlo.mapy[wartosc] ?? k.mapy;
+}
+
 /** Wybrany wygląd planety z F2: wartość dla danych i shaderów oraz pola modelu orbitalnego. */
 export function ustawWyglad(k, wartosc) {
   k.wyglad = wartosc;

@@ -8,7 +8,7 @@ import { kierunekMiejsca, TABLICA } from '../src/3d/planetaReguly/siecObiektow.j
 import { PLIKI } from '../src/3d/regolitLot/daneRegolitu.js';
 import { R_WENUS } from '../src/3d/wenusLot/daneWenus.js';
 import { AMUNICJA, HUTY, ODKRYWKI, OSIEDLA, TRASY, WYRZUTNIE, ZUZEL } from '../src/data/wenusPrzemysl.js';
-import { PLANETY_LOTU, ustawWyglad } from '../src/gra/planeta21/planetyLotu.js';
+import { PLANETY_LOTU, ustawWyglad, ustawZrodlo } from '../src/gra/planeta21/planetyLotu.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { zbudujMape } from '../src/gra/mapa/dane.js';
@@ -138,9 +138,10 @@ test('Wenus — F2 wybiera źródło niezależnie od chmur, mapa M pokazuje pokr
   const uklad = zbudujDuzyUklad(20261213, 'wenus'), k = uklad.ladowanie;
   for (const przerwy of [false, true]) {
     ustawWyglad(k, przerwy ? 'przerwy' : 'pelna');
-    assert.equal(W.zrodlo.mapy.mapa ?? k.mapy, przerwy ? 'venusPrzerwy' : 'venusPelna');
-    k.zrodlo = W.zrodlo.domyslna;
-    k.mapy = W.zrodlo.mapy[k.zrodlo] ?? k.mapy;
+    ustawZrodlo(k, 'mapa');
+    assert.equal(k.mapy, przerwy ? 'venusPrzerwy' : 'venusPelna');
+    ustawZrodlo(k, W.zrodlo.domyslna);
+    assert.equal(k.zrodlo, 'generator');
     const wpis = PLANET_MAPS[k.mapy];
     assert.equal(wpis.reguly, 'wenus');
     for (const klucz of ['day', 'night', 'spec', 'normal', 'clouds']) assert.equal(wpis[klucz], undefined);
