@@ -36,7 +36,7 @@ import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, mo
 import { utworzPamiec } from './pamiec.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
-import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 import { PRZELACZNIK_TORU } from './tor/stanToru.js';
 import { PRZELACZNIK_MIASTA } from './miastoB/stanMiasta.js';
@@ -128,7 +128,7 @@ async function main() {
     const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
     if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
     const zrodlo = PLANETY_LOTU[c?.id]?.zrodlo;
-    if (zrodlo) { c.zrodlo = przelaczniki.dodaj(zrodlo); c.mapy = zrodlo.mapy[c.zrodlo] ?? c.mapy; }
+    if (zrodlo) ustawZrodlo(c, przelaczniki.dodaj(zrodlo));
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');

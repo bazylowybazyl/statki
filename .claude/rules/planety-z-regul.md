@@ -121,7 +121,7 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 
 ## Wenus
 
-- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Tymczasowy do oceny wyglądu i decyzji o wpięciu.
+- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Wygląd generatora zaakceptowany. Dawna wersja jest do porównań do czasu przejścia pozostałych planet na reguły.
 - `src/3d/wenusLot/`, wspólne kafle `regolitLot`, pomiar `venus_lot.bin` oraz położenia z `wenusPrzemysl.js`. Na globie, w powietrzu i na ekranie M ten sam wypiek pasm z karty. Łuna fabryk jest nieruchoma w osiach gruntu. Przy pełnej pokrywie daleki grunt można pominąć po zmniejszeniu pamięci kafli.
 - Wenus używa skrótu do kafla zadanego poziomu (`dane.indeksKafli`). Po zmianie drzewa indeks powstaje z zajętych miejsc. Nigdy nie odczytuj samego numeru bez sprawdzenia klucza. Przy braku lub kolizji działa pełne drzewo, z tym samym przejściem między poziomami.
 - Grunt generatora pod pokrywą wyklucza puste narożniki szumu przed liczeniem kraterów i kopuł. `kandydaciKraterow` i shader `krateryOktawy` mają wspólny adres (kroki 13, 19, 23), próg i kolejność bitów. Po zmianie wzoru sprawdź `tests/wenusReguly.test.mjs`.
