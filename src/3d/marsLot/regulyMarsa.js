@@ -12,7 +12,7 @@ const KRAINY = [
 ].map(([lon, lat, r, w]) => [kierunekMiejsca(lon, lat), 1 / (1 - Math.cos(r * Math.PI / 180)), w]);
 
 export function regulyMarsa(T, D) {
-  const { abs, clamp, dot, float, floor, length, max, mix, sin, smoothstep, step, vec2, vec3, vec4 } = T;
+  const { abs, clamp, dot, float, floor, fract, length, max, mix, sin, smoothstep, step, vec2, vec3, vec4 } = T;
   const t = teren(T, D), siecMiast = siec(T, D, t);
   const doZera = (a, b, x) => smoothstep(a, b, x).oneMinus();
 
@@ -43,18 +43,18 @@ export function regulyMarsa(T, D) {
     const relief = h.sub(D.poziom(m.uv, float(4)).add(t.BIAS)).toVar();
     const grzbiet = clamp(relief.div(850), -1, 1).toVar();
     const pyl = sucho.add(wiatr.mul(0.68)).add(pas.mul(0.49)).add(smug.mul(0.29)).add(piach.mul(0.22))
-      .add(drobny.mul(0.10)).sub(grzbiet.mul(0.20)).sub(skarpa.mul(0.30)).toVar();
+      .add(drobny.mul(0.10)).sub(grzbiet.mul(0.12)).sub(skarpa.mul(0.18)).toVar();
     const uziarnienie = smoothstep(-0.74, 0.68, pyl).toVar();
-    const barwa = mix(vec3(0.126, 0.062, 0.041), vec3(0.505, 0.206, 0.092), uziarnienie).toVar();
+    const barwa = mix(vec3(0.209, 0.051, 0.035), vec3(0.610, 0.158, 0.065), uziarnienie).toVar();
     const sciana = skarpa.mul(smoothstep(60, 470, cechy.x)).toVar();
     const warstwa = sin(h.div(53).add(piach.mul(2.6)).add(smug.mul(4.5))).mul(t.wchodzi(1500, piksel));
-    barwa.mulAssign(grzbiet.mul(0.15).add(piach.mul(0.17)).add(drobny.mul(0.22)).add(sciana.mul(warstwa).mul(0.085)).add(1));
+    barwa.mulAssign(grzbiet.mul(0.14).add(piach.mul(0.13)).add(drobny.mul(0.16)).add(sciana.mul(warstwa).mul(0.085)).add(1));
 
     // Zasięg roślinności jak w mars.py. Niziny przy ciepłym morzu są wilgotne,
     // chłodne i odsłonięte skarpy nawet nad samym brzegiem pozostają nagie.
-    const wilgoc = cechy.y.mul(wiatr.mul(0.36).add(1)).add(pas.mul(0.091)).add(smug.mul(0.056))
+    const wilgoc = cechy.y.mul(wiatr.mul(0.21).add(1.05)).add(pas.mul(0.054)).add(smug.mul(0.038))
       .mul(skarpa.mul(-0.37).add(1)).toVar();
-    const pokrycie = smoothstep(0.36, 0.52, wilgoc).mul(smoothstep(-0.22, 0.06, pas.add(smug.mul(0.4)).add(wilgoc.mul(0.22)))).toVar();
+    const pokrycie = smoothstep(0.30, 0.48, wilgoc).mul(smoothstep(-0.44, 0.05, pas.add(smug.mul(0.3)).add(wilgoc.mul(0.39)))).toVar();
     barwa.mulAssign(mix(vec3(1), vec3(0.82, 0.78, 0.74), smoothstep(0.1, 0.4, wilgoc)));
     const murawa = mix(vec3(0.235, 0.159, 0.069), vec3(0.15, 0.138, 0.045), smoothstep(0.42, 0.55, wilgoc)).toVar();
     murawa.assign(mix(murawa, vec3(0.091, 0.117, 0.028), smoothstep(0.52, 0.66, wilgoc)));
@@ -69,7 +69,7 @@ export function regulyMarsa(T, D) {
       const { lok, u, dane } = o, b = dane.x, okres = dane.y;
       const los = kom => D.losowe(vec3(kom, floor(o.losA.mul(65535)))).toVar();
       // Pola otaczają kopuły pierścieniem. Uśrednienie między rzędami zachowuje ich ton z daleka.
-      const pole = los(floor(lok.div(vec2(okres, okres.mul(0.6)))));
+      const dzialka = lok.div(vec2(okres, okres.mul(0.6))).toVar(), pole = los(floor(dzialka));
       const zasieg = doZera(1.6, 3, u).mul(smoothstep(0.6, 1, u)).mul(smoothstep(-0.16, 0.03, smug.add(piach.mul(0.42)))).toVar();
       const plony = mix(vec3(0.16, 0.25, 0.042), vec3(0.37, 0.32, 0.078), pole.x);
       const rzedy = siecMiast.rytm(lok.y, 430, 0.72, piksel);
@@ -82,7 +82,9 @@ export function regulyMarsa(T, D) {
       const led = centrum.mul(lampy).mul(b.mul(0.7).add(0.5)).mul(0.85);
       const kopuly = doZera(0, 0.35, u).mul(b).mul(0.5);
       swiatla.addAssign(vec3(1, 0.79, 0.54).mul(led).add(vec3(0.62, 0.79, 1).mul(kopuly)));
-      swiatla.addAssign(vec3(1, 0.54, 0.18).mul(zasieg).mul(mix(float(0.04), step(0.96, pole.z), t.wchodzi(okres, piksel))).mul(0.35));
+      // Lampy przy gospodarstwach są punktowe. Z dala zostaje średnia jasność na działkę.
+      const lampa = doZera(0, 0.29, length(fract(dzialka).sub(0.5))).mul(step(0.96, pole.z));
+      swiatla.addAssign(vec3(1, 0.67, 0.36).mul(zasieg).mul(mix(float(0.0032), lampa, t.wchodzi(okres, piksel))).mul(0.21));
     });
     // Rozproszone stacje terraformujące, jedna szansa na komórkę przestrzenną.
     const q = m.P.div(26000).toVar(), kom = floor(q).toVar(), punkt = D.losowe(kom).toVar();
@@ -94,9 +96,11 @@ export function regulyMarsa(T, D) {
     const stacja = step(prog, punkt.w).mul(doZera(0, promien, od)).mul(skala.mul(skala).mul(skala));
     swiatla.addAssign(vec3(0.30, 0.24, 0.16).mul(stacja));
 
-    const glebokosc = max(nad.negate(), cechy.z.mul(doZera(0, 120, h.add(120)))).toVar();
-    const morze = mix(vec3(0.0252, 0.212, 0.296), vec3(0.0103, 0.072, 0.188), smoothstep(10, 250, glebokosc)).toVar();
-    morze.assign(mix(morze, vec3(0.004, 0.0194, 0.085), smoothstep(400, 2200, glebokosc)));
+    // W głębi oceanu korzystamy również z pomiaru dna. Widoczność ławic zmienia się z osadem.
+    const dno = max(nad.negate(), cechy.z.mul(doZera(0, 120, h.add(120))));
+    const glebokosc = dno.mul(smug.mul(0.23).add(piach.mul(0.14)).add(1)).toVar();
+    const morze = mix(vec3(0.0252, 0.212, 0.296), vec3(0.011, 0.077, 0.198), smoothstep(10, 205, glebokosc)).toVar();
+    morze.assign(mix(morze, vec3(0.004, 0.028, 0.103), smoothstep(280, 2700, glebokosc)));
     const osad = smoothstep(0.03, 0.35, pas.add(smug.mul(0.45))).mul(doZera(10, 120, glebokosc)).mul(0.55);
     morze.assign(mix(morze, vec3(0.195, 0.102, 0.061), osad));
     const plaza = doZera(2, 39, nad).mul(doZera(0.012, 0.047, stromo)).mul(smoothstep(-0.24, 0.11, pas));
@@ -104,7 +108,7 @@ export function regulyMarsa(T, D) {
     barwa.assign(mix(barwa, morze, woda));
     swiatla.mulAssign(lad);
 
-    const nachylenie = pom.yz.mul(skarpa.mul(0.55).add(1.28)).mul(lad).toVar();
+    const nachylenie = pom.yz.mul(skarpa.mul(0.40).add(1.08)).mul(lad).toVar();
     const cien = t.cien(m, h, piksel, skarpa).mul(lad).mul(0.48);
     return { m, h, barwa: clamp(barwa, 0, 1), woda, cien, nachylenie, piksel, swiatla };
   }
