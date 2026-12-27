@@ -1,5 +1,8 @@
 # CO TRZYMA RING: maszynownia za filarami dolnej ściany. Przez wszystkie arkady biegnie rura wirnika, w której pędzi masa szybsza niż orbita; magnesy w obręczach
 # przenoszą na nią ciężar ringu. Między nimi koła zamachowe w widełkach, naciągi z siłownikami do podstaw wież albo reaktory z wymiennikami, w każdej arkadzie co innego.
+# AGENT, przy przenoszeniu do gry (uwagi zlecającego do renderów sciana-1 i sciana-2, 2026-12-27): koło ma 3 km, a wygląda na kilka metrów, bo brakuje drobnicy.
+# Dodać punkty odniesienia: rzędy małych lamp na pomostach, barierki i drabiny, suwnice i pojazdy serwisowe, gęstszy podział płyt na piastach, siłownikach
+# i rurze. Zamiast kilku dużych białych plam dużo małych świateł. Lampy pod gzymsem ściszyć, bo odciągają wzrok od maszyn.
 # Układ modułu jak w `brzeg.py`: x od osi kolumny do osi następnej, b (ku Ziemi ujemne, tam jest dół), z. Kilometry.
 import numpy as np
 from bryly import Bufor, krzywa, norm, zaokr, PI
