@@ -2,7 +2,7 @@
 // Pomiary MOLA i poziomy 127 jezior są liczbami w metrach, brzeg wyznacza przecięcie lustra z rzeźbą.
 import { MIASTA } from '../../data/marsOsady.js';
 import { odlegloscOdWody, POZIOM_MORZA, R_MARSA } from '../../game/planeta21/marsDane.js';
-import { smooth, szum3D } from '../../game/planeta21/pole.js';
+import { smooth } from '../../game/planeta21/pole.js';
 import { DNO_POMIARU, SPADEK_JEZIOR } from '../../game/planeta21/rzezbaPomiaru.js';
 import { kierunekMiejsca, polaSieci, SIATKI } from '../planetaReguly/siecObiektow.js';
 
@@ -44,7 +44,7 @@ export function pomiaryMarsa(lot, rzezba) {
       cechy[4 * i + 3] = poziom >> 8;
     }
   }
-  return { rzezba: { wys, w: W, h: H }, cechy, noise: szum3D(21) };
+  return { rzezba: { wys, w: W, h: H }, cechy };
 }
 
 /** Ten sam odczyt na karcie i w Node. Wynik: odchylenie wysokości [m], zieleń, głębokość oceanu [m], lustro [m].

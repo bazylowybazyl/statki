@@ -46,8 +46,8 @@ export async function daneRegolitu(nazwa, adres, profil) {
   if (nazwa === 'mars') {
     const { BAJTY_LOTU, BAJTY_LUSTER, polaMarsa, pomiaryMarsa } = await import('../marsLot/daneMarsa.js');
     const [lot, lustra] = await Promise.all([rozpakuj(P.lot, BAJTY_LOTU), rozpakuj(P.rzezba, BAJTY_LUSTER)]);
-    const { rzezba, cechy, noise } = pomiaryMarsa(lot, lustra), T = polaMarsa();
-    return { rzezba: malaRzezba(rzezba), cechy, kostka: noise, obiekty: T.obiekty.dane, ktoObiekt: T.ktoObiekt };
+    const { rzezba, cechy } = pomiaryMarsa(lot, lustra), T = polaMarsa();
+    return { rzezba: malaRzezba(rzezba), cechy, obiekty: T.obiekty.dane, ktoObiekt: T.ktoObiekt };
   }
   const siec = nazwa === 'wenus' ? import('../wenusLot/daneWenus.js').then(m => m.polaWenus())
     : nazwa === 'merkury' ? import('./daneMerkurego.js').then(m => m.polaMerkurego()) : import('./daneLuny.js').then(m => m.polaLuny());

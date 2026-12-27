@@ -138,7 +138,7 @@ test('scena: podpis leży na ciele (ten sam rzut co kamera sceny), jeden program
 test('planety z reguł nie mają tekstury dnia: kula na mapie czyta ich kafle, a wybiera je kamera mapy tylko przy otwartej mapie', async () => {
   const A = atrapaGpu(), THREE = await import('three/webgpu'), { ScenaMapy } = await import('../src/gra/mapa/scena.js'), { kaflePlanety } = await import('../src/3d/planetaReguly/globZRegul.js');
   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init();
-  const REGULY = { earth: ['earthReguly', 'ziemia'], mercury: ['mercuryReguly', 'merkury'], luna: ['lunaReguly', 'luna'] }, ciala = DUZY.M.ciala.map((c) => ({ ...c, mapy: REGULY[c.id]?.[0] ?? c.mapy }));
+  const REGULY = { mars: ['marsReguly', 'mars'], earth: ['earthReguly', 'ziemia'], mercury: ['mercuryReguly', 'merkury'], luna: ['lunaReguly', 'luna'] }, ciala = DUZY.M.ciala.map((c) => ({ ...c, mapy: REGULY[c.id]?.[0] ?? c.mapy }));
   const M = { ...DUZY.M, ciala, poId: Object.fromEntries(ciala.map((c) => [c.id, c])) }, K = kamera(), R = new Rozstaw(M), Z = new ScenaMapy(M, R, () => ({ dzien: new THREE.Texture(), noc: null, woda: null, chmury: null, obrot: null })); Z.odswiez([0, 0, 0]); R.skaly.p = DUZY.C.poId.pas.p;
   const kadr = (id) => { K.ustaw(widokCelu(M, K, M.poId[id])); K.krok(0); R.krok(K, 1); Z.klatka(K, 1, 1080); Z.scena.updateMatrixWorld(); };
   for (const [id, [, zestaw]] of Object.entries(REGULY)) {

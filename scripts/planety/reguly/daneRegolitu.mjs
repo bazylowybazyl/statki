@@ -23,8 +23,8 @@ export const CIALA = {
 export function poleCiala(nazwa) {
   const c = CIALA[nazwa], lot = czytaj(c.lot);
   if (nazwa !== 'mars') return poleRegolitu(lot, c.cialo, c.profil);
-  const drobny = czytaj(c.rzezba), { noise, cechy, rzezba: mala } = pomiaryMarsa(lot, drobny);
-  return { rzezba: rozpakujRzezbe(drobny).rzezba, mala, noise, cechy };
+  const drobny = czytaj(c.rzezba), { cechy, rzezba: mala } = pomiaryMarsa(lot, drobny);
+  return { rzezba: rozpakujRzezbe(drobny).rzezba, mala, cechy };
 }
 
 /** Odczyt dwuliniowy: długość zawinięta, szerokość przycięta. `z(p, k)` wartość kanału k w komórce p. */
@@ -66,7 +66,7 @@ export async function daneRegolituCpu(nazwa, tablice = null) {
       for (let k = 0; k < 2; k++) { x = x + Math.imul(y, z) | 0; y = y + Math.imul(z, x) | 0; z = z + Math.imul(x, y) | 0; if (!k) { x ^= x >>> 16; y ^= y >>> 16; z ^= z >>> 16; } }
       wy[0][i] = (x & 65535) / 65535; wy[1][i] = (y & 65535) / 65535; wy[2][i] = (z & 65535) / 65535; wy[3][i] = (x >>> 16) / 65535;
     }, p),
-    kostka: p => wlasna(4, (i, wy, X, Y, Z) => { const k = 4 * ((X[i] & 63) + 64 * ((Y[i] & 63) + 64 * (Z[i] & 63))); for (let c = 0; c < 4; c++) wy[c][i] = noise[k + c] / 255; }, p),
+    kostka: noise && (p => wlasna(4, (i, wy, X, Y, Z) => { const k = 4 * ((X[i] & 63) + 64 * ((Y[i] & 63) + 64 * (Z[i] & 63))); for (let c = 0; c < 4; c++) wy[c][i] = noise[k + c] / 255; }, p)),
     stoki: stoki && liniowo(2, 2048, 1024, (p, k) => NACHYLENIE * (stoki[2 * p + k] / 255) ** 2),
     cechy: nazwa === 'mars' ? czytajCechyMarsa(T, (x, y) => wlasna(4, (i, wy, X, Y) => {
       const p = 4 * (przytnij(Y[i], 1024) * 2048 + zawin(X[i], 2048));

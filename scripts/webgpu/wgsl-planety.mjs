@@ -4,7 +4,7 @@
 //
 //   node scripts/webgpu/wgsl-planety.mjs --zapisz .tmp/wgsl/przed      wzorzec (przed zmianą)
 //   node scripts/webgpu/wgsl-planety.mjs --wzor .tmp/wgsl/przed        po zmianie: kod 1, gdy coś się różni
-//   --tryby gra,trawa,las,demo,cytadela,mars,ziemia,ziemiaReguly,regolit,wenus,wenusReguly   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --tryby gra,trawa,las,demo,cytadela,mars,marsReguly,ziemia,ziemiaReguly,regolit,wenus,wenusReguly   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
 //   --grunt 1                        tylko materiał gruntu (kilka sekund na planetę), bez porównania ze wzorcem
 //   --walka 1                        materiały ze światłem wybuchów, jak w grze (osobny wzorzec; dema go nie mają)
 //   --out <katalog>                  gdzie zapisać nowy przebieg (domyślnie .tmp/wgsl/teraz)
@@ -21,7 +21,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i];
   if (k.startsWith('--')) args[k.slice(2)] = process.argv[i + 1]?.startsWith('--') === false ? process.argv[++i] : true;
 }
-const TRYBY = ['gra', 'trawa', 'las', 'demo', 'cytadela', 'mars', 'ziemia', 'ziemiaReguly', 'regolit', 'wenus', 'wenusReguly'];
+const TRYBY = ['gra', 'trawa', 'las', 'demo', 'cytadela', 'mars', 'marsReguly', 'ziemia', 'ziemiaReguly', 'regolit', 'wenus', 'wenusReguly'];
 const tryby = typeof args.tryby === 'string' ? args.tryby.split(',') : TRYBY;
 // Samplery i bufory uniformów gra bierze w domyślnym limicie WebGPU. Limit tekstur podnosi do możliwości karty
 // (`GPU_REQUIRED_LIMITS` w Core3D), więc więcej niż 16 to tylko uwaga: na słabszej karcie taki shader nie powstanie.
@@ -83,7 +83,7 @@ async function zbuduj(tryb, out, walka = false) {
   const splyw = computeDrainage(km, opad, w, h, { seed: 21 });
   let p = przygotujPole({ width: w, height: h, data: splyw.data, stats: splyw.stats, uniforms: [w, h, 1, 21], heightM, temp, moist }, R, 21);
 
-  if (tryb === 'mars') {
+  if (tryb.startsWith('mars')) {
     // Mars w grze: globus z orbity, jeziora w kraterach, gęstszy pomiar i profil planety.
     const { PROFIL_MARSA } = await import('../../src/game/planeta21/profilMarsa.js');
     const W = 4 * w, H = 4 * h, wys = new Int16Array(W * H);
@@ -172,12 +172,21 @@ async function zbuduj(tryb, out, walka = false) {
     const { wirChmur } = await import('../../src/gra/planeta21/wirChmur.js');
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
     const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb.startsWith('ziemia')) t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
-    const globus = tryb === 'mars' || tryb.startsWith('ziemia') ? { dzien: mapa(), noc: mapa(), ...(tryb.startsWith('ziemia') ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
-    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
+    let zestaw = null;
+    const jadraMarsa = [];
+    if (tryb === 'marsReguly') {
+      const { kaflePlanety, zestawPlanety } = await import('../../src/3d/planetaReguly/globZRegul.js');
+      const { chmuryMarsa } = await import('../../src/3d/marsLot/chmuryMarsa.js');
+      zestaw = zestawPlanety('mars');
+      jadraMarsa.push(kaflePlanety('mars').kernel);
+      chmuryMarsa().warm({ compute: k => jadraMarsa.push(k), backend: { generateMipmaps() {} } });
+    }
+    const globus = zestaw ? { poczatek: 145000, koniec: 245000 } : tryb === 'mars' || tryb.startsWith('ziemia') ? { dzien: mapa(), noc: mapa(), ...(tryb.startsWith('ziemia') ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
+    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { zestaw, nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
     const jadra = (tryb.startsWith('ziemia') && await gruntZiemi(s, p, globus, tryb === 'ziemiaReguly')) || [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
     for (const q of [s.trawaNowa, s.lasNowy]) q?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });
-    dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
+    dodatkowe = [model, ...jadraMarsa, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
   }
 
   if (walka && tryb !== 'demo' && tryb !== 'cytadela') {

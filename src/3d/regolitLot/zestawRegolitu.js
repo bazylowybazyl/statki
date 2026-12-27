@@ -31,7 +31,8 @@ export function zestawRegolitu(nazwa, C = CIALA[nazwa]) {
   const krainy = C.mlodych && pole('krainy', 512, 256), mlode = C.mlodych && pole('młode kratery', C.mlodych, 3, liczby);
   const luki = C.luki && pole('łuki tras', TABLICA.w, WIERSZE_LUKOW * C.luki, liczby), obiekty = pole('obiekty', TABLICA.w, 3 * C.obiekty, liczby);
   const ktoTrasy = C.luki && pole('trasy w pobliżu', ST.w * ST.ile / 2, ST.h), ktoObiekt = pole('obiekty w pobliżu', SO.w * SO.ile / 2, SO.h);
-  const kostka = new Data3DTexture(null, 64, 64, 64); kostka.name = C.nazwa + ' — kostka szumu gruntu'; kostka.format = RGBAFormat;
+  const kostka = C.kostka !== false && new Data3DTexture(null, 64, 64, 64);
+  if (kostka) { kostka.name = C.nazwa + ' — kostka szumu gruntu'; kostka.format = RGBAFormat; }
   const stoki = !C.czytajCechy && new DataTexture(null, MALA.w, MALA.h, RGFormat);
   if (stoki) { stoki.name = C.nazwa + ' — nachylenia'; stoki.wrapS = RepeatWrapping; }
   // PEŁNY pomiar (89 MB z mipmapami) jest wspólny z terenem i ma go tylko ciało, przy którym jest gracz (`pelny`). Bez niego w shaderze stoi pusty teksel, a kula czyta mały.
@@ -52,7 +53,7 @@ export function zestawRegolitu(nazwa, C = CIALA[nazwa]) {
     const kx = x.sub(floor(x.div(w)).mul(w)), pol = floor(float(nr).mul(0.5).add(0.01)).toVar(), v = bajty(wez(kx.mul(ile / 2).add(pol), y)).toVar(), para = select(float(nr).sub(pol.mul(2)).lessThan(0.5), v.xy, v.zw).toVar(); return para.x.add(para.y.mul(256)); }; };
   const tablica = (t, rzedow) => (wiersz, nr) => { const n = int(float(nr).add(0.5)).toVar(); return textureLoad(t, ivec2(n.mod(int(TABLICA.w)), n.div(int(TABLICA.w)).add(int(wiersz * rzedow)))); };
   Object.assign(dane, { profil, siatki: SIATKI[nazwa], ileMlodych: C.mlodych,
-    kostka: p => texture3D(kostka, ivec3(p).bitAnd(ivec3(63))).setSampler(false),
+    kostka: kostka && (p => texture3D(kostka, ivec3(p).bitAnd(ivec3(63))).setSampler(false)),
     ...(C.czytajCechy ? { cechy: C.czytajCechy(TSL, teksel(cechy, MALA.w, MALA.h)) }
       : { stoki: zTeksela(stoki, MALA.w, MALA.h, v => v.xy.mul(v.xy).mul(NACHYLENIE)) }),
     ...(mlode && { cechy: zTeksela(cechy, 1024, 512, v => vec4(v.x.mul(255).add(v.y.mul(255 * 256)), v.z, v.w, 0)),

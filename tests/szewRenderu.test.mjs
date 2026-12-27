@@ -46,14 +46,16 @@ const SUFITY = {
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
+  'import:src/game/planeta21/marsDane.js': 1, // Mars z reguł liczy wilgoć od wody jak teren i bierze ten sam poziom morza, klasa A
+  'import:src/game/planeta21/profilMarsa.js': 1, // profil gruntu i powietrza wspólny dla kuli i lotu, czyste liczby, klasa A
   'import:src/game/planeta21/profilWenus.js': 1, // Wenus bez map ma ten sam profil fal co fizyka, klasa A
   'import:src/game/planeta21/lawa.js': 1, // Wenus bez map zaokrągla fałdy lawy jak fizyka, klasa A
-  'import:src/game/planeta21/pole.js': 7, // +1 dla skal fałd Wenus, klasa A // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A; 2026-12-25 +2: planeta z reguł bez map (src/3d/planetaReguly) ma ten sam szum co grunt
+  'import:src/game/planeta21/pole.js': 8, // +1 dla odczytu klimatu Marsa, klasa A // +1 dla skal fałd Wenus, klasa A // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A; 2026-12-25 +2: planeta z reguł bez map (src/3d/planetaReguly) ma ten sam szum co grunt
   'import:src/game/planeta21/goryPomiaru.js': 3, // 2026-12-25 planeta z reguł bez map: układ kafli gór co 2 km (liczby siatki, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
   'import:src/game/planeta21/kratery.js': 1, // 2026-12-26 Merkury i Luna bez map: profil krateru (stałe misy i wału) wspólny z fizyką, czyste liczby, klasa A
   'import:src/game/planeta21/regolit.js': 3, // 2026-12-26 Merkury i Luna bez map: udział fal gruntu, kod nachylenia i rozpakowanie pomiaru w workerze, wspólne z fizyką, czyste funkcje, klasa A
   'import:src/game/planeta21/profileRegolitu.js': 1, // 2026-12-26 Merkury i Luna bez map: te same tabele fal i kraterów co teren pod okrętem, czyste liczby, klasa A
-  'import:src/game/planeta21/rzezbaPomiaru.js': 5, // 2026-12-25 planeta z reguł bez map: format drobnych wysokości (BIAS, RAZY, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
+  'import:src/game/planeta21/rzezbaPomiaru.js': 6, // +1 dla głębokości i spadku lustra jezior Marsa, klasa A // 2026-12-25 planeta z reguł bez map: format drobnych wysokości (BIAS, RAZY, rozpakowanie) wspólny z fizyką, czyste liczby, klasa A
   'import:src/game/planeta21/ziemiaDane.js': 1, // 2026-12-25 Ziemia z reguł: cechy gruntu z pliku earth_lot.bin, ten sam odczyt co fizyka, klasa A
   'import:src/game/planeta21/ziemiaMiasta.js': 3, // 2026-12-22 plan ruin: rozstawienie brył i shader ulic z jednego wzoru oraz omijanie otworu gryzu, czysta geometria z ziarna, klasa A
   'import:src/game/planeta21/ziemiaMaszyny.js': 1, // 2026-12-22 ruch Żniwiarzy i robotów jako czysta funkcja planu i czasu (ozdoba bez kolizji), klasa A

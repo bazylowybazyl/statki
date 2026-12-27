@@ -7,6 +7,6 @@ import { regulyMarsa } from './regulyMarsa.js';
 export function zestawMarsa() {
   return zestawRegolitu('mars', {
     R: R_MARSA, nazwa: 'Mars', reguly: regulyMarsa, profil: PROFIL_MARSA, indeksKafli: true,
-    luki: 0, obiekty: 1, czytajCechy: czytajCechyMarsa
+    kostka: false, luki: 0, obiekty: 1, czytajCechy: czytajCechyMarsa
   });
 }
