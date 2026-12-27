@@ -65,10 +65,15 @@ const gotowy = (G, limit = 75) => G.do(() => G.stan().kolejka?.faza === 'gotowy'
 
 for (const okret of ['custos', 'atlas', 'jacht-tn', 'supercapital-tn']) test(`${okret}: PORT, tunel pod miastem, Palma Nova i z powrotem do kanału przy porcie; potem Brama, E i obwód`, DLUGI, async () => {
   const G = await gra(okret), { sc, T } = G, uklad = modulStoczni.uklad; assert.equal(uklad.droga.orbita.tunelA, true); assert.ok(T.siec && G.O.rozklad.SIEC, 'sieć w trasie i w obrazie');
-  // ── port: U w miejscu startu, panel z dwoma celami, domyślnie Palma Nova ──
+  // ── port: U w miejscu startu, panel z trzema celami, domyślnie Palma Nova ──
   const st = uklad.punkty.podejscia; assert.ok(!st.STACJA, 'miejsce startu dokłada lista strony'); wKanale(G, -19300); for (let i = 0; i < 30; i++) await G.klatka();
-  const p = modulToru.opisStacji(G.stan()); assert.equal(p.stan, 'Stacja PORT'); assert.deepEqual(p.cele.map((c) => [c.nazwa, c.wybrany]), [['Palma Nova', true], ['Dookoła, do portu', false]]); assert.equal(p.przyciski[0].klawisz, 'U'); modulToru.klatkaZnacznika(G.stan(), true); assert.ok(modulToru.Z.jest && modulToru.Z.nazwa === 'Stacja PORT', 'znacznik stacji');
+  const p = modulToru.opisStacji(G.stan()); assert.equal(p.stan, 'Stacja PORT'); assert.deepEqual(p.cele.map((c) => [c.nazwa, c.wybrany]), [['Palma Nova', true], ['Dookoła, do portu', false], ['Na ląd', false]]); assert.equal(p.przyciski[0].klawisz, 'U'); modulToru.klatkaZnacznika(G.stan(), true); assert.ok(modulToru.Z.jest && modulToru.Z.nazwa === 'Stacja PORT', 'znacznik stacji');
   assert.equal(modulToru.akcja('tor.zamow'), true); await null; await gotowy(G); assert.equal(sc.gracz.shipPower.state, 0, 'okręt zgaszony'); assert.equal(G.stan().wybor, 'zjazd');
+  for (const [cel, wybor] of [['dookola', 'prosto'], ['lad', 'lad'], ['PN', 'zjazd']]) {
+    await E(G);
+    assert.equal(modulToru.cel, cel);
+    assert.equal(G.stan().wybor, wybor);
+  }
   const q = modulToru.opisStacji(G.stan()); assert.deepEqual(q.przyciski.map((k) => k.klawisz), ['W', 'U']); const zapowiedz = q.cele[0].czas.split(':'), a = await jedz(G, 90); assert.ok(Math.abs(a.czas - (+zapowiedz[0] * 60 + +zapowiedz[1])) < 9, `jazda ${a.czas.toFixed(1)} s, w panelu ${q.cele[0].czas}`); assert.ok(Math.abs(G.stan().s - T.sKorony) < 5000, 'koniec w Palma Nova'); for (let i = 0; i < 60; i++) await G.klatka(); assert.equal(G.stan().kolejka, null); modulToru.akcja('tor.zamow'); assert.match(modulToru.odmowa.opis.wskazowka, /^Stacja Palma Nova zwalnia tor/, 'zaraz po przyjeździe');
   assert.ok(a.nazwy.length >= 6 && a.nazwy.every((n) => /^[A-ZŁŚŻ][^,]+$/.test(n) && !/[A-ZĄĆĘŁŃÓŚŹŻ]{2}|\d/.test(n.replace('PORT', ''))), a.nazwy.join());
   // ── powrót: pas powrotny, drugi most, tunel, rampa portu ──

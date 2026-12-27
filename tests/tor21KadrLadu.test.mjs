@@ -1,7 +1,7 @@
 // Prawdziwy krok kamery gry. Na torze kadr bierze pełną orientację z ramy obrazu, także w trybie Alt.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KADLUBY, planRingu } from './helpers/scenaToru.mjs';
+import { KADLUBY, planRingu, scenaToru } from './helpers/scenaToru.mjs';
 import { utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { macierzToru } from '../src/okrety-szkielet/naped/torPrzechyl.js';
@@ -11,6 +11,7 @@ import { utworzKamere, krokKamery, przelaczTryb, rzutNaEkran } from '../src/gra/
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { utworzKadrToru, stanKadru, kadrStartuToru } from '../src/gra/tor/kadrToru.js';
 import { utworzPed, krokPedu } from '../src/gra/tor/pedToru.js';
+import { modulToru } from '../src/gra/tor/modul.js';
 
 const { orbita: o, srodek: S } = planRingu();
 o.ladRingu = { r: o.r, kat: o.kat, seed: 1 };
@@ -85,6 +86,28 @@ test('po całym obwodzie tor nadal jest ciągły w kadrze', () => {
     const s = s0 + (i*90000*dt + dl) % dl;
     przeswit(krok(s,90000), L.glowny, s);
   }
+});
+
+for (const model of ['atlas', 'custos']) test(`przy zejściu okręt się unosi, a platforma pozostaje na szynie, ${model}`, () => {
+  const A = scenaToru(model, { plan: { orbita: o, srodek: S } }), s = L.wjazd + 45000;
+  assert.ok(A.rozkaz('start', s).ok);
+  assert.ok(A.rozkaz('przerwij').ok);
+  const start = A.zero(), tor = T.poza(s, 0, A.H.pod, {}), r = A.g.model.ramaM;
+  const ctx = { u: { X: 0, Y: 0 }, okr3d: { obrazGracza: () => ({ okret: A.g, rama: { pos: r.o, R: r.R } }) } };
+  let poza;
+  const m = { ...modulToru, trasa: T, plyta: A.H, srodek: A.d, rama: {},
+    obraz: { rozklad: { SIEC: true }, gracz(s, uchwyt, q) { poza = q; } } };
+  for (let i = 0; i < 800; i++) {
+    A.krok();
+    const st = A.migawka();
+    poza = null;
+    if (st.trzyma) m.platforma(ctx, st, 0); else m.odjezdza(st.pusta, 0);
+    const blad = Math.hypot(poza.x - tor.x, poza.y - tor.y, poza.z - tor.z);
+    assert.ok(blad < .001, `platforma odsunięta o ${blad} m w kroku ${i}`);
+    if (!st.trzyma) break;
+  }
+  const koniec = A.zero();
+  assert.ok(!A.tor.trzyma && Math.hypot(...koniec.map((x, i) => x - start[i])) > 400);
 });
 
 for (const model of ['atlas', 'custos']) test(`pełne rondo, oba piony i obie łącznice pod torem głównym, ${model}`, () => {

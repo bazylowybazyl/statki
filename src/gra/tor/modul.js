@@ -21,7 +21,7 @@ import { przelaczTryb } from '../kamera.js';
 import { KAMERA_TORU, kadrStartuToru, stanKadru, utworzKadrToru, zerujKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
-import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie } from './opisKolei.js';
+import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie, zmianaCeluNaStacji } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
 import { utworzNapisPrzejazdu } from './napisPrzejazdu.js';
 import { barwyOkretu, ustawBarwy } from './wyglad.js';
@@ -163,7 +163,7 @@ export const modulToru = {
     if (st?.trzyma) this.rozkaz('kierunek', B ? CELE_Z_B.find((c) => c.id === id).wyjscie : celKolei(id).wybor);
     this.napisT = -1e9; return true;
   },
-  /** Drugi cel z listy: klawisz E, dopóki stacja prowadzi okręt. */
+  /** Następny cel z listy: klawisz E, dopóki stacja prowadzi okręt. */
   przelaczCel(st) { const B = this.zMiastaB(st), L = B ? CELE_Z_B : this.cele, teraz = B ? this.celB : this.cel; this.wybierzCel(L[(L.findIndex((c) => c.id === teraz) + 1) % L.length].id); },
   /** Wybór sprzed wejścia na platformę trafia do rdzenia, gdy okręt już na niej leży. Potem prowadzi rdzeń: E na platformie i na zwrotnicy zmienia tamten stan. */
   pilnujCelu(st) {
@@ -279,9 +279,12 @@ export const modulToru = {
 
   przedKrokiem(ctx, t) {
     const st = this.trasa && ctx.fiz.torStan, e = !!t.wej.bokP, f = st?.kolejka?.faza;
-    // E w wolnym locie to lot w bok, więc cel przełącza dopiero wtedy, gdy okręt prowadzi stacja; na platformie robi to zwrotnica
-    if (e && !this.eByl && st && !st.trzyma && this.trasa.siec && (f === 'naprowadza' || f === 'opada')) this.przelaczCel(st); this.eByl = e;
-    this.rozjazd?.krok(st, t.dtGry || 0, e); if (this.trasa?.siec) this.pilnujCelu(st);
+    // Na stacji wybieramy z pełnej listy. Dopiero w drodze E obsługuje dwa wyjścia zwrotnicy.
+    const nacisnieto = e && !this.eByl, naStacji = this.trasa?.siec && zmianaCeluNaStacji(f);
+    this.eByl = e;
+    this.rozjazd?.krok(st, t.dtGry || 0, nacisnieto && !naStacji);
+    if (this.trasa?.siec) this.pilnujCelu(st);
+    if (nacisnieto && naStacji) this.przelaczCel(st);
     if (this.trasa) krokPedu(this.ped, st, this.trasa, t.dtGry, ctx.kam.tryb === 'wolna');
     const drugieS = t.wej.wstecz && !this.hamowal;
     this.hamowal = !!t.wej.wstecz;
@@ -361,6 +364,8 @@ export const modulToru = {
     let s = st.s - st.v * cofnij;
     if (droga?.lad) {
       q.gx = R[2]; q.gy = R[5]; q.gz = R[8];
+      // Po otwarciu uchwytów tor jeszcze unosi okręt, ale płyta już zostaje na szynie.
+      if (st.stan === 'puszcza' && st.v === 0 && st.uchwyt === 0) return this.odjezdza(st, cofnij);
       // W pionie sam kurs i przechył są nieokreślone. Lewa burta wyznacza wtedy cały obrót.
       const poziom = Math.sqrt(R[0]*R[0] + R[3]*R[3]);
       q.kat = Math.atan2(R[6], poziom);
