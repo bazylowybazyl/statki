@@ -46,8 +46,8 @@ export function osadyTSL(osady, X, D, oczko, jednostka, szumy) {
     const c = lf(pokrywa(droga, szer)), glowna = lf(smoothstep(10, 14, szer));
     kolor.assign(mix(vec3(.155, .150, .142), vec3(.090, .115, .055), glowna.mul(smoothstep(4.5, 2, droga.add(szer))).mul(smoothstep(14, 6, oczko))));
     krycie.assign(c);
-    const lampa = lf(mix(cos(wzdluz.mul(2 * PI / 64)).mul(.5).add(.5).pow(14).mul(3.4), 1, smoothstep(6, 17, oczko)));
-    swiatlo.assign(c.mul(glowna.mul(.34).add(.07)).mul(lampa));
+    const lampa = lf(mix(cos(wzdluz.mul(2 * PI / 64)).mul(.5).add(.5).pow(10).mul(1.9).add(.35), 1, smoothstep(5, 14, oczko)));
+    swiatlo.assign(c.mul(glowna.mul(.15).add(.03)).mul(lampa));
   });
 
   // Osada: kwartały z ulicami. Z daleka zlewają się w jasną plamę dachów.

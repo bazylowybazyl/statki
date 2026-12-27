@@ -69,7 +69,7 @@ function brzegiObreczy(S, x0) {
       wypietrzanie(s, d, u);
       // Grzebień krawędzi: szczyty i przełęcze co kilka kilometrów, najniżej 4,3 km.
       const g1 = 1 - Math.abs(szum(s, 3, 11, 611)) * 2, g2 = 1 - Math.abs(szum(s, 3, 4.6, 612)) * 2;
-      const min = (4420 + 1050 * Math.max(0, .62 * g1 + .38 * g2)) * (1 - gladko(.5, 4.6 + 1.6 * szum(s, 1, 7, 613), d)) * (1 - u.przelecz), h = S.z[i], r = 420;
+      const min = (4420 + 1050 * Math.max(0, .62 * g1 + .38 * g2)) * (1 - gladko(.5, 4.6 + 1.6 * szum(s, 1, 7, 613), d)) * (1 - u.przelecz) * (1 - u.miasto), h = S.z[i], r = 420;
       S.z[i] = h > min + r ? h : h < min - r ? min : h + (min + r - h) ** 2 / (4 * r);
       if (S.z[i] > 6900) S.z[i] = 6900 + 900 * (1 - Math.exp(-(S.z[i] - 6900) / 900));
     }

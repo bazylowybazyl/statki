@@ -111,8 +111,8 @@ export function domyLadu(C, lad, wypiek, U, tabela, tn2) {
     mosty.length = 0;
     const ca = Math.cos(S.kat), sa = Math.sin(S.kat), F = kam.przod, fs = F[0] * sa - F[1] * ca, fd = F[2], fh = -(F[0] * ca + F[1] * sa), cp = Math.cos(kam.polowa), sp = Math.sin(kam.polowa);
     const zas = Math.ceil(ZASIEG / bok), ci = Math.floor(S.X / KRATKA), cj = Math.floor(S.D / KRATKA), wys = S.wys - 120;
-    // Wielkość na ekranie decyduje o modelu: metr elewacji ma 3 i 0,75 piksela, najmniejszy dom kończy się poniżej 1,4 piksela.
-    const b2 = kam.pxNaRad / 3, b1 = kam.pxNaRad / .75, ko = kam.pxNaRad / 1.4; let nowe = 0; ost.braki = false;
+    // Wielkość na ekranie decyduje o modelu: metr elewacji ma 3 i 0,42 piksela, najmniejszy dom kończy się poniżej 1,4 piksela.
+    const b2 = kam.pxNaRad / 3, b1 = kam.pxNaRad / .42, ko = kam.pxNaRad / 1.4; let nowe = 0; ost.braki = false;
     for (let j = Math.max(0, cj - zas); j <= Math.min(RZEDOW - 1, cj + zas); j++) for (let i = ci - zas; i <= ci + zas; i++) {
       const ii = ((i % KOLUMN) + KOLUMN) % KOLUMN, o = (j * KOLUMN + ii) * 8, r = tabela[o + 2]; if (!r) continue;
       const x0 = i * KRATKA + tabela[o] - S.E0[0], y0 = j * KRATKA + tabela[o + 1] - S.E0[1], X = x0 * JED, Y = y0 * JED, H = X * X / (2 * lad.r) - wys, d2 = X * X + Y * Y + H * H, d = Math.sqrt(d2);

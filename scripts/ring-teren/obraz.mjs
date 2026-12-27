@@ -51,7 +51,7 @@ if (!isMainThread) {
   const uklad = zbudujDuzyUklad(20261213), ziemia = uklad.planets.find((p) => p.ringTN), o = ziemia.ringTN.plan.orbita, S = ziemia.ringTN.plan.srodek, SUN = uklad.SUN;
   const kule = kuleFizyki(uklad, { X: 0, Y: 0 }), dane = daneCialZKul(kule.map((k) => ({ ...k, y: -k.y })), uklad.planets); cien.ustawDaneCial(dane);
   const RY = await utworzRysownik(), { THREE } = RY, scena = new THREE.Scene(), C = { scene: scena, warmup: { add() {} }, addFxStep() {} }, lad = utworzLad(o);
-  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }, null, a.domy ? await modeleTN() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
+  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }, null, a.domy ? await modeleTN() : null, a.las ? await obrazkiDrzew() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
   // Tekstury z danymi dostają mipmapy: na karcie liczy je three.
   for (const t of [mapaPodloza(true), mapaPodloza(false)]) mipmapy(t); 
   const SWIATLO = { color: { r: 1, g: .88, b: .72 }, intensity: 1.45 };      // światło Słońca gry
@@ -76,12 +76,19 @@ if (!isMainThread) {
     const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
     if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
-    const w = await RY.rysuj({ siatki: [obraz.model, ...(obraz.domy?.listy.filter((q) => q.n).map((q) => q.mesh) ?? []), ...obraz.podpory.siatki.filter((q) => q.visible)], kamera: kam, szer, wys, watki: WATKI });
+    const w = await RY.rysuj({ siatki: [obraz.model, ...(obraz.domy?.listy.filter((q) => q.n).map((q) => q.mesh) ?? []), ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : [])], kamera: kam, szer, wys, watki: WATKI });
     zapiszPng(`${katalog}/${nazwa}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby}, domy ${obraz.domy?.stan()} ${JSON.stringify(w.stat.siatki)}`);
   }
   for (const w of watki) w.terminate();
   process.exit(0);
 
+  // Obrazki drzew: `python scripts/ring-teren/drzewa-surowe.py` rozpakowuje webp do .tmp (Node ich nie czyta).
+  async function obrazkiDrzew() {
+    const { poziomyDrzew } = await import('../../src/3d/tor21/drzewaToru.js'), kat = '.tmp/teren-ringu/drzewa/', opis = JSON.parse(readFileSync(new URL('../../assets/terra-nova/tor21-drzewa/drzewa.json', import.meta.url), 'utf8'));
+    const [W, H] = JSON.parse(readFileSync(kat + 'wymiar.json', 'utf8')), P = poziomyDrzew(readFileSync(kat + 'barwa.raw'), readFileSync(kat + 'ksztalt.raw'), W, H, 6);
+    const t = (p, f) => { const q = new THREE.DataTexture(p[0].data, W, H, f); Object.assign(q, { mipmaps: p, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }); return q; };
+    return { opis, barwa: t(P.A, THREE.RGBAFormat), ksztalt: t(P.B, THREE.RGFormat) };
+  }
   async function modeleTN() {
     const M = await import('../../src/3d/haloRing/terraNova/modele.js'), b = gunzipSync(readFileSync(new URL('../../assets/terra-nova/tn2.bin', import.meta.url))), r = M.WIERZCHOLKI * 16;
     const px = new Uint8Array(b.subarray(r)); for (let i = 0; i < px.length; i++) if ((i & 3) < 3) { const v = px[i] / 255; px[i] = Math.round(255 * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); }      // na karcie rozkodowuje to format sRGB

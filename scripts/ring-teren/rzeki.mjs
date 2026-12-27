@@ -30,7 +30,7 @@ export function wyznaczRzeki(S, x0) {
       for (const j of inne) if (j !== naj) doZrobienia.unshift([j, i]);
       i = naj;
     }
-    if (komorki.length < 4) continue;
+    if (komorki.length < 11) continue;      // krótszy ciek wyglądałby jak urwany kikut
     pnie.push({ komorki, pocz, doplyw: ujscie >= 0 });
   }
   // Pnie przed dopływami: dopływ kończy się tam, gdzie pień naprawdę płynie po wygładzeniu.
@@ -85,7 +85,7 @@ export function wyznaczRzeki(S, x0) {
     for (let k = 1; k < n; k++) if (Z[k] < Z[k - 1]) Z[k] = Z[k - 1];
     const szer = (k) => { const w = polSzerokosc(A[k]), lej = doplyw ? 0 : Math.max(0, 1 - k / 9); return w * (1 + 1.9 * lej * lej + .22 * szum((x0 + X[k]) * km, Y[k] * km, 5, 83)); };
     // Krzywa przez punkty co 160 m, na niej zakola: tam, gdzie spadek jest mały, tym dłuższe, im szersza rzeka.
-    const zr = (q) => Math.min(1, (n - 1 - q) / 6 + .15), P = [], GEST = 4;
+    const zr = (q) => Math.min(1, (n - 1 - q) / 13 + .05), P = [], GEST = 4;
     const cr = (T, k, u) => { const p0 = T[Math.max(0, k - 1)], p1 = T[k], p2 = T[k + 1], p3 = T[Math.min(n - 1, k + 2)]; return .5 * (2 * p1 + (p2 - p0) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (3 * p1 - p0 - 3 * p2 + p3) * u * u * u); };
     for (let k = 0; k < n - 1; k++) for (let q = 0; q < GEST; q++) { const u = q / GEST; P.push([cr(X, k, u), cr(Y, k, u), Z[k] + (Z[k + 1] - Z[k]) * u, (szer(k) * zr(k)) * (1 - u) + (szer(k + 1) * zr(k + 1)) * u, k + u]); }
     P.push([X[n - 1], Y[n - 1], Z[n - 1], szer(n - 1) * zr(n - 1), n - 1]);

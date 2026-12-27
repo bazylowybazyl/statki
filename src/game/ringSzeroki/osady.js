@@ -3,6 +3,7 @@
 // (`src/3d/ringSzeroki/osadyTSL.js`), a domy stawia ten plik na tych samych kwartałach. Wzory kwartałów są w obu plikach.
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, mapaLadu } from './mapa.js';
 import { mieszaj32 } from './teren.js';
+import { doMiasta } from './miasta.js';
 
 export const LOG_KRATKI = 13, KRATKA = 1 << LOG_KRATKI, KOLUMN = ILE_JEDN / KRATKA, RZEDOW = 15;
 /** Kwartał z połową ulic po bokach [m] i połowa szerokości ulicy. */
@@ -32,6 +33,7 @@ export function tabelaOsad(lad) {
     const los = h >>> 24 & 15, rodzaj = los < 2 ? RODZAJ.miasto : los < 7 ? RODZAJ.miasteczko : RODZAJ.wies;
     const r = rodzaj === 3 ? 900 + 520 * bit(g, 0, 8) : rodzaj === 2 ? 430 + 380 * bit(g, 0, 8) : 190 + 190 * bit(g, 0, 8);
     T[o + 3] = bit(g, 8, 10) * Math.PI; T[o + 5] = rodzaj;
+    if (doMiasta(X * lad.jednostka / 1000, lad.obwod / 1000) < 4) continue;      // tu staną wielkie miasta
     if (D < 5000 || D > W - 5500 || (g >>> 20 & 15) < 1) continue;
     const c = wez(X, D), z = wys(c); let dobre = !woda(c) && z < 760 && z > 62;
     for (let k = 0; k < 8 && dobre; k++) { const q = wez(X + [2, 2, 0, -2, -2, -2, 0, 2][k] * WEZEL, D + [0, 2, 2, 2, 0, -2, -2, -2][k] * WEZEL); dobre = Math.abs(wys(q) - z) < 90 && !(rodzaj === 3 && woda(q)); }

@@ -8,6 +8,7 @@ import { wypiekLadu } from './wypiekLadu.js';
 import { materialLadu } from './material.js';
 import { OBROTY_FAL } from './woda.js';
 import { domyLadu } from './domy.js';
+import { lasLadu } from './las.js';
 import { podporyLadu } from './podpory.js';
 import { filary } from '../../game/ringSzeroki/podpory.js';
 import { tabelaOsad } from '../../game/ringSzeroki/osady.js';
@@ -28,7 +29,7 @@ function plat() {
 }
 
 /** `slonce` — kąt kierunku ze środka obręczy na Słońce w scenie [rad]. */
-export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, tn2 = null) {
+export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, tn2 = null, drzewa = null) {
   const okna = oknaLadu(lad), tabela = tabelaOsad(lad), wypiek = wypiekLadu(lad, mapa, okna, tabela), { m, U } = materialLadu(lad, wypiek, tekstury, ocean);
   wypiek.slonce.value.set(Math.cos(slonce - lad.kat), Math.sin(slonce - lad.kat));
   const g = plat(), platy = new InstancedBufferAttribute(okna.stan.platy, 4);
@@ -42,6 +43,7 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
   C.scene.add(model);
   C.warmup.add({ name: 'Szeroki ring Terra Novy', objects: () => [model], phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   const domy = tn2 ? domyLadu(C, lad, wypiek, U, tabela, tn2) : null;
+  const las = drzewa ? lasLadu(C, lad, wypiek, U, drzewa) : null;
   const podpory = podporyLadu(C, lad, U, tekstury.blacha, filary(lad));
   let licz = false, naraz = 99;      // pierwsze okna powstają pod kurtyną, wszystkie naraz
   const krok = {
@@ -69,9 +71,10 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
     zbierzZakres(platy, 0, g.instanceCount * 4);
     kam.oko = model.position; kam.pxNaRad = (c.viewH || 1080) / (2 * t);
     domy?.ustaw(S, kam);
+    las?.ustaw(S, kam);
     podpory.ustaw(S, kam, domy?.mosty ?? BRAK);
   }
   const kam = { przod: [0, 0, -1], polowa: 1, oko: null, pxNaRad: 1000 };
 
-  return { ustaw, naraz(n) { naraz = n; }, okna, wypiek, model, domy, tabela, kam, podpory, stan: () => ({ domy: domy?.stan(), podpory: podpory.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
+  return { ustaw, naraz(n) { naraz = n; }, okna, wypiek, model, domy, tabela, kam, podpory, las, stan: () => ({ domy: domy?.stan(), podpory: podpory.stan(), kepy: las?.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
 }

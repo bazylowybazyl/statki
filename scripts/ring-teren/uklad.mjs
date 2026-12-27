@@ -2,6 +2,7 @@
 // s [km] rośnie od R01 z ruchem w kanale, d [km] od dolnej krawędzi (0) ku portowi (145,67).
 // Poza odcinkiem wzorcowym układ jest taki, jak przed erozją: pasmo przy dolnej krawędzi i te same jeziora.
 import { utworzLad } from './dawny.mjs';
+import { udzialMiasta } from '../../src/game/ringSzeroki/miasta.js';
 import { PRZELECZ, POWROT, S_RONDA, Z_RONDA, DOL } from '../../src/game/ringSzeroki/wymiary.js';
 
 export const R = 6721000, OBWOD = 2 * Math.PI * R, SZER = 145670, POZIOM_MORZA = 60;
@@ -68,7 +69,7 @@ export function woda(s, d, out) {
   // Dawne jeziora i rozlewiska. Wąskie koryta pomijamy, rzeki wyznaczy spływ.
   const p = lad.przekroj(s * 1000), D = Math.max(0, Math.min(d * 1000, p.do));
   lad.probka(p, D, Q);
-  out.w = Math.min(Q.woda - 520, D - 9000, p.do - 7000 - D) / 1000;
+  out.w = Math.min(Q.woda - 520, D - 9000, p.do - 7000 - D) / 1000 - 40 * udzialMiasta(s + 9 * szum(s, d, 24, 451) + 4 * szum(s, d, 9, 452), OBWOD / 1000);      // pod miastem zostają same rzeki
   if (out.w > 0) { out.poziom = POZIOM_MORZA; out.koniec = true; }
   return out;
 }
@@ -106,8 +107,12 @@ export function wypietrzanie(s, d, out) {
   const szczyty = mix(.60, .77, masyw) * (1 + .5 * drobna) * (1 + .25 * Math.exp(-(((d - mix(8, 12, masyw)) / 8) ** 2))) * mix(Math.max(.55, Math.min(1.5, grupy)), 1, masyw * .5);
   ks = mix(ks, szczyty * (1 - .82 * podluzna) * (1 - .28 * przednie), g);
   if (z > .5) for (const o of WYSPY) { const w = plama(s, d, o); if (w > -.6) ks = Math.max(ks, .42 * gladko(-.4, 3, w)); }
+  // Pod miastem równina z łagodnymi garbami, do kilkuset metrów.
+  const miasto = udzialMiasta(s, OBWOD / 1000);
+  ks = mix(ks, .0075 + .004 * Math.max(0, drobna + .3), miasto);
+  g *= 1 - miasto;
   out.ks = Math.max(.006, ks * (1 - .85 * plac));
-  out.gory = g; out.plac = plac; out.przelecz = przelecz; out.masyw = masyw;
+  out.miasto = miasto; out.gory = g; out.plac = plac; out.przelecz = przelecz; out.masyw = masyw;
   out.twarda = Math.exp(.9 * fbm(s, d, 9, 133, 3));
   return out;
 }

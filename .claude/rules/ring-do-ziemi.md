@@ -12,6 +12,9 @@ paths:
   - "scripts/webgpu/ring-lot.mjs"
   - "scripts/webgpu/ring-kadry.mjs"
   - "scripts/webgpu/ring-arkusz.mjs"
+  - "scripts/webgpu/ring-teren*.mjs"
+  - "scripts/ring-teren/**"
+  - "assets/terra-nova/lad-21.bin"
 ---
 
 # Terra Nova nad Ziemią
@@ -24,9 +27,31 @@ Duża Ziemia ma jeden ring o szerokości 150 km. `duzyUklad.js` przekazuje wspó
 
 `wyspy21.js` ogranicza zabudowę, ruch i cień do siedmiu wysp. `szerokoscTarasu` przycina także przekrój właściwego kadłuba i jego pole odległości. Pomiędzy wyspami kadłub sięga 6,4 km ku Ziemi. Zachowuje pełny profil przy grodziach i pod Palmą. Nie wczytujemy wypieku kolizji dawnej fali. Kanał, bramy, doki, dworce i kolej mają własne bryły.
 
-## Teren i lot
+## Teren
 
-`teren.js` wyprowadza z ziarna wysokość, wilgotność i wodę. Wynik `przekroj` żyje do następnego wywołania. `siatka.js` zagęszcza przekroje przy oku i składa krawędzie na trójkątach rzadszej siatki. Pozycje powstają w double. Shader składa grube przesunięcie względem oka i lokalną resztę. Ląd i osady korzystają ze wspólnej rozgrzewki Core3D. Cień daje `sunVisibility()`, światło odbite od Ziemi daje `swiatloPlanety`, kierunek Słońca wynika z jego położenia. Materiał odczytuje pył w granicach `BeltMedium.U.active`, z dwiema kolumnami zapasu na filtr.
+Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do następnego.
+
+1. WYPIEK (poza grą, ok. 11 minut, sam procesor): `scripts/ring-teren/uklad.mjs` mówi, gdzie są góry, morza i jeziora, `erozja.mjs` liczy z tego rzeźbę ze spływu wody, `rzeki.mjs` wyznacza rzeki,
+   a `wypiek.mjs` zapisuje całość w `assets/terra-nova/lad-21.bin` (26 MB, wysokość co 644 m, lustra wody i odcinki rzek). Po każdej zmianie układu puść `node scripts/ring-teren/wypiek.mjs`.
+2. SZCZEGÓŁ liczy się z mapy: gładka powierzchnia, żleby biegnące w dół zbocza, fałdy i koryta rzek. Ten sam wzór jest w `src/game/ringSzeroki/teren.js` (rdzeń, zderzenia) i w `src/3d/ringSzeroki/terenTSL.js` (karta).
+   Zmiana idzie w obu, pilnuje tego `tests/ringSzerokiTeren.test.mjs`. Adresy są całkowite: obwód ma 2^25 jednostek po ok. 1,2585 m, więc wzór jest dokładny na całym ringu.
+3. OKNA: wokół oka leży jedenaście poziomów mapy od 5 m do 5 km na oczko (`src/game/ringSzeroki/okna.js`). Karta liczy tylko odsłonięte prostokąty, najpierw kształt, potem wygląd (`wypiekLadu.js`: spadek, cień gór, zasłonięcie
+   nieba, barwa pokrycia, latarnie). Siatka z płatów 32 × 32 i materiał (`obraz.js`, `material.js`) czytają gotowe okna. Przy 90 km/s to ok. 0,2 ms karty na klatkę, bez pracy na wątku strony.
+
+- ODCINEK WZORCOWY km 4600–5150: masyw do 7,8 km, rzeka z gór, jezioro, morze z wyspami. Poza nim układ gór i jezior jest dawny. O układzie całego ringu decyduje użytkownik, dwie propozycje rysuje `scripts/ring-teren/propozycja.mjs`
+  i `propozycja.py` (`.tmp/teren-ringu/uklad-ringu.png`).
+- MIASTA: `src/game/ringSzeroki/miasta.js` to lista środków i połówek długości. Pod nimi teren jest niski, bez gór, jezior, wału na krawędzi i własnych osad, a przejście ma 25 km. Miejsce miasta zmienia się tylko w tej liście, potem wypiek.
+- ZAKAZY WYSOKOŚCI: pod odnogą, powrotem i rondem ląd jest niski, powyżej 3000 m wolno wyjść tylko do 44 km od dolnej krawędzi i 30 km od portu (`PASY_LADU` w `trasaRingu.js`), a oś toru ma ponad 1500 m zapasu.
+- WODA: lustra są poziome, rzeka tylko opada. Fale bierze z jednej symulacji gry (`src/3d/ocean`, `klatkaRingu`), fazy liczy procesor z położenia oka. Tafla odbija Ziemię i Słońce, nie niebo, bo nad ringiem go nie ma.
+- CIEŃ GÓR to kąt horyzontu w stronę Słońca, policzony w oknie. Słońce leży w płaszczyźnie obręczy, więc wystarcza jeden kierunek. Nowa rzecz na lądzie bierze go z `T.spadek.z`.
+- SKAŁA na ścianach dostaje fakturę z boku, a nie z góry. Rzut z góry rozciąga ją w smugi.
+- OSADY I DROGI: `osady.js` (czyste) układa tabelę wsi, miasteczek i miast na płaskim, suchym gruncie, z drogami do sąsiadów. Karta maluje z niej ulice, place i latarnie (`osadyTSL.js`), a `domy.js` stawia na tych samych kwartałach
+  modele Terra Novy z miasta na ringu. Wzór kwartału jest w obu plikach. Nad rzekami stoją mosty (`mostyKratki`).
+- LAS: z daleka malowany w oknie, do 6,4 km z drzew (`las.js`, obrazki toru `tor21-drzewa`). Miejsce drzewa liczy karta ze skrótu i pyta okno o maskę lasu, więc zmiana maski od razu przesuwa drzewa.
+- FILARY TORU stoją na km 4560–5195 (`podpory.js` w obu katalogach), co dziesiąte przęsło, od dna morza do kila.
+- MATERIAŁ odczytuje pył w granicach `BeltMedium.U.active`, z dwiema kolumnami zapasu na filtr. Światło daje `sunVisibility()` i `swiatloPlanety`. Lądu nie rozjaśnia się dodatkowym światłem.
+
+## Lot
 
 `gruntLadu.js` opiera kadłub na tym samym generatorze w kroku sceny, także po wyłączeniu opcjonalnych kolizji portu. Próbkuje obrys okrętu w przechyle, usuwa zagłębienie oraz składową prędkości do stoku, poszycia lub krawędzi. Tylko w zasięgu gór dzieli powierzchnię obrysu co najwyżej co 100 m. Na grzbietach i w dolinie kontakt pozostaje sztywny, bez naliczania uszkodzeń. Współrzędne szumu przechodzą przez wspólny bufor na instancję lądu. Okręty prowadzone przez platformę i automat omijają styk. Obwiednie drogi i ograniczenie hipercruise’u uwzględniają port oraz obręcz. `horyzontRingu` podaje ćwiartki obrotu, 0 w porcie, −1 nad lądem, ±2 od spodu i +1 nad plecami. Interpolacja okrętu i kamery zawija różnicę przez spód.
 
@@ -34,9 +59,14 @@ Przy powrocie Home i TRAVEL TO spod skosu pancerza pierwsza część drogi wycho
 
 ## Start i sprawdzanie
 
-Domyślny punkt gry to G0001. Na gałęzi do oceny stała `START_NA_PLATFORMIE` w `src/gra/ringSzeroki/start.js` uruchamia Atlasa na zjeździe bez nadpisywania ustawień F2. Wyraźny wybór innego świata przez „Zastosuj” działa przy najbliższym przeładowaniu karty. „Ring Ziemi — miejsce startu” zmienia pozycję w trakcie gry. F9 powtarza wybrane podejście. Przejazd opisuje reguła `tor-ringu`.
+Domyślny punkt gry to G0001. Na gałęzi do oceny stała `START_NA_PLATFORMIE` w `src/gra/ringSzeroki/start.js` uruchamia Atlasa na zjeździe bez nadpisywania ustawień F2. Pozycja „Teren wzorcowy” na liście miejsc startu stawia okręt nad lądem przed odcinkiem, w Słońcu. Wyraźny wybór innego świata przez „Zastosuj” działa przy najbliższym przeładowaniu karty. „Ring Ziemi — miejsce startu” zmienia pozycję w trakcie gry. F9 powtarza wybrane podejście. Przejazd opisuje reguła `tor-ringu`.
 
-Testy terenu i lotu są w `tests/ringSzeroki*.test.mjs`. Poniższe polecenia uruchamiaj po kolei z katalogu gry. Arkusz powstaje z dwunastu PNG bez korekty ekspozycji. Do pomiaru służą kadry c, d, e w porcie, nad środkiem lądu i obok dolnego łuku. Dwa ostatnie mają stałą kamerę bez okrętu, aby dało się porównać ten sam wycinek świata sprzed budowy kolei. Zrzuty z jazdy powstają z kamery gracza.
+Testy terenu i lotu są w `tests/ringSzeroki*.test.mjs`. Test, który dotyka lądu, importuje `tests/helpers/ladRingu.mjs` (wczytuje mapę).
+
+PODGLĄD BEZ KARTY: `node scripts/ring-teren/obraz.mjs kadry=gory,rzeka szer=1600 las=1 domy=1` liczy prawdziwe kernele i materiał na procesorze (ok. minuty, `las=1` po `python scripts/ring-teren/drzewa-surowe.py`), a sam kształt
+pokazuje `podglad.mjs`. Kadry są w `scripts/webgpu/ring-teren-kadry.mjs`. W grze: `node scripts/webgpu/ring-teren.mjs --kadry gory,morze --pomiar 1 --jazda 4720,4960`, a `--sesja plik` trzyma jeden Chrome i czyta polecenia z pliku.
+
+ Poniższe polecenia uruchamiaj po kolei z katalogu gry. Arkusz powstaje z dwunastu PNG bez korekty ekspozycji. Do pomiaru służą kadry c, d, e w porcie, nad środkiem lądu i obok dolnego łuku. Dwa ostatnie mają stałą kamerę bez okrętu, aby dało się porównać ten sam wycinek świata sprzed budowy kolei. Zrzuty z jazdy powstają z kamery gracza.
 
 ```powershell
 node scripts/webgpu/ring-do-ziemi.mjs --jazda --lot --out .tmp/ring-do-ziemi/petla

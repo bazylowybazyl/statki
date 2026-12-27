@@ -70,12 +70,17 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
   })();
 
   /** Trzy próbki okna `l` w miejscu piksela. */
-  function okno(l, pol, wynik) {
+  function adresOkna(l, pol) {
     const q = rozklad.element(l).toVar(), sk = lf(float(int(1).shiftLeft(uint(l))));
     const zOka = l2(vec2(float(U.oko.x.bitAnd(q.z.shiftLeft(uint(l)).bitOr(int(1).shiftLeft(uint(l)).sub(int(1))))), float(U.oko.y)).add(U.reszta).add(pol).div(sk));
     const dl = lf(float(q.z.add(int(1)))), x = lf(zOka.x.sub(floor(zOka.x.div(dl)).mul(dl))), pas = lf(floor(x.div(BOK)));
     const blisko = l.lessThan(int(8)), xx = lf(x.sub(pas.mul(BOK)));
     const uv = l2(vec2(blisko.select(xx, min(xx, BOK - 1)).add(.5), blisko.select(zOka.y, float(q.y).add(pas.mul(float(q.w))).add(clamp(zOka.y, 0, float(q.w.sub(int(1)))))).add(.5)).div(BOK));
+    return { q, sk, uv };
+  }
+  const probkaBarwy = (l, pol) => { const { q, uv } = adresOkna(l, pol); return texture(T.barwa, uv).depth(q.x).level(0).a; };
+  function okno(l, pol, wynik) {
+    const { q, sk, uv } = adresOkna(l, pol);
     wynik.ksztalt.assign(texture(T.ksztalt, uv).depth(q.x).level(0));
     wynik.spadek.assign(texture(T.spadek, uv).depth(q.x).level(0));
     wynik.barwa.assign(texture(T.barwa, uv).depth(q.x).level(0));
@@ -113,19 +118,36 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
 
     // Szczegół z bliska: faktura skały i gruntu w trzech skalach, fazy z całkowitej części położenia oka.
     const skala = lf(clamp(rodzajGruntu, 0, 1)), las = lf(clamp(rodzajGruntu.negate(), 0, 1));
-    const spad = l2(A.spadek.xy), ton = float(0).toVar();
+    const spad = l2(A.spadek.xy), ton = float(0).toVar(), plasko = lf(smoothstep(.45, 1, spad.length()).mul(skala).mul(.8).oneMinus());
     const faza = (bit) => vec2(float(U.oko.x.bitAnd(int((1 << bit) - 1))), float(U.oko.y.bitAnd(int((1 << bit) - 1)))).add(U.reszta).add(pol).div(1 << bit);
-    for (const [bit, moc, tex, miekki] of [[11, .20, tekstury.zbocze, .05], [8, .34, tekstury.zbocze, .06], [5, .36, tekstury.grunt, .22], [3, .30, tekstury.grunt, .30]]) {
+    for (const [bit, moc, tex, miekki] of [[11, .20, tekstury.zbocze, .05], [8, .34, tekstury.zbocze, .06], [7, .22, tekstury.grunt, .30], [5, .34, tekstury.grunt, .42], [3, .30, tekstury.grunt, .55]]) {
       const bok = JED * (1 << bit), waga = lf(spadek(bok / 26, bok / 7, piksel).mul(spadek(oczko.mul(20), oczko.mul(60), float(bok)).mul(.65).add(.35)));
       const uv = l2(faza(bit));
       const gx = l2(dx.div(1 << bit)), gy = l2(dy.div(1 << bit));
       If(waga.greaterThan(.002).and(woda.lessThan(.99)), () => {
-        const t = texture(tex, uv).grad(gx, gy).toVar(), sila = lf(skala.mul(1.25).add(miekki).add(las.mul(.35)).mul(waga).mul(woda.oneMinus()));
+        const t = texture(tex, uv).grad(gx, gy).toVar(), sila = lf(skala.mul(1.25).mul(plasko).add(miekki).add(las.mul(.75)).mul(waga).mul(woda.oneMinus()));
         spad.addAssign(t.rg.sub(.5).mul(moc * 2).mul(sila));
         ton.addAssign(t.b.sub(.5).mul(sila).mul(.85));
       });
     }
-    kolor.mulAssign(clamp(ton.add(1), .35, 1.7));
+    // Ściany: ta sama faktura rzucona z boku, w osiach (obwód, wysokość) i (w głąb, wysokość). Rzut z góry rozciąga się tam w smugi.
+    const stok = lf(spad.length()), sciany = lf(smoothstep(.38, .85, stok).mul(skala).mul(wierzch)), dN = vec3(0).toVar();
+    If(sciany.greaterThan(.01).and(piksel.lessThan(60)), () => {
+      const kx = lf(smoothstep(.30, .70, spad.x.mul(spad.x).div(stok.mul(stok).add(1e-4)))), hx = lf(dFdx(h).div(JED)), hy = lf(dFdy(h).div(JED));
+      for (const [bit, moc] of [[9, .50], [7, .62], [5, .56], [3, .42]]) {
+        const bok = JED * (1 << bit), waga = lf(spadek(bok / 22, bok / 6, piksel)), f = l2(faza(bit)), v = lf(h.div(-bok)), dz = 1 / (1 << bit);
+        If(waga.greaterThan(.004), () => {
+          const a = texture(tekstury.zbocze, vec2(f.y, v)).grad(vec2(dx.y, hx.negate()).mul(dz), vec2(dy.y, hy.negate()).mul(dz)).toVar();
+          const b = texture(tekstury.zbocze, vec2(f.x, v)).grad(vec2(dx.x, hx.negate()).mul(dz), vec2(dy.x, hy.negate()).mul(dz)).toVar();
+          const sila = lf(waga.mul(sciany));
+          dN.addAssign(mix(wzdluz.mul(b.r.sub(.5)).sub(pion.mul(b.g.sub(.5))), wGlab.mul(a.r.sub(.5)).sub(pion.mul(a.g.sub(.5))), kx).mul(sila.mul(moc * 2.6)));
+          ton.addAssign(mix(b.b, a.b, kx).sub(.5).mul(sila).mul(1.05));
+        });
+      }
+    });
+    kolor.mulAssign(clamp(ton.add(1), .30, 1.75));
+    // Trawa: kępy suche i zielone, nie sama jasność.
+    kolor.mulAssign(mix(vec3(1), mix(vec3(.78, 1.04, .66), vec3(1.20, 1.03, .74), clamp(ton.mul(1.8).add(.5), 0, 1)), skala.oneMinus().mul(spadek(3, 14, piksel)).mul(.8)));
 
     // Burty i spód: skała na ścianie, pod nią płyty pancerza jak na całej obręczy.
     const u16 = lf(float(U.oko.x.bitAnd(int(16383))).add(U.reszta.x).add(pol.x).div(2048));
@@ -143,13 +165,25 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
       const q = faleLadu(ocean, tekstury, pol.mul(JED), faza, lf(A.ksztalt.w), brzeg, piksel, dx, dy);
       fale.stok.assign(q.stok); fale.piana.assign(q.piana); fale.szorstkosc.assign(q.szorstkosc);
     });
-    const N = normalize(mix(sciana, pion.sub(wzdluz.mul(spad.x)).sub(wGlab.mul(spad.y)), wierzch)).toVar();
+    const N = normalize(mix(sciana, pion.sub(wzdluz.mul(spad.x)).sub(wGlab.mul(spad.y)).add(dN.mul(stok.mul(stok).add(1).sqrt())), wierzch)).toVar();
     const slonce = normalize(cienCialUniforms.slonce.xyz.sub(P)).toVar(), vis = lf(sunVisibility());
     const sp = lf(dot(slonce, pion)), wzn = lf(sp.div(max(length(slonce.sub(pion.mul(sp))), .05)));
     // Cień gór: horyzont policzony raz dla każdego oczka.
-    const cienGor = lf(mix(float(1), smoothstep(A.spadek.z.sub(TARCZA * 1.2), A.spadek.z.add(TARCZA * 1.2), wzn), wierzch));
+    // Brzeg cienia ma co najmniej szerokość oczka okna, inaczej widać jego schodki.
+    const naOczko = lf(min(oczko.div(max(piksel, .01)), 24)), brzegCienia = lf(max(dFdx(A.spadek.z).abs().add(dFdy(A.spadek.z).abs()).mul(naOczko).mul(.55), TARCZA * 1.2).min(.35));
+    const cienLasu = float(1).toVar();
+    // Las rzuca cień drzew wysokich na 22 m: przy niskim Słońcu setki metrów w pole.
+    If(piksel.lessThan(30).and(wzn.greaterThan(.012)).and(las.lessThan(.9)).and(wierzch.greaterThan(.5)), () => {
+      const dlugosc = lf(min(float(22 / JED).div(wzn), 330)), ku = lf(dot(slonce, wzdluz).greaterThan(0).select(float(1), float(-1))), c = float(0).toVar();
+      // Dalsze próbki z rzadszych okien: wąski pas drzew nie odbija się wtedy w drabinkę.
+      for (const [u, wyzej2] of [[.08, 0], [.22, 1], [.38, 2], [.55, 2], [.74, 2], [.92, 2]]) c.assign(max(c, smoothstep(.30, .70, clamp(probkaBarwy(li(min(l.add(int(wyzej2)), int(L_DO))), pol.add(vec2(dlugosc.mul(ku).mul(u), 0))).sub(.5).mul(-2), 0, 1)).mul(1 - u * .35)));
+      cienLasu.assign(c.mul(smoothstep(30, 14, piksel)).mul(las.oneMinus()).mul(.88).oneMinus());
+    });
+    const cienGor = lf(mix(float(1), smoothstep(A.spadek.z.sub(brzegCienia), A.spadek.z.add(brzegCienia), wzn).mul(cienLasu), wierzch));
     const dzien = lf(vis.mul(mix(float(1), smoothstep(-.012, .012, wzn), wierzch)));
-    const pada = lf(max(dot(slonce, N), 0).mul(dzien).mul(cienGor));
+    // Las z daleka: niskie Słońce świeci w boki koron. Najjaśniejszy jest widziany z tej samej strony, z której świeci.
+    const korony = lf(las.mul(smoothstep(-.5, 1, dot(V, slonce))).mul(.17).mul(smoothstep(0, .06, wzn)));
+    const pada = lf(max(max(dot(slonce, N), 0), korony).mul(dzien).mul(cienGor));
     const odbite = swiatloPlanety(P, N).mul(mix(float(1), niebo, wierzch)).toVar();
     const oswietlenie = vec3(1, .96, .88).mul(pada.mul(1.48)).add(odbite)
       .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(mix(float(1), niebo.mul(cienGor.mul(.35).add(.65)), wierzch)));

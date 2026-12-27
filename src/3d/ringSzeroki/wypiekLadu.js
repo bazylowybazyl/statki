@@ -7,6 +7,7 @@ import { Fn, If, Loop, abs, clamp, cos, float, instanceIndex, instancedArray, in
   textureLoad, uint, uniform, uniformArray, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { BOK, WARSTW, L_DO, MAKS_PROSTOKATOW } from '../../game/ringSzeroki/okna.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
+import { MIASTA_RINGU } from '../../game/ringSzeroki/miasta.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { osadyTSL } from './osadyTSL.js';
 import { BOK_MAPY, generatorLadu, szumTSL, skrot, lf, li, l2 } from './terenTSL.js';
@@ -78,10 +79,10 @@ export function wypiekLadu(lad, m, okna, tabela) {
       const X = li(p.i.mul(sk).bitAnd(int(ILE_JEDN - 1))), D = li(p.j.mul(sk));
       const g = generator(X, D, oczko);
       // Rzeka węższa od oczka: szersza kreska o mniejszym kryciu, zamiast przerywanej.
-      const szer = lf(max(g.szer, oczko.mul(.8))), rzeka = lf(g.rzeka.negate().add(szer.sub(g.szer)));
-      const krycie = lf(rzeka.greaterThan(oczko.mul(-1.5)).select(clamp(g.szer.div(szer), .12, 1), float(1)));
+      const szer = lf(max(g.szer, oczko.mul(1.2))), rzeka = lf(g.rzeka.negate().add(szer.sub(g.szer)));
+      const krycie = lf(rzeka.greaterThan(oczko.mul(-2.2)).select(clamp(g.szer.div(szer), .12, 1), float(1)));
       const glebia = lf(g.lustro.sub(g.h)), stojaca = lf(glebia.mul(14));
-      const brzeg = lf(max(rzeka, stojaca)), wStojacej = stojaca.greaterThan(rzeka);
+      const brzeg = lf(max(rzeka, stojaca)), wStojacej = stojaca.greaterThan(rzeka).and(rzeka.lessThan(oczko.mul(-1.5)));      // koryto z brzegiem zostaje rzeką
       const a = adres(p.l, p.i, p.j);
       storageTexture(T.wys, a.xy, vec4(max(g.h, g.lustro), 0, 0, 1)).depth(a.warstwa).toStack();
       storageTexture(T.ksztalt, a.xy, vec4(clamp(brzeg.div(oczko.mul(8)).add(.5), 0, 1), wStojacej.select(float(1), krycie), sqrt(clamp(glebia.div(250), 0, 1)), wStojacej.select(float(1), float(0))))
@@ -165,8 +166,9 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
   const n16 = sz(15, 11), n14 = sz(13, 12), n12 = sz(12, 13), n11 = sz(11, 14), n10 = sz(10, 15), n9 = sz(9, 16), n8 = sz(8, 17), n7 = sz(7, 18), n6 = sz(6, 19), n5 = sz(5, 20);
   const wilg = lf(n16.mul(.55).add(n14.mul(.3)).add(n12.mul(.15)));
 
+  // Barwy to prawdziwe odbicie (łąka ok. 20%, las 10%, skała 25%): przy samym świetle Ziemi każdy ułamek widać.
   // Łąki: od suchych, płowych po soczyste.
-  const laka = mix(mieszanka([.205, .185, .082]), mieszanka([.088, .142, .040]), clamp(wilg.mul(1.5).add(n10.mul(.35)).add(.55), 0, 1)).mul(n8.mul(.16).add(n6.mul(.14)).add(1)).toVar();
+  const laka = mix(mieszanka([.275, .245, .118]), mieszanka([.128, .196, .062]), clamp(wilg.mul(1.5).add(n10.mul(.35)).add(.55), 0, 1)).mul(n8.mul(.16).add(n6.mul(.14)).add(1)).toVar();
 
   // Pola: okolice o wspólnym kierunku miedz, działki o różnych uprawach.
   const pole = polaUprawne(X, D, oczko, wilg);
@@ -179,15 +181,15 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
   const brzegLasu = lf(clamp(oczko.div(900), .025, .22));
   const las = lf(smoothstep(brzegLasu.negate(), brzegLasu, chce.sub(rolne.mul(.10))).mul(smoothstep(120, -160, granica)).mul(smoothstep(1.28, .92, st.add(n7.mul(.2)))).mul(smoothstep(2, 9, wys)));
   const iglasty = lf(smoothstep(500, 1250, wys.add(n12.mul(420)).add(n9.mul(130))));
-  const bor = mix(mieszanka([.036, .060, .019]), mieszanka([.019, .034, .017]), iglasty).mul(n9.mul(.22).add(n7.mul(.24)).add(n5.mul(.42)).add(1)).toVar();
+  const bor = mix(mieszanka([.066, .102, .036]), mieszanka([.038, .062, .032]), iglasty).mul(n9.mul(.22).add(n7.mul(.24)).add(n5.mul(.42)).add(1)).toVar();
   grunt.assign(mix(grunt, bor, las));
 
   // Hala nad lasem, wyżej piarg i skała. Niżej skałę kryje las i murawa, goła jest dopiero ściana.
-  const hala = mix(mieszanka([.118, .132, .052]), mieszanka([.178, .158, .100]), clamp(wys.sub(2150).div(700).add(n9.mul(.5)).add(n7.mul(.3)), 0, 1));
+  const hala = mix(mieszanka([.152, .172, .070]), mieszanka([.222, .198, .130]), clamp(wys.sub(2150).div(700).add(n9.mul(.5)).add(n7.mul(.3)), 0, 1));
   const zbocze = lf(smoothstep(.16, .34, st.add(n9.mul(.05))));
   grunt.assign(mix(grunt, hala, max(smoothstep(-160, 160, granica), zbocze.mul(.75)).mul(las.oneMinus())));
   const rodzajSkaly = lf(clamp(n14.mul(.9).add(n11.mul(.5)).add(.5), 0, 1));
-  const skala = mix(mieszanka([.150, .138, .126]), mieszanka([.262, .236, .200]), rodzajSkaly).mul(n9.mul(.20).add(n8.mul(.24)).add(n7.mul(.26)).add(n6.mul(.30)).add(n5.mul(.26)).add(1)).mul(niebo.mul(.85).add(.28)).mul(zalom.mul(-2.1).add(1)).toVar();
+  const skala = mix(mieszanka([.172, .160, .148]), mieszanka([.292, .266, .230]), rodzajSkaly).mul(n9.mul(.16).add(n8.mul(.13)).add(n7.mul(.11)).add(n6.mul(.09)).add(n5.mul(.07)).add(1)).mul(niebo.mul(.85).add(.28)).mul(zalom.mul(-2.3).add(1)).toVar();
   // Ławice skalne: ciemniejsze i jaśniejsze pasy w poprzek ścian, lekko pogięte.
   const warstwy = lf(sin(h.add(n11.mul(210)).add(n9.mul(60)).mul(2 * Math.PI / 178)).mul(.6).add(sin(h.add(n10.mul(120)).mul(2 * Math.PI / 67)).mul(.4)));
   skala.mulAssign(warstwy.mul(smoothstep(.55, .95, st)).mul(smoothstep(60, 20, oczko)).mul(.22).add(1));
@@ -252,16 +254,17 @@ function polaUprawne(X, D, oczko, wilg) {
   const paleta = [[.118, .150, .050], [.092, .136, .044], [.255, .205, .088], [.300, .248, .118], [.150, .112, .072], [.108, .160, .052], [.215, .190, .080], [.128, .100, .068]];
   const barwa = vec3(...paleta[0]).toVar();
   [.16, .30, .45, .57, .68, .82, .92].forEach((prog, n) => { barwa.assign(mix(barwa, vec3(...paleta[n + 1]), u.greaterThan(prog).select(float(1), float(0)))); });
-  barwa.mulAssign(j2.mul(.26).add(.87));
+  barwa.mulAssign(j2.mul(.34).add(1.13));
   // Ślady uprawy wzdłuż działki.
   barwa.mulAssign(sin(q.y.mul(2 * Math.PI / 46)).mul(smoothstep(24, 9, oczko)).mul(.05).add(1));
   const doMiedzy = lf(min(min(min(fx, fx.oneMinus()), dzielona.select(abs(fx.sub(ciecie)), float(1))).mul(dlR), min(fy, fy.oneMinus()).mul(wysR)));
-  const miedza = lf(smoothstep(oczko.mul(.75).add(7), oczko.mul(.25).add(3), doMiedzy).mul(clamp(float(22).div(oczko), 0, 1)));
-  barwa.assign(mix(barwa, vec3(.052, .075, .028), miedza.mul(.8)));
+  const miedza = lf(smoothstep(oczko.mul(.95).add(7), oczko.mul(.45).add(3), doMiedzy).mul(clamp(float(22).div(oczko), 0, 1)));
+  barwa.assign(mix(barwa, vec3(.052, .075, .028), miedza.mul(.9)));
   // Z daleka działki zlewają się w średnią okolicy.
-  const srednia = mix(vec3(.196, .170, .078), vec3(.128, .148, .056), clamp(wilg.add(.5).add(los(5, 63).sub(.5).mul(.5)), 0, 1));
+  const srednia = mix(vec3(.255, .221, .102), vec3(.166, .192, .073), clamp(wilg.add(.5).add(los(5, 63).sub(.5).mul(.5)), 0, 1));
   // Zagroda w rogu co kilkunastej działki: dach, podwórze i lampa.
-  const zagroda = hk.shiftRight(uint(17)).bitAnd(uint(15)).equal(uint(3)), zx = lf(abs(fx.mul(dlR).sub(44))), zy = lf(abs(fy.mul(wysR).sub(38)));
+  const wMiescie = MIASTA_RINGU.map((q) => abs(X.sub(int(Math.round(q.s * 1000 / JED)))).lessThan(int(Math.round((q.pol + 4) * 1000 / JED)))).reduce((a, b) => a.or(b));
+  const zagroda = hk.shiftRight(uint(17)).bitAnd(uint(15)).equal(uint(3)).and(wMiescie.not()), zx = lf(abs(fx.mul(dlR).sub(44))), zy = lf(abs(fy.mul(wysR).sub(38)));
   const podworze = lf(zagroda.select(smoothstep(34, 26, max(zx, zy)), float(0)).mul(smoothstep(45, 20, oczko)));
   barwa.assign(mix(barwa, mix(vec3(.16, .145, .115), vec3(.27, .15, .10), smoothstep(12, 8, max(zx.sub(6), zy))), podworze));
   const lampa = lf(mix(podworze.mul(smoothstep(20, 6, zx.add(zy.sub(16).abs()))).mul(.6), float(.0012), smoothstep(20, 60, oczko)));

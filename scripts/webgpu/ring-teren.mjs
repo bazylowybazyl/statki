@@ -33,7 +33,7 @@ async function kadr(nazwa, k, pomiar) {
 }
 async function jazda(gdzie) {
   // Prawdziwa platforma i kamera gracza. Rozbieg 90 km/s trwa ok. 340 km.
-  await js(`window.__koniecKadrow(); const T=h.tor.trasaCzysta().siec.lad.glowny; await h.tor.naStart?.(T.s0+T.zRingu(${(gdzie[0] - 420) * 1000}));
+  await js(`window.__koniecKadrow(); const T=h.tor.trasaCzysta().siec.lad.glowny; const w=await h.wnetrze.F.zdalna.rozkaz('tor','start',T.s0+T.zRingu(${(gdzie[0] - 420) * 1000})); if (!w?.ok) throw Error('start na torze: '+JSON.stringify(w));
     h.ustaw({pauza:false,klawisze:['KeyW']}); await h.runFrames(12); h.ustaw({klawisze:[]}); document.body.classList.add('bez-hud'); return 1;`);
   for (const s of gdzie) {
     const w = await js(`const T=h.tor.trasaCzysta().siec.lad.glowny; let n=0;

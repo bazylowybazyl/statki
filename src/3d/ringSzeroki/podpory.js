@@ -103,10 +103,10 @@ function material(lad, U, blacha, tryb) {
     const N = normalize(wzdluz.mul(vN.x).add(vec3(0, 0, 1).mul(vN.y)).add(pion.mul(vN.z))).toVar(), L = normalize(cienCialUniforms.slonce.xyz.sub(rel)).toVar(), vis = lf(sunVisibility());
     const sp = lf(dot(L, pion)), wzn = lf(sp.div(max(length(L.sub(pion.mul(sp))), .05))), dzien = lf(vis.mul(smoothstep(-.012, .012, wzn.add(vP.z.div(90000)))));
     const bok = lf(abs(vN.x).greaterThan(abs(vN.y)).select(vP.y, vP.x)), k = lf(vP.w), je = (a) => smoothstep(.5, .3, abs(k.sub(a)));
-    // Płyty okładziny co 90 × 60 m i drobniejszy podział z bliska.
-    const uv = tryb === 'filary' ? vec2(bok.div(90), vP.z.div(60)) : vec2(vP.x.div(14), vP.z.div(3)), px = lf(max(uv.fwidth().x, uv.fwidth().y)), f = fract(uv).sub(.5).abs();
-    const spoina = lf(smoothstep(px.mul(-1.2).add(.485), .497, max(f.x, f.y)).mul(smoothstep(.55, .12, px))), ton = texture(blacha, uv.mul(vec2(1 / 32, 1 / 16)).add(.013)).r;
-    const kol = vec3(.375, .362, .338).mul(mix(1, ton.mul(.22).add(.88), smoothstep(.9, .2, px))).mul(spoina.mul(-.42).add(1)).toVar();
+    // Płyty okładziny co 120 × 260 m, sąsiednie pasy przesunięte o pół płyty.
+    const uv = tryb === 'filary' ? vec2(bok.div(120), vP.z.div(260).add(bok.div(120).floor().mul(.5))) : vec2(vP.x.div(14), vP.z.div(3)), px = lf(max(uv.fwidth().x, uv.fwidth().y)), f = fract(uv).sub(.5).abs();
+    const spoina = lf(smoothstep(px.mul(-1).add(.490), .498, max(f.x, f.y)).mul(smoothstep(.06, .012, px))), ton = texture(blacha, uv.mul(vec2(1 / 32, 1 / 16)).add(.013)).r;
+    const kol = vec3(.262, .254, .238).mul(mix(1, ton.mul(.22).add(.88), smoothstep(.9, .2, px))).mul(spoina.mul(-.34).add(1)).toVar();
     kol.assign(mix(kol, vec3(.50, .34, .14), je(1))); kol.assign(mix(kol, vec3(.050, .056, .066), je(2)));
     const pada = lf(max(dot(N, L), 0).mul(dzien)), polysk = lf(clamp(dot(N, normalize(L.add(V))), 0, 1).pow(mix(48, 90, je(1))).mul(mix(.10, .55, je(1))).mul(dzien));
     const swiatlo = vec3(1, .96, .88).mul(pada.mul(1.48)).add(swiatloPlanety(rel, N)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(.75));
@@ -133,7 +133,7 @@ export function podporyLadu(C, lad, U, blacha, filary) {
   const roznica = (d) => d - Math.round(d / ILE_JEDN) * ILE_JEDN;
   function ustaw(S, kam, mosty) {
     F.n = M.n = 0;
-    for (let i = 0; i < filary.length; i++) { const q = filary[i], x = roznica(q.s / JED - S.E0[0]); if (Math.abs(x) * JED < 900000 && S.wys > -4000) wpisz(F, x, q.d / JED - S.E0[1], q.grunt, WYS_KILA, 1, 0, 1, q.lustro); }
+    for (let i = 0; i < filary.length; i++) { const q = filary[i], x = roznica(q.s / JED - S.E0[0]), y = q.d / JED - S.E0[1], z = S.wys / JED; if ((x * x + y * y + z * z) * JED * JED < 1.9e11 && S.wys > -4000) wpisz(F, x, q.d / JED - S.E0[1], q.grunt, WYS_KILA, 1, 0, 1, q.lustro); }
     if (S.odl < 30000) for (let i = 0; i < mosty.length; i += 6) { const x = roznica(mosty[i] - S.E0[0]), y = mosty[i + 1] - S.E0[1]; if ((x * x + y * y) * JED * JED < 9e8) wpisz(M, x, y, 0, mosty[i + 5], mosty[i + 2], mosty[i + 3], mosty[i + 4], 0); }
     for (const q of [F, M]) { q.mesh.visible = q.n > 0; if (!q.n) continue; q.g.instanceCount = q.n; zbierzZakres(q.p1, 0, 4 * q.n); zbierzZakres(q.p2, 0, 4 * q.n); q.mesh.position.copy(kam.oko); q.mesh.updateMatrix(); q.mesh.matrixWorldNeedsUpdate = true; }
   }

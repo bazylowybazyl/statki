@@ -1,6 +1,8 @@
 // Ląd liczą dwa miejsca: rdzeń (kontakt okrętu) i kernel na karcie (obraz). Tu biegnie prawdziwy WGSL kernela w Node.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MIASTA_RINGU, PRZEJSCIE_MIASTA, doMiasta } from '../src/game/ringSzeroki/miasta.js';
+import { KOLUMN, KRATKA, tabelaOsad } from '../src/game/ringSzeroki/osady.js';
 import * as THREE from 'three/webgpu';
 import { MAPA_LADU } from './helpers/ladRingu.mjs';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
@@ -14,7 +16,7 @@ import { wypiekLadu } from '../src/3d/ringSzeroki/wypiekLadu.js';
 const O = { ladRingu: { r: 6721000, kat: 1.0044487790733476, seed: 20261213 } }, lad = utworzLad(O), JED = lad.jednostka;
 
 async function karta() {
-  const okna = oknaLadu(lad), W = wypiekLadu(lad, MAPA_LADU, okna), A = atrapaGpu({ szer: 64, wys: 64 });
+  const okna = oknaLadu(lad), W = wypiekLadu(lad, MAPA_LADU, okna, tabelaOsad(lad)), A = atrapaGpu({ szer: 64, wys: 64 });
   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
   await renderer.init();
   const m = MAPA_LADU, pas = 8192;
@@ -68,7 +70,7 @@ test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy jest wysoka
   }
   for (let s = 0; s < lad.obwod; s += 41300) {
     const p = lad.przekroj(s), h = lad.probka(p, 0, c).h;
-    if (p.przelecz === 0 && Math.abs(s - 2465300) > 40000) assert.ok(h > 3700 && h < 8000, `krawędź na km ${s / 1000}: ${h}`);
+    if (p.przelecz === 0 && Math.abs(s - 2465300) > 40000 && doMiasta(s / 1000, lad.obwod / 1000) > PRZEJSCIE_MIASTA + 5) assert.ok(h > 3700 && h < 8000, `krawędź na km ${s / 1000}: ${h}`);
     if (p.przelecz === 1) assert.ok(h < 2000);
   }
 });
@@ -121,4 +123,19 @@ test('okna: po dowolnym locie w pamięci leży ten sam ląd co po przeliczeniu o
     assert.ok(Math.abs(pole / (ILE_JEDN * lad.szerokosc / JED) - 1) < 1e-9, `pole ${pole / (ILE_JEDN * lad.szerokosc / JED)}`);
     for (const r of [1, 2, 3]) assert.equal(sciany[r], ILE_JEDN, `rodzaj ${r}`);
   }
+});
+
+test('pod czterema miastami i na całej ich szerokości ląd jest niski, bez jezior, morza i własnych osad', () => {
+  const q = {}, T = tabelaOsad(lad), km = lad.obwod / 1000;
+  assert.deepEqual(MIASTA_RINGU.map((m) => m.s), [41329, 2040, 5500, 14900]);
+  for (const m of MIASTA_RINGU) {
+    let n = 0, stojacej = 0, naj = 0;
+    for (let s = m.s - m.pol; s <= m.s + m.pol; s += 1.7) for (let d = .6; d < 145; d += 2.3) {
+      const p = lad.przekroj(s * 1000); if (d * 1000 > p.do) continue;
+      lad.probka(p, d * 1000, q); n++; naj = Math.max(naj, q.h); if (q.woda > 0 && q.rzeka > 0) stojacej++;
+    }
+    assert.ok(naj < 700, `${m.id}: najwyżej ${naj} m`);
+    assert.ok(stojacej < n * .002, `${m.id}: ${stojacej} z ${n} punktów w stojącej wodzie`);
+  }
+  for (let k = 0; k < T.length; k += 8) if (T[k + 2]) { const s = ((k / 8 % KOLUMN) * KRATKA + T[k]) * lad.jednostka / 1000; assert.ok(doMiasta(s, km) >= 4, `osada na km ${s}`); }
 });
