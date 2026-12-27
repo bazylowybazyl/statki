@@ -5,6 +5,9 @@ paths:
   - "scripts/planety/mars-siatka21.mjs"
   - "scripts/planety/mars-lot.py"
   - "scripts/planety/mars-rzezba.py"
+  - "src/3d/marsLot/**"
+  - "src/data/marsOsady.js"
+  - "scripts/planety/tabele-marsa.py"
   - "src/game/planeta21/mars*.js"
   - "src/game/planeta21/profilMarsa.js"
   - "src/game/planeta21/rzezbaPomiaru.js"
@@ -21,27 +24,24 @@ paths:
 # Mars z pomiarów na scenie Planety 21 w grze i demie
 
 > Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Scena planety (ciągły lot z orbity do gruntu):
-> reguła `planeta-seamless`; Planeta 21 w grze: `naped-gry`; dzisiejsze mapy Marsa: `planety`.
+> reguła `planeta-seamless`; Planeta 21 w grze: `naped-gry`; generator Marsa w `planety-z-regul`, dawne mapy w `planety`.
 
 ## Gra
 
 - F2 → Lot planetarny → Mars. Tryby i skala układu są w regule `naped-gry`.
-  W `src/gra/planeta21/obraz.js` od 245 km nad morzem obraz daje wyłącznie `DirectPlanet` z zestawem map Sol.
+  W `src/gra/planeta21/obraz.js` od 245 km nad morzem obraz daje wyłącznie `DirectPlanet` z kaflami generatora lub zestawem map Sol z F2.
   `globusLadowania` ustala osie obu siatek z bazy geograficznej. Obrót względem gruntu jest zatrzymany.
   W przedziale 245–145 km teren nakłada się na kulę w HDR. Poniżej 145 km grupa orbitalna jest ukryta.
-  Teren próbkuje dzienną i nocną mapę w wierzchołkach. Rzeźba poniżej 2,6 km i pogoda 3D są
-  proceduralne. Światła z mapy zanikają przy ziemi, zabudowa miast nie powstaje.
+  Teren czyta w wierzchołkach barwę i światła z tego samego źródła co globus. Rzeźba poniżej 2,6 km i pogoda 3D są
+  proceduralne. Światła zanikają przy ziemi, zabudowa miast nie powstaje.
 - Gra pobiera dwa pliki z `public/assets/planety/solar/mars/`: `mars_lot.bin` (siatka 10 km, klimat, dno oceanu)
   i `mars_rzezba.bin` (rzeźba 2,6 km, lustra jezior, 19 MB, wchodzi do paczki Electrona). Składa je
   `poleMarsa(bufor, drobny, niebo)`. Bez drugiego pliku (demo, test) działa sama siatka z jeziorami z pierwszego.
-- `mars_lot.bin` (gzip). Odtworzenie z danych NASA MOLA i mapy
-  wody gry wymaga kolejno `node scripts/planety/mars-siatka21.mjs` i
-  `.tmp/venv-planety/Scripts/python -I scripts/planety/mars-lot.py`. Po siatce wysokości i szorstkości
-  jest 2048 × 1024 wartości Uint16 LE, po jednej na komórkę. Zero oznacza brak jeziora, pozostałe wartości
-  określają poziom lustra w metrach nad oceanem. Wspólny poziom w kraterze to mediana pomiarów pod obszarem
-  wody. Głębokość jest przybliżona. `probka` i `grunt` interpolują pokrycie z czterech sąsiednich komórek.
-  Woda przy ziemi korzysta z głębokości niecki, a w miarę oddalania kamery z barw zatok i ławic mapy Sol.
-  Tak działają jeziora z samej siatki. Z drugim plikiem lustro i brzeg wynikają z rzeźby (niżej).
+- `mars_lot.bin` (gzip). Do odtworzenia potrzeba siatki NASA MOLA (`node scripts/planety/mars-siatka21.mjs`)
+  oraz pliku `mars_rzezba.bin` z poziomami jezior. Potem `.tmp/venv-planety/Scripts/python -I scripts/planety/mars-lot.py`.
+  Po siatce wysokości i szorstkości jest 2048 × 1024 wartości Uint16 LE, po jednej na komórkę. Zero oznacza brak jeziora.
+  Pozostałe wartości określają poziom lustra w metrach nad oceanem. Ta ostatnia warstwa służy wyłącznie uproszczonej
+  próbie bez drugiego pliku. Z drugim plikiem lustro i brzeg wynikają z rzeźby (niżej).
   Pole do fizyki nie zawiera obiektów three. Dane z pliku i lot w dwóch kierunkach sprawdza
   `HULLFALL_TESTY_DLUGIE=1 node --test tests/marsLot.test.mjs`.
 
@@ -52,8 +52,8 @@ paths:
   16 sąsiadów tym samym wzorem, a zapis co 8 m trafia dokładnie w half float. Zmiana jednego pliku to zmiana drugiego.
 - Kształty od 5 km wzwyż ma pomiar, więc trzy największe oktawy szumu prawie milkną (`p.amplitudy`). Bez tego
   proceduralne góry zmieniają prawdziwą rzeźbę. `p.szczyt` to 26 km (Olympus Mons).
-- Jezioro to zamknięta niecka terenu. Mapa z orbity maluje wodę także na zboczach, dlatego skrypt szuka poziomu, przy
-  którym zalany obszar najlepiej pokrywa się z plamą i nie przelewa się poza nieckę (127 jezior). Brzeg to przecięcie
+- Jezioro to zamknięta niecka terenu. Tabela `NIECKI` w `mars-rzezba.py` podaje punkt i wysokość wody w każdej
+  ze 127 niecek. Skrypt zalewa spójny obszar poniżej podanego poziomu w pomiarze MOLA. Brzeg to przecięcie
   lustra z gruntem, liczone też w pikselu. `rzekiMarsa` usuwa rzeki z suchych wyżyn, `zgodneNiecki` wyrównuje pole
   pod jeziorem do drobnej warstwy, żeby brzeg z daleka leżał tam, gdzie z bliska.
 - Małe kratery (średnica 20 m – 7 km, większe ma pomiar) są kształtem gruntu, więc widzi je też fizyka i kamera.
@@ -63,17 +63,16 @@ paths:
 ## Wygląd Marsa w grze
 
 - Barwy powietrza, wody, gruntu, roślin i kamieni to liczby w `profilMarsa.js` (opis pól: `dema/planeta-seamless/profil.js`,
-  zasada: reguła `planeta-seamless`, „PROFIL PLANETY”). Wzorem barwy gruntu jest mapa z orbity `mars_hf_color.jpg`
-  w tym samym miejscu. Krzywa tonów przesuwa jasne pomarańcze w żółć, więc barwy w profilu są czerwieńsze niż na ekranie.
-- Mapa z orbity ma 2,6 km na teksel. Z wysokości 2–200 km drobniejsze plamy pyłu dokłada `pylZMapy` (skale 3–28 km).
+  zasada: reguła `planeta-seamless`, „PROFIL PLANETY”). Bazową barwę gruntu i wody daje generator `regulyMarsa.js`
+  albo w F2 „Mars” dawny zestaw z `mars_hf_color.jpg`. Krzywa tonów przesuwa jasne pomarańcze w żółć.
+- Dawna mapa z orbity ma 2,6 km na teksel. Z wysokości 2–200 km drobniejsze plamy pyłu dokłada `pylZMapy` (skale 3–28 km).
   Potrzebne są dwie skale o różnym okresie i nierównej sile. Jedna wygląda z góry jak równy deseń.
 - Niskie chmury i niże znikają nad gruntem 1,3–2,7 km n.p.m. (`profil.wyzyny`). Podstawa chmur jest na stałej wysokości
   1,24 km n.p.m., więc nad wyżyną i jeziorem na 2,9 km ławica stałaby na ziemi. Mapa pogody zapisuje tam zero
   w masie i w skupiskach, a `pogodaFrontu` czyta oba zera jako „bez chmur”. Samo małe krycie zostawia strzępy.
 - PRZEŁĄCZNIK F2 „Niebo Marsa” (`nieboMarsa`, `wyglad` w wierszu `PLANETY_LOTU.mars`): pyłowe z piaskowym horyzontem
-  (domyślnie) albo błękitne (`PROFIL_MARSA_BLEKIT`). TYMCZASOWY, czeka na wybór użytkownika. Potem przegrany profil
-  i wpis znikają.
-- Czego nie ma: lawy i bazaltowych pól, burz pyłowych, pionowych urwisk, miast. Zieleń i woda pochodzą z mapy gry.
+  albo domyślne błękitne (`PROFIL_MARSA_BLEKIT`). W głównym folderze gry wybrane jest błękitne.
+- Osady i uprawy są wzorem na gruncie. Nie ma brył miast, lawy, burz pyłowych i pionowych urwisk.
 
 ## Sprawdzenie gry
 

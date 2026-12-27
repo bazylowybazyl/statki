@@ -26,6 +26,12 @@ paths:
   - "scripts/planety/tabele-wenus.py"
   - "tests/wenusReguly.test.mjs"
   - "tests/chmuryWenusReguly.test.mjs"
+  - "src/3d/marsLot/**"
+  - "src/data/marsOsady.js"
+  - "scripts/planety/tabele-marsa.py"
+  - "scripts/planety/mars-rzezba.py"
+  - "tests/marsReguly.test.mjs"
+  - "tests/chmuryMarsaReguly.test.mjs"
 ---
 
 # Planety z reguł zamiast map
@@ -128,9 +134,16 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 - W wariancie z prześwitami zostaw zwykłą siatkę globu. Materiał Wenus pomija wycinanie fragmentów na potrzeby gryzu Ziemi (`bezGryzu`). Przy kontroli wydajności uwzględnij całą tarczę również po poszerzeniu okna do 5120 oraz ujęcia 250–600 km z prześwitami.
 - Przejście przez chmury, prześwity i grunt sprawdzaj osobno. Sam widok pełnej pokrywy z orbity nie sprawdza gruntu. Opis i wyniki w `docs/nowa-gra/WENUS-bez-map-2026-12-26.md`.
 
+## Mars
+
+- F2 „Mars” (`marsObraz`) wybiera domyślny generator albo dawny zestaw `marsLot`. Wygląd przyjęty. Przełącznik zostaje do porównań przed końcowym usunięciem map. W obu wersjach porównuj ten sam profil nieba i te same ustawienia chmur.
+- `src/3d/marsLot/` korzysta ze wspólnej pamięci kafli i indeksu Wenus. Glob, teren i M mają jedną barwę, wodę i światła. Teren z bliska czyta kafel w wierzchołku (`czytajWierzcholek`), a wodę przestrzenną, pogodę, małe kratery i rośliny wciąż daje scena Planety 21. `zestaw.maxPoziom` ogranicza na Marsie poziom kafli do 10, wspólnie dla drzewa na CPU i odczytu w materiale. Po zmianie rozmiarów atlasu sprawdź mnożnik rzędu w `tests/kafleKuliKarta.test.mjs`.
+- MOLA, szorstkość i poziomy 127 jezior dają głębokość, linie brzegowe i wilgotność. `mars-rzezba.py --sprawdz` sprawdza lustra i współczynniki krzywej względem pliku gry. `tabele-marsa.py --sprawdz` sprawdza położenia 46 osad z MOLA. Wypiek chmur na karcie w `planetaReguly/wypiekChmur.js` obsługuje Marsa i Wenus. Po jego zmianie sprawdź oba ciała.
+- Dla zrzutów z góry przytrzymaj okręt w lokalnym układzie planety. Powyżej granicy lotu lokalnego kąt 0° oznacza inny kierunek. Zmieniaj odległość kamery, sprawdzaj wysokość oka nad gruntem i położenie względem planety. Do sześciu wysokości dodaj 190 km, gdzie glob przechodzi w teren. Wyniki w `docs/nowa-gra/MARS-bez-map-2026-12-27.md`.
+
 ## Co musi podać następna planeta
 
-1. Drobny pomiar wysokości 8192 × 4096 w formacie `rzezbaPomiaru.js` (Mars już go ma; wzór skryptu: `scripts/planety/ziemia-rzezba.py`).
+1. Drobny pomiar wysokości 8192 × 4096 w formacie `rzezbaPomiaru.js` (wzory w `scripts/planety/ziemia-rzezba.py` i `scripts/planety/mars-rzezba.py`).
    Do gór opcjonalnie pełny pomiar źródła w kaflach (wzór: `scripts/planety/ziemia-gory.py`, 30 s).
 2. Siatkę cech co najmniej 2048 × 1024: szorstkość, lód, to, co ma być widać (na Ziemi także głębokość mórz).
 3. Spływ, jeśli były rzeki: `scripts/planety/ziemia-splyw.mjs` liczy go z pomiaru (kierunek D8, przepływ, panwie bez odpływu).
