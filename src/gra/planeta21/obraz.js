@@ -1,4 +1,5 @@
 import { Group, Matrix4, Quaternion, Vector2, Vector3 } from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { globusLadowania } from '../../3d/planet3d.assets.js';
 import { mapyPlanet } from '../../3d/mapyPlanet.js';
@@ -7,7 +8,9 @@ import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { efektyLadowania } from './efekty.js';
 import { Plusk } from '../../3d/plusk/plusk.js';
 import { zPluskiem } from '../../3d/plusk/tafla.js';
+import { Zmarszczki } from '../../3d/plusk/zmarszczki.js';
 import { pluski } from './pluski.js';
+import { Ocean } from '../../3d/ocean/ocean.js';
 import { DanePola } from '../../3d/osrodek/danePola.js';
 import { PoleOsrodka3D, ZD_F } from '../../3d/osrodek/pole3D.js';
 import { zOsrodkiem } from '../../3d/osrodek/poleTSL.js';
@@ -27,6 +30,7 @@ import { celGruntu, gruntWSkali } from '../../../dema/planeta-seamless/gruntWSka
 import { KRES_POSWIATY } from '../../../dema/planeta-seamless/nieboGry.js';
 import { MOC_WALKI, walkaPlanety } from '../../../dema/planeta-seamless/walkaTSL.js';
 import { cienWzgorz } from '../../../dema/planeta-seamless/cienWzgorz.js';
+import { TransportPiasku } from '../../../dema/planeta-seamless/transportPiasku.js';
 import { wczytajDrzewaLiscie } from '../../../dema/budynki-miasta/drzewaLiscie3D.js';
 import { wczytajGestyLas } from '../../../dema/planeta-seamless/gestyLas.js';
 
@@ -66,7 +70,11 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
 
   const efekty = efektyLadowania(core, okrety, k, pole, wspolne);
   const plusk = pogoda ? new Plusk(core, { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, pole.profil?.woda) : NIC;
-  const woda = pogoda ? pluski(plusk, k, pole) : NIC, kadlub = new Matrix4();
+  const utworzFale = () => new Zmarszczki(core);
+  const fale = pogoda ? (wspolne ? wspolne.wez('krótkie fale', utworzFale) : utworzFale()) : null;
+  const ocean = pogoda ? (wspolne ? wspolne.wez('ocean FFT', () => new Ocean(core)) : new Ocean(core)) : null;
+  const rzeka = pogoda && k.id !== 'earth' ? { wl: uniform(1), brzegi: uniform(1), g: grawitacja(k) } : null;
+  const woda = pogoda ? pluski(plusk, k, pole, fale) : NIC, kadlub = new Matrix4();
   // Grunt i woda, które ustąpiły przed kadłubem (`paczka.osrodek` rdzenia). Tekstura pola jest jedna na grę: gracz rozbija się
   // na jednej planecie naraz.
   const miejsce = { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, danePola = () => new DanePola(renderer);
@@ -95,9 +103,10 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const przelot = globus?.koniec ?? PELNY_PRZELOT;
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
-  const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
+  const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem({ ...haki, ocean: ocean.kod, rzeka }, plusk.tafla.kod, fale.kod), true, true,
     dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom, zestaw: dodatek?.zestaw });
   const { oslona } = obraz;
+  const piasek = pole.profil?.pustynia ? new TransportPiasku(core, obraz, miejsce, lokalna) : null;
   // Światło wybuchów i strzałów: przed dodatkiem planety i rozgrzewką, bo materiały pytają o nie przy budowie.
   const walka = core.fx?.grid ? obraz.uniformy.walka = walkaPlanety(core.fx.grid, obraz.uniformy, cienWzgorz(obraz.wysokosc, { R: k.R, szczyt: pole.szczyt })) : null;
   // Pełna pokrywa rysuje się na globie własnym materiałem. Wchodzi przed rozgrzewką, więc glob nie kompiluje się dwa razy.
@@ -216,7 +225,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
         slad.ustaw(lot, gracz, u, czasLotu, czas, sladWidoczny, false);
         obiekty.ustaw(Infinity,0);
         efekty.wylacz();
-        plusk.zgas(); wyrzut.zgas();
+        plusk.zgas(); wyrzut.zgas(); fale?.reset(); ocean?.reset(); piasek?.reset();
         return;
       }
     }
@@ -240,18 +249,21 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     lokalna.aspect = oko.aspect;
     sun.copy(doSlonca).transformDirection(transformacja);
     obraz.ustaw(lon,lat,wys,s,sun,czas,chmury);
+    ocean?.klatka(s, wys, czas, miejsce.g);
     sunZ = c.dot(doSlonca);
     if (kosmosZasloniety(h)) core.markSkyCovered();
     // Jak chmury: w przejściu Planety 21 w glob grunt czyta jego barwę z głębi piksel w piksel.
     wSkali.ustaw(powietrze && !globus && h > START_PRZELOTU ? 1 : skalaGruntu);
     dodatek?.grunt(lon, lat, wys, s, sun, czas);
-    efekty.ustaw(lot, gracz, czasLotu, c.dot(doSlonca), grupa, u);
+    efekty.ustaw(lot, gracz, czasLotu, sunZ, grupa, u, piasek, s, wys);
     const atlas = lot && gracz?.d.klucz === 'atlas';
     if (atlas) {
       kadlub.copy(gracz.partie.grupa.matrix);
       kadlub.elements[12] += u.X - k.x; kadlub.elements[13] += u.Y + k.y;
     }
     woda.okret(atlas ? lot : null, kadlub, czasLotu);
+    const naped = atlas && gracz.partie.grupa.visible && !lot.naGruncie && !lot.rozbity && lot.nad < 2200;
+    fale?.klatka(czasLotu, grupa, miejsce, naped ? efekty.strugi : null);
     const wysPx = renderer.getDrawingBufferSize(bufor).y;
     plusk.klatka(czasLotu, grupa, oko, doSlonca, wysPx);
     osrodek.klatka(czasLotu, grupa, oko, doSlonca);
@@ -315,7 +327,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   function zwolnij() {
     gotowy = grupa.visible = false;
     SWIATLO_SLONCA.przyCiele = 0; SWIATLO_SLONCA.przezPowietrze = 1;             // pisała je ta planeta, następna ustawi swoje
-    slad.wyczysc(); woda.reset(); plusk.zgas(); efekty.wylacz(); bezOsrodka();
+    slad.wyczysc(); woda.reset(); ocean?.reset(); piasek?.reset(); plusk.zgas(); efekty.wylacz(); bezOsrodka();
     obraz.zwolnij();
     dodatek?.zwolnij();
     obraz.chmuryLotu?.zwolnijEkran();
@@ -323,7 +335,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     for (const n in pole) if (!(n in puste)) delete pole[n];
     Object.assign(pole, puste);
   }
-  return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: pogoda ? slad : null, plusk: pogoda ? plusk : null, woda, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
+  return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: pogoda ? slad : null, plusk: pogoda ? plusk : null, woda, fale, ocean, rzeka, piasek, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
     /** Światło wybuchów na powierzchni (wspólne dla wszystkich planet): false — dawny obraz. */
     swiatloWalki: wl => { MOC_WALKI.value = wl ? 1 : 0; },
     /** Wybór trawy (`PRZELACZNIK_TRAWY`); null, gdy planeta ma tylko dawną. */

@@ -11,6 +11,8 @@ const poleStrug = () => Array.from({length:8}, () => new Vector4(0,0,0,0));
 
 export function naciskDysz(k, pole, rozstaw=null) {
   const miejsca=poleStrug(), rodzaj=poleStrug(), cele=poleStrug(), trafienia=poleStrug();
+  // rodzaj.y obejmuje również suchą skałę. Na wydmach strumień porywa tylko luźny osad.
+  const piasek=new Float32Array(8);
   const geo={}, gr={}, p=new Vector3(), v=new Vector3(), os=new Vector3(), poczatek=new Vector3();
   let t=0, zespol=null;
   // `bezWody`: rozbryzg kadłuba na wodzie rysuje plusk (`pluski.js`). Dysze, dym i ląd zostają tutaj.
@@ -43,6 +45,8 @@ export function naciskDysz(k, pole, rozstaw=null) {
     const cel=cele[id], suma=cel.w+sila;
     // Dysze główne jednej burty mieszamy w środku nacisku.
     const u=sila/suma;
+    const luzny=czyWoda(gr)?0:gr.piasek*(1-Math.max(gr.snieg,gr.kra,gr.lodowiec));
+    piasek[id]+=(luzny-piasek[id])*u;
     cel.x+=(p.x-cel.x)*u; cel.y+=(p.y-cel.y)*u; cel.z+=(p.z-cel.z)*u; cel.w=suma;
     rodzaj[id].set(Number(czyWoda(gr)), Math.max(gr.piasek,gr.susza), Math.max(gr.snieg,gr.kra), n.r);
   }
@@ -92,7 +96,7 @@ export function naciskDysz(k, pole, rozstaw=null) {
     const blisko=!!(s && dysze && s.nad < 2200 && !s.rozbity);
     const gotowe=blisko && dysze.przyGruncie;
     if (dysze) dysze.przyGruncie=blisko;
-    for (let i=0;i<8;i++) cele[i].w=0;
+    for (let i=0;i<8;i++) cele[i].w=piasek[i]=0;
     if (gotowe && !s.naGruncie) {
       poczatek.set(u.X-k.x,u.Y+k.y,0);
       const b=dysze.okret.model.bodies[0].pos;
@@ -174,5 +178,5 @@ export function naciskDysz(k, pole, rozstaw=null) {
     }
     return moc;
   }
-  return { miejsca, rodzaj, trafienia, ustaw, ustawienia };
+  return { miejsca, rodzaj, trafienia, cele, piasek, ustaw, ustawienia };
 }

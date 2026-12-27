@@ -1,17 +1,26 @@
 // Suchy ląd korzysta z tej samej siatki, układu oktaw i faz co góry.
 // W wektorach opisujących profil xyz jest gradientem w świecie, w wysokością.
-import { If, clamp, cos, dot, float, mix, sin, smoothstep, sqrt, vec3, vec4 } from 'three/tsl';
+import { If, clamp, cos, dot, float, fract, min, mix, sin, smoothstep, sqrt, vec3, vec4 } from 'three/tsl';
 import { LAWICE, TAU, ZMARSZCZKI } from './pole.js';
+import { powierzchniaPiasku } from './piasekTSL.js';
 
 const odw = x => float(1).sub(x);
 const suchy = susza => smoothstep(0.34, 0.91, susza);
 
-export function pokryciePustyni(q, z, dolina) {
+export function pokryciePustyni(q, z, dolina, mierzeje) {
   const susza = q.x.mul(smoothstep(10, 110, z)).toVar();
   const dol = suchy(susza).mul(dolina).toVar();
   const sol = smoothstep(0.51, 0.87, q.z).mul(dol).toVar();
-  const piach = smoothstep(0.13, 0.90, q.y).mul(dol).mul(odw(sol));
+  let piach = smoothstep(0.13, 0.90, q.y).mul(dol).mul(odw(sol));
+  if (mierzeje) {
+    const lacha = smoothstep(0.025, 0.19, susza).mul(odw(smoothstep(52, 160, z)));
+    piach = piach.max(lacha.mul(0.62).mul(dolina).mul(odw(sol)));
+  }
   return vec4(susza, piach, sol, q.w).toVar();
+}
+
+export function pokrycieWydmy(w, p, piach, z) {
+  return p.profil?.pustynia && w.i < 6 ? piach.mul(mix(0.12, 1, smoothstep(52, 160, z))) : piach;
 }
 
 export function progKanionu(p, rzeka, grad, erozja) {
@@ -50,6 +59,19 @@ export function profilPustyni(w, faza, przes, duze, male, piach, prog) {
   const wynik = vec4(0).toVar();
   If(piach.greaterThan(0), () => {
     const k = vec3(...w.os).mul(TAU / w.okres);
+    if (w.zsyp) {
+      // Wysokość z wydmaPoprzeczna() wraz z pochodną w trzech osiach.
+      // Obie strony łączą się z zerową pochodną u stóp i na grani.
+      const a = duze.mul(w.ugiecie).add(male.mul(1.65)).add(vec4(k, dot(przes, k).add(faza))).div(TAU).toVar();
+      const f = fract(a.w).toVar();
+      const t = min(f.div(w.zsyp), odw(f).div(1 - w.zsyp)).toVar();
+      const nachylenie = f.lessThan(w.zsyp).select(1 / w.zsyp, -1 / (1 - w.zsyp));
+      const r = odw(t.pow2().mul(float(3).sub(t.mul(2)))).toVar();
+      const g = a.xyz.mul(nachylenie.mul(-6).mul(t).mul(odw(t)));
+      const sila = stopien(duze.add(male.mul(0.62)), -0.25, 0.26, 0.82).add(vec4(0, 0, 0, 0.18)).toVar();
+      wynik.assign(vec4(g.mul(sila.w).add(sila.xyz.mul(r)), r.mul(sila.w)).mul(piach).mul(w.wysokosc));
+      return;
+    }
     const a = duze.mul(9.2).add(male.mul(2.5)).add(vec4(k, dot(przes, k).add(faza))).toVar();
     const kat = a.w.add(odw(cos(a.w)).mul(0.46)).toVar();
     const r = sqrt(odw(cos(kat)).mul(0.5).add(0.0036)).toVar();
@@ -106,7 +128,8 @@ export function osady(u, v, podloze, sciana, ton, plyty, szorstkosc, mikro, regi
       .mul(odw(urwisko.mul(0.92)));
     const zielone = mix(vec3(0.103, 0.139, 0.032), vec3(0.018, 0.053, 0.024), smoothstep(0.03, 0.93, rejon));
     kolor.assign(mix(podloze, mix(skarpa, zielone, wilgoc), smoothstep(0, 0.13, p.x)));
-    If(p.y.greaterThan(0).and(piksel.lessThan(0.26)), () => {
+    if (u.fazaPiasku) powierzchniaPiasku(u, v, kolor, piksel, pion, normalna, ton, mikro, szorstkosc, region);
+    else If(p.y.greaterThan(0).and(piksel.lessThan(0.26)), () => {
       const os = vec3(...ZMARSZCZKI.os);
       const faza = dot(v.delta, os).mul(TAU / ZMARSZCZKI.okres).add(u.wiatr.w).add(ton.mul(7)).add(mikro.mul(4));
       const fala = sin(faza).mul(p.y).mul(odw(smoothstep(0.045, 0.14, piksel))).toVar();

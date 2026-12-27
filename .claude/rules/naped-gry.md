@@ -132,6 +132,10 @@ paths:
 - W `src/3d/okretySzkielet/` moduły `podwozie3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza.
   `src/gra/planeta21/strugi.js` przecina osie dolnych dysz i głównych skupisk z powierzchnią w ramie planety.
   Te same trafienia napędzają `podmuch3D` oraz `przyGruncie` (wgłębienie wody, piana, cień i ślad burt).
+  Udział luźnego osadu `strugi.piasek` jest ważony siłą wylotów, znika w wodzie, pod śniegiem i po
+  odcięciu ciągu. `rodzaj.y` zawiera też suchą skałę. Na Marsie `TransportPiasku` przejmuje wyrzut
+  z lokalnych dysz nad wydmami. `podmuch3D` pamięta przejęcie osobno dla każdej próbki historii,
+  żeby po wyjściu znad wydmy nie rysować ponownie tego samego pyłu.
   Uderzenie kadłuba w wodę rysuje plusk (reguła `plusk-wody`), dawny rozbryzg wraca przełącznikiem F2 „Okręt wpada do wody”.
   Bufor 2,4 s przechowuje rodzaj wyrzuconego materiału dla każdej próbki. Punkt pierwszego kontaktu
   z fizyki daje ślad na lądzie lub falę na wodzie. Źródła z ujemnym promieniem oznaczają dym i parę.

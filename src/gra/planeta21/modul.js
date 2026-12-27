@@ -128,7 +128,7 @@ function startNadPlaneta(ctx, k, obraz) {
   }
   else m[6] = 1;
   const r = k.R + wys;
-  return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, Math.PI/2);
+  return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, sol?.kurs ?? Math.PI/2);
 }
 
 const OKO = { x: 0, y: 0, z: 0 };
@@ -237,6 +237,41 @@ export const modulPlanety = {
     const plynnosc = lot.plynnosc = utworzPlynnosc(Core3D, lot.regulowany);
     plynnosc.ustawTryb(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLYNNOSCI, przyZmianie: w => plynnosc.ustawTryb(w) }));
     const zWoda = lot.obrazy.filter(o => gestoscPowietrza(o.k) > 0);
+    const ocean = lot.obrazy.find(o => o.ocean)?.ocean;
+    if (ocean) {
+      const ustaw = w => ocean.ustaw(w);
+      ustaw(ctx.przelaczniki.dodaj({ id: 'oceanFFT', nazwa: 'Ocean i jeziora', krotko: 'ocean', tryb: 'naZywo', domyslna: 'fft',
+        opis: 'Wiatr tworzy fale od długiego rozkołysu po drobne grzywy. Piana utrzymuje się po załamaniu fali. Trafienia i dysze działają w obu trybach.',
+        opcje: [{ wartosc: 'spokoj', etykieta: 'FFT · cisza' }, { wartosc: 'fft', etykieta: 'FFT · bryza' },
+          { wartosc: 'sztorm', etykieta: 'FFT · sztorm' }, { wartosc: 'dawny', etykieta: 'Dotychczasowe fale' }], przyZmianie: ustaw }));
+    }
+    const rzeki = lot.obrazy.filter(o => o.rzeka);
+    if (rzeki.length) {
+      const ustaw = w => { for (const o of rzeki) o.rzeka.wl.value = Number(w === 'nowa'); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'rzekaGPU', nazwa: 'Nurt rzek', krotko: 'rzeki', tryb: 'naZywo', domyslna: 'nowa',
+        opis: 'Na płyciznach tworzą się bystrza. Piana płynie z nurtem przez zakola i zwalnia przy brzegu.',
+        opcje: [{ wartosc: 'nowa', etykieta: 'Bystrza i piana' }, { wartosc: 'dawna', etykieta: 'Dotychczasowe fale' }],
+        przyZmianie: ustaw }));
+      const brzegi = w => { for (const o of rzeki) o.rzeka.brzegi.value = Number(w === 'nowe'); };
+      brzegi(ctx.przelaczniki.dodaj({ id: 'brzegiRzek', nazwa: 'Brzegi rzek', krotko: 'brzegi', tryb: 'naZywo', domyslna: 'nowe',
+        opis: 'Łachy żwiru, otoczaki i powalone drzewa przy linii wody.',
+        opcje: [{ wartosc: 'nowe', etykieta: 'Kamienie i pnie' }, { wartosc: 'dawne', etykieta: 'Dawne brzegi' }],
+        przyZmianie: brzegi }));
+    }
+    const piasek = lot.obrazy.find(o => o.piasek)?.piasek;
+    if (piasek) {
+      const ustaw = w => { piasek.wl = w === 'gpu'; if (!piasek.wl) piasek.reset(); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'transportPiasku', nazwa: 'Transport piasku', krotko: 'piasek', tryb: 'naZywo', domyslna: 'gpu',
+        opis: 'Wiatr porywa piasek z grzbietów wydm Marsa. Strugi silników rozrzucają go po zboczach.',
+        opcje: [{ wartosc: 'gpu', etykieta: 'Wiatr i dysze' }, { wartosc: 'wylaczony', etykieta: 'Wyłączony' }], przyZmianie: ustaw }));
+    }
+    const fale = lot.obrazy.find(o => o.fale)?.fale;
+    if (fale) {
+      const ustaw = w => { fale.wl = w === 'gpu'; if (!fale.wl) fale.reset(); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'faleWody', nazwa: 'Drobne fale na wodzie', krotko: 'fale', tryb: 'naZywo', domyslna: 'gpu',
+        opis: 'Pociski, odłamki i strugi silników wzbudzają krótkie fale. Duże fale od kadłuba i rozbryzgi zostają w obu trybach.',
+        opcje: [{ wartosc: 'gpu', etykieta: 'Symulacja GPU' }, { wartosc: 'wyl', etykieta: 'Wyłączone' }], przyZmianie: ustaw }));
+    }
     if (zWoda.length) {
       const plusk = w => { for (const o of zWoda) { o.woda.ustawWariant(w); o.obloczki(w !== 'nowy'); } };
       plusk(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLUSKU, przyZmianie: plusk }));
@@ -330,6 +365,11 @@ export const modulPlanety = {
     return {
       stan: () => ctx.fiz.atmosfera ?? null,
       grunt: (lon, lat) => ctx.lot21?.obraz.grunt(lon,lat) ?? null,
+      // Wybór odcinka D8 do pomiaru nad rzeką. Narzędzia czytają tablice na stronie.
+      dorzecza() {
+        const p = ctx.lot21?.obraz.pole;
+        return p && { w: p.w, h: p.h, rzeki: p.rzeki, poziomy: p.poziomy };
+      },
       // Rośliny i kamienie wokół kamery powstają przez kilkadziesiąt klatek. Zrzut czeka, aż będą wszystkie.
       rosliny: () => ctx.lot21?.obraz.roslinyGotowe() ?? true,
       /** Układ dużych planet: ciało z danymi terenu i trwająca wymiana. */
@@ -358,7 +398,11 @@ export const modulPlanety = {
       stanOsrodka: () => { const o = ctx.lot21?.obraz; return o && { czynne: o.osrodek.czynne, nr: o.osrodek.nr, ziemia: { ...o.osrodek.dane.ziemia }, woda: { ...o.osrodek.dane.woda }, srodek: o.osrodek.srodek(), wysylka: { ...o.osrodek.dane.stat }, wyrzut: { ...o.wyrzut.stat } }; },
       /** Narzędzia: false gasi obraz pola i wyrzutu, dane żyją dalej (pomiar kosztu). */
       pokazOsrodek(wl, wyrzut = wl) { const o = ctx.lot21?.obraz; if (o) { o.osrodek.widoczny = !!wl; o.wyrzut.widoczny = !!wyrzut; } },
-      plusk: () => { const p = ctx.lot21?.obraz.plusk; return p && { ...p.stat, czynne: p.czynne }; }
+      plusk: () => { const p = ctx.lot21?.obraz.plusk; return p && { ...p.stat, czynne: p.czynne }; },
+      fale: () => { const f = ctx.lot21?.obraz.fale; return f && { ...f.stat, wl: f.wl }; },
+      piasek() { const p = ctx.lot21?.obraz.piasek; return p && { ...p.stat, wl: p.wl }; },
+      ocean() { const o = ctx.lot21?.obraz.ocean; return o && { wl: !!o.kod.wl.value, kroki: o.kroki, kaskady: o.kaskady }; },
+      pokazFale(wl) { const f = ctx.lot21?.obraz.fale; if (f) f.widoczne = !!wl; }
     };
   }
 };

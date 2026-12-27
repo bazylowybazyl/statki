@@ -7,7 +7,7 @@ paths:
   - "tests/plusk*.test.mjs"
 ---
 
-# Nowa gra: plusk — strzały w wodę i okręt wpadający do wody
+# Nowa gra: plusk i drobne fale na wodzie
 
 > Reguła obszaru. Zasady przekrojowe: `AGENTS.md`. Tafla, fale morza i teren: `planeta-seamless`; lot, wodowanie i wrak:
 > `naped-gry`; pociski: `walka-3d`. Decyzja użytkownika 2026-12-22: „efekty ‘szkla’ swietnie pasuja jako efekty wody — strzelanie
@@ -25,6 +25,8 @@ paths:
 - F2 „Okręt wpada do wody” (`pluskOkretu`, na żywo): Nowy / Nowy razem z dawnym / Dawny. TYMCZASOWY: czeka na wybór użytkownika.
   „Nowy” wyłącza dawne obłoczki i wał piany z uderzenia kadłuba w wodę (`strugi.ustawienia.bezWody`); strugi dysz, dym
   i wszystko na lądzie zostają. Strzały mają nowy rozbryzg zawsze.
+- F2 „Drobne fale na wodzie” (`faleWody`, na żywo, domyślnie „Symulacja GPU”) włącza fale od ostrzału, oderwanych płyt
+  i podmuchów dysz. TYMCZASOWY do oceny widoczności i kosztu fal przez użytkownika. Duże fale, leje i piana pluska zostają w obu trybach.
 
 ## Rdzeń (`walka/wodaPlanety.js`)
 
@@ -37,6 +39,22 @@ paths:
 - SUCHY LĄD: ta sama droga zna miejsce trafienia (`_przeciecie`, `powierzchnia`), ale trafienie w ląd nie jest wdrożone — pocisk
   leci dalej pod ziemią i dopóki nie wyjdzie nad grunt, wody pod spodem nie trafia.
 - Migawka: `woda` w pakiecie walki tylko, gdy zdarzenia są; na stronie `walka.zd.woda` / `nWody`.
+- `OdlamkiWWodzie` sprawdza tor oderwanych płyt wszystkich okrętów grupami przy 15 Hz, przed korektą toru w `krokPlytWraku`.
+  Przy wejściu z góry wysyła `odlamkiWody` w migawce walki (trzy współrzędne świata, rozmiar, prędkość, do 32 na krok).
+  Płyta zachowuje własną fizykę. Składanie nowej prostej lotu zeruje termin kolejnej próbki terenu (`wodaOd`).
+
+## Krótkie fale GPU
+
+- `zmarszczki.js` dzieli między planety parę tekstur RGBA16F (24 MiB). W każdej jest sześć pól po 512 × 512 próbek co 1,25 m.
+  Środek i osie są stałe w ramie planety. Przesunięcie pod oko liczy się w double. Zmiana planety i F9 czyszczą stan.
+- `pluski.js` przekazuje trafienia i odłamki raz na pakiet. `strugi.js` daje punkty nacisku dysz dolnych i głównych gracza
+  na wodzie. Ciąg działa w kroku fal, także gdy przebiegów jest kilka na klatkę. Impulsy blisko siebie dzielą pole, do 16 na krok i pole.
+  Nowe trafienie ma pierwszeństwo przed polem zajętym przez samą dyszę. Nadmiar zlicza `pominiete`.
+- `zmarszczkiTSL.js` liczy tłumione równanie falowe w dwóch podkrokach na 1/60 s czasu gry, wyłącznie w czynnych polach.
+  Krawędzie pochłaniają falę. Po 9 s bez źródeł pole zasypia. Maska wody ogranicza widoczną deformację przy brzegu.
+  Odbicie od brzegu i wypór liczy duże pole rdzenia (`grunt-i-woda`). Drobne fale działają tylko na obraz.
+- `zPluskiem` składa wierzchołek i nachylenie fal z pola fizyki, leja i drobnych fal GPU. Zawsze zachowaj `baza.fale`.
+  Grzbiety i piana czytają próbkę nachylenia zapamiętaną przy budowie grafu dla tego samego węzła pozycji.
 
 ## Obraz (`src/3d/plusk/`)
 
@@ -75,11 +93,17 @@ paths:
 
 ## Czego nie ma
 
-- Trafienie w suchy ląd (droga gotowa, wyżej), Hexlance i Gungnir w wodę, bomby A / P nad wodą, odłamki wraku wpadające do wody,
+- Trafienie w suchy ląd (droga gotowa, wyżej), Hexlance i Gungnir w wodę, bomby A / P nad wodą,
   dźwięk plusku, okręty inne niż Atlas (tylko on ląduje).
 
 ## Jak sprawdzić
 
+- `node scripts/webgpu/plusk-gra.mjs --sceny lekka,wodowanie,rozbicie --kadry blisko --fale` sprawdza trzy źródła i zapisuje też
+  ten sam kadr bez krótkich fal. Liczniki daje `__gra.planeta21.fale()`, sam obraz przełącza `.pokazFale(wl)`.
+- `node scripts/webgpu/plusk-gra.mjs --sceny dysze --fale --kosztFal` porównuje zawis w obu trybach F2. W raporcie
+  `kosztFal` podaje liczbę próbek i medianę czasu całej klatki GPU w ms dla każdego trybu.
+- `--rzeka --sceny lekka,dysze --fale` przenosi próby po pomiarze nurtu na oś tej samej rzeki.
+  Dodaj `--tryb marsRzeka` dla startu nad rzeką z F2 w dużym układzie. Szczegóły w regule `planeta-seamless`.
 - `node scripts/webgpu/plusk-gra.mjs [--tryb orbita|mars|ziemia] [--miejsce morze|jezioro] [--sceny …] [--wys m --odl m] [--bok 1] [--koszt] [--dawny]` — prawdziwa gra,
   serie zrzutów w stałych chwilach po trafieniu; `--wys` i `--odl` dają kąt strzału, `--bok 1` kamerę z boku toru. Hak: `__gra.planeta21.plusk()`, `.punkt(dx, dy)`, `.pokazPlusk(false)`,
   `.pokazPlusk(true, false)` — bez śladu w tafli. `--rozbior` robi taki drugi zrzut każdej chwili: widać, czy krawędź daje lej, czy woda w powietrzu.

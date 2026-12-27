@@ -5,6 +5,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, positionLocal, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { DUZE, MAKS, Plusk, PROG_DUZEGO } from '../src/3d/plusk/plusk.js';
 import { MAKS_SLADOW, zPluskiem } from '../src/3d/plusk/tafla.js';
+import { Zmarszczki } from '../src/3d/plusk/zmarszczki.js';
+import { BOK, POLA, HZ } from '../src/3d/plusk/zmarszczkiTSL.js';
 import { pluski, wymiaryBroni, zeSkosu } from '../src/gra/planeta21/pluski.js';
 import { RODZAJ } from '../src/okrety-szkielet/walka/bronie.js';
 import { ID_BRONI } from '../src/okrety-szkielet/walka/walka.js';
@@ -55,6 +57,76 @@ test('hak terenu składa się z dotychczasowym i mieści się w limitach', () =>
   // jeden bufor uniformów na ślady
   assert.equal((f.match(/array<\s*vec4<f32>, 48\s*>/g) || []).length, 1);
   assert.ok(v.includes('48'));
+});
+
+test('GPU: oba podkroki w rozgrzewce, odczyt wysokości i stoku w materiale, zachowany stok z fizyki', () => {
+  let krok, rozgrzane;
+  const f = new Zmarszczki({ addFxStep: k => { krok = k; } });
+  krok.warm({ renderer: { compute: k => { rozgrzane = k; } } });
+  assert.equal(rozgrzane, f.gpu.kroki);
+  assert.equal(rozgrzane.length, 2);
+  for (const k of rozgrzane) {
+    const b = renderer.backend.createNodeBuilder(k, renderer);
+    b.build();
+    assert.match(b.computeShader, /textureStore/);
+    assert.equal(b.computeShader.match(/textureLoad\(/g).length, 5);
+    assert.doesNotMatch(b.computeShader, /NaN|undefined/);
+  }
+  const { p, scene } = utworz();
+  let wywolania = 0;
+  const hak = zPluskiem({ grunt: lok => lok, barwa: (l, b) => b, fale() { wywolania++; return vec3(0); } }, p.tafla.kod, f.kod);
+  const m = new THREE.MeshBasicNodeMaterial(), lok = varyingProperty('vec3', 'vLok');
+  m.positionNode = Fn(() => { const q = hak.grunt(positionLocal, { warunki: vec4(-20, 0, 0, 1).toVar() }); lok.assign(q); return q; })();
+  m.colorNode = Fn(() => {
+    const s = hak.fale(lok, float(1), { E: vec3(1, 0, 0), N: vec3(0, 1, 0) });
+    return hak.barwa(lok, s, vec3(0, 0, 1), float(1), float(0), float(1));
+  })();
+  const g = wgsl(new THREE.Mesh(new THREE.PlaneGeometry(), m), scene);
+  assert.equal(wywolania, 1);
+  for (const kod of [g.v, g.f]) {
+    assert.match(kod, /textureSampleLevel/);
+    assert.doesNotMatch(kod, /NaN|undefined/);
+  }
+});
+
+test('GPU: trafienia raz, strugi tylko na wodzie i w czasie gry, przesunięcie kamery nie przesuwa fali', () => {
+  let krok;
+  const f = new Zmarszczki({ addFxStep: k => { krok = k; } });
+  const k = { x: 1e9, y: -4e9, R, g: 9.81 }, podOkiem = { position: new THREE.Vector3(k.x + R, -k.y, 0), quaternion: new THREE.Quaternion() };
+  const W = pluski(utworz().p, k, morze(), f), zd = { odlamkiWody: new Float64Array([R, 45, 0, 7, 95]) };
+  const u = { X: k.x, Y: -k.y }, fiz = { walka: { zd } };
+  W.zKroku(fiz, u, 1); W.zKroku(fiz, u, 1);
+  fiz.walka.zd = { woda: new Float64Array([R, 0, 0, -1, 0, 0, 300, ID_BRONI.indexOf('railgun_mk2'), RODZAJ.POCISK, 1, 1, 0]), nWody: 1 };
+  W.zKroku(fiz, u, 1); W.zKroku(fiz, u, 1);
+  const strugi = { cele: [new THREE.Vector4(R, 500, 0, 0.6), new THREE.Vector4(R, 900, 0, 0.6)], rodzaj: [new THREE.Vector4(1, 0, 0, 7), new THREE.Vector4(0, 0, 0, 7)] };
+  const historia = [], ctx = { renderer: { compute(para, n) {
+    historia.push([n / BOK ** 2, f.gpu.praca[0].y, f.gpu.praca[0].z, f.gpu.praca[1].y]);
+  } } };
+  function rysuj(t, s) { f.klatka(t, podOkiem, k, s); krok.update(ctx); }
+  rysuj(1, strugi);
+  assert.deepEqual(historia, [[2, 2, 1, 1]]);
+  assert.deepEqual([f.stat.strzaly, f.stat.odlamki, f.stat.dysze], [1, 1, 1]);
+  assert.equal(f.gpu.zrodla[0].x, 0, 'odłamek w środku pola');
+  assert.ok(Math.abs(f.gpu.zrodla[1].x + 45) < 1e-6, 'pocisk 45 m dalej');
+  podOkiem.position.y += 15;
+  rysuj(1, strugi);
+  assert.equal(historia.length, 1, 'pauza');
+  assert.equal(f.kod.ramy[0].y, 30);
+  rysuj(1 + 2 / HZ, strugi);
+  assert.deepEqual(historia.slice(1), [[2, 0, 0, 1], [2, 0, 0, 1]]);
+  rysuj(14, null);
+  assert.equal(historia.length, 3, 'wygaszone pola nie zajmują GPU');
+  assert.equal(f.kod.ile.value, 0);
+  for (let i = 0; i < POLA + 2; i++) f.strzal(R, 500 * i, 0, 10, 1, 14);
+  rysuj(14 + 1 / HZ, null);
+  assert.equal(f.stat.pola, POLA);
+  assert.equal(f.stat.pominiete, 2);
+  assert.equal(historia.at(-1)[2], 1, 'stare pole wyzerowane przy ponownym użyciu');
+  W.reset();
+  rysuj(0, null);
+  assert.equal(f.kod.ile.value, 0);
+  for (let i = 0; i < POLA; i++) f.impuls(R, 500 * i, 0, 12, 0.01, 1, true);
+  assert.ok(f.impuls(R, -900, 0, 15, 0.25, 1), 'ciąg wszystkich dysz nie blokuje ostrzału');
 });
 
 test('duże i drobne miejsca idą do swoich siatek, po wygaśnięciu nic nie zostaje', () => {

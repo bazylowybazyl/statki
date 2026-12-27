@@ -48,11 +48,26 @@ const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja
 export const PLANETY_LOTU = {
   mars: {
     nazwa: 'Mars',
-    tryby: { mars: 'orbita', marsSol: 'sol' },
+    tryby: { mars: 'orbita', marsRzeka: 'orbita', marsWydmy: 'orbita', marsStoliwa: 'orbita', marsMierzeja: 'orbita', marsSol: 'sol' },
     opcje: [{ wartosc: 'mars', etykieta: 'Mars · start nad Valles Marineris' },
+      { wartosc: 'marsRzeka', etykieta: 'Mars · start nad rzeką' },
+      { wartosc: 'marsWydmy', etykieta: 'Mars · wydmy' },
+      { wartosc: 'marsStoliwa', etykieta: 'Mars · góry stołowe' },
+      { wartosc: 'marsMierzeja', etykieta: 'Mars · mierzeja' },
       { wartosc: 'marsSol', etykieta: 'Mars · start przy Ziemi' }],
     // Płaskowyż nad północną krawędzią kanionu.
     start: [-60, -7],
+    miejsca: {
+      // Lustro na 579 m, dziób w dół nurtu. Ukośny widok na oba brzegi.
+      marsRzeka: { start: [-14.9308594, -1.1442008], wys: 960, kurs: 52.83 * Math.PI / 180,
+        zGory: { kat: 28, az: 32, pole: 1590 } },
+      marsWydmy: { start: [13.6230469, -0.9667969], wys: 4110, kurs: -10.31 * Math.PI / 180,
+        zGory: { kat: 58, az: -100.31, pole: 1630 } },
+      marsStoliwa: { start: [-92.3844427, -4.8286056], wys: 8110, kurs: -54.7 * Math.PI / 180,
+        zGory: { kat: 72, az: 35.3, pole: 1920 } },
+      marsMierzeja: { start: [-42.2181447, 38.8062271], wys: 460, kurs: 63.33 * Math.PI / 180,
+        zGory: { kat: 47, az: -26.67, pole: 1830 } }
+    },
     // Przy bliskim przelocie pojedynczy piksel mapy 8K pokrywa 2,6 km
     // terenu. W kadrze podejścia widać już rzeźbę i chmury 3D.
     globus: [145000, 245000],

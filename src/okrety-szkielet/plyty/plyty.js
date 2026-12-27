@@ -99,6 +99,7 @@ export class StanPlyt {
     this.rozbicia = [];                             // rozbicia drobnych odłamków w tym kroku: { o, x, y, z, nx, ny, nz, hx, hy, hz, vx, vy, vz }
     // lot analityczny: stan startowy (procesor, double) i rekord dla karty (float32, względem kotwicy i bazy czasu)
     this.lotT0 = new Float64Array(n); this.lotP0 = new Float64Array(n * 3); this.lotQ0 = new Float64Array(n * 4);
+    this.wodaOd = new Float32Array(o.lustro ? 0 : n);
     this.tOderwania = new Float64Array(n);
     this.powroty = new Uint32Array(n);
     this.odbiciaO = new Uint8Array(n); this.krokOderw = new Int32Array(n).fill(-1); this._krokNr = 0;
@@ -422,6 +423,7 @@ export class StanPlyt {
   _kotwicz(o, t) {
     if (this.prog) this.prog[o] = 0;      // zmiana toru — odstęp od okrętów (`_lot`) liczony od nowa
     this.lotT0[o] = t;
+    this.wodaOd[o] = 0;
     for (let q = 0; q < 3; q++) this.lotP0[o * 3 + q] = this.wp[o * 3 + q];
     for (let q = 0; q < 4; q++) this.lotQ0[o * 4 + q] = this.wq[o * 4 + q];
     this._zapiszLot(o);

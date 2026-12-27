@@ -1,11 +1,13 @@
 // Wspólna powierzchnia dla morza, jezior i rzek. Położenie grzbietów
 // liczymy w osiach planety, odległości i amplitudy w metrach.
 import * as THREE from 'three/webgpu';
-import { If, abs, clamp, cos, cross, dot, exp, float, fract, max, min, mix, normalize, pow,
+import { If, abs, clamp, cos, cross, dot, exp, float, fract, length, max, min, mix, normalize, pow,
   reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { widmoWody } from '../widmoWody.js';
 import { TAU, fract as ulamek } from './pole.js';
 import { barwaProfilu, zabarw } from './profil.js';
+import { morzeIJezioro, probkaOceanu, swiatloOceanu } from '../../src/3d/ocean/tafla.js';
+import { bystrza, fresnelRzeki } from '../../src/3d/ocean/rzeka.js';
 
 export function teksturaWody() {
   const t = new THREE.DataTexture(widmoWody(), 256, 256);
@@ -111,17 +113,33 @@ function falaNurtu(u, v, mapa, delta, predkosc, krok) {
   return dluga.add(krotka.mul(0.43)).mul(skala);
 }
 
-export function wysokoscFali(u, v, mapa, przes, dir, h, rzeka, odstep, krok) {
+export function wysokoscFali(u, v, mapa, przes, dir, h, rzeka, odstep, krok, bokFali = null) {
   const z = float(0).toVar();
   v.przyboj.assign(0);
   If(odstep.lessThan(27).and(min(h, rzeka).lessThan(0)), () => {
     const glebia = smoothstep(0, 8, h.negate());
     const woda = max(smoothstep(0, 1.8, h.negate()), smoothstep(0, 0.0007, rzeka.negate()));
-    const fale = falowanie(u, przes, odstep, glebia, false);
+    let fale;
+    if (bokFali) {
+      fale = vec4(0).toVar();
+      If(u.ladowisko.ocean.wl.greaterThan(0), () => {
+        const sila = morzeIJezioro(v, h, rzeka, glebia).mul(u.profil?.woda?.fala ?? 1);
+        If(sila.greaterThan(0), () => { probkaOceanu(u, przes, odstep, false, fale); });
+        fale.mulAssign(sila);
+        bokFali.assign(vec2(dot(fale.xyz, u.E), dot(fale.xyz, u.N)).mul(woda).mul(plynna(v, h)));
+        fale.w.assign(clamp(fale.w, -1.92, 1.92));
+      }).Else(() => { fale.assign(falowanie(u, przes, odstep, glebia, false)); });
+    } else fale = falowanie(u, przes, odstep, glebia, false);
     const ciek = odw(glebia).mul(smoothstep(0, 0.0008, v.nurt.w));
     If(ciek.greaterThan(0).and(odstep.lessThan(1.7)), () => {
-      const { predkosc } = przeplyw(v, dir, rzeka.negate().mul(krok), ciek);
-      fale.w.addAssign(falaNurtu(u, v, mapa, przes, predkosc, odstep).w.mul(ciek));
+      const brzeg = rzeka.negate().mul(krok);
+      const { os, predkosc } = przeplyw(v, dir, brzeg, ciek);
+      const dawna = () => { fale.w.addAssign(falaNurtu(u, v, mapa, przes, predkosc, odstep).w.mul(ciek)); };
+      if (u.ladowisko?.rzeka) {
+        If(u.ladowisko.rzeka.wl.greaterThan(0).and(ciek.greaterThan(0.5)), () => {
+          fale.w.addAssign(bystrza(u, v, mapa, przes, os, dir, predkosc, brzeg, odstep).w.mul(ciek));
+        }).Else(dawna);
+      } else dawna();
     });
     z.assign(fale.w.mul(woda).mul(plynna(v, h)));
   });
@@ -141,7 +159,7 @@ export function wysokoscFali(u, v, mapa, przes, dir, h, rzeka, odstep, krok) {
 
 // Rzut na dwie osie całkowite. Każdy bok dzieli 2048 m, więc
 // zmiana początku układu kamery przesuwa UV o całe okresy.
-function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw) {
+function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw, tylkoPas = false) {
   const p = u.fale.punkt.add(v.delta).toVar();
   const czas = u.czas, faza = fract(czas.div(3.2)).toVar();
   const fazaB = fract(faza.add(0.5));
@@ -161,6 +179,7 @@ function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw) {
     return vec4(a.mul(f.x).add(b.mul(f.y)).mul(0.42), f.z);
   };
   const pas = fala(vec3(2, 1, 1), vec3(-1, 2, 0), 256, 6.4);
+  if (tylkoPas) return pas.mul(0.13);
   const a = fala(vec3(1, -1, 2), vec3(1, 2, 0), 64, 3.9);
   const b = fala(vec3(2, 1, -1), vec3(1, -1, 1), 16, 1.97);
   const c = fala(vec3(1, 2, 1), vec3(1, -1, 2), 4, 1.22);
@@ -172,7 +191,7 @@ function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw) {
 export const KRES_REFLEKSU = 34;
 
 export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien, slonce, dal,
-  plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, naFali = null, krok }) {
+  plamy, dx, dy, piksel, atmosfera, pokrycie, podstawa, stokFali, glebiaJeziora, naFali = null, krok }) {
   const blisko = odw(smoothstep(4, KRES_REFLEKSU, piksel)).toVar();
   const ocean = smoothstep(0, 8, h.negate()).toVar();
   const rzeka = odw(ocean).mul(smoothstep(0, 0.0008, v.nurt.w)).toVar();
@@ -184,13 +203,53 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
   const { os, predkosc } = przeplyw(v, dir, brzeg, rzeka);
   const nurt3D = lokalnie(os).toVar();
   const fale = vec4(0).toVar(), drobne = vec4(0).toVar();
+  const fft = u.ladowisko?.ocean;
+  const nurtGPU = u.ladowisko?.rzeka;
+  const film = nurtGPU ? vec2(0).toVar() : null;
+  const nowa = nurtGPU ? nurtGPU.wl.greaterThan(0).and(rzeka.greaterThan(0.5)) : null;
+  const grzywy = fft ? float(0).toVar() : null, udzial = fft ? float(0).toVar() : null;
   If(piksel.lessThan(34), () => {
-    fale.assign(falowanie(u, v.delta, piksel, ocean, true));
-    If(rzeka.greaterThan(0).and(piksel.lessThan(1.7)), () => {
-      fale.addAssign(falaNurtu(u, v, mapa, v.delta, predkosc, piksel).mul(rzeka));
-    });
-    const wiatr = clamp(plamy.mul(1.9).add(0.96), 0.44, 1.42);
-    drobne.assign(zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, wiatr));
+    const dawne = () => { fale.assign(falowanie(u, v.delta, piksel, ocean, true)); };
+    if (fft) {
+      If(fft.wl.greaterThan(0), () => {
+        const sila = morzeIJezioro(v, h, nurt, ocean).toVar();
+        // Przy widoku niemal wzdłuż wody kwadrat o dłuższym boku piksela
+        // gubił drobne grzbiety. Zachowujemy pole rzutu do proporcji 1:8.
+        const skala = max(piksel.mul(0.35), length(cross(dx, dy)).sqrt()).toVar();
+        If(sila.greaterThan(0), () => { probkaOceanu(u, v.delta, skala, true, fale, grzywy); });
+        // Przy widoku wzdłuż tafli skala potrafi być trzy razy mniejsza
+        // od piksela. Stok ma zniknąć przed przejściem na daleki horyzont.
+        fale.mulAssign(sila.mul(u.profil?.woda?.fala ?? 1).mul(blisko));
+        grzywy.mulAssign(sila);
+        udzial.assign(fft.wagi.x.mul(smoothstep(0, 0.6, sila)).mul(blisko));
+      }).Else(dawne);
+    } else dawne();
+    const powierzchnia = () => {
+      If(rzeka.greaterThan(0).and(piksel.lessThan(1.7)), () => {
+        fale.addAssign(falaNurtu(u, v, mapa, v.delta, predkosc, piksel).mul(rzeka));
+      });
+      const wiatr = clamp(plamy.mul(1.9).add(0.96), 0.44, 1.42);
+      const detal = () => { drobne.assign(zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, wiatr)); };
+      if (fft) {
+        If(fft.wl.lessThan(0.5).or(rzeka.greaterThan(0)).or(ocean.lessThan(0.99)), detal);
+      } else detal();
+    };
+    if (nowa) {
+      If(nowa, () => {
+        If(piksel.lessThan(4), () => {
+          const skala = max(piksel.mul(0.35), length(cross(dx, dy)).sqrt()).toVar();
+          const profil = bystrza(u, v, mapa, v.delta, os, dir, predkosc, brzeg, piksel, { drobne, piana: film, podstawa, skala });
+          fale.addAssign(profil.mul(rzeka));
+          film.mulAssign(rzeka.mul(plynna(v, h)));
+        });
+        // Pod ostrym kątem długi bok piksela przykrywa kilka grzbietów.
+        // Zostaw szerokie pasmo z filtrem anizotropowym aż po horyzont.
+        If(piksel.greaterThan(1), () => {
+          drobne.addAssign(zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, 1, true)
+            .mul(smoothstep(1, 3.8, piksel)).mul(blisko));
+        });
+      }).Else(powierzchnia);
+    } else powierzchnia();
   });
   const wzburzenie = mix(prog.mul(1.63).add(0.67), 1, ocean);
   const grad = lokalnie(fale.xyz.sub(drobne.xyz.mul(wzburzenie)).add(stokFali)).mul(plynna(v, h))
@@ -239,11 +298,24 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
     });
     const ziarno = zwir(uv(p).add(drobne.xy.mul(0.39))).toVar();
     const pekanie = fale.w.add(wir.mul(0.58)).add(ziarno.mul(0.28));
-    const grzywa = smoothstep(0.96, 1.49, pekanie).mul(ocean);
+    const dawna = smoothstep(0.96, 1.49, pekanie).mul(ocean);
+    let grzywa = dawna;
+    if (fft) {
+      // Rozrywaj jednorodną plamę piany na pasma wzdłuż drobnych grzbietów.
+      const strzepy = sat(ziarno.sub(0.45).mul(1.7).add(length(fale.xyz).mul(2.4)).add(0.25));
+      grzywa = mix(dawna, sat(grzywy.mul(strzepy).mul(1.5)), udzial);
+    }
     const przyboj = odw(smoothstep(0.24, 3.8, glebokosc)).mul(smoothstep(0, 0.004, nurt))
       .mul(smoothstep(0.6, 1.41, v.przyboj.mul(3.5).add(ziarno).add(wir)));
-    const potok = smoothstep(0.67, 1.3, wir.add(ziarno).add(fale.w.mul(1.86)).add(pokrycie.mul(0.87)))
+    let potok = smoothstep(0.67, 1.3, wir.add(ziarno).add(fale.w.mul(1.86)).add(pokrycie.mul(0.87)))
       .mul(prog.mul(0.93).add(0.08)).mul(rzeka);
+    if (nowa) {
+      potok = nowa.select(film.x, potok);
+      If(nowa, () => {
+        const babelki = film.y.mul(odw(smoothstep(0.52, 3.2, piksel)));
+        ton.assign(mix(ton, vec3(0.13, 0.325, 0.288), babelki.mul(0.72)));
+      });
+    }
     piana.assign(max(max(przyboj, grzywa), potok).mul(odw(smoothstep(0.31, 3.2, piksel))));
   });
 
@@ -257,11 +329,20 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
   const drzewa = mix(vec3(0.037, 0.065, 0.047), vec3(0.126, 0.14, 0.165), smoothstep(1800, 3600, h));
   const odbicie = mix(zabarw(atmosfera(odbity, u), barwy?.odbicie).mul(cien.mul(0.34).add(0.66)), drzewa, zaslona);
   const niebo = odbicie.mul(mix(0.81, 0.24, dal));
-  const fresnel = pow(odw(mu), 5).mul(0.87).add(0.022);
+  let fresnel = pow(odw(mu), 5).mul(0.87).add(0.022);
+  if (nowa) fresnel = nowa.select(mix(fresnel, fresnelRzeki(mu), blisko), fresnel);
   const blask = sat(dot(odbity, u.sun));
   const refleks = mix(pow(blask, 64).mul(0.23), pow(blask, 1160).mul(8.7).add(pow(blask, 90).mul(0.48)), blisko);
   const iskry = promien.mul(refleks).mul(swiatlo).mul(smoothstep(-0.03, 0.12, slonce)).mul(odw(zaslona));
-  const tafla = mix(rozproszone, niebo, fresnel).add(iskry);
+  let blysk = iskry;
+  if (fft) {
+    const ggx = vec3(0).toVar();
+    If(udzial.greaterThan(0), () => {
+      swiatloOceanu(u, normalna, ray, mu, piksel, fale.w, promien, swiatlo, slonce, ggx);
+    });
+    blysk = mix(iskry, ggx, udzial);
+  }
+  const tafla = mix(rozproszone, niebo, fresnel).add(blysk);
   const biel = vec3(0.78, 0.87, 0.90).mul(promien.mul(swiatlo).mul(slonce.max(0)).add(0.32));
   return mix(tafla, biel, piana);
 }
