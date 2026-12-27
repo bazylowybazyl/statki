@@ -176,13 +176,14 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
   klatki(120);
   assert.equal(korony.aktywne.value, 1, 'mapa cienia koron złożona');
   const wersja = L.okno.wersja, daleko = L.daleko.wersja;
-  assert.equal(L.obiekty[2].geometry, L.obiekty[3].geometry);
+  assert.equal(L.obiekty[2].geometry.indirect, L.obiekty[3].geometry.indirect);
+  assert.notEqual(L.obiekty[2].geometry.indirectOffset, L.obiekty[3].geometry.indirectOffset);
   assert.ok(!L.obiekty[2].material.depthNode && L.obiekty[3].material.depthNode);
   for (const w of ['przestrzenny', 'gesty', 'przestrzenny']) {
     L.ustawWariant(w); klatki(1);
     const tak = w === 'przestrzenny';
     assert.equal(u.przestrzenny.value, Number(tak));
-    assert.deepEqual(L.obiekty.map(o => o.visible), [true, true, !tak, tak]);
+    assert.deepEqual(L.obiekty.map(o => o.visible), [true, true, true, tak]);
     assert.equal(L.okno.wersja, wersja); assert.equal(L.daleko.wersja, daleko);
     assert.equal(korony.aktywne.value, 1);
   }

@@ -36,9 +36,10 @@ export const POLE = Object.freeze({
   PX: 32,                      // długość okrętu na ekranie [px CSS] — pierwszeństwo do map cienia
   ID: 33,                      // stały numer lampy: ta sama lampa trzyma swój kafel cienia między klatkami
   WYS: 34,                     // jak wysoko szkło stoi nad blachą, wzdłuż „góry” [j.] — długość nogi obudowy
-  SNOP: 35                     // jaką część zasięgu widać jako snop (rośnie od lampy przy zapalaniu); 0 — całą
+  SNOP: 35,                    // jaką część zasięgu widać jako snop (rośnie od lampy przy zapalaniu); 0 — całą
+  SUFIT: 36                    // miękki limit jasności na powierzchni, 0 — domyślny dla rodzaju lampy
 });
-export const KROK_REKORDU = 36;
+export const KROK_REKORDU = 37;
 export const MAX_REKORDOW = 640;
 
 /** Lista lamp klatki. `zacznij()` → `nowy()` i pola przez `POLE` … Bez alokacji po utworzeniu. */

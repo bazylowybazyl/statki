@@ -176,7 +176,7 @@ async function zbuduj(tryb, out, walka = false) {
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
     const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb.startsWith('ziemia')) t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     const globus = tryb === 'mars' || tryb.startsWith('ziemia') ? { dzien: mapa(), noc: mapa(), ...(tryb.startsWith('ziemia') ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
-    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
+    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { mapa: { W: 0, H: 0 } }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
     const jadra = (tryb.startsWith('ziemia') && await gruntZiemi(s, p, globus, tryb === 'ziemiaReguly')) || [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
     for (const q of [s.trawaNowa, s.lasNowy]) q?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });

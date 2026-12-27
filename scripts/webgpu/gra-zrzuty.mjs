@@ -1176,6 +1176,7 @@ async function scenaOdwrotProby() {
 //   jego materiał, w słońcu odbić nie widać, w pełnym cieniu zmieniają okręt albo okręt dodany w biegu kompiluje coś w klatce.
 //   `--swKoszt 1` — czas karty na jednej klatce na zmianę: z mapą i z programem płyt bez mapy.
 //   `--odOkrety a,b`, `--odMiejsca slonce,cien` — wycinek.
+// lampyKadluba: Atlas i Aquila za Ziemią, widok całego okrętu i zbliżenie, F2 obecne / kierunkowe. --swKoszt 1 mierzy GPU w tym samym kadrze.
 const para = (a, b, nazwa) => {
   const A = readPng(join(out, `${a}.png`)), B = readPng(join(out, `${b}.png`));
   const w = A.width + B.width, h = Math.max(A.height, B.height), d = new Uint8Array(w * h * 4);
@@ -1205,31 +1206,61 @@ async function scenaSwiatla(sc) {
   // Te same kadry za Ziemią, tylko przełącznik lamp z F2 zmienia się w pauzie.
   if (sc === 'lampyKadluba') {
     const R = `${HAK}.przelaczniki`, fiz = `${HAK}.wnetrze.fiz`;
-    await json(`(document.body.classList.add('bez-hud'), 1)`);
-    await json(`${HAK}.ustaw({ pauza: false })`);
-    await ustawWzgl('earth', u[0] * 2.2 * E.R, u[1] * 2.2 * E.R, 0, 0);
-    for (const [k, nazwa, az, kat, przes, detal] of [
-      ['atlas', 'Atlas', 210, 57, [-62, 0, 0], [-290, 126, 58]],
-      ['supercapital-tn', 'Aquila', 24, 58, [349, 0, -12], [407, -195, 32]]
-    ]) {
+    const okret = await json(`${R}.wartosc('okretGracza')`), lampy = await json(`${R}.wartosc('lampyKadluba')`);
+    const przelacz = async (wariant) => {
+      await json(`${R}.ustaw('lampyKadluba', '${wariant}')`);
+      await klatki(18);
+    };
+    const zmienOkret = async (k) => {
       await json(`${R}.ustaw('okretGracza', '${k}')`);
       await json(`(async () => { while (${fiz}.gracz.d.klucz !== '${k}') await ${HAK}.runFrames(2); return true; })()`, 15000);
+    };
+    await json(`(document.body.classList.add('bez-hud'), 1)`);
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    await ustawWzgl('earth', u[0] * 5 * E.R, u[1] * 5 * E.R, 0, 0);
+    for (const [k, nazwa, az, kat, przes, detal] of [
+      ['atlas', 'Atlas', 208, 54, [-62, 0, -25], [-290, 126, 58]],
+      ['supercapital-tn', 'Aquila', 24, 55, [375, 0, -51], [407, -195, 32]]
+    ]) {
+      await zmienOkret(k);
       await czekaj(1600);
       await json(`${HAK}.ustaw({ pauza: true })`);
       const { x0, x1 } = await json(`${fiz}.gracz.d.obrys`);
       wyn[k] = { widocznosc: (await visGracza()).lum };
       if (wyn[k].widocznosc > 0.01) throw new Error('Okręt poza cieniem Ziemi');
-      for (const [kadr, cel, udzial] of [['caly', przes, 0.84], ['detal', detal, 1.95]]) {
+      for (const [kadr, cel, udzial] of [['caly', przes, k === 'atlas' ? 0.9 : 0.84], ['detal', detal, 1.95]]) {
         await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${udzial * W / (x1 - x0)}, przes: ${JSON.stringify(cel)} })`);
+        const pomiar = wyn[k][kadr] = {};
         for (const wariant of ['obecne', 'kierunkowe']) {
-          await json(`${R}.ustaw('lampyKadluba', '${wariant}')`);
-          await klatki(18);
-          wyn[k][wariant] = await json(`${HAK}.swiatla.stan()`);
+          await przelacz(wariant);
+          pomiar[wariant] = await json(`${HAK}.swiatla.stan()`);
           await zrzut(`${nazwa}-${kadr}-${wariant}`);
+        }
+        if (!pomiar.obecne.podswietlenie || pomiar.obecne.podswietlenie !== pomiar.kierunkowe.podswietlenie) throw new Error('Zmieniła się liczba lamp');
+        const png = (w) => readPng(join(out, `${nazwa}-${kadr}-${w}.png`));
+        pomiar.roznica = roznicaPikseli(png('obecne'), png('kierunkowe'), null, 4);
+        if (!pomiar.roznica.pikseleRoznicy) throw new Error('Przełącznik nie zmienił obrazu');
+        if (args.swKoszt && kadr === 'caly') {
+          const gpu = { obecne: [], kierunkowe: [] };
+          for (let i = 0; i < 4; i++) for (const w of i % 2 ? ['kierunkowe', 'obecne'] : ['obecne', 'kierunkowe']) {
+            await przelacz(w);
+            gpu[w].push(...await json(`(async () => {
+              const C = ${HAK}.wnetrze.Core3D, ms = [], koniec = performance.now() + 3000;
+              let n = C.gpuFrameSamples;
+              while (ms.length < 5 && performance.now() < koniec) {
+                await ${HAK}.runFrames(2);
+                if (C.gpuFrameSamples !== n) { n = C.gpuFrameSamples; ms.push(C.gpuFrameMs); }
+              }
+              return ms.slice(1);
+            })()`));
+          }
+          pomiar.gpuMs = gpu;
         }
       }
       await json(`${HAK}.ustaw({ pauza: false })`);
     }
+    await zmienOkret(okret);
+    await przelacz(lampy);
     await json(`(document.body.classList.remove('bez-hud'), 1)`);
     return wyn;
   }

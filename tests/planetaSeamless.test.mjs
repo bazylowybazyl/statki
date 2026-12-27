@@ -251,7 +251,7 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });
   let model;
   const glebia = { tekstura: cel.texture, warm(o) { model = o; } };
-  const slad = wirChmur({ R }, new THREE.Matrix4(), {W:0,H:0});
+  const slad = wirChmur({ R }, new THREE.Matrix4(), { mapa: { W: 0, H: 0 } });
   const { scena, chmuryLotu, promienie, przelot, uniformy } = scenaPlanety(p, null, false, slad, null, kamera, null, true, true, glebia);
   const jadra = [];
   chmuryLotu.krok.warm({ renderer: { compute: n => jadra.push(n) } });
@@ -282,7 +282,7 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   const transport = ['atlasAdresySladu','atlasTransportChmur'].map(n=>strugi.get(n));
   const gaz = strugi.get('atlasGazProjekcja').tekstury.find(t=>t.store && t.texture.name.includes('transport przy poszyciu')).texture;
   assert.ok(strugi.get('atlasGazAdwekcja').ma(gaz));
-  assert.ok(strugi.get('atlasGazAdwekcja').tekstury.some(t=>t.texture.name === 'Atlas — objętość kadłuba'));
+  assert.ok(strugi.get('atlasGazAdwekcja').tekstury.some(t=>t.texture.name === 'okręt — objętość kadłuba'));
   const przesuniecie = transport[1].tekstury.find(t => t.store).texture;
   assert.ok(transport[0].ma(przesuniecie) && przesuniecie instanceof THREE.Storage3DTexture);
   for (const graf of [lokalny, blask, wysokie, gladkie, krawedzie, nadStatkiem, zbuduj(przelot.mesh), zbuduj(promienie.wypiek)]) {

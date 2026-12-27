@@ -53,7 +53,7 @@ export function wyborStoczni(R, mapa) {
   if (mapa.ladowanie) return null;
   const tryb = mapa.planeta21?.tryb;
   if (tryb === 'ring') return 'C';
-  if (tryb === 'orbita' || tryb === 'lawica') return null;
+  if (tryb === 'orbita' || tryb === 'lawica' || tryb === 'las21') return null;
   const id = PRZELACZNIK_STOCZNI.id;
   return wariantStoczni(R.ma?.(id) ? R.wartosc(id) : R.dodaj(PRZELACZNIK_STOCZNI));
 }

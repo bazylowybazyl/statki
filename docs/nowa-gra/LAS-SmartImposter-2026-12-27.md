@@ -3,7 +3,8 @@
 Analiza z 27.12.2026. **Najwięcej możemy zyskać na oświetleniu lasu i przejściu od pojedynczych drzew do pokrycia terenu.**
 Zostawiłbym obecne modele z bliska, siew na sferze oraz las w materiale gruntu. Na Planecie 21
 warto osobno sprawdzić jakość cieni i koszt dalekich obrazków. Pełny marsz przez głębię każdego drzewa
-ma u nas wąskie zastosowanie. Poniższe pomiary dotyczą obecnej gry. Warianty opisane na końcu są propozycjami.
+ma u nas wąskie zastosowanie. Pierwsza część opisuje stan przed próbą. Na końcu jest
+[wariant w grze i porównanie](#wariant-przestrzenny-na-planecie-21).
 
 ## Jak autor rysuje las
 
@@ -153,3 +154,32 @@ dla wody, śniegu, stromych stoków i lądowisk oraz ograniczać aktywne dane do
 nad polaną, rzeką i grzbietem. Oceniać zmianę jasności, migotanie i linię końca drzew w 1080p i 4K,
 czas GPU całej klatki, pamięć i liczbę kompilacji w locie. Dopiero gdy problem pozostaje na sylwetkach
 dalekich grzbietów, warto wypróbować punkty GPU dla samych tych fragmentów.
+
+## Wariant przestrzenny na Planecie 21
+
+1. W F2 wybierz „Układ Słoneczny” → „Dawny · małe planety” i „Lot planetarny” → „Planeta 21 · 400 m nad lasem”.
+   Kliknij „Zastosuj wszystkie”. F9 powtarza start nad bukami obok polany.
+2. W F2 przełączaj „Las na Planecie 21” między „Gęsty” i „Przestrzenny · głębia i cienie”. Działa na żywo.
+   Domyślny pozostaje „Gęsty”. Przy porównywaniu ustaw „Płynność nad planetą” → „Pełna ostrość”,
+   żeby automat nie zmieniał zasięgu modeli między próbami.
+3. Nisko nad koronami porównaj nasłonecznione czubki i dolne piętra gałęzi. Z wysoka patrz na prześwity
+   na skraju polany i na nakładanie się koron przy ruchu kamery. Najdalsze połacie pozostają wspólne.
+
+Wariant wykorzystuje własne modele buków, ich rozmieszczenie i istniejącą scenę Core3D. Całość powstała
+w TSL. Z pomysłów SmartImposter wykorzystujemy głębię widoku korony i osobne liczenie dostępu do światła
+nieba i Słońca. Uproszczenia pozwalają zachować ten sam siew, bliskie modele, mgłę, chmury i światła walki.
+
+- [Wypiek głębi](../../scripts/las-glebia.mjs) rzutuje najdokładniejsze grupy z `buk.bin`, uwzględniając
+  wycięte liście. 72 widoki po 64 × 64 piksele trafiają do `assets/las/glebia.bin` (R8, 288 KiB,
+  około 384 KiB z mipmapami). Po zmianie geometrii lub atlasu uruchom `node scripts/las-glebia.mjs`.
+- [Shader koron](../../dema/planeta-seamless/gestyLas.js) bierze pierwszy odczyt głębi do przesunięcia
+  próbki względem kąta kamery. Drugi odczyt wyznacza miejsce trafienia i głębię w buforze sceny.
+  To przybliżenie z jednego widoku. Na obrysach i w głębokich prześwitach mogą zostać skoki przy zmianie kąta.
+- Dla całego zagajnika karta szacuje wielkość kadru buka o boku 20 m. Poniżej 8 px korzysta z płaskich
+  obrazków, między 8 a 12 px płynnie zmienia siłę efektu. Przy 1080p i pionowym kącie 50° odpowiada to
+  odległości ok. 2,90–1,93 km. Oba rodzaje obrazków wypełniają wspólny bufor od przeciwnych końców.
+  Osobne polecenia rysowania zachowują wczesny test głębi dla odległych drzew.
+- Bliskie buki sprawdzają w [mapie koron](../../dema/planeta-seamless/roslinnosc.js) dwa punkty w stronę
+  Słońca, raz na drzewo. Osłonięcie niższych gałęzi zależy od ich wysokości i strony korony.
+  Dalej liczy się średnie zagęszczenie drzew. Grunt ocenia osobno prześwit w górę i w stronę Słońca.
+  Zasłanianie jest przybliżone, bez śledzenia promieni przez każdą gałąź.

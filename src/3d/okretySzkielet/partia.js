@@ -404,7 +404,7 @@ export class ZasobyPlyt {
     const czesc = int(attribute('obj', 'float')).mod(OBJ_MAT);
     const emisja = this.nowyWyglad ? emisjaZasilana(pbr, flagi.y, czesc,
       zObiektu('fazaZasilania', new THREE.Vector4(2, 1, 1, 1)), zObiektu('pradKadluba', new THREE.Vector4(0, 1, 0, 1)),
-      zObiektu('pradLamp', new THREE.Vector4(1, 1, 1, 1))) : pbr;
+      zObiektu('pradLamp', new THREE.Vector4(1, 1, 1, 1)), zObiektu('jasnoscOkien', 1)) : pbr;
     const zModulami = this.nowyWyglad ? emisjaModulu(emisja, flagi.z, zObiektu('moduly', new THREE.Vector4(0, 0, 0, -1)),
       this.wezelPoz.element(czesc.add(int(this.u.bazaOb)).mul(VEC4_NA_OBIEKT).add(3)).w) : emisja;
     const b = varying(zModulami, 'vPbrB').setInterpolation('flat');
@@ -804,6 +804,7 @@ export class PartiePlyt {
       uniforms.fazaZasilania = { value: this.zasilanie.faza };
       uniforms.pradKadluba = { value: this.zasilanie.kadlub };
       uniforms.pradLamp = { value: this.zasilanie.lampy };
+      uniforms.jasnoscOkien = this.zasilanie.jasnoscOkien;
     }
     // kopie obu materiałów bazowych (nowy / dawny wygląd) na WSPÓLNYCH wartościach okrętu
     const mN = klonZHakami(zasoby.material), mD = zasoby.material === zasoby.materialDawny ? mN : klonZHakami(zasoby.materialDawny);

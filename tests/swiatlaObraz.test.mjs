@@ -67,6 +67,22 @@ test('maska: ściana zatrzymuje światło, a sama jest oświetlona; miękki sufi
   for (const [u, w] of [[0.01, 0.917], [0.2, 0.831], [1 / 3, 0.689], [0.5, 0.453], [0.7, 0.178]]) { const x = u * u, att = (1 - x) ** 2 / (1 + 4 * x); blisko(0.4 / Math.PI * 18 * att * S.widac(NR_MASKI, u * 5450, 0, 0), w, 0.02, `d/R ${u}`); }
 });
 
+test('maska lampy pokładowej: limit jasności działa tylko dla danej oprawy i zeruje się przy ponownym użyciu', () => {
+  const m = new MaskiLamp(), S = sonda(m), L = new RekordySwiatel(1);
+  const probka = (sufit) => {
+    m.zacznij(); L.zacznij();
+    const o = H.lampa(L, { rodzaj: RODZAJ.PODSWIETLENIE, I: 40 });
+    if (sufit) L.dane[o + POLE.SUFIT] = sufit;
+    const nr = m.zapisz(L.dane, o, P0(), KAFLE, -1);
+    const v = S.widac(NR_MASKI + nr, 60, 0, 0);
+    blisko(v, m.widacCpu(nr, 60, 0, 0), 1e-5);
+    return v;
+  };
+  const zwykla = probka();
+  assert.ok(probka(9) > 2 * zwykla);
+  assert.equal(probka(), zwykla);
+});
+
 test('półcień: brzeg cienia tuż za bryłą jest ostry, daleko za nią szeroki; w snopie to samo daje przesuwanie prób', () => {
   const m = new MaskiLamp(), S = sonda(m), L = new RekordySwiatel(4), o = H.lampa(L), zb = 600, T = Math.tan(9 * DEG);
   const nr = NR_MASKI + m.zapisz(L.dane, o, P0(), KAFLE, 0, [zb], 0), ostry = NR_MASKI + m.zapisz(L.dane, o, P0(), KAFLE, 0);

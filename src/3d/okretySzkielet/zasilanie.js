@@ -32,11 +32,13 @@ export class ZasilanieObrazu {
     this.skalaZaru = d.klucz === 'atlas' ? 0.18 : 1;
     this.kadlub = new Vector4(x, 1 / dl, 0, 1);  // x rdzenia w P0, skala, czerwone lampki awaryjne, pozostałe
     this.lampy = new Vector4(1, 1, 1, 1);  // cztery niezależne obwody świetlówek
+    this.jasnoscOkien = { value: 1 };  // tylko emisja szkła, niezależna od prądu i mocy lamp w siatce
     this.kanaly = shipPowerLook();
     this.struga = 1; this.blysk = 0; this.dym = 0; this.gaszenie = false; this.sterowanie = true;
   }
 
   ustaw(ok, ciag = STRUGA_LOTU.jalowy) {
+    this.jasnoscOkien.value = 1;   // krok świateł może przygasić okna w tej klatce
     const s = ok.shipPower, t = s?.t || 0;
     const L = shipPowerLook(s?.state, t, this.kanaly);
     this.sterowanie = !ok.zniszczony && powerAllowsEngines(ok);
@@ -82,18 +84,18 @@ export class ZasilanieObrazu {
 
 // Obliczenie w wierzchołku, przed interpolacją flat PBR. Ziarno obwodu z numeru części modelu
 // (nie z pozycji w świecie ani przydziału w puli). Tak samo liczy mocLampy powyżej.
-export function emisjaZasilana(pbr, kanal, czesc, A, B, lampy) {
+export function emisjaZasilana(pbr, kanal, czesc, A, B, lampy, jasnoscOkien) {
   return Fn(() => {
     const em = pbr.xyz.mul(B.w).toVar();
     If(kanal.equal(LAMPA), () => {
       const d = positionGeometry.x.sub(B.x).abs().mul(B.y);
       const fala = smoothstep(-T.waveEdge / 2, T.waveEdge / 2, A.x.sub(d));
-      em.assign(pbr.xyz.mul(fala).mul(lampy.element(czesc.mod(int(4)))));
+      em.assign(pbr.xyz.mul(fala).mul(lampy.element(czesc.mod(int(4)))).mul(jasnoscOkien));
     }).ElseIf(kanal.equal(OKNO), () => {
       const grupa = float(czesc.mod(int(8)));
       const okno = A.y.mul(8).sub(grupa).clamp(0, 1);
       const awaryjne = select(grupa.equal(0), B.z.mul(1.6).mul(okno.oneMinus()), 0);
-      em.assign(pbr.xyz.mul(okno).add(vec3(1, 0.025, 0.005).mul(pbr.z).mul(awaryjne)));
+      em.assign(pbr.xyz.mul(okno).mul(jasnoscOkien).add(vec3(1, 0.025, 0.005).mul(pbr.z).mul(awaryjne)));
     }).ElseIf(kanal.equal(NAV), () => {
       em.assign(pbr.xyz.mul(A.z));
     }).ElseIf(kanal.equal(ZAR), () => {

@@ -21,6 +21,12 @@ paths:
 - Reflektor pod `;` to sam wygląd, wykrywania nie zmienia.
 - Światła stoją pod przełącznikiem F2 „Światło tylko ze źródeł” (`swiatloZrodla`, rejestruje go moduł światła; „dawne” = bez nich). Siła snopów w pustce: F2 „Snopy reflektorów” (`snopySwiatel`). Oba TYMCZASOWE, czekają na wybór użytkownika, tak jak obraz w grze.
 
+## Oświetlenie kadłuba Atlasa i Aquili
+
+- Tymczasowe F2 „Oświetlenie kadłuba” (`lampyKadluba`, na żywo) czeka na wybór użytkownika między „obecne” (domyślne) a „kierunkowe”. Działa też w pauzie. Po decyzji usuń przełącznik i niewybrany wariant dla tej pary okrętów.
+- `lampyKadluba.js` dobiera 12 par do uskoków pokładu i burt Atlasa oraz piór i napisu na Aquili. 12 opraw uzupełniających pochodzi z tabeli, więc pełny zestaw wciąż liczy 36. Pozostałe modele i zmienione podpisy korzystają z tabeli w całości. Po eksporcie sprawdź punkty P0, numery płyt, osie i przesłonięcie promieniami w `tests/swiatlaOprawy.test.mjs`, zanim zmienisz podpis.
+- Limit jasności plamy `POLE.SUFIT` trafia do istniejącej maski. Zero oznacza zwykły limit. W cieniu słabnie emisja okien i białych świetlówek w materiale płyt (`jasnoscOkien`), bez zmiany zasilania, żaru silników, nawigacji i lamp awaryjnych. Scena `node scripts/webgpu/gra-zrzuty.mjs --sceny lampyKadluba --rozm 1600x900 --out .tmp/lampy-kadluba` porównuje oba ustawienia za Ziemią. Opcja `--swKoszt 1` zbiera też czasy GPU.
+
 ## Zasada
 
 - Jedna lampa = jeden rekord (`styk.js`). Z niego powstaje plama, snop, cień, blask szkła i obudowa, więc kąt, barwa i mruganie zgadzają się same. OPRAWY (`oprawyOkretow.js`: gdzie lampa stoi i ile świeci) piszą rekordy raz na klatkę, OBRAZ (`obrazSwiatel.js`) tylko czyta. Zero w mocy wyłącza drogę: `I` plama, `J` snop, `S` szkło, `BRYLA` obudowa.

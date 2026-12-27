@@ -109,13 +109,26 @@ test('gra: kursor prowadzi reflektor, prąd, skok i dok gaszą, trafienie mruga'
   assert.ok(L.some((l) => l[POLE.RODZAJ] === RODZAJ.REFLEKTOR && obrazy[l[POLE.OKRET]] !== gracz && l[POLE.I] > 0), 'Bellator też świeci');
   assert.equal(swieci(L, RODZAJ.SZUKACZ).length, 0, 'domyślnie wyłączony');
 
-  const kadlub = (lista) => swieci(lista, RODZAJ.PODSWIETLENIE).map((q) => [q[POLE.X], q[POLE.Y], q[POLE.Z], q[POLE.CB]]);
+  const kadlub = (lista) => swieci(lista, RODZAJ.PODSWIETLENIE).map((q) => [q[POLE.X], q[POLE.Y], q[POLE.Z], q[POLE.CB], q[POLE.SUFIT]]);
   assert.equal(ctx.przelaczniki.wartosc('lampyKadluba'), 'obecne');
   ctx.przelaczniki.ustaw('lampyKadluba', 'kierunkowe');
   const po = kadlub(klatka());
   assert.equal(po.length, kadlub(L).length);
   assert.notDeepEqual(po, kadlub(L));
-  ctx.przelaczniki.ustaw('lampyKadluba', 'obecne');
+  assert.ok(po.some((l) => l[4] > 0));
+  const { STAN_CIENIA } = await import('../src/3d/slonce/cienCial.js');
+  const stanCienia = { ...STAN_CIENIA }, okna = gracz.partie.zasilanie.jasnoscOkien;
+  assert.equal(okna.value, 1, 'w Słońcu bez zmiany');
+  try {
+    Object.assign(STAN_CIENIA, { aktywny: true, wlaczony: true, slonce: { x: u.X + 1e9, y: u.Y, z: 0, R: 1e7 },
+      wszystkie: [{ x: u.X + 1e7, y: u.Y, z: 0, R: 5e6, atm: 0, zasieg: [1e12, 2e12], tint: [1, 1, 1] }], nWszystkich: 1 });
+    klatka();
+    assert.ok(okna.value > 0 && okna.value < 1, 'słabsza poświata okien w cieniu');
+    assert.equal(obrazy.find((o) => o !== gracz).partie.zasilanie.jasnoscOkien.value, 1, 'Bellator bez zmiany');
+    ctx.przelaczniki.ustaw('lampyKadluba', 'obecne');
+    klatka();
+    assert.equal(okna.value, 1, 'powrót w cieniu');
+  } finally { Object.assign(STAN_CIENIA, stanCienia); }
   assert.deepEqual(kadlub(klatka()), kadlub(L));
 
   assert.equal(modulSwiatel.akcja('lot.naprzod', ctx), false); assert.equal(modulSwiatel.akcja('okret.reflektor', ctx), true);

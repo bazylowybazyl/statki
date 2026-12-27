@@ -26,6 +26,7 @@ export const PRZELACZNIK_PLANETY = {
     ...Object.values(STARTY_PRZESTRZENI).map(s => s.opcja),
     { wartosc: 'sol', etykieta: 'Planeta 21 · start przy Ziemi' },
     { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' },
+    { wartosc: 'las21', etykieta: 'Planeta 21 · 400 m nad lasem' },
     { wartosc: 'lawica', etykieta: 'Nad ławicą chmur · 14 km' },
     { wartosc: 'ring', etykieta: 'Terra Nova · ring 350 km nad Planetą 21' }]
 };
@@ -89,20 +90,31 @@ const wpisStartu = (ctx, k) => { const w = PLANETY_LOTU[k.id]; return w?.miejsca
 
 // Naturalny front nad lasem. Start wybiera wyłącznie pozycję Atlasa,
 // cała pogoda nadal wynika z ziarna 21 i zegara gry.
-function startNadPlaneta(ctx, k) {
+function startNadPlaneta(ctx, k, obraz) {
   const m = new Float64Array(9), sol = wpisStartu(ctx, k);
+  let wys = sol?.wys ?? ORBITA + 6000;
   if (k.tryb === 'lawica') {
     osieGlobu(0.27,0.48,m);
+    wys = 14400;
     // W widoku ukośnym kamera byłaby w sąsiedniej chmurze.
     zGory(ctx.kam, 6);
     ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 6400;
+  }
+  else if (k.tryb === 'las21') {
+    // Polana z porównania las300. Zostaw miejsce na kadłub i widok na dalsze korony.
+    const lon = 37.53119 * Math.PI / 180, lat = 8.44285 * Math.PI / 180;
+    osieGlobu(lon, lat, m);
+    wys = obraz.grunt(lon, lat).h + 400;
+    zGory(ctx.kam, 66, 30);
+    ctx.kam.przes.fill(0); ctx.kam.przesCel.fill(0);
+    ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 1750;
   }
   else if (sol) {
     osieGlobu(...miejsceLotu(k, sol.start), m);
     if (sol.zGory) zGory(ctx.kam, sol.zGory.kat, sol.zGory.az);
   }
   else m[6] = 1;
-  const r = k.R + (k.tryb === 'lawica' ? 14400 : sol?.wys ?? ORBITA + 6000);
+  const r = k.R + wys;
   return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, sol?.kurs ?? Math.PI/2);
 }
 
@@ -259,8 +271,8 @@ export const modulPlanety = {
       const las = w => { for (const o of zLasem) o.ustawLas(w); };
       las(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_LASU, przyZmianie: las }));
     }
-    if (k.tryb === 'orbita' || k.tryb === 'lawica') {
-      await startNadPlaneta(ctx, k);
+    if (k.tryb === 'orbita' || k.tryb === 'lawica' || k.tryb === 'las21') {
+      await startNadPlaneta(ctx, k, lot.obraz);
       if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (wpisStartu(ctx, k)?.zGory?.pole ?? 3200);
     }
     ctx.lot21 = lot;
@@ -291,8 +303,8 @@ export const modulPlanety = {
       obraz.slad?.wyczysc();
       obraz.woda.reset();
       obraz.bezOsrodka();
-      if (s?.rozbity || s?.wbity || k.tryb === 'lawica' || (PLANETY_LOTU[k.id] && k.tryb === 'orbita')) {
-        ctx.F.reset().then(() => startNadPlaneta(ctx, k));
+      if (s?.rozbity || s?.wbity || k.tryb === 'lawica' || k.tryb === 'las21' || (PLANETY_LOTU[k.id] && k.tryb === 'orbita')) {
+        ctx.F.reset().then(() => startNadPlaneta(ctx, k, obraz));
         return true;
       }
     }

@@ -15,6 +15,7 @@ const { dlugoscModelu, odczytOpraw, ukryteCzesci } = await import('../src/3d/swi
 const { DOBOR, osModelu, przeszkodyWiez, wolnyStozek } = await import('../src/3d/swiatlaOkretow/miejsca.js');
 const { Promienie } = await import('../src/3d/swiatlaOkretow/promienie.js');
 const { lampyKierunkowe } = await import('../src/3d/swiatlaOkretow/lampyKadluba.js');
+const { PODSWIETLENIE, komplet, probaSwiatla, stoiWolno } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
 const { POZA_FLOAT, LOT_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js');
 const { macierzPozy } = await import('../dema/swiatla-okretow/sceny.js');
 const { wiezeModelu } = await import('../src/okrety-szkielet/walka/gniazda.js');
@@ -55,12 +56,18 @@ for (const k of ['atlas', 'supercapital-tn']) test(`${k}: oprawy kierunkowe stoj
   assert.notEqual(lampy, bazowe, 'po eksporcie sprawdź miejsca lamp');
   assert.equal(lampy.length, bazowe.length);
   assert.equal(lampyKierunkowe(k, -1, bazowe), bazowe);
-  for (const l of lampy.filter((q) => q.barwa)) {
+  const reczne = lampy.filter((q) => q.barwa);
+  assert.equal(reczne.length, 24);
+  for (const l of reczne) {
     const nazwa = `${k} / ${l.obj} / ${l.x.toFixed(1)}`;
     assert.ok(odCzesci(d, l.obj, l.x - l.wys * l.gx, l.y - l.wys * l.gy, l.z - l.wys * l.gz) < 0.2, nazwa);
     assert.ok(Math.abs(l.ax * l.gx + l.ay * l.gy + l.az * l.gz) < 1e-6);
+    assert.ok(stoiWolno(B, l), nazwa);
     assert.ok(B.traf(l.x, l.y, l.z, l.ax, l.ay, l.az, l.r), `${nazwa} świeci w pustkę`);
     assert.ok(B.t > 2 * l.szklo, `${nazwa} zasłonięta po ${B.t} j.`);
+    const p = probaSwiatla(B, { ...l }, [], dlugoscModelu(d));
+    assert.ok(p.kadlub > 0.5, `${nazwa} większość wiązki omija poszycie`);
+    assert.ok(p.zaSciana <= 0.15, `${nazwa} przeciek za płytą`);
   }
 });
 
@@ -132,7 +139,6 @@ for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej p
 
 // Próba światła promieniami na prawdziwej siatce, tą samą miarą, którą narzędzie dobierało miejsca.
 for (const k of MODELE) test(`${k}: światło kadłuba pada na kadłub, nie w próżnię i nie na pokład; przed reflektorem pusto`, { skip: !saDaneOkretow }, async () => {
-  const { PODSWIETLENIE, komplet, probaSwiatla, stoiWolno } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
   const { lampyWlasneModelu } = await import('../src/3d/swiatlaOkretow/lampyWlasne.js');
   const d = await daneModelu(k), dl = dlugoscModelu(d), O = odczytOpraw(OPRAWY_OKRETOW[k], dl), B = new Promienie(d, ukryteCzesci(d)), W = przeszkodyWiez(wiezeModelu(d)), T = PODSWIETLENIE, wlasne = lampyWlasneModelu(d);
   for (const l of O.reflektory) assert.ok(wolnyStozek(B, W, l.x, l.y, l.z, 9, 2 * dl), 'wiązka zahacza o własny kadłub');

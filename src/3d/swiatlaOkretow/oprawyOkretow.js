@@ -241,6 +241,9 @@ export class OprawyOkretow {
       const m = O[N[i]].partie.grupa.matrixWorld.elements;
       // pod dachem bramy, w tunelu i w hali lampy świecą jak w cieniu planety
       K[i].slonce = (cien ? luminancjaCpu(widocznoscSloncaCpu(m[12], m[13], m[14], STAN_CIENIA, this._v)) : 1) * cienRinguCpu(m[12], m[13], m[14]);
+      // W cieniu ograniczamy poświatę okien i białych świetlówek w wariancie z reflektorami pokładowymi.
+      const okna = O[N[i]].partie.zasilanie?.jasnoscOkien, op = K[i].oprawy;
+      if (okna) okna.value = this.wej.kierunkowe && op.kierunkowe !== op.podswietlenie ? 0.12 + 0.88 * K[i].slonce : 1;
     }
     this.stat.slonce = n && O[N[0]] === gracz ? K[0].slonce : 1;
   }
@@ -329,6 +332,7 @@ export class OprawyOkretow {
       if (l.barwa) this._barwa(kolor, l.barwa, w[EK]);
       D[o + P.CR] = kolor[0]; D[o + P.CG] = kolor[1]; D[o + P.CB] = kolor[2];
       D[o + P.TB] = l.tb; D[o + P.TG] = l.tg; D[o + P.R] = l.r; D[o + P.SIGMA] = B.sigma; D[o + P.RDZEN] = B.rdzen;
+      D[o + P.SUFIT] = l.sufit ?? 0;
       D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad * F.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem;
       D[o + P.ZAR] = Math.max(S.gasnie ? w[ZAR_K] * zewn * 0.3 : 0, m);
       // własna ściana: światło nie wychodzi po jej drugiej stronie
