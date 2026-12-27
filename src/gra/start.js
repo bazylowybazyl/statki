@@ -27,8 +27,9 @@ import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, zoomStartu, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
+import { NAMIAR_CIAL } from './interfejs/namiarCial.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
-import { wczytajModele, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
+import { wczytajModele, PRZELACZNIK_GRODZI, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
 import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
@@ -38,8 +39,6 @@ import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
-import { PRZELACZNIK_TORU } from './tor/stanToru.js';
-import { PRZELACZNIK_MIASTA } from './miastoB/stanMiasta.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -82,7 +81,7 @@ function liczWidocznosc(d, sz) {
     workerWid.onmessage = (ev) => { const r = czekaWid.get(ev.data.id); if (r) { czekaWid.delete(ev.data.id); r(ev.data); } };
   }
   const id = ++nrWid, nOb = d.M.n, ukryte = new Uint8Array(nOb);
-  for (let o = 0; o < nOb; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) ukryte[o] = 1;
+  for (let o = 0; o < nOb; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o]) || d.M.klasa[o] === 'grodz') ukryte[o] = 1;
   const t = d.glb.trafienia, mp = d.mapa;
   workerWid.postMessage({ id, sz: { n: sz.n, pos: sz.pos, a: sz.a, b: sz.b, klasa: sz.klasa, przekroj: sz.przekroj }, com: d.com,
     traf: { pos: t.pos, triStart: t.triStart, tri: t.tri }, ukryte,
@@ -115,20 +114,45 @@ async function main() {
   let magazyn = null;
   try { magazyn = window.localStorage; } catch { magazyn = null; }
   const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
+  let wymianaWTrakcie = false;
+  const okretGracza = przelaczniki.dodaj({
+    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
+    opis: 'Nowy okręt pojawi się w tym samym miejscu z pełnym kadłubem i tarczą. Zmiana odłącza cię od doku lub toru. Każdy model zachowuje własne uzbrojenie i paliwo. Frakcja okrętu wyznacza barwy interfejsu i rezerwę pod G.',
+    opcje: [
+      { wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' },
+      { wartosc: 'pancernik-tn', etykieta: 'Pancernik TN' }, { wartosc: 'niszczyciel-tn', etykieta: 'Niszczyciel TN' }, { wartosc: 'fregata-tn', etykieta: 'Velox' },
+      { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' },
+      { wartosc: 'bellator', etykieta: 'Bellator' }, { wartosc: 'hasta', etykieta: 'Hasta' }, { wartosc: 'custos', etykieta: 'Custos' }
+    ],
+    domyslna: 'atlas', tryb: 'naZywo',
+    async przyZmianie() {
+      if (wymianaWTrakcie) return;
+      wymianaWTrakcie = true;
+      // W trakcie odpowiedzi workera gracz może już wybrać następny okręt.
+      try {
+        while (przelaczniki.wartosc('okretGracza') !== fiz.kluczGracza) {
+          const klucz = przelaczniki.wartosc('okretGracza');
+          if (!fiz.modele[klucz]) throw new Error('Brak danych modelu');
+          ctx.wyposazenie?.zapisz();
+          const zestaw = ctx.wyposazenie?.czytaj(klucz);
+          if (!await F.zmienOkretGracza(klucz, zestaw)) throw new Error('Nie udało się wymienić okrętu');
+        }
+      } catch (e) {
+        przelaczniki.ustaw('okretGracza', fiz.kluczGracza);
+        ctx.zglos?.('Zmiana okrętu — ' + e.message);
+      } finally { wymianaWTrakcie = false; }
+    }
+  });
   const duzyUklad = przelaczniki.dodaj(PRZELACZNIK_UKLADU) === 'duzy';
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
-  przelaczniki.dodaj(PRZELACZNIK_TORU);     // przed światem: ring powstaje od razu z przerwą na tor
-  przelaczniki.dodaj(PRZELACZNIK_MIASTA);   // tak samo: ujście Zapadliska i granica z dawnym miastem
   const seed = ziarnoZAdresu(location.search);
   const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
-    const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
-    if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
-    const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
-    if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
-    const zrodlo = PLANETY_LOTU[c?.id]?.zrodlo;
-    if (zrodlo) ustawZrodlo(c, przelaczniki.dodaj(zrodlo));
+    const planeta = PLANETY_LOTU[c?.id];
+    if (!planeta) continue;
+    if (planeta.wyglad) ustawWyglad(c, przelaczniki.dodaj(planeta.wyglad));
+    if (planeta.zrodlo) ustawZrodlo(c, przelaczniki.dodaj(planeta.zrodlo));
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
@@ -149,14 +173,9 @@ async function main() {
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
-  const okretGracza = przelaczniki.dodaj({
-    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Olimp to superkapitał Marsa: superlaser w dziobie pod klawiszem 8 i bateria Deimos pod 4. Mars, jego mniejszy brat, ma samą baterię Deimos. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'custos', etykieta: 'Custos' }],
-    domyslna: 'atlas', tryb: 'przeladuj'
-  });
-  const superkapitalBitwy = przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
-  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', [okretGracza, superkapitalBitwy]);
+  przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
+  const grodzieBellatora = przelaczniki.dodaj(PRZELACZNIK_GRODZI) === 'wl';
+  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', ['oba'], grodzieBellatora);
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
   // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
@@ -180,12 +199,7 @@ async function main() {
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
   // Zabudowa ringu i jej ściany powstają przed startem modułów.
   const portK7Ziemi = wyborStoczni(przelaczniki, uklad) !== 'C';
-  const miastoTN = przelaczniki.dodaj({
-    id: 'miastoTN', nazwa: 'Ring Ziemi · zabudowa cywilna', krotko: 'miasto',
-    opis: 'Terra Nova obejmuje cały obwód Ziemi. W wariancie C wybierz podejście „Aurelia · przy blokach” i użyj F9. Alt uwalnia kamerę.',
-    opcje: [{ wartosc: 'halo', etykieta: 'Halo' }, { wartosc: 'tn', etykieta: 'Terra Nova' }],
-    domyslna: 'halo', tryb: 'przeladuj'
-  }) === 'tn';
+  const miastoTN = true;
   const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi, miastoTN });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
@@ -215,14 +229,15 @@ async function main() {
   });
   const fiz = F.fiz;
   okr3d.podepnijScene(fiz);
-  okr3d.zglosRozgrzewke();
-  await wczytajLod(Object.keys(fiz.modele), (k, l, ab) => okr3d.zasoby.dodajLod(fiz.dane(k), l, ab), S.uwagi, [0.5, 1, 2]);
+  okr3d.zglosRozgrzewke(przelaczniki.wpis('okretGracza').opcje.map(o => o.wartosc));
+  await wczytajLod(Object.keys(fiz.modele), (k, l, ab) => okr3d.zasoby.dodajLod(fiz.dane(k), l, ab), S.uwagi, [0.5, 1, 2], grodzieBellatora);
   const zStartu = fiz.gracz ? fiz.gracz.model.ramaM.o[2] : 0;
   const kule = kuleSwiata(uklad);
   S.wlot = null;
   Object.assign(ctx, { F, fiz, okr3d, sw, kule });
   // gracz: wymiary dla nieba, pasa i ringu (stan renderu — układ gry)
-  if (fiz.gracz) {
+  function wymiaryGracza() {
+    if (!fiz.gracz) return;
     const ob = fiz.gracz.d.obrys, A = fiz.gracz.d.glb.trafienia.aabb;
     stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0;
     let wierzch = 0;
@@ -230,6 +245,8 @@ async function main() {
     ustawZblizenie(kam, stan.ship.h, wierzch);
     kam.zoom = kam.zoomCel = zoomStartu(kam);
   }
+  wymiaryGracza();
+  F.naZmianeOkretow.push(co => { if (co === 'gracz') wymiaryGracza(); });
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
   if (!F.zdalna.gotowy) zglos('worker fizyki nie zgłosił gotowości w 20 s');
   S.czasy.fizykaMs = Math.round(performance.now() - t0);
@@ -248,7 +265,7 @@ async function main() {
   };
   const akcja = (id) => {
     if (modulyAkcja(id, ctx)) return;
-    if (id === 'kamera.wolna') przelaczTryb(kam);
+    if (id === 'kamera.wolna') { przelaczTryb(kam); zakonczObrot(); }
     else if (id === 'bron.lekka') S.bron = 'lekka';
     else if (id === 'bron.ciezka') S.bron = 'ciezka';
     else if (id === 'bron.rakieta') S.bron = 'rakieta';
@@ -273,7 +290,19 @@ async function main() {
     const id = stukniecia.puszczony(e.code);
     if (id) akcja(id);
   });
-  const utrataFokusu = () => { input.clear(); stukniecia.przerwij(); S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; };
+  // Po przekroczeniu progu kliknięcia PPM krawędź ekranu nie kończy obrotu.
+  // Bez zgody na Pointer Lock pozostaje przeciąganie ze zwykłym przechwyceniem wskaźnika.
+  let ppmX = 0, ppmY = 0, czekaNaRuch = false;
+  function zakonczObrot() {
+    czekaNaRuch = S.mysz.prawy = false;
+    if (document.pointerLockElement === kanwa) document.exitPointerLock();
+  }
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== kanwa) S.mysz.prawy = false; // również Esc
+    else if (!S.mysz.prawy || kam.tryb !== 'wolna') zakonczObrot(); // zgoda po puszczeniu PPM
+  });
+  const anulujMysz = () => { zakonczObrot(); S.mysz.lewy = S.mysz.srodek = false; };
+  const utrataFokusu = () => { input.clear(); stukniecia.przerwij(); anulujMysz(); };
   window.addEventListener('blur', utrataFokusu);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') utrataFokusu(); });
   kanwa.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -283,20 +312,33 @@ async function main() {
     S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.shift = e.shiftKey;
     if (modulyWskaznik('down', e, ctx)) return;
     if (e.button === 0) { S.mysz.lewy = true; S.mysz.ost = performance.now(); strzelEkran(S.bron, e.clientX, e.clientY); }
-    if (e.button === 2) S.mysz.prawy = true;
+    if (e.button === 2) {
+      S.mysz.prawy = true;
+      ppmX = e.clientX; ppmY = e.clientY;
+      czekaNaRuch = kam.tryb === 'wolna' && e.pointerType === 'mouse' && !e.shiftKey;
+    }
     if (e.button === 1) { S.mysz.srodek = true; e.preventDefault(); }
   });
   kanwa.addEventListener('pointermove', (e) => {
-    const dx = e.clientX - S.mysz.x, dy = e.clientY - S.mysz.y;
+    const wzgledny = document.pointerLockElement === kanwa;
+    const dx = wzgledny ? e.movementX : e.clientX - S.mysz.x, dy = wzgledny ? e.movementY : e.clientY - S.mysz.y;
     S.mysz.x = e.clientX; S.mysz.y = e.clientY;
     if (modulyWskaznik('move', e, ctx)) return;
     if (kam.tryb !== 'wolna') return;
     if (S.mysz.srodek || (S.mysz.prawy && e.shiftKey)) przesun(kam, dx, dy);
-    else if (S.mysz.prawy) obroc(kam, dx, dy);
+    else if (S.mysz.prawy) {
+      obroc(kam, dx, dy);
+      if (czekaNaRuch && (e.clientX - ppmX) ** 2 + (e.clientY - ppmY) ** 2 > NAMIAR_CIAL.klikPx ** 2) {
+        czekaNaRuch = false;
+        kanwa.requestPointerLock?.()?.catch(() => {});
+      }
+    }
   });
-  const pusc = (e) => { modulyWskaznik('up', e, ctx); if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) S.mysz.prawy = false; if (e.button === 1) S.mysz.srodek = false; };
+  const pusc = (e) => { modulyWskaznik('up', e, ctx); if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) zakonczObrot(); if (e.button === 1) S.mysz.srodek = false; };
   kanwa.addEventListener('pointerup', pusc);
-  kanwa.addEventListener('pointercancel', () => { S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; });
+  // Przy dwóch wciśniętych przyciskach pointerup przychodzi dopiero po puszczeniu ostatniego.
+  kanwa.addEventListener('mouseup', (e) => { if (e.button === 2 && S.mysz.prawy) pusc(e); });
+  kanwa.addEventListener('pointercancel', anulujMysz);
   kanwa.addEventListener('wheel', (e) => { e.preventDefault(); kolko(kam, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY); }, { passive: false });
   window.addEventListener('resize', () => { W = innerWidth; H = innerHeight; ctx.okno.W = W; ctx.okno.H = H; Core3D.resize(W, H); ustawOkno(kam, W, H); });
 
@@ -328,7 +370,7 @@ async function main() {
     // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
     const vKam = ctx.lot21?.predkosc;
     if (vKam && fiz.atmosfera) { vKam[0] = fiz.atmosfera.vx; vKam[1] = fiz.atmosfera.vy; }
-    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
+    const cam = krokKamery(kam, { dt: dtK, dtGry, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
     okr3d.ustawLod(cam);

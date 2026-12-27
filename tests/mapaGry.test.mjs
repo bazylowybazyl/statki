@@ -124,8 +124,8 @@ test('scena: podpis leży na ciele (ten sam rzut co kamera sceny), jeden program
     for (const { c, grupa } of Z.ciala) if (c.widac) { K.rzut(...c.p, e); if (!e.przed) continue; v.copy(grupa.position).project(Z.kamera); assert.ok(Math.abs((v.x + 1) * 960 - e.x) < 0.01 * Math.max(1, Math.abs(e.x) / 1000) && Math.abs((1 - v.y) * 540 - e.y) < 0.01 * Math.max(1, Math.abs(e.y) / 1000), `${id}: ${c.id} pod podpisem`); }
   }
   const programy = new Map(), zbuduj = (m) => { const b = renderer.backend.createNodeBuilder(m, renderer); b.material = m.material; b.scene = Z.scena; b.camera = Z.kamera; b.context.material = m.material; b.build(); return b; };
-  Z.scena.traverse((o) => { if (o.material) { const rodzaj = o.name.replace(/^(mapa: (?:powietrze|pierścień|księżyc)) .*/, '$1').replace(/^mapa: (mercury|venus|earth|mars|jupiter|saturn|uranus|neptune|luna)$/, 'mapa: kula'); if (!programy.has(rodzaj)) programy.set(rodzaj, []); programy.get(rodzaj).push(o); } });
-  assert.deepEqual([...programy.keys()].sort(), ['mapa: Słońce', 'mapa: blask Słońca', 'mapa: księżyc', 'mapa: kula', 'mapa: niebo', 'mapa: pas asteroid', 'mapa: pierścień', 'mapa: powietrze', 'mapa: ring Terra Novy', 'mapa: skały'].sort());
+  Z.scena.traverse((o) => { if (o.material) { const rodzaj = o.name.replace(/^(mapa: (?:powietrze|pierścień|księżyc)) .*/, '$1').replace(/^mapa: (venus|mars|jupiter|saturn|uranus|neptune)$/, 'mapa: kula'); if (!programy.has(rodzaj)) programy.set(rodzaj, []); programy.get(rodzaj).push(o); } });
+  assert.deepEqual([...programy.keys()].sort(), ['mapa: Słońce', 'mapa: blask Słońca', 'mapa: księżyc', 'mapa: kula', 'mapa: earth', 'mapa: mercury', 'mapa: luna', 'mapa: niebo', 'mapa: pas asteroid', 'mapa: pierścień', 'mapa: powietrze', 'mapa: ring Terra Novy', 'mapa: skały'].sort());
   for (const [rodzaj, L] of programy) {
     const b = zbuduj(L[0]), f = b.fragmentShader; assert.ok(b.vertexShader.length > 100 && f.length > 100, rodzaj);
     assert.ok((f.match(/var<uniform>/g) || []).length <= 12 && (f.match(/var \w+ : texture_2d/g) || []).length <= 16, `${rodzaj}: limity WebGPU`); assert.ok(L.every((m) => m.material.lights === false && m.material.fog === false), `${rodzaj}: bez świateł`);
@@ -138,10 +138,11 @@ test('scena: podpis leży na ciele (ten sam rzut co kamera sceny), jeden program
 test('planety z reguł nie mają tekstury dnia: kula na mapie czyta ich kafle, a wybiera je kamera mapy tylko przy otwartej mapie', async () => {
   const A = atrapaGpu(), THREE = await import('three/webgpu'), { ScenaMapy } = await import('../src/gra/mapa/scena.js'), { kaflePlanety } = await import('../src/3d/planetaReguly/globZRegul.js');
   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init();
-  const REGULY = { earth: ['earthReguly', 'ziemia'], mercury: ['mercuryReguly', 'merkury'], luna: ['lunaReguly', 'luna'] }, ciala = DUZY.M.ciala.map((c) => ({ ...c, mapy: REGULY[c.id]?.[0] ?? c.mapy }));
-  const M = { ...DUZY.M, ciala, poId: Object.fromEntries(ciala.map((c) => [c.id, c])) }, K = kamera(), R = new Rozstaw(M), Z = new ScenaMapy(M, R, () => ({ dzien: new THREE.Texture(), noc: null, woda: null, chmury: null, obrot: null })); Z.odswiez([0, 0, 0]); R.skaly.p = DUZY.C.poId.pas.p;
+  const REGULY = { earth: ['earthReguly', 'ziemia'], mercury: ['mercuryReguly', 'merkury'], luna: ['lunaReguly', 'luna'] };
+  const M = DUZY.M, K = kamera(), R = new Rozstaw(M), Z = new ScenaMapy(M, R, () => ({ dzien: new THREE.Texture(), noc: null, woda: null, chmury: null, obrot: null })); Z.odswiez([0, 0, 0]); R.skaly.p = DUZY.C.poId.pas.p;
   const kadr = (id) => { K.ustaw(widokCelu(M, K, M.poId[id])); K.krok(0); R.krok(K, 1); Z.klatka(K, 1, 1080); Z.scena.updateMatrixWorld(); };
-  for (const [id, [, zestaw]] of Object.entries(REGULY)) {
+  for (const [id, [mapy, zestaw]] of Object.entries(REGULY)) {
+    assert.equal(M.poId[id].mapy, mapy);
     const kafle = kaflePlanety(zestaw), S = Z.ciala.find((q) => q.c.id === id), b = renderer.backend.createNodeBuilder(S.kula, renderer); assert.equal(S.reguly.kafle, kafle); assert.equal(S.u.uWagi.value.x, 1, `${id}: światła nocy`);
     b.material = S.kula.material; b.scene = Z.scena; b.camera = Z.kamera; b.context.material = S.kula.material; b.build(); const f = b.fragmentShader;
     assert.ok(/drzewo|BRAK|65535u/.test(f), `${id}: brak odczytu drzewa kafli`); assert.ok((f.match(/var \w+ : texture_2d/g) || []).length <= 16 && (f.match(/var \w+ : sampler/g) || []).length <= 16, `${id}: limity`);

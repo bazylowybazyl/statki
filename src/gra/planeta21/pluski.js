@@ -11,16 +11,10 @@ import { czyWoda } from '../../okrety-szkielet/przyziemienie.js';
 import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
 import { PD_BRONI } from '../../okrety-szkielet/walka/obronaPunktowa.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
-import { ZD_WODA } from '../../okrety-szkielet/walka/wodaPlanety.js';
+import { ZD_ODLAMEK, ZD_WODA } from '../../okrety-szkielet/walka/wodaPlanety.js';
 
 const sat = x => Math.min(1, Math.max(0, x));
 const gladko = x => { const t = sat(x); return t * t * (3 - 2 * t); };
-
-export const PRZELACZNIK_PLUSKU = {
-  id: 'pluskOkretu', nazwa: 'Okręt wpada do wody', krotko: 'plusk okrętu', tryb: 'naZywo', domyslna: 'nowy',
-  opis: 'Nowy: ściany wody wzdłuż burt, wielki plusk w miejscu uderzenia, krople i fale. Dawny: obłoczki i jeden wał piany. Strzały w wodę zawsze mają nowy rozbryzg.',
-  opcje: [{ wartosc: 'nowy', etykieta: 'Nowy · fontanny i fale' }, { wartosc: 'razem', etykieta: 'Nowy razem z dawnym' }, { wartosc: 'dawny', etykieta: 'Dawny · obłoczki' }]
-};
 
 /** Wymiary pluska broni [m]: promień leja, korona, słup, rozwarcie słupa, para. Rosną z obrażeniami karty jak promień wybuchu. */
 export function wymiaryBroni(id, rodzaj) {
@@ -42,7 +36,7 @@ export function zeSkosu(s, out = _skos) { out.korona = 0.7 * s ** 1.6; out.slup 
 const burta = x => 150 + 55 * gladko((x + 605) / 238) - 142 * gladko((x - 285) / 712);
 const STACJE = [900, 700, 480, 240, 0, -240, -470], ODSTEP = 235, DNO = -112;
 
-export function pluski(plusk, k, pole) {
+export function pluski(plusk, k, pole, fale = null) {
   const geo = {}, G = {}, tab = [new Map(), new Map(), new Map()], p = new Vector3(), bok = new Vector3(), os = new Vector3(), pion = new Vector3();
   const o = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1, kx: 0, ky: 0, kz: 0, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, r: 1, Hk: 0, Hs: 0, rozwarcie: 0, opoznienie: 0, slodka: 0, dno: 0, para: 0, sila: 1, piana: 1, krycie: 1,
     palce: undefined, fala: 1, osobno: false, opor: 0 };
@@ -77,13 +71,18 @@ export function pluski(plusk, k, pole) {
     const zd = fiz.walka?.zd;
     if (!zd || zd === ostZd) return;
     ostZd = zd;
+    const A = zd.odlamkiWody;
+    if (fale && A) for (let i = 0; i < A.length; i += ZD_ODLAMEK)
+      fale.odlamek(A[i] + u.X - k.x, A[i + 1] + u.Y + k.y, A[i + 2], A[i + 3], A[i + 4], t);
     const Z = zd.woda;
     if (!Z) return;
     for (let n = 0; n < zd.nWody; n++) {
       const q = n * ZD_WODA, bi = Z[q + 7], rodzaj = Z[q + 8], id = ID_BRONI[bi];
-      if (!id || PD_BRONI[bi] && rodzaj !== RODZAJ.WIAZKA && nPd++ % 3) continue;
+      if (!id) continue;
       let w = tab[rodzaj].get(bi);
       if (!w) tab[rodzaj].set(bi, w = wymiaryBroni(id, rodzaj));
+      fale?.strzal(Z[q] + u.X - k.x, Z[q + 1] + u.Y + k.y, Z[q + 2], w.r, Z[q + 10], t);
+      if (PD_BRONI[bi] && rodzaj !== RODZAJ.WIAZKA && nPd++ % 3) continue;
       const glebokosc = miejsce(Z[q] + u.X - k.x, Z[q + 1] + u.Y + k.y, Z[q + 2]), sila = Z[q + 10];
       const pionowo = Z[q + 3] * o.nx + Z[q + 4] * o.ny + Z[q + 5] * o.nz, skos = Math.sqrt(Math.max(0, 1 - pionowo * pionowo));
       // Płaskie uderzenie zostawia niższy słup i rozbryzg wzdłuż lotu.
@@ -198,5 +197,5 @@ export function pluski(plusk, k, pole) {
     kolnierz = 5; kiedyKolnierz = t + 0.3;
   }
 
-  return { zKroku, okret, ustawWariant(v) { wariant = v; }, wPolu(wl) { ileFali = wl ? 0 : 1; }, reset() { plusk.czysc(); wrak = false; for (const st of stacje) st.h = NaN; } };
+  return { zKroku, okret, ustawWariant(v) { wariant = v; }, wPolu(wl) { ileFali = wl ? 0 : 1; }, reset() { plusk.czysc(); fale?.reset(); wrak = false; for (const st of stacje) st.h = NaN; } };
 }

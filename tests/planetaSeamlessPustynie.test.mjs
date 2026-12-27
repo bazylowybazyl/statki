@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { LIMIT, okno, zegarSiania } from '../dema/planeta-seamless/roslinnosc.js';
 import { ZASIEG } from '../dema/planeta-seamless/ostance.js';
-import { TAU, WYDMY, fazaWiatru, przygotujPole, probka, wydma } from '../dema/planeta-seamless/pole.js';
+import { TAU, WYDMY, POPRZECZNE, fazaWiatru, przygotujPole, probka, wydma, wydmaPoprzeczna } from '../dema/planeta-seamless/pole.js';
+import { ZMARSZCZKI_PIASKU } from '../dema/planeta-seamless/piasekTSL.js';
 import { encodeClimate, PLACE_M, PLACE_T } from '../src/3d/planetGen/planetGenPlace.js';
 
 const w = 256, h = 128, R = 712000;
@@ -41,17 +42,32 @@ function biom(piasek, sol = 0) {
   return { ...p, suche, rzeki: new Uint8Array(suche.length) };
 }
 
+test('pustynia Marsa ma ciągłe grzbiety, stromy zsyp i łagodny nawietrzny stok', () => {
+  for (const w of POPRZECZNE.slice(1)) {
+    const h = x => wydmaPoprzeczna(w, TAU * x - w.ugiecie * 0.4, 0.4, 0) * w.wysokosc;
+    assert.ok(Math.abs(h(0) - h(1)) < 1e-8);
+    assert.ok(Math.abs(h(w.zsyp)) < 1e-8);
+    const nachylenie = x => (h(x + 1e-5) - h(x - 1e-5)) / (2e-5 * w.okres);
+    const kat = Math.atan(-nachylenie(w.zsyp / 2)) * 180 / Math.PI;
+    assert.ok(kat > 32 && kat < 34, String(kat));
+    assert.ok(nachylenie((1 + w.zsyp) / 2) > 0 && nachylenie((1 + w.zsyp) / 2) < 0.2);
+    assert.ok(Math.abs(nachylenie(0)) < 0.001);
+  }
+});
+
 test('na wydmach faza jest związana z gruntem przy zoomie i przestawieniu początku kamery', () => {
   const a = biom(255), s = probka(a, 0, 0.29);
   assert.equal(s.piasek, 1);
   for (const wys of [2, 245, 95000, 12031000]) assert.equal(probka(a, 0, 0.29, {}, wys).h, s.h);
   for (const lon of [-1e-10, 1e-10, TAU]) assert.ok(Math.abs(probka(a, lon, 0.29).h - s.h) < 0.001);
   const kamera = probka(a, -0.003, 0.293);
-  for (const w of WYDMY) {
+  for (const w of [...WYDMY, ...POPRZECZNE.slice(1), ...ZMARSZCZKI_PIASKU]) {
     const v = w.os;
     const delta = (s.x - kamera.x) * v[0] + (s.y - kamera.y) * v[1] + (s.z - kamera.z) * v[2];
     const f = fazaWiatru(kamera, w) + TAU * delta / w.okres;
-    assert.ok(Math.abs(wydma(f, 0.31, 0.1) - wydma(fazaWiatru(s, w), 0.31, 0.1)) < 1e-9);
+    if (w.zsyp) assert.ok(Math.abs(wydmaPoprzeczna(w, f, 0.31, 0.1) - wydmaPoprzeczna(w, fazaWiatru(s, w), 0.31, 0.1)) < 1e-8);
+    else if (w.okres < 2) assert.ok(Math.abs(Math.cos(f) - Math.cos(fazaWiatru(s, w))) < 1e-6);
+    else assert.ok(Math.abs(wydma(f, 0.31, 0.1) - wydma(fazaWiatru(s, w), 0.31, 0.1)) < 1e-9);
   }
 });
 

@@ -22,6 +22,8 @@ paths:
   nad `KRES`, dopóki `t` > 0, więc przejście nie zmienia osi ani prędkości. Kadłub w poziomie obraca się z horyzontem, a na ciągu
   z podniesionym albo opuszczonym dziobem leci prosto (`trzymajKierunek`). Kamera bierze ten sam `t` z migawki (`fiz.horyzontStan`,
   `ustawKamerePlanety`), z interpolacją między krokami. Nowy kod przy planecie: `bazaLotu(…, t)`, nie sama wysokość.
+- Ręczny hipercruise „Swobodny lot” korzysta ze zwykłego horyzontu pilota, również z zatrzymania obrotu pod R/F.
+  W kroku kinematycznym prowadzi kadłub przez `obrotHipera`, przy wyjściu oddaje lokalne kąty regulatorowi (reguła `naped-gry`).
 - PĘD ODLOTU (`pedOdlotu` w `lot.js`, `s.ped`): prędkość wyniesiona znad planety zostaje, dopóki okręt jest na ciągu (W). Puszczony gaz
   wytraca ją tempem `PION.trzymaj`, osobno w poziomie i w pionie. Model lotu nigdy nie tnie prędkości w jednym kroku, także pionu
   ponad `PION.maks`.

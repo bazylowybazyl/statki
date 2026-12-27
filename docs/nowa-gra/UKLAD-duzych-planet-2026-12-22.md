@@ -9,10 +9,60 @@ musza byc jako domyslne,w raz z nowym ringiem terra novy”. Duży układ jest d
 „Układ Słoneczny”.
 Opis stanu i zasad: reguły `duzy-uklad` i `naped-gry` (wysokość w podróży).
 
-Skala orbit, pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu i Planeta 21 poza tym układem to propozycje sesji. Użytkownik
+Od 23.12 odległości są 10 razy większe niż w tabelach z 22.12 (sekcja niżej). Pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu i Planeta 21 poza tym układem to propozycje sesji. Użytkownik
 jeszcze ich nie zatwierdził i może je zmienić.
 
-## Skala: ×60 zamiast ×31
+## Odległości 10 razy większe (2026-12-23)
+
+Użytkownik: „a czemu planety sa tak blisko siebie? […] "naturealnie" byloby zeby byly male z daleka i jak dolatujesz to sie
+powiekszaja”, a po opisie opcji: „Od razu 10 razy”. ×60 było najmniejszą skalą bez nachodzenia, nie limitem technicznym.
+
+Szerokość na niebie znad Ziemi, od najdalszego do najbliższego położenia na orbicie:
+
+| skala orbit | Wenus | Mars | Jowisz | Saturn | Neptun | Słońce |
+|---|---|---|---|---|---|---|
+| ×60 | 6,8–27,6° | 2,6–19,2° | 8,5–25,6° | 5,7–10,8° | 3,1–4,8° | 12,7° |
+| ×300 | 1,4–5,5° | 0,5–3,8° | 1,7–5,1° | 1,1–2,2° | 0,6–1,0° | 2,5° |
+| **×600** | 0,7–2,7° | 0,3–1,9° | 0,9–2,5° | 0,6–1,1° | 0,3–0,5° | 1,3° |
+| ×1500 | 0,3–1,1° | 0,1–0,8° | 0,3–1,0° | 0,2–0,4° | 0,1–0,2° | 0,5° |
+
+Piksel przy 1440p ma 0,035–0,04°. Prawdziwe odległości to około ×140 000: Jowisz ma wtedy 0,013°, czyli jest punktem.
+Jowisz w prawdziwej wielkości miałby przy ×600 do 12° znad Ziemi, dlatego olbrzymy zostają pomniejszone.
+
+- Luna krąży na 20 promieniach Ziemi zamiast 2 (1,6° zamiast 16°).
+- Orbity [mln m]: Merkury 203, Wenus 380, Ziemia 634, Mars 837, Jowisz 1273, Saturn 2043, Uran 2540, Neptun 3042.
+- Krok float32 od zera świata: 64 m przy Ziemi, 256 m przy Neptunie.
+
+Dolot. Przy samej zmianie skali tarcza Marsa rosłaby od 10° do 90° w 0,9 s. Skok kończący się przy ciele z terenem leci więc
+najwyżej z prędkością odległość od środka / 1,5 s:
+
+| ring → | podróż przy ×60 | ×600 bez zwolnienia | ×600 | od 3° do 90° | od 10° do 90° |
+|---|---|---|---|---|---|
+| Mars | 37,0 s | 20,4 s | 22,7 s | 5,6 s | 2,8 s |
+| Jowisz | 39,2 s | 37,4 s | 38,9 s | 7,7 s | 3,0 s |
+| Neptun | 70,2 s | 66,2 s | 68,2 s | 4,9 s | 2,8 s |
+
+Wszystkie pary ciał, trzy miejsca startu, 216 podróży na ziarno (mini-symulacja), wszystkie kończą się w punkcie dolotu,
+przy olbrzymach nad chmurami po dziennej stronie:
+
+| ziarno | mediana | 95% podróży poniżej | najdłuższa |
+|---|---|---|---|
+| gry | 42,6 s | 63,8 s | 77,2 s |
+| 0 | 41,3 s | 64,4 s | 75,8 s |
+| 424242 | 42,8 s | 69,4 s | 81,7 s |
+
+W prawdziwej grze (Chrome headless, 23.12, 0 pipeline'ów w klatce): start → Mars 24,0 s, tarcza rosła od 3° do 98° przez 5,7 s,
+Luna w całości zasłania Marsa także przy bliskiej płaszczyźnie 16 m. Okręt przestawiany o ułamki metra pod Marsem zmienia 0,005% pikseli
+kadru, więc drgań od wielkich liczb nie widać.
+
+Ręczny hipercruise w stronę Marsa trwa 96 s, bo przy planetach i Lunie leci jak przy ×60, a w pustce do 10 razy szybciej.
+
+Zasłanianie. Przy oku 5 km od okrętu krok 24-bitowej głębi ma 7 tys. km przy Marsie i 230 tys. km przy Saturnie, z bliska okrętu
+(bliska płaszczyzna 10 m) 50 razy więcej. Ciała na jednej linii wzroku dostają więc jawną kolejność (`src/3d/glebiaCial.js`). Test
+porównuje ją z przecięciem promieni w 12 ustawieniach układu: bez poprawki ponad 500 z kilku tysięcy sprawdzonych promieni pokazywało
+dalsze ciało, z poprawką żaden.
+
+## Skala: ×60 zamiast ×31 (stan z 22.12)
 
 ×31 z audytu liczyło tylko cztery planety skaliste. Z resztą układu wychodzi więcej:
 
@@ -28,6 +78,8 @@ Pierścienie zajęte przez sąsiednie ciała są rozłączne, czyli nic nie nach
 (test: 400 ziaren, 31 brył, wszystkie pary).
 
 ## Ciała
+
+Promienie bez zmian. Orbity i widok Słońca z 22.12, przy ×60.
 
 | Ciało | promień [tys. km] | orbita [mln m] | cały układ ciała [mln m] | Słońce z tego miejsca |
 |---|---|---|---|---|

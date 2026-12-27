@@ -52,10 +52,12 @@ class Slownik {
 export function punktyPlyt(d) {
   const M = d.M, byly = new Slownik(1 << 18), sk = d.oczko || 1, KR = KRATKA * sk;
   let P = new Float64Array(1 << 20), O = new Int32Array(1 << 17), n = 0;
-  for (const { pos, obj, idx } of d.glb.partie) {
-    for (let t = 0; t < idx.length; t += 3) {
-      const o = obj[idx[t]];
-      if (M.typ[o] !== 0) continue;
+  // Ten sam zestaw trójkątów co w obrazie, uporządkowany według numeru płyty.
+  // Trafienia są dostępne także po oddaniu partii GLB, gdy gracz zmienia model w locie.
+  const { pos, tri: idx, triStart } = d.glb.trafienia.zagiete;
+  for (let o = 0; o + 1 < triStart.length; o++) {
+    if (M.typ[o] !== 0) continue;
+    for (let t = triStart[o]; t < triStart[o + 1]; t += 3) {
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
       let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;

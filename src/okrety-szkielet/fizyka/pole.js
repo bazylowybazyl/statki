@@ -21,7 +21,9 @@ export function mapaWysokosci(position, index, cell = 4, obiekty = null) {
   // nie wystają na stałe w kierunku z eksportu. Pełna siatka trafień zostaje.
   let od = 0;
   if (obiekty) for (let o = 0; o < obiekty.czesc.length; o++) {
-    if (!obiekty.czesc[o].ruchomaWieza) continue;
+    // Grodź widziana przez szczelinę w poszyciu nie zmienia powierzchni taranowania.
+    const c = obiekty.czesc[o];
+    if (!c.ruchomaWieza && c.klasa !== 'grodz' && c.klasa !== 'modul') continue;
     rasteryzuj(mapa, position, index, od, obiekty.triStart[o]);
     od = obiekty.triStart[o + 1];
   }

@@ -1,4 +1,4 @@
-// Układ dużych planet (`src/gra/duzyUklad.js`): nic na siebie nie nachodzi przy żadnym ziarnie, skala wynika z tabeli ciał,
+// Układ dużych planet (`src/gra/duzyUklad.js`): nic na siebie nie nachodzi przy żadnym ziarnie, z daleka planety są małe,
 // a obraz, trasy, radar i pas czytają te same promienie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,8 +33,7 @@ test('duży układ: żadna para stref nie nachodzi — 400 ziaren, Słońce, pla
   }
 });
 
-test('duży układ: księżyce Urana krążą za pierścieniami w płaszczyźnie jego równika, a skala układu zostaje ×60', () => {
-  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+test('duży układ: księżyce Urana krążą za pierścieniami w płaszczyźnie jego równika', () => {
   for (const seed of [0, 7, 424242, ZIARNO_STARTU]) {
     const u = zbudujDuzyUklad(seed), p = u.planets.find((q) => q.id === 'uranus'), os = osPlanety('uranus', u.SUN.x - p.x, p.y - u.SUN.y);
     assert.equal(p.ksiezyce.length, 5);
@@ -47,23 +46,32 @@ test('duży układ: księżyce Urana krążą za pierścieniami w płaszczyźnie
   }
 });
 
-test('duży układ: skala to najmniejszy mnożnik, przy którym pierścienie zajęte przez ciała są rozłączne', () => {
-  assert.equal(SKALA_DUZEGO_UKLADU, Math.ceil(najmniejszaSkala()));
+test('duży układ: pierścienie zajęte przez ciała z księżycami są rozłączne', () => {
+  assert.equal(SKALA_DUZEGO_UKLADU, 600);
+  assert.ok(SKALA_DUZEGO_UKLADU >= najmniejszaSkala());
   const u = zbudujDuzyUklad(1), planety = u.planets.filter((p) => p.id !== 'luna');
   assert.equal(u.skalaOrbit, SKALA_DUZEGO_UKLADU);
-  let poprzedni = zasiegCiala('sun'), najciasniej = Infinity;
+  let poprzedni = zasiegCiala('sun');
   for (const p of planety) {
     const wolne = p.orbitRadius - zasiegCiala(p.id) - poprzedni;
     assert.ok(wolne >= PRZERWA, `${p.id}: ${wolne}`);
-    najciasniej = Math.min(najciasniej, wolne);
     poprzedni = p.orbitRadius + zasiegCiala(p.id);
   }
-  // o jeden mniejszy mnożnik już by nie wystarczył
-  assert.ok(najciasniej - PRZERWA < 10 * u.auInWorldUnits / SKALA_DUZEGO_UKLADU);
 });
 
-test('duży układ: księżyce Neptuna krążą za jego pierścieniami, a skala orbit zostaje ×60', () => {
-  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+test('duży układ: z orbity jednej planety inne są małymi tarczami, także Luna z Ziemi i najbliższy sąsiad', () => {
+  const u = zbudujDuzyUklad(ZIARNO_STARTU), planety = u.planets.filter((p) => p.id !== 'luna');
+  const kat = (R, d) => 2 * Math.asin(R / d) * 180 / Math.PI;
+  for (const a of planety) for (const b of planety) if (a !== b) {
+    const k = kat(b.ladowanie.R, Math.abs(a.orbitRadius - b.orbitRadius));   // najmniejsza możliwa odległość, każde ziarno
+    assert.ok(k < 5, `${b.id} z ${a.id}: ${k.toFixed(1)}°`);
+  }
+  const Z = u.planets.find((p) => p.id === 'earth'), L = u.planets.find((p) => p.id === 'luna');
+  const luna = kat(L.ladowanie.R, Math.hypot(L.x - Z.x, L.y - Z.y));
+  assert.ok(luna > 1 && luna < 2, luna.toFixed(2));
+});
+
+test('duży układ: księżyce Neptuna krążą za jego pierścieniami', () => {
   const N = CIALA_DUZE.neptune, adams = 62932 / 24764;
   for (const k of ksiezyceDuze('neptune')) assert.ok(k.orbita - k.strefa > adams * N.R, `${k.id}: ${(k.orbita / N.R).toFixed(2)} R`);
 });

@@ -444,7 +444,7 @@ test('czujka (niewpięta — runda perspektywy): obraz czujników na encjach, ki
 // STRAŻNIK CZYSTOŚCI części interfejsu, która ma przejść do rdzenia / workera (reguła `interfejs-gry`, „Pliki i rytm”):
 // cały graf importów modułów czystych — bez bibliotek (three), obrazu (`src/3d`, `src/vfx`, `src/ui` poza tabelą radaru),
 // dem, DOM i okna; znane wyjątki ze starych modułów z DOKŁADNĄ liczbą wystąpień i powodem (nowe wystąpienie pada).
-const CZYSTE_INTERFEJSU = ['encje', 'widok', 'radar', 'skaner', 'namierzanie', 'czujka', 'stanPasa', 'liczby', 'ukladNapisow', 'akcje'].map((n) => `src/gra/interfejs/${n}.js`);
+const CZYSTE_INTERFEJSU = ['encje', 'widok', 'radar', 'skaner', 'skanPlanety', 'namierzanie', 'czujka', 'stanPasa', 'liczby', 'ukladNapisow', 'akcje'].map((n) => `src/gra/interfejs/${n}.js`);
 const WYJATKI_CZYSTOSCI = {
   // strojenie na żywo z konsoli starej gry: `if (typeof window !== 'undefined') window.RadarTune = RADAR_TUNE` (w Node nic)
   'src/ui/radar/radarConfig.js': ['window', 2, 'window.RadarTune — strojenie z konsoli, za typeof window'],
@@ -634,12 +634,41 @@ test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, naj
   assert.equal(encjaPodKursorem(v, sw.npcs, p.x, p.y), sw.npcs[0]);
 });
 
+test('znaki: niebieska obwódka mierzy tarczę w kadrze i na krawędzi niezależnie od wypełnienia kadłuba', async () => {
+  const { utworzZnaki } = await import('../src/gra/interfejs/znakiSwiata.js'), { utworzUkladNapisow } = await import('../src/gra/interfejs/ukladNapisow.js'), { utworzEkran, ustawEkran } = await import('../src/gra/interfejs/rysik.js');
+  const { TARCZA_ZNAKU } = await import('../src/gra/interfejs/barwy.js');
+  const Z = utworzZnaki(), U = utworzUkladNapisow(), E = ustawEkran(utworzEkran(), 1366, 768);
+  const widok = { project(x, y, out) { out.x = x; out.y = y; out.depth = 1; } }, gracz = { x: 0, y: 0 };
+  let kreska, kadlub;
+  const obwodki = [], g = kanwaZastepcza({
+    setLineDash(v) { kreska = v.slice(); },
+    stroke() { if (this.strokeStyle === TARCZA_ZNAKU) obwodki.push(kreska ? kreska[0] / (kreska[0] + kreska[1]) : 1); },
+    fillRect(x, y, w, h) { kadlub = h; }
+  }).getContext('2d');
+  function rysuj(tarcza, opcje = {}) {
+    kreska = kadlub = null; obwodki.length = 0;
+    const e = { x: 700, y: 300, strona: 'wrog', hp: 40, maxHp: 100, tarcza, tarczaMax: 200, ...opcje };
+    U.zacznij(E.W, E.H, null); Z.zbierz(E, widok, gracz, [e], null, 160); Z.rysuj(g, U, null, null);
+    return kadlub;
+  }
+  const h = rysuj(200); assert.ok(h > 0); assert.deepEqual(obwodki, [1]);
+  assert.equal(rysuj(100), h); assert.deepEqual(obwodki, [0.5]);
+  assert.equal(rysuj(0), h); assert.deepEqual(obwodki, []);
+  rysuj(50, { x: 2000 }); assert.equal(Z.stat.poza, 1); assert.deepEqual(obwodki, [0.25]);
+  rysuj(100, { tarczaMax: 0 }); assert.deepEqual(obwodki, []);
+  rysuj(100, { isWreck: true }); assert.deepEqual(obwodki, []);
+});
+
 test('znaki: skan podpisuje mały okręt obok jego znaku, grot celu za kamerą wskazuje właściwą stronę, usunięte okręty nie zostają', async () => {
   const { utworzZnaki } = await import('../src/gra/interfejs/znakiSwiata.js'), { utworzUkladNapisow } = await import('../src/gra/interfejs/ukladNapisow.js'), { utworzEkran, ustawEkran } = await import('../src/gra/interfejs/rysik.js');
   const Z = utworzZnaki(), U = utworzUkladNapisow(), E = ustawEkran(utworzEkran(), 1366, 768, 1), K = kanwaZastepcza(), g = K.getContext('2d'), gracz = { x: 0, y: 0, z: 0 };
   const widok = { project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; } }, wrog = (x, y, dlugosc) => ({ x, y, z: 0, angle: 0, dlugosc, szerokosc: dlugosc / 3, nazwa: 'Custos', strona: 'wrog', hp: 100, maxHp: 100 }), skan = { count: 1, podpisany: () => true };
   // kadłub szeroki na 15…170 px: podpis stoi przy znaku, bo nic innego nie ma w kadrze
   for (const dl of [15, 40, 90, 170]) { K.teksty.length = 0; U.zacznij(1366, 768, null); Z.zbierz(E, widok, gracz, [wrog(700, 300, dl)], null, 160); Z.zajmijZnaki(U); Z.rysuj(g, U, null, skan); assert.ok(K.teksty.some((t) => t.startsWith('Custos ')), `podpis przy kadłubie ${dl} px`); }
+  // Przy u = 725/1080 zaokrąglenie styku prostokątów mogło schować podpis małego okrętu z tarczą.
+  const okno = ustawEkran(utworzEkran(), 1289, 725), okret = { ...wrog(700, 300, 40), tarcza: 50, tarczaMax: 100 };
+  K.teksty.length = 0; U.zacznij(okno.W, okno.H, null); Z.zbierz(okno, widok, gracz, [okret], null, 160); Z.zajmijZnaki(U); Z.rysuj(g, U, null, skan);
+  assert.ok(K.teksty.some((t) => t.startsWith('Custos ')), 'podpis obok niebieskiej obwódki');
   // za kamerą rzut jest odbity względem środka ekranu: punkt tuż nad środkiem to cel z tyłu, czyli w dole kadru
   const zaKamera = { project(x, y, out) { out.x = 683; out.y = 370; out.depth = -5; return out; } }, cel = wrog(0, 9000, 100); U.zacznij(1366, 768, null); Z.zbierz(E, zaKamera, gracz, [cel], cel, 160); Z.rysuj(g, U, null, null);
   const o = U.lista().find((q) => /poza kadrem/.test(q.txt)); assert.ok(o && (o.y0 + o.y1) / 2 > 384, 'grot w dół'); const p = {}; assert.ok(Z.celNa(p) && p.krawedz);
@@ -726,7 +755,7 @@ test('namierzanie ciał: przełączniki w grze — rejestr, domyślne jak NAMIAR
   const kopia = { ...N.NAMIAR_CIAL };
   try {
     const ids = N.PRZELACZNIKI_NAMIARU.map((p) => p.id);
-    assert.deepEqual(ids, ['namiarCzas', 'namiarEtykiety', 'namiarGroty']);
+    assert.deepEqual(ids, ['namiarEtykiety', 'namiarGroty']);
     for (const p of N.PRZELACZNIKI_NAMIARU) {
       assert.equal(p.tryb, 'naZywo');
       const zastosuj = (v) => N.ustawNastaweNamiaru(p, v);
@@ -735,17 +764,16 @@ test('namierzanie ciał: przełączniki w grze — rejestr, domyślne jak NAMIAR
     assert.equal(N.NAMIAR_CIAL.czasLadowania, 0.7, 'domyślny czas jak dziś');
     assert.equal(N.NAMIAR_CIAL.etykiety, 'stale');
     assert.equal(N.NAMIAR_CIAL.krawedz, true);
-    assert.deepEqual(N.PRZELACZNIKI_NAMIARU[0].opcje.map((o) => o.wartosc), [0.4, 0.7, 1.2]);
-    R.ustaw('namiarCzas', 1.2); R.ustaw('namiarEtykiety', 'przyKursorze'); R.ustaw('namiarGroty', 'wylaczone');
-    assert.equal(N.NAMIAR_CIAL.czasLadowania, 1.2);
+    R.ustaw('namiarEtykiety', 'przyKursorze'); R.ustaw('namiarGroty', 'wylaczone');
+    assert.equal(N.NAMIAR_CIAL.czasLadowania, 0.7);
     assert.equal(N.NAMIAR_CIAL.etykiety, 'przyKursorze');
     assert.equal(N.NAMIAR_CIAL.krawedz, false);
     // ładowanie po zmianie: 0,7 s już nie wystarcza
     const nc = N.utworzNamiarCial();
-    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.7), null);
-    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.55), 'mars');
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.5), null);
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.21), 'mars');
     // drugi rejestr z tego samego magazynu — wybory użytkownika przeżywają przeładowanie
     const R2 = utworzRejestr({ magazyn: { getItem: (k) => zapis.get(k) ?? null, setItem: (k, v) => zapis.set(k, v) } });
-    assert.equal(R2.dodaj({ ...N.PRZELACZNIKI_NAMIARU[0] }), 1.2);
+    assert.equal(R2.dodaj({ ...N.PRZELACZNIKI_NAMIARU[0] }), 'przyKursorze');
   } finally { Object.assign(N.NAMIAR_CIAL, kopia); }
 });

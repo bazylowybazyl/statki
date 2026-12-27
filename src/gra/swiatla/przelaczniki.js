@@ -15,3 +15,10 @@ export const PRZELACZNIK_SNOPOW = Object.freeze({
   domyslna: 'delikatne', tryb: 'naZywo'
 });
 export const SILA_SNOPOW = Object.freeze({ delikatne: 1, wyrazne: 1.8 });
+
+export const PRZELACZNIK_KADLUBA = Object.freeze({
+  id: 'lampyKadluba', nazwa: 'Oświetlenie kadłuba', krotko: 'lampy',
+  opis: 'Atlas i Aquila. Lampy kierunkowe świecą spod nadbudówki Atlasa i wzdłuż skrzydeł Aquili. Różnicę najlepiej widać w cieniu planety.',
+  opcje: [{ wartosc: 'obecne', etykieta: 'obecne' }, { wartosc: 'kierunkowe', etykieta: 'kierunkowe' }],
+  domyslna: 'obecne', tryb: 'naZywo'
+});

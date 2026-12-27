@@ -20,8 +20,8 @@ test('opis planety bez danych ma te same cechy, wymiary i profil co pole z pliku
   globalThis.fetch = async (u) => new Response(readFileSync(new URL(u)));
   try {
     for (const [id, w] of Object.entries(PLANETY_LOTU)) {
-      const k = { id, wyglad: w.wyglad?.domyslna }, pole = udostepnij(await w.pole(k)), opis = await w.opis(k);
-      const cechy = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => !ArrayBuffer.isView(v)).map(([n, v]) => [n, n === 'rzezba' ? { w: v.w, h: v.h } : v]));
+      const k = { id, ...w.cialo, wyglad: w.wyglad?.domyslna ?? w.cialo?.wyglad }, pole = udostepnij(await w.pole(k)), opis = await w.opis(k);
+      const cechy = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => !ArrayBuffer.isView(v)).map(([n, v]) => [n, n === 'rzezba' ? { w: v.w, h: v.h, wspolna: v.wspolna } : n === 'gory' ? !!v : v]));
       const bezLicznikow = ({ zliczenia, ...r }) => r;       // statystyka wczytania, shadery jej nie czytają
       assert.deepEqual(cechy(opis), bezLicznikow(cechy(pole)), id);
       if (pole.gaz) { assert.deepEqual(Object.keys(pole).filter((n) => ArrayBuffer.isView(pole[n])), [], id); continue; }   // olbrzym nie ma terenu
@@ -30,7 +30,14 @@ test('opis planety bez danych ma te same cechy, wymiary i profil co pole z pliku
       assert.equal(opis.mapa ?? opis.stoki, undefined, id);
       // pole idzie do fizyki bez kopii, a tablice karty mają rozmiary tekstur
       const karta = daneKarty(pole), n = pole.rzezba ? pole.rzezba.w * pole.rzezba.h : pole.w * pole.h;
-      assert.equal(karta.pasma.length, n, id);
+      if (pole.rzezba?.wspolna) {
+        assert.equal(karta.pasma, null, id); // grunt używa tej samej tekstury co glob
+        assert.equal(pole.rzezba.wys.length, n, id);
+      } else assert.equal(karta.pasma.length, n, id);
+      if (pole.gory) {
+        assert.equal(pole.gory.atlas.length, pole.gory.aw * pole.gory.ah, id);
+        assert.ok(pole.gory.indeks.buffer instanceof SharedArrayBuffer && pole.gory.atlas.buffer instanceof SharedArrayBuffer, id);
+      }
       if (!pole.stoki) assert.deepEqual([karta.odcinki.length, karta.poziomy.length], [4 * pole.w * pole.h, (pole.jeziora ? 2 : 1) * pole.w * pole.h], id);
       for (const v of Object.values(pole)) if (ArrayBuffer.isView(v)) assert.ok(v.buffer instanceof SharedArrayBuffer, id);
       assert.ok(buforyDoOddania(pole, karta).every((b) => b instanceof ArrayBuffer));

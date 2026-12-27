@@ -7,10 +7,12 @@ import { compileAsyncNaCelu } from '../../src/3d/rozgrzewka.js';
 import { describePlanet } from '../../src/3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../../src/3d/planetGen/planetGenBaker.js';
 import { clamp, smooth, przygotujPole } from '../planeta-seamless/pole.js';
-import { scenaPlanety } from '../planeta-seamless/planeta.js';
+import { wczytajGestyLas } from '../planeta-seamless/gestyLas.js';
+import { planetaLadowania, krokiPlanety } from './planeta.js';
 import { zwarcie } from '../planeta-seamless/roslinnosc.js';
 import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 import { utworzCytadeleModel } from '../budowa-miasta/cytadelaModel3D.js';
+import { adresBudowy } from '../budowa-miasta/ladowisko.js';
 import { utworzHamowanie } from '../budowa-miasta/hamowanie3D.js';
 import { rekomendacje, skanuj } from './skaner.js';
 import { utworzLot } from './lot.js';
@@ -49,8 +51,9 @@ async function start() {
   renderer.backend.trackTimestamp = false;
   etap(1, 'Wczytuję cytadelę i wyznaczam dorzecza…');
   const baker = new PlanetGenBaker(renderer);
-  const [model, buki] = await Promise.all([utworzCytadeleModel(),
+  const [model, buki, las] = await Promise.all([utworzCytadeleModel(),
     wczytajDrzewaLiscie().catch(e => { console.warn('Brak modeli drzew.', e.message); return null; }),
+    wczytajGestyLas().catch(e => { console.warn('Gęsty las niedostępny.', e.message); return null; }),
     baker.compile(['terran'])]);
   const spec = describePlanet({ type: 'terran', seed: 21 });
   const [baked] = await baker.bakeSystem([spec], { size: 2048, drainSize: 2048, cities: false });
@@ -70,31 +73,40 @@ async function start() {
   const tunel = utworzTunel(model);
   const efekty = oddzialywanie(model.dysze, R, tunel);
   const pomiar = new URLSearchParams(location.search).get('pomiarMapy');
-  const planeta = scenaPlanety(p, null, false, efekty.chmury, buki, kamera, efekty.ladowisko, pomiar !== 'wzorzec');
-  const { scena, promienie, chmuryLotu } = planeta;
-  planeta.iloscKlebow(true);
+  const planeta = planetaLadowania(p, kamera, efekty, buki, las,
+    () => efekty.ladowisko.hdr.value ? Core3D.composerTarget : null, pomiar !== 'wzorzec');
+  const { scena } = planeta;
   etap(3, 'Wyznaczam układ chmur nad planetą…');
   await renderer.computeAsync(planeta.wypiekFrontow);
   if (planeta.przelot) await renderer.computeAsync(planeta.przelot.wypiek);
   const pyl = pylNaStoku(p);
-  const silniki = utworzHamowanie({ dysze: model.dysze, dopasujDoStoku: pyl.dopasujDoStoku });
+  const silniki = utworzHamowanie({ dysze: model.dysze, dopasujDoStoku: pyl.dopasujDoStoku, pylObjetosciowy: true });
   const oplyw = utworzOplyw(model, tunel);
   // Najpierw bryła gazu i położenie końcówek klap z oryginalnego GLB.
   scalKadlub(model);
-  const slonce = new THREE.DirectionalLight(0xffeed9, 2.45);
-  const niebo = new THREE.HemisphereLight(0xafcfff, 0x7487ad, 0.49);
+  const slonce = new THREE.DirectionalLight(0xffeed9, 3.18);
+  // Mapa obejmuje całą Iglicę z rozłożonymi klapami, także w przechyle.
+  slonce.castShadow = true;
+  slonce.shadow.mapSize.set(2048, 2048);
+  Object.assign(slonce.shadow.camera, { left: -260, right: 260, bottom: -260, top: 260, near: 1, far: 1050 });
+  slonce.shadow.camera.updateProjectionMatrix();
+  slonce.shadow.normalBias = 0.24;
+  slonce.shadow.bias = -0.00012;
+  const niebo = new THREE.HemisphereLight(0xafcfff, 0x7487ad, 0.65);
   niebo.position.set(0, 0, 1);
   // Jak dla koron drzew, marsz przez chmurę kończy się na pierwszej
   // powierzchni. Pozycja z widoku zachowuje szczegóły nawet na orbicie.
   model.material.outputNode = Fn(() => {
     const lok = cameraWorldMatrix.mul(vec4(positionView, 1)).xyz;
-    const swiatlo = planeta.pogoda.cien(lok).mul(0.68).add(0.32);
-    return vec4(planeta.pogoda.widok(lok, output.rgb.mul(swiatlo)), 1);
+    const swiatlo = planeta.pogoda.cien(lok).mul(0.66).add(0.34);
+    // Chmury tłumią odbicie słońca, okna i żar dysz świecą również w cieniu.
+    const emisja = model.material.emissiveNode;
+    return vec4(planeta.pogoda.widok(lok, output.rgb.sub(emisja).mul(swiatlo).add(emisja)), 1);
   })();
   model.grupa.add(silniki.statek, oplyw.grupa);
-  scena.add(model.grupa, silniki.ziemia, niebo, slonce);
+  scena.add(model.grupa, silniki.ziemia, niebo, slonce, slonce.target);
   const kadr = utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, stan);
-  const przyziemienie = utworzPrzyziemienie(Core3D, scena, kamera, model, silniki, efekty.ladowisko);
+  const przyziemienie = utworzPrzyziemienie(Core3D, scena, kamera, model, silniki, efekty.ladowisko, p);
   function rozmiar() {
     renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
     renderer.setSize(innerWidth, innerHeight, false);
@@ -131,8 +143,6 @@ async function start() {
     lot = kurs;
     efekty.chmury.przygotuj(lot, stan.cel);
     pyl.przygotuj(stan.cel);
-    const suchy = ['Wydmy', 'Pustynia skalista', 'Półpustynia'].includes(stan.cel.biom);
-    silniki.ustawBarwePylu(suchy ? [0.36, 0.30, 0.20] : [0.27, 0.235, 0.18]);
     t = 0;
     stan.tryb = 'lot';
     stan.pauza = false;
@@ -148,6 +158,14 @@ async function start() {
   function pauza() {
     if (stan.tryb === 'lot') stan.pauza = !stan.pauza;
   }
+  function pomin() {
+    if (stan.tryb !== 'lot') return;
+    t = lot.czas + ustawienie;
+    stan.pauza = false;
+  }
+  function buduj() {
+    if (stan.tryb === 'grunt') location.assign(adresBudowy(stan.cel));
+  }
   function skan(x, y) {
     const m = kadr.traf(x, y);
     if (m) zaplanuj(skanuj(p, zwarcie, m.lon, m.lat));
@@ -155,7 +173,7 @@ async function start() {
   function zmienTor(orbitalny) {
     if (stan.tryb === 'wybor' && orbitalny !== stan.orbitalny) zaplanuj(stan.cel, orbitalny);
   }
-  const panel = utworzPanel(hud, { wybierz, laduj, powrot, pauza, zmienTor, kamera: kadr.zmienKamere,
+  const panel = utworzPanel(hud, { wybierz, laduj, powrot, pauza, buduj, pomin, zmienTor, kamera: kadr.zmienKamere,
     zZiemi: kadr.zZiemi, pogoda: () => { if (!lot) stan.lawica = !stan.lawica; } });
   function aktualizuj(dt) {
     kurs.stan(clamp(t - ustawienie, 0, kurs.czas), stan);
@@ -173,10 +191,13 @@ async function start() {
       model.ustawPoze(poza);
     }
     model.U.uNoc.value = 0.17 + 0.45 * smooth(8000, 120000, stan.h);
-    slonce.intensity = 2.45 - 1.38 * stan.plazma;
+    const wysokoscSlonca = slonce.position.z;
+    slonce.target.position.set(0, 0, 145).applyQuaternion(model.grupa.quaternion).add(model.grupa.position);
+    slonce.position.multiplyScalar(520).add(slonce.target.position);
+    slonce.intensity = 3.18 * smooth(-0.02, 0.15, wysokoscSlonca);
     model.U.uOslona.value = stan.oslona;
     model.ustawLod(innerHeight * 310 / Math.max(1, kamera.position.distanceTo(model.grupa.position)), 185);
-    przyziemienie.ustaw(stan, czas);
+    przyziemienie.ustaw(stan, czas, lot, wysokoscSlonca);
     oplyw.ustaw(stan, t - ustawienie);
     panel.ustaw(stan);
   }
@@ -184,23 +205,29 @@ async function start() {
   etap(4, 'Przygotowuję atmosferę, osłonę i napęd…');
   aktualizuj(0);
   const kontekst = { renderer };
-  Core3D.addFxStep(tunel.krok);
-  tunel.krok.warm(kontekst);
-  Core3D.addFxStep(promienie.krok);
-  promienie.krok.warm(kontekst);
-  if (chmuryLotu) {
-    Core3D.addFxStep(chmuryLotu.krok);
-    chmuryLotu.krok.warm(kontekst);
+  const kroki = [tunel.krok, ...krokiPlanety(planeta)];
+  for (const krok of kroki) {
+    Core3D.addFxStep(krok);
+    krok.warm(kontekst);
   }
-  Core3D.warmup.add({ name: 'Cytadela, wejście w atmosferę i Planeta 21', objects: () => scena.children, phase: 'loading' });
+  Core3D.warmup.add({ name: 'Cytadela, wejście w atmosferę i Planeta 21', objects: () => scena.children, phase: 'loading', shadow: true });
   const ukryte = scena.children.filter(o => !o.visible);
   for (const o of ukryte) o.visible = true;
+  const odrzucane = [];
+  model.grupa.traverse(o => {
+    if (o.isMesh && o.frustumCulled) { odrzucane.push(o); o.frustumCulled = false; }
+  });
   const przywroc = [model.rozgrzewka(), silniki.rozgrzewka(), oplyw.rozgrzewka()];
   try {
     await compileAsyncNaCelu(renderer, scena, kamera);
     await przyziemienie.rozgrzej();
+    // Pierwszy rysunek z obiema wersjami kadłuba uruchamia również
+    // materiał głębi cienia, którego compileAsync nie zawsze odwiedza.
+    efekty.ladowisko.hdr.value = 1;
+    przyziemienie.rysuj();
   }
   finally {
+    for (const o of odrzucane) o.frustumCulled = true;
     for (const fn of przywroc) fn();
     for (const o of ukryte) o.visible = false;
   }
@@ -221,9 +248,7 @@ async function start() {
       }
       try {
         aktualizuj(dt);
-        tunel.krok.update(kontekst);
-        promienie.krok.update(kontekst);
-        chmuryLotu?.krok.update(kontekst);
+        for (let i = 0; i < kroki.length; i++) kroki[i].update(kontekst);
         przyziemienie.rysuj();
         perf.klatka(ms);
       } catch (e) { blad(e); return; }
@@ -235,6 +260,7 @@ async function start() {
   debug.zmierzGaz = () => tunel.zmierz(renderer);
   if (pomiar !== null) debug.pomiar = { kadr, planeta, renderer, oplyw, zegar: s => { czas = s; } };
   debug.stats = () => ({ ...stan, t, numer, nadGruntem, koniec: lot?.czas, dotyk: lot?.przyziemienie,
+    gestyLas: !!planeta.lasNowy?.wlaczona.value, nowaTrawa: !!planeta.trawaNowa.wlaczona.value,
     zaplon: lot?.zaplon, hamowanie: przyziemienie.hamowanie,
     obrot: kamera.quaternion.toArray(), pozycja: model.grupa.position.toArray() });
   debug.czasLotu = sekundy => {

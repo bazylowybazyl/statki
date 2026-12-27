@@ -59,8 +59,11 @@ def zbuduj():
             U.postaw(f'Bateria dolna {i + 1}', U.gniazdo(S, u, v, 1, 2.2), lambda: K.kolnierz(R_BATERII, 11), lambda: K.wieza(R_BATERII))
         for i, (S, u, v) in enumerate(DOLNE_D):
             U.postaw(f'Działko dolne {i + 1}', U.gniazdo(S, u, v, 1, 1.6), U.pierscien(4.6, 7, 0), lambda: U.skala(KD, U.dzialko))
-        W.nowa('Broń', 'Wyrzutnie')
-        for x, v in WYRZUTNIE:
-            with W.uklad(U.gniazdo(poklad, x, v, 0, 1.4) @ Matrix.Scale(.82, 4)):
+        if W.POZIOM > 1:
+            return
+        for i, (x, v) in enumerate(WYRZUTNIE):
+            G = U.gniazdo(poklad, x, v, 0, 1.4)
+            W.nowa('Broń', f'Wyrzutnia rakiet {i + 1}', G)
+            with W.uklad(G @ Matrix.Scale(.82, 4)):
                 U.wyrzutnia()
     W.obie(burta)

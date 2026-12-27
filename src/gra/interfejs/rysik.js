@@ -5,7 +5,7 @@
 // CZYTELNOŚĆ NA JASNYM TLE: napis i kreska nad obrazem gry zawsze z ciemną obwódką (`obw`) — tarcza Słońca, jasna strona
 // planety i droga ringu są tak samo jasne jak pismo.
 // ============================================================
-import { B, C, OBW, STRONA } from './barwy.js';
+import { B, C, OBW, STRONA, TARCZA_ZNAKU } from './barwy.js';
 import { sciezkiNapisu } from './kroj.js';
 import { naTekst } from './liczby.js';
 
@@ -149,6 +149,30 @@ export function godlo(g, strona, x, y, r, u = 1, pelne = 1, obw = 2.2, linia = 1
   }
   g.lineWidth = linia * u; g.strokeStyle = barwa; g.stroke();
 }
+
+// Obwód przy r = 1, według wierzchołków z obrysStrony.
+const OBWOD_ROMBU = 4 * Math.sqrt(1.08 * 1.08 + 1.32 * 1.32);
+const odcinekTarczy = [0, 0];
+
+/** Obwódka rośnie od dołu w obie strony. Przy połowie HP świecą dwa dolne boki rombu. */
+export function obwodkaTarczy(g, strona, x, y, r, u, hp) {
+  if (!(hp > 0) || strona === 'wrak') return;
+  const romb = strona === 'wrog', kwadrat = strona === 'neutralny';
+  const a = r + (romb ? 4.1 : kwadrat ? 3.8 : 3.4) * u;
+  g.save();
+  obrysStrony(g, strona, x, y, a);
+  g.lineJoin = 'round'; g.lineWidth = 4.6 * u; g.strokeStyle = OBW; g.stroke();
+  if (hp < 1) {
+    // Położenie dołu na ścieżce zależy od jej początku (góra rombu, lewy górny róg kwadratu, prawa strona koła).
+    const obwod = a * (romb ? OBWOD_ROMBU : kwadrat ? 7.2 : TAU);
+    const dol = romb ? 0.5 : kwadrat ? 0.625 : 0.25;
+    odcinekTarczy[0] = hp * obwod; odcinekTarczy[1] = obwod - odcinekTarczy[0];
+    g.setLineDash(odcinekTarczy); g.lineDashOffset = (hp / 2 - dol) * obwod;
+  }
+  g.lineCap = 'butt'; g.lineJoin = 'miter'; g.lineWidth = 2.3 * u; g.strokeStyle = TARCZA_ZNAKU; g.stroke();
+  g.restore();
+}
+
 /** Własny okręt: klin dziobem w stronę `kat`. */
 const KLIN = [1.5, 0, -1, -0.85, -0.5, 0, -1, 0.85], _klin = new Float64Array(8);
 export function klin(g, x, y, r, kat) {

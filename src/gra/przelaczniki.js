@@ -127,12 +127,13 @@ export function utworzRejestr({ magazyn = null, adres = '', klucz = KLUCZ_ZAPISU
     },
     /** Słuchacz zmian `f({ id, wartosc, wybor, poprzednia, tryb, przeladuj })` → funkcja odpinająca. */
     sluchaj(f) { sluchacze.add(f); return () => sluchacze.delete(f); },
-    /** Stan wszystkich przełączników (panel, narzędzia) — kopie, w kolejności rejestracji. */
-    lista() {
+    /** Stan przełączników danego panelu — kopie, w kolejności rejestracji. */
+    lista(panel = 'F2') {
       const t = [];
       for (const [id, r] of wpisy) {
         const w = r.wpis;
-        t.push({ id, nazwa: w.nazwa, krotko: w.krotko || '', opis: w.opis || '', tryb: w.tryb, domyslna: w.domyslna, opcje: w.opcje.map((o) => ({ ...o })),
+        if ((w.panel ?? 'F2') !== panel) continue;
+        t.push({ id, rozwijana: !!w.rozwijana, nazwa: w.nazwa, krotko: w.krotko || '', opis: w.opis || '', tryb: w.tryb, domyslna: w.domyslna, opcje: w.opcje.map((o) => ({ ...o })),
           wartosc: r.aktywna, wybor: zZapisu(w), nadpisana: r.nadpisana });
       }
       return t;

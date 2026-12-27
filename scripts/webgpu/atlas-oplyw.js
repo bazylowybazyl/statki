@@ -6,7 +6,7 @@ import { oplywKadluba } from '../../src/gra/planeta21/oplywKadluba.js';
 import { wirChmur } from '../../src/gra/planeta21/wirChmur.js';
 
 export async function sprawdzOplyw(renderer, model, znacznik) {
-  const op = oplywKadluba(model.mapa);
+  const op = oplywKadluba(model);
   const {predkosc, cisnienie, transport} = op.pola;
   const {width:X, height:Y, depth:Z} = predkosc.image;
   const sondy = instancedArray(X*Y*Z, 'vec4');

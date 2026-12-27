@@ -8,11 +8,13 @@ import { MASTER_WEAPONS, isEnergy } from '../src/data/weapons.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { bronOkretu, NASTAWY_GRY, NASTAWY_WALKI, nastawyWalki } from '../src/okrety-szkielet/walka/bronie.js';
 import { ENERGIA_MODELI, ZASOBY, ZasobyOkretu } from '../src/okrety-szkielet/walka/zasoby.js';
+import { mocBroni, ustawBron, pasuje } from '../src/okrety-szkielet/dok/uzbrojenie.js';
 import { Superbronie } from '../src/okrety-szkielet/walka/superbronie.js';
 import { DT } from '../src/okrety-szkielet/stale.js';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
 const BATERIA = 2, RAKIETY = 3;
+const KLASY_TN = ['pancernik', 'niszczyciel', 'fregata'];
 /** Akumulator okrętu testowego: 100 MJ, 10 MW (klucz spoza tabeli dostaje domyślny, więc liczby wpisane są na wierzchu). */
 function zasoby(bronie, moc = 10, maks = 100) {
   const z = new ZasobyOkretu('test', bronie);
@@ -22,15 +24,15 @@ function zasoby(bronie, moc = 10, maks = 100) {
 const bron = (energia, amunicja = -1, pd = false) => ({ energia, amunicja, pd });
 
 test('charakter flot: Terra Nova ma większe reaktory, Mars mocniejszą i dalszą broń, rakiety energetyczne są słabsze i bez magazynu', () => {
-  for (const [tn, mars] of [['supercapital-tn', 'supercapital-mars'], ['augusta-tn', 'olimp-mars'], ['bellator', 'pancernik-mars'], ['hasta', 'niszczyciel-mars'], ['custos', 'fregata-mars']]) {
+  for (const [tn, mars] of [['supercapital-tn', 'supercapital-mars'], ['augusta-tn', 'olimp-mars'], ...KLASY_TN.map((k) => [k + '-tn', k + '-mars'])]) {
     assert.ok(ENERGIA_MODELI[tn].moc >= 1.5 * ENERGIA_MODELI[mars].moc, `${tn}: moc`);
-    assert.ok(ENERGIA_MODELI[tn].maks >= 1.4 * ENERGIA_MODELI[mars].maks, `${tn}: akumulator`);
+    assert.ok(ENERGIA_MODELI[tn].maks >= 1.5 * ENERGIA_MODELI[mars].maks, `${tn}: akumulator`);
   }
   for (const k of Object.keys(ENERGIA_MODELI)) assert.ok(MODELE_SZKIELETU[k], `${k} jest w rejestrze okrętów`);
   // każda broń Terra Novy sięga bliżej niż jej odpowiednik u Marsa
-  for (const [tn, mars] of [['tn_orbis', 'mars_valkyrie'], ['tn_orbis_m', 'mars_phobos'], ['tn_orbis_g', 'mars_deimos'], ['tn_orbis_g', 'mars_valkyrie4'], ['tn_fulmen', 'mars_hydra'], ['tn_fulmen_t', 'torpedo_salvo'], ['tn_fulmen_t', 'mars_kerber']])
+  for (const [tn, mars] of [['tn_orbis', 'mars_valkyrie'], ['tn_orbis_l', 'mars_valkyrie'], ['tn_orbis_m', 'mars_phobos'], ['tn_orbis_g', 'mars_deimos'], ['tn_orbis_g', 'mars_valkyrie4'], ['tn_fulmen', 'mars_hydra'], ['tn_fulmen_s', 'mars_hydra'], ['tn_fulmen_t', 'torpedo_salvo'], ['tn_fulmen_t', 'mars_kerber']])
     assert.ok(bronOkretu(tn).zasieg < bronOkretu(mars).zasieg, `${tn}: zasięg`);
-  for (const id of ['tn_fulmen', 'tn_fulmen_t']) {
+  for (const id of ['tn_fulmen', 'tn_fulmen_s', 'tn_fulmen_t']) {
     assert.ok(isEnergy(id) && MASTER_WEAPONS[id].ammo === undefined, id);
     const B = bronOkretu(id);
     assert.ok(B.energia > 0 && B.amunicja === -1, `${id}: energia zamiast amunicji`);
@@ -41,22 +43,67 @@ test('charakter flot: Terra Nova ma większe reaktory, Mars mocniejszą i dalsz�
   assert.ok(C.energia === 0 && C.amunicja > 0, 'zwykła rakieta ma policzone salwy');
 });
 
-test('siła ognia: w każdej klasie Terra Nova bije słabiej niż Mars, a superkapitały mocniej od okrętów klasy Capital', BEZ, async () => {
+async function sila(k) {
   const { wiezeModelu } = await import('../src/okrety-szkielet/walka/gniazda.js');
   // obrażenia na sekundę z całego cyklu, bez obrony punktowej; Hydra liczy się z mikrorakiet, które wypuszcza
   const naS = (id) => {
     const B = bronOkretu(id), H = id === 'mars_hydra' ? MASTER_WEAPONS.mars_hydra : null, lufy = B.kategoria === 'rocket' || B.kategoria === 'torpedo' ? 1 : B.lufy;
     return (H ? H.splitCount * bronOkretu('mars_hydra_sub').obrazenia : B.obrazenia) * lufy * B.salwa / (B.ladowanie + (B.salwa - 1) * B.odstepSalwy + B.przeladowanie);
   };
-  const sila = async (k) => wiezeModelu(await daneModelu(k)).filter((w) => !bronOkretu(w.bron).pd).reduce((s, w) => s + naS(w.bron), 0);
-  const D = MASTER_WEAPONS.mars_deimos;      // bateria osiowa stoi poza listą wież
-  const aquila = await sila('supercapital-tn'), mars = await sila('supercapital-mars') + D.baseDamage * D.barrels / D.cooldown, augusta = await sila('augusta-tn');
+  return wiezeModelu(await daneModelu(k)).filter((w) => !bronOkretu(w.bron).pd).reduce((s, w) => s + naS(w.bron), 0);
+}
+
+for (const k of KLASY_TN) test(`siła ognia: ${k} Terra Novy bije słabiej niż ${k} Marsa`, BEZ, async () => {
+  const tn = await sila(k + '-tn'), mars = await sila(k + '-mars');
+  assert.ok(tn > 0 && tn < 0.95 * mars, `${k}: TN ${Math.round(tn)}, Mars ${Math.round(mars)}`);
+});
+
+const D = MASTER_WEAPONS.mars_deimos;      // bateria osiowa stoi poza listą wież
+const deimos = D.baseDamage * D.barrels / D.cooldown;
+test('siła ognia: Aquila bije słabiej niż okręt Marsa klasy Capital', BEZ, async () => {
+  const aquila = await sila('supercapital-tn'), mars = await sila('supercapital-mars') + deimos;
   assert.ok(aquila < 0.95 * mars, `Aquila ${Math.round(aquila)}, Mars ${Math.round(mars)}`);
+});
+
+test('siła ognia: Augusta bije słabiej niż Olimp, mocniej od okrętów klasy Capital', BEZ, async () => {
+  const mars = await sila('supercapital-mars') + deimos, augusta = await sila('augusta-tn');
   assert.ok(augusta > 3 * mars, `Augusta ${Math.round(augusta)}`);
   // superlaser liczony ostrożnie: same impulsy w tarczę na cały cykl (ładowanie, wiązka, przeładowanie)
   const L = MASTER_WEAPONS.mars_superlaser, superlaser = L.baseDamage * L.superlaser.sustain / L.superlaser.impuls / (L.chargeTime + L.cooldown);
-  const olimp = await sila('olimp-mars') + D.baseDamage * D.barrels / D.cooldown + superlaser;
+  const olimp = await sila('olimp-mars') + deimos + superlaser;
   assert.ok(augusta < 0.95 * olimp, `Augusta ${Math.round(augusta)}, Olimp ${Math.round(olimp)}`);
+});
+
+for (const k of KLASY_TN) test(`${k} TN: rdzeń w pierścieniu, moc na ciągły ogień, zmiana wyrzutni w doku`, BEZ, async () => {
+  const model = k + '-tn', d = await daneModelu(model), { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+  const sc = new ScenaSzkieletu({ [model]: d }, { gracz: model, kukly: [], szkielet: 'rzadki', masy: 'gra' });
+  sc.walka.ustawNastawy(NASTAWY_GRY); sc.wnetrznosci.ustaw(true);
+  const ok = sc.gracz, N = sc.wnetrznosci.stan(ok).W, R = N.rdzen;
+  const pudla = d.pj.obiekty.filter((o) => o.obiektSceny === 'systemy__reaktor').map((o) => o.pudlo);
+  assert.ok(pudla.length > 0);
+  for (const [i, x] of [R.x, R.y, R.z].entries()) {
+    const a = Math.min(...pudla.map((p) => p.min[i])), b = Math.max(...pudla.map((p) => p.max[i]));
+    assert.ok(Math.abs(x + d.com[i] - (a + b) / 2) < 0.1, `środek reaktora na osi ${i}`);
+    if (i === 1) assert.ok(R.r > 0.45 * (b - a) && 2 * R.r <= b - a, 'promień mieści się w pierścieniu');
+  }
+  assert.equal(N.silniki.n, { pancernik: 3, niszczyciel: 2, fregata: 1 }[k]);
+  const t = sc.wnetrznosci.tRdzenia(ok, [R.x, 400, R.z], [0, -1, 0]);
+  assert.ok(Math.abs(t - (400 - R.y - R.r)) < 0.1, 'przecięcie rdzenia od burty');
+
+  const W = sc.walka.wiezeOkretu(ok), Z = W.zasoby, moc = mocBroni(ok);
+  assert.ok(moc > 0 && moc <= Z.moc);
+  assert.deepEqual(Z.salwy(), [-1, -1]);
+  for (let i = 0; i < W.n; i++) {
+    assert.ok(Z.bierz(i), `pełna salwa, gniazdo ${i}`);
+    Z.wystrzelone(i);
+  }
+  const i = W.def.findIndex((w) => w.bron === 'tn_fulmen_s'), F = W.def[i];
+  assert.ok(i >= 0 && pasuje(F, 'tn_fulmen'));
+  assert.ok(ustawBron(ok, i, 'tn_fulmen'));
+  assert.equal(Z.koszt[i], MASTER_WEAPONS.tn_fulmen.energyCost);
+  assert.ok(ustawBron(ok, i, F.bron));
+  assert.equal(Z.koszt[i], MASTER_WEAPONS.tn_fulmen_s.energyCost);
+  assert.equal(W.def[i], F);
 });
 
 test('akumulator: zapłata, ładowanie, zwrot przerwanego strzału', () => {

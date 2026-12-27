@@ -59,13 +59,13 @@ SZKIELET = 'assets/statki-szkielet/{0}/{0}-plyty.glb'
 # ekspozycji niż tutaj (biel w Słońcu = 0,8), bez tego okna są białymi plamami.
 MODELE = {
     'jacht': dict(plik='.tmp/blender/supercapital-tn-sport/jacht/jacht-tn.blend', wym=(437, 175, 112)),
-    'fregata': dict(plik=SZKIELET.format('fregata-tn'), wym=(154, 67, 49)),
-    'niszczyciel': dict(plik=SZKIELET.format('niszczyciel-tn'), wym=(249, 139, 72)),
+    'fregata': dict(plik=SZKIELET.format('fregata-tn-aquila'), wym=(167, 51, 43)),
+    'niszczyciel': dict(plik=SZKIELET.format('niszczyciel-tn-aquila'), wym=(325, 134, 81)),
     'frachtowiec': dict(plik=SZKIELET.format('frachtowiec-tn'), wym=(914, 108, 213)),
     'liniowiec': dict(plik='assets/ships3d/frachtowiec-tn-s_pelny.glb', wym=(634, 107, 201)),
     'kurier': dict(plik='assets/ships3d/prom-tn_pelny.glb', wym=(63.5, 24.4, 17.8)),
     # wielki pas powrotny (`trasa/powrot.py`): frachtowiec wyżej i dwa okręty liniowe na platformach wielkości Atlasa
-    'pancernik': dict(plik=SZKIELET.format('pancernik-tn'), wym=None),
+    'pancernik': dict(plik=SZKIELET.format('pancernik-tn-aquila'), wym=(711, 312, 240)),
     'aquila': dict(plik=SZKIELET.format('supercapital-tn'), wym=None),
 }
 MOC = {'okno': 2.6, 'lampaBiala': 3.5, 'lampaCzerwona': 4.0, 'lampaZielona': 3.0, 'rdzenNiebieski': 2.6, 'zar': 1.6}

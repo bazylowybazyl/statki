@@ -100,10 +100,11 @@ paths:
 - KLAWISZE: U zamawia i rezygnuje, W rusza, S hamuje. E zmienia cel dopiero, gdy okręt prowadzi stacja (`E_ZMIENIA`), bo w wolnym locie i w kolejce to lot w bok; myszą cel zmienia się zawsze.
 - SŁOWA: bez „sieci”, numerów budowli i kilometrów ringu. Rdzeń nazywa miejsca po swojemu („brama G0002”, „Kolej, km 114”, „KOMORA ROZRZĄDOWA”), a klej tłumaczy je dla gracza: `nazwaMiejsca`, `tekstOdmowy` i `czemuNie`
   w `opisKolei.js`, `nazwaOdcinka` w `stanToru.js`. Pilnuje tego `tor21Panel`.
-- WYGLĄD (`wyglad.js`): jak nowy interfejs gry. Arkusze pisane barwami Marsa, okręt Terra Novy zamienia je na swoje, czytelność na jasnym ringu daje ciemna obwódka liter, nie tło ani ramka. Plik zastępuje `interfejs/arkusz.js`,
-  `barwy.js` i `kroj.js`, dopóki nie ma ich w gicie; co wtedy wymienić, mówi jego nagłówek.
-- PLATFORMA dobiera się z wymiarów kadłuba (`platforma.js`) z opisu po `zSiecia21`: Aquila i Mars jadą na platformie Aquili, Bellator na platformie pancernika. Okrętu większego niż 1,9 km × 0,8 km (Augusta) kolej nie wiezie: `zaDuzy`, panel mówi to
-  jednym zdaniem, a `rozkaz` w `modul.js` nie puszcza zamówienia do rdzenia.
+- WYGLĄD (`wyglad.js`). Panel używa wspólnych barw z `interfejs/barwy.js`. Arkusze pisane barwami Marsa przyjmują barwy okrętu gracza
+  (także Terra Novy i Złomiarzy). Pismo i skalę ustala `wyglad.js`. Ciemna obwódka liter zapewnia czytelność na jasnym ringu.
+- PLATFORMA dobiera się z wymiarów kadłuba (`platforma.js`) z opisu po `zSiecia21`. Zapas 8%, co najmniej 8 m, uwzględnia zaokrąglenie obrysu do siatki mapy i dodatkową komórkę.
+  Fregata, niszczyciel i pancernik TN mają własne siodła. Custos i Hasta jadą na platformie niszczyciela, Bellator na platformie Atlasa, Aquila i Mars na platformie Aquili.
+  Okrętu większego niż 1,9 km × 0,8 km (Augusta) kolej nie wiezie. Panel wyjaśnia odmowę (`zaDuzy`), a `rozkaz` w `modul.js` nie puszcza zamówienia do rdzenia.
 - CEL „STACJA KOLEI” na liście podróży ma pole `ring: true`, w `N.cele` i w `naped.celeSwiata()`. Interfejs nie podpisuje takiego celu w świecie ani przy krawędzi, dopóki gracz go nie wybrał, bo kolej ma własny znacznik.
 - MIEJSCE NA EKRANIE: napis przejazdu i tablica rozjazdu
   zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
@@ -305,7 +306,10 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - WYŁĄCZONY TOR nie zmienia niczego: bez przerwy, bez pól w migawce, bez rysunków i bez wczytanych plików `src/3d/tor21/`.
 - ZESTAW MODELI: po zmianie koncepcji w `scripts/blender/tor21/koncepcje/trasa/` jedno polecenie Blendera (nagłówek
   `eksport_gry.py`) odtwarza cały katalog razem z poziomami. Rozkład przęseł bierze się z funkcji `odmiana(n)` modułów Blendera, nigdy
-  z drugiej tabeli w JS. Statki pasów bocznych: `statki_gry.py`, potem `node scripts/tor21-statki.mjs`.
+  z drugiej tabeli w JS. Statki pasów bocznych powstają przez `statki_gry.py`, potem `node scripts/tor21-statki.mjs`.
+  Fregata, niszczyciel i pancernik korzystają z płyt `*-tn-aquila`. Po zmianie ich kształtu najpierw odtwórz modele i mapy burt w Blenderze
+  (`wspolne/statki.py -- fregata niszczyciel pancernik`), potem statki oraz odpowiadające im platformy w obu kierunkach
+  (`eksport_gry.py -- tylko=fregata,niszczyciel,pancernik` i dla pancernika w stronę Bramy `koncepcje/lewa/eksport_lewa.py -- tylko=platforma`).
 - DRZEWA nie są w siatce przęsła. Eksport zapisuje miejsca (`assets/terra-nova/tor21/drzewa.bin`, zakres części w `tor21.json`:
   `drzewa` = [od, ile]), a `drzewaToru.js` stawia tam obrazki szesnastu gatunków z `assets/terra-nova/tor21-drzewa/`, jednym rysunkiem na kadr,
   z listą i progiem pełnego modelu. Bryły koron zostają tylko w poziomach 1 i 2 (z daleka) i w podglądzie Blendera.

@@ -2,6 +2,10 @@
 paths:
   - "src/okrety-szkielet/osrodek/**"
   - "src/okrety-szkielet/wrakPlanety.js"
+  - "src/okrety-szkielet/spadanie.js"
+  - "src/gra/spadanie/**"
+  - "scripts/webgpu/spadanie-gra.mjs"
+  - "tests/spadanie.test.mjs"
   - "src/3d/osrodek/**"
   - "scripts/okrety-rozbicie.mjs"
   - "scripts/webgpu/grunt-gra.mjs"
@@ -22,11 +26,37 @@ paths:
 - ZARYCIE, które da się przeżyć (`WBICIE` w `przyziemienie.js`: opadanie < 60 m/s, poślizg < 230 m/s, przechył < 40°): okręt ryje ziemię albo
   ślizga się po wodzie dalej pod sterami, stoi w bruździe albo pływa, R wyprowadza go z powrotem. Powyżej granic jest rozbicie.
 - Woda na dużej prędkości działa jak beton: dziób się gniecie, stępka pęka, za kadłubem zostaje lej, a z niego odchodzą wielkie fale.
-- Okręt zestrzelony nad planetą spada i dopiero ziemia go rozbija (`zacznijSpadek`).
+- Okręt zestrzelony nad planetą spada, rozpada się po drodze i uderza w ziemię (niżej „Spadanie”). W wariancie dawnym rozbija go dopiero ziemia.
 - Zaryty okręt ma 35% ciągu. Rozpędzony w ziemi ponad ok. 290 m/s rozbija się, tak jak przy uderzeniu zadanym wprost.
 - Ślad w terenie zostaje do F9, odlotu ze strefy planety albo zderzenia w innym miejscu. Fale i osypywanie trwają też po starcie okrętu.
 - F2 „Grunt i woda przy zderzeniu” (`gruntPlanety`, na żywo): ustępują / sztywne (dawne). TYMCZASOWY: czeka na ocenę użytkownika, potem
   wariant 'sztywny' znika z kodu. W Node domyślny jest 'sztywny' (dawne testy), gra podaje 'ustepuje' (`opcjeSceny`).
+
+## Spadanie zestrzelonych okrętów (`src/okrety-szkielet/spadanie.js`, worker)
+
+- Zlecenie użytkownika (2026-12-25): „będzie w grze tak, że okręty uszkodzone będą mogły spadać na planetę, będą się po drodze rozwalać”,
+  potem „Zrób spadanie”. F2 „Zestrzelony okręt nad planetą” (`spadanie`, na żywo): spada i rozpada się / dawne. TYMCZASOWY: czeka na ocenę,
+  potem wariant 'dawne' znika. W Node domyślne jest 'dawne', gra podaje 'rozpad'. F2 „Próba spadania” działa jak przycisk i znika razem z nim.
+- KTO SPADA: każdy okręt, który nie działa albo stracił wszystkie silniki, poniżej 310 km (`KRES`). Przy ringu (350 km) wrak dryfuje jak
+  dawniej. Sprawnemu okrętowi gracza powietrze nic nie robi, także przy 5 km/s.
+- Lot, grunt i wodę liczy `krokWraku`, jednakowo dla gracza i reszty. Okręt spoza gracza ma własną `strefaPlanety` ze stałą bazą.
+  `p.wPowietrzu` włącza opór z gęstości na danej wysokości, mocniejszy dla lżejszych części. Wysoko ciążenie jest szybsze (`TEMPO_WYSOKO`):
+  spadek z orbity trwa ok. 90 s zamiast ponad dwóch minut. Silnik belek tłumi prędkość o 2% na sekundę także w próżni, krok to oddaje.
+- ROZPAD: napór zrywa płyty od strony naporu i postrzelane, a kadłub męczy się ponad `naporKadluba` i pęka w najsłabszym przekroju
+  (`Stepka._drzyj`), najwyżej `pekniec` razy. Połowa płyt trzyma się mocniej (`nity`): do ziemi dolatują kawałki kadłuba z ćwiartką albo
+  jedną trzecią pancerza, a nie goły szkielet. Do tego wybuchy w środku. Zdarzenie dla obrazu: `TYP_WN.PEKNIECIE`.
+- KŁĘBY WYBUCHÓW hamują w powietrzu i zostają za wrakiem (`oporGazu` w `src/gra/wnetrznosci/obraz.js`, opcje `vz` i `opor` w `explosionFx.js`,
+  profil `powietrze` bez odłamków). Ze stałą prędkością poziomą wyprzedzały wrak. W próżni lecą razem z nim.
+- UPADEK (`_uderzenie`): kadłub główny i każda płonąca część wybuchają raz, w miejscu styku z ziemią, najwyżej `upadkow` części na okręt.
+  Do tego jedna ściana ziemi na miarę ciała (`rozbryzg` w `osrodek.js`, sam obraz): rzadki szkielet sypał kępki i z daleka upadek ginął. Okręt gracza
+  rozbity lotem tego nie dostaje, bo ma własne zderzenie i wybuch reaktora.
+- ŻAR I POŻAR to dwie rzeczy. Żar liczy `grzaniePowietrza` (`aerodynamika.js`), ten sam wzór co dla okrętu, z mniejszym promieniem czoła,
+  więc przy ziemi go nie ma. Pożar ma tylko wrak: podsyca go pęd powietrza, trwa do ziemi i gaśnie po zatrzymaniu.
+- MIGAWKA: `spadki` w pakiecie kroku, w lustrze `sc.spadki` (null, gdy nikt nie spada): wysokość, napór, żar, pęknięcia i do ośmiu największych
+  części (`CZESC_SPADKU` liczb na część: położenie, prędkość, promień, żar, pożar, napór, numer ciała).
+- Ustępujący grunt jest jeden, więc dostaje go wrak, który pierwszy dolatuje, o ile nie ryje w nim gracz. Pozostałe uderzają w sztywny grunt.
+  Wrak, który znieruchomiał, zasypia (`_spi`), inaczej po zabraniu wykopu grunt wypchnąłby go do góry.
+- Losowość ma własne ziarno z numeru okrętu. Koszt (Node, Aquila i Mars w chwili pękania): najdłuższy krok 8–10 ms, z tego samo spadanie do 2 ms.
 
 ## Rdzeń (`src/okrety-szkielet/osrodek/`, worker)
 
@@ -93,6 +123,7 @@ paths:
 ## Jak sprawdzić
 
 - Koszt (2026-12-22): krok fizyki 1–4,5 ms, karta do 0,6 ms na całe zderzenie. Tabele: `docs/nowa-gra/GRUNT-I-WODA-2026-12-22.md`.
+- Spadanie: `node --test tests/spadanie.test.mjs`, gra: `node scripts/webgpu/spadanie-gra.mjs --sceny moj,wrogi`.
 - `node --test tests/osrodekPlanety.test.mjs tests/poleWody.test.mjs tests/osrodekObraz.test.mjs tests/osrodekWyrzut.test.mjs`.
 - `node scripts/okrety-rozbicie.mjs --scena nurkowanie|plasko|slizg|skos --okret supercapital-mars --rodzaj ziemia|piasek|skala|morze|plycizna --mapa` —
   sama fizyka w Node: przebieg, głębokość, objętości, rzut wykopu. `--podloze sztywny` — dawne prawo.

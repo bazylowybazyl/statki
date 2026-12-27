@@ -11,7 +11,7 @@ export const SCIAGA = Object.freeze([
   ['Lot', [['Ciąg i hamulec', 'lot.naprzod', 'lot.wstecz'], ['Obrót', 'lot.lewo', 'lot.prawo'], ['W bok', 'lot.bokL', 'lot.bokP'], ['W górę i w dół', 'lot.gora', 'lot.dol'], ['Dziób', 'lot.dziobDol', 'lot.dziobGora'], ['Beczka', 'lot.beczkaL', 'lot.beczkaP'],
     ['Wyrównaj okręt', 'lot.wyrownaj'], ['Dopalacz', 'lot.dopalacz'], ['Stabilizacja', 'naped.stabilizacja'], ['Powrót na poziom ringu', 'naped.plaszczyzna'], ['Zasilanie', 'naped.zasilanie'], ['Silniki', 'naped.silniki'], ['Klapy hamulcowe', 'planeta.klapy']]],
   ['Walka', [['Działa, bateria: automat albo ręka', 'bron.lekka', 'bron.ciezka'], ['Salwa rakiet', 'bron.rakieta'], ['Superbroń', 'walka.hexlance', 'walka.gungnir'], ['Bomby pod kursor', 'bomba.atom', 'bomba.plazma', 'bomba.supernova'], ['Namierz, następny cel', 'interfejs.namierz', 'interfejs.nastepny'],
-    ['Wskaż cele (trzymaj i klikaj)', 'walka.namierzanie'], ['Skan', 'interfejs.skan'], ['Myśliwce', 'mysliwce.z'], ['Tarcze', 'tarcze.postawa']]],
+    ['Wskaż cele (trzymaj i klikaj)', 'walka.namierzanie'], ['Skan okrętów i planet', 'interfejs.skan'], ['Myśliwce', 'mysliwce.z'], ['Tarcze', 'tarcze.postawa']]],
   ['Podróż', [['Mapa układu', 'mapa.otworz'], ['Poprzedni i następny cel', 'naped.celPoprzedni', 'naped.celNastepny'], ['Leć do celu albo przerwij', 'naped.lec'], ['Hipercruise', 'naped.hiper'], ['Warp', 'naped.warp'], ['Dok', 'dok.dok'], ['Kolej ringu', 'tor.zamow'], ['Wezwania', 'wezwania.otworz']]],
   ['Ekran', [['Kamera wolna', 'kamera.wolna'], ['Schowaj interfejs', 'hud.ukryj'], ['Wydajność', 'perf.nakladka'], ['Przełączniki', 'przelaczniki.panel'], ['Bitwa testowa', 'ai.floty'], ['Okręty od nowa', 'scena.reset']]]
 ]);

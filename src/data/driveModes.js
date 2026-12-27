@@ -62,6 +62,21 @@ export const WARP_DRIVE = Object.freeze({
  */
 export const BOOST_DRIVE = Object.freeze({ boostMul: 2.24 });
 
+/** Ręczny hipercruise 3D. Metry i sekundy, niezależnie od skali orbit i napędów TRAVEL TO. */
+export const HIPER_RECZNY = Object.freeze({
+  start: 20000, orbita: 300000, kosmos: 600000,
+  oblot: 3 * Math.PI / 180,     // [rad/s] także nad małym księżycem jest czas na reakcję
+  rozped: 30000, hamowanie: 60000,
+  rozruch: 2,                  // [s] czas dojścia do pełnego przyspieszenia
+  manetka: .65, baza: 1500,     // [1/s, m/s] tempo logarytmiczne i precyzja na dole skali
+  zakret: 90000,                // limit przy pełnym wychyleniu steru
+  pion: 60000, pionAccel: 75000, // [m/s, m/s²] osobna składowa R/F
+  zejscie: .55,                 // [s] potwierdzenie drugim przytrzymaniem F
+  bezStyku: 2000,               // [m/s] powyżej progu pomijamy styk kadłubów
+  zapas: 2500,                  // [m] przed granicą omijania kuli / dysku
+  odlot: 4000000                // [m] pełna prędkość w próżni
+});
+
 /**
  * Przelot NPC wg klasy lotu (src/data/shipFlightSpecs.js czyta stąd):
  *   cruiseBonus — dodatek do limitu bojowego bez wroga w pobliżu („zero-flux boost” Starsectora);
@@ -294,3 +309,12 @@ export function trafficWarpMode(vanClass = TRAFFIC_DEFAULT_CLASS) {
     risk: WARP_DRIVE.risk
   });
 }
+
+/** Ręczny hipercruise przy ringu. Ostatnie kilometry pilot pokonuje zwykłym napędem. */
+export const HYPERCRUISE_RING = Object.freeze({
+  czas: 1.8,          // [s] zapas na decyzję pilota ponad drogę hamowania
+  wyjscie: 4000,      // [m] odstęp przy przejściu do lotu zwykłego (obejmuje kadłub i ślizg)
+  luz: 1500,          // [m] pół długości kadłuba z zapasem również na skosie
+  zasiegBram: 500000, // [m] od pierścienia do pokazania najbliższej bramy
+  przedBrama: 18000   // [m] od osi kanału, jak punkt dolotu przed G0001
+});

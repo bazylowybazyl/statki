@@ -12,7 +12,7 @@
 // modelu, nie łuk gniazda sprite'a); wysokość — cel + `nadCelem` (regulator pionu w pilocie); losowość z `prng` okrętu.
 //
 // WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt WROGIEJ strony w zasięgu wykrycia (3D,
-// pozy kroku fizyki); gracz w skoku / hipercruise'ie (duch) — niewidoczny. Cel znika z wykrycia → `pamiec` s lotu na
+// pozy kroku fizyki); gracz w skoku jest niewidoczny, w ręcznym hipercruise pozostaje celem. Cel znika z wykrycia → `pamiec` s lotu na
 // ostatnie miejsce, potem okręt staje (nie ściga w nieskończoność).
 // OGIEŃ: cel okrętu = punkt na kadłubie celu w JEGO ramie M (wieże celują z wyprzedzeniem — `walka.js`), odsunięty o błąd
 // celności (nowy co serię); grupy broni w zasięgu (wieża i tak strzela tylko w swoim — `W.tylkoWZasiegu`), seria i przerwa
@@ -23,7 +23,7 @@ import { powerSignatureMul } from '../../game/shipPower.js';
 import { wiezeModelu } from '../walka/gniazda.js';
 import { GRUPY, RODZAJ, RODZINY_WIEZ, bronOkretu } from '../walka/bronie.js';
 import { MODELE_SZKIELETU } from '../modele.js';
-import { wylotLufy } from '../walka/walka.js';
+import { duchSceny, wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
@@ -188,8 +188,7 @@ export function nowyMozg(los) {
 
 // ------------------------------------------------------------------------------------------------- zapytania świata
 
-/** Gracz niewidoczny (duch: skok, rampa, hipercruise — napęd kroku 2). */
-export function duchSceny(sc) { return sc.naped && sc.naped.wyj && sc.naped.wyj.duch ? sc.gracz : null; }
+export { duchSceny };
 
 /** Kondycja kadłuba 0…1 do progu wraku (presja `updateCombatPressure`) → `npc.hp` (zapis w polu — bez liczby w pudełku). */
 function kondycja(npc, ok, ST) {

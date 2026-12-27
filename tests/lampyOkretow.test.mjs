@@ -25,6 +25,7 @@ const ZAR_DYSZ = new Set(['zar', 'atlasZar', 'TN • zar_j', 'Mars • dysza', '
 /** Świecą, ale kadłuba nie oświetlają (bez przedrostka „TN • ”). Nowy materiał świecący: lampa w `LAMPY_MATERIALY` albo wpis tutaj z powodem. */
 const NIE_LAMPY = {
   rdzenNiebieski: 'rdzeń reaktora', rdzen: 'rdzeń reaktora', rdzen_j: 'rdzeń reaktora', blask: 'poświata rdzenia',
+  pole: 'błękit reaktora za żaluzjami wlotów niszczyciela TN (ns_biodra.py, wlot)',
   cieplo: 'wnętrze jachtu za szybą', pokoj: 'wnętrze jachtu za szybą', pokoj_s: 'wnętrze jachtu za szybą', pokoj_c: 'wnętrze jachtu za szybą',
   'Mars • laser': 'cewki i wylot superlasera', 'Mars • laser_j': 'cewki i wylot superlasera',
   woda: 'basen', holo: 'hologram na mostku jachtu', planeta: 'hologram na mostku jachtu'

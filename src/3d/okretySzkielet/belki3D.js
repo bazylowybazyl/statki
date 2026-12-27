@@ -44,12 +44,13 @@ export function teksturaWezlow(n) {
  * `tekWezlow` w `material.uniforms` rysowanej partii), drgania z węzłów wspólnych (`uniformyDrganObiektu`); partia okrętu
  * dostaje kopię materiału (`clone()` — ten sam program) z własnymi wartościami. `tex` podana — dawny materiał na okręt.
  */
-export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWyglad = false } = {}) {
+export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWyglad = false, slady = null } = {}) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'statkiSzkielet/belki (bryły)';
   const A = attribute('iBelka', 'vec4');      // od, do, długość spoczynkowa, pół grubości
   const S = attribute('iStan', 'vec2');       // zerwana (0 / 1), klasa
   const vN = varyingProperty('vec3', 'vBkN'), vK = varyingProperty('float', 'vBkK');
+  const punkt = slady && varyingProperty('vec3', 'vBkP');
   const ia = int(A.x), ib = int(A.y);
   const ladunek = (i) => (tex ? textureLoad(tex, ivec2(i.mod(SZER), i.div(SZER)))
     : teksturaObiektu('tekWezlow', ZASTEPCZA(), ivec2(i.mod(SZER), i.div(SZER))).setSampler(false));
@@ -69,6 +70,7 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
     const p = pa.xyz.add(ax.mul(g.x.mul(L))).add(s1.mul(g.y.mul(w))).add(s2.mul(g.z.mul(w))).toVar();
     vN.assign(ax.mul(n.x).add(s1.mul(n.y)).add(s2.mul(n.z)));
     vK.assign(S.y);
+    if (punkt) punkt.assign(p);
     // węzeł zniszczony (w = 0) — pół belki zwinięte do punktu (trójkąty zdegenerowane)
     const wynik = select(pa.w.mul(pb.w).greaterThan(0.5), p, pa.xyz);
     // w = 2 — węzeł odciętej części: bez ugięcia sprężystości kadłuba (ugięcie tylko ciała głównego)
@@ -85,7 +87,8 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
     // ciemne jak wręgi modelu (Lambert + otoczenie); GRA: Słońce × cień planet i ringu, reszta ze źródeł (walka, ring, planeta) — `swiatloKadluba.js`
     if (!nowyWyglad) return vec4(base.mul(lam.mul(1.5).add(0.35)), 1.0);
     const sw = swiatloBelek(nw, Core3D.fx?.grid ?? null);
-    return vec4(base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie)), 1.0);
+    const kolor = base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie));
+    return vec4(slady ? slady.naBelce(kolor, punkt) : kolor, 1.0);
   })();
   m.side = THREE.FrontSide;
   if (tex) m._wezly = [la, lb];   // węzły tekstury (dawny materiał na okręt: podmiana wartości — ten sam graf)

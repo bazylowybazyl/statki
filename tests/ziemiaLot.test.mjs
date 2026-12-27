@@ -111,7 +111,7 @@ test('Ziemia z F2: jeden wiersz tabeli, żadne ciało w strefie lotu, start gry 
   assert.deepEqual(w.opcje.map(o => o.wartosc), Object.keys(w.tryby));
   for (const seed of [undefined, 0, 2, 21]) {
     const u = ukladZLotem(seed, 1, 'ziemiaSol'), k = u.ladowanie;
-    assert.deepEqual([k.id, k.R, k.gryz, k.mapy, k.tryb], ['earth', R_ZIEMI, GRYZ, 'earthLot', 'sol']);
+    assert.deepEqual([k.id, k.R, k.gryz, k.mapy, k.tryb], ['earth', R_ZIEMI, GRYZ, 'earthReguly', 'sol']);
     for (const c of u.planets) if (c.id !== 'earth') assert.ok(Math.hypot(c.x - k.x, c.y - k.y) > k.R + 400000, c.id);
     const s = miejsceStartu(u, 2400), h = Math.hypot(s.x - k.x, s.y - k.y) - k.R;
     assert.ok(h > 310000 && h < 500000, 'start ' + h);

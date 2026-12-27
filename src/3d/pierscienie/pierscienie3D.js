@@ -15,6 +15,7 @@ import { Rozbicia } from './rozbicia3D.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
 import { doDysku } from '../../game/pierscienie/uklad.js';
 import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
+import { dolaczDoCiala } from '../glebiaCial.js';
 
 /** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m],
  * `mgla` — ile z niego zostaje przy oku, `otwarcie` — od jakiej wysokości nad warstwą dysk zaczyna i kończy ustępować bryłom [m]. */
@@ -70,6 +71,7 @@ class Dysk {
       this.grupa.add(m);
       return m;
     });
+    dolaczDoCiala(P.id, this.siatki);   // z daleka dysk ma głębię swojej planety
     this._d = [0, 0, 0]; this._ile = 0; this._klucz = '';
   }
   klatka(oko) {

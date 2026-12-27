@@ -30,7 +30,7 @@ function powierzchnia(d) {
     return C;
   });
   const zakryte = new Set(wiezeModelu(d).filter(w => w.ukryjCzesc).map(w => w.o));
-  const obiekty = d.M.nazwa.map((_, o) => o).filter(o => !zakryte.has(o) && !d.M.nazwa[o].startsWith('czesc__kratownica') && triStart[o] < triStart[o + 1]);
+  const obiekty = d.M.nazwa.map((_, o) => o).filter(o => !zakryte.has(o) && d.M.klasa[o] !== 'grodz' && d.M.klasa[o] !== 'modul' && !d.M.nazwa[o].startsWith('czesc__kratownica') && triStart[o] < triStart[o + 1]);
   const T = new Triangle(), Q = new Vector3();
   const kara = (d.promien * 0.006) ** 2;
   return (P, m) => {
@@ -144,6 +144,53 @@ function dopiszBarbety(d, poziom, V, I) {
   }
 }
 
+// Zewnętrznych trójkątów nie wolno przywiązać do grodzi. Każda dostaje osobno
+// samo lico blachy, bez osprzętu. Eksport blachy zaczyna się od dwóch ośmiokątów.
+function dopiszGrodzie(d, poziom, V, I) {
+  if (!d.M.klasa.includes('grodz')) return;
+  const m = d.glb.partie.findIndex(p => p.material.name === 'stal'), p = d.glb.partie[m];
+  for (let i = 0; i < p.obj.length;) {
+    const ob = p.obj[i], start = V.length;
+    if (d.M.klasa[ob] === 'grodz') {
+      const krok = poziom === 1 ? 1 : 2;
+      for (let j = i + 8; j < i + 16; j += krok) {
+        const a = new Vector3().fromArray(p.pos, 3*j), n = new Vector3().fromArray(p.nor, 3*j);
+        V.push({ a, n, ob, m, kolor: p.col.subarray(4*j, 4*j+4) });
+      }
+      for (let j = 2; j < 8 / krok; j++) I.push(start, start+j-1, start+j);
+    }
+    while (p.obj[i] === ob) i++;
+  }
+}
+
+// W oddaleniu oderwana maszyna nadal ma własną bryłę i numer części.
+// Położenia i wymiary są już w P0, tak samo jak siatki grodzi.
+function dopiszModuly(d, poziom, V, I) {
+  if (!d.moduly) return;
+  const m = d.glb.partie.findIndex(p => p.material.name === 'stal');
+  const kolor = [42, 46, 53, 255];
+  const { obiekt, srodek, wymiary } = d.moduly;
+  for (const [i, ob] of obiekt.entries()) {
+    const { rodzaj } = d.pj.moduly[i];
+    const kaseta = rodzaj === 'tempest' || rodzaj === 'rakiety';
+    const boki = kaseta || poziom === 2 ? 4 : 6, start = V.length;
+    const c = new Vector3().fromArray(srodek, i * 3);
+    const r = new Vector3().fromArray(wymiary, i * 3).multiplyScalar(0.5);
+    for (let j = 0; j < boki; j++) {
+      const t = j * 2 * Math.PI / boki + (kaseta ? Math.PI / 4 : 0);
+      const y = Math.cos(t) * (kaseta ? Math.SQRT2 : 1), z = Math.sin(t) * (kaseta ? Math.SQRT2 : 1);
+      for (const x of [-1, 1]) {
+        const a = new Vector3(x, y, z).multiply(r).add(c);
+        const n = new Vector3(x * 0.6, y, z).normalize();
+        V.push({ a, n, ob, m, kolor });
+      }
+      const a = start + 2 * j, b = start + 2 * ((j + 1) % boki);
+      I.push(a, b, b + 1, a, b + 1, a + 1);
+      if (j > 1) I.push(start, a, a - 2, start + 1, a - 1, a + 1);
+    }
+  }
+}
+
 function kadlub(glb, d, znajdz, poziom) {
   const { uklad: u, com } = d, s = u?.s || 1;
   const V = [], I = [];
@@ -184,6 +231,8 @@ function kadlub(glb, d, znajdz, poziom) {
   }
   dopiszDziala(d, poziom, V, I);
   dopiszBarbety(d, poziom, V, I);
+  dopiszGrodzie(d, poziom, V, I);
+  dopiszModuly(d, poziom, V, I);
   let max = 0;
   for (const { a } of V) max = Math.max(max, Math.abs(a.x), Math.abs(a.y), Math.abs(a.z));
   const buf = Buffer.alloc(20 + 16 * V.length + 4 * I.length), krok = max / 32767;
@@ -202,15 +251,17 @@ function kadlub(glb, d, znajdz, poziom) {
   return buf;
 }
 
-for (const [klucz, model] of Object.entries(MODELE_SZKIELETU)) {
-  if (wybrane.length ? !wybrane.includes(klucz) : model.probny) continue;
-  const p = plikiModelu(klucz), bufor = readFileSync('.' + p.glb);
+// Obrys obu Bellatorów jest wspólny. Płyty i podpis materiałów trzeba dobrać z właściwego zestawu.
+for (const nazwa of [...Object.keys(MODELE_SZKIELETU), 'bellator-grodzie']) {
+  const grodzie = nazwa === 'bellator-grodzie', klucz = grodzie ? 'bellator' : nazwa, model = MODELE_SZKIELETU[klucz];
+  if (wybrane.length ? !wybrane.includes(nazwa) : model.probny) continue;
+  const p = plikiModelu(klucz, grodzie), bufor = readFileSync('.' + p.glb);
   const glb = parsujGlb(bufor.buffer.slice(bufor.byteOffset, bufor.byteOffset + bufor.byteLength));
   const d = daneModelu(json('.' + p.szkielet), json('.' + p.plyty), glb, { klucz, uklad: model.uklad });
   const znajdz = powierzchnia(d);
   for (const l of [1, 2]) {
     const dane = kadlub(czytajGlb(plik(model.kat.split('/').pop(), l)), d, znajdz, l);
-    writeFileSync(`${out}/${klucz}-lod${l}.bin`, dane);
+    writeFileSync(`${out}/${nazwa}-lod${l}.bin`, dane);
   }
 }
 

@@ -204,7 +204,7 @@ export function zamontuj(ok, o) {
   const st = ok.stan;
   st.odgiecia.zdejmij(o); wyprostujBlache(st, o);
   if (st.szklo !== null && st.szklo.jest[o]) noweSzklo(st, o);
-  st.stan[o] = 0; st.przyczyna[o] = 0; st.hp[o] = st.hpMax[o]; st.krokOderw[o] = -1;
+  st.stan[o] = 0; st.przyczyna[o] = 0; st.hp[o] = st.hpMax[o]; st.krokOderw[o] = -1; st.dziury?.napraw(o);
   if (st.montaz) st.montaz[o] = 0;
   const i = st.wolne.indexOf(o);
   if (i >= 0) { st.wolne.splice(i, 1); st.wersjaWolnych++; }

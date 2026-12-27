@@ -18,7 +18,7 @@
 // Lista celów: wrak i okręt usunięty spadają; cel dalej niż próg wskazania (≥ 1,1 × największy zasięg broni po mnożniku)
 // jest POMIJANY przy wysyłce, nie usuwany. Lista dla innych modułów (kamera w walce): `ctx.celeWalki` i `__gra.walka.cele()`. F7 — broń testowa z dema (promień z
 // kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F10 — usuń ostatnio dodany okręt.
-// Przełączniki w grze (panel F2): „Zasięg dział”, „Zasięg rakiet”, „Prędkość pocisków” (`przelaczniki.js`) → rozkaz
+// Przełączniki w grze (panel F2): „Prędkość pocisków”, „Energia i amunicja” (`przelaczniki.js`) → rozkaz
 // `nastawyWalki` rdzenia; zasięg po mnożniku — `lotBroni` (`walka/bronie.js`), jedno źródło (grupy broni, kokpit, AI).
 // Hak narzędzi `window.__gra.walka` (krok 4 — celownik i znaczniki): punkt celowania, stan grup broni, lista okrętów,
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
@@ -39,7 +39,7 @@ import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { ID_BRONI, ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
 import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
-import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS, PRZELACZNIK_DZIAL_CIEZKICH } from './przelaczniki.js';
+import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ } from './przelaczniki.js';
 import { ustawWygladCiws } from '../../3d/weapons/recipes.js';
 
 /** Kukły F6 po kolei (modele, które są w danych). */
@@ -245,7 +245,7 @@ function stanGrup(ctx) {
   return _grupy;
 }
 
-/** Wariant efektów dział ciężkich (F2 „Działa ciężkie”, hak narzędzi `efektyDzial`). */
+/** Wariant efektów dział ciężkich (hak narzędzi `efektyDzial`). */
 const efektyDzial = (v) => { S.obraz?.dziala?.ciezkie?.ustaw(v); };
 
 export const modulWalki = {
@@ -257,18 +257,19 @@ export const modulWalki = {
     const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
     try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
     catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_GRY); }
-    // obrona punktowa (kto ma PD) i wygląd CIWS — przełączniki w grze, na żywo
+    // obrona punktowa (kto ma PD) — przełącznik w grze, na żywo
     const zastosujObrone = (v) => { S.pdTryb = ctx.F.obronaPunktowa(v); };
     const zastosujWyglad = (v) => { _obrona.wyglad = ustawWygladCiws(v); };
     try {
       const R = ctx.przelaczniki || null;
       zastosujObrone(R ? R.dodaj({ ...PRZELACZNIK_OBRONY_PUNKTOWEJ, przyZmianie: zastosujObrone }) : PRZELACZNIK_OBRONY_PUNKTOWEJ.domyslna);
-      zastosujWyglad(R ? R.dodaj({ ...PRZELACZNIK_WYGLADU_CIWS, przyZmianie: zastosujWyglad }) : PRZELACZNIK_WYGLADU_CIWS.domyslna);
+      zastosujWyglad('zloty');
     } catch (e) { ctx.zglos?.(`walka: przełączniki PD — ${e?.stack || e}`); }
     // kierowanie ogniem: grupy na automacie od startu (domyślnie działa AUTO, bateria RĘKA); lista celów dla innych modułów
     // (kamera w walce) — obiekt trwały { ids, n, namiar } w `ctx.celeWalki` (czytać, nie pisać)
     wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
     ctx.celeWalki = S.cele;
+    ctx.punktCelownika = () => S.tryb === 'wieze' && S.mysz.jest ? S.punkt.scena : null;
     // napis przy celowniku dla innych modułów (bomby: przeładowanie, poza zasięgiem) — ten sam, co salwy i trybu
     ctx.komunikatWalki = komunikat;
     ctx.superbronie = new CelownikSuperbroni(ctx, celZKursora);
@@ -280,12 +281,13 @@ export const modulWalki = {
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // wygląd dział ciężkich — przełącznik w grze, na żywo (partia powstaje w `start`)
-    try {
-      const R = ctx.przelaczniki || null;
-      efektyDzial(R ? R.dodaj({ ...PRZELACZNIK_DZIAL_CIEZKICH, przyZmianie: efektyDzial }) : PRZELACZNIK_DZIAL_CIEZKICH.domyslna);
-    } catch (e) { ctx.zglos?.(`walka: przełącznik dział ciężkich — ${e?.stack || e}`); }
+    efektyDzial('mocne');
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
     ctx.F.naZmianeOkretow.push((co) => {
+      if (co === 'gracz') {
+        ctx.superbronie.reset();
+        wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
+      }
       if (co === 'reset') {
         ctx.superbronie.reset();
         ctx.dzwiekDzial?.reset();
@@ -458,6 +460,7 @@ export const modulWalki = {
       /** Narzędzia (A/B kosztu obrazu rakiet): true — rakiety jak dawniej (smuga pocisku `WeaponFx`), false — smugi z dema. */
       /** Narzędzia: widoczność siatek obrazu rakiet (bit 0 smugi, 1 kłęby, 2 poświaty, 3 kadłubki). */
       rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> Math.min(k, 3)) & 1); }); return s.map((m) => m.name); },
+      skalaRakiet(k) { S.obraz.rakiety.skala = k; },
       rakietyDiag() { const e = S.obraz?.rakiety.efekty; if (!e) return null; const m = e.siatki[2].material, g = e.siatki[2].geometry; const a = g.getAttribute('iPwA'), d = a.data.array; return { blending: m.blending, src: m.blendSrc, dst: m.blendDst, transparent: m.transparent, n: g.instanceCount, prob: Array.from(d.slice(0, 24)).map((v) => +v.toFixed(2)) }; },
       rakietyStare(wl) { if (S.obraz) { S.obraz.rakietyStare = !!wl; if (wl) S.obraz.rakiety.poResecie(); } return !!wl; },
       /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */
@@ -536,8 +539,7 @@ export const modulWalki = {
       },
       /** Wygląd CIWS jak z panelu (narzędzia): 'zloty' | 'strumien' | 'iskry'. */
       wygladCiws(v) {
-        const R = ctx.przelaczniki;
-        if (R?.ma?.(PRZELACZNIK_WYGLADU_CIWS.id)) R.ustaw(PRZELACZNIK_WYGLADU_CIWS.id, v); else _obrona.wyglad = ustawWygladCiws(v);
+        _obrona.wyglad = ustawWygladCiws(v);
         return _obrona.wyglad;
       },
       /** Okręty świata (lustro). */
@@ -553,8 +555,7 @@ export const modulWalki = {
       /** Nastawy zasięgu (rdzeń): { zasiegDzial, zasiegRakiet, predkosc }. */
       nastawy: () => ({ ...S.nastawy }),
       /**
-       * Nastawy jak z panelu przełączników (narzędzia): { zasiegDzial?, zasiegRakiet?, predkosc? } — przez rejestr (zapis
-       * i panel), bez rejestru wprost rozkazem. → nastawy.
+       * Narzędzia ustawiają prędkość przez panel, a zasięgi bez zapisu, rozkazem do rdzenia.
        */
       ustawNastawy(o = {}) {
         const R = ctx.przelaczniki;
@@ -562,6 +563,8 @@ export const modulWalki = {
           if (o[pole] === undefined) continue;
           if (R?.ma?.(wpis.id)) R.ustaw(wpis.id, o[pole]); else S.nastawy = ctx.F.nastawyWalki({ ...S.nastawy, [pole]: o[pole] });
         }
+        // Sceny pomiarowe zmieniają zasięg wyłącznie w bieżącym przebiegu.
+        if (o.zasiegDzial !== undefined || o.zasiegRakiet !== undefined) S.nastawy = ctx.F.nastawyWalki({ ...S.nastawy, ...o });
         return { ...S.nastawy };
       },
       /**

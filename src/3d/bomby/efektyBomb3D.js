@@ -220,15 +220,29 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     p: new Float64Array(3 * kulMax), v: new Float32Array(3 * kulMax), wiek: new Float32Array(kulMax), zycie: new Float32Array(kulMax).fill(-1),
     r0: new Float32Array(kulMax), r1: new Float32Array(kulMax), ziarno: new Float32Array(kulMax), gest: new Float32Array(kulMax),
     zar: new Float32Array(kulMax), alb: new Float32Array(3 * kulMax), zk: new Float32Array(3 * kulMax), opor: new Float32Array(kulMax),
-    rosnie: new Uint8Array(kulMax), czapa: new Uint8Array(kulMax),
+    rosnie: new Uint8Array(kulMax), czapa: new Uint8Array(kulMax), pelnyKrok: new Uint8Array(kulMax),
   };
   const glebK = new Float64Array(kulMax), kolejK = new Uint16Array(kulMax);
+  const roboczy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r0: 0, r1: 0, zycie: 0, gest: 0,
+    ar: 0, ag: 0, ab: 0, zar: 0, zr: 0, zg: 0, zb: 0, opor: 0, opoznienie: 0, rosnie: 0, czapa: false, pelnyKrok: false };
 
   /**
    * Kłąb: pozycja, prędkość, promień od r0 do r1 (`rosnie` 1 — szybko i potem wolno, 0 — jak √t), życie [s], gęstość
    * (krycie), albedo (r, g, b), żar (moc HDR) i jego barwa, opór [1/s], opóźnienie [s].
    */
   function kleb(x, y, z, vx, vy, vz, r0, r1, zycie, gest, ar, ag, ab, zar = 0, zr = 1, zg = 0.45, zb = 0.12, opor = 0.6, opoznienie = 0, rosnie = 0, czapa = false) {
+    const q = roboczy;
+    q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz;
+    q.r0 = r0; q.r1 = r1; q.zycie = zycie; q.gest = gest;
+    q.ar = ar; q.ag = ag; q.ab = ab; q.zar = zar; q.zr = zr; q.zg = zg; q.zb = zb;
+    q.opor = opor; q.opoznienie = opoznienie; q.rosnie = rosnie; q.czapa = czapa;
+    return klebZRekordu(q);
+  }
+
+  // Serie podają pełny rekord wielokrotnego użytku, żeby V8 nie pakował
+  // osobno na stercie każdej z liczb przy przekazywaniu argumentów.
+  function klebZRekordu(q) {
+    const { x, y, z, vx, vy, vz, r0, r1, zycie, gest, ar, ag, ab, zar, zr, zg, zb, opor, opoznienie, rosnie, czapa } = q;
     const k = KP.nast;
     KP.nast = (k + 1) % KP.n;
     KP.p[3 * k] = x; KP.p[3 * k + 1] = y; KP.p[3 * k + 2] = z;
@@ -236,7 +250,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     KP.wiek[k] = -opoznienie; KP.zycie[k] = zycie; KP.r0[k] = r0; KP.r1[k] = r1; KP.ziarno[k] = losuj(); KP.gest[k] = gest;
     KP.alb[3 * k] = ar; KP.alb[3 * k + 1] = ag; KP.alb[3 * k + 2] = ab;
     KP.zar[k] = zar; KP.zk[3 * k] = zr; KP.zk[3 * k + 1] = zg; KP.zk[3 * k + 2] = zb;
-    KP.opor[k] = opor; KP.rosnie[k] = rosnie; KP.czapa[k] = czapa;
+    KP.opor[k] = opor; KP.rosnie[k] = rosnie; KP.czapa[k] = czapa; KP.pelnyKrok[k] = q.pelnyKrok;
     return k;
   }
 
@@ -586,7 +600,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
    * Klatka (po wpisaniu poświat i kadłubków tej klatki): ruch kłębów i śladów, dane instancji, kłęby od tyłu.
    * kamera: { przod, prawo, gora (baza w świecie), oko [3] (układ fizyki) }, slonce — kierunek KU słońcu (świat).
    */
-  function klatka(dt, kamera, slonce) {
+  function klatka(dt, kamera, slonce, uplyw = dt) {
     czas += dt;
     uCzas.value = czas;
     const P = kamera.przod, Rr = kamera.prawo, U = kamera.gora;
@@ -602,13 +616,15 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     let n = 0;
     for (let k = 0; k < KP.n; k++) {
       if (KP.zycie[k] <= 0) continue;
-      KP.wiek[k] += dt;
+      // Kłęby z kasety lecą bez oporu, dokładnie w czasie błysku nawet po długiej klatce.
+      const krok = KP.pelnyKrok[k] ? uplyw : dt;
+      KP.wiek[k] += krok;
       if (KP.wiek[k] >= KP.zycie[k]) { KP.zycie[k] = -1; continue; }
       if (KP.wiek[k] < 0) continue;
       const b = 3 * k;
-      const tl = Math.exp(-KP.opor[k] * dt);
+      const tl = Math.exp(-KP.opor[k] * krok);
       KP.v[b] *= tl; KP.v[b + 1] *= tl; KP.v[b + 2] *= tl;
-      KP.p[b] += KP.v[b] * dt; KP.p[b + 1] += KP.v[b + 1] * dt; KP.p[b + 2] += KP.v[b + 2] * dt;
+      KP.p[b] += KP.v[b] * krok; KP.p[b + 1] += KP.v[b + 1] * krok; KP.p[b + 2] += KP.v[b + 2] * krok;
       const ex = KP.p[b] - ox, ey = KP.p[b + 1] - oy, ez = KP.p[b + 2] - oz;
       glebK[k] = ex * ex + ey * ey + ez * ez;
       kolejK[n++] = k;
@@ -711,7 +727,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   return {
     siatki: [siatkaS, siatkaK, siatkaP, siatkaB, korpusy],
     szum, uniformy: { uZarPoz, uZarKol, uZarR, uKierKam, uSlonceW, uSlonceS, uCzas, uOtoczenie },
-    kleb, slad, punktSladu, glowaSladu, koniecSladu, swiatlo, kadlubek, zarKuli, poczatekKlatki, klatka,
+    kleb, klebZRekordu, slad, punktSladu, glowaSladu, koniecSladu, swiatlo, kadlubek, zarKuli, poczatekKlatki, klatka,
     get czas() { return czas; },
     get aktywne() { return stat.kleby + stat.segmenty > 0 || SL.zyje.some((x) => x); },
     wyczysc() {

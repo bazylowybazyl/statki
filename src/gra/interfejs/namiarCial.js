@@ -19,7 +19,7 @@
 //    dłużej / dalej — przeciągnięcie (obrót wolnej kamery w powłoce).
 // Okręty mają pierwszeństwo (namiar T): moduł strony nie podaje tu kursora, gdy pod nim jest okręt.
 // WARIANTY DO OCENY UŻYTKOWNIKA (zasada 2026-12-14: przełącznik w grze, nie parametr adresu): `PRZELACZNIKI_NAMIARU`
-// niżej — czas ładowania, etykiety planet, groty planet przy krawędzi (panel F2, tryb `naZywo`: piszą `NAMIAR_CIAL`).
+// niżej — etykiety planet, groty planet przy krawędzi (panel F2, tryb `naZywo`: piszą `NAMIAR_CIAL`).
 // Ładowanie STOI przy wciśniętym LPM (ogień), ŚPM i PPM z przeciągnięciem (obrót / przesuw kamery) — strzelanie obok
 // planety nie zmienia celu podróży (`ladowanieWstrzymane`).
 // ============================================================
@@ -46,12 +46,6 @@ const opcja = (wartosc, etykieta) => Object.freeze({ wartosc, etykieta });
  * `ustawNastaweNamiaru`). Domyślne = wartości `NAMIAR_CIAL` wyżej.
  */
 export const PRZELACZNIKI_NAMIARU = Object.freeze([
-  Object.freeze({
-    id: 'namiarCzas', pole: 'czasLadowania', nazwa: 'Namierzanie planet: czas ładowania', krotko: 'namiar',
-    opis: 'Jak długo trzymać kursor na planecie (albo jej grocie przy krawędzi), żeby została celem podróży. Dłuższy — kursor zostawiony na tarczy Ziemi rzadziej sam przestawi cel.',
-    opcje: Object.freeze([opcja(0.4, 'krótki 0,4 s'), opcja(0.7, 'zwykły 0,7 s'), opcja(1.2, 'długi 1,2 s')]),
-    domyslna: 0.7, tryb: 'naZywo'
-  }),
   Object.freeze({
     id: 'namiarEtykiety', pole: 'etykiety', nazwa: 'Etykiety planet', krotko: 'etykiety',
     opis: 'Nazwy przy planetach małych na ekranie: stałe — przy każdej; przy kursorze — tylko przy tych blisko kursora.',

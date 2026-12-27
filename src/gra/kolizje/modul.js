@@ -12,7 +12,6 @@ import { punktOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { modulDworca } from '../dworzec/modul.js';
 import { modulRuchuRingu } from '../ruchRingu/modul.js';
-import { rozjazdyWlaczone } from '../tor/rozjazd.js';
 import { rozpakuj } from '../miastoB/stanMiasta.js';
 import { noteCameraHit, noteCameraRub } from '../../game/cameraRig.js';
 import { Odczucia } from './odczucia.js';
@@ -60,7 +59,7 @@ export const modulKolizji = {
           this.czasy.odczyt += ms;
         }
         await this.rozkaz('ringWl', this.wl);
-        const w = await this.rozkaz('ring', daneRingu(o, uklad.srodekRingu, ctx.u, { dworce, rozjazdy: !!o.przerwa && rozjazdyWlaczone(ctx.przelaczniki) }));
+        const w = await this.rozkaz('ring', daneRingu(o, uklad.srodekRingu, ctx.u, { dworce, rozjazdy: !!o.przerwa }));
         if (!w?.ok) throw new Error('worker nie zbudował pola');
         this.czasy.budowa = w.ms; this.zbudowany = true; this.dziala = this.wl;
       } catch (e) {

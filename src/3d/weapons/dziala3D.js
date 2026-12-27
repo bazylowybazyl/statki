@@ -34,6 +34,7 @@ const FULMEN = { r: 0.1, g: 0.95, b: 4.4 };          // wyrzut grotu plazmy z ko
 // Kula laserowa Terra Novy stoi wiązką na celu: seria impulsów co `okres` s (5 kroków fizyki, `burstDelay` karty). Każdy narasta i gaśnie
 // przez dwa okresy, a suma dwóch sąsiednich jest stała, więc wiązka nie miga.
 const ORBIS = { r: 0.2, g: 1.15, b: 4.6, wiazka: 9.5, okres: 1 / 12 };
+const ORBIS_L = { ...ORBIS, wiazka: 5.8 };          // kula pancernika
 const ORBIS_MAIOR = { ...ORBIS, wiazka: 19 };       // wielka kula superkapitału
 const ORBIS_MINOR = { r: 0.12, g: 0.85, b: 4.2, wiazka: 3.9, luna: [0.008, 0.05, 0.3] };
 
@@ -46,6 +47,7 @@ export function profilDziala(rodzina, id) {
   if (id === 'mars_phobos') return PHOBOS;
   if (id === 'mars_pd') return PD;
   if (id === 'tn_orbis') return ORBIS;
+  if (id === 'tn_orbis_l') return ORBIS_L;
   if (id === 'tn_orbis_g') return ORBIS_MAIOR;
   if (id === 'tn_orbis_m') return ORBIS_MINOR;
   if (id === 'pirate_fang') return KIEL;
@@ -60,7 +62,7 @@ function skala(profil, rozmiar) {
   if (profil === VALKYRIE4) return 1.4;
   if (profil === ORBIS) return 1.7;
   if (profil === ORBIS_MAIOR) return 2.7;
-  if (profil === FULMEN) return rozmiar === 'L' ? 4 : 1.8;
+  if (profil === FULMEN) return rozmiar === 'L' ? 4 : rozmiar === 'S' ? 1.15 : 1.8;
   if (profil === PLASMA && rozmiar === 'Capital') return 1.65;
   if (profil.ciezki) return rozmiar === 'Capital' ? 1.32 : 1;
   return rozmiar === 'L' ? 1.22 : rozmiar === 'S' ? 0.76 : 1;
@@ -325,8 +327,8 @@ export class Dziala3D {
   }
 
   /** Grot plazmy Terra Novy wychodzi z komory krótkim niebieskim błyskiem. */
-  fulmen(ciezki, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
-    this.zdarzenie(FULMEN, ciezki ? 'L' : 'M', false, czas, x, y, z, dx, dy, dz, vx, vy, vz, true);
+  fulmen(rozmiar, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
+    this.zdarzenie(FULMEN, rozmiar, false, czas, x, y, z, dx, dy, dz, vx, vy, vz, true);
   }
 
   poczatek(ox, oy) {

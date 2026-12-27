@@ -14,6 +14,10 @@ paths:
 
 > Reguła obszaru wydzielona z `modele-3d` (2026-12-07, limit rozmiaru reguły). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Modele 3D ze sprite'ów, bronie i kamery 3D — reguła `modele-3d`; zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`).
 
+> Eksport eskorty TN i malowanie Złomiarzy (Bellator, Hasta, Custos) w grze 3D opisuje reguła `supercapital-tn`.
+
+**Grodzie Bellatora** (F2, domyślnie wł., przeładowanie) wybierają jeden zestaw `pancernik-tn[-grodzie]`. `scripts/blender/grodzie_bellator/` dopisuje `czesc__grodz-*` na końcu obu profili i `oprawy` w `plyty.json` → `d.oprawy` w P0 lub `null`. `pokrycie.py` sprawdza osłonę do 30 j. Lustro odsłania grodzie po pierwszym oderwaniu. Nośność i mapa taranu bez zmian. F2 czeka na decyzję o pozostawieniu grodzi po ocenie wyrw.
+
 ## Myśliwiec i bombowiec Marsa — modele koncepcyjne
 
 - Samodzielne sceny Blendera 5.2 w `assets/mars/mysliwiec/mysliwiec-mars.blend` i `assets/mars/bombowiec/bombowiec-mars.blend` pozostają poza grą. F-21 ma długość 24 j., dwa silniki, osiem podwieszonych rakiet i dwa działka. B-06 ma długość 42 j., cztery silniki, wieżę grzbietową obracaną w osi Z i sześć oddzielnych ładunków. W scenie B-06 kamera 06 pokazuje komorę. „Klapa P” i „Klapa L” obracają się wokół osi X od 0° w klatce 1 do −89° i +89° w klatce 40. Pliki GLB mają zamknięte klapy z zachowanymi osiami, bez animacji.

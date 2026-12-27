@@ -293,6 +293,20 @@ Dalej, poza miarą (kolejność do ustalenia z użytkownikiem): menu, opcje graf
 (ruch v2 — most i worker idą bez zmian, jeśli mapa układu zostaje ta sama); stacje i handel; kolizje z ringiem, planetami
 i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampania od nowa; worker renderu; city builder jako opcja.
 
+### Miejsca na planetach do wymodelowania
+
+Skan X i namiar PPM pokazują sygnały z `src/data/miejscaPlanet.js`. Na późniejszy etap zostają modele 3D i rozstawienie obiektów na gruncie.
+Same znaczniki nie tworzą załóg, uzbrojenia ani rynku.
+
+- [ ] Bazy wojskowe z hangarami, lądowiskiem i stanowiskiem dowodzenia.
+- [ ] Baterie obrony planetarnej z działami, radarem i zasilaniem.
+- [ ] Opuszczone placówki badawcze, laboratoria i obserwatoria.
+- [ ] Wraki na powierzchni oraz źródła SOS, w tym kapsuły ratunkowe i uszkodzone lądowniki.
+- [ ] Źródła tajemniczych sygnałów, w tym wejścia do schronów, przekaźniki i sondy atmosferyczne.
+- [ ] Naziemne stacje handlowe i obiekty przy złożach. Po wyborze lokalizacji dopasować znaczniki do faktycznych miejsc.
+
+Przy wpinaniu modeli brać pozycję obiektu i jego znacznika z tych samych współrzędnych. Zachować istniejące pola Żniwiarzy na Ziemi.
+
 ## 6. Pytania zadane użytkownikowi (kopia; odpowiedzi dopisywać tutaj)
 
 1. (2026-12-13) Zgoda na wycięcie według § 3 w osobnej gałęzi? Rekomendacja: tak. — odpowiedź: „tak”.

@@ -144,14 +144,24 @@ export function odtwarzaczSilnikow(audio, bufory) {
       zasilanie.plik = komory.plik = null;
       pierwszy = true;
     },
-    klatka(ster, dysze, widok) {
+    klatka(ster, dysze, widok, hiper = null) {
       const t = audio.currentTime;
       if (pierwszy) szyna.gain.setTargetAtTime(glosnosc * GLOSNOSC_GLOWNA_DOMYSLNA, t, 0.02);
       pole.klatka(t, ster, dysze, widok);
-      const ciag = ster.glowny || 0, rpm = ster.obroty || 0;
+      const ciag = hiper ? hiper.gaz * (widok.okret.wnStan?.ciag ?? 1) : ster.glowny || 0;
       pracaOkretu(widok.okret, t, ciag);
-      steruj(main, t, ciag * (0.77 + 0.23 * rpm), 0.9 + 0.16 * rpm, ciag);
-      steruj(dopalacz, t, ster.dopalacz ? ciag * 0.9 : 0);
+      if (hiper) {
+        // Ten sam ryk z rufy schodzi w bas. Prędkość podnosi ton, gaz steruje mocą.
+        // Po korekcie prędkości wraca płomień bez ponownego uderzenia zapłonu.
+        const ped = Math.sqrt(Math.min(1, hiper.speed / Math.max(1, hiper.vmax)));
+        main.ostatniZaplon = t;
+        steruj(main, t, ciag * (0.7 + 0.3 * ped), 0.54 + 0.3 * ped);
+        steruj(dopalacz, t, ciag * (0.16 + 0.58 * ped), 0.58 + 0.36 * ped);
+      } else {
+        const rpm = ster.obroty || 0;
+        steruj(main, t, ciag * (0.77 + 0.23 * rpm), 0.9 + 0.16 * rpm, ciag);
+        steruj(dopalacz, t, ster.dopalacz ? ciag * 0.9 : 0);
+      }
       steruj(hamulec, t, (ster.hamowanie || 0) * 0.75, hamulec.ton, 0.55);
       const l = pole.lewa.moc, p = pole.prawa.moc;
       const bok = 1 / Math.sqrt(Math.max(1, l + p));

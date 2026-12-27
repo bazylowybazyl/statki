@@ -1,7 +1,13 @@
 // Odczyt w miejscu lądowania. Wszystkie odległości w metrach, kąty geograficzne w radianach.
 import { clamp, probka, smooth, szum, krajobrazPolarny } from '../planeta-seamless/pole.js';
+import { pokrycieLasu, wilgocGruntu } from '../../src/game/planeta21/pokrycie.js';
 
 export const MAPA = { lon: 0.43, lat: 0.18 };
+// Lokalne osie lądowiska (wschód, północ, pion) w locie i w mieście.
+export const SLONCE_LADOWISKA = [-0.75, 0.24, 0.61];
+export const MAX_LAT_LADOWISKA = 1.568;
+// W miarę opadania Iglicy stok pod podporami przechodzi w poziomą płytę.
+export const udzialStoku = h => smooth(230, 890, h);
 const obszar = { lon: 0.72, lat: 0.18 };
 const surowiec = x => Math.round(clamp(x, 0, 1) * 100);
 const nazwy = ['Dolina Nery', 'Próg Oriona', 'Kotlina Kora', 'Równina Idy'];
@@ -20,13 +26,18 @@ function ryzyko(s) {
 export function skanuj(p, zwarcie, lon, lat, nazwa = 'Własny punkt') {
   const s = probka(p, lon, lat), q = {};
   const kier = 1 / (p.R * Math.max(Math.cos(lat), 1e-6));
-  let powod = Math.abs(lat) > 1.568 ? 'Za blisko bieguna' : ryzyko(s);
+  let powod = Math.abs(lat) > MAX_LAT_LADOWISKA ? 'Za blisko bieguna' : ryzyko(s);
   let min = s.h, max = s.h;
+  let xh = 0, yh = 0, xx = 0;
   for (let x = -150; x <= 150; x += 50) for (let y = -150; y <= 150; y += 50) {
     if (Math.abs(x) + Math.abs(y) > 270) continue;
     probka(p, lon + x * kier, clamp(lat + y / p.R, -Math.PI / 2, Math.PI / 2), q);
     min = Math.min(min, q.h);
     max = Math.max(max, q.h);
+    // Dopasowanie płaszczyzny pod podstawą. Symetryczna siatka ma sumę y² taką jak x².
+    xh += x * q.h;
+    yh += y * q.h;
+    xx += x * x;
     powod ||= ryzyko(q);
   }
   const stok = Math.atan((max - min) / 300) * 180 / Math.PI;
@@ -38,10 +49,8 @@ export function skanuj(p, zwarcie, lon, lat, nazwa = 'Własny punkt') {
     const a = j * 2.39996323, r = 220 + 1580 * Math.sqrt(j / 48);
     probka(p, lon + r * Math.cos(a) * kier, clamp(lat + r * Math.sin(a) / p.R, -Math.PI / 2, Math.PI / 2), q);
     if (q.teren < 1 || q.brt < 0 || q.lodowiec > 0.2) continue;
-    const cieplo = q[1] - (q.h - q[0] + Math.max(0, q[0] - 1250) * (0.35 / 1.35)) * 0.00016;
-    const wilgoc = smooth(0.17, 0.42, Math.max(q[2], q.oaza * 0.65));
-    const las = smooth(0.34, 0.48, cieplo) * wilgoc * (1 - smooth(0.1, 0.46, q.susza - q.oaza)) * (1 - q.tundra);
-    drewno += las * Math.max(zwarcie(p, q) * (1 - q.tundra), q.oaza * 0.63);
+    const wilgoc = wilgocGruntu(q);
+    drewno += pokrycieLasu(p, q, wilgoc, zwarcie);
     const zyla = szum(p.noise, q.x / 3900 + 17, q.y / 3900, q.z / 3900);
     const poklad = szum(p.noise, q.z / 7300, q.x / 7300, q.y / 7300 - 8);
     ruda += smooth(0.31, 0.94, zyla + 0.32 * q[3]);
@@ -50,7 +59,8 @@ export function skanuj(p, zwarcie, lon, lat, nazwa = 'Własny punkt') {
   const biom = krajobrazPolarny(s) || (s.teren <= 0 ? 'Ocean' : s.brt < 0 ? 'Rzeka' :
     s.piasek > 0.45 ? 'Wydmy' : s.skalna > 0.45 ? 'Pustynia skalista' : s.susza > 0.29 ? 'Półpustynia' :
     s.h > 1650 ? 'Góry' : s.brt < 0.15 ? 'Dolina rzeczna' : drewno > 18 ? 'Las liściasty' : s[2] < 0.38 ? 'Step' : 'Łąki');
-  return { lon, lat, nazwa, biom, powod, stok, wysokosc: s.h, drewno: surowiec(drewno / 48),
+  return { lon, lat, nazwa, biom, powod, stok, stokX: Math.atan(xh / xx), stokY: Math.atan(yh / xx),
+    wysokosc: s.h, drewno: surowiec(drewno / 48),
     ruda: surowiec(ruda / 48), wegiel: surowiec(wegiel / 48) };
 }
 

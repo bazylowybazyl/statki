@@ -13,6 +13,11 @@ import { createDriveTransmission } from '../../game/flight/driveTransmission.js'
 import { MODELE_SZKIELETU } from '../modele.js';
 import { ScianyNapedu } from './sciany.js';
 import { POZIOM } from '../poziom.js';
+import { wrogAutomatu } from '../walka/automat.js';
+import { HYPERCRUISE_TUNE } from '../../data/driveModes.js';
+
+const ZASIEG2 = HYPERCRUISE_TUNE.massLockRange ** 2;
+const WROG = `HIPERCRUISE: wróg w promieniu ${HYPERCRUISE_TUNE.massLockRange / 1000} km`;
 
 /** Automat napędu dla gracza sceny (kadłub i osiągi z tabeli lotu gry — te same co `ScenaSzkieletu.lot`). */
 export function utworzNapedSceny(sc) {
@@ -47,11 +52,19 @@ export function krokNapedu(sc, dt) {
   const n = sc.naped, g = sc.gracz;
   if (!n || !g) return null;
   if (n._gracz !== g) { n.resetuj(); n._gracz = g; }
+  const b = g.model.bodies[0];
+  // Walka poprzedniego kroku jest już po przyroście czasu sceny. Rozkaz między krokami może wyczyścić zdarzenia obrazu.
+  let powod = g.ostatnieTrafienie === sc.czas ? 'HIPERCRUISE: trafienie' : '';
   // kukły jako strefy omijania trasy (promień obrysu + zapas) — obiekty przepisywane w miejscu
   const P = n.przeszkody;
   P.length = sc.kukly.length;
   for (let i = 0; i < sc.kukly.length; i++) {
     const ok = sc.kukly[i], c = ok.model.bodies[0].pos, R = przeszkodaR(ok);
+    // Te same aktywne okręty co dla wież. Prawdziwe położenie w 3D przed rzutowaniem przeszkód na poziom walki.
+    if (!powod && wrogAutomatu(sc, g, ok, null)) {
+      const dx = c.x - b.pos.x, dy = c.y - b.pos.y, dz = c.z - b.pos.z;
+      if (dx * dx + dy * dy + dz * dz < ZASIEG2) powod = WROG;
+    }
     const o = P[i] || (P[i] = { id: `okret:${i}`, nazwa: ok.d.nazwa || ok.d.klucz, x: 0, y: 0, z: 0, R: 0, rOmin: 0 });
     const h = c.z - (sc.zStartu ?? 0);
     o.x = c.x; o.y = c.y; o.z = h > POZIOM.granica || h < -POZIOM.granica ? h : 0; o.R = R; o.rOmin = ok.ai?.wezwany && ok.dzialajacy ? 0 : R + ZAPAS_OKRETU;   // eskorta leci z graczem i sama schodzi z drogi, jej wrak już nie
@@ -60,11 +73,14 @@ export function krokNapedu(sc, dt) {
   n.sciany = sc.ring != null && typeof n.krok === 'function' ? (n._sciany ??= new ScianyNapedu(sc)) : null;
   // wnętrzności: silniki główne poniżej progu — bez skoku i hipercruise'u (trwający przerwany)
   if (typeof n.ustawBlokadeSilnikow === 'function') n.ustawBlokadeSilnikow(!!(sc.wnetrznosci && sc.wnetrznosci.napedZablokowany(g)));   // (zastępcze automaty testów jej nie mają)
-  const b = g.model.bodies[0];
+  n.blokadaHipera?.(powod);
   _stan.x = b.pos.x; _stan.y = b.pos.y; _stan.z = b.pos.z - (sc.zStartu ?? 0);
   _stan.vx = b.vel.x; _stan.vy = b.vel.y; _stan.vz = b.vel.z;
   _stan.yaw = g.kurs(); _stan.omega = b.angVel.z;
-  _stan.kat = Math.asin(Math.max(-1, Math.min(1, g.model.D._refreshRot(b)[6])));
+  _stan.R = g.model.D._refreshRot(b);
+  _stan.kat = Math.asin(Math.max(-1, Math.min(1, _stan.R[6])));
+  _stan.horyzont = sc.horyzont;
+  _stan.przylot = sc.planeta21?.stan.przylot;
   return n.krok(_stan, sc.wejscie, dt);
 }
 

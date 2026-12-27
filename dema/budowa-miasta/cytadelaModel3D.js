@@ -8,62 +8,65 @@
 // obraca model do osi Y w górę (glTF) — tu dostaje obrót jednostkowy: model w układzie strony (Z w górę, +X wschód).
 //
 // MATERIAŁ: jeden graf TSL dla całego statku (oba poziomy szczegółu), rola z nazwy materiału GLB (`tn_*`) w atrybucie
-// wierzchołka `rolaTn` — barwa, szorstkość i metaliczność z tablic, emisja: żar dysz zawsze, okna i światła nocą
-// (`uNoc` budynków strony). Materiałów z pliku nie używa.
+// wierzchołka `rolaTn`. Tarasy, mostek i wykusze korzystają z tego samego materiału co model.
 //
 // POZA (`ustawPoze`): klapy 0…1 (złożone → `kat_max`), stopy 0…1 (schowane → wysunięte), wrota 0…1 (zamknięte →
 // otwarte), korona 0…1 (POKÓJ → LOT: pokrywy otwierają się, dzwony wychodzą z komór i podnoszą się — ten sam przebieg co
 // `cytadela3.py` modelu). Broń zostaje schowana (pokój). Poziom szczegółu z rozmiaru na ekranie (`ustawLod`).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { attribute, int, mix, uniform, uniformArray, vec3 } from 'three/tsl';
+import { attribute, float, int, mix, uniform, uniformArray, vec3 } from 'three/tsl';
+import { elewacjaCytadeli, pancerzKlapy, sektorKorony } from './elewacjaCytadeli.js';
+import { polyskCytadeli, wnetrzaCytadeli } from './oknaCytadeli.js';
 
 export const KATALOG_CYTADELI = 'dema/budynki-miasta/cytadela';
-/** Role materiału (kolejność = kod w atrybucie `rolaTn`): barwa sRGB-liniowo z pliku, szorstkość, metal, emisja dzień / noc. */
+/** Role materiału (kolejność = kod w atrybucie `rolaTn`): barwa liniowa, szorstkość, metal, emisja dzień / noc. */
 const ROLE = Object.freeze([
-  { n: 'tn_biel', b: [0.86, 0.782, 0.651], r: 0.36, m: 0.14 },
-  { n: 'tn_biel_cien', b: [0.46, 0.416, 0.35], r: 0.39, m: 0.24 },
-  { n: 'tn_zloto', b: [0.72, 0.414, 0.112], r: 0.29, m: 0.64 },
-  { n: 'tn_dysza', b: [0.073, 0.078, 0.092], r: 0.31, m: 0.78 },
-  { n: 'tn_grafit', b: [0.056, 0.067, 0.078], r: 0.36, m: 0.54 },
-  { n: 'tn_szklo', b: [0.094, 0.285, 0.333], r: 0.18, m: 0.46 },
+  { n: 'tn_biel', b: [0.795, 0.745, 0.65], r: 0.3, m: 0.09 },
+  { n: 'tn_biel_cien', b: [0.51, 0.484, 0.442], r: 0.36, m: 0.18 },
+  { n: 'tn_zloto', b: [0.82, 0.518, 0.161], r: 0.24, m: 0.49, e: [1, 0.55, 0.16], ed: 0.14, en: 0.17 },
+  { n: 'tn_dysza', b: [0.065, 0.082, 0.13], r: 0.27, m: 0.66 },
+  { n: 'tn_grafit', b: [0.026, 0.036, 0.062], r: 0.31, m: 0.42 },
+  { n: 'tn_szklo', b: [0.019, 0.053, 0.083], r: 0.16, m: 0.41 },
   { n: 'tn_zar', b: [0.064, 0.037, 0.021], r: 0.43, m: 0.37, e: [1.0, 0.4, 0.12], ed: 1.4, en: 2.2 },
-  { n: 'tn_okna', b: [0.97, 0.55, 0.19], r: 0.27, m: 0.17, e: [1.0, 0.567, 0.196], ed: 0.0, en: 2.4 },
-  { n: 'tn_swiatlo', b: [0.68, 0.91, 1.0], r: 0.26, m: 0.16, e: [0.68, 0.91, 1.0], ed: 0.35, en: 3.0 },
-  { n: 'tn_oslona', b: [0.047, 0.054, 0.064], r: 0.64, m: 0.17 }
+  { n: 'tn_okna', b: [0.26, 0.21, 0.15], r: 0.27, m: 0.17, e: [1.0, 0.76, 0.48], ed: 1.35, en: 2.4 },
+  { n: 'tn_swiatlo', b: [0.68, 0.91, 1.0], r: 0.26, m: 0.16, e: [0.52, 0.82, 1.0], ed: 1.8, en: 3.0 },
+  { n: 'tn_oslona', b: [0.047, 0.054, 0.064], r: 0.64, m: 0.17 },
+  { n: 'tn_atrium', b: [0.012, 0.032, 0.052], r: 0.22, m: 0.42 },
+  { n: 'tn_listwa', b: [0.78, 0.58, 0.27], r: 0.32, m: 0.18, e: [1, 0.63, 0.24], ed: 1.38, en: 2.5 },
+  { n: 'tn_blekit', b: [0.06, 0.17, 0.41], r: 0.28, m: 0.18, e: [0.09, 0.43, 1], ed: 4.1, en: 5.2 }
 ]);
-const KOD_ROLI = Object.fromEntries(ROLE.map((r, i) => [r.n, i]));
+export const KOD_ROLI = Object.freeze(Object.fromEntries(ROLE.map((r, i) => [r.n, i])));
 const DEG = Math.PI / 180;
-const smooth01 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 const klamra = (x) => Math.max(0, Math.min(1, x));
 
 /** Materiał statku (raz na stronę): `uNoc` — 0 dzień … 1 noc (uniform budynków strony). */
 export function materialCytadeli({ uNoc = uniform(0) } = {}) {
-  const uB = uniformArray(ROLE.map((r) => new THREE.Color(...r.b)), 'color').setName('cytadelaBarwy');
-  const uR = uniformArray(ROLE.map((r) => r.r), 'float').setName('cytadelaSzorstkosc');
-  const uM = uniformArray(ROLE.map((r) => r.m), 'float').setName('cytadelaMetal');
-  const uE = uniformArray(ROLE.map((r) => new THREE.Color(...(r.e || [0, 0, 0]))), 'color').setName('cytadelaEmisja');
-  const uED = uniformArray(ROLE.map((r) => r.ed || 0), 'float').setName('cytadelaEmisjaDzien');
-  const uEN = uniformArray(ROLE.map((r) => r.en || 0), 'float').setName('cytadelaEmisjaNoc');
+  const uB = uniformArray(ROLE.map(r => new THREE.Vector4(...r.b, r.m)), 'vec4').setName('cytadelaBarwy');
+  const uE = uniformArray(ROLE.map(r => new THREE.Vector4(...(r.e || [0, 0, 0]), r.r)), 'vec4').setName('cytadelaEmisja');
+  const uS = uniformArray(ROLE.map(r => new THREE.Vector4(r.ed || 0, r.en || 0,
+    r.n === 'tn_zar' ? 3 : 0, r.n === 'tn_oslona' ? 1 : 0)), 'vec4').setName('cytadelaSila');
   const U = { uNoc, uSilniki: uniform(0), uOslona: uniform(0) };
   const m = new THREE.MeshStandardNodeMaterial();
   m.name = 'budowa: cytadela (model)';
   m.map = null;
   const k = int(attribute('rolaTn', 'float').add(0.5));
-  m.colorNode = uB.element(k);
-  m.roughnessNode = uR.element(k);
-  m.metalnessNode = uM.element(k);
-  // żar dysz rośnie z pracą silników (`uSilniki`), okna i światła nocą
-  const uS = uniformArray(ROLE.map((r) => (r.n === 'tn_zar' ? 3 : 0)), 'float').setName('cytadelaZarSilnikow');
-  const sila = mix(uED.element(k), uEN.element(k), U.uNoc).add(uS.element(k).mul(U.uSilniki));
-  // żar osłony termicznej (wejście w atmosferę): rola `tn_oslona` świeci pomarańczem × `uOslona`
-  const uO = uniformArray(ROLE.map((r) => (r.n === 'tn_oslona' ? 1 : 0)), 'float').setName('cytadelaZarOslony');
-  m.emissiveNode = vec3(uE.element(k)).mul(sila).add(vec3(3.2, 1.1, 0.35).mul(uO.element(k).mul(U.uOslona)));
+  const b = uB.element(k), e = uE.element(k), s = uS.element(k);
+  m.colorNode = b.rgb;
+  m.roughnessNode = e.w;
+  m.metalnessNode = b.w;
+  const sila = mix(s.x, s.y, U.uNoc).add(s.z.mul(U.uSilniki));
+  const atrium = float(k.equal(KOD_ROLI.tn_atrium));
+  const szklo = float(k.equal(KOD_ROLI.tn_szklo)).add(atrium);
+  m.emissiveNode = e.rgb.mul(sila)
+    .add(vec3(3.2, 1.1, 0.35).mul(s.w.mul(U.uOslona)))
+    .add(wnetrzaCytadeli(U.uNoc).mul(atrium))
+    .add(polyskCytadeli().mul(szklo));
   return { material: m, U };
 }
 
 /** Wczytanie jednego poziomu: grupa (Z w górę), węzły po nazwie, liczba trójkątów. Materiał z pliku → wspólny. */
-async function wczytajPoziom(url, material) {
+async function wczytajPoziom(url, material, daleko = false) {
   const gltf = await new GLTFLoader().loadAsync(url);
   const korzen = gltf.scene;
   const iglica = korzen.getObjectByName('Iglica');
@@ -77,7 +80,8 @@ async function wczytajPoziom(url, material) {
     const g = o.geometry;
     const n = g.getAttribute('position').count;
     g.setAttribute('rolaTn', new THREE.BufferAttribute(new Float32Array(n).fill(kod), 1));
-    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'rolaTn'].includes(a)) g.deleteAttribute(a);
+    g.setAttribute('oknaTn', new THREE.BufferAttribute(new Uint16Array(n * 2), 2, true));
+    for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'rolaTn', 'oknaTn'].includes(a)) g.deleteAttribute(a);
     if (o.material && o.material !== material) o.material.dispose?.();
     o.material = material;
     o.castShadow = true;
@@ -85,6 +89,21 @@ async function wczytajPoziom(url, material) {
     tr += g.index ? g.index.count / 3 : n / 3;
     siatki++;
   });
+  function dodaj(os, nazwa, geometria) {
+    const detal = new THREE.Mesh(geometria, material);
+    detal.name = nazwa;
+    detal.castShadow = detal.receiveShadow = true;
+    detal.userData.elewacja = true;
+    os.add(detal);
+    tr += geometria.index.count / 3;
+    siatki++;
+  }
+  dodaj(korzen, 'Iglica — galerie i mostek', elewacjaCytadeli(KOD_ROLI, daleko));
+  const klapa = pancerzKlapy(KOD_ROLI, daleko), sektor = sektorKorony(KOD_ROLI, daleko);
+  for (const [nazwa, os] of wezly) {
+    if (/^klapa_[ENWS]$/.test(nazwa)) dodaj(os, 'Pancerz — ' + nazwa, klapa);
+    if (/^pokrywa_naped_[1-4]$/.test(nazwa)) dodaj(os, 'Sektor — ' + nazwa, sektor);
+  }
   korzen.updateMatrixWorld(true);
   // stan bazowy (POKÓJ z pliku) każdego węzła ruchomego
   const baza = new Map();
@@ -103,7 +122,7 @@ export async function utworzCytadeleModel({ c = { x: 0, y: 0 }, uNoc, katalog = 
   const { material, U } = materialCytadeli({ uNoc });
   const [L0, L1] = await Promise.all([
     wczytajPoziom(`/${katalog}/cytadela-iglica.glb`, material),
-    wczytajPoziom(`/${katalog}/cytadela-iglica-lod1.glb`, material)
+    wczytajPoziom(`/${katalog}/cytadela-iglica-lod1.glb`, material, true)
   ]);
   const grupa = new THREE.Group();
   grupa.name = 'budowa: cytadela (model)';

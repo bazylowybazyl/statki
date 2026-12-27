@@ -100,6 +100,21 @@ test('reżyser: LOD wybuchu — gaz w kadrze, cząstki małe na ekranie, poza ka
   fx.dispose();
 });
 
+test('wybuch na spadającym wraku: gaz dostaje prędkość pionową i opór, następny zwykły wybuch już nie', () => {
+  const core = fakeCore();
+  const fx = new ExplosionFx(core, {});
+  frame(fx, core, 0);
+  assert.ok(fx.spawn(0, 0, 120, 'powietrze', 900, 300, { vz: -1500, opor: 4 }));
+  const s = fx.grid.slots.find((q) => q.active);
+  assert.deepEqual([s.vx, s.vy, s.vz, s.opor], [900, -300, -1500, 4]);
+  assert.equal(fx.qN + fx.fN, 0, 'bez wtórnych i odłamków, które nie znają oporu');
+  assert.ok(fx.spawn(200, 0, 120, 'capital', 900, 300));
+  const t = fx.grid.slots.filter((q) => q.active && q !== s);
+  assert.equal(t.length, 1, 'inny ruch w pionie, więc osobna domena');
+  assert.deepEqual([t[0].vz, t[0].opor], [0, 0]);
+  fx.dispose();
+});
+
 test('domeny gazu: łańcuch dokłada się do żywej domeny, brak wolnej — cząstki (żywej się nie zabiera), presja skraca życie', () => {
   const core = fakeCore();
   core.fx.view = { x0: -1e6, y0: -1e6, x1: 1e6, y1: 1e6 };
@@ -172,6 +187,19 @@ test('wybuch nad planetą: światło na wysokości zdarzenia, a wielkość na ek
   // Pierwszy rekord wygasa: ostatni wchodzi na jego miejsce razem ze swoją wysokością.
   fx.bT0[0] = -1e3; frame(fx, core, 0.02); core.calls.lights.length = 0; frame(fx, core, 0.02);
   assert.ok(core.calls.lights.length >= 1 && core.calls.lights.every((l) => l[2] < 1000), 'wysokość jedzie z rekordem');
+  fx.dispose();
+});
+
+test('magazyn Tempesta ma błysk i światło dokładnie na wysokości regału', () => {
+  const core = fakeCore(), fx = new ExplosionFx(core, {});
+  frame(fx, core, 0);
+  for (const z of [-19, 0, 113]) {
+    assert.ok(fx.spawn(12, -84, 22, 'fighter', 0, 0, { z, przyZrodle: true }));
+  }
+  frame(fx, core, 0.02);
+  assert.deepEqual(core.calls.lights.map(l => l.slice(0, 3)), [[12, -84, -19], [12, -84, 0], [12, -84, 113]]);
+  assert.deepEqual([...fx.flashes.fZ.slice(0, 3)], [-19, 0, 113]);
+  assert.deepEqual([...fx.flashes.aC.array.slice(0, 3)], [0, 0, 0]);
   fx.dispose();
 });
 

@@ -3,7 +3,6 @@ paths:
   - "src/okrety-szkielet/oporPowietrza.js"
   - "src/okrety-szkielet/aerodynamika.js"
   - "src/okrety-szkielet/lotPlanetarny.js"
-  - "src/gra/planeta21/oporF2.js"
   - "scripts/opor-powietrza.mjs"
   - "tests/oporPowietrza.test.mjs"
 ---
@@ -30,9 +29,7 @@ paths:
   `s.obrotMaksPostawa` i `s.bokPowietrza`, więc droga hamowania obrotu i autopilot liczą się z nich same. Bez stabilizacji obrót
   w powietrzu gaśnie (`s.tlumObrotu`), w próżni trwa.
 - „HAMUJ” (`a.hamuj`) pyta `zdazyStanac`, które wlicza opór rosnący ku ziemi. Bez tego ostrzeżenie świeciłoby od 70 km.
-- PRZEŁĄCZNIK F2 „Opór powietrza” nowy / dawny (`oporPowietrza`, na żywo, `src/gra/planeta21/oporF2.js`, rozkaz workera `opor`,
-  `ScenaSzkieletu.ustawOpor`, przeżywa reset). TYMCZASOWY, czeka na ocenę użytkownika (jak wolno i jak ciężko). Potem wpis,
-  `F.opor`, `p.oporDawny` i wariant dawny znikają.
+- Gra na stałe uruchamia nowy opór powietrza. Rozkaz workera `opor` i `ScenaSzkieletu.ustawOpor` zachowują ustawienie po resecie.
 
 ## Sprawdzenie
 

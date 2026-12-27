@@ -12,15 +12,19 @@
 //    Yamato Capital (`YAMATO_ATLASA`), komory 34 × 14 j. → wyrzutnie rakiet (pionowe, bez modelu — rakieta wychodzi z komory),
 //    pokrywy komór — bez broni. Spośród 76 małych gniazd tylko 19 ma `pd: true`, w tym sześć na dnie.
 //    W eksporcie bez oznaczeń wybieramy po jednym z czwórki. Czop leży na zewnętrznej powierzchni gniazda.
-//  - BRON_MODELU: rodzaj z nazwy części podmieniony dla modelu (Bellator — piracki: Helios PD → CIWS Mk I, jak dawne
-//    wyposażenie pirackich okrętów gry 2D; frachtowiec TN zostaje z laserem Helios PD).
+//  - BRON_MODELU: broń dobrana do modelu okrętu, np. mniejsze emitery pancernika TN i CIWS Mk I Bellatora.
 // GÓRA / DÓŁ: strona z eksportu płyt (gora = −1 obraca lokalne Y i Z). Bez oznaczenia
 // rozstrzyga oś Z węzła, a w starszych eksportach bez macierzy — wysokość nad dnem.
 import { bronOkretu, grupaBroni, skalaWiezy, RODZINY_WIEZ, GRUPY, WIENIEC_MARSA, WIENIEC_TN } from './bronie.js';
 import { MODELE_SZKIELETU } from '../modele.js';
 
 /** Podmiana broni z nazwy części dla modelu (klucz modelu → rodzaj z nazwy → broń). */
-export const BRON_MODELU = Object.freeze({ bellator: Object.freeze({ heliospd: 'ciws_mk1' }) });
+export const BRON_MODELU = Object.freeze({
+  bellator: Object.freeze({ heliospd: 'ciws_mk1' }),
+  'pancernik-tn': Object.freeze({ tnglowna: 'tn_orbis_l', tnvls: 'tn_fulmen_s' }),
+  'niszczyciel-tn': Object.freeze({ tnvls: 'tn_fulmen_s' }),
+  'fregata-tn': Object.freeze({ tnvls: 'tn_fulmen_s' })
+});
 /** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
 export const RODZAJ_Z_NAZWY = Object.freeze({
   marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marsvalkyrie4: 'mars_valkyrie4', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
@@ -130,7 +134,9 @@ export function wiezeModelu(d) {
     out.push(Object.freeze({
       o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora || !R ? null : rodzina,
       rodzinaObrazu: komora || !R ? null : rodzina,
-      skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod' || wyrz === 'rura', ukryjCzesc: ukryj
+      skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod' || wyrz === 'rura', ukryjCzesc: ukryj,
+      // Kaseta Veloksa ma dwie pary rur na z = −5,4 i 0,4 względem kadłuba (fg_kadlub.py, wyrzutnia).
+      rozstawRzedow: d.klucz === 'fregata-tn' && wyrz === 'rura' ? 5.8 : 0
     }));
   }
   d._wieze = Object.freeze(out);

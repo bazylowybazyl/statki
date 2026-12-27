@@ -3,7 +3,7 @@
 // nazwy planet i cel podróży, celownik. Każdy znak rzutuje punkt Z WYSOKOŚCIĄ kamerą gry (`widok.js`).
 //
 // Tu jest tylko KOLEJNOŚĆ i wspólny układ napisów (`ukladNapisow.js`); rysują: `znakiSwiata.js`, `celownik.js`,
-// `skanSwiata.js`, `cialaSwiata.js`, superbronie (`src/gra/walka/superbronie.js`). Pierwszeństwo miejsca: pas i panele →
+// `skanSwiata.js`, `cialaSwiata.js`, `falaPlanety.js`, `polkule.js`, superbronie (`src/gra/walka/superbronie.js`). Pierwszeństwo miejsca: pas i panele →
 // celownik → opis celu → podpisy planet → podpisy po skanie. Bez ramek i bez przygaszania obrazu gry.
 //
 // „POZA ZASIĘGIEM” = pocisk nie doleci do KADŁUBA celu: odległość środek–środek − promień celu > zasięg broni w ręce
@@ -15,7 +15,11 @@ import { utworzUkladNapisow } from './ukladNapisow.js';
 import { utworzZnaki } from './znakiSwiata.js';
 import { utworzCelownik } from './celownik.js';
 import { utworzSkanSwiata } from './skanSwiata.js';
+import { falaNaGlobie, miejscaNaGlobie } from './falaPlanety.js';
+import { utworzPolkule } from './polkule.js';
+import { rysujCzujkePlanety } from './czujkaPlanety.js';
 import { utworzCiala } from './cialaSwiata.js';
+import { utworzHudHiperu } from '../naped/hudHiperu.js';
 
 const PUSTE = Object.freeze([]);
 const promienCelu = (e) => 0.5 * Math.max(e.dlugosc || 0, e.szerokosc || 0);
@@ -31,15 +35,16 @@ export function zdanie(txt) {
 }
 
 export function utworzNakladke(kanwa) {
+  const rysujHiper = utworzHudHiperu();
   const g = kanwa.getContext('2d'), E = utworzEkran(), uklad = utworzUkladNapisow(), znaki = utworzZnaki(), celownik = utworzCelownik(), skan = utworzSkanSwiata(), ciala = utworzCiala();
   const _q = { x: 0, y: 0, depth: 1 }, _cel = { x: 0, y: 0, r: 0, krawedz: false }, _cp = { x: 0, y: 0 }, _pam = { k: 0 }, _pam2 = { k: 0 };
   const O = { x: 0, y: 0, odl: 0, poza: false, zimny: false, auto: false, bronie: PUSTE, n: 0, zasieg: NaN, tarcza: 0, kadlub: 0, dt: 0 };
   let czysta = false;
   const N = {
-    kanwa, ekran: E, uklad, znaki, skan, celownik,
+    kanwa, ekran: E, uklad, znaki, skan, celownik, polkule: utworzPolkule(),
     /** Okręt pod kursorem w tej klatce (LPM w trybie namierzania i T biorą go wprost z rzutu) albo null. */
     nad: null,
-    stat: { znaki: 0, skan: 0, celNaEkranie: false, celPx: null, celownik: false, celownikPx: null, cialo: null, malych: 0, rysMs: 0, pozaZasiegiem: false, napisow: 0, pominietych: 0,
+    stat: { znaki: 0, skan: 0, miejsca: 0, celNaEkranie: false, celPx: null, celownik: false, celownikPx: null, cialo: null, malych: 0, rysMs: 0, pozaZasiegiem: false, napisow: 0, pominietych: 0,
       wskazane: 0, pozaKadrem: 0, namierzanie: false, komunikat: '' },
     /** Prostokąty napisów ostatniej klatki (narzędzia; kopia). */
     napisy: () => uklad.lista(),
@@ -50,7 +55,8 @@ export function utworzNakladke(kanwa) {
     },
     /**
      * s = { widok, swiat, cel (encja namierzona), czas (czas gry), dt (s klatki), mysz { x, y, nad }, pas (stan pasa), hud (wysokość pasa [px]), strefy, ciala, cele (obraz celów
-     *   walki), punkt (punkt celowania, scena [3] albo null), zimny (broń zablokowana), auto, superbron, kamera }.
+     *   walki), punkt (punkt celowania, scena [3] albo null), zimny (broń zablokowana), auto, superbron, kamera, orbita (skan planety),
+     *   hiper (migawka napędu), poczatek (układ fizyki), zStartu }.
      */
     rysuj(s) {
       const t0 = performance.now(), v = s.widok, sw = s.swiat, gr = sw.gracz, S = N.stat;
@@ -63,18 +69,31 @@ export function utworzNakladke(kanwa) {
       N.nad = s.mysz.nad ? znaki.pod(s.mysz.x, s.mysz.y) : null;
 
       // plan: celownik i opis celu zajmują miejsce, zanim cokolwiek się narysuje
-      const jest = planCelownika(s, gr, v, st);
+      const jest = !s.orbita?.czujka && !s.orbita?.nad && planCelownika(s, gr, v, st);
       const zas = st.zasiegReki, odlCelu = cel ? odl(gr, cel) - promienCelu(cel) : 0, celPoza = !!cel && !s.zimny && zas > 0 && odlCelu > zas;
-      if (jest) { if (N.nad) O.poza = !s.zimny && zas > 0 && odl(gr, N.nad) - promienCelu(N.nad) > zas; const P = celownik.uloz(g, E, O); uklad.zajmij(P.x0, P.y0, P.x1, P.y1, '◎ celownik'); }
+      if (jest) {
+        if (N.nad) O.poza = !s.zimny && zas > 0 && odl(gr, N.nad) - promienCelu(N.nad) > zas;
+        const P = celownik.uloz(g, E, O, s.orbita ? N.polkule.strefa : null);
+        uklad.zajmij(P.x0, P.y0, P.x1, P.y1, '◎ celownik');
+      }
       const SB = !jest && s.superbron?.wybor && s.mysz.nad ? s.superbron.uloz(s.mysz, E.W, E.u) : null;
       if (SB) uklad.zajmij(SB.x0, SB.y0, SB.x1, SB.y1, '◎ superbroń');
       znaki.planCelu(g, uklad, cel, s.dt, celPoza, jest ? O : SB ? s.mysz : null, SB || celownik.pole);
 
       znaki.zajmijZnaki(uklad);
+      if (s.orbita?.czujka) {
+        const { cx, cy } = s.orbita, r = 200 * E.u;
+        uklad.zajmij(cx - r, cy - r, cx + r, cy + r, 'Czujka planety');
+      }
+      if (s.orbita?.alfa) falaNaGlobie(g, E, v, s.orbita);
       skan.rysuj(g, E, v, s.czas);
+      rysujHiper(g, E, uklad, s);
       if (s.ciala) ciala.rysuj(g, E, uklad, s.ciala, s.mysz, s.hud);
+      S.miejsca = s.orbita ? miejscaNaGlobie(g, E, uklad, s.orbita) : 0;
+      if (s.orbita?.alfa) N.polkule.rysuj(g, E, s.orbita);
       znaki.rysuj(g, uklad, N.nad, skan, jest ? celownik.pole : SB);
       if (sw.maszyny && sw.maszyny.length) znaki.maszyny(g, v, sw.maszyny, uklad);
+      if (s.orbita) rysujCzujkePlanety(g, E, s.orbita);
 
       S.celownik = false; S.celownikPx = null;
       if (s.superbron?.wybor) S.celownik = !!s.mysz.nad; else if (jest) { celownik.rysuj(g, E, O); S.celownik = true; _cp.x = O.x; _cp.y = O.y; S.celownikPx = _cp; }

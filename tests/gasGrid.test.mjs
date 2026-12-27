@@ -130,6 +130,13 @@ test('cykl życia domeny: wygaszanie po końcu życia, potem wolna; nośnik prze
   for (let i = 0; i < 120; i++) g.simulate(R, 1 / 60);
   assert.equal(g.slots[s].active, false);
   assert.equal(g.live, false);
+  // `opor`: gaz wybuchu na wraku hamuje w powietrzu we wszystkich osiach; następna domena w tym samym slocie jest bez oporu
+  const p = g.acquire(0, 0, 0, 5, { size: 32, life: 9, carrier: [1000, 0, -2000], opor: 5 }), q = g.slots[p];
+  for (let i = 0; i < 60; i++) g.simulate(R, 1 / 60);
+  assert.ok(Math.abs(q.vx - 1000 * Math.exp(-5)) < 1e-6 && Math.abs(q.vz + 2 * q.vx) < 1e-6);
+  assert.ok(q.cx > 150 && q.cx < 200 && Math.abs(q.cz + 2 * q.cx) < 1e-6, 'staje po kilkuset jednostkach: ' + q.cx);
+  g.release(p);
+  assert.equal(g.slots[g.acquire(0, 0, 0, 5, { size: 32, life: 1 })].opor, 0);
 });
 
 test('reżyser: wybuch budowli rozpisany na źródła w czasie (kłęby, smugi, ogniska), haki obrazu', () => {

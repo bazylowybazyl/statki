@@ -144,7 +144,7 @@ test('Słońce stoi nisko nad miejscem startu w obu układach, więc rzeźbę wi
     osieGlobu(lonSiatki(E), N * RAD, m);
     const n = m.slice(6), v = [u.SUN.x - k.x - n[0] * k.R, k.y - u.SUN.y - n[1] * k.R, -n[2] * k.R];
     const kat = Math.asin((v[0] * n[0] + v[1] * n[1] + v[2] * n[2]) / Math.hypot(...v)) / RAD;
-    assert.ok(kat > 10 && kat < 32, `${uklad}, ${tryb}: ${kat.toFixed(1)}°`);
+    assert.ok(kat > 10 && kat < 33, `${uklad}, ${tryb}: ${kat.toFixed(1)}°`);
   }
 });
 

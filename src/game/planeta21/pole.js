@@ -250,6 +250,25 @@ function komorka(p, x, y) {
   return 4 * (clamp(y, 0, p.h - 1) * p.w + ((x % p.w) + p.w) % p.w);
 }
 
+// Siew kamieni. W zwykłym korycie bank, piarg, dolina i waga lądu
+// wynoszą zero. Przy braku lodu, oazy i jeziora wysokość jest więc
+// dokładnie lustrem D8. Pozostałe punkty wymagają pełnej próbki.
+export function lustroKoryta(p, lon, lat, s) {
+  if (p.jeziora || Math.abs(Math.sin(lat)) >= 0.67) return false;
+  const x = fract(lon / TAU) * p.w - 0.5, y = (lat / Math.PI + 0.5) * p.h - 0.5;
+  if (p.suche[komorka(p, Math.round(x), Math.round(y)) + 3] === 255) return false;
+  const r = Math.cos(lat) * p.R;
+  s.x = -Math.cos(lon) * r; s.y = Math.sin(lat) * p.R; s.z = Math.sin(lon) * r;
+  const d = doRzeki(p, x, y, s);
+  if (d > 0 || s.spadek <= 0) return false;
+  s.rzeka = s.brt = d;
+  s.teren = s.lustro;
+  s.h = Math.max(0, s.lustro);
+  s.jezioro = 1;
+  s.lodowiec = s.tundra = s.snieg = 0;
+  return true;
+}
+
 // Górne ograniczenie suszy przed pełnym próbkowaniem dla dwóch
 // pustynnych partii. Interpolacja nie przekroczy maksimum narożników.
 export function mozeBycSucho(p, lon, lat) {
@@ -299,6 +318,8 @@ export function doRzeki(p, x, y, s) {
     const brzeg = Math.sqrt(dx * dx + dy * dy) - promien * 0.001;
     if (brzeg <= d) { d = brzeg; odcinek = i; postep = t; szer = promien; }
   }
+  // Opcjonalny wynik do siewu na brzegu, w tych samych jednostkach co v.nurt.w.
+  if (s?.promienNurtu !== undefined) s.promienNurtu = szer * 0.001;
   if (d < STREFA) {
     if (!s) {
       const lon = (x + 0.5) * TAU / p.w, lat = ((y + 0.5) / p.h - 0.5) * Math.PI;
@@ -333,6 +354,23 @@ export const WYDMY = [
   { i: 4, os: [0.58, -0.67, 0.49], okres: 351, wysokosc: 19 },
   { i: 6, os: [0.47, 0.45, 0.76], okres: 67, wysokosc: 2.4 }
 ];
+// Poprzeczne grzbiety według Directed Desert (IDNN Productions, MIT,
+// public/licencje/directed-desert.txt). Podłoże zachowuje skalę planety.
+// Proporcja H/L i szerokość zsypu ustalają maksymalny spadek samego
+// profilu na 1,5 H / (L · zsyp), czyli około tan(33°).
+export const POPRZECZNE = [
+  WYDMY[0],
+  { i: 4, os: [0.59, 0.28, 0.76], okres: 480, wysokosc: 46, zsyp: 0.22, ugiecie: 5.4 },
+  { i: 6, os: [0.47, 0.49, 0.737], okres: 40, wysokosc: 3.8, zsyp: 0.22, ugiecie: 8.1 }
+];
+export const wydmyPola = p => p.profil?.pustynia ? POPRZECZNE : WYDMY;
+
+export function wydmaPoprzeczna(w, faza, duze, male) {
+  const f = fract((faza + w.ugiecie * duze + 1.65 * male) / TAU);
+  const t = Math.min(f / w.zsyp, (1 - f) / (1 - w.zsyp));
+  const piasek = smooth(-0.25, 0.26, duze + 0.62 * male);
+  return (1 - t * t * (3 - 2 * t)) * (0.18 + 0.82 * piasek);
+}
 export const ZMARSZCZKI = { os: [0.66, 0.32, 0.68], okres: 0.31 };
 export const fazaWiatru = (s, w) => TAU * fract((s.x * w.os[0] + s.y * w.os[1] + s.z * w.os[2]) / w.okres);
 
@@ -472,7 +510,14 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     const e = zrodlo || (suchy > 0 && out.brt < 0.15) ? erozja(p, out) : 0;
     out.sol = smooth(0.51, 0.87, out.sol) * suchy * dolina;
     out.piasek = smooth(0.13, 0.90, out.piasek) * suchy * dolina * (1 - out.sol);
+    // Na suchym wybrzeżu wiatr gromadzi piasek także poniżej pasa
+    // dużych wydm. Stoki mierzei wygasają przy wodzie oraz w dolinach.
+    if (p.profil?.pustynia && out[0] < 160) {
+      const lacha = smooth(0.025, 0.19, out.susza) * (1 - smooth(52, 160, out[0]));
+      out.piasek = Math.max(out.piasek, 0.62 * lacha * dolina * (1 - out.sol));
+    }
     out.skalna = suchy * (1 - out.sol) - out.piasek;
+    if (p.profil?.pustynia) out.skalna = Math.max(0, out.skalna);
     out.kanion = out.skalna * smooth(0.018, 0.058, out.brt + e * smooth(0.009, 0.035, out.brt));
     const progi = p.profil?.kaniony;
     if (progi) out.kanion *= progi[2] * smooth(progi[0], progi[1], out[3]);
@@ -543,8 +588,10 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     }
     if (i >= 2 && i <= 7 && (out.piasek || out.kanion)) {
       if (i % 2 === 0) { duze = i === 2 ? n + 1.21 * masyw : n; continue; }
-      const w = WYDMY[(i - 3) / 2];
-      const piach = out.piasek ? wydma(fazaWiatru(out, w), duze, n) * w.wysokosc * out.piasek : 0;
+      const w = wydmyPola(p)[(i - 3) / 2];
+      const sila = p.profil?.pustynia && i < 7 ? 0.12 + 0.88 * smooth(52, 160, out[0]) : 1;
+      const piach = out.piasek ? (w.zsyp ? wydmaPoprzeczna(w, fazaWiatru(out, w), duze, n)
+        : wydma(fazaWiatru(out, w), duze, n)) * w.wysokosc * out.piasek * sila : 0;
       falowanie += piach;
       if (skala > 0) drobne += piach * (1 - smooth(skala, 4 * skala, w.okres));
       if (i === 3 && out.kanion) {
