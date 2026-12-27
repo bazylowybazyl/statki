@@ -1,6 +1,7 @@
 // Nowa kolej pod portem. Testy obejmują całą sieć, z przejściem z dawnych szyn i jazdą w scenie fizyki.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/ladRingu.mjs';
 import { CELE_KOLEI, CELE_Z_LADEM, nastepnaZwrotnica, utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
 import { DOL, LICO, PLECY, PRZELECZ, POWROT } from '../src/game/ringSzeroki/wymiary.js';

@@ -23,7 +23,10 @@ export function odpakujTN(w) {
   return { normalna, uv };
 }
 
-export async function wczytajModele() {
+let wspolne = null;
+/** Jeden wypiek na stronę: miasto ringu i osady na lądzie biorą te same modele i ten sam atlas. */
+export const wczytajModele = () => wspolne ??= wczytaj();
+async function wczytaj() {
   const odp = await fetch(new URL('../../../../assets/terra-nova/tn2.bin', import.meta.url));
   if (!odp.ok) throw new Error(`Terra Nova: brak wypieku TN2 (HTTP ${odp.status})`);
   const plik = await maybeGunzip(new Uint8Array(await odp.arrayBuffer()));

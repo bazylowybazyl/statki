@@ -2,25 +2,27 @@
 // Kształt niesie mapa po erozji (`mapa.js`, węzeł co 644 m), szczegół liczymy z miejsca: żleby i grzędy układają się
 // wzdłuż spadku, więc rozgałęziają się jak prawdziwe. Ten sam wzór liczy karta (`src/3d/ringSzeroki/terenTSL.js`):
 // zmiana tutaj = zmiana tam, zgodność sprawdza `tests/ringSzerokiTeren.test.mjs`.
-import { GORA, DOL, LICO, PLECY, PRZELECZ, POWROT } from './wymiary.js';
+import { GORA, DOL, LICO, PLECY, PRZELECZ, POWROT, S_RONDA, Z_RONDA } from './wymiary.js';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK, mapaLadu } from './mapa.js';
 
 const TAU = Math.PI * 2;
 const gladko = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const mieszaj = (a, b, t) => a + (b - a) * t;
 
-/** Żleby od największych. [log₂ komórki, siła]. Komórka 2¹¹ jednostek to 2577 m, 2⁵ — 40 m. */
-export const ZLEBY = [[11, 1.15], [10, 1.15], [9, 1.02], [8, .84], [7, .68], [6, .54], [5, .42]];
+/** Żleby od największych. [log₂ komórki, siła]. Komórka 2¹¹ jednostek to 2577 m, 2⁴ — 20 m. */
+export const ZLEBY = [[11, 1.15], [10, 1.15], [9, 1.02], [8, .84], [7, .78], [6, .70], [5, .62], [4, .5]];
 /** Nierówności niziny: [log₂ komórki, wysokość w m]. */
 export const FALDY = [[12, 30], [11, 15], [10, 7], [9, 3.2], [8, 1.5], [7, .7]];
 export const PROMIEN2 = 1.32, CZEST = 1.12;
+/** Plac pod rondem: promień płaski, przejście, wysokość [m]. */
+export const PLAC = [15300, 3400, 210];
 /** O tyle najwyżej szczegół wystaje ponad mapę [m]: suma żlebów na ścianie, fałd i brzegu rzeki. */
 export const ZAPAS_SZCZEGOLU = 1050;
 
 // AGENT: V8 pakuje ułamki przy wywołaniach, których nie włączył do funkcji nadrzędnej. Liczby idą przez bufor `q`.
 const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14;
 
-function mieszaj32(i, j, sol) {
+export function mieszaj32(i, j, sol) {
   let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ sol;
   k = Math.imul(k ^ (k >>> 16), 0x7feb352d);
   k = Math.imul(k ^ (k >>> 15), 0x846ca68b);
@@ -28,8 +30,8 @@ function mieszaj32(i, j, sol) {
 }
 
 /** Szum gradientowy w komórkach 2^l jednostek; q[X], q[D] w jednostkach. Wynik −1…1 w q[N0]. */
-function szum(q, l, sol) {
-  const sk = 1 / (1 << l), okres = ILE_JEDN / (1 << l), x = q[X] * sk, y = q[D] * sk;
+function szum(q, l, solny, k0) {
+  const sol = solny[k0], sk = 1 / (1 << l), okres = ILE_JEDN / (1 << l), x = q[X] * sk, y = q[D] * sk;
   const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
   const u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10);
   let w = 0;
@@ -71,8 +73,8 @@ function bliskoWody(m, q) {
 }
 
 /** Jedna skala żlebów: fale w poprzek spadku, posklejane z kęp o losowych środkach. cos i sin w q[C], q[S]. */
-function zleb(q, l, sol) {
-  const sk = 1 / (1 << l), okres = ILE_JEDN / (1 << l), x = q[X] * sk, y = q[D] * sk;
+function zleb(q, l, solny, k0) {
+  const sol = solny[k0], sk = 1 / (1 << l), okres = ILE_JEDN / (1 << l), x = q[X] * sk, y = q[D] * sk;
   const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
   let c = 0, s = 0, w = 1e-5;
   for (let r = -1; r < 2; r++) for (let p = -1; p < 2; p++) {
@@ -90,7 +92,7 @@ export function utworzLad(o) {
   const { r, kat, seed: ziarno } = o.ladRingu, W = GORA - DOL;
   const O = TAU * r, seed = Math.imul(ziarno ?? 21, 1664525) ^ 0x216c80b;
   const JED = O / ILE_JEDN, WEZ = JED * WEZEL;
-  const q = new Float64Array(16);
+  const q = new Float64Array(16), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k);
   const profil = { u: 0, od: 0, do: W, spod: LICO - PLECY, cos: 0, sin: 0, luk: 0, przelecz: 0 };
   // Stare szyny i dolny pas w przerwie między miastami potrzebują miejsca pod z = −5050.
   // Kadłub kończy się przed obniżeniem półki. Góra znów zachodzi na kil pod miastem B.
@@ -130,7 +132,7 @@ export function utworzLad(o) {
       if (waga <= 0) break;
       sp = Math.sqrt(gx * gx + gy * gy) + 1e-6;
       q[TX] = -gy / sp; q[TY] = gx / sp;
-      zleb(q, l, seed + 101 * k);
+      zleb(q, l, SOL_Z, k);
       const A = ZLEBY[k][1] * strome * waga * bok * Math.min(sp, .95) / (TAU * CZEST);
       // Ostra grań, łagodniejsze dno.
       const c = q[C], s = q[S], mo = Math.sqrt(c * c + s * s) + .12, cn = c / mo, ostro = 1 - Math.abs(s) / mo;
@@ -143,12 +145,15 @@ export function utworzLad(o) {
     for (let k = 0; k < FALDY.length; k++) {
       const l = FALDY[k][0], waga = 1 - gladko((oczko * 2.4 / (JED * (1 << l)) - .5) * 2);
       if (waga <= 0) break;
-      szum(q, l, seed + 977 + 31 * k);
+      szum(q, l, SOL_F, k);
       faldy += FALDY[k][1] * waga * q[N0];
     }
-    let h = h0 + (suma + faldy * (1 + 2.2 * strome)) * przyWodzie;
-    rzeki(m, h);
-    h = q[H];
+    q[H] = h0 + (suma + faldy * (1 + 2.2 * strome)) * przyWodzie;
+    rzeki(m);
+    // Płaski plac pod rondem: bez rzek i jezior.
+    const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
+    if (plac > 0) { q[H] = mieszaj(q[H], PLAC[2], plac); q[WODA] = Math.max(q[WODA], 4000 * plac); q[LUSTRO] = -1e4; }
+    const h = q[H];
     out.h = Math.max(h, q[LUSTRO]);
     out.grunt = h;
     out.lustro = q[LUSTRO];
@@ -160,12 +165,12 @@ export function utworzLad(o) {
   }
 
   /** Dolina, koryto i lustro rzeki. q[WODA] — odległość od brzegu rzeki [m], ujemna w wodzie. */
-  function rzeki(m, h0) {
+  function rzeki(m) {
+    const h0 = q[H];
     const ix = Math.floor(q[X] / WEZEL + .5), iy = Math.min(m.ny - 1, Math.max(0, Math.floor(q[D] / WEZEL + .500001)));
     let ii = (ix - m.x0) % m.nx; if (ii < 0) ii += m.nx;
     q[LUSTRO] = (m.bajt[iy * m.nx + ii] & 15) ? m.poziomy[m.bajt[iy * m.nx + ii] & 15] : -1e4;
     q[WODA] = 1e5;
-    q[H] = h0;
     if (!m.kratki) return;
     const kr = Math.min(m.ky - 1, Math.floor(Math.max(0, q[D]) / (WEZEL * KRATKA_RZEK))) * m.kx + (Math.floor((((Math.floor(q[X] / WEZEL) - m.x0) % m.nx) + m.nx) % m.nx / KRATKA_RZEK));
     const od = m.kratki[kr], doK = m.kratki[kr + 1];
@@ -195,8 +200,10 @@ export function utworzLad(o) {
   }
 
   /** Tani zarys bez szczegółu: `h` — sama mapa, `gora` — najwyżej tyle może mieć grunt albo woda, `spad` — stromość. */
-  function zarys(p, d, out) {
-    const m = mapaLadu();
+  function zarys(p, d, out) { q[0] = d; return zarysT(p, out); }
+  /** Jak `zarys`, z odległością od krawędzi w `lad.q[0]`: bez liczby pakowanej na stercie. */
+  function zarysT(p, out) {
+    const m = mapaLadu(), d = q[0];
     q[X] = p.u * ILE_JEDN; if (q[X] < 0) q[X] += ILE_JEDN;
     q[D] = d / JED;
     zMapy(m, q, WEZ);
@@ -213,5 +220,5 @@ export function utworzLad(o) {
     return out;
   }
 
-  return { r, kat, seed, obwod: O, szerokosc: W, jednostka: JED, przekroj, przekrojT, probka, zarys, probkaT(p, out, oczko) { return policz(p, out, oczko); }, q, punkt };
+  return { r, kat, seed, obwod: O, szerokosc: W, jednostka: JED, przekroj, przekrojT, probka, zarys, zarysT, probkaT(p, out, oczko) { return policz(p, out, oczko); }, q, punkt };
 }

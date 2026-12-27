@@ -17,7 +17,7 @@ const ceilParz = (x) => Math.ceil(x / 2) * 2;
 export function rozkladOkien(lad) {
   const W = lad.szerokosc / lad.jednostka, out = [];
   for (let l = 0; l <= L_DO; l++) {
-    const wierszy = Math.ceil(W / (1 << l)) + 1, dl = l < 8 ? BOK : l === 12 ? 8 * BOK : 2 * BOK;
+    const wierszy = ceilParz(Math.ceil(W / (1 << l)) + 1), dl = l < 8 ? BOK : l === 12 ? 8 * BOK : 2 * BOK;
     out.push({ l, warstwa: l - L_OD, wiersz: 0, dl, wierszy, wysokosc: Math.min(BOK, wierszy), oczko: lad.jednostka * (1 << l) });
   }
   const pakuj = (warstwa, lista) => { let y = 0; for (const l of lista) { const q = out[l]; q.warstwa = warstwa; q.wiersz = y; y += q.wierszy * q.dl / BOK; } if (y > BOK) throw new Error(`okna lądu nie mieszczą się w warstwie: ${y}`); };

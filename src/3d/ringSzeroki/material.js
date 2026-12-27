@@ -23,7 +23,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
   m.name = 'Terra Nova: ląd i burty';
   const U = {
     oko: uniform(new Vector2(), 'ivec2'), reszta: uniform(new Vector2()),       // część całkowita i reszta położenia oka [jednostki]
-    baza: uniform(new Vector2(1, 0)), wys: uniform(0), lMin: uniform(L_DO), rhoOka: uniform(R),
+    baza: uniform(new Vector2(1, 0)), wys: uniform(0), lMin: uniform(L_DO), przesuniecie: uniform(new Vector2()),      // przesuwa listę domów między przebudowami
     granice: uniformArray(Array.from({ length: L_SIATKI_DO + 1 }, () => new Vector4()), 'vec4').setName('ladGranice')
   };
   const vLad = varyingProperty('vec4', 'vLadTN');       // styczna i w głąb względem oka [jednostki], wysokość [m], rodzaj
@@ -79,9 +79,10 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     wynik.ksztalt.assign(texture(T.ksztalt, uv).depth(q.x).level(0));
     wynik.spadek.assign(texture(T.spadek, uv).depth(q.x).level(0));
     wynik.barwa.assign(texture(T.barwa, uv).depth(q.x).level(0));
+    wynik.lampy.assign(texture(T.swiatlo, uv).depth(q.x).level(0).r);
     wynik.brzeg.assign(wynik.ksztalt.x.sub(.5).mul(8 * JED).mul(sk));
   }
-  const nowyWynik = () => ({ ksztalt: vec4(0).toVar(), spadek: vec4(0).toVar(), barwa: vec4(0).toVar(), brzeg: float(0).toVar() });
+  const nowyWynik = () => ({ ksztalt: vec4(0).toVar(), spadek: vec4(0).toVar(), barwa: vec4(0).toVar(), brzeg: float(0).toVar(), lampy: float(0).toVar() });
 
   m.fragmentNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = lf(length(P)), V = P.negate().div(max(odl, .01)).toVar();
@@ -114,12 +115,12 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const skala = lf(clamp(rodzajGruntu, 0, 1)), las = lf(clamp(rodzajGruntu.negate(), 0, 1));
     const spad = l2(A.spadek.xy), ton = float(0).toVar();
     const faza = (bit) => vec2(float(U.oko.x.bitAnd(int((1 << bit) - 1))), float(U.oko.y.bitAnd(int((1 << bit) - 1)))).add(U.reszta).add(pol).div(1 << bit);
-    for (const [bit, moc, tex] of [[11, .20, tekstury.zbocze], [8, .34, tekstury.zbocze], [5, .36, tekstury.zbocze], [3, .30, tekstury.grunt]]) {
+    for (const [bit, moc, tex, miekki] of [[11, .20, tekstury.zbocze, .05], [8, .34, tekstury.zbocze, .06], [5, .36, tekstury.grunt, .22], [3, .30, tekstury.grunt, .30]]) {
       const bok = JED * (1 << bit), waga = lf(spadek(bok / 26, bok / 7, piksel).mul(spadek(oczko.mul(20), oczko.mul(60), float(bok)).mul(.65).add(.35)));
       const uv = l2(faza(bit));
       const gx = l2(dx.div(1 << bit)), gy = l2(dy.div(1 << bit));
       If(waga.greaterThan(.002).and(woda.lessThan(.99)), () => {
-        const t = texture(tex, uv).grad(gx, gy).toVar(), sila = lf(skala.mul(1.25).add(.16).add(las.mul(.35)).mul(waga).mul(woda.oneMinus()));
+        const t = texture(tex, uv).grad(gx, gy).toVar(), sila = lf(skala.mul(1.25).add(miekki).add(las.mul(.35)).mul(waga).mul(woda.oneMinus()));
         spad.addAssign(t.rg.sub(.5).mul(moc * 2).mul(sila));
         ton.addAssign(t.b.sub(.5).mul(sila).mul(.85));
       });
@@ -159,6 +160,10 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
       wynik.assign(mix(wynik, swiatloWody({ P, V, N: Nw, pion, slonce, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale }), woda));
     });
 
+    // Latarnie ulic i dróg: plamy światła na jezdni, gasną w pełnym dniu.
+    const noc = lf(spadek(.02, .17, pada.add(sp.max(0).mul(dzien).mul(cienGor)))), lampy = lf(A.lampy.mul(A.lampy).mul(wierzch));
+    wynik.addAssign(vec3(1, .60, .27).mul(kolor.mul(5.5).add(.16)).mul(lampy).mul(noc).mul(1.5));
+
     // Powietrze nad lądem rozprasza światło Słońca tam, gdzie ono dociera: dalekie grzbiety bledną.
     const H = 7000, dh = lf(U.wys.sub(h)), e1 = lf(exp(h.max(-500).div(-H))), e0 = lf(exp(clamp(U.wys, -500, 200000).div(-H)));
     // Na dalekim łuku obręczy promień wychodzi w próżnię: liczy się tylko odcinek przy samym celu.
@@ -178,5 +183,5 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     });
     return vec4(wynik, 1);
   })();
-  return { m, U };
+  return { m, U, doKrawedzi };
 }

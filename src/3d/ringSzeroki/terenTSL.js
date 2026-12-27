@@ -2,7 +2,8 @@
 // siatki, więc szum trafia w te same komórki co w double na procesorze. Zmiana tam = zmiana tutaj.
 import { Fn, If, Loop, abs, clamp, cos, float, floor, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
-import { ZLEBY, FALDY, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
+import { ZLEBY, FALDY, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
+import { DOL, S_RONDA, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
 
 const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
 /** Mapa węzłów jest dłuższa niż największa tekstura: pasy po `BOK_MAPY` węzłów leżą jeden nad drugim. */
@@ -140,6 +141,9 @@ export function generatorLadu(m, stale) {
       h.assign(lust.add(max(sz.mul(-.035).sub(1.6), naj.mul(.11))));
       lustro.assign(max(lustro, lust));
     });
+    // Płaski plac pod rondem.
+    const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());
+    If(plac.greaterThan(0), () => { h.assign(mix(h, PLAC[2], plac)); naj.assign(max(naj, plac.mul(4000))); lustro.assign(-1e4); });
     return { h, lustro, rzeka: naj, szer: sz, strome, blisko, h0, nr };
   };
 }

@@ -12,7 +12,10 @@ import { opisTekstury, probnikTekstury, tlumaczRysunek } from '../../tests/helpe
 v8.setFlagsFromString('--max-optimized-bytecode-size=8000000');
 const naSab = (a) => { if (a.buffer instanceof SharedArrayBuffer) return a; const b = new a.constructor(new SharedArrayBuffer(a.byteLength)); b.set(a); return b; };
 // Własne funkcje WGSL gry spoza `main` (zwój warpa w polu pasa) dają zero: w podglądzie nie ma skoku.
-const zerowe = (kod) => Object.fromEntries([...kod.matchAll(/^fn (?!main|tsl_)(\w+)/gm)].map((m) => [m[1], () => 0]));
+const zerowe = (kod) => Object.fromEntries([...kod.matchAll(/^fn (?!main|tsl_)(\w+)/gm)].map((m) => [m[1], WLASNE[m[1]] ?? (() => 0)]));
+const hasz = (x, y) => { const f = (v) => v - Math.floor(v); let a = f(x * .1031), b = f(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return f((a + b) * c); };
+hasz.skalar = true;
+const WLASNE = { haloHash12: hasz };
 const sr = (O) => { const G = O.g = new Float64Array(4); return { ...O, g: G, tekstury: Object.fromEntries(Object.entries(O.tekstury).map(([n, t]) => [n, probnikTekstury(t, G)])) }; };
 
 // ── Trójkąt w rzucie jednorodnym: działa też, gdy wierzchołek jest za okiem ──

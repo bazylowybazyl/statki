@@ -12,9 +12,13 @@ export function gruntLadu(k) {
   if (!k) return null;
   const L = utworzLad(k), q = {}, Z = { h: 0, gora: 0, spad: 0 }, r = L.r;
   const luk = new Float64Array(1);
-  function h(s, d) {
-    luk[0] = s;
-    return L.probka(L.przekrojT(luk), d, q).h;
+  // Pomiar w miejscu z bufora [s, d], wynik w q.h: liczby idą bez pakowania na stertę.
+  const gdzie = new Float64Array(2);
+  function zmierz() {
+    luk[0] = gdzie[0];
+    const p = L.przekrojT(luk);
+    L.q[0] = gdzie[1];
+    L.probkaT(p, q, 0);
   }
   // Odstęp liczony po osi danej ściany. Dodatni w przestrzeni, zero na powierzchni.
   function odstep(s, bok, z) {
@@ -32,7 +36,8 @@ export function gruntLadu(k) {
     if (rho2 > doR*doR || rho2 < od*od || !jestMapaLadu()) return false;
     luk[0] = r * (L.kat - Math.atan2(y, x));
     const ps = L.przekrojT(luk);
-    L.zarys(ps, Math.max(0, Math.min(ps.do, a.z - DOL)), Z);
+    L.q[0] = Math.max(0, Math.min(ps.do, a.z - DOL));
+    L.zarysT(ps, Z);
     // Stromizna rośnie najwyżej tak, że w promieniu okrętu grunt nie podskoczy ponad ten zapas.
     if (r + LICO - Z.gora - b.radius * (2 + 2*Z.spad) > Math.sqrt(rho2) && Z.spad < .5) return false;
     const gory = Z.spad > STROMO;
@@ -57,9 +62,13 @@ export function gruntLadu(k) {
           const D = a.z + R[6]*px + R[7]*py + R[8]*pz - DOL, B = Math.sqrt(X*X + Y*Y) - r;
           if (D <= wbicie || D >= GORA - DOL - wbicie || B >= PLECY - wbicie) continue;
           if (B <= LICO - NAJWYZEJ + wbicie) continue;
-          const S = r * (L.kat - Math.atan2(Y, X)), p = L.przekroj(S);
-          if (D >= p.do - wbicie || B - LICO + L.zarys(p, D, Z).gora <= wbicie) continue;
-          const w = B - LICO + L.probka(p, D, q).h;
+          const S = r * (L.kat - Math.atan2(Y, X));
+          luk[0] = S;
+          const p = L.przekrojT(luk);
+          L.q[0] = D;
+          if (D >= p.do - wbicie || B - LICO + L.zarysT(p, Z).gora <= wbicie) continue;
+          L.q[0] = D;
+          const w = B - LICO + L.probkaT(p, q, 0).h;
           if (w <= wbicie) continue;
           wbicie = Math.min(w, PLECY - B, D, p.do - D);
           strona = wbicie === w ? 0 : wbicie === PLECY - B ? 1 : wbicie === D ? 2 : 3;
@@ -73,8 +82,13 @@ export function gruntLadu(k) {
     if (strona === 0) {
       // Odsuwamy po promieniu, ale prędkość tracimy tylko w kierunku normalnej stoku.
       a.x -= c * wbicie; a.y -= t * wbicie;
-      const ds = (h(s + 16, d) - h(s - 16, d))/32;
-      nx = -c - t * ds; ny = -t + c * ds; nz = (h(s, d - 16) - h(s, d + 16))/32;
+      gdzie[0] = s + 16; gdzie[1] = d; zmierz();
+      let ds = q.h; gdzie[0] = s - 16; zmierz();
+      ds = (ds - q.h)/32;
+      gdzie[0] = s; gdzie[1] = d - 16; zmierz();
+      let dz = q.h; gdzie[1] = d + 16; zmierz();
+      dz = (dz - q.h)/32;
+      nx = -c - t * ds; ny = -t + c * ds; nz = dz;
     } else if (strona === 1) {
       nx = c; ny = t; a.x += c * wbicie; a.y += t * wbicie;
     } else {

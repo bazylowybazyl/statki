@@ -108,6 +108,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       default:
     }
     const nazwa = t.startsWith('tsl_mod_') ? 'mod' : /^tsl_coord_clampS_clamp_/.test(t) ? 'nasycone' : /^tsl_coord_repeatS_repeat_/.test(t) ? 'fract' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
+    if (FUNKCJE[nazwa].skalar) return { r: 'f', s: [licz('f', `F_${nazwa}(${S.flatMap((e) => e.s).join(',')})`)] };      // funkcja wektora o wyniku liczbowym
     const n = Math.max(...S.map((e) => e.s.length)); return { r: S[0].r, s: Array.from({ length: n }, (_, i) => licz(S[0].r, `F_${nazwa}(${S.map((e) => skl(e, i)).join(',')})`)) };
   }
   const uzyteU = new Set(), uzyteB = new Set(), uzyteT = new Set(), zStalymi = (f) => { const zapas = przed; przed = []; const k = f(), s = przed.join(''); przed = zapas; return s ? s + k : k; };

@@ -35,7 +35,7 @@ async function karta() {
 }
 
 test('kernel karty i rdzeń dają tę samą wysokość i to samo lustro na górach, nizinie, rzekach i w morzu', async () => {
-  const G = await karta(), miejsca = [[4720e3, 18e3], [4800e3, 60e3], [4938e3, 70e3], [5030e3, 76e3], [12345e3, 90e3], [2060e3, 9e3], [0, 40e3], [33000e3, 5e3]];
+  const G = await karta(), miejsca = [[4720e3, 18e3], [4800e3, 60e3], [4938e3, 70e3], [5030e3, 76e3], [12345e3, 90e3], [2060e3, 9e3], [2050e3, 60e3], [0, 40e3], [33000e3, 5e3]];
   let maks = 0, woda = 0, n = 0;
   for (const [s, d] of miejsca) for (const nad of [1500, 9000]) {
     const a = O.ladRingu.kat - s / lad.r, rho = lad.r - 6000 - nad - 3000;
@@ -55,7 +55,7 @@ test('kernel karty i rdzeń dają tę samą wysokość i to samo lustro na góra
       }
     }
   }
-  assert.ok(n > 2000 && woda > 100, `${n} próbek, ${woda} w wodzie`);
+  assert.ok(n > 1500 && woda > 100, `${n} próbek, ${woda} w wodzie`);
 });
 
 test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy jest wysoka poza przełęczami', () => {

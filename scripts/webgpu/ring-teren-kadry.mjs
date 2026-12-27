@@ -10,9 +10,11 @@ export const KADRY = {
   most: { s: 4966, d: 69, nad: 7600, kurs: -24, kat: 2 },
   pola: { s: 4655, d: 88, nad: 5000, kurs: 20, kat: -26 },
   las: { s: 4640, d: 62, nad: 900, kurs: 30, kat: -12 },
-  ziemia: { s: 1100, d: 75, nad: 5200, kurs: 10, kat: -12 },
-  noc: { s: 12000, d: 70, nad: 5200, kurs: 12, kat: -14 },
+  ziemia: { s: 3300, d: 75, nad: 6500, kurs: 30, kat: -10 },
+  noc: { s: 12000, d: 75, nad: 8800, kurs: 10, kat: -16 },
   orbita: { s: 4300, d: 260, nad: 420000, kurs: 22, kat: -30 },
+  miasto: { s: 4640.2, d: 85.4, nad: 1500, kurs: 0, kat: -24 },
+  miastoNoc: { s: 12000, d: 70, nad: 2600, kurs: 12, kat: -20 },
   nadLadem: { s: 5312, d: 72.5, nad: 9100, kurs: 5, kat: -30 },
   brzeg: { s: 4926, d: 60, nad: 260, kurs: -35, kat: -8 }
 };

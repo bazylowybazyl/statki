@@ -1,107 +1,135 @@
-// Kwartały małych miast. Pole ma około 10 × 10 km. Całkowita liczba pól po obwodzie
-// pozwala adresować oba końce łuku z dokładnie tym samym przesunięciem jak w materiale.
-import { POLA, SIEC } from './siatka.js';
+// OSADY I DROGI LĄDU (czyste). Kratka 10,3 km ma najwyżej jedną osadę: wieś, miasteczko albo miasto, na płaskim gruncie,
+// nie w wodzie. Drogi łączą sąsiadów łagodnymi łukami. Tabelę liczymy raz z mapy; ulice i place maluje z niej karta
+// (`src/3d/ringSzeroki/osadyTSL.js`), a domy stawia ten plik na tych samych kwartałach. Wzory kwartałów są w obu plikach.
+import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, mapaLadu } from './mapa.js';
+import { mieszaj32 } from './teren.js';
 
-const KOLUMNY = 4096, RZAD = 10000, ZASIEG = 25000;
-const PROMIEN = 3, OKNO = 2 * PROMIEN + 1, MAKS = OKNO * OKNO * 24;
-const BRYLA = [
-  0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7,
-  0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5,
-  2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7
-];
+export const LOG_KRATKI = 13, KRATKA = 1 << LOG_KRATKI, KOLUMN = ILE_JEDN / KRATKA, RZEDOW = 15;
+/** Kwartał z połową ulic po bokach [m] i połowa szerokości ulicy. */
+export const KWARTAL = [150, 110], POL_ULICY = 9;
+export const RODZAJ = { wies: 1, miasteczko: 2, miasto: 3 };
+/** Rodzaje kwartałów: park, wieże, pierzeje, domy z ogrodami, duży blok. */
+export const KW = { park: 0, wieze: 1, pierzeje: 2, domy: 3, blok: 4 };
+/** Drogi z kratki: ku (1, 0), (0, 1), (1, 1), (1, −1). */
+export const KIERUNKI = [[1, 0], [0, 1], [1, 1], [1, -1]];
+/** Szerokość drogi lokalnej i głównej [m]. */
+export const DROGA = [15, 34];
 
-export function osadyLadu(lad) {
-  const O = lad.obwod, W = lad.szerokosc, skalaDali = Math.min(W, O / SIEC.baza);
-  const dane = {}, indeks = new Uint32Array(MAKS * BRYLA.length);
-  for (const [pole, n] of Object.entries(POLA)) dane[pole] = new Float32Array(MAKS * 8 * n);
-  for (let i = 0; i < MAKS; i++) for (let j = 0; j < BRYLA.length; j++) indeks[i * BRYLA.length + j] = 8 * i + BRYLA[j];
-  const { position, lokalna, adresLadu, gleba } = dane;
-  const q = { h: 0, woda: 0, las: 0 }, xyz = { x: 0, y: 0, z: 0 };
-  let ziarno = 0, ile = 0, kolumna = -1, rzad = -1;
-  function los() {
-    ziarno ^= ziarno << 13;
-    ziarno ^= ziarno >>> 17;
-    ziarno ^= ziarno << 5;
-    return (ziarno >>> 0) / 4294967296;
-  }
-  function zapisz(k, p, s, d, h, moc) {
-    lad.punkt(p, d, h, xyz);
-    for (let i = 0; i < 3; i++) {
-      const t = i === 0 ? xyz.x : i === 1 ? xyz.y : xyz.z;
-      const grubo = Math.round(t / SIEC.krok) * SIEC.krok;
-      position[k * 3 + i] = grubo;
-      lokalna[k * 3 + i] = t - grubo;
-    }
-    const b = k * 4;
-    adresLadu[b] = s / O;
-    adresLadu[b + 1] = d / p.do;
-    adresLadu[b + 3] = 3;
-    gleba[b] = d;
-    gleba[b + 1] = h;
-    gleba[b + 2] = q.woda;
-    gleba[b + 3] = moc;
-  }
+const bit = (h, od, ile) => (h >>> od & ((1 << ile) - 1)) / ((1 << ile) - 1);
 
-  function kwartal(s, d, cos, sin, wieza) {
-    const a = wieza ? 65 : 28 + 24 * los(), b = wieza ? 90 : 43 + 34 * los();
-    const wys = wieza ? 138 + 88 * los() : 38 + 60 * los(), moc = .24 + .76 * los();
-    const h = lad.probka(lad.przekroj(s), d, q).h;
-    if (q.woda >= -305) return;
-    for (let i = 0; i < 4; i++) {
-      // Styczna do łuku × kierunek w głąb wskazuje dach tylko po wewnętrznej stronie obręczy.
-      const x = i === 1 || i === 2 ? a : -a, y = i < 2 ? -b : b;
-      const luk = s + x * cos - y * sin, glab = d + x * sin + y * cos;
-      const p = lad.przekroj(luk);
-      if (glab <= 0 || glab >= p.do) return;
-      lad.probka(p, glab, q);
-      // Tekstury w materiale przesuwają brzeg wody najwyżej o (470 + 112 + 19) / 2 m.
-      if (q.woda >= -305 || q.las >= .80 || Math.abs(q.h - h) > 22) return;
-      // Fundament pod gruntem, dach poziomy. Przekroje dzielą pamięć, więc zapisujemy oba końce od razu.
-      zapisz(ile * 8 + i, p, luk, glab, q.h - 24, moc);
-      zapisz(ile * 8 + i + 4, p, luk, glab, h + wys, moc);
-    }
-    ile++;
+/**
+ * Tabela kratek, 8 liczb na kratkę: [x, d — miejsce w kratce w jednostkach, promień [m] (0 — nikt nie mieszka), kąt,
+ * bity dróg (1 << k — jest droga ku KIERUNKI[k], 16 << k — główna), rodzaj, skrót / 2¹⁶, —].
+ */
+export function tabelaOsad(lad) {
+  const m = mapaLadu(), T = new Float32Array(KOLUMN * RZEDOW * 8), W = lad.szerokosc / lad.jednostka, seed = lad.seed;
+  const wez = (X, D) => { const x = ((Math.round(X / WEZEL) - m.x0) % m.nx + m.nx) % m.nx, y = Math.max(0, Math.min(m.ny - 1, Math.round(D / WEZEL))); return y * m.nx + x; };
+  const wys = (i) => m.h[i] * KROK_H + ZERO_H, woda = (i) => m.bajt[i] >> 4 === 15;
+  for (let j = 0; j < RZEDOW; j++) for (let i = 0; i < KOLUMN; i++) {
+    const h = mieszaj32(i, j, seed + 5501 | 0), g = mieszaj32(i, j, seed + 7703 | 0), o = (j * KOLUMN + i) * 8;
+    const x = 1400 + Math.round(bit(h, 0, 10) * 5390), d = 1400 + Math.round(bit(h, 10, 10) * 5390), X = i * KRATKA + x, D = j * KRATKA + d;
+    T[o] = x; T[o + 1] = d; T[o + 6] = h >>> 16;
+    const los = h >>> 24 & 15, rodzaj = los < 2 ? RODZAJ.miasto : los < 7 ? RODZAJ.miasteczko : RODZAJ.wies;
+    const r = rodzaj === 3 ? 900 + 520 * bit(g, 0, 8) : rodzaj === 2 ? 430 + 380 * bit(g, 0, 8) : 190 + 190 * bit(g, 0, 8);
+    T[o + 3] = bit(g, 8, 10) * Math.PI; T[o + 5] = rodzaj;
+    if (D < 5000 || D > W - 5500 || (g >>> 20 & 15) < 1) continue;
+    const c = wez(X, D), z = wys(c); let dobre = !woda(c) && z < 760 && z > 62;
+    for (let k = 0; k < 8 && dobre; k++) { const q = wez(X + [2, 2, 0, -2, -2, -2, 0, 2][k] * WEZEL, D + [0, 2, 2, 2, 0, -2, -2, -2][k] * WEZEL); dobre = Math.abs(wys(q) - z) < 90 && !(rodzaj === 3 && woda(q)); }
+    if (dobre) T[o + 2] = r;
   }
+  for (let j = 0; j < RZEDOW; j++) for (let i = 0; i < KOLUMN; i++) {
+    const o = (j * KOLUMN + i) * 8; if (!T[o + 2]) continue;
+    let bity = 0;
+    for (let k = 0; k < 4; k++) {
+      const jj = j + KIERUNKI[k][1]; if (jj < 0 || jj >= RZEDOW) continue;
+      const q = (jj * KOLUMN + (i + KIERUNKI[k][0]) % KOLUMN) * 8; if (!T[q + 2]) continue;
+      if (k > 1 && (mieszaj32(i, j, seed + 31 * k | 0) & 7) > 2) continue;
+      // Droga omija jeziora i strome zbocza: gdy na łuku trafia na wodę, nie powstaje wcale.
+      let wolna = true, pop = NaN;
+      for (let t = 0; t <= 12 && wolna; t++) { const p = punktDrogi(T, i, j, k, t / 12, PUNKT), n = wez(p.X, p.D), z = wys(n); wolna = !woda(n) && z < 950 && !(Math.abs(z - pop) > 75); pop = z; }
+      if (!wolna) continue;
+      bity |= 1 << k; if (T[o + 5] + T[q + 5] >= 4) bity |= 16 << k;
+    }
+    T[o + 4] = bity;
+  }
+  return T;
+}
 
-  function osada(i, j) {
-    const s = (i + .5 + .27 * Math.sin(i * 2.375 + j * 4.125)) * O / KOLUMNY;
-    const d = (j + .5 + .27 * Math.sin(i * 4.0625 - j * 2.4375)) * RZAD;
-    const p = lad.przekroj(s);
-    if (d < 0 + 2000 || d > p.do - 2000) return;
-    lad.probka(p, d, q);
-    if (q.woda >= -180 || q.las >= .70 || q.h >= 450) return;
-    // Położenie pola i wysokość z generatora świata ustalają plan niezależnie od kierunku lotu.
-    ziarno = (Math.imul(i * 32 + j, 0x9e3779b1) ^ ((q.h) * 1000 | 0)) || 1;
-    const kat = 2 * Math.PI * los(), cos = Math.cos(kat), sin = Math.sin(kat);
-    const nx = 3 + (los() * 4 | 0), ny = 3 + (los() * 2 | 0), start = ile;
-    for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) {
-      const rog = (x === 0 || x === nx - 1) && (y === 0 || y === ny - 1);
-      if (los() < (rog ? .36 : .06)) continue;
-      const a = (x - (nx - 1) / 2) * 160 + 14 * (los() - .5);
-      const b = (y - (ny - 1) / 2) * 212 + 18 * (los() - .5);
-      kwartal(s + a * cos - b * sin, d + a * sin + b * cos, cos, sin, x === (nx >> 1) && y === (ny >> 1) && los() < .67);
-    }
-    if (ile - start < 6) ile = start;
-  }
+const PUNKT = { X: 0, D: 0, dx: 0, dy: 0 };
+/** Punkt drogi k z kratki (i, j): cięciwa między osadami i dwie fale w poprzek, z zerem na końcach. */
+export function punktDrogi(T, i, j, k, t, out) {
+  const o = (j * KOLUMN + i) * 8, [di, dj] = KIERUNKI[k], q = ((j + dj) * KOLUMN + (i + di) % KOLUMN) * 8;
+  const ax = T[o], ay = T[o + 1], bx = T[q] + di * KRATKA, by = T[q + 1] + dj * KRATKA, dx = bx - ax, dy = by - ay;
+  const s = T[o + 6], a1 = ((s * (k + 1) % 97) / 96 - .5) * .22, a2 = ((s * (k + 3) % 89) / 88 - .5) * .13, f = a1 * Math.sin(Math.PI * t) + a2 * Math.sin(2 * Math.PI * t);
+  out.X = i * KRATKA + ax + dx * t - dy * f; out.D = j * KRATKA + ay + dy * t + dx * f;
+  out.dx = dx; out.dy = dy;
+  return out;
+}
 
-  function ustaw(u, v, dal) {
-    if (dal * skalaDali > ZASIEG) {
-      if (kolumna === -2) return -1;
-      kolumna = -2;
-      return 0;
-    }
-    // Rozwinięcie V biegnie od lokalnej krawędzi (zmiennej nad portami), pole osad od stałego zera.
-    const koniec = lad.przekroj(u * O).do;
-    const i = Math.floor((u - Math.floor(u)) * KOLUMNY), j = Math.floor((v * koniec) / RZAD);
-    if (kolumna === i && rzad === j) return -1;
-    kolumna = i;
-    rzad = j;
-    ile = 0;
-    for (let x = i - PROMIEN; x <= i + PROMIEN; x++) {
-      const ix = x & (KOLUMNY - 1);
-      for (let y = Math.max(0, j - PROMIEN); y <= j + PROMIEN && y * RZAD < W; y++) osada(ix, y);
-    }
-    return ile * BRYLA.length;
+/** Czy kwartał (u, v) osady o skrócie `s` jest zabudowany i jaki: −1 — pole. `rr` — odległość środka od centrum / promień. */
+export function kwartal(s, rodzaj, u, v, rr) {
+  const h = mieszaj32(u, v, s), los = (h & 1023) / 1023;
+  if (rr + (los - .5) * .42 > .86) return -1;
+  const l = (h >>> 10 & 1023) / 1023, r = rr + (l - .5) * .3;
+  if (rodzaj === RODZAJ.wies) return l < .10 ? KW.park : KW.domy;
+  if (l > .90) return KW.park;
+  if (rodzaj === RODZAJ.miasteczko) return r < .24 ? (l < .30 ? KW.blok : KW.pierzeje) : r < .52 ? KW.pierzeje : KW.domy;
+  return r < .26 ? (l < .55 ? KW.wieze : KW.blok) : r < .60 ? (l < .16 ? KW.blok : KW.pierzeje) : r < .74 ? KW.pierzeje : KW.domy;
+}
+
+/** Ulice są pogięte: miejsce w siatce kwartałów = miejsce w terenie + ugięcie. Fale mają setki metrów, więc kwartały zostają proste. */
+export const UGIECIE = [[74, 1130, .9], [52, 1490, 2.3]];
+function zUlic(x, y, s, out) {
+  // Odwrotność ugięcia: trzy przybliżenia zostawiają mniej niż pół metra.
+  let a = x, b = y;
+  for (let k = 0; k < 4; k++) { const f = UGIECIE[0][0] * Math.sin(b * 2 * Math.PI / UGIECIE[0][1] + UGIECIE[0][2] + s), g = UGIECIE[1][0] * Math.sin(a * 2 * Math.PI / UGIECIE[1][1] + UGIECIE[1][2] + 2 * s); a = x - f; b = y - g; }
+  out[0] = a; out[1] = b;
+  // Kąt pierzei względem prostej siatki.
+  out[2] = -Math.atan(UGIECIE[1][0] * 2 * Math.PI / UGIECIE[1][1] * Math.cos(a * 2 * Math.PI / UGIECIE[1][1] + UGIECIE[1][2] + 2 * s));
+  return out;
+}
+const UL = [0, 0, 0];
+
+/**
+ * Domy jednej osady: wywołuje `dom(x, y, kąt, rodzina, los)` z miejscem w metrach od środka osady, w osiach (obwód, w głąb).
+ * `rodzina` wybiera modele w obrazie.
+ */
+export function domyOsady(T, i, j, dom) {
+  const o = (j * KOLUMN + i) * 8, r = T[o + 2]; if (!r) return;
+  const s = T[o + 6] | 0, rodzaj = T[o + 5], c = Math.cos(T[o + 3]), z = Math.sin(T[o + 3]), nu = Math.ceil(r / KWARTAL[0]) + 1, nv = Math.ceil(r / KWARTAL[1]) + 1;
+  for (let v = -nv; v < nv; v++) for (let u = -nu; u < nu; u++) {
+    const cx = (u + .5) * KWARTAL[0], cy = (v + .5) * KWARTAL[1], rr = Math.sqrt(cx * cx + cy * cy) / r, k = kwartal(s, rodzaj, u, v, rr);
+    if (k <= KW.park) continue;
+    const h = mieszaj32(v, u, s + 17 | 0), los = (n) => (mieszaj32(h, n, 911) >>> 8) / 16777216;
+    const postaw = (x, y, kat, rodzina, l) => { zUlic(cx + x, cy + y, s % 7, UL); dom(UL[0] * c - UL[1] * z, UL[0] * z + UL[1] * c, T[o + 3] + kat + UL[2], rodzina, l); };
+    if (k === KW.wieze) { postaw(-34, 0, Math.PI / 2, 'wieza', los(1)); postaw(33, 0, 0, 'wieza', los(2)); }
+    else if (k === KW.blok) postaw(0, 0, 0, 'blok', los(1));
+    else if (k === KW.pierzeje) for (let a = 0; a < 4; a++) for (const b of [-1, 1]) { const l = los(a * 2 + (b > 0)); if (l < .93) postaw((a - 1.5) * 32.5, b * 31, b > 0 ? 0 : Math.PI, 'pierzeja', l); }
+    else for (let a = 0; a < 3; a++) for (const b of [-1, 1]) { const l = los(a * 2 + (b > 0)); if (l < .84) postaw((a - 1) * 43 + (l - .4) * 9, b * (26 + 6 * l), (b > 0 ? 0 : Math.PI) + (l - .4) * .25, 'dom', l); }
   }
-  return { dane, indeks, ustaw };
+}
+
+/**
+ * Mosty na drogach wychodzących z kratki: `most(X, D, cos, sin, długość [m], pokład [m])`. Droga idzie dołem, więc szukamy odcinków
+ * łuku w korycie rzeki; pokład leży nad lustrem i oboma brzegami.
+ */
+export function mostyKratki(T, lad, i, j, most) {
+  const o = (j * KOLUMN + i) * 8, bity = T[o + 4], q = {}, JED = lad.jednostka;
+  const sprawdz = (P) => { lad.probka(lad.przekroj(P.X * JED), P.D * JED, q); return q.rzeka; };
+  for (let k = 0; k < 4; k++) {
+    if (!(bity & 1 << k)) continue;
+    punktDrogi(T, i, j, k, 0, PUNKT);
+    const dl = Math.sqrt(PUNKT.dx * PUNKT.dx + PUNKT.dy * PUNKT.dy) * JED, n = Math.ceil(dl / 20);
+    let od = -1, wys = -1e9;
+    for (let t = 1; t < n; t++) {
+      punktDrogi(T, i, j, k, t / n, PUNKT);
+      const mokro = sprawdz(PUNKT) < 14;
+      if (mokro) { if (od < 0) od = t; wys = Math.max(wys, q.h, q.lustro); }
+      else if (od >= 0) {
+        const a = { ...punktDrogi(T, i, j, k, (od - 2.5) / n, PUNKT) }, b = punktDrogi(T, i, j, k, (t + 1.5) / n, PUNKT), dx = (b.X - a.X) * JED, dy = (b.D - a.D) * JED, l = Math.sqrt(dx * dx + dy * dy);
+        if (l < 4200) most((a.X + b.X) / 2, (a.D + b.D) / 2, dx / l, dy / l, l, wys + 13);
+        od = -1; wys = -1e9;
+      }
+    }
+  }
 }

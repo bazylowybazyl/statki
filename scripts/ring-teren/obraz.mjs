@@ -19,7 +19,7 @@ if (!isMainThread) {
     load: (x, y, z) => { const i = (z * bok * bok + y * bok + x) * kan, b = t instanceof Uint8Array ? 1 / 255 : 1; for (let k = 0; k < kan; k++) v4[k] = t[i + k] * b; return v4; }
   });
   const lustra = { 'Ląd: mapa wysokości': { load: (x, y) => { const h = m.h[adres(x, y)]; return [(h >> 8) / 255, (h & 255) / 255, 0, 1]; } }, 'Ląd: lustra i zlewnie': { load: (x, y) => [m.bajt[adres(x, y)] / 255, 0, 0, 1] },
-    'Ląd: wysokość': tab(okna.wys, 1), 'Ląd: brzeg i głębokość': tab(okna.ksztalt, 4), 'Ląd: spadek i horyzont': tab(okna.spadek, 4), 'Ląd: barwa': tab(okna.barwa, 4) };
+    'Ląd: wysokość': tab(okna.wys, 1), 'Ląd: brzeg i głębokość': tab(okna.ksztalt, 4), 'Ląd: spadek i horyzont': tab(okna.spadek, 4), 'Ląd: barwa': tab(okna.barwa, 4), 'Ląd: latarnie': { store: ([x, y, z], v) => { const i = (z * bok * bok / 4 + y * bok / 2 + x) * 4; for (let k = 0; k < 4; k++) okna.swiatlo[i + k] = Math.max(0, Math.min(255, Math.round(v[k] * 255))); } } };
   let O = null, f = null;
   parentPort.on('message', (z) => {
     if (z.kernel) {
@@ -51,17 +51,18 @@ if (!isMainThread) {
   const uklad = zbudujDuzyUklad(20261213), ziemia = uklad.planets.find((p) => p.ringTN), o = ziemia.ringTN.plan.orbita, S = ziemia.ringTN.plan.srodek, SUN = uklad.SUN;
   const kule = kuleFizyki(uklad, { X: 0, Y: 0 }), dane = daneCialZKul(kule.map((k) => ({ ...k, y: -k.y })), uklad.planets); cien.ustawDaneCial(dane);
   const RY = await utworzRysownik(), { THREE } = RY, scena = new THREE.Scene(), C = { scene: scena, warmup: { add() {} }, addFxStep() {} }, lad = utworzLad(o);
-  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
+  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }, null, a.domy ? await modeleTN() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
   // Tekstury z danymi dostają mipmapy: na karcie liczy je three.
   for (const t of [mapaPodloza(true), mapaPodloza(false)]) mipmapy(t); 
-  const okna = { wys: new Float32Array(new SharedArrayBuffer(n * 4)), ksztalt: new Uint8Array(new SharedArrayBuffer(n * 4)), spadek: new Float32Array(new SharedArrayBuffer(n * 16)), barwa: new Uint8Array(new SharedArrayBuffer(n * 4)) };
+  const SWIATLO = { color: { r: 1, g: .88, b: .72 }, intensity: 1.45 };      // światło Słońca gry
+  const okna = { wys: new Float32Array(new SharedArrayBuffer(n * 4)), ksztalt: new Uint8Array(new SharedArrayBuffer(n * 4)), spadek: new Float32Array(new SharedArrayBuffer(n * 16)), barwa: new Uint8Array(new SharedArrayBuffer(n * 4)), swiatlo: new Uint8Array(new SharedArrayBuffer(n)) };
   for (const k of Object.keys(okna)) T[k].image.data = okna[k];
   const watki = Array.from({ length: WATKI }, () => { const w = new Worker(new URL(import.meta.url), { workerData: { m: { nx: m.nx, ny: m.ny, h: m.h, bajt: m.bajt }, okna, bok: N }, resourceLimits: { maxOldGenerationSizeMb: 1200 } }); w.on('error', (e) => { console.error(e); process.exit(1); }); return w; });
   const jedno = (w, z) => new Promise((ok) => { w.once('message', ok); w.postMessage(z); });
   const bufory = new Map(), wspolny = (q) => { if (Array.isArray(q)) return Float32Array.from(q.flatMap((v) => typeof v === 'number' ? [v] : [v.x, v.y, v.z, v.w])); if (q.length < 5000) return sab(q); if (!bufory.has(q)) bufory.set(q, sab(q)); return bufory.get(q); };
   async function licz(kernel) {
     RY.renderer.compute(kernel);
-    const lustra = new Map([T.wys, T.ksztalt, T.spadek, T.barwa, obraz.wypiek.mapa.wys, obraz.wypiek.mapa.bajt].map((t) => [t, t.name])), { kod, O } = srodowisko(RY.renderer, kernel, lustra), pr = (v) => typeof v === 'number' ? v : { x: v.x, y: v.y, z: v.z, w: v.w };
+    const lustra = new Map([T.wys, T.ksztalt, T.spadek, T.barwa, T.swiatlo, obraz.wypiek.mapa.wys, obraz.wypiek.mapa.bajt].map((t) => [t, t.name])), { kod, O } = srodowisko(RY.renderer, kernel, lustra), pr = (v) => typeof v === 'number' ? v : { x: v.x, y: v.y, z: v.z, w: v.w };
     const uniformy = {}, buf = {}; for (const k of Object.keys(O.uniformy)) uniformy[k] = pr(O.uniformy[k]); for (const k of Object.keys(O.bufory)) buf[k] = wspolny(O.bufory[k]);
     await Promise.all(watki.map((w) => jedno(w, { kernel: { kod, uniformy, bufory: buf, tekstury: O.tekstury } })));
     let nr = 0; const ile = obraz.okna.stan.punktow; await Promise.all(watki.map(async (w) => { while (nr < ile) { const od = nr; nr += 6000; await jedno(w, { od, do: Math.min(ile, od + 6000) }); } }));
@@ -71,15 +72,22 @@ if (!isMainThread) {
     const przod = [0, 1, 2].map((i) => St[i] * Math.cos(ku) * Math.cos(p) - R[i] * Math.sin(p) - (i === 2 ? Math.sin(ku) * Math.cos(p) : 0)), rho = o.r - 6000 - k.nad, oko = [S.x + rho * R[0], S.y + rho * R[1], -150000 + k.d * 1000];
     const kam = new THREE.PerspectiveCamera(k.fov ?? 50, szer / wys, 20, 4e7); kam.up.set(-R[0], -R[1], 0); kam.position.set(...oko); kam.lookAt(oko[0] + przod[0] * 1e4, oko[1] + przod[1] * 1e4, oko[2] + przod[2] * 1e4); kam.updateMatrixWorld(true);
     obraz.naraz(99); obraz.ustaw({ position: kam.position, przod, fov: k.fov ?? 50, viewW: szer, viewH: wys });
-    const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
+    if (obraz.domy) for (let q = 0; q < 60; q++) { obraz.domy.ustaw(obraz.okna.stan, obraz.kam); obraz.podpory.ustaw(obraz.okna.stan, obraz.kam, obraz.domy.mosty); }
+    const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
     if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
-    const w = await RY.rysuj({ siatki: [obraz.model], kamera: kam, szer, wys, watki: WATKI });
-    zapiszPng(`${katalog}/${nazwa}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby}`);
+    const w = await RY.rysuj({ siatki: [obraz.model, ...(obraz.domy?.listy.filter((q) => q.n).map((q) => q.mesh) ?? []), ...obraz.podpory.siatki.filter((q) => q.visible)], kamera: kam, szer, wys, watki: WATKI });
+    zapiszPng(`${katalog}/${nazwa}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby}, domy ${obraz.domy?.stan()} ${JSON.stringify(w.stat.siatki)}`);
   }
   for (const w of watki) w.terminate();
   process.exit(0);
 
+  async function modeleTN() {
+    const M = await import('../../src/3d/haloRing/terraNova/modele.js'), b = gunzipSync(readFileSync(new URL('../../assets/terra-nova/tn2.bin', import.meta.url))), r = M.WIERZCHOLKI * 16;
+    const px = new Uint8Array(b.subarray(r)); for (let i = 0; i < px.length; i++) if ((i & 3) < 3) { const v = px[i] / 255; px[i] = Math.round(255 * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); }      // na karcie rozkodowuje to format sRGB
+    const atlas = new THREE.DataTexture(px, M.BOK_ATLASU, M.BOK_ATLASU); atlas.magFilter = THREE.LinearFilter; atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.needsUpdate = true; mipmapy(atlas);
+    return { dane: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + r)), atlas };
+  }
   function mipmapy(t) {
     let { data, width: w, height: h } = t.image; const kan = data.length / w / h; t.mipmaps = [{ data, width: w, height: h }];
     while (w > 1) { const W = w >> 1, H = h >> 1, d = new Uint8Array(W * H * kan); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < kan; k++) d[(y * W + x) * kan + k] = (data[(2 * y * w + 2 * x) * kan + k] + data[(2 * y * w + 2 * x + 1) * kan + k] + data[((2 * y + 1) * w + 2 * x) * kan + k] + data[((2 * y + 1) * w + 2 * x + 1) * kan + k] + 2) >> 2; data = d; w = W; h = H; t.mipmaps.push({ data, width: w, height: h }); }

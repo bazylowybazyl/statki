@@ -1,77 +1,70 @@
+// Osady lądu: miejsca na płaskim i suchym gruncie, drogi bez wjazdu w wodę, domy na kwartałach malowanych przez kartę.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAPA_LADU as M } from './helpers/ladRingu.mjs';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
-import { POLA, SIEC } from '../src/game/ringSzeroki/siatka.js';
-import { osadyLadu } from '../src/game/ringSzeroki/osady.js';
-import { DOL, LICO } from '../src/game/ringSzeroki/wymiary.js';
+import { KOLUMN, KRATKA, KW, KWARTAL, KIERUNKI, POL_ULICY, RODZAJ, RZEDOW, domyOsady, kwartal, mostyKratki, punktDrogi, tabelaOsad } from '../src/game/ringSzeroki/osady.js';
+import { filary, FILARY, NOGA, WYS_KILA, odsuniecieNogi, TOR } from '../src/game/ringSzeroki/podpory.js';
 
-const teren = (seed = 20261213) => utworzLad({ ladRingu: { r: 6721000, kat: 1.0044, seed } });
-const blisko = (a, b, eps) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ ' + b);
+const lad = utworzLad({ ladRingu: { r: 6721000, kat: 1.0044487790733476, seed: 20261213 } }), T = tabelaOsad(lad), J = lad.jednostka, q = {};
+const probka = (X, D) => lad.probka(lad.przekroj(X * J), D * J, q);
 
-test('osady mają format lądu, stałe bufory, zawijają się przy R01 i wracają po oddaleniu', () => {
-  {
-    const m = osadyLadu(teren()), { indeks, dane } = m;
-    const bajty = indeks.byteLength + Object.values(dane).reduce((n, a) => n + a.byteLength, 0);
-    assert.ok(2 * bajty < 5_000_000);
-    assert.ok(indeks instanceof Uint32Array);
-    for (const [pole, liczba] of Object.entries(POLA)) {
-      assert.ok(dane[pole] instanceof Float32Array);
-      assert.equal(dane[pole].length, indeks.length / 36 * 8 * liczba);
-    }
-    const n = m.ustaw(0, .5, 0);
-    assert.ok(n > 0 && n <= indeks.length);
-    assert.equal(m.ustaw(1, .5, 0), -1);
-    assert.equal(m.ustaw(.000001, .5, .01), -1);
-    const adres = dane.adresLadu.slice(0, n / 36 * 32);
-    const u = adres.filter((_, j) => j % 4 === 0);
-    assert.ok(Math.min(...u) < .001 && Math.max(...u) > .999);
-    assert.equal(m.ustaw(.23, .6, 1), 0);
-    assert.equal(m.ustaw(.24, .6, 1), -1);
-    assert.ok(m.ustaw(.24, .6, 0) >= 0);
-    assert.equal(m.ustaw(0, .5, 0), n);
-    assert.deepEqual(dane.adresLadu.subarray(0, adres.length), adres);
-    assert.equal(m.indeks, indeks);
-    assert.equal(m.dane, dane);
-    const inne = osadyLadu(teren(7));
-    inne.ustaw(0, .5, 0);
-    assert.notDeepEqual(inne.dane.adresLadu.subarray(0, adres.length), adres);
+test('osady stoją na płaskim gruncie nad wodą, w granicach lądu, tak samo przy każdym starcie', () => {
+  assert.deepEqual(tabelaOsad(lad), T);
+  const ile = [0, 0, 0, 0]; let zalane = 0, n = 0;
+  for (let j = 0; j < RZEDOW; j++) for (let i = 0; i < KOLUMN; i++) {
+    const o = (j * KOLUMN + i) * 8; if (!T[o + 2]) continue;
+    ile[T[o + 5]]++; if ((i * 7 + j) % 23) continue;
+    probka(i * KRATKA + T[o], j * KRATKA + T[o + 1]); n++;
+    assert.ok(q.h < 1000 && q.strome < .6);
+    if (q.woda > 0) zalane++;
   }
+  assert.ok(ile[RODZAJ.wies] > ile[RODZAJ.miasteczko] && ile[RODZAJ.miasteczko] > ile[RODZAJ.miasto] && ile[RODZAJ.miasto] > 2000, String(ile));
+  assert.ok(zalane < n * .06, `${zalane} z ${n} środków w rzece`);
 });
 
-test('6–24 kwartały w osadzie, suche narożniki, fundamenty pod gruntem i dachy nad nim', () => {
-  {
-    const lad = teren(), m = osadyLadu(lad), O = lad.obwod;
-    const n = m.ustaw((103 * Math.PI / 180 - .92) / (2 * Math.PI), .53, 0);
-    const { position, lokalna, adresLadu, gleba } = m.dane, osady = new Map();
-    assert.ok(n > 0 && n % 36 === 0);
-    const xyz = k => [0, 1, 2].map(j => position[3 * k + j] + lokalna[3 * k + j]);
-    for (let k = 0; k < n / 36 * 8; k++) {
-      const [x, y, z] = xyz(k), b = 4 * k;
-      const d = z - DOL, h = lad.r + LICO - Math.sqrt(x*x+y*y);
-      const s = lad.r * (lad.kat - Math.atan2(y, x));
-      const p = lad.przekroj(s), grunt = lad.probka(p, d, {});
-      assert.ok(d > 0 && d < p.do);
-      assert.ok(grunt.woda < -214 && grunt.las < .801);
-      assert.ok(position[3 * k] % SIEC.krok === 0);
-      blisko(adresLadu[b], s / O, 1e-7);
-      blisko(adresLadu[b + 1], d / p.do, 1e-7);
-      assert.equal(adresLadu[b + 2], 0);
-      assert.equal(adresLadu[b + 3], 3);
-      blisko(gleba[b], d, .01);
-      blisko(gleba[b + 1], h, .001);
-      blisko(gleba[b + 2], grunt.woda, .01);
-      assert.ok(gleba[b + 3] > 0 && gleba[b + 3] <= 1);
-      if (k % 8 < 4) blisko(h, grunt.h - 24, .001);
-      else assert.ok(h > grunt.h + 15 && h < grunt.h + 250);
-      if (k % 8 === 0) {
-        const pole = Math.floor(adresLadu[b] * 4096) * 32 + Math.floor(d / 10000);
-        osady.set(pole, 1 + (osady.get(pole) || 0));
+test('drogi kończą się w osadach, mijają jeziora i morze, a nad każdą rzeką mają most', () => {
+  let drog = 0, mostow = 0, bez = 0, nadWoda = 0; const p = {};
+  for (let i = 440; i < 500; i++) for (let j = 0; j < RZEDOW; j++) {
+    const o = (j * KOLUMN + i) * 8, lista = [];
+    mostyKratki(T, lad, i, j, (X, D, c, s, dl, pokl) => lista.push([X, D, c, s, dl, pokl]));
+    mostow += lista.length;
+    for (const [X, D, c, s, dl, pokl] of lista) { assert.ok(Math.abs(c * c + s * s - 1) < 1e-9); probka(X, D); assert.ok(pokl > q.lustro + 5 && dl > 30 && dl < 4200); }
+    for (let k = 0; k < 4; k++) {
+      if (!(T[o + 4] & 1 << k)) continue;
+      drog++;
+      const [di, dj] = KIERUNKI[k], e = ((j + dj) * KOLUMN + i + di) * 8;
+      punktDrogi(T, i, j, k, 1, p); assert.ok(Math.abs(p.X - (i + di) * KRATKA - T[e]) < .01 && Math.abs(p.D - (j + dj) * KRATKA - T[e + 1]) < .01);
+      for (let t = 1; t < 60; t++) {
+        punktDrogi(T, i, j, k, t / 60, p); probka(p.X, p.D);
+        if (q.woda <= 0) continue;
+        nadWoda++;
+        if (q.rzeka < 0 && !lista.some(([X, D, , , dl]) => Math.hypot(p.X - X, p.D - D) * J < dl / 2 + 30)) bez++;
       }
     }
-    for (const ile of osady.values()) assert.ok(ile >= 6 && ile <= 24);
-    const a = xyz(m.indeks[6]), b = xyz(m.indeks[7]), c = xyz(m.indeks[8]);
-    const ab = b.map((x, i) => x - a[i]), ac = c.map((x, i) => x - a[i]);
-    const normalna = [0, 1, 2].map(i => ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3]);
-    assert.ok(normalna[0] * a[0] + normalna[1] * a[1] < 0);
   }
+  assert.ok(drog > 300 && mostow > 20 && nadWoda > 20, `${drog} dróg, ${mostow} mostów`);
+  assert.ok(bez <= nadWoda * .08, `${bez} z ${nadWoda} punktów nad rzeką bez mostu`);
+});
+
+test('domy mieszczą się w swoich kwartałach, a parki i pola zostają puste', () => {
+  let miasto = null;
+  for (let i = 440; i < 500 && !miasto; i++) for (let j = 6; j < 12; j++) if (T[(j * KOLUMN + i) * 8 + 2] && T[(j * KOLUMN + i) * 8 + 5] === RODZAJ.miasto) { miasto = [i, j]; break; }
+  const [i, j] = miasto, o = (j * KOLUMN + i) * 8, r = T[o + 2], rodziny = {}; let n = 0;
+  domyOsady(T, i, j, (x, y, kat, rodzina, los) => { n++; rodziny[rodzina] = (rodziny[rodzina] ?? 0) + 1; assert.ok(Math.hypot(x, y) < r * 1.25 + 160 && los >= 0 && los <= 1 && Number.isFinite(kat)); });
+  assert.ok(n > 300 && Object.keys(rodziny).length === 4, JSON.stringify(rodziny));
+  let parki = 0, pola = 0; for (let v = -20; v < 20; v++) for (let u = -20; u < 20; u++) { const k = kwartal(T[o + 6], RODZAJ.miasto, u, v, Math.hypot((u + .5) * KWARTAL[0], (v + .5) * KWARTAL[1]) / r); if (k === KW.park) parki++; else if (k < 0) pola++; }
+  assert.ok(parki > 3 && pola > 500 && POL_ULICY * 2 < 20);
+});
+
+test('filary toru stoją w dnie i sięgają kila na całym odcinku wzorcowym, także przez morze', () => {
+  const F = filary(lad); let wMorzu = 0;
+  assert.ok(F.length >= 30 && F.at(-1).s >= 5150000 && F[0].s === FILARY.od);
+  for (const f of F) {
+    if (f.lustro > 0) wMorzu++;
+    for (const zn of [-1, 1]) { lad.probka(lad.przekroj(f.s + zn * odsuniecieNogi(0)), f.d, q); assert.ok(f.grunt < q.grunt + 40, `stopa nad gruntem na km ${f.s / 1000}: ${f.grunt} / ${q.grunt}`); }
+    assert.ok(WYS_KILA - f.grunt > 5000);
+  }
+  assert.ok(wMorzu >= 6, wMorzu + ' filarów w morzu');
+  assert.equal(TOR.z, -75000); assert.ok(NOGA.rozstawGora < NOGA.rozstawDol);
 });

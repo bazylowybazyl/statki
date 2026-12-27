@@ -7,8 +7,12 @@ import { oddajKopieCpu } from '../tsl/kopiaCpu.js';
 import { wypiekLadu } from './wypiekLadu.js';
 import { materialLadu } from './material.js';
 import { OBROTY_FAL } from './woda.js';
+import { domyLadu } from './domy.js';
+import { podporyLadu } from './podpory.js';
+import { filary } from '../../game/ringSzeroki/podpory.js';
+import { tabelaOsad } from '../../game/ringSzeroki/osady.js';
 
-const N = 32;
+const N = 32, BRAK = [];
 /** Płat 33 × 33 z przekątną (0, 0)–(1, 1): tak samo dzieli się brzeg poziomu rzadszego. */
 function plat() {
   const g = new InstancedBufferGeometry(), p = new Float32Array(3 * (N + 1) ** 2), idx = new Uint16Array(6 * N * N);
@@ -24,8 +28,8 @@ function plat() {
 }
 
 /** `slonce` — kąt kierunku ze środka obręczy na Słońce w scenie [rad]. */
-export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null) {
-  const okna = oknaLadu(lad), wypiek = wypiekLadu(lad, mapa, okna), { m, U } = materialLadu(lad, wypiek, tekstury, ocean);
+export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, tn2 = null) {
+  const okna = oknaLadu(lad), tabela = tabelaOsad(lad), wypiek = wypiekLadu(lad, mapa, okna, tabela), { m, U } = materialLadu(lad, wypiek, tekstury, ocean);
   wypiek.slonce.value.set(Math.cos(slonce - lad.kat), Math.sin(slonce - lad.kat));
   const g = plat(), platy = new InstancedBufferAttribute(okna.stan.platy, 4);
   g.setAttribute('plat', platy);
@@ -37,6 +41,8 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null) 
   model.frustumCulled = false; model.matrixAutoUpdate = false;
   C.scene.add(model);
   C.warmup.add({ name: 'Szeroki ring Terra Novy', objects: () => [model], phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
+  const domy = tn2 ? domyLadu(C, lad, wypiek, U, tabela, tn2) : null;
+  const podpory = podporyLadu(C, lad, U, tekstury.blacha, filary(lad));
   let licz = false, naraz = 99;      // pierwsze okna powstają pod kurtyną, wszystkie naraz
   const krok = {
     name: 'Ląd ringu',
@@ -52,7 +58,7 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null) 
     // Dwa wywołania między rysunkami: nic nie może przepaść, więc prostokąty czekają na krok karty.
     licz = wypiek.przygotuj() || licz;
     U.oko.value.set(S.E0[0], S.E0[1]); U.reszta.value.set(S.reszta[0], S.reszta[1]);
-    U.baza.value.set(Math.cos(S.kat), Math.sin(S.kat)); U.wys.value = S.wys; U.rhoOka.value = S.rho; U.lMin.value = S.lMin;
+    U.baza.value.set(Math.cos(S.kat), Math.sin(S.kat)); U.wys.value = S.wys; U.lMin.value = S.lMin;
     for (let l = 0; l < U.granice.array.length; l++) U.granice.array[l].fromArray(S.granice, 4 * l);
     model.position.set(e.x, e.y, e.z); model.updateMatrix(); model.matrixWorldNeedsUpdate = true;
     // Fazy fal z położenia oka w double, zegar gry: w pauzie woda stoi.
@@ -61,8 +67,11 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null) 
     kam.przod = c.przod; kam.polowa = Math.min(1.5, Math.atan(t * Math.sqrt(1 + a * a)) + .06);
     g.instanceCount = okna.platy(kam);
     zbierzZakres(platy, 0, g.instanceCount * 4);
+    kam.oko = model.position; kam.pxNaRad = (c.viewH || 1080) / (2 * t);
+    domy?.ustaw(S, kam);
+    podpory.ustaw(S, kam, domy?.mosty ?? BRAK);
   }
-  const kam = { przod: [0, 0, -1], polowa: 1 };
+  const kam = { przod: [0, 0, -1], polowa: 1, oko: null, pxNaRad: 1000 };
 
-  return { ustaw, naraz(n) { naraz = n; }, okna, wypiek, model, stan: () => ({ lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
+  return { ustaw, naraz(n) { naraz = n; }, okna, wypiek, model, domy, tabela, kam, podpory, stan: () => ({ domy: domy?.stan(), podpory: podpory.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
 }

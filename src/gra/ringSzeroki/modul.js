@@ -16,9 +16,10 @@ export const modulSzerokiegoRingu = {
   async start(ctx) {
     const ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
-    const [mapa, { utworzLad }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }] = await Promise.all([
+    const [mapa, { utworzLad }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }, tn2] = await Promise.all([
       pobierzMape(), import('../../game/ringSzeroki/teren.js'), import('../../3d/ringSzeroki/obraz.js'),
-      import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js')
+      import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js'),
+      import('../../3d/haloRing/terraNova/modele.js').then(q => q.wczytajModele())
     ]);
     ustawMapeLadu(mapa);
     // Rdzeń dostaje te same tablice: grunt pod kadłubem jest dokładnie tym, który widać.
@@ -28,7 +29,7 @@ export const modulSzerokiegoRingu = {
     const ocean = ctx.lot21?.obrazy?.find(o => o.ocean)?.ocean ?? new (await import('../../3d/ocean/ocean.js')).Ocean(ctx.Core3D);
     this.lad = utworzLad(orbita);
     this.obraz = obrazLadu(ctx.Core3D, this.lad, mapa, srodek, Math.atan2(-S.y - srodek.y, S.x - srodek.x),
-      { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy() }, ocean);
+      { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy() }, ocean, tn2);
   },
   przedRenderem(ctx, t) {
     this.obraz?.ustaw(t.cam, ctx.fiz?.czas ?? 0);

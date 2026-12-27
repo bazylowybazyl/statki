@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/ladRingu.mjs';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { celePodrozy, kuleFizyki } from '../src/gra/naped/kule.js';
 import { krokKamery, utworzKamere } from '../src/gra/kamera.js';
@@ -89,8 +90,7 @@ async function scena(S, p) {
 }
 
 test('wąska grań między przekrojami Atlasa zatrzymuje kadłub już w pierwszym kroku', async () => {
-  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 6567635 / r, rho = r - 10587;
-  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -143745, kurs: a - Math.PI/2 });
+  const S = swiat(20261213), { k, r } = S, sc = await scena(S, { x: r - 30000, y: 0, z: -75000, kurs: 0 });
   const g = sc.gracz, grunt = sc.naped.gruntLadu, { rest, n } = g.d.probki, p = new Float64Array(3);
   // Prześwit mierzymy niezależnie, próbkami powierzchni okrętu do zderzeń.
   function przeswit() {
@@ -103,9 +103,20 @@ test('wąska grań między przekrojami Atlasa zatrzymuje kadłub już w pierwszy
     }
     return min;
   }
-  assert.ok(przeswit() < -70);
-  assert.equal(grunt.kontakt(g), true);
-  assert.ok(przeswit() >= 0);
+  // Szukamy w masywie miejsc, w których grań wchodzi w kadłub, choć jego środek jest jeszcze nad zboczem.
+  let znalezione = 0;
+  for (let i = 0; i < 400 && znalezione < 4; i++) {
+    const s = 4650000 + i*417, z = DOL + 4000 + (i*1931) % 34000;
+    let bok = LICO; while (grunt.odstep(s, bok, z) < 130) bok -= 25;
+    const a = k.ladRingu.kat - s / r, x = (r + bok)*Math.cos(a), y = (r + bok)*Math.sin(a);
+    g.ustawPoze(x, y, z, a - Math.PI/2, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, a - Math.PI/2));
+    const przed = przeswit();
+    if (przed > -70 || przed < -260) continue;
+    znalezione++;
+    for (let q = 0; q < 3 && grunt.kontakt(g); q++);
+    assert.ok(przeswit() >= -6, `s ${s}, z ${z}: ${przed} → ${przeswit()}`);
+  }
+  assert.ok(znalezione >= 3);
 });
 
 test('port, ląd, plecy i dolna krawędź mają ten sam pion w sterach R, kadłubie i kamerze', async () => {

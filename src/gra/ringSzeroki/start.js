@@ -33,21 +33,28 @@ export function pamietajF2(R, sesja, start) {
   });
 }
 
+/** Lot nad odcinkiem, na którym stoją razem góry, rzeka, jezioro i morze z torem na filarach. */
+export const TEREN_WZORCOWY = 'TEREN_WZORCOWY';
+/** Miejsca nad lądem i na plecach: [droga od R01 albo kąt od Słońca, promień względem osi kanału, z]. */
+const LOTY = { NAD_LADEM: [null, -12500, -88000], [TEREN_WZORCOWY]: [4612000, -12800, -84000], PLECY: [0, 9700, -88000] };
+export const miejsceLotu = (id) => Object.hasOwn(LOTY, id);
+
 export function miejscaLadu(lista, uklad) {
   if (!uklad.droga.orbita?.ladRingu) return lista;
   return { ...lista, opcje: [
     { wartosc: START_KOLEI, etykieta: 'Nowa kolej · W' },
     { wartosc: 'RONDO', etykieta: 'Rondo · W' },
     { wartosc: 'NAD_LADEM', etykieta: 'Nad lądem' },
+    { wartosc: TEREN_WZORCOWY, etykieta: 'Teren wzorcowy' },
     { wartosc: 'PLECY', etykieta: 'Plecy' },
     ...lista.opcje
   ] };
 }
 
-export function startLotu(ctx, uklad, plecy) {
-  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu;
+export function startLotu(ctx, uklad, id) {
+  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z] = LOTY[id];
   // Dzienny ląd widać dopiero za terminatorem portu. Okręt ma kurs wzdłuż obręczy.
-  const a = plecy ? kat : Math.atan2(-ctx.uklad.SUN.y - S.y, ctx.uklad.SUN.x - S.x) - 98 * Math.PI / 180;
-  const rho = r + (plecy ? 9700 : -12500);
-  return ctx.F.ustawGracza(S.x - ctx.u.X + rho * Math.cos(a), S.y - ctx.u.Y + rho * Math.sin(a), -88000, a - Math.PI / 2);
+  const a = s === null ? Math.atan2(-ctx.uklad.SUN.y - S.y, ctx.uklad.SUN.x - S.x) - 98 * Math.PI / 180 : kat - s / r;
+  const rho = r + bok;
+  return ctx.F.ustawGracza(S.x - ctx.u.X + rho * Math.cos(a), S.y - ctx.u.Y + rho * Math.sin(a), z, a - Math.PI / 2);
 }
