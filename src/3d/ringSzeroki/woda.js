@@ -32,9 +32,10 @@ export function faleLadu(ocean, tekstury, m, faza, stojaca, brzeg, piksel, dx, d
   // Pasma wiatru: szkliste i zmarszczone połacie po kilka kilometrów, widoczne z góry także tam, gdzie fal już nie ma.
   const q = texture(tekstury.grunt, faza(13)).grad(dx.div(8192), dy.div(8192)).b.add(texture(tekstury.grunt, faza(11).yx).grad(dx.yx.div(2048), dy.yx.div(2048)).b.mul(.6));
   const wiatr = lf(saturate(q.sub(.5).mul(1.6).add(.1)));
-  // Przybój: dwa poszarpane pasy piany przy brzegu morza i jeziora.
+  // Przybój: dwa poszarpane pasy piany przy brzegu morza i jeziora. Okno zna odległość od brzegu tylko do 20 m (cztery oczka po 5 m),
+  // dalej stoi na tej liczbie, więc piana musi zgasnąć wcześniej.
   const szarp = texture(tekstury.grunt, faza(6)).grad(dx.div(64), dy.div(64)).b;
-  const pasy = smoothstep(9, 2, brzeg.sub(szarp.mul(16))).max(smoothstep(5, 0, brzeg.sub(26).sub(szarp.mul(22)).abs()).mul(.55));
+  const pasy = smoothstep(7, 1, brzeg.sub(szarp.mul(6))).max(smoothstep(3.5, 0, brzeg.sub(10).sub(szarp.sub(.5).mul(9)).abs()).mul(.6)).mul(smoothstep(18, 14, brzeg));
   piana.addAssign(pasy.mul(stojaca).mul(smoothstep(12, 3, piksel)).mul(smoothstep(.42, .62, szarp)));
   return { stok, piana: lf(saturate(piana)), wiatr, szorstkosc: lf(mix(.045, .16, wiatr).mul(mix(.45, 1, stojaca)).add(smoothstep(1, 60, piksel).mul(.09))) };
 }

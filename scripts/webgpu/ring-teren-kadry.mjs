@@ -14,7 +14,7 @@ export const KADRY = {
   noc: { s: 12031, d: 71, nad: 4200, kurs: -14, kat: -17 },
   orbita: { s: 4300, d: 260, nad: 420000, kurs: 22, kat: -30 },
   miasto: { s: 4640.2, d: 85.4, nad: 1500, kurs: 0, kat: -24 },
-  miastoNoc: { s: 3300, d: 75, nad: 2600, kurs: 12, kat: -20 },
+  miastoNoc: { s: 3385.2, d: 88.2, nad: 1700, kurs: -4, kat: -16 },
   nadLadem: { s: 5312, d: 72.5, nad: 9100, kurs: 5, kat: -30 },
-  brzeg: { s: 4926, d: 60, nad: 260, kurs: -35, kat: -8 }
+  brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 }
 };
