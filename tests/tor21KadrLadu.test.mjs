@@ -135,7 +135,7 @@ for (const model of ['atlas', 'custos']) test(`przewrót na plecy, przejazd pod 
   const n = Math.ceil(q.dl / (v*dt));
   for (let i=0; i<n; i++) {
     const u = q.dl*i/n, s = q.s0 + u;
-    if (i === 180 || i === n - 400) przelaczTryb(k);
+    if (model === 'custos' && (i === 180 || i === n - 400)) przelaczTryb(k);
     const cam = krok(s, v);
     przeswit(cam, q, s);
     // Na pionowych prostych góra kadru nadal wskazuje Ziemię lub otwarty kosmos.
@@ -145,4 +145,24 @@ for (const model of ['atlas', 'custos']) test(`przewrót na plecy, przejazd pod 
     if (u > q.przewrot + Math.PI*q.promien && u < q.powrot) assert.ok(gora > .95, `kosmos przy ${u}`);
   }
   for (let i=0; i<40; i++) krok(L.powrotZOdnogi + i*v*dt, v);
+});
+
+for (const alt of [false, true]) test('Ziemia przy wjeździe w przewrót i otwarty kosmos za nim, Alt ' + alt, () => {
+  const { krok, k } = kamera('atlas'), q = L.odnoga;
+  function widok(u) {
+    const cam = krok(q.s0 + u, 10000);
+    const x = cam.position.x - S.x, y = cam.position.y - S.y, z = cam.position.z;
+    // Promień w górnej dziesiątej części obrazu, w połowie szerokości ekranu.
+    const kat = cam.fov * Math.PI / 360, h = .90*Math.tan(kat);
+    const promien = i => (cam.przod[i]+h*cam.gora[i])/Math.sqrt(1+h*h);
+    const doZiemi = -(x*promien(0)+y*promien(1)+z*promien(2));
+    return doZiemi > 0 && x*x + y*y + z*z - doZiemi*doZiemi < 6371000**2;
+  }
+  for (let u=30000; u<q.przewrot; u+=10000*dt) widok(u);
+  assert.ok(widok(q.przewrot), 'Ziemia w górze kadru');
+  for (let u=q.przewrot; u<q.przewrot+51000; u+=10000*dt) {
+    if (alt && u > q.przewrot+5000 && k.tryb !== 'wolna') przelaczTryb(k);
+    widok(u);
+  }
+  assert.equal(widok(q.przewrot+51000), false, 'nad plecami górna część ekranu jest wolna');
 });

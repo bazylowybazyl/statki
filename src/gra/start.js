@@ -375,7 +375,7 @@ async function main() {
     // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
     const vKam = ctx.lot21?.predkosc;
     if (vKam && fiz.atmosfera) { vKam[0] = fiz.atmosfera.vx; vKam[1] = fiz.atmosfera.vy; }
-    const cam = krokKamery(kam, { dt: dtK, dtGry, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
+    const cam = krokKamery(kam, { dt: dtK, dtGry, cofnij: (1 - alpha) * DT, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
     okr3d.ustawLod(cam);

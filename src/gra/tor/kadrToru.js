@@ -42,13 +42,13 @@ export const kadrStartuToru = (dl) => Math.min(T0.kadrStartu, dl * T0.kadrMalego
  */
 export function utworzKadrToru(trasa, { dl = 1700, nad = 0 } = {}) {
   return { trasa, trzyma: false, uchwyt: 1, prowadzi: false, waga: 0, strop: 0, nad, najblizej: Math.min(T0.najblizej, dl * T0.najblizejMalego), s: 0, dl, wraca: false,
-    obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 },
+    profilLuku: 1, luk: { fov: 0 }, obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 },
     droga: NaN, v: 0, wyjscie: 'port', najblizejOkretu: Math.min(T0.najblizej, dl * T0.najblizejMalego), z0: 0, lnP: 0, byloW: false, zOkretu: 0, kurs: 0,      // wyjście z pasa powrotnego, najbliższe kółko, zoom przy przejęciu okrętu, przybliżenie małego okrętu [ln]
     poklad: trasa.siec ? utworzKadrPokladu(dl) : null, nr: -1, przed: null, kres: null, _p: poza0(), _q: poza0() };      // odcinek, na którym jedzie okręt, poprzedni i ten, na którym skończył
 }
 const poza0 = () => ({ x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 });
 /** Okręt przestawiony (start, F9): kadr nie pamięta poprzedniego miejsca. */
-export function zerujKadrToru(K) { zerujKadrObwodu(K.obwod); if (K.poklad) zerujKadrPokladu(K.poklad); K.waga = K.z0 = K.lnP = 0; K.nr = -1; K.przed = K.kres = null; }
+export function zerujKadrToru(K) { zerujKadrObwodu(K.obwod); K.profilLuku = 1; if (K.poklad) zerujKadrPokladu(K.poklad); K.waga = K.z0 = K.lnP = 0; K.nr = -1; K.przed = K.kres = null; }
 
 /** Stan jazdy dla kamery z migawki toru `st` (`fiz.torStan`), raz na krok fizyki. */
 export function stanKadru(K, st) {
