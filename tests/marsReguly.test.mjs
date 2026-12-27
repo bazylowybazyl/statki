@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLANETY_LOTU, ustawWyglad } from '../src/gra/planeta21/planetyLotu.js';
+import { PLANETY_LOTU, ustawWyglad, ustawZrodlo } from '../src/gra/planeta21/planetyLotu.js';
 import { PLANET_MAPS } from '../src/3d/planetMaps.js';
 import { PLIKI } from '../src/3d/regolitLot/daneRegolitu.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
@@ -28,9 +28,11 @@ test('Mars • F2 wybiera generator niezależnie od nieba, a dawne mapy działaj
   for (const niebo of ['blekitne', 'pylowe']) {
     const k = zbudujDuzyUklad(20261227, 'mars').ladowanie;
     ustawWyglad(k, niebo);
+    ustawZrodlo(k, 'mapa');
     const dawne = PLANET_MAPS[k.mapy];
     assert.match(dawne.day, /mars_hf_color/);
-    const nowe = PLANET_MAPS[mars.zrodlo.mapy.generator];
+    ustawZrodlo(k, mars.zrodlo.domyslna);
+    const nowe = PLANET_MAPS[k.mapy];
     assert.equal(nowe.reguly, 'mars');
     for (const pole of ['day', 'night', 'spec', 'normal', 'clouds']) assert.equal(nowe[pole], undefined);
     for (const pole of ['cloudOpacity', 'specular', 'haze']) assert.deepEqual(nowe[pole], dawne[pole]);

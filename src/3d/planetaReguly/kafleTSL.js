@@ -67,7 +67,10 @@ export function kafleKuli(nazwa, zestaw, R) {
       if (zestaw.noc) noc.addAssign(zestaw.noc(w).mul(waga));
     });
     // Ośmiobitowy zapis z pierwiastkiem: ciemne barwy, łagodne stoki i słabe światła dostają drobniejszy krok.
-    const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = clamp(noc.z.div(max(jas, 1e-5)), 0, 1), gdzie = uvec2(p.w.mod(wRzedzie).mul(uint(PELNY)).add(x), p.w.div(wRzedzie).mul(uint(PELNY)).add(y)).toVar();
+    const jas = max(noc.x, max(noc.y, noc.z)).toVar(), cieplo = zestaw.chlodneLampy
+      ? noc.z.sub(noc.x).div(max(jas, 1e-5)).mul(0.5).add(0.5)
+      : clamp(noc.z.div(max(jas, 1e-5)), 0, 1);
+    const gdzie = uvec2(p.w.mod(wRzedzie).mul(uint(PELNY)).add(x), p.w.div(wRzedzie).mul(uint(PELNY)).add(y)).toVar();
     const s = clamp(g.div(POCHYL), -1, 1).toVar();
     // Jeden kanał na wodę i cień gór: na wodzie cienia nie ma. Środek (128) to suchy grunt w słońcu, w górę woda, w dół cień.
     textureStore(atlas[0], gdzie, vec4(sqrt(clamp(barwa, 0, 1)), woda.mul(127).sub(cien.mul(128)).add(128).div(255)));
@@ -80,6 +83,11 @@ export function kafleKuli(nazwa, zestaw, R) {
   // Barwa świateł z jednej liczby: od żaru huty przez sód do bieli śródmieścia. Zestaw z własną paletą lamp podaje `zielenNocy`.
   function nocKafla(b) {
     const c = b.w, jas = b.z.mul(b.z).mul(JASNOC);
+    if (zestaw.chlodneLampy) {
+      // c = 1/2 + (B − R) / (2 · jasność). Biały środek skali, jeden z kanałów zawsze pełny.
+      const d = c.mul(2).sub(1).toVar();
+      return vec3(min(d.oneMinus(), 1), abs(d).mul(-0.49).add(1), min(d.add(1), 1)).mul(jas);
+    }
     return vec3(1, zestaw.zielenNocy ? zestaw.zielenNocy(c) : mix(0.12, 1, sqrt(c)).min(1), c).mul(jas);
   }
   // Łuna odległych skupisk lamp na spodzie pokrywy i w gazie. Pierwsze sześć miejsc to zawsze całe

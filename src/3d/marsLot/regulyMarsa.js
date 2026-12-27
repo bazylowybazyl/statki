@@ -87,7 +87,11 @@ export function regulyMarsa(T, D) {
     // Rozproszone stacje terraformujące, jedna szansa na komórkę przestrzenną.
     const q = m.P.div(26000).toVar(), kom = floor(q).toVar(), punkt = D.losowe(kom).toVar();
     const od = length(q.sub(kom).sub(punkt.xyz.mul(0.62).add(0.19))).mul(26000).toVar();
-    const stacja = step(0.995, punkt.w).mul(doZera(0, max(4300, piksel), od)).mul(smoothstep(0.26, 0.65, wilgoc));
+    // Także na suchej wyżynie zostaje kilka stacji. Rozmyta plamka mieści się w komórce
+    // (odstęp od ściany co najmniej 4940 m). Całka po objętości jest proporcjonalna do r³.
+    const promien = clamp(piksel, 3500, 4900).toVar(), skala = float(3500).div(promien).toVar();
+    const prog = smoothstep(0.3, 0.7, wilgoc).mul(-0.05).add(0.995);
+    const stacja = step(prog, punkt.w).mul(doZera(0, promien, od)).mul(skala.mul(skala).mul(skala));
     swiatla.addAssign(vec3(0.30, 0.24, 0.16).mul(stacja));
 
     const glebokosc = max(nad.negate(), cechy.z.mul(doZera(0, 120, h.add(120)))).toVar();

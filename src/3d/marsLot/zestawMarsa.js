@@ -5,8 +5,11 @@ import { czytajCechyMarsa, R_MARSA } from './daneMarsa.js';
 import { regulyMarsa } from './regulyMarsa.js';
 
 export function zestawMarsa() {
-  return zestawRegolitu('mars', {
+  const zestaw = zestawRegolitu('mars', {
     R: R_MARSA, nazwa: 'Mars', reguly: regulyMarsa, profil: PROFIL_MARSA, indeksKafli: true,
     kostka: false, luki: 0, obiekty: 1, czytajCechy: czytajCechyMarsa
   });
+  // Jednocześnie ciepłe LED i chłodne kopuły. Oba kolory muszą się zmieścić w dwóch kanałach kafla.
+  zestaw.chlodneLampy = true;
+  return zestaw;
 }
