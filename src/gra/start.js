@@ -27,6 +27,7 @@ import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, zoomStartu, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
+import { NAMIAR_CIAL } from './interfejs/namiarCial.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
 import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
@@ -248,7 +249,7 @@ async function main() {
   };
   const akcja = (id) => {
     if (modulyAkcja(id, ctx)) return;
-    if (id === 'kamera.wolna') przelaczTryb(kam);
+    if (id === 'kamera.wolna') { przelaczTryb(kam); zakonczObrot(); }
     else if (id === 'bron.lekka') S.bron = 'lekka';
     else if (id === 'bron.ciezka') S.bron = 'ciezka';
     else if (id === 'bron.rakieta') S.bron = 'rakieta';
@@ -273,7 +274,19 @@ async function main() {
     const id = stukniecia.puszczony(e.code);
     if (id) akcja(id);
   });
-  const utrataFokusu = () => { input.clear(); stukniecia.przerwij(); S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; };
+  // Po przekroczeniu progu kliknięcia PPM krawędź ekranu nie kończy obrotu.
+  // Bez zgody na Pointer Lock pozostaje przeciąganie ze zwykłym przechwyceniem wskaźnika.
+  let ppmX = 0, ppmY = 0, czekaNaRuch = false;
+  function zakonczObrot() {
+    czekaNaRuch = S.mysz.prawy = false;
+    if (document.pointerLockElement === kanwa) document.exitPointerLock();
+  }
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement !== kanwa) S.mysz.prawy = false; // również Esc
+    else if (!S.mysz.prawy || kam.tryb !== 'wolna') zakonczObrot(); // zgoda po puszczeniu PPM
+  });
+  const anulujMysz = () => { zakonczObrot(); S.mysz.lewy = S.mysz.srodek = false; };
+  const utrataFokusu = () => { input.clear(); stukniecia.przerwij(); anulujMysz(); };
   window.addEventListener('blur', utrataFokusu);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') utrataFokusu(); });
   kanwa.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -283,20 +296,33 @@ async function main() {
     S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.shift = e.shiftKey;
     if (modulyWskaznik('down', e, ctx)) return;
     if (e.button === 0) { S.mysz.lewy = true; S.mysz.ost = performance.now(); strzelEkran(S.bron, e.clientX, e.clientY); }
-    if (e.button === 2) S.mysz.prawy = true;
+    if (e.button === 2) {
+      S.mysz.prawy = true;
+      ppmX = e.clientX; ppmY = e.clientY;
+      czekaNaRuch = kam.tryb === 'wolna' && e.pointerType === 'mouse' && !e.shiftKey;
+    }
     if (e.button === 1) { S.mysz.srodek = true; e.preventDefault(); }
   });
   kanwa.addEventListener('pointermove', (e) => {
-    const dx = e.clientX - S.mysz.x, dy = e.clientY - S.mysz.y;
+    const wzgledny = document.pointerLockElement === kanwa;
+    const dx = wzgledny ? e.movementX : e.clientX - S.mysz.x, dy = wzgledny ? e.movementY : e.clientY - S.mysz.y;
     S.mysz.x = e.clientX; S.mysz.y = e.clientY;
     if (modulyWskaznik('move', e, ctx)) return;
     if (kam.tryb !== 'wolna') return;
     if (S.mysz.srodek || (S.mysz.prawy && e.shiftKey)) przesun(kam, dx, dy);
-    else if (S.mysz.prawy) obroc(kam, dx, dy);
+    else if (S.mysz.prawy) {
+      obroc(kam, dx, dy);
+      if (czekaNaRuch && (e.clientX - ppmX) ** 2 + (e.clientY - ppmY) ** 2 > NAMIAR_CIAL.klikPx ** 2) {
+        czekaNaRuch = false;
+        kanwa.requestPointerLock?.()?.catch(() => {});
+      }
+    }
   });
-  const pusc = (e) => { modulyWskaznik('up', e, ctx); if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) S.mysz.prawy = false; if (e.button === 1) S.mysz.srodek = false; };
+  const pusc = (e) => { modulyWskaznik('up', e, ctx); if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) zakonczObrot(); if (e.button === 1) S.mysz.srodek = false; };
   kanwa.addEventListener('pointerup', pusc);
-  kanwa.addEventListener('pointercancel', () => { S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; });
+  // Przy dwóch wciśniętych przyciskach pointerup przychodzi dopiero po puszczeniu ostatniego.
+  kanwa.addEventListener('mouseup', (e) => { if (e.button === 2 && S.mysz.prawy) pusc(e); });
+  kanwa.addEventListener('pointercancel', anulujMysz);
   kanwa.addEventListener('wheel', (e) => { e.preventDefault(); kolko(kam, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY); }, { passive: false });
   window.addEventListener('resize', () => { W = innerWidth; H = innerHeight; ctx.okno.W = W; ctx.okno.H = H; Core3D.resize(W, H); ustawOkno(kam, W, H); });
 
