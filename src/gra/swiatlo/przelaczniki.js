@@ -3,7 +3,7 @@
 // panel F2; decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie parametr adresu).
 // ============================================================
 
-export const SWIATLO_DOMYSLNE = Object.freeze({ cien: 'wlaczony', kadlub: 'nowy', kierunek: '49' });
+export const SWIATLO_DOMYSLNE = Object.freeze({ cien: 'wlaczony', kadlub: 'nowy', kierunek: '0' });
 
 /** `przyZmianie` dokłada moduł (`modul.js`) — wpisy tu bez skutków ubocznych. */
 export const PRZELACZNIK_CIENIA_PLANET = Object.freeze({
@@ -22,8 +22,8 @@ export const PRZELACZNIK_KADLUBA = Object.freeze({
 
 export const PRZELACZNIK_KIERUNKU_SLONCA = Object.freeze({
   id: 'swiatloSlonca', nazwa: 'Światło Słońca', krotko: 'Światło Słońca',
-  opis: 'Skąd światło Słońca pada na okręty: z góry pod 49° (jak dotąd — pokłady jasne, burty w półmroku), niżej pod 30° albo z prawdziwego kierunku tarczy Słońca w płaszczyźnie (światło z boku, długie cienie, pokłady ciemniejsze). Cień planet zawsze z prawdziwego kierunku.',
-  opcje: [{ wartosc: '49', etykieta: 'z góry 49°' }, { wartosc: '30', etykieta: 'niżej 30°' }, { wartosc: '0', etykieta: 'prawdziwy kierunek' }],
+  opis: 'W trybie 3D światło i cienie podążają za tarczą Słońca. Odwrócony pokład jest w cieniu, a odbicie od planety jest słabsze z bliska. Do porównania możesz ustawić stały kąt nad płaszczyzną układu.',
+  opcje: [{ wartosc: '0', etykieta: 'prawdziwy kierunek 3D' }, { wartosc: '30', etykieta: 'z góry 30°' }, { wartosc: '49', etykieta: 'z góry 49°' }],
   domyslna: SWIATLO_DOMYSLNE.kierunek, tryb: 'naZywo'
 });
 

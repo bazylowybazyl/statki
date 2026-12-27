@@ -68,7 +68,7 @@ import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 import { SlonceNowe } from './slonce/slonceNowe.js';
-import { przesuniecieSwiatla, SWIATLO_SLONCA } from '../data/kierunekSwiatlaSlonca.js';
+import { przesuniecieSwiatla, RAMIE_SWIATLA, swiatloKadru, SWIATLO_SLONCA } from '../data/kierunekSwiatlaSlonca.js';
 const _przesSwiatla = [0, 0, 0];
 
 if (!RenderWorld.dev) window.Dev = {};
@@ -2023,11 +2023,13 @@ class DirectSun {
         const x = gx; const y = -gy;
         if (this.sunLight) {
             const targetX = (typeof cam.x === 'number') ? cam.x : x; const targetY = (typeof cam.y === 'number') ? -cam.y : y;
-            const dirX = x - targetX; const dirY = y - targetY; const len = Math.hypot(dirX, dirY) || 1;
-            // kierunek światła: ku Słońcu podniesiony o elewację przełącznika „Światło Słońca” (domyślnie dawne 2600 / 3000)
-            const o = przesuniecieSwiatla(dirX, dirY, _przesSwiatla);
-            this.sunLight.position.set(targetX + o[0], targetY + o[1], o[2]);
-            if (this.sunTarget) { this.sunTarget.position.set(targetX, targetY, 0); this.sunTarget.updateMatrixWorld(); }
+            // Mapa cienia podąża za celem również w pionie. Na wysokościach większych od jej
+            // półrozpiętości trzymanie celu na z=0 usuwało samocień całego okrętu.
+            const targetZ = Core3D.nowaGra3D ? cam.cel?.[2] ?? 0 : 0;
+            const o = Core3D.nowaGra3D ? swiatloKadru(this.data, cam, _przesSwiatla)
+                : przesuniecieSwiatla(x - targetX, y - targetY, _przesSwiatla);
+            this.sunLight.position.set(targetX + o[0], targetY + o[1], targetZ + o[2]);
+            if (this.sunTarget) { this.sunTarget.position.set(targetX, targetY, targetZ); this.sunTarget.updateMatrixWorld(); }
             if (SWIATLO_SLONCA.przezPowietrze !== this._przezPowietrze) {
                 this._przezPowietrze = SWIATLO_SLONCA.przezPowietrze;
                 this.sunLight.intensity = SUN_SHADOW_TUNE.intensity * this._przezPowietrze;
@@ -2081,6 +2083,11 @@ class DirectSun {
                 this.sunTarget.updateMatrixWorld();
             }
             const shadowCam = this.sunLight.shadow.camera;
+            // Dla światła w płaszczyźnie domyślna oś Y może leżeć dokładnie wzdłuż promieni.
+            if (Core3D.nowaGra3D) {
+                if (Math.abs(this.sunLight.position.z - this.sunTarget.position.z) < 0.95 * RAMIE_SWIATLA) shadowCam.up.set(0, 0, 1);
+                else shadowCam.up.set(0, 1, 0);
+            }
             shadowCam.left = -halfSpan; shadowCam.right = halfSpan; shadowCam.top = halfSpan; shadowCam.bottom = -halfSpan;
             shadowCam.updateProjectionMatrix(); this.sunLight.shadow.needsUpdate = true;
         }

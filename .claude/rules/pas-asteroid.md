@@ -34,6 +34,7 @@ paths:
   LOTU (|z| ≤ `zasiegLotu`): pasmo gry i gruz; środek i głębia — tło POZA nią po obu stronach.
 - TRYBY (przełącznik „Pas asteroid”, `pasGrubosc`, `naZywo`): `dywan` (dawny, domyślny modułu),
   `cienki` (T 5000, gra), `gruby` (T 14 000). Zmiana: pole gry i obrazu czyści cache, warstwy `reloadAll`.
+- SŁOŃCE. W polu 3D `_updateSun` bierze `swiatloKadru` dla `Core3D.activeCam1`. Oświetlenie skał i okrętów ma wspólny kierunek również przy celu kamery nad płaszczyzną. Dywan używa kąta z profilu skał.
 - OBRAZ za `Core3D.jedenSwiat` + trybem pola (`f.v3`): `_view` = pudło na z = 0, warstwy — okna lotu / tła
   (`groundBox(…, planeZ)`), koszyki z bryły (`rockPx3D`, `_compact3D`), progi `BELT_MIN_PX_3D`, kąt z `View3D.fov`,
   `setOrigin` — tylko x / y (dywan — pełne przepisanie). Shader `L.view3D`: rozmiar z oka kamery GRY (`L.eye3D` /

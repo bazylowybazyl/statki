@@ -1203,6 +1203,84 @@ async function scenaSwiatla(sc) {
   const cien = async (c) => { await json(`${SW}.ustaw({ cien: '${c}' })`); await klatki(6); };
   const pary = args.swPary !== '0';
 
+  // Okręt i kamera obracają się razem. W każdym ujęciu widać ten sam fragment pokładu.
+  // Pary 49 / 3D są z jednej pauzy, z tą samą ekspozycją, pozycją i lampami.
+  if (sc === 'pokladSlonce') {
+    const w = `${HAK}.wnetrze`, poczatek = await json(`${SW}.stan()`), uklad = await json(`${w}.u`);
+    const okret = await json(`${w}.fiz.gracz.d.klucz`), domyslne = await json(`${SW}.ustaw({}).nastawy`);
+    const zmiana = await json(`typeof ${w}.F.zmienOkretGracza === 'function'`);
+    if (!zmiana && !['supercapital-tn', 'supercapital-mars'].includes(okret)) {
+      throw new Error('Wybierz --query okretGracza=supercapital-tn lub --query okretGracza=supercapital-mars');
+    }
+    const stopien = Math.PI / 180, psi = Math.atan2(-u[1], -u[0]), p = 24 * stopien, cp = Math.cos(p), sp = Math.sin(p);
+    const pomiar = async () => json(`(() => {
+      const {okr3d, Core3D, kam} = ${w}, s = Core3D.cienSlonca()?.swiatlo;
+      if (!s) return null;
+      const L = s.position.clone().sub(s.target.position).normalize(), cel = kam.cam.cel;
+      const D = L.clone().set(${Ss[0]}-cel[0],${Ss[1]}-cel[1],-cel[2]).normalize();
+      const M = okr3d.obrazGracza().rama.R, N = L.clone().set(M[2],M[5],M[8]);
+      return {poklad:N.dot(L), tarcza:N.dot(D), zgodnosc:D.dot(L), belki:L.dot(okr3d.kierunekSlonca),
+        z:cel[2], zCienia:s.target.position.z, moc:s.intensity};
+    })()`);
+    await json(`(document.body.classList.add('bez-hud'), ${HAK}.ustaw({pauza:true}))`);
+    await klatki(5);
+    wyn.start = poczatek.kierunek;
+    for (const [k, nazwa, x, y, z, udzial] of [
+      ['supercapital-tn', 'Aquila', 292, 2, -35, 0.84], ['supercapital-mars', 'Mars', 167, 22, 30, 0.88]
+    ]) {
+      if (!zmiana && k !== okret) continue;
+      if (zmiana && !await json(`${w}.F.zmienOkretGracza('${k}')`)) throw new Error('Nie można pokazać ' + k);
+      await klatki(12);
+      const { x0, x1 } = await json(`${w}.fiz.gracz.d.obrys`);
+      const kadry = wyn[nazwa] = {};
+      for (const [n, az, kat, odl, wys] of [
+        ['poklad', 90, 30, 16, 0], ['skos', 18, 30, 16, 0], ['burta', 114, 0, 16, 0],
+        // Nad płaszczyzną ringu Ziemi, żeby przęsło nie zasłaniało kamery.
+        ['dno', -30, 30, 16, 0], ['ziemia', -90, 80, 1.4, 0.6 * E.R],
+        ['nad', 114, 0, 16, 0.55 * dl], ['pod', 114, 0, 16, -0.55 * dl]
+      ]) {
+        // Rz(a) Rx(kat) Rz(−24°), poza do workera wierszami.
+        const a = psi + az * stopien, c = Math.cos(a), s = Math.sin(a), b = Math.sin(kat * stopien), d = Math.cos(kat * stopien);
+        const R = [c*cp+s*d*sp, c*sp-s*d*cp, s*b, s*cp-c*d*sp, s*sp+c*d*cp, -c*b, -b*sp, b*cp, d];
+        const przes = [0, 3, 6].map(i => R[i]*x + R[i+1]*y + R[i+2]*z);
+        const poz = [Es[0] - u[0]*odl*E.R - uklad.X, Es[1] - u[1]*odl*E.R - uklad.Y, wys];
+        await json(`${w}.F.ustawGracza(...${JSON.stringify([...poz, Math.atan2(R[3], R[0]), 0, 0, 0, R])})`);
+        await json(`${HAK}.kamera(${JSON.stringify({tryb:'wolna', az:a/stopien, kat:kat+53, zoom:udzial*W/(x1-x0), przes})})`);
+        const zapis = kadry[n] = {}, pref = nazwa + '-' + n;
+        for (const [id, kierunek] of [['49', '49'], ['3D', '0']]) {
+          await json(`${SW}.ustaw({kierunek:'${kierunek}'})`); await klatki(14);
+          zapis[id] = await pomiar();
+          await zrzut(pref + '-' + id);
+        }
+        zapis.widocznosc = (await visGracza()).lum;
+        const t = zapis['3D'];
+        if (!t || !(t.zgodnosc >= 0.999999 && t.belki >= 0.999999 && Math.abs(t.zCienia - t.z) <= 2 && zapis.widocznosc >= 0.99)) {
+          console.error('Niezgodność z tarczą lub środkiem cienia', pref, zapis); kod = 1;
+        }
+        if (n === 'dno' && !(t?.poklad < -0.24 && zapis['49']?.poklad > 0.48)) {
+          console.error('Próba nie wystawiła dna na Słońce', pref, zapis); kod = 1;
+        }
+        if (n === 'ziemia' && !readPng(join(out, pref + '-3D.png')).data.some((v, i) => (i & 3) !== 3 && v > 100)) {
+          console.error('Zasłonięty kadr przy Ziemi', pref); kod = 1;
+        }
+        if (args.swRozklad && ['skos', 'dno', 'ziemia'].includes(n)) {
+          // Bezpośrednie Słońce, łuna i poświata. Własne lampy wyłączamy wyłącznie w próbie.
+          await json(`${HAK}.swiatla.ustaw(false)`);
+          for (const [id, nastawy] of [['bez-lamp', {}], ['bez-odbic', {envRozpr:0,envOdb:0}], ['samo-slonce', {envRozpr:0,envOdb:0,poswiata:0}]]) {
+            await json(`${SW}.ustaw({nastawy:${JSON.stringify({swiatla:0, emisjaDzien:0, ...nastawy})}})`);
+            await klatki(6); await zrzut(pref + '-' + id);
+          }
+          await json(`${SW}.ustaw({nastawy:${JSON.stringify({...domyslne, kierunek3D:1})}})`);
+          await json(`${HAK}.swiatla.ustaw(null)`);
+        }
+      }
+    }
+    await json(`${SW}.ustaw({kierunek:'${poczatek.kierunek}'})`);
+    if (zmiana) await json(`${w}.F.zmienOkretGracza('${okret}')`);
+    await json(`(document.body.classList.remove('bez-hud'), ${HAK}.ustaw({pauza:false}))`);
+    return wyn;
+  }
+
   if (sc === 'odbicia') {
     const P = '39-odbicia', F = `${HAK}.wnetrze.F`, FIZ = `${HAK}.wnetrze.fiz`;
     const okrety = String(args.odOkrety || 'atlas,bellator,pancernik-mars,jacht-tn').split(','), miejsca = String(args.odMiejsca || 'slonce,cien').split(',');
@@ -1423,7 +1501,7 @@ async function scenaSwiatla(sc) {
   } else if (sc === 'kierunekSlonca') {
     // KIERUNEK ŚWIATŁA SŁOŃCA (runda 2): te same kadry przy 49° / 30° / prawdziwym kierunku — kamera zablokowana nad Atlasem,
     // wolna ze Słońcem w kadrze (zgodność światła z tarczą), Bellator (start, kukły)
-    const P = '34-kierunek';
+    const P = '34-kierunek', kierunekStartu = (await json(`${SW}.stan()`)).kierunek;
     await json(`${HAK}.reset()`); await czekaj(1200);
     const st = await json(`${HAK}.stats()`), g = st.gracz.pozycja;
     const sc0 = await json(`${HAK}.wnetrze.u`);
@@ -1445,7 +1523,7 @@ async function scenaSwiatla(sc) {
       }
       if (pary) { para(pliki[0], pliki[1], `${P}-${nazwa}-49-30`); para(pliki[0], pliki[2], `${P}-${nazwa}-49-0`); }
     }
-    await json(`${SW}.ustaw({ kierunek: '49' })`);
+    await json(`${SW}.ustaw({ kierunek: '${kierunekStartu}' })`);
     await json(`${HAK}.ustaw({ pauza: false })`);
   } else if (sc === 'poswiata') {
     // POŚWIATA PLANETY (runda 2, × 8): okręt po dziennej stronie Ziemi (między Słońcem a Ziemią, w bok), kamera od Ziemi
@@ -7132,7 +7210,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'odbicia' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'odbicia' || sc === 'pokladSlonce' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera; TARCZE WŁĄCZONE (ustawienie

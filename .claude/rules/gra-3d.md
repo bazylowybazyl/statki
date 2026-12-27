@@ -379,15 +379,15 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   lampy, ≥ 23 j., ≤ 0,08 długości kadłuba, moc 14 × `mocLampy`. Płyty i wieże czytają siatkę przez bramkę `gridLightsGate`
   (luminancja widoczności < `swiatlaProg` 0,45, jasność gaśnie płynnie do progu). Bramka działa tylko przy dawnym świetle — niżej.
   ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, domyślnie): walka świeci na kadłub też w Słońcu, do tego cień i lampy ringu — reguła `swiatlo-zrodel`.
-  KIERUNEK ŚWIATŁA (`src/data/kierunekSwiatlaSlonca.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
-  (`start.js`) i obrót łuny mapy otoczenia w pionie (three obraca kierunek ODCZYTU: y = elewacja − 49°) biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
-  0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.
+  KIERUNEK ŚWIATŁA. W grze `swiatloKadru` (`src/data/kierunekSwiatlaSlonca.js`) wyznacza wspólny kierunek dla `DirectSun`, belek i skał pasa 3D.
+  Wariant `0` liczy wektor od celu kamery z wysokością `cam.cel[2]` do środka tarczy w z = 0. Mapa cienia jest przy celu także w pionie.
+  Po ustawieniu kamery `okr3d.obrocOtoczenie()` kieruje łunę mapy na Słońce w tej samej klatce (obrót odczytu y = elewacja − 49°).
+  Zasady i testy w regule `swiatlo-zrodel`.
   TYLKO GRA: nowy wygląd (hak, faza, zróżnicowanie, mapa „kosmos”, krok świateł własnych, emisja dnia) włącza
   `new SwiatOkretow3D({ nowyWyglad: true })` w `start.js`; dema (`dema/warp-lejek`) mają graf płyt i belek jak dawniej
   i bez cienia ciał (Core3D liczy go tylko w trybie `ustawTrybCieniCial3D`).
-  PRZEŁĄCZNIKI TYMCZASOWE (F2, na żywo — `src/gra/swiatlo/`) — czekają na decyzje użytkownika: „Światło Słońca” z góry 49° /
-  niżej 30° / prawdziwy kierunek (domyślnie 49° — decyzja użytkownika; rekomendacja sesji: 30°), „Kadłub” nowy / dawny,
-  „Cień planet” włączony / wyłączony. Potem wpisy znikają z panelu, a przegrane warianty z kodu gry.
+  F2 „Światło Słońca” (na żywo, `src/gra/swiatlo/`) czeka na ocenę prawdziwego kierunku 3D (domyślny bez zapisu)
+  względem 30° i 49°. Pozostałe wybory dotyczą wyglądu kadłuba i cienia planet.
   Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,odbicia,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1
   --swTylkoKoszt 1 --swRundy N] [--query orbity=10]`; hak `__gra.swiatlo.ustaw({ cien, kadlub, kierunek, nastawy, plyty,
   swiatlaWlasne })`; test `tests/cienCial.test.mjs`;

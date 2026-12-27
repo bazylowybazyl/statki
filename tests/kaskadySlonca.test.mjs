@@ -219,7 +219,11 @@ test('Materiały ringu: port, bramy, przęsła, kanał, M03 i kadłub czytają k
     if (kody.has(m.material)) continue; const b = G.renderer.backend.createNodeBuilder(m, G.renderer); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build(); kody.set(m.material, [b.vertexShader, b.fragmentShader]);
   }
   const nazwy = [...kody.keys()].map((m) => m.name), zKaskad = nazwy.filter((n, i) => [...kody.values()][i][1].includes('ringCienA0'));
-  assert.deepEqual(zKaskad.sort(), ['Terra Nova / brama tranzytowa', 'Terra Nova / frachtowiec i przeładunek M03', 'Terra Nova / przęsła orbitalne', 'ringStocznia/Terra Nova', 'ringStocznia/porty C'].sort());
+  assert.deepEqual(zKaskad.sort(), [
+    'Terra Nova / brama tranzytowa', 'Terra Nova / frachtowiec i przeładunek M03', 'Terra Nova / przęsła orbitalne',
+    'ringStocznia/Terra Nova', 'ringStocznia/porty C',
+    'Terra Nova / pokład lewej strony', 'Lewa strona / bryły', 'Lewa strona / bryły, próg', 'Lewa strona / drzewa'
+  ].sort());
   for (const [m, kod] of kody) for (const k of kod) {
     assert.ok(!k.includes('textureSampleCompare'), m.name);
     assert.ok(!k.includes('texture_depth_multisampled'), `${m.name}: głębia okrętów wielopróbkowa`);

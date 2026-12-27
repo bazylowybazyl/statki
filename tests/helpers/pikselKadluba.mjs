@@ -25,7 +25,7 @@ export function probnik3D(t, G) {
   } };
 }
 
-export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc = 1.45, tekstury = null } = {}) {
+export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc = 1.45, tekstury = null, probkaCienia = null } = {}) {
   const A = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }), grid = new LightGrid();
   renderer.lighting = new GridLighting(grid);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -34,11 +34,14 @@ export async function scenaKadluba({ slonce = [0, 1, 0], barwa = 0xffffff, moc =
   let ostatni = null;
   B.draw = function (o, i) { ostatni = o; return rysuj.call(this, o, i); };
   sun.castShadow = true; sun.position.set(...slonce); scena.add(sun);      // światło Słońca gry poznaje się po mapie cienia (renderer testu jej nie rysuje)
+  // Opcjonalny wynik odczytu mapy. Three używa wtedy swojej zwykłej ścieżki odbioru cienia.
+  if (probkaCienia) { renderer.shadowMap.enabled = true; sun.shadow.shadowNode = probkaCienia; }
   const swiatla = (lista) => { grid.begin(0, 0); for (const s of lista) grid.add(...s); grid.build(-6000, -6000, 6000, 6000); };
   swiatla([]);
   /** Funkcja piksela materiału; każde wywołanie liczy uniformy klatki od nowa. */
   function material(mat, geometria = new THREE.PlaneGeometry(2, 2)) {
     const siatkaM = new THREE.Mesh(geometria, mat);
+    siatkaM.receiveShadow = !!probkaCienia;
     siatkaM.frustumCulled = false;
     let P = null, O = null;
     const zlacz = (ro) => {

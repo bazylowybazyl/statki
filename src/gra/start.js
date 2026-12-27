@@ -15,7 +15,7 @@
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
 import { ustawTrybCieniCial3D } from '../3d/sunShadowMask.js';
-import { przesuniecieSwiatla } from '../data/kierunekSwiatlaSlonca.js';
+import { swiatloKadru } from '../data/kierunekSwiatlaSlonca.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
@@ -346,7 +346,7 @@ async function main() {
     const tO = performance.now();
     const czasObrazu = fiz.czas - (dtGry > 0 ? (1 - alpha) * DT : 0);
     // Rama gracza w chwili obrazu wyznacza pozycję kamery.
-    okr3d.klatka(alpha, czasObrazu);
+    okr3d.klatka(alpha, czasObrazu, true);
     const tS = performance.now();
     const og = okr3d.obrazGracza(), b0 = fiz.gracz ? fiz.gracz.model.bodies[0] : null;
     const pos = og ? og.rama.pos : _f;
@@ -368,8 +368,9 @@ async function main() {
     stan.playerPose.rama = og ? og.rama : null;       // wysokość i przechył: reflektory okrętu (`addShipLights`)
     // wlot w kulę ciała z atmosferą (lądowanie — w budowie; bez blokady)
     S.wlot = wlotWCialo(kule, _g[0], _g[1], pos[2]);
-    // kierunek DO słońca dla brył belek: jak światło słońca planet (ku Słońcu, elewacja z przełącznika „Światło Słońca”)
-    { const o = przesuniecieSwiatla(uklad.SUN.x - cam.x, -(uklad.SUN.y - cam.y), _swiatlo); okr3d.kierunekSlonca.set(o[0], o[1], o[2]).normalize(); }
+    // Po wyznaczeniu kadru światło belek, odbicia i mapa cieni używają tego samego kierunku w tej samej klatce.
+    okr3d.kierunekSlonca.fromArray(swiatloKadru(uklad.SUN, cam, _swiatlo)).normalize();
+    okr3d.obrocOtoczenie();
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);

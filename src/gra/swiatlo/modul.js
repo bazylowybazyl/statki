@@ -4,7 +4,7 @@
 // Core3D co render przy `jedenSwiat`) i `src/3d/okretySzkielet/swiatloKadluba.js` (hak modelu światła płyt, wież, belek).
 // Moduł to klej: dane ciał z mapy układu (atmosfera → barwa zachodu i grubość powietrza, albedo poświaty) i przełączniki.
 // PRZEŁĄCZNIKI W GRZE (panel F2, na żywo): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd),
-// „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek), „Światło tylko ze źródeł” (nowe / dawne — ring i okręty, `ZRODLA.nowe`).
+// „Światło Słońca” (prawdziwy kierunek 3D / 30° / 49°), „Światło tylko ze źródeł” (nowe / dawne — ring i okręty, `ZRODLA.nowe`).
 // Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy, pole }), widocznosc(x, y, z) (scena),
 // widocznoscFizyki(x, y, z) (układ fizyki).
 // ============================================================
@@ -47,7 +47,10 @@ export const modulSwiatla = {
     this.rejestr = R && typeof R.dodaj === 'function' ? R : null;
     const cien = (v) => { this.cien = v; ustawCienCial(v !== 'wylaczony'); };
     const kadlub = (v) => { this.kadlub = v; ctx.okr3d?.ustawWyglad(v !== 'dawny'); };
-    const kierunek = (v) => { this.kierunek = String(v); ustawElewacjeSwiatla(v); };
+    const kierunek = (v) => {
+      this.kierunek = String(v);
+      ustawSwiatloKadluba({ kierunek3D: ustawElewacjeSwiatla(v) === 0 ? 1 : 0 });
+    };
     if (this.rejestr) {
       try {
         cien(R.ma?.(PRZELACZNIK_CIENIA_PLANET.id) ? R.wartosc(PRZELACZNIK_CIENIA_PLANET.id) : R.dodaj({ ...PRZELACZNIK_CIENIA_PLANET, przyZmianie: cien }));
