@@ -61,24 +61,21 @@ def trzon(det=2):
     return B
 
 
+# Pręty bramy: kąt na łuku szyny [°] (0 od strony lądu, 180 od pleców), stopa na wardze (b, z) i kierunek, w którym z niej wyrasta. Arkada między wargami zostaje wolna.
+PRETY = [(22, (-6.85, -151.4), (-.75, -.66)), (39, (-6.1, -152.2), (-.45, -.89)), (56, (-5.2, -152.5), (-.15, -.99)), (73, (.95, -152.2), (-.12, -.99)), (90, (1.9, -151.95), (.15, -.99)), (107, (2.9, -151.4), (.40, -.92)),
+         (124, (3.8, -150.3), (.65, -.76)), (141, (4.5, -148.7), (.85, -.53)), (158, (4.9, -146.8), (.97, -.24))]
+
+
 def wachlarz(det=2):
-    """Brama odnogi. Z piasty na dolnej wardze wyrasta jedenaście smukłych prętów; pod szyną każdy rozchyla się w dwa ramiona, które spotykają sąsiadów
-    w okrągłych łukach. Dołem spina je porcelanowa muszla. Niesie łuk o promieniu 13,5 km, z daleka czyta się jako jeden rozłożony wachlarz."""
-    B = Bufor(); O = np.array([0, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]); KR = np.radians(14.0); F0 = np.radians(20.0); RS, RK = 7.6, ODNOGA_R - 1.02; m = 30 if det else 10
-    kier = lambda f: np.stack([0 * f, -np.cos(f), -np.sin(f)], -1); bok = lambda f: np.stack([0 * f, np.sin(f), -np.cos(f)], -1); przekroj = [(-1, -.09), (-1, .09), (-.62, .70), (0, 1), (.62, .70), (1, .09), (1, -.09), (.62, -.70), (0, -1), (-.62, -.70)]
-    barwy = [ZLOTO, PORC_G, PORC_G, PORC_G, PORC_G, ZLOTO, PORC_G, PORC_G, PORC_G, PORC_G]
+    """Brama odnogi. Z obu warg ściany wyrasta dziewięć smukłych prętów, rozchodzą się jak palce i pod szyną łączą w okrągłe łuki. Niosą przewrót o promieniu 13,5 km."""
+    B = Bufor(); O = np.array([0, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]); KR = np.radians(17.0); RS, RK = 8.3, ODNOGA_R - 1.02; m = 34 if det else 12; q = np.linspace(0, 1, m)
+    kier = lambda f: np.stack([0 * f, -np.cos(f), -np.sin(f)], -1); przekroj = [(-1, -.09), (-1, .09), (-.62, .70), (0, 1), (.62, .70), (1, .09), (1, -.09), (.62, -.70), (0, -1), (-.62, -.70)]; barwy = [ZLOTO, PORC_G, PORC_G, PORC_G, PORC_G, ZLOTO, PORC_G, PORC_G, PORC_G, PORC_G]
 
     def pret(C, w, g):
         T = styczne(C); X = np.repeat([[1.0, 0, 0]], len(C), 0); U = norm(np.cross(X, T)); B.ksztalt(C, U, X, np.stack([np.stack([u * w, v * g], -1) for u, v in przekroj], 1), barwy, (PORC_G, PORC_G))
-    for i in range(11):
-        f = F0 + KR * i; q = np.linspace(0, 1, m); r = 1.4 + (RS - 1.4) * q; pret(O + kier(np.full(m, f)) * r[:, None], .16 + .17 * np.sin(PI * np.clip(q * .9, 0, 1)) ** 1.1, .24 + .18 * np.sin(PI * q * .8))
-        if det: B.toczenie(O + kier(np.array([f]))[0] * (RS - .3), kier(np.array([f]))[0], [(.30, -.22), (.44, -.12), (.44, .12), (.30, .22)], ZLOTO, 20)
-        for zn in (-1, 1):
-            th = q * PI / 2; ff = f + zn * KR / 2 * (1 - np.cos(th)); rr = RS - .25 + (RK - RS + .25) * np.sin(th); pret(O + kier(ff) * rr[:, None], .20 - .08 * q, .30 - .10 * q)
-    # muszla: między prętami opada łukiem, przy prętach sięga wyżej
-    n = 11 * (14 if det else 6); f = np.linspace(F0 - KR * .62, F0 + KR * 10.62, n); fala = np.abs(np.cos(PI * (f - F0) / KR)); kr = 3.5 + 1.9 * fala ** 3; gr = .12 + .13 * fala ** 2
-    for x in (-1, 1):
-        P = np.stack([O + kier(f) * (1.3 + (kr - 1.3) * k)[:, None] + np.array([x, 0, 0]) * (gr * (1 - .75 * k ** 3))[:, None] for k in (0, .3, .6, .85, 1.0)], 1); B.siec(P, PORC_G)
-    B.siec(np.stack([O + kier(f) * kr[:, None] + np.array([x, 0, 0]) * (gr * .25)[:, None] for x in (-1, 1)], 1), ZLOTO)
-    for x in (-1, 1): B.toczenie(O, (x, 0, 0), [(2.5, .0), (2.5, .42), (2.3, .60), (2.18, .60), (2.12, .50), (1.5, .50), (1.42, .62), (.8, .82), (.0, .88)], [PORC, PORC_G, ZLOTO, ZLOTO, CIEPLA, PORC, PORC_G, PORC_G], 72 if det else 24, ref=(0, 1, 0))
+    for kat, (b0, z0), (nb, nz) in PRETY:
+        f = np.radians(kat); d = kier(np.array([f]))[0]; P0 = np.array([0, b0 - nb * .5, z0 - nz * .5]); P1 = np.array([0, b0 + nb * 3.4, z0 + nz * 3.4]); P3 = O + d * RS; P2 = P3 - d * 3.4; t = q[:, None]
+        C = (1 - t) ** 3 * P0 + 3 * t * (1 - t) ** 2 * P1 + 3 * t * t * (1 - t) * P2 + t ** 3 * P3; st = (1 - q) ** 6; pret(C, .21 + .10 * np.sin(PI * q) + .80 * st, .30 + .12 * np.sin(PI * q) + 1.15 * st)
+        if det: B.toczenie(P3 - d * .25, d, [(.28, -.20), (.41, -.11), (.41, .11), (.28, .20)], ZLOTO, 20)
+        for zn in (-1, 1): th = q * PI / 2; ff = f + zn * KR / 2 * (1 - np.cos(th)); rr = RS - .25 + (RK - RS + .25) * np.sin(th); pret(O + kier(ff) * rr[:, None], .20 - .07 * q, .30 - .10 * q)
     return B

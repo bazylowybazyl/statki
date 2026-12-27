@@ -23,16 +23,16 @@ def kadr(nazwa):
     if nazwa == 'b':       # 20 000 km od środka Ziemi, jak widoki/caly.png
         d = -.98; s = (KAT_R01 - (KAT_SLONCA + d)) * R; return dict(s0=s, oko=(s, 18600 - R, 7353), srodek=True, pion=(0, 0, 1), fov=50, eksp=1.1, zasieg=0, progi=(0, 0), port=0, lon=-20)
     if nazwa == 'c':       # przelot od kosmosu pod dolną krawędzią
-        s = KL(-3); return dict(s0=s, oko=(s - 43, 15.5, -178), cel=(s + 2, -9.0, -148.0), pion=(0, .80, .60), fov=50, eksp=1.05, zasieg=620, progi=(75, 260), port=0, lon=20)
+        s = KL(-3); return dict(s0=s, oko=(s - 43, 15.5, -178), cel=(s + 2, -9.0, -148.0), pion=(0, .80, .60), fov=50, eksp=1.05, zasieg=620, progi=(75, 260), port=0, lon=12)
     if nazwa == 'd':       # odnoga przez dolną ścianę od południa: u góry ląd, u dołu plecy, skład w połowie przewrotu
-        a = np.radians(64); return dict(s0=S_BRAMY, oko=(S_BRAMY - 25, -3.5, -188), cel=(S_BRAMY + 1.5, 2.2, -154.5), pion=(0, -1, 0), fov=50, eksp=1.15, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla')
+        a = np.radians(40); return dict(s0=S_BRAMY, oko=(S_BRAMY - 21, -12.0, -183), cel=(S_BRAMY + 1.8, .6, -154.0), pion=(0, -1, 0), fov=50, eksp=1.55, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla', model='aquila', dalej=(-27.0, -3.6, 3.6, 7.2, 46.0))
     if nazwa == 'd2':      # ten sam przewrót z boku, jak petla/luk1.png
         a = np.radians(76); C = np.array([S_BRAMY, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]); r = np.array([0, -np.cos(a), -np.sin(a)]); przod = np.array([0, np.sin(a), -np.cos(a)]); P = C + r * ODNOGA_R
         return dict(s0=S_BRAMY, oko=P + np.array([-9.5, 0, 0]) + r * 2.3 + przod * -1.0, cel=P - r * 3.6 + przod * -.4, pion=r, fov=50, eksp=.95, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla')
     if nazwa == 'e':       # plecy z kolei
-        s = KS - 75; P = np.array([s, ODNOGA_PLECY, TOR_Z]); o, f, u = za_okretem(P, (1, 0, 0), (0, 1, 0)); return dict(s0=s, oko=o, kier=f, pion=u, fov=50, eksp=.72, zasieg=900, progi=(110, 330), port=420, lon=0, okret=('plecy', s), tor='plecy')
+        s = KS - 75; P = np.array([s, ODNOGA_PLECY, TOR_Z]); o, f, u = za_okretem(P, (1, 0, 0), (0, 1, 0)); return dict(s0=s, oko=o, kier=f, pion=u, fov=50, eksp=.78, zasieg=900, progi=(110, 330), port=420, lon=0, okret=('plecy', s), tor='plecy')
     if nazwa == 'f':       # klamra nad lądem z toru głównego
-        s = KL(-2) - 128; P = _os(s); o, f, u = za_okretem(P, (1, 0, 0), (0, -1, 0), 3.7, .72, 3.6); return dict(s0=s, oko=o, kier=f, pion=u, fov=50, eksp=2.0, zasieg=1500, progi=(190, 420), port=420, lon=70, lad=(90, .22, .22), okret=('glowny', s), tor='glowny', tarcza=.8)
+        s = KL(-26) - 128; P = _os(s); o, f, u = za_okretem(P, (1, 0, 0), (0, -1, 0), 3.7, .72, 3.6); return dict(s0=s, oko=o, kier=f, pion=u, fov=50, eksp=1.8, zasieg=1500, progi=(190, 420), port=420, lon=100, lad=(90, .22, .22), okret=('glowny', s), tor='glowny', tarcza=.8)
     if nazwa == 'g':       # okręt wychodzi przez tarczę, ląd w Słońcu
-        s = KL(7) - 66; import tarcza; z = -101.0; b = float(tarcza.profil(np.array([s]), np.array([z]))[0]); return dict(s0=s, oko=(s - 2.15, b - .95, z - 1.25), cel=(s + .30, b + .02, z + .22), pion=(0, -1, 0), fov=50, eksp=1.35, zasieg=700, progi=(130, 420), port=300, lon=70, lad=(110, .22, .22), okret=('tarcza', (s, b, z)), tarcza=1.0)
+        s = KL(7) - 66; import tarcza; z = -101.0; b = float(tarcza.profil(np.array([s]), np.array([z]))[0]); return dict(s0=s, oko=(s - 2.15, b - .95, z - 1.25), cel=(s + .30, b + .02, z + .22), pion=(0, -1, 0), fov=50, eksp=1.2, zasieg=700, progi=(130, 420), port=300, lon=70, lad=(110, .22, .22), okret=('tarcza', (s, b, z)), tarcza=1.0)
     raise SystemExit(f'nieznany kadr {nazwa}')

@@ -93,9 +93,10 @@ class Ring:
                 self.z_gry('baszta-rog', s, 11.93, 0, E); self.z_gry('kula-wielka', s, 11.93, -.33, E); self.z_gry('kula-wielka', s, 11.93, -4.412, np.diag([-1.0, 1, -1]))
             if k % 4 == 2: self.z_gry('hala', s, 0, 0, E)
 
-    def miasto(self, katalog):
+    def miasto(self, katalog, wyspy=False):
         """Miasto przy starcie do kadru z daleka: prawdziwe budowle kanału z gry i siedem wysp tarasu."""
         for n, P, N, C, I in port.budowle(katalog): self.kol.objects.link(bpy.data.objects.new('port ' + n, modele.siatka('port ' + n, self.m.p(P), N, C, I, np.zeros(len(I), int), [self.tn])))
+        if not wyspy: return                                                                          # z 500 km ich nierówny brzeg wygląda jak strzępy; włącza je kadr z wyspy=True
         o = B.obiekt('wyspy', port.wyspy().przesun(self.m.p), [miasto_z_daleka(), self.mat[PORC], self.mat[CIEPLA], self.mat[GRANAT]]); self.kol.objects.link(o)
 
     def raport(self): return {' '.join(map(str, k)): v for k, v in sorted(self.ile.items(), key=lambda q: -q[1][0] * q[1][1])}

@@ -8,7 +8,7 @@ from blokada import wspolne_repo
 
 KAT = wspolne_repo() / '.tmp/ring-wyglad/blender'
 PODPISY = [
-    ('a', 'Ring z 500 km', 'Klamry co 587 km, żebra co 29 km, port i miasto na krawędzi w prawdziwej skali'),
+    ('a', 'Ring z 500 km', 'Klamry co 587 km, żebra co 29 km, port na krawędzi w prawdziwej skali'),
     ('b', 'Ring z 20 000 km', 'Zostają: jasna obręcz, klamry jak podziałka i linie światła po nocnej stronie'),
     ('c', 'Dolna ściana z przelotu', 'Dwie porcelanowe wargi, świecąca arkada, wieże z kulami w obie strony'),
     ('d', 'Brama odnogi', 'Kolej schodzi z lądu (u góry), okrąża krawędź i wyjeżdża na plecy (u dołu)'),

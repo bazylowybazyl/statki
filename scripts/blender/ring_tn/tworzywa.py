@@ -74,18 +74,18 @@ def tn(nazwa='modele gry'):
 
 def miasto_z_daleka():
     """Zabudowa wyspy z kilkuset kilometrów: duże dzielnice z jasnego kamienia, parki, aleje i kropki okien. UV: droga i bok w kilometrach."""
-    m, g = _nowy('miasto z daleka'); uv = _uv(g); u, v = uv.x, uv.y; dz = g.hash(g.floor(u / 2.4), g.floor(v / 1.9), 4.0); kw = g.hash(g.floor(u / .30), g.floor(v / .24), 7.0); park = g.step(.80, dz) * g.step(.15, kw); al = g.max(g.pas(u, 2.4, .16), g.pas(v, 1.9, .16))
-    k = g.mix((.43, .40, .355), (.70, .66, .59), kw * .75 + dz * .25); k = g.mix(k, (.075, .125, .060), park); k = g.mix(k, (.80, .75, .66), al); em = g.vec(1.0, .66, .36) * (g.step(.86, g.hash(g.floor(u / .11), g.floor(v / .11), 6.0)) * (1 - park) * .42 + al * .10)
+    m, g = _nowy('miasto z daleka'); uv = _uv(g); u, v = uv.x, uv.y; dz = g.hash(g.floor(u / 2.4), g.floor(v / 1.9), 4.0); kw = g.hash(g.floor(u / .30), g.floor(v / .24), 7.0); park = g.step(.90, dz) * g.step(.25, kw); al = g.max(g.pas(u, 2.4, .16), g.pas(v, 1.9, .16))
+    k = g.mix((.43, .40, .355), (.70, .66, .59), kw * .75 + dz * .25); k = g.mix(k, (.14, .19, .11), park); k = g.mix(k, (.80, .75, .66), al); em = g.vec(1.0, .66, .36) * (g.step(.86, g.hash(g.floor(u / .11), g.floor(v / .11), 6.0)) * (1 - park) * 1.0 + (1 - park) * .10 + al * .34)
     return _bsdf(m, g, k, .75, 0.0, .3, em, 1.0)
 
 
 def zestaw():
     """Lista materiałów w kolejności numerów z początku pliku."""
-    Z = {PORC: porcelana('porcelana', (.70, .635, .535)), PORC_C: porcelana('porcelana w cieniu', (.47, .425, .36)), GRANAT: granat('granat', (.052, .080, .132)), GRAFIT: granat('grafit', (.040, .047, .058), .5),
-         PORC_G: porcelana('porcelana gładka', (.82, .765, .675), kontrast=.5, szorst=.34), STAL: granat('stal', (.20, .215, .235), .75)}
-    m, g = _nowy('złoto'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, 1.9, .5, .012); Z[ZLOTO] = _bsdf(m, g, g.vec(.80, .56, .25) * (1 + (t - .5) * .12) * (1 - s * .4), .30, .88, .5)
+    Z = {PORC: porcelana('porcelana', (.655, .595, .505)), PORC_C: porcelana('porcelana w cieniu', (.47, .425, .36)), GRANAT: granat('granat', (.060, .095, .165)), GRAFIT: granat('grafit', (.052, .061, .078), .4),
+         PORC_G: porcelana('porcelana gładka', (.735, .685, .600), kontrast=.5, szorst=.34), STAL: granat('stal', (.20, .215, .235), .75)}
+    m, g = _nowy('złoto'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, 1.9, .5, .012); Z[ZLOTO] = _bsdf(m, g, g.vec(.80, .56, .25) * (1 + (t - .5) * .12) * (1 - s * .4), .44, .78, .4)
     m, g = _nowy('rura'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, 2.4, 9.0, .03); Z[RURA] = _bsdf(m, g, g.vec(.185, .150, .115) * (1 + (t - .5) * .25) * (1 - s * .5), .34, .65, .5)
-    m, g = _nowy('chłodnica'); uv = _uv(g); a = g.pas(uv.x, .30, .05); Z[CHLODNICA] = _bsdf(m, g, g.mix((.030, .036, .046), (.075, .085, .10), a), .40, .55, .5)
+    m, g = _nowy('chłodnica'); uv = _uv(g); a = g.pas(uv.x, .30, .05); Z[CHLODNICA] = _bsdf(m, g, g.mix((.050, .062, .082), (.11, .125, .15), a), .42, .4, .5)
     Z[CIEPLA] = swiecace('ciepła linia', CIEPLY, MOC['ciepla']); Z[CICHA] = swiecace('cicha linia', (1.0, .60, .26), MOC['cicha']); Z[TURKUS] = swiecace('turkus', (.10, .74, .86), MOC['turkus']); Z[LAMPA] = swiecace('lampa', (1.0, .62, .28), MOC['lampa'])
     m, g = _nowy('pokład'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, .9, .9, .03); lin = g.pas(uv.x, 1.8, .05); Z[POKLAD] = _bsdf(m, g, g.vec(.30, .275, .235) * (1 + (t - .5) * .2) * (1 - s * .4), .5, 0.0, .4, g.vec(*CIEPLY) * (lin * 1.4), 1.0)
     Z[BATERIA] = bateria(); Z[GALERIA] = galeria(); return [Z[i] for i in range(16)]
