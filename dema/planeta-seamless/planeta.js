@@ -5,6 +5,7 @@ import {
   sin, smoothstep, sqrt, step, texture, texture3D, textureLoad, uniform, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { acesGry, linearDoSrgb } from '../../src/3d/tsl/kolorGry.js';
+import { oddajDanePoWyslaniu } from '../../src/3d/tsl/kopiaCpu.js';
 import { cloudNoiseTexture } from '../../src/3d/planetGen/planetGenNoise3D.js';
 
 // Ten sam szum dla każdej planety (ok. 0,5 s liczenia).
@@ -25,7 +26,7 @@ import { mapaPasm, swiatloPasm } from './pasma.js';
 import { cienRzezby, mapaRzezby, rzezbaPomiaru } from './rzezbaTSL.js';
 import { goryPomiaru, wezelGor } from './goryTSL.js';
 import { barwaLadu, barwaProfilu, gruntZMapy, pylZMapy, razyProfil, zabarw } from './profil.js';
-import { krateryOktawy, silaKraterow } from './krateryTSL.js';
+import { kandydaciKraterow, krateryOktawy, PROGI_KRATEROW, silaKraterow } from './krateryTSL.js';
 import { OKTAWY_KRATEROW, SZCZEGOL_KRATERU } from '../../src/game/planeta21/kratery.js';
 import { przelot, PELNY_PRZELOT } from './przelot.js';
 import { kadrNieba, nieboGry } from './nieboGry.js';
@@ -197,6 +198,8 @@ function cienGor(u, tex, dir, przes, odstep, pasmo, drobne, profilTu, dx, dy, am
       const obok = przes.add(kier.mul(d)).toVar();
       const profilTam = float(0).toVar();
       for (let i = 0; i < PASMO; i++) {
+        // Na Marsie największa skala jest już w pomiarze. Tutaj liczy się tylko wysokość.
+        if (amplitudy[i] === 0) continue;
         const n = rzezbaStoku(tex.szum, lokalnaFaza(u, obok, i), u.wezel[i], true).mul(kierunek(i));
         const z = i < GRANIE ? profil(gran(float(SZCZYT).sub(n), odstep.mul(GRAN / SKALE[i]))) : n;
         profilTam.addAssign(z.mul(wagaSiatki(SKALE[i], odstep)).mul(amplitudy[i])
@@ -286,6 +289,13 @@ function grunt(p, tex, u, v, samaGlebia = false) {
   const R = p.R, amplitudy = p.amplitudy ?? AMPLITUDY;
   return Fn(() => {
     const { odleglosc, lokalne, przes, dir } = wierzcholekNaKuli(u, R);
+    // Wczytaj kolor Marsa, zanim pojawią się robocze wartości rzeźby i jej gradientów.
+    // Noc znika przy cosinusie 0,18. Dajemy zapas na wszystkie wierzchołki trójkąta.
+    // Przy 640 pasach i 768 kierunkach nawet skrajne oczko ma przekątną poniżej 0,08 rad.
+    const n0 = lokalne.div(R).add(vec3(0, 0, 1));
+    const kafle = !samaGlebia && tex.globus && !u.zOrbity && tex.kafle;
+    const rozstaw = kafle ? odstepSiatki(odleglosc, u).toVar() : null;
+    const kolorKafla = kafle ? kafle.czytajWierzcholek(dir, rozstaw, dot(n0, u.sun).lessThan(0.26).toVar()) : null;
     const komorki = komorkiPola(p, u, lokalne, dir, odleglosc), { lon, lat, xy0, xy, krok, adres } = komorki;
     const ij = floor(xy).toVar(), f = fract(xy).toVar();
     const czytaj = (x, y) => textureLoad(tex.pola, adres(ij.add(vec2(x, y)))).toVar();
@@ -309,7 +319,7 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     // Siatka ślizga się pod kamerą, więc oktawa wchodzi do kształtu dopiero, gdy na jej
     // komórkę przypada dość wierzchołków; grań jest zaokrąglona na szerokość GRAN odstępów.
     // Resztę rzeźby niesie światło liczone w pikselu (krajobraz).
-    const odstep = odstepSiatki(odleglosc, u).toVar();
+    const odstep = rozstaw ?? odstepSiatki(odleglosc, u).toVar();
     // Pomiar gęstszy niż pole (probka() robi to samo): x waga, yz przyrost wysokości na metr.
     // Gdy trójkąty nie rozróżniają jego oczek, wraca pole, czyli średnia z tych samych danych.
     const pomiar = p.rzezba ? vec3(0).toVar() : null;
@@ -464,7 +474,7 @@ function grunt(p, tex, u, v, samaGlebia = false) {
         for (const [i, udzial] of OKTAWY_KRATEROW) {
           const waga = wagaSiatki(SKALE[i] * SZCZEGOL_KRATERU, odstep).toVar();
           If(waga.greaterThan(0), () => {
-            const k = krateryOktawy(tex.szum, lokalnaFaza(u, przes, i).toVar(), u.wezel[i], odbij(dir, i).toVar(), silaKr.mul(udzial).toVar());
+            const k = krateryOktawy(tex.szum, lokalnaFaza(u, przes, i).toVar(), u.wezel[i], odbij(dir, i).toVar(), silaKr.mul(udzial).toVar(), tex.przesiew);
             formy.addAssign(vec4(odbij(k.xyz, i), k.w.mul(SKALE[i])).mul(waga));
           });
         }
@@ -483,14 +493,13 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     });
     const powierzchnia = profilPolarny(v, dir, pole, rzeka, h, lod, odstep,
       { stokLodu, stokZaspy, stokDoliny, gradNurtu, nachylenie, zGraniami: !pomiar });
-    const n0 = lokalne.div(R).add(vec3(0, 0, 1));
     v.warunki.assign(vec4(h, pole.yz, min(jezioro, rzeka)));
     v.delta.assign(przes);
     // Normalne i cień gór służą wyłącznie do oświetlenia. Fala przesuwa też geometrię głębi.
     if (!samaGlebia) {
       if (u.zOrbity) u.zOrbity.wierzcholek({ u, lokalne, dir, odstep });
       else if (tex.globus) {
-        const g = tex.kafle?.czytajWierzcholek(dir, odstep);
+        const g = kolorKafla;
         const uv = g ? null : vec2(fract(lon.div(TAU)), lat.div(Math.PI).add(0.5));
         const dzien = g ? g.barwa : texture(tex.globus.dzien, uv, float(0)).rgb;
         const noc = g ? g.noc.r : texture(tex.globus.noc, uv, float(0)).r;
@@ -665,6 +674,8 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
         If(odstep.mul(PROBEK_PELNA).greaterThan(SKALE[doI - 1])
           .and(min(piksel, odstep).mul(PROBEK_MIN).lessThan(SKALE[od])), () => {
           for (let i = od; i < doI; i++) {
+            // Drobniejsze skale zasilają też linię brzegu, nawet bez wysokości.
+            if (i < GRANIE && amplitudy[i] === 0) continue;
             const l = SKALE[i];
             const wSiatki = wagaSiatki(l, odstep).toVar();
             const wPiksela = max(wSiatki, wagaSiatki(l, piksel)).toVar();
@@ -691,7 +702,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
           const l = SKALE[i] * SZCZEGOL_KRATERU;
           const w = max(0, wagaSiatki(l, piksel).sub(wagaSiatki(l, odstep))).toVar();
           If(w.greaterThan(0.004), () => {
-            const k = krateryOktawy(tex.szum, lokalnaFaza(u, v.delta, i).toVar(), u.wezel[i], odbij(dir, i).toVar(), v.siatka.w.mul(udzial).toVar());
+            const k = krateryOktawy(tex.szum, lokalnaFaza(u, v.delta, i).toVar(), u.wezel[i], odbij(dir, i).toVar(), v.siatka.w.mul(udzial).toVar(), tex.przesiew);
             szlif.addAssign(odbij(k.xyz, i).mul(w));
           });
         }
@@ -1135,6 +1146,14 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   tex.kafle = opcje.zestaw?.kafle;
   tex.globus = globus;
   tex.zmianaChmur = zmianaChmur;
+  if (p.profil?.kratery) {
+    const progi = PROGI_KRATEROW;
+    const kandydaci = new THREE.Data3DTexture(kandydaciKraterow(p.noise, progi), N, N, N);
+    kandydaci.format = THREE.RGBAFormat;
+    oddajDanePoWyslaniu(kandydaci);
+    kandydaci.needsUpdate = true;
+    tex.przesiew = { kandydaci, progi };
+  }
   // Uniformy, które czytają też materiały okrętów (`wspolneDlaPlanet` w `profil.js`).
   const oko = (nazwa, utworz) => wspolne ? wspolne.wez('oko: ' + nazwa, utworz) : utworz();
   const u = { kamera, ladowisko, wspolne, Z: wektor(), E: wektor(), N: wektor(), sun: oko('słońce', wektor), cell: wektor(), faza: SKALE.map(wektor),

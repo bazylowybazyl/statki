@@ -106,7 +106,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     return nocKafla(b);
   }
   /** Jeden punkt: cztery liczby z obu atlasów, zmieszane między poziomami. */
-  function punkt(dir, poziomow, A, B, waga) {
+  function punkt(dir, poziomow, A, B, waga, widacLampy = null) {
     const { sciana, st } = naScianie(dir), nr = sciana.toVar(), od = sciana.toVar(), L = uint(0).toVar(), cel = clamp(ceil(poziomow), 0, maxPoziom).toUint().toVar(), kom = st.mul(2).toVar();
     function zejdz() {
       Loop({ start: uint(0), end: uint(maxPoziom), type: 'uint', condition: '<' }, () => {
@@ -132,8 +132,17 @@ export function kafleKuli(nazwa, zestaw, R) {
     // `kom` to miejsce w siatce poziomu L + 1, więc połowa daje miejsce w kaflu, ćwierć w jego rodzicu.
     const tu = kom.mul(0.5).fract().toVar(), wyzej = kom.mul(0.25).fract(), wiek = float(teraz.sub(czas ?? wezly.element(nr).z)).div(WEJSCIE);
     const m = min(clamp(wiek, 0, 1), L.equal(cel).select(smoothstep(0, PAS, poziomow.sub(float(cel)).add(1)), float(1))).toVar(), a = zMiejsca(nr, tu).toVar();
-    const x = texture(atlas[0], a, float(0)).toVar(), y = texture(atlas[1], a, float(0)).toVar();
-    If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => { const b = zMiejsca(od, wyzej).toVar(); x.assign(mix(texture(atlas[0], b, float(0)), x, m)); y.assign(mix(texture(atlas[1], b, float(0)), y, m)); });
+    const x = texture(atlas[0], a, float(0)).toVar();
+    // Teren ma własne normalne, więc drugiego atlasu potrzebuje tylko po zmroku.
+    // Glob czyta oba atlasy zawsze. Obie drogi mieszają rodzica przed dekodowaniem.
+    const y = widacLampy ? vec4(0).toVar() : texture(atlas[1], a, float(0)).toVar();
+    if (widacLampy) If(widacLampy, () => { y.assign(texture(atlas[1], a, float(0))); });
+    If(m.lessThan(0.999).and(L.greaterThan(uint(0))), () => {
+      const b = zMiejsca(od, wyzej).toVar();
+      x.assign(mix(texture(atlas[0], b, float(0)), x, m));
+      const zmieszaj = () => { y.assign(mix(texture(atlas[1], b, float(0)), y, m)); };
+      if (widacLampy) If(widacLampy, zmieszaj); else zmieszaj();
+    });
     A.addAssign(vec4(x.rgb.mul(x.rgb), x.a).mul(waga)); B.addAssign(vec4(y.xy.mul(2).sub(1), y.zw).mul(waga));
   }
   /** Zamiast reguł w pikselu. `dx`, `dy` — przesunięcie punktu kuli o piksel w prawo i w dół, `piksel` [m] jak w \`globZRegul.js\`. Zwraca { barwa, woda, nachylenie, noc }, a dla terenu, który sam nakłada cień, także `surowa` (barwa bez cienia) i `cien`. */
@@ -150,9 +159,9 @@ export function kafleKuli(nazwa, zestaw, R) {
 
   /** Teren z własnym oświetleniem. Jedna próbka na wierzchołek, w skali oczka siatki.
    * Tu nie ma pochodnych ani screenUV. Cień gór i normalną wyznacza sam teren. */
-  function czytajWierzcholek(dir, odstep) {
+  function czytajWierzcholek(dir, odstep, widacLampy = null) {
     const poziomow = log2(float(T0).div(max(odstep, 1))).toVar(), A = vec4(0).toVar(), B = vec4(0).toVar();
-    punkt(dir, poziomow, A, B, float(1));
+    punkt(dir, poziomow, A, B, float(1), widacLampy);
     return { barwa: A.rgb, noc: nocKafla(B) };
   }
 

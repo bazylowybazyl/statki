@@ -10,6 +10,15 @@ const LUZ = 0.2, WZDLUZ = 0.36, W_POPRZEK = (ZASIEG_KRATERU * (PROMIEN_KRATERU[0
 /** Przy rzadkich kraterach odrzucamy od razu te narożniki komórki szumu, których próg przewyższa największy
  * udział w profilu. Jeden bajt na osiem kandydatów. Zapas uwzględnia zaokrąglenie iloczynu w shaderze. */
 export function kandydaciKraterow(szum, prog) {
+  // Mars ma cztery górne granice K. Każdy kanał RGBA to osiem bitów tej samej komórki.
+  if (Array.isArray(prog)) {
+    const rgba = new Uint8Array(4 * N ** 3);
+    for (let j = 0; j < 4; j++) {
+      const kanal = kandydaciKraterow(szum, prog[j]);
+      for (let i = 0; i < kanal.length; i++) rgba[i * 4 + j] = kanal[i];
+    }
+    return rgba;
+  }
   const bity = new Uint8Array(N ** 3), kres = Math.ceil(prog * 255 / 0.9);
   for (let z = 0, i = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, i += 4) {
     if (((5 * szum[i] + 11 * szum[i + 1] + 17 * szum[i + 2] + 29 * szum[i + 3]) & 255) > kres) continue;
@@ -19,6 +28,14 @@ export function kandydaciKraterow(szum, prog) {
     bity[x + l] |= 16; bity[a + l] |= 32; bity[x + m] |= 64; bity[a + m] |= 128;
   }
   return bity;
+}
+
+export const PROGI_KRATEROW = [0.10, 0.25, 0.43, 0.66];
+
+/** Pierwsza maska, której próg pokrywa K. Powyżej ostatniego progu zostaje osiem bitów. */
+export function wybierzMaskeKraterow(T, rgba, K, progi) {
+  const miesci = T.step(T.vec4(K), T.vec4(...progi)).toVar();
+  return T.dot(rgba, miesci.sub(T.vec4(0, miesci.xyz))).add(miesci.w.oneMinus());
 }
 
 export const silaKraterow = (mnoznik, susza, piasek, szorstkosc, brzeg) => smoothstep(0.34, 0.91, susza).mul(mnoznik)
@@ -31,7 +48,7 @@ export const silaKraterow = (mnoznik, susza, piasek, szorstkosc, brzeg) => smoot
  * `ksztalt(t, wiek)` zastępuje profil krateru: vec2(wysokość, pochodna po t) w promieniach (kopuły lawy). `dodatek` dostaje też
  * `wzdluz(s)`: współczynniki a, b równania brzegu na prostej w poziomym kierunku `s`, w promieniach krateru.
  */
-export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null, ksztalt = null, kandydaci = null } = {}) {
+export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null, ksztalt = null, kandydaci = null, progi = null } = {}) {
   const poczatek = floor(q.sub(0.5)).toVar(), wynik = vec4(0).toVar();
   const wzdluz = dot(abs(pion), vec3(LUZ)).add(WZDLUZ).toVar();
   const komorka = kom => {
@@ -87,7 +104,9 @@ export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana =
   const maska = int(wZasiegu(wzdluzPionu, kwadrat.add(a.z)).add(wZasiegu(wzdluzPionu.sub(pion.z), kwadrat.add(b.z)).mul(16)).add(0.5)).toVar();
   if (kandydaci) {
     const adres = ivec3(poczatek.add(wezel)).mul(ivec3(13, 19, 23)).add(ivec3(odmiana)).bitAnd(ivec3(N - 1));
-    maska.assign(maska.bitAnd(int(texture3D(kandydaci, adres).setSampler(false).r.mul(255).add(0.5))));
+    const rgba = texture3D(kandydaci, adres).setSampler(false);
+    const kanal = progi ? wybierzMaskeKraterow({ step, vec4, dot }, rgba, K, progi) : rgba.r;
+    maska.assign(maska.bitAnd(int(kanal.mul(255).add(0.5))));
   }
   Loop(maska.notEqual(int(0)), () => {
     const bit = maska.bitAnd(maska.negate()).toVar();
