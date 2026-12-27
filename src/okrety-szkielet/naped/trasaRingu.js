@@ -46,7 +46,10 @@ function wyjscie(p, k) {
   const h = z < DOL / 2 ? DOL - 60000 : 70000;
   const strona = d < r + (LICO + PLECY) / 2 ? -1 : 1;
   const skraj = punkt(strona < 0 ? Math.min(d, r - 80000) : r + 90000, h);
-  if (z >= GORA && d >= k.plyta.od && d <= k.plyta.dokad) {
+  // Na skosach dolnego pancerza (profilKadluba21) okręt może być wyżej niż styk
+  // z lądem, a nadal pod półką. Wycofujemy się wzdłuż spodu, zanim zaczniemy nabierać wysokości.
+  const podBurta = (d > r + PLECY && z < -2540) || (d < r + LICO && z < -2050);
+  if (!podBurta && z >= GORA && d >= k.plyta.od && d <= k.plyta.dokad) {
     // Okręt startujący wewnątrz portu mija go górą. Ściany sprawdza automat.
     trasa.push(punkt(d, h));
   } else {
