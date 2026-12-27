@@ -5,7 +5,9 @@ import { Vector3, DataTexture } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { PLAN_TN, glebiaPlyty21, glebiaWyspy21, miejsceKorony21, rozwiniecie21, wPorcie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
-import { liczbyOrbity21, montazOrbity21 } from '../src/game/ringStocznia/orbita21.js';
+import { korpusOrbity21, liczbyOrbity21, montazOrbity21, PRZEKROJ_KADLUBA21 } from '../src/game/ringStocznia/orbita21.js';
+import { Kadlub21 } from '../src/game/ringStocznia/bryly21/kadlub21.js';
+import { PEWNE21 } from '../src/game/ringStocznia/bryly21/drzewo21.js';
 import { nawierzchnia21 } from '../src/3d/ringStocznia/nawierzchnia21.js';
 import { stoi21 } from '../src/3d/ringStocznia/rzucajacy21.js';
 import { cofniecieLadu21 } from '../src/game/ringStocznia/wyspy21.js';
@@ -101,4 +103,38 @@ test('tarasy w workerze: brak starej fali i wież, czynne ściany kanału i bram
   assert.ok(pole.odstep(0, -13950, 7500) > 350);
   assert.ok(pole.odstep(200000, 1600, -1300) < 60);
   assert.ok(pole.odstep(lukBramy21(o, 0) + 2300, 14000, 0) < 0);
+});
+
+test('wyspy: pole zgadza się z trójkątami lica między wierszami, przy grodziach, na skosach i przy R01', () => {
+  const o = ustawPrzerwe21(plan().orbita);
+  o.tunelA = true;
+  const H = new Kadlub21(liczbyOrbity21(o)), C = korpusOrbity21(PRZEKROJ_KADLUBA21, 0, o, 0);
+  const { luk, krawedzie: [A, B] } = C.przerwa;
+  const odstep = (s, bok, z) => { H.Q.set([s, bok, z]); H.czytaj(); return H.Q[3]; };
+  const brzeg = i => {
+    const j = 3 * (i * C.profil.length + 2);
+    return Math.hypot(C.punkty[j], C.punkty[j + 1]) - o.r;
+  };
+  const s = i => luk[i] > o.obwod / 2 ? luk[i] - o.obwod : luk[i];
+  assert.equal(luk[0], o.przerwa.do * o.krok);
+  assert.equal(luk.at(-1), A.s);
+  assert.ok(luk.every(x => x <= A.s || x >= luk[0]));
+  assert.ok(odstep(500000, -7000, -1800) > 0);
+  assert.ok(odstep(A.s - 1500, 0, -3500) > 0 && odstep(B.s + 1500, 0, -3500) > 0);
+  let ile = 0;
+  for (let i = 1; i < luk.length; i++) {
+    const a = s(i - 1), b = s(i);
+    if (b < a || b < -62000 || a > 2000000) continue;
+    const y0 = brzeg(i - 1), y1 = brzeg(i);
+    for (const f of [.1, .5, .9]) {
+      const x = a + (b - a) * f, y = y0 + (y1 - y0) * f;
+      assert.ok(y <= PLAN_TN.brzeg - glebiaPlyty21(o, x), 'podparcie płyty przy ' + x);
+      if (x >= luk[0] && x < B.s + 10) continue; // poszycie Klifu przed grodzią
+      assert.ok(Math.abs(odstep(x, y, -1800)) < 1, 'lico przy ' + x);
+      assert.ok(odstep(x, y - 10, -1800) > 0 && odstep(x, y + 10, -1800) < 0, 'strony przy ' + x);
+      assert.ok(odstep(x, y - 7500, -1800) <= PEWNE21);
+      ile++;
+    }
+  }
+  assert.ok(ile > 1000);
 });

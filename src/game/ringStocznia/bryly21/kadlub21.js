@@ -5,7 +5,7 @@ import { szerokoscTarasu } from '../wyspy21.js';
 // Te same liczby rysuje obraz: `korpusOrbity21`, `kadlubPrzerwy21.js`, `src/3d/miastoB/kadlubUjscia.js`.
 //
 // Liczby wchodzą i wychodzą tablicą (`Q`), bo wywołanie z ułamkami w argumentach zostawia śmieci na stercie.
-import { BRZEG_PROFILU, POD_HALA21, profilKadluba21, zPodHala21 } from '../orbita21.js';
+import { BRZEG_PROFILU, POD_HALA21, profilKadluba21, wierszeKorpusu21, zPodHala21 } from '../orbita21.js';
 import { brzegOrbity21 } from '../brzeg21.js';
 import { Burta21, OD_BOKU } from './burta21.js';
 import { DNO_KANALU_21, opisPrzerwy21 } from '../krawedziePrzerwy21.js';
@@ -58,6 +58,53 @@ export class Wielokat21 {
 /** Pudełka [luk0, bok0, z0, luk1, bok1, z1] w tablicy × 6. */
 const pudelka = (lista) => Float64Array.from(lista.flat());
 
+// Załamania wysp po odłożeniu otworów, ścian i skosów po drugiej stronie kanału.
+// Poza wyspami lico jest stałe. Dwa końce tabeli domykają obwód naprzeciw R01.
+class Taras21 {
+  constructor(o) {
+    const pol = o.obwod / 2;
+    const w = wierszeKorpusu21(o).map(s => s > pol ? s - o.obwod : s).sort((a, b) => a - b);
+    w.unshift(-pol);
+    if (w[w.length - 1] < pol) w.push(pol);
+    this.S = Float64Array.from(w);
+    this.B = Float64Array.from(w, s => -szerokoscTarasu(o, s));
+    this.nx = 0; this.ny = 0;
+  }
+  przed(s) {
+    const S = this.S;
+    let a = 0, b = S.length - 1;
+    while (b - a > 1) {
+      const m = (a + b) >>> 1;
+      if (s < S[m]) b = m; else a = m;
+    }
+    return a;
+  }
+  // Odległość od łamanej. Tuż przed zakrętem kolejne zbocze bywa bliżej od bieżącego.
+  odstep(s, bok) {
+    const S = this.S, B = this.B, j = this.przed(s);
+    const bokLica = B[j] + (B[j + 1] - B[j]) * (s - S[j]) / (S[j + 1] - S[j]);
+    const znak = bok > bokLica ? -1 : 1;
+    let i = j, naj = PEWNE21 * PEWNE21;
+    while (i > 0 && s - S[i] < PEWNE21) i--;
+    for (; i + 1 < S.length && S[i] < s + PEWNE21; i++) {
+      const dx = S[i + 1] - S[i], dy = B[i + 1] - B[i], x = s - S[i], y = bok - B[i];
+      const l2 = dx * dx + dy * dy, t = Math.max(0, Math.min(1, (x * dx + y * dy) / l2));
+      const a = x - dx * t, b = y - dy * t, d2 = a * a + b * b;
+      if (d2 >= naj) continue;
+      naj = d2;
+      if (d2 < 1e-12) {
+        const l = Math.sqrt(l2);
+        this.nx = dy / l; this.ny = -dx / l;
+      } else {
+        const k = znak / Math.sqrt(d2);
+        this.nx = k * a; this.ny = k * b;
+      }
+    }
+    if (naj === PEWNE21 * PEWNE21) this.nx = this.ny = 0;
+    return znak * Math.sqrt(naj);
+  }
+}
+
 export class Kadlub21 {
   /** `orbita` z `planOrbity21`, po `ustawPrzerwe21` i `ustawMiastoB`. */
   constructor(orbita) {
@@ -65,7 +112,7 @@ export class Kadlub21 {
     // profile od zwykłego do obniżonego pod halą C: między wierszami siatki pokład schodzi po prostej
     this.profile = Array.from({ length: STOPNI + 1 }, (_, i) => new Wielokat21(profil.map(([y, z]) => [y, z + (zPodHala21(y, z) - z) * i / STOPNI]))); this.wiersz = o.obwod / 3072 / 14;
     const brzeg = o.przerwa ? brzegOrbity21(o) : null; this.burta = brzeg !== null && brzeg.miasta.length > 0 ? new Burta21(brzeg, o.krok, o.obwod, Wielokat21, profil, BRZEG_PROFILU) : null;
-    this.stok = 0;
+    this.taras = o.ladRingu ? new Taras21(o) : null;
     this.przerwa = null; const puste = [], pelne = [];
     if (o.przerwa) {
       const P = opisPrzerwy21(o), a = P.krawedzie[0].s, b = o.przerwa.do * o.krok, [[t0, t1, d0, d1]] = P.krawedzie[1].otwory;
@@ -99,14 +146,19 @@ export class Kadlub21 {
     if (!swoja) {
       // hala C: ile z obniżenia pokładu przypada na to miejsce łuku
       const odHali = luk - o.hala - zaw * Math.round((luk - o.hala) / zaw), W = this.wiersz; let pod = 0;
-      if (odHali > -POD_HALA21 - W && odHali < POD_HALA21 + W) { const s = Math.floor((odHali + o.hala) / W) * W - o.hala, a = Math.abs(s) <= POD_HALA21 ? 1 : 0, b = Math.abs(s + W) <= POD_HALA21 ? 1 : 0; pod = (a + (b - a) * (odHali - s) / W) * STOPNI; }
+      if (odHali > -POD_HALA21 - W && odHali < POD_HALA21 + W) {
+        const T = this.taras, i = T ? T.przed(odHali + o.hala) : 0;
+        const s = (T ? T.S[i] : Math.floor((odHali + o.hala) / W) * W) - o.hala;
+        const dl = T ? T.S[i + 1] - T.S[i] : W;
+        const a = Math.abs(s) <= POD_HALA21 ? 1 : 0, b = Math.abs(s + dl) <= POD_HALA21 ? 1 : 0;
+        pod = (a + (b - a) * (odHali - s) / dl) * STOPNI;
+      }
       const st = pod | 0, P = this.profile[st]; let q = P.Q; q[0] = bok; q[1] = z; P.czytaj(); d = q[2]; ny = q[3]; nz = q[4];
       if (pod > st) { const f = pod - st, H = this.profile[st + 1]; q = H.Q; q[0] = bok; q[1] = z; H.czytaj(); d += (q[2] - d) * f; ny += (q[3] - ny) * f; nz += (q[4] - nz) * f; const l = Math.sqrt(ny * ny + nz * nz); if (l > 1e-6) { ny /= l; nz /= l; } }
     }
-    if (o.ladRingu && bok < -2400) {
-      const bokLica = -szerokoscTarasu(o, luk, this);
-      const k = 1 / Math.sqrt(1 + this.stok*this.stok), e = (bokLica - bok) * k;
-      if (e > d) { d = e; nx = -this.stok * k; ny = -k; nz = 0; }
+    if (this.taras && bok < -6400 + PEWNE21 && d < PEWNE21) {
+      const T = this.taras, e = T.odstep(luk - zaw * Math.round(luk / zaw), bok);
+      if (e > d) { d = e; nx = T.nx; ny = T.ny; nz = 0; }
     }
     const G = this.przerwa;
     if (G !== null) {

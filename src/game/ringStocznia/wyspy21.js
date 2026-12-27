@@ -78,21 +78,15 @@ export function cofniecieLadu21(o, luk) {
 
 // Zostawiamy całe wnętrze tunelu oraz kil pod kanałem. Dawny nawis 22,1 km zostaje
 // pod Palmą i na obu grodziach zamykających przerwę. Pomiędzy wyspami lico jest na 6,4 km.
-// Zmiana szerokości jest liniowa pomiędzy wspólnymi przekrojami obrazu i pola odległości.
+// Szerokość podajemy na wierszach KORPUSU. Nie wszystkie punkty co 400 m trafiają do
+// siatki (rampy i skosy drugiej burty mają własny podział). Pole czyta te same wiersze.
 export const KROK_TARASU = 400;
-function szerokosc(o, s) {
-  const przyGrodzi = o.przerwa && (Math.abs(s - o.krok * o.przerwa.od) < 2800 || Math.abs(s - o.krok * o.przerwa.do) < 2800);
-  if (przyGrodzi || (s > 1850000 && s < 1990000)) return 22100;
-  return Math.min(22100, Math.max(6400, 3100 + glebia(s)));
-}
-export function szerokoscTarasu(o, luk, wynik) {
+export function szerokoscTarasu(o, luk) {
   const s = lukOdPortu(o, luk);
-  if (s < -61000 || s > 2000000) {
-    if (wynik) wynik.stok = 0;
-    return 6400;
-  }
-  const i = Math.floor(s / KROK_TARASU) * KROK_TARASU;
-  const a = szerokosc(o, i), stok = (szerokosc(o, i + KROK_TARASU) - a) / KROK_TARASU;
-  if (wynik) wynik.stok = stok;
-  return a + (s - i) * stok;
+  if (s < -61000 || s > 2000000) return 6400;
+  const odGrodzi = o.przerwa ? Math.min(Math.abs(s - o.krok * o.przerwa.od), Math.abs(s - o.krok * o.przerwa.do)) : Infinity;
+  const doPelnego = Math.min(odGrodzi - 2800, Math.abs(s - 1920000) - 70000);
+  // Sześć kilometrów na rozszerzenie. Podstawy portów sięgają miejscami dalej niż zabudowa.
+  return Math.min(22100, Math.max(6400 + 15700 * gladko(1 - doPelnego / 6000),
+    3100 + glebia(s), 4200 + cofniecieLadu21(o, s)));
 }
