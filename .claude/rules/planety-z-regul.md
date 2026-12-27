@@ -32,6 +32,7 @@ paths:
   - "scripts/planety/mars-rzezba.py"
   - "tests/marsReguly.test.mjs"
   - "tests/chmuryMarsaReguly.test.mjs"
+  - "tests/marsPrzesiew.test.mjs"
 ---
 
 # Planety z reguł zamiast map
@@ -139,6 +140,7 @@ Od `5aebfc5e`. Zestaw planety zostaje ten sam (`grunt(dir, piksel)`, `noc(wynik)
 - F2 „Mars” (`marsObraz`) wybiera domyślny generator albo dawny zestaw `marsLot`. Wygląd przyjęty. Przełącznik zostaje do porównań przed końcowym usunięciem map. W obu wersjach porównuj ten sam profil nieba i te same ustawienia chmur.
 - `src/3d/marsLot/` korzysta ze wspólnej pamięci kafli i indeksu Wenus. Glob, teren i M mają jedną barwę, wodę i światła. Teren z bliska czyta kafel w wierzchołku (`czytajWierzcholek`), a wodę przestrzenną, pogodę, małe kratery i rośliny wciąż daje scena Planety 21. `zestaw.maxPoziom` ogranicza na Marsie poziom kafli do 10, wspólnie dla drzewa na CPU i odczytu w materiale. Po zmianie rozmiarów atlasu sprawdź mnożnik rzędu w `tests/kafleKuliKarta.test.mjs`.
 - MOLA, szorstkość i poziomy 127 jezior dają głębokość, linie brzegowe i wilgotność. `mars-rzezba.py --sprawdz` sprawdza lustra i współczynniki krzywej względem pliku gry. `tabele-marsa.py --sprawdz` sprawdza położenia 46 osad z MOLA. Wypiek chmur na karcie w `planetaReguly/wypiekChmur.js` obsługuje Marsa i Wenus. Po jego zmianie sprawdź oba ciała.
+- Kratery Marsa w `dema/planeta-seamless/krateryTSL.js` odrzucają nieosiągalne progi przed pętlą. Kostka z szumu podaje kandydatów dla czterech przedziałów. Ostateczny próg nadal pochodzi z szumu. Po zmianie sprawdź `tests/marsPrzesiew.test.mjs`. Odczyt lamp w wierzchołku terenu znika powyżej cosinusa 0,26, z zapasem na interpolację do granicy dnia 0,18. Zmieniając siatkę lub granicę dnia sprawdź zapas.
 - Dla zrzutów z góry przytrzymaj okręt w lokalnym układzie planety. Powyżej granicy lotu lokalnego kąt 0° oznacza inny kierunek. Zmieniaj odległość kamery, sprawdzaj wysokość oka nad gruntem i położenie względem planety. Do sześciu wysokości dodaj 190 km, gdzie glob przechodzi w teren. Wyniki w `docs/nowa-gra/MARS-bez-map-2026-12-27.md`.
 
 ## Co musi podać następna planeta
