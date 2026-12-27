@@ -128,13 +128,15 @@ export function mostyKratki(T, lad, i, j, most) {
     let od = -1, wys = -1e9;
     for (let t = 1; t < n; t++) {
       punktDrogi(T, i, j, k, t / n, PUNKT);
-      const mokro = sprawdz(PUNKT) < 14;
+      const brzeg = sprawdz(PUNKT), mokro = brzeg < 14;
       if (mokro) { if (od < 0) od = t; wys = Math.max(wys, q.h, q.lustro); }
       else if (od >= 0) {
         const a = { ...punktDrogi(T, i, j, k, (od - 2.5) / n, PUNKT) }, b = punktDrogi(T, i, j, k, (t + 1.5) / n, PUNKT), dx = (b.X - a.X) * JED, dy = (b.D - a.D) * JED, l = Math.sqrt(dx * dx + dy * dy);
         if (l < 4200) most((a.X + b.X) / 2, (a.D + b.D) / 2, dx / l, dy / l, l, wys + 13);
         od = -1; wys = -1e9;
       }
+      // Daleko od wody krok rośnie: rzeki spoza zasięgu próbki są co najmniej 300 m dalej.
+      else if (brzeg > 60) t += Math.floor((Math.min(brzeg, 300) - 40) / 20);
     }
   }
 }
