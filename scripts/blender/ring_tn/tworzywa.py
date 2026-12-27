@@ -7,7 +7,7 @@ import bpy
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'tor21/wspolne'))
 from wezly import Graf, W
 
-PORC, PORC_C, GRANAT, GRAFIT, ZLOTO, CIEPLA, TURKUS, BATERIA, CHLODNICA, LAMPA, RURA, POKLAD, GALERIA, STAL, PORC_G, CICHA = range(16)
+PORC, PORC_C, GRANAT, GRAFIT, ZLOTO, CIEPLA, TURKUS, BATERIA, CHLODNICA, LAMPA, RURA, POKLAD, GALERIA, STAL, PORC_G, CICHA, MIEDZ, TECH, STRUMIEN, IMPULS, ROBOCZA, WIRNIK, METAL = range(23)
 CIEPLY = (1.0, .56, .20)
 MOC = dict(ciepla=1.0, cicha=.45, turkus=1.0, lampa=11.0, poklad=1.0)      # luminancje źródeł przy bieli w Słońcu = 1
 
@@ -88,4 +88,10 @@ def zestaw():
     m, g = _nowy('chłodnica'); uv = _uv(g); a = g.pas(uv.x, .30, .05); Z[CHLODNICA] = _bsdf(m, g, g.mix((.050, .062, .082), (.11, .125, .15), a), .42, .4, .5)
     Z[CIEPLA] = swiecace('ciepła linia', CIEPLY, MOC['ciepla']); Z[CICHA] = swiecace('cicha linia', (1.0, .60, .26), MOC['cicha']); Z[TURKUS] = swiecace('turkus', (.10, .74, .86), MOC['turkus']); Z[LAMPA] = swiecace('lampa', (1.0, .62, .28), MOC['lampa'])
     m, g = _nowy('pokład'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, .9, .9, .03); lin = g.pas(uv.x, 1.8, .05); Z[POKLAD] = _bsdf(m, g, g.vec(.30, .275, .235) * (1 + (t - .5) * .2) * (1 - s * .4), .5, 0.0, .4, g.vec(*CIEPLY) * (lin * 1.4), 1.0)
-    Z[BATERIA] = bateria(); Z[GALERIA] = galeria(); return [Z[i] for i in range(16)]
+    m, g = _nowy('miedź'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, .9, .3, .008); Z[MIEDZ] = _bsdf(m, g, g.vec(.66, .33, .175) * (1 + (t - .5) * .25) * (1 - s * .4), .42, .5, .5)
+    # ściana maszynowni: ciemne płyty z rowkami, rzadkie mosiężne listwy, bez okien
+    m, g = _nowy('maszynownia'); uv = _uv(g); u, v = uv.x, uv.y; s1, t1 = _plyty(g, u, v, 2.095, 1.25, .05); s2, t2 = _plyty(g, u, v, .419, .31, .012, .3); row = g.pas(v, .155, .022); Z[TECH] = _bsdf(m, g, g.vec(.150, .158, .172) * (1 + (t1 - .5) * .4 + (t2 - .5) * .25) * (1 - g.max(s1 * .7, s2 * .45)) * (1 - row * .35), .46, .5, .45)
+    Z[STRUMIEN] = swiecace('strumień', (.10, .62, .80), .16); Z[IMPULS] = swiecace('impuls', (.16, .80, 1.0), 1.8); Z[ROBOCZA] = swiecace('lampa robocza', (1.0, .80, .56), 9.0)
+    m, g = _nowy('wirnik'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, 1.466, .52, .02); Z[WIRNIK] = _bsdf(m, g, g.vec(.40, .335, .265) * (1 + (t - .5) * .22) * (1 - s * .45), .40, .45, .5)
+    m, g = _nowy('metal maszyn'); uv = _uv(g); s, t = _plyty(g, uv.x, uv.y, .74, .37, .010, .2); Z[METAL] = _bsdf(m, g, g.vec(.335, .345, .36) * (1 + (t - .5) * .20) * (1 - s * .4), .42, .45, .5)
+    Z[BATERIA] = bateria(); Z[GALERIA] = galeria(); return [Z[i] for i in range(23)]

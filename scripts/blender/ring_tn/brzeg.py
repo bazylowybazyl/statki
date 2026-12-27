@@ -4,6 +4,7 @@ import numpy as np
 from bryly import Bufor, krzywa, rowno, norm, styczne, gladko, PI
 from miara import ZEBRO, ODNOGA_R, ODNOGA_Z, ODNOGA_LAD
 from tworzywa import *
+from maszyneria import FILAR, SPOD, TYL, WIERZCH
 
 POL = ZEBRO / 2
 OS_WIEZY = -152.45                                 # z osi kolumny
@@ -18,7 +19,8 @@ def ksztalt(x, brama=False):
     return e, c
 
 
-def zbuduj(det=2, brama=False):
+def zbuduj(det=2, brama=False, wezel=None):
+    """`wezel` — x węzła klamry: filar w tym miejscu ustępuje zastrzałom."""
     B = Bufor(); nx = {2: 97, 1: 41, 0: 13}[det]; ile = {2: 1, 1: 2, 0: 4}[det]; X = np.linspace(0, 2 * POL, nx); wx = np.where(X <= POL, X, X - 2 * POL); e, c = ksztalt(wx, brama); kol = np.exp(-(wx / 1.9) ** 2) * .42
 
     def pas(f, m, mat, n):
@@ -30,9 +32,16 @@ def zbuduj(det=2, brama=False):
     pas(lambda e, c, k: [(4.0, -140.9), (4.7, -141.5)], 0, STAL, 0)
     pas(lambda e, c, k: [(4.7, -141.5), (5.15, -144.4), (4.95, -147.4), (4.0, -149.9 - k * .4), (2.6, -151.5 - k), (1.35, -152.25 - k), (.75, -152.3 - k)], 0, PORC, g)
     pas(lambda e, c, k: [(.75, -152.3 - k), (.52, -152.2 - k)], 0, ZLOTO, 0); pas(lambda e, c, k: [(.52, -152.2 - k), (ZERO_WARGI, -151.9), (ZERO_WARGI, -151.3)], 0, PORC_C, 0)
-    # wnętrze arkady: pokład, ściana sterowni, strop z listwą i ukrytą lampą, która myje ścianę
-    pas(lambda e, c, k: [(ZERO_WARGI, -151.3), (ZERO_WARGI, -149.2)], 0, POKLAD, 0); pas(lambda e, c, k: [(ZERO_WARGI, -149.2), ((e + ZERO_WARGI) / 2, -149.0), (e, -149.2)], 0, GALERIA, 0)
-    pas(lambda e, c, k: [(e, -149.2), (e, -150.75)], 0, PORC_C, 0); pas(lambda e, c, k: [(e, -150.75), (e, -151.0)], 0, LAMPA, 0); pas(lambda e, c, k: [(e, -151.0), (e, -151.35), (e + .10, -151.75), (e + .02, -152.15 - k)], 0, PORC_C, 0)
+    # wnętrze arkady: komora maszynowni o głębokości pięciu kilometrów (wyposażenie w `maszyneria.py`)
+    pas(lambda e, c, k: [(ZERO_WARGI, -151.3), (ZERO_WARGI, -150.95), (WIERZCH, -150.65)], 0, GRAFIT, 0); pas(lambda e, c, k: [(WIERZCH, -150.65), (WIERZCH, TYL), (SPOD, TYL), (SPOD, -150.6)], 0, TECH, 0)
+    pas(lambda e, c, k: [(SPOD, -150.6), (e, -150.95), (e, -151.35), (e + .10, -151.75), (e + .02, -152.15 - k)], 0, [GRAFIT, PORC_C, PORC_C, PORC_C], 0)
+    # Oświetlacze na obu wargach: krótkie lampy patrzą w głąb komory na czoła maszyn, mosiężna osłona zakrywa je od zewnątrz.
+    for i in range(14):
+        x = np.linspace((i + .16) * ZEBRO / 14, (i + .84) * ZEBRO / 14, 7); w = np.where(x <= POL, x, x - 2 * POL)
+        if np.abs(w).min() < 1.25: continue
+        g0 = ksztalt(w, brama)[0]
+        for b0, b1 in ((g0 + .06, g0 + .27), (np.full(7, ZERO_WARGI - .02), np.full(7, ZERO_WARGI - .22))):
+            siatka = lambda q0, q1, z0, z1: [[(a, p, z0), (a, r, z1)] for a, p, r in zip(x, q0, q1)]; B.siec(siatka(b0, b1, -151.70, -151.66), ZLOTO); B.siec(siatka(b0, b1, -151.63, -151.60), ROBOCZA); B.siec(siatka(b1, b1, -151.66, -151.58), ZLOTO)
     # górna warga: brzuch, szyja, grzbiet zagięty ku lądowi
     pas(lambda e, c, k: [(e + .02, -152.15 - k), (e - .20, -152.32 - k)], 0, ZLOTO, 0)
     pas(lambda e, c, k: [(e - .20, -152.32 - k), (e + .24 * (c - e), -152.62 - k), (e + .50 * (c - e), -152.42 - k), (e + .74 * (c - e), -151.75 - k * .7), (e + .885 * (c - e), -151.0 - k * .4)], 0, PORC, g)
@@ -42,12 +51,12 @@ def zbuduj(det=2, brama=False):
     pas(lambda e, c, k: [(c + .22, -149.0), (c + .34, -148.95)], 0, ZLOTO, 0)                    # rowek kotwy tarczy
     pas(lambda e, c, k: [(c + .34, -148.95), (c + 1.6, -148.6), (-7.35, -147.9), (-6.55, -146.6), (-6.35, -144.6)], 0, PORC_C, g)
     # żebra arkady: rozszerzają się ku obu wargom, otwory mają miękkie łuki
-    kr = ZEBRO / 20 * ile; n0 = 20 // ile
+    kr = FILAR; n0 = 7                                                                          # rzadkie i płytkie filary: za nimi widać maszynownię
     for i in range(n0):
         x = (i + .5) * kr; xw = x if x <= POL else x - 2 * POL
-        if abs(xw) < 1.7: continue
-        e1, _ = ksztalt(np.array([xw]), brama); e1 = float(e1[0]); m = {2: 25, 1: 11, 0: 5}[det]; b = np.linspace(ZERO_WARGI, e1, m); q = np.abs(np.linspace(-1, 1, m)); gr = (.085 + (kr * .43 - .085) * q ** 7) if det else np.full(m, .2)
-        z1 = -151.3; ps = [(-1, .0), (-1, .80), (-.55, 1.0), (.55, 1.0), (1, .80), (1, .0)]; P = np.array([[(x + u * t, y, -149.2 + v * (z1 + 149.2)) for u, v in ps] for y, t in zip(b, gr)]); B.siec(P, [PORC, PORC, PORC_G, PORC, PORC])
+        if abs(xw) < 1.7 or (wezel is not None and abs(x - wezel) < 1.9): continue
+        e1, _ = ksztalt(np.array([xw]), brama); e1 = float(e1[0]); m = {2: 25, 1: 11, 0: 5}[det]; t0 = np.linspace(-1, 1, m); q = np.abs(t0) ** .42; b = ZERO_WARGI + (e1 - ZERO_WARGI) * (np.sign(t0) * q + 1) / 2; gr = (.17 + (kr * .34 - .17) * q ** 9) if det else np.full(m, .24)
+        z1 = -151.3; ps = [(-1, .0), (-1, .80), (-.55, 1.0), (.55, 1.0), (1, .80), (1, .0)]; P = np.array([[(x + u * t, y, -150.30 + v * (z1 + 150.30)) for u, v in ps] for y, t in zip(b, gr)]); B.siec(P, [PORC, PORC, PORC_G, PORC, PORC])
     return B
 
 
