@@ -100,7 +100,7 @@ const OPIS_DRZEW = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21-d
 const obrazProbny = () => {
   const l = utworzLad(o), C = { scene: new Scene(), wpisy: [], kroki: [], warmup: { add(w) { C.wpisy.push(w); } }, addFxStep(k) { C.kroki.push(k); } };
   const S = { x: 31000000, y: -56000000 }, t = () => new DataTexture(new Uint8Array(4), 1, 1);
-  return { l, C, S, obraz: obrazLadu(C, l, MAPA_LADU, S, 1.92, { zbocze: t(), grunt: t(), blacha: t() }, null, null, { opis: OPIS_DRZEW, barwa: t(), ksztalt: t() }) };
+  return { l, C, S, obraz: obrazLadu(C, l, MAPA_LADU, S, 1.92, { zbocze: t(), grunt: t(), skala: t(), nurt: t(), blacha: t() }, null, null, { opis: OPIS_DRZEW, barwa: t(), ksztalt: t() }) };
 };
 const kamera = (l, S, luk, d, nad, przod) => { const a = l.kat - luk / l.r, r = l.r + LICO - nad; return { position: { x: S.x + r * Math.cos(a), y: S.y + r * Math.sin(a), z: DOL + d }, przod, fov: 50, viewW: 1600, viewH: 900 }; };
 

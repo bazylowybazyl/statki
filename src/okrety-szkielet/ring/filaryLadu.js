@@ -1,8 +1,8 @@
-// Filary toru głównego na lądzie ringu jako twarde bryły. Noga i ściąg to prostopadłościany w osiach obręczy (obwód, w głąb, wysokość),
-// okręt to pudło obrysu w swoim obrocie. Osie rozdzielające działają też wtedy, gdy noga jest węższa niż odstęp punktów kadłuba.
+// Filary toru głównego na lądzie ringu jako twarde bryły. Trzon i kwiat to prostopadłościany w osiach obręczy (obwód, w głąb, wysokość),
+// okręt to pudło obrysu w swoim obrocie. Osie rozdzielające działają też wtedy, gdy trzon jest węższy niż odstęp punktów kadłuba.
 import { DOL, LICO } from '../../game/ringSzeroki/wymiary.js';
 import { jestMapaLadu } from '../../game/ringSzeroki/mapa.js';
-import { FILARY, NOGA, SCIAGI, WYS_KILA, filary, odsuniecieNogi, wymiarNogi } from '../../game/ringSzeroki/podpory.js';
+import { BRYLY_KORONY, FILARY, KORONA, WYS_KILA, filary, promienTrzonu, zlobienie } from '../../game/ringSzeroki/podpory.js';
 
 export function filaryLadu(k, L) {
   const r = L.r, U = new Float64Array(9), H = new Float64Array(3), O = new Float64Array(3), W = new Float64Array(4), C = new Float64Array(3), B = new Float64Array(3);
@@ -27,35 +27,33 @@ export function filaryLadu(k, L) {
 
   return function filar(ok) {
     const m = ok.model, b = m.bodies[0], a = b.pos, v = b.vel, d = a.z - DOL;
-    if (b.dead || Math.abs(d - (-75000 - DOL)) > b.radius + 1200 || !jestMapaLadu()) return false;
+    if (b.dead || Math.abs(d - (-75000 - DOL)) > b.radius + 1600 || !jestMapaLadu()) return false;
     const x = a.x - k.x, y = a.y - k.y, kat = Math.atan2(y, x), s = ((r*(L.kat - kat)) % L.obwod + L.obwod) % L.obwod;
-    const nr = Math.round((s - FILARY.od)/FILARY.krok);
-    if (nr < 0 || Math.abs(s - FILARY.od - nr*FILARY.krok) > b.radius + NOGA.rozstawDol + 600) return false;
+    const krok = L.obwod/FILARY.ile, nr = Math.round(s/krok);
+    if (Math.abs(s - nr*krok) > b.radius + 2600) return false;
     lista ??= filary(L);
-    if (nr >= lista.length) return false;
-    const F = lista[nr], rho = Math.sqrt(x*x + y*y), h = LICO - (rho - r);
+    const F = lista[nr % FILARY.ile];
+    if (!F) return false;
+    const rho = Math.sqrt(x*x + y*y), h = LICO - (rho - r);
     if (h - b.radius > WYS_KILA || h + b.radius < F.grunt) return false;
     // Osie okrętu w osiach obręczy: +s maleje z kątem, wysokość rośnie ku środkowi.
     const R = m.D._refreshRot(b), ob = ok.d.obrys, c = x/rho, t = y/rho;
     H[0] = (ob.x1 - ob.x0)/2; H[1] = (ob.y1 - ob.y0)/2; H[2] = (ob.z1 - ob.z0)/2;
     const mx = (ob.x0 + ob.x1)/2, my = (ob.y0 + ob.y1)/2, mz = (ob.z0 + ob.z1)/2;
-    O[0] = s - F.s; O[1] = d - F.d; O[2] = h;
+    O[0] = s - nr*krok; O[1] = d - F.d; O[2] = h;
     for (let j = 0; j < 3; j++) {
       U[3*j] = R[j]*t - R[3 + j]*c; U[3*j + 1] = R[6 + j]; U[3*j + 2] = -(R[j]*c + R[3 + j]*t);
       const q = j === 0 ? mx : j === 1 ? my : mz;
       O[0] += U[3*j]*q; O[1] += U[3*j + 1]*q; O[2] += U[3*j + 2]*q;
     }
     W[0] = 0;
-    const cala = WYS_KILA - F.grunt, u = Math.min(1, Math.max(0, (O[2] - F.grunt)/cala));
-    for (let zn = -1; zn < 2; zn += 2) {
-      C[0] = zn*odsuniecieNogi(u); C[1] = 0; C[2] = F.grunt + cala/2;
-      B[0] = wymiarNogi(u, 0); B[1] = wymiarNogi(u, 1); B[2] = cala/2;
-      pudlo();
-    }
-    for (let i = 0; i < SCIAGI.length; i++) {
-      const q = SCIAGI[i][0];
-      C[0] = 0; C[1] = 0; C[2] = F.grunt + cala*q;
-      B[0] = odsuniecieNogi(q); B[1] = wymiarNogi(q, 1)*SCIAGI[i][2]; B[2] = SCIAGI[i][1]*.75;
+    const obrecz = WYS_KILA - KORONA, cala = obrecz - F.grunt, u = Math.min(1, Math.max(0, (O[2] - F.grunt)/cala));
+    C[0] = 0; C[1] = 0; C[2] = F.grunt + cala/2;
+    B[0] = B[1] = promienTrzonu(u)*(1 + zlobienie(u)*.5); B[2] = cala/2;
+    pudlo();
+    for (let i = 0; i < BRYLY_KORONY.length; i++) {
+      const q = BRYLY_KORONY[i];
+      C[2] = WYS_KILA + (q[0] + q[1])/2; B[0] = q[2]; B[1] = q[3]; B[2] = (q[1] - q[0])/2;
       pudlo();
     }
     if (!(W[0] > 0)) return false;

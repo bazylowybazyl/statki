@@ -4,11 +4,10 @@
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { cpus } from 'node:os';
 import v8 from 'node:v8';
 import { tlumacz } from '../../tests/helpers/wgslNaJs.mjs';
 
-const WATKI = Math.min(14, cpus().length - 2);
+const WATKI = Number(process.argv.find((q) => q.startsWith('watki='))?.slice(6) ?? 6);
 v8.setFlagsFromString('--max-optimized-bytecode-size=8000000');
 
 if (!isMainThread) {
@@ -19,7 +18,7 @@ if (!isMainThread) {
     load: (x, y, z) => { const i = (z * bok * bok + y * bok + x) * kan, b = t instanceof Uint8Array ? 1 / 255 : 1; for (let k = 0; k < kan; k++) v4[k] = t[i + k] * b; return v4; }
   });
   const lustra = { 'Ląd: mapa wysokości': { load: (x, y) => { const h = m.h[adres(x, y)]; return [(h >> 8) / 255, (h & 255) / 255, 0, 1]; } }, 'Ląd: lustra i zlewnie': { load: (x, y) => [m.bajt[adres(x, y)] / 255, 0, 0, 1] },
-    'Ląd: wysokość': tab(okna.wys, 1), 'Ląd: brzeg i głębokość': tab(okna.ksztalt, 4), 'Ląd: spadek i horyzont': tab(okna.spadek, 4), 'Ląd: barwa': tab(okna.barwa, 4), 'Ląd: latarnie': { store: ([x, y, z], v) => { const i = (z * bok * bok / 4 + y * bok / 2 + x) * 4; for (let k = 0; k < 4; k++) okna.swiatlo[i + k] = Math.max(0, Math.min(255, Math.round(v[k] * 255))); } } };
+    'Ląd: wysokość': tab(okna.wys, 1), 'Ląd: brzeg i głębokość': tab(okna.ksztalt, 4), 'Ląd: spadek i horyzont': tab(okna.spadek, 4), 'Ląd: barwa': tab(okna.barwa, 4), 'Ląd: latarnie': { store: ([x, y, z], v) => { const i = (z * bok * bok / 4 + y * bok / 2 + x) * 4; for (let k = 0; k < 4; k++) okna.swiatlo[i + k] = Math.max(0, Math.min(255, Math.round(v[k] * 255))); } }, 'Ląd: nurt': { load: (x, y, z) => { const i = (z * bok * bok / 4 + y * bok / 2 + x) * 4; for (let k = 0; k < 4; k++) v4[k] = okna.nurt[i + k] / 255; return v4; }, store: ([x, y, z], v) => { const i = (z * bok * bok / 4 + y * bok / 2 + x) * 4; for (let k = 0; k < 4; k++) okna.nurt[i + k] = Math.max(0, Math.min(255, Math.round(v[k] * 255))); } } };
   let O = null, f = null;
   parentPort.on('message', (z) => {
     if (z.kernel) {
@@ -51,18 +50,19 @@ if (!isMainThread) {
   const uklad = zbudujDuzyUklad(20261213), ziemia = uklad.planets.find((p) => p.ringTN), o = ziemia.ringTN.plan.orbita, S = ziemia.ringTN.plan.srodek, SUN = uklad.SUN;
   const kule = kuleFizyki(uklad, { X: 0, Y: 0 }), dane = daneCialZKul(kule.map((k) => ({ ...k, y: -k.y })), uklad.planets); cien.ustawDaneCial(dane);
   const RY = await utworzRysownik(), { THREE } = RY, scena = new THREE.Scene(), C = { scene: scena, warmup: { add() {} }, addFxStep() {} }, lad = utworzLad(o);
-  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }, null, a.domy ? await modeleTN() : null, a.las ? await obrazkiDrzew() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
+  const SKALA = (await import('../../src/3d/ringSzeroki/skala.js')).fakturaSkaly(), NURT = (await import('../../dema/planeta-seamless/woda.js')).teksturaWody();
+  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: SKALA, nurt: NURT, blacha: fakturaBlachy(), bezPylu: true }, a.fale === '0' ? null : (await import('./fale-cpu.mjs')).faleCpu(THREE, (await import('three/tsl')).uniform), a.domy ? await modeleTN() : null, a.las ? await obrazkiDrzew() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
   // Tekstury z danymi dostają mipmapy: na karcie liczy je three.
-  for (const t of [mapaPodloza(true), mapaPodloza(false)]) mipmapy(t); 
+  for (const t of [mapaPodloza(true), mapaPodloza(false), SKALA, NURT]) mipmapy(t); 
   const SWIATLO = { color: { r: 1, g: .88, b: .72 }, intensity: 1.45 };      // światło Słońca gry
-  const okna = { wys: new Float32Array(new SharedArrayBuffer(n * 4)), ksztalt: new Uint8Array(new SharedArrayBuffer(n * 4)), spadek: new Float32Array(new SharedArrayBuffer(n * 16)), barwa: new Uint8Array(new SharedArrayBuffer(n * 4)), swiatlo: new Uint8Array(new SharedArrayBuffer(n)) };
+  const okna = { wys: new Float32Array(new SharedArrayBuffer(n * 4)), ksztalt: new Uint8Array(new SharedArrayBuffer(n * 4)), spadek: new Float32Array(new SharedArrayBuffer(n * 16)), barwa: new Uint8Array(new SharedArrayBuffer(n * 4)), swiatlo: new Uint8Array(new SharedArrayBuffer(n)), nurt: new Uint8Array(new SharedArrayBuffer(n)) };
   for (const k of Object.keys(okna)) T[k].image.data = okna[k];
   const watki = Array.from({ length: WATKI }, () => { const w = new Worker(new URL(import.meta.url), { workerData: { m: { nx: m.nx, ny: m.ny, h: m.h, bajt: m.bajt }, okna, bok: N }, resourceLimits: { maxOldGenerationSizeMb: 1200 } }); w.on('error', (e) => { console.error(e); process.exit(1); }); return w; });
   const jedno = (w, z) => new Promise((ok) => { w.once('message', ok); w.postMessage(z); });
   const bufory = new Map(), wspolny = (q) => { if (Array.isArray(q)) return Float32Array.from(q.flatMap((v) => typeof v === 'number' ? [v] : [v.x, v.y, v.z, v.w])); if (q.length < 5000) return sab(q); if (!bufory.has(q)) bufory.set(q, sab(q)); return bufory.get(q); };
   async function licz(kernel) {
     RY.renderer.compute(kernel);
-    const lustra = new Map([T.wys, T.ksztalt, T.spadek, T.barwa, T.swiatlo, obraz.wypiek.mapa.wys, obraz.wypiek.mapa.bajt].map((t) => [t, t.name])), { kod, O } = srodowisko(RY.renderer, kernel, lustra), pr = (v) => typeof v === 'number' ? v : { x: v.x, y: v.y, z: v.z, w: v.w };
+    const lustra = new Map([T.wys, T.ksztalt, T.spadek, T.barwa, T.swiatlo, T.nurt, obraz.wypiek.mapa.wys, obraz.wypiek.mapa.bajt].map((t) => [t, t.name])), { kod, O } = srodowisko(RY.renderer, kernel, lustra), pr = (v) => typeof v === 'number' ? v : { x: v.x, y: v.y, z: v.z, w: v.w };
     const uniformy = {}, buf = {}; for (const k of Object.keys(O.uniformy)) uniformy[k] = pr(O.uniformy[k]); for (const k of Object.keys(O.bufory)) buf[k] = wspolny(O.bufory[k]);
     await Promise.all(watki.map((w) => jedno(w, { kernel: { kod, uniformy, bufory: buf, tekstury: O.tekstury } })));
     let nr = 0; const ile = obraz.okna.stan.punktow; await Promise.all(watki.map(async (w) => { while (nr < ile) { const od = nr; nr += 6000; await jedno(w, { od, do: Math.min(ile, od + 6000) }); } }));

@@ -37,7 +37,8 @@ export function wypiekLadu(lad, m, okna, tabela) {
     ksztalt: tablica('brzeg i głębokość', UnsignedByteType, null, LinearFilter),
     spadek: tablica('spadek i horyzont', HalfFloatType, null, LinearFilter),
     barwa: tablica('barwa', UnsignedByteType, null, LinearFilter),
-    swiatlo: tablica('latarnie', UnsignedByteType, null, LinearFilter, BOK / 2)      // co drugi piksel okna
+    swiatlo: tablica('latarnie', UnsignedByteType, null, LinearFilter, BOK / 2),      // co drugi piksel okna
+    nurt: tablica('nurt', UnsignedByteType, null, LinearFilter, BOK / 2)      // kierunek nurtu, odległość od rzeki / 160 m i połowa jej szerokości / 400 m
   };
   const R = okna.rozklad, JED = lad.jednostka;
   // Adres okna: warstwa, pierwszy wiersz, maska długości, wierszy w pasie.
@@ -87,6 +88,9 @@ export function wypiekLadu(lad, m, okna, tabela) {
       storageTexture(T.wys, a.xy, vec4(max(g.h, g.lustro), 0, 0, 1)).depth(a.warstwa).toStack();
       storageTexture(T.ksztalt, a.xy, vec4(clamp(brzeg.div(oczko.mul(8)).add(.5), 0, 1), wStojacej.select(float(1), krycie), sqrt(clamp(glebia.div(250), 0, 1)), wStojacej.select(float(1), float(0))))
         .depth(a.warstwa).toStack();
+      If(p.i.bitOr(p.j).bitAnd(int(1)).equal(int(0)), () => {
+        storageTexture(T.nurt, a.xy.shiftRight(uvec2(1)), vec4(g.kier.div(max(g.kier.length(), .001)).mul(.5).add(.5), clamp(g.rzeka.div(160), 0, 1), clamp(g.szer.div(400), 0, 1))).depth(a.warstwa).toStack();
+      });
     });
   })().compute(64).setName('ladKsztalt');
 
@@ -129,7 +133,7 @@ export function wypiekLadu(lad, m, okna, tabela) {
       const zalom = lf(clamp(hl.add(hp).add(hd).add(hg).mul(.25).sub(h).div(oczko), -.34, .34));
 
       const a = adres(p.l, p.i, p.j), k = textureLoad(T.ksztalt, a.xy).depth(a.warstwa).toVar();
-      const kolor = pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka: JED });
+      const N = textureLoad(T.nurt, a.xy.shiftRight(uvec2(1))).depth(a.warstwa).toVar(), kolor = pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka: JED, odRzeki: lf(N.z.mul(160)) });
       storageTexture(T.spadek, a.xy, vec4(spad, clamp(hor, -1, 4), niebo)).depth(a.warstwa).toStack();
       storageTexture(T.barwa, a.xy, vec4(sqrt(clamp(kolor.wynik.rgb, 0, 1)), kolor.wynik.a)).depth(a.warstwa).toStack();
       If(p.i.bitOr(p.j).bitAnd(int(1)).equal(int(0)), () => {
@@ -159,7 +163,7 @@ export function wypiekLadu(lad, m, okna, tabela) {
 const mieszanka = (c) => vec3(...c);
 
 /** rgb — barwa (albedo, liniowo), a — .5 + .5 · skała − .5 · las: z czego składa się szczegół z bliska. */
-function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
+function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka, odRzeki }) {
   // Drobny szum znika, gdy oczko okna go nie niesie.
   const sz = (l, sol, od = 1.6) => lf(szumTSL(X, D, l, sol).mul(smoothstep(.42 * od, 1.1 * od, oczko.div(1.2585 * (1 << l) / 3)).oneMinus()));
   const st = lf(spad.length()), wys = lf(h.sub(60));
@@ -193,7 +197,8 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
   // Ławice skalne: ciemniejsze i jaśniejsze pasy w poprzek ścian, lekko pogięte.
   const warstwy = lf(sin(h.add(n11.mul(210)).add(n9.mul(60)).mul(2 * Math.PI / 178)).mul(.6).add(sin(h.add(n10.mul(120)).mul(2 * Math.PI / 67)).mul(.4)));
   skala.mulAssign(warstwy.mul(smoothstep(.55, .95, st)).mul(smoothstep(60, 20, oczko)).mul(.22).add(1));
-  const piarg = mieszanka([.205, .188, .165]).mul(n7.mul(.24).add(n5.mul(.2)).add(1));
+  // Piarg: jasny rumosz w stożkach u wylotu żlebów, z wleczonymi smugami grubszych głazów.
+  const piarg = mieszanka([.262, .243, .214]).mul(n8.mul(.10).add(n6.mul(.14)).add(n5.mul(.18)).add(1)).mul(zalom.mul(.9).add(1));
   const stromo = lf(st.add(n8.mul(.13)).add(n7.mul(.10)).add(n6.mul(.12)).sub(zalom.mul(.55))), wysoko = lf(smoothstep(1250, 2350, wys.add(n10.mul(260))));
   const prog = lf(mix(1.04, .60, wysoko)), nagie = lf(smoothstep(2450, 3000, wys.add(n10.mul(420)).add(n8.mul(200)).add(st.mul(400))));
   const naSkale = lf(max(smoothstep(prog, prog.add(.26), stromo), nagie));
@@ -212,14 +217,18 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
 
   // Brzegi: piasek przy spokojnej wodzie, kamień tam, gdzie zbocze schodzi stromo.
   const sd = lf(k.x.sub(.5).mul(8).mul(oczko)), glebia = lf(k.z.mul(k.z).mul(250));
-  const plaza = lf(smoothstep(n8.mul(26).add(n6.mul(18)).add(-68), -8, sd).mul(smoothstep(.40, .14, st)).mul(smoothstep(400, 60, oczko).mul(.8).add(.2)));
-  grunt.assign(mix(grunt, mieszanka([.42, .355, .235]).mul(n6.mul(.12).add(1)), plaza.mul(os.krycie.oneMinus()).mul(.9)));
+  // Morze i jezioro: piasek na łagodnym brzegu. Rzeka: żwir na łachach i po wewnętrznej, a gdzie nurt podcina brzeg, trawa schodzi do wody.
+  const piasek = lf(smoothstep(n8.mul(26).add(n6.mul(18)).add(-68), -8, sd).mul(smoothstep(.40, .14, st)).mul(smoothstep(400, 60, oczko).mul(.8).add(.2)).mul(k.w));
+  const szerZ = lf(mix(3, 95, smoothstep(-.10, .42, n9.mul(.8).add(n10.mul(.5))))), zwir = lf(smoothstep(szerZ, szerZ.mul(.72), odRzeki.sub(n6.mul(16)).sub(n5.mul(9))).mul(smoothstep(.30, .12, st)).mul(k.w.oneMinus()).mul(smoothstep(90, 24, oczko)));
+  const zwirowa = mix(mieszanka([.215, .200, .175]), mieszanka([.355, .335, .295]), clamp(n7.mul(.7).add(n5.mul(.8)).add(.5), 0, 1));
+  const plaza = lf(max(piasek, zwir));
+  grunt.assign(mix(grunt, mix(zwirowa, mieszanka([.42, .355, .235]).mul(n6.mul(.12).add(1)), k.w), plaza.mul(os.krycie.oneMinus()).mul(.92)));
 
   // Woda: dno prześwituje na płyciźnie, dalej barwa słupa wody.
   const dno = mieszanka([.26, .235, .150]).mul(n7.mul(.3).add(n5.mul(.2)).add(1)), t = glebia.negate();
   const slup = mieszanka([.0060, .0215, .0330]).add(mieszanka([.0075, .0270, .0190]).mul(t.div(24).exp())).toVar();
   slup.assign(mix(mieszanka([.0175, .0270, .0165]), slup, k.w));      // rzeka niesie muł
-  const wodna = mix(slup, dno, vec3(t.div(1.3).exp(), t.div(3.6).exp(), t.div(2.6).exp()).mul(.8));
+  const wodna = mix(slup, dno, vec3(t.div(2).exp(), t.div(8.5).exp(), t.div(8).exp()).mul(.8));      // czysta woda: czerwień ginie po dwóch metrach, zieleń i błękit po ośmiu
   const wWodzie = lf(smoothstep(-.6, .6, sd.div(oczko)));
   grunt.assign(mix(grunt, wodna, wWodzie));
   const skalne = lf(max(naSkale.mul(os.krycie.oneMinus()), plaza.mul(.3)).mul(snieg.oneMinus().mul(.7).add(.3)));

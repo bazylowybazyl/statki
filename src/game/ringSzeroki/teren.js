@@ -10,7 +10,11 @@ const gladko = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const mieszaj = (a, b, t) => a + (b - a) * t;
 
 /** Żleby od największych. [log₂ komórki, siła]. Komórka 2¹¹ jednostek to 2577 m, 2⁴ — 20 m. */
-export const ZLEBY = [[11, 1.15], [10, 1.15], [9, 1.02], [8, .84], [7, .78], [6, .70], [5, .62], [4, .5]];
+export const ZLEBY = [[11, 1.15], [10, 1.15], [9, 1.02], [8, .84], [7, .70], [6, .54], [5, .40], [4, .26]];
+/** Półki skalne na ścianach: [grubość ławicy w m, udział stopnia, oczko, przy którym zaczynają znikać]. Drobne żleby same dawały wrażenie futra. */
+export const POLKI = [[165, .62, 15], [58, .50, 5.4]];
+/** Rzeka: jak bardzo zmienia się szerokość, próg łach na nizinie i w górskiej dolinie. */
+export const RZEKA = { szer: .46, drobna: .20, prog: .46, progGor: .16 };
 /** Nierówności niziny: [log₂ komórki, wysokość w m]. */
 export const FALDY = [[12, 30], [11, 15], [10, 7], [9, 3.2], [8, 1.5], [7, .7]];
 export const PROMIEN2 = 1.32, CZEST = 1.12;
@@ -20,7 +24,7 @@ export const PLAC = [15300, 3400, 210];
 export const ZAPAS_SZCZEGOLU = 1050;
 
 // AGENT: V8 pakuje ułamki przy wywołaniach, których nie włączył do funkcji nadrzędnej. Liczby idą przez bufor `q`.
-const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14;
+const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15;
 
 export function mieszaj32(i, j, sol) {
   let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ sol;
@@ -92,7 +96,7 @@ export function utworzLad(o) {
   const { r, kat, seed: ziarno } = o.ladRingu, W = GORA - DOL;
   const O = TAU * r, seed = Math.imul(ziarno ?? 21, 1664525) ^ 0x216c80b;
   const JED = O / ILE_JEDN, WEZ = JED * WEZEL;
-  const q = new Float64Array(16), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k);
+  const q = new Float64Array(16), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k), SOL_P = Int32Array.of(seed + 5011, seed + 5077), SOL_R = Int32Array.of(seed + 6007, seed + 6029, seed + 6043, seed + 6067);
   const profil = { u: 0, od: 0, do: W, spod: LICO - PLECY, cos: 0, sin: 0, luk: 0, przelecz: 0 };
   // Stare szyny i dolny pas w przerwie między miastami potrzebują miejsca pod z = −5050.
   // Kadłub kończy się przed obniżeniem półki. Góra znów zachodzi na kil pod miastem B.
@@ -115,7 +119,7 @@ export function utworzLad(o) {
   function policz(p, out, oczko) {
     const m = mapaLadu(), d = q[0];
     q[X] = p.u * ILE_JEDN; if (q[X] < 0) q[X] += ILE_JEDN;
-    q[D] = d / JED;
+    q[D] = d / JED; q[OCZKO] = oczko;
     zMapy(m, q, WEZ);
     const h0 = q[H], gx0 = q[GX], gy0 = q[GY];
     // Najbliższe lustro (morze, jezioro). Blisko brzegu drobna rzeźba cichnie, więc plaża jest łagodna, a dno równe.
@@ -149,6 +153,18 @@ export function utworzLad(o) {
       faldy += FALDY[k][1] * waga * q[N0];
     }
     q[H] = h0 + (suma + faldy * (1 + 2.2 * strome)) * przyWodzie;
+    // Półki: ściana schodzi stopniami wzdłuż ławic, które leżą lekko skośnie.
+    const skalne = gladko((Math.sqrt(gx0 * gx0 + gy0 * gy0) - .40) / .38) * przyWodzie;
+    if (skalne > 0 && oczko < 2 * POLKI[0][2]) {
+      szum(q, 14, SOL_P, 0); let upad = 300 * q[N0];
+      szum(q, 10, SOL_P, 1); const lom = q[N0]; upad += 70 * lom;
+      for (let k = 0; k < POLKI.length; k++) {
+        const L = POLKI[k][0], waga = 1 - gladko(oczko / POLKI[k][2] - 1); if (waga <= 0) break;
+        // Ławice są cieńsze i grubsze na zmianę, a miejscami zatarte.
+        const y = (q[H] + upad) / L, f = y + .30 * Math.sin(2.23 * y) + .16 * Math.sin(5.11 * y), t = f - Math.floor(f);
+        q[H] += L * POLKI[k][1] * waga * skalne * mieszaj(.12, 1, gladko(lom * 1.6 + .5)) * (gladko((t - .42) / .5) - t + .27);
+      }
+    }
     rzeki(m);
     // Płaski plac pod rondem: bez rzek i jezior.
     const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
@@ -176,12 +192,15 @@ export function utworzLad(o) {
     const od = m.kratki[kr], doK = m.kratki[kr + 1];
     if (od === doK) return;
     let sumaW = 1e-9, cel = 0, moc = 0, naj = 1e5, lust = -1e4, szer = 0;
+    // Koryto rozszerza się i zwęża z biegiem. W górskiej dolinie jest szersze i dzieli się na odnogi.
+    szum(q, 10, SOL_R, 0); let zm = 1 + RZEKA.szer * 1.6 * q[N0]; szum(q, 8, SOL_R, 1); zm += RZEKA.drobna * 1.6 * q[N0];
+    const gorska = gladko((h0 - 190) / 330); zm = Math.max(.45, zm) * (1 + .55 * gorska);
     for (let k = od; k < doK; k++) {
       const n = m.odnosniki[k] * 4;
       let px = q[X] - m.xy[n]; if (px > ILE_JEDN / 2) px -= ILE_JEDN; else if (px < -ILE_JEDN / 2) px += ILE_JEDN;
       const py = q[D] - m.xy[n + 1], ax = m.xy[n + 2], ay = m.xy[n + 3];
       const t = Math.max(0, Math.min(1, (px * ax + py * ay) / (ax * ax + ay * ay))), ex = px - t * ax, ey = py - t * ay;
-      const e = Math.sqrt(ex * ex + ey * ey) * JED, w = mieszaj(m.wz[n], m.wz[n + 1], t), z = mieszaj(m.wz[n + 2], m.wz[n + 3], t);
+      const e = Math.sqrt(ex * ex + ey * ey) * JED, w = mieszaj(m.wz[n], m.wz[n + 1], t) * zm, z = mieszaj(m.wz[n + 2], m.wz[n + 3], t);
       const b = e - w, dolina = 260 + 5.5 * w, v = 1 - gladko((b - w * .4) / dolina);
       if (b < naj) { naj = b; lust = z; szer = w; }
       if (v <= 0) continue;
@@ -190,13 +209,17 @@ export function utworzLad(o) {
       const profil = b < 0 ? Math.max(-1.6 - .035 * w, b * .11) : Math.min(2.4, b * .10) + Math.min(60, b * b / (dolina * 34));
       cel += om * (z + profil); sumaW += om; moc = Math.max(moc, v);
     }
-    q[WODA] = naj;
     if (moc > 0) q[H] = mieszaj(h0, Math.min(cel / sumaW, Math.max(h0, cel / sumaW - 40)), moc);
     if (naj < 0) {
+      // Łachy: tam, gdzie szum wychodzi ponad próg, z wody wystaje żwir i nurt dzieli się na odnogi. `lacha` to odległość od jej brzegu.
+      szum(q, 7, SOL_R, 2); let lacha = q[N0] * .62; szum(q, 8, SOL_R, 3); lacha += q[N0] * .62;
+      lacha = (lacha - mieszaj(RZEKA.prog, RZEKA.progGor, gorska)) * Math.min(150, szer * 1.9) - 14 * gladko(1 + naj / 26) - 200 * gladko(q[OCZKO] / 40 - .5);
+      naj = Math.max(naj, lacha);
       // Dno samej rzeki z najbliższego odcinka: średnia z sąsiednich robiłaby progi w poprzek nurtu.
-      q[H] = lust + Math.max(-1.6 - .035 * szer, naj * .11);
-      if (lust > q[LUSTRO]) q[LUSTRO] = lust;
+      q[H] = lust + (naj < 0 ? Math.max(-1.6 - .035 * szer, naj * .11) : Math.min(1.5, naj * .06));
+      if (naj < 0 && lust > q[LUSTRO]) q[LUSTRO] = lust;
     }
+    q[WODA] = naj;
   }
 
   /** Tani zarys bez szczegółu: `h` — sama mapa, `gora` — najwyżej tyle może mieć grunt albo woda, `spad` — stromość. */

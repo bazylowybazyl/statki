@@ -27,6 +27,7 @@ async function karta() {
   ]);
   const wynik = { wys: 0, ksztalt: null };
   lustra.set(W.T.wys, { store: (xy, v) => { wynik.wys = v[0]; } });
+  lustra.set(W.T.nurt, { store: () => {} });
   lustra.set(W.T.ksztalt, { store: (xy, v) => { wynik.ksztalt = v; } });
   const K = W.kernele[0]; let f = null, S = null;
   return { okna, uruchom() {

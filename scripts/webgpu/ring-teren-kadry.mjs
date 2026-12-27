@@ -16,5 +16,8 @@ export const KADRY = {
   miasto: { s: 4640.2, d: 85.4, nad: 1500, kurs: 0, kat: -24 },
   miastoNoc: { s: 3385.2, d: 88.2, nad: 1700, kurs: -4, kat: -16 },
   nadLadem: { s: 5312, d: 72.5, nad: 9100, kurs: 5, kat: -30 },
+  blask: { s: 5078, d: 80, nad: 2600, kurs: 176, kat: -9 },      // przez morze pod Słońce
+  ziemiaJezioro: { s: 36225, d: 34, nad: 5200, kurs: -8, kat: -22 },      // jezioro pod pełną Ziemią
+  morzeNisko: { s: 5040, d: 71, nad: 130, kurs: 150, kat: -5 },
   brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 }
 };

@@ -60,7 +60,7 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
     // Dwa wywołania między rysunkami: nic nie może przepaść, więc prostokąty czekają na krok karty.
     licz = wypiek.przygotuj() || licz;
     U.oko.value.set(S.E0[0], S.E0[1]); U.reszta.value.set(S.reszta[0], S.reszta[1]);
-    U.baza.value.set(Math.cos(S.kat), Math.sin(S.kat)); U.wys.value = S.wys; U.lMin.value = S.lMin;
+    U.baza.value.set(Math.cos(S.kat), Math.sin(S.kat)); U.wys.value = S.wys; U.czas.value = czas % 3600; U.lMin.value = S.lMin;
     for (let l = 0; l < U.granice.array.length; l++) U.granice.array[l].fromArray(S.granice, 4 * l);
     model.position.set(e.x, e.y, e.z); model.updateMatrix(); model.matrixWorldNeedsUpdate = true;
     // Fazy fal z położenia oka w double, zegar gry: w pauzie woda stoi.

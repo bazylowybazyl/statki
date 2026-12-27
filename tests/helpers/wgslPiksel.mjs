@@ -185,7 +185,7 @@ function probnikTablicy({ data, width: w, height: h }, kan, G) {
 let tabP = null;
 /** Opis próbnika z tekstury three (tylko `DataTexture` z danymi na procesorze). */
 export function opisTekstury(t) {
-  if (t.isArrayTexture) return { poziomy: [{ data: t.image.data, width: t.image.width, height: t.image.height }], kan: t.format === 1028 ? 1 : 4, warstwy: t.image.depth };
+  if (t.isArrayTexture || t.isDataArrayTexture) return { poziomy: [{ data: t.image.data, width: t.image.width, height: t.image.height }], kan: t.format === 1028 ? 1 : 4, warstwy: t.image.depth };
   const d = t.image, kan = { 1028: 1, 1030: 2, 1023: 4 }[t.format] ?? 4, polowki = t.type === 1016, poziomy = t.mipmaps?.length ? t.mipmaps.map((m) => ({ data: m.data, width: m.width, height: m.height })) : [{ data: d.data, width: d.width, height: d.height }];
   return { poziomy, kan, polowki, powtarza: t.wrapS === 1000, liniowo: t.magFilter !== 1003, aniso: Math.max(1, t.anisotropy || 1) };
 }

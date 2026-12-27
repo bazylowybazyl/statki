@@ -1,8 +1,8 @@
 // Generator lądu na karcie: ten sam wzór co `src/game/ringSzeroki/teren.js` (tam opis), adresy w całkowitych jednostkach
 // siatki, więc szum trafia w te same komórki co w double na procesorze. Zmiana tam = zmiana tutaj.
-import { Fn, If, Loop, abs, clamp, cos, float, floor, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, clamp, cos, exp, float, floor, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
-import { ZLEBY, FALDY, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
+import { ZLEBY, FALDY, POLKI, RZEKA, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
 import { DOL, S_RONDA, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
 
 const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
@@ -116,17 +116,33 @@ export function generatorLadu(m, stale) {
       If(waga.greaterThan(0), () => { faldy.addAssign(szumTSL(X, D, l, (seed + 977 + 31 * k) | 0).mul(waga).mul(wys)); });
     });
     const h = lf(h0.add(suma.add(faldy.mul(strome.mul(2.2).add(1))).mul(przyWodzie)));
+    // Półki skalne, jak w teren.js.
+    const skalne = lf(gladko(g0.length().sub(.40).div(.38)).mul(przyWodzie));
+    If(skalne.greaterThan(0).and(oczko.lessThan(2 * POLKI[0][2])), () => {
+      const lom = lf(szumTSL(X, D, 10, (seed + 5077) | 0)), upad = lf(szumTSL(X, D, 14, (seed + 5011) | 0).mul(300).add(lom.mul(70)));
+      POLKI.forEach(([L, sila, do_]) => {
+        const waga = lf(gladko(oczko.div(do_).sub(1)).oneMinus());
+        If(waga.greaterThan(0), () => {
+          const y = lf(h.add(upad).div(L)), f = lf(y.add(sin(y.mul(2.23)).mul(.30)).add(sin(y.mul(5.11)).mul(.16))), t = lf(f.sub(floor(f)));
+          h.addAssign(waga.mul(skalne).mul(mix(.12, 1, gladko(lom.mul(1.6).add(.5)))).mul(gladko(t.sub(.42).div(.5)).sub(t).add(.27)).mul(L * sila));
+        });
+      });
+    });
 
     // Rzeki.
     const naj = float(1e5).toVar(), lust = float(-1e4).toVar(), sz = float(0).toVar(), zlew = vec2(1e-9, 0).toVar(), moc = float(0).toVar();
     const logK = Math.log2(WEZEL * KRATKA_RZEK), kr = li(min(max(D, int(0)).shiftRight(uint(logK)), int(m.ky - 1)).mul(int(m.kx)).add(X.shiftRight(uint(logK)).mod(int(m.kx))));
+    const gorska = lf(gladko(h0.sub(190).div(330))), kier = vec2(0).toVar();
+    const zm = lf(max(szumTSL(X, D, 10, (seed + 6007) | 0).mul(RZEKA.szer * 1.6).add(szumTSL(X, D, 8, (seed + 6029) | 0).mul(RZEKA.drobna * 1.6)).add(1), .45).mul(gorska.mul(.55).add(1)));
     const od = li(int(m.kratki.element(kr))), ile = li(int(m.kratki.element(kr.add(int(1)))).sub(od));
     Loop(ile, ({ i: k }) => {
       const n = li(int(m.odnosniki.element(od.add(k)))), P = m.xy.element(n).toVar(), W = m.wz.element(n).toVar();
       const px = li(X.sub(P.x).add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2))), p = l2(vec2(float(px), float(D.sub(P.y)))), o = l2(vec2(float(P.z), float(P.w)));
       const t = lf(clamp(p.dot(o).div(o.dot(o)), 0, 1)), e = lf(p.sub(o.mul(t)).length().mul(JED));
-      const w = lf(mix(W.x, W.y, t)), z = lf(mix(W.z, W.w, t)), b = lf(e.sub(w)), dolina = lf(w.mul(5.5).add(260)), v = lf(gladko(b.sub(w.mul(.4)).div(dolina)).oneMinus());
+      const w = lf(mix(W.x, W.y, t).mul(zm)), z = lf(mix(W.z, W.w, t)), b = lf(e.sub(w)), dolina = lf(w.mul(5.5).add(260)), v = lf(gladko(b.sub(w.mul(.4)).div(dolina)).oneMinus());
       If(b.lessThan(naj), () => { naj.assign(b); lust.assign(z); sz.assign(w); });
+      // Kierunek nurtu: odcinki leżą z biegiem, bliższe ważą więcej, więc na zakolu obraca się płynnie.
+      kier.addAssign(o.div(max(o.length(), 1)).mul(exp(max(b, w.negate()).div(max(w, 20).negate()).min(6))));
       If(v.greaterThan(0), () => {
         const om = lf(v.mul(v).div(float(1.0005).sub(v)));
         const profil = b.lessThan(0).select(max(w.mul(-.035).sub(1.6), b.mul(.11)), min(b.mul(.10), 2.4).add(min(b.mul(b).div(dolina.mul(34)), 60)));
@@ -138,13 +154,16 @@ export function generatorLadu(m, stale) {
       h.assign(mix(h, min(cel, max(h, cel.sub(40))), moc));
     });
     If(naj.lessThan(0), () => {
-      h.assign(lust.add(max(sz.mul(-.035).sub(1.6), naj.mul(.11))));
-      lustro.assign(max(lustro, lust));
+      // Łachy i odnogi, jak w teren.js.
+      const n = lf(szumTSL(X, D, 7, (seed + 6043) | 0).add(szumTSL(X, D, 8, (seed + 6067) | 0)).mul(.62));
+      naj.assign(max(naj, n.sub(mix(RZEKA.prog, RZEKA.progGor, gorska)).mul(min(sz.mul(1.9), 150)).sub(gladko(naj.div(26).add(1)).mul(14)).sub(gladko(oczko.div(40).sub(.5)).mul(200))));
+      h.assign(lust.add(naj.lessThan(0).select(max(sz.mul(-.035).sub(1.6), naj.mul(.11)), min(naj.mul(.06), 1.5))));
+      lustro.assign(naj.lessThan(0).select(max(lustro, lust), lustro));
     });
     // Płaski plac pod rondem.
     const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());
     If(plac.greaterThan(0), () => { h.assign(mix(h, PLAC[2], plac)); naj.assign(max(naj, plac.mul(4000))); lustro.assign(-1e4); });
-    return { h, lustro, rzeka: naj, szer: sz, strome, blisko, h0, nr };
+    return { h, lustro, rzeka: naj, szer: sz, kier, strome, blisko, h0, nr };
   };
 }
 

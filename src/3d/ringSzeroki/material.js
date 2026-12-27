@@ -11,7 +11,7 @@ import { LICO, PLECY, GORA, DOL } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
 import { BOK, L_DO, L_SIATKI_DO, PLAT } from '../../game/ringSzeroki/okna.js';
 import { lf, li, l2 } from './terenTSL.js';
-import { faleLadu, swiatloWody } from './woda.js';
+import { faleLadu, nurtRzeki, swiatloWody } from './woda.js';
 
 const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
 /** Połowa tarczy Słońca [rad]: szerokość półcienia gór. */
@@ -23,7 +23,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
   m.name = 'Terra Nova: ląd i burty';
   const U = {
     oko: uniform(new Vector2(), 'ivec2'), reszta: uniform(new Vector2()),       // część całkowita i reszta położenia oka [jednostki]
-    baza: uniform(new Vector2(1, 0)), wys: uniform(0), lMin: uniform(L_DO), przesuniecie: uniform(new Vector2()),      // przesuwa listę domów między przebudowami
+    baza: uniform(new Vector2(1, 0)), wys: uniform(0), czas: uniform(0), lMin: uniform(L_DO), przesuniecie: uniform(new Vector2()),      // przesuwa listę domów między przebudowami
     granice: uniformArray(Array.from({ length: L_SIATKI_DO + 1 }, () => new Vector4()), 'vec4').setName('ladGranice')
   };
   const vLad = varyingProperty('vec4', 'vLadTN');       // styczna i w głąb względem oka [jednostki], wysokość [m], rodzaj
@@ -85,9 +85,10 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     wynik.spadek.assign(texture(T.spadek, uv).depth(q.x).level(0));
     wynik.barwa.assign(texture(T.barwa, uv).depth(q.x).level(0));
     wynik.lampy.assign(texture(T.swiatlo, uv).depth(q.x).level(0).r);
+    wynik.nurt.assign(texture(T.nurt, uv).depth(q.x).level(0).rgb);
     wynik.brzeg.assign(wynik.ksztalt.x.sub(.5).mul(8 * JED).mul(sk));
   }
-  const nowyWynik = () => ({ ksztalt: vec4(0).toVar(), spadek: vec4(0).toVar(), barwa: vec4(0).toVar(), brzeg: float(0).toVar(), lampy: float(0).toVar() });
+  const nowyWynik = () => ({ ksztalt: vec4(0).toVar(), spadek: vec4(0).toVar(), barwa: vec4(0).toVar(), brzeg: float(0).toVar(), lampy: float(0).toVar(), nurt: vec3(0).toVar() });
 
   m.fragmentNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = lf(length(P)), V = P.negate().div(max(odl, .01)).toVar();
@@ -120,7 +121,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const skala = lf(clamp(rodzajGruntu, 0, 1)), las = lf(clamp(rodzajGruntu.negate(), 0, 1));
     const spad = l2(A.spadek.xy), ton = float(0).toVar(), plasko = lf(smoothstep(.45, 1, spad.length()).mul(skala).mul(.8).oneMinus());
     const faza = (bit) => vec2(float(U.oko.x.bitAnd(int((1 << bit) - 1))), float(U.oko.y.bitAnd(int((1 << bit) - 1)))).add(U.reszta).add(pol).div(1 << bit);
-    for (const [bit, moc, tex, miekki] of [[11, .20, tekstury.zbocze, .05], [8, .34, tekstury.zbocze, .06], [7, .22, tekstury.grunt, .30], [5, .34, tekstury.grunt, .42], [3, .30, tekstury.grunt, .55]]) {
+    for (const [bit, moc, tex, miekki] of [[11, .14, tekstury.zbocze, .05], [8, .30, tekstury.skala, .05], [7, .22, tekstury.grunt, .30], [5, .34, tekstury.grunt, .42], [3, .30, tekstury.grunt, .55]]) {
       const bok = JED * (1 << bit), waga = lf(spadek(bok / 26, bok / 7, piksel).mul(spadek(oczko.mul(20), oczko.mul(60), float(bok)).mul(.65).add(.35)));
       const uv = l2(faza(bit));
       const gx = l2(dx.div(1 << bit)), gy = l2(dy.div(1 << bit));
@@ -134,14 +135,14 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const stok = lf(spad.length()), sciany = lf(smoothstep(.38, .85, stok).mul(skala).mul(wierzch)), dN = vec3(0).toVar();
     If(sciany.greaterThan(.01).and(piksel.lessThan(60)), () => {
       const kx = lf(smoothstep(.30, .70, spad.x.mul(spad.x).div(stok.mul(stok).add(1e-4)))), hx = lf(dFdx(h).div(JED)), hy = lf(dFdy(h).div(JED));
-      for (const [bit, moc] of [[9, .50], [7, .62], [5, .56], [3, .42]]) {
-        const bok = JED * (1 << bit), waga = lf(spadek(bok / 22, bok / 6, piksel)), f = l2(faza(bit)), v = lf(h.div(-bok)), dz = 1 / (1 << bit);
+      for (const [bit, moc, waga0] of [[10, .30, .75], [8, .46, 1], [6, .50, 1], [4, .40, .8]]) {
+        const bok = JED * (1 << bit), waga = lf(spadek(bok / 30, bok / 9, piksel)), f = l2(faza(bit)), v = lf(h.div(bok)), dz = 1 / (1 << bit);
         If(waga.greaterThan(.004), () => {
-          const a = texture(tekstury.zbocze, vec2(f.y, v)).grad(vec2(dx.y, hx.negate()).mul(dz), vec2(dy.y, hy.negate()).mul(dz)).toVar();
-          const b = texture(tekstury.zbocze, vec2(f.x, v)).grad(vec2(dx.x, hx.negate()).mul(dz), vec2(dy.x, hy.negate()).mul(dz)).toVar();
+          const a = texture(tekstury.skala, vec2(f.y, v)).grad(vec2(dx.y, hx).mul(dz), vec2(dy.y, hy).mul(dz)).toVar();
+          const b = texture(tekstury.skala, vec2(f.x, v)).grad(vec2(dx.x, hx).mul(dz), vec2(dy.x, hy).mul(dz)).toVar();
           const sila = lf(waga.mul(sciany));
-          dN.addAssign(mix(wzdluz.mul(b.r.sub(.5)).sub(pion.mul(b.g.sub(.5))), wGlab.mul(a.r.sub(.5)).sub(pion.mul(a.g.sub(.5))), kx).mul(sila.mul(moc * 2.6)));
-          ton.addAssign(mix(b.b, a.b, kx).sub(.5).mul(sila).mul(1.05));
+          dN.addAssign(mix(wzdluz.mul(b.r.sub(.5)).add(pion.mul(b.g.sub(.5))).negate(), wGlab.mul(a.r.sub(.5)).add(pion.mul(a.g.sub(.5))).negate(), kx).mul(sila.mul(moc * 2.6)));
+          ton.addAssign(mix(b.b.sub(.5).sub(b.a.mul(.22)), a.b.sub(.5).sub(a.a.mul(.22)), kx).mul(sila).mul(1.35 * waga0));
         });
       }
     });
@@ -160,10 +161,11 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     kolor.assign(mix(mix(plyta, vec3(.24, .22, .19).mul(naSkale.b.mul(1.5).add(.2)), urwisko), kolor, wierzch));
 
     // Woda: fale w pikselu, barwa słupa z okna, odbicie Ziemi i Słońca.
-    const mokro = woda.greaterThan(.003), fale = { stok: vec2(0).toVar(), piana: float(0).toVar(), szorstkosc: float(.1).toVar() };
+    const mokro = woda.greaterThan(.003), fale = { stok: vec2(0).toVar(), piana: float(0).toVar(), reszta: float(.02).toVar() };
     If(mokro, () => {
       const q = faleLadu(ocean, tekstury, pol.mul(JED), faza, lf(A.ksztalt.w), brzeg, piksel, dx, dy);
-      fale.stok.assign(q.stok); fale.piana.assign(q.piana); fale.szorstkosc.assign(q.szorstkosc);
+      nurtRzeki(q, { mapa: tekstury.nurt, kier: A.nurt, stojaca: lf(A.ksztalt.w), glebia: lf(A.ksztalt.z), faza, piksel, brzeg, czas: U.czas });
+      fale.stok.assign(q.stok); fale.piana.assign(q.piana); fale.reszta.assign(q.reszta);
     });
     const N = normalize(mix(sciana, pion.sub(wzdluz.mul(spad.x)).sub(wGlab.mul(spad.y)).add(dN.mul(stok.mul(stok).add(1).sqrt())), wierzch)).toVar();
     const slonce = normalize(cienCialUniforms.slonce.xyz.sub(P)).toVar(), vis = lf(sunVisibility());
@@ -189,9 +191,9 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
       .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(mix(float(1), niebo.mul(cienGor.mul(.35).add(.65)), wierzch)));
     const wynik = kolor.mul(oswietlenie).toVar();
     If(mokro, () => {
-      const Nw = normalize(pion.sub(wzdluz.mul(fale.stok.x)).sub(wGlab.mul(fale.stok.y))).toVar();
       const nadWoda = vec3(1, .96, .88).mul(max(sp, 0).mul(1.48).mul(dzien).mul(cienGor)).add(swiatloPlanety(P, pion)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(cienGor.mul(.35).add(.65)));
-      wynik.assign(mix(wynik, swiatloWody({ P, V, N: Nw, pion, slonce, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale }), woda));
+      const osie = { pion, wzdluz, wGlab, slonce, r: R + LICO, d: lf(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED)), szer: GORA - DOL };
+      wynik.assign(mix(wynik, swiatloWody({ P, V, osie, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale }), woda));
     });
 
     // Latarnie ulic i dróg: plamy światła na jezdni, gasną w pełnym dniu.
