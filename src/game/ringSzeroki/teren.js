@@ -33,7 +33,7 @@ export function utworzLad(o) {
     profil.sin = Math.sin(a);
     profil.luk = luk;
     profil.u = luk / O;
-    profil.do = W - 2300 * gladko((luk - 303000) / 6800) * gladko((1623000 - luk) / 6800);
+    profil.do = W - (7300 + GORA) * gladko((luk - 303000) / 6800) * gladko((1623000 - luk) / 6800);
     const odl = Math.min(Math.abs(luk - PRZELECZ), Math.abs(luk - POWROT));
     profil.przelecz = 1 - gladko((odl - 18000) / 12500);
     return profil;

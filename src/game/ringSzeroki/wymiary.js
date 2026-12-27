@@ -1,5 +1,5 @@
 // Odległości w metrach od zera portu i od osi kanału (bok dodatni na zewnątrz).
-export const SZEROKOSC = 150000, GORA = -5000, DOL = -SZEROKOSC;
+export const SZEROKOSC = 150000, GORA = -4330, DOL = -SZEROKOSC;
 export const LICO = -6000, PLECY = 4000;
 export const S_RONDA = 2040000, Z_RONDA = -95000;
 export const PRZELECZ = 2060000, POWROT = 2460000;
