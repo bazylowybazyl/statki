@@ -6,7 +6,7 @@
 //
 // Układ: s [m] po łuku od R01 w kierunku lotu, `bok` [m] od osi kanału (+ kosmos, − miasto), z [m] jak w grze.
 import W from './wymiary.json' with { type: 'json' };
-import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../ringStocznia/dzielnice21.js';
+import { PLAN_TN, rozwiniecie21, zgieciePlanu21 } from '../ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../tor21/przerwa21.js';
 
 export const WYMIARY_DWORCA = W;
@@ -84,7 +84,7 @@ export function odmianyPola(i, n) {
  */
 function miejski(o, d, gdzie) {
   const u = rozwiniecie21(o), M = PRZYSTANEK_MIASTA, w = M.s * u.skala, k0 = Math.round(((gdzie.od + gdzie.do) / 2 - w) / u.okres); let k = k0;
-  for (let i = 0; i < 12; i++) { const q = k0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2), s = q * u.okres + w; if (zgiecie21(u, s - 400) < 1e-3 && zgiecie21(u, s + 400) < 1e-3 && !wPrzerwie21(o, s, 1500)) { k = q; break; } }
+  for (let i = 0; i < 12; i++) { const q = k0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2), s = q * u.okres + w; if (zgieciePlanu21(u, s - 400) < 1e-3 && zgieciePlanu21(u, s + 400) < 1e-3 && !wPrzerwie21(o, s, 1500)) { k = q; break; } }
   const s = k * u.okres + w, tory = [1, -1].map((kier, nr) => ({ nr, peron: nr + 1, poziom: 0, brzeg: -1, kier, stoi: s, bok: 0, z: 0 }));
   return { ...d, przesla: [s / o.krok - .16, s / o.krok + .16], okres: k, s, bok: PLAN_TN.brzeg - M.t, z: PLAN_TN.poziom + M.h, od: s - 302, do: s + 302, dl: 604, pola: [], wieze: [], tory };
 }

@@ -419,6 +419,7 @@ export class VolumeLight {
     const nx = Math.min(this.NX, Math.ceil((camX + halfW - x0) / cell) + 1);
     const ny = Math.min(this.NY, Math.ceil((camY + halfH - y0) / cell) + 1);
     M.origin.value.set(x0, y0);
+    M.active.value.set(nx, ny);
     U.cell.value.set(cell, cell);
     U.nx.value = nx;
     U.count.value = nx * ny;

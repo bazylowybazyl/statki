@@ -667,7 +667,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     if(czesc===0) return;
     for (const przystanek of dane.kolej.perony) {
       const j=przystanek.i, s=s0+d[j]*u.skala, t=d[j+1];
-      if (abs(s-sOka)>18300 || (obrys && wPrzerwie21(o,s,obrys[j/8])) || o.miastoB?.usuwa(s,t,d[j+4]*.55)) continue;
+      if (abs(s-sOka)>18300 || (obrys && wPrzerwie21(o,s,obrys[j/8])) || (u.plaski ? wPorcie21(o,s,t,d[j+4]*.55) : o.miastoB?.usuwa(s,t,d[j+4]*.55))) continue;
       const id=adres(k,j/8);
       if (!montaz.obecny(id)) continue;
       rama.punkt(s,t,d[j+6]+.16,poz,d[j+2]);
@@ -792,7 +792,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     }
     if (wZasiegu) {
       ogrody();
-      gornyTaras(sOka);
+      if (!u.plaski) gornyTaras(sOka);
       etap='ogrody i taras'; yield;
       // Okresy planu od najbliższego oka (kolejność rysowania od przodu, jak komórki w okresie).
       const k0=floor((sOka-69900)/u.okres), k1=floor((sOka+69900)/u.okres), kOka=floor(sOka/u.okres);

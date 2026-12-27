@@ -22,7 +22,7 @@
 // końca walki, potem powrót do zoomu gracza sprzed walki), poza walką — zoom gracza (`kolko`); w blokadzie napędu człon jest
 // złożony w zoom gracza (`skladanieWBlokadzie`).
 // Wejście kadru liczy klej `src/gra/kadr/modul.js` (hak `przedKrokiem` — przed tą funkcją w tej samej klatce).
-import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, applyCameraRigRingDirector, createCameraHitShake, stepCameraHitShake, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
+import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, applyCameraRigRingDirector, createCameraHitShake, stepCameraHitShake, CAMERA_RIG_DEFAULTS, azymutPanoramyRingu } from '../game/cameraRig.js';
 import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { kolkoRezysera, krokRezysera } from './stocznia/rezyserRingu.js';
 import { yawZMacierzy } from './uklad.js';
@@ -261,7 +261,8 @@ export function krokKamery(k, we) {
   if (r && r.w) applyCameraRigRing(r, L);
   if (kadr) applyCameraRigRingDirector(kadr, r, kadr.lead, L);
   if (stacja) celKadruPokladu(r.tor.poklad, L, r.tor.skala);
-  const az = stacja ? r.tor.poklad.az : kadr ? kadr.az : r ? r.az : 0, kat = stacja ? r.tor.poklad.kat : kadr ? kadr.kat : r ? r.kat + r.pochyl : T.tiltDeg;     // pochyl: na torze ramię leży wzdłuż szyny, także na rampie
+  const az0 = stacja ? r.tor.poklad.az : kadr ? kadr.az : r ? r.az : 0, kat = stacja ? r.tor.poklad.kat : kadr ? kadr.kat : r ? r.kat + r.pochyl : T.tiltDeg;     // pochyl: na torze ramię leży wzdłuż szyny, także na rampie
+  const az = r?.panorama ? azymutPanoramyRingu(r.panorama, we.u.X + we.poza[0], we.u.Y + we.poza[1], we.poza[2], az0) : az0;
   if (k.tryb === 'wolna') {
     const kw = dt > 0 ? 1 - Math.exp(-dt / T.wolnaTau) : 1;
     k.az += (k.azCel - k.az) * kw; k.kat += (k.katCel - k.kat) * kw;

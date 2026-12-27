@@ -92,7 +92,9 @@ export function planOrbity21(k, slonce, M) {
 /** Liczby orbity, które przechodzą przez `postMessage` do workera fizyki: plan po stronie gry niesie też funkcje (`miastoB`). */
 export function liczbyOrbity21(o) {
   const { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty, wloty } = o;
-  return { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty: { ...porty }, wloty: { osie: wloty.osie, pola: wloty.pola, ile: wloty.ile }, przerwa: o.przerwa ? { ...o.przerwa } : null, tunelA: !!o.tunelA, lewa21: null, brzeg21: null, wieze21: null };
+  const dane = { r, kat, obwod, liczba, krok, wysokosc, przeladunek, hala, porty: { ...porty }, wloty: { osie: wloty.osie, pola: wloty.pola, ile: wloty.ile }, przerwa: o.przerwa ? { ...o.przerwa } : null, tunelA: !!o.tunelA, lewa21: null, brzeg21: null, wieze21: null };
+  if (o.proba) dane.proba = { ksztalt: o.proba.ksztalt };
+  return dane;
 }
 
 export function punktOrbity21(srodek, orbita, luk, bok = 0, z = 0) {

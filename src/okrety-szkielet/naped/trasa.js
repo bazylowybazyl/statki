@@ -14,6 +14,7 @@
 // ============================================================
 
 import { dyskTrasy, pozaZasiegiem, promienDoDysku, punktNadChmurami, trasaPrzyDysku, zasiegDysku } from './dysk.js';
+import { ominLadRingu } from './trasaRingu.js';
 
 /** Strojenie trasy. */
 export const TRASA = Object.freeze({
@@ -162,6 +163,11 @@ export function kuleTrasy(kule, a, b) {
 
 /** Trasa podróży a → b: omija ciała, ringi, pierścienie planet i okręty sceny (`przeszkody`). */
 export function trasaPodrozy(a, b, kule, przeszkody = []) {
+  for (const k of kule) if (k.probaRingu) return ominLadRingu(a, b, k, (p, q) => trasaPrzyCialach(p, q, kule, przeszkody));
+  return trasaPrzyCialach(a, b, kule, przeszkody);
+}
+
+function trasaPrzyCialach(a, b, kule, przeszkody) {
   const K = kuleTrasy(kule, a, b), k = dyskTrasy(a, b, kule);
   if (!k) return planujTrase(a, b, K.concat(przeszkody));
   const zDyskiem = K.map((q) => (q.id === k.id ? { ...q, rOmin: zasiegDysku(k) } : q)).concat(przeszkody), bez = K.concat(przeszkody);
@@ -191,7 +197,7 @@ export function punktPowrotu(s, kule, port = null) {
   if (port) {
     let k = null, min = Infinity;
     for (const q of kule) { const x = s.x - q.x, y = s.y - q.y, z = s.z - q.z, d = Math.sqrt(x * x + y * y + z * z) - q.R; if (d < min) { min = d; k = q; } }
-    if (k && min < TRASA.przyPorcie * k.R && (k.x - port.x) ** 2 + (k.y - port.y) ** 2 < (4 * k.R) ** 2) return { ...port, port: true };
+    if (k && min < TRASA.przyPorcie * k.R && (k.x - port.x) ** 2 + (k.y - port.y) ** 2 < (4 * k.R) ** 2) return { ...(k.bramaRingu ?? port), port: true };
   }
   const p = { x: s.x, y: s.y, z: 0 };
   for (const k of kule) {

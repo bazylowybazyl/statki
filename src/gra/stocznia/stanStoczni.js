@@ -12,7 +12,9 @@ import { haloRingLayoutFor, createHaloRingPlacement } from '../../game/haloRingP
 import { haloPortSites } from '../../3d/haloRing/haloRingConfig.js';
 import { promienPlanety } from '../cialaNiebieskie.js';
 import { planOrbity21 } from '../../game/ringStocznia/orbita21.js';
+import { podejsciaProby } from '../ringSzeroki/wybor.js';
 import { wymiaryStoczni } from '../../game/ringStocznia/ukladStoczni.js';
+import { kierunekRingu } from '../../game/ringSzeroki/wymiary.js';
 
 export const PRZELACZNIK_STOCZNI = Object.freeze({
   id: 'stoczniaKlocki',
@@ -49,7 +51,8 @@ export const startPrzyRingu = (mapa) => !ringDuzejZiemi(mapa) || (mapa.ladowanie
 // Jedno miejsce wyboru przed budową świata i przy starcie modułu. Osobny lot
 // planetarny zachowuje swój start nad doliną, nawet po zapisaniu podejścia R01.
 export function wyborStoczni(R, mapa) {
-  if (ringDuzejZiemi(mapa)) return 'C';
+  const ring = ringDuzejZiemi(mapa);
+  if (ring) return kierunekRingu(ring.proba) ? null : 'C';
   if (mapa.ladowanie) return null;
   const tryb = mapa.planeta21?.tryb;
   if (tryb === 'ring') return 'C';
@@ -122,7 +125,7 @@ export const PODEJSCIE_ZIEMI = Object.freeze({
 });
 
 /** Podejścia do ringu z planu `planOrbity21`: przy dużej Ziemi albo nad Planetą 21. */
-export const podejsciaOrbity = (mapa) => ringDuzejZiemi(mapa) ? PODEJSCIE_ZIEMI : PODEJSCIE_21;
+export const podejsciaOrbity = (mapa) => ringDuzejZiemi(mapa) ? podejsciaProby(ringDuzejZiemi(mapa), PODEJSCIE_ZIEMI) : PODEJSCIE_21;
 
 /** Margines od portów, tranzytów i okrętów na starcie [j.]. */
 export const MARGINES_STOCZNI = 400;
