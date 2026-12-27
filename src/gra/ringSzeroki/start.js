@@ -1,5 +1,5 @@
 // Gałąź do jazdy dostaje osobny commit zmieniający tylko tę stałą.
-export const START_NA_PLATFORMIE = false;
+export const START_NA_PLATFORMIE = true;
 export const START_KOLEI = 'KOLEJ_LADU';
 
 export function startTestowy(wl = START_NA_PLATFORMIE) {
