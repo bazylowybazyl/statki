@@ -1,5 +1,7 @@
 # ŹRÓDŁO TARCZY. Klamry są pałąkami tarczy: prąd idzie z rury wirnika przez generator w stopie klamry (`maszyneria.generator`), dalej przewodem po wewnętrznej
 # stronie łuku do głowic, które trzymają błonę. Brzeg tarczy trzyma złota szyna na grzbiecie dolnej ściany, między wieżami stoją na niej małe głowice.
+# AGENT, przy przenoszeniu do gry (uwagi zlecającego do renderu tarcza-2, 2026-12-28): głowice wyglądają jak rząd lampionów. Mają być smuklejsze i bardziej techniczne:
+# mniej sztuk (co 6–8 km), duży płaski talerz zwrócony w stronę tarczy, cewka częściowo schowana w łuku, wokół najwyżej kilka lamp roboczych.
 import numpy as np
 from bryly import Bufor, krzywa, norm, PI
 from tworzywa import *
