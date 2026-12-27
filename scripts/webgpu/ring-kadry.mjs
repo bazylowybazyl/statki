@@ -32,8 +32,10 @@ async function naStronie() {
     if (C.gpuFrameId !== przed) { petla = f; konce.push(q.onSubmittedWorkDone()); }
   });
   h.ustaw({pauza:false,klawisze:[]});
-  h.przelaczniki.ustaw('podejscieC','BRAMA');
-  await h.runFrames(25);
+  if (h.przelaczniki.wartosc('podejscieC') !== 'BRAMA') {
+    h.przelaczniki.ustaw('podejscieC','BRAMA');
+    await h.runFrames(25);
+  }
   document.body.classList.add('bez-hud');
   await h.runFrames(10);
   const { SUN, planets } = ctx.uklad;
@@ -108,7 +110,7 @@ async function naStronie() {
     }
     await h.runFrames(id==='c'?110:75);
     if(id==='c')opis.polozenie=window.__polozenie();
-    opis.lad=h.ringSzeroki.stan();
+    opis.lad=h.ringSzeroki?.stan();
     const stat=h.stats(), oko=stat.kamera.pozycja;
     return {...opis,oko:[oko[0]-s.x,oko[1]-s.y,oko[2]],przod:kam.cam.przod.slice(),sync:stat.pipelineSync};
   };
@@ -146,7 +148,8 @@ export async function kadry({js, zdjecie, args, raport, zapisz}) {
     await zdjecie(id);
     if (mierz) {
       const {pamiecUstalona}=await import('./pamiec-procesow.mjs');
-      k.pamiec=(await pamiecUstalona()).ram;
+      k.procesy=await pamiecUstalona();
+      k.pamiec=k.procesy.ram;
       console.log(id,JSON.stringify(k));
     }
     raport.kadry[id]=k;

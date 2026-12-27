@@ -18,7 +18,10 @@ try {
   } else {
     logi=await attachLogs(chrome);
     const vite=await startVite(5689);server=vite.server;
-    await cdp.send('Page.navigate',{url:vite.base+'/gra.html'});
+    // Porównanie startuje przy tej samej bramie co pomiar przed budową.
+    // Przeniesienie przez F2 z jadącej platformy zmieniłoby kąt kamery na pierwszych klatkach.
+    const brama = args.pomiar && !args.jazda && !args.lot && !args.proba;
+    await cdp.send('Page.navigate',{url:vite.base+'/gra.html'+(brama?'?podejscieC=BRAMA':'')});
     if(!await waitFor(cdp,"window.__gra?.ready || window.__gra?.error",420000)) throw Error('Gra nie wystartowała');
     const blad=await js('return h.error');
     if(blad)throw Error(blad);
