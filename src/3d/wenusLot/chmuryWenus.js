@@ -1,13 +1,10 @@
 // Wierzch pokrywy Wenus. Glob, ekran M i marsz przez chmury czytają tę samą barwę liniową.
 // Jasność wyznacza też wysokość i ewentualne luki (profilWenus.js). Wiatr obraca całą pokrywę,
 // więc pasma wystarczy policzyć na karcie raz. Kłęby poniżej 9 km daje w locie oslonaTSL.js.
-import { LinearMipmapLinearFilter, RepeatWrapping, StorageTexture } from 'three/webgpu';
-import {
-  Fn, clamp, cos, dot, exp, float, fract, hash, instanceIndex, mix, sin, smoothstep, sqrt, textureStore,
-  uint, uvec2, vec2, vec3, vec4
-} from 'three/tsl';
+import { clamp, cos, dot, exp, float, fract, hash, mix, sin, smoothstep, sqrt, uint, uvec2, vec2, vec3 } from 'three/tsl';
+import { wypiekChmur } from '../planetaReguly/wypiekChmur.js';
 
-const W = 4096, H = W / 2, TAU = 2 * Math.PI, RAD = Math.PI / 180;
+const TAU = 2 * Math.PI, RAD = Math.PI / 180;
 const warianty = [];
 
 // Pasma zamykają się na południku 180° na każdej skali. nx, ny to liczby komórek na obwód i od bieguna
@@ -60,30 +57,8 @@ function pokrywa(uv, luki) {
   return clamp(odcien.mul(jasnosc.div(dot(odcien, vec3(0.299, 0.587, 0.114)))), 0, 1);
 }
 
-function wypiek(luki) {
-  const tekstura = new StorageTexture(W, H);
-  tekstura.name = luki ? 'Wenus — chmury z przerwami' : 'Wenus — pełna pokrywa';
-  tekstura.wrapS = RepeatWrapping;
-  tekstura.minFilter = LinearMipmapLinearFilter;
-  tekstura.generateMipmaps = true;
-  tekstura.mipmapsAutoUpdate = false;
-  const jadro = Fn(() => {
-    const id = uvec2(instanceIndex.mod(uint(W)), instanceIndex.div(uint(W))).toVar();
-    const uv = vec2(id).add(0.5).div(vec2(W, H)).toVar();
-    textureStore(tekstura, id, vec4(pokrywa(uv, luki), 1));
-  })().compute(W * H, [256]).setName('chmuryWenus');
-
-  const gotowe = new WeakSet();
-  return { tekstura, warm(renderer) {
-    if (gotowe.has(renderer)) return;
-    renderer.compute(jadro);
-    // Mipy też w rozgrzewce. W trybie automatycznym three tworzy je dopiero przy pierwszym odczycie.
-    renderer.backend.generateMipmaps(tekstura);
-    gotowe.add(renderer);
-  } };
-}
-
 /** Jeden wypiek na wybrany w F2 wariant pokrywy. warm(renderer) woła rozgrzewka globu. */
 export function chmuryWenus(luki = false) {
-  return warianty[luki ? 1 : 0] ??= wypiek(luki);
+  const nazwa = luki ? 'Wenus — chmury z przerwami' : 'Wenus — pełna pokrywa';
+  return warianty[luki ? 1 : 0] ??= wypiekChmur(nazwa, 'chmuryWenus', uv => pokrywa(uv, luki));
 }
