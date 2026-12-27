@@ -18,10 +18,8 @@
 //    daje efekt napędu.
 //  - BRYŁA KILWATERA (2026-12-14, user: „dawaj do gry” po prototypie Gemini 3D): lot i wyjście skoku rysuje wolumetryczny
 //    kilwater wokół prawdziwego toru (`src/3d/warp/kilwater/brylaTSL.js`, sterownik `lejek.js` w trybie 'bryla') razem
-//    z ładowaniem (`naciag.js`; przełącznik „Ładowanie warpa” — `PRZELACZNIK_LADOWANIA`). OŚ bryły: w locie, rampie i ślizgu
-//    kurs skoku, a poza nimi — także w ładowaniu — dziób kadłuba w 3D. Wybór obrazu lotu — PRZEŁĄCZNIK W GRZE
-//    „Obraz skoku” (panel F2, `PRZELACZNIK_OBRAZU_SKOKU`, na żywo): bryła (domyślnie) / tafla (etap A) / lejek (etap 1);
-//    narzędzia — `__gra.przelaczniki.ustaw('obrazSkoku', v)` albo `__gra.naped.kadr({ obraz })`. Wejście sterownika co klatkę, po kadrze skoku: środek kadłuba
+//    z ładowaniem (naciag.js). Oś bryły w locie, rampie i ślizgu zgadza się z kursem skoku.
+//    Podczas ładowania prowadzi ją dziób kadłuba. Wejście sterownika po kadrze skoku to środek kadłuba
 //    w SCENIE (`fizykaNaScene` — początek fizyki + fizyka), kurs (kierunki fizyki = sceny) i oko kamery (scena).
 //  - WIDOK 3D DLA PASA: `View3D` (okno pola asteroid w perspektywie) z kamery tej klatki.
 // Przeliczenia fizyka ↔ gra przez `src/gra/uklad.js`.
@@ -30,10 +28,11 @@ import { WarpNurt } from '../../3d/warp/warpNurt.js';
 import { stepCameraRigWarp, noteCameraRigWarp, cameraRigTune } from '../../game/cameraRig.js';
 import { fizykaNaGre, fizykaNaScene, graNaFizyke, predkoscNaGre, wektorGryNaFizyke, katNaGre, yawZMacierzy } from '../uklad.js';
 import { zastosujKadr } from '../kamera.js';
+import { kadrHiperu, utworzKadrHiperu } from './kadrHiperu.js';
 import { View3D } from '../../game/view3D.js';
 import { Core3D } from '../../3d/core3d.js';
 import { LejekKilwatera, LEJEK_TRYB, BRYLA_LADOWANIE } from '../../3d/warp/kilwater/lejek.js';
-import { BRYLA, BRYLA_OGON_DOMYSLNY } from '../../3d/warp/kilwater/brylaTSL.js';
+import { BRYLA } from '../../3d/warp/kilwater/brylaTSL.js';
 
 /** Nastawy kadru i obrazu skoku (narzędzia: `__gra.naped.kadr`). */
 export const KADR_SKOKU = {
@@ -41,50 +40,10 @@ export const KADR_SKOKU = {
   kop: 1,
   /** oddalenie skoku w kamerze 3D (0 — bez) */
   oddalenie: 1,
-  /** obraz lotu i wyjścia skoku: 'bryla' (wolumetryczny kilwater wokół toru), 'tafla' (etap A), 'lejek' (etap 1) —
-   *  ustawia przełącznik w grze „Obraz skoku” */
   obraz: 'bryla',
-  /** szerokość ogona bryły: 'waski' / 'sredni' / 'szeroki' (prototyp) — przełącznik w grze „Ogon bryły skoku” */
-  ogonBryly: BRYLA_OGON_DOMYSLNY,
-  /** ładowanie w bryle: 'naciag' (naciag.js) / 'wir' (dawne) — przełącznik w grze „Ładowanie warpa” */
+  ogonBryly: 'waski',
   ladowanie: BRYLA_LADOWANIE.naciag
 };
-
-/** Przełącznik w grze (rejestr `src/gra/przelaczniki.js`, panel F2): obraz lotu skoku gracza. Bez nowych pipeline'ów —
- *  wszystkie trzy obrazy są w rozgrzewce, zmiana to widoczność siatek (`naZywo`). */
-export const PRZELACZNIK_OBRAZU_SKOKU = Object.freeze({
-  id: 'obrazSkoku', nazwa: 'Obraz skoku (warp)', krotko: 'skok',
-  opis: 'Kilwater lotu w skoku: bryła — wolumetryczny ślad 3D wokół toru (prototyp Gemini), tafla — płaska tafla z klinem (dawny obraz), lejek — wzór tafli na rurze wokół toru (próba 1). Tafla i lejek mają dawne, płaskie ładowanie.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'bryla', etykieta: 'bryła 3D' }),
-    Object.freeze({ wartosc: 'tafla', etykieta: 'tafla' }),
-    Object.freeze({ wartosc: 'lejek', etykieta: 'lejek' })
-  ]),
-  domyslna: 'bryla', tryb: 'naZywo'
-});
-
-/** Przełącznik w grze: szerokość ogona bryły (user 2026-12-14: „węższy tył — wali za szeroko”). Uniform — `naZywo`. */
-export const PRZELACZNIK_OGONA_BRYLY = Object.freeze({
-  id: 'brylaOgon', nazwa: 'Ogon bryły skoku', krotko: 'ogon',
-  opis: 'Szerokość śladu 3D za statkiem w skoku: wąski i średni — przy rufie jak dotąd, dalej przestaje się rozszerzać; szeroki — prototyp Gemini (wachlarz rośnie przez cały ślad).',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'waski', etykieta: 'wąski' }),
-    Object.freeze({ wartosc: 'sredni', etykieta: 'średni' }),
-    Object.freeze({ wartosc: 'szeroki', etykieta: 'szeroki (prototyp)' })
-  ]),
-  domyslna: BRYLA_OGON_DOMYSLNY, tryb: 'naZywo'
-});
-
-/** Przełącznik w grze: ładowanie skoku w bryle (zgłoszenie 2026-12-22: dawne „słabym efektem”). Uniformy — `naZywo`. */
-export const PRZELACZNIK_LADOWANIA = Object.freeze({
-  id: 'ladowanieSkoku', nazwa: 'Ładowanie warpa', krotko: 'ładowanie',
-  opis: 'Ładowanie skoku przy obrazie „bryła 3D”: nowe — przestrzeń ściąga się na kadłub, a na dziobie skrapla się czapa lotu; dawne — wir wokół okrętu z wiązką w przód.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: BRYLA_LADOWANIE.naciag, etykieta: 'nowe' }),
-    Object.freeze({ wartosc: BRYLA_LADOWANIE.wir, etykieta: 'dawne' })
-  ]),
-  domyslna: BRYLA_LADOWANIE.naciag, tryb: 'naZywo'
-});
 
 export class ObrazSkoku {
   constructor(ctx) {
@@ -106,6 +65,8 @@ export class ObrazSkoku {
     this._v2 = [0, 0];
     this._ostStan = 'idle';
     this._ostHiper = 'idle';
+    this._poscig = utworzKadrHiperu();
+    this._kadr = { oddalenie: 1, fov: 0, przesuniecie: null, _p: [0, 0, 0] };
     this._czas = 0;
     this.wl = false;
     this.bryla = null;
@@ -123,21 +84,12 @@ export class ObrazSkoku {
       this.bryla = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
       this.bryla.tryb = LEJEK_TRYB.bryla;
     }
-    // przełącznik w grze „Obraz skoku” (panel F2): zapisany wybór działa od pierwszej klatki
-    const R = this.ctx.przelaczniki;
-    if (R && typeof R.dodaj === 'function') {
-      const zastosuj = (v) => { KADR_SKOKU.obraz = String(v); };
-      try { zastosuj(R.ma?.(PRZELACZNIK_OBRAZU_SKOKU.id) ? R.wartosc(PRZELACZNIK_OBRAZU_SKOKU.id) : R.dodaj({ ...PRZELACZNIK_OBRAZU_SKOKU, przyZmianie: zastosuj })); }
-      catch (e) { this.ctx.zglos?.(`napęd: przełącznik obrazu skoku — ${e?.stack || e}`); }
-      const zastosujOgon = (v) => { KADR_SKOKU.ogonBryly = String(v); };
-      try { zastosujOgon(R.ma?.(PRZELACZNIK_OGONA_BRYLY.id) ? R.wartosc(PRZELACZNIK_OGONA_BRYLY.id) : R.dodaj({ ...PRZELACZNIK_OGONA_BRYLY, przyZmianie: zastosujOgon })); }
-      catch (e) { this.ctx.zglos?.(`napęd: przełącznik ogona bryły — ${e?.stack || e}`); }
-      const zastosujLad = (v) => { KADR_SKOKU.ladowanie = String(v); };
-      try { zastosujLad(R.ma?.(PRZELACZNIK_LADOWANIA.id) ? R.wartosc(PRZELACZNIK_LADOWANIA.id) : R.dodaj({ ...PRZELACZNIK_LADOWANIA, przyZmianie: zastosujLad })); }
-      catch (e) { this.ctx.zglos?.(`napęd: przełącznik ładowania skoku — ${e?.stack || e}`); }
-    }
-    const g = this.ctx.fiz?.gracz;
-    if (g) { const ob = g.d.obrys; this.statek.w = ob.x1 - ob.x0; this.statek.h = ob.y1 - ob.y0; }
+    const wymiary = () => {
+      const ob = this.ctx.fiz?.gracz?.d.obrys;
+      if (ob) { this.statek.w = ob.x1 - ob.x0; this.statek.h = ob.y1 - ob.y0; }
+    };
+    wymiary();
+    this.ctx.F?.naZmianeOkretow?.push(co => { if (co === 'gracz') wymiary(); });
   }
 
   /** Stan napędu (fizyka) → `warp` i `hyper` w kształcie gry (układ GRY: y w dół) dla „Nurtu” i rigu kamery. */
@@ -159,7 +111,9 @@ export class ObrazSkoku {
       w.exitRamp = R;
     } else { w.exitRamp = null; this.rampa = null; }
     const h = this.hyper, hs = st.hiper;
-    h.state = hs.state === 'spool' ? 'charging' : hs.state === 'active' ? 'active' : hs.state === 'drop' ? 'drop' : 'idle';
+    // Ręczny lot 3D ma własne strugi na dyszach. Płaski opływ Nurtu zostałby na z = 0,
+    // a uruchomienie kadru skoku od razu oddaliłoby kamerę i dało kop przy starcie z miejsca.
+    h.state = hs.reczny3D ? 'idle' : hs.state === 'spool' ? 'charging' : hs.state === 'active' ? 'active' : hs.state === 'drop' ? 'drop' : 'idle';
     h.chargeTime = hs.spool || 4;
     h.charge = hs.state === 'spool' ? Math.min(1, hs.t / Math.max(0.05, h.chargeTime)) : 0;
     h.speed = hs.speed; h.vmax = hs.vmax;
@@ -194,7 +148,7 @@ export class ObrazSkoku {
     this._ostStan = stan; this._ostHiper = h.state;
     const warpZajety = w.isBusy() || w.exitSlide || !!(w.exitRamp);
     const hiperZajety = h.state !== 'idle';
-    if (warpZajety || hiperZajety) this.licz.klatkiSkoku++;
+    if (warpZajety || hiperZajety || st?.hiper?.reczny3D) this.licz.klatkiSkoku++;
     // --- rig skoku: kurs w osiach pozy zablokowanej (północ w górę = układ gry, y w dół)
     const r = w.exitRamp, tune = cameraRigTune, wi = this._wIn;
     wi.dt = dt; wi.viewW = ctx.okno.W; wi.viewH = ctx.okno.H; wi.zoomBase = kam.zoom;
@@ -215,8 +169,8 @@ export class ObrazSkoku {
     // (cel stoi; `warpZoomLog` rigu to log skali px — odległość × 1 / mnoż); kop w stanie wolnym — oko i cel cofnięte
     // wzdłuż kursu (w zablokowanej kop niesie wyprzedzenie rigu w `kamera.js`)
     const mnoz = KADR_SKOKU.oddalenie ? Math.exp(kam.rig.warpZoomLog || 0) : 1;
-    const kd = this._kadr || (this._kadr = { oddalenie: 1, przesuniecie: null, _p: [0, 0, 0] });
-    kd.oddalenie = Math.abs(mnoz - 1) > 1e-4 ? 1 / mnoz : 1; kd.przesuniecie = null;
+    const kd = this._kadr;
+    kd.oddalenie = Math.abs(mnoz - 1) > 1e-4 ? 1 / mnoz : 1; kd.przesuniecie = null; kd.fov = 0;
     const lagPx = KADR_SKOKU.kop ? kam.rig.warpLagPx || 0 : 0;
     if (lagPx > 1e-3 && cam.stan === 'wolna') {
       const lag = lagPx * (ctx.okno.H / 1080) / Math.max(1e-6, kam.zoom * mnoz);
@@ -228,6 +182,8 @@ export class ObrazSkoku {
       kd._p[0] = -k2[0] * lag; kd._p[1] = -k2[1] * lag; kd._p[2] = -(hip ? M[6] : w.dir.z) * lag; kd.przesuniecie = kd._p;
     }
     if (kd.oddalenie !== 1 || kd.przesuniecie) zastosujKadr(cam, kd, ctx.kule);
+    if (warpZajety || hiperZajety) this._poscig.t = this._poscig.ped = 0;
+    else kadrHiperu(this._poscig, kam, cam, st?.hiper, og.rama, ctx.u, ctx.kule, t.dtK ?? dt);
     this._widok3D(cam);
     // --- bryła kilwatera: historia toru (środek kadłuba, oś), góra okrętu, kule ciał i oko kamery tej klatki (scena = fizyka)
     if (this.bryla) {

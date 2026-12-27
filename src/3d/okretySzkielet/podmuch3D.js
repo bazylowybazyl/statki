@@ -132,13 +132,15 @@ export function podmuch(core, strugi, { pyl: pylGruntu = PYL, proznia = false } 
   core.scene.add(mesh);
   core.warmup.add({name:mesh.name,objects:()=>[mesh],layer:0,phase:'loading',variant:WARIANT_INSTANCJI});
 
-  let krok=-1, doKiedy=0;
+  const piasek=new Uint8Array(PROBEK*N);
+  let krok=-1, doKiedy=0, ostatnie=0;
   function zgas() {
     mesh.visible=false;
     doKiedy=0;
+    ostatnie=0;
     krok=-1;
   }
-  function ustaw(moc, czas, slonce, planeta, doTerenu) {
+  function ustaw(moc, czas, slonce, planeta, doTerenu, przejete = null) {
     if (moc>0.008) doKiedy=czas+OKRES;
     if (czas>=doKiedy) return zgas();
     mesh.visible=true;
@@ -156,6 +158,13 @@ export function podmuch(core, strugi, { pyl: pylGruntu = PYL, proznia = false } 
         const indeks=i*PROBEK+zapis;
         bufor[indeks].copy(strugi.trafienia[i]);
         podloze[indeks].copy(strugi.rodzaj[i]);
+        // Pamiętaj przejęcie przy konkretnej próbce, także przez wygaszanie
+        // nacisku po odcięciu ciągu. Woda, ślizg i udar mają własne próbki.
+        const bit=1<<i;
+        if (przejete===null || strugi.cele[i].w>0 || bufor[indeks].w<0.008) {
+          ostatnie=(ostatnie & ~bit) | (przejete & bit);
+        }
+        piasek[indeks]=ostatnie & bit;
       }
     }
     let sila=0;
@@ -164,7 +173,7 @@ export function podmuch(core, strugi, { pyl: pylGruntu = PYL, proznia = false } 
       for(let j=0;j<PROBEK;j++) {
         const indeks=podstawa+(krok+PROBEK-j)%PROBEK, a=bufor[indeks];
         const w=slady.array[podstawa+j], rodzaj=typ.array[podstawa+j];
-        if (a.w<0.008) {
+        if (a.w<0.008 || (przejete!==null && piasek[indeks])) {
           w.copy(j>0 ? slady.array[podstawa+j-1] : strugi.miejsca[i]);
           rodzaj.copy(j>0 ? typ.array[podstawa+j-1] : strugi.rodzaj[i]);
           w.w=0;

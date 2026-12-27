@@ -14,6 +14,9 @@ paths:
   - "tests/marsRzezba.test.mjs"
   - "scripts/webgpu/mars-gra.mjs"
   - "tests/marsLot.test.mjs"
+  - "scripts/webgpu/piasek-gra.mjs"
+  - "tests/transportPiasku.test.mjs"
+  - "dema/planeta-seamless/transportPiasku*.js"
   - "scripts/webgpu/mars-proba-demo.mjs"
   - "tests/marsProba.test.mjs"
 ---
@@ -34,6 +37,9 @@ paths:
 - Gra pobiera dwa pliki z `public/assets/planety/solar/mars/`: `mars_lot.bin` (siatka 10 km, klimat, dno oceanu)
   i `mars_rzezba.bin` (rzeźba 2,6 km, lustra jezior, 19 MB, wchodzi do paczki Electrona). Składa je
   `poleMarsa(bufor, drobny, niebo)`. Bez drugiego pliku (demo, test) działa sama siatka z jeziorami z pierwszego.
+- F2 → Lot planetarny → Mars · start nad rzeką (`marsRzeka`) ustawia gracza na 960 m nad promieniem planety,
+  nad nurtem na 14,93° W, 1,14° S. Miejsce pochodzi z pełnej mapy dwóch plików. F9 powtarza start.
+  Opis wody i przełącznika F2 „Nurt rzek” w regule `planeta-seamless`.
 - `mars_lot.bin` (gzip). Odtworzenie z danych NASA MOLA i mapy
   wody gry wymaga kolejno `node scripts/planety/mars-siatka21.mjs` i
   `.tmp/venv-planety/Scripts/python -I scripts/planety/mars-lot.py`. Po siatce wysokości i szorstkości
@@ -61,6 +67,16 @@ paths:
   i przy wodzie. Grzbiet wału jest zaokrąglony (`GRZBIET_KRATERU`), ostry siatka tnie w ząbki.
 
 ## Wygląd Marsa w grze
+
+- F2 → Lot planetarny daje też trzy starty nad pustynią Marsa (`marsWydmy`, `marsStoliwa`,
+  `marsMierzeja`). `pustynia: 1` w profilu wybiera grzbiety poprzeczne, piasek nad morzem
+  i materiał `piasekTSL.js` na obu wariantach nieba. `stoliwa` mnoży maskę kanionu,
+  która przy marsjańskim progu 0,45 ma wartość najwyżej 0,212. Zmianę wysokości sprawdzaj
+  z `HULLFALL_TESTY_DLUGIE=1` w `tests/marsRzezba.test.mjs` i przez `mars-gra.mjs --szybko --zgodnosc`.
+- F2 → „Transport piasku” (`transportPiasku`, na żywo) czeka na decyzję o utrzymaniu wariantu
+  „Wiatr i dysze” na stałe. „Wyłączony” zostawia zwykły pył lądowania. Porównanie w pełnej grze
+  `node scripts/webgpu/piasek-gra.mjs --rundy 4 --out .tmp/piasek-gpu/lot` obejmuje wiatr, widok
+  ze skosu, zawis i miejsce bez piasku. Zasady pola i puli w regule `planeta-seamless`.
 
 - Barwy powietrza, wody, gruntu, roślin i kamieni to liczby w `profilMarsa.js` (opis pól: `dema/planeta-seamless/profil.js`,
   zasada: reguła `planeta-seamless`, „PROFIL PLANETY”). Wzorem barwy gruntu jest mapa z orbity `mars_hf_color.jpg`

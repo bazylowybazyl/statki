@@ -9,6 +9,7 @@ import { PROFIL_MARSA } from '../src/game/planeta21/profilMarsa.js';
 import { ZASIEG_KRATERU, profilKrateru, silaKraterow } from '../src/game/planeta21/kratery.js';
 import { R_MARSA, lonSiatki } from '../src/game/planeta21/marsDane.js';
 import { czyWoda } from '../src/okrety-szkielet/przyziemienie.js';
+import { PLANETY_LOTU, miejsceLotu } from '../src/gra/planeta21/planetyLotu.js';
 import { DLUGI } from './helpers/dlugie.mjs';
 
 const plik = nazwa => {
@@ -56,6 +57,28 @@ test('drobna rzeźba zachowuje morza, jeziora i wulkany, a kratery nie robią us
   assert.ok(tu(-60, -7).h > 5000 && !czyWoda(tu(-60, -7)), 'sucha równina startu');
   const jezioro = tu(-80.24414, -0.08789);
   assert.ok(czyWoda(jezioro) && jezioro.h > 0 && jezioro.teren < jezioro.h, 'jezioro w kraterze nad poziomem morza');
+  const start = PLANETY_LOTU.mars.miejsca.marsRzeka;
+  const rzeka = probka(p, ...miejsceLotu({}, start.start), {});
+  assert.ok(czyWoda(rzeka) && rzeka.rzeka < -0.01 && rzeka.jezioro > 0 && rzeka.spadek > 0.01, 'F2 nad szerokim bystrzem');
+  assert.ok(start.wys - rzeka.h > 300, 'miejsce na okręt nad nurtem');
+  const { marsWydmy, marsStoliwa, marsMierzeja } = PLANETY_LOTU.mars.miejsca;
+  for (const m of [marsWydmy, marsStoliwa, marsMierzeja]) {
+    const [lon, lat] = miejsceLotu({}, m.start);
+    const g = probka(p, lon, lat);
+    assert.ok(!czyWoda(g) && m.wys - g.h > 300, 'zapas wysokości na suchym starcie');
+    if (m === marsWydmy) assert.ok(g.piasek > 0.9);
+    if (m === marsStoliwa) assert.ok(g.stoliwo > 50);
+    if (m === marsMierzeja) {
+      for (const strona of [-1, 1]) {
+        let woda = false;
+        for (let d = 300; d <= 850; d += 25) {
+          const dx = strona * Math.cos(m.kurs) * d, dy = strona * Math.sin(m.kurs) * d;
+          if (czyWoda(probka(p, lon + dx / (p.R * Math.cos(lat)), lat - dy / p.R))) woda = true;
+        }
+        assert.ok(woda, 'woda po obu stronach mierzei');
+      }
+    }
+  }
 
   // Równomiernie po kuli, z krokiem 1 m w bok.
   let lad = 0, krater = 0, skok = 0;

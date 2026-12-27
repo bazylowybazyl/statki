@@ -14,7 +14,7 @@ const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ROZMYCIE, katTeksela, uKierunku, r
 const { createSkySphereMeshMaterial, createSkySphereUniforms } = await import('../src/3d/skySphere.tsl.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
-const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
+const { modulSlonca } = await import('../src/gra/slonce/modul.js');
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -146,15 +146,10 @@ test('„uber” z blaskiem i smugami: odczyt tekstury smug w gałęzi, bez pow(
   assert.equal((bez.match(/texture_2d<f32>/g) || []).length < (smugi.match(/texture_2d<f32>/g) || []).length, true);
 });
 
-test('przełącznik w grze „Smugi Słońca”: na żywo, trzy poziomy, domyślny w opcjach; hak narzędzi', () => {
-  const w = WPISY_PRZELACZNIKOW_SLONCA.find((q) => q.id === 'slonceSmugi');
-  assert.ok(w); assert.equal(w.tryb, 'naZywo');
-  assert.deepEqual(w.opcje.map((o) => o.wartosc), ['wylaczone', 'subtelne', 'mocne']);
-  assert.ok(w.opcje.some((o) => o.wartosc === w.domyslna));
-  w.przyZmianie('subtelne'); assert.equal(W.SLONCE_STAN.smugi, 'subtelne');
-  w.przyZmianie('wylaczone'); assert.equal(W.SLONCE_STAN.smugi, 'wylaczone');
-  W.ustawSlonce(W.SLONCE_DOMYSLNE);
-  assert.match(read('src/gra/slonce/modul.js'), /smugi: 'slonceSmugi'/);
+test('gra włącza mocne smugi po uruchomieniu', () => {
+  W.ustawSlonce({smugi: 'wylaczone'});
+  modulSlonca.start();
+  assert.equal(W.SLONCE_STAN.smugi, 'mocne');
 });
 
 test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute bloomu, gaszone co render, rozgrzane', () => {

@@ -394,6 +394,7 @@ class GasSlot {
     this.cx = 0; this.cy = 0; this.cz = 0;   // środek (scena, double)
     this.h = 1;                              // rozmiar komórki [j. sceny]
     this.vx = 0; this.vy = 0; this.vz = 0;   // nośnik [j./s]
+    this.opor = 0;                           // hamowanie nośnika w powietrzu planety [1/s]; 0 — próżnia
     this.rx = 0; this.ry = 0; this.rz = 0;   // środek unoszenia (scena)
     this.born = 0;
     this.fed = 0;                            // ostatnie zasilenie (nowy wybuch w domenie) — presja liczy wiek od niego
@@ -1192,7 +1193,7 @@ export class GasGrid {
    * w jednym płynie, bez nakładania pudeł. Bez wolnej domeny — zabiera najstarszą.
    * @returns {number} indeks domeny albo −1
    * opts: size [j.] (bok domeny; domyślnie 4 × promień), offset [x,y,z] (przesunięcie środka domeny,
-   * np. ku górze dla dymu z wyporem), life [s] (życie po ostatnim zasileniu), carrier [vx,vy,vz],
+   * np. ku górze dla dymu z wyporem), life [s] (życie po ostatnim zasileniu), carrier [vx,vy,vz], opor [1/s] (hamowanie nośnika),
    * tint [r,g,b], now [s] (zegar wołającego), reuse (domyślnie true), tag.
    */
   acquire(x, y, z, radius, opts = {}) {
@@ -1237,6 +1238,7 @@ export class GasGrid {
     s.h = size / this.N;
     const car = opts.carrier;
     s.vx = car ? car[0] : 0; s.vy = car ? car[1] : 0; s.vz = car ? car[2] : 0;
+    s.opor = opts.opor || 0;
     s.rx = x; s.ry = y; s.rz = z;
     s.born = now;
     s.fed = now;
@@ -1640,6 +1642,7 @@ export class GasGrid {
     for (let i = 0; i < this.S; i++) {
       const s = this.slots[i];
       if (!s.active) continue;
+      if (s.opor > 0) { const k = Math.exp(-s.opor * dt); s.vx *= k; s.vy *= k; s.vz *= k; }
       s.cx += s.vx * dt; s.cy += s.vy * dt; s.cz += s.vz * dt;
       s.rx += s.vx * dt; s.ry += s.vy * dt; s.rz += s.vz * dt;
       if (now > s.until) {

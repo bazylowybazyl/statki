@@ -37,6 +37,8 @@ export const POSTAWA_TARCZ = Object.freeze({
 
 export const TARCZE = Object.freeze({
   postawa: POSTAWA_TARCZ,
+  // F2 → Tarcze → wzmocnione. Lżejsze okręty zachowują czas ładowania, duże ładują się do pełna w minutę od końca przerwy.
+  wzmocnienie: Object.freeze({ pojemnosc: 2, czasLadowaniaMaks: 60, nagrzewanie: 0.5, tempoPrzebicia: 0.5 }),
   progAktywacji: 0.2,       // HP / max — ponowny rozruch (SHIELD_REACTIVATION_HP_THRESHOLD)
   progBlokowania: 0.2,      // postęp rozruchu, od którego pole blokuje (SHIELD_BLOCKING_ACTIVATION_THRESHOLD)
   aktywacja: 1.8,           // 1/s — postęp rozruchu (ACTIVATION_SPEED)
@@ -60,12 +62,15 @@ export const TARCZE = Object.freeze({
 /**
  * Tarcze okrętów — liczby z dawnych tabel (sprawdza `tests/tarczeRdzen.test.mjs`):
  * Atlas — encja gracza starej gry (`src/game/shipEntity.js`: 18 000 HP, 150 HP/s po 2,5 s) i twardość z katalogu
- * kadłubów (`src/data/playerHullCatalog.js`: 2,5); Bellator i Iron Skull — pancernik TN / piracki
+ * kadłubów (`src/data/playerHullCatalog.js`: 2,5); pancernik TN, Bellator i Iron Skull — szablony pancerników
  * (`SUPPORT_SHIP_TEMPLATES.battleship` / `.pirate_battleship` w `src/data/ships.js`: 7 200 HP, 320 HP/s po 5,2 s).
- * Custos i Hasta biorą parametry z `.frigate_pd` i `.destroyer`. Pancernik, niszczyciel M-07 i fregata M-14 Marsa —
+ * Fregaty i niszczyciele TN oraz Złomiarzy biorą parametry z `.frigate_pd` i `.destroyer`. Pancernik, niszczyciel M-07 i fregata M-14 Marsa —
  * odpowiednik TN tej klasy × ~1,2 (odbudowa i opóźnienie bez zmian). Frachtowiec — statki ruchu v2 tarcz nie
  * miały (null — bez tarczy).
  */
+const PANCERNIK = Object.freeze({ max: 7200, odbudowa: 320, opoznienie: 5.2, twardosc: 1 });
+const NISZCZYCIEL = Object.freeze({ max: 2200, odbudowa: 200, opoznienie: 4.5, twardosc: 1 });
+const FREGATA = Object.freeze({ max: 650, odbudowa: 130, opoznienie: 3.6, twardosc: 1 });
 export const TARCZE_MODELI = Object.freeze({
   atlas: Object.freeze({ max: 18000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'supercapital-mars': Object.freeze({ max: 16000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
@@ -75,10 +80,9 @@ export const TARCZE_MODELI = Object.freeze({
   'pancernik-mars': Object.freeze({ max: 8600, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
   'niszczyciel-mars': Object.freeze({ max: 2600, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
   'fregata-mars': Object.freeze({ max: 800, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),
-  bellator: Object.freeze({ max: 7200, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
-  hasta: Object.freeze({ max: 2200, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
-  custos: Object.freeze({ max: 650, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),
-  'iron-skull': Object.freeze({ max: 7200, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
+  'pancernik-tn': PANCERNIK, 'niszczyciel-tn': NISZCZYCIEL, 'fregata-tn': FREGATA,
+  bellator: PANCERNIK, hasta: NISZCZYCIEL, custos: FREGATA,
+  'iron-skull': PANCERNIK,
   // jacht turystyczny: lekkie pole osłonowe, żeby pierwsza seria nie szła od razu w szyby
   'jacht-tn': Object.freeze({ max: 1200, odbudowa: 160, opoznienie: 4.5, twardosc: 1 }),
   frachtowiec: null
@@ -115,11 +119,13 @@ function siatkaBinow(K) {
 
 export class TarczaOkretu {
   /** ok — okręt sceny (dane `ok.d`), def — `TARCZE_MODELI[klucz]`. */
-  constructor(ok, def) {
+  constructor(ok, def, mocna = false) {
     this.ok = ok;
     this.K = ksztaltTarczy(ok.d);
+    this.def = def;
     this.max = def.max; this.val = def.max;
     this.odbudowa = def.odbudowa; this.opoznienie = def.opoznienie; this.twardosc = def.twardosc || 1;
+    this.mocna = false;
     this.zegar = 0;                     // przerwa w ostrzale do odbudowy [s]
     this.stan = S.ROZRUCH; this.postep = 0;   // start pola = rozruch (dawny stan 'activating' encji)
     this.pekanieT = 0;
@@ -134,6 +140,18 @@ export class TarczaOkretu {
     this.wersjaDziur = 0;               // rośnie przy każdej zmianie bitów (migawka wysyła bity po zmianie)
     this._gor = new Int32Array(n); this._nGor = 0; this._wGor = new Uint8Array(n);
     this.licz = { trafienia: 0, pochloniete: 0, przebicia: 0, pekniecia: 0 };
+    if (mocna) this.ustawWzmocnienie(true);
+  }
+
+  /** Zmiana w locie zachowuje procent HP, stan pola, zegar odbudowy i otwarte dziury. */
+  ustawWzmocnienie(mocna) {
+    if (this.mocna === mocna) return;
+    const w = TARCZE.wzmocnienie, d = this.def;
+    this.mocna = mocna;
+    const max = d.max * (mocna ? w.pojemnosc : 1);
+    this.val *= max / this.max;
+    this.max = max;
+    this.odbudowa = mocna ? Math.max(d.odbudowa * w.pojemnosc, max / w.czasLadowaniaMaks) : d.odbudowa;
   }
 
   /** Pole blokuje ostrzał. */
@@ -210,7 +228,8 @@ export class TarczaOkretu {
 
   _nagrzej(x, y, z, dmg, klasa) {
     const kl = TARCZE.klasy[klasa] || TARCZE.klasy[1];
-    const e0 = kl.e + kl.eNaObr * dmg, r = kl.r, r2 = r * r, zas = r * 3;
+    const e0 = (kl.e + kl.eNaObr * dmg) * (this.mocna ? TARCZE.wzmocnienie.nagrzewanie : 1);
+    const r = kl.r, r2 = r * r, zas = r * 3;
     const K = this.K, G = siatkaBinow(K), S3 = K.srodki;
     const ix0 = Math.max(0, Math.floor((x - zas - G.x0) / G.kom)), ix1 = Math.min(G.nx - 1, Math.floor((x + zas - G.x0) / G.kom));
     const iy0 = Math.max(0, Math.floor((y - zas - G.y0) / G.kom)), iy1 = Math.min(G.ny - 1, Math.floor((y + zas - G.y0) / G.kom));
@@ -241,7 +260,8 @@ export class TarczaOkretu {
     if (!this._nGor) return;
     const tw = this.twardosc * (this.postawa ? POSTAWA_TARCZ.twardosc : 1);
     const ch = Math.exp(-dt / TARCZE.chlodzenie), prog = TARCZE.prog * tw;
-    const narast = TARCZE.tempoPrzebicia / Math.sqrt(tw) * dt, opad = TARCZE.zamykanie * dt;
+    const tempo = TARCZE.tempoPrzebicia * (this.mocna ? TARCZE.wzmocnienie.tempoPrzebicia : 1);
+    const narast = tempo / Math.sqrt(tw) * dt, opad = TARCZE.zamykanie * dt;
     const E = this.E, B = this.B, L = this._gor;
     let i = 0;
     while (i < this._nGor) {

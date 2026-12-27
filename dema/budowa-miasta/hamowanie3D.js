@@ -32,10 +32,11 @@ const szum = (p) => {
 
 /**
  * Efekty: `dysze` — z modelu (`cytadelaModel3D.dysze`: hamulce, naped, oslona), `c` — cytadela (środek pyłu i blasku
- * gruntu). Zwraca { statek (grupa — dziecko grupy statku), ziemia (grupa w świecie), U, klatka({ ham, nap, pyl, pylR,
+ * gruntu). Przy `pylObjetosciowy` pył rysuje wspólny z okrętami podmuch, tu zostaje odblask na stoku.
+ * Zwraca { statek (grupa — dziecko grupy statku), ziemia (grupa w świecie), U, klatka({ ham, nap, pyl, pylR,
  * ziemia, czas }), rozgrzewka(), ustawJasnosc(v), ustawBarwePylu([r, g, b]) }.
  */
-export function utworzHamowanie({ dysze, c = { x: 0, y: 0 }, dopasujDoStoku = null }) {
+export function utworzHamowanie({ dysze, c = { x: 0, y: 0 }, dopasujDoStoku = null, pylObjetosciowy = false }) {
   const H = HAMOWANIE;
   const U = {
     uHam: uniform(0), uNap: uniform(0), uCzas: uniform(0), uPyl: uniform(0), uPylR: uniform(0.2), uZiemia: uniform(0), uWys: uniform(5000),
@@ -130,8 +131,47 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 }, dopasujDoStoku = nu
   blask.scale.set(420, 420, 1);
   blask.renderOrder = 4;
 
-  const szumPylu = (r, kat, skala) => szum(vec2(kat.mul(9.0 * skala).add(3.0), r.mul(7.0 * skala).sub(U.uCzas.mul(0.6)))).mul(0.6)
-    .add(szum(vec2(kat.mul(23.0 * skala), r.mul(19.0 * skala).add(U.uCzas.mul(0.3)))).mul(0.4));
+  const ziemia = new THREE.Group();
+  ziemia.name = 'budowa: pył lądowania cytadeli';
+  ziemia.add(blask);
+  const { pyl, sciana } = pylObjetosciowy ? {} : utworzPyl(c, U, H, dopasujDoStoku);
+  if (pyl) ziemia.add(pyl, sciana);
+  dopasujDoStoku?.({ pyl: pyl?.material, sciana: sciana?.material, blask: mZ, U, H });
+  statek.visible = false;
+  ziemia.visible = false;
+
+  return {
+    statek, ziemia, U,
+    /** Stan efektów: moce silników (hamulce, napęd 0…~1,5), pył 0…1, front fali 0…1, blask gruntu, czas [s]. */
+    klatka({ ham = 0, nap = 0, pyl: p = 0, pylR = 0.2, ziemia: zi = 0, czas = 0, wys = 5000 } = {}) {
+      U.uWys.value = wys;
+      U.uHam.value = ham; U.uNap.value = nap; U.uPyl.value = p; U.uPylR.value = pylR; U.uZiemia.value = zi; U.uCzas.value = czas;
+      statek.visible = ham > 0.001 || nap > 0.001;
+      ziemia.visible = (!pylObjetosciowy && p > 0.001) || zi > 0.001;
+      const s = 230 + 110 * Math.min(1.5, ham);
+      poswiata.scale.set(s, s, 1);
+      if (!pylObjetosciowy) {
+        const rw = H.pylR * Math.max(0.05, pylR);
+        sciana.scale.set(rw, rw, H.scianaH * (0.4 + 0.6 * Math.min(1, p)));
+        sciana.updateMatrixWorld();
+      }
+      blask.scale.set(260 + 300 * Math.min(1.5, zi), 260 + 300 * Math.min(1.5, zi), 1);
+      poswiata.updateMatrixWorld();
+      blask.updateMatrixWorld();
+    },
+    /** Rozgrzewka: wszystko widoczne z mocą (kompilacja w scenie); zwraca przywrócenie. */
+    rozgrzewka() {
+      statek.visible = true; ziemia.visible = true;
+      U.uHam.value = 1; U.uNap.value = 1; U.uPyl.value = 0.5; U.uZiemia.value = 1;
+      return () => { statek.visible = false; ziemia.visible = false; U.uHam.value = 0; U.uNap.value = 0; U.uPyl.value = 0; U.uZiemia.value = 0; };
+    },
+    ustawJasnosc(v) { U.uJasnosc.value = v; },
+    ustawBarwePylu(rgb) { U.uBarwaPylu.value.setRGB(rgb[0], rgb[1], rgb[2]); }
+  };
+}
+
+// Osobny pył z podejścia skróconego. Pełny lot rozgrzewa tylko objętościowy podmuch okrętów.
+function utworzPyl(c, U, H, dopasujDoStoku) {
   const mD = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   mD.name = 'budowa: pył hamowania';
   {
@@ -174,39 +214,5 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 }, dopasujDoStoku = nu
   sciana.frustumCulled = false;
   sciana.position.set(c.x, c.y, 0);
   sciana.renderOrder = 5;
-  // Opcjonalny profil terenu strony planety. Miasto ma płaską scenę przy lądowisku.
-  dopasujDoStoku?.({ pyl: mD, sciana: mW, blask: mZ, U, H });
-
-  const ziemia = new THREE.Group();
-  ziemia.name = 'budowa: pył lądowania cytadeli';
-  ziemia.add(blask, pyl, sciana);
-  statek.visible = false;
-  ziemia.visible = false;
-
-  return {
-    statek, ziemia, U,
-    /** Stan efektów: moce silników (hamulce, napęd 0…~1,5), pył 0…1, front fali 0…1, blask gruntu, czas [s]. */
-    klatka({ ham = 0, nap = 0, pyl: p = 0, pylR = 0.2, ziemia: zi = 0, czas = 0, wys = 5000 } = {}) {
-      U.uWys.value = wys;
-      U.uHam.value = ham; U.uNap.value = nap; U.uPyl.value = p; U.uPylR.value = pylR; U.uZiemia.value = zi; U.uCzas.value = czas;
-      statek.visible = ham > 0.001 || nap > 0.001;
-      ziemia.visible = p > 0.001 || zi > 0.001;
-      const s = 230 + 110 * Math.min(1.5, ham);
-      poswiata.scale.set(s, s, 1);
-      const rw = H.pylR * Math.max(0.05, pylR);
-      sciana.scale.set(rw, rw, H.scianaH * (0.4 + 0.6 * Math.min(1, p)));
-      blask.scale.set(260 + 300 * Math.min(1.5, zi), 260 + 300 * Math.min(1.5, zi), 1);
-      poswiata.updateMatrixWorld();
-      sciana.updateMatrixWorld();
-      blask.updateMatrixWorld();
-    },
-    /** Rozgrzewka: wszystko widoczne z mocą (kompilacja w scenie); zwraca przywrócenie. */
-    rozgrzewka() {
-      statek.visible = true; ziemia.visible = true;
-      U.uHam.value = 1; U.uNap.value = 1; U.uPyl.value = 0.5; U.uZiemia.value = 1;
-      return () => { statek.visible = false; ziemia.visible = false; U.uHam.value = 0; U.uNap.value = 0; U.uPyl.value = 0; U.uZiemia.value = 0; };
-    },
-    ustawJasnosc(v) { U.uJasnosc.value = v; },
-    ustawBarwePylu(rgb) { U.uBarwaPylu.value.setRGB(rgb[0], rgb[1], rgb[2]); }
-  };
+  return { pyl, sciana };
 }

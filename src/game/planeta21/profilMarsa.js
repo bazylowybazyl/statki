@@ -2,7 +2,10 @@
 // W powietrzu wisi drobny rdzawy pył: horyzont jest kremowy jak brzeg tarczy z orbity, zenit przygaszony i chłodny,
 // a cienie wypełnia ciepłe światło. O zachodzie poświata przy Słońcu jest niebieskawa, jak na zdjęciach z łazików.
 export const PROFIL_MARSA = {
-  stoliwa: 0,
+  pustynia: 1,
+  // Maska przy kaniony[2] = 0,45 dochodzi do 0,212. Odsłonięte
+  // ławice na grzbietach wyrastają zatem do ok. 340 m nad piarg.
+  stoliwa: 3.8,
   // Siła małych kraterów (0…1) i ułamek drobnej rzeźby zdejmowany z równin, żeby kratery były na nich czytelne.
   kratery: 1,
   rowniny: 0.42,

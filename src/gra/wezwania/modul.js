@@ -43,7 +43,14 @@ export const modulWezwan = {
       encja: (id) => I().swiat().npcs.find((e) => e._ok?.id === id) || null, gracz: () => I().swiat().gracz, podroz: () => !!ctx.fiz.napedStan?.podroz || performance.now() < this.celDo,
       wejscieRadaru: () => I().radar3d.widok().we, pole2d: this.pole, komunikat: (txt, ton) => ctx.komunikat?.(txt, ton), zamknij: () => zamknijWarstwe(ID), kanwa: ctx.kanwa
     });
-    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { W.reset(); this.panel.odNowa(); this.obraz.wyczysc(); this.zbiorcze.length = 0; } });
+    ctx.F.naZmianeOkretow.push(co => {
+      if (co === 'reset') W.reset();
+      else if (co === 'gracz' && W.zmienFrakcje(barwyOkretu(MODELE_SZKIELETU[ctx.fiz.kluczGracza]))) {
+        wczytajSylwetki(W.typy.map(t => t.klucz));
+        this.panel.odswiezKarty();
+      } else return;
+      this.panel.odNowa(); this.obraz.wyczysc(); this.zbiorcze.length = 0;
+    });
   },
 
   akcja(id) {

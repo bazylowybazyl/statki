@@ -67,6 +67,8 @@ export const CELL_WORDS = GRID_CELLS * 2;   // [start, liczba] na komórkę na p
 
 /** Dookólne: cos stożka zewnętrznego ≤ −1,5. */
 export const OMNI = -2;
+// Drugi znacznik dookólny (< -1,5). Kadłub rozpoznaje nim źródła wewnątrz wyrwy.
+export const OMNI_WYRWA = -3;
 
 // Jeden zakres wysyłki na atrybut NA STAŁE (three czyści listę w clearUpdateRanges po wysyłce —
 // tu wyłączone, więc klatka bez alokacji zmienia tylko `count`). Pierwsza wysyłka (tworzenie
@@ -207,19 +209,31 @@ export class LightGrid {
   toLocalX(worldX) { return worldX - this.originX; }
   toLocalY(worldY) { return -worldY - this.originY; }
 
+  // Gotowy rekord LIGHT_FLOATS (lokalny, z osią jednostkową). W pętli lamp V8
+  // pakuje ułamki przekazane osobno do add() w obiekty na stercie.
+  addPacked(p) {
+    if (p.length !== LIGHT_FLOATS || !this._accept(p[0], p[1], p[2], p[3], p[4], p[5], p[6])) return -1;
+    this.lights.set(p, this.count * LIGHT_FLOATS);
+    return this.count++;
+  }
+
+  _accept(x, y, z, range, r, g, b) {
+    if (!(range > 1) || !(r + g + b > 1e-5) || !Number.isFinite(range)) return false;
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) return false;
+    if (this.hasBounds && (x + range < this.bx0 || x - range > this.bx1 || y + range < this.by0 || y - range > this.by1)) {
+      this.culled++;
+      return false;
+    }
+    return this.count < LIGHT_CAP;
+  }
+
   /**
    * Dodaje światło we współrzędnych LOKALNYCH (scena − początek). Zwraca indeks albo
    * −1 (pula pełna, zerowa barwa / zasięg, poza prostokątem kadru).
    * cosOuter ≤ −1,5 = dookólne; oś (dx, dy, dz) nie musi być jednostkowa.
    */
   add(x, y, z, range, r, g, b, scatter = 0.5, dx = 0, dy = 0, dz = -1, cosOuter = OMNI, cosInner = 0, flare = 0, shadow = 0, owner = 0) {
-    if (!(range > 1) || !(r + g + b > 1e-5) || !Number.isFinite(range)) return -1;
-    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) return -1;
-    if (this.hasBounds && (x + range < this.bx0 || x - range > this.bx1 || y + range < this.by0 || y - range > this.by1)) {
-      this.culled++;
-      return -1;
-    }
-    if (this.count >= LIGHT_CAP) return -1;
+    if (!this._accept(x, y, z, range, r, g, b)) return -1;
     let co = cosOuter;
     let ci = cosInner;
     let ax = 0;
@@ -471,7 +485,7 @@ export class LightGrid {
               att.mulAssign(this.shadows.visibility(L3.z, P));
             });
           }
-          cb({ poz: L0.xyz, toL, att, col: L1.xyz.mul(this.gain), scatter: L1.w, dist, flare: L3.y, owner: L3.w, x, range: L0.w });
+          cb({ poz: L0.xyz, toL, att, col: L1.xyz.mul(this.gain), scatter: L1.w, dist, flare: L3.y, owner: L3.w, cosOuter: L2.w, x, range: L0.w });
         });
       });
     });
@@ -624,11 +638,11 @@ export class GridLightsNode extends THREE.LightsNode {
     Fn(() => {
       const body = () => {
         const P = grid.localPosition(this.positionMode).toVar();
-        grid.loop(P, ({ toL, att, col, x, range, owner }) => {
+        grid.loop(P, ({ toL, att, col, x, range, owner, cosOuter }) => {
           const Lv = normalize(cameraViewMatrix.mul(vec4(toL, 0.0)).xyz);
           // `gridLight` — składniki światła dla haków modelu (modele okrętów: skupiony zanik błysków, shipLight3D.tsl.js);
           // model bez haka czyta tylko lightColor
-          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att), gridLight: { att, col, x, range, owner } });
+          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att), gridLight: { att, col, x, range, owner, cosOuter } });
         }, skip);
       };
       if (gate) If(gate.greaterThan(0.5), body);

@@ -311,7 +311,11 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
 - **Pułapka r183 z czarnych plam na Merkurym (2026-12-24):** (50) materiał z własnym `vertexNode` dostaje w pikselu `positionView`
   odtworzone z rzutu (`cameraProjectionMatrixInverse · clipSpace`), nie z wierzchołka. Z daleka z / w gubi odległość: bliska 59 m,
   100 tys. km i błąd 14 tys. km. Dotyczy wszystkiego, co z niego liczy (`pozycjaWzglOka`). Pozycję bierz z własnego varyingu
-  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`).
+  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`) albo zmień sam rzut:
+  nadpisane `setupModelViewProjection` materiału zostawia `positionView` z wierzchołka (wzór `zGlebiaCiala`, `src/3d/glebiaCial.js`; osobny klucz programu).
+  Wynik nadpisanej metody ma być samym wyrażeniem: `toVar()` i `assign()` trafiają w kodzie wierzchołka PRZED `positionNode`, więc rzut bierze
+  pozycję sprzed jego zmiany, bez błędu (powłoka powietrza Ziemi zapadła się do gruntu i wystawała rombami). Sprawdzenie w WGSL: `v_positionView =`
+  po ostatnim `positionLocal =` (test `glebiaCial`).
 
 ## Rozgrzewka pipeline'ów (`Core3D.warmup`)
 

@@ -1,7 +1,7 @@
 import { Vector3, Quaternion, Matrix4, Raycaster } from 'three/webgpu';
 import { KAMERA_GRY, utworzKamere, ustawOkno, kolko, przelaczTryb, obroc, przesun, krokKamery } from '../../src/gra/kamera.js';
 import { clamp, probka, smooth, mix } from '../planeta-seamless/pole.js';
-import { MAPA } from './skaner.js';
+import { MAPA, SLONCE_LADOWISKA } from './skaner.js';
 import { WIATR_MS } from '../planeta-seamless/poleChmur.js';
 
 export const USTAWIENIE = 3.6;
@@ -29,7 +29,7 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
   const pionKadru = new Vector3(0, 0, 1), prawo = new Vector3(1, 0, 0);
   let azymut = 0, elewacja = 0, fovGruntu;
   const mapa = { ...MAPA }, promien = new Raycaster(), teren = {};
-  const podKursorem = {}, promienMapy = new Vector3();
+  const podKursorem = {}, podIglica = {}, promienMapy = new Vector3();
   let kotwica = null;
   let w, h, mala, skala = 1, odleglosc, skalaCelu = 1, inspekcja = 0;
 
@@ -127,14 +127,21 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
     geografia(m.lon, m.lat, q);
     orientacjaCelu.copy(q);
     cel.copy(Z).multiplyScalar(R + m.wysokosc);
-    swiatlo.lerp(v.copy(Z).multiplyScalar(0.61).addScaledVector(E, -0.75).addScaledVector(N, 0.24), ruch).normalize();
+    const [sx, sy, sz] = SLONCE_LADOWISKA;
+    swiatlo.lerp(v.copy(Z).multiplyScalar(sz).addScaledVector(E, sx).addScaledVector(N, sy), ruch).normalize();
     const luk = f.d / R;
     kier.copy(q).multiply(kat.setFromAxisAngle(os, -luk));
     pion.set(0, 0, 1).applyQuaternion(kier);
     const pulap = m.wysokosc + f.h;
     podstawa.copy(pion).multiplyScalar(R + pulap);
     const ustawienie = wybor ? 0 : smooth(0.60, 1, t / czasUstawienia(f.orbitalny));
-    kat.setFromAxisAngle(os, f.orbitalny ? -mix(0.36, f.pochylenie, ustawienie) : 0);
+    stan.katPodstawy = f.orbitalny ? mix(0.36, f.pochylenie, ustawienie) : 0;
+    kat.setFromAxisAngle(os, -stan.katPodstawy);
+    stan.czasLotu = t;
+    // Wysokościomierz czyta stok pod kadłubem, niezależnie od położenia obserwatora.
+    stan.nad = f.d > 1 && f.h < 65000
+      ? pulap - probka(p, Math.atan2(pion.z, -pion.x), Math.asin(clamp(pion.y, -1, 1)), podIglica).h
+      : f.h;
 
     // Od pierwszej klatki lotu tylko rig gry. Śledzimy środek Iglicy,
     // a pochylenie kadłuba nie obraca osi kamery.
@@ -189,6 +196,7 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
     efekty.ustaw(grunt.position, statek.position, podstawa, f, cel);
     slonce.position.copy(swiatlo).applyQuaternion(lokalna);
     planeta.ustaw(lon, lat, wys, teren, swiatlo, czas, 1, 0, czas);
+    stan.roslinnoscGotowa = teren.roslinnoscGotowa;
     if (stan.mapa) {
       podzialka(wys);
       for (let i = 0; i < stan.miejsca.length; i++) punkt(stan.miejsca[i], stan.punkty[i]);

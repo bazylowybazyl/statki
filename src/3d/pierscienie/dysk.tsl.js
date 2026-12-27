@@ -16,6 +16,7 @@ import { przezChmury } from '../olbrzymy/zaslona.js';
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, atan, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
+import { ODSUNIECIE_DYSKU } from '../glebiaCial.js';
 import { KAFLE, OKRES_SZUMU, SILA, SKRET, SMUGA, SMUGA_K } from '../../game/pierscienie/szum.js';
 
 export { OKRES_SZUMU, KAFLE };
@@ -176,6 +177,9 @@ export function materialDysku(szum, uniforms) {
   m.uniforms = uniforms;
   m.transparent = true; m.depthWrite = false; m.depthTest = true; m.side = THREE.DoubleSide; m.forceSinglePass = true;
   m.lights = false; m.fog = false;
+  // Co zasłania planeta, odrzuca shader. Z daleka dysk i kula mają prawie tę samą głębię i kula przebijała ciemnymi kropkami. Przesunięcie
+  // jest to samo w obu połówkach, bo three nie rozróżnia po nim pipeline'ów.
+  m.polygonOffset = true; m.polygonOffsetUnits = -ODSUNIECIE_DYSKU;
   m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
   return m;

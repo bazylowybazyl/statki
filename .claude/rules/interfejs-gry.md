@@ -1,7 +1,9 @@
 ---
 paths:
   - "src/gra/interfejs/**"
+  - "src/data/miejscaPlanet.js"
   - "tests/graInterfejs.test.mjs"
+  - "tests/skanPlanety.test.mjs"
   - "src/ui/radar3d/**"
   - "tests/radar3d*.test.mjs"
   - "scripts/webgpu/radar3d-*"
@@ -28,7 +30,8 @@ paths:
 - Powód przebudowy: „przebudowac UI gry […] zauwaz ze to look starej gry 2d”. Z propozycji wybrał: „Oznaczenia: terra nova
   (twoja)”, „lot i walka: MARS”, wezwania w stylu Empire at War, uzbrojenie z modelem 3D i przeciąganiem.
 - INTERFEJS JEST JEDEN, FRAKCJE RÓŻNI TYLKO KOLOR: „to co bedzie roznilo frakcje to kolor interfejsu a nie caly interfejs”.
-  Kolor idzie za okrętem gracza (okręty z polem `mars` w `MODELE_SZKIELETU` → Mars, reszta → Terra Nova).
+  Kolor idzie za okrętem gracza. `barwyOkretu` czyta z `MODELE_SZKIELETU` pole `mars` dla Marsa i `zlomiarze` dla Złomiarzy.
+  Pozostałe okręty gracza mają barwy Terra Novy.
 - „Jako domyślne w grze nie pod f2”: przełącznika starego kokpitu nie ma i nie wraca. Stary wygląd żyje tylko w demach.
 - Obowiązuje dalej: kursor = centrum informacji; bez pudełek i ramek w walce; bez ozdobnych napisów; bez heksów, wypukłych
   klawiszy i neomorfizmu; wróg czerwony, swój zielony, neutralny niebieski na każdym okręcie; radar 3D „Zostaje A”; hologram
@@ -49,8 +52,15 @@ paths:
     wyłączona, włącz: L”) pokazują się tylko wtedy, gdy coś wymaga uwagi.
   - Klik wysyła TEN SAM KLAWISZ co klawiatura (`klawisz(akcja)`), więc nie ma drugiej drogi akcji. Bomba leci w punkt pod kursorem,
     dlatego kliknięta tylko przypomina klawisz.
+- RĘCZNY HIPERCRUISE (`hiper.reczny3D`). Przy planecie pas pokazuje wysokość i pion względem jej powierzchni.
+  `naped/hudHiperu.js` rysuje w nakładce prędkość, nastawę, limit i drogę hamowania. Rzut końca hamowania przechodzi
+  przez `fizykaNaScene` z dodanym `zStartu` i przez `widok.projectScene`. Przy ringu widać ograniczenie bez prowadzenia do bramy.
+  `naped/kadrHiperu.js` prowadzi kamerę zablokowaną za rufą w bazie sterów z `ustawKamerePlanety`. Wznoszenie i zniżanie
+  R/F zachowują kurs dzioba. Kółko zmienia odległość od okrętu, Alt oddaje kamerę graczowi i przywraca pościg.
 - ZNAKI W ŚWIECIE (`znakiSwiata.js`): wróg — czerwony romb, swój — zielone koło, neutralny — niebieski kwadrat, wrak — szary
-  krzyżyk; te same na radarze, mapie i w ekranach (`godlo`). Wypełnienie od dołu = kadłub. Duży okręt ma znak nad sobą na
+  krzyżyk; te same na radarze, mapie i w ekranach (`godlo`). Nad okrętem i przy krawędzi kadru wypełnienie od dołu pokazuje
+  stan kadłuba, a długość niebieskiej obwódki (`obwodkaTarczy`) — stan tarczy. Obwódka rośnie od dołu w obie strony,
+  przy 50% zajmuje dwa dolne boki rombu, przy 0% znika. Na radarze wypełnienie oznacza rozpoznanie kontaktu. Duży okręt ma znak nad sobą na
   nóżce, mały — dwie otwarte połówki po bokach. NAMIERZONY: złote łuki i nitka do opisu (nazwa, odległość, klasa, tarcza, kadłub),
   który staje tam, gdzie nie zasłania innych okrętów ani celownika. Poza kadrem — ostrza przy krawędzi: cel, wskazani, 6
   najbliższych wrogów (do 60 km), 4 swoich od 5 do 15 km (eskortę tuż obok widać na radarze, przy krawędzi robiłaby tłok). Tłum neutralnych: pełny znak ma 14 najbliższych do 9 km, dalej mały kwadrat, za
@@ -64,6 +74,19 @@ paths:
     z `walka.grupy()` (po mnożniku); interfejs nie liczy go z tabeli broni.
 - SKAN X: impuls z wysokością okrętu, zasięg i prędkość fali z tabeli czujników; kontakt odkryty w chwili dotarcia fali dostaje na
   kilka sekund podpis z nazwą i odległością. Wymaga zasilania.
+- SKAN ORBITALNY X działa razem ze skanem okrętów na wysokości od `k.atm` do mniej niż dwóch promieni nad powierzchnią ciała z lotem.
+  `skanPlanety.js` odmierza 4 s od bieguna północnego do południowego i 10 s na podgląd. Odlot, zejście pod granicę orbity,
+  skok lub brak zasilania kasują wynik. `falaPlanety.js` rzutuje przez widok gry łuk do horyzontu, siatkę za nim i widoczne miejsca.
+  W kadrze ringu zamiast siatki na konstrukcji zostają oba rzuty w `polkule.js`. Na obu widokach punkt pojawia się wraz z falą.
+  Na globie i obu półkulach każdy fragment siatki gaśnie przez sekundę od przejścia fali. PPM nie odtwarza siatki.
+  Po skanie przytrzymanie PPM (300 ms) przywołuje wynik i czujkę planety (`czujkaPlanety.js`). Puszczenie w kierunku strzałki
+  lub klik PPM na numerze bądź wierszu przypina namiar. Za horyzont wskazuje styczna do krótszego łuku, odległość po powierzchni.
+  Esc lub ponowny wybór zwalnia namiar. Przeciągnięcie w wolnej kamerze przed progiem przytrzymania nadal obraca kamerę.
+  Namierzony nieznany sygnał ujawnia źródło po 1,6 s niskiej orbity (`k.atm`–`KRES`, 135–310 km). Nie wymaga drugiego X.
+  `src/data/miejscaPlanet.js` trzyma długość wschodnią i szerokość w stopniach jak `PLANETY_LOTU`. Olbrzymy mają obrót `k.bazaMapy`.
+  Ziemskie ruiny leżą na polach Żniwiarzy, sól i lód na warstwach z `earth_lot.bin`, miasta Marsa na światłach nocnej mapy.
+  Funkcje handlowe portów, nazwy osad i złoża poza Ziemią są przykładowe. Wraki, SOS, bazy wojskowe, baterie obrony,
+  placówki badawcze i tajemnicze sygnały to znaczniki. Modele do wykonania są w § 5 `docs/PLAN-nowa-gra-3d.md`.
 - NAMIAR: T — cel pod kursorem, bez niego najbliższy wróg, T na celu zwalnia; Tab — następny; klik w kontakt radaru. Spada przy celu
   martwym albo dalej niż 1,15 × zasięg; zasięg = max(`lockRange`, 1,1 × największy zasięg broni gracza). Tylko okręty, nie maszyny.
   Lewy Ctrl / C trzymany + LPM — wskazanie kilku celów, dostają numery przy znakach.
@@ -71,7 +94,7 @@ paths:
   prawy klik — warp-to”): cele = lista napędu (`naped.celeSwiata()`), ładowanie ~0,7 s, wybór = ten sam wybrany cel co N / B i klik na
   mapie, PPM klik (bez przeciągnięcia, < 300 ms) = TRAVEL TO; trwającej podróży nie przerywa. Okręt pod kursorem ma pierwszeństwo, przy LPM,
   ŚPM i przeciąganiu ładowanie stoi. Poza kadrem grot przy krawędzi, też się ładuje i klika (rysunek i trafienie biorą TEN SAM punkt `r.kraw`). Ciała przy przecięciu
-  płaszczyzny oka nie mają obrysu, zostaje podpis. Nastawy F2: `namiarCzas`, `namiarEtykiety`, `namiarGroty`. Logika `namiarCial.js`,
+  płaszczyzny oka nie mają obrysu, zostaje podpis. Namiar trwa 0,7 s. W F2 zostają `namiarEtykiety` i `namiarGroty`. Logika `namiarCial.js`,
   rysunek `cialaSwiata.js`.
 - PAUZA (Pause, `` ` ``) pokazuje ŚCIĄGĘ KLAWISZY (`pauza.js`): nazwy są tam, klawisze z rejestru akcji. Nowa akcja gracza → wiersz w `SCIAGA`.
 - Esc zamyka najpierw warstwę, potem ekran. H chowa cały interfejs. F2 i „Bitwa testowa” (`[`) stoją w lewym górnym rogu, bo dół
@@ -82,14 +105,16 @@ paths:
 - Wzorcem jest Mars: kod kanwy i arkusze pisz JEGO kolorami, a zestaw frakcji zamienia każdy na swój z zachowaniem jasności (OKLCH).
   Kanwa — `C('#ff7d1f')` albo `B.zar`, arkusz — `przebarw(css)`. Nie wpisuj barw Terra Novy ręcznie. Tekst barwy musi być stały
   (wynik jest pamiętany); zmienną przezroczystość daje `globalAlpha`.
-- Przez zamianę nie przechodzi to, co ma znaczyć to samo wszędzie: `STRONA`, `ZLOTO`, `BARWA_KLASY`. Nowa frakcja = wpis w `ZESTAWY` i `SCENY`.
-- Okręt gracza zmienia się w F2 z przeładowaniem strony, więc hologram i obrys tarczy powstają raz; ekrany biorą barwy przy każdym otwarciu.
+- Przez zamianę nie przechodzi to, co ma znaczyć to samo wszędzie: `STRONA`, `TARCZA_ZNAKU`, `ZLOTO`, `BARWA_KLASY`. Nowa frakcja = wpis w `ZESTAWY` i `SCENY`.
+- Złomiarze mają grafitowe tło i żółte akcenty (`#e0a31f`). Barwy okrętu określają również rezerwę pod G, a o wrogości decyduje osobno strona z rdzenia.
+- Po zmianie okrętu w F2 interfejs zmienia barwy, obrys i hologram. Hologram pobiera trójkąty z `trafienia.zagiete` po oddaniu partii GLB. Po wymianie zwalnia poprzedni model i cele po zakończeniu rozgrzewki.
+  Hologram Bellatora bierze ten sam wariant LOD co kadłub w grze (wybór „Grodzie Bellatora”). Dla obu wariantów klucz modelu to `bellator`.
 
 ## Pliki i rytm
 
 - Czyste (bez three, DOM i okna; strażnik w `tests/graInterfejs.test.mjs` przechodzi cały graf importów, wyjątki starych modułów są tam
   wyliczone z powodem): `encje.js` (lustro fizyki → encje interfejsu w układzie gry; obiekty trwałe, tożsamość = okręt lustra),
-  `widok.js` (jeden rzut dla całego HUD-u przez `rzutNaEkran` / `promienEkranu` kamery gry), `radar.js`, `terenRadaru.js`, `skaner.js`,
+  `widok.js` (jeden rzut dla całego HUD-u przez `rzutNaEkran` / `promienEkranu` kamery gry), `radar.js`, `terenRadaru.js`, `skaner.js`, `skanPlanety.js`,
   `namierzanie.js`, `namiarCial.js`, `stanPasa.js` (dane gry → obiekt, który rysuje pas), `ukladNapisow.js`, `barwy.js`, `liczby.js`, `czujka.js`.
 - Strona: `modul.js` (klej, kolejność w klatce, hak `__gra.interfejs`), `kokpit.js` (DOM pasa: kanwa, płótno radaru, przezroczyste guziki
   `clip-path`), `pas.js`, `nakladka.js` (kanwa `#interfejs-nakladka`: kolejność i wspólny układ napisów), `znakiSwiata.js`, `celownik.js`,
@@ -107,7 +132,7 @@ paths:
 - UKŁAD NAPISÓW (zgłoszenie 2026-12-14: podpis celownika i celu jeden na drugim): każdy napis nakładki zajmuje prostokąt (`uklad.umiesc` /
   `zajmij`), następny szuka miejsca albo znika. Kolejność: pas i panele → celownik → opis celu → planety → podpisy po skanie. Napis pamięta
   swój wiersz (`pam`), więc nie skacze. Strefa z `cicha: true` (tablica rozjazdu toru) kasuje podpis ciała, zamiast go przesuwać.
-- STREFY `I.strefy` [px CSS]: 0 taśma, 1 prawa część pasa, 2 panel kolei, 3 wieżyczka, 4–5 F2, 6–7 bitwa testowa, 8 panel doku, 9+ tor. Omijają je napisy, ostrza, namierzanie
+- STREFY `I.strefy` [px CSS]: 0 taśma, 1 prawa część pasa, 2 panel kolei, 3 wieżyczka, 4–5 F2, 6–7 bitwa testowa, 8 panel doku, 9+ tor i półkule skanu. Omijają je napisy, ostrza, namierzanie
   planet i kadr bitwy (`strefyUi()`). Nowy panel nad polem walki → nowa strefa.
 - Skan i namiar liczą się na STRONIE z póz obrazu. Zanim AI albo broń zacznie z nich korzystać, logika przechodzi do rdzenia (moduły są czyste).
 - Haki dla modułów: `ctx.komunikat(txt, 'info' | 'ok' | 'warn', sekundy)`, `ctx.encjeDodatkowe` (maszyny), `ctx.celeFabuly`, hak `namiarOkret()`,
@@ -150,7 +175,7 @@ paths:
 ## Czego nie ma
 
 - MGŁA WOJNY wyłączona (post mgły i wzrok liczą się z płaszczyzny; ścieżka jednego świata — reguła `gra-3d`).
-- CZUJKA / GRANICE / KONTAKTY niewpięte (sekcja niżej): PPM w stanie zablokowanym nic nie robi, w wolnym obraca kamerę.
+- CZUJKA OKRĘTÓW / GRANICE / KONTAKTY niewpięte (sekcja niżej). Namiar miejsc na planetach działa niezależnie.
 - Łączność, dziennik rozmów i lista misji — bez danych, więc bez miejsca na ekranie. Alt należy do kamery.
 
 ## Czujka, granice wykrycia, kontakty — niewpięte do rundy perspektywy
@@ -158,8 +183,8 @@ paths:
 - Obraz czujki `src/3d/czujniki/` (reguła `kontakt-czujnikow`) rysuje się tylko kamerą ortograficzną, a gra ma JEDNĄ kamerę
   perspektywy (decyzja użytkownika 2026-12-13; stan zablokowany ma być PPM = czujka, wolny — PPM = obrót). Do rundy „czujka
   w perspektywie” moduł interfejsu NIE importuje `czujniki3D.js` / `czujkaView.js` / `sensorPicture.js`: zero wpisów
-  rozgrzewki, kroku `Core3D.fx` i pipeline'ów czujki w grze; PPM w stanie zablokowanym nic nie robi (żadnego pustego
-  efektu). Scena `czujka` narzędzia pilnuje: kamera stoi, moduły obrazu czujki poza grafem strony.
+  rozgrzewki, kroku `Core3D.fx` i pipeline'ów czujki okrętów w grze. Scena `czujka` narzędzia pilnuje nieruchomej kamery
+  i braku modułów obrazu czujki okrętów w grafie strony.
 - Gotowe i niezależne od kamery (`czujka.js`, test `graInterfejs`): adaptery `createSensorPicture` na encjach
   (13 — strony z `encje.js`, czujniki z tabeli, ślad z klasy, osłona otwarta, identyfikacja zawsze — mgła wyłączona, ciąg
   gracza ze sterów), ciała błony z kul świata (`cialaCzujki`), kierunek struny z promienia kamery (`kierunekCzujki`).
@@ -235,9 +260,9 @@ paths:
 ## Jak sprawdzić
 
 - `node --test tests/graInterfejs.test.mjs tests/radar3d.test.mjs tests/radar3dObraz.test.mjs tests/hologramOkretu.test.mjs tests/perfGry.test.mjs`
-  (encje, rzut w obu stanach kamery, skan, namiar, planety pod kursorem, stan pasa, układ napisów, opis celu, barwy obu frakcji, ściąga, czystość;
+  (encje, rzut w obu stanach kamery, skan, namiar, planety pod kursorem, stan pasa, układ napisów, opis celu, barwy frakcji, ściąga, czystość,
   radar; strefy uszkodzeń i miejsce okrętu na pasie; nakładka wydajności).
-- W GRZE: `node scripts/webgpu/interfejs-gra.mjs [--sceny start,cel,skan,bitwa,podroz,pauza,okno,koszt] [--okret supercapital-mars] [--rozm 5120x1440]
+- W GRZE: `node scripts/webgpu/interfejs-gra.mjs [--sceny start,cel,skan,orbita,bitwa,podroz,pauza,okno,koszt] [--okret supercapital-mars] [--rozm 5120x1440]
   [--start kosmos]` → zrzuty i raport w `.tmp/interfejs/`; kod 1 przy błędzie, brakującym znaku albo pipeline'ie w klatce. `--zywo <minuty>` zostawia grę
   otwartą i wykonuje polecenia z pliku (opis w nagłówku narzędzia) — jedna kolejka Chrome na wiele prób.
 - Sceny `gra-zrzuty.mjs` od interfejsu: `namiarSalwa`, `kierowanie`, `cialaNamiar`, `napisy` (napisy parami się nie nakładają), `czytelnosc`, `perf`.

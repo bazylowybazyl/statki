@@ -172,7 +172,7 @@ def zbuduj(miejsce, baza):
 
 - Układ platformy: +X dziób statku, +Y kosmos, +Z góra, zero na osi pasa. Dla `kadlub('atlas')` oś statku jest osią lotu.
 - W `spod`, `burta` i `szczeka` podawaj pełne połowy wymiarów poduszki albo szczęki i zostaw 0,5 m odstępu. Szczękę obróć o oddane nachylenie (klasa `obrot` w `proba-ruch`).
-- Długość × szerokość × wysokość [m]: jacht 437 × 175 × 112, liniowiec 634 × 107 × 201, kurier 64 × 24 × 18, fregata 154 × 67 × 49, niszczyciel 249 × 139 × 72, Atlas 1698 × 594 × 376. Kurier potrzebuje własnej platformy z kołyską.
+- Wymiary modeli w metrach (długość × szerokość × wysokość) wynoszą dla jachtu 437 × 175 × 112, liniowca 634 × 107 × 201, kuriera 64 × 24 × 18, fregaty 167 × 51 × 43, niszczyciela 325 × 134 × 81, pancernika 711 × 312 × 240 i Atlasa 1698 × 594 × 376. Kurier potrzebuje własnej platformy z kołyską.
 - Na pasie pod prąd platforma jest odbita w X, więc napisy na niej wychodzą lustrzane.
 - `kontrola.py` sprawdza, czy platforma nie wchodzi w kadłub. Nie sprawdza, czy statek w ogóle na niej stoi: to oceń z obrazu.
 

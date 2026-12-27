@@ -13,7 +13,7 @@ import { daneToru, rozkazToru } from '../../src/okrety-szkielet/naped/tor.js';
 
 /** Kadłuby w osiach modelu [m] (obrys, połowa szerokości), `nad` — wysokość początku modelu nad osią szyny, `pod` — platformy, `polowa` — połowa jej długości. */
 export const KADLUBY = {
-  custos: { x0: -74.5, x1: 85.5, pol: 38.7, z0: -23, z1: 25.5, nad: -371.3, pod: -198.3, polowa: 153 }, 'jacht-tn': { x0: -216, x1: 228, pol: 92.6, z0: -45.6, z1: 66.4, nad: -321.4, pod: -199, polowa: 282 },
+  custos: { x0: -74.5, x1: 85.5, pol: 38.7, z0: -23, z1: 25.5, nad: -359.9, pod: -198.9, polowa: 200 }, 'jacht-tn': { x0: -216, x1: 228, pol: 92.6, z0: -45.6, z1: 66.4, nad: -321.4, pod: -199, polowa: 282 },
   atlas: { x0: -841, x1: 863, pol: 303, z0: -116.7, z1: 259.5, nad: 0, pod: 0, polowa: 925 }, 'supercapital-tn': { x0: -913.1, x1: 846.9, pol: 354.9, z0: -172.2, z1: 223.5, nad: -33, pod: 0, polowa: 945 }
 };
 for (const h of Object.values(KADLUBY)) h.dlg = Math.max(h.x1, -h.x0);

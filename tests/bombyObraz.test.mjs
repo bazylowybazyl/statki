@@ -277,11 +277,12 @@ test('plazma: soczewka przed zapłonem, ujemna powłoka przed zapadnięciem i ko
   assert.ok(o.stat.poswiaty > 0);
 });
 
-test('reaktor: jeden impuls z komory bez bomb, powrót mniejszy od frontu, wygaszenie i reset', async () => {
+test('reaktor przy niedostępności nowego efektu: jeden impuls z komory bez bomb, powrót mniejszy od frontu, wygaszenie i reset', async () => {
   const { ObrazWnetrznosci } = await import('../src/gra/wnetrznosci/obraz.js');
   const { ctx, o, klatka } = await scenaDetonacji();
   ctx.impulsReaktora = (...args) => o.impulsReaktora(...args);
   const wn = new ObrazWnetrznosci(ctx);
+  wn.reaktor.ustawWariant('dawny');
   const ok = { id: 2, stan: { n: 0 }, model: { zRamy: (x, y, z) => [x + 80, y, z] } };
   wn._punktKadluba = () => false;
   wn.wybuchReaktora(ok, 20, -40, 35, 1000, 5);

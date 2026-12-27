@@ -1,13 +1,9 @@
-// DŹWIĘK DOKU OKRĘTU: zaciski, serwa ramion, spawanie, drony i przepływ paliwa. Nagrania są te same co w obsłudze hal K-7 (`public/sounds/ai`), więc oba
-// miejsca brzmią jak jeden port. Pętle chodzą tylko wtedy, gdy coś naprawdę pracuje; głośność maleje z odległością kamery od okrętu.
-export const PRZELACZNIK_DZWIEKU_DOKU = Object.freeze({ id: 'glosnoscDoku', nazwa: 'Głośność doku', krotko: 'dok', tryb: 'naZywo', domyslna: 1,
-  opis: 'Uchwyty, ramiona, spawanie, drony i tankowanie w doku okrętu.', opcje: [{ wartosc: 0, etykieta: 'wyłączone' }, { wartosc: .55, etykieta: 'ciszej' }, { wartosc: 1, etykieta: 'pełna' }] });
 const trzy = (n) => [1, 2, 3].map((i) => `${n}_${i}`), dwa = (n) => [1, 2].map((i) => `${n}_${i}`);
 const STRZALY = Object.freeze({ zacisk: [trzy('zaciskiZalaczenie'), .9], pusc: [trzy('zaciskiZwolnienie'), .85], zlacze: [trzy('zlaczeZapiecie'), .7], syk: [dwa('syk'), .5], wylot: [trzy('dronWylot'), .32], siada: [trzy('dronDok'), .42] });
 const PETLE = Object.freeze({ serwo: ['serwo_1', .30], paliwo: ['przeplyw_1', .38], spaw: ['dronSpaw_1', .40], drony: ['dronLata_1', .26] });
 
 export function utworzDzwiekDoku(ctx, okno) {
-  const R = ctx.przelaczniki; if (!ctx.kontekstAudio || !okno?.fetch) return null;
+  if (!ctx.kontekstAudio || !okno?.fetch) return null;
   let audio = null, wyj = null, glosnosc = 0, odl = 0, nr = 0, ostatni = 0; const bufory = new Map(), petle = {}, stat = { wczytane: 0, zagrane: 0 };
   async function wczytaj(n) { try { const r = await okno.fetch(`/sounds/ai/${n}.mp3`, { priority: 'low' }); if (!r.ok) throw new Error('HTTP ' + r.status); bufory.set(n, await audio.decodeAudioData(await r.arrayBuffer())); stat.wczytane++; } catch (e) { console.warn('[Dok] Brak nagrania', n, e); } }
   /** Nagrania wczytują się dopiero w pobliżu doku, nie przy starcie gry. */
@@ -18,7 +14,7 @@ export function utworzDzwiekDoku(ctx, okno) {
     for (const [L] of Object.values(STRZALY)) for (const n of L) wczytaj(n); for (const [n] of Object.values(PETLE)) wczytaj(n);
     return true;
   }
-  const ustaw = (v) => { glosnosc = v; }; ustaw(R.dodaj({ ...PRZELACZNIK_DZWIEKU_DOKU, przyZmianie: ustaw }));
+  glosnosc = 1;
   const gra = () => !!audio && audio.state === 'running' && glosnosc > 0 && !ctx.S.pauza && !okno.document.hidden;
   function strzal(rodzaj, moc = 1) {
     const [L, g] = STRZALY[rodzaj], b = bufory.get(L[nr++ % L.length]); if (!b || !gra()) return;

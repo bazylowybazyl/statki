@@ -42,7 +42,8 @@ export function torWalki(ctx, okno, wpis, folder, pliki, mikser) {
     miks?.glosnosc(v);
     if (!v) stop();
   }
-  ustaw(ctx.przelaczniki.dodaj({
+  if (!wpis) ustaw(1);
+  else ustaw(ctx.przelaczniki.dodaj({
     ...wpis,
     opcje: [{ wartosc: 0, etykieta: 'wyłączone' }, { wartosc: .55, etykieta: 'ciszej' }, { wartosc: 1, etykieta: 'pełna' }],
     domyslna: 1, tryb: 'naZywo', przyZmianie: ustaw
@@ -51,7 +52,7 @@ export function torWalki(ctx, okno, wpis, folder, pliki, mikser) {
 
   function aktywny() {
     const n = ctx.fiz.napedStan;
-    if (!glosnosc || !miks || audio.state !== 'running' || okno.document.hidden || n?.tryb === 'warp' || n?.duch) {
+    if (!glosnosc || !miks || audio.state !== 'running' || okno.document.hidden || n?.tryb === 'warp' || (n?.duch && !n.hiper?.reczny3D)) {
       stop();
       return false;
     }

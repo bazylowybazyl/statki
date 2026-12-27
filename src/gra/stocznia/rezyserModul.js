@@ -7,9 +7,6 @@ import { modulStoczni } from './modul.js';
 import { PRZELACZNIK_REZYSERA, stanRezysera, ustawTrybRezysera, utworzRezysera, wejscieRezysera, wymusUjecie, zerujRezysera } from './rezyserRingu.js';
 import { NASTAWY } from './rezyserUjecia.js';
 import { utworzPunktyWidokowe } from './punktyWidokowe.js';
-import { dworceWlaczone } from '../dworzec/stanDworca.js';
-import { torWlaczony } from '../tor/stanToru.js';
-import { rozjazdyWlaczone } from '../tor/rozjazd.js';
 
 export const modulRezysera = {
   nazwa: 'rezyser', D: null,
@@ -18,7 +15,7 @@ export const modulRezysera = {
     this.D = null; const R = ctx.przelaczniki, ring = ctx.kam?.ring; if (!ring || !R?.dodaj) return;
     const ustaw = (v) => ustawTrybRezysera(this.D, v), tryb = R.ma?.(PRZELACZNIK_REZYSERA.id) ? R.wartosc(PRZELACZNIK_REZYSERA.id) : R.dodaj({ ...PRZELACZNIK_REZYSERA, przyZmianie: ustaw });
     // Spis miejsc i ich widoczność liczą się raz, pod kurtyną ładowania (ułamek sekundy).
-    const widoki = utworzPunktyWidokowe(modulStoczni.uklad ?? ring.u, { dworce: dworceWlaczone(R), rozjazdy: torWlaczony(R) && rozjazdyWlaczone(R) });
+    const widoki = utworzPunktyWidokowe(modulStoczni.uklad ?? ring.u, { dworce: true, rozjazdy: true });
     this.D = ring.rezyser = utworzRezysera(ring.u, tryb, { widoki });
   },
 

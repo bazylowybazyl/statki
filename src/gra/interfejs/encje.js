@@ -19,11 +19,11 @@
 // ============================================================
 import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { SHIP_SENSOR_PROFILES } from '../../data/ships.js';
+import { STRONA_MODELU as STRONA_RDZENIA } from '../../okrety-szkielet/ai/strony.js';
 
-/** Strona modelu — gdy lustro nie niesie strony z rdzenia. 'gracz' | 'wrog' | 'neutralny' | 'sojusznik'. */
-export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wrog', frachtowiec: 'neutralny', hasta: 'sojusznik', custos: 'sojusznik' });
 /** Strona rdzenia (krok 5: 'gracz' | 'tn' | 'piraci' | 'neutralny') → strona interfejsu; bez — strona modelu. */
 const STRONA_Z_RDZENIA = Object.freeze({ gracz: 'gracz', tn: 'sojusznik', piraci: 'wrog', neutralny: 'neutralny' });
+export const STRONA_MODELU = Object.freeze(Object.fromEntries(Object.entries(STRONA_RDZENIA).map(([k, s]) => [k, STRONA_Z_RDZENIA[s]])));
 export function stronaInterfejsu(stronaRdzenia, klucz) {
   return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
 }

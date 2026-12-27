@@ -88,6 +88,7 @@ export const WYSTRZAL_BRONI = Object.freeze({
   siege_torpedo_mk2: 'torpedaC',
   // Mars w katalogu. Gra 3D ma własne montaże w brzmieniaDzial i brzmieniaRakiet.
   tn_orbis: 'wiazkaPuls',
+  tn_orbis_l: 'wiazkaPuls',
   tn_orbis_g: 'wiazkaPuls',
   tn_orbis_m: 'wiazkaPuls',
   mars_phobos: 'wiazkaPuls',
@@ -97,6 +98,7 @@ export const WYSTRZAL_BRONI = Object.freeze({
   mars_pd: 'laserPD',
   mars_hydra: 'rakieta',
   tn_fulmen: 'rakieta',
+  tn_fulmen_s: 'rakietaS',
   tn_fulmen_t: 'rakietaL',
   mars_hydra_sub: 'rakietaS',
   mars_deimos: 'mjolnirStrzal',

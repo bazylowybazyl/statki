@@ -79,7 +79,8 @@ export const RODZINA_BRONI = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_valkyrie4: 'marsValkyrie4', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  tn_orbis_g: 'tnGlowna', tn_orbis: 'tnGlowna', tn_orbis_m: 'tnBateria', special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
+  tn_orbis_g: 'tnGlowna', tn_orbis: 'tnGlowna', tn_orbis_l: 'tnGlowna', tn_orbis_m: 'tnBateria',
+  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
   vulcan_minigun: 'vulcan', helios_laser: 'helios', heavy_autocannon: 'heavy', lance_rail_m: 'lance',
   special_goliath_autocannon: 'goliath', special_plasma_gatling: 'plasmaGatling', special_valkyrie_railgun: 'valkyrie'
 });

@@ -165,9 +165,12 @@ async function zbuduj(tryb, out, walka = false) {
     s = scenaPlanety(p, null, false, null, buki(), kamera);
     dodatkowe = [s.promienie.wypiek, s.wypiekFrontow];
   } else if (tryb === 'cytadela') {
-    const { przeplywChmur } = await import('../../dema/ladowanie-cytadeli/przeplywChmur.js');
-    s = scenaPlanety(p, null, false, przeplywChmur({ oslona: { r: 104 }, hamulce: [] }, R), buki(), kamera, null, true);
-    dodatkowe = [s.promienie.wypiek];
+    const { oddzialywanie } = await import('../../dema/ladowanie-cytadeli/oddzialywanie.js');
+    const { planetaLadowania, krokiPlanety } = await import('../../dema/ladowanie-cytadeli/planeta.js');
+    const efekty = oddzialywanie({ oslona: { r: 104 }, hamulce: [] }, R);
+    s = planetaLadowania(p, kamera, efekty, buki(), await zestawLasu(), () => cel);
+    dodatkowe = [s.przelot.wypiek, s.wypiekFrontow];
+    for (const krok of krokiPlanety(s)) krok.warm({ renderer: { compute: k => dodatkowe.push(...[k].flat()) } });
   } else {
     const { wirChmur } = await import('../../src/gra/planeta21/wirChmur.js');
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.

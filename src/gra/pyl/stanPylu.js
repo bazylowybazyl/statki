@@ -9,33 +9,7 @@
 // ============================================================
 
 /** Wybór bez rejestru przełączników (i wartości domyślne wpisów). */
-export const PYL_DOMYSLNIE = Object.freeze({ wlaczony: true, gestosc: 'sredni' });
-
-/** Przełącznik w grze „Pył kosmiczny” (tryb na żywo). */
-export const PRZELACZNIK_PYLU = Object.freeze({
-  id: 'pyl',
-  nazwa: 'Pył kosmiczny',
-  krotko: 'pył',
-  opis: 'Drobiny stojące w przestrzeni wokół okrętu: widać po nich, że okręt leci, a przy dużej prędkości wydłużają się w smugi. W skoku warp gasną.',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'wlaczony', etykieta: 'włączony' }), Object.freeze({ wartosc: 'wylaczony', etykieta: 'wyłączony' })]),
-  domyslna: PYL_DOMYSLNIE.wlaczony ? 'wlaczony' : 'wylaczony',
-  tryb: 'naZywo'
-});
-
-/** Przełącznik w grze „Pył kosmiczny: gęstość” (tryb na żywo). */
-export const PRZELACZNIK_GESTOSCI_PYLU = Object.freeze({
-  id: 'pylGestosc',
-  nazwa: 'Pył kosmiczny: gęstość',
-  krotko: 'pył',
-  opis: 'Ile drobin widać w kadrze. Rzadki — połowa średniego, gęsty — dwa razy więcej.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'rzadki', etykieta: 'rzadki' }),
-    Object.freeze({ wartosc: 'sredni', etykieta: 'średni' }),
-    Object.freeze({ wartosc: 'gesty', etykieta: 'gęsty' })
-  ]),
-  domyslna: PYL_DOMYSLNIE.gestosc,
-  tryb: 'naZywo'
-});
+export const PYL_DOMYSLNIE = Object.freeze({ wlaczony: true, gestosc: 'gesty' });
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (e0, e1, x) => {

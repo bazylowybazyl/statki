@@ -20,7 +20,7 @@
 //    i słabsza niż atomowej.
 //  - SUPERNOVA: po zapadnięciu gwiazdy jedna fala przechodzi przez całą formację, jak w atomowej, bez wycinania.
 // Okręt, który zrzucił bombę, fali nie dostaje (zapalnik z kodem swój-obcy — bomba z bliska nie rozbija zrzucającego);
-// gracz-duch (skok, hipercruise) też nie. Wraki — tak (fala rozrzuca szczątki).
+// gracz-duch też nie. Ręczny hipercruise i wraki — tak (fala rozrzuca szczątki).
 //
 // ZDARZENIA kroku (wybuch: rodzaj, punkt świata, id, strzelec, cel) i bomby w locie idą migawką (`zbierzBomby`); obraz
 // (`src/gra/bomby/`) liczy z nich kule ognia, kłęby i łuki — nie zmienia wyniku gry. Bez losowości (przebieg
@@ -29,6 +29,7 @@ import { DT } from '../stale.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { KLASA_TARCZY } from '../tarcze/tarcza.js';
 import { RODZAJ } from './bronie.js';
+import { blokadaNapedu, duchSceny } from './walka.js';
 import { hpBelki } from '../plyty/bronBelki.js';
 import { PRZYCZYNA } from '../plyty/mocowania.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
@@ -205,7 +206,7 @@ export class Bomby {
     if (!B || !ok || !cel) return this._wynik(WYNIK_BOMBY.BRAK, nr);
     const sc = this.sc, nap = sc.naped;
     const blokada = ok === sc.gracz
-      ? (ok.zniszczony || !!(nap && nap.wyj && nap.wyj.duch) || !!(nap && nap.warp && nap.warp.state && nap.warp.state !== 'idle'))
+      ? (ok.zniszczony || blokadaNapedu(nap))
       : !ok.dzialajacy;
     if (blokada || !shipPowerOn(ok)) return this._wynik(WYNIK_BOMBY.BLOKADA, nr);
     const g = ok.bombyGotowe || (ok.bombyGotowe = new Float64Array(RODZAJE_BOMB.length));
@@ -289,7 +290,7 @@ export class Bomby {
     const tf = Math.max(0, b.tw - B.implozja);
     const rF = Math.min(promienFrontu(tf, B.front), B.zasieg);
     const rK = promienKuliTnacej(b.tw, B);
-    const nap = sc.naped, duch = nap && nap.wyj && nap.wyj.duch ? sc.gracz : null;
+    const duch = duchSceny(sc);
     for (let k = 0; k < L.length; k++) {
       const ok = L[k];
       if (ok.id === b.strzelec || ok === duch) continue;
@@ -320,6 +321,7 @@ export class Bomby {
    */
   _styk(b, ok, s, dmin) {
     const B = b.B, sc = this.sc, W = sc.walka;
+    ok.ostatnieTrafienie = sc.czas;
     this.licz.kontakty++;
     const T = W ? W.tarczaOkretu(ok) : null;
     if (T && T.blokuje()) {

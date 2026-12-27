@@ -238,13 +238,13 @@ test('Odbicia ringu 21: miejsce oka to łuk i odległość od przekroju miasta',
 
 test('Odbicia ringu 21: klej gry podaje oko względem środka ringu, niewidoczny ring zatrzymuje okno', async () => {
   const oko = [], plan = [], S = { x: 2e7 + .25, y: -3e7 }, kierunekSlonca = { x: 0, y: .6, z: .8 };
-  let padnij = false, zmien = null;
+  let padnij = false;
   const zgloszenia = [], swiatlo = { ustawOko: (...a) => { oko.push(a); }, wypiecz: async (r) => { oko.push(r); if (padnij) throw new Error('kernel'); } };
   const m = { ...modulStoczni, dok: null, kanal: null, wlaczona: true, wariant: 'C', obraz: { grupa: { visible: true }, przesla: { miasto: { odbicia: swiatlo } } }, uklad: { srodekRingu: S, droga: { orbita: o }, punkty: { podejscia: { ULICE: { x: S.x + r, y: S.y, z: 40 } } } },
     odbicia: null };
   const elements = new Array(16).fill(0); elements[12] = S.x + 100.125; elements[13] = S.y + r; elements[14] = 55;
   const ctx = { Core3D: { cameraPersp: { matrixWorld: { elements } }, renderer: 'karta' }, okr3d: { kierunekSlonca, obrazGracza: () => null }, uklad: { SUN: { x: S.x, y: -S.y } }, przelaczniki: { wartosc: () => 'ULICE' }, zglos: (t) => { zgloszenia.push(t); } };
-  await m.dodajOdbicia({ dodaj: (w) => { zmien = w.przyZmianie; return 'nowe'; } });
+  await m.dodajOdbicia();
   assert.equal(GI.gi.value, 0, 'przed wypiekiem tekstury są puste');
   assert.equal(m.odbicia.u.okres, u.okres);
   m.odbicia.ustawPlanOka = (...a) => { plan.push(a); }; m.odbicia.u = u;
@@ -254,11 +254,10 @@ test('Odbicia ringu 21: klej gry podaje oko względem środka ringu, niewidoczny
   assert.deepEqual(oko.pop(), []); assert.equal(plan.length, 0);
   padnij = true;
   await m.wypieczOdbicia(ctx);
-  zmien('dawne'); zmien('nowe');
   assert.equal(GI.gi.value, 0, 'po nieudanym wypieku zostaje dawne światło'); assert.match(zgloszenia.join(), /światło odbite ringu: kernel/);
   padnij = false;
   await m.wypieczOdbicia(ctx);   // na starcie: miejsce okrętu, Słońce od środka ringu
-  assert.equal(GI.gi.value, 1); zmien('dawne'); assert.equal(GI.gi.value, 0); zmien('nowe'); assert.equal(GI.gi.value, 1);
+  assert.equal(GI.gi.value, 1);
   assert.equal(oko.pop(), 'karta');
   const [x, y, z, L] = oko.pop();
   assert.deepEqual([x, y, z], [r, 0, 40]); assert.ok(L.x < 0 && Math.abs(L.y) < 1e-6 && L.z > 0);

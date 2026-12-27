@@ -9,30 +9,17 @@ import {
   atan, exp, uniformArray, int
 } from 'three/tsl';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
-import { mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE, szum } from './pole.js';
+import { lustroKoryta, mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE } from './pole.js';
+import { pole, zwarcie } from '../../src/game/planeta21/pokrycie.js';
+export { pole, zwarcie, plamyLasu } from '../../src/game/planeta21/pokrycie.js';
 import { mapaPodloza } from './podloze.js';
 import { barwaProfilu, doswietl, zabarw, zakurz } from './profil.js';
+import { brzegRzeki } from './brzegRzeki.js';
 
 export function los(i) {
   i = Math.imul(i ^ (i >>> 16), 0x7feb352d);
   i = Math.imul(i ^ (i >>> 15), 0x846ca68b);
   return ((i ^ (i >>> 16)) >>> 0) / 4294967296;
-}
-
-export function pole(p, s, i) {
-  const a = OSIE[i], l = SKALE[i], t = 2 * (s.x * a[0] + s.y * a[1] + s.z * a[2]);
-  return szum(p.noise, (s.x - t * a[0]) / l, (s.y - t * a[1]) / l, (s.z - t * a[2]) / l);
-}
-
-// Te same skale wilgotności i plam lasu co w materiale powierzchni.
-export function zwarcie(p, s, plamy = plamyLasu(p, s)) {
-  const rzadko = p.profil?.rosliny?.rzadko ?? 0;
-  return smooth(0.45 + rzadko, 0.64 + rzadko, plamy + (s[2] - 0.5) * 0.47);
-}
-// Sama suma plam zmienia się łagodnie (najmniejsza skala 65 m), więc gęsty siew może ją interpolować.
-export function plamyLasu(p, s) {
-  return pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15
-    + (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
 }
 
 const BOK = 13;
@@ -70,7 +57,7 @@ function korzen(dane, n, s, R, ziarno) {
   return n + 4;
 }
 
-function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
+function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial, brzegi) {
   // Bliski płat drzew to ćwiartka w każdej osi tego samego płatu
   // zagajników. Zmienia się dokładność próbkowania wysokości pni.
   const ix = Math.floor(i / podzial), iy = Math.floor(j / podzial);
@@ -78,6 +65,7 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
   const glazy = rodzaj === 'glazy', suszki = rodzaj === 'suszki';
   const krzew = rodzaj === 'krzewinki', rownina = p.profil?.kamienie?.rownina;
   plat.i = i; plat.j = j; plat.n = 0;
+  if (brzegi) plat.b.nk = plat.b.np = 0;
   if (!kamienie && !glazy && !suszki &&
     !mozeBycZielono(p, TAU * (i + 0.5) / kolumny, Math.PI * ((j + 0.5) / pasy - 0.5))) return false;
   const sol = krzew ? 451727 : runo ? 71391 : trawa ? 84275 : kamienie ? 321133 : glazy ? 528913 : suszki ? 713029 : 0;
@@ -85,7 +73,7 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
   const rozrzut = trawa && !runo ? 0.29 : 0.8;
   const x0 = Math.floor(i % podzial * BOK / podzial), x1 = Math.floor((i % podzial + 1) * BOK / podzial);
   const y0 = Math.floor(j % podzial * BOK / podzial), y1 = Math.floor((j % podzial + 1) * BOK / podzial);
-  let n = 0;
+  let n = 0, nadRzeka = false;
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const k = x + y * BOK;
     const id = pocz + 11 * k;
@@ -93,18 +81,27 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
     const lon = TAU * (ix + (x + 0.5 + rozrzut * (los(id) - 0.5)) / BOK) * podzial / kolumny;
     const lat = Math.PI * ((iy + (y + 0.5 + rozrzut * (los(id + 1) - 0.5)) / BOK) * podzial / pasy - 0.5);
     if ((glazy || suszki) && !mozeBycSucho(p, lon, lat)) continue;
-    probka(p, lon, lat, s);
+    if (!nadRzeka || !lustroKoryta(p, lon, lat, s)) probka(p, lon, lat, s);
+    if (brzegi && k === 0) {
+      nadRzeka = s.rzeka < 0.0016 && s.spadek > 0;
+      brzegi.zacznij(plat.b, s);
+    }
     // Żwirowe łachy i pojedyncze głazy na progach. Zostają
     // częściowo zanurzone w średnim lustrze przy przejściu fali.
     if (kamienie && s.teren > 1 && s.rzeka < 0.0016 && s.spadek > 0 && s.lodowiec < 0.1) {
       const prog = smooth(0.003, 0.028, s.spadek);
       const brzeg = smooth(-0.00062, 0.0001, s.rzeka);
       const skupisko = smooth(0.36, 0.73, pole(p, s, 9));
-      if (los(id + 2) < skupisko * (0.117 * prog + brzeg * 0.7)) {
+      const glaz = los(id + 2) < skupisko * (0.117 * prog + brzeg * 0.7);
+      if (brzegi) brzegi.siej(plat.b, s, lon, lat, id, skupisko, glaz);
+      if (glaz) {
         n = korzen(plat.dane, n, s, p.R, 0.42 + los(id + 3) * 0.58);
       }
       continue;
     }
+    if (brzegi && s.rzeka >= 0.0016 && s.rzeka + plat.b.przes < 0.003 &&
+        s.teren > 1 && s.spadek > 0 && s.lodowiec < 0.1)
+      brzegi.siej(plat.b, s, lon, lat, id, smooth(0.36, 0.73, pole(p, s, 9)), false);
     if (s.teren < 9 || s.brt < 0.0016 || s.lodowiec > 0.27 || s.snieg > 0.82) continue;
     if (krzew) {
       if (s.tundra < 0.16 || s.brt < 0.009) continue;
@@ -227,7 +224,7 @@ export function zegarSiania(teraz = () => performance.now()) {
   };
 }
 
-export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null) {
+export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null, brzegi = null) {
   const g = mesh.geometry, a = g.attributes.korzen;
   const daleko = promien === DALEKI_LAS;
   const podzial = promien === LAS ? PODZIAL_LASU : promien === TRAWA ? 5 : 1;
@@ -235,11 +232,11 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
   // Rośliny kończą się na stałej wysokości, kamienie leżą tam, gdzie pozwala profil planety.
   const pulap = (rodzaj === 'rumosz' || rodzaj === 'glazy') && p.profil?.kamienie?.pulap || 5300;
   const plat = Array.from({ length: porzadek.length }, () => ({
-    dane: new Float64Array((Math.ceil(BOK / podzial) * podzial) ** 2 * 4), i: -1, j: -1, n: 0
+    dane: new Float64Array((Math.ceil(BOK / podzial) * podzial) ** 2 * 4), i: -1, j: -1, n: 0, b: brzegi?.plat()
   }));
   const bok = (daleko ? LAS * PODZIAL_LASU : promien) / 4.48;
   const pasy = Math.round(p.R * Math.PI / (bok * podzial)) * podzial;
-  const s = {}, bok2 = bok * bok;
+  const s = brzegi ? { promienNurtu: 0 } : {}, bok2 = bok * bok;
   // Płaty zasiane z zapasem poza zasięgiem zapisu do bufora, żeby rząd na brzegu był gotowy, zanim będzie potrzebny.
   const zasiegSiania = (promien / bok + 0.7) ** 2;
   let x = 0, y = 0, z = 0, sx = 0, sy = 0, sz = 0, brak = porzadek.length, nowe = false, pelne = false, wyslane = false;
@@ -258,7 +255,7 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
       const i = ((indeks % kolumny) + kolumny) % kolumny, q = platOkna(indeks, j);
       if (q.i === i && q.j === j) continue;
       if (!zegar.wolno(puste)) { brak++; continue; }
-      if (zasiej(p, q, i, j, kolumny, pasy, rodzaj, s, podzial)) zegar.plat();
+      if (zasiej(p, q, i, j, kolumny, pasy, rodzaj, s, podzial, brzegi)) zegar.plat();
       nowe = true;
     }
   }
@@ -267,9 +264,15 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
     return Math.max(1, Math.round(2 * pasy / podzial * Math.sin(Math.PI * pas / pasy))) * podzial;
   };
   const platOkna = (indeks, j) => plat[(j % szerokosc) * szerokosc + ((indeks % szerokosc) + szerokosc) % szerokosc];
+  let zBrzegiem = false;
   return (lon, lat, h, tu) => {
     // Podczas zejścia wypełniaj okno z wyprzedzeniem.
     const rysuj = h < promien;
+    if (brzegi) {
+      const wl = !!brzegi.wl.value;
+      if (zBrzegiem !== wl) { wyslane = false; zBrzegiem = wl; }
+      brzegi.widoczne(false);
+    }
     if (h >= promien * 2.4 || tu.h > pulap || tu[0] < -950 ||
         (rodzaj === 'krzewinki' && Math.abs(tu.y) < p.R * 0.66)) {
       mesh.visible = false;
@@ -287,9 +290,13 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
     const teraz = !wyslane || odsuniecie > bok2 * 0.3 || (kadr && !kadr.aktualny());
     if (!teraz && !stary) {
       mesh.visible = g.instanceCount > 0;
+      if (zBrzegiem) brzegi.widoczne(true);
       return !brak;
     }
-    if (!zegar.zapis() && !teraz) return false;
+    if (!zegar.zapis() && !teraz) {
+      if (zBrzegiem) brzegi.widoczne(true);
+      return false;
+    }
     x = tu.x; y = tu.y; z = tu.z; offset.set(0, 0, 0);
     if (kadr) kadr.ustaw();
     const rzad = Math.floor((lat / Math.PI + 0.5) * pasy);
@@ -306,6 +313,7 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
       const i = ((indeks % kolumny) + kolumny) % kolumny;
       const q = platOkna(indeks, j), d = q.dane;
       if (q.i !== i || q.j !== j) continue;
+      if (zBrzegiem) brzegi.zbierz(q.b, x, y, z, ox, oy, oz);
       for (let t = 0; t < q.n; t += 4) {
         // Odległość od gruntu pod kamerą, również na wyżynach.
         const dx = d[t] - ox, dy = d[t + 1] - oy, dz = d[t + 2] - oz;
@@ -318,7 +326,8 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null)
     pelne = !brak;
     mesh.visible = n > 0;
     g.instanceCount = n;
-    if (cien) cien.zapisz(a.array, n);
+    if (brzegi) { brzegi.wyslij(); brzegi.widoczne(zBrzegiem); }
+    if (cien) cien.zapisz(a.array, n, zBrzegiem ? brzegi : null);
     if (n) zbierzZakres(a, 0, n * 4);
     return pelne;
   };
@@ -352,22 +361,43 @@ export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
   }
   function zakoncz() { dane.set(nowa.dane); E.value.copy(nowa.e); N.value.copy(nowa.n); t.needsUpdate = true; }
   function przywroc() { if (ostatni.a) zapisz(ostatni.a, ostatni.n); }
-  function zapisz(a, n) {
-    ostatni.a = a; ostatni.n = n;
-    const e = E.value.copy(u.E.value), b = N.value.copy(u.N.value), sk = N_CIEN / bokCienia;
-    dane.fill(0);
+  const sk = N_CIEN / bokCienia;
+  function odciski(a, n, e, b) {
     for (let i = 0; i < n * 4; i += 4) {
       const x = (a[i] * e.x + a[i + 1] * e.y + a[i + 2] * e.z) * sk + N_CIEN / 2 - 0.5;
       const y = (a[i] * b.x + a[i + 1] * b.y + a[i + 2] * b.z) * sk + N_CIEN / 2 - 0.5;
       const z = a[i + 3];
       const r = (kamienie ? (kamienie[0] + kamienie[1] * z ** 4) * 1.65 :
         daleko ? (0.76 + 0.69 * z) * 42 : (0.73 * z + 0.64) * 7.7) * sk;
-      for (let v = Math.max(0, Math.ceil(y - r)); v <= Math.min(y + r, N_CIEN - 1); v++) {
-        for (let w = Math.max(0, Math.ceil(x - r)); w <= Math.min(x + r, N_CIEN - 1); w++) {
-          const d = ((v - y) ** 2 + (w - x) ** 2) / (r * r);
-          const j = v * N_CIEN + w;
-          dane[j] = Math.max(dane[j], Math.min(255, 350 * (1 - d)));
-        }
+      odcisk(x, y, r);
+    }
+  }
+  function odcisk(x, y, r) {
+    const minX = Math.max(0, Math.ceil(x - r)), maxX = Math.min(x + r, N_CIEN - 1);
+    const maxY = Math.min(y + r, N_CIEN - 1), skala = 350 / (r * r);
+    for (let v = Math.max(0, Math.ceil(y - r)); v <= maxY; v++) {
+      const sila = 350 - (v - y) ** 2 * skala;
+      for (let w = minX; w <= maxX; w++) {
+        const c = sila - (w - x) ** 2 * skala;
+        const j = v * N_CIEN + w;
+        if (c > dane[j]) dane[j] = Math.min(255, c);
+      }
+    }
+  }
+  function zapisz(a, n, brzegi = null) {
+    ostatni.a = a; ostatni.n = n;
+    const e = E.value.copy(u.E.value), b = N.value.copy(u.N.value);
+    dane.fill(0);
+    odciski(a, n, e, b);
+    if (brzegi) {
+      const g = brzegi.zwir.geometry, p = brzegi.pnie.geometry;
+      odciski(g.attributes.korzen.array, g.instanceCount, e, b);
+      const d = p.attributes.korzen.array, os = p.attributes.osPnia.array;
+      for (let i = 0; i < p.instanceCount * 4; i += 4) {
+        const x = (d[i] * e.x + d[i + 1] * e.y + d[i + 2] * e.z) * sk + N_CIEN / 2 - 0.5;
+        const y = (d[i] * b.x + d[i + 1] * b.y + d[i + 2] * b.z) * sk + N_CIEN / 2 - 0.5;
+        const r = sk * os[i + 3];
+        for (let k = -10; k <= 10; k++) odcisk(x + os[i] * k * 0.5 * r, y + os[i + 1] * k * 0.5 * r, (0.56 - 0.013 * k) * r);
       }
     }
     t.needsUpdate = true;
@@ -382,7 +412,15 @@ export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
     return a.mul(kamienie ? 0.5 : podKorona).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
-  return { offset, aktywne, promien, zapisz, probkuj, zacznij, korona, zakoncz, przywroc };
+  // Surowy ślad kamieni na dnie, bez przesunięcia od słońca. Nurt korzysta
+  // z tego samego okna i zaniku co bryły. Poza oknem nie próbkuj krawędzi.
+  function przeszkody(lok, os, bok) {
+    const rzut = p => vec2(dot(p, E), dot(p, N)).div(bokCienia);
+    const q = rzut(u.E.mul(lok.x).add(u.N.mul(lok.y)).sub(offset)).add(0.5).toVar();
+    const wzdloz = rzut(os).toVar(), wBok = rzut(bok).toVar();
+    return (za, obok = 0) => texture(t, q.sub(wzdloz.mul(za)).add(wBok.mul(obok)), 0).r;
+  }
+  return { offset, aktywne, promien, zapisz, probkuj, przeszkody, zacznij, korona, zakoncz, przywroc };
 }
 
 // Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.
@@ -782,5 +820,7 @@ export function rumosz(p, u, pogoda, podstawa, korony) {
   mesh.name = mat.name;
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
-  return { mesh, ustaw: okno(p, mesh, podstawa.offset.value, 'rumosz', zasieg, podstawa, u.sianie) };
+  const brzegi = u.ladowisko?.rzeka?.brzegi ? brzegRzeki(p, u, pogoda, podstawa.offset, korony, zasieg, mat, los) : null;
+  return { mesh, pnie: brzegi?.pnie, zwir: brzegi?.zwir,
+    ustaw: okno(p, mesh, podstawa.offset.value, 'rumosz', zasieg, podstawa, u.sianie, null, brzegi) };
 }

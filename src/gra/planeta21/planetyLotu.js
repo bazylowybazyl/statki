@@ -18,8 +18,6 @@
 // pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
 // opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
 // wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
-// zrodlo — opcjonalnie: przełącznik F2 „z generatora / z mapą”, wartość trafia do `ladowanie.zrodlo`, a `mapy[wartość]` zastępuje zestaw map ciała
-// zBliska — opcjonalnie: drugi przełącznik F2 planety (barwy gruntu), wartość trafia do `ladowanie.zBliska`
 // cialoWygladu — opcjonalnie: wartość `wyglad` → dodatkowe pola `cialo` tego wyglądu (np. inne mapy globu)
 //           `mapyGruntu`: { dzien, noc } gruntu, gdy na globie widać co innego (Wenus: chmury). Wchodzą z danymi planety.
 // dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
@@ -48,19 +46,30 @@ const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja
 export const PLANETY_LOTU = {
   mars: {
     nazwa: 'Mars',
-    tryby: { mars: 'orbita', marsSol: 'sol' },
+    tryby: { mars: 'orbita', marsRzeka: 'orbita', marsWydmy: 'orbita', marsStoliwa: 'orbita', marsMierzeja: 'orbita', marsSol: 'sol' },
     opcje: [{ wartosc: 'mars', etykieta: 'Mars · start nad Valles Marineris' },
+      { wartosc: 'marsRzeka', etykieta: 'Mars · start nad rzeką' },
+      { wartosc: 'marsWydmy', etykieta: 'Mars · wydmy' },
+      { wartosc: 'marsStoliwa', etykieta: 'Mars · góry stołowe' },
+      { wartosc: 'marsMierzeja', etykieta: 'Mars · mierzeja' },
       { wartosc: 'marsSol', etykieta: 'Mars · start przy Ziemi' }],
     // Płaskowyż nad północną krawędzią kanionu.
     start: [-60, -7],
+    miejsca: {
+      // Lustro na 579 m, dziób w dół nurtu. Ukośny widok na oba brzegi.
+      marsRzeka: { start: [-14.9308594, -1.1442008], wys: 960, kurs: 52.83 * Math.PI / 180,
+        zGory: { kat: 28, az: 32, pole: 1590 } },
+      marsWydmy: { start: [13.6230469, -0.9667969], wys: 4110, kurs: -10.31 * Math.PI / 180,
+        zGory: { kat: 58, az: -100.31, pole: 1630 } },
+      marsStoliwa: { start: [-92.3844427, -4.8286056], wys: 8110, kurs: -54.7 * Math.PI / 180,
+        zGory: { kat: 72, az: 35.3, pole: 1920 } },
+      marsMierzeja: { start: [-42.2181447, 38.8062271], wys: 460, kurs: 63.33 * Math.PI / 180,
+        zGory: { kat: 47, az: -26.67, pole: 1830 } }
+    },
     // Przy bliskim przelocie pojedynczy piksel mapy 8K pokrywa 2,6 km
     // terenu. W kadrze podejścia widać już rzeźbę i chmury 3D.
     globus: [145000, 245000],
-    // Tymczasowy: czeka na wybór nieba przez użytkownika.
-    wyglad: { id: 'nieboMarsa', nazwa: 'Niebo Marsa', krotko: 'niebo Marsa', tryb: 'przeladuj', domyslna: 'pylowe',
-      opis: 'Kolor nieba i powietrza przy gruncie. Widok z orbity i grunt są te same.',
-      opcje: [{ wartosc: 'pylowe', etykieta: 'Pyłowe · piaskowy horyzont' },
-        { wartosc: 'blekitne', etykieta: 'Błękitne · gęstsze powietrze po terraformacji' }] },
+    cialo: { wyglad: 'blekitne' },
     async pole(ladowanie) {
       const [{ poleMarsa }, dane, rzezba] = await Promise.all([import('../../game/planeta21/mars.js'),
         rozpakuj('assets/planety/solar/mars/mars_lot.bin', 'Dane wysokości Marsa'),
@@ -86,8 +95,7 @@ export const PLANETY_LOTU = {
     globus: [145000, 245000],
     // Przy orbitach ×10 Słońce stoi 3,4 mln m od środka planety, ledwie półtora jej promienia.
     skala: 20,
-    cialo: { glob: 2439400, jasnosc: 1.45 },
-    zrodlo: zGeneratora('merkuryObraz', 'Merkury', 'mercuryReguly'),
+    cialo: { glob: 2439400, jasnosc: 1.45, zrodlo: 'generator', mapy: 'mercuryReguly' },
     dodatek: zRegul('merkury'),
     pole: () => regolit('mercury', 'mercury/mercury_lot.bin', 'PROFIL_MERKUREGO'),
     opis: () => regolit('mercury', null, 'PROFIL_MERKUREGO')
@@ -122,8 +130,7 @@ export const PLANETY_LOTU = {
     start: [26.64, -10.86],
     zGory: { kat: 8, pole: 7000 },
     globus: [145000, 245000],
-    cialo: { mapy: 'lunaLot', glob: 1737400 },
-    zrodlo: zGeneratora('lunaObraz', 'Luna', 'lunaReguly'),
+    cialo: { mapy: 'lunaReguly', zrodlo: 'generator', glob: 1737400 },
     dodatek: zRegul('luna'),
     dodaj: dodajLune,
     pole: () => regolit('luna', 'moons/luna_lot.bin', 'PROFIL_LUNY'),

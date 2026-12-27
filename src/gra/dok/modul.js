@@ -39,11 +39,23 @@ export const modulDoku = {
 
     const [{ DokObraz }, { SWIATLO_KADLUBA: S }] = await Promise.all([import('../../3d/dok/dok3D.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);
     try { this.obraz = await new DokObraz({ port, okrety: ctx.okr3d, model: modulStoczni.dok?.model ?? null, slonce: modulStoczni.obraz.U.slonce.value }).wczytaj(); } catch (e) { ctx.zglos?.('dok okrętu: ' + (e?.stack || e)); this.obraz = null; }
-    this.przygas = przygaszenie(ctx.fiz.gracz ? jasnoscKadluba(ctx.fiz.gracz.d) : .1); if (this.obraz) this.obraz.mocLukow = this.przygas;
+    // Surowe barwy GLB są zwalniane po rozgrzewce. Zostaje jeden mnożnik na model.
+    const jasnosc = new Map(Object.keys(ctx.fiz.modele).map(k => [k, przygaszenie(jasnoscKadluba(ctx.fiz.dane(k)))]));
+    this.przygas = jasnosc.get(klucz) ?? 1; if (this.obraz) this.obraz.mocLukow = this.przygas;
     this.kadlub = { U: S, od: S.swiatlaOd.value, prog: S.swiatlaProg.value, wl: false };
     const I = ctx.okr3d.iskry.pula; this.iskra = (X, Y, Z, vx, vy, vz, zycie, rozm, temp) => { const P = ctx.okr3d.poczIskier; I.dodaj(X - ctx.u.X - P[0], Y - ctx.u.Y - P[1], Z - P[2], vx, vy, vz, ctx.fiz.czas, zycie, (this.nrIskry = (this.nrIskry * 16807 + 1) % 65521) / 65521, rozm, temp); }; this.nrIskry = 1;
     if (typeof document !== 'undefined') this.panel = utworzPanelDoku(document, (a, w) => this.akcjaPanelu(a, w));
     this.dzwiek = typeof window !== 'undefined' ? utworzDzwiekDoku(ctx, window) : null;
+    ctx.wyposazenie = { zapisz: () => this.zapisz(), czytaj: k => czytajWyposazenie(this.magazyn, k) };
+    ctx.F.naZmianeOkretow.push(co => {
+      if (co !== 'gracz') return;
+      const g = ctx.fiz.gracz;
+      this.klucz = g.d.klucz;
+      this.q.okret = g.d.nazwa;
+      this.paliwo = g.paliwo.ile / g.paliwo.maks;
+      this.przygas = jasnosc.get(this.klucz) ?? 1;
+      if (this.obraz) this.obraz.mocLukow = this.przygas;
+    });
     this.proba = proba;
     if (proba) this.naProbe(ctx);
   },

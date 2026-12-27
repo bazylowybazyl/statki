@@ -91,9 +91,10 @@ export const WNETRZNOSCI = Object.freeze({
 });
 
 /** Rodzaje zdarzeń (pole 0 rekordu). */
-export const TYP_WN = Object.freeze({ RDZEN: 1, SMIERC: 2, SILNIK: 3, WYRWA: 4, STANOWISKO: 5, OTWOR: 6 });
+export const TYP_WN = Object.freeze({ RDZEN: 1, SMIERC: 2, SILNIK: 3, WYRWA: 4, STANOWISKO: 5, OTWOR: 6, PEKNIECIE: 7 });
 /** Rekord zdarzenia: typ, okręt, punkt (3), prędkość okrętu (3), rozmiar, kierunek (3) — świat fizyki; ciśnienie za otworem, numer
- * przedziału (−1 — okręt bez przedziałów) i obiektu płyt, zapas. OTWOR — stłuczona szyba albo oderwana blacha przedziału. */
+ * przedziału (−1 — okręt bez przedziałów) i obiektu płyt, zapas. OTWOR — stłuczona szyba albo oderwana blacha przedziału. PEKNIECIE — kadłub
+ * pęka albo wybucha w środku podczas spadania na planetę (`../spadanie.js`), rozmiar to promień wybuchu. */
 export const ZD_WN = 16;
 /** Stan okrętu w migawce: hp rdzenia (ułamek), rdzeń zniszczony, udział ciągu, żywe silniki, wszystkie, powietrze, zniszczony, kadłub. */
 export const STAN_WN = 8;
@@ -368,7 +369,7 @@ export class Wnetrznosci {
       if (s.falaK >= 0) this._fala(ok, s);
       if (s.gruntDo >= 0) this._rdzenPrzyGruncie(ok, s);
       if (s.przedzialy !== null) this._powietrze(ok, s);     // wrak też traci resztę powietrza
-      if (!zywy(this.sc, ok)) continue;
+      if (!zywy(this.sc, ok)) { this._rdzenWraku(ok, s); continue; }
       if (!s.rdzenZniszczony) {
         // komora: zerwane belki szkieletu wokół reaktora
         const pekla = this._pekniete(ok, s);
@@ -380,6 +381,14 @@ export class Wnetrznosci {
       this._silniki(ok, s);
       if (ok.stan.zdarzenia.length) this._wyrwy(ok, s);
     }
+  }
+
+  /** Wiązka albo pocisk przecina komorę okrętu, który przed chwilą stracił nośność: reaktor i tak wybucha (`walka/lamanie.js`). */
+  _rdzenWraku(ok, s) {
+    if (this.sc.lamanie !== 'jak2d' || !ok.zniszczony || s.rdzenZniszczony || s.gruntDo >= 0 || ok.wrakPowod === 'uderzenie w powierzchnię') return;
+    if (!(this.sc.czas - ok.ostatnieTrafienie < 0.5)) return;
+    const W = this._pekniete(ok, s);
+    if (W) { s.trafiona = W; this._zniszczRdzen(ok, s); }
   }
 
   /** Udar w miejscu styku z planetą, w ramie kadłuba. Ta sama pamięć
@@ -460,6 +469,7 @@ export class Wnetrznosci {
     ok.zniszczony = true;
     if (ok.wn) ok.wn.kadlub = 0;
     ok.dzialajacy = false; ok.wrakPowod = powod;
+    if (this.sc.lamanie === 'jak2d' && powod !== 'uderzenie w powierzchnię') this.sc.lam.smierc(ok);
     const b = ok.model.bodies[0];
     this.licz.smierci++;
     this._zdarzenie(TYP_WN.SMIERC, ok, b.pos.x, b.pos.y, b.pos.z, ok.d.promien || 300);
@@ -469,6 +479,7 @@ export class Wnetrznosci {
     s.rdzenZniszczony = true; s.hp = 0; s.kadlub = 0;
     ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'rdzeń reaktora';
     this.licz.rdzenZniszczone++;
+    if (this.sc.lamanie === 'jak2d') this.sc.lam.oslabiony(ok);      // części po wybuchu dostają rozjazd
     const R = s.trafiona.rdzen;
     if (!this._srodekKomory(ok, s, _c, s.trafiona)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
     this._wybuch(ok, s, _c[0], _c[1], _c[2], R.r);

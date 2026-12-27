@@ -45,6 +45,9 @@ test('typowy pobór gniazda: mediany energyCost typu i rozmiaru (bez broni tylko
   for (const s of ['S', 'M', 'L', 'Capital']) assert.equal(TYPICAL_MOUNT_MW.missile[s], MISSILE_MOUNT_MW);
   // pobór gniazda: broń przypisana, puste, typowa
   assert.equal(mountPowerMW('main', 'M', 'railgun_mk2'), MASTER_WEAPONS.railgun_mk2.energyCost);
+  assert.equal(weaponMountIssue('tn_orbis_l', 'special', 'L'), null);
+  assert.equal(mountPowerMW('special', 'L', 'tn_orbis_l'), MASTER_WEAPONS.tn_orbis_l.energyCost, 'wariant fabryczny ma własny pobór po przypisaniu');
+  assert.equal(mountPowerMW('missile', 'S', 'tn_fulmen_s'), MASTER_WEAPONS.tn_fulmen_s.energyCost);
   assert.equal(mountPowerMW('main', 'M', ''), 0);
   assert.equal(mountPowerMW('main', 'M', undefined), 7.5);
   assert.equal(weaponPowerMW('death_ray'), 400);

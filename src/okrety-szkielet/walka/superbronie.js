@@ -147,7 +147,7 @@ export class Superbronie {
     this.czas += DT;
     if (s.kontakt >= 0) s.kontakt += DT;
     // Silnik dzieli szkielet w kroku po zerwaniu belek, także po ostatnim odcinku.
-    if (s.rodzaj === 'gungnir' && s.belki && this.cel && this.cel.model.bodies.length > this.liczbaCial
+    if (this.sc.lamanie !== 'jak2d' && s.rodzaj === 'gungnir' && s.belki && this.cel && this.cel.model.bodies.length > this.liczbaCial
       && this.sc.walka.okretId(s.celId) === this.cel) this._rozsun(this.cel);
     if (s.faza === 'zanik') {
       this.cel = null;
@@ -259,7 +259,8 @@ export class Superbronie {
         s.tarcze++; traf = t;
       }
     }
-    tnijKadlub(ok, x, y, z, B, r, this.sc.czas, D);
+    tnijKadlub(ok, x, y, z, B, r, this.sc.czas, D, this.sc.lamanie === 'jak2d' ? this.sc.lam : null);
+    if (D[0] && this.sc.lamanie === 'jak2d') this.sc.lam.oslabiony(ok);
     s.belki += D[0]; s.plyty += D[1];
     traf = Math.min(traf, D[2]);
     if (traf <= 1) {

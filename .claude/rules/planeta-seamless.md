@@ -2,6 +2,7 @@
 paths:
   - "dema/planeta-seamless.html"
   - "dema/planeta-seamless/**"
+  - "src/3d/ocean/**"
   - "src/game/planeta21/**"
   - "scripts/webgpu/planeta-seamless-demo.mjs"
   - "scripts/webgpu/las21-gra.mjs"
@@ -35,6 +36,44 @@ paths:
   `woda.js` przesuwa siatkę i liczy odbicia z tych samych faz. Kamera i korzenie korzystają
   ze średniego lustra. Widmo drobnych fal jest wspólne z demem budowy.
   Prądy odchylają siatkę i normalne w stałych osiach planety. Szczyt fal z drugą harmoniczną < 2 m.
+- Ocean w grze (Planeta 21, Ziemia i Mars) korzysta z portu [webgpu-ocean](https://github.com/iodiot/webgpu-ocean/tree/6ead046948fabce4d7829ed02d2c0adac412edb9)
+  Mike'a Smahina, MIT (`public/licencje/webgpu-ocean.txt`, również w paczce gry). W F2 „Ocean i jeziora” (`oceanFFT`) są
+  cisza, bryza (domyślna), sztorm i „Dotychczasowe fale”. Zmiana działa na żywo. Przełącznik TYMCZASOWY do oceny wyglądu i kosztu
+  przez użytkownika. Przybój, nurt, lód, cień i barwa profilu
+  zostają wspólne. Osobno F2 „Drobne fale na wodzie” od trafień, odłamków i dysz (reguła `plusk-wody`).
+- `src/3d/ocean/` liczy JONSWAP z wiatrem Calm, Breeze albo Storm. Trzy rozłączne zakresy fal mają po 256 × 256 próbek
+  na 250, 37 i 7,3 m. `Ocean` jest jeden na grę. Widmo początkowe liczy w rozgrzewce i po zmianie wiatru, potem cztery kernele na krok
+  (ewolucja, dwie osie FFT Stockhama, przesunięcie ze stokiem i pianą). Po zatrzymaniu zegara nie powtarza kroku.
+  Kolejne pasma gasną z wysokością oka nad wygładzonym gruntem przy 340, 1500 i 6000 m.
+  `StorageArrayTexture` RGBA16F zajmuje jeden sampler. Ostatnia warstwa zawiera uśrednienia bloków 8 × 8 ze szwem
+  do filtrowania liniowego. Nie włączaj automatycznych mipów, bo three tworzy osobny pass dla każdego poziomu i warstwy.
+- Fazy liczy CPU w double z położenia pod okiem, graf dodaje przesunięcie od tej bazy w osiach planety (`przes` / `v.delta`).
+  Hak `ladowisko.ocean` przesuwa siatkę i jej głębię, gradient zasila też światło walki. Geometria jezior ma mniejszą
+  amplitudę. Fale od wiatru są wizualne, fizyka nadal używa średniego lustra i swojego pola wyporu.
+- Pomiar w grze `node scripts/webgpu/plusk-gra.mjs --ocean --out .tmp/ocean-gpu/pomiar` (morze),
+  opcjonalnie `--tryb mars --miejsce jezioro`. Zegar biegnie w pomiarze, pauza tylko do par PNG.
+  `__gra.planeta21.ocean()` zwraca stan, licznik kroków i liczbę kaskad. Test `tests/planetaSeamlessOcean.test.mjs`.
+  Wyniki i sposób porównania w `docs/nowa-gra/OCEAN-FFT-2026-12-27.md`.
+- Rzeki w grze (Planeta 21 i Mars) korzystają z adaptacji [Salmon Run](https://github.com/petergpt/salmon-run/tree/47a7e3463c0968861c001becc584ace90245aae0)
+  Petera i współtwórców, MIT (`public/licencje/salmon-run.txt`). F2 → Nurt rzek (`rzekaGPU`) przełącza na żywo
+  „Bystrza i piana” (domyślne) oraz „Dotychczasowe fale”. Wpis tymczasowy do oceny wyglądu i kosztu przez użytkownika.
+  F2 → Lot planetarny → Mars · start nad rzeką działa także w układzie dużych planet.
+- `src/3d/ocean/rzeka.js` liczy profil wody w tym samym materiale i przebiegu głębi co grunt. Mapa żwiru i widmo
+  fal są wspólne z oceanem. Prędkość, głębokość i grawitacja planety wyznaczają miejsca, gdzie na płyciźnie tworzy się wał.
+  Za kamieniami piana i drobne grzbiety korzystają z odcisku głazu w `cienPokrycia.przeszkody` bez przesunięcia cienia.
+  `vKoryto` niesie odległość poprzeczną, drogę wzdłuż odcinka D8, przelicznik prędkości i wygaszenie przy połączeniu.
+  Zachowaj `poprawkaNurtu` z reszty po zaokrągleniu `u.cell` do f32. Bez niej piana skacze podczas ruchu oka.
+  Zegar gry napędza dwa zachodzące na siebie okna adwekcji. Fizyka, poziom wody, ślad kadłuba i pola trafień pozostają wspólne.
+- Próba `node scripts/webgpu/plusk-gra.mjs --rzeka --kadry blisko,brzeg,gora,kontrola --out .tmp/rzeka-gpu/planeta21`.
+  Opcje `--tryb marsRzeka` (duży układ), `--klip` (96 klatek), `--sceny lekka,dysze --fale` (reakcje w nurcie).
+  Test `tests/planetaSeamlessRzeka.test.mjs`, pomiary w `docs/nowa-gra/RZEKI-2026-12-27.md`.
+- F2 → Brzegi rzek (`brzegiRzek`) włącza na żywo łachy, otoczaki i powalone drzewa. Domyślne
+  „Kamienie i pnie” czekają na ocenę gęstości i kosztu przez użytkownika. Płaty dzielą próbkę rumoszu
+  i mapę cienia z głazami, a część zanurzona zostawia ślad dla piany. `brzegRzeki.js` liczy końce pnia
+  tylko przy sianiu, `pnieRzeki.js` daje jedną geometrię z oddzielnymi grupami konarów. Obie partie
+  wchodzą do rozgrzewki z grupą planety. To dekoracje, bez zmiany kolizji. Próba w grze
+  `node scripts/webgpu/plusk-gra.mjs --brzegi --rundy 6 --out .tmp/rzeka-gpu/brzegi`,
+  test `tests/planetaSeamlessBrzegi.test.mjs`.
 - Nadwyżka ponad 1250 m rośnie o 35%. Wszystkie 15 oktaw korzysta z szumu gradientowego 3D na
   czworościanach (`stok` na CPU, `rzezbaStoku` z pochodną w TSL). `OSIE` odbijają punkt i pochodną.
   `GRANIE` zawija dwie największe skale wokół `SZCZYT`, cień lokalny bierze cztery (`PASMO`). Całkowity
@@ -44,6 +83,20 @@ paths:
   Bez `dema/budynki-miasta/drzewa-liscie/` zostają trawy i kolor lasów (`stats().buki` wyłączone).
 - R przełącza światło pasm (`pasma.js`). Stoki i horyzont w pikselu z mipów wysokości lądu
   (`p.mapa`, R16F). Bez zmian siatki, chmur i próbnika. Test `--pasma` porównuje oba warianty.
+- Profil Marsa korzysta z adaptacji [Directed Desert](https://github.com/directed-games/directed-desert/tree/49e6893b8fb4a67647d85f477105966c90456b0b)
+  (MIT, IDNN Productions, `public/licencje/directed-desert.txt`). `wydmyPola` wybiera wspólne kierunki i okresy.
+  `wydmaPoprzeczna` i `profilPustyni` liczą ten sam zsyp, `pokryciePustyni` i `pokrycieWydmy` odpowiadają
+  masce mierzei i wygaszeniu wysokich wydm przy morzu w `probka`. Zmiana idzie jednocześnie do fizyki,
+  geometrii i uzupełnienia normalnej w pikselu. `piasekTSL.js` liczy smugi, zmarszczki w trzech skalach
+  i glinę. Fazy zmarszczek w `u.fazaPiasku` pochodzą z pozycji kamery w double, jak `u.wiatr`.
+  Opis i pomiar w `docs/nowa-gra/PUSTYNIA-2026-12-27.md`.
+- W grze `transportPiasku.js` i `transportPiaskuTSL.js` obsługują profile z `pustynia`. Pole
+  `wysokosc(xy, true)` daje wysokość w osiach stycznych i luźny osad. Mapa podąża skokami
+  za okiem. Przejście pakietów do nowej ramy ma przesunięcie policzone w double. Porywy mają
+  kierunek zmarszczek, silniki korzystają z `strugi.cele` i `strugi.piasek`. Zegar to `czasLotu`.
+  Oba kernele są w rozgrzewce, odczyt pakietów odbywa się w jednej siatce instancjonowanej.
+  Transport wpływa na obraz, profil lądowania i kolizje pozostają w rdzeniu. Przełącznik i pomiar
+  w regule `mars-proba`.
 - Menu „Pustynie” i test `--pustynie` mają 8 miejsc. `p.suche` (RGBA8) niesie suszę
   z cieniem opadowym, osad, solniska i odcień (255 = źródło). Susza steruje też frontami.
   `pole.js`, `pustyniaTSL.js` i `planeta.js` dzielą fazy wydm, erozję kanionu, poziom jeziora
@@ -76,7 +129,7 @@ paths:
   daje 29 ujęć od 2 m do 190 km bez chmur. Obie serie sprawdzają buki, przyciski i kompilacje po starcie.
 - `dalekiLas.js` rysuje buki za zasięgiem obrazków w pikselu gruntu, po horyzont. Czas rośnie z obrotami
   pętli, nie z warunkami w środku. Zasady i pomiary: `docs/nowa-gra/LAS-po-horyzont-2026-12-21.md`.
-- NOWA TRAWA (`trawa.js`, tylko Planeta 21 w grze: `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
+- NOWA TRAWA (`trawa.js`, Planeta 21 w grze i w lądowaniu Cytadeli, `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
   do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY.
   Użytkownik wybrał nową (2026-12-24). Dawne `trawa`, `kępy` i `runo` znikają z Planety 21 dopiero na jego słowo. Siana i rysowana jest tylko wybrana.
   - Barwa, światło, podmuch wiatru, płaty bujniejszej trawy i półcień lasu są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`,
@@ -90,7 +143,7 @@ paths:
   - Po przełączeniu F2 dawna trawa znika dopiero, gdy najbliższe piętro nowej jest zasiane (`gotowa`).
   - Każde źdźbło ma własny los i znika osobno, a te, które zostają, są szersze. Wspólne zanikanie całego piętra daje widoczną linię.
   - Test `trawaPlanety`. Granicę w ruchu mierzy zmiana obrazu między klatkami lotu w pasmach odległości: nie może mieć skoku.
-- GĘSTY LAS (`gestyLas.js`, tylko Planeta 21 w grze: `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
+- GĘSTY LAS (`gestyLas.js`, Planeta 21 w grze i w lądowaniu Cytadeli, `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
   dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY. Użytkownik
   wybrał gęsty razem z jego kosztem (2026-12-25). Dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają z Planety 21 dopiero na jego słowo.
   - Zestaw `assets/las/`: `las_buk.py -- galazki model obrazki` w Blenderze (kształt z Easy Tree, ok. 2 min), potem `node scripts/las-grupy.mjs`.

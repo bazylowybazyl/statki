@@ -3,6 +3,7 @@
 // tunelowania przy szybkich pociskach (krok do ~600 j.), przełączenie w biegu nie rusza pocisków w locie, rakiety z
 // czasem lotu z zasięgu, cel w ruchu trafiany z wyprzedzeniem. Przełączniki w grze (`src/gra/walka/przelaczniki.js`).
 import test from 'node:test';
+import { ZD_TRAF } from '../src/okrety-szkielet/walka/walka.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -198,7 +199,7 @@ test('cel w ruchu bokiem (150 j/s) na 50% zasięgu ×2: wyprzedzenie trafia w ob
       const vc = cel.model.bodies[0].vel; vc.x = 150; vc.y = 0; vc.z = 0;
       sc.krok();
       strz += W.nStrzalow;
-      for (let t = 0; t < W.nTrafien; t++) if (W.trafienia[t * 14 + 10] === cel.id) traf++;
+      for (let t = 0; t < W.nTrafien; t++) if (W.trafienia[t * ZD_TRAF + 10] === cel.id) traf++;
     }
     assert.ok(strz > 10, `${tryb}: strzały ${strz}`);
     assert.ok(traf / strz > 0.5, `${tryb}: trafienia ${traf}/${strz}`);
@@ -214,22 +215,16 @@ test('przełączniki w grze walki: trzy wpisy rejestru na żywo, domyślne ×2 /
   const n0 = zarejestrujPrzelacznikiWalki(R, (n) => zmiany.push({ ...n }));
   assert.deepEqual({ ...n0 }, { zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'zZasiegiem', zasoby: true });
   for (const { wpis } of PRZELACZNIKI_WALKI) { assert.equal(R.wpis(wpis.id).tryb, 'naZywo'); assert.ok(wpis.opis.length > 20); }
-  assert.ok(R.ustaw('zasiegDzial', 3));
+  assert.equal(R.ma('zasiegDzial'), false);
   assert.ok(R.ustaw('predkoscPociskow', 'stala'));
-  assert.deepEqual(zmiany.at(-1), { zasiegDzial: 3, zasiegRakiet: 3, predkosc: 'stala', zasoby: true });
-  assert.equal(R.ustaw('zasiegDzial', 7), false, 'wartość spoza opcji');
-  // adres narzędzi nadpisuje (tylko testy i zrzuty — użytkownikowi nie podajemy)
+  assert.deepEqual(zmiany.at(-1), { zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'stala', zasoby: true });
+  assert.equal(R.ma('zasiegRakiet'), false);
   const R2 = utworzRejestr({ magazyn: null, adres: '?zasiegDzial=1&zasiegRakiet=2' });
-  assert.deepEqual({ ...zarejestrujPrzelacznikiWalki(R2, () => {}) }, { zasiegDzial: 1, zasiegRakiet: 2, predkosc: 'zZasiegiem', zasoby: true });
+  assert.deepEqual({ ...zarejestrujPrzelacznikiWalki(R2, () => {}) }, { ...n0 });
   // nastawy startowe gry → zasięg PO mnożniku
   assert.equal(lotBroni(bronOkretu('railgun_mk2'), n0).zasieg, 9000); assert.equal(lotBroni(bronOkretu('special_yamato_l'), n0).zasieg, 12000);
   assert.equal(lotBroni(bronOkretu('special_yamato_cannon'), n0).zasieg, 14000);
-  assert.match(R.wpis('zasiegDzial').opis, /Yamato Capital .*14000/);
   assert.equal(lotBroni(bronOkretu('missile_rack'), n0).zasieg, 18000);
-  assert.deepEqual(R.wpis('zasiegRakiet').opcje.map((o) => o.wartosc), [1, 1.5, 2, 3]);
-  // rakiety ×1 bez słowa „dawny” (lot z zasięgu karty, nie dawne 9 s); działa ×1 — dawny
-  assert.ok(R.wpis('zasiegRakiet').opcje.every((o) => !/dawny/.test(o.etykieta)));
-  assert.ok(/dawny/.test(R.wpis('zasiegDzial').opcje[0].etykieta));
   assert.equal(zarejestrujPrzelacznikiWalki(null, () => {}).zasiegDzial, 4, 'bez rejestru — domyślne gry');
 });
 

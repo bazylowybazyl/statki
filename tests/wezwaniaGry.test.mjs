@@ -17,8 +17,15 @@ import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
 import { AKCJE_WEZWAN } from '../src/gra/wezwania/akcje.js';
 import { plytaRingu, plytaTN } from '../src/gra/wezwania/teren.js';
 import { OPIS } from '../src/gra/wezwania/sylwetki.js';
+import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
+import { B, barwyOkretu, scena3d, ustawBarwy } from '../src/gra/interfejs/barwy.js';
 
-const DANE = { skip: !saDaneOkretow && 'brak danych okrętów' }, DT = 1 / 60, FLOTA = { tn: ['bellator', 'hasta', 'custos'], mars: ['pancernik-mars', 'niszczyciel-mars', 'fregata-mars'] };
+const DANE = { skip: !saDaneOkretow && 'brak danych okrętów' }, DT = 1 / 60;
+const FLOTA = {
+  tn: ['pancernik-tn', 'niszczyciel-tn', 'fregata-tn'],
+  zlomiarze: ['bellator', 'hasta', 'custos'],
+  mars: ['pancernik-mars', 'niszczyciel-mars', 'fregata-mars']
+};
 const lista = [['a', 624, 392], ['b', 624, 392], ['c', 256, 144], ['c', 256, 144], ['c', 256, 144], ['d', 160, 72], ['d', 160, 72], ['d', 160, 72], ['d', 160, 72]].map(([klucz, m, szer]) => ({ klucz, m, szer }));
 const GRACZ = { x: 0, y: 0, kurs: 0.7, m: 1760, szer: 704 }, PUSTO = { kule: [], ringi: [] };
 const luka = (a, b) => -zachodzi(kola(a, new Float64Array(9)), kola(b, new Float64Array(9)), 0, [0, 0]);
@@ -65,7 +72,7 @@ test('ring: kanał lotu wolny wzdłuż osi, przez płytę nikt nie leci, nad dac
 });
 
 async function scena(frakcja = 'tn', wiecej = [], poza = [0, 0, 0, 0.6]) {
-  const gracz = `supercapital-${frakcja}`, modele = {}; for (const k of new Set([gracz, ...FLOTA[frakcja], ...wiecej])) modele[k] = await daneModelu(k);
+  const gracz = frakcja === 'zlomiarze' ? 'bellator' : `supercapital-${frakcja}`, modele = {}; for (const k of new Set([gracz, ...FLOTA[frakcja], ...wiecej])) modele[k] = await daneModelu(k);
   const sc = new ScenaSzkieletu(modele, { gracz, kukly: [], szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace' }); sc.gracz.ustawPoze(...poza);
   const S = { sc, zd: [], teren: PUSTO, W: null };
   S.W = new Wezwania(sc, frakcja, { dodaj: (k, m) => sc.dodajOkret(k, m), usun: (id) => sc.usunOkret(id), ai: (co, id, v) => sc.ai.rozkaz(co, id, v), teren: () => S.teren, zdarzenie: (co, q, opis) => S.zd.push([co, q.klucz, opis, +S.W.czas.toFixed(2)]) });
@@ -79,7 +86,7 @@ async function scena(frakcja = 'tn', wiecej = [], poza = [0, 0, 0, 0.6]) {
 const wszyscy = (W) => W.lista(W.typy.map((t) => t.ile));
 
 test('dolot na prawdziwej fizyce: każdy model staje w wyznaczonym miejscu', DANE, async () => {
-  for (const frakcja of ['tn', 'mars']) {
+  for (const frakcja of Object.keys(FLOTA)) {
     const { sc } = await scena(frakcja); sc.gracz.ustawPoze(0, 90000, 0, 0);
     for (const klucz of FLOTA[frakcja]) for (const D of [3600, 800]) {
       const b = biegDolotu(hamowanie(klucz), D), d = sc.dane(klucz), id = sc.dodajOkret(klucz, { x: -D, y: 0, z: 0, kurs: 0, vx: b.v0, dzialajacy: true, strona: 'tn', ai: false }), ok = sc.okrety.find((o) => o.id === id);
@@ -90,7 +97,7 @@ test('dolot na prawdziwej fizyce: każdy model staje w wyznaczonym miejscu', DAN
 });
 
 test('cała flota do mnie: wszyscy dolatują bez zderzeń, na czas, po jednym, i stoją w szyku z AI', DANE, async () => {
-  for (const frakcja of ['tn', 'mars']) {
+  for (const frakcja of Object.keys(FLOTA)) {
     const S = await scena(frakcja), { W, sc } = S, L = W.przyMnie(wszyscy(W)), za = W.zaIle(L), w = W.wezwij(L, 'przy'); assert.equal(w.ile, L.length); assert.deepEqual(w.brak, {}); assert.equal(W.wDrodze.length, L.length);
     assert.deepEqual(W.typy.map((t) => t.ile), REZERWA[frakcja].map((t) => t.ile)); const wyjscia = []; let n = sc.okrety.length;
     await S.bieg(za + 2, () => { if (sc.okrety.length !== n) { n = sc.okrety.length; wyjscia.push(W.czas); } });
@@ -125,7 +132,7 @@ test('z wrogiem w zasięgu eskorta walczy i omija kadłub gracza, potem wraca do
 
 test('okręty bez pola eskorty liczą się bit w bit tak samo', DANE, async () => {
   const stan = async (ruszaj) => {
-    const S = await scena('tn', ['iron-skull']), { sc } = S;
+    const S = await scena('tn', ['iron-skull', 'bellator', 'custos']), { sc } = S;
     for (const [k, x, y, strona] of [['bellator', 1500, 900, 'tn'], ['custos', -900, 700, 'tn'], ['iron-skull', 6000, 500, 'piraci'], ['bellator', 7000, -900, 'piraci']]) sc.dodajOkret(k, { x, y, z: 0, kurs: 0, dzialajacy: true, strona, ai: true });
     for (const ok of sc.okrety) if (ok.ai) ruszaj(ok.ai); for (let i = 0; i < 600; i++) sc.krok();
     return sc.okrety.map((o) => { const b = o.model.bodies[0]; return [b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.angVel.z, o.zerwLicz, o.strzalyLicz]; });
@@ -165,11 +172,11 @@ test('dolot w punkt, pauza, zajęte miejsce, brak miejsca, limit świata, gracz 
   // cała droga zajęta: odmowa z powodem, okręt zostaje w rezerwie
   S.teren = { kule: [{ id: 'x', nazwa: 'Mars', x: 0, y: 0, z: 0, R: 50000, atm: 0, ring: 0 }], ringi: [] }; const zle = W.przyMnie(W.lista([1, 0, 0])); assert.equal(zle[0].blad, 'Mars'); assert.deepEqual(W.wezwij(zle, 'przy'), { ile: 0, brak: { Mars: 1 } });
   // droga zajęta dopiero przy wyjściu: kilka prób, potem powrót do rezerwy
-  S.teren = PUSTO; W.wezwij(W.przyMnie(W.lista([0, 0, 1])), 'przy'); S.teren = { kule: [{ id: 'x', nazwa: 'Mars', x: 0, y: 0, z: 0, R: 50000, atm: 0, ring: 0 }], ringi: [] }; await S.bieg(14); assert.equal(W.wDrodze.length, 0); assert.deepEqual(S.zd.at(-1).slice(0, 3), ['brak', 'custos', 'Mars']); S.teren = PUSTO;
+  S.teren = PUSTO; W.wezwij(W.przyMnie(W.lista([0, 0, 1])), 'przy'); S.teren = { kule: [{ id: 'x', nazwa: 'Mars', x: 0, y: 0, z: 0, R: 50000, atm: 0, ring: 0 }], ringi: [] }; await S.bieg(14); assert.equal(W.wDrodze.length, 0); assert.deepEqual(S.zd.at(-1).slice(0, 3), ['brak', 'fregata-tn', 'Mars']); S.teren = PUSTO;
   // limit okrętów świata razem z tymi, które lecą
   const { okrety } = sc; sc.okrety = [...okrety, ...Array.from({ length: LIMIT_FLOT.okrety - okrety.length }, () => okrety[1])]; const w = W.wezwij(W.lista([0, 0, 3]).map((o, i) => ({ ...o, x: 9000 + i * 400, y: 0, z: 0, kurs: 0, blad: '' }))); assert.equal(w.ile, 1); assert.equal(w.brak.limit, 2); sc.okrety = okrety;
   // gracz skoczył: ten z „Zostań” czeka, ten przy graczu wraca do rezerwy, lecący w punkt zawraca
-  sc.gracz.ustawPoze(ESKORTA.daleko * 3, 0, 0, 0); W.rozkaz(q, 'zostan'); await S.bieg(1); assert.equal(q.stan, 'stoi'); await S.bieg(8); assert.deepEqual(S.zd.at(-1).slice(0, 3), ['brak', 'custos', 'daleko']); W.rozkaz(q, 'przy'); await S.bieg(0.1); assert.equal(q.stan, 'gotowy'); assert.equal(sc.okrety.length, 1);
+  sc.gracz.ustawPoze(ESKORTA.daleko * 3, 0, 0, 0); W.rozkaz(q, 'zostan'); await S.bieg(1); assert.equal(q.stan, 'stoi'); await S.bieg(8); assert.deepEqual(S.zd.at(-1).slice(0, 3), ['brak', 'fregata-tn', 'daleko']); W.rozkaz(q, 'przy'); await S.bieg(0.1); assert.equal(q.stan, 'gotowy'); assert.equal(sc.okrety.length, 1);
 });
 
 // Ring z jednym kanałem (oś przez zero, wzdłuż X, pół szerokości 1540 j.) i jedną bramą na x = 6000 (pół szerokości 1660 j.), która wychodzi w kosmos (+Y).
@@ -244,7 +251,17 @@ test('kiedy nikt nie doleci: skok, hipercruise, kolej, dok, nisko nad planetą, 
 test('klawisz G, sylwetki wszystkich okrętów rezerwy', async () => {
   assert.deepEqual(AKCJE_WEZWAN.map((a) => [a.id, a.rodzaj, ...a.klawisze]), [['wezwania.otworz', 'edge', 'KeyG']]);
   const { AKCJE_GRY, akcjaZbocza } = await import('../src/gra/akcje.js'); if (AKCJE_GRY.some((a) => a.id === 'wezwania.otworz')) assert.equal(akcjaZbocza('KeyG'), 'wezwania.otworz');
-  for (const { klucz } of [...REZERWA.tn, ...REZERWA.mars]) { assert.ok(OPIS[klucz].szer > 0); for (let i = 0; i < 12; i++) assert.ok(existsSync(`assets/interfejs/pole/${klucz}-${String(i).padStart(2, '0')}.webp`), `${klucz} ${i}`); }
+  for (const [frakcja, klucze] of Object.entries(FLOTA)) {
+    assert.deepEqual(REZERWA[frakcja].map((t) => t.klucz), klucze);
+    for (const klucz of klucze) {
+      assert.equal(barwyOkretu(MODELE_SZKIELETU[klucz]), frakcja);
+      assert.ok(OPIS[klucz].szer > 0);
+      for (let i = 0; i < 12; i++) assert.ok(existsSync(`assets/interfejs/pole/${klucz}-${String(i).padStart(2, '0')}.webp`), `${klucz} ${i}`);
+    }
+  }
+  ustawBarwy('zlomiarze');
+  assert.equal(B.zar, '#e0a31f'); assert.equal(scena3d().id, 'zlomiarze');
+  ustawBarwy('mars');
 });
 
 test('światło przylotu: narasta przed wyjściem, gaśnie po nim, w spoczynku nic nie rysuje, rozgrzewka przy ładowaniu', async () => {

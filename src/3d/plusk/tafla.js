@@ -162,9 +162,19 @@ export function taflaPlusku() {
 }
 
 /** Hak terenu (`ladowisko` sceny planety) z pluskiem dołożonym po dotychczasowym: strugi dysz, wrak i ślad burt zostają. */
-export function zPluskiem(baza, kod) {
+export function zPluskiem(baza, kod, zmarszczki = null) {
   return { ...baza,
-    grunt: (lok, v) => kod.grunt(baza.grunt(lok, v), v),
-    fale: kod.fale,
-    barwa: (lok, barwa, slonce, woda, mikro, cien) => kod.barwa(lok, baza.barwa(lok, barwa, slonce, woda, mikro, cien), slonce, woda, mikro, cien) };
+    grunt(lok, v) {
+      const p = kod.grunt(baza.grunt(lok, v), v);
+      return zmarszczki ? zmarszczki.grunt(p, v) : p;
+    },
+    fale(lok, piksel, u) {
+      let s = kod.fale(lok, piksel, u);
+      if (baza.fale) s = s.add(baza.fale(lok, piksel, u));
+      return zmarszczki ? s.add(zmarszczki.fale(lok, piksel, u)) : s;
+    },
+    barwa(lok, barwa, slonce, woda, mikro, cien) {
+      const w = zmarszczki ? zmarszczki.barwa(lok, barwa, slonce, woda, mikro, cien) : barwa;
+      return kod.barwa(lok, baza.barwa(lok, w, slonce, woda, mikro, cien), slonce, woda, mikro, cien);
+    } };
 }

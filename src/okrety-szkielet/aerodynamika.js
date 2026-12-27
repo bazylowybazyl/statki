@@ -3,7 +3,7 @@
 // przenosi przygotujLot. Kąty w radianach, ciśnienie w Pa, strumień w W/m².
 import { falaCiala, gestoscOdczuwalna, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
 import { LOT_LOKALNY, gestoscPowietrza } from '../game/planeta21/uklad.js';
-import { SKRZYDLO } from './skrzydlaAtlasa.js';
+import { KLAPY } from './klapy.js';
 import { MAX_KAT, wyrownajKadlub } from './obrotKadluba.js';
 import { oporBryly } from './oporPowietrza.js';
 
@@ -50,6 +50,23 @@ export function rozkazLotu(p, co, s) {
   return true;
 }
 
+// Ogień należy do wejścia w atmosferę. W gęstym powietrzu przy ziemi okręt lata z prędkościami, przy których prawdziwy
+// kadłub by się palił, więc żar gaśnie z gęstością (0,04–0,4 kg/m³: na Ziemi od 25 do 10 km), a zwykły ciąg W nie grzeje
+// na żadnej wysokości (zgłoszenie użytkownika 2026-12-23: „statek się ciągle pali atmosferycznie”).
+function strumienZaru(a, v, promien) {
+  a.strumien = 1.74e-4 * Math.sqrt(a.rho / promien) * v * v * v;
+  const wysoko = a.rho > 0 ? sat(Math.log(0.4 / a.rho) / Math.LN10) : 0;
+  return wysoko * sat(a.strumien / 68000) * sat((a.tempFali - 1380) / 1850);
+}
+
+/** Żar 0…1, do którego dąży bryła o promieniu czoła `promien` [m] przy prędkości `v`. `a` ma już powietrze (`powietrzeCiala`).
+ * Jeden wzór dla okrętu i dla każdego odłamu: mniejszy promień grzeje się mocniej. */
+export function grzaniePowietrza(k, a, v, promien) {
+  if (!(a.rho > 0) || v < 500) return 0;
+  falaCiala(k, a, v, promien);
+  return strumienZaru(a, v, promien);
+}
+
 // Osiowe i poprzeczne obciążenie dużego kadłuba. S/m [m²/kg] oraz
 // współczynniki są przybliżeniem dla Atlasa, masa w silniku belek jest
 // w jednostkach gry. Wektor nośności jest prostopadły do prędkości.
@@ -68,20 +85,20 @@ export function oplyw(p, s, dt) {
   const q = a.q = 0.5 * opor * v2;
   const mach = a.mach = rho > 0 ? v / a.dzwiek : 0;
   a.alfa = Math.atan2(-gora, Math.max(0.001, naprzod));
-  // Ochrona siłowników przed nadmiernym naporem. Żądanie K zostaje.
-  const otwarcie = sat((225000 - q) / 140000) * sat((4.7 - mach) / 2.8);
-  a.klapy = zbliz(a.klapy, a.klapyWl ? otwarcie : 0, dt * 0.78);
-  const rozwarcie = Math.sin(SKRZYDLO.kat * a.klapy);
+  // Ochrona siłowników przed nadmiernym naporem. Żądanie K zostaje. Hamowanie (S) w powietrzu podnosi pancerz samo.
+  const otwarcie = sat((KLAPY.naporDo - q) / (KLAPY.naporDo - KLAPY.naporOd));
+  const chce = a.klapyWl || (s.hamulec && !a.naGruncie && v > 70 && q > 900);
+  a.klapy = zbliz(a.klapy, chce ? otwarcie : 0, dt / KLAPY.czas);
   const napor = q * 0.00086;
   // Za kątem krytycznym maleje nośność, pozostaje opór płyty.
-  const alfa = a.alfa + 0.035 + rozwarcie * 0.082;
+  const alfa = a.alfa + 0.035 + a.klapy * KLAPY.nosnosc;
   const przeciag = sat((Math.abs(alfa) - 0.245) / 0.29);
   const cl = (1 - 0.84 * przeciag) * ogranicz(alfa * 4.3, -1.12, 1.38)
     * sat(2 * naprzod) / (1 + 0.23 * mach * mach);
   const lift = a.reczny ? napor * cl : 0;
   a.nosna = lift;
   a.przeciagniecie = a.reczny && rho > 0.12 && v > 38 && (przeciag > 0.54 || (v < 105 && a.vz < -4));
-  const cd = 0.078 + 1.10*gora*gora + 0.59*bok*bok + 0.55*rozwarcie*rozwarcie +
+  const cd = 0.078 + 1.10*gora*gora + 0.59*bok*bok + KLAPY.opor*a.klapy*a.klapy +
     0.058 * Math.exp(-((mach - 1.12) ** 2) / 0.112) + (a.reczny ? 0.058*cl*cl : 0);
   // Opór kwadratowy z rozwiązaniem analitycznym dla stałych ρ i Cd.
   const bryla = oporBryly(p);
@@ -99,8 +116,7 @@ export function oplyw(p, s, dt) {
   // Promień krzywizny rośnie od krawędzi natarcia do płaskiego dna.
   const promien = 32 + 185 * gora*gora;
   falaCiala(p.k, a, v, promien);
-  a.strumien = 1.74e-4 * Math.sqrt(rho / promien) * v2 * v;
-  const grzanie = sat(a.strumien / 68000) * sat((a.tempFali - 870) / 1850);
+  const grzanie = strumienZaru(a, v, promien);
   a.zar += (grzanie - a.zar) * (1 - Math.exp(-dt * (grzanie > a.zar ? 3.8 : 0.78)));
   a.predkosc = v;
   // Kierunek strumienia w ramie kadłuba, niezależny od kamery.

@@ -488,6 +488,25 @@ export class OsrodekPlanety {
     const t = Math.min(1, vt / s); A[o + 6] += (tx / l * t - A[o + 6]) * k; A[o + 7] += (ty / l * t - A[o + 7]) * k; A[o + 8] += (tz / l * t - A[o + 8]) * k;
   }
 
+  /**
+   * Spadający wrak uderza w ziemię (punkt i prędkość w ramie planety, `r` — promień ciała, `v` — prędkość wyrzutu): jedno wielkie zdarzenie
+   * od razu przy styku. Węzły połamanego, rzadkiego szkieletu same sypią tylko kępki, a z daleka uderzenie ginęło. Obraz, bez wpływu na ciało.
+   */
+  rozbryzg(x, y, z, r, v, vx, vy, vz) {
+    if (!this.jest) return false;
+    this._rzut(x, y, z);
+    const G = this.grunt, u = this._u, w = this._v, A = this.grupy;
+    if (!G.wPolu(u, w)) return false;
+    G.probkaW(u, w);
+    if (G.lustro[G.c] > -1e8) return false;                                    // wodę rzuca plusk
+    let g = 0;
+    for (let i = 0; i < GRUPY; i++) { if (A[i * GF + 1] === 0) { g = i; break; } if (A[i * GF + 1] < A[g * GF + 1]) g = i; }
+    // Poślizg najwyżej do 0,45: powyżej obraz robi z wyrzutu dwa odkosy bruzdy zamiast wieńca.
+    const o = g * GF, d = Math.sqrt(x * x + y * y + z * z), n = (vx * x + vy * y + vz * z) / (d * d), tx = vx - n * x, ty = vy - n * y, tz = vz - n * z, s = 0.45 / Math.max(1, Math.sqrt(vx * vx + vy * vy + vz * vz));
+    A[o] = G.rodzaj[G.c]; A[o + 1] = 0.02 * r * r * r; A[o + 2] = u; A[o + 3] = w; A[o + 4] = v; A[o + 5] = r; A[o + 6] = tx * s; A[o + 7] = ty * s; A[o + 8] = tz * s; A[o + 9] = this.czas - 1;
+    return true;
+  }
+
   // Dojrzałe grupy stają się zdarzeniami dla obrazu.
   _zamknij() {
     const A = this.grupy, G = this.grunt, B = G.baza, R = this.k.R, Z = this.zd;

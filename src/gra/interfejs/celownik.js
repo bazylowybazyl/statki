@@ -21,7 +21,7 @@ export function utworzCelownik() {
     /** Prostokąt celownika [px]: { x0, y0, x1, y1 } — pole, na które nie wchodzą napisy. */
     pole: { x0: 0, y0: 0, x1: 0, y1: 0 },
     /** o: { x, y (px), odl (j.), poza, zimny, auto (żadnej broni w ręce, bo strzela automat), bronie (lista), n, zasieg, tarcza, kadlub (0…1), dt } */
-    uloz(g, E, o) {
+    uloz(g, E, o, panel = null) {
       const u = E.u, n = Math.min(NAJWIECEJ, o.n), r = (25 + 12 * rozwarcie) * u, X = r + 19 * u;
       if (_p.n !== n || _p.poza !== o.poza || _p.zas !== o.zasieg || _p.zimny !== o.zimny || _p.k !== (n ? o.bronie[0].krotko : '')) {
         _p.n = n; _p.poza = o.poza; _p.zas = o.zasieg; _p.zimny = o.zimny; _p.k = n ? o.bronie[0].krotko : '';
@@ -29,9 +29,11 @@ export function utworzCelownik() {
       }
       let szer = szerTekstu(g, podpis, 15 * u);
       for (let i = 0; i < n; i++) szer = Math.max(szer, (19 + K * 22 + 16) * u + szerTekstu(g, o.bronie[i].nazwa, 17 * u) + szerTekstu(g, 'brak mocy', 16 * u));
-      O.lewo = o.x + X + szer > E.W - 10 * u;
       const P = O.pole, bok = X + 60 * u, wys = (27 * n + 30) / 2 * u, gora = Math.max(26 * u, wys);
-      O.dol = O.lewo ? o.x + bok > E.W - 4 * u : o.x - bok < 4 * u; O.zsun = Math.max(0, gora + 4 * u - o.y);
+      // Na lewo od półkul brzegiem dla opisu broni jest panel. Sam celownik nadal może przejść po mapie.
+      const brzeg = panel && o.x < panel.x0 && o.y + gora >= panel.y0 && o.y - gora <= panel.y1 ? panel.x0 : E.W;
+      O.lewo = o.x + X + szer > brzeg - 10 * u;
+      O.dol = O.lewo ? o.x + bok > brzeg - 4 * u : o.x - bok < 4 * u; O.zsun = Math.max(0, gora + 4 * u - o.y);
       const przy = O.dol ? r + 8 * u : bok;
       P.x0 = o.x - (O.lewo ? X + szer : przy); P.x1 = o.x + (O.lewo ? przy : X + szer); P.y0 = o.y - gora; P.y1 = o.y + Math.max(30 * u, wys + 4 * u) + O.zsun + (O.dol ? 46 * u : 0);
       return P;

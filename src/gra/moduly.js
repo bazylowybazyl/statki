@@ -38,6 +38,7 @@
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i znaki wrogich maszyn; namiar T / Tab, skan X i czujniki — tylko okręty),
+// punktCelownika() (moduł walki, punkt sceny bez wstrząsu), odczucie (znacznik i zgłoszenia do rigu),
 // komunikat(txt, 'info' | 'ok' | 'warn', sekundy) (moduł interfejsu: wiersz nad taśmą broni; przy celowniku — `komunikatWalki`),
 // scenaEkranu ({ scena, kamera } — ekran na całym oknie rysuje swoją scenę zamiast świata, gra pod nim biegnie dalej; null — świat;
 // otwieranie i zamykanie ekranów — `src/gra/interfejs/ekran.js`, reguła `ekrany-gry`),
@@ -84,6 +85,7 @@
 import { startModulow, hakModulow, akcjaModulow, wskaznikModulow, linieHudModulow, hakiNarzedziModulow } from './hakiModulow.js';
 import { modulNapedu } from './naped/modul.js';
 import { modulWalki } from './walka/modul.js';
+import { modulOdczucia } from './walka/odczucieStrzalow.js';
 import { modulInterfejsu } from './interfejs/modul.js';
 import { modulPylu } from './pyl/modul.js';
 import { modulSlonca } from './slonce/modul.js';
@@ -111,6 +113,7 @@ import { modulBomb } from './bomby/modul.js';
 import { modulMysliwcow } from './mysliwce/modul.js';
 import { modulPerf } from './perf/modul.js';
 import { modulPlanety } from './planeta21/modul.js';
+import { modulSpadania } from './spadanie/modul.js';
 import { modulRozmycia } from './rozmycie/modul.js';
 import { modulMapy } from './mapa/modul.js';
 import { modulWezwan } from './wezwania/modul.js';
@@ -124,12 +127,12 @@ import { modulUzbrojenia } from './uzbrojenie/modul.js';
  * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
  * mapa układu, wezwania okrętów i uzbrojenie w doku — ekrany na całe okno i warstwa nad walką (przed interfejsem: pas widzi, co jest otwarte),
  * reżyser kadru w ringu (po stoczni, torze i dworcach: jeden ring i jedne przełączniki; zaraz po kadrze bitwy: te same cele tej klatki),
- * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+ * po interfejsie rysuje się znacznik trafienia, a panel F2 zbiera przełączniki wszystkich modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSwiatel, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulSpadania, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSwiatel, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulOdczucia, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

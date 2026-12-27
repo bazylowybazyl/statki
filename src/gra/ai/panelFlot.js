@@ -6,15 +6,16 @@ import { LIMIT_FLOT } from '../../okrety-szkielet/swiat/floty.js';
 
 const STRONY = ['tn', 'piraci'];
 const NAZWY = { tn: 'Moja flota', piraci: 'Wróg' };
-const ROZMIARY = [0, 1, 3, 5, 10, 15, 20];
+const ROZMIARY = [0, 1, 3, 5, 10, 15, 20, 25, 30];
 const IKONA = '<svg aria-hidden="true" viewBox="0 0 24 20" fill="currentColor"><path d="M12 0l5 13-5-3-5 3zM5 8l4 12-4-3-5 3zm14 0 5 12-5-3-4 3z"/></svg>';
 
-/** Od piątki jeden Atlas i eskorta. W każdym pełnym cyklu po jednym okręcie bojowym pozostałych modeli. */
-export function gotowaFlota(modele, n) {
+/** Na poligonie Terra Nova przeciw Złomiarzom. Od piątki dołączają Atlas i Iron Skull. */
+export function gotowaFlota(modele, n, strona = 'tn') {
   const lista = [];
-  if (n >= 5 && modele.atlas) lista.push('atlas');
-  const eskorta = ['bellator', 'hasta', 'custos', 'iron-skull'].filter((k) => modele[k]);
-  if (!eskorta.length && modele.atlas) eskorta.push('atlas');
+  const swoi = strona === 'tn', lider = swoi ? 'atlas' : 'iron-skull';
+  if (n >= 5 && modele[lider]) lista.push(lider);
+  const eskorta = (swoi ? ['pancernik-tn', 'niszczyciel-tn', 'fregata-tn'] : ['bellator', 'hasta', 'custos']).filter((k) => modele[k]);
+  if (!eskorta.length && modele[lider]) eskorta.push(lider);
   for (let i = 0; eskorta.length && lista.length < n; i++) lista.push(eskorta[i % eskorta.length]);
   return lista;
 }
@@ -39,7 +40,8 @@ function sylwetka({ W, H, top }) {
 
 function wiersz(k, d) {
   const wieze = wiezeModelu(d);
-  const opis = wieze.every((w) => w.grupa === GRUPY.OBRONA) ? 'Tylko obrona punktowa' : MODELE_SZKIELETU[k].klasa;
+  const model = MODELE_SZKIELETU[k];
+  const opis = wieze.every((w) => w.grupa === GRUPY.OBRONA) ? 'Tylko obrona punktowa' : model.klasa + (model.zlomiarze ? ' · Złomiarze' : k.endsWith('-tn') ? ' · Terra Nova' : '');
   const kolumna = (s) => {
     const nazwa = `${d.nazwa} · ${NAZWY[s]}`;
     return `<div class="${s}" data-strona="${s}">
@@ -58,10 +60,11 @@ function wiersz(k, d) {
 }
 
 export function panelFlot(ctx) {
-  const { fiz, F } = ctx;
-  const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => fiz.modele[k]);
-  // duży model, którego ta gra nie wczytała (`naZyczenie`): panel mówi, gdzie go włączyć
-  const brak = Object.keys(MODELE_SZKIELETU).filter((k) => MODELE_SZKIELETU[k].naZyczenie && !fiz.modele[k]).map((k) => MODELE_SZKIELETU[k].nazwa).join(', ');
+  const { fiz, F, przelaczniki: R } = ctx;
+  const superkapital = R.wartosc('superkapitalBitwy');
+  const modele = { ...fiz.modele };
+  const klucze = Object.keys(MODELE_SZKIELETU).filter(k => modele[k]);
+  const nastawy = R.lista('floty');
   const przycisk = document.createElement('button');
   przycisk.id = 'floty-przycisk';
   przycisk.innerHTML = 'Bitwa testowa <b>[</b>';
@@ -78,6 +81,8 @@ export function panelFlot(ctx) {
       <button data-zamknij aria-label="Zamknij panel flot" title="Zamknij: [ albo Esc">×</button>
     </header>
     <div class="stan">Na polu <b class="tn"></b><b class="piraci"></b><span></span></div>
+    <div class="nastawy-ai">${nastawy.map(p => `<div title="${p.opis}"><span>${p.nazwa}</span>
+      ${p.opcje.map(o => `<button data-ai="${p.id}" data-wartosc="${o.wartosc}">${o.etykieta}</button>`).join('')}</div>`).join('')}</div>
     <div class="tryb">
       <button data-tryb="jeden">Dodaj okręt</button>
       <button data-tryb="sklad">Skład flot</button>
@@ -92,14 +97,32 @@ export function panelFlot(ctx) {
     </div>
     <button class="bitwa" data-bitwa></button>
     <div class="info" role="status"></div>
-    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Liczby dotyczą tylko okrętów AI. ${brak ? `${brak}: włącz w F2, „Superkapitał w bitwie testowej”. ` : ''}<button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
+    <footer>Nowa bitwa przywraca twój okręt i zeruje pomiar. Limit wynosi ${LIMIT_FLOT.okrety} okrętów AI łącznie. <span class="brak"></span><button data-reset>Przywróć kukły <kbd>F9</kbd></button></footer>`;
   for (const b of [przycisk, ...el.querySelectorAll('button')]) { b.type = 'button'; b.tabIndex = -1; }
   document.body.append(przycisk, el);
   const szukaj = (s) => el.querySelector(s);
   const info = szukaj('.info'), bitwa = szukaj('[data-bitwa]');
   const swoi = szukaj('.stan .tn'), wrogowie = szukaj('.stan .piraci'), inne = szukaj('.stan span');
   let tryb = 'jeden', rozmiar = 5, czeka = false;
-  const floty = { tn: gotowaFlota(fiz.modele, rozmiar), piraci: gotowaFlota(fiz.modele, rozmiar) };
+  function dostepneModele() {
+    const brak = [];
+    for (const k of klucze) {
+      if (!MODELE_SZKIELETU[k].naZyczenie) continue;
+      const dostepny = k === fiz.kluczGracza || superkapital === 'oba' || superkapital === k;
+      szukaj('[data-model="' + k + '"]').hidden = !dostepny;
+      if (dostepny) modele[k] = fiz.modele[k];
+      else { delete modele[k]; brak.push(MODELE_SZKIELETU[k].nazwa); }
+    }
+    szukaj('.brak').textContent = brak.length ? 'Superkapitały dostępne po włączeniu w F2 — ' + brak.join(', ') + '. ' : '';
+  }
+  dostepneModele();
+  const floty = { tn: gotowaFlota(modele, rozmiar, 'tn'), piraci: gotowaFlota(modele, rozmiar, 'piraci') };
+  F.naZmianeOkretow.push(co => {
+    if (co !== 'gracz') return;
+    dostepneModele();
+    for (const s of STRONY) floty[s] = floty[s].filter(k => modele[k]);
+    if (!el.hidden) odswiez();
+  });
   const pisz = (pole, t) => { if (pole.textContent !== t) pole.textContent = t; };
 
   function liczniki() {
@@ -115,6 +138,7 @@ export function panelFlot(ctx) {
 
   function odswiez() {
     el.dataset.tryb = tryb;
+    for (const b of el.querySelectorAll('[data-ai]')) b.setAttribute('aria-pressed', String(R.wartosc(b.dataset.ai) === b.dataset.wartosc));
     el.setAttribute('aria-busy', String(czeka));
     for (const b of el.querySelectorAll('button[data-tryb]')) b.setAttribute('aria-pressed', String(b.dataset.tryb === tryb));
     for (const b of el.querySelectorAll('[data-ile]')) b.setAttribute('aria-pressed', String(+b.dataset.ile === rozmiar));
@@ -170,6 +194,7 @@ export function panelFlot(ctx) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset, k = b.closest('[data-model]')?.dataset.model, s = b.closest('[data-strona]')?.dataset.strona;
+    if (d.ai) { R.ustaw(d.ai, d.wartosc); odswiez(); return; }
     if ('zamknij' in d) return przelacz(false);
     if ('reset' in d) { przelacz(false); return F.reset(); }
     if ('perf' in d) { ctx.hak.perf?.pokaz(document.getElementById('perf-gry').hidden); return; }
@@ -179,11 +204,11 @@ export function panelFlot(ctx) {
     if (d.tryb) tryb = d.tryb;
     if (d.ile) {
       rozmiar = +d.ile;
-      for (const strona of STRONY) floty[strona] = gotowaFlota(fiz.modele, rozmiar);
+      for (const strona of STRONY) floty[strona] = gotowaFlota(modele, rozmiar, strona);
       tryb = 'sklad';
     }
     if (d.mars) {
-      floty[d.mars] = flotaMarsa(fiz.modele);
+      floty[d.mars] = flotaMarsa(modele);
       rozmiar = null;
       tryb = 'sklad';
     }

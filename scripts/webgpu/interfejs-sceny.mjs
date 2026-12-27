@@ -4,9 +4,31 @@ export const sceny = (S) => {
   const okno = async (w, h) => { await cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await czekaj(700); };
   const med = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : NaN; };
   return {
+    /** Domyślny start przy ringu Ziemi. Jeden impuls X ma uruchomić oba skany. */
+    async orbita() {
+      await nadPolem();
+      const numer = (await stan()).skaner.numer;
+      await klawisz('x');
+      const doPostepu = async (prog) => {
+        const koniec = Date.now() + 30000;
+        for (;;) {
+          const s = (await stan()).skanPlanety;
+          if (!s || s.postep >= prog || Date.now() >= koniec) return s;
+          await klatki(4);
+        }
+      };
+      const fala = await doPostepu(0.5);
+      if (!warunek(fala?.id === 'earth' && fala.odkryte.length > 0, 'brak skanu orbitalnego Ziemi')) return;
+      await zrzut('05-orbita-fala');
+      const wynik = await doPostepu(1);
+      await zrzut('06-orbita-wynik');
+      raport.sceny.orbita = { fala, wynik };
+      warunek((await stan()).skaner.numer > numer, 'skan orbitalny nie uruchomił skanu kontaktów');
+      warunek(wynik?.postep === 1 && wynik.odkryte.length > fala.odkryte.length, 'fala nie odkryła kolejnych miejsc na południu');
+    },
     /** Bitwa: swoi i wrogowie z AI, namiar, ogień z ręki, trafienia na obrysie tarczy. */
     async bitwa() {
-      await evaluate(`${G}.wnetrze.F.floty({ tn: ['bellator', 'custos', 'custos'], piraci: ['bellator', 'bellator', 'iron-skull'], odNowa: true }).then(() => 1)`, 60000);
+      await evaluate(`${G}.wnetrze.F.floty({ tn: ['pancernik-tn', 'niszczyciel-tn', 'fregata-tn'], piraci: ['bellator', 'bellator', 'iron-skull'], odNowa: true }).then(() => 1)`, 60000);
       await czekaj(1500); await klawisz('Tab', 'Tab'); const p = await json(`(() => { const c = ${IF}.celNamiaru(); return c ? ${IF}.rzut(c.klucz) : null; })()`); await nadPolem(p ? Math.min(W - 80, Math.max(80, p.x)) : W / 2, p ? Math.min(H * 0.7, Math.max(60, p.y)) : H / 3);
       await zrzut('10-bitwa-start'); await mysz('mousePressed', p?.x || W / 2, p?.y || H / 3, { button: 'left', buttons: 1, clickCount: 1 }); await czekaj(5000); await zrzut('11-bitwa-ogien'); await mysz('mouseReleased', p?.x || W / 2, p?.y || H / 3, { button: 'left', clickCount: 1 });
       await czekaj(6000); await zrzut('12-bitwa-dalej'); const s = await stan(); raport.sceny.bitwa = { pas: s.pas, nakladka: s.nakladka, znaki: s.znaki.length, pomiar: s.pomiar };
@@ -39,7 +61,17 @@ export const sceny = (S) => {
     /** Wezwania: karta przeciągnięta w pole, cała flota do gracza. */
     async wezwania() {
       await klawisz('g', 'KeyG'); await czekaj(700); await zrzut('50-wezwania'); warunek((await stan()).warstwa === 'wezwania', 'wezwania się nie otworzyły');
-      const k = await json(`(() => { const r = document.querySelector('.wz-karta').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`), x = W * 0.68, y = H * 0.34;
+      const k = await json(`(() => { const r = document.querySelector('.wz-karta').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      // W R01 górna część ekranu jest nad horyzontem, w kosmosie prawą stronę może zajmować Ziemia.
+      const miejsce = await json(`(() => {
+        const { pole, W } = ${G}.wezwania.wnetrze();
+        for (const h of [0.34, 0.54, 0.60, 0.66]) for (const u of [0.68, 0.32]) {
+          const x = ${W} * u, y = ${H} * h, p = pole.naSwiat(x, y, {});
+          if (p && !W.rozstaw([{ ...W.lista([1])[0], ...p, kurs: W.gracz().kurs }])[0].blad) return [x, y];
+        }
+      })()`);
+      if (!miejsce) throw new Error('Brak wolnego miejsca w kadrze do przeciągnięcia karty');
+      const [x, y] = miejsce;
       await mysz('mouseMoved', k[0], k[1]); await mysz('mousePressed', k[0], k[1], { button: 'left', buttons: 1, clickCount: 1 }); for (let i = 1; i <= 12; i++) { await mysz('mouseMoved', k[0] + (x - k[0]) * i / 12, k[1] + (y - k[1]) * i / 12, { button: 'left', buttons: 1 }); await klatki(2); }
       await zrzut('51-wezwania-niesiony'); await mysz('mouseReleased', x, y, { button: 'left', clickCount: 1 }); await czekaj(1200); await zrzut('52-wezwania-zapowiedz'); let q = await json(`${G}.wezwania.stan()`); warunek(q.okrety.some((o) => o.stan !== 'gotowy'), 'przeciągnięty okręt nie leci');
       await evaluate(`document.querySelector('.wz-flota.do')?.click()`); await czekaj(3000); await zrzut('53-wezwania-flota'); await czekaj(17000); await zrzut('54-wezwania-stoja'); q = await json(`${G}.wezwania.stan()`); raport.sceny.wezwania = q.okrety.map((o) => `${o.klucz}${o.numer} ${o.stan}`);

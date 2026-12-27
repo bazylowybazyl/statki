@@ -38,6 +38,7 @@ paths:
 - ROZRUCH I GASZENIE idą za automatem zasilania: lampy kadłuba za falą światła od reaktora (`mocObwodu`), sekcja po sekcji, reflektory po nich, a snop rośnie od lampy (`POLE.SNOP`). Gaśnie od krańców, szkła dogasają żarem.
 - TRAFIENIE: lampy obok gasną na 0,1 s razem do trzeciej części (`zapasc`), potem mrugają losowo. Lampa znika z odpadłą płytą i gaśnie na wygiętej o ponad 35°, na wraku zostają ciemne obudowy.
 - FRAKCJE (`frakcje.js`, po modelu): Terra Nova biała i szybka, Mars bursztynowy i powolny, piraci nierówno, z przygaśnięciami przy zapalaniu i krzywo wiszącymi małymi lampami, cywile słabiej i cieplej.
+- Złomiarze (`zlomiarze` w rejestrze okrętów) mają własne ciepłe reflektory i mocniejsze podświetlenie ciemnego pokładu. Przy wyznaczaniu miejsc opraw stałe rury torped (`tuba`, m.in. na dziobie Veloksa) zajmują miejsce zgodnie z bryłą kadłuba. Tylko ruchome wieże potrzebują zapasu na obrót lufy.
 - REFLEKTOR ZA KURSOREM: łuk ±60° w bok i ±40° w pionie, nie niżej niż własny pokład (`dol` w tabeli), sprężyna do 2,2 rad/s, kierunek przycięty do łuku w każdej klatce. Cel daje `src/gra/swiatla/celowanie.js`: okręt, grunt albo płaszczyzna na wysokości gracza.
 - LAMPA MODELU ŚWIECI STALE: jej emisja jest wspólna dla okrętu (kanał `NAV` w `zasilanie.js`), mruga szkło i światło z rekordu.
 

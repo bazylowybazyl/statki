@@ -16,7 +16,8 @@ import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
 import { DRZEWOSTAN, gestyLas, ODSTEP_PNI } from './gestyLas.js';
 import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
-import { osady, pokryciePustyni, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
+import { osady, pokryciePustyni, pokrycieWydmy, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
+import { ZMARSZCZKI_PIASKU } from './piasekTSL.js';
 import { profilPolarny, swiatloPolarne } from './polarneTSL.js';
 import { STREFA, ZAKOLA } from './dorzecza.js';
 import { daneKarty } from './daneKarty.js';
@@ -40,7 +41,7 @@ import { GORY } from '../../src/game/planeta21/goryPomiaru.js';
 import { If, Loop, dFdx, dFdy } from 'three/tsl';
 import * as TSL from 'three/tsl';
 import { GRAN, KATY, PASY, PROBEK_MIN, PROBEK_PELNA, PASMO, OKRES, WZMOCNIENIE,
-  kierunek, GRANIE, SZCZYT, LUK, PION, WYDMY, ZMARSZCZKI, WAGI_EROZJI, ZEBRA, fazaWiatru, PAK, BRYLA, ZASPA, ZBOCZE } from './pole.js';
+  kierunek, GRANIE, SZCZYT, LUK, PION, wydmyPola, ZMARSZCZKI, WAGI_EROZJI, ZEBRA, fazaWiatru, PAK, BRYLA, ZASPA, ZBOCZE } from './pole.js';
 
 export const jedenMinus = x => float(1).sub(x);
 // Wysokość [km] liczona od zera warstwy chmur, zwykle od poziomu morza.
@@ -102,7 +103,7 @@ function zakola(adres, t, pochodna = false) {
   return pochodna ? ds.mul(e.pow2()).sub(suma.mul(24).mul(e).mul(u.pow2().pow2()).mul(u)) : suma.mul(e.pow2());
 }
 
-function odlegloscRzeki(tex, xy, adres, cosLat, krok, v) {
+function odlegloscRzeki(tex, xy, adres, cosLat, krok, v, poprawka) {
   const cell = floor(xy.add(0.5)).toVar();
   const brzeg = vec3(1, 0, 0).toVar();
   const segment = vec4(0).toVar();
@@ -128,6 +129,7 @@ function odlegloscRzeki(tex, xy, adres, cosLat, krok, v) {
   }
   const lustro = float(0).toVar();
   v.nurt.assign(vec4(0));
+  if (poprawka) v.koryto.assign(vec4(0));
   If(brzeg.x.lessThan(STREFA), () => {
     const start = segment.xy, t = segment.z;
     const kod = floor(textureLoad(tex.odcinki, adres(start)).mul(255).add(0.5)).toVar();
@@ -143,6 +145,18 @@ function odlegloscRzeki(tex, xy, adres, cosLat, krok, v) {
     lustro.assign(mix(h0, h1, t.mul(odplyw)));
     const spadek = h0.sub(h1).mul(odplyw).div(length(wektor).mul(krok));
     v.nurt.assign(vec4(normalize(wektor), spadek, segment.w));
+    if (poprawka) {
+      // Etykieta strugi w poprzek zakola i droga wzdłuż odcinka D8. Obie
+      // w metrach siatki mapy. Z zamienia prędkość styczną na przyrost Y.
+      const dl = max(length(dir), 1).toVar();
+      const bok = vec2(dir.y.negate(), dir.x);
+      // Poprawka w metrach siatki mapy. Przy przesunięciu wzdłuż
+      // odcinka sama oś zakola przesuwa się w bok o k razy tę drogę.
+      const dy = dot(poprawka, dir).div(dl);
+      const x = dot(brzeg.yz.mul(krok).add(poprawka), bok).div(dl).sub(k.mul(dy));
+      v.koryto.assign(vec4(x, t.mul(dl).mul(krok).add(dy), dl.div(max(length(wektor), 0.01)),
+        smoothstep(0, 0.004, min(t, jedenMinus(t)))));
+    }
   });
   return { brzeg, lustro };
 }
@@ -261,13 +275,13 @@ export function komorkiPola(p, u, lokalne, dir, odleglosc) {
   const dxy = lokalne.xy.div(vec2(u.cell.z, 1).mul(krok));
   const geoDelta = geoXY.sub(floor(xy0));
   const delta = vec2(geoDelta.x.sub(floor(geoDelta.x.div(p.w).add(0.5)).mul(p.w)), geoDelta.y);
-  const xy = mix(fract(xy0).add(dxy), delta,
-    smoothstep(u.cell.z.mul(600), u.cell.z.mul(1800), odleglosc)).toVar();
+  const daleko = smoothstep(u.cell.z.mul(600), u.cell.z.mul(1800), odleglosc);
+  const xy = mix(fract(xy0).add(dxy), delta, daleko).toVar();
   const adres = a => {
     const c = a.add(floor(xy0));
     return ivec2(c.x.sub(floor(c.x.div(p.w)).mul(p.w)), clamp(c.y, 0, p.h - 1));
   };
-  return { lon, lat, xy0, xy, delta, krok, adres };
+  return { lon, lat, xy0, xy, delta, krok, adres, daleko };
 }
 
 // To samo położenie w oczkach drobnego pomiaru względem węzła `u.oczko.xy`. Przy stopach współrzędne
@@ -290,7 +304,9 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     const a = czytaj(0, 0), b = czytaj(1, 0), c = czytaj(0, 1), d = czytaj(1, 1);
     const pole = mix(mix(a, b, f.x), mix(c, d, f.x), f.y).toVar();
     const cosLat = length(dir.xz).max(0.01).toVar();
-    const { brzeg: odNurtu, lustro } = odlegloscRzeki(tex, xy, adres, cosLat, krok, v);
+    const poprawka = !samaGlebia && u.poprawkaNurtu
+      ? u.poprawkaNurtu.mul(jedenMinus(komorki.daleko)) : null;
+    const { brzeg: odNurtu, lustro } = odlegloscRzeki(tex, xy, adres, cosLat, krok, v, poprawka);
     const rzeka = float(odNurtu.x).toVar();
     If(rzeka.lessThan(0.047), () => {
       const waga = jedenMinus(smoothstep(0.012, 0.047, rzeka)).toVar();
@@ -335,7 +351,7 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     const suchy = (x, y) => textureLoad(tex.suche, adres(ij.add(vec2(x, y)))).toVar();
     const qa = suchy(0, 0), qb = suchy(1, 0), qc = suchy(0, 1), qd = suchy(1, 1);
     const osad = mix(mix(qa, qb, f.x), mix(qc, qd, f.x), f.y);
-    const pustynia = pokryciePustyni(osad, pole.x, dolina);
+    const pustynia = pokryciePustyni(osad, pole.x, dolina, p.profil?.pustynia);
     v.suche.assign(pustynia);
     const rog = floor(f.add(0.5)).toVar();
     const najblizszy = (a, b, c, d) => mix(mix(a, b, rog.x), mix(c, d, rog.x), rog.y);
@@ -427,11 +443,12 @@ function grunt(p, tex, u, v, samaGlebia = false) {
             if (i === 2) duze.assign(vec4(gradient, n.w).add(masyw.mul(1.21)));
             else if (i % 2 === 0) duze.assign(vec4(gradient, n.w));
             else {
-              const indeks = (i - 3) / 2, wiatr = WYDMY[indeks];
+              const indeks = (i - 3) / 2, wiatr = wydmyPola(p)[indeks];
               const waga = wagaSiatki(wiatr.okres * 0.38, odstep).toVar();
               const sila = indeks === 0 ? pustynia.y.add(prog.w) : pustynia.y;
               If(sila.mul(waga).greaterThan(0), () => {
-                const ksztalt = profilPustyni(wiatr, u.wiatr['xyz'[indeks]], przes, duze, vec4(gradient, n.w), pustynia.y, prog);
+                const ksztalt = profilPustyni(wiatr, u.wiatr['xyz'[indeks]], przes, duze, vec4(gradient, n.w),
+                  pokrycieWydmy(wiatr, p, pustynia.y, pole.x), prog);
                 formy.addAssign(ksztalt.mul(waga));
               });
             }
@@ -521,9 +538,11 @@ function grunt(p, tex, u, v, samaGlebia = false) {
       v.cien.assign(max(cien, cienStoliwa(u, tex, dir, przes, silaStolu, stoliwo.w)));
       if (pomiar) v.cien.assign(max(v.cien, cienRzezby(p, u, tex.pasma, dir, xy0, xy, max(0, h), krok, odleglosc)));
     }
-    const fala = wysokoscFali(u, v, tex.widmo, przes, dir, h, min(jezioro, rzeka), odstep, krok);
+    const bokFali = u.ladowisko?.ocean ? vec2(0).toVar() : null;
+    const fala = wysokoscFali(u, v, tex.widmo, przes, dir, h, min(jezioro, rzeka), odstep, krok, bokFali);
     const pos = lokalne.add(n0.mul(powierzchnia.add(fala))).sub(vec3(0, 0, u.baza));
-    const powierzchniaKoncowa = u.ladowisko ? u.ladowisko.grunt(pos, v) : pos;
+    const tafla = bokFali ? pos.add(vec3(bokFali, 0)) : pos;
+    const powierzchniaKoncowa = u.ladowisko ? u.ladowisko.grunt(tafla, v) : tafla;
     v.pos.assign(powierzchniaKoncowa);
     if (u.walka && !samaGlebia) u.walka.wierzcholek(powierzchniaKoncowa);
     return powierzchniaKoncowa;
@@ -695,7 +714,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       });
       // Kiedy siatka nie mieści już wydmy, obliczamy jej nachylenie w pikselu.
       If(v.suche.y.add(v.prog.w).greaterThan(0), () => {
-        for (const [j, wiatr] of WYDMY.entries()) {
+        for (const [j, wiatr] of wydmyPola(p).entries()) {
           const w = wagaSiatki(wiatr.okres * 0.67, piksel).sub(wagaSiatki(wiatr.okres * 0.38, odstep)).toVar();
           const sila = j === 0 ? v.suche.y.add(v.prog.w) : v.suche.y;
           If(w.mul(sila).greaterThan(0.001), () => {
@@ -704,7 +723,8 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
               return vec4(odbij(n.xyz, i).div(SKALE[i]), n.w).toVar();
             };
             const duze = j === 0 ? warstwa(2).add(warstwa(0).mul(1.21)) : warstwa(wiatr.i);
-            const ksztalt = profilPustyni(wiatr, u.wiatr['xyz'[j]], v.delta, duze, warstwa(wiatr.i + 1), v.suche.y, v.prog);
+            const ksztalt = profilPustyni(wiatr, u.wiatr['xyz'[j]], v.delta, duze, warstwa(wiatr.i + 1),
+              pokrycieWydmy(wiatr, p, v.suche.y, v.pasmo.w), v.prog);
             szlif.addAssign(ksztalt.xyz.mul(w));
           });
         }
@@ -809,17 +829,26 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       const skaly = mix(glebaPodLasem, vec3(0.76, 0.83, 0.93), snieg);
       const hBrzegu = linia
         ? h.add(linia.mul(smoothstep(-70, -12, h)).mul(jedenMinus(smoothstep(30, 120, h)))).toVar() : h;
+      const brzegi = u.ladowisko?.rzeka?.brzegi;
       const nurt = rzeka.add(pole.r.sub(0.47).mul(0.008).add(detal(skala.a, 46).sub(0.5).mul(0.003))
         .mul(mix(0.12, 1, smoothstep(0.001, 0.009, v.nurt.w)))).toVar();
       const zwirowisko = smoothstep(0, 0.001, v.nurt.w).mul(smoothstep(1, 21, h))
         .mul(jedenMinus(smoothstep(0.001, 0.004, nurt)));
-      const piasek = smoothstep(0, mix(lad?.pasPlazy ?? 18, 7, zwirowisko), min(hBrzegu, nurt.mul(15500)).add(mikro.mul(7)));
+      let piasek = smoothstep(0, mix(lad?.pasPlazy ?? 18, 7, zwirowisko), min(hBrzegu, nurt.mul(15500)).add(mikro.mul(7)));
+      // Łachy aż do linii traw. Rozbicie krawędzi i wilgotna obwódka
+      // korzystają z tych samych próbek co barwa i normalna gruntu.
+      const lacha = brzegi && zwirowisko.mul(brzegi)
+        .mul(jedenMinus(smoothstep(0.00016, 0.00155, nurt.add(ton.mul(0.00095)).add(mikro.mul(0.00045)))))
+        .mul(jedenMinus(snieg)).toVar();
+      if (lacha) piasek = piasek.mul(jedenMinus(lacha)).toVar();
       const twardosc = mix(float(0.34), glazy.mul(0.64).add(0.58), piasek).mul(jedenMinus(snieg.mul(0.79)))
         .mul(jedenMinus(v.suche.y.mul(0.92).add(v.suche.z.mul(0.68)))).toVar();
       if (u.ladowisko?.faktura) twardosc.mulAssign(u.ladowisko.faktura(piksel));
       const brzeg = mix(barwaProfilu(lad?.plaza, [0.48, 0.37, 0.22]), mix(kamien, skaly, snieg), zwirowisko.mul(0.88));
       const albedo = mix(brzeg, skaly, piasek)
         .mul(clamp(ton.mul(twardosc).mul(1.36).add(szorstkosc.mul(0.7)).add(mikro.mul(0.22)).add(1), 0.19, 1.94)).toVar();
+      if (lacha) albedo.mulAssign(mix(1, clamp(mikro.mul(1.37).add(ton.mul(0.59))
+        .add(smoothstep(0, 0.00045, nurt).mul(0.65)).add(0.67), 0.37, 1.86), lacha));
       normalna.assign(normalize(normalna.sub(nachylenie.sub(pion.mul(dot(nachylenie, pion))).mul(twardosc))));
       const cien = cienZPrzekroju ?? cienChmur(tex, u.doChmur, u.promienChmur, dir, nadZeremChmur(u, max(0, h).mul(0.001)), slonce);
       // Grunt w barwach i świetle globu (`src/3d/ziemiaLot/gruntZOrbity.js`): własne światło dali jest wtedy zbędne.
@@ -926,7 +955,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
               .mul(smoothstep(10, 80, h))
           : null;
         const tafla = swiatloWody(u, orb ? { ...v, mapa: orbita21.mapa } : v, tex.widmo, { h: hBrzegu, nurt, pion, dir, ray, promien, cien, slonce, dal,
-          plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, naFali, krok: Math.PI * p.R / p.h });
+          plamy, dx, dy, piksel, atmosfera, pokrycie, podstawa, stokFali, glebiaJeziora, naFali, krok: Math.PI * p.R / p.h });
         const kolor = orb ? orb.kolorWody(u, tafla, orbita21, dot(ray, pion).negate(), warstwa) : tafla;
         warstwa.assign(mix(warstwa, u.ladowisko?.piana ? u.ladowisko.piana({ lok: v.pos, piksel, barwa: kolor, pion, slonce: dzien, cien, sun: u.sun, wysokosc: h, u }) : kolor, woda));
       });
@@ -1093,6 +1122,11 @@ export function ustawPolozenie(p, u, lon, lat, s, sun) {
   u.N.value.crossVectors(u.Z.value, u.E.value);
   u.sun.value.set(u.E.value.dot(sun), u.N.value.dot(sun), u.Z.value.dot(sun));
   u.cell.value.set(ulamek(lon / TAU) * p.w - 0.5, (lat / Math.PI + 0.5) * p.h - 0.5, Math.max(Math.cos(lat), 0.00001));
+  if (u.poprawkaNurtu) {
+    // Ułamek komórki w f32 potrafi zgubić metr i przestawić pianę w locie.
+    const { x, y } = u.cell.value, krok = Math.PI * p.R / p.h;
+    u.poprawkaNurtu.value.set((x - Math.fround(x)) * krok, (y - Math.fround(y)) * krok);
+  }
   if (u.oczko) {
     const X = ulamek(lon / TAU) * p.rzezba.w - 0.5, Y = (lat / Math.PI + 0.5) * p.rzezba.h - 0.5;
     u.oczko.value.set(Math.floor(X), Math.floor(Y), X - Math.floor(X), Y - Math.floor(Y));
@@ -1145,10 +1179,14 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   u.promienChmur = p.R * 0.001 + unos;
   u.doChmur = unos ? Object.assign(Object.create(u), { baza: uniform(0), zwykle: u }) : u;
   u.profil = p.profil;
+  const wydmy = wydmyPola(p);
+  if (p.profil?.pustynia) u.fazaPiasku = wektor();
   if (p.rzezba) u.oczko = uniform(new THREE.Vector4(0, 0, 0, 0));
   if (p.gory) u.gory = uniform(new THREE.Vector4(0, 0, 0, 0));
   if (gra) {
     u.widokLokalny = oko('widok', () => uniform(kamera.matrixWorld));
+    // Kilka planet w grze: każda ma swoją kamerę lokalną, ale wszystkie piszą do jednej macierzy, tej z uniformu nieba.
+    kamera.matrixWorld = u.widokLokalny.value;
     u.miaraPiksela = uniform(1);
   }
   if (glebia) u.wycinki = wycinkiLotu(p.R, p.szczyt);
@@ -1161,6 +1199,10 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     stoliwo: varyingProperty('float', 'vStoliwo'), cien: varyingProperty('float', 'vCienGor'),
     lod: varyingProperty('vec4', 'vLod'), nurt: varyingProperty('vec4', 'vNurt'),
     przyboj: varyingProperty('float', 'vPrzyboj') };
+  if (ladowisko?.rzeka) {
+    v.koryto = varyingProperty('vec4', 'vKoryto');
+    u.poprawkaNurtu = uniform(new THREE.Vector2());
+  }
   const geo = u.wycinki?.geo ?? new THREE.BufferGeometry();
   let wycinek = u.wycinki?.ustaw;
   if (!wycinek) {
@@ -1275,6 +1317,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (kosmos) scena.add(kosmos);
   if (drzewa) scena.add(drzewa.mesh, zagajniki.mesh);
   scena.add(odlamy.mesh, runo.mesh);
+  if (odlamy.pnie) scena.add(odlamy.zwir, odlamy.pnie);
   scena.add(...pustynia.obiekty, krzewinki.mesh);
   if (lakaNowa) scena.add(...lakaNowa.obiekty);
   if (drzewa) scena.add(...drzewa.modele);
@@ -1283,7 +1326,9 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   function ustaw(lon, lat, wys, s, sun, czas, chmury, typ = 0, czasChmur = czas) {
     ustawPolozenie(p, u, lon, lat, s, sun);
     ustawFazeLasu(u.dalekiLas, s, u.E.value, u.N.value);
-    u.wiatr.value.set(fazaWiatru(s, WYDMY[0]), fazaWiatru(s, WYDMY[1]), fazaWiatru(s, WYDMY[2]), fazaWiatru(s, ZMARSZCZKI));
+    u.wiatr.value.set(fazaWiatru(s, wydmy[0]), fazaWiatru(s, wydmy[1]), fazaWiatru(s, wydmy[2]), fazaWiatru(s, ZMARSZCZKI));
+    if (u.fazaPiasku) u.fazaPiasku.value.set(fazaWiatru(s, ZMARSZCZKI_PIASKU[0]),
+      fazaWiatru(s, ZMARSZCZKI_PIASKU[1]), fazaWiatru(s, ZMARSZCZKI_PIASKU[2]));
     const ix = Math.round(s.x / 8192), iz = Math.round(s.z / 8192);
     u.lod.value.set(s.x - ix * 8192, s.z - iz * 8192, ix, iz);
     u.wys.value = wys;
@@ -1316,7 +1361,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     u.sianie.koniecKlatki();
     // Czas jest wspólny, więc gdy go zabrakło, w następnej klatce zaczyna kolejne okno.
     if (!s.roslinnoscGotowa) pierwszeOkno = (pierwszeOkno + 1) % oknaRoslin.length;
-    podstawa.aktywne.value = odlamy.mesh.visible ? 1 : 0;
+    podstawa.aktywne.value = odlamy.mesh.visible || odlamy.zwir?.visible || odlamy.pnie?.visible ? 1 : 0;
     if (lasNowy) zmienLas();
     if (!bylNowy) {
       korony.aktywne.value = drzewa?.mesh.visible ? 1 : 0;
@@ -1346,10 +1391,13 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     tex.zwolnij();
     for (const t of zWypieku) { t.dispose(); t.needsUpdate = true; }
   }
-  /** Dla `cienWzgorz`: zmienne siatki zamiast przekazywanych pikselowi. */
-  const wysokosc = xy => {
+  /** Dla cienia wzgórz i transportu piasku: cały profil siatki, opcjonalnie też udział luźnego osadu. */
+  const wysokosc = (xy, zPiaskiem = false) => {
     const z = Object.fromEntries(Object.entries(v).map(([n, w]) => [n, ({ float, vec2, vec3, vec4 })[w.nodeType](0).toVar()]));
-    return wysokoscWPunkcie(u, xy, u2 => grunt(p, tex, u2, z, true));
+    const h = wysokoscWPunkcie(u, xy, u2 => grunt(p, tex, u2, z, true));
+    if (!zPiaskiem) return h;
+    const lad = smoothstep(0.5, 6, z.warunki.x).mul(smoothstep(0, 0.002, z.warunki.w));
+    return vec2(h, z.suche.y.mul(lad).mul(smoothstep(-0.06, 0.06, z.warunki.y)).mul(jedenMinus(z.lod.y)));
   };
   return { scena, ustaw, ustawZDaleka, wysokosc, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
     promienie: tex.swiatlo, sdf: tex.sdf, przelot: tex.przelot, chmuryLotu: tex.chmuryLotu };

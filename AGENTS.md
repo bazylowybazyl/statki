@@ -125,16 +125,19 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | Reguła | Obszar |
 |---|---|
 | `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), jedna kamera perspektywy (zablokowana 40° / wolna pod Altem), jeden świat 3D, moduły gry, narzędzie zrzutów, znane długi |
-| `naped-gry` | Napęd nowej gry: TRAVEL TO, hipercruise i warp w rdzeniu, trasy, obraz skoku |
+| `naped-gry` | TRAVEL TO, warp, trasy i obraz skoku |
+| `hiper-reczny` | Hipercruise pod O |
 | `poziom-walki` | Odlot z planety, horyzont, poziom walki, Home |
+| `ladowanie-okretow` | Nowa gra: klapy hamulcowe i panele, ciąg wsteczny, ogień, przyrządy |
 | `opor-powietrza` | Nowa gra 3D — opór powietrza: prędkość ustalona i cięższe manewry dużego okrętu z gęstości powietrza, przełącznik F2 |
 | `duzy-uklad` | Nowa gra: układ dużych planet (F2), tabela ciał |
 | `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |
-| `grunt-i-woda` | Nowa gra: okręt wbija się w ziemię i wodę |
-| `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx, blokada broni w skoku, hak `__gra.walka`; bomby atomowa / plazmowa (5 / 6: `walka/bomby.js`, `src/3d/bomby/`) |
+| `grunt-i-woda` | Nowa gra: spadanie wraków, okręt wbija się w ziemię i wodę |
+| `walka-3d` | Walka 3D (krok 3), wieże i ostrzał przez kadłub, pociski i rakiety w ruchu względnym, dodawanie i usuwanie okrętów, pary styku, pule GPU płyt i belek, WeaponFx, blokada w skoku, `__gra.walka`, bomby atomowa i plazmowa (5 i 6) |
+| `slady-trafien` | Ślady trafień, żar wyrw, odrzut, wstrząsy i znacznik trafienia (F2) |
 | `energia-amunicja` | Nowa gra: energia z reaktora, amunicja, rakiety energetyczne |
 | `superbronie-gry` | Nowa gra 3D — Hexlance i Gungnir na Atlasie, uzbrojenie Marsa i bateria Deimos, gesty celownika, przebicie tarcz i cięcie kadłubów |
-| `supercapital-tn` | Nowa gra 3D — superkapitał Terra Novy („Aquila”): generator w Blenderze, eksport, wieże, widoczne belki |
+| `supercapital-tn` | Augusta, Aquila i eskorta Terra Novy, barwy Złomiarzy, Blender, eksport, wieże i belki |
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
 | `interfejs-gry` | Nowa gra 3D — interfejs lotu i walki: pas (broń, radar w wieżyczce, okręt), znaki stron, celownik, skan X, namiar, barwy frakcji, nakładka wydajności; czujka — osobna runda |
 | `ekrany-gry` | Nowa gra 3D — mapa układu (M), wezwania okrętów (G), uzbrojenie w doku |
@@ -150,7 +153,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `rozmycie-ruchu` | Rozmycie ruchu przy ogromnych prędkościach |
 | `szklo` | Szkło: szyby okrętów i budynków |
 | `jacht-tn` | Jacht „Stella Nova” (nowa gra): tłukące się szyby, pomieszczenia i dekompresja, ludzie na pokładach |
-| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne, niewpięty): rodzaje, wypiek map na GPU, ruiny, olbrzymy, rzeki i biomy, góry, pustynie, planety z plików map, dema |
+| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne, niewpięty): rodzaje, wypiek na GPU, biomy, planety z plików, dema |
 | `planeta-seamless` | Scena planety z lotem z orbity na grunt: teren, woda, rośliny, chmury, profil |
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą, widok orbitalny, pogoda, miasta i oblężenie |
 | `mars-proba` | Mars w grze i demie: rzeźba z pomiaru, jeziora, kratery, barwy i niebo (F2) |
@@ -175,8 +178,9 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `dworzec-ringu` | Dworce ringu TN: pociągi, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
-| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |
-| `huta-bateria` | Bateria trzech pieców huty (demo, niewpięta; stan domyślny `dema/huta.html` i `?d=huta`): układ, trzy kotły na jedną walcownię (glin, stal, miedź), egzemplarze wnętrza komory i gazu, rury gałęzi z kolektorem, sterownik i księga baterii |
+| `huta` | Stara huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, walcowanie, czysta stal, dzielenie, zwijanie, kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |
+| `huta-tn` | Nowa huta 3D Terra Novy (port H02), elementami: wyładunek rudy z kontenerów M03 — wywrotnice, kopiec, taśma (demo, niewpięte) |
+| `huta-bateria` | Bateria trzech pieców starej huty (demo, niewpięta; `dema/huta.html`, `?d=huta`): układ, trzy kotły na jedną walcownię, sterownik i księga, stanowiska rudy z pasem dokowym, magazyn trzech metali, wariant dzielnicy |
 | `k7-obsluga` | Hala K-7: obsługa paliwowa stanowisk, ramiona SCARA, przewody, hala z Blendera |
 | `pyl-hal-k7` | Pył i para w halach K-7, źródła gazu, światła i pola siłowe hali |
 | `gaz-przestrzeni` | Gaz w otwartej przestrzeni (port dema gazy-transport): pole z transportem gęstości, sceny pasa i ringu Jowisza w budowie, mapy i warstwa |

@@ -1,8 +1,8 @@
 // Interfejs NOWEJ GRY (`gra.html`): pas walki, radar w wieżyczce, znaki w świecie, celownik, mapa układu, wezwania, uzbrojenie.
 // Własny serwer Vite z drzewa (wolny port, NIGDY 5173 — tam gra użytkownika), Chrome headless z WebGPU (`wspolne.mjs`).
 //
-//   node scripts/webgpu/interfejs-gra.mjs [--out .tmp/interfejs] [--rozm 1920x1080] [--okret supercapital-mars|supercapital-tn|atlas]
-//        [--sceny start,cel,skan,bitwa,podroz,mapa,wezwania,uzbrojenie,okno,koszt] [--start stocznia|kosmos] [--query …] [--limit 240] [--zywo 8]
+//   node scripts/webgpu/interfejs-gra.mjs [--out .tmp/interfejs] [--rozm 1920x1080] [--okret klucz-modelu]
+//        [--sceny start,cel,skan,orbita,bitwa,podroz,mapa,wezwania,uzbrojenie,okno,koszt] [--start stocznia|kosmos] [--query …] [--limit 240] [--zywo 8]
 // `--zywo` — po scenach strona zostaje otwarta najwyżej tyle minut i wykonuje kolejne `<out>/polecenie.mjs` (`export default async (S) => wynik`),
 // wynik w `<out>/wynik.json`; plik `<out>/koniec` kończy wcześniej. Jedna kolejka do Chrome wystarcza wtedy na poprawkę i sprawdzenie.
 // `--sceny brak` pomija wczytanie gry i sceny: zostają same polecenia.
@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url';
 import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+import { MODELE_SZKIELETU } from '../../src/okrety-szkielet/modele.js';
 
 const args = parseArgs(), out = join(repo, args.out || '.tmp/interfejs'), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
 const sceny = String(args.sceny || 'start,cel,skan').split(',').filter(Boolean), okret = String(args.okret || 'supercapital-mars'), P = args.przedrostek ? `${args.przedrostek}-` : '';
@@ -38,7 +39,7 @@ const klawisz = async (key, code = KODY[key] || (key.length === 1 ? (/[0-9]/.tes
 /** Bez scen mapy i doku panel startowy bywa zasłonięty kursorem — mysz staje nad polem gry. */
 const nadPolem = async (x = W * 0.6, y = H * 0.36) => { await mysz('mouseMoved', x - 4, y); await mysz('mouseMoved', x, y); await klatki(2); };
 /** Strona gry od nowa (także po zmianie kodu); q — parametry adresu. */
-async function wczytaj(q = [`okretGracza=${okret}`, args.start === 'kosmos' ? 'stocznia=wyl' : '', args.query || ''].filter(Boolean).join('&')) {
+async function wczytaj(q = [`okretGracza=${okret}`, args.start === 'kosmos' ? 'ukladPlanet=dzisiejszy&stoczniaKlocki=wylaczona' : '', args.query || ''].filter(Boolean).join('&')) {
   for (const e of Object.values(server.environments ?? {})) e.moduleGraph?.invalidateAll?.();   // serwer nie obserwuje plików — bez tego po poprawce szedłby stary kod
   await cdp.send('Page.navigate', { url: 'about:blank' }); await cdp.send('Page.navigate', { url: `${base}/gra.html?${q}` });
   const t0 = Date.now(); let g = null;
@@ -51,8 +52,12 @@ const S = { wczytaj, bledy: () => L.errors().map(String), evaluate: ev, json, kl
 const SCENY = {
   async start() {
     await nadPolem(); await czekaj(900); await zrzut('01-start'); const s = await stan(); raport.sceny.start = { pas: s.pas, pomiar: s.pomiar, hologram: s.hologram, radar: s.radar, barwy: s.barwy };
-    warunek(s.kokpit.widoczny, 'pas niewidoczny'); warunek(s.barwy === (/mars/.test(okret) ? 'mars' : 'tn'), `barwy ${s.barwy} przy okręcie ${okret}`);
-    warunek(s.pas.bronie.filter(Boolean).length >= 6, 'na taśmie mniej niż sześć broni'); warunek(!!s.hologram?.gotowy, 'hologram okrętu nie gotowy');
+    const model = MODELE_SZKIELETU[okret];
+    warunek(s.kokpit.widoczny, 'pas niewidoczny'); warunek(s.barwy === (model?.mars ? 'mars' : model?.zlomiarze ? 'zlomiarze' : 'tn'), `barwy ${s.barwy} przy okręcie ${okret}`);
+    const tasma = s.pas.bronie.filter(Boolean).map(b => b.k).join('');
+    const oczekiwana = { bellator: '13567', hasta: '1567', custos: '1567', 'pancernik-tn': '123567', 'niszczyciel-tn': '13567', 'fregata-tn': '13567' }[okret];
+    warunek(oczekiwana ? tasma === oczekiwana : tasma.length >= 6, `taśma broni ${okret}: ${tasma}, oczekiwano ${oczekiwana || 'co najmniej sześciu pól'}`);
+    warunek(!!s.hologram?.gotowy, 'hologram okrętu nie gotowy');
   },
   async cel() {
     await ev(`${G}.walka.dodajOkret('niszczyciel-mars').then((id) => { ${G}.ai?.strona?.(id, 'piraci'); return id; })`); await czekaj(700);

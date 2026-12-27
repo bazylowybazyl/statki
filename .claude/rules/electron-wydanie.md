@@ -4,6 +4,8 @@ paths:
   - "package.json"
   - "vite.config.js"
   - "scripts/wydanie.mjs"
+  - "scripts/testuj-gre.mjs"
+  - "TESTUJ-GRE.bat"
   - "scripts/webgpu/electron-gra.mjs"
   - "ZBUDUJ-*.bat"
 ---
@@ -21,6 +23,11 @@ paths:
 - **`electron/main.js`** — okno Electrona, gra z `dist/` przez schemat `app://` (WebGPU, COOP/COEP). Dane (localStorage, profil Chromium) w `Dokumenty\HULLFALL` (decyzja użytkownika 2026-10-07); pierwsze uruchomienie kopiuje `Local Storage` z dawnego `%APPDATA%\Statki Demo`. Ustawienia STARTU (flagi Chromium czytane tylko przy starcie procesu — dziś VSync, § „Opcje grafiki”) w `Dokumenty\HULLFALL\uruchomienie.json`; strona ma do nich most `electron/preload.js` → `window.hullfallApp` (stan tego uruchomienia, zapis wyboru, `relaunch`; IPC tylko dla strony z `app://bundle/`). Narzędzia kopiujące `main.js` z podmianami (`electron-gra.mjs`, `render-worker-proto.mjs --electron`) szukają dosłownych fragmentów — zmiana tych linii = poprawka narzędzi.
 
 ## Nowa gra w paczce
+
+- **Test podczas pracy innych sesji.** Dwuklik `TESTUJ-GRE.bat` uruchamia `scripts/testuj-gre.mjs`, który buduje grę
+  w `.tmp/testuj-gre/` i otwiera `http://127.0.0.1:4174/gra.html` przez Vite preview. F5 wczytuje tę samą kopię.
+  Skrypt rezerwuje port przed budową, żeby kolejne uruchomienie nie nadpisało aktywnej gry. Zakończenie testu
+  przez `q` i Enter w oknie skryptu zwalnia port. Następny dwuklik buduje aktualną wersję.
 
 - **Build = sama nowa gra.** `vite build` (też w `npm run package*`) ma jedno wejście — `gra.html` (`build.rollupOptions.input`
   w `vite.config.js`, NAPISEM: narzędzie z własnym wejściem-obiektem, np. `render-worker-proto.mjs`, zastępuje je zamiast

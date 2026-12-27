@@ -418,6 +418,7 @@ function resolveSpec(weaponId, category) {
   if (key === 'torpedo_salvo') return SPECS.missileRack;
   if (key === 'siege_railgun') return SPECS.siegeRail;
   if (key === 'death_ray') return SPECS.deathRay;
+  if (key === 'tn_orbis_l') return SPECS.tn_orbis;
   if (key === 'tn_orbis' || key === 'tn_orbis_m' || key === 'tn_orbis_g') return SPECS[key];
   // Warianty rodzinne S/M/L (tempest_ion_s, helios_lance_l, gatling_s …).
   if (key.includes('tempest') || key.includes('railgun')) return key.includes('mk2') ? SPECS.tempest2 : SPECS.tempest1;
@@ -442,7 +443,8 @@ function resolveSpec(weaponId, category) {
 // src/game/weaponFeel.js — zadanie 18-D); dawne liczby tej tabeli (FX_PROFILE, jak w
 // weapon3DSystem) 18-A przepisało do danych 1:1, warianty S/L, CIWS Mk II i Hexlance — z dema.
 const FX_PROFILE = {
-  tn_orbis: { key: 'beam' }, tn_orbis_g: { key: 'beam' }, tn_orbis_m: { key: 'beam' }, mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_valkyrie4: { key: 'tempest' }, mars_flak: { key: 'flak' },
+  tn_orbis: { key: 'beam' }, tn_orbis_l: { key: 'beam' }, tn_orbis_g: { key: 'beam' }, tn_orbis_m: { key: 'beam' },
+  mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_valkyrie4: { key: 'tempest' }, mars_flak: { key: 'flak' },
   mars_pd: { key: 'laserPD' }, mars_hydra: { key: 'rocket' }, mars_hydra_sub: { key: 'rocket' },
   mars_deimos: { key: 'siegeRail' }, mars_grot: { key: 'siegeRail' }, mars_superlaser: { key: 'siegeRail' }, mars_kerber: { key: 'rocket' },
   pirate_fang: { key: 'autocannon' },

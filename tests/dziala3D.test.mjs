@@ -75,6 +75,19 @@ test('Yamato Capital — trzy strugi, wspólna fala i światło, większy pocisk
   assert.ok(cap.every((v, i) => v > l[i]), `${cap} vs ${l}`);
 });
 
+test('Terra Nova: rozmiary błysków Fulmena i wiązek Orbisa rosną z kalibrem broni', () => {
+  const d = nowaPartia();
+  const blyski = ['tn_fulmen_s', 'tn_fulmen', 'tn_fulmen_t'].map((id) => {
+    const e = d.zdarzenia[d.glowa];
+    d.fulmen(MASTER_WEAPONS[id].size, 1, X, Y, 20, 0, 0, 1, 0, 0, 0);
+    return e.skala;
+  });
+  assert.ok(blyski[0] > 0 && blyski[0] < blyski[1] && blyski[1] < blyski[2]);
+  const [m, l, duzy] = ['tn_orbis_m', 'tn_orbis_l', 'tn_orbis'].map((id) => profilDziala('beamP', id));
+  assert.ok(m.wiazka < l.wiazka && l.wiazka < duzy.wiazka);
+  assert.equal(l.okres, duzy.okres);
+});
+
 test('Kula laserowa Terra Novy — impulsy co 5 kroków składają się w wiązkę o stałej jasności, ładowanie zbiera światło przy soczewce', () => {
   const orbis = profilDziala('beamP', 'tn_orbis'), karta = MASTER_WEAPONS.tn_orbis, d = nowaPartia();
   assert.equal(profilDziala('beamP', 'beam_pulse'), null);

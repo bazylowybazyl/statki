@@ -84,10 +84,11 @@ function wypiecz(d) {
 
 const wybrane = process.argv.slice(2);
 mkdirSync('assets/lod3d', { recursive: true });
-for (const klucz of wybrane.length ? wybrane : Object.keys(MODELE_SZKIELETU).filter((k) => !MODELE_SZKIELETU[k].probny)) {
-  const p = plikiModelu(klucz), b = readFileSync('.' + p.glb);
+for (const nazwa of wybrane.length ? wybrane : [...Object.keys(MODELE_SZKIELETU).filter(k => !MODELE_SZKIELETU[k].probny), 'bellator-grodzie']) {
+  const grodzie = nazwa === 'bellator-grodzie', klucz = grodzie ? 'bellator' : nazwa;
+  const p = plikiModelu(klucz, grodzie), b = readFileSync('.' + p.glb);
   const glb = parsujGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   const json = plik => JSON.parse(readFileSync('.' + plik, 'utf8'));
   const d = daneModelu(json(p.szkielet), json(p.plyty), glb, { klucz, uklad: MODELE_SZKIELETU[klucz].uklad });
-  writeFileSync(`assets/lod3d/${klucz}-lod0.5.bin`, wypiecz(d));
+  writeFileSync(`assets/lod3d/${nazwa}-lod0.5.bin`, wypiecz(d));
 }

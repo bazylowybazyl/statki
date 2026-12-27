@@ -4,7 +4,8 @@ import { Matrix4, Vector3 } from 'three/webgpu';
 import { torAtlasa } from '../src/gra/planeta21/sladAtlasa.js';
 import { poleSladu, BOK, PION, PULA, WEKTORY } from '../src/gra/planeta21/poleSladu.js';
 import { wirChmur } from '../src/gra/planeta21/wirChmur.js';
-import { brylaAtlasa } from '../src/gra/planeta21/oplywKadluba.js';
+import { brylaOkretu } from '../src/gra/planeta21/oplywKadluba.js';
+import { klapyModelu } from '../src/okrety-szkielet/klapy.js';
 import { daneModelu } from './helpers/aiScena.mjs';
 import { widokZGruntu } from '../src/gra/planeta21/widokZGruntu.js';
 import { akcjaZbocza } from '../src/gra/akcje.js';
@@ -17,7 +18,7 @@ const lot = { h:4000, klapy:0, predkosc:600, rho:0.72, q:129600, cd:1.178,
   przeplywX:0, przeplywY:0, przeplywZ:1 };
 function poza(x,y,z) { return new Matrix4().makeTranslation(x,y,z).elements; }
 
-test('Opór, przekrój kadłuba i wysunięte skrzydła zmieniają impuls. Po odlocie wał rośnie i zarasta', () => {
+test('Opór, przekrój kadłuba i uniesiony pancerz zmieniają impuls. Po odlocie wał rośnie i zarasta', () => {
   function po(sekundy, s) {
     const tor = torAtlasa();
     tor.aktualizuj(0,poza(0,0,4000),obrys,s);
@@ -32,7 +33,7 @@ test('Opór, przekrój kadłuba i wysunięte skrzydła zmieniają impuls. Po odl
   assert.ok(Math.abs(calka-calkaImpulsu(1)) < 1e-10);
   const nos = po(1,{...lot,cd:0.078,przeplywZ:0,przeplywX:-1});
   assert.ok(nos.ry < q.ry && nos.ped < q.ped/10);
-  assert.ok(po(1,{...lot,klapy:1}).ry > q.ry+200);
+  assert.ok(po(1,{...lot,klapy:1}).ry > q.ry+25);
   assert.ok(po(100,lot).ry < po(35,lot).ry);
   assert.equal(po(ZANIK,lot).ry,0);
 });
@@ -118,8 +119,11 @@ test('Węzły całego śladu trafiają do właściwych kafli, również po starc
 
 test('Siatka powietrza oddaje kształt poszycia Atlasa z modelu', async () => {
   const d = await daneModelu('atlas');
-  const {data,width,height,depth} = brylaAtlasa(d.mapa).image;
-  const wiersz = (x,y,z) => data[(z*height+y)*width+x];
+  const {data,width,height,depth} = brylaOkretu(d.mapa,klapyModelu(d).klapy).image;
+  const wiersz = (x,y,z) => data[2*((z*height+y)*width+x)];
+  let klapy=0;
+  for(let i=0;i<data.length;i+=2) if(data[i+1] && !data[i]) klapy++;
+  assert.ok(klapy>80,'otwarte klapy zajmują komórki poza kadłubem');
   assert.ok(data.some(v=>v>0));
   const zasieg = x => {
     let bok=0, gora=0, dol=0;
@@ -137,7 +141,7 @@ test('Siatka powietrza oddaje kształt poszycia Atlasa z modelu', async () => {
 });
 
 test('Opływ 3D rozgrzewa cały krok, działa w stałym rytmie i gaśnie po przejściu kadłuba', () => {
-  const w = wirChmur({x:0,y:0,R},new Matrix4(),{W:0,H:0});
+  const w = wirChmur({x:0,y:0,R},new Matrix4(),{mapa:{W:0,H:0}});
   const m = new Matrix4().makeTranslation(0,0,R+lot.h);
   const u = { X:0,Y:0 };
   const g = { d:{klucz:'atlas',obrys}, partie:{grupa:{matrix:m}} };

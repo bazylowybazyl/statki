@@ -14,7 +14,7 @@ import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { dodajPlanete } from '../src/gra/planeta21/modul.js';
 import { utworzRejestr } from '../src/gra/przelaczniki.js';
-import { PRZELACZNIK_GLEBI_STOCZNI, wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
+import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 
 const NAZWY = ['RingStocznia:R01', 'RingStocznia:R01:kanal', 'RingStocznia:R01:tunel'];
 let plan, grupa, siatki, renderer, A, potoki = [], rysunki = [];
@@ -120,15 +120,15 @@ test('w mieście, gdzie doku nie widać, i dla schowanego tunelu przebieg nic ni
   assert.ok(!grupa.children.some((c) => c.name.endsWith(':głębia')));
 });
 
-test('przełącznik działa w biegu bez nowych pipeline’ów', () => {
-  const G = new GlebiaStoczni(grupa, siatki), cam = DOK(), R = utworzRejestr(), ustaw = (v) => { G.wlaczona = v === 'nowe'; };
+test('zmiana przebiegu głębi działa w biegu bez nowych pipeline’ów', () => {
+  const G = new GlebiaStoczni(grupa, siatki), cam = DOK(), ustaw = (v) => { G.wlaczona = v === 'nowe'; };
   try {
     G.gotowa = true; grupa.updateMatrixWorld(true);
-    ustaw(R.dodaj({ ...PRZELACZNIK_GLEBI_STOCZNI, przyZmianie: ustaw }));
+    ustaw('nowe');
     G.krok(cam); const nowe = nazwy(klatka(cam)).length, ile = potoki.length;
-    R.ustaw('glebiaStoczni', 'dawne'); G.krok(cam);
+    ustaw('dawne'); G.krok(cam);
     assert.deepEqual(nazwy(klatka(cam)).filter((n) => n.endsWith(':głębia')), []);
-    R.ustaw('glebiaStoczni', 'nowe'); G.krok(cam);
+    ustaw('nowe'); G.krok(cam);
     assert.equal(nazwy(klatka(cam)).length, nowe);
     assert.equal(potoki.length, ile);
   } finally { G.zwolnij(); }

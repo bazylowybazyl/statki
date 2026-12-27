@@ -12,12 +12,6 @@ import { LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
 import { KLAWISZ, OBWODKA, PISMO, SKALA, U, arkuszBarw, ciecie } from './wyglad.js';
 
-export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
-  id: 'torRozjazdy', nazwa: 'Rozjazdy i dodatkowe pasy toru', krotko: 'rozjazdy', tryb: 'przeladuj', domyslna: 'wlaczone',
-  opis: 'Tor szybkiego ruchu: pasy od strony planety z wielkim pasem z naprzeciwka, zwrotnica przed Palma Nova z obwodem na burcie, a w mieście mieszkalnym kolej na lewym pokładzie, tunel pod miastem i powrót do portu. Wyłączone: zostaje sam tor od Bramy do Palma Nova.',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'wlaczone', etykieta: 'włączone' }), Object.freeze({ wartosc: 'wylaczone', etykieta: 'wyłączone' })])
-});
-
 export const ROZJAZD = Object.freeze({
   znak: 11,            // [s] przed zwrotnicą pojawia się znak
   blokada: 2.9,        // [s] tyle przed zwrotnicą kierunek jest już ustalony: iglica musi zdążyć
@@ -138,11 +132,6 @@ export function utworzZnak(doc) {
   } };
 }
 
-/** Klej dla `modul.js`: rejestruje przełączniki i oddaje obiekt z krokiem i klatką. `rozkaz(kierunek)` wysyła wybór do rdzenia, `strefa` to miejsce znaku na ekranie. */
-export function rozjazdyWlaczone(R) {
-  if (R?.dodaj && !R.ma?.(PRZELACZNIK_ROZJAZDOW.id)) R.dodaj({ ...PRZELACZNIK_ROZJAZDOW });
-  return !R?.ma?.(PRZELACZNIK_ROZJAZDOW.id) || R.wartosc(PRZELACZNIK_ROZJAZDOW.id) !== 'wylaczone';
-}
 export function utworzRozjazd(trasa, rozkaz, strefa = null) {
   const Q = utworzStanRozjazdu(), wy = { widac: 0, id: 'rozjazd', zjazd: false, sekundy: 0, uwaga: '' }; let znak = null;
   return { stan: Q,

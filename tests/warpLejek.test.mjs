@@ -223,14 +223,12 @@ test('bryła: obrys obejmuje wir ładowania i wiązkę (wejście i wyjście w 3D
 test('bryła: ogon zbiega się (wąski / średni), przy rufie jak prototyp; szeroki = prototyp; shader ma ten sam wzór', async () => {
   const { BRYLA, BRYLA_OGON, BRYLA_OGON_DOMYSLNY, rozchylOgona, promienOtoczki, promienObrysu, createBrylaMesh } =
     await import('../src/3d/warp/kilwater/brylaTSL.js');
-  const { PRZELACZNIK_OGONA_BRYLY } = await import('../src/gra/naped/obrazSkoku.js');
+  const { KADR_SKOKU } = await import('../src/gra/naped/obrazSkoku.js');
   assert.equal(BRYLA_OGON.szeroki, 0);
   assert.ok(BRYLA_OGON.waski > BRYLA_OGON.sredni && BRYLA_OGON.sredni > 0);
   assert.ok(BRYLA_OGON_DOMYSLNY in BRYLA_OGON);
   // przełącznik w grze: te same klucze co tabela, domyślny ten sam
-  assert.deepEqual(PRZELACZNIK_OGONA_BRYLY.opcje.map((o) => o.wartosc).sort(), Object.keys(BRYLA_OGON).sort());
-  assert.equal(PRZELACZNIK_OGONA_BRYLY.domyslna, BRYLA_OGON_DOMYSLNY);
-  assert.equal(PRZELACZNIK_OGONA_BRYLY.tryb, 'naZywo');
+  assert.equal(KADR_SKOKU.ogonBryly, 'waski');
   // k = 0 — dokładnie prototyp
   for (const s of [-160, -40, 0, 3]) assert.equal(promienOtoczki(s, 1, 0), promienOtoczki(s, 1));
   // przy rufie (1 j. za nią) prawie jak prototyp; na końcu ogona (115° łuku) wąski ≪ średni ≪ prototyp

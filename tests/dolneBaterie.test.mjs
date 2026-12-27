@@ -17,6 +17,9 @@ const dane = { skip: !saDaneOkretow };
 const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
   'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], tn_fulmen: [8, 0] },
+  'pancernik-tn': { tn_orbis_l: [4, 0], tn_orbis_m: [8, 2], ciws_mk1: [16, 6], tn_fulmen_s: [10, 0] },
+  'niszczyciel-tn': { tn_orbis_m: [5, 0], ciws_mk1: [6, 2], tn_fulmen_s: [6, 0] },
+  'fregata-tn': { tn_orbis_m: [2, 0], ciws_mk1: [4, 2], tn_fulmen_s: [1, 0], tn_fulmen_t: [1, 0] },
   'augusta-tn': { tn_orbis_g: [5, 0], tn_orbis: [17, 3], tn_orbis_m: [38, 8], ciws_mk1: [48, 10], tn_fulmen: [38, 0], tn_fulmen_t: [12, 0] },
   'olimp-mars': { mars_valkyrie4: [12, 3], mars_valkyrie: [42, 12], mars_phobos: [40, 14], mars_flak: [34, 12], mars_pd: [50, 16], mars_hydra: [30, 0], mars_kerber: [12, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
@@ -165,7 +168,11 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
       W.ogien(g.id, 1, true, { punkt }); W.ogien(g.id, 2, true);
       const salwa = new Set();
       for (let j = 0; j < 380; j++) { W.krok(); sprawdzStrzaly(sc, salwa); }
-      sprawdzSektor(salwa, nazwa, T.def.some(w => siegaPionu(w, S.pion)));
+      // Na obu lekkich okrętach TN pod kilem stoją wyłącznie działka obrony punktowej.
+      if (k === 'niszczyciel-tn' || k === 'fregata-tn') {
+        const wZasiegu = ['nad', 'lewa', 'prawa'].includes(nazwa);
+        assert.deepEqual(new Set([...salwa].map(w => w.gora)), new Set(wZasiegu ? [1] : []), nazwa);
+      } else sprawdzSektor(salwa, nazwa, T.def.some(w => siegaPionu(w, S.pion)));
       for (const w of salwa) strzelaly.add(w);
     }
     assert.deepEqual([...T.def.filter(w => w.grupa <= 2 && !strzelaly.has(w))], []);

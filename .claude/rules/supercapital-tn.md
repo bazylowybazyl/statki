@@ -6,6 +6,14 @@ paths:
   - "scripts/blender/pancernik_tn/**"
   - "scripts/blender/niszczyciel_tn/**"
   - "scripts/blender/fregata_tn/**"
+  - "scripts/blender/eskorta_tn.py"
+  - "scripts/zlomiarze-podglad.mjs"
+  - "src/3d/okretySzkielet/barwyZlomiarzy.js"
+  - "src/3d/okretySzkielet/lakierTN.js"
+  - "tests/lakierTN.test.mjs"
+  - "tests/barwyZlomiarzy.test.mjs"
+  - "scripts/hullfall-lod*.mjs"
+  - "assets/statki-szkielet/*-tn-aquila/**"
   - "assets/statki-szkielet/supercapital-tn/**"
   - "src/3d/ships3d/weapons/wiezeTN.js"
   - "assets/weapons3d/tn*.glb"
@@ -14,7 +22,7 @@ paths:
   - "tests/sciankiPlyt.test.mjs"
 ---
 
-# Supercapital Terra Novy w nowej grze („Aquila”, „ptak”)
+# Okręty Terra Novy i barwy Złomiarzy w nowej grze
 
 > Reguła obszaru. Eksport okrętów Marsa (wzór drogi) — reguła `okrety-glb`; bronie z Blendera — `modele-3d`; zasady i indeks — `AGENTS.md`.
 
@@ -37,17 +45,47 @@ paths:
   Niszczyciel: `scripts/blender/niszczyciel_tn/` (`ns_*`), fregata: `scripts/blender/fregata_tn/` (`fg_*`). Wspólny język: dwa jasne pasy
   pancerza od silników po ostrza, stalowy pokład z kulami laserowymi między nimi, klasę poznaje się po liczbie silników (3, 2, 1). Zestawienie
   z Aquilą: `pancernik_tn/rodzina.py`, potem `rodzina_plansza.py`.
-  Warsztat, kule laserowe i silniki biorą z `supercapital_tn`. Same modele, ocena czeka; do gry na słowo użytkownika. Długa płyta na wklęsłej burcie
+  Warsztat, kule laserowe i silniki biorą z `supercapital_tn`. Długa płyta na wklęsłej burcie
   (talia) przebija lico własnym dnem, bo dno jest jednym wielokątem: tam płyty do ~54 j., a gładka tablica przez `podklad(…, gr=…)`.
-- W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel „Bitwa testowa” (`[`). Przełącznik jest tymczasowy: czeka na
-  ocenę „ptaka” i docelowy sposób zmiany okrętu (reguła `superbronie-gry`).
+- Aquilę można wybrać na żywo w F2 → „Okręt gracza” albo przywołać z panelu bitwy pod [.
 - Superlasera nie ma (superlasery tylko u Marsa). Kształty okrętu są opływowe: bez nóg i wsporników na zewnątrz.
+
+## Eskorta Aquili w grze
+
+- Pancernik TN (`pancernik-tn`), Niszczyciel TN (`niszczyciel-tn`) i Velox (`fregata-tn`) są w F2 → „Okręt gracza”, w rezerwie Terra Novy
+  pod G i w panelu `[`. Skład po trzy na stronę wystawia je przeciw Złomiarzom (Bellator, Hasta, Custos).
+- `python scripts/blender/eskorta_tn.py pancernik-tn` uruchamia eksport jednej klasy. Drugi i trzeci model podaje się pod ich własnymi kluczami.
+  Można dopisać nazwy etapów jak u Aquili. Kopia warsztatu i wyniki są w `.tmp/blender/<klucz>-gra/`. Płyty, GLB i oba szkielety mają katalog
+  `assets/statki-szkielet/<klucz>-aquila/`. Przyrostek chroni zestawy Złomiarzy, które nadal zajmują katalogi bez niego. Poziomy detalu w
+  `assets/lod3d/` zawsze mają klucz gry. Po zmianie geometrii przelicz oprawy poleceniem
+  `node scripts/oprawy-okretow.mjs --modele pancernik-tn,niszczyciel-tn,fregata-tn --zapisz`, odśwież też karty G (reguła `ekrany-gry`).
+- Skala kul i działek wynika z promienia wieńca. `RUFOWE` ustawia spoczynkowy kurs wieży C pancernika i X fregaty na π.
+  Każda komora Fulmena Minor ma własny obiekt i początek w pokrywie. Velox odpala po jednej torpedzie z kolejnych czterech rur na dziobie
+  (`rozstawRzedow` w gniazdach i `W.lufa` w walce). Dla każdej klasy lot gracza i pilota AI korzysta z tego samego wiersza tabeli napędu.
+  Liczbę i sektory gniazd sprawdza `dolneBaterie`, pracę rdzeni i zasilanie sprawdza `zasobyBroni`. Każdy kadłub ma 16 dysz skośnych,
+  a silniki główne świecą na niebiesko jak u Aquili (`PLAZMA_TN`).
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny floty --naStrone 3 --out .tmp/eskorta-gra` sprawdza skład obu flot, obraz sześciu okrętów,
+  zmianę poziomu detalu i ostrzał po zdjęciu pauzy.
+
+## Złomiarze w grze 3D
+
+- Bellator, Hasta i Custos mają w rejestrze modeli `zlomiarze: true`. Korzystają z plików `pancernik-tn`, `niszczyciel-tn` i `fregata-tn`
+  w `assets/statki-szkielet/`. Gra przy budowie `ZasobyPlyt.pbrDla` nakłada grafit, stal, żółć ostrzegawczą, rdzę i bursztynową emisję okien
+  z `barwyZlomiarzy.js`. Poziomy szczegółów korzystają z jednej tabeli materiałów PBR. Nazwy i kolejność materiałów wchodzą do podpisu LOD.
+- Eksport Custosa i Hasty w `.tmp/blender/fizyka-wspolne/` używa skali 1 i oczka 14 / 16 j. dla profilu rzadkiego.
+  Przed podziałem płyt `node fizyka-wspolne/napisy.mjs fregata-tn niszczyciel-tn` (z `.tmp/blender/`) czyta
+  geometrię oznaczeń z `assets/ships3d/`. Płyty mają kolor wierzchołków, płaszczyzny z alfą dają pełne prostokąty.
+  Oba profile przechodzą przez `sprawdz.py` przed publikacją.
+- Trójkąty z godłem i napisem Terra Novy są częścią płyt eskorty. Pomijamy je w indeksie obrazu i przy zagięciach płyt (`danePodzialu`).
+  Fizyka i źródłowe GLB dem pozostają bez zmian. Po zmianie wycinanych trójkątów odtwórz maski przez `node scripts/hullfall-lod-posredni.mjs hasta custos`.
+  Test `tests/barwyZlomiarzy.test.mjs` sprawdza wszystkie poziomy i zagięcia. Kopie GLB w barwach gry do kart G w Blenderze zapisuje
+  `node scripts/zlomiarze-podglad.mjs` w `.tmp/zlomiarze/`.
+- Bellator z grodziami dzieli z podstawowym klucz gry i bryły odległych ujęć, ma jednak własne mocowania i podpis LOD. Po zmianie płyt
+  wariantu uruchom `node scripts/hullfall-lod.mjs bellator-grodzie` oraz `node scripts/hullfall-lod-posredni.mjs bellator-grodzie`.
 
 ## Superkapitał („Augusta”, nazwa robocza)
 
-- W GRZE od 2026-12-25 („Ode mnie zielone światło możesz wpinać do gry”): F2 → „Okręt gracza” → Augusta, a jako NPC F2 → „Superkapitał w
-  bitwie testowej”, potem panel `[`. Model jest duży, więc gra wczytuje go tylko wtedy (`naZyczenie`). Oba przełączniki są tymczasowe i czekają
-  na ocenę użytkownika.
+- Augusta i Olimp są gotowe do przejęcia w F2. „Superkapitał w bitwie testowej” określa ich dostępność dla AI w panelu [. Bieżący model gracza jest tam zawsze dostępny.
 - Generator: `scripts/blender/augusta_tn/` (moduły `au_*`, linie w `au_linie.py`), podgląd
   `scena.py -- widoki=dziob,gora` (same masy: `tylko=bryla`), porównanie z Aquilą `porownanie.py`, plansza `plansza.py`, wyniki
   `.tmp/blender/augusta-tn/`. 5,3 km długości, 158 stanowisk broni: 5 wielkich kul, 17 dużych, 38 małych, 48 działek, 38 komór Fulmena, 12 rur torped. Warsztat, kule laserowe i silniki bierze z `supercapital_tn`,
@@ -89,7 +127,7 @@ paths:
   <model źródłowy.glb>` dzieli te wielokąty i wstawia łaty tak, żeby okręt wyglądał jak model sprzed cięcia (obraz po naprawie z gry,
   32 kierunki; `--sucho` — sam pomiar). Samo najmniejsze pole nie wystarcza: na Atlasie zasłaniało wnęki burty, na Bellatorze
   wyrównywało rowki. Bryły i mocowania zostają, więc szkielet pasuje dalej, a poziomy LOD trzeba policzyć od nowa.
-  Aquila (etap `scianki`) i okręty Marsa (`mars/eksport_gry.py`) robią to same. Atlas, okręty TN i Iron Skull: ręcznie po publikacji
+  Aquila z eskortą (etap `scianki`) i okręty Marsa (`mars/eksport_gry.py`) robią to same. Atlas, Złomiarze i Iron Skull: ręcznie po publikacji
   z warsztatu, źródło `.tmp/blender/<model>/eksport/<model>.glb`. `scianki_plyt.py` to wersja bez modelu źródłowego (eksport jachtu).
   Pilnuje `tests/sciankiPlyt.test.mjs`.
 - PIÓRA SPOD POSZYCIA: `osadz` prowadzi grzbiet pióra pod blachą, ale na burcie, która ucieka (skrajne pióro ogona), złota listwa grzbietu
@@ -104,6 +142,14 @@ paths:
 
 ## Uzbrojenie, dysze, obraz
 
+- LAKIER Z METALICZNYMI PŁATKAMI (decyzja użytkownika 2026-12-27, na stałe, bez przełącznika) pokrywa malowane płyty
+  Atlasa, Aquili, Augusty i eskorty. O wyborze decydują frakcja modelu i nazwa farby z GLB (`lakierTN.js`), niezależnie od strony
+  konfliktu. Cywile, Złomiarze, odsłonięte metale, szkło, lampy i grodzie zachowują własne materiały. `partia.js` przekazuje flagę
+  w trzecim wektorze PBR (w), we fragmencie to `vPbrC.x` = −1. Szyby mają osobny rysunek i własne znaczenie tego pola.
+  Płatki w P0 zmieniają metaliczność, chropowatość i normalną podkładu. Gasną z oddaleniem. Powłoka `clearcoat` ma gładką
+  normalną z fazą krawędzi, matowieje na przetarciach, ranach i drobnym złomie. `swiatloKadluba.js` włącza jej połysk do limitu
+  każdego źródła, odbicie nieba podlega cieniowi planety i zasłonięciu przez ring. Sprawdzenie w `tests/lakierTN.test.mjs`
+  i na ujęciach `aquila-09-biodro`, `aquila-24-burta-rufy`.
 - KULE LASEROWE ZAMIAST WIEŻ Z LUFAMI (użytkownik 2026-12-25: duże działa „śmiesznie wyglądają i się nie mieszczą”, ma być „bardziej na
   lasery, zamiast turretów globusy”, mniejsze i pasujące do kadłuba; Tempesty też). Obie wielkości rysuje `kula.py` z jednej liczby,
   promienia R: duża 27, mała 12 (wielka kula Augusty to duża w skali 2,3). Kula kręci się wokół własnego środka, więc nie potrzebuje miejsca na lufy i pochyla się od −12 do 85°

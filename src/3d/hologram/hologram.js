@@ -769,6 +769,14 @@ export class HologramOkretu {
     this.stat.rysunki = ile;
   }
 
+  zwolnij() {
+    this.okret = null;
+    const oddaj = o => { o.geometry?.dispose(); o.material?.dispose(); };
+    this.scena.traverse(oddaj);
+    this.kwadScena.traverse(oddaj);
+    for (const w of this.widoki) w.rt.dispose();
+  }
+
   /**
    * Pipeline'y wszystkich części w obu celach — przed odsłonięciem strony (zasada żelazna 5), po PIERWSZYM renderze strony
    * (pułapka 45). Do końca kompilacji `rysuj` nic nie rysuje.
