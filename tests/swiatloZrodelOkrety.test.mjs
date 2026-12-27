@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { Fn, cameraWorldMatrix, float, normalViewGeometry, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraWorldMatrix, float, normalViewGeometry, uniform, vec3, vec4 } from 'three/tsl';
 import { luminancja, scenaKadluba } from './helpers/pikselKadluba.mjs';
 import { MODEL_LIGHT_OWNER, OMNI } from '../src/3d/fx/lightGrid.js';
 import { zastosujSwiatloKadluba, swiatloBelek, swiatloProste, ustawSwiatloWybuchu, SWIATLO_KADLUBA } from '../src/3d/okretySzkielet/swiatloKadluba.js';
 import { cienCialUniforms as C } from '../src/3d/slonce/cienCial.js';
 import { ZRODLA } from '../src/3d/swiatloZrodel.js';
+import { ALBEDO_CIAL } from '../src/data/swiatloCial.js';
 
 const stal = (barwa = 0x3c3f43, r = 0.5, m = 0.3) => zastosujSwiatloKadluba(new THREE.MeshStandardNodeMaterial({ color: barwa, roughness: r, metalness: m }), { maskaKrawedzi: float(0) });
 const S = await scenaKadluba({ slonce: [0, 1, 0] });
@@ -35,6 +36,68 @@ test('bitwa w Słońcu: ciemna burta rozbłyskuje od wybuchu, w barwie źródła
   S.swiatla([]); const d0 = kadlub(P, CIEMNA); S.swiatla([WYBUCH]);
   assert.deepEqual(kadlub(P, CIEMNA), d0, 'dawne: w Słońcu siatka świateł jest odcięta');
   wariant(1);
+});
+
+test('łuna Słońca w odbiciach słabnie po odwróceniu płyty, na oświetlonej stronie zachowuje moc', t => {
+  const k = SWIATLO_KADLUBA.kierunek3D, poprzedni = k.value;
+  t.after(() => { k.value = poprzedni; });
+  wariant(1); wCieniuPlanety(false); S.swiatla([]);
+  // Stała próbka otoczenia pozwala oddzielić wpływ orientacji od samej zawartości mapy.
+  const mat = stal(0xdddddd, 0.4, 0.2);
+  mat.envNode = vec3(0.1);
+  const piksel = S.material(mat), odwrotna = [0, -1, 0.4];
+  k.value = 0;
+  const przod = luminancja(piksel(P, JASNA)), tyl = luminancja(piksel(P, odwrotna));
+  k.value = 1;
+  assert.ok(tyl > 0.01 && luminancja(piksel(P, odwrotna)) < 0.15 * tyl);
+  assert.ok(Math.abs(luminancja(piksel(P, JASNA)) - przod) < 1e-5);
+});
+
+test('cień nadbudówki tłumi łunę nawet na płycie zwróconej do Słońca', async t => {
+  const widac = uniform(0), k = SWIATLO_KADLUBA.kierunek3D, poprzedni = k.value;
+  t.after(() => { k.value = poprzedni; });
+  wariant(1); wCieniuPlanety(false);
+  const T = await scenaKadluba({ probkaCienia: vec3(widac) });
+  const mat = stal(0xdddddd, 0.4, 0.2);
+  mat.envNode = vec3(0.1);
+  const piksel = T.material(mat), jasnosc = () => luminancja(piksel(P, JASNA));
+  k.value = 0;
+  const dawnaLuna = jasnosc();
+  k.value = 1;
+  const cien = jasnosc();
+  widac.value = 0.5;
+  const polcien = jasnosc();
+  widac.value = 1;
+  const slonce = jasnosc();
+  assert.ok(dawnaLuna > 0.01 && cien > 0 && cien < 0.15 * dawnaLuna, `${cien} / ${dawnaLuna}`);
+  assert.ok(cien < polcien && polcien < slonce, `${cien} < ${polcien} < ${slonce}`);
+});
+
+test('prawdziwy kierunek Słońca: dzienna Ziemia oświetla odwrócony pancerz znacznie słabiej niż Słońce', (t) => {
+  const kierunek = SWIATLO_KADLUBA.kierunek3D;
+  const uniformy = [kierunek, ZRODLA.nowe, C.wlaczony, C.slonce, C.poswiata, C.poswiataBarwa];
+  const zapas = uniformy.map(u => u.value.clone?.() ?? u.value);
+  t.after(() => uniformy.forEach((u, i) => { if (u.value.copy) u.value.copy(zapas[i]); else u.value = zapas[i]; }));
+  // Słońce z +Y, Ziemia w pełni z −Y, dwie jednakowe płyty widziane z +Z. Bez lamp i mapy otoczenia.
+  wariant(1); S.swiatla([]); C.wlaczony.value = 0;
+  C.slonce.value.set(0, 1e8, P[2], 5e4);
+  C.poswiataBarwa.value.fromArray(ALBEDO_CIAL.earth).multiplyScalar(S.sun.intensity);
+  const kadlub = S.material(stal(0xe8e6e0, 0.45, 0.1)), odwrotna = [0, -1, 0.4], R = 1e6;
+  let poprzednia = Infinity;
+  for (const d of [1.05, 1.3, 2, 7]) {
+    C.poswiata.value.set(0, -d * R, P[2], R);
+    kierunek.value = 0;
+    const dawna = luminancja(kadlub(P, odwrotna));
+    kierunek.value = 1;
+    const jasna = luminancja(kadlub(P, JASNA)), odbita = luminancja(kadlub(P, odwrotna));
+    assert.ok(jasna > 0.4 && odbita < 0.3 * jasna, `${d} R, w Słońcu ${jasna}, od Ziemi ${odbita}`);
+    assert.ok(odbita > 0 && odbita < poprzednia, 'poświata słabnie z odległością');
+    if (d === 1.05) assert.ok(dawna > jasna, 'w dawnym wariancie poświata nisko nad Ziemią przewyższa Słońce');
+    if (d === 7) assert.ok(odbita > 0.8 * dawna, 'słaba poświata z daleka zostaje');
+    poprzednia = odbita;
+  }
+  C.poswiata.value.set(0, 0, 0, 0);
+  assert.ok(luminancja(kadlub(P, odwrotna)) < 1e-5, 'bez planety Słońce nie świeci przez pokład');
 });
 
 test('jasna burta nie robi się biała: biały pancerz w Słońcu pod salwą, bombą i trafieniem tuż przy poszyciu', () => {

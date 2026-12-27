@@ -4,7 +4,8 @@ import { ORBITA, KRES, geografia, osieGlobu, bazaLotu } from '../src/game/planet
 import { przygotujPole } from '../src/game/planeta21/pole.js';
 import { strefaPlanety, przygotujLot, sterPionowy, zastosujLot } from '../src/okrety-szkielet/lotPlanetarny.js';
 import { utworzLot, krokLotu, wejscieLotu } from '../src/okrety-szkielet/lot.js';
-import { dodajPlanete, modulPlanety, ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
+import { dodajPlanete, modulPlanety, ustawKamerePlanety, PRZELACZNIK_PLANETY, PRZELACZNIK_LASU } from '../src/gra/planeta21/modul.js';
+import { wyborStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { utworzKamere, krokKamery, rzutNaEkran } from '../src/gra/kamera.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { celePodrozy, kuleFizyki, odlegloscCelu, tekstOdleglosci } from '../src/gra/naped/kule.js';
@@ -13,6 +14,27 @@ import { getOutermostBeltEdgeAu } from '../src/data/asteroidTypes.js';
 
 const R = 5675000, geo = {}, m = new Float64Array(9);
 const blisko = (x,y) => assert.ok(Math.abs(x-y) < 1e-6, x+' ≠ '+y);
+test('F2 pozwala porównać las na żywo, F9 przywraca widok 400 m nad bukami', async () => {
+  assert.ok(PRZELACZNIK_PLANETY.opcje.some(o => o.wartosc === 'las21'));
+  assert.equal(PRZELACZNIK_LASU.domyslna, 'gesty');
+  assert.equal(PRZELACZNIK_LASU.tryb, 'naZywo');
+  assert.ok(PRZELACZNIK_LASU.opcje.some(o => o.wartosc === 'przestrzenny'));
+  const mapa = zbudujUklad(21);
+  dodajPlanete(mapa, R, 'las21');
+  assert.equal(wyborStoczni({}, mapa), null);
+  const k = mapa.planeta21, u = { X: 567, Y: -211 }, kam = utworzKamere();
+  const obraz = { woda: { reset() {} }, bezOsrodka() {}, grunt: () => ({ h: 713 }) };
+  let poza;
+  const ctx = { u, kam, okno: { H: 1080 }, fiz: {}, lot21: { k, obraz },
+    F: { reset: async () => {}, ustawGracza: (x, y, z) => { poza = [x + u.X - k.x, y + u.Y + k.y, z]; } } };
+  assert.equal(modulPlanety.akcja('scena.reset', ctx), true);
+  await Promise.resolve();
+  blisko(geografia(...poza, geo), R + 713 + 400);
+  blisko(geo.lon, 37.53119 * Math.PI / 180);
+  blisko(geo.lat, 8.44285 * Math.PI / 180);
+  assert.equal(kam.tryb, 'wolna');
+  assert.equal(kam.katCel, 66);
+});
 test('Planeta 21 jest opcjonalnym celem poza orbitami i zachowuje skalę', () => {
   for (const orbity of [1,5,10]) {
     const u = zbudujUklad(21,{orbity});

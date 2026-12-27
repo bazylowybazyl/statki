@@ -42,6 +42,7 @@
 import * as THREE from 'three/webgpu';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { Core3D } from '../core3d.js';
+import { swiatloKadru } from '../../data/kierunekSwiatlaSlonca.js';
 import { compileAsyncNaCelu } from '../rozgrzewka.js';
 import { View3D } from '../../game/view3D.js';
 import { BELT_BAND } from '../../game/asteroidBeltField.js';
@@ -224,6 +225,7 @@ export class AsteroidBelt {
     this.cfg = { ...ASTEROID_BELT_CONFIG, ...(config || {}) };
     this.world = world;
     this.sun = { x: world.sun.x, y: world.sun.y };
+    this._doSlonca = [0, 0, 0];
     this.au = world.au;
     // Własne pole (cache komórek, przycięcie co klatkę) — konfiguracja z gry, skały te same co w polu gry.
     this.field = world.createFieldReplica();
@@ -1093,17 +1095,16 @@ export class AsteroidBelt {
     return this._camSpeed || 0;
   }
 
-  // Kierunek do słońca (scena) podniesiony o kąt nad płaszczyzną — jak w skałach gry.
+  // W polu 3D pokład i skała obok korzystają z jednego kierunku, również ponad płaszczyzną układu.
   _updateSun() {
-    const v = this._view;
-    const dx = this.sun.x - v.x;
-    const dy = -(this.sun.y - v.y);
-    const l = Math.hypot(dx, dy) || 1;
-    // Pole 3D (nowa gra): ten sam kierunek co światło okrętów i słońca planet (src/gra/start.js: 2600 j. ku Słońcu,
-    // 3000 j. w górę — ~49°), żeby skała i kadłub obok miały cień z tej samej strony.
-    const e = this._frame.v3 ? Math.atan2(3000, 2600) : ROCK_LIGHT_DEFAULTS.sunElevDeg * Math.PI / 180;
     const sd = this.shared.sunDir.value;
-    sd.set(dx / l * Math.cos(e), dy / l * Math.cos(e), Math.sin(e)).normalize();
+    if (this._frame.v3) {
+      sd.fromArray(swiatloKadru(this.sun, Core3D.activeCam1, this._doSlonca)).normalize();
+    } else {
+      const v = this._view, dx = this.sun.x - v.x, dy = v.y - this.sun.y;
+      const l = Math.sqrt(dx * dx + dy * dy) || 1, e = ROCK_LIGHT_DEFAULTS.sunElevDeg * Math.PI / 180;
+      sd.set(dx / l * Math.cos(e), dy / l * Math.cos(e), Math.sin(e)).normalize();
+    }
     this.shared.sunOcc.value = 1;
     this.fog.U.sunOcc.value = 1;
   }

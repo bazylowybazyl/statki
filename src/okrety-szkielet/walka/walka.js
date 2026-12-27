@@ -46,7 +46,7 @@ import { MaleCele, RODZAJ_MALEGO, MALE_CELE, wrogieI } from './maleCele.js';
 import { hpRakiety, promienRakiety, wiezaPd, wiezaPdBezCelu, krokObronyOkretu, stanObrony, PD_BRONI, PD_OBRAZENIA, trafienieMalych,
   promienWMale, TRYB_PD, PD_FLAK, odlamkiFlaku } from './obronaPunktowa.js';
 import { indeksStrony } from '../ai/strony.js';
-import { WodaPlanety, ZD_WODA } from './wodaPlanety.js';
+import { OdlamkiWWodzie, WodaPlanety, ZD_WODA } from './wodaPlanety.js';
 import { ZasobyOkretu } from './zasoby.js';
 const STRONA_GRACZA = indeksStrony('gracz');
 import { POZA_FLOAT } from '../plyty/plyty.js';
@@ -301,6 +301,7 @@ export class Walka {
     this.trafienia = new Float64Array(WALKA.maksZdarzen * ZD_TRAF); this.nTrafien = 0;
     this.tarczeZd = new Float64Array(WALKA.maksZdarzen * ZD_TARCZA); this.nTarcz = 0;
     this.woda = new WodaPlanety(N);
+    this.odlamkiWody = new OdlamkiWWodzie();
     this.wodaZd = new Float64Array(WALKA.maksZdarzen * ZD_WODA); this.nWody = 0;
     this._pkt = new Float64Array(3);           // punkt ostatniego trafienia `_zderzenie` (kadłub albo pole) — koniec wiązki
     this.los = prng(0x3c0a7);
@@ -336,7 +337,7 @@ export class Walka {
   }
   /** Zdarzenia kroku od nowa: na początku kroku i w workerze PRZED rozkazem z wynikiem (wynik niesie tylko zdarzenia
    *  rozkazu — inaczej zdarzenia ostatniego kroku szły do strony drugi raz). */
-  zerujZdarzenia() { this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0; this.nWody = 0; }
+  zerujZdarzenia() { this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0; this.nWody = 0; this.odlamkiWody.n = 0; }
   /** Pole okrętu istnieje: przełącznik sceny i okręt działa (wrak — bez tarczy; gracz zawsze). */
   _poleIstnieje(ok) { return !!this.sc.tarczeWl && shipPowerOn(ok) && (ok === this.sc.gracz ? !ok.zniszczony : ok.dzialajacy); }
   /** Lot broni po nastawach (pamięć id → lot; bez alokacji w kroku). */
@@ -470,6 +471,7 @@ export class Walka {
     // tarcze: stany, odbudowa, stygnięcie (przed lotem — trafienia tego kroku liczą się z bieżącym stanem pola)
     for (let i = 0; i < L.length; i++) { const T = this.tarczaOkretu(L[i]); if (T) T.krok(DT, this._poleIstnieje(L[i])); }
     this._lotPociskow();
+    this.odlamkiWody.krok(this.sc);
     for (let i = 0; i < L.length; i++) this._wieze(L[i]);
     this.sc.superbronie?.krok();   // Hexlance potrzebuje jeszcze ram z początku kroku
     for (let i = 0; i < L.length; i++) L[i].walka.zapiszRame();

@@ -393,22 +393,24 @@ export class SwiatOkretow3D {
     this._budzet = Math.max(this._budzet, n);
     this._snop(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], n, 40, vmax, v.x, v.y, v.z);
   }
-  /**
-   * Klatka obrazu: rama każdego okrętu w chwili alpha, płyty w locie (czas obrazu), dysze,
-   * iskry. Woła się PRZED `Core3D.render()` (macierze sceny liczy Core3D raz na klatkę).
-   */
-  klatka(alpha, czasObrazu) {
-    let wyslane = 0;
-    // mapa otoczenia: łuna (azymut 0) obrócona ku słońcu (uniform materiału — bez przebudowy)
-    // i w pionie: łuna wypieczona na 49° (dawna elewacja) — obrót wokół Y o (49° − elewacja światła) kładzie ją na kierunek światła
+  /** Obrót łuny w mapie otoczenia po ustaleniu kierunku światła dla bieżącego kadru. */
+  obrocOtoczenie() {
     const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
     const kz = this.kierunekSlonca.z, el = Math.asin(Math.max(-1, Math.min(1, kz)));
     // three obraca kierunek ODCZYTU (`materialEnvRotation` × (x, −y, z), PMREMNode): łuna wypieczona na elewacji e0 ląduje
     // na e0 + y — y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
-    // 15° pod nim jak dotąd; przy domyślnych 49° y = 0 — obraz jak przed przełącznikiem)
+    // 15° pod nim jak dotąd).
     const pochyl = el - OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180;
     const obrot = this.obrotOtoczenia.set(0, this.nowyWyglad ? pochyl : 0, az);
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.copy(obrot); }
+  }
+  /**
+   * Klatka obrazu: rama każdego okrętu w chwili alpha, płyty w locie (czas obrazu), dysze,
+   * iskry. W grze dopiero ta rama wyznacza cel kamery, więc obrót mapy wykonuje strona po kamerze.
+   */
+  klatka(alpha, czasObrazu, obrotPoKamerze = false) {
+    let wyslane = 0;
+    if (obrotPoKamerze !== true) this.obrocOtoczenie();
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu); }
     this.zasoby.koniecKlatki();
     // model, któremu worker liczył fazę krawędzi jeszcze po odsłonięciu gry

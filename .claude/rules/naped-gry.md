@@ -59,7 +59,8 @@ paths:
   Słoneczny”): wyłączony (domyślnie) pomija wypiek i obraz. Planeta 21 ze startem przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
   Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
-  Dla startu nad doliną (`orbita`) lub ławicą (`lawica`) stocznia pomija własne ustawianie gracza.
+  Dla startu nad doliną (`orbita`), ławicą (`lawica`) lub lasem (`las21`) stocznia pomija własne ustawianie gracza.
+  `las21` ustawia okręt 400 m nad gruntem w miejscu kadru las300. F9 powtarza start i przywraca kamerę do porównania lasów.
 - Planety Sol z lotem do gruntu to wiersze tabeli `PLANETY_LOTU` (`src/gra/planeta21/planetyLotu.js`): tryby i wpisy F2,
   miejsce startu, wysokości przejścia w glob, dane terenu, własny przełącznik wyglądu (`wyglad`). Promień, ciążenie
   i najwyższy szczyt są w `CIALA_LOTU` (`src/game/planeta21/uklad.js`), bo czyta je też worker. Moduły lotu i obrazu
@@ -131,6 +132,10 @@ paths:
 - W `src/3d/okretySzkielet/` moduły `podwozie3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza.
   `src/gra/planeta21/strugi.js` przecina osie dolnych dysz i głównych skupisk z powierzchnią w ramie planety.
   Te same trafienia napędzają `podmuch3D` oraz `przyGruncie` (wgłębienie wody, piana, cień i ślad burt).
+  Udział luźnego osadu `strugi.piasek` jest ważony siłą wylotów, znika w wodzie, pod śniegiem i po
+  odcięciu ciągu. `rodzaj.y` zawiera też suchą skałę. Na Marsie `TransportPiasku` przejmuje wyrzut
+  z lokalnych dysz nad wydmami. `podmuch3D` pamięta przejęcie osobno dla każdej próbki historii,
+  żeby po wyjściu znad wydmy nie rysować ponownie tego samego pyłu.
   Uderzenie kadłuba w wodę rysuje plusk (reguła `plusk-wody`), dawny rozbryzg wraca przełącznikiem F2 „Okręt wpada do wody”.
   Bufor 2,4 s przechowuje rodzaj wyrzuconego materiału dla każdej próbki. Punkt pierwszego kontaktu
   z fizyki daje ślad na lądzie lub falę na wodzie. Źródła z ujemnym promieniem oznaczają dym i parę.

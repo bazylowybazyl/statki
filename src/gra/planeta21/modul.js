@@ -41,6 +41,7 @@ export const PRZELACZNIK_PLANETY = {
     ...Object.values(STARTY_PRZESTRZENI).map(s => s.opcja),
     { wartosc: 'sol', etykieta: 'Planeta 21 · start przy Ziemi' },
     { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' },
+    { wartosc: 'las21', etykieta: 'Planeta 21 · 400 m nad lasem' },
     { wartosc: 'lawica', etykieta: 'Nad ławicą chmur · 14 km' },
     { wartosc: 'ring', etykieta: 'Terra Nova · ring 350 km nad Planetą 21' }]
 };
@@ -52,11 +53,12 @@ export const PRZELACZNIK_TRAWY = {
   opcje: [{ wartosc: 'nowa', etykieta: 'Nowa · po horyzont' }, { wartosc: 'dawna', etykieta: 'Dzisiejsza' }]
 };
 
-// TYMCZASOWY (2026-12-24): czeka na ocenę użytkownika, potem dzisiejszy las i wpis znikają (reguła `planeta-seamless`).
+// TYMCZASOWY: porównanie na tych samych bukach, bez ponownego siewu (reguła `planeta-seamless`).
 export const PRZELACZNIK_LASU = {
   id: 'lasPlanety', nazwa: 'Las na Planecie 21', krotko: 'las', tryb: 'naZywo', domyslna: 'gesty',
-  opis: 'Gęsty ma dwa i pół raza więcej drzew, a prawdziwe drzewa, z gałęziami i liśćmi, stoją do półtora kilometra. Dzisiejszy zamienia je w obrazki po ośmiuset metrach. Zmienia się od razu.',
-  opcje: [{ wartosc: 'gesty', etykieta: 'Gęsty · drzewa 3D do 1,5 km' }, { wartosc: 'dawny', etykieta: 'Dzisiejszy' }]
+  opis: 'Przestrzenny dodaje gęstemu lasowi głębię dalekich koron, wzajemne cienie drzew i prześwity w poszyciu. Porównaj w locie nad lasem i na skraju polany. Zmiana działa od razu.',
+  opcje: [{ wartosc: 'gesty', etykieta: 'Gęsty · drzewa 3D do 1,5 km' }, { wartosc: 'przestrzenny', etykieta: 'Przestrzenny · głębia i cienie' },
+    { wartosc: 'dawny', etykieta: 'Dzisiejszy' }]
 };
 
 // Oddzielnie od uklad.planets, żeby initPlanets3D nie utworzył drugiej kuli.
@@ -101,21 +103,32 @@ const wpisStartu = (ctx, k) => { const w = PLANETY_LOTU[k.id]; return w?.miejsca
 
 // Naturalny front nad lasem. Start wybiera wyłącznie pozycję Atlasa,
 // cała pogoda nadal wynika z ziarna 21 i zegara gry.
-function startNadPlaneta(ctx, k) {
+function startNadPlaneta(ctx, k, obraz) {
   const m = new Float64Array(9), sol = wpisStartu(ctx, k);
+  let wys = sol?.wys ?? ORBITA + 6000;
   if (k.tryb === 'lawica') {
     osieGlobu(0.27,0.48,m);
+    wys = 14400;
     // W widoku ukośnym kamera byłaby w sąsiedniej chmurze.
     zGory(ctx.kam, 6);
     ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 6400;
+  }
+  else if (k.tryb === 'las21') {
+    // Polana z porównania las300. Zostaw miejsce na kadłub i widok na dalsze korony.
+    const lon = 37.53119 * Math.PI / 180, lat = 8.44285 * Math.PI / 180;
+    osieGlobu(lon, lat, m);
+    wys = obraz.grunt(lon, lat).h + 400;
+    zGory(ctx.kam, 66, 30);
+    ctx.kam.przes.fill(0); ctx.kam.przesCel.fill(0);
+    ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 1750;
   }
   else if (sol) {
     osieGlobu(...miejsceLotu(k, sol.start), m);
     if (sol.zGory) zGory(ctx.kam, sol.zGory.kat, sol.zGory.az);
   }
   else m[6] = 1;
-  const r = k.R + (k.tryb === 'lawica' ? 14400 : sol?.wys ?? ORBITA + 6000);
-  return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, Math.PI/2);
+  const r = k.R + wys;
+  return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, sol?.kurs ?? Math.PI/2);
 }
 
 const OKO = { x: 0, y: 0, z: 0 };
@@ -224,6 +237,41 @@ export const modulPlanety = {
     const plynnosc = lot.plynnosc = utworzPlynnosc(Core3D, lot.regulowany);
     plynnosc.ustawTryb(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLYNNOSCI, przyZmianie: w => plynnosc.ustawTryb(w) }));
     const zWoda = lot.obrazy.filter(o => gestoscPowietrza(o.k) > 0);
+    const ocean = lot.obrazy.find(o => o.ocean)?.ocean;
+    if (ocean) {
+      const ustaw = w => ocean.ustaw(w);
+      ustaw(ctx.przelaczniki.dodaj({ id: 'oceanFFT', nazwa: 'Ocean i jeziora', krotko: 'ocean', tryb: 'naZywo', domyslna: 'fft',
+        opis: 'Wiatr tworzy fale od długiego rozkołysu po drobne grzywy. Piana utrzymuje się po załamaniu fali. Trafienia i dysze działają w obu trybach.',
+        opcje: [{ wartosc: 'spokoj', etykieta: 'FFT · cisza' }, { wartosc: 'fft', etykieta: 'FFT · bryza' },
+          { wartosc: 'sztorm', etykieta: 'FFT · sztorm' }, { wartosc: 'dawny', etykieta: 'Dotychczasowe fale' }], przyZmianie: ustaw }));
+    }
+    const rzeki = lot.obrazy.filter(o => o.rzeka);
+    if (rzeki.length) {
+      const ustaw = w => { for (const o of rzeki) o.rzeka.wl.value = Number(w === 'nowa'); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'rzekaGPU', nazwa: 'Nurt rzek', krotko: 'rzeki', tryb: 'naZywo', domyslna: 'nowa',
+        opis: 'Na płyciznach tworzą się bystrza. Piana płynie z nurtem przez zakola i zwalnia przy brzegu.',
+        opcje: [{ wartosc: 'nowa', etykieta: 'Bystrza i piana' }, { wartosc: 'dawna', etykieta: 'Dotychczasowe fale' }],
+        przyZmianie: ustaw }));
+      const brzegi = w => { for (const o of rzeki) o.rzeka.brzegi.value = Number(w === 'nowe'); };
+      brzegi(ctx.przelaczniki.dodaj({ id: 'brzegiRzek', nazwa: 'Brzegi rzek', krotko: 'brzegi', tryb: 'naZywo', domyslna: 'nowe',
+        opis: 'Łachy żwiru, otoczaki i powalone drzewa przy linii wody.',
+        opcje: [{ wartosc: 'nowe', etykieta: 'Kamienie i pnie' }, { wartosc: 'dawne', etykieta: 'Dawne brzegi' }],
+        przyZmianie: brzegi }));
+    }
+    const piasek = lot.obrazy.find(o => o.piasek)?.piasek;
+    if (piasek) {
+      const ustaw = w => { piasek.wl = w === 'gpu'; if (!piasek.wl) piasek.reset(); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'transportPiasku', nazwa: 'Transport piasku', krotko: 'piasek', tryb: 'naZywo', domyslna: 'gpu',
+        opis: 'Wiatr porywa piasek z grzbietów wydm Marsa. Strugi silników rozrzucają go po zboczach.',
+        opcje: [{ wartosc: 'gpu', etykieta: 'Wiatr i dysze' }, { wartosc: 'wylaczony', etykieta: 'Wyłączony' }], przyZmianie: ustaw }));
+    }
+    const fale = lot.obrazy.find(o => o.fale)?.fale;
+    if (fale) {
+      const ustaw = w => { fale.wl = w === 'gpu'; if (!fale.wl) fale.reset(); };
+      ustaw(ctx.przelaczniki.dodaj({ id: 'faleWody', nazwa: 'Drobne fale na wodzie', krotko: 'fale', tryb: 'naZywo', domyslna: 'gpu',
+        opis: 'Pociski, odłamki i strugi silników wzbudzają krótkie fale. Duże fale od kadłuba i rozbryzgi zostają w obu trybach.',
+        opcje: [{ wartosc: 'gpu', etykieta: 'Symulacja GPU' }, { wartosc: 'wyl', etykieta: 'Wyłączone' }], przyZmianie: ustaw }));
+    }
     if (zWoda.length) {
       const plusk = w => { for (const o of zWoda) { o.woda.ustawWariant(w); o.obloczki(w !== 'nowy'); } };
       plusk(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_PLUSKU, przyZmianie: plusk }));
@@ -239,8 +287,8 @@ export const modulPlanety = {
       const las = w => { for (const o of zLasem) o.ustawLas(w); };
       las(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_LASU, przyZmianie: las }));
     }
-    if (k.tryb === 'orbita' || k.tryb === 'lawica') {
-      await startNadPlaneta(ctx, k);
+    if (k.tryb === 'orbita' || k.tryb === 'lawica' || k.tryb === 'las21') {
+      await startNadPlaneta(ctx, k, lot.obraz);
       if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (wpisStartu(ctx, k)?.zGory?.pole ?? 3200);
     }
     ctx.lot21 = lot;
@@ -271,8 +319,8 @@ export const modulPlanety = {
       obraz.slad?.wyczysc();
       obraz.woda.reset();
       obraz.bezOsrodka();
-      if (s?.rozbity || s?.wbity || k.tryb === 'lawica' || (PLANETY_LOTU[k.id] && k.tryb === 'orbita')) {
-        ctx.F.reset().then(() => startNadPlaneta(ctx, k));
+      if (s?.rozbity || s?.wbity || k.tryb === 'lawica' || k.tryb === 'las21' || (PLANETY_LOTU[k.id] && k.tryb === 'orbita')) {
+        ctx.F.reset().then(() => startNadPlaneta(ctx, k, obraz));
         return true;
       }
     }
@@ -317,6 +365,11 @@ export const modulPlanety = {
     return {
       stan: () => ctx.fiz.atmosfera ?? null,
       grunt: (lon, lat) => ctx.lot21?.obraz.grunt(lon,lat) ?? null,
+      // Wybór odcinka D8 do pomiaru nad rzeką. Narzędzia czytają tablice na stronie.
+      dorzecza() {
+        const p = ctx.lot21?.obraz.pole;
+        return p && { w: p.w, h: p.h, rzeki: p.rzeki, poziomy: p.poziomy };
+      },
       // Rośliny i kamienie wokół kamery powstają przez kilkadziesiąt klatek. Zrzut czeka, aż będą wszystkie.
       rosliny: () => ctx.lot21?.obraz.roslinyGotowe() ?? true,
       /** Układ dużych planet: ciało z danymi terenu i trwająca wymiana. */
@@ -345,7 +398,11 @@ export const modulPlanety = {
       stanOsrodka: () => { const o = ctx.lot21?.obraz; return o && { czynne: o.osrodek.czynne, nr: o.osrodek.nr, ziemia: { ...o.osrodek.dane.ziemia }, woda: { ...o.osrodek.dane.woda }, srodek: o.osrodek.srodek(), wysylka: { ...o.osrodek.dane.stat }, wyrzut: { ...o.wyrzut.stat } }; },
       /** Narzędzia: false gasi obraz pola i wyrzutu, dane żyją dalej (pomiar kosztu). */
       pokazOsrodek(wl, wyrzut = wl) { const o = ctx.lot21?.obraz; if (o) { o.osrodek.widoczny = !!wl; o.wyrzut.widoczny = !!wyrzut; } },
-      plusk: () => { const p = ctx.lot21?.obraz.plusk; return p && { ...p.stat, czynne: p.czynne }; }
+      plusk: () => { const p = ctx.lot21?.obraz.plusk; return p && { ...p.stat, czynne: p.czynne }; },
+      fale: () => { const f = ctx.lot21?.obraz.fale; return f && { ...f.stat, wl: f.wl }; },
+      piasek() { const p = ctx.lot21?.obraz.piasek; return p && { ...p.stat, wl: p.wl }; },
+      ocean() { const o = ctx.lot21?.obraz.ocean; return o && { wl: !!o.kod.wl.value, kroki: o.kroki, kaskady: o.kaskady }; },
+      pokazFale(wl) { const f = ctx.lot21?.obraz.fale; if (f) f.widoczne = !!wl; }
     };
   }
 };

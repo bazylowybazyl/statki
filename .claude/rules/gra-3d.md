@@ -230,9 +230,12 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 - Stany (`src/gra/kamera.js`): ZABLOKOWANA (domyślny) — patrzy na okręt z południa (północ u góry), 40° od pionu,
   odległość d = H / (2 · zoom · tg(FOV / 2)) (FOV 50°; zoom = px CSS na j. przy celu — skala okrętu jak dawniej), środek
   kadru prowadzi rig gry (`stepCameraRig`: wyprzedzenie w px → przesunięcie celu w bazie pozy), mysz nie obraca. WOLNA —
-  PPM obrót (az, kąt 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom. Alt: zablokowana → wolna startuje
-  z bieżących az / kąt / przesunięcia (zero skoku — test i scena `kamera`); wolna → zablokowana: stan `powrot`, smoothstep
-  `powrotS` = 0,5 s (az najkrótszą drogą do 0, kąt do 40°, przesunięcie do wyprzedzenia riga), zoom zostaje.
+  PPM obraca o dowolną liczbę pełnych obrotów w poziomie i pionie, ŚPM / Shift + PPM przesuwa cel, kółko zmienia zoom.
+  Po przekroczeniu progu kliknięcia PPM (`NAMIAR_CIAL.klikPx`) obrót korzysta z Pointer Lock, żeby kursor nie zatrzymywał
+  się na brzegu ekranu. Gdy przeglądarka odmawia, zostaje zwykłe przeciąganie.
+- Alt zwalnia kamerę z bieżącej pozy bez skoku. Podczas obrotu `azCel` i `katCel` są ciągłe, także przy przejściu
+  przez pion. Dopiero powrót po Alt (`powrotS` = 0,5 s, smoothstep) wybiera krótszą drogę dla obu kątów
+  (`powrotZ.celAz` i `celKat`). Zoom zostaje w granicach trybu.
 - Prowadzenie za rufą w ringu C opisuje reguła `kamera`.
 - KADR BITWY (decyzja użytkownika 2026-12-14: „tak kamera sama sie oddala.”): w stanie zablokowanym, w walce (cel na
   namiarze T albo wróg z włączonym AI w zasięgu broni) kamera sama oddala się i przesuwa środek kadru tak, żeby gracz
@@ -376,15 +379,15 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   lampy, ≥ 23 j., ≤ 0,08 długości kadłuba, moc 14 × `mocLampy`. Płyty i wieże czytają siatkę przez bramkę `gridLightsGate`
   (luminancja widoczności < `swiatlaProg` 0,45, jasność gaśnie płynnie do progu). Bramka działa tylko przy dawnym świetle — niżej.
   ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, domyślnie): walka świeci na kadłub też w Słońcu, do tego cień i lampy ringu — reguła `swiatlo-zrodel`.
-  KIERUNEK ŚWIATŁA (`src/data/kierunekSwiatlaSlonca.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
-  (`start.js`) i obrót łuny mapy otoczenia w pionie (three obraca kierunek ODCZYTU: y = elewacja − 49°) biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
-  0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.
+  KIERUNEK ŚWIATŁA. W grze `swiatloKadru` (`src/data/kierunekSwiatlaSlonca.js`) wyznacza wspólny kierunek dla `DirectSun`, belek i skał pasa 3D.
+  Wariant `0` liczy wektor od celu kamery z wysokością `cam.cel[2]` do środka tarczy w z = 0. Mapa cienia jest przy celu także w pionie.
+  Po ustawieniu kamery `okr3d.obrocOtoczenie()` kieruje łunę mapy na Słońce w tej samej klatce (obrót odczytu y = elewacja − 49°).
+  Zasady i testy w regule `swiatlo-zrodel`.
   TYLKO GRA: nowy wygląd (hak, faza, zróżnicowanie, mapa „kosmos”, krok świateł własnych, emisja dnia) włącza
   `new SwiatOkretow3D({ nowyWyglad: true })` w `start.js`; dema (`dema/warp-lejek`) mają graf płyt i belek jak dawniej
   i bez cienia ciał (Core3D liczy go tylko w trybie `ustawTrybCieniCial3D`).
-  PRZEŁĄCZNIKI TYMCZASOWE (F2, na żywo — `src/gra/swiatlo/`) — czekają na decyzje użytkownika: „Światło Słońca” z góry 49° /
-  niżej 30° / prawdziwy kierunek (domyślnie 49° — decyzja użytkownika; rekomendacja sesji: 30°), „Kadłub” nowy / dawny,
-  „Cień planet” włączony / wyłączony. Potem wpisy znikają z panelu, a przegrane warianty z kodu gry.
+  F2 „Światło Słońca” (na żywo, `src/gra/swiatlo/`) czeka na ocenę prawdziwego kierunku 3D (domyślny bez zapisu)
+  względem 30° i 49°. Pozostałe wybory dotyczą wyglądu kadłuba i cienia planet.
   Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,odbicia,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1
   --swTylkoKoszt 1 --swRundy N] [--query orbity=10]`; hak `__gra.swiatlo.ustaw({ cien, kadlub, kierunek, nastawy, plyty,
   swiatlaWlasne })`; test `tests/cienCial.test.mjs`;

@@ -48,6 +48,7 @@ const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 /** Nastawy (uniformy grupy renderu; strojenie bez przebudowy). Wartości „nowego” — dobór zrzutami A/B (docs/nowa-gra). */
 export const SWIATLO_KADLUBA = Object.freeze({
   nowy: shared(1),          // 1 — nowy wygląd, 0 — dawny (mnożniki niżej → 1)
+  kierunek3D: shared(0),    // gra włącza z F2 „prawdziwy kierunek 3D”. Dema zachowują własne oświetlenie.
   umbra: shared(0),         // ile światła pośredniego zostaje w pełnym cieniu ciała (0 — czerń)
   klucz: shared(1.4),       // Słońce gry na kadłubie (nowy)
   otoczenie: shared(0.12),  // AmbientLight sceny na kadłubie (nowy; granat Core3D nie barwi cieni)
@@ -224,8 +225,11 @@ function poswiataPlanety(P) {
   const cosA = clamp(dot(nS, L.negate()), -1.0, 1.0);
   const al = acos(cosA);
   const faza = max(sin(al).add(float(Math.PI).sub(al).mul(cosA)).div(Math.PI), 0.0);
-  const pelna = C.poswiataBarwa.mul(faza).mul(U.poswiata).mul(U.nowy);
-  return { L, barwa: pelna.mul(sinb.mul(sinb)), tarcza: pelna.mul(1 / Math.PI), wrap: sinb.mul(U.zawiniecie) };
+  // Daleko od planety zostaje wzmocnienie widoczności. Z bliska oświetlona tarcza
+  // zajmuje do pół nieba. Ogranicz tę samą energię dla rozproszenia i połysku.
+  const pole = sinb.mul(sinb), moc = faza.mul(U.poswiata);
+  const pelna = C.poswiataBarwa.mul(moc.div(moc.mul(pole).mul(U.kierunek3D).add(1.0))).mul(U.nowy);
+  return { L, barwa: pelna.mul(pole), tarcza: pelna.mul(1 / Math.PI), wrap: sinb.mul(U.zawiniecie) };
 }
 
 /**
@@ -253,6 +257,12 @@ function owin(model, K) {
     model.direct = function swiatloKadlubaDirect(input, builder) {
       const ln = input.lightNode;
       if (isGameSun(ln)) {
+        // PMREM zawiera szeroką łunę Słońca. Nie może ona oświetlać spodniej strony płyty
+        // ani świecić przez nadbudówkę. Wykorzystaj ten sam odczyt cienia co światło kierunkowe.
+        // W cieniu zostaje słaby rozproszony blask nieba. Lampy i planeta mają własne kierunki.
+        const widac = builder.object?.receiveShadow && ln.shadowNode ? vec3(ln.shadowNode).x : float(1);
+        const strona = smoothstep(-0.14, 0.18, dot(normalView, input.lightDirection));
+        K.luna.assign(mix(float(1), mix(float(0.08), float(1), strona.mul(widac).mul(K.cienRingu)), U.kierunek3D.mul(U.nowy)));
         input.lightColor = input.lightColor.mul(K.slonce).mul(nowe(U.klucz));
         // sufit połysku Słońca (płaska płyta — bez białej połaci; krawędź fazy — iskra zostaje)
         const rl = input.reflectedLight;
@@ -307,8 +317,9 @@ function owin(model, K) {
     model.indirectSpecular = function swiatloKadlubaIndS(builder) {
       const ctx = builder.context, r = ctx.radiance, ib = ctx.iblIrradiance;
       if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
-      ctx.radiance = r.mul(nowe(U.envOdb)).mul(fill).mul(K.nieboR);
-      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(fill).mul(K.nieboN);
+      const niebo = fill.mul(K.luna);
+      ctx.radiance = r.mul(nowe(U.envOdb)).mul(niebo).mul(K.nieboR);
+      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(niebo).mul(K.nieboN);
       try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
     };
   }
@@ -449,7 +460,8 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
       sufit = mix(float(1e4), mix(U.sufitPolysku, U.sufitKrawedzi, maskaKr), U.nowy);
       krawedz = maskaKr;
     }
-    return owin(model, { P, V, N, R, slonce, fill, gasnie, sufit, krawedz, okolica: cien.okolica, pole, nieboN, nieboR, nieboKu, walka, wybuchy, bramka, siatka: !!grid });
+    const luna = float(1).toVar('kadlubLunaSlonca');
+    return owin(model, { P, V, N, R, slonce, fill, luna, cienRingu: cien.s, gasnie, sufit, krawedz, okolica: cien.okolica, pole, nieboN, nieboR, nieboKu, walka, wybuchy, bramka, siatka: !!grid });
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);

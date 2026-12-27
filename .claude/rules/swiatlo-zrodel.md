@@ -27,9 +27,12 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 
 - ZASADA. Jasno jest tam, gdzie świeci Słońce (z cieniem prawdziwych brył), lampa, neon, okno, ekran, silnik, pocisk, wybuch albo tarcza planety w dzień. Stałej jasności „znikąd” materiał nie dostaje: nowa stała w `colorNode` to błąd, a odbicie bez źródła mnoży się przez `ZRODLA`.
 - PRZEŁĄCZNIK. F2 → „Światło tylko ze źródeł” (nowe / dawne, na żywo, domyślnie nowe). Jeden uniform dla ringu i okrętów: `ZRODLA.nowe` (`src/3d/swiatloZrodel.js`), pomocnik `zeZrodel(dawne, nowe)`. Czeka na ocenę użytkownika: potem „nowe” zostaje stałą, a dawne gałęzie, wpis i ten plik modułu znikają.
-- Decyzje, które zostają: cień planety = czerń z własnymi lampami, odbicia na kadłubie × 3, moc lamp okrętów i jasność poświaty planety bez zmian, nic z widzianych lamp i efektów nie znika.
+- W cieniu planety pozostaje czerń z własnymi lampami. Odbicia × 3, moc lamp i wzmocnienie poświaty × 8 pozostają. Wariant 3D uwzględnia widoczność źródła odbić i wielkość tarczy z bliska.
 
 ## Okręty
+
+- SŁOŃCE. F2 „Światło Słońca” → „prawdziwy kierunek 3D” (`swiatloSlonca=0`, domyślny w grze) łączy kierunek tarczy z `SWIATLO_KADLUBA.kierunek3D`. Ocenie podlega ten wariant względem 30° i 49°, które zachowują dawne wypełnienie. Na płytach i wieżach łuna PMREM w cieniu własnym zależy od normalnej, tej samej próbki cienia three co światło kierunkowe i zasłony ringu. Słaby rozproszony blask mapy w cieniu to 8%. Poświata planety dla mocy m = faza × wzmocnienie i pola p = (R/d)² dostaje wspólny czynnik 1/(1+m·p) na rozproszenie i połysk. Lampy, broń i emisja mają osobne źródła.
+- PRÓBA. `node scripts/webgpu/gra-zrzuty.mjs --sceny pokladSlonce --rozm 1600x900 --swRozklad 1 --query okretGracza=supercapital-tn --out .tmp/poklad` porównuje 49° i 3D w pauzie przy tej samej pozie i kadrze. Ze zmianą okrętu w locie obejmuje obie jednostki. Bez niej dla Marsa uruchom z `--query okretGracza=supercapital-mars --out .tmp/poklad-mars`. Sprawdza kąt względem normalnej pokładu, zgodność z tarczą oraz wysokość mapy cienia. Opcja `--swRozklad 1` wyłącza po kolei lampy, odbicia i poświatę na czas zdjęcia. Testy `kierunekSwiatlaSlonca`, `swiatloZrodelOkrety`, `cienCial`.
 
 - WALKA. Siatka świateł gry oświetla kadłub zawsze, także w Słońcu. Pętla rusza tylko w ramce świateł klatki (`obejmijSwiatlaKadluba`). Suma
   błysków idzie osobno (`K.walka`) i dostaje zapas do bieli w dwóch krokach: pojedyncze światło ściska się z jasności, jaką płyta miałaby zwrócona do niego

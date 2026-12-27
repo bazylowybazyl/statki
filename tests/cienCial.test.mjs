@@ -391,7 +391,7 @@ test('lustro CPU nie zależy od kamery, a otoczenie oka rośnie z oddaleniem kam
 test('łuna mapy otoczenia: obrót y = elewacja − 49° kładzie łunę na kierunek światła (konwencja PMREMNode three)', () => {
   // three: odczyt mapy w kierunku R · (x, −y, z) (R z envMapRotation); łuna wypieczona na (cos 49°, 0, sin 49°)
   const e0 = Math.atan2(3000, 2600);
-  for (const elDeg of [49.1, 30, 0]) {
+  for (const elDeg of [49.1, 30, 0, -30, -85]) {
     const el = elDeg * Math.PI / 180, R = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, el - e0, 0.7));
     // kierunek świata, w którym widać łunę: R · flip(d) = f → d = flip(R⁻¹ f)
     const f = new THREE.Vector3(Math.cos(e0), 0, Math.sin(e0)).applyMatrix4(R.clone().invert());

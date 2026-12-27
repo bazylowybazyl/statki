@@ -16,6 +16,8 @@ export function czesciPrzyAtlasie(core, okrety, k, wspolne = null) {
     przyKadlubie.name = 'Atlas – lot atmosferyczny';
     przyKadlubie.matrixAutoUpdate = false;
     przyKadlubie.visible = false;
+    // Pomiar zgodności terenu w planeta-lotu/strona.js pracuje bez modeli okrętów.
+    if (!atlas) return { przyKadlubie, rozstaw, podwozie() {}, gaz: null };
     okrety.grupa.add(przyKadlubie);
     return { przyKadlubie, rozstaw, podwozie: podwozieAtlasa(core, przyKadlubie, okrety, rozstaw),
       gaz: atlas && (wspolne || gestoscPowietrza(k) > 0) && oplywAtlasa(core, przyKadlubie, atlas) };
@@ -34,10 +36,13 @@ export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
     grunt.ustaw(null);
     wyrzut.zgas();
   }
-  function ustaw(s, gracz, czas, slonce, planeta, u) {
+  function ustaw(s, gracz, czas, slonce, planeta, u, piasek, teren, wys) {
     const atlasWLocie = !!(s && gracz?.d.klucz === 'atlas' && gracz.partie.grupa.visible);
     przyKadlubie.visible = atlasWLocie && !s.rozbity;
-    if (!atlasWLocie) return wylacz();
+    if (!atlasWLocie) {
+      piasek?.klatka(czas, planeta, teren, wys, slonce, null);
+      return wylacz();
+    }
     if (obrys !== gracz.d.obrys) {
       obrys = gracz.d.obrys;
       rozstawPodpor(obrys, rozstaw);
@@ -61,10 +66,11 @@ export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
     }
     const moc = strugi.ustaw(s, gracz.dysze, doTeren, u, czas, przyKadlubie.matrix);
     grunt.ustaw(s, czas, macierz, rozstaw, moc, doTeren);
-    if (s.nad < 4100) wyrzut.ustaw(moc, czas, slonce, planeta, doTeren);
+    piasek?.klatka(czas, planeta, teren, wys, slonce, !s.naGruncie && !s.rozbity && s.nad < 2200 ? strugi : null);
+    if (s.nad < 4100) wyrzut.ustaw(moc, czas, slonce, planeta, doTeren, piasek?.wl ? piasek.maska : null);
     else wyrzut.zgas();
   }
-  return { ustaw, wylacz, ladowisko: grunt.kod, bezWody: wl => { strugi.ustawienia.bezWody = !!wl; },
+  return { ustaw, wylacz, strugi, ladowisko: grunt.kod, bezWody: wl => { strugi.ustawienia.bezWody = !!wl; },
     /** Grunt i woda ustąpiły naprawdę (`src/3d/osrodek/`): dawny ślad barwny wraku, fala i obłok uderzenia milkną. */
     pole: wl => { strugi.ustawienia.pole = !!wl; } };
 }

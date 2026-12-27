@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BEZ_RODZICA, KARTKI, TROJKATY, pokrycie, poziomyKartek } from '../src/3d/odsiew/poziomy.js';
-import { PNI, WZOROW, ZAMIANA, ZASIEG_DRZEW, oknoDrzew, oknoZagajnikow, rozpakujGestyLas, wzoryZagajnikow } from '../dema/planeta-seamless/gestyLas.js';
+import { PNI, WZOROW, ZAMIANA, ZASIEG_DRZEW, mapaGlebi, oknoDrzew, oknoZagajnikow, rozpakujGestyLas, wzoryZagajnikow } from '../dema/planeta-seamless/gestyLas.js';
+import { readPng } from '../scripts/webgpu/png.mjs';
 import { DALEKI_LAS, zegarSiania } from '../dema/planeta-seamless/roslinnosc.js';
 import { PLACE_M, PLACE_T } from '../src/data/formatTerenu.js';
 import { probka, przygotujPole } from '../src/game/planeta21/pole.js';
@@ -11,6 +12,27 @@ const bin = readFileSync('assets/las/buk.bin'), opis = JSON.parse(readFileSync('
 const las = rozpakujGestyLas(opis, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), {});
 const grupa = g => { const o = 12 * g, a = las.grupy; return { kula: a.subarray(o, o + 4), od: a[o + 4], ile: a[o + 5], lisc: a[o + 6] > 0.5, wzrost: a[o + 7], blad: a[o + 8], rodzic: a[o + 9] }; };
 const odmiana = o => Array.from({ length: o.grupy[1] }, (_, k) => grupa(o.grupy[0] + k));
+
+test('głębia w każdym widoku trafia w liście i pień z atlasu barwy', () => {
+  const dane = readFileSync('assets/las/glebia.bin'), kolor = readPng('assets/las/obrazki.png');
+  const mapa = mapaGlebi(opis, dane), bok = opis.obrazki.klatka / 2;
+  assert.throws(() => mapaGlebi(opis, dane.subarray(1)), /nie pasuje/);
+  assert.equal(mapa.image.width * 2, kolor.width);
+  assert.equal(mapa.image.height * 2, kolor.height);
+  for (let j = 0; j < mapa.image.height; j += bok) for (let i = 0; i < mapa.image.width; i += bok) {
+    let ile = 0, trafienia = 0, blisko = 0, daleko = 0;
+    for (let y = j; y < j + bok; y++) for (let x = i; x < i + bok; x++) {
+      const a = (2 * y * kolor.width + 2 * x) * 4 + 3;
+      const alfa = kolor.data[a] + kolor.data[a + 4] + kolor.data[a + kolor.width * 4] + kolor.data[a + kolor.width * 4 + 4];
+      if (alfa <= 510) continue;
+      const z = dane[y * mapa.image.width + x];
+      ile++; if (z !== 128) trafienia++;
+      if (z > 163) blisko++;
+      if (z < 128) daleko++;
+    }
+    assert.ok(ile > 500 && trafienia > ile * 0.96 && blisko > 100 && daleko > 0, `widok ${i},${j} — ${trafienia}/${ile}, ${blisko} z przodu, ${daleko} z tyłu`);
+  }
+});
 
 test('w chwili przełączenia grupy jej następca ma te same kartki w tych samych rozmiarach', () => {
   for (const o of opis.odmiany) {
@@ -135,7 +157,8 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
   const s = tu(LON, LAT), Z = new THREE.Vector3(s.x, s.y, s.z).normalize(), E = new THREE.Vector3(0, 1, 0).cross(Z).normalize(), N = Z.clone().cross(E);
   const u = { E: uniform(E), N: uniform(N), Z: uniform(Z), baza: uniform(s.h), wys: uniform(2), sun: uniform(new THREE.Vector3(0.3, 0, 0.95)), czas: uniform(0), kamera, sianie: wolny() };
   const obraz = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
-  const zestaw = { ...las, tekstury: { liscie: obraz(), obrazki: obraz(), obrazkiN: obraz() } }, korony = cienPokrycia(u, 920), grupy = cienPokrycia(u, DALEKI_LAS);
+  u.przestrzenny = uniform(0);
+  const zestaw = { ...las, tekstury: { liscie: obraz(), obrazki: obraz(), obrazkiN: obraz(), glebia: obraz() } }, korony = cienPokrycia(u, 920), grupy = cienPokrycia(u, DALEKI_LAS);
   const L = gestyLas(p, u, zestaw, obraz(), { cien: () => float(1), widok: (lok, barwa) => barwa }, korony, grupy, { odstepSiatki, wagaSiatki, atmosfera: () => vec3(0.5) });
   for (const o of L.obiekty) {
     const g = o.geometry, r = g.indirect.array, wierzcholkow = g.index ? g.index.count : g.attributes.position.count;
@@ -145,16 +168,31 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
   let najszersza = 0;
   const { korona } = korony; korony.korona = (x, y, z, r, sila) => { najszersza = Math.max(najszersza, r); korona(x, y, z, r, sila); };
   const scena = new THREE.Scene(); scena.add(...L.obiekty);
-  L.wlaczona.value = 1;
+  L.ustawWariant('gesty');
   const klatki = n => { for (let k = 0; k < n; k++) { u.sianie.nowaKlatka(); L.ustaw(LON, LAT, 2, s); L.krok.update({ renderer }); renderer.render(scena, kamera); } };
   klatki(1);
   assert.equal(L.gotowa, true);
-  assert.ok(L.obiekty.every(o => o.visible));
+  assert.deepEqual(L.obiekty.map(o => o.visible), [true, true, true, false]);
   klatki(120);
   assert.equal(korony.aktywne.value, 1, 'mapa cienia koron złożona');
+  const wersja = L.okno.wersja, daleko = L.daleko.wersja;
+  assert.equal(L.obiekty[2].geometry.indirect, L.obiekty[3].geometry.indirect);
+  assert.notEqual(L.obiekty[2].geometry.indirectOffset, L.obiekty[3].geometry.indirectOffset);
+  assert.ok(!L.obiekty[2].material.depthNode && L.obiekty[3].material.depthNode);
+  for (const w of ['przestrzenny', 'gesty', 'przestrzenny']) {
+    L.ustawWariant(w); klatki(1);
+    const tak = w === 'przestrzenny';
+    assert.equal(u.przestrzenny.value, Number(tak));
+    assert.deepEqual(L.obiekty.map(o => o.visible), [true, true, true, tak]);
+    assert.equal(L.okno.wersja, wersja); assert.equal(L.daleko.wersja, daleko);
+    assert.equal(korony.aktywne.value, 1);
+  }
   assert.ok(najszersza > 6 && najszersza < 9.8, `cień jednej korony ma ${najszersza.toFixed(1)} m, a nie wielkość zagajnika`);
-  L.ukryj();
+  L.ustawWariant('dawny'); L.ukryj();
+  assert.equal(u.przestrzenny.value, 0);
+  assert.equal(L.wlaczona.value, 0);
   assert.ok(L.obiekty.every(o => !o.visible) && !L.gotowa);
+  L.ustawWariant('gesty');
   klatki(2);
   assert.equal(korony.aktywne.value, 0, 'po powrocie mapa powstaje od nowa');
   assert.equal(L.ustaw(LON, LAT, 20000, s), true);

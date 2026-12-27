@@ -100,6 +100,41 @@ test('Alt: zablokowana → wolna bez skoku, wolna → zablokowana płynnie (~0,5
   poza(k.cam).forEach((v, i) => blisko(v, pM[i], 1e-6, `wolna z połowy powrotu [${i}]`));
 });
 
+test('wolna kamera przechodzi przez oba piony i horyzont w obie strony bez przeskoku kadru', () => {
+  const k = utworzKamere(), we = { dt: 0, u: utworzUklad(0, 0), poza: [0, 0, 0] };
+  const c = krokKamery(k, we), d = c.odleglosc;
+  przelaczTryb(k);
+  for (const znak of [1, -1]) {
+    for (let i = 1; i <= 360; i++) {
+      const gora = c.gora.slice();
+      obroc(k, 0, -4 * znak);
+      krokKamery(k, we);
+      const rad = (KAMERA_GRY.tiltDeg + znak * i) * Math.PI / 180;
+      blisko(c.position.y, -d * Math.sin(rad));
+      blisko(c.position.z, d * Math.cos(rad));
+      blisko(c.gora[1] * gora[1] + c.gora[2] * gora[2], Math.cos(Math.PI / 180));
+    }
+  }
+});
+
+test('Alt wraca krótką drogą po wielu pełnych obrotach w obu osiach', () => {
+  for (const znak of [1, -1]) {
+    const k = utworzKamere(), we = { dt: 0, u: utworzUklad(0, 0), poza: [0, 0, 0] };
+    przelaczTryb(k);
+    obroc(k, 4 * 3260 * znak, -4 * 3260 * znak);
+    krokKamery(k, we);
+    przelaczTryb(k);
+    we.dt = KAMERA_GRY.powrotS / 2;
+    krokKamery(k, we);
+    blisko(k.az, -3250 * znak);
+    blisko(k.kat, KAMERA_GRY.tiltDeg + 3250 * znak);
+    krokKamery(k, we);
+    assert.equal(k.cam.stan, 'zablokowana');
+    assert.equal(k.az, 0);
+    assert.equal(k.kat, KAMERA_GRY.tiltDeg);
+  }
+});
+
 test('kamera: near / far z odległości do celu i kul ciał; baza i kwaternion; promień przez środek kadru = oś widoku', () => {
   const z = zakresPerspektywy(5000, [0, 0, 3000], [{ x: 400000, y: 0, R: 37800, atm: 1250 }]);
   blisko(z.near, 500, 1e-9); blisko(z.far, Math.hypot(400000, 3000) + 37800 + 1250, 1e-6);
