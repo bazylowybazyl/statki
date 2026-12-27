@@ -32,6 +32,7 @@ import { ZIEMIA_LOTU } from './ziemiaLotu.js';
 import { rozpakuj } from './plikPlanety.js';
 import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js';
 
+const NIEBO_MARSA = 'blekitne';
 const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
 /** Przełącznik „z generatora / z mapą” skalistego ciała. Tymczasowy: czeka na ocenę użytkownika, potem mapy znikają. */
@@ -42,7 +43,7 @@ const zGeneratora = (id, nazwa, mapy) => ({ id, nazwa, krotko: nazwa, tryb: 'prz
 const zRegul = reguly => async (core, k, pole, globus, orientacja, transformacja) => {
   if (k.zrodlo !== 'generator') return null;
   const [{ utworzRegolitLotu }, { wysokoscRzezby }] = await Promise.all([import('../../3d/regolitLot/regolitLot.js'), import('../../game/planeta21/rzezbaPomiaru.js')]);
-  return utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, { poziom: CIALA_LOTU[k.id].poziom, wysokosc: (x, y) => wysokoscRzezby(pole.rzezba, x, y), baza: document.baseURI });
+  return utworzRegolitLotu(core, k, reguly, pole, globus, orientacja, transformacja, { poziom: CIALA_LOTU[k.id].poziom ?? 0, wysokosc: (x, y) => wysokoscRzezby(pole.rzezba, x, y), baza: document.baseURI });
 };
 
 export const PLANETY_LOTU = {
@@ -53,11 +54,13 @@ export const PLANETY_LOTU = {
       { wartosc: 'marsSol', etykieta: 'Mars · start przy Ziemi' }],
     // Płaskowyż nad północną krawędzią kanionu.
     start: [-60, -7],
-    // Przy bliskim przelocie pojedynczy piksel mapy 8K pokrywa 2,6 km
-    // terenu. W kadrze podejścia widać już rzeźbę i chmury 3D.
+    // Przy podejściu rzeźba i chmury 3D przejmują obraz od globu.
     globus: [145000, 245000],
-    // Tymczasowy: czeka na wybór nieba przez użytkownika.
-    wyglad: { id: 'nieboMarsa', nazwa: 'Niebo Marsa', krotko: 'niebo Marsa', tryb: 'przeladuj', domyslna: 'pylowe',
+    cialo: { wyglad: NIEBO_MARSA, mapy: 'marsLot' },
+    zrodlo: { ...zGeneratora('marsObraz', 'Mars', 'marsReguly'),
+      opis: 'Generator liczy barwy lądów i mórz, rzeźbę, chmury i światła miast od orbity po grunt. Druga opcja przywraca dawne mapy.' },
+    dodatek: zRegul('mars'),
+    wyglad: { id: 'nieboMarsa', nazwa: 'Niebo Marsa', krotko: 'niebo Marsa', tryb: 'przeladuj', domyslna: NIEBO_MARSA,
       opis: 'Kolor nieba i powietrza przy gruncie. Widok z orbity i grunt są te same.',
       opcje: [{ wartosc: 'pylowe', etykieta: 'Pyłowe · piaskowy horyzont' },
         { wartosc: 'blekitne', etykieta: 'Błękitne · gęstsze powietrze po terraformacji' }] },
@@ -65,11 +68,11 @@ export const PLANETY_LOTU = {
       const [{ poleMarsa }, dane, rzezba] = await Promise.all([import('../../game/planeta21/mars.js'),
         rozpakuj('assets/planety/solar/mars/mars_lot.bin', 'Dane wysokości Marsa'),
         rozpakuj('assets/planety/solar/mars/mars_rzezba.bin', 'Drobna rzeźba Marsa')]);
-      return poleMarsa(dane, rzezba, ladowanie?.wyglad);
+      return poleMarsa(dane, rzezba, ladowanie?.wyglad ?? NIEBO_MARSA);
     },
     async opis(ladowanie) {
       const [{ opisMarsa }, { RAZY }] = await Promise.all([import('../../game/planeta21/mars.js'), import('../../game/planeta21/rzezbaPomiaru.js')]);
-      const p = opisMarsa(ladowanie?.wyglad);
+      const p = opisMarsa(ladowanie?.wyglad ?? NIEBO_MARSA);
       return { ...p, jeziora: new Uint16Array(0), rzezba: { w: RAZY * p.w, h: RAZY * p.h, wys: null } };
     }
   },

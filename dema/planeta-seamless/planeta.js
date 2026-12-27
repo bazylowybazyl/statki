@@ -65,7 +65,7 @@ const pochodnaGrani = (g, a) => g.div(a).mul(PION);
 
 // Pole bez danych (`mapa` pusta) daje te same shadery: karta trzyma wtedy zastępcze teksele 1 × 1, a `wczytaj` wkłada dane,
 // gdy gracz leci do planety. `zwolnij` oddaje pamięć karty. Tak kilka planet mieści się w jednej grze.
-function tekstury(p, globus = null) {
+function tekstury(p, globus = null, zestaw = null) {
   const pola = new THREE.DataTexture(null, p.w, p.h, THREE.RGBAFormat, THREE.FloatType);
   const odcinki = new THREE.DataTexture(null, p.w, p.h);
   const poziomy = new THREE.DataTexture(null, p.w, p.h, p.jeziora ? THREE.RGFormat : THREE.RedFormat, THREE.FloatType);
@@ -76,8 +76,10 @@ function tekstury(p, globus = null) {
   const szum = new THREE.Data3DTexture(p.noise, N, N, N);
   szum.format = THREE.RGBAFormat;
   szum.needsUpdate = true;
-  // Planeta z reguł ma drobny pomiar na karcie od startu (kula), więc teren bierze tę samą teksturę i jej nie wczytuje ani nie zwalnia.
-  const pasma = p.rzezba?.tekstura ?? (p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null)), zPola = [pola, odcinki, poziomy, suche, ...(p.rzezba?.tekstura ? [] : [pasma])];
+  // Ziemia ma pomiar na karcie jeszcze przed lotem. Na Marsie tę samą teksturę czyta też kula,
+  // ale wczytuje i zwalnia ją teren. Przy odlocie kula wraca do mniejszej siatki.
+  const pasma = p.rzezba?.tekstura ?? zestaw?.pelna ?? (p.rzezba ? mapaRzezby(p.rzezba, null) : mapaPasm(p, null));
+  const zPola = [pola, odcinki, poziomy, suche, ...(p.rzezba?.tekstura ? [] : [pasma])];
   function wczytaj(d = daneKarty(p)) {
     const dane = [p.mapa, d.odcinki, d.poziomy, p.suche, d.pasma];
     zPola.forEach((t, i) => { t.image.data = dane[i]; t.needsUpdate = true; });
@@ -488,9 +490,10 @@ function grunt(p, tex, u, v, samaGlebia = false) {
     if (!samaGlebia) {
       if (u.zOrbity) u.zOrbity.wierzcholek({ u, lokalne, dir, odstep });
       else if (tex.globus) {
-        const uv = vec2(fract(lon.div(TAU)), lat.div(Math.PI).add(0.5));
-        const dzien = texture(tex.globus.dzien, uv, float(0)).rgb;
-        const noc = texture(tex.globus.noc, uv, float(0)).r;
+        const g = tex.kafle?.czytajWierzcholek(dir, odstep);
+        const uv = g ? null : vec2(fract(lon.div(TAU)), lat.div(Math.PI).add(0.5));
+        const dzien = g ? g.barwa : texture(tex.globus.dzien, uv, float(0)).rgb;
+        const noc = g ? g.noc.r : texture(tex.globus.noc, uv, float(0)).r;
         const lad = p.profil?.lad;
         v.mapa.assign(vec4(lad ? barwaLadu(dzien, pustynia.x, lad) : dzien, noc));
       }
@@ -1128,7 +1131,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (zmianaChmur && (typeof zmianaChmur.gestosc !== 'function' || typeof zmianaChmur.przecina !== 'function')) {
     throw new TypeError('Zmiana chmur wymaga funkcji gestosc i przecina.');
   }
-  const tex = tekstury(p, globus);
+  const tex = tekstury(p, globus, opcje.zestaw);
+  tex.kafle = opcje.zestaw?.kafle;
   tex.globus = globus;
   tex.zmianaChmur = zmianaChmur;
   // Uniformy, które czytają też materiały okrętów (`wspolneDlaPlanet` w `profil.js`).

@@ -131,6 +131,14 @@ export function kafleKuli(nazwa, zestaw, R) {
     return { barwa: A.rgb.mul(cien.oneMinus()), surowa: A.rgb, cien, woda: clamp(wc.div(127), 0, 1), nachylenie: s.mul(abs(s)).mul(POCHYL), noc: nocKafla(B) };
   }
 
+  /** Teren z własnym oświetleniem. Jedna próbka na wierzchołek, w skali oczka siatki.
+   * Tu nie ma pochodnych ani screenUV. Cień gór i normalną wyznacza sam teren. */
+  function czytajWierzcholek(dir, odstep) {
+    const poziomow = log2(float(T0).div(max(odstep, 1))).toVar(), A = vec4(0).toVar(), B = vec4(0).toVar();
+    punkt(dir, poziomow, A, B, float(1));
+    return { barwa: A.rgb, noc: nocKafla(B) };
+  }
+
   // ── Klatka ──
   const kam = { x: 0, y: 0, z: 3, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, tx: 1, ty: 1, px: 1e-3, teraz: 1, najwyzej: 48 }, slonce = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion(), rozmiar = new THREE.Vector2();
   const stan = { dane: false, czynne: true, ekran: false, kafli: 0, wypiekow: 0, mb: Math.round(bok.value * bok.value * 8 / 1e6) };
@@ -155,7 +163,7 @@ export function kafleKuli(nazwa, zestaw, R) {
     ileGrup[0] = Math.ceil(n * PELNY * PELNY / GRUPA); renderer.compute(kernel);
     return n;
   }
-  return { atlas, czytaj, luna, krok, kernel, stan, cpu, kam,
+  return { atlas, czytaj, czytajWierzcholek, luna, krok, kernel, stan, cpu, kam,
     /** Kamera w osiach planety: `oko` [m] od jej środka, `obrot` — obrót kamery względem planety, `rzut` — macierz rzutu, `wysokoscPx` bufora.
      * `ekran` — tę samą kulę pokazuje ekran na całym oknie (mapa układu) własną kamerą. Dopóki trwa (`stan.ekran`), kamera gry czeka, a pamięć nie maleje: po zamknięciu grunt pod okrętem jest od razu. */
     widok(oko, obrot, rzut, wysokoscPx, ekran = false) {

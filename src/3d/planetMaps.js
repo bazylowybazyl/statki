@@ -10,6 +10,8 @@ const PLANET_MAPS_OLD = (() => {
         return RenderWorld.storageItem('sc_planet_maps') === 'stare';
     } catch { return false; }
 })();
+const SWIATLO_MARSA = { specular: 1.0, cloudOpacity: 0.55,
+    haze: { strength: 0.34, color: [0.80, 0.72, 0.64], beta: [0.12, 0.10, 0.08] } };
 const ZESTAWY = {
     earth: { day: 'assets/planety/solar/earth/earth_hf_color.jpg', night: 'assets/planety/solar/earth/earth_hf_night.jpg',
         spec: 'assets/planety/solar/earth/earth_hf_water.jpg', normal: 'assets/planety/solar/earth/earth_hf_normal.jpg',
@@ -34,8 +36,8 @@ const ZESTAWY = {
     // mocniej niż dziś, nadal błękitne zachody — beta z większym R)
     mars: { day: 'assets/planety/solar/mars/mars_hf_color.jpg', night: 'assets/planety/solar/mars/mars_hf_night.jpg',
         spec: 'assets/planety/solar/mars/mars_hf_water.jpg', normal: 'assets/planety/solar/mars/mars_hf_normal.jpg',
-        clouds: 'assets/planety/solar/mars/mars_hf_clouds.jpg', specular: 1.0, cloudOpacity: 0.55,
-        haze: { strength: 0.34, color: [0.80, 0.72, 0.64], beta: [0.12, 0.10, 0.08] } },
+        clouds: 'assets/planety/solar/mars/mars_hf_clouds.jpg', ...SWIATLO_MARSA },
+    marsReguly: { reguly: 'mars', ...SWIATLO_MARSA },
     // Merkury — planeta-kopalnia (scripts/planety/merkury.py): odkrywki, huty, wyrzutnie masy, wyciągi i globalna
     // sieć tras, nocą huty i przerywane łańcuchy świateł; bez atmosfery (bez mgiełki), połysk tylko farm słonecznych
     mercury: { day: 'assets/planety/solar/mercury/mercury_hf_color.jpg', night: 'assets/planety/solar/mercury/mercury_hf_night.jpg',
@@ -73,11 +75,13 @@ const ZESTAWY = {
     uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', wysokieChmury: 'assets/planety/solar/uranus/uranus_hf_chmury.jpg', atmosphere: true,
         haze: { strength: 0.2, color: [0.18, 0.38, 0.44], beta: [0.14, 0.09, 0.075] } }
 };
+// Osobny klucz lotu pozwala wrócić w F2 do Marsa z oceanem także przy dawnym ustawieniu galerii.
+ZESTAWY.marsLot = ZESTAWY.mars;
 // Dawna preferencja galerii nie może wyłączyć zestawu z generatora wybranego w F2.
 export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     ...Object.fromEntries(Object.entries(ZESTAWY).filter(([, v]) => v.reguly)),
     // Dwa wyglądy lotu z mapą w F2 też potrzebują pokrywy chmur, nawet przy dawnym ustawieniu galerii.
-    venusPelna: ZESTAWY.venusPelna, venusPrzerwy: ZESTAWY.venusPrzerwy,
+    venusPelna: ZESTAWY.venusPelna, venusPrzerwy: ZESTAWY.venusPrzerwy, marsLot: ZESTAWY.marsLot,
     earth: { day: 'assets/planety/solar/earth/earth_color.jpg', night: 'assets/planety/images/earth_nightmap.jpg',
         spec: 'assets/planety/images/earth_specularmap.jpg', normal: 'assets/planety/solar/earth/earth_normal.jpg',
         clouds: 'assets/planety/solar/earth/earth_clouds.jpg', pit: false }

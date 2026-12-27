@@ -3,6 +3,7 @@
 import * as TSL from 'three/tsl';
 import { PlanetBodyNodeMaterial, registerPlanetFlowKind } from '../planet3d.assets.tsl.js';
 import { zestawRegolitu } from '../regolitLot/zestawRegolitu.js';
+import { zestawMarsa } from '../marsLot/zestawMarsa.js';
 import { zestawZiemi } from '../ziemiaLot/zestawZiemi.js';
 import { kafleKuli } from './kafleTSL.js';
 import { gruntPiksela } from './zDaleka.js';
@@ -10,7 +11,7 @@ import { gruntPiksela } from './zDaleka.js';
 const { cross, dFdx, dFdy, dot, length, max, min, normalize, smoothstep, sqrt, transformNormalToView, vec3 } = TSL;
 
 /** Planety z reguł: id → funkcja, która oddaje { grunt(dir, piksel), noc?(wynik), dane } na działaniach TSL. */
-const ZESTAWY = { ziemia: zestawZiemi, wenus: () => zestawRegolitu('wenus'), merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
+const ZESTAWY = { ziemia: zestawZiemi, mars: zestawMarsa, wenus: () => zestawRegolitu('wenus'), merkury: () => zestawRegolitu('merkury'), luna: () => zestawRegolitu('luna') };
 const gotowe = new Map();
 /** Zestaw planety, jeden na stronę. */
 export function zestawPlanety(id) {
@@ -37,7 +38,7 @@ export function materialZRegul(id, uniforms, { wPikselu = false } = {}) {
     // Przy krawędzi tarczy piksel jest wydłużony. Pełna większa strona rozmywa widnokrąg, a sama mniejsza migocze w ruchu.
     const piksel = max(max(min(dx, dy), max(dx, dy).mul(0.45)), 1).toVar(), chmury = zestaw.chmury ?? null, g = kafle ? kafle.czytaj(dir, vx, vy, piksel, chmury?.przez) : gruntPiksela(TSL, zestaw, dir, vx, vy, piksel, chmury?.przez);
     const E = vec3(dir.z, 0, dir.x.negate()).div(max(length(dir.xz), 0.004)).toVar(), N = cross(dir, E), normalna = dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y));
-    return { bezGryzu: id === 'wenus', normal: normalize(transformNormalToView(normalna)), day: g.barwa, water: g.woda, night: g.noc };
+    return { bezGryzu: id === 'wenus' || id === 'mars', normal: normalize(transformNormalToView(normalna)), day: g.barwa, water: g.woda, night: g.noc };
   } });
   return new PlanetBodyNodeMaterial(rodzaj, uniforms);
 }

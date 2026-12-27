@@ -96,7 +96,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
   const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
-    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom, zestaw: dodatek?.zestaw });
+    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { zestaw: dodatek?.zestaw, nowaTrawa: k.id === 'planeta21', gestyLas, cel: () => core.composerTarget })
+    : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom, zestaw: dodatek?.zestaw });
   const { oslona } = obraz;
   // Światło wybuchów i strzałów: przed dodatkiem planety i rozgrzewką, bo materiały pytają o nie przy budowie.
   const walka = core.fx?.grid ? obraz.uniformy.walka = walkaPlanety(core.fx.grid, obraz.uniformy, cienWzgorz(obraz.wysokosc, { R: k.R, szczyt: pole.szczyt })) : null;
@@ -127,8 +128,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     obraz.iloscKlebow(true);
     await renderer.computeAsync(obraz.wypiekFrontow);
     await renderer.computeAsync(obraz.przelot.wypiek);
-  } else {
-    if (oslona && !wspolne) { ustawAtmosfereOkretow(renderer, oslona.widok); await obraz.wczytajMapy(); }
+  } else if (oslona && !wspolne) { ustawAtmosfereOkretow(renderer, oslona.widok); await obraz.wczytajMapy(); }
+  if (!pogoda || dodatek?.zestaw) {
     // Przy starcie pod 145 km glob jest schowany, więc klatki ładowania go nie kompilują.
     core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh, powloka ? null : globus.cialo.clouds].filter(Boolean), ortho: false, phase: 'loading' });
   }
@@ -143,10 +144,10 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   core.warmup.add({ name: grupa.name, objects: () => grupa.children, layer: 6, phase: 'loading', variant: WARIANT_INSTANCJI });
   // Kosmosu za dziennym niebem nie widać: gwiazdy gasną w `nieboGry` od kolumny powietrza 0,86, a nisko nad planetą każdy
   // promień kadru ma większą (poziomo do ok. 25 km). Przy tarczy Słońca niebo zostaje, bo świeci przez powietrze i niesie znacznik blasku.
-  // Planeta z dodatkiem może mieć dziurę, przez którą widać gwiazdy.
+  // Przez gryz Ziemi widać gwiazdy także w dzień.
   function kosmosZasloniety(h) {
     if (oslona) return !oslonaProfilu.luki && h - poziom < (oslonaProfilu.gora - 4) * 1000;
-    if (!powietrze || dodatek || sunZ < 0.3) return false;
+    if (!powietrze || k.gryz || sunZ < 0.3) return false;
     const y = Math.tan(oko.fov * Math.PI / 360), x = y * oko.aspect, e = lokalna.matrixWorld.elements, o = oko.matrixWorld.elements;
     const przod = -(doSlonca.x * o[8] + doSlonca.y * o[9] + doSlonca.z * o[10]);
     if (przod > 0 && Math.abs(doSlonca.x * o[0] + doSlonca.y * o[1] + doSlonca.z * o[2]) < przod * (x + y) &&

@@ -1,4 +1,4 @@
-// Merkury, Luna i Wenus bez map w grze: kula z reguł, pamięć kafli i ten sam zestaw dla gruntu pod okrętem (`regolitTSL.js`). Woła to `obraz.js` jako `dodatek` planety.
+// Merkury, Luna, Wenus i Mars bez map w grze: kula z reguł, pamięć kafli i ten sam zestaw dla gruntu pod okrętem. Woła to `obraz.js` jako `dodatek` planety.
 import { Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
 import { kaflePlanety, zestawPlanety } from '../planetaReguly/globZRegul.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
@@ -33,7 +33,7 @@ export async function utworzRegolitLotu(core, k, reguly, pole, globus, orientacj
   }
   // Pełny pomiar należy do terenu: wchodzi z jego danymi i z nim schodzi. Kafle liczą się wtedy od nowa, od najgrubszych, więc dziury nie widać.
   const pelny = jest => { zestaw.pelny(jest); kafle.cpu.wyczysc(); };
-  return { zestaw, wepnij() { if (pole.stoki) pelny(true); }, grunt() {}, async wczytaj() { pelny(true); }, zwolnij() { pelny(false); },
+  return { zestaw, wepnij() { if (pole.rzezba?.wys) pelny(true); }, grunt() {}, async wczytaj() { pelny(true); }, zwolnij() { pelny(false); },
     /** Co klatkę, także z orbity: kamera i Słońce w osiach planety. Oddaje wagę kuli bez zmian. */
     klatka(kamera, x, y, z, doSlonca, waga, dt, czas, chmury = 1) {
       sama = waga >= 1;

@@ -59,6 +59,7 @@ import { AtmosferaNeptuna } from './neptunAtmosfera.js';
 import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
 import { UranAtmosfera } from './uranAtmosfera.js';
 import { chmuryWenus } from './wenusLot/chmuryWenus.js';
+import { chmuryMarsa } from './marsLot/chmuryMarsa.js';
 import { materialZRegul } from './planetaReguly/globZRegul.js';
 import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
@@ -872,13 +873,12 @@ class DirectPlanet {
         else if (name === 'mars') { this.uniforms.uSunIntensity.value = 1.04; this.uniforms.uBrightness.value = 0.95; }
         else if (name === 'mercury') { this.uniforms.uSunIntensity.value = 1.04; this.uniforms.uBrightness.value = 0.95; }
         else if (name === 'venus') { this.uniforms.uSunIntensity.value = 0.98; this.uniforms.uBrightness.value = 0.93; }
-        if (PLANET_MAPS[name]?.specular !== undefined) this.uniforms.uSpecular.value = PLANET_MAPS[name].specular;
+        const maps = PLANET_MAPS[this.data.ladowanie?.mapy] || PLANET_MAPS[name] || null;
+        this.uniforms.uSpecular.value = maps?.specular ?? PLANET_MAPS[name]?.specular ?? this.uniforms.uSpecular.value;
         if (this.data.ladowanie?.jasnosc) this.uniforms.uBrightness.value *= this.data.ladowanie.jasnosc;
 
         if (name === 'earth') this.basePlanetBloom = 0.78; else if (name === 'mars') this.basePlanetBloom = 0.4; else if (name === 'jupiter') this.basePlanetBloom = 0.05; else this.basePlanetBloom = 0.2;
 
-        // Ziemia w prawdziwej skali ma własny zestaw map, bez wypalonego gryzu (src/3d/ziemiaLot/).
-        const maps = PLANET_MAPS[this.data.ladowanie?.mapy] || PLANET_MAPS[name] || null;
         const R = this.data.ladowanie?.R ?? (this.isRingAnchored ? resolveRingPlanetWorldRadius(this.data) : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER);
         const mapy = mapyCiala(String(this.data.id || name), (o) => { o.x = this.data.x; o.y = -this.data.y; o.z = RING_PLANET_VISUAL_Z; o.R = R; });
         // Planeta z reguł nie ma żadnej mapy: materiał liczy barwę z liczb (`src/3d/planetaReguly/`).
@@ -972,10 +972,11 @@ class DirectPlanet {
             this.group.add(this.saturnRing);
         }
 
-        const wypiek = maps?.reguly === 'wenus' ? chmuryWenus(this.data.ladowanie.wyglad === 'przerwy') : null;
+        const wypiek = maps?.reguly === 'wenus' ? chmuryWenus(this.data.ladowanie.wyglad === 'przerwy')
+            : maps?.reguly === 'mars' ? chmuryMarsa() : null;
         if (maps?.clouds || wypiek) {
             const cloudTex = wypiek?.tekstura ?? loadTex(maps.clouds, mapy);
-            if (wypiek) Core3D.addFxStep({ name: 'Wenus — pasma pokrywy', warm: ({ renderer }) => wypiek.warm(renderer) });
+            if (wypiek) Core3D.addFxStep({ name: this.data.ladowanie.nazwa + ' — chmury globu', warm: ({ renderer }) => wypiek.warm(renderer) });
             else cloudTex.colorSpace = THREE.SRGBColorSpace;
             this.cloudUniforms = { cloudTexture: { value: cloudTex }, sunPosition: { value: new THREE.Vector3(0, 0, -50000) }, uOpacity: { value: maps.cloudOpacity ?? 0.62 }, uHazeStrength: this.uniforms.uHazeStrength, uHazeColor: this.uniforms.uHazeColor, uHazeBeta: this.uniforms.uHazeBeta, uRingShadowStrength: this.uniforms.uRingShadowStrength, uRingShadowRadius: this.uniforms.uRingShadowRadius, uRingShadowReach: this.uniforms.uRingShadowReach, uRingShadowCenter: this.uniforms.uRingShadowCenter, uSunShadowRecv: this.uniforms.uSunShadowRecv,
                 // gryz: chmury nad otworem wycięte (środek gryzu w układzie chmur — _orient)
