@@ -51,7 +51,7 @@ function materialDomu(lad, wypiek, U, tn2) {
     const ex = wzdluz.mul(os.x).add(vec3(0, 0, 1).mul(os.y)).toVar(), ey = wzdluz.mul(os.y.negate()).add(vec3(0, 0, 1).mul(os.x)).toVar();
     const N = normalize(ex.mul(n.x).add(ey.mul(n.y)).add(pion.mul(n.z))).toVar(), L = normalize(cienCialUniforms.slonce.xyz.sub(rel)).toVar(), vis = lf(sunVisibility());
     const sp = lf(dot(L, pion)), wzn = lf(sp.div(max(length(L.sub(pion.mul(sp))), .05))), cien = lf(smoothstep(os.z.sub(.02), os.z.add(.012), wzn.add(P.z.mul(.0004))));
-    const dzien = lf(vis.mul(smoothstep(-.012, .012, wzn))), pada = lf(max(dot(N, L), 0).mul(dzien).mul(cien)), noc = lf(smoothstep(.02, .20, sp.max(0).mul(dzien).mul(cien).add(pada.mul(.25))).oneMinus());
+    const dzien = lf(vis.mul(smoothstep(-.012, .012, wzn))), pada = lf(max(dot(N, L), 0).mul(dzien).mul(cien)), noc = lf(smoothstep(.01, .12, sp.max(0).mul(dzien).mul(cien).add(pada.mul(.25))).oneMinus());
     const f = fasada(P, n, texture(tn2.atlas, uv).toVar(), aux, noc, V, N, pion, pada.max(dzien.mul(.2)), L, vis.mul(cien), float(.6), float(.6), vis.mul(cien));
     const swiatlo = vec3(1, .96, .88).mul(pada.mul(1.48)).add(swiatloPlanety(rel, N)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(N.dot(pion).mul(.3).add(.6)));
     // Światło ulicy na dolnych piętrach.

@@ -170,7 +170,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const sp = lf(dot(slonce, pion)), wzn = lf(sp.div(max(length(slonce.sub(pion.mul(sp))), .05)));
     // Cień gór: horyzont policzony raz dla każdego oczka.
     // Brzeg cienia ma co najmniej szerokość oczka okna, inaczej widać jego schodki.
-    const naOczko = lf(min(oczko.div(max(piksel, .01)), 24)), brzegCienia = lf(max(dFdx(A.spadek.z).abs().add(dFdy(A.spadek.z).abs()).mul(naOczko).mul(.55), TARCZA * 1.2).min(.35));
+    const naOczko = lf(min(oczko.div(max(piksel, .01)), 24)), brzegCienia = lf(max(dFdx(A.spadek.z).abs().add(dFdy(A.spadek.z).abs()).mul(naOczko).mul(.55), TARCZA * 1.2).min(.09));      // na krawędzi grani pochodna skacze, stąd granica
     const cienLasu = float(1).toVar();
     // Las rzuca cień drzew wysokich na 22 m: przy niskim Słońcu setki metrów w pole.
     If(piksel.lessThan(30).and(wzn.greaterThan(.012)).and(las.lessThan(.9)).and(wierzch.greaterThan(.5)), () => {
@@ -195,7 +195,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     });
 
     // Latarnie ulic i dróg: plamy światła na jezdni, gasną w pełnym dniu.
-    const noc = lf(spadek(.02, .17, pada.add(sp.max(0).mul(dzien).mul(cienGor)))), lampy = lf(A.lampy.mul(A.lampy).mul(wierzch));
+    const noc = lf(spadek(.008, .07, pada.add(sp.max(0).mul(dzien).mul(cienGor)))), lampy = lf(A.lampy.mul(A.lampy).mul(wierzch));
     wynik.addAssign(vec3(1, .60, .27).mul(kolor.mul(5.5).add(.16)).mul(lampy).mul(noc).mul(1.5));
 
     // Powietrze nad lądem rozprasza światło Słońca tam, gdzie ono dociera: dalekie grzbiety bledną.
