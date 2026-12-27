@@ -28,6 +28,10 @@ def kadr(nazwa):
         a = np.radians(40); return dict(s0=S_BRAMY, oko=(S_BRAMY - 21, -12.0, -183), cel=(S_BRAMY + 1.8, .6, -154.0), pion=(0, -1, 0), fov=50, eksp=1.55, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla', model='aquila', dalej=(-27.0, -3.6, 3.6, 7.2, 46.0))
     if nazwa == 'm':       # zbliżenie na dwie sąsiednie arkady: naciągi z siłownikami i koło zamachowe
         s = KS + 11 * 29.3259; return dict(s0=s, oko=(s - 2.7, .5, -159.4), cel=(s + 1.0, -2.75, -150.0), pion=(0, -1, 0), fov=50, eksp=1.55, zasieg=300, progi=(75, 260), port=0, lon=18)
+    if nazwa == 't1':      # stopa klamry z generatorem tarczy z ok. 13 km
+        s = KL(1); return dict(s0=s, oko=(s + 21.0, -8.2, -163.2), cel=(s + 10.6, -5.6, -152.0), pion=(0, -1, 0), fov=50, eksp=2.0, zasieg=420, progi=(75, 260), port=0, lon=18)
+    if nazwa == 't2':      # głowica na łuku, w dole ląd
+        s = KL(1); return dict(s0=s, oko=(s + 7.5, -37.6, -114.6), cel=(s + 4.75, -36.75, -118.9), pion=(0, -1, 0), fov=50, eksp=2.1, zasieg=420, progi=(75, 260), port=0, lon=18)
     if nazwa == 'd2':      # ten sam przewrót z boku, jak petla/luk1.png
         a = np.radians(76); C = np.array([S_BRAMY, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]); r = np.array([0, -np.cos(a), -np.sin(a)]); przod = np.array([0, np.sin(a), -np.cos(a)]); P = C + r * ODNOGA_R
         return dict(s0=S_BRAMY, oko=P + np.array([-9.5, 0, 0]) + r * 2.3 + przod * -1.0, cel=P - r * 3.6 + przod * -.4, pion=r, fov=50, eksp=.95, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla')

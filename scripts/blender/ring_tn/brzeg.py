@@ -20,7 +20,7 @@ def ksztalt(x, brama=False):
 
 
 def zbuduj(det=2, brama=False, wezel=None):
-    """`wezel` — x węzła klamry: filar w tym miejscu ustępuje zastrzałom."""
+    """`wezel` — x generatora: filary w tym miejscu ustępują generatorowi tarczy."""
     B = Bufor(); nx = {2: 97, 1: 41, 0: 13}[det]; ile = {2: 1, 1: 2, 0: 4}[det]; X = np.linspace(0, 2 * POL, nx); wx = np.where(X <= POL, X, X - 2 * POL); e, c = ksztalt(wx, brama); kol = np.exp(-(wx / 1.9) ** 2) * .42
 
     def pas(f, m, mat, n):
@@ -50,11 +50,14 @@ def zbuduj(det=2, brama=False, wezel=None):
     pas(lambda e, c, k: [(a(e, c, k, .885)[0] - .11, a(e, c, k, .885)[1] + .17), (c + .22, -150.25), (c + .02, -149.75), (c - .02, -149.35), (c + .22, -149.0)], 0, PORC, max(5, g // 2))
     pas(lambda e, c, k: [(c + .22, -149.0), (c + .34, -148.95)], 0, ZLOTO, 0)                    # rowek kotwy tarczy
     pas(lambda e, c, k: [(c + .34, -148.95), (c + 1.6, -148.6), (-7.35, -147.9), (-6.55, -146.6), (-6.35, -144.6)], 0, PORC_C, g)
+    if det:
+        import emitery
+        xs = np.array([2 * POL * (k + .5) / 9 for k in range(9)]); emitery.na_grzbiecie(B, xs, ksztalt(np.where(xs <= POL, xs, xs - 2 * POL), brama)[1], det)
     # żebra arkady: rozszerzają się ku obu wargom, otwory mają miękkie łuki
     kr = FILAR; n0 = 7                                                                          # rzadkie i płytkie filary: za nimi widać maszynownię
     for i in range(n0):
         x = (i + .5) * kr; xw = x if x <= POL else x - 2 * POL
-        if abs(xw) < 1.7 or (wezel is not None and abs(x - wezel) < 1.9): continue
+        if abs(xw) < 1.7 or (wezel is not None and abs(x - wezel) < 3.0): continue
         e1, _ = ksztalt(np.array([xw]), brama); e1 = float(e1[0]); m = {2: 25, 1: 11, 0: 5}[det]; t0 = np.linspace(-1, 1, m); q = np.abs(t0) ** .42; b = ZERO_WARGI + (e1 - ZERO_WARGI) * (np.sign(t0) * q + 1) / 2; gr = (.17 + (kr * .34 - .17) * q ** 9) if det else np.full(m, .24)
         z1 = -151.3; ps = [(-1, .0), (-1, .80), (-.55, 1.0), (.55, 1.0), (1, .80), (1, .0)]; P = np.array([[(x + u * t, y, -150.30 + v * (z1 + 150.30)) for u, v in ps] for y, t in zip(b, gr)]); B.siec(P, [PORC, PORC, PORC_G, PORC, PORC])
     return B
