@@ -1,6 +1,6 @@
 // Kod dla strony. Kadr C korzysta bezpośrednio z kamery gry. Pozostałe kadry mają oko ustawione
 // w metrach, po obrocie kamery planety i przed pierwszym modułem korzystającym z jej rzutu.
-async function naStronie() {
+export async function naStronie() {
   const h = window.__gra, { Core3D: C, kam, F, u } = h.wnetrze;
   const { modulPlanety } = await import('/src/gra/planeta21/modul.js');
   const { kwaternionBazy, zastosujKadr } = await import('/src/gra/kamera.js');
@@ -17,6 +17,7 @@ async function naStronie() {
       c.cel[i] = oko[i] + d * przod[i];
     }
     c.odleglosc = d;
+    if (kadr.fov) c.fov = kadr.fov;
     c.pxNaJednostke = c.zoom = c.viewH / (2 * d * Math.tan(c.fov * Math.PI / 360));
     kwaternionBazy(c, c.quaternion);
     zastosujKadr(c, null, gra.kule);
@@ -81,6 +82,12 @@ async function naStronie() {
         ujecie(punkt(a,o.r+bok,z),os(t,b,g),os(...pion),odl);
         Object.assign(opis,{luk,bok,z});
       };
+      // Dowolne miejsce nad lądem: s i d [km], wysokość nad zerem lądu [m], kurs od +s ku dolnej krawędzi i pochylenie [°].
+      if(typeof id==='object') {
+        const k=(id.kurs||0)*rad,p=(id.kat||0)*rad;
+        widok(id.s*1000,-6000-id.nad,-150000+id.d*1000,Math.cos(k)*Math.cos(p),-Math.sin(p),-Math.sin(k)*Math.cos(p),[0,-1,0],id.odl||1100);
+        kadr.fov=id.fov;
+      }
       if(id==='d') widok(1100000,-11200,-75000,1,.43,0,[0,-1,0],1100);
       if(id==='e') widok(2060000,-1500,-166000,0,1,.4,[0,0,-1],1100);
       if(id==='port') widok(-46000,-52800,24500,1,.78,-.60);
@@ -107,8 +114,9 @@ async function naStronie() {
       if(!kadr) throw Error('Nieznane ujęcie '+id);
       const [x,y,z]=kadr.oko;
       await F.ustawGracza(x-u.X,y-u.Y,z,o.kat-(opis.luk||0)/o.r-Math.PI/2);
+      opis.czekaj = typeof id==='object' ? id.klatki : 0;
     }
-    await h.runFrames(id==='c'?110:75);
+    await h.runFrames(id==='c'?110:opis.czekaj||75);
     if(id==='c')opis.polozenie=window.__polozenie();
     opis.lad=h.ringSzeroki?.stan();
     const stat=h.stats(), oko=stat.kamera.pozycja;

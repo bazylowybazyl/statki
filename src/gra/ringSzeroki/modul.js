@@ -1,20 +1,37 @@
+import { rozpakujMape, ustawMapeLadu } from '../../game/ringSzeroki/mapa.js';
+
 const ringZiemi = ctx => ctx.uklad.planets.find(p => p.ringTN)?.ringTN;
+const PLIK = new URL('../../../assets/terra-nova/lad-21.bin', import.meta.url);
+
+async function pobierzMape() {
+  const r = await fetch(PLIK);
+  if (!r.ok) throw new Error('lad-21.bin ' + r.status);
+  const b = new Uint8Array(await r.arrayBuffer());
+  // Serwer bywa, że sam rozpakuje gzip po drodze.
+  return rozpakujMape(b[0] === 0x1f && b[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b.buffer);
+}
 
 export const modulSzerokiegoRingu = {
   nazwa: 'ringSzeroki',
   async start(ctx) {
     const ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
-    const [{ utworzLad }, { obrazLadu }, siec, { mapaPodloza }, { osadyLadu }] = await Promise.all([
-      import('../../game/ringSzeroki/teren.js'), import('../../3d/ringSzeroki/obraz.js'),
-      import('../../game/ringSzeroki/siatka.js'), import('../../../dema/planeta-seamless/podloze.js'),
-      import('../../game/ringSzeroki/osady.js')
+    const [mapa, { utworzLad }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }] = await Promise.all([
+      pobierzMape(), import('../../game/ringSzeroki/teren.js'), import('../../3d/ringSzeroki/obraz.js'),
+      import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js')
     ]);
-    this.lad = utworzLad(ring.plan.orbita);
-    this.obraz = obrazLadu(ctx.Core3D, this.lad, ring.plan.srodek, siec, mapaPodloza(true), osadyLadu(this.lad));
+    ustawMapeLadu(mapa);
+    // Rdzeń dostaje te same tablice: grunt pod kadłubem jest dokładnie tym, który widać.
+    await ctx.F?.zdalna?.rozkaz?.('mapaLadu', mapa);
+    const { srodek, orbita } = ring.plan, S = ctx.uklad.SUN;
+    // Fale liczy jedna symulacja na grę: ta sama, której używają morza planet.
+    const ocean = ctx.lot21?.obrazy?.find(o => o.ocean)?.ocean ?? new (await import('../../3d/ocean/ocean.js')).Ocean(ctx.Core3D);
+    this.lad = utworzLad(orbita);
+    this.obraz = obrazLadu(ctx.Core3D, this.lad, mapa, srodek, Math.atan2(-S.y - srodek.y, S.x - srodek.x),
+      { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy() }, ocean);
   },
   przedRenderem(ctx, t) {
-    this.obraz?.ustaw(t.cam.position);
+    this.obraz?.ustaw(t.cam, ctx.fiz?.czas ?? 0);
   },
   hak() {
     if (!this.lad) return null;

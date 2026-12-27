@@ -1,157 +1,182 @@
-import { MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
-import {
-  Fn, If, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length,
-  max, min, mix, normalize, positionGeometry, pow, sin, smoothstep, texture, uniform,
-  varyingProperty, vec2, vec3, vec4
-} from 'three/tsl';
+// MATERIAŁ LĄDU. Wierzchołek stawia płat na obręczy z okien wysokości, piksel czyta gotowy wygląd (`wypiekLadu.js`)
+// i dokłada to, czego okno nie niesie: światło, wodę i szczegół z bliska. Dwie burty i spód rysuje ten sam graf.
+import { MeshBasicNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, normalize, sin, smoothstep,
+  texture, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
 import { pozycjaWzglOka, cienCialUniforms } from '../slonce/cienCial.js';
 import { swiatloPlanety } from '../slonce/swiatloPlanety.js';
 import { getBeltMedium } from '../asteroids/beltMedium.js';
-import { fakturaLadu } from './faktura.js';
+import { LICO, PLECY, GORA, DOL } from '../../game/ringSzeroki/wymiary.js';
+import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
+import { BOK, L_DO, L_SIATKI_DO, PLAT } from '../../game/ringSzeroki/okna.js';
+import { lf, li, l2 } from './terenTSL.js';
+import { faleLadu, swiatloWody } from './woda.js';
 
-const gladko = (od, do_, x) => smoothstep(od, do_, x);
-const spadek = (od, do_, x) => gladko(od, do_, x).oneMinus();
+const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
+/** Połowa tarczy Słońca [rad]: szerokość półcienia gór. */
+const TARCZA = .011;
 
-export function materialLadu(lad, siec, zbocze) {
+export function materialLadu(lad, wypiek, tekstury, ocean = null) {
+  const { T, rozklad } = wypiek, JED = lad.jednostka, R = lad.r, SPOD = LICO - PLECY;
   const m = new MeshBasicNodeMaterial({ fog: false, toneMapped: false });
   m.name = 'Terra Nova: ląd i burty';
-  const poczatek = uniform(new Vector3()), oko = uniform(new Vector3());
-  const resztaOka = uniform(new Vector3());
-  const gleba = varyingProperty('vec4', 'vGlebaTN');
-  const miejsce = varyingProperty('vec4', 'vMiejsceTN');
-  const rzeka = varyingProperty('vec2', 'vRzekaTN');
-  const wzor = fakturaLadu();
+  const U = {
+    oko: uniform(new Vector2(), 'ivec2'), reszta: uniform(new Vector2()),       // część całkowita i reszta położenia oka [jednostki]
+    baza: uniform(new Vector2(1, 0)), wys: uniform(0), lMin: uniform(L_DO), rhoOka: uniform(R),
+    granice: uniformArray(Array.from({ length: L_SIATKI_DO + 1 }, () => new Vector4()), 'vec4').setName('ladGranice')
+  };
+  const vLad = varyingProperty('vec4', 'vLadTN');       // styczna i w głąb względem oka [jednostki], wysokość [m], rodzaj
+
+  const doKrawedzi = (I) => {
+    // Półka pod portem między miastami. Ten sam wzór co `przekroj` w teren.js.
+    const luk = lf(float(I.add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2))).mul(JED));
+    const g = (t) => smoothstep(0, 1, t);
+    return lf(float(GORA - DOL).sub(g(luk.sub(303000).div(6800)).mul(g(float(1623000).sub(luk).div(6800))).mul(7300 + GORA)));
+  };
+  /** Wysokość powierzchni w oknie `l`; X całkowite, D ułamkowe [jednostki]. */
+  const wysokosc = (l, X, D) => {
+    const q = rozklad.element(l).toVar(), x = li(X.shiftRight(uint(l)).bitAnd(q.z)), y = lf(D.div(float(int(1).shiftLeft(uint(l)))));
+    const j = li(int(floor(y))), wiersz = (jj) => ivec2(x.bitAnd(int(BOK - 1)), l.lessThan(int(8)).select(jj.bitAnd(int(BOK - 1)), q.y.add(x.shiftRight(uint(10)).mul(q.w)).add(min(jj, q.w.sub(int(1))))));
+    const cz = (jj) => textureLoad(T.wys, wiersz(jj)).depth(q.x).r;
+    return mix(cz(j), cz(j.add(int(1))), y.sub(float(j)));
+  };
+
   m.positionNode = Fn(() => {
-    const a = attribute('adresLadu', 'vec4'), z = attribute('lokalna', 'vec3');
-    const dx = abs(fract(a.x.sub(oko.x).add(.5)).sub(.5)).mul(siec.baza);
-    const ile = max(max(dx, abs(a.y.sub(oko.y))), oko.z).mul(a.z);
-    const w = gladko(siec.od, siec.do, ile).toVar();
-    gleba.assign(attribute('gleba', 'vec4').add(attribute('doGleby', 'vec4').mul(w)));
-    const stok = attribute('stok', 'vec4');
-    miejsce.assign(vec4(a.x, a.w, stok.xy));
-    rzeka.assign(stok.zw);
-    const xyz = positionGeometry.sub(poczatek).add(z.add(attribute('doRodzica', 'vec3').mul(w))).toVar();
-    If(a.w.greaterThan(2.5), () => {
-      // Pierwsze użycie modelViewMatrix wewnątrz If zostawia w r183 zerową macierz dla lądu.
-      const zanik = gladko(16000, 24600, length(xyz.sub(resztaOka)));
-      const kat = float(lad.kat).sub(a.x.mul(2 * Math.PI));
-      const dol = vec3(cos(kat), sin(kat), 0);
-      xyz.addAssign(dol.mul(zanik.mul(370)));
-    });
-    return xyz;
+    const P = attribute('plat', 'vec4'), siatka = attribute('position', 'vec3');
+    const l = li(int(P.x)), rodzaj = lf(P.w), krok = li(int(1).shiftLeft(uint(l.add(int(1))))), gi = li(int(siatka.x)), gj = li(int(siatka.y));
+    const I = li(int(P.y).mul(int(PLAT)).shiftLeft(uint(l)).add(gi.mul(krok)));
+    const kraw = lf(doKrawedzi(I).div(JED)), dGrunt = lf(min(float(int(P.z).mul(int(PLAT)).shiftLeft(uint(l)).add(gj.mul(krok))), kraw));
+    const f = lf(siatka.y.div(32));
+    // 0 grunt, 1 ściana dolna, 2 ściana od portu, 3 spód.
+    const d = lf(rodzaj.lessThan(.5).select(dGrunt, rodzaj.lessThan(1.5).select(float(0), rodzaj.lessThan(2.5).select(kraw, f.oneMinus().mul(kraw)))));
+    const X = li(I.bitAnd(int(ILE_JEDN - 1))), wrap = (v) => v.add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2));
+    const dx = lf(float(wrap(I.sub(U.oko.x)))), dd = lf(d.sub(float(U.oko.y)));
+
+    const lt = li(min(l, int(L_DO))), lr = li(min(l.add(int(1)), int(L_DO)));
+    const h = lf(wysokosc(lt, X, d)), G = U.granice.element(l).toVar(), bok = lf(float(krok).mul(PLAT / 2));
+    const doBrzegu = lf(min(min(dx.sub(G.x), G.y.sub(dx)), min(dd.sub(G.z), G.w.sub(dd))).div(bok));
+    const w = lf(spadek(.1, 1.4, doBrzegu).mul(l.lessThan(int(L_SIATKI_DO)).select(float(1), float(0))));
+    const ni = li(gi.bitAnd(int(1))), nj = li(rodzaj.lessThan(.5).select(gj.bitAnd(int(1)), int(0)));
+    const xa = li(I.sub(ni.mul(krok)).bitAnd(int(ILE_JEDN - 1))), xb = li(I.add(ni.mul(krok)).bitAnd(int(ILE_JEDN - 1))), kd = lf(float(nj.mul(krok)));
+    const cieciwa = lf(float(krok).mul(JED)), hr = lf(wysokosc(lr, xa, max(d.sub(kd), 0)).add(wysokosc(lr, xb, min(d.add(kd), kraw))).mul(.5).add(float(ni).mul(cieciwa.mul(cieciwa).div(2 * R))));
+    const hp = lf(mix(h, hr, w));
+    const hv = lf(rodzaj.lessThan(.5).select(hp, rodzaj.lessThan(1.5).select(mix(float(SPOD), hp, f), rodzaj.lessThan(2.5).select(mix(hp, float(SPOD), f), float(SPOD)))));
+
+    vLad.assign(vec4(dx.sub(U.reszta.x), dd.sub(U.reszta.y), hv, rodzaj));
+    const kat = lf(dx.sub(U.reszta.x).mul(JED / R)), sp = lf(sin(kat.mul(.5))), rho = lf(float(R + LICO).sub(hv));
+    const st = lf(rho.mul(sin(kat))), gora = lf(hv.sub(U.wys).add(rho.mul(2).mul(sp.mul(sp))));
+    return vec3(st.mul(U.baza.y).sub(gora.mul(U.baza.x)), st.mul(U.baza.x).negate().sub(gora.mul(U.baza.y)), dd.sub(U.reszta.y).mul(JED));
   })();
+
+  /** Trzy próbki okna `l` w miejscu piksela. */
+  function okno(l, pol, wynik) {
+    const q = rozklad.element(l).toVar(), sk = lf(float(int(1).shiftLeft(uint(l))));
+    const zOka = l2(vec2(float(U.oko.x.bitAnd(q.z.shiftLeft(uint(l)).bitOr(int(1).shiftLeft(uint(l)).sub(int(1))))), float(U.oko.y)).add(U.reszta).add(pol).div(sk));
+    const dl = lf(float(q.z.add(int(1)))), x = lf(zOka.x.sub(floor(zOka.x.div(dl)).mul(dl))), pas = lf(floor(x.div(BOK)));
+    const blisko = l.lessThan(int(8)), xx = lf(x.sub(pas.mul(BOK)));
+    const uv = l2(vec2(blisko.select(xx, min(xx, BOK - 1)).add(.5), blisko.select(zOka.y, float(q.y).add(pas.mul(float(q.w))).add(clamp(zOka.y, 0, float(q.w.sub(int(1)))))).add(.5)).div(BOK));
+    wynik.ksztalt.assign(texture(T.ksztalt, uv).depth(q.x).level(0));
+    wynik.spadek.assign(texture(T.spadek, uv).depth(q.x).level(0));
+    wynik.barwa.assign(texture(T.barwa, uv).depth(q.x).level(0));
+    wynik.brzeg.assign(wynik.ksztalt.x.sub(.5).mul(8 * JED).mul(sk));
+  }
+  const nowyWynik = () => ({ ksztalt: vec4(0).toVar(), spadek: vec4(0).toVar(), barwa: vec4(0).toVar(), brzeg: float(0).toVar() });
+
   m.fragmentNode = Fn(() => {
-    const P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), V = P.negate().div(max(odl, .01)).toVar();
-    const u = miejsce.x, rodzaj = miejsce.y;
-    const d = gleba.x, h = gleba.y.toVar();
-    const kat = float(lad.kat).sub(u.mul(2 * Math.PI));
-    const radialna = vec3(cos(kat), sin(kat), 0).toVar();
-    const wzdluz = vec3(radialna.y, radialna.x.negate(), 0);
-    const pion = radialna.negate();
-    const wGlab = vec3(0, 0, 1);
-    const zWierzchu = spadek(.1, .5, abs(rodzaj));
-    const burta = gladko(.5, .9, abs(rodzaj)).mul(spadek(1.1, 1.5, rodzaj));
-    const dom = gladko(2.5, 2.9, rodzaj);
-    const gora = pion.sub(wzdluz.mul(miejsce.z)).sub(wGlab.mul(miejsce.w)).toVar();
-    const sciana = normalize(cross(dFdx(P), dFdy(P)).add(pion.mul(1e-10))).toVar();
-    const uv = vec2(u, d.div(lad.obwod)).toVar();
-    const piksel = max(length(dFdx(P)), length(dFdy(P))).toVar();
+    const P = pozycjaWzglOka().toVar(), odl = lf(length(P)), V = P.negate().div(max(odl, .01)).toVar();
+    const pol = l2(vLad.xy), h = lf(vLad.z), rodzaj = lf(vLad.w);
+    const dx = l2(dFdx(pol)), dy = l2(dFdy(pol)), px = lf(length(dx)), py = lf(length(dy));
+    const sciana = normalize(dFdx(P).cross(dFdy(P)).add(1e-12)).toVar();
+    const wiekszy = lf(max(px, py)), mniejszy = lf(max(min(px, py), .001)), piksel = lf(wiekszy.mul(mniejszy).sqrt().mul(JED)).toVar();
+    const wierzch = lf(rodzaj.lessThan(.5).select(float(1), float(0)));
 
-    // Woda wypełnia niecki, na brzegu wspólny dla niej i gruntu pas piasku.
-    const plama = texture(wzor, uv.mul(1159)).toVar();
-    const kepy = texture(wzor, uv.mul(6117).add(plama.rg.mul(.085))).toVar();
-    const korony = texture(wzor, uv.mul(30781)).toVar();
-    const zasieg = texture(wzor, uv.mul(279)).toVar();
-    const kamien = texture(zbocze, uv.mul(2513)).toVar();
-    const piarg = texture(zbocze, uv.mul(21739)).toVar();
-    const zakole = plama.r.sub(.5).mul(470).add(kepy.r.sub(.5).mul(112)).add(korony.r.sub(.5).mul(19));
-    const nurt = max(gleba.z.add(zakole), rzeka.y.sub(abs(rzeka.x.add(zakole)))).toVar();
-    const polPiksela = max(2.5, fwidth(nurt).mul(.56)).toVar();
-    const jezioro = smoothstep(polPiksela.negate(), polPiksela, nurt).mul(zWierzchu).toVar();
-    const piasek = smoothstep(-85, -8, nurt).mul(jezioro.oneMinus());
-    const stromo = length(miejsce.zw).toVar();
-    const skaly = max(gladko(.32, .82, stromo.add(kamien.b.sub(.5).mul(.91))),
-      gladko(1450, 2450, h.add(plama.r.sub(.5).mul(1800)))).toVar();
-    const snieg = gladko(4490, 5360, h.add(kamien.a.sub(.5).mul(1380)).sub(stromo.mul(860)));
-    const las = gladko(.508, .69, gleba.w.add(plama.r.sub(.5).mul(.58)).add(kepy.r.sub(.5).mul(.46))
-      .add(korony.r.sub(.5).mul(.27))).mul(spadek(1300, 2170, h)).toVar();
-    const skib = vec2(uv.x.mul(5783).add(uv.y.mul(1391)), uv.y.mul(6131).sub(uv.x.mul(1349)));
-    const pola = texture(wzor, skib.add(zasieg.rg.mul(.31))).b.toVar();
-    const uprawy = spadek(.04, .20, stromo).mul(spadek(345, 850, h)).mul(gladko(.32, .52, zasieg.r)).mul(.88);
-    const laki = mix(vec3(.067, .163, .066), vec3(.32, .316, .107), plama.r).mul(kepy.g.mul(.55).add(.75));
-    const orne = mix(vec3(.073, .123, .04), vec3(.57, .431, .165), pola);
-    const bory = mix(vec3(.012, .04, .027), vec3(.05, .137, .082), zasieg.r)
-      .mul(korony.g.mul(.87).add(.53)).mul(kepy.r.mul(.88).add(.6));
-    const granit = mix(vec3(.095, .095, .099), vec3(.39, .323, .264), kamien.a)
-      .mul(kamien.b.mul(1.67).add(.13)).mul(piarg.b.mul(1.3).add(.38));
-    const ziemia = mix(mix(mix(laki, orne, uprawy), bory, las), granit, skaly);
-    const brzeg = mix(mix(ziemia, vec3(.84, .89, .93), snieg), vec3(.49, .425, .267), piasek);
-    const woda = mix(vec3(.008, .053, .086), vec3(.032, .182, .187), spadek(0, 580, nurt))
-      .mul(plama.r.mul(.26).add(.89));
-    const kolor = mix(brzeg, woda, jezioro).toVar();
+    // Osie obręczy w miejscu piksela.
+    const kat = lf(pol.x.mul(JED / R)), ck = lf(cos(kat)), sk = lf(sin(kat));
+    const pion = vec3(U.baza.x.mul(ck).add(U.baza.y.mul(sk)).negate(), U.baza.y.mul(ck).sub(U.baza.x.mul(sk)).negate(), 0).toVar();
+    const wzdluz = vec3(pion.y.negate(), pion.x, 0).toVar(), wGlab = vec3(0, 0, 1);
 
-    // Uskok gór przechodzi w metalowy pas i zamknięte poszycie pod spodem.
-    const dol = mix(d, gleba.y, burta);
-    const modul = vec2(u.mul(16384), dol.div(1120)).toVar();
-    const blacha = texture(wzor, modul.mul(.055)).b;
-    const dylatacja = gladko(.432, .494, max(abs(fract(modul.x).sub(.5)), abs(fract(modul.y).sub(.5))));
+    // Najdrobniejsze okno, które sięga piksela i nie jest od niego dużo gęstsze.
+    const dal = lf(max(abs(pol.x), abs(pol.y))), zasieg = lf(dal.div(440).max(1).log2());
+    const chce = lf(max(zasieg.greaterThan(7).select(max(dal.div(880).log2(), 7.001), zasieg), max(U.lMin, wiekszy.pow(.62).mul(mniejszy.pow(.38)).mul(.8).max(1).log2())));
+    const l = li(int(clamp(chce.ceil(), 2, L_DO))), wyzej = lf(smoothstep(.62, 1, chce.sub(float(l)).add(1)).mul(l.lessThan(int(L_DO)).select(float(1), float(0))));
+    const A = nowyWynik(), B = nowyWynik();
+    okno(l, pol, A);
+    If(wyzej.greaterThan(.002), () => {
+      okno(li(l.add(int(1))), pol, B);
+      for (const n of Object.keys(A)) A[n].assign(mix(A[n], B[n], wyzej));
+    });
+    const oczko = lf(float(int(1).shiftLeft(uint(l))).mul(JED).mul(wyzej.add(1)));
+    const kolor = A.barwa.rgb.mul(A.barwa.rgb).toVar(), rodzajGruntu = lf(A.barwa.a.sub(.5).mul(2)), niebo = lf(A.spadek.w);
+    const brzeg = lf(A.brzeg), miekko = lf(max(piksel.mul(.6), oczko.mul(.12))), woda = lf(smoothstep(miekko.negate(), miekko, brzeg).mul(A.ksztalt.y).mul(wierzch));
+
+    // Szczegół z bliska: faktura skały i gruntu w trzech skalach, fazy z całkowitej części położenia oka.
+    const skala = lf(clamp(rodzajGruntu, 0, 1)), las = lf(clamp(rodzajGruntu.negate(), 0, 1));
+    const spad = l2(A.spadek.xy), ton = float(0).toVar();
+    const faza = (bit) => vec2(float(U.oko.x.bitAnd(int((1 << bit) - 1))), float(U.oko.y.bitAnd(int((1 << bit) - 1)))).add(U.reszta).add(pol).div(1 << bit);
+    for (const [bit, moc, tex] of [[11, .20, tekstury.zbocze], [8, .34, tekstury.zbocze], [5, .36, tekstury.zbocze], [3, .30, tekstury.grunt]]) {
+      const bok = JED * (1 << bit), waga = lf(spadek(bok / 26, bok / 7, piksel).mul(spadek(oczko.mul(20), oczko.mul(60), float(bok)).mul(.65).add(.35)));
+      const uv = l2(faza(bit));
+      const gx = l2(dx.div(1 << bit)), gy = l2(dy.div(1 << bit));
+      If(waga.greaterThan(.002).and(woda.lessThan(.99)), () => {
+        const t = texture(tex, uv).grad(gx, gy).toVar(), sila = lf(skala.mul(1.25).add(.16).add(las.mul(.35)).mul(waga).mul(woda.oneMinus()));
+        spad.addAssign(t.rg.sub(.5).mul(moc * 2).mul(sila));
+        ton.addAssign(t.b.sub(.5).mul(sila).mul(.85));
+      });
+    }
+    kolor.mulAssign(clamp(ton.add(1), .35, 1.7));
+
+    // Burty i spód: skała na ścianie, pod nią płyty pancerza jak na całej obręczy.
+    const u16 = lf(float(U.oko.x.bitAnd(int(16383))).add(U.reszta.x).add(pol.x).div(2048));
+    const pionowo = lf(rodzaj.greaterThan(2.5).select(pol.y.mul(JED), h));
+    const modul = l2(vec2(u16, pionowo.div(1120))), blacha = texture(tekstury.blacha, modul.mul(.11)).r;
+    const dylatacja = lf(smoothstep(.432, .494, max(abs(fract(modul.x).sub(.5)), abs(fract(modul.y).sub(.5)))));
     const plyta = vec3(.131, .154, .183).mul(blacha.mul(1.2).add(.34)).mul(dylatacja.mul(-.61).add(1));
-    const urwisko = burta.mul(gladko(-300, 240, h));
-    const skalnaSciana = texture(zbocze, vec2(u.mul(7531), h.div(2750))).toVar();
-    kolor.assign(mix(mix(plyta, granit.mul(skalnaSciana.b.mul(1.85)), urwisko), kolor, zWierzchu));
+    const naSkale = texture(tekstury.zbocze, vec2(u16.mul(.47), h.div(2750))).toVar();
+    const urwisko = lf(smoothstep(-300, 240, h).mul(rodzaj.lessThan(2.5).select(float(1), float(0))));
+    kolor.assign(mix(mix(plyta, vec3(.24, .22, .19).mul(naSkale.b.mul(1.5).add(.2)), urwisko), kolor, wierzch));
 
-    // Nocą widoczne są wyspy lamp. Z bliska bryły mają własne elewacje.
-    const q = vec2(u.mul(4096), d.div(10000)), ij = floor(q).toVar();
-    const srodek = vec2(sin(dot(ij, vec2(2.375, 4.125))), sin(dot(ij, vec2(4.0625, -2.4375)))).mul(.27).add(.5);
-    const lokalnie = fract(q).sub(srodek).mul(vec2(lad.obwod / 4096, 10000)).toVar();
-    // Różne rozmiary i kierunki głównej ulicy. Przedmieścia urywają się przy brzegu i w lesie.
-    const os = dot(ij, vec2(1.8125, 2.5625)).toVar();
-    const kier = vec2(cos(os), sin(os)).toVar();
-    const ulica = vec2(dot(kier, lokalnie), dot(vec2(kier.y.negate(), kier.x), lokalnie)).toVar();
-    const skala = sin(dot(ij, vec2(1.375, -4.75))).mul(.265).add(.91).toVar();
-    const promien = length(ulica.mul(vec2(.73, 1.28))).div(skala).toVar();
-    const miasteczko = spadek(125, 1020, promien.add(kepy.r.sub(.5).mul(950)).add(korony.r.sub(.5).mul(300))).mul(spadek(325, 590, h))
-      .mul(spadek(.58, .77, gleba.w)).mul(spadek(-320, 0, nurt)).mul(gladko(5, 58, h)).mul(zWierzchu);
-    const osada = miasteczko.toVar();
-    const lampy = texture(wzor, uv.mul(9581)).a.toVar();
-    kolor.assign(mix(kolor, vec3(.235, .198, .156), osada.mul(.64)));
-    kolor.assign(mix(kolor, vec3(.36, .34, .295).mul(gleba.w.mul(.6).add(.55)), dom));
+    // Woda: fale w pikselu, barwa słupa z okna, odbicie Ziemi i Słońca.
+    const mokro = woda.greaterThan(.003), fale = { stok: vec2(0).toVar(), piana: float(0).toVar(), szorstkosc: float(.1).toVar() };
+    If(mokro, () => {
+      const q = faleLadu(ocean, tekstury, pol.mul(JED), faza, lf(A.ksztalt.w), brzeg, piksel, dx, dy);
+      fale.stok.assign(q.stok); fale.piana.assign(q.piana); fale.szorstkosc.assign(q.szorstkosc);
+    });
+    const N = normalize(mix(sciana, pion.sub(wzdluz.mul(spad.x)).sub(wGlab.mul(spad.y)), wierzch)).toVar();
+    const slonce = normalize(cienCialUniforms.slonce.xyz.sub(P)).toVar(), vis = lf(sunVisibility());
+    const sp = lf(dot(slonce, pion)), wzn = lf(sp.div(max(length(slonce.sub(pion.mul(sp))), .05)));
+    // Cień gór: horyzont policzony raz dla każdego oczka.
+    const cienGor = lf(mix(float(1), smoothstep(A.spadek.z.sub(TARCZA * 1.2), A.spadek.z.add(TARCZA * 1.2), wzn), wierzch));
+    const dzien = lf(vis.mul(mix(float(1), smoothstep(-.012, .012, wzn), wierzch)));
+    const pada = lf(max(dot(slonce, N), 0).mul(dzien).mul(cienGor));
+    const odbite = swiatloPlanety(P, N).mul(mix(float(1), niebo, wierzch)).toVar();
+    const oswietlenie = vec3(1, .96, .88).mul(pada.mul(1.48)).add(odbite)
+      .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(mix(float(1), niebo.mul(cienGor.mul(.35).add(.65)), wierzch)));
+    const wynik = kolor.mul(oswietlenie).toVar();
+    If(mokro, () => {
+      const Nw = normalize(pion.sub(wzdluz.mul(fale.stok.x)).sub(wGlab.mul(fale.stok.y))).toVar();
+      const nadWoda = vec3(1, .96, .88).mul(max(sp, 0).mul(1.48).mul(dzien).mul(cienGor)).add(swiatloPlanety(P, pion)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(cienGor.mul(.35).add(.65)));
+      wynik.assign(mix(wynik, swiatloWody({ P, V, N: Nw, pion, slonce, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale }), woda));
+    });
 
-    const faktura = kamien.rg.sub(.5).mul(.33).add(piarg.rg.sub(.5).mul(.185))
-      .mul(skaly.mul(.7).add(.22)).mul(jezioro.mul(-.89).add(1));
-    const N = normalize(mix(sciana, gora.sub(wzdluz.mul(faktura.x)).sub(wGlab.mul(faktura.y)), zWierzchu)).toVar();
-    const slonce = normalize(cienCialUniforms.slonce.xyz.sub(P)).toVar();
-    const vis = sunVisibility().toVar();
-    const nad = dot(slonce, pion);
-    const horyzont = mix(float(1), gladko(0, .035, nad), max(zWierzchu, dom));
-    const dzien = vis.mul(horyzont).toVar();
-    const swiatlo = max(dot(slonce, N), 0).mul(1.48).mul(dzien);
-    const odbite = swiatloPlanety(P, N).toVar();
-    const oswietlenie = vec3(1, .96, .88).mul(swiatlo).add(odbite)
-      .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien));
-    const refleks = pow(max(dot(N, normalize(V.add(slonce).add(1e-6))), 0), 85).mul(dzien).mul(jezioro);
-    const fresnel = pow(clamp(dot(N, V).oneMinus(), 0, 1), 4).mul(jezioro);
-    const niebo = vec3(.084, .167, .24).mul(fresnel).mul(odbite.add(dzien));
-    const szosa = spadek(4, 33, abs(ulica.y.add(sin(ulica.x.mul(.006)).mul(41))));
-    const kwartaly = gladko(.32, .64, korony.r).mul(lampy.mul(lampy).mul(8.7).add(.004));
-    const okna = kwartaly.add(szosa.mul(.35)).mul(osada).add(dom.mul(gleba.w).mul(lampy.mul(3.8).add(.022)));
-    const barwa = mix(vec3(1, .435, .095), vec3(.54, .77, 1), gladko(.52, .79, kepy.r));
-    const noc = barwa.mul(okna).mul(spadek(.025, .48, dzien));
-    const rzad = spadek(.004, .011, abs(fract(u.mul(32768)).sub(.5)))
-      .mul(spadek(60, 170, abs(h.add(460)))).mul(burta).mul(spadek(40, 320, piksel));
-    const wynik = kolor.mul(oswietlenie).add(refleks.mul(.94)).add(niebo).add(noc).add(vec3(.64, .81, 1).mul(rzad)).toVar();
+    // Powietrze nad lądem rozprasza światło Słońca tam, gdzie ono dociera: dalekie grzbiety bledną.
+    const H = 7000, dh = lf(U.wys.sub(h)), e1 = lf(exp(h.max(-500).div(-H))), e0 = lf(exp(clamp(U.wys, -500, 200000).div(-H)));
+    // Na dalekim łuku obręczy promień wychodzi w próżnię: liczy się tylko odcinek przy samym celu.
+    const slup = lf(min(odl.mul(abs(dh).greaterThan(40).select(e1.sub(e0).mul(H).div(dh), e1)), e1.mul(H).div(max(dot(V, pion), .004)))), mgla = lf(exp(max(slup, 0).div(-240000)).oneMinus().mul(wierzch));
+    const swiatloMgly = vec3(.075, .105, .150).mul(dzien).add(odbite.mul(.22));
+    wynik.assign(mix(wynik, swiatloMgly, mgla));
+
     // Ośrodek pasa wypełnia zmienny wycinek tekstury. Pełny filtr B-spline wymaga
     // dwóch kolumn zapasu. Wygaszamy pył przed brzegiem, bez próbek spoza wycinka.
-    const pas = getBeltMedium(), B = pas.localPosition().toVar();
-    const pole = B.xy.add(pas.U.tiltK.mul(B.z)).sub(pas.U.origin).mul(pas.U.invTex.xy).mul(vec2(pas.NX, pas.NY)).toVar();
-    const zapas = min(pole, pas.U.active.sub(pole)).toVar();
-    const brzegPola = min(zapas.x, zapas.y);
-    If(pas.U.on.greaterThan(.5).and(brzegPola.greaterThan(2)).and(B.z.lessThan(pas.U.zTop)), () => {
+    if (tekstury.bezPylu) return vec4(wynik, 1);      // podgląd na procesorze
+    const pas = getBeltMedium(), Bp = pas.localPosition().toVar();
+    const poleP = Bp.xy.add(pas.U.tiltK.mul(Bp.z)).sub(pas.U.origin).mul(pas.U.invTex.xy).mul(vec2(pas.NX, pas.NY)).toVar();
+    const zapas = min(poleP, pas.U.active.sub(poleP)).toVar(), brzegPola = min(zapas.x, zapas.y);
+    If(pas.U.on.greaterThan(.5).and(brzegPola.greaterThan(2)).and(Bp.z.lessThan(pas.U.zTop)), () => {
       const pyl = pas.hullVolume();
-      wynik.assign(mix(wynik, wynik.mul(pyl.a).add(pyl.rgb), gladko(2, 8, brzegPola)));
+      wynik.assign(mix(wynik, wynik.mul(pyl.a).add(pyl.rgb), smoothstep(2, 8, brzegPola)));
     });
     return vec4(wynik, 1);
   })();
-  return { m, poczatek, oko, resztaOka };
+  return { m, U };
 }

@@ -99,7 +99,8 @@ export function tlumacz(wgsl) {
       case 'all': return { r: 'b', s: [`(${S[0].s.join(' && ')})`] };
       case 'textureLoad': return wektor(`X_${S[0].s[0]}.load(${S[1].s.join(', ')}, ${S[2].s[0]})`);
       case 'textureSampleLevel': return wektor(`X_${S[0].s[0]}.sample(${S[2].s.join(', ')}, ${S[3].s[0]})`);
-      case 'textureStore': return { r: 'nic', s: [`X_${S[0].s[0]}.store([${S[1].s.join(', ')}], [${S[2].s.join(', ')}])`] };
+      case 'textureStore': if (S.length === 4) return { r: 'nic', s: [`X_${S[0].s[0]}.store([${S[1].s.join(', ')}, ${S[2].s[0]}], [${S[3].s.join(', ')}])`] };      // tablica tekstur: warstwa jako trzecia współrzędna
+        return { r: 'nic', s: [`X_${S[0].s[0]}.store([${S[1].s.join(', ')}], [${S[2].s.join(', ')}])`] };
       default:
     }
     if (!FUNKCJE[t]) blad('nieznana funkcja ' + t);

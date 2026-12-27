@@ -1,0 +1,113 @@
+// UKŁAD LĄDU TERRA NOVY: gdzie góry, morza i jeziora. Czyta go wypiek (`wypiek.mjs`), gra dostaje gotową mapę.
+// s [km] rośnie od R01 z ruchem w kanale, d [km] od dolnej krawędzi (0) ku portowi (145,67).
+// Poza odcinkiem wzorcowym układ jest taki, jak przed erozją: pasmo przy dolnej krawędzi i te same jeziora.
+import { utworzLad } from './dawny.mjs';
+import { PRZELECZ, POWROT, S_RONDA, Z_RONDA, DOL } from '../../src/game/ringSzeroki/wymiary.js';
+
+export const R = 6721000, OBWOD = 2 * Math.PI * R, SZER = 145670, POZIOM_MORZA = 60;
+export const ZIARNO = 20261213;
+/** Odcinek wzorcowy: od, do i szerokość przejścia w dawny układ [km]. */
+export const WZOR = { od: 4600, do: 5150, brzeg: 40 };
+
+const gladko = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a, b, t) => a + (b - a) * t;
+
+function los(i, j, sol) {
+  let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ Math.imul(sol, 0x9e3779b1);
+  k = Math.imul(k ^ (k >>> 16), 0x7feb352d);
+  k = Math.imul(k ^ (k >>> 15), 0x846ca68b);
+  return ((k ^ (k >>> 16)) >>> 0) / 4294967296;
+}
+/** Szum gradientowy −1…1, okres = cały obwód. `kom` — bok komórki [km]. */
+export function szum(s, d, kom, sol) {
+  const n = Math.round(OBWOD / 1000 / kom), x = s / (OBWOD / 1000) * n, y = d / kom;
+  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+  const g = (p, q) => { const f = 2 * Math.PI * los(((i + p) % n + n) % n, j + q, sol); return Math.cos(f) * (a - p) + Math.sin(f) * (b - q); };
+  const u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10);
+  return 1.5 * mix(mix(g(0, 0), g(1, 0), u), mix(g(0, 1), g(1, 1), u), v);
+}
+const fbm = (s, d, kom, sol, n = 4) => { let w = 0, a = .55; for (let k = 0; k < n; k++) { w += a * szum(s, d, kom / 2 ** k, sol + k); a *= .5; } return w; };
+
+const lad = utworzLad({ ladRingu: { r: R, kat: 0, seed: ZIARNO } }), Q = {};
+/** Udział odcinka wzorcowego. */
+export const wzor = (s) => gladko(WZOR.od - WZOR.brzeg, WZOR.od, s) * (1 - gladko(WZOR.do, WZOR.do + WZOR.brzeg, s));
+
+// Odległość od brzegu plamy eliptycznej [km], dodatnia w środku. Brzeg gną trzy skale szumu.
+function plama(s, d, o) {
+  const c = Math.cos(o.skos ?? 0), q = Math.sin(o.skos ?? 0), x = (s - o.s) * c + (d - o.d) * q, y = (d - o.d) * c - (s - o.s) * q;
+  const p = o.potega ?? 2, r = Math.pow(Math.pow(Math.abs(x) / o.rs, p) + Math.pow(Math.abs(y) / o.rd, p), 1 / p);
+  const k = o.kom ?? 26;
+  let w = 0, a = 1; for (let q = 0; q < 6; q++) { w += a * szum(s, d, k / 2 ** q, 311 + q); a *= .58; }
+  return (1 - r) * Math.min(o.rs, o.rd) + (o.brzeg ?? 5) * w;
+}
+
+export const MORZE_WZORCOWE = { s: 5030, d: 76, rs: 88, rd: 55, potega: 2.7, brzeg: 17, kom: 46 };
+export const JEZIORO_WZORCOWE = { s: 4838, d: 106, rs: 34, rd: 14, skos: -.22, brzeg: 8, kom: 22 };
+const WYSPY = [
+  { s: 4990, d: 101, rs: 11, rd: 6, skos: .5, brzeg: 5, kom: 12 }, { s: 5014, d: 40, rs: 16, rd: 8, skos: -.4, brzeg: 6, kom: 14 },
+  { s: 5048, d: 95, rs: 6, rd: 4.5, brzeg: 3.4, kom: 8 }, { s: 5074, d: 52, rs: 10, rd: 5.5, skos: .9, brzeg: 4.5, kom: 11 }, { s: 5033, d: 64, rs: 4, rd: 3, brzeg: 2.4, kom: 6 }
+];
+
+/**
+ * Woda w punkcie: poziom lustra [m] albo NaN na lądzie. `koniec` — tu kończą się rzeki, `przeplywowe` — jezioro z odpływem:
+ * jego lustro wyznacza najniższe miejsce brzegu (`mapa.mjs`).
+ * Zwraca też `w` — jak daleko w głąb wody [km], ujemne na lądzie.
+ */
+export function woda(s, d, out) {
+  const z = wzor(s);
+  out.poziom = NaN; out.koniec = out.przeplywowe = false; out.w = -99;
+  if (z > .5) {
+    let m = plama(s, d, MORZE_WZORCOWE);
+    for (const o of WYSPY) m = Math.min(m, -plama(s, d, o) - .3);
+    const j = plama(s, d, JEZIORO_WZORCOWE);
+    out.w = Math.max(m, j);
+    if (m > 0) { out.poziom = POZIOM_MORZA; out.koniec = true; }
+    else if (j > 0) { out.przeplywowe = true; }
+    return out;
+  }
+  // Dawne jeziora i rozlewiska. Wąskie koryta pomijamy, rzeki wyznaczy spływ.
+  const p = lad.przekroj(s * 1000), D = Math.max(0, Math.min(d * 1000, p.do));
+  lad.probka(p, D, Q);
+  out.w = Math.min(Q.woda - 520, D - 9000, p.do - 7000 - D) / 1000;
+  if (out.w > 0) { out.poziom = POZIOM_MORZA; out.koniec = true; }
+  return out;
+}
+
+/** Wypiętrzanie: `ks` — stromość potoku przy zlewni 1 km² (góry ok. 0,6; nizina 0,01), `twarda` — odporność skały. */
+export function wypietrzanie(s, d, out) {
+  const z = wzor(s), S = s * 1000;
+  // Odnoga przechodzi 4,2 km nad zerem lądu. Powrót przesuwa się na km 2470,6, więc niski pas obejmuje oba miejsca.
+  const odl = Math.min(Math.abs(S - PRZELECZ), Math.max(0, Math.abs(S - POWROT - 5300) - 5300));
+  const przelecz = 1 - gladko(21000, 33000, odl);
+  const fala = fbm(s, d, 60, 21, 4), drobna = fbm(s, d, 17, 57, 4);
+  // Pasmo przy dolnej krawędzi. Na wzorcu szersze i z przedpolem, przed morzem znów wąskie.
+  const masyw = z * gladko(4590, 4668, s) * (1 - gladko(4862, 4925, s));
+  const szer = mix(23, 41, masyw) + fala * mix(9, 11, masyw) + drobna * 4;
+  let g = 1 - gladko(szer - mix(9, 15, masyw), szer + mix(4, 6, masyw), d);
+  g *= (1 - przelecz);
+  // Od strony portu niższe wzgórza, na wzorcu osobne pasmo naprzeciw masywu.
+  const port = 145.7 - d;
+  const wzg = 1 - gladko(7, 15 + 4 * fala, port);
+  const drugie = z * gladko(4655, 4690, s) * (1 - gladko(4770, 4806, s)) * (1 - gladko(17, 29 + 7 * fala, port));
+  // Pogórze i samotne garby na nizinie, tam gdzie dawniej.
+  const garby = Math.max(0, fbm(s, d, 48, 91, 4) - .16) * (1 - .8 * z);
+  const dx = S - S_RONDA, dy = d * 1000 + DOL - Z_RONDA, plac = 1 - gladko(17000, 25000, Math.sqrt(dx * dx + dy * dy));
+  let ks = .013 + .012 * Math.max(0, fala + .3);
+  ks = mix(ks, .16, Math.min(1, garby * 2.2) * (1 - plac));
+  ks = mix(ks, .15, wzg * .8);
+  ks = mix(ks, .33, drugie);
+  if (z > .5) ks = mix(ks, .004, gladko(-3, 2, plama(s, d, JEZIORO_WZORCOWE)));      // niecka jeziora
+  const przedpole = masyw * (1 - gladko(szer + 2, szer + 20, d)) * (1 - g);
+  ks = mix(ks, .09, przedpole * .8);
+  // Wielkie grupy szczytów co 50–90 km, między nimi niższe siodła. Na wzorcu masyw ma dwa pasma: główne przy krawędzi
+  // i niższe od strony niziny, a między nimi podłużną dolinę, z której rzeki wychodzą przełomami.
+  const grupy = 1 + .55 * szum(s, 0, 74, 171) + .25 * szum(s, 0, 31, 172);
+  const osDoliny = 25 + 7 * fala + 5 * drobna + 3.5 * szum(s, 0, 23, 173), podluzna = masyw * Math.exp(-(((d - osDoliny) / 3) ** 2)), przednie = masyw * gladko(osDoliny + 2, osDoliny + 6, d);
+  const szczyty = mix(.60, .77, masyw) * (1 + .5 * drobna) * (1 + .25 * Math.exp(-(((d - mix(8, 12, masyw)) / 8) ** 2))) * mix(Math.max(.55, Math.min(1.5, grupy)), 1, masyw * .5);
+  ks = mix(ks, szczyty * (1 - .82 * podluzna) * (1 - .28 * przednie), g);
+  if (z > .5) for (const o of WYSPY) { const w = plama(s, d, o); if (w > -.6) ks = Math.max(ks, .42 * gladko(-.4, 3, w)); }
+  out.ks = Math.max(.006, ks * (1 - .85 * plac));
+  out.gory = g; out.plac = plac; out.przelecz = przelecz; out.masyw = masyw;
+  out.twarda = Math.exp(.9 * fbm(s, d, 9, 133, 3));
+  return out;
+}

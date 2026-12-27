@@ -1,0 +1,89 @@
+// LĄD RINGU BEZ KARTY I BEZ CHROME: prawdziwe kernele i prawdziwy materiał gry (WGSL three) liczone na procesorze w wątkach.
+//   node scripts/ring-teren/obraz.mjs [kadry=gory,rzeka] [szer=960] [mapa=wycinek.bin] [katalog=.tmp/teren-ringu/proc]
+// Kadry z `scripts/webgpu/ring-teren-kadry.mjs`. Bez toru, okrętu, Ziemi w tle, poświaty postu i pyłu; światło, cień planet i ton jak w grze.
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { cpus } from 'node:os';
+import v8 from 'node:v8';
+import { tlumacz } from '../../tests/helpers/wgslNaJs.mjs';
+
+const WATKI = Math.min(14, cpus().length - 2);
+v8.setFlagsFromString('--max-optimized-bytecode-size=8000000');
+
+if (!isMainThread) {
+  // Jeden wątek: tłumaczy kod kernela raz, potem liczy porcje punktów.
+  const { m, okna, bok } = workerData, F = new Map(), pas = 8192, adres = (x, y) => (y % m.ny) * m.nx + Math.floor(y / m.ny) * pas + x;
+  const v4 = [0, 0, 0, 1], tab = (t, kan) => ({
+    store: ([x, y, z], v) => { const i = (z * bok * bok + y * bok + x) * kan, b = t instanceof Uint8Array; for (let k = 0; k < kan; k++) t[i + k] = b ? Math.max(0, Math.min(255, Math.round(v[k] * 255))) : v[k]; },
+    load: (x, y, z) => { const i = (z * bok * bok + y * bok + x) * kan, b = t instanceof Uint8Array ? 1 / 255 : 1; for (let k = 0; k < kan; k++) v4[k] = t[i + k] * b; return v4; }
+  });
+  const lustra = { 'Ląd: mapa wysokości': { load: (x, y) => { const h = m.h[adres(x, y)]; return [(h >> 8) / 255, (h & 255) / 255, 0, 1]; } }, 'Ląd: lustra i zlewnie': { load: (x, y) => [m.bajt[adres(x, y)] / 255, 0, 0, 1] },
+    'Ląd: wysokość': tab(okna.wys, 1), 'Ląd: brzeg i głębokość': tab(okna.ksztalt, 4), 'Ląd: spadek i horyzont': tab(okna.spadek, 4), 'Ląd: barwa': tab(okna.barwa, 4) };
+  let O = null, f = null;
+  parentPort.on('message', (z) => {
+    if (z.kernel) {
+      if (!F.has(z.kernel.kod)) F.set(z.kernel.kod, tlumacz(z.kernel.kod));
+      f = F.get(z.kernel.kod); O = { uniformy: z.kernel.uniformy, bufory: z.kernel.bufory, tekstury: Object.fromEntries(Object.entries(z.kernel.tekstury).map(([n, q]) => [n, lustra[q]])) };
+    } else for (let i = z.od; i < z.do; i++) f(i, O);
+    parentPort.postMessage(0);
+  });
+} else {
+  const a = Object.fromEntries(process.argv.slice(2).map((q) => q.split('=')));
+  const [{ KADRY }, { utworzRysownik, zapiszPng }, MAPA, { utworzLad }, { obrazLadu }, { srodowisko }, { mapaPodloza }, { fakturaBlachy }, { ustawTrybCieniCial3D }, cien, { daneCialZKul }, { zbudujDuzyUklad }, { kuleFizyki }] = await Promise.all([
+    import('../webgpu/ring-teren-kadry.mjs'), import('../miasto-b/rysownik.mjs'), import('../../src/game/ringSzeroki/mapa.js'), import('../../src/game/ringSzeroki/teren.js'), import('../../src/3d/ringSzeroki/obraz.js'), import('../../tests/helpers/wgslNaJs.mjs'),
+    import('../../dema/planeta-seamless/podloze.js'), import('../../src/3d/ringSzeroki/faktura.js'), import('../../src/3d/sunShadowMask.js'), import('../../src/3d/slonce/cienCial.js'), import('../../src/gra/swiatlo/modul.js'), import('../../src/gra/duzyUklad.js'), import('../../src/gra/naped/kule.js')]);
+  const sab = (q) => { const b = new q.constructor(new SharedArrayBuffer(q.byteLength)); b.set(q); return b; }, katalog = a.katalog ?? '.tmp/teren-ringu/proc', szer = Number(a.szer ?? 960), wys = Math.round(szer * 9 / 16);
+  mkdirSync(katalog, { recursive: true });
+  const t0 = performance.now(), mow = (t) => console.log(((performance.now() - t0) / 1000).toFixed(1) + ' s', t);
+  // Mapa: plik gry albo wycinek do prób, wklejony w pełny obwód.
+  let m;
+  if (a.mapa) {
+    const w = v8.deserialize(readFileSync(a.mapa)); m = MAPA.pustaMapa(65536, w.ny); m.h.fill(1700); m.poziomy = w.poziomy; m.xy = w.xy; m.wz = w.wz; m.odnosniki = w.odnosniki;
+    for (let y = 0; y < w.ny; y++) { m.h.set(w.h.subarray(y * w.nx, (y + 1) * w.nx), y * m.nx + w.x0); m.bajt.set(w.bajt.subarray(y * w.nx, (y + 1) * w.nx), y * m.nx + w.x0); }
+    m.kratki = new Uint32Array(m.kx * m.ky + 1); const od = w.x0 / 8; let n = 0; const odn = [];
+    for (let y = 0; y < m.ky; y++) for (let x = 0; x < m.kx; x++) { m.kratki[y * m.kx + x] = n; if (x >= od && x < od + w.kx) for (let k = w.kratki[y * w.kx + x - od]; k < w.kratki[y * w.kx + x - od + 1]; k++) { odn.push(w.odnosniki[k]); n++; } }
+    m.kratki[m.kx * m.ky] = n; m.odnosniki = new Uint32Array(odn);
+  } else { const p = gunzipSync(readFileSync(new URL('../../assets/terra-nova/lad-21.bin', import.meta.url))); m = MAPA.rozpakujMape(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength)); }
+  MAPA.ustawMapeLadu(m); m.h = sab(m.h); m.bajt = sab(m.bajt); mow('mapa');
+
+  ustawTrybCieniCial3D(true);
+  const uklad = zbudujDuzyUklad(20261213), ziemia = uklad.planets.find((p) => p.ringTN), o = ziemia.ringTN.plan.orbita, S = ziemia.ringTN.plan.srodek, SUN = uklad.SUN;
+  const kule = kuleFizyki(uklad, { X: 0, Y: 0 }), dane = daneCialZKul(kule.map((k) => ({ ...k, y: -k.y })), uklad.planets); cien.ustawDaneCial(dane);
+  const RY = await utworzRysownik(), { THREE } = RY, scena = new THREE.Scene(), C = { scene: scena, warmup: { add() {} }, addFxStep() {} }, lad = utworzLad(o);
+  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), blacha: fakturaBlachy(), bezPylu: true }), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
+  // Tekstury z danymi dostają mipmapy: na karcie liczy je three.
+  for (const t of [mapaPodloza(true), mapaPodloza(false)]) mipmapy(t); 
+  const okna = { wys: new Float32Array(new SharedArrayBuffer(n * 4)), ksztalt: new Uint8Array(new SharedArrayBuffer(n * 4)), spadek: new Float32Array(new SharedArrayBuffer(n * 16)), barwa: new Uint8Array(new SharedArrayBuffer(n * 4)) };
+  for (const k of Object.keys(okna)) T[k].image.data = okna[k];
+  const watki = Array.from({ length: WATKI }, () => { const w = new Worker(new URL(import.meta.url), { workerData: { m: { nx: m.nx, ny: m.ny, h: m.h, bajt: m.bajt }, okna, bok: N }, resourceLimits: { maxOldGenerationSizeMb: 1200 } }); w.on('error', (e) => { console.error(e); process.exit(1); }); return w; });
+  const jedno = (w, z) => new Promise((ok) => { w.once('message', ok); w.postMessage(z); });
+  const bufory = new Map(), wspolny = (q) => { if (Array.isArray(q)) return Float32Array.from(q.flatMap((v) => typeof v === 'number' ? [v] : [v.x, v.y, v.z, v.w])); if (q.length < 5000) return sab(q); if (!bufory.has(q)) bufory.set(q, sab(q)); return bufory.get(q); };
+  async function licz(kernel) {
+    RY.renderer.compute(kernel);
+    const lustra = new Map([T.wys, T.ksztalt, T.spadek, T.barwa, obraz.wypiek.mapa.wys, obraz.wypiek.mapa.bajt].map((t) => [t, t.name])), { kod, O } = srodowisko(RY.renderer, kernel, lustra), pr = (v) => typeof v === 'number' ? v : { x: v.x, y: v.y, z: v.z, w: v.w };
+    const uniformy = {}, buf = {}; for (const k of Object.keys(O.uniformy)) uniformy[k] = pr(O.uniformy[k]); for (const k of Object.keys(O.bufory)) buf[k] = wspolny(O.bufory[k]);
+    await Promise.all(watki.map((w) => jedno(w, { kernel: { kod, uniformy, bufory: buf, tekstury: O.tekstury } })));
+    let nr = 0; const ile = obraz.okna.stan.punktow; await Promise.all(watki.map(async (w) => { while (nr < ile) { const od = nr; nr += 6000; await jedno(w, { od, do: Math.min(ile, od + 6000) }); } }));
+  }
+  for (const nazwa of (a.kadry ?? 'goryTor').split(',')) {
+    const k = { ...KADRY[nazwa], ...Object.fromEntries(Object.entries(a).filter(([q]) => ['s', 'd', 'nad', 'kurs', 'kat', 'fov'].includes(q)).map(([q, v]) => [q, Number(v)])) }, rad = Math.PI / 180, ka = o.kat - k.s * 1000 / o.r, R = [Math.cos(ka), Math.sin(ka), 0], St = [R[1], -R[0], 0], ku = (k.kurs || 0) * rad, p = (k.kat || 0) * rad;
+    const przod = [0, 1, 2].map((i) => St[i] * Math.cos(ku) * Math.cos(p) - R[i] * Math.sin(p) - (i === 2 ? Math.sin(ku) * Math.cos(p) : 0)), rho = o.r - 6000 - k.nad, oko = [S.x + rho * R[0], S.y + rho * R[1], -150000 + k.d * 1000];
+    const kam = new THREE.PerspectiveCamera(k.fov ?? 50, szer / wys, 20, 4e7); kam.up.set(-R[0], -R[1], 0); kam.position.set(...oko); kam.lookAt(oko[0] + przod[0] * 1e4, oko[1] + przod[1] * 1e4, oko[2] + przod[2] * 1e4); kam.updateMatrixWorld(true);
+    obraz.naraz(99); obraz.ustaw({ position: kam.position, przod, fov: k.fov ?? 50, viewW: szer, viewH: wys });
+    const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
+    if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
+    mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
+    const w = await RY.rysuj({ siatki: [obraz.model], kamera: kam, szer, wys, watki: WATKI });
+    zapiszPng(`${katalog}/${nazwa}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby}`);
+  }
+  for (const w of watki) w.terminate();
+  process.exit(0);
+
+  function mipmapy(t) {
+    let { data, width: w, height: h } = t.image; const kan = data.length / w / h; t.mipmaps = [{ data, width: w, height: h }];
+    while (w > 1) { const W = w >> 1, H = h >> 1, d = new Uint8Array(W * H * kan); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (let k = 0; k < kan; k++) d[(y * W + x) * kan + k] = (data[(2 * y * w + 2 * x) * kan + k] + data[(2 * y * w + 2 * x + 1) * kan + k] + data[((2 * y + 1) * w + 2 * x) * kan + k] + data[((2 * y + 1) * w + 2 * x + 1) * kan + k] + 2) >> 2; data = d; w = W; h = H; t.mipmaps.push({ data, width: w, height: h }); }
+    t.generateMipmaps = false;
+  }
+}
+void existsSync;

@@ -1,0 +1,147 @@
+// Generator lądu na karcie: ten sam wzór co `src/game/ringSzeroki/teren.js` (tam opis), adresy w całkowitych jednostkach
+// siatki, więc szum trafia w te same komórki co w double na procesorze. Zmiana tam = zmiana tutaj.
+import { Fn, If, Loop, abs, clamp, cos, float, floor, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
+import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
+import { ZLEBY, FALDY, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
+
+const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
+/** Mapa węzłów jest dłuższa niż największa tekstura: pasy po `BOK_MAPY` węzłów leżą jeden nad drugim. */
+export const BOK_MAPY = 8192;
+
+// AGENT: zmienna o typie ze stałej przecina wykładnicze pytania o typ (pułapka 40 w regule webgpu-tsl).
+export const lf = (e) => { const v = float(0).toVar(); v.assign(e); return v; };
+export const li = (e) => { const v = int(0).toVar(); v.assign(e); return v; };
+export const l2 = (e) => { const v = vec2(0).toVar(); v.assign(e); return v; };
+export const gladko = (t) => smoothstep(0, 1, t);
+
+export function skrot(i, j, sol) {
+  const k = uint(0).toVar();
+  k.assign(uint(i).mul(uint(1597334677)).bitXor(uint(j).mul(uint(3812015801))).bitXor(uint(sol >>> 0)));
+  k.assign(k.bitXor(k.shiftRight(uint(16))).mul(uint(0x7feb352d)));
+  k.assign(k.bitXor(k.shiftRight(uint(15))).mul(uint(0x846ca68b)));
+  k.assign(k.bitXor(k.shiftRight(uint(16))));
+  return k;
+}
+
+/** Szum gradientowy −1…1 w komórkach 2^l jednostek. X, D — liczby całkowite (int). */
+export function szumTSL(X, D, l, sol) {
+  const maska = (1 << l) - 1, okres = ILE_JEDN / (1 << l) - 1;
+  const i = li(X.shiftRight(uint(l))), j = li(D.shiftRight(uint(l)));
+  const a = lf(float(X.bitAnd(int(maska))).div(1 << l)), b = lf(float(D.bitAnd(int(maska))).div(1 << l));
+  const u = lf(a.mul(a).mul(a).mul(a.mul(a.mul(6).sub(15)).add(10))), v = lf(b.mul(b).mul(b).mul(b.mul(b.mul(6).sub(15)).add(10)));
+  const w = float(0).toVar();
+  for (let k = 0; k < 4; k++) {
+    const p = k & 1, r = k >> 1, h = skrot(i.add(int(p)).bitAnd(int(okres)), j.add(int(r)), sol);
+    const z = (bit) => float(h.shiftRight(uint(bit)).bitAnd(uint(1)));
+    const zx = z(0).mul(2).sub(1), zy = z(1).mul(2).sub(1), t = lf(z(2));
+    const gx = zx.mul(mix(.4142135, 1, t)), gy = zy.mul(mix(1, .4142135, t));
+    w.addAssign(gx.mul(a.sub(p)).add(gy.mul(b.sub(r))).mul(p ? u : u.oneMinus()).mul(r ? v : v.oneMinus()));
+  }
+  return w.mul(1.35);
+}
+
+/**
+ * m = { wys: tekstura rg8 (starszy, młodszy bajt), bajt: r8, nx, ny, poziomy: uniformArray, kratki, odnosniki, xy, wz: bufory storage, kx, ky }.
+ * Zwraca funkcję (X, D, oczko) → { h, lustro, rzeka, szer, strome, blisko, h0, nr }.
+ */
+export function generatorLadu(m, stale) {
+  const { jednostka: JED, seed } = stale, WEZ = JED * WEZEL;
+  const adres = (ii, jj) => ivec2(ii.bitAnd(int(BOK_MAPY - 1)), jj.add(ii.shiftRight(uint(Math.log2(BOK_MAPY))).mul(int(m.ny))));
+  const wezel = (ii, jj) => { const t = textureLoad(m.wys, adres(ii, jj)); return t.r.mul(255 * 256).add(t.g.mul(255)); };
+
+  function zMapy(X, D) {
+    const i = li(X.shiftRight(uint(LOG_WEZLA))), y = max(D, int(0)), j = li(min(y.shiftRight(uint(LOG_WEZLA)), int(m.ny - 3)));
+    const a = lf(float(X.bitAnd(int(WEZEL - 1))).div(WEZEL)), b = lf(float(y.sub(j.shiftLeft(uint(LOG_WEZLA)))).div(WEZEL));
+    const A = lf(a.oneMinus()), B = lf(b.oneMinus());
+    const wagi = (q, Q) => [Q.mul(Q).mul(Q).div(6), q.mul(q).mul(q.sub(2)).mul(.5).add(2 / 3), Q.mul(Q).mul(Q.sub(2)).mul(.5).add(2 / 3), q.mul(q).mul(q).div(6)].map(lf);
+    const poch = (q, Q) => [Q.mul(Q).mul(-.5), q.mul(q.mul(1.5).sub(2)), Q.mul(Q.mul(1.5).sub(2)).negate(), q.mul(q).mul(.5)].map(lf);
+    const wx = wagi(a, A), gx = poch(a, A), wy = wagi(b, B), gy = poch(b, B), h = float(0).toVar(), g = vec2(0).toVar();
+    for (let r = 0; r < 4; r++) {
+      const jj = li(max(j.add(int(r - 1)), int(0))), s = float(0).toVar(), t = float(0).toVar();
+      for (let k = 0; k < 4; k++) {
+        const z = lf(wezel(i.add(int(k - 1)).add(int(m.nx)).mod(int(m.nx)), jj));
+        s.addAssign(z.mul(wx[k])); t.addAssign(z.mul(gx[k]));
+      }
+      h.addAssign(s.mul(wy[r])); g.addAssign(vec2(t.mul(wy[r]), s.mul(gy[r])));
+    }
+    return { h: lf(h.mul(KROK_H).add(ZERO_H)), g: l2(g.mul(KROK_H / WEZ)) };
+  }
+
+  /** cos i sin jednej skali żlebów; `T` — kierunek w poprzek spadku. */
+  function zleb(X, D, T, l, sol) {
+    const maska = (1 << l) - 1, okres = ILE_JEDN / (1 << l) - 1;
+    const i = li(X.shiftRight(uint(l))), j = li(D.shiftRight(uint(l)));
+    const f = l2(vec2(float(X.bitAnd(int(maska))), float(D.bitAnd(int(maska)))).div(1 << l));
+    const cs = vec2(0).toVar(), w = float(1e-5).toVar();
+    Loop(9, ({ i: k }) => {
+      const p = li(k.mod(int(3)).sub(int(1))), r = li(k.div(int(3)).sub(int(1))), h = skrot(i.add(p).bitAnd(int(okres)), j.add(r), sol);
+      const los = vec2(float(h.bitAnd(uint(1023))), float(h.shiftRight(uint(10)).bitAnd(uint(1023)))).mul(.7 / 1023);
+      const v = l2(f.sub(vec2(float(p), float(r))).sub(.15).sub(los));
+      const t = lf(max(v.dot(v).div(PROMIEN2).oneMinus(), 0)), k3 = lf(t.mul(t).mul(t)), faza = lf(v.dot(T).mul(TAU * CZEST));
+      cs.addAssign(vec2(cos(faza), sin(faza)).mul(k3)); w.addAssign(k3);
+    });
+    return l2(cs.div(w));
+  }
+
+  return function (X, D, oczko) {
+    const { h: h0, g: g0 } = zMapy(X, D);
+    const pol = WEZEL / 2, ix = li(X.add(int(pol)).shiftRight(uint(LOG_WEZLA)).mod(int(m.nx))), iy = li(clamp(D.add(int(pol)).shiftRight(uint(LOG_WEZLA)), int(0), int(m.ny - 1)));
+    const bajt = li(int(textureLoad(m.bajt, adres(ix, iy)).r.mul(255).add(.5))), nr = li(bajt.bitAnd(int(15)));
+    const lustro = lf(m.poziomy.element(nr));
+    const wi = li(X.shiftRight(uint(LOG_WEZLA))), wj = li(min(max(D, int(0)).shiftRight(uint(LOG_WEZLA)), int(m.ny - 2)));
+    const wa = lf(float(X.bitAnd(int(WEZEL - 1))).div(WEZEL)), wb = lf(float(max(D, int(0)).sub(wj.shiftLeft(uint(LOG_WEZLA)))).div(WEZEL));
+    const wyzszy = (p, r) => lf(floor(textureLoad(m.bajt, adres(wi.add(int(p)).mod(int(m.nx)), wj.add(int(r)))).r.mul(255).add(.5).div(16)));
+    const blisko = lf(mix(mix(wyzszy(0, 0), wyzszy(1, 0), wa), mix(wyzszy(0, 1), wyzszy(1, 1), wa), wb).div(15));
+    const przyWodzie = lf(gladko(blisko.mul(1.5)).mul(gladko(abs(h0.sub(lustro)).div(90)).oneMinus()).mul(-.93).add(1));
+    const strome = lf(gladko(g0.length().sub(.035).div(.30)));
+    const g = l2(g0), suma = float(0).toVar(), T = vec2(0).toVar();
+    If(strome.greaterThan(0), () => {
+      ZLEBY.forEach(([l, sila], k) => {
+        const bok = JED * (1 << l), waga = lf(gladko(oczko.mul(2.4 / bok).sub(.5).mul(2)).oneMinus());
+        If(waga.greaterThan(0), () => {
+          const sp = lf(g.length().add(1e-6));
+          T.assign(vec2(g.y.negate(), g.x).div(sp));
+          const cs = zleb(X, D, T, l, (seed + 101 * k) | 0), mo = lf(cs.length().add(.12)), cn = lf(cs.x.div(mo)), sn = lf(cs.y.div(mo));
+          const A = lf(strome.mul(waga).mul(min(sp, .95)).mul(sila * bok / (TAU * CZEST)));
+          const dodatnie = lf(cn.greaterThan(0).select(float(1), float(0)));
+          suma.addAssign(A.mul(cn).mul(mix(1, abs(sn).oneMinus().mul(.45).add(.55), dodatnie)));
+          g.addAssign(T.mul(sn.negate().mul(A).mul(TAU * CZEST / bok).mul(dodatnie.mul(.25).add(1))));
+        });
+      });
+    });
+    const faldy = float(0).toVar();
+    FALDY.forEach(([l, wys], k) => {
+      const waga = lf(gladko(oczko.mul(2.4 / (JED * (1 << l))).sub(.5).mul(2)).oneMinus());
+      If(waga.greaterThan(0), () => { faldy.addAssign(szumTSL(X, D, l, (seed + 977 + 31 * k) | 0).mul(waga).mul(wys)); });
+    });
+    const h = lf(h0.add(suma.add(faldy.mul(strome.mul(2.2).add(1))).mul(przyWodzie)));
+
+    // Rzeki.
+    const naj = float(1e5).toVar(), lust = float(-1e4).toVar(), sz = float(0).toVar(), zlew = vec2(1e-9, 0).toVar(), moc = float(0).toVar();
+    const logK = Math.log2(WEZEL * KRATKA_RZEK), kr = li(min(max(D, int(0)).shiftRight(uint(logK)), int(m.ky - 1)).mul(int(m.kx)).add(X.shiftRight(uint(logK)).mod(int(m.kx))));
+    const od = li(int(m.kratki.element(kr))), ile = li(int(m.kratki.element(kr.add(int(1)))).sub(od));
+    Loop(ile, ({ i: k }) => {
+      const n = li(int(m.odnosniki.element(od.add(k)))), P = m.xy.element(n).toVar(), W = m.wz.element(n).toVar();
+      const px = li(X.sub(P.x).add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2))), p = l2(vec2(float(px), float(D.sub(P.y)))), o = l2(vec2(float(P.z), float(P.w)));
+      const t = lf(clamp(p.dot(o).div(o.dot(o)), 0, 1)), e = lf(p.sub(o.mul(t)).length().mul(JED));
+      const w = lf(mix(W.x, W.y, t)), z = lf(mix(W.z, W.w, t)), b = lf(e.sub(w)), dolina = lf(w.mul(5.5).add(260)), v = lf(gladko(b.sub(w.mul(.4)).div(dolina)).oneMinus());
+      If(b.lessThan(naj), () => { naj.assign(b); lust.assign(z); sz.assign(w); });
+      If(v.greaterThan(0), () => {
+        const om = lf(v.mul(v).div(float(1.0005).sub(v)));
+        const profil = b.lessThan(0).select(max(w.mul(-.035).sub(1.6), b.mul(.11)), min(b.mul(.10), 2.4).add(min(b.mul(b).div(dolina.mul(34)), 60)));
+        zlew.addAssign(vec2(om, om.mul(z.add(profil)))); moc.assign(max(moc, v));
+      });
+    });
+    If(moc.greaterThan(0), () => {
+      const cel = lf(zlew.y.div(zlew.x));
+      h.assign(mix(h, min(cel, max(h, cel.sub(40))), moc));
+    });
+    If(naj.lessThan(0), () => {
+      h.assign(lust.add(max(sz.mul(-.035).sub(1.6), naj.mul(.11))));
+      lustro.assign(max(lustro, lust));
+    });
+    return { h, lustro, rzeka: naj, szer: sz, strome, blisko, h0, nr };
+  };
+}
+
+export { Fn, floor, sqrt, vec4 };

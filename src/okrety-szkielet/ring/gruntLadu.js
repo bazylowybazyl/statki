@@ -3,14 +3,14 @@
 // przekrój ma cztery strony, każda może zatrzymać także burtę lub dach okrętu.
 import { utworzLad } from '../../game/ringSzeroki/teren.js';
 import { DOL, GORA, LICO, PLECY } from '../../game/ringSzeroki/wymiary.js';
+import { jestMapaLadu } from '../../game/ringSzeroki/mapa.js';
 
-// teren.js: za 35. kilometrem od dolnej krawędzi udział gór jest zerowy,
-// a wysokość wzgórz nie przekracza 1980 m. Granie dochodzą do 7970 m.
-const KONIEC_GOR = 35000, KROK_GRANI = 100;
+// Najwyższa grań lądu. Obrys dzielimy gęściej tylko nad stromym terenem.
+const NAJWYZEJ = 8200, KROK_GRANI = 100, STROMO = .03;
 
 export function gruntLadu(k) {
   if (!k) return null;
-  const L = utworzLad(k), q = {}, r = L.r;
+  const L = utworzLad(k), q = {}, Z = { h: 0, gora: 0, spad: 0 }, r = L.r;
   const luk = new Float64Array(1);
   function h(s, d) {
     luk[0] = s;
@@ -26,10 +26,16 @@ export function gruntLadu(k) {
   function kontakt(ok) {
     const m = ok.model, b = m.bodies[0], a = b.pos, v = b.vel;
     if (b.dead || a.z > GORA + b.radius || a.z < DOL - b.radius) return false;
-    const gory = a.z - b.radius < DOL + KONIEC_GOR;
     const x = a.x - k.x, y = a.y - k.y, rho2 = x*x + y*y;
-    const od = r + LICO - (gory ? 8000 : 2000) - b.radius, doR = r + PLECY + b.radius;
-    if (rho2 > doR*doR || rho2 < od*od) return false;
+    const od = r + LICO - NAJWYZEJ - b.radius, doR = r + PLECY + b.radius;
+    // Zanim strona wczyta mapę lądu, okręt stoi jeszcze pod kurtyną.
+    if (rho2 > doR*doR || rho2 < od*od || !jestMapaLadu()) return false;
+    luk[0] = r * (L.kat - Math.atan2(y, x));
+    const ps = L.przekrojT(luk);
+    L.zarys(ps, Math.max(0, Math.min(ps.do, a.z - DOL)), Z);
+    // Stromizna rośnie najwyżej tak, że w promieniu okrętu grunt nie podskoczy ponad ten zapas.
+    if (r + LICO - Z.gora - b.radius * (2 + 2*Z.spad) > Math.sqrt(rho2) && Z.spad < .5) return false;
+    const gory = Z.spad > STROMO;
 
     // Na stromym zboczu grań mieści się między przekrojami dużego okrętu.
     // Dzielimy tylko tam i zawsze zachowujemy pierwotne punkty podparcia.
@@ -50,9 +56,9 @@ export function gruntLadu(k) {
           const X = x + R[0]*px + R[1]*py + R[2]*pz, Y = y + R[3]*px + R[4]*py + R[5]*pz;
           const D = a.z + R[6]*px + R[7]*py + R[8]*pz - DOL, B = Math.sqrt(X*X + Y*Y) - r;
           if (D <= wbicie || D >= GORA - DOL - wbicie || B >= PLECY - wbicie) continue;
-          if (B <= LICO - (D < KONIEC_GOR ? 8000 : 2000) + wbicie) continue;
+          if (B <= LICO - NAJWYZEJ + wbicie) continue;
           const S = r * (L.kat - Math.atan2(Y, X)), p = L.przekroj(S);
-          if (D >= p.do - wbicie) continue;
+          if (D >= p.do - wbicie || B - LICO + L.zarys(p, D, Z).gora <= wbicie) continue;
           const w = B - LICO + L.probka(p, D, q).h;
           if (w <= wbicie) continue;
           wbicie = Math.min(w, PLECY - B, D, p.do - D);
