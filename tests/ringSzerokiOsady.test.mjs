@@ -5,7 +5,7 @@ import { POLA, SIEC } from '../src/game/ringSzeroki/siatka.js';
 import { osadyLadu } from '../src/game/ringSzeroki/osady.js';
 import { BOK_KOSMOS } from '../src/game/ringSzeroki/wymiary.js';
 
-const warianty = ['plaski', 'ziemia'];
+const warianty = ['plaski', 'ziemia', 'kosmos'];
 const teren = (ksztalt, szerokosc, seed = 20261213) => utworzLad({ r: 6721000, kat: 1.0044, proba: { ksztalt, szerokosc, seed } });
 const blisko = (a, b, eps) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ ' + b);
 
@@ -39,9 +39,10 @@ test('osady mają format lądu, stałe bufory, zawijają się przy R01 i wracaj�
   }
 });
 
-test('6–24 kwartały w osadzie, suche narożniki, fundamenty pod gruntem i dachy nad nim w obu ułożeniach', () => {
+test('6–24 kwartały w osadzie, suche narożniki, fundamenty pod gruntem i dachy nad nim w każdym ułożeniu', () => {
   for (const ksztalt of warianty) for (const W of [80000, 150000, 220000]) {
     const lad = teren(ksztalt, W), m = osadyLadu(lad), O = lad.obwod;
+    const znak = ksztalt === 'kosmos' ? 1 : ksztalt === 'ziemia' ? -1 : 0;
     const n = m.ustaw((103 * Math.PI / 180 - .92) / (2 * Math.PI), .53, 0);
     const { position, lokalna, adresLadu, gleba } = m.dane, osady = new Map();
     assert.ok(n > 0 && n % 36 === 0);
@@ -49,7 +50,7 @@ test('6–24 kwartały w osadzie, suche narożniki, fundamenty pod gruntem i dac
     for (let k = 0; k < n / 36 * 8; k++) {
       const [x, y, z] = xyz(k), b = 4 * k;
       const d = lad.pion ? z + W / 2 : lad.r + BOK_KOSMOS - Math.sqrt(x*x + y*y);
-      const h = lad.pion ? lad.r - Math.sqrt(x*x + y*y) : z;
+      const h = znak ? znak * (Math.sqrt(x*x + y*y) - lad.r) : z;
       const s = lad.r * (lad.kat - Math.atan2(y, x));
       const p = lad.przekroj(s), grunt = lad.probka(p, d, {});
       assert.ok(d > p.zero && d < W);
@@ -74,6 +75,6 @@ test('6–24 kwartały w osadzie, suche narożniki, fundamenty pod gruntem i dac
     const a = xyz(m.indeks[6]), b = xyz(m.indeks[7]), c = xyz(m.indeks[8]);
     const ab = b.map((x, i) => x - a[i]), ac = c.map((x, i) => x - a[i]);
     const normalna = [0, 1, 2].map(i => ab[(i + 1) % 3] * ac[(i + 2) % 3] - ab[(i + 2) % 3] * ac[(i + 1) % 3]);
-    assert.ok(lad.pion ? normalna[0] * a[0] + normalna[1] * a[1] < 0 : normalna[2] > 0);
+    assert.ok(znak ? znak * (normalna[0] * a[0] + normalna[1] * a[1]) > 0 : normalna[2] > 0);
   }
 });

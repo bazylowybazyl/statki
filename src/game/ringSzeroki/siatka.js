@@ -25,6 +25,7 @@ function poziom(l, poczatek) {
 // Dane tej samej kolumny w double. Na kartę trafia gruby początek (wielokrotność
 // 8192 m) i mała reszta. Węzeł najpierw odejmuje początek oka, dopiero dodaje resztę.
 export function siatkaLadu(lad) {
+  const doSrodka = lad.kierunek < 0;
   const poziomy = [];
   let ile = 0;
   for (let l = 0; l < POZIOMY; l++) {
@@ -137,10 +138,10 @@ export function siatkaLadu(lad) {
       for (let y = L.y; y < L.y + L.h; y++) {
         if (pod && y >= dziecko.y / 2 && y < (dziecko.y + dziecko.h) / 2) continue;
         const k = (L.poczatek + (ix % L.w) * L.h + (y % L.h)) * KAFEL;
-        pas(k, N, N, !lad.pion);
-        if (!y) pas(k + WIERZCH, N, 1, lad.pion);
-        if (y + 1 === L.ny) pas(k + WIERZCH + PAS, N, 1, !lad.pion);
-        pas(k + WIERZCH + 2 * PAS, N, 1, lad.pion);
+        pas(k, N, N, !doSrodka);
+        if (!y) pas(k + WIERZCH, N, 1, doSrodka);
+        if (y + 1 === L.ny) pas(k + WIERZCH + PAS, N, 1, !doSrodka);
+        pas(k + WIERZCH + 2 * PAS, N, 1, doSrodka);
       }
     }
   }
@@ -150,7 +151,7 @@ export function siatkaLadu(lad) {
     const u = modulo((lad.kat - Math.atan2(y, x)) / (2 * Math.PI), 1);
     const d = lad.pion ? z + W / 2 : lad.r + BOK_KOSMOS - rho;
     const od = lad.przekroj(u * O).od;
-    const h = lad.pion ? lad.r - rho : z;
+    const h = lad.pion ? (rho - lad.r) * lad.kierunek : z;
     // W panoramie oba brzegi muszą mieć rozdzielczość wystarczającą do odczytania rzek.
     // Wysoko nad obręczą środek okna płynnie przesuwa się znad oka na środek pasa.
     stan.vOka = Math.max(0, Math.min(1, (d - od) / (W - od)));

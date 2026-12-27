@@ -1,7 +1,7 @@
 // Wspólne rozwinięcie lądu. S rośnie od R01 zgodnie z ruchem w kanale, D od krawędzi
 // kosmicznej (w pionie od -Z). Jedna komórka szumu ma zawsze dwóch sąsiadów na obwodzie.
 import { cofniecieLadu21, glebiaWyspy21 } from '../ringStocznia/wyspy21.js';
-import { BOK_KOSMOS, BOK_LADU, POZIOM_LADU } from './wymiary.js';
+import { BOK_KOSMOS, BOK_LADU, POZIOM_LADU, kierunekRingu } from './wymiary.js';
 
 const TAU = Math.PI * 2;
 const gladko = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -23,7 +23,8 @@ function szum(u, v, n, seed) {
 }
 
 export function utworzLad(o) {
-  const { r, kat, proba: P } = o, W = P.szerokosc, pion = P.ksztalt === 'ziemia';
+  const { r, kat, proba: P } = o, W = P.szerokosc;
+  const kierunek = kierunekRingu(P), pion = kierunek !== 0;
   const O = TAU * r, seed = Math.imul(P.seed ?? 21, 1664525) ^ 0x216c80b;
   const poczatek = pion ? 0 : BOK_KOSMOS - BOK_LADU;
   const z = pion ? 0 : POZIOM_LADU;
@@ -92,12 +93,12 @@ export function utworzLad(o) {
   }
 
   function punkt(p, d, h, out) {
-    const rho = pion ? r - h : r + BOK_KOSMOS - d;
+    const rho = pion ? r + kierunek * h : r + BOK_KOSMOS - d;
     out.x = rho * p.cos;
     out.y = rho * p.sin;
     out.z = pion ? d - W / 2 : h;
     return out;
   }
 
-  return { pion, r, kat, obwod: O, szerokosc: W, poczatek, z, przekroj, probka, punkt };
+  return { kierunek, pion, r, kat, obwod: O, szerokosc: W, poczatek, z, przekroj, probka, punkt };
 }

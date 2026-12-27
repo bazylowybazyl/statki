@@ -58,12 +58,12 @@ export const horyzontZWysokosci = h => Math.max(0, Math.min(1, (KRES - h) / (KRE
 
 // Najkrótszy obrót pionu układu ku promieniowi planety. `t` to udział horyzontu planety (gracz: `okrety-szkielet/horyzont.js`,
 // bo przy odlocie obraca się on w czasie), bez niego liczy się z wysokości. Ujemny udział w próbie ringu
-// oznacza obrót w drugą stronę, ku osi walca (nie ku środkowi kuli, gdy okręt leci przy krawędzi).
-export function bazaLotu(x, y, z, R, m, t = NaN) {
+// oznacza obrót ku osi walca. Na zewnętrznej stronie walca zPionu = 0, ale wysokość nadal liczy się nad kulą.
+export function bazaLotu(x, y, z, R, m, t = NaN, zPionu = z) {
   const r = Math.sqrt(x*x + y*y + z*z), h = r - R;
   const poziom = Math.sqrt(x*x + y*y), a = poziom ? x/poziom : 1, b = poziom ? y/poziom : 0;
   if (Number.isNaN(t)) t = horyzontZWysokosci(h);
-  const cel = t < 0 ? -Math.PI / 2 : Math.atan2(poziom, z);
+  const cel = t < 0 ? -Math.PI / 2 : Math.atan2(poziom, zPionu);
   const kat = cel * (t*t*(3 - 2*Math.abs(t))), s = Math.sin(kat), c = Math.cos(kat);
   m[0] = 1 - a*a*(1-c); m[1] = -a*b*(1-c); m[2] = -a*s;
   m[3] = m[1]; m[4] = 1 - b*b*(1-c); m[5] = -b*s;

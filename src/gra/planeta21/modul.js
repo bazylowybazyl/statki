@@ -2,7 +2,7 @@ import { SimClock } from '../../game/simClock.js';
 import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
 import { bazaLotu, bezGruntu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
-import { horyzontRingu } from '../../game/ringSzeroki/horyzont.js';
+import { bazaLotuPrzyCiele, horyzontRingu } from '../../game/ringSzeroki/horyzont.js';
 import { PLANETY_LOTU, miejsceLotu } from './planetyLotu.js';
 import { PRZELACZNIK_OPORU } from './oporF2.js';
 import { STARTY_PRZESTRZENI } from '../pierscienie/starty.js';
@@ -76,7 +76,7 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false, 
   const dx = x - k.x, dy = y + k.y;
   if (k.probaRingu && Number.isNaN(t)) t = horyzontRingu(k, dx, dy, z);
   if (dx*dx + dy*dy + z*z >= (k.R + KRES)**2 && !(Math.abs(t) > 0)) return;
-  bazaLotu(dx, dy, z, k.R, m, t);
+  bazaLotuPrzyCiele(k, dx, dy, z, m, t);
   o[0] = c.cel[0] - x; o[1] = c.cel[1] - y; o[2] = c.cel[2] - z;
   // Po zatonięciu wraku śledź miejsce na powierzchni oceanu. Nad gryzem Ziemi (`otwor`) kamera schodzi z okrętem.
   // Olbrzym nie ma powierzchni, więc kamera zawsze schodzi razem z okrętem.

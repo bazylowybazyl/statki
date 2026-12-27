@@ -17,6 +17,7 @@ const orbita = (ksztalt, szerokosc = 150000, seed = 21) =>
   ({ kat: .67, r: 6721000, proba: { ksztalt, szerokosc, seed } });
 const planeta = u => u.planets.find(p => p.id === 'earth');
 const wybor = adres => wybierzRing(utworzRejestr({ adres }));
+const warianty = ['plaski', 'ziemia', 'kosmos'];
 
 test('F2 bez wyboru lub ze starą zabudową nie zmienia planu i nie tworzy obrazu lądu', async () => {
   for (const adres of ['', '?ringKsztalt=dzisiejszy&ringSzerokosc=80', '?ringKsztalt=inne']) {
@@ -51,11 +52,20 @@ test('F2 wybiera jedną szerokość całkowitą, pokazuje przylot lub miejsce st
   assert.equal(pion.start, 'noc');
   assert.ok(!P.ma('ringPrzylot'));
   assert.equal(wyborStoczni(P, zbudujDuzyUklad(21, 'wyl', pion)), null);
+  assert.ok(P.ustaw('ringKsztalt', 'kosmos'));
+  P.ustaw('ringStart', 'noc');
+  const K = utworzRejestr({ magazyn }), kosmos = wybierzRing(K);
+  assert.deepEqual(kosmos, { ksztalt: 'kosmos', szerokosc: 220000, start: 'noc' });
+  assert.ok(!K.ma('ringPrzylot'));
+  assert.equal(wyborStoczni(K, zbudujDuzyUklad(21, 'wyl', kosmos)), null);
+  assert.equal(wybor('?ringKsztalt=kosmos').start, 'slonce');
 });
 
-test('oba ułożenia domykają obwód, mieszczą się w obu krawędziach i mają górski brzeg 4–8 km', () => {
-  for (const ksztalt of ['plaski', 'ziemia']) for (const w of [80000, 150000, 220000]) {
+test('wszystkie ułożenia domykają obwód, mieszczą się w obu krawędziach i mają górski brzeg 4–8 km', () => {
+  for (const ksztalt of warianty) for (const w of [80000, 150000, 220000]) {
     const l = utworzLad(orbita(ksztalt, w));
+    const znak = ksztalt === 'kosmos' ? 1 : ksztalt === 'ziemia' ? -1 : 0;
+    assert.equal(l.pion, znak !== 0);
     const q = {}, xyz = {};
     let woda = 0, suchy = 0;
     for (let i = 0; i <= 192; i++) {
@@ -69,7 +79,7 @@ test('oba ułożenia domykają obwód, mieszczą się w obu krawędziach i mają
           assert.ok(q.h - l.z < 4000);
           if (q.woda > 0) woda++; else suchy++;
         }
-        assert.ok(Math.abs((l.pion ? l.r - r : xyz.z) - q.h) < 1e-6);
+        assert.ok(Math.abs((znak ? znak * (r - l.r) : xyz.z) - q.h) < 1e-6);
         assert.ok(Math.abs((l.pion ? xyz.z + w / 2 : l.r + BOK_KOSMOS - r) - d) < 1e-6);
         assert.ok(p.spod < q.h);
       }
@@ -83,6 +93,29 @@ test('oba ułożenia domykają obwód, mieszczą się w obu krawędziach i mają
       assert.notEqual(a.las, inny.probka(inny.przekroj(0), d, {}).las);
     }
   }
+});
+
+test('po odwróceniu teren zachowuje rzeźbę i wodę, a poszycie leży po stronie Ziemi', () => {
+  const a = utworzLad(orbita('ziemia')), b = utworzLad(orbita('kosmos'));
+  for (const s of [-500, 0, 1570000, a.obwod * .71]) {
+    const p = a.przekroj(s), q = b.przekroj(s);
+    for (const d of [0, 25000, 75000, 150000]) {
+      const grunt = a.probka(p, d, {});
+      assert.deepEqual(b.probka(q, d, {}), grunt);
+      for (const h of [grunt.h, p.spod]) {
+        const x = {}, y = {};
+        a.punkt(p, d, h, x);
+        b.punkt(q, d, h, y);
+        assert.equal(x.z, y.z);
+        assert.ok(Math.abs(x.x + y.x - 2 * a.r * p.cos) < 1e-6);
+        assert.ok(Math.abs(x.y + y.y - 2 * a.r * p.sin) < 1e-6);
+        if (h === p.spod) assert.ok(Math.hypot(y.x, y.y) < b.r);
+      }
+    }
+  }
+  const k = siec.siatkaLadu(b).ustaw(b.r + 6000, 0, 0);
+  assert.equal(k.vOka, .5);
+  assert.equal(k.dal, 0);
 });
 
 test('siatka przy oku: obwód, wnętrze, spód i krawędzie pokryte raz, także przy szwie i po zmianie okna', () => {
@@ -111,8 +144,8 @@ test('siatka przy oku: obwód, wnętrze, spód i krawędzie pokryte raz, także 
   for (const [nazwa, tab] of Object.entries(s.dane)) assert.ok(tab.every(Number.isFinite), nazwa);
 });
 
-test('wierzch, obie burty i spód są widoczne od zewnątrz w obu ułożeniach', () => {
-  for (const ksztalt of ['plaski', 'ziemia']) {
+test('wierzch, obie burty i spód są widoczne od zewnątrz w każdym ułożeniu', () => {
+  for (const ksztalt of warianty) {
     const l = utworzLad(orbita(ksztalt)), s = siec.siatkaLadu(l);
     const { position, lokalna, adresLadu } = s.dane;
     const p = (i, j) => position[3 * i + j] + lokalna[3 * i + j];
@@ -125,7 +158,8 @@ test('wierzch, obie burty i spód są widoczne od zewnątrz w obu ułożeniach',
       const ex = p(c, 0) - x, ey = p(c, 1) - y, ez = p(c, 2) - z;
       const radialna = (dy * ez - dz * ey) * x + (dz * ex - dx * ez) * y;
       const pion = dx * ey - dy * ex;
-      const gora = l.pion ? -radialna : pion, glab = l.pion ? pion : -radialna;
+      const gora = ksztalt === 'kosmos' ? radialna : ksztalt === 'ziemia' ? -radialna : pion;
+      const glab = l.pion ? pion : -radialna;
       assert.ok(rodzaj === 0 ? gora > 0 : rodzaj === 2 ? gora < 0 : glab * rodzaj > 0);
     }
     assert.equal(rodzaje.size, 4);
@@ -134,7 +168,7 @@ test('wierzch, obie burty i spód są widoczne od zewnątrz w obu ułożeniach',
 
 test('materiał lądu w Core3D: rozgrzewka rzeczywistej siatki, pozycje lokalne, światło i zamknięty budżet buforów', () => {
   ustawTrybCieniCial3D(true);
-  for (const ksztalt of ['plaski', 'ziemia']) {
+  for (const ksztalt of warianty) {
     const l = utworzLad(orbita(ksztalt)), C = { scene: new Scene(), warmup: { add(w) { this.w = w; } } };
     const obraz = obrazLadu(C, l, { x: 31000000, y: -56000000 }, new Vector3(1, 0, 0), siec, new DataTexture());
     assert.equal(C.warmup.w.phase, 'loading');
@@ -145,6 +179,7 @@ test('materiał lądu w Core3D: rozgrzewka rzeczywistej siatki, pozycje lokalne,
     assert.doesNotMatch(b.vertexShader, /if\s*\([^{}]+2\.5[^{}]*\{[^}]*modelViewMatrix\s*=/);
     assert.ok(siec.SIEC.od > 2.5 && siec.SIEC.do < 3);
     assert.match(b.fragmentShader, /vGlebaTN/);
+    assert.match(b.fragmentShader, /beltVolActive/);
     assert.match(b.fragmentShader, /asin\(/);
     assert.ok(2 * obraz.stan().bajtyBuforow < 180e6);
   }

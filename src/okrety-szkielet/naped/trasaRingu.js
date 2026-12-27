@@ -1,6 +1,6 @@
 // Próba ringu Terra Novy. Z zewnątrz działa zwykła kula ringZew. Jeśli okręt leci spod obręczy
 // (albo właśnie tam ma dotrzeć), sprawdzamy każdy odcinek podróży względem bryły lądu.
-import { BOK_KOSMOS, BOK_LADU } from '../../game/ringSzeroki/wymiary.js';
+import { BOK_KOSMOS, BOK_LADU, kierunekRingu } from '../../game/ringSzeroki/wymiary.js';
 import { wejscieWDysk } from './dysk.js';
 
 const XY = { n: [0, 0, 1], e1: [1, 0, 0], e2: [0, 1, 0] };
@@ -15,9 +15,12 @@ export function przecinaLadRingu(a, b, k) {
     return wejscieWDysk(XY, x, y, z, dx, dy, dz, 10000, r + BOK_KOSMOS - s - 1800, r + BOK_LADU + 1600, 1) < Infinity;
   }
   const pol = s / 2 + 1800, pas = (pol - s / 6) / 2;
-  return wejscieWDysk(XY, x, y, z, dx, dy, dz, pol, r - 4500, r + 8000, 1) < Infinity
-    || wejscieWDysk(XY, x, y, z - pol + pas, dx, dy, dz, pas, r - 10000, r, 1) < Infinity
-    || wejscieWDysk(XY, x, y, z + pol - pas, dx, dy, dz, pas, r - 10000, r, 1) < Infinity;
+  const naZewnatrz = kierunekRingu(P) > 0;
+  const rMin = r - (naZewnatrz ? 8000 : 4500), rMax = r + (naZewnatrz ? 4500 : 8000);
+  const gory = naZewnatrz ? r : r - 10000;
+  return wejscieWDysk(XY, x, y, z, dx, dy, dz, pol, rMin, rMax, 1) < Infinity
+    || wejscieWDysk(XY, x, y, z - pol + pas, dx, dy, dz, pas, gory, gory + 10000, 1) < Infinity
+    || wejscieWDysk(XY, x, y, z + pol - pas, dx, dy, dz, pas, gory, gory + 10000, 1) < Infinity;
 }
 
 // Droga od wewnętrznego końca trasy za krawędź ringu. Najpierw po tej samej stronie lądu ponad jego brzeg,
@@ -28,16 +31,19 @@ function wyjscie(p, k) {
   if (d*d + z*z > k.ringZew ** 2) return [];
   const c = d ? x/d : 1, s = d ? y/d : 0, znak = z < 0 ? -1 : 1;
   const punkt = (b, h) => ({ x: k.x + c*b, y: k.y + s*b, z: (k.z || 0) + znak*h });
-  const odwrocony = P.ksztalt === 'ziemia', nad = (odwrocony ? P.szerokosc / 2 : 10000) + 60000;
+  const pion = kierunekRingu(P), nad = (pion ? P.szerokosc / 2 : 10000) + 60000;
   const trasa = [];
+  const koniec = punkt(r + 90000, Math.max(Math.abs(z), nad));
   if (Math.abs(z) < nad - 3000 && d < r) {
-    // Odwrócony: odchodzimy ku Ziemi, zanim przelecimy nad pasmem gór. Płaski: wprost w górę lub w dół.
-    const skraj = punkt(odwrocony ? Math.min(d, r - 80000) : d, nad);
+    // Po wewnętrznej stronie walca najpierw odchodzimy ku Ziemi. Płaski prowadzi wprost w górę lub w dół.
+    const skraj = punkt(pion ? Math.min(d, r - 80000) : d, nad);
     // Tuż u podnóża gór nawet taki skos jest za płytki. Najpierw nabieramy wysokości w miejscu.
-    if (odwrocony && przecinaLadRingu(p, skraj, k)) trasa.push(punkt(r - 30000, Math.abs(z)));
+    if (pion && przecinaLadRingu(p, skraj, k)) trasa.push(punkt(r - 30000, Math.abs(z)));
     trasa.push(skraj);
+  } else if (pion > 0 && przecinaLadRingu(p, koniec, k)) {
+    trasa.push(punkt(r + 30000, Math.abs(z)));
   }
-  trasa.push(punkt(r + 90000, Math.max(Math.abs(z), nad)));
+  trasa.push(koniec);
   return trasa;
 }
 

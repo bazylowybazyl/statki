@@ -92,6 +92,19 @@ test('WGSL: kernel „plastry” — grupa kolumny × NZ, bariera w jednolitym p
   assert.ok((cs.match(/var<uniform>/g) || []).length <= 12);
 });
 
+test('powierzchnia ringu dostaje rozmiar policzonego wycinka pyłu także przy wąskim rzucie kamery', () => {
+  const v = makeVolume();
+  for (const [viewW, viewH] of [[1600, 900], [1600, 160], [320, 900]]) {
+    v.update({ camX: 2000, camY: -14000, zoom: .2, viewW, viewH, time: 0, originX: 0, originY: 0 });
+    const { x, y } = v.medium.U.active.value;
+    assert.equal(x, v.U.nx.value);
+    assert.equal(x * y, v.U.count.value);
+    assert.ok(x <= v.NX && y <= v.NY);
+    if (viewH === 160) assert.ok(y < v.NY / 2);
+    if (viewW === 320) assert.ok(x < v.NX / 2);
+  }
+});
+
 test('compute(): kernel z przełącznika, liczba wątków z liczby kolumn; rozgrzewka obu kerneli', () => {
   const calls = [];
   const v = makeVolume(calls);

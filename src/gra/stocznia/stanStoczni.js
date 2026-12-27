@@ -14,6 +14,7 @@ import { promienPlanety } from '../cialaNiebieskie.js';
 import { planOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { podejsciaProby } from '../ringSzeroki/wybor.js';
 import { wymiaryStoczni } from '../../game/ringStocznia/ukladStoczni.js';
+import { kierunekRingu } from '../../game/ringSzeroki/wymiary.js';
 
 export const PRZELACZNIK_STOCZNI = Object.freeze({
   id: 'stoczniaKlocki',
@@ -62,7 +63,7 @@ export const startPrzyRingu = (mapa) => !ringDuzejZiemi(mapa) || (mapa.ladowanie
 // planetarny zachowuje swój start nad doliną, nawet po zapisaniu podejścia R01.
 export function wyborStoczni(R, mapa) {
   const ring = ringDuzejZiemi(mapa);
-  if (ring) return ring.proba?.ksztalt === 'ziemia' ? null : 'C';
+  if (ring) return kierunekRingu(ring.proba) ? null : 'C';
   if (mapa.ladowanie) return null;
   const tryb = mapa.planeta21?.tryb;
   if (tryb === 'ring') return 'C';

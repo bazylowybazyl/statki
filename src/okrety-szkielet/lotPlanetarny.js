@@ -1,5 +1,5 @@
-import { bazaLotu, geografia, grawitacja, KRES, ORBITA, LOT_LOKALNY } from '../game/planeta21/uklad.js';
-import { horyzontRingu } from '../game/ringSzeroki/horyzont.js';
+import { geografia, grawitacja, KRES, ORBITA, LOT_LOKALNY } from '../game/planeta21/uklad.js';
+import { bazaLotuPrzyCiele, horyzontRingu } from '../game/ringSzeroki/horyzont.js';
 import { PION } from './lot.js';
 import { oplyw } from './aerodynamika.js';
 import { zdazyStanac } from './oporPowietrza.js';
@@ -42,8 +42,8 @@ export function orientacjaStartu(p, x, y, z, kurs) {
   const m = p.baza, k = p.k;
   const t = k.probaRingu ? horyzontRingu(k, x-k.x, y-k.y, z) : NaN;
   if (t === 0) return null;
-  const h = bazaLotu(x-k.x, y-k.y, z, k.R, m, Number.isNaN(t) ? 1 : t);
-  if (h >= KRES && !(t < 0)) return null;
+  const h = bazaLotuPrzyCiele(k, x-k.x, y-k.y, z, m, Number.isNaN(t) ? 1 : t);
+  if (h >= KRES && Number.isNaN(t)) return null;
   const c = Math.cos(kurs), s = Math.sin(kurs), R = new Float64Array(9);
   for (let i = 0; i < 3; i++) {
     R[i*3] = c*m[i] + s*m[i+3];
@@ -77,7 +77,7 @@ export function przygotujLot(p, g, s, nap, dolot = null) {
     return null;
   }
   const m = p.baza, R = g.model.D._refreshRot(b);
-  const a = p.stan, h = bazaLotu(x, y, z, k.R, m, p.horyzont);
+  const a = p.stan, h = bazaLotuPrzyCiele(k, x, y, z, m, p.horyzont);
   a.h = h;
   if (h > LOT_LOKALNY) a.klapyWl = false;
   geografia(x, y, z, p.geo);

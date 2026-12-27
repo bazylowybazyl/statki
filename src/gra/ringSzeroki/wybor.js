@@ -6,9 +6,10 @@ const wybor = (id, nazwa, opis, domyslna, opcje) => ({
 
 export function wybierzRing(R) {
   const ksztalt = R.dodaj(wybor('ringKsztalt', 'próba kształtu',
-    'Płaski zachowuje kanał i doki. Wierzchem do Ziemi ma sam ląd. W obu próbach przez nowy ląd można przelecieć.',
-    'dzisiejszy', [['dzisiejszy', 'dzisiejszy'], ['plaski', 'płaski'], ['ziemia', 'wierzchem do Ziemi']]));
-  const km = R.dodaj(wybor('ringSzerokosc', 'szerokość', 'Całkowita szerokość obu prób. Dzisiejszy ring zachowuje swoje wymiary.',
+    'Płaski zachowuje kanał i doki. Oba pionowe mają ląd z miasteczkami. Przez nowy ląd można przelecieć.',
+    'dzisiejszy', [['dzisiejszy', 'dzisiejszy'], ['plaski', 'płaski'],
+      ['ziemia', 'wierzchem do Ziemi'], ['kosmos', 'miastem w stronę kosmosu']]));
+  const km = R.dodaj(wybor('ringSzerokosc', 'szerokość', 'Całkowita szerokość ringu w próbie. Dzisiejszy ring zachowuje swoje wymiary.',
     150, [[80, '80 km'], [150, '150 km'], [220, '220 km']]));
   if (ksztalt === 'dzisiejszy') return null;
   const proba = { ksztalt, szerokosc: km * 1000 };
@@ -18,7 +19,8 @@ export function wybierzRing(R) {
       'gora', [['gora', 'z góry'], ['brama', 'do bramy']]));
   } else {
     proba.start = R.dodaj(wybor('ringStart', 'miejsce startu',
-      'Start nad wewnętrzną stroną obręczy. F9 powtarza start. Tu nie ma doków, ruchu ani zderzeń z ringiem.',
+      (ksztalt === 'kosmos' ? 'Start po zewnętrznej stronie obręczy.' : 'Start po wewnętrznej stronie obręczy.') +
+      ' F9 powtarza start. Tu nie ma doków, ruchu ani zderzeń z ringiem.',
       'slonce', [['slonce', 'w słońcu'], ['noc', 'w nocy']]));
   }
   return proba;

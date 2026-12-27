@@ -18,6 +18,7 @@ import { PIERSCIENIE } from '../../data/pierscienie.js';
 import { plytaTN } from '../wezwania/teren.js';
 import { punktNadDyskiem } from '../../okrety-szkielet/naped/dysk.js';
 import { przylotRingu } from './probaRingu.js';
+import { kierunekRingu } from '../../game/ringSzeroki/wymiary.js';
 
 /** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
 export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', venus: 'Wenus', earth: 'Ziemia', mars: 'Mars', jupiter: 'Jowisz',
@@ -60,7 +61,7 @@ export function kuleFizyki(uklad, u) {
     if (p?.ringTN) {
       const { proba, port, plan, zew, nad } = p.ringTN, Z = out[out.length-1];
       Z.ringZew = zew; Z.nadRingiem = nad;
-      if (proba?.ksztalt !== 'ziemia') Z.plyta = plytaTN(plan.orbita.r);
+      if (!kierunekRingu(proba)) Z.plyta = plytaTN(plan.orbita.r);
       if (proba) Z.probaRingu = proba;
       if (proba?.ksztalt === 'plaski') {
         graNaFizyke(u, port.x, port.y, g);

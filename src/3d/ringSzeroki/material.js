@@ -1,7 +1,7 @@
 import { MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
 import {
   Fn, If, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length,
-  max, mix, normalize, positionGeometry, pow, sin, smoothstep, texture, uniform,
+  max, min, mix, normalize, positionGeometry, pow, sin, smoothstep, texture, uniform,
   varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
@@ -36,7 +36,7 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
       // Pierwsze użycie modelViewMatrix wewnątrz If zostawia w r183 zerową macierz dla lądu.
       const zanik = gladko(16000, 24600, length(xyz.sub(resztaOka)));
       const kat = float(lad.kat).sub(a.x.mul(2 * Math.PI));
-      const dol = lad.pion ? vec3(cos(kat), sin(kat), 0) : vec3(0, 0, -1);
+      const dol = lad.pion ? vec3(cos(kat), sin(kat), 0).mul(-lad.kierunek) : vec3(0, 0, -1);
       xyz.addAssign(dol.mul(zanik.mul(370)));
     });
     return xyz;
@@ -48,7 +48,7 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
     const kat = float(lad.kat).sub(u.mul(2 * Math.PI));
     const radialna = vec3(cos(kat), sin(kat), 0).toVar();
     const wzdluz = vec3(radialna.y, radialna.x.negate(), 0);
-    const pion = lad.pion ? radialna.negate() : vec3(0, 0, 1);
+    const pion = lad.pion ? radialna.mul(lad.kierunek) : vec3(0, 0, 1);
     const wGlab = lad.pion ? vec3(0, 0, 1) : radialna.negate();
     const zWierzchu = spadek(.1, .5, abs(rodzaj));
     const burta = gladko(.5, .9, abs(rodzaj)).mul(spadek(1.1, 1.5, rodzaj));
@@ -126,7 +126,7 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
     const slonce = (lad.pion ? normalize(cienCialUniforms.slonce.xyz.sub(P)) : L).toVar();
     const vis = sunVisibility().toVar();
     const nad = dot(slonce, pion);
-    const horyzont = lad.pion ? mix(float(1), gladko(0, .035, nad), zWierzchu) : float(1);
+    const horyzont = lad.pion ? mix(float(1), gladko(0, .035, nad), max(zWierzchu, dom)) : float(1);
     const dzien = vis.mul(horyzont).toVar();
     const swiatlo = max(dot(slonce, N), 0).mul(1.48).mul(dzien);
     const odbite = swiatloPlanety(P, N).toVar();
@@ -143,15 +143,15 @@ export function materialLadu(lad, siec, kierunekSlonca, zbocze) {
     const rzad = spadek(.004, .011, abs(fract(u.mul(32768)).sub(.5)))
       .mul(spadek(60, 170, abs(h.add(460)))).mul(burta).mul(spadek(40, 320, piksel));
     const wynik = kolor.mul(oswietlenie).add(refleks.mul(.94)).add(niebo).add(noc).add(vec3(.64, .81, 1).mul(rzad)).toVar();
-    // Ośrodek pasa ma tylko okno przy oku. Daleka strona ringu wystaje poza nie
-    // i na brzegu tekstury dostawała zerową przepuszczalność z pustych kolumn.
+    // Ośrodek pasa wypełnia zmienny wycinek tekstury. Pełny filtr B-spline wymaga
+    // dwóch kolumn zapasu. Wygaszamy pył przed brzegiem, bez próbek spoza wycinka.
     const pas = getBeltMedium(), B = pas.localPosition().toVar();
-    const pole = B.xy.add(pas.U.tiltK.mul(B.z)).sub(pas.U.origin).mul(pas.U.invTex.xy);
-    const w = max(abs(pole.x.sub(.42)), abs(pole.y.sub(.42)));
-    If(pas.U.on.greaterThan(.5).and(w.lessThan(.4)).and(B.z.lessThan(pas.U.zTop)), () => {
+    const pole = B.xy.add(pas.U.tiltK.mul(B.z)).sub(pas.U.origin).mul(pas.U.invTex.xy).mul(vec2(pas.NX, pas.NY)).toVar();
+    const zapas = min(pole, pas.U.active.sub(pole)).toVar();
+    const brzegPola = min(zapas.x, zapas.y);
+    If(pas.U.on.greaterThan(.5).and(brzegPola.greaterThan(2)).and(B.z.lessThan(pas.U.zTop)), () => {
       const pyl = pas.hullVolume();
-      const wypelnienie = gladko(0, .08, pyl.a);
-      wynik.assign(mix(wynik, wynik.mul(pyl.a).add(pyl.rgb), spadek(.35, .4, w).mul(wypelnienie)));
+      wynik.assign(mix(wynik, wynik.mul(pyl.a).add(pyl.rgb), gladko(2, 8, brzegPola)));
     });
     return vec4(wynik, 1);
   })();

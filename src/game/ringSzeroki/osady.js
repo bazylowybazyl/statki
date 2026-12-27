@@ -48,8 +48,8 @@ export function osadyLadu(lad) {
     const h = lad.probka(lad.przekroj(s), d, q).h;
     if (q.woda >= -305) return;
     for (let i = 0; i < 4; i++) {
-      // Styczna do łuku × kierunek w głąb w płaskim wariancie wskazuje spód.
-      const x = i === 1 || i === 2 ? a : -a, y = (i < 2) === lad.pion ? -b : b;
+      // Styczna do łuku × kierunek w głąb wskazuje dach tylko po wewnętrznej stronie obręczy.
+      const x = i === 1 || i === 2 ? a : -a, y = (i < 2) === (lad.kierunek < 0) ? -b : b;
       const luk = s + x * cos - y * sin, glab = d + x * sin + y * cos;
       const p = lad.przekroj(luk);
       if (glab <= p.zero || glab >= W) return;
