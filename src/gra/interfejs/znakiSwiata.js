@@ -2,7 +2,7 @@
 // NOWA GRA — ZNAKI OKRĘTÓW W ŚWIECIE (kanwa 2D, co klatkę). Wybór użytkownika 2026-12-25: „Oznaczenia: terra nova (twoja)”.
 //
 // Wróg — czerwony romb, swój — zielone koło, neutralny — niebieski kwadrat, wrak — szary krzyżyk; te same znaki na radarze,
-// na mapie i w ekranach (`rysik.js`, `godlo`). Wypełnienie znaku od dołu = kadłub. Duży okręt ma znak nad sobą na nóżce, mały
+// na mapie i w ekranach (`rysik.js`, `godlo`). Wypełnienie znaku = kadłub, niebieski obrys = tarcza. Duży okręt ma znak nad sobą na nóżce, mały
 // albo daleki — dwie otwarte połówki po bokach, więc kadłuba nic nie zasłania. Namierzony: złote łuki wokół kadłuba i nitka do
 // opisu (nazwa, odległość, klasa, tarcza, kadłub), który staje tam, gdzie nie zasłania innych okrętów. Poza kadrem — ostrze przy
 // krawędzi z odległością: cel, najbliżsi wrogowie i swoi ze skrzydła. BEZ RAMEK.
@@ -11,7 +11,7 @@
 // Bez alokacji w klatce: rzuty w tablicach typowanych, napisy odległości pamiętane w ćwiartkach dziesiątej kilometra.
 // ============================================================
 import { B, C, OBW, STRONA, ZLOTO } from './barwy.js';
-import { godlo, granice, kroj, luk, naTekst, odcinek, szerKroju, szerTekstu, tekst, wygladz } from './rysik.js';
+import { godlo, granice, kroj, luk, naTekst, obwodkaTarczy, odcinek, szerKroju, szerTekstu, tekst, wygladz } from './rysik.js';
 
 const MAKS = 320, WROG = 0, SWOJ = 1, NEUTRALNY = 2, WRAK = 3;
 export const NAZWA_STRONY = Object.freeze(['wrog', 'swoj', 'neutralny', 'wrak']);
@@ -33,6 +33,7 @@ export function kmTekst(m) {
 const PCT = Array.from({ length: 101 }, (_, i) => `${i}%`), NUMERY = Array.from({ length: 13 }, (_, i) => String(i));
 
 export function utworzZnaki() {
+  const TAR = new Float64Array(MAKS);
   const X0 = new Float32Array(MAKS), Y0 = new Float32Array(MAKS), X1 = new Float32Array(MAKS), Y1 = new Float32Array(MAKS), CX = new Float32Array(MAKS), CY = new Float32Array(MAKS), OD = new Float32Array(MAKS), KAD = new Float32Array(MAKS);
   const ST = new Uint8Array(MAKS), W_KADRZE = new Uint8Array(MAKS), PRZED = new Uint8Array(MAKS), NR = new Uint8Array(MAKS), KTO = new Array(MAKS).fill(null);
   const p = { x: 0, y: 0, depth: 1 };
@@ -62,6 +63,7 @@ export function utworzZnaki() {
         const wPasie = w && CY[n] > dolny && Math.abs(CX[n] - E.W / 2) < 960 * E.s;
         W_KADRZE[n] = w && !wPasie ? 1 : 0;
         NR[n] = 0; OD[n] = d; ST[n] = s; KTO[n] = e; KAD[n] = e.isWreck ? 0 : granice((e.hp || 0) / Math.max(1, e.maxHp || 100), 0, 1);
+        TAR[n] = !e.isWreck && e.tarczaMax > 0 ? granice((e.tarcza || 0) / e.tarczaMax, 0, 1) : 0;
         if (e === cel) nCel = n;
         n++;
       }
@@ -112,7 +114,10 @@ export function utworzZnaki() {
     zajmijZnaki(uklad) {
       const u = E.u; let ile = 0;
       for (let i = 0; i < n && ile < 48; i++) {
-        if (!W_KADRZE[i] || ST[i] > SWOJ) continue; miejsceZnaku(i, u); ile++; uklad.zajmij(_z[0] - 9 * u, _z[1] - 12 * u, _z[0] + 9 * u, _z[1] + 12 * u, '◇ znak');
+        if (!W_KADRZE[i] || ST[i] > SWOJ) continue;
+        miejsceZnaku(i, u); ile++;
+        const zapas = maTarcze(i) ? 7 : 0, rx = (9 + zapas) * u, ry = (12 + zapas) * u;
+        uklad.zajmij(_z[0] - rx, _z[1] - ry, _z[0] + rx, _z[1] + ry, '◇ znak');
         // mały okręt razem z nawiasami i łukami celu, osobno od znaku (obok niego staje podpis skanu); nazwa planety nad wielkim kadłubem nikomu nie przeszkadza
         if (X1[i] - X0[i] < 220 * u) { const w = i === nCel ? plan.a + 6 * u : (X1[i] - X0[i]) / 2 + 9 * u; uklad.zajmij(CX[i] - w, Y0[i] - 2 * u, CX[i] + w, Y1[i] + 8 * u, '◇ kadłub'); }
       }
@@ -160,6 +165,9 @@ export function utworzZnaki() {
   function wchodzi(x, y, W, H, a0, b0, a1, b1, m) { const X = Math.min(x + W, a1 + m) - Math.max(x, a0 - m), Y = Math.min(y + H, b1 + m) - Math.max(y - 18 * E.u, b0 - m * 1.6); return X > 0 && Y > 0 ? 100 + X * Y : 0; }
   function podpis(i) { const e = KTO[i], t = kmTekst(OD[i]); if (e._pt !== t) { e._pt = t; e._podpis = `${e.nazwa} ${t}`; } return e._podpis; }
 
+  // Rezerwujemy miejsce również przy 0 HP, żeby podpis i numer nie skakały, gdy pole pęka lub wraca.
+  function maTarcze(i) { return ST[i] !== WRAK && KTO[i].tarczaMax > 0; }
+
   /** Gdzie stoi znak okrętu: _z = [x, y, promień, góra kadłuba]. */
   const _z = new Float64Array(4);
   function miejsceZnaku(i, u) {
@@ -172,9 +180,11 @@ export function utworzZnaki() {
     if (zy + r * 1.3 < y0) odcinek(g, zx, zy + r * 1.3, zx, y0, u, STRONA[strona], 1.5, 1.5);
     if (!duzy && ST[i] !== WRAK) polowki(g, i, u, strona);
     godlo(g, strona, zx, zy, r, u, KAD[i]);
-    if (NR[i]) kroj(g, NUMERY[NR[i]], zx - r - 6 * u, zy + 7 * u, 14 * u, ZLOTO, 'ostry', 'right', 2.6 * u);
+    obwodkaTarczy(g, strona, zx, zy, r, u, TAR[i]);
+    if (NR[i]) kroj(g, NUMERY[NR[i]], zx - r - (maTarcze(i) ? 10 : 6) * u, zy + 7 * u, 14 * u, ZLOTO, 'ostry', 'right', 2.6 * u);
     if (!napis) return;
-    const px = 16 * u, sz = szerTekstu(g, napis, px), lewo = zx + r + 9 * u + sz > E.W - 8 * u; let x = lewo ? zx - r - 9 * u - sz : zx + r + 9 * u, y = zy;
+    const px = 16 * u, sz = szerTekstu(g, napis, px), odstep = r + (maTarcze(i) ? 11 : 9) * u;
+    let x = zx + odstep + sz > E.W - 8 * u ? zx - odstep - sz : zx + odstep, y = zy;
     // podpisy po skanie nie nachodzą na siebie; pod kursorem — zawsze, a gdy stoi tam celownik, nad znakiem i celownikiem
     if (!uklad.wolne(x, zy - 9 * u, x + sz, zy + 8 * u)) { if (!zawsze) return; x = granice(zx - sz / 2, 8 * u, E.W - sz - 8 * u); y = Math.max(14 * u, Math.min(zy - r * 1.3 - 14 * u, pole ? pole.y0 - 10 * u : zy)); }
     uklad.zajmij(x, y - 9 * u, x + sz, y + 8 * u, napis); tekst(g, napis, x, y + 5.4 * u, px, B.kosc, 600, 'left', Math.max(1.6, 2.7 * u));
@@ -203,7 +213,7 @@ export function utworzZnaki() {
       const km = kmTekst(OD[i]), kl = e.isWreck ? 'wrak' : ranny(e);
       if (st.dist !== km || st.klasa !== kl || st.pozaTxt !== st.poza) { st.dist = km; st.klasa = kl; st.pozaTxt = st.poza; st.klasaTxt = `${km}${st.poza ? ', poza zasięgiem' : ` ${kl}`}`; }
       tekst(g, st.klasaTxt, x, y + 21 * u, 16.5 * u, st.poza ? B.plomien : B.kosc, 600, 'left', 2.7 * u);
-      pasek(g, 'Tarcza', e.tarczaMax > 0 ? granice(e.tarcza / e.tarczaMax, 0, 1) : 0, x, y + 38 * u, u, B.tarcza); pasek(g, 'Kadłub', KAD[i], x, y + 55 * u, u, STRONA[NAZWA_STRONY[ST[i]]]);
+      pasek(g, 'Tarcza', TAR[i], x, y + 38 * u, u, B.tarcza); pasek(g, 'Kadłub', KAD[i], x, y + 55 * u, u, STRONA[NAZWA_STRONY[ST[i]]]);
     }
     g.restore();
   }
@@ -248,14 +258,16 @@ export function utworzZnaki() {
     }
   }
   function ostrze(g, k, u) {
-    const i = gi[k], x = gx[k], y = gy[k], ex = Math.cos(ga[k]), ey = Math.sin(ga[k]), q = 21 * u, s = 5.5 * u, strona = NAZWA_STRONY[ST[i]], wCelu = i === nCel;
+    const i = gi[k], x = gx[k], y = gy[k], ex = Math.cos(ga[k]), ey = Math.sin(ga[k]), strona = NAZWA_STRONY[ST[i]], wCelu = i === nCel;
+    const zapas = maTarcze(i) ? 5 : 0, q = (21 + zapas) * u, s = 5.5 * u;
     g.beginPath(); g.moveTo(x + ex * q, y + ey * q); g.lineTo(x + ex * (q - 8 * u) - ey * s, y + ey * (q - 8 * u) + ex * s); g.lineTo(x + ex * (q - 8 * u) + ey * s, y + ey * (q - 8 * u) - ex * s); g.closePath();
     g.lineJoin = 'round'; g.lineWidth = 4.2 * u; g.strokeStyle = OBW; g.stroke(); g.fillStyle = wCelu ? ZLOTO : STRONA[strona]; g.fill();
     godlo(g, strona, x, y, 6.8 * u, u, KAD[i]);
-    if (wCelu) { const a = ga[k] + Math.PI / 2, r = 13.8 * u; luk(g, x, y, r, r, a - 0.6, a + 0.6, u, ZLOTO, 2, 1.6); luk(g, x, y, r, r, a + Math.PI - 0.6, a + Math.PI + 0.6, u, ZLOTO, 2, 1.6); }
-    if (NR[i]) kroj(g, NUMERY[NR[i]], x - ex * 4 * u, y - 12 * u, 13 * u, ZLOTO, 'ostry', 'center', 2.4 * u);
+    obwodkaTarczy(g, strona, x, y, 6.8 * u, u, TAR[i]);
+    if (wCelu) { const a = ga[k] + Math.PI / 2, r = (13.8 + zapas) * u; luk(g, x, y, r, r, a - 0.6, a + 0.6, u, ZLOTO, 2, 1.6); luk(g, x, y, r, r, a + Math.PI - 0.6, a + Math.PI + 0.6, u, ZLOTO, 2, 1.6); }
+    if (NR[i]) kroj(g, NUMERY[NR[i]], x - ex * 4 * u, y - (12 + zapas) * u, 13 * u, ZLOTO, 'ostry', 'center', 2.4 * u);
     const t = wCelu ? podpis(i) : kmTekst(OD[i]), px = 15 * u, pion = !gb[k] || Math.abs(ey) > 0.8;      // na dole i u góry ostrza stoją obok siebie, więc odległość idzie nad albo pod znak
-    let tx = x - ex * 17 * u, ty = y + 5 * u; if (pion) { const sz = szerTekstu(g, t, px); tx = granice(x, sz / 2 + 8 * u, E.W - sz / 2 - 8 * u); ty = y - Math.sign(ey) * 17 * u + (ey > 0 ? 0 : 11 * u); }
+    let tx = x - ex * (17 + zapas) * u, ty = y + 5 * u; if (pion) { const sz = szerTekstu(g, t, px); tx = granice(x, sz / 2 + 8 * u, E.W - sz / 2 - 8 * u); ty = y - Math.sign(ey) * (17 + zapas) * u + (ey > 0 ? 0 : 11 * u); }
     tekst(g, t, tx, ty, px, B.kosc, 600, pion ? 'center' : ex > 0 ? 'right' : 'left', Math.max(1.6, 2.7 * u));
   }
   return Z;

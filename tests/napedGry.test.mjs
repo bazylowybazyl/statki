@@ -208,10 +208,10 @@ test('automat: skok kursem kończy się przed kulą na kursie; za blisko — odm
   assert.match(S2.n.komunikat.tekst, /Planeta na kursie/);
 });
 
-test('automat: hipercruise kursem wychodzi przed kulą (bezpiecznik); S — wyjście', () => {
+test('automat: dawny hipercruise kursem wychodzi przed kulą (bezpiecznik); S — wyjście', () => {
   const kule = [{ id: 'p', nazwa: 'Planeta', x: 0, y: 400000, R: 30000, rOmin: 34000 }];
   const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
-  S.n.przelaczHiper();
+  S.n.przelaczHiper('dawny');
   let t = 0, maxV = 0;
   while (t < 120) { S.krok(); t += DT; maxV = Math.max(maxV, Math.hypot(S.st.vx, S.st.vy)); if (t > 6 && S.n.hc.state === 'idle') break; }
   assert.ok(maxV > 15000, `hipercruise rozpędził się: ${maxV}`);
@@ -219,7 +219,7 @@ test('automat: hipercruise kursem wychodzi przed kulą (bezpiecznik); S — wyj�
   assert.ok(S.st.y < 400000 - 34000, `wyjście przed kulą: y ${S.st.y.toFixed(0)}`);
   // S w locie = wyjście
   const S2 = utworzSym([], { x: 0, y: 0, yaw: 0 });
-  S2.n.przelaczHiper();
+  S2.n.przelaczHiper('dawny');
   for (let i = 0; i < 60 * 8; i++) S2.krok();
   assert.equal(S2.n.hc.state, 'active');
   S2.reka.wstecz = true; S2.krok(); S2.reka.wstecz = false;

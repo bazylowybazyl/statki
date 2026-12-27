@@ -147,7 +147,7 @@ export class Superbronie {
     this.czas += DT;
     if (s.kontakt >= 0) s.kontakt += DT;
     // Silnik dzieli szkielet w kroku po zerwaniu belek, także po ostatnim odcinku.
-    if (s.rodzaj === 'gungnir' && s.belki && this.cel && this.cel.model.bodies.length > this.liczbaCial
+    if (this.sc.lamanie !== 'jak2d' && s.rodzaj === 'gungnir' && s.belki && this.cel && this.cel.model.bodies.length > this.liczbaCial
       && this.sc.walka.okretId(s.celId) === this.cel) this._rozsun(this.cel);
     if (s.faza === 'zanik') {
       this.cel = null;
@@ -235,6 +235,15 @@ export class Superbronie {
     this._tnij(this.cel, s.ax, s.ay, s.az, s.bx, s.by, s.bz, SUPERBRON.gungnir.promien);
   }
 
+  /** Płaszczyzna cięcia dla łamania kadłuba: Gungnir — ta, którą zamiata wiązka, Hexlance — pionowa przez tor. */
+  _linia(ok, x, y, z, B) {
+    if (this.stan.rodzaj !== 'gungnir') { this.sc.lam.nacietyWiazka(ok, x, y, z, B); return; }
+    const o = this.od, d = this.doP, R = ok.model.ramaM.R, ux = d[0] - o[0], uy = d[1] - o[1], uz = d[2] - o[2];
+    const a = R[0] * ux + R[3] * uy + R[6] * uz, b = R[1] * ux + R[4] * uy + R[7] * uz, c = R[2] * ux + R[5] * uy + R[8] * uz;
+    const vx = B[0] - x, vy = B[1] - y, vz = B[2] - z;
+    this.sc.lam.naciety(ok, vy * c - vz * b, vz * a - vx * c, vx * b - vy * a, x, y, z);
+  }
+
   _tnij(ok, ax, ay, az, bx, by, bz, r) {
     const s = this.stan, m = ok.model, T = ok.tarcza, pole = T?.blokuje();
     const bb = ok.walka?.obrys, zapas = r + Math.max(pole ? T.K.odstep : 0, ok.stan.odgiecia.zapas);
@@ -259,7 +268,8 @@ export class Superbronie {
         s.tarcze++; traf = t;
       }
     }
-    tnijKadlub(ok, x, y, z, B, r, this.sc.czas, D);
+    tnijKadlub(ok, x, y, z, B, r, this.sc.czas, D, this.sc.lamanie === 'jak2d' ? this.sc.lam : null);
+    if (D[0] && this.sc.lamanie === 'jak2d') this._linia(ok, x, y, z, B);
     s.belki += D[0]; s.plyty += D[1];
     traf = Math.min(traf, D[2]);
     if (traf <= 1) {

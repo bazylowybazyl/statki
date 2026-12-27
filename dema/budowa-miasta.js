@@ -29,6 +29,7 @@ import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
 import { compileAsyncNaCelu } from '../src/3d/rozgrzewka.js';
+import { odczytajLadowisko } from './budowa-miasta/ladowisko.js';
 import { gruntMiasta, KAWALEK } from '../src/game/cityPlan/grunt/gruntMiasta.js';
 import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
 import { utworzMaterialGruntu } from '../src/3d/miasto/gruntMiasta3D.js';
@@ -214,7 +215,8 @@ async function main() {
   // — START Z ORBITY: planeta pierwsza (widać ją, zanim strona budowy się skompiluje — kurtyna znika), reszta strony
   //   buduje się pod nią; kontekst `ctx` dostaje obiekty strony po rozgrzewce (`ORB.miastoGotowe`)
   const MOD_ORB = START_ORBITA ? await Promise.all([import('./budowa-miasta/startZOrbity.js'), import('./budowa-miasta/terenMiejsca3D.js'), import('./budowa-miasta/ladowanie3D.js')]) : null;
-  const ctxOrb = START_ORBITA ? { renderer, dpr, kurtyna, zglos, uwaga, pomiarGPU, padla: (e, gdzie) => orbitaPadla(e, gdzie) } : null;
+  const ctxOrb = START_ORBITA ? { renderer, dpr, kurtyna, zglos, uwaga, pomiarGPU,
+    ladowisko: odczytajLadowisko(location.hash), padla: (e, gdzie) => orbitaPadla(e, gdzie) } : null;
   let ORB = null, TM = null, LAD = null, CM = null, HAM = null, ATM = null, FALA = null;
   /**
    * BŁĄD W STARCIE Z ORBITY: niesprawdzona ścieżka domyślna nie wywraca strony — przebieg się zamyka (warstwy DOM orbity,
@@ -267,7 +269,7 @@ async function main() {
   if (MOD_ORB) {
     try {
       ORB = await MOD_ORB[0].utworzStartZOrbity(ctxOrb);
-      if (ORB) { S.planetaWidoczna = true; $('kurtyna').classList.add('gotowe'); }
+      if (ORB && !ctxOrb.ladowisko) { S.planetaWidoczna = true; $('kurtyna').classList.add('gotowe'); }
     } catch (e) { orbitaPadla(e, 'planeta'); }
   }
 
@@ -364,9 +366,10 @@ async function main() {
     try {
       kurtyna('model cytadeli…');
       // (wejście w atmosferę — `atmosfera3D.js` — odłożone decyzją użytkownika 2026-12-11; strona go nie ładuje)
-      const [MC, MH, MF] = await Promise.all([import('./budowa-miasta/cytadelaModel3D.js'), import('./budowa-miasta/hamowanie3D.js'),
-        import('./budowa-miasta/falaUderzeniowa.js')]);
+      const [MC, MH, MF, { scalKadlub }] = await Promise.all([import('./budowa-miasta/cytadelaModel3D.js'), import('./budowa-miasta/hamowanie3D.js'),
+        import('./budowa-miasta/falaUderzeniowa.js'), import('./ladowanie-cytadeli/scalKadlub.js')]);
       CM = await MC.utworzCytadeleModel({ c: miasto.stan.cytadela, uNoc: mat.U.uNoc });
+      scalKadlub(CM);
       HAM = MH.utworzHamowanie({ dysze: CM.dysze, c: miasto.stan.cytadela });
       // fala uderzeniowa przyziemienia (refrakcja w poście)
       FALA = MF.utworzFale();
@@ -451,7 +454,12 @@ async function main() {
       } : {};
       lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga, ...opcjeKartek,
         N: START_ORBITA ? { ...L3.LASY_OBRAZ, rzadkoOd: 1.06, skalaMaks: 1.78, wylaczOd: 0.10, pikselMin: 1.24 } : L3.LASY_OBRAZ });
-      if (kartki) { kartki.ustawWiatr(true); kartki.ustawBarwy(true); }
+      if (kartki) {
+        kartki.ustawWiatr(true);
+        // Po pełnym locie zachowujemy zielone korony Planety 21 także w oddali.
+        kartki.ustawBarwy(!ctxOrb?.ladowisko);
+        if (ctxOrb?.ladowisko && UG.pokrycie?.uBarwyKoron) UG.pokrycie.uBarwyKoron.value = 0;
+      }
       const skraj = uniform(new THREE.Vector3());
       if (START_ORBITA) {
         // drzewa z kartek: to samo przygaszenie światła nieba w dzień i ten sam zanik na skraju okna co dawne drzewa
@@ -2244,6 +2252,7 @@ async function main() {
   // AGENT: pasek budowy (`budowa-miasta/ui/`) — kompas i skala: kierunek świata u góry ekranu [rad] i px ekranu na metr w środku widoku.
   hak.kompas = () => ({ kurs: widok.kurs, skala: skalaW(widok.x, widok.y) });
   // START Z ORBITY: kontekst strony dla przebiegu (kamera, teren, lądowanie, pora, las, narzędzia) — „Ląduj tutaj” aktywne
+  if (ORB?.terenGotowy) await ORB.terenGotowy;
   if (ORB) zOrbity(() => {
     Object.assign(ctxOrb, {
       widok, k3, KAMERA3D, teren: TM, lad: LAD, cyt, drk, niebo, ustawKamere, przelaczKamere, trybKamery: () => trybKamery,
@@ -2360,7 +2369,7 @@ async function main() {
     if (bb) {
       bb.style.display = DRZEWA_KARTKI && L?.kartki ? '' : 'none';
       const pokazBarwy = (v) => { bb.textContent = `Korony: ${v ? 'różnokolorowe' : 'zielone'}`; bb.classList.toggle('wl', v); };
-      pokazBarwy(true);
+      pokazBarwy(!ctxOrb?.ladowisko);
       bb.addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (!L?.kartki) return;

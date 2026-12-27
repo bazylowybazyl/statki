@@ -104,7 +104,7 @@ const GROUPS = [
     ['planeta-seamless.html', 'Planeta 21 — płynny lot z orbity do powierzchni. Góry, rzeki i wybrzeża na jednej sferze.'],
     ['mars-proba.html', 'Mars na silniku Planety 21 — próba: wysokości z pomiarów MOLA zamiast ziarna, pod M dzisiejsza mapa Marsa z gry (wymaga `node scripts/planety/mars-siatka21.mjs`).'],
     ['ziemia-proba.html', 'Ziemia w prawdziwej skali — próba: wyschnięte oceany z pomiarów ETOPO, ciągły lot z orbity do gruntu, mniejszy gryz w trzech rozmiarach do porównania z zakładem i robotami w stylu Terra Novy w środku, pod M dzisiejsza Ziemia z gry.'],
-    ['ladowanie-cytadeli.html', 'Lądowanie cytadeli — skan zasobów Planety 21, zejście pionowe lub z orbity, plazma i przyziemienie Iglicy B.'],
+    ['ladowanie-cytadeli.html', 'Budowa miasta · Lądowanie cytadeli — wybierz miejsce na Planecie 21, wyląduj Iglicą B i poprowadź drogi od jej bram.'],
     ['generator-planet.html', 'Generator planet z ziarna — terrańska, oceaniczna, piaszczysta, skalista, lodowa, wulkaniczna, martwa, toksyczna, gazowy i lodowy olbrzym (wypiek na GPU, materiały gry)'],
     ['komety-webgpu.html', 'Komety — jądro, koma, dżety, warkocz jonowy i pyłowy (Halley, Hale–Bopp, 67P, Tempel 1)'],
     ['mapa-gwiezdna.html', 'Mapa gwiezdna — strefa międzygwiezdna: lot Atlasa między układami (jak nadprzestrzeń Starsectora), mgławice z wypiekacza nieba, burze, floty, punkty skoku'],
@@ -118,7 +118,9 @@ const GROUPS = [
     ['render-worker-proto.html', 'Render w workerze — prototyp RW-02'],
   ]],
   ['Ringi, porty i budowle', [
+    ['budowa-miasta.html', 'Budowa miasta · Skrócone lądowanie — wybierz miejsce nad rzeką i zacznij od przyziemienia Cytadeli.', 'skrocone'],
     ['terra-nova.html', 'Aurelia — cywilny ring Terra Novy. Forum, autostrada i nabrzeże w dzień i noc.'],
+    ['huta-tn-ruda.html', 'Huta Terra Novy — wyładunek rudy: M03 otwiera burty, wywrotnice wysypują kontenery na kopiec, taśma wiezie rudę do pieca'],
     ['stocznia-ringu.html', 'Port przy ringu z drogą i stocznią — prototyp kompleksu: wjazd K-7, droga między rzędami doków, suchy dok floty, stocznia: doki refitu i zamknięta ulica z kratownicą wokół trójkątnego suchego doku (Ziemia) albo linie taśmowe (Jowisz); lot Atlasem'],
     ['ring-dzielnica.html', 'Ring Ziemi — wszystkie dzielnice obok siebie na jednym łuku: port ze stocznią, fabryki, huta, elektronika, zbrojownia, składy, dworzec (jedna osobno: ?d=huta…); droga z kratownicą, zatoki ciężarówek, przystanki kolei; lot Atlasem'],
     ['autostrada.html', 'Autostrada wokół Ziemi — style pasów, węzły, sygnalizacja, Atlas na czerwonym'],
@@ -197,13 +199,14 @@ for (const [title, demos] of GROUPS) {
   const sec = document.createElement('section');
   sec.innerHTML = `<h2>${title}</h2><div class="grid"></div>`;
   const grid = sec.lastChild;
-  for (const [file, name] of demos) {
+  for (const [file, name, fragment] of demos) {
     const a = document.createElement('a');
     a.className = 'demo';
     a.href = new URL(file.split('/').map(encodeURIComponent).join('/'), base).href;
+    if (fragment) a.hash = fragment;
     a.dataset.q = (name + ' ' + file).toLowerCase();
     const gpu = /webgpu/i.test(file) || file === 'halo_ring_demo.html' || file === 'kontenery.html' || file === 'miasto-b.html' || file === 'mapa-gwiezdna.html' || file === 'przejscia-strefy.html'
-      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'terra-nova.html';
+      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'terra-nova.html' || file === 'huta-tn-ruda.html';
     a.innerHTML = `<div class="name"></div><div class="file"></div>`;
     a.firstChild.textContent = name;
     if (gpu) a.firstChild.insertAdjacentHTML('beforeend', '<span class="tag">WebGPU</span>');

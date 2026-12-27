@@ -281,8 +281,10 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
 
 - Dane i rachunek w `src/data/shipClasses.js` (czysty, bez kreatora): klasy (limit powierzchni, gniazd, ciężkich, rozmiar
   broni), rdzenie (MW), utrzymanie `0,07 · pow^0,6`, tarcza `0,5 · utrzymanie`, pobór gniazda (`energyCost` broni; brak
-  broni — mediana typu i rozmiaru; `weapon: ''` — 0; rakieta 2 MW), kolejka mocy `shipPowerBalance`, napęd 0,7–1,2.
-  Kreator czyta je przez `hullDesignClass.js`; gra (etap 3) ma czytać te same funkcje.
+  broni — mediana typu i rozmiaru; `weapon: ''` — 0; rakieta bez `energyCost` 2 MW), kolejka mocy `shipPowerBalance`, napęd 0,7–1,2.
+  Odmiany fabryczne dla konkretnych kadłubów (`factoryVariant`, np. Orbis L) nie wpływają na medianę.
+  Po przypisaniu broni do gniazda kreator liczy jej własny `energyCost`.
+  Kreator czyta te dane przez `hullDesignClass.js`; gra (etap 3) ma czytać te same funkcje.
 - Projekt: `bridgeLevel` / `coreLevel` (0 — z powierzchni / jak mostek; rdzeń ≤ mostek + 1), `powerPriority`. Gniazdo =
   moduł `mount` { slot, size, weapon } albo wieża `turret_*` (główne S / M / L) albo wrota `hangar` (hangarowe) —
   zawsze przez `hullDesignMountOf`, nie po typie modułu. Nowy typ gniazda → `HD_MOUNT_SLOTS` / `HD_MOUNT_MODULES`,

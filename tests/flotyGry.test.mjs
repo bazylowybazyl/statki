@@ -5,7 +5,9 @@ import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
 import { akcjaZbocza } from '../src/gra/akcje.js';
 import { gotowaFlota } from '../src/gra/ai/panelFlot.js';
 import { planFlot, zastosujFloty, LIMIT_FLOT } from '../src/okrety-szkielet/swiat/floty.js';
-import { KUKLY } from '../src/okrety-szkielet/modele.js';
+import { KUKLY, MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
+import { stronaModelu } from '../src/okrety-szkielet/ai/strony.js';
+import { stronaInterfejsu } from '../src/gra/interfejs/encje.js';
 import { NASTAWY_GRY } from '../src/okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { wnetrznosciModelu } from '../src/okrety-szkielet/wnetrznosci/dane.js';
@@ -13,6 +15,42 @@ import { zbierzKrok, zastosujKrok, zbierzPaczke, zastosujPaczke } from '../src/o
 import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów' };
+
+test('zamiana gracza w locie i w pauzie zachowuje świat i od razu tworzy tarczę w lustrze', BEZ, async () => {
+  const sc = await scenaAi('atlas', ['bellator']), lu = await scenaAi('atlas', ['bellator'], { lustro: true });
+  sc.ustawTarcze(true, true);
+  sc.krok();
+  const npc = sc.kukly[0], czas = sc.czas, id = sc.gracz.id, stary = sc.gracz;
+  assert.equal(sc.zmienOkretGracza('brak'), false);
+  assert.equal(sc.gracz, stary);
+  const p = [170, -8100, 40], v = [5, -4, 3];
+  stary.ustawPoze(...p, .6, ...v);
+  const srodek = [...stary.model.ramaM.o];
+  for (const k of ['bellator', 'atlas']) {
+    assert.ok(sc.zmienOkretGracza(k, { paliwo: .4 }));
+    assert.ok(lu.zmienOkretGracza(k));
+    zastosujKrok(lu, zbierzKrok(sc));
+    zastosujPaczke(lu, zbierzPaczke(sc, {}, true).paczka);
+    assert.equal(sc.czas, czas);
+    assert.equal(sc.okrety.length, 2);
+    assert.equal(sc.okrety[1], npc);
+    assert.equal(sc.gracz.id, id);
+    assert.equal(sc.gracz, sc.okrety[0]);
+    assert.equal(sc.gracz.d.klucz, k);
+    assert.equal(lu.gracz.d.klucz, k);
+    assert.ok(sc.gracz.tarcza.max > 0);
+    assert.equal(lu.gracz.tarcza.val, sc.gracz.tarcza.max);
+    assert.ok(Math.abs(sc.gracz.paliwo.ile / sc.gracz.paliwo.maks - .4) < 1e-5);
+    const b = sc.gracz.model.bodies[0];
+    assert.deepEqual([b.vel.x, b.vel.y, b.vel.z], v);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(sc.gracz.model.ramaM.o[i] - srodek[i]) < 1e-4);
+  }
+  sc.krok();
+  assert.ok(sc.czas > czas);
+  sc.zmienOkretGracza('bellator');
+  sc.reset();
+  assert.equal(sc.gracz.d.klucz, 'bellator');
+});
 
 test('migawka płyt przenosi rozproszone zmiany jednym buforem i zachowuje kilka kroków do rysowania', BEZ, async () => {
   const sc = await scenaAi(), lu = await scenaAi('atlas', [], { lustro: true });
@@ -48,7 +86,7 @@ test('[ otwiera panel bitew testowych, Escape zamyka wierzchni ekran, F3 nadal p
   assert.equal(akcjaZbocza('BracketLeft'), 'ai.floty');
   assert.equal(akcjaZbocza('Escape'), 'interfejs.zamknij');
   assert.equal(akcjaZbocza('F3'), 'ai.dodajWroga');
-  assert.deepEqual(gotowaFlota({ bellator: {} }, 3), ['bellator', 'bellator', 'bellator']);
+  assert.deepEqual(gotowaFlota({ bellator: {} }, 3, 'piraci'), ['bellator', 'bellator', 'bellator']);
   assert.deepEqual(gotowaFlota({ frachtowiec: {} }, 5), []);
 });
 
@@ -79,11 +117,25 @@ test('posiłki przy graczu usuwają tylko kukły startowe, kolejne okręty omija
   }
 });
 
-test('eskorta TN ma właściwą skalę, uzbrojenie i silniki oraz walczy po obu stronach', BEZ, async () => {
+test('presety poligonu rozdzielają eskortę Terra Novy i Złomiarzy, jawna strona ma pierwszeństwo', () => {
+  const tn = ['pancernik-tn', 'niszczyciel-tn', 'fregata-tn'], zlom = ['bellator', 'hasta', 'custos'];
+  assert.deepEqual(gotowaFlota(MODELE_SZKIELETU, 3), tn);
+  assert.deepEqual(gotowaFlota(MODELE_SZKIELETU, 3, 'piraci'), zlom);
+  assert.deepEqual(gotowaFlota(MODELE_SZKIELETU, 5), ['atlas', ...tn, tn[0]]);
+  assert.deepEqual(gotowaFlota(MODELE_SZKIELETU, 5, 'piraci'), ['iron-skull', ...zlom, zlom[0]]);
+  for (const k of tn) {
+    assert.equal(stronaModelu(k), 'tn'); assert.equal(stronaInterfejsu(null, k), 'sojusznik');
+    assert.equal(stronaInterfejsu('piraci', k), 'wrog');
+  }
+  for (const k of zlom) {
+    assert.equal(stronaModelu(k), 'piraci'); assert.equal(stronaInterfejsu(null, k), 'wrog');
+    assert.equal(stronaInterfejsu('tn', k), 'sojusznik');
+  }
+});
+
+test('eskorta Złomiarzy ma właściwą skalę, uzbrojenie i silniki oraz walczy po obu stronach', BEZ, async () => {
   const eskorta = ['custos', 'hasta'];
   const sc = await scenaAi('atlas', eskorta, { kukly: KUKLY });
-  assert.deepEqual(gotowaFlota(sc.modele, 3), ['bellator', 'hasta', 'custos']);
-  assert.deepEqual(gotowaFlota(sc.modele, 5), ['atlas', 'bellator', 'hasta', 'custos', 'iron-skull']);
   sc.walka.ustawNastawy(NASTAWY_GRY);
   sc.ustawTarcze(true);
   sc.wnetrznosci.ustaw(true);
@@ -114,15 +166,15 @@ test('eskorta TN ma właściwą skalę, uzbrojenie i silniki oraz walczy po obu 
   }
 });
 
-test('20 na 20 mieści się przy ringu i w budżecie, odrzucenie składu nie resetuje świata', BEZ, async () => {
-  const sc = await scenaAi('atlas', ['custos', 'hasta'], { kukly: KUKLY });
+test('30 na 30 mieści się przy ringu i w budżecie, odrzucenie składu nie resetuje świata', BEZ, async () => {
+  const sc = await scenaAi('atlas', ['custos', 'hasta', 'pancernik-tn', 'niszczyciel-tn', 'fregata-tn'], { kukly: KUKLY });
   const ring = { x: 59400, y: 0, z: 0, R: 45000, ring: 57000 };
   sc.naped = { kule: [ring] };
-  const lista = gotowaFlota(sc.modele, 20);
-  assert.equal(lista.length, 20);
-  assert.ok(!lista.includes('frachtowiec'));
-  const plan = planFlot(sc, { tn: lista, piraci: lista, odNowa: true });
-  assert.equal(plan.dodaj.length, 40);
+  const tn = gotowaFlota(sc.modele, 30), piraci = gotowaFlota(sc.modele, 30, 'piraci');
+  assert.equal(tn.length, 30); assert.equal(piraci.length, 30);
+  assert.ok(!tn.includes('frachtowiec') && !piraci.includes('frachtowiec'));
+  const plan = planFlot(sc, { tn, piraci, odNowa: true });
+  assert.equal(plan.dodaj.length, 60);
   const zajete = [{ ...sc.uklad.gracz, r: sc.gracz.d.promien }];
   for (const { model, miejsce: m } of plan.dodaj) {
     const r = sc.modele[model].promien;

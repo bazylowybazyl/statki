@@ -144,6 +144,12 @@ export function usunOkret(sc, id) {
   if (!ok || ok === sc.gracz) return false;
   sc.okrety.splice(sc.okrety.indexOf(ok), 1);
   const k = sc.kukly.indexOf(ok); if (k >= 0) sc.kukly.splice(k, 1);
+  odepnijOkret(sc, ok);
+  return true;
+}
+
+/** Usunięcie powiązań także przy wymianie kadłuba gracza pod tym samym id. */
+export function odepnijOkret(sc, ok) {
   if (sc._paryMapa) for (const [key, p] of sc._paryMapa) if (p.A === ok || p.B === ok) sc._paryMapa.delete(key);
   sc.pary = sc.pary.filter((p) => p.A !== ok && p.B !== ok);
   sc._pudla?.delete(ok);
@@ -152,5 +158,4 @@ export function usunOkret(sc, id) {
   const q = ok.model.D.splitQueue;
   for (let i = q.length - 1; i >= 0; i--) if (ok.model.bodies.includes(q[i])) q.splice(i, 1);
   sc.walka?.usunietoOkret(ok);
-  return true;
 }

@@ -24,6 +24,7 @@ import { STAN_CIENIA, luminancjaCpu, widocznoscSloncaCpu } from '../slonce/cienC
 import { cienRinguCpu } from '../ringStocznia/cienPortu21.js';
 import { BARWA_ZARU, frakcjaModelu } from './frakcje.js';
 import { lampyWlasneModelu } from './lampyWlasne.js';
+import { lampyKierunkowe } from './lampyKadluba.js';
 import { dlugoscModelu, odczytOpraw, policzOprawy, zapisOpraw } from './oprawyModelu.js';
 import { OprawyStale } from './oprawyStale.js';
 import { RDZEN_DOM, SIGMA_DOM } from './profil.js';
@@ -147,6 +148,7 @@ export class OprawyOkretow {
       console.warn(`[światła okrętów] ${d.klucz}: ${T ? 'model zmienił się od czasu policzenia lamp' : 'brak miejsc lamp w tabeli'} — liczę teraz. Uruchom: node scripts/oprawy-okretow.mjs --zapisz --modele ${d.klucz}`);
       O = odczytOpraw(zapisOpraw(policzOprawy(d, lampyWlasneModelu(d), { prob: 240 }), podpis), dlugoscModelu(d));
     }
+    O.kierunkowe = lampyKierunkowe(d.klucz, podpis, O.podswietlenie);
     this.modele.set(d.klucz, O);
     return O;
   }
@@ -309,10 +311,11 @@ export class OprawyOkretow {
     }
     if (jego && O.szukacz) this._szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, sKadlub, obudowy, przebieg);
     // podświetlenie kadłuba: sekcje idą za falą światła od reaktora
-    const ile = Math.min(O.podswietlenie.length, obudowy ? O.podswietlenie.length : Math.ceil(w[N_KADLUB])), suma = S.poziom === 2 ? 1.6 : S.poziom === 3 ? 1.2 : 1, B = T.podswietlenie;
+    const lampy = W.kierunkowe ? O.kierunkowe : O.podswietlenie;
+    const ile = obudowy ? lampy.length : Math.min(lampy.length, Math.ceil(w[N_KADLUB])), suma = S.poziom === 2 ? 1.6 : S.poziom === 3 ? 1.2 : 1, B = T.podswietlenie;
     const Zs = ob.partie.zasilanie, mocK = zaplon(w[EK], !S.gasnie, F.przygasa) * zewn * F.moc, praca = !Zs || S.czolo > 1.5;
     for (let i = 0; i < ile; i++) {
-      const l = O.podswietlenie[i], waga = ogr(w[N_KADLUB] - i, 0, 1);
+      const l = lampy[i], waga = ogr(w[N_KADLUB] - i, 0, 1);
       if (!(waga > 0) && !obudowy) break;
       let os = null;
       if (F.krzywo) os = this._krzywo(l, S.nr + 16 + i, F.krzywo);
@@ -322,7 +325,9 @@ export class OprawyOkretow {
       if (this._nieTeraz(S, m > 0, przebieg)) continue;
       const o = this._rekord(l, S, nr, 16 + i, RODZAJ.PODSWIETLENIE);
       if (o < 0) return;
-      D[o + P.CR] = b2[0]; D[o + P.CG] = b2[1]; D[o + P.CB] = b2[2];
+      const kolor = l.barwa ? this._b1 : b2;
+      if (l.barwa) this._barwa(kolor, l.barwa, w[EK]);
+      D[o + P.CR] = kolor[0]; D[o + P.CG] = kolor[1]; D[o + P.CB] = kolor[2];
       D[o + P.TB] = l.tb; D[o + P.TG] = l.tg; D[o + P.R] = l.r; D[o + P.SIGMA] = B.sigma; D[o + P.RDZEN] = B.rdzen;
       D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad * F.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem;
       D[o + P.ZAR] = Math.max(S.gasnie ? w[ZAR_K] * zewn * 0.3 : 0, m);

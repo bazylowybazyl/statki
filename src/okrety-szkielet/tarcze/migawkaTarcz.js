@@ -21,13 +21,14 @@ export function zbierzTarcze(sc, W) {
       (dziury || (dziury = [])).push({ i, bity: T.dziury.slice() });
     }
   }
-  return { tarcze: st, tarczeWl: !!sc.tarczeWl, postawaTarcz: !!sc.postawaTarcz, tarczeZd: W.tarczeZd.slice(0, W.nTarcz * ZD_TARCZA), dziury };
+  return { tarcze: st, tarczeWl: !!sc.tarczeWl, tarczeMocne: !!sc.tarczeMocne, postawaTarcz: !!sc.postawaTarcz,
+    tarczeZd: W.tarczeZd.slice(0, W.nTarcz * ZD_TARCZA), dziury };
 }
 
 /** Strona: pola tarcz pakietu → lustro. */
 export function zastosujTarcze(sc, W, k) {
   if (!k.tarcze) return;
-  sc.tarczeWl = !!k.tarczeWl;
+  sc.ustawTarcze(k.tarczeWl, k.tarczeMocne);
   sc.postawaTarcz = !!k.postawaTarcz;
   const L = sc.okrety, st = k.tarcze, n = Math.min(L.length, st.length / POLA_TARCZY);
   for (let i = 0; i < n; i++) {

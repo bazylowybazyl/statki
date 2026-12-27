@@ -14,6 +14,7 @@ const { podpisModelu } = await import('../src/3d/okretySzkielet/lod.js');
 const { dlugoscModelu, odczytOpraw, ukryteCzesci } = await import('../src/3d/swiatlaOkretow/oprawyModelu.js');
 const { DOBOR, osModelu, przeszkodyWiez, wolnyStozek } = await import('../src/3d/swiatlaOkretow/miejsca.js');
 const { Promienie } = await import('../src/3d/swiatlaOkretow/promienie.js');
+const { lampyKierunkowe } = await import('../src/3d/swiatlaOkretow/lampyKadluba.js');
 const { POZA_FLOAT, LOT_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js');
 const { macierzPozy } = await import('../dema/swiatla-okretow/sceny.js');
 const { wiezeModelu } = await import('../src/okrety-szkielet/walka/gniazda.js');
@@ -45,6 +46,22 @@ function odCzesci(d, o, x, y, z) {
 test('każdy okręt gry ma miejsca lamp w tabeli', () => {
   assert.deepEqual(MODELE.filter((k) => !OPRAWY_OKRETOW[k]), []);
   assert.deepEqual(Object.keys(OPRAWY_OKRETOW).filter((k) => !MODELE.includes(k)), []);
+});
+
+for (const k of ['atlas', 'supercapital-tn']) test(`${k}: oprawy kierunkowe stoją na płytach i celują w kadłub`, { skip: !saDaneOkretow }, async () => {
+  const d = await daneModelu(k), B = new Promienie(d, ukryteCzesci(d));
+  const bazowe = odczytOpraw(OPRAWY_OKRETOW[k], dlugoscModelu(d)).podswietlenie;
+  const lampy = lampyKierunkowe(k, podpisModelu(d), bazowe);
+  assert.notEqual(lampy, bazowe, 'po eksporcie sprawdź miejsca lamp');
+  assert.equal(lampy.length, bazowe.length);
+  assert.equal(lampyKierunkowe(k, -1, bazowe), bazowe);
+  for (const l of lampy.filter((q) => q.barwa)) {
+    const nazwa = `${k} / ${l.obj} / ${l.x.toFixed(1)}`;
+    assert.ok(odCzesci(d, l.obj, l.x - l.wys * l.gx, l.y - l.wys * l.gy, l.z - l.wys * l.gz) < 0.2, nazwa);
+    assert.ok(Math.abs(l.ax * l.gx + l.ay * l.gy + l.az * l.gz) < 1e-6);
+    assert.ok(B.traf(l.x, l.y, l.z, l.ax, l.ay, l.az, l.r), `${nazwa} świeci w pustkę`);
+    assert.ok(B.t > 2 * l.szklo, `${nazwa} zasłonięta po ${B.t} j.`);
+  }
 });
 
 for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej pozie, lampy stoją na kadłubie`, { skip: !saDaneOkretow }, async () => {

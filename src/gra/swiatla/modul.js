@@ -17,7 +17,7 @@ import { ID_BRONI, ZD_TRAF } from '../../okrety-szkielet/walka/walka.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { mocWNapedzie, punktPodKursorem } from './celowanie.js';
 import { OSRODEK, OsrodekGry, gestoscKanalu, wPylePasa } from './osrodek.js';
-import { PRZELACZNIK_SNOPOW, SILA_SNOPOW, wlaczoneWRejestrze } from './przelaczniki.js';
+import { PRZELACZNIK_KADLUBA, PRZELACZNIK_SNOPOW, SILA_SNOPOW, wlaczoneWRejestrze } from './przelaczniki.js';
 
 const WYGLADZENIE = 0.35;      // [s] gaszenie i zapalanie przy skoku i w doku
 /** Jak mocno mrugną lampy po trafieniu tą bronią: 0…1 z obrażeń; działka obrony punktowej nie ruszają świateł. */
@@ -48,6 +48,8 @@ export const modulSwiatel = {
     const snopy = (v) => { S.wej.snopy = SILA_SNOPOW[v] ?? 1; };
     const R = ctx.przelaczniki;
     snopy(R && typeof R.dodaj === 'function' ? R.dodaj({ ...PRZELACZNIK_SNOPOW, przyZmianie: snopy }) : PRZELACZNIK_SNOPOW.domyslna);
+    const kadlub = (v) => { S.wej.kierunkowe = v === 'kierunkowe'; };
+    kadlub(R?.dodaj?.({ ...PRZELACZNIK_KADLUBA, przyZmianie: kadlub }) ?? PRZELACZNIK_KADLUBA.domyslna);
     // okręty od nowa (F9): lampy rozpalają się od zera, dym znika
     ctx.F?.naZmianeOkretow?.push((co) => { if (co === 'reset') { S.wyczysc(); this.osrodek.wyczysc(); this._pierwsza = true; } });
   },

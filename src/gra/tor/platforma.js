@@ -5,7 +5,9 @@
 //
 // Małe płaszczki są z pasów bocznych, a te mają wierzch szyny 200 m wyżej niż pas główny: na osi platforma zjeżdża o tę różnicę
 // (`pod`), żeby płynęła nad cewkami tak samo nisko jak duża.
-const DUZA = 'atlas', LUZ = 1.08;      // zapas na obrys okrętu zaokrąglony w górę do komórki mapy (8 m)
+const DUZA = 'atlas';
+// Obrys z mapaWysokosci zaokrągla w górę i dodaje komórkę. Na wąskich kadłubach (Velox) 8% to mniej niż te dwa oczka po 4 m.
+const zLuzem = (wymiar) => wymiar + Math.max(8, wymiar * .08);
 /** [m] Długość i połowa szerokości największego kadłuba na kolei: klapa windy gracza ma ok. 1940 × 1040 m, a platforma Aquili zostawia w niej po 25 m na końcach (umowa, punkt 8). */
 export const NAJWIEKSZY = Object.freeze({ dl: 1900, pol: 400 });
 
@@ -24,7 +26,7 @@ export function wybierzPlatforme(opis, kadlub = null) {
   let naj = null;
   if (kadlub && !zaDuzy) for (const n of Object.keys(opis.statki)) {
     const w = opis.statki[n], dl = w.hi[0] - w.lo[0], pol = Math.max(w.hi[1], -w.lo[1]), miejsce = dl + 2 * pol;      // długi i wąski statek ma jechać na wąskiej płaszczce, nie na pancerniku podobnej długości
-    if (!plyta(n) || kadlub.dl > dl * LUZ || kadlub.pol > pol * LUZ) continue;
+    if (!plyta(n) || kadlub.dl > zLuzem(dl) || kadlub.pol > zLuzem(pol)) continue;
     if (!naj || miejsce < naj.miejsce) naj = { n, w, miejsce };
   }
   // Atlas leży na swojej platformie początkiem modelu na osi, tak samo kadłub bez własnego siodła

@@ -60,14 +60,10 @@ paths:
   SZKIELETEM: RZADKI z Blendera (`<model>/rzadki/`, decyzja użytkownika 2026-12-13 — „rzadki z Blendera wyszedł OK”; demo
   ma przełącznik). Obraz = fizyka: bryły belek to te same belki, które liczy fizyka — niczego nie chowamy sztuczką;
   belka wystająca z poszycia to sprawa danych z Blendera.
-- Gra wczytuje cały rejestr `MODELE_SZKIELETU`. `KUKLY` określa tylko rząd startowy i reset. Custos (fregata TN,
-  154 j.), Hasta (niszczyciel TN, 249 j.) oraz pancernik, M-07 i M-14 Marsa (`superbronie-gry`)
-  są dostępne przez panel „Bitwa testowa” (`[`). `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
-  też geometrie modeli bez kukły przed pierwszym przywołaniem. Wszystkie korzystają ze wspólnych materiałów.
-  Eksport eskorty w `.tmp/blender/fizyka-wspolne/` używa skali 1 i oczka 14 / 16 j. dla profilu rzadkiego.
-  Przed podziałem płyt `node fizyka-wspolne/napisy.mjs fregata-tn niszczyciel-tn` (z `.tmp/blender/`) czyta
-  geometrię oznaczeń z `assets/ships3d/`. Płyty mają kolor wierzchołków, płaszczyzny z alfą dają pełne prostokąty.
-  Oba profile przechodzą przez `sprawdz.py` przed publikacją.
+- Gra wczytuje modele gracza razem z Augustą i Olimpem. Wpisy `probny` wczytuje na życzenie. `KUKLY` określa tylko rząd startowy i reset.
+  Eskorta TN i Złomiarze są w F2, G oraz panelu `[` (modele, malowanie i eksport w regule `supercapital-tn`). Panel udostępnia też
+  pancernik, M-07 i M-14 Marsa (`superbronie-gry`). `SwiatOkretow3D.zglosRozgrzewke` przygotowuje geometrie wszystkich wczytanych
+  modeli przed przywołaniem. Wszystkie korzystają ze wspólnych materiałów.
 - `src/gra/kamera.js` (czysty) — JEDNA kamera gry, zawsze perspektywa Core3D `free3d` (sekcja „Kamera” niżej);
   `rzutNaEkran` (punkt sceny → piksel) i `promienEkranu` (piksel → promień strzału) — te same macierze co Core3D (test).
 - `src/gra/akcje.js` (czysty) — rejestr akcji nowej gry na warstwie `src/input/` (`createInput` z własnym układem
@@ -143,31 +139,21 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
   definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
-- PRZEŁĄCZNIKI DZIŚ: „Układ Słoneczny” (reguła `duzy-uklad`); „Zasięg dział” ×1 / ×2 / ×3 / ×4 (domyślnie ×4), „Zasięg rakiet” ×1 / ×1,5 / ×2 / ×3 (domyślnie
-  ×3), „Prędkość pocisków” rośnie z zasięgiem / stała (`zasiegDzial`, `zasiegRakiet`, `predkoscPociskow`, `naZywo` — moduł walki, reguła `walka-3d`, § „Zasięgi
-  pod 3D”); „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`, DOMYŚLNIE ×10 — decyzja użytkownika 2026-12-14 „X10”;
-  przełącznik do zdjęcia, gdy użytkownik obejrzy przeliczenie; reguła `naped-gry`, § „Skala układu ×10”); „Słońce”
-  dawne / nowe, „Blask Słońca” słaby / średni / mocny i „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa
-  (`slonce`, `slonceBlask`, `slonceBarwa`, `naZywo`; domyślnie nowe, średni, cieplejsza — moduł `src/gra/slonce/`, reguła
-  `slonce-gry`); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
-  cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
-  reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`),
-  „Ogon bryły skoku” wąski / średni / szeroki (`brylaOgon`) i „Ładowanie warpa” nowe / dawne (`ladowanieSkoku`; wszystkie
-  `naZywo` — `src/gra/naped/obrazSkoku.js`, reguła `warp-efekty`, „Bryła kilwatera”); „Fala uderzeniowa bomb” kulista /
-  kulista + szybka / wyłączona (`falaBomb`, domyślnie kulista) i „Wybuchy bomb i reaktorów” klasyczne / błysk /
-  błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót) i „Prześwietlenie kamery” wyłączone / łagodne / pełne
-  (`blyskKamery`, domyślnie pełne, wszystkie `naZywo` — reguła `walka-3d`, „Bomby”); „Smugi rakiet” ×1 jak w demie / ×2 /
-  ×3 (`smugiRakiet`, `naZywo`, domyślnie ×2 — moduł walki, reguła `walka-3d`, „OBRAZ RAKIET”); „Tarcze” włączone /
-  wyłączone i „Wygląd tarcz” jak w starej grze / uproszczony (`tarcze`, `tarczeWyglad`, `naZywo` — moduł tarcz, reguła
-  `tarcze`); „Ludzie na pokładach” (reguła `jacht-tn`); „Obrona punktowa” wszyscy / tylko Atlas / bez Atlasa / wyłączona i „Wygląd CIWS” złote smugi / strumień /
-  białe iskry (`obronaPunktowa`, `wygladCiws`, `naZywo`, domyślnie wszyscy i złote smugi — moduł walki, reguła `walka-3d`,
-  „Obrona punktowa”). „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe)
-  pozwalają ocenić dym salwy oraz wybuchy pod 3, 5 i 6 (reguła `walka-3d`). „Wybuch reaktora” nowy — Fable / dawny
-  i „Barwa wybuchu reaktora” pomarańczowa / zielona / błękitna (`wybuchReaktora`, `barwaReaktora`, `naZywo`, domyślnie nowy
-  i pomarańczowa — czekają na wybór użytkownika spośród wersji autorów i na barwę; reguła `zniszczenia-kadluba`, „Nowa gra”)
-  oraz „Promienie wybuchu” wyłączone / zwykłe / mocne (`promienieWybuchu`, `naZywo`, domyślnie zwykłe — czeka na wybór siły);
-  „Zderzenia dużych okrętów” kruche (nowe) / sztywne (dawne) (`zderzenia`, `naZywo`, domyślnie kruche — moduł wnętrzności;
-  czeka na ocenę użytkownika: reguła `zniszczenia-kadluba`, „ZDERZENIA KRUCHE”). Parametry
+- „Okręt gracza” otwiera listę F2. Wybór działa także w pauzie. Rozkaz `zmienOkretGracza` wymienia obiekt w workerze i lustrze przed
+  zastosowaniem migawki. Zachowuje id, środek masy, orientację i prędkość liniową. Zdejmuje dok i tor, odnawia kadłub, tarczę i napęd.
+  Wyposażenie i paliwo pochodzą z zapisu wybranego modelu. Po migawce `naZmianeOkretow` dostaje zdarzenie `gracz`.
+  Próba w Chrome obejmuje sceny `zmianaOkretu,floty --naStrone 30`.
+- Rejestr grupuje wpisy według panelu. `lista()` zwraca F2, `lista('floty')` celność i agresję przeciwnika pod klawiszem [.
+  Wpis z `rozwijana: true` wybiera się z listy (miejsce startu przy ringu Ziemi). Miejsce zmienia się od razu.
+- Stałe gry pomijają stare wybory z F2. Ziemia, Merkury i Luna powstają z generatora. Ziemia ma metropolie, Żniwiarzy i barwy orbitalne,
+  Mars ma błękitne niebo. Ring TN ma tor z rozjazdami, mocny pęd, dworce, Palmę Novę, ekrany i nowe oświetlenie, cienie i odbicia.
+  Słońce ma średni blask, cieplejszą barwę i mocne smugi. Światło pochodzi ze źródeł, planety rzucają cień, pył jest gęsty.
+- Gra używa nowego gruntu i wody, fontann i fal, oporu powietrza, plazmy oraz światła wybuchów na planetach.
+  Lot ręczny jest swobodny, obrót działa dyszami. Skok ma bryłę 3D z wąskim ogonem i nowym ładowaniem.
+  Głośność silników, dział, bomb, doku i zderzeń jest pełna. Rakiety mają własne ustawienie głośności.
+- Nowy kadłub ma ślady trafień, światło wyrw i reakcje modułów. Działają odczucia strzałów i kruche zderzenia dużych okrętów.
+  Reaktor ma zwykłe promienie i barwę modelu. Terra Nova wybucha biało, Mars czerwono, Złomiarze pomarańczowo.
+- Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
@@ -230,9 +216,12 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 - Stany (`src/gra/kamera.js`): ZABLOKOWANA (domyślny) — patrzy na okręt z południa (północ u góry), 40° od pionu,
   odległość d = H / (2 · zoom · tg(FOV / 2)) (FOV 50°; zoom = px CSS na j. przy celu — skala okrętu jak dawniej), środek
   kadru prowadzi rig gry (`stepCameraRig`: wyprzedzenie w px → przesunięcie celu w bazie pozy), mysz nie obraca. WOLNA —
-  PPM obrót (az, kąt 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom. Alt: zablokowana → wolna startuje
-  z bieżących az / kąt / przesunięcia (zero skoku — test i scena `kamera`); wolna → zablokowana: stan `powrot`, smoothstep
-  `powrotS` = 0,5 s (az najkrótszą drogą do 0, kąt do 40°, przesunięcie do wyprzedzenia riga), zoom zostaje.
+  PPM obraca o dowolną liczbę pełnych obrotów w poziomie i pionie, ŚPM / Shift + PPM przesuwa cel, kółko zmienia zoom.
+  Po przekroczeniu progu kliknięcia PPM (`NAMIAR_CIAL.klikPx`) obrót korzysta z Pointer Lock, żeby kursor nie zatrzymywał
+  się na brzegu ekranu. Gdy przeglądarka odmawia, zostaje zwykłe przeciąganie.
+- Alt zwalnia kamerę z bieżącej pozy bez skoku. Podczas obrotu `azCel` i `katCel` są ciągłe, także przy przejściu
+  przez pion. Dopiero powrót po Alt (`powrotS` = 0,5 s, smoothstep) wybiera krótszą drogę dla obu kątów
+  (`powrotZ.celAz` i `celKat`). Tak samo działa powrót za rufę w `kadrHiperu.js`. Zoom zostaje w granicach trybu.
 - Prowadzenie za rufą w ringu C opisuje reguła `kamera`.
 - KADR BITWY (decyzja użytkownika 2026-12-14: „tak kamera sama sie oddala.”): w stanie zablokowanym, w walce (cel na
   namiarze T albo wróg z włączonym AI w zasięgu broni) kamera sama oddala się i przesuwa środek kadru tak, żeby gracz

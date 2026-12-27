@@ -36,10 +36,21 @@ const WARSTWA_ZNISZCZEN = 24;
 export const OBRAZ_WNETRZNOSCI = {
   rdzen: { size: POWROT.reaktor.size, sizeMax: POWROT.reaktor.sizeMax, cut: 0.1, cutPo: 0.28, wtorne: 2, wtorneSize: 0.05, wtorneOd: 0.5, wtorneDo: 1.6 },
   smierc: { size0: 0.13, size0Max: 180, wtorne: [3, 4], size: [0.05, 0.085], od: 0.25, do: 2.2 },
+  upadek: { max: 260, wtorne: 3, size: [0.32, 0.5], od: 0.15, do: 1.1 },   // wrak uderza w planetę
   maksKolejki: 64,
   // A/B kosztu (hak narzędzi `strojenie`): wybuchy na gazie i efekty zniszczeń z dema osobno
   wybuchy: true, zniszczenia: true
 };
+
+/**
+ * Hamowanie kłębu gazu [1/s] przy wraku `s` (`zbierzSpadki`): w próżni leci z wrakiem, w gęstym powietrzu staje w ułamku sekundy
+ * i zostaje z tyłu. Gęstość wychodzi z naporu i prędkości; wolny wrak jest już przy ziemi.
+ */
+export function oporGazu(s) {
+  if (s.lezy || s.v < 30) return s.h < 20000 ? 5 : 0;
+  const ro = 2 * s.q / (s.v * s.v);
+  return 5 * ro / (ro + 0.01);
+}
 
 export class ObrazWnetrznosci {
   constructor(ctx) {
@@ -48,9 +59,9 @@ export class ObrazWnetrznosci {
     // kolejka wybuchów opóźnionych: OBIEKT okrętu lustra, punkt w ramie M, chwila fizyki (reset — `poResecie`)
     this.kolejka = new KolejkaWybuchow(OBRAZ_WNETRZNOSCI.maksKolejki);
     this._odpal = (ok, lx, ly, lz, profil, size, os) => this._wybuchM(ok, lx, ly, lz, profil, size, os);
-    this._g = [0, 0]; this._v = [0, 0]; this._p = [0, 0, 0]; this._o = { x: 0, y: 0, size: 1, profile: 'capital', vx: 0, vy: 0, z: 0, axisX: 0, axisY: 0 };
+    this._g = [0, 0]; this._v = [0, 0]; this._p = [0, 0, 0]; this._o = { x: 0, y: 0, size: 1, profile: 'capital', vx: 0, vy: 0, vz: 0, opor: 0, z: 0, axisX: 0, axisY: 0 };
     this._m = [0, 0, 0];
-    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, otwor: 0, stanowisko: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
+    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, otwor: 0, stanowisko: 0, pekniecie: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
     // ETAP 2 — efekty zniszczeń z dema (styl „Gaz”, fasada `DamageFx`): pośrednik encji okrętu w układzie GRY (pos, kąt,
     // prędkość, obrót, wysokość z) — fasada przypina emiter do niego i co klatkę bierze jego pozę (wrak dryfuje, emiter z nim)
     this.encje = new Map();
@@ -131,13 +142,18 @@ export class ObrazWnetrznosci {
     const m = ok.model, p = m.zRamy(lx, ly, lz, this._p), g = fizykaNaGre(this.ctx.u, p[0], p[1], this._g);
     const b = ok.model.bodies[0], v = predkoscNaGre(b.vel.x, b.vel.y, this._v), o = this._o;
     o.x = g[0]; o.y = g[1]; o.size = size; o.profile = profil; o.vx = v[0]; o.vy = v[1];
-    o.z = p[2]; o.axisX = 0; o.axisY = 0;
+    o.z = p[2]; o.axisX = 0; o.axisY = 0; o.vz = o.opor = 0;
+    const s = this._spadek(ok.id);
+    if (s) { o.vz = b.vel.z; o.opor = oporGazu(s); if (profil !== 'upadek') o.profile = 'powietrze'; }
     if (os) { const R = m.ramaM.R; o.axisX = R[0]; o.axisY = -R[3]; }   // oś kadłuba w układzie gry (y w dół)
     let ok2 = false;
     try { ok2 = this.wybuch(o); } catch (e) { this.stat.blad = String(e?.stack || e); }
     this.stat.wybuchy++;
     return ok2;
   }
+
+  /** Rekord spadającego okrętu z migawki albo null. */
+  _spadek(id) { const L = this.ctx.fiz.spadki; if (L) for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
 
   _kolejka(ok, t, lx, ly, lz, profil, size, os = false) {
     if (!this.kolejka.dodaj(ok, t, lx, ly, lz, profil, size, os)) this.stat.odrzucone++;
@@ -209,6 +225,19 @@ export class ObrazWnetrznosci {
       // pomieszczenie z własnym powietrzem straciło szybę albo blachę
       this.stat.otwor++;
       this.dekompresja.otwor(ok, Z, o, t);
+    } else if (typ === TYP_WN.PEKNIECIE) {
+      // kadłub pęka albo wybucha w środku podczas spadania na planetę (`okrety-szkielet/spadanie.js`)
+      this.stat.pekniecie++;
+      const nx = Z[o + 9], ny = Z[o + 10], nz = Z[o + 11], U = C.upadek, upadek = nx * nx + ny * ny + nz * nz > 0.5;
+      let p = ok.model.doRamy(Z[o + 2], Z[o + 3], Z[o + 4], this._m);
+      const r = Math.min(upadek ? U.max : C.smierc.size0Max, Z[o + 8]);
+      this._wybuchM(ok, p[0], p[1], p[2], upadek ? 'upadek' : r > 60 ? 'cruiser' : 'escort', r);
+      // kadłub uderzył w ziemię: parę mniejszych wybuchów obok, nad gruntem (rekord niesie pion)
+      if (upadek && r > 80) for (let k = 0; k < U.wtorne; k++) {
+        const w = 0.35 * r, los = () => (fxRandom.next() * 2 - 1) * 1.3 * r;
+        p = ok.model.doRamy(Z[o + 2] + los() + w * nx, Z[o + 3] + los() + w * ny, Z[o + 4] + los() + w * nz, this._m);
+        this._kolejka(ok, t + U.od + (k + fxRandom.next()) / U.wtorne * (U.do - U.od), p[0], p[1], p[2], 'cruiser', (U.size[0] + fxRandom.next() * (U.size[1] - U.size[0])) * r);
+      }
     } else if (typ === TYP_WN.STANOWISKO) {
       // URWANE STANOWISKO: wtórny wybuch zawartości — naboje, ogniwa, rakiety (zerwane rakiety — sam obraz)
       this.stat.stanowisko++;

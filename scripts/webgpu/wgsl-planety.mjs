@@ -134,7 +134,7 @@ async function zbuduj(tryb, out, walka = false) {
   // Prawdziwy zestaw z `assets/las`, tylko tekstury puste.
   const zestawLasu = async () => {
     const { rozpakujGestyLas } = await import('../../dema/planeta-seamless/gestyLas.js'), { readFileSync } = await import('node:fs'), b = readFileSync('assets/las/buk.bin');
-    return rozpakujGestyLas(JSON.parse(readFileSync('assets/las/buk.json', 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { liscie: new THREE.Texture(), obrazki: new THREE.Texture(), obrazkiN: new THREE.Texture() });
+    return rozpakujGestyLas(JSON.parse(readFileSync('assets/las/buk.json', 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { liscie: new THREE.Texture(), obrazki: new THREE.Texture(), obrazkiN: new THREE.Texture(), glebia: tryb === 'las' ? new THREE.Texture() : null });
   };
   const kamera = new THREE.PerspectiveCamera(51, 1.8, 1, R);
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });
@@ -165,9 +165,12 @@ async function zbuduj(tryb, out, walka = false) {
     s = scenaPlanety(p, null, false, null, buki(), kamera);
     dodatkowe = [s.promienie.wypiek, s.wypiekFrontow];
   } else if (tryb === 'cytadela') {
-    const { przeplywChmur } = await import('../../dema/ladowanie-cytadeli/przeplywChmur.js');
-    s = scenaPlanety(p, null, false, przeplywChmur({ oslona: { r: 104 }, hamulce: [] }, R), buki(), kamera, null, true);
-    dodatkowe = [s.promienie.wypiek];
+    const { oddzialywanie } = await import('../../dema/ladowanie-cytadeli/oddzialywanie.js');
+    const { planetaLadowania, krokiPlanety } = await import('../../dema/ladowanie-cytadeli/planeta.js');
+    const efekty = oddzialywanie({ oslona: { r: 104 }, hamulce: [] }, R);
+    s = planetaLadowania(p, kamera, efekty, buki(), await zestawLasu(), () => cel);
+    dodatkowe = [s.przelot.wypiek, s.wypiekFrontow];
+    for (const krok of krokiPlanety(s)) krok.warm({ renderer: { compute: k => dodatkowe.push(...[k].flat()) } });
   } else {
     const { wirChmur } = await import('../../src/gra/planeta21/wirChmur.js');
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.

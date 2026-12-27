@@ -6,7 +6,7 @@
 // Lustro (`zastosujWalke`) wkłada to w `sc.walka` strony (te same pola co w workerze: `n`, `px`…) i w `ok.walka`
 // okrętów (`WiezeOkretu`: tablice + poprzedni kurs i pochylenie do interpolacji obrazu); zdarzenia kroku — `walka.zd`.
 import { ZD_STRZAL, ZD_TRAF } from './walka.js';
-import { ZD_WODA } from './wodaPlanety.js';
+import { ZD_ODLAMEK, ZD_WODA } from './wodaPlanety.js';
 import { zbierzTarcze, zastosujTarcze, buforyTarcz } from '../tarcze/migawkaTarcz.js';
 
 /** Worker: walka po kroku → pakiet (tablice nowe — do przekazania bez kopii). */
@@ -41,6 +41,7 @@ export function zbierzWalke(sc) {
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
     // pociski i wiązki w wodzie planety (`wodaPlanety.js`) — tylko gdy są
     woda: W.nWody ? W.wodaZd.slice(0, W.nWody * ZD_WODA) : null,
+    odlamkiWody: W.odlamkiWody.n ? W.odlamkiWody.zd.slice(0, W.odlamkiWody.n * ZD_ODLAMEK) : null,
     wieze, licz: { ...W.licz },
     // obrona punktowa: tryb przełącznika, pociski PD w locie, małe cele w rejestrze
     pdTryb: W.pdTryb, nPd: W.nPd, male: W.male.ile,
@@ -63,6 +64,7 @@ export function zastosujWalke(sc, k) {
   if (k.stronaP) W.stronaP.set(k.stronaP.subarray(0, n));
   W.serial.set(k.serial.subarray(0, n)); W.bron.set(k.bron.subarray(0, n)); W.rodzaj.set(k.rodzaj.subarray(0, n)); W.wiek.set(k.wiek.subarray(0, n));
   W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF, tarcze: null, nTarcz: 0, woda: k.woda || null, nWody: k.woda ? k.woda.length / ZD_WODA : 0 };
+  W.zd.odlamkiWody = k.odlamkiWody ?? null;
   zastosujTarcze(sc, W, k);
   Object.assign(W.licz, k.licz);
   if (k.nastawy) W.ustawNastawy(k.nastawy);
@@ -89,6 +91,7 @@ export function buforyWalki(k, out) {
   if (!k) return out;
   if (k.stronaP) out.push(k.stronaP.buffer);
   if (k.woda) out.push(k.woda.buffer);
+  if (k.odlamkiWody) out.push(k.odlamkiWody.buffer);
   out.push(k.serial.buffer, k.bron.buffer, k.rodzaj.buffer, k.wiek.buffer, k.pos.buffer, k.vel.buffer, k.ivel.buffer, k.strzaly.buffer, k.trafienia.buffer);
   return buforyTarcz(k, out);
 }

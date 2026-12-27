@@ -37,7 +37,9 @@ export const osModelu = (d) => -(d.com?.[1] || 0);
 
 /** Wieże jako przeszkody: czop, promień obrotnicy `r`, zasięg luf `lufy` i ich wysokość `zLuf` (`wiezeModelu(d)`). */
 export function przeszkodyWiez(wieze) {
-  return wieze.map((w) => {
+  // Stałe rury torped są już w siatce kadłuba. Ich skala określa rozstaw wylotów.
+  // Fikcyjna obrotnica wokół kasety Veloxa zajęłaby całą szerokość dziobu.
+  return wieze.filter((w) => !w.tuba).map((w) => {
     const R = RODZINY_WIEZ[w.rodzina], s = w.skala;
     return { x: w.p[0], y: w.p[1], z: w.p[2], r: (WIENIEC_MARSA[w.rodzina] ?? WIENIEC_TN[w.rodzina] ?? 15) * s, lufy: R ? R.wylot * s : 0, zLuf: w.p[2] + w.gora * (R ? R.t[1] : 0) * s };
   });

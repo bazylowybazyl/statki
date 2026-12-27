@@ -146,11 +146,7 @@ paths:
   `Core3D.smugiPodglad` = 1 (R 1 − N, G N) / 2 (pustka sceny z alfy). Bez flagi jednego świata nic z tego nie powstaje.
   Kamera ZABLOKOWANA (40° od pionu) Słońca nie widzi — leży ~25° nad górną krawędzią kadru; smugi są w kamerze wolnej.
   Liczby i braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
-- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
-  „Blask Słońca: słaby / średni / mocny”, „Barwa Słońca: dzisiejsza / cieplejsza / pomarańczowa” i „Smugi Słońca: wyłączone / subtelne / mocne” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
-  `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
-  `slonceWybory.js` (`SLONCE_STAN`; domyślnie nowe, średni, cieplejsza — decyzja użytkownika 2026-12-14: „nowe, średni jest
-  OK, słońce mogłoby być troszkę mocniej pomarańczowe, bo jest trochę za białe”).
+- Moduł `src/gra/slonce/modul.js` stosuje `SLONCE_DOMYSLNE` z `slonceWybory.js`. Gra ma nowe Słońce, średni blask, cieplejszą barwę i mocne smugi. Hak pomiarowy zmienia je poza F2.
 - BARWA (`BARWY_SLONCA`, `slonceWybory.js` — JEDNO źródło dla tarczy, korony, blasku i welonu): `baza` (liniowa, szczyt 1;
   dzisiejsza 1 / 0,92 / 0,85 = wzorzec, cieplejsza 1 / 0,80 / 0,58, pomarańczowa 1 / 0,66 / 0,36), `glebia` (duża tarcza
   z bliska: baza^(1 + glebia · duża); 1,9 / 1,0 / 0,5 — cieplejsze mniej, żeby z bliska nie zejść w czerwień) i `poKrzywej`.

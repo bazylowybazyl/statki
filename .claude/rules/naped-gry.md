@@ -8,7 +8,6 @@ paths:
   - "src/okrety-szkielet/obrotKadluba.js"
   - "src/okrety-szkielet/aerodynamika.js"
   - "src/okrety-szkielet/przyziemienie.js"
-  - "src/okrety-szkielet/skrzydlaAtlasa.js"
   - "src/okrety-szkielet/wrakPlanety.js"
   - "src/3d/okretySzkielet/atmosfera.js"
   - "src/3d/okretySzkielet/przyGruncie.js"
@@ -40,8 +39,8 @@ paths:
 - CELE PODRÓŻY (lista w haku `celeSwiata()`, na ekranie mapa układu pod M — reguła `ekrany-gry`): planety od Słońca (polskie nazwy), „Start (kukły)” przy Ziemi
   (początek fizyki — tam stoją kukły) i „Pas asteroid” (najbliższe GĘSTE pole pasa — szczyty pól `familyPeaks` modelu pasa; środek szerokości pasa
   bywa pustą przestrzenią), z odległością
-  od brzegu strefy omijania. N / B — wybór, Enter — TRAVEL TO (w podróży: przerwij), O — hipercruise kursem (drugi raz /
-  S — wyjście), CapsLock / 9 — warp: skok kursem w dziób (w skoku — wyjście teraz, w ładowaniu — przerwanie). Klawisze
+  od brzegu strefy omijania. N / B — wybór, Enter — TRAVEL TO (w podróży: przerwij), O — hipercruise ręczny (drugi raz
+  hamuje do zatrzymania), CapsLock / 9 — warp: skok kursem w dziób (w skoku — wyjście teraz, w ładowaniu — przerwanie). Klawisze
   jak w starej grze (decyzja 2026-10-05: warp CapsLock / 9, Shift = dopalacz; hipercruise O); N / B / Enter — nowe.
   CapsLock w skoku TRAVEL TO kończy CAŁĄ podróż (cel zostaje wybrany, automat nie skacze dalej).
 - TRAVEL TO: trasa odcinkami po prostej omijająca kule; na odcinek napęd z długości: ≥ 40 tys. j. — warp (obrót
@@ -51,6 +50,8 @@ paths:
   zwykłym przerywają podróż (cel zostaje), w skoku i hipercruise'ie nie (warp nietykalny).
 - Podróż trwa zwykle 40–60 s, niezależnie od skali układu (liczby: `docs/nowa-gra/SKALA-x10-2026-12-14.md`,
   `UKLAD-duzych-planet-2026-12-22.md`). Przy ringu: `kolizje-ringu`.
+
+- Hipercruise ręczny pod O, oblot, kamera i przechwyt — reguła `hiper-reczny`.
 
 ## Lot planetarny Atlasa
 
@@ -87,25 +88,24 @@ paths:
   skręt w lewo, na plecach ↓ opuszcza dziób; przez `obrotZ` — poza kursem modelu lotu), ←/→ obracają wokół osi dziobu
   do 90°/s. Obrót bierze się z momentu dysz manewrowych i bezwładności kadłuba; po puszczeniu dysze hamują i trzymają
   ustawienie (stabilizacja) — § „Obrót kadłuba z dysz”. Spacja wyrównuje obie osie.
-  W daje ciąg wzdłuż kadłuba, Shift włącza dopalacz, K steruje skrzydłami i klapami do 160 km.
+  W daje ciąg wzdłuż kadłuba, Shift dopalacz, K klapy z pancerza (do 160 km), S hamuje też nimi i ciągiem wstecznym.
   Pole `reczny` w migawce oznacza swobodny lot aerodynamiczny po manewrze lub W z klapami.
   S do zatrzymania oddaje zawis. Podczas zniżania i po rozpoczęciu hamowania S działa do puszczenia klawisza.
   Ponowne S z zawisu daje wsteczny. Hamulec i sterowanie pionowe mają ograniczony ciąg. A/D obracają, Q/E przesuwają.
   Rozkazy zboczowe idą przez `akcje.js` do workera (`steryPlanety`). Kąt i przechył są obrotem ciała
   szkieletu. `obrotKadluba.js` prowadzi obrót ustawienia w osiach kadłuba (§ „Obrót kadłuba z dysz”). Odczyt skrętu
   odejmuje pionową składową obrotu ustawienia (`obrotZ`) po tłumieniu silnika belek. Ster dysz uwzględnia przechył kadłuba.
-  Migawka `atmosfera` niesie lokalne odczyty do kamery i kokpitu. Wysokość podawana jest w metrach.
+  Migawka `atmosfera` niesie lokalne odczyty (metry) do kamery, kokpitu i przyrządów (`ladowanie-okretow`).
   Cel Planeta 21 w nawigacji pokazuje wysokość n.p.m. w 3D. Granica omijania rOmin służy wyznaczaniu trasy.
-- `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. Profil gazu i model fali
+- `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. ŻAR (`a.zar`) należy do wejścia w atmosferę:
+  gaśnie z gęstością powietrza (na Ziemi od 25 do 10 km), a zwykły ciąg W nie grzeje nigdzie. Profil gazu i model fali
   `src/game/planeta21/atmosfera.js` są wspólne z Cytadelą. Współczynniki kadłuba i progi szkód są parametrami gry.
   Prędkość ustalona i cięższe manewry w powietrzu: reguła `opor-powietrza`.
-- `przyziemienie.js` mierzy prześwit pod obrysem GLB, na jego skrajach, na klapach i czterech podporach,
-  korzysta z tych samych wymiarów co obraz (`skrzydlaAtlasa.js`). Liczy stok i prędkość w punkcie
+- `przyziemienie.js` mierzy prześwit pod obrysem GLB, na jego skrajach i czterech podporach. Liczy stok (`stokX` ku dziobowi, `stokY` ku lewej burcie) i prędkość w punkcie
   kontaktu z obrotem. Przy wodowaniu ogranicza zanurzenie głębokością pod stępką. Fale dotyczą obrazu.
   Po kontakcie tłumione zawieszenie ugina się pod obciążeniem. Kadłub wyrównuje się w trakcie osiadania.
   Pęd poziomy gaśnie w dobiegu pod wpływem
   tarcia podpór lub oporu wody. S skraca dobieg. Strumienie pyłu i wody przechodzą z dysz do miejsc styku.
-  Poniżej 1,1 km nad terenem panel pokazuje też prędkość poziomą, przechył, stok i stan podpór albo prześwit pod stępką.
   Twarde lądowanie przenosi impuls na szkielet przy miejscu styku. Przy katastrofie `uderzenieWGrunt`
   rozstrzyga śmierć albo wybuch rdzenia raz, a `wrakPlanety.js` prowadzi swobodne ciała po terenie.
   W zderzeniach „kruchych” (gra; przełącznik F2 „Zderzenia dużych okrętów”) wrak wchodzi w grunt z prędkością lotu,
@@ -118,7 +118,7 @@ paths:
   Pole kontaktu wraku jest liczone na kuli osobno dla każdego ciała. Grawitacja i opór płyt
   aktualizują odcinki lotu po powrocie fali w grupach po 15 Hz. Zmiana prostej zachowuje lotT0
   i nie przedłuża okna zderzeń okrętów. Przy nowym odbiciu grunt jest sprawdzany od razu.
-  F9 po katastrofie resetuje scenę i przywraca Atlasa na orbitę. Wskaźniki są w `planeta21/wskazniki.js`.
+  F9 po katastrofie resetuje scenę i przywraca okręt na orbitę.
 - `src/gra/planeta21/obraz.js` wypieka ziarno 21 raz przy starcie i przekazuje pole workerowi. Wspólny próbnik
   terenu i rzek jest w `src/game/planeta21/`, demo `planeta-seamless` eksportuje go dalej. Model terenu,
   biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-seamless`). Jedna kamera Core3D, warstwa 6
@@ -128,9 +128,14 @@ paths:
   Od 120 km działa kula z atlasem chmur. Poza kadrem odpada również praca obliczeniowa.
   `nieboGry.js` utrzymuje tę samą perspektywę i sferę gwiazd po obu stronach przejścia.
   Poświata zależy od słupa powietrza wzdłuż promienia. Odległy rysunek mieści się w rzucie powłoki.
-- W `src/3d/okretySzkielet/` moduły `podwozie3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza.
+- W `src/3d/okretySzkielet/` moduły `podwozie3D`, `klapy3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza. Powstają
+  dla modelu gracza (`czesciPrzyOkrecie`, `planeta21/efekty.js`).
   `src/gra/planeta21/strugi.js` przecina osie dolnych dysz i głównych skupisk z powierzchnią w ramie planety.
   Te same trafienia napędzają `podmuch3D` oraz `przyGruncie` (wgłębienie wody, piana, cień i ślad burt).
+  Udział luźnego osadu `strugi.piasek` jest ważony siłą wylotów, znika w wodzie, pod śniegiem i po
+  odcięciu ciągu. `rodzaj.y` zawiera też suchą skałę. Na Marsie `TransportPiasku` przejmuje wyrzut
+  z lokalnych dysz nad wydmami. `podmuch3D` pamięta przejęcie osobno dla każdej próbki historii,
+  żeby po wyjściu znad wydmy nie rysować ponownie tego samego pyłu.
   Uderzenie kadłuba w wodę rysuje plusk (reguła `plusk-wody`), dawny rozbryzg wraca przełącznikiem F2 „Okręt wpada do wody”.
   Bufor 2,4 s przechowuje rodzaj wyrzuconego materiału dla każdej próbki. Punkt pierwszego kontaktu
   z fizyki daje ślad na lądzie lub falę na wodzie. Źródła z ujemnym promieniem oznaczają dym i parę.
@@ -144,7 +149,7 @@ paths:
   W przejściu 85–120 km ZW niosą też kolor przelotu. Dwa składniki po 12 bitów w skali pierwiastkowej
   mieszczą się dokładnie w jednej liczbie float32. Nie włączaj filtrowania celu.
 - Ślad Atlasa jest częścią chmur Planety 21. `sladAtlasa.js` zapisuje kolejne położenia kadłuba
-  w układzie niesionym wiatrem. Impuls wynika z rzutu kadłuba i wysuniętych skrzydeł na kierunek
+  w układzie niesionym wiatrem. Impuls wynika z rzutu kadłuba i uniesionego pancerza na kierunek
   napływu, z oporu w migawce oraz z czynnych dysz głównych i bocznych. `pedChmur.js` i
   `poleChmur.js` współdzielą z Cytadelą całkę impulsu i odwrotny transport kropel na brzeg wyrwy.
   Po 35 s ślad zaczyna zarastać, po 180 s wygasa. F9 czyści historię. Powrót przez te same wysokości
@@ -154,7 +159,7 @@ paths:
   `wirChmur.js` cofa opływ i transport kropel w każdym odczycie gęstości, również w cieniu i promieniach.
   Nie wolno wycinać gotowego obrazu, przesuwać pola z kamerą ani zmieniać pogody po lądowaniu.
 - `oplywKadluba.js` liczy lokalny przepływ na siatce MAC w P0 (64 × 40 × 36 komórek po 44 m, 60 Hz).
-  Przeszkodami są maska z mapy górnej i dolnej powierzchni Atlasa oraz ruchome skrzydła z klapami.
+  Przeszkodami są maska z mapy górnej i dolnej powierzchni okrętu gracza oraz otwarte klapy (drugi kanał maski).
   Strugi dysz i adwekcja RK2 poprzedzają 7 iteracji ważonego Jacobiego i rzut ciśnienia wspólny
   z Cytadelą. Wynik zmienia ruch kropel. Siły aerodynamiczne na okręt liczy worker.
   `Core3D.fx` liczy opływ i długi ślad przed światłem oraz marszem chmur. Po opuszczeniu warstwy
@@ -362,7 +367,7 @@ paths:
   zewnętrzna krawędź płyty ringu „Halo”) + zapas (planety 2000 j., Słońce 20 000 j.). Nowe ciało, którego trasa ma nie
   przecinać → do listy kul. Księżyce (ruchome: orbity 220–1016 s) trasa dziś pomija — „Co nie działa”.
 - KINEMATYKA i DUCH: w ładowaniu (obrót), skoku, rampie i hipercruise'ie (lot, wyjście) prędkość i obrót ciała gracza
-  pisze automat (bez modelu lotu, pion 0); w skoku, rampie i hipercruise'ie gracz jest duchem — scena pomija styk jego
+  pisze automat w 3D (bez modelu lotu). W skoku, rampie i hipercruise'ie (w swobodnym dopiero przy dużej prędkości) scena pomija styk jego
   par (`naped.wyj.duch`) i zeruje ich ślady (`styk.nSladow = 0` — inaczej migawka co krok niosłaby stare ślady, a iskry
   sypałyby się przez skok). Ślizg i hamulec to zwykły model lotu (regulator ścina nadmiar) ze sterami autopilota.
 - PLATFORMA TORU (reguła `tor-ringu`): `krokToru` zastępuje `krokNapedu`, póki `sc.tor.trzyma`; napęd odmawia.
@@ -375,7 +380,7 @@ paths:
   kierunku prędkości. `warp.cel` to cel skoku minus ślizg i hamowanie, osobno w poziomie i w pionie (`slizgPoWyjsciu`, co 5°
   pochylenia, pion hamują dysze). Automat zadaje pochylenie dzioba `wyj.kat` (do 82°),
   prowadzi do niego scena tym samym regulatorem co strzałki (`s.zadanyKat`); skok rusza przy odchyłce pochylenia < 6°.
-  Szybszego pionu po skoku autopilot sterami nie rusza (`_pionStery`), bo wydłużyłby hamowanie. Skok kursem (CapsLock) i ręczny hipercruise idą za
+  Szybszego pionu po skoku autopilot sterami nie rusza (`_pionStery`), bo wydłużyłby hamowanie. Skok kursem (CapsLock) i dawny ręczny hipercruise idą za
   pochylonym dziobem tylko poza płaszczyzną gry (|z| > 1000 j.), w niej lecą poziomo.
 - PO ZATRZYMANIU trasa liczy się od nowa z BIEŻĄCEGO miejsca do celu (`_przeplanuj`: ślizg zostawia okręt
   obok punktu trasy, a prosta stamtąd do następnego punktu mogła przeciąć kulę).
@@ -425,24 +430,22 @@ paths:
 
 ## Skala układu ×10 (decyzja użytkownika 2026-12-14: „X10”)
 
-- STAN: sekcja dotyczy dawnego układu (F2 „Układ Słoneczny”); domyślny duży układ liczy własną skalę (reguła `duzy-uklad`). Dawny układ
+- STAN: sekcja dotyczy dawnego układu (F2 „Układ Słoneczny”); domyślny duży układ ma ×600, dłuższy dolot i wolniejszy ręczny hipercruise przy planecie (reguła `duzy-uklad`). Dawny układ
   powstaje w skali ×10 (`SKALA_UKLADU_DOMYSLNA` = 10 w `src/gra/mapaUkladu.js` — domyślna przełącznika
   „Skala układu”). Przełącznik ×1 / ×5 / ×10 (panel F2, `PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`; reguła `gra-3d`,
-  § „Przełączniki w grze”) zostaje do czasu, aż użytkownik obejrzy przeliczenie — potem do zdjęcia. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]);
-  narzędzie zrzutów bez `--query` gra w ×10, ×1 sprawdza `--query orbity=1`.
+  § „Przełączniki w grze”) do zdjęcia, gdy użytkownik obejrzy przeliczenie. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]).
 - JEDNO MIEJSCE SKALI: `zbudujUklad(seed, { orbity })` — jednostka AU mapy × N: odległości planet od Słońca, promienie
   i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary planet, ringów i Słońca, księżyce przy
-  planetach, start przy ringu Ziemi i kukły — bez zmian. `zbudujUklad` bez opcji = ×1 (czysty rachunek mapy, bit w bit
-  jak przed skalą — test); wynik `uklad.skalaOrbit`. Liczby ×10: `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
+  planetach, start przy ringu Ziemi i kukły — bez zmian. `zbudujUklad` bez opcji = ×1; wynik `uklad.skalaOrbit`.
 - NAPĘD (rdzeń): skala idzie rozkazem `kule(lista, pas, { skala })` → `NapedGracza.ustawSkale(N)`: plan skoku
   `tuneSkokuSkali` (człon drogi / N, krótki odcinek i granice prędkości × N — skok N razy dłuższy trwa tyle samo), skok
-  kursem × N, hipercruise RĘCZNY (O) × N (prędkość, przyspieszenie, hamowanie). Odcinki hipercruise'u TRAVEL TO są
+  kursem × N, dawny hipercruise ręczny × N (prędkość, przyspieszenie, hamowanie). Odcinki hipercruise'u TRAVEL TO są
   < `minWarp` (objazd ciała — długość z rozmiaru ciał) i lecą prędkością z tabeli (`_hcSkala(1)`); inaczej objazd Ziemi
-  skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem prędkości. Testy napędu (`swiat()` w
+  skracał podróż o ~10 s. Źródło prędkości: `driveModes.js`. Testy napędu (`swiat()` w
   `tests/napedGry.test.mjs`) liczą w skali gry.
 - WYJŚCIE ZE SKOKU w punkcie przy każdej prędkości: droga rampy liczona tak, jak przejdzie ją okręt krokami (`_drogaRampy` —
   rampa prowadzi prędkością z końca kroku, Euler gubi (v₀ − vWyjścia) · dt / 2: ×1 ~1 tys. j., ×10 ~10 tys. j.); prędkość
-  kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia. Dolot w mini-symulacji: ~1 j. od punktu w ×1, ×5, ×10.
+  kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia.
 - KAMERA: `farMax` w obiekcie kamery (`utworzKamere(W, H, { farMax })`, `start.js`: `KAMERA_GRY.farMax` × N).
 - CEL „Pas asteroid”: tylko szczyty pól o gęstości > 0 (skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa).
   Listę liczy wątek pasa; bez niej cel to środek szerokości pasa.
@@ -465,7 +468,7 @@ paths:
 
 ## Co nie działa (do decyzji / następnych kroków)
 
-- Hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny) — bez smug gwiazd i bez strug
+- Dawny hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny) — bez smug gwiazd i bez strug
   dysz MAIN w opływie (okręty szkieletu nie zgłaszają dysz `HyperFlow.nozzle`). Niebo ma stać (plan § 4 „Niebo
   nieruchome”), więc wrażenie prędkości hipercruise'u trzeba dać efektem napędu — dziś za słabe (do decyzji).
 - Tafla kilwatera leży na płaszczyźnie z = 0 wokół statku: okręt na wysokości (do ±1000 j. w zwykłym locie) ma ją pod

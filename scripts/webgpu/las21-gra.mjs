@@ -2,7 +2,7 @@
 //   node scripts/webgpu/las21-gra.mjs [--out .tmp/las21/a] [--kadry grunt,nisko,…] [--pomiar] [--czesci]
 //     [--lot 24 --krok 4] [--width 2560 --height 1440] [--chmury 0|1] [--gra]
 // --pomiar   czas karty: wersje na przemian w tej samej chwili, 10% najkrótszych klatek (mediana) w ms
-// --las gesty,dawny    to samo dla lasu, trawa stoi wtedy na `nowa`
+// --las gesty,przestrzenny,dawny    to samo dla lasu, trawa stoi wtedy na `nowa`
 // --trawa nowa,dawna   każdy kadr z każdą trawą (przełącznik F2), pomiar na przemian
 // --bez wzór dodatkowy zrzut bez siatek roślin o nazwie pasującej do wzoru (np. "trawa|kępy": sam grunt)
 // --ukryj wzór siatki schowane przez cały przebieg, np. "drzewa|buk|zagajniki" do porównań samej łąki
@@ -100,6 +100,11 @@ async function przebieg(args) {
       await wybierz(t);
       await zegar(i);
       await js('await h.runFrames(8)');
+      if (args.las && i === 0 && (t === 'gesty' || t === 'przestrzenny')) {
+        const siatki = await js("return window.__rosliny.filter(o => o.visible && o.name.includes('gęsty las, obrazki')).map(o => o.name)");
+        const oczekiwana = 'Planeta 21 — gęsty las, obrazki' + (t === 'przestrzenny' ? ' przestrzenne' : '');
+        if (siatki.length !== 1 || siatki[0] !== oczekiwana) throw new Error(n + ': oczekiwano ' + oczekiwana + ', widać ' + JSON.stringify(siatki));
+      }
       const nazwa = n + (t ? '-' + t : '') + (args.lot ? '-' + String(i).padStart(3, '0') : '');
       await screenshotPng(cdp, join(out, nazwa + '.png'));
       if (args.bez) {
@@ -120,6 +125,10 @@ async function przebieg(args) {
         return kl.map((l,i)=>{ const ms=l.map(f=>C.gpuFrameMsOf(f)).filter(t=>t>=0).sort((a,b)=>a-b), w=u=>+(ms[Math.floor(u*(ms.length-1))]??-1).toFixed(2); return [W[i][0], w(.1), w(.5), ms.length]; });`, 120000);
       console.log('  karta [ms]:', raport[n].gpu.map(([a, d, s]) => `${a} ${d} (${s})`).join(' | '));
     }
+    // Pierwszy wybór materiału może zdarzyć się po wstępnym sprawdzeniu, nawet w ostatnim kadrze serii.
+    const koniec = await js('const s=h.stats(); return {sync:s.pipelineSync,nazwy:s.pipelineSyncNazwy,bledy:s.bledy}');
+    Object.assign(w, koniec);
+    if (w.sync || w.bledy.length) { console.error(n, koniec); zle++; }
   }
   if (args.js) console.log('js:', JSON.stringify(await js(String(args.js))));
   writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));

@@ -7,8 +7,8 @@ const D = new Float64Array(2);
 /** Rozrzut końców zerwanej belki [j./s]. */
 const ROZPRYSK = 18;
 
-/** Zrywa belki i niszczy płyty w kapsule. out = [zerwane belki, zniszczone płyty, najbliższe trafienie 0…1 odcinka albo 2]. */
-export function tnijKadlub(ok, x, y, z, B, r, czas, out) {
+/** Zrywa belki i niszczy płyty w kapsule (`lam` — łamanie okrętów: płyty na brzegu dostają dziury zamiast znikać w całości). out = [zerwane belki, zniszczone płyty, najbliższe trafienie 0…1 odcinka albo 2]. */
+export function tnijKadlub(ok, x, y, z, B, r, czas, out, lam = null) {
   // Test całych belek chwyta też długie przęsła, których oba węzły leżą po przeciwnych stronach rzazu.
   const m = ok.model, X = ok.X, sz = ok.sz, maska = ok.maskaCiecia, r2 = r * r;
   const dx = B[0] - x, dy = B[1] - y, dz = B[2] - z, dl2 = dx * dx + dy * dy + dz * dz;
@@ -37,12 +37,14 @@ export function tnijKadlub(ok, x, y, z, B, r, czas, out) {
     if (st.stan[o] !== 0) continue;
     const t = _wKapsule(C, P, o, x, y, z, dx, dy, dz, dl2, r2);
     if (t < 0) continue;
+    if (lam !== null) { traf = Math.min(traf, t); continue; }
     st.hp[o] = 0; st.ukryj(o); np++; traf = Math.min(traf, t);
   }
+  if (lam !== null) np = lam.wiazka(ok, x, y, z, B, r);
   if (nb || np) {
     ok.wymusBelki = ok.liniaBrudna = ok.brylyBrudne = true;
     if (ok.wn) ok.wn.kadlubBrudny = true;
-    ok.ostatniStyk = czas;
+    ok.ostatniStyk = ok.ostatnieTrafienie = czas;
   }
   out[0] = nb; out[1] = np; out[2] = traf;
   return out;

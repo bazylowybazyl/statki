@@ -109,6 +109,15 @@ test('gra: kursor prowadzi reflektor, prąd, skok i dok gaszą, trafienie mruga'
   assert.ok(L.some((l) => l[POLE.RODZAJ] === RODZAJ.REFLEKTOR && obrazy[l[POLE.OKRET]] !== gracz && l[POLE.I] > 0), 'Bellator też świeci');
   assert.equal(swieci(L, RODZAJ.SZUKACZ).length, 0, 'domyślnie wyłączony');
 
+  const kadlub = (lista) => swieci(lista, RODZAJ.PODSWIETLENIE).map((q) => [q[POLE.X], q[POLE.Y], q[POLE.Z], q[POLE.CB]]);
+  assert.equal(ctx.przelaczniki.wartosc('lampyKadluba'), 'obecne');
+  ctx.przelaczniki.ustaw('lampyKadluba', 'kierunkowe');
+  const po = kadlub(klatka());
+  assert.equal(po.length, kadlub(L).length);
+  assert.notDeepEqual(po, kadlub(L));
+  ctx.przelaczniki.ustaw('lampyKadluba', 'obecne');
+  assert.deepEqual(kadlub(klatka()), kadlub(L));
+
   assert.equal(modulSwiatel.akcja('lot.naprzod', ctx), false); assert.equal(modulSwiatel.akcja('okret.reflektor', ctx), true);
   // miejsce na wysokości okrętu, przed dziobem i w prawo (okręt patrzy na północ); kursor stoi na jego rzucie
   const cel = [p[0] + 900, p[1] + 2600, p[2]], e = rzutNaEkran(c, u.X + cel[0], u.Y + cel[1], cel[2]);

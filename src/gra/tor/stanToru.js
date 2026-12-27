@@ -5,29 +5,15 @@ import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, naPowrocie, nrDrogi, utworzTr
 import { utworzTraseSieci21 } from '../../game/tor21/siec21.js';
 import { POWER_STARTUP } from '../../game/shipPower.js';
 import { dokadJedzie, zegar } from './opisKolei.js';
-import { nazwaObwodu, nazwaPowrotu, rozjazdyWlaczone } from './rozjazd.js';
-
-/**
- * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. Domyślnie WŁĄCZONY: kolej stoi
- * w ringu razem z miastami, dworcami i dokiem, a miejsce startu wybiera sama lista. Własne pole zapisu, bo dawne „wyłączony” znaczyło „nie zaczynaj
- * na platformie”, a nie „ring bez kolei”. TYMCZASOWY: czeka na ocenę dokowania, potem wpis znika, a tor zostaje.
- */
-export const PRZELACZNIK_TORU = Object.freeze({
-  id: 'torRingu', poleZapisu: 'torRingu.wRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wlaczony',
-  opis: 'Szybka kolej ringu Terra Novy. Szyny leżą na pokładzie od strony kosmosu: U wzywa platformę tam, gdzie akurat lecisz, stacja sadza na niej okręt i go wyłącza, W rusza. Zjazd pod pokład, tunel pod miastem, odkryty tor do 90 km/s i Palma Nova po ok. 70 s. E zmienia cel, S hamuje. Z Palma Nova ta sama kolej wraca do portu przy R01. Pierwsza stacja, PORT, stoi zaraz za bramą, przy której zaczyna się gra.',
-  opcje: Object.freeze([{ wartosc: 'wylaczony', etykieta: 'wyłączony' }, { wartosc: 'wlaczony', etykieta: 'włączony' }])
-});
-
-/** Czy gracz włączył tor. Bez wpisu w rejestrze (dema, testy ze skróconym rejestrem) — nie. */
-export const torWlaczony = (R) => !!R?.ma?.(PRZELACZNIK_TORU.id) && R.wartosc(PRZELACZNIK_TORU.id) === 'wlaczony';
+import { nazwaObwodu, nazwaPowrotu } from './rozjazd.js';
 
 /**
  * Przerwa w mieście na tor i, z rozjazdami, tunel pod miastem A (`orbita.tunelA`: otwory rampy portu, ściana kadłuba przy Bramie, szlaki kanału nad rampą). Wołać z wejściem układu
  * stoczni, PRZED `ukladStoczni`: kadłub i listy miasta czytają je przy budowie.
  */
 export function otworzPrzerwe(R, wejscie) {
-  const o = wejscie?.orbita; if (!o || !torWlaczony(R)) return;
-  ustawPrzerwe21(o); o.tunelA = rozjazdyWlaczone(R);
+  const o = wejscie?.orbita; if (!o) return;
+  ustawPrzerwe21(o); o.tunelA = true;
 }
 /** Trasa toru na orbicie `o`: z rozjazdami razem z siecią kolei w mieście A, w tym samym układzie lewej strony, który rysuje pokład (`o.lewa21`). */
 export const trasaToru = (o, start = PRZESLO_STARTU) => (o.tunelA ? utworzTraseSieci21(o, { start, ...(o.lewa21 ? { lewa: o.lewa21 } : null) }) : utworzTrase21(o, { start }));

@@ -16,11 +16,6 @@ import { UkladCiagow } from '../../game/propaganda/ukladCiagow.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 
-export const PRZELACZNIK_PROPAGANDY = Object.freeze({
-  id: 'ekranyRingu', nazwa: 'Ekrany na ringu', krotko: 'ekrany', opis: 'Hasła, widoki i flota na ścianach kanału, nawisie, pałacach, bramach i wieżowcach ringu Terra Novy, a z włączonym torem także na Bramie, zejściu, Akwedukcie, Klifie i w tunelu.',
-  opcje: Object.freeze([{ wartosc: 'wl', etykieta: 'Włączone' }, { wartosc: 'wyl', etykieta: 'Wyłączone' }]), domyslna: 'wl', tryb: 'przeladuj'
-});
-
 /** Arkusz ekranu z zestawu toru (`tor21.js`, pole `ekrany`) jako same liczby: brzegi wzdłuż czytania, dół i góra w osiach części toru. */
 export function arkuszToru({ id, strona, u, siatka, przesla }) {
   const p = siatka.pos, y = [0, 0], z = [Infinity, -Infinity];
@@ -46,7 +41,9 @@ export const modulPropagandy = {
   prop: null, tor: null, czola: null, kolej: null,
 
   async start(ctx) {
-    this.prop = this.tor = this.czola = this.kolej = null; const orbita = modulStoczni.uklad?.droga?.orbita, wybor = ctx.przelaczniki?.dodaj?.(PRZELACZNIK_PROPAGANDY) ?? 'wyl'; if (!orbita || wybor !== 'wl') return;
+    this.prop = this.tor = this.czola = this.kolej = null;
+    const orbita = modulStoczni.uklad?.droga?.orbita;
+    if (!orbita) return;
     const [{ Propaganda3D }, { wczytajDzielnice21 }] = await Promise.all([import('../../3d/propaganda/propaganda3D.js'), import('../../3d/ringStocznia/daneDzielnic21.js')]);
     const { domy, mapa } = await wczytajDzielnice21(); mapa.dispose(); const montaz = modulStoczni.uklad.droga.montaz, tor = await this._ekranyToru(ctx), uklad = new UkladCiagow({ orbita, plan: rozwiniecie21(orbita), montaz, domy, kolej: tor ? zapowiedziKolei(ctx.tor.trasa.siec) : [] });
     const p = new Propaganda3D({ core: ctx.Core3D, slonce: modulStoczni.obraz.U.slonce, nosniki: false }).dodajCiagi({ srodek: modulStoczni.uklad.srodekRingu, orbita, uklad, dach: () => modulStoczni.obraz?.tunel?.visible !== false,

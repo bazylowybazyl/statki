@@ -82,6 +82,8 @@ export function utworzWejscie() {
     pudla: { n: 0, dane: new Float64Array(MAX_PUDEL * 12) },
     /** Siła snopów w próżni (przełącznik w grze): 1 — delikatne. */
     snopy: 1,
+    /** Atlas i Aquila — oprawy dobrane do uskoków pancerza. */
+    kierunkowe: false,
     /** 0 niska, 1 średnia, 2 wysoka, 3 ultra. */
     jakosc: 2,
     /**

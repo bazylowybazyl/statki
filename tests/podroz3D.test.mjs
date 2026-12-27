@@ -7,7 +7,7 @@ import { ukladZLotem } from '../src/gra/planeta21/planetyLotu.js';
 import { celePodrozy, kuleFizyki, pasFizyki } from '../src/gra/naped/kule.js';
 import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { planujTrase, trasaWolna } from '../src/okrety-szkielet/naped/trasa.js';
+import { planujTrase, punktPrzyCiele, trasaWolna } from '../src/okrety-szkielet/naped/trasa.js';
 import { NAPED, slizgPoWyjsciu } from '../src/okrety-szkielet/naped/automat.js';
 import { PION } from '../src/okrety-szkielet/lot.js';
 import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
@@ -28,12 +28,13 @@ function podrozeZnad(uklad, skad, dokad, n) {
     const z = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - z * z), f = i * 2.399963, d = A.R + A.atm + 6000;
     const S = utworzSym(kule, { x: A.x + Math.cos(f) * r * d, y: A.y + Math.sin(f) * r * d, z: z * d, yaw: i }, pas);
     S.n.ustawSkale(uklad.skalaOrbit); S.n.ustawCel({ id: dokad }); S.n.lec();
+    // nad płaszczyzną gry kończy się dolot na Ziemię (ring mija górą) i na olbrzymy (nad chmurami po dziennej stronie)
+    const wys = punktPrzyCiele(B, S.st).z;
     let t = 0;
     do { S.krok(); t += DT; } while (t < 240 && (S.n.podroz || t < 0.1));
     const o = S.n.ostatniaPodroz;
     assert.ok(o && !S.n.podroz, `${skad} → ${dokad}, miejsce ${i} (z ${z.toFixed(2)}): brak przylotu, etap ${S.n.podroz?.etap}`);
-    // pod ringiem Terra Novy dolot kończy się nad płaszczyzną gry, żeby minąć ring górą
-    w.z = Math.max(w.z, Math.abs(S.st.z - (B.nadRingiem ?? 0))); w.blad = Math.max(w.blad, o.blad); w.czas = Math.max(w.czas, t);
+    w.z = Math.max(w.z, Math.abs(S.st.z - wys)); w.blad = Math.max(w.blad, o.blad); w.czas = Math.max(w.czas, t);
     w.bryla = Math.min(w.bryla, S.log.minOdBryly); w.nad = Math.max(w.nad, Math.abs(dl(S.st, B) - B.rOmin - 6000));
   }
   return w;
@@ -50,6 +51,35 @@ test('TRAVEL TO znad całej kuli, także z biegunów, kończy się w punkcie dol
   for (const [a, b, n] of [['mars', 'earth', 40], ['earth', 'luna', 16], ['luna', 'mercury', 16], ['mars', 'mars', 10]]) sprawdz(podrozeZnad(duzy, a, b, n), `${a} → ${b}`);
   // dzisiejszy układ z Marsem w skali lotu (audyt `swiat-4`: 370 z 400 miejsc kończyło ponad 1 km od płaszczyzny)
   sprawdz(podrozeZnad(ukladZLotem(ZIARNO, 10, 'marsSol'), 'mars', 'earth', 24), 'dzisiejszy układ');
+});
+
+test('przylot: tarcza planety rośnie w kadrze kilka sekund, nie w ostatniej chwili', () => {
+  const uklad = zbudujDuzyUklad(ZIARNO), kule = kuleFizyki(uklad, OSIE), pas = pasFizyki(uklad, OSIE);
+  const port = celePodrozy(uklad, OSIE).find((c) => c.id === 'start').punkt;
+  for (const id of ['mars', 'luna', 'jupiter', 'neptune']) {
+    const S = utworzSym(kule, { x: port.x, y: port.y, z: 0, yaw: port.kurs }, pas), K = kule.find((k) => k.id === id), chwile = {};
+    S.n.ustawSkale(uklad.skalaOrbit); S.n.ustawCel({ id }); S.n.lec();
+    let t = 0;
+    do {
+      S.krok(); t += DT;
+      const kat = 2 * Math.asin(Math.min(1, K.R / dl(S.st, K))) * 180 / Math.PI;
+      for (const g of [3, 10, 90]) if (kat >= g) chwile[g] ??= t;
+    } while (t < 120 && (S.n.podroz || t < 0.1));
+    assert.ok(chwile[90] - chwile[3] > 4, `${id}: 3° → 90° w ${(chwile[90] - chwile[3]).toFixed(1)} s`);
+    assert.ok(chwile[90] - chwile[10] > 2.3, `${id}: 10° → 90° w ${(chwile[90] - chwile[10]).toFixed(1)} s`);
+  }
+});
+
+test('hipercruise ręczny: przy planecie najwyżej ×60 tabeli, w pustce pełna skala orbit, w dzisiejszym układzie bez zmian', () => {
+  const uklad = zbudujDuzyUklad(ZIARNO), kule = kuleFizyki(uklad, OSIE), Z = kule.find((k) => k.id === 'earth'), S = utworzSym(kule);
+  S.n.ustawSkale(uklad.skalaOrbit);
+  const przy = (d) => S.n._skalaHiperu({ x: Z.x + Z.R + d, y: Z.y, z: 0 });
+  assert.equal(przy(400000), NAPED.hiperPrzyCiele);
+  assert.equal(przy(5e6), NAPED.hiperPrzyCiele);
+  assert.ok(przy(3e7) > 2 * NAPED.hiperPrzyCiele && przy(3e7) < uklad.skalaOrbit);
+  assert.equal(S.n._skalaHiperu({ x: 0, y: 5e9, z: 0 }), uklad.skalaOrbit);
+  S.n.ustawSkale(10);
+  assert.equal(przy(400000), 10);
 });
 
 test('TRAVEL TO prawie w pion: dziób zostaje na dawnym kursie, a okręt i tak wyhamowuje', () => {

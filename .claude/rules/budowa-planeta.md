@@ -3,16 +3,35 @@ paths:
   - "dema/budowa-miasta.html"
   - "dema/budowa-miasta.js"
   - "dema/budowa-miasta/**"
-  - "tests/budowaNaPlanecie.test.mjs"
+  - "dema/ladowanie-cytadeli.html"
+  - "dema/ladowanie-cytadeli/**"
+  - "scripts/webgpu/ladowanie-cytadeli-demo.mjs"
+  - "tests/cytadela*.test.mjs"
+  - "tests/budowa*.test.mjs"
 ---
 
 # Budowa miasta na planecie
 
 ## Lądowanie Iglicy B na Planecie 21
 
-- Samodzielne demo `dema/ladowanie-cytadeli.html`, moduły w `dema/ladowanie-cytadeli/`.
-  Łączy model i dysze z budowy miasta z powierzchnią `planeta-seamless` oraz kamerą `src/gra/kamera.js`.
+- Domyślne wejście do budowy miasta prowadzi przez `dema/ladowanie-cytadeli.html`. Także
+  `dema/budowa-miasta.html` bez parametrów ani punktu przekierowuje na mapę lądowania.
+  Moduły w `dema/ladowanie-cytadeli/` łączą model i dysze z budowy miasta z powierzchnią
+  `planeta-seamless` oraz kamerą `src/gra/kamera.js`. Iglica leci automatycznie po własnym torze.
   Wymaga lokalnego eksportu Iglicy B opisanego poniżej. Uruchom przez Vite z WebGPU.
+- „Pomiń lot” przesuwa zegar na koniec tej samej trasy. Po przyziemieniu „Buduj miasto” otwiera
+  edytor w miejscu wybranym na mapie. „Skrócone lądowanie” pod wyborem trasy prowadzi do
+  osobnego wyboru przy rzece i krótkiej sekwencji przyziemienia (`#skrocone`).
+- `planeta.js` włącza `nowaTrawa` i `gestyLas` gry na Planecie 21. Kroki obliczeń wymagają
+  rozgrzewki oraz aktualizacji razem z chmurami i gazem. Bez modeli gęstego lasu pozostaje
+  obsługa roślinności z podstawowej sceny. Oświetlenie przy gruncie korzysta z kierunku
+  `SLONCE_LADOWISKA`. Podgląd, lot i postój przechodzą przez ten sam cel HDR, bloom i ACES
+  w Core3D. Mapa trafia wprost na ekran. Przed startem narysuj oba poziomy szczegółów kadłuba
+  z aktywną mapą cienia, także gdy model leży poza kadrem mapy.
+- `odczyty.js` podaje prędkość, pion, wysokość i pochylenie podstawy do przyrządów z gry
+  (`src/gra/planeta21/przyrzady.js`). Przy widoku poniżej 1200 × 640 panel używa liczb.
+  `skaner.js` dopasowuje płaszczyznę do próbek pod podporami. Wskaźniki i teren używają tego
+  samego `udzialStoku` podczas wyrównywania lądowiska. Opływ korzysta z palety `barwyPlazmy.js` gry.
 - Na mapie LPM obraca planetę, klik skanuje wybrany punkt, kółko przybliża. Alt przełącza mapę
   i widok cytadeli przed startem, podczas lotu włącza wolną kamerę. PPM obraca, Shift + PPM przesuwa,
   spacja zatrzymuje lot, H ukrywa panel. Powrót do mapy odtwarza stan wyboru.
@@ -23,10 +42,17 @@ paths:
   Zmiana widoczności karty i przerwa ponad sekundę zerują historię.
   Test `tests/cytadelaPerf.test.mjs` podaje sztuczny skok, a `--perf` w narzędziu dema
   sprawdza skróty i zapisuje kadry `perf-mapa` oraz `perf-lot`.
-- `scalKadlub.js` łączy sztywne części Iglicy osobno dla każdego poziomu szczegółów
+- W locie i w mieście `scalKadlub.js` łączy sztywne części Iglicy osobno dla każdego poziomu szczegółów
   i każdego ruchomego węzła. Wywołaj go po odczytaniu oryginalnych siatek przez opływ
   i tunel, przed dodaniem silników i efektów. Przy zmianie animacji sprawdź zbiór
   ruchomych węzłów i `tests/cytadelaPoszycie.test.mjs`.
+- Oba widoki Iglicy korzystają z `budowa-miasta/elewacjaCytadeli.js`. Na obu poziomach modelu
+  galerie Palma Novy omijają osiem doków na wysokości 79 m. Pancerz z orłem Terra Novy
+  dziedziczy ruch klapy, a ćwiartki pierścienia na dachu obracają się z pokrywami napędu.
+  `oknaCytadeli.js` odczytuje współrzędne pokoi z `oknaTn` (znormalizowane Uint16, 256 jednostek
+  na pokój). Siatki z pliku dostają ten sam atrybut wyzerowany, aby można je było scalać.
+  Tunel pomija `userData.elewacja` i pobiera kształt z GLB. Kontrola prześwitów, geometrii
+  i materiału w `tests/cytadelaElewacja.test.mjs`.
 - Demo lądowania cytadeli włącza `scenaPlanety` z opcją `zPrzelotem`. Od 120 km n.p.m.
   `przelot.js` rysuje kulę i tło, między 85 a 120 km materiał gruntu i tło mieszają oba
   widoki. Niżej pozostaje pełny model. Po wypieku frontów wykonaj raz `przelot.wypiek`.
@@ -113,10 +139,11 @@ paths:
 - Zapłon po wejściu w atmosferę wyznacza początek hamowania na torze lotu. `przyziemienie.js`
   podaje wysokość, czas od zapłonu i czas od kontaktu do `efektyPrzyziemienia` z budowy miasta.
   Moc optyczna 36 strug i rozlew przy gruncie są wspólne dla obu dem. Siła hamowania w symulacji
-  pozostaje niezależna. Na czas hamowania kolor liniowy trafia do celu HDR i bloomu Core3D.
-  Fala uderzeniowa przesuwa próbki obu obrazów. `sladSilnikow.js` daje osmalenie i obrzeże popiołu.
-  `pylNaStoku.js` przy starcie lotu pobiera z planety siatkę 65 × 65 wysokości dla pyłu i odblasku.
-  W budowie miasta podłoże efektów pozostaje płaskie.
+  pozostaje niezależna. Fala uderzeniowa przesuwa próbki obrazu i bloomu. `sladSilnikow.js` daje
+  osmalenie i obrzeże popiołu. `pylNaStoku.js` pobiera siatkę 65 × 65 wysokości dla odblasku.
+  W pełnym locie `podmuch.js` grupuje dysze w osiem sektorów i zasila objętościowy pył
+  z `podmuch3D.js` okrętów. Przy przewijaniu odtwarza z toru ostatnie 24 próbki co 0,1 s.
+  Krótkie podejście w edytorze zachowuje własny pył na płaskim podłożu.
 - `kadr.js` utrzymuje rzeczywistą skalę modelu. Po wyborze celu zmienia się punkt początku toru.
   Ikona pojazdu i łuk są widoczne na mapie tylko w trybie orbitalnym. Przy przejęciu kadru
   zmienia się odległość oka od pojazdu. Dane planety i trajektoria pozostają w double do odjęcia
@@ -133,13 +160,22 @@ paths:
   Kadry `niebo` i `niebo-obrot` pokazują obrót po lądowaniu z zatrzymaną pogodą.
   `--slad` zapisuje też przebicie z obu stron i porównuje widok z ziemi z zarośniętym prześwitem.
   `--ciagly` sprawdza także lot bez przewijania, `--orbitalny` wybiera podejście po łuku.
+  `--budowa` sprawdza wejście z budowy miasta, pominięcie drugiego lotu, zgodność skanu,
+  drogę od bramy i powrót z orbity. Kod shaderów sprawdza `node scripts/webgpu/wgsl-planety.mjs --tryby cytadela`.
   `--turbulencje` sprawdza 6144 sondy GPU przed i po projekcji, temperaturę, koncentrację
   elektronów, poświatę i bezruch pola na pauzie. Kadr `jonizacja` pokazuje odczyty panelu.
   `--film` zapisuje 5 s obrazu z kanwy dema w czasie rzeczywistym w `wejscie.webm`.
 
 ## Budowa miasta
 
-- START Z ORBITY (domyślny). `?start=dawny` zachowuje płaski poligon, obraz i materiał gruntu bez planety.
+- Po pełnym locie `ladowisko.js` przenosi tylko współrzędne w radianach w `#ladowisko=lon,lat`.
+  Podczas rozgrzewki edytora worker odtwarza pole Planety 21, ponawia skan i liczy mapę
+  (`mapaLadowiska.js`, 769 × 769 co 20 m). Środek wypada dokładnie w miejscu kontaktu.
+  Wysokości służą do obliczeń i oświetlenia. Siatka budowy i drogi pozostają płaskie.
+  Zasięg lasu i wilgotność korzystają z `src/game/planeta21/pokrycie.js` jak w locie.
+  Edytor rozmieszcza pojedyncze drzewa i trawę własnymi partiami z maskami zabudowy.
+  Po locie korony są zielone, paletę zmienia przycisk w „Wygląd”. Test `tests/budowaPoLocie.test.mjs`.
+- START SKRÓCONY. `?start=dawny` zachowuje płaski poligon, obraz i materiał gruntu bez planety.
   W `dema/budowa-miasta/` kontroler `startZOrbity.js` prowadzi od orbity przez zejście i lądowanie do budowy
   i z powrotem (DOM, „Pomiń”, `__budowa.planeta`). `planeta3D.js` ma oddzielną scenę i RenderPipeline, wspólny
   renderer, kamerę orbity / lotu i planetę generatora bez jego miast. `miejscePlanety.js` liczy układ, słońce, porę,
@@ -159,7 +195,7 @@ paths:
   (wyjazd i powrót do POKÓJ), kadr budowy. 0 pipeline'ów sync w przebiegu. PUŁAPKI: przy własnym `positionNode` three
   przypisuje `positionLocal` = wynik `positionNode` — we fragmencie surowy `attribute('position')`; szum przesuwany
   „od środka” (q / |q| · t) to wzór biegunowy (szprychy z góry).
-  WYŁĄCZONE: wejście w atmosferę (żar osłony, płaszcz plazmy, iskry, smugi klap, płaska warstwa chmur, ujęcia wejścia)
+  W SKRÓCONYM PODEJŚCIU WYŁĄCZONE: wejście w atmosferę (żar osłony, płaszcz plazmy, iskry, smugi klap, płaska warstwa chmur, ujęcia wejścia)
   — kod w `atmosfera3D.js` i fazy 4–5 w `ladowanieModelu.js` (`atmosfera: true`); strona go nie ładuje ani nie rozgrzewa.
   Decyzja użytkownika 2026-12-11: „trzeba to zrobic porzadnie… ja chce miec cala fizyke z tym zwiazana, przebjanie sie
   przez chmure, powietrze nie paski a prawidziwe wolumetryczne, majstersztyk a nie slop :) wiec na pozniej. Zostawmy

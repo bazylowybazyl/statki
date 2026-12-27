@@ -16,6 +16,16 @@ function magazyn(start = {}) {
 }
 const WPIS_NA_ZYWO = () => ({ id: 'ton', nazwa: 'Tony', opis: 'próba', opcje: [{ wartosc: 'aces', etykieta: 'ACES' }, { wartosc: 'agx', etykieta: 'AgX' }], domyslna: 'aces', tryb: 'naZywo' });
 
+test('panel bitwy przechowuje wybór poza listą F2', () => {
+  const m = magazyn(), R = utworzRejestr({ magazyn: m });
+  R.dodaj({ ...WPIS_NA_ZYWO(), panel: 'floty' });
+  R.dodaj(PRZELACZNIK_SKALI_UKLADU);
+  assert.deepEqual(R.lista().map(p => p.id), ['orbity']);
+  assert.deepEqual(R.lista('floty').map(p => p.id), ['ton']);
+  assert.ok(R.ustaw('ton', 'agx'));
+  assert.equal(utworzRejestr({ magazyn: m }).dodaj({ ...WPIS_NA_ZYWO(), panel: 'floty' }), 'agx');
+});
+
 test('rejestr: bez zapisu i adresu — domyślna; lista w kolejności rejestracji', () => {
   const R = utworzRejestr({ magazyn: magazyn() });
   assert.equal(SKALA_UKLADU_DOMYSLNA, 10, 'skala ×10 na stałe (decyzja użytkownika 2026-12-14)');
@@ -113,7 +123,7 @@ test('panel: F2 bez kolizji i bez domyślnej przeglądarki, moduł na liście, �
   assert.equal(akcjaZbocza('F2'), 'przelaczniki.panel');
   assert.ok(KODY_BEZ_DOMYSLNEJ.has('F2'));
   assert.match(sciagaKlawiszy(), /F2 przełączniki/);
-  assert.match(readFileSync(new URL('../src/gra/moduly.js', import.meta.url), 'utf8'), /modulInterfejsu, modulPrzelacznikow\]/);
+  assert.match(readFileSync(new URL('../src/gra/moduly.js', import.meta.url), 'utf8'), /modulInterfejsu, modulOdczucia, modulPrzelacznikow\]/);
   assert.equal(adresBezParametru('http://x/gra.html?orbity=5&ziarno=3', 'orbity'), 'http://x/gra.html?ziarno=3');
   assert.equal(adresBezParametru('http://x/gra.html', 'orbity'), null);
   // moduł bez DOM (Node): start nie rzuca, akcja przełącza stan, linia HUD z odchyleń

@@ -121,7 +121,16 @@
 <div id="dlugosc"></div>
 <div id="errors"></div>
 <div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
-<script type="module" src="/dema/budowa-miasta.js"></script>
-<script type="module" src="/dema/budowa-miasta/ui/pasek.js"></script>
+<script type="module">
+  import { odczytajLadowisko } from './budowa-miasta/ladowisko.js';
+  // Pełne podejście jest domyślne. Zachowujemy osobny start skrócony,
+  // dawny poligon i adresy narzędzi budowy.
+  if (!location.search && location.hash !== '#skrocone' && !odczytajLadowisko(location.hash)) {
+    location.replace('./ladowanie-cytadeli.html');
+  } else {
+    await import('./budowa-miasta.js');
+    await import('./budowa-miasta/ui/pasek.js');
+  }
+</script>
 </body>
 </html>

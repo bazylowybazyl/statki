@@ -95,12 +95,12 @@ def kanal():
 
 def wyrzutnia():
     """Tylna ściana kanału: cztery rury torped w ramie."""
-    W.nowa('Broń', 'Wyrzutnia torped')
+    if W.POZIOM > 1:  # dalekie poziomy biorą całą kasetę z eksportu płyt
+        return
+    W.nowa('Broń', 'Wyrzutnia torped', (KROK + 5.7, 0, -2.5))
     z1 = float(P0(np.array(KROK))[2])
     b = float(B1(np.array(KROK))[1])
     W.pud(KROK - 1.2, 0, -10.6, z1 - .5, 2.4, 2 * b - .4, 'grafit', .2)
-    if W.POZIOM > 1:
-        return
     for s in (-1, 1):
         W.pud(KROK, s * (b - 1.0), -10.2, z1 - 1.0, 1.2, 1.3, 'popiel', .2)
         W.pud(KROK + .5, s * (b - 1.0), -4.5, .5, .5, .5, 'swiatlo', .05)

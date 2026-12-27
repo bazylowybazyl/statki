@@ -174,8 +174,9 @@ export class Superlaser extends BateriaDeimosa {
       const glebiej = w.od + w.v * w.czas;
       if (impuls) {
         m.doRamy(p[0], p[1], p[2], A); m.doRamy(p[0] + d[0] * glebiej, p[1] + d[1] * glebiej, p[2] + d[2] * glebiej, B);
-        tnijKadlub(o, A[0], A[1], A[2], B, r, sc.czas, _w);
+        tnijKadlub(o, A[0], A[1], A[2], B, r, sc.czas, _w, sc.lamanie === 'jak2d' ? sc.lam : null);
         s.belki += _w[0]; s.plyty += _w[1];
+        if (_w[0] && sc.lamanie === 'jak2d') sc.lam.nacietyWiazka(o, A[0], A[1], A[2], B);
       }
       if (!trafil) { trafil = o; s.ix = p[0] + d[0] * w.od; s.iy = p[1] + d[1] * w.od; s.iz = p[2] + d[2] * w.od; }
       if (glebiej < w.do) koniec = Math.min(zas, glebiej);

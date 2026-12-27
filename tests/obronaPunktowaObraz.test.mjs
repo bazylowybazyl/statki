@@ -6,15 +6,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 test('przełączniki PD: opcje = tryby rdzenia, domyślne; wygląd CIWS = odmiany receptury', async () => {
-  const { PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS } = await import('../src/gra/walka/przelaczniki.js');
+  const { PRZELACZNIK_OBRONY_PUNKTOWEJ } = await import('../src/gra/walka/przelaczniki.js');
   const { TRYB_PD } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
   const { WYGLAD_CIWS, WYGLAD_CIWS_DOMYSLNY } = await import('../src/3d/weapons/recipes.js');
   assert.deepEqual(PRZELACZNIK_OBRONY_PUNKTOWEJ.opcje.map((o) => o.wartosc).sort(), Object.values(TRYB_PD).sort());
   assert.equal(PRZELACZNIK_OBRONY_PUNKTOWEJ.domyslna, TRYB_PD.WSZYSCY);
   assert.equal(PRZELACZNIK_OBRONY_PUNKTOWEJ.tryb, 'naZywo');
-  assert.deepEqual(PRZELACZNIK_WYGLADU_CIWS.opcje.map((o) => o.wartosc).sort(), Object.keys(WYGLAD_CIWS).sort());
-  assert.equal(PRZELACZNIK_WYGLADU_CIWS.domyslna, WYGLAD_CIWS_DOMYSLNY);
-  assert.equal(PRZELACZNIK_WYGLADU_CIWS.tryb, 'naZywo');
+  assert.equal(WYGLAD_CIWS_DOMYSLNY, 'zloty');
 });
 
 test('wygląd CIWS: odmiana zmienia konfigurację pocisku w miejscu; barwa ciepła HDR; tabela efektów → receptura ciws', async () => {

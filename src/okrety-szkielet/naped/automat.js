@@ -44,6 +44,7 @@ import { hypercruiseLegSpool } from '../../data/driveModes.js';
 import { trasaPodrozy, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
 import { pozaWarstwa } from './dysk.js';
 import { SCIANY_NAPEDU } from './sciany.js';
+import { nowyHiperReczny, startHipera, krokHiperaRecznego, odczytHipera } from './hiperReczny.js';
 
 const DEG = Math.PI / 180;
 const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -82,6 +83,12 @@ export const NAPED = Object.freeze({
   plaszczyzna: 1000, katSkoku: 2 * DEG,
   /** skok zaczęty bliżej niż tyle promieni omijania od dużej planety nie zwalnia przy niej */
   znadCiala: 1.5,
+  /** [s] skok kończący się przy dużej planecie: odległość od jej środka maleje najwyżej e razy na tyle sekund, więc tarcza
+   *  rośnie w kadrze kilka sekund, a nie w ostatniej chwili przed rampą */
+  dolotTau: 1.5,
+  /** hipercruise ręczny przy dużej planecie: najwyżej ×60 tabeli, dalej mnożnik rośnie z odległością od powierzchni [s przy
+   *  prędkości z tabeli] do skali orbit */
+  hiperPrzyCiele: 60, hiperTau: 6,
   /** odsunięcie od ścian ringu przed obrotem: [j.] tak blisko miejsca, [j/s] i tak wolno okręt ma tam być, najszybszy lot, [s] po tylu rezygnuje */
   odsun: Object.freeze({ blisko: 60, wolno: 12, v: 260, najdluzej: 25 })
 });
@@ -123,7 +130,7 @@ export function slizgPoWyjsciu(v0, model) {
 function nowyWarp(chargeTime) {
   return {
     state: 'idle', charge: 0, chargeTime, chargeAngle: NaN, kat: 0, dir: { x: 1, y: 0, z: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
-    v: 0, prog: 0, vStart: 0, koniec: null, cel: { x: 0, y: 0, z: 0 }, cialoCelu: null, cialoStartu: null, kickT: -1, planCzas: 0, rodzaj: '', exitRamp: null, slide: false,
+    v: 0, prog: 0, vStart: 0, koniec: null, cel: { x: 0, y: 0, z: 0 }, cialoCelu: null, cialoStartu: null, cialoDolotu: null, kickT: -1, planCzas: 0, rodzaj: '', exitRamp: null, slide: false,
     vExit: 0
   };
 }
@@ -150,6 +157,9 @@ export class NapedGracza {
     this.skala = 1;
     this.skokKursem = NAPED.skokKursem;
     this.hc = createHypercruise();
+    this._lot3D = nowyHiperReczny();
+    this.reczny3D = null;
+    this._blokadaHipera = '';
     this.hiperId = o.hipercruise || drives.hypercruise;
     configureHypercruise(this.hc, this.hiperId, this.spec?.flightClass || 'supercapital');
     this.hiperSpec = hypercruiseSpec(this.hiperId, this.spec?.flightClass || 'supercapital');
@@ -196,7 +206,7 @@ export class NapedGracza {
   /**
    * SKALA ORBIT (podgląd `?orbity=N`, 2026-12-14): odległości między ciałami × N, rozmiary ciał bez zmian — prędkości warpa
    * i hipercruise'u × N, tak żeby CZAS podróży był jak w N = 1: warp — przelot, człon drogi, krótki odcinek i granice
-   * prędkości planu skoku (`tuneSkokuSkali`), skok kursem × N; hipercruise RĘCZNY (O) — prędkość, przyspieszenie
+   * prędkości planu skoku (`tuneSkokuSkali`), skok kursem × N; DAWNY hipercruise ręczny — prędkość, przyspieszenie
    * i hamowanie × N (ten sam profil w czasie). Odcinki hipercruise'u TRAVEL TO są krótsze niż `minWarp` (objazd ciała —
    * długość z rozmiaru ciał, bez skali) i lecą prędkością z tabeli (`_hcSkala(1)` przy starcie odcinka) — inaczej objazd
    * Ziemi skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem; mnożnik obok. Rampa wyjścia, ślizg i hamulec
@@ -219,6 +229,22 @@ export class NapedGracza {
     hc.vmax = hb.vmax * k; hc.accel = hb.accel * k; hc.decel = hb.decel * k;
   }
 
+  /**
+   * Mnożnik dawnego hipercruise'u ręcznego w miejscu `s`. Pełna skala orbit przy planecie przenosiłaby okręt na jej drugą stronę
+   * w ułamku sekundy, a hamowanie zaczynałoby się półtora promienia Ziemi nad gruntem.
+   */
+  _skalaHiperu(s) {
+    const N = this.skala, P = NAPED.hiperPrzyCiele;
+    if (!(N > P)) return N;
+    let d = Infinity;
+    for (const k of this.kule) {
+      if (!k.ladowanie) continue;
+      const x = k.x - s.x, y = k.y - s.y, z = k.z - s.z;
+      d = Math.min(d, Math.sqrt(x * x + y * y + z * z) - k.R);
+    }
+    return Math.min(N, Math.max(P, d / (NAPED.hiperTau * this._hcBaza.vmax)));
+  }
+
   /** Nazwa przeszkody na kursie (`promienDoKuli`). */
   _przeszkoda(r) { const n = r.kula.nazwa || r.kula.id; return r.dysk ? `pierścienie (${n})` : n; }
 
@@ -228,6 +254,8 @@ export class NapedGracza {
   resetuj() {
     this.warp = nowyWarp(WARP_DRIVE.chargeTime);
     resetHypercruise(this.hc);
+    this.reczny3D = null;
+    this._blokadaHipera = '';
     this.podroz = null; this._zadanie = null; this._startPodrozy = false; this._hiperRecznie = false; this._hiperWyjscie = this._hamuje = false;
   }
 
@@ -240,6 +268,16 @@ export class NapedGracza {
     if (wl && !this.blokadaSilnikow && (this.zajety() || this.podroz || this._zadanie || this._startPodrozy)) this.przerwij(BLOKADA_SILNIKOW);
     if (wl && !this.blokadaSilnikow) this._zglos(BLOKADA_SILNIKOW);
     this.blokadaSilnikow = wl;
+  }
+
+  /** Wynik wykrywania w scenie przed krokiem. Przechwyt działa także podczas zwykłego hamowania pod O. */
+  blokadaHipera(powod) {
+    this._blokadaHipera = HYPERCRUISE_TUNE.interruptible ? powod : '';
+    if (!this._blokadaHipera || !this.reczny3D || this.hc.interrupted) return;
+    dropHypercruise(this.hc, powod, true);
+    this.hc.interrupted = true;
+    this.hc.reason = powod;
+    this._zglos(powod);
   }
 
   /** Zajęty skokiem albo hipercruise'em (prowadzenie kinematyczne lub ładowanie / rozruch). */
@@ -313,12 +351,13 @@ export class NapedGracza {
   }
 
   /** O: hipercruise kursem (bez celu) albo wyjście z niego. */
-  przelaczHiper() {
+  przelaczHiper(tryb = 'swobodny') {
     if (this.hc.state !== HC_IDLE) { this._zadanie = 'wyjdzHiper'; return this._zglos('HIPERCRUISE: wyjście'); }
     if (this.zajety()) return this._zglos('HIPERCRUISE: napęd zajęty');
     if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     if (!(this.hc.vmax > 0)) return this._zglos('HIPERCRUISE: brak silnika');
-    return this._przygotujStart('hiperKursem') || 'HIPERCRUISE: rozruch';
+    if (tryb !== 'dawny' && this._blokadaHipera) return this._zglos(this._blokadaHipera);
+    return this._przygotujStart(tryb === 'dawny' ? 'hiperKursem' : 'hiper3D') || 'HIPERCRUISE: rozruch';
   }
 
   /** Koniec podróży (cel zostaje wybrany); trwający skok wychodzi rampą, hipercruise — wyjściem. */
@@ -343,6 +382,7 @@ export class NapedGracza {
     this._stan = stan;
     const o = this.wyj;
     o.kinematyka = false; o.duch = false; o.stery = null; o.omega = stan.omega; o.kat = 0;
+    o.reczny3D = null;
     o.vx = stan.vx; o.vy = stan.vy; o.vz = stan.vz;
     if (this.komunikat && this.czas - this.komunikat.t > NAPED.komunikatS) this.komunikat = null;
     if (!shipPowerOn(this._gracz) || engineBlocksDrive(this._gracz)) return o;
@@ -352,10 +392,17 @@ export class NapedGracza {
     else if (z === 'anulujLadowanie' && this.warp.state === 'charging') { this.warp.state = 'idle'; this.warp.charge = 0; if (this.podroz) this._koniecPodrozy(false, 'przerwane'); }
     else if (z === 'wyjdzHiper') this._wyjdzHiper('manual');
     else if (z === 'skokKursem') this._skokKursem(stan);
+    else if (z === 'hiper3D' && this._blokadaHipera) this._zglos(this._blokadaHipera);
+    else if (z === 'hiper3D') {
+      if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny');
+      this.reczny3D = this._lot3D;
+      startHipera(this.reczny3D, this.hc, stan);
+      this.licz.hiper++;
+    }
     else if (z === 'hiperKursem' && this._scianaNaKursie(stan, 'HIPERCRUISE')) { /* zostaje w locie zwykłym */ }
     else if (z === 'hiperKursem') { if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny'); this._hcSkala(this.skala); this._hiperKat = this._katDziobu(stan); engageHypercruise(this.hc, {}); this.licz.hiper++; this._hiperRecznie = true; }
     if (this._startPodrozy) { this._startPodrozy = false; this._zacznijPodroz(stan); }
-    // stery ręczne przejmują lot zwykły podróży (cel zostaje); skok i hipercruise — nietykalne (S w hipercruise'ie = wyjście)
+    // Stery przejmują zwykły lot podróży. S w dawnym ręcznym hipercruise = wyjście, w swobodnym zmniejsza prędkość.
     const rece = reka && (reka.naprzod || reka.wstecz || reka.lewo || reka.prawo || reka.bokL || reka.bokP ||
       reka.dziobGora || reka.dziobDol || reka.beczkaL || reka.beczkaP);
     const nietykalny = this.warp.state !== 'idle' || this._prowadzi() || this.hc.state === HC_SPOOL;
@@ -363,7 +410,7 @@ export class NapedGracza {
     // kurs z momentu dysz (gracz): bez dysz zwrotu w którąś stronę autopilot nie obróci albo nie zatrzyma okrętu
     const aK = this.alfaKursu;
     if (aK && this.podroz && !nietykalny && !(aK[0] > 0 && aK[1] > 0)) { this._koniecPodrozy(false, 'dysze zwrotu rozbite'); this._zglos('TRAVEL TO: dysze zwrotu rozbite'); }
-    if (reka && reka.wstecz && this.hc.state === HC_ACTIVE && !this.podroz) this._wyjdzHiper('brake');
+    if (reka && reka.wstecz && this.hc.state === HC_ACTIVE && !this.podroz && !this.reczny3D) this._wyjdzHiper('brake');
 
     this._krokWarpa(stan, dt);
     this._krokHipera(stan, reka, dt);
@@ -442,7 +489,12 @@ export class NapedGracza {
       const ease = prog * prog * (3 - 2 * prog);
       const zone = this._strefa(s.x, s.y);
       const fb = this._przelot(s, w.dir, w.cialoCelu, w.cialoStartu);
-      const vmax = w.cruise * warpSpeedFactor(zone, fb);
+      let vmax = w.cruise * warpSpeedFactor(zone, fb);
+      const K = w.cialoDolotu;
+      if (K) {
+        const kx = K.x - s.x, ky = K.y - s.y, kz = K.z - s.z;
+        vmax = Math.min(vmax, Math.sqrt(kx * kx + ky * ky + kz * kz) / NAPED.dolotTau);
+      }
       const vs = Math.min(w.vStart, vmax);
       const vNext = w.v + (vs + (vmax - vs) * ease - w.v) * Math.min(1, 6 * dt);
       // WYJŚCIE Z WYPRZEDZENIEM KROKU (przegląd 12-14): przy 400 tys. j/s krok to ~6,7 tys. j. — sprawdzenie przed ruchem
@@ -511,8 +563,13 @@ export class NapedGracza {
     // ciała po drodze (bez celu) względem punktu skoku: zwolnienie przy mijanych; strefa pasa wzdłuż kursu
     // Bez planety, znad której okręt rusza: przy dużej kuli cały objazd leży w jej strefie zwolnienia i trwałby kilka razy dłużej.
     const bodies = [];
-    w.cialoStartu = null;
+    w.cialoStartu = null; w.cialoDolotu = null;
     for (const k of this.kule) {
+      if (k.ladowanie) {
+        const cx = k.x - w.cel.x, cy = k.y - w.cel.y, cz = k.z - w.cel.z, z2 = (k.rOmin * NAPED.znadCiala) ** 2;
+        const sx = k.x - s.x, sy = k.y - s.y, sz = k.z - s.z;
+        if (cx * cx + cy * cy + cz * cz < z2 && sx * sx + sy * sy + sz * sz >= z2) w.cialoDolotu = k;
+      }
       if (k === w.cialoCelu) continue;
       const ox = k.x - s.x, oy = k.y - s.y, oz = k.z - s.z, along = ox * D.x + oy * D.y + oz * D.z;
       if (k.ladowanie && ox * ox + oy * oy + oz * oz < (k.rOmin * NAPED.znadCiala) ** 2) { w.cialoStartu = k; continue; }
@@ -537,6 +594,7 @@ export class NapedGracza {
 
   /** Wyjście z hipercruise'u: od razu albo, gdy droga hamowania kończy się w ringu, dopiero za jego ścianami (`_krokHipera`). */
   _wyjdzHiper(powod) {
+    if (this.reczny3D) { dropHypercruise(this.hc, powod); return; }
     if (this.sciany !== null && this.hc.state === HC_ACTIVE) this._hiperWyjscie = powod; else dropHypercruise(this.hc, powod, false);
   }
 
@@ -615,6 +673,16 @@ export class NapedGracza {
   _krokHipera(s, reka, dt) {
     const hc = this.hc, o = this.wyj;
     if (hc.state === HC_IDLE) return;
+    if (this.reczny3D) {
+      const koniec = krokHiperaRecznego(this.reczny3D, hc, s, reka, dt, this.kule, this.sciany?.ring, o);
+      if (koniec) {
+        this.reczny3D = null;
+        resetHypercruise(hc);
+        if (koniec !== 'manual') this._zglos(koniec);
+      }
+      return;
+    }
+    if (!hc.target && hc.state !== HC_DROP) this._hcSkala(this._skalaHiperu(s));
     const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     const p = this.podroz;
     let reszta = Infinity, align = 1;
@@ -630,18 +698,29 @@ export class NapedGracza {
       align = c > 0 ? c * c : 0;
     }
     o.kat = katCel;
-    // bezpiecznik kul: kula na kursie bliżej niż droga hamowania przechwytu → wyjście (hipercruise kursem)
-    if (hc.state === HC_ACTIVE) {
+    // O i S zaczynają łagodniejsze hamowanie, a A/D wciąż może skierować dziób na kulę.
+    let vWyjscia = HYPERCRUISE_TUNE.exitSpeed;
+    if (hc.state === HC_ACTIVE || (hc.state === HC_DROP && !hc.target)) {
       const r = promienDoKuli(s.x, s.y, s.z, ox, oy, oz, this.kule, this._ray);
       if (r.kula && r.t < hypercruiseStopDistance(hc, true) + NAPED.zapasKuli + hc.speed * dt * 2) {
-        dropHypercruise(hc, 'kula', true);
-        this._zglos(`HIPERCRUISE: ${this._przeszkoda(r)} na kursie — wyjście`);
+        if (!hc.interrupted) {
+          if (hc.state === HC_ACTIVE) dropHypercruise(hc, 'kula', true);
+          else { hc.interrupted = true; hc.reason = 'kula'; }
+          this._zglos(`HIPERCRUISE: ${this._przeszkoda(r)} na kursie — wyjście`);
+        }
+        if (!hc.target) {
+          // Po nagłym skręcie może zabraknąć miejsca nawet na hamowanie przechwytu.
+          const wolne = Math.max(0, r.t - NAPED.zapasKuli);
+          const a = hc.decel * HYPERCRUISE_TUNE.interruptDecelMul;
+          if (wolne <= vWyjscia * dt) vWyjscia = 0;
+          hc.speed = Math.min(hc.speed, Math.sqrt(vWyjscia * vWyjscia + 2 * a * wolne));
+        }
       }
     }
     if (this.sciany !== null && hc.state === HC_ACTIVE) this._hiperPrzyRingu(s, ox, oy, oz, dt); else if (hc.state !== HC_ACTIVE) this._hiperWyjscie = false;
     const zdarzenie = stepHypercruise(hc, {
       speed: v, zone: this._strefa(s.x, s.y), remaining: reszta, stopMargin: this.poHiperze.droga,
-      brake: false, align, thrust: 1
+      brake: false, align, thrust: 1, exitSpeed: vWyjscia
     }, dt);
     if (hc.state === HC_ACTIVE || hc.state === HC_DROP) {
       // kurs: z celem — dziób do celu (obrót × turnMul); bez celu — A / D gracza × turnMul
@@ -890,6 +969,8 @@ export class NapedGracza {
     if (r) { const R = m._rampa; for (const k of POLA_RAMPY) R[k] = r[k]; mw.exitRamp = R; } else mw.exitRamp = null;
     const h = m.hiper;
     h.state = hc.state; h.t = hc.t; h.spool = hc.spoolNow || hc.spool; h.speed = hc.speed; h.vmax = hc.vmax; h.vcap = hc.vcap; h.cel = !!hc.target;
+    h.interrupted = hc.interrupted && hc.state === HC_DROP;
+    odczytHipera(this.reczny3D, h);
     if (this.cel) { m._cel.id = this.cel.id; m._cel.nazwa = this.cel.nazwa; m.cel = m._cel; } else m.cel = null;
     if (p) {
       const P = m._podroz;

@@ -10,16 +10,14 @@
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
-import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
+import { PODEJSCIE_C, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { przelaczTryb, zoomStartu } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { zerujRezysera } from './rezyserRingu.js';
-import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
-import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
 import { KASKADY } from '../../game/slonce/kaskady.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
-import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
+import { otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
@@ -230,7 +228,7 @@ export const modulStoczni = {
     }
     const we = wejscieStoczni(ctx.uklad, omin, this.wariant);
     if (!we) { ctx.zglos?.('stocznia: brak ringu Ziemi'); return; }
-    otworzPrzerwe(R, we);     // tor szybkiego ruchu (F2): przerwa w mieście przed budową kadłuba i miasta
+    otworzPrzerwe(R, we);     // tor szybkiego ruchu: przerwa w mieście przed budową kadłuba i miasta
     await this.miastoRozrywki(ctx, R, we);
     this.uklad = ukladStoczni(we);
     if (!this.uklad.n) { ctx.zglos?.('stocznia: brak wolnego łuku przy starcie'); return; }
@@ -239,8 +237,7 @@ export const modulStoczni = {
       // Siatka świateł gry PRZED materiałami ringu (biorą ją przy tworzeniu).
       const { ustawSiatkeRingu, SWIATLO_RINGU } = await import('../../3d/ringStocznia/swiatloRingu.js');
       ustawSiatkeRingu(ctx.Core3D.fx?.grid);
-      const ustaw = (v) => { SWIATLO_RINGU.moc.value = SWIATLO_RINGU.lampy.value = v === 'nowe' ? 1 : 0; };
-      ustaw(R.dodaj({ ...PRZELACZNIK_SWIATLA_RINGU, przyZmianie: ustaw }));
+      SWIATLO_RINGU.moc.value = SWIATLO_RINGU.lampy.value = 1;
     }
     let porty = [];
     if (this.wariant === 'C') {
@@ -256,7 +253,7 @@ export const modulStoczni = {
       try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
       ustawMape(R);
-      await this.dodajOdbicia(R);
+      await this.dodajOdbicia();
       await startPolaRingu(ctx, this.uklad, this.obraz.przesla?.miasto?.zabudowa?.mapa);      // lampy ringu na kadłubach okrętów
     }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
@@ -265,8 +262,7 @@ export const modulStoczni = {
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
       this.kanal = ustawSwiatloKanalu;
-      const glebia = this.obraz.glebia, szybsze = (v) => { glebia.wlaczona = v === 'nowe'; };
-      if (glebia?.pary.length) szybsze(R.dodaj({ ...PRZELACZNIK_GLEBI_STOCZNI, przyZmianie: szybsze }));
+      if (this.obraz.glebia?.pary.length) this.obraz.glebia.wlaczona = true;
       const p = porty.find(port => port.p.id === 'R01')?.p;
       if (p) {
         const { ustawSwiatloDoku } = await import('../../3d/okretySzkielet/swiatloKadluba.js');
@@ -292,9 +288,9 @@ export const modulStoczni = {
     ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx).then(() => this.wypieczCienie(ctx)));
   },
 
-  // Palma Nova (F2 „Miasto rozrywki”): ujście w kadłubie i lista tego, co z dawnego miasta znika. Bez danych ring zostaje dawny.
+  // Palma Nova: ujście w kadłubie i lista tego, co z dawnego miasta znika. Bez danych ring zostaje dawny.
   async miastoRozrywki(ctx, R, we) {
-    if (!we.orbita || !miastoWlaczone(R)) return;
+    if (!we.orbita) return;
     try { otworzMiasto(R, we, await wczytajDaneMiasta()); } catch (e) { ctx.zglos?.('miasto rozrywki: ' + e.message); }
   },
 
@@ -316,8 +312,7 @@ export const modulStoczni = {
         if (nr !== this.nrKlatki) { nr = this.nrKlatki; wolna = okno.A === a && okno.B === b && !miasto.wToku(); a = okno.A; b = okno.B; }
         return wolna;
       };
-      const ustaw = (v) => C.ustawNowe(v === 'nowe');
-      ustaw(R.dodaj({ ...PRZELACZNIK_CIENI_SLONCA, przyZmianie: ustaw }));
+      C.ustawNowe(true);
     };
   },
   // Pod kurtyną, po odbiciach: pipeline'y i całe okna wokół miejsca startu. Błąd zostawia miasto przy dawnym cieniu.
@@ -373,13 +368,12 @@ export const modulStoczni = {
 
   // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka. Bramka
   // `gi` otwiera się dopiero po wypieku: puste tekstury znaczą „nie widać nieba” i miasto stałoby w czerni.
-  async dodajOdbicia(R) {
+  async dodajOdbicia() {
     const odbicia = this.obraz.przesla?.miasto.odbicia;
     if (!odbicia) return;
     const [{ GI }, { ustawPlanOka }, { SLONCE_TARASU }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js'), import('../../3d/ringStocznia/cienTarasu21.js')]);
-    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, slonceTarasu: SLONCE_TARASU.value, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
-    const ustaw = (v) => { o.nowe = v === 'nowe'; o.brama(); };
-    ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
+    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, slonceTarasu: SLONCE_TARASU.value, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, brama() { GI.gi.value = o.gotowe ? 1 : 0; } };
+    o.brama();
   },
 
   // Pod kurtyną, po wyborze podejścia: kamera nie ma jeszcze pozy, a okno odbicia Słońca sięga 9 km w obie strony, więc

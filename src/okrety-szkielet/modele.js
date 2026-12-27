@@ -7,7 +7,7 @@
 // gry (jak `uklad` w `scripts/statki-glb-gry.mjs`: x' = s·x + dx, y' = s·y + dy, z' = s·z).
 // `naped` — klasa kadłuba w tabeli lotu gry (`createDriveTransmission({ hullClass })`), także dla pilota AI.
 // `klasaWiez` — skala uzbrojenia na gniazdach z Blendera (domyślnie L). `mars` — okręt Marsa (podstawy wież zostają w obrazie,
-// dysze MAIN w barwie ARES); `wiezeZPodstawy` — skala wieży Marsa z promienia jej podstawy (`gniazda.js`).
+// dysze MAIN w barwie ARES); `wiezeZPodstawy` — skala wieży z promienia jej podstawy (`gniazda.js`).
 // `oczko` — ile razy rzadsza jest mapa wysokości i siatki styku okrętu dużo większego od reszty (`oczkoModelu`).
 // `kursOgnia: 'sila'` — pilot NPC ustawia okręt tak, żeby strzelała największa SIŁA ognia, nie najwięcej luf (`burtyModelu`, `ai/mozg.js`):
 // okręt z dwiema wielkimi kulami i dziesięcioma małymi walczy dziobem, bo obie wielkie sięgają tylko na wprost.
@@ -50,9 +50,14 @@ export const MODELE_SZKIELETU = Object.freeze({
   'pancernik-mars': Object.freeze({ nazwa: 'Pancernik Marsa', kat: `${B}/pancernik-mars`, glb: 'pancernik-mars-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.7, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
   'niszczyciel-mars': Object.freeze({ nazwa: 'Niszczyciel M-07', kat: `${B}/niszczyciel-mars`, glb: 'niszczyciel-mars-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', twardosc: 0.55, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
   'fregata-mars': Object.freeze({ nazwa: 'Fregata M-14', kat: `${B}/fregata-mars`, glb: 'fregata-mars-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', twardosc: 0.45, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
-  bellator: Object.freeze({ nazwa: 'Bellator', kat: `${B}/pancernik-tn`, glb: 'pancernik-tn-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 }),
-  hasta: Object.freeze({ nazwa: 'Hasta', kat: `${B}/niszczyciel-tn`, glb: 'niszczyciel-tn-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', klasaWiez: 'M', twardosc: 0.5, stabilizator: 2 }),
-  custos: Object.freeze({ nazwa: 'Custos', kat: `${B}/fregata-tn`, glb: 'fregata-tn-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2 }),
+  // Eskorta Aquili z `scripts/blender/eskorta_tn.py`. Wieńce wyznaczają skalę kul i działek na każdej klasie.
+  'pancernik-tn': Object.freeze({ nazwa: 'Pancernik TN', kat: `${B}/pancernik-tn-aquila`, glb: 'pancernik-tn-aquila-plyty.glb', uklad: null, naped: 'battleship', lotGracza: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2, wiezeZPodstawy: true, kursOgnia: 'sila' }),
+  'niszczyciel-tn': Object.freeze({ nazwa: 'Niszczyciel TN', kat: `${B}/niszczyciel-tn-aquila`, glb: 'niszczyciel-tn-aquila-plyty.glb', uklad: null, naped: 'destroyer', lotGracza: 'destroyer', klasa: 'niszczyciel', klasaWiez: 'M', twardosc: 0.5, stabilizator: 2, wiezeZPodstawy: true, kursOgnia: 'sila' }),
+  'fregata-tn': Object.freeze({ nazwa: 'Velox', kat: `${B}/fregata-tn-aquila`, glb: 'fregata-tn-aquila-plyty.glb', uklad: null, naped: 'frigate', lotGracza: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2, wiezeZPodstawy: true, kursOgnia: 'sila' }),
+  // Złomiarze zachowują klucze i ścieżki starych kadłubów, z których korzystają również dema.
+  bellator: Object.freeze({ nazwa: 'Bellator', kat: `${B}/pancernik-tn`, glb: 'pancernik-tn-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2, zlomiarze: true }),
+  hasta: Object.freeze({ nazwa: 'Hasta', kat: `${B}/niszczyciel-tn`, glb: 'niszczyciel-tn-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', klasaWiez: 'M', twardosc: 0.5, stabilizator: 2, zlomiarze: true }),
+  custos: Object.freeze({ nazwa: 'Custos', kat: `${B}/fregata-tn`, glb: 'fregata-tn-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2, zlomiarze: true }),
   frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn`, glb: 'frachtowiec-tn-plyty.glb',
     uklad: Object.freeze({ s: 0.556632, dx: 2.186, dy: 0 }), naped: 'battleship', klasa: 'frachtowiec', twardosc: 0.3, stabilizator: 2 }),
   // Jacht turystyczny Terra Novy z `scripts/blender/supercapital_tn_sport/jacht/eksport_j.py`: szklane dachy i galerie, przedziały
@@ -75,9 +80,11 @@ export const GRACZ_ZAPASOWY = 'bellator';
  * Adresy trzech plików modelu. `rzadki` — szkielet i płyty profilu „rzadki” z Blendera (podkatalog `rzadki/`, 12-10;
  * GLB ten sam, lista obiektów płyt w tej samej kolejności); okręt bez tych plików zostaje przy pełnym szkielecie.
  */
-export function plikiModelu(klucz) {
-  const m = MODELE_SZKIELETU[klucz];
-  return { szkielet: `${m.kat}/szkielet-fizyka.json`, plyty: `${m.kat}/plyty.json`, glb: `${m.kat}/${m.glb}`,
+export function plikiModelu(klucz, grodzieBellatora = false) {
+  const m = klucz === 'bellator' && grodzieBellatora
+    ? { kat: `${B}/pancernik-tn-grodzie`, glb: 'pancernik-tn-grodzie-plyty.glb' } : MODELE_SZKIELETU[klucz];
+  return { ...(klucz === 'bellator' && { taran: `${m.kat}/${m.glb.replace('-plyty.glb', '-lod1.glb')}` }),
+    szkielet: `${m.kat}/szkielet-fizyka.json`, plyty: `${m.kat}/plyty.json`, glb: `${m.kat}/${m.glb}`,
     rzadki: { szkielet: `${m.kat}/rzadki/szkielet-fizyka.json`, plyty: `${m.kat}/rzadki/plyty.json` } };
 }
 
@@ -118,7 +125,8 @@ export function stabilizatorModelu(klucz) {
  */
 // Okręty Marsa: klasa TN × ~1,2 (dłuższe kadłuby: pancernik 700 j., M-07 320 j., M-14 160 j.).
 export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'augusta-tn': 4200000, 'olimp-mars': 5000000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
-  'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000, 'jacht-tn': 36000 });
+  'fregata-mars': 12000, 'pancernik-tn': 50000, 'niszczyciel-tn': 25000, 'fregata-tn': 10000,
+  bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000, 'jacht-tn': 36000 });
 export function masaGryModelu(klucz) {
   const m = MASY_GRY[klucz] ?? MODELE_SZKIELETU[klucz]?.masaGry;   // obiekt próbny niesie masę we własnym wpisie
   return Number.isFinite(m) && m > 0 ? m : null;
@@ -143,6 +151,64 @@ export function twardoscModelu(klucz) {
  * Okręt bez wpisu dostaje rozstaw z automatu w chwili wczytania. Obudowy dysz w modelu — późniejsza praca w Blenderze.
  */
 export const DYSZE_MODELI = Object.freeze({
+  // Eskorta Aquili. Pary na jednolitych blachach poza obrotem wież, kołnierze i strugi sprawdza okretTn.
+  'pancernik-tn': Object.freeze({ pion: Object.freeze([
+    { x: 247.16, y: 83.41, z: 36.47, nx: 0.2651, ny: -0.0329, nz: 0.9637, r: 5.1 },
+    { x: 247.16, y: -83.41, z: 36.47, nx: 0.2651, ny: 0.0329, nz: 0.9637, r: 5.1 },
+    { x: 248.76, y: 81.78, z: -19.46, nx: -0.0253, ny: -0.0285, nz: -0.9993, r: 5.1 },
+    { x: 248.76, y: -81.78, z: -19.46, nx: -0.0253, ny: 0.0285, nz: -0.9993, r: 5.1 },
+    { x: 12.39, y: 50.67, z: 38.94, nx: -0.1427, ny: 0.1087, nz: 0.9838, r: 5.1 },
+    { x: 12.39, y: -50.67, z: 38.94, nx: -0.1427, ny: -0.1087, nz: 0.9838, r: 5.1 },
+    { x: 64.78, y: 63.31, z: -64.9, nx: 0.0496, ny: 0.2054, nz: -0.9774, r: 5.1 },
+    { x: 64.78, y: -63.31, z: -64.9, nx: 0.0496, ny: -0.2054, nz: -0.9774, r: 5.1 },
+    { x: -230.33, y: 40.08, z: 37.4, nx: -0.1245, ny: 0.0568, nz: 0.9906, r: 5.1 },
+    { x: -230.33, y: -40.08, z: 37.4, nx: -0.1245, ny: -0.0568, nz: 0.9906, r: 5.1 },
+    { x: -233.39, y: 85.34, z: -51.57, nx: -0.1718, ny: 0.1643, nz: -0.9713, r: 5.1 },
+    { x: -233.39, y: -85.34, z: -51.57, nx: -0.1718, ny: -0.1643, nz: -0.9713, r: 5.1 }
+  ]), bok: Object.freeze([
+    { x: 205.64, y: 136.46, z: 12.01, nx: 0.3552, ny: 0.812, nz: 0.4631, r: 5.1 },
+    { x: 205.64, y: -136.46, z: 12.01, nx: 0.3552, ny: -0.812, nz: 0.4631, r: 5.1 },
+    { x: -216.2, y: 138.07, z: -1.81, nx: 0.155, ny: 0.9839, nz: -0.089, r: 5.1 },
+    { x: -216.2, y: -138.07, z: -1.81, nx: 0.155, ny: -0.9839, nz: -0.089, r: 5.1 }
+  ]) }),
+  'niszczyciel-tn': Object.freeze({ pion: Object.freeze([
+    { x: 112.96, y: 19.91, z: -0.23, nx: 0.2406, ny: 0.5871, nz: 0.773, r: 2.45 },
+    { x: 112.96, y: -19.91, z: -0.23, nx: 0.2406, ny: -0.5871, nz: 0.773, r: 2.45 },
+    { x: 99.52, y: 19.31, z: -13.02, nx: 0.1448, ny: 0.5013, nz: -0.8531, r: 2.45 },
+    { x: 99.52, y: -19.31, z: -13.02, nx: 0.1448, ny: -0.5013, nz: -0.8531, r: 2.45 },
+    { x: 5.36, y: 35.74, z: 9.17, nx: -0.1685, ny: 0.6778, nz: 0.7157, r: 2.45 },
+    { x: 5.36, y: -35.74, z: 9.17, nx: -0.1685, ny: -0.6778, nz: 0.7157, r: 2.45 },
+    { x: -0.57, y: 7.64, z: -28.17, nx: 0.0186, ny: 0.1898, nz: -0.9816, r: 2.45 },
+    { x: -0.57, y: -7.64, z: -28.17, nx: 0.0186, ny: -0.1898, nz: -0.9816, r: 2.45 },
+    { x: -105.71, y: 48.11, z: 26.29, nx: -0.1304, ny: 0.2777, nz: 0.9518, r: 2.45 },
+    { x: -105.71, y: -48.11, z: 26.29, nx: -0.1304, ny: -0.2777, nz: 0.9518, r: 2.45 },
+    { x: -113.09, y: 34.65, z: -25.19, nx: -0.143, ny: -0.0281, nz: -0.9893, r: 2.45 },
+    { x: -113.09, y: -34.65, z: -25.19, nx: -0.143, ny: 0.0281, nz: -0.9893, r: 2.45 }
+  ]), bok: Object.freeze([
+    { x: 64.11, y: 38.62, z: -2.57, nx: 0.2958, ny: 0.9492, nz: -0.1071, r: 1.8 },
+    { x: 64.11, y: -38.62, z: -2.57, nx: 0.2958, ny: -0.9492, nz: -0.1071, r: 1.8 },
+    { x: -114.78, y: 62.14, z: -11.77, nx: -0.0646, ny: 0.8206, nz: -0.5678, r: 2.45 },
+    { x: -114.78, y: -62.14, z: -11.77, nx: -0.0646, ny: -0.8206, nz: -0.5678, r: 2.45 }
+  ]) }),
+  'fregata-tn': Object.freeze({ pion: Object.freeze([
+    { x: 46.76, y: 9.02, z: 9.9, nx: 0.1831, ny: 0.0005, nz: 0.9831, r: 1 },
+    { x: 46.76, y: -9.02, z: 9.9, nx: 0.1831, ny: -0.0005, nz: 0.9831, r: 1 },
+    { x: 47.93, y: 8.03, z: -10.06, nx: 0.1098, ny: 0.4899, nz: -0.8649, r: 1.25 },
+    { x: 47.93, y: -8.03, z: -10.06, nx: 0.1098, ny: -0.4899, nz: -0.8649, r: 1.25 },
+    { x: -11.56, y: 14.96, z: 13.8, nx: 0.0823, ny: 0.087, nz: 0.9928, r: 1.25 },
+    { x: -11.56, y: -14.96, z: 13.8, nx: 0.0823, ny: -0.087, nz: 0.9928, r: 1.25 },
+    { x: -1.28, y: 8.43, z: -12.46, nx: 0.0447, ny: 0.5832, nz: -0.8111, r: 1.25 },
+    { x: -1.28, y: -8.43, z: -12.46, nx: 0.0447, ny: -0.5832, nz: -0.8111, r: 1.25 },
+    { x: -31.92, y: 14.18, z: 16.66, nx: 0.099, ny: -0.0759, nz: 0.9922, r: 1.25 },
+    { x: -31.92, y: -14.18, z: 16.66, nx: 0.099, ny: 0.0759, nz: 0.9922, r: 1.25 },
+    { x: -47.48, y: 13.44, z: -14.55, nx: -0.0255, ny: 0.3411, nz: -0.9397, r: 1.25 },
+    { x: -47.48, y: -13.44, z: -14.55, nx: -0.0255, ny: -0.3411, nz: -0.9397, r: 1.25 }
+  ]), bok: Object.freeze([
+    { x: 51.15, y: 16.19, z: -0.43, nx: 0.2058, ny: 0.9746, nz: -0.0886, r: 1.25 },
+    { x: 51.15, y: -16.19, z: -0.43, nx: 0.2058, ny: -0.9746, nz: -0.0886, r: 1.25 },
+    { x: -29.49, y: 24.61, z: 1.23, nx: 0.0815, ny: 0.9953, nz: -0.053, r: 1.25 },
+    { x: -29.49, y: -24.61, z: 1.23, nx: 0.0815, ny: -0.9953, nz: -0.053, r: 1.25 }
+  ]) }),
   // jacht: rozstaw z automatu stawiałby dysze na szklanym dachu, więc miejsca na blachach są wpisane
   'jacht-tn': Object.freeze({ pion: Object.freeze([
     { x: 174.4, y: 12, z: 1.4, nx: 0.109, ny: -0.089, nz: 0.99, r: 2.6 },

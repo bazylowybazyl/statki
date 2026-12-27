@@ -50,10 +50,10 @@ export class HologramKokpitu {
   }
 
   /** Bryła i linie z LOD okrętu gracza; false — zostają same liczby (`stat.blad` mówi, czego brakuje). */
-  async zbuduj(fiz, uwagi) {
+  async zbuduj(fiz, uwagi, grodzieBellatora = false) {
     const ok = fiz.gracz, K = ok ? ksztaltTarczy(ok.d) : null, lod = {};
     if (!K) { this.stat.blad = 'brak okrętu gracza albo tarczy modelu'; return false; }
-    await wczytajLod([ok.d.klucz], (k, l, ab) => { lod[l] = ab; }, uwagi, [1, 2]);
+    await wczytajLod([ok.d.klucz], (k, l, ab) => { lod[l] = ab; }, uwagi, [1, 2], grodzieBellatora);
     if (!lod[1] || !lod[2]) { this.stat.blad = `brak LOD 1 / 2 (${ok.d.klucz})`; return false; }
     const t0 = performance.now(), P0 = ok.model.P0;
     let bryla, linie;
@@ -67,6 +67,15 @@ export class HologramKokpitu {
     this.stat.budowaMs = Math.round(performance.now() - t0);
     this.wl = true;
     return true;
+  }
+
+  async zwolnij() {
+    const h = this.holo;
+    this.wl = false;
+    this.okret = null;
+    await this._rozgrzewka;
+    h?.zwolnij();
+    this.holo = null;
   }
 
   /** Błąd obrazu hologramu: gaśnie do przeładowania strony, na pasie zostają liczby. */
@@ -122,7 +131,7 @@ export class HologramKokpitu {
     const t0 = performance.now(), { fiz } = o, ok = fiz.gracz;
     if (!this._rozgrzany) {
       this._rozgrzany = true;
-      Core3D.warmup.run('hologram okrętu', () => h.rozgrzej()).catch((e) => this.zgas(`rozgrzewka — ${e?.stack || e}`));
+      this._rozgrzewka = Core3D.warmup.run('hologram okrętu', () => h.rozgrzej()).catch((e) => this.zgas(`rozgrzewka — ${e?.stack || e}`));
     }
     this.czas += o.dt;
     if (!this.wl || !o.widac || !ok) {

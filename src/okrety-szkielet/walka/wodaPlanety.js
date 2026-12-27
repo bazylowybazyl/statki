@@ -16,6 +16,8 @@ import { DT } from '../stale.js';
 
 /** Rekord trafienia w wodę: punkt 3 (świat), kierunek lotu 3, prędkość, broń, rodzaj (`RODZAJ`), strzelec, siła 0…1, poziom lustra [m]. */
 export const ZD_WODA = 12;
+/** Oderwana płyta: punkt na wodzie w świecie, rozmiar i prędkość wejścia [m/s]. */
+export const ZD_ODLAMEK = 5;
 
 const STROMO = 1.2;        // wznoszenie terenu [m/m], którego rzadkie pytania nie przeoczą
 const NAJDALEJ = 0.25;     // [s] najdłuższa przerwa nad planetą (rakieta skręca i przyspiesza)
@@ -131,5 +133,54 @@ export class WodaPlanety {
     this.poziom = G.h;
     S[3] -= x / r * d; S[4] -= y / r * d; S[5] -= z / r * d;
     return d;
+  }
+}
+
+// Odcinki ze swobodnego lotu, także po wygaśnięciu testów z kadłubami. Przed zmianą
+// prędkości w krokPlytWraku, w tym samym rytmie 15 Hz. Sam pomiar nie rusza płyty.
+export class OdlamkiWWodzie {
+  constructor() {
+    this.zd = new Float64Array(32 * ZD_ODLAMEK);
+    this.n = 0;
+    this.S = new Float64Array(6);
+    this.test = new WodaPlanety(0);
+  }
+
+  krok(sc) {
+    this.n = 0;
+    const p = sc.planeta21;
+    if (!p?.pole || p.pole.gaz || p.pole.profil?.regolit) return;
+    const co = Math.max(1, Math.round(1 / (15 * DT))), grupa = sc.stat.kroki % co;
+    const { k } = p, R2 = k.R ** 2, gora2 = (k.R + szczyt(k)) ** 2, S = this.S;
+    for (const ok of sc.okrety) {
+      const s = ok.stan, L = s.wolne, V = s.wv, P = s.lotP0;
+      for (let i = grupa; i < L.length; i += co) {
+        const o = L[i], j = 3 * o, wiek = sc.czas - s.lotT0[o];
+        if (s.stan[o] !== 1 || s.montaz?.[o] || !(wiek > 0)) continue;
+        const vx = V[j], vy = V[j + 1], vz = V[j + 2], dt = Math.min(co * DT, wiek);
+        const x = P[j] + wiek * vx - k.x, y = P[j + 1] + wiek * vy - k.y, z = P[j + 2] + wiek * vz;
+        const r2 = x * x + y * y + z * z, pion = x * vx + y * vy + z * vz;
+        if (r2 > gora2 || pion >= 0) continue;
+        const v2 = vx * vx + vy * vy + vz * vz;
+        if (r2 + dt * (dt * v2 - 2 * pion) <= R2) continue;
+        // Na morzu tylko jeden odcinek przecina poziom zero. Wyżej są też jeziora i rzeki.
+        // Prześwit daje dolną granicę czasu do następnej próbki. Odbicie rozpoczyna nową prostą.
+        if (r2 > R2 && s.wodaOd[o] > sc.czas) continue;
+        S[3] = x + k.x; S[4] = y + k.y; S[5] = z;
+        const d1 = przeswit(p, S[3], S[4], z);
+        if (d1 > 0) {
+          s.wodaOd[o] = sc.czas + Math.min(NAJDALEJ, 0.6 * d1 / (Math.sqrt(v2) + 10));
+          continue;
+        }
+        S[0] = S[3] - vx * dt; S[1] = S[4] - vy * dt; S[2] = z - vz * dt;
+        const d0 = przeswit(p, S[0], S[1], S[2]);
+        s.wodaOd[o] = sc.czas + POD;
+        if (!(d0 > 0) || !this.test._przeciecie(p, S, d0, d1)) continue;
+        const a = this.n++ * ZD_ODLAMEK;
+        this.zd[a] = S[3]; this.zd[a + 1] = S[4]; this.zd[a + 2] = S[5];
+        this.zd[a + 3] = s.M.rozmiar[o]; this.zd[a + 4] = Math.sqrt(v2);
+        if (this.n * ZD_ODLAMEK === this.zd.length) return;
+      }
+    }
   }
 }

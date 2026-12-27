@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
+import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicNodeMaterial, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { scalKadlub } from '../dema/ladowanie-cytadeli/scalKadlub.js';
 
 test('partie Iglicy zachowują oba poziomy, rolę powierzchni i obrót wokół lokalnego zawiasu', () => {
@@ -11,6 +11,9 @@ test('partie Iglicy zachowują oba poziomy, rolę powierzchni i obrót wokół l
   const plyty = [2, 7].map(rola => {
     const g = new BoxGeometry(2, 3, 5);
     g.setAttribute('rolaTn', new Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(rola), 1));
+    const pokoje = new Uint16BufferAttribute(g.attributes.position.count * 2, 2, true);
+    pokoje.array.set([rola * 256, 48 * 256]);
+    g.setAttribute('oknaTn', pokoje);
     return g;
   });
   const oczekiwane = [];
@@ -49,6 +52,9 @@ test('partie Iglicy zachowują oba poziomy, rolę powierzchni i obrót wokół l
     const partia = siatki[0], a = partia.geometry.attributes;
     const j = (i % 2) * o.geometry.attributes.position.count;
     assert.equal(a.rolaTn.getX(j), o.geometry.attributes.rolaTn.getX(0));
+    assert.equal(a.oknaTn.normalized, true);
+    assert.equal(a.oknaTn.getX(j), o.geometry.attributes.oknaTn.getX(0));
+    assert.equal(a.oknaTn.getY(j), o.geometry.attributes.oknaTn.getY(0));
     assert.equal(partia.geometry.index.count, 2 * o.geometry.index.count);
     const v = new Vector3().fromBufferAttribute(a.position, j).applyMatrix4(partia.matrixWorld);
     assert.ok(v.distanceTo(pozycje[i]) < 1e-5);

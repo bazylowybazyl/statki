@@ -44,17 +44,6 @@ export const OBRAZ_RAKIET = Object.freeze({
     grot: Object.freeze([0.22, 0.52, 1]) })
 });
 
-/**
- * Grubość smug, płomieni i kadłubków względem dema (przełącznik w grze „Smugi rakiet”, na żywo — dane instancji, bez nowego
- * pipeline'u). Demo patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j. — przy ×1 smuga ma 1–2 px; domyślnie ×2.
- */
-export const PRZELACZNIK_SMUG_RAKIET = Object.freeze({
-  id: 'smugiRakiet', nazwa: 'Smugi rakiet', krotko: 'smugi rakiet',
-  opis: 'Grubość smug dymu, płomieni i kadłubków rakiet względem dema lotu nad miastem: ×1 — jak w demie (z oddalonej kamery cienkie), ×2, ×3.',
-  opcje: Object.freeze([1, 2, 3].map((k) => Object.freeze({ wartosc: k, etykieta: k === 1 ? '×1 jak w demie' : `×${k}` }))),
-  domyslna: 2, tryb: 'naZywo'
-});
-
 export class ObrazRakiet {
   constructor(ctx) {
     this.ctx = ctx;
@@ -82,7 +71,7 @@ export class ObrazRakiet {
     // parametry obrazu na broń (indeks karty → `parametryRakiety`: wymiary, płomień, dym z tabeli `RAKIETY` + zapłon z karty;
     // sama tabela nie ma `zaplon` — narastanie płomienia wychodziło NaN, a NaN w buforze połówkowym rysuje się na czarno)
     this._par = new Map();
-    this.skala = PRZELACZNIK_SMUG_RAKIET.domyslna;   // grubość względem dema (przełącznik „Smugi rakiet”)
+    this.skala = 2;
     this._g = [0, 0];
     this._swiatlo = (x, y, z, r, g, b, moc, zasieg) => {
       const p = fizykaNaGre(this.ctx.u, x, y, this._g);
@@ -93,24 +82,7 @@ export class ObrazRakiet {
   }
 
   start() {
-    // przełącznik „Smugi rakiet” (nowe smugi biorą nową grubość; lecące — od następnego punktu: szerokość smugi jest przy jej starcie)
-    const R = this.ctx.przelaczniki;
-    if (R && typeof R.dodaj === 'function') {
-      if (!R.ma?.('efektyRakiet')) R.dodaj({
-        id: 'efektyRakiet', nazwa: 'Efekty rakiet i bomb', krotko: 'rakiety i bomby',
-        opis: 'Klawisze 3, 5 i 6. Porównaj smugi, płomienie i wybuchy. Dla porównania trafień salwy oddaj nową salwę.',
-        opcje: [{ wartosc: 'nowe', etykieta: 'nowe' }, { wartosc: 'dawne', etykieta: 'dawne' }],
-        domyslna: 'nowe', tryb: 'naZywo'
-      });
-      const zastosuj = (v) => { this.skala = Number(v) > 0 ? Number(v) : 1; };
-      try { zastosuj(R.ma?.(PRZELACZNIK_SMUG_RAKIET.id) ? R.wartosc(PRZELACZNIK_SMUG_RAKIET.id) : R.dodaj({ ...PRZELACZNIK_SMUG_RAKIET, przyZmianie: zastosuj })); } catch (e) { this.ctx.zglos?.(`przełącznik smug rakiet: ${e?.stack || e}`); }
-    }
     Core3D.warmup.add({ name: 'rakiety: smugi, płomienie, kadłubki (kamera 3D)', objects: () => this.efekty.siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
-  }
-
-  get nowe() {
-    const p = this.ctx.przelaczniki;
-    return !p?.ma?.('efektyRakiet') || p.wartosc('efektyRakiet') !== 'dawne';
   }
 
   /** Reset świata (F9): rakiety i smugi precz. */
@@ -135,7 +107,7 @@ export class ObrazRakiet {
     const f = Math.max(0, Math.min(1, (doOka - O.grotBlisko) / (O.grotDaleko - O.grotBlisko))), dal = f * f * (3 - 2 * f), bl = 1 - dal;
     if (bl > 0) {
       const o2 = (0.7 + 1.5 * narast) * L;
-      e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * o2, y - ey * o2, z - ez * o2, 2.7 * R, 0.02, 0.2, 1, 6.5 * bl * moc * mig, this.nowe ? 4 : 3);
+      e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * o2, y - ey * o2, z - ez * o2, 2.7 * R, 0.02, 0.2, 1, 6.5 * bl * moc * mig, 4);
     }
     if (dal > 0) {
       e.swiatlo(x + ex * a, y + ey * a, z + ez * a, x - ex * b, y - ey * b, z - ez * b, 1.5 * R, 0.62, 0.9, 1, 5.2 * dal * moc * mig, 3);
@@ -171,7 +143,7 @@ export class ObrazRakiet {
       e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
       e.glowaSladu(r.slad, nx, ny, nz);
     }
-    e.swiatlo(x, y, z, x - ex * D, y - ey * D, z - ez * D, szer * 0.62, 0.02, 0.2 + 0.1 * dal, 1, P.plomien.jasn * narast * (0.2 + 0.16 * dal), this.nowe ? 4 : 0);
+    e.swiatlo(x, y, z, x - ex * D, y - ey * D, z - ez * D, szer * 0.62, 0.02, 0.2 + 0.1 * dal, 1, P.plomien.jasn * narast * (0.2 + 0.16 * dal), 4);
   }
 
   /**
@@ -186,13 +158,13 @@ export class ObrazRakiet {
     let jest = dysze?.nDym > 0;
     for (let i = 0; i < W.n; i++) if (W.rodzaj[i] === RODZAJ.RAKIETA && !BRON_MASZYN[W.bron[i]]) { jest = true; break; }
     if (!jest && !this.rak.size && !this.trafienia.n && !e.aktywne) { this.czas = czasObrazu; return; }
-    const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
+    const uplyw = Number.isFinite(this.czas) ? Math.max(0, czasObrazu - this.czas) : 0;
+    const dt = Math.min(0.1, uplyw);
     this.czas = czasObrazu;
     scenaNaFizyke(ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.pocz);
     this.grupa.position.set(this.pocz[0], this.pocz[1], this.pocz[2]);
     this.grupa.updateMatrixWorld(true);
-    const nowe = this.nowe;
-    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], nowe);
+    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], true);
     if (dysze?.nDym > 0 && dt > 0) dysze.emitujDym(e, dt);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
@@ -219,8 +191,7 @@ export class ObrazRakiet {
         if (swieca && narast > 0 && swiatel < S.najwiecej && this._swiatlo(x, y, z, S.grot[0], S.grot[1], S.grot[2], S.moc * narast * mig, S.zasieg * s)) swiatel++;
         continue;
       }
-      if (nowe) e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 3, narast, 1.3 * mig);
-      else e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 0.5, 0.52, 0.55, OBRAZ_RAKIET.kadlubekEm);
+      e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 3, narast, 1.3 * mig);
       wLocie++;
       if (t < P.zaplon) continue;
       // smuga od zapłonu, płomień i łuna dyszy (migocze) — `dema/miasto-lot/rakiety.js`
@@ -239,24 +210,21 @@ export class ObrazRakiet {
       }
       if (P.rodzaj === 'hydra' || P.rodzaj === 'micro') {
         const szer = P.plomien.szer * s, mikro = P.rodzaj === 'micro';
-        e.swiatlo(nx, ny, nz, nx-ex*L, ny-ey*L, nz-ez*L, szer*0.56, 1, mikro ? 0.1 : 0.39, 0.04, P.plomien.jasn*narast, nowe ? 4 : 0);
-        e.swiatlo(nx, ny, nz, nx, ny, nz, szer*1.35, 1, 0.07, 0.015, 2.1*narast*mig, nowe ? 3 : 2);
+        e.swiatlo(nx, ny, nz, nx-ex*L, ny-ey*L, nz-ez*L, szer*0.56, 1, mikro ? 0.1 : 0.39, 0.04, P.plomien.jasn*narast, 4);
+        e.swiatlo(nx, ny, nz, nx, ny, nz, szer*1.35, 1, 0.07, 0.015, 2.1*narast*mig, 3);
         continue;
       }
-      if (nowe) {
+      {
         const szer = P.plomien.szer * s;
         e.swiatlo(nx, ny, nz, nx - ex * L, ny - ey * L, nz - ez * L, szer * 0.52, 1, 0.23, 0.024, P.plomien.jasn * narast * 0.57, 4);
         e.swiatlo(nx, ny, nz, nx, ny, nz, szer * 1.26, 1, 0.28, 0.04, 1.85 * narast * mig, 3);
-        continue;
       }
-      e.swiatlo(nx, ny, nz, nx - ex * L, ny - ey * L, nz - ez * L, P.plomien.szer * s * 0.5, 1.0, 0.5, 0.16, P.plomien.jasn * narast, 0);
-      e.swiatlo(nx, ny, nz, nx, ny, nz, P.plomien.szer * s * 1.4, 1.0, 0.55, 0.2, 2.2 * narast, 2);
     }
     this.rak.forEach(this._koniec);
     this.trafienia.rysuj(e, czasObrazu, swieca ? this._swiatlo : null);
     const ks = ctx.okr3d?.kierunekSlonca, SL = this._slonce;
     if (ks) { SL[0] = ks.x; SL[1] = ks.y; SL[2] = ks.z; }
-    e.klatka(dt, K, ks ? SL : null);
+    e.klatka(dt, K, ks ? SL : null, uplyw);
     const st = e.stats(this._statEfektow);
     this.stat.wLocie = wLocie; this.stat.slady = st.slady; this.stat.poswiaty = st.poswiaty; this.stat.kadlubki = st.kadlubki;
   }

@@ -105,8 +105,8 @@ test('skalowanie z L: Atlas większy i dłużej niż Bellator; rozmiary w L, cza
   assert.ok(skalaCzasu(1) >= STROJENIE.czasZakres[0] && skalaCzasu(1e6) <= STROJENIE.czasZakres[1]);
 });
 
-test('palety: trzy barwy, rampa stygnięcia gaśnie od bieli, wszystkie wiersze skończone', () => {
-  assert.deepEqual([...NAZWY_PALET], ['pomaranczowy', 'zielony', 'blekitny']);
+test('palety gry i dema, rampa stygnięcia gaśnie od bieli, wszystkie wiersze skończone', () => {
+  assert.deepEqual([...NAZWY_PALET], ['pomaranczowy', 'bialy', 'czerwony', 'zielony', 'blekitny']);
   const N = 64, R = daneRampy(N);
   NAZWY_PALET.forEach((p, w) => {
     const a = ekran([...R.subarray(4 * w * N, 4 * w * N + 3)]); assert.ok(Math.min(...a) > 250, `${p}: ${a}`);
@@ -257,9 +257,8 @@ test('klej przy planecie: kula ognia hamuje, nie schodzi pod ziemię, a fala ref
   ctx.fiz.atmosfera = null; o.przedRenderem(10.7, { cel: [u.X, u.Y, 0] }); assert.equal(klatki.at(-1), null, 'w próżni jak dawniej');
 });
 
-test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje trwające wybuchy, reset czyści', async () => {
-  const { ObrazWybuchuReaktora, PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
-  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+test('barwa reaktora zależy od modelu, równoczesne wybuchy zachowują własne barwy', async () => {
+  const { ObrazWybuchuReaktora, paletaReaktora } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
   class Atrapa {
     constructor({ rodzic }) { this.rodzic = rodzic; this.L = []; this.klatki = []; }
     async przygotuj() { this.gotowy = true; }
@@ -272,9 +271,8 @@ test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje
   const fale = [], ctx = { u: { X: 1000, Y: 2000 }, okr3d: { grupa: new THREE.Group() }, impulsReaktora: (...a) => fale.push(a) };
   const o = new ObrazWybuchuReaktora(ctx, { core: { cameraPersp: 'kamera' }, autorzy: [autor('a'), autor('b')] });
   await o.start();
-  assert.equal(o.aktywny, false, 'wariant dawny — nowy obraz nie bierze zdarzeń');
-  o.ustawWariant('a');
-  const ok = { id: 7, model: { zRamy: (x, y, z) => [x + 500, y, z], bodies: [{ vel: { x: 30, y: 0, z: 0 } }] } };
+  assert.equal(o.aktywny, true);
+  const ok = { id: 7, d: { klucz: 'bellator' }, model: { zRamy: (x, y, z) => [x + 500, y, z], bodies: [{ vel: { x: 30, y: 0, z: 0 } }] } };
   o.detonacja(ok, 1, 2, 3, 600, 50, 102);
   const A = o.obrazy.get('a'), B = o.obrazy.get('b'), w = A.L[0];
   assert.deepEqual([w.x, w.y, w.z, w.vx, w.L, w.t0, w.paleta], [501, 2, 3, 30, 600, 50, 'pomaranczowy']);
@@ -283,8 +281,10 @@ test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje
   o.przedRenderem(51, { cel: [1100, 2200, 5] });
   assert.equal(A.klatki.at(-1).t, 51); assert.deepEqual(A.klatki.at(-1).poczatek, [100, 200, 5]);
   o.zamroz(0.25); o.przedRenderem(58, { cel: [1100, 2200, 5] }); assert.equal(A.klatki.at(-1).t, 50.25); o.zamroz(null);
-  o.ustawBarwe('zielony'); assert.equal(A.L.length, 1); assert.equal(A.L[0].paleta, 'zielony');
-  o.ustawWariant('b'); assert.equal(A.L.length, 0); assert.equal(B.L[0].t0, 50); assert.equal(B.L[0].ziarno, w.ziarno); assert.equal(B.L[0].paleta, 'zielony');
+  for (const klucz of ['atlas', 'olimp-mars']) o.detonacja({ ...ok, d: { klucz } }, 1, 2, 3, 600, 50, 102);
+  assert.deepEqual(A.L.map(w => w.paleta), ['pomaranczowy', 'bialy', 'czerwony']);
+  o.ustawWariant('b');
+  assert.equal(A.L.length, 0); assert.equal(B.L[0].t0, 50); assert.equal(B.L[0].ziarno, w.ziarno); assert.equal(B.L[0].paleta, 'pomaranczowy');
   o.poResecie(); assert.equal(o.stan().length + B.L.length, 0);
   ctx.fiz={gracz:ok,atmosfera:{rozbity:true}};
   o.detonacja(ok,1,2,3,1704,60,240);
@@ -293,8 +293,7 @@ test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje
   o.detonacja({...ok,id:8},1,2,3,1704,60,240);
   assert.equal(B.L[1].L,1704,'bez skalowania innych okrętów');
   o.poResecie();
-  const R = utworzRejestr();
-  assert.equal(R.dodaj({ ...PRZELACZNIK_WYBUCHU_REAKTORA }), 'fable'); assert.equal(R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA }), 'pomaranczowy');
-  assert.ok([PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA].every((p) => p.tryb === 'naZywo'));
-  assert.deepEqual(PRZELACZNIK_BARWY_REAKTORA.opcje.map((q) => q.wartosc), [...NAZWY_PALET]);
+  assert.equal(paletaReaktora('supercapital-mars'), 'czerwony');
+  assert.equal(paletaReaktora('pancernik-tn'), 'bialy');
+  assert.equal(paletaReaktora('custos'), 'pomaranczowy');
 });

@@ -63,7 +63,11 @@ export const modulPrzelacznikow = {
     // przyciski nie biorą fokusu (Enter / Spacja zostają grze), mysz nie przechodzi do kanwy (zdarzenia są na panelu)
     const bezFokusu = (e) => e.preventDefault();
     przycisk.addEventListener('mousedown', bezFokusu);
-    panel.addEventListener('mousedown', bezFokusu);
+    panel.addEventListener('mousedown', (e) => { if (!e.target.closest('select')) bezFokusu(e); });
+    panel.addEventListener('change', (e) => {
+      const lista = e.target.closest('select[data-id]');
+      if (lista) { lista.blur(); this.wybierz(lista.dataset.id, lista.value); }
+    });
     przycisk.addEventListener('click', () => this.przelacz());
     panel.querySelector('.zamknij').addEventListener('click', () => this.przelacz(false));
     panel.addEventListener('click', (e) => {
@@ -160,7 +164,10 @@ export const modulPrzelacznikow = {
       w.className = 'wpis';
       w.dataset.id = p.id;
       const czeka = this.oczekujace.has(p.id) ? this.oczekujace.get(p.id) : null;
-      const opcje = p.opcje.map((o) => {
+      const opcje = p.rozwijana
+        ? `<select data-id="${p.id}" aria-label="${p.nazwa}">${p.opcje.map(o =>
+          `<option value="${o.wartosc}"${String(o.wartosc) === String(czeka ?? p.wartosc) ? ' selected' : ''}>${o.etykieta}</option>`).join('')}</select>`
+        : p.opcje.map((o) => {
         const kl = ['opcja'];
         if (String(o.wartosc) === String(p.wartosc)) kl.push('biezaca');
         if (czeka !== null && String(o.wartosc) === String(czeka)) kl.push('wybrana');

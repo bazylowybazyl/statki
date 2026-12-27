@@ -28,6 +28,7 @@ export function pylNaStoku(p) {
     const a = attribute('position', 'vec3'), q = a.xy;
     const odblask = q.mul(U.uZiemia.min(1.5).mul(300).add(260));
     blask.positionNode = vec3(q, poziom(odblask).add(smoothstep(180, 310, length(odblask)).mul(4)));
+    if (!pyl) return;
 
     // Nad koronami unoszą się kłęby. Przód fali ma nieregularny obrys
     // i rozprasza się na obu brzegach, także przy spojrzeniu z góry.

@@ -3,6 +3,7 @@ paths:
   - "src/okrety-szkielet/ring/**"
   - "src/okrety-szkielet/ai/ring.js"
   - "src/okrety-szkielet/naped/sciany.js"
+  - "src/okrety-szkielet/naped/podejscieRingu.js"
   - "src/game/ringStocznia/bryly21/**"
   - "src/game/ringStocznia/coStoi21.js"
   - "src/game/tor21/miejscaSieci21.js"
@@ -20,6 +21,7 @@ paths:
   - "scripts/okrety-ring.mjs"
   - "scripts/webgpu/kolizje-ringu.mjs"
   - "tests/kolizje*.test.mjs"
+  - "tests/podejscieRingu.test.mjs"
   - "tests/ringZderzenia.test.mjs"
   - "tests/ring21Bryly.test.mjs"
   - "tests/helpers/ringGry.mjs"
@@ -47,7 +49,7 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - JEDEN DŹWIĘK NA STYK. Zdarzenie okręt–okręt powstaje raz na PARĘ (`fizyka/zdarzeniaStyku.js`: najmocniejszy styk kroku z `StykOkretow.odcz`, co 0,1 s). `Odczucia` grają uderzenie na początku styku,
   osobny zgniot dopiero 1,2 s po nim (nagranie taranu samo ma rwanie blach), a długie tarcie to jedna pętla. Ściana i okręt naraz to dalej jedna pętla, wygrywa mocniejsze tarcie. Drobne części (`bezZgniotu`) milczą.
 - ROZBITY STATEK RUCHU zostawia po wybuchu kilkanaście kawałków z puli odłamków broni (`src/gra/ruchRingu/szczatki.js`): sam obraz, 6–11 s, bez zderzeń i bez nowego pipeline'u.
-- KTO SIĘ NIE ZDERZA: okręt prowadzony (`duch` w `ScenaSzkieletu.krok`): platforma toru, dojazd do niej, dok, skok, hipercruise. Kto prowadzi, ten pilnuje, żeby nie
+- KTO SIĘ NIE ZDERZA: okręt prowadzony (`duch` w `ScenaSzkieletu.krok`): platforma toru, dojazd do niej, dok, skok, hipercruise (swobodny tylko powyżej 2 km/s). Kto prowadzi, ten pilnuje, żeby nie
   oddać sterów w ścianie (sekcja „Kto prowadzi okręt przy ścianach”).
 - WYPROWADZANIE. Okręt, który mimo to stoi w bryle (włączony przełącznik F2, narzędzia, taran), nie zderza się, dopóki cały z niej nie wyjdzie. W 2–5 s zsuwa się do
   najbliższego miejsca, z którego jest otwarta droga, a lot wzdłuż ściany zostaje pilotowi (`ring/stan.js: _wyprowadz`, `ok.ring.wychodzi`).
@@ -95,7 +97,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
   i rozpęd wszystkich osi naraz, bo okręt przy 300 m/s przelatywał między dwiema próbkami przez jarzmo. Gdy nic nie może ruszyć, straż szuka objazdu: inna wysokość, lot
   po jednej osi na miejsce zbiórki przed bramą, tam zejście. Z nielicznych zakamarków drogi nie ma: automat oddaje stery z komunikatem, w wolnym miejscu. Rezygnacja
   zatrzymuje okręt (`naped.zatrzymaj`), bo prędkość prowadzenia niosła go potem w mur.
-- NAPĘD (`naped/sciany.js`): O i skok kursem nie ruszają w ścianę, tylko mówią, gdzie ona jest. Hipercruise bez celu sam staje przed ringiem, najbliżej 700 m od ściany. Przerwany skok kończy się dopiero
+- HIPERCRUISE SWOBODNY (`naped/podejscieRingu.js`) ogranicza prędkość całego ruchu 3D z drogi do obwiedni zabudowy i oddaje stery przed nią. Pas ścian z torem sięga 200 km w stronę planety, więc łuk obwodu dostaje osobne próbki z osi szyny. Na niskiej orbicie liczy się tor po łuku. W pierwszej próbie HUD pomija namiar bramy. Sprawdzenie z polem i Atlasem przez `HULLFALL_TESTY_DLUGIE=1` w `tests/podejscieRingu.test.mjs`.
+- NAPĘD (`naped/sciany.js`): dawny hipercruise i skok kursem nie ruszają w ścianę, tylko mówią, gdzie ona jest. Dawny hipercruise bez celu sam staje przed ringiem, najbliżej 700 m od ściany. Przerwany skok kończy się dopiero
   w wolnym miejscu z wolną drogą na rampę. TRAVEL TO przed obrotem odsuwa okręt dyszami nad szlaki statków, a gdy nie ma jak, odmawia. Przez ring napęd nadal przelatuje
   jako duch.
 - PO OBWODZIE TORU i po powrocie z miasta B `tor.js: ustawNaOs` prowadzi okręt na oś kanału NAD kolejką do wyrzutni i dopiero za nią wraca na płaszczyznę gry. Ruch steru oddaje go pilotowi.
@@ -156,7 +159,7 @@ node --test tests/ringZderzenia.test.mjs tests/ring21Bryly.test.mjs tests/kolizj
 node --test tests/kolizjeRinguLewa.test.mjs       lewa strona: dokowanie i jazda ze wszystkich stacji czterema kadłubami, bramy, dok, parking, pole wobec trójkątów (`HULLFALL_TESTY_DLUGIE=1` — wszystko na obu planetach)
 node scripts/okrety-ring.mjs --okret atlas --scena brama --v 90,500                 strojenie `PRAWO_RINGU` (`kontakt.js`) bez obrazu
 node scripts/webgpu/kolizje-ringu.mjs [--okret …] [--sceny otarcie,brama,…]         prawdziwa gra: zrzuty uderzeń, czasy klatek z kolizjami i bez; `zblizka` — uderzenia z boku, wolną kamerą;
-                                                                                    `taran` — Atlas w okręty Marsa; `slizg`, `czucie` — okręty przy burcie, wstrząs, celownik i dźwięk (kilka okrętów po przecinku w jednym Chrome, okręt spoza listy F2, np. `bellator`, dopisuje się do niej tylko w tym przebiegu)
+                                                                                    `taran` — Atlas w okręty Marsa; `slizg`, `czucie` — okręty przy burcie, wstrząs, celownik i dźwięk (kilka okrętów po przecinku w jednym Chrome, okręt spoza listy F2, np. `iron-skull`, dopisuje się do niej tylko w tym przebiegu)
 node scripts/webgpu/lewa21-gra.mjs --sciany 1 --kadry km-13                         uderzenia w keję, halę, zjazd i parking w prawdziwej grze
 ```
 
