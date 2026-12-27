@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { daneModelu, saDaneOkretow } from './helpers/aiScena.mjs';
 import { DT } from '../src/okrety-szkielet/stale.js';
 import { bronOkretu } from '../src/okrety-szkielet/walka/bronie.js';
+import { WNETRZNOSCI } from '../src/okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { kraterBroni, ZD_DZIURY } from '../src/okrety-szkielet/walka/lamanie.js';
 import { DZIUR_NA_PLYTE, DziuryPlyt, ukladDziur } from '../src/okrety-szkielet/plyty/dziury.js';
 
@@ -59,7 +60,7 @@ test('śmierć łamie cały okręt, a przecięta komora wraku odpala reaktor raz
   assert.equal(sc.wnetrznosci.licz.rdzenZniszczone, 0, 'sama śmierć nie odpala reaktora');
   for (const e of ok.wn.W.komora) ok.maskaCiecia[e] = 1;
   sc.lam._zerwij(ok, 1); ok.ostatnieTrafienie = sc.czas;
-  kroki(0.5);
+  kroki(WNETRZNOSCI.rdzenZwloka + 0.2);
   assert.equal(sc.wnetrznosci.licz.rdzenZniszczone, 1);
 });
 
@@ -116,4 +117,37 @@ test('odłamana część zachowuje poszycie: płyta na pęknięciu idzie z więk
     zostalo[czesciami] = n / wsz;
   }
   assert.ok(zostalo.true > zostalo.false + 0.1 && zostalo.true > 0.75, JSON.stringify(zostalo));
+});
+
+test('cięcie wzdłuż dzieli okręt na lewą i prawą połowę, reaktor wybucha dopiero, gdy się rozejdą', { skip: !saDaneOkretow }, async () => {
+  const { sc, ok, kroki } = await scena('jak2d'), m = ok.model, W = sc.wnetrznosci, A = [420, 6, 0], B = [-320, 6, 0];
+  const { tnijKadlub } = await import('../src/okrety-szkielet/walka/ciecie.js');
+  tnijKadlub(ok, ...A, B, 45, sc.czas, new Float64Array(3), sc.lam);
+  sc.lam.nacietyWiazka(ok, ...A, B);
+  kroki(1);
+  const polowki = () => m.bodies.map((b, i) => {
+    let n = 0, y = 0, x0 = 1e9, x1 = -1e9;
+    for (let k = 0; k < m.n; k++) if (m.indeksCiala(k) === i) { n++; y += m.P0[k * 3 + 1]; x0 = Math.min(x0, m.P0[k * 3]); x1 = Math.max(x1, m.P0[k * 3]); }
+    return { n, y: y / n, dl: x1 - x0 };
+  }).filter((c) => c.n >= 40).sort((a, b) => a.y - b.y);
+  const C = polowki();
+  assert.equal(C.length, 2, JSON.stringify(C));
+  assert.ok(C[0].y < -50 && C[1].y > 50 && C[0].dl > 450 && C[1].dl > 450, `połowy przez całą długość: ${JSON.stringify(C)}`);
+  assert.ok(ok.zniszczony && W.licz.rdzenZniszczone === 0 && ok.wn.rdzenPekl, 'rdzeń przebity, jeszcze nie wybuchł');
+  kroki(WNETRZNOSCI.rdzenZwloka);
+  assert.equal(W.licz.rdzenZniszczone, 1);
+});
+
+test('rdzeń przebity pociskiem iskrzy przed wybuchem, w dawnym prawie wybucha od razu', { skip: !saDaneOkretow }, async () => {
+  for (const [t, od] of [['jak2d', 0], ['dawne', 1]]) {
+    const { sc, ok, kroki } = await scena(t);
+    sc.wnetrznosci.stan(ok).hp = 0; kroki(0.1);
+    assert.ok(ok.zniszczony);
+    assert.equal(sc.wnetrznosci.licz.rdzenZniszczone, od, t);
+    let iskry = 0;
+    for (let i = 0; i < 60; i++) { sc.krok(); iskry += ok.zerwane.length; }
+    if (!od) assert.ok(iskry > 9 * 10, 'iskry z komory');
+    kroki(1.5);
+    assert.equal(sc.wnetrznosci.licz.rdzenZniszczone, 1, t);
+  }
 });

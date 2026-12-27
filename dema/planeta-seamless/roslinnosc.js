@@ -402,13 +402,32 @@ export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
     }
     t.needsUpdate = true;
   }
-  function probkuj(lok) {
+  // Próbka w stronę Słońca za własną koroną. Tylko dla drzew w bliskiej mapie,
+  // jedna para odczytów na drzewo w kernelu wyboru, niezależnie od liczby liści.
+  function sasiedzi(lok, skala, gest) {
+    const swiat = u.E.mul(lok.x).add(u.N.mul(lok.y)).sub(offset);
+    const q = vec2(dot(swiat, E), dot(swiat, N)).div(bokCienia).add(0.5);
+    const os = u.sun.xy.div(max(0.05, length(u.sun.xy))).mul(skala.mul(9 / bokCienia));
+    const blisko = texture(t, q.add(os), 0).r, dalej = texture(t, q.add(os.mul(1.7)), 0).r;
+    const w = aktywne.mul(smoothstep(promien * 0.68, promien * 0.92, length(lok.xy)).oneMinus());
+    return mix(gest, max(blisko, dalej.mul(0.72)), w);
+  }
+  function probkuj(lok, cienie = null) {
     const swiat = u.E.mul(lok.x).add(u.N.mul(lok.y)).sub(offset);
     const q = vec2(dot(swiat, E), dot(swiat, N)).div(bokCienia).add(0.5);
     const slonce = u.sun.xy.mul((kamienie ? 0.29 : 9) / bokCienia).div(max(0.25, u.sun.z));
     const a = texture(t, q, 0).r, b = texture(t, q.add(slonce), 0).r;
     const d = length(lok.sub(vec3(0, 0, u.wys)));
     const sila = daleko ? smoothstep(410, 840, d).mul(0.72) : 1;
+    if (cienie) {
+      // W prześwicie widać niebo, choć promień słoneczny może trafić w bok korony.
+      // Dwa dodatkowe przekroje wydłużają cień o świcie. Wysoki punkt Słońca zbliża je do siebie.
+      const bok = max(texture(t, q.add(slonce.mul(0.62)), 0).r, texture(t, q.add(slonce.mul(1.38)), 0).r);
+      const slon = smoothstep(0.025, 0.83, max(b, bok.mul(0.82)));
+      const niebo = float(1).sub(exp(a.mul(-1.28)));
+      const w = smoothstep(promien * 0.55, promien, d).oneMinus().mul(aktywne).mul(sila);
+      cienie.assign(max(cienie, vec2(niebo, slon.mul(0.96)).mul(w)));
+    }
     return a.mul(kamienie ? 0.5 : podKorona).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
@@ -420,7 +439,7 @@ export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
     const wzdloz = rzut(os).toVar(), wBok = rzut(bok).toVar();
     return (za, obok = 0) => texture(t, q.sub(wzdloz.mul(za)).add(wBok.mul(obok)), 0).r;
   }
-  return { offset, aktywne, promien, zapisz, probkuj, przeszkody, zacznij, korona, zakoncz, przywroc };
+  return { offset, aktywne, promien, zapisz, probkuj, sasiedzi, przeszkody, zacznij, korona, zakoncz, przywroc };
 }
 
 // Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.

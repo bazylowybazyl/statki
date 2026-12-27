@@ -1202,6 +1202,38 @@ async function scenaSwiatla(sc) {
   const cien = async (c) => { await json(`${SW}.ustaw({ cien: '${c}' })`); await klatki(6); };
   const pary = args.swPary !== '0';
 
+  // Te same kadry za Ziemią, tylko przełącznik lamp z F2 zmienia się w pauzie.
+  if (sc === 'lampyKadluba') {
+    const R = `${HAK}.przelaczniki`, fiz = `${HAK}.wnetrze.fiz`;
+    await json(`(document.body.classList.add('bez-hud'), 1)`);
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    await ustawWzgl('earth', u[0] * 2.2 * E.R, u[1] * 2.2 * E.R, 0, 0);
+    for (const [k, nazwa, az, kat, przes, detal] of [
+      ['atlas', 'Atlas', 210, 57, [-62, 0, 0], [-290, 126, 58]],
+      ['supercapital-tn', 'Aquila', 24, 58, [349, 0, -12], [407, -195, 32]]
+    ]) {
+      await json(`${R}.ustaw('okretGracza', '${k}')`);
+      await json(`(async () => { while (${fiz}.gracz.d.klucz !== '${k}') await ${HAK}.runFrames(2); return true; })()`, 15000);
+      await czekaj(1600);
+      await json(`${HAK}.ustaw({ pauza: true })`);
+      const { x0, x1 } = await json(`${fiz}.gracz.d.obrys`);
+      wyn[k] = { widocznosc: (await visGracza()).lum };
+      if (wyn[k].widocznosc > 0.01) throw new Error('Okręt poza cieniem Ziemi');
+      for (const [kadr, cel, udzial] of [['caly', przes, 0.84], ['detal', detal, 1.95]]) {
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${udzial * W / (x1 - x0)}, przes: ${JSON.stringify(cel)} })`);
+        for (const wariant of ['obecne', 'kierunkowe']) {
+          await json(`${R}.ustaw('lampyKadluba', '${wariant}')`);
+          await klatki(18);
+          wyn[k][wariant] = await json(`${HAK}.swiatla.stan()`);
+          await zrzut(`${nazwa}-${kadr}-${wariant}`);
+        }
+      }
+      await json(`${HAK}.ustaw({ pauza: false })`);
+    }
+    await json(`(document.body.classList.remove('bez-hud'), 1)`);
+    return wyn;
+  }
+
   if (sc === 'odbicia') {
     const P = '39-odbicia', F = `${HAK}.wnetrze.F`, FIZ = `${HAK}.wnetrze.fiz`;
     const okrety = String(args.odOkrety || 'atlas,bellator,pancernik-mars,jacht-tn').split(','), miejsca = String(args.odMiejsca || 'slonce,cien').split(',');
@@ -7202,7 +7234,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'odbicia' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'odbicia' || sc === 'lampyKadluba' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera; TARCZE WŁĄCZONE (ustawienie

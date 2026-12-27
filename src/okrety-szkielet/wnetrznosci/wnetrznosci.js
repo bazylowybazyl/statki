@@ -54,6 +54,9 @@ export const WNETRZNOSCI = Object.freeze({
   plytyPromien: 0.65,       // × promień wybuchu — płyty i części odrywają się (dalej zostają na szkielecie)
   plytyV: Object.freeze([45, 160]),   // [j/s] kopnięcie płyty przy brzegu i przy komorze
   wezlyDv: 140,             // [j/s] pchnięcie węzłów przy komorze (zanik f²)
+  rdzenZwloka: 1.8,         // [s] łamanie okrętów: przebity rdzeń iskrzy tyle, zanim wybuchnie (po cięciu — od jego końca)
+  rdzenNajpozniej: 5,       // [s] najdłużej od przebicia
+  mocPoCieciu: 0.22,        // część energii wybuchu, gdy okręt już przecięto: odrzuca połówki zamiast je mielić
   falaKroki: 3,             // wybuch reaktora jako fala od środka: pasma promienia w kolejnych krokach
   odlamkiZderzeniaS: 6,     // [s] płyty w locie zderzają się tyle od ostatniego zdarzenia lotu, potem leci sam obraz (koszt)
   // silniki
@@ -134,7 +137,9 @@ function stanOkretu(ok) {
     // fala wybuchu reaktora: następne pasmo (−1 — brak), środek, promienie, energia
     falaK: -1, falaC: new Float64Array(3), falaR: 0, falaRp: 0,
     // rozbicie o grunt („kruche”): chwila, do której reaktor wybuchnie najpóźniej (−1 — nie czeka)
-    gruntDo: -1
+    gruntDo: -1,
+    // przebity rdzeń albo śmierć w trakcie cięcia: chwila wybuchu (−1 — nic nie czeka), początek, czy pękła komora, moc fali
+    krytDo: -1, krytOd: 0, rdzenPekl: false, falaMoc: 1
   };
 }
 
@@ -368,13 +373,18 @@ export class Wnetrznosci {
       ok.stan.zderzeniaDoS = WNETRZNOSCI.odlamkiZderzeniaS;
       if (s.falaK >= 0) this._fala(ok, s);
       if (s.gruntDo >= 0) this._rdzenPrzyGruncie(ok, s);
+      if (s.krytDo >= 0) this._iskrzy(ok, s);
       if (s.przedzialy !== null) this._powietrze(ok, s);     // wrak też traci resztę powietrza
       if (!zywy(this.sc, ok)) { this._rdzenWraku(ok, s); continue; }
       if (!s.rdzenZniszczony) {
         // komora: zerwane belki szkieletu wokół reaktora
         const pekla = this._pekniete(ok, s);
         if (pekla) { s.trafiona = pekla; s.hp = Math.min(s.hp, 0); }
-        if (s.hp <= 0) { this._zniszczRdzen(ok, s); continue; }
+        if (s.hp <= 0) {
+          if (this.sc.lamanie === 'jak2d') { ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'rdzeń reaktora'; s.kadlub = 0; this._przebity(ok, s); }
+          else this._zniszczRdzen(ok, s);
+          continue;
+        }
       }
       ocenKadlub(ok, s);
       if (s.kadlub <= 0) { this.smierc(ok, 'utrata nośności kadłuba'); continue; }
@@ -385,10 +395,55 @@ export class Wnetrznosci {
 
   /** Wiązka albo pocisk przecina komorę okrętu, który przed chwilą stracił nośność: reaktor i tak wybucha (`walka/lamanie.js`). */
   _rdzenWraku(ok, s) {
-    if (this.sc.lamanie !== 'jak2d' || !ok.zniszczony || s.rdzenZniszczony || s.gruntDo >= 0 || ok.wrakPowod === 'uderzenie w powierzchnię') return;
+    if (this.sc.lamanie !== 'jak2d' || !ok.zniszczony || s.rdzenZniszczony || s.rdzenPekl || s.gruntDo >= 0 || ok.wrakPowod === 'uderzenie w powierzchnię') return;
     if (!(this.sc.czas - ok.ostatnieTrafienie < 0.5)) return;
     const W = this._pekniete(ok, s);
-    if (W) { s.trafiona = W; this._zniszczRdzen(ok, s); }
+    if (W) { s.trafiona = W; this._przebity(ok, s); }
+  }
+
+  /** Rdzeń przebity: okręt już nie działa, komora sypie wyładowaniami, a wybuch przychodzi po `rdzenZwloka` (`_iskrzy`). */
+  _przebity(ok, s) {
+    s.rdzenPekl = true; s.hp = 0;
+    this._czekaj(s);
+    this._srodekGdziekolwiek(ok, s, _c);
+    ok.model.zRamy(_c[0], _c[1], _c[2], _p);
+    const R = ok.model.ramaM.R;
+    this._zdarzenie(TYP_WN.STANOWISKO, ok, _p[0], _p[1], _p[2], 1000 + Math.round(Math.min(60, Math.max(20, s.trafiona.rdzen.r))), R[2], R[5], R[8]);
+  }
+
+  _czekaj(s) {
+    if (s.krytDo >= 0) return;
+    s.krytOd = this.sc.czas; s.krytDo = s.krytOd + WNETRZNOSCI.rdzenZwloka;
+  }
+
+  /** Środek komory z żywych węzłów wszystkich części: po rozcięciu leży między połówkami. */
+  _srodekGdziekolwiek(ok, s, out) {
+    if (this._srodekKomory(ok, s, out, s.trafiona)) return;
+    const K = s.trafiona.komora, X = ok.X, R = s.trafiona.rdzen;
+    let n = 0, x = 0, y = 0, z = 0;
+    for (let k = 0; k < 2 * K.length; k++) {
+      const w = 3 * (k & 1 ? ok.sz.b : ok.sz.a)[K[k >> 1]];
+      if (X[w] === X[w]) { x += X[w]; y += X[w + 1]; z += X[w + 2]; n++; }
+    }
+    if (n) { out[0] = x / n; out[1] = y / n; out[2] = z / n; } else { out[0] = R.x; out[1] = R.y; out[2] = R.z; }
+  }
+
+  /** Oczekiwanie na wybuch: iskry z komory (migawka belek), dłużej, dopóki wiązka tnie. Potem reaktor albo zwykły wybuch śmierci. */
+  _iskrzy(ok, s) {
+    const T = WNETRZNOSCI, t = this.sc.czas, p = ok.przekroje;
+    if (p !== null && p.ciecieT > s.krytOd) s.krytDo = Math.min(s.krytOd + T.rdzenNajpozniej, Math.max(s.krytDo, p.ciecieT + T.rdzenZwloka));
+    if (t < s.krytDo) {
+      if (!s.rdzenPekl || this.sc.stat.kroki % 3) return;
+      this._srodekGdziekolwiek(ok, s, _c);
+      const los = ok.stan, r = s.trafiona.rdzen.r, v = ok.model.bodies[0].vel;
+      ok.model.zRamy(_c[0] + (los.los() - 0.5) * r, _c[1] + (los.los() - 0.5) * r, _c[2] + (los.los() - 0.5) * r, _p);
+      ok.zerwane.push(_p[0], _p[1], _p[2], v.x, v.y, v.z, (los.los() - 0.5) * 260, (los.los() - 0.5) * 260, (los.los() - 0.5) * 260);
+      return;
+    }
+    s.krytDo = -1;
+    s.falaMoc = this.sc.lam.swiezeCiecie(ok) || (p !== null && p.ciecieT > s.krytOd - 1) ? T.mocPoCieciu : 1;
+    if (s.rdzenPekl) this._zniszczRdzen(ok, s);
+    else { const b = ok.model.bodies[0]; this._zdarzenie(TYP_WN.SMIERC, ok, b.pos.x, b.pos.y, b.pos.z, ok.d.promien || 300); }
   }
 
   /** Udar w miejscu styku z planetą, w ramie kadłuba. Ta sama pamięć
@@ -472,6 +527,8 @@ export class Wnetrznosci {
     if (this.sc.lamanie === 'jak2d' && powod !== 'uderzenie w powierzchnię') this.sc.lam.smierc(ok);
     const b = ok.model.bodies[0];
     this.licz.smierci++;
+    // śmierć w trakcie cięcia: kula ognia zasłoniłaby rozchodzące się połówki
+    if (ok.wn && this.sc.lamanie === 'jak2d' && this.sc.lam.swiezeCiecie(ok)) { this._czekaj(ok.wn); return; }
     this._zdarzenie(TYP_WN.SMIERC, ok, b.pos.x, b.pos.y, b.pos.z, ok.d.promien || 300);
   }
 
@@ -481,7 +538,8 @@ export class Wnetrznosci {
     this.licz.rdzenZniszczone++;
     if (this.sc.lamanie === 'jak2d') this.sc.lam.oslabiony(ok);      // części po wybuchu dostają rozjazd
     const R = s.trafiona.rdzen;
-    if (!this._srodekKomory(ok, s, _c, s.trafiona)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
+    if (this.sc.lamanie === 'jak2d') this._srodekGdziekolwiek(ok, s, _c);
+    else if (!this._srodekKomory(ok, s, _c, s.trafiona)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
     this._wybuch(ok, s, _c[0], _c[1], _c[2], R.r);
     ok.model.zRamy(_c[0], _c[1], _c[2], _p);
     const p = POWROT.reaktor, ob = ok.d.obrys;
@@ -503,7 +561,7 @@ export class Wnetrznosci {
   /** Pasmo k fali wybuchu reaktora (pasma równej szerokości promienia; węzły pchnięte w pierwszym). */
   _fala(ok, s) {
     const T = WNETRZNOSCI, n = Math.max(1, T.falaKroki), k = s.falaK;
-    const w = this._impuls(ok, s, s.falaC[0], s.falaC[1], s.falaC[2], s.falaR, T.wybuchEnergia, s.falaRp, T.plytyV[0], T.plytyV[1],
+    const w = this._impuls(ok, s, s.falaC[0], s.falaC[1], s.falaC[2], s.falaR, T.wybuchEnergia * s.falaMoc, s.falaRp, T.plytyV[0], T.plytyV[1],
       k === 0 ? T.wezlyDv : 0, k / n, (k + 1) / n);
     ok.wybuchBelki += w.belki; ok.wybuchPlyty += w.plyty;
     s.falaK = k + 1 < n ? k + 1 : -1;

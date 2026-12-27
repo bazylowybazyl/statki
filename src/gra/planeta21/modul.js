@@ -37,11 +37,12 @@ export const PRZELACZNIK_TRAWY = {
   opcje: [{ wartosc: 'nowa', etykieta: 'Nowa · po horyzont' }, { wartosc: 'dawna', etykieta: 'Dzisiejsza' }]
 };
 
-// TYMCZASOWY (2026-12-24): czeka na ocenę użytkownika, potem dzisiejszy las i wpis znikają (reguła `planeta-seamless`).
+// TYMCZASOWY: porównanie na tych samych bukach, bez ponownego siewu (reguła `planeta-seamless`).
 export const PRZELACZNIK_LASU = {
   id: 'lasPlanety', nazwa: 'Las na Planecie 21', krotko: 'las', tryb: 'naZywo', domyslna: 'gesty',
-  opis: 'Gęsty ma dwa i pół raza więcej drzew, a prawdziwe drzewa, z gałęziami i liśćmi, stoją do półtora kilometra. Dzisiejszy zamienia je w obrazki po ośmiuset metrach. Zmienia się od razu.',
-  opcje: [{ wartosc: 'gesty', etykieta: 'Gęsty · drzewa 3D do 1,5 km' }, { wartosc: 'dawny', etykieta: 'Dzisiejszy' }]
+  opis: 'Przestrzenny dodaje gęstemu lasowi głębię dalekich koron, wzajemne cienie drzew i prześwity w poszyciu. Porównaj w locie nad lasem i na skraju polany. Zmiana działa od razu.',
+  opcje: [{ wartosc: 'gesty', etykieta: 'Gęsty · drzewa 3D do 1,5 km' }, { wartosc: 'przestrzenny', etykieta: 'Przestrzenny · głębia i cienie' },
+    { wartosc: 'dawny', etykieta: 'Dzisiejszy' }]
 };
 
 // Oddzielnie od uklad.planets, żeby initPlanets3D nie utworzył drugiej kuli.

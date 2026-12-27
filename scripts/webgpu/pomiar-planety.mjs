@@ -59,7 +59,8 @@ export async function pomiarPlanety(h, rundy, { id, nowy, stary, rozbieg = 10 },
       const od = C.gpuFrameId, f = fft && h.planeta21.ocean();
       if (h.przelaczniki.wartosc(id) !== tryb) throw Error('Nie udało się przełączyć ' + id + ' na ' + tryb);
       const przed = odczyt?.(h);
-      if (ruch) await ruch(h, 36);
+      let zmiany;
+      if (ruch) zmiany = await ruch(h, 36);
       else await h.runFrames(36);
       const s = { tryb, od, do: C.gpuFrameId };
       if (odczyt) { s.przed = przed; s.po = odczyt(h); }
@@ -78,6 +79,7 @@ export async function pomiarPlanety(h, rundy, { id, nowy, stary, rozbieg = 10 },
         const pomiary = Array.from({ length: s.do - od }, (_, i) => C.gpuFrameMsOf(od + i));
         if (!pomiary.some(t => t > 0)) throw Error('Brak wyników GPU w serii ' + tryb);
         zebrane.set(s, pomiary);
+        if (ruch) { s.zmiany = zmiany; s.klatki = pomiary; }
       }
       serie.push(s);
     }

@@ -9,7 +9,7 @@ const gladko = x => x <= 0 ? 0 : x >= 1 ? 1 : x*x*(3-2*x);
 const krotko = x => ((x + 180) % 360 + 360) % 360 - 180;
 
 export function utworzKadrHiperu() {
-  return { t: 0, ped: 0, az: 0, kat: 0, obrot: 0, kurs: [0, 1, 0], ofs: [0, 0, 0], oddalenie: 1, fov: 0 };
+  return { t: 0, ped: 0, az: 0, kat: 0, obrot: 0, powrotKat: 0, kurs: [0, 1, 0], ofs: [0, 0, 0], oddalenie: 1, fov: 0 };
 }
 
 // Utrzymuj horyzont na ok. 30% wysokości obrazu. Od poziomu lokalnego trzeba
@@ -55,13 +55,13 @@ export function kadrHiperu(q, k, c, h, rama, u, kule, dt) {
   const poziom = Math.sqrt(fx*fx + fy*fy);
   const az = poziom > 1e-4 ? Math.atan2(-fx, fy) / DEG : start ? k.az : q.az;
   const kat = Math.max(3, Math.min(155, 90 - sklon(c, h) + Math.atan2(fz, poziom) / DEG));
-  if (start) { q.az = az; q.kat = kat; q.obrot = 0; }
+  if (start) { q.az = az; q.kat = kat; q.obrot = q.powrotKat = 0; }
   const a = czynny ? 1 - Math.exp(-dt / 0.14) : 0;
   q.az += krotko(az - q.az) * a;
   q.kat += (kat - q.kat) * a;
   V[0] = -Math.sin(q.az * DEG); V[1] = Math.cos(q.az * DEG); V[2] = 0;
   if (m) obroc(m, V);
-  if (k.tryb === 'wolna') { q.obrot = 0; return; }
+  if (k.tryb === 'wolna') { q.obrot = q.powrotKat = 0; return; }
   // Alt rozpoczyna wolną kamerę od bieżącego kadru. W drodze powrotnej mieszamy
   // od tej samej pozy co kamera gry, co zapobiega skręceniu przez północ.
   const powrot = k.powrotT >= 0;
@@ -70,7 +70,12 @@ export function kadrHiperu(q, k, c, h, rama, u, kule, dt) {
   if (w === 1 && p === 1) q.obrot = krotko(q.az - k.az);
   else q.obrot += krotko(q.az - bazowy.az - q.obrot);
   k.az += (bazowy.az + q.obrot * p - k.az) * w;
-  k.kat += (bazowy.kat + (q.kat - bazowy.kat) * p - k.kat) * w;
+  if (powrot) {
+    // Najkrótszy łuk do faktycznego kadru, także podczas włączania i wygaszania pościgu.
+    const cel = bazowy.celKat + krotko(q.kat - bazowy.celKat) * w;
+    q.powrotKat += krotko(cel - bazowy.kat - q.powrotKat);
+    k.kat = bazowy.kat + q.powrotKat * p;
+  } else k.kat += (q.kat - k.kat) * w;
   bazaWolnej(k.az, k.kat, c);
   const nad = 0.085 * c.viewH / c.pxNaJednostke;
   for (let i = 0; i < 3; i++) {

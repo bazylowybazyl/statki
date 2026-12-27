@@ -37,8 +37,10 @@ test('JEDNA kamera gry: rzut i promień przez piksel (kamera.js) = macierze Core
   const u = zbudujUklad(), e = u.planets.find((p) => p.id === 'earth'), R = promienPlanety(e), kule = kuleSwiata(u);
   const s = miejsceStartu(u, 2400), uk = utworzUklad(s.x, -s.y), k = utworzKamere(W, H);
   const we = { dt: 1 / 60, u: uk, poza: [0, -1400, 0], v: [0, 0], kule };
-  for (const tryb of ['zablokowana', 'wolna']) {
+  for (const tryb of ['zablokowana', 'wolna', 'od spodu', 'odwrócona']) {
     if (tryb === 'wolna') { przelaczTryb(k, 'wolna'); obroc(k, 250, -60); }
+    if (tryb === 'od spodu') obroc(k, 0, -500);
+    if (tryb === 'odwrócona') obroc(k, 160, -240);
     for (let i = 0; i < 40; i++) krokKamery(k, we);
     przygotujCore(true);
     Core3D.syncCamera(k.cam, W, H);

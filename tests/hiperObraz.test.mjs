@@ -75,9 +75,13 @@ test('kamera za rufą podąża za poziomym dziobem na równiku, zostawia miejsce
   przelaczTryb(k); krok();
   assert.ok(c.przod.every((v, i) => Math.abs(v - kier[i]) < 1e-6));
   assert.ok(Math.abs(c.position.x - oko.x) < 0.1);
-  obroc(k, 180, 0); krok(75);
+  obroc(k, 180, -4 * 720); krok(150);
   assert.ok(Math.abs(c.przod[1]) > 0.5, 'wolny obrót');
-  przelaczTryb(k); krok(60);
+  przelaczTryb(k);
+  for (let i = 0; i < 60; i++) {
+    krok();
+    assert.ok(c.gora[0] > 0.85, 'powrót za rufę bez odkręcania pełnych obrotów');
+  }
   assert.ok(Math.abs(c.przod[1]) < 1e-5, 'powrót za rufę');
   h.reczny3D = false; krok(60);
   assert.equal(k.az, 0); assert.equal(k.kat, 40);

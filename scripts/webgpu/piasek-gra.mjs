@@ -97,12 +97,17 @@ function odczyt(h) {
 }
 
 async function przelot(h, ile, przes) {
-  const x = przes[0];
+  const x = przes[0], odswiezenia = [];
+  let ostatnia = h.planeta21.piasek().mapy;
   for (let i = 1; i <= ile; i++) {
     przes[0] = x + 16 * Math.min(i, ile - i);
     h.kamera({ przes });
     await h.runFrames(1);
+    const teraz = h.planeta21.piasek().mapy;
+    if (teraz !== ostatnia) odswiezenia.push(i - 1);
+    ostatnia = teraz;
   }
+  return odswiezenia;
 }
 
 function sprawdz(n, w) {
@@ -118,6 +123,18 @@ function sprawdz(n, w) {
       const oczekiwane = ruch && (z !== 'dysze' || n === 'dysze' || n === 'widok') && (z !== 'mapy' || n === 'przelot');
       if (!Number.isFinite(s[z]) || (oczekiwane ? s[z] <= 0 : s[z] !== 0)) blad(z + ' = ' + s[z]);
       w[s.tryb][z] = (w[s.tryb][z] ?? 0) + s[z];
+    }
+  }
+  if (n === 'przelot') {
+    const koszt = w.odswiezenia = [];
+    for (let j = 0; j < w.serie.length; j += 2) {
+      const a = w.serie[j], b = w.serie[j + 1];
+      const wl = a.tryb === 'gpu' ? a : b, bez = wl === a ? b : a;
+      if (wl.klatki.length !== 36 || bez.klatki.length !== 36 || wl.zmiany.length !== wl.mapy) {
+        raport.bledy.push('Nie udało się przypisać zmian mapy do klatek');
+        continue;
+      }
+      for (const i of wl.zmiany) koszt.push({ i, gpu: wl.klatki[i], bez: bez.klatki[i] });
     }
   }
 }

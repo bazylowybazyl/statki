@@ -216,9 +216,12 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 - Stany (`src/gra/kamera.js`): ZABLOKOWANA (domyślny) — patrzy na okręt z południa (północ u góry), 40° od pionu,
   odległość d = H / (2 · zoom · tg(FOV / 2)) (FOV 50°; zoom = px CSS na j. przy celu — skala okrętu jak dawniej), środek
   kadru prowadzi rig gry (`stepCameraRig`: wyprzedzenie w px → przesunięcie celu w bazie pozy), mysz nie obraca. WOLNA —
-  PPM obrót (az, kąt 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom. Alt: zablokowana → wolna startuje
-  z bieżących az / kąt / przesunięcia (zero skoku — test i scena `kamera`); wolna → zablokowana: stan `powrot`, smoothstep
-  `powrotS` = 0,5 s (az najkrótszą drogą do 0, kąt do 40°, przesunięcie do wyprzedzenia riga), zoom zostaje.
+  PPM obraca o dowolną liczbę pełnych obrotów w poziomie i pionie, ŚPM / Shift + PPM przesuwa cel, kółko zmienia zoom.
+  Po przekroczeniu progu kliknięcia PPM (`NAMIAR_CIAL.klikPx`) obrót korzysta z Pointer Lock, żeby kursor nie zatrzymywał
+  się na brzegu ekranu. Gdy przeglądarka odmawia, zostaje zwykłe przeciąganie.
+- Alt zwalnia kamerę z bieżącej pozy bez skoku. Podczas obrotu `azCel` i `katCel` są ciągłe, także przy przejściu
+  przez pion. Dopiero powrót po Alt (`powrotS` = 0,5 s, smoothstep) wybiera krótszą drogę dla obu kątów
+  (`powrotZ.celAz` i `celKat`). Tak samo działa powrót za rufę w `kadrHiperu.js`. Zoom zostaje w granicach trybu.
 - Prowadzenie za rufą w ringu C opisuje reguła `kamera`.
 - KADR BITWY (decyzja użytkownika 2026-12-14: „tak kamera sama sie oddala.”): w stanie zablokowanym, w walce (cel na
   namiarze T albo wróg z włączonym AI w zasięgu broni) kamera sama oddala się i przesuwa środek kadru tak, żeby gracz

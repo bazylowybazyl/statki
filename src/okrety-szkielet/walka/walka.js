@@ -55,6 +55,7 @@ import { prng, DT } from '../stale.js';
 
 export const WALKA = Object.freeze({
   maksPociskow: 4096, maksRakiet: 1024, maksZdarzen: 1024,
+  lufNaKrok: 12,             // łamanie okrętów włączone: tyle luf okrętu strzela w jednym kroku, reszta gotowych w następnych
   progCelowania: 0.04,       // [rad] |Δ kursu| + |Δ pochylenia| — wieża strzela
   // czas życia pocisku i rakiety, zasięg po mnożniku nowej gry — `lotBroni` (`bronie.js`, nastawy `Walka.nastawy`)
   wykluczS: 0.12,            // [s] mocowanie własnej wieży nie łapie pocisku tuż po wylocie
@@ -1020,6 +1021,8 @@ export class Walka {
   _wieze(ok) {
     const W = ok.walka;
     if (!W.n) return;
+    const fala = this.sc.lamanie === 'jak2d';
+    let wyszlo = 0;
     const maCel = this._punktCelu(W);
     // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
     // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
@@ -1126,6 +1129,8 @@ export class Walka {
         W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue;
       }
       if (bl > WALKA.progCelowania) continue;
+      // duża salwa wychodzi falą przez kilka kroków: każda lufa sprawdza tor przez własny okręt, a 64 naraz to skok ~14 ms
+      if (fala && wyszlo >= WALKA.lufNaKrok && !(B.ladowanie > 0 && ladunek + DT / B.ladowanie < 1 - 1e-6)) { if (ladunek) W.ladowanie[i] = ladunek; continue; }
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)
       _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i];
       wylotLufyT(w, _yp, W.lufa[i], _P, _M, _wy, _kd);
@@ -1146,6 +1151,7 @@ export class Walka {
         W.salwaT[i] = B.odstepSalwy;
       }
       if (Z) Z.wystrzelone(i);
+      wyszlo += B.odstepLuf > 0 ? 1 : B.lufy;
       this._strzal(ok, W, i, B, vb, wb, W.lufa[i], B.odstepLuf > 0 ? 1 : B.lufy);
       if (B.naprzemienne) W.lufa[i] = (W.lufa[i] + 1) % R.lufy.length;
       W.przel[i] = B.przeladowanie * (1 + (this.los() * 2 - 1) * WALKA.rozrzutPrzeladowania);

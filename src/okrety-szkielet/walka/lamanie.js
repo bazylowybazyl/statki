@@ -7,6 +7,8 @@
 // przegryzał belki po kolei i stawał na pierwszej głównej. Lekka broń i rakiety działają po dawnemu.
 // PRZEKRÓJ: kadłub 3D ma kilka pokładów, więc po kraterach zostaje parę belek po drugiej burcie i trzyma całość. Wzdłuż osi okrętu
 // liczymy nośność żywych belek w kolejnych przekrojach; ten, który stracił ponad połowę, pęka do końca.
+// CIĘCIE: wiązka superbroni zapamiętuje płaszczyznę, którą idzie przez kadłub, i gdy skończy, okręt rozchodzi się właśnie po niej: wzdłuż,
+// w poprzek albo na skos. Osłabienie od cięcia nie liczy się do pękania w poprzek (inaczej okręt przecięty wzdłuż łamał się na przód i tył).
 // ROZJAZD: część, która odpadła po broni, dostaje pęd i obrót (kadłub przeciwny pęd). Bez tego połówki stały w miejscu i cięcia nie było
 // widać. Wrak złamany bronią dryfuje bez wygaszania ruchu (`Przekroje.polamany`).
 // ŚMIERĆ: okręt zniszczony w walce łamie się w najsłabszych miejscach, a reaktor przecięty już po śmierci i tak wybucha.
@@ -29,7 +31,11 @@ export const LAMANIE = Object.freeze({
   /** Dno stożka: udział promienia wejścia. */
   dno: 0.5,
   /** Kratery liczone w jednym kroku całej sceny; reszta salwy czeka w kolejce (64 trafienia naraz to ~20 ms). */
-  naKrok: 5, kolejka: 256,
+  naKrok: 4, kolejka: 256,
+  /** Cięcie: [s] ciszy, po której wiązka skończyła; nośność, przy której reszta płaszczyzny puszcza (wrak łatwiej); [s] pamięci dla śmierci i rozjazdu. */
+  cisza: 0.12, progWraku: 0.85, pamiecCiecia: 3.5,
+  /** Kawałki po tej samej stronie cięcia trzymają się razem: rozjazd tylko [j./s]. */
+  taSamaStrona: 8,
   /** Nadgryziona płyta: tyle wytrzymałości najwyżej jej zostaje (dok ją naprawia, pasek kadłuba liczy). */
   hpNadgryzionej: 0.45,
   /** Płyty płycej niż ten udział promienia tnie jedna kula, żeby brzeg dziury nie skakał na szwach. */
@@ -68,21 +74,34 @@ const D = new Float64Array(2), WPIS = 8, _s = new Float64Array(3), _u = new Floa
 /** Rekord nowej dziury w migawce: okręt, płyta, numer kuli, środek w P0 (3), promień. */
 export const ZD_DZIURY = 7;
 
+/** Część wspólna dla modelu (belki, przekroje, pełna nośność). Liczy się kilka ms, więc powstaje przed walką (`Lamanie.krok`), po modelu na krok. */
+const STALE = new WeakMap();
+function staleModelu(ok) {
+  const sz = ok.sz;
+  let W = STALE.get(sz);
+  if (W) return W;
+  const P0 = ok.model.P0, ob = ok.d.obrys, n = Math.max(4, Math.min(400, Math.floor((ob.x1 - ob.x0) / LAMANIE.przekroj))), dx = (ob.x1 - ob.x0) / n;
+  W = { n, x0: ob.x0, dx, S0: new Float64Array(n + 1), hp: new Float32Array(sz.a.length), od: new Int16Array(sz.a.length), do: new Int16Array(sz.a.length), wezel: new Int16Array(sz.n) };
+  for (let k = 0; k < sz.n; k++) W.wezel[k] = Math.max(0, Math.min(n, Math.ceil((P0[k * 3] - ob.x0) / dx)));
+  for (let e = 0; e < sz.a.length; e++) {
+    const a = W.wezel[sz.a[e]], b = W.wezel[sz.b[e]];
+    W.od[e] = Math.min(a, b); W.do[e] = Math.max(a, b);                       // przecina przekroje od … do − 1
+    if (sz.niewid && sz.niewid[e]) continue;
+    W.hp[e] = hpBelki(sz, e, ok.d.twardosc || 1);
+    for (let k = W.od[e]; k < W.do[e]; k++) W.S0[k] += W.hp[e];
+  }
+  STALE.set(sz, W);
+  return W;
+}
+
 /** Nośność przekrojów okrętu: S0 — cały kadłub, S — żywe belki ciała głównego, nW — węzły ciała głównego przed przekrojem. */
 class Przekroje {
   constructor(ok) {
-    const sz = ok.sz, P0 = ok.model.P0, ob = ok.d.obrys, n = Math.max(4, Math.min(400, Math.floor((ob.x1 - ob.x0) / LAMANIE.przekroj)));
-    this.x0 = ob.x0; this.dx = (ob.x1 - ob.x0) / n; this.n = n;
-    this.S0 = new Float64Array(n + 1); this.S = new Float64Array(n + 1); this.nW = new Int32Array(n + 1); this.pekl = new Uint8Array(n + 1);
-    this.hp = new Float32Array(sz.a.length); this.od = new Int16Array(sz.a.length); this.do = new Int16Array(sz.a.length); this.wezel = new Int16Array(sz.n);
-    for (let k = 0; k < sz.n; k++) this.wezel[k] = Math.max(0, Math.min(n, Math.ceil((P0[k * 3] - this.x0) / this.dx)));
-    for (let e = 0; e < sz.a.length; e++) {
-      const a = this.wezel[sz.a[e]], b = this.wezel[sz.b[e]];
-      this.od[e] = Math.min(a, b); this.do[e] = Math.max(a, b);              // przecina przekroje od … do − 1
-      if (sz.niewid && sz.niewid[e]) continue;
-      this.hp[e] = hpBelki(sz, e, ok.d.twardosc || 1);
-      for (let k = this.od[e]; k < this.do[e]; k++) this.S0[k] += this.hp[e];
-    }
+    const W = staleModelu(ok), n = W.n, ob = ok.d.obrys;
+    this.n = n; this.x0 = W.x0; this.dx = W.dx; this.S0 = W.S0; this.hp = W.hp; this.od = W.od; this.do = W.do; this.wezel = W.wezel;
+    this.S = new Float64Array(n + 1); this.nW = new Int32Array(n + 1); this.pekl = new Uint8Array(n + 1);
+    // cięcie w toku: płaszczyzna w ramie M (normalna, punkt), chwila ostatniego nacięcia, nowa pełna nośność po rozcięciu za tyle kroków
+    this.nacinany = false; this.ciecieT = -1e9; this.N = new Float64Array(3); this.C = new Float64Array(3); this.nowaBaza = 0;
     this.brudne = false; this.najslabszy = 1;
     this.ciala = ok.model.bodies.length; this.polamany = false; this.pekniec = 0; this.nastepne = 0;
     this.skala = Math.max(1, Math.min(LAMANIE.skalaMaks, Math.sqrt((ob.x1 - ob.x0) / LAMANIE.dlugosc)));
@@ -117,6 +136,7 @@ export class Lamanie {
     this.sc = sc;
     this.q = new Float64Array(LAMANIE.kolejka * WPIS); this.qOk = new Array(LAMANIE.kolejka).fill(null);
     this.od = 0; this.n = 0;
+    this.lista = new Int32Array(0); this.listaT = new Float64Array(0); this.rozgrzane = 60;
     this.dziury = [];
     this.licz = { dziury: 0, kratery: 0, belki: 0, plyty: 0, pekniecia: 0 };
   }
@@ -130,19 +150,28 @@ export class Lamanie {
     return d;
   }
 
-  /** Kula (x, y, z), r w ramie M wobec płyty o: 0 — nie sięga, 1 — wycięty kawałek, 2 — cała w środku albo bez miejsca na kolejną dziurę. */
-  _wytnij(ok, o, x, y, z, r) {
-    const st = ok.stan, P = st.poza, b = o * POZA_FLOAT, A = ok.d.glb.trafienia.aabb, i = o * 6;
-    const dx = x - P[b + 3], dy = y - P[b + 7], dz = z - P[b + 11];
-    _s[0] = P[b] * dx + P[b + 4] * dy + P[b + 8] * dz; _s[1] = P[b + 1] * dx + P[b + 5] * dy + P[b + 9] * dz; _s[2] = P[b + 2] * dx + P[b + 6] * dy + P[b + 10] * dz;
+  /**
+   * Kula (x, y, z), r w ramie M wobec płyty o: 0 — nie sięga, 1 — brzeg, 2 — cała w środku, −1 — osprzęt w zasięgu (odpada w całości, gdy ma
+   * środek w kraterze). Same liczby, bez skutków: tę pętlę rozgrzewa `_rozgrzej`.
+   */
+  _zasieg(P, A, typ, o, x, y, z, r) {
+    const b = o * POZA_FLOAT, i = o * 6, dx = x - P[b + 3], dy = y - P[b + 7], dz = z - P[b + 11];
     let blisko = 0, daleko = 0;
     for (let q = 0; q < 3; q++) {
-      const v = _s[q], a = A[i + q] - v, c = v - A[i + 3 + q], n = Math.max(0, a, c), f = Math.max(-a, -c, Math.abs(a), Math.abs(c));
+      const v = P[b + q] * dx + P[b + 4 + q] * dy + P[b + 8 + q] * dz, a = A[i + q] - v, c = v - A[i + 3 + q], n = a > c ? (a > 0 ? a : 0) : (c > 0 ? c : 0), f = Math.max(Math.abs(a), Math.abs(c));
       blisko += n * n; daleko += f * f;
     }
     if (blisko >= r * r) return 0;
-    if (st.M.typ[o] !== 0) return -1;                       // osprzęt odpada w całości, gdy ma środek w kraterze
-    if (daleko <= r * r) return 2;
+    if (typ !== 0) return -1;
+    return daleko <= r * r ? 2 : 1;
+  }
+
+  /** `_zasieg` z wycięciem dziury. 1 — wycięty kawałek, 2 — cała w środku albo mała bez miejsca na kolejną dziurę. */
+  _wytnij(ok, o, x, y, z, r) {
+    const st = ok.stan, P = st.poza, b = o * POZA_FLOAT, jak = this._zasieg(P, ok.d.glb.trafienia.aabb, st.M.typ[o], o, x, y, z, r);
+    if (jak !== 1) return jak;
+    const dx = x - P[b + 3], dy = y - P[b + 7], dz = z - P[b + 11];
+    for (let q = 0; q < 3; q++) _s[q] = P[b + q] * dx + P[b + 4 + q] * dy + P[b + 8 + q] * dz;
     rozwin(P, b, _s[0], _s[1], _s[2], _u);
     const k = (st.dziury || (st.dziury = new DziuryPlyt(st.n))).dodaj(o, _u[0], _u[1], _u[2], r);
     if (k === -2) return st.M.rozmiar[o] < 3 * r ? 2 : 1;      // duża płyta z kompletem dziur zostaje, mała już się nie trzyma
@@ -191,9 +220,13 @@ export class Lamanie {
       this.qOk[i] = null; this.od = (i + 1) % LAMANIE.kolejka; this.n--;
       if (this.sc.okrety.includes(ok)) this._krater(ok, i * WPIS);
     }
+    for (const ok of this.sc.okrety) if (!STALE.has(ok.sz)) { staleModelu(ok); break; }
+    if (this.rozgrzane > 0 && !this.n && this.sc.okrety.length) this._rozgrzej();
     for (const ok of this.sc.okrety) {
       const p = ok.przekroje;
       if (p === null) continue;
+      if (p.nacinany && this.sc.czas - p.ciecieT > LAMANIE.cisza) this._rozetnij(ok, p);
+      if (p.nowaBaza > 0 && --p.nowaBaza === 0) { p.znajdz(ok); p.S0 = Float64Array.from(p.S); p.brudne = false; }
       if (ok.model.bodies.length !== p.ciala) this._rozsun(ok, p);
       if (p.pekniec > 0 && this.sc.czas >= p.nastepne) {
         const k = p.znajdz(ok);
@@ -205,6 +238,7 @@ export class Lamanie {
 
   /** Okręt zginął w walce: łamie się w najsłabszych miejscach. Już przełamany ma o jedno pęknięcie mniej. */
   smierc(ok) {
+    if (this.swiezeCiecie(ok)) return;                     // rozejdzie się po linii cięcia
     this.oslabiony(ok);
     const p = ok.przekroje, L = p.n * p.dx;
     p.pekniec = Math.max(1, Math.min(3, Math.round(L / LAMANIE.naPekniecie))) - (p.polamany ? 1 : 0);
@@ -213,7 +247,10 @@ export class Lamanie {
 
   /** Nowe części: przeciwne impulsy w środkach masy do prędkości rozjazdu i obrót w losowej osi w poprzek (pęd całości bez zmian). */
   _rozsun(ok, p) {
-    const m = ok.model, B = m.bodies, a = B[0], od = p.ciala, los = ok.stan;
+    const m = ok.model, B = m.bodies, a = B[0], od = p.ciala, los = ok.stan, R = m.ramaM.R, N = p.N;
+    const ciete = this.sc.czas - p.ciecieT < LAMANIE.pamiecCiecia;
+    // strona płaszczyzny cięcia, po której leży środek części
+    const strona = (b) => { m.doRamy(b.pos.x, b.pos.y, b.pos.z, _s); return (_s[0] - p.C[0]) * N[0] + (_s[1] - p.C[1]) * N[1] + (_s[2] - p.C[2]) * N[2] >= 0 ? 1 : -1; };
     p.ciala = B.length;
     if (a.dead || !(a.mass > 0)) return;
     for (let i = Math.max(1, od); i < B.length; i++) {
@@ -224,8 +261,10 @@ export class Lamanie {
       let x = b.pos.x - a.pos.x, y = b.pos.y - a.pos.y, z = b.pos.z - a.pos.z;
       const l = Math.sqrt(x * x + y * y + z * z) || 1;
       x /= l; y /= l; z /= l;
+      const sb = ciete ? strona(b) : 0, razem = ciete && sb === strona(a);
+      if (ciete && !razem) { x = sb * (R[0] * N[0] + R[1] * N[1] + R[2] * N[2]); y = sb * (R[3] * N[0] + R[4] * N[1] + R[5] * N[2]); z = sb * (R[6] * N[0] + R[7] * N[1] + R[8] * N[2]); }
       const v = (b.vel.x - a.vel.x) * x + (b.vel.y - a.vel.y) * y + (b.vel.z - a.vel.z) * z;
-      const cel = LAMANIE.rozjazd * p.skala * (duza ? 1 : 1 + 0.8 * los.los());
+      const cel = razem && duza ? LAMANIE.taSamaStrona : LAMANIE.rozjazd * p.skala * (duza ? 1 : 1 + 0.8 * los.los());
       if (v < cel) {
         const j = (cel - v) / (1 / a.mass + 1 / b.mass), ja = j / a.mass, jb = j / b.mass;
         a.vel.x -= x * ja; a.vel.y -= y * ja; a.vel.z -= z * ja;
@@ -244,6 +283,41 @@ export class Lamanie {
 
   /** Uszkodzenie bronią (krater, wiązka superbroni): przekroje do sprawdzenia w tym kroku. */
   oslabiony(ok) { (ok.przekroje || (ok.przekroje = new Przekroje(ok))).brudne = true; }
+
+  /** Superbroń tnie kadłub: normalna (nx, ny, nz) i punkt (x, y, z) płaszczyzny cięcia w ramie M. */
+  naciety(ok, nx, ny, nz, x, y, z) {
+    const p = ok.przekroje || (ok.przekroje = new Przekroje(ok)), l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    p.nacinany = true; p.ciecieT = this.sc.czas;
+    if (l > 1e-6) { p.N[0] = nx / l; p.N[1] = ny / l; p.N[2] = nz / l; } else { p.N[0] = 1; p.N[1] = p.N[2] = 0; }
+    p.C[0] = x; p.C[1] = y; p.C[2] = z;
+  }
+
+  /** Wiązka prosta: okręt rozchodzi się po pionowej płaszczyźnie, w której leży wiązka (z góry — w poprzek kadłuba). */
+  nacietyWiazka(ok, x, y, z, B) { this.naciety(ok, B[1] - y, x - B[0], 0, x, y, z); }
+
+  /** Czy okręt niedawno przecięto: śmierć nie łamie go wtedy w poprzek, a reaktor i wybuch śmierci czekają. */
+  swiezeCiecie(ok) { const p = ok.przekroje; return p !== null && (p.nacinany || this.sc.czas - p.ciecieT < LAMANIE.pamiecCiecia); }
+
+  /** Koniec cięcia: jeśli w płaszczyźnie zostało mało nośności, puszcza cała reszta. */
+  _rozetnij(ok, p) {
+    p.nacinany = false;
+    if (Math.abs(p.N[0]) > 0.8) p.brudne = true;           // w poprzek kadłuba: dodatkowo zwykłe pękanie przekroju
+    const sz = ok.sz, P0 = ok.model.P0, N = p.N, C = p.C, maska = ok.maskaCiecia, d = (k) => (P0[k * 3] - C[0]) * N[0] + (P0[k * 3 + 1] - C[1]) * N[1] + (P0[k * 3 + 2] - C[2]) * N[2];
+    let S = 0, S0 = 0, nb = 0;
+    for (let e = 0; e < maska.length; e++) {
+      if (d(sz.a[e]) * d(sz.b[e]) > 0) continue;
+      S0 += p.hp[e];
+      if (ok.zerw[e]) continue;
+      S += p.hp[e]; maska[e] = 1; nb++;
+    }
+    const prog = ok.zniszczony ? LAMANIE.progWraku : (ok.d.twardosc || 1) >= 2 ? LAMANIE.progTwardych : LAMANIE.prog;
+    if (!(S0 > 0) || S > prog * S0) { maska.fill(0); return; }
+    this.licz.pekniecia++;
+    this._zerwij(ok, nb);
+    if (!p.brudne) p.nowaBaza = 4;                         // po rozpadzie: dalsze pękanie liczy się od tego, co zostało
+    ok.wymusBelki = ok.liniaBrudna = ok.brylyBrudne = true;
+    if (ok.wn) ok.wn.kadlubBrudny = true;
+  }
 
   _sprawdz(ok) {
     const p = ok.przekroje, k = p.znajdz(ok);
@@ -271,33 +345,70 @@ export class Lamanie {
     for (let e = 0; e < maska.length; e++) if (maska[e]) { maska[e] = 0; ok.zerw[e] = 1; }
   }
 
-  _krater(ok, j) {
-    const q = this.q, x = q[j], y = q[j + 1], z = q[j + 2], dx = q[j + 3], dy = q[j + 4], dz = q[j + 5], r = q[j + 6], L = q[j + 7];
-    const m = ok.model, X = ok.X, sz = ok.sz, maska = ok.maskaCiecia, st = ok.stan, M = st.M, P = st.poza, C = M.srodek, Rm = m.ramaM.R;
-    const bx = x + dx * L, by = y + dy * L, bz = z + dz * L, zw = 1 - LAMANIE.dno;
-    let nb = 0, np = 0;
-    for (let e = 0; e < sz.a.length; e++) {
-      if (ok.zerw[e] || (sz.niewid && sz.niewid[e])) continue;      // stężenia płyt pękają z płytą
-      const a = 3 * sz.a[e], b = 3 * sz.b[e];
+  /** Belki w stożku (x, y, z) → (bx, by, bz) → `lista`. */
+  _belkiKrateru(X, A, B, zerw, niewid, x, y, z, bx, by, bz, r) {
+    const L = this.lista, zw = 1 - LAMANIE.dno;
+    let n = 0;
+    for (let e = 0; e < A.length; e++) {
+      if (zerw[e] || (niewid && niewid[e])) continue;              // stężenia płyt pękają z płytą
+      const a = 3 * A[e], b = 3 * B[e];
       odcinekOdcinek(X[a], X[a + 1], X[a + 2], X[b], X[b + 1], X[b + 2], x, y, z, bx, by, bz, D);
       const w = r * (1 - zw * D[1]);
-      if (!(D[0] <= w * w)) continue;
-      maska[e] = 1; nb++;
+      if (D[0] <= w * w) L[n++] = e;
     }
-    this._zerwij(ok, nb);
-    const [v0, dv] = LAMANIE.odlot;
-    for (let o = 0; o < st.n; o++) {
-      if (st.stan[o] !== 0) continue;
+    return n;
+  }
+
+  /** Płyty w zasięgu stożka → `lista` i miejsce na osi w `listaT` (0…1). */
+  _plytyKrateru(stan, P, C, A, typ, x, y, z, dx, dy, dz, L, r) {
+    const wy = this.lista, T = this.listaT, zw = 1 - LAMANIE.dno, plytko = LAMANIE.powierzchnia * r;
+    let n = 0;
+    for (let o = 0; o < stan.length; o++) {
+      if (stan[o] !== 0) continue;
       const b = o * POZA_FLOAT, u = C[o * 3], v = C[o * 3 + 1], w = C[o * 3 + 2];
       const px = P[b] * u + P[b + 1] * v + P[b + 2] * w + P[b + 3] - x;
       const py = P[b + 4] * u + P[b + 5] * v + P[b + 6] * w + P[b + 7] - y;
       const pz = P[b + 8] * u + P[b + 9] * v + P[b + 10] * w + P[b + 11] - z;
-      const s = px * dx + py * dy + pz * dz, t = s < LAMANIE.powierzchnia * r ? 0 : s > L ? 1 : s / L, rr = r * (1 - zw * t);
-      const ex = px - dx * L * t, ey = py - dy * L * t, ez = pz - dz * L * t, e2 = ex * ex + ey * ey + ez * ez;
-      const jak = this._wytnij(ok, o, x + dx * L * t, y + dy * L * t, z + dz * L * t, rr);
-      if (jak === 0 || jak === 1 || (jak === -1 && e2 > rr * rr)) continue;
+      const s = px * dx + py * dy + pz * dz, t = s < plytko ? 0 : s > L ? 1 : s / L, rr = r * (1 - zw * t);
+      const jak = this._zasieg(P, A, typ[o], o, x + dx * L * t, y + dy * L * t, z + dz * L * t, rr);
+      if (jak === 0) continue;
+      if (jak === -1) { const ex = px - dx * L * t, ey = py - dy * L * t, ez = pz - dz * L * t; if (ex * ex + ey * ey + ez * ez > rr * rr) continue; }
+      wy[n] = o; T[n++] = t;
+    }
+    return n;
+  }
+
+  /** Pętle krateru na sucho (nic nie niszczą): pierwsze użycia liczy powolny, nieskompilowany kod, ~3 ms na krater w środku walki. */
+  _rozgrzej() {
+    const L = this.sc.okrety, ok = L[this.rozgrzane % L.length], st = ok.stan, sz = ok.sz, z = (this.rozgrzane-- % 5) * 30 - 60;
+    this._miejsce(ok);
+    this._belkiKrateru(ok.X, sz.a, sz.b, ok.zerw, sz.niewid, 0, 90, z, 0, -60, z, 72);
+    this._plytyKrateru(st.stan, st.poza, st.M.srodek, ok.d.glb.trafienia.aabb, st.M.typ, 0, 90, z, 0, -1, 0, 150, 72);
+  }
+
+  _miejsce(ok) {
+    const n = Math.max(ok.sz.a.length, ok.stan.n);
+    if (this.lista.length < n) { this.lista = new Int32Array(n); this.listaT = new Float64Array(n); }
+  }
+
+  _krater(ok, j) {
+    const q = this.q, x = q[j], y = q[j + 1], z = q[j + 2], dx = q[j + 3], dy = q[j + 4], dz = q[j + 5], r = q[j + 6], L = q[j + 7];
+    const m = ok.model, sz = ok.sz, st = ok.stan, M = st.M, P = st.poza, C = M.srodek, Rm = m.ramaM.R, zw = 1 - LAMANIE.dno;
+    this._miejsce(ok);
+    const nb = this._belkiKrateru(ok.X, sz.a, sz.b, ok.zerw, sz.niewid, x, y, z, x + dx * L, y + dy * L, z + dz * L, r);
+    for (let i = 0; i < nb; i++) ok.maskaCiecia[this.lista[i]] = 1;
+    this._zerwij(ok, nb);
+    const [v0, dv] = LAMANIE.odlot, n = this._plytyKrateru(st.stan, P, C, ok.d.glb.trafienia.aabb, M.typ, x, y, z, dx, dy, dz, L, r);
+    let np = 0;
+    for (let i = 0; i < n; i++) {
+      const o = this.lista[i], t = this.listaT[i], cx = x + dx * L * t, cy = y + dy * L * t, cz = z + dz * L * t;
+      if (st.stan[o] !== 0 || this._wytnij(ok, o, cx, cy, cz, r * (1 - zw * t)) === 1) continue;
+      const b = o * POZA_FLOAT, u = C[o * 3], v = C[o * 3 + 1], w = C[o * 3 + 2];
+      const ex = P[b] * u + P[b + 1] * v + P[b + 2] * w + P[b + 3] - cx;
+      const ey = P[b + 4] * u + P[b + 5] * v + P[b + 6] * w + P[b + 7] - cy;
+      const ez = P[b + 8] * u + P[b + 9] * v + P[b + 10] * w + P[b + 11] - cz;
       // płyta leci od osi dziury i z powrotem ku strzelcowi: wzdłuż pocisku wpadałaby w głąb okrętu
-      const l = Math.sqrt(e2) || 1, k = v0 + dv * st.los(), kx = (ex / l - 0.7 * dx) * k, ky = (ey / l - 0.7 * dy) * k, kz = (ez / l - 0.7 * dz) * k;
+      const l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, k = v0 + dv * st.los(), kx = (ex / l - 0.7 * dx) * k, ky = (ey / l - 0.7 * dy) * k, kz = (ez / l - 0.7 * dz) * k;
       st.hp[o] = 0;
       if (st.oderwij(m, o, PRZYCZYNA.BRON, Rm[0] * kx + Rm[1] * ky + Rm[2] * kz, Rm[3] * kx + Rm[4] * ky + Rm[5] * kz, Rm[6] * kx + Rm[7] * ky + Rm[8] * kz, this.sc.czas)) np++;
     }

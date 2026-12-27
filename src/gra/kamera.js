@@ -7,10 +7,10 @@
 //  - 'zablokowana' (domyślny) — poza „jak rzut izometryczny”: patrzy na okręt z południa (północ u góry kadru), 40° od
 //    pionu, odległość z zoomu (kółko) i FOV — skala okrętu przy celu = zoom [px / j.], jak dawna kamera 40°; środek
 //    kadru prowadzi rig gry (`stepCameraRig`, wyprzedzenie lotu w px ekranu); mysz kamerą nie obraca;
-//  - 'wolna' — PPM obrót (azymut, pochylenie 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom.
+//  - 'wolna' — PPM pełny obrót w poziomie i pionie, ŚPM / Shift + PPM przesuw celu, kółko — zoom.
 // Stuknięcie Alt (`przelaczTryb`): zablokowana → wolna zaczyna DOKŁADNIE z bieżącej pozy (azymut, kąt i przesunięcie celu
 // = te z ostatniej klatki — zero skoku); wolna → zablokowana WRACA płynnie (smoothstep, `powrotS`) do pozy izometrycznej:
-// azymut najkrótszą drogą do 0, kąt do 40°, przesunięcie celu do wyprzedzenia riga; zoom zostaje.
+// oba kąty najkrótszą drogą do ujęcia riga, przesunięcie celu do wyprzedzenia riga, zoom zostaje.
 // Głębia: near / far co klatkę z odległości do celu i do kul ciał (`zakresPerspektywy`): near = 10% odległości do celu
 // (najmniej 2 j.), far — za najdalszą kulą (najmniej cel + 200 tys. j.); rozdzielczość głębi 24 bitów ≈ D² / (near · 2²⁴).
 // Rzuty dla modułów (znaczniki, celowanie): `rzutNaEkran` (świat sceny → piksel CSS) i `promienEkranu` (piksel → promień)
@@ -68,7 +68,7 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     // cele trybu wolnego
     azCel: 0, katCel: KAMERA_GRY.tiltDeg, przes: [0, 0, 0], przesCel: [0, 0, 0],
     // powrót do pozy zablokowanej: wiek [s] (< 0 — brak) i poza w chwili Alt
-    powrotT: -1, powrotZ: { az: 0, celAz: 0, kat: 0, ofs: [0, 0, 0] },
+    powrotT: -1, powrotZ: { az: 0, celAz: 0, kat: 0, celKat: 0, ofs: [0, 0, 0] },
     viewW, viewH,
     // wynik dla Core3D i modułów (obiekt trwały — KONTRAKT `t.cam`, opis w `src/gra/moduly.js`)
     cam: {
@@ -126,7 +126,8 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
   } else {
     k.powrotT = 0;
     k.zoomCel = Math.min(k.zoomCel, k.zoomMax);
-    k.powrotZ.az = k.powrotZ.celAz = k.az; k.powrotZ.kat = k.kat;
+    k.powrotZ.az = k.powrotZ.celAz = k.az;
+    k.powrotZ.kat = k.powrotZ.celKat = k.kat;
     for (let q = 0; q < 3; q++) k.powrotZ.ofs[q] = k.ofs[q];
   }
   k.tryb = tryb;
@@ -146,8 +147,9 @@ export function kolko(k, deltaY) {
 export function obroc(k, dx, dy) {
   if (k.tryb !== 'wolna') return;
   if (k.ring) k.ring.podglad = false;
+  // Wygładzanie potrzebuje ciągłych kątów także przy przejściu przez pion i po pełnym obrocie.
   k.azCel -= dx * 0.25;
-  k.katCel = Math.min(88, Math.max(0, k.katCel - dy * 0.25));
+  k.katCel -= dy * 0.25;
 }
 /** Tryb wolny: przesuw celu przeciągnięciem (px) w płaszczyźnie kadru. */
 export function przesun(k, dx, dy) {
@@ -272,8 +274,9 @@ export function krokKamery(k, we) {
     const g = gladko(k.powrotT / T.powrotS), Z = k.powrotZ;
     // Cel też może skręcać. Po minięciu przeciwnego kursu zachowaj wybraną stronę powrotu.
     Z.celAz += katNaj(az - Z.celAz);
+    Z.celKat += katNaj(kat - Z.celKat);
     k.az = Z.az + (Z.celAz - Z.az) * g;
-    k.kat = Z.kat + (kat - Z.kat) * g;
+    k.kat = Z.kat + (Z.celKat - Z.kat) * g;
     for (let q = 0; q < 3; q++) k.ofs[q] = Z.ofs[q] + (L[q] - Z.ofs[q]) * g;
     if (g >= 1) { k.powrotT = -1; k.az = az; k.kat = kat; }
   } else {
