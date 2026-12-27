@@ -9,7 +9,7 @@ paths:
   - "tests/trawaPlanety.test.mjs"
   - "tests/gestyLas.test.mjs"
   - "src/3d/odsiew/**"
-  - "scripts/las-grupy.mjs"
+  - "scripts/las-*.mjs"
   - "scripts/blender/las_buk.py"
   - "tests/planetaSeamless*.test.mjs"
   - "src/3d/swiatloWalki.js"
@@ -93,6 +93,13 @@ paths:
 - GĘSTY LAS (`gestyLas.js`, tylko Planeta 21 w grze: `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
   dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY. Użytkownik
   wybrał gęsty razem z jego kosztem (2026-12-25). Dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają z Planety 21 dopiero na jego słowo.
+  - „Przestrzenny · głębia i cienie” (`przestrzenny`) czeka na ocenę obrazu i kosztu względem domyślnego „Gęstego”. Przełączenie na żywo
+    zachowuje okna, drzewa i mapy cienia. F2 → „Układ Słoneczny” → „Dawny · małe planety” i „Lot planetarny” → „Planeta 21 · 400 m nad lasem”
+    (`las21`, F9 powtarza start). Opis porównania w `docs/nowa-gra/LAS-SmartImposter-2026-12-27.md`.
+  - Tylko Planeta 21 w grze ładuje dodatkową głębię `assets/las/glebia.bin` (R8, 64² na widok, 128 oznacza płaszczyznę kadru).
+    Po zmianie zestawu buków uruchom też `node scripts/las-glebia.mjs`. Bliskie drzewa czytają cień sąsiadów raz na pień,
+    a grunt rozdziela cień od Słońca i prześwity nieba. Obrazki z głębią trafiają od końca listy zagajników, płaskie od początku.
+    W pasie 8–12 px na typowy kadr buka (20 m) zanikają paralaksa, przesunięcie głębi i dodatkowy cień korony. Światło walki obsługuje oba końce.
   - Zestaw `assets/las/`: `las_buk.py -- galazki model obrazki` w Blenderze (kształt z Easy Tree, ok. 2 min), potem `node scripts/las-grupy.mjs`.
   - Drzewo to grupy po najwyżej 64 kartki albo 128 trójkątów kory, każda z progami `blad` i `rodzic` w metrach (`src/3d/odsiew/poziomy.js`,
     bez wiedzy o lesie, do użycia też dla ringu). Kernel rysuje grupę, gdy `blad ≤ t < rodzic`, gdzie t to `prog` pikseli w odległości drzewa.
@@ -111,7 +118,7 @@ paths:
   - Światło słońca z cieniem chmur liczy kernel raz na drzewo. Wybuchy i strzały liczą osobne kernele (rozdział niżej).
   - Test `gestyLas`, kod shaderów `wgsl-planety.mjs --tryby las`.
 - Okno płatów wokół kamery (`oknoPlatow.js`) jest wspólne dla nowej trawy i gęstego lasu. Co rośnie w płacie, decyduje funkcja siewu.
-- Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--las gesty,dawny | --trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.
+- Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--las gesty,przestrzenny,dawny | --trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra --startLas]`.
   `--sesja plik` trzyma jedno Chrome i czyta kolejne polecenia z pliku, z bieżącym kodem: jedno miejsce w kolejce starcza na poprawianie.
   Projekt, wyniki i pomiary: `docs/nowa-gra/LAS-grupy-i-trawa-2026-12-23.md`.
 - PROFIL PLANETY: `scenaPlanety` rysuje Planetę 21, Marsa, Ziemię, demo i Cytadelę. Różnice między nimi to liczby

@@ -830,9 +830,16 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       const bezposrednie = orb ? orb.slonce({ u, normalna, slonce }) : mix(max(0, dot(normalna, u.sun)), pasma.swiatlo, dal);
       let osw = bezposrednie.mul(cien).mul(1.38).mul(jedenMinus(v.cien.mul(orb ? orb.ileRzezby(u).mul(0.94) : 0.94)));
       const wypelnienie = barwaProfilu(orb ? orb.niebo : p.profil?.wypelnienie, [0.127, 0.173, 0.248]).mul(jedenMinus(sat(stok).mul(0.42)));
-      const pokrycie = float(0).toVar();
-      If(u.wys.lessThan(LAS), () => { pokrycie.assign(korony.probkuj(v.pos)); });
-      If(u.wys.lessThan(DALEKI_LAS), () => { pokrycie.assign(max(pokrycie, grupy.probkuj(v.pos))); });
+      const pokrycie = float(0).toVar(), cienLasu = u.przestrzenny && vec2(0).toVar();
+      const probkujLas = () => {
+        If(u.wys.lessThan(LAS), () => { pokrycie.assign(korony.probkuj(v.pos)); });
+        If(u.wys.lessThan(DALEKI_LAS), () => { pokrycie.assign(max(pokrycie, grupy.probkuj(v.pos))); });
+      };
+      if (cienLasu) If(u.przestrzenny.greaterThan(0), () => {
+        If(u.wys.lessThan(LAS), () => { korony.probkuj(v.pos, cienLasu); });
+        If(u.wys.lessThan(DALEKI_LAS), () => { grupy.probkuj(v.pos, cienLasu); });
+      }).Else(probkujLas);
+      else probkujLas();
       If(u.wys.lessThan(zasiegRumoszu(p)), () => { pokrycie.assign(max(pokrycie, podstawa.probkuj(v.pos))); });
       pokrycie.assign(max(pokrycie, pustynia.cien(v.pos)));
       // Duży piksel obejmuje śnieg i wychodnie skalne na tej samej grani.
@@ -866,7 +873,14 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       const niebo = miasto ? odNieba.mul(miasto.niebo) : odNieba;
       const zachod = jedenMinus(smoothstep(0.015, 0.43, slonce)).mul(dal);
       const promien = mix(barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]), barwaProfilu(p.profil?.promien?.[1], [1.51, 0.79, 0.50]), zachod);
-      let grunt = barwa.mul((wykop ? niebo.mul(wykop.niebo) : niebo).add(promien.mul(osw))).mul(jedenMinus(pokrycie.mul(0.82))).mul(jedenMinus(rysy));
+      const tlo = wykop ? niebo.mul(wykop.niebo) : niebo;
+      const swiatlo = cienLasu ? tlo.mul(jedenMinus(cienLasu.x)).add(promien.mul(osw).mul(jedenMinus(cienLasu.y))) : tlo.add(promien.mul(osw));
+      let grunt = barwa.mul(swiatlo).mul(jedenMinus(pokrycie.mul(0.82))).mul(jedenMinus(rysy));
+      // Dalsze składniki (łąka, woda i odbicie błysków) nadal czytają wspólny odcisk.
+      if (cienLasu) {
+        grunt = grunt.toVar(); // przed zmianą pokrycia, żeby nie nałożyć cienia lasu drugi raz
+        pokrycie.assign(max(pokrycie, mix(cienLasu.x, cienLasu.y, 0.7)));
+      }
       let wlasnaLaki = null;
       if (trawaNowa) {
         // Łąka oglądana z daleka: ta sama barwa, światło i podmuch co na kępach (`trawa.js`), w miejscach, gdzie je siejemy.
@@ -1139,6 +1153,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     pogoda: uniform(new THREE.Vector4(0, 0, 0, 0)), powloka: uniform(new THREE.Vector4()), fazaChmur: uniform(new THREE.Vector4()),
     oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(!!opcje.gestyLas),
     sianie: zegarSiania() };
+  if (opcje.gestyLas?.tekstury?.glebia) u.przestrzenny = uniform(0);
   u.niebo = p.profil?.niebo;
   // Wyższa warstwa chmur (`profil.chmuryGlobu.unos`): moduły chmur dostają niższe oko nad większą kulą, a same się nie zmieniają.
   const unos = u.unosChmur = p.profil?.chmuryGlobu?.unos ?? 0;

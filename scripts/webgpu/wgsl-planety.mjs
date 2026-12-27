@@ -134,7 +134,7 @@ async function zbuduj(tryb, out, walka = false) {
   // Prawdziwy zestaw z `assets/las`, tylko tekstury puste.
   const zestawLasu = async () => {
     const { rozpakujGestyLas } = await import('../../dema/planeta-seamless/gestyLas.js'), { readFileSync } = await import('node:fs'), b = readFileSync('assets/las/buk.bin');
-    return rozpakujGestyLas(JSON.parse(readFileSync('assets/las/buk.json', 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { liscie: new THREE.Texture(), obrazki: new THREE.Texture(), obrazkiN: new THREE.Texture() });
+    return rozpakujGestyLas(JSON.parse(readFileSync('assets/las/buk.json', 'utf8')), b.buffer.slice(b.byteOffset, b.byteOffset + b.length), { liscie: new THREE.Texture(), obrazki: new THREE.Texture(), obrazkiN: new THREE.Texture(), glebia: tryb === 'las' ? new THREE.Texture() : null });
   };
   const kamera = new THREE.PerspectiveCamera(51, 1.8, 1, R);
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });

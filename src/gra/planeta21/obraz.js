@@ -57,7 +57,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const renderer = core.renderer, powietrze = gestoscPowietrza(k) > 0;
   const [buki, pole, gestyLas] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k),
     // Bez zestawu nowego lasu zostaje dzisiejszy.
-    k.id === 'planeta21' ? wczytajGestyLas().catch(e => { console.warn('Gęsty las:', e.message); return null; }) : null]);
+    k.id === 'planeta21' ? wczytajGestyLas('/assets/las', true).catch(e => { console.warn('Gęsty las:', e.message); return null; }) : null]);
   if (wspolne) pole.noise = wspolne.wez('szum', () => szum3D(21));
   const puste = { ...pole };
   // Pogoda, woda i rośliny Planety 21. Suchy grunt z pomiaru ma własną scenę, a powietrze najwyżej jako `profil.oslona`.
@@ -329,7 +329,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     /** Wybór trawy (`PRZELACZNIK_TRAWY`); null, gdy planeta ma tylko dawną. */
     ustawTrawe: laka ? w => { laka.wlaczona.value = Number(w !== 'dawna'); } : null,
     /** Wybór lasu (`PRZELACZNIK_LASU`); null, gdy planeta ma tylko dzisiejszy. */
-    ustawLas: las ? w => { las.wlaczona.value = Number(w !== 'dawny'); } : null, las,
+    ustawLas: las?.ustawWariant ?? null, las,
     jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; las?.ustawZasieg(1.5 * s - 0.5); },
     // Czy w tej klatce rysuje się teren albo jego chmury, a nie sam glob z daleka.
     widac: () => grupa.visible && (siatka.visible || wSkali.kadr.visible) };

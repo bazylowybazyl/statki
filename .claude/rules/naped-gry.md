@@ -59,7 +59,8 @@ paths:
   Słoneczny”): wyłączony (domyślnie) pomija wypiek i obraz. Planeta 21 ze startem przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
   Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
-  Dla startu nad doliną (`orbita`) lub ławicą (`lawica`) stocznia pomija własne ustawianie gracza.
+  Dla startu nad doliną (`orbita`), ławicą (`lawica`) lub lasem (`las21`) stocznia pomija własne ustawianie gracza.
+  `las21` ustawia okręt 400 m nad gruntem w miejscu kadru las300. F9 powtarza start i przywraca kamerę do porównania lasów.
 - Planety Sol z lotem do gruntu to wiersze tabeli `PLANETY_LOTU` (`src/gra/planeta21/planetyLotu.js`): tryby i wpisy F2,
   miejsce startu, wysokości przejścia w glob, dane terenu, własny przełącznik wyglądu (`wyglad`). Promień, ciążenie
   i najwyższy szczyt są w `CIALA_LOTU` (`src/game/planeta21/uklad.js`), bo czyta je też worker. Moduły lotu i obrazu
