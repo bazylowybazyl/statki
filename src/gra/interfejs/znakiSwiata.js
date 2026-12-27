@@ -81,7 +81,7 @@ export function utworzZnaki() {
     },
     /**
      * Miejsce opisu celu — przed rysunkiem, żeby skan i nazwy planet go omijały. `kursor` { x, y } — opis nie staje pod celownikiem;
-     * `pole` — prostokąt celownika z napisami: gdy stoi on na celu, złote łuki schodzą z boków nad i pod okręt, a nitka zaczyna się za napisami.
+     * `pole` — prostokąt celownika: gdy stoi on na celu, złote łuki schodzą z boków nad i pod okręt, a nitka zaczyna się za nim.
      */
     planCelu(g, uklad, cel, dt, poza, kursor, pole = null) {
       if (cel !== st.cel) { st.cel = cel; st.z = 0; plan.wariant = -1; }
@@ -91,7 +91,7 @@ export function utworzZnaki() {
       if (st.nazwa !== cel.nazwa) { st.nazwa = cel.nazwa; st.opis = String(cel.nazwa || '').toUpperCase(); }
       const W = granice(szerKroju(st.opis, 17 * u) + 4 * u, 182 * u, 236 * u), H = 80 * u, a = (X1[i] - X0[i]) / 2 + 16 * u, b = Math.max(18 * u, (Y1[i] - Y0[i]) / 2 + 9 * u), dol = dolny - H - 12 * u;
       const yB = Math.max(26 * u, Math.min(CY[i] - 22 * u, dol)), xC = granice(CX[i] - W / 2, 14 * u, E.W - W - 14 * u);
-      // celownik stoi na celu: opis nad celem omija też jego napisy
+      // celownik stoi na celu: opis nad celem omija też jego pierścień
       const na = !!kursor && Math.abs(kursor.x - CX[i]) < a + 40 * u && Math.abs(kursor.y - CY[i]) < b + 26 * u, gora = na && pole ? Math.min(CY[i] - b, pole.y0) : CY[i] - b;
       let naj = 0, nk = 1e12;
       for (let k = 0; k < 4; k++) {
@@ -99,7 +99,7 @@ export function utworzZnaki() {
         let c = k * 5 - (k === plan.wariant ? 200 : 0);
         if (x < 10 * u || x + W > E.W - 10 * u || y < 22 * u || y > dol) c += 1e6;
         c += 2 * uklad.zajete(x - 4, y - 20 * u, x + W + 4, y + H - 18 * u);
-        if (kursor) c += 40 * wchodzi(x, y, W, H, kursor.x - 110 * u, kursor.y - 30 * u, kursor.x + 210 * u, kursor.y + 40 * u, 0);
+        if (kursor) c += 40 * wchodzi(x, y, W, H, kursor.x - 48 * u, kursor.y - 48 * u, kursor.x + 48 * u, kursor.y + 48 * u, 0);
         if (ja.jest) c += 0.6 * wchodzi(x, y, W, H, ja.x0, ja.y0, ja.x1, ja.y1, 0);
         for (let j = 0; j < n; j++) if (j !== i && W_KADRZE[j] && ST[j] !== WRAK) c += wchodzi(x, y, W, H, X0[j], Y0[j], X1[j], Y1[j], 24 * u);
         if (c < nk) { nk = c; naj = k; plan.x = x; plan.y = y; }

@@ -32,7 +32,7 @@ paths:
   kule, trasy i ściany ringu. Nowa rzecz, która mierzy „nad / pod” w walce, bierze `poziom`, w podróży `zStartu`.
 - HOME, powrót na poziom ringu (prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do płaszczyzny gameplayowej”; akcja
   `naped.plaszczyzna`, rozkaz `powrotPlaszczyzny(port)` → `{ wl, powod, podroz?, nazwa? }`). Drugi raz przerywa. Odmowa w skoku, w doku,
-  na torze i bez zasilania, z napisem przy celowniku.
+  na torze i bez zasilania, z wierszem nad taśmą broni.
   - Dalej niż 3 km i znad planety: zwykła podróż z blokadami TRAVEL TO (137 km, tor, dok, paliwo). `punktPowrotu` (`naped/trasa.js`)
     wybiera bramę ringu Terra Novy, gdy najbliżej jest Ziemia (do 10 jej promieni), inaczej najbliższy punkt płaszczyzny orbit poza ciałami.
   - Bliżej: dysze pionowe (`_powrot`), tempo ≤ `PION.maks`, ≤ √(2 · 165 · d), ≤ 1,2 · d, kadłub się wyrównuje (kąt i przechył 0, kurs

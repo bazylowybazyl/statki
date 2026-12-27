@@ -138,7 +138,10 @@ test('Kliknięcie blokuje środek, przeciąganie zmienia oś, PPM anuluje bez st
   const klik = {clientX:100,clientY:100,button:0}, bok = {...klik,clientX:120};
   assert.equal(kierunekGestu(11,0),false);
   assert.equal(kierunekGestu(25,40),false);
+  // jak strzelać, mówi wiersz nad taśmą broni; przy kursorze nie ma napisów
+  const wiersze = []; ctx.komunikat = (t) => wiersze.push(t);
   ui.wybierz('gungnir');
+  assert.equal(wiersze[0], 'Gungnir: lewy przycisk strzela, z przeciągnięciem w bok tnie w poprzek, prawy anuluje');
   ui.wskaznik('down', klik);
   cel.lokalny[0] = 123;
   ui.wskaznik('move', bok);

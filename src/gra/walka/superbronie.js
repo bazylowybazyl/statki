@@ -1,11 +1,13 @@
 // Celownik superbroni na kanwie nakładki. Wszystkie współrzędne rozkazu są
 // w ramie celu lub fizyki. Zmiana kamery po puszczeniu LPM nie obraca rzazu.
-// Opis stoi przy kursorze (kursor = centrum informacji, bez pudełek) pismem i barwami interfejsu (`src/gra/interfejs/rysik.js`).
+// Przy kursorze jest tylko krzyżyk z pierścieniem jak w zwykłym celowniku, bez napisów (decyzja użytkownika 2026-12-27): zielony — strzeli,
+// cienki szary — nie doleci albo dziób patrzy obok, błękitny napełnia się z ładowaniem, zielony ubywa z trwającym strzałem.
+// Jak strzelać, mówi wiersz nad taśmą broni po wybraniu działa; sekundy i nazwa są na jego kaflu.
 import { emiter, odcinekCiecia, SUPERBRON } from '../../okrety-szkielet/walka/superbronie.js';
 import { osDeimosa, wSektorzeDeimosa } from '../../okrety-szkielet/walka/deimos.js';
 import { rzutNaEkran } from '../kamera.js';
-import { B } from '../interfejs/barwy.js';
-import { kmBitwy, luk, naTekst, szerTekstu, tekst } from '../interfejs/rysik.js';
+import { BARWA_KOLA, KURSOR, kursorPelny } from '../interfejs/celownik.js';
+import { luk } from '../interfejs/rysik.js';
 
 /** Działo osiowe okrętu gracza: superlaser („Olimp”, klawisz 8) albo bateria Deimos / Grot (4). */
 const osiowe = (g, rodzaj) => (rodzaj === 'superlaser' ? g?.superlaser : g?.deimos);
@@ -22,8 +24,10 @@ const KOMUNIKATY = {
 };
 const KRESKI = [6, 5], PELNA = [];
 const zwykle = t => t[0] + t.slice(1).toLowerCase();
-/** Miejsce opisu przy kursorze [jednostki]. */
-const OPIS = Object.freeze({ odstep: 24, szer: 262, gora: 26, dol: 36 });
+const JAK_STRZELAC = {
+  hexlance: 'lewy przycisk strzela', gungnir: 'lewy przycisk strzela, z przeciągnięciem w bok tnie w poprzek',
+  deimos: 'ustaw dziób na cel, lewy przycisk strzela', superlaser: 'ustaw dziób na cel, lewy przycisk strzela'
+};
 
 export function kierunekGestu(dx, dy) {
   return Math.abs(dx) >= 12 && Math.abs(dx) > Math.abs(dy);
@@ -45,8 +49,8 @@ export class CelownikSuperbroni {
     this.ctx = ctx; this.celKursora = celKursora;
     this.p = [0,0,0]; this.c = [0,0,0]; this.od = [0,0,0]; this.doP = [0,0,0];
     this.a = {}; this.b = {}; this.q = {};
-    /** Pole celownika z opisem [px] — nie wchodzą na nie napisy nakładki (`uloz`). */
-    this.pole = { x0: 0, y0: 0, x1: 0, y1: 0 }; this.lewo = false;
+    /** Pole celownika [px] — nie wchodzą na nie napisy nakładki (`uloz`). */
+    this.pole = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.reset();
   }
 
@@ -91,6 +95,7 @@ export class CelownikSuperbroni {
       return;
     }
     this.wybor = rodzaj;
+    ctx.komunikat?.(`${zwykle((osiowe(g, rodzaj)?.cfg || SUPERBRON[rodzaj]).nazwa)}: ${JAK_STRZELAC[rodzaj]}, prawy anuluje`, 'info', 5);
   }
 
   /** Wylot działa → `p`. */
@@ -152,18 +157,14 @@ export class CelownikSuperbroni {
     return true;
   }
 
-  /** Miejsce opisu tej klatki: przy prawej krawędzi ekranu (szerokość W) po lewej stronie kursora. */
+  /** Miejsce celownika tej klatki [px]. */
   uloz(mysz, W, u) {
-    const p = this.pole; this.lewo = mysz.x + (OPIS.odstep + OPIS.szer) * u > W - 8 * u;
-    p.x0 = mysz.x - (this.lewo ? OPIS.odstep + OPIS.szer : 26) * u; p.x1 = mysz.x + (this.lewo ? 26 : OPIS.odstep + OPIS.szer) * u;
-    p.y0 = mysz.y - OPIS.gora * u; p.y1 = mysz.y + OPIS.dol * u;
+    const p = this.pole, r = (KURSOR.r + KURSOR.gr / 2 + 4) * u;
+    p.x0 = mysz.x - r; p.x1 = mysz.x + r; p.y0 = mysz.y - r; p.y1 = mysz.y + r;
     return p;
   }
 
-  /**
-   * u1 — px na jednostkę interfejsu, celownik — pole zwykłego celownika na ekranie albo null: ładowanie, które wypadłoby pod nim, zostawia
-   * sam pierścień (sekundy i nazwę pokazuje wtedy celownik).
-   */
+  /** u1 — px na jednostkę interfejsu, celownik — pole zwykłego celownika na ekranie albo null: ładowanie, które wypadłoby pod nim, mieści się w jego środku. */
   rysuj(k, cam, mysz, u1 = cam.viewH / 1080, celownik = null) {
     const ctx = this.ctx, s = stan(ctx.fiz);
     if (!s || (!ctx.fiz.gracz?.deimos && ctx.fiz.gracz?.d.klucz !== 'atlas')) return;
@@ -220,30 +221,15 @@ export class CelownikSuperbroni {
         k.globalAlpha = 1; k.lineWidth = 2; k.setLineDash(KRESKI); linia(k,a,b); k.setLineDash(PELNA);
         strzalka(k,a,b); k.beginPath(); k.arc(a.x,a.y,3,0,Math.PI*2); k.fill();
       }
-      if (q.przed) {
-        k.lineWidth = 1.6; k.beginPath(); k.arc(q.x,q.y,13,0,Math.PI*2); k.stroke();
-        k.beginPath(); k.arc(q.x,q.y,2.4,0,Math.PI*2); k.fill();
-      }
-    } else if (mysz.nad) {
-      k.lineWidth = 1.5; k.beginPath(); k.arc(mysz.x,mysz.y,10,0,Math.PI*2); k.stroke();
     }
     k.shadowBlur = 0; k.shadowColor = 'transparent';
-    const q = this.q, przy = (lad || seria) && jest && q.przed ? q : mysz.nad ? mysz : null;
+    // punkt celu, a bez niego kursor: ten sam krzyżyk i pierścień, co przy zwykłej broni
+    const q = this.q, przy = jest && q.przed ? q : !lad && !seria && mysz.nad ? mysz : null;
     if (przy) {
-      if (lad) luk(k, przy.x, przy.y, 19*u1, 19*u1, -Math.PI/2, -Math.PI/2 + 2*Math.PI*Math.max(0.01, s.u), u1, B.zar, 3.4, 1.7);
-      const sposob = mars ? 'z dziobu' : laser ? (poziom ? 'tnie w poprzek' : 'tnie od dołu do góry') : 'przebija na wylot';
-      const stanB = seria ? (kil ? naTekst((1-s.u)*karta.karta.superlaser.sustain, 1) + ' s' : 'salwa ' + s.pary + ' z 4') : lad ? naTekst((1-s.u)*karta.karta.chargeTime, 1) + ' s' : kil ? 'gotowy' : 'gotowa';
-      const opis = !jest ? 'wskaż cel' : !os ? 'obróć okręt dziobem na cel' : ok ? sposob + ', ' + kmBitwy(d) : 'poza zasięgiem, ' + kmBitwy(d);
-      const rada = seria ? 'trzymaj cel przed dziobem' : lad ? 'prawy przycisk przerywa' : !laser ? 'lewy strzela, prawy anuluje'
-        : this.chwyt ? 'puść, żeby strzelić, prawy anuluje' : 'przeciągnij w bok, żeby ciąć w poprzek';
-      const P = this.uloz(przy, cam.viewW, u1);
-      if (celownik && P.x0 < celownik.x1 && P.x1 > celownik.x0 && P.y0 < celownik.y1 && P.y1 > celownik.y0) { k.restore(); return; }
-      const nazwa = zwykle(karta.nazwa), osT = this.lewo ? 'right' : 'left', x = przy.x + (this.lewo ? -OPIS.odstep : OPIS.odstep)*u1, y = przy.y;
-      const wn = szerTekstu(k, nazwa, 18*u1), ws = szerTekstu(k, stanB, 17*u1);
-      tekst(k, nazwa, this.lewo ? x - ws - 9*u1 : x, y - 9*u1, 18*u1, B.kosc, 600, osT, 2.7*u1, 5*u1);
-      tekst(k, stanB, this.lewo ? x : x + wn + 9*u1, y - 9*u1, 17*u1, B.plomien, 600, osT, 2.7*u1, 5*u1);
-      tekst(k, opis, x, y + 9*u1, 15.5*u1, ok ? B.kosc : B.plomien, 600, osT, 2.6*u1, 5*u1);
-      tekst(k, rada, x, y + 27*u1, 14.5*u1, B.drugi, 600, osT, 2.6*u1, 5*u1);
+      const postep = lad ? s.u : !seria ? 1 : kil ? 1 - s.u : 1 - (s.pary - 1) / 4, barwa = !ok && !lad ? BARWA_KOLA.szara : lad ? BARWA_KOLA.ladunek : BARWA_KOLA.gotowa;
+      const P = celownik && this.uloz(przy, cam.viewW, u1);
+      if (P && P.x0 < celownik.x1 && P.x1 > celownik.x0 && P.y0 < celownik.y1 && P.y1 > celownik.y0) luk(k, przy.x, przy.y, 19*u1, 19*u1, -Math.PI/2, -Math.PI/2 + 2*Math.PI*Math.max(0.01, postep), u1, barwa, 3.4, 1.7);
+      else kursorPelny(k, przy.x, przy.y, u1, barwa, postep, !ok && !lad);
     }
     k.restore();
   }

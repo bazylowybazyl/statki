@@ -30,7 +30,7 @@ paths:
 - INTERFEJS JEST JEDEN, FRAKCJE RÓŻNI TYLKO KOLOR: „to co bedzie roznilo frakcje to kolor interfejsu a nie caly interfejs”.
   Kolor idzie za okrętem gracza (okręty z polem `mars` w `MODELE_SZKIELETU` → Mars, reszta → Terra Nova).
 - „Jako domyślne w grze nie pod f2”: przełącznika starego kokpitu nie ma i nie wraca. Stary wygląd żyje tylko w demach.
-- Obowiązuje dalej: kursor = centrum informacji; bez pudełek i ramek w walce; bez ozdobnych napisów; bez heksów, wypukłych
+- Obowiązuje dalej: przy kursorze sam pierścień przeładowania, bez napisów (2026-12-27); bez pudełek i ramek w walce; bez ozdobnych napisów; bez heksów, wypukłych
   klawiszy i neomorfizmu; wróg czerwony, swój zielony, neutralny niebieski na każdym okręcie; radar 3D „Zostaje A”; hologram
   okrętu zamiast pasków. Technicznych skrótów na ekranie nie ma („640 m wyżej”, nie „Δz +640”), liczby po polsku (`naTekst`).
 
@@ -55,11 +55,15 @@ paths:
   który staje tam, gdzie nie zasłania innych okrętów ani celownika. Poza kadrem — ostrza przy krawędzi: cel, wskazani, 6
   najbliższych wrogów (do 60 km), 4 swoich od 5 do 15 km (eskortę tuż obok widać na radarze, przy krawędzi robiłaby tłok). Tłum neutralnych: pełny znak ma 14 najbliższych do 9 km, dalej mały kwadrat, za
   40 km nic. Myśliwce: mały romb tylko przy wrogich.
-- CELOWNIK (`celownik.js`) stoi w PUNKCIE CELOWANIA walki (`walka.punktCelowania()`, punkt sceny; bez niego celownika nie ma i
-  zostaje kursor strony): dwa ukośne magazynki broni w ręce, obok klawisz, nazwa i czas ładowania, zasięg, odległość punktu, pod nią
-  tarcza i kadłub własnego okrętu. POZA ZASIĘGIEM magazynki rozchodzą się i szarzeją. ZIMNY w ładowaniu skoku, skoku i hipercruisie.
-  Przy prawej krawędzi opis przechodzi na lewo, a odczyty, które wypadłyby za brzeg, schodzą pod niego. Superbroń rysuje własny celownik
-  (`ctx.superbronie`).
+- CELOWNIK (`celownik.js`, dane: `wiezeWRece.js`): prosty krzyżyk i pierścień przeładowania, BEZ NAPISÓW I SKOSÓW (decyzja użytkownika 2026-12-27: „za dużo, tekst
+  tam niepotrzebny oraz wszystko jest pochylone […] wolałem coś w stylu starego kursora, który pokazywał CD broni”). Jedna wieża broni w ręce = jeden odcinek, prawa
+  połowa to prawa burta. Czerwony napełnia się z przeładowaniem, zielony strzeli od razu, przygaszony zielony się obraca, cienki szary nie sięga kursora albo
+  zasłania go własny kadłub (to wie dopiero przy wciśniętym spuście), błękitny ładuje strzał, żółty czeka na energię, ciemny jest pusty albo zniszczony. Broń szybsza
+  niż 1,5 s tylko przygasa. Powyżej 16 wież sąsiednie dzielą odcinek. Druga grupa w ręce: drugi pierścień na zewnątrz. Poza zasięgiem cały pierścień jest cienki,
+  a w skoku i hipercruisie zostaje cienki krąg z ładowaniem napędu. Wskazywanie celów: cztery narożniki. Barwy koła nie idą przez barwy frakcji.
+  Stoi w PUNKCIE CELOWANIA walki (`walka.punktCelowania()`, punkt sceny; bez niego celownika nie ma i zostaje kursor strony), w skoku przy myszy.
+  Superbroń rysuje własny (`ctx.superbronie`) tym samym `kursorPelny`: zielony strzeli, cienki szary nie, błękitny się ładuje.
+  - Komunikaty walki (`ctx.komunikatWalki`) i podpowiedzi idą w wiersz NAD TAŚMĄ BRONI (`komunikatyWalki` w `modul.js`), nigdy przy myszce.
   - „Poza zasięgiem” = pocisk nie doleci do KADŁUBA celu: odległość środków − promień celu > największy zasięg broni w ręce. Zasięg tylko
     z `walka.grupy()` (po mnożniku); interfejs nie liczy go z tabeli broni.
 - SKAN X: impuls z wysokością okrętu, zasięg i prędkość fali z tabeli czujników; kontakt odkryty w chwili dotarcia fali dostaje na
@@ -92,7 +96,7 @@ paths:
   `widok.js` (jeden rzut dla całego HUD-u przez `rzutNaEkran` / `promienEkranu` kamery gry), `radar.js`, `terenRadaru.js`, `skaner.js`,
   `namierzanie.js`, `namiarCial.js`, `stanPasa.js` (dane gry → obiekt, który rysuje pas), `ukladNapisow.js`, `barwy.js`, `liczby.js`, `czujka.js`.
 - Strona: `modul.js` (klej, kolejność w klatce, hak `__gra.interfejs`), `kokpit.js` (DOM pasa: kanwa, płótno radaru, przezroczyste guziki
-  `clip-path`), `pas.js`, `nakladka.js` (kanwa `#interfejs-nakladka`: kolejność i wspólny układ napisów), `znakiSwiata.js`, `celownik.js`,
+  `clip-path`), `pas.js`, `nakladka.js` (kanwa `#interfejs-nakladka`: kolejność i wspólny układ napisów), `znakiSwiata.js`, `celownik.js` + `wiezeWRece.js`,
   `skanSwiata.js`, `cialaSwiata.js`, `radar3d.js`, `hologram.js` + `powloka.js`, `pauza.js`.
 - Wspólne dla ekranów: `rysik.js` (pismo, skosy, klocki, godła, `ustawEkran`), `kroj.js` (własny krój nagłówków), `arkusz.js` (`utworzSekcje`:
   sekcja z arkuszem w barwach i skali), `ekran.js` (jeden ekran naraz, warstwa nad walką, Esc).

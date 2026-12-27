@@ -384,14 +384,47 @@ test('nakładka: opis celu, celownik i panele nie nachodzą na siebie, opis zost
   cel.x = 1530; const brzeg = rysuj(1200, 300).find((q) => q.txt === '◆ cel'); assert.ok(brzeg.x1 <= 1600 && brzeg.x0 >= 0, JSON.stringify(brzeg)); cel.x = 800;
   const strefa = { x0: 830, y0: 300, x1: 1600, y1: 520 }, obok = rysuj(300, 200, { strefy: [strefa] }).find((q) => q.txt === '◆ cel'); assert.ok(obok.x1 <= strefa.x0 || obok.y1 <= strefa.y0 + 1 || obok.y0 >= strefa.y1 - 1, 'opis celu poza panelem');
   // cel 602 j. od okrętu, promień 150: przy zasięgu 500 pocisk doleci do kadłuba, przy 400 nie
-  rysuj(800, 400, { pas: { zasiegReki: 500 } }); assert.equal(N.stat.pozaZasiegiem, false); rysuj(800, 400, { pas: { zasiegReki: 400 } }); assert.equal(N.stat.pozaZasiegiem, true); assert.ok(K.teksty.includes('poza zasięgiem'));
-  // tryb namierzania: numer kolejności celu i podpowiedź, komunikat walki zwykłym zdaniem
-  rysuj(840, 430, { cele: { n: 1, ids: [7], namierzanie: true, komunikat: 'RAKIETY: BRAK CELÓW W ZASIĘGU', komunikatKolor: 'poza' } }); assert.equal(N.stat.wskazane, 1); assert.ok(K.teksty.includes('Rakiety: brak celów w zasięgu') && K.teksty.some((t) => t.startsWith('Lewy przycisk')), K.teksty.join(' | '));
+  rysuj(800, 400, { pas: { zasiegReki: 500 } }); assert.equal(N.stat.pozaZasiegiem, false); rysuj(800, 400, { pas: { zasiegReki: 400 } }); assert.equal(N.stat.pozaZasiegiem, true); assert.ok(K.teksty.some((t) => t.endsWith(', poza zasięgiem')), 'odległość celu mówi to samo słowem, przy znaku celu');
+  // tryb namierzania: numer kolejności celu na znaku; podpowiedź i komunikat walki stoją nad taśmą broni, przy myszce nie ma napisów
+  rysuj(840, 430, { cele: { n: 1, ids: [7], namierzanie: true, komunikat: 'RAKIETY: BRAK CELÓW W ZASIĘGU', komunikatKolor: 'poza' } }); assert.equal(N.stat.wskazane, 1); assert.ok(!K.teksty.some((t) => /^(Rakiety|Lewy przycisk)/.test(t)), K.teksty.join(' | ')); assert.equal(N.stat.komunikat, 'RAKIETY: BRAK CELÓW W ZASIĘGU');
   // poza kadrem: ostrze przy krawędzi z nazwą; za pasem walki okręt też jest „poza kadrem”
   cel.x = 5000; rysuj(300, 200); assert.equal(N.stat.celNaEkranie, false); assert.ok(K.teksty.some((t) => t.startsWith('Bellator ')), K.teksty.join(' | ')); cel.x = 800; cel.y = 860; rysuj(300, 200, { hud: 220 }); assert.equal(N.stat.celNaEkranie, false); cel.y = 400;
   // własne okręty poza kadrem: eskorta tuż obok bez ostrza (widać ją na radarze), dalszy sojusznik i wróg z ostrzem
   const widokT = { ...widok, project(x, y, out) { out.x = x < 1600 ? x : 5000; out.y = y; out.depth = 1; return out; } }, krawedz = (o) => { K.teksty.length = 0; N.rysuj({ widok: widokT, swiat: { gracz, npcs: [{ ...cel, tarcza: 0, _ok: { id: 9 }, ...o }] }, cel: null, czas: 1, dt: 1, mysz: { x: 300, y: 200, nad: true }, pas: stanRysunku(), hud: 0, strefy: null, ciala: null, cele: null, punkt: [300, -200, 0], zimny: false, auto: false, superbron: null, kamera: null }); return K.teksty; };
   assert.ok(!krawedz({ strona: 'sojusznik', x: 4200 }).includes('4,0 km')); assert.ok(krawedz({ strona: 'sojusznik', x: 8200 }).includes('8,0 km')); assert.ok(krawedz({ strona: 'wrog', x: 4200 }).includes('4,0 km'));
+});
+
+test('celownik: krzyżyk i pierścień bez żadnego napisu, także poza zasięgiem, w skoku i przy wskazywaniu celów', async () => {
+  const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js'); const { WIEZA } = await import('../src/gra/interfejs/wiezeWRece.js');
+  let luki = 0; const K = kanwaZastepcza({ arc: () => { luki++; } }), N = utworzNakladke(K); N.rozmiar(1600, 900, 1);
+  const widok = { project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; }, projectScene(X, Y, Z, out) { out.x = X; out.y = -Y; out.depth = 1; return out; }, skalaPrzy: () => 0.2, zDomyslne: 0 }, gracz = { x: 200, y: 450, z: 0, angle: 0, dlugosc: 100, strona: 'gracz' };
+  const wieze = { ile: 1, pier: [{ n: 8, szybka: false, stan: new Uint8Array(16).fill(WIEZA.GOTOWA), postep: new Float32Array(16).fill(1) }, { n: 4, szybka: true, stan: new Uint8Array(16), postep: new Float32Array(16) }] };
+  const klatka = (o = {}) => { K.teksty.length = 0; luki = 0; N.rysuj({ widok, swiat: { gracz, npcs: [] }, cel: null, czas: 1, dt: 1, mysz: { x: 700, y: 300, nad: true }, pas: stanRysunku(o.pas), hud: 0, strefy: null, ciala: null, cele: o.cele || null, punkt: o.punkt || [700, -300, 0], zimny: !!o.zimny, wieze, naped: o.naped ?? -1, superbron: null, kamera: null }); assert.equal(N.stat.celownik, true); assert.deepEqual(K.teksty, []); return N.napisy().find((q) => q.txt === '◎ celownik'); };
+  const P = klatka(); assert.ok(luki >= 8, 'odcinek na wieżę'); assert.ok(P.x1 - P.x0 < 70 && Math.abs((P.x0 + P.x1) / 2 - 700) <= 0.5 && Math.abs((P.y0 + P.y1) / 2 - 300) <= 0.5, 'pole równo wokół kursora');
+  klatka({ pas: { zasiegReki: 100 } }); assert.equal(N.stat.pozaZasiegiem, true);
+  // w skoku punkt celowania jest gdzie indziej, a krąg stoi przy myszy
+  const S = klatka({ zimny: true, naped: 0.4, punkt: [9000, 9000, 0] }); assert.ok(Math.abs((S.x0 + S.x1) / 2 - 700) <= 0.5); assert.equal(N.stat.pozaZasiegiem, false);
+  wieze.ile = 2; const D = klatka({ cele: { n: 0, ids: [], namierzanie: true, komunikat: 'CEL ZDJĘTY', komunikatKolor: '' } }); assert.ok(D.x1 - D.x0 > P.x1 - P.x0); assert.equal(N.stat.namierzanie, true);
+});
+
+test('wieże w ręce: stan każdej wieży z lustra okrętu, prawa burta po prawej, dużo wież dzieli odcinki', async () => {
+  const { NAJWIECEJ, WIEZA: S, utworzWiezeWRece, zbierzWieze } = await import('../src/gra/interfejs/wiezeWRece.js'); const { WALKA } = await import('../src/okrety-szkielet/walka/walka.js');
+  // rama okrętu: dziób +X, lewa burta +Y; wieża 4 to działo szybkie (grupa 1)
+  const w = (x, y, grupa = 2, bron = 'special_yamato_cannon') => ({ grupa, bron, p: [x, y, 0] }), def = [w(100, 30), w(100, -30), w(-100, 30), w(-100, -30), w(0, 30, 1, 'railgun_mk2')], n = def.length;
+  const T = { def, zyje: new Uint8Array(n).fill(1), przel: new Float32Array(n), blad: new Float32Array(n), ladowanie: new Float32Array(n) }, pas = { _bronie: [{ jest: true, wRece: false }, { jest: true, wRece: true }] }, W = utworzWiezeWRece();
+  const stany = (Z) => { zbierzWieze(W, { walka: T }, pas, Z); return [...W.pier[0].stan.slice(0, W.pier[0].n)]; };
+  assert.deepEqual(stany(), [S.GOTOWA, S.GOTOWA, S.GOTOWA, S.GOTOWA]); assert.equal(W.ile, 1); assert.equal(W.pier[0].szybka, false); assert.deepEqual(W.pier[0]._i, [1, 3, 2, 0], 'prawa burta od dziobu, lewa od rufy');
+  T.przel[1] = 2.5; T.zyje[3] = 0; T.blad[2] = 9; T.blad[0] = 0.5; assert.deepEqual(stany(), [S.PRZELADOWANIE, S.ZNISZCZONA, S.POZA_LUKIEM, S.OBROT]); assert.ok(Math.abs(W.pier[0].postep[0] - 0.5) < 1e-6, 'pół przeładowania Yamato (5 s)');
+  T.przel[1] = 0; T.blad[1] = Math.fround(WALKA.progCelowania * 1.01); T.blad[0] = 0; T.ladowanie[0] = 0.25; assert.deepEqual(stany(), [S.POZA_LUKIEM, S.ZNISZCZONA, S.POZA_LUKIEM, S.LADUNEK], 'zasłonięta własnym kadłubem nie strzeli'); assert.equal(W.pier[0].postep[3], 0.25);
+  T.blad.fill(0); T.ladowanie[0] = 0; T.zyje[3] = 1; const Z = { energia: 5, koszt: new Float32Array(n).fill(20), amunicja: new Int16Array(n).fill(-1), amunicjaMaks: new Int16Array(n).fill(-1) };
+  Z.amunicjaMaks[3] = 6; Z.amunicja[3] = 0; Z.koszt[2] = 0; assert.deepEqual(stany(Z), [S.BRAK_MOCY, S.PUSTA, S.GOTOWA, S.BRAK_MOCY]); assert.equal(W.pier[0].postep[0], 0.25);
+  // obie grupy w ręce: działa w środku, bateria na zewnątrz; żadna w ręce: pusto; okręt bez broni: pusto
+  pas._bronie[0].wRece = true; stany(); assert.equal(W.ile, 2); assert.deepEqual([W.pier[0].grupa, W.pier[0].n, W.pier[0].szybka, W.pier[1].grupa, W.pier[1].n], [1, 1, true, 2, 4]);
+  pas._bronie[0].wRece = pas._bronie[1].wRece = false; stany(); assert.equal(W.ile, 0); assert.equal(zbierzWieze(W, null, pas).ile, 0);
+  // 54 wieże superkapitału: każda trafia do dokładnie jednego odcinka
+  const duzo = Array.from({ length: 54 }, (_, i) => w(i, i & 1 ? 9 : -9)), U = { def: duzo, zyje: new Uint8Array(54).fill(1), przel: new Float32Array(54), blad: new Float32Array(54), ladowanie: new Float32Array(54) }; pas._bronie[1].wRece = true;
+  zbierzWieze(W, { walka: U }, pas); assert.equal(W.pier[0].n, NAJWIECEJ); assert.ok(W.pier[0].stan.slice(0, NAJWIECEJ).every((q) => q === S.GOTOWA));
+  for (let i = 0; i < 54; i++) { U.przel[i] = 5; zbierzWieze(W, { walka: U }, pas); assert.equal([...W.pier[0].stan.slice(0, NAJWIECEJ)].filter((q) => q === S.PRZELADOWANIE).length, 1, `wieża ${i}`); U.przel[i] = 0; }
 });
 
 test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujników', () => {

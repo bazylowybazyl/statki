@@ -33,7 +33,8 @@ import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, 
 import { Kokpit } from './kokpit.js';
 import { HologramKokpitu } from './hologram.js';
 import { komunikatNapedu, listwaRadaru, stanNapedu, utworzStanNapedu, wypelnijStanPasa } from './stanPasa.js';
-import { utworzNakladke, rzutEncji } from './nakladka.js';
+import { utworzNakladke, rzutEncji, zdanie } from './nakladka.js';
+import { utworzWiezeWRece, zbierzWieze } from './wiezeWRece.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
 import { NAMIAR_CIAL, PRZELACZNIKI_NAMIARU, ustawNastaweNamiaru, ladowanieWstrzymane, utworzNamiarCial, rzutujCiala, kandydatPodKursorem, krokNamiaruCial, ppmWcisniety, ppmRuch, ppmPuszczony } from './namiarCial.js';
 import { podlaczRadar3D } from './radar3d.js';
@@ -63,14 +64,14 @@ const I = {
   wejMysz: { lewy: false, prawy: false, srodek: false },   // wejście `ladowanieWstrzymane` (obiekt trwały)
   przel: null,   // { przycisk, panel } panelu przełączników (moduł panelu startuje po interfejsie — szukane ~10 Hz)
   ciala: { rzuty: null, nc: null, wybrany: null, kandydat: null, lot: null, podroz: false },
-  wybranyCel: null, celDo: 0, komNapedu: '', _wlot: '', _miejsce: '',
+  wybranyCel: null, celDo: 0, komNapedu: '', _komWalki: '', _nam: false, _wlot: '', _miejsce: '',
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
   wePasa: { gracz: null, okret: null, grupy: null, obrona: null, zasoby: null, superbron: { czwarta: null, osma: null, celuje: false }, bomby: null, naped: null, napedStan: null, atmosfera: null, miejsce: '', dopalacz: false, hamulec: false,
     stabilizacja: true, powrot: false, kamera: '', cele: 0, namierzanie: false, postawa: false, maszyny: '', skan: -1, mapa: false, wezwania: false },
   _bomby: [['Atomowa', BOMBY.atom], ['Plazmowa', BOMBY.plazma], ['Supernova', BOMBY.supernova]].map(([nazwa, b]) => ({ nazwa, nr: b.nr, sekundy: 0, cykl: b.przeladowanie, zasieg: b.zasiegZrzutu, wybrana: false })),
   _czwarta: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 }, _osma: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 },
-  weRys: { widok: null, swiat: null, cel: null, czas: 0, dt: 0, mysz: { x: 0, y: 0, nad: true }, pas: null, hud: 0, strefy: null, ciala: null, cele: null, punkt: null, zimny: false, auto: false, superbron: null, kamera: null }
+  weRys: { widok: null, swiat: null, cel: null, czas: 0, dt: 0, mysz: { x: 0, y: 0, nad: true }, pas: null, hud: 0, strefy: null, ciala: null, cele: null, punkt: null, zimny: false, wieze: utworzWiezeWRece(), naped: -1, superbron: null, kamera: null }
 };
 
 /** Migawka napędu (`window.__gra.naped.stan()`) albo null. */
@@ -283,11 +284,12 @@ export const modulInterfejsu = {
     // nakładka co klatkę (pozy tej klatki)
     const m = ctx.S.mysz, r = I.weRys;
     r.widok = I.widok; r.swiat = I.sw; r.cel = I.namiar.cel; r.czas = I.czas; r.dt = t.dtK || 0; r.mysz.x = m.x; r.mysz.y = m.y; r.mysz.nad = I.mysz === true && I.nadKanwa;
-    r.pas = st; r.hud = kp.wysokosc; r.strefy = I.strefy; r.ciala = C; r.zimny = naped.zimna; r.auto = st.bronie[0]?.tryb === 'auto' || st.bronie[1]?.tryb === 'auto';
+    r.pas = st; r.hud = kp.wysokosc; r.strefy = I.strefy; r.ciala = C; r.zimny = naped.zimna;
+    zbierzWieze(r.wieze, ctx.fiz.gracz, st, I.wePasa.zasoby); r.naped = naped.warpState === 'charging' ? st.systemy.warp.postep : -1;
     r.superbron = ctx.superbronie; r.kamera = t.cam;
     // celownik: punkt celowania modułu walki (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
     r.punkt = punktCelowaniaSceny(W, ctx.u, I.punkt);
-    r.cele = typeof W?.obrazCelow === 'function' ? W.obrazCelow() : null;
+    r.cele = typeof W?.obrazCelow === 'function' ? W.obrazCelow() : null; komunikatyWalki(kp, r.cele);
     I.nak.rysuj(r);
     I.pomiar.nakladkaMs = I.nak.stat.rysMs;
     // kursor systemowy: celownik zastępuje go nad kanwą gry; bez celownika — kursor strony
@@ -430,6 +432,14 @@ function wejsciePasa(ctx, t, W, naped, napedStan, g) {
   if (M && M[0] + M[1] > 0) { const k = (M[3] | 0) * 1000 + M[0] + M[1]; if (I._mk !== k) { I._mk = k; I._mt = `${ROZKAZ_MASZYN[M[3]] || 'W locie'} ${M[0] + M[1]}`; } we.maszyny = I._mt; }
   we.skan = I.nak.skan.postep(I.czas); we.mapa = ekran() === 'mapa'; we.wezwania = warstwa() === 'wezwania';
   return we;
+}
+
+/** Komunikat walki (salwa, przełączenie grupy, odmowa) i podpowiedź trybu namierzania: wiersz nad taśmą broni, nigdy przy myszce. */
+function komunikatyWalki(kp, Q) {
+  const txt = Q?.komunikat || '', nam = !!Q?.namierzanie;
+  if (nam && !I._nam) kp.pushAlert('Lewy przycisk: wskaż albo zdejmij cel', { duration: 2 });
+  if (txt && txt !== I._komWalki) kp.pushAlert(zdanie(txt), { tone: Q.komunikatKolor === 'poza' ? 'warn' : 'info', duration: 2.5 });
+  I._nam = nam; I._komWalki = txt;
 }
 
 /** Superbronie okrętu: 4 — Hexlance (Atlas) albo działo osiowe (Mars, M-07), 8 — Gungnir (Atlas) albo superlaser („Olimp”). */

@@ -28,7 +28,7 @@ window.fetch = (u, o) => (inne.some((k) => String(u).includes(k)) ? Promise.reso
 const hak = window.__gra = { ready: false, error: null }, kanwa = document.getElementById('gl'); let W = innerWidth, H = innerHeight; kanwa.width = W; kanwa.height = H;
 const uklad = DUZY.zbudujDuzyUklad(MAPA.ZIARNO_STARTU, 'wyl'), start = MAPA.miejsceStartu(uklad, 2400), u = U.utworzUklad(start.x, -start.y), kam = K.utworzKamere(W, H, { farMax: K.KAMERA_GRY.farMax * uklad.skalaOrbit, zoomMin: K.KAMERA_GRY.zoomMin });
 const ctx = window.__ctx = { S, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki: PRZ.utworzRejestr({ magazyn: null, adres: location.search }), okno: { W, H }, kule: KULE.kuleSwiata(uklad), sw: { haloWorld: null, beltWorld: null }, stan: SWIAT.utworzStanRenderu(uklad) };
-ctx.stan.camera = K.krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] }); SWIAT.podepnijGlobale(ctx.stan); Core3D.jedenSwiat = true;
+ctx.stan.camera = K.krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] }); SWIAT.podepnijGlobale(ctx.stan); Core3D.jedenSwiat = true; ctx.przelaczniki.dodaj(OK.PRZELACZNIK_SUPERKAPITALU);
 if (GPU) {
   Core3D.init(kanwa); Core3D.jedenSwiat = true; CIEN.ustawTrybCieniCial3D(true); Core3D.resize(W, H); window.Core3D = Core3D; if (!(await Core3D.ready)) zglos(`WebGPU: ${Core3D.gpuError}`); Core3D.planeShadowCatcher = false;
   Core3D.renderer.backend.device?.addEventListener?.('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));

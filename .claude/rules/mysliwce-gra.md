@@ -62,7 +62,7 @@ paths:
   4 × myśliwce + 2 × bombowce — domyślnie), „Wróg wypuszcza myśliwce” (okręt piratów z AI — F3 — wypuszcza partię
   maszyn z burt, gdy wróg jest w 12 km; skład dawnego `CARRIER_WING_MIX.pirate`: przechwytujące, kanonierka, bombowiec,
   myśliwiec, torpedowiec). Stan eskadr stoi przy klawiszu Z na pasie walki („Eskorta 54”),
-  komunikaty przy celowniku (`ctx.komunikatWalki`).
+  komunikaty nad taśmą broni (`ctx.komunikatWalki`).
 - PRZENIESIONE, NIE NAPISANE OD NOWA: mózg (`src/ai/fighterBrain.js` — dawny `fighterAI.js` z decyzjami bez zmian; świat
   przez obiekt `SW`, `ustawSwiatMozgu`; `fighterAI.js` to dziś cienka warstwa starej gry: `window` → `SW`, testy `fighter*`
   bit w bit), pilot (`fighterFlight.js` bez zmian), karty eskadr, geometria startu (`fighterLaunch.js`), spadek bomb

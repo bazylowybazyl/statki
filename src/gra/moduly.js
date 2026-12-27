@@ -35,10 +35,10 @@
 // tor (moduł toru szybkiego ruchu, tylko przy włączonym torze: `naStart()` stawia okręt na platformie, `strefy` — miejsca
 // napisów toru na ekranie, które omijają podpisy interfejsu — reguła `tor-ringu`),
 // wybuch(o) (moduł wnętrzności: wybuch na gazie gry w układzie gry — opcje jak `ExplosionFx.spawn`; brak, gdy efekt nie wstał),
-// komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
+// komunikatWalki(txt, kolor) (moduł walki: komunikat walki, interfejs stawia go nad taśmą broni — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i znaki wrogich maszyn; namiar T / Tab, skan X i czujniki — tylko okręty),
-// komunikat(txt, 'info' | 'ok' | 'warn', sekundy) (moduł interfejsu: wiersz nad taśmą broni; przy celowniku — `komunikatWalki`),
+// komunikat(txt, 'info' | 'ok' | 'warn', sekundy) (moduł interfejsu: wiersz nad taśmą broni),
 // scenaEkranu ({ scena, kamera } — ekran na całym oknie rysuje swoją scenę zamiast świata, gra pod nim biegnie dalej; null — świat;
 // otwieranie i zamykanie ekranów — `src/gra/interfejs/ekran.js`, reguła `ekrany-gry`),
 // zbrojownia (moduł uzbrojenia: { otworz(), kolejka } — wejście z panelu doku),

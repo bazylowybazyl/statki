@@ -10,17 +10,16 @@
 // (największy; po mnożniku modułu walki); bez celu pod kursorem — odległość do punktu celowania.
 // ============================================================
 import { B } from './barwy.js';
-import { szerTekstu, tekst, ustawEkran, utworzEkran } from './rysik.js';
+import { ustawEkran, utworzEkran } from './rysik.js';
 import { utworzUkladNapisow } from './ukladNapisow.js';
 import { utworzZnaki } from './znakiSwiata.js';
 import { utworzCelownik } from './celownik.js';
 import { utworzSkanSwiata } from './skanSwiata.js';
 import { utworzCiala } from './cialaSwiata.js';
 
-const PUSTE = Object.freeze([]);
 const promienCelu = (e) => 0.5 * Math.max(e.dlugosc || 0, e.szerokosc || 0);
 const ZDANIA = new Map();
-/** Komunikaty modułu walki są pisane wersalikami — nad polem walki idą zwykłym zdaniem. */
+/** Komunikaty modułu walki są pisane wersalikami — nad taśmą broni idą zwykłym zdaniem. */
 export function zdanie(txt) {
   let t = ZDANIA.get(txt);
   if (t === undefined) {
@@ -32,8 +31,8 @@ export function zdanie(txt) {
 
 export function utworzNakladke(kanwa) {
   const g = kanwa.getContext('2d'), E = utworzEkran(), uklad = utworzUkladNapisow(), znaki = utworzZnaki(), celownik = utworzCelownik(), skan = utworzSkanSwiata(), ciala = utworzCiala();
-  const _q = { x: 0, y: 0, depth: 1 }, _cel = { x: 0, y: 0, r: 0, krawedz: false }, _cp = { x: 0, y: 0 }, _pam = { k: 0 }, _pam2 = { k: 0 };
-  const O = { x: 0, y: 0, odl: 0, poza: false, zimny: false, auto: false, bronie: PUSTE, n: 0, zasieg: NaN, tarcza: 0, kadlub: 0, dt: 0 };
+  const _q = { x: 0, y: 0, depth: 1 }, _cel = { x: 0, y: 0, r: 0, krawedz: false }, _cp = { x: 0, y: 0 };
+  const O = { x: 0, y: 0, poza: false, zimny: false, wieze: null, naped: -1, namierzanie: false, dt: 0 };
   let czysta = false;
   const N = {
     kanwa, ekran: E, uklad, znaki, skan, celownik,
@@ -50,7 +49,7 @@ export function utworzNakladke(kanwa) {
     },
     /**
      * s = { widok, swiat, cel (encja namierzona), czas (czas gry), dt (s klatki), mysz { x, y, nad }, pas (stan pasa), hud (wysokość pasa [px]), strefy, ciala, cele (obraz celów
-     *   walki), punkt (punkt celowania, scena [3] albo null), zimny (broń zablokowana), auto, superbron, kamera }.
+     *   walki), punkt (punkt celowania, scena [3] albo null), zimny (broń zablokowana), wieze (`wiezeWRece.js`), naped (0…1 ładowanie skoku, −1 — nie ładuje), superbron, kamera }.
      */
     rysuj(s) {
       const t0 = performance.now(), v = s.widok, sw = s.swiat, gr = sw.gracz, S = N.stat;
@@ -65,7 +64,11 @@ export function utworzNakladke(kanwa) {
       // plan: celownik i opis celu zajmują miejsce, zanim cokolwiek się narysuje
       const jest = planCelownika(s, gr, v, st);
       const zas = st.zasiegReki, odlCelu = cel ? odl(gr, cel) - promienCelu(cel) : 0, celPoza = !!cel && !s.zimny && zas > 0 && odlCelu > zas;
-      if (jest) { if (N.nad) O.poza = !s.zimny && zas > 0 && odl(gr, N.nad) - promienCelu(N.nad) > zas; const P = celownik.uloz(g, E, O); uklad.zajmij(P.x0, P.y0, P.x1, P.y1, '◎ celownik'); }
+      if (jest) {
+        if (N.nad) O.poza = !s.zimny && zas > 0 && odl(gr, N.nad) - promienCelu(N.nad) > zas;
+        const P = celownik.uloz(E, O);
+        uklad.zajmij(P.x0, P.y0, P.x1, P.y1, '◎ celownik');
+      }
       const SB = !jest && s.superbron?.wybor && s.mysz.nad ? s.superbron.uloz(s.mysz, E.W, E.u) : null;
       if (SB) uklad.zajmij(SB.x0, SB.y0, SB.x1, SB.y1, '◎ superbroń');
       znaki.planCelu(g, uklad, cel, s.dt, celPoza, jest ? O : SB ? s.mysz : null, SB || celownik.pole);
@@ -79,7 +82,7 @@ export function utworzNakladke(kanwa) {
       S.celownik = false; S.celownikPx = null;
       if (s.superbron?.wybor) S.celownik = !!s.mysz.nad; else if (jest) { celownik.rysuj(g, E, O); S.celownik = true; _cp.x = O.x; _cp.y = O.y; S.celownikPx = _cp; }
       if (s.superbron) s.superbron.rysuj(g, s.kamera, s.mysz, E.u, jest ? celownik.pole : null);
-      podKursorem(s, jest);
+      S.namierzanie = !!s.cele?.namierzanie; S.komunikat = s.cele?.komunikat || '';
 
       S.skan = skan.count; S.znaki = znaki.stat.znakow; S.pozaKadrem = znaki.stat.poza; S.wskazane = znaki.stat.wskazane; S.cialo = s.ciala ? ciala.cialo : null; S.malych = ciala.malych;
       S.pozaZasiegiem = jest ? O.poza : celPoza; S.napisow = uklad.ile; S.pominietych = uklad.pominietych;
@@ -91,24 +94,13 @@ export function utworzNakladke(kanwa) {
 
   function planCelownika(s, gr, v, st) {
     const P = s.punkt; if (!P || !s.mysz.nad || s.superbron?.wybor || st.zniszczony) return false;
-    v.projectScene(P[0], P[1], P[2], _q); if (!(_q.depth > 0)) return false;
+    // w skoku punkt celowania ucieka za kadr razem z okrętem, a broń i tak milczy: krąg stoi przy myszy
+    if (s.zimny) { _q.x = s.mysz.x; _q.y = s.mysz.y; } else { v.projectScene(P[0], P[1], P[2], _q); if (!(_q.depth > 0)) return false; }
     const x = P[0] - gr.x, y = P[1] + gr.y, z = P[2] - (gr.z || 0);
-    O.x = _q.x; O.y = _q.y; O.odl = Math.sqrt(x * x + y * y + z * z); O.zimny = !!s.zimny; O.auto = !!s.auto; O.bronie = st.wRece; O.n = st.wRece.length; O.zasieg = st.zasiegReki;
-    O.poza = !O.zimny && st.zasiegReki > 0 && O.odl > st.zasiegReki; O.tarcza = st.tarczaMax > 0 ? st.tarcza : -1; O.kadlub = st.kadlub; O.dt = s.dt;
+    const odlP = Math.sqrt(x * x + y * y + z * z);
+    O.x = _q.x; O.y = _q.y; O.zimny = !!s.zimny; O.wieze = s.wieze; O.naped = s.naped ?? -1; O.namierzanie = !!s.cele?.namierzanie; O.dt = s.dt;
+    O.poza = !O.zimny && st.zasiegReki > 0 && odlP > st.zasiegReki;
     return true;
-  }
-  /** Pod celownikiem: podpowiedź trybu namierzania i komunikat walki (salwa, przełączenie grupy, odmowa). */
-  function podKursorem(s, jest) {
-    const Q = s.cele, u = E.u; N.stat.namierzanie = !!Q?.namierzanie; N.stat.komunikat = Q?.komunikat || '';
-    if (!Q || !s.mysz.nad) return;
-    let y = (jest ? Math.max(O.y + 44 * u, celownik.pole.y1 + 10 * u) : s.mysz.y + 44 * u); const x = jest ? O.x : s.mysz.x;
-    if (Q.namierzanie) y = wiersz('Lewy przycisk: wskaż albo zdejmij cel', x, y, B.kosc, _pam);
-    if (Q.komunikat) wiersz(zdanie(Q.komunikat), x, y, Q.komunikatKolor === 'poza' ? B.plomien : B.kosc, _pam2);
-  }
-  function wiersz(txt, x, y, barwa, pam) {
-    const px = 16 * E.u, w = szerTekstu(g, txt, px) + 4, q = uklad.umiesc(w, px * 1.2, x, y, 'center', 1, 3, pam, txt);
-    if (q) tekst(g, txt, q.x + 2, q.y + px * 0.34, px, barwa, 600, 'left', 2.6 * E.u, 5 * E.u);
-    return (q ? q.y : y) + px * 1.3;
   }
   return N;
 }

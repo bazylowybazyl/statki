@@ -1,85 +1,84 @@
 // ============================================================
-// NOWA GRA — CELOWNIK (kanwa 2D, co klatkę). Kursor jest centrum informacji (decyzja użytkownika 2026-11-11), bez ramek:
-// dwa ukośne magazynki broni w ręce (pełne = można strzelać; przy dwóch broniach lewy należy do pierwszej, prawy do drugiej),
-// obok jej klawisz i nazwa z taśmy, odległość punktu celowania, pod nią tarcza i kadłub własnego okrętu.
-// Poza zasięgiem magazynki rozchodzą się i szarzeją. ZIMNY — broń zablokowana (ładowanie skoku, skok, hipercruise).
+// NOWA GRA — CELOWNIK (kanwa 2D, co klatkę): prosty krzyżyk i pierścień przeładowania jak w starej grze, nic więcej.
+// Decyzja użytkownika 2026-12-27: „za dużo, tekst tam niepotrzebny oraz wszystko jest pochylone, wolałem coś w stylu starego
+// kursora, który pokazywał CD broni”. Przy myszce nie ma więc żadnych napisów ani skosów: nazwy, liczby i komunikaty stoją na pasie.
+//
+// Jedna wieża broni w ręce = jeden odcinek (`wiezeWRece.js`): czerwony napełnia się z przeładowaniem, zielony strzeli od razu, przygaszony
+// zielony jeszcze się obraca, cienki szary nie sięga kursora, błękitny ładuje strzał, żółty czeka na energię, ciemny jest pusty albo zniszczony.
+// Cel poza zasięgiem: cały pierścień cienki. Broń zablokowana (ładowanie skoku, skok, hipercruise): sam cienki krąg, na nim ładowanie napędu.
+// Druga grupa w ręce ma drugi, węższy pierścień na zewnątrz.
 // ============================================================
-import { B, C } from './barwy.js';
-import { K, klocki, kroj, naTekst, skos, szerTekstu, tekst } from './rysik.js';
-import { kmTekst } from './znakiSwiata.js';
+import { WIEZA } from './wiezeWRece.js';
 
-const NAJWIECEJ = 4;
+const TAU = Math.PI * 2, GORA = -Math.PI / 2;
+/** Promienie i grubości [jednostki przy wysokości 1080]. */
+export const KURSOR = Object.freeze({ r: 27, gr: 4.6, r2: 35.5, gr2: 3.4, cienki: 0.36, klamry: 13 });
+/** Barwy znaczą to samo na każdym okręcie, więc nie przechodzą przez barwy frakcji. */
+export const BARWA_KOLA = Object.freeze({ laduje: '#ff4d5e', gotowa: '#52ff9a', obrot: 'rgba(82,255,154,.42)', szara: '#93a7b2', ladunek: '#7fd8ff', moc: '#ffc24a', warp: '#c4abff', krzyz: '#fff' });
+const TOR = 'rgba(255,255,255,.17)', TLO = 'rgba(6,8,12,.62)', PUSTY = 'rgba(16,14,18,.9)';
 
 export function utworzCelownik() {
-  let rozwarcie = 0, podpis = '', _p = { n: -1, poza: false, zas: -1, zimny: false, k: '' };
-  const czas = Array.from({ length: NAJWIECEJ }, () => ({ s: -1, txt: 'gotowa' }));
+  let zwezenie = 0;
   const O = {
-    /** Opis broni stoi po lewej stronie celownika (przy prawej krawędzi ekranu). */
-    lewo: false,
-    /** Odległość i stan okrętu pod opisem broni zamiast po drugiej stronie (tam jest już brzeg ekranu); napisy zsunięte od górnej krawędzi o tyle [px]. */
-    dol: false, zsun: 0,
     /** Prostokąt celownika [px]: { x0, y0, x1, y1 } — pole, na które nie wchodzą napisy. */
     pole: { x0: 0, y0: 0, x1: 0, y1: 0 },
-    /** o: { x, y (px), odl (j.), poza, zimny, auto (żadnej broni w ręce, bo strzela automat), bronie (lista), n, zasieg, tarcza, kadlub (0…1), dt } */
-    uloz(g, E, o) {
-      const u = E.u, n = Math.min(NAJWIECEJ, o.n), r = (25 + 12 * rozwarcie) * u, X = r + 19 * u;
-      if (_p.n !== n || _p.poza !== o.poza || _p.zas !== o.zasieg || _p.zimny !== o.zimny || _p.k !== (n ? o.bronie[0].krotko : '')) {
-        _p.n = n; _p.poza = o.poza; _p.zas = o.zasieg; _p.zimny = o.zimny; _p.k = n ? o.bronie[0].krotko : '';
-        podpis = o.zimny ? 'broń zablokowana w skoku' : !n ? (o.auto ? 'strzela automat' : 'brak broni w ręce') : o.poza ? 'poza zasięgiem' : `${n === 1 && _p.k ? `${_p.k}, ` : ''}zasięg ${naTekst(o.zasieg / 1000, o.zasieg % 1000 >= 50 && o.zasieg < 99500 ? 1 : 0)} km`;
-      }
-      let szer = szerTekstu(g, podpis, 15 * u);
-      for (let i = 0; i < n; i++) szer = Math.max(szer, (19 + K * 22 + 16) * u + szerTekstu(g, o.bronie[i].nazwa, 17 * u) + szerTekstu(g, 'brak mocy', 16 * u));
-      O.lewo = o.x + X + szer > E.W - 10 * u;
-      const P = O.pole, bok = X + 60 * u, wys = (27 * n + 30) / 2 * u, gora = Math.max(26 * u, wys);
-      O.dol = O.lewo ? o.x + bok > E.W - 4 * u : o.x - bok < 4 * u; O.zsun = Math.max(0, gora + 4 * u - o.y);
-      const przy = O.dol ? r + 8 * u : bok;
-      P.x0 = o.x - (O.lewo ? X + szer : przy); P.x1 = o.x + (O.lewo ? przy : X + szer); P.y0 = o.y - gora; P.y1 = o.y + Math.max(30 * u, wys + 4 * u) + O.zsun + (O.dol ? 46 * u : 0);
+    /** o: { x, y (px), poza, zimny, wieze (`wiezeWRece.js`), naped (0…1 ładowanie skoku, −1 — nie ładuje), namierzanie, dt } */
+    uloz(E, o) {
+      const r = ((o.wieze?.ile > 1 && !o.zimny ? KURSOR.r2 + KURSOR.gr2 / 2 : KURSOR.r + KURSOR.gr / 2) + (o.namierzanie ? KURSOR.klamry : 4)) * E.u, P = O.pole;
+      P.x0 = o.x - r; P.x1 = o.x + r; P.y0 = o.y - r; P.y1 = o.y + r;
       return P;
     },
     rysuj(g, E, o) {
-      const u = E.u, n = Math.min(NAJWIECEJ, o.n), poza = o.poza || o.zimny || !n, lewo = O.lewo;
-      rozwarcie += ((poza ? 1 : 0) - rozwarcie) * (1 - Math.exp(-o.dt * 14));
-      const r = (25 + 12 * rozwarcie) * u, h = 46 * u;
+      const u = E.u, V = o.wieze, ile = o.zimny ? 0 : V?.ile || 0;
+      zwezenie += ((o.poza ? 1 : 0) - zwezenie) * (1 - Math.exp(-o.dt * 14));
       g.save(); g.translate(o.x, o.y); g.lineCap = 'butt';
-      for (let i = 0; i < 2; i++) {
-        const s = i ? 1 : -1, b = n ? o.bronie[Math.min(i, n - 1)] : null, w = 8 * u, X = s * r - w / 2 - K * h / 2;
-        g.fillStyle = 'rgba(8,2,4,.8)'; skos(g, X - 2.5 * u, -h / 2 - 2 * u, w + 5 * u, h + 4 * u); g.fill();
-        if (!b) continue;
-        const p = b.gotowosc, hp = h * p;
-        g.fillStyle = poza ? B.cien : p >= 1 ? B.zar : B.plomien; skos(g, X, h / 2 - hp, w, hp); g.fill();
-        if (p < 1) { g.fillStyle = '#fff'; skos(g, X + K * hp, h / 2 - hp - 1.5 * u, w, 2.5 * u); g.fill(); }
-      }
-      krzyz(g, u, 5 * u, 'rgba(8,2,4,.85)'); krzyz(g, u, 2 * u, '#fff');
-      const X = r + 19 * u, kr = 27 * u, y0 = (n ? -(n * kr + 17 * u) / 2 : 0) + O.zsun, ob = 2.6 * u, ci = 5 * u;
-      for (let i = 0; i < n; i++) {
-        const q = o.bronie[i], yy = y0 + i * kr, hb = 22 * u, wb = 19 * u, p = q.gotowosc, wn = szerTekstu(g, q.nazwa, 17 * u), st = q.brak === 'moc' ? 'brak mocy' : q.brak ? 'puste' : stan(i, q.laduje), ws = szerTekstu(g, st, 16 * u);
-        const a = lewo ? -X - ((19 + K * 22 + 16) * u + wn + ws) : X;
-        g.fillStyle = 'rgba(8,2,4,.9)'; skos(g, a - 2.4 * u, yy - 2 * u, wb + 4.8 * u, hb + 4 * u); g.fill();
-        g.fillStyle = C('#2a0810'); skos(g, a, yy, wb, hb); g.fill(); g.fillStyle = poza ? B.cien : B.zar; skos(g, a, yy, wb * p, hb); g.fill();
-        kroj(g, q.k, a + wb / 2 + K * hb / 2, yy + hb - 4.5 * u, 13 * u, p > 0.5 ? B.naZarze : '#fff', 'ostry', 'center');
-        const xt = a + wb + K * hb + 8 * u; tekst(g, q.nazwa, xt, yy + 16.5 * u, 17 * u, B.kosc, 600, 'left', ob, ci);
-        tekst(g, st, xt + wn + 8 * u, yy + 16.5 * u, 16 * u, q.laduje > 0 && !q.brak ? '#fff' : B.plomien, 600, 'left', ob, ci);
-      }
-      const yp = n ? y0 + n * kr + 14 * u : 5 * u + O.zsun; tekst(g, podpis, lewo ? -X : X, yp, 15 * u, poza && n ? B.plomien : C('#f0dcd2'), 600, lewo ? 'right' : 'left', ob, ci);
-      const zPrawej = lewo === O.dol, yo = O.dol ? yp + 23 * u : O.zsun, xk = zPrawej ? -X - 56 * u : X;
-      tekst(g, kmTekst(o.odl), zPrawej ? -X : X, yo, 17 * u, B.kosc, 600, zPrawej ? 'right' : 'left', ob, ci);
-      if (o.tarcza >= 0) klocki(g, xk, yo + 9 * u, 56 * u, 6 * u, o.tarcza, 5, B.tarcza, K, 1.6 * u);
-      klocki(g, xk, yo + (o.tarcza >= 0 ? 18 : 9) * u, 56 * u, 6 * u, o.kadlub, 5, B.kosc, K, 1.6 * u);
+      if (!ile) {
+        krag(g, KURSOR.r * u, 3.6 * u, TLO); krag(g, KURSOR.r * u, 1.4 * u, o.zimny ? BARWA_KOLA.szara : 'rgba(255,255,255,.42)');
+        if (o.naped >= 0) { krag(g, KURSOR.r * u, (KURSOR.gr + 3) * u, TLO); luk(g, KURSOR.r * u, GORA, GORA + TAU * Math.max(0.01, o.naped), KURSOR.gr * u, BARWA_KOLA.warp); }
+      } else for (let i = 0; i < ile; i++) grupa(g, V.pier[i], (i ? KURSOR.r2 : KURSOR.r) * u, (i ? KURSOR.gr2 : KURSOR.gr) * u * (1 - (1 - KURSOR.cienki) * zwezenie), u, o.poza);
+      krzyz(g, u, o.zimny || o.poza ? BARWA_KOLA.szara : BARWA_KOLA.krzyz);
+      if (o.namierzanie) klamry(g, (ile > 1 ? KURSOR.r2 : KURSOR.r) * u + 9 * u, u);
       g.restore();
-    },
-    podpis: () => podpis
+    }
   };
-  /** Stan ładowania broni słowem; napis powstaje tylko przy zmianie dziesiątej części sekundy. */
-  function stan(i, s) {
-    const c = czas[i], q = s > 0 ? Math.ceil(s * 10) : 0;
-    if (c.s !== q) { c.s = q; c.txt = q ? `${naTekst(q / 10, 1)} s` : 'gotowa'; }
-    return c.txt;
-  }
   return O;
 }
 
-function krzyz(g, u, w, barwa) {
+/** Krzyżyk z jednym pełnym pierścieniem w tym samym stylu (superbronie). `postep` 0…1 — wypełnienie zgodnie z zegarem, `cienki` — nie doleci. */
+export function kursorPelny(g, x, y, u, barwa, postep = 1, cienki = false) {
+  const r = KURSOR.r * u, gr = KURSOR.gr * u * (cienki ? KURSOR.cienki : 1);
+  g.save(); g.translate(x, y); g.lineCap = 'butt'; g.globalAlpha = 1;
+  krag(g, r, gr + 3 * u, TLO); krag(g, r, gr, TOR); if (postep > 0) luk(g, r, GORA, GORA + TAU * Math.min(1, postep), gr, barwa);
+  krzyz(g, u, cienki ? BARWA_KOLA.szara : BARWA_KOLA.krzyz); g.restore();
+}
+
+function luk(g, r, a0, a1, gr, barwa) { g.beginPath(); g.arc(0, 0, r, a0, a1); g.lineWidth = gr; g.strokeStyle = barwa; g.stroke(); }
+const krag = (g, r, gr, barwa) => luk(g, r, 0, TAU, gr, barwa);
+
+/** Pierścień jednej grupy broni. */
+function grupa(g, P, r, gr, u, poza) {
+  const n = P.n; if (!n) return;
+  krag(g, r, gr + 3 * u, TLO);
+  const krok = TAU / n, przerwa = Math.min(krok * 0.3, 3.2 * u / r);
+  for (let i = 0; i < n; i++) {
+    const a0 = GORA + i * krok + przerwa / 2, a1 = a0 + krok - przerwa, s = P.stan[i], p = P.postep[i];
+    if (s === WIEZA.ZNISZCZONA || s === WIEZA.PUSTA) { luk(g, r, a0, a1, gr, PUSTY); continue; }
+    if (s === WIEZA.POZA_LUKIEM) { luk(g, r, a0, a1, Math.min(gr, 1.5 * u), BARWA_KOLA.szara); continue; }
+    // broń, która ładuje się ułamek sekundy, tylko przygasa: napełnianie by migotało
+    if (s === WIEZA.GOTOWA || s === WIEZA.OBROT || (s === WIEZA.PRZELADOWANIE && P.szybka)) { luk(g, r, a0, a1, gr, poza ? BARWA_KOLA.szara : s === WIEZA.GOTOWA ? BARWA_KOLA.gotowa : BARWA_KOLA.obrot); continue; }
+    luk(g, r, a0, a1, gr, TOR);
+    if (p > 0.002) luk(g, r, a0, a0 + (a1 - a0) * p, gr, s === WIEZA.LADUNEK ? BARWA_KOLA.ladunek : s === WIEZA.BRAK_MOCY ? BARWA_KOLA.moc : BARWA_KOLA.laduje);
+  }
+}
+
+function krzyz(g, u, barwa) {
   const a = 4 * u, e = 11 * u;
-  g.lineWidth = w; g.strokeStyle = barwa; g.beginPath();
-  g.moveTo(-e, 0); g.lineTo(-a, 0); g.moveTo(a, 0); g.lineTo(e, 0); g.moveTo(K * a, -a); g.lineTo(K * e, -e); g.moveTo(-K * a, a); g.lineTo(-K * e, e); g.stroke();
+  g.beginPath(); g.moveTo(-e, 0); g.lineTo(-a, 0); g.moveTo(a, 0); g.lineTo(e, 0); g.moveTo(0, -e); g.lineTo(0, -a); g.moveTo(0, a); g.lineTo(0, e);
+  g.lineWidth = 4.4 * u; g.strokeStyle = 'rgba(6,8,12,.8)'; g.stroke(); g.lineWidth = 1.7 * u; g.strokeStyle = barwa; g.stroke();
+}
+/** Wskazywanie celów: cztery proste narożniki wokół pierścienia. */
+function klamry(g, r, u) {
+  const e = 9 * u; g.beginPath();
+  for (let i = 0; i < 4; i++) { const x = i & 1 ? r : -r, y = i & 2 ? r : -r, a = i & 1 ? -e : e, b = i & 2 ? -e : e; g.moveTo(x + a, y); g.lineTo(x, y); g.lineTo(x, y + b); }
+  g.lineJoin = 'miter'; g.lineWidth = 5 * u; g.strokeStyle = 'rgba(6,8,12,.8)'; g.stroke(); g.lineWidth = 2 * u; g.strokeStyle = BARWA_KOLA.krzyz; g.stroke();
 }

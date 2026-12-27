@@ -309,7 +309,7 @@ paths:
   „Dysze okrętów na szkielecie”.
 - STABILIZACJA W GRZE: klawisz L + stan w kokpicie (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”; akcja
   `naped.stabilizacja`, rozkaz workera `stabilizacja(wl?)` — bez argumentu przełącza, przeżywa reset, domyślnie włączona).
-  Pas walki pokazuje tylko wyłączoną („Stabilizacja wyłączona, włącz: L”); napis przy celowniku przy zmianie.
+  Pas walki pokazuje tylko wyłączoną („Stabilizacja wyłączona, włącz: L”); wiersz nad taśmą broni przy zmianie.
 - POWRÓT NA POZIOM RINGU (Home): reguła `poziom-walki`. Migawka: `stab`, `powrot`, `trybObrotu` → lustro `sc.stabilizacja`,
   `sc.powrotPlaszczyzny`, `sc.trybObrotu`.
 - PRZEŁĄCZNIK W GRZE (F2, na żywo, moduł napędu `src/gra/naped/modul.js`, rozkaz workera `obrotKadluba({ tryb })`,

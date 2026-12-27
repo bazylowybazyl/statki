@@ -22,7 +22,7 @@ export async function przebieg(okret, L) {
   const nadPolem = async (x = W * 0.6, y = H * 0.36) => { await mysz('mouseMoved', x - 4, y); await mysz('mouseMoved', x, y); await klatki(2); };
   const S = { bledy: () => window.__bledy, evaluate: ev, json, klatki, czekaj, stan, warunek, zrzut, mysz, klik, klawisz, nadPolem, raport, W, H, G, IF, okret, cdp: null };
   // trzy pierwsze sceny leżą w samym narzędziu: ten sam tekst, te same nazwy
-  const t = await (await fetch(`/scripts/webgpu/interfejs-gra.mjs?${Date.now()}`)).text(), a = t.indexOf('const SCENY = {'), b = t.indexOf('\n};', a), pierwsze = new Function('S', `const { json, evaluate: ev, czekaj, klatki, stan, warunek, zrzut, mysz, klik, klawisz, nadPolem, raport, G, IF, okret } = S; return (${t.slice(a + 14, b + 2)});`)(S);
+  const t = await (await fetch(`/scripts/webgpu/interfejs-gra.mjs?${Date.now()}`)).text(), a = t.indexOf('const SCENY = {'), b = t.indexOf('\n};', a), pierwsze = new Function('S', 'MODELE_SZKIELETU', `const { json, evaluate: ev, czekaj, klatki, stan, warunek, zrzut, mysz, klik, klawisz, nadPolem, raport, G, IF, okret } = S; return (${t.slice(a + 14, b + 2)});`)(S, (await import('/src/okrety-szkielet/modele.js')).MODELE_SZKIELETU);
   const SCENY = { ...pierwsze, ...(await import(`/scripts/webgpu/interfejs-sceny.mjs?${Date.now()}`)).sceny(S) }, czasy = {};
   for (const s of L) { const t0 = performance.now(); try { await SCENY[s](); } catch (e) { warunek(false, `scena ${s}: ${String(e?.stack || e).slice(0, 500)}`); } czasy[s] = +((performance.now() - t0) / 1000).toFixed(1); }
   return { zle: raport.zle, zrzuty: raport.zrzuty, czasy, bledy: window.__bledy, sceny: Object.fromEntries(Object.entries(raport.sceny).map(([k, v]) => [k, JSON.stringify(v).slice(0, 260)])) };

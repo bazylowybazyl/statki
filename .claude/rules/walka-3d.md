@@ -207,7 +207,7 @@ paths:
   strzelają: najmniejszy zasięg broni ŻYWYCH wież grupy („w zasięgu” = cała salwa doleci; bez żywych — najmniejszy ze
   wszystkich), rakiety — zasięg po mnożniku rakiet (karta × k; lot sięga × `ZAPAS_RAKIET` dalej); zmienia się na żywo
   z przełącznikiem (`wiezaZasieguGrupy`, `src/gra/walka/stanWalki.js`, test `walkaStrona`). Interfejs: cel albo punkt
-  celowania dalej niż `zasieg` grupy w ręku → „POZA ZASIĘGIEM” przy celowniku. `bron`, `predkosc`, `czasLotu` — z tej samej
+  celowania dalej niż `zasieg` grupy w ręku → cienki pierścień celownika. `bron`, `predkosc`, `czasLotu` — z tej samej
   broni co `zasieg`. Obiekty TRWAŁE (te same w każdej klatce, pola broni przeliczane przy zmianie okrętu, nastaw albo żywych
   wież — kokpit czyta co klatkę bez alokacji); kto trzyma dłużej — kopiuje.
 - AI (krok 5: dystans ognia NPC, wybór celu w zasięgu, wyprzedzenie) bierze `sc.walka.lot(bronOkretu(id))` — `.zasieg`
@@ -256,7 +256,7 @@ paths:
   po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic; bez żywych
   wyrzutni — wynik −2 („RAKIETY: BRAK SPRAWNYCH WYRZUTNI”); w PAUZIE klawisz 3 jest odrzucany z napisem (rozkaz czekałby
   w kolejce i salwa wyszłaby po pauzie w cele sprzed niej). Każda wyrzutnia leci w swój cel (`W.rakC` / `W.rakL` — cel i punkt na wyrzutnię, zapalnik okrętowy). Wynik w migawce: `W.salwaNr`
-  / `salwaCele` (−1 — broń zablokowana) / `salwaWyrz` → napis przy celowniku („RAKIETY: BRAK CELÓW W ZASIĘGU”,
+  / `salwaCele` (−1 — broń zablokowana) / `salwaWyrz` → wiersz nad taśmą broni („RAKIETY: BRAK CELÓW W ZASIĘGU”,
   „RAKIETY: PRZEŁADOWANIE”, „SALWA: n WYRZUTNI → k CELE”).
 - MIGAWKA: wieże okrętu niosą `celA` (cel automatu na wieżę), `auto` (maska), `salwaNr` / `salwaCele` / `salwaWyrz`.
 - STRONA (`src/gra/walka/stanWalki.js` czysty + `modul.js`): stan grup (`AUTO_DOMYSLNIE`: działa AUTO, bateria RĘKA; trwa
@@ -306,7 +306,7 @@ paths:
 - Słowa użytkownika (o demie lotu Bellatorem nad miastem): „tak przenieś do gry daj mi je pod klawisz 5 i 6” — obie bomby
   z dema (`dema/miasto-lot/bomby.js`, `bombyFala.js`, `bombyObraz.js`; demo zostaje bez zmian) przeniesione do gry
   w kosmosie. Wszystkie trzy bomby lecą w punkt pod kursorem, na okręt (punkt na jego powierzchni
-  — bomba leci za nim) albo płaszczyzna na wysokości gracza. Wynik przy celowniku (`ctx.komunikatWalki`) i w linii HUD
+  — bomba leci za nim) albo płaszczyzna na wysokości gracza. Wynik nad taśmą broni (`ctx.komunikatWalki`) i w linii HUD
   modułu (gotowość bomb). W pauzie klawisz odrzucony z napisem (jak salwa).
 - Supernova (`Digit7` / `Numpad7`, `bomba.supernova`, indeks 2 w `RODZAJE_BOMB` i `gotowe`).
   Po 0,8 s zapadania gwiazdy fala przechodzi przez formację w 3D do 8700 j. (6 × promień atomowej).
@@ -498,4 +498,4 @@ paths:
 - Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
 - Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwce wpięte (reguła `mysliwce-gra`); flak Marsa (`mars_flak`, wieże supercapitalu) wybucha zapalnikiem i razi małe cele w kuli (reguła `obrona-punktowa-gra`, „Mars — flak, laser PD i przechwytywanie Hydry”); pozostałe karty flak nie mają pęknięcia w kuli (strzelałyby jak CIWS z mnożnikiem 0,025) i nie nosi ich żaden okręt.
-- Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
+- Pierścień wież przy celowniku — `src/gra/interfejs/wiezeWRece.js` (z lustra `ok.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
