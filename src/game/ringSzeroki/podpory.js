@@ -1,5 +1,5 @@
 // FILARY TORU GŁÓWNEGO na odcinku wzorcowym (czyste): co dziesiąte przęsło Struny, od dna morza albo gruntu do kila.
-// Obraz stawia je w `src/3d/ringSzeroki/podpory.js`, rdzeń zatrzymuje na nich okręt (`gruntLadu.js`).
+// Obraz stawia je w `src/3d/ringSzeroki/podpory.js`, rdzeń zatrzymuje na nich okręt (`ring/filaryLadu.js`).
 import { DOL, LICO } from './wymiary.js';
 
 export const TOR = { bok: -14800, z: -75000 };
@@ -22,3 +22,5 @@ export function filary(lad) {
 /** Środek nogi (znak −1 / +1) na ułamku wysokości t: odsunięcie po obwodzie. Łuk rozchyla się ku dołowi. */
 export const odsuniecieNogi = (t) => NOGA.rozstawGora + (NOGA.rozstawDol - NOGA.rozstawGora) * (1 - t) * (1 - .55 * t);
 export const wymiarNogi = (t, i) => NOGA.dol[i] + (NOGA.gora[i] - NOGA.dol[i]) * Math.pow(t, .7);
+/** Ściągi między nogami: [ułamek wysokości, grubość m, szerokość względem nogi]. Obraz i zderzenia biorą te same. */
+export const SCIAGI = [[.30, 120, .62], [.62, 96, .62], [.985, 150, 1.5]];

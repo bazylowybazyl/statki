@@ -6,6 +6,8 @@ import { celePodrozy, kuleFizyki } from '../src/gra/naped/kule.js';
 import { krokKamery, utworzKamere } from '../src/gra/kamera.js';
 import { ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
 import { DOL, GORA, LICO, PLECY } from '../src/game/ringSzeroki/wymiary.js';
+import { utworzLad } from '../src/game/ringSzeroki/teren.js';
+import { WYS_KILA, filary, odsuniecieNogi, wymiarNogi } from '../src/game/ringSzeroki/podpory.js';
 import { bazaLotuPrzyCiele, roznicaPionu, zawinPion } from '../src/game/ringSzeroki/horyzont.js';
 import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { strefaPlanety, orientacjaStartu } from '../src/okrety-szkielet/lotPlanetarny.js';
@@ -214,4 +216,34 @@ test('pilot NPC hamuje przed obiema ścianami i spodem, a wezwanie nie stawia ka
     assert.ok(Math.hypot(V[0], V[2]) < 250);
     assert.equal(V[1], 150);
   }
+});
+
+test('filary toru na lądzie zatrzymują kadłub z każdej strony, a między nogami jest wolna droga', async () => {
+  const S = swiat(20261213), { k, r } = S, sc = await scena(S, { x: r - 30000, y: 0, z: -75000, kurs: 0 }), g = sc.gracz, b = g.model.bodies[0], filar = sc.naped.gruntLadu.filar;
+  const F = filary(utworzLad({ ladRingu: { r, kat: k.ladRingu.kat, seed: k.ladRingu.seed } }))[12], h = 4200, u = (h - F.grunt) / (WYS_KILA - F.grunt), noga = odsuniecieNogi(u);
+  // Ustawia okręt [ds, dd] od środka filara z prędkością vs po obwodzie i vd w głąb, kurs liczony od kierunku jazdy.
+  const ustaw = (ds, dd, wys, kurs, vs, vd) => {
+    const a = k.ladRingu.kat - (F.s + ds) / r, rho = r + LICO - wys, x = rho * Math.cos(a), y = rho * Math.sin(a), z = DOL + F.d + dd, kat = a - Math.PI / 2 + kurs;
+    g.ustawPoze(x, y, z, kat, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, kat));
+    b.vel.x = Math.sin(a) * vs; b.vel.y = -Math.cos(a) * vs; b.vel.z = vd;
+    return a;
+  };
+  const gdzie = () => { const a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x); return { ds: r * (k.ladRingu.kat - a) - F.s, dd: b.pos.z - DOL - F.d }; };
+  const dlugosc = g.d.obrys.x1 - g.d.obrys.x0;
+  // Czołem w nogę, wzdłuż obwodu.
+  ustaw(-noga - wymiarNogi(u, 0) - dlugosc / 2 + 60, 0, h, 0, 900, 0);
+  assert.ok(filar(g)); for (let q = 0; q < 3 && filar(g); q++);
+  const p = gdzie(), a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x);
+  assert.ok(p.ds < -noga - wymiarNogi(u, 0) - dlugosc / 2 + 12, `dziób w nodze: ${p.ds}`);
+  assert.ok(b.vel.x * Math.sin(a) - b.vel.y * Math.cos(a) < 60, 'prędkość w stronę nogi znika');
+  // Burtą w nogę, od strony niziny.
+  ustaw(noga, 700, h, 0, 0, -400); let dotknal = false;
+  for (let q = 0; q < 200; q++) { b.pos.z -= 5; if (filar(g)) dotknal = true; }
+  assert.ok(dotknal && gdzie().dd > wymiarNogi(u, 1), `burta przeszła przez nogę: ${gdzie().dd}`);
+  // Środkiem między nogami, z dala od ściągów, i obok filara.
+  const nisko = F.grunt + .12 * (WYS_KILA - F.grunt);
+  ustaw(0, 0, nisko, Math.PI / 2, 0, 300); assert.equal(filar(g), false);
+  ustaw(9000, 0, h, 0, 300, 0); assert.equal(filar(g), false);
+  // Ściąg też jest twardy.
+  ustaw(0, 0, F.grunt + .62 * (WYS_KILA - F.grunt), 0, 0, 0); assert.ok(filar(g));
 });

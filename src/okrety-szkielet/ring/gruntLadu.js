@@ -4,6 +4,7 @@
 import { utworzLad } from '../../game/ringSzeroki/teren.js';
 import { DOL, GORA, LICO, PLECY } from '../../game/ringSzeroki/wymiary.js';
 import { jestMapaLadu } from '../../game/ringSzeroki/mapa.js';
+import { filaryLadu } from './filaryLadu.js';
 
 // Najwyższa grań lądu. Obrys dzielimy gęściej tylko nad stromym terenem.
 const NAJWYZEJ = 8200, KROK_GRANI = 100, STROMO = .03;
@@ -100,11 +101,12 @@ export function gruntLadu(k) {
     b._hashTick = -1;
     return true;
   }
+  const filar = filaryLadu(k, L);
   function krok(sc, duch) {
     for (let i = 0; i < sc.okrety.length; i++) {
       const ok = sc.okrety[i];
-      if (ok !== duch) kontakt(ok);
+      if (ok !== duch) { filar(ok); kontakt(ok); }
     }
   }
-  return { odstep, krok, kontakt };
+  return { odstep, krok, kontakt, filar };
 }

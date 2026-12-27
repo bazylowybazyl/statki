@@ -8,7 +8,7 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { LICO } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
-import { WYS_KILA, odsuniecieNogi, wymiarNogi } from '../../game/ringSzeroki/podpory.js';
+import { SCIAGI, WYS_KILA, odsuniecieNogi, wymiarNogi } from '../../game/ringSzeroki/podpory.js';
 import { lf } from './terenTSL.js';
 
 const RODZAJ = { porcelana: 0, zloto: 1, grafit: 2, lampa: 3 };
@@ -55,7 +55,7 @@ function filar() {
       for (const zn of [-1, 1]) B.czworo(w(x0, zn * (b + 2), -h * .10), w(x1, zn * (b + 2), -h * .10), w(x1, zn * (b + 2), h * .10), w(x0, zn * (b + 2), h * .10));
     }
   };
-  belka(.30, 120, .62); belka(.62, 96, .62); belka(.985, 150, 1.5);
+  for (const s of SCIAGI) belka(...s);
   // Keson u stopy każdej nogi: rodzaj +10, wierzchołek stawia go na lustrze wody.
   for (const zn of [-1, 1]) {
     const c = zn * odsuniecieNogi(0), pier = [[400, -260], [400, 26], [372, 44], [330, 44], [0, 44]], M = 40;
