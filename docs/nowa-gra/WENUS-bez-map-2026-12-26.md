@@ -1,10 +1,10 @@
 # Wenus bez map obrazkowych
 
-Stan prac z 26 grudnia 2026 na gałęzi `codex/wenus-bez-map`. Ocenie wyglądu i decyzji o wpięciu podlega wyłącznie Wenus.
+Użytkownik przyjął wygląd Wenus i zatwierdził wpięcie 27 grudnia 2026. Pomiary z gałęzi `codex/wenus-bez-map`.
 
 ## W grze
 
-W F2 „Wenus” przełącza między generatorem (domyślnie na gałęzi) a dawnym obrazem z map. „Chmury Wenus” wybierają niezależnie pełną pokrywę lub prześwity. „Lot planetarny” pozwala zacząć nad fabrykami Ishtar Terra. Pełna pokrywa zasłania powierzchnię z orbity. Porównanie samego gruntu wymaga też wariantu z prześwitami.
+W F2 „Wenus” przełącza między generatorem (domyślnie) a dawnym obrazem z map. „Chmury Wenus” wybierają niezależnie pełną pokrywę lub prześwity. „Lot planetarny” pozwala zacząć nad fabrykami Ishtar Terra. Pełna pokrywa zasłania powierzchnię z orbity. Porównanie samego gruntu wymaga też wariantu z prześwitami.
 
 ## Źródła i wspólny obraz
 
@@ -102,4 +102,6 @@ W kontroli bez zapisywania zrzutów podczas lotu, z tym samym przełączeniem ka
 
 - Na gałęzi Wenus 147 testów obszaru i strażników, 142 zaliczone, 5 pominiętych, zero błędów. W tym sprawdzenie pełnej kostki szumu i ośmiu narożników dla czterech progów, rodziców kafli i kolizji kluczy, kodu WGSL z indeksem i bez wycięcia Wenus, zachowania wycięcia Ziemi. Generator Wenus, dawna Wenus i regolit budują łącznie 41 shaderów bez przekroczeń limitu zasobów. Pełny zestaw gry wykonano raz dla Merkurego i Luny, przed dołączeniem prac nad Wenus.
 - Wyniki potwierdzają niższy koszt średni w obu rozdzielczościach. Zostaje rozrzut na szerokim widoku całej tarczy oraz kilka ujęć prześwitów powyżej kosztu dawnej wersji. Ciągłe zejścia sprawdzone przy pełnej pokrywie w 2560 × 1440. Prześwity i szeroki ekran sprawdzone w kadrach.
-- Stan po pomiarach — zmiany na osobnej gałęzi. Wpięcie Wenus zależy od decyzji użytkownika. Dawne mapy są dostępne do porównania w F2.
+- 27 grudnia. Aktualny `main` jest przodkiem gałęzi. W folderze gracza w międzyczasie zniknęły przełączniki źródła obrazu Ziemi, Merkurego i Luny. Wspólny start obsługuje wpisy z polem `zrodlo` po wybraniu pokrywy chmur. W lokalnym połączeniu taki wpis ma tylko Wenus. Pozostałe trzy planety zachowują ustawienia tego folderu.
+- Ponowna kontrola po wydzieleniu `ustawZrodlo` objęła 83 testy, z których 80 przeszło, 3 pominięto. Sprawdzone obie pokrywy z generatorem i dawnym obrazem.
+- Pełny zestaw `node scripts/pelne-testy.mjs` na gałęzi Wenus dał 8445 przypadków, w tym 8247 zaliczonych, 185 pominiętych, 1 TODO i 12 znanych niepowodzeń. Wystąpiły w `budynkiMiastaTekstury`, `budynkiMiastaUklad` (2), `demaIndex`, `hallGas`, `hullCutPush`, `kaskadySlonca`, `poleSwiatla21`, `portBuildingSkinBake` (2), `shadowShaftsQuality` i `warpBezSkal`. Zapis przebiegu w `.tmp/pelne-wenus.log`.

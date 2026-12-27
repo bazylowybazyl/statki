@@ -40,7 +40,7 @@ paths:
   glob JEST wierzchem chmur (promień +65 km, jedna kula z materiałem `powlokaGlobu`), a dawna wersja wczytuje mapy gruntu z danymi planety.
 - Wariant generowany pomija `mapyGruntu` także przy pełnej pokrywie. Wierzch pasm powstaje w `chmuryWenus.js` podczas rozgrzewki.
   Na ekranie M w pełnym wariancie wypiek jest już barwą dnia. Drugie nałożenie chmur dubluje cieniowanie.
-- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Tymczasowy do oceny wyglądu i decyzji o wpięciu.
+- F2 „Wenus” (`wenusObraz`) wybiera niezależnie od `chmuryWenus` generator (domyślny) lub mapę. Wygląd generatora zaakceptowany. Dawna wersja jest do porównań do czasu przejścia pozostałych planet na reguły.
 - `src/3d/wenusLot/`, wspólne kafle `regolitLot`, pomiar `venus_lot.bin` oraz położenia z `wenusPrzemysl.js`. Na globie, w powietrzu i na ekranie M ten sam wypiek pasm z karty. Łuna fabryk jest nieruchoma w osiach gruntu. Przy pełnej pokrywie daleki grunt można pominąć po zmniejszeniu pamięci kafli.
 - Przejście przez chmury, prześwity i grunt sprawdzaj osobno. Sam widok pełnej pokrywy z orbity nie sprawdza gruntu. Opis i wyniki w `docs/nowa-gra/WENUS-bez-map-2026-12-26.md`.
 
