@@ -181,7 +181,7 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka }) {
   const brzegLasu = lf(clamp(oczko.div(900), .025, .22));
   const las = lf(smoothstep(brzegLasu.negate(), brzegLasu, chce.sub(rolne.mul(.10))).mul(smoothstep(120, -160, granica)).mul(smoothstep(1.28, .92, st.add(n7.mul(.2)))).mul(smoothstep(2, 9, wys)));
   const iglasty = lf(smoothstep(500, 1250, wys.add(n12.mul(420)).add(n9.mul(130))));
-  const bor = mix(mieszanka([.066, .102, .036]), mieszanka([.038, .062, .032]), iglasty).mul(n9.mul(.22).add(n7.mul(.24)).add(n5.mul(.42)).add(1)).toVar();
+  const bor = mix(mieszanka([.050, .080, .027]), mieszanka([.030, .051, .026]), iglasty).mul(n9.mul(.22).add(n7.mul(.24)).add(n5.mul(.42)).add(1)).toVar();
   grunt.assign(mix(grunt, bor, las));
 
   // Hala nad lasem, wyżej piarg i skała. Niżej skałę kryje las i murawa, goła jest dopiero ściana.

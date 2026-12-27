@@ -182,7 +182,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const cienGor = lf(mix(float(1), smoothstep(A.spadek.z.sub(brzegCienia), A.spadek.z.add(brzegCienia), wzn).mul(cienLasu), wierzch));
     const dzien = lf(vis.mul(mix(float(1), smoothstep(-.012, .012, wzn), wierzch)));
     // Las z daleka: niskie Słońce świeci w boki koron. Najjaśniejszy jest widziany z tej samej strony, z której świeci.
-    const korony = lf(las.mul(smoothstep(-.5, 1, dot(V, slonce))).mul(.17).mul(smoothstep(0, .06, wzn)));
+    const korony = lf(las.mul(smoothstep(-.5, 1, dot(V, slonce))).mul(.10).mul(smoothstep(0, .06, wzn)));
     const pada = lf(max(max(dot(slonce, N), 0), korony).mul(dzien).mul(cienGor));
     const odbite = swiatloPlanety(P, N).mul(mix(float(1), niebo, wierzch)).toVar();
     const oswietlenie = vec3(1, .96, .88).mul(pada.mul(1.48)).add(odbite)

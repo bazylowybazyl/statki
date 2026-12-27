@@ -61,6 +61,14 @@ const SUFITY = {
   'import:src/game/pierscienie/uklad.js': 4, 'import:src/game/pierscienie/profil.js': 2, 'import:src/game/pierscienie/bryly.js': 1, 'import:src/game/pierscienie/szum.js': 2,
   'import:src/game/olbrzymy/profil.js': 4, // 2026-12-23 gazowe olbrzymy (src/3d/olbrzymy): profil chmur to czysta tabela liczb wspólna z panelem i testami, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
+  'import:src/game/ringSzeroki/okna.js': 5, // 2026-12-27 ląd szerokiego ringu: rozkład okien mapy lądu: adresy, które liczy procesor i czyta karta, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/mapa.js': 6, // 2026-12-27 ląd szerokiego ringu: miara lądu (obwód = 2^25 jednostek) i format mapy, wspólne z kontaktem okrętu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/miasta.js': 1, // 2026-12-27 ląd szerokiego ringu: miejsca pod miasta wspólne z układem lądu i osadami, czysta lista, klasa A
+  'import:src/game/ringSzeroki/teren.js': 1, // 2026-12-27 ląd szerokiego ringu: skale żlebów i fałd: karta liczy ten sam grunt co kontakt okrętu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/wymiary.js': 5, // 2026-12-27 ląd szerokiego ringu: wymiary obręczy wspólne z rdzeniem lotu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/osady.js': 3, // 2026-12-27 ląd szerokiego ringu: kwartały i drogi: karta maluje ulice, a domy stoją na tych samych kwartałach, czyste funkcje, klasa A
+  'import:src/game/ringSzeroki/podpory.js': 2, // 2026-12-27 ląd szerokiego ringu: filary toru głównego z mapy lądu, czysta geometria, klasa A
+  'import:src/game/ringSzeroki/drzewa.js': 1, // 2026-12-27 ląd szerokiego ringu: wybór kęp drzew wokół oka, czysta funkcja, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
   'import:src/game/ringStocznia/coStoi21.js': 1, // P21, co stoi w przęśle ringu: jedna decyzja dla obrazu i kolizji (w miejsce orbita21, bramy21, dzielnice21, krawedziePrzerwy21 i przerwa21 w przesla21.js), klasa A
   'import:src/game/ringStocznia/lewa21.js': 10, // 2026-12-25 +1 mur.js — linie światła muru mają przerwy tam, gdzie stoją porty i bramy; +2 miejscaSieci21.js, siecToru21.js — szyny, zjazdy, windy i komory kolei stoją tam, gdzie każe ten układ; lewa strona ringu: jeden czysty układ mówi obrazowi, co stoi w którym przęśle (pokład, moduły, łoża, otwory), klasa A

@@ -37,7 +37,10 @@ export function tabelaOsad(lad) {
     if (D < 5000 || D > W - 5500 || (g >>> 20 & 15) < 1) continue;
     const c = wez(X, D), z = wys(c); let dobre = !woda(c) && z < 760 && z > 62;
     for (let k = 0; k < 8 && dobre; k++) { const q = wez(X + [2, 2, 0, -2, -2, -2, 0, 2][k] * WEZEL, D + [0, 2, 2, 2, 0, -2, -2, -2][k] * WEZEL); dobre = Math.abs(wys(q) - z) < 90 && !(rodzaj === 3 && woda(q)); }
-    if (dobre) T[o + 2] = r;
+    if (!dobre) continue;
+    // Rynek nie może wypaść w korycie rzeki. Rzeka obok jest w porządku: domy ją omijają, drogi dostają most.
+    lad.probka(lad.przekroj(X * lad.jednostka), D * lad.jednostka, Q);
+    if (Q.rzeka > 110) T[o + 2] = r;
   }
   for (let j = 0; j < RZEDOW; j++) for (let i = 0; i < KOLUMN; i++) {
     const o = (j * KOLUMN + i) * 8; if (!T[o + 2]) continue;
@@ -57,7 +60,7 @@ export function tabelaOsad(lad) {
   return T;
 }
 
-const PUNKT = { X: 0, D: 0, dx: 0, dy: 0 };
+const Q = {}, PUNKT = { X: 0, D: 0, dx: 0, dy: 0 };
 /** Punkt drogi k z kratki (i, j): cięciwa między osadami i dwie fale w poprzek, z zerem na końcach. */
 export function punktDrogi(T, i, j, k, t, out) {
   const o = (j * KOLUMN + i) * 8, [di, dj] = KIERUNKI[k], q = ((j + dj) * KOLUMN + (i + di) % KOLUMN) * 8;
