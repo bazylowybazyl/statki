@@ -7,7 +7,11 @@
 //   D.obiekt(wiersz, nr)                 0: kierunek, promień [m]; 1: rodzaj, obrót, dwa losy; 2: cztery liczby rodzaju
 /** Siatki „kto w pobliżu” ciała: `ile` — numerów na komórkę, po dwa bajty każdy (teksel tablicy mieści dwa). Gęstość dobiera się do sieci: Merkury ma 7 tys. łuków, Luna 300. */
 const DUZA_SIEC = { trasy: { w: 1536, h: 768, ile: 4 }, obiekty: { w: 1024, h: 512, ile: 8 } };
-export const SIATKI = { merkury: DUZA_SIEC, wenus: DUZA_SIEC, luna: { trasy: { w: 512, h: 256, ile: 4 }, obiekty: { w: 512, h: 256, ile: 8 } } };
+export const SIATKI = {
+  merkury: DUZA_SIEC, wenus: DUZA_SIEC,
+  luna: { trasy: { w: 512, h: 256, ile: 4 }, obiekty: { w: 512, h: 256, ile: 8 } },
+  mars: { trasy: { w: 1, h: 1, ile: 2 }, obiekty: { w: 256, h: 128, ile: 4 } }
+};
 export const TABLICA = { w: 2048 };
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 export const kierunekMiejsca = (lon, lat) => { const l = (lon + 180) * D2R, a = lat * D2R; return [-Math.cos(a) * Math.cos(l), Math.sin(a), Math.cos(a) * Math.sin(l)]; };

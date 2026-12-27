@@ -22,7 +22,7 @@ const koduj = (v, R) => clamp(Math.round((v - R.lo) / (R.hi - R.lo) * 255), 0, 2
 const PROG_GOR = 1250, WZROST_GOR = 1.35;
 
 /** Odległość od wody [km] — dwa przebiegi „chamfer” z krokiem poziomym skróconym o cos szerokości, zawinięte w długości. */
-function odlegloscOdWody(woda, w, h) {
+export function odlegloscOdWody(woda, w, h) {
   const d = new Float32Array(w * h).fill(1e9);
   const pion = Math.PI * R_MARSA / h / 1000;
   for (let i = 0; i < d.length; i++) if (woda[i]) d[i] = 0;
