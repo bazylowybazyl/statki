@@ -120,12 +120,15 @@ test('miasto świeci na spód okrętu z planu ulic, a za skrajem pola przejmuje 
   await wczytajPoleRingu(bajty, { zostaw: true }); plan.needsUpdate = true; ustawPlanPola(plan); ZRODLA.nowe.value = 1; cienCialUniforms.barwaSlonca.value.set(2, 1.8, 1.5);
   t.after(() => { ustawPlanPola(null); ustawPoleRingu(); cienCialUniforms.barwaSlonca.value.set(0, 0, 0); });
   const m = new THREE.MeshBasicNodeMaterial(); m.fragmentNode = Fn(() => vec4(poleRingu(pozycjaWzglOka()).natezenie(cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz), 1))(); const f = S.material(m);
-  const nad = (bok, h, n) => { const a = o.kat - 70.5 * o.krok / o.r, r = o.r + bok; ustawPoleRingu(r * Math.cos(a), r * Math.sin(a), PLAN_TN.poziom + h + 100, o, u); return f([0, 0, -100], n); };
+  const nad = (bok, h, n, luk = 70.5 * o.krok) => { const a = o.kat - luk / o.r, r = o.r + bok; ustawPoleRingu(r * Math.cos(a), r * Math.sin(a), PLAN_TN.poziom + h + 100, o, u); return f([0, 0, -100], n); };
   const spod = nad(-9000, 1500, [0, 0, -1]), wierzch = nad(-9000, 1500, [0, 0, 1]);
   assert.ok(lum(spod) > 0.1 && lum(wierzch) < 1e-6 && spod[0] > 2 * spod[2], `${spod} / ${wierzch}`);
   assert.ok(lum(nad(-9000, 15900, [0, 0, -1])) < 0.02, 'z orbity miasto kadłuba nie oświetla');
   // koniec miasta od strony planety: za pancerzem i daleko w dole wzdłuż ringu ulic nie widać z żadnej strony kadłuba
-  assert.ok(lum(nad(-18500, 1500, [0, 0, -1])) > 0.5 * lum(spod), 'nad ostatnimi ulicami miasto jeszcze świeci');
+  // Na dużej Ziemi przęsło 70,5 ma tu już urwisko. Przy TN-M1 taras nadal sięga ostatnich ulic.
+  assert.ok(lum(nad(-18500, 1500, [0, 0, -1], 237200)) > 0.5 * lum(spod), 'nad ostatnimi ulicami miasto jeszcze świeci');
+  assert.ok(lum(nad(-18500, 1500, [0, 0, -1])) < 1e-6, 'poza wyspą nie świecą ulice dawnej fali');
+  assert.ok(lum(nad(-9000, 1500, [0, 0, -1], 82000)) < 1e-6, 'bez łuny między wyspami');
   for (const bok of [-22600, -30000, -100000, -600000]) for (const n of [[0, 0, -1], [0, 1, 0], [1, 0, 0]]) assert.ok(lum(nad(bok, 1500, n)) < 1e-6, `${-bok / 1000} km od osi kanału`);
   // niebo od spodu: grunt miasta zasłania je w całości, także za skrajem siatki pola, a przejście na skraju liczy się raz
   const mN = new THREE.MeshBasicNodeMaterial(); mN.fragmentNode = Fn(() => { const q = poleRingu(pozycjaWzglOka()), n = cameraWorldMatrix.mul(vec4(normalViewGeometry, 0)).xyz; return vec4(q.niebo(n, float(.6)), q.jest, 0, 1); })(); const g = S.material(mN);
