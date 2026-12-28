@@ -51,7 +51,7 @@ export function zlozPule(zrodla, wektory) {
 }
 
 export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, maxMiejsc = 65536, prog = 1 }) {
-  const T = zlozPule(zrodla, wektory), buf = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = `${nazwa}: ${n}`; return a; };
+  const T = zlozPule(zrodla, wektory), bufory = [], buf = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = `${nazwa}: ${n}`; bufory.push(a); return a; };
   const bSlowa = buf(T.slowa, 4, 'wierzchołki'), bIndeks = buf(T.indeks, 1, 'indeksy'), bGrupy = buf(T.grupy, 4, 'grupy'), bBloki = buf(T.bloki, 4, 'bloki'), bZrodla = buf(T.zrodla, 4, 'źródła');
   const bRekordy = buf(new Float32Array(maxMiejsc * rekord * 4), 4, 'egzemplarze'), bStoi = buf(new Uint32Array(maxMiejsc * 2), 2, 'co stoi'), ile = uniform(0, 'uint');
   const cz = (a, typ) => storage(a, typ, a.count).toReadOnly(), zap = (a, typ) => storage(a, typ, a.count);
@@ -61,6 +61,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
   function widok(jaki = 'oko', { tylne = false } = {}) {
     const nazwaW = `${nazwa} (${jaki})`, bLista = buf(new Uint32Array(MAX_BLOKOW * 4), 4, `bloki w kadrze, ${jaki}`), bPara = buf(new Uint32Array(2 * suma(KLASY.length, 1)), 2, `grupy w kadrze, ${jaki}`);
     const rozkazBlokow = new THREE.IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1]), 1), rozkaz = new THREE.IndirectStorageBufferAttribute(new Uint32Array(KLASY.flatMap(([n], k) => [3 * n, 0, 3 * suma(k, 0), 0])), 1);
+    bufory.push(rozkazBlokow, rozkaz);
     const licznikB = storage(rozkazBlokow, 'uint', 3).toAtomic(), liczniki = storage(rozkaz, 'uint', rozkaz.count).toAtomic(), ILE = (k) => liczniki.element(uint(4 * k + 1));
     const U = { ile, oko: uniform(new THREE.Vector3()), naMetr: uniform(0), stale: uniform(0), blisko: uniform(1), plany: uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4()), 'vec4') };
 
@@ -153,6 +154,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
     nazwa, stan, widok, widoki, rekordy: bRekordy, stoi: bStoi, opis: T.opis,
     /** Ile egzemplarzy stoi: `stoi.array` ma pary (miejsce rekordu, numer źródła). Zmienione zakresy zgłasza ten, kto pisze. */
     ustawIle(n) { stan.stoi = n; ile.value = n; for (const w of widoki) w.ustawRozmiar(); },
-    zwolnij() { for (const w of widoki) w.zwolnij(); }
+    /** Pula to kilkaset MB na karcie, a three samo zwalnia tylko atrybuty geometrii. Wołać po klatce, w której nikt już z niej nie rysuje. */
+    zwolnij(renderer) { for (const w of widoki) w.zwolnij(); for (const a of bufory) renderer._attributes?.delete(a); bufory.length = 0; }
   };
 }

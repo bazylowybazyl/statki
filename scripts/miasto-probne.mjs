@@ -7,7 +7,7 @@ import { ZABUDOWA_DOMYSLNA } from '../src/game/cityBuilder/katalogBudowy.js';
 
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean).map((a) => a.trim().split(' ')));
 const BOK = Number(args.bok || 36), KROK = 156, WYJ = args.out || '.tmp/miasto-grupy/ogromne.json', t0 = Date.now();
-const m = utworzMiasto({ ziarno: 417, zabudowa: ZABUDOWA_DOMYSLNA, osiedla: true }), bl = {};
+const m = utworzMiasto({ ziarno: 417, zabudowa: { ...ZABUDOWA_DOMYSLNA, biurowa: 'terranova-biura' }, osiedla: true }), bl = {};
 const daj = (p) => { const r = wykonaj(m, p); if (!r.ok) bl[`${p.typ}: ${r.blad}`] = (bl[`${p.typ}: ${r.blad}`] || 0) + 1; return r; };
 // Bramy cytadeli stoją na osiach, wyloty kończą się 182 m od środka. Oś ulic: ±182, dalej co KROK.
 const osie = [0]; for (let k = 0; k < BOK / 2; k++) osie.push(182 + k * KROK, -(182 + k * KROK)); osie.sort((a, b) => a - b);

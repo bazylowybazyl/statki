@@ -1,7 +1,7 @@
 // Ile czasu karty kosztują TRÓJKĄTY domów city buildera wobec pikseli i ile zdejmują grupy trójkątów. Jedna strona, stojący kadr, warianty na zmianę:
 //   pełny / same wierzchołki (nożyczki 1 × 1 px) / bez domów / same wierzchołki bez domów / domy dalekie (`lod1`).
 // node scripts/webgpu/miasto-grupy.mjs [--kadry ulica,dzielnica,miasto,panorama] [--rozm 2560x1440] [--rund 3] [--klatek 40] [--pora dzien] [--out .tmp/miasto-grupy]
-// Miasto: `--miasto <plik>` z `scripts/miasto-probne.mjs`. Pomiar przy `obok` > 0 (inny Chrome na karcie) powtórz.
+// Biurowce to zestaw Terra Novy, żeby całe miasto szło jedną drogą (`--biura dawne` — neonowe, spoza puli). Miasto: `--miasto <plik>` z `scripts/miasto-probne.mjs`. Pomiar przy `obok` > 0 (inny Chrome na karcie) powtórz.
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KATALOG_KOLEJKI } from '../../dema/kolejka-chrome.js';
@@ -42,17 +42,12 @@ try {
   console.log('strona gotowa', ((Date.now() - t0) / 1000).toFixed(1), 's', await js('return b.error'));
   // Miasto z pliku (`scripts/miasto-probne.mjs`), zawsze to samo.
   const tW = Date.now();
-  raport.miasto = await js(`b.konto(1e12); b.czas({ predkosc: 0 }); b.czasReklam(100); const d = await (await fetch('/${args.miasto || '.tmp/miasto-grupy/ogromne.json'}')).json(); await b.wczytaj(d); b.czas({ predkosc: 0 }); await b.runFrames(5);
+  raport.miasto = await js(`b.konto(1e12); b.czas({ predkosc: 0 }); b.czasReklam(100); const d = await (await fetch('/${args.miasto || '.tmp/miasto-grupy/ogromne-tn.json'}')).json(); await b.wczytaj(d); b.czas({ predkosc: 0 }); ${args.biura === 'dawne' ? '' : "await b.zestawStrefy('biurowa', 'terranova-biura');"} await b.runFrames(5);
     return { budynki: b.miasto.stan.budynki.length, strefy: b.miasto.stan.strefy.length, drogi: b.miasto.stan.krawedzie.length };`, 420000);
   console.log('miasto', JSON.stringify(raport.miasto), ((Date.now() - tW) / 1000).toFixed(1), 's');
-  // Sama głębia domów przed rysunkiem (bez barwy, odsunięta o włos): zostaje cieniowanie tylko tego, co widać.
-  await js(`const T = await import('/node_modules/three/build/three.webgpu.js').catch(() => null), pary = window.__glebia = []; const mat = new Map();
-    const Klasa = w.budynki.grupa.children.find((m) => m.isMesh).constructor, domy = []; for (const P of w.budynki.partie.values()) for (const pa of [P.pa, P.bliska?.pa, P.tuz?.pa]) if (pa?.mesh?.material?.name?.startsWith('budowle tn-1')) domy.push(pa.mesh);
-    for (const m of domy) { if (!mat.has(m.material)) { const g = m.material.clone(); g.name = 'proba: sama glebia'; g.positionNode = m.material.positionNode; for (const k of ['colorNode','roughnessNode','metalnessNode','normalNode','emissiveNode','outputNode']) g[k] = null; g.colorWrite = false; g.polygonOffset = true; g.polygonOffsetFactor = 1; g.polygonOffsetUnits = 2; g.setupLightingModel = Object.getPrototypeOf(Object.getPrototypeOf(m.material)).setupLightingModel ?? g.setupLightingModel; g.lights = false; mat.set(m.material, g); }
-      const s = new Klasa(m.geometry, mat.get(m.material)); s.frustumCulled = false; s.castShadow = false; s.receiveShadow = false; s.renderOrder = -1000; s.visible = false; s.name = 'glebia'; m.parent.add(s); pary.push([m, s]); } return pary.length;`);
   // „cień”: mapa cienia odświeżana co klatkę, jak przy ruchu kamery.
   await js(`let slonce = null; w.scena.traverse((o) => { if (o.isDirectionalLight && o.castShadow) slonce = o; }); const p = () => { if (window.__cien && slonce) slonce.shadow.needsUpdate = true; requestAnimationFrame(p); }; p(); return !!slonce;`);
-  await js(`window.__war = async (v) => { window.__cien = v.includes('cień'); if (window.__maGrupy) await b.grupy(v.includes('grupy')); for (const [m, s] of window.__glebia) { s.geometry = m.geometry; s.visible = v.includes('glebia') && m.visible; } const g = w.budynki.grupa, sc = v.includes('wierz'); g.visible = !v.includes('bez'); b.wymusPoziom(v.includes('daleko') ? 'skorupa' : null); w.renderer.setScissorTest(sc); sc ? w.scenePass.setScissor(0, 0, 1, 1) : w.scenePass.setScissor(null); return true; };`);
+  await js(`window.__war = async (v) => { window.__cien = v.includes('cień'); if (window.__maGrupy) await b.grupy(v.includes('grupy')); const g = w.budynki.grupa, sc = v.includes('wierz'); g.visible = !v.includes('bez'); b.wymusPoziom(v.includes('daleko') ? 'skorupa' : null); w.renderer.setScissorTest(sc); sc ? w.scenePass.setScissor(0, 0, 1, 1) : w.scenePass.setScissor(null); return true; };`);
   for (const nazwa of String(args.kadry || 'ulica,blisko,dzielnica,miasto,panorama').split(',')) {
     await js(`b.setView(${JSON.stringify({ kamera: 'swobodna', pora: args.pora || 'dzien', ...KADRY[nazwa] })}); await b.runFrames(30);`);
     // modele „tuż przy” wczytują się po jednym: czekaj, aż przestaną przychodzić
@@ -60,8 +55,10 @@ try {
     await screenshotPng(cdp, join(out, `${nazwa}.png`));
     if (/grupy/.test(WARIANTY)) {
       const p = await js(`const t0 = performance.now(), r = await b.grupy('od-nowa'); window.__maGrupy = true; const ms = performance.now() - t0; await b.runFrames(20); return { ...r, ms: Math.round(ms), rysunek: await b.odczytGrup(), bledy: b.stats().bledy };`, 240000);
-      console.log('  pula', JSON.stringify(p).slice(0, 600)); await screenshotPng(cdp, join(out, `${nazwa}-grupy.png`)); p.roznice = roznice(`${nazwa}.png`, `${nazwa}-grupy.png`); console.log('  obraz', JSON.stringify(p.roznice)); (raport.pula ??= {})[nazwa] = p;
-      await js(`await window.__war('pelny'); await b.runFrames(8);`);
+      console.log('  pula', JSON.stringify(p).slice(0, 600)); await screenshotPng(cdp, join(out, `${nazwa}-grupy.png`));  (raport.pula ??= {})[nazwa] = p;
+      await js(`await window.__war('pelny'); await b.runFrames(20);`);
+      // Drugi zrzut starego rysowania: ile zmienia się samo (chmury, ruch części), bez zmiany sposobu rysowania.
+      await screenshotPng(cdp, join(out, `${nazwa}-znow.png`)); p.roznice = roznice(`${nazwa}.png`, `${nazwa}-grupy.png`); p.szum = roznice(`${nazwa}.png`, `${nazwa}-znow.png`); p.wazny = p.roznice.ponad32 < 6 + p.szum.ponad32 && p.roznice.kafelek < 45 + p.szum.kafelek; console.log('  obraz', p.wazny ? '' : 'INNY, CZASY NIEWAŻNE', JSON.stringify(p.roznice), '| to samo stare rysowanie dwa razy', JSON.stringify(p.szum));
     }
     const R = raport.kadry[nazwa] = { obok: [], czasy: {} };
     R.stan = await js(`const s=b.stats(); return { klatka: s.klatka, budynki: s.budynki, sync: s.pipelineSync, bledy: s.bledy, okno: s.okno };`);
@@ -74,7 +71,7 @@ try {
     }
     if (args.sprawdz) for (const v of String(args.sprawdz).split(',')) { await js(`await window.__war(${JSON.stringify(v)}); await b.runFrames(6);`); await screenshotPng(cdp, join(out, `${nazwa}-${v.replace(' ', '-')}.png`)); }
     await js(`await window.__war('pelny'); await b.runFrames(3);`);
-    const n = (v) => Math.min(...R.czasy[v]); R.ms = Object.fromEntries(Object.keys(R.czasy).map((v) => [v, n(v)]));
+    const n = (v) => (R.czasy[v] ? Math.min(...R.czasy[v]) : NaN); R.ms = Object.fromEntries(Object.keys(R.czasy).map((v) => [v, n(v)]));
     console.log(nazwa.padEnd(10), 'obok', R.obok.join(), JSON.stringify(R.ms), R.czasy.bez ? `| domy ${(n('pelny') - n('bez')).toFixed(2)} ms, same wierzchołki ${(n('wierz') - n('bez wierz')).toFixed(2)} ms` : '', `| trójkąty klatki ${(R.stan.klatka.trojkaty / 1e6).toFixed(2)} mln, rysunki ${R.stan.klatka.rysunki} | CPU rysunku / klatka ${JSON.stringify(R.cpu.pelny?.[0])}`);
     zapisz();
   }

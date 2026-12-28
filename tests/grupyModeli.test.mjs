@@ -3,11 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
 import { czytajGrupy, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 import { BLOK, KLASY, utworzGrupy } from '../src/3d/odsiew/grupy.js';
 import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
+import { materialTn } from '../dema/budowa-miasta/materialTn.js';
 import { wygnijPunkt } from '../src/game/cityPlan/giecieBudynkow.js';
 import { tlumacz } from './helpers/wgslNaJs.mjs';
 
@@ -21,7 +23,7 @@ function model() {
   return { pol: Float32Array.from(pol), nor: Float32Array.from(nor), indeks: Uint32Array.from(indeks) };
 }
 const M = model(), D = drabinaModelu({ S, C }, M);
-const klucz = (I, t) => [I[3 * t], I[3 * t + 1], I[3 * t + 2]].sort((a, b) => a - b).join();
+const klucz = (I, t) => [I[3 * t], I[3 * t + 1], I[3 * t + 2]].join();      // także kolejność rogów
 
 test('drabina: poziom 0 ma wszystkie trójkąty modelu, a odcinki błędu stykają się', () => {
   const p0 = D.grupy.filter((g) => g.blad === 0), T = new Set(); for (const g of p0) for (let t = g.od; t < g.od + g.ile; t++) T.add(klucz(D.indeks, t));
@@ -47,9 +49,7 @@ test('bryła daleka: prosta, tej samej wielkości i w średniej barwie ścian', 
 
 test('plik grup wraca bez zmian', () => {
   const [z] = czytajGrupy(zapiszGrupy([{ nazwa: 'lod0', wierzcholki: M.pol.length / 3, ...D }], E).buffer, DE);
-  // Koder obraca wierzchołki w trójkącie, ale trójkąty i ich strona zostają, każdy na swoim miejscu.
-  const kr = (I, t) => { const v = [I[3 * t], I[3 * t + 1], I[3 * t + 2]], m = v.indexOf(Math.min(...v)); return [v[m], v[(m + 1) % 3], v[(m + 2) % 3]].join(); };
-  assert.equal(z.indeks.length, D.indeks.length); for (let t = 0; t < z.indeks.length / 3; t++) assert.equal(kr(z.indeks, t), kr(D.indeks, t)); assert.equal(z.grupy.length / 12, D.grupy.length); assert.equal(z.grupy[11], D.grupy[0].ile); assert.equal(z.wierzcholki, M.pol.length / 3);
+  assert.deepEqual([...z.indeks], [...D.indeks], 'rogi trójkątów w tej samej kolejności: z pierwszego karta bierze dane bez interpolacji');
 });
 
 // ── Kernele ──
@@ -76,6 +76,11 @@ function policz(g) {
   return wy;
 }
 const naSwiat = (d, p) => { const [x, y] = d.kappa ? wygnijPunkt(p[0], p[1], d.kappa, d.yF) : p, c = Math.cos(d.kat), s = Math.sin(d.kat); return new THREE.Vector3(x * c - y * s + d.x, x * s + y * c + d.y, p[2] + d.z); };
+
+test('druga pula dostaje własny materiał, a nie ten z buforami pierwszej', () => {
+  const U = { uNoc: uniform(0), uZasilanie: uniform(1) }, a = materialTn(U, { zrodlo: zrodloTn(W) }), b = materialTn(U, { zrodlo: zrodloTn(W) }), c = materialTn(U, { zrodlo: zrodloTn(WS) });
+  assert.notEqual(a, b); assert.notEqual(a, c); assert.equal(materialTn(U), materialTn(U), 'zwykły materiał dalej jest jeden');
+});
 
 test('wierzchołek bierze z puli najwyżej osiem buforów', () => {
   const m = new THREE.MeshBasicNodeMaterial(), w = zrodloTn(W); m.positionNode = w.wierzcholek('position').add(w.wierzcholek('iBmA').xyz); m.colorNode = w.piksel('color');

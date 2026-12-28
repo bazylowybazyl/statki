@@ -92,8 +92,8 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
-/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo jak tafla. */
-export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6 });
+/** Bryła daleka: średnia barwa tafli (szkło, zasłony, rolety i rama z `albOkna`), ile światła daje średnie okno nocą i jaka część szyby odbija niebo. */
+export const DALEKA_TN = Object.freeze({ szyba: [0.092, 0.150, 0.155], okna: 0.5, szklo: 0.6 });
 
 const _cache = new Map();
 
@@ -473,13 +473,17 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
     const emZl = vec3(1.0, 0.66, 0.26).mul(1.5).mul(mZl);
     em.addAssign(emSwiatla.mul(mSw)); em.addAssign(emWneki.mul(mWn)); em.addAssign(emWnetrza.mul(float(1.0).sub(mWn)));
     em.addAssign(emZar.mul(mZar)); em.addAssign(emLampy.mul(mLo)); em.addAssign(emSzh.mul(mSzh)); em.addAssign(emPlamy.mul(mPla));
-    // BRYŁA DALEKA z puli grup (`grupyTn.js`): ściana razem z oknami w jednej średniej barwie, `par.x` = −1 − udział okien w tej ścianie.
-    // Nocą świeci tyle, ile średnio świeciłyby okna; dopóki komórka okna ma parę pikseli, zapala się osobno.
-    const fOk = zrodlo ? mOkl.mul(max(par.x.negate().sub(1.0), 0.0)).toVar() : null;
-    if (fOk) {
-      const fwL = max(length(dFdx(pL)), length(dFdy(pL))), kom = floor(pL.div(vec3(3.4, 3.4, 3.2)));
-      const pal = mix(step(hasz31(kom.add(vec3(ziarno.mul(61.0), 2.2, 7.1))), udzial), udzial, smoothstep(1.4, 4.0, fwL));
-      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(pal).mul(fOk));
+    // BRYŁA DALEKA z puli grup (`grupyTn.js`): płaska ściana, a rzędy okien rysuje się tutaj z wysokości piętra tego domu: `par` = (−1 − udział okien, piętro, dół rzędu),
+    // `id` = jaką część piętra zajmuje okno. Pokrycie liczy się dokładnie na szerokość piksela, więc z daleka rzędy przechodzą w średnią barwę bez migotania.
+    const dal = zrodlo ? mOkl.mul(step(par.x, -0.5)).toVar() : null, szklaDalekie = zrodlo ? float(0.0).toVar() : null;
+    if (dal) {
+      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(id, 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
+      const pas = (x, okres, udz) => { const w = max(fwidth(x).div(okres), 1e-4).toVar(), a = x.div(okres).sub(w.mul(0.5)).toVar(), b = a.add(w); const F = (t) => floor(t).mul(udz).add(min(fract(t), udz)); return F(b).sub(F(a)).div(w); };
+      const szkla = clamp(pas(pL.z.sub(par.z), max(par.y, 2.0), wOkna).mul(pas(t0.x, float(3.6), wzdluz)), 0.0, 1.0).mul(step(0.02, f)).mul(dal);
+      szklaDalekie.assign(szkla);
+      alb.assign(mix(alb, vec3(...DALEKA_TN.szyba), szkla)); sz.assign(mix(sz, 0.15, szkla));
+      const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
+      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(1.4, 4.0, fwL))).mul(szkla));
     }
     // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
     const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
@@ -489,7 +493,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
       .add(mEk.mul(D.ekran)).add(mSzy.mul(D.szyld)).add(mNeon.mul(D.neon)).add(mWit.mul(D.witryna))
       .add(mZar).add(mLo.mul(PRZEMYSL_TN.lampa.dzien)));
     // próba prądu zapala całe okno naraz: liczy się dół tafli, nie wysokość piksela
-    return { alb, sz: fOk ? mix(sz, 0.2, fOk.mul(DALEKA_TN.szklo)) : sz, met, gl: clamp(fOk ? gl.add(fOk.mul(DALEKA_TN.szklo)) : gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, swoj, spod: pL.z.sub(y.mul(mOkna)),
+    return { alb, sz, met, gl: clamp(szklaDalekie ? gl.add(szklaDalekie.mul(DALEKA_TN.szklo)) : gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, swoj, spod: pL.z.sub(y.mul(mOkna)),
       okno: { m: mOk.mul(pali), em: emOkna, kr, zaslony: max(tkan, firanka.mul(0.55)), sw: swiatloOkna, id, W, H, u, v },
       handel: { mH, mEk, mSzy, mNeon, mWit, rola, id, u, v, W, H, tryb: par.z, jasnosc: par.y, neonKol, kolSzyld, flaga } };
   };

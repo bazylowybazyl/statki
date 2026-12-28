@@ -2802,7 +2802,7 @@ export async function uruchomBudowe(G = null) {
   function pomiarGPU() {
     if (!GPU_CZAS || S.gpuCzyta) return;
     S.gpuCzyta = true;
-    renderer.resolveTimestampsAsync('render').then((r) => { if (Number.isFinite(r)) gpuR[gpuN++ % gpuR.length] = r; S.gpuCzyta = false; }, () => { S.gpuCzyta = false; });
+    Promise.all([renderer.resolveTimestampsAsync('render'), renderer.resolveTimestampsAsync('compute')]).then(([r, k]) => { if (Number.isFinite(r)) { S.gpuKernele = k || 0; gpuR[gpuN++ % gpuR.length] = r + (k || 0); } S.gpuCzyta = false; }, () => { S.gpuCzyta = false; });
   }
   function klatka() {
     try {
@@ -3205,16 +3205,19 @@ export async function uruchomBudowe(G = null) {
   hak.gpuOdNowa = () => { gpuN = 0; return true; };
   /** Domy z puli grup (`grupyTn.js`): true — nowe, false — dawne; 'od-nowa' — zbiera modele, które teraz stoją. Zwraca liczby puli. */
   hak.grupy = async (tak = true) => {
-    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.g.zwolnij(); S.grupy = null; }
+    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); const stara = S.grupy; S.grupy = null; await czekajKlatek(3); stara.g.zwolnij(renderer); stara.material.dispose(); stara.mCien.material.dispose(); }
     if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); const nowa = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga });
+      // AGENT: kompiluj CAŁĄ scenę. Sama siatka (`compileAsync(mesh, kamera, scena)`) dostaje w three r183 pustą scenę bez mapy otoczenia i tak zostaje: szyby i złoto traciły odbicia.
       // rozgrzewka przed pierwszą klatką: cel passa tylko na czas zlecenia (jak przy nowym zestawie modeli), siatka cienia kompiluje się w pierwszym rysunku mapy
       const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = true;
-      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, nowa.mesh, k3.kam, scena); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = false; }
+      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, scena, k3.kam); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = false; }
       await zlecenie; S.grupy = nowa;
     }
     S.grupy?.wlacz(!!tak); S.cienKlatki = Math.max(S.cienKlatki, 2);
     return S.grupy ? { ...S.grupy.stan, ...S.grupy.g.stan } : null;
   };
+  /** Tylko narzędzia: dopuszczalny błąd grup w pikselach (0,02 — wszędzie pełne modele). */
+  hak.progGrup = (v) => { if (S.grupy && Number.isFinite(v)) S.grupy.oko.prog = v; return S.grupy?.oko.prog; };
   hak.odczytGrup = async () => (S.grupy ? { oko: await S.grupy.oko.odczyt(renderer), cien: await S.grupy.cien.odczyt(renderer) } : null);
   hak.runFrames = (n = 1) => czekajKlatek(n);
   /** Dziennik ostatnich `n` klatek (≤ 600): [{ render, wzrost, zdarzenia, cien }] [ms]. */
@@ -3397,7 +3400,7 @@ export async function uruchomBudowe(G = null) {
     okno: { szer: innerWidth, wys: innerHeight, dpr },
     gpu: GPU_CZAS ? (() => {
       const n = Math.min(gpuN, gpuR.length), a = Array.from(gpuR.subarray(0, n)).sort((x, y) => x - y);
-      return { klatek: n, p50: n ? +a[Math.floor(n * 0.5)].toFixed(3) : null, p95: n ? +a[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(3) : null };
+      return { kernele: +(S.gpuKernele || 0).toFixed(3), klatek: n, p50: n ? +a[Math.floor(n * 0.5)].toFixed(3) : null, p95: n ? +a[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(3) : null };
     })() : null
   });
   hak.wnetrze = { wys, renderer, scena, kam, k3, niebo, teren: TM, dalekiGrunt, grunt, budynki, nakl, cyt, mat, UG, bloom, scenePass, drk, pojazdy, piesi, wBudowlach, get agenci() { return agenci; }, get gosp() { return gosp; }, get miasto() { return miasto; } };

@@ -1,6 +1,8 @@
 // PLIK GRUP (`.grp`): wynik `scripts/grupy-modeli.mjs` dla jednego modelu. Czysty JS.
-//   'GRP2' | długość nagłówka | nagłówek JSON { zrodla: [{ nazwa, wierzcholki, poziomy, grupy: [od, ile], indeksy: [bajt od, bajtów, ile], dodatki: [od, ile, srednich] }] } | grupy f32 | dodatki f32 | indeksy (meshopt, ok. 1,5 bajta na trójkąt)
+//   'GRP2' | długość nagłówka | nagłówek JSON { zrodla: [{ nazwa, wierzcholki, poziomy, grupy: [od, ile], indeksy: [bajt od, bajtów, ile], dodatki: [od, ile, srednich] }] } | grupy f32 | dodatki f32 | indeksy (meshopt, ok. 3,3 bajta na trójkąt)
 // Indeksy odnoszą się do wierzchołków źródła, więc pliku nie wolno użyć z inną wersją modelu: `wierzcholki` musi się zgadzać.
+// AGENT: kolejność rogów trójkąta MUSI zostać. Dane bez interpolacji (rola, klucz szyby, numer okna) karta bierze z pierwszego rogu, więc koder `encodeIndexBuffer`, który
+// obraca rogi, zmieniał odbicia w co trzeciej szybie. `encodeIndexSequence` nie rusza niczego i waży tyle samo.
 // Dodatki to wierzchołki bryły dalekiej (położenie 3, normalna 3, średnie): mają numery od `wierzcholki` w górę.
 
 /** Liczb na grupę: kula 4, stożek 4, blad, rodzic, od (trójkąt w indeksach źródła), ile + 256 · ruch. */
@@ -9,10 +11,10 @@ const MAGIA = 0x32505247;      // „GRP2” od najmłodszego bajtu
 
 /** `koder` — `MeshoptEncoder` (gotowy: po `await koder.ready`). */
 export function zapiszGrupy(zrodla, koder) {
-  const H = { zrodla: [] }, IDX = zrodla.map((z) => koder.encodeIndexBuffer(new Uint8Array(z.indeks.buffer, z.indeks.byteOffset, z.indeks.byteLength), z.indeks.length, 4)); let ng = 0, nd = 0, ni = 0;
+  const H = { zrodla: [] }, IDX = zrodla.map((z) => koder.encodeIndexSequence(new Uint8Array(z.indeks.buffer, z.indeks.byteOffset, z.indeks.byteLength), z.indeks.length, 4)); let ng = 0, nd = 0, ni = 0;
   zrodla.forEach((z, k) => {
     const D = z.dodatki, ile = D ? D.pol.length / 3 : 0;
-    H.zrodla.push({ nazwa: z.nazwa, wierzcholki: z.wierzcholki, poziomy: z.poziomy, grupy: [ng, z.grupy.length], indeksy: [ni, IDX[k].length, z.indeks.length], dodatki: [nd, ile, ile ? D.sr.length / ile : 0] });
+    H.zrodla.push({ nazwa: z.nazwa, wierzcholki: z.wierzcholki, poziomy: z.poziomy, grupy: [ng, z.grupy.length], indeksy: [ni, IDX[k].length, z.indeks.length], dodatki: [nd, ile, ile ? D.sr.length / ile : 0], opisDalekiej: D?.opis ?? null });
     ng += z.grupy.length; nd += D ? 2 * D.pol.length + D.sr.length : 0; ni += IDX[k].length;
   });
   const j = new TextEncoder().encode(JSON.stringify(H)), od = 8 + (j.length + 3 & ~3), oD = od + 4 * ng * LICZB_GRUPY, oI = oD + 4 * nd, wy = new Uint8Array(oI + ni), dv = new DataView(wy.buffer);
@@ -30,8 +32,8 @@ export function czytajGrupy(bufor, dekoder) {
   const dv = new DataView(bufor); if (bufor.byteLength < 8 || dv.getUint32(0, true) !== MAGIA) throw new Error('to nie jest plik grup (GRP2)');
   const nj = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(bufor, 8, nj))), od = 8 + (nj + 3 & ~3), ng = H.zrodla.reduce((s, z) => s + z.grupy[1], 0), nd = H.zrodla.reduce((s, z) => s + z.dodatki[1] * (6 + z.dodatki[2]), 0), oD = od + 4 * ng * LICZB_GRUPY;
   return H.zrodla.map((z) => {
-    const [d, n, k] = z.dodatki, indeks = new Uint32Array(z.indeksy[2]); dekoder.decodeIndexBuffer(new Uint8Array(indeks.buffer), indeks.length, 4, new Uint8Array(bufor, oD + 4 * nd + z.indeksy[0], z.indeksy[1]));
+    const [d, n, k] = z.dodatki, indeks = new Uint32Array(z.indeksy[2]); dekoder.decodeIndexSequence(new Uint8Array(indeks.buffer), indeks.length, 4, new Uint8Array(bufor, oD + 4 * nd + z.indeksy[0], z.indeksy[1]));
     return { nazwa: z.nazwa, wierzcholki: z.wierzcholki, poziomy: z.poziomy, grupy: new Float32Array(bufor, od + 4 * z.grupy[0] * LICZB_GRUPY, z.grupy[1] * LICZB_GRUPY), indeks,
-      dodatki: n ? { ile: n, pol: new Float32Array(bufor, oD + 4 * d, 3 * n), nor: new Float32Array(bufor, oD + 4 * (d + 3 * n), 3 * n), sr: new Float32Array(bufor, oD + 4 * (d + 6 * n), k * n), srednich: k } : null };
+      dodatki: n ? { ile: n, pol: new Float32Array(bufor, oD + 4 * d, 3 * n), nor: new Float32Array(bufor, oD + 4 * (d + 3 * n), 3 * n), sr: new Float32Array(bufor, oD + 4 * (d + 6 * n), k * n), srednich: k, opis: z.opisDalekiej ?? null } : null };
   });
 }

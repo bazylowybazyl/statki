@@ -29,19 +29,20 @@ function slowaTn(geo) {
   };
 }
 
-/** Wierzchołki bryły dalekiej: rola ściany, `par.x` = −1 − udział okien (`materialTn`, „BRYŁA DALEKA”), uv w metrach wzdłuż ściany. */
-function slowaDalekiej({ ile, pol, nor, sr, srednich }) {
-  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255)));
+/** Wierzchołki bryły dalekiej: rola ściany, `par` = (−1 − udział okien, wysokość piętra, dół rzędu okien), numer lokalu niesie wysokość okna w piętrze, uv w metrach wzdłuż ściany. */
+function slowaDalekiej({ ile, pol, nor, sr, srednich, opis }) {
+  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno } = opis;
   return (cel, od) => {
     const f = new Float32Array(cel.buffer);
     for (let i = 0, o = od; i < ile; i++, o += 16) {
-      const x = pol[3 * i], y = pol[3 * i + 1], z = pol[3 * i + 2], nx = nor[3 * i], ny = nor[3 * i + 1], nz = nor[3 * i + 2], s = i * srednich, plaski = Math.abs(nz) > 0.7;
-      f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = 0; f[o + 4] = nx; f[o + 5] = ny; f[o + 6] = nz; f[o + 7] = 0; f[o + 8] = plaski ? x : x * -ny + y * nx; f[o + 9] = plaski ? y : z;
-      cel[o + 10] = 0; cel[o + 11] = b8(sr[s] / 2) | b8(sr[s + 1] / 2) << 8 | b8(sr[s + 2] / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - sr[s + 4]; f[o + 13] = 0; f[o + 14] = 0;
+      const x = pol[3 * i], y = pol[3 * i + 1], z = pol[3 * i + 2], nx = nor[3 * i], ny = nor[3 * i + 1], nz = nor[3 * i + 2], s = i * srednich, plaski = Math.abs(nz) > 0.7, okien = sr[s + 4], w = 1 / Math.max(1 - okien, 0.05);
+      f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = 0; f[o + 4] = nx; f[o + 5] = ny; f[o + 6] = nz; f[o + 7] = okno; f[o + 8] = plaski ? x : x * -ny + y * nx; f[o + 9] = plaski ? y : z;
+      cel[o + 10] = 0; cel[o + 11] = b8(sr[s] * w / 2) | b8(sr[s + 1] * w / 2) << 8 | b8(sr[s + 2] * w / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - (plaski ? 0 : okien); f[o + 13] = pietro; f[o + 14] = z0;
     }
   };
 }
 
+let nrPuli = 0;
 /** Atrybuty `materialTn` z puli. `piksel` to to samo przez zmienną między etapami, jak robi three z atrybutem. */
 export function zrodloTn({ wierzcholek: w, jaki }) {
   const f = (x, t) => bitcast(x, t), bajty = (x) => vec4(x.bitAnd(uint(255)), x.shiftRight(uint(8)).bitAnd(uint(255)), x.shiftRight(uint(16)).bitAnd(uint(255)), x.shiftRight(uint(24))).div(255);
@@ -49,7 +50,8 @@ export function zrodloTn({ wierzcholek: w, jaki }) {
     position: () => f(w.slowo(0).xyz, 'vec3'), normal: () => f(w.slowo(1).xyz, 'vec3'), _rola: () => vec2(f(w.slowo(0).w, 'float'), f(w.slowo(1).w, 'float')), uv: () => f(w.slowo(2).xy, 'vec2'), _par: () => f(w.slowo(3).xyz, 'vec3'),
     uv1: () => { const x = w.slowo(2).z; return vec2(x.bitAnd(uint(65535)), w.slowo(2).z.shiftRight(uint(16))).div(65535); }, color: () => bajty(w.slowo(2).w), iBmA: () => w.miejsce(0), iBmB: () => w.miejsce(1), iBmC: () => w.miejsce(2)
   };
-  return { nazwa: `grupy-${jaki}`, wierzcholek: (n) => A[n](), piksel: (n) => varying(A[n](), `vGr_${n}`) };
+  // AGENT: `materialTn` pamięta materiały po nazwie, a ten jest związany z buforami SWOJEJ puli. Bez numeru druga pula rysowała się ze starych buforów i ginęła większość domów.
+  return { nazwa: `grupy-${jaki}-${++nrPuli}`, wierzcholek: (n) => A[n](), piksel: (n) => varying(A[n](), `vGr_${n}`) };
 }
 
 /** Kula i oś grupy po tym samym gięciu i obrocie co wierzchołek (`materialTn: pozycja`). */
