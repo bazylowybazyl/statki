@@ -128,3 +128,16 @@ test('Shadery: bryły, próg, linie i skorupa budują się, próg i skorupa odrz
   const S = Object.fromEntries(K.siatki.map((m) => [m.name.split(', ')[1], zbuduj(m)])); for (const n of ['bryły', 'próg', 'linie', 'skorupa']) assert.ok(S[n]?.fragmentShader.length > 2000, n); assert.match(S['próg'].fragmentShader, /discard/); assert.match(S.skorupa.fragmentShader, /discard/); assert.doesNotMatch(S['bryły'].fragmentShader, /discard/);
   for (const n of ['bryły', 'próg', 'linie']) { assert.match(S[n].vertexShader, /konstrMiejsca/); assert.match(S[n].fragmentShader, /konstrCienZewn/); }
 });
+
+test('Tarcza: kształt między ścianą a portem, przelot okrętu daje jedną falę w miejscu przejścia, dalekie skoki nie', async () => {
+  const { tarczaRingu } = await import('../src/game/ringSzeroki/tarczaRingu.js'), k = o.ladRingu, T = tarczaRingu(k), S0 = R.s0; assert.ok(Math.abs(T.bok(S0, -75000) + 45200) < 300); assert.ok(Math.abs(T.bok(S0 + R.klamra / 2, -75000) + 40200) < 600); assert.ok(Number.isNaN(T.bok(S0, -152000)));
+  const A = {}, w = (s, b, z) => { const a = k.kat - s / k.r; return [(k.r + b) * Math.cos(a), (k.r + b) * Math.sin(a), z]; };
+  for (const [i, b] of [-60000, -50000, -46000, -44000, -43000].entries()) { T.wyzeruj(); T.sledz(A, ...w(S0 + i * 100, b, -75000), 900); assert.equal(T.ile, i === 3 ? 1 : 0, 'krok ' + i); if (T.ile) { const e = T.kolejka[0]; assert.ok(Math.abs(e.b + 45200) < 500 && Math.abs(Math.hypot(e.ns, e.nb, e.nz) - 1) < 1e-9 && e.nb > .99 && e.promien === 900); } }
+  T.wyzeruj(); T.sledz(A, ...w(S0 + 5e5, -60000, -75000), 900); assert.equal(T.ile, 0, 'skok na drugi koniec nie jest przelotem');
+  const krok = (i) => { T.wyzeruj(); const a = k.kat - (S0 + (i % 50) * 90) / k.r, q = k.r - 45200 + ((i & 1) ? 300 : -300); T.sledz(A, q * Math.cos(a), q * Math.sin(a), -75000, 900); }, b = await untilSteady(() => allocatedBytes(krok, 4000) / 4000, (x) => x < 40, { warm: () => { for (let i = 0; i < 4000; i++) krok(i); }, rounds: 20 }); assert.ok(b < 140, `${b} B na okręt`);
+});
+
+test('Fala tarczy: jeden materiał na warstwie DIST, gaśnie po swoim czasie i nie rysuje się w spoczynku', async () => {
+  const { FALA_TARCZY, utworzFaleTarczy } = await import('../src/3d/ringSzeroki/konstrukcjaTarcza.js'), F = utworzFaleTarczy(), oko = { x: 4000, y: 0, z: 0 }; F.klatka(.016, oko, 1080, true); assert.ok(!F.czynna); F.start(0, 0, 0, 1, 0, 0, 900); F.klatka(.05, oko, 1080, true); assert.ok(F.czynna); assert.equal(F.siatki.filter((m) => m.visible).length, 1); F.klatka(FALA_TARCZY.czas, oko, 1080, true); assert.ok(!F.czynna);
+  assert.equal(new Set(F.siatki.map((m) => m.material)).size, 1); const s = zbuduj(F.siatki[0]); assert.match(s.fragmentShader, /vTarczaP/);
+});
