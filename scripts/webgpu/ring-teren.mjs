@@ -30,7 +30,7 @@ async function start() {
   console.log(`start ${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(raport.swiat));
 }
 async function kadr(nazwa, k, pomiar) {
-  const o = await js('return window.__ustawKadr(' + JSON.stringify(k) + ')');
+  const o = await js('document.body.classList.add("bez-hud"); return window.__ustawKadr(' + JSON.stringify(k) + ')');
   o.miasto = await js(CZEKAJ_NA_MIASTO + ' return m;');
   if (pomiar) { Object.assign(o, await js('return window.__zmierzKadr(180)')); o.przebiegi = await js('return h.wnetrze.Core3D.gpuComputeMs'); }
   await screenshotPng(cdp, join(out, nazwa + '.png'));
