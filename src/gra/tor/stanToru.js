@@ -104,9 +104,16 @@ export const tekstPredkosci = (v) => (v >= 950 ? `${(v / 1000).toFixed(1).replac
  */
 export function opisJazdy(st, trasa, wy, zasilanie = null, kierunek = false) {
   if (!st?.trzyma) { wy.dokad = wy.czas = wy.gdzie = wy.stan = wy.klawisze = ''; wy.guziki = []; return wy; }
-  const miejsce = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', puszcza = st.stan === 'puszcza', cel = dokadJedzie(st), jedzie = !(st.stan === 'jedzie' && st.uchwyt < 1) && !puszcza && !st.hamuje;
-  wy.dokad = puszcza ? 'Jesteś na miejscu' : st.stan === 'jedzie' && st.uchwyt < 1 ? 'Uchwyty zamykają się' : st.hamuje ? 'Hamowanie' : cel[0].toUpperCase() + cel.slice(1); wy.czas = jedzie ? zegar(st.zostalo) : '';
+  const miejsce = nazwaOdcinka(trasa, st.s), czeka = st.stan === 'czeka', puszcza = st.stan === 'puszcza', jedzie = !(st.stan === 'jedzie' && st.uchwyt < 1) && !puszcza && !st.hamuje;
+  const L = trasa.siec?.lad, q = L && trasa.odcinek(st.s), glowny = !!L && q === L.glowny;
+  let cel = dokadJedzie(st);
+  if (q?.lad) {
+    if (st.wyjscie === 'rondo') cel = 'na rondo';
+    else if (st.wyjscie === 'odnoga') cel = 'przez plecy ringu';
+    else cel = glowny ? 'dookoła Ziemi' : 'na tor główny';
+  } else if (L && st.wybor === 'lad' && (q.odKanalu || q.nr === 0)) cel = 'na ląd';
+  wy.dokad = puszcza ? glowny ? 'Zejście z platformy' : 'Jesteś na miejscu' : st.stan === 'jedzie' && st.uchwyt < 1 ? 'Uchwyty zamykają się' : st.hamuje ? 'Hamowanie' : cel[0].toUpperCase() + cel.slice(1); wy.czas = jedzie && Number.isFinite(st.zostalo) ? zegar(st.zostalo) : '';
   wy.gdzie = `${miejsce}${czeka ? '' : `, ${tekstPredkosci(st.v)}`}${puszcza ? ', stery wracają do Ciebie' : !czeka && zasilanie === POWER_STARTUP ? ', okręt się włącza' : ''}`;
-  wy.guziki = puszcza || !czeka && zasilanie === POWER_STARTUP ? [] : [czeka ? ['W', 'ruszaj'] : st.hamuje ? ['W', 'jedź dalej'] : ['S', 'hamuj'], ...(kierunek ? [['E', 'zmień cel']] : []), ['Alt', 'wolna kamera']];
+  wy.guziki = puszcza || !czeka && zasilanie === POWER_STARTUP ? [] : [czeka ? ['W', 'ruszaj'] : st.hamuje ? ['W', 'jedź dalej'] : ['S', 'hamuj'], ...(glowny && czeka ? [['S', 'zejdź z platformy']] : []), ...(kierunek ? [['E', 'zmień cel']] : []), ['Alt', 'wolna kamera']];
   wy.stan = `${wy.gdzie}  ·  ${wy.dokad}${wy.czas && ` ${wy.czas}`}`; wy.klawisze = wy.guziki.map((g) => g.join('  ')).join('     '); return wy;
 }

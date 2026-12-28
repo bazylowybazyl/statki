@@ -178,7 +178,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const lampy = trasa.obwod ? utworzSwiatlaRuchu(rozklad.LAMPY) : null; if (lampy) siatki.push(lampy.siatka);
 
   // ── Stan klatki ──
-  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, pusta: false, s: trasa.sStart, sr: trasa.sStart, u: 0, luk: false, zwrot: 1, nr: 0, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
+  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, pusta: false, s: trasa.sStart, sr: trasa.sStart, u: 0, luk: false, lad: false, zwrot: 1, nr: 0, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
   let czasRuchu = null, sPoprz = NaN, tPoprz = NaN, vOka = 0, vZadana = null, ekranyZgaszone = true, ekranyAZgaszone = true, krokObrazu = 1 / 60;
   Object.assign(stan, { rysunki: 0, instancje: 0, predkosc: 0, widoczny: false, ekrany: ekrany.length, statki: Z.statki !== false, palce: palce?.palce ?? 0, braki: [...braki] });
 
@@ -215,7 +215,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const CG = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - 2 * PG.polowa / 925, dl: (bx1 - bx0) * .4325, szer: (by1 - by0) * .35, dol: bz0 + PG.pod, gora: bz0 + (bz1 - bz0) * .334 + PG.pod, dlO: (hi[0] - lo[0]) * .4653, szerO: (hi[1] - lo[1]) * .3956, dolO: lo[2] + (hi[2] - lo[2]) * .018 + PG.pod, goraO: lo[2] + (hi[2] - lo[2]) * .47 + PG.pod };
   function wpiszCienie() {
     const A = U.cienie.a.array, B = U.cienie.b.array; let n = 0;
-    const luk = G.luk, zw = G.zwrot, sG = rozklad.drogaGracza(G.s), yG = G.nr >= 10 ? Math.sqrt(G.x * G.x + G.y * G.y) - o.r : 0, h = luk ? 0 : G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne, a na obwodzie wszystko liczy się w osiach położonego toru
+    const luk = G.luk, zw = G.zwrot, sG = rozklad.drogaGracza(G.s), yG = G.nr >= 10 && !G.lad ? Math.sqrt(G.x * G.x + G.y * G.y) - o.r : 0, h = luk ? 0 : G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne, a na obwodzie wszystko liczy się w osiach położonego toru
     if (G.jest && (G.sr < trasa.sB || luk || h < 1600)) { A[n].set(sG + zw * CG.x, yG + zw * CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(sG, yG, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
     // najbliższe statki: kilka wystarczy, dalej cień ma mniej niż piksel
     const ile = rozklad.najblizsze(cienie, 14000);

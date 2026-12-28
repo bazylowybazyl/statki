@@ -57,12 +57,18 @@ export function osieGlobu(lon, lat, m) {
 export const horyzontZWysokosci = h => Math.max(0, Math.min(1, (KRES - h) / (KRES - LOT_LOKALNY)));
 
 // Najkrótszy obrót pionu układu ku promieniowi planety. `t` to udział horyzontu planety (gracz: `okrety-szkielet/horyzont.js`,
-// bo przy odlocie obraca się on w czasie), bez niego liczy się z wysokości.
-export function bazaLotu(x, y, z, R, m, t = NaN) {
+// bo przy odlocie obraca się on w czasie), bez niego liczy się z wysokości. Ujemny udział w próbie ringu
+// oznacza obrót ku osi walca. Na zewnętrznej stronie walca zPionu = 0, ale wysokość nadal liczy się nad kulą.
+export function bazaLotu(x, y, z, R, m, t = NaN, zPionu = z) {
   const r = Math.sqrt(x*x + y*y + z*z), h = r - R;
   const poziom = Math.sqrt(x*x + y*y), a = poziom ? x/poziom : 1, b = poziom ? y/poziom : 0;
-  if (!(t >= 0)) t = horyzontZWysokosci(h);
-  const kat = Math.atan2(poziom, z) * (t*t*(3 - 2*t)), s = Math.sin(kat), c = Math.cos(kat);
+  if (Number.isNaN(t)) t = horyzontZWysokosci(h);
+  const cel = t < 0 ? -Math.PI / 2 : Math.atan2(poziom, zPionu);
+  // Na spodzie obręczy pion przechodzi przez −Z. Drugi łuk kończy się
+  // w tej samej pozie przy t = −2 i +2, więc na szwie nie zmienia się kurs.
+  const u = Math.abs(t) - 1;
+  const kat = u > 0 ? cel + (Math.sign(t)*Math.PI - cel) * (u*u*(3 - 2*u)) : cel * (t*t*(3 - 2*Math.abs(t)));
+  const s = Math.sin(kat), c = Math.cos(kat);
   m[0] = 1 - a*a*(1-c); m[1] = -a*b*(1-c); m[2] = -a*s;
   m[3] = m[1]; m[4] = 1 - b*b*(1-c); m[5] = -b*s;
   m[6] = a*s; m[7] = b*s; m[8] = c;

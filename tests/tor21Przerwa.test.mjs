@@ -33,6 +33,8 @@ const glb = (nazwa) => { const b = readFileSync(new URL('../assets/' + nazwa + '
 const mapa21 = () => { const m = zbudujUklad(undefined, { orbity: 10 }); dodajPlanete(m, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, 'ring'); return m; };
 const PLANETY = [['Planeta 21', mapa21], ['Ziemia', () => zbudujDuzyUklad()]];
 const zPrzerwa = (mapa) => { const we = wejscieStoczni(mapa(), [], 'C'); ustawPrzerwe21(we.orbita); return ukladStoczni(we); };
+// Nad Ziemią miasto stoi tylko na wyspach przy porcie i w Palma Nova (`wyspy21.js`), więc na krawędziach przerwy zostają kanał, pasaż i kadłub bez dzielnic.
+const naWyspach = (nazwa) => nazwa === 'Ziemia';
 const zawin = (x, n) => x - n * Math.floor(x / n);
 /** Ile metrów w głąb przerwy leży miejsce `s` (≤ 0 — w mieście). */
 const wGlab = (o, s) => { const q = zawin(s, o.obwod); return Math.min(q - PRZERWA_21.od * o.krok, PRZERWA_21.do * o.krok - q); };
@@ -44,7 +46,9 @@ for (const [nazwa, mapa] of PLANETY) {
     const bramy = []; for (let i = 0; i < o.wloty.ile; i++) if (o.wloty.osie[i] > a - 40 && o.wloty.osie[i] < b + 40) bramy.push(i);
     ustawPrzerwe21(o);
     for (const k of [a, 500, b - 1, 500 - o.liczba]) for (const t of [0, 5000, 18000]) assert.ok(wPorcie21(o, (k + .5) * o.krok, t), `przęsło ${k}`);
-    assert.ok(!wPorcie21(o, a * o.krok - 60, 9000, 50) && wPorcie21(o, a * o.krok - 40, 9000, 50) && !wPorcie21(o, b * o.krok + 60, 9000, 50));
+    const wMiescie = naWyspach(nazwa) ? -60 : 9000;
+    assert.ok(!wPorcie21(o, a * o.krok - 60, wMiescie, 50) && wPorcie21(o, a * o.krok - 40, wMiescie, 50) && !wPorcie21(o, b * o.krok + 60, wMiescie, 50));
+    if (naWyspach(nazwa)) assert.ok(wPorcie21(o, a * o.krok - 60, 9000, 50) && !wPorcie21(o, 1000, 9000, 50), 'dzielnice tylko na wyspach');
     for (const [k, jest] of [[a - 1, true], [a, false], [b - 1, false], [b, true]]) for (let pole = 0; pole < 16; pole++) assert.equal(m.obecny(m.adres(k, pole)), jest, `przęsło ${k}`);
     m.zarejestrujDzielnice(100); assert.ok(m.obecny(m.dzialka(8, 5)));
     // odłączenie i odbudowa działają dalej, przęsło z przerwy nie wraca
@@ -81,7 +85,7 @@ for (const [nazwa, mapa] of PLANETY) {
     for (let i = 0; i < poz.length; i += 3) { const x = poz[i] - P.cx, y = poz[i + 1] - P.cy; lok[i] = zawin((o.kat - Math.atan2(y, x)) * o.r, o.obwod); lok[i + 1] = Math.sqrt(x * x + y * y) - o.r; lok[i + 2] = poz[i + 2]; }
     let najglebiej = -Infinity, naA = 0, naB = 0; const sB = P.krawedzie[1].s; assert.ok(sB > b + 645 && sB < b + 900, 'za salami Klifu');
     for (let i = 0; i < ix.length; i++) { const s = lok[3 * ix[i]], d = Math.min(s - a, b - s); najglebiej = Math.max(najglebiej, d); if (Math.abs(s - a) < .3) naA++; if (Math.abs(s - sB) < .3) naB++; }
-    assert.ok(najglebiej < .5, `kadłub wchodzi w przerwę na ${najglebiej} m`); assert.ok(naA > 200 && naB > 200, `${naA} ${naB}`);
+    assert.ok(najglebiej < .5, `kadłub wchodzi w przerwę na ${najglebiej} m`); assert.ok(naA > 200 && naB > (naWyspach(nazwa) ? 150 : 200), `${naA} ${naB}`);
     // zamknięta bryła ma zerową sumę wektorów pola: zostają portale i otwór w dnie (ściana B stoi za salami Klifu, więc kołnierz powłoki przed nią daje do 2%)
     const S = [0, 0, 0], sciana = [0, 0], pole2 = (w) => w.reduce((q, p, i) => { const r = w[(i + 1) % w.length]; return q + (p[0] * r[1] - r[0] * p[1]) / 2; }, 0);
     for (let i = kadlub[0]; i < kadlub[1]; i += 3) {
@@ -108,8 +112,8 @@ for (const [nazwa, mapa] of PLANETY) {
     let tarasy = 0;
     for (let i = miasto[0]; i < miasto[1]; i += 3) { const [A, C, D] = [3 * ix[i], 3 * ix[i + 1], 3 * ix[i + 2]], p = ((lok[C + 1] - lok[A + 1]) * (lok[D + 2] - lok[A + 2]) - (lok[C + 2] - lok[A + 2]) * (lok[D + 1] - lok[A + 1])) / 2; assert.ok(Math.abs(p) < 100 || (lok[A] < b - 10 ? p > 0 : p < 0), `ściana tarasu tyłem: ${p} m² w ${lok[A]}, ${lok[A + 1]}, ${lok[A + 2]}`); tarasy += Math.abs(p); }
     const wzor = P.krawedzie.flatMap((q) => q.nadPokladem).reduce((x, q) => x + Math.abs(pole2(q)), 0);
-    assert.ok(Math.abs(tarasy - wzor) < 1e-4 * wzor && wzor > 1.5e8, `tarasy ${tarasy} wobec ${wzor}`);
-    assert.ok(n < 300000);
+    assert.ok(naWyspach(nazwa) ? tarasy === 0 && wzor === 0 : Math.abs(tarasy - wzor) < 1e-4 * wzor && wzor > 1.5e8, `tarasy ${tarasy} wobec ${wzor}`);
+    assert.ok(n < (naWyspach(nazwa) ? 340000 : 300000), `trójkątów kadłuba ${n}`);      // lico tarasu nad Ziemią ma własne wiersze co 400 m (`KROK_TARASU`)
   });
 }
 
@@ -206,7 +210,7 @@ for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: nic z miasta nie w
     assert.equal(brak, 0, `${opis}: przy przerwie brakuje ${brak} rzeczy miasta, np. ${przyklad}`);
     if (poza[0] > a && poza[0] < b) assert.ok(wPrzerwie > 300, `${opis}: pełny ring ma tu miasto (${wPrzerwie})`);
   }
-  for (const n of ['Pylon', 'Pylon-LOD', 'Pylon-LOD-Rampa', 'Pylon-Rampa', 'Kil-LOD', 'TN2-0', 'TN2-1', 'TN2-2-P', 'Piesi', 'Daleka zabudowa', 'Ulice', 'Estakady', 'Auta', 'Latarnie', 'Ogrod-LOD', 'Gaj-0']) assert.ok(widziane.has(n), `próba nie objęła siatki ${n}`);
+  for (const n of ['Pylon', 'Pylon-LOD', 'Pylon-LOD-Rampa', 'Pylon-Rampa', 'Kil-LOD', ...(naWyspach(nazwa) ? [] : ['TN2-0', 'TN2-1', 'TN2-2-P', 'Piesi', 'Daleka zabudowa', 'Ulice', 'Estakady', 'Auta', 'Latarnie', 'Gaj-0']), 'Ogrod-LOD']) assert.ok(widziane.has(n), `próba nie objęła siatki ${n}`);
 
   // Żebra nad rampą, nad zjazdem pustych platform i nad studniami nawy nie mają płyty dna, a pierwsze za otworem już tak.
   const dno = (m) => { const z = m.geometry.attributes.position, ix = m.geometry.index; for (let i = 0; i < ix.count; i += 3) if ([0, 1, 2].every((j) => z.getZ(ix.getX(i + j)) < -2600)) return true; return false; };
@@ -240,7 +244,7 @@ for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: skorupa miasta ko�
       if (Math.max(...w) > a - 1 && w[0] < a + 1) ileA++; if (Math.min(...w) < b + 1 && w[0] > b - 1) ileB++;
       if (Math.min(...w) < a + 1 && Math.max(...w) > b - 1 && Math.max(...w) - Math.min(...w) < o.obwod / 2) assert.fail(`trójkąt przez całą przerwę, sektor ${sektor}`);
     }
-    assert.ok(naj < 1.5, `sektor ${sektor}: skorupa sięga ${naj} m w przerwę`); assert.ok(ileA > 100 && ileB > 100, `sektor ${sektor}: miasto dochodzi do krawędzi (${ileA}, ${ileB})`);
+    assert.ok(naj < 1.5, `sektor ${sektor}: skorupa sięga ${naj} m w przerwę`); assert.ok(naWyspach(nazwa) || ileA > 100 && ileB > 100, `sektor ${sektor}: miasto dochodzi do krawędzi (${ileA}, ${ileB})`);
   }
   // ściany krawędzi mają ten sam przekrój co skorupa: jej wiersz na krawędzi leży na obrysie tarasu
   for (const [sektor, s] of [[159, a], [859, b]]) {
@@ -252,6 +256,6 @@ for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: skorupa miasta ko�
       const Y = Math.hypot(x, y) - o.r, z = p[3 * q + 2], od = Math.min(...W.flatMap((l) => l.map(([y1, z1], j) => { const [y2, z2] = l[(j + 1) % l.length], d = Math.max(1e-9, (y2 - y1) ** 2 + (z2 - z1) ** 2), f = Math.max(0, Math.min(1, ((Y - y1) * (y2 - y1) + (z - z1) * (z2 - z1)) / d)); return Math.hypot(Y - y1 - f * (y2 - y1), z - z1 - f * (z2 - z1)); })));
       assert.ok(od < 13, `przekrój w ${(s / 1000).toFixed(1)} km: punkt rodzaju ${ul[4 * q + 2]} (${Y.toFixed(0)}, ${z.toFixed(0)}) leży ${od.toFixed(1)} m od ściany`); ile++;
     }
-    assert.ok(ile > 80, `wiersz na krawędzi ${ile}`);
+    assert.ok(naWyspach(nazwa) || ile > 80, `wiersz na krawędzi ${ile}`);
   }
 });

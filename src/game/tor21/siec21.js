@@ -2,14 +2,15 @@
 // stacje na lewym pokładzie, tor główny pod kanałem i powrót do portu. Umowa: docs/nowa-gra/KONTRAKT-lewa-strona-i-kolej.md, punkt 11.
 //
 // Droga to numer odcinka × 1e8 + metry w stronę jazdy:
-//   0 ring, 1 obwód, 2 powrót z Palma Nova (jak dotąd) · 3 tor główny pod miastem A · 4 powrót do portu · 10 PORT, 11…15 M1…M5 · 20 zarezerwowany (tajny zjazd) · 30, 40, … następne miasta.
+//   0 ring, 1 obwód, 2 powrót z Palma Nova · 3 tor główny pod miastem A · 4 powrót do portu · 5 zjazd na ląd · 6 tor główny na lądzie · 10 PORT, 11…15 M1…M5 · 20 zarezerwowany (tajny zjazd).
 //
 // NASTĘPNE MIASTO to wiersz w `MIASTA_KOLEI` (numery dziesiątkami) i w `MIASTA_LEWEJ` (`lewa21.js`, z niego liczą się stacje). Nic tutaj, w rdzeniu ani w panelu nie zna liczby miast.
 import { HALA_C21, PORTY_C21, PRZELADUNEK, WYSOKOSC_C21 } from '../ringStocznia/orbita21.js';
 import { planBram21 } from '../ringStocznia/bramy21.js';
 import { utworzLewa21 } from '../ringStocznia/lewa21.js';
 import { MOST_A, RUCH_TUNELU_A, utworzPowrotDoPortu, utworzTorGlowny } from './tunelA21.js';
-import { PASMO_DROGI, PRZESLO_BRAMY, PRZESLO_KLIFU, PRZESLO_STARTU, utworzTrase21 } from './trasa21.js';
+import { PASMO_DROGI, PRZESLO_BRAMY, PRZESLO_KLIFU, PRZESLO_STARTU, Z_TORU, utworzTrase21 } from './trasa21.js';
+import { utworzTorLadu } from './lad21.js';
 import { utworzZbiorczy } from './zbiorcze21.js';
 
 /**
@@ -25,7 +26,9 @@ export const MIASTA_KOLEI = Object.freeze([
 export const TORY_MIEDZY = Object.freeze([Object.freeze({ z: 'TN', do: 'PN', wzor: 'dzisiejszy' })]);
 /** Cele podróży z miasta A: `wybor` — kierunek na zwrotnicy przed miastem B, który do nich prowadzi. Pierwszy jest domyślny. */
 export const CELE_KOLEI = Object.freeze([Object.freeze({ id: 'PN', nazwa: 'Palma Nova', wybor: 'zjazd' }), Object.freeze({ id: 'dookola', nazwa: 'Dookoła, do portu', wybor: 'prosto' })]);
-export const celKolei = (id) => CELE_KOLEI.find((c) => c.id === id) ?? null;
+export const CELE_Z_LADEM = Object.freeze([...CELE_KOLEI, Object.freeze({ id: 'lad', nazwa: 'Na ląd', wybor: 'lad' })]);
+export const celKolei = (id) => CELE_Z_LADEM.find((c) => c.id === id) ?? null;
+export const DROGI_LADU = Object.freeze({ zjazd: 5, glowny: 6, wjazdRonda: 7, rondo: 8, wyjazdRonda: 9, odnoga: 16 });
 
 /**
  * Miejsca na dwanaście odkrytych torów dookoła ringu dużej Ziemi: przęsła [od, do) kolejnych przerw w mieście, dobrane tak, żeby krawędzie wypadały między osiedlami planu.
@@ -60,7 +63,7 @@ function naPasie(O, s) { let a = O.uPowrotu, b = O.koniec; for (let i = 0; i < 8
  *
  * ZWROTNICA: { id, nr (odcinek), s (droga), pole ('wybor' albo 'wyjscie' w stanie jazdy), domyslne, wyjscia: [{ id, nazwa, jawny?, wymaga?, gotowe? }] }.
  */
-export function utworzTraseSieci21(orbita, { start = PRZESLO_STARTU, lewa = utworzLewa21(orbita) } = {}) {
+export function utworzTraseSieci21(orbita, { start = PRZESLO_STARTU, lewa = utworzLewa21(orbita), lad = !!orbita.ladRingu } = {}) {
   if (!lewa.odcinki.length) return utworzTrase21(orbita, { start, rozjazdy: true });
   return utworzTrase21(orbita, { start, rozjazdy: true, siec(B) {
     const M = MIASTA_KOLEI[0], PN = MIASTA_KOLEI[1], K = B.o.krok, V = RUCH_TUNELU_A, glowny = utworzTorGlowny(B, M.glowny, M.blokuje), powrot = utworzPowrotDoPortu(B, M.powrot, M.blokuje);
@@ -71,15 +74,45 @@ export function utworzTraseSieci21(orbita, { start = PRZESLO_STARTU, lewa = utwo
       { id: 'port', nr: 1, s: PASMO_DROGI + u, pole: 'wyjscie', domyslne: 'port', wyjscia: [{ id: 'port', nazwa: 'Port R01' }, { id: 'prosto', nazwa: 'Brama miasta' }] },
       { id: T0.id, nr: 0, s: T0.od * K, pole: 'skret', domyslne: 'prosto', wyjscia: [{ id: 'prosto', nazwa: 'Palma Nova' }, { id: T0.id, nr: T0.nr, jawny: T0.jawny, wymaga: T0.wymaga, gotowe: false }] }
     ];
-    return { lewa, miasto: M, odcinki: [glowny, powrot, ...stacje], glowny, powrot, stacje, port, zwrotnice };
+    const L = lad ? utworzTorLadu(B.o, PASMO_DROGI, Z_TORU, DROGI_LADU) : null;
+    if (L) zwrotnice.unshift({
+      id: 'lad', nr: 0, s: L.zwrotnica, pole: 'wybor', domyslne: 'zjazd',
+      wyjscia: [{ id: 'zjazd', nazwa: 'Miasta' }, { id: 'lad', nazwa: 'Na ląd' }]
+    });
+    if (L) zwrotnice.push({
+      id: 'rondo', nr: L.glowny.nr, s: L.rozjazdRonda, pole: 'wyjscie', domyslne: 'glowny',
+      wyjscia: [{ id: 'glowny', nazwa: 'Tor główny' }, { id: 'rondo', nazwa: 'Rondo' }]
+    });
+    if (L) zwrotnice.push({
+      id: 'odnoga', nr: L.rondo.nr, s: L.rozjazdOdnogi, pole: 'wyjscie', domyslne: 'glowny',
+      wyjscia: [{ id: 'glowny', nazwa: 'Tor główny' }, { id: 'odnoga', nazwa: 'Przez plecy' }]
+    });
+    return { lewa, miasto: M, odcinki: [glowny, powrot, ...stacje, ...(L?.odcinki ?? [])], glowny, powrot, stacje, port, zwrotnice, lad: L };
   } });
 }
 
 /** Następna zwrotnica przed platformą na drodze `s`, na której jest co wybierać (co najmniej dwa jawne wyjścia), albo null. */
 export function nastepnaZwrotnica(T, s) {
-  const S = T.siec, q = T.odcinek(s); if (!S) return null; let naj = null;
-  for (const z of S.zwrotnice) if (wyjsciaJawne(z).length > 1 && (z.nr === q.nr ? z.s > s && (!naj || z.s < naj.s) : !naj && dalej(q, z.nr))) naj = z;
+  const S = T.siec;
+  if (!S) return null;
+  let naj = null, od = Infinity;
+  for (let i = 0; i < S.zwrotnice.length; i++) {
+    const z = S.zwrotnice[i];
+    let jawne = 0;
+    for (let j = 0; j < z.wyjscia.length; j++) if (z.wyjscia[j].jawny !== false) jawne++;
+    if (jawne < 2) continue;
+    const d = odlegloscZwrotnicy(T, s, z);
+    if (d > 0 && d < od) { naj = z; od = d; }
+  }
   return naj;
 }
-/** Czy z odcinka `q` droga prowadzi dalej na odcinek `nr`: z pokładu i toru głównego na ring, z miasta B na obwód. */
-const dalej = (q, nr) => (nr === 0 ? !!q.odKanalu : nr === 1 && q.nr === 2);
+
+/** Odległość do znaku i do blokady kierunku, także na dojeździe z innego odcinka. */
+export function odlegloscZwrotnicy(T, s, z) {
+  const q = T.odcinek(s);
+  if (z.nr === q.nr) return z.s - s;
+  const L = T.siec.lad;
+  if (L && q === L.zjazd && z.nr === L.glowny.nr) return q.s0 + q.dl - s + z.s - L.wjazd;
+  if (z.nr === 0 && q.odKanalu || z.nr === 1 && q.nr === 2) return T.doKonca(s, 'prosto') - T.doKonca(z.s, 'prosto');
+  return Infinity;
+}

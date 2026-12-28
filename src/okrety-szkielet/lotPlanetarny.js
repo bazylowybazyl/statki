@@ -1,4 +1,5 @@
-import { bazaLotu, geografia, grawitacja, KRES, ORBITA, LOT_LOKALNY } from '../game/planeta21/uklad.js';
+import { geografia, grawitacja, KRES, ORBITA, LOT_LOKALNY } from '../game/planeta21/uklad.js';
+import { bazaLotuPrzyCiele, horyzontRingu } from '../game/ringSzeroki/horyzont.js';
 import { PION } from './lot.js';
 import { oplyw } from './aerodynamika.js';
 import { zdazyStanac } from './oporPowietrza.js';
@@ -39,7 +40,10 @@ export function strefaPlanety(k, pole) {
 export function orientacjaStartu(p, x, y, z, kurs) {
   if (!p) return null;
   const m = p.baza, k = p.k;
-  if (bazaLotu(x-k.x, y-k.y, z, k.R, m, 1) >= KRES) return null;
+  const t = k.ladRingu ? horyzontRingu(k, x-k.x, y-k.y, z) : NaN;
+  if (t === 0) return null;
+  const h = bazaLotuPrzyCiele(k, x-k.x, y-k.y, z, m, Number.isNaN(t) ? 1 : t);
+  if (h >= KRES && Number.isNaN(t)) return null;
   const c = Math.cos(kurs), s = Math.sin(kurs), R = new Float64Array(9);
   for (let i = 0; i < 3; i++) {
     R[i*3] = c*m[i] + s*m[i+3];
@@ -67,12 +71,13 @@ export function przygotujLot(p, g, s, nap, dolot = null) {
   const b = g.model.bodies[0], k = p.k;
   const x = b.pos.x - k.x, y = b.pos.y - k.y, z = b.pos.z;
   // nad `KRES` strefa trwa, dopóki horyzont nie obróci się do poziomu kosmosu: przejście nie zmienia wtedy ani osi, ani prędkości
-  if (x*x + y*y + z*z >= (k.R + KRES)**2 && !(p.horyzont > 0) || nap?.kinematyka || nap?.stery) {
+  const poklad = k.ladRingu && p.horyzont === 0;
+  if (poklad || x*x + y*y + z*z >= (k.R + KRES)**2 && !(Math.abs(p.horyzont) > 0) || nap?.kinematyka || nap?.stery) {
     if (p.aktywna) resetLotu(p);
     return null;
   }
   const m = p.baza, R = g.model.D._refreshRot(b);
-  const a = p.stan, h = bazaLotu(x, y, z, k.R, m, p.horyzont);
+  const a = p.stan, h = bazaLotuPrzyCiele(k, x, y, z, m, p.horyzont);
   a.h = h;
   if (h > LOT_LOKALNY) a.klapyWl = false;
   geografia(x, y, z, p.geo);

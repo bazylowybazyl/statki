@@ -15,7 +15,7 @@ const PRZED_MOSTEM = 14000;
 
 const DEG = Math.PI / 180, gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-export function utworzKadrObwodu() { return { waga: 0, wolna: 0, u: 0, jest: false, poObwodzie: false, F: [1, 0, 0], L: [0, 1, 0], G: [0, 0, 1], P: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 }, S: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 } }; }
+export function utworzKadrObwodu() { return { waga: 0, wolna: 0, u: 0, jest: false, lad: false, poObwodzie: false, F: [1, 0, 0], L: [0, 1, 0], G: [0, 0, 1], P: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 }, S: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 } }; }
 
 /** Osie pozy z trasy: przód, lewo i góra, położone razem z torem. */
 export function osiePozy(p, F, L, G) {
@@ -49,7 +49,7 @@ export function prowadzObwod(K, r, x, y, z, d, strop) {
 }
 
 /** Okręt przestawiony (start, F9): stary kadr łuku nie może się domieszać do nowego miejsca. */
-export function zerujKadrObwodu(Q) { Q.waga = Q.wolna = 0; Q.jest = Q.poObwodzie = false; }
+export function zerujKadrObwodu(Q) { Q.waga = Q.wolna = 0; Q.jest = Q.lad = Q.poObwodzie = false; }
 
 /** Zanik po puszczeniu okrętu i przejście do wolnej kamery: raz na klatkę, `dt` [s]. */
 export function wygasObwod(K, dt, wolna = false) {

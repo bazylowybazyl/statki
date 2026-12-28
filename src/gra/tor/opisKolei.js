@@ -49,6 +49,7 @@ export function dokadJedzie(st) {
 export const zdanie = (stan, wskazowka) => ({ stan, cele: [], wiersze: [], wskazowka, przyciski: [], kropki: null, zmiana: '' });
 /** Fazy, w których działa klawisz E. */
 const E_ZMIENIA = new Set(['naprowadza', 'opada', 'wpina', 'gotowy', 'stoi']);
+export const zmianaCeluNaStacji = faza => E_ZMIENIA.has(faza);
 const ZAMOW = Object.freeze({ akcja: 'zamow', klawisz: 'U', tekst: 'Zamów platformę' }), REZYGNUJ = Object.freeze({ akcja: 'rezygnuj', klawisz: 'U', tekst: 'Zrezygnuj' }), RUSZAJ = Object.freeze({ akcja: 'jedz', klawisz: 'W', tekst: 'Ruszaj' });
 
 /**
@@ -62,7 +63,7 @@ export function opisKolei(k, q) {
   const cele = (q.cele ?? []).map((c) => ({ id: c.id, nazwa: c.nazwa, czas: zegar(c.czas), wybrany: !!c.wybrany })), wybrany = cele.find((c) => c.wybrany) ?? null;
   if (q.zaDuzy) return zdanie(gdzie, zaDuzyOkret(q.okret));
   // w trakcie dokowania i na platformie zmienia się tylko to, co robi stacja: cele zostają, a E przełącza je, od kiedy okręt prowadzi stacja (wcześniej E to lot w bok), aż do ruszenia
-  const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, cele, wiersze: [...(cele.length ? [] : [['Cel', (S ?? STACJE_KOLEI.A).cel]]), ...wiersze], wskazowka, przyciski, kropki, zmiana: cele.length > 1 && E_ZMIENIA.has(k.faza) ? 'E' : '' });
+  const W = (stan, wiersze, wskazowka = '', przyciski = [], kropki = null) => ({ stan, cele, wiersze: [...(cele.length ? [] : [['Cel', (S ?? STACJE_KOLEI.A).cel]]), ...wiersze], wskazowka, przyciski, kropki, zmiana: cele.length > 1 && zmianaCeluNaStacji(k.faza) ? 'E' : '' });
   const jazda = wybrany ? [] : [['Jazda', zegar(q.czasJazdy)]];
   switch (k.faza) {
     case 'kolejka': return W('w kolejce', k.przede ? [przed] : [['Platforma', `w drodze, ${okolo(k.czas)}`]], k.zaslania ? 'Zasłaniasz tor statkom przed Tobą, odsuń okręt' : k.rodzaj === 'poklad' ? (k.wStrefie ? 'Zostań w tym miejscu' : 'Wróć nad szyny') : k.wStrefie ? 'Zostań przy stacji' : 'Wróć do stacji', [REZYGNUJ], k.przede || null);

@@ -17,7 +17,7 @@ import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
 import { punktPowrotu } from './naped/trasa.js';
-import { blokadaToru, blokadaZasilania, rozkazToru } from './naped/tor.js';
+import { blokadaToru, blokadaZasilania, rozkazToru, zdejmijTor } from './naped/tor.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { zerujHoryzont } from './horyzont.js';
 import { rozkazLotu } from './aerodynamika.js';
@@ -122,6 +122,7 @@ const ROZKAZY = {
   // i orientacja (macierz 3 × 3 wierszami) opcjonalne
   ustawGracza: (x, y, z, yaw = Math.PI / 2, vx = 0, vy = 0, vz = 0, R = null) => {
     if (!sc.gracz) return false;
+    if (sc.tor?.T.siec?.lad) zdejmijTor(sc);
     resetLotu(sc.planeta21);
     zerujHoryzont(sc.horyzont);
     sc.lot.ped = 0;

@@ -54,8 +54,9 @@ test('zwrotnice sieci: tablica Palma Nova / powrót przed miastem B i Brama / po
   const Q = utworzStanRozjazdu(), wy = {}, st = (s, v, w = {}) => ({ trzyma: true, s, v, wybor: 'prosto', wyjscie: 'port', ...w }), Z1 = siec.zwrotnice.find((z) => z.id === 'rozjazd'), Z2 = siec.zwrotnice.find((z) => z.id === 'port');
   for (let i = 0; i < 60; i++) krokRozjazdu(Q, st(Z1.s - 250000, 40000), T, 1 / 60, false); opisRozjazdu(Q, wy); assert.equal(wy.id, 'rozjazd'); assert.ok(wy.widac === 1 && !wy.zjazd && /jedź do Palma Nova/.test(wy.uwaga)); assert.equal(krokRozjazdu(Q, st(Z1.s - 250000, 40000), T, 1 / 60, true), 'zjazd'); opisRozjazdu(Q, wy); assert.ok(wy.zjazd);
   const R = utworzStanRozjazdu(); for (let i = 0; i < 60; i++) krokRozjazdu(R, st(Z2.s - 300000, 60000), T, 1 / 60, false); opisRozjazdu(R, wy); assert.equal(wy.id, 'port'); assert.ok(wy.widac === 1 && !wy.zjazd && /Bramę/.test(wy.uwaga), JSON.stringify(wy)); assert.equal(krokRozjazdu(R, st(Z2.s - 300000, 60000), T, 1 / 60, true), 'prosto');
-  // ze stacji na pokładzie pierwszą zwrotnicą jest dopiero ta przed Palma Nova
-  const P = utworzStanRozjazdu(); krokRozjazdu(P, st(10e8 + 20000, 900), T, 1 / 60, false); assert.equal(P.id, 'rozjazd'); assert.equal(P.widac, 0); assert.ok(P.zostalo > 20);
+  // ze stacji na pokładzie pierwszą zwrotnicą jest zjazd na ląd, a za nim ta przed Palma Nova
+  const P = utworzStanRozjazdu(); krokRozjazdu(P, st(10e8 + 20000, 900), T, 1 / 60, false); assert.equal(P.id, 'lad'); assert.equal(P.widac, 0); assert.ok(P.zostalo > 0);
+  const Zl = siec.zwrotnice.find((z) => z.id === 'lad'), P2 = utworzStanRozjazdu(); krokRozjazdu(P2, st(Zl.s + 5000, 30000), T, 1 / 60, false); assert.equal(P2.id, 'rozjazd');
 });
 
 test('iglice miasta A ustępują graczowi: zejście spod Bramy leży, gdy jedzie tunelem, a drugi most stoi, dopóki platforma go nie minie', () => {

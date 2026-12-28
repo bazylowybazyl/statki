@@ -154,7 +154,11 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   };
   for (const p of uklad.planets.slice()) {
     osadz(p, CIALA_DUZE[p.id]);
-    if (p.id === 'earth') p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
+    if (p.id === 'earth') {
+      p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
+      const o = p.ringTN.plan.orbita;
+      o.ladRingu = p.ringTN.ladRingu = p.ladowanie.ladRingu = { r: o.r, kat: o.kat, seed };
+    }
     // Pierścienie (`src/data/pierscienie.js`): obraz, bryły, zderzenia i trasy biorą je stąd; współrzędne sceny.
     const pierscienie = pierscienieSwiata(p.id, p.x, p.y, p.ladowanie.R, uklad.SUN.x, uklad.SUN.y);
     if (pierscienie) p.pierscienie = pierscienie;

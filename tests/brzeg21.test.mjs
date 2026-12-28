@@ -19,6 +19,13 @@ const TABELA = [[5, F], [5.5, D], [9.5, D], [10, F], [43, F], [44.5, N], [46, N]
   [113.5, F], [123, F], [124.5, N], [135, N], [136, D], [138, D], [138.5, F], [160, F], [400, F]];
 const ZACHOD = { Ziemia: [[-60, F], [-28, F], [-27.5, D], [-22.5, D], [-22, F]], 'Planeta 21': [[-60, F], [-25.5, F], [-25, D], [-22.5, D], [-22, F]] };
 
+// Na dużej Ziemi skosy zastępują część przekrojów tarasów, więc sama różnica
+// liczby wierszy nie mówi już, czy powstał wiersz dla każdego załamania.
+function sprawdzSkosy(o, brzeg, wiersze) {
+  const sa = new Set(wiersze);
+  for (const s of brzeg.wiersze) assert.ok(sa.has(s - o.obwod * Math.floor(s / o.obwod)), 'brak skosu ' + s);
+}
+
 for (const { nazwa, u, o, K, B, L } of RINGI) {
   test(`${nazwa}: szerokość brzegu z tabeli umowy, na każdym okrążeniu`, () => {
     const T = [...ZACHOD[nazwa], ...TABELA];
@@ -59,7 +66,9 @@ for (const { nazwa, u, o, K, B, L } of RINGI) {
     const s = { ...liczbyOrbity21(o) }; s.brzeg21 = utworzBrzeg21({ ...s, przerwa: null }); assert.equal(s.brzeg21.miasta.length, 0);
     const A = korpusOrbity21(PRZEKROJ, o.r, s, 0), C = korpusOrbity21(PRZEKROJ, o.r, o, 0), a = wierszeKorpusu21(s), c = wierszeKorpusu21(o), n = 3 * A.profil.length, wMiescie = (x) => { const y = (x > o.obwod / 2 ? x - o.obwod : x) / K; return y > -30 && y < 141; }, gdzie = new Map(c.map((x, i) => [x, i])); let ile = 0;
     assert.deepEqual(A.profil, C.profil); a.forEach((x, i) => { if (wMiescie(x)) return; const j = gdzie.get(x); assert.notEqual(j, undefined, `wiersz ${x} zniknął`); for (let q = 0; q < n; q++) if (A.punkty[n * i + q] !== C.punkty[n * j + q]) assert.fail(`wiersz ${x}, liczba ${q}`); ile++; });
-    assert.equal(c.filter((x) => !wMiescie(x)).length, ile, 'nowe wiersze są tylko w mieście'); assert.ok(ile > 3000 && c.length - a.length > 60 && c.length - a.length < 80, `${c.length - a.length} wierszy więcej`);
+    assert.equal(c.filter((x) => !wMiescie(x)).length, ile, 'nowe wiersze są tylko w mieście'); assert.ok(ile > 3000);
+    sprawdzSkosy(o, B, c);
+    if (!o.ladRingu) assert.ok(c.length - a.length > 60 && c.length - a.length < 80, `${c.length - a.length} wierszy więcej`);
     const H = new Kadlub21(s), J = new Kadlub21(o); let z = 7; const los = () => { z = Math.imul(z ^ (z >>> 15), 0x2c1b3c6d) + 0x297a2d39 >>> 0; return z / 4294967296; };
     for (let i = 0; i < 40000; i++) { const x = (142 + (o.liczba - 60 - 142) * los()) * K; for (const X of [H, J]) { X.Q[0] = x; } H.Q[1] = J.Q[1] = -22500 + 34800 * los(); H.Q[2] = J.Q[2] = 600 - 6400 * los(); H.czytaj(); J.czytaj(); for (let q = 3; q < 7; q++) if (H.Q[q] !== J.Q[q]) assert.fail(`pole w ${x}: ${H.Q} i ${J.Q}`); }
     // kil i skraj: poza miastem jak dotąd, w mieście kil tylko pod bramami, a mur tylko tam, gdzie kila nie ma
@@ -85,7 +94,10 @@ test('Następne miasto dostaje wąski mur i wieże samym wierszem tabeli, a pier
   assert.equal(Q.miasta.length, 2); for (let x = -40; x < 170; x += .31) assert.equal(Q.szer(x * K), B.szer(x * K)); assert.deepEqual(W.wieze.filter((w) => w.s < 400000).map((w) => [w.id, w.s, w.bok]), A.map((w) => [w.id, w.s, w.bok]));
   assert.ok(m.bramy.length === 7 && Math.min(...m.W) === N && m.W[0] === F && m.W[m.W.length - 1] === F); const nowe = W.wieze.filter((w) => w.s > 400000); assert.ok(nowe.length > 40 && nowe.some((w) => w.rodzaj === 'mur' && w.bok < 6100) && nowe.every((w) => w.s > m.od * K - 5000 && w.s < (m.do + 1) * K + 5000)); assert.equal(new Set(W.wieze.map((w) => w.id)).size, W.wieze.length);
   let mur = 0; for (let k = m.od; k <= m.do; k++) Q.burta(k, () => { mur++; }); assert.ok(mur > 300); const L = lewaOrbity21(s), w = {}; for (let k = m.od; k <= m.do; k++) if (L.przeslo(k, w).co === CO_LEWA.dok) assert.ok(Q.najwezej(k) >= D, `dok ${k}`);
-  const X = korpusOrbity21(PRZEKROJ, o.r, s, 0); assert.ok(X.punkty.every(Number.isFinite) && X.n > wierszeKorpusu21(o).length + 40); const H = new Kadlub21(s), h = m.W.findIndex((v, i) => v === N && m.W[i + 1] === N); H.Q[0] = (m.od + h / 2 + .2) * K; H.Q[1] = 6000; H.Q[2] = -2000; H.czytaj(); assert.ok(Math.abs(H.Q[3] - 100) < .01 && H.Q[5] === 1);
+  const X = korpusOrbity21(PRZEKROJ, o.r, s, 0); assert.ok(X.punkty.every(Number.isFinite));
+  assert.ok(X.n > wierszeKorpusu21(o).length + 40);
+  sprawdzSkosy(s, Q, wierszeKorpusu21(s));
+  const H = new Kadlub21(s), h = m.W.findIndex((v, i) => v === N && m.W[i + 1] === N); H.Q[0] = (m.od + h / 2 + .2) * K; H.Q[1] = 6000; H.Q[2] = -2000; H.czytaj(); assert.ok(Math.abs(H.Q[3] - 100) < .01 && H.Q[5] === 1);
 });
 
 test('Pierwsza kolumna profilu to dzisiejszy kadłub, a między kolumnami każdy punkt idzie po prostej', () => {

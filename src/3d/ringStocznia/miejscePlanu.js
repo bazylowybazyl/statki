@@ -68,9 +68,9 @@ export function wPrzekroju(punkt) {
 // `zgiecie21` w miejscu `ds` od oka i jego przyrost na metr.
 export function zgiecie(ds) {
   const Z = PLAN_OKA.zespol, x = zm(ds.add(Z.x)), odc = zm(floor(x.div(Z.z).add(.5))), od = zm(x.sub(odc.mul(Z.z)));
-  const j = zm(Z.y.add(odc)), nr = zm(uint(j.sub(floor(j.add(.5).div(Z.w)).mul(Z.w)).add(.5)), uint(0).toVar());
+  const n = abs(Z.w), j = zm(Z.y.add(odc)), nr = zm(uint(j.sub(floor(j.add(.5).div(n)).mul(n)).add(.5)), uint(0).toVar());
   const los = zm(nr.bitXor(nr.shiftRight(uint(5))).mul(uint(0x9e3779b1)), uint(0).toVar()), klasa = zm(float(los.mod(uint(5))));
-  const wys = zm(max(step(float(nr), .5), step(klasa, 2.5).add(step(2.5, klasa).mul(step(klasa, 3.5)).mul(.49))));
+  const wys = zm(max(step(float(nr), .5), step(klasa, 2.5).add(step(2.5, klasa).mul(step(klasa, 3.5)).mul(.49))).mul(step(0, Z.w)));
   const spad = zm(float(los.shiftRight(uint(14)).bitAnd(uint(16383))).add(24300));
   const v = zm(clamp(abs(od).sub(float(los.bitAnd(uint(8191))).add(5700)).div(spad), 0, 1));
   return { f: zm(wys.mul(v.mul(v).mul(v.mul(-2).add(3)).oneMinus())), df: wys.mul(-6).mul(v).mul(v.oneMinus()).mul(sign(od)).div(spad) };

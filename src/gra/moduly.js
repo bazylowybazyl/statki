@@ -98,6 +98,7 @@ import { modulWnetrznosci } from './wnetrznosci/modul.js';
 import { modulLudzi } from './ludzie/modul.js';
 import { modulTarcz } from './tarcze/modul.js';
 import { modulStoczni } from './stocznia/modul.js';
+import { modulSzerokiegoRingu } from './ringSzeroki/modul.js';
 import { modulPropagandy } from './propaganda/modul.js';
 import { modulToru } from './tor/modul.js';
 import { modulMiasta } from './miastoB/modul.js';
@@ -129,7 +130,7 @@ import { modulUzbrojenia } from './uzbrojenie/modul.js';
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSwiatel, modulSzkla, modulAi, modulStoczni, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSwiatel, modulSzkla, modulAi, modulStoczni, modulSzerokiegoRingu, modulToru, modulMiasta, modulDoku, modulDworca, modulRuchuRingu, modulKolizji, modulWiez, modulPierscieni, modulPropagandy, modulRozmycia, modulKadru, modulRezysera, modulMapy, modulWezwan, modulUzbrojenia, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

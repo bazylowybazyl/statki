@@ -9,7 +9,8 @@
 // wolno, U mówi dlaczego i jak daleko jest najbliższe miejsce. Cel jazdy wybiera się w panelu albo klawiszem E i zostaje on na następny raz.
 // Hak narzędzi `window.__gra.tor`: stan(), jedz(), przerwij(), start(), zamow(), cel(id), przestaw(przęsło), trasa().
 import { S_POWROTU, naObwodzie, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
-import { CELE_KOLEI, celKolei } from '../../game/tor21/siec21.js';
+import { START_KOLEI } from '../ringSzeroki/start.js';
+import { CELE_KOLEI, CELE_Z_LADEM, celKolei } from '../../game/tor21/siec21.js';
 import { utworzRozjazd } from './rozjazd.js';
 import { daneToru } from '../../okrety-szkielet/naped/tor.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
@@ -20,7 +21,7 @@ import { przelaczTryb } from '../kamera.js';
 import { KAMERA_TORU, kadrStartuToru, stanKadru, utworzKadrToru, zerujKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
-import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie } from './opisKolei.js';
+import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie, zmianaCeluNaStacji } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
 import { utworzNapisPrzejazdu } from './napisPrzejazdu.js';
 import { barwyOkretu, ustawBarwy } from './wyglad.js';
@@ -58,6 +59,7 @@ export const modulToru = {
     this.rozjazdy = !!orbita.tunelA;      // rozjazdy i kolej w mieście A idą razem: `otworzPrzerwe`
     const plyta = this.plyta = wybierzPlatforme(await opisZestawu(this.rozjazdy), kadlubOkretu(ctx.fiz.gracz?.d)); ustawBarwy(barwyOkretu(MODELE_SZKIELETU[ctx.fiz.gracz?.d?.klucz]));
     const T = this.trasa = trasaToru(orbita, PRZESLO_STARTU), S = uklad.srodekRingu, p = T.poza(T.sStart, 0, 0, {});
+    this.cele = T.siec?.lad ? CELE_Z_LADEM : CELE_KOLEI;
     this.srodek = S;
     this.miejsce = { x: S.x + p.x, y: S.y + p.y };
     this.rama = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
@@ -83,6 +85,8 @@ export const modulToru = {
     // Miejsce startu ustawia stocznia z listy; „Platforma” stawia okręt od razu na torze. Gra zaczęta przy innej planecie zostawia okręt tam.
     const lista = 'podejscieC';
     if (startPrzyRingu(ctx.uklad) && (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU)) await this.naStart();
+    else if (startPrzyRingu(ctx.uklad) && R.wartosc(lista) === 'RONDO') await this.naStart(T.siec.lad.rondo.s0);
+    else if (startPrzyRingu(ctx.uklad) && R.wartosc(lista) === START_KOLEI) await this.naStart(T.siec.lad.start);
 
     const [{ wczytajTor21 }, { WARIANT_INSTANCJI }, { utworzPedObraz }, { SWIATLO_KADLUBA }] = await Promise.all([import('../../3d/tor21/tor21.js'), import('../../3d/rozgrzewka.js'), import('../../3d/tor21/pedObraz21.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);
     const slonce = ctx.uklad.SUN;
@@ -150,17 +154,18 @@ export const modulToru = {
   /** Czy panel i E mówią teraz o wyjściach z miasta B (port albo Brama), a nie o celach z miasta A. */
   zMiastaB(st) { return st?.trzyma ? naPowrocie(st.s) : st?.kolejka?.stacja === 'B'; },
   wybierzCel(id) {
-    const st = this.ctx.fiz.torStan, B = this.zMiastaB(st), lista = B ? CELE_Z_B : CELE_KOLEI; if (!this.trasa?.siec || !lista.some((c) => c.id === id)) return false;
+    const st = this.ctx.fiz.torStan, B = this.zMiastaB(st), lista = B ? CELE_Z_B : this.cele; if (!this.trasa?.siec || !lista.some((c) => c.id === id)) return false;
     if (B) this.celB = id; else this.cel = id;
     if (st?.trzyma) this.rozkaz('kierunek', B ? CELE_Z_B.find((c) => c.id === id).wyjscie : celKolei(id).wybor);
     this.napisT = -1e9; return true;
   },
-  /** Drugi cel z listy: klawisz E, dopóki stacja prowadzi okręt. */
-  przelaczCel(st) { const B = this.zMiastaB(st), L = B ? CELE_Z_B : CELE_KOLEI, teraz = B ? this.celB : this.cel; this.wybierzCel(L[(L.findIndex((c) => c.id === teraz) + 1) % L.length].id); },
+  /** Następny cel z listy: klawisz E, dopóki stacja prowadzi okręt. */
+  przelaczCel(st) { const B = this.zMiastaB(st), L = B ? CELE_Z_B : this.cele, teraz = B ? this.celB : this.cel; this.wybierzCel(L[(L.findIndex((c) => c.id === teraz) + 1) % L.length].id); },
   /** Wybór sprzed wejścia na platformę trafia do rdzenia, gdy okręt już na niej leży. Potem prowadzi rdzeń: E na platformie i na zwrotnicy zmienia tamten stan. */
   pilnujCelu(st) {
     if (!st?.trzyma) { this.wsiada = true; return; }
-    const B = naPowrocie(st.s), nr = nrDrogi(st.s), teraz = B ? (st.wyjscie === 'prosto' ? 'brama' : 'port') : nr === 0 || nr === 3 || nr >= 10 ? (st.wybor === 'zjazd' ? 'PN' : 'dookola') : null; if (!teraz) return;
+    if (this.trasa.odcinek(st.s).lad) return;
+    const B = naPowrocie(st.s), nr = nrDrogi(st.s), teraz = B ? (st.wyjscie === 'prosto' ? 'brama' : 'port') : nr === 0 || nr === 3 || nr >= 10 ? (st.wybor === 'zjazd' ? 'PN' : st.wybor === 'lad' ? 'lad' : 'dookola') : null; if (!teraz) return;
     const chce = B ? this.celB : this.cel;
     if (!this.wsiada) { if (B) this.celB = teraz; else this.cel = teraz; return; }
     if (teraz === chce || st.v > 0) { this.wsiada = false; return; }
@@ -172,7 +177,7 @@ export const modulToru = {
     const T = this.trasa, k = st?.kolejka; if (!T.siec || !k) return null;
     const B = this.zMiastaB(st), q = k.rodzaj === 'poklad' ? T.siec.stacje.find((w) => w.id === k.stacja) : null, od = st.trzyma ? st.s : k.faza ? this.odJazdy ?? S_POWROTU : B ? S_POWROTU : q ? q.s0 + k.wezwanie.najblizej.s : T.sStart, teraz = B ? this.celB : this.cel;
     if (!k.faza) this.odJazdy = od;
-    return (B ? CELE_Z_B : CELE_KOLEI).map((c) => {
+    return (B ? CELE_Z_B : this.cele).map((c) => {
       const klucz = `${c.id}|${Math.round(od / 1500)}`; let t = this.czasy.get(klucz); if (t === undefined) { if (this.czasy.size > 400) this.czasy.clear(); this.czasy.set(klucz, t = T.czasPrzejazdu(1 / 20, B ? 'prosto' : c.wybor, od, B ? c.wyjscie : 'port')); }
       return { id: c.id, nazwa: c.nazwa, czas: t, wybrany: c.id === teraz };
     });
@@ -199,8 +204,13 @@ export const modulToru = {
     const R = ctx.rozmycieRuchu, v = st?.trzyma ? st.v : 0;
     if (R) R.mnoznik = migawkaToru(v, this.obraz.stan.klatka ?? 1 / 60, T.o.krok, v / 120 * R.sila, P.ped * P.sila);
     if (!O) return;
-    const jest = !!st?.trzyma && P.sila > 0 && (naObwodzie(st.s) || !(T.sRingu(st.s) > T.sB - 1500)) && !this.wTuneluA(st.s), q = this.osPedu ??= { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 };
+    const lad = this.kadr.obwod.lad;
+    const jest = !!st?.trzyma && P.sila > 0 && (lad || naObwodzie(st.s) || !(T.sRingu(st.s) > T.sB - 1500)) && !this.wTuneluA(st.s), q = this.osPedu ??= { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 };
     q.x = this.rama.x + this.srodek.x; q.y = this.rama.y + this.srodek.y; q.z = this.rama.z - this.plyta.pod; q.kurs = this.rama.kurs; q.kat = nrDrogi(st?.s ?? 0) > 0 ? this.rama.kat : 0; q.przechyl = this.rama.przechyl || 0;
+    if (lad) {      // Mała platforma leży pod osią szyny w pionie okrętu.
+      const pod = this.plyta.pod;
+      q.x -= this.rama.gx * pod; q.y -= this.rama.gy * pod; q.z = this.rama.z - this.rama.gz * pod;
+    }
     O.klatka(q, P, jest ? sila : 0, c, this.widok.wiersze, this.pedGotowy);
     // Kadłub czyta siatkę świateł zwykle tylko w cieniu planety. W pędzie próg idzie ponad pełne Słońce, żeby było na nim widać mijane lampy.
     const K = this.kadlub, wl = jest && P.ped + P.pchniecie + P.hamulec > .02;
@@ -211,16 +221,18 @@ export const modulToru = {
   rozkaz(nazwa, dane) { return this.plyta?.zaDuzy && (nazwa === 'zamow' || nazwa === 'start') ? Promise.resolve({ ok: false, powod: zaDuzyOkret(this.okret) }) : this.ctx.F.zdalna.rozkaz('tor', nazwa, dane); },
 
   /** Okręt na platformie w miejscu startu, kamera w kadrze toru od pierwszej klatki po przestawieniu. */
-  naStart() {
+  naStart(s) {
     const { ctx } = this, k = ctx.kam; if (this.plyta.zaDuzy) { this.odmow(); return Promise.resolve({ ok: false, powod: zaDuzyOkret(this.okret) }); }
     przelaczTryb(k, 'zablokowana');
     k.powrotT = -1; zerujKadrToru(this.kadr);
     k.zoom = k.zoomCel = k.viewH / kadrStartuToru(this.plyta.dl);
     this.kadr.najblizej = this.najblizej;
     // `czeka`: kamera wskakuje w kadr dopiero, gdy rdzeń trzyma okręt na torze. Sama pozycja jest o klatkę wcześniej i kadr dojeżdżałby na oczach gracza.
+    const p = this.trasa.poza(s ?? this.trasa.sStart, 0, 0, this.rama);
+    this.miejsce.x = this.srodek.x + p.x; this.miejsce.y = this.srodek.y + p.y;
     this.miejsce.czeka = true;
     if (k.ring) { k.ring.podglad = false; k.ring.start = this.miejsce; }
-    return this.rozkaz('start').then((w) => {
+    return this.rozkaz('start', s).then((w) => {
       if (!w?.ok) { this.miejsce.czeka = false; ctx.komunikatWalki?.(`Szybka kolej: ${tekstOdmowy(w?.powod ?? 'brak odpowiedzi')}`, 'poza'); return w; }
       // skok pozy: obraz bez interpolacji ze starego miejsca
       const o = ctx.okr3d.obrazGracza();
@@ -250,6 +262,7 @@ export const modulToru = {
   /** Okręt od portalu do otworu rampy: bez pyłu kosmicznego. */
   podDachem() {
     const T = this.trasa, st = this.ctx.fiz.torStan, s = st?.trzyma ? T.sRingu(st.s) : 0;
+    if (st?.trzyma && T.siec?.lad && T.odcinek(st.s).lad) return false;
     return s > T.sB - 12000 && s < T.sRampy + 8500 || !!st?.trzyma && this.wTuneluA(st.s);
   },
 
@@ -262,14 +275,20 @@ export const modulToru = {
 
   przedKrokiem(ctx, t) {
     const st = this.trasa && ctx.fiz.torStan, e = !!t.wej.bokP, f = st?.kolejka?.faza;
-    // E w wolnym locie to lot w bok, więc cel przełącza dopiero wtedy, gdy okręt prowadzi stacja; na platformie robi to zwrotnica
-    if (e && !this.eByl && st && !st.trzyma && this.trasa.siec && (f === 'naprowadza' || f === 'opada')) this.przelaczCel(st); this.eByl = e;
-    this.rozjazd?.krok(st, t.dtGry || 0, e); if (this.trasa?.siec) this.pilnujCelu(st);
+    // Na stacji wybieramy z pełnej listy. Dopiero w drodze E obsługuje dwa wyjścia zwrotnicy.
+    const nacisnieto = e && !this.eByl, naStacji = this.trasa?.siec && zmianaCeluNaStacji(f);
+    this.eByl = e;
+    this.rozjazd?.krok(st, t.dtGry || 0, nacisnieto && !naStacji);
+    if (this.trasa?.siec) this.pilnujCelu(st);
+    if (nacisnieto && naStacji) this.przelaczCel(st);
     if (this.trasa) krokPedu(this.ped, st, this.trasa, t.dtGry, ctx.kam.tryb === 'wolna');
+    const drugieS = t.wej.wstecz && !this.hamowal;
+    this.hamowal = !!t.wej.wstecz;
     if (!st?.trzyma || !t.dtGry) return;
     const k = st.kolejka;      // z postoju tuż przed zwrotnicą rusza dopiero, gdy iglica stoi, a w wyrzutni, gdy droga jest wolna
     if (t.wej.naprzod) { if ((st.stan === 'czeka' || st.hamuje) && !this.rozjazd?.stan.czekaj && (!k?.faza || k.droga && (k.faza === 'gotowy' || k.faza === 'stoi'))) this.jazda('jedz'); }
     else if (t.wej.wstecz && st.stan === 'jedzie' && !st.hamuje) this.jazda('przerwij');
+    else if (drugieS && st.stan === 'czeka' && this.trasa.siec?.lad?.glowny === this.trasa.odcinek(st.s)) this.jazda('przerwij');
   },
 
   poKrokuFizyki(ctx) {
@@ -291,7 +310,7 @@ export const modulToru = {
     if (st?.trzyma) this.platforma(ctx, st, cofnij); else if (st?.pusta) this.odjezdza(st.pusta, cofnij); else if (st?.kolejka?.plyta) this.pusta(st.kolejka.plyta, cofnij); else O.gracz(null);
     this.statkiKolejki(st?.kolejka?.statki, cofnij); this.stacjePokladu(st, O);
     if (st?.trzyma) this.zaPlatforma(ctx.kam); else this.kursP = NaN;
-    O.pojazdy(czas); this.rozjazd?.klatka(O);
+    O.pojazdy(czas); this.rozjazd?.klatka(O); O.rozklad.LAD?.kierunek(st);
     W.przod = c.przod; W.fov = c.fov; W.aspect = c.aspect; W.wiersze = ctx.okno.H * (ctx.Core3D.pxScale || 1);
     this.klatkaPedu(ctx, t, st);
     O.pozycja(c.position, czas, this.gotowe, W);
@@ -329,6 +348,7 @@ export const modulToru = {
   /** Platforma w ramie okrętu z tej klatki obrazu. */
   platforma(ctx, st, cofnij) {
     const { rama: q, srodek: S } = this, o = this.trasa.o, luk = naObwodzie(st.s), wraca = naPowrocie(st.s), nr = nrDrogi(st.s);
+    const droga = this.trasa.siec?.lad && this.trasa.odcinek(st.s);
     const og = ctx.okr3d.obrazGracza();
     if (!og?.okret) return this.obraz.gracz(null);
     // na wysokości `nad` od osi toru leży początek modelu, nie środek masy, a platforma tyle od niego, ile dzieli je w zestawie
@@ -338,7 +358,18 @@ export const modulToru = {
     q.z = pos[2] - R[6] * a - R[7] * b - R[8] * c;
     q.kurs = Math.atan2(R[3], R[0]); q.kat = Math.asin(Math.max(-1, Math.min(1, R[6]))); q.przechyl = luk || wraca || nr === 4 ? Math.atan2(R[7], R[8]) : 0;
     let s = st.s - st.v * cofnij;
-    if (!luk) { const T = this.trasa, r0 = T.sRingu(st.s); s = (o.kat - Math.atan2(q.y, q.x)) * o.r; s += o.obwod * Math.round((r0 - s) / o.obwod); if (wraca) s = S_POWROTU + T.sKorony - s; else if (nr > 2) { const w = T.odcinek(st.s); s = w.s0 + w.zRingu(s); } }
+    if (droga?.lad) {
+      q.gx = R[2]; q.gy = R[5]; q.gz = R[8];
+      // Po otwarciu uchwytów tor jeszcze unosi okręt, ale płyta już zostaje na szynie.
+      if (st.stan === 'puszcza' && st.v === 0 && st.uchwyt === 0) return this.odjezdza(st, cofnij);
+      // W pionie sam kurs i przechył są nieokreślone. Lewa burta wyznacza wtedy cały obrót.
+      const poziom = Math.sqrt(R[0]*R[0] + R[3]*R[3]);
+      q.kat = Math.atan2(R[6], poziom);
+      q.przechyl = poziom > 1e-6 ? Math.atan2(R[7], R[8]) : 0;
+      if (poziom <= 1e-6) q.kurs = Math.atan2(-R[1], R[4]);
+      // W pierwszej klatce po zwrotnicy cofnięcie nie może zmienić numeru drogi.
+      if (s < droga.s0) s = droga.s0 + (droga === this.trasa.siec.lad.glowny ? droga.dl + s - droga.s0 : 0);
+    } else if (!luk) { const T = this.trasa, r0 = T.sRingu(st.s); s = (o.kat - Math.atan2(q.y, q.x)) * o.r; s += o.obwod * Math.round((r0 - s) / o.obwod); if (wraca) s = S_POWROTU + T.sKorony - s; else if (nr > 2) { const w = T.odcinek(st.s); s = w.s0 + w.zRingu(s); } }
     this.kurs = q.kurs;
     this.obraz.gracz(this.drogaObrazu(s), st.uchwyt, q, true, st.v, this.rozjazd?.priorytet(st) ?? true);
   },
@@ -347,7 +378,7 @@ export const modulToru = {
   zaPlatforma(k) {
     const d = this.kurs - this.kursP;
     this.kursP = this.kurs;
-    if (k.tryb !== 'wolna' || !Number.isFinite(d)) return;
+    if (k.tryb !== 'wolna' || !Number.isFinite(d) || this.kadr.obwod.lad) return;
     const o = Math.atan2(Math.sin(d), Math.cos(d)), c = Math.cos(o), s = Math.sin(o);
     if (Math.abs(o) > .1) return;      // przestawienie na start, nie jazda
     k.az += o / DEG; k.azCel += o / DEG;

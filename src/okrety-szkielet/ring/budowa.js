@@ -33,7 +33,7 @@ export function zbudujRing(D, dane) {
     // Iglica zwrotnicy leży w szynie, dopóki platforma gracza nie wybrała powrotu, a iglice mostów — dopóki nie wraca z miasta B albo do portu: tak samo pokazuje je strona (`src/gra/tor/rozjazd.js`).
     przedKrokiem: T?.obwod ? (sc) => {
       // zwrotnica jest przed platformą na ringu i na drogach, które z pokładu i spod miasta A prowadzą na ring (`odKanalu` w `siec21.js`)
-      const t = sc.tor, jedzie = !!t?.trzyma, przed = jedzie && (nrDrogi(t.s) === 0 ? t.s < T.sRozjazdu : !!t.T.odcinek(t.s).odKanalu), w = jedzie && (naObwodzie(t.s) || przed && t.wybor !== 'zjazd'), m = jedzie && naPowrocie(t.s);
+      const t = sc.tor, jedzie = !!t?.trzyma && !t.T.odcinek(t.s).lad, przed = jedzie && (nrDrogi(t.s) === 0 ? t.s < T.sRozjazdu : !!t.T.odcinek(t.s).odKanalu), w = jedzie && (naObwodzie(t.s) || przed && t.wybor === 'prosto'), m = jedzie && naPowrocie(t.s);
       if (w !== tor.podniesiona) tor.iglica(w);
       if (m !== tor.mostPodniesiony) tor.iglicaMostu(m);
       const S = T.siec; if (!S) return;

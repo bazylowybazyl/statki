@@ -41,6 +41,7 @@ import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } f
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 import { PRZELACZNIK_TORU } from './tor/stanToru.js';
 import { PRZELACZNIK_MIASTA } from './miastoB/stanMiasta.js';
+import { startPoF2, pamietajF2 } from './ringSzeroki/start.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -115,7 +116,11 @@ async function main() {
   // orbity × N, far kamery × N; bez wyboru — jak dotąd
   let magazyn = null;
   try { magazyn = window.localStorage; } catch { magazyn = null; }
-  const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
+  let sesja = null;
+  try { sesja = window.sessionStorage; } catch { sesja = null; }
+  const startGalezi = startPoF2(sesja);
+  const przelaczniki = utworzRejestr({ magazyn, adres: location.search, start: startGalezi });
+  pamietajF2(przelaczniki, sesja, startGalezi);
   const duzyUklad = przelaczniki.dodaj(PRZELACZNIK_UKLADU) === 'duzy';
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);

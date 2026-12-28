@@ -56,7 +56,12 @@ export function kuleFizyki(uklad, u) {
     graNaFizyke(u, k.x, k.y, g);
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
-    if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad, plyta: plytaTN(p.ringTN.plan.orbita.r) });
+    if (p?.ringTN) {
+      const { ladRingu, plan, zew, nad } = p.ringTN, Z = out[out.length-1];
+      Z.ringZew = zew; Z.nadRingiem = nad;
+      Z.plyta = plytaTN(plan.orbita.r);
+      if (ladRingu) Z.ladRingu = ladRingu;
+    }
     // Sam pył nie zatrzymuje okrętu, więc trasa go nie omija.
     if (p?.pierscienie && !p.pierscienie.pyl) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
     if (p?.ladowanie && bezGruntu(k)) out[out.length-1].dzien = dzienOlbrzyma(k, p.pierscienie, uklad.SUN);
@@ -112,8 +117,9 @@ export function celePodrozy(uklad, u = null) {
   for (const p of pl) {
     out.push({ id: p.id, nazwa: nazwaCiala(p.id, p.label || p.name), rodzaj: 'planeta' });
     if (p.id === 'earth') {
-      const port = p.ringTN?.port, g = port && u ? graNaFizyke(u, port.x, port.y, [0, 0]) : [0, -ODSTEP_STARTU];
-      out.push({ id: 'start', nazwa: port ? 'Ring Terra Novy' : 'Start (kukły)', rodzaj: 'punkt', punkt: { x: g[0], y: g[1], z: 0, kurs: port?.kurs } });
+      const port = p.ringTN?.port;
+      const g = port && u ? graNaFizyke(u, port.x, port.y, [0, 0]) : [0, -ODSTEP_STARTU];
+      out.push({ id: 'start', nazwa: port ? 'Ring Terra Novy' : 'Start (kukły)', rodzaj: 'punkt', punkt: { x: g[0], y: g[1], z: port?.z ?? 0, kurs: port?.kurs } });
     }
     // Pierścienie jako osobny cel tylko tam, gdzie jest po co lecieć: gęste, z bryłami. Punkt od strony Słońca, nad oświetloną stroną.
     if (p.pierscienie && u && PIERSCIENIE[p.id]?.strefy.some((s) => s.bryly > 0 && s.tau[0] > 0.3)) {

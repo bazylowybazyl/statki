@@ -7,7 +7,8 @@
 // KOLEJ W MIEŚCIE A (trasa z siecią, odcinki drogi od 3 w górę): to samo ramię, tylko oś i kierunek biorą się z odcinka, bo szyna idzie tam w bok i w dół (`naSieci`). Na stacji
 // na pokładzie i w drodze na nią kadr daje nakładka `kadrPokladu.js`. Stan jazdy wpisuje `stanKadru` prosto z migawki toru, to samo woła klej i testy.
 import { S_POWROTU, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
-import { KADR_OBWODU, prowadzObwod, utworzKadrObwodu, zerujKadrObwodu } from './kadrObwodu.js';
+import { KADR_OBWODU, osiePozy, prowadzObwod, utworzKadrObwodu, zerujKadrObwodu } from './kadrObwodu.js';
+import { prowadzLad } from './kadrLadu.js';
 import { KADR_POKLADU, celKadruPokladu, krokKadruPokladu, utworzKadrPokladu, zerujKadrPokladu } from './kadrPokladu.js';
 
 export const KAMERA_TORU = Object.freeze({
@@ -41,21 +42,22 @@ export const kadrStartuToru = (dl) => Math.min(T0.kadrStartu, dl * T0.kadrMalego
  */
 export function utworzKadrToru(trasa, { dl = 1700, nad = 0 } = {}) {
   return { trasa, trzyma: false, uchwyt: 1, prowadzi: false, waga: 0, strop: 0, nad, najblizej: Math.min(T0.najblizej, dl * T0.najblizejMalego), s: 0, dl, wraca: false,
-    obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 },
+    profilLuku: 1, luk: { fov: 0 }, obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 },
     droga: NaN, v: 0, wyjscie: 'port', najblizejOkretu: Math.min(T0.najblizej, dl * T0.najblizejMalego), z0: 0, lnP: 0, byloW: false, zOkretu: 0, kurs: 0,      // wyjście z pasa powrotnego, najbliższe kółko, zoom przy przejęciu okrętu, przybliżenie małego okrętu [ln]
     poklad: trasa.siec ? utworzKadrPokladu(dl) : null, nr: -1, przed: null, kres: null, _p: poza0(), _q: poza0() };      // odcinek, na którym jedzie okręt, poprzedni i ten, na którym skończył
 }
 const poza0 = () => ({ x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 });
 /** Okręt przestawiony (start, F9): kadr nie pamięta poprzedniego miejsca. */
-export function zerujKadrToru(K) { zerujKadrObwodu(K.obwod); if (K.poklad) zerujKadrPokladu(K.poklad); K.waga = K.z0 = K.lnP = 0; K.nr = -1; K.przed = K.kres = null; }
+export function zerujKadrToru(K) { zerujKadrObwodu(K.obwod); K.profilLuku = 1; if (K.poklad) zerujKadrPokladu(K.poklad); K.waga = K.z0 = K.lnP = 0; K.nr = -1; K.przed = K.kres = null; }
 
 /** Stan jazdy dla kamery z migawki toru `st` (`fiz.torStan`), raz na krok fizyki. */
 export function stanKadru(K, st) {
   const k = st?.kolejka, P = K.poklad, f = k?.rodzaj === 'poklad' ? k.faza : null;
   K.trzyma = !!st?.trzyma; K.uchwyt = st?.uchwyt ?? 1; K.droga = K.trzyma ? st.s : NaN; K.wyjscie = st?.wyjscie ?? 'port';
+  K.obwod.lad = K.trzyma && !!K.trasa.siec?.lad && !!K.trasa.odcinek(st.s).lad;
   if (!P) return;
   P.prowadzi = !K.trzyma && (f === 'naprowadza' || f === 'opada' || f === 'unosi');
-  P.naPlatformie = K.trzyma && st.v === 0 && !!f; P.gotow = P.naPlatformie && !!k.droga && f !== 'odpina'; P.odjazd = K.trzyma && !P.naPlatformie && nrDrogi(st.s) >= 10; K.v = K.trzyma ? st.v : 0;
+  P.naPlatformie = K.trzyma && !K.obwod.lad && st.v === 0 && !!f; P.gotow = P.naPlatformie && !!k.droga && f !== 'odpina'; P.odjazd = K.trzyma && !K.obwod.lad && !P.naPlatformie && nrDrogi(st.s) >= 10; K.v = K.trzyma ? st.v : 0;
 }
 
 /** Prześwit nad osią lotu dla oka [m]: na otwartym torze najwyżej, w tunelu niżej, na rampie najniżej, bo ramię patrzy tam pod górę. */
@@ -184,6 +186,15 @@ export function prowadzTor(r, x, y, z, kurs = 0) {
   const K = r.tor, T = K.trasa, o = T.o, dx = x - r.u.srodekRingu.x, dy = y - r.u.srodekRingu.y;
   // odległość oka z poprzedniej klatki; przed pierwszą — najdalsza
   const d = r.logH ? Math.exp(r.logH) / T0.skala : T0.najdalej; K.zOkretu = z; K.kurs = kurs;
+  if (K.obwod.lad) {
+    prowadzLad(K, r, dx, dy, T0.odkryty);
+    if (K.ped) {
+      const Q = K.obwod;
+      T.poza(K.droga, 0, 0, Q.P); osiePozy(Q.P, Q.F, Q.L, Q.G);
+      kadrPedu(K, K.ped.kadr, 0, d, Q);
+    }
+    return true;
+  }
   if (prowadzObwod(K, r, dx, dy, z, d, naPowrocie(K.droga) ? stropToru(T, K.droga) : stropPasa(K))) {
     K.waga = 1; K.prowadzi = true; K.kadr.czynny = false; r.najblizej = K.najblizej;
     if (K.ped) kadrPedu(K, K.ped.kadr, 0, d, K.obwod);

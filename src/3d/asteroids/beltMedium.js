@@ -88,6 +88,8 @@ class BeltMedium {
     // w j. (xy) i w z, strop, włącznik.
     this.U = {
       origin: uniform(new THREE.Vector2()).setName('beltVolOrigin').setGroup(renderGroup),
+      // Rozmiar w kolumnach wypełnionych w tej klatce. Tylko dla powierzchni sięgających poza pole.
+      active: uniform(new THREE.Vector2()).setName('beltVolActive').setGroup(renderGroup),
       invTex: uniform(new THREE.Vector3(1, 1, 1)).setName('beltVolInvTex').setGroup(renderGroup),
       zTop: uniform(cfg.zTop).setName('beltVolZTop').setGroup(renderGroup),
       zBot: uniform(cfg.zBot).setName('beltVolZBot').setGroup(renderGroup),

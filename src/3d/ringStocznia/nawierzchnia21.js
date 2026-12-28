@@ -4,7 +4,7 @@
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, log2,
   length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21, glebiaPlyty21 } from '../../game/ringStocznia/dzielnice21.js';
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { pasekTN, wysokoscDachu } from './cienDzielnicy.js';
 import { cienSlonca } from './cienSlonca21.js';
@@ -282,53 +282,64 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
   function pasek(k,wiersze,front=false) {
     const i=profil.length;
     for (let j=0;j<wiersze.length;++j) profil.push({...wiersze[j],k,w:j/(wiersze.length-1)});
-    etapy.push({i,n:wiersze.length-1,front});
+    const etap={i,n:wiersze.length-1,front};
+    etapy.push(etap);
+    return etap;
   }
   function rant(y,z) { return {y,z}; }
   function nad(od,k,pion) { return { od,kraw:k,pion }; }
   // h = wysokość względem końca pionowej zabudowy. Współczynnik kraw
   // jest odległością od ściany w stronę światła kanału.
-  pasek(2,[rant(P.brzeg,-854),rant(P.brzeg,P.poziom)],true);
+  const lico=pasek(2,[rant(P.brzeg,-854),rant(P.brzeg,P.poziom)],true);
   pasek(0,[{t:0},{t:P.zaplecze}],true);
   // Listwa na styku z fundamentem R01 i halą C.
-  pasek(2,[rant(P.brzeg-P.zaplecze,-853),{t:P.zaplecze}]);
+  const listwa=pasek(2,[rant(P.brzeg-P.zaplecze,-853),{t:P.zaplecze}]);
   const grunt=[{t:P.zaplecze},{t:P.zalom}];
-  for (let i=1;i<=64;++i) grunt.push({t:P.zalom+P.dlugoscLuku*i/64});
-  for (let i=1;i<=10;++i) grunt.push({t:P.zalom+P.dlugoscLuku+(P.W-P.zalom-P.dlugoscLuku)*i/10});
+  if (u.plaski) grunt.push({t:P.W});
+  else {
+    for (let i=1;i<=64;++i) grunt.push({t:P.zalom+P.dlugoscLuku*i/64});
+    for (let i=1;i<=10;++i) grunt.push({t:P.zalom+P.dlugoscLuku+(P.W-P.zalom-P.dlugoscLuku)*i/10});
+  }
   pasek(0,grunt);
-  const a=nad(0,0,0),b=nad(0,0,188),c=nad(0,.15,372),d=nad(0,.93,372);
-  pasek(3,[a,b,c]);
-  pasek(6,[c,d]);
-  pasek(4,[d,nad(0,.935,390)]);
-  pasek(1,[nad(0,.935,390),nad(4,1,440),nad(4,1,486)]);
-  pasek(5,[nad(4,1,486),nad(4,1,512)]);
-  pasek(2,[nad(4,1,512),nad(4,1,727)]);
-  pasek(4,[nad(4,1,727),nad(4,1,741)]);
-  pasek(1,[nad(4,1,741),nad(4,1,803),nad(-52,.986,841)]);
-  pasek(10,[nad(-52,.986,841),nad(-190,.95,844)]);
-  const fin={y:P.pancerz+192,pion:844};
-  pasek(7,[nad(-190,.95,844),fin]);
-  pasek(1,[fin,{y:P.pancerz,pion:700}]);
-  pasek(8,[{y:P.pancerz,pion:700},rant(P.pancerz,-913)]);
+  const koniecGruntu=profil.length-1;
+  if (u.plaski) {
+    // Wąski cokół między gruntem ulic a lądem. Zostają lico kanału i ściany przy portach.
+    pasek(8,[{t:P.W},{t:P.W,h:-450}]);
+  } else {
+    const a=nad(0,0,0),b=nad(0,0,188),c=nad(0,.15,372),d=nad(0,.93,372);
+    pasek(3,[a,b,c]);
+    pasek(6,[c,d]);
+    pasek(4,[d,nad(0,.935,390)]);
+    pasek(1,[nad(0,.935,390),nad(4,1,440),nad(4,1,486)]);
+    pasek(5,[nad(4,1,486),nad(4,1,512)]);
+    pasek(2,[nad(4,1,512),nad(4,1,727)]);
+    pasek(4,[nad(4,1,727),nad(4,1,741)]);
+    pasek(1,[nad(4,1,741),nad(4,1,803),nad(-52,.986,841)]);
+    pasek(10,[nad(-52,.986,841),nad(-190,.95,844)]);
+    const fin={y:P.pancerz+192,pion:844};
+    pasek(7,[nad(-190,.95,844),fin]);
+    pasek(1,[fin,{y:P.pancerz,pion:700}]);
+    pasek(8,[{y:P.pancerz,pion:700},rant(P.pancerz,-913)]);
 
-  // Kolejne pasy łączą się krawędziami. Górna galeria jest szersza
-  // i głębiej wysunięta. Trójkątny pas od spodu to żebrowana podpora.
-  for (let nr=0;nr<2;++nr) {
-    const p=(dt,q,dz=0)=>({nr,dt,q,dz});
-    const g=(k,...tab)=>{
-      pasek(k,tab);
-      etapy[etapy.length-1].nr=nr;
-    };
-    g(8,p(-226,0,-12),p(-160,.42),p(-146,.68));
-    g(3,p(-146,.68),p(-138,1,-29));
-    g(4,p(-138,1,-29),p(-123,1,-12));
-    g(1,p(-123,1,-12),p(-101,1,16),p(-69,1,21));
-    g(2,p(-69,1,21),p(45,1,21));
-    g(4,p(45,1,21),p(58,1,26));
-    g(1,p(58,1,26),p(80,1,26),p(101,1,6));
-    g(9,p(101,1,6),p(155,.24));
-    g(5,p(155,.24),p(167,.235));
-    g(8,p(167,.235),p(239,0,-12));
+    // Kolejne pasy łączą się krawędziami. Górna galeria jest szersza
+    // i głębiej wysunięta. Trójkątny pas od spodu to żebrowana podpora.
+    for (let nr=0;nr<2;++nr) {
+      const p=(dt,q,dz=0)=>({nr,dt,q,dz});
+      const g=(k,...tab)=>{
+        pasek(k,tab);
+        etapy[etapy.length-1].nr=nr;
+      };
+      g(8,p(-226,0,-12),p(-160,.42),p(-146,.68));
+      g(3,p(-146,.68),p(-138,1,-29));
+      g(4,p(-138,1,-29),p(-123,1,-12));
+      g(1,p(-123,1,-12),p(-101,1,16),p(-69,1,21));
+      g(2,p(-69,1,21),p(45,1,21));
+      g(4,p(45,1,21),p(58,1,26));
+      g(1,p(58,1,26),p(80,1,26),p(101,1,6));
+      g(9,p(101,1,6),p(155,.24));
+      g(5,p(155,.24),p(167,.235));
+      g(8,p(167,.235),p(239,0,-12));
+    }
   }
 
   // WIERSZE SIATKI — położenia wzdłuż orbity w sektorach, rosnąco. Przy oku gęsto i względem sektora oka (do 16 na
@@ -346,7 +357,16 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
   }
   const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
   if (o.przerwa) PORTY.push(o.przerwa.od,o.przerwa.do);   // i krawędzie miast przy torze szybkiego ruchu
-  const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2;
+  // Daleki wiersz co 24 przęsła połknąłby całą wyspę. Podział brzegu i luk między wyspami
+  // trzymamy również na dalekim planie. W zasięgu oka mieści się najwyżej jedna kopia wysp.
+  const wyspy=u.plaski && new Set(PORTY);
+  if (wyspy) {
+    for (let i=-Math.floor(o.liczba/2);i<o.liczba/2;++i) {
+      if (sektorWPrzerwie21(o,i) || !glebiaPlyty21(o,i*o.krok)) continue;
+      wyspy.add(i-1); wyspy.add(i); wyspy.add(i+1);
+    }
+  }
+  const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2+(wyspy ? wyspy.size : 0);
   const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
   function wiersze(sektor) {
     let w=0;
@@ -354,7 +374,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
       const od=Math.abs(a-sektor), krok=od<177?3:od<357?6:od<717?12:24;
       if (a-krok*Math.floor(a/krok)!==0) {
         const i=a-o.liczba*Math.floor(a/o.liczba+.5);
-        if (!PORTY.includes(i)) return;
+        if (!(wyspy ? wyspy.has(i) : PORTY.includes(i))) return;
       }
       wRel[w]=a-sektor; wKlucz[w++]=a*48;
     };
@@ -386,7 +406,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
   // początku siatki — przy zmianie sektora niemal wszystkie wiersze już w niej są (liczone są tylko nowe sektory),
   // a przebudowa to przepisanie liczb z nowym początkiem. Klucz = położenie × 48 (całkowite dla każdego podziału).
   // Miejsce wiersza użytego w bieżącej przebudowie nie jest oddawane (zegar po `pamUzyty`).
-  const PAMIEC=1024;
+  const PAMIEC=Math.max(1024,MAXW);
   const pamYZ=new Float64Array(PAMIEC*kolumn*2), pamCDF=new Float64Array(PAMIEC*3);
   const pamKlucz=new Float64Array(PAMIEC).fill(NaN), pamUzyty=new Int32Array(PAMIEC), miejsca=new Map();
   const q={}, koniec={}, tory=[{},{}];
@@ -400,6 +420,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     miejsca.set(klucz,m);
     const th=o.kat-s/o.r;
     const {f,h,okap}=krawedzTarasu21(u,s,koniec);
+    const glab=u.plaski ? glebiaPlyty21(o,s) : P.W;
     pasmo21(u,s,0,tory[0]); pasmo21(u,s,1,tory[1]);
     pamCDF[3*m]=Math.cos(th); pamCDF[3*m+1]=Math.sin(th); pamCDF[3*m+2]=f;
     for (let k=0,i=m*kolumn*2;k<kolumn;++k,i+=2) {
@@ -413,7 +434,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         przekrojMiasta21(q,f,t,nad);
         y=q.y; z=q.z;
       } else if (a.t!==undefined) {
-        przekrojMiasta21(q,f,a.t);
+        przekrojMiasta21(q,f,Math.min(a.t,glab),a.h);
         y=q.y; z=q.z;
       } else if (a.pion!==undefined) {
         if (y===undefined) y=koniec.y+a.od+a.kraw*okap;
@@ -461,16 +482,19 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         const r=o.r+pamYZ[i];
         P3[3*v]=r*c-x0; P3[3*v+1]=r*d-y0; P3[3*v+2]=pamYZ[i+1];
         S2[2*v]=d; S2[2*v+1]=-c;
-        A4[4*v]=metry; A4[4*v+1]=stalaT[k]; A4[4*v+2]=stalaK[k]; A4[4*v+3]=stalaW[k];
+        A4[4*v]=metry; A4[4*v+1]=u.plaski && stalaK[k]===0 ? P.brzeg-pamYZ[i] : stalaT[k]; A4[4*v+2]=stalaK[k]; A4[4*v+3]=stalaW[k];
       }
       if (!j) continue;
       // Odkryty tor zamiast miasta. Krawędzie mają własne wiersze, więc żaden pas nie leży po obu stronach.
       if (o.przerwa && sektorWPrzerwie21(o,sektor+Math.floor((wRel[j-1]+wRel[j])*.5))) continue;
       const port=wPorcie21(o,(sektor+(wRel[j-1]+wRel[j])*.5)*o.krok,0);
+      const pusty=u.plaski && A4[4*((j-1)*kolumn+koniecGruntu)+1]===0 && A4[4*(j*kolumn+koniecGruntu)+1]===0;
       // Dalej niż 177 sektorów miasto rozrywki jest schowane, więc wraca tam cała dawna płyta.
       const dziury=o.miastoB && Math.abs(wRel[j])<=177 ? o.miastoB.pasPlyty(wKlucz[j-1],wKlucz[j],(sektor+wRel[j-1])*o.krok,(sektor+wRel[j])*o.krok,gruntT) : null;
       for (const e of etapy) {
         if (port && e.front) continue;
+        // W przerwie między wyspami do samego lica kanału dochodzi ląd.
+        if ((pusty && e!==lico) || (u.plaski && e===listwa && !port)) continue;
         if (e.nr!==undefined) {
           // Rzadki wiersz dalekiej strefy obejmuje wiele sektorów: obecność galerii czytamy z pierwszego.
           const nr=sektor+Math.floor(wRel[j-1]);

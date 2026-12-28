@@ -1,3 +1,4 @@
+import { gruntLadu } from '../ring/gruntLadu.js';
 // ============================================================
 // NOWA GRA — AUTOMAT NAPĘDU GRACZA (krok 2 planu `docs/PLAN-nowa-gra-3d.md`: lot od planety do planety). Moduł czysty
 // (rdzeń symulacji: bez three, DOM i okna — strażnik `tests/rdzenCzysty.test.mjs`), liczony w workerze fizyki co krok
@@ -160,6 +161,7 @@ export class NapedGracza {
     this.slizg = slizgPoWyjsciu(this.vWyjscia, this.model);
     this.poHiperze = this.model ? drogaPoWyjsciu(HYPERCRUISE_TUNE.exitSpeed, this.model) : { droga: 0, slizg: 0, czas: 0 };
     this.kule = [];
+    this.gruntLadu = null;
     this.pas = null;              // { x, y, r0, r1 } — pierścień pasa asteroid (strefa warpa × 0,8)
     // okręty sceny poza graczem (kukły) jako strefy omijania trasy: { id, x, y, z, R, rOmin } — pisze wpięcie co krok
     this.przeszkody = [];
@@ -188,6 +190,7 @@ export class NapedGracza {
    */
   ustawKule(kule, pas = null, opcje = null) {
     this.kule = Array.isArray(kule) ? kule.map((k) => ({ ...k, z: k.z || 0 })) : [];
+    this.gruntLadu = gruntLadu(this.kule.find(k => k.ladRingu));
     this.pas = pas ? { ...pas } : null;
     if (opcje && Number(opcje.skala) > 0) this.ustawSkale(Number(opcje.skala));
     return this.kule.length;

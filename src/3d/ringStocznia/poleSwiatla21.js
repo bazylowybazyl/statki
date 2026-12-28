@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import { If, clamp, dot, float, floor, int, ivec2, log2, max, mix, pow, renderGroup, smoothstep, sqrt, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { maybeGunzip } from '../planetGen/planetGenFiles.js';
 import { BLOKOW21, POLE21, blokPola21, sprawdzPole21 } from '../../game/ringStocznia/poleSwiatla21.js';
-import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, glebiaWyspy21 } from '../../game/ringStocznia/dzielnice21.js';
 import { ZRODLA } from '../swiatloZrodel.js';
 
 const shared = (v, typ) => uniform(v, typ).setGroup(renderGroup);
@@ -37,7 +37,7 @@ export const POLE_RINGU = Object.freeze({
   oko: shared(new THREE.Vector4(1, 0, 1, 1)),
   /** x = bok oka od osi kanału, y = wysokość, z = miejsce oka w tabeli przęseł [przęsła], w = długość przęsła (0 — pola nie ma). */
   miejsce: shared(new THREE.Vector4(0, 0, 0, 0)),
-  /** Plan miasta: x = miejsce oka wzdłuż planu [m planu], y = skala okresu, z = 1, gdy mapa jest. */
+  /** Plan miasta: x = miejsce oka wzdłuż planu [m planu], y = skala okresu, z = 1, gdy mapa jest, w = 1 dla wysp. */
   plan: shared(new THREE.Vector4(0, 1, 0, 0))
 });
 
@@ -87,13 +87,20 @@ export function ustawPoleRingu(x, y, z, o = null, u = null) {
   const R = Math.sqrt(x * x + y * y), luk = (o.kat - Math.atan2(y, x)) * o.r, s = luk / o.krok, k = Math.floor(s), baza = k - PRZESEL / 2;
   if (baza !== stan.baza || o !== stan.orbita) {
     stan.baza = baza; stan.orbita = o;
-    for (let i = 0; i < PRZESEL; i++) daneTabeli[4 * i] = blokPola21(o, baza + i) + 1;
+    for (let i = 0; i < PRZESEL; i++) {
+      daneTabeli[4 * i] = blokPola21(o, baza + i) + 1;
+      if (u?.plaski) {
+        // Dwa wolne kanały istniejącej tabeli: dokąd sięga łuna ulic na początku i końcu przęsła.
+        daneTabeli[4 * i + 1] = Math.round(glebiaWyspy21(o, (baza + i) * o.krok) * 255 / PLAN_TN.W);
+        daneTabeli[4 * i + 2] = Math.round(glebiaWyspy21(o, (baza + i + 1) * o.krok) * 255 / PLAN_TN.W);
+      }
+    }
     tabela.needsUpdate = true;
   }
   P.oko.value.set(x / R, y / R, R, o.r);
   M.set(R - o.r, z, s - baza, o.krok);
   const okres = PLAN_TN.L * (u?.skala ?? 1);
-  P.plan.value.set((luk - okres * Math.floor(luk / okres)) / (u?.skala ?? 1), u?.skala ?? 1, stan.plan && u ? 1 : 0, 0);
+  P.plan.value.set((luk - okres * Math.floor(luk / okres)) / (u?.skala ?? 1), u?.skala ?? 1, stan.plan && u ? 1 : 0, u?.plaski ? 1 : 0);
 }
 
 // Zmienna o stałym typie przypisana w miejscu (pułapki 29 i 40).
@@ -141,6 +148,11 @@ export function poleRingu(rel, lum = float(0)) {
       const uv = zm(vec2(P.plan.x.add(wzdluz.div(P.plan.y)).div(PLAN_TN.L), clamp(wGlab, 300, 9000).div(PLAN_TN.W)), vec2(0).toVar());
       const swiatlo = wezelPlanu.sample(uv).level(clamp(log2(max(h, 60).mul(2 / 9)), 2, 9)).b;
       miasto.assign(vec3(1, .62, .3).mul(swiatlo).mul(nad).mul(P.mocMiasta).mul(mix(float(1), float(.2), clamp(lum, 0, 1))));
+      If(P.plan.w.greaterThan(.5).and(wTabeli.greaterThan(0)), () => {
+        const k = zm(floor(s)), pas = zm(wezelTabeli.sample(ivec2(int(k), 0)).setSampler(false).yz, vec2(0).toVar());
+        const glebia = mix(pas.x, pas.y, s.sub(k)).mul(PLAN_TN.W);
+        miasto.mulAssign(smoothstep(0, 1800, glebia.sub(max(0, wGlab))));
+      });
       nadMiastem.assign(nad);      // grunt miasta zasłania dolną półkulę tam, gdzie siatka pola już się skończyła
     });
   });

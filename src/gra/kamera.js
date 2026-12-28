@@ -28,6 +28,7 @@ import { kolkoRezysera, krokRezysera } from './stocznia/rezyserRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
 import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
+import { kadrLadu } from './tor/kadrLadu.js';
 import { celKadruPokladu, nalozPoklad, przyblizTor } from './tor/kadrToru.js';
 
 const DEG = Math.PI / 180;
@@ -281,7 +282,10 @@ export function krokKamery(k, we) {
   }
   const c = ustawPoze(k, we.u, we.poza, we.kule), ped = r?.tor?.kadr;
   c.naObwodzie = false;
-  if (r?.tor?.obwod.waga) {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`), do wolnej kamery przechodzi płynnie
+  if (r?.tor?.obwod.lad && we.R) {
+    const luk = kadrLadu(c, we, r.u.srodekRingu, r.tor, dt);
+    kwaternionBazy(c, c.quaternion); zastosujKadr(c, luk, we.kule);
+  } else if (r?.tor?.obwod.waga) {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`), do wolnej kamery przechodzi płynnie
     wygasObwod(r.tor, dt, k.tryb === 'wolna'); _okret[0] = we.u.X + we.poza[0]; _okret[1] = we.u.Y + we.poza[1]; _okret[2] = we.poza[2];
     kadrObwodu(c, r.tor, _okret, (q) => { kwaternionBazy(q, q.quaternion); zastosujKadr(q, null, we.kule); });
   }

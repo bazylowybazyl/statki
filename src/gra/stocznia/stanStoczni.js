@@ -129,7 +129,7 @@ export const PODEJSCIE_ZIEMI = Object.freeze({
   poleZapisu: 'podejscieC.duzaZiemia',
   nazwa: 'Ring Ziemi — miejsce startu',
   domyslna: 'BRAMA',
-  opcje: PODEJSCIE_21.opcje.map(o => o.wartosc === 'CIEN' ? { ...o, etykieta: 'Wlot w cień Ziemi · W' } : o)
+  opcje: PODEJSCIE_21.opcje.filter(o => !['KORONA', 'BULWAR', 'LOGGIA'].includes(o.wartosc)).map(o => o.wartosc === 'CIEN' ? { ...o, etykieta: 'Wlot w cień Ziemi · W' } : o)
 });
 
 /** Podejścia do ringu z planu `planOrbity21`: przy dużej Ziemi albo nad Planetą 21. */

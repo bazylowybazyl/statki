@@ -9,6 +9,7 @@ import { createDriveTransmission } from '../../game/flight/driveTransmission.js'
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
 import { MODELE_SZKIELETU } from '../modele.js';
 import { wejscieWDysk } from '../naped/dysk.js';
+import { doLaduRingu } from '../naped/trasaRingu.js';
 import { DT } from '../stale.js';
 import { kola, odOdcinka2, promienKola } from './szyk.js';
 
@@ -85,6 +86,7 @@ function nieruchome(w, P) {
   for (const k of P.kule || []) {
     const R = Math.max(k.R + (k.atm || 0), k.ring || 0) + AI_OKRETOW.kule.zapas + r, dz = w.z - (k.z || 0);
     if (odOdcinka2(0, 0, ax - k.x, ay - k.y, bx - k.x, by - k.y) + dz * dz < R * R) return k.nazwa;
+    if (k.ladRingu && doLaduRingu(k, ax-k.x, ay-k.y, dz, w.c, w.s, 0, r + ZAPAS, w.D + 2*g) < Infinity) return 'ring Terra Novy';
     if (k.dysk && wejscieWDysk(k.dysk, ax - k.x, ay - k.y, dz, w.c, w.s, 0, k.dysk.pol + ZAPAS_BRYL + r, k.dysk.odBryl ?? k.dysk.od, k.dysk.dokad, w.D + 2 * g) < Infinity) return `pierścienie, ${k.nazwa}`;
   }
   for (const q of P.ringi || []) {

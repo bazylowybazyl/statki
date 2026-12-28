@@ -2,7 +2,7 @@
 // na tor szybkiego ruchu (kontrakt: docs/nowa-gra/KONTRAKT-tor-ringu-planety21.md). Siatkę z tych liczb buduje
 // `src/3d/ringStocznia/kadlubPrzerwy21.js`. Przed ścianami stoją czoła miast z Blendera (Brama i Klif, reguła `tor-ringu`): ich portale
 // i ściana tunelu zakrywają brzegi otworów.
-import { PLAN_TN as P, krawedzTarasu21, pasmo21, przekrojMiasta21, rozwiniecie21 } from './dzielnice21.js';
+import { PLAN_TN as P, krawedzTarasu21, pasmo21, przekrojMiasta21, rozwiniecie21, glebiaPlyty21 } from './dzielnice21.js';
 import { KLAPA_KOLEJKI, ODCINKI_TORU, PASY_TORU, PRZESLO_RAMPY, SKRAJNIA_TORU, utworzTrase21 } from '../tor21/trasa21.js';
 import { otworyPortu21 } from '../tor21/tunelA21.js';
 
@@ -78,8 +78,12 @@ export function wierszePrzerwy21(o, luk, brzeg = []) {
  * Przekrój bryły miasta nad pokładem kadłuba w miejscu `s`: grunt tarasu, strop, dach i pancerz. Wielokąty [y, z] względem osi
  * kanału: pierwszy to taras, dwa następne to pasaże techniczne. Punkty jak w `profil` z `nawierzchnia21.js` (pilnuje ich test).
  */
-export function przekrojTarasu21(u, s) {
+export function przekrojTarasu21(u, s, orbita) {
   const k = krawedzTarasu21(u, s, {}), q = {}, taras = [], poklad = -842;
+  if (u.plaski) {
+    const y = P.brzeg - glebiaPlyty21(orbita ?? { obwod: u.zespoly * u.zespol }, s);
+    return [[ [P.brzeg, poklad], [P.brzeg, P.poziom], [y, P.poziom], [y, poklad] ]];
+  }
   const grunt = (t) => { przekrojMiasta21(q, k.f, t); taras.push([q.y, q.z]); };
   const nad = (od, kraw, pion) => taras.push([k.y + od + kraw * k.okap, k.z + pion * k.h]);
   taras.push([P.brzeg, poklad]);
@@ -118,8 +122,8 @@ export function opisPrzerwy21(o) {
   return {
     krawedzie: [
       // miasto A: pas główny schodzi na tor otwartym kanałem, w ścianie są tylko pasy boczne; z tunelem pod miastem cały jego przekrój
-      { s: a, zwrot: 1, otwory: o.tunelA ? [[-t, t, dol, goraTunelu]] : boczne, nadPokladem: przekrojTarasu21(u, a) },
-      { s: b + GLEBOKOSC_SAL, zwrot: -1, otwory: [[-t, t, dol, goraTunelu]], nadPokladem: przekrojTarasu21(u, b + GLEBOKOSC_SAL) }
+      { s: a, zwrot: 1, otwory: o.tunelA ? [[-t, t, dol, goraTunelu]] : boczne, nadPokladem: przekrojTarasu21(u, a, o) },
+      { s: b + GLEBOKOSC_SAL, zwrot: -1, otwory: [[-t, t, dol, goraTunelu]], nadPokladem: przekrojTarasu21(u, b + GLEBOKOSC_SAL, o) }
     ],
     rampy,
     // klapa kolejki wypada nad torem głównym: z tunelem jej szyb sięga tylko do jego stropu, dalej jest obramiony otwór
