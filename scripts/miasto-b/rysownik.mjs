@@ -11,6 +11,11 @@ import { opisTekstury, probnikTekstury, tlumaczRysunek } from '../../tests/helpe
 
 v8.setFlagsFromString('--max-optimized-bytecode-size=8000000');
 const naSab = (a) => { if (a.buffer instanceof SharedArrayBuffer) return a; const b = new a.constructor(new SharedArrayBuffer(a.byteLength)); b.set(a); return b; };
+// Własne funkcje WGSL gry spoza `main` (zwój warpa w polu pasa) dają zero: w podglądzie nie ma skoku.
+const zerowe = (kod) => Object.fromEntries([...kod.matchAll(/^fn (?!main|tsl_)(\w+)/gm)].map((m) => [m[1], WLASNE[m[1]] ?? (() => 0)]));
+const hasz = (x, y) => { const f = (v) => v - Math.floor(v); let a = f(x * .1031), b = f(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return f((a + b) * c); };
+hasz.skalar = true;
+const WLASNE = { haloHash12: hasz };
 const sr = (O) => { const G = O.g = new Float64Array(4); return { ...O, g: G, tekstury: Object.fromEntries(Object.entries(O.tekstury).map(([n, t]) => [n, probnikTekstury(t, G)])) }; };
 
 // ── Trójkąt w rzucie jednorodnym: działa też, gdy wierzchołek jest za okiem ──
@@ -24,7 +29,7 @@ function krawedzie(C, a, b, c, W, H, obie, w) {
 
 if (!isMainThread && workerData?.rysownik) {
   const { siatki, W, H, G, frag, tlo } = workerData, wyn = workerData.rgb;
-  const S = siatki.map((s) => { const P = tlumaczRysunek(s.fragment, { galezie: true }); return { ...s, P, O: sr(s.O), wej: P.wejscia.map((q) => (q.wbudowane ? { ...q, z: -1 } : { ...q, z: s.wyjscia[q.nazwa] })), I: [0, 1, 2].map(() => new Float32Array(P.rozmiarWe)), wy: new Float64Array(P.rozmiarWy + 4), R: { v: new Float64Array(P.pochodne), dx: new Float64Array(P.pochodne), dy: new Float64Array(P.pochodne) }, V: [0, 1, 2].map(() => new Float64Array(P.pochodne)) }; });
+  const S = siatki.map((s) => { const P = tlumaczRysunek(s.fragment, { galezie: true, funkcje: zerowe(s.fragment) }); return { ...s, P, O: sr(s.O), wej: P.wejscia.map((q) => (q.wbudowane ? { ...q, z: -1 } : { ...q, z: s.wyjscia[q.nazwa] })), I: [0, 1, 2].map(() => new Float32Array(P.rozmiarWe)), wy: new Float64Array(P.rozmiarWy + 4), R: { v: new Float64Array(P.pochodne), dx: new Float64Array(P.pochodne), dy: new Float64Array(P.pochodne) }, V: [0, 1, 2].map(() => new Float64Array(P.pochodne)) }; });
   const E = new Float64Array(9), kol = new Float64Array(4);
   /** Wejścia piksela przesuniętego o (0, 0), (1, 0) i (0, 1) na płaszczyźnie trójkąta. */
   function wejscia(s, t, x, y) {
@@ -74,7 +79,7 @@ export async function utworzRysownik() {
   { const Te = renderer._textures, f = Te.updateTexture; Te.updateTexture = function (t, ...r) { const po = t.onUpdate; t.onUpdate = null; try { return f.call(this, t, ...r); } finally { t.onUpdate = po; } }; }
   const pamiecTekstur = new Map(), programy = new Map(), rysunki = []; 
   // wartości czyta się w chwili rysowania: grupa „render” jest wspólna i następny rysunek (przejście na ekran) ma już inną kamerę
-  renderer.backend.draw = (ro) => { if (ro.object.isQuadMesh || !ro.camera.isPerspectiveCamera) return; const v = ro.getNodeBuilderState().vertexShader; let P = programy.get(v); if (!P) programy.set(v, P = tlumaczRysunek(v, { galezie: true })); rysunki.push({ ro, P, O0: srodowisko(ro, P.struktury) }); };
+  renderer.backend.draw = (ro) => { if (ro.object.isQuadMesh || !ro.camera.isPerspectiveCamera) return; const v = ro.getNodeBuilderState().vertexShader; let P = programy.get(v); if (!P) programy.set(v, P = tlumaczRysunek(v, { galezie: true, funkcje: zerowe(v) })); rysunki.push({ ro, P, O0: srodowisko(ro, P.struktury) }); };
   const teks = (t) => { let o = pamiecTekstur.get(t); if (!o || o.zrodlo !== t.mipmaps?.[0]?.data) { o = t.isDepthTexture ? { poziomy: [{ data: Float32Array.of(1), width: 1, height: 1 }], kan: 1 } : opisTekstury(t); if (!o.poziomy[0].data) throw new Error('rysownik: tekstura bez danych na procesorze: ' + t.name + ' ' + t.constructor.name); o.poziomy = o.poziomy.map((q) => ({ ...q, data: naSab(q.data) })); o.zrodlo = t.mipmaps?.[0]?.data; pamiecTekstur.set(t, o); } return o; };
   const wartosc = (v) => (typeof v === 'number' || typeof v === 'boolean' ? +v : v.elements ? { elements: Array.from(v.elements) } : v.isColor ? { x: v.r, y: v.g, z: v.b } : { x: v.x, y: v.y, z: v.z, w: v.w });
   /** Uniformy, bufory i tekstury rysunku, odczytane w chwili rysowania. */
