@@ -1,6 +1,6 @@
 // MORZE PALMA NOVA BEZ GRY I BEZ KARTY: grunt, laguna, wodospady i podłogi świetlne w kadrach projektu, prawdziwym WGSL na procesorze.
 //   python scripts/blender/tor21/miasto-b/morze/kamery.py                                  raz: kamery projektu w osiach gry
-//   node scripts/miasto-b/morze-podglad.mjs "po_rampie,laguna" albo "lodzie=2600,2500,260:3000,3900,14:50" [noc=1] [szer=960] [czas=12] [bez=podlogi] [katalog=…] [zestaw=1]
+//   node scripts/miasto-b/morze-podglad.mjs "po_rampie,laguna" albo "lodzie=2600,2500,260:3000,3900,14:50" [noc=1] [szer=960] [czas=12] [bez=podlogi] [katalog=…] [zestaw=1] [planeta=p21 — bez źródła Welonu]
 // Obrazy: .tmp/miasto-b/morze/<kadr>[-noc].png; zestaw=1 rysuje też modele miasta (kilka razy dłużej).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ const R = await utworzRysownik(), { THREE, renderer } = R, t0 = performance.now(
 const { utworzRameB } = await import('../../src/3d/miastoB/ramaB.js'), { utworzUkladB } = await import('../../src/game/miastoB/uklad.js'), { rozpakuj } = await import('../../src/gra/miastoB/stanMiasta.js'), { planOrbity21 } = await import('../../src/game/ringStocznia/orbita21.js'), { cienCialUniforms: C } = await import('../../src/3d/slonce/cienCial.js'), { przesuniecieSwiatla } = await import('../../src/data/kierunekSwiatlaSlonca.js');
 const A = new URL('../../assets/terra-nova/miasto-b/', import.meta.url), J = (n) => JSON.parse(readFileSync(new URL(n, A)));
 const SL = { x: 5.9e7 + 3e6, y: 2.4e7 + 2e6 }, plan = planOrbity21({ x: 3e6, y: -2e6, R: 5675000 }, SL, { dlugosc: 1, gruboscBramy: 1, odRingu: 0, polowaObrysu: 1 });
+if (K.planeta !== 'p21') plan.orbita.ladRingu ??= { r: plan.orbita.r, kat: plan.orbita.kat, seed: 1 };      // źródło Welonu stoi tylko nad dużą Ziemią
 const uklad = utworzUkladB({ orbita: plan.orbita, dane: J('uklad.json'), mapy: await rozpakuj(readFileSync(new URL('uklad-mapy.bin', A)).buffer), osiedla: J('osiedla.json') }), W = utworzRameB(uklad), bez = (K.bez ?? '').split(','), czesci = [], ctx = { miastoB: { czesci: [], ekrany: [] }, zglos: console.log };
 // zestaw=1 rysuje też budynki, palmę i Zapadlisko; bez niego ich bryły i tak odsuwają drzewa
 const ZP = await (await import('../../src/3d/miastoB/zestawPliki.js')).wczytajPlikiZestawu(), { ustawEgzemplarze } = await import('../../src/3d/miastoB/zestawListy.js'); let zestaw = { modele: ZP.modele, egzemplarze: ustawEgzemplarze(ZP.modele, ZP.miejsca, uklad), wierzcholki: ZP.wierzcholki, indeksy: ZP.indeksy }; zestaw.ekrany = (await import('../../src/3d/miastoB/zestaw.js')).zbierzEkrany(ZP.modele, zestaw.egzemplarze);

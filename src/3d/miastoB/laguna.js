@@ -3,6 +3,7 @@
 import { czytajWarstwe, odczytajMorze, drzewoKafli, przytnijGrunt } from '../../game/miastoB/morzeDane.js';
 import { malujPrzejscie, szerokoscSkarpy } from '../../game/miastoB/przejscie.js';
 import { ludzieNaTarasach, spiszLudzi } from '../../game/miastoB/tlum.js';
+import { maZrodloWelonu } from '../../game/miastoB/welon.js';
 import { rozstawZycie } from '../../game/miastoB/zycie.js';
 import { mapyGruntu, mipmapy, wzoryMorza } from './morzeTekstury.js';
 import { renderGroup, uniform } from 'three/tsl';
@@ -17,7 +18,7 @@ import { utworzDrzewaMorza, zajeteMiejsca } from './drzewaMorza.js';
 import { utworzParasole } from './parasole.js';
 import { zwolnijSiatke, zwolnijTeksture } from './zwolnijPamiec.js';
 
-const adres = (n) => ({ 'morze.json': new URL('../../../assets/terra-nova/miasto-b/morze.json', import.meta.url), 'morze-mapy.bin': new URL('../../../assets/terra-nova/miasto-b/morze-mapy.bin', import.meta.url), 'morze-siatki.bin': new URL('../../../assets/terra-nova/miasto-b/morze-siatki.bin', import.meta.url), 'kolejka.json': new URL('../../../assets/terra-nova/miasto-b/kolejka.json', import.meta.url), 'kolejka-tor.bin': new URL('../../../assets/terra-nova/miasto-b/kolejka-tor.bin', import.meta.url), 'ulice-granicy.json': new URL('../../../assets/terra-nova/miasto-b/ulice-granicy.json', import.meta.url) })[n];
+const adres = (n) => ({ 'morze.json': new URL('../../../assets/terra-nova/miasto-b/morze.json', import.meta.url), 'morze-mapy.bin': new URL('../../../assets/terra-nova/miasto-b/morze-mapy.bin', import.meta.url), 'morze-siatki.bin': new URL('../../../assets/terra-nova/miasto-b/morze-siatki.bin', import.meta.url), 'kolejka.json': new URL('../../../assets/terra-nova/miasto-b/kolejka.json', import.meta.url), 'kolejka-tor.bin': new URL('../../../assets/terra-nova/miasto-b/kolejka-tor.bin', import.meta.url), 'ulice-granicy.json': new URL('../../../assets/terra-nova/miasto-b/ulice-granicy.json', import.meta.url), 'welon.json': new URL('../../../assets/terra-nova/miasto-b/welon.json', import.meta.url) })[n];
 async function bajty(n) {
   const r = await fetch(adres(n)); if (!r.ok) throw new Error(`morze: ${n} ${r.status}`); const b = new Uint8Array(await r.arrayBuffer());
   // serwer potrafi rozpakować gzip po drodze, więc poznajemy go po nagłówku
@@ -52,6 +53,9 @@ export function brylyZestawu(ctx) {
 /** Trasa kolejki do odbicia belki w wodzie; bez plików kolejki woda odbija resztę miasta. */
 async function trasaKolejki() { try { const [o, t] = await Promise.all([fetch(adres('kolejka.json')), fetch(adres('kolejka-tor.bin'))]); return o.ok && t.ok ? utworzKolejke(await o.json(), await t.arrayBuffer()) : null; } catch { return null; } }
 
+/** Źródło Welonu nad dużą Ziemią (tory wody i warga misy) albo null: wtedy woda spada z dachu miasta jak w projekcie. */
+async function zrodloWelonu(uklad) { if (!maZrodloWelonu(uklad.orbita)) return null; try { const r = await fetch(adres('welon.json')); return r.ok ? await r.json() : null; } catch { return null; } }
+
 /** Promenady, meble, trasy (`zycie.js`) i spis ludzi (`tlum.js`) dla części „zieleń”; po drodze maluje w teksturze plaży miejsca bez parasoli i placyki, zanim pójdzie na kartę. */
 async function rozstaw(wsp, uklad, zajete, zestaw) {
   const { D, T } = wsp, p = T.plaza, g = T.grunt.image.data, gory = new Uint8Array(zajete.length); for (let k = 0; k < gory.length; k++) gory[k] = g[k * 4 + 2];      // z kępami na atolach
@@ -67,9 +71,9 @@ export async function wczytajLagune({ uklad, W, ctx = null, zestaw = brylyZestaw
   // ── Odbicia miasta w wodzie, łuna podłóg i światła wzgórz ──
   const kolejka = await trasaKolejki(), punkty = punktyWzgorz(D, uklad, czytajWarstwe), praca = mapySylwet({ zestaw, ekrany: zestaw?.ekrany ?? [], kolejka, morze: D.mapy, podlogi: D.podlogi.map((q) => ({ V: q.V, T: q.T, swiatlo: SREDNIE_PODLOG[q.obraz] })), lampy: lampyDoMapy(punkty), r: uklad.r, X0: uklad.X0 });
   let sylwety = praca.next(); while (!sylwety.done) { await oddech(); sylwety = praca.next(); }
-  const mapyO = teksturyOdbic(sylwety.value), luna = mapaLuny(), O = { T: mapyO, S: utworzSwiatlaPowietrza(uklad), faza: uniform(0).setName('mbOdbicieFaza').setGroup(renderGroup) }, okresSkladow = kolejka ? kolejka.obieg / kolejka.skladow : 1; luna.wypelnij(sylwety.value.luna); await oddech();
+  const welon = await zrodloWelonu(uklad), mapyO = teksturyOdbic(sylwety.value), luna = mapaLuny(), O = { T: mapyO, S: utworzSwiatlaPowietrza(uklad, welon), faza: uniform(0).setName('mbOdbicieFaza').setGroup(renderGroup) }, okresSkladow = kolejka ? kolejka.obieg / kolejka.skladow : 1; luna.wypelnij(sylwety.value.luna); await oddech();
   const wzgorza = utworzSwiatlaWzgorz({ P: punkty, uklad, W }), slady = utworzSlady({ zestaw, W, T });
-  const grunt = utworzGrunt({ D, poziomy, uklad, W, T, O }), spad = utworzWodospady({ D, uklad, W, T }), parasole = utworzParasole({ D, uklad, W, T }), stan = { trojkaty: 0, rysunki: 0, instancje: 0, kafli: 0, drzewa: 0 };
+  const grunt = utworzGrunt({ D, poziomy, uklad, W, T, O }), spad = utworzWodospady({ D, uklad, W, T, welon }), parasole = utworzParasole({ D, uklad, W, T }), stan = { trojkaty: 0, rysunki: 0, instancje: 0, kafli: 0, drzewa: 0 };
   let drzewa = null; try { const zajete = await zajeteMiejsca(D, uklad, zestaw, oddech); await rozstaw(wsp, uklad, zajete, zestaw); drzewa = await utworzDrzewaMorza({ D, uklad, W, T, zajete, obrazki }); } catch (e) { ctx?.zglos?.('Palma Nova, drzewa: ' + (e?.message ?? e)); }
   // część „hologramy” powstaje po morzu: jej świateł szukamy, dopóki się nie pojawi (umowa w grze, „Woda i światło”)
   let hologramy = null, klatek = 0; const toHologramy = (c) => c.id === 'hologramy', odbiciaHologramow = () => { const q = ctx?.miastoB?.czesci?.find?.(toHologramy); if (!q) return null; if (q.O.odbicia?.length) O.S.hologramy(q.O.odbicia); return q.O.odbicia ?? []; };

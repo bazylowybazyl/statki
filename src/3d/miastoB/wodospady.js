@@ -1,4 +1,4 @@
-// PALMA NOVA: SPADAJĄCA WODA. Welon z dachu miasta, Kurtyna i jej kaskada na dno Zapadliska, progi między liśćmi palmy, przelewy przez
+// PALMA NOVA: SPADAJĄCA WODA. Welon z dachu miasta albo z własnego źródła (nad dużą Ziemią, `welon.json`), Kurtyna i jej kaskada na dno Zapadliska, progi między liśćmi palmy, przelewy przez
 // lico, Wodne Schody, potoki ze wzgórz i mgła u dołu. Jeden materiał, jeden rysunek; tory wody są prosto z projektu (`tory_wody.py`).
 //
 // JAK SPADA. Wierzchołek niesie czas `τ`, jaki woda leciała od krawędzi: przyspiesza swobodnie, aż wyhamuje ją powietrze. Wzór przesuwa się
@@ -26,8 +26,13 @@ export function czasSpadania(tor, vk, v0 = 3) {
   const t = [0]; let v = v0; for (let i = 1; i < tor.length; i++) { const a = tor[i - 1], b = tor[i], d = Math.hypot(...a.map((q, k) => q - b[k])), h = a[a.length - 1] - b[b.length - 1], ile = Math.max(1, Math.ceil(d / 4)); let s = 0; for (let k = 0; k < ile; k++) { const v1 = v, spad = G * (h / Math.max(d, .01)) * (1 - (v / vk) ** 2); v = Math.max(3, Math.sqrt(Math.max(9, v * v + 2 * spad * d / ile)) * (h < d * .12 ? .995 : 1)); s += 2 * d / ile / (v + v1); } t.push(t[i - 1] + s); } return t;
 }
 
-/** Siatka wody: A = (x − X0, g, h, u), B = (droga, τ, brzeg −1…1, rodzaj + ziarno / 64), N = (normalna w ramie, moc). Bez indeksu nie ma zapasu: jest indeks. */
-export function siatkaWody(D, uklad) {
+/** Droga Welonu w projekcie [m]: krótszy, ze źródła, dostaje tę samą miarę od krawędzi do stopy, więc strugi, pył i mgła u dołu zostają bez zmian. */
+const DROGA_WELONU = 5780.8;
+/** Słup wody w ramieniu źródła: jak szybko pchają go pompy [m/s] i jaką miarę spadku dostaje — zbita tafla z płynącymi strugami. */
+const W_GORE = 58, ZBITA = 70;
+
+/** `welon` — źródło nad dużą Ziemią albo null. Siatka wody: A = (x − X0, g, h, u), B = (droga, τ, brzeg −1…1, rodzaj + ziarno / 64), N = (normalna w ramie, moc). Bez indeksu nie ma zapasu: jest indeks. */
+export function siatkaWody(D, uklad, welon = null) {
   const w = D.opis.wodospady, X0 = uklad.X0, A = [], B = [], N = [], kawalki = [];
   const plat = (kol, wier, punkt, klucz) => { const o = A.length / 4, ix = []; for (let j = 0; j < wier; j++) for (let i = 0; i < kol; i++) { const q = punkt(i, j); A.push(q.x - X0, q.g, q.h, q.u); B.push(q.s, q.t, q.e, q.r); N.push(...q.n, q.m ?? 1); } for (let j = 0; j < wier - 1; j++) for (let i = 0; i < kol - 1; i++) { const a = o + j * kol + i; ix.push(a, a + 1, a + kol + 1, a, a + kol + 1, a + kol); } kawalki.push({ g: klucz, ix }); };
   const gest = (tor, naj) => { const wy = [tor[0]]; for (let i = 1; i < tor.length; i++) { const a = tor[i - 1], b = tor[i], n = Math.max(1, Math.ceil(Math.hypot(...a.map((q, k) => q - b[k])) / naj)); for (let k = 1; k <= n; k++) wy.push(a.map((q, z) => q + (b[z] - q) * k / n)); } return wy; };
@@ -37,16 +42,26 @@ export function siatkaWody(D, uklad) {
     plat(k.s.length, tor.length, (i, j) => { const [x, g] = k.s[i], [nx, ng] = k.n[i], [o, h] = tor[j], p = tor[Math.max(0, j - 1)], q = tor[Math.min(tor.length - 1, j + 1)], dz = p[1] - q[1], dn = q[0] - p[0], l = Math.hypot(dz, dn) || 1; return { x: x + nx * o, g: g + ng * o, h, u: k.d[i], s: s[j], t: t[j], e: r === R_.prog ? Math.max(0, 1 - k.d[i] / 6) + Math.max(0, 1 - (dl - k.d[i]) / 6) : 2 * k.d[i] / dl - 1, r: r + z / 64, n: [nx * dz / l, -ng * dz / l, dn / l] }; }, k.s[0][1]);
   });
   // ── Smugi: wstęgi wzdłuż toru w przestrzeni. Potok zamiast normalnej niesie kierunek w poprzek, bo z daleka się poszerza ──
-  const wstega = (P0_, szer0, r, z, { kol = 5, bok = null, wyp = 0, odsun = [0, 0], naj = 60, moc = 1, v0 = 3 } = {}) => {
+  const wstega = (P0_, szer0, r, z, { kol = 5, bok = null, wyp = 0, odsun = [0, 0], naj = 60, moc = 1, v0 = 3, miara = 0 } = {}) => {
     const rozne = P0_.map((p, i) => i === 0 || Math.hypot(p[0] - P0_[i - 1][0], p[1] - P0_[i - 1][1], p[2] - P0_[i - 1][2]) > .5), P = P0_.filter((_, i) => rozne[i]), szer = szer0.filter((_, i) => rozne[i]);      // powtórzony punkt nie ma kierunku
     const T = gest(P.map((p, i) => [...p, szer[i]].map((q, k) => (k === 2 ? szer[i] : k === 3 ? p[2] : q))), naj), xyz = T.map((q) => [q[0], q[1], q[3]]), t = czasSpadania(xyz, KONCOWA[r] ?? 60, v0); let s = 0; const S = xyz.map((q, i) => (i ? (s += Math.hypot(q[0] - xyz[i - 1][0], q[1] - xyz[i - 1][1], q[2] - xyz[i - 1][2])) : 0));
+    if (miara) { const k = miara / S[S.length - 1]; for (let i = 0; i < S.length; i++) S[i] *= k; }
     const kier = bok ?? (() => { const a = P[0], b = P.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; })();
     plat(kol, T.length, (i, j) => { const u = 2 * i / (kol - 1) - 1, b = kier, sz = T[j][2], a = xyz[Math.max(0, j - 1)], c = xyz[Math.min(T.length - 1, j + 1)], st = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n0 = [b[1] * st[2], -b[0] * st[2], b[0] * st[1] - b[1] * st[0]], l = Math.hypot(...n0) || 1, zn = n0[2] < 0 ? -1 : 1, n = n0.map((q) => q / l * zn), w_ = wyp * (1 - u * u), nn = [n[0] + b[0] * u * .55, n[1] + b[1] * u * .55, n[2]], m = Math.hypot(...nn) || 1; return { x: xyz[j][0] + b[0] * u * sz + n[0] * w_ + odsun[0], g: xyz[j][1] + b[1] * u * sz + n[1] * w_ + odsun[1], h: xyz[j][2] + n[2] * w_, u: u * sz, s: S[j], t: t[j], e: u, r: r + z / 64, n: r === R_.potok ? [b[0], -b[1], 0] : [nn[0] / m, -nn[1] / m, nn[2] / m], m: typeof moc === 'function' ? moc(S[j], (a[2] - c[2]) / Math.max(1, Math.hypot(c[0] - a[0], c[1] - a[1]))) : moc }; }, xyz[0][1]);
   };
+  // Słup wody w ramieniu źródła: przednie dwie trzecie walca, od strony otwarcia kanału. Czas rośnie ku górze, więc strugi wędrują w stronę misy.
+  const slup = ({ p, r }, wglab, z) => {
+    const n = p.length, KOL = 11, kier = (i, k) => p[Math.min(n - 1, i + 1)][k] - p[Math.max(0, i - 1)][k], S = [0]; for (let i = 1; i < n; i++) S.push(S[i - 1] + Math.hypot(...p[i].map((q, k) => q - p[i - 1][k])));
+    plat(KOL, n, (i, j) => {
+      const t = [0, 1, 2].map((k) => kier(j, k)), lt = Math.hypot(...t), T = t.map((q) => q / lt), F0 = [-wglab[0], -wglab[1], 0], c = F0[0] * T[0] + F0[1] * T[1], f = F0.map((q, k) => q - c * T[k]), lf = Math.hypot(...f), F = f.map((q) => q / lf), B_ = [F[1] * T[2] - F[2] * T[1], F[2] * T[0] - F[0] * T[2], F[0] * T[1] - F[1] * T[0]];
+      const u = 2 * i / (KOL - 1) - 1, a = u * 2.1, e = F.map((q, k) => q * Math.cos(a) + B_[k] * Math.sin(a)); return { x: p[j][0] + e[0] * r[j], g: p[j][1] + e[1] * r[j], h: p[j][2] + e[2] * r[j], u: a * r[j], s: ZBITA, t: S[j] / W_GORE, e: u * .8, r: R_.kurtyna + z / 64, n: [e[0], -e[1], e[2]], m: 1 };
+    }, p[n >> 1][1]);
+  };
   const grupa = (r) => w.smugi.filter((q) => q.r === r);
   // Welon: w projekcie trzynaście pasów obok siebie. W grze trzy tafle jedna za drugą i szeroka zasłona pyłu, więc ma grubość i z boku.
-  const W = grupa('welon'), sr = W[Math.floor(W.length / 2)], pol = Math.max(...W.map((q) => Math.abs(q.p[0][0] - sr.p[0][0]))) + sr.w[0], P0 = sr.p.map((p) => p), szW = (m, k) => P0.map((_, i) => pol * m + (k * i / (P0.length - 1)));
-  [[1.10, 210, 0, R_.welonMgla, 40, 1], [.96, 60, 22, R_.welon, 3, .86], [.84, 46, 4, R_.welon, 21, .62], [.62, 40, -14, R_.welon, 37, .55], [1.0, 150, -34, R_.welonMgla, 52, .8]].forEach(([m, k, og, r, z, moc]) => wstega(P0, szW(m, k), r, z, { kol: 13, bok: [1, 0], wyp: -26, odsun: [0, og], naj: 150, v0: 6, moc }));
+  const W = grupa('welon'), sr = W[Math.floor(W.length / 2)], Zr = welon?.spadek, pol = Zr ? Zr.pol : Math.max(...W.map((q) => Math.abs(q.p[0][0] - sr.p[0][0]))) + sr.w[0], P0 = (Zr ?? sr).p.map((p) => p), [gx, gg] = Zr ? Zr.wglab : [0, 1], szW = (m, k) => P0.map((p, i) => pol * m + k * (Zr ? Math.max(0, P0[0][2] - p[2]) / (P0[0][2] - P0.at(-1)[2]) : i / (P0.length - 1)));
+  [[1.10, 210, 0, R_.welonMgla, 40, 1], [.96, 60, 22, R_.welon, 3, .86], [.84, 46, 4, R_.welon, 21, .62], [.62, 40, -14, R_.welon, 37, .55], [1.0, 150, -34, R_.welonMgla, 52, .8]].forEach(([m, k, og, r, z, moc]) => wstega(P0, szW(m, k), r, z, { kol: 13, bok: Zr ? Zr.bok : [1, 0], wyp: -26, odsun: [gx * og, gg * og], naj: 150, v0: 6, moc, miara: Zr ? DROGA_WELONU : 0 }));
+  if (welon) welon.slupy.forEach((q, nr) => slup(q, welon.spadek.wglab, 7 + nr * 24));
   // Kurtyna: dziewięć pasów projektu to jedna tafla, za nią druga, głębsza; na półkach trzy liny kaskady
   const Kt = grupa('kurtyna'), ks = Kt[4], ka = Kt[0].p[0], kb = Kt[8].p[0], kd = Math.hypot(kb[0] - ka[0], kb[1] - ka[1]), bokK = [(kb[0] - ka[0]) / kd, (kb[1] - ka[1]) / kd], szK = ks.p.map(() => kd / 2 + 34), wGlab = [ks.p.at(-1)[0] - ks.p[0][0], ks.p.at(-1)[1] - ks.p[0][1]], lG = Math.hypot(...wGlab);
   wstega(ks.p, szK, R_.kurtyna, 9, { kol: 25, bok: bokK, naj: 26, v0: 5 }); wstega(ks.p, szK.map((q) => q * .97), R_.kurtyna, 29, { kol: 25, bok: bokK, naj: 30, v0: 5, odsun: [wGlab[0] / lG * 7, wGlab[1] / lG * 7], moc: .75 });
@@ -82,6 +97,7 @@ export function siatkaWody(D, uklad) {
     for (let d = 4; d < dl - 3; d += prog ? 12 : 8) { let i = 0; while (i < n - 2 && k.d[i + 1] < d) i++; const f = (d - k.d[i]) / Math.max(1, k.d[i + 1] - k.d[i]), x = k.s[i][0] + (k.s[i + 1][0] - k.s[i][0]) * f, g = k.s[i][1] + (k.s[i + 1][1] - k.s[i][1]) * f, o = st[0] + 2 + 7 * los(nk + 3); klab(x + k.n[i][0] * o, g + k.n[i][1] * o, st[1] + .5, 5.5 + 4 * los(nk + 5), .62, Math.min(17, 5 + spad * .10) * (.6 + .7 * los(nk + 6))); }
   });
   grupa('kaskada').forEach((q, i) => { const [x, g] = q.p.at(-1), r = 120, z = 15; plat(z, 3, (a, j) => { const f = 2 * Math.PI * a / (z - 1), R = [8, 62, r][j]; return { x: x + Math.cos(f) * R, g: g + Math.sin(f) * R, h: -2150.6, u: f * 60, s: j / 2, t: 0, e: 0, r: R_.piana + (i * 9 % 61) / 64, n: [0, 0, 1], m: .85 }; }, g); });
+  if (welon) for (const { p } of welon.slupy) { const [x, g, h] = p[p.length - 1], [a, b] = welon.spadek.wglab; klab(x, g, h + 16, 62, .34); klab(x + a * 40, g + b * 40, h + 10, 48, .30); }      // kipiel, gdzie słup wpada do misy
   // z kanału patrzy się ku planecie, więc dalsze (większe g) idą pierwsze
   kawalki.sort((a, b) => b.g - a.g); return { A: Float32Array.from(A), B: Float32Array.from(B), N: Float32Array.from(N), ix: Uint32Array.from(kawalki.flatMap((q) => q.ix)), kolnierz: w.kolnierz };
 }
@@ -151,8 +167,8 @@ export function materialWodospadow({ W, T, X0, kolnierz, piksel }) {
   mat.map = mat.alphaMap = null; return mat;
 }
 
-export function utworzWodospady({ D, uklad, W, T }) {
-  const q = siatkaWody(D, uklad), g = new THREE.BufferGeometry(), n = q.A.length / 4, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = q.A[i * 4]; p[i * 3 + 1] = q.A[i * 4 + 1]; p[i * 3 + 2] = q.A[i * 4 + 2]; }
+export function utworzWodospady({ D, uklad, W, T, welon = null }) {
+  const q = siatkaWody(D, uklad, welon), g = new THREE.BufferGeometry(), n = q.A.length / 4, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) { p[i * 3] = q.A[i * 4]; p[i * 3 + 1] = q.A[i * 4 + 1]; p[i * 3 + 2] = q.A[i * 4 + 2]; }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('spadA', new THREE.BufferAttribute(q.A, 4)); g.setAttribute('spadB', new THREE.BufferAttribute(q.B, 4)); g.setAttribute('spadN', new THREE.BufferAttribute(q.N, 4)); g.setIndex(new THREE.BufferAttribute(q.ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const piksel = uniform(.001).setName('mbSpadPiksel').setGroup(renderGroup), m = new THREE.Mesh(g, materialWodospadow({ W, T, X0: uklad.X0, kolnierz: q.kolnierz, piksel })); m.name = 'RingStocznia:B:morze:spadająca woda'; m.renderOrder = 2; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; const stan = { trojkaty: q.ix.length / 3, rysunki: 0 };
   return { siatki: [m], stan, klatka(oko, widok) { piksel.value = 2 * Math.tan(widok.fov * Math.PI / 360) / Math.max(400, widok.wiersze); m.visible = true; stan.rysunki = 1; }, ukryj() { m.visible = false; stan.rysunki = 0; }, dispose() { g.dispose(); m.material.dispose(); } };

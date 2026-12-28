@@ -1,4 +1,4 @@
-// PALMA NOVA: EGZEMPLARZE RUCHOME ZESTAWU — atrakcje parku, gondole Koła i statki z rozkładu. Miejsca liczą czyste moduły z czasu
+// PALMA NOVA: EGZEMPLARZE RUCHOME ZESTAWU — atrakcje parku, gondole Koła, wirniki źródła Welonu i statki z rozkładu. Miejsca liczą czyste moduły z czasu
 // (`src/game/miastoB/park.js`, `ruch.js`), rysują je te same bufory i materiały co całe miasto (`zestaw.js`), tylko z własną listą.
 //
 //   const zr = await wczytajZrodla(uklad), spis = spiszRuchome(modele, zr);      przed `ustawEgzemplarze`: ile wierszy zostawić, które modele pominąć
@@ -9,15 +9,17 @@
 import { nowaPoza, utworzPark } from '../../game/miastoB/park.js';
 import { utworzRameToru } from '../../game/miastoB/kolejka.js';
 import { KONIEC_LINII, POZA, pozaDoTablicy, STATKI, utworzRuch } from '../../game/miastoB/ruch.js';
+import { maZrodloWelonu, utworzWirniki } from '../../game/miastoB/welon.js';
 import { utworzListy } from './zestawListy.js';
 
 // AGENT: adres jako szablon z `import.meta.url` w jednym wyrażeniu: tak rozpoznaje go Vite i pakuje katalog do wydania.
 const adres = (nazwa) => new URL(`../../../assets/terra-nova/miasto-b/${nazwa}`, import.meta.url);
 
-/** → { park, statki, braki }: moduły ruchu gotowe do użycia. Brak pliku albo błąd rozkładu wyłącza tylko swoją część. */
+/** → { park, welon, statki, braki }: moduły ruchu gotowe do użycia. Brak pliku albo błąd rozkładu wyłącza tylko swoją część. */
 export async function wczytajZrodla(uklad) {
-  const wy = { park: null, statki: null, braki: [] };
+  const wy = { park: null, welon: null, statki: null, braki: [] };
   try { const r = await fetch(adres('park-tory.json')); if (!r.ok) throw new Error('park-tory.json ' + r.status); wy.park = utworzPark(await r.json()); } catch (e) { wy.braki.push('ruch parku: ' + (e?.message ?? e)); }
+  if (maZrodloWelonu(uklad.orbita)) try { const r = await fetch(adres('welon.json')); if (!r.ok) throw new Error('welon.json ' + r.status); wy.welon = utworzWirniki((await r.json()).wirniki); } catch (e) { wy.braki.push('wirniki Welonu: ' + (e?.message ?? e)); }
   try { wy.statki = utworzRuch(uklad); } catch (e) { wy.braki.push('statki: ' + (e?.message ?? e)); }
   return wy;
 }
@@ -25,7 +27,7 @@ export async function wczytajZrodla(uklad) {
 /** Które egzemplarze się ruszają: [{ zrodlo, id, nr, model }] w kolejności modeli; `pomin` — modele, których miejsc z zestawu już nie trzeba. */
 export function spiszRuchome(modele, zrodla) {
   const lista = [], pomin = new Set(), ma = new Map(modele.map((m, i) => [m.id, i]));
-  for (const zrodlo of [zrodla.park, zrodla.statki]) if (zrodlo) for (const id of zrodlo.idy) {
+  for (const zrodlo of [zrodla.park, zrodla.welon, zrodla.statki]) if (zrodlo) for (const id of zrodlo.idy) {
     const model = ma.get(id); if (model === undefined) continue; if (modele[model].ruch && modele[model].ruch.rodzaj !== 'rejs') pomin.add(id);
     for (let nr = 0; nr < zrodlo.ile(id); nr++) lista.push({ zrodlo, id, nr, model });
   }
@@ -45,7 +47,7 @@ export function utworzRuchome({ modele, spis, uklad, dane, od, wspolne }) {
     const m = modele[q.model]; E.model[i] = lokalny.get(q.model); D[i * 16 + 3] = q.model; SR.set([...m.srodek, m.r], i * 4);
     if (q.zrodlo.rodzaj) { const st = q.zrodlo.statek(q.id, q.nr); statki.push({ id: q.id, nr: q.nr, rodzaj: q.zrodlo.rodzaj(q.id), S: st.S, faza: st.faza, i }); }
   });
-  const rzeczy = spis.lista.map((q, i) => ({ ...q, i })).filter((q) => !q.zrodlo.rodzaj), fazy = Float64Array.from(statki, (q) => q.faza);
+  const rzeczy = spis.lista.map((q, i) => ({ ...q, i })).filter((q) => !q.zrodlo.rodzaj), zrodlaRzeczy = [...new Set(rzeczy.map((q) => q.zrodlo))], fazy = Float64Array.from(statki, (q) => q.faza);
   // łodzie z zestawu mają krótki kilwater w szkle: na rozkładzie ciągnie go `ruch.js`, prawdziwym torem
   const modeleR = uzyte.map((i) => (modele[i].ruch?.rodzaj === 'rejs' ? { ...modele[i], szklo: null } : modele[i])), { L, przebuduj } = utworzListy(modeleR, E, { ...wspolne, numer: od });
   const wyP = nowaPoza(), SK = new Float64Array(1), q = new Float64Array(POZA.ILE);
@@ -65,7 +67,7 @@ export function utworzRuchome({ modele, spis, uklad, dane, od, wspolne }) {
     D[o] = q[0]; D[o + 1] = q[1]; D[o + 2] = q[2]; D[o + 4] = x; D[o + 5] = y; D[o + 6] = z; D[o + 7] = w; D[o + 8] = D[o + 9] = D[o + 10] = SK[0]; kula(i);
   }
   function parkWRuchu() {
-    if (rzeczy.length) rzeczy[0].zrodlo.chwila(CH[0]);
+    for (let k = 0; k < zrodlaRzeczy.length; k++) zrodlaRzeczy[k].chwila(CH[0]);
     for (let k = 0; k < rzeczy.length; k++) { const p = rzeczy[k], wy = p.zrodlo.pozaTeraz(p.id, p.nr, wyP); q[0] = wy.x; q[1] = wy.g; q[2] = wy.h; q[3] = wy.xx; q[4] = wy.xg; q[5] = wy.xh; q[6] = wy.yx; q[7] = wy.yg; q[8] = wy.yh; q[9] = wy.zx; q[10] = wy.zg; q[11] = wy.zh; SK[0] = wy.widac ? wy.skala : 0; wiersz(p.i); }
   }
   function statkiWRuchu() {

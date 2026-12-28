@@ -7,6 +7,7 @@
 // „z progiem”, a shader dzieli piksele szumem według bieżącej odległości (`maskaZestawu`). Pas list jest szerszy od pasa shadera o drogę oka
 // między przebudowami, więc obraz nigdy nie zależy od chwili przebudowy: to jest histereza.
 import { BULWAR_GRANICY } from '../../game/miastoB/morzeDane.js';
+import { maZrodloWelonu, modelZrodla } from '../../game/miastoB/welon.js';
 
 export const SKOK = 45, OBROT = .055, CZAS_RUCHU = 6, PAS = .07;
 /** Ile liczb u32 ma rekord drawIndexedIndirect i ile bitów numeru egzemplarza niesie wpis listy (wyżej poziom). */
@@ -19,8 +20,9 @@ function naWodzie(G, [x, g, , obrot = 0, , R = 0]) {
   const Z = -(BULWAR_GRANICY + 26); if (!R) return G.odleglosc(x, g) < Z;
   const k = obrot * Math.PI / 180, cx = x - Math.sin(k) * R, cg = g + Math.cos(k) * R; for (let i = 0; i < 16; i++) if (G.odleglosc(cx + Math.cos(i * Math.PI / 8) * R, cg + Math.sin(i * Math.PI / 8) * R) > Z) return false; return true;
 }
-/** `pomin` — modele, których miejsca liczy co klatkę `ruchome.js`; `zapas` — ile wierszy w `dane` zostaje na nie za egzemplarzami nieruchomymi. */
-export function ustawEgzemplarze(modele, miejsca_, uklad, { pomin = null, zapas = 0 } = {}) {
+/** Źródło Welonu stoi tylko nad dużą Ziemią. `pomin` — modele, których miejsca liczy co klatkę `ruchome.js`; `zapas` — ile wierszy w `dane` zostaje na nie za egzemplarzami nieruchomymi. */
+export function ustawEgzemplarze(modele, wszystkie, uklad, { pomin = null, zapas = 0 } = {}) {
+  const miejsca_ = maZrodloWelonu(uklad.orbita) ? wszystkie : new Map([...wszystkie].filter(([id]) => !modelZrodla(id)));
   const G = uklad.granica, miejsca = G ? new Map([...miejsca_].filter(([id]) => !pomin?.has(id)).map(([id, t]) => [id, modele.find((m) => m.id === id)?.ruch?.rodzaj === 'rejs' ? t.filter((w) => naWodzie(G, w)) : t])) : pomin ? new Map([...miejsca_].filter(([id]) => !pomin.has(id))) : miejsca_;
   let n = 0; for (const m of modele) n += miejsca.get(m.id)?.length ?? 0;
   const E = { n, poz: new Float64Array(n * 3), r: new Float64Array(n), skala: new Float32Array(n), model: new Uint16Array(n), dane: new Float32Array((n + zapas) * 16), ruch: new Uint8Array(n), start: new Float64Array(n * 3), sr: new Float32Array(n * 3) };

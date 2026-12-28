@@ -13,6 +13,7 @@ import { KATALOG, kadrGry, scenaB, wgslSiatek } from '../scripts/miastoB-scena.m
 import { naprawZwroty, spakuj } from '../scripts/miastoB-gry.mjs';
 import { gotowe } from '../scripts/tor21-gry.mjs';
 import { BITY_NUMERU, PAS, REKORD, RUCH, SKOK, utworzListy } from '../src/3d/miastoB/zestawListy.js';
+import { modelZrodla } from '../src/game/miastoB/welon.js';
 import { CIEN_B, cienCpu, mapaCieniaB } from '../src/3d/miastoB/cienMiastaB.js';
 
 const M = JSON.parse(fs.readFileSync(path.join(KATALOG, 'miasto-b.json'), 'utf8')), S = await scenaB(), { z, uklad, W } = S, E = z.egzemplarze, L = z.listy, MIEJSCA = [0, 3000, 6000, 9000, 12000, 16000, 21000, 27000];
@@ -28,7 +29,7 @@ test('manifest: pliki się zgadzają, bufory leżą w swoich plikach, rozstawien
   let n = 0; for (const [cz, r] of Object.entries(M.rozstaw)) for (const [id, t] of Object.entries(r)) for (const w of t) {
     n++; const [x, g, h, , sk = 1] = w; assert.ok(w.length >= 6 && w.every(Number.isFinite), `${cz}/${id}`); assert.ok(x > -2500 && x < 39500 && g > -1500 && g < 13000 && h > -2700 && h < 8500, `${cz}/${id} poza miastem: ${w.slice(0, 3)}`); assert.ok(sk > .02 && sk < 20, `${cz}/${id}: skala ${sk}`);
   }
-  const stoi = Object.values(M.rozstaw).flatMap((r) => Object.entries(r)).filter(([id]) => M.modele[id] && !['modul', 'obreg'].includes(M.modele[id].ruch?.rodzaj)).reduce((s, [, t]) => s + t.length, 0); assert.equal(E.n, stoi); assert.ok(z.ruchome.n > 290, `ruchome ${z.ruchome.n}`); assert.ok(n > 500 && E.n < 1 << BITY_NUMERU);      // ruchome mają osobną listę
+  const stoi = Object.values(M.rozstaw).flatMap((r) => Object.entries(r)).filter(([id]) => M.modele[id] && !modelZrodla(id) && !['modul', 'obreg'].includes(M.modele[id].ruch?.rodzaj)).reduce((s, [, t]) => s + t.length, 0); assert.equal(E.n, stoi); assert.ok(z.ruchome.n > 290, `ruchome ${z.ruchome.n}`); assert.ok(n > 500 && E.n < 1 << BITY_NUMERU);      // ruchome mają osobną listę, a źródło Welonu stoi tylko nad dużą Ziemią
 });
 
 test('wczytane siatki: indeksy w zakresie, normalne po odpakowaniu zgodne z nawinięciem, trójkąty niezerowe', () => {

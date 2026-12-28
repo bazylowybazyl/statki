@@ -56,11 +56,11 @@ export function lunaMiasta(W, X0 = 18400) {
 }
 
 // ── Światła w powietrzu: Welon i hologramy ──
-/** Tablice świateł odbijanych jako słupy: A = (x − X0, g, pół szerokości, moc), B = (h0, h1, 1 — oświetlone Słońcem, —), C = barwa. */
-export function utworzSwiatlaPowietrza(uklad) {
+/** `welon` — źródło nad dużą Ziemią (`welon.json`): słup wody jest wtedy węższy i niższy. Tablice świateł odbijanych jako słupy: A = (x − X0, g, pół szerokości, moc), B = (h0, h1, 1 — oświetlone Słońcem, —), C = barwa. */
+export function utworzSwiatlaPowietrza(uklad, welon = null) {
   const w = () => Array.from({ length: SWIATEL_NAJ }, () => new THREE.Vector4(0, 0, 0, 0)), A = w(), B = w(), C = w(), ile = uniform(1, 'int').setName('mbSwiatelIle').setGroup(renderGroup), [px, pg] = uklad.dane.palma.szczyt; let zrodlo = null;
   // Welon spada za palmą przed niebem: w dzień biały od Słońca, w nocy ledwo świeci
-  A[0].set(px + 700 - uklad.X0, pg + 3720, 300, 1); B[0].set(1400, 7100, 1, 0); C[0].set(.10, .16, .20, 0);
+  A[0].set(px + 700 - uklad.X0, pg + 3720, welon ? welon.spadek.pol + 25 : 300, 1); B[0].set(1400, welon ? welon.warga : 7100, 1, 0); C[0].set(.10, .16, .20, 0);
   return {
     ile, a: uniformArray(A).setName('mbSwiatlaA'), b: uniformArray(B).setName('mbSwiatlaB'), c: uniformArray(C).setName('mbSwiatlaC'),
     /** `lista` — `odbicia` części „hologramy” (umowa w grze, „Woda i światło”). */
