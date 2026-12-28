@@ -73,13 +73,14 @@ const SUFITY = {
   'import:src/game/tor21/profilToru.js': 7, // 2026-12-28 ląd szerokiego ringu: wysokość toru głównego: szyny, filary, tunele i wykop w terenie z tej samej liczby co rdzeń, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/podpory.js': 2, // 2026-12-27 ląd szerokiego ringu: filary toru głównego z mapy lądu, czysta geometria, klasa A
   'import:src/game/ringSzeroki/doki.js': 3, // 2026-12-28 miasto wojskowe na lądzie ringu: linie nabrzeży i odcinek bez gruntu, wspólne z terenem rdzenia, czyste funkcje i stałe, klasa A
-  'import:src/game/ringSzeroki/miastoDomy.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: miejsca domów, wież i sprzętu z ziarna, te same co w zderzeniach, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoBryly.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: wymiary kopuły i pylonów do odbicia w wodzie, stałe, klasa A
+  'import:src/game/ringSzeroki/miastoDomy.js': 3, // 2026-12-28 miasto wojskowe na lądzie ringu: miejsca domów, wież i sprzętu z ziarna, te same co w zderzeniach, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoBarwy.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: barwy dzielnic i tabela kwartałów dla karty, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoStale.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: siatka ulic, tarasów i nabrzeży liczona z układu, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoOsie.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: osie ulic w tabeli, którą czyta karta, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoKwartal.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: kratka ulic na dachu ta sama, przy której stoją domy, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoModele.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: zapis wierzchołka wspólny z eksportem modeli, czyste funkcje i stałe, klasa A
-  'import:src/game/ringSzeroki/miastoWojsko.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: szerokości alei i ulic z układu miasta, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoWojsko.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: szerokości alei i ulic z układu miasta, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/drzewa.js': 1, // 2026-12-27 ląd szerokiego ringu: wybór kęp drzew wokół oka, czysta funkcja, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
   'import:src/game/ringStocznia/coStoi21.js': 1, // P21, co stoi w przęśle ringu: jedna decyzja dla obrazu i kolizji (w miejsce orbita21, bramy21, dzielnice21, krawedziePrzerwy21 i przerwa21 w przesla21.js), klasa A

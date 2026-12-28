@@ -137,7 +137,7 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/ringSzeroki/krainy.js': 'A',
   'src/game/ringSzeroki/podpory.js': 'A',
   'src/game/ringSzeroki/doki.js': 'A',
-  'src/game/ringSzeroki/miastoDomy.js': 'A',
+  'src/game/ringSzeroki/miastoBryly.js': 'A', 'src/game/ringSzeroki/miastoDomy.js': 'A',
   'src/game/ringSzeroki/miastoBarwy.js': 'A',
   'src/game/ringSzeroki/miastoStale.js': 'A',
   'src/game/ringSzeroki/miastoOsie.js': 'A',

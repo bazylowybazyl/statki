@@ -1,6 +1,6 @@
 // BRYŁY KONSTRUKCJI RINGU (czyste): każdy moduł w czterech szczegółowościach, liczony z przekrojów. Układ modułu: x wzdłuż ringu [km] od jego osi, y = bok od
 // osi kanału, z jak w świecie; gięcie do obręczy robi obraz. Barwy i kody powierzchni: `TWORZYWA`. `det`: 0 z bliska, 1 średnio, 2 z daleka, 3 na horyzont.
-import { ARTERIE, GRODZ_Z, KOLUMNA, LUK_NAD_KOLEJA, ODNOGA, PASY, PRETY_BRAMY, ROGI, ROGI_PODPORY, WARGA, brzegSciany } from './konstrukcja.js';
+import { ARTERIE, GRODZ_Z, WIERZCH_GRODZI, KOLUMNA, LUK_NAD_KOLEJA, ODNOGA, PASY, PRETY_BRAMY, ROGI, ROGI_PODPORY, WARGA, brzegSciany } from './konstrukcja.js';
 import { generator, generatorDal, generatorWirnik, glowica, glowiczka, GENERATOR } from './konstrukcjaGenerator.js';
 import { petlaKlamry } from './konstrukcjaPetla.js';
 import { SPOD, TYL, WIERZCH, FILAROW } from './konstrukcjaMaszyny.js';
@@ -77,11 +77,11 @@ export function sciana(krok, det, brama = false, generatorTarczy = false) {
   }
   return B;
 }
-/** Grodź: płaska krawędź obręczy tam, gdzie ściana ma przerwę. Do niej staną doki. */
-export function grodz(krok, det) {
-  const B = new Bufor(), g = GRODZ_Z / 1000, X = szereg(0, krok, det > 1 ? 2 : 8); B.siec(X.map((x) => [[x, 4, -140.9], [x, 4, g + .25], [x, 3.75, g], [x, -6.4, g], [x, -6.68, g + .28], [x, -6.68, -144.4]]), [GRANAT, PORC, GRAFIT, PORC, PORC_C]);
-  if (det < 3) for (const b of [3.9, -6.55]) B.linia([[0, b, g - .01], [krok, b, g - .01]], [[0, 1, 0], [0, 1, 0]], .05, CICHA); if (det > 1) return B;
-  for (let i = 0; i < 7; i++) B.pudlo([(i + .5) * krok / 7 - .35, -6.1, g - .55], [(i + .5) * krok / 7 + .35, 3.5, g], STAL); return B;
+/** Grodź: płaska krawędź obręczy tam, gdzie ściana ma przerwę. Stoją przy niej doki, więc nie wystaje ponad dno ich basenów. `brzeg` [km] — na tylu kilometrach od kolumny basenu jeszcze nie ma i grodź sięga nad taras lądu. */
+export function grodz(krok, det, brzeg = 0) {
+  const B = new Bufor(), g = GRODZ_Z / 1000, wys = WIERZCH_GRODZI.przyKolumnie / 1000, nis = WIERZCH_GRODZI.podDokami / 1000, belki = WIERZCH_GRODZI.belki / 1000, X = brzeg ? [0, brzeg / 2, brzeg, brzeg + .25, (brzeg + krok) / 2, krok] : szereg(0, krok, det > 1 ? 2 : 8); B.siec(X.map((x) => { const w = x <= brzeg && brzeg ? wys : nis; return [[x, 4, -140.9], [x, 4, g + .25], [x, 3.75, g], [x, w + .28, g], [x, w, g + .28], [x, w, -144.4]]; }), [GRANAT, PORC, GRAFIT, PORC, PORC_C]);
+  if (det < 3) for (const [b, x0, x1] of [[3.9, 0, krok], [belki - .15, brzeg, krok], ...(brzeg ? [[wys + .13, 0, brzeg]] : [])]) B.linia([[x0, b, g - .01], [x1, b, g - .01]], [[0, 1, 0], [0, 1, 0]], .05, CICHA); if (det > 1) return B;
+  for (let i = 0; i < 7; i++) B.pudlo([(i + .5) * krok / 7 - .35, (i + .5) * krok / 7 + .4 < brzeg ? -6.1 : belki, g - .55], [(i + .5) * krok / 7 + .35, 3.5, g], STAL); return B;
 }
 /** Zakończenie ściany: przekrój przy kolumnie zwęża się jak dziób i siada na grodzi. x rośnie w stronę przerwy. */
 export function koniecSciany(det) {

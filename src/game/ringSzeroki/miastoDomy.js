@@ -11,6 +11,8 @@ import { OSIE, TOR_Z } from './miastoWojsko.js';
 
 const { PI, round, min, max, sqrt, floor, abs, cos, sin } = Math, TAU = 2 * PI;
 export const BLOK = 64, PUSTE = -1e6;
+/** Los zarezerwowany dla bram nad aleją: ich ściany mają same poziome pasy pięter. */
+export const LOS_BRAMY = 63;
 export const rzecz = (kat, model, los) => (round((kat / TAU - floor(kat / TAU)) * 1024) & 1023) | model << 10 | (los & 63) << 18;
 
 /** Drzewa ogrodów: trzy kępy, z daleka znikają w barwie dachu. */
@@ -69,8 +71,8 @@ function aleje(M, na, stale, los, dr) {
 
 /** To, co stoi zawsze: wieże, bramy, pirsy, sprzęt i statki. → { stale, duze, zielen }: `duze` widać z każdej odległości, `stale` to drobniejszy sprzęt, `zielen` — drzewa przy alejach. */
 export function miejscaStale(M, nr) {
-  const duze = [], stale = [], los = losy(M.ziarno ^ 0x3a5f), na = (L, nazwa, x, y, z, kat = 0) => { const m = nr.get(nazwa); if (m === undefined) throw new Error('Miasto wojskowe: ' + nazwa); L.push(x, y, z, rzecz(kat, m, floor(los() * 64))); };
-  M.wieze.forEach((w, i) => na(duze, 'wieza-' + i, w.x, w.z, w.kwartal < 0 ? w.g : w.g + szczytKwartalu(M.kwartaly[w.kwartal].stopnie) - 3, w.kat));
+  const duze = [], stale = [], los = losy(M.ziarno ^ 0x3a5f), na = (L, nazwa, x, y, z, kat = 0, l = floor(los() * 63)) => { const m = nr.get(nazwa); if (m === undefined) throw new Error('Miasto wojskowe: ' + nazwa); L.push(x, y, z, rzecz(kat, m, l)); };
+  M.wieze.forEach((w, i) => na(duze, 'wieza-' + i, w.x, w.z, w.kwartal < 0 ? w.g : w.g + szczytKwartalu(M.kwartaly[w.kwartal].stopnie) - 3, w.kat, w.rodzaj === 'brama' ? LOS_BRAMY : undefined));
   for (const p of M.pirsy) {
     const h = p.gora ? NAB.gora : NAB.dol, n = floor(p.dl / ODCINEK), a = POL_PIRSU[p.rodzaj], dl = n * ODCINEK, zn = p.ku, kon = p.z - zn * dl / 2, g = zn > 0 ? 0 : PI;
     for (let i = 0; i < n; i++) { const y = p.z + (i - (n - 1) / 2) * ODCINEK; na(duze, 'pirs-' + p.rodzaj, p.x, y, h, g); if (p.rodzaj === 'dworzec') continue; if (los() < .34) na(stale, 'd-pociag', p.x, y, h, 0); if (los() < .65) na(stale, 'd-ciezarowki', p.x, y, h, los() < .5 ? 0 : PI); } na(duze, 'pirs-glowka', p.x, p.z + zn * (dl / 2 + 185), h);

@@ -67,9 +67,19 @@ test('Otwarty tor między miastami portu: gzyms zamiast zatoki, żebra bez palc�
   const s = (OTWARTY_TOR.od + OTWARTY_TOR.do) / 2 + 9000; assert.ok(odstep(s, 0, -7000) > 100); assert.ok(odstep(s, 0, -7600) < 0); assert.ok(odstep(s, 9000, -8000) > 3000, 'pod dawną zatoką jest pusto');
 });
 
+test('Miasto wojskowe: pod basenami doków grodź konstrukcji jest niska, w obrazie i w zderzeniach, a przy kolumnach sięga nad taras', async () => {
+  const { BASENY_PRZERWY, BRZEG_GRODZI, WIERZCH_GRODZI } = await import('../src/game/ringSzeroki/konstrukcja.js'), { BASENY_X, NABRZEZE, S_WOJSKA } = await import('../src/game/ringSzeroki/doki.js');
+  assert.ok(Math.abs(BASENY_PRZERWY.od + R.obwod - (S_WOJSKA - BASENY_X)) < 5 && Math.abs(BASENY_PRZERWY.do + R.obwod - (S_WOJSKA + BASENY_X)) < 5, 'środek miasta się przesunął');
+  assert.ok(LICO - WIERZCH_GRODZI.podDokami < NABRZEZE.dnoDol - 500 && BRZEG_GRODZI.od > 5000 && BRZEG_GRODZI.do > 5000);
+  // Okręt między pirsami: od dna basenu w górę nic nie stoi. Przy kolumnie grodź dalej zamyka ląd.
+  for (let x = -61000; x <= 61000; x += 1500) for (const h of [200, 400, 650, 1200]) for (const z of [-147200, -146300, -145000, -141000]) assert.ok(odstep(S_WOJSKA + x, LICO - h, z) > 300, `x ${x} h ${h} z ${z}: ${odstep(S_WOJSKA + x, LICO - h, z)}`);
+  assert.ok(odstep(S_WOJSKA - 66000, LICO - 400, -145500) < 0 && odstep(S_WOJSKA + 66000, LICO - 400, -145500) < 0); assert.ok(odstep(S_WOJSKA, LICO + 3000, -145500) < 0, 'obręcz pod dokami jest pełna');
+  for (const [id, brzeg] of [['grodz', 0], ['grodz-od', BRZEG_GRODZI.od], ['grodz-do', BRZEG_GRODZI.do]]) for (const g of siatki.get(id)) for (let v = 0; v < g.n; v++) if (g.pos[3 * v] > brzeg + 300) assert.ok(g.pos[3 * v + 1] >= WIERZCH_GRODZI.podDokami - 1, `${id}: ${g.pos[3 * v + 1]}`);
+});
+
 test('Przerwa w dolnej ścianie na doki: całe przęsła, zakończenie po obu stronach, bez wież w środku, brama odnogi zostaje', () => {
   const m = MIASTA_RINGU.find((q) => q.id === 'km-5500'), P = [{ od: m.s - m.pol, do: m.s + m.pol }], jest = (i, id) => modulyPrzesla(i, R.krok, P, true).filter((q) => q.modul === id), i0 = Math.floor((P[0].od - R.s0) / R.krok), i1 = Math.floor((P[0].do - R.s0) / R.krok);
-  for (let i = i0 - 3; i <= i1 + 3; i++) { const w = i >= i0 && i <= i1; assert.equal(przerwaSciany(i, P), w, 'przęsło ' + i); assert.equal(jest(i, 'sciana').length + jest(i, 'sciana-generator').length, w ? 0 : 1); assert.equal(jest(i, 'grodz').length, w ? 1 : 0); assert.equal(jest(i, 'trzon').length, w && i > i0 ? 0 : 1); assert.equal(jest(i, 'tn:baszta').length, w && i > i0 ? 0 : 2); }
+  for (let i = i0 - 3; i <= i1 + 3; i++) { const w = i >= i0 && i <= i1; assert.equal(przerwaSciany(i, P), w, 'przęsło ' + i); assert.equal(jest(i, 'sciana').length + jest(i, 'sciana-generator').length, w ? 0 : 1); assert.equal(jest(i, 'grodz').length, i > i0 && i < i1 ? 1 : 0); assert.equal(jest(i, 'grodz-od').length, i === i0 ? 1 : 0); assert.equal(jest(i, 'grodz-do').length, i === i1 ? 1 : 0); assert.equal(jest(i, 'trzon').length, w && i > i0 ? 0 : 1); assert.equal(jest(i, 'tn:baszta').length, w && i > i0 ? 0 : 2); }
   assert.deepEqual(jest(i0, 'koniec').map((q) => q.lustro), [1]); assert.deepEqual(jest(i1 + 1, 'koniec').map((q) => q.lustro), [-1]); let konce = 0; for (let i = 0; i < ILE_PRZESEL; i++) konce += jest(i, 'koniec').length; assert.equal(konce, 2);
   assert.ok(R.s0 + i0 * R.krok <= P[0].od && R.s0 + (i1 + 1) * R.krok >= P[0].do, 'doki dostają całe miejsce'); const na = [{ od: 2040000, do: 2080000 }]; assert.equal(przerwaSciany(-5, na), false, 'brama odnogi'); assert.equal(przerwaSciany(-4, na), true);
   const w = []; for (let i = 0; i < ILE_PRZESEL; i++) if (przerwaSciany(i)) w.push((R.s0 + (i + .5) * R.krok) % R.obwod); assert.equal(w.length, 5, 'doki miasta wojskowego zajmują pięć przęseł'); const wm = w.map((q) => (q - 41329000) / 1000).sort((p, q) => p - q); assert.ok(wm[0] - R.krok / 2000 < -62 && wm[4] + R.krok / 2000 > 62, 'przerwa ' + wm.map((q) => q | 0));

@@ -23,6 +23,8 @@ export const MIASTA_RINGU = Object.freeze([{ id: 'wojskowe', s: -900000, pol: 60
 export const ZABUDOWA_RINGU = Object.freeze([{ id: 'port', od: -60000, do: 300000 }, { id: 'palma-nova', od: 1840000, do: 2010000 }, ...MIASTA_RINGU.map((m) => ({ id: m.id, od: m.s - m.pol, do: m.s + m.pol }))].map(Object.freeze));
 /** Odcinki, na których dolna ściana robi miejsce na doki: [{ od, do }] [m]. Przerwa obejmuje każde przęsło, którego dotyka. Miasto wojskowe: pięć przęseł, od kolumny 75 km przed środkiem miasta do kolumny 71 km za nim. */
 export const PRZERWY_SCIANY = Object.freeze([{ id: 'wojskowe', od: -962000, do: -842000 }].map(Object.freeze));
+/** Baseny doków w przerwie [m drogi]: od 61,5 km przed środkiem miasta do 61,5 km za nim (`doki.js`: `BASENY_X`, pilnuje test). Między nimi czoło obręczy zajmuje grodź miasta, więc płaska grodź konstrukcji schodzi pod nią. */
+export const BASENY_PRZERWY = Object.freeze({ od: -961790, do: -838790 });
 /** Pół szerokości nogi klamry z zapasem [m] i promień jedynej obręczy, dla której liczy się rozstaw. */
 export const NOGA_KLAMRY = 14000, PROMIEN_RINGU = 6721000;
 
@@ -98,8 +100,12 @@ export const DOLNA_SCIANA = true;
 export const OTWARTY_TOR = Object.freeze({ od: 302720, do: 1623320 });
 export const otwartyTor = (i) => { const R = _RYTM, s = R.s0 + (i + .5) * R.krok, d = s - (OTWARTY_TOR.od + OTWARTY_TOR.do) / 2; return Math.abs(d - Math.round(d / R.obwod) * R.obwod) < (OTWARTY_TOR.do - OTWARTY_TOR.od + R.krok) / 2; };
 const _RYTM = rytmKonstrukcji(PROMIEN_RINGU);
+/** Ile metrów od kolumny do pierwszego basenu na obu końcach przerwy. */
+export const BRZEG_GRODZI = (() => { const { s0, krok } = _RYTM, w = (s) => (s - s0) / krok, a = w(BASENY_PRZERWY.od), b = w(BASENY_PRZERWY.do); return Object.freeze({ od: (a - Math.floor(a)) * krok, do: (Math.ceil(b) - b) * krok }); })();
 /** Dolna krawędź obręczy bez ściany [m]: płaska grodź, do której przylegają doki miast. */
 export const GRODZ_Z = -146400;
+/** Wierzch płaskiej grodzi [m, bok]: `przyKolumnie` sięga nad taras lądu, `podDokami` chowa się pod dnem basenów. `belki` — skąd zaczynają się pionowe belki: niżej niż grodź miasta. */
+export const WIERZCH_GRODZI = Object.freeze({ przyKolumnie: -6680, podDokami: -5200, belki: -1400 });
 /** Ustępstwa lądu dla konstrukcji (`ladKonstrukcji.js`) [m]: `taras` — wysokość lądu przy ścianie, `zejscie` — pas, w którym góry do niej schodzą, `prog` — tyle nad dolną
  *  krawędzią zaczyna się ląd, `spod` — głębokość jego spodu (schowany pod plecami). null: ląd rysuje własną burtę. */
 export const BURTA_KONSTRUKCJI = Object.freeze({ taras: 650, zejscie: Object.freeze([3200, 11500]), prog: 4200, spod: LICO - PLECY + 1000 });

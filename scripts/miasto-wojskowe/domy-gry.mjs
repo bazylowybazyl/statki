@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { MeshoptSimplifier as S } from 'meshoptimizer';
 import { MODELE } from '../../src/game/ringSzeroki/miastoKwartal.js';
-import { STATKI_DOKOW, spakujPlik, spakujSiatke } from '../../src/game/ringSzeroki/miastoModele.js';
+import { STATKI_DOKOW, WYSOKIE, spakujPlik, spakujSiatke } from '../../src/game/ringSzeroki/miastoModele.js';
 await S.ready;
 const DANE = new URL('../../../../.tmp/miasto-wojskowe/dane/modele/', import.meta.url), WY = new URL('../../assets/terra-nova/miasto-w/', import.meta.url); mkdirSync(WY, { recursive: true });
 function czytaj(nazwa, p) {
@@ -33,6 +33,15 @@ function zWierzchu(M) {
   }
   const I = []; for (let t = 0; t < licz.length; t++) if (licz[t] > 1) I.push(M.I[3 * t], M.I[3 * t + 1], M.I[3 * t + 2]); return { ...M, I: Uint32Array.from(I) };
 }
+/** Wysokie domy z daleka: bez osobnych płyt stropów i drobnych części. Uproszczenie rwało je na strzępy, a z kilku kilometrów i tak widać samą bryłę, pasy pięter rysuje shader. Najwyższa płyta zostaje, bo jest dachem. */
+function bezPlyt(M) {
+  const m = new Map(), nr = new Int32Array(M.n), r = []; for (let i = 0; i < M.n; i++) { const k = [0, 1, 2].map((q) => Math.round(M.P[3 * i + q] * 20)).join(); let v = m.get(k); if (v === undefined) { m.set(k, v = r.length); r.push(v); } nr[i] = v; } const f = (a) => { while (r[a] !== a) a = r[a] = r[r[a]]; return a; };
+  for (let t = 0; t < M.I.length; t += 3) { const a = f(nr[M.I[t]]); r[f(nr[M.I[t + 1]])] = a; r[f(nr[M.I[t + 2]])] = a; } const c = new Map(); for (const i of M.I) { const k = f(nr[i]), q = c.get(k) ?? c.set(k, [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]).get(k); for (let a = 0; a < 3; a++) { q[a] = Math.min(q[a], M.P[3 * i + a]); q[a + 3] = Math.max(q[a + 3], M.P[3 * i + a]); } }
+  const L = [...c.values()], zle = new Set(); for (const [k, q] of c) { const w = [q[3] - q[0], q[4] - q[1], q[5] - q[2]], x = (q[0] + q[3]) / 2, y = (q[1] + q[4]) / 2, plyta = w[2] < 1.8 && Math.max(w[0], w[1]) > 7; if (Math.max(...w) < 6 || (plyta && L.some((o) => o[5] > q[5] + 2 && x > o[0] && x < o[3] && y > o[1] && y < o[4]))) zle.add(k); }
+  const I = []; for (let t = 0; t < M.I.length; t += 3) if (!zle.has(f(nr[M.I[t]]))) I.push(M.I[t], M.I[t + 1], M.I[t + 2]); return { ...M, I: Uint32Array.from(I) };
+}
+/** Domy tn2 mają każde okno osobno, z własną barwą. Z daleka ściana dostaje jedną barwę i okna z miejsca (rodzaj 3), dach ciemny kamień: wtedy jest co upraszczać, a ściana jest spokojna. */
+function jednaSciana(M) { const C = M.C.slice(), E = new Float32Array(3 * M.n), S = M.S.slice(); for (let i = 0; i < M.n; i++) C.set(Math.abs(M.N[3 * i + 2]) > .6 ? [.24, .235, .225] : [.44, .43, .40], 4 * i); for (let t = 0; t < M.t; t++) if (S[t] !== 1) S[t] = Math.abs(M.N[3 * M.I[3 * t] + 2]) > .6 ? 0 : 3; return { ...M, C, E, S }; }
 function uprosc(M, cel, blad, flagi) {
   if (M.I.length / 3 <= cel) return M; const A = new Float32Array(9 * M.n); for (let i = 0; i < M.n; i++) A.set([M.N[3 * i], M.N[3 * i + 1], M.N[3 * i + 2], M.C[4 * i], M.C[4 * i + 1], M.C[4 * i + 2], M.E[3 * i], M.E[3 * i + 1], M.E[3 * i + 2]], 9 * i);
 const [I] = S.simplifyWithAttributes(M.I, M.P, 3, A, 9, [.25, .25, .25, .5, .5, .5, .25, .25, .25], null, 3 * cel, blad, flagi); return { ...M, I };
@@ -42,7 +51,7 @@ function zwarta(M) { const nr = new Int32Array(M.n).fill(-1), k = []; for (const
 const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 9000 : 3600, ['Permissive']])], pakiet = []; let razem = [0, 0];
 // Okręt to osobne płyty na szkielecie. Usuwanie małych kawałków (`Prune`) zdjęłoby pancerz i odsłoniło czarne wnętrze.
 for (const [nazwa, a, b, flagi] of lista) {
-  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = STATKI_DOKOW.includes(nazwa) ? zWierzchu(sklej(M)) : sklej(M), Q2 = STATKI_DOKOW.includes(nazwa) ? { ...Q, C: Q.C.map((v, i) => i % 4 < 3 ? Math.max(v, .40) : v) } : Q, L = [uprosc(Q, a, .012, flagi), uprosc(Q2, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) L.forEach((q, nr) => { for (let i = 0; i < 4 * q.n; i++) if (i % 4 < 3) q.C[i] = Math.max(q.C[i], nr ? .40 : .07); });      // z daleka szpary między płytami nie mogą świecić czernią
+  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = STATKI_DOKOW.includes(nazwa) ? zWierzchu(sklej(M)) : sklej(M), Q2 = STATKI_DOKOW.includes(nazwa) ? { ...Q, C: Q.C.map((v, i) => i % 4 < 3 ? Math.max(v, .40) : v) } : Q, L = [uprosc(Q, a, .012, flagi), WYSOKIE.test(nazwa) ? nazwa.startsWith('tn-') ? uprosc(zWierzchu(bezPlyt(sklej(jednaSciana(M)))), 1100, .02, ['Permissive', 'Prune']) : uprosc(zWierzchu(bezPlyt(Q)), 2200, .02, ['Permissive']) : uprosc(Q2, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) L.forEach((q, nr) => { for (let i = 0; i < 4 * q.n; i++) if (i % 4 < 3) q.C[i] = Math.max(q.C[i], nr ? .40 : .07); });      // z daleka szpary między płytami nie mogą świecić czernią
   L.forEach((q, i) => { razem[i] += q.I.length / 3; });
   pakiet.push({ nazwa, front: M.front, poziomy: L.map(spakujSiatke) }); console.log(nazwa.padEnd(26), 'źródło', String(M.t).padStart(7), 'sklejone', String(Q.I.length / 3).padStart(7), '→', L.map((q) => q.I.length / 3 + '/' + q.n).join('  '));
 }

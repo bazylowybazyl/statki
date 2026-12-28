@@ -2,6 +2,7 @@
 // Ściany są spokojne: równa siatka pięter, duże gładkie pola, okna palą się całymi blokami pięter. Okno nie jest wypełniaczem (użytkownik dwa razy odrzucił takie ściany).
 // Miejsce: u wzdłuż ściany, v w górę [m]. `px` — szerokość piksela na ścianie: każdy pas jest uśredniony po pikselu, więc z daleka zostaje odcień, a nie migotanie.
 import { abs, exp, float, floor, fract, max, mix, smoothstep, sqrt, step, vec2, vec3 } from 'three/tsl';
+import { LOS_BRAMY } from '../../../game/ringSzeroki/miastoDomy.js';
 import { CIEPLE, JASNE, ZIMNE, f1, f3, los1, pasCo, pasek } from './swiatlo.js';
 
 export const OKLADZINA = [.715, .680, .625], OKLADZINA2 = [.530, .517, .484], RAMA = [.070, .075, .085], SZYBA = [.026, .046, .060], ZIELEN = [.035, .070, .026];
@@ -11,15 +12,18 @@ const V3 = (c) => vec3(...c), mieszaj = (a, b, t) => mix(a, b, t);
 /** Spoiny płyt A × B m o szerokości `sp`: ułamek piksela na spoinie i odchylenie tonu płyty −.5….5. */
 export function plyty(u, v, A, B, sp, px) { const rz = floor(v.div(B)), x = u.div(A).add(fract(rz.mul(.5))), s = max(pasCo(x.mul(A).add(sp / 2), A, sp, px), pasCo(v.add(sp / 2), B, sp, px)); return [s, mix(los1(vec2(floor(x), rz)).sub(.5), 0, gdy(px, Math.min(A, B)))]; }
 
-/** Bloki zapalonych pięter: dwie warstwy po 14 m na odcinku do 320 m, w nich pojedyncze ciemne piętra. → { pali, barwa, moc } */
-export function pala(u, v, px, los, gesto) {
-  const bl = floor(v.div(28)), sg = floor(u.div(320).add(los1(vec2(bl, los)).mul(5))), odc = f1(mix(step(float(1).sub(gesto), los1(vec2(sg.add(los.mul(3.1)), bl.mul(1.7).add(3)))), gesto, gdy(px, 40))), t = f1(los1(vec2(sg.add(7), bl.add(los))));
-  return { pali: f1(odc.mul(mix(step(.22, los1(vec2(floor(v.div(3.5)).add(sg.mul(5.3)), los.add(6)))), .78, gdy(px, 3.5)))), barwa: f3(mieszaj(V3(CIEPLE), vec3(1, .84, .64), t)), moc: f1(t.mul(.20).add(.16)) };
+/**
+ * Okna wieży i bramy idą za konstrukcją. Co siódme przęsło między żebrami (63 m) to atrium, które świeci równym pionowym pasem przez setki metrów, a co kilkadziesiąt kondygnacji pali się całe
+ * podwójne piętro dookoła. Reszta ściany jest ciemna i spokojna. Losowych plam tu nie ma: użytkownik odrzucił okna użyte jako wypełniacz. → { pali, barwa, moc }
+ */
+export function palaWiezy(u, v, px, los) {
+  const b = f1(floor(u.div(63))), atrium = f1(step(.86, los1(vec2(b, los.add(3)))).mul(step(los, LOS_BRAMY - .5))), vb = f1(v.add(los1(vec2(b, los)).mul(420)).div(448)), odc = f1(floor(vb)), pion = f1(atrium.mul(step(.30, los1(vec2(odc.add(los), b)))).mul(pasek(fract(vb).mul(448), float(14), float(420), px))), sr = f1(mix(pion, .09, gdy(px, 60)));
+  const w = f1(v.add(14).div(196)), pietra = f1(step(.62, los1(vec2(floor(w), los.add(9)))).mul(pasek(fract(w).mul(196), float(0), float(28), px))); return { pali: f1(max(sr, pietra)), barwa: f3(mieszaj(V3(CIEPLE), vec3(1, .86, .68), los1(vec2(los, 4)))), moc: f1(max(sr.mul(.26), pietra.mul(.20))) };
 }
 
 /** Wieża: białe stropy co 14 m, między nimi ciemne szkło z czterema piętrami, białe żebra co 63 m, cicha listwa co 140 m. */
 export function elewacjaWiezy(u, v, px, los) {
-  const strop = f1(pasCo(v.add(4.6), 14, 4.6, px)), zebro = f1(pasCo(u, 63, 4.4, px)), biel = f1(max(strop, zebro)), slup = f1(max(pasCo(u, 4.5, .24, px), pasCo(v, 3.5, .34, px)).mul(biel.oneMinus())), Q = pala(u, v, px, los, .24), [s, t] = plyty(u, v, 21, 14, .3, px);
+  const strop = f1(pasCo(v.add(4.6), 14, 4.6, px)), zebro = f1(pasCo(u, 63, 4.4, px)), biel = f1(max(strop, zebro)), slup = f1(max(pasCo(u, 4.5, .24, px), pasCo(v, 3.5, .34, px)).mul(biel.oneMinus())), Q = palaWiezy(u, v, px, los), [s, t] = plyty(u, v, 21, 14, .3, px);
   const barwa = f3(mieszaj(mieszaj(vec3(.050, .072, .086), vec3(.13, .14, .145), slup), V3(OKLADZINA).mul(t.mul(.08).add(1)).mul(s.mul(.25).oneMinus()), biel)), wPietrze = f1(mix(fract(v.div(3.5)), .5, gdy(px, 3.5)));
   const podStropem = f1(mix(exp(fract(v.div(14)).mul(14).div(-2.2)), .14, gdy(px, 7)));      // światło spod okapu liże górną krawędź stropu
   return { barwa, polysk: f1(biel.oneMinus()), swieci: f3(Q.barwa.mul(biel.oneMinus()).mul(Q.pali).mul(Q.moc).mul(slup.mul(.8).oneMinus()).mul(wPietrze.mul(.45).add(.75)).add(barwa.mul(V3(JASNE)).mul(biel.mul(.17).add(podStropem.mul(.06)))).add(V3(CIEPLE).mul(pasCo(v, 140, .9, px)).mul(.9))) };

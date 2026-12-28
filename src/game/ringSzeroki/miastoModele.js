@@ -8,6 +8,8 @@ import { TWORZYWA_MIASTA } from './miastoBufor.js';
 
 /** Statki przy pirsach: okręty floty i frachtowce portu. */
 export const STATKI_DOKOW = Object.freeze(['aquila', 'pancernik', 'niszczyciel', 'velox', 'm03', 'statek-62', 'statek-96', 'statek-150', 'statek-220']);
+/** Domy, które robią sylwetkę miasta: mają średni poziom bez płyt stropów (`domy-gry.mjs`). Pozostałe za progiem pełnego modelu stają się od razu pudłami z piętrami liczonymi w shaderze. */
+export const WYSOKIE = /^(fala|zespol-terra|wieza-terra|oslona-terra|tn-b[nxwsl]-.*-[wh]-)/;
 /** Dom widoczny z każdej odległości ma co najmniej tyle [m³ obwiedni]. */
 export const CIEZKI = 6e5;
 export const POWIERZCHNIE = Object.freeze({ okna: 0, piętraZMiejsca: 1, FASADA: 2, TECHNIKA: 3, SKORUPA: 4, KOPULA: 5 });

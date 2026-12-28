@@ -60,3 +60,13 @@ test('klej gry: worker dostaje zlecenia, domy wchodzą do sceny, ląd oddaje mie
     for (let i = 0; i < 40; i++) { m.klatka({ position: p, ...c }, i / 60); while (poczta.length) { const q = poczta.shift(); if (!q.wysokie) globalThis.self.onmessage({ data: q }); } } assert.ok(m.obraz.stan.kwartaly > 30, `${m.obraz.stan.kwartaly}`); m.dispose();
   } finally { Object.assign(globalThis, dawne); }
 });
+
+test('pylony w odbiciu kanałów stoją tam, gdzie prawdziwe', async () => {
+  const { PYLONY } = await import('../src/3d/ringSzeroki/miasto/woda.js'), { OSIE } = await import('../src/game/ringSzeroki/miastoWojsko.js'), nr = O.modele.nr.get('pylon'), m = O.A.miejsca.array; let ile = 0;
+  for (let i = 0; i < 4 * 64 * O.U.stale; i += 4) {
+    if (m[i + 2] < -1e5 || (m[i + 3] >> 10 & 255) !== nr) continue; const x = m[i], y = m[i + 1];
+    const kto = [['aleja', OSIE.aleja, x, y], ['dokiG', OSIE.dokiG, y, x], ['dokiD', OSIE.dokiD, y, x]].map(([id, f, p, w]) => { let t = w; for (let q = 0; q < 6; q++) { const s = (f(t + 40) - f(t - 40)) / 80, k = 1 / Math.sqrt(1 + s * s); t = w + (p - f(t)) * s * k * k; } const s = (f(t + 40) - f(t - 40)) / 80; return { id, t, bok: Math.abs(Math.abs(p - f(t)) / Math.sqrt(1 + s * s) - PYLONY.bok) }; }).sort((a, b) => a.bok - b.bok)[0];
+    const r = (kto.t - PYLONY.faza[kto.id]) / PYLONY.co, d = Math.abs(r - Math.round(r)) * PYLONY.co; assert.ok(d < 60, `${kto.id} ${kto.t | 0}: ${d | 0} m`); ile++;
+  }
+  assert.ok(ile > 300, `${ile} pylonów`);
+});

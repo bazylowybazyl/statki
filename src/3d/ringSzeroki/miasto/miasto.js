@@ -5,12 +5,13 @@ import { scalZakresy, zbierzZakres, zbierzZakresy } from '../../zakresyWysylki.j
 import { LICO } from '../../../game/ringSzeroki/wymiary.js';
 import { BLOK, PUSTE, miejscaStale, modeleMiasta, pudlaModeli } from '../../../game/ringSzeroki/miastoDomy.js';
 import { tabelaKwartalow } from '../../../game/ringSzeroki/miastoBarwy.js';
-import { CIEZKI, STATKI_DOKOW } from '../../../game/ringSzeroki/miastoModele.js';
+import { CIEZKI, STATKI_DOKOW, WYSOKIE } from '../../../game/ringSzeroki/miastoModele.js';
 import { siatkaStala, szczytKwartalu } from '../../../game/ringSzeroki/miastoStale.js';
 import { tabelaOsi } from '../../../game/ringSzeroki/miastoOsie.js';
 import { uliceKwartalu } from '../../../game/ringSzeroki/miastoKwartal.js';
 import { KAWALEK, buforyMiasta, geometriaPudel, materialModeli, materialPudel, materialStaly } from './material.js';
 import { uniformyMiasta } from './swiatlo.js';
+import { wiezePrzyPlacu } from './woda.js';
 
 /** Zasięgi [m] przy polu widzenia 50° i 1080 wierszach: domy stoją do `domy`, kwartał zamawia się o `zapas` wcześniej. */
 export const ZASIEG = Object.freeze({ domy: 22000, zapas: 1500, zwolnij: 2600 });
@@ -29,7 +30,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   const r = lad.r, Z = modeleMiasta(domy, M), P = pula(Z.lista), S = siatkaStala(M), st = miejscaStale(M, Z.nr), osie = tabelaOsi(lad.jednostka, s0), nDuze = st.duze.length / (4 * BLOK), nStale = nDuze + (st.stale.length + st.zielen.length) / (4 * BLOK), ileB = nStale + MAX.bloki + MAX.wysokie, miejsca = new Float32Array(4 * BLOK * ileB), bloki = new Uint32Array(ileB), U = uniformyMiasta(), drzewa = Z.nr.get('drzewa-0'), nm = Z.lista.length;
   for (let i = 2; i < miejsca.length; i += 4) miejsca[i] = PUSTE; miejsca.set(st.duze, 0); miejsca.set(st.stale, st.duze.length); miejsca.set(st.zielen, st.duze.length + st.stale.length); U.stale = nStale;
   // Zasięg pełnego i średniego modelu rośnie z jego wielkością, więc wieża i pirs trzymają kształt z daleka, a dom oddaje go szybciej.
-  const blisko = new Float32Array(nm), srednio = new Float32Array(nm), zasiegS = new Float32Array(nm); for (let n = 0; n < nm; n++) { const R = P.rm[n], d = n >= drzewa && n < drzewa + 3; blisko[n] = d ? 700 : STATKI_DOKOW.includes(Z.lista[n].nazwa) ? max(2000, 8 * R) : max(1500, min(24 * R, 30000)); srednio[n] = d ? 6500 : /^(pylon|latarnia|d-)/.test(Z.lista[n].nazwa) ? 170 * R : max(3800, 70 * R);      // smukłe znaki nigdy nie zamieniają się w pudła
+  const blisko = new Float32Array(nm), srednio = new Float32Array(nm), zasiegS = new Float32Array(nm); for (let n = 0; n < nm; n++) { const R = P.rm[n], d = n >= drzewa && n < drzewa + 3; blisko[n] = d ? 700 : STATKI_DOKOW.includes(Z.lista[n].nazwa) ? max(2000, 8 * R) : max(1500, min(24 * R, 30000)); srednio[n] = d ? 6500 : /^(pylon|latarnia|d-)/.test(Z.lista[n].nazwa) ? 170 * R : /^tn-(?!bo)/.test(Z.lista[n].nazwa) && !WYSOKIE.test(Z.lista[n].nazwa) ? blisko[n] : max(3800, 70 * R);      // smukłe znaki nigdy nie zamieniają się w pudła, a zwykły dom robi to od razu: uproszczony z setek płyt wyglądał jak strzępy
     for (let l = 0; l < 2; l++) P.tab[16 * n + 8 * l + 3] = d ? 1e9 : srednio[n];
     // [1] zmienność: 0 — bryła stała, 1 — dom ma własną wysokość, 2 — drzewo własną wielkość; [2] ciężka bryła; [3] dalej niż tyle sprzęt i statki znikają
     const { nazwa } = Z.lista[n], b = Z.lista[n].poziomy[0].pudlo; zasiegS[n] = min(420 * R, srednio[n] > 160 * R ? srednio[n] : 1e9); P.tab[16 * n + 7] = d ? 2 : /^(tn-(?!bo)|fala|zespol|wieza-terra)/.test(nazwa) ? 1 : 0; P.tab[16 * n + 11] = (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - max(0, b[2])) > CIEZKI ? 1 : 0; P.tab[16 * n + 15] = zasiegS[n]; }
@@ -38,7 +39,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   const a0 = lad.kat - s0 / r, rho = r + LICO, X0 = Math.round(rho * Math.cos(a0)), Y0 = Math.round(rho * Math.sin(a0)), ax = Math.cos(a0), ay = Math.sin(a0); U.baza.value.set(ax, ay);
   const siatka = (nazwa, g, m, kolejnosc) => { const s = new THREE.Mesh(g, m); s.name = 'Miasto wojskowe: ' + nazwa; s.frustumCulled = false; s.matrixAutoUpdate = false; s.renderOrder = kolejnosc; s.position.set(srodek.x + X0, srodek.y + Y0, 0); s.updateMatrix(); return s; };
   const gS = new THREE.BufferGeometry(); gS.setAttribute('position', new THREE.BufferAttribute(S.p, 3)); gS.setAttribute('dane', new THREE.BufferAttribute(S.d, 2)); gS.setIndex(new THREE.BufferAttribute(S.idx, 1)); gS.boundingSphere = KULA;
-  const stala = siatka('tarasy i ulice', gS, materialStaly({ A, U, r, osie, jednostka: lad.jednostka, s0 }), 2);
+  const stala = siatka('tarasy i ulice', gS, materialStaly({ A, U, r, osie, jednostka: lad.jednostka, s0, wieze: wiezePrzyPlacu(M, (k) => szczytKwartalu(k.stopnie)) }), 2);
   const gM = new THREE.InstancedBufferGeometry(), para = new THREE.InstancedBufferAttribute(new Uint32Array(2 * MAX.para), 2); gM.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9 * KAWALEK), 3)); gM.setAttribute('para', para); gM.setDrawRange(0, 3 * KAWALEK); gM.instanceCount = 0; gM.boundingSphere = KULA;
   const modele = siatka('domy i doki', gM, materialModeli({ A, U, r }), 1); const gP = geometriaPudel(), pud = new THREE.InstancedBufferAttribute(new Uint32Array(MAX.pudla), 1); gP.setAttribute('blok', pud); gP.instanceCount = 0; const pudla = siatka('domy z daleka', gP, materialPudel({ A, U, r }), 1.5), gW = geometriaPudel([3]), pudW = new THREE.InstancedBufferAttribute(new Uint32Array(MAX.wysokie), 1); gW.setAttribute('blok', pudW); gW.instanceCount = 0; const dalekie = siatka('najwyższe bryły', gW, pudla.material, 1.6), siatki = [modele, pudla, dalekie, stala];
 
@@ -71,10 +72,12 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
     while (wDrodze < naraz) { let naj = Infinity, kto = -1; for (let id = 0; id < nk; id++) { const c = M.kwartaly[id].c, dx = c[0] - E.x, dy = c[1] - E.y, d = sqrt(dx * dx + dy * dy + wysoko * wysoko) - promienK[id]; if (stanK[id] === 2 && d > D + ZASIEG.zwolnij) zwolnij(id); else if (stanK[id] === 0 && d < D + ZASIEG.zapas && d < naj) { naj = d; kto = id; } } if (kto < 0) return; stanK[kto] = 1; wDrodze++; E.zadanie?.(kto); }
   }
   const licz = { n: 0, p: 0, t: 0, w: 0 };
+  // Gdy kawałków jest za dużo, pełne modele stoją bliżej oka, a dalej bierze się średnie: nic nie znika.
+  let gesto = 1;
   function listy() {
     const D = para.array, B = pud.array; licz.n = licz.p = licz.t = licz.w = 0; const domyD = ZASIEG.domy * E.q; U.okoL.value.set(E.x, E.y, E.z);
     for (let j = 0; j < nCzynne; j++) blok(czynne[j], D, B, domyD, false); for (let i = 0; i < nWysokie; i++) blok(nStale + MAX.bloki + i, D, B, domyD, true);
-    gM.instanceCount = licz.n; gP.instanceCount = licz.p; modele.visible = E.widac && licz.n > 0; pudla.visible = E.widac && licz.p > 0; if (licz.n) zbierzZakres(para, 0, 2 * licz.n); if (licz.p) zbierzZakres(pud, 0, licz.p); gW.instanceCount = licz.w; dalekie.visible = E.widac && licz.w > 0; if (licz.w) zbierzZakres(pudW, 0, licz.w); stan.dalekie = licz.w; stan.kawalki = licz.n; stan.pudla = licz.p; stan.trojkaty = licz.t; stan.bloki = nCzynne; stan.listy++;
+    gM.instanceCount = licz.n; gP.instanceCount = licz.p; modele.visible = E.widac && licz.n > 0; pudla.visible = E.widac && licz.p > 0; if (licz.n) zbierzZakres(para, 0, 2 * licz.n); if (licz.p) zbierzZakres(pud, 0, licz.p); gW.instanceCount = licz.w; dalekie.visible = E.widac && licz.w > 0; if (licz.w) zbierzZakres(pudW, 0, licz.w); stan.dalekie = licz.w; stan.kawalki = licz.n; stan.pudla = licz.p; stan.trojkaty = licz.t; stan.bloki = nCzynne; stan.listy++; const pelna = licz.n > MAX.para * .9; if (pelna && gesto > .4) { gesto *= .8; nowe = true; } else if (licz.n < MAX.para * .5 && gesto < 1) { gesto = min(1, gesto * 1.1); nowe = true; }
   }
   function blok(b, D, B, domyD, wysokie) {
     const dx = kula[4 * b] - E.x, dy = kula[4 * b + 1] - E.y, dz = kula[4 * b + 2] - E.z, R = kula[4 * b + 3], d2 = dx * dx + dy * dy + dz * dz, d = sqrt(d2);
@@ -85,7 +88,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
     for (let i = 0, n = ile[b]; i < n; i++) {
       const nr = b * BLOK + i, o = 4 * nr, m = miejsca[o + 3] >> 10 & 255, ex = miejsca[o] - E.x, ey = miejsca[o + 1] - E.y, ez = miejsca[o + 2] - E.z, e = sqrt(ex * ex + ey * ey + ez * ez); if (e > srednio[m] * E.q) continue;
       const rm = 2 * P.rm[m]; if (!E.wsz && e > rm) { const wz = ex * E.fx + ey * E.fy + ez * E.fz, bok = sqrt(max(0, e * e - wz * wz)); if (bok * E.cos - wz * E.sin > rm + KROK_OKA + e * KROK_KATA) continue; }
-      const l = e < blisko[m] * E.q ? 0 : 1; let t = P.tri[4 * m + 2 * l], z = P.tri[4 * m + 2 * l + 1]; licz.t += z; for (; z > 0; z -= KAWALEK, t += KAWALEK) { if (licz.n >= MAX.para) { stan.brak++; return; } D[2 * licz.n] = (t | min(z, KAWALEK) - 1 << 24) >>> 0; D[2 * licz.n + 1] = (nr | l << 24) >>> 0; licz.n++; }
+      const l = e < blisko[m] * E.q * gesto || srednio[m] <= blisko[m] ? 0 : 1; let t = P.tri[4 * m + 2 * l], z = P.tri[4 * m + 2 * l + 1]; licz.t += z; for (; z > 0; z -= KAWALEK, t += KAWALEK) { if (licz.n >= MAX.para) { stan.brak++; return; } D[2 * licz.n] = (t | min(z, KAWALEK) - 1 << 24) >>> 0; D[2 * licz.n + 1] = (nr | l << 24) >>> 0; licz.n++; }
     }
   }
   /** `oko` w scenie, `cam` — { przod, fov, aspect, viewH }, `czas` — sekundy gry. `naKlatke` — ile gotowych kwartałów wchodzi teraz do puli. */

@@ -1,7 +1,7 @@
 // BRYŁY ZDERZEŃ KONSTRUKCJI (czyste, bez alokacji w kroku): odstęp punktu od dolnej ściany, pleców, żeber, przewodów, klamer, kolumn, rogów i bramy odnogi.
 // Punkt w osiach ringu [m]: droga od R01, bok od osi kanału, z. Kształty z tych samych danych co obraz (`konstrukcja.js`), uproszczone do przekrojów.
 // Arkada jest pełna: między jej żebrami jest niecałe 1,5 km, więc nie wpłynie tam żaden okręt.
-import { DOLNA_SCIANA, GRODZ_Z, otwartyTor, przerwaSciany, PASY, POLA_PLECOW, ARTERIE, KOLUMNA, LUK_NAD_KOLEJA, ODNOGA, PODPORY_Z, PRETY_BRAMY, ROGI, ROGI_PODPORY, bramaPrzesla, brzegScianyT, rytmKonstrukcji, wRytmie, zebroKolei } from './konstrukcja.js';
+import { BRZEG_GRODZI, WIERZCH_GRODZI, DOLNA_SCIANA, GRODZ_Z, otwartyTor, przerwaSciany, PASY, POLA_PLECOW, ARTERIE, KOLUMNA, LUK_NAD_KOLEJA, ODNOGA, PODPORY_Z, PRETY_BRAMY, ROGI, ROGI_PODPORY, bramaPrzesla, brzegScianyT, rytmKonstrukcji, wRytmie, zebroKolei } from './konstrukcja.js';
 import { gesta, il, norm, styczne } from './konstrukcjaBufor.js';
 import { GENERATOR } from './konstrukcjaGenerator.js';
 import { FILAROW } from './konstrukcjaMaszyny.js';
@@ -52,8 +52,8 @@ export function poleKonstrukcji(k) {
     let d = Infinity, znak = 1; for (let i = 0, j = n - 2; i < n; j = i, i += 2) { const ex = S[j] - S[i], ey = S[j + 1] - S[i + 1], wx = b - S[i], wy = z - S[i + 1], f = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey))), qx = wx - ex * f, qy = wy - ey * f; d = Math.min(d, qx * qx + qy * qy); const c1 = z >= S[i + 1], c2 = z < S[j + 1], c3 = ex * wy > ey * wx; if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) znak = -znak; }
     { const d_ = znak * Math.sqrt(d) * 1000; if (d_ < v[3]) v[3] = d_; }
   }
-  /** Płaska grodź tam, gdzie ściany nie ma. */
-  function doGrodzi() { const db = Math.abs(v[1] + 1340) - 5340, dz = GRODZ_Z - v[2], A = db > 0 ? db : 0, B = dz > 0 ? dz : 0, d_ = A || B ? Math.sqrt(A * A + B * B) : Math.max(db, dz); if (d_ < v[3]) v[3] = d_; }
+  /** Płaska grodź tam, gdzie ściany nie ma. Pod basenami doków jest niska, więc okręt może nad nią wpłynąć między pirsy. */
+  function doGrodzi(wysoka) { const g = wysoka ? WIERZCH_GRODZI.przyKolumnie : WIERZCH_GRODZI.podDokami, db = Math.abs(v[1] - (4000 + g) / 2) - (4000 - g) / 2, dz = GRODZ_Z - v[2], A = db > 0 ? db : 0, B = dz > 0 ? dz : 0, d_ = A || B ? Math.sqrt(A * A + B * B) : Math.max(db, dz); if (d_ < v[3]) v[3] = d_; }
   /** Plecy z zatoką pod portem, polami, żebrami i przewodami. `i` — numer przęsła, `zebro` — czy na najbliższej osi stoi żebro. */
   function doPlecow(i, zebro) {
     const x = v[0] > K / 2 ? v[0] - K : v[0], b = v[1], z = v[2]; if (zebro && z < -141500 && z > -149500 && b > 3000) { const a = Math.abs(x); { const d_ = (b - 4950 - (a < 610 ? 1450 : Math.max(0, 1450 - (a - 610) * 1.8))) * (a < 610 ? 1 : .5); if (d_ < v[3]) v[3] = d_; } }
@@ -83,7 +83,7 @@ export function poleKonstrukcji(k) {
     // klamry sięgają najdalej, więc poza ich pudłem nie ma nic
     const poza = Math.max(-54000 - b, b - 32000, z - 14000, -168000 - z); if (poza > 0) { Q[3] = Math.min(DALEKO, Math.max(poza, 1)); return; }
     const bez = !DOLNA_SCIANA || przerwaSciany(i), bezPrzed = !DOLNA_SCIANA || przerwaSciany(i - 1), bezZa = !DOLNA_SCIANA || przerwaSciany(i + 1);
-    if (z < -138000 && b > -20000 && b < 14000) { if (bez) doGrodzi(); else doSciany(bramaPrzesla(i)); }
+    if (z < -138000 && b > -20000 && b < 14000) { if (bez) doGrodzi((!bezPrzed && v[0] < BRZEG_GRODZI.od) || (!bezZa && K - v[0] < BRZEG_GRODZI.do)); else doSciany(bramaPrzesla(i)); }
     if (!bez && z < -146000) { const k = wRytmie(i), GX = GENERATOR.filar * K / FILAROW; if (k === 0) { v[4] = v[0] - GX; doGeneratora(); } else if (k === 19) { v[4] = K - v[0] - GX; doGeneratora(); } }
     for (let j = 0; j < 2; j++) {
       const nr = i + j, x = v[0] - j * K, klamra = wRytmie(nr) === 0; if (j === 0) doPlecow(i, (v[0] > K / 2 ? wRytmie(i + 1) : wRytmie(i)) !== 0); v[4] = x; if (z < -146000 && !(j ? bez && bezZa : bez && bezPrzed)) doKolumny();

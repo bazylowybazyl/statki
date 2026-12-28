@@ -10,8 +10,8 @@ import { PAS, swiatloKonstrukcji } from './konstrukcjaMaterial.js';
 
 /** Przekrój [bok, z, rodzaj] km: 0 zatoka pod portem, 1 plecy z polami, 2 porcelana dolnej ściany, 3 arkada, 4 grzbiet od strony lądu. */
 const PRZEKROJ = [[10.4, -5.1, 0], [7.2, -7.6, 0], [4.9, -12, 0], [4, -20.5, 1], [4, -141.2, 2], [4.9, -145.5, 2], [2.6, -151.4, 2], [.4, -152.2, 3], [-4.4, -152.2, 4], [-8, -151.9, 4], [-9.5, -149.7, 4], [-6.6, -146.4, 4]];
-/** Ten sam przekrój z płaską grodzią zamiast ściany. */
-const GRODZ = [...PRZEKROJ.slice(0, 5), [4, -144, 2], [4, -146.4, 2], [1, -146.4, 2], [-2, -146.4, 2], [-5, -146.4, 2], [-6.68, -146.4, 4], [-6.68, -144.4, 4]];
+/** Ten sam przekrój z płaską grodzią zamiast ściany: jej wierzch leży pod dnem basenów, wyżej stoi grodź miasta. */
+const GRODZ = [...PRZEKROJ.slice(0, 5), [4, -144, 2], [4, -146.4, 2], [1, -146.4, 2], [-2, -146.4, 2], [-4.4, -146.4, 2], [-5.2, -146.4, 4], [-5.2, -144.4, 4]];
 /** Góra pleców pod otwartym torem: gzyms zamiast zatoki pod portem. */
 const GZYMS = [[-6.5, -7.3, 2], [3.4, -7.15, 2], [4.4, -8.8, 2], [4, -20.5, 1]];
 const SEGMENTOW = 480, WIDZI_ZIEMIE = [0, 0, 0, .5, 1];
