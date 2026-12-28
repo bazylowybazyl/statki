@@ -1,3 +1,7 @@
+import { S_WOJSKA } from '../../game/ringSzeroki/doki.js';
+import { OSIE } from '../../game/ringSzeroki/miastoWojsko.js';
+import { LICO } from '../../game/ringSzeroki/wymiary.js';
+
 // Gałąź do jazdy dostaje osobny commit zmieniający tylko tę stałą.
 export const START_NA_PLATFORMIE = false;
 export const START_KOLEI = 'KOLEJ_LADU';
@@ -35,8 +39,10 @@ export function pamietajF2(R, sesja, start) {
 
 /** Lot nad odcinkiem, na którym stoją razem góry, rzeka, jezioro i morze z torem na filarach. */
 export const TEREN_WZORCOWY = 'TEREN_WZORCOWY';
-/** Miejsca nad lądem i na plecach: [droga od R01 albo kąt od Słońca, promień względem osi kanału, z]. */
-const LOTY = { NAD_LADEM: [null, -12500, -88000], [TEREN_WZORCOWY]: [4612000, -12800, -84000], PLECY: [0, 9700, -88000] };
+/** Miasto wojskowe: [x wzdłuż obwodu, z w poprzek ringu, wysokość nad lądem, dziób 0 — wzdłuż obwodu, 1 — w poprzek, ku portowi]. */
+const MIASTO = { MIASTO_ALEJA: [OSIE.aleja(-103000), -103000, 1150, 1], MIASTO_PLAC: [0, -82200, 1150, 1], MIASTO_DOKI: [-19000, -134300, 1500, 0], MIASTO_WYSOKO: [0, -118000, 26000, 1] };
+/** Miejsca nad lądem i na plecach: [droga od R01 albo kąt od Słońca, promień względem osi kanału, z, dziób w poprzek ringu 0…1]. */
+const LOTY = { ...Object.fromEntries(Object.entries(MIASTO).map(([id, [x, z, h, ku]]) => [id, [S_WOJSKA + x, LICO - h, z, ku]])), NAD_LADEM: [null, -12500, -88000], [TEREN_WZORCOWY]: [4612000, -12800, -84000], PLECY: [0, 9700, -88000] };
 export const miejsceLotu = (id) => Object.hasOwn(LOTY, id);
 
 export function miejscaLadu(lista, uklad) {
@@ -47,14 +53,19 @@ export function miejscaLadu(lista, uklad) {
     { wartosc: 'NAD_LADEM', etykieta: 'Nad lądem' },
     { wartosc: TEREN_WZORCOWY, etykieta: 'Teren wzorcowy' },
     { wartosc: 'PLECY', etykieta: 'Plecy' },
+    { wartosc: 'MIASTO_ALEJA', etykieta: 'Miasto wojskowe: aleja' },
+    { wartosc: 'MIASTO_PLAC', etykieta: 'Miasto wojskowe: plac' },
+    { wartosc: 'MIASTO_DOKI', etykieta: 'Miasto wojskowe: doki' },
+    { wartosc: 'MIASTO_WYSOKO', etykieta: 'Miasto wojskowe: z wysoka' },
     ...lista.opcje
   ] };
 }
 
 export function startLotu(ctx, uklad, id) {
-  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z] = LOTY[id];
-  // Dzienny ląd widać dopiero za terminatorem portu. Okręt ma kurs wzdłuż obręczy.
+  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z, ku = 0] = LOTY[id];
+  // Dzienny ląd widać dopiero za terminatorem portu. Okręt ma kurs wzdłuż obręczy, w mieście może stać dziobem w poprzek ringu.
+  // Nad lądem pionem jest promień ku Ziemi, więc ćwiartka obrotu kieruje dziób ku portowi.
   const a = s === null ? Math.atan2(-ctx.uklad.SUN.y - S.y, ctx.uklad.SUN.x - S.x) - 98 * Math.PI / 180 : kat - s / r;
   const rho = r + bok;
-  return ctx.F.ustawGracza(S.x - ctx.u.X + rho * Math.cos(a), S.y - ctx.u.Y + rho * Math.sin(a), z, a - Math.PI / 2);
+  return ctx.F.ustawGracza(S.x - ctx.u.X + rho * Math.cos(a), S.y - ctx.u.Y + rho * Math.sin(a), z, a - Math.PI / 2 + ku * Math.PI / 2);
 }

@@ -16,7 +16,7 @@ test('Wcześniejszy wybór w F2 nie zmienia startu gałęzi ani opcji innego uk�
   assert.equal(R.dodaj(opcje), START_KOLEI);
   assert.equal(utworzRejestr({ start: startTestowy(false) }).dodaj(opcje), 'BRAMA');
   assert.equal(utworzRejestr({ magazyn }).dodaj(opcje), 'TUNEL');
-  for (const id of ['RONDO', 'NAD_LADEM', TEREN_WZORCOWY, 'PLECY', START_KOLEI]) {
+  for (const id of ['RONDO', 'NAD_LADEM', TEREN_WZORCOWY, 'PLECY', 'MIASTO_ALEJA', 'MIASTO_PLAC', 'MIASTO_DOKI', 'MIASTO_WYSOKO', START_KOLEI]) {
     assert.equal(R.ustaw('podejscieC', id), true);
     assert.equal(R.wartosc('podejscieC'), id);
   }
@@ -46,4 +46,13 @@ test('Start „Teren wzorcowy” stoi w Słońcu nad lądem przed odcinkiem, z k
   assert.ok(s > 4374000 && s < 4640000, 'w Słońcu, przed masywem');
   assert.ok(o.r + LICO - rho - lad.probka(lad.przekroj(s), g.z - DOL, {}).h > 4000);
   const a = Math.atan2(g.y, g.x); assert.ok(Math.cos(g.kurs) * Math.sin(a) - Math.sin(g.kurs) * Math.cos(a) > .999);
+});
+
+test('Starty w mieście wojskowym stoją w wolnym miejscu, w alei i na placu dziobem wzdłuż alei', async () => {
+  const { orientacjaStartu } = await import('../src/okrety-szkielet/lotPlanetarny.js'), { utworzMiastoWojskowe } = await import('../src/game/ringSzeroki/miastoZderzenia.js');
+  const uklad = zbudujDuzyUklad(20261213), P = uklad.planets.find(p => p.ringTN), { orbita: o, srodek: S } = P.ringTN.plan, miasto = utworzMiastoWojskowe({ orbita: o }), Q = new Float64Array(8);
+  for (const [id, wPoprzek] of [['MIASTO_ALEJA', 1], ['MIASTO_PLAC', 1], ['MIASTO_DOKI', 0], ['MIASTO_WYSOKO', 1]]) startLotu({ uklad, u: { X: 0, Y: 0 }, F: { ustawGracza: (x, y, z, kurs) => {
+    const R = orientacjaStartu({ baza: new Float64Array(9), k: { x: S.x, y: S.y, R: 6371000, ladRingu: o.ladRingu } }, x, y, z, kurs), a = Math.atan2(y - S.y, x - S.x); assert.ok(Math.abs(R[6] - wPoprzek) < .001, `${id}: dziób ${R[6]}`); assert.ok(-Math.cos(a) * R[2] - Math.sin(a) * R[5] > .999, `${id}: góra kadłuba ku Ziemi`);
+    for (let d = 0; d < 2500; d += 250) { Q[0] = (o.kat - a) * o.r + (wPoprzek ? 0 : d) + (o.kat - a < 0 ? 2 * Math.PI * o.r : 0); Q[1] = Math.hypot(x - S.x, y - S.y) - o.r; Q[2] = z + (wPoprzek ? d : 0); Q[3] = 400; miasto.zbierz(Q); assert.ok(Q[3] > 340, `${id}: ${Q[3]} m do ściany po ${d} m`); }
+  } } }, { srodekRingu: S, droga: { orbita: o } }, id);
 });

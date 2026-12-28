@@ -64,14 +64,22 @@ const SUFITY = {
   'import:src/game/olbrzymy/profil.js': 4, // 2026-12-23 gazowe olbrzymy (src/3d/olbrzymy): profil chmur to czysta tabela liczb wspólna z panelem i testami, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringSzeroki/okna.js': 5, // 2026-12-27 ląd szerokiego ringu: rozkład okien mapy lądu: adresy, które liczy procesor i czyta karta, czyste liczby, klasa A
-  'import:src/game/ringSzeroki/mapa.js': 7, // 2026-12-27 ląd szerokiego ringu: miara lądu (obwód = 2^25 jednostek) i format mapy, wspólne z kontaktem okrętu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/mapa.js': 8, // 2026-12-28 +1 miasto wojskowe: położenie odcinka bez gruntu; 2026-12-27 ląd szerokiego ringu: miara lądu (obwód = 2^25 jednostek) i format mapy, wspólne z kontaktem okrętu, czyste liczby, klasa A
   'import:src/game/ringSzeroki/miasta.js': 1, // 2026-12-27 ląd szerokiego ringu: miejsca pod miasta wspólne z układem lądu i osadami, czysta lista, klasa A
   'import:src/game/ringSzeroki/teren.js': 1, // 2026-12-27 ląd szerokiego ringu: skale żlebów i fałd: karta liczy ten sam grunt co kontakt okrętu, czyste liczby, klasa A
-  'import:src/game/ringSzeroki/wymiary.js': 7, // 2026-12-28 +1 tunel toru i powietrze zamiast domów, +1 lampy toru; 2026-12-27 ląd szerokiego ringu: wymiary obręczy wspólne z rdzeniem lotu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/wymiary.js': 9, // 2026-12-28 +2 miasto wojskowe na lądzie: promień lica obręczy; 2026-12-28 +1 tunel toru i powietrze zamiast domów, +1 lampy toru; 2026-12-27 ląd szerokiego ringu: wymiary obręczy wspólne z rdzeniem lotu, czyste liczby, klasa A
   'import:src/game/ringSzeroki/drogi.js': 3, // 2026-12-28 ląd szerokiego ringu: siatka dróg i mosty: karta maluje nawierzchnię, obraz stawia mosty w tych samych miejscach, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/krainy.js': 1, // 2026-12-28 ląd szerokiego ringu: pogoda krain wspólna z wypiekiem rzeźby, same liczby, klasa A
   'import:src/game/tor21/profilToru.js': 7, // 2026-12-28 ląd szerokiego ringu: wysokość toru głównego: szyny, filary, tunele i wykop w terenie z tej samej liczby co rdzeń, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/podpory.js': 2, // 2026-12-27 ląd szerokiego ringu: filary toru głównego z mapy lądu, czysta geometria, klasa A
+  'import:src/game/ringSzeroki/doki.js': 3, // 2026-12-28 miasto wojskowe na lądzie ringu: linie nabrzeży i odcinek bez gruntu, wspólne z terenem rdzenia, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoDomy.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: miejsca domów, wież i sprzętu z ziarna, te same co w zderzeniach, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoBarwy.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: barwy dzielnic i tabela kwartałów dla karty, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoStale.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: siatka ulic, tarasów i nabrzeży liczona z układu, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoOsie.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: osie ulic w tabeli, którą czyta karta, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoKwartal.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: kratka ulic na dachu ta sama, przy której stoją domy, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoModele.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: zapis wierzchołka wspólny z eksportem modeli, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoWojsko.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: szerokości alei i ulic z układu miasta, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/drzewa.js': 1, // 2026-12-27 ląd szerokiego ringu: wybór kęp drzew wokół oka, czysta funkcja, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
   'import:src/game/ringStocznia/coStoi21.js': 1, // P21, co stoi w przęśle ringu: jedna decyzja dla obrazu i kolizji (w miejsce orbita21, bramy21, dzielnice21, krawedziePrzerwy21 i przerwa21 w przesla21.js), klasa A

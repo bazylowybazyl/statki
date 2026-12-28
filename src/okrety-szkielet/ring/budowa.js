@@ -12,6 +12,7 @@ import { ustawMiastoB } from '../../game/miastoB/wyciecia21.js';
 import { utworzUkladB } from '../../game/miastoB/uklad.js';
 import { dworce21 } from '../../game/dworzec21/miejsca21.js';
 import { MOST_POWROTU, S_OBWODU, naObwodzie, naPowrocie, nrDrogi } from '../../game/tor21/trasa21.js';
+import { jestMapaLadu } from '../../game/ringSzeroki/mapa.js';
 import { ustawRing } from './stan.js';
 import { plikiRingu } from './dane.js';
 
@@ -28,6 +29,7 @@ export function zbudujRing(D, dane) {
   if (M) ustawMiastoB(o, utworzUkladB({ orbita: o, dane: M.dane, mapy: M.mapy, osiedla: M.osiedla }), { bastiony: M.bastiony });
   for (const n of plikiRingu(o, D.dworce)) if (!dane[n]) throw new Error('pole ringu: brak pliku ' + n);
   const pole = utworzPoleRingu({ orbita: o, dane, dworce: D.dworce ? dworce21(o) : null, rozjazdy: D.rozjazdy });
+  if (jestMapaLadu()) pole.zabudowa.zMapaLadu();
   const tor = pole.zabudowa.kawalki.find((k) => typeof k.iglica === 'function') ?? null, T = tor?.trasa;
   return { pole, orbita: o, x: D.srodek.x, y: D.srodek.y, r: o.r, kat: o.kat, obwod: o.obwod,
     // Iglica zwrotnicy leży w szynie, dopóki platforma gracza nie wybrała powrotu, a iglice mostów — dopóki nie wraca z miasta B albo do portu: tak samo pokazuje je strona (`src/gra/tor/rozjazd.js`).

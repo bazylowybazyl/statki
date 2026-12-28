@@ -1,12 +1,13 @@
 // Twardy ląd niezależny od opcjonalnych ścian portu oraz od aktualnie wczytanej planety.
 // Grunt planetarny ma tylko jedno dno i mierzy wysokość od środka kuli. Tutaj jeden
 // przekrój ma cztery strony, każda może zatrzymać także burtę lub dach okrętu.
-import { utworzLad } from '../../game/ringSzeroki/teren.js';
+import { Q_SCIANA, Q_STAN, utworzLad } from '../../game/ringSzeroki/teren.js';
 import { GRODZ_Z } from '../../game/ringSzeroki/konstrukcja.js';
 import { konstrukcjaRingu } from './konstrukcjaRingu.js';
 import { DOL, GORA, LICO, PLECY } from '../../game/ringSzeroki/wymiary.js';
 import { jestMapaLadu } from '../../game/ringSzeroki/mapa.js';
 import { filaryLadu } from './filaryLadu.js';
+import { SKARPA } from '../../game/ringSzeroki/doki.js';
 
 // Najwyższa grań lądu. Obrys dzielimy gęściej tylko nad stromym terenem.
 const NAJWYZEJ = 8200, KROK_GRANI = 100, STROMO = .03;
@@ -75,6 +76,8 @@ export function gruntLadu(k) {
           L.q[0] = D;
           const w = B - LICO + L.probkaT(p, q, 0).h;
           if (w <= wbicie) continue;
+          // Nabrzeże w dokach miasta wojskowego to pionowy mur. Burtę zatrzymuje pole ścian (`miastoZderzenia.js`), a grunt nie może wtedy wynieść okrętu na pokład.
+          if (w > 40 && L.q[Q_STAN] > 1) { const za = D < 75000 ? D - L.q[Q_SCIANA] : L.q[Q_SCIANA] - D; if (za > -SKARPA && za < 500) continue; }
           wbicie = Math.min(w, PLECY - B, D - SPOD, p.do - D);
           strona = wbicie === w ? 0 : wbicie === PLECY - B ? 1 : wbicie === D - SPOD ? 2 : 3;
           s = S; d = D;

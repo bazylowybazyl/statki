@@ -27,6 +27,8 @@ export const ZAPAS_SZCZEGOLU = 1050;
 
 // AGENT: V8 pakuje ułamki przy wywołaniach, których nie włączył do funkcji nadrzędnej. Liczby idą przez bufor `q`.
 const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15, OS = 16, KRYTY = 17, SUMA = 18, CEL = 19, MOC = 20, NAJ = 21, LUST = 22, SZER = 23, ZM = 24, TAR = 25, DD = 26, ST = 27;
+/** Miejsca w buforze `lad.q` po `probkaT`: ściana nabrzeża w tym przekroju i stan doków (`doki.js`). */
+export const Q_SCIANA = DD, Q_STAN = ST;
 
 export function mieszaj32(i, j, sol) {
   let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ sol;
@@ -213,7 +215,7 @@ export function utworzLad(o) {
   }
   /** Przed ścianą równy pokład, który dalej wraca do zwykłego gruntu, za nią dno basenu. Woda i rzeki kończą się przed dokami. */
   function baseny() {
-    const m = q[D] * JED, dol = m < 75000, od = dol ? m - q[DD] : q[DD] - m; if (od > ZEJSCIE) return;
+    const m = q[D] * JED, dol = m <= 75000, od = dol ? m - q[DD] : q[DD] - m; if (od > ZEJSCIE) return;
     const n = dol ? NAB.dol : NAB.gora, w = Math.min(1, q[ST]) * (1 - gladko((od - APRON) / (ZEJSCIE - APRON)));
     q[H] += (n - q[H]) * w; q[H] += ((dol ? NAB.dnoDol : NAB.dnoGora) - q[H]) * gladko(-od / SKARPA) * Math.max(0, q[ST] - 1); if (w > .02) { q[WODA] = Math.max(q[WODA], 4000); q[LUSTRO] = -1e4; }
   }

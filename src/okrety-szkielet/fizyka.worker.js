@@ -66,7 +66,7 @@ const ROZKAZY = {
   // ściany ringu (`ring/budowa.js`): pliki pola po jednym (rozpakowane bajty), opis ringu (`daneRingu`) albo null, wyłącznik z przełącznika
   // w grze; przeżywają reset. Pytania narzędzi: odstęp punktu świata od ściany, prześwit całego okrętu
   // ląd szerokiego ringu (`game/ringSzeroki/mapa.js`): jedna mapa po erozji, ta sama co na karcie
-  mapaLadu: (m) => { ustawMapeLadu(m); return true; },
+  mapaLadu: (m) => { ustawMapeLadu(m); sc.ring?.pole.zabudowa?.zMapaLadu(); return true; },
   ringPlik: (nazwa, bajty) => budowaRingu.plik(nazwa, bajty),
   ring: (dane) => budowaRingu.zbuduj(sc, dane),
   ringWl: (wl) => budowaRingu.ustaw(sc, wl),

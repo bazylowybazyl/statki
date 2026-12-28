@@ -1,7 +1,7 @@
 // MIASTO WOJSKOWE W OBRAZIE: trzy rysunki na całe miasto. Siatka stała (ulice, tarasy, nabrzeża) jest zawsze ta sama. Domy, wieże, doki i statki idą z jednej puli modeli kawałkami po
 // 64 trójkąty, a dalej jako pudła z bloków po 64 domy. Kwartały wokół oka liczy z ziarna worker (`src/gra/ringSzeroki/miastoWorker.js`), do puli wchodzą najwyżej dwa na klatkę.
 import * as THREE from 'three/webgpu';
-import { zbierzZakres } from '../../zakresyWysylki.js';
+import { scalZakresy, zbierzZakres, zbierzZakresy } from '../../zakresyWysylki.js';
 import { LICO } from '../../../game/ringSzeroki/wymiary.js';
 import { BLOK, PUSTE, miejscaStale, modeleMiasta, pudlaModeli } from '../../../game/ringSzeroki/miastoDomy.js';
 import { tabelaKwartalow } from '../../../game/ringSzeroki/miastoBarwy.js';
@@ -52,11 +52,11 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   /** Gotowe domy kwartału z workera czekają na swoją klatkę. */
   function przyjmij(id, w) { kolejka.push({ id, w }); }
   function wstaw({ id, w }) {
-    const n = w.length / (4 * BLOK); if (stanK[id] !== 1) return; if (n > nWolnych) { stan.brak++; stanK[id] = 0; return; } const L = new Int32Array(n); for (let i = 0; i < n; i++) { const b = wolne[--nWolnych]; L[i] = b; miejsca.set(w.subarray(4 * BLOK * i, 4 * BLOK * (i + 1)), 4 * BLOK * b); bloki[b] = id + 1; opisz(b); czynne[nCzynne++] = b; zbierzZakres(A.miejsca, 4 * BLOK * b, 4 * BLOK); zbierzZakres(A.bloki, b, 1); } blokiK[id] = L; stanK[id] = 2; stan.kwartaly++; nowe = true;
+    const n = w.length / (4 * BLOK); if (stanK[id] !== 1) return; if (n > nWolnych) { stan.brak++; stanK[id] = 0; return; } const L = new Int32Array(n); for (let i = 0; i < n; i++) { const b = wolne[--nWolnych]; L[i] = b; miejsca.set(w.subarray(4 * BLOK * i, 4 * BLOK * (i + 1)), 4 * BLOK * b); bloki[b] = id + 1; opisz(b); czynne[nCzynne++] = b; zbierzZakresy(A.miejsca, 4 * BLOK * b, 4 * BLOK); zbierzZakresy(A.bloki, b, 1); } blokiK[id] = L; stanK[id] = 2; stan.kwartaly++; nowe = true;
   }
   function zwolnij(id) { const L = blokiK[id]; for (let i = 0; i < L.length; i++) wolne[nWolnych++] = L[i]; blokiK[id] = null; stanK[id] = 0; stan.kwartaly--; let n = nStale; for (let j = nStale; j < nCzynne; j++) { let jest = false; for (let i = 0; i < L.length; i++) if (L[i] === czynne[j]) { jest = true; break; } if (!jest) czynne[n++] = czynne[j]; } nCzynne = n; nowe = true; }
   /** Najwyższe i największe bryły całego miasta: pudła widoczne dalej, niż stoją zwykłe domy. */
-  function przyjmijWysokie(w) { const n = min(w.length / (4 * BLOK), MAX.wysokie - nWysokie), b0 = nStale + MAX.bloki + nWysokie; if (!w.length) return; if (n <= 0) { stan.brak++; return; } miejsca.set(w.subarray(0, 4 * BLOK * n), 4 * BLOK * b0); for (let i = 0; i < n; i++) opisz(b0 + i); zbierzZakres(A.miejsca, 4 * BLOK * b0, 4 * BLOK * n); nWysokie += n; stan.wysokie = nWysokie; nowe = true; }
+  function przyjmijWysokie(w) { const n = min(w.length / (4 * BLOK), MAX.wysokie - nWysokie), b0 = nStale + MAX.bloki + nWysokie; if (!w.length) return; if (n <= 0) { stan.brak++; return; } miejsca.set(w.subarray(0, 4 * BLOK * n), 4 * BLOK * b0); for (let i = 0; i < n; i++) opisz(b0 + i); zbierzZakresy(A.miejsca, 4 * BLOK * b0, 4 * BLOK * n); nWysokie += n; stan.wysokie = nWysokie; nowe = true; }
 
   const E = { x: 0, y: 0, z: 1e7, ox: NaN, oy: 0, oz: 0, fx: 0, fy: 0, fz: 0, lx: 0, ly: 0, lz: 0, sin: 0, cos: -1, wsz: true, q: 1, widac: true, zadanie: null };
   /** Zamawia brakujące kwartały od najbliższego, zwalnia dalekie. `licz(id)` — zlecenie dla workera, najwyżej `naraz` w drodze. */
@@ -90,7 +90,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
     const daleko = abs(ex) > 1.2e6 || rh > r + 20000; E.widac = E.pokaz !== false && !daleko; stala.visible = E.widac; if (!E.widac) { modele.visible = pudla.visible = false; return; }
     const tg = Math.tan((cam?.fov || 50) * Math.PI / 360), wiersze = min(2160, max(720, cam?.viewH || 1080)), q = Math.exp(Math.round(Math.log(min(1600, max(900, wiersze)) / 1080 * .4663 / tg) / .05) * .05); if (q !== E.q) { E.q = min(q, 2.2); nowe = true; } U.progi.value.set(E.q, ZASIEG.domy * E.q, 0);
     if (cam?.przod) { const [a, b, c] = cam.przod, ca = Math.cos(a0 - t), sa = Math.sin(a0 - t), pol = Math.atan(tg * sqrt(1 + (cam.aspect || 1.78) ** 2)) + .03; E.wsz = pol > 1.5; E.sin = Math.sin(pol); E.cos = Math.cos(pol); E.fx = sa * a - ca * b; E.fz = -(ca * a + sa * b); E.fy = c; } else E.wsz = true;
-    for (let i = 0; i < naKlatke && kolejka.length; i++) { wDrodze--; wstaw(kolejka.shift()); } kwartaly(4);
+    const bylo = kolejka.length; for (let i = 0; i < naKlatke && kolejka.length; i++) { wDrodze--; wstaw(kolejka.shift()); } if (bylo || nowe) { scalZakresy(A.miejsca, 4 * BLOK); scalZakresy(A.bloki, 64); } kwartaly(4);
     if (nowe || !((ex - E.ox) ** 2 + (ey - E.oy) ** 2 + (ez - E.oz) ** 2 < KROK_OKA * KROK_OKA) || (!E.wsz && E.fx * E.lx + E.fy * E.ly + E.fz * E.lz < Math.cos(KROK_KATA * .8))) { nowe = false; E.ox = ex; E.oy = ey; E.oz = ez; E.lx = E.fx; E.ly = E.fy; E.lz = E.fz; listy(); }
   }
   return { siatki, ustaw, przyjmij, przyjmijWysokie, U, A, M, stan, front: Z.lista.map((m) => m.front), drzewa, modele: Z, /** Worker albo funkcja, która policzy kwartał `id` i odda go przez `przyjmij`. */ naZadanie(f) { E.zadanie = f; }, wDrodze: () => wDrodze + kolejka.length, pokaz(wl) { E.pokaz = wl; nowe = true; }, dispose() { for (const s of siatki) { s.geometry.dispose(); s.material.dispose(); } } };

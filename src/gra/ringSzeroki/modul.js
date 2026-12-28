@@ -35,11 +35,13 @@ export const modulSzerokiegoRingu = {
       { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: fakturaSkaly(), nurt: teksturaWody(), blacha: fakturaBlachy() }, ocean, drzewa);
     this.tarcza = wepnijTarcze(ctx, orbita.ladRingu, srodek, (s) => this.konstrukcja?.impuls(s));
     this.konstrukcja = await wczytajKonstrukcje(ctx.Core3D, this.lad, srodek);
+    this.miasto = await import('./miasto.js').then((m) => m.wepnijMiasto(ctx, this.lad, srodek, this.obraz)).catch((e) => { ctx.zglos?.('miasto wojskowe: ' + (e?.stack ?? e)); return null; });      // bez miasta zostaje sam ląd
   },
   przedRenderem(ctx, t) {
     this.obraz?.ustaw(t.cam, ctx.fiz?.czas ?? 0);
     this.czas = (this.czas ?? 0) + (t.dtGry || 0);
     this.konstrukcja?.ustaw(t.cam.position, t.cam, this.czas);
+    this.miasto?.klatka(t.cam, this.czas);
     this.tarcza?.klatka(t);
   },
   hak() {
@@ -50,6 +52,8 @@ export const modulSzerokiegoRingu = {
       konstrukcja: () => konstrukcja?.stan ?? null,
       pokazKonstrukcje: (widac) => konstrukcja?.pokaz(widac),
       tarcza: () => ({ fale: self.tarcza?.F.siatki.filter((m) => m.visible).length ?? 0, bok: (s, z) => self.tarcza?.T.bok(s, z) }),
+      miasto: () => self.miasto?.obraz.stan ?? null,
+      pokazMiasto: (widac) => self.miasto?.obraz.pokaz(widac),
       powietrze: (ile) => obraz.powietrze(ile),      // próba do wyboru, tylko dla narzędzia zrzutów
       wysokosc: (s, g) => lad.probka(lad.przekroj(s), g * lad.szerokosc, {}).h
     };

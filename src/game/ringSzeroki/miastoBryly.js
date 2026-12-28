@@ -8,7 +8,7 @@ const lin = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (
 
 /** Trzon wieży: obrys `f(h)` co `skok` metrów, elewacja z miejscem (u, v). `skorupa` [od, do] — część obrysu zakryta gładką porcelaną z jasnymi krawędziami. */
 function trzon(B, f, h0, h1, { g = 0, dach = true, skok = 110, skorupa = null, off = 0, m = W.FASADA } = {}) {
-  const n = max(1, round((h1 - h0) / skok / (g ? 2.2 : 1))), H = lin(h0, h1, n + 1), O = H.map(f);
+  const n = max(1, round((h1 - h0) / skok / (g ? 2.2 : 1))), H = lin(h0, h1, n + 1), O = H.map(f); (B.bryly ??= []).push({ H, O });      // z tych samych obrysów liczą się zderzenia
   for (let i = 0; i < n; i++) B.sciana(O[i], O[i + 1], H[i], H[i + 1], m, off);
   if (dach) B.pokrywa(O[n], h1, W.BETON);
   if (skorupa) {
