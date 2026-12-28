@@ -13,6 +13,58 @@ paths:
 
 # Superbronie i uzbrojenie Marsa w grze 3D
 
+## Łamanie okrętów bronią (`walka/lamanie.js`)
+
+- Słowa użytkownika (2026-12-27): superlaser przez środek ma rozciąć okręt na pół, salwa „2” rozwalić go cały; odlatujące płyty to
+  dodatek. F2 „Łamanie okrętów bronią” (`lamanieOkretow`, na żywo): „jak w starej grze” (domyślnie) / „dawne”. TYMCZASOWY, czeka na ocenę
+  siły. Rdzeń: `ScenaSzkieletu.lamanie` 'jak2d' | 'dawne' (domyślnie w Node), rozkaz `lamanie(t)`, przeżywa reset.
+- KRATER: działa od 150 obrażeń z przeładowaniem ponad 1 s (`kraterBroni`); Orbis ma NADCIĘCIE, a krater dopiero, gdy brak na nie miejsca. W stożku od punktu trafienia pękają
+  wszystkie widoczne belki, a płyty odlatują albo dostają dziurę. Twardość okrętu zmniejsza stożek (pierwiastek trzeciego stopnia).
+  Kolejka, `naKrok` na krok. Pętle szukania są oddzielone od niszczenia i rozgrzewane na sucho (`_rozgrzej`), bo pierwsze kratery liczył
+  nieskompilowany kod (~3 ms sztuka). Okręt wypuszcza najwyżej `WALKA.lufNaKrok` pocisków w kroku, reszta salwy idzie falą w następnych.
+  Rakiety, lekka broń i obrona punktowa działają po dawnemu. Nowe ciężkie działo dostaje krater z kategorii karty (plasma, rail, armata).
+- DZIURA W PŁYTACH (`plyty/dziury.js`, `Lamanie._wytnij`): odlatują płyty leżące w całości w kraterze, a brzegowe zostają z wyciętym
+  kawałkiem i mają najwyżej 45% wytrzymałości. Dziura to kula w P0, do sześciu na płytę. Rdzeń jest jedynym źródłem: pociski lecą przez nią
+  (`promienWObiekty`), a strona dostaje nowe kule w migawce (`dziury`, `ZD_DZIURY`). Wiązki superbroni kul nie robią, mają RZAZ.
+  Obraz trzyma kule w wolnym kawałku puli śladów (`ukladDziur`) i odrzuca piksele w `PulaSladow.wytnij`. Brzeg bierze `skazaBrzegu`, ten sam
+  szum co żar i sadza, więc dziura ma kształt żaru (`DZIURA_W_ZARZE` promienia). Rdzeń zna brzeg bez poszarpania.
+  Przebieg głębi musi odrzucać te same piksele: ma osobny, rozgrzany wariant tylko dla okrętów z dziurami. Cień dziur nie zna.
+- RZAZ, rana po gorącej wiązce (`walka/rzaz.js`; użytkownik 2026-12-27: „zasklepiona po obu stronach, metal się rozpuścił i świeci, żarzy”).
+  Superbroń zgłasza kształt cięcia raz na strzał (`Lamanie.rzaz`; nowa broń tnąca też musi): Gungnir szczelinę o pół szerokości
+  `LAMANIE.szczelina` 14 j. (karta ma 55 dla dawnych kadłubów 2D, taki pas zabierał Bellatorowi połowę płyt), Hexlance i superlaser tunel
+  o promieniu wiązki. Zapis leży w P0 części, a S·p + s0 mówi, kiedy wiązka doszła do punktu. Nadcięta płyta trzyma się na jednym
+  mocowaniu, a po rozpadzie należy do jednej strony. Do sześciu cięć na okręt; `RzazyPlyt` przepuszcza przez nie pociski.
+  Obraz (`src/3d/okretySzkielet/ranyCiecia.js`): 1) shader płyt odrzuca szczelinę i żarzy brzeg (`PulaSladow.rzaz`, `stopionyBrzeg`; cyfra
+  cięcia w indeksie dziur mówi, którą stronę płyty rysować), 2) `siatkaRzazu.js` buduje ścianę zakrzepłego metalu po obrysie przekroju,
+  osobną siatkę na część, która jedzie z nią i dzieli się razem z nią, 3) drugi kawałek przeciętej płyty rysuje kopia z własnym zakresem
+  póz w puli. Barwa i stygnięcie (~45 s) są wspólne: `zarRzazuTSL.js`, `RZAZ_WYGLAD`. Kopie nie istnieją w fizyce.
+  AGENT: geometrii na wspólnych wierzchołkach kadłuba nie zwalniać przez `dispose()`: three kasuje wtedy z karty także te wierzchołki
+  i znikają wszystkie płyty okrętu. Ciężka praca idzie po jednej czynności na klatkę, a jej kod grzeje się przy ładowaniu (`rozgrzejRany`).
+  Kikuty przeciętych belek się nie rysują (`iStan` 2), bo ich końce giną w ścianie.
+- NADCIĘCIE (`walka/nadciecie.js`; użytkownik 2026-12-27 o głównej broni Aquili: „strzelając w to samo miejsce kilka razy, powinna
+  przeciąć”): impulsy Orbisa (seria wiązki z głębokim przebiciem) nie robią kraterów, tylko sumują się w jedną rozżarzoną szczelinę.
+  Rośnie od punktu trafienia, przecina belki od najbliższej (`NADCIECIE.sila` 0,6 obrażeń) i po utracie progu nośności przechodzi przez
+  resztę przekroju. Bellator i pancernik Marsa pękają od trzeciej salwy jednej kuli, niszczyciel i fregata od pierwszej. „To samo miejsce”
+  to 40 j. od płaszczyzny rany i 80 j. za jej końcem. Płaszczyzna zawiera kierunek strzału: z burty w poprzek, od dziobu wzdłuż (wzdłuż
+  przekrój jest kilka razy mocniejszy). Do trzech nadcięć na okręt, dalsze miejsca dostają zwykły krater. Ściana w przekroju powstaje na końcu.
+- PRZEKRÓJ (`ok.przekroje`): sam krater kadłuba 3D nie łamie, bo zostaje parę belek po drugiej burcie. Przekrój wzdłuż osi, który ma
+  poniżej 50% nośności (twarde okręty 40%), pęka do końca.
+- LINIA CIĘCIA: superbroń zgłasza płaszczyznę (`naciety`, wiązka prosta `nacietyWiazka`; nowa broń tnąca też musi). Gdy skończy, okręt
+  rozchodzi się po niej wzdłuż, w poprzek albo na skos (`_rozetnij`), a części po tej samej stronie trzymają się razem. Osłabienie od
+  cięcia nie wywołuje pękania w poprzek, śmierć też wtedy nie łamie. Od dziobu albo rufy Gungnir z kliknięciem daje lewą i prawą połowę.
+  Gest w bok daje cięcie poziome: Aquila dzieli się na górę i dół, a płaski Bellator pęka na kilka części i traci połowę płyt.
+- REAKTOR Z OPÓŹNIENIEM: przebity rdzeń zabija okręt od razu, sypie iskrami i wybucha po `rdzenZwloka` 1,8 s, a po cięciu od jego końca
+  (`_przebity`, `_iskrzy`). Po cięciu fala ma `mocPoCieciu`, żeby odrzucić połówki, a nie je zmielić. Śmierć w trakcie cięcia też czeka
+  z wybuchem. Uderzenie w planetę i wariant „dawne” wybuchają od razu.
+- ROZJAZD: część odpadła po broni dostaje względem kadłuba co najmniej 60 j./s (większy okręt do 2,5 raza więcej) i obrót, z zachowaniem
+  pędu. Złamany wrak (`przekroje.polamany`) nie jest hamowany jak kukła.
+- WYGLĄD ODŁAMANEJ CZĘŚCI (użytkownik: „zrobił się cały czarny, taka czarna bryła”): część ma wyglądać jak reszta okrętu. Płyta z mocowaniami
+  po obu stronach pęknięcia idzie z częścią, która trzyma ich większość (`StanPlyt._cialoPlyty`), zamiast zrywać się z rozciągnięcia.
+  Sadzę zostawia broń. Blacha zerwana przez pęknięcie albo zderzenie tylko rozgrzewa brzeg (`SADZA_ROZDARCIA` w `sladyTrafien.js`).
+- ŚMIERĆ w walce łamie okręt w 1–3 najsłabszych miejscach. Komora przecięta najdalej pół sekundy po ostatnim trafieniu odpala reaktor także we
+  wraku (`_rdzenWraku`); uderzenie w powierzchnię planety ma własne prawo.
+- Sprawdzenie: `node --test tests/lamanieOkretow.test.mjs tests/rzaz.test.mjs`. Liczyć CZĘŚCI kadłuba i ich rozjazd, nie płyty.
+
 ## Mars i bateria Deimos
 
 - F2 → Okręt gracza → Mars → Zastosuj uruchamia grę na `supercapital-mars`. Domyślny jest Atlas. Przełącznik
@@ -146,6 +198,13 @@ paths:
 - Gungnir (`death_ray`) jest dostępny dla gracza na Atlasie w nowej grze. Flaga `npcOnly` dotyczy starego wyposażenia.
   Ładowanie trwa 4 s, cięcie 1,1 s, przeładowanie 45 s. Zasięg środka wynosi 12 tys. j. Wiązka prowadzi cięcie długości
   720 j. przez jeden wskazany okręt. Ruch celu przesuwa środek. `odcinekCiecia` wyznacza też końce strzałki HUD.
+- HOLOGRAM CELU (reguła `interfejs-gry`): superbronie celują też w niego. Gungnir tnie wzdłuż linii przeciągniętej po hologramie, także na skos:
+  trzeci argument rozkazu to wtedy kierunek [x, y, z] w ramie M celu, jego środek leży w połowie linii, a cięcie ma zwykłe 720 j.
+  i obraca się z celem (`odcinekLinii`, stan `kx, ky, kz`). Linia prawie wzdłuż strzału daje cięcie pionowe.
+  Liczy się samo przeciągnięcie po ekranie: linię wolno zacząć i skończyć obok okrętu, a cięcie leży na hologramie wzdłuż niej (`kierunekZLinii`
+  w `czesciCelu.js`). Kierunek z dwóch punktów kadłuba się nie nadaje, bo większa część linii ucieka w głąb i skos 31° kładł się prawie na płasko.
+  Klik obok okrętu nie strzela. Przy działach osiowych Marsa czerwony
+  krzyżyk pokazuje na hologramie, gdzie patrzy dziób, a krążek wybrany punkt: zielony, gdy mieści się w stożku i zasięgu.
 - Trafienie przepala tarczę przez `Walka.trafTarcze`. Kapsuła odcinka w ramie M przecina całe przęsła szkieletu
   (`odcinekOdcinek`, maska zrywanych belek okrętu) i usuwa płyty ze środkiem w pasie cięcia. Dalszy rozpad oblicza
   zwykły krok fizyki. Po rozdzieleniu szkieletu przez Gungnira nowe części i kadłub dostają przeciwne impulsy

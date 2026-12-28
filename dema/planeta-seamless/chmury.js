@@ -448,8 +448,11 @@ export function lokalneChmury(tex, u, R) {
     (p, x, h, pion) => gestoscBazowa(p, pogoda(p, pion), x, h, pion, float(0.32)));
 }
 
+/** Pole kropel dla światła i cienia. Strona może rozsunąć chmury w obrazie, a Słońce dalej przechodzi przez pełną pogodę. */
+const doSwiatla = p => Object.assign(p, { doSwiatla: true });
+
 export function przeswity(tex, u, R) {
-  return mapaSwiatla(u, R, () => parametry(tex, u, R),
+  return mapaSwiatla(u, R, () => doSwiatla(parametry(tex, u, R)),
     (p, x, h, pion) => gestosc(p, 'przeswity', pogoda(p, pion), x, h, pion));
 }
 
@@ -461,7 +464,7 @@ const stopaPiksela = (dystans, wysokoscPx = screenSize.y) => dystans.mul(2 * Mat
 export function cienChmur(tex, u, R, dir, h, slonce, wysokoscPx) {
   const cien = float(1).toVar();
   If(u.obloki.greaterThan(0).and(slonce.greaterThan(0.015)).and(u.pogoda.w.lessThan(1)), () => {
-    const p = parametry(tex, u, R);
+    const p = doSwiatla(parametry(tex, u, R));
     const start = dir.mul(h.add(R)).toVar();
     const pion = max(slonce, 0.12);
     const zaslona = float(0).toVar(), lokalna = float(0).toVar();

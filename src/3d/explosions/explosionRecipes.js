@@ -51,6 +51,11 @@ export const EXPLOSION_PROFILES = Object.freeze({
   cruiser: Object.freeze({ fire: 1.4, gas: true, power: 0.9, lobes: [4, 5], trails: [4, 7], jets: [2, 3], sparks: 460, embers: 1100, chunks: 18, smoke: 0.95, flash: 0.95, light: 0.95, shock: 0.8, haze: 0.9, secondaries: [1, 2], afterburn: 1.0, life: 0.95 }),
   // Domyślny: wybuch okrętu liniowego / dużej konstrukcji (kawałek bazy, śmierć gracza bez rdzenia).
   capital: Object.freeze({ fire: 1.6, gas: true, power: 1.0, lobes: [4, 7], trails: [6, 9], jets: [2, 4], sparks: 640, embers: 1600, chunks: 26, smoke: 1.0, flash: 1.0, light: 1.0, shock: 1.0, haze: 1.0, secondaries: [1, 2], afterburn: 1.6, life: 1.0 }),
+  // Kadłub pęka albo wybucha w środku, spadając na planetę (`okrety-szkielet/spadanie.js`): sam gaz, żar i błysk. Odłamki, iskry
+  // i wybuchy wtórne lecą bez oporu i bez pionu, więc wyprzedzałyby wrak; iskry i płyty daje tam samo spadanie.
+  powietrze: Object.freeze({ fire: 1.4, gas: true, power: 0.9, lobes: [4, 5], trails: [0, 0], jets: [2, 3], sparks: 0, embers: 1100, chunks: 0, smoke: 0.95, flash: 0.95, light: 0.95, shock: 0, haze: 0, secondaries: [0, 0], afterburn: 0, life: 0.95 }),
+  // Wrak uderza w planetę: wielka kula ognia i dużo dymu, też bez odłamków i wtórnych.
+  upadek: Object.freeze({ fire: 1.45, gas: true, power: 1.15, lobes: [6, 8], trails: [0, 0], jets: [3, 5], sparks: 0, embers: 2400, chunks: 0, smoke: 1.3, flash: 1.2, light: 1.4, shock: 0, haze: 0, secondaries: [0, 0], afterburn: 1.6, life: 1.3 }),
   // Baza piratów: budowla jest celem, nie tłem wybuchu. Mniejsza kula (R = fire · size, a size steruje rozgrywką, więc zostaje), krótki dym (decay),
   // rzadszy obraz (thin) i cała objętość pod FG (under): dym nie przykrywa wieży ani wieżowców.
   baza: Object.freeze({ fire: 0.9, gas: true, power: 0.8, lobes: [4, 6], trails: [2, 3], jets: [1, 2], sparks: 420, embers: 900, chunks: 12, smoke: 0.7, flash: 0.9, light: 0.9, shock: 0.9, haze: 0.9, secondaries: [0, 0], afterburn: 0, life: 1.0, decay: 1, under: true, thin: 0.5 }),

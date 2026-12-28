@@ -767,6 +767,7 @@ export class ObrazTarcz {
     const fiz = this.ctx.fiz;
     return {
       wl: !!fiz.tarczeWl,
+      mocne: !!fiz.tarczeMocne,
       wyglad: this.wyglad,
       okrety: fiz.okrety.filter((ok) => ok.tarcza).map((ok) => {
         const T = ok.tarcza, r = this.rek.get(ok);

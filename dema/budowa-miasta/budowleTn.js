@@ -5,6 +5,8 @@
 // budowle, oba poziomy i bryły zastępcze mają ten sam układ atrybutów → jeden pipeline sceny i jeden cienia na cały zestaw.
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MA_PASAZ, ROLA_SZYBY, jestTafla, kluczTafli, oznaczTafle, szybaZWnetrzem } from './szkloMiasta.js';
+import { MNOZNIK_RUCHU, zarejestrujRuchyTn } from './ruchTn.js';
 
 export const KATALOG_TN2 = '/dema/budynki-miasta/tn2';
 const REKORD = 8;
@@ -17,8 +19,21 @@ let _bajty = 0;
 /** Pamięć geometrii budowli tn-1 na karcie [MB] (wierzchołki + indeksy, bez rekordów instancji). */
 export function pamiecBudowliTn() { return +(_bajty / 1048576).toFixed(1); }
 
+/**
+ * Role, w których materiał rozróżnia dół i górę tafli: rolety, poprzeczka okna, wnętrza sklepów, znaki, klamki drzwi. Eksport glTF odwraca
+ * `v` drugiego UV, a materiał liczy taflę od dołu. Modele ze znacznikiem `uv1_v: 'w-gore'` w JSON-ie mają `v` już dobrze.
+ */
+const ROLE_TAFLI = new Set([4, 5, 12, 13, 16, 17, 22, 23, 24, 25, 28, 31]);   // okno, okno-klatka, szklo, drzwi, ekran, szyld, witryna, okno-biuro, zar, para, szklo-hali, szyba
+/** Stawia tafle na nogi w danych pośrednich `st` (`KROK` liczb na wierzchołek). Zwraca liczbę zmienionych wierzchołków. */
+export function prostujTafle(st, n, raport) {
+  if (raport?.uv1_v === 'w-gore') return 0;
+  let ile = 0;
+  for (let k = 0; k < n; k++) { const o = k * KROK; if (ROLE_TAFLI.has(Math.round(st[o + UKLAD._rola[0]]) % 32)) { st[o + UKLAD.uv1[0] + 1] = 1 - st[o + UKLAD.uv1[0] + 1]; ile++; } }
+  return ile;
+}
+
 /** Geometria z siatki glTF (Y w górę) w układzie Blendera (Z w górę) jak `scalGeometrie`: pozycja, normalna, bufor przeplatany, indeksy. */
-function geometria(mesh) {
+export function geometria(mesh, ruchOd = null, raport = null, galeria = false) {
   const g = mesh.geometry;
   _m.makeRotationX(Math.PI / 2).multiply(mesh.matrixWorld);
   _n3.getNormalMatrix(_m);
@@ -39,18 +54,27 @@ function geometria(mesh) {
     const a = A.array, sk = !A.normalized ? 1 : a instanceof Uint16Array ? 1 / 65535 : a instanceof Uint8Array ? 1 / 255 : 1;
     for (let k = 0, i = 0; k < n; k++) { const d = k * KROK + o; for (let c = 0; c < s; c++, i++) st[d + c] = a[i] * sk; }
   }
+  prostujTafle(st, n, raport);
+  // części ruchome: numer ruchu w modelu (`_ruch`) → numer w tablicy strony, dopisany do pola roli (`ruchTn.js`)
+  const ruch = ruchOd === null ? null : g.getAttribute('_ruch');
+  if (ruch) for (let k = 0; k < n; k++) { const r = Math.round(ruch.getX(k)); if (r) st[k * KROK + UKLAD._rola[0]] += MNOZNIK_RUCHU * (ruchOd + r); }
   const I = g.index;
   // PARA (rola 25, umowa § 10a) — przezroczysta, rysuje ją osobny materiał (`materialTnPara`): jej trójkąty idą do osobnego
   // indeksu na TYCH SAMYCH atrybutach (bez kopii wierzchołków); reszta budowli — bez nich
-  let nPary = 0;
-  for (let k = 0; k < I.count; k += 3) if (Math.round(st[I.getX(k) * KROK + 8]) % 32 === ROLA_PARY) nPary += 3;
+  let nPary = 0, nSzyb = 0;
+  // SZYBY Z WNĘTRZEM stoją na końcu wspólnego indeksu: ściany rysują wszystko przed nimi, szyby osobny przezroczysty rysunek
+  // reszty, a dawne szkło cały indeks jednym rysunkiem. Przełączenie to sam zakres rysowania (`synchPara` w `budynki3D.js`).
+  const szyba = (v) => szybaZWnetrzem(Math.round(st[v * KROK + 8]) % 32, st[v * KROK + 10], st[v * KROK + 11], galeria);
+  for (let k = 0; k < I.count; k += 3) if (Math.round(st[I.getX(k) * KROK + 8]) % 32 === ROLA_PARY) nPary += 3; else if (szyba(I.getX(k))) nSzyb += 3;
   const Ix = n < 65536 ? Uint16Array : Uint32Array;
   const idx = new Ix(I.count - nPary), idxP = nPary ? new Ix(nPary) : null;
-  for (let k = 0, a = 0, b = 0; k < I.count; k += 3) {
-    const para = nPary && Math.round(st[I.getX(k) * KROK + 8]) % 32 === ROLA_PARY;
-    for (let j = 0; j < 3; j++) { if (para) idxP[b++] = I.getX(k + j); else idx[a++] = I.getX(k + j); }
+  for (let k = 0, a = 0, b = 0, c = idx.length - nSzyb; k < I.count; k += 3) {
+    const para = nPary && Math.round(st[I.getX(k) * KROK + 8]) % 32 === ROLA_PARY, sz = nSzyb && !para && szyba(I.getX(k));
+    for (let j = 0; j < 3; j++) { if (para) idxP[b++] = I.getX(k + j); else if (sz) idx[c++] = I.getX(k + j); else idx[a++] = I.getX(k + j); }
   }
+  oznaczTafle(pos, st, idx, { krok: KROK, uv: 2, rola: 8 });
   const geo = upakuj(pos, nor, st, n, idx);
+  if (nSzyb) geo.userData.szyby = { od: idx.length - nSzyb, ile: nSzyb };
   // wysokość bez obłoku pary (granica kamery 3D: kominy, nie para — przez obłok kamera może przelecieć)
   if (nPary) { let h = 0; for (let k = 0; k < idx.length; k++) h = Math.max(h, pos[idx[k] * 3 + 2]); geo.userData.hBezPary = h; }
   return { geo, trojkaty: idx.length / 3, wierzcholki: n, para: idxP ? { geo: geometriaPary(geo, idxP), trojkaty: nPary / 3 } : null };
@@ -80,6 +104,11 @@ function upakuj(pos, nor, st, n, idx) {
     u1[k * 2] = c16(st[o + 2]); u1[k * 2 + 1] = c16(st[o + 3]);
     kol[k * 4] = c8(st[o + 4]); kol[k * 4 + 1] = c8(st[o + 5]); kol[k * 4 + 2] = c8(st[o + 6]); kol[k * 4 + 3] = c8(st[o + 7]);
   }
+  return zlozGeometrie({ pos, nor, fl, kol, u1, idx });
+}
+
+/** Geometria z gotowych tablic karty (z `upakuj` albo z wątku pobocznego). */
+function zlozGeometrie({ pos, nor, fl, kol, u1, idx }) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -126,8 +155,40 @@ export async function wczytajBudowleTn(nazwa, { katalog = KATALOG_TN2 } = {}) {
   const wezly = {};
   gltf.scene.traverse((o) => { if (o.isMesh && (o.name === 'lod0' || o.name === 'lod1')) wezly[o.name] = o; });
   if (!wezly.lod0 || !wezly.lod1) throw new Error(`${nazwa}: brak węzła lod0 albo lod1`);
-  return { raport, lod0: geometria(wezly.lod0), lod1: geometria(wezly.lod1) };
+  const ruchOd = zarejestrujRuchyTn(raport);
+  const galeria = MA_PASAZ.test(nazwa);
+  return { raport, ruchOd, lod0: geometria(wezly.lod0, ruchOd, raport, galeria), lod1: geometria(wezly.lod1, ruchOd, raport, galeria) };
 }
+
+let watekTuz = null, nrTuz = 0;
+const zadaniaTuz = new Map();
+/** Poziom „tuż przy” z osobnej paczki (`raport.blisko.plik`, format `paczkaTn.js`): ten sam układ atrybutów i te same numery ruchu co `lod0`. */
+export async function wczytajTuzTn(raport, ruchOd, { katalog = KATALOG_TN2, podzial = null } = {}) {
+  const plik = raport.blisko.plik, adres = new URL(plik.startsWith('/') ? plik : `${katalog}/${plik}`, globalThis.location.href).href;
+  if (!watekTuz) {
+    watekTuz = new Worker(new URL('./tuzTn.worker.js', import.meta.url), { type: 'module', name: 'budowle-z-bliska' });
+    watekTuz.onmessage = ({ data }) => { const z = zadaniaTuz.get(data.nr); zadaniaTuz.delete(data.nr); if (z) { if (data.blad) z.zle(new Error(data.blad)); else z.ok(data.t); } };
+    watekTuz.onerror = (e) => { const b = new Error(`wątek modeli z bliska: ${e.message || 'nie wstał'}`); for (const z of zadaniaTuz.values()) z.zle(b); zadaniaTuz.clear(); watekTuz.terminate(); watekTuz = null; };
+  }
+  const t = await new Promise((ok, zle) => { const nr = ++nrTuz; zadaniaTuz.set(nr, { ok, zle }); watekTuz.postMessage({ nr, adres, ruchOd, mnoznik: MNOZNIK_RUCHU, podzial }); });
+  const geo = zlozGeometrie(t);
+  Object.assign(geo.userData, t.opis);
+  const bajty = t.pos.byteLength + t.nor.byteLength + t.fl.byteLength + t.kol.byteLength + t.u1.byteLength + t.idx.byteLength + (t.para ? t.para.byteLength : 0);
+  return { geo, trojkaty: t.trojkaty, wierzcholki: t.wierzcholki, mb: bajty / 1048576, para: t.para ? { geo: geometriaPary(geo, t.para), trojkaty: t.para.length / 3 } : null, podzial: t.podzial };
+}
+
+/** Bufory geometrii na kartę po jednym na klatkę: 17 MB naraz to szarpnięcie. Bez `renderer` robi to three przy pierwszym rysunku. */
+export async function wyslijPorcjami(renderer, geo) {
+  const A = renderer?._attributes, g = geo.attributes;
+  if (!A) return;
+  for (const [a, typ] of [[g.position, 1], [g.normal, 1], [g.uv, 1], [g.color, 1], [g.uv1, 1], [geo.index, 2]]) {      // 1 — wierzchołki, 2 — indeks (`AttributeType`)
+    A.update(a, typ);
+    await new Promise((ok) => requestAnimationFrame(ok));
+  }
+}
+
+/** Zwolniona geometria poziomu „tuż przy” schodzi z licznika pamięci. */
+export function zwolnionoTuz(mb) { _bajty -= mb * 1048576; }
 
 /**
  * BRYŁA ZASTĘPCZA elementu bez modelu (elementy głębokie i szeregowce Terra Novy — do czasu budowli z generatora): ten sam
@@ -142,6 +203,7 @@ export function brylaZastepczaTn(e) {
   /** Czworokąt a b c d (CCW z zewnątrz): normalna n, uv w metrach (s, t), uv1, kolor rgb + AO (dół / góra), rola, id, par. */
   const quad = (a, b, c, d, n, uvm, uv1, kol, ao, rola, nr, par) => {
     const v0 = P.length / 3;
+    if (jestTafla(rola)) rola += kluczTafli((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2);
     [a, b, c, d].forEach((p, k) => {
       P.push(...p); N.push(...n);
       S.push(uvm[k][0], uvm[k][1], uv1[k][0], uv1[k][1], kol[0], kol[1], kol[2], ao[k], rola, nr, par[0], par[1], par[2]);
@@ -269,6 +331,14 @@ export function brylaParyTn() {
   const nv = P.length / 3;
   const geo = upakuj(new Float32Array(P), new Float32Array(N), new Float32Array(S), nv, new Uint16Array(I));
   return { geo, trojkaty: I.length / 3, wierzcholki: nv };
+}
+
+/** Tafla szyby z wnętrzem do rozgrzewki jej materiału (`materialTn(…, { szyby: true })`), jak `brylaParyTn` dla pary. */
+export function brylaSzybyTn() {
+  const P = [], N = [], S = [];
+  for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.push(u * 4, v * 4, 3); N.push(0, 0, 1); S.push(u * 4, v * 4, u, v, 0.5, 0.5, 0.5, 1, ROLA_SZYBY + kluczTafli(2, 2, 3), 1, 4, 4, 2); }
+  const geo = upakuj(new Float32Array(P), new Float32Array(N), new Float32Array(S), 4, new Uint16Array([0, 1, 2, 0, 2, 3]));
+  return { geo, trojkaty: 2, wierzcholki: 4 };
 }
 
 /** Partia instancji na geometrii budowli (jak `utworzPartie` w `miasto.js`, z wszystkimi atrybutami geometrii). */

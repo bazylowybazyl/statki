@@ -52,10 +52,12 @@ class Slownik {
 export function punktyPlyt(d) {
   const M = d.M, byly = new Slownik(1 << 18), sk = d.oczko || 1, KR = KRATKA * sk;
   let P = new Float64Array(1 << 20), O = new Int32Array(1 << 17), n = 0;
-  for (const { pos, obj, idx } of d.glb.partie) {
-    for (let t = 0; t < idx.length; t += 3) {
-      const o = obj[idx[t]];
-      if (M.typ[o] !== 0) continue;
+  // Ten sam zestaw trójkątów co w obrazie, uporządkowany według numeru płyty.
+  // Trafienia są dostępne także po oddaniu partii GLB, gdy gracz zmienia model w locie.
+  const { pos, tri: idx, triStart } = d.glb.trafienia.zagiete;
+  for (let o = 0; o + 1 < triStart.length; o++) {
+    if (M.typ[o] !== 0) continue;
+    for (let t = triStart[o]; t < triStart[o + 1]; t += 3) {
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
       const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
       let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
@@ -203,6 +205,16 @@ export function poszycieZPlyt(lod, d, objMat, siatka = punktyPlyt(d)) {
     jas[i] = J[w];
   }
   return { pos, nor, nr: nr.slice(0, n), jas, idx, trojkaty: nt, przypisane, plyty, siatka };
+}
+
+/**
+ * Cała bryła hologramu z dwóch poziomów LOD: { pos, nor, info (numer płyty i jasność lakieru), idx, trojkaty, linie: { pos, nr } } — gotowe
+ * tablice dla karty. Okręt gracza liczy ją pod kurtyną, okręty na hologramie celu — wątek `bryla.worker.js`.
+ */
+export function brylaHologramu(lod, lodLinii, d, objMat) {
+  const B = poszycieZPlyt(lod, d, objMat), nv = B.nr.length, info = new Float32Array(nv * 2);
+  for (let i = 0; i < nv; i++) { info[i * 2] = B.nr[i]; info[i * 2 + 1] = 0.45 + 0.55 * B.jas[i]; }
+  return { pos: B.pos, nor: B.nor, info, idx: B.idx, trojkaty: B.trojkaty, linie: krawedzieZPlyt(lodLinii, objMat, B.siatka) };
 }
 
 /**

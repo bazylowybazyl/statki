@@ -7,6 +7,9 @@
 
 /** Klucz modelu → krótka nazwa, klasa, szerokość kadru obrazu [m] i czasownik do komunikatu. */
 export const OPIS = Object.freeze({
+  'pancernik-tn': Object.freeze({ nazwa: 'Pancernik TN', klasa: 'pancernik', szer: 796, dolaczyl: 'dołączył' }),
+  'niszczyciel-tn': Object.freeze({ nazwa: 'Niszczyciel TN', klasa: 'niszczyciel', szer: 364, dolaczyl: 'dołączył' }),
+  'fregata-tn': Object.freeze({ nazwa: 'Velox', klasa: 'fregata', szer: 186, dolaczyl: 'dołączył' }),
   bellator: Object.freeze({ nazwa: 'Bellator', klasa: 'pancernik', szer: 694, dolaczyl: 'dołączył' }),
   hasta: Object.freeze({ nazwa: 'Hasta', klasa: 'niszczyciel', szer: 279, dolaczyl: 'dołączyła' }),
   custos: Object.freeze({ nazwa: 'Custos', klasa: 'fregata', szer: 172, dolaczyl: 'dołączył' }),

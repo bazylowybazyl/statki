@@ -8,9 +8,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import {
-  WYPELNIENIA, edt, wolnaZiemia, stopkiBudynku, miejscaWolnego, przedpole, katalogPropow, parkiPlanu, wypelnieniaMiasta
+  WYPELNIENIA, edt, wolnaZiemia, odlegloscOdStopek, stopkiBudynku, miejscaWolnego, przedpole, katalogPropow, parkiPlanu, wypelnieniaMiasta
 } from '../src/game/cityPlan/wypelnienia.js';
 import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
+import { wielokat } from '../src/game/cityPlan/ksztalty.js';
 import { KATALOG_STREF } from '../src/game/cityPlan/zabudowaStrefy.js';
 import { strefyPoziomow } from '../src/game/cityPlan/planszaStref.js';
 import { planMiasta } from '../src/game/cityPlan/planMiasta.js';
@@ -93,6 +94,22 @@ test('wolna ziemia: odległość do budynku (dB) i do brzegu obszaru (dO) w pros
   assert.ok(Math.abs(p(wz.dB, 0.5, 20.5) - 15.5) <= 1.1, `dB (0, 20): ${p(wz.dB, 0.5, 20.5)}`);
   assert.ok(Math.abs(p(wz.dO, 0.5, 20.5) - 9.5) <= 1.1, `dO (0, 20): ${p(wz.dO, 0.5, 20.5)}`);
   assert.equal(p(wz.dB, 0.5, 0.5), 0, 'środek budynku zajęty');
+});
+
+test('meble przy ścianie nie zależą od położenia strefy względem kratki rastra', () => {
+  const stopka = stopkiBudynku({ x: 0, y: 0, obrot: Math.PI, dl: 20, gl: 10 });
+  assert.equal(odlegloscOdStopek(stopka, 3, 2), 0, 'w budynku');
+  assert.ok(Math.abs(odlegloscOdStopek(stopka, 3, 7.2) - 2.2) < 1e-9, 'przy ścianie');
+  assert.ok(Math.abs(odlegloscOdStopek(stopka, 13, 9) - 5) < 1e-9, 'od naroża');
+  assert.equal(odlegloscOdStopek([], 0, 0), Infinity);
+  // rząd trzech domów; strefa przesuwana o ułamki kratki (2,5 m) — dawniej cały rząd mebli był albo go nie było
+  const luk = { kappa: 0, yF: -11.6, xMin: -24.6, xMax: 24.6 };
+  const ile = [0, 0.5, 1, 1.5, 2].map((dy) => {
+    const pozycje = [-50, 0, 50].map((x) => ({ x, y: 0, obrot: Math.PI, rzut: [49.2, 23.2], luk, strefa: 's', rola: 'pierzeja', lz: 'pierzeja' }));
+    const ksztalt = wielokat([[-90, -70 - dy], [90, -70 - dy], [90, 14], [-90, 14]]);
+    return wypelnieniaMiasta({ pozycje, wypelnienia: { kwartaly: [], strefy: [{ id: 's', ksztalt, poziom: 3 }], szablony: {} } }, { ziarno: 7 }).liczby.meble;
+  });
+  assert.ok(Math.min(...ile) >= 8 && Math.max(...ile) - Math.min(...ile) <= 3, `mebli przy tym samym rzędzie: ${ile.join(', ')}`);
 });
 
 test('miejsca z wolnym przedpolem od strony kamery: większe, ale zasłonięte od południa przegrywa z otwartym', () => {

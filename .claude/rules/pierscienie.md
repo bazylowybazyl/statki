@@ -42,6 +42,8 @@ paths:
   LOD pasa asteroid (`LodBuckets`), z własnym `createRockShared`. Nie wołaj `bank.dispose()`.
 - KOLEJNOŚĆ w passie gry (`kolejnosc.js`): dysk za planetą (−6), powłoka atmosfery (−5), dysk przed planetą (−4), potem reszta
   przezroczystych. Zasłanianie dysku przez planetę liczy shader, bo krok głębi przy planecie to kilometry.
+  Obie połówki leżą dlatego 6 kroków głębi bliżej oka (`ODSUNIECIE_DYSKU`), inaczej z daleka kula przebija przez przednią część
+  ciemnymi kropkami. Przesunięcie musi być to samo w obu: `polygonOffset` nie wchodzi do klucza pipeline'u three, a połówki mają jeden shader.
 - DUŻE LICZBY: `d` w shaderze to punkt względem rzutu oka na dysk, promień = r0 z CPU + przyrost. Szum: rzut oka modulo
   `OKRES_SZUMU`. Bryły i odłamki mają początek w oku z ostatniej przebudowy.
 - CIEŃ NA KULI: rodzaj grafu z hakiem `surface` → `sunVis` (gasi też mgiełkę) i `emit` (blask pierścieni w nocy).

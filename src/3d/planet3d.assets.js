@@ -63,6 +63,7 @@ import { materialZRegul } from './planetaReguly/globZRegul.js';
 import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
 import { osPierscieni, materialZCieniemPierscieni, wpiszCienPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
+import { nowyWpis, siatkiPrzyCiele, ulozGlebie, wpiszGlebie, zGlebiaCiala } from './glebiaCial.js';
 import { starSunColors } from './starLook.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
@@ -2190,6 +2191,39 @@ class DirectSun {
 
 const _entities = [];
 
+// Kto kogo zasłania z daleka (`glebiaCial.js`): Słońce, planety i księżyce nowej gry. Materiały dostają głębię ciała przed rozgrzewką.
+const _glebiaCial = [], _przodOka = [0, 0, 0];
+function przygotujGlebieCial() {
+    _glebiaCial.length = 0;
+    if (!jedenSwiatOn()) return;
+    for (const e of _entities) {
+        if (!(e instanceof DirectSun || e instanceof DirectPlanet || e instanceof DirectMoon) || !e.mesh) continue;
+        const siatki = [e.mesh, e.pit, e.clouds, e.halo, e.corona, e.nowe?.tarcza, e.nowe?.korona, ...(e._atmGry?.siatki ?? [])].filter(Boolean);
+        for (const s of siatki) zGlebiaCiala(s.material);
+        const w = nowyWpis(siatki);
+        w.cialo = e; w.pierscienie = e.data?.pierscienie ?? null;
+        _glebiaCial.push(w);
+    }
+}
+function kolejnoscCial(cam) {
+    const n = _glebiaCial.length;
+    if (!n || !Core3D.isFreePerspectiveCamera(cam)) return;
+    for (const w of _glebiaCial) {
+        const e = w.cialo, p = e.group.position, planeta = e instanceof DirectPlanet;
+        w.x = p.x; w.y = p.y; w.z = p.z; w.R = planeta ? e.group.scale.x : e.mesh.scale.x;
+        w.zasieg = w.R * (planeta ? e.visibleRadiusMul : e instanceof DirectSun ? SUN_CORONA.outer : MOON_HALO_DEFAULTS.size);
+        if (!w.pierscienie) continue;
+        w.zasieg = Math.max(w.zasieg, w.pierscienie.dokad);
+        // dysk powstaje w module pierścieni, po starcie świata
+        const dysk = w.maDysk ? null : siatkiPrzyCiele(e.data.id);
+        if (dysk) { w.siatki.push(...dysk); w.maDysk = true; }
+    }
+    const q = cam.quaternion, o = cam.position;
+    _przodOka[0] = -2 * (q.x * q.z + q.w * q.y); _przodOka[1] = -2 * (q.y * q.z - q.w * q.x); _przodOka[2] = 2 * (q.x * q.x + q.y * q.y) - 1;
+    ulozGlebie(_glebiaCial, n, o.x, o.y, o.z, _przodOka, cam.near, cam.far);
+    wpiszGlebie(_glebiaCial, n);
+}
+
 // Model orbitalny zachowuje materiały Sol. Po aktualizacji ciał, przed
 // obliczeniem macierzy, osadzamy mapy na tych samych osiach co fizyka.
 export function globusLadowania(k, orientacja) {
@@ -2272,6 +2306,7 @@ window.initPlanets3D = function (planetList, sunData, options = null) {
     if (jedenSwiatOn() && RenderWorld.camera) startMapPlanet(Number(RenderWorld.camera.x) || 0, -(Number(RenderWorld.camera.y) || 0));
     _warpLens.reset();
     window._entities = _entities;
+    przygotujGlebieCial();
     return Core3D.scene;
 };
 
@@ -2301,6 +2336,7 @@ window.updatePlanets3D = function (dt, cam) {
         _warpLens.reset();
         clearWarpLensAnchors();
         for (let i = 0; i < WARP_LENS_EXTRA.length; i++) WARP_LENS_EXTRA[i].alive = false;
+        kolejnoscCial(cam);
     }
 };
 

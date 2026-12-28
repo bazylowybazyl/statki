@@ -3,8 +3,9 @@
 // WIEŻYCZKA radaru, z prawej lot, okręt w powłoce tarczy i klawisze systemów; nad taśmą komunikaty. Wygląd wybrany przez
 // użytkownika 2026-12-25 („lot i walka: MARS”), barwy — z frakcji okrętu (`barwy.js`).
 //
-// Tylko rysunek: `rysuj(g, stan, dt)` czyta obiekt `stan` (`stanPasa.js`) i niczego nie zmienia w grze.
-// JEDNOSTKI PROJEKTU: środek ekranu x = 0, dolna krawędź y = 0, w górę ujemne; skala `E.s` (`rysik.js`, `ustawEkran`).
+// Tylko rysunek: `rysuj(id, g, stan, dt, M)` rysuje jeden ELEMENT z obiektu `stan` (`stanPasa.js`) i niczego nie zmienia w grze. Każdy
+// element ma własną kanwę (`kokpit.js`), bo gracz może go przestawić i zmienić mu rozmiar (`ukladGracza.js`, miejsce `M`).
+// JEDNOSTKI PROJEKTU: środek ekranu x = 0, dolna krawędź y = 0, w górę ujemne; skala `M.s`.
 // Radar rysuje własna kanwa w środku wieżyczki (`radar3d.js`), okręt — hologram 3D pod tą kanwą (`hologram.js`): cień pod
 // pismem ma nad nim (`OKRET`) miękki otwór, a tu jest tylko powłoka tarczy i liczby.
 // ============================================================
@@ -21,6 +22,23 @@ const TASMA = 108, WYSUW = 16;          // wysokość kafla i o ile wysuwa się 
 const SZYNA = 129;                      // szyna energii nad wysuniętym kaflem
 const KAFEL = 95.4, OGNIWO = 17;        // szerokość broni (najwyżej — osiem broni Atlasa mieści się węższych) i pustego miejsca
 
+/** Elementy pasa od spodu; `tlo` — wspólne kliny cienia układu zaprojektowanego, nieruchome. */
+export const ELEMENTY_PASA = Object.freeze(['tlo', 'radar', 'bron', 'lot', 'okret', 'systemy', 'komunikaty']);
+/** O ile wyżej stoją komunikaty nad kartami wezwań. */
+const NAD_KARTAMI = 130;
+/** Kanwa elementu [x0, y0, x1, y1] w jednostkach projektu: jego pole z zapasem na cień, drgania i długie napisy. */
+export function kanwaElementu(id, M, lewa, wezwania = false) {
+  switch (id) {
+    case 'tlo': return [-1130, -262, 1130, 0];
+    case 'radar': return M.gora ? [-256, -214, 256, 36] : [-256, -246, 256, 6];
+    case 'bron': return [lewa - 10, -172, -200, 6];
+    case 'lot': return M.gora ? [186, -220, 506, 46] : [186, -262, 506, -14];
+    case 'okret': return [454, -226, 1000, -18];
+    case 'systemy': return [248, -42, 966, 6];
+    default: { const y = wezwania ? NAD_KARTAMI : 0; return M.prawo ? [-1210, -212 - y, -472, -124 - y] : [-960, -212 - y, -170, -124 - y]; }
+  }
+}
+
 /**
  * Klin przyciemnienia bez krawędzi pod drobne pismo: gradient po skosie, wygaszony z obu boków. Wypiekany raz. `otwor` — miejsce,
  * które zostaje jasne (hologram okrętu pod kanwą): środek i półosie w ułamkach klina, brzeg miękki.
@@ -31,11 +49,22 @@ function klinCienia(k, moc, bok, otwor = null) {
   g.globalCompositeOperation = 'destination-in';
   const q = g.createLinearGradient(0, 0, W, 0); q.addColorStop(0, bok[0] ? '#0000' : '#000'); q.addColorStop(bok[0] || 0.001, '#000'); q.addColorStop(1 - bok[1], '#000'); q.addColorStop(1, '#0000'); g.fillStyle = q; g.fillRect(0, 0, W, H);
   const v = g.createLinearGradient(0, 0, 0, H * 0.4); v.addColorStop(0, '#0000'); v.addColorStop(1, '#000'); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  if (otwor) {
-    g.globalCompositeOperation = 'destination-out'; g.translate(otwor[0] * W, otwor[1] * H); g.scale(otwor[2] * W, otwor[3] * H);
-    const r = g.createRadialGradient(0, 0, 0.35, 0, 0, 1); r.addColorStop(0, 'rgba(0,0,0,.85)'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(-1, -1, 2, 2);
-  }
+  if (otwor) wytnij(g, W, H, otwor);
   return c;
+}
+
+/** Cień pod pismem elementu, który gracz odsunął od pasa: prostokąt z miękkimi brzegami; `otwor` jak w klinie. */
+function miekkiCien(w, h, moc, otwor = null) {
+  const c = document.createElement('canvas'), W = c.width = Math.round(w / 3), H = c.height = Math.round(h / 3), g = c.getContext('2d'), r = 13; g.fillStyle = `rgba(8,2,4,${moc})`; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'destination-in';
+  for (const [a, b, d] of [[W, 0, W], [0, H, H]]) { const f = g.createLinearGradient(0, 0, a, b); f.addColorStop(0, '#0000'); f.addColorStop(r / d, '#000'); f.addColorStop(1 - r / d, '#000'); f.addColorStop(1, '#0000'); g.fillStyle = f; g.fillRect(0, 0, W, H); }
+  if (otwor) wytnij(g, W, H, otwor);
+  return c;
+}
+/** Miękki otwór w cieniu: środek i półosie w ułamkach kanwy. */
+function wytnij(g, W, H, otwor) {
+  g.globalCompositeOperation = 'destination-out'; g.translate(otwor[0] * W, otwor[1] * H); g.scale(otwor[2] * W, otwor[3] * H);
+  const r = g.createRadialGradient(0, 0, 0.35, 0, 0, 1); r.addColorStop(0, 'rgba(0,0,0,.85)'); r.addColorStop(1, '#0000'); g.fillStyle = r; g.fillRect(-1, -1, 2, 2);
 }
 
 /** Bryła wieżyczki: pancerz ze ściętymi bokami i czarna szyba. */
@@ -63,6 +92,7 @@ export class Pas {
     // prawy klin: x 170…1130, y −262…0; okręt w jego środku
     this.cienP = klinCienia(-K, 0.74, [0.1, 0.17], [(OKRET.x + OKRET.w / 2 - 170) / 960, (OKRET.y + OKRET.h / 2 + 262) / 262, OKRET.w * 0.62 / 960, OKRET.h * 0.66 / 262]);
     this.cienL = klinCienia(K, 0.6, [0.3, 0.45]);
+    this.cienie = {};                                      // cienie elementów odsuniętych od pasa (`_cien`)
     this.t = 0; this.najechany = '';                       // klucz elementu pod myszą: `bron:2`, `system:mapa`
     this.wys = new Float64Array(9); this.blask = new Float64Array(9); this.byla = new Float64Array(9).fill(1);
     this.miejsca = []; this.systemy = [];
@@ -98,19 +128,27 @@ export class Pas {
     return L;
   }
 
-  rysuj(g, st, dt) {
+  /** Raz na rysunek pasa, przed elementami: czas i drganie po trafieniu. */
+  krok(st, dt) {
     this.t += dt;
     if (this._tarcza - st.tarcza > 0.03 || this._kadlub - st.kadlub > 0.004) this.wstrzas = 1;
     this._tarcza = st.tarcza; this._kadlub = st.kadlub; this.wstrzas = Math.max(0, this.wstrzas - dt / 0.22);
-    // wezwania kładą swoje karty na miejscu taśmy i prawej części pasa: zostaje sama wieżyczka z radarem
-    if (st.samaWieza) { rysujWieze(g); listwaWiezy(g, st); this._podroz(g, st); this._komunikaty(g, st, 130); return; }
-    this._cienie(g);
-    rysujWieze(g); listwaWiezy(g, st); this._podroz(g, st);
-    this._tasma(g, st, dt); this._energia(g, st, dt); this._lot(g, st); this._okret(g, st); this._systemy(g, st); this._komunikaty(g, st);
+  }
+  /** Jeden element (`ELEMENTY_PASA` bez tła). M — jego miejsce: `wlasne` — gracz go przestawił, `gora` i `prawo` — przy tej krawędzi. */
+  rysuj(id, g, st, dt, M) {
+    switch (id) {
+      case 'radar': rysujWieze(g); listwaWiezy(g, st); this._podroz(g, st, M.gora); break;
+      case 'bron': this._tasma(g, st, dt); this._energia(g, st, dt); break;
+      case 'lot': if (M.wlasne) this._cien(g, id, 192, -214, 308, 194, 0.62); this._lot(g, st, M.gora); break;
+      case 'okret': if (M.wlasne) this._cien(g, id, 460, -220, 512, 196, 0.62, [(OKRET.x + OKRET.w / 2 - 460) / 512, (OKRET.y + OKRET.h / 2 + 220) / 196, OKRET.w * 0.62 / 512, OKRET.h * 0.66 / 196]); this._okret(g, st); break;
+      case 'systemy': this._systemy(g, st); break;
+      default: this._komunikaty(g, st, st.samaWieza ? NAD_KARTAMI : 0, M.prawo);
+    }
   }
 
-  /** Przyciemnienie pod pismem; hologram okrętu leży pod kanwą, więc nad nim klin ma miękki otwór. */
-  _cienie(g) { g.drawImage(this.cienP, 170, -262, 960, 262); g.drawImage(this.cienL, -1130, -262, 900, 262); }
+  /** Wspólne kliny cienia pod pismem pasa; hologram okrętu leży pod kanwą, więc nad nim klin ma miękki otwór. Bok, z którego gracz coś zabrał, nie ma klina. */
+  tlo(g, lewy, prawy) { if (prawy) g.drawImage(this.cienP, 170, -262, 960, 262); if (lewy) g.drawImage(this.cienL, -1130, -262, 900, 262); }
+  _cien(g, id, x, y, w, h, moc, otwor) { g.drawImage(this.cienie[id] ??= miekkiCien(w, h, moc, otwor), x, y, w, h); }
 
   /**
    * Cztery stany kafla: RĘKA — pełny, w barwie akcentu, wysunięty; AUTO — z biegnącą taśmą naboi; czeka — ciemny z obrysem;
@@ -185,14 +223,14 @@ export class Pas {
   }
 
   /** Lot: tryb i miejsce, prędkość z podziałką, wysokość i kurs. Wiersze biegną wzdłuż ściętego boku wieżyczki. */
-  _lot(g, st) {
+  _lot(g, st, gora = false) {
     const o = 2.6, c = 7, wt = tekst(g, st.tryb, wiersz(-172), -172, 17, B.plomien, 600, 'left', o, c);
     if (st.miejsce) tekst(g, st.miejsce, wiersz(-172) + wt + 10, -172, 17, B.kosc, 600, 'left', o, c);
     const w = kroj(g, st.predkosc, wiersz(-116), -116, 42, B.kosc, 'waski', 'left', 3.4);
     tekst(g, st.jednostka, wiersz(-116) + w + 9, -116, 20, B.kosc, 600, 'left', o, c);
     klocki(g, wiersz(-94) + 2, -106, 176, 10, st.predkoscUlamek, 14, st.hamuje ? B.kosc : B.zar, -K, 2);
-    // to, co wymaga uwagi (rdzeń, silniki, zasilanie, stabilizacja, kamera) — nad trybem lotu, najwyżej trzy wiersze
-    for (let i = 0; i < st.uwagi.length && i < 3; i++) { const y = -200 - i * 21; tekst(g, st.uwagi[i], wiersz(y) - 6, y, 16, B.plomien, 600, 'left', o, c); }
+    // to, co wymaga uwagi (rdzeń, silniki, zasilanie, stabilizacja, kamera) — nad trybem lotu (przy górnej krawędzi pod kursem), najwyżej trzy wiersze
+    for (let i = 0; i < st.uwagi.length && i < 3; i++) { const y = gora ? -20 + i * 21 : -200 - i * 21; tekst(g, st.uwagi[i], wiersz(y) - 6, y, 16, B.plomien, 600, 'left', o, c); }
     tekst(g, st.wysNazwa, wiersz(-72), -72, 15, B.drugi, 600, 'left', o, c);
     const a = tekst(g, st.wys, wiersz(-52), -51, 21, B.kosc, 600, 'left', o, c); tekst(g, st.pion, wiersz(-52) + a + 6, -51, 16, B.drugi, 600, 'left', o, c);
     tekst(g, 'Kurs', 136 + wiersz(-72), -72, 15, B.drugi, 600, 'left', o, c); tekst(g, st.kurs, 136 + wiersz(-52), -51, 21, B.kosc, 600, 'left', o, c);
@@ -232,22 +270,22 @@ export class Pas {
     }
   }
 
-  /** Trzy ostatnie komunikaty nad taśmą; starsze niż ~8 s gasną. */
-  _komunikaty(g, st, wyzej = 0) {
+  /** Trzy ostatnie komunikaty nad taśmą; starsze niż ~8 s gasną. `prawo` — przy prawej krawędzi ekranu wyrównane do niej. */
+  _komunikaty(g, st, wyzej = 0, prawo = false) {
     const L = st.komunikaty;
     for (let i = 0; i < L.length && i < 3; i++) {
-      const q = L[i], y = -142 - wyzej - i * 21, x = -940 + K * (122 + wyzej) + K * (i * 21) + 4;
+      const q = L[i], y = -142 - wyzej - i * 21, x = prawo ? -502 + K * (i * 21) : -940 + K * (122 + wyzej) + K * (i * 21) + 4;
       g.globalAlpha = (i === 0 ? 1 : i === 1 ? 0.86 : 0.72) * granice((q.do - st.czas) / 0.6, 0, 1);
       g.fillStyle = q.ton === 'zle' ? B.zar : q.ton === 'dobre' ? B.kosc : B.cien; g.lineWidth = 3; g.strokeStyle = 'rgba(8,2,4,.85)'; skos(g, x, y - 11, 4, 13); g.stroke(); g.fill();
-      tekst(g, q.txt, x + 14, y, 16, q.ton === 'zle' ? B.plomien : B.kosc, 600, 'left', 2.6, 7);
+      tekst(g, q.txt, x + (prawo ? -10 : 14), y, 16, q.ton === 'zle' ? B.plomien : B.kosc, 600, prawo ? 'right' : 'left', 2.6, 7);
     }
     g.globalAlpha = 1;
   }
 
-  /** Podróż w toku: cel i ile zostało, nad wieżyczką. */
-  _podroz(g, st) {
+  /** Podróż w toku: cel i ile zostało, nad wieżyczką; pod nią, gdy stoi u góry ekranu. */
+  _podroz(g, st, pod = false) {
     if (!st.podroz) return;
-    tekst(g, st.podroz, 0, -222, 16, B.plomien, 600, 'center', 3); klocki(g, -158, -215, 316, 5, st.podrozUlamek, 24, B.zar, K, 1.6);
+    tekst(g, st.podroz, 0, pod ? 27 : -222, 16, B.plomien, 600, 'center', 3); klocki(g, -158, pod ? 6 : -215, 316, 5, st.podrozUlamek, 24, B.zar, K, 1.6);
   }
 }
 

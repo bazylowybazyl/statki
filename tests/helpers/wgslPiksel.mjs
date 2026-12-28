@@ -96,6 +96,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       case 'normalize': { const d = '_t' + tmp++; przed.push(`const ${d}=1/Math.sqrt(${suma(0, 0)});`); return { r: 'f', s: S[0].s.map((k) => licz('f', `${k}*${d}`)) }; }
       case 'reflect': { const d = '_t' + tmp++; przed.push(`const ${d}=2*(${suma(0, 1)});`); return { r: 'f', s: S[0].s.map((k, i) => licz('f', `${k}-${d}*${S[1].s[i]}`)) }; }
       case 'cross': { const [x, y] = S.map((q) => q.s); return { r: 'f', s: [[1, 2], [2, 0], [0, 1]].map(([i, j]) => licz('f', `${x[i]}*${y[j]}-${x[j]}*${y[i]}`)) }; }
+      case 'pack2x16snorm': return { r: 'u', s: [`(${[0, 1].map((i) => `((Math.floor(0.5+32767*Math.min(1,Math.max(-1,${S[0].s[i]})))&65535)<<${16 * i})`).join('|')})>>>0`] };
       case 'unpack2x16snorm': return { r: 'f', s: [16, 0].map((q) => licz('f', `Math.max(-1,(${S[0].s[0]}<<${q}>>16)/32767)`)) };
       case 'reflect': { const d = '_t' + tmp++; przed.push(`const ${d}=2*(${suma(0, 1)});`); return { r: 'f', s: S[0].s.map((k, i) => licz('f', `${k}-${d}*${S[1].s[i]}`)) }; }
       case 'all': return { r: 'b', s: [`(${S[0].s.join('&&')})`] };

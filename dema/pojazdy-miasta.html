@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<title>Pojazdy miasta — jeżdżące i latające (WebGPU)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/dema/pojazdy-miasta/strona.css">
+</head>
+<body>
+<div id="root"></div>
+<div id="etykiety"></div>
+<header id="tytul"><b>Pojazdy miasta</b><span id="t-stan">wczytuję…</span></header>
+<aside id="karta" hidden>
+  <div class="naglowek"><button id="k-poprz" title="Poprzedni pojazd">‹</button><div><b id="k-nazwa"></b><small id="k-opis"></small></div><button id="k-nast" title="Następny pojazd">›</button><button id="k-zamknij" title="Zamknij (Esc)">×</button></div>
+  <div id="k-lakiery" class="probki"></div>
+  <div class="rzad" id="k-swiatla"></div>
+  <div class="rzad" id="k-kamera"></div>
+</aside>
+<nav id="pasek">
+  <div class="grupa" id="g-scena"></div><div class="grupa" id="g-kamera"></div><div class="grupa" id="g-hum"></div><div class="grupa" id="g-ciez"></div><div class="grupa" id="g-pora"></div><div class="grupa" id="g-ruch"></div><div class="grupa" id="g-poziom"></div><div class="grupa" id="g-cien"></div>
+</nav>
+<div id="pomoc">Lewy przycisk: przesuw i wybór pojazdu. Prawy: obrót. Kółko: zbliżenie. Q / E: obrót. N: noc.</div>
+<div id="bledy"></div>
+<div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
+<script type="module" src="/dema/pojazdy-miasta/strona.js"></script>
+</body>
+</html>

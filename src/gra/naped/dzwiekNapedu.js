@@ -52,12 +52,7 @@ export function utworzDzwiekNapedu(ctx, okno) {
     silniki.glosnosc(glosnosc);
   }
   wybor = rejestr.dodaj({ ...WYBOR_SKOKU, przyZmianie: wybierz });
-  glosnosc = rejestr.dodaj({
-    id: 'glosnoscSilnikow', nazwa: 'Głośność silników', krotko: 'silniki',
-    opis: 'Silniki, reaktor i rozruch cichną z odległością od kamery. Skok warp ma osobne ustawienie.',
-    opcje: [{ wartosc: 0, etykieta: 'wyłączone' }, { wartosc: 0.55, etykieta: 'ciszej' }, { wartosc: 1, etykieta: 'pełna' }],
-    domyslna: 1, tryb: 'naZywo', przyZmianie: ustawGlosnosc
-  });
+  glosnosc = 1;
   function kontekst() {
     if (audio) return audio;
     try {
@@ -105,12 +100,13 @@ export function utworzDzwiekNapedu(ctx, okno) {
     }
     if (pauza || okno.document.hidden || audio?.state !== 'running') return;
     skok?.klatka(stan?.warp);
-    if (silniki && glosnosc && fiz.sterDysz && fiz.gracz && !fiz.gracz.zniszczony && stan?.tryb !== 'warp' && !stan?.duch) {
+    const hiper = stan?.tryb === 'hiper' && stan.hiper?.reczny3D ? stan.hiper : null;
+    if (silniki && glosnosc && fiz.sterDysz && fiz.gracz && !fiz.gracz.zniszczony && stan?.tryb !== 'warp' && (!stan?.duch || hiper)) {
       const ok = fiz.gracz, rama = ctx.okr3d.obrazGracza()?.rama;
       if (!rama) { zatrzymajSilniki(); return; }
       if (widok.okret !== ok) podepnij(ok);
       widok.cam = cam; widok.rama = rama;
-      silniki.klatka(fiz.sterDysz, ctx.okr3d.dyszeGracza, widok);
+      silniki.klatka(fiz.sterDysz, ctx.okr3d.dyszeGracza, widok, hiper);
       silnikiGraja = true;
     } else zatrzymajSilniki();
   };

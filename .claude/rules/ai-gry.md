@@ -26,36 +26,38 @@ paths:
   się wrakiem), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km; obrona punktowa NIE jest bronią AI — bije sama małe cele, reguła
   `walka-3d`, § „Obrona punktowa”), traci wieże z płytami. Rozbity (próg wraku
-  `ocenRozbicie`, brak nośności kadłuba lub zniszczenie reaktora) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
-  pamięci okręt odpuszcza i staje.
+  `ocenRozbicie`, brak nośności kadłuba lub zniszczenie reaktora) milknie i DRYFUJE z pędem. Gracz w skoku znika z wykrycia,
+  po 3 s pamięci okręt odpuszcza i staje. W ręcznym hipercruise gracz pozostaje celem, również podczas hamowania.
 - Klawisze deweloperskie: F3 — wrogi Bellator z AI 5 km przed dziobem (kolejne na zmianę w lewo i w prawo, co 900 j.),
   F1 — AI okrętów BOJOWYCH strony wroga wł. / wył. (`bojowyWrog`: piraci z działami / baterią; frachtowiec i TN zostają
   bierne — nie mają jeszcze zachowania ucieczki, decyzja sesji prowadzącej 12-14). F6 / F10 kroku 3 dalej dodają i usuwają
   kukły bez AI.
-- Przełączniki w grze (panel F2, na żywo): „Kukły przy starcie” (bierne / z AI — tylko KUKŁY RESETU, znacznik
-  `ok.kuklaResetu`, i tylko bojowe strony wroga; teraz i po F9; okrętów dodanych w biegu — F3, F6 — nie rusza), „Przeciwnik: celność”
-  (niska / średnia / wysoka), „Przeciwnik: agresja” (ostrożny / zwykły / agresywny).
+- „Kukły przy starcie” w F2 sterują bojowymi kukłami resetu po stronie wroga (`ok.kuklaResetu`) także po F9.
+  W panelu bitwy pod [ gracz wybiera celność (niska, średnia, wysoka) i agresję (ostrożny, zwykły, agresywny).
+  Oba wybory działają na żywo i korzystają ze wspólnego zapisu przełączników.
 - STRONY (`src/okrety-szkielet/ai/strony.js`): gracz i TN kontra piraci, neutralny nikogo nie bije i nie jest celem AI.
-  Kukły i okręty bez jawnej strony — strona modelu: Bellator i Iron Skull — piraci (cele ćwiczebne), frachtowiec —
-  neutralny, Atlas, Custos i Hasta — TN. Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
+  Kukły i okręty bez jawnej strony biorą ją z `STRONA_MODELU`. Złomiarze (Bellator, Hasta, Custos) oraz Iron Skull to domyślnie
+  przeciwnicy (`piraci`), frachtowiec jest neutralny, Atlas, Pancernik TN, Niszczyciel TN i Velox to sojusznicy (`tn`).
+  Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
   pirackie z modelu: Iron Skull). Panel bitwy testowej przekazuje stronę jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
   gracza nie pyta o stronę. Interfejs (IFF, karta celu, radar, skan) bierze stronę z rdzenia (`stronaInterfejsu`
   w `src/gra/interfejs/encje.js`: piraci → wróg, TN → sojusznik).
 
 ## Bitwy testowe i posiłki (`[`)
 
-- „Bitwa testowa” pod F2 (klawisz `[`; G należy do wezwań gracza, reguła `ekrany-gry`) otwiera panel `src/gra/ai/panelFlot.js`. „Dodaj okręt” przywołuje jedną jednostkę po wybranej
-  stronie, „Skład flot” zmienia liczby niezależnie. Presety 1, 3, 5, 10, 15, 20 na stronę powtarzają kolejno Bellatora,
-  Hastę, Custosa i Iron Skulla. Od pięciu pierwsze miejsce zajmuje Atlas. 0 zeruje oba składy. Frachtowiec TN M ma tylko obronę punktową i jest do wyboru
+- „Bitwa testowa” obok F2 (klawisz `[`; G należy do wezwań gracza, reguła `ekrany-gry`) otwiera panel `src/gra/ai/panelFlot.js`. „Dodaj okręt” przywołuje jedną jednostkę po wybranej
+  stronie, „Skład flot” zmienia liczby niezależnie. Presety 1, 3, 5, 10, 15, 20, 25, 30 na stronę powtarzają po stronie gracza Pancernik TN,
+  Niszczyciel TN i Velox, a po stronie wroga Bellatora, Hastę i Custosa. Od pięciu pierwsze miejsca zajmują Atlas i Iron Skull.
+  0 zeruje oba składy. Frachtowiec TN M ma tylko obronę punktową i jest do wyboru
   ręcznie. Lista i sylwetki korzystają z wczytanych danych modeli. Gracz nie wchodzi w liczby flot.
 - „Dodaj swoich” / „Dodaj wrogów” wzmacnia jedną stronę w biegu. Dodanie z panelu usuwa kukły startowe (ściągałyby
   ogień TN), zachowuje okręty dodane w biegu i gracza. „Nowa bitwa” stawia obie strony równocześnie na czystej
   scenie z graczem przy Ziemi, zamyka panel i zeruje okno pomiaru P. Pauza zostaje. F9 odtwarza zwykłą scenę z kukłami.
 - Jeden rozkaz `F.floty({ tn, piraci, odNowa })` z listami kluczy. Worker wybiera miejsca na podstawie pozy gracza,
-  promieni kadłubów i kul napędu (`swiat/floty.js`). Cały plan albo odmowa bez zmian. Limit panelu to 40 NPC i 120 000
+  promieni kadłubów i kul napędu (`swiat/floty.js`). Cały plan albo odmowa bez zmian. Limit panelu to 60 NPC i 120 000
   obiektów płyt łącznie z graczem, z zapasem na skróty. Lustro stosuje ten sam plan przed jedną migawką. Przy nowej
   bitwie obowiązują haki resetu i pełna paczka. Obraz zwalnia zakresy płyt z poprzedniej bitwy przed przydziałem nowych.
-- `node --test tests/flotyGry.test.mjs` i `node scripts/webgpu/gra-zrzuty.mjs --sceny floty --naStrone 20 --tarcze wl
+- `node --test tests/flotyGry.test.mjs` i `node scripts/webgpu/gra-zrzuty.mjs --sceny zmianaOkretu,floty --naStrone 30 --tarcze wl
   --out .tmp/gra-floty` sprawdzają ustawienie, posiłki w pauzie, ogień obu stron i reset.
 
 ## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
@@ -87,6 +89,8 @@ paths:
     ciężkich baterii. Dziób ma pierwszeństwo przy ≥ 75% najlepszej liczby dział, a przy symetrii
     wygrywa bliższa burta. Bellator walczy dziobem, Iron Skull pod kątem. Test w `aiGry` porównuje
     rzeczywiste salwy Iron Skulla na wprost i na kursie AI. Frachtowiec nie ma dział głównych.
+  - WYSOKOŚĆ (`mozg.js`, `Z.zc`): nad graczem o `nadCelem`, a wobec okrętu AI w pół drogi między nim a poziomem walki. Dwa okręty AI, z których każdy chce być
+    nad drugim, wspinałyby się inaczej razem do granicy 1000 j., a gracz zostawałby pod bitwą (test w `aiGry`).
   - WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt wrogiej strony w wykryciu, co 1,5–2 s.
   - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` / `zasiegSkuteczny` w `mozg.js`): LOT broni ŻYWYCH wież okrętu po
     nastawach walki — `sc.walka.lot(W.bron[i])` (mnożnik zasięgu pod 3D: reguła `walka-3d`, § „Zasięgi pod 3D”; pola `zasieg`,
@@ -105,8 +109,8 @@ paths:
 - Zasilanie (reguła `zasilanie-okretu`) zatrzymuje pilota i decyzje przy zgaszonych silnikach. Zasięg zarówno wyszukania, jak i utrzymania kontaktu uwzględnia mnożnik sygnatury celu `powerSignatureMul`.
 - WYKRYWANIE W RDZENIU (warunek reguły `interfejs-gry`: AI nie czyta skanu ani namiaru strony): okręt widzi okręt wrogiej
   strony bliżej niż jego WZROK (3D, pozy kroku fizyki): większe z (`AI_OKRETOW.wykrycie` 12 tys. j., 1,3 × największy
-  zasięg jego żywej broni — wzrok dalej niż broń także przy mnożnikach zasięgu); gracz-duch (napęd: skok, rampa, hipercruise —
-  `sc.naped.wyj.duch`) niewidoczny. DOCELOWO: `SensorSystem` (`src/game/sensorSystem.js` — czujniki × sygnatura × osłona,
+  zasięg jego żywej broni — wzrok dalej niż broń także przy mnożnikach zasięgu). O niewidoczności decyduje `duchSceny`
+  (`wyj.duch && !wyj.reczny3D`). DOCELOWO: `SensorSystem` (`src/game/sensorSystem.js` — czujniki × sygnatura × osłona,
   reguła `zasieg-czujnikow`) jako czysty moduł rdzenia liczony w workerze na tych samych pozach; mózg pyta go w `wybierzCel`
   zamiast progu odległości (jedno miejsce), a skan / namiar strony czytają wynik z migawki — nie odwrotnie.
 - WALKA (`walka.js`, dopiski kroku 5): okręt NPC, który przestał działać, nie strzela (`blokada`); gracz-duch nie dostaje
@@ -140,7 +144,7 @@ paths:
 
 - Słowa użytkownika po dużej bitwie: „uciekanie statków, jak nie mają tarczy, jest nużące […] wszyscy tylko uciekają, jak im
   tarcza padnie”. Agresja zwykła (domyślna) i agresywna: z pękniętą tarczą okręt zostaje na swoim dystansie bojowym i strzela,
-  aż stanie się wrakiem. Odwrót ma tylko agresja z `odwrot: true` w `AI_AGRESJA` (ostrożny; F2 „Przeciwnik: agresja”) —
+  aż stanie się wrakiem. Odwrót ma tylko agresja z `odwrot: true` w `AI_AGRESJA` (ostrożny; panel bitwy „Przeciwnik: agresja”) —
   opis niżej dotyczy jej. Zmiana agresji w trakcie odwrotu kończy go od razu. Bitwa 4 na 4 w Node (150 s): czas w odwrocie
   57% → 0%, średnia odległość do celu 9,9 → 5,5 tys. j.
 
@@ -201,7 +205,7 @@ paths:
 - Przeładowania wież wszystkich okrętów losują ze wspólnego `prng` walki (`Walka.los`) — powtarzalne, ale okręt dodany
   w biegu przesuwa losowania pozostałych.
 - Pole `ai` migawki to nowy `Float64Array` co krok (kopiowany do lustra) — jak reszta pakietu kroku.
-- Gracz-duch (skok, rampa, hipercruise) nie dostaje trafień także od pocisków i rakiet już lecących (przyjęte przez sesję
-  prowadzącą — spójne z krokiem 2).
+- Blokada masy przy ręcznym hipercruise liczy odległość 3D do aktywnych wrogów (`wrogAutomatu`, bez wraków i biernych
+  kukieł) niezależnie od wzroku AI. Próg `HYPERCRUISE_TUNE.massLockRange` w `driveModes.js`.
 - Pojedynki z Bellatorem i przyczyny utraty okrętu mierzy `node scripts/walka-kadlub.mjs` (reguła `zniszczenia-kadluba`).
 - Brak dźwięku i komunikatów kokpitu o ataku (np. „wróg namierza”).

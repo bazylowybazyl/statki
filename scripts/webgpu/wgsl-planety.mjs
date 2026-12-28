@@ -165,9 +165,48 @@ async function zbuduj(tryb, out, walka = false) {
     s = scenaPlanety(p, null, false, null, buki(), kamera);
     dodatkowe = [s.promienie.wypiek, s.wypiekFrontow];
   } else if (tryb === 'cytadela') {
-    const { przeplywChmur } = await import('../../dema/ladowanie-cytadeli/przeplywChmur.js');
-    s = scenaPlanety(p, null, false, przeplywChmur({ oslona: { r: 104 }, hamulce: [] }, R), buki(), kamera, null, true);
-    dodatkowe = [s.promienie.wypiek];
+    const { oddzialywanie } = await import('../../dema/ladowanie-cytadeli/oddzialywanie.js');
+    const { planetaLadowania, krokiPlanety } = await import('../../dema/ladowanie-cytadeli/planeta.js');
+    const { PoleZabudowy } = await import('../../src/game/cityBuilder/terenBudowy.js');
+    const { utworzTerenMiasta } = await import('../../dema/budowa-miasta/terenMiasta.tsl.js');
+    const { mapaCieniaMiasta } = await import('../../dema/ladowanie-cytadeli/cienMiasta.js');
+    // Bryła gazu za falą Iglicy jak w demie (`tunel.js`): zajmuje próbnik także w gruncie, a tam nie ma już zapasu.
+    const { texture3D } = await import('three/tsl'), gaz = new THREE.Storage3DTexture(4, 4, 4);
+    const efekty = oddzialywanie({ oslona: { r: 104 }, hamulce: [] }, R, { gaz: p => texture3D(gaz, p.div(576).add(0.5), 0) });
+    const { nocPlanety } = await import('../../dema/ladowanie-cytadeli/nocPlanety.js');
+    efekty.glebia = glebia;
+    const { utworzSwiatloMiasta } = await import('../../dema/budowa-miasta/swiatloMiasta.js');
+    const zabudowa = new PoleZabudowy(), cien = mapaCieniaMiasta(new THREE.DirectionalLight()), teren = utworzTerenMiasta(zabudowa, cien);
+    const swiatlo = utworzSwiatloMiasta({ pole: zabudowa, wysokosci: teren.wysokosci, doMiasta: teren.U.doMiasta });
+    const { utworzTuneleTerenu } = await import('../../dema/budowa-miasta/tuneleTerenu.tsl.js');
+    const tunele = utworzTuneleTerenu(teren.U.doMiasta), hakiMiasta = teren.haki;
+    teren.haki = l => tunele.haki(hakiMiasta(l));
+    s = planetaLadowania(p, kamera, efekty, buki(), await zestawLasu(), () => cel, true, teren, nocPlanety(zabudowa, teren.U.doMiasta, swiatlo));
+    s.scena.children[0].material.maskNode = tunele.pozaOtworem;     // jak w `start.js`: otwory także w gruncie z mniejszej rozdzielczości
+    dodatkowe = [s.przelot.wypiek, s.wypiekFrontow];
+    // Światło pożarów miasta: ta sama siatka świateł, którą w grze świecą wybuchy.
+    const { swiatloPozarow } = await import('../../dema/budowa-miasta/ogienSwiatlo.js'), { LightGrid } = await import('../../src/3d/fx/lightGrid.js');
+    const swiatloOgnia = swiatloPozarow({ core: { fx: { grid: new LightGrid() } }, planeta: s, kamera });
+    swiatloOgnia.krok.warm({ renderer: { compute: k => dodatkowe.push(...k) } });
+    tunele.przygotuj();
+    tunele.ustaw([{ klucz: 't', p: [[-300, 0, 0], [300, 0, 0]], pol: 13, we: 7.5 }], { punkt: x => ({ z: 40 * Math.exp(-x * x / 16200), woda: 1e3 }) });
+    dodatkowe.push(...tunele.grupa.children);
+    for (const krok of krokiPlanety(s)) krok.warm({ renderer: { compute: k => dodatkowe.push(...[k].flat()) } });
+    dodatkowe.push(model);
+    // Promienie Słońca nad miastem: marsz z głębi kadru (MSAA jak w Core3D), filtr i odczyt w poście.
+    const { utworzPromienieMiasta } = await import('../../dema/ladowanie-cytadeli/promienieMiasta.js'), { vec4 } = await import('three/tsl');
+    const promienie = utworzPromienieMiasta({ cel: new THREE.RenderTarget(4, 4, { samples: 4, depthTexture: new THREE.DepthTexture(4, 4) }), planeta: s, kamera, grunt: { cien, teren } });
+    const post = new THREE.MeshBasicNodeMaterial();
+    post.name = 'promienie w poście';
+    post.fragmentNode = vec4(promienie.obraz(), 1);
+    dodatkowe.push(...promienie.kernele, new THREE.Mesh(new THREE.PlaneGeometry(), post));
+    // Pożar lasu po lądowaniu: płomienie wybierane na karcie, iskry i dym.
+    const { utworzOgienLasu } = await import('../../dema/ladowanie-cytadeli/ogienLasu.js');
+    const zapis = (elewacje, n) => ({ tekstura: Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }),
+      opis: { klatek: n, kolumn: 16, klatka: [80, 128], fps: 30, wys: 14, szer: 7, glebia: 7, skok: 0.02, elewacje: elewacje.map(el => ({ el })) } });
+    const ogien = utworzOgienLasu({ atlasy: { plomien: zapis([8, 34, 60, 84], 48), dym: { ...zapis([12], 16), opis: JSON.parse(readFileSync('assets/ogien/ogien.json', 'utf8')).atlasy.dym } }, planeta: s, ladowisko: efekty.ladowisko, srodek: () => new THREE.Vector3(), p, kamera });
+    ogien.krok.warm({ renderer: { compute: k => dodatkowe.push(...k) } });
+    dodatkowe.push(...ogien.grupa.children);
   } else {
     const { wirChmur } = await import('../../src/gra/planeta21/wirChmur.js');
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
@@ -182,7 +221,7 @@ async function zbuduj(tryb, out, walka = false) {
       chmuryMarsa().warm({ compute: k => jadraMarsa.push(k), backend: { generateMipmaps() {} } });
     }
     const globus = zestaw ? { poczatek: 145000, koniec: 245000 } : tryb === 'mars' || tryb.startsWith('ziemia') ? { dzien: mapa(), noc: mapa(), ...(tryb.startsWith('ziemia') ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
-    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { zestaw, nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
+    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { mapa: { W: 0, H: 0 } }), buki(), kamera, null, true, true, glebia, globus, null, { zestaw, nowaTrawa: tryb === 'trawa' || tryb === 'las', gestyLas: tryb === 'las' ? await zestawLasu() : null });
     const jadra = (tryb.startsWith('ziemia') && await gruntZiemi(s, p, globus, tryb === 'ziemiaReguly')) || [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
     for (const q of [s.trawaNowa, s.lasNowy]) q?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });

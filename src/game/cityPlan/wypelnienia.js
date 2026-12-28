@@ -238,6 +238,31 @@ function zajmijCzworokat(r, maska, q, zapas = 0) {
 }
 
 /**
+ * Odległość [m] punktu do najbliższej stopki budynku (czworokąty wypukłe), w budynku 0. Dokładna: mapa `dB` ma kratkę
+ * `h`, a zajęte komórki zapas ~0,7 · h, więc pas przy ścianie węższy niż ~1,2 · h jest w niej raz wolny, raz zajęty,
+ * zależnie od położenia obszaru względem kratki.
+ */
+export function odlegloscOdStopek(stopki, x, y) {
+  let naj = Infinity;
+  for (const q of stopki) {
+    // ramka czworokąta dalej niż dotychczasowy najbliższy: nie zmieni wyniku
+    const [a, b, c, e] = q, rx = Math.max(Math.min(a[0], b[0], c[0], e[0]) - x, 0, x - Math.max(a[0], b[0], c[0], e[0])), ry = Math.max(Math.min(a[1], b[1], c[1], e[1]) - y, 0, y - Math.max(a[1], b[1], c[1], e[1]));
+    if (rx * rx + ry * ry >= naj * naj) continue;
+    let plus = false, minus = false;
+    for (let k = 0; k < 4; k++) {
+      const a = q[k], b = q[(k + 1) % 4], ex = b[0] - a[0], ey = b[1] - a[1], px = x - a[0], py = y - a[1];
+      const il = ex * py - ey * px;
+      if (il > 0) plus = true; else if (il < 0) minus = true;
+      const t = Math.max(0, Math.min(1, (px * ex + py * ey) / (ex * ex + ey * ey || 1)));
+      const dx = px - ex * t, dy = py - ey * t;
+      naj = Math.min(naj, Math.sqrt(dx * dx + dy * dy));
+    }
+    if (!(plus && minus)) return 0;
+  }
+  return naj;
+}
+
+/**
  * Stopki budynku jako czworokąty wypukłe (świat albo układ oczka): element gięty — łańcuch `lancuchRzutu` (front
  * na y = yF, głębokość gl), reszta — prostokąt `dl` × `gl` w obrocie. b = { x, y, obrot, dl, gl, luk?: { kappa, yF,
  * xMin, xMax } }.
@@ -251,7 +276,8 @@ export function stopkiBudynku(b, krok = 4) {
 /**
  * Wolna ziemia obszaru: raster (obszar — `pierscienie` albo prostokąt `prost` = { dl, gl } wokół (0, 0)) z pasem
  * jednej komórki poza obszarem, budynki (`stopki` — czworokąty). Wynik: { x0, y0, h, W, H, dB, dO, d } — odległość
- * [m] środka komórki do stopki budynku (`dB`), do brzegu obszaru (`dO`) i mniejsza z nich (`d`).
+ * [m] środka komórki do stopki budynku (`dB`), do brzegu obszaru (`dO`) i mniejsza z nich (`d`); `stopki` — z wejścia
+ * (dokładna odległość: `odlegloscOdStopek`).
  */
 export function wolnaZiemia({ pierscienie = null, prost = null, stopki, h }) {
   let x0, y0, x1, y1;
@@ -274,7 +300,7 @@ export function wolnaZiemia({ pierscienie = null, prost = null, stopki, h }) {
   const dB = edt(bud, W, H), dO = edt(poza, W, H);
   const d = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) { dB[i] *= h; dO[i] *= h; d[i] = Math.min(dB[i], dO[i]); }
-  return { x0, y0, h, W, H, dB, dO, d };
+  return { x0, y0, h, W, H, dB, dO, d, stopki };
 }
 
 /** Wartość mapy (`wz.d` / `dB` / `dO`) w punkcie (najbliższa komórka; poza rastrem — 0). */
@@ -379,12 +405,15 @@ export function sciezkiMiejsca(wz, m, { inne = [], P = WYPELNIENIA } = {}) {
 /**
  * Drzewa na wolnej ziemi: siatka co `siatka` m z rozrzutem z haszu, `dB` ≥ odBudynku, `dO` ≥ odBrzegu, poza kołami
  * miejsc i pasami ścieżek, odstęp ≥ `odstep`, najwyżej wolne pole / `naPole`; z `kepy` — tylko w zagajnikach (szum
- * wartości ≥ próg); `wolnyPunkt(x, y)` — dodatkowy test (rejestr kącików i mebli). Wynik: [{ x, y, wariant, skala, ziarno }].
+ * wartości ≥ próg); `wolnyPunkt(x, y)` — dodatkowy test (rejestr kącików i mebli). `dokladnie` — sieje też w pasach węższych niż cztery
+ * kratki: gdzie kratka nie daje pewności, odległość do stopki liczy się dokładnie, a drzewo dostaje `korona`, największy promień
+ * na to miejsce (osiedla z drogami). Wynik: [{ x, y, wariant, skala, ziarno, korona? }].
  */
 export function drzewaWolnego(wz, { ziarno = 0, miejsca = [], sciezki = [], wolnyPunkt = null, P = WYPELNIENIA } = {}) {
   const D = P.drzewa, { W, H, h } = wz;
   // mapa odległości różni się od prawdziwej o ≤ 0,71 · h (komórki budynku z zapasem pół przekątnej) — pień ≥ odBudynku
-  const ok = (k) => wz.dB[k] >= D.odBudynku + 0.71 * h && wz.dO[k] >= D.odBrzegu;
+  const pewne = D.odBudynku + 0.71 * h, prog = D.dokladnie ? Math.min(pewne, 0.99 * h) : pewne;
+  const ok = (k) => wz.dB[k] >= prog && wz.dO[k] >= D.odBrzegu;
   let wolne = 0;
   for (let k = 0; k < W * H; k++) if (ok(k)) wolne++;
   const maks = Math.floor((wolne * h * h) / D.naPole);
@@ -411,7 +440,10 @@ export function drzewaWolnego(wz, { ziarno = 0, miejsca = [], sciezki = [], woln
     if (miejsca.some((m) => Math.hypot(m.x - x, m.y - y) < m.r + D.odMiejsca)) continue;
     if (sciezki.some((s) => odlOdcinka(x, y, s.x0, s.y0, s.x1, s.y1) < P.sciezka.szer / 2 + D.odSciezki)) continue;
     if (wolnyPunkt && !wolnyPunkt(x, y)) continue;
+    const ciasno = wz.dB[j * W + i] < pewne ? odlegloscOdStopek(wz.stopki, x, y) : Infinity;
+    if (ciasno < D.odBudynku) continue;
     const t = { x: r2(x), y: r2(y), wariant: 1 + Math.floor(h01(ziarno, 44, i, j) * 3), skala: r4(0.88 + 0.27 * h01(ziarno, 45, i, j)), ziarno: r4(h01(ziarno, 46, i, j)) };
+    if (ciasno < Infinity) t.korona = r2(ciasno + 0.8);
     out.push(t);
     const kk = cx * 65536 + cy;
     if (!kratka.has(kk)) kratka.set(kk, []);
@@ -840,7 +872,9 @@ function planObszaru(wz, { ziarno, ile, placeDozwolone, kamera, P, budynki = [],
       for (let k = 0; k < n; k++) {
         const x = L.xMin + M.odSzczytu + (n === 1 ? dl / 2 : (dl * k) / (n - 1));
         wygnijDoSwiata(x, yy, b, A);
-        if (probka(wz, wz.dB, A[0], A[1]) < 1.1 || probka(wz, wz.dO, A[0], A[1]) < 0.8) continue;
+        // slot stoi `odSciany` od własnej ściany — bliżej niż kratka rastra strefy: „zajęte” sprawdza dokładna odległość
+        if (probka(wz, wz.dB, A[0], A[1]) < 1.1 && odlegloscOdStopek(wz.stopki, A[0], A[1]) < 1.1) continue;
+        if (probka(wz, wz.dO, A[0], A[1]) < 0.8) continue;
         if (!Z.wolne(A[0], A[1], 1.0)) continue;
         Z.kolo(A[0], A[1], 1.0);
         meble.push({ x: r2(A[0]), y: r2(A[1]), kat: r4(bud.obrot + b.kappa * x + da) });
@@ -1121,7 +1155,7 @@ export function wypelnieniaMiasta(uklad, { katalog = null, ziarno = 0, kamera = 
     return lista.map((t, k) => {
       let g = kepy ? gatunekObszaru(gatunki, h01(zs, 98, Math.round(t.x / kepy.skala), Math.round(t.y / kepy.skala))) : dom;
       if (h01(zs, 99, k) < LASY.miasto.domieszka) g = gatunekObszaru(gatunki, h01(zs, 100, k));
-      const d = drzewoGatunku(gatunki, g, h01(zs, 101, k), h01(zs, 102, k), LASY, kepy ? Infinity : LASY.miasto.koronaMaks);
+      const d = drzewoGatunku(gatunki, g, h01(zs, 101, k), h01(zs, 102, k), LASY, kepy ? Infinity : t.korona ?? LASY.miasto.koronaMaks);
       return { rodzina: 'las', gatunek: d.gatunek, wariant: d.wariant, x: t.x, y: t.y, z: zz, kat: r4(t.ziarno * 2 * Math.PI), skala: d.skala, ziarno: t.ziarno };
     });
   };
@@ -1189,6 +1223,8 @@ export function wypelnieniaMiasta(uklad, { katalog = null, ziarno = 0, kamera = 
     for (const [k, q] of (pl.rabaty || []).entries()) {
       const [x, y] = doSw(q.x, q.y);
       const motyw = (q.motyw + Math.floor(h01(zs, 131) * P.rabaty.motywy) + (h01(zs, 132, k) < 0.3 ? 1 : 0)) % P.rabaty.motywy;
+      // strona z modelami mebli ulicy stawia prawdziwe kwiaty (`P.rabaty.model` — promień modelu [m]); bez nich zostaje wzór gruntu
+      if (P.rabaty.model) { dodajPropy([{ rodzina: 'rabata', wariant: motyw + 1, x: q.x, y: q.y, z: P.z.trawnik, kat: 2 * Math.PI * h01(zs, 133, k), skala: q.r / P.rabaty.model, ziarno: h01(zs, 134, k) }], T.x, T.y, T.ob); continue; }
       B.zacznij('grunt', x, y).pedzel(R.rabata, null, Math.round(q.r * 10) / 10 + motyw / 100);
       const obw = [], uv = [];
       for (let a = 0; a < 16; a++) { const t = (2 * Math.PI * a) / 16; obw.push([x + q.r * Math.cos(t), y + q.r * Math.sin(t)]); uv.push([q.r * Math.cos(t), q.r * Math.sin(t)]); }
@@ -1253,11 +1289,11 @@ export function wypelnieniaMiasta(uklad, { katalog = null, ziarno = 0, kamera = 
     (W.strefy || []).forEach((st, nr) => {
       const lv = st.poziom || 0;
       let tr = null, pierscienie = null;
-      try { tr = naTrojkaty(st.ksztalt, { tol: 0.05 }); pierscienie = naWielokaty(st.ksztalt, { tol: 0.05 }).map((q) => q.p); } catch { return; }
+      try { tr = st.plyta || naTrojkaty(st.ksztalt, { tol: 0.05 }); pierscienie = naWielokaty(st.ksztalt, { tol: 0.05 }).map((q) => q.p); } catch { return; }
       if (!tr?.indeksy.length || !pierscienie.length) return;
       const rr = ramkaKsztaltu(st.ksztalt);
       const sx = (rr.x0 + rr.x1) / 2, sy = (rr.y0 + rr.y1) / 2;
-      plytaKsztaltu(B, tr, lv >= 3 ? R.sciezka : R.trawnik, P.z.trawnik, sx, sy, 0);
+      plytaKsztaltu(B, tr, R[st.nawierzchnia] ?? (lv >= 3 ? R.sciezka : R.trawnik), P.z.trawnik, sx, sy, 0);
       const kwS = kwStrefy.get(st.id) || [];
       // budowle w ramce strefy (+ 60 m): stopki do rastra; elementy pierzei strefy (poza kwartałami) — meble chodników
       const stopki = [], budynki = [];

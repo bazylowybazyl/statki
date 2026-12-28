@@ -19,11 +19,11 @@
 // ============================================================
 import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { SHIP_SENSOR_PROFILES } from '../../data/ships.js';
+import { STRONA_MODELU as STRONA_RDZENIA } from '../../okrety-szkielet/ai/strony.js';
 
-/** Strona modelu — gdy lustro nie niesie strony z rdzenia. 'gracz' | 'wrog' | 'neutralny' | 'sojusznik'. */
-export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wrog', frachtowiec: 'neutralny', hasta: 'sojusznik', custos: 'sojusznik' });
 /** Strona rdzenia (krok 5: 'gracz' | 'tn' | 'piraci' | 'neutralny') → strona interfejsu; bez — strona modelu. */
 const STRONA_Z_RDZENIA = Object.freeze({ gracz: 'gracz', tn: 'sojusznik', piraci: 'wrog', neutralny: 'neutralny' });
+export const STRONA_MODELU = Object.freeze(Object.fromEntries(Object.entries(STRONA_RDZENIA).map(([k, s]) => [k, STRONA_Z_RDZENIA[s]])));
 export function stronaInterfejsu(stronaRdzenia, klucz) {
   return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
 }
@@ -213,7 +213,7 @@ function skupiskaCzesci(wl, d, u, sw) {
   const X = d.X, cz = d.czescWezla, N = Math.min(d.n, cz.length);
   let ix0 = NaN, iy0 = 0, iz0 = 0;
   for (let k = 0; k < N; k++) {
-    if (cz[k] !== 1) continue;
+    if (!cz[k]) continue;
     const x = X[k * 3], y = X[k * 3 + 1], z = X[k * 3 + 2], ix = Math.floor(x / kom), iy = Math.floor(y / kom), iz = Math.floor(z / kom);
     // numer komórki względem pierwszej: jednoznaczny do 4096 komórek w każdą stronę
     if (ix0 !== ix0) { ix0 = ix; iy0 = iy; iz0 = iz; }

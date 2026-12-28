@@ -36,7 +36,8 @@ export function brylaGazu(model) {
   const doSiatki = new Matrix4().makeScale(1 / DX, 1 / DX, 1 / DX)
     .setPosition(N / 2 - 0.5, N / 2 - 0.5, POD - 0.5).multiply(odw);
   kadlub.traverse(o => {
-    if (!o.isMesh) return;
+    // Pole opływu liczymy z bryły bazowej, bez ozdobnego poszycia galerii.
+    if (!o.isMesh || o.userData.elewacja) return;
     for (let rodzic = o; rodzic; rodzic = rodzic.parent) if (klapy.has(rodzic.name)) return;
     macierz.multiplyMatrices(doSiatki, o.matrixWorld);
     const p = o.geometry.attributes.position, indeks = o.geometry.index?.array;

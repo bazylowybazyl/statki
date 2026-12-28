@@ -235,7 +235,7 @@ export function krokRezysera(D, k, r, snap) {
     // wejście w ring; zegar ujęć rusza od następnej klatki
     D.T = T1; D.czynny = true; dt = 0;
     if (snap || zWolnej || przerzut) { wstaw(D, k, r, zWolnej && !snap ? wysNaEkranie(k) : NaN); D.waga = 1; D.wagaT = 1; D.wagaDo = 1; }
-    else if (r.w < .02 || D.szybko > 0 && abs(k.kat - KADR_POZA_RINGIEM) < 1) { wstaw(D, k, r, NaN); p[RD.turn] = zawin((k.az - T1) / DEG) * DEG; p[RD.inside] = R.vel[RD.inside] = p[RD.look] = R.soft[RD.look] = 0; p[RD.side] = R.soft[RD.side] = .5; D.waga = 1; D.wagaT = 1; D.wagaDo = 1; }
+    else if (r.w < .02 || D.szybko > 0 && abs(k.kat - (k.katPoza ?? KADR_POZA_RINGIEM)) < 1) { wstaw(D, k, r, NaN); p[RD.turn] = zawin((k.az - T1) / DEG) * DEG; p[RD.inside] = R.vel[RD.inside] = p[RD.look] = R.soft[RD.look] = 0; p[RD.side] = R.soft[RD.side] = .5; D.waga = 1; D.wagaT = 1; D.wagaDo = 1; }
     else { wstaw(D, k, r, NaN); D.waga = 0; D.wagaT = 1; D.wagaDo = 0; }      // włączony w środku lotu: przejście z dawnej kamery
   } else if (snap || zWolnej || przerzut) {
     D.T = T1; dt = 0; const log = zWolnej && !snap ? wysNaEkranie(k) : NaN; wstaw(D, k, r, log); if (chce) { D.waga = 1; D.wagaT = 1; D.wagaDo = 1; } if (!M.wRingu && !zWolnej) p[RD.inside] = 0;
@@ -275,7 +275,7 @@ export function krokRezysera(D, k, r, snap) {
 /** Kadr z samych sprężyn (bez wagi) → `D.kadr`. */
 function zlozKadr(D, k, r) {
   const K = D.kadr, Q = D.P1, p = D.R.pos; Q.room = p[RD.room]; Q.up = p[RD.up]; shotOfRingDirector(D.R, Q);
-  const h = Math.exp(D.Hman + Q.log), w = min(1, max(0, p[RD.inside])); K.wRingu = w; K.az = D.T + p[RD.turn] + Q.look; K.kat = KADR_POZA_RINGIEM + (Q.tilt + r.pochyl - KADR_POZA_RINGIEM) * w; K.nad = Q.lift * h;
+  const h = Math.exp(D.Hman + Q.log), w = min(1, max(0, p[RD.inside])); K.wRingu = w; K.az = D.T + p[RD.turn] + Q.look; const kat0 = k.katPoza ?? KADR_POZA_RINGIEM; K.kat = kat0 + (Q.tilt + r.pochyl - kat0) * w; K.nad = Q.lift * h;
   // na szynie oko nie rusza się z miejsca: obrót zostaje samym spojrzeniem, więc okręt schodzi w bok kadru
   K.x = D.M.kto === TOR ? -h / SKALA * sin(Q.look / DEG) : (.5 - Q.side) * D.aspekt * h; if (r.wPrawo) K.x += r.wPrawo * h;
   const poza = Math.log(k.viewH / k.zoom) - k.bitwa.log; K.logH = poza + (D.Hman + Q.log - poza) * w;

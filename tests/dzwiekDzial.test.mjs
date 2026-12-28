@@ -104,8 +104,8 @@ test('Narastanie baterii we flocie zajmuje do sześciu głosów. Najbliższa gra
   assert.equal(m.stat.gra, 6);
   assert.equal(zrodla.length, 12);
   assert.ok(zrodla.slice(0,6).every(v => v.koniec > 0));
-  ctx.przelaczniki.w.przyZmianie(0);
-  assert.equal(m.stat.gra, 0);
+  assert.ok(!ctx.przelaczniki.w);
+  m.reset(); assert.equal(m.stat.gra, 0);
 });
 
 test('Kula laserowa: jedno nagranie na serię impulsów, osobne ładowanie, pole tarczy bez terkotu', async () => {
@@ -232,7 +232,7 @@ test('Ładowanie urywa się po anulowaniu. Powrót z pauzy uwzględnia fazę i n
   assert.equal(m.stat.licz.hexlance, 0);
 });
 
-test('Dwie strony bitwy, seria CIWS, ograniczony miks i natychmiastowe wyciszenie przez F2, pauzę, warp lub ukrycie', async () => {
+test('Dwie strony bitwy, seria CIWS, ograniczony miks i natychmiastowe wyciszenie przez pauzę, warp lub ukrycie', async () => {
   const { krok, ctx, m, doc, zrodla, glosy, fiz } = await scena();
   const dwie = pakiet('ciws_mk1', 18);
   dwie.strzaly[0] = 1400;
@@ -247,10 +247,7 @@ test('Dwie strony bitwy, seria CIWS, ograniczony miks i natychmiastowe wyciszeni
   assert.equal(glosy.length, LIMIT_GLOSOW_DZIAL);
   assert.equal(m.stat.maksimum, LIMIT_GLOSOW_DZIAL);
   const ile = zrodla.length;
-  ctx.przelaczniki.w.przyZmianie(0);
-  assert.equal(m.stat.gra, 0);
-  krok(pakiet('railgun_mk2'));
-  ctx.przelaczniki.w.przyZmianie(.55);
+  assert.ok(!ctx.przelaczniki.w);
   ctx.S.pauza = true;
   krok(pakiet('railgun_mk2'));
   ctx.S.pauza = false;

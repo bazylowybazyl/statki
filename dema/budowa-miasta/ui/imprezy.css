@@ -1,0 +1,94 @@
+/* PANEL ROZRYWKI (`imprezy.js`) — barwy i kroje z `pasek.css` (`#ui-budowy`), stoi nad dolnym paskiem jak panel podatków. */
+.imprezy{position:absolute;z-index:6;left:50%;bottom:calc(100% + 8px + var(--lift,0px));width:min(800px,calc(100vw - 28px));max-height:min(760px,calc(100vh - 110px));overflow:auto;pointer-events:auto;
+  color:var(--ink);text-align:left;background:var(--paper);border:1px solid #abb2a2;border-top:2px solid #bd9f60;border-radius:6px;padding:10px 16px 14px;box-shadow:var(--shadow);font-size:12.5px;
+  opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .2s var(--ease),transform var(--motion) var(--ease),visibility 0s .25s;scrollbar-width:thin}
+.imprezy.open{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
+.imprezy *{box-sizing:border-box}
+.imprezy [hidden]{display:none!important}
+.imprezy button{font:inherit;color:inherit;cursor:pointer;margin:0}
+.imprezy button:disabled{cursor:default;opacity:.45}
+.imprezy :is(button,input):focus-visible{outline:2px solid #269396;outline-offset:2px}
+.imprezy b,.imprezy strong{font-weight:600}
+.imprezy strong,.im-row b{font-family:Bahnschrift,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap}
+.im-head{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.im-head h3{margin:0;font:600 13px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.9px;text-transform:uppercase}
+.im-tabs{display:flex;gap:2px}
+.im-tab{padding:4px 10px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted)!important}
+.im-tab:hover{color:var(--ink)!important}
+.im-tab[aria-selected=true]{border-color:#bd9f60;color:var(--ink)!important;font-weight:600!important}
+.im-month{margin-left:auto;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.im-close{width:26px;height:26px;border:0;border-radius:4px;background:transparent;font-size:18px!important;line-height:1}
+.im-close:hover{background:#dfe2d6}
+.imprezy h4{margin:11px 0 5px;font:600 12px Bahnschrift,"Segoe UI",sans-serif;letter-spacing:.4px;color:var(--gold-dark)}
+.im-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0 26px}
+.im-cols>div>h4:first-of-type{margin-top:2px}
+.im-under{margin-top:12px;padding-top:9px;border-top:1px solid var(--line)}
+.im-sub{color:var(--muted);font-size:11.5px;line-height:1.35}
+.im-note{margin:3px 0 0;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.im-empty{margin:0 0 10px;padding:8px 11px;border-left:3px solid #bd9f60;background:#ece5cf;line-height:1.4}
+.im-none .im-right{visibility:hidden}
+.im-none .im-left>:is(h4:nth-of-type(n+2),.im-cal,.im-line,.im-seg){display:none}
+.im-seg{display:flex;gap:6px}
+.im-seg:empty{display:none}
+.im-seg button{flex:1;display:grid;gap:1px;padding:6px 8px;border:1px solid #b9bfb0;border-radius:4px;background:#fbfaf4;text-align:center;line-height:1.3}
+.im-left>.im-seg:first-child{margin-bottom:10px}
+.im-seg button:hover,.im-event:not(:disabled):hover{border-color:var(--gold-dark)}
+.im-seg button[aria-pressed=true],.im-event[aria-selected=true]{border-color:#86682d;background:#efe6cc;box-shadow:inset 0 0 0 1px #86682d}
+.im-list{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.im-event{display:grid;gap:1px;padding:6px 9px;border:1px solid #b9bfb0;border-radius:4px;background:#fbfaf4;text-align:left}
+.im-cal{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.im-term b::first-letter{text-transform:uppercase}
+.im-term{display:grid;gap:1px;padding:5px 8px;border:1px solid #b9bfb0;border-radius:4px;background:#fbfaf4;text-align:left;font-variant-numeric:tabular-nums}
+.im-term:not(:disabled):hover{border-color:var(--gold-dark)}
+.im-term[aria-pressed=true]{border-color:#86682d;background:#efe6cc;box-shadow:inset 0 0 0 1px #86682d}
+.im-line{display:flex;align-items:center;gap:12px}
+.im-price{min-width:56px;text-align:right;font-size:14px}
+.im-range{-webkit-appearance:none;appearance:none;flex:1;min-width:0;width:100%;height:20px;margin:0;background:transparent;cursor:pointer}
+.im-range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(#263331,#263331) var(--zwykla) 0/2px 100% no-repeat,linear-gradient(90deg,#bd9f60 var(--v),#cfd3c6 var(--v))}
+.im-range::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#bd9f60 var(--v),#cfd3c6 var(--v))}
+.im-range::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:18px;margin-top:-6px;border:1px solid #55625a;border-radius:3px;background:#fbfaf4;box-shadow:0 1px 3px #15211e40}
+.im-range::-moz-range-thumb{width:12px;height:16px;border:1px solid #55625a;border-radius:3px;background:#fbfaf4}
+.im-verdict{margin:0 0 6px;font-size:14px;line-height:1.35}
+/* frekwencja: mało widzów, dobra, tłumy (progi z `ocenaWidowni`) */
+.im-scale{position:relative;height:10px;margin:0 0 10px;border-radius:3px;background:linear-gradient(90deg,#e3d6b2 0 50%,#c3d5bd 50% 90%,#93b99b 90%)}
+.im-span{position:absolute;top:-2px;height:14px;border:2px solid #263331;border-radius:4px}
+.im-mark{position:absolute;top:-2px;width:2px;height:14px;margin-left:-1px;background:#263331}
+.im-parts{margin-bottom:8px}
+.im-part{display:grid;grid-template-columns:92px 54px 1fr;align-items:center;gap:9px;padding:3px 0}
+.im-part b{font-weight:400}
+.im-bar,.im-need{display:block;height:6px;border-radius:3px;background:#d5d9cc;overflow:hidden}
+.im-bar i,.im-need i{display:block;height:100%;border-radius:3px;background:#3b7a68}
+.im-weak .im-bar i,.im-need.im-weak i{background:#b4472f}
+.im-weak .im-sub{color:var(--ink)}
+.im-need{height:8px;margin-top:7px}
+.im-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 0;border-top:1px solid var(--line)}
+.im-total{border-top:2px solid #9aa294}
+.im-total b{font-size:14px}
+.im-neg{color:#a13c26}
+.im-warn{margin:7px 0 0;padding:6px 9px;border-left:3px solid #bd9f60;background:#ece5cf;line-height:1.35}
+.im-actions{display:flex;justify-content:flex-end;margin-top:10px}
+.imprezy .im-btn{padding:6px 12px;border:1px solid #9aa294;border-radius:4px;background:#fbfaf4;white-space:nowrap}
+.imprezy .im-btn:not(:disabled):hover{border-color:var(--gold-dark)}
+#ui-budowy .imprezy .im-main{border-color:#2c3a38;background:#2c3a38;color:#f3f1e5}
+.imprezy .im-main:not(:disabled):hover{background:#3e4e47}
+.im-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 0;border-top:1px solid var(--line)}
+.im-item:first-child{border-top:0}
+.im-stop{padding-left:9px;border-left:3px solid #b4472f;background:#f1dcd3}
+.im-casinos:not(:empty){margin-top:4px}
+.im-casinos .im-item{border-top:1px solid var(--line)}
+.im-item .im-sub{display:block}
+.im-tag{margin-left:7px;padding:0 6px;border-radius:3px;font-size:11px}
+.im-good{background:#c9dcc7}.im-mid{background:#e9dcb6}.im-bad{background:#ecc9bd}
+.im-block{padding:9px 0 10px;border-top:1px solid var(--line)}
+.im-block:first-child{border-top:0;padding-top:2px}
+.im-block>.im-line:first-child{justify-content:space-between}
+.im-block>.im-line+.im-note+.im-line{margin-top:5px}
+.im-dec{display:grid;grid-template-columns:26px 1fr;align-items:start;gap:8px;width:100%;margin-top:6px!important;padding:5px 0;border:0;background:transparent;text-align:left}
+.im-dec:hover{background:#eae9dd}
+.im-dec .im-sub{display:block}
+.im-switch{position:relative;width:24px;height:13px;margin-top:2px;border-radius:7px;background:#9da79b}
+.im-switch:after{content:"";position:absolute;left:2px;top:2px;width:9px;height:9px;border-radius:50%;background:#fff;transition:transform .16s}
+.im-dec[aria-pressed=true] .im-switch{background:#3b7a68}
+.im-dec[aria-pressed=true] .im-switch:after{transform:translateX(11px)}
+@media (max-width:700px){.im-cols{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.imprezy{transition:none}}

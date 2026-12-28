@@ -2,7 +2,7 @@
 // (grzbiety pojedynczych fal są wyłącznie w obrazie). Kadłub w ramie P0.
 import { CIALA_LOTU, geografia, ORBITA, tarcieStop } from '../game/planeta21/uklad.js';
 import { teren } from '../game/planeta21/teren.js';
-import { SKRZYDLO, polozenieSkrzydla, dlugoscKlapy, poczatekKlapy } from './skrzydlaAtlasa.js';
+import { REWERS } from './ciagWsteczny.js';
 
 const DEG = Math.PI / 180;
 const NX = 13, NY = 5;
@@ -74,21 +74,6 @@ function obrysKadluba(u, d) {
   }
 }
 
-// Położenie naroży wychylonych klap i obu końcówek skrzydeł.
-function skrzydla(p, x, y, z, R, k) {
-  const nasada = polozenieSkrzydla(k);
-  const c = Math.cos(k*SKRZYDLO.kat), s = Math.sin(k*SKRZYDLO.kat);
-  for (let znak=-1; znak<=1; znak+=2) {
-    przeswit(p,x,y,z,R,-340,znak*(nasada+SKRZYDLO.koniec),SKRZYDLO.poziom-14.5,-3);
-    for (let i=0;i<3;i++) {
-      const dl=dlugoscKlapy(i);
-      const dx=SKRZYDLO.zawias-dl*c+SKRZYDLO.gruboscKlapy*s;
-      const dz=SKRZYDLO.poziom-dl*s-SKRZYDLO.gruboscKlapy*c;
-      przeswit(p,x,y,z,R,dx,znak*(nasada+poczatekKlapy(i)),dz,-3);
-    }
-  }
-}
-
 // W gryzie Ziemi dno leży setki kilometrów pod zerem i jest suche. `sucho` ma grunt ciał bez cieczy.
 export const czyWoda = g => !g.gryz && !g.sucho && ((g.teren <= 0 && g.h <= 0) || (g.brt < 0 && g.lodowiec < 0.1 && g.goraLodowa < 0.1));
 function grunt(p, x, y, z) {
@@ -105,7 +90,7 @@ function przeswit(p, x, y, z, R, dx, dy, dz, noga) {
   const wz = z + dx*R[6] + dy*R[7] + dz*R[8];
   const h = grunt(p, wx, wy, wz);
   const d = Math.sqrt(wx*wx + wy*wy + wz*wz) - p.k.R - h;
-  if (noga === -1 || noga === -3) u.dno = Math.min(u.dno, d + Math.max(0, h - u.probka.teren));
+  if (noga === -1) u.dno = Math.min(u.dno, d + Math.max(0, h - u.probka.teren));
   if (noga !== -2 && d < p.stan.zapas) {
     p.stan.zapas = d;
     u.x = dx; u.y = dy; u.z = dz;
@@ -131,7 +116,7 @@ export function zmierzGrunt(p, g, x, y, z, R) {
   a.snieg = gr ? Math.max(gr.snieg, gr.kra) : 0;
   a.zapas = a.nad + ob.z0;
   a.podwozie = 0;
-  a.stok = 0; a.miejsce = false; a.podStepka=0;
+  a.stok = a.stokX = a.stokY = 0; a.miejsce = false; a.podStepka=0;
   if (!blisko || a.nad > 4500) return;
   // Rozkładanie automatyczne tylko do podejścia. Po wysunięciu stopy
   // kompensują nierówną wysokość czterech stanowisk.
@@ -141,7 +126,6 @@ export function zmierzGrunt(p, g, x, y, z, R) {
   u.dno = a.zapas = Infinity;
   const t = u.punkty;
   for (let i = 0; i < u.n; i += 3) przeswit(p, x, y, z, R, t[i], t[i+1], t[i+2], -1);
-  if (a.klapy > 0.001) skrzydla(p,x,y,z,R,a.klapy);
   const zapasDna = a.zapas, n = u.podpory, st = u.stopy;
   let min = Infinity, max = -Infinity;
   for (let i = 0; i < 4; i++) {
@@ -154,6 +138,7 @@ export function zmierzGrunt(p, g, x, y, z, R) {
   const bok = (st[0]-st[1]+st[2]-st[3]) / (n[4]-n[1]+n[10]-n[7]);
   const dx = przod + p.dz, dy = bok + p.lz;
   a.stok = Math.atan(Math.sqrt(dx*dx + dy*dy));
+  a.stokX = Math.atan(dx); a.stokY = Math.atan(dy);       // grunt wznosi się ku dziobowi i ku lewej burcie (przyrządy)
   // Na wydmie garb może leżeć między podporami. Wysuwamy cały komplet
   // nieco niżej, o ile po wyrównaniu różnicy nóg jest jeszcze zapas skoku.
   const dodatkowy = Math.min(Math.max(0, 100 - (max-min)), Math.max(0, min-zapasDna+18));
@@ -205,7 +190,6 @@ function zderzenie(p, b, s) {
   // Przyczynę utrwalamy w chwili pierwszego kontaktu. Po obrocie
   // wraku jego prędkość i kąt nie opisują już tego uderzenia.
   a.powod = !a.rozbity && !a.twardo ? '' :
-    u.noga === -3 ? 'skrzydlo' :
     k >= 1 ? (pion >= bok ? 'opadanie' : 'poslizg') :
     przechyl > 6*DEG ? (Math.abs(a.kat) > Math.abs(a.przechyl) ? 'pochylenie' : 'przechyl') :
     a.stok > 12*DEG || !a.miejsce ? 'stok' :
@@ -307,7 +291,7 @@ export function stykZGruntem(p, b, s, dt) {
 export function dobieg(p, s, b, dt) {
   const a=p.stan;
   const x=p.nowaKolizja?s.vx:a.vx, y=p.nowaKolizja?s.vy:a.vy;
-  const v=Math.sqrt(x*x+y*y), hamulec=s.hamulec ? 4.5*s.ciag : 0;
+  const v=Math.sqrt(x*x+y*y), hamulec=s.hamulec ? (4.5+REWERS.dobieg*(s.rewers||0))*s.ciag : 0;
   a.udar=sat((Math.min(a.uderzenie,p.podwozie.opadanie)-2)/11);
   const tarcie=a.woda ? 0.84+v*(0.29+0.019*v) : (6.3-1.6*a.piasek-2.9*a.snieg)*tarcieStop(p.k);
   const k=v>0 ? Math.max(0,1-(tarcie+hamulec)*dt/v) : 0;

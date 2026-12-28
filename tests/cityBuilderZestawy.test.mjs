@@ -34,9 +34,9 @@ test('wariantBudynku: kolejne budynki strefy (sąsiedzi w rzędzie) mają różn
 
 test('ZESTAWY_STREF: klucze elementów są w katalogu; zestaw tn-1 ma listy wariantów, pozostałe — nazwę albo nic', async () => {
   const K = await import('../src/game/cityBuilder/katalogBudowy.js');
-  const { GLEBOKIE_TN: GL, PIERZEJE_TN: PZ, GLEBOKIE_HANDLU_TN: GH, PIERZEJE_HANDLU_TN: PH, BLOKI_HANDLU_TN: BH, GLEBOKIE_PRZEMYSLU_TN: GP, STYLE_ZABUDOWY } = K;
+  const { GLEBOKIE_TN: GL, PIERZEJE_TN: PZ, GLEBOKIE_HANDLU_TN: GH, PIERZEJE_HANDLU_TN: PH, BLOKI_HANDLU_TN: BH, GLEBOKIE_PRZEMYSLU_TN: GP, GLEBOKIE_BIUR_TN: GB, STYLE_ZABUDOWY } = K;
   const klocki = new Set(KATALOG_BUDOWY.pierzeje.map((e) => e.klocek));
-  const klockiTn = new Set([...klocki, ...PZ.map((e) => e.klocek), ...Object.keys(GL), ...PH.map((e) => e.klocek), ...Object.keys(GH), ...Object.keys(GP)]);
+  const klockiTn = new Set([...klocki, ...PZ.map((e) => e.klocek), ...Object.keys(GL), ...PH.map((e) => e.klocek), ...Object.keys(GH), ...Object.keys(GP), ...Object.keys(GB)]);
   const zt = ZESTAWY_STREF.mieszkaniowa;
   assert.ok(Object.keys(zt).length >= 3);
   for (const [t, zz] of Object.entries(ZESTAWY_STREF)) for (const [k, z] of Object.entries(zz)) {
@@ -47,7 +47,7 @@ test('ZESTAWY_STREF: klucze elementów są w katalogu; zestaw tn-1 ma listy wari
         assert.ok(klockiTn.has(klocek), `${k}: ${klocek} spoza katalogu`);
         assert.ok(Array.isArray(m) && m.length >= 1, `${k}: ${klocek} bez wariantów`);
         if (!GL[klocek] && !GH[klocek]) assert.ok(m.length >= 2, `${k}: ${klocek} — jeden wariant`);
-        for (const n of m) assert.match(n, /^tn-(pz|zg|sz|pg|kw|wp|dw|os|hz|hs|hp|hm|hw|hg|hc|fz|fw|fo|fh|fk)-[0-9x]+-[dnwh]-[a-z0-9-]+$/);
+        for (const n of m) assert.match(n, /^tn-(pz|zg|sz|pg|kw|wp|dw|os|hz|hs|hp|hm|hw|hg|hc|fz|fw|fo|fh|fk|b[a-z])-[0-9x]+-[dnwh]-[a-z0-9-]+$/);
         assert.equal(new Set(m).size, m.length, `${k}: ${klocek} — powtórzony wariant`);
       } else { assert.ok(klocki.has(klocek), `${k}: ${klocek} spoza katalogu`); assert.equal(typeof m, 'string'); }
     }
@@ -58,6 +58,7 @@ test('ZESTAWY_STREF: klucze elementów są w katalogu; zestaw tn-1 ma listy wari
   for (const kl of [...PZ.map((e) => e.klocek), ...Object.keys(GL)]) assert.ok(zt['terranova-nowe'].elementy[kl], `${kl} bez wariantów`);
   for (const kl of [...PH.map((e) => e.klocek), ...Object.keys(GH)]) assert.ok(ZESTAWY_STREF.handlowa['terranova-handel'].elementy[kl], `${kl} bez wariantów`);
   for (const kl of Object.keys(GP)) assert.ok(ZESTAWY_STREF.przemyslowa['terranova-przemysl'].elementy[kl], `${kl} bez wariantów`);
+  for (const kl of Object.keys(GB)) assert.ok(ZESTAWY_STREF.biurowa['terranova-biura'].elementy[kl], `${kl} bez wariantów`);
   assert.equal(ODMIANY_TN2.length, 5);
 });
 
@@ -207,7 +208,7 @@ test('polecenie zabudowa: zły typ strefy, zły styl, ten sam styl — błąd; p
   assert.deepEqual(kopiaM(m), przed);
 });
 
-test('wspólny materiał budowli tn-1: WGSL buduje się w Node, bez tekstur; jeden graf na wariant (pamięć)', async () => {
+test('wspólny materiał budowli tn-1: WGSL buduje się w Node, jedyna tekstura to tablica faktur; jeden graf na wariant (pamięć)', async () => {
   globalThis.window = globalThis.window || {};
   const THREE = await import('three/webgpu');
   const { uniform } = await import('three/tsl');
@@ -226,14 +227,17 @@ test('wspólny materiał budowli tn-1: WGSL buduje się w Node, bez tekstur; jed
   b.material = m; b.scene = new THREE.Scene(); b.camera = new THREE.OrthographicCamera(); b.context.material = m;
   b.build();
   assert.ok(b.fragmentShader.length > 1000 && b.vertexShader.length > 500);
-  assert.ok(!/textureSample/.test(b.fragmentShader), 'materiał tn-1 nie próbkuje tekstur');
+  // faktura budowli (`fakturaTn.js`): jedna tablica, jeden próbnik, najwyżej cztery próbki, każda z gradientem (padają w gałęzi `If`)
+  const proby = b.fragmentShader.match(/textureSample\w*\(/g) || [];
+  assert.ok(proby.length <= 4 && proby.every((q) => q === 'textureSampleGrad('), `próbki: ${proby.join(' ')}`);
+  assert.equal((b.fragmentShader.match(/: sampler;/g) || []).length, 1); assert.equal((b.fragmentShader.match(/: texture_\w+</g) || []).filter((q) => q !== ': texture_2d_array<').length, 0, 'inna tekstura niż tablica faktur');
   // handel (ekrany, piktogramy, neony): bez NaN / undefined w kodzie i bez smoothstep o stałych odwróconych krawędziach (pułapka 6)
   assert.ok(!/NaN|Infinity|undefined/.test(b.fragmentShader), 'NaN / undefined w WGSL');
   const odwr = [...b.fragmentShader.matchAll(/smoothstep\(\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*,/g)].filter((x) => +x[1] >= +x[2]);
   assert.deepEqual(odwr.map((x) => x[0]), []);
-  // paleta: 16 ról bazowych, handel 16–23, przemysł 24–30 (umowa § 10a) — pełna przy fladze wnętrza loggii +32
-  assert.equal(PALETA_TN.length, 31);
-  assert.deepEqual(PALETA_TN.slice(24), ['zar', 'para', 'lampa-ostrz', 'tasma', 'szklo-hali', 'plama', 'pasy']);
+  // paleta: 16 ról bazowych, handel 16–23, przemysł 24–30 (umowa § 10a), szyba 31 — pełna przy fladze wnętrza loggii +32
+  assert.equal(PALETA_TN.length, 32);
+  assert.deepEqual(PALETA_TN.slice(24), ['zar', 'para', 'lampa-ostrz', 'tasma', 'szklo-hali', 'plama', 'pasy', 'szyba']);
   // poziomy na egzemplarz: osobna pozycja passa cienia (flaga bit 1 rekordu) — ten sam materiał, bez drugiego pipeline'u sceny
   assert.ok(m.castShadowPositionNode && m.castShadowPositionNode.isNode, 'brak pozycji passa cienia');
   assert.notEqual(m.castShadowPositionNode, m.positionNode);

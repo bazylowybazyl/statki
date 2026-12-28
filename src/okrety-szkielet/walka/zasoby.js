@@ -22,6 +22,9 @@ export const ENERGIA_MODELI = Object.freeze({
   atlas: Object.freeze({ moc: 190, maks: 1250 }),
   'augusta-tn': Object.freeze({ moc: 1000, maks: 6500 }),         // dwa reaktory
   'supercapital-tn': Object.freeze({ moc: 200, maks: 1400 }),
+  'pancernik-tn': Object.freeze({ moc: 120, maks: 800 }),
+  'niszczyciel-tn': Object.freeze({ moc: 66, maks: 440 }),
+  'fregata-tn': Object.freeze({ moc: 38, maks: 250 }),
   bellator: Object.freeze({ moc: 110, maks: 750 }),
   hasta: Object.freeze({ moc: 66, maks: 440 }),
   custos: Object.freeze({ moc: 38, maks: 250 }),

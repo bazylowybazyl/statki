@@ -76,7 +76,12 @@ const ROZKAZY = {
     ruch: sc.ruchRingu ? { ...sc.ruchRingu.licz, narysowanych: sc.ruchRingu.R.stan.n, zapisow: sc.ruchRingu.R.zapisy.licz.zapisow } : null }),
   // statki w ringu (`ruchRingu/stan.js`): dane z `daneRuchuRingu` albo null; lustro robi to samo w `okrety.js`
   ruchRingu: (dane) => ustawRuchRingu(sc, dane),
-  steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
+  steryPlanety: co => {
+    if (sc.gracz?.zniszczony) return false;
+    if (co === 'poziom' && sc.naped?.reczny3D) { sc.naped.reczny3D.wyrownaj = true; return true; }
+    return rozkazLotu(sc.planeta21, co, sc.lot);
+  },
+  zmienOkretGracza: (klucz, wyposazenie) => sc.zmienOkretGracza(klucz, wyposazenie),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
   dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
@@ -99,13 +104,16 @@ const ROZKAZY = {
   obronaOkretu: (id, wl) => sc.walka.obronaOkretu(id, wl),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
+  // hologram namierzonego celu: część, w którą biją automat i rakiety, i okręt, którego uszkodzenia ma dostawać strona
+  skupienie: (id, cel, rodzaj, nr, x, y, z) => sc.walka.skupienie(id, cel, rodzaj, nr, x, y, z),
+  podglad: (id) => { sc.podglad = id ?? -1; return true; },
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
   bomba: (id, rodzaj, cel) => sc.bomby.zrzuc(id, rodzaj, cel),
   superbron: (rodzaj, cel, poziom) => sc.superbronie.uruchom(rodzaj, cel, poziom),
   // myśliwce (`mysliwce/`): z (klawisz Z), rozkaz, cele, wl, sklad, wrogNosiciele, wrogaEskadra — wynik migawką
   mysliwce: (nazwa, ...a) => sc.mysliwce.rozkaz(nazwa, ...a),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
-  tarcze: (wl) => sc.ustawTarcze(wl),
+  tarcze: (wl, mocne) => sc.ustawTarcze(wl, mocne),
   // tryb TARCZE gracza (dawna postawa: pole twardsze i widoczne, okręt wolniejszy) — przeżywa reset sceny
   postawaTarcz: (wl) => sc.ustawPostaweTarcz(wl),
   // obrót kadłuba gracza strzałkami (`obrotKadluba.js`): { tryb: 'dysze' | 'dawny', stabilizacja } — przełączniki w grze;
@@ -141,15 +149,20 @@ const ROZKAZY = {
   zgniot: (t) => sc.ustawZgniot(t),
   // zderzenia dużych okrętów i rozbicie o grunt: 'kruche' | 'sztywne' (`ZDERZENIA_KRUCHE`) — przełącznik w grze; przeżywa reset
   zderzenia: (t) => sc.ustawZderzenia(t),
+  lamanie: (t) => sc.ustawLamanie(t),      // łamanie okrętów bronią (`walka/lamanie.js`) — przełącznik w grze; przeżywa reset
   // grunt i woda planety: 'ustepuje' | 'sztywny' (`osrodek/`) — przełącznik w grze; przeżywa reset
   grunt: (t) => sc.ustawGrunt(t),
   // opór powietrza nad planetą: 'nowy' | 'dawny' (`oporPowietrza.js`) — przełącznik w grze; przeżywa reset
   opor: (t) => sc.ustawOpor(t),
+  // zestrzelone okręty nad planetą: 'rozpad' | 'dawne' (`spadanie.js`) — przełącznik w grze; przeżywa reset
+  spadanie: (t) => sc.ustawSpadanie(t),
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
   // AGENT (krok 2 — napęd): rozkazy automatu napędu (`naped/automat.js`: kule, cel, lec, warp, hiper, przerwij, stan)
   naped: (nazwa, ...a) => {
+    // Hamulec musi działać także po zużyciu paliwa w locie.
+    if (nazwa === 'hiper' && sc.naped?.reczny3D) return sc.naped.przelaczHiper();
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
@@ -210,6 +223,11 @@ self.onmessage = (ev) => {
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0, false);
       const reset = m.nazwa === 'reset' || (m.nazwa === 'floty' && wynik.odNowa);
+      if (m.nazwa === 'zmienOkretGracza' && wynik) {
+        znane.wolne.delete(sc.gracz.id);
+        znane.stan.delete(sc.gracz.id);
+        znane.wersje?.delete(sc.gracz.id);
+      }
       if (reset) { znane.wolne.clear(); znane.stan.clear(); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, reset);
       buforyWalki(krok.walka, transfer); buforyMysliwcow(krok.mysliwce, transfer);

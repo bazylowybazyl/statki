@@ -71,6 +71,7 @@ body:has(#perf-gry:not([hidden])) #floty-panel [data-perf] { color: var(--tn); }
 #floty-panel .tryb { gap: 3px; padding: 3px; background: #030911ad; border: 1px solid var(--line); border-radius: 6px; }
 #floty-panel .tryb button { color: var(--dim); background: transparent; border-color: transparent; }
 #floty-panel .tryb [aria-pressed=true] { background: #273747; border-color: #3a4d5e; color: white; }
+#floty-panel .rzad[hidden] { display: none; }
 #floty-panel .rzad { display: grid; grid-template-columns: minmax(0, 1fr) 24% 24%; gap: 10px; align-items: center; min-height: 54px; border-bottom: 1px solid var(--line); }
 #floty-panel .nazwy { min-height: 38px; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; }
 #floty-panel .nazwy span:not(:first-child) { text-align: center; }
@@ -110,3 +111,7 @@ body:has(#perf-gry:not([hidden])) #floty-panel [data-perf] { color: var(--tn); }
   #floty-panel .stan, #floty-panel .rzad, #floty-panel header { gap: 5px; }
   #floty-panel header strong { font-size: 16px; }
 }
+
+#floty-panel .nastawy-ai > div { display: flex; align-items: center; gap: 4px; margin: 4px 0; flex-wrap: wrap; }
+#floty-panel .nastawy-ai span { min-width: 125px; flex: 1; }
+#floty-panel .nastawy-ai button[aria-pressed="true"] { border-color: var(--accent); color: white; background: #ffb07026; }

@@ -64,7 +64,7 @@ function przecinaBlok(A, i, zapas, koniec) {
 export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = null, tMax = 1e9, lista = null, nLista = 0, out = null) {
   // tMax — długość odcinka (pocisk w kroku: dalej nie szuka); lista / nLista — kandydaci z siatki trafień
   // (`walka/trafienia.js`), bez listy — wszystkie obiekty (strzał promieniem dema)
-  const n = stan.n, P = stan.poza, A = dane.aabb;
+  const n = stan.n, P = stan.poza, A = dane.aabb, dziury = stan.dziury || null, rzazy = stan.rzazy || null;      // atrapy stanu (oprawy grodzi) nie mają dziur
   let kand = promienWObiekty._k;
   if (!kand || kand.t.length < n) kand = promienWObiekty._k = { t: new Float64Array(n), o: new Int32Array(n) };
   let nk = 0;
@@ -143,11 +143,13 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
       if (v < 0 || u + v > 1) continue;
       const tt = f * (e2x * qx + e2y * qy + e2z * qz);
       if (tt <= 1e-4 || tt >= best) continue;
-      best = tt; bo = o;
       const a = T[t] * 3, b1 = T[t + 1] * 3, c1 = T[t + 2] * 3, X = dane.pos;
-      x0 = (1 - u - v) * X[a] + u * X[b1] + v * X[c1];
-      y0 = (1 - u - v) * X[a + 1] + u * X[b1 + 1] + v * X[c1 + 1];
-      z0 = (1 - u - v) * X[a + 2] + u * X[b1 + 2] + v * X[c1 + 2];
+      const xs = (1 - u - v) * X[a] + u * X[b1] + v * X[c1];
+      const ys = (1 - u - v) * X[a + 1] + u * X[b1 + 1] + v * X[c1 + 1];
+      const zs = (1 - u - v) * X[a + 2] + u * X[b1 + 2] + v * X[c1 + 2];
+      if (dziury !== null && dziury.nr[o] && dziury.wewnatrz(o, xs, ys, zs)) continue;     // pocisk leci przez dziurę
+      if (rzazy !== null && rzazy.plyta[o] && rzazy.wewnatrz(o, xs, ys, zs)) continue;
+      best = tt; bo = o; x0 = xs; y0 = ys; z0 = zs;
       // normalna (układ obiektu) → rama M
       let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
       const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
@@ -169,7 +171,7 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
  * Strzał: trafienie `traf` (z `promienWObiekty`, rama M) bronią `bron`, kierunek pocisku (dx, dy, dz) w ramie M
  * (jednostkowy). X — pozycje węzłów w ramie M. Zwraca opis (pochłonięte, reszta, oderwane, węzły pchnięte).
  */
-export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
+export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas, krater = false) {
   const wynik = { o: traf.o, pochloniete: 0, reszta: 0, oderwane: [], wezly: 0, ped: 0, szyby: 0 };
   const rm = model.ramaM, R = rm.R;
   const doSw = (x, y, z, out) => { out[0] = R[0] * x + R[1] * y + R[2] * z; out[1] = R[3] * x + R[4] * y + R[5] * z; out[2] = R[6] * x + R[7] * y + R[8] * z; return out; };
@@ -213,6 +215,8 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
       e * stan.pochlanianie[o] / stan.hpMax[o], o === traf.o ? traf : null);
     wynik.pochloniete += poch;
     if (o === traf.o) reszta = e - poch;
+    // ciężka broń z kraterem (`walka/lamanie.js`): o trafionej płycie decyduje dziura, nie zerwanie w całości
+    if (krater && o === traf.o && stan.M.typ[o] === 0 && stan.hp[o] <= 1e-6) { stan.hp[o] = 0.05 * stan.hpMax[o]; continue; }
     if (stan.hp[o] <= 1e-6) {
       // płyta zerwana bronią: leci wzdłuż pocisku (rakieta — od środka wybuchu), szybciej przy dużym nadmiarze
       const nadmiar = e - poch;

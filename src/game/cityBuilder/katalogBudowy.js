@@ -117,6 +117,8 @@ export const KATALOG_BUDOWY = z({
     pz('lz-pz-60-w', 'w', 65.2, 23.2, -11.6, -32.6, 32.6, 83.4), pz('lz-pz-80-n', 'n', 85.2, 23.2, -11.6, -42.6, 42.6, 43.2),
     pz('lz-pz-80-w', 'w', 85.2, 23.2, -11.6, -42.6, 42.6, 61.3), pz('lz-pz-96-m', 'm', 112.1, 48.1, -24.05, -56.05, 56.05, 445)
   ]),
+  // program strefy w układzie z drogami osiedla dla zestawów Terra Novy, które mają własną tabelę; null — program wbudowany w układ
+  programOsiedla: (strefa, lv, styl) => (strefa.typ === 'biurowa' && styl === 'terranova-biura' ? OSIEDLE_BIUR_TN[Math.max(1, Math.min(4, lv))] : null),
   wieze: z([
     z({ klocek: 'ccg-wieza-04', dl: 101, gl: 76, h: 211 }), z({ klocek: 'ccg-wieza-03', dl: 79, gl: 33, h: 233 }),
     z({ klocek: 'ccg-wieza-01', dl: 69, gl: 57, h: 235 }), z({ klocek: 'ccg-wieza-02', dl: 59, gl: 50, h: 165 }),
@@ -276,6 +278,68 @@ export const PROGRAMY_PRZEMYSLU_TN = z({
   4: z([progP(['tn-fk-156', 'tn-fk-156', 'tn-fh-104'], ['tn-fh-104', 'tn-f-52x54']), progP(['tn-fk-156', 'tn-fh-104'], ['tn-fh-104', 'tn-fz-78x54'])])
 });
 
+/**
+ * BIURA TERRA NOVY (umowa tn-1): modele z `scripts/blender/biura-miasta/`. Rzuty z całych komórek strefy (k × 26 m − 0,3), chodnik modelu
+ * sięga granicy działki, więc sąsiedzi się stykają. Poziomy: 1 pracownie, biura z patio i pierścienie (10–14 m), 2 rama, atrium, ogród
+ * w szkle i dziedziniec (27–45 m), 3 ich wysokie wersje w rzędach (74–107 m) i trzy wieże (113–157 m), 4 do tego Korona (240 m) i Brama
+ * (186 m). Korona i Brama mają 117 m, bo tyle mieści się między dwoma wjazdami osiedla (`osiedleUklad.js`, przęsła 119 i 131 m).
+ */
+// `kond` to powierzchnia wszystkich pięter ÷ działka (policzona z rzutów modeli), stąd etaty w gospodarce
+const biuro = (klocek, typ, dl, gl, h, klasa, pietra, kond, modele, wielkosc) => z({ klocek, typ, dl, gl, h, klasa, pietra, kond, modele: z(modele), wielkosc, biuro: true });
+const biuroZ = (typ, r, klasa, n) => zakres(n).map((i) => `tn-${typ}-${r}-${klasa}-z${i}`);
+export const GLEBOKIE_BIUR_TN = z({
+  'tn-bn-117': biuro('tn-bn-117', 'bn', 117, 155, 240, 'w', 59, 8.9, biuroZ('bn', '117x155', 'w', 2), 9),
+  'tn-bx-117': biuro('tn-bx-117', 'bx', 117, 103.7, 186, 'w', 46, 9.5, biuroZ('bx', '117x104', 'w', 2), 8),
+  'tn-bd-78': biuro('tn-bd-78', 'bd', 77.7, 77.7, 27, 'n', 6, 3.1, biuroZ('bd', '78x78', 'n', 2), 7),
+  'tn-bs-52': biuro('tn-bs-52', 'bs', 51.7, 51.7, 140, 'h', 34, 8.6, biuroZ('bs', '52x52', 'h', 2), 6),
+  'tn-bl-52': biuro('tn-bl-52', 'bl', 51.7, 51.7, 133, 'h', 33, 7.3, biuroZ('bl', '52x52', 'h', 2), 6),
+  'tn-bw-52': biuro('tn-bw-52', 'bw', 51.7, 51.7, 157, 'h', 39, 11.4, biuroZ('bw', '52x52', 'h', 2), 6),
+  'tn-bk-52': biuro('tn-bk-52', 'bk', 51.7, 51.7, 14, 'd', 3, 1.2, biuroZ('bk', '52x52', 'd', 2), 5),
+  'tn-ba-78x26-h': biuro('tn-ba-78x26-h', 'ba', 77.7, 25.7, 97, 'h', 24, 8.5, biuroZ('ba', '78x26', 'h', 2), 4),
+  'tn-ba-78x26': biuro('tn-ba-78x26', 'ba', 77.7, 25.7, 42, 'n', 10, 4.2, biuroZ('ba', '78x26', 'n', 3), 4),
+  'tn-br-52x26-h': biuro('tn-br-52x26-h', 'br', 51.7, 25.7, 99, 'h', 24, 10.5, biuroZ('br', '52x26', 'h', 2), 3),
+  'tn-br-52x26': biuro('tn-br-52x26', 'br', 51.7, 25.7, 32, 'n', 7, 3.5, biuroZ('br', '52x26', 'n', 3), 3),
+  'tn-bp-52x26': biuro('tn-bp-52x26', 'bp', 51.7, 25.7, 11, 'd', 2, 1.0, [...biuroZ('bp', '52x26', 'd', 3), 'tn-bt-52x26-d-z1'], 3),
+  'tn-bg-26-h': biuro('tn-bg-26-h', 'bg', 25.7, 25.7, 109, 'h', 27, 13.8, biuroZ('bg', '26x26', 'h', 2), 1),
+  'tn-bg-26': biuro('tn-bg-26', 'bg', 25.7, 25.7, 42, 'n', 10, 5.9, biuroZ('bg', '26x26', 'n', 3), 1),
+  'tn-bt-26': biuro('tn-bt-26', 'bt', 25.7, 25.7, 11, 'd', 2, 1.0, biuroZ('bt', '26x26', 'd', 2), 1)
+});
+/** Biura stojące w rzędach (głębokość 25,7 m, gną się po łuku drogi): front na granicy działki. */
+export const PIERZEJE_BIUR_TN = z(Object.values(GLEBOKIE_BIUR_TN).filter((e) => e.gl < 30).map((e) => pz(e.klocek, e.klasa, e.dl, e.gl, -e.gl / 2, -e.dl / 2, e.dl / 2, e.h)));
+const ELEMENTY_BIUR = z(Object.fromEntries(Object.values(GLEBOKIE_BIUR_TN).map((e) => [e.klocek, e.modele])));
+/** Programy strefy biurowej bez dróg osiedla (poziom → lista, `front` i `tyl` jak w `PROGRAMY_PRZEMYSLU_TN`); ostatni typ to najmniejszy budynek poziomu. */
+export const PROGRAMY_BIUR_TN = z({
+  1: z([progP(['tn-bp-52x26', 'tn-bk-52', 'tn-bp-52x26'], ['tn-bk-52', 'tn-bp-52x26', 'tn-bt-26']), progP(['tn-bk-52', 'tn-bp-52x26'], ['tn-bp-52x26', 'tn-bk-52', 'tn-bt-26'])]),
+  2: z([progP(['tn-br-52x26', 'tn-bd-78', 'tn-ba-78x26'], ['tn-ba-78x26', 'tn-br-52x26', 'tn-bg-26']), progP(['tn-bd-78', 'tn-br-52x26', 'tn-bg-26', 'tn-ba-78x26'], ['tn-br-52x26', 'tn-ba-78x26', 'tn-bg-26'])]),
+  3: z([progP(['tn-bs-52', 'tn-br-52x26-h', 'tn-bl-52', 'tn-bw-52'], ['tn-bl-52', 'tn-ba-78x26-h', 'tn-br-52x26-h', 'tn-bg-26-h']), progP(['tn-bw-52', 'tn-bs-52', 'tn-ba-78x26-h', 'tn-bl-52'], ['tn-br-52x26-h', 'tn-bs-52', 'tn-bg-26-h'])]),
+  4: z([progP(['tn-bn-117', 'tn-bs-52', 'tn-bw-52', 'tn-bx-117', 'tn-bl-52'], ['tn-bw-52', 'tn-bs-52', 'tn-br-52x26-h', 'tn-bg-26-h']), progP(['tn-bx-117', 'tn-bl-52', 'tn-bn-117', 'tn-bw-52', 'tn-bs-52'], ['tn-bl-52', 'tn-bw-52', 'tn-br-52x26-h', 'tn-bg-26-h'])])
+});
+/** Program tych samych biur w układzie z drogami osiedla (`KATALOG_BUDOWY.programOsiedla`). */
+const blokBiur = (k, waga = 1) => { const e = GLEBOKIE_BIUR_TN[k]; return z({ klocek: k, dl: e.dl, gl: e.gl, waga, pokrycie: e.gl < 60 ? e.gl + 25.7 : e.gl }); };
+const rzadBiur = (...klasy) => PIERZEJE_BIUR_TN.filter((e) => klasy.includes(e.klasa));
+export const OSIEDLE_BIUR_TN = z({
+  1: z({ lista: rzadBiur('d'), przod: z({ d: 1 }), reszta: z({ d: 1 }), bloki: ['tn-bk-52'].map((k) => blokBiur(k)) }),
+  2: z({ lista: rzadBiur('n'), przod: z({ n: 1 }), reszta: z({ n: 1 }), bloki: ['tn-bd-78'].map((k) => blokBiur(k)) }),
+  3: z({ lista: rzadBiur('h', 'n'), przod: z({ h: 0.5, n: 0.5 }), reszta: z({ h: 0.3, n: 0.7 }), bloki: ['tn-bs-52', 'tn-bl-52', 'tn-bw-52'].map((k) => blokBiur(k)) }),
+  4: z({ lista: rzadBiur('h'), przod: z({ h: 1 }), reszta: z({ h: 1 }), bloki: ['tn-bs-52', 'tn-bl-52', 'tn-bw-52'].map((k) => blokBiur(k)), centra: ['tn-bn-117', 'tn-bx-117'].map((k) => GLEBOKIE_BIUR_TN[k]) })
+});
+
+/**
+ * REZYDENCJE PATRYCJUSZY (umowa tn-1): modele z `scripts/blender/rezydencje-tn/`. Zastępują zwykły dom na tej samej działce, gdy gospodarka
+ * oznaczy go jako rezydencję (`grupa: 'patrycjusze'`). Model niesie własny biały mur 14 m w dół i schody od ulicy (`wlasnyMur`), więc nie dostaje
+ * cokołu. `podloga`: 'gora' — na wysokości najwyższego rogu działki, 'srodek' z `wykop` — na wysokości środka, a stok od góry jest podcięty.
+ */
+export const REZYDENCJE_TN = z({
+  mala: z({ dl: 29.2, gl: 23.2, podloga: 'gora', wlasnyMur: true, modele: z(zakres(3).map((i) => `tn-rw-29x23-d-z${i}`)) }),
+  srednia: z({ dl: 49.2, gl: 23.2, podloga: 'gora', wlasnyMur: true, modele: z(zakres(3).map((i) => `tn-rw-49x23-d-z${i}`)) }),
+  duza: z({ dl: 77.7, gl: 77.7, podloga: 'srodek', wykop: true, wlasnyMur: true, modele: z(zakres(2).map((i) => `tn-rp-78x78-n-z${i}`)) })
+});
+/** Rezydencja na działkę budynku `b`: największa, która się mieści, i jej wariant z id budynku; null — działka za mała. */
+export function rezydencjaNaDzialke(b) {
+  const r = [REZYDENCJE_TN.duza, REZYDENCJE_TN.srednia, REZYDENCJE_TN.mala].find((q) => q.dl <= b.dl + 0.3 && q.gl <= b.gl + 0.3);
+  return r ? { ...r, model: r.modele[wariantBudynku(b.id, r.modele.length)] } : null;
+}
+
 // domyślny (pierwszy) — mieszkaniowa: „Terra Nova — nowe” (decyzja sesji prowadzącej 2026-12-08, gdy typy głębokie są
 // prawdziwe; wypiekany zestaw i megamiasto pod przyciskiem); handlowa: „Terra Nova — handel” (od budowli H1 z generatora,
 // decyzja sesji prowadzącej; dawne bryły pod przyciskiem). `styl` — styl zabudowy strefy, który zestaw włącza (własny układ strefy, `STYLE_ZABUDOWY`);
@@ -296,6 +360,11 @@ export const ZESTAWY_STREF = z({
   przemyslowa: z({
     'terranova-przemysl': z({ nazwa: 'Terra Nova — fabryki', umowa: 'tn-1', elementy: ELEMENTY_PRZEMYSLU, bliska: null, styl: 'terranova-przemysl' }),
     dawne: z({ nazwa: 'dawne place', elementy: null, bliska: null })
+  }),
+  // biurowa: „Terra Nova — biura” (`scripts/blender/biura-miasta/`); dawne wieże z neonami pod przyciskiem
+  biurowa: z({
+    dawne: z({ nazwa: 'neony', elementy: null, bliska: null }),
+    'terranova-biura': z({ nazwa: 'Terra Nova — biura', umowa: 'tn-1', elementy: ELEMENTY_BIUR, bliska: null, styl: 'terranova-biura' })
   })
 });
 /** Styl zabudowy nowego miasta strony: z domyślnego zestawu typu strefy (zestaw tn-1 ma własny układ strefy). */
@@ -311,7 +380,7 @@ export const ZABUDOWA_DOMYSLNA = z(Object.fromEntries(Object.entries(ZESTAWY_STR
  * (`GLEBOKIE_TN`) — program z haszu strefy (`PROGRAMY_TN`); strefa za płytka na elementy głębokie — rzędy jak w dawnym
  * układzie (z rzędem `pg` na froncie, gdy program go ma). Poziom 4 (MEGA) — bez zmian.
  */
-export const STYLE_ZABUDOWY = z({ mieszkaniowa: z(['terranova-nowe']), handlowa: z(['terranova-handel']), przemyslowa: z(['terranova-przemysl']) });
+export const STYLE_ZABUDOWY = z({ mieszkaniowa: z(['terranova-nowe']), handlowa: z(['terranova-handel']), przemyslowa: z(['terranova-przemysl']), biurowa: z(['terranova-biura']) });
 /**
  * Programy strefy (poziom → lista; strefa bierze jeden z haszu swojego klucza): `rzad` — rząd frontowy: 'pz' (bloki przy
  * ulicy, klasy poziomu) albo 'pg' (pierzeja głęboka, końce biegu domykają bloki), `srodek` — elementy głębokie w środku

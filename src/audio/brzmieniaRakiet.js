@@ -44,6 +44,7 @@ const profile = {
   mars_hydra:         profil(hydraWyrzut, hydraZaplon, 'hydraLot', hydraNosiciel, 1, .82),
   mars_hydra_sub:     profil(hydraRozdzial, hydraZaplonRoju, 'hydraRoj', hydraMikro, 1, .68),
   tn_fulmen:          profil(fulmenWyrzut, fulmenZaplon, 'fulmenLot', fulmenTraf, 1, .7),
+  tn_fulmen_s:        profil(fulmenWyrzut, fulmenZaplon, 'fulmenLot', fulmenTraf, 1.15, .58),
   tn_fulmen_t:        profil(fulmenWyrzut, fulmenZaplon, 'fulmenLot', fulmenTraf, .7, .88),
   osa_micro_missile:  profil(kaseta, mikroZaplon, 'szybki', rozprysk, 1.26, .63),
   supernova_missile:  profil(silos, zaplonPlazmy, 'korona', supernova, .95, .88),

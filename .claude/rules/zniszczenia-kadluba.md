@@ -19,6 +19,14 @@ paths:
 
 ## Nowa gra: „wnętrzności” okrętu (2026-12-14)
 
+- Bellator z F2 „Grodzie Bellatora” (domyślnie włączone, przeładowanie) korzysta z zestawu `pancernik-tn-grodzie`.
+  Pole `rdzen` w obu `plyty.json` ustala środek komory (22, 0, −13,5). Promień 26 i 900 HP są w `RDZENIE_MODELI`.
+  Wyłączenie przywraca środek z tabeli (14, 0, 25). Obręcze na grzbiecie są osprzętem. Tunel przechodzi przez kanał w pierścieniach.
+  `wnetrznosci/moduly.js` odczytuje `d.moduly` (bez wpisu `null`). Kolejność `RODZAJE_MODULOW` wiąże rdzeń z obrazem.
+  `obiekt` i `gniazdo` (−1 bez broni) to indeksy części, `srodek` jest w P0, `wymiary` są pełne. Każdy moduł lub odcinek
+  tunelu odrywa się w całości. Klasa `modul` nie zwiększa nośności i nie zmienia obrysu taranu. Efekty trafień należą do obrazu.
+  Generator i kontrola w `scripts/blender/grodzie_bellator/README.md` oraz `tests/grodzieBellatora.test.mjs`.
+
 - DEKOMPRESJA okrętu z pomieszczeniami (dziś jacht: `przedzialy` w `plyty.json`): zdarzenie OTWOR, ciśnienia w migawce, mgła, lód
   i drobiazgi, porwani ludzie — reguła `jacht-tn`. Okręt bez `przedzialy` liczy powietrze jak niżej (WYRWA).
 
@@ -26,10 +34,11 @@ paths:
   że trzeba dodać rozszczelnienie”; skład: „tak z urwanym stanowiskiem broni, ale bez prądu z rdzenia”; styl: „gaz nie impuls”.
 - RDZEŃ (czysty, worker; `src/okrety-szkielet/wnetrznosci/`, na scenie `sc.wnetrznosci`, stan okrętu `ok.wn`): `dane.js` —
   komora reaktora na model (`RDZENIE_MODELI`, jednostki gry w układzie modelu → rama P0; z bez wpisu — środek kadłuba z mapy
-  wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, okręty Marsa — tabela (reguła `superbronie-gry`), frachtowiec w maszynowni
-  x −180, Custos i Hasta między kołami bębna z raportu Blendera, model bez wpisu — automat), szkielet komory
+  wysokości; Atlas pod wieżą rufową, Bellator bez grodzi — części `czesc__rdzen`, Iron Skull x −70, okręty Marsa — tabela (reguła `superbronie-gry`), frachtowiec w maszynowni
+  x −180, Custos i Hasta między kołami bębna z raportu Blendera, model bez wpisu — automat). W pancerniku, niszczycielu
+  i fregacie Terra Novy środek rdzenia leży w osi pierścieni `systemy__reaktor` z Blendera. Szkielet komory
   (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
-  (`czesc__silnik-*`: waga = masa części, ramię Y). U eskorty TN siatka silników obejmuje też bęben i kopuły,
+  (`czesc__silnik-*`: waga = masa części, ramię Y). U Custosa i Hasty siatka silników obejmuje też bęben i kopuły,
   więc eksport wyróżnia tylko bloki zawierające wyloty MAIN (Custos 2, Hasta 4). `wnetrznosci.js`:
   - OKRĘT ŻYWY (`zywy`): gracz niezniszczony albo NPC działający. Rdzeń, wyrwy i stanowiska — tylko żywe: okręt ginie RAZ
     (wrak po rozpadzie nie wybucha reaktorem — rozstrzygnięcie prowadzącej 12-14; wrak z trybu „wraki” też milczy).

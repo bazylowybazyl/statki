@@ -79,6 +79,8 @@ paths:
 - Receptury (`explosionRecipes.js`, czyste): profile (`fighter` … `final`, domyślny `capital`) jako mnożniki `size` — kula ognia,
   kłęby, strumienie, płonące odłamki, iskry, żar, odłamki konstrukcji, dym, błysk, światło, fala, gorące powietrze, wtórne, ogniska.
 
+- WYBUCH NA SPADAJĄCYM WRAKU (profil `powietrze`, reguła `grunt-i-woda`): opcje `vz` (prędkość pionowa) i `opor` (hamowanie nośnika domeny [1/s])
+  w `spawn`. Odłamki, iskry i wtórne nie znają oporu ani pionu, więc profil ich nie ma. Bez tych opcji wszystko bit w bit jak dawniej.
 - WYBUCH POD BUDOWLĄ (profil `baza`, reguła `baza-piratow`, „WYBUCHY BAZY”): budowla jest celem, nie tłem wybuchu. Trzy pola profilu, poza nim bez zmian: `decay` — stały zanik dymu `baseDecay` domeny; `under` — cały marsz domeny w warstwie tylnej (passie ortho), przy każdej kamerze, a front ma pusty przedział (`GasSlot.under` → flaga `slotK.y`, `tc = 0`), więc wieża w FG leży nad dymem, a bryły tła pod nim; `thin` — mnożnik gęstości obrazu 1 − `thin` (`GasSlot.thin` → `slotK.z`), sama symulacja bez zmian. Domena `under` scala się tylko z taką samą (`_fitSlot`), wyrwy powietrza też są `under`.
 
 - Obraz (`explosionFx.js`, krok `Core3D.addFxStep` „wybuchy”): kula ognia i dym z GAZU (siatka 3D w compute: MacCormack skalarów

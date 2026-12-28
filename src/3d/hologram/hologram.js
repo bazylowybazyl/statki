@@ -21,6 +21,9 @@
 // KRYCIE nie zależy od jasności: przygaszony hologram ma ciemniejsze barwy, ale tło przez kadłub nie prześwituje, a powłoka
 // i pierścień mają ciemny podkład w swoim kształcie (gra zaczyna się nad jasną drogą stoczni, bywa też tarcza Słońca
 // i dzienna strona planety). Na czarnym niebie podkładu nie widać.
+// HOLOGRAM CELU (użytkownik 2026-12-27, `src/gra/interfejs/hologramCelu.js`): ten sam obraz dla namierzonego okrętu, jeden obiekt na wszystkie modele.
+// `pojemnosc` zamiast danych okrętu — materiały powstają i kompilują się raz na pustej bryle, a `ustawModel` podmienia geometrie. Bez płytek pola
+// i pierścienia; reaktor widać dopiero, gdy poszycie nad nim jest rozbite (bajt za HP płyt w `ok.uszkodzenia`).
 // DANE tylko z lustra okrętu: bajty uszkodzeń z migawki (`ok.uszkodzenia` — `okrety-szkielet/wnetrznosci/strefy.js`), stan płyt,
 // zerwane belki, węzły odciętych części, `ok.wnStan`, `ok.tarcza`. Hologram niczego w nim nie zmienia.
 // Grafy węzłów raz na instancję; wartości przez uniformy i bufory. Czas — zegar strony podany w `klatka`.
@@ -36,7 +39,7 @@ import { resizeRenderTarget } from '../renderTargetResize.js';
 import { plytkiTarczy, PLYTKA_FLOAT } from '../shield/plytkiTarczy3D.js';
 import { MAX_MOC } from '../../okrety-szkielet/plyty/mocowania.js';
 import { STREF, StrefyObrazu } from '../../okrety-szkielet/wnetrznosci/strefy.js';
-import { krawedzieZPlyt, poszycieZPlyt } from './poszycie.js';
+import { brylaHologramu } from './poszycie.js';
 
 /** Barwy ekranu (sRGB 0…1) — te same co w kokpicie (`cockpit-ui.css`). */
 const BARWY = Object.freeze({
@@ -55,6 +58,14 @@ const ODLOT = 1.15;
  *  `oba` (lewa ćwiartka kadłub, prawa tarcza) albo jeden odczyt na całej połowie. */
 export const PIERSCIEN = Object.freeze({ burty: 0, oba: 1, kadlub: 2, tarcza: 3 });
 
+/** Hologram celu: ile ostatnich modeli zostaje na karcie. */
+const NA_KARCIE = 3;
+const PUSTA = new THREE.BufferGeometry();
+/** Pusta bryła do kompilacji materiałów, zanim znany jest pierwszy cel: po jednym trójkącie i odcinku w zerze, dwa znaki wnętrza. */
+const PUSTY_MODEL = Object.freeze({ d: { M: { rozmiar: [0] } }, sz: { a: [0], b: [0] }, P0: [0, 0, 0],
+  wn: { rdzen: { x: 0, y: 0, z: 0, r: 0 }, silniki: { n: 1, x: [0], y: [0], z: [0], r: [0], o: [0] }, druga: null },
+  bryla: { pos: new Float32Array(9), nor: new Float32Array(9), info: new Float32Array(6), idx: new Uint32Array([0, 1, 2]), trojkaty: 1, linie: { pos: new Float32Array(6), nr: new Float32Array(2) } } });
+
 const v3 = (c) => vec3(c[0], c[1], c[2]);
 /** Kwadrat mnożeniem: `pow` z ujemną podstawą to NaN w WGSL. */
 const kw = (x) => { const v = float(x).toVar(); return v.mul(v); };
@@ -68,14 +79,14 @@ const ileZuzycia = (z) => smoothstep(0.12, 0.46, z);
 export class HologramOkretu {
   /**
    * o: { renderer, d (dane modelu), sz, P0 (szkielet), lod, lodLinii (`odczytajLod` — bryła i krawędzie), objMat, K (kształt
-   * tarczy), wn (`wnetrznosciModelu`), los (PRNG 0…1) }
+   * tarczy), wn (`wnetrznosciModelu`), los (PRNG 0…1) } albo hologram celu: { renderer, pojemnosc (najwięcej płyt w modelu), los }
    */
   constructor(o) {
-    const { renderer, d, sz, P0, lod, lodLinii, objMat, K, wn, los } = o;
-    this.renderer = renderer; this.d = d; this.sz = sz; this.K = K; this.wn = wn;
+    const { renderer, d, K, los } = o, celu = this.celu = o.pojemnosc > 0;
+    this.renderer = renderer; this.los = los;
     this.czas = 0;
     this.gotowy = false;                                     // pipeline'y skompilowane (`rozgrzej`) — przedtem nic nie rysuje
-    this.strefy = new StrefyObrazu(d, sz, P0);
+    this._modele = new Map();                                // dane i geometrie na wariant szkieletu (`ustawModel`)
     this.scena = new THREE.Scene();
     this.scena.name = 'hologram okrętu';
     this.grupa = new THREE.Group();
@@ -84,42 +95,95 @@ export class HologramOkretu {
       czas: uniform(0), jasnosc: uniform(1), kadlub: uniform(1), kadlubDuch: uniform(1), tarcza: uniform(1), tarczaDuch: uniform(1),
       kadlubTraf: uniform(0), tarczaTraf: uniform(0), rozruch: uniform(1), gaszenie: uniform(1), pekT: uniform(-1), duch: uniform(0),
       wsteczne: uniform(1), szklo: uniform(0.5), tryb: uniform(0), pasmo: uniform(0), linie: uniform(1), szkielet: uniform(1), pole: uniform(1), przod: uniform(0), znak: uniform(1),
-      alarm: uniform(0), zyje: uniform(1), srodek: uniform(new THREE.Vector3(K.c[0], K.c[1], K.c[2])),
+      alarm: uniform(0), zyje: uniform(1), srodek: uniform(new THREE.Vector3(0, 0, 0)),
       traf: uniformArray(Array.from({ length: TRAFIEN }, () => new THREE.Vector4(0, 0, 0, -1e3)), 'vec4'),
       trafE: uniformArray(Array.from({ length: TRAFIEN }, () => new THREE.Vector4(0, 60, 0, 0)), 'vec4')
     };
     this._trafNr = 0;
-    this._budujOkret(d, lod, lodLinii, objMat, los);
-    this._budujSzkielet(sz, P0);
-    this._budujWnetrze(wn);
-    this._budujTarcze(K);
-    this._budujPierscien(K, d.obrys);
+    this._budujOkret(celu ? o.pojemnosc : d.M.n);
+    this._budujSzkielet();
+    this._budujWnetrze();
+    this.nPlytek = 0;
+    if (!celu) { this._budujTarcze(K); this._budujPierscien(K, d.obrys); }
     this._budujKwad();
     this.okret = null;
     this.stat = { rysunki: 0, wysylki: 0 };
+    if (celu) this._wstaw(this._geometrie(PUSTY_MODEL)); else this.ustawModel({ ...o, bryla: brylaHologramu(o.lod, o.lodLinii, d, o.objMat) });
+  }
+
+  /**
+   * Okręt innego modelu na tych samych materiałach. o: { d, sz, P0, K, wn, bryla (`brylaHologramu`), kadr (punkty, które mają się zmieścić) }. Geometrie modeli zostają, na karcie
+   * najwyżej `NA_KARCIE` ostatnich. Potem `przywiaz(ok)`.
+   */
+  ustawModel(o) {
+    const { d, sz, P0, K, wn } = o, M = d.M;
+    let G = this._modele.get(sz);
+    if (G) this._modele.delete(sz); else G = { ...this._geometrie(o), strefy: new StrefyObrazu(d, sz, P0) };
+    this._modele.set(sz, G);                                 // ostatnio użyty na końcu
+    this.d = d; this.sz = sz; this.K = K; this.wn = wn; this.strefy = G.strefy;
+    this.nPlyt = M.n; this.nTrojkatow = o.bryla.trojkaty; this.nKrawedzi = o.bryla.linie.nr.length / 2;
+    for (let i = 0; i < M.n; i++) {
+      this.stanPlyt[i * 4 + 1] = -1; this.stanPlyt[i * 4 + 2] = -1e3; this.stanPlyt[i * 4 + 3] = this.los();
+      this._srPlyt[i * 4] = M.srodek[i * 3]; this._srPlyt[i * 4 + 1] = M.srodek[i * 3 + 1]; this._srPlyt[i * 4 + 2] = M.srodek[i * 3 + 2]; this._srPlyt[i * 4 + 3] = M.rozmiar[i];
+    }
+    this.atrPlyt.needsUpdate = this._atrSrodkow.needsUpdate = true;
+    this.U.srodek.value.set(K.c[0], K.c[1], K.c[2]);
+    this._pam = null; this._kadr = o.kadr || null;
+    for (const w of this.widoki) w.aspekt = 0;               // kadr od nowa
+    this._wstaw(G);
+    let ile = this._modele.size;
+    for (const [k, q] of this._modele) if (ile-- > NA_KARCIE && k !== sz) for (const g of [q.okret, q.linie, q.szkielet, q.wnetrze]) g.dispose();
+  }
+
+  _wstaw(G) {
+    this.mOkret.geometry = G.okret; this.mKrawedzie.geometry = G.linie; this.mSzkielet.geometry = G.szkielet; this.mWnetrze.geometry = G.wnetrze;
+    this.stanBelek = G.stanBelek; this.atrBelek = G.atrBelek; this.stanWn = G.stanWn; this.atrWn = G.atrWn;
+  }
+
+  /** Geometrie modelu: poszycie, krawędzie, szkielet i wnętrze (układ atrybutów wspólny dla wszystkich modeli — jeden pipeline). */
+  _geometrie({ d, sz, P0, wn, bryla }) {
+    const okret = new THREE.BufferGeometry(), linie = new THREE.BufferGeometry(), szkielet = new THREE.BufferGeometry();
+    okret.setAttribute('position', new THREE.BufferAttribute(bryla.pos, 3));
+    okret.setAttribute('normal', new THREE.BufferAttribute(bryla.nor, 3));
+    okret.setAttribute('info', new THREE.BufferAttribute(bryla.info, 2));
+    okret.setIndex(new THREE.BufferAttribute(bryla.idx, 1));
+    linie.setAttribute('position', new THREE.BufferAttribute(bryla.linie.pos, 3));
+    linie.setAttribute('nr', new THREE.BufferAttribute(bryla.linie.nr, 1));
+    // belki: żar widoczności 0…1 na koniec (0 — zerwana albo pod całym poszyciem)
+    const m = sz.a.length, p = new Float32Array(m * 6), stanBelek = new Float32Array(m * 2), atrBelek = new THREE.BufferAttribute(stanBelek, 1);
+    for (let e = 0; e < m; e++) for (let k = 0; k < 2; k++) {
+      const w = (k ? sz.b[e] : sz.a[e]) * 3;
+      for (let q = 0; q < 3; q++) p[e * 6 + k * 3 + q] = P0[w + q];
+    }
+    szkielet.setAttribute('position', new THREE.BufferAttribute(p, 3)); szkielet.setAttribute('stan', atrBelek);
+    // rdzeń, silniki, drugi reaktor: środek i promień; stan 0…1 (1 — cały), rodzaj (0 rdzeń, 1 silnik), moc
+    const S = wn.silniki, D = wn.druga, n = S.n + 1 + (D ? 1 : 0), a = new Float32Array(n * 4), stanWn = new Float32Array(n * 4);
+    a.set([wn.rdzen.x, wn.rdzen.y, wn.rdzen.z, wn.rdzen.r * 1.3], 0);
+    stanWn.set([1, 0, 0, 0], 0);
+    for (let i = 0; i < S.n; i++) {
+      // światełko u wylotu dyszy: za częścią silnika, ku rufie
+      a.set([S.x[i] - d.M.rozmiar[S.o[i]] * 0.55, S.y[i], S.z[i], Math.max(13, S.r[i] * 0.85)], (i + 1) * 4);
+      stanWn.set([1, 1, 1, 0], (i + 1) * 4);
+    }
+    if (D) { a.set([D.rdzen.x, D.rdzen.y, D.rdzen.z, D.rdzen.r * 1.3], (n - 1) * 4); stanWn.set([1, 0, 0, 0], (n - 1) * 4); }
+    const wnetrze = new THREE.InstancedBufferGeometry(), atrWn = new THREE.InstancedBufferAttribute(stanWn, 4);
+    wnetrze.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
+    wnetrze.setIndex([0, 1, 2, 0, 2, 3]);
+    wnetrze.instanceCount = n;
+    wnetrze.setAttribute('miejsce', new THREE.InstancedBufferAttribute(a, 4)); wnetrze.setAttribute('stan', atrWn);
+    return { okret, linie, szkielet, wnetrze, stanBelek, atrBelek, stanWn, atrWn };
   }
 
   // ------------------------------------------------------------------------------------------------------ okręt
-  _budujOkret(d, lod, lodLinii, objMat, los) {
-    const M = d.M, n = M.n, U = this.U;
-    this.nPlyt = n;
+  /** n — najwięcej płyt w modelu. */
+  _budujOkret(n) {
+    const U = this.U;
     this.stanPlyt = new Float32Array(n * 4);                 // zużycie, chwila oderwania (−1), chwila trafienia, ziarno
-    const srodki = new Float32Array(n * 4);
-    for (let o = 0; o < n; o++) {
-      this.stanPlyt[o * 4 + 1] = -1; this.stanPlyt[o * 4 + 2] = -1e3; this.stanPlyt[o * 4 + 3] = los();
-      srodki[o * 4] = M.srodek[o * 3]; srodki[o * 4 + 1] = M.srodek[o * 3 + 1]; srodki[o * 4 + 2] = M.srodek[o * 3 + 2]; srodki[o * 4 + 3] = M.rozmiar[o];
-    }
+    this._srPlyt = new Float32Array(n * 4);                  // środek i rozmiar płyty
     this.atrPlyt = new THREE.StorageBufferAttribute(this.stanPlyt, 4);
     const PL = storage(this.atrPlyt, 'vec4', n).toReadOnly().setName('holoPlyty');
-    const SR = storage(new THREE.StorageBufferAttribute(srodki, 4), 'vec4', n).toReadOnly().setName('holoSrodki');
-    const B = poszycieZPlyt(lod, d, objMat), nv = B.nr.length, info = new Float32Array(nv * 2);
-    for (let i = 0; i < nv; i++) { info[i * 2] = B.nr[i]; info[i * 2 + 1] = 0.45 + 0.55 * B.jas[i]; }
-    this.nTrojkatow = B.trojkaty;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(B.pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(B.nor, 3));
-    g.setAttribute('info', new THREE.BufferAttribute(info, 2));
-    g.setIndex(new THREE.BufferAttribute(B.idx, 1));
+    this._atrSrodkow = new THREE.StorageBufferAttribute(this._srPlyt, 4);
+    const SR = storage(this._atrSrodkow, 'vec4', n).toReadOnly().setName('holoSrodki');
     // miejsce wierzchołka: siedząca płyta — bez zmian; oderwana odlatuje od osi okrętu, maleje i znika (trójkąt zdegenerowany)
     const miejsce = (nrPlyty) => Fn(() => {
       const st = vec4(PL.element(int(nrPlyty))).toVar(), sr = vec4(SR.element(int(nrPlyty))).toVar();
@@ -167,16 +231,12 @@ export class HologramOkretu {
       const du = vec3(v3(BARWY.stal).mul(obrys.mul(0.16).add(0.018)).mul(wolna.oneMinus())).toVar();
       return vec4(mix(vec4(kol.mul(U.jasnosc), a), vec4(du, obrys.mul(0.35).add(0.10).mul(wolna.oneMinus())).mul(U.jasnosc), U.duch));
     })();
-    this.mOkret = new THREE.Mesh(g, m);
+    this.mOkret = new THREE.Mesh(PUSTA, m);
     this.mOkret.name = 'hologram: okręt';
     this.mOkret.frustumCulled = false; this.mOkret.renderOrder = 1;
     this.grupa.add(this.mOkret);
 
     // krawędzie bryły: cienkie linie rysunku technicznego, w barwie zużycia
-    const E = krawedzieZPlyt(lodLinii, objMat, B.siatka), gl = new THREE.BufferGeometry();
-    this.nKrawedzi = E.nr.length / 2;
-    gl.setAttribute('position', new THREE.BufferAttribute(E.pos, 3));
-    gl.setAttribute('nr', new THREE.BufferAttribute(E.nr, 1));
     const nrL = attribute('nr', 'float');
     const stanL = varying(vec4(PL.element(int(nrL))), 'v_holoStanL').setInterpolation('flat', 'first');
     const ml = wylacz(new THREE.LineBasicNodeMaterial());
@@ -194,24 +254,15 @@ export class HologramOkretu {
       const k = float(U.linie.mul(U.jasnosc).mul(float(1.0).sub(step(0.0, stanL.y))).mul(mix(0.34, 0.50, z.mul(U.duch.oneMinus()))).mul(float(1.0).sub(U.duch.mul(0.62)))).toVar();
       return vec4(b.mul(k), k);
     })();
-    this.mKrawedzie = new THREE.LineSegments(gl, ml);
+    this.mKrawedzie = new THREE.LineSegments(PUSTA, ml);
     this.mKrawedzie.name = 'hologram: krawędzie';
     this.mKrawedzie.frustumCulled = false; this.mKrawedzie.renderOrder = 2;
     this.grupa.add(this.mKrawedzie);
   }
 
   // ------------------------------------------------------------------------------------------------------ szkielet
-  _budujSzkielet(sz, P0) {
-    const m = sz.a.length, p = new Float32Array(m * 6), U = this.U;
-    this.stanBelek = new Float32Array(m * 2);                // żar widoczności 0…1 (0 — zerwana albo pod całym poszyciem)
-    for (let e = 0; e < m; e++) for (let k = 0; k < 2; k++) {
-      const w = (k ? sz.b[e] : sz.a[e]) * 3;
-      for (let q = 0; q < 3; q++) p[e * 6 + k * 3 + q] = P0[w + q];
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    this.atrBelek = new THREE.BufferAttribute(this.stanBelek, 1);
-    g.setAttribute('stan', this.atrBelek);
+  _budujSzkielet() {
+    const U = this.U;
     const s = varying(attribute('stan', 'float'), 'v_holoBelka');
     const mat = wylacz(new THREE.LineBasicNodeMaterial());
     mat.name = 'hologram: szkielet';
@@ -226,32 +277,15 @@ export class HologramOkretu {
       const k = float(s.mul(0.56).mul(U.szkielet).mul(U.jasnosc).mul(float(1.0).sub(U.duch))).toVar();
       return vec4(vec3(mix(vec3(1.0, 0.70, 0.42), vec3(1.0, 0.36, 0.20), s)).mul(k), k);
     })();
-    this.mSzkielet = new THREE.LineSegments(g, mat);
+    this.mSzkielet = new THREE.LineSegments(PUSTA, mat);
     this.mSzkielet.name = 'hologram: szkielet';
     this.mSzkielet.frustumCulled = false; this.mSzkielet.renderOrder = 2;
     this.grupa.add(this.mSzkielet);
   }
 
   // ------------------------------------------------------------------------------------------------------ rdzeń i silniki
-  _budujWnetrze(wn) {
-    const U = this.U, S = wn.silniki, D = wn.druga, n = S.n + 1 + (D ? 1 : 0);
-    const a = new Float32Array(n * 4);                       // środek, promień
-    this.stanWn = new Float32Array(n * 4);                   // stan 0…1 (1 — cały), rodzaj (0 rdzeń, 1 silnik), moc, −
-    a.set([wn.rdzen.x, wn.rdzen.y, wn.rdzen.z, wn.rdzen.r * 1.3], 0);
-    this.stanWn.set([1, 0, 0, 0], 0);
-    for (let i = 0; i < S.n; i++) {
-      // światełko u wylotu dyszy: za częścią silnika, ku rufie
-      a.set([S.x[i] - this.d.M.rozmiar[S.o[i]] * 0.55, S.y[i], S.z[i], Math.max(13, S.r[i] * 0.85)], (i + 1) * 4);
-      this.stanWn.set([1, 1, 1, 0], (i + 1) * 4);
-    }
-    if (D) { a.set([D.rdzen.x, D.rdzen.y, D.rdzen.z, D.rdzen.r * 1.3], (n - 1) * 4); this.stanWn.set([1, 0, 0, 0], (n - 1) * 4); }   // drugi reaktor
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
-    g.instanceCount = n;
-    g.setAttribute('miejsce', new THREE.InstancedBufferAttribute(a, 4));
-    this.atrWn = new THREE.InstancedBufferAttribute(this.stanWn, 4);
-    g.setAttribute('stan', this.atrWn);
+  _budujWnetrze() {
+    const U = this.U;
     const M = attribute('miejsce', 'vec4'), s = varying(attribute('stan', 'vec4'), 'v_holoWn'), r = varying(positionGeometry.xy, 'v_holoWnUv');
     const mat = wylacz(new THREE.MeshBasicNodeMaterial());
     mat.name = 'hologram: rdzeń i silniki';
@@ -278,7 +312,7 @@ export class HologramOkretu {
       const k = vec3(mix(stracony, mix(rdzen, silnik, step(0.5, s.y)), step(0.001, s.x)).mul(s.z).mul(U.jasnosc).mul(float(1.0).sub(U.duch))).toVar();
       return vec4(k, max(k.x, max(k.y, k.z)));
     })();
-    this.mWnetrze = new THREE.Mesh(g, mat);
+    this.mWnetrze = new THREE.Mesh(PUSTA, mat);
     this.mWnetrze.name = 'hologram: rdzeń i silniki';
     this.mWnetrze.frustumCulled = false; this.mWnetrze.renderOrder = 3;
     this.grupa.add(this.mWnetrze);
@@ -544,8 +578,16 @@ export class HologramOkretu {
     if (w.kamera.aspect !== sz / wy) w.kamera.aspect = sz / wy;
   }
 
+  /** Promień z oka widoku przez piksel kanwy [px CSS]: początek i kierunek w ramie okrętu (obrót hologramu musi być zerowy). */
+  promien(w, x, y, o, d) {
+    const p = w.kamera.position;
+    _p.set((x - w.px.x) / w.px.w * 2 - 1, 1 - (y - w.px.y) / w.px.h * 2, 0.5).unproject(w.kamera).sub(p).normalize();
+    o[0] = p.x; o[1] = p.y; o[2] = p.z; d[0] = _p.x; d[1] = _p.y; d[2] = _p.z;
+  }
+
   /** Punkty do kadrowania widoku: obrys okrętu albo powłoka tarczy (i pierścień). */
   _punkty(w) {
+    if (this._kadr) return this._kadr;
     const pole = w.o.tarcza || w.o.kadrPola, klucz = `${pole ? 1 : 0}${w.o.pierscien ? 1 : 0}`, pam = this._pam || (this._pam = {});
     if (pam[klucz]) return pam[klucz];
     const L = [], ob = this.d.obrys;
@@ -580,9 +622,10 @@ export class HologramOkretu {
       D *= Math.max(x1 - x0, y1 - y0) / (2 * m);
     }
     k.up.copy(w.gora); k.position.copy(_t).addScaledVector(w.kier, D); k.lookAt(_t);
-    k.near = Math.max(10, D - 2600); k.far = D + 2600;
+    const gl = Math.max(2600, (this.d.promien || 0) * 1.3);   // superkapitał z boku jest dłuższy niż dawne 2600 j.
+    k.near = Math.max(10, D - gl); k.far = D + gl;
     k.updateProjectionMatrix(); k.updateMatrixWorld(true);
-    this._przodPierscienia(w, r);
+    if (this._pier) this._przodPierscienia(w, r);
   }
 
   /** Punkt ramy okrętu → px CSS kanwy w widoku `w` (odczyty przy modelu). */
@@ -607,7 +650,8 @@ export class HologramOkretu {
     for (const t of this.U.traf.array) t.w = -1e3;
     this._werDziur = -1; this._stanT = -1; this.U.pekT.value = -1;
     this._tStanu = -1e9; this._cisza = 0;
-    this.atrPlyt.needsUpdate = this.atrBelek.needsUpdate = this.atrPlytek.needsUpdate = this.atrWn.needsUpdate = true;
+    this.atrPlyt.needsUpdate = this.atrBelek.needsUpdate = this.atrWn.needsUpdate = true;
+    if (this.nPlytek) this.atrPlytek.needsUpdate = true;
   }
 
   /**
@@ -653,7 +697,7 @@ export class HologramOkretu {
     U.alarm.value = al * al * (3 - 2 * al);                  // 0 powyżej 42% kadłuba, 1 poniżej 24%
     if (!ok) return;
     U.zyje.value = ok.zniszczony ? 0 : 1;
-    this._stanTarczy(ok, czas);
+    if (this.nPlytek) this._stanTarczy(ok, czas);
     if (czas - this._tStanu >= 0.08) { const dtS = Math.min(0.25, czas - this._tStanu); this._tStanu = czas; this._stanKadluba(ok, czas, dtS); }
   }
 
@@ -688,10 +732,12 @@ export class HologramOkretu {
       // wrak z całym rdzeniem (śmierć od kadłuba): nic mu już nie grozi, znaku nie ma
       const r = wn.rdzenZniszczony ? 0 : Math.max(0.01, wn.rdzen);
       const zagr = wn.rdzenZniszczony ? 1 : ok.zniszczony ? 0 : Math.max(1 - r, (0.55 - (wn.kadlub ?? 1)) * 1.5);
-      W[0] = r; W[2] = Math.max(0, Math.min(1, zagr * 2.2));
+      // reaktor celu widać tylko przez rozbite poszycie, każdą komorę osobno
+      const bity = this.celu ? (u ? u[STREF + this.nPlyt] : 0) : 0;
+      W[0] = r; W[2] = this.celu ? bity & 1 : Math.max(0, Math.min(1, zagr * 2.2));
       // na wraku silnik, który przetrwał, gaśnie jak wszystkie światła okrętu; stracony zostaje oznaczony
       for (let i = 0; i < sil.n; i++) { const jest = this._wKadlubie(ok, sil.o[i]), k = (i + 1) * 4; W[k] = jest ? 1 : 0; W[k + 2] = jest && ok.zniszczony ? 0 : 1; }
-      if (this.wn.druga) { const k = (sil.n + 1) * 4; W[k] = W[0]; W[k + 2] = W[2]; }
+      if (this.wn.druga) { const k = (sil.n + 1) * 4; W[k] = W[0]; W[k + 2] = this.celu ? (bity >> 1) & 1 : W[2]; }
       this.atrWn.needsUpdate = true;
     }
   }
@@ -733,7 +779,7 @@ export class HologramOkretu {
     this.grupa.quaternion.copy(w.q);
     this.mOkret.visible = this.mKrawedzie.visible = !!o.okret;
     this.mSzkielet.visible = this.mWnetrze.visible = !!o.okret && !o.duch;
-    this.mTarcza.visible = !!o.tarcza; this.mPierscien.visible = !!o.pierscien;
+    if (this.nPlytek) { this.mTarcza.visible = !!o.tarcza; this.mPierscien.visible = !!o.pierscien; }
     U.duch.value = o.duch ? 1 : 0; U.wsteczne.value = o.wsteczne ?? 1; U.pasmo.value = o.pasmo ?? 0; U.tryb.value = o.tryb ?? 0;
     U.jasnosc.value = w.jasnosc; U.przod.value = w.przod; U.znak.value = w.znak;
     // mały widok: krawędzie bryły i szkielet gęstnieją (przygaszone — dziura ma być ciemna), a linie pola cienieją (więcej światła)
@@ -767,6 +813,15 @@ export class HologramOkretu {
     if (ile) r.render(this.kwadScena, this.kwadKamera);
     r.setRenderTarget(cel); r.autoClear = ac; r.setClearColor(_kol, al);
     this.stat.rysunki = ile;
+  }
+
+  zwolnij() {
+    this.okret = null;
+    const oddaj = o => { o.geometry?.dispose(); o.material?.dispose(); };
+    for (const G of this._modele.values()) for (const g of [G.okret, G.linie, G.szkielet, G.wnetrze]) g.dispose();
+    this.scena.traverse(oddaj);
+    this.kwadScena.traverse(oddaj);
+    for (const w of this.widoki) w.rt.dispose();
   }
 
   /**

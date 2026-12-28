@@ -3,8 +3,9 @@
 // Przy kursorze jest tylko krzyżyk z pierścieniem jak w zwykłym celowniku, bez napisów (decyzja użytkownika 2026-12-27): zielony — strzeli,
 // cienki szary — nie doleci albo dziób patrzy obok, błękitny napełnia się z ładowaniem, zielony ubywa z trwającym strzałem.
 // Jak strzelać, mówi wiersz nad taśmą broni po wybraniu działa; sekundy i nazwa są na jego kaflu.
-import { emiter, odcinekCiecia, SUPERBRON } from '../../okrety-szkielet/walka/superbronie.js';
+import { emiter, odcinekCiecia, odcinekLinii, SUPERBRON } from '../../okrety-szkielet/walka/superbronie.js';
 import { osDeimosa, wSektorzeDeimosa } from '../../okrety-szkielet/walka/deimos.js';
+import { celKursora as wKadlub } from '../../okrety-szkielet/walka/celowanie.js';
 import { rzutNaEkran } from '../kamera.js';
 import { BARWA_KOLA, KURSOR, kursorPelny } from '../interfejs/celownik.js';
 import { luk } from '../interfejs/rysik.js';
@@ -49,13 +50,15 @@ export class CelownikSuperbroni {
     this.ctx = ctx; this.celKursora = celKursora;
     this.p = [0,0,0]; this.c = [0,0,0]; this.od = [0,0,0]; this.doP = [0,0,0];
     this.a = {}; this.b = {}; this.q = {};
+    // hologram celu: kliknięty punkt (`pusty` — obok okrętu), kierunek i środek narysowanej linii cięcia (rama M celu)
+    this.celH = { okret: -1, lokalny: [0,0,0] }; this.pusty = false; this.A = [0,0,0]; this.kier = [0,0,0]; this.srodek = [0,0,0]; this.k = [0,0,0]; this.zHolo = this.linia = false; this._jeden = [null];
     /** Pole celownika [px] — nie wchodzą na nie napisy nakładki (`uloz`). */
     this.pole = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this.reset();
   }
 
   reset() {
-    this.wybor = ''; this.chwyt = null; this.bok = false;
+    this.wybor = ''; this.chwyt = null; this.bok = this.zHolo = this.linia = false;
     this.oczekuje = false;
     this.nr = this.nrLasera = 0; this.faza = '';
   }
@@ -75,7 +78,7 @@ export class CelownikSuperbroni {
   }
 
   anuluj() {
-    this.wybor = ''; this.chwyt = null; this.bok = false;
+    this.wybor = ''; this.chwyt = null; this.bok = this.zHolo = this.linia = false;
     if (this.oczekuje || stan(this.ctx.fiz)?.faza === 'ladowanie') this.ctx.F.superbron('anuluj');
     this.oczekuje = false;
   }
@@ -95,7 +98,8 @@ export class CelownikSuperbroni {
       return;
     }
     this.wybor = rodzaj;
-    ctx.komunikat?.(`${zwykle((osiowe(g, rodzaj)?.cfg || SUPERBRON[rodzaj]).nazwa)}: ${JAK_STRZELAC[rodzaj]}, prawy anuluje`, 'info', 5);
+    const jak = rodzaj === 'gungnir' && ctx.hologramCelu?.widac ? 'narysuj linię cięcia na hologramie celu albo kliknij okręt' : JAK_STRZELAC[rodzaj];
+    ctx.komunikat?.(`${zwykle((osiowe(g, rodzaj)?.cfg || SUPERBRON[rodzaj]).nazwa)}: ${jak}, prawy anuluje`, 'info', 5);
   }
 
   /** Wylot działa → `p`. */
@@ -129,33 +133,83 @@ export class CelownikSuperbroni {
     const ctx = this.ctx;
     // PPM przy trzymanym LPM przychodzi jako pointermove z oboma przyciskami.
     const ppm = (typ === 'down' && e.button === 2) || (typ === 'move' && this.chwyt && (e.buttons & 2));
+    // nad hologramem celu prawy przycisk obraca okręt, a anuluje dopiero sam klik (moduł interfejsu)
+    if (ppm && this.wybor && !this.chwyt && ctx.hologramCelu?.nadHologramem(e.clientX, e.clientY)) return false;
     if (ppm && (this.wybor || this.oczekuje || this.faza === 'ladowanie')) {
       this.anuluj(); return true;
     }
     if (!this.wybor) return false;
+    if (typ === 'move' && this.chwyt && this.zHolo) { this.rysujLinie(e); return false; }
     if (typ === 'move' && this.chwyt) {
       this.bok = this.wybor === 'gungnir' && kierunekGestu(e.clientX - this.x, e.clientY - this.y);
       return false;
     }
     if (e.button !== 0) return false;
     if (typ === 'down') {
-      const cel = this.celKursora(ctx);
+      this.zHolo = !!ctx.hologramCelu?.nadHologramem(e.clientX, e.clientY); this.linia = false;
+      let cel = this.podKursorem();
+      // Gungnir tnie przez cały kadłub, więc linię na hologramie wolno zacząć obok okrętu
+      this.pusty = this.zHolo && !cel && this.wybor === 'gungnir';
+      if (this.pusty) { cel = this.celH; cel.okret = ctx.hologramCelu.ok.id; cel.lokalny.fill(0); }
       if (!this.ustawCel(cel)) { ctx.komunikatWalki(KOMUNIKATY.cel, 'poza'); return true; }
       this.chwyt = cel.okret != null ? { okret: cel.okret, lokalny: [...cel.lokalny] } : { punkt: [...cel.punkt] };
       this.x = e.clientX; this.y = e.clientY; this.bok = false; this.czyj = ctx.fiz.gracz;
+      if (this.zHolo) for (let i = 0; i < 3; i++) this.A[i] = cel.lokalny[i];
     }
     if (typ === 'up' && this.chwyt) {
-      this.bok = this.wybor === 'gungnir' && kierunekGestu(e.clientX - this.x, e.clientY - this.y);
+      if (this.zHolo) this.rysujLinie(e);
+      else this.bok = this.wybor === 'gungnir' && kierunekGestu(e.clientX - this.x, e.clientY - this.y);
+      if (this.pusty && !this.linia) { ctx.komunikatWalki(KOMUNIKATY.cel, 'poza'); this.chwyt = null; this.zHolo = this.pusty = false; return true; }
       // po resecie w trakcie gestu ten sam numer ma już inny okręt
       if (!ctx.S.pauza && this.czyj === ctx.fiz.gracz && this.ustawCel(this.chwyt)) {
         this.oczekuje = true;
-        ctx.F.superbron(this.wybor, this.chwyt, this.poziom());
+        ctx.F.superbron(this.wybor, this.chwyt, this.linia ? [...this.kier] : this.poziom());
       }
       else ctx.komunikatWalki(ctx.S.pauza ? 'PAUZA' : KOMUNIKATY.utrata, 'poza');
-      this.wybor = ''; this.chwyt = null; this.bok = false;
+      this.wybor = ''; this.chwyt = null; this.bok = this.zHolo = this.linia = false;
     }
     return true;
   }
+
+  /** Cel spod kursora. Nad hologramem tylko to, co kursor naprawdę wskazuje: obok okrętu — null, nie ostatni punkt dział. */
+  podKursorem() { const H = this.ctx.hologramCelu; return H?.nad ? H.cel(this.celH) : this.celKursora(this.ctx); }
+
+  /** Gungnir nad hologramem celu: linia od wciśnięcia do kursora wyznacza kierunek cięcia, jej środek — miejsce. Krótkie drgnięcie to zwykły klik. */
+  rysujLinie(e) {
+    const H = this.ctx.hologramCelu;
+    this.linia = this.wybor === 'gungnir' && !!H?.widac && H.ok.id === this.chwyt.okret && H.linia(this.x, this.y, e.clientX, e.clientY, this.kier, this.srodek);
+    for (let i = 0; i < 3; i++) this.chwyt.lokalny[i] = this.linia ? this.srodek[i] : this.A[i];
+  }
+
+  /** Końce cięcia Gungnira → `od`, `doP` (świat). `s` — stan z rdzenia w czasie ładowania, bez niego to, co gracz teraz rysuje. */
+  konce(s, poziom) {
+    const k = this.k;
+    if (s) { k[0] = s.kx; k[1] = s.ky; k[2] = s.kz; }
+    else if (this.linia && this.chwyt) {
+      const ok = this.ctx.fiz.okrety.find(o => o.id === this.chwyt.okret), R = ok?.model.ramaM.R, w = this.kier;
+      for (let i = 0; i < 3; i++) k[i] = R ? R[i*3]*w[0] + R[i*3+1]*w[1] + R[i*3+2]*w[2] : 0;
+    } else k[0] = k[1] = k[2] = 0;
+    if (k[0] || k[1] || k[2]) odcinekLinii(this.p, this.c, k, this.od, this.doP); else odcinekCiecia(this.p, this.c, poziom, this.od, this.doP);
+  }
+
+  /** Znaki na hologramie celu: linia cięcia, wybrany punkt i miejsce, w które patrzy dziób okrętu z działem osiowym. */
+  naHologram(H, jest, laser, mars, ok, g, karta) {
+    const Z = H.znaki, m = H.ok.model;
+    if (jest) {
+      m.doRamy(this.c[0], this.c[1], this.c[2], Z.c); Z.cel = true; Z.celOk = ok;
+      if (laser) {
+        const a = m.doRamy(this.od[0], this.od[1], this.od[2], this.k); Z.ax = a[0]; Z.ay = a[1]; Z.az = a[2];
+        const b = m.doRamy(this.doP[0], this.doP[1], this.doP[2], this.k); Z.bx = b[0]; Z.by = b[1]; Z.bz = b[2]; Z.linia = true;
+      }
+    }
+    if (!mars) return;
+    const R = g.model.ramaM.R, p = this.p; this._jeden[0] = H.ok;
+    const t = wKadlub(this._jeden, p[0], p[1], p[2], R[0], R[3], R[6], null, karta.zasieg);
+    if (t) { Z.o[0] = t.lokalny[0]; Z.o[1] = t.lokalny[1]; Z.o[2] = t.lokalny[2]; Z.os = true; }
+  }
+
+  /** Id okrętu, w który teraz celuje superbroń: strzelającej z rdzenia, wybieranej spod kursora. */
+  celId(s, wToku, mysz) { return wToku ? s.celId : this.chwyt?.okret ?? (mysz.nad ? this.podKursorem()?.okret ?? -1 : -1); }
 
   /** Miejsce celownika tej klatki [px]. */
   uloz(mysz, W, u) {
@@ -166,7 +220,8 @@ export class CelownikSuperbroni {
 
   /** u1 — px na jednostkę interfejsu, celownik — pole zwykłego celownika na ekranie albo null: ładowanie, które wypadłoby pod nim, mieści się w jego środku. */
   rysuj(k, cam, mysz, u1 = cam.viewH / 1080, celownik = null) {
-    const ctx = this.ctx, s = stan(ctx.fiz);
+    const ctx = this.ctx, s = stan(ctx.fiz), H = ctx.hologramCelu;
+    if (H) H.znaki.linia = H.znaki.cel = H.znaki.os = false;
     if (!s || (!ctx.fiz.gracz?.deimos && ctx.fiz.gracz?.d.klucz !== 'atlas')) return;
     const lad = s.faza === 'ladowanie', kil = (this.wybor || s.rodzaj) === 'superlaser', seria = (kil || s.rodzaj === 'deimos') && s.faza === 'strzal';
     const rodzaj = this.wybor || ((lad || seria) && s.rodzaj);
@@ -178,7 +233,7 @@ export class CelownikSuperbroni {
       this.c[0] = s.cx; this.c[1] = s.cy; this.c[2] = s.cz;
       jest = true; poziom = s.poziom;
     } else {
-      jest = this.ustawCel(this.chwyt || (mysz.nad && this.celKursora(ctx)));
+      jest = !(this.pusty && this.chwyt && !this.linia) && this.ustawCel(this.chwyt || (mysz.nad && this.podKursorem()));
       if (jest && laser) poziom = this.poziom();
     }
     const g = ctx.fiz.gracz, mars = kil || rodzaj === 'deimos', cfg = mars ? osiowe(g, rodzaj)?.cfg : null;
@@ -203,7 +258,7 @@ export class CelownikSuperbroni {
     }
     k.fillStyle = k.strokeStyle = kolor;
     if (jest) {
-      if (laser) odcinekCiecia(p, c, poziom, this.od, this.doP);
+      if (laser) this.konce(lad ? s : null, poziom);
       else for (let i = 0; i < 3; i++) {
         this.od[i] = p[i]; this.doP[i] = p[i] + (c[i]-p[i])*karta.zasieg / (d || 1);
       }
@@ -223,8 +278,9 @@ export class CelownikSuperbroni {
       }
     }
     k.shadowBlur = 0; k.shadowColor = 'transparent';
+    if (H?.widac) this.naHologram(H, jest && this.celId(s, lad || seria, mysz) === H.ok.id, laser, mars, ok, g, karta);
     // punkt celu, a bez niego kursor: ten sam krzyżyk i pierścień, co przy zwykłej broni
-    const q = this.q, przy = jest && q.przed ? q : !lad && !seria && mysz.nad ? mysz : null;
+    const q = this.q, przy = H?.nadMenu && this.wybor && !this.chwyt ? null : H?.nad && this.wybor ? mysz : jest && q.przed ? q : !lad && !seria && mysz.nad ? mysz : null;
     if (przy) {
       const postep = lad ? s.u : !seria ? 1 : kil ? 1 - s.u : 1 - (s.pary - 1) / 4, barwa = !ok && !lad ? BARWA_KOLA.szara : lad ? BARWA_KOLA.ladunek : BARWA_KOLA.gotowa;
       const P = celownik && this.uloz(przy, cam.viewW, u1);

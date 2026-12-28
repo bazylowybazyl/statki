@@ -17,10 +17,19 @@ import { zabudujStrefeLukami, biegiFrontu } from '../cityPlan/zabudowaLukow.js';
 import { parametryPoziomu, POZIOMY_ZABUDOWY } from '../cityPlan/poziomyZabudowy.js';
 import { naWielokaty, prostokatWKsztalcie, ramkaKsztaltu } from '../cityPlan/ksztalty.js';
 import { lancuchRzutu } from '../cityPlan/giecieBudynkow.js';
+import { zabudujOsiedle, maDrogi } from './osiedleUklad.js';
 import { KATALOG_BUDOWY, GLEBOKIE_TN, PIERZEJE_TN, PROGRAMY_TN, RZAD_PG, PIERZEJE_HANDLU_TN, GLEBOKIE_HANDLU_TN, PROGRAMY_HANDLU_TN,
-  GLEBOKIE_PRZEMYSLU_TN, PROGRAMY_PRZEMYSLU_TN, wariantBudynku } from './katalogBudowy.js';
+  GLEBOKIE_PRZEMYSLU_TN, PROGRAMY_PRZEMYSLU_TN, GLEBOKIE_BIUR_TN, PROGRAMY_BIUR_TN, PIERZEJE_BIUR_TN, wariantBudynku } from './katalogBudowy.js';
 
 export const ODSTEP_DZIALEK = 4;
+/**
+ * STYKI DOMÓW W RZĘDZIE (2026-12-27, ocena użytkownika: „budynki zle sie łączą”). Domy stoją ściana w ścianę także na
+ * łuku: `szczelina` między sąsiadami, `zapas` testu kolizji wyraźnie od niej mniejszy (przy równych łuk wypukły ściskał
+ * tył poniżej zapasu i układ przeskakiwał o cały krok — szpary 3,3 m), `krok` szukania miejsca drobny, `odchylka` frontu od
+ * linii chodnika mała (bez schodków na przejściu prostej w łuk). `narozaUlic` — linia zabudowy zaokrągla się tylko między
+ * dwiema ulicami; na końcu drogi ostatni dom stoi prosto przy chodniku.
+ */
+export const STYKI_DOMOW = Object.freeze({ szczelina: 0.08, zapas: 0.02, krok: 0.5, odchylka: 0.5, wystaje: 0.15, narozaUlic: true });
 const KROK = 4;
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -166,7 +175,7 @@ const elementJakoDzialka = (e) => ({ klocek: e.klocek, dl: e.dl, gl: e.gl, cx: (
  */
 function zabudowaTerraNovy(S, strefa, lv, zs, { ziarno, katalog }) {
   const pz = [...pierzejeKatalogu(katalog), ...PIERZEJE_TN.map((e, i) => ({ ...e, idx: 900 + i }))];
-  const run = (P) => zabudujStrefeLukami(S, { ziarno, pierzeje: pz, wieze: [], parametry: P, front: strefa.front, liczby: false }).budynki;
+  const run = (P) => zabudujStrefeLukami(S, { ziarno, pierzeje: pz, wieze: [], parametry: { ...P, ...STYKI_DOMOW }, front: strefa.front, liczby: false }).budynki;
   if (lv === 1) return run({ ...parametryPoziomu(1), klasyRzedow: [{ d: 0.65, n: 0.35 }], klasyZapasowe: ['n'] });
   const programy = PROGRAMY_TN[lv];
   const prog = programy[(zs >>> 0) % programy.length];
@@ -188,7 +197,7 @@ function zabudowaTerraNovy(S, strefa, lv, zs, { ziarno, katalog }) {
  */
 function zabudowaHandluTn(S, strefa, lv, zs, { ziarno, katalog }) {
   const pz = [...pierzejeKatalogu(katalog, ['n', 'w']), ...PIERZEJE_HANDLU_TN.map((e, i) => ({ ...e, idx: 950 + i }))];
-  const run = (P) => zabudujStrefeLukami(S, { ziarno, pierzeje: pz, wieze: [], parametry: P, front: strefa.front, liczby: false }).budynki;
+  const run = (P) => zabudujStrefeLukami(S, { ziarno, pierzeje: pz, wieze: [], parametry: { ...P, ...STYKI_DOMOW }, front: strefa.front, liczby: false }).budynki;
   const programy = PROGRAMY_HANDLU_TN[lv];
   const prog = programy[(zs >>> 0) % programy.length];
   const Pr = { ...parametryPoziomu(lv), klasyRzedow: [prog.wagi], klasyZapasowe: prog.zapasowe };
@@ -226,10 +235,9 @@ const aabb = (q) => {
  *     samego miejsca ma już ten wariant — następny wolny (sąsiednie działki nie powtarzają pliku, gdy jest wybór).
  * Reszta strefy zostaje placem (grunt strefy). Wynik zależy tylko od strefy i jej klucza.
  */
-function zabudowaPrzemysluTn(strefa, lv, zs) {
+function zabudowaPrzemysluTn(strefa, lv, zs, G = GLEBOKIE_PRZEMYSLU_TN, programyPoziomow = PROGRAMY_PRZEMYSLU_TN, P = PRZEMYSL_TN) {
   const K = strefa.ksztalt;
-  const G = GLEBOKIE_PRZEMYSLU_TN, P = PRZEMYSL_TN;
-  const programy = PROGRAMY_PRZEMYSLU_TN[Math.max(1, Math.min(4, lv))];
+  const programy = programyPoziomow[Math.max(1, Math.min(4, lv))];
   const prog = programy[(zs >>> 0) % programy.length];
   const wgWielkosci = Object.values(G).sort((a, b) => b.wielkosc - a.wielkosc);
   const najmniejszy = wgWielkosci[wgWielkosci.length - 1];
@@ -326,6 +334,89 @@ function zabudowaPrzemysluTn(strefa, lv, zs) {
   return out;
 }
 
+/** Rzędy biur na łuku: bez podwórek i ulic wewnętrznych, chodnik jednego rzędu styka się z następnym. */
+const RZEDY_BIUR = Object.freeze({ szczelina: 0.3, pas: 0.3, rzedyMaks: 8, brama: 0, klasyZapasowe: Object.freeze([]), krokSrodka: 8, szczelinaWiez: 0.3 });
+/** Jaka część ulicy musi biec łukiem, żeby weszły rzędy gięte, i jak mało może zająć prosty układ, zanim rzędy spróbują go pobić. */
+const LUK_BIUR = 0.35, MALO_BIUR = 0.6;
+/** Działki biur jak fabryk, tylko miejsca szukają drobniej: przy kroku 2 m na końcu pierzei zostawała pusta komórka, której brakowało kilkudziesięciu centymetrów. */
+const DZIALKI_BIUR = Object.freeze({ ...PRZEMYSL_TN, krok: 0.3 });
+/** Część ulicy przed strefą, która biegnie łukiem o promieniu 70–1500 m. Rondo i zaokrąglone naroże mają mniejszy, więc się nie liczą. */
+function udzialLuku(linie) {
+  let luk = 0, razem = 0;
+  for (const { P, L } of linie) {
+    razem += L;
+    for (let i = 1; i < P.length - 1; i++) {
+      const ux = P[i][0] - P[i - 1][0], uy = P[i][1] - P[i - 1][1], vx = P[i + 1][0] - P[i][0], vy = P[i + 1][1] - P[i][1], l = Math.min(Math.hypot(ux, uy), Math.hypot(vx, vy));
+      const R = l / Math.max(1e-9, Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)));
+      if (R >= 70 && R <= 1500) luk += l;
+    }
+  }
+  return razem ? luk / razem : 0;
+}
+/**
+ * DOPEŁNIENIE PROSTEGO UKŁADU: najmniejsze biuro w każdej wolnej komórce 26 × 26 m. Kratkę wyznaczają postawione budynki (najwyżej osiem różnych),
+ * więc nowe stoją z nimi w jednej linii. Bez tego przy schodkowym brzegu strefy zostawały puste komórki.
+ */
+function dopelnijKratke(K, lista, e, modele) {
+  const O = 26, quady = lista.map((b) => prostokat4(b.x, b.y, b.obrot, b.dl, b.gl)), ramki = quady.map(aabb), r = ramkaKsztaltu(K), kratki = new Map(), out = lista.slice();
+  for (const b of lista) {
+    const c = Math.cos(b.obrot), s = Math.sin(b.obrot), x0 = b.x - c * b.dl / 2 + s * b.gl / 2, y0 = b.y - s * b.dl / 2 - c * b.gl / 2, faza = (v) => Math.round((((v % O) + O) % O) / 2) % 13;
+    const k = [Math.round((((b.obrot % (Math.PI / 2)) + Math.PI) % (Math.PI / 2)) * 50), faza(c * x0 + s * y0), faza(-s * x0 + c * y0)].join('/');
+    if (!kratki.has(k) && kratki.size < 8) kratki.set(k, { b, c, s, x0: x0 - 0.15 * (c - s), y0: y0 - 0.15 * (s + c) });
+  }
+  for (const { b, c, s, x0, y0 } of kratki.values()) {
+    const U = [], V = []; for (const [x, y] of [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]) { U.push(c * (x - x0) + s * (y - y0)); V.push(-s * (x - x0) + c * (y - y0)); }
+    for (let i = Math.floor(Math.min(...U) / O); i * O < Math.max(...U); i++) for (let j = Math.floor(Math.min(...V) / O); j * O < Math.max(...V); j++) {
+      const u = (i + 0.5) * O, v = (j + 0.5) * O, x = x0 + c * u - s * v, y = y0 + s * u + c * v, q = prostokat4(x, y, b.obrot, e.dl, e.gl), R = aabb(q);
+      if (quady.some((p, n) => ramki[n][0] < R[2] - 0.05 && ramki[n][2] > R[0] + 0.05 && ramki[n][1] < R[3] - 0.05 && ramki[n][3] > R[1] + 0.05 && !rozdzielone(p, q, 0.1))) continue;
+      if (!prostokatWKsztalcie(K, x, y, b.obrot, e.dl, e.gl, 0)) continue;
+      quady.push(q); ramki.push(R); out.push({ klocek: e.klocek, x: r2(x), y: r2(y), obrot: b.obrot, dl: e.dl, gl: e.gl, rola: 'wnetrze', rzad: 1, wariant: (((i + 2 * j) % modele) + modele) % modele });
+    }
+  }
+  return out;
+}
+/**
+ * Miejsce budynku-znaku na łuku: cięciwa blisko środka najdłuższego odcinka ulicy, przed nią pełne długości pierzei (26 m), żeby nie została
+ * szpara. Ulica może odejść od cięciwy najwyżej o 1/16 frontu (promień co najmniej dwa fronty), inaczej obok znaku zostają kliny.
+ */
+function znakNaLuku(strefa, linie, e) {
+  const R = linie.reduce((a, b) => (b.L > a.L ? b : a)), n0 = Math.round((R.L - e.dl) / 2 / 26);
+  for (const n of [n0, n0 + 1, n0 - 1, n0 + 2, n0 - 2]) {
+    const s = n * 26 + 1.5, A = punktNa(R, s), B = punktNa(R, s + e.dl), cx = B[0] - A[0], cy = B[1] - A[1], Lc = Math.hypot(cx, cy);
+    if (n < 0 || s + e.dl > R.L || Lc < 0.95 * e.dl) continue;
+    const ux = cx / Lc, uy = cy / Lc; let off = 0, wnetrze = 0;
+    for (let q = 1; q < 8; q++) { const P = punktNa(R, s + (e.dl * q) / 8), d = (P[0] - A[0]) * -uy + (P[1] - A[1]) * ux; off = Math.max(off, d); wnetrze = Math.max(wnetrze, -d); }
+    if (Math.max(off, wnetrze) > e.dl / 16) continue;
+    const d = off + 0.1 + e.gl / 2, x = (A[0] + B[0]) / 2 - uy * d, y = (A[1] + B[1]) / 2 + ux * d;
+    if (prostokatWKsztalcie(strefa.ksztalt, x, y, Math.atan2(uy, ux), e.dl, e.gl, 0)) return { u: [ux, uy], oczka: [[x, y]] };
+  }
+  return null;
+}
+/**
+ * STREFA BIUROWA TERRA NOVY (styl `terranova-biura`). Na prostej drodze działki co do komórki: algorytm fabryk z tabelami biur, na każdym
+ * poziomie tylko jego budynki, a wolne komórki dopełnia najmniejszy. Na łuku prostokąty zostawiają kliny, więc biura głębokie na 25,7 m stoją w rzędach giętych, rząd za rzędem po
+ * CAŁYM obrysie strefy (sam front od ulicy zostawiał pusty pas z tyłu), wokół jednego budynku-znaku poziomu.
+ */
+function zabudowaBiurTn(S, strefa, lv, zs, { ziarno }) {
+  const l = Math.max(1, Math.min(4, lv)), typy = new Set(PROGRAMY_BIUR_TN[l].flatMap((p) => [...p.front, ...p.tyl]));
+  const G = Object.fromEntries(Object.entries(GLEBOKIE_BIUR_TN).filter(([k]) => typy.has(k)));
+  const linie = linieFrontu(strefa), luk = udzialLuku(linie) >= LUK_BIUR, pole = (lista) => lista.reduce((s, b) => s + b.dl * b.gl, 0);
+  const pierzeje = PIERZEJE_BIUR_TN.filter((e) => typy.has(e.klocek)).map((e, idx) => ({ ...e, idx })), maly = pierzeje.reduce((a, b) => (b.dl < a.dl ? b : a));
+  const dzialki = dopelnijKratke(strefa.ksztalt, zabudowaPrzemysluTn(strefa, l, zs, G, PROGRAMY_BIUR_TN, DZIALKI_BIUR), maly, G[maly.klocek].modele.length);
+  if (!luk && pole(dzialki) >= MALO_BIUR * strefa.pole) return dzialki;
+  const parametry = { ...parametryPoziomu(l), ...STYKI_DOMOW, ...RZEDY_BIUR, klasyRzedow: [{ [pierzeje[0].klasa]: 1 }] };
+  const obrot = (lista) => lista.map((_, i) => lista[(i + (zs >>> 9)) % lista.length]);
+  // znak poziomu: najpierw największe (Korona, Brama, Dziedziniec), potem wieże i Pierścień; który pierwszy, zależy od strefy
+  const wielkie = [...obrot(Object.values(G).filter((e) => e.gl > 60)), ...obrot(Object.values(G).filter((e) => e.gl > 30 && e.gl <= 60))];
+  const uloz = (e, znak) => zabudujStrefeLukami(znak ? { ...S, siatka: znak } : S, { ziarno, pierzeje, wieze: [maly], kwartal: e, parametry, liczby: false }).budynki;
+  let rzedy = [];
+  for (const e of linie.length ? wielkie : []) { const znak = znakNaLuku(strefa, linie, e); if (znak) { rzedy = uloz(e, znak); break; } }
+  if (pole(rzedy) < 0.6 * strefa.pole) { const bez = uloz(null, null); if (pole(bez) > pole(rzedy)) rzedy = bez; }
+  if (pole(rzedy) <= (luk ? 0.8 : 1) * pole(dzialki)) return dzialki;
+  const ile = {};
+  return rzedy.map((b) => ({ ...b, rola: b.rola === 'siatka' ? 'dzialka' : b.rola, wariant: ((zs >>> 3) + b.rzad + (ile[b.klocek] = (ile[b.klocek] ?? -1) + 1)) % G[b.klocek].modele.length }));
+}
+
 /** Kratka środka strefy [m] (jak `krokSrodka` zabudowy łukami) i odstęp elementów głębokich od siebie i od rzędu. */
 const SRODEK_TN = { krok: 12, szczelina: 4, kubelek: 48 };
 /**
@@ -382,24 +473,27 @@ function srodekTerraNovy(S, strefa, rzad, typy, zs) {
 /**
  * Budynki strefy. `strefa` = { klucz, typ, poziom, ksztalt, front, os }. Zwraca listę { klocek, x, y, obrot, dl, gl, rola,
  * rzad, luk?, rodzaj: 'lz' | 'ccg' | 'stary' } (rodzaj — zestaw plików i materiał strony). `styl` — styl zabudowy typu strefy
- * (`stan.zabudowa`; `terranova-nowe` dla mieszkaniowej), null — dawny układ.
+ * (`stan.zabudowa`; `terranova-nowe` dla mieszkaniowej), null — dawny układ. `osiedla` (`stan.osiedla`) — układ z drogami
+ * wewnętrznymi (`osiedleUklad.js`).
  */
-export function zabudujStrefeBudowy(strefa, { ziarno = 0, katalog = KATALOG_BUDOWY, styl = null } = {}) {
+export function zabudujStrefeBudowy(strefa, { ziarno = 0, katalog = KATALOG_BUDOWY, styl = null, osiedla = false, stoja = null, zwolnione = [] } = {}) {
   const lv = Math.max(1, Math.min(4, strefa.poziom | 0));
   const zs = ziarnoNapisu(String(strefa.klucz)) ^ (ziarno | 0);
   const S = { id: strefa.klucz, ksztalt: strefa.ksztalt, siatka: { u: strefa.os || [1, 0], oczka: [] } };
   const luki = (klasy, zapasowe, wieze) => {
     const P = { ...parametryPoziomu(lv), ...(klasy ? { klasyRzedow: klasy, klasyZapasowe: zapasowe } : {}) };
-    return zabudujStrefeLukami(S, { ziarno, pierzeje: pierzejeKatalogu(katalog), wieze, parametry: P, front: strefa.front, liczby: false }).budynki;
+    return zabudujStrefeLukami(S, { ziarno, pierzeje: pierzejeKatalogu(katalog), wieze, parametry: { ...P, ...STYKI_DOMOW }, front: strefa.front, liczby: false }).budynki;
   };
   const wiezeCcg = katalog.wieze.map((w) => ({ klocek: w.klocek, dl: w.dl, gl: w.gl, h: w.h }));
   let lista;
-  switch (strefa.typ) {
+  if (osiedla && maDrogi(strefa.typ, styl)) lista = zabudujOsiedle(strefa, lv, { ziarno, katalog, styl, styki: STYKI_DOMOW, stoja, zwolnione });
+  else switch (strefa.typ) {
     case 'mieszkaniowa':
       if (styl === 'terranova-nowe' && lv <= 3) { lista = zabudowaTerraNovy(S, strefa, lv, zs, { ziarno, katalog }); break; }
       lista = luki(null, null, POZIOMY_ZABUDOWY[lv].wieze ? wiezeCcg : []);
       break;
     case 'biurowa':
+      if (styl === 'terranova-biura') { lista = zabudowaBiurTn(S, strefa, lv, zs, { ziarno }); break; }
       if (lv <= 2) lista = luki(lv === 1 ? [{ n: 1 }] : [{ w: 1 }], lv === 1 ? [] : ['n'], []);
       else {
         const wieze = (lv === 4 ? wiezeCcg.slice().sort((a, b) => b.h - a.h) : wiezeCcg).map((w) => ({ ...w, obroty: [0, 1], wybor: lv === 4 ? null : 'ccg' }));
@@ -430,6 +524,8 @@ export function zabudujStrefeBudowy(strefa, { ziarno = 0, katalog = KATALOG_BUDO
     ...(b.luk ? { luk: { kappa: b.luk.kappa, yF: b.luk.yF, xMin: b.luk.xMin, xMax: b.luk.xMax } } : {}),
     // numer pliku z listy wariantów miejsca (przemysł Terra Novy — sąsiedzi bez powtórzeń); inne style go nie mają
     ...(b.wariant !== undefined ? { wariant: b.wariant } : {}),
+    // przy czyim chodniku stoi próg (`podlogaBudynku.js`)
+    ...(b.podloga ? { podloga: b.podloga } : {}),
     rodzaj: b.klocek.startsWith('lz-') ? 'lz' : b.klocek.startsWith('ccg-') ? 'ccg' : nazwyStare.has(b.klocek) ? 'stary' : 'inny'
   }));
 }

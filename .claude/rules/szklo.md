@@ -7,6 +7,8 @@ paths:
   - "scripts/blender/proba_szkla.py"
   - "scripts/webgpu/szklo-zrzuty.mjs"
   - "tests/szklo.test.mjs"
+  - "dema/budowa-miasta/szkloMiasta.js"
+  - "tests/szkloMiasta.test.mjs"
 ---
 
 # Szkło w nowej grze: szyby okrętów i budynków, przez które widać wnętrze
@@ -58,6 +60,18 @@ paths:
 - Zamknięta bryła szkła → `mat.side = FrontSide`; pojedynczy arkusz → domyślne obie strony w jednym rysunku.
 - Zwykłych okien (malowanych w teksturze i shaderze elewacji) NIE zamieniać na przezroczyste: tysiące nakładających się
   rysunków przezroczystych i nic do oglądania za nimi.
+
+## Miasto city buildera (`dema/budowa-miasta/szkloMiasta.js`)
+
+- ZWYKŁE OKNA budowli tn-1 zostają nieprzezroczyste, w tym samym rysunku co ściana. Każda tafla ma własne małe pochylenie (`przechyl`), więc Słońce
+  zapala część szyb, a nie całe miasto, i widać w nich niebo oraz domy naprzeciwko.
+- KLUCZ TAFLI liczy procesor przy wczytaniu (`oznaczTafle`) ze środka tafli i chowa w ułamku numeru roli, poniżej 0,4. Pole roli niesie też +32 (wnętrze
+  loggii) i 64 × numer ruchu części, więc rolę czytaj jako `round(rola) % 32`.
+- SZYBY Z WNĘTRZEM to osobny przezroczysty rysunek na przepisie gry (`materialSzkla`): rola `szyba` (31) i sklepienia galerii `tn-hg-*` od 16 m². Ich trójkąty stoją
+  na końcu wspólnego indeksu, a przełączenie to sam zakres rysowania (`synchPara` w `budynki3D.js`). Dawaj je tylko tam, gdzie model ma wnętrze: posadzkę, ściany
+  i rzeczy w środku. Bez wnętrza zostaje malowane okno.
+- Niebo, Słońce, mgłę i cień budynków podaje strona przez `U.szkloMiasta`, przed budową materiałów. Koszt karty 0,02–0,19 ms, przełączenie bez kompilacji.
+- Przełącznik „Szkło w mieście: nowe / dawne” w „Wygląd” (domyślnie nowe) czeka na ocenę użytkownika. Test: `tests/szkloMiasta.test.mjs`.
 
 ## Obiekt próbny i przełączniki (F2, tymczasowe)
 

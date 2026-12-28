@@ -1,0 +1,22 @@
+/* Wspólny panel dem światła odbitego (miasto i ring). */
+html, body { margin: 0; height: 100%; background: #0b0c0b; overflow: hidden; color: #e8ecee; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; user-select: none; }
+#sw-kurtyna { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #0b0c0b; transition: opacity .4s ease; }
+#sw-kurtyna.gotowe { opacity: 0; pointer-events: none; }
+#sw-panel { position: fixed; left: 14px; top: 14px; z-index: 60; width: 268px; padding: 12px 12px 10px; background: #101416e8; border-radius: 8px; display: none; }
+body.sw-gotowe #sw-panel { display: block; }
+#sw-panel h2 { margin: 0 0 5px; font-size: 13px; font-weight: 600; color: #b9c4ca; }
+#sw-panel h2:not(:first-child) { margin-top: 12px; }
+#sw-panel .rzad { display: flex; flex-wrap: wrap; gap: 5px; }
+#sw-panel :is(button, a) { flex: 1 1 auto; box-sizing: border-box; min-height: 30px; padding: 4px 9px; background: #1f272b; color: inherit; border: 1px solid #39454b; border-radius: 5px; font: inherit; text-align: center; text-decoration: none; cursor: pointer; }
+#sw-panel :is(button, a):hover { background: #2a343a; }
+#sw-panel :is(button, a):focus-visible { outline: 2px solid #f0b45c; outline-offset: 1px; }
+#sw-panel :is(button, a).wl { background: #f0b45c; border-color: #f0b45c; color: #1a1408; }
+#sw-panel input { width: 100%; margin: 8px 0 0; accent-color: #f0b45c; }
+#sw-panel input:disabled { opacity: .35; }
+#sw-liczby { margin-top: 10px; color: #b9c4ca; font-variant-numeric: tabular-nums; }
+#sw-linia { position: fixed; top: 0; bottom: 0; width: 24px; margin-left: -12px; z-index: 50; cursor: ew-resize; display: none; touch-action: none; }
+#sw-linia::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: #fff; }
+#sw-linia span { position: absolute; bottom: 18px; padding: 3px 9px; background: #101416e8; border-radius: 5px; white-space: nowrap; }
+#sw-linia span:first-child { right: 20px; }
+#sw-linia span:last-child { left: 20px; }
+body.sw-czysto :is(#sw-panel, #sw-linia) { display: none !important; }

@@ -172,16 +172,23 @@ export function wypelnijStanPasa(st, we) {
   if (st.energia >= 0) { const q = Math.round(st.energia * 100); if (q !== c.en) { c.en = q; st.energiaTxt = `Energia ${PCT[q]}`; } }
 
   // ---- lot
+  const hiper = we.napedStan?.hiper?.reczny3D ? we.napedStan.hiper : null;
   const vx = A?.vx ?? g?.vx ?? 0, vy = A?.vy ?? g?.vy ?? 0, vz = A?.vz ?? g?.vz ?? 0;
-  const v = A?.predkosc ?? Math.sqrt(vx * vx + vy * vy + vz * vz), duza = v >= 20000, vq = duza ? Math.round(v / 1000) : Math.round(v);
+  const v = hiper?.speed ?? A?.predkosc ?? Math.sqrt(vx * vx + vy * vy + vz * vz), duza = v >= 20000, vq = duza ? Math.round(v / 1000) : Math.round(v);
   if (vq !== c.v || duza !== c.duza) { c.v = vq; c.duza = duza; st.predkosc = naTekst(vq); st.jednostka = duza ? 'km/s' : 'm/s'; }
   st.predkoscUlamek = Math.min(1, v / Math.max(1, N ? N.vMax : V_MAX_LOTU));
   // bez planety pod okrętem wysokość liczy się od płaszczyzny ringu i orbit (dawne wejścia bez pola: od poziomu walki)
-  st.wysNazwa = A ? 'Wysokość' : 'Od poziomu ringu';
-  const w = Math.round(A?.gaz ? A.h : A?.nad ?? we.nadRingiem ?? g?.wys ?? 0), daleko = Math.abs(w) >= 100000, wq = daleko ? Math.round(w / 1000) : w;
+  const nadPlaneta = Number.isFinite(hiper?.h);
+  st.wysNazwa = A || nadPlaneta ? 'Wysokość' : 'Od poziomu ringu';
+  const w = Math.round(nadPlaneta ? hiper.h : A?.gaz ? A.h : A?.nad ?? we.nadRingiem ?? g?.wys ?? 0), daleko = Math.abs(w) >= 100000, wq = daleko ? Math.round(w / 1000) : w;
   if (wq !== c.wys || daleko !== c.daleko) { c.wys = wq; c.daleko = daleko; st.wys = `${naTekst(wq)} ${daleko ? 'km' : 'm'}`; }
   // obok długiej wysokości („−4 771 km”) pion traci jednostkę, bo zachodziłby na kurs
-  const p = Math.round(vz), ciasno = st.wys.length > 7; if (p !== c.pion || ciasno !== c.ciasno) { c.pion = p; c.ciasno = ciasno; const q = naTekst(Math.abs(p)); st.pion = `${p > 0 ? '+' : p < 0 ? '−' : ''}${q}${ciasno && q.length > 3 ? '' : ' m/s'}`; }
+  const p = Math.round(nadPlaneta ? hiper.vPion : vz), ciasno = st.wys.length > 7, km = !!hiper && Math.abs(p) >= 10000;
+  if (p !== c.pion || ciasno !== c.ciasno || km !== c.pionKm) {
+    c.pion = p; c.ciasno = ciasno; c.pionKm = km;
+    const q = naTekst(Math.abs(km ? Math.round(p / 1000) : p));
+    st.pion = `${p > 0 ? '+' : p < 0 ? '−' : ''}${q}${km ? ' km/s' : ciasno && q.length > 3 ? '' : ' m/s'}`;
+  }
   st.pionUlamek = Math.min(1, Math.abs(p) / PION.maks);
   const k = Math.round(kursNawigacyjny(A?.kurs ?? g?.kurs ?? 0)) % 360; if (k !== c.kurs) { c.kurs = k; st.kurs = `${k}°`; }
   tryb(st, we, N, g);
@@ -226,7 +233,7 @@ function tryb(st, we, N, g) {
   if (g.silniki > 0 && g.silnikiZywe < g.silniki) U.push(`Silniki ${g.silnikiZywe}/${g.silniki}`);
   if (g.czesci > 1) U.push(`Okręt w ${g.czesci} częściach`);
   if (we.stabilizacja === false) U.push('Stabilizacja wyłączona, włącz: L');
-  if (we.kamera === 'wolna') U.push('Kamera wolna, powrót: Alt');
+  if (we.kamera === 'wolna') U.push('Kamera wolna, powrót: Alt'); else if (we.kamera === 'dowodzenie') U.push('Dowodzenie, powrót: Alt');
   if (we.namierzanie) U.push(`Wskazujesz cele: ${we.cele}`); else if (we.cele > 1) U.push(`Wskazane cele: ${we.cele}`);
 }
 

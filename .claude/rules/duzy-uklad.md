@@ -4,6 +4,7 @@ paths:
   - "src/gra/mapaUkladu.js"
   - "src/gra/planeta21/planetyLotu.js"
   - "tests/duzyUklad.test.mjs"
+  - "src/3d/planet3d.assets.js"
   - "scripts/webgpu/uklad-gra.mjs"
 ---
 
@@ -23,18 +24,30 @@ paths:
 - NARZĘDZIA ze scenami ustawionymi pod dawny układ (`gra-zrzuty.mjs`, `mars-gra.mjs`, `ring21-*.mjs` i inne) mają w adresie
   `ukladPlanet=dzisiejszy`. Późniejszy parametr wygrywa, więc `--query ukladPlanet=duzy` sprawdza w nich świat domyślny. Grę tak, jak
   startuje u gracza, otwierają `uklad-gra.mjs` i `electron-gra.mjs --tryb dev` (bez parametrów adresu).
-- PROPOZYCJE SESJI, NIE DECYZJE UŻYTKOWNIKA (przyjęte jako punkt wyjścia, użytkownik się do nich nie odniósł): skala orbit,
-  pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu, Planeta 21 poza Układem Słonecznym, wlot w chmury olbrzymów jako
-  osobny, późniejszy etap. Jego decyzje na dany temat zastępują ten wpis.
+- PROPOZYCJE SESJI, NIE DECYZJE UŻYTKOWNIKA (przyjęte jako punkt wyjścia, użytkownik się do nich nie odniósł): pomniejszone
+  olbrzymy, wielkość Słońca, Mars bez ringu, Planeta 21 poza Układem Słonecznym. Jego decyzje na dany temat zastępują ten wpis.
 - JEDNA TABELA: `CIALA_DUZE` w `src/gra/duzyUklad.js` (promień, granica powietrza dla tras, strefa, orbity księżyców). Skaliste
   i Luna w prawdziwej wielkości (z `CIALA_LOTU`), olbrzymy pomniejszone do pierwiastka trzeciego stopnia stosunku do Ziemi, Słońce trochę
   większe od Ziemi. Obraz, trasy, AI, radar, cień ciał i pas czytają ją przez `p.ladowanie` planety (nazwa z czasów jednej
   planety w skali lotu); księżyce w `p.ksiezyce`, Luna jest wpisem w `uklad.planets`. Nowe ciało albo inny promień — wiersz
   tabeli, nic więcej.
-- SKALA ORBIT wynika z tabeli (`najmniejszaSkala`, dziś ×60): pierścienie zajęte przez sąsiednie ciała z księżycami są
-  rozłączne, więc nic na siebie nie nachodzi dla żadnego ziarna. Nie wpisuj jej ręcznie.
+- SKALA ORBIT ×600 (`SKALA_DUZEGO_UKLADU`, decyzja użytkownika 2026-12-23: „"naturealnie" byloby zeby byly male z daleka i jak
+  dolatujesz to sie powiekszaja”, potem „Od razu 10 razy” zamiast dawnej ×60). Z orbity jednej planety każda inna ma poniżej 5°
+  (test), znad Ziemi zwykle 0,3–2°. `najmniejszaSkala()` to dolna granica z tabeli, przy której pierścienie zajęte przez sąsiednie
+  ciała z księżycami są rozłączne dla każdego ziarna. Nowe ciało albo dalszy księżyc nie może jej podnieść ponad 600.
+- LUNA krąży na 20 promieniach Ziemi (1,6° na niebie). Prawdziwe 60 promieni nie mieści się między Wenus a Marsem.
+- DOLOT (`NAPED.dolotTau` 1,5 s w `src/okrety-szkielet/naped/automat.js`): skok, który kończy się przy ciele z `ladowanie`, leci
+  najwyżej z prędkością odległość od środka / 1,5 s, więc tarcza rośnie od 3° do 90° przez ponad 4 s (test `podroz3D`), a nie w ostatniej chwili.
+  Ciało, znad którego okręt rusza, nie zwalnia. Ręczny „Swobodny lot” pod O jest niezależny od skali układu
+  (`HIPER_RECZNY`, reguła `naped-gry`). Tylko wariant „Dawny” ma przy planecie najwyżej ×60 tabeli i rośnie do ×600
+  z odległością (`_skalaHiperu`).
+- GŁĘBIA DALEKICH CIAŁ (`src/3d/glebiaCial.js`). Przy ×600 jeden krok 24-bitowej głębi bywa większy od planety, więc dwa ciała na jednej
+  linii wzroku miały tę samą głębię i wygrywało dalsze. `kolejnoscCial` w `planet3d.assets.js` co klatkę znajduje takie pary i daje bliższemu
+  ciału stałą głębię 12 kroków przed dalszym (chmury i powłoki leżą 4 kroki przed swoją kulą, dysk pierścieni 6, a rzut gubi do 1,7 na siatkę). Reszta zostaje przy prawdziwej głębi, więc ring i okręty zasłaniają się z planetą jak dotąd.
+  Nowa siatka rysowana na kuli ciała (powłoka, dysk) → materiał przez `zGlebiaCiala` i siatka na liście w `przygotujGlebieCial`, z innego modułu
+  `dolaczDoCiala(id, siatki)`. Podmiana materiału po starcie świata (Wenus w `planeta21/obraz.js`) → `zGlebiaCiala` na nowym materiale. Test `glebiaCial`.
 - KSIĘŻYCE URANA (`rownik` w tabeli) krążą w płaszczyźnie jego równika, prawie pionowo, za pierścieniami (2,15–2,35 R). Mają `z`, a do zasięgu
-  ciała liczy się ich odległość w płaszczyźnie gry (`rzut`). Te same orbity położone w płaszczyźnie gry podnoszą skalę z ×60 do ×70.
+  ciała liczy się ich odległość w płaszczyźnie gry (`rzut`).
 - TEREN mają wszystkie ciała z `PLANETY_LOTU` (Mars, Ziemia, Merkury, Luna) w jednej grze, bez przeładowania. Pozostałe rysują
   się jako kule w prawdziwej wielkości, bez gruntu i zderzeń. „Lot planetarny” wybiera tu tylko ciało i miejsce startu, bez
   wyboru Ziemia. Planety 21 i ringów „Halo” w tym układzie nie ma.
@@ -59,7 +72,8 @@ paths:
 - RZECZ PRZY OKRĘCIE ALBO W ROZMIARZE EKRANU (chmury na ekranie, głębia i barwa gruntu, części przy Atlasie, widok atmosfery w materiałach okrętów) jest
   jedna na wszystkie planety: `wspolne.wez(nazwa, utworz)` z `wspolneDlaPlanet()` (`dema/planeta-seamless/profil.js`). Osobna na
   planetę mnoży pamięć przez cztery, a materiał okrętu czytałby tylko pierwszą. Różnica między planetami = uniform, który
-  ustawia `wspolne.ustaw(profil, R)` przy wczytaniu, nie stała w grafie.
+  ustawia `wspolne.ustaw(profil, R)` przy wczytaniu, nie stała w grafie. Uniform na OBIEKCIE planety (macierz kamery) wskazuje ten z pierwszej
+  z nich, więc następne muszą pisać do tego samego obiektu (`widokLokalny` w `scenaPlanety`; inaczej niebo Marsa liczyło się z kamery Ziemi).
 - SŁOŃCE W ZERZE świata (`zbudujUklad(…, { srodek: 0 })`) — najmniejsze liczby dla float32. Kod nie może zakładać dodatnich
   współrzędnych ani Słońca w środku `worldSize`.
 - PAS: `uklad.pas` (`fieldConfig`, `familyConfig`, `lightConfig`) powiększa pola i siatkę cienia razem z układem. Bez tego liczba

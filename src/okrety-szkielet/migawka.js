@@ -16,7 +16,7 @@ import { SLAD } from './obraz/iskryFizyka.js';
 import { zbierzWalke, zastosujWalke } from './walka/migawkaWalki.js';
 import { zbierzAi, zastosujAi } from './ai/ai.js';
 import { zbierzWnetrznosci, zastosujWnetrznosci } from './wnetrznosci/wnetrznosci.js';
-import { zbierzUszkodzenia } from './wnetrznosci/strefy.js';
+import { zbierzPodglad, zbierzUszkodzenia } from './wnetrznosci/strefy.js';
 import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
 import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 import { zbierzTor } from './naped/tor.js';
@@ -24,6 +24,7 @@ import { zbierzDok } from './dok/dok.js';
 import { zastosujZdarzeniaRingu } from './ring/stan.js';
 import { migawkaStykow, zastosujStyki } from './fizyka/zdarzeniaStyku.js';
 import { ustawBron } from './dok/uzbrojenie.js';
+import { zbierzSpadki } from './spadanie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -78,7 +79,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     poziom: sc.poziom ?? 0, horyzont: sc.horyzont?.k ? { id: sc.horyzont.k.id ?? 'planeta21', t: sc.horyzont.t } : null,
     sterDysz: sc.sterDysz ? { ...sc.sterDysz,
       glowny: lot ? lot.ciagGlowny * lot.ciag : 0, obroty: lot?.naped?.rpm ?? 0,
-      dopalacz: !!lot?.dopalacz, hamowanie: lot?.hamulec ? lot.ciag : 0
+      dopalacz: !!lot?.dopalacz, hamowanie: lot?.hamulec ? lot.ciag : 0,
+      rewers: sc.lot?.rewers ?? 0, wstecz: lot?.ciagWstecz ?? 0      // osłony silników i gaz do przodu (`ciagWsteczny.js`)
     } : null,
     walka: zbierzWalke(sc),
     // AGENT (krok 5 — AI): strona, AI wł., tryb, cel, odległość na okręt (`ai/ai.js`); lustro: `ok.strona`, `ok.aiStan`
@@ -95,6 +97,10 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     ring: sc.ring?.migawka() ?? null,
     // zderzenia i tarcie okręt–okręt z tego kroku (`fizyka/zdarzeniaStyku.js`: `ZD_STYKU`) albo null; lustro: `sc.zdarzeniaStyku`
     styki: migawkaStykow(sc),
+    // nowe dziury w płytach (`plyty/dziury.js`, rekord `ZD_DZIURY`) albo null; lustro: `sc.noweDziury`. Wynik rozkazu ich nie zabiera
+    dziury: zOsrodkiem ? sc.lam?.migawka() ?? null : null,
+    // nowe cięcia gorącą wiązką (`walka/rzaz.js`, rekord `ZD_RZAZU`) albo null; lustro: `sc.noweRzazy`
+    rzazy: zOsrodkiem ? sc.lam?.migawkaRzazow() ?? null : null,
     // statki w ringu: poprawki wobec wzoru i zdarzenia (rozbicie, styk) albo null; lustro: `sc.ruchRingu` (`poprawki`, `zdarzenia`)
     ruchRingu: sc.ruchRingu?.migawka() ?? null,
     // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
@@ -104,6 +110,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     mysliwce: sc.mysliwce ? zbierzMysliwce(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
     naped: sc.naped ? sc.naped.migawka() : null,
+    // okręty spadające na planetę (`spadanie.js`): wysokość, napór, żar i największe części; lustro: `sc.spadki`
+    spadki: zbierzSpadki(sc),
     atmosfera: sc.planeta21?.aktywna && (!sc.gracz?.zniszczony || sc.planeta21.stan.rozbity) ? { ...sc.planeta21.stan } : null,
     // jazda po torze szybkiego ruchu (`naped/tor.js`), pole tylko w grze z torem; lustro: `sc.torStan`
     ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null),
@@ -127,6 +135,11 @@ export function zbierzPaczke(sc, znane, pelna = false) {
       w.X = Float64Array.from(ok.X); w.zerw = Uint8Array.from(ok.zerw); w.plast = Float32Array.from(ok.plast); w.czesc = Uint8Array.from(ok.czescWezla);
       transfer.push(w.X.buffer, w.zerw.buffer, w.plast.buffer, w.czesc.buffer);
       ok.liniaBrudna = false; ok.brylyBrudne = false;
+    }
+    // Pierwsza wyrwa lub domknięcie kadłuba w doku. Odśwież także te grodzie,
+    // których mocowania nawet nie drgnęły. W zwykłej paczce zostaje lista zmian.
+    if (!pelna && st.grodzieOd < st.n && !!znane.wolne.get(ok.id) !== !!st.wolne.length) {
+      for (let o = st.grodzieOd; o < st.n; o++) st._brud(o);
     }
     const lo = pelna ? 0 : st.brudLo, hi = pelna ? st.n : st.brudHi, n = st.brudN;
     if (hi > lo) {
@@ -168,6 +181,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
     w.zerwLicz = ok.zerwLicz; w.dzialajacy = ok.dzialajacy; w.wrakPowod = ok.wrakPowod; w.mnoznikStab = ok.mnoznikStab;
     // uszkodzenia okrętu gracza (strefy nośności, HP płyt) — hologram kokpitu; rzadko i tylko po zmianie (`wnetrznosci/strefy.js`)
     if (ok === sc.gracz) { const u = zbierzUszkodzenia(sc, pelna); if (u) { w.uszkodzenia = u; transfer.push(u.buffer); } }
+    else if (ok.id === sc.podglad) { const u = zbierzPodglad(sc, ok, pelna); if (u) { w.uszkodzenia = u; transfer.push(u.buffer); } }
     w.ciala = ok.model.bodies.length; w.czesci = ok.model.czesci().length; w.aktywne = ok.model.aktywne(); w.ostatniStyk = ok.ostatniStyk ?? null;
     okrety.push(w);
   });
@@ -185,6 +199,7 @@ export function zastosujKrok(sc, k) {
   sc.atmosfera = k.atmosfera;
   if (k.poziom !== undefined) sc.poziom = k.poziom;
   sc.horyzontStan = k.horyzont ?? null;
+  sc.spadki = k.spadki ?? null;
   sc.torStan = k.tor ?? null;
   sc.dokStan = k.dok ?? null;
   if (k.paliwo && sc.gracz) { const P = sc.gracz.paliwo ??= { ile: 0, maks: 0 }; P.ile = k.paliwo[0]; P.maks = k.paliwo[1]; }
@@ -223,6 +238,8 @@ export function zastosujKrok(sc, k) {
   if (sc.pierscienie) sc.pierscienie.zastosuj(k.pierscienie);
   zastosujZdarzeniaRingu(sc, k.ring);
   zastosujStyki(sc, k.styki);
+  sc.noweDziury = k.dziury ?? null;
+  sc.noweRzazy = k.rzazy ?? null;
   if (sc.ruchRingu) sc.ruchRingu.zastosuj(k.ruchRingu);
   if (k.superbron && sc.superbronie) Object.assign(sc.superbronie.stan, k.superbron);
   if (k.deimos) for (let i = 0; i < k.deimos.length; i += 2)
@@ -282,6 +299,9 @@ export function zastosujPaczke(sc, P) {
     }
     if (w.wolneOd === 0) st.wolne.length = 0;
     if (w.wolne) for (const o of w.wolne) st.wolne.push(o);
+    if (sc.lustro && st.brudHi > st.grodzieOd && !st.wolne.length) {
+      st.poza.fill(0, st.grodzieOd * POZA_FLOAT);
+    }
     if (w.stanPlyt) st.stan.set(w.stanPlyt);
     if (w.uszkodzenia) ok.uszkodzenia = w.uszkodzenia;
     Object.assign(st.licz, w.licz); st.tBazy = w.tBazy; st.kotwica[0] = w.kotwica[0]; st.kotwica[1] = w.kotwica[1]; st.kotwica[2] = w.kotwica[2]; st.kotwicaUst = w.kotwicaUst;

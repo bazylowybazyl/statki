@@ -1,14 +1,14 @@
 // Oś X tunelu to dziób, Y to lewa burta, Z to góra w układzie P0.
 // Siatka lokalna porusza się z Atlasem. Długi ślad żyje w układzie wiatru.
 import {
-  Data3DTexture, HalfFloatType, LinearFilter, Matrix3, RedFormat, Storage3DTexture,
+  Data3DTexture, HalfFloatType, LinearFilter, Matrix3, RGFormat, Storage3DTexture,
   StorageBufferAttribute, Vector3, Vector4
 } from 'three/webgpu';
 import {
   Fn, If, Loop, clamp, dot, float, instanceIndex, ivec3, max, min, mix,
-  smoothstep, step, storage, texture3D, textureStore, transpose, uniform, vec3, vec4
+  smoothstep, storage, texture3D, textureStore, transpose, uniform, vec3, vec4
 } from 'three/tsl';
-import { SKRZYDLO, polozenieSkrzydla, dlugoscKlapy } from '../../okrety-szkielet/skrzydlaAtlasa.js';
+import { klapyModelu } from '../../okrety-szkielet/klapy.js';
 import { ensureHalfRoundingProbe, rndF16, sroundF16 } from '../../3d/tsl/zapisF16.js';
 import { zbierzZakres } from '../../3d/zakresyWysylki.js';
 import { rzutCisnienia, wirowosc } from '../../../dema/planeta-seamless/rzutCisnienia.js';
@@ -34,9 +34,9 @@ function pole(nazwa) {
 }
 
 // Cały obrys z mapy okrętu. Puste komórki między sekcjami pozostają
-// przepuszczalne. Klapy poruszają się niezależnie w kroku transportu.
-export function brylaAtlasa(m) {
-  const maska = new Uint8Array(X*Y*Z);
+// przepuszczalne. Drugi kanał to otwarte klapy z pancerza.
+export function brylaOkretu(m, klapy = [], tekstura = null) {
+  const maska = tekstura ? tekstura.image.data.fill(0) : new Uint8Array(2*X*Y*Z);
   if (m) {
     for(let j=0; j<m.H; j++) for(let i=0; i<m.W; i++) {
       const o=j*m.W+i;
@@ -46,37 +46,30 @@ export function brylaAtlasa(m) {
       if (x<0 || y<0 || x>=X || y>=Y) continue;
       const lo=Math.max(0,Math.floor(Z/2+m.bot[o]/DX));
       const hi=Math.min(Z-1,Math.floor(Z/2+m.top[o]/DX));
-      for(let z=lo; z<=hi; z++) maska[(z*Y+y)*X+x]=255;
+      for(let z=lo; z<=hi; z++) maska[2*((z*Y+y)*X+x)]=255;
     }
   }
-  const t=new Data3DTexture(maska,X,Y,Z);
-  t.name='Atlas — objętość kadłuba';
-  t.format=RedFormat;
+  for(const k of klapy) for(let u=0.25; u<=1; u+=0.25) for(let w=-0.4; w<=0.4; w+=0.4) {
+    const a=-k.dl*u*Math.cos(k.kat), b=k.dl*u*Math.sin(k.kat);
+    const [x,y,z]=[X,Y,Z].map((n,i)=>Math.floor(n/2+(k.h[i]+k.m[i]*a+k.n[i]*b+k.os[i]*w*k.szer)/DX));
+    if(x>=0 && y>=0 && z>=0 && x<X && y<Y && z<Z) maska[2*((z*Y+y)*X+x)+1]=255;
+  }
+  const t=tekstura || new Data3DTexture(maska,X,Y,Z);
+  t.name='okręt — objętość kadłuba';
+  t.format=RGFormat;
   t.needsUpdate=true;
   return t;
 }
 
-function skrzydla(m, klapa) {
-  const y=m.y.abs().sub(klapa.x), z=m.z.sub(SKRZYDLO.poziom);
-  const x=m.x.sub(SKRZYDLO.zawias).negate();
-  const brzeg=float(-28).sub(clamp(y.div(SKRZYDLO.koniec),0,1).mul(264));
-  const plat=max(max(float(-369).sub(m.x),m.x.sub(brzeg)),z.abs().sub(11));
-  const dl=mix(dlugoscKlapy(0),dlugoscKlapy(2),clamp(y.div(SKRZYDLO.koniec),0,1));
-  const s=clamp(x.mul(klapa.y).sub(z.mul(klapa.z)),0,dl).toVar();
-  const dx=x.sub(s.mul(klapa.y)), dz=z.add(s.mul(klapa.z));
-  const lotka=dx.pow2().add(dz.pow2()).sqrt().sub(SKRZYDLO.gruboscKlapy);
-  const poza=max(y.negate(),y.sub(SKRZYDLO.koniec));
-  return step(max(poza,min(plat,lotka)),DX*0.52).mul(klapa.w);
-}
-
-export function oplywKadluba(mapa) {
-  const kadlub=brylaAtlasa(mapa);
+/** `d` — model okrętu (`daneModelu`) albo sama { mapa }. */
+export function oplywKadluba(d) {
+  const kadlub=brylaOkretu(d.mapa, d.glb ? klapyModelu(d).klapy : []);
   const v=pole('prędkość przelotu'), robocza=pole('unoszenie');
   const wir=pole('wirowość');
   const { rotacja, utrzymaj }=wirowosc({kernel,indeks,pobierz,sasiedzi,predkosc:v,wir});
   const a=pole('ciśnienie A'), b=pole('ciśnienie B');
-  const d=pole('transport przy poszyciu'), cof=pole('stopa charakterystyki');
-  const strumien=uniform(new Vector3()), klapa=uniform(new Vector4());
+  const transport=pole('transport przy poszyciu'), cof=pole('stopa charakterystyki');
+  const strumien=uniform(new Vector3()), klapa=uniform(0);
   const ostatni=new Vector3(), poprawka=uniform(new Vector3());
   const osie=uniform(new Matrix3()), polozenie=uniform(new Vector3());
   const ile=uniform(0,'int'), ziarno=uniform(0,'uint'), aktywny=uniform(0);
@@ -86,13 +79,13 @@ export function oplywKadluba(mapa) {
     const id=indeks();
     textureStore(v,id,vec4(strumien,0));
     textureStore(b,id,vec4(0));
-    textureStore(d,id,vec4(0));
+    textureStore(transport,id,vec4(0));
   });
   const predkosc = p => vec3(...OSIE.map((os,i) => probka(v,p.sub(vec3(...os).mul(0.5)))[i])).add(poprawka).toVar();
   const adwekcja=kernel('Adwekcja', () => {
     const id=indeks(), p=vec3(id).add(0.5).toVar();
     const m=p.sub(n().mul(0.5)).mul(DX).toVar();
-    const stala=max(pobierz(kadlub,id).r,skrzydla(m,klapa)).toVar();
+    const bryla=pobierz(kadlub,id), stala=max(bryla.r,bryla.g.mul(klapa)).toVar();
     const ruch=vec3(0).toVar(), slad=vec4(0,0,0,1).toVar();
     If(stala.lessThan(0.5), () => {
       // Wsteczna adwekcja RK2. Nie przenosimy prędkości przez płytę.
@@ -117,7 +110,7 @@ export function oplywKadluba(mapa) {
       });
       // Adwekcja odwrotnej mapy w metrach. Odjęcie prądu swobodnego
       // zapobiega przesuwaniu chmury przez sam ruch okna za okrętem.
-      const poprzedni=probka(d,skad).mul(wolne).toVar();
+      const poprzedni=probka(transport,skad).mul(wolne).toVar();
       const przes=poprzedni.xyz.mul(0.965).add(strumien.sub(u).mul(DX));
       const rozrzedzenie=max(poprzedni.w.mul(0.91),domieszka);
       slad.assign(vec4(clamp(przes,-190,190),rozrzedzenie).mul(w));
@@ -129,7 +122,7 @@ export function oplywKadluba(mapa) {
     rozmiar:[X,Y,Z], iteracje:7, kernel, indeks, pobierz, sasiedzi, robocza, a, b,
     zapisz(id, po, stala) {
       textureStore(v,id,vec4(zaokraglij(po,ziarno,2),stala));
-      textureStore(d,id,pobierz(cof,id));
+      textureStore(transport,id,pobierz(cof,id));
     }
   });
   const jadra=[rotacja,adwekcja,...rzut];
@@ -150,8 +143,7 @@ export function oplywKadluba(mapa) {
     cel=Math.floor(t*HZ);
     if(reset || cel<numer-1 || cel-numer>6) numer=-1;
     if(cel<=numer) return;
-    const k=s.klapy;
-    klapa.value.set(polozenieSkrzydla(k),Math.cos(k*SKRZYDLO.kat),Math.sin(k*SKRZYDLO.kat),k>0.001 ? 1:0);
+    klapa.value=s.klapy>0.45 ? 1 : 0;
     const pred=s.predkosc;
     strumien.value.set(s.przeplywX*pred,s.przeplywY*pred,s.przeplywZ*pred).add(wiatr).multiplyScalar(1/KROK);
     ile.value=0;
@@ -184,11 +176,16 @@ export function oplywKadluba(mapa) {
     If(aktywny.greaterThan(0), () => {
       const q=transpose(osie).mul(p.sub(polozenie)).mul(1000/DX).div(n()).add(0.5).toVar();
       If(q.sub(0.5).abs().lessThan(vec3(0.5)).all(), () => {
-        const pole=texture3D(d,q,float(0)).toVar();
+        const pole=texture3D(transport,q,float(0)).toVar();
         ruch.assign(vec4(osie.mul(pole.xyz).mul(0.001),clamp(pole.w,0,1)));
       });
     });
     return ruch;
   }
-  return { ustaw, warm, update, gaz, pola: { predkosc:v, cisnienie:b, transport:d } };
+  function zmienOkret(model) {
+    if (model === d || !model?.mapa) return;
+    brylaOkretu(model.mapa, model.glb ? klapyModelu(model).klapy : [], kadlub);
+    d = model;
+  }
+  return { ustaw, warm, update, gaz, zmienOkret, pola: { predkosc:v, cisnienie:b, transport } };
 }

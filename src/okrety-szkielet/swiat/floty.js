@@ -1,10 +1,10 @@
-// Bitwy testowe (G). Worker wybiera miejsca dla CAŁEJ grupy przed zmianą sceny. Lustro
+// Bitwy testowe (klawisz [). Worker wybiera miejsca dla CAŁEJ grupy przed zmianą sceny. Lustro
 // dostaje gotowy plan, bo nie ma kul napędu, a gracz może już być dwa kroki dalej.
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
 import { wolnePrzyRingu } from '../ring/miejsce.js';
 
 // Budżet poligonu z zapasem na okręty dodawane skrótami (pula płyt, 131 072 obiekty).
-export const LIMIT_FLOT = Object.freeze({ okrety: 40, obiekty: 120000 });
+export const LIMIT_FLOT = Object.freeze({ okrety: 60, obiekty: 120000 });
 
 function wolne(x, y, z, r, zajete, kule) {
   for (const p of zajete) {

@@ -1,5 +1,5 @@
 // Kolizje w ringu w PRAWDZIWEJ grze: ściany ringu i statki w kanale, klawiszami gracza.
-//   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn, po przecinku kilka po kolei w jednym Chrome; okręt spoza F2 „Okręt gracza” (bellator, custos, hasta) dostaje wpis na liście tylko w tym przebiegu] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
+//   node scripts/webgpu/kolizje-ringu.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn, po przecinku kilka po kolei w jednym Chrome; okręt spoza F2 „Okręt gracza” (np. iron-skull) dostaje wpis na liście tylko w tym przebiegu] [--rozm 1920x1080] [--out .tmp/kolizje/gra-<okret>] [--query …]
 //     [--sceny otarcie,brama,obrot,wieza,ksztalt,statek,dok,napedy,zapadlisko,widoki,przelot,wylaczone,tor,zblizka,slizg,czucie,taras,taran]
 // otarcie — burta kanału pod małym kątem; brama — bramą G środkiem do kanału i czołem w ścianę obok wlotu; obrot — pełny obrót na osi kanału; wieza — lot w wieżę nad
 // miastem; ksztalt — lewy brzeg miasta przy starcie: lot przez wycięty pokład, czołem w wąski mur i w wieżę na rogu, dolot do bramy G0004 między wielkimi wieżami; statek — zejście na szlak frachtowców i czołowe zderzenie; dok — automat R01 i odlot, potem prośba o dok znad murów portu i rezygnacja w locie; napedy — O w burtę, O z kosmosu ku ringowi, TRAVEL TO spod burty; zapadlisko — Palma Nova w dół i z powrotem; widoki — miejsca, w których obraz dostał nową
@@ -24,7 +24,8 @@ const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } =
 const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
 setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 1200) * 1000).unref();
 // Okręt, którego gra nie ma na liście gracza, dopisuje się do listy w odpowiedzi serwera: pliki gry zostają bez zmian.
-const LISTA = ['atlas', 'augusta-tn', 'supercapital-tn', 'supercapital-mars', 'jacht-tn'], SPOZA = OKRETY.filter((k) => !LISTA.includes(k)), WPIS = "{ wartosc: 'atlas', etykieta: 'Atlas' }"; let dopisane = 0;
+const LISTA = ['atlas', 'augusta-tn', 'supercapital-tn', 'pancernik-tn', 'niszczyciel-tn', 'fregata-tn', 'jacht-tn', 'olimp-mars', 'supercapital-mars', 'bellator', 'hasta', 'custos'];
+const SPOZA = OKRETY.filter((k) => !LISTA.includes(k)), WPIS = "{ wartosc: 'atlas', etykieta: 'Atlas' }"; let dopisane = 0;
 if (SPOZA.length) {
   cdp.on((m) => { if (m.method !== 'Fetch.requestPaused') return; const p = m.params; (async () => {
     try {

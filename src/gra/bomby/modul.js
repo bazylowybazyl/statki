@@ -4,12 +4,11 @@
 // na jego powierzchni — bomba jedzie za nim) albo płaszczyzna na wysokości gracza; rozkaz `bomba` do rdzenia
 // (`src/okrety-szkielet/walka/bomby.js` — lot, fala, tarcza, rdzeń reaktora), wynik i wybuchy wracają migawką.
 // Komunikat przy celowniku (pole `ctx.komunikatWalki` modułu walki) i linia HUD (gotowość bomb). Obraz — `obraz.js`.
-// F2: fala kulista i wspólny dla bomb i rdzenia wariant rozbłysku, oba na żywo.
 // ============================================================
 import { ObrazBomb } from './obraz.js';
 import { utworzDzwiekBomb } from './dzwiekBomb.js';
 import { shipPowerOn } from '../../game/shipPower.js';
-import { promienEkranu, rzutNaEkran } from '../kamera.js';
+import { glebiaKursora, promienEkranu, rzutNaEkran } from '../kamera.js';
 import { scenaNaFizyke } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { BOMBY, RODZAJE_BOMB, WYNIK_BOMBY } from '../../okrety-szkielet/walka/bomby.js';
@@ -17,46 +16,6 @@ import { DT } from '../../okrety-szkielet/stale.js';
 
 const AKCJA_RODZAJ = Object.freeze({ 'bomba.atom': 'atom', 'bomba.plazma': 'plazma', 'bomba.supernova': 'supernova' });
 
-/** Przełącznik w grze: fala uderzeniowa bomb (sama refrakcja, kula w 3D — prośba użytkownika 2026-12-15). */
-export const PRZELACZNIK_FALI_BOMB = Object.freeze({
-  id: 'falaBomb',
-  nazwa: 'Fala uderzeniowa bomb',
-  krotko: 'fala bomb',
-  opis: 'Kulista fala załamuje obraz w chwili pękania okrętów. Przy atomie można dodać szybszą falę. Wyłączenie usuwa też refrakcję powrotną i fale reaktora.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'kula', etykieta: 'kulista' }),
-    Object.freeze({ wartosc: 'podwojna', etykieta: 'kulista + szybka' }),
-    Object.freeze({ wartosc: 'brak', etykieta: 'wyłączona' })
-  ]),
-  domyslna: 'kula',
-  tryb: 'naZywo'
-});
-export const PRZELACZNIK_DETONACJI = Object.freeze({
-  id: 'rozblyskDetonacji',
-  nazwa: 'Wybuchy bomb i reaktorów',
-  krotko: 'wybuchy',
-  opis: 'Wariant z powrotem pokazuje falę wracającą do środka i porywany przez nią pył. Ruch oderwanych płyt jest niezależny od ustawień grafiki.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'klasyczny', etykieta: 'klasyczne' }),
-    Object.freeze({ wartosc: 'blysk', etykieta: 'błysk' }),
-    Object.freeze({ wartosc: 'powrot', etykieta: 'błysk + powrót' })
-  ]),
-  domyslna: 'powrot',
-  tryb: 'naZywo'
-});
-const PRZELACZNIK_KAMERY = Object.freeze({
-  id: 'blyskKamery',
-  nazwa: 'Prześwietlenie kamery',
-  krotko: 'prześwietlenie',
-  opis: 'Krótki skok ekspozycji i powidok widocznego wybuchu bomby lub reaktora. Wariant klasyczny pomija ten efekt.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'brak', etykieta: 'wyłączone' }),
-    Object.freeze({ wartosc: 'slabe', etykieta: 'łagodne' }),
-    Object.freeze({ wartosc: 'pelne', etykieta: 'pełne' })
-  ]),
-  domyslna: 'pelne',
-  tryb: 'naZywo'
-});
 const KOMUNIKAT_MS = 2200;
 
 const S = {
@@ -88,7 +47,7 @@ export function tekstWynikuBomby(kod, nr) {
 
 /**
  * Cel spod kursora (px CSS): okręt pod kursorem (punkt w jego ramie M — jedzie z nim) albo punkt na płaszczyźnie wysokości
- * gracza (promień nad nią — 3000 j. wzdłuż promienia). Nowy obiekt (rozkaz idzie do workera kopią).
+ * gracza, a zza rufy i z boku na głębokości najbliższego wroga (`glebiaKursora`). Nowy obiekt (rozkaz idzie do workera kopią).
  */
 export function celBombyZKursora(ctx, mx, my) {
   const g = gracz(ctx);
@@ -98,9 +57,7 @@ export function celBombyZKursora(ctx, mx, my) {
   const d = r.d;
   const traf = celKursora(ctx.fiz.okrety, _o[0], _o[1], _o[2], d[0], d[1], d[2], g);
   if (traf) return { okret: traf.id, lokalny: [traf.lokalny[0], traf.lokalny[1], traf.lokalny[2]] };
-  const zg = g.model.ramaM.o[2];
-  let t = Math.abs(d[2]) > 1e-4 ? (zg - _o[2]) / d[2] : -1;
-  if (!(t > 0)) t = 3000;
+  const t = glebiaKursora(ctx.kam, _o, d, g.model.ramaM.o);
   return { punkt: [_o[0] + d[0] * t, _o[1] + d[1] * t, _o[2] + d[2] * t] };
 }
 
@@ -122,12 +79,7 @@ export const modulBomb = {
     S.dzwiek = utworzDzwiekBomb(ctx, globalThis);
     S.obraz = new ObrazBomb(ctx);
     S.obraz.start();
-    const fala = (v) => { if (S.obraz) S.obraz.trybFali = v; };
-    fala(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_FALI_BOMB, przyZmianie: fala }) : PRZELACZNIK_FALI_BOMB.domyslna);
-    const styl = (v) => { S.obraz.trybDetonacji = v; };
-    styl(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DETONACJI, przyZmianie: styl }) : PRZELACZNIK_DETONACJI.domyslna);
-    const kamera = (v) => { S.obraz.mocKamery = v === 'brak' ? 0 : v === 'slabe' ? 0.35 : 1; };
-    kamera(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_KAMERY, przyZmianie: kamera }) : PRZELACZNIK_KAMERY.domyslna);
+    S.obraz.trybFali = 'podwojna';
     ctx.impulsReaktora = (p, t, rozmiar, id, nowy) => S.obraz.impulsReaktora(p, t, rozmiar, id, nowy);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.dzwiek?.reset(); S.wynikNr = 0; } });
     S.gotowy = true;
@@ -186,6 +138,7 @@ export const modulBomb = {
       /** Lustro: bomby w locie, przeładowanie, wynik ostatniego zrzutu. */
       stan: () => { const L = ctx.fiz.bomby?.lustro; return L ? { wLocie: L.n, aktywne: L.aktywne, gotowe: [...L.gotowe], wynik: [...L.wynik] } : null; },
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
+      fala(tryb) { S.obraz.trybFali = tryb; },
       stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, audio: S.dzwiek?.stat ?? null, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali, trybDetonacji: S.obraz.trybDetonacji } : null })
     };
   }

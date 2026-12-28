@@ -5,7 +5,7 @@
 // Czas rośnie z liczbą obrotów pętli, warunki w jej wnętrzu go nie skracają.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Continue, If, Loop, abs, clamp, dot, exp, float, floor, int, max, min, mix, normalize, smoothstep, sqrt, step, uint,
+  Break, Continue, If, Loop, abs, clamp, dot, exp, exp2, float, floor, int, length, log2, max, min, mix, normalize, pow, smoothstep, sqrt, step, uint,
   uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { barwaStanu, polmrok } from './gestyLas.js';
@@ -51,11 +51,32 @@ function pcg(ziarno) {
 }
 const los = ziarno => float(pcg(ziarno)).mul(1 / 2 ** 32);
 
+/** Ziarno lasu, którego piksel nie rozdziela na korony: siła zmierzona na obrazkach drzew przy granicy i odstęp pni w pikselach, od którego słabnie. */
+const ZIARNO = { sila: 1.3, od: 0.9 };
+/**
+ * Mnożnik jasności średniej barwy koron, wokół 1. Średnia sama jest gładką plamą i na granicy obrazków widać było koniec lasu.
+ * Losy leżą na kratach pni przypiętych do planety, każda następna dwa razy rzadsza, a cztery próbki na długości piksela dają tyle rozrzutu, ile
+ * kilka koron widocznych naraz, i przy ruchu kamery zmieniają się po jednej. `wzdluz` i `poprzek` jak w `dalekieKorony`.
+ */
+export function ziarnoLasu(faza, komorka, { pos, doOka, poprzek, wzdluz }) {
+  const poziom = zm(float, log2(max(poprzek.mul(2).div(komorka), 1))), dol = zm(float, floor(poziom)), f = zm(float, smoothstep(0, 1, poziom.sub(dol)));
+  const g = zm(vec2, faza.add(pos.xy.div(komorka))), krok = zm(vec2, doOka.xy.div(max(length(doOka.xy), 1e-4)).mul(wzdluz.div(komorka).mul(0.25)));
+  const suma = vec2(0).toVar();
+  for (let l = 0; l < 2; l++) for (let j = 0; j < 4; j++) {
+    const p = zm(vec2, g.add(krok.mul(j - 1.5))), c = zm(vec2, floor(p.sub(floor(p.div(OKRES)).mul(OKRES)).div(exp2(dol.add(l)))));
+    const h = zm(float, los(uint(c.x).mul(uint(OKRES)).add(uint(c.y)).add(uint(dol.add(l)).mul(uint(1 << 24)))));
+    suma[l ? 'y' : 'x'].addAssign(float(1).sub(h.mul(h)));
+  }
+  const odchylka = dot(suma.mul(0.25).sub(2 / 3), vec2(float(1).sub(f), f)).div(sqrt(f.mul(f).add(float(1).sub(f).pow2())));
+  return odchylka.mul(pow(min(1, komorka.mul(ZIARNO.od).div(max(poprzek, 0.01))), 0.8).mul(ZIARNO.sila)).add(1);
+}
+
 // `zmienny`: planeta ma dwa lasy do wyboru, dzisiejszy i gęsty (`gestyLas.js`), więc odstęp pni i krycie są uniformami.
-export function parametryLasu(zmienny = false) {
+/** `staly` — strona miasta: `koniec` to odległość, na której kończą się obrazki. Skraca się, gdy płatu jeszcze nie zasiano. */
+export function parametryLasu(zmienny = false, staly = false) {
   const komorka = zmienny ? uniform(KOMORKA) : KOMORKA, krycie = zmienny ? uniform(KRYCIE) : KRYCIE;
   const gesty = zmienny ? uniform(0) : null;
-  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 }, komorka, krycie, gesty,
+  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 }, komorka, krycie, gesty, koniec: staly ? uniform(DALEKI_LAS) : null,
     ustawGesty: zmienny ? (odstep, tak) => { komorka.value = odstep; krycie.value = krycieKoron(odstep); gesty.value = Number(tak); } : null };
 }
 
@@ -80,7 +101,8 @@ export function ustawFazeLasu(las, s, E, N) {
 // Wynik: barwa koron pomnożona przez krycie i samo krycie.
 export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, gestosc, drzewostan = null, sun, slonce, otoczenie, faktura }) {
   const wynik = vec4(0).toVar(), { komorka } = las, razy = n => komorka.isNode ? komorka.mul(n) : n * komorka;
-  const odKonca = zm(float, dystans.div(DALEKI_LAS).sub(POCZATEK).div(1 - POCZATEK));
+  const KONIEC = las.koniec ? max(las.koniec, 1) : DALEKI_LAS;
+  const odKonca = zm(float, dystans.div(KONIEC).sub(POCZATEK).div(1 - POCZATEK));
   If(gestosc.greaterThan(PROG).and(odKonca.greaterThan(0)), () => {
     const b = zm(vec3, ray.negate());
     // Przyrost wysokości promienia nad stokiem na metr drogi ku oku.
@@ -100,6 +122,7 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
     // Cień sąsiednich koron, tylko w gęstym lesie. Średnia obejmuje też przerwy między wierzchami.
     const cienSasiadow = las.gesty && zm(float, gestosc.mul(las.gesty));
     if (cienSasiadow) srednia.mulAssign(mix(1, 0.82, cienSasiadow));
+    if (las.koniec) srednia.mulAssign(ziarnoLasu(las.faza, komorka, { pos, doOka: b, poprzek, wzdluz }));
     const kk = zm(float, k.mul(k));
     const przekroj = zm(float, sqrt(kk.mul(PROMIEN ** 2 - POLOWA ** 2).add(POLOWA ** 2)).mul(gestosc).mul(las.krycie));
     const wszystko = float(1).sub(exp(przekroj.div(k).negate()));
@@ -175,7 +198,7 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
           const q = zm(vec2, vec2(kolumna, wiersz.add(dj)).add(mix(vec2(ra, rb), vec2(rb, ra), zamiana).mul(0.6)).add(0.2)
               .sub(gs).mul(komorka));
           // W zasięgu obrazków ten buk rysuje jeszcze prawdziwy obrazek.
-          const obrazek = fract01(typ.mul(17.37)).mul(1 - POCZATEK).add(POCZATEK).mul(DALEKI_LAS);
+          const obrazek = fract01(typ.mul(17.37)).mul(1 - POCZATEK).add(POCZATEK).mul(KONIEC);
           const jest = los(grupa).lessThanEqual(gestosc)
             .and(dystans.sub(dot(bs, q).div(bb)).greaterThan(obrazek));
           const bok = bs.x.mul(q.y).sub(bs.y.mul(q.x));

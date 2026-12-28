@@ -35,7 +35,7 @@ test('Migawka niesie moc sprawnych silników i zeruje stary ciąg w skoku i po z
     naped: { wyj: { kinematyka: false }, migawka() {} }
   };
   const ster = () => zbierzKrok(sc, 1 / 60).sterDysz;
-  assert.deepEqual(ster(), { obrot: 1, glowny: 0.5, obroty: 0.8, dopalacz: true, hamowanie: 0 });
+  assert.deepEqual(ster(), { obrot: 1, glowny: 0.5, obroty: 0.8, dopalacz: true, hamowanie: 0, rewers: 0, wstecz: 0 });
   sc.naped.wyj.kinematyka = true;
   assert.equal(ster().glowny, 0);
   sc.naped.wyj.kinematyka = false;
@@ -105,7 +105,7 @@ test('Bez sterowania słychać rdzeń i rufę w osobnych miejscach, raz na cały
   assert.ok(main.koniec && !rdzen.koniec);
 });
 
-test('Kontekst z blokadą autoodtwarzania czeka na pierwszy gest. Pauza, warp i utrata gracza wygaszają jałowy', async () => {
+async function probaKontekstu() {
   const { audio, ok, widok, zrodla, starty } = probaZasilania();
   Object.assign(ok, { sz: { a: [] }, model: { P0: [] } });
   Object.assign(ok.d, { klucz: 'bellator', com: [0, 0, 0], M: { n: 0 } });
@@ -123,6 +123,11 @@ test('Kontekst z blokadą autoodtwarzania czeka na pierwszy gest. Pauza, warp i 
   };
   const klatka = utworzDzwiekNapedu(ctx, okno);
   await new Promise(resolve => setImmediate(resolve));
+  return { audio, ok, okno, ctx, klatka, widok, zrodla, starty, konteksty: () => ile };
+}
+
+test('Kontekst z blokadą autoodtwarzania czeka na pierwszy gest. Pauza, warp i utrata gracza wygaszają jałowy', async () => {
+  const { audio, ok, okno, ctx, klatka, widok, zrodla, starty, konteksty } = await probaKontekstu();
   klatka({}, widok.cam);
   assert.equal(audio.state, 'suspended');
   assert.deepEqual(starty(), []);
@@ -141,9 +146,45 @@ test('Kontekst z blokadą autoodtwarzania czeka na pierwszy gest. Pauza, warp i 
   klatka({}, widok.cam);
   ok.zniszczony = true;
   klatka({}, widok.cam);
-  assert.equal(ile, 1);
+  assert.equal(konteksty(), 1);
   assert.equal(zrodla.length, 8);
   assert.ok(zrodla.every(z => z.koniec && z.loop));
+});
+
+test('Hipercruise ręczny ma niski narastający ryk z rufy bez kopu zapłonu, hamowanie wygasza obie warstwy', async () => {
+  const { audio, okno, ctx, klatka, widok, zrodla, starty } = await probaKontekstu();
+  okno.dispatchEvent(new Event('keydown'));
+  const hiper = { reczny3D: false, state: 'active', speed: 20000, vmax: 600000, gaz: 1 };
+  const stan = { tryb: 'hiper', duch: true, hiper };
+  const krok = () => { audio.currentTime++; klatka(stan, widok.cam); };
+  krok();
+  assert.deepEqual(starty(), []); // Hipercruise odcinka TRAVEL TO i dawny ręczny.
+  hiper.reczny3D = true;
+  krok();
+  assert.deepEqual(starty(), ['reaktor', 'jalowy', 'main', 'dopalacz']);
+  const [, jalowy, main, dodatek] = zrodla;
+  assert.ok(main.loop && dodatek.loop);
+  assert.equal(main.cel.cel, jalowy.cel.cel);
+  assert.equal(main.cel.cel, dodatek.cel.cel);
+  const ton = main.playbackRate.value, glos = main.cel.gain.value, szum = dodatek.cel.gain.value;
+  hiper.speed = 300000;
+  krok();
+  assert.ok(ton < main.playbackRate.value && main.playbackRate.value < 0.9);
+  assert.ok(main.cel.gain.value > glos && dodatek.cel.gain.value > szum);
+  hiper.gaz = 0.5;
+  krok();
+  assert.ok(main.cel.gain.value < glos);
+  assert.equal(zrodla.length, 4);
+  hiper.gaz = 0;
+  krok();
+  assert.ok(main.koniec > audio.currentTime && dodatek.koniec > audio.currentTime);
+  assert.equal(main.cel.gain.value, 0);
+  hiper.gaz = 0.8;
+  krok();
+  assert.deepEqual(starty().slice(4), ['main', 'dopalacz']);
+  ctx.S.pauza = true;
+  krok();
+  assert.ok(zrodla.every(z => z.koniec));
 });
 
 test('Po zgaszeniu MAIN zostaje reaktor, gorący zapłon pomija syk, W nie dubluje zapłonu', () => {

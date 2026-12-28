@@ -18,11 +18,11 @@
 // rozmiar S / M / L / Capital (WEAPON_SIZES). „Ciężkie” = główne, specjalne, hangary i wbudowane; „lekkie” = pomocnicze
 // i rakietowe.
 //
-// POBÓR GNIAZDA [MW]: przypisana broń → jej `energyCost` (src/data/weapons.js — pole dotąd niczym nie egzekwowane),
-// gniazdo bez przypisanej broni → TYPOWA broń: mediana `energyCost` broni jego typu i rozmiaru (bez broni tylko-NPC
-// i myśliwców; rozmiar bez broni → najbliższy mniejszy, potem większy), gniazdo puste (weapon '') → 0. Rakiety nie
-// mają `energyCost` (zasila je amunicja) — wyrzutnia bierze MISSILE_MOUNT_MW (podajnik, naprowadzanie); hangar —
-// mediana broni hangarowych (5).
+// POBÓR GNIAZDA [MW]: przypisana broń → jej `energyCost` (src/data/weapons.js),
+// gniazdo bez przypisanej broni → TYPOWA broń: mediana `energyCost` broni jego typu i rozmiaru (bez broni tylko-NPC,
+// myśliwców i wariantów fabrycznych konkretnych kadłubów). Rozmiar bez broni → najbliższy mniejszy, potem większy.
+// Gniazdo puste (weapon '') → 0. Rakiety bez `energyCost` pobierają MISSILE_MOUNT_MW (podajnik, naprowadzanie).
+// Hangar — mediana broni hangarowych (5).
 //
 // TARCZA (rozstrzygnięcie etapu 2): generator tarczy jest urządzeniem okrętu, nie modułem kreatora — pole obejmuje cały
 // obrys, więc pobór rośnie z powierzchnią jak utrzymanie: SHIELD_UPKEEP_SHARE · utrzymanie. Stoi w kolejce priorytetów
@@ -205,13 +205,13 @@ const median = (a) => {
 };
 
 /**
- * Typowy pobór gniazda [MW] na typ i rozmiar: mediana `energyCost` broni (bez tylko-NPC i myśliwców); rozmiar bez
+ * Typowy pobór gniazda [MW] na typ i rozmiar: mediana `energyCost` broni ogólnego użytku. Rozmiar bez
  * broni → najbliższy mniejszy z bronią, potem większy; rakietowe — MISSILE_MOUNT_MW.
  */
 export const TYPICAL_MOUNT_MW = (() => {
   const by = {};
   for (const w of Object.values(MASTER_WEAPONS)) {
-    if (w.npcOnly || w.mountType === 'fighter') continue;
+    if (w.npcOnly || w.factoryVariant || w.mountType === 'fighter') continue;
     const slot = w.mountType === 'special_missile' ? 'special' : w.mountType;
     const e = weaponPowerMW(w.id);
     if (!MOUNT_SLOTS.includes(slot) || !(e > 0) || !WEAPON_SIZE_RANK[w.size]) continue;

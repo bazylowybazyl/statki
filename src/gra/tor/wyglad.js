@@ -1,19 +1,8 @@
 // WYGLĄD KOLEI NA EKRANIE (moduł czysty): barwy, pismo i skala panelu, napisu przejazdu, tablicy rozjazdu i znacznika. Interfejs gry jest jeden, a frakcje różni tylko kolor: arkusze są pisane
-// barwami Marsa, okręt Terra Novy zamienia je na swoje (`przebarw`). Bez ramek i bez rozmytego tła, czytelność na jasnym ringu daje ciemna obwódka liter (`OBWODKA`).
-//
-// AGENT: to zastępstwo za nowy interfejs gry, dopóki nie ma go w gicie. Nazwy i znaczenie funkcji są takie same jak tam, więc gdy `src/gra/interfejs/arkusz.js`, `barwy.js` i `kroj.js` wejdą do
-// repozytorium: `U` i `ciecie` brać z `arkusz.js`, `przebarw`, `biezaceBarwy` i `barwyOkretu` z `barwy.js`, `napis` z `kroj.js`, a `ustawBarwy` w `modul.js` skreślić (barwy ustala wtedy interfejs, po
-// starcie kolei, dlatego `arkuszBarw` sprawdza je przy każdym pokazaniu). Zostają tu `SKALA`, `OBWODKA`, `KLAWISZ` i `arkuszBarw`. Test `tor21Panel` porównuje barwy z `barwy.js`, gdy ten plik już jest.
+// barwami Marsa, interfejs zamienia je na barwy okrętu gracza. Czytelność na jasnym ringu daje ciemna obwódka liter (`OBWODKA`).
 import { STYLE_KROJU, odcinkiZnaku, ulozNapis } from '../../3d/propaganda/kroj.js';
-
-/** Barwa wzorca (Mars) → Terra Nova: granat zamiast karmazynu, złoto zamiast żaru. */
-export const NA_TERRA_NOVE = Object.freeze({ '#ff9a3c': '#ebbc56', '#ff952f': '#ffdb85', '#ee5c0c': '#e9a63a', '#fff4ec': '#fbf6ea', '#d9b3a7': '#afc3d5', '#4a0b18': '#162e48', '#160408': '#070e17', '#0a0305': '#05080c' });
-let barwy = 'mars';
-/** Barwy okrętu z rejestru modeli: Mars ma swoje, reszta lata w barwach Terra Novy. */
-export const barwyOkretu = (model) => (model?.mars ? 'mars' : 'tn');
-export const ustawBarwy = (id) => (barwy = id === 'mars' ? 'mars' : 'tn');
-export const biezaceBarwy = () => barwy;
-export const przebarw = (css) => (barwy === 'mars' ? css : css.replace(/#[0-9a-f]{6}(?![0-9a-f])/g, (c) => NA_TERRA_NOVE[c] ?? c));
+import { biezaceBarwy, przebarw } from '../interfejs/barwy.js';
+export { barwyOkretu, biezaceBarwy, przebarw, ustawBarwy } from '../interfejs/barwy.js';
 
 /** Wymiar w jednostkach interfejsu: ekran ma ich 1080 na wysokość i co najmniej 1900 na szerokość. `SKALA` stoi w regule każdego elementu kolei. */
 export const U = (v) => `calc(${v}*var(--u))`;

@@ -224,7 +224,7 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   uuid się nie powtarza. Strażnik `tests/tslUuid.test.mjs` (`TSL_UUID_BEZ_LATY=1` — przypadki skażenia padają), A/B
   w przeglądarce `node scripts/webgpu/tsl-uuid-gra.mjs [--tryb demo|gra] [--naprawa 0] [--czekaj 0]`.
 
-- **Pułapka r183 z bitwy w głębi (2026-10-19):** (39) zagnieżdżone `select` POZA `Fn` (np. w `positionNode` złożonym z wyrażeń) budują się jako if / else, a węzeł wspólny dla dwóch gałęzi (szerokość kwadu użyta i w billboardzie, i w kwadzie kierunkowym; `modelViewMatrix` pierwszy raz potrzebny w jednej gałęzi) dostaje wartość tylko w gałęzi, w której zbudował się pierwszy — druga czyta zmienną nieprzypisaną, BEZ błędu (smugi i wiązki bitwy w głębi miały zerową szerokość, błyski z tego samego pierścienia się rysowały). Wierzchołki z rozgałęzieniami: `Fn` z jawnymi zmiennymi przypisanymi przed rozgałęzieniem (`const w = float(0).toVar(); w.assign(…)`), varyingi przez `varyingProperty(…).assign(…)`, wybór rodzaju mnożeniem przez maski 0 / 1 (`step`) zamiast `select` — wzór `buildEventGraph` (`src/3d/warBackdrop/warBackdropTSL.js`). Sprawdzanie: WGSL z Node (wzór w `tests/warBackdrop.test.mjs`) — zmienna przypisana w jednej gałęzi `if`, czytana poza nią.
+- **Pułapka r183 z bitwy w głębi (2026-10-19):** (39) zagnieżdżone `select` POZA `Fn` (np. w `positionNode` złożonym z wyrażeń) budują się jako if / else, a węzeł wspólny dla dwóch gałęzi (szerokość kwadu użyta i w billboardzie, i w kwadzie kierunkowym; `modelViewMatrix` pierwszy raz potrzebny w jednej gałęzi) dostaje wartość tylko w gałęzi, w której zbudował się pierwszy — druga czyta zmienną nieprzypisaną, BEZ błędu (smugi i wiązki bitwy w głębi miały zerową szerokość, błyski z tego samego pierścienia się rysowały). Wierzchołki z rozgałęzieniami: `Fn` z jawnymi zmiennymi przypisanymi przed rozgałęzieniem (`const w = float(0).toVar(); w.assign(…)`), varyingi przez `varyingProperty(…).assign(…)`, wybór rodzaju mnożeniem przez maski 0 / 1 (`step`) zamiast `select` — wzór `buildEventGraph` (`src/3d/warBackdrop/warBackdropTSL.js`). Sprawdzanie: WGSL z Node (wzór w `tests/warBackdrop.test.mjs`) — zmienna przypisana w jednej gałęzi `if`, czytana poza nią. Szuka jej `bledyPrzypisan(kod)` z `tests/helpers/wgslPrzypisania.mjs`.
 
 - **Pułapka r183 z elektrowni KOREK (2026-10-22):** (40) `getNodeType` węzłów TSL nie pamięta wyniku, a `.toVar()` pyta
   o typ węzeł źródłowy — graf z wieloma WSPÓŁDZIELONYMI węzłami (kontekst światła używany przez kilkanaście gałęzi
@@ -314,7 +314,14 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
 - **Pułapka r183 z czarnych plam na Merkurym (2026-12-24):** (50) materiał z własnym `vertexNode` dostaje w pikselu `positionView`
   odtworzone z rzutu (`cameraProjectionMatrixInverse · clipSpace`), nie z wierzchołka. Z daleka z / w gubi odległość: bliska 59 m,
   100 tys. km i błąd 14 tys. km. Dotyczy wszystkiego, co z niego liczy (`pozycjaWzglOka`). Pozycję bierz z własnego varyingu
-  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`).
+  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`) albo zmień sam rzut:
+  nadpisane `setupModelViewProjection` materiału zostawia `positionView` z wierzchołka (wzór `zGlebiaCiala`, `src/3d/glebiaCial.js`; osobny klucz programu).
+  Wynik nadpisanej metody ma być samym wyrażeniem: `toVar()` i `assign()` trafiają w kodzie wierzchołka PRZED `positionNode`, więc rzut bierze
+  pozycję sprzed jego zmiany, bez błędu (powłoka powietrza Ziemi zapadła się do gruntu i wystawała rombami). Sprawdzenie w WGSL: `v_positionView =`
+  po ostatnim `positionLocal =` (test `glebiaCial`).
+- **Pułapki r183 z ognia (2026-12-28):** (51) siatka z `setIndirect` i `instanceCount` 0 nie rysuje się wcale, bez błędu. (52) MSAA liczy piksel w jego środku,
+  także poza trójkątem: varying cienkiej siatki wychodzi daleko poza zakres. Klamruj go, inaczej zostają czarne kropki i błyski. (53) `If(w, () => f())` bez klamer
+  daje zmienną typu `void`, a shader pada dopiero w przeglądarce. Pisz `() => { f(); }`.
 
 ## Rozgrzewka pipeline'ów (`Core3D.warmup`)
 

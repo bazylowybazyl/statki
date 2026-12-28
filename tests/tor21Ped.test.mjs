@@ -8,7 +8,7 @@ import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { SKRAJNIA_TORU, utworzTrase21 } from '../src/game/tor21/trasa21.js';
 import { utworzKamere, krokKamery } from '../src/gra/kamera.js';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
-import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from '../src/gra/tor/pedToru.js';
+import { SILA_PEDU, krokPedu, migawkaToru, utworzPed } from '../src/gra/tor/pedToru.js';
 import { SMUGI_PEDU, utworzPedObraz } from '../src/3d/tor21/pedObraz21.js';
 import { WARIANT_INSTANCJI } from '../src/3d/rozgrzewka.js';
 
@@ -27,9 +27,8 @@ function przejazd(fps, sila, co, hamujOd = Infinity) {
   return P;
 }
 
-test('przełącznik: na żywo, domyślnie mocny, trzy siły', () => {
-  assert.equal(PRZELACZNIK_PEDU.tryb, 'naZywo'); assert.equal(PRZELACZNIK_PEDU.domyslna, 'mocny');
-  assert.deepEqual(PRZELACZNIK_PEDU.opcje.map((q) => SILA_PEDU[q.wartosc]), [0, .5, 1]);
+test('pęd na torze jest mocny', () => {
+  assert.equal(utworzPed().sila, SILA_PEDU.mocny);
 });
 
 test('ładowanie poprzedza każdy kop, kop ma szczyt, hamowanie jest jedno, a w tunelu zostaje cisza', () => {

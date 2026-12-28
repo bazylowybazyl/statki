@@ -12,7 +12,7 @@ import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { modulStoczni } from '../src/gra/stocznia/modul.js';
 import { modulToru } from '../src/gra/tor/modul.js';
-import { PRZELACZNIK_TORU, opisJazdy, otworzPrzerwe } from '../src/gra/tor/stanToru.js';
+import { opisJazdy, otworzPrzerwe } from '../src/gra/tor/stanToru.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { naObwodzie } from '../src/game/tor21/trasa21.js';
 import { MODELE_SZKIELETU, plikiModelu } from '../src/okrety-szkielet/modele.js';
@@ -30,7 +30,7 @@ const element = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add()
 async function gra(k) {
   const siec = globalThis.fetch; globalThis.fetch = async (u, ...r) => (String(u).startsWith('file:') ? new Response(readFileSync(new URL(String(u)))) : siec(u, ...r)); globalThis.ProgressEvent ??= class {};
   globalThis.document = { createElement: element, body: element(), head: element() };
-  const R = utworzRejestr({ magazyn: { getItem: (n) => (n === 'hullfall.gra.przelaczniki' ? JSON.stringify({ [PRZELACZNIK_TORU.poleZapisu]: 'wlaczony' }) : null), setItem() {} } }); R.dodaj(PRZELACZNIK_TORU);
+  const R = utworzRejestr();
   const mapa = zbudujDuzyUklad(1, 'wyl'), we = wejscieStoczni(mapa, [], 'C'); otworzPrzerwe(R, we); const uklad = ukladStoczni(we), p = plikiModelu(k), o = uklad.droga.orbita;
   const model = daneModelu(json(p.szkielet), json(p.plyty), parsujGlb(plik(p.glb)), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, nazwa: MODELE_SZKIELETU[k].nazwa, rzadki: existsSync(`.${p.rzadki.szkielet}`) ? { sj: json(p.rzadki.szkielet), pj: json(p.rzadki.plyty) } : null });
   const sc = new ScenaSzkieletu({ [k]: model }, { szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace', zderzenia: 'kruche', gracz: k, kukly: [] }); sc.wnetrznosci.ustaw(true); sc.ustawTarcze(true); sc.naped = utworzNapedSceny(sc);

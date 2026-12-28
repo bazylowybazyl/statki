@@ -58,17 +58,31 @@ const TERRA_NOVA = Object.freeze({
   }
 });
 
+/** Złomiarze: grafit i stal, żółć ostrzegawcza na klawiszach i aktywnych układach. */
+const ZLOMIARZE = Object.freeze({
+  dokladnie: Object.freeze({
+    'ff952f': 'ffd365', 'ee5c0c': 'e0a31f', 'ff8f2c': 'ffd365', 'ef5f0e': 'e0a31f', 'ff9a3c': 'ffbf32',
+    'ff7d1f': 'e0a31f', 'ffb55e': 'ffcf66', 'c24a0c': 'ab7717', 'c93a55': 'a2aab0', 'a02239': '636a70',
+    'ff47a3': '65d6d4', 'ff7fc0': '9aeae8', '6b1638': '234c54'
+  }),
+  zamien(L, c, H) {
+    if (H >= 34 && H < 100 && c > 0.1) return [L + (0.82 - L) * 0.25, c, 81];
+    return [L, Math.min(c * 0.25, 0.014), 245];
+  }
+});
+
 /** Frakcja → zamiana barw (null: barwy wzorca). */
-export const ZESTAWY = Object.freeze({ mars: null, tn: TERRA_NOVA });
+export const ZESTAWY = Object.freeze({ mars: null, tn: TERRA_NOVA, zlomiarze: ZLOMIARZE });
 
 /** Światło i tło scen 3D interfejsu: zbrojownia (środek i brzeg tła, światło boczne i od spodu, obręcz wybranego gniazda), ikony broni (cień, światło boczne), mgławica mapy. */
 const SCENY = Object.freeze({
   mars: Object.freeze({ id: 'mars', tlo: [[0.021, 0.0066, 0.0088], [0.0024, 0.0012, 0.0016]], bok: [0xff6a4a, 1.15], spod: [0xc4d2ee, 1.7], wybrana: '#ff6a10', ikona: [0x402028, 0xff7a4a, 2.4], mgla: [0.016, 0.011, 0.014] }),
-  tn: Object.freeze({ id: 'tn', tlo: [[0.0088, 0.0166, 0.0305], [0.0011, 0.0018, 0.0031]], bok: [0x86b4ff, 1.35], spod: [0xffe2b4, 1.5], wybrana: '#ffb21a', ikona: [0x1e2c44, 0x8db8ff, 1.9], mgla: [0.0085, 0.0125, 0.0205] })
+  tn: Object.freeze({ id: 'tn', tlo: [[0.0088, 0.0166, 0.0305], [0.0011, 0.0018, 0.0031]], bok: [0x86b4ff, 1.35], spod: [0xffe2b4, 1.5], wybrana: '#ffb21a', ikona: [0x1e2c44, 0x8db8ff, 1.9], mgla: [0.0085, 0.0125, 0.0205] }),
+  zlomiarze: Object.freeze({ id: 'zlomiarze', tlo: [[0.017, 0.019, 0.021], [0.0015, 0.0017, 0.0019]], bok: [0xffc64a, 1.2], spod: [0xd6e3f0, 1.5], wybrana: '#e0a31f', ikona: [0x282b30, 0xffc64a, 2], mgla: [0.015, 0.014, 0.012] })
 });
 
-/** Frakcja okrętu z rejestru modeli (`MODELE_SZKIELETU`): okręty Marsa mają pole `mars`, reszta lata w barwach Terra Novy. */
-export const barwyOkretu = (model) => (model?.mars ? 'mars' : 'tn');
+/** Frakcja okrętu gracza wyznacza barwy interfejsu i skład rezerwy pod G. */
+export const barwyOkretu = (model) => (model?.mars ? 'mars' : model?.zlomiarze ? 'zlomiarze' : 'tn');
 
 let id = 'mars', zestaw = null, pamiec = new Map();
 const PAMIECI = new Map();
@@ -111,6 +125,7 @@ export const B = Object.freeze({
 /** Strony konfliktu — wspólne dla wszystkich frakcji. */
 export const STRONA = Object.freeze({ wrog: '#ff5145', swoj: '#4fdc8c', neutralny: '#62b2ff', wrak: '#c9c3b5' });
 export const STRONA_N = Object.freeze({ wrog: 'Wróg', swoj: 'Swój', neutralny: 'Neutralny', wrak: 'Wrak' });
+export const TARCZA_ZNAKU = '#55bfff';
 /** Złote łuki namierzonego celu i klasy broni — wspólne. */
 export const ZLOTO = '#ffb84a';
 export const BARWA_KLASY = Object.freeze({ main: '#ffb55e', special: '#ff5fae', missile: '#fff0e6', aux: '#8fd0dc' });

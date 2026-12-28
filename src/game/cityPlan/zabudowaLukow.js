@@ -113,7 +113,7 @@ export function zabudujStrefeLukami(strefa, { ziarno = 0, pierzeje = [], wieze =
     const przed = budynki.length;
     const wagi = P.klasyRzedow[Math.min(rzad, P.klasyRzedow.length - 1)];
     pierscienie.forEach((r, kp) => {
-      const biegi = front && rzad === 0 ? biegiFrontu(liniaZabudowy(r.p, P), front) : liniaZabudowy(r.p, P);
+      const biegi = front && rzad === 0 ? biegiFrontu(liniaZabudowy(r.p, P, P.narozaUlic ? narozeUlic(front) : null), front) : liniaZabudowy(r.p, P);
       biegi.forEach((bieg, kb) => wypelnijBieg(bieg, rzad, kp * 64 + kb, wagi));
     });
     if (budynki.length === przed) break;
@@ -263,7 +263,7 @@ function kolejnoscKlas(wagi, h, zapasowe = ['w', 'n', 'h']) {
  * zaokrąglenia w narożach wypukłych; naroża wklęsłe i zbyt ostre (albo bez miejsca na łuk) przerywają linię. `gladki` —
  * pierścień bez żadnego naroża (koło, elipsa).
  */
-export function liniaZabudowy(p0, P = ZABUDOWA_LUKOW) {
+export function liniaZabudowy(p0, P = ZABUDOWA_LUKOW, zaokraglac = null) {
   const p = [];
   for (const q of p0) { const o = p[p.length - 1]; if (!o || Math.hypot(q[0] - o[0], q[1] - o[1]) > 0.02) p.push([q[0], q[1]]); }
   if (p.length > 2 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) <= 0.02) p.pop();
@@ -298,6 +298,7 @@ export function liniaZabudowy(p0, P = ZABUDOWA_LUKOW) {
     if (th <= 0 || th > P.ostreNaroze) continue;
     const Ein = kraw[(j - 1 + m) % m], Eout = kraw[j];
     if (Ein.wklesla || Eout.wklesla) continue;
+    if (zaokraglac && !zaokraglac(punktNa(Ein, Ein.L - Math.min(24, 0.5 * Ein.L)), punktNa(Eout, Math.min(24, 0.5 * Eout.L)))) continue;
     const tg = Math.tan(th / 2);
     const r = Math.min(P.promien[1], (P.styczna * Math.min(Ein.L, Eout.L)) / tg);
     if (r < P.promien[0]) continue;
@@ -332,6 +333,12 @@ export function liniaZabudowy(p0, P = ZABUDOWA_LUKOW) {
   if (biez.length > 1) biegi.push(lamana(biez, false));
   return biegi;
 }
+
+/**
+ * Naroże między dwiema ULICAMI (`parametry.narozaUlic`, city builder): zaokrągla się tylko tam, gdzie po obu stronach
+ * naroża jest front (próbka 24 m od naroża — pas frontu ma 15 m głębokości i zahacza o boczną granicę strefy). Na końcu drogi linia dobiega prosto do granicy strefy — dom nie odkręca się od ulicy.
+ */
+const narozeUlic = (front) => (A, B) => odlKsztaltu(front, A[0], A[1]) <= 0.05 && odlKsztaltu(front, B[0], B[1]) <= 0.05;
 
 /**
  * Kawałki biegów linii zabudowy, które leżą we `front` (kształt; próbki co 1 m): bieg zamknięty cały we froncie zostaje,

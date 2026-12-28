@@ -76,9 +76,11 @@ function planetaWSzybie(P, R) {
  *   otoczenie(R, P) — opcjonalnie: co jeszcze widać w odbiciu (ulica pod oranżerią, hala) → vec3,
  *   slonecznosc — opcjonalnie: 0…1, ile Słońca dochodzi do szyby poza cieniem planet (cień własny budynku),
  *   pekniecie — opcjonalnie: vec4 (linia pęknięcia 0…1, zmatowienie 0…1, …) — biały, matowy ślad na szkle,
+ *   swiat — opcjonalnie: szkło na planecie w miejsce kosmosu: { niebo(R, P) → vec3 (całe odbicie: niebo i okolica),
+ *           slonce vec3 (barwa światła × jego widoczność), sufitSlonca (największa jasność odblasku) }, bez pęknięć,
  *   okret — szyba okrętu: pod dachem bramy i w doku bez odblasku Słońca i nieba, za to z lampami ringu w odbiciu (F2 „Światło tylko ze źródeł”).
  */
-export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null, pekniecie = null, okret = false }) {
+export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null, pekniecie = null, swiat = null, okret = false }) {
   const U = NASTAWY_SZKLA;
   return Fn(() => {
     // pochodne normalnej na początku, przed gałęziami (widoczność Słońca je ma)
@@ -107,13 +109,13 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const przepuszcza = vec3(0).toVar(); przepuszcza.assign(exp(log(max(T, 0.02)).div(cosT)));
     const jasno = float(0).toVar(); jasno.assign(dot(przepuszcza, LUM));
 
-    const wid = vec3(0).toVar(); wid.assign(widocznoscSlonca3D(p));
+    const wid = vec3(0).toVar(); wid.assign(swiat ? swiat.slonce : widocznoscSlonca3D(p));
     const lum = float(0).toVar(); lum.assign(luminancjaWidocznosci(wid));
     const wCieniu = mix(U.umbra, float(1.0), lum);
 
     // odbicie: niebo, planeta i to, co poda budynek
     const wOdbiciu = vec3(0).toVar();
-    wOdbiciu.assign(nieboWSzybie(R).mul(U.niebo).mul(wCieniu).add(planetaWSzybie(p, R).mul(U.planeta)));
+    wOdbiciu.assign(swiat ? swiat.niebo(R, p) : nieboWSzybie(R).mul(U.niebo).mul(wCieniu).add(planetaWSzybie(p, R).mul(U.planeta)));
     const zRingu = vec3(0).toVar();        // światło lamp ringu na pokruszonym szkle okrętu
     if (okret) {
       const cien = cienRinguNaOkret(p, n), pole = poleRingu(p, lum);
@@ -129,7 +131,7 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const h = normalize(l.add(V));
     const nh = float(0).toVar(); nh.assign(max(dot(n, h), 0.0));
     const nl = float(0).toVar(); nl.assign(max(dot(n, l), 0.0));
-    const katSlonca = clamp(C.slonce.w.div(max(length(C.slonce.xyz), 1.0)), 0.002, 0.06);
+    const katSlonca = swiat ? float(0.0047) : clamp(C.slonce.w.div(max(length(C.slonce.xyz), 1.0)), 0.002, 0.06);
     const ch = float(chropowatosc).mul(chropowatosc).add(katSlonca.mul(0.5));
     const a2 = float(0).toVar(); a2.assign(clamp(ch.mul(ch).add(zmiennosc.mul(0.5)), 1e-6, 0.25));
     const mian = nh.mul(nh).mul(a2.sub(1.0)).add(1.0);
@@ -138,12 +140,12 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
     const mSz = nh.mul(nh).mul(sz2 - 1).add(1.0);
     const szeroka = float(sz2).div(max(mSz.mul(mSz).mul(Math.PI), 1e-7)).mul(0.012);
     const brama = smoothstep(0.0, 0.06, nl);
-    let slonce = min(D.mul(0.25).mul(F).mul(brama), U.sufitSlonca).add(szeroka.mul(nl)).mul(U.slonce);
+    let slonce = min(D.mul(0.25).mul(F).mul(brama), swiat ? float(swiat.sufitSlonca) : U.sufitSlonca).add(szeroka.mul(nl)).mul(U.slonce);
     if (slonecznosc) slonce = slonce.mul(slonecznosc);
 
     // własna barwa: cienka warstwa odcienia oświetlona Słońcem i planetą — na czarnym tle ledwie ją widać
     const pelnia = abs(dot(n, l)).mul(slonecznosc ? slonecznosc : 1.0);
-    const barwa = przepuszcza.mul(jasno.oneMinus()).mul(0.030).mul(wid.mul(pelnia).add(C.poswiataBarwa.mul(0.02)));
+    const barwa = przepuszcza.mul(jasno.oneMinus()).mul(0.030).mul(swiat ? wid.mul(pelnia) : wid.mul(pelnia).add(C.poswiataBarwa.mul(0.02)));
 
     const kolor = wOdbiciu.mul(F).add(wid.mul(slonce)).add(barwa);
     const alfa = clamp(float(1.0).sub(jasno.mul(F.oneMinus())), 0.02, 0.98);
@@ -185,15 +187,16 @@ export function normalnaSwiata() {
  * `L` — węzeł vec3 kierunku ku Słońcu; `N`, `P` — domyślnie normalna siatki i pozycja względem oka.
  * `pekniecie()` — opcjonalnie: węzeł vec4 (linia, zmatowienie, przechył kawałka x i y) — szyby, które się tłuką (okręty). Tylko one
  * biorą cień i światło ringu, bo szyby stojące na ringu mają własne (`slonecznosc`, `otoczenie`).
+ * `swiat` — szkło na planecie: własne niebo i Słońce (opis przy `szkloTSL`).
  * `widok(mat)` — opcjonalny hak ośrodka (atmosfera planety): dostaje materiał z wynikiem NIEpomnożonym przez alfę.
  */
 export function materialSzkla({ nazwa = 'szkło', L, N = null, P = null, odcien, przydymienie = 0, sila = 1, sufit = 0.4,
-  chropowatosc = 0.05, otoczenie = null, slonecznosc = null, pekniecie = null, widok = null }) {
+  chropowatosc = 0.05, otoczenie = null, slonecznosc = null, pekniecie = null, swiat = null, widok = null }) {
   const mat = ustawMieszanieSzkla(new THREE.MeshBasicNodeMaterial());
   mat.name = nazwa;
   const wezel = v => (Array.isArray(v) ? vec3(...v) : typeof v === 'number' ? float(v) : v);
   const tafla = (n, slad) => szkloTSL({ N: n, P: P ?? pozycjaWzglOka(), L, odcien: wezel(odcien), przydymienie: wezel(przydymienie),
-    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc, pekniecie: slad, okret: !!pekniecie });
+    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc, pekniecie: slad, swiat, okret: !!pekniecie });
   const szyba = !pekniecie ? tafla(N ?? normalnaSwiata(), null) : Fn(() => {
     const k = vec4(0).toVar(); k.assign(pekniecie());
     // kawałki popękanej tafli siedzą odrobinę krzywo, więc każdy odbija inny skrawek nieba

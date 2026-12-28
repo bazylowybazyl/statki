@@ -34,10 +34,11 @@ export function niezmiennaPozycja(m) {
   return m;
 }
 
-/** Materiał bazowy przebiegu: wierzchołek kadłuba, bez barwy. Okręt dostaje lekką kopię ze swoimi wartościami. */
-export function materialGlebi(positionNode) {
+/** Materiał bazowy przebiegu: wierzchołek kadłuba, bez barwy; `wytnij` — wariant z dziurami w płytach (odrzuca piksele jak kadłub). Okręt dostaje lekką kopię ze swoimi wartościami. */
+export function materialGlebi(positionNode, wytnij = null) {
   const m = new THREE.MeshBasicNodeMaterial();
-  m.name = 'statkiSzkielet/głębia płyt';
+  m.name = wytnij ? 'statkiSzkielet/głębia płyt (z dziurami)' : 'statkiSzkielet/głębia płyt';
+  if (wytnij) m.colorNode = wytnij;
   m.side = THREE.DoubleSide;
   m.colorWrite = false;
   m.positionNode = positionNode;
@@ -58,6 +59,9 @@ export class GlebiaKadluba {
     this.P = P; this.zasoby = zasoby;
     this.material = klonZHakami(zasoby.materialGlebi);
     this.material.uniforms = P.u;
+    // odrzucanie pikseli odbiera karcie wczesny test głębi, więc ten wariant dostaje dopiero okręt z dziurą w poszyciu
+    this.zDziurami = klonZHakami(zasoby.materialGlebiDziur);
+    this.zDziurami.uniforms = P.u;
     const s = this.siatka = new THREE.Mesh(k.geometry, this.material);
     s.name = 'płyty (sama głębia)';
     s.renderOrder = KOLEJNOSC;
@@ -80,6 +84,8 @@ export class GlebiaKadluba {
   ustaw(px) {
     const s = this.siatka;
     if (s.geometry !== this.kadlub.geometry) s.geometry = this.kadlub.geometry;
+    const m = this.P.slady?.dziury ? this.zDziurami : this.material;
+    if (s.material !== m) s.material = m;
     const wlacz = this.zasoby.glebiaGotowa && px >= GLEBIA_OD_PX * (s.visible ? POWROT : 1);
     if (wlacz === s.visible) return;
     s.visible = wlacz;
@@ -89,5 +95,5 @@ export class GlebiaKadluba {
   /** Materiał kadłuba dla wyglądu `m`: przy włączonym przebiegu kopia bez zapisu głębi. */
   ustawMaterial(m) { this.kadlub.material = this.siatka.visible ? this.pary.get(m) : m; }
 
-  zwolnij() { this.P.G.siatki?.delete(this.siatka); this.material.dispose(); }
+  zwolnij() { this.P.G.siatki?.delete(this.siatka); this.material.dispose(); this.zDziurami.dispose(); }
 }

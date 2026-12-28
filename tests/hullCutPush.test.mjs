@@ -1,7 +1,8 @@
 // Rzaz z pędem (HullBodies.cutSegment z opts.push — Hexlance, 2026-09-29): dawniej węzły rzazu ginęły
 // w miejscu, więc odłamki i odcięte części „wisiały” przy kadłubie. Teraz odłamki (prędkość węzła →
 // onNodeDebris) lecą wzdłuż toru, a kadłub dostaje impuls w środku masy rzazu (ruch i obrót ENCJI —
-// gra całkuje ruch encji); odcięte części dziedziczą go przy rozpadzie. Bez opts.push — jak dawniej.
+// gra całkuje ruch encji); odcięte części dziedziczą go przy rozpadzie. Bez opts.push kadłub nie dostaje nic,
+// a blacha tylko wysuwa się z wyrwy (1,5 komórki na sekundę — onNodeDebris).
 // node --test tests/hullCutPush.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,7 +128,7 @@ test('rzaz wzdłuż i ukośnie: wręgi nad szczeliną pękają, połowa odpada, 
   }
 });
 
-test('bez opts.push — jak dawniej: węzły giną w miejscu, kadłub bez impulsu; rzaz z pędem bez Math.random', () => {
+test('bez opts.push: blacha tylko wysuwa się z wyrwy, kadłub bez impulsu; rzaz z pędem bez Math.random', () => {
   const e = npcAt(0, 0);
   const f = npcAt(0, 0);
   HullBodies.createHull(e, plate(600, 300));
@@ -137,7 +138,13 @@ test('bez opts.push — jak dawniej: węzły giną w miejscu, kadłub bez impuls
     const k0 = HullBodies.cutSegment(e, 150, -400, 150, 400, 35);
     assert.ok(k0 > 20);
     assert.equal(e.vx, 0); assert.equal(e.vy, 0); assert.equal(e.angVel, 0);
-    assert.ok(debris.every((d) => Math.abs(d.vx) < 1e-9 && Math.abs(d.vy) < 1e-9), 'odłamki z prędkością kadłuba (0)');
+    // Węzły stały w miejscu, więc puszcza ostatni spaw: każdy odłamek dokładnie 1,5 komórki na sekundę, bez kierunku toru.
+    const wysuw = 1.5 * e.beamHull.body.cellSize;
+    assert.equal(debris.length, k0);
+    assert.ok(debris.every((d) => Math.abs(Math.hypot(d.vx, d.vy) - wysuw) < 1e-6), 'odłamki tylko wysuwają się z wyrwy');
+    assert.ok(wysuw < 0.1 * HULL_BODY_CONFIG.cutDebrisSpeed, 'dużo wolniej niż rzaz z pędem');
+    const wzdluz = debris.reduce((a, d) => a + d.vy, 0) / debris.length;
+    assert.ok(Math.abs(wzdluz) < 0.5 * wysuw, `bez wspólnego kierunku wzdłuż toru (${wzdluz.toFixed(1)} j/s)`);
     const random = Math.random;
     Math.random = () => { throw new Error('Math.random w rzazie z pędem'); };
     try {

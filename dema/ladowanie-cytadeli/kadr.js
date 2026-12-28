@@ -1,7 +1,7 @@
 import { Vector3, Quaternion, Matrix4, Raycaster } from 'three/webgpu';
 import { KAMERA_GRY, utworzKamere, ustawOkno, kolko, przelaczTryb, obroc, przesun, krokKamery } from '../../src/gra/kamera.js';
 import { clamp, probka, smooth, mix } from '../planeta-seamless/pole.js';
-import { MAPA } from './skaner.js';
+import { MAPA, SLONCE_LADOWISKA } from './skaner.js';
 import { WIATR_MS } from '../planeta-seamless/poleChmur.js';
 
 export const USTAWIENIE = 3.6;
@@ -29,7 +29,7 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
   const pionKadru = new Vector3(0, 0, 1), prawo = new Vector3(1, 0, 0);
   let azymut = 0, elewacja = 0, fovGruntu;
   const mapa = { ...MAPA }, promien = new Raycaster(), teren = {};
-  const podKursorem = {}, promienMapy = new Vector3();
+  const podKursorem = {}, podIglica = {}, promienMapy = new Vector3();
   let kotwica = null;
   let w, h, mala, skala = 1, odleglosc, skalaCelu = 1, inspekcja = 0;
 
@@ -127,14 +127,25 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
     geografia(m.lon, m.lat, q);
     orientacjaCelu.copy(q);
     cel.copy(Z).multiplyScalar(R + m.wysokosc);
-    swiatlo.lerp(v.copy(Z).multiplyScalar(0.61).addScaledVector(E, -0.75).addScaledVector(N, 0.24), ruch).normalize();
+    const [sx, sy, sz] = SLONCE_LADOWISKA;
+    if (stan.doba && stan.miasto.zalozone === m) {
+      // Miasto stoi: na mapie świeci prawdziwe Słońce jego doby, a z bliska to samo światło co w budowie (nocą księżyc).
+      swiatlo.fromArray(stan.doba.slonce).lerp(v.fromArray(stan.doba.swiatlo), ruch).applyQuaternion(q).normalize();
+      stan.przyMiescie = ruch;
+    } else swiatlo.lerp(v.copy(Z).multiplyScalar(sz).addScaledVector(E, sx).addScaledVector(N, sy), ruch).normalize();
     const luk = f.d / R;
     kier.copy(q).multiply(kat.setFromAxisAngle(os, -luk));
     pion.set(0, 0, 1).applyQuaternion(kier);
     const pulap = m.wysokosc + f.h;
     podstawa.copy(pion).multiplyScalar(R + pulap);
     const ustawienie = wybor ? 0 : smooth(0.60, 1, t / czasUstawienia(f.orbitalny));
-    kat.setFromAxisAngle(os, f.orbitalny ? -mix(0.36, f.pochylenie, ustawienie) : 0);
+    stan.katPodstawy = f.orbitalny ? mix(0.36, f.pochylenie, ustawienie) : 0;
+    kat.setFromAxisAngle(os, -stan.katPodstawy);
+    stan.czasLotu = t;
+    // Wysokościomierz czyta stok pod kadłubem, niezależnie od położenia obserwatora.
+    stan.nad = f.d > 1 && f.h < 65000
+      ? pulap - probka(p, Math.atan2(pion.z, -pion.x), Math.asin(clamp(pion.y, -1, 1)), podIglica).h
+      : f.h;
 
     // Od pierwszej klatki lotu tylko rig gry. Śledzimy środek Iglicy,
     // a pochylenie kadłuba nie obraca osi kamery.
@@ -165,12 +176,28 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
         .multiply(obrot.setFromAxisAngle(prawo, Math.PI / 2 + elewacja));
     }
     oko.set(0, 0, R + (stan.obserwator ? m.wysokosc : pulap)).add(c).applyQuaternion(bazaOka);
+    const wys = zOka(bazaOka, f, czas, wybor, stan.obserwator ? 7 : 5);
+    if (stan.mapa) {
+      podzialka(wys);
+      for (let i = 0; i < stan.miejsca.length; i++) punkt(stan.miejsca[i], stan.punkty[i]);
+      punkt(m, stan.punkty[stan.miejsca.length]);
+      // Skąd wybór się przesunął, gdy kliknięte miejsce się nie nadawało (`wskazMiejsce`).
+      const klik = stan.punktKliku ??= { x: 0, y: 0, widoczny: false };
+      if (m.przesuniecie) punkt(m.przesuniecie, klik); else klik.widoczny = false;
+      rzutTrasy(m);
+    }
+    return wys;
+  }
+
+  // Wspólny koniec obu widoków: oko i kierunek patrzenia w osiach planety → lokalna scena pod okiem.
+  // `bazaOka` · `q` to obrót kamery, `najnizej` jej najmniejsza wysokość nad gruntem.
+  function zOka(bazaOka, f, czas, wybor, najnizej, chmury = 1) {
     const dl = oko.length(), lon = Math.atan2(oko.z, -oko.x), lat = Math.asin(oko.y / dl);
     geografia(lon, lat, powierzchnia);
     lokalna.copy(powierzchnia).invert();
     probka(p, lon, lat, teren, Math.max(1, dl - R));
     teren.baza = teren.h;
-    const wys = Math.max(stan.obserwator ? 7 : 5, dl - R - teren.baza);
+    const wys = Math.max(najnizej, dl - R - teren.baza);
     if (wys > dl - R - teren.baza) oko.setLength(R + teren.baza + wys);
     kamera.position.set(0, 0, wys);
     obrot.copy(lokalna).multiply(kier);
@@ -188,13 +215,42 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
     grunt.position.copy(cel).sub(oko).applyQuaternion(lokalna).add(kamera.position);
     efekty.ustaw(grunt.position, statek.position, podstawa, f, cel);
     slonce.position.copy(swiatlo).applyQuaternion(lokalna);
-    planeta.ustaw(lon, lat, wys, teren, swiatlo, czas, 1, 0, czas);
-    if (stan.mapa) {
-      podzialka(wys);
-      for (let i = 0; i < stan.miejsca.length; i++) punkt(stan.miejsca[i], stan.punkty[i]);
-      punkt(m, stan.punkty[stan.miejsca.length]);
-      rzutTrasy(m);
-    }
+    planeta.ustaw(lon, lat, wys, teren, swiatlo, czas, chmury, 0, czas);
+    stan.roslinnoscGotowa = teren.roslinnoscGotowa;
+    return wys;
+  }
+
+  // Bieżące oko w metrach miasta: stąd zaczyna się najazd kamery budowy.
+  function wMiescie(kam) {
+    q.copy(orientacjaCelu).invert();
+    kam.position.copy(oko).sub(cel).applyQuaternion(q);
+    kam.quaternion.copy(q).multiply(powierzchnia).multiply(kamera.quaternion);
+    kam.fov = kamera.fov;
+    return kam;
+  }
+
+  // Budowa miasta. `miejska` to kamera w metrach miasta (x wschód, y północ, z nad lądowiskiem), `slonceMiasta` —
+  // kierunek do Słońca w tych samych osiach, `osie` — grupa miasta, która dostaje miejsce w scenie planety.
+  function ustawBudowe(miejska, slonceMiasta, osie, f, czas, chmury) {
+    const m = stan.cel;
+    geografia(m.lon, m.lat, orientacjaCelu);
+    cel.copy(Z).multiplyScalar(R + m.wysokosc);
+    podstawa.copy(cel);
+    swiatlo.copy(slonceMiasta).applyQuaternion(orientacjaCelu).normalize();
+    kier.copy(orientacjaCelu);
+    kat.identity();
+    stan.katPodstawy = 0;
+    stan.mapa = false;
+    q.copy(miejska.quaternion);
+    oko.copy(miejska.position).applyQuaternion(orientacjaCelu).add(cel);
+    kamera.fov = miejska.fov;
+    const wys = zOka(orientacjaCelu, f, czas, false, 2, chmury);
+    // Dach tuż pod okiem może stać kilka metrów od kamery, choć grunt jest daleko.
+    const blisko = Math.max(0.4, Math.min(kamera.near, miejska.near));
+    if (blisko !== kamera.near) { kamera.near = blisko; kamera.updateProjectionMatrix(); }
+    osie.position.copy(cel).sub(oko).applyQuaternion(lokalna).add(kamera.position);
+    osie.quaternion.copy(lokalna).multiply(orientacjaCelu);
+    osie.updateMatrixWorld(true);
     return wys;
   }
   const katZerowy = new Quaternion();
@@ -259,5 +315,5 @@ export function utworzKadr(p, kamera, planeta, model, silniki, efekty, slonce, s
     elewacja = 77 * Math.PI / 180;
     fovGruntu = 54;
   }
-  return { okno, ustaw, traf, obrotMapy, pokaz, zmienZoom, zmienKamere, zZiemi, reset, przeciagaj };
+  return { okno, ustaw, ustawBudowe, wMiescie, traf, obrotMapy, pokaz, zmienZoom, zmienKamere, zZiemi, reset, przeciagaj };
 }

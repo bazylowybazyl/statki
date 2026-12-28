@@ -16,7 +16,8 @@ import { ODSTEP, kola, ksztaltOkretu, przyGraczu, rozsun, wymiary, zachodzi } fr
 
 /** Rezerwa strony: model, ile sztuk, przylot [s]. Bez drugiego okrętu flagowego. */
 export const REZERWA = Object.freeze({
-  tn: Object.freeze([{ klucz: 'bellator', ile: 2, przylot: 14 }, { klucz: 'hasta', ile: 4, przylot: 11 }, { klucz: 'custos', ile: 6, przylot: 8 }]),
+  tn: Object.freeze([{ klucz: 'pancernik-tn', ile: 2, przylot: 14 }, { klucz: 'niszczyciel-tn', ile: 4, przylot: 11 }, { klucz: 'fregata-tn', ile: 6, przylot: 8 }]),
+  zlomiarze: Object.freeze([{ klucz: 'bellator', ile: 2, przylot: 14 }, { klucz: 'hasta', ile: 4, przylot: 11 }, { klucz: 'custos', ile: 6, przylot: 8 }]),
   mars: Object.freeze([{ klucz: 'pancernik-mars', ile: 2, przylot: 15 }, { klucz: 'niszczyciel-mars', ile: 3, przylot: 11 }, { klucz: 'fregata-mars', ile: 5, przylot: 8 }])
 });
 /** [s]: odstęp wyjść z warpa (dodanie okrętu kosztuje), ładowanie smugi przed wyjściem i po rozkazie odlotu, przerwa między próbami przy zajętej drodze, co ile sprawdza się zamianę miejsc. */
@@ -42,10 +43,18 @@ export class Wezwania {
    */
   constructor(sc, frakcja, R) {
     this.sc = sc; this.R = R; this.czas = 0; this.wersja = 0; this._ostatnie = -1e9; this._pokolenie = 0; this._doZamiany = 0; this._g = { x: 0, y: 0, z: 0, kurs: 0, m: 0, szer: 0, vx: 0, vy: 0, cx: 0, cy: 0 };
+    this.okrety = [];
+    this.zmienFrakcje(frakcja);
+  }
+  zmienFrakcje(frakcja) {
+    if (frakcja === this.frakcja && this.typy) return false;
+    this.frakcja = frakcja;
+    const sc = this.sc;
     this.typy = (REZERWA[frakcja] || REZERWA.tn).filter((t) => sc.modele[t.klucz]).map((t) => {
       const d = sc.dane(t.klucz); return { ...t, ...wymiary(d), com: d.com, plyty: d.M.n, T: biegDolotu(hamowanie(t.klucz), DROGI[0]).T };
     });
-    this.okrety = []; this.reset();
+    this.reset();
+    return true;
   }
   /** Wszyscy z powrotem w rezerwie (reset okrętów świata: scena już ich nie ma). */
   reset() {

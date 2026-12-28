@@ -38,6 +38,7 @@ import { TarczaOkretu, tarczaModelu, KLASA_TARCZY } from '../tarcze/tarcza.js';
 import { wejscieOdcinka, wejscieOdcinkaT, normalnaPola } from '../tarcze/ksztalt.js';
 import { bronOkretu, RODZAJ, RODZINY_WIEZ, GRUPY, lotBroni, nastawyWalki } from './bronie.js';
 import { wiezeModelu } from './gniazda.js';
+import { CZESC, punktCzesci } from './czesci.js';
 import { SiatkaTrafien, promienOdcinka, promienOdcinkaT } from './trafienia.js';
 import { parametryRakiety, stanRakiety, wystrzel, krokRakiety, wypuscMikrorakiete } from './rakietyLot.js';
 import { wyprzedzenieT, liniaOgniaZajeta } from './celowanie.js';
@@ -55,6 +56,7 @@ import { prng, DT } from '../stale.js';
 
 export const WALKA = Object.freeze({
   maksPociskow: 4096, maksRakiet: 1024, maksZdarzen: 1024,
+  lufNaKrok: 12,             // łamanie okrętów włączone: tyle luf okrętu strzela w jednym kroku, reszta gotowych w następnych
   progCelowania: 0.04,       // [rad] |Δ kursu| + |Δ pochylenia| — wieża strzela
   // czas życia pocisku i rakiety, zasięg po mnożniku nowej gry — `lotBroni` (`bronie.js`, nastawy `Walka.nastawy`)
   wykluczS: 0.12,            // [s] mocowanie własnej wieży nie łapie pocisku tuż po wylocie
@@ -71,7 +73,7 @@ export const BRON_MASZYN = Uint8Array.from(ID_BRONI, (id) => (MASTER_WEAPONS[id]
 
 /** Rozmiary rekordów zdarzeń (Float64Array). */
 export const ZD_STRZAL = 15;    // wylot 3, kierunek 3, prędkość strzelca 3, broń, okręt, wieża, koniec wiązki XYZ lub [NaN, NaN, nr lufy działa]
-export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec
+export const ZD_TRAF = 15;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec, płyta (−1 bez płyty)
 /**
  * Rodzaj zdarzenia trafienia (pole 12 `ZD_TRAF`) „mały cel zestrzelony w locie” (obrona punktowa): punkt = miejsce celu,
  * prędkość = prędkość celu, broń = broń celu (rakieta), okręt −1, strzelec = okręt, którego PD go zestrzelił. Pozostałe
@@ -101,10 +103,16 @@ export const KLASA_BRONI_TESTOWEJ = Object.freeze({
 
 const TWO_PI = Math.PI * 2;
 
-/** Broń gracza zablokowana przez napęd: duch (skok, rampa, hipercruise) albo warp poza spoczynkiem (ładowanie). */
+/** W ręcznym hipercruise szybki okręt pomija styki fizyczne, ale pozostaje celem dla AI i broni. */
+export function duchSceny(sc) {
+  const o = sc.naped?.wyj;
+  return o?.duch && !o.reczny3D ? sc.gracz : null;
+}
+
+/** Broń gracza zablokowana przez skok, ładowanie albo hipercruise (również podczas hamowania). */
 export function blokadaNapedu(n) {
   if (!n) return false;
-  if (n.wyj && n.wyj.duch) return true;
+  if (n.wyj && (n.wyj.duch || n.wyj.reczny3D)) return true;
   return !!(n.warp && n.warp.state && n.warp.state !== 'idle');
 }
 
@@ -137,6 +145,9 @@ export class WiezeOkretu {
     this.wsk = new Int32Array(AUTOMAT.maksWskazanych); this.nWsk = 0;
     this.celA = new Int32Array(n).fill(-1); this.celL = new Float64Array(n * 3); this.celT = new Float32Array(n); this.celNowy = new Uint8Array(n);
     this.rakC = new Int32Array(n).fill(-1); this.rakL = new Float64Array(n * 3);
+    // SKUPIENIE OGNIA (`czesci.js`): automat i salwa biją w jedną część okrętu `skupCel` (−1 — brak), aż padnie. `skupP` — jej miejsce
+    // w ramie M celu, `rakS` — wyrzutnia leci dokładnie w część (bez przesuwania punktu w głąb kadłuba)
+    this.skupCel = -1; this.skupRodzaj = 0; this.skupNr = 0; this.skupP = new Float64Array(3); this.rakS = new Uint8Array(n);
     this.salwaNr = 0; this.salwaCele = 0; this.salwaWyrz = 0;   // ostatnia salwa w cele: numer, cele (−1 blokada), wyrzutnie
     this.siatka = null;                        // siatka trafień (rdzeń, leniwie)
     this.poprz = { pos: new Float64Array(3), R: new Float64Array(9), sh: new Float64Array(3), ok: false };
@@ -218,7 +229,7 @@ export function wylotLufyT(w, YP, k, P, M, outP, outD) {
   if (!R) {
     // komora pionowa: porty wzdłuż osi przód (−5, 0, 5 j. × skala), 2 j. nad czopem; tuba (wyloty torped M-14): dwa porty
     // w poprzek, 1 j. przed czołem, wylot w osi przód mocowania
-    if (w.tuba) { lx = 1; ly = (k & 1 ? 1.5 : -1.5) * s; lz = 0; dx = 1; dy = 0; dz = 0; }
+    if (w.tuba) { lx = 1; ly = (k & 1 ? 1.5 : -1.5) * s; lz = (k & 2 ? 0.5 : -0.5) * (w.rozstawRzedow || 0); dx = 1; dy = 0; dz = 0; }
     else { lx = ((k % 3) - 1) * 5 * s; ly = 0; lz = 2; dx = 0; dy = 0; dz = 1; }
   } else {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -332,7 +343,10 @@ export class Walka {
   }
   /** Tarcza okrętu bez pytania o przełącznik sceny (lustro: worker ją już ma — migawka niesie jej stan). */
   utworzTarcze(ok) {
-    if (ok.tarcza === undefined) { const def = tarczaModelu(ok.d.klucz); ok.tarcza = def ? new TarczaOkretu(ok, def) : null; }
+    if (ok.tarcza === undefined) {
+      const def = tarczaModelu(ok.d.klucz);
+      ok.tarcza = def ? new TarczaOkretu(ok, def, this.sc.tarczeMocne) : null;
+    }
     return ok.tarcza;
   }
   /** Zdarzenia kroku od nowa: na początku kroku i w workerze PRZED rozkazem z wynikiem (wynik niesie tylko zdarzenia
@@ -414,6 +428,25 @@ export class Walka {
     return true;
   }
   /**
+   * Skupienie ognia na części okrętu `celId` (−1 — koniec): rodzaj i numer z `CZESC`, a dla zwykłego punktu kadłuba x, y, z w ramie M celu.
+   * Działa na wieże na automacie i salwy rakiet, dopóki okręt jest na liście wskazanych. Kończy się samo, gdy część padnie.
+   */
+  skupienie(okretId, celId, rodzaj = CZESC.PUNKT, nr = 0, x = 0, y = 0, z = 0) {
+    const ok = this.okretId(okretId);
+    if (!ok) return false;
+    const W = this.wiezeOkretu(ok), t = celId >= 0 ? this.okretId(celId) : null;
+    W.skupCel = t && t !== ok ? t.id : -1; W.skupRodzaj = rodzaj | 0; W.skupNr = nr | 0;
+    W.skupP[0] = x; W.skupP[1] = y; W.skupP[2] = z;
+    W.celT.fill(0); W.celNowy.fill(1);
+    return W.skupCel >= 0;
+  }
+  /** Raz na krok: miejsce części z bieżącej pozy. Cel zniknął albo część padła — wieże wracają do zwykłego wyboru punktu. */
+  _krokSkupienia(W) {
+    const t = this.okretId(W.skupCel);
+    if (t && wskazanyWazny(this.sc, t, this._duch) && (W.skupRodzaj === CZESC.PUNKT || punktCzesci(this.sc, t, W.skupRodzaj, W.skupNr, W.skupP))) return;
+    W.skupCel = -1; W.celT.fill(0); W.celNowy.fill(1);
+  }
+  /**
    * Salwa rakiet w cele (klawisz 3): gotowe wyrzutnie grupy RAKIETY po kolei między cele wskazane w zasięgu rakiet po
    * mnożniku, bez nich — wrogów w tym zasięgu (`celeSalwy`). Wynik: `W.salwaNr` (+1), `W.salwaCele` (liczba celów; −1
    * broń zablokowana, −2 — brak żywych wyrzutni, −3 — żadna gotowa wyrzutnia nie dostała energii albo jest pusta),
@@ -428,7 +461,7 @@ export class Walka {
     let zas = 0;
     for (let i = 0; i < W.n; i++) if (W.def[i].grupa === GRUPY.RAKIETY && W.zyje[i]) { const z = this.lot(W.bron[i]).zasieg; if (z > zas) zas = z; }
     if (!(zas > 0)) { W.salwaCele = -2; return 0; }
-    const nap = this.sc.naped, duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
+    const duch = duchSceny(this.sc);
     const n = celeSalwy(this, ok, W, zas, duch, this._celeS, this._celeD);
     W.salwaCele = n;
     if (!n) return 0;
@@ -442,7 +475,8 @@ export class Walka {
       k++;
       if (!t) continue;
       W.rakC[i] = t.id;
-      punktSrodkaKadluba(t.d.obrys, this.los, 0, _v);
+      W.rakS[i] = t.id === W.skupCel ? 1 : 0;
+      if (W.rakS[i]) { _v[0] = W.skupP[0]; _v[1] = W.skupP[1]; _v[2] = W.skupP[2]; } else punktSrodkaKadluba(t.d.obrys, this.los, 0, _v);
       W.rakL[i * 3] = _v[0]; W.rakL[i * 3 + 1] = _v[1]; W.rakL[i * 3 + 2] = _v[2];
       W.salwa[i] = W.bron[i].salwa; W.salwaT[i] = 0;
     }
@@ -463,9 +497,7 @@ export class Walka {
     const t0 = performance.now();
     this.krokId++;
     this.zerujZdarzenia();
-    // gracz-duch (skok, rampa, hipercruise — warp niewrażliwy): pociski przez niego przechodzą (krok 5 — AI go nie trafia)
-    const nap = this.sc.naped;
-    this._duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
+    this._duch = duchSceny(this.sc);
     const L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) this._obrys(this.wiezeOkretu(L[i]));
     // tarcze: stany, odbudowa, stygnięcie (przed lotem — trafienia tego kroku liczą się z bieżącym stanem pola)
@@ -489,6 +521,14 @@ export class Walka {
       const r = (b.radius || 50) + 20, p = b.pos;
       if (p.x - r < B[0]) B[0] = p.x - r; if (p.y - r < B[1]) B[1] = p.y - r; if (p.z - r < B[2]) B[2] = p.z - r;
       if (p.x + r > B[3]) B[3] = p.x + r; if (p.y + r > B[4]) B[4] = p.y + r; if (p.z + r > B[5]) B[5] = p.z + r;
+    }
+    // Gracz może w jednym kroku przelecieć przez pocisk. Test wstępny obejmuje całą drogę do testu w ruchu względnym.
+    if (W.ok === this.sc.gracz && this.sc.naped?.wyj?.reczny3D && W.poprz.ok) {
+      const pos = W.ok.model.ramaM.pos;
+      for (let i = 0; i < 3; i++) {
+        const d = W.poprz.pos[i] - pos[i];
+        B[d < 0 ? i : i + 3] += d;
+      }
     }
   }
 
@@ -776,7 +816,7 @@ export class Walka {
     const w = this.sc._trafienie(bestOk, best, bron, best.rd, t0, performance.now());
     const v = bestOk.model.bodies[0].vel;
     this._pkt[0] = w.swiat[0]; this._pkt[1] = w.swiat[1]; this._pkt[2] = w.swiat[2];
-    this._zdTraf(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], v.x, v.y, v.z, this.bron[i], bestOk.id, w.oderwane.length, this.rodzaj[i], this.strzelec[i]);
+    this._zdTraf(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], v.x, v.y, v.z, this.bron[i], bestOk.id, w.oderwane.length, this.rodzaj[i], this.strzelec[i], best.o);
     this.licz.trafienia++;
     if (this.rodzaj[i] === RODZAJ.RAKIETA) this.licz.rakKadlub++;
     return true;
@@ -790,7 +830,7 @@ export class Walka {
     const T = ok.tarcza;
     if (!T) return 0;
     const a = T.trafienie(x, y, z, obrazenia, klasa);
-    ok.ostatniStyk = this.sc.czas;
+    ok.ostatniStyk = ok.ostatnieTrafienie = this.sc.czas;
     this.licz.trafieniaTarcz++;
     if (this.nTarcz >= WALKA.maksZdarzen) return a;
     normalnaPola(T.K, x, y, z, _tn);
@@ -966,11 +1006,11 @@ export class Walka {
     return true;
   }
 
-  _zdTraf(x, y, z, nx, ny, nz, vx, vy, vz, b, okId, oderwane, rodzaj, strzelec) {
+  _zdTraf(x, y, z, nx, ny, nz, vx, vy, vz, b, okId, oderwane, rodzaj, strzelec, plyta = -1) {
     if (this.nTrafien >= WALKA.maksZdarzen) return;
     const T = this.trafienia, o = this.nTrafien++ * ZD_TRAF;
     T[o] = x; T[o + 1] = y; T[o + 2] = z; T[o + 3] = nx; T[o + 4] = ny; T[o + 5] = nz; T[o + 6] = vx; T[o + 7] = vy; T[o + 8] = vz;
-    T[o + 9] = b; T[o + 10] = okId; T[o + 11] = oderwane; T[o + 12] = rodzaj; T[o + 13] = strzelec;
+    T[o + 9] = b; T[o + 10] = okId; T[o + 11] = oderwane; T[o + 12] = rodzaj; T[o + 13] = strzelec; T[o + 14] = plyta;
   }
   _zdStrzal(px, py, pz, dx, dy, dz, vx, vy, vz, b, okId, wieza, ex = NaN, ey = NaN, ez = NaN) {
     if (this.nStrzalow >= WALKA.maksZdarzen) return;
@@ -1005,7 +1045,10 @@ export class Walka {
   _wieze(ok) {
     const W = ok.walka;
     if (!W.n) return;
+    const fala = this.sc.lamanie === 'jak2d';
+    let wyszlo = 0;
     const maCel = this._punktCelu(W);
+    if (W.skupCel >= 0) this._krokSkupienia(W);
     // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
     // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
     // okręt NPC, który przestał działać (wrak), nie strzela (krok 5); wieże celują dalej (obraz)
@@ -1111,6 +1154,8 @@ export class Walka {
         W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue;
       }
       if (bl > WALKA.progCelowania) continue;
+      // duża salwa wychodzi falą przez kilka kroków: każda lufa sprawdza tor przez własny okręt, a 64 naraz to skok ~14 ms
+      if (fala && wyszlo >= WALKA.lufNaKrok && !(B.ladowanie > 0 && ladunek + DT / B.ladowanie < 1 - 1e-6)) { if (ladunek) W.ladowanie[i] = ladunek; continue; }
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)
       _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i];
       wylotLufyT(w, _yp, W.lufa[i], _P, _M, _wy, _kd);
@@ -1131,6 +1176,7 @@ export class Walka {
         W.salwaT[i] = B.odstepSalwy;
       }
       if (Z) Z.wystrzelone(i);
+      wyszlo += B.odstepLuf > 0 ? 1 : B.lufy;
       this._strzal(ok, W, i, B, vb, wb, W.lufa[i], B.odstepLuf > 0 ? 1 : B.lufy);
       if (B.naprzemienne) W.lufa[i] = (W.lufa[i] + 1) % R.lufy.length;
       W.przel[i] = B.przeladowanie * (1 + (this.los() * 2 - 1) * WALKA.rozrzutPrzeladowania);
@@ -1300,7 +1346,10 @@ export class Walka {
     if (this.n >= WALKA.maksPociskow || !this.rakWolne.length) { if (W.salwa[i] === 0) W.rakC[i] = -1; return; }
     // wylot: lufa / port k (wyrzutnia z modelem — kierunek lufy; komora — „góra” mocowania)
     _yp[0] = W.yaw[i]; _yp[1] = w.rodzina ? Math.max(W.pitch[i], 0.7) : 0;
-    wylotLufyT(w, _yp, k, _P, _M, _wy, _kd);
+    // Pojedyncze torpedy wychodzą kolejno z czterech rur kasety. Numer w salwie nadal steruje lotem rakiety.
+    const port = w.rozstawRzedow ? W.lufa[i] : k;
+    if (w.rozstawRzedow) W.lufa[i] = (port + 1) & 3;
+    wylotLufyT(w, _yp, port, _P, _M, _wy, _kd);
     const pos = ok.model.bodies[0].pos;
     this._vPunktu(ok.model.bodies[0].vel, ok.model.bodies[0].angVel, pos, _wy[0], _wy[1], _wy[2], _v);
     // cel: salwa w cele (`salwaRakiet` — okręt i punkt na wyrzutnię) albo punkt celu okrętu; bez celu — 3000 j. wzdłuż wylotu
@@ -1312,13 +1361,13 @@ export class Walka {
       if (W.salwa[i] === 0) W.rakC[i] = -1;
     } else if (maCel) { cx = _cel[0]; cy = _cel[1]; cz = _cel[2]; if (celOk) { lok = _celLok; lo = 0; _celLok[0] = W.cel.x; _celLok[1] = W.cel.y; _celLok[2] = W.cel.z; } }
     // punkt celu rakiety w kolumnie kadłuba celu (zapalnik na punkcie celu — punkt nad pokładem dawał wybuch w próżni)
-    if (lok && celOk) { punktWKolumnie(celOk.d.obrys, celOk.d.mapa, lok, lo, _lokR); lok = _lokR; lo = 0; celOk.model.zRamyT(lok, 0, _ca); cx = _ca[0]; cy = _ca[1]; cz = _ca[2]; }
+    if (lok && celOk && !(lok === W.rakL && W.rakS[i])) { punktWKolumnie(celOk.d.obrys, celOk.d.mapa, lok, lo, _lokR); lok = _lokR; lo = 0; celOk.model.zRamyT(lok, 0, _ca); cx = _ca[0]; cy = _ca[1]; cz = _ca[2]; }
     const ri = this.rakWolne.pop(), r = this.rakiety[ri];
     const lot = this.lot(B), par = this._parRakiety(B.id, !!celOk, lot.zycie);
     wystrzel(r, par, _wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], cx, cy, cz, k, B.salwa, this.los);
     const bi = indeksBroni(B.id);
     this._wstawRakiete(ri, bi, ok.id, w.o, indeksStrony(ok.strona || 'neutralny'), celOk ? celOk.id : -1, lok, lo, false);
-    this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i, NaN, NaN, k);
+    this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i, NaN, NaN, port);
     this.licz.strzaly++; ok.strzalyLicz++;
   }
 

@@ -1,20 +1,28 @@
-import { Vector3, Vector4, DataTexture, RGBAFormat, HalfFloatType, LinearFilter, DataUtils } from 'three/webgpu';
-import { uniform, float, vec2, vec3, vec4, If, clamp, dot, max, mix, sqrt, smoothstep, texture, texture3D } from 'three/tsl';
+import { Vector2, Vector3, Vector4, DataTexture, RGBAFormat, HalfFloatType, NearestFilter, DataUtils } from 'three/webgpu';
+import { uniform, float, floor, fract, int, ivec2, vec3, vec4, If, clamp, dot, max, mix, sqrt, smoothstep, step, textureLoad, texture3D } from 'three/tsl';
 import { WIATR_MS, transportKropel } from '../planeta-seamless/poleChmur.js';
 import { DZ, POZIOMY, utworzSladChmur } from './sladChmur.js';
 import { wagaTunelu } from './tunel.js';
 import { DX } from './brylaGazu.js';
 
+/** Ławica nad celem: czas narastania i gaśnięcia [s], przesunięcie celu [m], przy którym zostaje na miejscu. */
+const LAWICA = { narasta: 3, gasnie: 1.4, blisko: 60 };
+
 export function przeplywChmur(dysze, R, tunel) {
   const slad = utworzSladChmur(dysze);
   const dane = new Uint16Array(POZIOMY * 4);
   const mapa = new DataTexture(dane, POZIOMY, 1, RGBAFormat, HalfFloatType);
-  mapa.minFilter = mapa.magFilter = LinearFilter;
+  // Bez próbnika, bo grunt planety zajmuje już wszystkie szesnaście. Dwa sąsiednie poziomy miesza sam odczyt.
+  mapa.minFilter = mapa.magFilter = NearestFilter;
   mapa.needsUpdate = true;
   const osLadowiska = new Vector3(), wiatr = new Vector3(...WIATR_MS);
   const pion = uniform(osLadowiska), wschod = uniform(new Vector3()), polnoc = uniform(new Vector3());
   const grunt = uniform(new Vector3()), obszar = uniform(new Vector3()), zasieg = uniform(0);
-  const lawica = uniform(0);
+  // Ławica z przycisku: siła 0…1 i miejsce, nad którym wisi. Zmienia je tylko `krokLawicy`, więc nigdy nie przeskakuje.
+  const lawica = uniform(0), osLawicy = uniform(new Vector3());
+  let narosla = 0;
+  // Koło bez chmur nad miastem [km] i jego środek na poziomie morza (`przejasnienie.js`). Zero w y wyłącza gałąź.
+  const czyste = uniform(new Vector2()), srodek = uniform(new Vector3());
   const poza = uniform(new Vector4(0, -100, 0, 1));
   let vx, vy, ostatni;
 
@@ -53,6 +61,29 @@ export function przeplywChmur(dysze, R, tunel) {
     zasieg.value = dz * dz + (bok * 0.001 + 0.1) ** 2;
   }
 
+  /**
+   * Co klatkę: `wlaczona` — wybór gracza, `gasnie` [s] — jak długo ustępuje. Po zmianie celu ławica najpierw rozchodzi się tam,
+   * gdzie była, a dopiero potem narasta nad nowym miejscem.
+   */
+  function krokLawicy(dt, wlaczona, gasnie = LAWICA.gasnie) {
+    if (!narosla) osLawicy.value.copy(osLadowiska);
+    const tu = osLawicy.value.distanceTo(osLadowiska) * R < LAWICA.blisko;
+    narosla = wlaczona && tu ? Math.min(1, narosla + dt / LAWICA.narasta) : Math.max(0, narosla - dt / gasnie);
+    lawica.value = narosla * narosla * (3 - 2 * narosla);
+  }
+
+  /** `kolo` — z `przejasnienie()`, null — sama pogoda planety. */
+  function rozsun(kolo) {
+    if (!kolo) { czyste.value.set(0, 0); return; }
+    czyste.value.set(kolo.x, kolo.y);
+    srodek.value.copy(osLadowiska).multiplyScalar(R * 0.001);
+  }
+  /** Udział pogody planety: 0 nad miastem, 1 za brzegiem koła. */
+  function pozaMiastem(km) {
+    const d = km.sub(srodek).toVar(), z = dot(d, pion);
+    return smoothstep(czyste.x.pow2(), max(czyste.x.pow2().add(0.01), czyste.y.pow2()), dot(d, d).sub(z.mul(z)));
+  }
+
   function kadlub(s) {
     if (!tunel || s.h > 14000 || s.tryb === 'wybor' || s.h < 0.1) {
       poza.value.y = -100;
@@ -68,8 +99,10 @@ export function przeplywChmur(dysze, R, tunel) {
   // W rdzeniu nie ma kropel. Między S=1 i S=3.2 pole źródłowe wraca
   // płynnie do S, więc usunięta masa trafia do wału na obrzeżu.
   // Pochodna tej samej funkcji daje lokalny mnożnik gęstości.
-  function przeplyw(km, szum) {
+  function przeplyw(km, szum, p) {
     const wynik = vec4(km, 1).toVar();
+    // W środku koła nie ma czego liczyć: zerowe zagęszczenie pomija wszystkie odczyty kłębów.
+    if (!p?.doSwiatla) If(czyste.y.greaterThan(0), () => { wynik.w.assign(step(0.0001, pozaMiastem(km))); });
     const d = km.sub(obszar.xyz);
     If(dot(d, d).lessThan(zasieg), () => {
       const lok = km.sub(grunt).toVar();
@@ -86,8 +119,9 @@ export function przeplywChmur(dysze, R, tunel) {
         });
       }
       const z = wz.z;
-      const uv = vec2(z.mul(1000 / DZ).add(0.5).div(POZIOMY), 0.5);
-      const warstwa = texture(mapa, uv).level(0).toVar();
+      const poziom = clamp(z.mul(1000 / DZ), 0, POZIOMY - 1).toVar(), nr = int(floor(poziom)).toVar();
+      const odczyt = i => textureLoad(mapa, ivec2(i.min(int(POZIOMY - 1)), int(0)));
+      const warstwa = mix(odczyt(nr), odczyt(nr.add(int(1))), fract(poziom)).toVar();
       const xy = wz.xy.sub(warstwa.xy).toVar();
       const r2 = dot(xy, xy).toVar();
       If(warstwa.z.greaterThan(0.001).and(r2.lessThan(warstwa.z.pow2().mul(6.76))), () => {
@@ -117,7 +151,7 @@ export function przeplywChmur(dysze, R, tunel) {
   // Opcjonalny front nad rejonem celu, ustalony jeszcze na mapie.
   // Wierzch, podstawa i drobne kłęby nadal wynikają z pola planety.
   function pokrycie(dir) {
-    const d = dir.sub(pion).mul(R * 0.001);
+    const d = dir.sub(osLawicy).mul(R * 0.001);
     return smoothstep(18 ** 2, 46 ** 2, dot(d, d)).oneMinus().mul(lawica);
   }
   function krople(dir, klab, tylkoLawica) {
@@ -142,9 +176,15 @@ export function przeplywChmur(dysze, R, tunel) {
     If(w.greaterThan(0), () => {
       pole.assign(mix(pole, miejscowa(), w));
     });
+    // Dziura jest tylko w obrazie. Światło i cień biorą pełną pogodę, więc po dachach dalej idą cienie chmur, a między nimi snopy.
+    // Brzeg przejaśnienia: ubywa masy frontu, więc chmury kruszeją od krawędzi kłębów, zamiast blednąć jak mgła.
+    if (!p.doSwiatla) If(czyste.y.greaterThan(0), () => {
+      const brak = pozaMiastem(dir.mul(p.R)).oneMinus().toVar();
+      pole.assign(vec4(pole.x.sub(brak.mul(2.4)), pole.yzw.mul(brak.oneMinus())));
+    });
     return pole;
   }
-  return { osLadowiska, przygotuj, ustaw, kadlub, przeplyw, poziomy: !tunel,
-    pionowyZasieg: tunel ? 0.19 : 0, przecina, pogoda, lawica, pokrycie, krople,
+  return { osLadowiska, osLawicy, przygotuj, ustaw, kadlub, rozsun, krokLawicy, przeplyw, poziomy: !tunel,
+    pionowyZasieg: tunel ? 0.19 : 0, siatkaSwiatla: true, przecina, pogoda, lawica, pokrycie, krople,
     gestosc: (km, baza, odczyt, ruch) => baza.mul(ruch.w) };
 }

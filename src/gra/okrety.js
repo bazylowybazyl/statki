@@ -32,7 +32,12 @@ import { ustawPierscienie } from '../okrety-szkielet/pierscienie/stan.js';
 import { ustawRuchRingu } from '../okrety-szkielet/ruchRingu/stan.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 
-const TARAN_GLB = '/assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb';
+export const PRZELACZNIK_GRODZI = {
+  id: 'grodzieBellatora', nazwa: 'Grodzie Bellatora', krotko: 'grodzie', tryb: 'przeladuj', domyslna: 'wl',
+  opis: 'Po zerwaniu pancerza widać cienkie ściany z rurami, przewodami i włazami. Dalszy ostrzał może je wyrwać.',
+  opcje: [{ wartosc: 'wl', etykieta: 'włączone' }, { wartosc: 'wyl', etykieta: 'wyłączone' }]
+};
+
 /** Najwięcej kroków fizyki na klatkę obrazu (zatkana klatka — świat zwalnia zamiast lawiny kroków). */
 export const KROKI_NA_KLATKE = 2;
 
@@ -51,10 +56,10 @@ export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace')
     stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'rzadki', grunt: 'ustepuje' };
 }
 
-/** Superkapitał w bitwie testowej: duży model, więc wczytuje się tylko na życzenie (`naZyczenie` w rejestrze modeli). */
+/** Wybór superkapitałów dla AI. Oba modele są też dostępne dla gracza. */
 export const PRZELACZNIK_SUPERKAPITALU = Object.freeze({
   id: 'superkapitalBitwy', nazwa: 'Superkapitał w bitwie testowej', krotko: 'superkapitał', tryb: 'przeladuj', domyslna: 'nie',
-  opis: 'Augusta (Terra Nova) i Olimp (Mars) mają po ponad 5 km i sporo ważą w pamięci, więc gra wczytuje je tylko na życzenie: gdy nimi lecisz albo gdy włączysz je tutaj. Wtedy są też na liście w panelu „Bitwa testowa” ([).',
+  opis: 'Wybierz, które superkapitały udostępnić w panelu bitwy pod [. Okręt gracza jest na liście także bez tego wyboru.',
   opcje: Object.freeze([['nie', 'bez nich'], ['augusta-tn', 'Augusta'], ['olimp-mars', 'Olimp'], ['oba', 'oba']].map(([wartosc, etykieta]) => Object.freeze({ wartosc, etykieta })))
 });
 const SUPERKAPITALY = Object.freeze(['augusta-tn', 'olimp-mars']);
@@ -63,21 +68,21 @@ const SUPERKAPITALY = Object.freeze(['augusta-tn', 'olimp-mars']);
  * Pliki wszystkich modeli, także okrętów dodawanych z panelu flot dopiero w biegu, i taranu-bryły. `potrzebne` — klucze dużych
  * modeli `naZyczenie`, które ta gra ma wczytać (okręt gracza, superkapitał w bitwie testowej).
  */
-export async function wczytajModele(postep = () => {}, probne = false, potrzebne = []) {
+export async function wczytajModele(postep = () => {}, probne = false, potrzebne = [], grodzieBellatora = true) {
   const t0 = performance.now(), uwagi = [];
   postep('okręty: szkielety, płyty, modele…');
   const naZyczenie = (k) => potrzebne.includes(k) || (potrzebne.includes('oba') && SUPERKAPITALY.includes(k));
   const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => (probne || !MODELE_SZKIELETU[k].probny) && (!MODELE_SZKIELETU[k].naZyczenie || naZyczenie(k)));
   const surowe = {};
   await Promise.all(klucze.map(async (k) => {
-    const p = plikiModelu(k);
+    const p = plikiModelu(k, grodzieBellatora);
     if (!(await Promise.all([jest(p.szkielet), jest(p.plyty), jest(p.glb)])).every(Boolean)) { uwagi.push(`brak plików modelu ${k}`); return; }
     const maRzadki = (await Promise.all([jest(p.rzadki.szkielet), jest(p.rzadki.plyty)])).every(Boolean);
     const [sj, pj, ab, sjR, pjR] = await Promise.all([pobierz(p.szkielet, 'json'), pobierz(p.plyty, 'json'), pobierz(p.glb),
       maRzadki ? pobierz(p.rzadki.szkielet, 'json') : null, maRzadki ? pobierz(p.rzadki.plyty, 'json') : null]);
     surowe[k] = { sj, pj, ab, rzadki: maRzadki ? { sj: sjR, pj: pjR } : null };
   }));
-  const abTaran = await pobierz(TARAN_GLB);
+  const abTaran = await pobierz(plikiModelu('bellator', grodzieBellatora).taran);
   postep('okręty: szkielety, partie płyt, mapy wysokości…');
   await new Promise((ok) => setTimeout(ok, 0));
   const modele = {};
@@ -121,6 +126,7 @@ export function utworzFizyke(dane, haki) {
     // lustro wykonuje te same zmiany świata co worker, z tymi samymi argumentami (te same id i kolejność okrętów)
     przedWynikiem: (nazwa, m) => {
       if (nazwa === 'reset') fiz.reset(m.args[0]);
+      else if (nazwa === 'zmienOkretGracza' && m.wynik) fiz.zmienOkretGracza(...m.args);
       else if (nazwa === 'floty') zastosujFloty(fiz, m.wynik);
       else if (nazwa === 'dodajOkret') { const t0 = performance.now(); fiz.dodajOkret(...m.args); F.czasLustraDodania = performance.now() - t0; }
       else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
@@ -129,6 +135,7 @@ export function utworzFizyke(dane, haki) {
     },
     poWyniku: (nazwa, wynik) => {
       if (nazwa === 'reset' || (nazwa === 'floty' && wynik.odNowa)) { haki.poResecie?.(); zmianaOkretow('reset'); }
+      else if (nazwa === 'zmienOkretGracza' && wynik) { opcje.gracz = fiz.kluczGracza; zmianaOkretow('gracz'); }
       else if (nazwa === 'floty' && !wynik.blad) zmianaOkretow('floty');
       else if (nazwa === 'dodajOkret' || nazwa === 'usunOkret') zmianaOkretow(nazwa);
       else if (nazwa === 'taranuj') { F.ostatniTaran = wynik; haki.poTaranie?.(wynik); }
@@ -156,6 +163,7 @@ export function utworzFizyke(dane, haki) {
     F.czasStosowania = performance.now() - t0;
     return dt > 0 ? Math.min(1, F.akumulator / DT) : 1;
   };
+  F.zmienOkretGracza = (klucz, wyposazenie) => F.zdalna.rozkaz('zmienOkretGracza', klucz, wyposazenie);
   F.reset = () => F.zdalna.rozkaz('reset', { stezenia: true, siatka: 'pelna', masy: 'gra', szkielet: opcje.szkielet });
   F.taranuj = (v = 300, strona = 'prawa') => F.zdalna.rozkaz('taranuj', v, strona);
   /** Gracz w miejscu (układ fizyki); prędkość i orientacja (macierz 3 × 3 wierszami) opcjonalne — narzędzia, wybór startu. */
@@ -181,10 +189,13 @@ export function utworzFizyke(dane, haki) {
   F.wnetrznosci = (wl) => F.zdalna.wKrokach('wnetrznosci', !!wl);
   /** Zderzenia dużych okrętów i rozbicie o grunt: 'kruche' | 'sztywne' (`ZDERZENIA_KRUCHE`; rozkaz bez wyniku, przeżywa reset). */
   F.zderzenia = (t) => F.zdalna.wKrokach('zderzenia', t === 'sztywne' ? 'sztywne' : 'kruche');
+  F.lamanie = (t) => F.zdalna.wKrokach('lamanie', t);
   /** Grunt i woda planety: 'ustepuje' (kadłub się w nie wbija) | 'sztywny' (dawne; rozkaz bez wyniku, przeżywa reset). */
   F.grunt = (t) => F.zdalna.wKrokach('grunt', t === 'sztywny' ? 'sztywny' : 'ustepuje');
   /** Opór powietrza nad planetą: 'nowy' (`oporPowietrza.js`) | 'dawny' (rozkaz bez wyniku, przeżywa reset). */
   F.opor = (t) => F.zdalna.wKrokach('opor', t === 'dawny' ? 'dawny' : 'nowy');
+  /** Zestrzelone okręty nad planetą: 'rozpad' (`spadanie.js`) | 'dawne' (rozkaz bez wyniku, przeżywa reset). */
+  F.spadanie = (t) => F.zdalna.wKrokach('spadanie', t === 'dawne' ? 'dawne' : 'rozpad');
   /**
    * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
    * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.
@@ -198,11 +209,15 @@ export function utworzFizyke(dane, haki) {
   F.obronaOkretu = (id, wl) => { F.zdalna.wKrokach('obronaOkretu', id, !!wl); return fiz.walka.obronaOkretu(id, wl); };
   F.celeWskazane = (id, ids) => F.zdalna.wKrokach('celeWskazane', id, ids);
   F.salwaRakiet = (id) => F.zdalna.wKrokach('salwaRakiet', id);
+  /** Skupienie ognia okrętu `id` na części okrętu `cel` (−1 — koniec): rodzaj i numer z `CZESC` (`walka/czesci.js`), p — punkt kadłuba w ramie M. */
+  F.skupienie = (id, cel, rodzaj = 0, nr = 0, p = null) => F.zdalna.wKrokach('skupienie', id, cel, rodzaj, nr, p ? p[0] : 0, p ? p[1] : 0, p ? p[2] : 0);
+  /** Okręt na hologramie celu (−1 — żaden): rdzeń dosyła jego uszkodzenia. */
+  F.podglad = (id) => F.zdalna.wKrokach('podglad', id);
   /** Zrzut bomby ('atom' | 'plazma') w cel `{ punkt }` / `{ okret, lokalny }` (`walka/bomby.js`) — wynik migawką. */
   F.bomba = (id, rodzaj, cel) => F.zdalna.wKrokach('bomba', id, rodzaj, cel);
   F.superbron = (rodzaj, cel, poziom) => F.zdalna.wKrokach('superbron', rodzaj, cel, poziom);
   /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
-  F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
+  F.tarcze = (wl, mocne = false) => { F.zdalna.wKrokach('tarcze', !!wl, !!mocne); return !!wl; };
   /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
   F.postawaTarcz = (wl) => { F.zdalna.wKrokach('postawaTarcz', !!wl); return !!wl; };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */

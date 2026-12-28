@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Światło odbite w mieście: sondy i promień na piksel (WebGPU)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/dema/swiatlo-odbite/panel.css">
+</head>
+<body>
+<div id="root"></div>
+<div id="sw-panel">
+  <h2>Scena</h2>
+  <div class="rzad"><a class="wl" aria-current="page" href="/dema/swiatlo-odbite.html">Miasto</a><a href="/dema/swiatlo-odbite-ring.html">Ring</a></div>
+  <h2>Porównanie</h2>
+  <div class="rzad" id="sw-porownanie"><button data-v="podzial" title="Przeciągnij linię na obrazie">Podziel ekran</button><button data-v="nowe">Nowe</button><button data-v="dawne">Dawne</button></div>
+  <h2>Pora</h2>
+  <div class="rzad" id="sw-pora"><button data-v="dzien">Dzień</button><button data-v="zachod">Zachód</button><button data-v="noc">Noc</button></div>
+  <div class="rzad" id="sw-noc" style="margin-top:5px"><button data-v="prawdziwa" title="Świecą tylko lampy, okna, neony i cytadela">Prawdziwa noc</button><button data-v="ksiezyc" title="Dawna noc: światło księżyca i rozjaśnione liście">Z księżycem</button></div>
+  <input id="sw-slonce" type="range" min="0" max="360" step="1" aria-label="Kierunek Słońca" title="Kierunek Słońca: przesuń i patrz, jak światło odbite idzie za nim">
+  <h2>Miejsce</h2>
+  <div class="rzad" id="sw-kadr"></div>
+  <h2>Co pokazać</h2>
+  <div class="rzad" id="sw-widok"><button data-v="0">Obraz</button><button data-v="1" title="Ile światła odbitego pada na każdą powierzchnię, bez jej barwy">Samo światło odbite</button><button data-v="2" title="Jeden promień na piksel w jednej klatce, zanim zadziała odszumianie">Przed odszumieniem</button><button data-v="3" title="Uproszczone miasto, po którym lecą promienie">Miasto z kostek</button></div>
+  <h2>Dokładność</h2>
+  <div class="rzad" id="sw-tryb"><button data-v="piksel" title="Pełny przepis: ekran, kostki, sondy">Promień na piksel</button><button data-v="sondy" title="Tylko siatka sond, bez promieni na piksel">Same sondy</button></div>
+  <h2>Obliczanie</h2>
+  <div class="rzad" id="sw-sposob"><button data-v="szybkie" title="Światło z gotowego obrazu, do kostek tylko okoliczne budynki, sondy tylko przy powierzchniach">Szybkie</button><button data-v="dawne" title="Poprzedni sposób: całe miasto rysowane na potrzeby światła">Poprzednie</button></div>
+  <div id="sw-liczby"></div>
+</div>
+<div id="sw-linia"><span>Dawne</span><span>Nowe</span></div>
+<div id="sw-kurtyna"><div id="sw-kurtyna-tekst">Start</div></div>
+<script type="module" src="/dema/swiatlo-odbite/strona.js"></script>
+</body>
+</html>

@@ -267,7 +267,7 @@ test('klej pasa: po przerwie okręt od nowa, pakiet zdarzeń liczy się raz, bł
   const { ZD_TARCZA, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
   const plotno = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } }) });
   const dok = globalThis.document; globalThis.document = { createElement: plotno };
-  const obrysy = [], blyski = [], kokpit = { ekran: { s: 1, dpr: 1 }, vitals: { hull: { shown: 1, ghost: 1, hit: 0 }, shield: { shown: 1, ghost: 1, hit: 0 } }, pas: { ustawObrys: (o) => obrysy.push(!!o), trafienieTarczy: (...a) => blyski.push(a) } };
+  const obrysy = [], blyski = [], kokpit = { ekran: { s: 1, dpr: 1 }, uklad: { miejsca: { okret: { x: 800, y: 900, s: 1 } } }, vitals: { hull: { shown: 1, ghost: 1, hit: 0 }, shield: { shown: 1, ghost: 1, hit: 0 } }, pas: { ustawObrys: (o) => obrysy.push(!!o), trafienieTarczy: (...a) => blyski.push(a) } };
   let odrzuc = null;
   const rend = Core3D.renderer, run = Core3D.warmup.run;
   Core3D.renderer = { getPixelRatio: () => 1 };

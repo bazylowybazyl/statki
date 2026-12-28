@@ -2,9 +2,9 @@
 // (przeglądarka i Node), bez three, DOM i Math.random.
 //
 // Model (rozstrzygnięcia sesji, etap 1):
-//  - STREFA = składowa spójna malowanych komórek jednego typu; w strefach z pierzei (mieszkaniowa, biurowa) — też
-//    jednego POZIOMU (sufit z klasy drogi komórki), w strefach z działek (handlowa, przemysłowa) poziom = najwyższy
-//    z dróg jej komórek. Komórki stykają się w swojej stronie drogi (kolumna obok, rząd obok) i między stronami (wielokąty
+//  - STREFA = składowa spójna malowanych komórek jednego typu i jednego POZIOMU (sufit z klasy drogi komórki). Wyjątek:
+//    przemysłowa łączy się przez drogi różnych klas i bierze najwyższy poziom, bo duży zakład potrzebuje całego placu.
+//    Handel dzieli się jak mieszkania: inaczej sklepy przy ulicy, stykając się z arterią, przechodziły na jej poziom. Komórki stykają się w swojej stronie drogi (kolumna obok, rząd obok) i między stronami (wielokąty
 //    styczne albo zachodzące — naroże kwartału, łuk wokół narożnika).
 //  - KSZTAŁT = suma komórek (obrys w układzie drogi: kolumny × przedziały głębokości, boki wzdłuż drogi po łuku krawędzi
 //    chodnika) − korytarze dróg w zasięgu − cokół cytadeli i wyspy rond. Komórki dwóch RÓŻNYCH stref, które
@@ -13,7 +13,7 @@
 //  - KLUCZ strefy = skrót wejścia (obrys, cięcia, korytarze, wyspy, front, typ, poziom) — strefa o tym samym kluczu ma
 //    ten sam kształt i te same budynki; zmiana daleko nie zmienia klucza (pamięć w `miastoBudowy.js`).
 import { pas, suma, roznica, wielokat, elipsa, kolo, naWielokaty } from '../cityPlan/ksztalty.js';
-import { STREFY_BUDOWY, POZIOM_KLASY, TYP_KODU } from './katalogBudowy.js';
+import { POZIOM_KLASY, TYP_KODU } from './katalogBudowy.js';
 import { wyspyStanu } from './grafBudowy.js';
 import { skrot, indeksKrawedzi } from './indeksBudowy.js';
 import { wWielokacie, punktStrony, sasiedziWStronie, odcinekOsi } from './komorkiBudowy.js';
@@ -265,7 +265,7 @@ export function wejsciaStref(stan, K, P = STREFY_LICZ) {
         const W = kol.wiel[j];
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const [x, y] of W) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-        kom.push({ si, c, j, kaw: kol.kaw || 0, typ, poziom, grupa: STREFY_BUDOWY[typ].sposob === 'dzialki' ? typ : `${typ}|${poziom}`, W, x0, y0, x1, y1 });
+        kom.push({ si, c, j, kaw: kol.kaw || 0, typ, poziom, grupa: typ === 'przemyslowa' ? typ : `${typ}|${poziom}`, W, x0, y0, x1, y1 });
       }
     });
   });

@@ -6,9 +6,10 @@ import { BOK, DOL, KAFEL } from './poleSladu.js';
 import { transport3D } from './transport3D.js';
 import { oplywKadluba } from './oplywKadluba.js';
 
-export function wirChmur(k, transformacja, mapa) {
+/** `d` — model okrętu gracza: jego bryła i klapy rozpychają chmurę. */
+export function wirChmur(k, transformacja, d) {
   const tor = torAtlasa();
-  const oplyw = mapa && oplywKadluba(mapa);
+  const oplyw = d?.mapa && oplywKadluba(d);
   const doKadluba = new Matrix3(), wiatrP0 = new Vector3();
   const E = uniform(new Vector3()), N = uniform(new Vector3()), Z = uniform(new Vector3());
   const poczatek = uniform(new Vector3()), srodek = uniform(new Vector3()), r2 = uniform(-1);
@@ -52,7 +53,7 @@ export function wirChmur(k, transformacja, mapa) {
   function ustaw(s, gracz, u, t, pogoda, widac = true, wZasiegu = true) {
     popraw = false;
     if (t < czas-0.1) wyczysc();
-    const lot = s && s.h >= 320 && s.h <= 13300 && !s.naGruncie && !s.rozbity && gracz?.d.klucz === 'atlas';
+    const lot = s && s.h >= 320 && s.h <= 13300 && !s.naGruncie && !s.rozbity && !!gracz;
     if (!lot && !tor.liczba) { r2.value = -1; return; }
     // Po oddaleniu zachowujemy historię w metrach, tylko jej odczyt na
     // karcie jest wstrzymany. Powrót w pauzie również odtwarza pole.
@@ -80,6 +81,7 @@ export function wirChmur(k, transformacja, mapa) {
         return;
       }
       if (oplyw && lot && tor.leci) {
+        oplyw.zmienOkret(gracz.d);
         doKadluba.setFromMatrix4(macierz).transpose();
         wiatrP0.copy(wiatr).applyMatrix3(doKadluba);
         oplyw.ustaw(s,poza,t,wiatrP0,gracz.dysze,!tor.odKonca(0).laczy);

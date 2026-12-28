@@ -92,6 +92,11 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
         }
       }
     }
+    poloz(tu);
+    return !brak;
+  }
+  /** Położenie płatów względem kamery, dla kernela. */
+  function poloz(tu) {
     const a = platy.array;
     okno.rekordow = 0;
     if (odBliskich) {
@@ -111,8 +116,10 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
       a[o] = q.x - tu.x; a[o + 1] = q.y - tu.y; a[o + 2] = q.z - tu.z; a[o + 3] = odBliskich ? n + NR_PLATU * nr : n;
     }
     platy.needsUpdate = true;
-    return !brak;
   }
-  const okno = { dane, platy, PLATY, LIMIT: limit, REKORD: rekord, ustaw, stan, pasy, kolumnyPasa, rekordow: 0, wersja: 0 };
+  /** Ile pierwszych płatów z `platy` ma środek bliżej niż `r` metrów od kamery (tylko `odBliskich`). */
+  function blizejNiz(r) { let k = 0; while (k < PLATY && daleko[porzadek[k]] < r * r) k++; return k; }
+  const zaczety = (nr, i, j) => tok.nr === nr && tok.i === i && tok.j === j;
+  const okno = { dane, platy, PLATY, LIMIT: limit, REKORD: rekord, ustaw, poloz, blizejNiz, krok, zaczety, stan, pasy, kolumnyPasa, rekordow: 0, wersja: 0 };
   return okno;
 }

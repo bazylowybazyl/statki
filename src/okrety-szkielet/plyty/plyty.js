@@ -35,6 +35,8 @@ export const ODSKOK = 6, KOZIOL = 0.35;
 export const KROKI_ROZCIAGNIECIA = 10;
 /** Nastawy oderwania (strojenie z dema i prób): próg rozciągnięcia przy wytrzymałości 1, kroki z rzędu. */
 const PROG_RUCHU2 = 0.04 * 0.04;
+/** [j.] od tej długości płyta trzymana po obu stronach pęknięcia rozdziera się (`_cialoPlyty`). */
+const DLUGI_PAS = 170;
 // rozcTwardy (12-09, „płyty rozciągają się zamiast zerwać”): rozciągnięcie mocowań ponad 30% — płyta zrywa się w tym
 // kroku (bez czekania krokiRozc), więc nigdy nie rysuje się rozciągnięta ponad ~1,3 ×
 export const STROJ_PLYT = { progRozc: PROG_ROZCIAGNIECIA, krokiRozc: KROKI_ROZCIAGNIECIA, zgniot: 0.5, rozcTwardy: 0.3 };
@@ -57,6 +59,9 @@ export class StanPlyt {
     this.twardosc = o.twardosc > 0 ? o.twardosc : 1;
     this._rozcTwardy = STROJ_PLYT.rozcTwardy * Math.min(1, this.twardosc);
     const n = this.n;
+    this.czesciami = false;                        // płyta na pęknięciu idzie z częścią, która trzyma większość jej mocowań (`walka/lamanie.js`)
+    this.rzazy = null;                             // cięcia gorącą wiązką (`walka/rzaz.js`), od pierwszego strzału superbroni
+    this.dziury = null;                            // dziury w płytach (`dziury.js`), od pierwszego krateru na brzegu płyty
     this.stan = new Uint8Array(n);                 // 0 przypięta, 1 wolna, 2 ukryta, 3 rozbita
     this.szklo = SzkloPlyt.dla(M, o.klasy?.obiekty);   // kruche tafle (`szklo.js`) albo null
     this.przyczyna = new Uint8Array(n);
@@ -70,6 +75,15 @@ export class StanPlyt {
     this._czekajace = 0;                           // obiekty ponad progiem, które jeszcze nie odpadły
     this._qOst = new Float64Array(n * MAX_MOC * 3).fill(NaN);
     for (let i = 0; i < n; i++) this._zapiszPoze(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], null);
+    // Eksport dopisuje grodzie i moduły na końcu. Zerowa poza tylko w lustrze chowa je w szczelinach
+    // do pierwszej wyrwy. W fizyce od początku mają pełną geometrię, mocowania i trafienia.
+    this.grodzieOd = n;
+    while (this.grodzieOd) {
+      const k = M.klasa[this.grodzieOd - 1];
+      if (k !== 'grodz' && k !== 'modul') break;
+      this.grodzieOd--;
+    }
+    if (o.lustro) this.poza.fill(0, this.grodzieOd * POZA_FLOAT);
     this.brudLo = 0; this.brudHi = n;               // zakres obiektów do wysłania [lo, hi)
     this.brudne = new Uint8Array(n).fill(1);
     this.brudN = n;
@@ -182,7 +196,7 @@ export class StanPlyt {
     let czekajace = 0;
     const zw = this.zerwaneWezla;
     const zerwanyWezel = (k) => !(X[k * 3] === X[k * 3]) || zw[k] >= 0.34;
-    const rotWezla = this._rotWezlaFn(model);
+    const rotWezla = this._rotWezlaFn(model), podzielony = this.czesciami && model.bodies.length > 1;
     // węzły poruszone od poprzedniego kroku (rama M) — obiekt bez poruszonego węzła nie potrzebuje nowej pozy
     const nW = X.length / 3;
     if (!this._Xpop) { this._Xpop = new Float64Array(X.length).fill(NaN); this._ruch = new Uint8Array(nW); }
@@ -211,10 +225,12 @@ export class StanPlyt {
         const nr = M.nRozne[o];
         let zr = 0;
         for (let j = 0; j < nr; j++) if (zerwanyWezel(M.rozne[o * MAX_MOC + j])) zr++;
-        if (zr * 2 > nr) { this.przeciazenie[o] = 0; this.oderwij(model, o, PRZYCZYNA.WEZLY, 0, 0, 0, czas); continue; }
+        // nadgryziona płyta trzyma się, dopóki żyje choć jedno mocowanie: inaczej brzeg dziury biegłby po szwach, nie po ranie
+        if (zr * 2 > nr && (((this.dziury === null || !this.dziury.nr[o]) && (this.rzazy === null || !this.rzazy.plyta[o])) || this._bezMocowan(o, X))) { this.przeciazenie[o] = 0; this.oderwij(model, o, PRZYCZYNA.WEZLY, 0, 0, 0, czas); continue; }
       }
       if (!ruszony && this.przeciazenie[o] === 0) continue;
       punktyBiezace(M, o, X, P0, rotWezla, _q);
+      const cialo = podzielony ? this._cialoPlyty(model, o, _q) : -1;
       const base = o * MAX_MOC * 3;
       let zm = 0;
       const m = M.nMoc[o];
@@ -224,7 +240,7 @@ export class StanPlyt {
       }
       if (zm > 1e-3) {
         for (let k = 0; k < m * 3; k++) this._qOst[base + k] = _q[k];
-        const Rprior = this._priorObiektu(model, o);
+        const Rprior = cialo >= 0 ? (cialo > 0 ? this._rotCache[cialo] : null) : this._priorObiektu(model, o);
         this.ugiecie[o] = dopasujPoze(M, o, _q, this.kwat, Rprior, _p, _r);
         this._zapiszPoze(o, _p, _r);
         // AGENT: UGIĘCIE TYLKO CIAŁA GŁÓWNEGO (12-10): znacznik w wolnym polu pozy (w pierwszej reszty) — płyta przy odciętej
@@ -254,6 +270,34 @@ export class StanPlyt {
     const dtMs = performance.now() - t0;
     this.licz.czasMs += dtMs; this.licz.kroki++; this.licz.ostMs = dtMs;
     if (dtMs > this.licz.czasMaxMs) this.licz.czasMaxMs = dtMs;
+  }
+
+  /**
+   * Płyta z mocowaniami w kilku częściach złamanego kadłuba: numer części z większością mocowań, punkty w pozostałych znikają (NaN).
+   * Bez tego odjeżdżająca część rozciągała każdą płytę, która sięgała mocowaniem przez pęknięcie, i traciła poszycie: z odłamanej
+   * gondoli zostawał goły, czarny środek. Długi pas poszycia (Mars ma je na 480 j.) mocno trzymany po obu stronach rozdziera się i odpada
+   * jak dawniej, zamiast sterczeć z odłamu. Płyty przeciętej wiązką to nie dotyczy: jej druga połowa została po drugiej stronie.
+   */
+  _cialoPlyty(model, o, q) {
+    const M = this.M, m = M.nMoc[o], od = o * MAX_MOC;
+    let naj = -1, ile = 0, wsz = 0;
+    for (let k = 0; k < m; k++) {
+      const c = model.indeksCiala(M.wezel[od + k]);
+      if (c < 0) continue;
+      let n = 0;
+      for (let j = 0; j < m; j++) if (model.indeksCiala(M.wezel[od + j]) === c) n++;
+      wsz++;
+      if (n > ile) { ile = n; naj = c; }
+    }
+    if (ile < wsz && (M.rozmiar[o] < DLUGI_PAS || ile >= 0.8 * wsz || (this.rzazy !== null && this.rzazy.plyta[o]))) for (let k = 0; k < m; k++) if (model.indeksCiala(M.wezel[od + k]) !== naj) q[k * 3] = q[k * 3 + 1] = q[k * 3 + 2] = NaN;
+    return naj;
+  }
+
+  /** Wszystkie węzły mocowania płyty zniszczone albo prawie bez belek. */
+  _bezMocowan(o, X) {
+    const M = this.M, zw = this.zerwaneWezla;
+    for (let j = 0, nr = M.nRozne[o]; j < nr; j++) { const k = M.rozne[o * MAX_MOC + j]; if (X[k * 3] === X[k * 3] && zw[k] < 0.85) return false; }
+    return true;
   }
 
   // obrót ciała węzła względem ramy M (ciało główne — null)

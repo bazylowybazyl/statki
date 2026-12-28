@@ -81,11 +81,14 @@ const GROUPS = [
     ['warp-ped.html', 'Warp „Pęd” — warp gry: świat w soczewce, wyjście z pędem — moduły gry'],
     ['warp-kilwater.html', 'Warp „Kilwater” — nowy skok w rzucie izometrycznym bez obrotu kadru: kilwater na tafli i soczewka osiowa świata (motyw 1 z 2)'],
     ['warp-tunel.html', 'Warp „Tunel” — nowy skok w rzucie izometrycznym bez obrotu kadru: tunel z oknami przy planetach (motyw 2 z 2)'],
+    ['warp-kilwater-gemini.html', 'Warp — kilwater Gemini na silniku gry'],
     ['warp-kilwater-obraz.html', 'Warp — kilwater wg obrazów (rzut izometryczny)'],
     ['warp-tunel-obraz.html', 'Warp — tunel wg obrazów (rzut izometryczny)'],
     ['warp-lejek.html', 'Warp — lejek ze śladem: kilwater jako bryła refrakcji wokół prawdziwego toru (łuk wokół planety), świat i kamera nowej gry 3D'],
     ['ciagniki.html', 'Ciągniki kosmiczne — małe ciężarówki z 1–5 naczepami na przegubach'],
     ['atlas3d-webgpu.html', 'Okręty 3D'],
+    ['statki-szkielet.html', 'Okręty na szkielecie z płytami — fizyka zniszczeń nowej gry: taran, ostrzał, odrywane płyty'],
+    ['statki-3d.html', 'Statki 3D — generator modeli i kadłubów'],
     ['rdzen-webgpu.html', 'Rdzeń reaktora'],
     ['mostki-webgpu.html', 'Mostki — utrata dowodzenia'],
     ['destruktor2d-webgpu.html', 'Destruktor 2D — belki na GPU'],
@@ -104,7 +107,7 @@ const GROUPS = [
     ['planeta-seamless.html', 'Planeta 21 — płynny lot z orbity do powierzchni. Góry, rzeki i wybrzeża na jednej sferze.'],
     ['mars-proba.html', 'Mars na silniku Planety 21 — próba: wysokości z pomiarów MOLA zamiast ziarna, pod M dzisiejsza mapa Marsa z gry (wymaga `node scripts/planety/mars-siatka21.mjs`).'],
     ['ziemia-proba.html', 'Ziemia w prawdziwej skali — próba: wyschnięte oceany z pomiarów ETOPO, ciągły lot z orbity do gruntu, mniejszy gryz w trzech rozmiarach do porównania z zakładem i robotami w stylu Terra Novy w środku, pod M dzisiejsza Ziemia z gry.'],
-    ['ladowanie-cytadeli.html', 'Lądowanie cytadeli — skan zasobów Planety 21, zejście pionowe lub z orbity, plazma i przyziemienie Iglicy B.'],
+    ['ladowanie-cytadeli.html', 'Budowa miasta · Lądowanie cytadeli — wybierz miejsce na Planecie 21, wyląduj Iglicą B i zbuduj miasto na prawdziwym terenie, w tej samej scenie.'],
     ['generator-planet.html', 'Generator planet z ziarna — terrańska, oceaniczna, piaszczysta, skalista, lodowa, wulkaniczna, martwa, toksyczna, gazowy i lodowy olbrzym (wypiek na GPU, materiały gry)'],
     ['komety-webgpu.html', 'Komety — jądro, koma, dżety, warkocz jonowy i pyłowy (Halley, Hale–Bopp, 67P, Tempel 1)'],
     ['mapa-gwiezdna.html', 'Mapa gwiezdna — strefa międzygwiezdna: lot Atlasa między układami (jak nadprzestrzeń Starsectora), mgławice z wypiekacza nieba, burze, floty, punkty skoku'],
@@ -118,7 +121,19 @@ const GROUPS = [
     ['render-worker-proto.html', 'Render w workerze — prototyp RW-02'],
   ]],
   ['Ringi, porty i budowle', [
+    ['budowa-miasta.html', 'Budowa miasta · Skrócone lądowanie — wybierz miejsce nad rzeką i zacznij od przyziemienia Cytadeli.', 'skrocone'],
+    ['pojazdy-miasta.html', 'Pojazdy miasta — czternaście samochodów jeżdżących i latających w ruchu: ulica ze światłami i korytarz powietrzny, plansza wszystkich modeli, dzień i noc, do 5000 naraz'],
+    ['agenci-miasta.html', 'Agenci miasta — ruch z góry: ludzie jadą spod bloku do pracy i wracają, karetki na sygnale, nocne dostawy, patrycjusze w powietrzu, korki, zamykanie dróg, klik pokazuje kto, skąd i dokąd'],
+    ['ring-miasto.html', 'Ring Ziemi — miasto z city buildera na wycinku habitatu, na prawdziwym ringu z gry'],
     ['terra-nova.html', 'Aurelia — cywilny ring Terra Novy. Forum, autostrada i nabrzeże w dzień i noc.'],
+    ['huta-tn-ruda.html', 'Huta Terra Novy — wyładunek rudy: M03 otwiera burty, wywrotnice wysypują kontenery na kopiec, taśma wiezie rudę do pieca'],
+    ['huta.html', 'Stara huta — cały kompleks: bateria trzech pieców (`?bateria=0` — jeden kocioł)'],
+    ['huta-ruda.html', 'Stara huta, element 1 — stanowisko rudy: fizyczna ruda'],
+    ['huta-wytop.html', 'Stara huta, element 2 — wytop: kula ciekłego metalu'],
+    ['huta-bateria.html', 'Stara huta — bateria trzech pieców na jedną walcownię'],
+    ['trellis-proba.html', 'Próba TRELLIS.2 — bryły z generatora obok kotła huty (wymaga plików z `.tmp/trellis/`)'],
+    ['standard-ladunku.html', 'Standard ładunku — plansza wymiarów: kontener, moduł, sekcja'],
+    ['suchy-dok-stelaze.html', 'Suchy dok floty — stelaże na okręty (propozycja, podgląd 2D)'],
     ['stocznia-ringu.html', 'Port przy ringu z drogą i stocznią — prototyp kompleksu: wjazd K-7, droga między rzędami doków, suchy dok floty, stocznia: doki refitu i zamknięta ulica z kratownicą wokół trójkątnego suchego doku (Ziemia) albo linie taśmowe (Jowisz); lot Atlasem'],
     ['ring-dzielnica.html', 'Ring Ziemi — wszystkie dzielnice obok siebie na jednym łuku: port ze stocznią, fabryki, huta, elektronika, zbrojownia, składy, dworzec (jedna osobno: ?d=huta…); droga z kratownicą, zatoki ciężarówek, przystanki kolei; lot Atlasem'],
     ['autostrada.html', 'Autostrada wokół Ziemi — style pasów, węzły, sygnalizacja, Atlas na czerwonym'],
@@ -135,6 +150,19 @@ const GROUPS = [
     ['gigantyczny_dok_kosmiczny (1).html', 'Gigantyczny dok'],
     ['dok_bebnowy_2d.html', 'Dok bębnowy — 2D'],
     ['fighter production array.html', 'Orbitalna fabryka myśliwców'],
+  ]],
+  ['Miasta i teren', [
+    ['swiatlo-odbite-ring.html', 'Światło odbite na ringu — Palma Nova: linia dawne / nowe, noc z neonami i dzień, samo światło, miasto z kostek'],
+    ['swiatlo-odbite.html', 'Światło odbite w mieście — jak w nowym Doomie: przeciągnij linię dawne / nowe, dzień, zachód i noc, samo światło, miasto z kostek, po którym lecą promienie'],
+    ['miasto-razem.html', 'Miasto razem — grunt, drogi, osiedla i lasy na jednej stronie'],
+    ['budynki-miasta.html', 'Budynki miasta — modele z Blendera w dzień i w nocy (`?arkusz=1` — cały zestaw na jednej planszy)'],
+    ['propy-miasta.html', 'Propy miasta — podwórko osiedla: ławki, latarnie, place zabaw'],
+    ['drogi-miasta.html', 'Grunt i drogi miasta — jezdnie, skrzyżowania, estakady, kolej i kanał z mostami'],
+    ['plan-miasta.html', 'Plan miasta z ziarna — strefy, drogi, kolej, działki (mapa 2D)'],
+    ['drzewa-proba.html', 'Próba drzew — kartki z teksturą liści i obrazki z daleka'],
+    ['mapa-terenu.html', 'Mapa terenu — rzeki i roślinność'],
+    ['planeta-zblizenie.html', 'Planeta z bliska — wulkaniczna planeta z generatora od całej tarczy do zbliżenia bojowego'],
+    ['miasto-3d.html', 'Miasto 3D na drednocie — wieże i zabudowa na kadłubie okrętu'],
   ]],
   ['Zniszczenia, mostki, rdzenie', [
     ['woksele-zawalenia.html', 'Wiązane woksele — wieżowiec, dysk i próżnia na GPU: kamera myszą, sceny na panelu, R reset, spacja pauza, P licznik (P3, bez pyłu)'],
@@ -170,6 +198,7 @@ const GROUPS = [
     ['kokpit.html', 'Kokpit'],
     ['kokpit3d.html', 'Kokpit 3D'],
     ['interfejs-frakcji.html', 'Interfejs nowej gry — jeden dla wszystkich, w barwach Marsa i Terra Novy (walka, mapa 1:1, przeciągane wezwania, uzbrojenie z okrętem 3D, oznaczenia); obok cztery dawne propozycje'],
+    ['gondola.html', 'Nowe silniki — gondole Aquili, trzy silniki wbudowane Olimpu z oknami na plazmę i silnik ze szczękami dla Złomiarzy'],
     ['hologram-okretu.html', 'Hologram okrętu i tarczy zamiast łuków KADŁUB / TARCZA — 4 propozycje'],
     ['tarcza-wyglad.html', 'Tarcza bez heksów — włókna magnetyczne, drgająca membrana, płynne szkło'],
     ['prototyp kokpit.html', 'Kokpit v2 — prototyp'],
@@ -197,13 +226,14 @@ for (const [title, demos] of GROUPS) {
   const sec = document.createElement('section');
   sec.innerHTML = `<h2>${title}</h2><div class="grid"></div>`;
   const grid = sec.lastChild;
-  for (const [file, name] of demos) {
+  for (const [file, name, fragment] of demos) {
     const a = document.createElement('a');
     a.className = 'demo';
     a.href = new URL(file.split('/').map(encodeURIComponent).join('/'), base).href;
+    if (fragment) a.hash = fragment;
     a.dataset.q = (name + ' ' + file).toLowerCase();
     const gpu = /webgpu/i.test(file) || file === 'halo_ring_demo.html' || file === 'kontenery.html' || file === 'miasto-b.html' || file === 'mapa-gwiezdna.html' || file === 'przejscia-strefy.html'
-      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'terra-nova.html';
+      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'terra-nova.html' || file === 'huta-tn-ruda.html';
     a.innerHTML = `<div class="name"></div><div class="file"></div>`;
     a.firstChild.textContent = name;
     if (gpu) a.firstChild.insertAdjacentHTML('beforeend', '<span class="tag">WebGPU</span>');

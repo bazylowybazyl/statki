@@ -28,6 +28,7 @@
 //    drogi” (poza indeksem krawędzi) — komórki dróg w gruncie liczą się tak, jakby ich nie było, a znika tylko komórka
 //    o środku w RZUCIE budowli (`rzutyPoziomow`: pas osi nad −`przeswit`, pół szerokości + pół oczka); tunel w pełni pod
 //    ziemią nie zajmuje niczego.
+//  - TEREN PLANETY (`miasto.teren`, `terenBudowy.js`): na wodzie i na zboczu za stromym do wyrównania komórek nie ma.
 import { KOMORKI, SIATKA, KOD_PUSTY, TYP_KODU, STREFY_BUDOWY, polSzerokosci } from './katalogBudowy.js';
 import { odlCokolu, sasiedztwoStanu } from './grafBudowy.js';
 import { indeksKrawedzi, skrot } from './indeksBudowy.js';
@@ -167,7 +168,7 @@ export function odcinekOsi(l, a) {
 // ------------------------------------------------------------------------------------------------ kontekst
 
 /** Dane wspólne liczenia komórek stanu: łańcuchy, odcinki (krawędź = odcinek osi w kierunku łańcucha), indeks, wyspy. */
-export function kontekstKomorek(stan) {
+export function kontekstKomorek(stan, teren = null) {
   const adj = sasiedztwoStanu(stan);
   const { lancuchy, lancKr, idxKr } = lancuchyDrog(stan, adj);
   const m = stan.krawedzie.length;
@@ -188,7 +189,7 @@ export function kontekstKomorek(stan) {
   const C = staleKomorek(stan);
   // BUDOWLE OSOBNE (`budowleBudowy.js`): komórka o środku w działce powiększonej o `ZAPAS_KOMOREK` nie istnieje
   const budowle = (stan.budowle || []).map((b) => ({ b, ...ramkaBudowli(b, ZAPAS_KOMOREK), opis: `${b.rodzaj},${cm(b.x)},${cm(b.y)},${Math.round(b.obrot * 1e4)}` }));
-  return { stan, C, adj, lancuchy, lancKr, idxKr, seg, indeks: indeksKrawedzi(stan, 200, rodz ? (i) => rodz[i] === 0 : null), cyt: stan.cytadela || null, ronda, podpisKr, rzuty: rodz ? rzutyPoziomow(stan, rodz, C.g / 2) : [], budowle };
+  return { stan, teren, C, adj, lancuchy, lancKr, idxKr, seg, indeks: indeksKrawedzi(stan, 200, rodz ? (i) => rodz[i] === 0 : null), cyt: stan.cytadela || null, ronda, podpisKr, rzuty: rodz ? rzutyPoziomow(stan, rodz, C.g / 2) : [], budowle };
 }
 
 /**
@@ -555,6 +556,9 @@ function kolumna(ktx, pr, s0, s1) {
     const dm = (D[j] + D[j + 1]) / 2;
     const cx = pm.x + pm.nx * dm, cy = pm.y + pm.ny * dm;
     if (!istnieje(ktx, l, K, cx, cy, wlasne, kand)) continue;
+    // komórka, którą zdjęła sama budowla: jej grunt dostaje obrzeże (`obrzezaBudowli.js`)
+    const bud = ktx.budowle.find((q) => cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && wBudowli(q.b, cx, cy, ZAPAS_KOMOREK));
+    if (bud) { (K.zdjete ??= []).push([j, wielokatKomorki(L, znak, s0, s1, D[j], D[j + 1]), bud.b.id]); continue; }
     K.ist[j] = 1;
     K.sr[j] = [r2(cx), r2(cy)];
     K.wiel[j] = wielokatKomorki(L, znak, s0, s1, D[j], D[j + 1]);
@@ -570,10 +574,10 @@ function kierunekOdcinka(seg, e) {
 
 /** Istnienie komórki o środku (cx, cy) — zasada w nagłówku pliku. */
 function istnieje(ktx, l, K, cx, cy, wlasne, kand) {
-  const { seg, cyt, ronda } = ktx;
+  const { seg, cyt, ronda, teren } = ktx;
   if (cyt && odlCokolu(cyt, cx, cy) < 0.5) return false;
+  if (teren && !teren.wolno(cx, cy)) return false;
   for (const q of ktx.rzuty) if (cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && odlOdcinka(cx, cy, q.ax, q.ay, q.bx, q.by) < q.r) return false;
-  for (const q of ktx.budowle) if (cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && wBudowli(q.b, cx, cy, ZAPAS_KOMOREK)) return false;
   for (const r of ronda) {
     const dx = cx - r.x, dy = cy - r.y, lx = dx * r.c + dy * r.s, ly = -dx * r.s + dy * r.c;
     if ((lx / r.a) ** 2 + (ly / r.b) ** 2 < 1) return false;
@@ -608,7 +612,7 @@ function istnieje(ktx, l, K, cx, cy, wlasne, kand) {
  */
 export function liczKomorki(miasto) {
   const st = miasto.stan;
-  const ktx = kontekstKomorek(st);
+  const ktx = kontekstKomorek(st, miasto.teren);
   if (!miasto.pamiecKomorek) miasto.pamiecKomorek = new Map();
   const pam = miasto.pamiecKomorek;
   const strony = [];

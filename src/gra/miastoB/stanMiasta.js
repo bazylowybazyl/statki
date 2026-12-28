@@ -4,18 +4,6 @@ import { odczytajBryly } from '../../game/miastoB/lot.js';
 import { utworzUkladB } from '../../game/miastoB/uklad.js';
 import { ustawMiastoB } from '../../game/miastoB/wyciecia21.js';
 
-/**
- * Rejestruje go `start.js` PRZED budową świata: ring od razu powstaje z ujściem Zapadliska i bez domów, które miasto zastępuje.
- * TYMCZASOWY: czeka na ocenę użytkownika w grze, potem Palma Nova zostaje w ringu na stałe.
- */
-export const PRZELACZNIK_MIASTA = Object.freeze({
-  id: 'miastoRozrywki', nazwa: 'Miasto rozrywki', krotko: 'miasto rozrywki', tryb: 'przeladuj', domyslna: 'palma',
-  opis: 'Drugie miasto ringu Terra Novy, za tunelem szybkiej kolei. Palma Nova: morze przy samym kanale, Zapadlisko z półświatkiem, Koło Fortuny, palma z tarasami wody, kasyna i wielka kolejka. Dawne miasto: te same domy co na reszcie ringu. Miejsca startu „Palma Nova” są na liście „Podejście do ringu”.',
-  opcje: Object.freeze([{ wartosc: 'palma', etykieta: 'Palma Nova' }, { wartosc: 'dawne', etykieta: 'dawne miasto' }])
-});
-/** Czy ring ma miasto rozrywki. Bez wpisu w rejestrze (dema, testy ze skróconym rejestrem) — nie. */
-export const miastoWlaczone = (R) => !!R?.ma?.(PRZELACZNIK_MIASTA.id) && R.wartosc(PRZELACZNIK_MIASTA.id) === 'palma';
-
 const plik = (nazwa) => ({ 'uklad.json': new URL('../../../assets/terra-nova/miasto-b/uklad.json', import.meta.url), 'uklad-mapy.bin': new URL('../../../assets/terra-nova/miasto-b/uklad-mapy.bin', import.meta.url), 'osiedla.json': new URL('../../../assets/terra-nova/miasto-b/osiedla.json', import.meta.url), 'miasto-b.json': new URL('../../../assets/terra-nova/miasto-b/miasto-b.json', import.meta.url), 'bryly.bin': new URL('../../../assets/terra-nova/miasto-b/bryly.bin', import.meta.url) })[nazwa];
 async function pobierz(nazwa, jak) {
   const w = await fetch(plik(nazwa));
@@ -39,7 +27,7 @@ export const maBastiony = (zestaw) => { const m = zestaw?.modele ?? zestaw?.czes
 
 /** Wołać z wejściem układu stoczni PRZED `ukladStoczni`, po przerwie na tor. Zwraca układ miasta albo null. */
 export function otworzMiasto(R, wejscie, D) {
-  if (!wejscie?.orbita || !D || !miastoWlaczone(R)) return null;
+  if (!wejscie?.orbita || !D) return null;
   const uklad = utworzUkladB({ orbita: wejscie.orbita, dane: D.dane, mapy: D.mapy, osiedla: D.osiedla });
   uklad.bryly = D.bryly ?? null; uklad.osiedla = D.osiedla ?? null;      // osiedla: ta sama granica z dawnym miastem powstaje w rdzeniu (`ring/budowa.js`)
   ustawMiastoB(wejscie.orbita, uklad, { bastiony: D.bastiony });

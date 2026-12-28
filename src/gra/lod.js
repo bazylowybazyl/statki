@@ -10,9 +10,9 @@ export const PRZELACZNIK_LOD = {
 };
 
 /** Brak pliku lub niezgodność z modelem wyłącza tylko ten poziom danej jednostki. */
-export async function wczytajLod(klucze, dodaj, uwagi, poziomy = [1, 2]) {
+export async function wczytajLod(klucze, dodaj, uwagi, poziomy = [1, 2], grodzieBellatora = false) {
   await Promise.all(klucze.flatMap(k => poziomy.map(async l => {
-    const plik = `${k}-lod${l}`;
+    const plik = `${k === 'bellator' && grodzieBellatora ? 'bellator-grodzie' : k}-lod${l}`;
     try {
       const r = await fetch(new URL(`../../assets/lod3d/${plik}.bin`, import.meta.url));
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

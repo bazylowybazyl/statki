@@ -17,6 +17,10 @@ paths:
   - "scripts/ring21-podglad-swiatla.mjs"
   - "tests/kaskadySlonca.test.mjs"
   - "tests/helpers/kaskady.mjs"
+  - "dema/swiatlo-odbite*.html"
+  - "dema/swiatlo-odbite/**"
+  - "tests/swiatloOdbite*.test.mjs"
+  - "scripts/webgpu/swiatlo-odbite-demo.mjs"
 ---
 
 # Światło tylko ze źródeł: okręty i ring w nowej grze
@@ -26,7 +30,7 @@ paths:
 Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny być lampy, neony, źródła światła i oczywiście słońce”, „statki powinno oświetlać wiele rzeczy, pociski, światła ringu, budowli”, „sam ring powinien […] mieć prawdziwe cienie”.
 
 - ZASADA. Jasno jest tam, gdzie świeci Słońce (z cieniem prawdziwych brył), lampa, neon, okno, ekran, silnik, pocisk, wybuch albo tarcza planety w dzień. Stałej jasności „znikąd” materiał nie dostaje: nowa stała w `colorNode` to błąd, a odbicie bez źródła mnoży się przez `ZRODLA`.
-- PRZEŁĄCZNIK. F2 → „Światło tylko ze źródeł” (nowe / dawne, na żywo, domyślnie nowe). Jeden uniform dla ringu i okrętów: `ZRODLA.nowe` (`src/3d/swiatloZrodel.js`), pomocnik `zeZrodel(dawne, nowe)`. Czeka na ocenę użytkownika: potem „nowe” zostaje stałą, a dawne gałęzie, wpis i ten plik modułu znikają.
+- Gra włącza światło ze źródeł przy starcie. Jeden uniform dla ringu i okrętów `ZRODLA.nowe` (`src/3d/swiatloZrodel.js`), pomocnik `zeZrodel(dawne, nowe)`.
 - W cieniu planety pozostaje czerń z własnymi lampami. Odbicia × 3, moc lamp i wzmocnienie poświaty × 8 pozostają. Wariant 3D uwzględnia widoczność źródła odbić i wielkość tarczy z bliska.
 
 ## Okręty
@@ -107,3 +111,62 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   mniejszą tarczę 1,2° (`KASKADY.ALFA`), żeby cienie były ostre jak w próżni. W mieście to stała kerneli, więc działa też przy F2 „dawne”.
 - SPRAWDZENIE bez karty: `node scripts/ring21-podglad-swiatla.mjs start,brama,kanal,dok,zewn,taras,huta [noc=1] [stany=dawne,nowe]` rysuje prawdziwe przęsła i porty prawdziwym WGSL
   z kaskadami policzonymi na procesorze (ok. minuty na kadr; miasto zastępuje szara skorupa). Test `kaskadySlonca` (z `HULLFALL_TESTY_DLUGIE=1` także brama z trójkątów GLB).
+
+## Demo: światło odbite jak w idTech 8 (niewpięte)
+
+- `dema/swiatlo-odbite.html` uruchamia prawdziwą stronę budowy miasta na płaskim terenie, wczytuje miasto próbne i dokłada promień na piksel. Plików miasta nie
+  zmienia: `model.js` podmienia na tej jednej stronie światło otoczenia w modelu światła three. W grze ma to iść polami `widokNieba` i `aoNode`, jak w
+  `dema/budowa-miasta/swiatloMiasta.js` (sondy co 8 m w mieście na planecie).
+- PRZEPIS (T. Sousa, SIGGRAPH 2025). WebGPU nie ma sprzętowych promieni, więc zamiast trójkątów są WOKSELE: trzy poziomy 256 × 256 (bok 0,5–2 m, potem
+  4 i 16 razy większy), wypełniane rysunkami miasta z 25 kierunków, najgrubszy z 9. Woksel pamięta światło, które oddaje, sondy stoją w sześciu kaskadach 16³ i liczą się po jednej na klatkę,
+  a piksel w połowie rozdzielczości puszcza jeden promień: ekran, woksele, sondy. Potem łączenie klatek i cztery przebiegi wygładzania.
+- DUŻE MIASTO (użytkownik 2026-12-28: „optymalizacje wdyajnosciowe bez utraty jakosci? miasto bedzie szlo w ogromny teren”, „Zrób punkty 1–3”). Koszt światła nie może
+  rosnąć z miastem. Panel „Obliczanie”: „Szybkie” (domyślne) albo „Poprzednie”; przełącznik czeka na jego ocenę, potem „Poprzednie” znika.
+  - KOSTKI. Do siatki rysują się tylko budynki, które leżą w układanym poziomie (`budynkiKostek.js`, z pełnej listy `P.zrodlo`, więc także te za kamerą; obraz może
+    znów odrzucać resztę). Kostek z samego modelu nie da się użyć bez straty: okna, szyldy i barwy losuje ziarno budynku. Każdy poziom układa się i podmienia osobno, we
+    własnym rytmie (`ODJAZD`, `poziomDoUlozenia`); `U.przod`, `U.tyl` i `U.zestaw` to maski z bitem na poziom. Na 1 km lotu 20–50 razy mniej rysunków budynków, a przy
+    mieście cztery razy większym tyle samo.
+  - PIKSELE biorą położenie i normalną z głębi gotowego obrazu poprzedniej klatki (`prowadnicaObrazu`), bez drugiego rysunku sceny. Materiał szuka światła po swoim
+    położeniu (`odczyt(P, n)`), a miejsca odsłonięte w tej klatce i liście biorą je z sond. Normalna z głębi nie widzi reliefu z mapy normalnych.
+  - SONDY. `wybierz` liczy w każdym obiegu te przy powierzchniach, a wiszące w powietrzu i te z wnętrza brył co ósmy obieg. Nowa sonda liczy się od razu.
+    Żadna nie może zostać bez światła: biorą je liście drzew, których akurat nie ma w kostkach, i auta. Dobór z normalną kostki dawał 2% sond mniej, a gubił
+    krawędzie domów.
+  - ZMIANA PRZYBLIŻENIA nie unieważnia sond. Kaskada leży w buforze według boku komórki (`miejsceKaskady`, `ustawBok`), więc po zmianie kostek od nowa liczy się
+    tylko jedna. Wcześniej gasły wszystkie naraz i las w nocy mrugał kwadratami (użytkownik 2026-12-28: „las mrygal zapal sie gasl albo pojawialo sie na im czarny kwadrat”).
+  - PUŁAPKA. Szyby i para budynku dostają od miasta nowy bufor w starej geometrii (`synchSiatke`), czego three nie widzi: karta odrzuca całą klatkę („Instance range …
+    requires a larger buffer”), gdy blisko kamery staje trzeci budynek jednego modelu. Demo zakłada im nową geometrię (`odswiezSzyby`). To samo opisuje reguła `propaganda`.
+  - PUŁAPKA. Mapa cienia odświeża się w pierwszym rysunku klatki, więc `doSiatki` musi ją wstrzymać: budynki z listy kamery są tam ukryte i straciłyby cienie.
+  - Zostało na później (decyzja użytkownika: „pamięć i postój później”): rzadka pamięć siatki (dziś ok. 360 MB) i bezczynność, gdy nic się nie rusza.
+  - Test `tests/swiatloOdbiteSzybkie.test.mjs`.
+- WOKSEL ŚWIECI TYLKO W STRONĘ SWOJEJ NORMALNEJ. Promień, który trafia go od tyłu, bierze samo światło z sond. Bez tego paski na krawędziach balkonów oświetlały
+  ścianę za sobą i noc była jaśniejsza od dnia. To samo dotyczy pikseli branych z ekranu.
+- WŁASNE ŚWIATŁO WOKSELA TO ŚREDNIA z jego powierzchni (`usrednij`), bo pasek 15 cm zajmuje ułamek kostki.
+- Niebo bierze liczby miasta na planecie (`SWIATLO_MIASTA`). Ciepłe niebo dema statków żółciło białe ściany w cieniu.
+- CYTADELA (użytkownik 2026-12-28: „mimo ze swieci jak pojebana to malo oswietla okolice”). Siatka musi sięgać nad najwyższe światło: okna są do 316 m, a siatka
+  kończyła się na 124 m i promień na 220 m, więc 300 m dalej nie docierało nic. Pilnuje `tests/swiatloOdbiteCytadela.test.mjs` (wynik wobec dokładnego
+  rachunku dla walca). Druga połowa: okna mają na ekranie jasność 1,4, żeby nie wypalić obrazu, więc jako źródło dostają mnożnik `U.cytadela.w`
+  (6 na stałe: użytkownik wybrał „Mocno”, przyciski usunięte). Ziemia odbija ok. 8% światła, więc trawa zostaje ciemna nawet przy mocnym źródle.
+- PRAWDZIWA NOC jest domyślna (użytkownik 2026-12-28: „domyslnie dodaj prawdziwa noc w demie”). `ustawNoc` gasi księżyc, wypełnienie, mapę nieba i blask horyzontu
+  we mgle, a uniform `ksiezyc` mnoży nocne stałe `NIEBO[…][1]` z `dema/propy-miasta/material.js` (liście świeciły same, `nocKorony` 2,4). Zostają lampy, okna, neony
+  i cytadela. Drzewa (Lambert) dostają wtedy nowe światło z SOND, nie z promieni: każdy liść ma inną normalną i rusza się, więc promienie by migotały.
+  „Z księżycem” to dawna noc do porównania. Nowa rzecz z wpisaną nocną jasnością = mnożnik `ksiezyc`, inaczej świeci w czerni.
+- Ocena użytkownika 2026-12-28: „dobrze to wyglada chociaz mysle ze w nocy budynki sa za jasne - ale to chyba wina tego ze wszedzie maja swiatlo, paski
+  neonow/ledow”. Po prawdziwej nocy: „z nocą o wiele lepiej, blask lamp pełny” — pełny jest stały, przycisk
+  usunięty. Czeka na decyzję, czy przenieść promień na piksel do miasta.
+- RING (`dema/swiatlo-odbite-ring.html`, `ring.js`; użytkownik 2026-12-28: „pokaz mi kolejną scene - ring”): Palma Nova na Core3D, bez okrętu, planety i reszty
+  ringu, jak `dema/miasto-b.js`. Jej materiały (`MeshBasicNodeMaterial`) liczą światło same, więc:
+  - woksele biorą GOTOWĄ barwę miasta (`utworzSwiatlo({ gotowe: true })`), a nie barwę powierzchni, i nie liczą Słońca drugi raz. Normalna wychodzi z głębi:
+    w każdej osi strona, której dwa piksele przedłużone do środka trafiają w jego głębię. „Bliższy sąsiad” mylił się u podnóża ścian;
+  - wynik wraca do materiału drogą światła wybuchów (`siatkaRingu.js`, `ustawSiatkeRingu` przed budową materiałów). W grze ta siatka jest zajęta przez
+    wybuchy, więc tam światło odbite ma wejść osobnym członem obok `walka`;
+  - rachunek idzie w ramie miasta, bo początek sceny leży 6,7 tys. km dalej. Listy budynków układa procesor dla jednego oka, więc każdy z 59 widoków do
+    kostek ma własne listy: jeden widok na klatkę, po ruchu o ok. 180 m;
+  - światło jest DOKŁADANE do dawnego. Hologramy i ekrany świecą w kostkach tylko tam, gdzie leżą na bryle; przezroczyste są pominięte.
+  - OCENA (użytkownik 2026-12-28): „roznica jest bardzo mala, dawne wrecz wyglada gdzieniegdzie lepiej - moze dlatego ze rting juz mial odpicowywane swiatlo?”. Tak:
+    kręgi pod latarniami, łuna podłóg i blask wody są tam dobrane ręcznie, a nowe światło liczy je drugi raz. Przy „Bardzo mocno” plac jest ok. 2 razy
+    jaśniejszy, różnica między kręgiem latarni a przerwą spada z 2,2 do 1,6 raza, a ciepły kamień zielenieje od wody. Światła odbitego nie dokładaj do sceny,
+    która ma własne odpowiedniki: albo zastąp je, albo zostaw scenę.
+    DECYZJA (2026-12-28): „Zostaw dawne”. Ring zostaje przy swoim świetle, a strona ringu w demie służy tylko do porównań.
+  Neony jako źródło mają mnożnik (`zrodla`, domyślnie 3, przyciski „Neony oświetlają okolicę”). Test: `tests/swiatloOdbiteRing.test.mjs`
+  (wszystkie materiały miasta z `HULLFALL_TESTY_DLUGIE=1`).
+- Test `tests/swiatloOdbite.test.mjs` liczy prawdziwy kod karty w Node. Zrzuty: `node scripts/webgpu/swiatlo-odbite-demo.mjs`.

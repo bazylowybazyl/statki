@@ -182,6 +182,10 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   („Tak, od odlotu”, „bez przelącznika”): płaszczyzna idzie za okrętem. Przy planecie poziomem jest jej horyzont, przy ringu pokład, w pustce
   wysokość gracza. R prowadzi od planety, gracz nie ma granicy wysokości, Home wraca do ringu na życzenie. Zmienia pas ±1000 j. z D4
   (`docs/PLAN-lot-wysokosc.md`) na granicę samych NPC. Opis: reguła `poziom-walki`.
+- 2026-12-27, KAŻDA CZYNNOŚĆ MA WŁASNĄ KAMERĘ: „dobra, mysle ze robiernie "zlotego" srodka to nei droga. Mamy tak naprawde 3 rzeczy: 1. eksploracja 2. walka
+  statkiem 3. walka jako grupa - taktyczna 4. mining lub inne aktynwosci. Kazda czynnosc ma troche inne potrzeby.” Po propozycji ze zdjęciami: „a zrob zobaczmy jak
+  to wyglada”. PRÓBA w grze, bez przełącznika: za rufą w locie, z boku w walce, z góry pod Altem, rozglądanie na przytrzymanym prawym przycisku. Czeka na ocenę.
+  Osobno i dopiero na słowo użytkownika: rozkazy dla floty w widoku z góry, kopanie i praca przy obiekcie, stacje nad i pod płaszczyzną. Opis: reguła `kamera`.
 
 ## 2. Stan (2026-12-13)
 
@@ -292,6 +296,20 @@ Po kroku 1 kroki 2, 3 i 4 dotykają różnych plików — mogą iść równolegl
 Dalej, poza miarą (kolejność do ustalenia z użytkownikiem): menu, opcje grafiki i zapis; ruch statków handlowych w tle
 (ruch v2 — most i worker idą bez zmian, jeśli mapa układu zostaje ta sama); stacje i handel; kolizje z ringiem, planetami
 i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampania od nowa; worker renderu; city builder jako opcja.
+
+### Miejsca na planetach do wymodelowania
+
+Skan X i namiar PPM pokazują sygnały z `src/data/miejscaPlanet.js`. Na późniejszy etap zostają modele 3D i rozstawienie obiektów na gruncie.
+Same znaczniki nie tworzą załóg, uzbrojenia ani rynku.
+
+- [ ] Bazy wojskowe z hangarami, lądowiskiem i stanowiskiem dowodzenia.
+- [ ] Baterie obrony planetarnej z działami, radarem i zasilaniem.
+- [ ] Opuszczone placówki badawcze, laboratoria i obserwatoria.
+- [ ] Wraki na powierzchni oraz źródła SOS, w tym kapsuły ratunkowe i uszkodzone lądowniki.
+- [ ] Źródła tajemniczych sygnałów, w tym wejścia do schronów, przekaźniki i sondy atmosferyczne.
+- [ ] Naziemne stacje handlowe i obiekty przy złożach. Po wyborze lokalizacji dopasować znaczniki do faktycznych miejsc.
+
+Przy wpinaniu modeli brać pozycję obiektu i jego znacznika z tych samych współrzędnych. Zachować istniejące pola Żniwiarzy na Ziemi.
 
 ## 6. Pytania zadane użytkownikowi (kopia; odpowiedzi dopisywać tutaj)
 

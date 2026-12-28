@@ -1,5 +1,8 @@
 // Panel lotu czyta migawkę. Wybór, pozycje znaczników i decyzja o dopuszczeniu
 // lądowania należą do strony i próbnika terenu.
+import { EKRAN, utworzPrzyrzady } from '../../src/gra/planeta21/przyrzady.js';
+import { odczytyIglicy } from './odczyty.js';
+
 const ikony = {
   cel: '<circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/>',
   drewno: '<path d="m9 12-4 6h14l-4-6h3L12 3 6 12ZM12 18v4"/>',
@@ -13,6 +16,8 @@ const ikony = {
   chmura: '<path d="M7 18a5 5 0 1 1 0-10 6 6 0 0 1 11 2 4 4 0 1 1 0 8Z"/>',
   pauza: '<path d="M8 5v14m8-14v14" stroke-width="3"/>',
   dalej: '<path d="M6 4v16l13-8Z" fill="currentColor"/>',
+  pomin: '<path d="M5 5v14l11-7Z M19 5v14"/>',
+  buduj: '<path d="M2 21h20M4 21V10h5m0 11V4h7v17m0-8h4v8M12 8h1m-1 4h1m-1 4h1"/>',
   powrot: '<path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/>'
 };
 const ikona = id => `<svg aria-hidden="true" viewBox="0 0 24 24">${ikony[id]}</svg>`;
@@ -39,6 +44,7 @@ function szablon(n) {
   return `
     <div class="lc-namiary" aria-hidden="true">
       <svg class="lc-tor"><path/><path/></svg>
+      <svg class="lc-przesun"><path/><circle r="4"/></svg>
       <button type="button" class="lc-orbita" tabindex="-1" title="Pokaż cytadelę na orbicie">
         <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15"/><path d="M7 18 24 9 18 25 15 18Z"/></svg>
         <span>Iglica B <small>Orbita · 320 km</small></span>
@@ -77,8 +83,13 @@ function szablon(n) {
           <button type="button" id="pionowo" title="Start z zawisu 320 km nad wybranym miejscem">Pionowo</button>
           <button type="button" id="orbitalnie" title="Podejście po łuku z orbity kołowej">Z orbity</button>
         </div>
+        <div class="lc-profil lc-gaz" role="group" aria-label="Plazma">
+          <button type="button" id="gazGry" title="Ten sam gaz, żar i iskry co na okrętach w grze">Plazma: jak w grze</button>
+          <button type="button" id="gazDawny" title="Poprzedni wygląd lądowania">Dawna</button>
+        </div>
         <div id="ocena" role="status">${ikona('bezpiecznie')}${ikona('uwaga')}<span></span></div>
         <button id="laduj" type="button" aria-describedby="ocena">${ikona('laduj')}Rozpocznij lądowanie</button>
+        <a class="lc-skrocone" href="./budowa-miasta.html#skrocone" title="Wybierz miejsce przy rzece i obejrzyj samo przyziemienie">Skrócone lądowanie</a>
       </div>
     </section>
     <nav class="lc-kontrola" aria-label="Sterowanie">
@@ -86,6 +97,7 @@ function szablon(n) {
       <button id="ziemia" type="button" class="lc-tlo" title="Spójrz w górę znad lądowiska (G)" aria-keyshortcuts="G">${ikona('ziemia')}<span>Z ziemi</span><kbd>G</kbd></button>
       <button id="kamera" type="button" aria-label="Wolna kamera" title="Przełącz kamerę (Alt)" aria-keyshortcuts="Alt" class="lc-tlo">${ikona('kamera')}<span></span><kbd>Alt</kbd></button>
       <button id="pauza" type="button" aria-label="Pauza" aria-keyshortcuts="Space" class="lc-tlo">${ikona('pauza')}${ikona('dalej')}<span></span><kbd>Spacja</kbd></button>
+      <button id="pomin" type="button" class="lc-tlo">${ikona('pomin')}Pomiń lot</button>
       <button id="powrot" type="button" class="lc-tlo">${ikona('powrot')}Wróć na orbitę</button>
     </nav>
     <div class="lc-pomoc">
@@ -105,9 +117,11 @@ function szablon(n) {
         <div>${ikona('cel')}<span class="lc-do"></span></div>
       </div>
       <div class="lc-postep"><i></i></div>
+      <canvas class="lc-przyrzady" aria-label="Prędkość, pochylenie podstawy, wysokość i prędkość pionowa Iglicy"></canvas>
       <div class="lc-dane">
-        ${['Wysokość', 'Prędkość', 'Pion', 'Mach', 'Ciśn. dynam.', 'Osłona'].map(nazwa =>
-          `<div><small>${nazwa}</small><strong></strong><span></span></div>`).join('')}
+        ${['Wysokość', 'Prędkość', 'Pion', 'Mach'].map(nazwa => pole(nazwa, 'lc-skrot')).join('')}
+        ${['Przeciążenie', 'Klapy', 'Podpory'].map(nazwa => pole(nazwa, 'lc-mechanika')).join('')}
+        ${pole('Ciśn. dynam.')}${pole('Osłona')}
       </div>
       <div class="lc-fala" title="Szacowane wartości na osi osłony">
         <div>Gaz za falą <strong></strong><span></span></div>
@@ -117,7 +131,12 @@ function szablon(n) {
       <div class="lc-grunt">
         ${zasoby.map((id, i) => `<span class="${id}">${ikona(id)}${nazwy[i]} <b></b></span>`).join('')}
       </div>
+      <button id="buduj" type="button">${ikona('buduj')}Buduj miasto</button>
     </section>`;
+}
+
+function pole(nazwa, klasa = '') {
+  return `<div class="${klasa}"><small>${nazwa}</small><strong></strong><span></span></div>`;
 }
 
 function wypelnij(w, m) {
@@ -132,6 +151,30 @@ function wypelnij(w, m) {
   }
   w.setAttribute('aria-label', opis);
   w.title = opis;
+}
+
+const STRONY = ['północ', 'północny wschód', 'wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód'];
+function ocena(cel, stoi) {
+  if (stoi) return 'Miasto już stoi. Kliknięcie w globus nie zmienia miejsca.';
+  if (cel.powod) return cel.powod + (cel.szukano ? `. W promieniu ${cel.szukano / 1000} km nie ma lepszego miejsca.` : '');
+  const p = cel.przesuniecie;
+  return p ? `Przesunięto o ${liczba(p.metry / 1000)} km na ${STRONY[Math.round(p.kat * 4 / Math.PI) % 8]}, na równiejszy teren` : 'Teren odpowiedni do lądowania';
+}
+
+// Linia od klikniętego punktu do miejsca, na które przesunął się wybór. Z daleka oba leżą w jednym pikselu, więc jej nie widać.
+function przesuniecie(root) {
+  const svg = root.querySelector('.lc-przesun'), linia = svg.querySelector('path'), kropka = svg.querySelector('circle');
+  let stare = '';
+  svg.style.display = 'none';
+  return (klik, cel) => {
+    const widac = !!klik?.widoczny && !!cel?.widoczny && (klik.x - cel.x) ** 2 + (klik.y - cel.y) ** 2 > 144;
+    const d = widac ? `M${klik.x.toFixed(1)} ${klik.y.toFixed(1)}L${cel.x.toFixed(1)} ${cel.y.toFixed(1)}` : '';
+    if (d === stare) return;
+    stare = d;
+    svg.style.display = widac ? '' : 'none';
+    linia.setAttribute('d', d);
+    if (widac) { kropka.setAttribute('cx', klik.x); kropka.setAttribute('cy', klik.y); }
+  };
 }
 
 // Każdy punkt ma stały element. Przy bliskich rzutach pierwszeństwo ma cel.
@@ -221,13 +264,38 @@ function wskaznik(pole) {
 
 const dystans = metry => metry < 1000 ? Math.round(metry) + ' m' : liczba(metry / 1000) + ' km';
 
-export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kamera, zZiemi, pogoda }) {
+export function utworzPanel(root, { wybierz, laduj, buduj, pomin, powrot, pauza, zmienTor, kamera, zZiemi, pogoda, zmienPlazme }) {
   root.classList.add('lc');
   const el = s => root.querySelector(s);
   let wiersze, rzut, tor, indeks, cel, tryb, wolna, stop, faza, droga, pasek;
-  let kilometry, dlugosc, orbitalny, obserwator, lawica;
+  let kilometry, dlugosc, orbitalny, obserwator, lawica, gazGry;
   let wysokosc, predkosc, pion, mach, cisnienie, oslona, doCelu, etap, postep, tempo, mnoznik;
-  let gaz, odstep, jonizacja;
+  let gaz, odstep, jonizacja, napisMiasta, stoi, przesun, klikow;
+  let przeciazenie, klapy, podpory, kanwa, g, przyrzady, duzy, gestosc, czas;
+  const migawka = {};
+  const ekran = window.matchMedia('(min-width: 1200px) and (min-height: 640px)');
+  function dopasuj() {
+    duzy = ekran.matches;
+    root.classList.toggle('lc-kokpit', duzy);
+  }
+  ekran.addEventListener('change', dopasuj);
+  dopasuj();
+
+  function rysujPrzyrzady(s) {
+    const d = Math.max(1, window.devicePixelRatio || 1);
+    if (gestosc !== d) {
+      gestosc = d;
+      kanwa.width = Math.round(EKRAN.w * d);
+      kanwa.height = Math.round(EKRAN.h * d);
+      g = kanwa.getContext('2d');
+      g.setTransform(d, 0, 0, d, 0, 0);
+    } else if (czas === s.czasLotu) return;
+    // Po przewinięciu nie wygładzamy odczytów od poprzedniego kadru.
+    if (!przyrzady || s.czasLotu < czas || s.czasLotu - czas > 0.5)
+      przyrzady = utworzPrzyrzady({ podpisPochylenia: 'podstawa' });
+    czas = s.czasLotu;
+    przyrzady.rysuj(g, odczytyIglicy(s, migawka), czas);
+  }
 
   function zbuduj(miejsca) {
     root.innerHTML = szablon(miejsca.length);
@@ -238,15 +306,21 @@ export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kam
     });
     rzut = znaczniki(el('.lc-namiary'), miejsca, wiersze, wybierz);
     tor = przebieg(root, kamera);
+    przesun = przesuniecie(root);
     el('#pionowo').onclick = () => zmienTor(false);
     el('#orbitalnie').onclick = () => zmienTor(true);
+    el('#gazGry').onclick = () => zmienPlazme(true);
+    el('#gazDawny').onclick = () => zmienPlazme(false);
     el('#laduj').onclick = () => laduj();
+    el('#pomin').onclick = () => pomin();
+    el('#buduj').onclick = () => buduj();
     el('#powrot').onclick = () => powrot();
     el('#kamera').onclick = () => kamera();
     el('#ziemia').onclick = zZiemi;
     el('#lawica').onclick = pogoda;
     el('#pauza').onclick = () => pauza();
-    [wysokosc, predkosc, pion, mach, cisnienie, oslona] = Array.from(root.querySelectorAll('.lc-dane > div'), wskaznik);
+    kanwa = el('.lc-przyrzady');
+    [wysokosc, predkosc, pion, mach, przeciazenie, klapy, podpory, cisnienie, oslona] = Array.from(root.querySelectorAll('.lc-dane > div'), wskaznik);
     [gaz, odstep, jonizacja] = Array.from(root.querySelectorAll('.lc-fala > div'), wskaznik);
     etap = el('.lc-faza');
     tempo = document.createTextNode('');
@@ -272,17 +346,35 @@ export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kam
     el('.lc-biom').textContent = cel.biom;
     el('.lc-wys').textContent = Math.round(cel.wysokosc) + ' m n.p.m.';
     el('.lc-stok').textContent = liczba(cel.stok) + '°';
-    el('#laduj').disabled = !!cel.powod;
+    el('#laduj').disabled = !!cel.powod && !s.miasto?.zalozone;
     el('#ocena').classList.toggle('lc-odmowa', !!cel.powod);
-    el('#ocena span').textContent = cel.powod || 'Teren odpowiedni do lądowania';
+    el('#ocena span').textContent = ocena(cel, stoi);
     for (const id of zasoby) el('.lc-grunt .' + id + ' b').textContent = Math.round(cel[id]);
     droga = undefined;
   }
 
+  // „Buduj miasto” czeka na wczytanie miasta, a na mapie miasto, które już stoi, zastępuje nowe lądowanie.
+  function miasto({ zalozone, gotowe, postep, blad }) {
+    const napis = blad ? 'Miasto się nie wczytało' : gotowe ? 'Buduj miasto' : 'Przygotowuję miasto · ' + Math.round(100 * postep) + '%';
+    if (napisMiasta !== napis) {
+      napisMiasta = napis;
+      el('#buduj').lastChild.data = napis;
+      el('#buduj').disabled = !gotowe;
+    }
+    if (stoi !== !!zalozone) {
+      stoi = !!zalozone;
+      root.classList.toggle('lc-miasto', stoi);
+      el('#laduj').lastChild.data = stoi ? 'Wróć do miasta' : 'Rozpocznij lądowanie';
+      if (cel) el('#ocena span').textContent = ocena(cel, stoi);
+    }
+  }
+
   function ustaw(s) {
     if (!wiersze) zbuduj(s.miejsca);
+    if (s.miasto) miasto(s.miasto);
     if (tryb !== s.tryb) {
       tryb = root.dataset.tryb = s.tryb;
+      przyrzady = czas = undefined;
       wolna = undefined;
       droga = undefined;
     }
@@ -295,6 +387,11 @@ export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kam
       el('#powrot').textContent = orbitalny ? 'Wróć na orbitę' : 'Wróć do mapy';
       root.classList.toggle('lc-pionowo', !orbitalny);
       wolna = undefined;
+    }
+    if (gazGry !== s.gazGry) {
+      gazGry = s.gazGry;
+      el('#gazGry').setAttribute('aria-pressed', gazGry);
+      el('#gazDawny').setAttribute('aria-pressed', !gazGry);
     }
     if (lawica !== s.lawica) {
       lawica = s.lawica;
@@ -326,6 +423,11 @@ export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kam
       }
       if (orbitalny) tor(s.trasa, s.cel.powod);
       rzut(s.punkty, indeks);
+      przesun(s.punktKliku, s.punkty[indeks]);
+      if (klikow !== s.klikBezZmiany) {
+        klikow = s.klikBezZmiany;
+        el('#ocena').animate([{ opacity: 1 }, { opacity: 0.25 }, { opacity: 1 }], { duration: 260, iterations: 2 });
+      }
       return;
     }
     if (stop !== s.pauza) {
@@ -353,12 +455,19 @@ export function utworzPanel(root, { wybierz, laduj, powrot, pauza, zmienTor, kam
       pasek = p;
       postep.style.transform = 'scaleX(' + p / 1000 + ')';
     }
-    if (s.h >= 1000) wysokosc(s.h / 1000, 'km', true);
-    else wysokosc(s.h, 'm');
-    predkosc(s.v, 'm/s');
-    if (orbitalny) pion(s.vh, 'm/s');
-    else pion(s.czasFizyki === 0 ? null : s.przeciazenie, 'g', true);
-    mach(s.q === 0 && s.v > 0 ? null : s.mach, '', true);
+    if (duzy) {
+      if (!root.hidden) rysujPrzyrzady(s);
+      przeciazenie(s.czasFizyki === 0 ? null : s.przeciazenie, 'g', true);
+      klapy(100 * s.klapy, '%');
+      podpory(100 * s.stopy, '%');
+    } else {
+      if (s.h >= 1000) wysokosc(s.h / 1000, 'km', true);
+      else wysokosc(s.h, 'm');
+      predkosc(s.v, 'm/s');
+      if (orbitalny) pion(s.vh, 'm/s');
+      else pion(s.czasFizyki === 0 ? null : s.przeciazenie, 'g', true);
+      mach(s.q === 0 && s.v > 0 ? null : s.mach, '', true);
+    }
     cisnienie(s.q / 1000, 'kPa', true);
     oslona(s.temperatura - 273.15, '°C');
     root.classList.toggle('lc-plazma', s.plazma > 0.05);

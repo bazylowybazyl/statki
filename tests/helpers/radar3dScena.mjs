@@ -115,7 +115,7 @@ export function radarGry(swiat, { cele = new Map(), env = {}, zasieg = 20000, sk
   const s = zbudujScene('pusto'), wejscie = Object.assign(utworzEnvRadaru(), env), zbieracz = createRadarFeed(), wybrane = [];
   Object.assign(s.sw, swiat);
   s.we.zasieg = zasieg;
-  const kp = { podlaczRadar(w) { const P = utworzPlotnoRadaru(element(), w, { wybierz: (t) => wybrane.push(t), zasieg() {} }); P.rozmiar(5120, 1440, skala, 1); return P; } };
+  const kp = { podlaczRadar(w) { const P = utworzPlotnoRadaru(element(), w, { wybierz: (t) => wybrane.push(t), zasieg() {} }); P.rozmiar(2560, 1440, skala, 1); return P; } };
   const radar = podlaczRadar3D({ celeFabuly: cele, kule: [] }, kp, s.sw, wejscie), { widok, plotno } = radar;
   widok.orientacja = 'kamera';
   widok.setRange(zasieg);

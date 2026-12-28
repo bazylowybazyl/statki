@@ -1,6 +1,6 @@
 // Wypiek skóry kawałka budowli po optymalizacji 2026-10-15 (rdzeń bez three — src/3d/portBuildings/portBuildingSkinBake.js,
 // w grze w workerze): geometrie BIT W BIT jak dawny wypiek (wzorzec tests/helpers/portBuildingSkinReference.mjs) —
-// kawałki płaskie bazy piratów (bęben, szyb, pomost, zbiornik, magazyn; różny podział) i bryła 3D (sektor dysku),
+// kawałki płaskie bazy piratów (wieżowiec, trzon, pomost, zbiornik, magazyn, reaktor; różny podział) i bryła 3D (sektor dysku),
 // sfera ograniczająca jak BufferGeometry.computeBoundingSphere three; wypiek w krokach = wypiek naraz.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,8 +82,8 @@ function sameGeometry(a, b, label) {
   if (a.index) assert.ok(a.attributes.position.count < ea.n, `${label}: wierzchołki wspólne (${a.attributes.position.count} < ${ea.n})`);
 }
 
-test('wypiek kawałków płaskich bazy piratów: bit w bit jak dawny wypiek (bęben, szyb, pomosty, zbiornik, magazyn)', () => {
-  for (const [id, edge] of [['H-S', 3], ['H-C', 4], ['YA-1', 3], ['MP', 2], ['P-1', 3], ['M-1', 4], ['M-2', 6]]) {
+test('wypiek kawałków płaskich bazy piratów: bit w bit jak dawny wypiek (wieżowiec, trzon, pomosty, zbiornik, magazyn, reaktor)', () => {
+  for (const [id, edge] of [['B-01', 3], ['H-C', 4], ['YA-1', 3], ['MP', 2], ['P-1', 3], ['M-1', 4], ['M-2', 6], ['AG-1', 3]]) {
     const c = flatCase(id);
     const opts = { cx: c.cx, cz: c.cz, lattice: c.lat, maxEdgeCells: edge };
     const ref = bakeBuildingChunkSkinReference(building, c.group, opts);
@@ -107,7 +107,7 @@ test('wypiek bryły 3D (sektor dysku habitatu): bit w bit jak dawny wypiek', () 
 });
 
 test('wypiek w krokach (zapas bez workera) i rdzeń naraz (worker) dają ten sam wynik; kroki są krótkie', () => {
-  const c = flatCase('H-W');
+  const c = flatCase('H-C');
   const opts = { cx: c.cx, cz: c.cz, lattice: c.lat, maxEdgeCells: 3 };
   const it = bakeBuildingChunkSkinSteps(building, c.group, opts);
   let r = it.next(), steps = 1;
@@ -115,6 +115,6 @@ test('wypiek w krokach (zapas bez workera) i rdzeń naraz (worker) dają ten sam
   const core = buildingSkinGeometries(bakeSkinCore(buildingSkinBakeInput(building, c.group, opts)));
   assert.ok(steps > 3, `kroków: ${steps}`);
   assert.equal(r.value.triangles, core.triangles);
-  sameGeometry(r.value.bg, core.bg, 'H-W bg');
-  sameGeometry(r.value.fg, core.fg, 'H-W fg');
+  sameGeometry(r.value.bg, core.bg, 'H-C bg');
+  sameGeometry(r.value.fg, core.fg, 'H-C fg');
 });

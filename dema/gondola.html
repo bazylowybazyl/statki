@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nowe silniki — Aquila, Olimp, Złomiarze</title>
+<base href="/">
+<link rel="icon" href="data:,">
+<!-- Gondola jako cały mechanizm (prośba użytkownika 2026-12-27). Kod maszyny: src/okrety-szkielet/gondola/, src/3d/okretySzkielet/gondola/. Strona: dema/gondola/. -->
+<style>
+  :root { --ink: #e6e9ec; --muted: #8b98a1; --line: #a9c3d124; --panel: #070b10e6; --accent: #ffb46a; --gaz: #6fb7ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+  #gl:active { cursor: grabbing; }
+  #panel { position: fixed; right: 12px; top: 12px; z-index: 40; width: 268px; padding: 12px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  #panel h1 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+  #panel h2 { font-size: 12px; color: var(--muted); margin: 13px 0 5px; font-weight: 500; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .btns.trzy { grid-template-columns: 1fr 1fr 1fr; }
+  button { background: #101820; color: var(--ink); border: 1px solid #2b3b47; border-radius: 5px; padding: 6px 8px; font: inherit; cursor: pointer; text-align: left; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.on { background: #2a1d10; border-color: var(--accent); color: #fff; }
+  button kbd { float: right; color: var(--muted); font: 11px ui-monospace, Consolas, monospace; }
+  .hamulec { grid-column: 1 / -1; padding: 10px; font-size: 14px; font-weight: 600; }
+  .gaz { display: flex; align-items: center; gap: 9px; margin: 8px 0 2px; }
+  .gaz input { flex: 1; min-width: 0; accent-color: var(--gaz); }
+  .gaz output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+  #stan { display: grid; grid-template-columns: 86px 1fr; gap: 4px 9px; align-items: center; }
+  #stan span { color: var(--muted); font-size: 12px; }
+  #stan i { display: block; height: 5px; background: #1a242d; border-radius: 3px; overflow: hidden; }
+  #stan b { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+  #stan b.g { background: var(--gaz); }
+  .hint { color: var(--muted); font-size: 12px; margin: 11px 0 0; }
+  #errors { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; max-width: 60vw; max-height: 40vh; overflow: auto; padding: 8px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #nogpu { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: #000000f2; font-size: 15px; text-align: center; }
+  body.clean #panel { display: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="loading">ładowanie…</div>
+<div id="errors"></div>
+<div id="nogpu"><div>Strona wymaga przeglądarki z WebGPU.<br><span id="nogpu-detail" style="color:#8b98a1"></span></div></div>
+<div id="panel">
+  <h1>Nowe silniki</h1>
+  <div class="btns trzy" id="okrety" style="margin-bottom:9px"><button data-id="aquila">Aquila</button><button data-id="olimp">Olimp</button><button data-id="zlomiarze">Złomiarze</button></div>
+  <div class="btns">
+    <button class="hamulec" id="hamulec">Hamulec <kbd>S</kbd></button>
+    <button id="dopalacz">Dopalacz <kbd>Shift</kbd></button>
+    <button id="silnik">Silnik <kbd>0</kbd></button>
+  </div>
+  <div class="gaz"><label for="gaz">Gaz</label><input id="gaz" type="range" min="0" max="100" step="1" value="100"><output id="gaz-out">100%</output></div>
+  <h2>Co się rusza</h2>
+  <div id="stan"></div>
+  <h2>Widok</h2>
+  <div class="btns" id="widoki"></div>
+  <h2>Podgląd</h2>
+  <div class="btns">
+    <button id="pokaz">Pokaz <kbd>P</kbd></button>
+    <button id="obudowa">Bez obudowy <kbd>O</kbd></button>
+    <button id="wolno">Tempo 0,25× <kbd>T</kbd></button>
+    <button id="pauza">Pauza <kbd>Spacja</kbd></button>
+    <button id="tlo">Nad Ziemią</button>
+    <button id="sam">Sam silnik</button>
+    <button id="panele">Ukryj panel <kbd>H</kbd></button>
+  </div>
+  <p class="hint">Przeciągnij, żeby obrócić. Kółko przybliża, środkowy przycisk przesuwa.</p>
+</div>
+<script type="module" src="/dema/gondola/scena.js"></script>
+</body>
+</html>

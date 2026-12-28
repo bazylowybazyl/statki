@@ -12,6 +12,7 @@ import { KLASA_TARCZY } from '../tarcze/tarcza.js';
 import { RODZAJ } from './bronie.js';
 import { BateriaDeimosa, osDeimosa } from './deimos.js';
 import { plytyWKapsule, tnijKadlub } from './ciecie.js';
+import { TYP_RZAZU } from './rzaz.js';
 
 const K = MASTER_WEAPONS.mars_superlaser, L = K.superlaser;
 /** Wylot siedzi w pancernej gardzieli: tyle razy mocniejszy od zwykłego stanowiska, więc działo milknie dopiero z rozbitym dziobem. */
@@ -174,8 +175,16 @@ export class Superlaser extends BateriaDeimosa {
       const glebiej = w.od + w.v * w.czas;
       if (impuls) {
         m.doRamy(p[0], p[1], p[2], A); m.doRamy(p[0] + d[0] * glebiej, p[1] + d[1] * glebiej, p[2] + d[2] * glebiej, B);
-        tnijKadlub(o, A[0], A[1], A[2], B, r, sc.czas, _w);
+        if (sc.lamanie === 'jak2d' && !w.rzaz) {
+          // tunel: wiązka wchodzi `w.od` od wylotu i wierci `w.v` j./s
+          const x = B[0] - A[0], y = B[1] - A[1], z = B[2] - A[2], l = Math.sqrt(x * x + y * y + z * z) || 1, N = [x / l, y / l, z / l], S = [N[0] / w.v, N[1] / w.v, N[2] / w.v], h = Math.sqrt(N[0] * N[0] + N[1] * N[1]);
+          w.rzaz = true;
+          sc.lam.rzaz(o, 1e6 * (ok.id + 1) + s.strzal, { typ: TYP_RZAZU.TUNEL, N, P: h > 1e-3 ? [N[1] / h, -N[0] / h, 0] : [1, 0, 0], C: Array.from(A), S,
+            s0: sc.czas - w.od / w.v - S[0] * A[0] - S[1] * A[1] - S[2] * A[2], r });
+        }
+        tnijKadlub(o, A[0], A[1], A[2], B, r, sc.czas, _w, sc.lamanie === 'jak2d' ? sc.lam : null);
         s.belki += _w[0]; s.plyty += _w[1];
+        if (_w[0] && sc.lamanie === 'jak2d') sc.lam.nacietyWiazka(o, A[0], A[1], A[2], B);
       }
       if (!trafil) { trafil = o; s.ix = p[0] + d[0] * w.od; s.iy = p[1] + d[1] * w.od; s.iz = p[2] + d[2] * w.od; }
       if (glebiej < w.do) koniec = Math.min(zas, glebiej);

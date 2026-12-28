@@ -1,0 +1,40 @@
+/* Pojazdy miasta — skóra jak pasek budowy Terra Novy: ciemna zieleń z grafitem, złota linia. */
+:root { --tlo: #14211dec; --linia: #c9a45a55; --zloto: #d8b264; --tekst: #e9ece6; --cichy: #a9b5ab; --wl: #d8b264; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1412; color: var(--tekst); font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+#root { position: fixed; inset: 0; }
+#root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+#root canvas.ciagnie { cursor: grabbing; }
+button { font: inherit; color: var(--tekst); background: #ffffff0d; border: 1px solid transparent; border-radius: 6px; padding: 7px 11px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+button:hover { background: #ffffff1d; }
+button:focus-visible { outline: 2px solid var(--zloto); outline-offset: 1px; }
+button.wl { background: #d8b26426; border-color: var(--linia); color: #f3dba4; }
+#tytul { position: fixed; left: 16px; top: 14px; display: flex; gap: 12px; align-items: baseline; padding: 9px 14px; background: var(--tlo); border: 1px solid var(--linia); border-radius: 8px; font-size: 13px; }
+#tytul b { font-size: 15px; font-weight: 600; }
+#t-stan { color: var(--cichy); font-variant-numeric: tabular-nums; }
+#pasek { position: fixed; left: 0; right: 0; bottom: 18px; margin: 0 auto; width: max-content; display: flex; row-gap: 6px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; background: var(--tlo); border: 1px solid var(--linia); border-radius: 10px; padding: 8px 6px; }
+.grupa { display: flex; gap: 4px; align-items: center; padding: 0 10px; border-right: 1px solid #ffffff17; }
+.grupa:last-child { border-right: 0; }
+.grupa > span { color: var(--cichy); font-size: 12px; margin-right: 3px; }
+#pomoc { position: fixed; right: 18px; top: 18px; color: #e9ece6cc; font-size: 12px; text-shadow: 0 1px 3px #000a; white-space: nowrap; pointer-events: none; }
+#karta { position: fixed; right: 16px; top: 14px; width: 292px; background: var(--tlo); border: 1px solid var(--linia); border-radius: 10px; padding: 12px; }
+#karta[hidden] { display: none; }
+.naglowek { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.naglowek > div { flex: 1; min-width: 0; text-align: center; }
+.naglowek b { display: block; font-size: 15px; font-weight: 600; }
+.naglowek small { color: var(--cichy); }
+.naglowek button { padding: 3px 9px; font-size: 16px; }
+.probki { display: grid; grid-template-columns: repeat(13, 1fr); gap: 4px; margin-bottom: 10px; }
+.probki button { padding: 0; height: 18px; border-radius: 4px; border: 1px solid #ffffff30; }
+.probki button.wl { outline: 2px solid var(--zloto); outline-offset: 1px; }
+.rzad { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.rzad button { padding: 5px 9px; font-size: 12px; }
+#etykiety { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#etykiety span { position: absolute; transform: translate(-50%, 0); font-size: 12px; color: #f2f4ef; text-shadow: 0 1px 3px #000c; white-space: nowrap; }
+#bledy { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 12px; background: #3a1210f0; border: 1px solid #c0564a; border-radius: 8px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
+#kurtyna { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0d1412; transition: opacity .25s; }
+#kurtyna div { padding: 11px 18px; background: var(--tlo); border: 1px solid var(--linia); border-radius: 8px; }
+#kurtyna.gotowe { opacity: 0; pointer-events: none; }
+@media (max-width: 1320px) { #pomoc { display: none; } }
+body.czysto #tytul, body.czysto #pasek, body.czysto #pomoc, body.czysto #karta { display: none; }
+body.czysto #kurtyna { transition: none; }

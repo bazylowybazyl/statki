@@ -13,6 +13,8 @@ import { WIEZA } from './wiezeWRece.js';
 const TAU = Math.PI * 2, GORA = -Math.PI / 2;
 /** Promienie i grubości [jednostki przy wysokości 1080]. */
 export const KURSOR = Object.freeze({ r: 27, gr: 4.6, r2: 35.5, gr2: 3.4, cienki: 0.36, klamry: 13 });
+/** Skala celownika nad hologramem namierzonego celu: pełny zakrywałby kilka części naraz. */
+export const CELOWNIK_NAD_HOLOGRAMEM = 0.6;
 /** Barwy znaczą to samo na każdym okręcie, więc nie przechodzą przez barwy frakcji. */
 export const BARWA_KOLA = Object.freeze({ laduje: '#ff4d5e', gotowa: '#52ff9a', obrot: 'rgba(82,255,154,.42)', szara: '#93a7b2', ladunek: '#7fd8ff', moc: '#ffc24a', warp: '#c4abff', krzyz: '#fff' });
 const TOR = 'rgba(255,255,255,.17)', TLO = 'rgba(6,8,12,.62)', PUSTY = 'rgba(16,14,18,.9)';

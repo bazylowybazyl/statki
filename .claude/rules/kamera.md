@@ -14,6 +14,19 @@ paths:
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
+## Nowa gra: kamera według czynności (2026-12-27)
+
+- DECYZJA UŻYTKOWNIKA: jeden kompromis dla całej gry „to nei droga”, „Kazda czynnosc ma troche inne potrzeby”. Bez przełącznika, od razu domyślne. Kod: `src/gra/kadr/czynnosci.js`
+  (czysty: wybór, pozy, przejścia, liczby `KAMERY`), klej `kadr/modul.js`. PRÓBA czeka na ocenę w grze; po niej znika dawny `naped/kadrHiperu.js` (działa już tylko bez `kam.czyn`, w testach).
+- LOT: za rufą, w horyzoncie sterów, także w hipercruise i skoku. WALKA: z boku, linia gracz–wrogowie w poprzek ekranu, oba końce w kadrze. DOWODZENIE (Alt albo otwarte wezwania): kamera
+  40° niżej, a kadr obejmuje okręty obu stron do 25 km (F2 `kadrWalki` i `kadrGranica` dotyczą tylko tego widoku). W ringu, na torze i w doku prowadzi kamera ringu; walka z boku działa tam tylko poza murem (`we.poza`).
+- WALKĘ zaczyna strzał gracza z ręki, trafienie w niego albo namiar, gdy wróg jest w zasięgu kadru. Samo pojawienie się wroga i działa na automacie jej nie zaczynają. Po walce kadr stoi 4 s na wraku.
+- PRAWY PRZYCISK przeciągnięty: w locie i walce rozglądanie do puszczenia, w dowodzeniu obrót zostaje do Alt. KÓŁKO zmienia odległość tylko tej kamery, na którą się patrzy.
+- KOLEJNOŚĆ: `decyzja` w `przedKrokiem`, `krokKamery` i horyzont planety liczą kamerę gry jak dotąd, a `klatka` (z `naped/obrazSkoku.js`, przed oddaleniem i kopem skoku) pokazuje właściwą pozę.
+  Przejście miesza dwie ŻYWE pozy. Nowe źródło pozy → wpis w `P` i w `klatka`, nie osobne ustawianie `t.cam`. Ostatnia poza wraca do `k.az / kat / ofs`; `k.katPoza` to pochylenie, od którego rusza ring.
+- CEL Z KURSORA (`glebiaKursora`): zza rufy i z boku punkt obok okrętu leży na odległości najbliższego kursorowi wroga, z góry na poziomie gracza. Nowe miejsce, które szuka punktu pod kursorem, woła tę funkcję.
+- NARZĘDZIA: każde `__gra.kamera({…})` włącza dawną kamerę 40° bez kamer czynności, `tryb: 'czynnosci'` je przywraca, `__gra.kadr.czynnosc()` mówi, co prowadzi. Test `tests/kameraCzynnosci.test.mjs`.
+
 ## Świat i kamera
 
 - `WORLD` — rozmiar mapy.

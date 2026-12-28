@@ -67,14 +67,14 @@ const odcienZZiarna = (z) => { const h = Math.sin(z * 12.9898 + 78.233) * 43758.
  * `zestaw` — `wczytajZestawPropow`. Zwraca { grupa, U, material, partie, ustawWidok, wymusInstancje, ustawNoc, czas,
  * stats }.
  */
-export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPELNIENIA_OBRAZ, wszystkie = false }) {
+export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPELNIENIA_OBRAZ, wszystkie = false, pozycja }) {
   // `wszystkie` (strona budowy, propy zmieniane w biegu — `ustawPropy`): partie dla KAŻDEGO propu zestawu od startu (pusta
   // lista też) — rozgrzewka obejmuje wszystkie, nowa strefa nie tworzy siatki z nowym kluczem; bez — jak dotąd
   const { manifest, geometrie } = zestaw;
   const U = utworzUniformy();
   wczytajTabele(U, manifest);
   U.uLiczbaLamp.value = 0;
-  const material = utworzMaterial(U);
+  const material = utworzMaterial(U, pozycja);
   material.name = 'propy wypełnień (partia)';
   const grupa = new THREE.Group();
   grupa.name = 'wypełnienia: propy';
@@ -151,7 +151,7 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
   };
   const utworzPartie = (nazwa, baza, egz, minZoom, lod, wezel) => {
     const trojkatyBazy = (baza.index ? baza.index.count : baza.getAttribute('position').count) / 3;
-    const pa = { nazwa, wezel, baza, mesh: null, cap: 0, n: 0, minZoom, lod, trojkatyBazy };
+    const pa = { nazwa, wezel, egz: null, baza, mesh: null, cap: 0, n: 0, minZoom, lod, trojkatyBazy };
     daneEgzemplarzy(pa, egz);
     partie.push(pa);
     return pa;
@@ -170,13 +170,15 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
   const progi = [...new Set([...partie.map((p) => p.minZoom), N.zoomLodDrzew])].sort((a, b) => a - b);
   const pasmo = (zoom) => { let k = 0; while (k < progi.length && zoom >= progi[k]) k++; return k; };
   const dolny = (tab, v) => { let a = 0, b = tab.length; while (a < b) { const m = (a + b) >> 1; if (tab[m] < v) a = m + 1; else b = m; } return a; };
-  function wypelnij(cx, cy, R, zoom) {
+  /** `tylko` — zbiór partii do przepisania; bez niego wszystkie. */
+  function wypelnij(cx, cy, R, zoom, tylko = null) {
     const t0 = performance.now();
     okno.x = cx; okno.y = cy; okno.R = R; okno.pasmo = pasmo(zoom); okno.zoom = zoom;
     const R2 = R * R;
     const i0 = Math.floor((cx - R) / K) + OFF, i1 = Math.floor((cx + R) / K) + OFF;
     const j0 = Math.floor((cy - R) / K) + OFF, j1 = Math.floor((cy + R) / K) + OFF;
     for (const pa of partie) {
+      if (tylko && !tylko.has(pa)) continue;
       let n = 0;
       const widac = zoom >= pa.minZoom && (pa.lod === null || (pa.lod === 'pelny') === (zoom >= N.zoomLodDrzew));
       if (widac) {
@@ -248,7 +250,23 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
       if (Number.isFinite(okno.x)) wypelnij(okno.x, okno.y, okno.R, okno.zoom);
       return lista.length;
     },
-    ustawNoc: (noc) => { U.uNoc.value = noc ? 1 : 0; },
+    /**
+     * Zmieniona `skala` propów z listy, bez przebudowy reszty (ludzie w parkach przychodzą i odchodzą): miejsce propa w partii znajduje klucz kratki,
+     * a do bufora wracają tylko partie, w których coś się zmieniło.
+     */
+    odswiezSkale: (lista) => {
+      const zmienione = new Set();
+      for (const p of lista) {
+        const w = wpisPropa(p.rodzina, p.wariant), k0 = klucz(p.x, p.y), x = Math.fround(p.x), y = Math.fround(p.y);
+        if (w) for (const pa of partie) {
+          if (pa.wezel !== w.nazwa) continue;
+          for (let k = dolny(pa.klucze, k0); k < pa.liczba && pa.klucze[k] === k0; k++) if (pa.X[k] === x && pa.Y[k] === y) { pa.SK[k] = p.skala || 1; zmienione.add(pa); }
+        }
+      }
+      if (zmienione.size && Number.isFinite(okno.x)) wypelnij(okno.x, okno.y, okno.R, okno.zoom, zmienione);
+      return zmienione.size;
+    },
+    ustawNoc: (noc) => { U.uNoc.value = +noc; },   // true / false albo zmrok 0…1
     czas: (t) => { U.uCzas.value = t; }
   };
 }

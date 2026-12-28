@@ -14,7 +14,9 @@ const Z = 0.5;
 const KRYCIE = Object.freeze({ wolna: 0.035, malowana: 0.3 });
 const WOLNA = Object.freeze([0.85, 0.9, 1.0]);
 
-export function utworzKomorki() {
+/** `wysokosc(x, y)` — grunt miasta na prawdziwym terenie [m]. */
+export function utworzKomorki({ wysokosc = null } = {}) {
+  const z = wysokosc ? (x, y) => Z + 0.3 + wysokosc(x, y) : () => Z;
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   material.name = 'budowa: komórki';
   material.forceSinglePass = true;
@@ -64,7 +66,7 @@ export function utworzKomorki() {
           const s = ps[q], strona = q === 0 ? 1 : q === ps.length - 1 ? -1 : 0;   // granice kolumny przy narożu zakrętu
           for (const [d, vv] of [[K.D[j], 0], [K.D[j + 1], 1]]) {
             const P = punktStrony(L, S.znak, s, d, strona);
-            pos[v * 3] = P.x; pos[v * 3 + 1] = P.y; pos[v * 3 + 2] = Z;
+            pos[v * 3] = P.x; pos[v * 3 + 1] = P.y; pos[v * 3 + 2] = z(P.x, P.y);
             kol[v * 4] = b[0]; kol[v * 4 + 1] = b[1]; kol[v * 4 + 2] = b[2]; kol[v * 4 + 3] = a;
             uv[v * 2] = (s - K.s0) / dS; uv[v * 2 + 1] = vv;
             v++;
@@ -78,6 +80,8 @@ export function utworzKomorki() {
       }
     });
     const g = new THREE.BufferGeometry();
+    // malowana komórka stoi na zabudowanej ziemi: tam nie ma lasu, przez który trzeba by ją pokazać
+    g.setAttribute('las', new THREE.BufferAttribute(Float32Array.from({ length: nv }, (_, q) => (kol[q * 4 + 3] < KRYCIE.malowana ? 1 : 0)), 1));
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('kolor', new THREE.BufferAttribute(kol, 4));
     g.setAttribute('uvk', new THREE.BufferAttribute(uv, 2));
@@ -101,6 +105,17 @@ export function utworzKomorki() {
     m.geometry.dispose();
     siatki.delete(klucz);
   }
+  /** Grunt zmienił wysokość w ramce { x0, y0, x1, y1 }: komórki, które tam leżą, kładą się na nim od nowa. */
+  function zmienionaWysokosc(r) {
+    if (!wysokosc || !r) return;
+    for (const { geometry: g } of siatki.values()) {
+      const { center: c, radius: q } = g.boundingSphere;
+      if (c.x + q < r.x0 || c.x - q > r.x1 || c.y + q < r.y0 || c.y - q > r.y1) continue;
+      const a = g.attributes.position, p = a.array;
+      for (let i = 0; i < p.length; i += 3) p[i + 2] = z(p[i], p[i + 1]);
+      a.needsUpdate = true;
+    }
+  }
   function wyczysc() { for (const k of [...siatki.keys()]) usunStrone(k); }
 
   /** Rozgrzewka: grupa widoczna z jedną komórką zastępczą na czas kompilacji; zwraca przywrócenie. */
@@ -108,6 +123,7 @@ export function utworzKomorki() {
     const bylo = grupa.visible;
     grupa.visible = true;
     const g = new THREE.BufferGeometry();
+    g.setAttribute('las', new THREE.BufferAttribute(new Float32Array(4).fill(1), 1));
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([1e5, 1e5, Z, 1e5 + 26, 1e5, Z, 1e5 + 26, 1e5 + 26, Z, 1e5, 1e5 + 26, Z]), 3));
     g.setAttribute('kolor', new THREE.BufferAttribute(new Float32Array(16).fill(0.5), 4));
     g.setAttribute('uvk', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
@@ -123,7 +139,7 @@ export function utworzKomorki() {
   }
 
   return {
-    grupa, material, dodajStrone, usunStrone, wyczysc, rozgrzewka,
+    grupa, material, dodajStrone, usunStrone, wyczysc, rozgrzewka, zmienionaWysokosc,
     pokaz: (v) => { grupa.visible = !!v; },
     stats: () => ({ strony: siatki.size, wierzcholki, widoczne: grupa.visible })
   };
