@@ -1,5 +1,5 @@
 # RENDERY MIASTA WOJSKOWEGO (Cycles na procesorze, jeden Blender naraz):
-#   blender -b -t 6 --factory-startup --python-exit-code 1 --python scripts/blender/miasto_wojskowe/render.py -- kadr=lot [szer=960] [probki=32] [dopisek=-a] [oko=x,y,h cel=x,y,h fov=40] [bez=ruch,ring]
+#   blender -b -t 6 --factory-startup --python-exit-code 1 --python scripts/blender/miasto_wojskowe/render.py -- kadr=lot|aleja|plac|doki|przeladunek [szer=960] [probki=32] [dopisek=-a] [oko=x,y,h cel=x,y,h fov=40] [bez=ruch,ring]
 # Zapisuje surowy obraz z przebiegami do proby/<kadr>.exr; `odszum.py` robi z niego PNG w osobnym procesie, już bez sceny w pamięci.
 # Wcześniej: `node scripts/miasto-wojskowe/uklad.mjs` i `modele.mjs`, `node scripts/ring-teren/obraz.mjs … okna=…/teren.bin`. Osie: warsztat_m.py. Wynik: .tmp/miasto-wojskowe/<kadr>.png
 import json
@@ -22,7 +22,8 @@ KADRY = {
     'lot': dict(plik='2-z-wysokosci', oko=(-88000, -3800, 12500), cel=(0, -700, 1800), fov=54, lon=170, progi=(0, 30000), blisko=0, szyk=[('aquila', -81800, -5900, 10700, 0.0), ('pancernik', -80500, -4900, 10550, 0.0), ('pancernik', -81100, -7500, 10650, 0.0), ('niszczyciel', -79200, -5800, 10500, 0.0), ('niszczyciel', -79600, -6900, 10450, 0.0)]),
     'aleja': dict(plik='3-aleja', oko=(2150, 23600, 640), cel=(300, 0, 1000), fov=48, lon=170, progi=(1100, 20000), okret=('aquila', 20600, 480)),
     'plac': dict(plik='4-plac', oko=(-1500, -2550, 1050), cel=(330, 900, 1230), fov=64, lon=170, progi=(1200, 20000)),
-    'doki': dict(plik='5-doki', oko=(-20900, -81300, 4100), cel=(-12300, -62000, 750), fov=50, lon=52, szyk=[('aquila', -9900, -76300, 760, 1.60), ('niszczyciel', -9000, -78300, 900, 1.62), ("m03", -24100, -78000, 700, 1.57), ("m03", -26700, -79300, 900, 1.57), ('statek-220', -12000, -78900, 1100, 1.6)]),
+    'doki': dict(plik='5-doki', oko=(-15300, -81300, 3900), cel=(-9300, -61000, 950), fov=52, lon=52, szyk=[('aquila', -9900, -76300, 760, 1.60), ('niszczyciel', -9000, -78300, 900, 1.62), ('statek-220', -12000, -78900, 1100, 1.6)]),
+    'przeladunek': dict(plik='5b-przeladunek', oko=(-30300, -80300, 2500), cel=(-23400, -63500, 250), fov=50, lon=52, progi=(1500, 24000), szyk=[('m03', -27300, -77600, 520, 1.57), ('m03', -24900, -78900, 900, 1.57), ('statek-220', -28400, -78000, 760, 1.6)]),
 }
 
 
