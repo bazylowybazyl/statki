@@ -25,7 +25,7 @@ test('przekrój ringu: wolne jest tam, gdzie się lata, a pełne tam, gdzie stoi
   assert.ok(o(130000, 0, 0) > 1000 && o(130000, 0, 1600) > 1500, 'oś kanału'); assert.ok(o(130000, 0, -2800) < 0, 'pod dnem kanału'); const dok = lukDoku(R, 130000); assert.ok(o(dok, 1800, 0) < 0 && o(dok, 1800, 1200) > 200, 'dok na lewym pokładzie i miejsce nad nim'); assert.ok(o(-14300, 5000, -400) < 0 && o(-14300, 5000, 400) > 200, 'hala stacji PORT i miejsce nad nią');
   assert.ok(o(12000, 0, 0) > 1300 && o(12000, 0, 1700) < 0, 'tunel R01 ma strop'); assert.ok(o(-17974, 8000, 0) > 500 && o(-17974, 8000, 1700) < 0 && o(-17974 + 2300, 8000, 0) < 0, 'brama G: przelot, strop, ściana');
   assert.ok(o(3110, 2060 + 6000, 0) > 500 && o(1500, 2060 + 6000, 0) < 0, 'dok D01 i jego ściana'); assert.ok(o(R.trasa.sA, 0, 0) > 1000 && o(R.trasa.sA, 0, 2000) < 0, 'łuk Bramy miasta A'); assert.equal(o(R.trasa.sA + 20000, 0, 0), mury.DALEKO);
-  assert.ok(plan(1300, 1700, 520) > 300, 'nad laguną'); assert.ok(plan(9920, -100, -1500) > 300, 'wolny szyb Zapadliska'); assert.ok(plan(9900, 3000, -1500) < 0, 'mur Zapadliska');
+  assert.ok(o(142000, -9000, 100) < 0 && o(142000, -9000, 900) > 300, 'miasto na wyspie i miejsce nad nim'); assert.ok(o(200000, -9000, -600) > 1500 && o(200000, -5000, -1200) < 0, 'między wyspami wolno aż do wąskiego kadłuba'); assert.ok(plan(1300, 1700, 520) > 300, 'nad laguną'); assert.ok(plan(9920, -100, -1500) > 300, 'wolny szyb Zapadliska'); assert.ok(plan(9900, 3000, -1500) < 0, 'mur Zapadliska');
   const p = {}, q = {}; R.naScene(130000, 0, 1500, p); R.naScene(133000, 0, 0, q); assert.ok(mury.widac(p.x, p.y, p.z, q.x, q.y, q.z)); R.naScene(133000, 0, -4000, q); assert.ok(!mury.widac(p.x, p.y, p.z, q.x, q.y, q.z), 'przez dno kanału nie widać');
 });
 
@@ -41,8 +41,8 @@ test('dzisiejsza kamera w kanale: okręt w polu, droga widać, prześwit dodatni
   const B = bieg('kanal-700'), W = podsumuj(B, { B240: bieg('kanal-700', { fps: 240, lekko: true, miejsca: [] }) });
   assert.deepEqual(wadliwe(W.ocena).filter((p) => p !== 'pokazane'), []); assert.ok(W.droga.najmniej >= PROGI.droga && W.przeswit.blisko > 500 && W.fps.kat < .2 && W.fps.px < 1);
   const a = przebieg(R, 'kanal-700', { mury, miejsca }); assert.deepEqual([...a.Z.subarray(0, 40 * KOLUMN)].filter(Number.isFinite), [...B.Z.subarray(0, 40 * KOLUMN)].filter(Number.isFinite), 'drugi przebieg daje to samo');
-  // Korona stoi na dachu miasta, 9 km nad kanałem: zwykły kadr sięga ledwo ponad horyzont, więc nad kadrem, a nie z boku
-  const K = W.miejsca.lista.find((m) => m.id === 'korona-1'); assert.ok(K.obokS > 10 && K.wKadrzeS === 0 && K.powod === 'nad kadrem' && K.brakW > 10);
+  // Korona stoi na dachu miasta, 9 km nad kanałem: zwykły kadr sięga ledwo ponad horyzont, więc nad kadrem, a nie z boku. Nad dużą Ziemią dachu nie ma, stoi nad Planetą 21.
+  assert.ok(!W.miejsca.lista.some((m) => m.id.startsWith('korona'))); const R21 = ringMiary('21'), K = podsumuj(przebieg(R21, 'kanal-700', { mury: utworzMury(R21), miejsca: wlasneMiejsca(R21) })).miejsca.lista.find((m) => m.id === 'korona-1'); assert.ok(K.obokS > 10 && K.wKadrzeS === 0 && K.powod === 'nad kadrem' && K.brakW > 10);
 });
 
 test('walka: przyrząd widzi wroga przed dziobem i wie, że tego za rufą kadr nie pokazuje', () => {

@@ -11,12 +11,15 @@ import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
 import { daneDoku, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { rozkazDoku } from '../src/okrety-szkielet/dok/dok.js';
 import { lukBramy21 } from '../src/game/ringStocznia/bramy21.js';
+import { BRZEG_PROFILU, PRZEKROJ_KADLUBA21, korpusOrbity21, wierszeKorpusu21 } from '../src/game/ringStocznia/orbita21.js';
 import { STATKI_RUCHU, utworzRuchRingu21 } from '../src/game/ringStocznia/ruchRingu21.js';
 import { objazdWyrzutni21 } from '../src/game/tor21/objazd21.js';
 import { wPrzerwie21 } from '../src/game/tor21/przerwa21.js';
 import { dworce21 } from '../src/game/dworzec21/miejsca21.js';
 import { cumy21, statek21 } from '../src/game/dworzec21/bryly21.js';
 
+/** Miejsce w kanale między wyspami miasta i drugie na wyspie, gdzie obok kanału stoją domy (nad dużą Ziemią miasto jest tylko na wyspach). */
+const NA_WYSPIE = 142000;
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów' }, DLUGIE = { ...DLUGI, skip: BEZ.skip || DLUGI.skip }, LUK = 200000;
 const licznik = (sc, id = sc.gracz.id) => { const w = { n: 0, v: 0, krok() { const Z = sc.ring?.migawka(); if (Z) for (let q = 0; q < Z.length; q += ZD_RINGU) if (Z[q + 2] === id) { w.n++; w.v = Math.max(w.v, Z[q + 12]); } } }; return w; };
 const caly = (ok) => { const s = stan(ok); return s.belki === 0 && s.plyty === 0 && !s.zginal; };
@@ -27,7 +30,7 @@ const rozpedz = (w, ok, wzdluz, bok) => { const b = ok.model.bodies[0], k = naRi
 
 test('puszczony w bryle: w kilka sekund wychodzi z każdej ściany na otwartą przestrzeń, bez rysy i bez steru', BEZ, async () => {
   const w = ring(), burta = [[1200, 0], [1500, 0], [1700, 0], [2600, 0], [900, 90], [1600, 90]].map(([bok, kurs]) => ({ bok, z: -1300, kurs }));
-  for (const [k, M] of [['atlas', [...burta, { bok: -1400, z: -1300 }, { bok: -3000, z: -1300 }, { luk: lukDoku(w, LUK), bok: 5000, z: 700 }, { luk: lukDoku(w, LUK), bok: 5000, z: 0 }, { bok: 0, z: -2700 }, { bok: -9000, z: -400 }]], ['jacht-tn', [{ bok: 1200, z: -1300 }, { bok: 1700, z: -1300, kurs: 40 }, { bok: -9000, z: -500 }]]]) {
+  for (const [k, M] of [['atlas', [...burta, { bok: -1400, z: -1300 }, { bok: -3000, z: -1300 }, { luk: lukDoku(w, LUK), bok: 5000, z: 700 }, { luk: lukDoku(w, LUK), bok: 5000, z: 0 }, { bok: 0, z: -2700 }, { luk: NA_WYSPIE, bok: -9000, z: -400 }]], ['jacht-tn', [{ bok: 1200, z: -1300 }, { bok: 1700, z: -1300, kurs: 40 }, { luk: NA_WYSPIE, bok: -9000, z: -500 }]]]) {
     const sc = await scenaPrzyRingu(k, w);
     for (const m of M) {
       sc.reset(); postaw(w, sc.gracz, { luk: LUK, ...m }); sc.krok(); const co = `${k} ${JSON.stringify(m)}`; assert.ok(sc.gracz.ring.wychodzi && sc.gracz.ring.przepustki > 0, co); let n = 0; while (sc.gracz.ring.wychodzi && n++ < 8 * 60) sc.krok();
@@ -70,7 +73,7 @@ test('napęd przy ringu: nie rusza w ścianę, hipercruise staje przed ringiem, 
 
 test('TRAVEL TO z wnętrza ringu: autopilot najpierw odsuwa okręt, potem go obraca, i niczego nie dotyka', BEZ, async () => {
   const w = ring(), sc = await scenaPrzyRingu('atlas', w);
-  for (const [co, p] of [['przy burcie', { bok: 800, z: -1200 }], ['przy ścianie miasta', { bok: -800, z: -1200 }], ['nad domami', { bok: -9000, z: 100 }], ['oś', { bok: 0, z: 0 }]]) {
+  for (const [co, p] of [['przy burcie', { bok: 800, z: -1200 }], ['przy ścianie miasta', { bok: -800, z: -1200 }], ['nad domami', { luk: NA_WYSPIE, bok: -9000, z: 100 }], ['oś', { bok: 0, z: 0 }]]) {
     sc.reset(); sc.naped = utworzNapedSceny(sc); postaw(w, sc.gracz, { luk: LUK, ...p }); kroki(sc, 5); const c = naRingu(w, LUK, 300000, 0), U = licznik(sc); sc.naped.rozkaz('lec', { x: c.x, y: c.y, z: 0, nazwa: 'punkt' }); let start = -1; kroki(sc, 40 * 60, {}, (i) => { U.krok(); if (start < 0 && sc.naped.wyj.duch) start = i / 60; });
     assert.ok(start > 0 && start < 20, `${co}: rusza po ${start.toFixed(0)} s`); assert.equal(U.n, 0, co); assert.ok(caly(sc.gracz), co); assert.ok(Math.abs(wRingu(w, sc.gracz.model.bodies[0].pos).bok - 300000) < 2500, `${co}: doleciał`);
   }
@@ -115,7 +118,9 @@ test('pole tam, gdzie nie zgadzało się z obrazem: ujście Zapadliska, wysokie 
     assert.ok(d(1011.1, -1650, -760) > 25 && d(1011.1, -1900, -700) > 60, 'otwarte ujście'); assert.ok(d(1011.45, -1750, -700) < 5, 'pasaż za bastionem');
     for (const [s, bok, z] of [[1006.54, -13001, 2781], [1011.46, -13151, 2459], [1018.22, -14818, 1570], [1009.45, -13004, 4069], [1015.84, -14622, 2980]]) assert.ok(d(s, bok, z) < 40, `taras z budynkami przy przęśle ${s}: ${d(s, bok, z).toFixed(0)}`); assert.ok(d(1008, -7000, 3400) > 300, 'nad miastem pusto');
     { const U = w.o.miastoB.uklad, zap = (x, g, h) => p.odstep(U.s0 + x, -2160 - g, h - 419, null); for (const [g, h] of [[-300, -900], [300, -600], [700, -600], [700, -300]]) assert.ok(zap(9900, g, h) > 150, `Zapadlisko jest puste: g ${g}, h ${h}, ${zap(9900, g, h).toFixed(0)}`); }
-    const pokladA = [21.15, 21.45, 21.65].map((s) => zejdz(s, 3900, -700)); assert.ok(pokladA[0] > -845 && pokladA[1] < pokladA[0] - 12 && pokladA[2] < pokladA[1] - 30 && pokladA[2] > -1000, `pokład opada: ${pokladA.map(Math.round)}`);
+    // Pokład opada pod halę C na długości jednego wiersza siatki kadłuba, a nad dużą Ziemią wiersze stoją gęściej, więc wzorem jest sama siatka.
+    const W = wierszeKorpusu21(w.o), S = korpusOrbity21(PRZEKROJ_KADLUBA21, 0, w.o, 0), siatka = (s) => { let i = 1; while (W[i] < s) i++; const z = (k) => S.punkty[3 * (k * S.profil.length + BRZEG_PROFILU) + 2]; return z(i - 1) + (z(i) - z(i - 1)) * (s - W[i - 1]) / (W[i] - W[i - 1]); };
+    const przesla = [21.15, 21.45, 21.55, 21.65], pokladA = przesla.map((s) => zejdz(s, 3900, -700)); przesla.forEach((s, i) => assert.ok(Math.abs(pokladA[i] - siatka(s * K)) < 4, `pokład przy przęśle ${s}: ${pokladA[i].toFixed(1)} zamiast ${siatka(s * K).toFixed(1)}`)); assert.ok(pokladA[0] > -845 && pokladA[1] < pokladA[0] - 12 && pokladA[3] < pokladA[1] - 30, `pokład opada: ${pokladA.map(Math.round)}`);
     assert.ok(d(13.98, -1360, -1190) < -10 && d(13.95, -1290, -1190) < 45 && d(13.98, -1100, -1190) > 90, 'frachtowiec pod suwnicą'); assert.ok(d(14, -1650, -640) > 15 && d(14, -1600, -640) > 30, 'wnęka pod galerią M03');
     assert.ok(d(143.56, -1570, -1250) > 15, 'wnęka za skrajnym modułem dworca'); assert.ok(d(1006, -1950, -600) < -50, 'pod laguną nie ma komory');
   }

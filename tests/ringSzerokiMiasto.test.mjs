@@ -95,12 +95,16 @@ test('tarasy: rzeczywista siatka nawierzchni kończy się razem z wyspami i nie 
   g.dispose(); p.mesh.material.dispose(); mapa.dispose();
 });
 
-test('tarasy w workerze: brak starej fali i wież, czynne ściany kanału i brama', () => {
+test('tarasy w workerze: bez dawnej fali, z domami i płytą na wyspach, czynne ściany kanału i brama', () => {
   const { orbita: o, srodek } = plan();
-  assert.deepEqual(plikiRingu(o, true), ['dworce', 'lewa', 'kanal']);
+  assert.deepEqual(plikiRingu(o, true), ['dworce', 'lewa', 'miasto', 'kanal']);
   const { pole } = budowa({ o, uklad: { srodekRingu: srodek }, u: { X: 0, Y: 0 }, dworce: true }).ring;
-  assert.ok(pole.odstep(-26350, -8500, 100) > 350, 'wieża z kolizjeRinguRdzen');
-  assert.ok(pole.odstep(0, -13950, 7500) > 350);
+  // ta wieża stoi na pierwszej wyspie także w obrazie
+  assert.ok(!wPorcie21(o, -26350, PLAN_TN.brzeg + 8500, 125));
+  assert.ok(pole.odstep(-26350, -8500, 100) < -10, 'wieża z kolizjeRinguRdzen');
+  assert.ok(pole.odstep(-26350, -8500, -500) < -50, 'płyta pod nią');
+  assert.ok(pole.odstep(200000, -8500, -400) > 350, 'między wyspami pusto');
+  assert.ok(pole.odstep(0, -13950, 7500) > 350, 'bez fali');
   assert.ok(pole.odstep(200000, 1600, -1300) < 60);
   assert.ok(pole.odstep(lukBramy21(o, 0) + 2300, 14000, 0) < 0);
 });

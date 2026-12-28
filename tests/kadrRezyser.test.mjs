@@ -96,8 +96,11 @@ test('własny okręt ma rozmiar: w locie co najmniej 2,9% kadru, w walce 2,5%, a
 
 // ── Jeden okręt w kanale, sterowany z testu ──
 const V = widokiRingu(R);
-/** Lot prosto kanałem: `t.krok(n)` — n klatek; `t.k`, `t.D`; `t.wej` — wejście gracza jak w grze. */
-function lot({ s = 112000, v = 700, tryb = 'filmowy', fps = 60, bok = 0, z = 0, psi = 0, R0 = R, widoki = V } = {}) {
+/**
+ * Lot prosto kanałem: `t.krok(n)` — n klatek; `t.k`, `t.D`; `t.wej` — wejście gracza jak w grze. Domyślne miejsce leży nad czwartą wyspą miasta: między
+ * wyspami dużej Ziemi nie ma na co patrzeć, więc kadr stoi i te testy niczego by nie sprawdzały.
+ */
+function lot({ s = 120000, v = 700, tryb = 'filmowy', fps = 60, bok = 0, z = 0, psi = 0, R0 = R, widoki = V } = {}) {
   const k = utworzKamere(1920, 1080), r = k.ring = utworzKadrRingu(R0.uklad, 'auto'), D = r.rezyser = utworzRezysera(R0.uklad, tryb, { widoki }), p = {}, u = R0.u, ob = { pos: [0, 0, 0], R: new Float64Array(9) }, we = { dt: 1 / fps, u, poza: ob.pos, R: ob.R, v: [0, 0], kule: null };
   const S = { mysz: { x: 900, y: 500, lewy: false, prawy: false }, pauza: false }, ctx = { kam: k, u, S, okno: { W: 1920, H: 1080 }, fiz: { napedStan: null, torStan: null }, hak: { interfejs: { celNamiaru: () => t.namiar, strefyUi: () => t.strefy } } };
   const t = { k, r, D, S, ctx, we, s, bok, z, v, psi, vz: 0, wej: {}, namiar: null, strefy: null, czas: 0, cam: null, okret: p,

@@ -83,8 +83,8 @@ export function planOrbity21(k, slonce, M) {
   const liczba = Math.round(obwod / 1892);
   const orbita = { r, kat, obwod, liczba, krok: obwod / liczba, wysokosc: WYSOKOSC_C21,
     przeladunek: PRZELADUNEK, hala: HALA_C21, porty: PORTY_C21,
-    // AGENT: pole, które dochodzi później (`lewaOrbity21`, `brzegOrbity21`, `wiezeOrbity21`), jest tu od razu. Dopisywane w biegu dawało orbitom piąty kształt, a wtedy V8 pakuje każdy odczyt `krok` (57 B na szukanie bramy).
-    lewa21: null, brzeg21: null, wieze21: null };
+    // AGENT: pole, które dochodzi później (`lewaOrbity21`, `brzegOrbity21`, `wiezeOrbity21`, `ladRingu` z `duzyUklad.js`), jest tu od razu. Dopisywane w biegu dawało orbitom piąty kształt, a wtedy V8 pakuje każdy odczyt `krok` (57 B na szukanie bramy).
+    lewa21: null, brzeg21: null, wieze21: null, ladRingu: null };
   orbita.wloty=planBram21(orbita);
   return { srodek, rim, slonce, promienCiala: k.R, thetaStart, kierunek: 1, wariant: 'C',
     porty, zajete, orbita, katAurelii: kat - 19700 / r };

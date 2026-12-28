@@ -20,7 +20,8 @@ import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
 import { daneDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { rozkazDoku } from '../src/okrety-szkielet/dok/dok.js';
 
-const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów' }, DLUGIE = { ...DLUGI, skip: BEZ.skip || DLUGI.skip }, LUK = 200000;
+// `LUK`: zwykłe przęsło bez doku i bramy, przy którym nad dużą Ziemią stoi miasto (szósta wyspa). Przy 200 km jest już przerwa między wyspami i sam kanał.
+const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów' }, DLUGIE = { ...DLUGI, skip: BEZ.skip || DLUGI.skip }, LUK = 234060;
 /** Zbiera uderzenia okrętu `id` z migawki ścian. */
 function uderzenia(sc, id = sc.gracz.id) { const w = []; return { w, krok() { const Z = sc.ring?.migawka(); if (Z) for (let q = 0; q < Z.length; q += ZD_RINGU) if (Z[q + 2] === id) w.push({ typ: Z[q + 1], v: Z[q + 12], slizg: Z[q + 13] }); } }; }
 const caly = (ok) => { const s = stan(ok); return s.belki === 0 && s.plyty === 0 && !s.zginal; };

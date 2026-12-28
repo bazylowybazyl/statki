@@ -12,8 +12,13 @@
 // JAK TO LICZY. Miejsce świata → najbliższy punkt gruntu: droga s, głębokość t, wysokość h nad gruntem (na płaskim, na łuku i na ścianie tak samo, jak
 // kładzie miasto obraz). Plan powtarza się co okres, więc działki leżą raz, w komórkach 128 m; każda czyta pole swojego modelu (`cegly21.js`).
 // Dach ma ten sam plan przesunięty o 0,29 okresu i rozciągnięty w głąb.
+//
+// NAD DUŻĄ ZIEMIĄ (`orbita.ladRingu`) miasto stoi na płaskich wyspach (`wyspy21.js`): zostaje płyta z krawędzią od strony lądu i domy na niej, bez fali,
+// stropu, dachu i pasaży. Między wyspami są tylko oranżerie i perony nad kanałem. O to, który dom stoi, pytamy raz i pamiętamy odpowiedź.
 import { PLAN_TN as P, alejaKorony21, miejsceKorony21, pasmo21, przejscie21, przekrojMiasta21, rozwiniecie21, typWiezy21, wPorcie21, zgiecie21 } from '../dzielnice21.js';
+import { ODCINEK_WYSP, pasDomow21 } from '../wyspy21.js';
 import { wPrzerwie21 } from '../../tor21/przerwa21.js';
+import { licoPlyty21 } from './lico21.js';
 import { PYT, odPudla, odczytajCegly, pytajCegly } from './cegly21.js';
 
 /** Co stoi w miejscu styku (Q[7], `out.rodzaj`): od tego zależą dźwięk i ślad. */
@@ -72,6 +77,15 @@ function ulozDzialki(D) {
 
 export function utworzMiasto21({ orbita: o, montaz, dane }) {
   const u = rozwiniecie21(o), D = ulozDzialki(dane), { S, T, C, N, kl, nx, ny, od, lista, B: BR, gora, wx, wOd, wLista, wieze } = D, klasa = dane.klasa, pola = dane.pola, obwod = o.obwod, skala = u.skala, K = o.krok;
+  // Wyspy: krawędź płyty, kawałki łuku, przy których stoi jakiś dom, i pamięć „czy działka stoi” (0 — nie pytana, 1 — tak, 2 — nie) dla okresów z domami.
+  const lico = u.plaski ? licoPlyty21(o) : null, KW = lico !== null ? lico.Q : null, pol = obwod / 2, KAWALEK = 256; let domow = null, okresWysp = null, pamiec = null;
+  if (lico !== null) {
+    const pas = [0, 0], nk = Math.ceil((ODCINEK_WYSP[1] - ODCINEK_WYSP[0]) / KAWALEK); domow = new Uint8Array(nk); okresWysp = new Int16Array(u.powtorzenia).fill(-1); let ile = 0;
+    for (let i = 0; i < nk; i++) if (pasDomow21(o, ODCINEK_WYSP[0] + (i + .5) * KAWALEK, pas)[1] > 0) for (let j = Math.max(0, i - 3); j <= i + 3 && j < nk; j++) {
+      const k = floor((ODCINEK_WYSP[0] + (j + .5) * KAWALEK) / u.okres), nr = k - u.powtorzenia * floor(k / u.powtorzenia); domow[j] = 1; if (okresWysp[nr] < 0) okresWysp[nr] = ile++;
+    }
+    pamiec = new Uint8Array(ile * dane.n);
+  }
   /** Numery montażowe działek na dachu tarasu idą po działkach i drogach planu, dalej Korona i moduły bulwaru (`numerTarasu` w metropolia21.js). */
   const DACH = dane.n + dane.opis.drog;
   // Zgięcie tarasu co ok. 236 m: jest gładkie, a liczy się przy każdym pytaniu.
@@ -82,8 +96,8 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
   const bulwary = [0, 1, 2].map((i) => pola['Bulwar-' + i]), korona = pola.Korona, konsola = pola.Konsola, ogrod = pola.Ogrod, peron = pola.Peron, estakada = montaz.pola.estakada;
 
   const G = new Float64Array(4), poz = { y: 0, z: 0, c: 1, s: 0 }, tor = { t: 0, h: 0, w: 0 };
-  /** Wynik `przekroj`: 0 odległość ze znakiem, 1–2 normalna (bok, z), 3 t, 4 h, 5 kąt gruntu, 6 krzywizna gruntu, 7–8 punkt końca ściany (y, z), 9 h dachu, 10 okap. */
-  const E = new Float64Array(12), E2 = new Float64Array(12);
+  /** Wynik `przekroj`: 0 odległość ze znakiem, 1–2 normalna (bok, z), 3 t, 4 h, 5 kąt gruntu, 6 krzywizna gruntu, 7–8 punkt końca ściany (y, z), 9 h dachu, 10 okap, 11 zgięcie, 12 normalna wzdłuż (tylko wyspy). */
+  const E = new Float64Array(13), E2 = new Float64Array(13);
   /** `V`: 0 f, 1 zmiana f na metr, 2 s, 3 y, 4 z, 5 front gruntu (t), 6 metry za końcem miasta przy torze, 7 strona tego końca */
   const V = new Float64Array(8);
   /** Łamana okapu i dachu [y, z] × 11 (pancerz: dwa punkty w 0–3) oraz najbliższe miejsce: 25 kwadrat odległości, 26–27 wektor od ściany. */
@@ -94,8 +108,16 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
       const dy = py - uy * q, dz = pz - uz * q, d = dy * dy + dz * dz; if (d < PL[25]) { PL[25] = d; PL[26] = dy; PL[27] = dz; }
     }
   }
+  /** Płyta wyspy: od frontu do krawędzi nad lądem, wierzch na gruncie ulic. Od spodu trzyma ją kadłub. Punkt w V[2], V[3], V[4]. */
+  function przekrojWyspy(X) {
+    const s = V[2], y = V[3], h = V[4] - P.poziom, front = y - P.brzeg + V[5]; KW[0] = s > pol ? s - obwod : s; KW[1] = y; lico.czytaj();
+    let p = KW[2], a = KW[3], b = KW[4], c = 0, d; if (front > p) { p = front; a = 0; b = 1; }
+    if (h > 0 && p > 0) { d = sqrt(p * p + h * h); a *= p / d; b *= p / d; c = h / d; } else if (h > p) { d = h; a = b = 0; c = 1; } else d = p;
+    X[0] = d; X[1] = b; X[2] = c; X[3] = P.brzeg - y; X[4] = h; X[5] = X[6] = 0; X[7] = P.brzeg - P.W; X[8] = P.poziom; X[9] = .14; X[10] = 0; X[12] = a;
+  }
   /** Przekrój tarasu przy zgięciu X[11]: grunt od frontu, łuk, ściana, okap, dach, pancerz. Punkt w V[3], V[4]. */
   function przekroj(X) {
+    if (lico !== null) { przekrojWyspy(X); return; }
     const f = X[11], y = V[3], z = V[4], front = V[5], yF = P.brzeg - front, k = f * (PI / 2 / P.dlugoscLuku), zak = k > 1e-10, fi = f * PI / 2, sf = sin(fi), cf = cos(fi);
     // grunt: płaski, łuk albo ściana — co bliżej
     let t = P.brzeg - y, h = z - P.poziom, kat = 0, krz = 0, dl = 0, gy = 0, gz = 0;
@@ -154,7 +176,7 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
       const a = p.od * K, b = p.do * K, x = s - obwod * floor((s - a) / obwod); if (x > a && x < b) { const wA = x - a, wB = b - x; if (wA < wB) { ds = wA; zwrot = 1; sTarasu = s - wA - .01; } else { ds = wB; zwrot = -1; sTarasu = s + wB + .01; } if (ds > PEWNE_MIASTA) return false; } }
     V[2] = sTarasu; zgiecieW(); V[2] = s; V[5] = wyjatki && wPorcie21(o, sTarasu, 0) && !(o.miastoB && o.miastoB.usuwa(sTarasu, 0, 0)) ? P.zaplecze : 0;
     E[11] = V[0]; przekroj(E);
-    let d = E[0], a = 0, b = E[1], c = E[2];
+    let d = E[0], a = E[12], b = E[1], c = E[2];
     if (V[1] !== 0 && abs(d) < 1200) { E2[11] = V[0] + V[1] * 8; przekroj(E2); const g = (E2[0] - d) / 8, l = 1 / sqrt(1 + g * g); if (abs(g) < 2) { d *= l; a = g; } }
     V[6] = ds; V[7] = zwrot; if (ds > 0) { if (d > 0) { const w = sqrt(d * d + ds * ds); a = ds * zwrot / w; b *= d / w; c *= d / w; d = w; } else { d = ds; a = zwrot; b = c = 0; } }
     // Pas przy kanale, który oddało miasto Palma Nova (ujście Zapadliska, laguna): obraz nie stawia tam ściany frontowej tarasu (`nawierzchnia21.js`, `front`).
@@ -166,7 +188,7 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
     if (d < -PEWNE_MIASTA) d = -PEWNE_MIASTA; doGranicy();
     // tuż za ścianą frontową bliżej jest do niej niż do ulicy: kto w nią wszedł, wychodzi w stronę kanału (`bezPlyty` musi znać głębokość pod ulicą, więc dopiero tutaj)
     const zaFrontem = E[3] - V[5]; if (d < 0 && d < -zaFrontem && zaFrontem > 0 && E[4] < 0 && E[3] < P.zalom && !bezPlyty()) { d = -zaFrontem; a = 0; b = 1; c = 0; }
-    if (d < Q[3] && !bezPlyty()) wpisz(Q, d, a, b, c, E[4] < 60 && abs(E[0]) > abs(E[4]) - 1 && E[3] < P.W ? R.grunt : R.dach);
+    if (d < Q[3] && !bezPlyty()) wpisz(Q, d, a, b, c, lico !== null || E[4] < 60 && abs(E[0]) > abs(E[4]) - 1 && E[3] < P.W ? R.grunt : R.dach);
     // w porcie grunt przy kanale zaczyna się głębiej, ale obok, za granicą portu, stoi zwykły front tarasu
     if (V[5] > 0 && ds === 0 && V[3] > P.brzeg - P.zaplecze - PEWNE_MIASTA) {
       const x = s - obwod * round(s / obwod); let naj = 1e9, zn = 0; for (let k = 0; k < 4; k++) { const w = KRANCE[k] * K - x; if (abs(w) < naj) { naj = abs(w); zn = w > 0 ? -1 : 1; } }
@@ -175,7 +197,7 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
     return true;
   }
   /** Palma Nova: płyty tarasu pod nowym gruntem nie ma. Strop i dach nad miastem zostają. */
-  const bezPlyty = () => GB[0] < -18 && E[3] < P.W && abs(E[4]) <= abs(E[0]) + 1.5;
+  const bezPlyty = () => GB[0] < -18 && E[3] < P.W && (lico !== null || abs(E[4]) <= abs(E[0]) + 1.5);
 
   /** Pasaż techniczny: wielokąt w przekroju nad gruntem. Na łuku metr gruntu jest wyżej krótszy (`sc`). */
   function pasaze(Q) {
@@ -207,6 +229,11 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
   /** Czy obraz stawia działkę `i` w okresie o `obok` dalej od bieżącego: te same pytania co `metropolia21.js`. */
   function stoi(i, obok) {
     const q = kl[klasa[i]], s = L[10] + obok * u.okres + S[i] * skala, t = T[i], typ = q.typ, okres = L[11] + obok;
+    if (lico !== null) {
+      const nr = okresWysp[okres - u.powtorzenia * floor(okres / u.powtorzenia)]; if (nr < 0) return false; const m = nr * dane.n + i;
+      if (pamiec[m] === 0) { const duzy = typ >= 256 && typ < 280 || typ >= 290 && typ < 300, r = !duzy ? q.dl * .55 : typ >= 290 ? 230 : typ >= 270 ? 905 : 125; pamiec[m] = wPorcie21(o, s, t, r) || !duzy && o.przerwa && wPrzerwie21(o, s, obrys(i, q)) ? 2 : 1; }
+      return pamiec[m] === 1 && montaz.obecny(montaz.dzialka(okres, i));
+    }
     if (L[12] === 1) {
       const m = (t / P.W - .044) / .47; if (m > .911 || m < (typ >= 256 ? .074 : .058) || typ >= 270 && typ < 280 || typ === -2) return false;
       if (zgiecie21(u, s) < .866) return false; if (m < .202) { const z = round(s / u.zespol), sc = z * u.zespol; if (zesp[z - u.zespoly * floor(z / u.zespoly)] > 0 && abs(s - sc) < 1320) return false; }
@@ -256,6 +283,8 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
 
   function zabudowaTarasu(Q) {
     const t = E[3], h = E[4], s = V[2], kat = E[5]; if (t <= -400 || t >= P.W + 100 || h > 1100 || h < -60) return;
+    // domy stoją tylko na płycie, więc nie są bliżej niż jej krawędź; między wyspami nie ma ich wcale
+    if (lico !== null && (KW[2] > SZUKA || KW[2] >= Q[3] || !(domow[floor((KW[0] - ODCINEK_WYSP[0]) / KAWALEK)] > 0))) return;
     // w głębi portu i miasta rozrywki nie stoi ani jedna działka planu: szkoda pytać o każdą z osobna
     const glab = -(SZUKA + PROMIEN_DOMU + 20); if (V[6] === 0 && (GB[0] < glab || V[5] > 0 && wPorcie21(o, s, t, glab))) return;
     const k = floor(s / u.okres), w = 1 + (P.brzeg - t * cos(kat)) / o.r; L[10] = k * u.okres; L[11] = k; L[0] = (s - L[10]) / skala; L[1] = t; L[2] = h; L[3] = skala * w; L[4] = Math.max(.6, 1 - Math.max(0, h) * E[6]); L[5] = 0; L[6] = 0; L[7] = cos(kat); L[8] = sin(kat); L[9] = 0; L[12] = 0;
@@ -304,18 +333,20 @@ export function utworzMiasto21({ orbita: o, montaz, dane }) {
     A[0] = (V[2] - s) * (1 + (P.brzeg + 235) / o.r); A[1] = V[3] - P.brzeg - 235; A[2] = V[4] - P.poziom; A[3] = A[4] = 1; prosto(Q, ((id >> 2) % 3 === 0 && k === 1) || ((id >> 2) % 5 === 0 && k === 3) ? peron : ogrod, R.oranzeria);
   }
 
+  // nad płaską wyspą najwyżej sięga wieża
+  const pas = Object.freeze({ bokOd: (lico !== null ? P.brzeg - P.W : P.pancerz) - 60, bokDo: -1780, zOd: POD_POKLADEM, zDo: lico !== null ? P.poziom + 720 : 9900 });
   const pole = {
     /** Przekrój ringu, poza którym na pewno nic z miasta nie stoi [m]. */
-    pas: Object.freeze({ bokOd: P.pancerz - 60, bokDo: -1780, zOd: POD_POKLADEM, zDo: 9900 }),
+    pas,
     zbierz(Q) {
-      const y = Q[1], z = Q[2]; if (y > -1780 + PEWNE_MIASTA || y < P.pancerz - 60 - PEWNE_MIASTA || z < POD_POKLADEM || z > 9900 + PEWNE_MIASTA) return;
+      const y = Q[1], z = Q[2]; if (y > pas.bokDo + PEWNE_MIASTA || y < pas.bokOd - PEWNE_MIASTA || z < POD_POKLADEM || z > pas.zDo + PEWNE_MIASTA) return;
       V[2] = Q[0] - obwod * floor(Q[0] / obwod); V[3] = y; V[4] = z; sprawdzWyjatki(); if (!taras(Q)) return;
       if (y > P.brzeg - 60 && z > P.poziom - 500 && z < P.poziom + 600) oranzerie(Q);
       if (abs(E[4]) < 1200 && E[3] < P.W) { pasaze(Q); zabudowaTarasu(Q); }
       if (V[0] > .8 && z > E[8] - 500) zabudowaDachu(Q); konsole(Q);
     },
     wPoblizu(luk, bok, z) {
-      if (bok > -1780 + PEWNE_MIASTA || bok < P.pancerz - PEWNE_MIASTA || z < POD_POKLADEM || z > 9900 + PEWNE_MIASTA) return false;
+      if (bok > pas.bokDo + PEWNE_MIASTA || bok < pas.bokOd - PEWNE_MIASTA || z < POD_POKLADEM || z > pas.zDo + PEWNE_MIASTA) return false;
       V[2] = luk - obwod * floor(luk / obwod); zgiecieW(); return z < P.poziom + 1500 + 8900 * sin(V[0] * PI / 2) && !(o.przerwa && wPrzerwie21(o, luk, -PEWNE_MIASTA));
     }
   };

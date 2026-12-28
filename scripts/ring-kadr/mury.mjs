@@ -1,11 +1,13 @@
 // PROSTY PRZEKRÓJ RINGU DO MIARY KADRU: ile metrów ma punkt do najbliższej ściany i czy między dwoma punktami nic nie stoi.
 //
 // Skąd liczby. Kadłub i kanał: `korpusOrbity21` (ten sam profil, z którego powstaje siatka ringu). Taras i zawinięte miasto: `przekrojMiasta21`.
+// Nad dużą Ziemią miasto to płaskie wyspy, a kadłub między nimi jest węższy: głębokość płyty i szerokość kadłuba podaje `wyspy21.js`.
 // Bramy G: `WLOT_21` i łuk portalu. Hala C: bryły z planu stoczni. Palma Nova: `bryly.bin`, raster gruntu i mury Zapadliska. Reszta (stocznia R01, tunel pod dzielnicą
 // R01, pochylnie i elektrownie, dworce) to pudła z przekrojów modeli GLB, zaokrąglone na niekorzyść oka. Zabudowę miasta zastępuje
 // warstwa stałej wysokości: najwyższe wieże dla oka, zwykłe domy dla linii wzroku.
 // To przyrząd do pomiaru, nie kod gry: ma być niezależny od `przeswitOka`, żeby mógł go sprawdzić.
-import { PLAN_TN, przekrojMiasta21, zgiecie21 } from '../../src/game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, glebiaPlyty21, glebiaWyspy21, przekrojMiasta21, zgiecie21 } from '../../src/game/ringStocznia/dzielnice21.js';
+import { szerokoscTarasu } from '../../src/game/ringStocznia/wyspy21.js';
 import { WLOT_21, poleBramy21 } from '../../src/game/ringStocznia/bramy21.js';
 import { CO_LEWA, MODULY_LEWA, lewaOrbity21 } from '../../src/game/ringStocznia/lewa21.js';
 import { brzegOrbity21 } from '../../src/game/ringStocznia/brzeg21.js';
@@ -49,6 +51,7 @@ export function utworzMury(R) {
   // Gdzie brzeg od kosmosu jest węższy: przekrój z tego miejsca, a na skosie odległość w przekroju razy cosinus skosu. Wieże to słupy od kuli do kuli.
   const brzeg = o.przerwa ? brzegOrbity21(o) : null, wieze = brzeg ? wiezeOrbity21(o).wieze : [], _p = new Float64Array(20), kraj = profil.map((p) => p.slice());
   function kadlubTu(s, bok, z) {
+    if (u21.plaski && bok < -4000) return Math.max(odWielokata(profil, bok, z), -szerokoscTarasu(o, s) - bok);
     if (!brzeg || bok < 4000 || brzeg.szer(s) >= 10600) return odWielokata(profil, bok, z);
     brzeg.profil(s, _p); for (let i = 0; i < 10; i++) { kraj[BRZEG_PROFILU + i][0] = _p[2 * i]; kraj[BRZEG_PROFILU + i][1] = _p[2 * i + 1]; } const d = odWielokata(kraj, bok, z); return d > 0 ? d / Math.sqrt(1 + brzeg.nachylenie(s) ** 2) : d;
   }
@@ -70,6 +73,9 @@ export function utworzMury(R) {
     w.push([PLAN_TN.pancerz, Math.max(dach, PLAN_TN.poziom)], [PLAN_TN.pancerz, -1050]);
     miasta.set(klucz, w); return w;
   }
+
+  /** Płyta wyspy głębokości `g` albo pusto między wyspami. */
+  const plyta = (g, bok, z) => (g > 0 ? odWielokata([[PLAN_TN.brzeg, -1050], [PLAN_TN.brzeg, PLAN_TN.poziom], [PLAN_TN.brzeg - g, PLAN_TN.poziom], [PLAN_TN.brzeg - g, -1050]], bok, z) : DALEKO);
 
   // ── pudła [s0, s1, b0, b1, z0, z1, nazwa] ──
   const wPrzerwie = (k) => { const p = o.przerwa, i = k - o.liczba * Math.floor(k / o.liczba); return !!p && i >= p.od && i < p.do; };
@@ -134,8 +140,8 @@ export function utworzMury(R) {
       // miasto: poza Palma Novą, a przy stoczni i hali C dopiero za ich zapleczem
       const wPorcie = (blisko(s, 0) > -5 * K && blisko(s, 0) < 10 * K) || (blisko(s, 0) > 21 * K && blisko(s, 0) < 31 * K);
       if (!(wB && B.granica.odleglosc(x, Math.max(g, 1)) < 0) && !wUjsciu) {
-        const v = odWielokata(miasto(zgiecie21(u21, s)), bok, z);
-        daj(v, 'taras miasta'); if (!wPorcie && !wB && z < 7000) daj(v - (wzrok ? ZABUDOWA.wzrok : ZABUDOWA.oko), 'zabudowa miasta');
+        const v = u21.plaski ? plyta(glebiaPlyty21(o, s), bok, z) : odWielokata(miasto(zgiecie21(u21, s)), bok, z);
+        daj(v, 'taras miasta'); if (!wPorcie && !wB && z < 7000 && (!u21.plaski || glebiaWyspy21(o, s) > 0)) daj(v - (wzrok ? ZABUDOWA.wzrok : ZABUDOWA.oko), 'zabudowa miasta');
       }
     }
     for (const p of wKomorce(Math.floor(s / KOMORKA))) daj(odPudla(s - p.s, bok - p.b, z - p.z, p.a, p.c, p.h), p.n);

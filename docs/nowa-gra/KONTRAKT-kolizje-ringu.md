@@ -111,7 +111,7 @@ DO PODPIĘCIA PRZY ZŁOŻENIU:
 ## Część „Miasto, tor, dworce i rozrywka” (uzgodnienia)
 
 - PLIKI: `src/game/ringStocznia/bryly21/` — `cegly21.js` (odczyt pól modeli), `miasto21.js`, `tor21.js`, `dworce21.js`, `rozrywka21.js`, `zabudowa21.js` (ich suma),
-  `pole21.js` (całość: ta suma i `kanal21.js`). Wypieki `assets/terra-nova/bryly21/`: `miasto21.bin` 2,6 MB, `tor21.bin` 22,7 MB, `dworce21.bin` 1,4 MB,
+  `pole21.js` (całość: ta suma i `kanal21.js`), `lico21.js` (krawędź kadłuba i płyty miasta nad dużą Ziemią). Wypieki `assets/terra-nova/bryly21/`: `miasto21.bin` 2,6 MB, `tor21.bin` 22,7 MB, `dworce21.bin` 1,4 MB,
   `rozrywka21.bin` 4 MB (gzip). W pamięci workera razem ok. 125 MB (z tego tor 77), wczytanie ok. 2 s.
 - NARZĘDZIA: `node scripts/kolizje21-miasto.mjs [tor|dworce|miasto|rozrywka]` piecze (razem ok. 4 min na czterech rdzeniach), `node scripts/kolizje21-sprawdz.mjs
   miasto|tor|dworce|rozrywka` porównuje pole z tym, co rysuje gra, i zapisuje przekroje. Testy: `kolizje21Pole`, `kolizje21Przeloty`, `kolizje21Obraz` (długi).

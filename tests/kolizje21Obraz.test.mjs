@@ -6,15 +6,19 @@ import { DLUGI, TESTY_DLUGIE } from './helpers/dlugie.mjs';
 import { plikPola21 } from './helpers/przeloty21.mjs';
 
 const wynik = (w) => JSON.stringify(w);
-test('miasto na obu planetach: losowe kwartały, bulwar, ściana i dach', DLUGI, async () => {
-  if (!TESTY_DLUGIE) return; const { obrazRingu, uklad21 } = await import('../scripts/kolizje21/obraz.mjs'), { losowe, porownaj } = await import('../scripts/kolizje21/porownaj.mjs'), { odczytajMiasto21, utworzMiasto21 } = await import('../src/game/ringStocznia/bryly21/miasto21.js'), { rozwiniecie21, zgiecie21 } = await import('../src/game/ringStocznia/dzielnice21.js'), dane = odczytajMiasto21(plikPola21('miasto21.bin'));
+test('miasto na obu planetach: losowe kwartały, bulwar, ściana i dach, a nad Ziemią wyspy z ich krawędzią', DLUGI, async () => {
+  if (!TESTY_DLUGIE) return; const { obrazRingu, uklad21 } = await import('../scripts/kolizje21/obraz.mjs'), { losowe, porownaj } = await import('../scripts/kolizje21/porownaj.mjs'), { odczytajMiasto21, utworzMiasto21 } = await import('../src/game/ringStocznia/bryly21/miasto21.js'), { glebiaPlyty21, rozwiniecie21, wPorcie21, zgiecie21 } = await import('../src/game/ringStocznia/dzielnice21.js'), dane = odczytajMiasto21(plikPola21('miasto21.bin'));
   for (const planeta of ['Ziemia', 'Planeta 21']) {
     const U = uklad21(planeta, { przerwa: true, miastoB: true, dworce: true }), o = U.droga.orbita, u = rozwiniecie21(o), O = await obrazRingu(U), pole = utworzMiasto21({ orbita: o, montaz: U.droga.montaz, dane }), los = losowe(planeta.length * 77), K = o.krok;
-    const miejsca = Array.from({ length: 6 }, () => [(35 + los() * 110) * K, -2600 - los() * 7000, -380 + los() * 200]).concat([[2 * u.zespol + 900, -10900, 8800], [2 * u.zespol + 1500, -13200, 3000 + los() * 4000], [2 * u.zespol + 3500 * los(), -13000 - los() * 7000, 8720], [5 * u.zespol + 200, -11200, 400]]);
+    // nad Ziemią: kwartały w głębi wysp i na ich brzegu, gdzie część domów jest odrzucona, sama krawędź płyty i dojazd do PN-M1
+    const wyspy = () => { const wy = []; while (wy.length < 6) { const s = -55000 + los() * 345000, t = 400 + los() * 15000; if (!wPorcie21(o, s, t, 60)) wy.push([s, -2160 - t, -380 + los() * 200]); } while (wy.length < 10) { const s = -55000 + los() * 345000, g = glebiaPlyty21(o, s); if (g > 4500) wy.push([s, -2160 - g + (wy.length & 1 ? 900 : 150), -500]); } return wy.concat([[1970726 - 900, -2160 - 15292, -380]]); };
+    const miejsca = u.plaski ? wyspy() : Array.from({ length: 6 }, () => [(35 + los() * 110) * K, -2600 - los() * 7000, -380 + los() * 200]).concat([[2 * u.zespol + 900, -10900, 8800], [2 * u.zespol + 1500, -13200, 3000 + los() * 4000], [2 * u.zespol + 3500 * los(), -13000 - los() * 7000, 8720], [5 * u.zespol + 200, -11200, 400]]);
+    let porownane = 0;
     for (const p of miejsca) {
-      const r = 420, { t, nazwy } = O.trojkaty(...p, r); if (t.length < 9 * 50) continue; const w = porownaj({ odstep: (a, b, c) => pole.odstep(a, b, c, null), t, nazwy, srodek: p, r, los, probek: 1500, promieni: 900, pomin: (a, b, c) => c < -842 }), gdzie = `${planeta} ${p.map(Math.round)} (zgięcie ${zgiecie21(u, p[0])}): ${wynik(w)}`;
+      const r = 420, { t, nazwy } = O.trojkaty(...p, r); if (t.length < 9 * 50) continue; porownane++; const w = porownaj({ odstep: (a, b, c) => pole.odstep(a, b, c, null), t, nazwy, srodek: p, r, los, probek: 1500, promieni: 900, pomin: (a, b, c) => c < -842 }), gdzie = `${planeta} ${p.map(Math.round)} (zgięcie ${zgiecie21(u, p[0])}): ${wynik(w)}`;
       assert.equal(w.widac.ponad5, 0, 'widać, a nie zatrzymuje — ' + gdzie); assert.ok(w.widac.ponad2 <= 8, gdzie); assert.ok(w.niewidac.ponad20 <= w.niewidac.n * .03, 'zatrzymuje, a nie widać — ' + gdzie); assert.ok(w.niewidac.p50 < 8, gdzie); assert.ok(w.zawyza.p999 < 9, 'pole zawyża odległość — ' + gdzie);
     }
+    assert.ok(porownane >= 7, `${planeta}: obraz ma miasto tylko w ${porownane} miejscach`);
   }
 });
 

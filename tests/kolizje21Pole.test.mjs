@@ -11,7 +11,7 @@ import { odczytajZabudowe21, utworzZabudowe21 } from '../src/game/ringStocznia/b
 import { odczytajPole21, utworzPoleRingu } from '../src/game/ringStocznia/bryly21/pole21.js';
 import { utworzMiasto21 } from '../src/game/ringStocznia/bryly21/miasto21.js';
 import { TRYB_TORU, miejscaToru21, utworzTor21 } from '../src/game/ringStocznia/bryly21/tor21.js';
-import { rozwiniecie21, typWiezy21, wPorcie21, przejscie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, glebiaPlyty21, rozwiniecie21, typWiezy21, wPorcie21, przejscie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { przekrojTarasu21 } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
 import { ramaMiasta21 } from '../src/3d/ringStocznia/daneDzielnic21.js';
 import { wPrzerwie21 } from '../src/game/tor21/przerwa21.js';
@@ -54,13 +54,38 @@ test('wypiek: bryła bez dna jest pełna, płyta zostaje zamknięta, a odległo�
   for (let i = 0; i < 2000; i++) { const x = los() * 396 - 198, y = los() * 296 - 148; assert.ok(czytajCegly(W.pola.plyta, x, y, 50.5) < 0, 'płyta ma rdzeń'); assert.ok(czytajCegly(W.pola.plyta, x, y, 75) > 8 && czytajCegly(W.pola.plyta, x, y, 26) > 8, 'a obok niej jest wolno'); }
 });
 
-test('taras: pole bez zabudowy zgadza się z przekrojem bryły miasta z obrazu, na płaskim i na zawiniętym', () => {
+// Nad dużą Ziemią zamiast fali są płaskie wyspy: przekrój liczy się tam, gdzie krawędź płyty biegnie wzdłuż ringu, a jej skosy sprawdza następny test.
+const bezDomow = { ...dane.miasto, uklad: null, klasa: new Uint8Array(dane.miasto.n).fill(255), dal: new Uint8Array(dane.miasto.dal.length).fill(255) };
+/** Łuki na wyspach, przy których krawędź płyty ma lokalnie stałą głębokość, poza portami. */
+const proste = (o) => { const g = (s) => glebiaPlyty21(o, s), wy = []; for (let s = -55000; s < 290000; s += 25) if (g(s) > 6000 && !wPorcie21(o, s, 0) && Math.abs(g(s + 60) - g(s - 60)) < 2 && Math.abs(g(s + 30) - g(s - 30)) < 2) { wy.push(s); s += 15000; } return wy; };
+test('taras: pole bez zabudowy zgadza się z przekrojem bryły miasta z obrazu, na płaskim, na zawiniętym i na wyspach nad Ziemią', () => {
   const odWielokata = (w, y, z) => { let m = 1e18, c = false; for (let i = 0, j = w.length - 1; i < w.length; j = i++) { const [a, b] = w[j], [p, q] = w[i], u = p - a, v = q - b, l = u * u + v * v, t = l ? Math.max(0, Math.min(1, ((y - a) * u + (z - b) * v) / l)) : 0; m = Math.min(m, (y - a - u * t) ** 2 + (z - b - v * t) ** 2); if ((b > z) !== (q > z) && y < (p - a) * (z - b) / (q - b) + a) c = !c; } return (c ? -1 : 1) * Math.sqrt(m); };
   for (const planeta of PLANETY) {
-    const { o, montaz } = R[planeta], golaOrbita = { ...o, przerwa: null }; delete golaOrbita.miastoB; const u = rozwiniecie21(o), pole = utworzMiasto21({ orbita: golaOrbita, montaz: { ...montaz, obecny: () => false }, dane: { ...dane.miasto, uklad: null, klasa: new Uint8Array(dane.miasto.n).fill(255), dal: new Uint8Array(dane.miasto.dal.length).fill(255) } }), los = losowe(3); let ile = 0;
-    for (const [s, f] of [[2 * u.zespol, 1], [5 * u.zespol + 900, null], [3 * u.zespol + 72000, 0]]) { const g = zgiecie21(u, s); if (f !== null) assert.equal(g, f); if (g !== 0 && g !== 1) continue; const w = przekrojTarasu21(u, s)[0]; for (let i = 0; i < 6000; i++) { const y = -22600 + los() * 21000, z = -400 + los() * 9700, a = odWielokata(w, y, z); if (Math.abs(a) > 380 || z < -300 && a < 0) continue; ile++; assert.ok(Math.abs(a - pole.odstep(s, y, z, null)) < .6, `${planeta} s ${s} y ${y} z ${z}: ${pole.odstep(s, y, z, null)} zamiast ${a}`); } }
+    const { o, montaz } = R[planeta], golaOrbita = { ...o, przerwa: null }; delete golaOrbita.miastoB; const u = rozwiniecie21(o), pole = utworzMiasto21({ orbita: golaOrbita, montaz: { ...montaz, obecny: () => false }, dane: bezDomow }), los = losowe(3); let ile = 0;
+    if (u.plaski) for (const s of proste(o)) {
+      const w = przekrojTarasu21(u, s, o)[0], brzeg = w[2][0]; assert.equal(w.length, 4, 'sama płyta, bez stropu i dachu');
+      for (let i = 0; i < 4000; i++) {
+        const y = brzeg - 700 + los() * (-1700 - brzeg + 700), z = -630 + los() * 900, a = odWielokata(w, y, z), d = pole.odstep(s, y, z, null); if (Math.abs(a) > 380) continue;
+        // przy samej krawędzi sąsiednie metry łuku bywają bliżej niż przekrój, a dalej tylko o tyle, ile ucina odcinek między próbkami
+        const przy = Math.abs(y - brzeg) < 450, luz = przy ? .1 * Math.abs(a) + 4 : .6; ile++; assert.ok(d < a + (przy ? 2 : .6) && d > a - luz, `${planeta} s ${s} y ${y} z ${z}: ${d} zamiast ${a}`);
+      }
+    } else for (const [s, f] of [[2 * u.zespol, 1], [5 * u.zespol + 900, null], [3 * u.zespol + 72000, 0]]) { const g = zgiecie21(u, s); if (f !== null) assert.equal(g, f); if (g !== 0 && g !== 1) continue; const w = przekrojTarasu21(u, s)[0]; for (let i = 0; i < 6000; i++) { const y = -22600 + los() * 21000, z = -400 + los() * 9700, a = odWielokata(w, y, z); if (Math.abs(a) > 380 || z < -300 && a < 0) continue; ile++; assert.ok(Math.abs(a - pole.odstep(s, y, z, null)) < .6, `${planeta} s ${s} y ${y} z ${z}: ${pole.odstep(s, y, z, null)} zamiast ${a}`); } }
     assert.ok(ile > 1500, `sprawdzonych ${ile}`);
   }
+});
+
+test('wyspy nad Ziemią: ściana płyty stoi na jej krawędzi z obrazu, także na skosach, a między wyspami i nad nimi jest wolno', () => {
+  const { o, montaz } = R.Ziemia, u = rozwiniecie21(o), out = { n: [0, 0, 0], rodzaj: 0 }, los = losowe(31), P = PLAN_TN, z = -600, pole = utworzMiasto21({ orbita: o, montaz: { ...montaz, obecny: () => false }, dane: bezDomow });
+  let skosow = 0, przerw = 0;
+  for (let i = 0; i < 6000; i++) {
+    const s = Math.round((-60000 + los() * 360000) / o.krok * 16) * o.krok / 16, g = glebiaPlyty21(o, s), nach = (glebiaPlyty21(o, s + 20) - glebiaPlyty21(o, s - 20)) / 40;
+    if (g === 0) { przerw++; assert.ok(pole.odstep(s, P.brzeg - 1500 - los() * 16000, -400 + los() * 600, null) > 60 || glebiaPlyty21(o, s - 500) + glebiaPlyty21(o, s + 500) > 0, `między wyspami przy ${s}`); continue; }
+    if (g < 4500) continue; if (Math.abs(nach) > 1) skosow++;
+    const d = pole.odstep(s, P.brzeg - g, z, out); assert.ok(Math.abs(d) < .01, `krawędź przy ${s}: ${d}`);
+    assert.ok(pole.odstep(s, P.brzeg - g + 120, z, null) < 0 && pole.odstep(s, P.brzeg - g - 120, z, null) > 0, `strony krawędzi przy ${s}`);
+    assert.ok(pole.odstep(s, P.brzeg - g / 2 - 2000, P.poziom + 900, null) > 380, 'nad płytą nie ma stropu');
+  }
+  assert.ok(skosow > 300 && przerw > 300, `${skosow} ${przerw}`); assert.ok(pole.odstep(2 * u.zespol, -13950, 7500, null) === 400, 'fali miasta nie ma');
 });
 
 test('miasto: każda działka stoi tam, gdzie stawia ją obraz, a nie stoi w porcie, w przerwie, w Palma Nova, pod pasażem i na placu dworca', () => {
@@ -69,19 +94,20 @@ test('miasto: każda działka stoi tam, gdzie stawia ją obraz, a nie stoi w por
   const wnetrze = (nazwa) => { if (!wnetrza.has(nazwa)) { const P = D.pola[nazwa]; let naj = [0]; for (let i = 0; i < 9000; i++) { const p = [P.x0 + los() * (P.x1 - P.x0), P.y0 + los() * (P.y1 - P.y0), 5 + los() * Math.max(5, P.z1 - 12)], d = czytajCegly(P, ...p); if (d < naj[0]) naj = [d, p]; } wnetrza.set(nazwa, naj); } return wnetrza.get(nazwa); };
   for (const planeta of PLANETY) {
     const { o, montaz } = R[planeta], u = rozwiniecie21(o), pole = utworzMiasto21({ orbita: o, montaz, dane: D }), rama = ramaMiasta21(o, u), ile = { stoi: 0, nie: 0 }, powody = new Set();
-    const okresy = [0, 1, 6, 8, 40, 53, 44, 51, 52, 700, -1];
+    // nad Ziemią domy stoją tylko na siedmiu wyspach (okresy −2…8) i przy dworcu PN-M1 (53)
+    const okresy = u.plaski ? [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 44, 51, 53, 700] : [0, 1, 6, 8, 40, 53, 44, 51, 52, 700, -1];
     for (let q = 0; q < 26000; q++) {
       const i = Math.floor(los() * D.n), kl = D.klasa[i]; if (kl === 255) continue; const [typ, dl, gl, , nazwa] = K[kl], k = okresy[Math.floor(los() * okresy.length)], s = k * u.okres + D.s[i] * u.skala, t = D.t[i], kat = D.kat[i];
       // te same pytania co w metropolia21.js, w kolejności obrazu
       const duzy = typ >= 256 && typ < 280 || typ >= 290 && typ < 300, palac = typ >= 270 && typ < 280, skwer = typ >= 290 && typ < 300, obr = Math.abs(Math.cos(kat)) * dl * .5 + Math.abs(Math.sin(kat)) * gl * .5 + .5, r = duzy ? (palac ? 905 : skwer ? 230 : 125) : dl * .55;
-      const port = typ === -2 ? o.miastoB.usuwa(s, t, dl * .55) : wPorcie21(o, s, t, r), pod = typ !== -2 && przejscie21(u, s, t, duzy ? (skwer ? 223 : 138) : dl * .56), przerwa = !duzy && wPrzerwie21(o, s, obr), wyjete = !montaz.obecny(montaz.dzialka(k, i)), stoi = !port && !pod && !przerwa && !wyjete;
+      const port = typ === -2 && !u.plaski ? o.miastoB.usuwa(s, t, dl * .55) : wPorcie21(o, s, t, r), pod = typ !== -2 && przejscie21(u, s, t, duzy ? (skwer ? 223 : 138) : dl * .56), przerwa = !duzy && wPrzerwie21(o, s, obr), wyjete = !montaz.obecny(montaz.dzialka(k, i)), stoi = !port && !pod && !przerwa && !wyjete;
       const model = typ >= 256 && typ < 262 ? 'Wieza-' + (typWiezy21(u, k, D.s[i], t, typ) - 256) : nazwa, w = wnetrze(model); if (w[0] > -4) continue;
       rama.poczatek(0, 0); rama.punkt(s, t, duzy ? (palac ? -1 : -2) : typ === -2 ? 33.36 : -.27, poz, kat); const [x, y, z] = w[1], by = [poz.ny * poz.az - poz.nz * poz.ay, poz.nz * poz.ax - poz.nx * poz.az, poz.nx * poz.ay - poz.ny * poz.ax], X = poz.x + poz.ax * x + by[0] * y + poz.nx * z, Y = poz.y + poz.ay * x + by[1] * y + poz.ny * z, Z = poz.z + poz.az * x + by[2] * y + poz.nz * z;
       const a = Math.atan2(Y, X); let luk = (o.kat - a) * o.r; luk += o.obwod * Math.round((s - luk) / o.obwod); const d = pole.odstep(luk, Math.hypot(X, Y) - o.r, Z, null);
       if (stoi) { ile.stoi++; assert.ok(d < w[0] * .5 + 1, `${planeta}: działka ${i} (${nazwa}) w okresie ${k} stoi w obrazie, a pole mówi ${d.toFixed(1)} zamiast ${w[0].toFixed(1)}`); }
       else { ile.nie++; powody.add(pod ? 'pasaż' : wPrzerwie21(o, s, obr) ? 'przerwa' : port ? 'port' : 'dworzec'); }
     }
-    assert.ok(ile.stoi > 5000 && ile.nie > 1500, JSON.stringify(ile)); for (const p of ['port', 'pasaż', 'przerwa']) assert.ok(powody.has(p), `${planeta}: nie trafiło się: ${p}`);
+    assert.ok(ile.stoi > (u.plaski ? 3500 : 5000) && ile.nie > 1500, JSON.stringify(ile)); for (const p of u.plaski ? ['port', 'dworzec'] : ['port', 'pasaż', 'przerwa']) assert.ok(powody.has(p), `${planeta}: nie trafiło się: ${p}`);
     // plac dworca miejskiego: wyjęta działka ustępuje, a po jej odbudowie pole znów ją ma
     const d = R[planeta].L.find((q) => q.id === 'TN-M1'), nr = DZIALKI.dzialki.find((i) => i < D.n && D.klasa[i] !== 255 && K[D.klasa[i]][0] < 256), w = wnetrze(K[D.klasa[nr]][4]); rama.punkt(d.okres * u.okres + D.s[nr] * u.skala, D.t[nr], -.27, poz, D.kat[nr]);
     const [x, y, z] = w[1], X = poz.x + poz.ax * x + (poz.ny * poz.az - poz.nz * poz.ay) * y + poz.nx * z, Y = poz.y + poz.ay * x + (poz.nz * poz.ax - poz.nx * poz.az) * y + poz.ny * z, gdzie = [(o.kat - Math.atan2(Y, X)) * o.r, Math.hypot(X, Y) - o.r, poz.z + z]; assert.ok(pole.odstep(...gdzie, null) > 0, 'na placu dworca nie ma domu');
@@ -134,7 +160,7 @@ test('całość: `wPoblizu` nie pomija żadnej ściany, liczby są skończone, a
   for (const planeta of PLANETY) {
     const { o, montaz, L } = R[planeta], pole = utworzZabudowe21({ orbita: o, montaz, dane, dworce: L }), los = losowe(21), out = { n: [0, 0, 0], rodzaj: 0 }; let blisko = 0;
     for (let i = 0; i < 60000; i++) {
-      const s = los() < .5 ? los() * o.obwod : (150 + los() * 900) * o.krok, bok = -24000 + los() * 37500, z = -7000 + los() * 18000, d = pole.odstep(s, bok, z, out); assert.ok(d >= -400 && d <= 400, `${d}`);
+      const q = los(), s = q < .4 ? los() * o.obwod : q < .7 ? (150 + los() * 900) * o.krok : (-32 + los() * 190) * o.krok, bok = -24000 + los() * 37500, z = q < .85 ? -7000 + los() * 18000 : -1300 + los() * 1800, d = pole.odstep(s, bok, z, out); assert.ok(d >= -400 && d <= 400, `${d}`);
       if (d >= 400) continue; blisko++; assert.ok(pole.wPoblizu(s, bok, z), `${planeta}: ${s} ${bok} ${z} — ${d} m do ściany, a wPoblizu mówi nie`); assert.ok(bok > pole.pas.bokOd - 400 && bok < pole.pas.bokDo + 400 && z > pole.pas.zOd - 400 && z < pole.pas.zDo + 400); assert.ok(out.rodzaj >= 20 && out.rodzaj <= 31); const l = Math.hypot(...out.n); assert.ok(l < 1.01 && (d <= -399 || l > .99 || l === 0), `normalna ${l}`);
     }
     assert.ok(blisko > 3000, `blisko ściany ${blisko}`);
@@ -150,7 +176,7 @@ test('pole ringu: kanał i zabudowa razem dają bliższą z dwóch ścian, a wł
     for (let i = 0; i < 3000; i++) P.set([(los() < .5 ? los() * 1100 : 990 + los() * 30) * o.krok, -9000 + los() * 13000, -3800 + los() * 4600], 3 * i); pole.odstepy(P, 3000, D);
     for (let i = 0; i < 3000; i++) { const q = P.subarray(3 * i, 3 * i + 3), a = pole.kanal.odstep(...q, null), b = z.odstep(...q, null), d = pole.odstep(...q, out); if (d > Math.min(a, b) + .01) { wewnatrz++; assert.ok(a < 0 && q[2] < -842 && q[0] < 306000 && d <= b, `${planeta} ${q}: kadłub znika tylko tam, gdzie jest puste miejsce na kolej`); continue; } assert.ok(Math.abs(d - Math.min(a, b)) < .01, `${planeta} ${q}: ${d}, kanał ${a}, zabudowa ${b}`); assert.equal(D[i], d); if (d < 399 && d > -399) { obu[a <= b ? 0 : 1]++; assert.equal(out.rodzaj >= 20, b < a, `${q}: rodzaj ${out.rodzaj}`); assert.ok(pole.wPoblizu(...q)); } }
     assert.ok(obu[0] > 300 && obu[1] > 300, `blisko ściany kanału ${obu[0]}, zabudowy ${obu[1]}`); assert.ok(wewnatrz > 8, `w tunelu pod miastem ${wewnatrz}`); assert.equal(pole.blad, 11);
-    const bez = utworzPoleRingu({ orbita: { ...o, przerwa: null, miastoB: null }, dane: odczytajPole21({ kanal: null, miasto: pliki.miasto }) }); assert.ok(bez.odstep(60 * o.krok, -6000, -600, null) < 0, 'działa też samo miasto, bez pozostałych plików');
+    const bez = utworzPoleRingu({ orbita: { ...o, przerwa: null, miastoB: null }, dane: odczytajPole21({ kanal: null, miasto: pliki.miasto }) }); assert.ok(bez.odstep(75 * o.krok, -6000, -600, null) < 0, 'działa też samo miasto, bez pozostałych plików');
   }
 });
 

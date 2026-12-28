@@ -1,4 +1,5 @@
 // Punkty widokowe ringu i prześwit oka: czy spis zgadza się z tym, co naprawdę stoi na ringu, i czy kamera, która pyta o prześwit, nie wejdzie w mur.
+// Nad dużą Ziemią miasto stoi tylko na wyspach przy porcie i w Palma Nova, bez fali i Korony (`wyspy21.js`), a nad Planetą 21 dookoła całego ringu.
 // Bez karty. Umowa: docs/nowa-gra/KONTRAKT-rezyser-kadru-ringu.md. Dane z modeli: scripts/kadr-ringu-dane.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import DANE from '../src/gra/stocznia/kadrRinguDane.json' with { type: 'json' };
 import { policz } from '../scripts/kadr-ringu-dane.mjs';
 import { lewaOrbity21 } from '../src/game/ringStocznia/lewa21.js';
 import { bramaWPrzerwie21, lukBramy21, najblizszaBrama21, WLOT_21 } from '../src/game/ringStocznia/bramy21.js';
-import { krawedzTarasu21, miejsceKorony21, PLAN_TN, przekrojMiasta21, rozwiniecie21, wPorcie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
+import { glebiaPlyty21, krawedzTarasu21, miejsceKorony21, PLAN_TN, przekrojMiasta21, rozwiniecie21, wPorcie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { ustawPrzerwe21, wPrzerwie21 } from '../src/game/tor21/przerwa21.js';
@@ -62,11 +63,13 @@ test('W spisie jest to, co stoi: tor, miasto rozrywki i dworce włączone i wył
     let koron = 0; for (let i = 0; i < R.zespoly; i++) if (miejsceKorony21(R, i * R.zespol) && !wPrzerwie21(o, i * R.zespol, 1290)) koron++;
     // lewa strona: jedna stacja PORT i zjazdy kolei tylko tam, gdzie jest tor; doków i parkingów w spisie nie ma
     assert.equal(ile(V, 'stacjaKolei'), tor ? 1 : 0, opis); assert.equal(ile(V, 'portalKolei'), lewaOrbity21(o).odcinki.length, opis); assert.ok(!tor || ile(V, 'portalKolei') > 3);
-    assert.equal(ile(V, 'korona'), koron, opis); assert.ok(koron > 100);
-    const kr = krawedzTarasu21(R, 0, {}), k0 = m('KORONA-0'); assert.ok(Math.abs(k0.bok + k0.sz / 2 - kr.przod) < 1 && k0.z1 > kr.dach);
+    assert.equal(ile(V, 'korona'), koron, opis); if (R.plaski) assert.ok(koron === 0 && !m('KORONA-0')); else {
+      assert.ok(koron > 100); const kr = krawedzTarasu21(R, 0, {}), k0 = m('KORONA-0'); assert.ok(Math.abs(k0.bok + k0.sz / 2 - kr.przod) < 1 && k0.z1 > kr.dach);
+    }
     // pałace: tylko najwyższy model, żaden w Palma Nova ani w przerwie
     for (const p of V.miejsca) if (p.rodzaj === 'palac') { assert.ok(p.wys > 680 && !wPrzerwie21(o, p.luk) && p.strona === -1); if (miasto) { const x = p.luk - o.miastoB.uklad.s0; assert.ok(!(x > 2000 && x < 34000), `pałac w Palma Nova ${x}`); } }
-    assert.ok(ile(V, 'palac') > 1.8 * R.powtorzenia * (tor ? .9 : 1));
+    if (R.plaski) { const P = V.miejsca.filter((p) => p.rodzaj === 'palac'); assert.ok(P.length >= 4 && P.every((p) => p.luk > -60000 && p.luk < 300000 && glebiaPlyty21(o, p.luk) > 1500), `pałace na wyspach: ${P.map((p) => Math.round(p.luk))}`); }
+    else assert.ok(ile(V, 'palac') > 1.8 * R.powtorzenia * (tor ? .9 : 1));
     // dworce
     const dw = dworce21(o); assert.equal(ile(V, 'dworzec'), dworce ? 4 : 0); assert.equal(ile(V, 'dworzecMiejski'), dworce ? 2 : 0);
     if (dworce) for (const d of dw) { const q = m(d.id), s = (d.od + d.do) / 2; assert.ok(Math.abs(q.luk - s) < 1 && Math.abs(q.dl - d.dl) < 6, d.id); }
@@ -88,11 +91,17 @@ test('Palma Nova: środek wpisany do spisu trafia w prawdziwą bryłę, obok nie
   for (const planeta of ['ziemia', 'p21']) {
     const { V, P, o } = ring({ planeta }), U = o.miastoB.uklad;
     for (const id of ['WACHLARZ', 'ZAGIEL', 'WIR', 'MANTA']) { const m = V.id(id); let naj = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) naj = Math.min(naj, P.oka(m.luk + i * m.dl / 5, m.bok + j * m.sz / 5, m.z0 + m.wys * .3)); assert.ok(naj < 25, `${id}: w środku ${naj.toFixed(0)}`); assert.ok(P.oka(m.luk, m.bok, m.z1 + 500) > 300, `${id}: nad dachem`); }
-    // Welon spada przed ścianą miasta na grzbiet wzgórz, szczyty kolejki stoją nad wodą albo lądem miasta
-    const w = V.id('WELON'), kr = krawedzTarasu21(rozwiniecie21(o), w.luk, {}); assert.ok(w.bok > kr.y && w.bok < -11000 && w.z1 < kr.dach && w.z0 > 900, 'Welon przed ścianą miasta, poniżej dachu');
+    // Welon spada przed ścianą miasta na grzbiet wzgórz (nad Ziemią ściany nie ma: osobny test niżej), szczyty kolejki stoją nad wodą albo lądem miasta
+    const w = V.id('WELON'), kr = krawedzTarasu21(rozwiniecie21(o), w.luk, {}); if (planeta === 'p21') assert.ok(w.bok > kr.y && w.bok < -11000 && w.z1 < kr.dach && w.z0 > 900, 'Welon przed ścianą miasta, poniżej dachu');
     for (let i = 1; i <= 7; i++) { const m = V.id('GOLFSZTROM-' + i), x = m.luk - U.s0, g = PLAN_TN.brzeg - m.bok; assert.ok(x > 0 && x < 37000 && g > 0 && g < 8000 && m.z1 - PLAN_TN.poziom > 800, `szczyt ${i}: ${x} ${g}`); }
     const k = V.id('KOLO'); assert.ok(k.pod === 'przez' && P.oka(k.luk, k.bok, 61) >= 0 && Math.abs(k.wys - 3830) < 2);
   }
+});
+
+/** Ile metrów od początku Welonu (na jego wysokości, do 4 km w głąb) jest do ściany albo dachu miasta, z którego spada. */
+function odZrodlaWelonu(planeta) { const { V, P } = ring({ planeta }), w = V.id('WELON'); let naj = 1e9; for (let g = w.bok - 4000; g <= w.bok; g += 250) naj = Math.min(naj, P.oka(w.luk, g, w.z1)); return naj; }
+for (const [planeta, opcje] of [['p21', {}], ['ziemia', { todo: 'nad dużą Ziemią miasto nie ma już ściany ani dachu, więc wodospad zaczyna się w powietrzu; co z nim zrobić, decyduje użytkownik' }]]) test(`Welon ma skąd spadać (${planeta})`, opcje, () => {
+  const d = odZrodlaWelonu(planeta); assert.ok(d < 100, `przy początku wodospadu nie ma nic bliżej niż ${d.toFixed(0)} m`);
 });
 
 test('Co widać z kanału: krawędź leży pod płaszczyzną gry, z dna kanału zasłania miasto, a pałac Korony kryje się na dachu', () => {
@@ -100,7 +109,7 @@ test('Co widać z kanału: krawędź leży pod płaszczyzną gry, z dna kanału 
     const { V, P } = ring({ planeta }), p = V.miejsca.find((m) => m.rodzaj === 'palac'), z = (oko, m, h, a = 3000) => P.wolne([m.luk - a, 0, oko], [m.luk, m.bok + m.sz / 2 + 150, m.z0 + m.wys * h], 250) === 1;
     assert.ok(z(0, p, .5) && z(690, p, .3) && !z(-1500, p, .5) && !z(-2300, p, .9), 'pałac z dna kanału');
     assert.ok(p.widac === 1 && p.zDna > .8 && p.okoMin < -300, `${p.widac} ${p.zDna} ${p.okoMin}`);
-    const k = V.id('KORONA-0'); assert.ok(k.widac > .8, 'nadwieszony taras widać'); assert.ok(k.palacKorony.okoMin === null || k.palacKorony.okoMin >= 2500, `pałac Korony ${k.palacKorony.okoMin}`);
+    const k = V.id('KORONA-0'); if (planeta === 'ziemia') assert.equal(k, null); else assert.ok(k.widac > .8, 'nadwieszony taras widać'); if (k) assert.ok(k.palacKorony.okoMin === null || k.palacKorony.okoMin >= 2500, `pałac Korony ${k.palacKorony.okoMin}`);
     // krzywizna ringu: po cięciwie długiej na 250 km jeszcze widać się w kanale, na 340 km prosta wychodzi w ścianę od strony planety (1540² · 8 r)
     const s = 2.4e7, r = P.r; for (const [d, widac] of [[2e5, true], [3.4e5, false]]) assert.equal(P.wolne([s, 0, -560], [s + d, 0, -560], 200) === 1, widac, `${d / 1000} km, strzałka ${(d * d / 8 / r).toFixed(0)} m`);
     const tm = V.id('TN-M1'); assert.ok(tm.zDna < .5 && tm.ranga === 'tlo', 'dworzec w głębi miasta zasłania zabudowa');
@@ -108,11 +117,13 @@ test('Co widać z kanału: krawędź leży pod płaszczyzną gry, z dna kanału 
 });
 
 test('Pod czym się przelatuje: strop zmierzony, a nie wpisany', () => {
-  const { V } = ring(), s = (id) => V.id(id).strop;
+  for (const planeta of ['ziemia', 'p21']) {
+  const { V } = ring({ planeta }), s = (id) => V.id(id).strop;
   assert.ok(s('BRAMA') >= 1450 && s('BRAMA') <= 1650, `Brama ${s('BRAMA')}`);                  // wymiary czoła: wolny prześwit do 1600 m
   assert.ok(s('R01-tunel') >= 1300 && s('R01-tunel') <= 1560, `tunel ${s('R01-tunel')}`); assert.ok(s('hala-C') >= 1100 && s('hala-C') <= 1560, `hala ${s('hala-C')}`);
   // Koło stoi obok kanału, nad kanałem nic z Korony, dworca ani Palma Nova nie wisi
-  for (const id of ['KOLO', 'KORONA-0', 'TN-C', 'PN', 'WACHLARZ']) { const m = V.id(id); assert.equal(m.strop, null); assert.ok(V.przeswit.oka(m.luk, 0, 900) > 300, id); }
+  for (const id of ['KOLO', ...(planeta === 'p21' ? ['KORONA-0'] : []), 'TN-C', 'PN', 'WACHLARZ']) { const m = V.id(id); assert.equal(m.strop, null); assert.ok(V.przeswit.oka(m.luk, 0, 900) > 300, id); }
+  }
 });
 
 test('Okna patrzenia: długie na co najmniej 4 s lotu, przed miejscem, najlepsze ujęcie w środku', () => {
@@ -136,18 +147,20 @@ test('Najbliższe miejsca: to samo co przegląd całego ringu, także przez szew
   const a = nowyWynik(), c = nowyWynik(); V.najblizsze(O / 2 - 5, 0, 0, a); V.najblizsze(-O / 2 - 5, 0, 0, c); assert.ok(a.ile > 0); assert.deepEqual([...a.nr], [...c.nr]);
 });
 
-test('Lot kanałem: wagi miejsc rosną i gasną płynnie, w Palma Nova zawsze jest na co patrzeć', () => {
-  const { V, o } = ring(), wy = nowyWynik(), s0 = o.miastoB.uklad.s0, KROK = 700 / 60, byly = new Map(), jest = new Map();
+for (const planeta of ['ziemia', 'p21']) test(`Lot kanałem (${planeta}): wagi miejsc rosną i gasną płynnie, w porcie i w Palma Nova zawsze jest na co patrzeć`, () => {
+  const { V, o } = ring({ planeta }), wy = nowyWynik(), s0 = o.miastoB.uklad.s0, KROK = 700 / 60, byly = new Map(), jest = new Map();
   for (const [od, doKonca, zwrot] of [[s0 - 9000, s0 + 38000, 1], [s0 + 40000, s0 - 9000, -1], [-40000, 90000, 1], [V.obwod / 2 - 60000, V.obwod / 2 + 60000, 1]]) {
-    let pusto = 0, dl = 0, najwieksza = 0, pelno = false; byly.clear();
+    let pusto = 0, dl = 0, najwieksza = 0, pelno = false; const widziane = new Set(); byly.clear();
     for (let s = od; (doKonca - s) * zwrot > 0; s += zwrot * KROK) {
-      V.wOknie(s, zwrot, wy); jest.clear(); let kolej = true; for (let k = 0; k < wy.ile; k++) { jest.set(wy.nr[k], wy.waga[k]); if ((k && wy.waga[k] > wy.waga[k - 1]) || V.miejsca[wy.nr[k]].tor) kolej = false; }
+      V.wOknie(s, zwrot, wy); jest.clear(); let kolej = true; for (let k = 0; k < wy.ile; k++) { jest.set(wy.nr[k], wy.waga[k]); widziane.add(wy.nr[k]); if ((k && wy.waga[k] > wy.waga[k - 1]) || V.miejsca[wy.nr[k]].tor) kolej = false; }
       assert.ok(kolej, 'malejąco i bez miejsc toru'); if (dl && !pelno && wy.ile < 12) for (const i of new Set([...jest.keys(), ...byly.keys()])) { const skok = Math.abs((jest.get(i) ?? 0) - (byly.get(i) ?? 0)); if (skok > .02) assert.fail(`${V.miejsca[i].id} skacze o ${skok.toFixed(3)}`); }
       byly.clear(); for (const [i, v] of jest) byly.set(i, v); pelno = wy.ile === 12; dl++; if (!wy.ile || wy.waga[0] < .2) pusto++; najwieksza = Math.max(najwieksza, wy.waga[0]);
       if (zwrot > 0 && s > s0 && s < s0 + 25000) assert.ok(wy.ile >= 2, `pusto przy x ${(s - s0).toFixed(0)}`);
     }
-    // po drugiej stronie ringu są tylko bramy, pałace i ściany miasta: kadr ma tam na co zerknąć, ale nic, po co warto się długo obracać
-    assert.ok(najwieksza > (od > 1e7 ? .3 : .6) && pusto / dl < .4, `od ${od}: największa waga ${najwieksza}, pusto ${pusto} z ${dl}`);
+    // Po drugiej stronie ringu są tylko bramy, pałace i ściany miasta: kadr ma tam na co zerknąć, ale nic, po co warto się długo obracać.
+    // Nad Ziemią nie ma tam nawet miasta: zostają same bramy, a między nimi kadr patrzy przed dziób.
+    const daleko = od > 1e7, pustka = daleko && planeta === 'ziemia'; if (pustka) for (const i of widziane) assert.equal(V.miejsca[i].rodzaj, 'bramaG', V.miejsca[i].id);
+    assert.ok(najwieksza > (daleko ? .3 : .6) && pusto / dl < (pustka ? .75 : .4), `od ${od}: największa waga ${najwieksza}, pusto ${pusto} z ${dl}`);
   }
   // na torze te same pytania dają tylko miejsca przy torze
   V.wOknie(V.id('KLIF').luk - 60000, 1, wy, true); assert.ok(wy.ile > 0 && V.miejsca[wy.nr[0]].id === 'KLIF');
@@ -202,10 +215,11 @@ test('Prześwit wobec prawdziwych trójkątów: kanał z lewym pokładem, stacja
   const H = []; trojkaty(S.getObjectByName('H02'), pr, H); porownaj(P, H, o.porty.H02, [-7000, 7000, -1500, 6000, -300, 2500], 40, 'H02');
 });
 
-test('Prześwit nad miastem: domy z planu na płaskim tarasie, na zagięciu i pod nawisem', () => {
-  const { P, o } = ring(), u = rozwiniecie21(o), b0 = readFileSync(new URL('../assets/terra-nova/miasto-21.bin', import.meta.url)), b = b0[0] === 0x1f ? gunzipSync(b0) : b0, n = b.readUInt32LE(12), d = new Float32Array(b.buffer.slice(b.byteOffset + 32, b.byteOffset + 32 + n * 32)), r = los(11), q = {};
+/** Domy planu, na każdej planecie w okresach przy `luki`: pełno w środku domu, wolno tuż nad dachem. Zwraca, ile ich sprawdził. */
+function domyWKadrze({ P, o }, luki) {
+  const u = rozwiniecie21(o), b0 = readFileSync(new URL('../assets/terra-nova/miasto-21.bin', import.meta.url)), b = b0[0] === 0x1f ? gunzipSync(b0) : b0, n = b.readUInt32LE(12), d = new Float32Array(b.buffer.slice(b.byteOffset + 32, b.byteOffset + 32 + n * 32)), r = los(11), q = {};
   let sprawdzone = 0;
-  for (const s0 of [22 * u.zespol + 73000, 14 * u.zespol, 14 * u.zespol + 17000]) {
+  for (const s0 of luki) {
     const k = Math.floor(s0 / u.okres);
     for (let i = 0; i < 400; i++) {
       const j = 8 * Math.floor(r() * d.length / 8); if (d[j + 3] < 0 || d[j + 1] > 17500) continue; const s = k * u.okres + d[j] * u.skala, f = zgiecie21(u, s); if (wPorcie21(o, s, d[j + 1], 100)) continue;
@@ -213,10 +227,26 @@ test('Prześwit nad miastem: domy z planu na płaskim tarasie, na zagięciu i po
       przekrojMiasta21(q, f, d[j + 1], d[j + 6] + 60); assert.ok(P.oka(s, q.y, q.z) <= 70, `nad dachem ${P.oka(s, q.y, q.z).toFixed(0)}`); sprawdzone++;
     }
   }
-  assert.ok(sprawdzone > 600, `${sprawdzone} domów`);
+  return sprawdzone;
+}
+test('Prześwit nad miastem: domy z planu na płaskim tarasie, na zagięciu i pod nawisem', () => {
+  const R = ring({ planeta: 'p21' }), { P, o } = R, u = rozwiniecie21(o), sprawdzone = domyWKadrze(R, [22 * u.zespol + 73000, 14 * u.zespol, 14 * u.zespol + 17000]); assert.ok(sprawdzone > 600, `${sprawdzone} domów`);
   // pod nawisem Korony i nad dachem miasta
   const kr = krawedzTarasu21(u, 14 * u.zespol, {}), s = 14 * u.zespol, y = (kr.przod + kr.y) / 2; assert.ok(P.oka(s, y, kr.dach - 300) < 0, 'w stropie'); assert.ok(P.oka(s, y, kr.z - 700) > 300 && P.oka(s, y, kr.dach + 1500) > 500);
   assert.ok(P.oka(s, kr.y - 300, 4000) < 0, 'w ścianie miasta'); assert.ok(P.oka(s, -5000, PLAN_TN.poziom - 100) < 0, 'pod gruntem'); assert.ok(P.oka(s, 0, -3000) < 0 && P.oka(s, 0, -9000) > 500, 'w dnie kanału i pod ringiem');
+});
+
+test('Prześwit nad wyspami Ziemi: domy, płyta z krawędzią, kadłub pod nią, a za krawędzią, nad miastem i między wyspami wolno', () => {
+  const R = ring(), { P, o } = R, r = los(17), B = PLAN_TN.brzeg, Z = PLAN_TN.poziom, sprawdzone = domyWKadrze(R, [-35000, 1000, 40000, 145000, 240000, 262000]); assert.ok(sprawdzone > 500, `${sprawdzone} domów`);
+  let krawedzi = 0, luk = 0;
+  for (let i = 0; i < 3000; i++) {
+    const s = Math.round((-58000 + r() * 350000) / o.krok * 16) * o.krok / 16, g = glebiaPlyty21(o, s);      // na wierszach siatki płyty, między nimi krawędź biegnie po prostej
+    if (g === 0) { if (Math.max(glebiaPlyty21(o, s - 900), glebiaPlyty21(o, s + 900)) > 0) continue; luk++; assert.equal(P.oka(s, B - 3000 - r() * 12000, 200), PRZESWIT_MAX, `między wyspami przy ${s.toFixed(0)}`); assert.ok(P.oka(s, B - 2500, -1200) < 0, 'pod pokładem między wyspami jest kadłub'); continue; }
+    if (g < 5000) continue; krawedzi++;
+    assert.ok(P.oka(s, B - g + 60, Z - 100) < 0 && P.oka(s, B - g - 90, Z - 100) > 0, `krawędź płyty przy ${s.toFixed(0)}`); assert.ok(P.oka(s, B - g - 90, Z - 100) <= 90.1);
+    assert.ok(P.oka(s, B - g + 60, -2000) < 0, 'pod płytą jest kadłub'); assert.ok(P.oka(s, B - g / 2 - 2000, 1600) === PRZESWIT_MAX, 'nad miastem nie ma nawisu');
+  }
+  assert.ok(krawedzi > 800 && luk > 150, `${krawedzi} ${luk}`);
 });
 
 test('Prześwit w Palma Nova: grunt, woda, mury Zapadliska i budowle', () => {

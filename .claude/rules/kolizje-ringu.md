@@ -61,6 +61,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 
 - JEDNO ŹRÓDŁO: pole „ile metrów do najbliższej ściany” (`bryly21/pole21.js`), z wypieków w `assets/terra-nova/bryly21/`. Co stoi w przęśle, rozstrzyga
   `coStoi21.js` dla obrazu i kolizji naraz. Nowa budowla ringu bez wpisu w polu jest dziurą, przez którą się przelatuje.
+- MIASTO NAD DUŻĄ ZIEMIĄ stoi tylko na wyspach (`orbita.ladRingu`, reguła `ring-do-ziemi`). `miasto21.js` czyta ten sam wypiek co nad Planetą 21, ale liczy płaską płytę z krawędzią z `lico21.js`,
+  a o dom pyta `wPorcie21` raz i pamięta odpowiedź. Między wyspami nie ma ani płyty, ani domów, zostają oranżerie i perony przy kanale.
 - STRONA (`src/gra/kolizje/modul.js`) wczytuje pliki raz i oddaje je workerowi bez kopii (`ringPlik`), potem wysyła opis ringu (`ring`, `ring/dane.js`).
   WORKER buduje z niego tę samą orbitę i pole (`ring/budowa.js`) i podpina je do sceny (`sc.ring`). Wyłącznik `ringWl` zdejmuje ściany, pole zostaje w pamięci.
   Kurtyna startu czeka na pole.

@@ -1,5 +1,6 @@
 // Palma Nova w ringu: z dawnego miasta znika to, co ona zastępuje, i nic poza tym; w kadłubie jest ujście Zapadliska; bez miasta
-// ring jest taki sam jak przedtem. Bez karty. Umowa: docs/nowa-gra/KONTRAKT-miasto-rozrywki-w-grze.md, wzór: tor21Przerwa.test.mjs.
+// ring jest taki sam jak przedtem. Nad Planetą 21 dawne miasto otacza ją dookoła, a nad dużą Ziemią jest tylko na wyspach przy porcie (`wyspy21.js`),
+// więc przy Palma Nova nie ma żadnego jego domu, zostaje sama płyta. Bez karty. Umowa: docs/nowa-gra/KONTRAKT-miasto-rozrywki-w-grze.md, wzór: tor21Przerwa.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,6 +20,8 @@ import { utworzUkladB } from '../src/game/miastoB/uklad.js';
 import { ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
 import { ustawPrzerweKanalu } from '../src/3d/swiatloKanalu.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { zbudujUklad } from '../src/gra/mapaUkladu.js';
+import { dodajPlanete } from '../src/gra/planeta21/modul.js';
 import { STARTY_MIASTA, maBastiony, miastoWlaczone, otworzMiasto, PRZELACZNIK_MIASTA, zPodejsciamiMiasta } from '../src/gra/miastoB/stanMiasta.js';
 import { prowadzonePodejscie, utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { utworzRejestr } from '../src/gra/przelaczniki.js';
@@ -26,8 +29,9 @@ import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { daneMiasta } from './helpers/miastoB.mjs';
 
 const D = daneMiasta(), glb = (nazwa) => { const b = readFileSync(new URL('../assets/' + nazwa + '.glb', import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
-const zMiastem = (tor = true, bastiony = false) => {
-  const we = wejscieStoczni(zbudujDuzyUklad(), [], 'C'); if (tor) ustawPrzerwe21(we.orbita);
+const zMiastem = (tor = true, bastiony = false, planeta = 'Ziemia') => {
+  const mapa = planeta === 'Ziemia' ? zbudujDuzyUklad() : zbudujUklad(); if (planeta !== 'Ziemia') dodajPlanete(mapa, 5675000, 'ring');
+  const we = wejscieStoczni(mapa, [], 'C'); if (tor) ustawPrzerwe21(we.orbita);
   const U = utworzUkladB({ orbita: we.orbita, ...D }); ustawMiastoB(we.orbita, U, { bastiony });
   return { U, uklad: ukladStoczni(we) };
 };
@@ -43,15 +47,15 @@ test('Przełącznik miasta i miejsca startu', () => {
   assert.ok(!maBastiony(null) && !maBastiony({ modele: { bastion_zach: {} } }) && maBastiony({ modele: { bastion_zach: {}, bastion_wsch: {} } }));
 });
 
-test('Wycięcia: domy, ulice, żebra i pasaż według miejsca, bez miasta wszystko wraca', async (t) => {
+for (const planeta of ['Ziemia', 'Planeta 21']) test(`Wycięcia (${planeta}): domy, ulice, żebra i pasaż według miejsca, bez miasta wszystko wraca`, async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => new Response(readFileSync(url)));
-  const { U, uklad } = zMiastem(), o = uklad.droga.orbita, m = uklad.droga.montaz, B = o.miastoB, { domy } = await wczytajDzielnice21(), u = rozwiniecie21(o), stoi = stoi21({ domy, orbita: o, u });
-  // każdy dom z planu: w głębi miasta nie stoi żaden, poza nim stoją dokładnie te same
+  const { U, uklad } = zMiastem(true, false, planeta), o = uklad.droga.orbita, m = uklad.droga.montaz, B = o.miastoB, { domy } = await wczytajDzielnice21(), u = rozwiniecie21(o), stoi = stoi21({ domy, orbita: o, u });
+  // każdy dom z planu: w głębi miasta nie stoi żaden, poza nim stoją dokładnie te same (nad Ziemią ani jeden, także po zdjęciu Palma Nova)
   let zniklo = 0, zostalo = 0; const lista = [], k0 = Math.floor((U.s0 - 8000) / u.okres), k1 = Math.floor((U.s0 + 45000) / u.okres);
   for (let k = k0; k <= k1; k++) for (let j = 8 * (k & 3); j < domy.length; j += 40) { const x = U.miejsce(k * u.okres + domy[j] * u.skala), d = U.granica.odleglosc(x, domy[j + 1]), r = Math.max(domy[j + 4], domy[j + 5]); if (x < -6000 || x > 43000) continue; const jest = stoi(k, j); lista.push([k, j, d, r, jest]); if (d < -20) { assert.ok(!jest); zniklo++; } else if (jest) zostalo++; }
   delete o.miastoB; let wroci = 0;
   for (const [k, j, d, r, jest] of lista) { const dawniej = stoi(k, j); if (jest) assert.ok(dawniej); if (dawniej && !jest) { wroci++; assert.ok(d < r * .8 + 20 + (domy[j + 3] >= 256 && domy[j + 3] < 300 ? 905 : 0), `dom ${j / 8} zniknął ${d.toFixed(0)} m od granicy`); } }
-  assert.ok(zniklo > 2500 && zostalo > 1200 && wroci > 2000, `${zniklo} ${zostalo} ${wroci}`);
+  assert.ok(zniklo > 2500 && (u.plaski ? zostalo === 0 && wroci === 0 : zostalo > 1200 && wroci > 2000), `${zniklo} ${zostalo} ${wroci}`);
   // przęsła
   const obecne = (k) => [0, 1, 2, 3, 4, 8, 11, 14].map((p) => m.obecny(m.adres(k, p)));
   const pelne = Array(8).fill(true); for (const k of [1000, 1004, 1009, 1011, 1012]) assert.deepEqual(obecne(k), pelne);
@@ -109,9 +113,9 @@ test('Przycięty pasaż: tylko właściwa strona płaszczyzny, reszta modelu bez
   assert.ok(Math.abs(najnizej + 20) < 1e-4 && Math.abs(pole - (4 * 100 * 70 + 100 * 100)) < 1, `${najnizej} ${pole}`); assert.ok(w.attributes.color.array.every((v) => Math.abs(v - .5) < 1e-6));
 });
 
-test('Ring z miastem: nic z dawnego miasta nie wchodzi w Palma Nova, a poza nią nie brakuje niczego', { timeout: 240000 }, async (t) => {
+for (const planeta of ['Ziemia', 'Planeta 21']) test(`Ring z miastem (${planeta}): nic z dawnego miasta nie wchodzi w Palma Nova, a poza nią nie brakuje niczego`, { timeout: 240000 }, async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => new Response(readFileSync(url)));
-  const { U, uklad } = zMiastem(), o = uklad.droga.orbita, { montaz, pula } = uklad.droga, B = o.miastoB, atrapa = { usuwa: () => false, bezMiejsca: () => false, pasaz: () => null, pasPlyty: (a, b, c, d, t) => new Uint8Array(t.length) }, S = uklad.srodekRingu;
+  const { U, uklad } = zMiastem(true, false, planeta), wyspy = planeta === 'Ziemia', o = uklad.droga.orbita, { montaz, pula } = uklad.droga, B = o.miastoB, atrapa = { usuwa: () => false, bezMiejsca: () => false, pasaz: () => null, pasPlyty: (a, b, c, d, t) => new Uint8Array(t.length) }, S = uklad.srodekRingu;
   const P = await wczytajPrzesla21(uklad, uniform(new T.Vector3(0, 0, 1)), glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (plik, lod) => glb('ships3d/' + plik + '_lod' + lod));
   t.after(() => { ustawPrzerweKanalu(null); for (const m of P.siatki) m.geometry.dispose(); for (const m of new Set(P.siatki.map((q) => q.material))) m.dispose(); });
   let czas = 10; const w = {}, p = {};
@@ -131,14 +135,14 @@ test('Ring z miastem: nic z dawnego miasta nie wchodzi w Palma Nova, a poza nią
       const daleko = b <= 40 ? a < U.pas[0] - 1000 || a > U.pas[1] + 1500 || !/^(Pylon|PasDna|Pasaz|Ogrod|Taras|Wneka|Ulice|Estakady|Peron|Gaj|Podszyt|Zieleńce|Latarnie)/.test(n) : b > 8800 ? c > 3500 : U.granica.odleglosc(a, b) > (/^(Wieza|Arkadia|Skwer|Korona)/.test(n) ? 950 : /^(Ulice|Estakady|Świetliki|Latarnie|Sygnal|Peron)/.test(n) ? 260 : 120);
       if (!daleko) return; porownane++; if (!sa.has(n.replace(/-(LOD|P)$/, '') + id)) { brak++; przyklad ||= `${n} ${id}: x ${a.toFixed(0)} g ${b.toFixed(0)} h ${c.toFixed(0)}`; }
     });
-    assert.equal(brak, 0, `${opis}: brakuje ${brak} rzeczy, np. ${przyklad}`); if (x > 5000 && x < 31000) assert.ok(byly > 500, `${opis}: dawniej stało tu miasto (${byly})`);
+    assert.equal(brak, 0, `${opis}: brakuje ${brak} rzeczy, np. ${przyklad}`); if (x > 5000 && x < 31000) assert.ok(wyspy ? byly === 0 : byly > 500, `${opis}: dawniej stało tu miasto (${byly})`);
   }
-  assert.ok(porownane > 20000, `${porownane}`);
+  assert.ok(porownane > (wyspy ? 4000 : 20000), `${porownane}`);
   // dno kanału w ujściu: płyta zamiast żebra wszędzie poza otworem, którym zjeżdżają puste platformy toru
   o.miastoB = B; montaz.rewizja++; ustaw(9900, -2160, 419, 0); const zjazd = otworyDna21(o)[1].od, zjazdDo = otworyDna21(o)[1].do, plyty = []; kazdy((n, id, a, b) => { if (n === 'PasDna') plyty.push(a); });
   assert.ok(plyty.length >= 1 && plyty.every((a) => a > 5100 && a < 14700 && (U.droga(a) + 473 < zjazd + 1 || U.droga(a) - 473 > zjazdDo - 1)), `${plyty.map(Math.round)} wobec ${U.miejsce(zjazd).toFixed(0)}…${U.miejsce(zjazdDo).toFixed(0)}`);
-  // skorupa miasta: nad Zapadliskiem i pod laguną nie ma dawnej płyty, na ścianie nad wzgórzami i za krańcami jest
+  // skorupa miasta: nad Zapadliskiem i pod laguną nie ma dawnej płyty, na ścianie nad wzgórzami i za krańcami jest. Nad Ziemią ściany nie ma, za krańcami leży płaska płyta
   o.miastoB = B; montaz.rewizja++; ustaw(9000, -2160, 419, 0); const m = P.siatki.find((q) => q.name.endsWith('Skorupa miasta')), G = m.geometry, poz = G.attributes.position.array, ix = G.index.array; let sciana = 0, zaKrancem = 0;
   for (let i = 0; i < G.drawRange.count; i += 3) { let a = 0, b = 0, c = 0; for (let j = 0; j < 3; j++) { const q = 3 * ix[i + j]; U.naPlan(poz[q] + m.position.x - pula.cx, poz[q + 1] + m.position.y - pula.cy, poz[q + 2], w); a += w.x / 3; b += w.g / 3; c += w.h / 3; } if (c > 3000 || b < 5) continue; assert.ok(U.promienZapadu(a, b) > .97, `płyta nad Zapadliskiem: x ${a.toFixed(0)} g ${b.toFixed(0)}`); if (b < 8700 && Math.abs(c) < 5 && a > 200 && a < 36500) assert.fail(`płyta pod miastem: x ${a.toFixed(0)} g ${b.toFixed(0)}`); if (c > 1500 && a > 0 && a < 30000) sciana++; if (a < -2000 && a > -20000) zaKrancem++; }
-  assert.ok(sciana > 500 && zaKrancem > 500, `${sciana} ${zaKrancem}`);
+  assert.ok((wyspy ? sciana === 0 && zaKrancem > 50 : sciana > 500 && zaKrancem > 500), `${sciana} ${zaKrancem}`);
 });

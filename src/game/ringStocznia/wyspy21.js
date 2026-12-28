@@ -3,6 +3,8 @@
 // co okres planu. Współrzędne na końcu okrążenia odpowiadają ujemnym kilometrom przy R01.
 // Środki dworców miejskich na dużej Ziemi, w metrach. Ich zgodności z dworce21 pilnuje test.
 const TN_M1 = 238810, PN_M1 = 1970726, LINIA_EKSPRESU = 15292.7;
+/** Dojazd ekspresu do PN-M1: połowa długości i połowa szerokości pasa, w którym zostaje zabudowa planu. */
+const DOJAZD = [1800, 270];
 const lukOdPortu = (o, luk) => {
   const obwod = o.obwod ?? 2 * Math.PI * o.r;
   return luk - Math.round(luk / obwod) * obwod;
@@ -42,6 +44,16 @@ function glebia(s) {
   return Math.min(18432, Math.max(podDworcem, g + nierownosc * Math.min(1, g / 4000)));
 }
 
+/** Łuki [m od R01], poza którymi nie ma ani wyspy, ani płyty przy porcie, grodzi i Palma Nova. */
+export const ODCINEK_WYSP = Object.freeze([-62000, 2001000]);
+/** Głębokości [od, do], między którymi na tym łuku mogą stać domy planu: `wy`, bez domów [0, 0]. Kwartały odrzucone na brzegu wyspy też się w nich mieszczą. */
+export function pasDomow21(o, luk, wy) {
+  const s = lukOdPortu(o, luk), g = glebia(s), dojazd = g === 0 && Math.abs(s - PN_M1) < DOJAZD[0];
+  wy[0] = dojazd ? LINIA_EKSPRESU - DOJAZD[1] : 0;
+  wy[1] = dojazd ? LINIA_EKSPRESU + DOJAZD[1] : g;
+  return wy;
+}
+
 /** Odsiew dla wPorcie21. Pasaż z koleją i ogrody na burcie (t ≤ 0) należą do kanału.
  * Na ostatnich 2 km zostają luźne kwartały. Ujemny promień to pytanie o CAŁĄ komórkę listy,
  * z zapasem na zmianę głębokości wyspy na jej szerokości. */
@@ -51,7 +63,7 @@ export function pozaWyspa21(o, luk, t, r) {
   // Poza odcinkiem startowym zostaje tylko dojazd do PN-M1. W pasie mieszczą się
   // oba portale kolejki alejowej, estakada ekspresu i chodniki przy dworcu.
   if (s - r < -60000 || s + r > 300000) {
-    return Math.abs(s - PN_M1) + r > 1800 || Math.abs(t - LINIA_EKSPRESU) + r > 270;
+    return Math.abs(s - PN_M1) + r > DOJAZD[0] || Math.abs(t - LINIA_EKSPRESU) + r > DOJAZD[1];
   }
   const g = glebia(s);
   if (r < 0) return t + r * 8 > g;

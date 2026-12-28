@@ -45,8 +45,12 @@ test('miasto A: Atlas przelatuje nad domami w płaszczyźnie gry, a jacht nad da
   }
 });
 
-test('dach tarasu: jacht leci nad bulwarem i wzdłuż jego krawędzi, a w szczyt Korony uderza', () => {
+test('dach tarasu: jacht leci nad bulwarem i wzdłuż jego krawędzi, a w szczyt Korony uderza; nad Ziemią fali nie ma i zatrzymuje go wieża na wyspie', () => {
   for (const { nazwa, pole, u } of PLANETY) {
+    if (u.plaski) {
+      for (const bok of [-10066, -12087, -13950]) for (const z of [2000, 7500, 9207]) { const q = lot(pole, 'jacht', prosto(2 * u.zespol - 4000, 2 * u.zespol + 4000, 400, { bok, z })); assert.ok(q.d >= 400, `${nazwa}: ${opis(q)}`); }
+      const q = lot(pole, 'jacht', prosto(-27400, -25600, 110, { bok: -8500, z: 100 })); assert.ok(q.d < -10, `${nazwa}: wieża ma zatrzymać okręt, a jest ${opis(q)}`); continue;
+    }
     const s0 = 2 * u.zespol, nad = lot(pole, 'jacht', prosto(s0 - 4000, s0 + 4000, 110, { bok: -10921, z: 9207 })), obok = lot(pole, 'jacht', prosto(s0 - 4000, s0 + 4000, 110, { bok: -10066, z: 8687 })), w = lot(pole, 'jacht', prosto(s0 - 1300, s0 + 1300, 110, { bok: -12087, z: 9000 }));
     assert.ok(nad.d > 40, `${nazwa}: ${opis(nad)}`); assert.ok(obok.d > 100, `${nazwa}: ${opis(obok)}`); assert.ok(w.d < -10, `${nazwa}: Korona ma zatrzymać okręt, a jest ${opis(w)}`);
   }

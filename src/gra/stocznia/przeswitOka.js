@@ -15,11 +15,13 @@
 // (sprawdza to test na prawdziwych trójkątach). NIE ZNA rzeczy ruchomych (statki w kanale i przy molu, składy, gondole Koła), belki wielkiej kolejki,
 // drzew i latarń, a między rusztowaniami toru w przerwie poza skrajnią zawsze mówi 0.
 import DANE from './kadrRinguDane.json' with { type: 'json' };
-import { PLAN_TN, miejsceKorony21, rozwiniecie21, zgiecie21, wPorcie21, glebiaPlyty21 } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, miejsceKorony21, rozwiniecie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { lukBramy21, najblizszaBrama21, poleBramy21, sektorBramy21 } from '../../game/ringStocznia/bramy21.js';
 import { CO_LEWA, MODULY_LEWA, lewaOrbity21 } from '../../game/ringStocznia/lewa21.js';
 import { brzegOrbity21 } from '../../game/ringStocznia/brzeg21.js';
+import { licoKadluba21, licoPlyty21 } from '../../game/ringStocznia/bryly21/lico21.js';
 import { Wieze21 } from '../../game/ringStocznia/bryly21/mur21.js';
+import { ODCINEK_WYSP, pasDomow21 } from '../../game/ringStocznia/wyspy21.js';
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { SKRAJNIA_TORU, Z_TORU, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { Y_POWROTU } from '../../game/tor21/obwod21.js';
@@ -80,6 +82,9 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
   /** T: 0 luk, 1 bok, 2 z, 3 wynik; dalej argumenty wewnętrznych funkcji (liczba podana wprost ląduje w V8 na stercie): 4 x, 5 y, 6 z miejscowe, 7 skala. */
   const T = new Float64Array(8), krok = o ? o.krok : 1892, u = o ? rozwiniecie21(o) : null, B = o?.miastoB ?? null, liczba = o ? o.liczba : 0;
 
+  // ── Nad dużą Ziemią miasto stoi na płaskich wyspach: krawędź kadłuba i płyty, a w kolumnach planu głębokości [od, do], między którymi mogą stać domy ──
+  const kadlub = u?.plaski ? licoKadluba21(o, PRZESWIT_MAX) : null, plyta = kadlub !== null ? licoPlyty21(o, PRZESWIT_MAX) : null;
+
   // ── Budowle z własnym planem: porty, hala C, dworce, czoła miast ──
   const strefy = [];      // { K, luk, od, do }
   const strefa = (k, luk) => strefy.push({ K: k, luk, od: k.x0 - PRZESWIT_MAX, do: k.x0 + k.nx * k.dx + PRZESWIT_MAX });
@@ -131,6 +136,14 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
   function polka(y0, y1, z1) {
     const y = T[1], z = T[2], a = y < y0 ? y0 - y : y > y1 ? y - y1 : 0, b = z > z1 ? z - z1 : 0;
     if (a === 0 && b === 0) { T[3] = Math.min(T[3], z - z1); return; }
+    const d = Math.sqrt(a * a + b * b); if (d < T[3]) T[3] = d;
+  }
+
+  /** Pokład od strony lądu: jak `polka`, ale z krawędzią kadłuba, która biegnie skosami. */
+  function pokladWyspy() {
+    const y = T[1], z = T[2], q = kadlub.Q; q[0] = T[0]; q[1] = y; kadlub.czytaj();
+    const a = y > -1655 ? y + 1655 : q[2] > 0 ? q[2] : 0, b = z > POKLAD ? z - POKLAD : 0;
+    if (a === 0 && b === 0) { T[3] = Math.min(T[3], z - POKLAD); return; }
     const d = Math.sqrt(a * a + b * b); if (d < T[3]) T[3] = d;
   }
 
@@ -213,6 +226,12 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
   /** Zespoły, nad którymi stoi pałac Korony: na tym kawałku dachu nie ma domów, tylko on sam (`metropolia21.js: gornyTaras`). */
   const korony = u ? Uint8Array.from({ length: u.zespoly }, (_, i) => +miejsceKorony21(u, i * u.zespol)) : null, KOR_ = DANE.pudla.Korona;
   const okres = u?.okres ?? 1, ns = D.ns, nt = D.nt, oS = okres / ns, oT = D.oczko;
+  /** Wyspy: [od, do] domów w kolumnie planu, z zapasem na dom z sąsiedniej. Kwartały odrzucone na brzegu wyspy liczą się tak, jakby stały. */
+  const kolOd = Math.floor(ODCINEK_WYSP[0] / oS), DOMY = plyta === null ? null : new Float32Array(2 * Math.ceil((ODCINEK_WYSP[1] - ODCINEK_WYSP[0]) / oS));
+  if (DOMY !== null) for (let i = 0, w = [0, 0]; i < DOMY.length / 2; i++) for (let q = -1; q <= 5; q++) {
+    pasDomow21(o, (kolOd + i + q / 4) * oS, w); if (w[1] === 0) continue;
+    DOMY[2 * i] = DOMY[2 * i + 1] === 0 ? w[0] : Math.min(DOMY[2 * i], w[0]); DOMY[2 * i + 1] = Math.max(DOMY[2 * i + 1], w[1]);
+  }
   /** T[4] — łuk, T[5] — t w głąb tarasu, T[6] — wysokość nad gruntem, T[7] — skrócenie t na zagięciu. */
   function domy(naDachu) {
     const s = T[4], t = T[5], h = T[6], skalaT = T[7]; let naj = T[3]; const i0 = Math.floor((s - naj) / oS), i1 = Math.floor((s + naj) / oS), j0 = Math.max(0, Math.floor((t - naj / skalaT) / oT)), j1 = Math.min(nt - 1, Math.floor((t + naj / skalaT) / oT)), G = B?.uklad.granica ?? null, ns0 = B ? B.uklad.s0 : 0;
@@ -220,9 +239,11 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
       const ex = s < i * oS ? i * oS - s : s > (i + 1) * oS ? s - (i + 1) * oS : 0, m = i - ns * Math.floor(i / ns), sr = (i + .5) * oS, x = B && !naDachu ? sr - ns0 - obwod * Math.round((sr - ns0) / obwod) : NaN;
       const p = sr / krok - liczba * Math.floor(sr / obwod + .5), wPorcie = (p > -5 && p < 10) || (p > 21 && p < 31);
       if (o.przerwa && sektorWPrzerwie21(o, Math.floor(p))) continue;
+      let od = 0, koniec = SZER;
+      if (DOMY !== null) { const k = 2 * (i - kolOd); if (k < 0 || k >= DOMY.length || DOMY[k + 1] === 0) continue; od = DOMY[k]; koniec = DOMY[k + 1]; }
       for (let j = j0; j <= j1; j++) {
         const H = D.h[m + ns * j] * D.krok; if (H === 0 || (!naDachu && wPorcie && j * oT < ZAPLECZE)) continue;
-        if (u.plaski && wPorcie21(o, sr, (j + .5) * oT)) continue;
+        if (j * oT >= koniec || (j + 1) * oT <= od) continue;
         const ey = (t < j * oT ? j * oT - t : t > (j + 1) * oT ? t - (j + 1) * oT : 0) * skalaT, r2 = ex * ex + ey * ey; if (r2 >= naj * naj) continue;
         if (G !== null && x > G.x0 && x < G.x0 + (G.nx - 1) * G.oczko && G.maska[Math.round((x - G.x0) / G.oczko) + G.nx * Math.min(G.ny - 1, Math.round((j + .5) * oT / G.oczko))]) continue;
         if (r2 === 0 && h < H) { T[3] = Math.max(-PRZESWIT_MAX, h - H); return; }
@@ -247,11 +268,13 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
     const wB = B !== null && palma();
     if (T[3] < 0) return;
     let t = BRZEG - y, h = z - POZIOM, sk = 1;
-    if (u.plaski) {
-      if (wB || t > glebiaPlyty21(o, l) + PRZESWIT_MAX) return;
-      T[4] = l; T[5] = t; T[6] = h; T[7] = 1;
-      if (!wPorcie21(o, l, t) && h < T[3]) T[3] = h;
-      if (T[3] >= 0) domy(false);
+    if (plyta !== null) {
+      if (wB) return;
+      // płyta wyspy: od frontu przy kanale (w portach głębiej) do krawędzi nad lądem, z ulicami na wierzchu
+      const Q = plyta.Q; Q[0] = l; Q[1] = y; plyta.czytaj(); const front = (p > -5 && p < 10) || (p > 21 && p < 31) ? ZAPLECZE - t : -t, a = Q[2] > front ? Q[2] : front;
+      if (a < 0) { if (h < T[3]) T[3] = h; } else if (a < T[3]) { const d = h > 0 ? Math.sqrt(a * a + h * h) : a; if (d < T[3]) T[3] = d; }
+      if (T[3] < 0 || Q[2] >= T[3]) return;
+      T[4] = l; T[5] = t; T[6] = h; T[7] = 1; domy(false);
       return;
     }
     if (t > ZALOM && k > 1e-9) {
@@ -315,9 +338,10 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
   }
 
   // ── Tor szybkiego ruchu: wolna skrajnia wokół osi lotu, poza nią budowle toru pod płaszczyzną gry ──
-  const _w = { z: 0, kat: 0 }, KOR = SKRAJNIA_TORU;
+  // Liczby, nie pola zamrożonego obiektu: gdy inny moduł zmieni jego kształt, V8 w kółko porzuca zoptymalizowane `licz` i pytanie zostawia 1 kB śmieci.
+  const _w = { z: 0, kat: 0 }, { bok: KOR_BOK, gora: KOR_GORA, dol: KOR_DOL } = SKRAJNIA_TORU;
   function korytarz(bok, zOsi) {
-    const a = KOR.bok - Math.abs(T[1] - bok), e = T[2] - zOsi, b = KOR.gora - e, c = e - KOR.dol;
+    const a = KOR_BOK - Math.abs(T[1] - bok), e = T[2] - zOsi, b = KOR_GORA - e, c = e - KOR_DOL;
     return a > 0 && b > 0 && c > 0 ? Math.min(a, b, c) : -1;
   }
 
@@ -337,7 +361,7 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
       if (z > -5600 || y > -PRZESWIT_MAX) {
         // dno kanału, pokład od strony kosmosu; ściany kanału dają przęsła i porty
         if (y > -1600 && y < 13300) { if (y < 1700) polka(-1190, 1190, DNO); if (y > 500) lewyPoklad(); }
-        else if (y <= -1600 && !nadZapadliskiem()) polka(-6100, -1655, POKLAD);
+        else if (y <= -1600 && !nadZapadliskiem()) { if (kadlub !== null) pokladWyspy(); else polka(-6100, -1655, POKLAD); }
         if (wieze !== null && y > 4600) wiezeMuru();
         przesla(); brama();
       }
@@ -347,8 +371,8 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
       polka(-1190, 1190, DNO); polka(-30000, -1540, -440); polka(-30000, -2100, malyDom); polka(1540, 9000, POKLAD);
     }
     // skrajnia toru jest wolna zawsze, także w otworze rampy i w tunelu pod kanałem
-    if (trasa !== null && T[3] < KOR.gora && l > trasa.sA - 6000 && l < trasa.sPustych) {
-      if (y < KOR.bok && y > -KOR.bok) { trasa.os(l, _w); const d = korytarz(0, _w.z); if (d > T[3] && d > 0) T[3] = d; }
+    if (trasa !== null && T[3] < KOR_GORA && l > trasa.sA - 6000 && l < trasa.sPustych) {
+      if (y < KOR_BOK && y > -KOR_BOK) { trasa.os(l, _w); const d = korytarz(0, _w.z); if (d > T[3] && d > 0) T[3] = d; }
       else if (wTorze && rozjazdy) { const d = korytarz(Y_POWROTU, Z_TORU); if (d > T[3] && d > 0) T[3] = d; }
     }
   }
