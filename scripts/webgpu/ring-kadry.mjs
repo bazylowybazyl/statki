@@ -83,7 +83,7 @@ export async function naStronie() {
         Object.assign(opis,{luk,bok,z});
       };
       // Dowolne miejsce nad lądem: s i d [km], wysokość nad zerem lądu [m], kurs od +s ku dolnej krawędzi i pochylenie [°].
-      if(typeof id==='object' && id.oko) {
+      if(typeof id==='object' && !id.oko) {
         const k=(id.kurs||0)*rad,p=(id.kat||0)*rad;
         widok(id.s*1000,-6000-id.nad,-150000+id.d*1000,Math.cos(k)*Math.cos(p),-Math.sin(p),-Math.sin(k)*Math.cos(p),[0,-1,0],id.odl||1100);
         kadr.fov=id.fov;
