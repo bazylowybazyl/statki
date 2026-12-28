@@ -1,8 +1,9 @@
 // LĄD RINGU BEZ KARTY I BEZ CHROME: prawdziwe kernele i prawdziwy materiał gry (WGSL three) liczone na procesorze w wątkach.
 //   node scripts/ring-teren/obraz.mjs [kadry=gory,rzeka] [szer=960] [mapa=wycinek.bin] [katalog=.tmp/teren-ringu/proc]
+//   okna=plik.bin zapisuje policzone okna (wysokość, barwa, woda) zamiast obrazu: bierze je projekt miasta w Blenderze.
 // Kadry z `scripts/webgpu/ring-teren-kadry.mjs`. Bez toru, okrętu, Ziemi w tle, poświaty postu i pyłu; światło, cień planet i ton jak w grze.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import v8 from 'node:v8';
 import { tlumacz } from '../../tests/helpers/wgslNaJs.mjs';
@@ -77,6 +78,15 @@ if (!isMainThread) {
     const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
     if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
+    if (a.okna) {      // [{ l, oczko, x0, d0, nx, ny, h, barwa, ksztalt }]: metry od R01 i od dolnej krawędzi
+      const J = lad.jednostka, wy = obraz.okna.okna.filter((q) => q.czynne && q.l < 11).map((q) => {
+        const nx = q.dl, ny = q.wysokosc, h = new Float32Array(nx * ny), barwa = new Uint8Array(nx * ny * 3), ksztalt = new Uint8Array(nx * ny * 4);
+        for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (q.i0 + x) & (q.dl - 1), j = q.j0 + y, Y = q.wiersz + (((j % q.wierszy) + q.wierszy) % q.wierszy) % (q.wierszy > q.wysokosc ? N : 1e9) + (i >> 10) * q.wierszy, o = (q.warstwa * N + Y) * N + (i & (N - 1)), k = y * nx + x; h[k] = okna.wys[o]; for (let c = 0; c < 3; c++) barwa[k * 3 + c] = okna.barwa[o * 4 + c]; for (let c = 0; c < 4; c++) ksztalt[k * 4 + c] = okna.ksztalt[o * 4 + c]; }
+        return { l: q.l, oczko: q.oczko, x0: q.i0 * q.oczko, d0: q.j0 * q.oczko, nx, ny, h, barwa, ksztalt };
+      });
+      const cz = [], opis = wy.map(({ h, barwa, ksztalt, ...r }) => { const od = cz.reduce((s, q) => s + q.byteLength, 0); cz.push(Buffer.from(h.buffer), Buffer.from(barwa.buffer), Buffer.from(ksztalt.buffer)); return { ...r, od }; });
+      writeFileSync(a.okna, Buffer.concat(cz)); writeFileSync(a.okna + '.json', JSON.stringify(opis)); mow('okna zapisane: ' + opis.map((q) => q.l).join(', ')); continue;
+    }
     const w = await RY.rysuj({ siatki: [obraz.model, ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : []), ...(a.powietrze ? [obraz.niebo] : [])], kamera: kam, szer, wys, watki: WATKI });
     zapiszPng(`${katalog}/${nazwa}${a.koniec ?? ''}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby} ${JSON.stringify(w.stat.siatki)}`);
   }
