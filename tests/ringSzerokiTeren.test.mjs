@@ -11,8 +11,12 @@ import { utworzLad } from '../src/game/ringSzeroki/teren.js';
 import { oknaLadu, BOK, L_DO } from '../src/game/ringSzeroki/okna.js';
 import { ILE_JEDN } from '../src/game/ringSzeroki/mapa.js';
 import { DOL } from '../src/game/ringSzeroki/wymiary.js';
+import { NABRZEZE, S_WOJSKA, jestBasen, sciana } from '../src/game/ringSzeroki/doki.js';
+import { miastoWojsko } from '../src/game/ringSzeroki/miastoWojsko.js';
 import { wypiekLadu } from '../src/3d/ringSzeroki/wypiekLadu.js';
 
+// Miejsca w dokach miasta wojskowego: ściana nabrzeża dolna i górna, grobla alei, koniec basenów, przejście do zwykłego tarasu.
+const DOKI_PROBY = [[-30e3, 15e3], [5e3, 14.6e3], [-9.1e3, 9e3], [40e3, 13e3], [61.5e3, 6e3], [68e3, 3e3], [-20e3, 135e3], [35e3, 137e3], [12e3, 140e3]].map(([x, d]) => [S_WOJSKA + x, d]);
 const O = { ladRingu: { r: 6721000, kat: 1.0044487790733476, seed: 20261213 } }, lad = utworzLad(O), JED = lad.jednostka;
 
 async function karta() {
@@ -38,7 +42,7 @@ async function karta() {
 }
 
 test('kernel karty i rdzeń dają tę samą wysokość i to samo lustro na górach, nizinie, rzekach i w morzu', async () => {
-  const G = await karta(), miejsca = [[4720e3, 18e3], [4800e3, 60e3], [4938e3, 70e3], [5030e3, 76e3], [12345e3, 90e3], [2060e3, 9e3], [2050e3, 60e3], [0, 40e3], [33000e3, 5e3]];
+  const G = await karta(), miejsca = [[4720e3, 18e3], [4800e3, 60e3], [4938e3, 70e3], [5030e3, 76e3], [12345e3, 90e3], [2060e3, 9e3], [2050e3, 60e3], [0, 40e3], [33000e3, 5e3], ...DOKI_PROBY];
   let maks = 0, woda = 0, n = 0;
   for (const [s, d] of miejsca) for (const nad of [1500, 9000]) {
     const a = O.ladRingu.kat - s / lad.r, rho = lad.r - 6000 - nad - 3000;
@@ -67,11 +71,11 @@ test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy trzyma ląd
     const p = lad.przekroj(k * 7039.7), d = (k * 5381.3) % 145000;
     lad.zarys(p, d, Z); lad.probka(p, d, c);
     assert.ok(c.h <= Z.gora, `s ${k * 7.04}, d ${d}: ${c.h} ponad ${Z.gora}`);
-    assert.ok(c.h > (Math.abs(d - 75000) < 7000 ? -2800 : -5) && c.h < 8100);      // pod miastami tor schodzi w wykop
+    assert.ok(c.h > (Math.abs(d - 75000) < 7000 ? -2800 : -41) && c.h < 8100);      // pod miastami tor schodzi w wykop, dna górnych doków leżą na −40 m
   }
   // Przy dolnej ścianie leży równy taras, a morze kończy się przed nim brzegiem.
   for (let s = 0; s < lad.obwod; s += 41300) {
-    const p = lad.przekroj(s);
+    if (Math.abs(s - S_WOJSKA) < 76000) continue; const p = lad.przekroj(s);
     for (const d of [0, 1500, 3200]) { lad.probka(p, d, c); assert.ok(Math.abs(c.h - 650) < 1e-6 && c.woda < 0, `taras na km ${s / 1000}, ${d} m: ${c.h}`); }
   }
 });
@@ -139,4 +143,16 @@ test('pod czterema miastami i na całej ich szerokości ląd jest niski, bez jez
     assert.ok(stojacej < n * .002, `${m.id}: ${stojacej} z ${n} punktów w stojącej wodzie`);
   }
   for (let k = 0; k < T.length; k += 8) if (T[k + 2]) { const s = ((k / 8 % KOLUMN) * KRATKA + T[k]) * lad.jednostka / 1000; assert.ok(doMiasta(s, km) >= 4, `skrzyżowanie na km ${s}`); }
+});
+
+test('doki miasta wojskowego: dno pod każdym pirsem i między nimi, równe nabrzeże przed ścianą, grobla pod aleją na wylot', () => {
+  const c = {}, h = (x, d) => lad.probka(lad.przekroj(S_WOJSKA + x), d, c).h, M = miastoWojsko();
+  for (const p of M.pirsy) {
+    const n = p.gora ? NABRZEZE.gora : NABRZEZE.dol, dno = p.gora ? NABRZEZE.dnoGora : NABRZEZE.dnoDol, S = sciana(p.x, p.gora), zn = p.gora ? 1 : -1;
+    for (const bok of [-p.sz / 2 - 300, 0, p.sz / 2 + 300]) for (const od of [200, 1500, 5000]) assert.ok(Math.abs(h(p.x + bok, S + zn * od) - dno) < 2, `${p.rodzaj} x ${p.x | 0} ${od} m za ścianą: ${h(p.x + bok, S + zn * od)}`);
+    for (const od of [5, 200, 400]) assert.ok(Math.abs(h(p.x, S - zn * od) - n) < 1, `nabrzeże przed pirsem x ${p.x | 0}`);
+  }
+  for (const x of [-9100, -9600]) for (const d of [100, 3000, 8000, 14000]) assert.ok(Math.abs(h(x, d) - NABRZEZE.dol) < 2, `grobla x ${x} d ${d}: ${h(x, d)}`);
+  assert.ok(!jestBasen(-9100, false) && jestBasen(-14000, false));
+  for (const x of [-76000, 76000]) assert.ok(Math.abs(h(x, 2000) - 650) < 12, `taras przy kolumnie końcowej: ${h(x, 2000)}`);
 });

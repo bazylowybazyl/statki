@@ -1,13 +1,15 @@
 // MIEJSCA POD MIASTA na szerokim ringu (czyste). Miasto zajmuje całą szerokość obręczy, wzór: docs/nowa-gra/KONTRAKT-miasta-ringu-2026-12-27.md.
 // Teren pod nimi jest niski i spokojny, bez gór, morza i własnych osad. Po zmianie listy puść wypiek (`scripts/ring-teren/wypiek.mjs`).
 /** s — środek, pol — połowa długości [km od R01, w stronę ruchu w kanale]. Wojskowe stoi 900 km przed portem i tam zaczyna się gra.
- * Rondo (km 2040) i bramy odnogi (2060 i 2470) zostają bez miasta. */
+ * `portal` patrz niżej. Rondo (km 2040) i bramy odnogi (2060 i 2470) zostają bez miasta. */
 export const MIASTA_RINGU = [
-  { id: 'wojsko', nazwa: 'wojsko', s: 41329, pol: 60 },
+  { id: 'wojsko', nazwa: 'wojsko', s: 41329, pol: 60, portal: 63 },
   { id: 'przemysl', nazwa: 'przemysł', s: 3000, pol: 60 },
   { id: 'rolnictwo', nazwa: 'rolnictwo', s: 5500, pol: 60 },
   { id: 'nauka', nazwa: 'nauka', s: 14900, pol: 60 }
 ];
+/** Portale szybkiej kolei stoją tyle km od środka miasta. Pod gotowym miastem tunel sięga za brzeg zabudowy (`PORTAL_X` w `miastoWojsko.js`), pozostałe czekają na swój układ. */
+export const portalMiasta = (m) => m.portal ?? 25;
 /** Przejście spokojnego terenu w zwykły po obu końcach miasta [km]. */
 export const PRZEJSCIE_MIASTA = 25;
 

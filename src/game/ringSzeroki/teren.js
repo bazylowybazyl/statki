@@ -4,6 +4,7 @@
 // zmiana tutaj = zmiana tam, zgodność sprawdza `tests/ringSzerokiTeren.test.mjs`.
 import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, zTabeliToru } from '../tor21/profilToru.js';
 import { TARAS, GORA, DOL, LICO, PLECY, PRZELECZ, POWROT, S_RONDA, Z_RONDA } from './wymiary.js';
+import { APRON, NABRZEZE as NAB, SKARPA, W_DOKU, ZEJSCIE, tabelaDokow } from './doki.js';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK, mapaLadu } from './mapa.js';
 
 const TAU = Math.PI * 2;
@@ -25,7 +26,7 @@ export const PLAC = [15300, 3400, 210];
 export const ZAPAS_SZCZEGOLU = 1050;
 
 // AGENT: V8 pakuje ułamki przy wywołaniach, których nie włączył do funkcji nadrzędnej. Liczby idą przez bufor `q`.
-const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15, OS = 16, KRYTY = 17, SUMA = 18, CEL = 19, MOC = 20, NAJ = 21, LUST = 22, SZER = 23, ZM = 24;
+const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15, OS = 16, KRYTY = 17, SUMA = 18, CEL = 19, MOC = 20, NAJ = 21, LUST = 22, SZER = 23, ZM = 24, TAR = 25, DD = 26, ST = 27;
 
 export function mieszaj32(i, j, sol) {
   let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ sol;
@@ -97,8 +98,8 @@ export function utworzLad(o) {
   const { r, kat, seed: ziarno } = o.ladRingu, W = GORA - DOL;
   const O = TAU * r, seed = Math.imul(ziarno ?? 21, 1664525) ^ 0x216c80b;
   const JED = O / ILE_JEDN, WEZ = JED * WEZEL;
-  const q = new Float64Array(26), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k), SOL_P = Int32Array.of(seed + 5011, seed + 5077), SOL_R = Int32Array.of(seed + 6007, seed + 6029, seed + 6043, seed + 6067);
-  const PORTALE = portaleToru(JED);
+  const q = new Float64Array(28), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k), SOL_P = Int32Array.of(seed + 5011, seed + 5077), SOL_R = Int32Array.of(seed + 6007, seed + 6029, seed + 6043, seed + 6067);
+  const PORTALE = portaleToru(JED), DOK = tabelaDokow(JED);
   const profil = { u: 0, od: 0, do: W, spod: LICO - PLECY, cos: 0, sin: 0, luk: 0, przelecz: 0 };
   // Stare szyny i dolny pas w przerwie między miastami potrzebują miejsca pod z = −5050.
   // Kadłub kończy się przed obniżeniem półki. Góra znów zachodzi na kil pod miastem B.
@@ -172,7 +173,9 @@ export function utworzLad(o) {
     // Płaski plac pod rondem: bez rzek i jezior.
     const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
     if (plac > 0) { q[H] = mieszaj(q[H], PLAC[2], plac); q[WODA] = Math.max(q[WODA], 4000 * plac); q[LUSTRO] = -1e4; }
+    doki();
     if (d < TARAS.do) taras();
+    if (q[ST] > 0) baseny();
     const h = q[H];
     out.h = Math.max(h, q[LUSTRO]);
     out.grunt = h;
@@ -202,11 +205,24 @@ export function utworzLad(o) {
     if (Math.abs(q[H] - przed) > .5) { q[WODA] = Math.max(q[WODA], 4000); q[LUSTRO] = -1e4; }
   }
 
+  /** Doki miasta wojskowego: ściana nabrzeża, wysokość tarasu i stan w tym miejscu obwodu (`doki.js`). Poza miastem q[ST] = 0. */
+  function doki() {
+    const u = (q[X] - DOK.i0) / DOK.krok; if (!(u >= 0 && u < DOK.n - 1)) { q[TAR] = TARAS.h; q[ST] = 0; return; }
+    const i = Math.floor(u), t = u - i, k = W_DOKU * i, T = DOK.t, g = q[D] * JED > 75000 ? 1 : 0;
+    q[DD] = T[k + g] + (T[k + W_DOKU + g] - T[k + g]) * t; q[TAR] = T[k + 2] + (T[k + W_DOKU + 2] - T[k + 2]) * t; q[ST] = T[k + 3 + g] + (T[k + W_DOKU + 3 + g] - T[k + 3 + g]) * t;
+  }
+  /** Przed ścianą równy pokład, który dalej wraca do zwykłego gruntu, za nią dno basenu. Woda i rzeki kończą się przed dokami. */
+  function baseny() {
+    const m = q[D] * JED, dol = m < 75000, od = dol ? m - q[DD] : q[DD] - m; if (od > ZEJSCIE) return;
+    const n = dol ? NAB.dol : NAB.gora, w = Math.min(1, q[ST]) * (1 - gladko((od - APRON) / (ZEJSCIE - APRON)));
+    q[H] += (n - q[H]) * w; q[H] += ((dol ? NAB.dnoDol : NAB.dnoGora) - q[H]) * gladko(-od / SKARPA) * Math.max(0, q[ST] - 1); if (w > .02) { q[WODA] = Math.max(q[WODA], 4000); q[LUSTRO] = -1e4; }
+  }
+
   /** Przy dolnej ścianie ląd schodzi do równego tarasu. Morze kończy się przed nim zwykłym brzegiem, a rzeka schodzi razem z gruntem, płycieje i ginie. */
   function taras() {
     const x = Math.max(0, (q[D] * JED - TARAS.od) / (TARAS.do - TARAS.od)), t = x * x * (3 - 2 * x);
-    q[H] = TARAS.h + (q[H] - TARAS.h) * t;
-    if (q[LUSTRO] > 65) q[LUSTRO] = TARAS.h + (q[LUSTRO] - TARAS.h) * t - 12 * (1 - t);
+    q[H] = q[TAR] + (q[H] - q[TAR]) * t;
+    if (q[LUSTRO] > 65) q[LUSTRO] = q[TAR] + (q[LUSTRO] - q[TAR]) * t - 12 * (1 - t);
     if (q[WODA] < 1e4) q[WODA] += 400 * (1 - t);
   }
 

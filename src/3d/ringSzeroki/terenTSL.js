@@ -4,6 +4,7 @@ import { Fn, If, Loop, abs, clamp, cos, exp, float, floor, instancedArray, int, 
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
 import { ZLEBY, FALDY, POLKI, RZEKA, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
 import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, tabelaToru } from '../../game/tor21/profilToru.js';
+import { APRON, NABRZEZE as NAB, SKARPA, W_DOKU, ZEJSCIE, tabelaDokow } from '../../game/ringSzeroki/doki.js';
 import { DOL, S_RONDA, TARAS, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
 
 const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
@@ -46,14 +47,20 @@ export function szumTSL(X, D, l, sol) {
 let torTSL = null;
 export function torWTerenie(jednostka) {
   if (torTSL) return torTSL;
-  // Jeden bufor: wysokości osi, a za nimi portale parami. Granica wiązań uniformów w materiale lądu jest już blisko.
-  const P = portaleToru(jednostka), ile = Math.max(1, P.length / 2), dane = new Float32Array(PROBEK_TORU + 2 * ile).fill(-1e8); dane.set(tabelaToru()); dane.set(P, PROBEK_TORU);
+  // Jeden bufor: wysokości osi, za nimi portale parami, a na końcu tabela doków. Granica wiązań uniformów w materiale lądu jest już blisko.
+  const P = portaleToru(jednostka), ile = Math.max(1, P.length / 2), K = tabelaDokow(jednostka), DOKI = PROBEK_TORU + 2 * ile, dane = new Float32Array(DOKI + K.t.length).fill(-1e8); dane.set(tabelaToru()); dane.set(P, PROBEK_TORU); dane.set(K.t, DOKI);
   const osie = instancedArray(dane, 'float').setName('ladTor');
   const LOG = Math.log2(ILE_JEDN / PROBEK_TORU), wsk = (i) => osie.element(i.bitAnd(int(PROBEK_TORU - 1)));
   torTSL = {
     os(X) {
       const i = li(X.shiftRight(uint(LOG))), t = lf(float(X.bitAnd(int((1 << LOG) - 1))).div(1 << LOG)), a = lf(wsk(i.sub(int(1)))), b = lf(wsk(i)), c = lf(wsk(i.add(int(1)))), d = lf(wsk(i.add(int(2))));
       return lf(b.add(t.mul(.5).mul(c.sub(a).add(t.mul(a.mul(2).sub(b.mul(5)).add(c.mul(4)).sub(d).add(t.mul(b.sub(c).mul(3).add(d).sub(a))))))));
+    },
+    /** Doki miasta wojskowego, jak `doki` w teren.js: ściana nabrzeża po stronie `gora` (0/1), wysokość tarasu i stan. Poza miastem stan 0. */
+    doki(X, gora) {
+      const u = li(X.sub(int(K.i0))), jest = lf(u.greaterThanEqual(int(0)).and(u.lessThan(int((K.n - 1) * K.krok))).select(float(1), float(0))), i = li(clamp(u.shiftRight(uint(Math.log2(K.krok))), int(0), int(K.n - 2))), t = lf(float(u.bitAnd(int(K.krok - 1))).div(K.krok)), o = li(i.mul(int(W_DOKU)).add(int(DOKI)));
+      const w = (k) => mix(osie.element(o.add(k)), osie.element(o.add(k).add(int(W_DOKU))), t);
+      return { sciana: lf(w(gora)), taras: lf(mix(float(TARAS.h), w(int(2)), jest)), stan: lf(w(gora.add(int(3))).mul(jest)) };
     },
     /** Metry w głąb najbliższego tunelu, ujemne przed portalem. */
     wTunelu(X) {
@@ -196,12 +203,18 @@ export function generatorLadu(m, stale) {
     const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());
     If(plac.greaterThan(0), () => { h.assign(mix(h, PLAC[2], plac)); naj.assign(max(naj, plac.mul(4000))); lustro.assign(-1e4); });
     // Taras przy dolnej ścianie, jak w teren.js.
-    const dM = lf(float(D).mul(JED));
+    const dM = lf(float(D).mul(JED)), gora = li(dM.greaterThan(75000).select(int(1), int(0))), dok = torWTerenie(JED).doki(X, gora);
     If(dM.lessThan(TARAS.do), () => {
       const t = lf(gladko(dM.sub(TARAS.od).div(TARAS.do - TARAS.od)));
-      h.assign(mix(float(TARAS.h), h, t));
-      If(lustro.greaterThan(65), () => { lustro.assign(mix(float(TARAS.h), lustro, t).sub(t.oneMinus().mul(12))); });
+      h.assign(mix(dok.taras, h, t));
+      If(lustro.greaterThan(65), () => { lustro.assign(mix(dok.taras, lustro, t).sub(t.oneMinus().mul(12))); });
       If(naj.lessThan(1e4), () => { naj.addAssign(t.oneMinus().mul(400)); });
+    });
+    // Baseny i nabrzeża miasta wojskowego, jak w teren.js.
+    If(dok.stan.greaterThan(0), () => {
+      const g = lf(float(gora)), od = lf(mix(dM.sub(dok.sciana), dok.sciana.sub(dM), g)), w = lf(min(dok.stan, 1).mul(gladko(od.sub(APRON).div(ZEJSCIE - APRON)).oneMinus()));
+      h.assign(mix(h, mix(NAB.dol, NAB.gora, g), w)); h.assign(mix(h, mix(NAB.dnoDol, NAB.dnoGora, g), gladko(od.div(-SKARPA)).mul(max(dok.stan.sub(1), 0))));
+      If(w.greaterThan(.02), () => { naj.assign(max(naj, 4000)); lustro.assign(-1e4); });
     });
     return { h, lustro, rzeka: naj, szer: sz, kier, strome, blisko, h0, nr };
   };

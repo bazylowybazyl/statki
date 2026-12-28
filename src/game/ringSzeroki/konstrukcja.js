@@ -21,8 +21,8 @@ const modulo = (a, n) => a - Math.floor(a / n) * n;
 export const MIASTA_RINGU = Object.freeze([{ id: 'wojskowe', s: -900000, pol: 60000 }, { id: 'przemyslowe', s: 3000000, pol: 60000 }, { id: 'km-5500', s: 5500000, pol: 60000 }, { id: 'km-14900', s: 14900000, pol: 60000 }].map(Object.freeze));
 /** Odcinki, na których nie stoi noga klamry: port z wyspami, Palma Nova i miasta. */
 export const ZABUDOWA_RINGU = Object.freeze([{ id: 'port', od: -60000, do: 300000 }, { id: 'palma-nova', od: 1840000, do: 2010000 }, ...MIASTA_RINGU.map((m) => ({ id: m.id, od: m.s - m.pol, do: m.s + m.pol }))].map(Object.freeze));
-/** Odcinki, na których dolna ściana robi miejsce na doki: [{ od, do }] [m]. Na razie pusto, ściana jest ciągła; doki miast dopiszą się tutaj. */
-export const PRZERWY_SCIANY = Object.freeze([]);
+/** Odcinki, na których dolna ściana robi miejsce na doki: [{ od, do }] [m]. Przerwa obejmuje każde przęsło, którego dotyka. Miasto wojskowe: pięć przęseł, od kolumny 75 km przed środkiem miasta do kolumny 71 km za nim. */
+export const PRZERWY_SCIANY = Object.freeze([{ id: 'wojskowe', od: -962000, do: -842000 }].map(Object.freeze));
 /** Pół szerokości nogi klamry z zapasem [m] i promień jedynej obręczy, dla której liczy się rozstaw. */
 export const NOGA_KLAMRY = 14000, PROMIEN_RINGU = 6721000;
 
@@ -43,8 +43,10 @@ export const sasiednieKlamry = (i) => { const k = modulo(i, ILE_PRZESEL); return
 /** Położenie między sąsiednimi klamrami 0…1, `u` — droga w przęsłach od przęsła 0. */
 export const miedzyKlamrami = (u) => { const i = Math.floor(u), k = modulo(i, ILE_PRZESEL); return (OD_KLAMRY[k] + u - i) / (OD_KLAMRY[k] + DO_KLAMRY[k]); };
 /** Czy na przęśle i dolna ściana ma przerwę. Przerwa obejmuje całe przęsła. Brama odnogi zostaje zawsze, bo niesie szynę. */
-export function przerwaSciany(i, przerwy = PRZERWY_SCIANY) { return przerwy.length === 0 || bramaPrzesla(i) ? false : wPrzerwie(i, przerwy); }
-// AGENT: osobna funkcja, bo pyta o to krok fizyki: domknięcie z ułamkiem robi obiekt przy każdym wejściu do funkcji, także gdy lista jest pusta.
+export function przerwaSciany(i, przerwy = PRZERWY_SCIANY) { return przerwy === PRZERWY_SCIANY ? (BEZ_SCIANY ??= tabelaPrzerw())[modulo(i, ILE_PRZESEL)] === 1 : !bramaPrzesla(i) && wPrzerwie(i, przerwy); }
+// AGENT: pyta o to krok fizyki, więc przerwy gry stoją w tablicy: domknięcie z ułamkiem robi obiekt przy każdym wejściu do funkcji.
+let BEZ_SCIANY = null;
+const tabelaPrzerw = () => Uint8Array.from({ length: ILE_PRZESEL }, (_, i) => +(!bramaPrzesla(i) && wPrzerwie(i, PRZERWY_SCIANY)));
 function wPrzerwie(i, przerwy) { const R = rytmKonstrukcji(PROMIEN_RINGU), sr = R.s0 + (i + .5) * R.krok; return przerwy.some((q) => { const d = sr - (q.od + q.do) / 2; return Math.abs(d - Math.round(d / R.obwod) * R.obwod) < (q.do - q.od + R.krok) / 2 - 1; }); }
 /** Czy dolna ściana przęsła i niesie bramę odnogi (−5 i +9 od klamry przy 2192 km; numery w obrębie obwodu). */
 export const bramaPrzesla = (i) => { const k = modulo(i, ILE_PRZESEL); return k === ILE_PRZESEL - 5 || k === 9; };

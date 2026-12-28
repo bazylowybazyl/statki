@@ -34,7 +34,7 @@ test('Rytm domyka obwód, a oba przewroty odnogi wypadają w połowie przęsła,
 
 test('Szablon przęsła zależy tylko od klucza i ma wszystkie moduły', () => {
   const S = new Map(); for (let i = 0; i < ILE_PRZESEL; i++) { const k = kluczPrzesla(i), t = JSON.stringify(modulyPrzesla(i, R.krok)); if (S.has(k)) assert.equal(S.get(k), t, 'przęsło ' + i); else S.set(k, t); }
-  assert.ok(S.size < 160); for (const t of S.values()) for (const m of JSON.parse(t)) assert.ok(m.modul.startsWith('tn:') || siatki.has(m.modul), m.modul);
+  assert.ok(S.size < 175, 'szablonów ' + S.size); for (const t of S.values()) for (const m of JSON.parse(t)) assert.ok(m.modul.startsWith('tn:') || siatki.has(m.modul), m.modul);
 });
 
 test('Maszynownia: w każdej arkadzie rura wirnika i obręcze, sąsiednie arkady różnią się, jedna sterownia, bez skoku między szczegółowościami', () => {
@@ -72,6 +72,7 @@ test('Przerwa w dolnej ścianie na doki: całe przęsła, zakończenie po obu st
   for (let i = i0 - 3; i <= i1 + 3; i++) { const w = i >= i0 && i <= i1; assert.equal(przerwaSciany(i, P), w, 'przęsło ' + i); assert.equal(jest(i, 'sciana').length + jest(i, 'sciana-generator').length, w ? 0 : 1); assert.equal(jest(i, 'grodz').length, w ? 1 : 0); assert.equal(jest(i, 'trzon').length, w && i > i0 ? 0 : 1); assert.equal(jest(i, 'tn:baszta').length, w && i > i0 ? 0 : 2); }
   assert.deepEqual(jest(i0, 'koniec').map((q) => q.lustro), [1]); assert.deepEqual(jest(i1 + 1, 'koniec').map((q) => q.lustro), [-1]); let konce = 0; for (let i = 0; i < ILE_PRZESEL; i++) konce += jest(i, 'koniec').length; assert.equal(konce, 2);
   assert.ok(R.s0 + i0 * R.krok <= P[0].od && R.s0 + (i1 + 1) * R.krok >= P[0].do, 'doki dostają całe miejsce'); const na = [{ od: 2040000, do: 2080000 }]; assert.equal(przerwaSciany(-5, na), false, 'brama odnogi'); assert.equal(przerwaSciany(-4, na), true);
+  const w = []; for (let i = 0; i < ILE_PRZESEL; i++) if (przerwaSciany(i)) w.push((R.s0 + (i + .5) * R.krok) % R.obwod); assert.equal(w.length, 5, 'doki miasta wojskowego zajmują pięć przęseł'); const wm = w.map((q) => (q - 41329000) / 1000).sort((p, q) => p - q); assert.ok(wm[0] - R.krok / 2000 < -62 && wm[4] + R.krok / 2000 > 62, 'przerwa ' + wm.map((q) => q | 0));
   for (const g of siatki.get('koniec')) for (let v = 0; v < g.n; v++) assert.ok(g.pos[3 * v] > -1 && g.pos[3 * v] < 6300 && g.pos[3 * v + 2] < GRODZ_Z + 400);
 });
 
