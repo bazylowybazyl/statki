@@ -27,5 +27,7 @@ export const KADRY = {
   portalZGory: { s: 38393, d: 66, nad: 5200, kurs: -26, kat: -9 },
   rondo: { s: 1950, d: 84, nad: 9500, kurs: 14, kat: -12 },
   krainy: { s: 37300, d: 75, nad: 70000, kurs: 0, kat: -16 },
+  krawedz: { s: 4448, d: 15, nad: 2600, kurs: 38, kat: -4 },      // taras przy dolnej ścianie
+  klamra: { s: 4250, d: 96, nad: 16000, kurs: 20, kat: 9 },
   brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 }
 };
