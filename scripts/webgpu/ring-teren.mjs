@@ -27,6 +27,8 @@ async function start() {
 }
 async function kadr(nazwa, k, pomiar) {
   const o = await js('return window.__ustawKadr(' + JSON.stringify(k) + ')');
+  // Domy miasta wojskowego dochodzą po dwa kwartały na klatkę: kadr czeka, aż przestaną przybywać.
+  o.miasto = await js('let ile=-1,n=0;while(n++<40){await h.runFrames(8);const m=h.ringSzeroki?.miasto?.();if(!m)return null;if(m.kwartaly===ile)return m;ile=m.kwartaly}return h.ringSzeroki.miasto()');
   if (pomiar) { Object.assign(o, await js('return window.__zmierzKadr(180)')); o.przebiegi = await js('return h.wnetrze.Core3D.gpuComputeMs'); }
   await screenshotPng(cdp, join(out, nazwa + '.png'));
   raport.kadry[nazwa] = { ...k, ...o }; zapisz();

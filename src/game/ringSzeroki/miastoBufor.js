@@ -5,7 +5,7 @@ const { PI, cos, sin, sqrt, max, min, abs, floor, round } = Math;
 /** Tworzywa: [barwa liniowa, chropowatość, światło własne]. Numer to miejsce na liście. Białe okładziny i granat są te same co na biurach z Blendera. */
 const T = {
   BIEL: [[.715, .680, .625], .45], BIEL_C: [[.40, .385, .355], .5], GRANAT: [[.050, .082, .150], .4], GRAFIT: [[.060, .064, .072], .6], STAL: [[.21, .215, .225], .45], MINIA: [[.33, .125, .062], .6], ZOLTY: [[.72, .40, .06], .45],
-  OGROD: [[.045, .088, .028], .95], POSADZKA: [[.205, .208, .215], .7], BETON: [[.30, .298, .290], .75], BLACHA: [[.25, .255, .265], .5], CEGLA: [[.36, .115, .060], .55], KREDA: [[.62, .60, .55], .5], MIOD: [[.52, .27, .055], .5], PETROL: [[.025, .150, .170], .45],
+  OGROD: [[.075, .135, .045], .95], POSADZKA: [[.205, .208, .215], .7], BETON: [[.30, .298, .290], .75], BLACHA: [[.25, .255, .265], .5], CEGLA: [[.36, .115, .060], .55], KREDA: [[.62, .60, .55], .5], MIOD: [[.52, .27, .055], .5], PETROL: [[.025, .150, .170], .45],
   SZKLO: [[.030, .055, .065], .12], ASFALT: [[.050, .051, .054], .85], WODA: [[.010, .035, .042], .06], DNO: [[.115, .112, .106], .8],
   CIEPLA: [[1, .76, .48], .5, 1.1], ZLOTO: [[1, .68, .30], .5, 2.2], TURKUS: [[.10, .74, .86], .5, 2.0], ROBOCZA: [[.84, .93, 1], .5, 3.2], CZERWONA: [[1, .05, .02], .5, 3.4], ZIELONA: [[.10, 1, .35], .5, 2.4], BRAMA: [[1, .80, .55], .6, .75],
   // Powierzchnie z miejscem (u, v): elewacja wieży, elewacja techniczna, gładka skorupa ze spoinami.

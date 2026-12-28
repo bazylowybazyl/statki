@@ -26,6 +26,9 @@ paths:
   - "scripts/miasto-wojskowe/**"
   - "scripts/blender/miasto_wojskowe/**"
   - "tests/miastoWojsko.test.mjs"
+  - "tests/miastoObraz.test.mjs"
+  - "tests/miastoZderzenia.test.mjs"
+  - "assets/terra-nova/miasto-w/**"
 ---
 
 # Terra Nova nad Ziemią
@@ -78,16 +81,27 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
   W świetle rury materiał lądu odrzuca grunt (`Discard`), bo siatka rozpięta między dnem wykopu a skałą zasłaniałaby wjazd.
 - MATERIAŁ odczytuje pył w granicach `BeltMedium.U.active`, z dwiema kolumnami zapasu na filtr. Światło daje `sunVisibility()` i `swiatloPlanety`. Lądu nie rozjaśnia się dodatkowym światłem.
 
-## Miasto wojskowe (układ gotowy, w grze jeszcze go nie ma)
+## Miasto wojskowe
 
 - Wzorem jest rysunek przyjęty przez użytkownika 2026-12-27 (umowa `KONTRAKT-miasta-ringu-2026-12-27.md`): trzy kolumny, doki na obu krawędziach, centrum z placem, szybka kolej tunelem pod CAŁYM miastem. Zmiana układu nie może
-  zatrzeć sąsiedztwa z rysunku, pilnuje tego `tests/miastoWojsko.test.mjs`.
-- MIASTO STOI NA LĄDZIE, górą ku Ziemi. Na krawędziach są tylko doki.
-- `miastoWojsko.js` układa z ziarna osie dróg, kwartały, pirsy i wieże. `miastoKwartal.js` liczy domy jednego kwartału dopiero na żądanie (ok. 4 ms), bo całe miasto to 1,7 mln domów. Nie zapisuj listy domów.
-- `wysokoscDomow` i `wiezeMiasta` trzymają jedną sylwetkę: wysokość opada od placu. Nowy wysoki model podlega tej samej granicy.
-- W cieniu obręczy ściany są białe tylko dzięki własnemu oświetleniu. Drogi i doki świecą chłodno, wnętrza ciepło, palą się całe grupy pięter. Kwartały towaru pokazują maszynerię, okien prawie nie mają.
-- Do zrobienia przed wejściem do gry: portale miejskie toru z ±25 na ±63 km (`profil-toru.mjs`, strop się mieści) i baseny doków zamiast tarasu 650 m przy dolnej ścianie.
-- Obrazy: `scripts/miasto-wojskowe/` (układ, modele, plan z góry) i `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`.
+  zatrzeć sąsiedztwa z rysunku, pilnuje tego `tests/miastoWojsko.test.mjs`. Miasto stoi na lądzie, górą ku Ziemi. Na krawędziach są tylko doki. Stoi zawsze, bez przełącznika.
+- UKŁAD (`miastoWojsko.js`) daje z ziarna osie dróg, kwartały, pirsy i wieże. `miastoKwartal.js` liczy domy jednego kwartału na żądanie (ok. 5 ms), bo całe miasto to 1,7 mln domów. Nie zapisuj listy domów.
+  `wysokoscDomow` i `wiezeMiasta` trzymają jedną sylwetkę: wysokość opada od placu. Nowy wysoki model podlega tej samej granicy.
+- GRUNT: pod miastem zostaje sama gładka mapa, bez drobnej rzeźby i rzek. Baseny doków, równe nabrzeża i grobla pod aleją są w `doki.js`, jednym wzorem dla rdzenia i karty. Na ±53,5 km ląd nie rysuje gruntu
+  (`Discard` w `material.js`), bo leży tam posadzka miasta. Dwie powierzchnie jedna nad drugą migotałyby z daleka. Portale toru stoją na ±63 km (`portal` w `miasta.js`), dolna ściana ma przerwę na pięć przęseł (`PRZERWY_SCIANY`).
+- OBRAZ to trzy rysunki (`src/3d/ringSzeroki/miasto/`): siatka stała z ulicami, tarasami i nabrzeżami (`miastoStale.js`, ta sama z bliska i z orbity), modele z jednej puli kawałkami po 64 trójkąty oraz pudła domów z daleka.
+  Dom ma pełny model do 1,5 km, średni do 3,8 km, dalej trzy pudła do 20 km. Wieża i pirs trzymają kształt dłużej, bo zasięg rośnie z rozmiarem. Najcięższe bryły całego miasta widać z każdej odległości.
+  Dalej domy zastępują klocki malowane na dachu kwartału. Rysunek ulic na dachu i domy biorą tę samą kratkę (`uliceKwartalu`), nie rozdzielaj ich.
+- DZIELNICE mają charakter w `miastoBarwy.js`: barwa ścian i dachów, udział zieleni, światło, wielkość klocka. Z 75 km strona towaru ma być ciemna i ciężka, centrum jasne, strona mieszkań zielona.
+- MODELE domów i statków: `assets/terra-nova/miasto-w/domy.bin` z `scripts/miasto-wojskowe/modele.mjs`, a potem `domy-gry.mjs` (źródła leżą poza gitem). Wieże, hale, pirsy i sprzęt liczy gra w `miastoBryly.js` z tych samych przepisów co Blender.
+  Uproszczenie okrętu nie może usuwać małych kawałków: to osobne płyty i spod nich wychodzi czarne wnętrze.
+- ŚWIATŁO: Słońce świeci spod lądu, więc wprost pada tylko na to, co wystaje za dolną krawędź. Ściany są białe dzięki lampom ulic, listwom na okapach i światłu odbitemu od ulic (`swiatlo.js`), bez stałej jasności tła.
+  Drogi i doki świecą chłodno, wnętrza ciepło, palą się całe ciągi okien. Kwartały towaru pokazują maszynerię, okien prawie nie mają.
+- ZDERZENIA: `miastoZderzenia.js` jest kawałkiem pola ścian ringu (`zabudowa21.js`, reguła `kolizje-ringu`), więc działa na okręty, pociski i AI. Tarasy, wieże i bramy bierze z obrysów obrazu, do tego pirsy, nabrzeża i statki w dokach.
+  Buduje się, gdy worker dostanie mapę lądu. Domy na dachach, suwnice, drzewa i wiadukty nie zatrzymują okrętu.
+- PRZEJAZD ALEJĄ: nad lądem pionem jest promień ku Ziemi, więc okręt leci dziobem także w poprzek ringu. Miejsca startu w F2 („Miasto wojskowe: aleja”, „plac”, „doki”, „z wysoka”) ustawiają go dziobem wzdłuż alei.
+- PODGLĄD BEZ KARTY: `node scripts/ring-teren/obraz.mjs miasto=1 lad=0 kadry=miastoAleja,miastoPlac,miastoDoki szer=1280` (ten sam kod co w grze, kilkanaście sekund na kadr, `lad=1` dolicza grunt dookoła). Plan z góry i sceny Blendera:
+  `scripts/miasto-wojskowe/`, `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`. Testy: `tests/miastoWojsko`, `miastoObraz`, `miastoZderzenia`.
 
 ## Lot
 

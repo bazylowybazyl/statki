@@ -8,8 +8,7 @@ export const ZIARNO_WOJSKA = 20261227;
 /** Światło między ścianami [m]. */
 export const ALEJA = 3080, ULICA = 1000, ZAULEK = 300, PLAC_R = 2000;
 export const TOR_Z = -75000, GORA_Z = -4500, DOL_Z = -146200;
-/** Szybka kolej idzie tunelem pod całym miastem, portale stoją za brzegiem zabudowy. AGENT: profil toru w grze ma dziś portale miejskie przy ±25 km i czeka na wydłużenie
- *  (`scripts/ring-teren/profil-toru.mjs`); zjazd rozsunięty o 38 km mieści się w terenie bez zmiany nachylenia. */
+/** Szybka kolej idzie tunelem pod całym miastem, portale stoją za brzegiem zabudowy. Tę samą liczbę ma `portal` w `miasta.js`, z której liczy się profil toru. */
 export const PORTAL_X = 63000;
 /** Granice pasów z rysunku [m]: kolumny (x) i rzędy (z) w osiach ulic. */
 export const PASY = Object.freeze({ towar: -23250, ludzie: 23000, skraj: 57500, alejaDokow: 20000, ulica: 43250 });

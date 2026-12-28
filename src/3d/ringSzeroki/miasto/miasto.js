@@ -25,8 +25,8 @@ function pula(lista) {
 
 /** `lad` — generator lądu (r, kat, jednostka), `s0` — środek miasta [m od R01], `srodek` — oś obręczy w scenie, `M` — `miastoNaLadzie`, `domy` — `czytajPlik`. */
 export function utworzMiasto({ lad, s0, srodek, M, domy }) {
-  const r = lad.r, Z = modeleMiasta(domy, M), P = pula(Z.lista), S = siatkaStala(M), st = miejscaStale(M, Z.nr), osie = tabelaOsi(lad.jednostka, s0), nDuze = st.duze.length / (4 * BLOK), nStale = nDuze + st.stale.length / (4 * BLOK), ileB = nStale + MAX.bloki + MAX.wysokie, miejsca = new Float32Array(4 * BLOK * ileB), bloki = new Uint32Array(ileB), U = uniformyMiasta(), drzewa = Z.nr.get('drzewa-0'), nm = Z.lista.length;
-  for (let i = 2; i < miejsca.length; i += 4) miejsca[i] = PUSTE; miejsca.set(st.duze, 0); miejsca.set(st.stale, st.duze.length); U.stale = nStale;
+  const r = lad.r, Z = modeleMiasta(domy, M), P = pula(Z.lista), S = siatkaStala(M), st = miejscaStale(M, Z.nr), osie = tabelaOsi(lad.jednostka, s0), nDuze = st.duze.length / (4 * BLOK), nStale = nDuze + (st.stale.length + st.zielen.length) / (4 * BLOK), ileB = nStale + MAX.bloki + MAX.wysokie, miejsca = new Float32Array(4 * BLOK * ileB), bloki = new Uint32Array(ileB), U = uniformyMiasta(), drzewa = Z.nr.get('drzewa-0'), nm = Z.lista.length;
+  for (let i = 2; i < miejsca.length; i += 4) miejsca[i] = PUSTE; miejsca.set(st.duze, 0); miejsca.set(st.stale, st.duze.length); miejsca.set(st.zielen, st.duze.length + st.stale.length); U.stale = nStale;
   // Zasięg pełnego i średniego modelu rośnie z jego wielkością, więc wieża i pirs trzymają kształt z daleka, a dom oddaje go szybciej.
   const blisko = new Float32Array(nm), srednio = new Float32Array(nm); for (let n = 0; n < nm; n++) { const R = P.rm[n], d = n >= drzewa && n < drzewa + 3; blisko[n] = d ? 700 : max(1500, min(24 * R, 30000)); srednio[n] = d ? 2600 : max(3800, 70 * R); for (let l = 0; l < 2; l++) P.tab[16 * n + 8 * l + 3] = d ? 1e9 : srednio[n]; }
   const A = buforyMiasta({ v: P.v, idx: P.idx, tab: P.tab, pudla: pudlaModeli(Z.lista), miejsca, bloki, kwartaly: tabelaKwartalow(M.kwartaly, uliceKwartalu, szczytKwartalu), osie: osie.t });

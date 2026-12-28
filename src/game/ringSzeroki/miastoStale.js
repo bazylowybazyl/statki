@@ -1,8 +1,8 @@
 // TO, CO W MIEŚCIE WOJSKOWYM STOI ZAWSZE (czyste): posadzka z ulicami, tarasy kwartałów z dachami, ściany nabrzeży, dna basenów i wiadukty kolei. Jedna siatka na całe miasto,
 // ta sama z bliska i z 75 km, więc sylweta nigdy nie przeskakuje. Domy na dachach dokłada osobno `miastoDomy.js`. Osie: x wzdłuż obwodu, y w poprzek ringu (z miasta), z w górę [m].
 import { Bufor } from './miastoBufor.js';
-import { BASENY_X, NABRZEZE as NAB, jestBasen, sciana } from './doki.js';
-import { OSIE, miastoWojsko } from './miastoWojsko.js';
+import { BASENY_X, NABRZEZE as NAB, ODSUNIECIE, jestBasen, sciana } from './doki.js';
+import { ALEJA, OSIE, miastoWojsko } from './miastoWojsko.js';
 import { stopnieKwartalu } from './miastoKwartal.js';
 
 /** Rodzaj powierzchni w siatce stałej. */
@@ -23,11 +23,13 @@ export function siatkaStala(M) {
   const B = new Bufor(), nr = [], znak = (k) => { while (nr.length < B.ile) nr.push(k); }, { grunt } = M;
   // ── Posadzka: kratka rozpięta między skrajami i ścianami nabrzeży ──
   const nx = Math.round(118000 / KROK_POSADZKI), ny = Math.round(120000 / KROK_POSADZKI), W = [];
-  for (let j = 0; j <= ny; j++) { const w = []; for (let i = 0; i <= nx; i++) { let z = -SZER + 15000 + 120000 * j / ny, x = 0, x0 = 0; for (let q = 0; q < 3; q++) { x = OSIE.skrajL(z) - 250 + (OSIE.skrajP(z) - OSIE.skrajL(z) + 500) * i / nx; if (!q) x0 = x; z = -SZER + (sciana(x0, false) + OSIE.dokiD(x) - OSIE.dokiD(x0)) * (1 - j / ny) + (sciana(x0, true) + OSIE.dokiG(x) - OSIE.dokiG(x0)) * j / ny; } w.push([x, z, j === 0 ? NAB.dol : j === ny ? NAB.gora : grunt(x, z) + 2]); } W.push(w); }
-  B.siec(W.map((w) => w), POW.posadzka, { odwroc: false });
+  // Główna kratka kończy się równo, `PRZY` metrów od osi alei przydokowych. Reszta do ściany nabrzeża, dalszej przy okrętach i dworcu, to osobne paski: inaczej kratka ścina się skosem i przebija teren.
+  const PRZY = ALEJA / 2 + ODSUNIECIE.przeladunek, linia = (x, gora) => SZER + (gora ? OSIE.dokiG(x) + PRZY : OSIE.dokiD(x) - PRZY), PASKOW = 7;
+  for (let j = 0; j <= ny; j++) { const w = []; for (let i = 0; i <= nx; i++) { let z = -SZER + 15000 + 120000 * j / ny, x = 0; for (let q = 0; q < 4; q++) { x = OSIE.skrajL(z) - 250 + (OSIE.skrajP(z) - OSIE.skrajL(z) + 500) * i / nx; z = -SZER + linia(x, false) * (1 - j / ny) + linia(x, true) * j / ny; } w.push([x, z, grunt(x, z) + 2]); } W.push(w); }
+  B.siec(W, POW.posadzka);
   // ── Baseny i groble ──
   for (const gora of [false, true]) {
-    const w = W[gora ? ny : 0], kr = gora ? GORA_LADU : DOL_LADU, n = gora ? NAB.gora : NAB.dol, dno = gora ? NAB.dnoGora : NAB.dnoDol; let u = 0;
+    const brzeg = W[gora ? ny : 0], w = brzeg.map(([x]) => [x, sciana(x, gora) - SZER, gora ? NAB.gora : NAB.dol]), paski = Array.from({ length: PASKOW + 1 }, (_, k) => brzeg.map((q, i) => { const z = q[1] + (w[i][1] - q[1]) * k / PASKOW; return [q[0], z, k === PASKOW ? w[i][2] : grunt(q[0], z) + (k ? 1 : 2)]; })); B.siec(gora ? paski : paski.slice().reverse(), POW.posadzka); const kr = gora ? GORA_LADU : DOL_LADU, n = gora ? NAB.gora : NAB.dol, dno = gora ? NAB.dnoGora : NAB.dnoDol; let u = 0;
     for (let i = 0; i < nx; i++) {
       const a = w[i], b = w[i + 1], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), ba = jestBasen(a[0], gora) || Math.abs(a[0]) >= BASENY_X, bb = jestBasen(b[0], gora) || Math.abs(b[0]) >= BASENY_X, pelne = !ba && !bb;
       const pas = (x0, x1, z0, z1, h, m) => { const q = [[x0, z0, h], [x1, z1, h], [x1, kr, h], [x0, kr, h]]; B.czw(...(gora ? q : q.reverse()), m, q.map((v) => [Math.abs(v[0]), Math.abs(v[1] - kr)])); };

@@ -24,7 +24,7 @@ const linia = (B, P, r, m = W.ZLOTO) => B.rura(P, r, m, 5);
 export function wiezaMiasta(rodzaj, h, r, g = 0, ziarno = 1) {
   const B = new Bufor(), los = losy(ziarno * 7919 + 13), hc = 126, f_ = 4 + h / 700, np = g ? 9 : 16, D = { g, off: los() * 5000 };
   if (rodzaj === 'brama') return brama(B, h, g);
-  for (let i = 0; i < 3; i++) { const R = r * (1.62 - .22 * i), q = prostokat(R, R, R * .55, g ? 4 : 8); trzon(B, () => q, i * 42, (i + 1) * 42, { g, dach: false, off: D.off }); B.pokrywa(q, (i + 1) * 42, W.OGROD); }
+  for (let i = 0; i < 3; i++) { const R = r * (1.62 - .22 * i), q = prostokat(R, R, R * .55, g ? 4 : 8); trzon(B, () => q, i * 42, (i + 1) * 42, { g, dach: false, off: D.off }); B.pokrywa(q, (i + 1) * 42, i < 2 ? W.OGROD : W.POSADZKA); linia(B, petla(q, (i + 1) * 42 + 1), 2.2, W.CIEPLA); }
   if (rodzaj === 'soczewka') {
     const skret = .25 + .25 * los(), a0 = r * 1.18, b0 = r * .50, sk = (t) => 1 - .30 * t ** 1.8, ciecie = (t) => max(a0 * sk(t) * min(1, max(-1, (1.10 - t) / .30)), -a0 * .55);
     trzon(B, (hh) => { const t = (hh - hc) / (h - hc); return obroc(soczewka(a0 * sk(t), b0 * sk(t), np).map((p) => [min(p[0], ciecie(t)), p[1]]), skret * t); }, hc, h * .97, { ...D, skorupa: [.52, .98] });

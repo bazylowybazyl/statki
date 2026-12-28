@@ -16,6 +16,7 @@ export const KADRY = {
   miastoAleja: { s: 41326.9, d: 47, nad: 1000, kurs: -90, kat: -1 },
   miastoPlac: { s: 41327.6, d: 66.5, nad: 1500, kurs: -80, kat: 6 },
   miastoDoki: { s: 41301, d: 8.6, nad: 2000, kurs: -24, kat: -10 },
+  miastoStartDoki: { s: 41309, d: 15.7, nad: 2100, kurs: 0, kat: -14 },
   miastoOkret: { s: 41312.2, d: 7.4, nad: 900, kurs: -40, kat: -12 },
   miastoSciana: { s: 41327.2, d: 52, nad: 520, kurs: -140, kat: 2 },
   miastoTowar: { s: 41286, d: 116, nad: 3200, kurs: 24, kat: -14 },

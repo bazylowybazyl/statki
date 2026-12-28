@@ -28,10 +28,11 @@ const [I] = S.simplifyWithAttributes(M.I, M.P, 3, A, 9, [.25, .25, .25, .5, .5, 
 }
 /** Same użyte wierzchołki. */
 function zwarta(M) { const nr = new Int32Array(M.n).fill(-1), k = []; for (const i of M.I) if (nr[i] < 0) { nr[i] = k.length; k.push(i); } const g = (a, s) => { const w = new Float32Array(k.length * s); k.forEach((i, j) => { for (let q = 0; q < s; q++) w[j * s + q] = a[i * s + q]; }); return w; }; return { n: k.length, P: g(M.P, 3), N: g(M.N, 3), C: g(M.C, 4), E: g(M.E, 3), U: g(M.U, 2), R: Uint8Array.from(k, (i) => M.R[i]), I: Uint32Array.from(M.I, (i) => nr[i]) }; }
-const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 5000 : 2200, ['Permissive']])], pakiet = []; let razem = [0, 0];
+const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 8000 : 3200, ['Permissive']])], pakiet = []; let razem = [0, 0];
 // Okręt to osobne płyty na szkielecie. Usuwanie małych kawałków (`Prune`) zdjęłoby pancerz i odsłoniło czarne wnętrze.
 for (const [nazwa, a, b, flagi] of lista) {
-  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = sklej(M), L = [uprosc(Q, a, .012, flagi), uprosc(Q, b, .06, flagi)].map(zwarta); L.forEach((q, i) => { razem[i] += q.I.length / 3; });
+  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = sklej(M), L = [uprosc(Q, a, .012, flagi), uprosc(Q, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) for (let i = 0; i < 4 * L[1].n; i++) if (i % 4 < 3) L[1].C[i] = Math.max(L[1].C[i], .17);      // z daleka szpary między płytami nie mogą świecić czernią
+  L.forEach((q, i) => { razem[i] += q.I.length / 3; });
   pakiet.push({ nazwa, front: M.front, poziomy: L.map(spakujSiatke) }); console.log(nazwa.padEnd(26), 'źródło', String(M.t).padStart(7), 'sklejone', String(Q.I.length / 3).padStart(7), '→', L.map((q) => q.I.length / 3 + '/' + q.n).join('  '));
 }
 const plik = spakujPlik(pakiet), gz = gzipSync(plik, { level: 9 }); writeFileSync(new URL('domy.bin', WY), gz); console.log('modeli', pakiet.length, 'trójkątów', razem, 'plik', (plik.byteLength / 1e6).toFixed(1), 'MB, w repo', (gz.length / 1e6).toFixed(1));

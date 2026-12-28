@@ -7,6 +7,7 @@ import { MODELE, zabudowaKwartalu } from './miastoKwartal.js';
 import { losy } from './miastoGeometria.js';
 import { zBufora } from './miastoModele.js';
 import { szczytKwartalu } from './miastoStale.js';
+import { OSIE, TOR_Z } from './miastoWojsko.js';
 
 const { PI, round, min, max, sqrt, floor, abs } = Math, TAU = 2 * PI;
 export const BLOK = 64, PUSTE = -1e6;
@@ -39,7 +40,7 @@ export function miejscaKwartalu(k, front, drzewa) {
   for (let i = 0; i < z; i++) { P[o++] = q.zielen[4 * i]; P[o++] = q.zielen[4 * i + 1]; P[o++] = k.baza + q.zielen[4 * i + 2]; P[o++] = rzecz(i * 2.4, drzewa + i % 3, i & 63); } return wBloki(P);
 }
 
-/** To, co stoi zawsze: wieże, bramy, pirsy, sprzęt i statki. → { stale, duze }: `duze` widać z każdej odległości, `stale` to drobniejszy sprzęt. */
+/** To, co stoi zawsze: wieże, bramy, pirsy, sprzęt i statki. → { stale, duze, zielen }: `duze` widać z każdej odległości, `stale` to drobniejszy sprzęt, `zielen` — drzewa przy alejach. */
 export function miejscaStale(M, nr) {
   const duze = [], stale = [], los = losy(M.ziarno ^ 0x3a5f), na = (L, nazwa, x, y, z, kat = 0) => { const m = nr.get(nazwa); if (m === undefined) throw new Error('Miasto wojskowe: ' + nazwa); L.push(x, y, z, rzecz(kat, m, floor(los() * 64))); };
   M.wieze.forEach((w, i) => na(duze, 'wieza-' + i, w.x, w.z, w.kwartal < 0 ? w.g : w.g + szczytKwartalu(M.kwartaly[w.kwartal].stopnie) - 3, w.kat));
@@ -63,7 +64,12 @@ export function miejscaStale(M, nr) {
       }
     }
   }
-  return { duze: wBloki(duze), stale: wBloki(stale) };
+  // Drzewa bulwarów i chodników przy alejach: dwa rzędy przy kanale, po jednym przy każdej pierzei.
+  const dr = nr.get('drzewa-0'), P = []; if (dr !== undefined) {
+    const rzad = (f, od, do_, wzdluz) => { for (let t = od; t < do_; t += 58) for (const e of [-1390, -205, -95, 95, 205, 1390]) { if (los() < .12) continue; const u = t + (los() - .5) * 26, v = f(u) + e + (los() - .5) * 22, x = wzdluz ? u : v, y = wzdluz ? v : u, r2 = x * x + (y - TOR_Z) ** 2; if (r2 < 2250 ** 2 || (wzdluz && abs(x - OSIE.aleja(y)) < 1600) || (!wzdluz && (abs(y - OSIE.dokiG(x)) < 1600 || abs(y - OSIE.dokiD(x)) < 1600)) || (abs(e) > 1000 && abs(y - TOR_Z) < 3600)) continue; P.push(x, y, M.grunt(x, y) + 1, rzecz(t, dr + floor(los() * 3), floor(los() * 64))); } };
+    rzad(OSIE.aleja, -130500, -19500, false); rzad(OSIE.dokiG, -55000, 55000, true); rzad(OSIE.dokiD, -55000, 55000, true);
+  }
+  return { duze: wBloki(duze), stale: wBloki(stale), zielen: wBloki(P) };
 }
 
 /**
