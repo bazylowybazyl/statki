@@ -34,11 +34,11 @@ export function faleLadu(ocean, tekstury, m, faza, stojaca, brzeg, piksel, dx, d
   }
   // Pasma wiatru: szkliste i zmarszczone połacie po kilka kilometrów, wyciągnięte z wiatrem. Próbka z mocno rozmytego poziomu, bo ostra
   // faktura gruntu rysowałaby na wodzie żyłki.
-  // Trzy skale: od kilkunastu kilometrów do kilkuset metrów, każda gaśnie, gdy robi się drobniejsza od piksela.
+  // Cztery skale: od 160 km do kilkuset metrów. Każda gaśnie, zanim jej kafel zmaleje na ekranie do kilkudziesięciu pikseli, bo powtórki ułożyłyby się w kratę.
   const X = faza(14).x, Y = faza(12).y, uvW = vec2(X.add(faza(12).y.mul(2 * Math.PI).sin().mul(.02)), Y), sz = 1 / 24;
   const pole = (uv, skX, skY, dol) => texture(tekstury.grunt, uv).grad(max(dx.div(vec2(skX, skY)).abs(), vec2(dol, 0)), max(dy.div(vec2(skX, skY)).abs(), vec2(0, dol))).b.sub(.5);
-  const q = pole(uvW, 16384, 4096, sz), q2 = pole(vec2(faza(12).x, faza(10).y).add(q.mul(.35)), 4096, 1024, sz * .7), q3 = pole(vec2(faza(10).x, faza(8).y).add(q2.mul(.3)), 1024, 256, sz * .7);
-  const wiatr = lf(saturate(q.mul(2.7).add(q2.mul(2.1)).add(q3.mul(1.3)).add(.45)));
+  const q0 = pole(vec2(faza(17).x, faza(15).y.add(faza(17).x.mul(2 * Math.PI).sin().mul(.06))), 131072, 32768, sz * .5), q = pole(uvW.add(q0.mul(.5)), 16384, 4096, sz), q2 = pole(vec2(faza(12).x, faza(10).y).add(q.mul(.35)), 4096, 1024, sz * .7), q3 = pole(vec2(faza(10).x, faza(8).y).add(q2.mul(.3)), 1024, 256, sz * .7);
+  const wiatr = lf(saturate(q0.mul(smoothstep(20, 160, piksel).mul(2.2).add(.6)).add(q.mul(2.7).mul(smoothstep(170, 60, piksel))).add(q2.mul(2.1).mul(smoothstep(44, 15, piksel))).add(q3.mul(1.3).mul(smoothstep(11, 4, piksel))).add(.45)));
   // Przybój: dwa poszarpane pasy piany przy brzegu morza i jeziora. Okno zna odległość od brzegu tylko do 20 m (cztery oczka po 5 m),
   // dalej stoi na tej liczbie, więc piana musi zgasnąć wcześniej.
   const szarp = texture(tekstury.grunt, faza(6)).grad(dx.div(64), dy.div(64)).b;

@@ -229,14 +229,14 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka, odR
   // Dno wykopu pod torem: ubity żwir z pasem technicznym po obu stronach szyny.
   const odToru = lf(abs(float(D).mul(jednostka).sub(D_TORU)));
   const wylot = float(0).toVar();      // światło z wnętrza tunelu pada na wykop przed portalem
-  If(odToru.lessThan(5000), () => { wylot.assign(exp(min(torWTerenie(jednostka).wTunelu(X), 0).div(1500)).mul(smoothstep(4200, 900, odToru)).mul(.62)); });
+  If(odToru.lessThan(5000), () => { const w = lf(torWTerenie(jednostka).wTunelu(X)); wylot.assign(exp(min(w, 0).div(1500)).mul(smoothstep(90, -90, w)).mul(smoothstep(4200, 900, odToru)).mul(smoothstep(1300, 300, oczko)).mul(.62)); });
   If(odToru.lessThan(T_.pol + 40), () => {
     const dno = lf(smoothstep(46, 10, abs(h.sub(torWTerenie(jednostka).os(X).add(T_.dno))))), pas = lf(smoothstep(14, 6, abs(odToru.sub(1240)).sub(26)));
     grunt.assign(mix(grunt, mix(vec3(.190, .180, .162).mul(n7.mul(.16).add(n5.mul(.16)).add(1)), vec3(.105, .104, .102), pas), dno));
   });
 
   // Brzegi: piasek przy spokojnej wodzie, kamień tam, gdzie zbocze schodzi stromo.
-  const sd = lf(k.x.sub(.5).mul(8).mul(oczko)), glebia = lf(k.z.mul(k.z).mul(250));
+  const sd = lf(k.x.sub(.5).mul(8).mul(oczko)), glebia = lf(max(k.z.mul(k.z).mul(250), k.w.oneMinus().mul(smoothstep(40, 170, oczko)).mul(14)));      // w dużym oczku rzeka rzadko trafia w środek, bez tego miałaby barwę dna
   // Morze i jezioro: piasek na łagodnym brzegu. Rzeka: żwir na łachach i po wewnętrznej, a gdzie nurt podcina brzeg, trawa schodzi do wody.
   const piasek = lf(smoothstep(n8.mul(26).add(n6.mul(18)).add(-68), -8, sd).mul(smoothstep(.40, .14, st)).mul(smoothstep(400, 60, oczko).mul(.8).add(.2)).mul(k.w));
   const szerZ = lf(mix(3, 95, smoothstep(-.10, .42, n9.mul(.8).add(n10.mul(.5))))), zwir = lf(smoothstep(szerZ, szerZ.mul(.72), odRzeki.sub(n6.mul(16)).sub(n5.mul(9))).mul(smoothstep(.30, .12, st)).mul(k.w.oneMinus()).mul(smoothstep(90, 24, oczko)));
