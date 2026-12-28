@@ -22,16 +22,27 @@ function sklej(M) {
   const I = []; for (let t = 0; t < M.t; t++) { if (M.S[t] === 1) continue; const a = nr[M.I[3 * t]], b = nr[M.I[3 * t + 1]], c = nr[M.I[3 * t + 2]]; if (a !== b && b !== c && a !== c) I.push(a, b, c); }      // szyby otwartych balkonów pomijamy
   return { n: w.R.length, P: Float32Array.from(w.P), N: Float32Array.from(w.N), C: Float32Array.from(w.C), E: Float32Array.from(w.E), U: Float32Array.from(w.U), R: Uint8Array.from(w.R), I: Uint32Array.from(I) };
 }
+/** Same trójkąty, które widać z zewnątrz: okręt ma w środku pokłady, wręgi i ciemny szkielet, które zjadłyby cały budżet trójkątów i prześwitywały spod płyt. Rysuje bryłę z 32 stron i zbiera to, co zostało na wierzchu. */
+function zWierzchu(M) {
+  const W = 1100, z = new Float32Array(W * W), id = new Int32Array(W * W), licz = new Uint32Array(M.I.length / 3); let R = 0; for (let i = 0; i < 3 * M.n; i++) R = Math.max(R, Math.abs(M.P[i])); R *= 1.45;
+  for (let k = 0; k < 32; k++) {
+    const h = 1 - 2 * (k + .5) / 32, f = k * 2.399963, q = Math.sqrt(1 - h * h), d = [Math.cos(f) * q, Math.sin(f) * q, h], u = Math.abs(d[2]) < .9 ? [-d[1], d[0], 0] : [0, -d[2], d[1]], ul = Math.hypot(...u); for (let a = 0; a < 3; a++) u[a] /= ul; const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]], X = new Float32Array(M.n), Y = new Float32Array(M.n), Z = new Float32Array(M.n);
+    for (let i = 0; i < M.n; i++) { const a = M.P[3 * i], b = M.P[3 * i + 1], c = M.P[3 * i + 2]; X[i] = ((a * u[0] + b * u[1] + c * u[2]) / R * .5 + .5) * W; Y[i] = ((a * v[0] + b * v[1] + c * v[2]) / R * .5 + .5) * W; Z[i] = a * d[0] + b * d[1] + c * d[2]; } z.fill(-1e9); id.fill(-1);
+    for (let t = 0; t < licz.length; t++) { const a = M.I[3 * t], b = M.I[3 * t + 1], c = M.I[3 * t + 2], D = (X[b] - X[a]) * (Y[c] - Y[a]) - (Y[b] - Y[a]) * (X[c] - X[a]); if (Math.abs(D) < 1e-6) continue; const x0 = Math.max(0, Math.ceil(Math.min(X[a], X[b], X[c]) - .5)), x1 = Math.min(W - 1, Math.floor(Math.max(X[a], X[b], X[c]) - .5)), y0 = Math.max(0, Math.ceil(Math.min(Y[a], Y[b], Y[c]) - .5)), y1 = Math.min(W - 1, Math.floor(Math.max(Y[a], Y[b], Y[c]) - .5)); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + .5 - X[a], py = y + .5 - Y[a], s = (px * (Y[c] - Y[a]) - py * (X[c] - X[a])) / D, r = (py * (X[b] - X[a]) - px * (Y[b] - Y[a])) / D; if (s < 0 || r < 0 || s + r > 1) continue; const g = Z[a] + (Z[b] - Z[a]) * s + (Z[c] - Z[a]) * r, o = y * W + x; if (g > z[o]) { z[o] = g; id[o] = t; } } }
+    for (let o = 0; o < W * W; o++) if (id[o] >= 0) licz[id[o]]++;
+  }
+  const I = []; for (let t = 0; t < licz.length; t++) if (licz[t] > 1) I.push(M.I[3 * t], M.I[3 * t + 1], M.I[3 * t + 2]); return { ...M, I: Uint32Array.from(I) };
+}
 function uprosc(M, cel, blad, flagi) {
   if (M.I.length / 3 <= cel) return M; const A = new Float32Array(9 * M.n); for (let i = 0; i < M.n; i++) A.set([M.N[3 * i], M.N[3 * i + 1], M.N[3 * i + 2], M.C[4 * i], M.C[4 * i + 1], M.C[4 * i + 2], M.E[3 * i], M.E[3 * i + 1], M.E[3 * i + 2]], 9 * i);
 const [I] = S.simplifyWithAttributes(M.I, M.P, 3, A, 9, [.25, .25, .25, .5, .5, .5, .25, .25, .25], null, 3 * cel, blad, flagi); return { ...M, I };
 }
 /** Same użyte wierzchołki. */
 function zwarta(M) { const nr = new Int32Array(M.n).fill(-1), k = []; for (const i of M.I) if (nr[i] < 0) { nr[i] = k.length; k.push(i); } const g = (a, s) => { const w = new Float32Array(k.length * s); k.forEach((i, j) => { for (let q = 0; q < s; q++) w[j * s + q] = a[i * s + q]; }); return w; }; return { n: k.length, P: g(M.P, 3), N: g(M.N, 3), C: g(M.C, 4), E: g(M.E, 3), U: g(M.U, 2), R: Uint8Array.from(k, (i) => M.R[i]), I: Uint32Array.from(M.I, (i) => nr[i]) }; }
-const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 8000 : 3200, ['Permissive']])], pakiet = []; let razem = [0, 0];
+const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 9000 : 3600, ['Permissive']])], pakiet = []; let razem = [0, 0];
 // Okręt to osobne płyty na szkielecie. Usuwanie małych kawałków (`Prune`) zdjęłoby pancerz i odsłoniło czarne wnętrze.
 for (const [nazwa, a, b, flagi] of lista) {
-  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = sklej(M), Q2 = STATKI_DOKOW.includes(nazwa) ? { ...Q, C: Q.C.map((v, i) => i % 4 < 3 ? Math.max(v, .33) : v) } : Q, L = [uprosc(Q, a, .012, flagi), uprosc(Q2, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) L.forEach((q, nr) => { for (let i = 0; i < 4 * q.n; i++) if (i % 4 < 3) q.C[i] = Math.max(q.C[i], nr ? .33 : .045); });      // z daleka szpary między płytami nie mogą świecić czernią
+  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = STATKI_DOKOW.includes(nazwa) ? zWierzchu(sklej(M)) : sklej(M), Q2 = STATKI_DOKOW.includes(nazwa) ? { ...Q, C: Q.C.map((v, i) => i % 4 < 3 ? Math.max(v, .40) : v) } : Q, L = [uprosc(Q, a, .012, flagi), uprosc(Q2, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) L.forEach((q, nr) => { for (let i = 0; i < 4 * q.n; i++) if (i % 4 < 3) q.C[i] = Math.max(q.C[i], nr ? .40 : .07); });      // z daleka szpary między płytami nie mogą świecić czernią
   L.forEach((q, i) => { razem[i] += q.I.length / 3; });
   pakiet.push({ nazwa, front: M.front, poziomy: L.map(spakujSiatke) }); console.log(nazwa.padEnd(26), 'źródło', String(M.t).padStart(7), 'sklejone', String(Q.I.length / 3).padStart(7), '→', L.map((q) => q.I.length / 3 + '/' + q.n).join('  '));
 }

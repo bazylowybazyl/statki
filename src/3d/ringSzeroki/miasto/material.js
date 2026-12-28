@@ -106,7 +106,7 @@ export function materialPudel({ A, U, r }) {
   })();
   m.colorNode = Fn(() => {
     const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), los = f1(floor(vL.z.add(.5))), gora = f1(step(3.5, vB.w)), barwa = f3(vB.xyz.mul(los1(vec2(los, 3)).mul(.24).add(.88))), okap = f1(pasCo(vL.y, 14, 4.5, px)), wys = f1(vL.y.max(0));
-    const swieci = f3(max(vE.mul(.9), vec3(.050, .039, .026)).mul(los1(vec2(los, 11)).mul(.9).add(.45)).mul(okap.mul(.6).oneMinus()).mul(gora.oneMinus()));      // z daleka dom ma spokojną poświatę, nie wzór z okien
+    const swieci = f3(max(vE.mul(1.1), vec3(.078, .064, .044)).mul(los1(vec2(los, 11)).mul(.9).add(.45)).mul(okap.mul(.6).oneMinus()).mul(gora.oneMinus()));      // z daleka dom ma spokojną poświatę, nie wzór z okien
     barwa.mulAssign(mix(okap.mul(.5).add(.66), float(.92), gora));
     const stopy = f1(wys.div(-22).exp()), E = swiatloMiasta({ P, N, pion, wys, ulica: float(.9), zakryte: stopy.mul(.45), y: vM.y }), k = f3(barwa.mul(E).add(swieci)); return vec4(max(wPowietrzu(k, { P, U, z: vM.z, pion }), vec3(0)), 1);
   })();

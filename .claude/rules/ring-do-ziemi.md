@@ -98,7 +98,7 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - PASY NA DRODZE filtruje się osobno w poprzek i wzdłuż (`posadzka`): pod ostrym kątem piksel jest długi i wąski, a jedna wspólna miara rozlewała złotą linię na pół alei.
 - DZIELNICE mają charakter w `miastoBarwy.js`: barwa ścian i dachów, udział zieleni, światło, wielkość klocka. Z 75 km strona towaru ma być ciemna i ciężka, centrum jasne, strona mieszkań zielona.
 - MODELE domów i statków: `assets/terra-nova/miasto-w/domy.bin` z `scripts/miasto-wojskowe/modele.mjs`, a potem `domy-gry.mjs` (źródła leżą poza gitem). Wieże, hale, pirsy i sprzęt liczy gra w `miastoBryly.js` z tych samych przepisów co Blender.
-  Uproszczenie okrętu nie może usuwać małych kawałków: to osobne płyty i spod nich wychodzi czarne wnętrze.
+  Okręt przed uproszczeniem traci wszystko, czego nie widać z zewnątrz (`zWierzchu`), a małych kawałków usuwać nie wolno: to płyty pancerza, spod których wychodzi czarne wnętrze.
 - ŚWIATŁO: Słońce świeci spod lądu, więc wprost pada tylko na to, co wystaje za dolną krawędź. Ściany są białe dzięki lampom ulic, listwom na okapach i światłu odbitemu od ulic (`swiatlo.js`), bez stałej jasności tła.
   Drogi i doki świecą chłodno, wnętrza ciepło, palą się całe ciągi okien. Kwartały towaru pokazują maszynerię, okien prawie nie mają.
 - ZDERZENIA: `miastoZderzenia.js` jest kawałkiem pola ścian ringu (`zabudowa21.js`, reguła `kolizje-ringu`), więc działa na okręty, pociski i AI. Tarasy, wieże, bramy i kopułę bierze z obrysów obrazu, do tego pirsy, nabrzeża, grodź, pylony i statki w dokach.
