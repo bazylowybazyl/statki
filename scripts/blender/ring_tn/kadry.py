@@ -26,6 +26,8 @@ def kadr(nazwa):
         s = KL(-3); return dict(s0=s, oko=(s - 43, 15.5, -178), cel=(s + 2, -9.0, -148.0), pion=(0, .80, .60), fov=50, eksp=1.05, zasieg=620, progi=(75, 260), port=0, lon=12)
     if nazwa == 'd':       # odnoga przez dolną ścianę od południa: u góry ląd, u dołu plecy, skład w połowie przewrotu
         a = np.radians(40); return dict(s0=S_BRAMY, oko=(S_BRAMY - 21, -12.0, -183), cel=(S_BRAMY + 1.8, .6, -154.0), pion=(0, -1, 0), fov=50, eksp=1.55, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla', model='aquila', dalej=(-27.0, -3.6, 3.6, 7.2, 46.0))
+    if nazwa == 'm':       # zbliżenie na dwie sąsiednie arkady: naciągi z siłownikami i koło zamachowe
+        s = KS + 11 * 29.3259; return dict(s0=s, oko=(s - 2.7, .5, -159.4), cel=(s + 1.0, -2.75, -150.0), pion=(0, -1, 0), fov=50, eksp=1.55, zasieg=300, progi=(75, 260), port=0, lon=18)
     if nazwa == 'd2':      # ten sam przewrót z boku, jak petla/luk1.png
         a = np.radians(76); C = np.array([S_BRAMY, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]); r = np.array([0, -np.cos(a), -np.sin(a)]); przod = np.array([0, np.sin(a), -np.cos(a)]); P = C + r * ODNOGA_R
         return dict(s0=S_BRAMY, oko=P + np.array([-9.5, 0, 0]) + r * 2.3 + przod * -1.0, cel=P - r * 3.6 + przod * -.4, pion=r, fov=50, eksp=.95, zasieg=620, progi=(75, 260), port=0, lon=18, okret=('petla', a), tor='petla')

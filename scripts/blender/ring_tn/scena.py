@@ -4,7 +4,7 @@ import bpy
 from mathutils import Matrix
 import bryly as B
 from bryly import PI
-import klamra, brzeg, plecy, port, modele
+import klamra, brzeg, plecy, port, modele, maszyneria
 from miara import *
 from tworzywa import *
 
@@ -60,7 +60,8 @@ class Ring:
             elif 2075 < s < 2445:                                                                     # klamra pod odnogą: oba pasy wypuszczają własne rogi
                 for zn in (-1, 1): self.postaw(('wrota', dz), lambda: plecy.wrota(dz), s + zn * 5.4, 0, TOR_Z)
             br = abs(sr - S_BRAMY) < 1
-            self.postaw(('brzeg', d, br), lambda: brzeg.zbuduj(d, br), s)
+            wz = 7.3 if n == 0 else ZEBRO - 7.3 if n == 19 else None; self.postaw(('brzeg', d, br, wz), lambda: brzeg.zbuduj(d, br, wz), s)
+            o = maszyneria.odmiana(n); lus = n == 19; self.postaw(('maszyny', o, d, lus), lambda: maszyneria.zbuduj(o, d, lus), s)
             self.kolumna(s, dz)
         self.kolumna(KLAMRA_S0 + i1 * ZEBRO, 0)
         ile = ILE_KLAMER // 2; sk = klamry(z0, ile)[:-1] if klamry_det != 'brak' else []
