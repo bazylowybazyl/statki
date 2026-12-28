@@ -16,11 +16,10 @@ export const modulSzerokiegoRingu = {
   async start(ctx) {
     const ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
-    const [mapa, { utworzLad }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }, { fakturaSkaly }, { teksturaWody }, tn2, drzewa] = await Promise.all([
+    const [mapa, { utworzLad }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }, { fakturaSkaly }, { teksturaWody }, drzewa] = await Promise.all([
       pobierzMape(), import('../../game/ringSzeroki/teren.js'), import('../../3d/ringSzeroki/obraz.js'),
       import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js'),
       import('../../3d/ringSzeroki/skala.js'), import('../../../dema/planeta-seamless/woda.js'),
-      import('../../3d/haloRing/terraNova/modele.js').then(q => q.wczytajModele()),
       import('../../3d/tor21/drzewaToru.js').then(q => q.obrazkiDrzew21())
     ]);
     ustawMapeLadu(mapa);
@@ -31,7 +30,7 @@ export const modulSzerokiegoRingu = {
     const ocean = ctx.lot21?.obrazy?.find(o => o.ocean)?.ocean ?? new (await import('../../3d/ocean/ocean.js')).Ocean(ctx.Core3D);
     this.lad = utworzLad(orbita);
     this.obraz = obrazLadu(ctx.Core3D, this.lad, mapa, srodek, Math.atan2(-S.y - srodek.y, S.x - srodek.x),
-      { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: fakturaSkaly(), nurt: teksturaWody(), blacha: fakturaBlachy() }, ocean, tn2, drzewa);
+      { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: fakturaSkaly(), nurt: teksturaWody(), blacha: fakturaBlachy() }, ocean, drzewa);
   },
   przedRenderem(ctx, t) {
     this.obraz?.ustaw(t.cam, ctx.fiz?.czas ?? 0);
@@ -41,6 +40,7 @@ export const modulSzerokiegoRingu = {
     const { lad, obraz } = this;
     return {
       stan: () => obraz.stan(),
+      powietrze: (ile) => obraz.powietrze(ile),      // próba do wyboru, tylko dla narzędzia zrzutów
       wysokosc: (s, g) => lad.probka(lad.przekroj(s), g * lad.szerokosc, {}).h
     };
   }

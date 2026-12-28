@@ -1,6 +1,7 @@
-// Struna na wewnętrznej stronie obręczy. Zamknięty tor ma jedno wspólne wygięcie, a numery przęseł liczymy
-// tylko w pobliżu oka. Dla łączników o zmiennej krzywiźnie miejsca w buforze łuku powstają raz przy budowie.
+// Struna na wewnętrznej stronie obręczy. Przęsła toru głównego na stałej wysokości mają jedno wspólne wygięcie, a na podjazdach każde własne.
+// Numery przęseł liczymy tylko w pobliżu oka. Dla łączników o zmiennej krzywiźnie miejsca w buforze łuku powstają raz przy budowie.
 import { CZESCI_MOSTU, wygnijPunkt } from './luk21.js';
+import { zmieniaWysokosc } from '../../game/tor21/profilToru.js';
 
 const DL = 1892, ZASIEG = 440000, PROMIEN = 1600;
 // Odrębny zakres drogi w materiale Struny. Cień i blask platformy nie padają na sąsiedni tor.
@@ -26,7 +27,7 @@ function wygiecie(q, od, dl) {
     q, u, dl, x: m.x + x * wzdluz / (2*h), y: m.y + y * wzdluz / (2*h), z: m.z + z * wzdluz / (2*h),
     kurs, kat, roll, skret: Math.atan2(Math.sin(d), Math.cos(d)) / (2*h),
     ky: 2 * (cr * L + sr * G) / (h*h), kz: 2 * (cr * G - sr * L) / (h*h),
-    skala: 2*h / DL, bok: 0, dy: 0, dz: 0, nr: -1, tryb: 0
+    skala: 2*h / DL, bok: 0, dy: 0, dz: 0, nr: -1, tryb: 0, rura: 0
   };
 }
 
@@ -52,6 +53,12 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
   const szyna = czesci.get(CZESCI_MOSTU.szyna), kil = czesci.get(CZESCI_MOSTU.kil);
   const liczba = Math.round(glowny.dl / DL), krok = glowny.dl / liczba;
   const glowne = wygiecie(glowny, 0, krok), boczne = [];
+  // Podjazdy i zjazdy toru głównego: miejsca w tablicy `wzniesienia` pokazują na własne wygięcie przęsła, −1 — wspólne.
+  const wzniesienia = new Int32Array(liczba).fill(-1), wlasne = [];
+  for (let i = 0; i < liczba; i++) if (zmieniaWysokosc(glowny.naRing(i * krok) - 50, glowny.naRing((i + 1) * krok) + 50)) { wzniesienia[i] = wlasne.length; wlasne.push(wygiecie(glowny, i * krok, krok)); }
+  // Miejsce każdego przęsła toru głównego (x, y, kurs) i czy leży w tunelu: liczone raz, bo w klatce szło na to kilka kilobajtów śmieci.
+  const miejsca = new Float64Array(3 * liczba), wRurze = new Uint8Array(liczba), W = {};
+  for (let i = 0; i < liczba; i++) { const u = (i + .5) * krok; glowny.poza(u, 0, 0, W); miejsca[3 * i] = W.x; miejsca[3 * i + 1] = W.y; miejsca[3 * i + 2] = W.kurs; wRurze[i] = glowny.wTunelu(u) ? 1 : 0; }
   function podziel(q, od, doMetra) {
     const n = Math.ceil((doMetra - od) / DL), dl = (doMetra - od) / n;
     for (let i = 0; i < n; i++) dopasuj(q, od + i*dl, dl, boczne);
@@ -64,8 +71,8 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
     } else podziel(q, 0, q.dl);
   }
   let nr = LUK.bufor.length / 8;
-  LUK.powieksz(1 + boczne.length);
-  for (const e of [glowne, ...boczne]) {
+  LUK.powieksz(1 + boczne.length + wlasne.length);
+  for (const e of [glowne, ...boczne, ...wlasne]) {
     e.nr = nr++; e.tryb = TRYB.wiraz + e.nr; LUK.wpiszMiejsce(e);
   }
   let naLad = false, naPlecy = false;
@@ -90,7 +97,7 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
     if (naPlecy && G.nr === rondo.nr && e.q === rondo && ds > rondo.dl/2) ds -= rondo.dl;
     R.x = e.x - E.x0; R.y = e.y - E.y0; R.z = e.z; R.kurs = e.kurs;
     R.s = czynna ? DROGA_LADU - ds : DROGA_LADU + 1e6;
-    R.kat = 0; R.warstwa = -1; R.xp = R.bok = 0; R.skala = e.skala; R.tryb = e.tryb;
+    R.kat = 0; R.warstwa = e.rura ? -2 : -1; R.xp = R.bok = 0; R.skala = e.skala; R.tryb = e.tryb;
     const d = Math.sqrt(d2);
     D.min = Math.max(0, d - PROMIEN); D.max = d + PROMIEN;
     D.a = PROGI_TORU.szyny * PR.q; D.b = PROGI_TORU.sredni * PR.q; D.c = ZASIEG;
@@ -109,10 +116,11 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
     const s = glowny.zRingu(E.s), i0 = Math.floor(s / krok);
     if (Math.abs(E.z - glowne.z) <= zasieg) for (let k = 0; k <= 2 * pol; k++) {
       const i = k & 1 ? i0 - ((k + 1) >> 1) : i0 + (k >> 1), u = (i + .5) * krok;
-      glowny.poza(u, 0, 0, glowne); glowne.u = u;
-      przeslo(glowne, G);
+      const j = ((i % liczba) + liczba) % liczba, w = wzniesienia[j], e = w >= 0 ? wlasne[w] : glowne; e.rura = wRurze[j];
+      if (w < 0) { e.x = miejsca[3 * j]; e.y = miejsca[3 * j + 1]; e.kurs = miejsca[3 * j + 2]; e.u = u; }
+      przeslo(e, G);
     }
     for (let i = 0; i < boczne.length; i++) przeslo(boczne[i], G);
   }
-  return { kierunek, klatka, boczne, glowne, liczba, krok };
+  return { kierunek, klatka, boczne, glowne, wlasne, liczba, krok };
 }

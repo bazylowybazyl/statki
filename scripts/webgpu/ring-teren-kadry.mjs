@@ -19,5 +19,13 @@ export const KADRY = {
   blask: { s: 5078, d: 80, nad: 2600, kurs: 176, kat: -9 },      // przez morze pod Słońce
   ziemiaJezioro: { s: 36225, d: 34, nad: 5200, kurs: -8, kat: -22 },      // jezioro pod pełną Ziemią
   morzeNisko: { s: 5040, d: 71, nad: 130, kurs: 150, kat: -5 },
+  // Tor główny po swoim profilu: niska estakada, most, portal w górach z obu stron, wnętrze tunelu, rondo i jeziora obok niego.
+  estakada: { s: 4300, d: 69.5, nad: 1500, kurs: -28, kat: -3 },
+  mostMorze: { s: 4957, d: 69, nad: 1500, kurs: -26, kat: 3 },
+  mostZiemia: { s: 31400, d: 68, nad: 2100, kurs: -24, kat: -3 },
+  portal: { s: 38402, d: 72.4, nad: 2300, kurs: -13, kat: 2 },
+  portalZGory: { s: 38393, d: 66, nad: 5200, kurs: -26, kat: -9 },
+  rondo: { s: 1950, d: 84, nad: 9500, kurs: 14, kat: -12 },
+  krainy: { s: 37300, d: 75, nad: 70000, kurs: 0, kat: -16 },
   brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 }
 };

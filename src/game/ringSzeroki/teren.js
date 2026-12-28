@@ -2,6 +2,7 @@
 // Kształt niesie mapa po erozji (`mapa.js`, węzeł co 644 m), szczegół liczymy z miejsca: żleby i grzędy układają się
 // wzdłuż spadku, więc rozgałęziają się jak prawdziwe. Ten sam wzór liczy karta (`src/3d/ringSzeroki/terenTSL.js`):
 // zmiana tutaj = zmiana tam, zgodność sprawdza `tests/ringSzerokiTeren.test.mjs`.
+import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, zTabeliToru } from '../tor21/profilToru.js';
 import { GORA, DOL, LICO, PLECY, PRZELECZ, POWROT, S_RONDA, Z_RONDA } from './wymiary.js';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK, mapaLadu } from './mapa.js';
 
@@ -24,7 +25,7 @@ export const PLAC = [15300, 3400, 210];
 export const ZAPAS_SZCZEGOLU = 1050;
 
 // AGENT: V8 pakuje ułamki przy wywołaniach, których nie włączył do funkcji nadrzędnej. Liczby idą przez bufor `q`.
-const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15;
+const X = 0, D = 1, H = 2, GX = 3, GY = 4, C = 5, S = 6, WODA = 7, KOR = 8, LUSTRO = 9, N0 = 10, TX = 11, TY = 12, SIATKA = 13, SKR = 14, OCZKO = 15, OS = 16, KRYTY = 17, SUMA = 18, CEL = 19, MOC = 20, NAJ = 21, LUST = 22, SZER = 23, ZM = 24;
 
 export function mieszaj32(i, j, sol) {
   let k = Math.imul(i, 1597334677) ^ Math.imul(j, 3812015801) ^ sol;
@@ -96,7 +97,8 @@ export function utworzLad(o) {
   const { r, kat, seed: ziarno } = o.ladRingu, W = GORA - DOL;
   const O = TAU * r, seed = Math.imul(ziarno ?? 21, 1664525) ^ 0x216c80b;
   const JED = O / ILE_JEDN, WEZ = JED * WEZEL;
-  const q = new Float64Array(16), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k), SOL_P = Int32Array.of(seed + 5011, seed + 5077), SOL_R = Int32Array.of(seed + 6007, seed + 6029, seed + 6043, seed + 6067);
+  const q = new Float64Array(26), SOL_Z = Int32Array.from(ZLEBY, (_, k) => seed + 101 * k), SOL_F = Int32Array.from(FALDY, (_, k) => seed + 977 + 31 * k), SOL_P = Int32Array.of(seed + 5011, seed + 5077), SOL_R = Int32Array.of(seed + 6007, seed + 6029, seed + 6043, seed + 6067);
+  const PORTALE = portaleToru(JED);
   const profil = { u: 0, od: 0, do: W, spod: LICO - PLECY, cos: 0, sin: 0, luk: 0, przelecz: 0 };
   // Stare szyny i dolny pas w przerwie między miastami potrzebują miejsca pod z = −5050.
   // Kadłub kończy się przed obniżeniem półki. Góra znów zachodzi na kil pod miastem B.
@@ -166,6 +168,7 @@ export function utworzLad(o) {
       }
     }
     rzeki(m);
+    if (Math.abs(q[D] * JED - D_TORU) < 7000) przekop();
     // Płaski plac pod rondem: bez rzek i jezior.
     const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
     if (plac > 0) { q[H] = mieszaj(q[H], PLAC[2], plac); q[WODA] = Math.max(q[WODA], 4000 * plac); q[LUSTRO] = -1e4; }
@@ -180,6 +183,24 @@ export function utworzLad(o) {
     return out;
   }
 
+  function nasyp(out) {
+    for (let i = 0; i < PORTALE.length; i += 2) if (q[X] > PORTALE[i] && q[X] < PORTALE[i + 1]) {
+      q[OS] = q[X] / (ILE_JEDN / PROBEK_TORU); zTabeliToru(q, OS); out.gora = Math.max(out.gora, q[OS] + T_.strop + T_.nadklad); return;
+    }
+  }
+  /**
+   * Ziemia pod torem głównym: gdzie szyna wchodzi w zbocze, jest wykop o ścianach 51°, a w tunelu skała zostaje nad stropem (niska dolina dostaje nasyp).
+   * Rzeka i jezioro w wykopie znikają. Portal stoi dokładnie na początku tunelu, więc przejście ma tylko 120 m.
+   */
+  function przekop() {
+    q[OS] = q[X] / (ILE_JEDN / PROBEK_TORU); zTabeliToru(q, OS);
+    const bok = Math.abs(q[D] * JED - D_TORU), os = q[OS], przed = q[H], T = PORTALE; q[KRYTY] = 0;
+    for (let i = 0; i < T.length; i += 2) q[KRYTY] = Math.max(q[KRYTY], Math.min(q[X] - T[i], T[i + 1] - q[X]) * JED / 120);
+    q[H] = Math.min(przed, os + T_.dno + Math.max(0, bok - T_.pol) * T_.zbocze);
+    if (q[KRYTY] > 0) q[H] += (Math.max(przed, os + T_.strop + T_.nadklad - Math.max(0, bok - T_.pol - 250) * .55) - q[H]) * Math.min(1, q[KRYTY]);
+    if (Math.abs(q[H] - przed) > .5) { q[WODA] = Math.max(q[WODA], 4000); q[LUSTRO] = -1e4; }
+  }
+
   /** Dolina, koryto i lustro rzeki. q[WODA] — odległość od brzegu rzeki [m], ujemna w wodzie. */
   function rzeki(m) {
     const h0 = q[H];
@@ -188,38 +209,39 @@ export function utworzLad(o) {
     q[LUSTRO] = (m.bajt[iy * m.nx + ii] & 15) ? m.poziomy[m.bajt[iy * m.nx + ii] & 15] : -1e4;
     q[WODA] = 1e5;
     if (!m.kratki) return;
-    const kr = Math.min(m.ky - 1, Math.floor(Math.max(0, q[D]) / (WEZEL * KRATKA_RZEK))) * m.kx + (Math.floor((((Math.floor(q[X] / WEZEL) - m.x0) % m.nx) + m.nx) % m.nx / KRATKA_RZEK));
+    const kr = Math.min(m.ky - 1, Math.floor(Math.max(0, q[D]) / (WEZEL * KRATKA_RZEK) + 1e-9)) * m.kx + (Math.floor((((Math.floor(q[X] / WEZEL + 1e-8) - m.x0) % m.nx) + m.nx) % m.nx / KRATKA_RZEK));
     const od = m.kratki[kr], doK = m.kratki[kr + 1];
     if (od === doK) return;
-    let sumaW = 1e-9, cel = 0, moc = 0, naj = 1e5, lust = -1e4, szer = 0;
+    q[SUMA] = 1e-9; q[CEL] = 0; q[MOC] = 0; q[NAJ] = 1e5; q[LUST] = -1e4; q[SZER] = 0;      // w tablicy, bo liczby zmieniane w pętli lądowały na stercie
     // Koryto rozszerza się i zwęża z biegiem. W górskiej dolinie jest szersze i dzieli się na odnogi.
-    szum(q, 10, SOL_R, 0); let zm = 1 + RZEKA.szer * 1.6 * q[N0]; szum(q, 8, SOL_R, 1); zm += RZEKA.drobna * 1.6 * q[N0];
-    const gorska = gladko((h0 - 190) / 330); zm = Math.max(.45, zm) * (1 + .55 * gorska);
+    szum(q, 10, SOL_R, 0); q[ZM] = 1 + RZEKA.szer * 1.6 * q[N0]; szum(q, 8, SOL_R, 1); q[ZM] += RZEKA.drobna * 1.6 * q[N0];
+    const gorska = gladko((h0 - 190) / 330); q[ZM] = Math.max(.45, q[ZM]) * (1 + .55 * gorska);
     for (let k = od; k < doK; k++) {
       const n = m.odnosniki[k] * 4;
       let px = q[X] - m.xy[n]; if (px > ILE_JEDN / 2) px -= ILE_JEDN; else if (px < -ILE_JEDN / 2) px += ILE_JEDN;
       const py = q[D] - m.xy[n + 1], ax = m.xy[n + 2], ay = m.xy[n + 3];
       const t = Math.max(0, Math.min(1, (px * ax + py * ay) / (ax * ax + ay * ay))), ex = px - t * ax, ey = py - t * ay;
-      const e = Math.sqrt(ex * ex + ey * ey) * JED, w = mieszaj(m.wz[n], m.wz[n + 1], t) * zm, z = mieszaj(m.wz[n + 2], m.wz[n + 3], t);
-      const b = e - w, dolina = 260 + 5.5 * w, v = 1 - gladko((b - w * .4) / dolina);
-      if (b < naj) { naj = b; lust = z; szer = w; }
+      const e = Math.sqrt(ex * ex + ey * ey) * JED, w = (m.wz[n] + (m.wz[n + 1] - m.wz[n]) * t) * q[ZM], z = m.wz[n + 2] + (m.wz[n + 3] - m.wz[n + 2]) * t;
+      const b = e - w, dolina = 260 + 5.5 * w, y = Math.max(0, Math.min(1, (b - w * .4) / dolina)), v = 1 - y * y * (3 - 2 * y);      // rozpisane: funkcji nad limitem wstawiania silnik oddaje liczby przez stertę
+      if (b < q[NAJ]) { q[NAJ] = b; q[LUST] = z; q[SZER] = w; }
       if (v <= 0) continue;
       const om = v * v / (1.0005 - v);
       // Dno pod wodą, próg brzegu, potem terasa zalewowa łagodnie rosnąca ku zboczu.
       const profil = b < 0 ? Math.max(-1.6 - .035 * w, b * .11) : Math.min(2.4, b * .10) + Math.min(60, b * b / (dolina * 34));
-      cel += om * (z + profil); sumaW += om; moc = Math.max(moc, v);
+      q[CEL] += om * (z + profil); q[SUMA] += om; q[MOC] = Math.max(q[MOC], v);
     }
-    if (moc > 0) q[H] = mieszaj(h0, Math.min(cel / sumaW, Math.max(h0, cel / sumaW - 40)), moc);
-    if (naj < 0) {
+    if (q[MOC] > 0) { const cel = q[CEL] / q[SUMA]; q[H] = h0 + (Math.min(cel, Math.max(h0, cel - 40)) - h0) * q[MOC]; }
+    if (q[NAJ] < 0) {
+      const szer = q[SZER], lust = q[LUST];
       // Łachy: tam, gdzie szum wychodzi ponad próg, z wody wystaje żwir i nurt dzieli się na odnogi. `lacha` to odległość od jej brzegu.
-      szum(q, 7, SOL_R, 2); let lacha = q[N0] * .62; szum(q, 8, SOL_R, 3); lacha += q[N0] * .62;
-      lacha = (lacha - mieszaj(RZEKA.prog, RZEKA.progGor, gorska)) * Math.min(150, szer * 1.9) - 14 * gladko(1 + naj / 26) - 200 * gladko(q[OCZKO] / 40 - .5);
-      naj = Math.max(naj, lacha);
+      szum(q, 7, SOL_R, 2); q[ZM] = q[N0] * .62; szum(q, 8, SOL_R, 3); q[ZM] += q[N0] * .62;
+      const lacha = (q[ZM] - RZEKA.prog - (RZEKA.progGor - RZEKA.prog) * gorska) * Math.min(150, szer * 1.9) - 14 * gladko(1 + q[NAJ] / 26) - 200 * gladko(q[OCZKO] / 40 - .5);
+      const naj = q[NAJ] = Math.max(q[NAJ], lacha);
       // Dno samej rzeki z najbliższego odcinka: średnia z sąsiednich robiłaby progi w poprzek nurtu.
       q[H] = lust + (naj < 0 ? Math.max(-1.6 - .035 * szer, naj * .11) : Math.min(1.5, naj * .06));
       if (naj < 0 && lust > q[LUSTRO]) q[LUSTRO] = lust;
     }
-    q[WODA] = naj;
+    q[WODA] = q[NAJ];
   }
 
   /** Tani zarys bez szczegółu: `h` — sama mapa, `gora` — najwyżej tyle może mieć grunt albo woda, `spad` — stromość. */
@@ -232,6 +254,8 @@ export function utworzLad(o) {
     zMapy(m, q, WEZ);
     out.h = q[H]; out.spad = Math.sqrt(q[GX] * q[GX] + q[GY] * q[GY]);
     out.gora = q[H] + ZAPAS_SZCZEGOLU;
+    // Nasyp nad tunelem w dolinie wychodzi ponad mapę.
+    if (Math.abs(d - D_TORU) < 4500) nasyp(out);
     return out;
   }
 

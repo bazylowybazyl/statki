@@ -3,14 +3,16 @@
 //   2. wygląd: spadek, horyzont od strony Słońca (cień gór), zasłonięcie nieba, barwa pokrycia.
 // Materiał potem tylko czyta gotowe okna, więc cała ziemia, lasy i pola kosztują w pikselu kilka odczytów.
 import { DataTexture, FloatType, HalfFloatType, LinearFilter, NearestFilter, RedFormat, RGFormat, RepeatWrapping, StorageArrayTexture, UnsignedByteType, Vector2, Vector4 } from 'three/webgpu';
-import { Fn, If, Loop, abs, clamp, cos, float, instanceIndex, instancedArray, int, ivec2, max, min, mix, sin, smoothstep, sqrt, storageTexture,
+import { Fn, If, Loop, abs, clamp, cos, exp, float, instanceIndex, instancedArray, int, ivec2, max, min, mix, sin, smoothstep, sqrt, storageTexture,
   textureLoad, uint, uniform, uniformArray, uvec2, vec2, vec3, vec4 } from 'three/tsl';
 import { BOK, WARSTW, L_DO, MAKS_PROSTOKATOW } from '../../game/ringSzeroki/okna.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
 import { MIASTA_RINGU } from '../../game/ringSzeroki/miasta.js';
+import { KRAINY } from '../../game/ringSzeroki/krainy.js';
+import { D_TORU, TUNEL_LADU as T_ } from '../../game/tor21/profilToru.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
-import { osadyTSL } from './osadyTSL.js';
-import { BOK_MAPY, generatorLadu, szumTSL, skrot, lf, li, l2 } from './terenTSL.js';
+import { drogiTSL } from './drogiTSL.js';
+import { BOK_MAPY, generatorLadu, szumTSL, skrot, torWTerenie, lf, li, l2 } from './terenTSL.js';
 
 function tablica(nazwa, typ, format, filtr, bok = BOK) {
   const t = new StorageArrayTexture(bok, bok, WARSTW);
@@ -51,7 +53,7 @@ export function wypiekLadu(lad, m, okna, tabela) {
     poziomy: uniformArray(Array.from(m.poziomy), 'float').setName('ladLustra'),
     kratki: instancedArray(m.kratki, 'uint').setName('ladKratki'), odnosniki: instancedArray(m.odnosniki, 'uint').setName('ladOdnosniki'),
     xy: instancedArray(m.xy, 'ivec4').setName('ladRzekiXY'), wz: instancedArray(m.wz, 'vec4').setName('ladRzekiWZ') };
-  const osady = instancedArray(tabela, 'vec4').setName('ladOsady');
+  const drogi = instancedArray(tabela, 'vec4').setName('ladDrogi');
   const generator = generatorLadu(mt, { jednostka: JED, seed: lad.seed });
 
   /** Teksel okna poziomu `l` o adresie całkowitym (i, j). */
@@ -133,11 +135,11 @@ export function wypiekLadu(lad, m, okna, tabela) {
       const zalom = lf(clamp(hl.add(hp).add(hd).add(hg).mul(.25).sub(h).div(oczko), -.34, .34));
 
       const a = adres(p.l, p.i, p.j), k = textureLoad(T.ksztalt, a.xy).depth(a.warstwa).toVar();
-      const N = textureLoad(T.nurt, a.xy.shiftRight(uvec2(1))).depth(a.warstwa).toVar(), kolor = pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka: JED, odRzeki: lf(N.z.mul(160)) });
+      const N = textureLoad(T.nurt, a.xy.shiftRight(uvec2(1))).depth(a.warstwa).toVar(), kolor = pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka: JED, odRzeki: lf(N.z.mul(160)) });
       storageTexture(T.spadek, a.xy, vec4(spad, clamp(hor, -1, 4), niebo)).depth(a.warstwa).toStack();
       storageTexture(T.barwa, a.xy, vec4(sqrt(clamp(kolor.wynik.rgb, 0, 1)), kolor.wynik.a)).depth(a.warstwa).toStack();
       If(p.i.bitOr(p.j).bitAnd(int(1)).equal(int(0)), () => {
-        storageTexture(T.swiatlo, a.xy.shiftRight(uvec2(1)), vec4(sqrt(clamp(kolor.swiatlo, 0, 1)), kolor.zabudowa, 0, 1)).depth(a.warstwa).toStack();
+        storageTexture(T.swiatlo, a.xy.shiftRight(uvec2(1)), vec4(sqrt(clamp(kolor.swiatlo, 0, 1)), 0, 0, 1)).depth(a.warstwa).toStack();
       });
     });
   })().compute(64).setName('ladWyglad');
@@ -156,19 +158,25 @@ export function wypiekLadu(lad, m, okna, tabela) {
     ksztalt.count = wyglad.count = S.punktow;
     return true;
   }
-  return { T, rozklad, slonce, kernele: [ksztalt, wyglad], przygotuj, bufory: [mt.kratki, mt.odnosniki, mt.xy, mt.wz, osady], mapa: mt };
+  return { T, rozklad, slonce, kernele: [ksztalt, wyglad], przygotuj, bufory: [mt.kratki, mt.odnosniki, mt.xy, mt.wz, drogi], mapa: mt };
 }
 
 // ─── pokrycie terenu ────────────────────────────────────────────────────────────────────────────────────────────────
 const mieszanka = (c) => vec3(...c);
 
 /** rgb — barwa (albedo, liniowo), a — .5 + .5 · skała − .5 · las: z czego składa się szczegół z bliska. */
-function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka, odRzeki }) {
+function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka, odRzeki }) {
   // Drobny szum znika, gdy oczko okna go nie niesie.
   const sz = (l, sol, od = 1.6) => lf(szumTSL(X, D, l, sol).mul(smoothstep(.42 * od, 1.1 * od, oczko.div(1.2585 * (1 << l) / 3)).oneMinus()));
   const st = lf(spad.length()), wys = lf(h.sub(60));
   const n16 = sz(15, 11), n14 = sz(13, 12), n12 = sz(12, 13), n11 = sz(11, 14), n10 = sz(10, 15), n9 = sz(9, 16), n8 = sz(8, 17), n7 = sz(7, 18), n6 = sz(6, 19), n5 = sz(5, 20);
-  const wilg = lf(n16.mul(.55).add(n14.mul(.3)).add(n12.mul(.15)));
+  // Kraina: inna pogoda po każdej stronie pasm gór. Granice falują z szumem, więc nie widać linii.
+  const K1 = vec4(0).toVar(), cieplo = float(0).toVar(), xs = lf(float(X).add(n16.mul(60000)).add(n14.mul(24000)));
+  KRAINY.forEach((k) => {
+    const j = (km) => km * 1000 / jednostka, w = (od, do_) => smoothstep(j(od - 70), j(od + 70), xs).mul(smoothstep(j(do_ + 70), j(do_ - 70), xs)), O = ILE_JEDN * jednostka / 1000, waga = lf(k.do > O ? w(k.od, k.do).add(w(k.od - O, k.do - O)) : w(k.od, k.do));
+    K1.addAssign(vec4(k.wilgoc, k.las, k.bor, k.pola).mul(waga)); cieplo.addAssign(waga.mul(k.cieplo));
+  });
+  const wilg = lf(n16.mul(.55).add(n14.mul(.3)).add(n12.mul(.15)).add(K1.x));
 
   // Barwy to prawdziwe odbicie (łąka ok. 20%, las 10%, skała 25%): przy samym świetle Ziemi każdy ułamek widać.
   // Łąki: od suchych, płowych po soczyste.
@@ -176,15 +184,18 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka, odR
 
   // Pola: okolice o wspólnym kierunku miedz, działki o różnych uprawach.
   const pole = polaUprawne(X, D, oczko, wilg);
-  const rolne = lf(smoothstep(.075, .028, st).mul(smoothstep(620, 330, wys.add(n12.mul(180)))).mul(smoothstep(-.16, .10, n14.mul(.8).add(n12.mul(.45)).add(n16.mul(.25)))).mul(smoothstep(3, 14, wys)));
+  const rolne = lf(smoothstep(.075, .028, st).mul(smoothstep(620, 330, wys.add(n12.mul(180)))).mul(smoothstep(-.16, .10, n14.mul(.8).add(n12.mul(.45)).add(n16.mul(.25)).add(K1.w))).mul(smoothstep(3, 14, wys)));
   const grunt = mix(laka, pole.rgb, rolne.mul(.94)).toVar();
 
+  grunt.mulAssign(mix(vec3(1), mix(vec3(.80, 1.02, 1.04), vec3(1.26, 1.04, .72), cieplo.mul(.5).add(.5)), clamp(cieplo.abs().mul(1.7), 0, 1)));
+
   // Las: zwarte kompleksy o czytelnym brzegu, na stokach i słabszej glebie. Przy polach brzeg biegnie miedzą.
-  const chce = lf(n14.mul(-.42).add(n12.mul(.42)).add(n11.mul(.30)).add(n10.mul(.20)).add(n9.mul(.12)).add(n8.mul(.07)).add(n7.mul(.04)).add(smoothstep(.03, .16, st).mul(.42)).add(wilg.mul(.18)).sub(.13));
+  const chce = lf(n14.mul(-.42).add(n12.mul(.42)).add(n11.mul(.30)).add(n10.mul(.20)).add(n9.mul(.12)).add(n8.mul(.07)).add(n7.mul(.04)).add(smoothstep(.03, .16, st).mul(.42)).add(wilg.mul(.18)).add(K1.y).sub(.13));
   const granica = lf(wys.sub(1980).sub(n11.mul(360)).sub(n9.mul(190)).sub(n7.mul(110)));      // górna granica lasu
-  const brzegLasu = lf(clamp(oczko.div(900), .025, .22));
+  // Z orbity pojedyncze lasy zlewają się w odcień krainy. Inaczej robi się z nich wzorek z cętek.
+  const brzegLasu = lf(clamp(oczko.div(900), .025, .22).add(smoothstep(500, 2600, oczko).mul(.55)));
   const las = lf(smoothstep(brzegLasu.negate(), brzegLasu, chce.sub(rolne.mul(.10))).mul(smoothstep(120, -160, granica)).mul(smoothstep(1.28, .92, st.add(n7.mul(.2)))).mul(smoothstep(2, 9, wys)));
-  const iglasty = lf(smoothstep(500, 1250, wys.add(n12.mul(420)).add(n9.mul(130))));
+  const iglasty = lf(smoothstep(500, 1250, wys.add(n12.mul(420)).add(n9.mul(130)).add(K1.z.mul(800))));
   const bor = mix(mieszanka([.050, .080, .027]), mieszanka([.030, .051, .026]), iglasty).mul(n9.mul(.22).add(n7.mul(.24)).add(n5.mul(.42)).add(1)).toVar();
   grunt.assign(mix(grunt, bor, las));
 
@@ -212,8 +223,17 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka, odR
   grunt.assign(mix(grunt, mix(mieszanka([.78, .825, .88]), mieszanka([.60, .735, .84]), lod.mul(n8.mul(.5).add(.5))), snieg));
 
   // Osady i drogi. Śnieg i skała ich nie przykryją, bo stoją nisko, a woda płynie pod mostem.
-  const os = osadyTSL(osady, X, D, oczko, jednostka, vec3(n8, n6, n5));
+  const os = drogiTSL(drogi, X, D, oczko, jednostka);
   grunt.assign(mix(grunt, os.kolor.mul(n6.mul(.10).add(1)), os.krycie));
+
+  // Dno wykopu pod torem: ubity żwir z pasem technicznym po obu stronach szyny.
+  const odToru = lf(abs(float(D).mul(jednostka).sub(D_TORU)));
+  const wylot = float(0).toVar();      // światło z wnętrza tunelu pada na wykop przed portalem
+  If(odToru.lessThan(5000), () => { wylot.assign(exp(min(torWTerenie(jednostka).wTunelu(X), 0).div(1500)).mul(smoothstep(4200, 900, odToru)).mul(.62)); });
+  If(odToru.lessThan(T_.pol + 40), () => {
+    const dno = lf(smoothstep(46, 10, abs(h.sub(torWTerenie(jednostka).os(X).add(T_.dno))))), pas = lf(smoothstep(14, 6, abs(odToru.sub(1240)).sub(26)));
+    grunt.assign(mix(grunt, mix(vec3(.190, .180, .162).mul(n7.mul(.16).add(n5.mul(.16)).add(1)), vec3(.105, .104, .102), pas), dno));
+  });
 
   // Brzegi: piasek przy spokojnej wodzie, kamień tam, gdzie zbocze schodzi stromo.
   const sd = lf(k.x.sub(.5).mul(8).mul(oczko)), glebia = lf(k.z.mul(k.z).mul(250));
@@ -233,7 +253,7 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, osady, jednostka, odR
   grunt.assign(mix(grunt, wodna, wWodzie));
   const skalne = lf(max(naSkale.mul(os.krycie.oneMinus()), plaza.mul(.3)).mul(snieg.oneMinus().mul(.7).add(.3)));
   const wynik = vec4(grunt, clamp(skalne.mul(.5).sub(las.mul(os.krycie.oneMinus()).mul(.5)).add(.5), 0, 1).mul(wWodzie.oneMinus()).add(wWodzie.mul(.5)));
-  return { wynik, swiatlo: max(os.swiatlo, pole.a.mul(rolne).mul(las.oneMinus()).mul(os.krycie.oneMinus())).mul(wWodzie.oneMinus()), zabudowa: os.zabudowa };
+  return { wynik, swiatlo: max(max(os.swiatlo, wylot), pole.a.mul(rolne).mul(las.oneMinus()).mul(os.krycie.oneMinus())).mul(wWodzie.oneMinus()) };
 }
 
 // Okolice co ok. 10 km (najbliższy z rozrzuconych środków) mają własny kierunek i rozmiar działek.

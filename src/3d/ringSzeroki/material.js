@@ -1,7 +1,7 @@
 // MATERIAŁ LĄDU. Wierzchołek stawia płat na obręczy z okien wysokości, piksel czyta gotowy wygląd (`wypiekLadu.js`)
 // i dokłada to, czego okno nie niesie: światło, wodę i szczegół z bliska. Dwie burty i spód rysuje ten sam graf.
 import { MeshBasicNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, normalize, sin, smoothstep,
+import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, normalize, sin, smoothstep,
   texture, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
 import { pozycjaWzglOka, cienCialUniforms } from '../slonce/cienCial.js';
@@ -10,7 +10,9 @@ import { getBeltMedium } from '../asteroids/beltMedium.js';
 import { LICO, PLECY, GORA, DOL } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
 import { BOK, L_DO, L_SIATKI_DO, PLAT } from '../../game/ringSzeroki/okna.js';
-import { lf, li, l2 } from './terenTSL.js';
+import { D_TORU, TUNEL_LADU as T_ } from '../../game/tor21/profilToru.js';
+import { lf, li, l2, torWTerenie } from './terenTSL.js';
+import { przezPowietrze, rozproszenie } from './powietrze.js';
 import { faleLadu, nurtRzeki, swiatloWody } from './woda.js';
 
 const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
@@ -23,7 +25,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
   m.name = 'Terra Nova: ląd i burty';
   const U = {
     oko: uniform(new Vector2(), 'ivec2'), reszta: uniform(new Vector2()),       // część całkowita i reszta położenia oka [jednostki]
-    baza: uniform(new Vector2(1, 0)), wys: uniform(0), czas: uniform(0), lMin: uniform(L_DO), przesuniecie: uniform(new Vector2()),      // przesuwa listę domów między przebudowami
+    baza: uniform(new Vector2(1, 0)), wys: uniform(0), czas: uniform(0), powietrze: uniform(0), lMin: uniform(L_DO),
     granice: uniformArray(Array.from({ length: L_SIATKI_DO + 1 }, () => new Vector4()), 'vec4').setName('ladGranice')
   };
   const vLad = varyingProperty('vec4', 'vLadTN');       // styczna i w głąb względem oka [jednostki], wysokość [m], rodzaj
@@ -97,6 +99,16 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const sciana = normalize(dFdx(P).cross(dFdy(P)).add(1e-12)).toVar();
     const wiekszy = lf(max(px, py)), mniejszy = lf(max(min(px, py), .001)), piksel = lf(wiekszy.mul(mniejszy).sqrt().mul(JED)).toVar();
     const wierzch = lf(rodzaj.lessThan(.5).select(float(1), float(0)));
+
+    // Światło tunelu: siatka gruntu rozpina się między dnem wykopu a skałą nad stropem i zasłoniłaby wjazd. W przekroju rury jej nie ma.
+    const wPoprzek = lf(abs(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED).sub(D_TORU)));
+    If(wPoprzek.lessThan(T_.pol - 6).and(rodzaj.lessThan(.5)), () => {
+      const tor = torWTerenie(JED), X = li(U.oko.x.add(int(floor(pol.x))).bitAnd(int(ILE_JEDN - 1))), zapas = lf(max(piksel.mul(40), 260).add(max(abs(pol.x), abs(pol.y)).div(90)));
+      If(tor.wTunelu(X).greaterThan(zapas.negate()), () => {
+        const nadOsia = lf(h.sub(tor.os(X))), luk = lf(wPoprzek.div(T_.pol)), strop = lf(max(luk.mul(luk).oneMinus(), 0).sqrt().mul(T_.strop - 150).add(150));
+        Discard(nadOsia.greaterThan(T_.dno + 6).and(nadOsia.lessThan(strop)));
+      });
+    });
 
     // Osie obręczy w miejscu piksela.
     const kat = lf(pol.x.mul(JED / R)), ck = lf(cos(kat)), sk = lf(sin(kat));
@@ -193,7 +205,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     If(mokro, () => {
       const nadWoda = vec3(1, .96, .88).mul(max(sp, 0).mul(1.48).mul(dzien).mul(cienGor)).add(swiatloPlanety(P, pion)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(cienGor.mul(.35).add(.65)));
       const osie = { pion, wzdluz, wGlab, slonce, r: R + LICO, d: lf(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED)), szer: GORA - DOL };
-      wynik.assign(mix(wynik, swiatloWody({ P, V, osie, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale }), woda));
+      wynik.assign(mix(wynik, swiatloWody({ P, V, osie, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale, faktura: tekstury.grunt }), woda));
     });
 
     // Latarnie ulic i dróg: plamy światła na jezdni, gasną w pełnym dniu.
@@ -204,8 +216,13 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const H = 7000, dh = lf(U.wys.sub(h)), e1 = lf(exp(h.max(-500).div(-H))), e0 = lf(exp(clamp(U.wys, -500, 200000).div(-H)));
     // Na dalekim łuku obręczy promień wychodzi w próżnię: liczy się tylko odcinek przy samym celu.
     const slup = lf(min(odl.mul(abs(dh).greaterThan(40).select(e1.sub(e0).mul(H).div(dh), e1)), e1.mul(H).div(max(dot(V, pion), .004)))), mgla = lf(exp(max(slup, 0).div(-240000)).oneMinus().mul(wierzch));
-    const swiatloMgly = vec3(.075, .105, .150).mul(dzien).add(odbite.mul(.22));
-    wynik.assign(mix(wynik, swiatloMgly, mgla));
+    const swiatloMgly = vec3(.075, .105, .150).mul(dzien).add(odbite.mul(.22)), bezPowietrza = mix(wynik, swiatloMgly, mgla).toVar();
+    // Próba z powietrzem: prawdziwe rozproszenie zamiast lekkiego zblednięcia. Wyłączone kosztuje jedno porównanie.
+    If(U.powietrze.greaterThan(0), () => {
+      const s = rozproszenie({ slup: max(slup, 0), R: V.negate(), slonce, dzien, sp, ziemia: odbite });
+      bezPowietrza.assign(mix(bezPowietrza, wynik.mul(mix(vec3(1), przezPowietrze(sp).mul(1.25), dzien.mul(.75))).mul(s.zostaje).add(s.swiatlo), U.powietrze.mul(wierzch)));
+    });
+    wynik.assign(bezPowietrza);
 
     // Ośrodek pasa wypełnia zmienny wycinek tekstury. Pełny filtr B-spline wymaga
     // dwóch kolumn zapasu. Wygaszamy pył przed brzegiem, bez próbek spoza wycinka.

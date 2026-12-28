@@ -59,9 +59,13 @@ paths:
   Można też wystartować od razu na zjeździe (`tor('start', L.start)`, F9) lub na rondzie (`L.rondo.s0`). E ustawia kierunek z tablicy. Bez wyboru tor główny mija rondo
   przy 90 km/s. Na pełną pętlę wybierz E na dojeździe do ronda i ponownie E na samym rondzie. S zatrzymuje, drugie S na postoju na głównym uruchamia okręt i unosi go o 420 m.
 - `lad21.js` liczy metry po osi szyny, wraz z krzywizną walca. Odcinek 5 wyprowadza z dawnej Struny nad pasami i przechyla na ląd. 6 to zamknięty tor główny na z = −75 km.
+- PROFIL TORU GŁÓWNEGO (decyzja użytkownika 2026-12-28: „wysoko tam gdzie musi być wysoko, tunel tam gdzie wymagany tunel”): `profilToru.js` podaje wysokość osi nad zerem lądu dla każdego miejsca, a liczby stoją w `profilGlownego.js`,
+  który układa wypiek terenu. Równina 2000 m (spód toru ok. 0,9 km nad gruntem), morze i wyżyna 2920 m, miasta tunelem 1650 m pod zerem z portalami 25 km od środka, góry tunelem na wylot na poziomie równiny, małe jeziora niską estakadą.
+  Spadek najwyżej 2,8°, podjazd co najmniej 60 km. Przy zjeździe z portu, rondzie i powrocie odnogi tor jest poziomy na 2000 m: tam, i tylko tam, dochodzą inne odcinki.
+  Miejsce na ringu i droga szyny to nie ta sama liczba: przeliczaj przez `glowny.zRingu(s)` i `glowny.naRing(u)`. W tunelu (`wTunelu`) rdzeń nie przyjmuje zejścia z platformy.
   7–9 to dojazd, pełne rondo 4,6 km niżej (12 km/s) i powrót. 16 współdzieli z rondem pierwszą ćwiartkę, potem przechodzi przez przełęcz, obiega dolną krawędź
   po łuku R = 13,5 km, idzie po plecach i wraca drugim takim łukiem. Kierunek i przechył przy pionowym dziobie czytaj z całej ramy. Droga bez końcowej stacji ma `zostalo = Infinity`.
-- `szynyLadu.js` korzysta z szyn i kila wirażu. Na głównym jedno wygięcie i przęsła widoczne do 440 km od oka. Na łącznikach skraca modele, aż odchyłka krawędzi spadnie poniżej 1 m.
+- `szynyLadu.js` korzysta z szyn i kila wirażu. Na głównym poziome przęsła mają jedno wspólne wygięcie, przęsła podjazdów własne, a miejsca wszystkich leżą w tablicy policzonej raz. Widać je do 440 km od oka. Na łącznikach skraca modele, aż odchyłka krawędzi spadnie poniżej 1 m.
   Na odnodze `wezly` wyznaczają styki prostych i łuków, a zarazem końce przęseł. Przed pierwszym węzłem widać tylko wspólną ćwiartkę ronda i na nią przechodzi fala cewek.
   Pule szyn i kila z lądem mają po 220 miejsc, żeby w kadrze ronda zmieścić obie łącznice, koło, tor główny i odnogę.
   `kadrLadu.js` obraca kadr z rigu z poziomu obręczy do pełnej ramy okrętu z obrazu, także pod Altem. Na dojeździe do przewrotu kamera przesuwa się na bok i poszerza pole widzenia. Baza kadru podąża za okrętem z tej samej klatki. Alt wygasza ruch na bok. Na głównym obrót zgadza się z horyzontem t = −1. Gdy okręt się unosi, otwarta płyta zostaje na szynie.

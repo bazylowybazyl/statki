@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MIASTA_RINGU, PRZEJSCIE_MIASTA, doMiasta } from '../src/game/ringSzeroki/miasta.js';
-import { KOLUMN, KRATKA, tabelaOsad } from '../src/game/ringSzeroki/osady.js';
+import { KOLUMN, KRATKA, tabelaDrog } from '../src/game/ringSzeroki/drogi.js';
 import * as THREE from 'three/webgpu';
 import { MAPA_LADU } from './helpers/ladRingu.mjs';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
@@ -16,7 +16,7 @@ import { wypiekLadu } from '../src/3d/ringSzeroki/wypiekLadu.js';
 const O = { ladRingu: { r: 6721000, kat: 1.0044487790733476, seed: 20261213 } }, lad = utworzLad(O), JED = lad.jednostka;
 
 async function karta() {
-  const okna = oknaLadu(lad), W = wypiekLadu(lad, MAPA_LADU, okna, tabelaOsad(lad)), A = atrapaGpu({ szer: 64, wys: 64 });
+  const okna = oknaLadu(lad), W = wypiekLadu(lad, MAPA_LADU, okna, tabelaDrog(lad)), A = atrapaGpu({ szer: 64, wys: 64 });
   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
   await renderer.init();
   const m = MAPA_LADU, pas = 8192;
@@ -53,25 +53,26 @@ test('kernel karty i rdzeń dają tę samą wysokość i to samo lustro na góra
         const r = Math.abs(h1 - c.h);
         maks = Math.max(maks, r); n++;
         if (c.woda > 0) woda++;
-        if (Math.abs(c.woda) > .5 && c.rzeka > 2 * oczko) assert.equal(k1[0] > .5, c.woda > 0, 'brzeg jeziora i morza w tym samym miejscu');
-        assert.ok(r < .6, `s ${s / 1000} km, poziom ${l}: karta ${h1}, rdzeń ${c.h}`);
+        if (Math.abs(c.woda) > .5 && c.rzeka > 2 * oczko) assert.equal(k1[0] > .5, c.woda > 0, `brzeg jeziora i morza w tym samym miejscu, s ${s} d ${D} poziom ${l} woda ${c.woda} rzeka ${c.rzeka} X ${(((i * 2 ** l) % ILE_JEDN) + ILE_JEDN) % ILE_JEDN} karta ${k1} ${h1} ${c.h}`);
+        assert.ok(r < .6, `s ${s / 1000} km, X ${(((i * 2 ** l) % ILE_JEDN) + ILE_JEDN) % ILE_JEDN} D ${D}, poziom ${l}: karta ${h1}, rdzeń ${c.h}, rzeka ${c.rzeka}`);
       }
     }
   }
   assert.ok(n > 1500 && woda > 100, `${n} próbek, ${woda} w wodzie`);
 });
 
-test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy jest wysoka poza przełęczami', () => {
+test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy trzyma ląd i wodę poza przełęczami', () => {
   const Z = {}, c = {};
   for (let k = 0; k < 6000; k++) {
     const p = lad.przekroj(k * 7039.7), d = (k * 5381.3) % 145000;
     lad.zarys(p, d, Z); lad.probka(p, d, c);
     assert.ok(c.h <= Z.gora, `s ${k * 7.04}, d ${d}: ${c.h} ponad ${Z.gora}`);
-    assert.ok(c.h > -5 && c.h < 8100);
+    assert.ok(c.h > (Math.abs(d - 75000) < 7000 ? -2800 : -5) && c.h < 8100);      // pod miastami tor schodzi w wykop
   }
+  // Krawędź zamyka ściana konstrukcji. Ląd ma przy niej wzgórza, nad oceanem wał, a na odcinku wzorcowym góry.
   for (let s = 0; s < lad.obwod; s += 41300) {
     const p = lad.przekroj(s), h = lad.probka(p, 0, c).h;
-    if (p.przelecz === 0 && Math.abs(s - 2465300) > 40000 && doMiasta(s / 1000, lad.obwod / 1000) > PRZEJSCIE_MIASTA + 5) assert.ok(h > 3700 && h < 8000, `krawędź na km ${s / 1000}: ${h}`);
+    if (p.przelecz === 0 && Math.abs(s - 2465300) > 40000 && doMiasta(s / 1000, lad.obwod / 1000) > PRZEJSCIE_MIASTA + 5) assert.ok(h > (s > 4.6e6 && s < 5.15e6 ? 3700 : 300) && h < 8000, `krawędź na km ${s / 1000}: ${h}`);
     if (p.przelecz === 1) assert.ok(h < 2000);
   }
 });
@@ -126,9 +127,9 @@ test('okna: po dowolnym locie w pamięci leży ten sam ląd co po przeliczeniu o
   }
 });
 
-test('pod czterema miastami i na całej ich szerokości ląd jest niski, bez jezior, morza i własnych osad', () => {
-  const q = {}, T = tabelaOsad(lad), km = lad.obwod / 1000;
-  assert.deepEqual(MIASTA_RINGU.map((m) => m.s), [41329, 2040, 5500, 14900]);
+test('pod czterema miastami i na całej ich szerokości ląd jest niski, bez jezior, morza i lokalnych dróg', () => {
+  const q = {}, T = tabelaDrog(lad), km = lad.obwod / 1000;
+  assert.deepEqual(MIASTA_RINGU.map((m) => m.s), [41329, 3000, 5500, 14900]);
   for (const m of MIASTA_RINGU) {
     let n = 0, stojacej = 0, naj = 0;
     for (let s = m.s - m.pol; s <= m.s + m.pol; s += 1.7) for (let d = .6; d < 145; d += 2.3) {
@@ -138,5 +139,5 @@ test('pod czterema miastami i na całej ich szerokości ląd jest niski, bez jez
     assert.ok(naj < 700, `${m.id}: najwyżej ${naj} m`);
     assert.ok(stojacej < n * .002, `${m.id}: ${stojacej} z ${n} punktów w stojącej wodzie`);
   }
-  for (let k = 0; k < T.length; k += 8) if (T[k + 2]) { const s = ((k / 8 % KOLUMN) * KRATKA + T[k]) * lad.jednostka / 1000; assert.ok(doMiasta(s, km) >= 4, `osada na km ${s}`); }
+  for (let k = 0; k < T.length; k += 8) if (T[k + 2]) { const s = ((k / 8 % KOLUMN) * KRATKA + T[k]) * lad.jednostka / 1000; assert.ok(doMiasta(s, km) >= 4, `skrzyżowanie na km ${s}`); }
 });

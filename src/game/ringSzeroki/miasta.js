@@ -1,9 +1,10 @@
 // MIEJSCA POD MIASTA na szerokim ringu (czyste). Miasto zajmuje całą szerokość obręczy, wzór: docs/nowa-gra/KONTRAKT-miasta-ringu-2026-12-27.md.
 // Teren pod nimi jest niski i spokojny, bez gór, morza i własnych osad. Po zmianie listy puść wypiek (`scripts/ring-teren/wypiek.mjs`).
-/** s — środek, pol — połowa długości [km od R01, w stronę ruchu w kanale]. Wojskowe stoi 900 km przed portem i tam zaczyna się gra. */
+/** s — środek, pol — połowa długości [km od R01, w stronę ruchu w kanale]. Wojskowe stoi 900 km przed portem i tam zaczyna się gra.
+ * Rondo (km 2040) i bramy odnogi (2060 i 2470) zostają bez miasta. */
 export const MIASTA_RINGU = [
   { id: 'wojsko', nazwa: 'wojsko', s: 41329, pol: 60 },
-  { id: 'przemysl', nazwa: 'przemysł', s: 2040, pol: 60 },
+  { id: 'przemysl', nazwa: 'przemysł', s: 3000, pol: 60 },
   { id: 'rolnictwo', nazwa: 'rolnictwo', s: 5500, pol: 60 },
   { id: 'nauka', nazwa: 'nauka', s: 14900, pol: 60 }
 ];

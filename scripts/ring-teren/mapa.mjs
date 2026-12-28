@@ -1,7 +1,8 @@
 // Składa mapę lądu: układ → erozja na coraz gęstszej siatce → dna mórz i jezior → rzeki → tablice gry.
 import { siatkaErozji, erozja, osypywanie, zagesc, splyw } from './erozja.mjs';
-import { OBWOD, POZIOM_MORZA, szum, woda, wypietrzanie } from './uklad.mjs';
+import { OBWOD, POZIOM_MORZA, rdzenPasma, szum, woda, wypietrzanie, wzor } from './uklad.mjs';
 import { wyznaczRzeki } from './rzeki.mjs';
+import { zapiszProfil } from './profil-toru.mjs';
 import { KROK_H, ZERO_H, pustaMapa } from '../../src/game/ringSzeroki/mapa.js';
 
 export const WEZLY = 65536, RZEDY = 228;
@@ -44,19 +45,42 @@ export function zbudujMape({ x0 = 0, nx = WEZLY, kroki = [160, 60, 26], mow = ()
     const i = y * S.nx + x, s = (x0 / 4 + x) * S.krok / 1000, d = y * S.krok / 1000;
     S.z[i] = POZIOM_MORZA + 20 + S.ks[i] * (1700 + 1300 * szum(s, d, 14, 5) + 800 * szum(s, d, 7, 6));
   }
-  erozja(S, kroki[0], 900); osypywanie(S, 6, .8); mow('siatka 2,6 km');
+  zGrzbietem(S, x0 / 4, kroki[0], 900, 16); osypywanie(S, 6, .8); mow('siatka 2,6 km');
   S = zagesc(S, RZEDY / 2); wypelnij(S, x0 / 2);
-  erozja(S, kroki[1], 700); osypywanie(S, 5, .85); mow('siatka 1,3 km');
+  zGrzbietem(S, x0 / 2, kroki[1], 700, 10); osypywanie(S, 5, .85); mow('siatka 1,3 km');
   S = zagesc(S, RZEDY); wypelnij(S, x0); napelnijJeziora(S);
-  erozja(S, kroki[2], 520); osypywanie(S, 8, .95);
+  zGrzbietem(S, x0, kroki[2] - 5, 520, 5); erozja(S, 5, 300); pasToru(S, x0, .94); osypywanie(S, 8, .95);
   splyw(S); mow('siatka 644 m');
   brzegiObreczy(S, x0);
   splyw(S);
+  const profil = nx === WEZLY ? zapiszProfil(S, mow) : null;
   const rzeki = wyznaczRzeki(S, x0); mow(`rzeki: ${rzeki.odcinki} odcinków, do ${rzeki.maks} w kratce`);
   const m = zapisz(S, x0);
   Object.assign(m, rzeki);
   return { m, S };
 }
+
+/**
+ * Tor główny w terenie, zanim powstanie jego profil. W rdzeniu pasma gór dolina nie przecina trasy: stoi tam zwarty grzbiet, więc tunel idzie
+ * na wylot od jednego portalu do drugiego. Poza rdzeniem tor biegnie doliną, która kończy się ścianą z portalem. Odcinek wzorcowy zostaje, jaki był.
+ */
+function pasToru(S, x0, sila) {
+  const u = {}, km = S.krok / 1000, y0 = Math.floor(12 / km), y1 = Math.ceil(102 / km);
+  for (let x = 0; x < S.nx; x++) { const s = (x0 + x) * km, wz = wzor(s); if (wz > .5) continue;
+    // Przy rondzie łącznice schodzą między torem a kołem, więc niski pas sięga aż do nich.
+    const lacznice = gladko(1810, 1850, s) * (1 - gladko(2190, 2230, s)), dolny = 75 - 45 * lacznice, gorny = 75 + 13 * lacznice; for (let y = y0; y <= y1; y++) {
+    const i = y * S.nx + x, d = y * km, bok = Math.max(0, d - gorny, dolny - d); if (S.poziom[i] === S.poziom[i]) continue;
+    rdzenPasma(s, d, u);
+    const nier = szum(s, d, 13, 621), gran = 1 - Math.abs(szum(s, d, 8, 622)) * 2, r = 380;
+    const dno = u.rdzen * u.h * (3350 + 620 * nier + 520 * gran) * (1 - gladko(3.5, 19 + 5 * nier, bok)) * sila;
+    const pulap = 560 + 160 * nier + (330 + 170 * gran) * Math.max(0, bok - 3.2 - 1.8 * nier - 1.1 * szum(s, d, 5, 623)) + 9000 * Math.max(u.rdzen, wz * 2);
+    let h = S.z[i]; h = h > dno + r ? h : h < dno - r ? dno : h + (dno + r - h) ** 2 / (4 * r);
+    S.z[i] = h < pulap - r ? h : h > pulap + r ? pulap : h - (h - pulap + r) ** 2 / (4 * r);
+  } }
+}
+
+/** Erozja, w której grzbiet pod tunelem wraca co kilka kroków. Rzeki układają się wtedy po obu jego stronach, zamiast zalewać dolinę za zaporą. */
+function zGrzbietem(S, x0, ile, tempo, co) { for (let k = 0; k < ile; k += co) { pasToru(S, x0, 1.12); erozja(S, Math.min(co, ile - k), tempo); } pasToru(S, x0, 1.12); }
 
 /** Grań na samej krawędzi (ściana obręczy) poza przełęczami, sufit szczytów, płaski plac ronda. */
 function brzegiObreczy(S, x0) {
@@ -65,15 +89,23 @@ function brzegiObreczy(S, x0) {
     const i = y * S.nx + x, d = y * km;
     if (S.poziom[i] === S.poziom[i]) continue;
     const s = (x0 + x) * km;
+    if (d > 143.2 && poblizeWody(S, x)) S.z[i] = Math.max(S.z[i], 300 + 190 * (1 + szum(s, 3, 9, 614)) * gladko(143.2, 144.6, d));      // wał nad oceanem od strony portu
     if (d < 9 || S.z[i] > 6900) {
       wypietrzanie(s, d, u);
-      // Grzebień krawędzi: szczyty i przełęcze co kilka kilometrów, najniżej 4,3 km.
+      // Krawędź zamyka ściana konstrukcji. Ląd ma przy niej wzgórza, nad oceanem wąski wał, a na wzorcu grzebień szczytów.
       const g1 = 1 - Math.abs(szum(s, 3, 11, 611)) * 2, g2 = 1 - Math.abs(szum(s, 3, 4.6, 612)) * 2;
-      const min = (4420 + 1050 * Math.max(0, .62 * g1 + .38 * g2)) * (1 - gladko(.5, 4.6 + 1.6 * szum(s, 1, 7, 613), d)) * (1 - u.przelecz) * (1 - u.miasto), h = S.z[i], r = 420;
+      const ocean = u.wzor < .5 && poblizeWody(S, x), wys = ocean ? 420 + 260 * Math.max(0, g1) : u.wzor > .5 ? 4420 + 1050 * Math.max(0, .62 * g1 + .38 * g2) : 1150 + 620 * Math.max(0, .62 * g1 + .38 * g2);
+      const min = wys * (1 - gladko(.5, (ocean ? 1.7 : 4.6) + 1.6 * szum(s, 1, 7, 613), d)) * (1 - u.przelecz) * (1 - u.miasto), h = S.z[i], r = 420;
       S.z[i] = h > min + r ? h : h < min - r ? min : h + (min + r - h) ** 2 / (4 * r);
       if (S.z[i] > 6900) S.z[i] = 6900 + 900 * (1 - Math.exp(-(S.z[i] - 6900) / 900));
     }
   }
+}
+
+/** Czy w tej kolumnie woda dochodzi w pobliże krawędzi: dolnej (do 6 km) albo górnej (od 139 km). */
+function poblizeWody(S, x) {
+  const km = S.krok / 1000, w = (od, do_) => { for (let y = Math.floor(od / km); y < Math.min(S.ny, do_ / km); y++) if (S.poziom[y * S.nx + x] === S.poziom[y * S.nx + x]) return true; return false; };
+  return w(0, 6) || w(139, 145);
 }
 
 function zapisz(S, x0) {

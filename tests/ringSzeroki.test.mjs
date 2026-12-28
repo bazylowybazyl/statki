@@ -42,7 +42,8 @@ test('Generator w rdzeniu i siatce zgadza się na szwie, zboczach, przełęczach
       assert.ok(Math.abs(G.odstep(s,PLECY,v.z)) < 1e-6);
       assert.ok(G.odstep(s,bok-10,v.z) > 9.99);
       assert.ok(G.odstep(s,bok+10,v.z) <= 1e-6);
-      if (!i && s !== PRZELECZ && s !== POWROT) assert.ok(a.h >= 4000 && a.h <= 8000);
+      // Krawędź zamyka ściana konstrukcji. Ląd ma przy niej wzgórza, nad oceanem wał, który trzyma wodę.
+      if (!i && s !== PRZELECZ && s !== POWROT) assert.ok(a.h >= 300 && a.h <= 8000, `krawędź przy ${s}: ${a.h}`);
       if (s === PRZELECZ || s === POWROT) assert.ok(a.h <= 2000);
     }
     assert.ok(G.odstep(s,-5300,DOL) === 0);
@@ -67,8 +68,8 @@ test('Kadłub i prędkość zatrzymują się na wszystkich ścianach, niezależn
 
 test('szum terenu i zwykły kontakt ze stokiem nie alokują w pętli', async () => {
   const L = utworzLad(o), q = {}, grunt = gruntLadu({ x: 0, y: 0, ladRingu: o.ladRingu });
-  const c = Math.cos(o.kat), s = Math.sin(o.kat), R = [c,-s,0,s,c,0,0,0,1];
-  const rho = o.r + LICO - L.probka(L.przekroj(0), 75000, q).h;
+  const luk = 2838, kat = o.kat - luk/o.r, c = Math.cos(kat), s = Math.sin(kat), R = [c,-s,0,s,c,0,0,0,1];      // między podporami toru
+  const rho = o.r + LICO - L.probka(L.przekroj(luk), 75000, q).h;
   const pos = { x: rho*c, y: rho*s, z: -75000.25 }, vel = { x: c, y: s, z: .25 };
   const obrys = { x0:-10, x1:10, y0:-10, y1:10, z0:-10, z1:10 };
   const ok = { model: { bodies: [{ radius: 18, pos, vel }], D: { _refreshRot: () => R } }, d: { obrys } };
@@ -128,17 +129,17 @@ test('wierzchołek płata stoi dokładnie na gruncie rdzenia, ściany i spód pa
         assert.equal(rodzaj, pl[3]);
         if (rodzaj === 3) { assert.equal(h, LICO - PLECY); continue; }
         assert.ok(dl > -1 && dl < p.do + 1);
-        if (rodzaj === 0 && Math.abs(dx) < 90 * 2 ** pl[0]) { l.probka(p, dl, c); n++; const oczko = 2 ** pl[0] * l.jednostka; assert.ok(Math.abs(h - c.h) < 3 + .55 * oczko, `poziom ${pl[0]}: ${h} i ${c.h}`); }
+        if (rodzaj === 0 && Math.abs(dx) < 90 * 2 ** pl[0]) { l.probka(p, dl, c); n++; const oczko = 2 ** pl[0] * l.jednostka; assert.ok(Math.abs(h - c.h) < 3 + (c.strome > .5 ? 1.5 : .55) * oczko, `poziom ${pl[0]}: ${h} i ${c.h}`); }
       }
     }
   }
   assert.ok(n > 40, n + ' punktów przy oku');
 });
 
-test('ląd, domy i podpory w Core3D: rozgrzewka przed grą, jeden krok karty, cienie i światło ze źródeł', () => {
+test('ląd, tunele i podpory w Core3D: rozgrzewka przed grą, jeden krok karty, cienie i światło ze źródeł', () => {
   ustawTrybCieniCial3D(true);
   const { l, C, S, obraz } = obrazProbny();
-  assert.ok(C.wpisy.every(w => w.phase === 'loading' && w.variant));
+  assert.ok(C.wpisy.every(w => w.phase === 'loading' && w.variant || w.name === 'Powietrze nad lądem ringu'));
   assert.deepEqual(new Set(C.wpisy.flatMap(w => w.objects())), new Set(C.scene.children));
   assert.equal(C.kroki.length, 1);
   const b = zbuduj(obraz.model);

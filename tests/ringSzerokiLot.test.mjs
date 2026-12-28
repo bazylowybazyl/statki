@@ -7,7 +7,7 @@ import { krokKamery, utworzKamere } from '../src/gra/kamera.js';
 import { ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
 import { DOL, GORA, LICO, PLECY } from '../src/game/ringSzeroki/wymiary.js';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
-import { WYS_KILA, filary, odsuniecieNogi, wymiarNogi } from '../src/game/ringSzeroki/podpory.js';
+import { KORONA, filary, promienTrzonu } from '../src/game/ringSzeroki/podpory.js';
 import { bazaLotuPrzyCiele, roznicaPionu, zawinPion } from '../src/game/ringSzeroki/horyzont.js';
 import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { strefaPlanety, orientacjaStartu } from '../src/okrety-szkielet/lotPlanetarny.js';
@@ -161,19 +161,24 @@ test('trasy z obu stron Ziemi omijają port i całą obręcz, również spod dol
   }
 });
 
-for (const [nazwa, bok, z] of [['z orbity', -203000, -35000], ['znad lądu', LICO - 6000, -75000], ['z pleców', PLECY + 6000, -75000],
+for (const [nazwa, bok, z] of [['z orbity', -203000, -35000], ['znad lądu', LICO - 11000, -75000], ['z doliny', LICO - 6000, -75000], ['z pleców', PLECY + 6000, -75000],
   ['spod dolnej krawędzi', -1000, DOL - 15000]]) test(`Home ${nazwa} kończy podróż przed bramą G0001`, async () => {
   const S = swiat(), { cel, k, kule, r } = S, a = Math.atan2(cel.y, cel.x);
   const p = { x: (r+bok)*Math.cos(a), y: (r+bok)*Math.sin(a), z, kurs: a - Math.PI/2 };
   const sc = await scena(S, p), b = sc.gracz.model.bodies[0];
   assert.ok(sc.powrotDoPlaszczyzny().podroz);
   sc.naped.rozkaz('lec', { id: 'poziom', nazwa: 'Ring', ...punktPowrotu(p, kule, cel) });
-  let poprzedni = { ...b.pos };
+  const wDolinie = nazwa === 'z doliny'; let poprzedni = { ...b.pos }, wolny = false;
   for (let i = 0; i < 180 / DT && !sc.naped.ostatniaPodroz; i++) {
     sc.krok();
-    assert.ok(!przecinaLadRingu(poprzedni, b.pos, k), `${sc.naped.podroz?.etap}, ${JSON.stringify(b.pos)}`);
+    // Start w dolinie leży w obwiedni gór: najpierw trzeba z niej wylecieć w górę, potem już do niej nie wracać.
+    const wLadzie = przecinaLadRingu(poprzedni, b.pos, k);
+    if (!wLadzie) wolny = true;
+    assert.ok(!wolny && wDolinie || !wLadzie, `${sc.naped.podroz?.etap}, ${JSON.stringify(b.pos)}`);
+    if (wDolinie && !wolny) assert.ok(r + LICO - Math.hypot(b.pos.x, b.pos.y) > 3500, 'okręt zszedł ku ziemi');
     poprzedni = { ...b.pos };
   }
+  assert.ok(wolny);
   assert.equal(sc.naped.ostatniaPodroz?.id, 'poziom', sc.naped.podroz?.etap);
   assert.ok(Math.hypot(b.pos.x - cel.x, b.pos.y - cel.y) < NAPED.przylot);
   assert.ok(Math.abs(b.pos.z) < NAPED.przylotZ + 10);
@@ -218,32 +223,30 @@ test('pilot NPC hamuje przed obiema ścianami i spodem, a wezwanie nie stawia ka
   }
 });
 
-test('filary toru na lądzie zatrzymują kadłub z każdej strony, a między nogami jest wolna droga', async () => {
+test('filary toru na lądzie zatrzymują kadłub, a obok i pod niskim wiaduktem jest wolna droga', async () => {
   const S = swiat(20261213), { k, r } = S, sc = await scena(S, { x: r - 30000, y: 0, z: -75000, kurs: 0 }), g = sc.gracz, b = g.model.bodies[0], filar = sc.naped.gruntLadu.filar;
-  const F = filary(utworzLad({ ladRingu: { r, kat: k.ladRingu.kat, seed: k.ladRingu.seed } }))[12], h = 4200, u = (h - F.grunt) / (WYS_KILA - F.grunt), noga = odsuniecieNogi(u);
+  const F = filary(utworzLad({ ladRingu: { r, kat: k.ladRingu.kat, seed: k.ladRingu.seed } })), W = F.find((q) => q?.wysoki && q.lustro > 0), N = F.find((q) => q && !q.wysoki);
   // Ustawia okręt [ds, dd] od środka filara z prędkością vs po obwodzie i vd w głąb, kurs liczony od kierunku jazdy.
-  const ustaw = (ds, dd, wys, kurs, vs, vd) => {
-    const a = k.ladRingu.kat - (F.s + ds) / r, rho = r + LICO - wys, x = rho * Math.cos(a), y = rho * Math.sin(a), z = DOL + F.d + dd, kat = a - Math.PI / 2 + kurs;
+  const ustaw = (P, ds, dd, wys, kurs, vs, vd) => {
+    const a = k.ladRingu.kat - (P.s + ds) / r, rho = r + LICO - wys, x = rho * Math.cos(a), y = rho * Math.sin(a), z = DOL + P.d + dd, kat = a - Math.PI / 2 + kurs;
     g.ustawPoze(x, y, z, kat, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, kat));
     b.vel.x = Math.sin(a) * vs; b.vel.y = -Math.cos(a) * vs; b.vel.z = vd;
-    return a;
   };
-  const gdzie = () => { const a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x); return { ds: r * (k.ladRingu.kat - a) - F.s, dd: b.pos.z - DOL - F.d }; };
-  const dlugosc = g.d.obrys.x1 - g.d.obrys.x0;
-  // Czołem w nogę, wzdłuż obwodu.
-  ustaw(-noga - wymiarNogi(u, 0) - dlugosc / 2 + 60, 0, h, 0, 900, 0);
+  const gdzie = (P) => { const a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x); let ds = r * (k.ladRingu.kat - a) - P.s; ds -= 2 * Math.PI * r * Math.round(ds / (2 * Math.PI * r)); return { ds, dd: b.pos.z - DOL - P.d, a }; };
+  const dlugosc = g.d.obrys.x1 - g.d.obrys.x0, h = W.grunt + .45 * (W.kil - KORONA - W.grunt), trzon = promienTrzonu(.45);
+  // Czołem w trzon, wzdłuż obwodu.
+  ustaw(W, -trzon - dlugosc / 2 + 60, 0, h, 0, 900, 0);
   assert.ok(filar(g)); for (let q = 0; q < 3 && filar(g); q++);
-  const p = gdzie(), a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x);
-  assert.ok(p.ds < -noga - wymiarNogi(u, 0) - dlugosc / 2 + 12, `dziób w nodze: ${p.ds}`);
-  assert.ok(b.vel.x * Math.sin(a) - b.vel.y * Math.cos(a) < 60, 'prędkość w stronę nogi znika');
-  // Burtą w nogę, od strony niziny.
-  ustaw(noga, 700, h, 0, 0, -400); let dotknal = false;
+  const p = gdzie(W);
+  assert.ok(p.ds < -trzon * .9 - dlugosc / 2 + 12, `dziób w trzonie: ${p.ds}`);
+  assert.ok(b.vel.x * Math.sin(p.a) - b.vel.y * Math.cos(p.a) < 60, 'prędkość w stronę filara znika');
+  // Burtą w trzon.
+  ustaw(W, 0, 800, h, 0, 0, -400); let dotknal = false;
   for (let q = 0; q < 200; q++) { b.pos.z -= 5; if (filar(g)) dotknal = true; }
-  assert.ok(dotknal && gdzie().dd > wymiarNogi(u, 1), `burta przeszła przez nogę: ${gdzie().dd}`);
-  // Środkiem między nogami, z dala od ściągów, i obok filara.
-  const nisko = F.grunt + .12 * (WYS_KILA - F.grunt);
-  ustaw(0, 0, nisko, Math.PI / 2, 0, 300); assert.equal(filar(g), false);
-  ustaw(9000, 0, h, 0, 300, 0); assert.equal(filar(g), false);
-  // Ściąg też jest twardy.
-  ustaw(0, 0, F.grunt + .62 * (WYS_KILA - F.grunt), 0, 0, 0); assert.ok(filar(g));
+  assert.ok(dotknal && gdzie(W).dd > trzon * .9, `burta przeszła przez trzon: ${gdzie(W).dd}`);
+  // Między filarami i pod równinnym wiaduktem przelatuje się swobodnie.
+  ustaw(W, 8000, 0, h, 0, 300, 0); assert.equal(filar(g), false);
+  ustaw(N, 2838, 0, N.kil - 420, Math.PI / 2, 0, 300); assert.equal(filar(g), false);
+  // Kwiat pod torem też jest twardy.
+  ustaw(W, 0, 0, W.kil - 200, 0, 0, 0); assert.ok(filar(g));
 });

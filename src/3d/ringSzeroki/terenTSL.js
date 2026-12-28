@@ -1,8 +1,9 @@
 // Generator lądu na karcie: ten sam wzór co `src/game/ringSzeroki/teren.js` (tam opis), adresy w całkowitych jednostkach
 // siatki, więc szum trafia w te same komórki co w double na procesorze. Zmiana tam = zmiana tutaj.
-import { Fn, If, Loop, abs, clamp, cos, exp, float, floor, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, clamp, cos, exp, float, floor, instancedArray, int, ivec2, max, min, mix, sin, smoothstep, sqrt, textureLoad, uint, vec2, vec4 } from 'three/tsl';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
 import { ZLEBY, FALDY, POLKI, RZEKA, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
+import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, tabelaToru } from '../../game/tor21/profilToru.js';
 import { DOL, S_RONDA, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
 
 const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
@@ -39,6 +40,29 @@ export function szumTSL(X, D, l, sol) {
     w.addAssign(gx.mul(a.sub(p)).add(gy.mul(b.sub(r))).mul(p ? u : u.oneMinus()).mul(r ? v : v.oneMinus()));
   }
   return w.mul(1.35);
+}
+
+/** Wysokość osi toru głównego i ile w tym miejscu jest tunelu. Bufor powstaje raz, liczby jak w `profilToru.js`. */
+let torTSL = null;
+export function torWTerenie(jednostka) {
+  if (torTSL) return torTSL;
+  // Jeden bufor: wysokości osi, a za nimi portale parami. Granica wiązań uniformów w materiale lądu jest już blisko.
+  const P = portaleToru(jednostka), ile = Math.max(1, P.length / 2), dane = new Float32Array(PROBEK_TORU + 2 * ile).fill(-1e8); dane.set(tabelaToru()); dane.set(P, PROBEK_TORU);
+  const osie = instancedArray(dane, 'float').setName('ladTor');
+  const LOG = Math.log2(ILE_JEDN / PROBEK_TORU), wsk = (i) => osie.element(i.bitAnd(int(PROBEK_TORU - 1)));
+  torTSL = {
+    os(X) {
+      const i = li(X.shiftRight(uint(LOG))), t = lf(float(X.bitAnd(int((1 << LOG) - 1))).div(1 << LOG)), a = lf(wsk(i.sub(int(1)))), b = lf(wsk(i)), c = lf(wsk(i.add(int(1)))), d = lf(wsk(i.add(int(2))));
+      return lf(b.add(t.mul(.5).mul(c.sub(a).add(t.mul(a.mul(2).sub(b.mul(5)).add(c.mul(4)).sub(d).add(t.mul(b.sub(c).mul(3).add(d).sub(a))))))));
+    },
+    /** Metry w głąb najbliższego tunelu, ujemne przed portalem. */
+    wTunelu(X) {
+      const naj = float(-1e9).toVar();
+      Loop(ile, ({ i }) => { const a = li(int(osie.element(i.mul(int(2)).add(int(PROBEK_TORU))))), b = li(int(osie.element(i.mul(int(2)).add(int(PROBEK_TORU + 1))))); naj.assign(max(naj, min(float(X.sub(a)), float(b.sub(X))).mul(jednostka))); });
+      return naj;
+    }
+  };
+  return torTSL;
 }
 
 /**
@@ -132,7 +156,7 @@ export function generatorLadu(m, stale) {
     // Rzeki.
     const naj = float(1e5).toVar(), lust = float(-1e4).toVar(), sz = float(0).toVar(), zlew = vec2(1e-9, 0).toVar(), moc = float(0).toVar();
     const logK = Math.log2(WEZEL * KRATKA_RZEK), kr = li(min(max(D, int(0)).shiftRight(uint(logK)), int(m.ky - 1)).mul(int(m.kx)).add(X.shiftRight(uint(logK)).mod(int(m.kx))));
-    const gorska = lf(gladko(h0.sub(190).div(330))), kier = vec2(0).toVar();
+    const gorska = lf(gladko(h.sub(190).div(330))), kier = vec2(0).toVar();
     const zm = lf(max(szumTSL(X, D, 10, (seed + 6007) | 0).mul(RZEKA.szer * 1.6).add(szumTSL(X, D, 8, (seed + 6029) | 0).mul(RZEKA.drobna * 1.6)).add(1), .45).mul(gorska.mul(.55).add(1)));
     const od = li(int(m.kratki.element(kr))), ile = li(int(m.kratki.element(kr.add(int(1)))).sub(od));
     Loop(ile, ({ i: k }) => {
@@ -159,6 +183,14 @@ export function generatorLadu(m, stale) {
       naj.assign(max(naj, n.sub(mix(RZEKA.prog, RZEKA.progGor, gorska)).mul(min(sz.mul(1.9), 150)).sub(gladko(naj.div(26).add(1)).mul(14)).sub(gladko(oczko.div(40).sub(.5)).mul(200))));
       h.assign(lust.add(naj.lessThan(0).select(max(sz.mul(-.035).sub(1.6), naj.mul(.11)), min(naj.mul(.06), 1.5))));
       lustro.assign(naj.lessThan(0).select(max(lustro, lust), lustro));
+    });
+    // Wykop i nasyp pod torem głównym, jak w teren.js.
+    const bok = lf(abs(float(D).mul(JED).sub(D_TORU)));
+    If(bok.lessThan(7000), () => {
+      const tor = torWTerenie(JED), os = tor.os(X), kryty = lf(clamp(tor.wTunelu(X).div(120), 0, 1)), przed = lf(h);
+      const otwarty = lf(min(przed, max(bok.sub(T_.pol), 0).mul(T_.zbocze).add(os).add(T_.dno))), dach = lf(max(przed, os.add(T_.strop + T_.nadklad).sub(max(bok.sub(T_.pol + 250), 0).mul(.55))));
+      h.assign(mix(otwarty, dach, kryty));
+      If(abs(h.sub(przed)).greaterThan(.5), () => { naj.assign(max(naj, 4000)); lustro.assign(-1e4); });
     });
     // Płaski plac pod rondem.
     const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());

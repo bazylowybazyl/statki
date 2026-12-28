@@ -8,7 +8,9 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { LICO } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
-import { KORONA, PLATKI, WYS_KILA, promienTrzonu, punktPlatka, zlobienie } from '../../game/ringSzeroki/podpory.js';
+import { KORONA, KORONA_NISKA, PLATKI, PLATKI_NISKIE, promienTrzonu, punktPlatka, zlobienie } from '../../game/ringSzeroki/podpory.js';
+import { TUNELE_LADU, wysokoscToru } from '../../game/tor21/profilToru.js';
+import { portalTunelu, tunelLadu } from './tunel.js';
 import { lf } from './terenTSL.js';
 
 const RODZAJ = { porcelana: 0, zloto: 1, grafit: 2, lampa: 3 };
@@ -25,15 +27,16 @@ function bufor() {
   };
 }
 
-/** Filar: `d` — gęstość siatki, 1 z bliska, 0 z daleka. */
-function filar(d) {
+/** Filar: `d` — gęstość siatki, 1 z bliska, 0 z daleka, `wysoki` — kwiat nad morzem albo niska podpora. */
+function filar(d, wysoki) {
+  const KOR = wysoki ? KORONA : KORONA_NISKA, WYS = wysoki ? 1100 : 560;
   const B = bufor(), bok = d ? 64 : 16, pieter = d ? 34 : 12, T = Math.PI * 2;
   // Trzon: osiem płynnych żłobień, które przy gruncie rozchodzą się w korzenie. W żłobieniach wzdłuż toru biegnie światło.
   const R = (t, f) => promienTrzonu(t) * (1 + zlobienie(t) * Math.cos(8 * f)), poziom = (i) => Math.pow(i / pieter, 1.25);
   for (let k = 0; k < bok; k++) {
     const f0 = T * k / bok, f1 = T * (k + 1) / bok, fm = (f0 + f1) / 2, wZlobie = Math.cos(8 * fm) < -.9, rk = d && wZlobie ? (Math.abs(Math.cos(fm)) > .9 ? RODZAJ.lampa : RODZAJ.zloto) : RODZAJ.porcelana; let pop = null;
     for (let i = 0; i <= pieter; i++) {
-      const t = poziom(i), u = [f0, f1].map((f) => { const r = R(t, f), dr = (R(t, f + .01) - R(t, f - .01)) / .02, c = Math.cos(f), s = Math.sin(f), pion = (R(Math.min(1, t + .01), f) - R(Math.max(0, t - .01), f)) / .02 / 4600; return B.wierzch(c * r * 1.12, s * r, t, c * r + s * dr, s * r - c * dr, -pion * r, rk, f * 200, t * 4600); });
+      const t = poziom(i), u = [f0, f1].map((f) => { const r = R(t, f), dr = (R(t, f + .01) - R(t, f - .01)) / .02, c = Math.cos(f), s = Math.sin(f), pion = (R(Math.min(1, t + .01), f) - R(Math.max(0, t - .01), f)) / .02 / WYS; return B.wierzch(c * r * 1.12, s * r, t, c * r + s * dr, s * r - c * dr, -pion * r, rk, f * 200, t * WYS); });
       if (pop) B.czworo(pop[0], pop[1], u[1], u[0]); pop = u;
     }
   }
@@ -41,15 +44,15 @@ function filar(d) {
   const obrecz = (r, wys, gr, z, grupa) => {
     const n = d ? 48 : 16, m = d ? 8 : 4;
     for (let k = 0; k < n; k++) for (let j = 0; j < m; j++) {
-      const w = (kk, jj) => { const f = T * kk / n, g = T * jj / m, c = Math.cos(f), s = Math.sin(f), o = r + gr * Math.cos(g); return B.wierzch(c * o * 1.12, s * o, z + (grupa === KWIAT ? wys * Math.sin(g) : wys * Math.sin(g) / 4600), c * Math.cos(g), s * Math.cos(g), Math.sin(g), grupa + (d && jj === 0 ? RODZAJ.lampa : RODZAJ.zloto)); };
+      const w = (kk, jj) => { const f = T * kk / n, g = T * jj / m, c = Math.cos(f), s = Math.sin(f), o = r + gr * Math.cos(g); return B.wierzch(c * o * 1.12, s * o, z + (grupa === KWIAT ? wys * Math.sin(g) : wys * Math.sin(g) / WYS), c * Math.cos(g), s * Math.cos(g), Math.sin(g), grupa + (d && jj === 0 ? RODZAJ.lampa : RODZAJ.zloto)); };
       B.czworo(w(k, j), w(k + 1, j), w(k + 1, j + 1), w(k, j + 1));
     }
   };
-  if (d) for (const t of [.20, .47, .74]) obrecz(promienTrzonu(t) * 1.05, 22, 15, t, 0);
-  obrecz(186, 58, 30, -KORONA + 8, KWIAT);
+  if (d) for (const t of wysoki ? [.20, .47, .74] : [.35]) obrecz(promienTrzonu(t) * 1.05, 22, 15, t, 0);
+  obrecz(186, 58, 30, -KOR + 8, KWIAT);
   // Płatki: soczewka, której zewnętrzna krawędź jest złota.
   const c0 = [0, 0, 0], c1 = [0, 0, 0], c2 = [0, 0, 0], nb = d ? 12 : 4, nu = d ? 20 : 7;
-  for (const q of PLATKI) {
+  for (const q of wysoki ? PLATKI : PLATKI_NISKIE) {
     const pierscien = (u) => {
       punktPlatka(q, u, c0); punktPlatka(q, Math.min(1, u + .01), c1); punktPlatka(q, Math.max(0, u - .01), c2);
       const t = c1.map((v, i) => v - c2[i]), l = Math.hypot(...t); for (let i = 0; i < 3; i++) t[i] /= l;
@@ -62,7 +65,7 @@ function filar(d) {
     for (let j = 0; j < nb; j++) {
       const g0 = T * (j - .5) / nb, g1 = T * (j + .5) / nb, rk = KWIAT + (j === 0 ? RODZAJ.zloto : RODZAJ.porcelana); let pop = null;
       for (let i = 0; i <= nu; i++) {
-        const P = pierscien(i / nu), u = [g0, g1].map((g) => { const x = Math.cos(g), y = Math.sin(g), sx = Math.sign(x) * Math.pow(Math.abs(x), .8), sy = Math.sign(y) * Math.pow(Math.abs(y), .8), v = [0, 1, 2].map((k) => P.c[k] + P.n[k] * sx * P.a + P.s[k] * sy * P.b); return B.wierzch(...v, ...[0, 1, 2].map((k) => P.n[k] * x / P.a + P.s[k] * y / P.b), rk, g * 60, i / nu * 3400); });
+        const P = pierscien(i / nu), u = [g0, g1].map((g) => { const x = Math.cos(g), y = Math.sin(g), sx = Math.sign(x) * Math.pow(Math.abs(x), .8), sy = Math.sign(y) * Math.pow(Math.abs(y), .8), v = [0, 1, 2].map((k) => P.c[k] + P.n[k] * sx * P.a + P.s[k] * sy * P.b); return B.wierzch(...v, ...[0, 1, 2].map((k) => P.n[k] * x / P.a + P.s[k] * y / P.b), rk, g * 60, i / nu * (wysoki ? 2700 : 1200)); });
         if (pop) B.czworo(pop[0], pop[1], u[1], u[0]); pop = u;
       }
     }
@@ -99,13 +102,14 @@ function material(lad, U, blacha, tryb) {
     const g = attribute('position', 'vec3'), a = attribute('pod1', 'vec4'), b = attribute('pod2', 'vec4'), r = attribute('rodzaj', 'float');
     // pod1: jednostki względem oka i dół, góra [m]; pod2: cos, sin, długość, lustro.
     const stopa = r.greaterThan(9.5).and(r.lessThan(19.5)), kwiat = r.greaterThan(19.5), P = vec3(0).toVar();
-    if (tryb === 'filary') P.assign(vec3(g.xy, kwiat.select(a.w.add(g.z), stopa.select(max(b.w, a.z.add(52)).add(g.z), mix(a.z, a.w.sub(KORONA), g.z)))));
+    if (tryb === 'portal') P.assign(vec3(g.xy, g.z.add(a.w)));
+    else if (tryb === 'filary') P.assign(vec3(g.xy, kwiat.select(a.w.add(g.z), stopa.select(max(b.w, a.z.add(52)).add(g.z), mix(a.z, a.w.sub(b.z), g.z)))));
     else P.assign(vec3(g.x.mul(b.z), g.y, g.z.add(a.w)));
     const xy = P.xy, rel = a.xy.toVar();
     const x = lf(rel.x.sub(U.reszta.x).mul(JED).add(xy.x.mul(b.x)).sub(xy.y.mul(b.y))), d = lf(rel.y.sub(U.reszta.y).mul(JED).add(xy.x.mul(b.y)).add(xy.y.mul(b.x)));
     const kat = lf(x.div(lad.r)), sp = lf(sin(kat.mul(.5))), rho = lf(float(lad.r + LICO).sub(P.z)), st = lf(rho.mul(sin(kat))), gora = lf(P.z.sub(U.wys).add(rho.mul(2).mul(sp.mul(sp))));
     const n = attribute('normal', 'vec3'); vN.assign(vec3(n.x.mul(b.x).sub(n.y.mul(b.y)), n.x.mul(b.y).add(n.y.mul(b.x)), n.z));
-    vP.assign(vec4(P, r.mod(10))); vK.assign(kat); if (tryb === 'filary') vO.assign(attribute('okladzina', 'vec2'));
+    vP.assign(vec4(P, r.mod(10))); vK.assign(kat); if (tryb !== 'mosty') vO.assign(attribute('okladzina', 'vec2'));
     return vec3(st.mul(U.baza.y).sub(gora.mul(U.baza.x)), st.mul(U.baza.x).negate().sub(gora.mul(U.baza.y)), d);
   })();
   m.fragmentNode = Fn(() => {
@@ -115,13 +119,13 @@ function material(lad, U, blacha, tryb) {
     const sp = lf(dot(L, pion)), wzn = lf(sp.div(max(length(L.sub(pion.mul(sp))), .05))), dzien = lf(vis.mul(smoothstep(-.012, .012, wzn.add(vP.z.div(90000)))));
     const k = lf(vP.w), je = (a) => smoothstep(.5, .3, abs(k.sub(a)));
     // Płyty okładziny: długie arkusze porcelany, sąsiednie przesunięte o pół arkusza.
-    const uv = tryb === 'filary' ? vec2(vO.x.div(150), vO.y.div(330).add(vO.x.div(150).floor().mul(.5))) : vec2(vP.x.div(14), vP.z.div(3)), px = lf(max(uv.fwidth().x, uv.fwidth().y)), f = fract(uv).sub(.5).abs();
+    const uv = tryb !== 'mosty' ? vec2(vO.x.div(150), vO.y.div(330).add(vO.x.div(150).floor().mul(.5))) : vec2(vP.x.div(14), vP.z.div(3)), px = lf(max(uv.fwidth().x, uv.fwidth().y)), f = fract(uv).sub(.5).abs();
     const spoina = lf(smoothstep(px.mul(-1).add(.490), .498, max(f.x, f.y)).mul(smoothstep(.06, .012, px))), ton = texture(blacha, uv.mul(vec2(1 / 32, 1 / 16)).add(.013)).r;
     const kol = vec3(.262, .254, .238).mul(mix(1, ton.mul(.22).add(.88), smoothstep(.9, .2, px))).mul(spoina.mul(-.34).add(1)).toVar();
     kol.assign(mix(kol, vec3(.50, .34, .14), je(1))); kol.assign(mix(kol, vec3(.050, .056, .066), je(2)));
     const pada = lf(max(dot(N, L), 0).mul(dzien)), polysk = lf(clamp(dot(N, normalize(L.add(V))), 0, 1).pow(mix(48, 90, je(1))).mul(mix(.10, .55, je(1))).mul(dzien));
     const swiatlo = vec3(1, .96, .88).mul(pada.mul(1.48)).add(swiatloPlanety(rel, N)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(.75));
-    const noc = lf(smoothstep(.01, .10, sp.max(0).mul(dzien)).oneMinus()), lampa = je(3).mul(tryb === 'filary' ? .8 : smoothstep(.25, .1, abs(fract(vP.x.div(28)).sub(.5))));
+    const noc = lf(smoothstep(.01, .10, sp.max(0).mul(dzien)).oneMinus()), lampa = je(3).mul(tryb !== 'mosty' ? .8 : smoothstep(.25, .1, abs(fract(vP.x.div(28)).sub(.5))));
     return vec4(kol.mul(swiatlo).mul(je(3).oneMinus().mul(.9).add(.1)).add(vec3(1, .96, .88).mul(polysk)).add(vec3(1, .74, .42).mul(lampa).mul(noc.mul(1.9).add(.5))), 1);
   })();
   return m;
@@ -139,20 +143,25 @@ const wpisz = (q, x, d, dol, gora, c, s, dl, lustro) => { if (q.n >= q.ile) retu
 
 /** `filary` — lista z `src/game/ringSzeroki/podpory.js`; mosty [X, D jednostki, kąt cos i sin, długość, pokład] podaje moduł domów. */
 export function podporyLadu(C, lad, U, blacha, filary) {
-  const mat = material(lad, U, blacha, 'filary'), F = [0, 1].map((d) => partia(C, 'Terra Nova: filary toru ' + d, filar(d), mat, 60)), M = partia(C, 'Terra Nova: mosty', most(), material(lad, U, blacha, 'mosty'), 160), JED = lad.jednostka, partie = [...F, M];
-  C.warmup.add({ name: 'Filary i mosty ringu', objects: () => partie.map((q) => q.mesh), phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
+  const mat = material(lad, U, blacha, 'filary'), F = [[0, false], [1, false], [0, true], [1, true]].map(([d, w]) => partia(C, `Terra Nova: ${w ? 'filary nad wodą' : 'podpory toru'} ${d}`, filar(d, w), mat, w ? 60 : 180));
+  const M = partia(C, 'Terra Nova: mosty', most(), material(lad, U, blacha, 'mosty'), 160), P = partia(C, 'Terra Nova: portale tuneli', portalTunelu(bufor()), material(lad, U, blacha, 'portal'), 8), JED = lad.jednostka, partie = [...F, M, P], rura = tunelLadu(C, lad, U, blacha);
+  C.warmup.add({ name: 'Filary, portale i mosty ringu', objects: () => partie.map((q) => q.mesh), phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   const roznica = (d) => d - Math.round(d / ILE_JEDN) * ILE_JEDN, krok = ILE_JEDN / filary.length;
-  // Tor rysuje się do 440 km od oka i dalej filarów też nie ma. Pełny model stoi najdalej 60 km od oka.
-  const ZASIEG = 436000, BLISKO = 60000, OKOLO = Math.ceil(ZASIEG / JED / krok);
+  // Tor rysuje się do 440 km od oka i dalej filarów też nie ma. Pełny model wysokiego filaru stoi najdalej 45 km od oka, niskiej podpory 16 km.
+  const ZASIEG = 436000, BLISKO = [16000, 45000], OKOLO = Math.ceil(ZASIEG / JED / krok);
   function ustaw(S, kam, mosty) {
-    F[0].n = F[1].n = M.n = 0;
-    if (S.wys > -4000 && S.wys < ZASIEG) for (let i = -OKOLO, sr = Math.round(S.X / krok); i <= OKOLO; i++) {
+    for (let i = 0; i < partie.length; i++) partie[i].n = 0;
+    if (S.wys > -6000 && S.wys < ZASIEG) for (let i = -OKOLO, sr = Math.round(S.X / krok); i <= OKOLO; i++) {
       const q = filary[(((sr + i) % filary.length) + filary.length) % filary.length]; if (!q) continue;
-      const x = roznica(q.s / JED - S.E0[0]), y = q.d / JED - S.E0[1], z = S.wys / JED, d2 = (x * x + y * y + z * z) * JED * JED;
-      if (d2 < ZASIEG * ZASIEG) wpisz(F[d2 < BLISKO * BLISKO ? 1 : 0], x, y, q.grunt, WYS_KILA, 1, 0, 1, q.lustro);
+      const x = roznica(q.s / JED - S.E0[0]), y = q.d / JED - S.E0[1], z = (S.wys - q.kil) / JED, d2 = (x * x + y * y + z * z) * JED * JED, w = q.wysoki ? 1 : 0;
+      if (d2 < ZASIEG * ZASIEG) wpisz(F[2 * w + (d2 < BLISKO[w] * BLISKO[w] ? 1 : 0)], x, y, q.grunt, q.kil, 1, 0, w ? KORONA : KORONA_NISKA, q.lustro);
+    }
+    for (let i = 0; i < TUNELE_LADU.length; i++) for (let k = 0; k < 2; k++) {      // portal patrzy na zewnątrz tunelu
+      const s = TUNELE_LADU[i][k], x = roznica(s / JED - S.E0[0]); if (Math.abs(x) * JED < 260000) wpisz(P, x, 75000 / JED - S.E0[1], 0, wysokoscToru(s), k ? 1 : -1, 0, 1, 0);
     }
     if (S.odl < 30000) for (let i = 0; i < mosty.length; i += 6) { const x = roznica(mosty[i] - S.E0[0]), y = mosty[i + 1] - S.E0[1]; if ((x * x + y * y) * JED * JED < 9e8) wpisz(M, x, y, 0, mosty[i + 5], mosty[i + 2], mosty[i + 3], mosty[i + 4], 0); }
     for (let i = 0; i < partie.length; i++) { const q = partie[i]; q.mesh.visible = q.n > 0; if (!q.n) continue; q.g.instanceCount = q.n; zbierzZakres(q.p1, 0, 4 * q.n); zbierzZakres(q.p2, 0, 4 * q.n); q.mesh.position.copy(kam.oko); q.mesh.updateMatrix(); q.mesh.matrixWorldNeedsUpdate = true; }
+    rura.ustaw(S, kam);
   }
-  return { ustaw, siatki: partie.map((q) => q.mesh), stan: () => partie.map((q) => q.n) };
+  return { ustaw, siatki: [...partie.map((q) => q.mesh), rura.mesh], stan: () => [...partie.map((q) => q.n), rura.stan()] };
 }

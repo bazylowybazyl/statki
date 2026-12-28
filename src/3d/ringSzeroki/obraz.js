@@ -7,13 +7,14 @@ import { oddajKopieCpu } from '../tsl/kopiaCpu.js';
 import { wypiekLadu } from './wypiekLadu.js';
 import { materialLadu } from './material.js';
 import { OBROTY_FAL } from './woda.js';
-import { domyLadu } from './domy.js';
+import { mostyLadu } from './mosty.js';
 import { lasLadu } from './las.js';
 import { podporyLadu } from './podpory.js';
+import { nieboLadu } from './powietrze.js';
 import { filary } from '../../game/ringSzeroki/podpory.js';
-import { tabelaOsad } from '../../game/ringSzeroki/osady.js';
+import { tabelaDrog } from '../../game/ringSzeroki/drogi.js';
 
-const N = 32, BRAK = [];
+const N = 32;
 /** Płat 33 × 33 z przekątną (0, 0)–(1, 1): tak samo dzieli się brzeg poziomu rzadszego. */
 function plat() {
   const g = new InstancedBufferGeometry(), p = new Float32Array(3 * (N + 1) ** 2), idx = new Uint16Array(6 * N * N);
@@ -29,8 +30,8 @@ function plat() {
 }
 
 /** `slonce` — kąt kierunku ze środka obręczy na Słońce w scenie [rad]. */
-export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, tn2 = null, drzewa = null) {
-  const okna = oknaLadu(lad), tabela = tabelaOsad(lad), wypiek = wypiekLadu(lad, mapa, okna, tabela), { m, U } = materialLadu(lad, wypiek, tekstury, ocean);
+export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, drzewa = null) {
+  const okna = oknaLadu(lad), tabela = tabelaDrog(lad), wypiek = wypiekLadu(lad, mapa, okna, tabela), { m, U } = materialLadu(lad, wypiek, tekstury, ocean);
   wypiek.slonce.value.set(Math.cos(slonce - lad.kat), Math.sin(slonce - lad.kat));
   const g = plat(), platy = new InstancedBufferAttribute(okna.stan.platy, 4);
   g.setAttribute('plat', platy);
@@ -42,9 +43,10 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
   model.frustumCulled = false; model.matrixAutoUpdate = false;
   C.scene.add(model);
   C.warmup.add({ name: 'Szeroki ring Terra Novy', objects: () => [model], phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
-  const domy = tn2 ? domyLadu(C, lad, wypiek, U, tabela, tn2) : null;
+  const mosty = mostyLadu(lad, tabela);
   const las = drzewa ? lasLadu(C, lad, wypiek, U, drzewa) : null;
   const podpory = podporyLadu(C, lad, U, tekstury.blacha, filary(lad));
+  const niebo = nieboLadu(C, U, lad.jednostka);
   let licz = false, naraz = 99;      // pierwsze okna powstają pod kurtyną, wszystkie naraz
   const krok = {
     name: 'Ląd ringu',
@@ -70,11 +72,14 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
     g.instanceCount = okna.platy(kam);
     zbierzZakres(platy, 0, g.instanceCount * 4);
     kam.oko = model.position; kam.pxNaRad = (c.viewH || 1080) / (2 * t);
-    domy?.ustaw(S, kam);
+    if (niebo.visible) { niebo.position.copy(model.position); niebo.updateMatrix(); niebo.matrixWorldNeedsUpdate = true; }
     las?.ustaw(S, kam);
-    podpory.ustaw(S, kam, domy?.mosty ?? BRAK);
+    podpory.ustaw(S, kam, mosty(S));
   }
   const kam = { przod: [0, 0, -1], polowa: 1, oko: null, pxNaRad: 1000 };
 
-  return { ustaw, naraz(n) { naraz = n; }, okna, wypiek, model, domy, tabela, kam, podpory, las, stan: () => ({ domy: domy?.stan(), podpory: podpory.stan(), kepy: las?.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
+  /** Próba do wyboru: cienka warstwa powietrza, 0 albo 1. Gra jej nie włącza, robi to narzędzie zrzutów. */
+  function powietrze(ile) { U.powietrze.value = ile; niebo.visible = ile > 0; }
+
+  return { ustaw, powietrze, niebo, naraz(n) { naraz = n; }, okna, wypiek, model, tabela, mosty, kam, podpory, las, stan: () => ({ podpory: podpory.stan(), kepy: las?.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
 }

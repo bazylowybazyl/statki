@@ -51,7 +51,7 @@ if (!isMainThread) {
   const kule = kuleFizyki(uklad, { X: 0, Y: 0 }), dane = daneCialZKul(kule.map((k) => ({ ...k, y: -k.y })), uklad.planets); cien.ustawDaneCial(dane);
   const RY = await utworzRysownik(), { THREE } = RY, scena = new THREE.Scene(), C = { scene: scena, warmup: { add() {} }, addFxStep() {} }, lad = utworzLad(o);
   const SKALA = (await import('../../src/3d/ringSzeroki/skala.js')).fakturaSkaly(), NURT = (await import('../../dema/planeta-seamless/woda.js')).teksturaWody();
-  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: SKALA, nurt: NURT, blacha: fakturaBlachy(), bezPylu: true }, a.fale === '0' ? null : (await import('./fale-cpu.mjs')).faleCpu(THREE, (await import('three/tsl')).uniform), a.domy ? await modeleTN() : null, a.las ? await obrazkiDrzew() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
+  const obraz = obrazLadu(C, lad, m, S, Math.atan2(-SUN.y - S.y, SUN.x - S.x), { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: SKALA, nurt: NURT, blacha: fakturaBlachy(), bezPylu: true }, a.fale === '0' ? null : (await import('./fale-cpu.mjs')).faleCpu(THREE, (await import('three/tsl')).uniform), a.las ? await obrazkiDrzew() : null), T = obraz.wypiek.T, N = T.wys.image.width, n = N * N * T.wys.image.depth;
   // Tekstury z danymi dostają mipmapy: na karcie liczy je three.
   for (const t of [mapaPodloza(true), mapaPodloza(false), SKALA, NURT]) mipmapy(t); 
   const SWIATLO = { color: { r: 1, g: .88, b: .72 }, intensity: 1.45 };      // światło Słońca gry
@@ -72,12 +72,13 @@ if (!isMainThread) {
     const przod = [0, 1, 2].map((i) => St[i] * Math.cos(ku) * Math.cos(p) - R[i] * Math.sin(p) - (i === 2 ? Math.sin(ku) * Math.cos(p) : 0)), rho = o.r - 6000 - k.nad, oko = [S.x + rho * R[0], S.y + rho * R[1], -150000 + k.d * 1000];
     const kam = new THREE.PerspectiveCamera(k.fov ?? 50, szer / wys, 20, 4e7); kam.up.set(-R[0], -R[1], 0); kam.position.set(...oko); kam.lookAt(oko[0] + przod[0] * 1e4, oko[1] + przod[1] * 1e4, oko[2] + przod[2] * 1e4); kam.updateMatrixWorld(true);
     obraz.naraz(99); obraz.ustaw({ position: kam.position, przod, fov: k.fov ?? 50, viewW: szer, viewH: wys });
-    if (obraz.domy) for (let q = 0; q < 60; q++) { obraz.domy.ustaw(obraz.okna.stan, obraz.kam); obraz.podpory.ustaw(obraz.okna.stan, obraz.kam, obraz.domy.mosty); }
+    for (let q = 0; q < 20; q++) obraz.podpory.ustaw(obraz.okna.stan, obraz.kam, obraz.mosty(obraz.okna.stan));
+    if (a.powietrze) { obraz.powietrze(Number(a.powietrze)); obraz.niebo.position.copy(kam.position); obraz.niebo.updateMatrix(); }
     const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
     if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
-    const w = await RY.rysuj({ siatki: [obraz.model, ...(obraz.domy?.listy.filter((q) => q.n).map((q) => q.mesh) ?? []), ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : [])], kamera: kam, szer, wys, watki: WATKI });
-    zapiszPng(`${katalog}/${nazwa}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby}, domy ${obraz.domy?.stan()} ${JSON.stringify(w.stat.siatki)}`);
+    const w = await RY.rysuj({ siatki: [obraz.model, ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : []), ...(a.powietrze ? [obraz.niebo] : [])], kamera: kam, szer, wys, watki: WATKI });
+    zapiszPng(`${katalog}/${nazwa}${a.koniec ?? ''}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby} ${JSON.stringify(w.stat.siatki)}`);
   }
   for (const w of watki) w.terminate();
   process.exit(0);
@@ -88,12 +89,6 @@ if (!isMainThread) {
     const [W, H] = JSON.parse(readFileSync(kat + 'wymiar.json', 'utf8')), P = poziomyDrzew(readFileSync(kat + 'barwa.raw'), readFileSync(kat + 'ksztalt.raw'), W, H, 6);
     const t = (p, f) => { const q = new THREE.DataTexture(p[0].data, W, H, f); Object.assign(q, { mipmaps: p, generateMipmaps: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, needsUpdate: true }); return q; };
     return { opis, barwa: t(P.A, THREE.RGBAFormat), ksztalt: t(P.B, THREE.RGFormat) };
-  }
-  async function modeleTN() {
-    const M = await import('../../src/3d/haloRing/terraNova/modele.js'), b = gunzipSync(readFileSync(new URL('../../assets/terra-nova/tn2.bin', import.meta.url))), r = M.WIERZCHOLKI * 16;
-    const px = new Uint8Array(b.subarray(r)); for (let i = 0; i < px.length; i++) if ((i & 3) < 3) { const v = px[i] / 255; px[i] = Math.round(255 * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); }      // na karcie rozkodowuje to format sRGB
-    const atlas = new THREE.DataTexture(px, M.BOK_ATLASU, M.BOK_ATLASU); atlas.magFilter = THREE.LinearFilter; atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.needsUpdate = true; mipmapy(atlas);
-    return { dane: new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + r)), atlas };
   }
   function mipmapy(t) {
     let { data, width: w, height: h } = t.image; const kan = data.length / w / h; t.mipmaps = [{ data, width: w, height: h }];

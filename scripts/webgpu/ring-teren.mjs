@@ -1,7 +1,7 @@
 // LĄD RINGU W GRZE: kadry z dowolnego miejsca, przejazd koleją i pomiar czasu karty w jednym przebiegu Chrome.
 //   node scripts/webgpu/ring-teren.mjs --kadry gory,rzeka,morze [--pomiar 1] [--jazda 1] --out .tmp/teren-ringu
 //   ... --sesja plik   zostawia Chrome i wykonuje kolejne linie pliku: `kadry a,b` | `kadr nazwa s=4700 d=75 nad=8800 kurs=40 kat=-8 fov=50` |
-//                      `przeladuj` | `pomiar a,b` | `jazda 4700,4950` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
+//                      `przeladuj` | `pomiar a,b` | `jazda 4700,4950` | `plynnosc 38390,38640` | `powietrze 1` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, sleep, waitFor } from './wspolne.mjs';
@@ -45,11 +45,23 @@ async function jazda(gdzie) {
   }
   await js("document.body.classList.remove('bez-hud');return 1");
 }
+/** Klatki prawdziwego przejazdu od–do [km]: odstępy, czas karty, wysokość oka i szyny. Rozbieg jak w `jazda`, bez zrzutów w środku pomiaru. */
+async function plynnosc(od, do_) {
+  await jazda([od]);
+  const w = await js(`const T=h.tor.trasaCzysta().siec.lad.glowny, C=h.wnetrze.Core3D, k=T.zRingu(1), dt=[], od=C.gpuFrameId; let p=performance.now(), skok=0, zPop=null, n=0;
+    while (true) { await h.runFrames(1); const q=performance.now(); dt.push(q-p); p=q; const st=h.wnetrze.fiz.torStan; if (!st?.trzyma || ++n>4000) throw Error('przerwany'); if ((st.s-T.s0)/k > ${do_ * 1000}) break; }
+    const do_=C.gpuFrameId; h.ustaw({pauza:true}); await h.runFrames(24); const g=[]; for (let f=od; f<do_; f++) { const m=C.gpuFrameMsOf(f); if (m>=0) g.push(m); }
+    dt.sort((a,b)=>a-b); g.sort((a,b)=>a-b); const c=(l,x)=>+(l[Math.min(l.length-1,Math.floor(l.length*x))]??0).toFixed(2);
+    return { klatek:n, klatka:{p50:c(dt,.5),p95:c(dt,.95),max:c(dt,1)}, karta:{p50:c(g,.5),p95:c(g,.95),max:c(g,1)}, sync:h.stats().pipelineSync };`, 300000);
+  raport.plynnosc = { ...raport.plynnosc, [od + '-' + do_]: w }; zapisz(); console.log('plynnosc', od, do_, JSON.stringify(w)); await js('h.ustaw({pauza:false});return 1');
+}
 async function polecenie(linia) {
   const [co, ...r] = linia.split(' '), reszta = r.join(' ');
   if (co === 'przeladuj') return start();
   if (co === 'js') return console.log(JSON.stringify(await js(reszta)));
   if (co === 'jazda') return jazda(reszta.split(',').map(Number));
+  if (co === 'plynnosc') return plynnosc(...reszta.split(',').map(Number));
+  if (co === 'powietrze') return js(`h.ringSzeroki.powietrze(${Number(reszta) || 0}); await h.runFrames(8); return 1`);
   if (co === 'kadr') { const [n, ...p] = r; return kadr(n, { ...KADRY[n], ...Object.fromEntries(p.map((q) => { const [a, b] = q.split('='); return [a, Number(b)]; })) }); }
   if (co === 'kadry' || co === 'pomiar') for (const n of reszta.split(',')) await kadr(n, KADRY[n] ?? n, co === 'pomiar');
 }
