@@ -123,8 +123,8 @@ def pompy_ramienia(b, p):
         obrecz(b, O - T * 60, T, r * 1.60, r * 1.68, 5, LINIA, n, odnies=B)
         if p == 0:      # kładka obsługi z poręczą i rzędem lamp na wardze kanału
             for z in (-1, 1):
-                L = np.linspace(-95, 95, 9)[:, None]; K = S + B * z * a * .90 + F * a * .42 + T * L; b.pasmo(K, K + B * z * 13, STAL, F); b.pasmo(K + F * 4.5 + B * z * 13, K + F * 5.2 + B * z * 13, ZLOTO, B * z)
-                for i in range(0, 9, 2): c = K[i] + F * 1.4 + B * z * 6; b.czworokaty([[c - T * 2.4 - B * 1.4, c + T * 2.4 - B * 1.4, c + T * 2.4 + B * 1.4, c - T * 2.4 + B * 1.4]], LAMPA, F)
+                L = np.linspace(-95, 95, 9)[:, None]; K = S + B * z * (a * .80 - 6) + F * a * .672 + T * L; b.pasmo(K, K + B * z * 13, STAL, F); b.pasmo(K + F * 4.5 + B * z * 13, K + F * 5.2 + B * z * 13, ZLOTO, B * z)
+                for i in range(0, 9, 2): c = K[i] + F * 1.6 + B * z * 6; b.czworokaty([[c - T * 2.4 - B * 1.4, c + T * 2.4 - B * 1.4, c + T * 2.4 + B * 1.4, c - T * 2.4 + B * 1.4]], LAMPA, F)
 
 
 def obudowa_wirnika(b, p):
@@ -161,11 +161,13 @@ def wirnik(p):
 
 
 def lopatki(p):
-    """Wirnik obręczowy w ramieniu (obraca się): wieniec i dziewięć łopatek ku środkowi, w środku pusto na wodę. Promień słupa wody = 100, oś Z."""
-    b = Siatka(); obrecz(b, (0, 0, 0), (0, 0, 1.), 108, 122, 34, ZLOTO, _poziom(p, 24, 14, 8), ZLOTO)
+    """Wirnik obręczowy w ramieniu (obraca się): wieniec z magnesami, które widać między cewkami, i siedem łopatek w wodzie. Promień słupa wody = 100, oś Z."""
+    b = Siatka(); obrecz(b, (0, 0, 0), (0, 0, 1.), 108, 122, 34, ZLOTO, _poziom(p, 20, 14, 8), ZLOTO)
     if p == 2: return b
-    for i in range(9):
-        t = np.linspace(0, 1, _poziom(p, 4, 2, 2)); f = 2 * PI * i / 9 + .5 * t; r = 109 - 62 * t; K = np.stack([np.cos(f), np.sin(f), 0 * f], 1); G = np.stack([-np.sin(f), np.cos(f), 0 * f], 1); D = (np.array([0, 0, 1.]) + G * .8) * (15 - 5 * t)[:, None]; S = K * r[:, None]; no = jedn(np.cross(S[-1] - S[0], D[0])); b.pasmo(S + D, S - D, ZLOTO, no); b.pasmo(S + D, S - D, ZLOTO, -no)
+    if p == 0:
+        for i in range(16): f = 2 * PI * i / 16; K = np.array([math.cos(f), math.sin(f), 0]); t = np.array([-K[1], K[0], 0]); b.czworokaty([[K * 123.5 + t * x + np.array([0, 0, y]) for x, y in ((-13, -14), (13, -14), (13, 14), (-13, 14))]], STAL if i % 2 else GRAFIT, K)
+    for i in range(7):
+        t = np.linspace(0, 1, _poziom(p, 4, 2, 2)); f = 2 * PI * i / 7 + .5 * t; r = 109 - 62 * t; K = np.stack([np.cos(f), np.sin(f), 0 * f], 1); G = np.stack([-np.sin(f), np.cos(f), 0 * f], 1); D = (np.array([0, 0, 1.]) + G * .8) * (15 - 5 * t)[:, None]; S = K * r[:, None]; no = jedn(np.cross(S[-1] - S[0], D[0])); b.pasmo(S + D, S - D, ZLOTO, no); b.pasmo(S + D, S - D, ZLOTO, -no)
     return b
 
 
