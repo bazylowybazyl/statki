@@ -1,0 +1,51 @@
+---
+paths:
+  - "src/3d/odsiew/**"
+  - "scripts/grupy-modeli.mjs"
+  - "scripts/grupy/**"
+  - "scripts/miasto-probne.mjs"
+  - "scripts/webgpu/miasto-grupy.mjs"
+  - "dema/budowa-miasta/grupyTn.js"
+  - "tests/grupyModeli.test.mjs"
+---
+
+# Wspólna droga modelu na kartę: grupy trójkątów
+
+> Reguła obszaru. Zasady przekrojowe i indeks: `AGENTS.md`. Las z tym samym zapisem grup: `planeta-seamless`. Budynki city buildera: `budowle-miasta`, `grunt-miasta`, miasto na lądzie ringu: `ring-do-ziemi`.
+> Pomiary: `docs/nowa-gra/GRUPY-miasta-2026-12-28.md`.
+
+Prośba użytkownika 2026-12-28: „musimy to ustandaryzowac bo projekty mi sie rozjezdzaja”, „zrob ogromne miasto, testuj na ogromnym”.
+Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu. Od tej reguły droga jest jedna, a miasto dokłada tylko to, co naprawdę ma własne: wygląd i układ.
+
+## Droga modelu
+
+1. MODEL z Blendera, taki jak dotąd. Nikt nie robi go „pod Nanite”: im lepszy pełny model, tym lepiej. Gotowe rzadsze wersje (`lod0`, `lod1`) wolno mieć, nowych robić nie trzeba.
+2. PRZETWARZARKA `node scripts/grupy-modeli.mjs --profil <rodzina>` robi z niego coraz prostsze poziomy w grupach po najwyżej 128 trójkątów (`src/3d/odsiew/drabinaModelu.js`) i pisze plik `.grp`.
+   Rodzina modeli to PROFIL, jeden plik `scripts/grupy/<rodzina>.mjs`: lista modeli, wczytanie siatki takiej, jaką ma gra, co wolno upraszczać i jaką barwę ma powierzchnia z daleka.
+3. PULA `src/3d/odsiew/grupy.js` trzyma wszystkie modele w jednym buforze. Procesor mówi tylko, gdzie co stoi. Karta co klatkę wybiera grupy, które są w kadrze, patrzą na oko i mają błąd do jednego piksela.
+   Całość to jeden rozkaz pośredni na klasę wielkości, a nie rysunek na model. Mapa cienia to drugi WIDOK tej samej puli.
+4. ŁĄCZNIK miasta (wzór: `dema/budowa-miasta/grupyTn.js`) podaje: jak spakować wierzchołek (`slowa`), jak przesunąć kulę grupy tak samo jak wierzchołek (`bryla`), i materiał, który czyta wierzchołek z puli.
+
+## Zasady dla modeli
+
+- ZWYKŁA BRYŁA NIEPRZEZROCZYSTA idzie przez pulę. Szkło z wnętrzem i para mają osobny przezroczysty materiał i osobny rysunek, tak jak w Unrealu.
+- RUCHOMA CZĘŚĆ ma swoje grupy bez odrzucania po stronie i kadrze (znacznik `ruchome` w profilu), bo kula policzona w spoczynku jej nie obejmuje.
+- TAFLA Z RYSUNKIEM (okno, ekran, szyld, drzwi: rysunek w UV modułu) jest w profilu `stale`. Automat nie może jej zwęzić ani zlać z sąsiednią.
+- DROBIAZG niech będzie osobnym kawałkiem, a nie wtopiony w ścianę: znika cały, gdy jest mniejszy niż piksel. Osobne wierzchołki na każdy trójkąt nie szkodzą, bo automat łączy je po położeniu.
+- BARWA Z DALEKA. Od błędu 1,16 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 1,9 m kilka pudeł. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
+- PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
+
+## Pułapki
+
+- KULA GRUPY musi obejmować grupę PO przekształceniu (gięcie po łuku, stopa domu, gruz). Za ciasna kula to kawałki domu znikające na brzegu kadru. Pilnuje tego `tests/grupyModeli.test.mjs`: liczy prawdziwy WGSL w Node i szuka na liście
+  każdego widocznego trójkąta. Nowa `bryla` = nowy przypadek w tym teście, także z progiem 0,02 piksela, bo dopiero wtedy stoją całe płaskie ściany.
+- CIEŃ RYSUJE TYŁ ŚCIAN (three zamienia strony), więc widok Słońca bierze `tylne: true`. Bez tego cienie mają dziury.
+- WĘZEŁ WIERZCHOŁKA BUDUJ ZA KAŻDYM RAZEM OD NOWA (`wierzcholek.slowo(k)`), a w `Fn` przepisz do zmiennej. Wspólny węzeł three zapisuje tam, gdzie pada pierwszy raz: użyty najpierw w `If` jest zerem poza gałęzią.
+- BUFOR RAZ NA SHADER. Każde `storage(…)` to osobne wiązanie, a karta ma ich osiem na etap.
+- PUSTA SIATKA TEŻ KOSZTUJE ok. 20 µs procesora na klatkę. Po przejściu na pulę dawne siatki idą na warstwę, na którą nie patrzy żadna kamera.
+
+## Sprawdzanie
+
+- `node --test tests/grupyModeli.test.mjs`.
+- OGROMNE MIASTO do prób: `node scripts/miasto-probne.mjs --bok 48` (22 tys. domów, 7,5 × 7,5 km, plik w `.tmp/miasto-grupy/`). Mała dzielnica nie pokazuje kłopotu: w niej trójkąty są tanie.
+- KARTA: `node scripts/webgpu/miasto-grupy.mjs` porównuje stare i nowe rysowanie w pięciu kadrach, także z cieniem odświeżanym co klatkę („pelny cień”, „grupy cień”), jak w ruchu.

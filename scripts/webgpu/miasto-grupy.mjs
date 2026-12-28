@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KATALOG_KOLEJKI } from '../../dema/kolejka-chrome.js';
+import { readPng } from './png.mjs';
 import { attachLogs, evaluate, parseArgs, repo, screenshotPng, startChrome, startVite, waitFor } from './wspolne.mjs';
 
 const args = parseArgs(), out = join(repo, args.out || '.tmp/miasto-grupy'), [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
@@ -19,6 +20,13 @@ const KADRY = {
   miasto: { x: 1500, y: 700, d: 2400, el: 24, kurs: 0.7 },
   panorama: { x: 600, y: 300, d: 4600, el: 16, kurs: 0.9 }
 };
+/** Dwa zrzuty: piksele różne o więcej niż 8 i 32 / 255 [%] oraz największa różnica średniej barwy w kafelku 64 × 64 px [/ 255]: drobna zmiana krawędzi to nie to samo co dom w innym kolorze. */
+function roznice(a, b) {
+  const p = readPng(join(out, a)), q = readPng(join(out, b)), K = 64, kw = Math.ceil(p.width / K), S = new Float64Array(kw * Math.ceil(p.height / K) * 4); let n8 = 0, n32 = 0, suma = 0;
+  for (let i = 0, y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++, i += 4) { const o = 4 * ((y / K | 0) * kw + (x / K | 0)); let m = 0; for (let k = 0; k < 3; k++) { const d = q.data[i + k] - p.data[i + k]; S[o + k] += d; m = Math.max(m, Math.abs(d)); suma += d; } S[o + 3]++; if (m > 8) n8++; if (m > 32) n32++; }
+  let kaf = 0; for (let o = 0; o < S.length; o += 4) for (let k = 0; k < 3; k++) kaf = Math.max(kaf, Math.abs(S[o + k] / (S[o + 3] || 1))); const n = p.width * p.height;
+  return { ponad8: +(100 * n8 / n).toFixed(2), ponad32: +(100 * n32 / n).toFixed(2), kafelek: +kaf.toFixed(1), srednia: +(suma / 3 / n).toFixed(2) };
+}
 const obok = () => { try { return Math.max(0, readdirSync(KATALOG_KOLEJKI).filter((n) => n.startsWith('trzyma-')).length - 1); } catch { return -1; } };
 
 const raport = { rozm: [W, H], kadry: {} }, zapisz = () => writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
@@ -34,7 +42,7 @@ try {
   console.log('strona gotowa', ((Date.now() - t0) / 1000).toFixed(1), 's', await js('return b.error'));
   // Miasto z pliku (`scripts/miasto-probne.mjs`), zawsze to samo.
   const tW = Date.now();
-  raport.miasto = await js(`b.konto(1e12); b.czas({ predkosc: 0 }); const d = await (await fetch('/${args.miasto || '.tmp/miasto-grupy/ogromne.json'}')).json(); await b.wczytaj(d); b.czas({ predkosc: 0 }); await b.runFrames(5);
+  raport.miasto = await js(`b.konto(1e12); b.czas({ predkosc: 0 }); b.czasReklam(100); const d = await (await fetch('/${args.miasto || '.tmp/miasto-grupy/ogromne.json'}')).json(); await b.wczytaj(d); b.czas({ predkosc: 0 }); await b.runFrames(5);
     return { budynki: b.miasto.stan.budynki.length, strefy: b.miasto.stan.strefy.length, drogi: b.miasto.stan.krawedzie.length };`, 420000);
   console.log('miasto', JSON.stringify(raport.miasto), ((Date.now() - tW) / 1000).toFixed(1), 's');
   // Sama głębia domów przed rysunkiem (bez barwy, odsunięta o włos): zostaje cieniowanie tylko tego, co widać.
@@ -52,7 +60,7 @@ try {
     await screenshotPng(cdp, join(out, `${nazwa}.png`));
     if (/grupy/.test(WARIANTY)) {
       const p = await js(`const t0 = performance.now(), r = await b.grupy('od-nowa'); window.__maGrupy = true; const ms = performance.now() - t0; await b.runFrames(20); return { ...r, ms: Math.round(ms), rysunek: await b.odczytGrup(), bledy: b.stats().bledy };`, 240000);
-      console.log('  pula', JSON.stringify(p).slice(0, 600)); await screenshotPng(cdp, join(out, `${nazwa}-grupy.png`)); (raport.pula ??= {})[nazwa] = p;
+      console.log('  pula', JSON.stringify(p).slice(0, 600)); await screenshotPng(cdp, join(out, `${nazwa}-grupy.png`)); p.roznice = roznice(`${nazwa}.png`, `${nazwa}-grupy.png`); console.log('  obraz', JSON.stringify(p.roznice)); (raport.pula ??= {})[nazwa] = p;
       await js(`await window.__war('pelny'); await b.runFrames(8);`);
     }
     const R = raport.kadry[nazwa] = { obok: [], czasy: {} };

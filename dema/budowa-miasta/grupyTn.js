@@ -2,6 +2,7 @@
 // źródło (`lod1`, `lod0`, „tuż przy”) ma budynek; ściany w obrazie i w mapie cienia rysuje pula, a dawne siatki czekają na warstwie, na którą nikt nie patrzy.
 // Szyby z wnętrzem i para mają osobne przezroczyste materiały i rysują się jak dotąd.
 import * as THREE from 'three/webgpu';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { abs, bitcast, cos, float, max, sin, uint, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { utworzGrupy } from '../../src/3d/odsiew/grupy.js';
 import { czytajGrupy } from '../../src/3d/odsiew/plikGrup.js';
@@ -67,9 +68,9 @@ export const BRYLA_TN = {
  * → { wlacz(tak), klatka(renderer, kamera, wierszy), stan, … }
  */
 export async function utworzGrupyTn({ budynki, U, slonce, prog = 1, uwaga = () => {} }) {
-  const zrodla = [], partie = [], brak = [];
+  await MeshoptDecoder.ready; const zrodla = [], partie = [], brak = [];
   await Promise.all([...budynki.partie.values()].filter((P) => P.lista.size && P.material?.name?.startsWith('budowle tn-1')).map(async (P) => {
-    const o = await fetch(`${KATALOG_TN2}/grupy/${P.nazwa}.grp`).catch(() => null), b = o?.ok ? await o.arrayBuffer() : null; let G; try { G = b && new Map(czytajGrupy(b).map((z) => [z.nazwa, z])); } catch { G = null; }
+    const o = await fetch(`${KATALOG_TN2}/grupy/${P.nazwa}.grp`).catch(() => null), b = o?.ok ? await o.arrayBuffer() : null; let G; try { G = b && new Map(czytajGrupy(b, MeshoptDecoder).map((z) => [z.nazwa, z])); } catch (e) { G = null; uwaga(`grupy ${P.nazwa}: ${e?.message || e}`); }
     if (!G) { brak.push(P.nazwa); return; }
     for (const [nazwa, daj, geo] of [['lod1', () => P.pa, P.geo], ['lod0', () => P.bliska?.pa, P.bliska?.geo], ['tuz', () => P.tuz?.pa, P.tuz?.geo]]) {
       const z = G.get(nazwa); if (!z || !geo || !daj()) continue;

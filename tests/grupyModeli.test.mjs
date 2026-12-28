@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { MeshoptClusterizer as C, MeshoptSimplifier as S } from 'meshoptimizer';
+import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
 import { czytajGrupy, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 import { BLOK, KLASY, utworzGrupy } from '../src/3d/odsiew/grupy.js';
@@ -11,7 +11,7 @@ import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
 import { wygnijPunkt } from '../src/game/cityPlan/giecieBudynkow.js';
 import { tlumacz } from './helpers/wgslNaJs.mjs';
 
-await S.ready; await C.ready;
+await S.ready; await C.ready; await E.ready; await DE.ready;
 /** Wieża z pięter: gęste walce i drobiazg na dachu, czyli osobne kawałki różnej wielkości. */
 function model() {
   const cz = []; for (let i = 0; i < 9; i++) { const g = new THREE.CylinderGeometry(9, 9, 3, 96, 2); g.rotateX(Math.PI / 2); g.translate(0, 0, 1.5 + 3 * i); cz.push(g); }
@@ -31,14 +31,30 @@ test('drabina: poziom 0 ma wszystkie trójkąty modelu, a odcinki błędu stykaj
   for (const g of D.grupy) for (let i = 3 * g.od; i < 3 * (g.od + g.ile); i++) { const v = 3 * D.indeks[i]; assert.ok(Math.hypot(M.pol[v] - g.kula[0], M.pol[v + 1] - g.kula[1], M.pol[v + 2] - g.kula[2]) <= g.kula[3] * 1.0001 + 1e-4, 'wierzchołek poza kulą grupy'); }
 });
 
+test('bryła daleka: prosta, tej samej wielkości i w średniej barwie ścian', () => {
+  // Ściany w czerwone i niebieskie pasy, dach biały: średnia ścian ma zostać taka jak w modelu, a biel dachu nie może na nie spłynąć.
+  const n = M.pol.length / 3, sr = new Float32Array(3 * n); for (let i = 0; i < n; i++) sr.set(M.nor[3 * i + 2] > 0.7 ? [1, 1, 1] : M.pol[3 * i + 2] % 2 < 1 ? [1, 0, 0] : [0, 0, 1], 3 * i);
+  const d = drabinaModelu({ S, C }, { ...M, srednia: sr, srednich: 3 }, { daleka: 0.8 }), dal = d.poziomy.filter((q) => q.blad >= 0.8); assert.ok(dal.length >= 2 && dal.at(-1).trojkaty <= 12, `ostatni poziom to jedno pudło: ${JSON.stringify(d.poziomy)}`);
+  let czerwone = 0, scian = 0; for (let t = 0; t < M.indeks.length; t += 3) { const v = [0, 1, 2].map((k) => new THREE.Vector3().fromArray(M.pol, 3 * M.indeks[t + k])), P = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).length() / 2; if (Math.abs(M.nor[3 * M.indeks[t] + 2]) > 0.6) continue; scian += P; czerwone += P * (sr[3 * M.indeks[t]] + sr[3 * M.indeks[t + 1]] + sr[3 * M.indeks[t + 2]]) / 3; }
+  const wzor = czerwone / scian; assert.equal(d.dodatki.sr.length, d.dodatki.pol.length); for (const q of d.dodatki.sr) assert.ok(q >= 0 && q <= 1.0001);
+  for (const q of dal) {
+    const I = []; for (const g of d.grupy) if (g.blad === q.blad) for (let i = 3 * g.od; i < 3 * (g.od + g.ile); i++) I.push(d.indeks[i] - n); assert.ok(I.every((i) => i >= 0 && i < d.dodatki.pol.length / 3), 'poziom daleki ma tylko własne wierzchołki');
+    const p = d.dodatki.pol, zak = (k) => { const w = I.map((i) => p[3 * i + k]); return [Math.min(...w), Math.max(...w)]; }; for (const k of [0, 1]) { const [a, b] = zak(k); assert.ok(Math.abs(b - 11) < 2 * q.blad + 0.1 && Math.abs(a + 11) < 2 * q.blad + 0.1, `obrys ${a} ${b} przy błędzie ${q.blad}`); } assert.ok(Math.abs(zak(2)[1] - 27) < 2 * q.blad + 0.7);
+    let pole = 0; const s = [0, 0, 0]; for (let t = 0; t < I.length; t += 3) { const v = (i, k) => p[3 * I[t + i] + k], a = [0, 1, 2].map((k) => v(1, k) - v(0, k)), b = [0, 1, 2].map((k) => v(2, k) - v(0, k)), N = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], P = Math.hypot(...N) / 2, c = 3 * I[t], z = N.reduce((x, w, k) => x + w * d.dodatki.nor[c + k], 0); assert.ok(z >= 0, 'ściana odwrócona względem swojej normalnej'); if (Math.abs(d.dodatki.nor[c + 2]) < 0.6) { pole += P; for (let k = 0; k < 3; k++) s[k] += P * d.dodatki.sr[c + k]; } }
+    assert.ok(Math.abs(s[0] / pole - wzor) < 0.12 && Math.abs(s[2] / pole - 1 + wzor) < 0.12 && s[1] / pole < 0.05, `średnia ścian ${s.map((x) => (x / pole).toFixed(2))} przy ${q.blad}, w modelu ${wzor.toFixed(2)}`);
+  }
+});
+
 test('plik grup wraca bez zmian', () => {
-  const [z] = czytajGrupy(zapiszGrupy([{ nazwa: 'lod0', wierzcholki: M.pol.length / 3, ...D }]).buffer);
-  assert.deepEqual([...z.indeks], [...D.indeks]); assert.equal(z.grupy.length / 12, D.grupy.length); assert.equal(z.grupy[11], D.grupy[0].ile); assert.equal(z.wierzcholki, M.pol.length / 3);
+  const [z] = czytajGrupy(zapiszGrupy([{ nazwa: 'lod0', wierzcholki: M.pol.length / 3, ...D }], E).buffer, DE);
+  // Koder obraca wierzchołki w trójkącie, ale trójkąty i ich strona zostają, każdy na swoim miejscu.
+  const kr = (I, t) => { const v = [I[3 * t], I[3 * t + 1], I[3 * t + 2]], m = v.indexOf(Math.min(...v)); return [v[m], v[(m + 1) % 3], v[(m + 2) % 3]].join(); };
+  assert.equal(z.indeks.length, D.indeks.length); for (let t = 0; t < z.indeks.length / 3; t++) assert.equal(kr(z.indeks, t), kr(D.indeks, t)); assert.equal(z.grupy.length / 12, D.grupy.length); assert.equal(z.grupy[11], D.grupy[0].ile); assert.equal(z.wierzcholki, M.pol.length / 3);
 });
 
 // ── Kernele ──
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } }, renderer = new THREE.WebGPURenderer({ canvas }); renderer.hasFeature = () => false;
-const [plik] = czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: M.pol.length / 3, ...D }]).buffer), ILE = 60;
+const [plik] = czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: M.pol.length / 3, ...D }], E).buffer, DE), ILE = 60;
 const g = utworzGrupy({ nazwa: 'test', zrodla: [{ klucz: 'a', ...plik, slowa() {} }, { klucz: 'b', ...plik, slowa() {} }], bryla: BRYLA_TN, maxMiejsc: ILE }), W = g.widok('oko'), WS = g.widok('cień', { tylne: true });
 const domy = Array.from({ length: ILE }, (_, i) => ({ x: 70 * (i % 10) - 300, y: 80 * Math.floor(i / 10) + 40, kat: i * 1.3, kappa: i % 3 === 0 ? 0.02 : 0, yF: -9, z: i % 4 }));
 domy.forEach((d, i) => { g.rekordy.array.set([d.x, d.y, Math.cos(d.kat), Math.sin(d.kat), 0.5, 0, 1, d.z, d.kappa, d.yF, 0, 3], 12 * i); g.stoi.array.set([i, i % 2], 2 * i); }); g.ustawIle(ILE);

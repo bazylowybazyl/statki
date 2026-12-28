@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { MeshoptClusterizer as C, MeshoptSimplifier as S } from 'meshoptimizer';
+import { MeshoptClusterizer as C, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
 import { zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 
@@ -31,7 +31,7 @@ if (isMainThread) {
   console.log('gotowe', JSON.stringify({ ...suma, mb: +suma.mb.toFixed(1), zle, s: +((Date.now() - t0) / 1000).toFixed(1) }));
   process.exit(zle ? 1 : 0);
 } else {
-  await S.ready; await C.ready; const P = await import(`./grupy/${workerData.profil}.mjs`);
+  await S.ready; await C.ready; await E.ready; const P = await import(`./grupy/${workerData.profil}.mjs`);
   parentPort.on('message', async (m) => {
     try {
       const zrodla = await P.wczytaj(m), wy = []; let zrodlo = 0, drabina = 0, grup = 0; const opis = [];
@@ -39,7 +39,7 @@ if (isMainThread) {
         const d = drabinaModelu({ S, C }, z, { od: z.od, do_: z.do_ }); wy.push({ nazwa: z.nazwa, wierzcholki: z.pol.length / 3, ...d });
         zrodlo += z.indeks.length / 3; drabina += d.indeks.length / 3; grup += d.grupy.length; opis.push(`${z.nazwa}: ${d.poziomy.map((q) => `${q.blad.toFixed(2)}→${q.trojkaty}`).join(' ')}`);
       }
-      const plik = zapiszGrupy(wy); parentPort.postMessage({ nazwa: m.nazwa, plik, zrodlo, drabina, grup, opis: opis.join(' | ') }, [plik.buffer]);
+      const plik = zapiszGrupy(wy, E); parentPort.postMessage({ nazwa: m.nazwa, plik, zrodlo, drabina, grup, opis: opis.join(' | ') }, [plik.buffer]);
     } catch (e) { parentPort.postMessage({ nazwa: m.nazwa, blad: e?.stack || String(e) }); }
   });
 }

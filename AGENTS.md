@@ -233,7 +233,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `smuga-wyrw` | Para i dym z rozdarć kadłuba w powietrzu planety (F2) |
 | `drony-naprawcze` | Rój dronów naprawczych (R) |
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
-| `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, układ „rama” pod stocznię K-7 |
+| `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
 | `kolej-ringu` | Kolej ringu Ziemi (demo, niewpięta): magistrala towarowa, kolej habitatu |
@@ -244,7 +244,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `kontenery-lup` | Kontenery-łup: ładunek zniszczonych statków ruchu w przestrzeni, manifest encji, gniazdo ZBIÓRKA (wiązka, drony) |
 | `kapsuly-ratunkowe` | Kapsuły ratunkowe: wyrzut po śmierci statku (bez pirackich), lot do stacji (objazd ringu i doków), obraz, radar, rozliczenie bez obrazu w workerze ruchu |
 | `mgla-wojny` | Mgła wojny |
-| `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna i błona), GRANICE WYKRYCIA i KONTAKTY; widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki |
+| `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna i błona), GRANICE WYKRYCIA i KONTAKTY; widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` |
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
 | `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena) |
 | `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa; kadr bitwy nowej gry |
@@ -253,6 +253,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |
 | `stacje` | Stacje i obiekty świata 3D, rozpad stacji, pojemności magazynów stacji |
 | `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
+| `modele-grupy` | Modele miast w grupach trójkątów („Nanite”) |
 | `okrety-glb` | Okręty z Blendera w grze (GLB): eksport, LOD z brył, palety, gniazda |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne dawnych kadłubów: sześć lamp, błyski czerwono-zielone, style, zapis edytora |

@@ -2019,6 +2019,13 @@ export async function uruchomBudowe(G = null) {
     S.cienKlatki = Math.max(S.cienKlatki, 2);
     return S.szklo;
   }
+  /** Przycisk „Rysowanie domów” (próba do oceny): pula grup (`grupyTn.js`) albo dawne partie. Pierwsze włączenie wczytuje pulę, to kilka sekund. */
+  async function ustawRysowanie(nowe) {
+    const g = $('w-grupy'); if (g.disabled) return S.rysowanie; g.disabled = true; g.textContent = 'Rysowanie domów: wczytuję…';
+    try { await hak.grupy(nowe ? 'od-nowa' : false); S.rysowanie = nowe ? 'nowe' : 'dawne'; } catch (e) { zglos(`Rysowanie domów: ${e?.stack || e}`); S.rysowanie = 'dawne'; }
+    g.disabled = false; g.textContent = `Rysowanie domów: ${S.rysowanie}`; g.classList.toggle('wl', S.rysowanie === 'nowe'); return S.rysowanie;
+  }
+  $('w-grupy').addEventListener('click', (e) => { ustawRysowanie(S.rysowanie !== 'nowe'); e.currentTarget.blur(); });
   $('w-szklo').addEventListener('click', (e) => { ustawSzklo(S.szklo === 'dawne' ? 'nowe' : 'dawne'); e.currentTarget.blur(); });
   /**
    * Przycisk „Osiedla: z drogami / dawne”: strefy z drogami wewnętrznymi, chodnikami i podjazdami (`stan.osiedla`, polecenie logiki — zapis, cofnij)
@@ -3199,7 +3206,12 @@ export async function uruchomBudowe(G = null) {
   /** Domy z puli grup (`grupyTn.js`): true — nowe, false — dawne; 'od-nowa' — zbiera modele, które teraz stoją. Zwraca liczby puli. */
   hak.grupy = async (tak = true) => {
     if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.g.zwolnij(); S.grupy = null; }
-    if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); S.grupy = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga }); }
+    if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); const nowa = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga });
+      // rozgrzewka przed pierwszą klatką: cel passa tylko na czas zlecenia (jak przy nowym zestawie modeli), siatka cienia kompiluje się w pierwszym rysunku mapy
+      const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = true;
+      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, nowa.mesh, k3.kam, scena); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = false; }
+      await zlecenie; S.grupy = nowa;
+    }
     S.grupy?.wlacz(!!tak); S.cienKlatki = Math.max(S.cienKlatki, 2);
     return S.grupy ? { ...S.grupy.stan, ...S.grupy.g.stan } : null;
   };
