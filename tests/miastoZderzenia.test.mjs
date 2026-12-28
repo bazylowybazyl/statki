@@ -29,10 +29,16 @@ test('w środku brył pole jest ujemne, a normalna prowadzi na zewnątrz', () =>
 });
 
 test('aleja jest wolna na całej długości, także pod obiema bramami, a w baseny da się wpłynąć', () => {
-  for (let y = -146000; y < -5200; y += 220) for (const h of [650, 1100]) for (const bok of [-420, 0, 420]) { const x = OSIE.aleja(y) + bok; if (y < -135000 || y > -14000) continue; assert.ok(odstep(x, y, h) > 330, `aleja y ${y} bok ${bok} h ${h}: ${odstep(x, y, h).toFixed(0)}`); }
+  for (let y = -146000; y < -5200; y += 220) for (const h of [650, 1100]) for (const bok of [-420, 0, 420]) { const x = OSIE.aleja(y) + bok; if (y < -135000 || y > -14000) continue; assert.ok(odstep(x, y, h) > (Math.abs(y - TOR_Z) < 600 ? 280 : 330), `aleja y ${y} bok ${bok} h ${h}: ${odstep(x, y, h).toFixed(0)}`); }
   for (const g of [-1, 1]) { assert.ok(odstep(0, TOR_Z + g * 3150, 900) > 300, 'światło bramy'); assert.ok(odstep(1830, TOR_Z + g * 3150, 700) < 0, 'noga bramy'); assert.ok(odstep(0, TOR_Z + g * 3150, 2100) < 0, 'przęsło bramy'); }
   for (const p of M.pirsy) { const S = sciana(p.x, p.gora) - 150000, zn = p.ku, h = (p.gora ? NABRZEZE.gora : NABRZEZE.dol) - 60; assert.ok(odstep(p.x, S + zn * 1500, h) < 0, 'pirs jest twardy'); assert.ok(odstep(p.x, S - zn * 60, h) < 0, 'nabrzeże jest twarde'); }
   assert.ok(odstep(-30000, -200000, 500) === 400 && odstep(0, TOR_Z, 9000) === 400);
+});
+
+test('kopuła dworca, pylony przy alei i grodź pod dokami są twarde, a nad placem i między pylonami jest wolno', () => {
+  const h = M.hPlacu; assert.ok(odstep(0, TOR_Z, h + 80) < -50 && odstep(0, TOR_Z, h + 600) > 380 && odstep(700, TOR_Z, h + 120) > 380, 'kopuła'); assert.ok(odstep(0, -146700, -1500) < 0 && odstep(40000, -146700, -3000) < 0 && odstep(0, -147600, -1500) === 400, 'grodź');
+  const st = P.stan, pyl = st.pudla.filter((q) => q.z1 - q.z0 === 350); assert.ok(pyl.length > 300, `${pyl.length} pylonów`); for (const q of pyl.slice(0, 40)) assert.ok(odstep(q.x, q.y, q.z0 + 100) < 0);
+  assert.ok(P.wPoblizu(S_WOJSKA, -6000 + 2000, -146700) && !P.wPoblizu(S_WOJSKA + 90000, -4000, -146700));
 });
 
 test('pytanie o ścianę nie tworzy obiektów', async () => {

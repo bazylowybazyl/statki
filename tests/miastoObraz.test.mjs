@@ -46,7 +46,7 @@ test('ruch oka nad miastem nie tworzy obiektów', async () => {
 });
 
 test('dalekie miasto znika z rysunku, a po powrocie stoi', () => {
-  const [p, c] = widok(3e6, -75000, 5000, 1, 0, 0); O.ustaw(p, c, 1); assert.ok(O.siatki.every((s) => !s.visible)); const [q, d] = widok(0, -75000, 20000, 0, .1, -1); O.ustaw(q, d, 1); assert.ok(O.siatki[2].visible);
+  const [p, c] = widok(3e6, -75000, 5000, 1, 0, 0); O.ustaw(p, c, 1); assert.ok(O.siatki.every((s) => !s.visible)); const [q, d] = widok(0, -75000, 20000, 0, .1, -1); O.ustaw(q, d, 1); assert.ok(O.siatki[3].visible);
 });
 
 test('klej gry: worker dostaje zlecenia, domy wchodzą do sceny, ląd oddaje miejsce posadzce, rozgrzewka zna obie grupy', async () => {
@@ -56,7 +56,7 @@ test('klej gry: worker dostaje zlecenia, domy wchodzą do sceny, ląd oddaje mie
   try {
     const { wepnijMiasto } = await import('../src/gra/ringSzeroki/miasto.js'), dodane = [], rozgrzewka = []; let bezLadu = null; await import('../src/gra/ringSzeroki/miastoWorker.js');
     const m = await wepnijMiasto({ Core3D: { scene: { add: (s) => dodane.push(s) }, warmup: { add: (q) => rozgrzewka.push(q) } } }, lad, srodek, { zMiastem: (wl) => { bezLadu = wl; } }), [p, c] = widok(0, -75000, 1500, 1, 0, -.1);
-    assert.equal(bezLadu, true); assert.equal(dodane.length, 3); assert.deepEqual(rozgrzewka.flatMap((q) => q.objects()).map((s) => s.name).sort(), dodane.map((s) => s.name).sort());
+    assert.equal(bezLadu, true); assert.equal(dodane.length, 4); assert.deepEqual(rozgrzewka.flatMap((q) => q.objects()).map((s) => s.name).sort(), dodane.map((s) => s.name).sort());
     for (let i = 0; i < 40; i++) { m.klatka({ position: p, ...c }, i / 60); while (poczta.length) { const q = poczta.shift(); if (!q.wysokie) globalThis.self.onmessage({ data: q }); } } assert.ok(m.obraz.stan.kwartaly > 30, `${m.obraz.stan.kwartaly}`); m.dispose();
   } finally { Object.assign(globalThis, dawne); }
 });

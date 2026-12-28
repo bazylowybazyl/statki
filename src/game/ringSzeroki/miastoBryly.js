@@ -3,7 +3,7 @@
 import { Bufor, TW, krzywa, obroc, prostokat, soczewka } from './miastoBufor.js';
 import { losy } from './miastoGeometria.js';
 
-const { PI, cos, sin, sqrt, max, min, round, exp, abs, sign } = Math, W = TW;
+const { PI, cos, sin, sqrt, max, min, round, exp, abs, sign, floor } = Math, W = TW;
 const lin = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1)), petla = (p, h) => [...p, p[0]].map((q) => [q[0], q[1], h]);
 
 /** Trzon wieży: obrys `f(h)` co `skok` metrów, elewacja z miejscem (u, v). `skorupa` [od, do] — część obrysu zakryta gładką porcelaną z jasnymi krawędziami. */
@@ -63,7 +63,7 @@ function brama(B, h, g) {
   const b = BRAMA.pol, hi = h - BRAMA.strop, R = BRAMA.luk, x0 = (q) => swiatloBramy(h, q), x1 = (q) => obrysBramy(h, q), kr = g ? 2 : 4;
   for (const zn of [-1, 1]) trzon(B, (q) => prostokat((x1(q) - x0(q)) / 2 * (1 + .30 * exp(-q / 160)), b * (1 + .45 * exp(-q / 160)), 90, kr, zn * (x1(q) + x0(q)) / 2), 0, hi, { g, dach: false, skok: 80 }); trzon(B, (q) => prostokat(x1(q), b, 90, kr), hi, h, { g, skok: 60 });
   const H = [...lin(60, hi - R, 5), ...lin(0, PI / 2, g ? 6 : 11).slice(1).map((f) => hi - R + R * sin(f))];
-  for (const y of [-b - 5, b + 5]) { const L = H.map((q) => [-x0(q), y, q]), P = [...L, ...L.slice().reverse().map((q) => [-q[0], q[1], q[2]])], Z = lin(60, h, g ? 10 : 20).map((q) => [-(x1(q) + 4), y, q]), G = [...Z, ...Z.slice().reverse().map((q) => [-q[0], q[1], q[2]])]; linia(B, P, 11); linia(B, G, 8); B.rura(G.map((q) => [q[0] * .992, q[1], q[2] * .992]), 32, W.BIEL, 6); B.rura(P.map((q) => [q[0] * 1.012, q[1], q[2] + 14]), 24, W.BIEL, 6); }
+  for (const y of [-b - 5, b + 5]) { const L = H.map((q) => [-x0(q), y, q]), P = [...L, ...L.slice().reverse().map((q) => [-q[0], q[1], q[2]])], Z = lin(60, h, g ? 10 : 20).map((q) => [-(x1(q) + 4), y, q]), G = [...Z, ...Z.slice().reverse().map((q) => [-q[0], q[1], q[2]])]; linia(B, P, 11); linia(B, G.map((q) => [q[0] * 1.012, q[1] * 1.10, q[2] + 26]), 7); B.rura(G.map((q) => [q[0] * .992, q[1], q[2] * .992]), 32, W.BIEL, 6); B.rura(P.map((q) => [q[0] * 1.012, q[1], q[2] + 14]), 24, W.BIEL, 6); }
   const S = H.map((q) => [-x0(q), q]), P = [...S, ...S.slice().reverse().map((q) => [-q[0], q[1]])]; B.siec([P.map((q) => [q[0], -b, q[1] - 2]), P.map((q) => [q[0], b, q[1] - 2])], W.BIEL_C); for (const y of [-b * .55, 0, b * .55]) linia(B, P.map((q) => [q[0] * .997, y, q[1] - 8]), 5, W.CIEPLA);
   return B;
 }
@@ -92,6 +92,39 @@ const kontenery = (g) => {
   const B = new Bufor(), los = losy(8); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const n = Math.floor(los() * 3); for (let k = 0; k < n; k++) { const x = -84 + i * 56, y = -48 + j * 36, z = k * 28.6, m = los() > .3 ? SKRZYNIE[Math.floor(los() * 4)] : W.KREDA; B.pudlo(x - 26, x + 26, y - 15.4, y + 15.4, z + 1.2, z + 27, m); if (!g) for (const u of [-26, 26]) B.pudlo(x + u - 1.6, x + u + 1.6, y - 16.4, y + 16.4, z, z + 28.2, W.STAL); } }
   for (const x of [-112, 112]) { for (const y of [-70, 70]) B.bel([x, y, 0], [x, y * .96, 74], 6, W.ZOLTY); B.pudlo(x - 5, x + 5, -74, 74, 0, 4, W.STAL); } for (const y of [-66, 66]) B.pudlo(-116, 116, y - 4, y + 4, 72, 80, W.ZOLTY, true); B.pudlo(-22, -10, -72, 72, 80, 87, W.BIEL); B.pudlo(-24, -8, -14, 8, 70, 80, W.BIEL, true); if (!g) for (const y of [-50, 0, 50]) B.pudlo(-19, -13, y - 3, y + 3, 77, 80, W.ROBOCZA, true); return B;
 };
+// ── Plac i aleja ──
+export const KOPULA_R = 296, KOPULA_H = 168;
+/** Szklana kopuła dworca z żebrami i osiem zejść pod białymi daszkami. Zero na posadzce placu. */
+const dworzecGlowny = (g) => {
+  const B = new Bufor(), n = g ? 28 : 64, m = g ? 7 : 12, T = lin(0, PI / 2, m + 1), K = lin(0, 2 * PI, n + 1), L = T.map((f) => f * 236), kolo = (r, z) => K.map((f) => [cos(f) * r, sin(f) * r, z]); B.siec(T.map((t) => K.map((f) => [cos(f) * cos(t) * KOPULA_R, sin(f) * cos(t) * KOPULA_R, sin(t) * KOPULA_H])), W.KOPULA, { uv: (i, j) => [K[j] * KOPULA_R, L[i]] });
+  for (const a of lin(0, PI, 13).slice(0, 12)) B.rura(lin(-PI / 2, PI / 2, g ? 11 : 25).map((x) => [sin(x) * 299 * cos(a), sin(x) * 299 * sin(a), cos(x) * 171]), 4.2, W.BIEL, g ? 4 : 6); for (const [z, r] of [[60, 280], [118, 214]]) B.rura(kolo(r, z), 3.6, W.BIEL, 4); B.rura(kolo(306, 6), 12, W.BIEL, 6); B.rura(kolo(322, 3), 2.4, W.ZLOTO, 4);
+  for (let i = 0; i < 16; i += 2) { const a = i * PI / 8 + PI / 16, e = [cos(a), sin(a)], q = [-sin(a), cos(a)], P = (r, s, z) => [e[0] * r + q[0] * s, e[1] * r + q[1] * s, z], x = lin(-1, 1, g ? 5 : 11), luk = (d) => [1090, 1250].map((r) => x.map((s) => P(r, s * 58, 46 - 30 * s * s - d))); B.siec(luk(0), W.BIEL, { odwroc: true }); B.siec(luk(3), W.BIEL_C); for (const r of [1090, 1250]) B.rura(x.map((s) => P(r, s * 58, 45 - 30 * s * s)), 2.2, W.BIEL, 4); B.czw(P(1095, -54, 1.8), P(1245, -54, 1.8), P(1245, 54, 1.8), P(1095, 54, 1.8), W.BRAMA); for (const s of [-46, 46]) for (const r of [1105, 1235]) B.bel(P(r, s, 0), P(r, s, 24), 5, W.BIEL); }
+  B.bryly = [{ H: lin(0, KOPULA_H, 6), O: lin(0, 1, 6).map((t) => { const r = max(4, KOPULA_R * sqrt(1 - t * t)); return lin(0, 2 * PI, 25).slice(0, 24).map((f) => [cos(f) * r, sin(f) * r]); }) }]; return B;
+};
+/** Znak toru przy alei: biała płetwa pochylona ku osi (+x), w krawędzi turkusowa linia, na czubku lampa. 330 m. */
+export const PYLON_H = 330;
+const pylon = (g) => {
+  const B = new Bufor(), n = g ? 6 : 14, P = krzywa([[0, 0, 0], [6, 0, 110], [26, 0, 220], [72, 0, 330]], n), k = lin(1, .22, n), U = P.map((q, i) => { const a = P[max(0, i - 1)], b = P[min(n - 1, i + 1)], l = sqrt((b[0] - a[0]) ** 2 + (b[2] - a[2]) ** 2); return [(b[2] - a[2]) / l, -(b[0] - a[0]) / l]; });
+  B.siec(P.map((q, i) => [[-26, 0], [-10, -9], [18, -6], [26, 0], [18, 6], [-10, 9], [-26, 0]].map(([u, v]) => [q[0] + U[i][0] * u * k[i], v * k[i], q[2] + U[i][1] * u * k[i]])), W.BIEL, { ostro: true }); B.rura(P.map((q, i) => [q[0] + U[i][0] * 27.5 * k[i], 0, q[2] + U[i][1] * 27.5 * k[i]]), 3, W.TURKUS, 4); B.toczenie(0, 0, 0, [[44, 0], [40, 10], [0, 12]], W.BETON, g ? 8 : 16); B.pudlo(69, 81, -6, 6, 325, 335, W.ROBOCZA, true); return B;
+};
+const latarnia = () => { const B = new Bufor(); B.bel([0, 0, 0], [0, 0, 22], 1.2, W.BIEL); B.pudlo(-5, 5, -1.2, 1.2, 21.4, 22.8, W.BIEL); B.pudlo(-4.4, 4.4, -1, 1, 20.6, 21.4, W.ROBOCZA, true); return B; };
+/** Wiadukt ma swoje filary w siatce stałej, tu są bryły dolnej krawędzi miasta. Odcinek 1200 m grodzi pod dokami: hangar małych jednostek między białymi wręgami, niżej maszynownia z rurą wirnika
+ *  w obręczach magnesów, chłodnicami i rurociągami. Zero na dnie basenu przy krawędzi, ściana schodzi 4,5 km, przód ku −Y. */
+export const GRODZ_L = 1200;
+const grodz = (g) => {
+  const B = new Bufor(), los = losy(14), L = GRODZ_L / 2, P = (x0, x1, y0, y1, z0, z1, m) => B.pudlo(x0, x1, y0, y1, z0, z1, m, true); P(-L, L, -46, 60, -44, 10, W.BIEL); P(-L, L, -48.5, -46, -27, -22, W.CIEPLA); P(-L, L, -30, 330, 10, 16, W.BETON); P(-L, L, 0, 60, -4500, -700, W.GRAFIT);
+  const w = krzywa([[-L, -210, -60], [-L, -300, -420], [-L, -300, -1500], [-L, -190, -3000], [-L, 0, -4300]], g ? 9 : 22), n = w.map((q, i) => { const a = w[max(0, i - 1)], b = w[min(w.length - 1, i + 1)], l = sqrt((b[1] - a[1]) ** 2 + (b[2] - a[2]) ** 2); return [(b[2] - a[2]) / l, -(b[1] - a[1]) / l]; }); B.siec(w.map((q, i) => [[-58, 60], [-58, -60], [58, -60], [58, 60], [38, 90], [-38, 90], [-58, 60]].map(([u, v]) => [q[0] + u, q[1] + n[i][0] * v, q[2] + n[i][1] * v])), W.BIEL, { ostro: true }); B.rura(w.map((q, i) => [q[0], q[1] + n[i][0] * 96, q[2] + n[i][1] * 96]), 7, W.ZLOTO, 4); P(-L - 60, -L + 60, -260, 20, -70, -10, W.BIEL);
+  const x0 = -500, x1 = 500, z0 = -520, z1 = -150; P(x0, x1, 230, 250, z0, z1, W.STAL); P(x0, x1, -60, 250, z1, z1 + 60, W.BIEL_C); P(x0, x1, -170, 250, z0 - 40, z0, W.BETON); P(x0, x1, -175, -170, z0 - 23, z0 - 17, W.CIEPLA); P(x0 - 30, x0, -60, 250, z0, z1 + 60, W.BIEL_C); P(x1, x1 + 30, -60, 250, z0, z1 + 60, W.BIEL_C); P(-L, L, 0, 60, z1 + 60, -44, W.GRAFIT); P(-L, L, 0, 60, -700, z0 - 40, W.GRAFIT);
+  for (let x = -430; x <= 431; x += g ? 172 : 86) { P(x - 14, x + 14, 40, 47, z1 - 15, z1 - 11, W.ROBOCZA); if (g) continue; P(x - 5, x + 5, -30, 220, z1 - 12, z1, W.STAL); P(x - 9, x + 9, 214, 230, z0, z1, W.GRAFIT); P(x + 30, x + 56, 222, 230, z0 + 20, z0 + 60 + 90 * los(), W.GRANAT); } for (const y of [-20, 150]) P(x0, x1, y - 6, y + 6, z1 - 24, z1 - 12, W.ZOLTY); P(-160, -120, -26, 156, z1 - 44, z1 - 24, W.ZOLTY); B.bel([-140, 60, z1 - 44], [-140, 60, z0 + 150], 3, W.STAL); P(-166, -114, 40, 80, z0 + 122, z0 + 150, W.CEGLA); for (let i = 0; i < 4; i++) P(226 + i * 58, 274 + i * 58, 120, 200, z0, z0 + 28 * (1 + i % 2), [W.KREDA, W.MIOD, W.PETROL, W.CEGLA][i]);
+  B.toczenie(0, -130, -1120, [[105, -L], [105, L]], W.STAL, g ? 10 : 20, 'x'); const k = lin(0, 2 * PI, g ? 13 : 29); for (const x of [-420, -120, 180, 480]) { B.toczenie(x, -130, -1120, [[118, -46], [172, -40], [178, 0], [172, 40], [118, 46]], W.BIEL, g ? 12 : 28, 'x'); B.rura(k.map((f) => [x, -130 + cos(f) * 182, -1120 + sin(f) * 182]), 7, W.TURKUS, 4); if (g) continue; P(x - 30, x + 30, -110, 0, -1330, -1250, W.GRAFIT); P(x - 22, x + 22, -90, 0, -980, -900, W.MIOD); }
+  for (let i = 0; i < 12; i++) { const x = -520 + i * 92; P(x - 34, x + 34, -70, 0, -2080, -1560, W.GRANAT); if (!g) for (let d = 0; d < 6; d++) P(x - 34 + d * 13.6, x - 31 + d * 13.6, -84, -70, -2060, -1580, W.STAL); } P(-L, L, -96, 0, -1560, -1530, W.BIEL_C); P(-L, L, -96, 0, -2110, -2080, W.BIEL_C); P(-L, L, -99, -96, -1547, -1542, W.CIEPLA);
+  for (const [z, r, m] of [[-760, 34, W.MIOD], [-815, 26, W.STAL], [-2240, 46, W.STAL], [-2330, 34, W.MIOD], [-2410, 28, W.GRAFIT]]) B.bel([-L, -70, z], [L, -70, z], r, m, g ? 4 : 8); for (const d of [-300, 60, 390]) B.bel([d, -50, -4400], [d, -50, -2400], 26, W.STAL); P(330, 470, -120, 0, -2700, -2600, W.BIEL); P(336, 464, -123, -118, -2680, -2650, W.BRAMA); return B;
+};
+/** Próg alei nad dolną krawędzią: biała belka ze złotą linią i dwa słupy z turkusową szczeliną. Zero na pokładzie grobli. */
+const progAlei = () => { const B = new Bufor(), P = (...a) => B.pudlo(...a, true); P(-1760, 1760, -60, 20, -190, -4, W.BIEL); P(-1560, 1560, -67, -60, -35, -25, W.ZLOTO); P(-1660, 1660, -64, -60, -150, -60, W.GRAFIT); for (const s of [-1, 1]) { P(s * 1700 - 60, s * 1700 + 60, -70, 30, -200, 150, W.BIEL); P(s * 1700 - 9, s * 1700 + 9, -75, -70, -160, 130, W.TURKUS); } return B; };
+/** Kolumna ciągników z kontenerami na drodze pirsu: przednie światła białe, tylne czerwone. */
+const ciezarowki = () => { const B = new Bufor(), los = losy(19); for (let i = 0; i < 7; i++) { const y = -250 + i * 78 + (los() - .5) * 28, x = i % 2 ? 14 : -14, z = i % 2 ? 1 : -1; B.pudlo(x - 6, x + 6, y - 24, y + 24, 3, 17, SKRZYNIE[floor(los() * 4)]); B.pudlo(x - 5, x + 5, y + z * 26, y + z * 37, 2, 15, W.BIEL); B.pudlo(x - 4, x + 4, y + z * 37, y + z * 38.5, 4, 7, W.ROBOCZA); B.pudlo(x - 5, x + 5, y - z * 24, y - z * 25.5, 4, 7, W.CZERWONA); } return B; };
+
 const kula = (B, x, y, z, R, n, g) => { const t = lin(-PI / 2, PI / 2, n + 1), sr = n / 2; B.toczenie(x, y, z, t.map((f) => [cos(f) * R, sin(f) * R]), Array.from({ length: n }, (_, i) => i === sr || i === sr - 1 ? W.GRANAT : W.KREDA), g ? 14 : 28); };
 const zbiornik = (g) => {
   const B = new Bufor(), R = 84; kula(B, 0, 0, 90, R, g ? 8 : 16, g); const k = lin(0, 2 * PI, g ? 13 : 33); for (const [z, r, m] of [[90, R + 4, W.CIEPLA], [90 - R * .72, R * .74, W.BIEL], [90 + R * .72, R * .74, W.BIEL]]) B.rura(k.map((f) => [cos(f) * r, sin(f) * r, z]), 2.6, m, 4);
@@ -146,4 +179,4 @@ const glowka = (g) => { const B = new Bufor(), n = g ? 14 : 32, k = lin(0, 2 * P
 
 /** Bryły po nazwie: nazwa → funkcja (g) → Bufor. */
 export const BRYLY_MIASTA = Object.freeze({ 'mw-hala': hala, 'mw-sekcja': sekcja, 'mw-kopiec': kopiec, 'mw-kontenery': kontenery, 'mw-zbiornik': zbiornik, 'mw-koszary': koszary, 'mw-ladowisko': ladowisko,
-  'pirs-przeladunek': poklad(POL_PIRSU.przeladunek), 'pirs-okrety': poklad(POL_PIRSU.okrety), 'pirs-dworzec': dworzec, 'pirs-glowka': glowka, 'd-suwnica': suwnica, 'd-zuraw': zuraw, 'd-ramie': ramie, 'd-most': most, 'd-plyty': plyty, 'd-kule': kule, 'd-stanowisko': stanowisko, 'd-pociag': pociag });
+  'pirs-przeladunek': poklad(POL_PIRSU.przeladunek), 'pirs-okrety': poklad(POL_PIRSU.okrety), 'pirs-dworzec': dworzec, 'pirs-glowka': glowka, 'd-suwnica': suwnica, 'd-zuraw': zuraw, 'd-ramie': ramie, 'd-most': most, 'd-plyty': plyty, 'd-kule': kule, 'd-stanowisko': stanowisko, 'd-pociag': pociag, 'd-ciezarowki': ciezarowki, grodz, 'prog-alei': progAlei, dworzec: dworzecGlowny, pylon, latarnia });

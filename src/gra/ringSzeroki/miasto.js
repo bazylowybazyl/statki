@@ -20,15 +20,15 @@ export async function wepnijMiasto(ctx, lad, srodek, obraz) {
   w.onmessage = ({ data: m }) => { if (m.wysokie) O.przyjmijWysokie(m.wysokie); else O.przyjmij(m.id, m.w); }; w.onerror = (e) => ctx.zglos?.('miasto wojskowe: ' + (e?.message ?? e));
   w.postMessage({ start: { kwartaly: M.kwartaly.map(doPracy), front: O.front, drzewa: O.drzewa, objetosc: objetosci(O.modele.lista) } }); w.postMessage({ wysokie: true }); O.naZadanie((id) => w.postMessage({ licz: id }));
   for (const s of O.siatki) Core3D.scene.add(s); obraz?.zMiastem(true);
-  Core3D.warmup.add({ name: 'Miasto wojskowe: ulice i tarasy', objects: () => [O.siatki[2]], phase: 'loading', ortho: false });
-  Core3D.warmup.add({ name: 'Miasto wojskowe: domy', objects: () => O.siatki.slice(0, 2), phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
+  Core3D.warmup.add({ name: 'Miasto wojskowe: ulice i tarasy', objects: () => [O.siatki[3]], phase: 'loading', ortho: false });
+  Core3D.warmup.add({ name: 'Miasto wojskowe: domy', objects: () => O.siatki.slice(0, 3), phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   let kopie = true, n = 0;
   return { obraz: O, dispose() { w.terminate(); O.dispose(); },
     /** Raz na klatkę przed rysowaniem. */
     klatka(cam, czas) {
       O.ustaw(cam.position, cam, czas); if (!kopie || ++n % 240) return;
       // Nieruchome dane są już na karcie: tablice strony (ok. 45 MB) można oddać. Miejsca domów zostają, bo czytają je listy.
-      const { v, idx, tab, pudla, kwartaly, osie } = O.A, g = O.siatki[2].geometry; if (oddajKopieCpu(Core3D.renderer, [v, idx, tab, pudla, kwartaly, osie]) === 0 && zwolnijGeometrie(Core3D.renderer, g)) { O.modele.lista.length = 0; kopie = false; }
+      const { v, idx, tab, pudla, kwartaly, osie } = O.A, g = O.siatki[3].geometry; if (oddajKopieCpu(Core3D.renderer, [v, idx, tab, pudla, kwartaly, osie]) === 0 && zwolnijGeometrie(Core3D.renderer, g)) { O.modele.lista.length = 0; kopie = false; }
     }
   };
 }

@@ -11,6 +11,13 @@ export const KADRY = {
   pola: { s: 4655, d: 88, nad: 5000, kurs: 20, kat: -26 },
   las: { s: 4643.4, d: 85.6, nad: 1000, kurs: 4, kat: -14 },
   // Miasto wojskowe (środek km 41329, d = 75): plac i centrum z góry, aleja, plac, doki, strona towaru, strona ludzi.
+  // Te same kamery co w obrazach, które przyjął użytkownik (`scripts/blender/miasto_wojskowe/render.py`): do porównania jeden obok drugiego.
+  obrazAleja: { s: 41331.15, d: 98.6, nad: 640, kurs: 94.48, kat: .87, fov: 48 },
+  obrazPlac: { s: 41327.5, d: 72.45, nad: 1050, kurs: -62.06, kat: 2.64, fov: 64 },
+  obrazDoki: { s: 41313.7, d: -6.3, nad: 3900, kurs: -73.54, kat: -7.93, fov: 52 },
+  obrazPrzeladunek: { s: 41298.7, d: -5.3, nad: 2500, kurs: -67.67, kat: -7.06, fov: 50 },
+  miastoGranica: { s: 41344, d: 34, nad: 1100, kurs: -62, kat: -2, fov: 50 },      // nisko nad domami: przejście w klocki malowane na dachach
+  obrazLot: { s: 41241, d: 71.2, nad: 12500, kurs: -2.02, kat: -6.93, fov: 54 },
   miastoGora: { s: 41329, d: 75, nad: 75000, kurs: 0, kat: -89 },
   miastoWysoko: { s: 41329, d: 34, nad: 42000, kurs: -90, kat: -50 },
   miastoAleja: { s: 41326.9, d: 47, nad: 1000, kurs: -90, kat: -1 },

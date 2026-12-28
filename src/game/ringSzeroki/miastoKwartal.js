@@ -46,7 +46,8 @@ const PRZEPIS = {
   uslugi: { ulice: 11, duze: [[jeden('mw-hala'), 3], [jeden('mw-zbiornik'), 2.6], [jeden('mw-ladowisko'), 1]], srednie: [[Z.fabryka, 4], [Z.hala, 3], [jeden('tn-bo-baza-robotow'), 2]], male: [[Z.warsztat, 3], [Z.niskie, 2]], drobne: [[Z.male, 1]], ileDuzych: .6 },
   terminal: { ulice: 9, duze: [[jeden('mw-ladowisko'), 1.4], [Z.fala, .6]], srednie: [[Z.handel, 4], [jeden('tn-bo-hotel-luksusowy'), 1.5], [Z.osiedle, 2]], male: [[jeden('tn-bo-hotel-miejski'), 2], [Z.sklepik, 3], [Z.niskie, 2]], drobne: [[Z.male, 1]], ileDuzych: .28 }
 };
-const NA_TARASIE = { centrum: [[Z.wieze, 6], [Z.front, 5], [Z.dom, 1], [Z.sklepik, 1]], dowodztwo: [[Z.wieze, 6], [Z.front, 5]], biura: [[Z.wieze, 5], [Z.front, 6], [Z.niskie, 2]], sklepy: [[Z.sklepik, 4], [Z.dom, 4], [Z.niskie, 2]], mieszkania: [[Z.dom, 6], [Z.kwartalik, 1]] };
+// Na tarasach stoją obok siebie domy o różnych rzutach i wysokościach, od pawilonu po smukły punktowiec. Jeden rodzaj w rzędzie wyglądał jak pudełka.
+const NA_TARASIE = { centrum: [[Z.wieze, 4], [Z.front, 4], [Z.slup, 3], [Z.dom, 2], [Z.sklepik, 2], [Z.niskie, 2]], dowodztwo: [[Z.wieze, 4], [Z.front, 5], [Z.slup, 2], [Z.niskie, 2]], biura: [[Z.wieze, 3], [Z.front, 4], [Z.slup, 3], [Z.niskie, 3], [Z.dom, 2], [Z.sklepik, 1.5], [Z.male, 1.5]], sklepy: [[Z.sklepik, 4], [Z.dom, 4], [Z.niskie, 2], [Z.male, 2]], mieszkania: [[Z.dom, 6], [Z.kwartalik, 1], [Z.male, 2], [Z.niskie, 1]] };
 
 /** Najwyższy zwykły dom w kwartale [m]: opada z odległością od placu, żeby centrum było jedną sylwetką, a nie lasem iglic. */
 export const wysokoscDomow = (c) => { const r = Math.sqrt(c[0] ** 2 + (c[1] + 75000) ** 2) / 1000; return 110 + 540 * Math.exp(-((r / 11) ** 2)) + 200 * Math.exp(-((r / 34) ** 2)); };
@@ -88,7 +89,8 @@ export function zabudowaKwartalu(k) {
         const m = wybierz(T, los), [, w, g] = MODELE[m]; if (t + w > l - 8) { t += 26; if (l - t < 60) break; continue; }
         const od = 34 + g / 2, x = a[0] + ux * (t + w / 2) + nx * od, z = a[1] + uz * (t + w / 2) + nz * od;
         if (g < 90 && !wSrodku(wew, x + nx * (g / 2 + 6), z + nz * (g / 2 + 6))) domy.push(m, x, z, h, Math.atan2(-nz, -nx)); else zielen.push(x, z, h, 16);
-        t += w + (los() < .30 ? 78 : 14);
+        // Między domami skwery: trzy, cztery drzewa w przerwie i pojedyncze przy barierce.
+        const przerwa = los() < .38 ? 58 + 40 * los() : 14, drzewko = (s, wglab) => zielen.push(a[0] + ux * s + nx * wglab, a[1] + uz * s + nz * wglab, h, 11); if (przerwa > 30) for (let s = 14; s < przerwa - 6; s += 17 + 9 * los()) if (t + w + s < l - 6) drzewko(t + w + s, 18 + 34 * los()); if (los() < .55) drzewko(t + w * los(), 13); t += w + przerwa;
       }
     }
   }

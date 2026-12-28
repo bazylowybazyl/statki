@@ -9,7 +9,7 @@ const T = {
   SZKLO: [[.030, .055, .065], .12], ASFALT: [[.050, .051, .054], .85], WODA: [[.010, .035, .042], .06], DNO: [[.115, .112, .106], .8],
   CIEPLA: [[1, .76, .48], .5, 1.1], ZLOTO: [[1, .68, .30], .5, 2.2], TURKUS: [[.10, .74, .86], .5, 2.0], ROBOCZA: [[.84, .93, 1], .5, 3.2], CZERWONA: [[1, .05, .02], .5, 3.4], ZIELONA: [[.10, 1, .35], .5, 2.4], BRAMA: [[1, .80, .55], .6, .75],
   // Powierzchnie z miejscem (u, v): elewacja wieży, elewacja techniczna, gładka skorupa ze spoinami.
-  FASADA: [[.68, .65, .60], .4, 0, 1], TECHNIKA: [[.115, .120, .130], .6, 0, 1], SKORUPA: [[.74, .705, .65], .3, 0, 1]
+  FASADA: [[.68, .65, .60], .4, 0, 1], TECHNIKA: [[.115, .120, .130], .6, 0, 1], SKORUPA: [[.74, .705, .65], .3, 0, 1], KOPULA: [[.05, .07, .08], .1, 0, 1]
 };
 export const TWORZYWA_MIASTA = Object.freeze(Object.entries(T).map(([nazwa, [barwa, szorst, moc = 0, uv = 0]]) => Object.freeze({ nazwa, barwa, szorst, moc, uv: !!uv })));
 export const TW = Object.freeze(Object.fromEntries(TWORZYWA_MIASTA.map((t, i) => [t.nazwa, i])));

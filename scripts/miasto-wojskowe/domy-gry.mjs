@@ -31,7 +31,7 @@ function zwarta(M) { const nr = new Int32Array(M.n).fill(-1), k = []; for (const
 const lista = [...MODELE.map((m) => m[0]).filter((n) => !n.startsWith('mw-')).map((n) => [n, 5200, 900, ['Prune', 'Permissive']]), ...STATKI_DOKOW.map((n) => [n, n === 'aquila' ? 30000 : 12000, n === 'aquila' ? 8000 : 3200, ['Permissive']])], pakiet = []; let razem = [0, 0];
 // Okręt to osobne płyty na szkielecie. Usuwanie małych kawałków (`Prune`) zdjęłoby pancerz i odsłoniło czarne wnętrze.
 for (const [nazwa, a, b, flagi] of lista) {
-  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = sklej(M), L = [uprosc(Q, a, .012, flagi), uprosc(Q, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) for (let i = 0; i < 4 * L[1].n; i++) if (i % 4 < 3) L[1].C[i] = Math.max(L[1].C[i], .17);      // z daleka szpary między płytami nie mogą świecić czernią
+  const p = !nazwa.startsWith('fala') && existsSync(new URL(nazwa + '.1.json', DANE)) ? 1 : 0, M = czytaj(nazwa, p), Q = sklej(M), Q2 = STATKI_DOKOW.includes(nazwa) ? { ...Q, C: Q.C.map((v, i) => i % 4 < 3 ? Math.max(v, .33) : v) } : Q, L = [uprosc(Q, a, .012, flagi), uprosc(Q2, b, .06, flagi)].map(zwarta); if (STATKI_DOKOW.includes(nazwa)) L.forEach((q, nr) => { for (let i = 0; i < 4 * q.n; i++) if (i % 4 < 3) q.C[i] = Math.max(q.C[i], nr ? .33 : .045); });      // z daleka szpary między płytami nie mogą świecić czernią
   L.forEach((q, i) => { razem[i] += q.I.length / 3; });
   pakiet.push({ nazwa, front: M.front, poziomy: L.map(spakujSiatke) }); console.log(nazwa.padEnd(26), 'źródło', String(M.t).padStart(7), 'sklejone', String(Q.I.length / 3).padStart(7), '→', L.map((q) => q.I.length / 3 + '/' + q.n).join('  '));
 }

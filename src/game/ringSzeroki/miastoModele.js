@@ -8,7 +8,7 @@ import { TWORZYWA_MIASTA } from './miastoBufor.js';
 
 /** Statki przy pirsach: okręty floty i frachtowce portu. */
 export const STATKI_DOKOW = Object.freeze(['aquila', 'pancernik', 'niszczyciel', 'velox', 'm03', 'statek-62', 'statek-96', 'statek-150', 'statek-220']);
-export const POWIERZCHNIE = Object.freeze({ okna: 0, piętraZMiejsca: 1, FASADA: 2, TECHNIKA: 3, SKORUPA: 4 });
+export const POWIERZCHNIE = Object.freeze({ okna: 0, piętraZMiejsca: 1, FASADA: 2, TECHNIKA: 3, SKORUPA: 4, KOPULA: 5 });
 const { round, max, min, sqrt, abs } = Math, b8 = (v) => max(0, min(255, round(v))), pierw = (v) => b8(sqrt(max(0, v)) * 255);
 const osmio = (x, y, z) => { const s = abs(x) + abs(y) + abs(z) || 1; let u = x / s, v = y / s; if (z < 0) { const a = (1 - abs(v)) * (u < 0 ? -1 : 1), b = (1 - abs(u)) * (v < 0 ? -1 : 1); u = a; v = b; } return b8((u + 1) * 127.5) | b8((v + 1) * 127.5) << 8; };
 
@@ -19,7 +19,7 @@ export function spakujSiatke(M) {
   for (let i = 0; i < M.n; i++) { const o = 4 * i, r = M.R?.[i] ?? 0, uv = M.K ? M.K[i] >= 0 : r === 2; v[o] = q(i, 0) | q(i, 1) << 16; v[o + 1] = q(i, 2) | osmio(M.N[3 * i], M.N[3 * i + 1], M.N[3 * i + 2]) << 16; v[o + 2] = pierw(M.C[4 * i]) | pierw(M.C[4 * i + 1]) << 8 | pierw(M.C[4 * i + 2]) << 16 | (M.K && M.K[i] >= 0 ? 128 + M.K[i] : r === 2 ? 128 : r === 3 ? 129 : b8(M.C[4 * i + 3] * 127) & 127) << 24; v[o + 3] = uv ? (round(max(0, M.U[2 * i]) * 4) & 65535) | (round(max(0, M.U[2 * i + 1]) * 4) & 65535) << 16 : pierw(M.E[3 * i] / 4) | pierw(M.E[3 * i + 1] / 4) << 8 | pierw(M.E[3 * i + 2] / 4) << 16; }
   return { v, i: Uint32Array.from(M.I), pudlo: w };
 }
-const KOD = { FASADA: POWIERZCHNIE.FASADA, TECHNIKA: POWIERZCHNIE.TECHNIKA, SKORUPA: POWIERZCHNIE.SKORUPA };
+const KOD = { FASADA: POWIERZCHNIE.FASADA, TECHNIKA: POWIERZCHNIE.TECHNIKA, SKORUPA: POWIERZCHNIE.SKORUPA, KOPULA: POWIERZCHNIE.KOPULA };
 /** `Bufor` z `miastoBryly.js` → ten sam zapis co domy. */
 export function zBufora(B) {
   const n = B.ile, C = new Float32Array(4 * n), E = new Float32Array(3 * n), K = new Int8Array(n).fill(-1); for (let i = 0; i < n; i++) { const t = TWORZYWA_MIASTA[B.m[i]]; if (t.moc) { C.set([.02, .02, .02, t.szorst], 4 * i); E.set(t.barwa.map((c) => c * t.moc), 3 * i); } else C.set([...t.barwa, t.szorst], 4 * i); if (t.uv) K[i] = KOD[t.nazwa]; }

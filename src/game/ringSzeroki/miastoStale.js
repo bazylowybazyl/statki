@@ -2,37 +2,40 @@
 // ta sama z bliska i z 75 km, więc sylweta nigdy nie przeskakuje. Domy na dachach dokłada osobno `miastoDomy.js`. Osie: x wzdłuż obwodu, y w poprzek ringu (z miasta), z w górę [m].
 import { Bufor } from './miastoBufor.js';
 import { BASENY_X, NABRZEZE as NAB, ODSUNIECIE, jestBasen, sciana } from './doki.js';
-import { ALEJA, OSIE, miastoWojsko } from './miastoWojsko.js';
+import { ALEJA, OSIE, TOR_Z, miastoWojsko } from './miastoWojsko.js';
 import { stopnieKwartalu } from './miastoKwartal.js';
 
 /** Rodzaj powierzchni w siatce stałej. */
-export const POW = Object.freeze({ posadzka: 0, taras: 1, dach: 2, mur: 3, dno: 4, beton: 5, wiadukt: 6, linia: 7 });
-export const KROK_POSADZKI = 420, WIADUKT_H = 34, SZER = 150000, DOL_LADU = -145800, GORA_LADU = -4335;
+export const POW = Object.freeze({ posadzka: 0, taras: 1, dach: 2, mur: 3, dno: 4, beton: 5, wiadukt: 6, ogrod: 7 });
+export const KROK_POSADZKI = 420, WIADUKT_H = 34, SZER = 150000, DOL_LADU = -146640, DALEKO_OD_MURU = 16000, PLAC_ROWNY = 2230, GORA_LADU = -4335;
 const osmio = (x, y, z) => { const s = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1, b = (v) => Math.max(0, Math.min(255, Math.round((v + 1) * 127.5))); let u = x / s, v = y / s; if (z < 0) { const a = (1 - Math.abs(v)) * (u < 0 ? -1 : 1), c = (1 - Math.abs(u)) * (v < 0 ? -1 : 1); u = a; v = c; } return b(u) | b(v) << 8; };
 
 /** Miasto z prawdziwym gruntem: `lad` z `teren.js`, `s0` — środek [m od R01]. Strona i rdzeń liczą je z tych samych danych, więc wychodzi to samo. */
 export function miastoNaLadzie(lad, s0, ziarno) {
   const out = {}, p = new Float64Array(1), grunt = (x, z) => { p[0] = s0 + x; const q = lad.przekrojT(p); lad.q[0] = Math.max(0, z + SZER); return lad.probkaT(q, out, 0).h; }, M = miastoWojsko({ ziarno, grunt });
-  for (const k of M.kwartaly) k.rWiezy = k.wieza === undefined ? 0 : M.wieze[k.wieza].r; for (const w of M.wieze) w.g = w.kwartal < 0 ? grunt(w.x, w.z) : M.kwartaly[w.kwartal].baza; M.grunt = grunt; return M;
+  for (const k of M.kwartaly) k.rWiezy = k.wieza === undefined ? 0 : M.wieze[k.wieza].r; for (const w of M.wieze) w.g = w.kwartal < 0 ? grunt(w.x, w.z) : M.kwartaly[w.kwartal].baza; M.grunt = grunt;
+  // Plac jest równy: leży tuż nad najwyższym miejscem gruntu pod sobą.
+  let naj = -Infinity; for (let r = 0; r <= 2300; r += 190) for (let a = 0; a < 24; a++) naj = Math.max(naj, grunt(Math.cos(a * Math.PI / 12) * r, TOR_Z + Math.sin(a * Math.PI / 12) * r)); M.hPlacu = naj + 6;
+  M.posadzka = (x, z) => { const r = Math.sqrt(x * x + (z - TOR_Z) ** 2), t = Math.min(1, Math.max(0, (r - PLAC_ROWNY) / 650)), g = r < PLAC_ROWNY + 650 ? grunt(x, z) + 2 : 0; return r < PLAC_ROWNY + 650 ? M.hPlacu + (g - M.hPlacu) * t * t * (3 - 2 * t) : grunt(x, z) + 2; }; return M;
 }
 /** Wysokość dachu kwartału nad jego podstawą: ostatni stopień. */
 export const szczytKwartalu = (st) => st[st.length - 1].h1;
 
 /** → { p: Float32Array (x, y, z), d: Uint32Array ([normalna | rodzaj << 16 | kwartał << 21, u | v << 16]), idx: Uint32Array, bajty }. u i v po ćwierć metra. */
 export function siatkaStala(M) {
-  const B = new Bufor(), nr = [], znak = (k) => { while (nr.length < B.ile) nr.push(k); }, { grunt } = M;
+  const B = new Bufor(), nr = [], znak = (k) => { while (nr.length < B.ile) nr.push(k); }, { grunt, posadzka } = M;
   // ── Posadzka: kratka rozpięta między skrajami i ścianami nabrzeży ──
   const nx = Math.round(118000 / KROK_POSADZKI), ny = Math.round(120000 / KROK_POSADZKI), W = [];
   // Główna kratka kończy się równo, `PRZY` metrów od osi alei przydokowych. Reszta do ściany nabrzeża, dalszej przy okrętach i dworcu, to osobne paski: inaczej kratka ścina się skosem i przebija teren.
-  const PRZY = ALEJA / 2 + ODSUNIECIE.przeladunek, linia = (x, gora) => SZER + (gora ? OSIE.dokiG(x) + PRZY : OSIE.dokiD(x) - PRZY), PASKOW = 7;
-  for (let j = 0; j <= ny; j++) { const w = []; for (let i = 0; i <= nx; i++) { let z = -SZER + 15000 + 120000 * j / ny, x = 0; for (let q = 0; q < 4; q++) { x = OSIE.skrajL(z) - 250 + (OSIE.skrajP(z) - OSIE.skrajL(z) + 500) * i / nx; z = -SZER + linia(x, false) * (1 - j / ny) + linia(x, true) * j / ny; } w.push([x, z, grunt(x, z) + 2]); } W.push(w); }
-  B.siec(W, POW.posadzka);
+  const PRZY = ALEJA / 2 + ODSUNIECIE.przeladunek - 560, linia = (x, gora) => SZER + (gora ? OSIE.dokiG(x) + PRZY : OSIE.dokiD(x) - PRZY), PASKOW = 7;
+  for (let j = 0; j <= ny; j++) { const w = []; for (let i = 0; i <= nx; i++) { let z = -SZER + 15000 + 120000 * j / ny, x = 0; for (let q = 0; q < 4; q++) { x = OSIE.skrajL(z) - 250 + (OSIE.skrajP(z) - OSIE.skrajL(z) + 500) * i / nx; z = -SZER + linia(x, false) * (1 - j / ny) + linia(x, true) * j / ny; } w.push([x, z, posadzka(x, z)]); } W.push(w); }
+  B.siec(W, POW.posadzka, { uv: () => [0, DALEKO_OD_MURU] });      // v niesie metry do muru nabrzeża
   // ── Baseny i groble ──
   for (const gora of [false, true]) {
-    const brzeg = W[gora ? ny : 0], w = brzeg.map(([x]) => [x, sciana(x, gora) - SZER, gora ? NAB.gora : NAB.dol]), paski = Array.from({ length: PASKOW + 1 }, (_, k) => brzeg.map((q, i) => { const z = q[1] + (w[i][1] - q[1]) * k / PASKOW; return [q[0], z, k === PASKOW ? w[i][2] : grunt(q[0], z) + (k ? 1 : 2)]; })); B.siec(gora ? paski : paski.slice().reverse(), POW.posadzka); const kr = gora ? GORA_LADU : DOL_LADU, n = gora ? NAB.gora : NAB.dol, dno = gora ? NAB.dnoGora : NAB.dnoDol; let u = 0;
+    const brzeg = W[gora ? ny : 0], w = brzeg.map(([x]) => [x, sciana(x, gora) - SZER, gora ? NAB.gora : NAB.dol]), paski = Array.from({ length: PASKOW + 1 }, (_, k) => brzeg.map((q, i) => { const z = q[1] + (w[i][1] - q[1]) * k / PASKOW; return [q[0], z, k === PASKOW ? w[i][2] : grunt(q[0], z) + (k ? 1 : 2)]; })), odMuru = (i, k) => (jestBasen(brzeg[i][0], gora) || Math.abs(brzeg[i][0]) >= BASENY_X ? Math.abs(w[i][1] - paski[k][i][1]) : DALEKO_OD_MURU); B.siec(gora ? paski : paski.slice().reverse(), POW.posadzka, { uv: (j, i) => [0, odMuru(i, gora ? j : PASKOW - j)] }); const kr = gora ? GORA_LADU : DOL_LADU, n = gora ? NAB.gora : NAB.dol, dno = gora ? NAB.dnoGora : NAB.dnoDol; let u = 0;
     for (let i = 0; i < nx; i++) {
       const a = w[i], b = w[i + 1], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), ba = jestBasen(a[0], gora) || Math.abs(a[0]) >= BASENY_X, bb = jestBasen(b[0], gora) || Math.abs(b[0]) >= BASENY_X, pelne = !ba && !bb;
-      const pas = (x0, x1, z0, z1, h, m) => { const q = [[x0, z0, h], [x1, z1, h], [x1, kr, h], [x0, kr, h]]; B.czw(...(gora ? q : q.reverse()), m, q.map((v) => [Math.abs(v[0]), Math.abs(v[1] - kr)])); };
+      const pas = (x0, x1, z0, z1, h, m) => { const q = [[x0, z0, h], [x1, z1, h], [x1, kr, h], [x0, kr, h]]; if (!gora) q.reverse(); B.czw(...q, m, q.map((v) => [0, m === POW.dno ? Math.abs(kr - (v[0] === x0 ? z0 : z1)) - Math.abs(v[1] - kr) : 300])); };      // grobla ma po bokach alei betonową płytę
       if (pelne) pas(a[0], b[0], a[1], b[1], n, POW.posadzka); else {
         pas(a[0], b[0], a[1], b[1], dno, POW.dno); const q = gora ? [[b[0], b[1], dno], [a[0], a[1], dno], [a[0], a[1], n], [b[0], b[1], n]] : [[a[0], a[1], dno], [b[0], b[1], dno], [b[0], b[1], n], [a[0], a[1], n]]; B.czw(...q, POW.mur, gora ? [[u + l, 0], [u, 0], [u, n - dno], [u + l, n - dno]] : [[u, 0], [u + l, 0], [u + l, n - dno], [u, n - dno]]);
         // ściana boczna grobli
@@ -43,7 +46,7 @@ export function siatkaStala(M) {
   znak(0);
   // ── Tarasy kwartałów ──
   for (const k of M.kwartaly) {
-    const st = k.stopnie ?? (k.stopnie = stopnieKwartalu(k)); let pod = -70; for (const s of st) { const n = s.p.length, h0 = k.baza + s.h0 + (s === st[0] ? pod : 0), h1 = k.baza + s.h1; let u = 0; for (let i = 0; i < n; i++) { const a = s.p[i], b = s.p[(i + 1) % n], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), v0 = s === st[0] ? 0 : s.h0 + 70; B.czw([a[0], a[1], h0], [b[0], b[1], h0], [b[0], b[1], h1], [a[0], a[1], h1], POW.taras, [[u, v0], [u + l, v0], [u + l, s.h1 + 70], [u, s.h1 + 70]]); u += l; } B.pokrywa(s.p, h1, POW.dach); } znak(k.id);
+    const st = k.stopnie ?? (k.stopnie = stopnieKwartalu(k)); let pod = -70; for (const s of st) { const n = s.p.length, h0 = k.baza + s.h0 + (s === st[0] ? pod : 0), h1 = k.baza + s.h1; let u = 0; for (let i = 0; i < n; i++) { const a = s.p[i], b = s.p[(i + 1) % n], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), v0 = s === st[0] ? 0 : s.h0 + 70; B.czw([a[0], a[1], h0], [b[0], b[1], h0], [b[0], b[1], h1], [a[0], a[1], h1], POW.taras, [[u, v0], [u + l, v0], [u + l, s.h1 + 70], [u, s.h1 + 70]]); u += l; } B.pokrywa(s.p, h1, s === st[st.length - 1] ? POW.dach : POW.ogrod); } znak(k.id);
   }
   // ── Wiadukty kolei nad osiami ulic ──
   for (const f of [OSIE.towar, OSIE.ludzie]) {

@@ -1,20 +1,20 @@
 // MIASTO WOJSKOWE TWARDE DLA OKRĘTÓW, POCISKÓW I AI (czyste, bez alokacji w pytaniu): kawałek pola ścian ringu, ta sama umowa co `dworce21.js`. Tarasy kwartałów, wieże i bramy liczą się
-// z tych samych obrysów, z których powstaje obraz (`miastoKwartal.js`, `miastoBryly.js`). Domy na dachach są miękkie: okręt oprze się dopiero o taras.
+// z tych samych obrysów, z których powstaje obraz (`miastoKwartal.js`, `miastoBryly.js`). Do tego kopuła dworca, pylony przy alejach i grodź pod dokami. Domy na dachach są miękkie: okręt oprze się dopiero o taras.
 // Miejsce w pytaniu: [luk od R01, bok od osi kanału, z]. W mieście x = luk − środek, h = −6000 − bok.
 import { PEWNE_MIASTA, RODZAJ_MIASTA21 as R } from '../ringStocznia/bryly21/miasto21.js';
 import { BASENY_X, GROBLA, NABRZEZE as NAB, S_WOJSKA, tabelaDokow, W_DOKU } from './doki.js';
 import { jestMapaLadu } from './mapa.js';
-import { ODCINEK, POL_PIRSU, SPOD_PIRSU, wiezaMiasta } from './miastoBryly.js';
+import { BRYLY_MIASTA, ODCINEK, POL_PIRSU, PYLON_H, SPOD_PIRSU, wiezaMiasta } from './miastoBryly.js';
 import { stopnieKwartalu } from './miastoKwartal.js';
 import { miastoNaLadzie, szczytKwartalu } from './miastoStale.js';
-import { OSIE } from './miastoWojsko.js';
-import { miejscaStale } from './miastoDomy.js';
+import { OSIE, TOR_Z } from './miastoWojsko.js';
+import { GRODZ_Y, miejscaStale } from './miastoDomy.js';
 import { utworzLad } from './teren.js';
 import { LICO } from './wymiary.js';
 
 const { sqrt, max, min, floor, abs, ceil } = Math, KRATKA = 1500, POL = 70000, SZER = 150000, NAJWYZEJ = 5600;
 /** Kadłuby w dokach jako pudła [pół długości, pół szerokości, spód, wierzch]. */
-const KADLUBY = { aquila: [837, 300, -150, 210], pancernik: [355, 150, -76, 135], niszczyciel: [162, 66, -30, 40], m03: [456, 54, -69, 128], 'statek-220': [110, 54, 0, 62] };
+const PYLON = [48, 10, -20, PYLON_H], KADLUBY = { aquila: [837, 300, -150, 210], pancernik: [355, 150, -76, 135], niszczyciel: [162, 66, -30, 40], m03: [456, 54, -69, 128], 'statek-220': [110, 54, 0, 62] };
 
 /** Kawałek pola: `pas`, `zbierz(Q)`, `wPoblizu`. Zbiera się po `zMapaLadu()`, wcześniej milczy. */
 export function utworzMiastoWojskowe({ orbita: o }) {
@@ -38,9 +38,11 @@ export function utworzMiastoWojskowe({ orbita: o }) {
     const M = miastoNaLadzie(lad, S_WOJSKA), pkt = [], kw = [], bryly = [], pudla = [], S = new Map();
     for (const k of M.kwartaly) { const st = k.stopnie ?? (k.stopnie = stopnieKwartalu(k)), od = pkt.length / 2; let R2 = 0; for (const p of k.p) R2 = max(R2, (p[0] - k.c[0]) ** 2 + (p[1] - k.c[1]) ** 2); kw.push({ x: k.c[0], y: k.c[1], R: sqrt(R2), z: k.baza + szczytKwartalu(st), st: st.map((s) => { const q = { od: pkt.length, n: s.p.length, h: k.baza + s.h1 }; for (const v of s.p) pkt.push(v[0], v[1]); return q; }), od }); }
     M.wieze.forEach((w, i) => { const h0 = w.kwartal < 0 ? w.g : w.g + szczytKwartalu(M.kwartaly[w.kwartal].stopnie) - 3, c = Math.cos(w.kat), s = Math.sin(w.kat); let Rm = 0; const cz = wiezaMiasta(w.rodzaj, w.h, w.r, 1, i + 1).bryly.map(({ H, O }) => { const n = O[0].length, P = new Float64Array(2 * n * H.length); O.forEach((q, j) => q.forEach((v, m) => { const x = v[0] * c - v[1] * s, y = v[0] * s + v[1] * c; Rm = max(Rm, sqrt(x * x + y * y)); P[2 * (j * n + m)] = x; P[2 * (j * n + m) + 1] = y; })); return { H: Float64Array.from(H, (v) => v + h0), n, P }; }); bryly.push({ x: w.x, y: w.z, R: Rm, z: h0 + w.h * 1.02, cz }); });
+    // Kopuła dworca na placu i osiem zejść pod daszkami.
+    bryly.push({ x: 0, y: TOR_Z, R: 330, z: M.hPlacu + 175, cz: BRYLY_MIASTA.dworzec(1).bryly.map(({ H, O }) => ({ H: Float64Array.from(H, (v) => v + M.hPlacu), n: O[0].length, P: Float64Array.from(O.flat(2)) })) }); for (let i = 0; i < 16; i += 2) { const a = i * Math.PI / 8 + Math.PI / 16; pudla.push({ x: Math.cos(a) * 1170, y: TOR_Z + Math.sin(a) * 1170, a: 82, b: 58, c: Math.cos(a), s: Math.sin(a), z0: M.hPlacu - 40, z1: M.hPlacu + 46 }); }
     for (const p of M.pirsy) { const h = p.gora ? NAB.gora : NAB.dol, dl = floor(p.dl / ODCINEK) * ODCINEK; pudla.push({ x: p.x, y: p.z + p.ku * 95, a: POL_PIRSU[p.rodzaj] + 14, b: dl / 2 + 95, c: 1, s: 0, z0: h + SPOD_PIRSU - 8, z1: h }); }
     // Statki przy pirsach: te same miejsca co w obrazie, wyłowione po nazwie modelu.
-    const nr = { get: (n) => { if (!S.has(n)) S.set(n, S.size % 256); return S.get(n); } }, st = miejscaStale(M, nr), z = [...S.keys()]; for (const L of [st.duze, st.stale]) for (let i = 0; i < L.length; i += 4) { if (L[i + 2] < -1e5) continue; const K = KADLUBY[z[L[i + 3] >> 10 & 255]]; if (!K) continue; const a = (L[i + 3] & 1023) / 1024 * 2 * Math.PI; pudla.push({ x: L[i], y: L[i + 1], a: K[0], b: K[1], c: Math.cos(a), s: Math.sin(a), z0: L[i + 2] + K[2], z1: L[i + 2] + K[3] }); }
+    const nr = { get: (n) => { if (!S.has(n)) S.set(n, S.size % 256); return S.get(n); } }, st = miejscaStale(M, nr), z = [...S.keys()]; for (const L of [st.duze, st.stale]) for (let i = 0; i < L.length; i += 4) { if (L[i + 2] < -1e5) continue; const co = z[L[i + 3] >> 10 & 255], K = co === 'pylon' ? PYLON : KADLUBY[co]; if (!K) continue; const a = (L[i + 3] & 1023) / 1024 * 2 * Math.PI; pudla.push({ x: L[i], y: L[i + 1], a: K[0], b: K[1], c: Math.cos(a), s: Math.sin(a), z0: L[i + 2] + K[2], z1: L[i + 2] + K[3] }); }
     // Kratka: w każdej komórce to, do czego z niej jest bliżej niż zasięg pewnych odpowiedzi.
     const nx = ceil(2 * POL / KRATKA), ny = ceil((SZER + 4000) / KRATKA), kosze = Array.from({ length: nx * ny }, () => []), wpisz = (x, y, r, kod) => { const q = r + PEWNE_MIASTA + 20; for (let i = max(0, floor((x - q + POL) / KRATKA)); i <= min(nx - 1, floor((x + q + POL) / KRATKA)); i++) for (let j = max(0, floor((y - q + SZER + 2000) / KRATKA)); j <= min(ny - 1, floor((y + q + SZER + 2000) / KRATKA)); j++) kosze[j * nx + i].push(kod); };
     kw.forEach((k, i) => wpisz(k.x, k.y, k.R, i)); bryly.forEach((b, i) => wpisz(b.x, b.y, b.R, 1e5 + i)); pudla.forEach((b, i) => wpisz(b.x, b.y, sqrt(b.a * b.a + b.b * b.b), 2e5 + i)); const od = new Int32Array(nx * ny + 1); kosze.forEach((k, i) => { od[i + 1] = od[i] + k.length; });
@@ -49,14 +51,16 @@ export function utworzMiastoWojskowe({ orbita: o }) {
 
   const przelicz = (luk) => { const x = luk - S_WOJSKA; return x - Math.round(x / obwod) * obwod; };
   const miasto = {
-    pas: Object.freeze({ bokOd: LICO - NAJWYZEJ, bokDo: LICO + 260, zOd: -SZER - 1900, zDo: -4330 }), zMapaLadu, get stan() { return G; },
+    pas: Object.freeze({ bokOd: LICO - NAJWYZEJ, bokDo: LICO + 4400, zOd: -SZER - 1900, zDo: -4330 }), zMapaLadu, get stan() { return G; },
     zbierz(Q) {
-      const h = LICO - Q[1], y = Q[2]; if (G === null || h > NAJWYZEJ + PEWNE_MIASTA || h < -260 - PEWNE_MIASTA || y > -4330 + PEWNE_MIASTA || y < -SZER - 1900 - PEWNE_MIASTA) return; const x = przelicz(Q[0]); if (x > POL || x < -POL) return;
+      const h = LICO - Q[1], y = Q[2]; if (G !== null && y < GRODZ_Y + 900) grodz(Q, y, h); if (G === null || h > NAJWYZEJ + PEWNE_MIASTA || h < -260 - PEWNE_MIASTA || y > -4330 + PEWNE_MIASTA || y < -SZER - 1900 - PEWNE_MIASTA) return; const x = przelicz(Q[0]); if (x > POL || x < -POL) return;
       const i = floor((x + POL) / KRATKA), j = floor((y + SZER + 2000) / KRATKA); nabrzeza(Q, x, y, h); if (i < 0 || j < 0 || i >= G.nx || j >= G.ny) return;
       for (let n = G.od[j * G.nx + i], e = G.od[j * G.nx + i + 1]; n < e; n++) { const k = G.spis[n]; if (k < 1e5) kwartal(Q, G.kw[k], x, y, h); else if (k < 2e5) wieza(Q, G.bryly[k - 1e5], x, y, h); else pudlo(Q, G.pudla[k - 2e5], x, y, h); }
     },
-    wPoblizu(luk, bok, z) { const h = LICO - bok; if (G === null || h > NAJWYZEJ + PEWNE_MIASTA || h < -260 - PEWNE_MIASTA || z > -4330 + PEWNE_MIASTA || z < -SZER - 1900 - PEWNE_MIASTA) return false; const x = przelicz(luk); return x < POL && x > -POL; }
+    wPoblizu(luk, bok, z) { const h = LICO - bok; if (G === null || h > NAJWYZEJ + PEWNE_MIASTA || h < -260 - PEWNE_MIASTA || z > -4330 + PEWNE_MIASTA || z < -SZER - 1900 - PEWNE_MIASTA) return G !== null && z < GRODZ_Y + 900 && z > GRODZ_Y - 900 && h > -4900 && h < 600 && abs(przelicz(luk) + 1600) < 74000; const x = przelicz(luk); return x < POL && x > -POL; }
   };
+  /** Grodź pod dolnymi dokami: pas od lądu po krawędź półek i maszynowni, między żebrami pełny. */
+  function grodz(Q, y, h) { const x = przelicz(Q[0]) + 1600, dz = max(-4386 - h, h - 114), dx = abs(x) - 73800, dy = max(GRODZ_Y - 260 - y, y - GRODZ_Y - 300); if (dz >= Q[3] || dx >= Q[3] || dy >= Q[3]) return; if (dx > dy) { W[3] = dx; W[4] = x > 0 ? 1 : -1; W[5] = 0; } else { W[3] = dy; W[4] = 0; W[5] = y < GRODZ_Y ? -1 : 1; } wynik(Q, dz, h > -2000 ? 1 : -1, R.czolo); }
   function kwartal(Q, k, x, y, h) {
     const dx = x - k.x, dy = y - k.y, naj = Q[3], w = k.R + max(0, naj); if (h - k.z >= naj || dx * dx + dy * dy > w * w) return;
     for (let s = k.st.length - 1; s >= 0; s--) { const q = k.st[s], dz = h - q.h; if (dz >= Q[3]) continue; W[0] = x; W[1] = y; doWielokata(G.pkt, q.od, q.n); if (W[3] < Q[3]) wynik(Q, dz, 1, R.dom); if (dz > 0 && W[3] <= 0) return; }

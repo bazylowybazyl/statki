@@ -1,62 +1,70 @@
-// ELEWACJE MIASTA WOJSKOWEGO w pikselu: piętra, okna, spoiny i maszynownie z miejsca (u wzdłuż ściany, v w górę) [m]. Okna palą się całymi grupami, reszta ściany jest spokojna.
-// Każda funkcja dostaje `px` — szerokość piksela na ścianie w metrach — i przy dużym pikselu przechodzi w średnią, więc miasto z daleka nie migocze.
-import { abs, float, floor, fract, max, mix, smoothstep, step, vec2, vec3 } from 'three/tsl';
-import { CIEPLE, JASNE, ZIMNE, f1, f3, los1, pasCo } from './swiatlo.js';
+// ELEWACJE MIASTA WOJSKOWEGO w pikselu, przeniesione z tworzyw i paneli scen Blendera, które przyjął użytkownik (`scripts/blender/miasto_wojskowe/tworzywa_m.py`, `panele.py`).
+// Ściany są spokojne: równa siatka pięter, duże gładkie pola, okna palą się całymi blokami pięter. Okno nie jest wypełniaczem (użytkownik dwa razy odrzucił takie ściany).
+// Miejsce: u wzdłuż ściany, v w górę [m]. `px` — szerokość piksela na ścianie: każdy pas jest uśredniony po pikselu, więc z daleka zostaje odcień, a nie migotanie.
+import { abs, exp, float, floor, fract, max, mix, smoothstep, sqrt, step, vec2, vec3 } from 'three/tsl';
+import { CIEPLE, JASNE, ZIMNE, f1, f3, los1, pasCo, pasek } from './swiatlo.js';
 
-export const OKLADZINA = [.70, .665, .61], RAMA = [.070, .075, .085], SZYBA = [.022, .036, .044];
+export const OKLADZINA = [.715, .680, .625], OKLADZINA2 = [.530, .517, .484], RAMA = [.070, .075, .085], SZYBA = [.026, .046, .060], ZIELEN = [.035, .070, .026];
 const gdy = (px, m) => smoothstep(m * .35, m * .95, px);      // 0 — widać szczegół o rozmiarze m, 1 — został z niego odcień
+const V3 = (c) => vec3(...c), mieszaj = (a, b, t) => mix(a, b, t);
 
-/** Spoiny płyt A × B m: ułamek ciemnienia i odchylenie tonu płyty. */
-export function plyty(u, v, A, B, px) { const rz = floor(v.div(B)), k = floor(u.div(A).add(fract(rz.mul(.5)))), s = max(pasCo(u.add(fract(rz.mul(.5)).mul(A)), A, .7, px), pasCo(v, B, .5, px)); return [s, mix(los1(vec2(k, rz)).sub(.5), 0, gdy(px, Math.min(A, B)))]; }
+/** Spoiny płyt A × B m o szerokości `sp`: ułamek piksela na spoinie i odchylenie tonu płyty −.5….5. */
+export function plyty(u, v, A, B, sp, px) { const rz = floor(v.div(B)), x = u.div(A).add(fract(rz.mul(.5))), s = max(pasCo(x.mul(A).add(sp / 2), A, sp, px), pasCo(v.add(sp / 2), B, sp, px)); return [s, mix(los1(vec2(floor(x), rz)).sub(.5), 0, gdy(px, Math.min(A, B)))]; }
 
-/** Które okna się palą: całe ciągi po 14 okien na dwóch piętrach, w ciągu gaśnie co czwarte. → jasność 0…1 (średnio ok. `gesto` × .5). */
-export function pala(u, v, W, H, px, ziarno, gesto) {
-  const ku = floor(u.div(W)), kv = floor(v.div(H)), g = f1(los1(vec2(floor(ku.div(14).add(los1(vec2(kv, ziarno)).mul(3))).add(ziarno), floor(kv.div(2)).add(ziarno.mul(1.7))))), o = f1(los1(vec2(ku.add(ziarno.mul(3.1)), kv.add(17)))), grupa = f1(smoothstep(float(1).sub(gesto), float(1).sub(gesto).add(.06), g));
-  // Wygaszone wnętrze nie jest czarne: zostaje w nim światło korytarzy.
-  const blisko = f1(grupa.mul(step(.24, o)).mul(o.mul(.4).add(.4)).mul(.9).add(o.mul(.10).add(.07))), srednia = f1(mix(grupa.mul(.42).add(.11), gesto.mul(.42).add(.11), gdy(px, W * 8))); return mix(blisko, srednia, gdy(px, W));
+/** Bloki zapalonych pięter: dwie warstwy po 14 m na odcinku do 320 m, w nich pojedyncze ciemne piętra. → { pali, barwa, moc } */
+export function pala(u, v, px, los, gesto) {
+  const bl = floor(v.div(28)), sg = floor(u.div(320).add(los1(vec2(bl, los)).mul(5))), odc = f1(mix(step(float(1).sub(gesto), los1(vec2(sg.add(los.mul(3.1)), bl.mul(1.7).add(3)))), gesto, gdy(px, 40))), t = f1(los1(vec2(sg.add(7), bl.add(los))));
+  return { pali: f1(odc.mul(mix(step(.22, los1(vec2(floor(v.div(3.5)).add(sg.mul(5.3)), los.add(6)))), .78, gdy(px, 3.5)))), barwa: f3(mieszaj(V3(CIEPLE), vec3(1, .84, .64), t)), moc: f1(t.mul(.20).add(.16)) };
 }
 
-/** Wieża: co 14 m biały okap, pod nim pas szkła z czterema piętrami, białe żebra co 63 m, co piąty okap ciepła listwa. → { barwa, swieci, polysk } */
-export function elewacjaWiezy(u, v, px, ziarno, gesto = float(.34)) {
-  const okap = f1(pasCo(v, 14, 3.6, px)), zebro = f1(pasCo(u, 63, 7, px)), biel = f1(max(okap, zebro)), slupek = f1(pasCo(u, 5.25, .5, px)), strop = f1(pasCo(v.add(1.6), 3.5, .6, px).mul(okap.oneMinus()));
-  const swiatlo = f1(pala(u, v, 5.25, 7, px, ziarno, gesto)), rama = f1(max(slupek, strop).mul(.8)), t = f1(los1(vec2(floor(u.div(15.75)), floor(v.div(14)))));
-  const szklo = f3(mix(vec3(...SZYBA), vec3(...RAMA), rama)), [s, ton] = plyty(u, v, 21, 14, px), barwa = f3(mix(szklo, vec3(...OKLADZINA).mul(ton.mul(.10).add(1)).mul(s.mul(.3).oneMinus()), biel));
-  const kolor = mix(vec3(...JASNE), vec3(...CIEPLE), smoothstep(.45, .8, t)), listwa = f1(pasCo(v, 70, 1.4, px)), odLamp = f1(fract(v.div(70)).mul(-2.6).exp());
-  // Listwa na każdym piątym okapie świeci w górę po białych żebrach: stąd wieża jest jasna u dołu każdego odcinka i ciemnieje ku następnemu.
-  return { barwa, polysk: f1(biel.oneMinus()), swieci: f3(vec3(...JASNE).mul(barwa).mul(biel).mul(odLamp.mul(.34).add(.045)).add(kolor.mul(swiatlo).mul(biel.oneMinus()).mul(rama.mul(.75).oneMinus()).mul(.62)).add(vec3(...CIEPLE).mul(listwa).mul(1.5))) };
+/** Wieża: białe stropy co 14 m, między nimi ciemne szkło z czterema piętrami, białe żebra co 63 m, cicha listwa co 140 m. */
+export function elewacjaWiezy(u, v, px, los) {
+  const strop = f1(pasCo(v.add(4.6), 14, 4.6, px)), zebro = f1(pasCo(u, 63, 4.4, px)), biel = f1(max(strop, zebro)), slup = f1(max(pasCo(u, 4.5, .24, px), pasCo(v, 3.5, .34, px)).mul(biel.oneMinus())), Q = pala(u, v, px, los, .24), [s, t] = plyty(u, v, 21, 14, .3, px);
+  const barwa = f3(mieszaj(mieszaj(V3(SZYBA), vec3(.10, .11, .115), slup), V3(OKLADZINA).mul(t.mul(.08).add(1)).mul(s.mul(.25).oneMinus()), biel)), wPietrze = f1(mix(fract(v.div(3.5)), .5, gdy(px, 3.5)));
+  const podStropem = f1(mix(exp(fract(v.div(14)).mul(14).div(-2.2)), .14, gdy(px, 7)));      // światło spod okapu liże górną krawędź stropu
+  return { barwa, polysk: f1(biel.oneMinus()), swieci: f3(Q.barwa.mul(biel.oneMinus()).mul(Q.pali).mul(Q.moc).mul(slup.mul(.8).oneMinus()).mul(wPietrze.mul(.45).add(.75)).add(barwa.mul(V3(JASNE)).mul(biel.mul(.17).add(podStropem.mul(.06)))).add(V3(CIEPLE).mul(pasCo(v, 140, .9, px)).mul(.9))) };
 }
-/** Gładka skorupa: porcelana z rzadkimi spoinami i jednym cichym pasem świateł serwisowych co 280 m. */
-export function skorupa(u, v, px) { const [a, b] = plyty(u, v, 84, 28, px), [c, d] = plyty(u.add(17), v, 252, 140, px); const barwa = f3(vec3(.74, .705, .65).mul(b.mul(.07).add(d.mul(.08)).add(1)).mul(max(a.mul(.35), c.mul(.5)).oneMinus())), odLamp = f1(fract(v.div(280)).mul(-2.2).exp()); return { barwa, polysk: f1(.35), swieci: f3(vec3(...JASNE).mul(barwa).mul(odLamp.mul(.30).add(.035)).add(vec3(...CIEPLE).mul(pasCo(v, 280, 1.1, px)).mul(pasCo(u, 42, 5, px)).mul(1.1))) }; }
+/** Gładka skorupa na plecach wieży: wielkie płyty, pionowe szczeliny okien co 56 m, światło od dołu każdej kondygnacji technicznej. */
+export function skorupa(u, v, px, los) {
+  const [s1, t1] = plyty(u, v, 56, 28, .9, px), [s2, t2] = plyty(u.add(4), v, 14, 7, .25, px), wys = fract(v.div(70)), szcz = f1(pasCo(u.add(28), 56, 3.4, px).mul(smoothstep(.19, .21, wys))), pali = f1(step(.62, los1(vec2(floor(u.add(28).div(56)), floor(v.div(70)).add(los)))));
+  const barwa = f3(mieszaj(V3(OKLADZINA).mul(t1.mul(.10).add(t2.mul(.05)).add(1)).mul(max(s1.mul(.45), s2.mul(.20)).oneMinus()), vec3(.03, .05, .07), szcz)); return { barwa, polysk: f1(szcz.mul(.8).add(.25)), swieci: f3(V3(CIEPLE).mul(szcz).mul(pali).mul(.42).add(barwa.mul(V3(JASNE)).mul(exp(wys.mul(-4.5)).mul(.24).add(.13)))) };
+}
+/** Kopuła dworca: ciemne tafle w białych ramach, ciepła hala mocniejsza tam, gdzie patrzy się prosto w szybę. `nv` — |N · V|. */
+export function kopula(u, v, px, nv) {
+  const ram = f1(max(pasCo(u, 13, .6, px), pasCo(v, 9.5, .5, px))), l = f1(mix(los1(vec2(floor(u.div(13)), floor(v.div(9.5)))), .5, gdy(px, 9.5))); return { barwa: f3(mieszaj(vec3(.03, .05, .065), vec3(.66, .64, .60), ram)), polysk: f1(ram.oneMinus()), swieci: f3(vec3(1, .66, .36).mul(ram.oneMinus()).mul(nv.mul(nv).mul(nv).mul(.62).add(.13)).mul(l.mul(.5).add(.75)).mul(1.25)) };
+}
 
-/** Ściana techniczna: ciemne płyty, żebra, rurociągi w pasach, rzadkie lampy robocze. */
+/** Ściana techniczna: ciemne płyty 48 × 23 m, białe półki, piony rur, rzadkie lampy robocze, chłodna poświata u stóp. */
 export function technika(u, v, px) {
-  const [s, t] = plyty(u, v, 32, 14, px), zebro = f1(pasCo(u, 96, 9, px)), pasmo = f1(fract(v.div(98))), rury = f1(step(.55, pasmo).mul(step(pasmo, .85)).mul(gdy(px, 30).oneMinus())), rura = f1(abs(fract(v.div(9.8)).sub(.5)).mul(2)), k = f3(mix(vec3(.105, .110, .120), vec3(.050, .062, .085), step(.5, los1(vec2(floor(u.div(96)), 3)))).mul(t.mul(.5).add(1)).mul(s.mul(.5).oneMinus()));
-  k.assign(mix(k, mix(vec3(.24, .235, .225), vec3(.26, .145, .05), step(.62, los1(vec2(floor(v.div(9.8)), 9)))).mul(rura.oneMinus().mul(.9).add(.25)), rury.mul(.85))); k.assign(mix(k, vec3(.36, .345, .315), zebro));
-  const lampa = f1(pasCo(u, 48, 3, px).mul(pasCo(v.add(6), 49, 1.6, px))); return { barwa: k, polysk: f1(.2), swieci: f3(vec3(...ZIMNE).mul(lampa).mul(2.6)) };
+  const [s, t] = plyty(u, v, 48, 23.3, 1.2, px), rury = f1(pasCo(u, 17, 3.2, px).mul(mix(step(.35, los1(vec2(floor(u.div(170)), 3))), .65, gdy(px, 100)))), polka = f1(pasCo(v, 23.3, 2.4, px)), k = f3(vec3(.20, .205, .215).mul(t.mul(.5).add(1)).mul(s.mul(.5).oneMinus()));
+  k.assign(mix(k, vec3(.16, .13, .095), rury)); k.assign(mix(k, V3(OKLADZINA2), polka)); const lampa = f1(pasCo(u, 32.5, 1.6, px).mul(pasCo(v.sub(3), 23.3, 1.5, px)));
+  return { barwa: k, polysk: f1(.15), swieci: f3(V3(ZIMNE).mul(lampa).mul(2.2).add(k.mul(V3(ZIMNE)).mul(exp(fract(v.div(23.3)).mul(-3.2)).mul(.10).add(exp(v.div(-30)).mul(.26))))) };
 }
 
 /**
- * Ściana tarasu kwartału. Wysokość liczy się od 70 m pod ulicą, piętro tarasu ma 70 m. Co 84 m inny panel: gładki mur, loggie, szkło, ogród; przy ulicy arkada z witrynami.
- * `towar` 0…1 — strona towaru: ciemne mury, bramy i rury zamiast okien. `ton` — barwa dzielnicy.
+ * Mur tarasu. Wysokość liczy się od 70 m pod ulicą, piętro muru ma 70 m, panel 32 m. Panele stoją grupami po kilka, między grupami przypora 11 m. Rodzaj grupy: gładki mur z jednym szybem
+ * światła, szkło, loggie z zielenią, ogród w niszy, przy ulicy arkada z witrynami. `ludzie` 0…1 — strona mieszkań (loggie zamiast szkła), `towar` 0…1 — maszynownie i bramy, `ton` — barwa dzielnicy.
  */
-export function scianaTarasu(u, v, px, ziarno, towar, ton, zielono) {
-  const h = f1(v.sub(70)), P = 84, kp = floor(u.div(P)), pietro = floor(h.div(70)), l = f1(los1(vec2(kp.add(ziarno), pietro.mul(7).add(ziarno.mul(.7))))), w = f1(fract(h.div(70)).mul(70)), x = f1(fract(u.div(P)).mul(P)), daleko = f1(gdy(px, 60));
-  const [s, t] = plyty(u, h, 14, 7, px), mur = f3(ton.mul(t.mul(.10).add(1)).mul(s.mul(.30).oneMinus()));
-  // panele: 0…0,40 mur, …0,62 loggie, …0,80 szkło, reszta ogród w niszy
-  const loggie = f1(step(.40, l).mul(step(l, .62)).mul(daleko.oneMinus()).add(daleko.mul(.22))), szklo = f1(step(.62, l).mul(step(l, .80)).mul(daleko.oneMinus()).add(daleko.mul(.18))), ogrod = f1(step(.80, l).mul(daleko.oneMinus()).add(daleko.mul(.20)));
-  const wPolu = f1(smoothstep(5, 6.5, x).mul(smoothstep(P - 5, P - 6.5, x)).mul(smoothstep(8, 9.5, w)).mul(smoothstep(62, 60.5, w)).mul(gdy(px, 14).oneMinus()).add(gdy(px, 14).mul(.68)));
-  const pieterko = f1(pasCo(w, 9, 2.6, px)), okno = f1(pasCo(u, 7, 5.6, px).mul(pieterko.oneMinus())), swieca = f1(pala(u, h, 7, 9, px, ziarno, float(.30)));
-  const barwa = f3(mur), swieci = f3(vec3(0)); const miejskie = f1(towar.oneMinus());
-  barwa.assign(mix(barwa, mix(ton.mul(.8), vec3(...SZYBA), okno), loggie.mul(wPolu).mul(miejskie))); barwa.assign(mix(barwa, mix(vec3(...RAMA), vec3(...SZYBA), okno), szklo.mul(wPolu).mul(miejskie)));
-  const bok = f1(loggie.add(szklo).mul(wPolu).mul(miejskie)); swieci.addAssign(mix(vec3(...CIEPLE), vec3(...JASNE), szklo).mul(okno).mul(swieca).mul(bok).mul(.80));
-  barwa.assign(mix(barwa, vec3(.035, .075, .024).mul(los1(floor(vec2(u, h).div(3))).mul(.8).mul(gdy(px, 5).oneMinus()).add(.6)), ogrod.mul(wPolu).mul(zielono).mul(miejskie)));
-  // przypory co 84 m i gzyms na każdym piętrze: rysują cień i trzymają skalę
-  const przypora = f1(pasCo(u.add(3), P, 6, px)), gzyms = f1(pasCo(h.add(3.5), 70, 3.5, px)); barwa.assign(mix(barwa, ton.mul(1.12), max(przypora, gzyms))); swieci.mulAssign(max(przypora, gzyms).oneMinus());
-  // strona towaru: brama w co trzecim panelu przy ulicy, wyżej rury i żaluzje
-  const T = technika(u, h, px), brama = f1(step(los1(vec2(kp.add(ziarno), 5)), .36).mul(step(16, x)).mul(step(x, 68)).mul(step(h, 38)).mul(step(1, h)).mul(gdy(px, 40).oneMinus()).add(gdy(px, 40).mul(.10).mul(step(h, 38)).mul(step(0, h))));
-  barwa.assign(mix(barwa, mix(T.barwa.mul(ton.mul(3.2).add(.35)), ton, max(przypora, gzyms)), towar)); swieci.addAssign(T.swieci.mul(towar)); swieci.assign(mix(swieci, vec3(1, .72, .40).mul(.62).mul(pasCo(h, 4, 3.6, px)), brama.mul(towar)));
-  // parter: arkada z witrynami, słup co 12 m
-  const parter = f1(step(0, h).mul(step(h, 17)).mul(miejskie)), slup = f1(pasCo(u, 12, 2.6, px)), witryna = f1(los1(vec2(floor(u.div(36)).add(ziarno), 2)).mul(.8).add(.25)); barwa.assign(mix(barwa, mix(vec3(.05, .05, .05), ton, slup), parter)); swieci.assign(mix(swieci, mix(vec3(...CIEPLE), vec3(...JASNE), step(.7, witryna)).mul(witryna).mul(slup.oneMinus()).mul(.62), parter.mul(step(h, 13).mul(.94).add(.06))));
-  swieci.addAssign(vec3(...ZIMNE).mul(gzyms).mul(pasCo(u, 10.5, 6, px)).mul(.24).mul(towar.mul(.5).oneMinus())); return { barwa, swieci, polysk: f1(max(szklo.mul(wPolu).mul(miejskie), .15)) };
+export function scianaTarasu(u, v, px, los, towar, ton, ludzie) {
+  const h = f1(v.sub(70)), rz = f1(floor(h.div(70))), z = f1(h.sub(rz.mul(70))), gu = f1(u.div(192).add(los1(vec2(rz, los)).mul(4))), gr = f1(floor(gu)), fg = f1(fract(gu).mul(192)), typ = f1(los1(vec2(gr.add(los), rz.mul(3.7).add(1)))), dol = f1(step(rz, .5).mul(step(0, h))), daleko = f1(gdy(px, 110));
+  const nr = f1(floor(fg.sub(11).div(32))), x = f1(fract(fg.sub(11).div(32)).mul(32).sub(16)), przyp = f1(pasek(fg, float(0), float(11), px)), P = (a, b) => pasek(z, float(a), float(b), px), X = (a, b) => pasek(x, float(a), float(b), px);
+  // Udziały: [góra os, góra ludzie, dół os, dół ludzie]. Reszta to gładki mur.
+  const U = (a, b, c, d) => mix(mix(float(a), float(b), ludzie), mix(float(c), float(d), ludzie), dol), g1 = f1(U(.36, .06, .26, .04)), g2 = f1(U(.36, .50, .26, .38)), g3 = f1(U(.50, .66, .26, .40)), g4 = f1(U(.50, .66, .64, .56)), jest = (a, b) => f1(mix(step(a, typ).mul(step(typ, b)), b.sub(a).max(0), daleko).mul(przyp.oneMinus()));
+  const szklo = jest(float(-1).mul(daleko.oneMinus()), g1), logg = jest(g1, g2), ogrod = jest(g2, g3), arkada = f1(jest(g3, g4).mul(dol)), mur = f1(float(1).sub(szklo).sub(logg).sub(ogrod).sub(arkada).clamp(0, 1));
+  const zapal = f1(mix(step(.76, los1(vec2(gr.mul(3).add(floor(nr.div(2))), rz.mul(7).add(los)))), .24, daleko)), jasnosc = f1(los1(vec2(gr.add(9), rz.add(los))).mul(.45).add(.55)), pok = f1(mix(los1(vec2(floor(u.div(5)), floor(z.div(4.33)).add(rz.mul(16)))), .5, gdy(px, 5)).mul(.6).add(.7));
+  const otw = f1(max(pasCo(z.add(.8), 13, 1.6, px), max(X(-11.5, -9.7), X(9.7, 11.5))).oneMinus()), sl = f1(max(pasCo(x.add(16), 5, .24, px), pasCo(z, 4.33, .3, px)));
+  const zL = f1(fract(z.div(16)).mul(16)), otwL = f1(pasek(zL, float(3.6), float(13.6), px).mul(max(X(-14.6, -1.2), X(1.2, 14.6))).mul(step(z, 64))), zielL = f1(pasek(zL, float(3.0), float(5.2), px).mul(max(X(-14.4, -1.4), X(1.4, 14.4))).mul(mix(step(.22, los1(vec2(floor(u.div(1.7)), floor(z.div(16))))), .75, gdy(px, 2))));
+  const luk = f1(sqrt(max(x.div(13).mul(x.div(13)).oneMinus(), 0)).mul(9).add(20)), otwA = f1(X(-13, 13).mul(pasek(z, float(-40), luk, px))), loggA = f1(P(40, 51)), zO = f1(fract(z.sub(1).div(22)).mul(22)), polO = f1(max(pasek(zO, float(20.4), float(22), px), pasek(zO, float(-2), float(.8), px))), krzak = f1(mix(los1(floor(vec2(u, z).div(2.6))), .5, gdy(px, 2.6))), zielO = f1(pasek(zO, float(.8), krzak.mul(5).add(5), px).add(pasek(zO, krzak.mul(-7).add(20), float(20.4), px)).clamp(0, 1));
+  const xSz = f1(mix(float(-9), 7, step(.5, los1(vec2(nr, gr))))), szyb = f1(pasek(x.sub(xSz), float(-1.6), float(1.6), px).mul(P(6, 62))), spoina = f1(max(pasek(abs(z.sub(33)), float(10.8), float(11.2), px), pasCo(x.add(16), 32, .3, px)));
+  const gladka = f3(ton.mul(mix(los1(vec2(nr.add(gr.mul(6)), floor(z.div(22)).add(rz))).sub(.5), 0, gdy(px, 22)).mul(.08).add(1)).mul(spoina.mul(.35).oneMinus()));
+  const okno = f1(szklo.mul(otw).add(logg.mul(otwL)).add(mur.mul(szyb)).add(arkada.mul(loggA)).clamp(0, 1)), barwa = f3(mieszaj(gladka, mieszaj(V3(SZYBA), V3(RAMA), sl), okno)), witr = f1(arkada.mul(otwA));
+  barwa.assign(mix(barwa, V3(SZYBA), ogrod.mul(polO.oneMinus()))); barwa.assign(mix(barwa, V3(ZIELEN).mul(krzak.mul(.9).add(.55)), logg.mul(zielL).add(ogrod.mul(zielO)).clamp(0, 1))); barwa.assign(mix(barwa, vec3(.05, .05, .05), witr));
+  // przypora wystaje: jaśniejsza krawędź, w środku ciemna bruzda z instalacją; gzyms z żywopłotem zamyka każde piętro
+  barwa.assign(mix(barwa, ton.mul(1.10).mul(pasek(fg, float(4.1), float(6.9), px).mul(.6).oneMinus()), przyp)); const gzyms = f1(P(65.5, 70)), zywo = f1(P(68.6, 70).mul(mix(step(.45, los1(vec2(floor(u.div(34)), rz.add(los)))), .55, gdy(px, 34)))); barwa.assign(mix(barwa, ton.mul(1.08), gzyms)); barwa.assign(mix(barwa, V3(ZIELEN).mul(1.3), zywo));
+  const lampaDol = f1(mix(exp(z.div(-13)), .19, gdy(px, 40))), lampaGora = f1(mix(exp(z.sub(66).div(9)), .13, gdy(px, 40))), swieci = f3(barwa.mul(V3(JASNE).mul(lampaDol.mul(.34).add(.050)).add(V3(CIEPLE).mul(lampaGora.mul(.05))))), wP = f1(mix(fract(z.div(4.33)), .5, gdy(px, 4.33)));
+  swieci.addAssign(mieszaj(V3(CIEPLE), vec3(1, .86, .68), jasnosc).mul(okno.mul(zapal).mul(sl.oneMinus()).mul(gzyms.oneMinus())).mul(wP.mul(wP).mul(.34).add(.10)).mul(jasnosc).mul(pok)); const sklep = f1(mix(los1(vec2(floor(u.div(8.6)), rz)), .5, gdy(px, 8.6)));
+  swieci.addAssign(mieszaj(V3(CIEPLE), vec3(1, .90, .74), sklep).mul(witr).mul(sklep.mul(.5).add(.42)).mul(P(11, 13).mul(.8).oneMinus()).mul(.82)); swieci.addAssign(vec3(1, .68, .30).mul(pasek(fg, float(10.4), float(11), px)).mul(.8).mul(mur));
+  // Strona towaru: te same grupy, ale bez okien. Półki, piony rur, bramy przy ulicy.
+  const T = technika(u, h.max(0), px), brama = f1(pasek(abs(fract(u.div(130)).sub(.5)).mul(130), float(-1), float(23), px).mul(pasek(h, float(0), float(34), px)).mul(mix(step(.35, los1(vec2(floor(u.div(130)), 5))), .65, gdy(px, 80)))), listwy = f1(brama.mul(pasCo(h, 5, 3.2, px)));
+  barwa.assign(mix(barwa, mix(T.barwa.mul(ton.mul(2.6).add(.45)), vec3(.10, .10, .11), brama), towar)); swieci.assign(mix(swieci, T.swieci.add(vec3(1, .80, .55).mul(listwy).mul(.30)), towar)); return { barwa, swieci, polysk: f1(okno.add(witr).clamp(0, 1).mul(towar.oneMinus())) };
 }
-
