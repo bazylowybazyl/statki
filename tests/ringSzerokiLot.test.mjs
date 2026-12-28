@@ -89,8 +89,10 @@ async function scena(S, p) {
 }
 
 test('wąska grań między przekrojami Atlasa zatrzymuje kadłub już w pierwszym kroku', async () => {
-  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 6567635 / r, rho = r - 10587;
-  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -143745, kurs: a - Math.PI/2 });
+  // Grań 13,5 km od dolnej krawędzi: bliżej niż 11,5 km góry schodzą do tarasu przy dolnej ścianie (`ladKonstrukcji.js`).
+  // AGENT: po zmianie generatora terenu znajdź nową grań, której nie sięga siatka 6 × 2 punktów kadłuba; progu nie ruszaj.
+  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 35759050 / r, rho = r - 11264;
+  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -136500, kurs: a - Math.PI/2 });
   const g = sc.gracz, grunt = sc.naped.gruntLadu, { rest, n } = g.d.probki, p = new Float64Array(3);
   // Prześwit mierzymy niezależnie, próbkami powierzchni okrętu do zderzeń.
   function przeswit() {
