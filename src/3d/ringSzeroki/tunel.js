@@ -8,6 +8,7 @@ import { LICO } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
 import { D_TORU, TUNELE_LADU, TUNEL_LADU as T_, tunelToru, wysokoscToru } from '../../game/tor21/profilToru.js';
 import { lf } from './terenTSL.js';
+import { LINIE_TUNELU_LADU } from './lampyToru.js';
 
 /** Przekrój wewnętrzny względem osi szyny: proste ściany do +150 m, nad nimi eliptyczny strop. k = 0…1 od dołu jednej ściany do dołu drugiej. */
 const LUK = 150, SZCZYT = T_.strop - LUK;
@@ -16,8 +17,6 @@ export function obrysTunelu(k) {
   if (k < p) return [T_.pol, T_.dno + sc * k / p]; if (k > 1 - p) return [-T_.pol, T_.dno + sc * (1 - k) / p];
   const f = Math.PI * (k - p) / (1 - 2 * p); return [T_.pol * Math.cos(f), LUK + SZCZYT * Math.sin(f)];
 }
-/** Linie światła: [w poprzek, wysokość, moc, ciepła 1 / turkusowa 0]. */
-const LINIE = [[1130, 730, 1, 1], [-1130, 730, 1, 1], [1352, -880, .55, 0], [-1352, -880, .55, 0]];
 const DL = 2048;      // długość odcinka w jednostkach siatki, dzieli obwód
 
 function rura() {
@@ -44,7 +43,7 @@ export function tunelLadu(C, lad, U, blacha) {
   m.fragmentNode = Fn(() => {
     const p = vP.yz.toVar(), n = normalize(vN).toVar(), swiatlo = vec3(0).toVar(), blask = vec3(0).toVar(), podloga = lf(smoothstep(.7, .95, n.y));
     const px = lf(max(p.fwidth().x, p.fwidth().y)), barwa = (c) => (c ? vec3(1, .76, .46) : vec3(.34, .92, 1));
-    for (const [y, z, moc, c] of LINIE) {
+    for (const [y, z, moc, c] of LINIE_TUNELU_LADU) {
       const do_ = vec2(y, z).sub(p).toVar(), r = lf(max(do_.length(), 1));
       // Ciągła linia świeci jak nieskończona rura: natężenie maleje z odległością, nie z jej kwadratem.
       swiatlo.addAssign(barwa(c).mul(max(dot(n, do_.div(r)), 0).mul(.85).add(.15)).mul(210 * moc).div(r.add(130)));

@@ -101,8 +101,10 @@ export function utworzSzynyLadu({ trasa, czesci, LUK, N }) {
     const d = Math.sqrt(d2);
     D.min = Math.max(0, d - PROMIEN); D.max = d + PROMIEN;
     D.a = PROGI_TORU.szyny * PR.q; D.b = PROGI_TORU.sredni * PR.q; D.c = ZASIEG;
-    R.rodzaj = RODZAJ.szyny; poziomy(szyna);
-    if (!zjazdZPortu) { D.a = PR.a; R.rodzaj = RODZAJ.zwykly; poziomy(kil); }
+    // Numer świateł 16 — listwy na otwartym torze, 32 — linie w rurze tunelu (`lampyToru.js`). Czyta to materiał toru.
+    const lampy = e.q === glowny ? 8 * (e.rura ? 32 : 16) : 0;
+    R.rodzaj = RODZAJ.szyny + lampy; poziomy(szyna);
+    if (!zjazdZPortu) { D.a = PR.a; R.rodzaj = RODZAJ.zwykly + lampy; poziomy(kil); }
     if (czynna && G.swieci && Math.abs(ds) < dalFali) cewki(szyna.dodatki.fala);
     stan.przesla++;
   }

@@ -69,11 +69,10 @@ test('zapas szczegółu ogranicza grunt od góry, krawędź obręczy trzyma ląd
     assert.ok(c.h <= Z.gora, `s ${k * 7.04}, d ${d}: ${c.h} ponad ${Z.gora}`);
     assert.ok(c.h > (Math.abs(d - 75000) < 7000 ? -2800 : -5) && c.h < 8100);      // pod miastami tor schodzi w wykop
   }
-  // Krawędź zamyka ściana konstrukcji. Ląd ma przy niej wzgórza, nad oceanem wał, a na odcinku wzorcowym góry.
+  // Przy dolnej ścianie leży równy taras, a morze kończy się przed nim brzegiem.
   for (let s = 0; s < lad.obwod; s += 41300) {
-    const p = lad.przekroj(s), h = lad.probka(p, 0, c).h;
-    if (p.przelecz === 0 && Math.abs(s - 2465300) > 40000 && doMiasta(s / 1000, lad.obwod / 1000) > PRZEJSCIE_MIASTA + 5) assert.ok(h > (s > 4.6e6 && s < 5.15e6 ? 3700 : 300) && h < 8000, `krawędź na km ${s / 1000}: ${h}`);
-    if (p.przelecz === 1) assert.ok(h < 2000);
+    const p = lad.przekroj(s);
+    for (const d of [0, 1500, 3200]) { lad.probka(p, d, c); assert.ok(Math.abs(c.h - 650) < 1e-6 && c.woda < 0, `taras na km ${s / 1000}, ${d} m: ${c.h}`); }
   }
 });
 

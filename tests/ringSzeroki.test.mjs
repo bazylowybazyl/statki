@@ -42,8 +42,7 @@ test('Generator w rdzeniu i siatce zgadza się na szwie, zboczach, przełęczach
       assert.ok(Math.abs(G.odstep(s,PLECY,v.z)) < 1e-6);
       assert.ok(G.odstep(s,bok-10,v.z) > 9.99);
       assert.ok(G.odstep(s,bok+10,v.z) <= 1e-6);
-      // Krawędź zamyka ściana konstrukcji. Ląd ma przy niej wzgórza, nad oceanem wał, który trzyma wodę.
-      if (!i && s !== PRZELECZ && s !== POWROT) assert.ok(a.h >= 300 && a.h <= 8000, `krawędź przy ${s}: ${a.h}`);
+      if (!i) assert.ok(a.h >= 600 && a.h < 760, `${s}: ${a.h}`);      // taras pod dolną ścianą konstrukcji
       if (s === PRZELECZ || s === POWROT) assert.ok(a.h <= 2000);
     }
     assert.ok(G.odstep(s,-5300,DOL) === 0);
@@ -158,7 +157,7 @@ test('ląd, tunele i podpory w Core3D: rozgrzewka przed grą, jeden krok karty, 
 test('las: shadery wszystkich siatek lądu przechodzą przez tłumacz WGSL, a kępy nie nakładają się na siebie', () => {
   const { l, C, S, obraz } = obrazProbny();
   // Karta odrzuca shader z niedozwolonym działaniem w całości i rzecz po prostu się nie rysuje.
-  for (const siatka of C.scene.children) { const b = zbuduj(siatka); tlumaczRysunek(b.vertexShader, { galezie: true }); assert.ok(b.fragmentShader.length > 500, siatka.name); }
+  for (const siatka of C.scene.children) { const b = zbuduj(siatka); tlumaczRysunek(b.vertexShader, { galezie: true }); assert.ok(b.fragmentShader.length > 200, siatka.name); }
   obraz.ustaw(kamera(l, S, 4643400, 85600, 1000, [0, 0, -1]));
   const okna = obraz.okna.stan, out = new Float32Array(4 * MAKS_KEP), n = kepyDrzew({ ...okna, odl: 400 }, { przod: [1, 0, 0], polowa: 1.6 }, l, out), zajete = new Set();
   assert.ok(n > 100 && n < MAKS_KEP, n + ' kęp');

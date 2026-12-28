@@ -8,9 +8,10 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { LICO } from '../../game/ringSzeroki/wymiary.js';
 import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
-import { KORONA, KORONA_NISKA, PLATKI, PLATKI_NISKIE, promienTrzonu, punktPlatka, zlobienie } from '../../game/ringSzeroki/podpory.js';
+import { FILARY, KORONA, KORONA_NISKA, PLATKI, PLATKI_NISKIE, promienTrzonu, punktPlatka, zlobienie } from '../../game/ringSzeroki/podpory.js';
 import { TUNELE_LADU, wysokoscToru } from '../../game/tor21/profilToru.js';
 import { portalTunelu, tunelLadu } from './tunel.js';
+import { lampyToru, odLiniiTunelu, odListew } from './lampyToru.js';
 import { lf } from './terenTSL.js';
 
 const RODZAJ = { porcelana: 0, zloto: 1, grafit: 2, lampa: 3 };
@@ -97,7 +98,7 @@ function most() {
 function material(lad, U, blacha, tryb) {
   const m = new MeshBasicNodeMaterial({ fog: false, toneMapped: false }), JED = lad.jednostka;
   m.name = 'Terra Nova: ' + tryb + ' na lądzie';
-  const vN = varyingProperty('vec3', 'vPodN'), vP = varyingProperty('vec4', 'vPodP'), vK = varyingProperty('float', 'vPodKat'), vO = varyingProperty('vec2', 'vPodOkl');
+  const vN = varyingProperty('vec3', 'vPodN'), vP = varyingProperty('vec4', 'vPodP'), vK = varyingProperty('float', 'vPodKat'), vO = varyingProperty('vec2', 'vPodOkl'), vG = varyingProperty('float', 'vPodOs');
   m.positionNode = Fn(() => {
     const g = attribute('position', 'vec3'), a = attribute('pod1', 'vec4'), b = attribute('pod2', 'vec4'), r = attribute('rodzaj', 'float');
     // pod1: jednostki względem oka i dół, góra [m]; pod2: cos, sin, długość, lustro.
@@ -109,7 +110,7 @@ function material(lad, U, blacha, tryb) {
     const x = lf(rel.x.sub(U.reszta.x).mul(JED).add(xy.x.mul(b.x)).sub(xy.y.mul(b.y))), d = lf(rel.y.sub(U.reszta.y).mul(JED).add(xy.x.mul(b.y)).add(xy.y.mul(b.x)));
     const kat = lf(x.div(lad.r)), sp = lf(sin(kat.mul(.5))), rho = lf(float(lad.r + LICO).sub(P.z)), st = lf(rho.mul(sin(kat))), gora = lf(P.z.sub(U.wys).add(rho.mul(2).mul(sp.mul(sp))));
     const n = attribute('normal', 'vec3'); vN.assign(vec3(n.x.mul(b.x).sub(n.y.mul(b.y)), n.x.mul(b.y).add(n.y.mul(b.x)), n.z));
-    vP.assign(vec4(P, r.mod(10))); vK.assign(kat); if (tryb !== 'mosty') vO.assign(attribute('okladzina', 'vec2'));
+    vP.assign(vec4(P, r.mod(10))); vG.assign(a.w.add(tryb === 'filary' ? FILARY.kil : 0)); vK.assign(kat); if (tryb !== 'mosty') vO.assign(attribute('okladzina', 'vec2'));
     return vec3(st.mul(U.baza.y).sub(gora.mul(U.baza.x)), st.mul(U.baza.x).negate().sub(gora.mul(U.baza.y)), d);
   })();
   m.fragmentNode = Fn(() => {
@@ -124,7 +125,10 @@ function material(lad, U, blacha, tryb) {
     const kol = vec3(.262, .254, .238).mul(mix(1, ton.mul(.22).add(.88), smoothstep(.9, .2, px))).mul(spoina.mul(-.34).add(1)).toVar();
     kol.assign(mix(kol, vec3(.50, .34, .14), je(1))); kol.assign(mix(kol, vec3(.050, .056, .066), je(2)));
     const pada = lf(max(dot(N, L), 0).mul(dzien)), polysk = lf(clamp(dot(N, normalize(L.add(V))), 0, 1).pow(mix(48, 90, je(1))).mul(mix(.10, .55, je(1))).mul(dzien));
-    const swiatlo = vec3(1, .96, .88).mul(pada.mul(1.48)).add(swiatloPlanety(rel, N)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(.75));
+    const swiatlo = vec3(1, .96, .88).mul(pada.mul(1.48)).add(swiatloPlanety(rel, N)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(.75)).toVar();
+    // Listwy toru świecą na kwiat i trzon pod szyną, a linie tunelu na kołnierz i łuki portalu.
+    if (tryb === 'filary') swiatlo.addAssign(odListew(vec2(vP.y, vP.z.sub(vG)), vN.yz));
+    if (tryb === 'portal') swiatlo.addAssign(odLiniiTunelu(vec2(vP.y, vP.z.sub(vG)), vN.yz).mul(smoothstep(4200, 300, abs(vP.x))).mul(.8));
     const noc = lf(smoothstep(.01, .10, sp.max(0).mul(dzien)).oneMinus()), lampa = je(3).mul(tryb !== 'mosty' ? .8 : smoothstep(.25, .1, abs(fract(vP.x.div(28)).sub(.5))));
     return vec4(kol.mul(swiatlo).mul(je(3).oneMinus().mul(.9).add(.1)).add(vec3(1, .96, .88).mul(polysk)).add(vec3(1, .74, .42).mul(lampa).mul(noc.mul(1.9).add(.5))), 1);
   })();
@@ -144,7 +148,7 @@ const wpisz = (q, x, d, dol, gora, c, s, dl, lustro) => { if (q.n >= q.ile) retu
 /** `filary` — lista z `src/game/ringSzeroki/podpory.js`; mosty [X, D jednostki, kąt cos i sin, długość, pokład] podaje moduł domów. */
 export function podporyLadu(C, lad, U, blacha, filary) {
   const mat = material(lad, U, blacha, 'filary'), F = [[0, false], [1, false], [0, true], [1, true]].map(([d, w]) => partia(C, `Terra Nova: ${w ? 'filary nad wodą' : 'podpory toru'} ${d}`, filar(d, w), mat, w ? 60 : 180));
-  const M = partia(C, 'Terra Nova: mosty', most(), material(lad, U, blacha, 'mosty'), 160), P = partia(C, 'Terra Nova: portale tuneli', portalTunelu(bufor()), material(lad, U, blacha, 'portal'), 8), JED = lad.jednostka, partie = [...F, M, P], rura = tunelLadu(C, lad, U, blacha);
+  const M = partia(C, 'Terra Nova: mosty', most(), material(lad, U, blacha, 'mosty'), 160), P = partia(C, 'Terra Nova: portale tuneli', portalTunelu(bufor()), material(lad, U, blacha, 'portal'), 8), JED = lad.jednostka, partie = [...F, M, P], rura = tunelLadu(C, lad, U, blacha), lampy = lampyToru(C, lad, U);
   C.warmup.add({ name: 'Filary, portale i mosty ringu', objects: () => partie.map((q) => q.mesh), phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   const roznica = (d) => d - Math.round(d / ILE_JEDN) * ILE_JEDN, krok = ILE_JEDN / filary.length;
   // Tor rysuje się do 440 km od oka i dalej filarów też nie ma. Pełny model wysokiego filaru stoi najdalej 45 km od oka, niskiej podpory 16 km.
@@ -161,7 +165,7 @@ export function podporyLadu(C, lad, U, blacha, filary) {
     }
     if (S.odl < 30000) for (let i = 0; i < mosty.length; i += 6) { const x = roznica(mosty[i] - S.E0[0]), y = mosty[i + 1] - S.E0[1]; if ((x * x + y * y) * JED * JED < 9e8) wpisz(M, x, y, 0, mosty[i + 5], mosty[i + 2], mosty[i + 3], mosty[i + 4], 0); }
     for (let i = 0; i < partie.length; i++) { const q = partie[i]; q.mesh.visible = q.n > 0; if (!q.n) continue; q.g.instanceCount = q.n; zbierzZakres(q.p1, 0, 4 * q.n); zbierzZakres(q.p2, 0, 4 * q.n); q.mesh.position.copy(kam.oko); q.mesh.updateMatrix(); q.mesh.matrixWorldNeedsUpdate = true; }
-    rura.ustaw(S, kam);
+    rura.ustaw(S, kam); lampy.ustaw(S, kam);
   }
-  return { ustaw, siatki: [...partie.map((q) => q.mesh), rura.mesh], stan: () => [...partie.map((q) => q.n), rura.stan()] };
+  return { ustaw, siatki: [...partie.map((q) => q.mesh), rura.mesh, lampy.mesh], stan: () => [...partie.map((q) => q.n), rura.stan(), lampy.stan()] };
 }

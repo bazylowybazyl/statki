@@ -13,6 +13,7 @@ import { BOK, L_DO, L_SIATKI_DO, PLAT } from '../../game/ringSzeroki/okna.js';
 import { D_TORU, TUNEL_LADU as T_ } from '../../game/tor21/profilToru.js';
 import { lf, li, l2, torWTerenie } from './terenTSL.js';
 import { powietrzeOka, przezPowietrze, rozproszenie } from './powietrze.js';
+import { odListew } from './lampyToru.js';
 import { faleLadu, nurtRzeki, swiatloWody } from './woda.js';
 
 const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
@@ -20,7 +21,7 @@ const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
 const TARCZA = .011;
 
 export function materialLadu(lad, wypiek, tekstury, ocean = null) {
-  const { T, rozklad } = wypiek, JED = lad.jednostka, R = lad.r, SPOD = LICO - PLECY;
+  const { T, rozklad } = wypiek, JED = lad.jednostka, R = lad.r, SPOD = lad.burta?.spod ?? LICO - PLECY, PROG = lad.burta?.prog ?? 0;      // z konstrukcją ląd zaczyna się nad arkadą dolnej ściany, a spód chowa pod poszyciem pleców
   const m = new MeshBasicNodeMaterial({ fog: false, toneMapped: false });
   m.name = 'Terra Nova: ląd i burty';
   const U = {
@@ -51,7 +52,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const kraw = lf(doKrawedzi(I).div(JED)), dGrunt = lf(min(float(int(P.z).mul(int(PLAT)).shiftLeft(uint(l)).add(gj.mul(krok))), kraw));
     const f = lf(siatka.y.div(32));
     // 0 grunt, 1 ściana dolna, 2 ściana od portu, 3 spód.
-    const d = lf(rodzaj.lessThan(.5).select(dGrunt, rodzaj.lessThan(1.5).select(float(0), rodzaj.lessThan(2.5).select(kraw, f.oneMinus().mul(kraw)))));
+    const d = lf(max(rodzaj.lessThan(.5).select(dGrunt, rodzaj.lessThan(1.5).select(float(0), rodzaj.lessThan(2.5).select(kraw, f.oneMinus().mul(kraw)))), PROG / JED));
     const X = li(I.bitAnd(int(ILE_JEDN - 1))), wrap = (v) => v.add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2));
     const dx = lf(float(wrap(I.sub(U.oko.x)))), dd = lf(d.sub(float(U.oko.y)));
 
@@ -101,8 +102,9 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const wierzch = lf(rodzaj.lessThan(.5).select(float(1), float(0)));
 
     // Światło tunelu: siatka gruntu rozpina się między dnem wykopu a skałą nad stropem i zasłoniłaby wjazd. W przekroju rury jej nie ma.
-    const wPoprzek = lf(abs(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED).sub(D_TORU)));
-    If(wPoprzek.lessThan(T_.pol - 6).and(rodzaj.lessThan(.5)), () => {
+    const wBokToru = lf(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED).sub(D_TORU)), wPoprzek = lf(abs(wBokToru));
+    // Dalej niż 60 km rury nie ma i wycięcie zostawiłoby czarną dziurę.
+    If(wPoprzek.lessThan(T_.pol - 6).and(rodzaj.lessThan(.5)).and(max(abs(pol.x), abs(pol.y)).mul(JED).lessThan(60000)), () => {
       const tor = torWTerenie(JED), X = li(U.oko.x.add(int(floor(pol.x))).bitAnd(int(ILE_JEDN - 1))), zapas = lf(max(piksel.mul(40), 260).add(max(abs(pol.x), abs(pol.y)).div(90)));
       If(tor.wTunelu(X).greaterThan(zapas.negate()), () => {
         const nadOsia = lf(h.sub(tor.os(X))), luk = lf(wPoprzek.div(T_.pol)), strop = lf(max(luk.mul(luk).oneMinus(), 0).sqrt().mul(T_.strop - 150).add(150));
@@ -200,12 +202,18 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const pada = lf(max(max(dot(slonce, N), 0), korony).mul(dzien).mul(cienGor));
     const odbite = swiatloPlanety(P, N).mul(mix(float(1), niebo, wierzch)).toVar();
     const oswietlenie = vec3(1, .96, .88).mul(pada.mul(1.48)).add(odbite)
-      .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(mix(float(1), niebo.mul(cienGor.mul(.35).add(.65)), wierzch)));
+      .add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(mix(float(1), niebo.mul(cienGor.mul(.35).add(.65)), wierzch))).toVar();
+    // Listwy toru głównego świecą na ziemię i wodę pod mostem.
+    const podTorem = lf(smoothstep(9000, 6000, abs(wBokToru)).mul(smoothstep(150000, 110000, odl)).mul(wierzch)), listwy = vec2(0).toVar();
+    If(podTorem.greaterThan(0), () => {
+      const tor = torWTerenie(JED), X = li(U.oko.x.add(int(floor(pol.x))).bitAnd(int(ILE_JEDN - 1))); listwy.assign(vec2(wBokToru, h.sub(tor.os(X)))); podTorem.mulAssign(smoothstep(0, -1500, tor.wTunelu(X)));
+      oswietlenie.addAssign(odListew(listwy, vec2(dot(N, wGlab), dot(N, pion))).mul(podTorem));
+    });
     const wynik = kolor.mul(oswietlenie).toVar();
     If(mokro, () => {
       const nadWoda = vec3(1, .96, .88).mul(max(sp, 0).mul(1.48).mul(dzien).mul(cienGor)).add(swiatloPlanety(P, pion)).add(vec3(.125, .168, .225).mul(sunFill(vis)).mul(dzien).mul(cienGor.mul(.35).add(.65)));
       const osie = { pion, wzdluz, wGlab, slonce, r: R + LICO, d: lf(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED)), szer: GORA - DOL };
-      wynik.assign(mix(wynik, swiatloWody({ P, V, osie, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale, faktura: tekstury.grunt }), woda));
+      wynik.assign(mix(wynik, swiatloWody({ P, V, osie, glab: A.barwa.rgb.mul(A.barwa.rgb), oswietlenie: nadWoda, mocSlonca: dzien.mul(cienGor).mul(1.48), fale, faktura: tekstury.grunt, listwy, podTorem }), woda));
     });
 
     // Latarnie ulic i dróg: plamy światła na jezdni, gasną w pełnym dniu.

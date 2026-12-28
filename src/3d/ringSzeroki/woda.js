@@ -5,6 +5,7 @@ import { CASCADE_SIZES, CASCADES, FFT_SIZE } from '../ocean/params.js';
 import { cienCialUniforms } from '../slonce/cienCial.js';
 import { okna, pakiet } from '../ocean/rzeka.js';
 import { lf, l2 } from './terenTSL.js';
+import { smugaListew } from './lampyToru.js';
 
 /** Każde pasmo fal ma inny kierunek, żeby powtórki nie układały się w rzędy. */
 export const OBROTY_FAL = [.42, 1.93, 3.31];
@@ -38,7 +39,7 @@ export function faleLadu(ocean, tekstury, m, faza, stojaca, brzeg, piksel, dx, d
   const X = faza(14).x, Y = faza(12).y, uvW = vec2(X.add(faza(12).y.mul(2 * Math.PI).sin().mul(.02)), Y), sz = 1 / 24;
   const pole = (uv, skX, skY, dol) => texture(tekstury.grunt, uv).grad(max(dx.div(vec2(skX, skY)).abs(), vec2(dol, 0)), max(dy.div(vec2(skX, skY)).abs(), vec2(0, dol))).b.sub(.5);
   const q0 = pole(vec2(faza(17).x, faza(15).y.add(faza(17).x.mul(2 * Math.PI).sin().mul(.06))), 131072, 32768, sz * .5), q = pole(uvW.add(q0.mul(.5)), 16384, 4096, sz), q2 = pole(vec2(faza(12).x, faza(10).y).add(q.mul(.35)), 4096, 1024, sz * .7), q3 = pole(vec2(faza(10).x, faza(8).y).add(q2.mul(.3)), 1024, 256, sz * .7);
-  const wiatr = lf(saturate(q0.mul(smoothstep(20, 160, piksel).mul(2.2).add(.6)).add(q.mul(2.7).mul(smoothstep(170, 60, piksel))).add(q2.mul(2.1).mul(smoothstep(44, 15, piksel))).add(q3.mul(1.3).mul(smoothstep(11, 4, piksel))).add(.45)));
+  const wiatr = lf(saturate(q0.mul(smoothstep(20, 160, piksel).mul(2.2).add(.6)).mul(smoothstep(1500, 350, piksel)).add(q.mul(2.7).mul(smoothstep(170, 60, piksel))).add(q2.mul(2.1).mul(smoothstep(44, 15, piksel))).add(q3.mul(1.3).mul(smoothstep(11, 4, piksel))).add(.45)));
   // Grzywacze tylko tam, gdzie wieje, i tylko z bliska: z daleka pojedyncze płatki piany wyglądały jak śnieg.
   piana.assign(smoothstep(.18, .85, piana).mul(smoothstep(.45, .85, wiatr)).mul(smoothstep(6, 1.2, piksel)).mul(.7));
   // Przybój: dwa poszarpane pasy piany przy brzegu morza i jeziora. Okno zna odległość od brzegu tylko do 20 m (cztery oczka po 5 m),
@@ -106,7 +107,7 @@ const WEZLY = [-2, -1.25, -.6, 0, .6, 1.25, 2], WAGI = WEZLY.map((x) => Math.exp
  * odbicie Ziemi w pas i robią ze Słońca ścieżkę blasku, więc odbicie liczy się dla siedmiu nachyleń w stronę oka i od oka.
  * `glab` — barwa słupa wody (albedo), `oswietlenie` — światło na poziomej tafli, `mocSlonca` — z cieniem gór i planet.
  */
-export function swiatloWody({ P, V, osie, glab, oswietlenie, mocSlonca, fale, faktura }) {
+export function swiatloWody({ P, V, osie, glab, oswietlenie, mocSlonca, fale, faktura, listwy, podTorem }) {
   const { pion, wzdluz, wGlab, slonce } = osie, sigma = lf(sqrt(fale.reszta)), N = normalize(pion.sub(wzdluz.mul(fale.stok.x)).sub(wGlab.mul(fale.stok.y))).toVar();
   const vh = V.sub(pion.mul(dot(V, pion))).toVar(), ku = vh.div(max(length(vh), 1e-3)).toVar(), miekko = lf(sigma.mul(.23).add(.004));
   const srodek = N.mul(max(dot(N, V), .02).mul(2)).sub(V).toVar(); srodek.addAssign(pion.mul(max(dot(srodek, pion).negate(), 0).mul(2)));
@@ -122,6 +123,10 @@ export function swiatloWody({ P, V, osie, glab, oswietlenie, mocSlonca, fale, fa
     });
   });
   odbicie.divAssign(suma); odbija.divAssign(suma);
+  // Listwy mostu kładą na falach dwie długie smugi.
+  If(podTorem.greaterThan(0), () => {
+    const c = lf(max(dot(N, V), .02)), R = N.mul(c.mul(2)).sub(V); odbicie.addAssign(smugaListew(listwy, vec2(dot(R, wGlab), dot(R, pion)), sigma).mul(float(1).sub(c).pow(5).mul(.98).add(.02)).mul(podTorem));
+  });
   // Słońce: rozkład nachyleń fal niewidocznych (Beckmann) z zasłanianiem fal przez fale. Nisko nad horyzontem to on robi ścieżkę blasku.
   const a2 = lf(clamp(fale.reszta.mul(2), .004, .12)), h = normalize(slonce.add(V).add(pion.mul(1e-5))).toVar(), nh = lf(clamp(dot(N, h), .02, 1)), hv = lf(clamp(dot(h, V), 0, 1)), nl = lf(clamp(dot(N, slonce), .01, 1)), nv = lf(clamp(dot(N, V), .03, 1));
   const n2 = lf(nh.mul(nh)), D = n2.sub(1).div(n2.mul(a2)).exp().div(a2.mul(n2).mul(n2).mul(Math.PI)), F = float(1).sub(hv).pow(5).mul(.98).add(.02);

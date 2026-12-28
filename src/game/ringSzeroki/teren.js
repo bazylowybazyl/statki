@@ -3,7 +3,7 @@
 // wzdłuż spadku, więc rozgałęziają się jak prawdziwe. Ten sam wzór liczy karta (`src/3d/ringSzeroki/terenTSL.js`):
 // zmiana tutaj = zmiana tam, zgodność sprawdza `tests/ringSzerokiTeren.test.mjs`.
 import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, zTabeliToru } from '../tor21/profilToru.js';
-import { GORA, DOL, LICO, PLECY, PRZELECZ, POWROT, S_RONDA, Z_RONDA } from './wymiary.js';
+import { TARAS, GORA, DOL, LICO, PLECY, PRZELECZ, POWROT, S_RONDA, Z_RONDA } from './wymiary.js';
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK, mapaLadu } from './mapa.js';
 
 const TAU = Math.PI * 2;
@@ -172,6 +172,7 @@ export function utworzLad(o) {
     // Płaski plac pod rondem: bez rzek i jezior.
     const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
     if (plac > 0) { q[H] = mieszaj(q[H], PLAC[2], plac); q[WODA] = Math.max(q[WODA], 4000 * plac); q[LUSTRO] = -1e4; }
+    if (d < TARAS.do) taras();
     const h = q[H];
     out.h = Math.max(h, q[LUSTRO]);
     out.grunt = h;
@@ -199,6 +200,14 @@ export function utworzLad(o) {
     q[H] = Math.min(przed, os + T_.dno + Math.max(0, bok - T_.pol) * T_.zbocze);
     if (q[KRYTY] > 0) q[H] += (Math.max(przed, os + T_.strop + T_.nadklad - Math.max(0, bok - T_.pol - 250) * .55) - q[H]) * Math.min(1, q[KRYTY]);
     if (Math.abs(q[H] - przed) > .5) { q[WODA] = Math.max(q[WODA], 4000); q[LUSTRO] = -1e4; }
+  }
+
+  /** Przy dolnej ścianie ląd schodzi do równego tarasu. Morze kończy się przed nim zwykłym brzegiem, a rzeka schodzi razem z gruntem, płycieje i ginie. */
+  function taras() {
+    const x = Math.max(0, (q[D] * JED - TARAS.od) / (TARAS.do - TARAS.od)), t = x * x * (3 - 2 * x);
+    q[H] = TARAS.h + (q[H] - TARAS.h) * t;
+    if (q[LUSTRO] > 65) q[LUSTRO] = TARAS.h + (q[LUSTRO] - TARAS.h) * t - 12 * (1 - t);
+    if (q[WODA] < 1e4) q[WODA] += 400 * (1 - t);
   }
 
   /** Dolina, koryto i lustro rzeki. q[WODA] — odległość od brzegu rzeki [m], ujemna w wodzie. */
@@ -254,6 +263,7 @@ export function utworzLad(o) {
     zMapy(m, q, WEZ);
     out.h = q[H]; out.spad = Math.sqrt(q[GX] * q[GX] + q[GY] * q[GY]);
     out.gora = q[H] + ZAPAS_SZCZEGOLU;
+    if (d < TARAS.do) out.gora = Math.max(out.gora, TARAS.h + 1);
     // Nasyp nad tunelem w dolinie wychodzi ponad mapę.
     if (Math.abs(d - D_TORU) < 4500) nasyp(out);
     return out;

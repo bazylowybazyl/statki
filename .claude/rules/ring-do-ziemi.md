@@ -43,7 +43,8 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - UKŁAD CAŁEGO RINGU („B”, wybór użytkownika 2026-12-28) stoi w `src/game/ringSzeroki/krainy.js`: siedem pasm gór w poprzek dzieli obręcz na krainy, dwa oceany sięgają od krawędzi do krawędzi, do tego wyżyna i pojezierza.
   Każda kraina ma swoją pogodę (wilgoć, las, bór, pola, ciepło), którą dodaje karta w `wypiekLadu.js`. Odcinek wzorcowy km 4600–5150 zostaje osobny (masyw do 7,8 km, rzeka z gór, jezioro, morze z wyspami).
   Rysunek układu: `scripts/ring-teren/propozycja.mjs` i `propozycja.py`.
-- KRAWĘDŹ zamyka ściana konstrukcji. Ląd ma przy niej wzgórza ok. kilometra, a nad oceanem wał od 300 m, który trzyma wodę (`brzegiObreczy` w `mapa.mjs`).
+- KRAWĘDŹ: przy dolnej ścianie ląd schodzi do równego tarasu 650 m (`TARAS` w `wymiary.js`, te same liczby co `BURTA_KONSTRUKCJI`). Robi to generator w obu językach, bo okna liczy karta: opakowanie samego rdzenia
+  dałoby inny grunt pod kadłubem niż na ekranie. Morze kończy się przed tarasem brzegiem. Pole `lad.burta` { prog, spod } cofa krawędź i spód obrazu za ścianę.
 - MIASTA: `src/game/ringSzeroki/miasta.js` to lista środków i połówek długości. Pod nimi teren jest niski, bez gór, jezior, wału na krawędzi i lokalnych dróg, a przejście ma 25 km. Miejsce miasta zmienia się tylko w tej liście, potem wypiek.
 - TOR GŁÓWNY W TERENIE (`pasToru` w `mapa.mjs`): w rdzeniu pasma stoi zwarty grzbiet, który tor przebija jednym tunelem, a poza nim trasa biegnie doliną niższą niż 1 km. Grzbiet wraca w trakcie erozji co kilka kroków,
   inaczej zapora zalewa doliny. Wypiek układa z tej rzeźby profil toru (`profil-toru.mjs` → `src/game/tor21/profilGlownego.js`, zasady w regule `tor-ringu`), a sam profil z gotowej mapy liczy `profil-z-mapy.mjs`.
@@ -57,6 +58,8 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - DROGI: `drogi.js` (czyste) układa skrzyżowania na płaskim, suchym gruncie i łączy sąsiadów łukami, karta maluje nawierzchnię i latarnie (`drogiTSL.js`), a nad rzekami stoją mosty (`mostyKratki`, lista przy oku w `mosty.js`).
   Osad na lądzie nie ma: domy bez podwórek i ulic wyglądały jak klocki, a ludzie mieszkają w wielkich miastach. Puste miejsca zostają polami i łąką.
 - LAS: z daleka malowany w oknie, do 6,4 km z drzew (`las.js`, obrazki toru `tor21-drzewa`). Miejsce drzewa liczy karta ze skrótu i pyta okno o maskę lasu, więc zmiana maski od razu przesuwa drzewa.
+- LAMPY TORU (`lampyToru.js`): ciągłe listwy po obu stronach szyny. Z tego samego miejsca i mocy świecą na siebie szyna i kil (`materialToru.js`, numer świateł 16, w tunelu 32), filary, grunt i woda pod mostem, więc nocą
+  widać most tylko z jego własnych lamp. Z daleka listwa jest wstążką szeroką na piksel i słabszą, dodaje światło i niczego nie zasłania.
 - FILARY TORU (`podpory.js` w obu katalogach) mają dwa rodzaje: niską podporę co trzy przęsła na równinie i wysoki kwiat co dziewięć nad morzem i doliną. Wysokość kila bierze się z profilu toru, w tunelu i wykopie nie ma żadnego.
 - TUNELE (`tunel.js` w `src/3d/ringSzeroki/`): rura z czterema ciągłymi liniami światła i portale z trzema łukami. Przy 90 km/s na klatkę przypada 1,5 km, więc wszystko, co powtarza się wzdłuż rury, gaśnie z drogą na klatkę (`naKlatke`).
   W świetle rury materiał lądu odrzuca grunt (`Discard`), bo siatka rozpięta między dnem wykopu a skałą zasłaniałaby wjazd.

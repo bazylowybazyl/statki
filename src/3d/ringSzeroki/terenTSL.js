@@ -4,7 +4,7 @@ import { Fn, If, Loop, abs, clamp, cos, exp, float, floor, instancedArray, int, 
 import { ILE_JEDN, WEZEL, KROK_H, ZERO_H, KRATKA_RZEK } from '../../game/ringSzeroki/mapa.js';
 import { ZLEBY, FALDY, POLKI, RZEKA, PLAC, PROMIEN2, CZEST } from '../../game/ringSzeroki/teren.js';
 import { D_TORU, PROBEK_TORU, TUNEL_LADU as T_, portaleToru, tabelaToru } from '../../game/tor21/profilToru.js';
-import { DOL, S_RONDA, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
+import { DOL, S_RONDA, TARAS, Z_RONDA } from '../../game/ringSzeroki/wymiary.js';
 
 const TAU = Math.PI * 2, LOG_WEZLA = Math.log2(WEZEL);
 /** Mapa węzłów jest dłuższa niż największa tekstura: pasy po `BOK_MAPY` węzłów leżą jeden nad drugim. */
@@ -195,6 +195,14 @@ export function generatorLadu(m, stale) {
     // Płaski plac pod rondem.
     const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());
     If(plac.greaterThan(0), () => { h.assign(mix(h, PLAC[2], plac)); naj.assign(max(naj, plac.mul(4000))); lustro.assign(-1e4); });
+    // Taras przy dolnej ścianie, jak w teren.js.
+    const dM = lf(float(D).mul(JED));
+    If(dM.lessThan(TARAS.do), () => {
+      const t = lf(gladko(dM.sub(TARAS.od).div(TARAS.do - TARAS.od)));
+      h.assign(mix(float(TARAS.h), h, t));
+      If(lustro.greaterThan(65), () => { lustro.assign(mix(float(TARAS.h), lustro, t).sub(t.oneMinus().mul(12))); });
+      If(naj.lessThan(1e4), () => { naj.addAssign(t.oneMinus().mul(400)); });
+    });
     return { h, lustro, rzeka: naj, szer: sz, kier, strome, blisko, h0, nr };
   };
 }

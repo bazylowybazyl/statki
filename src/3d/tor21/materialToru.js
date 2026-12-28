@@ -18,6 +18,7 @@ import { lampyKanalu, sloncePunktu, swiatloPortu } from '../swiatloKanalu.js';
 import { nieboRingu, posrednieRingu, slonceRingu } from '../ringStocznia/cienPortu21.js';
 import { zeZrodel } from '../swiatloZrodel.js';
 import { swiatloRingu } from '../ringStocznia/swiatloRingu.js';
+import { odLiniiTunelu, odListew } from '../ringSzeroki/lampyToru.js';
 import { CIEN, LINIE_TUNELU, SRODEK_CZOLA, WARSTW, ZAWIAS } from './geometria21.js';
 import { barwaZaruTSL, ladowanieTSL, zarHamulcaTSL } from './falaToru.js';
 import { BITY_OSWIETLENIA, OSWIETLENIE, POD_PRAD, RODZAJ, TRYB, WYSOKOSC_SWIATA, Z_TORU } from './rozklad21.js';
@@ -251,6 +252,10 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       polysk.assign(s.mul(min(nl.mul(4), 1)).mul(pow(nh, mix(float(26), 220, szyba)).mul(mix(float(.11), 1.6, szyba)).mul(F5.mul(3).add(1))));
       wOdbiciu.assign(planetaWOdbiciu(P, R, mix(float(.35), .05, szyba)).add(vec3(.010, .015, .027).mul(R.z.mul(.5).add(1)).mul(niebo)));
       polysk.addAssign(s.mul(miedz).mul(pow(nh, 14)).mul(k.rgb).mul(1.5));
+      // Tor główny nad lądem ringu: listwy po bokach szyny, a w tunelu linie rury i nic poza nimi.
+      const naLadzie = floor(vI.y.div(16).add(.03)).mod(4).toVar();
+      If(naLadzie.greaterThan(1.5), () => { E.assign(odLiniiTunelu(vP.yz, nT.yz)); polysk.assign(vec3(0)); wOdbiciu.assign(E.mul(.12)); })
+        .ElseIf(naLadzie.greaterThan(.5), () => { E.addAssign(odListew(vP.yz, nT.yz)); });
     }).Else(() => {
       const rT = doToru(R).toVar(), rl = max(dot(rT.yz, rT.yz), .0004).toVar(), gladka = max(szyba.mul(step(.5, n.z)), .25).toVar();
       // Przęsła mają różne lampy (studnia, nawa, muszla): przy granicy światło sąsiada przechodzi w nasze i na odwrót. Oba zestawy liczy
