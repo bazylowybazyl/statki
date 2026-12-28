@@ -3,6 +3,7 @@
 // przekrój ma cztery strony, każda może zatrzymać także burtę lub dach okrętu.
 import { ladKonstrukcji } from '../../game/ringSzeroki/ladKonstrukcji.js';
 import { GRODZ_Z } from '../../game/ringSzeroki/konstrukcja.js';
+import { konstrukcjaRingu } from './konstrukcjaRingu.js';
 import { DOL, GORA, LICO, PLECY } from '../../game/ringSzeroki/wymiary.js';
 
 // teren.js: za 35. kilometrem od dolnej krawędzi udział gór jest zerowy,
@@ -90,11 +91,14 @@ export function gruntLadu(k) {
     b._hashTick = -1;
     return true;
   }
+  const K = konstrukcjaRingu(k, L);
   function krok(sc, duch) {
     for (let i = 0; i < sc.okrety.length; i++) {
       const ok = sc.okrety[i];
-      if (ok !== duch) kontakt(ok);
+      if (ok === duch) continue;
+      kontakt(ok);
+      K.kontakt(ok);
     }
   }
-  return { odstep, krok, kontakt };
+  return { odstep, krok, kontakt, konstrukcja: K };
 }
