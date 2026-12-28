@@ -22,6 +22,7 @@ import { ustawTrybCieniCial3D } from '../src/3d/sunShadowMask.js';
 const o = zbudujDuzyUklad(21).planets.find((p) => p.ringTN).ringTN.plan.orbita, R = rytmKonstrukcji(o.ladRingu.r), swiatlo = new Uint8Array(readFileSync(new URL('../assets/terra-nova/konstrukcja/swiatlo.bin', import.meta.url)));
 const siatki = new Map(modulyKonstrukcji(R.krok / 1000).map((m) => [m.id, [0, 1, 2, 3].map(m.siatka)]));
 
+const { poleKonstrukcji } = await import('../src/game/ringSzeroki/konstrukcjaZderzenia.js'), { konstrukcjaRingu } = await import('../src/okrety-szkielet/ring/konstrukcjaRingu.js'), POLE = poleKonstrukcji(o.ladRingu), Q = new Float64Array(4), odstep = (s, b, z) => { Q[0] = s; Q[1] = b; Q[2] = z; POLE.odstepT(Q); return Q[3]; };
 
 test('Rytm domyka obwód, a oba przewroty odnogi wypadają w połowie przęsła, z dala od wież', () => {
   assert.equal(ILE_PRZESEL, ILE_KLAMER * 20); assert.ok(Math.abs(R.krok * ILE_PRZESEL - R.obwod) < 1e-3);
@@ -48,6 +49,7 @@ test('Źródło tarczy: przy każdej klamrze dwa generatory jak w lustrze, głow
   const { miejscaGlowic, GENERATOR } = await import('../src/game/ringSzeroki/konstrukcjaGenerator.js'), { sasiednieKlamry } = await import('../src/game/ringSzeroki/konstrukcja.js'), po = modulyPrzesla(40, R.krok).find((m) => m.modul === 'generator'), przed = modulyPrzesla(39, R.krok).find((m) => m.modul === 'generator');
   assert.ok(Math.abs(po.x - (R.krok - przed.x)) < 1 && po.lustro === 1 && przed.lustro === -1); const G = miejscaGlowic(); assert.ok(G.length > 22 && G.length < 34); for (const g of G) { assert.ok(g.p[1] < -8); assert.ok(g.os[1] * (-20 - g.p[1]) + g.os[2] * (-75 - g.p[2]) > 0, 'talerz patrzy do środka łuku, w stronę tarczy'); }
   assert.equal(modulyPrzesla(40, R.krok).filter((m) => m.modul === 'glowica').length, 2 * G.length); assert.deepEqual(sasiednieKlamry(47), [40, 60]); assert.deepEqual(sasiednieKlamry(-3), [1420, 0]);
+  const x = R.s0 + 40 * R.krok + po.x; assert.ok(odstep(x, GENERATOR.b * 1000, -153500) < 0, 'stos jest twardy'); assert.ok(odstep(x, GENERATOR.b * 1000, -157500) > 2000);
 });
 
 test('Klamry omijają port, Palma Novę i wszystkie miasta, a przestawienie miasta przestawia tylko tę klamrę, która by w nim stała', () => {
@@ -61,6 +63,7 @@ test('Klamry omijają port, Palma Novę i wszystkie miasta, a przestawienie mias
 test('Otwarty tor między miastami portu: gzyms zamiast zatoki, żebra bez palców, granice jak w torze', () => {
   assert.ok(Math.abs(OTWARTY_TOR.od - PRZERWA_21.od * o.krok) < 5 && Math.abs(OTWARTY_TOR.do - PRZERWA_21.do * o.krok) < 15); let ile = 0;
   for (let i = 0; i < ILE_PRZESEL; i++) { const w = modulyPrzesla(i, R.krok).map((m) => m.modul), t = otwartyTor(i); ile += t; assert.equal(w.includes('gzyms'), t); assert.equal(w.includes('sklepienie'), !t); if (t) assert.ok(!w.includes('zebro0'), 'palce sięgałyby w pustkę: ' + i); } assert.ok(ile > 40 && ile < 50);
+  const s = (OTWARTY_TOR.od + OTWARTY_TOR.do) / 2 + 9000; assert.ok(odstep(s, 0, -7000) > 100); assert.ok(odstep(s, 0, -7600) < 0); assert.ok(odstep(s, 9000, -8000) > 3000, 'pod dawną zatoką jest pusto');
 });
 
 test('Przerwa w dolnej ścianie na doki: całe przęsła, zakończenie po obu stronach, bez wież w środku, brama odnogi zostaje', () => {
@@ -140,4 +143,29 @@ test('Tarcza: kształt między ścianą a portem, przelot okrętu daje jedną fa
 test('Fala tarczy: jeden materiał na warstwie DIST, gaśnie po swoim czasie i nie rysuje się w spoczynku', async () => {
   const { FALA_TARCZY, utworzFaleTarczy } = await import('../src/3d/ringSzeroki/konstrukcjaTarcza.js'), F = utworzFaleTarczy(), oko = { x: 4000, y: 0, z: 0 }; F.klatka(.016, oko, 1080, true); assert.ok(!F.czynna); F.start(0, 0, 0, 1, 0, 0, 900); F.klatka(.05, oko, 1080, true); assert.ok(F.czynna); assert.equal(F.siatki.filter((m) => m.visible).length, 1); F.klatka(FALA_TARCZY.czas, oko, 1080, true); assert.ok(!F.czynna);
   assert.equal(new Set(F.siatki.map((m) => m.material)).size, 1); const s = zbuduj(F.siatki[0]); assert.match(s.fragmentShader, /vTarczaP/);
+});
+
+
+test('Bryły zderzeń leżą na siatkach obrazu: nic, co widać, nie jest dziurą', () => {
+  for (const i of [0, 3, 20, 26, -5, 9]) for (const m of modulyPrzesla(i, R.krok)) {
+    const g = m.modul.startsWith('tn:') || m.modul === 'sklepienie' || /^(komora|obrecz|zyroskop|naciagi|reaktor|wymiennik|rurociagi|suwnica|sterownia|maszyny|drobnica|generator|glowica)/.test(m.modul) ? null : siatki.get(m.modul)[1]; if (!g) continue; const obr = m.modul === 'podpora';
+    for (let v = 0; v < g.n; v++) { const x0 = g.pos[3 * v], z0 = g.pos[3 * v + 2], d = odstep(R.s0 + i * R.krok + (obr ? -z0 + m.x : x0 * m.lustro + m.x), g.pos[3 * v + 1], obr ? x0 + m.z : z0 * m.sz + m.z); if (d > 1000) assert.fail(`przęsło ${i} ${m.modul}: ${d.toFixed(0)} m od bryły w ${x0.toFixed()},${g.pos[3 * v + 1].toFixed()},${z0.toFixed()}`); }
+  }
+});
+
+test('Tor główny, rondo i cała odnoga są wolne od brył dla wielkiego okrętu na platformie', () => {
+  const oT = planRingu().orbita; oT.ladRingu = { r: oT.r, kat: oT.kat, seed: 1 }; const L = utworzTraseSieci21(oT).siec.lad, F = poleKonstrukcji(oT.ladRingu), q = {}; let luz = Infinity, gdzie = '';
+  for (const [nazwa, od, po, krok] of [['odnoga', 0, L.odnoga.dl, 350], ['rondo', 0, L.rondo.dl, 700], ['glowny', 0, L.glowny.dl, 9100]]) for (let u = od; u < po; u += krok) for (const bok of [-520, 0, 520]) for (const nad of [120, 900]) {
+    L[nazwa].poza(u, bok, nad, q); Q[0] = (oT.kat - Math.atan2(q.y, q.x)) * oT.r; Q[1] = Math.hypot(q.x, q.y) - oT.r; Q[2] = q.z; F.odstepT(Q); if (Q[3] < luz) { luz = Q[3]; gdzie = `${nazwa} ${u} bok ${bok} nad ${nad}`; } }
+  assert.ok(luz > 250, `${luz.toFixed(0)} m, ${gdzie}`);
+});
+
+test('Okręt odbija się od klamry, ściany, pleców i kolumny, a w wolnym miejscu nic go nie rusza', async () => {
+  const k = o.ladRingu, G = konstrukcjaRingu({ x: 0, y: 0 }, k), obrys = { x0: -900, x1: 900, y0: -300, y1: 300, z0: -200, z1: 200 }, M = new Float64Array(9), b = { radius: 980, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } }, ok = { model: { bodies: [b], D: { _refreshRot: () => M } }, d: { obrys } };
+  const postaw = (s, bok, z, vb, vz) => { const a = k.kat - s / k.r, c = Math.cos(a), t = Math.sin(a), q = k.r + bok; M.set([t, c, 0, -c, t, 0, 0, 0, 1]); b.pos.x = q * c; b.pos.y = q * t; b.pos.z = z; b.vel.x = vb * c; b.vel.y = vb * t; b.vel.z = vz; };
+  for (const [co, s, bok, z, vb, vz] of [['klamra nad lądem', R.s0, -50000, -75000, 900, 0], ['plecy', R.s0 + 25.5 * R.krok, 4500, -60000, -900, 0], ...(DOLNA_SCIANA ? [['dolna ściana', R.s0 + 6.3 * R.krok, 0, -152700, 0, 900], ['kolumna', R.s0 + 7 * R.krok, -9000, -153700, 0, 900]] : [['grodź', R.s0 + 6.3 * R.krok, 0, -146500, 0, 900]]), ['klamra na plecach', R.s0 + 5400, 6500, -90000, -900, 0]]) {
+    postaw(s, bok, z, vb, vz); assert.equal(G.kontakt(ok), true, co); for (let i = 0; i < 20 && G.kontakt(ok); i++); const v = Math.hypot(b.vel.x, b.vel.y, b.vel.z); assert.ok(v < 700, `${co}: prędkość ${v}`); const x = b.pos.x, y = b.pos.y; assert.equal(G.kontakt(ok), false, co + ': wypchnięty'); assert.ok(Math.hypot(b.pos.x - x, b.pos.y - y) < 1e-6);
+  }
+  for (const [s, bok, z] of [[R.s0 + 3 * R.krok, -9500, -75000], [R.s0, -20000, -75000], [R.s0 + 5 * R.krok, 25000, -75000], [0, 0, 3000]]) { postaw(s, bok, z, 500, 0); const v0 = b.vel.x; assert.equal(G.kontakt(ok), false); assert.equal(b.vel.x, v0); }
+  const krok = (i) => { postaw(R.s0, -50050 - (i % 7), -75000, 900, 0); G.kontakt(ok); }, bajty = await untilSteady(() => allocatedBytes(krok, 600) / 600, (x) => x < 200, { warm: () => { for (let i = 0; i < 600; i++) krok(i); }, rounds: 25 }); assert.ok(bajty < 400, `${bajty} B na styk`);
 });
