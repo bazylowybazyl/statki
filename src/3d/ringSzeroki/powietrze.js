@@ -49,6 +49,6 @@ export function nieboLadu(C, U, jednostka) {
   m.fragmentNode = Fn(() => { const p = powietrzeOka(U, normalize(v).toVar(), jednostka); return vec4(p.swiatlo.mul(p.wSrodku).mul(U.powietrze), 0); })();
   const g = new BoxGeometry(2, 2, 2, 8, 8, 8); g.boundingSphere = new Sphere(new Vector3(), 1e9);
   const mesh = new Mesh(g, m); mesh.name = m.name; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.renderOrder = 40;
-  C.scene.add(mesh); C.warmup.add({ name: 'Powietrze nad lądem ringu', objects: () => [mesh], phase: 'after', ortho: false });
+  C.scene.add(mesh); C.warmup.add({ name: 'Powietrze nad lądem ringu', objects: () => [mesh], phase: 'loading', ortho: false });      // włączona w grze nie może kompilować się w klatce
   return mesh;
 }

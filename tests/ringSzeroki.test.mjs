@@ -138,7 +138,8 @@ test('wierzchołek płata stoi dokładnie na gruncie rdzenia, ściany i spód pa
 test('ląd, tunele i podpory w Core3D: rozgrzewka przed grą, jeden krok karty, cienie i światło ze źródeł', () => {
   ustawTrybCieniCial3D(true);
   const { l, C, S, obraz } = obrazProbny();
-  assert.ok(C.wpisy.every(w => w.phase === 'loading' && w.variant || w.name === 'Powietrze nad lądem ringu'));
+  assert.ok(C.wpisy.every(w => w.phase === 'loading' && (w.variant || w.name === 'Powietrze nad lądem ringu')));
+  assert.equal(obraz.niebo.visible, false, 'próba powietrza jest domyślnie wyłączona');
   assert.deepEqual(new Set(C.wpisy.flatMap(w => w.objects())), new Set(C.scene.children));
   assert.equal(C.kroki.length, 1);
   const b = zbuduj(obraz.model);
