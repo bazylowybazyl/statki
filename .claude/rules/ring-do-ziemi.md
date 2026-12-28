@@ -23,6 +23,9 @@ paths:
   - "scripts/webgpu/ring-teren*.mjs"
   - "scripts/ring-teren/**"
   - "assets/terra-nova/lad-21.bin"
+  - "scripts/miasto-wojskowe/**"
+  - "scripts/blender/miasto_wojskowe/**"
+  - "tests/miastoWojsko.test.mjs"
 ---
 
 # Terra Nova nad Ziemią
@@ -74,6 +77,17 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - TUNELE (`tunel.js` w `src/3d/ringSzeroki/`): rura z czterema ciągłymi liniami światła i portale z trzema łukami. Przy 90 km/s na klatkę przypada 1,5 km, więc wszystko, co powtarza się wzdłuż rury, gaśnie z drogą na klatkę (`naKlatke`).
   W świetle rury materiał lądu odrzuca grunt (`Discard`), bo siatka rozpięta między dnem wykopu a skałą zasłaniałaby wjazd.
 - MATERIAŁ odczytuje pył w granicach `BeltMedium.U.active`, z dwiema kolumnami zapasu na filtr. Światło daje `sunVisibility()` i `swiatloPlanety`. Lądu nie rozjaśnia się dodatkowym światłem.
+
+## Miasto wojskowe (układ gotowy, w grze jeszcze go nie ma)
+
+- Wzorem jest rysunek przyjęty przez użytkownika 2026-12-27 (umowa `KONTRAKT-miasta-ringu-2026-12-27.md`): trzy kolumny, doki na obu krawędziach, centrum z placem, szybka kolej tunelem pod CAŁYM miastem. Zmiana układu nie może
+  zatrzeć sąsiedztwa z rysunku, pilnuje tego `tests/miastoWojsko.test.mjs`.
+- MIASTO STOI NA LĄDZIE, górą ku Ziemi. Na krawędziach są tylko doki.
+- `miastoWojsko.js` układa z ziarna osie dróg, kwartały, pirsy i wieże. `miastoKwartal.js` liczy domy jednego kwartału dopiero na żądanie (ok. 4 ms), bo całe miasto to 1,7 mln domów. Nie zapisuj listy domów.
+- `wysokoscDomow` i `wiezeMiasta` trzymają jedną sylwetkę: wysokość opada od placu. Nowy wysoki model podlega tej samej granicy.
+- W cieniu obręczy ściany są białe tylko dzięki własnemu oświetleniu. Drogi i doki świecą chłodno, wnętrza ciepło, palą się całe grupy pięter. Kwartały towaru pokazują maszynerię, okien prawie nie mają.
+- Do zrobienia przed wejściem do gry: portale miejskie toru z ±25 na ±63 km (`profil-toru.mjs`, strop się mieści) i baseny doków zamiast tarasu 650 m przy dolnej ścianie.
+- Obrazy: `scripts/miasto-wojskowe/` (układ, modele, plan z góry) i `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`.
 
 ## Lot
 
