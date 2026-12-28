@@ -5,8 +5,7 @@ import { scalZakresy, zbierzZakres, zbierzZakresy } from '../../zakresyWysylki.j
 import { LICO } from '../../../game/ringSzeroki/wymiary.js';
 import { BLOK, PUSTE, miejscaStale, modeleMiasta, pudlaModeli } from '../../../game/ringSzeroki/miastoDomy.js';
 import { tabelaKwartalow } from '../../../game/ringSzeroki/miastoBarwy.js';
-import { STATKI_DOKOW } from '../../../game/ringSzeroki/miastoModele.js';
-import { CIEZKI } from '../../../game/ringSzeroki/miastoPraca.js';
+import { CIEZKI, STATKI_DOKOW } from '../../../game/ringSzeroki/miastoModele.js';
 import { siatkaStala, szczytKwartalu } from '../../../game/ringSzeroki/miastoStale.js';
 import { tabelaOsi } from '../../../game/ringSzeroki/miastoOsie.js';
 import { uliceKwartalu } from '../../../game/ringSzeroki/miastoKwartal.js';

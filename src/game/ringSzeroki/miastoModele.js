@@ -8,6 +8,8 @@ import { TWORZYWA_MIASTA } from './miastoBufor.js';
 
 /** Statki przy pirsach: okręty floty i frachtowce portu. */
 export const STATKI_DOKOW = Object.freeze(['aquila', 'pancernik', 'niszczyciel', 'velox', 'm03', 'statek-62', 'statek-96', 'statek-150', 'statek-220']);
+/** Dom widoczny z każdej odległości ma co najmniej tyle [m³ obwiedni]. */
+export const CIEZKI = 6e5;
 export const POWIERZCHNIE = Object.freeze({ okna: 0, piętraZMiejsca: 1, FASADA: 2, TECHNIKA: 3, SKORUPA: 4, KOPULA: 5 });
 const { round, max, min, sqrt, abs } = Math, b8 = (v) => max(0, min(255, round(v))), pierw = (v) => b8(sqrt(max(0, v)) * 255);
 const osmio = (x, y, z) => { const s = abs(x) + abs(y) + abs(z) || 1; let u = x / s, v = y / s; if (z < 0) { const a = (1 - abs(v)) * (u < 0 ? -1 : 1), b = (1 - abs(u)) * (v < 0 ? -1 : 1); u = a; v = b; } return b8((u + 1) * 127.5) | b8((v + 1) * 127.5) << 8; };

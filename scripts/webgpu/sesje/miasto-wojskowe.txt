@@ -1,0 +1,20 @@
+# MIASTO WOJSKOWE, pierwsze obejrzenie w grze. Jedno wejście do kolejki Chrome:
+#   node scripts/webgpu/ring-teren.mjs --sesja scripts/webgpu/sesje/miasto-wojskowe.txt --out .tmp/miasto-gra
+# 1. Kadry z czasem karty: najpierw te same kamery co na przyjętych obrazach.
+pomiar obrazAleja,obrazPlac,obrazDoki,obrazPrzeladunek,obrazLot
+pomiar miastoGora,miastoWysoko,miastoStartDoki,miastoTowar,miastoLudzie,miastoGranica
+# 2. Cztery miejsca startu z F2, z kamery gracza i z interfejsem.
+start MIASTO_WYSOKO
+start MIASTO_DOKI
+start MIASTO_ALEJA
+start MIASTO_PLAC
+# 3. Lot z placu przed siebie: pod dolną bramą, nad kopułą, pod górną bramą (z od -82,2 do -69 km).
+lot -69000 75
+# 4. Atlas w wieżę przy placu: 2900 m nad lądem, 420 m/s, wieża 3,6 km przed dziobem.
+uderzenie -907653 -8900 -76355 420 11
+# 5. Szybka kolej: zjazd, portal, tunel pod miastem, wyjazd. Potem płynność całego przejazdu.
+jazda 41150,41262,41275,41329,41396,41500
+plynnosc 41180,41480
+# 6. Pamięć strony i miasta. Całą grę mierzy osobno scripts/webgpu/pamiec-procesow.mjs.
+pamiec
+koniec

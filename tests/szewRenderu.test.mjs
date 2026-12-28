@@ -78,7 +78,7 @@ const SUFITY = {
   'import:src/game/ringSzeroki/miastoStale.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: siatka ulic, tarasów i nabrzeży liczona z układu, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoOsie.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: osie ulic w tabeli, którą czyta karta, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoKwartal.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: kratka ulic na dachu ta sama, przy której stoją domy, czyste funkcje i stałe, klasa A
-  'import:src/game/ringSzeroki/miastoModele.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: zapis wierzchołka wspólny z eksportem modeli, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/miastoModele.js': 2, // 2026-12-28 miasto wojskowe na lądzie ringu: zapis wierzchołka wspólny z eksportem modeli, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoWojsko.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: szerokości alei i ulic z układu miasta, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/drzewa.js': 1, // 2026-12-27 ląd szerokiego ringu: wybór kęp drzew wokół oka, czysta funkcja, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A

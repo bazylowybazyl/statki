@@ -20,7 +20,7 @@ export function pala(u, v, px, los, gesto) {
 /** Wieża: białe stropy co 14 m, między nimi ciemne szkło z czterema piętrami, białe żebra co 63 m, cicha listwa co 140 m. */
 export function elewacjaWiezy(u, v, px, los) {
   const strop = f1(pasCo(v.add(4.6), 14, 4.6, px)), zebro = f1(pasCo(u, 63, 4.4, px)), biel = f1(max(strop, zebro)), slup = f1(max(pasCo(u, 4.5, .24, px), pasCo(v, 3.5, .34, px)).mul(biel.oneMinus())), Q = pala(u, v, px, los, .24), [s, t] = plyty(u, v, 21, 14, .3, px);
-  const barwa = f3(mieszaj(mieszaj(V3(SZYBA), vec3(.10, .11, .115), slup), V3(OKLADZINA).mul(t.mul(.08).add(1)).mul(s.mul(.25).oneMinus()), biel)), wPietrze = f1(mix(fract(v.div(3.5)), .5, gdy(px, 3.5)));
+  const barwa = f3(mieszaj(mieszaj(vec3(.050, .072, .086), vec3(.13, .14, .145), slup), V3(OKLADZINA).mul(t.mul(.08).add(1)).mul(s.mul(.25).oneMinus()), biel)), wPietrze = f1(mix(fract(v.div(3.5)), .5, gdy(px, 3.5)));
   const podStropem = f1(mix(exp(fract(v.div(14)).mul(14).div(-2.2)), .14, gdy(px, 7)));      // światło spod okapu liże górną krawędź stropu
   return { barwa, polysk: f1(biel.oneMinus()), swieci: f3(Q.barwa.mul(biel.oneMinus()).mul(Q.pali).mul(Q.moc).mul(slup.mul(.8).oneMinus()).mul(wPietrze.mul(.45).add(.75)).add(barwa.mul(V3(JASNE)).mul(biel.mul(.17).add(podStropem.mul(.06)))).add(V3(CIEPLE).mul(pasCo(v, 140, .9, px)).mul(.9))) };
 }
