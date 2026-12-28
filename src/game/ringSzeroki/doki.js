@@ -7,6 +7,8 @@ import { TARAS } from './wymiary.js';
 const SZER = 150000, gladko = (t) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 /** Środek miasta wojskowego [m drogi od R01]. */
 export const S_WOJSKA = MIASTA_RINGU.find((m) => m.id === 'wojsko').s * 1000;
+/** Do tylu metrów od środka miasta w obie strony ląd oddaje miejsce posadzce miasta. Najwęższy skraj zabudowy ma 54,2 km. */
+export const LAD_BEZ_MIASTA = 53500;
 /** Wysokości nad zerem lądu [m]: pokład nabrzeża i dno basenu, na dole i na górze miasta. */
 export const NABRZEZE = Object.freeze({ dol: 320, gora: 150, dnoDol: 130, dnoGora: -40 });
 /** Baseny kończą się tyle od środka miasta, a wylot alei idzie groblą o takiej połowie szerokości [m]. */

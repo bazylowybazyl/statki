@@ -124,7 +124,8 @@ export function generatorLadu(m, stale) {
     const wa = lf(float(X.bitAnd(int(WEZEL - 1))).div(WEZEL)), wb = lf(float(max(D, int(0)).sub(wj.shiftLeft(uint(LOG_WEZLA)))).div(WEZEL));
     const wyzszy = (p, r) => lf(floor(textureLoad(m.bajt, adres(wi.add(int(p)).mod(int(m.nx)), wj.add(int(r)))).r.mul(255).add(.5).div(16)));
     const blisko = lf(mix(mix(wyzszy(0, 0), wyzszy(1, 0), wa), mix(wyzszy(0, 1), wyzszy(1, 1), wa), wb).div(15));
-    const przyWodzie = lf(gladko(blisko.mul(1.5)).mul(gladko(abs(h0.sub(lustro)).div(90)).oneMinus()).mul(-.93).add(1));
+    const dM = lf(float(D).mul(JED)), gora = li(dM.greaterThan(75000).select(int(1), int(0))), dok = torWTerenie(JED).doki(X, gora), wies = lf(dok.stan.lessThan(.5).select(float(1), float(0)));      // pod miastem wojskowym sama gładka mapa, jak w teren.js
+    const przyWodzie = lf(gladko(blisko.mul(1.5)).mul(gladko(abs(h0.sub(lustro)).div(90)).oneMinus()).mul(-.93).add(1).mul(min(dok.stan, 1).oneMinus()));
     const strome = lf(gladko(g0.length().sub(.035).div(.30)));
     const g = l2(g0), suma = float(0).toVar(), T = vec2(0).toVar();
     If(strome.greaterThan(0), () => {
@@ -165,7 +166,8 @@ export function generatorLadu(m, stale) {
     const logK = Math.log2(WEZEL * KRATKA_RZEK), kr = li(min(max(D, int(0)).shiftRight(uint(logK)), int(m.ky - 1)).mul(int(m.kx)).add(X.shiftRight(uint(logK)).mod(int(m.kx))));
     const gorska = lf(gladko(h.sub(190).div(330))), kier = vec2(0).toVar();
     const zm = lf(max(szumTSL(X, D, 10, (seed + 6007) | 0).mul(RZEKA.szer * 1.6).add(szumTSL(X, D, 8, (seed + 6029) | 0).mul(RZEKA.drobna * 1.6)).add(1), .45).mul(gorska.mul(.55).add(1)));
-    const od = li(int(m.kratki.element(kr))), ile = li(int(m.kratki.element(kr.add(int(1)))).sub(od));
+    const od = li(int(m.kratki.element(kr))), ile = li(int(m.kratki.element(kr.add(int(1)))).sub(od).mul(int(wies)));
+    lustro.assign(mix(float(-1e4), lustro, wies));
     Loop(ile, ({ i: k }) => {
       const n = li(int(m.odnosniki.element(od.add(k)))), P = m.xy.element(n).toVar(), W = m.wz.element(n).toVar();
       const px = li(X.sub(P.x).add(int(ILE_JEDN / 2)).bitAnd(int(ILE_JEDN - 1)).sub(int(ILE_JEDN / 2))), p = l2(vec2(float(px), float(D.sub(P.y)))), o = l2(vec2(float(P.z), float(P.w)));
@@ -203,7 +205,6 @@ export function generatorLadu(m, stale) {
     const rp = l2(vec2(float(X.sub(int(Math.round(S_RONDA / JED)))), float(D.sub(int(Math.round((Z_RONDA - DOL) / JED))))).mul(JED)), plac = lf(gladko(rp.length().sub(PLAC[0]).div(PLAC[1])).oneMinus());
     If(plac.greaterThan(0), () => { h.assign(mix(h, PLAC[2], plac)); naj.assign(max(naj, plac.mul(4000))); lustro.assign(-1e4); });
     // Taras przy dolnej ścianie, jak w teren.js.
-    const dM = lf(float(D).mul(JED)), gora = li(dM.greaterThan(75000).select(int(1), int(0))), dok = torWTerenie(JED).doki(X, gora);
     If(dM.lessThan(TARAS.do), () => {
       const t = lf(gladko(dM.sub(TARAS.od).div(TARAS.do - TARAS.od)));
       h.assign(mix(dok.taras, h, t));

@@ -1,5 +1,6 @@
 // LĄD RINGU BEZ KARTY I BEZ CHROME: prawdziwe kernele i prawdziwy materiał gry (WGSL three) liczone na procesorze w wątkach.
 //   node scripts/ring-teren/obraz.mjs [kadry=gory,rzeka] [szer=960] [mapa=wycinek.bin] [katalog=.tmp/teren-ringu/proc]
+//   miasto=1 dokłada miasto wojskowe (lad=0: samo miasto, bez liczenia gruntu).
 //   okna=plik.bin zapisuje policzone okna (wysokość, barwa, woda) zamiast obrazu: bierze je projekt miasta w Blenderze.
 // Kadry z `scripts/webgpu/ring-teren-kadry.mjs`. Bez toru, okrętu, Ziemi w tle, poświaty postu i pyłu; światło, cień planet i ton jak w grze.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -68,6 +69,7 @@ if (!isMainThread) {
     await Promise.all(watki.map((w) => jedno(w, { kernel: { kod, uniformy, bufory: buf, tekstury: O.tekstury } })));
     let nr = 0; const ile = obraz.okna.stan.punktow; await Promise.all(watki.map(async (w) => { while (nr < ile) { const od = nr; nr += 6000; await jedno(w, { od, do: Math.min(ile, od + 6000) }); } }));
   }
+  const MIASTO = a.miasto ? await stolica() : null;
   for (const nazwa of (a.kadry ?? 'goryTor').split(',')) {
     const k = { ...KADRY[nazwa], ...Object.fromEntries(Object.entries(a).filter(([q]) => ['s', 'd', 'nad', 'kurs', 'kat', 'fov'].includes(q)).map(([q, v]) => [q, Number(v)])) }, rad = Math.PI / 180, ka = o.kat - k.s * 1000 / o.r, R = [Math.cos(ka), Math.sin(ka), 0], St = [R[1], -R[0], 0], ku = (k.kurs || 0) * rad, p = (k.kat || 0) * rad;
     const przod = [0, 1, 2].map((i) => St[i] * Math.cos(ku) * Math.cos(p) - R[i] * Math.sin(p) - (i === 2 ? Math.sin(ku) * Math.cos(p) : 0)), rho = o.r - 6000 - k.nad, oko = [S.x + rho * R[0], S.y + rho * R[1], -150000 + k.d * 1000];
@@ -76,7 +78,8 @@ if (!isMainThread) {
     for (let q = 0; q < 20; q++) obraz.podpory.ustaw(obraz.okna.stan, obraz.kam, obraz.mosty(obraz.okna.stan));
     if (a.powietrze) { obraz.powietrze(Number(a.powietrze)); obraz.niebo.position.copy(kam.position); obraz.niebo.updateMatrix(); }
     const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
-    if (obraz.okna.stan.punktow) for (const q of obraz.wypiek.kernele) await licz(q);
+    if (MIASTO) { obraz.zMiastem(true); const c = { przod, fov: k.fov ?? 50, aspect: szer / wys, viewH: wys }; for (let q = 0; q < 40; q++) MIASTO.ustaw(kam.position, c, 40, 9999); mow('miasto ' + JSON.stringify(MIASTO.stan)); }
+    if (obraz.okna.stan.punktow && a.lad !== '0') for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
     if (a.okna) {      // [{ l, oczko, x0, d0, nx, ny, h, barwa, ksztalt }]: metry od R01 i od dolnej krawędzi
       const J = lad.jednostka, wy = obraz.okna.okna.filter((q) => q.czynne && q.l < 11).map((q) => {
@@ -87,12 +90,18 @@ if (!isMainThread) {
       const cz = [], opis = wy.map(({ h, barwa, ksztalt, ...r }) => { const od = cz.reduce((s, q) => s + q.byteLength, 0); cz.push(Buffer.from(h.buffer), Buffer.from(barwa.buffer), Buffer.from(ksztalt.buffer)); return { ...r, od }; });
       writeFileSync(a.okna, Buffer.concat(cz)); writeFileSync(a.okna + '.json', JSON.stringify(opis)); mow('okna zapisane: ' + opis.map((q) => q.l).join(', ')); continue;
     }
-    const w = await RY.rysuj({ siatki: [obraz.model, ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : []), ...(a.powietrze ? [obraz.niebo] : [])], kamera: kam, szer, wys, watki: WATKI });
+    const w = await RY.rysuj({ siatki: [...(MIASTO ? MIASTO.siatki.filter((q) => q.visible) : []), ...(a.lad === '0' ? [] : [obraz.model]), ...obraz.podpory.siatki.filter((q) => q.visible), ...(obraz.las?.mesh.visible ? [obraz.las.mesh] : []), ...(a.powietrze ? [obraz.niebo] : [])], kamera: kam, szer, wys, watki: WATKI });
     zapiszPng(`${katalog}/${nazwa}${a.koniec ?? ''}.png`, w, { swiecenie: 0 }); mow(`${nazwa}: obraz, NaN ${w.stat.nieliczby} ${JSON.stringify(w.stat.siatki)}`);
   }
   for (const w of watki) w.terminate();
   process.exit(0);
 
+  // Miasto wojskowe z tym samym kodem co w grze, tylko bez workera.
+  async function stolica() {
+    const [{ utworzMiasto }, { miastoNaLadzie }, { czytajPlik }, { doPracy, objetosci, pracaMiasta }, { S_WOJSKA }] = await Promise.all(['3d/ringSzeroki/miasto/miasto.js', 'game/ringSzeroki/miastoStale.js', 'game/ringSzeroki/miastoModele.js', 'game/ringSzeroki/miastoPraca.js', 'game/ringSzeroki/doki.js'].map((q) => import('../../src/' + q)));
+    const domy = czytajPlik(new Uint8Array(gunzipSync(readFileSync(new URL('../../assets/terra-nova/miasto-w/domy.bin', import.meta.url))))), M = utworzMiasto({ lad, s0: S_WOJSKA, srodek: S, M: miastoNaLadzie(lad, S_WOJSKA), domy }), praca = pracaMiasta({ kwartaly: M.M.kwartaly.map(doPracy), front: M.front, drzewa: M.drzewa, objetosc: objetosci(M.modele.lista) });
+    M.naZadanie((id) => M.przyjmij(id, praca.licz(id))); if (a.wysokie !== '0') for (let w; (w = praca.wysokie(64));) M.przyjmijWysokie(w); mow('miasto gotowe'); return M;
+  }
   // Obrazki drzew: `python scripts/ring-teren/drzewa-surowe.py` rozpakowuje webp do .tmp (Node ich nie czyta).
   async function obrazkiDrzew() {
     const { poziomyDrzew } = await import('../../src/3d/tor21/drzewaToru.js'), kat = '.tmp/teren-ringu/drzewa/', opis = JSON.parse(readFileSync(new URL('../../assets/terra-nova/tor21-drzewa/drzewa.json', import.meta.url), 'utf8'));

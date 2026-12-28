@@ -1,0 +1,104 @@
+// MATERIAŁY MIASTA WOJSKOWEGO: siatka stała (posadzka, tarasy, dachy, nabrzeża, wiadukty), modele z puli (domy, wieże, doki, statki) i pudła domów z daleka.
+// Wspólne światło w `swiatlo.js`. Żadnych tekstur: barwy niosą wierzchołki i tabela kwartałów, a szczegół liczy się w pikselu z miejsca na ścianie.
+import * as THREE from 'three/webgpu';
+import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, length, max, mix, normalize, pow, select, sin, smoothstep, step, storage, uint, varyingProperty, vec2, vec3, vec4, vertexIndex, fract } from 'three/tsl';
+import { pozycjaWzglOka } from '../../slonce/cienCial.js';
+import { planetaWOdbiciu } from '../../tor21/materialToru.js';
+import { POW } from '../../../game/ringSzeroki/miastoStale.js';
+import { POWIERZCHNIE } from '../../../game/ringSzeroki/miastoModele.js';
+import { BLOK } from '../../../game/ringSzeroki/miastoDomy.js';
+import { CIEPLE, ZIMNE, f1, f3, los1, naObreczy, pasCo, swiatloMiasta, wPowietrzu } from './swiatlo.js';
+import { elewacjaWiezy, pala, plyty, scianaTarasu, skorupa, technika } from './elewacje.js';
+import { dach, dno, odczytOsi, posadzka } from './dachy.js';
+
+const nowy = (nazwa, o = {}) => { const m = new THREE.MeshBasicNodeMaterial({ fog: false, toneMapped: false, ...o }); m.name = nazwa; return m; };
+const osmioscian = (u, v) => { const z = float(1).sub(abs(u)).sub(abs(v)).toVar(), t = max(z.negate(), 0).toVar(); return normalize(vec3(u.sub(select(u.greaterThanEqual(0), t, t.negate())), v.sub(select(v.greaterThanEqual(0), t, t.negate())), z)); };
+const bajt = (b, o) => float(b.shiftRight(uint(o)).bitAnd(uint(255))), kwadrat = (v) => v.mul(v);
+const czytaj = (a, typ, n) => storage(a, typ, a.count).toReadOnly().setName(n);
+const pionW = (U, r, x) => { const t = x.div(r), a = sin(t).negate(), b = cos(t); return f3(vec3(U.baza.y.mul(a).sub(U.baza.x.mul(b)), U.baza.x.mul(a).negate().sub(U.baza.y.mul(b)), 0)); };
+/** Szyby i lakier odbijają Ziemię: jedno miękkie odbicie, mocniejsze pod ostrym kątem. */
+const zOdbiciem = (kolor, P, N, polysk) => { const V = f3(normalize(P).negate()), nv = f1(clamp(dot(N, V), 0, 1)), F = f1(pow(nv.oneMinus(), 5).mul(.85).add(.045)), R = f3(N.mul(nv.mul(2)).sub(V)); return kolor.add(planetaWOdbiciu(P, R, float(.35)).mul(F).mul(polysk)); };
+
+/** Miejsca i modele w buforach: `a.v` uvec4, `a.idx` uint, `a.tab` vec4 (dwa na poziom modelu), `a.miejsca` vec4, `a.bloki` uint (kwartał + 1), `a.kwartaly` vec4 (sześć na kwartał), `a.osie` float, `a.pudla` vec4 (sześć na model). */
+export function buforyMiasta(d) { const s = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = n; return a; }; return { v: s(d.v, 4, 'v'), idx: s(d.idx, 1, 'i'), tab: s(d.tab, 4, 't'), pudla: s(d.pudla, 4, 'p'), miejsca: s(d.miejsca, 4, 'm'), bloki: s(d.bloki, 1, 'b'), kwartaly: s(d.kwartaly, 4, 'k'), osie: s(d.osie, 1, 'o') }; }
+
+// ── Siatka stała ──
+export function materialStaly({ A, U, r, osie, jednostka, s0 }) {
+  const m = nowy('Miasto wojskowe: tarasy i ulice', { side: THREE.DoubleSide }), vM = varyingProperty('vec3', 'vMiM'), vN = varyingProperty('vec3', 'vMiN'), vD = varyingProperty('vec4', 'vMiD');
+  m.positionNode = Fn(() => {
+    const p = attribute('position', 'vec3').toVar(), d = attribute('dane', 'uvec2').toVar(), n = osmioscian(bajt(d.x, 0).div(127.5).sub(1), bajt(d.x, 8).div(127.5).sub(1)).toVar(), q = naObreczy(U, r, p, n);
+    vM.assign(p); vN.assign(q.N); vD.assign(vec4(float(d.y.bitAnd(uint(0xffff))).mul(.25), float(d.y.shiftRight(uint(16))).mul(.25), float(d.x.shiftRight(uint(16)).bitAnd(uint(31))), float(d.x.shiftRight(uint(21))))); return q.poz;
+  })();
+  m.colorNode = Fn(() => {
+    const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 4000)), tw = f1(floor(vD.z.add(.5))), u = f1(vD.x), v = f1(vD.y), x = f1(vM.x), y = f1(vM.y);
+    const KW = czytaj(A.kwartaly, 'vec4', 'miastoKwartaly'), i = uint(floor(vD.w.add(.5))).mul(uint(6)).toVar(), w = (k) => { const q = vec4(0).toVar(); q.assign(KW.element(i.add(uint(k)))); return q; };
+    const barwa = f3(vec3(.30, .295, .285)), swieci = f3(vec3(0)), polysk = f1(0), wys = f1(6), ulica = f1(0), zakryte = f1(.12), daj = (q) => { barwa.assign(q.barwa); swieci.assign(q.swieci); if (q.polysk) polysk.assign(q.polysk); };
+    If(tw.lessThan(.5), () => { daj(posadzka(x, y, px, odczytOsi(czytaj(A.osie, 'float', 'miastoOsie'), osie, jednostka, s0, 0), U.czas)); zakryte.assign(.42); })
+      .ElseIf(tw.lessThan(1.5), () => { const K2 = w(2); daj(scianaTarasu(u, v, px, w(1).y, K2.w, K2.xyz, smoothstep(.05, .30, w(1).z).mul(.7).add(.3))); wys.assign(v.sub(70)); ulica.assign(1); zakryte.assign(wys.max(0).div(-240).exp().mul(.52)); })
+      .ElseIf(tw.lessThan(2.5), () => {
+        const K = { kratka: w(0), opis: w(1), sciana: w(2), dach: w(3), swiatlo: w(4) }; const domy = f1(smoothstep(U.progi.y.mul(.97), U.progi.y.mul(.86), length(vec3(x, y, vM.z).sub(U.oko)))); daj(dach(x, y, px, K, domy));
+      })
+      .ElseIf(tw.lessThan(3.5), () => { daj(technika(u, v, px)); barwa.mulAssign(1.25); wys.assign(float(190).sub(v).max(8)); ulica.assign(.7); zakryte.assign(.35); })
+      .ElseIf(tw.lessThan(4.5), () => daj(dno(x, y, px)))
+      .ElseIf(tw.greaterThan(5.5), () => {      // tor na wiadukcie: dwie pary szyn, a po nich ciągi okien pociągu
+        const e = f1(abs(v.sub(13))), kier = step(13, v).mul(2).sub(1), t = f1(fract(u.mul(kier).sub(U.czas.mul(62)).div(5200)).mul(5200)), sklad = f1(step(t, 640).mul(smoothstep(4.4, 3.8, abs(e.sub(6.5))))); barwa.assign(mix(vec3(.13, .13, .128), vec3(.30, .295, .285), pasCo(e.add(4.4), 4.6, .5, px))); barwa.assign(mix(barwa, vec3(.60, .58, .53), sklad)); swieci.assign(vec3(...CIEPLE).mul(sklad).mul(pasCo(u, 26, 21, px)).mul(.75).add(vec3(...ZIMNE).mul(smoothstep(.8, .3, abs(e.sub(12.6)))).mul(.6)));
+      });
+    const E = swiatloMiasta({ P, N, pion, wys, ulica, zakryte, y }), k = f3(zOdbiciem(barwa.mul(E).add(swieci), P, N, polysk.mul(zakryte.oneMinus())));
+    return vec4(max(wPowietrzu(k, { P, U, z: vM.z, pion }), vec3(0)), 1);
+  })();
+  return m;
+}
+
+// ── Modele z puli ──
+export const KAWALEK = 64;
+export function materialModeli({ A, U, r }) {
+  const m = nowy('Miasto wojskowe: domy i doki'), vM = varyingProperty('vec3', 'vMoM'), vN = varyingProperty('vec3', 'vMoN'), vB = varyingProperty('vec4', 'vMoB'), vE = varyingProperty('vec4', 'vMoE'), vL = varyingProperty('vec4', 'vMoL');
+  m.positionNode = Fn(() => {
+    const V = czytaj(A.v, 'uvec4', 'miastoWierzch'), I = czytaj(A.idx, 'uint', 'miastoIndeksy'), T = czytaj(A.tab, 'vec4', 'miastoModele'), M = czytaj(A.miejsca, 'vec4', 'miastoMiejsca'), B = czytaj(A.bloki, 'uint', 'miastoBloki'), KW = czytaj(A.kwartaly, 'vec4', 'miastoKwartaly');
+    const para = attribute('para', 'uvec2').toVar(), nr = para.y.bitAnd(uint(0xffffff)).toVar(), q = M.element(nr).toVar(), rz = uint(q.w).toVar(), kat = f1(float(rz.bitAnd(uint(1023))).mul(2 * Math.PI / 1024)), model = rz.shiftRight(uint(10)).bitAnd(uint(255)), t = model.mul(uint(2)).add(para.y.shiftRight(uint(24))).mul(uint(2)).toVar(), lo = T.element(t).toVar(), sk = T.element(t.add(uint(1))).toVar();
+    const vi = uint(vertexIndex).toVar(), tr = vi.div(uint(3)).toVar(), ile = para.x.shiftRight(uint(24)).add(uint(1)), od = para.x.bitAnd(uint(0xffffff)), jest = tr.lessThan(ile), i0 = od.add(tr).mul(uint(3)).toVar(), w = V.element(I.element(select(jest, i0.add(vi.sub(tr.mul(uint(3)))), od.mul(uint(3))))).toVar(), pierwszy = V.element(I.element(i0)).z.shiftRight(uint(24)).toVar();
+    const loc = lo.xyz.add(vec3(float(w.x.bitAnd(uint(0xffff))), float(w.x.shiftRight(uint(16))), float(w.y.bitAnd(uint(0xffff)))).mul(sk.xyz)).toVar(), nl = osmioscian(bajt(w.y, 16).div(127.5).sub(1), bajt(w.y, 24).div(127.5).sub(1)).toVar(), c = f1(cos(kat)), s = f1(sin(kat)), ob = (a) => vec3(a.x.mul(c).sub(a.y.mul(s)), a.x.mul(s).add(a.y.mul(c)), a.z);
+    const p = ob(loc).add(q.xyz).toVar(), o = naObreczy(U, r, p, ob(nl).toVar()), K = float(pierwszy).toVar(), uv = K.greaterThan(127.5).and(abs(K.sub(129)).greaterThan(.5)), kw = B.element(nr.shiftRight(uint(6))).toVar(), ton = select(kw.greaterThan(uint(0)), KW.element(kw.sub(uint(1)).mul(uint(6)).add(uint(5))).xyz, vec3(1));
+    vM.assign(p); vN.assign(o.N); vB.assign(vec4(vec3(kwadrat(bajt(w.z, 0).div(255)), kwadrat(bajt(w.z, 8).div(255)), kwadrat(bajt(w.z, 16).div(255))).mul(ton), K)); vE.assign(select(uv, vec4(float(w.w.bitAnd(uint(0xffff))).mul(.25), float(w.w.shiftRight(uint(16))).mul(.25), 0, 0), vec4(kwadrat(bajt(w.w, 0).div(255)), kwadrat(bajt(w.w, 8).div(255)), kwadrat(bajt(w.w, 16).div(255)), 0).mul(4)));
+    vL.assign(vec4(loc.x.add(loc.y), loc.z, float(rz.shiftRight(uint(18))), kw.greaterThan(uint(0)).select(float(1), float(0)))); return o.poz;
+  })();
+  m.colorNode = Fn(() => {
+    const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), K = f1(floor(vB.w.add(.5))), los = f1(floor(vL.z.add(.5))), barwa = f3(vB.xyz), swieci = f3(vE.xyz), polysk = f1(K.div(127).oneMinus().clamp(0, 1).mul(.8)), wys = f1(vL.y.max(0));
+    const daj = (q) => { barwa.assign(q.barwa); swieci.assign(q.swieci); polysk.assign(q.polysk); }, kod = f1(K.sub(128)), jest = (n) => abs(kod.sub(n)).lessThan(.5);
+    If(K.greaterThan(127.5), () => {
+      If(jest(POWIERZCHNIE.FASADA), () => daj(elewacjaWiezy(vE.x, vE.y, px, los, float(.36)))).ElseIf(jest(POWIERZCHNIE.SKORUPA), () => daj(skorupa(vE.x, vE.y, px))).ElseIf(jest(POWIERZCHNIE.TECHNIKA), () => daj(technika(vE.x, vE.y, px)))
+        .ElseIf(jest(POWIERZCHNIE.okna), () => { const okno = f1(pasCo(vE.x.mul(3.4), 3.4, 2.3, px).mul(pasCo(vE.y.mul(4), 4, 2.5, px))); barwa.assign(mix(barwa, vec3(.022, .036, .044), okno.mul(.9))); swieci.assign(mix(vec3(1, .96, .88), vec3(...CIEPLE), .55).mul(okno).mul(pala(vE.x.mul(3.4), vE.y.mul(4), 3.4, 4, px, los, float(.42))).mul(1.15)); polysk.assign(okno); })
+        .Else(() => { const okno = f1(pasCo(vL.y, 3.6, 2.4, px).mul(pasCo(vL.x.add(4000), 5, 3.8, px))); swieci.assign(vec3(...CIEPLE).mul(okno).mul(pala(vL.x.add(4000), vL.y, 5, 3.6, px, los, float(.40))).mul(1.1)); barwa.assign(mix(barwa, vec3(.022, .036, .044), okno.mul(.7))); polysk.assign(okno.mul(.8)); });
+    }).Else(() => { const jasne = f1(max(swieci.x, max(swieci.y, swieci.z))), [s, t] = plyty(vL.x.add(4000), vL.y.add(300), 9, 4.5, px), plaski = f1(step(jasne, .02).mul(smoothstep(.10, .30, barwa.y))); barwa.mulAssign(t.mul(.09).add(1).mul(s.mul(.20).oneMinus()).sub(1).mul(plaski).add(1)); });
+    // Domy na dachach oświetlają lampy ulic dachu; u stóp ściana jest ciemniejsza, bo stoi blisko sąsiadów.
+    const naDachu = f1(vL.w), stopy = f1(wys.div(-22).exp().mul(naDachu)), E = swiatloMiasta({ P, N, pion, wys, ulica: naDachu.mul(.25).add(.65), zakryte: stopy.mul(.45), y: vM.y });
+    const k = f3(zOdbiciem(barwa.mul(E).add(swieci), P, N, polysk.mul(stopy.oneMinus()).mul(.8))); return vec4(max(wPowietrzu(k, { P, U, z: vM.z, pion }), vec3(0)), 1);
+  })();
+  return m;
+}
+
+// ── Pudła domów ──
+/** Geometria jednego bloku: 64 miejsca × trzy pudła × pięć ścian. `rog` — naroże 0/1 i numer pudła, `kto` — numer miejsca w bloku i ściana. */
+export function geometriaPudel() {
+  const n = BLOK * 3 * 20, p = new Float32Array(3 * n), k = new Float32Array(4 * n), idx = new Uint16Array(BLOK * 3 * 30), S = [[[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], [[0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]]; let v = 0, i = 0;
+  for (let d = 0; d < BLOK; d++) for (let b = 0; b < 3; b++) S.forEach((q, s) => { q.forEach((c, j) => { p.set(c, 3 * (v + j)); k.set([d, b, s, 0], 4 * (v + j)); }); idx.set([v, v + 1, v + 2, v, v + 2, v + 3], i); v += 4; i += 6; });
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('kto', new THREE.BufferAttribute(k, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9); return g;
+}
+export function materialPudel({ A, U, r }) {
+  const m = nowy('Miasto wojskowe: domy z daleka'), vM = varyingProperty('vec3', 'vPuM'), vN = varyingProperty('vec3', 'vPuN'), vB = varyingProperty('vec4', 'vPuB'), vE = varyingProperty('vec3', 'vPuE'), vL = varyingProperty('vec4', 'vPuL');
+  m.positionNode = Fn(() => {
+    const M = czytaj(A.miejsca, 'vec4', 'miastoMiejsca'), T = czytaj(A.tab, 'vec4', 'miastoModele'), D = czytaj(A.pudla, 'vec4', 'miastoPudla'), B = czytaj(A.bloki, 'uint', 'miastoBloki'), KW = czytaj(A.kwartaly, 'vec4', 'miastoKwartaly'), blok = attribute('blok', 'uint').toVar(), wysokie = blok.shiftRight(uint(31)).toVar(), b = blok.bitAnd(uint(0x7fffffff)).toVar(), kto = attribute('kto', 'vec4').toVar(), q = M.element(b.mul(uint(BLOK)).add(uint(kto.x))).toVar();
+    const rz = uint(max(q.w, 0)).toVar(), kat = f1(float(rz.bitAnd(uint(1023))).mul(2 * Math.PI / 1024)), model = rz.shiftRight(uint(10)).bitAnd(uint(255)).toVar(), zasieg = T.element(model.mul(uint(4))).w.mul(U.progi.x), odl = f1(length(q.xyz.sub(U.okoL))), widac = q.z.greaterThan(-1e5).and(odl.greaterThan(zasieg)).and(select(wysokie.greaterThan(uint(0)), odl.greaterThan(U.progi.y), odl.lessThan(U.progi.y.add(float(b.lessThan(uint(U.stale))).mul(1e9)))));
+    const o = model.mul(uint(6)).toVar(), nr = uint(kto.y).toVar(), i0 = nr.mul(uint(6)).toVar(), liczba = (k) => { const a = i0.add(uint(k)).toVar(), w = D.element(o.add(a.shiftRight(uint(2)))).toVar(), s = a.bitAnd(uint(3)); return select(s.equal(uint(0)), w.x, select(s.equal(uint(1)), w.y, select(s.equal(uint(2)), w.z, w.w))); }, c0 = attribute('position', 'vec3');
+    const x0 = f1(liczba(0)), y0 = f1(liczba(1)), x1 = f1(liczba(2)), y1 = f1(liczba(3)), z0 = f1(liczba(4)), z1 = f1(liczba(5)), loc = vec3(mix(x0, x1, c0.x), mix(y0, y1, c0.y), mix(z0, z1, c0.z)).toVar(), c = f1(cos(kat)), s = f1(sin(kat)), ob = (a) => vec3(a.x.mul(c).sub(a.y.mul(s)), a.x.mul(s).add(a.y.mul(c)), a.z);
+    const sc = kto.z, nl = select(sc.lessThan(.5), vec3(0, -1, 0), select(sc.lessThan(1.5), vec3(0, 1, 0), select(sc.lessThan(2.5), vec3(1, 0, 0), select(sc.lessThan(3.5), vec3(-1, 0, 0), vec3(0, 0, 1))))).toVar(), p = ob(loc).add(q.xyz).toVar(), g = naObreczy(U, r, p, ob(nl).toVar()), kw = B.element(b).toVar(), ton = select(kw.greaterThan(uint(0)), KW.element(kw.sub(uint(1)).mul(uint(6)).add(uint(5))).xyz, vec3(1)), k4 = D.element(o.add(uint(4))).toVar(), k5 = D.element(o.add(uint(5))).toVar();
+    vM.assign(p); vN.assign(g.N); vB.assign(vec4(vec3(k4.z, k4.w, k5.x).mul(ton), sc)); vE.assign(k5.yzw); vL.assign(vec4(select(sc.lessThan(1.5), loc.x, loc.y).add(2000), loc.z, float(rz.shiftRight(uint(18))), 0)); return select(widac, g.poz, vec3(0, 0, 0));
+  })();
+  m.colorNode = Fn(() => {
+    const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), los = f1(floor(vL.z.add(.5))), gora = f1(step(3.5, vB.w)), barwa = f3(vB.xyz.mul(los1(vec2(los, 3)).mul(.24).add(.88))), okap = f1(pasCo(vL.y, 14, 4.5, px)), wys = f1(vL.y.max(0));
+    const swieci = f3(vE.mul(pala(vL.x, vL.y, 12, 14, px, los, float(.45)).mul(3.6)).mul(okap.oneMinus()).mul(1.4).mul(gora.oneMinus())); barwa.mulAssign(mix(okap.mul(.5).add(.66), float(.92), gora));
+    const stopy = f1(wys.div(-22).exp()), E = swiatloMiasta({ P, N, pion, wys, ulica: float(.9), zakryte: stopy.mul(.45), y: vM.y }), k = f3(barwa.mul(E).add(swieci)); return vec4(max(wPowietrzu(k, { P, U, z: vM.z, pion }), vec3(0)), 1);
+  })();
+  return m;
+}
+

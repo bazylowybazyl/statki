@@ -12,6 +12,7 @@ import { KRAINY } from '../../game/ringSzeroki/krainy.js';
 import { D_TORU, TUNEL_LADU as T_ } from '../../game/tor21/profilToru.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 import { drogiTSL } from './drogiTSL.js';
+import { LAD_BEZ_MIASTA, S_WOJSKA } from '../../game/ringSzeroki/doki.js';
 import { BOK_MAPY, generatorLadu, szumTSL, skrot, torWTerenie, lf, li, l2 } from './terenTSL.js';
 
 function tablica(nazwa, typ, format, filtr, bok = BOK) {
@@ -225,6 +226,9 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka, odR
   // Osady i drogi. Śnieg i skała ich nie przykryją, bo stoją nisko, a woda płynie pod mostem.
   const os = drogiTSL(drogi, X, D, oczko, jednostka);
   grunt.assign(mix(grunt, os.kolor.mul(n6.mul(.10).add(1)), os.krycie));
+  // Pod miastem wojskowym grunt jest goły: posadzkę z ulicami rysuje samo miasto, a las nie może na niej stanąć.
+  const podMiastem = lf(smoothstep(500, -500, abs(float(X.sub(int(Math.round(S_WOJSKA / jednostka)))).mul(jednostka)).sub(LAD_BEZ_MIASTA + 1500)));
+  grunt.assign(mix(grunt, vec3(.085, .084, .082), podMiastem)); os.krycie.assign(max(os.krycie, podMiastem)); os.swiatlo.mulAssign(podMiastem.oneMinus());
 
   // Dno wykopu pod torem: ubity żwir z pasem technicznym po obu stronach szyny.
   const odToru = lf(abs(float(D).mul(jednostka).sub(D_TORU)));

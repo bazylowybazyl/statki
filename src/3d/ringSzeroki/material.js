@@ -26,7 +26,7 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
   m.name = 'Terra Nova: ląd i burty';
   const U = {
     oko: uniform(new Vector2(), 'ivec2'), reszta: uniform(new Vector2()),       // część całkowita i reszta położenia oka [jednostki]
-    baza: uniform(new Vector2(1, 0)), wys: uniform(0), czas: uniform(0), powietrze: uniform(0), lMin: uniform(L_DO),
+    baza: uniform(new Vector2(1, 0)), wys: uniform(0), czas: uniform(0), powietrze: uniform(0), lMin: uniform(L_DO), miasto: uniform(new Vector2(1e9, 0)),       // środek miasta wojskowego względem oka i połowa odcinka bez gruntu [jednostki]; zero, dopóki miasto nie stoi
     granice: uniformArray(Array.from({ length: L_SIATKI_DO + 1 }, () => new Vector4()), 'vec4').setName('ladGranice')
   };
   const vLad = varyingProperty('vec4', 'vLadTN');       // styczna i w głąb względem oka [jednostki], wysokość [m], rodzaj
@@ -101,6 +101,8 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     const wiekszy = lf(max(px, py)), mniejszy = lf(max(min(px, py), .001)), piksel = lf(wiekszy.mul(mniejszy).sqrt().mul(JED)).toVar();
     const wierzch = lf(rodzaj.lessThan(.5).select(float(1), float(0)));
 
+    // Pod miastem wojskowym leży jego własna posadzka (`miasto/`). Dwie powierzchnie jedna nad drugą migotałyby z daleka.
+    Discard(rodzaj.lessThan(.5).and(abs(pol.x.sub(U.miasto.x)).lessThan(U.miasto.y)));
     // Światło tunelu: siatka gruntu rozpina się między dnem wykopu a skałą nad stropem i zasłoniłaby wjazd. W przekroju rury jej nie ma.
     const wBokToru = lf(float(U.oko.y).add(U.reszta.y).add(pol.y).mul(JED).sub(D_TORU)), wPoprzek = lf(abs(wBokToru));
     // Dalej niż 60 km rury nie ma i wycięcie zostawiłoby czarną dziurę.

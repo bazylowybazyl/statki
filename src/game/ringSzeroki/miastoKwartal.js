@@ -52,6 +52,12 @@ const NA_TARASIE = { centrum: [[Z.wieze, 6], [Z.front, 5], [Z.dom, 1], [Z.sklepi
 export const wysokoscDomow = (c) => { const r = Math.sqrt(c[0] ** 2 + (c[1] + 75000) ** 2) / 1000; return 110 + 540 * Math.exp(-((r / 11) ** 2)) + 200 * Math.exp(-((r / 34) ** 2)); };
 function wybierz(grupy, los) { let s = 0; for (const [, w] of grupy) s += w; let t = los() * s; for (const [g, w] of grupy) if ((t -= w) <= 0) return g[Math.floor(los() * g.length)]; return grupy[0][0][0]; }
 
+/** Co ile komórek biegnie ulica na dachu i od której się zaczyna. Własny ciąg losowy, więc rysunek dachu nie czeka na ułożenie domów. */
+const fazaUlic = (k) => { const l = losy(k.ziarno ^ 0x2f6b13), U = (PRZEPIS[k.rodzaj]?.ulice ?? 11) + 1; return { U, pu: Math.floor(l() * U), pv: Math.floor(l() * U) }; };
+const kratkaUlic = (k, O) => { const { U, pu, pv } = fazaUlic(k), c = Math.cos(O.kat), s = Math.sin(O.kat), a = -(Math.floor(O.dl / KOMORKA) / 2 + pu) * KOMORKA, b = -(Math.floor(O.sz / KOMORKA) / 2 + pv) * KOMORKA; return { kat: O.kat, x: O.c[0] + a * c - b * s, z: O.c[1] + a * s + b * c, co: U }; };
+/** Kratka ulic na dachu kwartału bez liczenia domów: to samo, co `ulice` z `zabudowaKwartalu`. */
+export function uliceKwartalu(k, stopnie = k.stopnie ?? stopnieKwartalu(k)) { const O = prostokatWielokata(stopnie[stopnie.length - 1].p); return O ? kratkaUlic(k, O) : { kat: 0, x: k.c[0], z: k.c[1], co: 12 }; }
+
 /** Stopnie tarasów od dołu: [{ p — obrys ściany, h0, h1 }] nad podstawą kwartału. Ostatni stopień niesie płaski dach z ulicami. */
 export function stopnieKwartalu(k) {
   const wy = [], T = k.tarasy ?? 0, r = k.wieza !== undefined ? 260 : 150; let p = k.p, h = 0;
@@ -103,7 +109,7 @@ export function zabudowaKwartalu(k) {
       postaw(m, i, j, w, g, (ob ? 0 : Math.PI / 2) + (los() < .5 ? Math.PI : 0)); zajmij(Math.max(0, i - 1), Math.max(0, j - 1), Math.min(nu, i + w + 1) - Math.max(0, i - 1), Math.min(nv, j + g + 1) - Math.max(0, j - 1)); zajete += (w + 1) * (g + 1);
     }
   }
-  const U = R.ulice + 1, pu = Math.floor(los() * U), pv = Math.floor(los() * U);
+  const { U, pu, pv } = fazaUlic(k);
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if ((i + pu) % U === 0 || (j + pv) % U === 0) wolne[j * nu + i] = 0;
   for (const [grupa, krok] of [[R.srednie, 1], [R.male, 1], [R.drobne, 1]]) {
     if (!grupa.length) continue;
@@ -117,6 +123,5 @@ export function zabudowaKwartalu(k) {
     }
   }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if (wolne[j * nu + i] && los() < .8) { const [x, z] = W(u0 + (i + .3 + .4 * los()) * KOMORKA, v0 + (j + .3 + .4 * los()) * KOMORKA); zielen.push(x, z, h, 9 + 5 * los()); }
-  const [ux, uz] = W(u0 - pu * KOMORKA, v0 - pv * KOMORKA);
-  return { stopnie, domy: Float64Array.from(domy), zielen: Float64Array.from(zielen), ulice: { kat: O.kat, x: ux, z: uz, co: U } };
+  return { stopnie, domy: Float64Array.from(domy), zielen: Float64Array.from(zielen), ulice: kratkaUlic(k, O) };
 }

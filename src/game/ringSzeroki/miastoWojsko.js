@@ -163,7 +163,8 @@ export function miastoWojsko({ ziarno = ZIARNO_WOJSKA, grunt = null } = {}) {
     for (const q of out) { const c = srodekWielokata(q); if (Math.abs(c[1] - TOR_Z) < 5200 && q.some((v) => Math.abs(v[0]) > PORTAL_X - 1800)) continue; const dal = Math.abs(c[0] - S(c[1])) / 9000; if (los() < .92 - dal * 1.25) wstaw('skraj', q, los() < .3 ? 'park' : zn < 0 ? (los() < .5 ? 'magazyny' : 'mieszkania') : 'mieszkania'); else if (los() < .5) wstaw('skraj', q, 'pola'); }
   }
   for (const k of kwartaly) if (k.blok === 'skraj') k.tarasy = 0;
-  if (grunt) for (const k of kwartaly) { let s = 0, m = -Infinity; for (const q of k.p) { const h = grunt(q[0], q[1]); s += h; m = Math.max(m, h); } k.baza = Math.max(s / k.p.length, m - 45); }
+  // Podstawa zakrywa cały grunt pod kwartałem. Niski kwartał (park, tory) ma tylko 14 m cokołu, więc stoi wyżej niż najwyższy garb pod nim.
+  if (grunt) for (const k of kwartaly) { let s = 0, m = -Infinity, n = 0; for (let i = 0; i < k.p.length; i += 2) for (const t of [1, .62, .25]) { const q = k.p[i], h = grunt(k.c[0] + (q[0] - k.c[0]) * t, k.c[1] + (q[1] - k.c[1]) * t); s += h; n++; m = Math.max(m, h); } k.baza = k.tarasy ? Math.max(s / n, m - 45) : m - 6; }
   return { ziarno, bloki, kwartaly, pirsy: [...doki(true, skrot(ziarno, 1)), ...doki(false, skrot(ziarno, 2))], wieze: wiezeMiasta(kwartaly, ziarno), drogi: drogiMiasta(), kolej: kolejMiasta() };
 }
 

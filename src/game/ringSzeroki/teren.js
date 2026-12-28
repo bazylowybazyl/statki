@@ -125,11 +125,12 @@ export function utworzLad(o) {
     q[D] = d / JED; q[OCZKO] = oczko;
     zMapy(m, q, WEZ);
     const h0 = q[H], gx0 = q[GX], gy0 = q[GY];
+    doki();      // pod miastem wojskowym zostaje sama gładka mapa: bez drobnej rzeźby i bez rzek
     // Najbliższe lustro (morze, jezioro). Blisko brzegu drobna rzeźba cichnie, więc plaża jest łagodna, a dno równe.
     const ix = Math.floor(q[X] / WEZEL + .5), iy = Math.min(m.ny - 1, Math.max(0, Math.floor(q[D] / WEZEL + .500001)));
     let ii = (ix - m.x0) % m.nx; if (ii < 0) ii += m.nx;
     const lustro = m.poziomy[m.bajt[iy * m.nx + ii] & 15];
-    const blisko = bliskoWody(m, q), przyWodzie = 1 - .93 * gladko(blisko * 1.5) * (1 - gladko(Math.abs(h0 - lustro) / 90));
+    const blisko = bliskoWody(m, q), przyWodzie = (1 - .93 * gladko(blisko * 1.5) * (1 - gladko(Math.abs(h0 - lustro) / 90))) * (1 - Math.min(1, q[ST]));
 
     let sp = Math.sqrt(gx0 * gx0 + gy0 * gy0);
     const strome = gladko((sp - .035) / .30);
@@ -168,12 +169,11 @@ export function utworzLad(o) {
         q[H] += L * POLKI[k][1] * waga * skalne * mieszaj(.12, 1, gladko(lom * 1.6 + .5)) * (gladko((t - .42) / .5) - t + .27);
       }
     }
-    rzeki(m);
+    if (q[ST] < .5) rzeki(m); else { q[WODA] = 1e5; q[LUSTRO] = -1e4; }
     if (Math.abs(q[D] * JED - D_TORU) < 7000) przekop();
     // Płaski plac pod rondem: bez rzek i jezior.
     const rx = p.luk - S_RONDA, ry = d + DOL - Z_RONDA, plac = 1 - gladko((Math.sqrt(rx * rx + ry * ry) - PLAC[0]) / PLAC[1]);
     if (plac > 0) { q[H] = mieszaj(q[H], PLAC[2], plac); q[WODA] = Math.max(q[WODA], 4000 * plac); q[LUSTRO] = -1e4; }
-    doki();
     if (d < TARAS.do) taras();
     if (q[ST] > 0) baseny();
     const h = q[H];

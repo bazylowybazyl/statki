@@ -12,6 +12,8 @@ import { lasLadu } from './las.js';
 import { podporyLadu } from './podpory.js';
 import { nieboLadu } from './powietrze.js';
 import { filary } from '../../game/ringSzeroki/podpory.js';
+import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
+import { LAD_BEZ_MIASTA, S_WOJSKA as X_MIASTA } from '../../game/ringSzeroki/doki.js';
 import { tabelaDrog } from '../../game/ringSzeroki/drogi.js';
 
 const N = 32;
@@ -47,7 +49,7 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
   const las = drzewa ? lasLadu(C, lad, wypiek, U, drzewa) : null;
   const podpory = podporyLadu(C, lad, U, tekstury.blacha, filary(lad));
   const niebo = nieboLadu(C, U, lad.jednostka);
-  let licz = false, naraz = 99;      // pierwsze okna powstają pod kurtyną, wszystkie naraz
+  let miasto = false, licz = false, naraz = 99;      // pierwsze okna powstają pod kurtyną, wszystkie naraz
   const krok = {
     name: 'Ląd ringu',
     warm({ renderer }) { for (const k of wypiek.kernele) k.count = 64; renderer.compute(wypiek.kernele); oddajKopieCpu(renderer, wypiek.bufory); },
@@ -63,6 +65,7 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
     licz = wypiek.przygotuj() || licz;
     U.oko.value.set(S.E0[0], S.E0[1]); U.reszta.value.set(S.reszta[0], S.reszta[1]);
     U.baza.value.set(Math.cos(S.kat), Math.sin(S.kat)); U.wys.value = S.wys; U.czas.value = czas % 3600; U.lMin.value = S.lMin;
+    { let d = X_MIASTA / lad.jednostka - S.E0[0]; d -= Math.round(d / ILE_JEDN) * ILE_JEDN; U.miasto.value.set(d, miasto ? LAD_BEZ_MIASTA / lad.jednostka : 0); }
     for (let l = 0; l < U.granice.array.length; l++) U.granice.array[l].fromArray(S.granice, 4 * l);
     model.position.set(e.x, e.y, e.z); model.updateMatrix(); model.matrixWorldNeedsUpdate = true;
     // Fazy fal z położenia oka w double, zegar gry: w pauzie woda stoi.
@@ -81,5 +84,5 @@ export function obrazLadu(C, lad, mapa, srodek, slonce, tekstury, ocean = null, 
   /** Próba do wyboru: cienka warstwa powietrza, 0 albo 1. Gra jej nie włącza, robi to narzędzie zrzutów. */
   function powietrze(ile) { U.powietrze.value = ile; niebo.visible = ile > 0; }
 
-  return { ustaw, powietrze, niebo, naraz(n) { naraz = n; }, okna, wypiek, model, tabela, mosty, kam, podpory, las, stan: () => ({ podpory: podpory.stan(), kepy: las?.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
+  return { /** Miasto wojskowe stoi i kryje swój grunt. */ zMiastem(wl) { miasto = wl; }, ustaw, powietrze, niebo, naraz(n) { naraz = n; }, okna, wypiek, model, tabela, mosty, kam, podpory, las, stan: () => ({ podpory: podpory.stan(), kepy: las?.stan(), lMin: okna.stan.lMin, platy: okna.stan.nPlatow, trojkaty: okna.stan.nPlatow * 2 * N * N, odlegloscGruntu: okna.stan.odl }) };
 }
