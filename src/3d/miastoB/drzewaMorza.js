@@ -15,6 +15,7 @@ import { doSceny, wzgledemOka, zagnij } from './ramaB.js';
 import { SWIATLO, dzienZ, gladko, natezenie, trzy, widocznosc, z1, z2, z3 } from './morzeSwiatlo.js';
 import { OCZEK } from './morzeTekstury.js';
 import { drzewoMariny, wMarinie } from './marina.js';
+import { maZrodloWelonu } from '../../game/miastoB/welon.js';
 
 /**
  * Kafel zieleni: bok w oczkach rastra (12 m), drzew w kaflu, zasięg od oka [m], najwięcej kafli na klatkę. Ogrody i szpalery sięgają dalej niż dżungla,
@@ -54,6 +55,8 @@ export async function zajeteMiejsca(D, uklad, zestaw = null, oddech = null) {
   for (const p of D.podlogi) if (!p.woda && p.id !== 'zagiel' && p.id !== 'przystan') for (let t = 0; t < p.T.length; t += 3) { const [a, b, c] = [p.T[t] * 4, p.T[t + 1] * 4, p.T[t + 2] * 4], V = p.V; trojkat(X(V[a]), Y(V[a + 1]), X(V[b]), Y(V[b + 1]), X(V[c]), Y(V[c + 1])); }
   // koryto potoku: bez drzew po obu stronach wody
   for (const p of D.opis.wodospady.smugi) if (p.r === 'potok') for (const [x, g] of p.p) for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = Math.round(X(x)) + u, j = Math.round(Y(g)) + v; if (u * u + v * v < 6 && i >= 0 && j >= 0 && i < nx && j < ny) z[j * nx + i] = 1; }
+  // za granią wzgórz grunt kończy się na granicy miasta: nad Planetą 21 stoi tam fala dawnego miasta, nad Ziemią drzewa wisiałyby nad gołym pokładem
+  if (maZrodloWelonu(uklad.orbita) && uklad.granica) for (let j = Math.floor(Y(11000)); j < ny; j++) for (let i = 0; i < nx; i++) if (uklad.granica.odleglosc(x0 + i * krok, g0 + j * krok) > 0) z[j * nx + i] = 1;
   if (zestaw?.wierzcholki) {
     const { modele, egzemplarze: E, wierzcholki, indeksy } = zestaw, U16 = new Uint16Array(wierzcholki.buffer, wierzcholki.byteOffset, wierzcholki.byteLength >> 1), p = { x: 0, g: 0, h: 0 }, bufor = new Float32Array(300000);
     for (let i = 0; i < E.n; i++) {
@@ -141,7 +144,7 @@ export async function utworzDrzewaMorza({ D, uklad, W, T, zajete, obrazki = null
   const img = obrazki ?? await obrazkiDrzew(), M = D.mapy, K = kafleZieleni({ ...D, marina: uklad.dane.marina?.x }), tz = new THREE.DataTexture(zajete, M.nx, M.ny, THREE.RedFormat, THREE.UnsignedByteType); Object.assign(tz, { name: 'Palma Nova • miejsca bez drzew', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, unpackAlignment: 1, needsUpdate: true });
   const g = new THREE.InstancedBufferGeometry(), a = new THREE.InstancedBufferAttribute(new Float32Array(NAJ * 4), 4); g.setAttribute('kafel', a); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ILE * 12 * 3), 3)); g.setDrawRange(0, ILE * 12);      // three rysuje najwyżej tyle wierzchołków, ile ma „position” g.instanceCount = 1; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const m = new THREE.Mesh(g, materialDrzewMorza({ W, T, S: { ...D.opis.stale, marina: uklad.dane.marina?.x }, M, X0: uklad.X0, D: img, zajete: tz })); m.name = 'RingStocznia:B:morze:drzewa'; m.renderOrder = 1.2; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false;
-  const stan = { trojkaty: 0, rysunki: 0, kafli: 0, brak: 0 }, bok = OCZ * M.krok, X0 = uklad.X0, krz = .5 / uklad.r;
+  const stan = { trojkaty: 0, rysunki: 0, kafli: 0, brak: 0 }, bok = OCZ * M.krok, X0 = uklad.X0, krz = .5 / uklad.r; if (maZrodloWelonu(uklad.orbita)) K.w.fill(0, Math.floor((11290 - M.g0) / bok) * K.kx);      // ostatni rząd kafli wystaje za raster, a nad Ziemią nic go tam nie zasłania
   function klatka(oko, widok) {
     const d = a.array, px = oko.x + X0, pg = -2160 - oko.y - oko.x * oko.x * krz, Z0 = ZASIEG_OGRODU, i0 = Math.max(0, Math.floor((px - Z0 - M.x0) / bok)), i1 = Math.min(K.kx - 1, Math.floor((px + Z0 - M.x0) / bok)), j0 = Math.max(0, Math.floor((pg - Z0 - M.g0) / bok)), j1 = Math.min(K.ky - 1, Math.floor((pg + Z0 - M.g0) / bok)), f = widok.przod, tg = Math.tan(widok.fov * Math.PI / 360) * Math.sqrt(1 + widok.aspect * widok.aspect) * 1.04, sek = Math.sqrt(1 + tg * tg), hz = oko.z + 419; let n = 0; stan.brak = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
