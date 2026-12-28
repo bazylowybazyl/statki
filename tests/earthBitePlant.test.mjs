@@ -220,7 +220,7 @@ test('Ziemia gry: doba wokół osi ringu, elektrownia w kuli, rozgrzewka w passi
   assert.match(src, /this\._spinAxis = this\.name === 'earth' \? earthSpinAxis\(\) : null/);
   // tarcza planety z ringiem przy pochyleniu (ringPlanetTiltFit): ring w jednostkach kuli = ringInnerR / skala
   assert.match(src, /new EarthBitePlant\(this\.uniforms, \{ look: createPlantLook\(\{ ringInnerR: PLANT_DEFAULTS\.ringInnerR \/ fit \}\) \}\)/);
-  assert.match(src, /plant\.look\.ringInnerR = PLANT_DEFAULTS\.ringInnerR \/ fit;\s*plant\.applyLook\(\);/);
+  assert.match(src, /plant\.look\.ringInnerR = elektrownia\.PLANT_DEFAULTS\.ringInnerR \/ fit;\s*plant\.applyLook\(\);/);
   assert.match(src, /this\.plant\.attachRing\(this\._spinAxis\)/);
   assert.match(src, /name: 'elektrownia KOREK \(gryz Ziemi\)'[^\n]*layer: 6, phase: 'loading'/);
   assert.match(src, /if \(this\.plant\) this\.plant\.update\(d\)/);

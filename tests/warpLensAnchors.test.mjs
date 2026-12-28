@@ -344,7 +344,7 @@ test('ukrycie skór przy β (E2): kropka = ukryta jak we mgle (predykat kadłub�
   assert.match(read('src/render/renderMirror.js'), /m\.lensDot = \(flags & ENT_FLAG\.LENS_DOT\) !== 0;/);
   // render: kropka z flagi (lustro / gra), skórę chowa predykat ukrycia (worker: fogHidden ⊃ kropka)
   const hex = read('src/3d/hexShips3D.js');
-  assert.match(hex, /if \(lensDots && lensDotFlag\(entity\) && pushEntityLensDot\(entity\)\) lodFrameStats\.lensDots\+\+;\s*if \(entityHiddenTest && entityHiddenTest\(entity\)\) \{/);
+  assert.match(hex, /if \(lensDots && lensDotFlag\(entity\) && pushEntityLensDot\(entity\)\) lodFrameStats\.lensDots\+\+;\s*if \(isEntityHiddenForRender\(entity\)\) \{/);
   // kropka: krycie z mapy punktu (wyjście) × maskowanie (D2), najmniej ~2 px widocznej plamki (D7)
   assert.match(hex, /const opacity = img\.alpha \* \(cl && cl\.active \? Math\.max\(0, Math\.min\(1, Number\(cl\.vis\) \|\| 0\)\) : 1\);/);
   assert.match(hex, /minHalfLen: 2\.2,/);

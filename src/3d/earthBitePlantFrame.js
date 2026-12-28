@@ -46,6 +46,9 @@ export const PART = Object.freeze({
 const earthRing = computeHaloEnvelope();
 const ringBack = earthRing.outerRadius - HALO_EARTH_GAME_GEOMETRY.wallHeight - HALO_EARTH_GAME_GEOMETRY.hullThickness;
 
+/** Światło żaru jeziora na bokach brył — wspólne dla elektrowni i wnętrza Terra Novy (ziemiaLot/terraNova). */
+export const PLANT_LAKE_GLOW = 1.3;
+
 export const PLANT_LAYOUT = Object.freeze({
   corkR: 0.13,        // promień wierzchu korka (krawędź z kołnierzem)
   corkTopH: 0.053,    // wysokość wierzchu korka nad dnem

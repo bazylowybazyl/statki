@@ -8,6 +8,7 @@ import { geografia, osieGlobu } from '../../src/game/planeta21/uklad.js';
 import { probka } from '../../src/game/planeta21/pole.js';
 import { poleZiemi } from '../../src/game/planeta21/ziemia.js';
 import { DNO_NIEBA, gotowaMapa, utworzZiemieLotu, wczytajDaneZiemi, wczytajMaski, wczytajPowierzchnie, wczytajReguly } from '../../src/3d/ziemiaLot/ziemiaLot.js';
+import { utworzKorek } from '../../src/3d/ziemiaLot/korek.js';
 import { scenaPlanety } from '../planeta-seamless/planeta.js';
 import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 
@@ -39,7 +40,7 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   const globus = globusLadowania(k, orientacja);
   globus.poczatek = 145000; globus.koniec = 245000;
 
-  const ziemia = utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek: true, powierzchnia: await powierzchnia, maski });
+  const ziemia = utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek: utworzKorek, powierzchnia: await powierzchnia, maski });
   // W grze tym obiektem jest ślad Atlasa w chmurach. Tu tylko niebo bez chmur nad otworem.
   const bezOtworu = { gestosc: (km, baza) => baza, przecina: () => bool(false), siatkaSwiatla: true };
   const obraz = scenaPlanety(pole, null, false, bezOtworu, await buki, lokalna, null, true, true, ziemia.glebia, globus);

@@ -71,7 +71,7 @@ test('wytop: harmoniki powierzchni — unormowane i ortogonalne na sferze, gradi
   assert.deepEqual(MODE_L.filter((l) => l === 3).length, 7);
 });
 
-test('wytop: mody drgań są tłumione — bez pobudzeń energia spada do zera; okres i tłumienie z promienia', () => {
+test('wytop: mody drgań są tłumione — bez pobudzeń energia spada do zera; okres i tłumienie z promienia', DLUGI, () => {
   const a = new Float64Array(MODES);
   const v = new Float64Array(MODES);
   const eq = new Float64Array(MODES);
@@ -648,7 +648,7 @@ test('wytop: ziarno nie przelatuje przez kulę (wtapia się przy styku) i nie uc
   assert.ok(sBoundary > 0 && sBoundary < track.length);
 });
 
-test('wytop: struga przy dużej kuli — rozgrzewające się ziarna owijają kulę co najmniej ćwierć obwodu przez całe dokarmianie', () => {
+test('wytop: struga przy dużej kuli — rozgrzewające się ziarna owijają kulę co najmniej ćwierć obwodu przez całe dokarmianie', DLUGI, () => {
   const c = createMeltChamber({ seed: 7 });
   const V = c.view;
   runTo(c, PHASE.FEED);
@@ -2099,7 +2099,7 @@ test('bateria/palety i żar czysty trzech metali: każdy kanał emisji niemalej�
   assert.ok(Math.max(...CZYSTA.alu) / Math.min(...CZYSTA.alu) < 1.15, 'glin białosrebrny');
 });
 
-test('bateria/WGSL: materiały linii (pasmo, arkusze, ostrze, wstęga, kręgi) i kotła budują się w Node i nie zależą od metalu (metal w uniformach i danych, jeden pipeline)', async () => {
+test('bateria/WGSL: materiały linii (pasmo, arkusze, ostrze, wstęga, kręgi) i kotła budują się w Node i nie zależą od metalu (metal w uniformach i danych, jeden pipeline)', DLUGI, async () => {
   const THREE = await import('three/webgpu');
   const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
   const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');

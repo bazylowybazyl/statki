@@ -55,7 +55,7 @@ import { WARP_SW, warpSWOn } from './warpSW.js';
 import { WarpSparks, sparksPerRecord } from './sparks.js';
 import { warpSparksOn } from './sparkRecipes.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
-import { isEntityHiddenForRender } from '../hexShips3D.js';
+import { isEntityHiddenForRender } from '../ukrycieEncji.js';
 import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import * as THREE from 'three/webgpu';
 
@@ -922,7 +922,7 @@ export const WarpNurt = {
   },
 
   // Widoczność encji dla wyglądu przylotu / odlotu (domyślnego i `?warpSW=1`) — mgła wojny i soczewka skoku (ten sam
-  // predykat co skóra kadłuba: hexShips3D.isEntityHiddenForRender) i maskowanie (widoczność całego okrętu z wyglądu
+  // predykat co skóra kadłuba: ukrycieEncji.js) i maskowanie (widoczność całego okrętu z wyglądu
   // maskowania): ukryty wróg nie zdradza się zwiastunem, błyskiem, falą ani przegródką ośrodka (arrivals.js).
   _swVis(e) {
     if (isEntityHiddenForRender(e)) return 0;

@@ -1,6 +1,7 @@
 // Morze Palma Nova bez karty: raster gruntu wobec układu miasta, kafle bez dziur i w budżecie w całym przelocie, lustra i mur licem na zewnątrz,
 // spadająca woda (tory, czas lotu, brak nieliczb), WGSL w limitach karty, obraz z procesora (dzień, noc, brzeg) i klatka bez pipeline'ów i śmieci.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
@@ -94,7 +95,7 @@ test('materiały: osiem grafów, limity karty, bez planu dawnego miasta i bez zm
   }
 });
 
-test('obraz z procesora: prawdziwe barwy brzegu, toni, dżungli i Welonu; noc ciemniejsza, płycizny świecą; ani jednej nieliczby', async () => {
+test('obraz z procesora: prawdziwe barwy brzegu, toni, dżungli i Welonu; noc ciemniejsza, płycizny świecą; ani jednej nieliczby', DLUGI, async () => {
   const { utworzRysownik } = await import('../scripts/miasto-b/rysownik.mjs'), { cienCialUniforms: C } = await import('../src/3d/slonce/cienCial.js'), R = await utworzRysownik(), g = new T.Group(); g.add(...O.siatki.filter((m) => !m.name.endsWith('drzewa')));      // obrazków drzew w Node nie ma
   C.wlaczony.value = 1; C.cialo[0].value.set(0, -5.67e6, 0, 5675000); C.zasieg[0].value.set(1e9, 2e9); C.poswiata.value.set(0, -6.02e6, 0, 5675000);
   const rysuj = async (x, gg, h, cel, noc) => { const p = U.rama(x, gg, h, {}), q = U.rama(...cel, {}), cam = new T.PerspectiveCamera(50, 16 / 9, 10, 4e5); cam.up.set(0, 0, 1); cam.position.set(p.x, p.y, p.z); cam.lookAt(q.x, q.y, q.z); cam.updateMatrixWorld(true); const d = new T.Vector3(q.x - p.x, q.y - p.y, q.z - p.z).normalize(); W.obrot.value.set(1, 0); W.oko.value.copy(cam.position); W.noc.value = noc; W.czas.value = 7; C.slonce.value.set(...(noc ? [0, -6e7, 0] : [-5e7, 3e7, 0]), 2e5); O.klatka({ x: p.x, y: p.y, z: p.z }, 7, { przod: d.toArray(), fov: 50, aspect: 16 / 9, wiersze: 1080, gotowe: true, noc }); return R.rysuj({ siatki: [], grupa: g, kamera: cam, szer: 96, wys: 54, watki: 3 }); };

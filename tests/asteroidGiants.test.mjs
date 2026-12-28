@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import {
   GIANT_PRESET_IDS,
@@ -40,7 +41,7 @@ test('plans are deterministic and every preset has a route and a void', () => {
   assert.notDeepEqual(buildGiantPlan('warren', 1).routes, buildGiantPlan('warren', 2).routes, 'inne ziarno = inny układ');
 });
 
-test('grid fill in slabs (workers) equals the full fill', () => {
+test('grid fill in slabs (workers) equals the full fill', DLUGI, () => {
   const plan = buildGiantPlan('arch', 1);
   const dims = giantGridDims(plan);
   const full = new Uint8Array(dims.nx * dims.ny * dims.nz);
@@ -59,7 +60,7 @@ test('grid fill in slabs (workers) equals the full fill', () => {
   assert.ok(!full.includes(0), 'każdy woksel wypełniony (0 = niezapisany)');
 });
 
-test('routes are open at the game plane and tunnels have a roof', () => {
+test('routes are open at the game plane and tunnels have a roof', DLUGI, () => {
   for (const id of GIANT_PRESET_IDS) {
     const g = giantOf(id);
     const route = g.plan.routes[0].pts;
@@ -90,7 +91,7 @@ test('routes are open at the game plane and tunnels have a roof', () => {
   }
 });
 
-test('hollow giant has a fleet-sized cavern with pillars and shallow floor', () => {
+test('hollow giant has a fleet-sized cavern with pillars and shallow floor', DLUGI, () => {
   const g = giantOf('hollow');
   const cav = g.plan.caverns[0];
   assert.ok(cav.rx * 2 > 20000 && cav.ry * 2 > 18000, 'jaskinia mieści flotę (> 20 × 18 tys. j.)');

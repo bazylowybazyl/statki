@@ -40,8 +40,8 @@ async function naprowadz(k, miejsca, planeta) {
     rozkazToru(sc, 'rezygnuj'); kroki(sc, 4 * 60, {}, U.krok); assert.equal(U.n, 0, co); assert.ok(caly(sc.gracz), co);
   }
 }
-test('stacja B: straż ścian prowadzi Atlasa nad platformę z każdej strony: z dołu i z góry kanału, od burt, tyłem i w pędzie', BEZ, () => naprowadz('atlas', [[-8300, 1100, 900, 170, 0], [-3000, 0, 0, 180, 300], [-6147, -319, -1272, -117, 195], [-7160, 910, -222, -104, 0], [-34, 713, 156, 165, 0], [930, -351, -51, -145, 204]]));
-test('stacja B: to samo Aquilą i jachtem, także spod szyny', BEZ, async () => { await naprowadz('jacht-tn', [[-1333, -706, -1238, 133, 0], [-2418, 780, -1273, -101, 115], [-5801, -1088, -547, -107, 0], [603, -980, -173, -92, 55]]); await naprowadz('supercapital-tn', [[-8421, 1124, 122, 110, 234], [-2745, -1164, -221, -51, 93], [787, -21, 536, 105, 0]]); });
+test('stacja B: straż ścian prowadzi Atlasa nad platformę z każdej strony: z dołu i z góry kanału, od burt, tyłem i w pędzie', DLUGIE, () => naprowadz('atlas', [[-8300, 1100, 900, 170, 0], [-3000, 0, 0, 180, 300], [-6147, -319, -1272, -117, 195], [-7160, 910, -222, -104, 0], [-34, 713, 156, 165, 0], [930, -351, -51, -145, 204]]));
+test('stacja B: to samo Aquilą i jachtem, także spod szyny', DLUGIE, async () => { await naprowadz('jacht-tn', [[-1333, -706, -1238, 133, 0], [-2418, 780, -1273, -101, 115], [-5801, -1088, -547, -107, 0], [603, -980, -173, -92, 55]]); await naprowadz('supercapital-tn', [[-8421, 1124, 122, 110, 234], [-2745, -1164, -221, -51, 93], [787, -21, 536, 105, 0]]); });
 test('stacja B nad Planetą 21', DLUGIE, async () => { for (const k of ['atlas', 'jacht-tn', 'supercapital-tn']) await naprowadz(k, [[-7500, 1000, 900, 150, 0], [-3000, 0, 0, 180, 300], [-5200, -300, -350, 60, 0], [700, 700, 500, 0, 0]], 'Planeta 21'); });
 
 /**
@@ -58,7 +58,7 @@ async function obieg(k, planeta) {
   wsiadz(B); jedz(); assert.ok(most > 600 && podniesione > most - 5, 'most stoi podniesiony'); assert.ok(naj.d > 5, `${k}: ${naj.d.toFixed(0)} m od ściany w przęśle ${naj.przeslo}`); assert.ok(naObwodzie(t.pusta.s) && t.st === A && A.kol.lista.length > 0, 'kolejka przy Bramie stoi, zanim gracz tam dojedzie'); assert.equal(t.naOs, true, 'z miasta B okręt wraca nad kolejką tak samo jak z obwodu');
   for (let i = 0; i < 60 * 60; i++) krok({ naprzod: true }); const q = wRingu(w, sc.gracz.model.bodies[0].pos); assert.equal(t.naOs, false); assert.ok(!tor.mostPodniesiony); assert.deepEqual([U.n, zd], [0, 0], `${k}: ściany, statki`); assert.ok(caly(sc.gracz)); assert.ok(q.luk < 292000 && Math.abs(q.z) < 60 && Math.abs(q.bok) < 300, JSON.stringify(q));
 }
-test('pełny obieg A → B → A Atlasem: dwa dokowania, dwie jazdy i powrót nad kolejką bez dotknięcia ściany ani statku', BEZ, () => obieg('atlas'));
+test('pełny obieg A → B → A Atlasem: dwa dokowania, dwie jazdy i powrót nad kolejką bez dotknięcia ściany ani statku', DLUGIE, () => obieg('atlas'));
 test('pełny obieg A → B → A jachtem i Aquilą, a nad Planetą 21 Atlasem', DLUGIE, async () => { await obieg('jacht-tn'); await obieg('supercapital-tn'); await obieg('atlas', 'Planeta 21'); });
 
 test('kto czeka nad stacją na swoją kolej, nie zatrzymuje kolejki, a kto wisi przed nią, ten zasłania tor i panel mu to mówi', BEZ, async () => {

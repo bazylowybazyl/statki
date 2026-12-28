@@ -1,6 +1,7 @@
 // Kształt lewej strony ringu w prawdziwej scenie fizyki: w wyciętym miejscu okręt leci swobodnie, a wąski mur i każdy rodzaj wieży go zatrzymują.
 // Te same pliki i budowa pola co w grze (`tests/helpers/ringGry.mjs`). Umowa: docs/nowa-gra/KONTRAKT-ksztalt-lewej-strony.md, punkt 6.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { daneModelu, saDaneOkretow } from './helpers/aiScena.mjs';
 import { obrysOkretu, przeswit } from '../scripts/ring21-bryly/kontrola.mjs';
@@ -17,7 +18,7 @@ const co = (sc, luk, bok, z) => { const p = naRingu(w, luk, bok, z); return sc.r
 /** Okręt puszczony bez steru; zwraca liczbę uderzeń w ściany i najmniejszy bok środka okrętu. */
 function rzut(sc, skad, sekund) { postaw(w, sc.gracz, skad); let uderzen = 0, bok = Infinity; kroki(sc, sekund * 60, {}, () => { const Z = sc.ring.migawka(); if (Z) for (let q = 0; q < Z.length; q += ZD_RINGU) if (Z[q + 2] === sc.gracz.id) uderzen++; bok = Math.min(bok, miejsce(sc).bok); }); return { uderzen, bok }; }
 
-test('przez wycięty pokład okręt przelatuje bez rysy, a wąski mur go zatrzymuje', BEZ, async () => {
+test('przez wycięty pokład okręt przelatuje bez rysy, a wąski mur go zatrzymuje', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const sc = await scenaPrzyRingu('atlas', w);
   // wzdłuż wąskiego muru w miejscu dawnego kadłuba: 3 km od ściany, 660 m poniżej dawnego pokładu
   const a = rzut(sc, { luk: 64.4 * K, bok: 9000, z: -1500, kurs: 0, v: 420 }, 9), p = miejsce(sc); assert.equal(a.uderzen, 0); assert.ok(caly(sc.gracz) && p.luk > 64.4 * K + 2500 && Math.abs(p.z + 1500) < 60, JSON.stringify(p));
@@ -33,7 +34,7 @@ for (const [id, z] of [['R72', -1500], ['M65', -1500], ['G0004mb', -760]]) test(
   for (const [nr, zn] of [[0, 1], [1, -1]]) { const k = W.kule[v.kule[nr]], d = co(sc, k.s, k.bok, k.z + zn * k.R * (KLIN_KULI + .6)); assert.ok(Math.abs(d.odstep - .6 * k.R) < 3 && Math.abs(d.n[2] - zn) < .01, `${k.id}: ${d.odstep.toFixed(0)} m`); assert.equal(NAZWY_SCIAN[d.rodzaj], 'wieża obrony'); assert.ok(co(sc, k.s, k.bok, k.z).odstep < -k.R); }
 });
 
-test('droga z kosmosu do ośmiu bram, hali C i doków R01 jest wolna dla Custosa, Atlasa i Aquili, na obu planetach', BEZ, async () => {
+test('droga z kosmosu do ośmiu bram, hali C i doków R01 jest wolna dla Custosa, Atlasa i Aquili, na obu planetach', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   for (const planeta of ['Ziemia', 'Planeta 21']) {
     const v = ring(planeta, { przerwa: true }), P = budowa(v).ring.pole, o = v.o, osie = [...brzegOrbity21(o).miasta[0].bramy.map((k) => ['brama ' + k, (k + .5) * o.krok, 0]), ['C03', o.hala, 0], ...[1, -1].map((s) => ['dok ' + (s > 0 ? 'D01' : 'D02'), s * DOK_R01.os, 2060 + DOK_R01.kanal])];
     for (const okret of ['custos', 'atlas', 'supercapital-tn']) {

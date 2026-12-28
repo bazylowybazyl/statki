@@ -3,6 +3,7 @@
 // od góry), paleta „Roboczy”, sześć presetów o różnych kształtach (src/game/hullDesign/workships/) i KONTRAKT DLA GRY —
 // osprzęt w ułamkach długości kadłuba liczony z pozycji modułów (src/game/hullDesign/hullDesignWorkRig.js).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -104,7 +105,7 @@ test('rejestr: sześć statków roboczych w grupie „Statki robocze”, rola cy
   }
 });
 
-test('każdy statek roboczy: tylko narzędzia gracza, rama w jednej bryle, receptura, klasa, sieć systemów, limit modułów', () => {
+test('każdy statek roboczy: tylko narzędzia gracza, rama w jednej bryle, receptura, klasa, sieć systemów, limit modułów', DLUGI, () => {
   for (const key of HD_WORKSHIP_KEYS) {
     const d = hullDesignPreset(key);
     const b = isPlayerBuildable(d);

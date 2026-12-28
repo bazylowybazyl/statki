@@ -1,6 +1,7 @@
 // Pole kolizji miasta, toru, dworców i Palma Nova na ringu Terra Novy (src/game/ringStocznia/bryly21): format wypieku, przekrój tarasu, te same decyzje
 // i miejsca co obraz na obu planetach, brak śmieci w kroku. Porównanie z prawdziwymi listami obrazu: `kolizje21Obraz.test.mjs`, przeloty: `kolizje21Przeloty`.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { upiecz } from '../scripts/kolizje21/pieczenie.mjs';
@@ -169,7 +170,7 @@ test('całość: `wPoblizu` nie pomija żadnej ściany, liczby są skończone, a
   }
 });
 
-test('pole ringu: kanał i zabudowa razem dają bliższą z dwóch ścian, a własny montaż wyjmuje plac dworca miejskiego', () => {
+test('pole ringu: kanał i zabudowa razem dają bliższą z dwóch ścian, a własny montaż wyjmuje plac dworca miejskiego', DLUGI, () => {
   const pelne = odczytajPole21({ ...pliki, kanal: plikPola21('kanal21.bin') });
   for (const planeta of PLANETY) {
     const { o, montaz, L } = R[planeta], pole = utworzPoleRingu({ orbita: o, dane: pelne, dworce: L }), z = utworzZabudowe21({ orbita: o, montaz, dane, dworce: L }), los = losowe(41), out = { n: [0, 0, 0], rodzaj: 0 }, P = new Float64Array(9000), D = new Float64Array(3000); let obu = [0, 0], wewnatrz = 0;

@@ -471,7 +471,7 @@ for (const mode of [1, 1.4, 0.7, 'rampa']) {
   });
 }
 
-test('dzielenie/przepełnienie: odbiór zablokowany → bufor 6, arkusz niezłapany leci w osi do przetopu (wyrzut, bez chwytu), linia nie staje, po odbiorze rytm wraca', () => {
+test('dzielenie/przepełnienie: odbiór zablokowany → bufor 6, arkusz niezłapany leci w osi do przetopu (wyrzut, bez chwytu), linia nie staje, po odbiorze rytm wraca', DLUGI, () => {
   const r = rig({ seed: 2, odbior: 'stop' });
   const B = r.div.view.bodies;
   const L = r.div.view.licz;
@@ -602,7 +602,7 @@ test('dzielenie/bilans: linia + dzielenie = 0 po KAŻDYM podkroku (prawdziwa kom
   assert.ok(Math.abs(L[LICZ.dobre] - (inSystem + delivered)) <= 1, `dobre ${L[LICZ.dobre]} = ${inSystem} + ${delivered}`);
 });
 
-test('dzielenie/czystość: ξ każdego arkusza od rozdzielenia do wyjazdu kasety stała (1e-12) — osłona argonu w całej strefie', () => {
+test('dzielenie/czystość: ξ każdego arkusza od rozdzielenia do wyjazdu kasety stała (1e-12) — osłona argonu w całej strefie', DLUGI, () => {
   const r = rig({ seed: 9 });
   const B = r.div.view.bodies;
   const xi = new Map();
@@ -656,7 +656,7 @@ test('dzielenie/zimne czoło: pierwszy kawałek (klin) w osi do przetopu, pierws
   }
 });
 
-test('dzielenie/koniec pasma: dobieg → ogon w osi do przetopu, arkusze kończą drogę do kaset, krzywka staje w tylnym zawrocie', () => {
+test('dzielenie/koniec pasma: dobieg → ogon w osi do przetopu, arkusze kończą drogę do kaset, krzywka staje w tylnym zawrocie', DLUGI, () => {
   const r = rig({ seed: 6 });
   const N = r.div.view.noz;
   for (let i = 0; i < 20 * 60; i++) stepPage(r);
@@ -677,7 +677,7 @@ test('dzielenie/koniec pasma: dobieg → ogon w osi do przetopu, arkusze kończ�
   assert.equal(r.line.stan[LIN_STAN.overrun], 0);
 });
 
-test('dzielenie/ciepło: T arkusza nierosnąca, brzeg √t (miedź szybciej), arkusz przy cięciu ok. 1100 K, kaseta w odbiorze 880–1000 K (stal, Q 1); w kasecie wolniej niż w locie', () => {
+test('dzielenie/ciepło: T arkusza nierosnąca, brzeg √t (miedź szybciej), arkusz przy cięciu ok. 1100 K, kaseta w odbiorze 880–1000 K (stal, Q 1); w kasecie wolniej niż w locie', DLUGI, () => {
   let prevS = Infinity;
   let prevC = Infinity;
   for (let t = 0; t < 5; t += 0.05) {
@@ -779,7 +779,7 @@ test('dzielenie/zasada G: taśma przy F3 bit w bit (linia z dzieleniem i bez, 60
   assert.ok(b.line.stan[LIN_STAN.overrun] > 0, 'bez dzielenia pasmo wychodzi końcem drogi');
 });
 
-test('dzielenie/styk zwijarki → program KRĘGI: zmiana na granicy cięcia, krzywka parkuje i sama uzbraja jeden obieg na koniec kręgu (droga cięcia + 8 P); koniec drogi pasma zmienny bez wpływu na plastry przed nożem', () => {
+test('dzielenie/styk zwijarki → program KRĘGI: zmiana na granicy cięcia, krzywka parkuje i sama uzbraja jeden obieg na koniec kręgu (droga cięcia + 8 P); koniec drogi pasma zmienny bez wpływu na plastry przed nożem', DLUGI, () => {
   const r = rig({ seed: 7 });
   const N = r.div.view.noz;
   const ZRA = r.div.view.zr;
@@ -1227,7 +1227,7 @@ test('zwijarka/geometria drogi: rama przekroju ciągła, skręt 90° na sztorc, 
 });
 
 for (const [Q, metal] of [[1, 0], [0.7, 0], [1.4, 0], [1, 1]]) {
-  test(`zwijarka/krąg z drogi i ruch (${metal ? 'miedź' : 'stal'}, ${Q} Q): promień ze spirali, trzpień styczny, ω·r = v, moment pędu ciągły, chwyt i toczenie bez poślizgu, wzór na styku ciągły, zdjęcie z ograniczonym przyspieszeniem, zwijarki na zmianę, bilans masy i pędu po każdym podkroku`, () => {
+  test(`zwijarka/krąg z drogi i ruch (${metal ? 'miedź' : 'stal'}, ${Q} Q): promień ze spirali, trzpień styczny, ω·r = v, moment pędu ciągły, chwyt i toczenie bez poślizgu, wzór na styku ciągły, zdjęcie z ograniczonym przyspieszeniem, zwijarki na zmianę, bilans masy i pędu po każdym podkroku`, DLUGI, () => {
     const st = coilRun({ Q, metal, sec: Q < 0.8 ? 66 : 58 });
     assert.equal(st.bal, 0, 'bilans masy linii i dzielenia po każdym podkroku');
     assert.ok(st.ped < 1e-9, `bilans pędu ${st.ped}`);

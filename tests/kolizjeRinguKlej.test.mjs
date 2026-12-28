@@ -1,6 +1,7 @@
 // KOLIZJE W RINGU, STRONA I WORKER: moduł `src/gra/kolizje/modul.js` z prawdziwym workerem fizyki (`fizyka.worker.js`) i prawdziwym kanałem
 // (`FizykaZdalna`) w jednym procesie. Pliki pola idą do workera bez kopii, przełącznik F2 działa na żywo razem ze statkami, uderzenia wracają migawką.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { saDaneOkretow, daneModelu } from './helpers/aiScena.mjs';
@@ -51,7 +52,7 @@ test('przełącznik: domyślnie włączone, na żywo, z opisem i dwiema opcjami;
   const R = utworzRejestr({}); assert.equal(kolizjeWlaczone(R), true); assert.equal(R.lista().length, 1); R.ustaw('kolizjeRingu', 'wylaczone'); assert.equal(kolizjeWlaczone(R), false); assert.equal(kolizjeWlaczone(null), true); assert.equal(kolizjeWlaczone({ ma: () => false }), true);
 });
 
-test('start: pliki idą do workera raz, kurtyna czeka na pole, a hak mówi, co stoi obok okrętu', BEZ, async () => {
+test('start: pliki idą do workera raz, kurtyna czeka na pole, a hak mówi, co stoi obok okrętu', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const g = await gra(), { H } = g;
   try {
     assert.deepEqual(g.bledy, []); assert.deepEqual(g.L, ['dworce', 'lewa', 'miasto', 'kanal', 'rozrywka']); assert.equal(g.sledzone.length, 1); const s = await H.stan(); assert.ok(s.wl && s.dziala && s.zbudowany && s.rdzen.dziala && s.rdzen.ruch, JSON.stringify(s)); assert.ok(s.czasy.odczyt > 0 && s.czasy.budowa > 0);
@@ -80,7 +81,7 @@ test('zapisane „wyłączone”: start nie pobiera ani jednego pliku, a pierwsz
   } finally { g.koniec(); }
 });
 
-test('brak pliku pola: gra zgłasza błąd i zostaje bez ścian, następna próba może się udać', BEZ, async () => {
+test('brak pliku pola: gra zgłasza błąd i zostaje bez ścian, następna próba może się udać', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const g = await gra({ zapis: 'wylaczone' });
   try {
     const pobierz = modulKolizji.pobierz; modulKolizji.pobierz = async (n) => { if (n === 'kanal') throw new Error('kanal21.bin: 404'); return pobierz(n); }; assert.equal(await modulKolizji.ustaw(true), false); assert.ok(g.bledy.some((t) => /kanal21\.bin: 404/.test(t))); assert.equal((await g.H.stan()).dziala, false);

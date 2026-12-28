@@ -5,6 +5,7 @@
 // wypisuje `t.diagnostic`. Dane okrętów z `assets/statki-szkielet/` (bez plików — testy pominięte).
 // node --test tests/aiOdwrot.test.mjs
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi, odleglosc } from './helpers/aiScena.mjs';
 
@@ -26,7 +27,7 @@ async function scena(o = {}) {
 }
 const sekundy = (sc, s, co) => { for (let k = 0, n = Math.round(s * 60); k < n; k++) { sc.krok(); if (co && co(sc, k) === true) return k / 60; } return null; };
 
-test('odwrót i powrót przy zasięgach ×4: tarcza 10% → odchodzi poza zasięg dział gracza, wraca po odbudowie (jeden cykl)', BEZ, async (t) => {
+test('odwrót i powrót przy zasięgach ×4: tarcza 10% → odchodzi poza zasięg dział gracza, wraca po odbudowie (jeden cykl)', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async (t) => {
   const { TRYB_AI, zasiegDzialCelu } = await import('../src/okrety-szkielet/ai/mozg.js');
   const sc = await scena();
   const b = wrog(sc, 9000), g = sc.gracz, M = b.ai.m;
@@ -62,7 +63,7 @@ test('odwrót i powrót przy zasięgach ×4: tarcza 10% → odchodzi poza zasię
   assert.ok(zmian <= 4, `bez pętli na progu: zmian trybu ${zmian}`);
 });
 
-test('histereza: między progiem odejścia a powrotu tryb się nie zmienia (45% → 85%)', BEZ, async () => {
+test('histereza: między progiem odejścia a powrotu tryb się nie zmienia (45% → 85%)', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
   const sc = await scena();
   const b = wrog(sc, 9000), M = b.ai.m;

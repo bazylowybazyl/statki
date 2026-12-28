@@ -9,6 +9,7 @@
 // chmur z pogodą, czas pogody w grafie chmur i w kłębach bryły.
 // node --test tests/planetGenNear.test.mjs
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
@@ -430,7 +431,7 @@ test('WGSL: materiał zbliżenia, chmury z bliska i pióropusz budują się; gra
   assert.doesNotMatch(build(sphere(gc), gc, new THREE.PerspectiveCamera()), /pgNoise|pgCells/);
 });
 
-test('wypiek: przejście masek i gałąź okna w grafach; gałąź okna skończona dla zer (bez normalize(0), atan2(0, 0))', () => {
+test('wypiek: przejście masek i gałąź okna w grafach; gałąź okna skończona dla zer (bez normalize(0), atan2(0, 0))', DLUGI, () => {
   const baker = new PlanetGenBaker(renderer);
   for (const k of ['mask', 'relief', 'field:volcanic', 'day:volcanic', 'field:terran', 'day:terran', 'clouds']) {
     const g = baker.graph(k);

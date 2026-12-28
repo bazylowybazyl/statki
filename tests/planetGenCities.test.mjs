@@ -2,6 +2,7 @@
 // rzek i na wybrzeżu, powtarzalne, daleko od siebie, stolica przy miejscu-bohaterze; rekordy dla uniformów.
 // node --test tests/planetGenCities.test.mjs
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeDrainage, riverMouths } from '../src/3d/planetGen/planetGenDrainage.js';
@@ -214,7 +215,7 @@ function buildQuad(material) {
   return b.fragmentShader;
 }
 
-test('graf miasta: uniformy miast w przejściach pola, dnia i masek; WGSL buduje się; rodzaje bez miast dostają zera', () => {
+test('graf miasta: uniformy miast w przejściach pola, dnia i masek; WGSL buduje się; rodzaje bez miast dostają zera', DLUGI, () => {
   // rekordy miast + rekordy oblężenia (cele, trafienia, stożek trafień — planetGenSiege.js)
   assert.equal(Object.keys(CITY_DEFS).filter((k) => k.startsWith('uCt')).length, CITY_MAX * 2);
   assert.ok(CITY_DEFS.uTg0 && CITY_DEFS.uTg0b && CITY_DEFS.uHit0 && CITY_DEFS.uHitB);

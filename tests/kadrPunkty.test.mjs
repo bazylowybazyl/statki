@@ -202,7 +202,7 @@ function porownaj(P, T, L, [x0, x1, y0, y1, z0, z1], n, opis, mediana = 90, zapa
   brak.sort((a, b) => a - b); assert.ok(wolnych > n * .6, `${opis}: wolnych ${wolnych} z ${n}`); assert.ok(brak[brak.length >> 1] < mediana, `${opis}: zaniża o ${brak[brak.length >> 1].toFixed(0)}`);
 }
 
-test('Prześwit wobec prawdziwych trójkątów: kanał z lewym pokładem, stacja PORT i zjazd, brama G, tunel i doki R01, huta', async () => {
+test('Prześwit wobec prawdziwych trójkątów: kanał z lewym pokładem, stacja PORT i zjazd, brama G, tunel i doki R01, huta', DLUGI, async () => {
   const { P, o, u } = ring(), lewa = lewaOrbity21(o), port = lewa.odcinki.find((q) => q.stacja), R = await scena('terra-nova/orbita-21.glb'), g = (n) => R.getObjectByName(n), k = o.krok, dodaj = (T, n, dx, obrot = 1) => trojkaty(g(n), (q) => { q[0] = q[0] * obrot + dx; q[1] *= obrot; }, T);
   // lewa strona z tych samych modeli i tego samego układu co obraz: dok, wolny pokład, hala stacji PORT i zjazd kolei
   for (const [co, i] of [['dok', 60], ['drugie miejsce', 63], ['stacja PORT', Math.floor((port.hala[0] + 200) / k)], ['zjazd', Math.floor(port.portal[0] / k)]]) {

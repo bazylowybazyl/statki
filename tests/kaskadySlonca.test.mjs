@@ -129,7 +129,7 @@ function naPunktach(f, punkty, lustra) {
 }
 const lustroKaskad = (K, warstwy) => [K.tekstura, { load: (x, y, l) => { if (x < 0 || y < 0 || x >= BOK_KASKAD || y >= BOK_KASKAD) throw new Error(`odczyt poza mapą: ${x}, ${y}`); const o = 4 * (y * BOK_KASKAD + x), t = warstwy[l]; return [t[o] / 255, t[o + 1] / 255, t[o + 2] / 255, t[o + 3] / 255]; } }];
 
-test('Kaskady: prawdziwy WGSL na dachu nad posadzką — pod dachem ciemno, obok pełne Słońce, półcień rośnie z wysokością, dach oświetlony', async () => {
+test('Kaskady: prawdziwy WGSL na dachu nad posadzką — pod dachem ciemno, obok pełne Słońce, półcień rośnie z wysokością, dach oświetlony', DLUGI, async () => {
   const S = scenaDachu(), K = kaskadySlonca({ nazwa: 'proba' }), L = SLONCE, oko = new T.Vector3(S.srodek.x + 300, S.srodek.y + 5200, 1500), przod = [0, -.94, -.34];
   K.ustawRzucajace(S.siatki.map((siatka) => ({ siatka, pozycja: null }))); K.ustawOko(oko, przod, 5000, L, 6.5e-4); await K.przygotuj(G.renderer);
   const w = kaskadyNaProcesorze(G.renderer, K, { oko, przod, odleglosc: 5000, L }); assert.equal(w.okien, ILE);
@@ -213,7 +213,7 @@ const [P, siatkiPortow] = await (async () => {
 })();
 const grupa = new T.Group(); grupa.position.set(R.uklad.poczatek.x, R.uklad.poczatek.y, 0); for (const m of [...P.siatki, ...siatkiPortow]) { m.updateMatrix(); m.matrixAutoUpdate = false; grupa.add(m); } grupa.updateMatrixWorld(true);
 
-test('Materiały ringu: port, bramy, przęsła, kanał, M03 i kadłub czytają kaskady, bez porównującej próbki i bez zmiennych sprzed gałęzi', () => {
+test('Materiały ringu: port, bramy, przęsła, kanał, M03 i kadłub czytają kaskady, bez porównującej próbki i bez zmiennych sprzed gałęzi', DLUGI, () => {
   const kody = new Map();
   for (const m of grupa.children) {
     if (kody.has(m.material)) continue; const b = G.renderer.backend.createNodeBuilder(m, G.renderer); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build(); kody.set(m.material, [b.vertexShader, b.fragmentShader]);
@@ -261,7 +261,7 @@ test('Cienie portu w grze: rzucający ze sceny, wypiek pod kurtyną, lot bez now
   C.ustawRzucajace(lista, P.stan); C.dispose(); assert.deepEqual(zniszczone, []); assert.equal(RING_PORTU.jest.value, 0);
 });
 
-test('Dach hali C i klocki stoczni trafiają do każdej mapy: pod dachem nie ma Słońca, obok jest', async () => {
+test('Dach hali C i klocki stoczni trafiają do każdej mapy: pod dachem nie ma Słońca, obok jest', DLUGI, async () => {
   const u = R.uklad, mat = new T.MeshBasicNodeMaterial(), partia = (nazwa, dane) => { const m = new T.Mesh(geometria(dane.data, dane.count), mat); m.name = nazwa; m.position.set(u.poczatek.x, u.poczatek.y, 0); m.updateMatrixWorld(true); return m; };
   const siatki = [partia('RingStocznia:bryly', daneInstancji(u.bryly, [], u.poczatek, (b) => b.rola !== 'pole' && !b.dach)), partia('RingStocznia:dach', daneInstancji(u.bryly, [], u.poczatek, (b) => b.dach))];
   const lista = rzucajacyPortu(siatki), K = kaskadySlonca({ nazwa: 'halaC' }), s = R.orbita.hala, oko = naRingu(s + 500, 3000, 2600), L = R.slonce(s), przod = [0, 0, -1];

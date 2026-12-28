@@ -9,13 +9,20 @@
 // Liczy się PROCES, nie Chrome: proces, który już trzyma miejsce, otwiera kolejne Chrome bez czekania (skrypt z dwoma
 // Chrome naraz nie zakleszczy się sam ze sobą). Wpis martwy = proces nie żyje albo plik bez pulsu dłużej niż `MARTWY_MS`
 // (numer procesu użyty ponownie po twardym ubiciu); Chrome-sieroty martwego wpisu (profile z pliku) dostaje `sieroty()`.
+// BEZCZYNNOŚĆ (prośba użytkownika 2026-12-28: „17 czeka, trzeba to odchudzić”): Chrome, który od `limitCiszyMs()` nie dostał
+// polecenia, oddaje miejsce, gdy ktoś czeka (`StraznikBezczynnosci`, wpięty w oba `startChrome`).
+// DRUGIE MIEJSCE TYLKO DLA DEM (decyzja użytkownika 2026-12-28: „drugi Chrome tylko dla dem przy 10 GB wolnego RAM; gra i
+// pomiary same”): przy limicie 1 obok JEDNEGO dema wejdzie drugie demo, gdy wolne jest `DRUGIE_GB` (obok dema, które dopiero
+// się wczytuje — o `REZERWA_GB` więcej). Rodzaj przebiegu stoi w pliku kolejki (`rodzaj`); brak rodzaju (stary kod w innym
+// worktree) = przebieg sam. Kolejność zostaje: demo nie wyprzedza czekającej gry, więc gra się doczeka.
+// HULLFALL_CHROME_DRUGIE_GB — próg (0 = wyłączone).
 // HULLFALL_CHROME_MAX — limit (domyślnie 1; 0 = bez kolejki). Błąd systemu plików nie blokuje narzędzia: ostrzeżenie
 // i Chrome bez kolejki.
 // AGENT: nowe miejsce, które startuje Chrome narzędzia, bierze miejsce PRZED spawn i oddaje je przy zamknięciu — przez
 // `czekajNaMiejsceChrome(profil)` / `closeChrome` z dema/rdzen-cdp.js (wzór: oba `startChrome`).
 import { readdirSync, statSync, unlinkSync, renameSync, mkdirSync, readFileSync, writeFileSync, utimesSync, openSync, closeSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, freemem } from 'node:os';
 
 export const KATALOG_KOLEJKI = join(homedir(), '.hullfall', 'kolejka-chrome');
 export const LIMIT_DOMYSLNY = 1;   // prośba użytkownika 2026-12-24: „zmniejsz kolejke do jednego przebiegu naraz” (wcześniej 2)
@@ -39,6 +46,59 @@ export function limitChrome(env = process.env) {
   return Number.isFinite(n) && n >= 0 ? n : LIMIT_DOMYSLNY;
 }
 
+/** Wolny RAM [GB], przy którym obok dema wejdzie drugie demo. */
+export const DRUGIE_GB = 10;
+/** Zapas [GB] na demo, które ma miejsce krócej niż `SWIEZY_MS` i jeszcze nie zajęło swojej pamięci (zmierzone 4–4,7). */
+export const REZERWA_GB = 4.5, SWIEZY_MS = 90_000;
+/** Próg drugiego miejsca [GB] z `HULLFALL_CHROME_DRUGIE_GB` (puste / złe → domyślny; 0 = drugiego miejsca nie ma). */
+export function progDrugiegoGB(env = process.env) {
+  const v = env.HULLFALL_CHROME_DRUGIE_GB;
+  const n = v === undefined || String(v).trim() === '' ? NaN : Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : DRUGIE_GB;
+}
+
+/** Po ilu sekundach bez poleceń Chrome oddaje miejsce czekającym. */
+export const CISZA_DOMYSLNA_S = 60;
+/** Limit bezczynności [ms] z `HULLFALL_CHROME_CISZA` w sekundach (puste / złe → domyślny; 0 = bez strażnika). */
+export function limitCiszyMs(env = process.env) {
+  const v = env.HULLFALL_CHROME_CISZA;
+  const n = v === undefined || String(v).trim() === '' ? NaN : Number(v);
+  return (Number.isFinite(n) && n >= 0 ? n : CISZA_DOMYSLNA_S) * 1000;
+}
+
+/**
+ * Strażnik bezczynnego Chrome. `stan()` → `{ wToku, licznik }`: polecenie albo zamierzone czekanie w toku i licznik, który
+ * rośnie z każdym poleceniem. Bezczynność liczy się w KROKACH zegara, nie z różnicy czasu: liczenie, które blokuje wątek
+ * (porównanie obrazów, Python przez execFileSync), nie daje kroków, więc nie wygląda na bezczynność.
+ */
+export class StraznikBezczynnosci {
+  constructor({ stan, ktosCzeka, zamknij, limitMs = limitCiszyMs(), krokMs = 5000 }) {
+    this.stan = stan; this.ktosCzeka = ktosCzeka; this.zamknij = zamknij;
+    this.limitMs = limitMs; this.krokMs = krokMs;
+    this._licznik = -1; this._bez = 0; this._zegar = null;
+  }
+
+  start() {
+    if (this._zegar || !(this.limitMs > 0)) return this;
+    this._zegar = setInterval(() => this.tyk(), this.krokMs);
+    this._zegar.unref?.();
+    return this;
+  }
+
+  stop() { if (this._zegar) clearInterval(this._zegar); this._zegar = null; }
+
+  /** Jeden krok zegara; true = Chrome właśnie zamykane. Póki nikt nie czeka, bezczynny Chrome zostaje. */
+  tyk() {
+    const s = this.stan();
+    if (s.wToku || s.licznik !== this._licznik) { this._licznik = s.licznik; this._bez = 0; return false; }
+    this._bez += this.krokMs;
+    if (this._bez < this.limitMs || !this.ktosCzeka()) return false;
+    this.stop();
+    this.zamknij(this._bez);
+    return true;
+  }
+}
+
 /** Czy proces o tym numerze żyje (sygnał 0 — tylko sprawdzenie, także na Windows). */
 export function pidZyje(pid) {
   if (!(pid > 0)) return false;
@@ -59,8 +119,10 @@ export class KolejkaChrome {
   /**
    * @param {{ dir?: string, max?: number, pid?: number, opis?: string, zyje?: (pid:number)=>boolean,
    *   sleep?: (ms:number)=>Promise<void>, log?: (s:string)=>void, sieroty?: (profile:string[])=>void,
-   *   krokMs?: number, pulsMs?: number, teraz?: ()=>number }} o
-   * Opcje poza `sieroty` są dla testów (kilka „procesów” w jednym, szybki krok).
+   *   krokMs?: number, pulsMs?: number, teraz?: ()=>number, rodzaj?: string | (()=>string), wolnaGB?: ()=>number,
+   *   drugieGB?: number }} o
+   * `rodzaj`: 'demo' — może dzielić komputer z drugim demem; wszystko inne idzie samo.
+   * Opcje poza `sieroty` i `rodzaj` są dla testów (kilka „procesów” w jednym, szybki krok).
    */
   constructor(o = {}) {
     this.dir = o.dir || KATALOG_KOLEJKI;
@@ -74,6 +136,9 @@ export class KolejkaChrome {
     this.krokMs = o.krokMs ?? 1000;
     this.pulsMs = o.pulsMs ?? PULS_MS;
     this.teraz = o.teraz || Date.now;
+    this._rodzaj = o.rodzaj || 'sam';
+    this.wolnaGB = o.wolnaGB || (() => freemem() / 2 ** 30);
+    this._drugieGB = o.drugieGB;
     /** Ścieżka mojego pliku: bilet w kolejce albo „trzyma”. */
     this._plik = null;
     this._trzyma = false;
@@ -84,6 +149,9 @@ export class KolejkaChrome {
   }
 
   get max() { return this._max ?? limitChrome(); }
+  /** Rodzaj czytany przy użyciu: skrypt może ustawić zmienne środowiska już po imporcie modułu. */
+  get rodzaj() { return typeof this._rodzaj === 'function' ? this._rodzaj() : this._rodzaj; }
+  get drugieGB() { return this._drugieGB ?? progDrugiegoGB(); }
   /** Czy ten proces trzyma teraz miejsce. */
   get trzyma() { return this._trzyma; }
 
@@ -113,6 +181,19 @@ export class KolejkaChrome {
     };
   }
 
+  /** Czy czeka jakiś inny żywy proces (sam podgląd katalogu, bez zamka). */
+  ktosCzeka() {
+    try {
+      const now = Date.now();
+      for (const name of readdirSync(this.dir)) {
+        const m = RE_CZEKA.exec(name), pid = m ? Number(m[2]) : 0;
+        if (!pid || pid === this.pid || !this.zyje(pid)) continue;
+        try { if (now - statSync(join(this.dir, name)).mtimeMs < MARTWY_MS) return true; } catch { /* bilet właśnie zniknął */ }
+      }
+    } catch { /* brak katalogu — nikt nie czeka */ }
+    return false;
+  }
+
   /** Wyjście procesu (synchronicznie): plik tego procesu precz. */
   zwolnijSync() {
     this._zatrzymajPuls();
@@ -121,7 +202,7 @@ export class KolejkaChrome {
   }
 
   _tresc() {
-    return JSON.stringify({ pid: this.pid, opis: this.opis, od: new Date(this.teraz()).toISOString(), profile: [...this._profile] });
+    return JSON.stringify({ pid: this.pid, opis: this.opis, rodzaj: this.rodzaj, od: new Date(this.teraz()).toISOString(), profile: [...this._profile] });
   }
 
   _zapisz() {
@@ -209,6 +290,15 @@ export class KolejkaChrome {
     }
   }
 
+  /** Czy pierwszy w kolejce może wejść jako DRUGI: demo obok jednego dema, przy dość wolnym RAM. */
+  _drugieDlaDema(trzymajacy, now) {
+    if (this.max !== 1 || trzymajacy.length !== 1 || this.rodzaj !== 'demo' || trzymajacy[0].rodzaj !== 'demo') return false;
+    const prog = this.drugieGB;
+    if (!(prog > 0)) return false;
+    const ma = now - Date.parse(trzymajacy[0].od);
+    return this.wolnaGB() >= prog + (ma >= SWIEZY_MS ? 0 : REZERWA_GB);   // nieznany czas (NaN) = świeży
+  }
+
   /** Pod zamkiem: martwe wpisy precz, policz trzymających i bilety przede mną; gdy jest miejsce — bilet → „trzyma”. */
   async _przeglad(bilet) {
     await this._zamek();
@@ -231,13 +321,13 @@ export class KolejkaChrome {
           usun(p);
           continue;
         }
-        if (trzyma) trzymajacy.push({ pid, opis: czytajJson(p)?.opis || '' });
+        if (trzyma) { const j = czytajJson(p); trzymajacy.push({ pid, opis: j?.opis || '', rodzaj: j?.rodzaj || 'sam', od: j?.od }); }
         else czekajacy.push(name);
       }
       czekajacy.sort();
       const przede = Math.max(0, czekajacy.indexOf(basename(bilet)));
       let mam = null;
-      if (trzymajacy.length + przede < this.max) {
+      if (trzymajacy.length + przede < this.max || (przede === 0 && this._drugieDlaDema(trzymajacy, now))) {
         mam = join(this.dir, `trzyma-${this.pid}-${losowe()}.json`);
         renameSync(bilet, mam);
       }

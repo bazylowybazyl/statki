@@ -5,6 +5,7 @@
 // zabudowę swojego poziomu — budowle wielkie tylko na MEGA, kwartały wieżowe od wysokiej; plansza poziomów.
 // Katalog elementów — wymiary planowanych modeli `lz-pz-…` (bez plików GLB).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { POZIOMY_ZABUDOWY, poziomMiejsca, parametryPoziomu, szablonKwartalu } from '../src/game/cityPlan/poziomyZabudowy.js';
@@ -102,7 +103,7 @@ const NAGRANE = cityTargets ? null : JSON.parse(readFileSync(NAGRANIE, 'utf8'), 
 const STOLICA = { nazwa: 'neon stolica z morzem i rzeką', rek: { radiusKm: 9, sea: [0.8, -0.6], rot: 0.35, seed: 417.3, style: 'neon', capital: true, kind: 'ujscie' } };
 const cele = () => (cityTargets ? cityTargets([{ dir: [0, 0, 1], ...STOLICA.rek }], 6000) : structuredClone(NAGRANE[STOLICA.nazwa]));
 
-test('miasto z poziomami: budowle wielkie tylko na MEGA, kwartały wieżowe od wysokiej, kamienice na niskiej i średniej', () => {
+test('miasto z poziomami: budowle wielkie tylko na MEGA, kwartały wieżowe od wysokiej, kamienice na niskiej i średniej', DLUGI, () => {
   const rek = { dir: [0, 0, 1], ...STOLICA.rek };
   const plan = planMiasta(rek, cele());
   const u = ukladMiasta(rek, cele(), { plan, lz: { modele: SPIS } });

@@ -114,7 +114,7 @@ class MiejsceBudowy:
         """Gry testowe innych sesji biorą po 10–16 GB: scena czeka, aż się zmieści. Po `limit` s rusza mimo to, żeby nie stanąć na dobre."""
         t0 = time.time(); zgloszone = False
         while time.time() - t0 < limit:
-            a, b = wolna_pamiec(); gra = any((Path.home() / '.hullfall' / 'kolejka-chrome').glob('trzyma-*.json'))      # gra testowa dopiero rośnie: zostaw jej miejsce
+            a, b = wolna_pamiec(); gra = sum(1 for _ in (Path.home() / '.hullfall' / 'kolejka-chrome').glob('trzyma-*.json'))      # gra testowa dopiero rośnie: zostaw jej miejsce
             if a >= fiz and b >= razem + 5 * gra: return
             if not zgloszone: self.log(f'czekam na pamięć: wolne {a:.1f} GB, z plikiem stronicowania {b:.1f} GB'); zgloszone = True
             time.sleep(3)

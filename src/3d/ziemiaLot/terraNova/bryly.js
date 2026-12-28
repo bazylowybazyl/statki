@@ -450,7 +450,7 @@ export function windy(B, b) {
   }
 }
 
-/** Całość dla gryzu o promieniu b. `look` — wymiary promienia (`createPlantLook`). */
+/** Całość dla gryzu o promieniu b. `look` — wymiary promienia (`BEAM_DEFAULTS`). */
 export function zbudujTerraNova(b, look) {
   const B = new Bryly();
   B.roboty = [];

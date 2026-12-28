@@ -52,7 +52,7 @@ const KADLUB_MIEJSCA = [
   ['wąski mur', 'pelny', (o) => 65 * o.krok, 2000, (l) => [l() * 4000, 6200 + 1500 * l(), 6000 * l() - 5500]],
   ['nabrzeże przy lagunie', 'pelny', (o) => 1005.5 * o.krok, 2500, (l) => [l() * 5000, 2000 * l() - 1000, 2500 * l() - 2400]]
 ];
-test('kadłub: wzór zgadza się z siatką, którą rysuje gra, także przy hali, przerwie na tor i lagunie', async () => {
+test('kadłub: wzór zgadza się z siatką, którą rysuje gra, także przy hali, przerwie na tor i lagunie', DLUGI, async () => {
   const { kadlub } = await import('../scripts/ring21-bryly/swiat.mjs'), { Bvh } = await import('../scripts/ring21-bryly/bvh.mjs');
   for (const planeta of ['Planeta 21', 'Ziemia']) for (const [nazwa, wariant, gdzie, pol, zrodla] of KADLUB_MIEJSCA) {
     // z tunelem kolei pod miastem A szyb klapy otwiera się do jego nawy, a siatka kadłuba pokazuje tam wnętrze: sam szyb porównujemy bez tunelu

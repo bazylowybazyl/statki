@@ -1040,7 +1040,7 @@ test('formowanie/wyciskanie: bilans 0 po każdym podkroku (z prawdziwą komorą,
   assert.equal(line.counters[LIN_LICZNIK.inflow], sim.counters[LICZNIK.delivered] - d0, 'dopływ linii = metal oddany gardzielą co do jednostki');
 });
 
-test('formowanie/wyciskanie: stan taśmy przy F1 w przepływie nominalnym bez zmian (30 × 200 j., 100 j./s; T jak w rundzie 6)', () => {
+test('formowanie/wyciskanie: stan taśmy przy F1 w przepływie nominalnym bez zmian (30 × 200 j., 100 j./s; T jak w rundzie 6)', DLUGI, () => {
   // liczby rundy 6 (RAPORT-koncowy / RAPORT-pasmo): przy Q_nom front stal 2035, miedź 2058; T rdzenia 40 j. przed F1
   // stal 1483, miedź 1081 (± chwila próbkowania plastrów)
   const ref = [{ front: 2035, T: 1483 }, { front: 2058, T: 1081 }];
@@ -2182,7 +2182,7 @@ test('formowanie/czysta stal: tlenek za stacją odzgorzania < 0,005 przy 0,7 / 1
   for (let x = OZ_X0; x < OZ_X1; x += 0.5) assert.ok(descaleProfile(x + 0.5, 334) <= descaleProfile(x, 334) && descaleProfile(x + 0.5, 334) > descaleProfile(x, 334) * 0.8);
 });
 
-test('formowanie/czysta stal: pod osłoną (za strefą stacji) tlenek nie rośnie — bez stacji (A/B) rośnie do noża', () => {
+test('formowanie/czysta stal: pod osłoną (za strefą stacji) tlenek nie rośnie — bez stacji (A/B) rośnie do noża', DLUGI, () => {
   for (const descale of [true, false]) {
     const seen = new Map();
     let grew = 0;

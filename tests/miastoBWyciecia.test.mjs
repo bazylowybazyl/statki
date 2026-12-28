@@ -2,6 +2,7 @@
 // ring jest taki sam jak przedtem. Nad Planetą 21 dawne miasto otacza ją dookoła, a nad dużą Ziemią jest tylko na wyspach przy porcie (`wyspy21.js`),
 // więc przy Palma Nova nie ma żadnego jego domu, zostaje sama płyta. Bez karty. Umowa: docs/nowa-gra/KONTRAKT-miasto-rozrywki-w-grze.md, wzór: tor21Przerwa.test.mjs.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
@@ -113,7 +114,7 @@ test('Przycięty pasaż: tylko właściwa strona płaszczyzny, reszta modelu bez
   assert.ok(Math.abs(najnizej + 20) < 1e-4 && Math.abs(pole - (4 * 100 * 70 + 100 * 100)) < 1, `${najnizej} ${pole}`); assert.ok(w.attributes.color.array.every((v) => Math.abs(v - .5) < 1e-6));
 });
 
-for (const planeta of ['Ziemia', 'Planeta 21']) test(`Ring z miastem (${planeta}): nic z dawnego miasta nie wchodzi w Palma Nova, a poza nią nie brakuje niczego`, { timeout: 240000 }, async (t) => {
+for (const planeta of ['Ziemia', 'Planeta 21']) test(`Ring z miastem (${planeta}): nic z dawnego miasta nie wchodzi w Palma Nova, a poza nią nie brakuje niczego`, { ...DLUGI, timeout: 240000 }, async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => new Response(readFileSync(url)));
   const { U, uklad } = zMiastem(true, false, planeta), wyspy = planeta === 'Ziemia', o = uklad.droga.orbita, { montaz, pula } = uklad.droga, B = o.miastoB, atrapa = { usuwa: () => false, bezMiejsca: () => false, pasaz: () => null, pasPlyty: (a, b, c, d, t) => new Uint8Array(t.length) }, S = uklad.srodekRingu;
   const P = await wczytajPrzesla21(uklad, uniform(new T.Vector3(0, 0, 1)), glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (plik, lod) => glb('ships3d/' + plik + '_lod' + lod));

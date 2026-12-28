@@ -1,6 +1,7 @@
 // Otarcie o burtę kanału na pełnym gazie: mały okręt mieści się w lukach między filarami, więc bez gładkiej ściany (`GLADKA` w `ring/stan.js`) trafiał czołem
 // w następny filar i ginął. Teraz ślizga się po licach filarów, a w lukę wlatuje dalej, gdy leci wolno, bokiem albo pod większym kątem.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { saDaneOkretow } from './helpers/aiScena.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
@@ -20,7 +21,7 @@ function lot(sc, { luk, bok = 800, kurs, v, s = 20, ster = { naprzod: true } }) 
   return Object.assign(W, stan(g));
 }
 
-for (const k of ['jacht-tn', 'custos', 'hasta', 'bellator']) test(`${k}: długi ślizg burtą na pełnym gazie zostawia iskry i kilka blach, a okręt leci dalej`, BEZ, async () => {
+for (const k of ['jacht-tn', 'custos', 'hasta', 'bellator']) test(`${k}: długi ślizg burtą na pełnym gazie zostawia iskry i kilka blach, a okręt leci dalej`, { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const sc = await scenaPrzyRingu(k, w); assert.ok(sc.gracz.model.bodies[0].radius <= GLADKA.promien);
   for (const [luk, kurs] of [[200000, 5], [200000, 8], [200700, 8]]) {
     const L = lot(sc, { luk, kurs, v: 500 }), opis = `${k} ${kurs}° łuk ${luk}: ${JSON.stringify(L)}`;
@@ -29,7 +30,7 @@ for (const k of ['jacht-tn', 'custos', 'hasta', 'bellator']) test(`${k}: długi 
   }
 });
 
-test('Bellator: pod 8° traci 5–15% kadłuba, pod 12° przeżywa w każdym miejscu, a czołem dalej ginie', BEZ, async () => {
+test('Bellator: pod 8° traci 5–15% kadłuba, pod 12° przeżywa w każdym miejscu, a czołem dalej ginie', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const sc = await scenaPrzyRingu('bellator', w);
   for (const luk of [200000, 200700]) { const L = lot(sc, { luk, kurs: 8, v: 500, s: 25 }); assert.ok(L.kadlub >= .85 && L.kadlub <= .96, `${luk}: ${JSON.stringify(L)}`); }
   for (const luk of [200000, 200300, 200700]) { const L = lot(sc, { luk, kurs: 12, v: 500, s: 25 }); assert.ok(!L.zginal && L.kadlub > .75 && L.vMin > 450, `${luk}: ${JSON.stringify(L)}`); }

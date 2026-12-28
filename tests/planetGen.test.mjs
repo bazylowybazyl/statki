@@ -4,6 +4,7 @@
 // raz dla wszystkich planet, tablice per obiekt, rodzaje gry bez zmian), pierścienie.
 // node --test tests/planetGen.test.mjs
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
@@ -155,7 +156,7 @@ test('losowanie z ziarna: strumienie niezależne, zakresy', () => {
   }
 });
 
-test('grafy wypieku: WGSL wszystkich przejść buduje się, graf raz na klucz', () => {
+test('grafy wypieku: WGSL wszystkich przejść buduje się, graf raz na klucz', DLUGI, () => {
   const baker = new PlanetGenBaker(renderer);
   const keys = [...Object.keys(SOLID_TYPES).flatMap((t) => [`field:${t}`, `day:${t}`]), 'relief', 'spec', 'night', 'clouds', 'gas'];
   for (const k of keys) {

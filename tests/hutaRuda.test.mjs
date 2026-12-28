@@ -365,7 +365,7 @@ test('ruda: rudy różnią się kopcem — kolejność kątów jak w tabeli (tyt
   assert.ok(ang[2] > ang[3] + 3 && ang[1] > ang[0] + 1.5 && ang[0] > ang[3], `reguła: tytan ${ang[3].toFixed(1)}°, żelazo ${ang[0].toFixed(1)}°, miedź ${ang[1].toFixed(1)}°, glin ${ang[2].toFixed(1)}°`);
 });
 
-test('ruda: odbiór — krater nad zasuwami, zbocza sypią się ciałami, taśma wiezie wsad do pieca, po uspokojeniu reguła', () => {
+test('ruda: odbiór — krater nad zasuwami, zbocza sypią się ciałami, taśma wiezie wsad do pieca, po uspokojeniu reguła', DLUGI, () => {
   const st = createOreStation({ ore: 0, seed: 7, auto: false, start: 'away' });
   const stock0 = st.counters().bunker;
   assert.equal(stock0, tonsToGrains(ORES[0].initialStock));
@@ -886,7 +886,7 @@ test('ruda: sufit zasieku — kopiec 900 t stromej rudy pod y = 116; głód piec
   assert.ok(top < 116, `wierzchołek w całym cyklu na y = ${top.toFixed(0)}`);
 });
 
-test('ruda: pułapki sterowania z zewnątrz — załadunek przed wezwaniem statku, liczby niepoprawne w order / take, krata pełna po sufit', () => {
+test('ruda: pułapki sterowania z zewnątrz — załadunek przed wezwaniem statku, liczby niepoprawne w order / take, krata pełna po sufit', DLUGI, () => {
   // loadShip() przy statku w drodze, potem pętla statków idzie dalej (ładunek jest przyjmowany, nie blokuje wezwania)
   const st = createOreStation({ ore: 0, seed: 7, start: 'away', shipDelay: 5, initialStock: 200, tune: { minStock: 1e9 } });
   const loaded0 = st.counters().loaded;
@@ -919,7 +919,7 @@ test('ruda: pułapki sterowania z zewnątrz — załadunek przed wezwaniem statk
   assert.equal(g.findRoom(0), 0);
 });
 
-test('ruda: krok KOLEJNEGO stanowiska w tym samym izolacie alokuje najwyżej ok. 100 B (tablice typowane, pule) — rozładunek z odbiorem', async () => {
+test('ruda: krok KOLEJNEGO stanowiska w tym samym izolacie alokuje najwyżej ok. 100 B (tablice typowane, pule) — rozładunek z odbiorem', DLUGI, async () => {
   // W tym procesie testów powstało już wiele stanowisk: domknięcia stanowiska nie są wtedy „jedyne” dla V8 i krok
   // alokuje ok. 70 B (liczby zmiennoprzecinkowe w kontekście domknięcia). Pierwsze stanowisko w izolacie nie alokuje
   // wcale — sprawdza to następny test (tak pracuje demo: jeden worker = jedno stanowisko).

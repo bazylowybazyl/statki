@@ -3,6 +3,7 @@
 // części, flota Terra Novy z obrysu sprite'ów, alfa fizyki, receptura i mocowania, sieć rur (generator, raster,
 // rury ręczne).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -175,7 +176,7 @@ test('lustro: emblemat po drugiej burcie odbity, napis czytelny', () => {
   assert.equal(ex.blocks.get('0,0'), 1, 'blok lustrzany (oś na krawędzi bloków; v1 → pancerz)');
 });
 
-test('alfa fizyki i komórki belek; gotowe projekty bez ostrzeżeń', () => {
+test('alfa fizyki i komórki belek; gotowe projekty bez ostrzeżeń', DLUGI, () => {
   for (const key of HD_PRESET_KEYS) {
     const f = buildHullField(hullDesignPreset(key));
     const a = rasterHullAlpha(f, 1);

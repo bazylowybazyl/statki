@@ -1,5 +1,6 @@
 // Co czuć i słychać przy zderzeniu w ringu: wstrząs w rigu kamery, który nie przestawia celownika, wybór nagrań i pętla ocierania, szczątki rozbitego statku.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { scenaAudio } from './helpers/dzwiekWalki.mjs';
@@ -86,7 +87,7 @@ test('rdzeń: para daje jeden rekord na 0,1 s, mocniejsze uderzenie od razu, okr
   const l = {}; zastosujStyki(l, Z); assert.equal(l.zdarzeniaStyku.length, ZD_STYKU); zastosujStyki(l, Z); assert.equal(l.zdarzeniaStyku, null);
 });
 
-test('prawdziwy taran w fizyce: Atlas w pancernik Marsa daje w migawce jeden rekord na parę i jeden mocny huk', saDaneOkretow ? {} : { skip: 'brak danych okrętów' }, async () => {
+test('prawdziwy taran w fizyce: Atlas w pancernik Marsa daje w migawce jeden rekord na parę i jeden mocny huk', saDaneOkretow ? DLUGI : { skip: 'brak danych okrętów' }, async () => {
   const sc = await scenaAi('atlas', ['pancernik-mars']), g = sc.gracz, s = sluchacz(), O = new Odczucia(s), R = []; sc.kukly[0].ustawPoze(2200, 0, 0, Math.PI / 2, 0, 0, 0);
   g.ustawPoze(0, 0, 0, 0, 400, 0, 0); for (const n in sc.wejscie) sc.wejscie[n] = n === 'naprzod';
   for (let i = 0; i < 420; i++) {

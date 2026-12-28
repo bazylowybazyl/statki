@@ -1,13 +1,14 @@
 // Nowa gra — obrona punktowa: krok wież PD (zagrożenia okrętu, wybór celu wieży z linią ognia, wyprzedzenie, strzał) i test
 // pocisku PD w małe cele bez alokacji w stanie ustalonym (osobny plik — własny proces node, jak `walkaAutomatAlokacje`).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
 
-test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisku w małe cele bez alokacji', BEZ, async () => {
+test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisku w małe cele bez alokacji', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const { NASTAWY_GRY } = await import('../src/okrety-szkielet/walka/bronie.js');
   const { trafienieMalych } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
   const { indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');

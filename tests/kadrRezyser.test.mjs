@@ -1,6 +1,7 @@
 // REŻYSER KADRU W RINGU (`src/gra/stocznia/rezyserRingu.js`): progi miary we wszystkich lotach, dzisiejsza kamera bez zmian po wyłączeniu, celowanie, kółko,
 // Alt, F9, pauza i przełącznik bez skoku, zero śmieci w klatce. Bez karty i bez Chrome. Umowa: docs/nowa-gra/KONTRAKT-rezyser-kadru-ringu.md.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ringMiary } from '../scripts/ring-kadr/ring.mjs';
@@ -65,10 +66,10 @@ for (const id of Object.keys(SCENY)) test(`progi, filmowy: ${id}`, async () => {
   const B = bezStacji(id, await bieg(id, 'filmowy')), W = podsumuj(B, { B240: await bieg(id, 'filmowy', { fps: 240, lekko: true }), baza: await bieg(id, 'wylaczony', { lekko: true }) }), zle = W.ocena.filter((o) => !(WOLNO[id] ?? []).includes(o.prog));
   assert.deepEqual(zle.map((o) => o.slowo), []); assert.ok(B.Z.every((v, i) => Number.isFinite(v) || [Z.wyjscie, Z.droga, Z.drogaPx, Z.okoGry, Z.bliskoGry].includes(i % KOLUMN)), 'same liczby');
 });
-for (const id of ['kanal-700', 'brama-lewo', 'centralny', 'palma', 'korona-zawis']) test(`progi, spokojny: ${id}`, async () => {
+for (const id of ['kanal-700', 'brama-lewo', 'centralny', 'palma', 'korona-zawis']) test(`progi, spokojny: ${id}`, DLUGI, async () => {
   const W = podsumuj(bezStacji(id, await bieg(id, 'spokojny')), { baza: await bieg(id, 'wylaczony', { lekko: true }) }); assert.deepEqual(W.ocena.map((o) => o.slowo), []); assert.ok(W.dodane.wychylenie <= 13.5, `wychylenie ${W.dodane.wychylenie}°`);
 });
-test('reżyser pokazuje więcej niż dzisiejsza kamera i naprawia miejsca, w których ona gubi kurs', async () => {
+test('reżyser pokazuje więcej niż dzisiejsza kamera i naprawia miejsca, w których ona gubi kurs', DLUGI, async () => {
   const w = async (id, v) => podsumuj(await bieg(id, v));
   let zysk = 0; for (const id of ['centralny', 'brama-lewo', 'tunel-r01', 'korona-zawis']) { const a = await w(id, 'wylaczony'), b = await w(id, 'filmowy'); assert.ok(b.miejsca.pokazane >= a.miejsca.pokazane, `${id}: ${a.miejsca.pokazane} → ${b.miejsca.pokazane}%`); zysk += b.miejsca.pokazane - a.miejsca.pokazane; } assert.ok(zysk > 40, `razem ${zysk} punktów`);
   const a = await w('centralny', 'wylaczony'), b = await w('centralny', 'filmowy'); assert.ok(a.kamera.obrot > 100 && b.kamera.obrot < 13 && a.przeswit.blisko < 0 && b.przeswit.blisko > 300, 'Brama miasta A');

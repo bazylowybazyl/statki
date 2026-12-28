@@ -13,8 +13,6 @@
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
 import '../3d/planet3d.assets.js';
-import { HaloRingWorld } from '../game/haloRingWorld.js';
-import { HaloRingGame } from '../3d/haloRing/haloRingGame.js';
 import { createBeltWorld } from '../game/beltWorld.js';
 import { ustawGruboscPasa, GRUBOSC_PASA_GRY } from '../game/beltVolume.js';
 import { createAsteroidBelt } from '../3d/asteroids/asteroidBelt.js';
@@ -42,7 +40,8 @@ export function utworzStanRenderu(uklad) {
 }
 
 /**
- * Start świata. Zwraca { haloWorld, haloRings, beltWorld, belt } — kolejność i opcje jak w demie warp-ped.
+ * Start świata. Zwraca { haloWorld, haloRings, beltWorld, belt } — kolejność i opcje jak w demie warp-ped. Ringi „Halo” mają
+ * tylko planety w skali mapy, więc w układzie dużych planet `haloWorld` i `haloRings` to null, a ich kod się nie wczytuje.
  * postep(tekst) — kurtyna ładowania.
  */
 export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY, portK7Ziemi = true, miastoTN = false } = {}) {
@@ -55,10 +54,15 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   window.AU_IN_WORLD_UNITS = uklad.auInWorldUnits;
   window.initPlanets3D(uklad.planets, uklad.SUN);
   odcinek('planetyMs');
-  postep('ring „Halo” Ziemi…');
   // Ring w skali mapy byłby głęboko pod gruntem Marsa w skali lotu.
-  const haloWorld = new HaloRingWorld({ planets: uklad.planets.filter(p => !p.ladowanie), portK7Ziemi });
-  const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi, miastoTN } } });
+  const wSkaliMapy = uklad.planets.filter(p => !p.ladowanie);
+  let haloWorld = null, haloRings = null;
+  if (wSkaliMapy.length) {
+    postep('ring „Halo” Ziemi…');
+    const [{ HaloRingWorld }, { HaloRingGame }] = await Promise.all([import('../game/haloRingWorld.js'), import('../3d/haloRing/haloRingGame.js')]);
+    haloWorld = new HaloRingWorld({ planets: wSkaliMapy, portK7Ziemi });
+    haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi, miastoTN } } });
+  }
   odcinek('ringSwiatMs');
   postep('pas asteroid (pole, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
@@ -78,8 +82,8 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   odcinek('pasObrazMs');
   await Core3D.warmup.run('pas asteroid: start GPU (asteroidBelt)', () => belt.initGpu());
   odcinek('pasGpuMs');
-  postep(miastoTN ? 'Terra Nova · plan dzielnic i zabudowa ringu Ziemi…' : 'ring „Halo” Ziemi: budowa brył…');
-  const ring = haloRings.showcaseRing('earth');
+  if (haloRings) postep(miastoTN ? 'Terra Nova · plan dzielnic i zabudowa ringu Ziemi…' : 'ring „Halo” Ziemi: budowa brył…');
+  const ring = haloRings?.showcaseRing('earth');
   if (miastoTN && ring && !await ring.ready) throw ring.error || new Error('Błąd budowy Terra Novy');
   let gotowy = !ring;
   if (ring) Promise.resolve(ring.ready).then(() => { gotowy = true; }, () => { gotowy = true; });
@@ -99,8 +103,10 @@ export function klatkaSwiata(sw, cam, dtGry, dtKlatki, nowMs) {
   const z = sw.stan, S = sw.uklad.SUN;
   SimClock.beginRender(1, 1 / 60, dtGry <= 0);
   window.updatePlanets3D(dtGry, cam);
-  sw.haloWorld.frame({ nowMs, gameDt: dtGry, frameDt: dtKlatki, ship: z.ship, sun: S });
-  sw.haloRings.update(dtKlatki, cam, { sun: S, ship: z.ship, gameDt: dtGry, quality: 'high', splitScreen: false });
+  if (sw.haloRings) {
+    sw.haloWorld.frame({ nowMs, gameDt: dtGry, frameDt: dtKlatki, ship: z.ship, sun: S });
+    sw.haloRings.update(dtKlatki, cam, { sun: S, ship: z.ship, gameDt: dtGry, quality: 'high', splitScreen: false });
+  }
   const f = sw._fokus;
   f[0].x = cam.x; f[0].y = cam.y; f[1].x = z.ship.pos.x; f[1].y = z.ship.pos.y;
   sw.beltWorld.frame(dtKlatki, dtGry <= 0, f);

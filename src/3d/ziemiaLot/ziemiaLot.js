@@ -14,7 +14,6 @@ import { nadOtworem } from '../../game/planeta21/ziemiaMiasta.js';
 import { utworzMiasto, wczytajKatalog } from './miasto/miasto3D.js';
 import { wczytajMaszyny } from './zniwiarze/dane.js';
 import { utworzMaszyny } from './zniwiarze/zniwiarze3D.js';
-import { utworzKorek } from './korek.js';
 import { utworzTerraNove } from './terraNova/terraNova.js';
 
 export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
@@ -46,7 +45,7 @@ export async function wczytajPowierzchnie() {
  * core — Core3D; k — ciało { x, y, R, gryz }; globus — `globusLadowania`; orientacja — obrót osie generatora → scena
  * (Quaternion); transformacja — macierz odwrotna; `powierzchnia` — wynik `wczytajPowierzchnie`, bez niej rysują się dawne ruiny; `maski` — wynik `wczytajMaski`, drogi i odkrywki gruntu w barwach globu; `cel` — cel głębi wspólny z innymi planetami gry; `dawnyKorek` — dokłada czarny KOREK do porównania (demo).
  */
-export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek = false, powierzchnia = null, maski = null, cel = core.glebiaPlanety() } = {}) {
+export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek = null, powierzchnia = null, maski = null, cel = core.glebiaPlanety() } = {}) {
   const cialo = globus.cialo, wGen = new Vector3(), sun = new Vector3();
   const gryz = utworzGryz(pole);
   gryz.ustawRozmiar(k.gryz);
@@ -88,7 +87,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
 
   // Wnętrze w architekturze Terra Novy. Czarny KOREK z małej Ziemi tylko w demie, jako drugi styl.
   const style = { terraNova: utworzTerraNove(gryz.uniformy, cialo.uniforms) };
-  if (dawnyKorek) style.korek = utworzKorek(cialo.uniforms);
+  if (dawnyKorek) style.korek = dawnyKorek(cialo.uniforms);
   const elektrownia = new Group();
   for (const s of Object.values(style)) { s.ustawRozmiar(k.gryz); elektrownia.add(s.obiekt); gryz.zamglij(s.obiekt); }
   function ustawStyl(id) {

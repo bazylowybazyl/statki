@@ -2,6 +2,7 @@
 // poza polami celów i działkami, ciągłość pasów ruchu (łączniki na skrzyżowaniach, przejścia na skos), estakady nad
 // przecinanymi drogami z prześwitem, łącznice węzłów. Bez pomiaru czasu ściany.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { planMiasta } from '../src/game/cityPlan/planMiasta.js';
@@ -38,7 +39,7 @@ const odlOdc = (px, py, ax, ay, bx, by) => {
 };
 
 for (const P of PRZYPADKI) {
-  test(`grunt miasta (${P.nazwa}): ten sam wynik dla tego samego planu`, () => {
+  test(`grunt miasta (${P.nazwa}): ten sam wynik dla tego samego planu`, DLUGI, () => {
     const { plan, g } = dla(P);
     const h = gruntMiasta(plan);
     assert.deepEqual(h.liczby, g.liczby);
@@ -87,7 +88,7 @@ for (const P of PRZYPADKI) {
     }
   });
 
-  test(`grunt miasta (${P.nazwa}): jezdnie nie wchodzą na pola celów ani na działki`, () => {
+  test(`grunt miasta (${P.nazwa}): jezdnie nie wchodzą na pola celów ani na działki`, DLUGI, () => {
     const { plan, g } = dla(P);
     const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
     // prostokąt działki bez ulicy brzegowej (siatka gęsta: oczka w położeniach z szerokościami linii) − 0,5 m

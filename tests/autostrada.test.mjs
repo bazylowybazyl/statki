@@ -1,5 +1,6 @@
 // Demo autostrady wokół Ziemi (dema/autostrada/): czysta sieć, ruch i rozmieszczenie infrastruktury — bez GPU.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { zbudujSiec, HW, NODE, DEG, complexes, punktNaSciezce, hubToWorld, worldToHub } from '../dema/autostrada/siec.js';
 import { utworzRuch, FAZA, STAN_SWIATLA, KLASY, HIST } from '../dema/autostrada/ruch.js';
@@ -61,7 +62,7 @@ test('punktNaSciezce: końce i środek', () => {
   assert.ok(Number.isFinite(out.h));
 });
 
-test('ruch: nikt nie przejeżdża linii stopu na czerwonym, kolejka powstaje i się rozładowuje, sygnał wraca', () => {
+test('ruch: nikt nie przejeżdża linii stopu na czerwonym, kolejka powstaje i się rozładowuje, sygnał wraca', DLUGI, () => {
   const ruch = utworzRuch({ ziarno: 11, gestosc: 1 });
   ruch.rozruch();
   for (let i = 0; i < 300; i++) ruch.step();
@@ -88,7 +89,7 @@ test('ruch: nikt nie przejeżdża linii stopu na czerwonym, kolejka powstaje i s
   assert.equal(ruch.atlas.stan, 'dok', 'Atlas gotowy do następnego wylotu');
 });
 
-test('ruch: pół godziny bez zakorkowania, pozy skończone, wszystkie klasy żyją', () => {
+test('ruch: pół godziny bez zakorkowania, pozy skończone, wszystkie klasy żyją', DLUGI, () => {
   const ruch = utworzRuch({ ziarno: 23, gestosc: 1 });
   ruch.rozruch();
   let sumaV = 0;
@@ -115,7 +116,7 @@ test('ruch: pół godziny bez zakorkowania, pozy skończone, wszystkie klasy ży
   assert.ok(ruch.stat.zjazdy > 1000, `zjazdy ${ruch.stat.zjazdy}`);
 });
 
-test('ruch: ciężkie i mega nie wjeżdżają na jezdnię poza pudłem K-7', () => {
+test('ruch: ciężkie i mega nie wjeżdżają na jezdnię poza pudłem K-7', DLUGI, () => {
   const ruch = utworzRuch({ ziarno: 7, gestosc: 0.4, ciezkieNaWezel: 3 });
   ruch.rozruch();
   let ciezkie = 0;
@@ -326,7 +327,7 @@ test('rama: sieć — styki z pasami, wrota w kosmos, węzły na prostych, nic p
   }
 });
 
-test('rama: ruch — prawda sygnału przy wylocie Atlasa ze stoczni, kolejka się rozładowuje, klasy żyją', () => {
+test('rama: ruch — prawda sygnału przy wylocie Atlasa ze stoczni, kolejka się rozładowuje, klasy żyją', DLUGI, () => {
   const siec = zbudujSiecRamy();
   const ruch = utworzRuch({ siec, ziarno: 11, gestosc: 1 });
   ruch.rozruch();

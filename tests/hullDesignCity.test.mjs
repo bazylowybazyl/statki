@@ -3,6 +3,7 @@
 // światła tylko na ścianach, degradacja (zakryty środek / mały okręt = bez miasta). Drednot z pliku (ciągła skorupa
 // z odsłoniętym środkiem wzdłuż osi — warships/dreadnought.js).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { hullDesignPreset } from '../src/game/hullDesign/hullDesignPresets.js';
 import { buildHullField } from '../src/game/hullDesign/hullDesignGeometry.js';
@@ -116,7 +117,7 @@ test('miasto: lustro osi okrętu — bryły i światła w parach (y, −y)', () 
   }
 });
 
-test('miasto: bryły tylko w rowie osi — poza płytami, sylwetką, modułami i wiązkami sieci', () => {
+test('miasto: bryły tylko w rowie osi — poza płytami, sylwetką, modułami i wiązkami sieci', DLUGI, () => {
   const s = ship('dreadnought');
   const { field, board } = s;
   const bg = board.grid;
@@ -216,7 +217,7 @@ test('miasto: wysokość i gęstość z opcji; mapa wysokości zgodna z bryłami
   }
 });
 
-test('miasto: degradacja — mały okręt i drednot bez otwartego rowu nie dostają miasta', () => {
+test('miasto: degradacja — mały okręt i drednot bez otwartego rowu nie dostają miasta', DLUGI, () => {
   for (const key of ['bellator', 'citadella', 'colossus']) {
     const c = city(key);
     assert.equal(c.nBoxes, 0, `${key}: ${c.nBoxes} brył (${c.reason})`);
@@ -249,7 +250,7 @@ test('pole projektu `city`: normalizacja, strażnik edytora, poza kluczem kszta�
   for (const k of HD_PRESET_KEYS) if (k !== 'dreadnought') assert.equal(normalizeHullDesign(hullDesignPreset(k)).city, null, `${k}: bez miasta`);
 });
 
-test('budowa kreatora: etap miasta z płytki ostatniej pełnej budowy = buildHullCity, z pamięci; bez pełnej budowy — puste', async () => {
+test('budowa kreatora: etap miasta z płytki ostatniej pełnej budowy = buildHullCity, z pamięci; bez pełnej budowy — puste', DLUGI, async () => {
   const { createHullDesignBuilder } = await import('../src/game/hullDesign/hullDesignBuild.js');
   const b = createHullDesignBuilder();
   assert.equal(b.city({ variant: 'A' }).nBoxes, 0, 'bez pełnej budowy');

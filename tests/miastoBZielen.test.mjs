@@ -1,6 +1,7 @@
 // Zieleń i życie Palma Nova bez karty: dzielnica ogrodów przy dawnym mieście (granica, aleje, domy) na obu planetach, meble i palmy promenad, spis ludzi,
 // pojazdy bez skoków i zderzeń, listy z oczek wobec wyboru wprost, WGSL w limitach karty, klatka bez śmieci i bez pracy na postoju, obraz z procesora.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
@@ -115,7 +116,7 @@ test('rysunek na atrapie: po rozgrzewce żaden kadr nie tworzy pipeline’u, bud
   w2.gotowe = false; zycie.klatka(o2, 1, w2); assert.ok(zycie.siatki.every((m) => !m.visible) && zycie.stan.rysunki === 0); w2.gotowe = true;
 });
 
-test('obraz z procesora: palma ma pień i zieloną koronę, na promenadzie widać ludzi, w nocy świecą latarnie; ani jednej nieliczby', async () => {
+test('obraz z procesora: palma ma pień i zieloną koronę, na promenadzie widać ludzi, w nocy świecą latarnie; ani jednej nieliczby', DLUGI, async () => {
   const { utworzRysownik } = await import('../scripts/miasto-b/rysownik.mjs'), { cienCialUniforms: C } = await import('../src/3d/slonce/cienCial.js'), R = await utworzRysownik(), g = new T.Group(); g.add(...zycie.siatki.filter((m) => !m.name.endsWith('drzewa')), ...swiaty['Planeta 21'].O.siatki.filter((m) => /grunt/.test(m.name)));
   C.wlaczony.value = 1; C.cialo[0].value.set(0, -5.67e6, 0, 5675000); C.zasieg[0].value.set(1e9, 2e9); C.poswiata.value.set(0, -6.02e6, 0, 5675000); const O = swiaty['Planeta 21'].O;
   const rysuj = async (oko, cel, noc) => { const p = U.rama(...oko, {}), q = U.rama(...cel, {}), cam = new T.PerspectiveCamera(50, 16 / 9, 2, 4e5), d = new T.Vector3(q.x - p.x, q.y - p.y, q.z - p.z).normalize(); cam.up.set(0, 0, 1); cam.position.set(p.x, p.y, p.z); cam.lookAt(q.x, q.y, q.z); cam.updateMatrixWorld(true); W.obrot.value.set(1, 0); W.oko.value.copy(cam.position); W.noc.value = noc; W.czas.value = 7; C.slonce.value.set(...(noc ? [0, -6e7, 0] : [-5e7, 3e7, 0]), 2e5); const o = { x: p.x, y: p.y, z: p.z, px: oko[0], g: oko[1], h: oko[2] }, w = { przod: d.toArray(), fov: 50, aspect: 16 / 9, wiersze: 1080, gotowe: true, noc }; O.klatka(o, 7, w); zycie.klatka(o, 7, w); return R.rysuj({ siatki: [], grupa: g, kamera: cam, szer: 192, wys: 108, watki: 3 }); };

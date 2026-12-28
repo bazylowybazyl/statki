@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles, czekajNaMiejsceChrome, oddajMiejsceChrome } from '../../dema/rdzen-cdp.js';
+import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles, czekajNaMiejsceChrome, oddajMiejsceChrome, pilnujBezczynnosci } from '../../dema/rdzen-cdp.js';
 import { argPortuChrome, czekajNaKarteChrome } from '../../dema/port-chrome.js';
 
 export { startVite, evaluate, sleep, repo };
@@ -31,8 +31,8 @@ export async function startChrome(o = {}) {
   // porzucone profile wcześniejszych przebiegów (ubitych przed zamknięciem) — rdzen-cdp.js, „PROFILE CHROME NARZĘDZI”
   try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `webgpu-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-  // kolejka na cały komputer (dema/kolejka-chrome.js): jeden proces z Chrome narzędzi naraz — każdy Chrome z grą
-  // na WebGPU deklaruje ~10–11 GB; limit HULLFALL_CHROME_MAX (0 = bez kolejki); miejsce oddaje `close()`
+  // kolejka na cały komputer (dema/kolejka-chrome.js): jeden proces z Chrome narzędzi naraz, drugie miejsce tylko dla
+  // dema obok dema; limit HULLFALL_CHROME_MAX (0 = bez kolejki); miejsce oddaje `close()`
   await czekajNaMiejsceChrome(profile);
   mkdirSync(profile, { recursive: true });
   const args = [
@@ -73,6 +73,8 @@ export async function startChrome(o = {}) {
   // inny domyślny (np. 'worker' — narzędzie mierzy grę tak, jak ją widzi gracz).
   const renderDefault = o.renderMode || process.env.HULLFALL_RENDER_DEFAULT || 'off';
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__RENDER_MODE_DEFAULT = ${JSON.stringify(renderDefault)};` });
+  // okno widoczne (headless: false) ktoś ogląda — bez strażnika bezczynności
+  if (o.headless !== false) pilnujBezczynnosci(chrome, ws, cdp, profile);
   return {
     cdp, logs,
     close: () => closeChrome(chrome, ws, profile) // usuwa też profil z %TEMP% (rdzen-cdp.js)

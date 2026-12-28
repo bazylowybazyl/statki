@@ -2,6 +2,7 @@
 // i HP płyt w migawce), bryła z prawdziwych płyt (`src/3d/hologram/poszycie.js`) i materiały hologramu (WGSL w Node).
 // node --test tests/hologramOkretu.test.mjs
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { daneModelu, saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
@@ -23,7 +24,7 @@ function kadlubZeStref(S, WNETRZNOSCI) {
   return Math.max(0, 1 - suma(S.ubytekBelek) / suma(S.sumaBelek) / WNETRZNOSCI.utrataSzkieletu - suma(S.ubytekPlyt) / suma(S.sumaPlyt) / WNETRZNOSCI.utrataPoszycia);
 }
 
-test('strefy: razem dają liczbę KADŁUB — po ostrzale i po odcięciu dziobu; odcięta strefa bez nośności', BEZ, async () => {
+test('strefy: razem dają liczbę KADŁUB — po ostrzale i po odcięciu dziobu; odcięta strefa bez nośności', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const { StrefyKadluba, WNETRZNOSCI, SIATKA_STREF, STREF } = await moduly();
   const sc = await scenaAi('atlas', ['bellator']), ok = sc.gracz;
   sc.wnetrznosci.ustaw(true); sc.krok();

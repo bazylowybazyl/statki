@@ -48,7 +48,7 @@ async function dokuj(k, stacje, starty, planeta) {
   }
 }
 const ZA_BRAMA = [[-3900, 0, 0, 90, 0]], ROZNE = [...ZA_BRAMA, [600, -800, -1300, 0, 0], [2500, 700, -200, 180, 200], [-1500, 0, 900, -100, 0]];
-test('stacja PORT i odcinek M1: Atlas woła platformę zaraz za bramą, siada na niej i rezygnuje, a po drodze nic go nie dotyka', BEZ, () => dokuj('atlas', ['PORT', 'M1'], ZA_BRAMA));
+test('stacja PORT i odcinek M1: Atlas woła platformę zaraz za bramą, siada na niej i rezygnuje, a po drodze nic go nie dotyka', DLUGIE, () => dokuj('atlas', ['PORT', 'M1'], ZA_BRAMA));
 test('to samo Aquilą, jachtem i Custosem na stacji PORT', BEZ, async () => { for (const k of ['supercapital-tn', 'jacht-tn', 'custos']) await dokuj(k, ['PORT'], ZA_BRAMA); });
 test('wszystkie miejsca wsiadania, cztery kadłuby, z różnych stron kanału, także nad Planetą 21', DLUGIE, async () => { for (const k of ['atlas', 'supercapital-tn', 'jacht-tn', 'custos']) { await dokuj(k, ['PORT', 'M1', 'M2', 'M3', 'M4', 'M5'], ROZNE); await dokuj(k, ['PORT', 'M2'], ZA_BRAMA, 'Planeta 21'); } });
 
@@ -66,7 +66,7 @@ async function przejazd(k, id, { powrot = false, planeta } = {}) {
   }
   assert.equal(U.n, 0, `${k}, ${id}: dotknięcia ścian`); assert.ok(caly(sc.gracz), `${k}, ${id}`);
 }
-test('przejazd PORT → Palma Nova → port Atlasem: zjazd, rura, komora, tunel pod miastem, Brama, most i rampa są wolne, a po puszczeniu okręt leci kanałem', BEZ, () => przejazd('atlas', 'PORT', { powrot: true }));
+test('przejazd PORT → Palma Nova → port Atlasem: zjazd, rura, komora, tunel pod miastem, Brama, most i rampa są wolne, a po puszczeniu okręt leci kanałem', DLUGIE, () => przejazd('atlas', 'PORT', { powrot: true }));
 test('to samo jachtem, Custosem i Aquilą, a z odcinków M1…M5 każdym kadłubem na zmianę', DLUGIE, async () => { for (const k of ['jacht-tn', 'custos', 'supercapital-tn']) await przejazd(k, 'PORT', { powrot: true }); for (const [i, id] of ['M1', 'M2', 'M3', 'M4', 'M5'].entries()) for (const k of [['supercapital-tn', 'custos'], ['atlas', 'jacht-tn']][i & 1]) await przejazd(k, id); await przejazd('atlas', 'PORT', { powrot: true, planeta: 'Planeta 21' }); });
 
 test('bramy G, kanał i dok R01 zostały wolne dla Custosa, jachtu, Atlasa i Aquili', BEZ, async () => {
@@ -123,7 +123,7 @@ test('pomosty wind gracza: opuszczony przy okręcie, podniesiony dalej i razem z
   assert.equal(tor.windy, 9); const [a, b] = M2.windy; tor.GDZIE.set([a + 500, NaN, 0]); tor.windyGracza(false); assert.ok(!tor.pomost(nr(a)) && tor.pomost(nr(b))); assert.ok(d(a) > 100 && d(b) < 0); tor.GDZIE.set([a + 500, a, .9]); tor.windyGracza(false); assert.ok(tor.pomost(nr(a)) && d(a) < 0, 'platforma wyjechała'); tor.GDZIE.set([a + 500, NaN, 0]); tor.windyGracza(true); assert.ok(tor.pomost(nr(a)), 'gracz jedzie: wszystkie na górze');
 });
 
-test('pole i obraz kolei: co widać, to zatrzymuje, a w wolnym miejscu nie stoi nic niewidzialnego', async () => {
+test('pole i obraz kolei: co widać, to zatrzymuje, a w wolnym miejscu nie stoi nic niewidzialnego', DLUGI, async () => {
   const { czesciKolei, trojkatyLewej } = await import('../scripts/kolizje21/obrazKolei.mjs'), { losowe, porownaj } = await import('../scripts/kolizje21/porownaj.mjs');
   for (const planeta of TESTY_DLUGIE ? ['Ziemia', 'Planeta 21'] : ['Ziemia']) {
     const w = ring(planeta, { przerwa: true }), P = budowa(w).ring.pole, tor = P.zabudowa.kawalki.find((k) => k.iglica), C = czesciKolei(tor.trasa), los = losowe(planeta.length * 13), K = w.o.krok; tor.GDZIE.set([-14110, NaN, 0]); tor.windyGracza(false);

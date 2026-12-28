@@ -1,9 +1,8 @@
 // Wnętrze gryzu w architekturze Terra Novy: siatka brył, siatka robotów i wiązka z elektrowni. Ten sam zestaw wejść co `utworzKorek`.
 import * as THREE from 'three/webgpu';
-import { createPlantLook } from '../../earthBitePlant.js';
-import { PlantBeam } from '../../earthBitePlantBeam.js';
+import { BEAM_DEFAULTS, PlantBeam } from '../../earthBitePlantBeam.js';
 import { createPlantUniformValues } from '../../earthBitePlantCommon.tsl.js';
-import { hubHeight, plantFrameMatrix, plantZ0 } from '../../earthBitePlantFrame.js';
+import { hubHeight, PLANT_LAKE_GLOW, PLANT_LAYOUT, plantFrameMatrix, plantZ0 } from '../../earthBitePlantFrame.js';
 import { earthBiteVector } from '../../earthBite3D.js';
 import { earthBiteFrame } from '../../earthBiteShape.js';
 import { EARTH_BITE } from '../../../data/earthBite.js';
@@ -16,7 +15,8 @@ import { BETA } from './uklad.js';
 const OBIEG_CZASU = 4096;
 
 export function utworzTerraNove(g, uniformyKuli) {
-  const look = createPlantLook(), rama = plantFrameMatrix(BETA);
+  // wymiary z elektrowni „KOREK” bez jej brył: import earthBitePlant.js wciągał na start gry 5,6 tys. linii
+  const look = { ...PLANT_LAYOUT, ...BEAM_DEFAULTS, lakeGlow: PLANT_LAKE_GLOW }, rama = plantFrameMatrix(BETA);
   const uniformy = { sunPosition: uniformyKuli.sunPosition, uSunShadowRecv: { value: 0 }, uBite: { value: earthBiteVector() }, ...createPlantUniformValues() };
   uniformy.uPlantShape.value.set(plantZ0(BETA), look.lakeGlow, 0, look.corkTopH);
   uniformy.uPlantCork.value.set(look.corkR, look.corkTopH, look.apertureH, look.apertureR);

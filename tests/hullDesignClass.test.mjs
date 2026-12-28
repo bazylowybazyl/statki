@@ -3,6 +3,7 @@
 // gniazda floty TN zgodne z edytorem gniazd gry, kalibracja rdzeni (~20% zapasu), martwe kable
 // przy niedoborze mocy, straż twardych limitów mostka.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { normalizeHullDesign, expandHullDesign, hullDesignMountOf } from '../src/game/hullDesign/hullDesignSchema.js';
 import { buildHullField, sampleHullField } from '../src/game/hullDesign/hullDesignGeometry.js';
@@ -28,7 +29,7 @@ const fieldOf = (key, pipes = false) => {
   return fields.get(k);
 };
 
-test('presety: klasa z decyzji użytkownika (TN, fregata z klocków), reszta z powierzchni; każdy w limitach swojej klasy', () => {
+test('presety: klasa z decyzji użytkownika (TN, fregata z klocków), reszta z powierzchni; każdy w limitach swojej klasy', DLUGI, () => {
   const want = { custos: [1, 1], hasta: [2, 2], bellator: [4, 4], citadella: [5, 5], colossus: [6, 6], klocki: [1, 1] };
   for (const [k, v] of Object.entries(want)) assert.deepEqual(HD_PRESET_CLASS[k], v, k);
   for (const key of HD_PRESET_KEYS) {

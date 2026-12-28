@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ function walk(dir, out = []) {
   return out;
 }
 
-test('stara ekonomia usunięta: pliki i importy', () => {
+test('stara ekonomia usunięta: pliki i importy', DLUGI, () => {
   for (const file of ['src/game/cargoFleet.js', 'src/game/transitController.js']) {
     assert.equal(existsSync(new URL(file, ROOT)), false, `${file} nie wraca`);
   }

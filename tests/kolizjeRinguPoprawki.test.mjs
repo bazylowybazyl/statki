@@ -28,7 +28,7 @@ const przeswit = (sc) => sc.ring.przeswit(sc.gracz).odstep;
 /** Prędkość okrętu w osiach ringu [wzdłuż, w bok] m/s. */
 const rozpedz = (w, ok, wzdluz, bok) => { const b = ok.model.bodies[0], k = naRingu(w, wRingu(w, b.pos).luk).kurs, c = Math.cos(k), s = Math.sin(k); b.vel.x = c * wzdluz - s * bok; b.vel.y = s * wzdluz + c * bok; };
 
-test('puszczony w bryle: w kilka sekund wychodzi z każdej ściany na otwartą przestrzeń, bez rysy i bez steru', BEZ, async () => {
+test('puszczony w bryle: w kilka sekund wychodzi z każdej ściany na otwartą przestrzeń, bez rysy i bez steru', DLUGIE, async () => {
   const w = ring(), burta = [[1200, 0], [1500, 0], [1700, 0], [2600, 0], [900, 90], [1600, 90]].map(([bok, kurs]) => ({ bok, z: -1300, kurs }));
   for (const [k, M] of [['atlas', [...burta, { bok: -1400, z: -1300 }, { bok: -3000, z: -1300 }, { luk: lukDoku(w, LUK), bok: 5000, z: 700 }, { luk: lukDoku(w, LUK), bok: 5000, z: 0 }, { bok: 0, z: -2700 }, { luk: NA_WYSPIE, bok: -9000, z: -400 }]], ['jacht-tn', [{ bok: 1200, z: -1300 }, { bok: 1700, z: -1300, kurs: 40 }, { luk: NA_WYSPIE, bok: -9000, z: -500 }]]]) {
     const sc = await scenaPrzyRingu(k, w);
@@ -79,7 +79,7 @@ test('TRAVEL TO z wnętrza ringu: autopilot najpierw odsuwa okręt, potem go obr
   }
 });
 
-test('dok R01: automat omija mury portu, a rezygnacja w każdej chwili oddaje stery w wolnym miejscu', BEZ, async () => {
+test('dok R01: automat omija mury portu, a rezygnacja w każdej chwili oddaje stery w wolnym miejscu', DLUGIE, async () => {
   const w = ring(), port = w.uklad.punkty.porty.find((q) => q.id === 'R01');
   for (const [k, M] of [['atlas', [[7570, 2050, 950, -90, 3.3], [6500, 1000, 950, -90, 2.3], [-4200, -1500, 0, 90, 1.3]]], ['jacht-tn', [[-990, 0, -900, 0, 2], [7570, 2050, 950, 0, 3.7]]]]) {
     const sc = await scenaPrzyRingu(k, w); sc.naped = utworzNapedSceny(sc); rozkazDoku(sc, 'miejsca', daneDoku(port, w.u)); const m = sc.dok.miejsca[0];
@@ -92,7 +92,7 @@ test('dok R01: automat omija mury portu, a rezygnacja w każdej chwili oddaje st
 });
 
 const naTorze = async (k, ruch) => { const w = ring('Ziemia', { przerwa: true }), sc = await scenaPrzyRingu(k, w, { ruch }); sc.naped = utworzNapedSceny(sc); assert.ok(rozkazToru(sc, 'trasa', daneToru(w.o, w.uklad.srodekRingu, w.u, undefined, 0, true, { pod: 0, pol: 925 })).ok); return { w, sc }; };
-test('stacja kolei: spod szyny i z kieszeni przy Bramie okręt wycofuje się przed jarzma i dopiero stamtąd wlatuje na oś', BEZ, async () => { for (const [k, przeslo, bok, z, kurs] of [['atlas', 157.98, 0, -950, 90], ['jacht-tn', 158.74, -450, -950, 90], ['jacht-tn', 158.36, -1400, 900, -90], ['atlas', 158.74, -450, -950, 0], ['jacht-tn', 159.13, 0, -950, -90]]) {
+test('stacja kolei: spod szyny i z kieszeni przy Bramie okręt wycofuje się przed jarzma i dopiero stamtąd wlatuje na oś', DLUGIE, async () => { for (const [k, przeslo, bok, z, kurs] of [['atlas', 157.98, 0, -950, 90], ['jacht-tn', 158.74, -450, -950, 90], ['jacht-tn', 158.36, -1400, 900, -90], ['atlas', 158.74, -450, -950, 0], ['jacht-tn', 159.13, 0, -950, -90]]) {
   const { w, sc } = await naTorze(k, false), T = sc.tor.T; rozkazToru(sc, 'gracz', { wojskowy: 1, reputacja: 100 }); const p = naRingu(w, przeslo * w.o.krok, bok, z); sc.gracz.ustawPoze(p.x, p.y, z, p.kurs + kurs * Math.PI / 180, 0, 0, 0); kroki(sc, 2); const U = licznik(sc); assert.ok(rozkazToru(sc, 'zamow').ok); Object.assign(sc.tor.st.kol, { wjezdza: () => true, gotowa: () => false });
   let naj = 1e9; const naMiejscu = () => Math.abs(sc.tor.gdzie.s - T.sStart) < 20 && Math.abs(sc.tor.gdzie.y) < 10; for (let i = 0; i < 120 * 60 && !(i > 600 && naMiejscu()); i++) { sc.krok(); U.krok(); if (i % 15 === 0) naj = Math.min(naj, przeswit(sc)); } assert.ok(naj > 4, `${k} ${przeslo}: ${naj.toFixed(0)} m od ściany`); assert.ok(sc.tor.prowadzi && naMiejscu(), `${k} ${przeslo}: ${JSON.stringify(sc.tor.gdzie)}`); rozkazToru(sc, 'rezygnuj'); kroki(sc, 5 * 60, {}, U.krok); assert.equal(U.n, 0, k); assert.ok(caly(sc.gracz), k);
 } });

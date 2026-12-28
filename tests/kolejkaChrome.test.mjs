@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { KolejkaChrome, limitChrome, pidZyje, MARTWY_MS, LIMIT_DOMYSLNY } from '../dema/kolejka-chrome.js';
+import { KolejkaChrome, StraznikBezczynnosci, limitChrome, limitCiszyMs, progDrugiegoGB, pidZyje, MARTWY_MS, LIMIT_DOMYSLNY, DRUGIE_GB, REZERWA_GB } from '../dema/kolejka-chrome.js';
+import { Cdp, potrzebaGB, rodzajPrzebiegu, RAM_GRA_GB, RAM_DEMO_GB } from '../dema/rdzen-cdp.js';
 
 const katalog = () => mkdtempSync(join(tmpdir(), 'kolejka-chrome-test-'));
 const krok = () => new Promise((r) => setImmediate(r));
@@ -36,6 +37,194 @@ test('limit z HULLFALL_CHROME_MAX: domyślnie 1, 0 = bez kolejki, śmieci → do
   assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '0' }), 0);
   assert.equal(limitChrome({ HULLFALL_CHROME_MAX: 'dwa' }), 1);
   assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '-1' }), 1);
+});
+
+test('limit bezczynności z HULLFALL_CHROME_CISZA: domyślnie 60 s, 0 = bez strażnika', () => {
+  assert.equal(limitCiszyMs({}), 60_000);
+  assert.equal(limitCiszyMs({ HULLFALL_CHROME_CISZA: '' }), 60_000);
+  assert.equal(limitCiszyMs({ HULLFALL_CHROME_CISZA: 'x' }), 60_000);
+  assert.equal(limitCiszyMs({ HULLFALL_CHROME_CISZA: '15' }), 15_000);
+  assert.equal(limitCiszyMs({ HULLFALL_CHROME_CISZA: '0' }), 0);
+});
+
+test('strażnik bezczynności: zamyka po limicie i tylko wtedy, gdy ktoś czeka; polecenie liczy od nowa', () => {
+  const stan = { wToku: false, licznik: 3 };
+  let czeka = false, zamkniete = 0;
+  const s = new StraznikBezczynnosci({ stan: () => stan, ktosCzeka: () => czeka, zamknij: () => { zamkniete++; }, limitMs: 60_000, krokMs: 5000 });
+  const tyki = (n) => { for (let i = 0; i < n; i++) s.tyk(); };
+  tyki(40);
+  assert.equal(zamkniete, 0, 'nikt nie czeka — Chrome zostaje');
+  czeka = true; stan.licznik++;
+  tyki(12);   // pierwszy krok widzi nowe polecenie, 11 bez pracy = 55 s
+  assert.equal(zamkniete, 0);
+  stan.licznik++;
+  tyki(12);
+  assert.equal(zamkniete, 0, 'polecenie w ostatniej chwili liczy od nowa');
+  stan.wToku = true;
+  tyki(100);
+  assert.equal(zamkniete, 0, 'długie polecenie w toku to praca');
+  stan.wToku = false;
+  tyki(11);
+  assert.equal(zamkniete, 0);
+  assert.equal(s.tyk(), true);
+  assert.equal(zamkniete, 1);
+});
+
+test('ktosCzeka: widzi cudzy żywy bilet, nie widzi swojego, martwego ani samego trzymającego', async () => {
+  const dir = katalog();
+  try {
+    const a = proces(dir, 801, 1), b = proces(dir, 802, 1);
+    const ma = await a.zajmij();
+    assert.equal(a.ktosCzeka(), false);
+    let mb = null;
+    b.zajmij().then((m) => { mb = m; });
+    await czekajNa(() => pliki(dir, /^czeka-/).length === 1);
+    assert.equal(a.ktosCzeka(), true);
+    assert.equal(b.ktosCzeka(), false, 'własny bilet się nie liczy');
+    zywe.delete(802);
+    assert.equal(a.ktosCzeka(), false, 'martwy proces nie czeka');
+    zywe.add(802);
+    ma.zwolnij();
+    await czekajNa(() => mb !== null);
+    mb.zwolnij();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/** Czeka, aż „proces” na pewno kilka razy przejrzy kolejkę, i mówi, czy wszedł. */
+async function wszedl(kolejka) {
+  const p = kolejka.zajmij();
+  await czekajNa(() => kolejka.trzyma || kolejka.przeglady >= 5);
+  return { ma: kolejka.trzyma, p };
+}
+/** Kolejka licząca przeglądy; `minelo` przesuwa jej zegar (wiek miejsca trzymanego przez inne demo). */
+const licznik = (dir, pid, o) => {
+  const k = proces(dir, pid, 1, o), p = k._przeglad;
+  k.przeglady = 0;
+  k._przeglad = async (b) => { const r = await p.call(k, b); k.przeglady++; return r; };
+  return k;
+};
+const DAWNO = () => Date.now() - 10 * 60_000;
+
+test('drugie miejsce: demo wchodzi obok dema przy 10 GB, trzecie czeka', async () => {
+  const dir = katalog();
+  try {
+    const a = licznik(dir, 901, { rodzaj: 'demo', wolnaGB: () => 12, teraz: DAWNO });
+    const b = licznik(dir, 902, { rodzaj: 'demo', wolnaGB: () => DRUGIE_GB });
+    const c = licznik(dir, 903, { rodzaj: 'demo', wolnaGB: () => 30 });
+    const ma = await wszedl(a), mb = await wszedl(b), mc = await wszedl(c);
+    assert.deepEqual([ma.ma, mb.ma, mc.ma], [true, true, false]);
+    (await ma.p).zwolnij();
+    (await mc.p).zwolnij();   // c wchodzi w miejsce a
+    (await mb.p).zwolnij();
+    assert.equal(pliki(dir, /./).length, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('drugie miejsce: za mało RAM albo próg 0 = czeka; obok świeżego dema trzeba zapasu na jego wczytanie', async () => {
+  for (const [wolne, teraz, drugieGB, ma] of [
+    [DRUGIE_GB - 0.1, DAWNO, undefined, false], [DRUGIE_GB, Date.now, undefined, false],
+    [DRUGIE_GB + REZERWA_GB, Date.now, undefined, true], [30, DAWNO, 0, false]]) {
+    const dir = katalog();
+    try {
+      const a = licznik(dir, 911, { rodzaj: 'demo', teraz }), b = licznik(dir, 912, { rodzaj: 'demo', wolnaGB: () => wolne, drugieGB });
+      const wa = await wszedl(a), wb = await wszedl(b);
+      assert.equal(wb.ma, ma, `wolne ${wolne}, próg ${drugieGB}`);
+      (await wa.p).zwolnij(); (await wb.p).zwolnij();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test('gra i pomiar zawsze same: nie wchodzą obok dema, demo nie wchodzi obok nich ani obok wpisu bez rodzaju', async () => {
+  for (const [r1, r2] of [['demo', 'sam'], ['sam', 'demo'], ['sam', 'sam']]) {
+    const dir = katalog();
+    try {
+      const a = licznik(dir, 921, { rodzaj: r1, teraz: DAWNO }), b = licznik(dir, 922, { rodzaj: r2, wolnaGB: () => 30 });
+      const wa = await wszedl(a), wb = await wszedl(b);
+      assert.equal(wb.ma, false, `${r2} obok ${r1}`);
+      (await wa.p).zwolnij(); (await wb.p).zwolnij();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
+  const dir = katalog();
+  try {
+    zywe.add(931);
+    writeFileSync(join(dir, 'trzyma-931-stary.json'), JSON.stringify({ pid: 931, opis: 'stary kod', od: new Date(DAWNO()).toISOString(), profile: [] }));
+    const b = licznik(dir, 932, { rodzaj: 'demo', wolnaGB: () => 30 }), wb = await wszedl(b);
+    assert.equal(wb.ma, false);
+    zywe.delete(931);
+    (await wb.p).zwolnij();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('demo nie wyprzedza czekającej gry', async () => {
+  const dir = katalog();
+  try {
+    const a = licznik(dir, 941, { rodzaj: 'demo', teraz: DAWNO }), gra = licznik(dir, 942, { rodzaj: 'sam' }), c = licznik(dir, 943, { rodzaj: 'demo', wolnaGB: () => 30, teraz: () => Date.now() + 1000 });
+    const wa = await wszedl(a), wg = await wszedl(gra), wc = await wszedl(c);
+    assert.deepEqual([wg.ma, wc.ma], [false, false]);
+    (await wa.p).zwolnij();
+    const mg = await wg.p;
+    const przed = c.przeglady;
+    await czekajNa(() => c.przeglady >= przed + 5);
+    assert.equal(c.trzyma, false, 'demo czeka, póki gra trwa');
+    mg.zwolnij();
+    (await wc.p).zwolnij();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('progDrugiegoGB: domyślnie 10, 0 = wyłączone', () => {
+  assert.equal(progDrugiegoGB({}), 10);
+  assert.equal(progDrugiegoGB({ HULLFALL_CHROME_DRUGIE_GB: '' }), 10);
+  assert.equal(progDrugiegoGB({ HULLFALL_CHROME_DRUGIE_GB: 'x' }), 10);
+  assert.equal(progDrugiegoGB({ HULLFALL_CHROME_DRUGIE_GB: '0' }), 0);
+  assert.equal(progDrugiegoGB({ HULLFALL_CHROME_DRUGIE_GB: '12' }), 12);
+});
+
+test('rodzajPrzebiegu: demo tylko bez gry i bez pomiaru w kodzie, argumentach i plikach z argumentów', () => {
+  const dir = katalog();
+  try {
+    const plik = (n, t) => { const p = join(dir, n); writeFileSync(p, t); return p; };
+    const D = "// dawny pomiar opisany w komentarzu\nurl = base + '/dema/ladowanie-cytadeli.html'";
+    const demo = plik('zrzuty.mjs', D), czysty = plik('plan-a.mjs', 'export default async () => {}'), mierzy = plik('plan-b.mjs', 'const w = { p95: 3 }');
+    assert.equal(rodzajPrzebiegu([demo, '--przebieg', 'p4'], {}), 'demo');
+    assert.equal(rodzajPrzebiegu([demo, czysty], {}), 'demo');
+    assert.equal(rodzajPrzebiegu([demo, mierzy], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([demo, '--pomiar'], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([plik('a.mjs', D + '\nCore3D.gpuFrameMs')], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([plik('b.mjs', D + "\n'/gra.html'")], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([plik('c-gra.mjs', D)], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([plik('d.mjs', 'bez adresu')], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([join(dir, 'brak.mjs')], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([], {}), 'sam');
+    assert.equal(rodzajPrzebiegu([demo], { HULLFALL_CHROME_RODZAJ: 'sam' }), 'sam');
+    assert.equal(rodzajPrzebiegu([mierzy], { HULLFALL_CHROME_RODZAJ: 'demo' }), 'demo');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Cdp po zerwaniu: polecenia w toku i nowe kończą się błędem z powodem, nie wiszą', async () => {
+  const wyslane = [];
+  const cdp = new Cdp({ addEventListener() {}, send: (t) => wyslane.push(t) });
+  const wToku = cdp.send('Runtime.evaluate');
+  cdp.zerwij('Chrome zamknięte: próba');
+  await assert.rejects(wToku, /Chrome zamknięte: próba/);
+  await assert.rejects(cdp.send('Page.captureScreenshot'), /Chrome zamknięte: próba/);
+  assert.equal(wyslane.length, 1);
+  assert.equal(cdp.pending.size, 0);
+});
+
+test('potrzebaGB: mniej tylko dla skryptu strony dema; gra i niepewne — jak gra', () => {
+  const dir = katalog();
+  try {
+    const plik = (n, t) => { const p = join(dir, n); writeFileSync(p, t); return p; };
+    assert.equal(potrzebaGB(plik('a-demo.mjs', "url = base + '/dema/ladowanie-cytadeli.html'"), {}), RAM_DEMO_GB);
+    assert.equal(potrzebaGB(plik('sesja.mjs', "waitFor(cdp, 'window.__cytadela?.ready || window.__budowa?.ready')"), {}), RAM_DEMO_GB);
+    assert.equal(potrzebaGB(plik('sesja2.mjs', "window.__cytadela?.ready || window.__gra?.gotowa"), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(plik('b.mjs', "import '../../dema/rdzen-cdp.js'; url = base + '/gra.html'"), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(plik('c.mjs', "'/dema/x.html'; '/gra.html'"), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(plik('d-gra.mjs', "'/dema/x.html'"), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(plik('e.mjs', "import '../../dema/rdzen-cdp.js'"), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(join(dir, 'brak.mjs'), {}), RAM_GRA_GB);
+    assert.equal(potrzebaGB(plik('f.mjs', "'/gra.html'"), { HULLFALL_CHROME_RAM: '3' }), 3);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('pidZyje: ten proces żyje, numer 0 i ujemny nie', () => {

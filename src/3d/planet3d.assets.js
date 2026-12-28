@@ -32,7 +32,6 @@ import { resizeRenderTarget } from './renderTargetResize.js';
 import { skyRegionBrightness, stepSkyRegion } from '../game/skyRegion.js';
 import { createEarthBiteMesh, earthBiteUniforms, earthBiteVector, earthBiteCenterIn } from './earthBite3D.js';
 import { EARTH_SPIN, earthSpinAxis, earthSpinBase, earthSpinQuaternion } from './earthSpin.js';
-import { EarthBitePlant, createPlantLook, PLANT_DEFAULTS } from './earthBitePlant.js';
 import { PLANET_MAPS, MOON_MAPS, SMALL_BODY_MAPS } from './planetMaps.js';
 import { MOON_TUNE, JUPITER_MOONS_TUNE, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, moonTuneFor, moonOrbits, moonOrbitSpeed, moonPlaceInto } from './moonOrbit.js';
 import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from './moonSurface.tsl.js';
@@ -65,7 +64,6 @@ import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
 import { osPierscieni, materialZCieniemPierscieni, wpiszCienPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
 import { starSunColors } from './starLook.js';
-import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 import { SlonceNowe } from './slonce/slonceNowe.js';
@@ -785,6 +783,10 @@ function loadTex(path, mapy = null) { const tex = mapy ? mapyPlanet.mapa(mapy, p
 const mapyCiala = (id, polozenie) => jedenSwiatOn() ? mapyPlanet.dodajCialo(id, polozenie) : null;
 
 
+// Elektrownia „KOREK” (earthBitePlant.js) wczytywana na żądanie: null, póki żadna Ziemia nie ma łaty gryzu.
+let elektrownia = null, _elektrowniaKod = null;
+const wczytajElektrownie = () => (_elektrowniaKod ??= import('./earthBitePlant.js').then((m) => (elektrownia = m)));
+
 class DirectPlanet {
     constructor(data) {
         this.data = data; this.name = (data?.name || data?.id || 'earth').toLowerCase();
@@ -920,8 +922,12 @@ class DirectPlanet {
             this.mesh.add(this.pit);
             // Elektrownia „KOREK” w gryzie (earthBitePlant.js): bryły (~0,5 s CPU) buduje rozgrzewka ekranu ładowania —
             // menu (Ziemia z gry nie jest w jego kadrze) nie czeka; bez rejestru rozgrzewki — przy pierwszej klatce.
-            if (this._spinAxis && Core3D.warmup) {
-                Core3D.warmup.add({ name: 'elektrownia KOREK (gryz Ziemi)', objects: () => this._ensurePlant()?.warmupMeshes() ?? [], layer: 6, phase: 'loading' });
+            // Kod elektrowni (8,5 tys. linii) dopiero tutaj: Ziemia nowej gry jest z reguł i nie ma tej łaty.
+            if (this._spinAxis) {
+                const kod = wczytajElektrownie().then(() => {
+                    Core3D.warmup?.add({ name: 'elektrownia KOREK (gryz Ziemi)', objects: () => this._ensurePlant()?.warmupMeshes() ?? [], layer: 6, phase: 'loading' });
+                });
+                Core3D.warmup?.track(kod);
             }
         }
         if (name === 'saturn' && !this.data.pierscienie) {
@@ -1060,7 +1066,10 @@ class DirectPlanet {
         this.basePlanetBloom = 0.2;
         Core3D.scene.add(this.group);
         enablePlanetLayer(this.group);
-        requestGenPlanet(this);
+        // Generator (21 plików) tylko dla układów proceduralnych; rozgrzewka czeka na jego wczytanie i na wypiek.
+        const kod = import('./planetGenGame.js').then(({ requestGenPlanet }) => requestGenPlanet(this));
+        Core3D.warmup?.track(kod);
+        kod.catch((e) => console.error('[planety generatora] wczytanie', e));
     }
     // Ciało po wypieku: uniformy w kształcie DirectPlanet (te same ścieżki update / soczewki / doby), siatki ukryte do
     // końca rozgrzewki (_showGen). Olbrzym z pierścieniami: kula i pierścienie w grupie pochylonej ku kamerze.
@@ -1326,7 +1335,8 @@ class DirectPlanet {
     // z kulą. Ring „Halo” w układzie Ziemi jest równikowy (earthSpin.js), więc przekaźnik odbiornik → ring i liny wind
     // są stałe (attachRing). Warstwa passa ring-planet jak reszta bryły (grupa dostała ją w init przed elektrownią).
     _ensurePlant() {
-        if (this.plant || !this.pit || !this._spinAxis || !this.mesh) return this.plant;
+        if (this.plant || !this.pit || !this._spinAxis || !this.mesh || !elektrownia) return this.plant;
+        const { EarthBitePlant, createPlantLook, PLANT_DEFAULTS } = elektrownia;
         // ring w jednostkach kuli: przy pochyleniu kula jest mniejsza (ringPlanetTiltFit), a ring nie — liny wind
         // i przekaźnik sięgają ringu z promieniem ringInnerR / skala (_fitPlant przebudowuje przy zmianie pochylenia)
         const fit = this._tiltFit > 0 ? this._tiltFit : ringPlanetTiltFitDefault();
@@ -1344,7 +1354,7 @@ class DirectPlanet {
         const plant = this.plant;
         if (!plant || !(fit > 0) || Math.abs((plant._tiltFit || 1) - fit) < 1e-6) return;
         plant._tiltFit = fit;
-        plant.look.ringInnerR = PLANT_DEFAULTS.ringInnerR / fit;
+        plant.look.ringInnerR = elektrownia.PLANT_DEFAULTS.ringInnerR / fit;
         plant.applyLook();
         if (this._spinAxis) plant.attachRing(this._spinAxis);
     }

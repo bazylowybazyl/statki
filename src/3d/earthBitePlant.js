@@ -21,7 +21,7 @@ import * as THREE from 'three/webgpu';
 import { EARTH_BITE } from '../data/earthBite.js';
 import { earthBiteFrame } from './earthBiteShape.js';
 import {
-  PLANT_LAYOUT, plantFrameMatrix, plantZ0, hubHeight, mergeParts, ringPointObject, segmentClearsSphere
+  PLANT_LAKE_GLOW, PLANT_LAYOUT, plantFrameMatrix, plantZ0, hubHeight, mergeParts, ringPointObject, segmentClearsSphere
 } from './earthBitePlantFrame.js';
 import { createPlantUniformValues } from './earthBitePlantCommon.tsl.js';
 import { createPlantMetalMaterial, createPlantFlowMaterial } from './earthBitePlant.tsl.js';
@@ -51,7 +51,7 @@ export const PLANT_DEFAULTS = Object.freeze({
   ...Orbital.HUB_DEFAULTS,
   ...Beam.BEAM_DEFAULTS,
   // światło żaru jeziora na bokach brył; tempo ładowania i oddawania magazynu odbiornika [1/s]
-  lakeGlow: 1.3, relayFade: 1.5, chargeRate: 0.05, dischargeRate: 0.12
+  lakeGlow: PLANT_LAKE_GLOW, relayFade: 1.5, chargeRate: 0.05, dischargeRate: 0.12
 });
 
 /** Okres zawinięcia zegara elektrowni [s]. */

@@ -1,6 +1,7 @@
 // Cienie Słońca na ringu 21: cień rzuca dokładnie to, co stoi w mieście. Lista `rzucajacy21.js` powtarza warunki z `metropolia21.js`,
 // więc test buduje prawdziwe miasto i porównuje adresy, miejsca, obrót, skalę i model każdego budynku wokół oka.
 import { test } from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { ustawElewacjeSwiatla } from '../src/data/kierunekSwiatlaSlonca.js';
 import { OKNA, oknaMapy, ramaSlonca } from '../src/game/slonce/oknaMapy.js';
@@ -86,7 +87,7 @@ test('Cienie Słońca ringu: lista rzucających to budynki miasta — płasko, p
   }
 });
 
-test('Cienie Słońca ringu: długi pasek kolumn przy niskim Słońcu ma wszystkie budynki, także z trzeciego okresu planu', () => {
+test('Cienie Słońca ringu: długi pasek kolumn przy niskim Słońcu ma wszystkie budynki, także z trzeciego okresu planu', DLUGI, () => {
   // Pasek 27,6 km na mapie to na ziemi 36 km przy Słońcu 49° i 55 km przy 30°, a okres planu ma 36,9 km. Wzorzec: ten sam pasek z krótkich odcinków.
   const R = ring(), rama = ramaMiasta21(R.orbita, R.u), { BOK: N, PAS, MARGINES: M } = OKNA, e = 13.5;
   const lista = () => rzucajacy21({ domy: dane.domy, orbita: R.orbita, u: R.u, montaz: null, biblioteka: bibliotekaCienia21(dane.tn2, new Map()) }), A = lista(), B = lista();

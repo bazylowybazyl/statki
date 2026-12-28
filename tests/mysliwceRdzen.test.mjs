@@ -3,6 +3,7 @@
 // dobór celów (cel z namiaru pierwszy), broń przez pulę walki (tarcza, płyty, IFF), kocioł bez „szału”, wrogi nosiciel,
 // styki (skok gracza, reset), migawka do lustra, determinizm.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
 
@@ -68,7 +69,7 @@ test('Z: start z hangarów → ESKORTA → ATAK → POWRÓT i lądowanie wszystk
   assert.equal(M.rozkaz('z'), 1);
 });
 
-test('prześwit: maszyny nie wchodzą w bryłę okrętów (mapa wysokości) — eskorta i atak na Bellatora', BEZ, async () => {
+test('prześwit: maszyny nie wchodzą w bryłę okrętów (mapa wysokości) — eskorta i atak na Bellatora', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const sc = await scenaAi('atlas', []);
   const M = sc.mysliwce, b = wrog(sc, 5000);
   M.rozkaz('z'); kroki(sc, 4);

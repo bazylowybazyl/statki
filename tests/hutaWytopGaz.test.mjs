@@ -496,7 +496,7 @@ test('wytop/gaz: ODCIĄG — okapy widoczne z góry (co najmniej trzy w pełni),
   for (let k = 0; k < 3; k++) assert.ok(oxyRouteLength(k) > route.len - 40 && oxyRouteLength(k) < route.len + 300);
 });
 
-test('wytop/gaz: obraz — materiał wskaźników tlenu buduje się w Node (WGSL bez NaN, ten sam graf = ten sam kod), jedna siatka', async () => {
+test('wytop/gaz: obraz — materiał wskaźników tlenu buduje się w Node (WGSL bez NaN, ten sam graf = ten sam kod), jedna siatka', DLUGI, async () => {
   const THREE = await import('three/webgpu');
   const { createOxygenMesh } = await import('../dema/ring-dzielnice/huta/wytop/odciag.js');
   const { createWytopUniforms } = await import('../dema/ring-dzielnice/huta/wytop/wspolneTSL.js');
@@ -543,7 +543,7 @@ const WEJ = await import('../dema/ring-dzielnice/huta/wytop/gazWejscie.js');
 const GI = POLE.GAZ_IN;
 const gasInput = () => { const a = new Float32Array(POLE.GAZ_IN_N); a[GI.dt] = DT; return a; };
 
-test('wytop/gaz pole: lustra — plama źródła całkuje się do 1, wentylacja sumuje się do zera ze źródłami, wir ma zwrot ziaren, presety × 64', () => {
+test('wytop/gaz pole: lustra — plama źródła całkuje się do 1, wentylacja sumuje się do zera ze źródłami, wir ma zwrot ziaren, presety × 64', DLUGI, () => {
   // kształt plamy: całka po objętości = 1 (masa wstrzyknięta = jednostki rekordu)
   for (const r of [26.4, 45, 90]) {
     const n = 48;
@@ -696,7 +696,7 @@ test('wytop/gaz pole: bryły stałe i strefy (lustra) — ściana, błona, lej, 
   assert.deepEqual({ ring, hood }, POLE.gazZoneCells(P1));
 });
 
-test('wytop/gaz pole: fizyka na małej siatce CPU (16 × 17 × 16) — 0 g: gorący kłąb wisi i obraca się z wirem; grawitacja: wznosi się ≥ 5 komórek; bez NaN', () => {
+test('wytop/gaz pole: fizyka na małej siatce CPU (16 × 17 × 16) — 0 g: gorący kłąb wisi i obraca się z wirem; grawitacja: wznosi się ≥ 5 komórek; bez NaN', DLUGI, () => {
   // 0 g: wir pola pracuje, grawitacji nie ma — środek masy kłębu nie zmienia wysokości o więcej niż komórkę w 2 s
   {
     const inp = gasInput();
@@ -870,7 +870,7 @@ test('wytop/gaz pole: wejście kroku z symulacji — pełny obieg stali: skończ
   assert.ok(an.masa.dym > 0 && an.masa.opar === 0);
 });
 
-test('wytop/gaz: bąbel kąpieli zostawia zmarszczkę na kuli (tylko obraz: bez licznika i bez modów — przebieg symulacji bez zmian)', () => {
+test('wytop/gaz: bąbel kąpieli zostawia zmarszczkę na kuli (tylko obraz: bez licznika i bez modów — przebieg symulacji bez zmian)', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const C = sim.counters;
   while (!(sim.phase === PHASE.FEED && sim.view.stan[STAN.phaseT] > 3)) sim.step(DT);

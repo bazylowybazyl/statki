@@ -2,6 +2,7 @@
 // blokada), wybuch na okręcie, zrzucający bez obrażeń, tarcza zbiera część fali, kula tnąca plazmy, migawka → lustro,
 // powtarzalność.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
 
@@ -39,7 +40,7 @@ test('bomby: front fali rośnie do zasięgu, tor zaczyna się w luku i kończy w
   assert.equal(d[0], 0);
 });
 
-test('Supernova przechodzi przez formację w 3D po zapłonie, oszczędza własny okręt i cel ponad zasięgiem', BEZ, async () => {
+test('Supernova przechodzi przez formację w 3D po zapłonie, oszczędza własny okręt i cel ponad zasięgiem', { ...BEZ, skip: BEZ.skip || DLUGI.skip }, async () => {
   const sc = await scenaAi('bellator');
   sc.wnetrznosci.ustaw(true);
   sc.ustawTarcze(true);

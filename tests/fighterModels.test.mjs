@@ -4,6 +4,7 @@
 // sam materiał i układ atrybutów co bryły zastępcze — jeden pipeline, WGSL w Node), konwersja eksportu (gdy eksport
 // Blendera jest na dysku: klapy zamknięte, lampy po stronach, wynik = plik w repo przy tym samym eksporcie).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -239,7 +240,7 @@ test('partie z modelem na atrapie Core3D: modele zarejestrowane, ten sam materia
 const EKSPORT = [path.join(KORZEN, '.tmp', 'blender', 'male-maszyny-tn', 'eksport'), path.resolve(KORZEN, '..', '..', '.tmp', 'blender', 'male-maszyny-tn', 'eksport')]
   .find((d) => fs.existsSync(path.join(d, 'mysliwiec-a-tn', 'mysliwiec-a-tn.glb')));
 
-test('konwersja eksportu: klapy luku zamknięte, układ kontraktu, wynik = plik w repo przy tym samym eksporcie', { skip: EKSPORT ? false : 'brak eksportu Blendera na dysku' }, async () => {
+test('konwersja eksportu: klapy luku zamknięte, układ kontraktu, wynik = plik w repo przy tym samym eksporcie', { skip: EKSPORT ? DLUGI.skip : 'brak eksportu Blendera na dysku' }, async () => {
   const { MASZYNY, konwertujMaszyne, trojkatyMaszyny, zapiszBin } = await import('../scripts/mysliwce-glb-gry.mjs');
   const { czytajGlb } = await import('../scripts/statki-glb-gry.mjs');
   // bombowiec A: klapy otwarte o 100° w pliku — po zamknięciu leżą w płaszczyźnie spodu luku

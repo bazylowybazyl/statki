@@ -2,6 +2,7 @@
 // hullDesignSystemSlots.js — sloty presetów): rury paliwa zbiornik → reaktor → MAIN / SIDE, kable reaktor → urządzenia,
 // zero wolnych końców, cała szerokość wiązki w sylwetce, symetria i determinizm, koszt generatora.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { normalizeHullDesign, expandHullDesign, HD_MODULES } from '../src/game/hullDesign/hullDesignSchema.js';
 import { buildHullField, sampleHullField } from '../src/game/hullDesign/hullDesignGeometry.js';
@@ -199,7 +200,7 @@ test('sieć: projekt od zera z kompletem systemów (bez lustra), kadłub z czę�
   }
 });
 
-test('sieć ogólna: każdy preset z włączoną siecią (bloki, części, koło, bez lustra) — komplet tras, bez wolnych końców', () => {
+test('sieć ogólna: każdy preset z włączoną siecią (bloki, części, koło, bez lustra) — komplet tras, bez wolnych końców', DLUGI, () => {
   for (const key of HD_PRESET_KEYS) {
     if (key === 'empty') continue;
     const d = hullDesignPreset(key);

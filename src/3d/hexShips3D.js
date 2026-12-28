@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Kadłuby na silniku belek (hullBodies.js). Nazwa modułu z czasów kadłubów heksowych — ścieżkę siatki heksów,
 // płyty pancerza LOD i pulę szczątków GPU usunięto 2026-10-19 razem z silnikiem heksów (destructor.js).
 import { isCanvasSource } from './canvas2d.js';
+import { isEntityHiddenForRender } from './ukrycieEncji.js';
 import { RenderWorld } from '../render/renderWorld.js';
 import { Core3D } from './core3d.js';
 // Stan zasilania okrętu (2026-11-11): kanały świateł z samego stanu i czasu fazy — ta sama funkcja co w grze.
@@ -964,15 +965,8 @@ export function setBeamSkinSuppressor(fn) {
 }
 
 // Mgła wojny (src/game/fogOfWar.js): encja ukryta przed graczem — bez kadłuba, lamp, wież, dysz i cienia, ale
-// siatka ZOSTAJE (jak poza kadrem), żeby okręt na brzegu kręgu wzroku nie przebudowywał skóry. Predykat — gra.
-let entityHiddenTest = null;
-export function setEntityHiddenTest(fn) {
-  entityHiddenTest = typeof fn === 'function' ? fn : null;
-}
-/** Encja ukryta przed graczem (ten sam predykat co kadłub) — efekty przy kadłubie spoza tego modułu (smugi warpa `?warpSW=1`). */
-export function isEntityHiddenForRender(e) {
-  return !!(e && entityHiddenTest && entityHiddenTest(e));
-}
+// siatka ZOSTAJE (jak poza kadrem), żeby okręt na brzegu kręgu wzroku nie przebudowywał skóry. Predykat — ukrycieEncji.js.
+export { setEntityHiddenTest, isEntityHiddenForRender } from './ukrycieEncji.js';
 
 function isBeamHullEntity(entity) {
   const hull = entity?.beamHull;
@@ -1495,7 +1489,7 @@ export function updateHexShips3D(viewCamera, entities = [], cullInfo = null, col
     if (hasBody) validSet.add(entity);
     // kropka soczewki (E2) — skórę i dodatki chowa predykat ukrycia niżej (lensDot ⊂ ukryte)
     if (lensDots && lensDotFlag(entity) && pushEntityLensDot(entity)) lodFrameStats.lensDots++;
-    if (entityHiddenTest && entityHiddenTest(entity)) {
+    if (isEntityHiddenForRender(entity)) {
       entity.__hiddenFromView = true;
       const data = state.entityMeshes.get(entity);
       if (data?.mesh) data.mesh.visible = false;

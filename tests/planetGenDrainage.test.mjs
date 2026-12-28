@@ -1,5 +1,6 @@
 // Spływ wody generatora planet (src/3d/planetGen/planetGenDrainage.js): drzewo rzek do morza, bez pętli i przecięć.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import {
   computeDrainage, drainReceiver, riverMouths, drainFlowDecode, drainFlowEncode, DRAIN_CODE_STEP, DRAIN_JITTER, DRAIN_SEA_K
@@ -139,7 +140,7 @@ function buildQuad(material) {
   return b.fragmentShader;
 }
 
-test('spływ w wypieku: graf pola czyta teksturę spływu, przejście wejścia spływu tylko dla rodzajów z rzekami', () => {
+test('spływ w wypieku: graf pola czyta teksturę spływu, przejście wejścia spływu tylko dla rodzajów z rzekami', DLUGI, () => {
   const baker = new PlanetGenBaker(renderer);
   for (const type of ['terran', 'ocean']) {
     assert.ok(baker.passesFor(type).some(([k, f]) => k === `drain:${type}` && f === 'float'), `${type}: przejście drain`);

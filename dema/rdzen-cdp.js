@@ -2,19 +2,21 @@
 // DevTools Protocol (WebSocket z Node 22, bez zależności). Wzorzec:
 // scripts/halo-ring-shots.mjs. Uruchamiają i sprzątają WŁASNE procesy.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, readdirSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, readdirSync, renameSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { KolejkaChrome, limitChrome } from './kolejka-chrome.js';
+import { KolejkaChrome, StraznikBezczynnosci, limitChrome, limitCiszyMs } from './kolejka-chrome.js';
 import { argPortuChrome, czekajNaKarteChrome } from './port-chrome.js';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// KOLEJKA CHROME NA CAŁY KOMPUTER (dema/kolejka-chrome.js): jeden proces narzędzi z Chrome naraz (HULLFALL_CHROME_MAX).
+// KOLEJKA CHROME NA CAŁY KOMPUTER (dema/kolejka-chrome.js): jeden proces narzędzi z Chrome naraz (HULLFALL_CHROME_MAX),
+// drugi tylko demo obok dema przy 10 GB wolnego RAM (`rodzajPrzebiegu`).
 // Miejsce bierze `czekajNaMiejsceChrome(profil)` przed spawn, oddaje `closeChrome` (albo wyjście procesu). Chrome-sieroty
 // martwego wpisu (node ubity twardo, Chrome został) — ubijane i ich profil precz.
 const _kolejka = new KolejkaChrome({
+  rodzaj: () => rodzajPrzebiegu(),
   sieroty: (profile) => {
     for (const p of killOrphanChromes(profile.filter((p) => PROFIL_RE.test(basename(p)) && existsSync(p)))) {
       try { rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* usunie go sweepStaleProfiles */ }
@@ -36,11 +38,44 @@ export async function czekajNaMiejsceChrome(profile) {
   return m;
 }
 
+const RE_GRA = /gra\.html|__gra\b/, RE_DEMO = /dema\/[\w-]+\.html|__(?:cytadela|budowa|podglad)\b/;
+const RE_POMIAR = /pomiar|wydajno|gpuFrameMs|gpuComputeMs|\bp9[59]\b|\bfps\b/i;
+const _tekst = (plik) => { try { return readFileSync(plik, 'utf8'); } catch { return null; } };
+const _bezKomentarzy = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|\s)\/\/\s.*$/gm, ' ');
+
+/**
+ * Czy przebieg może dzielić komputer z drugim demem: 'demo' albo 'sam'. 'demo' tylko dla skryptu strony dema, który ani w kodzie,
+ * ani w argumentach, ani w plikach podanych w argumentach (plan, scenariusz) nie woła gry i niczego nie mierzy — drugi Chrome
+ * zmienia liczby pomiaru. Niepewne = 'sam'. `HULLFALL_CHROME_RODZAJ` (demo / sam) rozstrzyga ręcznie.
+ */
+export function rodzajPrzebiegu(argv = process.argv.slice(1), env = process.env) {
+  if (env.HULLFALL_CHROME_RODZAJ) return env.HULLFALL_CHROME_RODZAJ === 'demo' ? 'demo' : 'sam';
+  const [skrypt, ...reszta] = argv, t = skrypt ? _tekst(skrypt) : null;
+  if (t === null || /-gra\.mjs$/.test(skrypt) || !RE_DEMO.test(t) || RE_POMIAR.test(argv.join(' '))) return 'sam';
+  const pliki = reszta.filter((a) => /\.(?:mjs|js|json|txt)$/.test(a)).map(_tekst).filter((x) => x !== null);
+  return [t, ...pliki].some((x) => RE_GRA.test(x) || RE_POMIAR.test(_bezKomentarzy(x))) ? 'sam' : 'demo';
+}
+
+/** Wolna pamięć [GB], na którą czeka start Chrome: gra (szczyt ładowania ok. 9, w grze 7), demo (zmierzone 4–4,7). */
+export const RAM_GRA_GB = 8, RAM_DEMO_GB = 5.5;
+/**
+ * Ile wolnej pamięci potrzebuje ten skrypt: `HULLFALL_CHROME_RAM` albo z tekstu skryptu — mniej tylko wtedy, gdy otwiera
+ * stronę dema i nigdzie nie woła gry. Niepewne = jak gra.
+ */
+export function potrzebaGB(skrypt = process.argv[1], env = process.env) {
+  const n = Number(env.HULLFALL_CHROME_RAM);
+  if (n > 0) return n;
+  const t = _tekst(skrypt);
+  if (t === null || RE_GRA.test(t) || /-gra\.mjs$/.test(skrypt)) return RAM_GRA_GB;
+  // adres bywa w pliku poleceń, nie w skrypcie — wtedy demo poznać po zaczepie strony miasta
+  return RE_DEMO.test(t) ? RAM_DEMO_GB : RAM_GRA_GB;
+}
+
 /**
  * Tryb ostrożny (HULLFALL_CHROME_MAX=1): czeka jeszcze na wolną pamięć [GB]: gra brała 11 GB, po odchudzeniu mniej (cel 7). Miejsce już trzyma,
  * dzięki czemu sceny Blendera toru (`blokada.py`) nie startują obok. Po kwadransie rusza mimo to, żeby nie stanąć na dobre.
  */
-async function _pamiec(potrzeba = Number(process.env.HULLFALL_CHROME_RAM) || 8, limitMs = 15 * 60_000) {
+async function _pamiec(potrzeba = potrzebaGB(), limitMs = 15 * 60_000) {
   const t0 = Date.now(), wolne = () => freemem() / 2 ** 30;
   if (wolne() >= potrzeba) return;
   process.stderr.write(`[kolejka Chrome] czekam na pamięć: wolne ${wolne().toFixed(1)} GB, potrzeba ${potrzeba}\n`);
@@ -53,6 +88,38 @@ export function oddajMiejsceChrome(profile) {
   if (!m) return;
   _miejsca.delete(profile);
   m.zwolnij();
+}
+
+// BEZCZYNNY CHROME ODDAJE MIEJSCE: minuta bez poleceń, a ktoś czeka w kolejce → Chrome się zamyka (sesje sterowane plikami
+// trzymały miejsce po ostatnim zrzucie jeszcze 100–240 s). Praca = polecenie CDP w toku albo wysłane oraz `sleep` od
+// `SEN_PRACY_MS` w górę (pomiar, który celowo stoi). Liczy się cały proces: przy dwóch Chrome drugi nie ginie, gdy pracuje
+// pierwszy. HULLFALL_CHROME_CISZA — sekundy, 0 = wyłączone.
+const SEN_PRACY_MS = 5000;
+let _sny = 0, _snyNr = 0;
+/** Połączenia i strażnicy żywych Chrome tego procesu: profil → { cdp, straznik }. */
+const _polaczenia = new Map();
+
+function _stanPracy() {
+  let wToku = _sny > 0, licznik = _snyNr;
+  for (const { cdp } of _polaczenia.values()) { if (cdp.pending.size) wToku = true; licznik += cdp.id; }
+  return { wToku, licznik };
+}
+
+/** Wołane przez `startChrome` po połączeniu; `closeChrome` zdejmuje strażnika. */
+export function pilnujBezczynnosci(chrome, ws, cdp, profile) {
+  if (limitChrome() <= 0 || limitCiszyMs() <= 0) return;
+  const straznik = new StraznikBezczynnosci({
+    stan: _stanPracy,
+    ktosCzeka: () => _kolejka.ktosCzeka(),
+    zamknij: (ms) => {
+      const powod = `Chrome zamknięte: ${Math.round(ms / 1000)} s bez poleceń, a inne sesje czekały w kolejce. Przygotuj polecenia i uruchom narzędzie jeszcze raz.`;
+      process.stderr.write(`[kolejka Chrome] ${powod}\n`);
+      cdp.zerwij(powod);
+      closeChrome(chrome, ws, profile).catch(() => { /* profil usunie sweepStaleProfiles */ });
+    }
+  });
+  _polaczenia.set(profile, { cdp, straznik });
+  straznik.start();
 }
 
 // PROFILE CHROME NARZĘDZI W %TEMP% (2026-12-08: 60 porzuconych profili po 0,4–0,8 GB, ~22 GB na C:). Profil znika
@@ -160,7 +227,11 @@ const CHROME = [
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'
 ].find((p) => existsSync(p));
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => {
+  if (!(ms >= SEN_PRACY_MS)) return new Promise((r) => setTimeout(r, ms));
+  _sny++;
+  return new Promise((r) => setTimeout(() => { _sny--; _snyNr++; r(); }, ms));
+};
 
 export class Cdp {
   constructor(ws) {
@@ -168,6 +239,8 @@ export class Cdp {
     this.id = 0;
     this.pending = new Map();
     this.handlers = [];
+    /** Powód zerwania (Chrome zamknięte przez strażnika) — kolejne polecenia od razu kończą się tym błędem. */
+    this.zerwane = null;
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.id && this.pending.has(msg.id)) {
@@ -181,11 +254,17 @@ export class Cdp {
     });
   }
   send(method, params = {}) {
+    if (this.zerwane) return Promise.reject(new Error(this.zerwane));
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((ok, reject) => this.pending.set(id, { ok, reject }));
   }
   on(fn) { this.handlers.push(fn); }
+  zerwij(powod) {
+    this.zerwane = powod;
+    for (const { reject } of this.pending.values()) reject(new Error(powod));
+    this.pending.clear();
+  }
 }
 
 export async function evaluate(cdp, expression, timeout = 120000) {
@@ -246,6 +325,7 @@ export async function startChrome(o = {}) {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  pilnujBezczynnosci(chrome, ws, cdp, profile);
   return {
     cdp, logs,
     close: () => closeChrome(chrome, ws, profile)
@@ -257,6 +337,8 @@ export async function startChrome(o = {}) {
  * 2026-09-28 w nocy ~1000 porzuconych profili zapełniło dysk C: (harness padł z ENOSPC).
  */
 export async function closeChrome(chrome, ws, profile) {
+  _polaczenia.get(profile)?.straznik.stop();
+  _polaczenia.delete(profile);
   try { ws?.close(); } catch { /* */ }
   const exited = new Promise((ok) => { if (chrome.exitCode !== null || chrome.signalCode !== null) ok(); else chrome.once('exit', ok); });
   // całe drzewo: proces GPU i renderery trzymały pliki profilu po śmierci procesu głównego — rmSync się nie udawał

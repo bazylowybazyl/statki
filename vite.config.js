@@ -11,11 +11,34 @@ const gameVersion = {
   transformIndexHtml: (html) => html.replaceAll('__HULLFALL_VERSION__', pkg.version),
 };
 
+// DEV BEZ MAP ŹRÓDEŁ (2026-12-28, prośba użytkownika „jak ograniczyć wczytywanie kodu”): Vite dokleja do każdego modułu mapę
+// źródeł w base64 — na starcie gry 86 ze 106 MB tekstu, który przeglądarka pobiera i trzyma w pamięci. Kod to zwykły JS,
+// Vite zmienia w nim tylko adresy importów, więc numery wierszy w błędach zgadzają się bez mapy. Odcięcie w odpowiedzi serwera,
+// nie osobną wtyczką z `transform`: lista wtyczek wchodzi do skrótu pamięci zależności (.tmp/vite-deps), a tę dzielą
+// wszystkie serwery z tego folderu. HULLFALL_MAPY=1 zostawia mapy.
+const POCZATEK_MAPY = '\n//# sourceMappingURL=data:';
+export function bezMapy(tresc) {
+  const i = tresc.lastIndexOf(POCZATEK_MAPY);
+  if (i < 0) return tresc;
+  const koniec = tresc.indexOf('\n', i + POCZATEK_MAPY.length);
+  if (koniec >= 0 && koniec !== tresc.length - 1) return tresc;   // to nie ostatni wiersz — napis w kodzie, nie mapa
+  return Buffer.isBuffer(tresc) ? tresc.subarray(0, i + 1) : tresc.slice(0, i + 1);
+}
+function odcinajMapy(req, res, next) {
+  const end = res.end;
+  res.end = function (tresc, ...reszta) {
+    const js = (typeof tresc === 'string' || Buffer.isBuffer(tresc)) && /javascript/.test(String(res.getHeader('Content-Type'))) && !res.hasHeader('Content-Length');
+    return end.call(this, js ? bezMapy(tresc) : tresc, ...reszta);
+  };
+  next();
+}
+
 // /dema bez ukośnika dostawał od Vite grę (fallback na /index.html) —
 // przekierowanie do spisu dem (dema/index.html).
 const demaIndexRedirect = {
   name: 'dema-index-redirect',
   configureServer(server) {
+    if (process.env.HULLFALL_MAPY !== '1') server.middlewares.use(odcinajMapy);
     server.middlewares.use((req, res, next) => {
       if (req.url === '/dema' || req.url.startsWith('/dema?')) {
         res.statusCode = 301;
