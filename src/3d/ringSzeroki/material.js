@@ -12,7 +12,7 @@ import { ILE_JEDN } from '../../game/ringSzeroki/mapa.js';
 import { BOK, L_DO, L_SIATKI_DO, PLAT } from '../../game/ringSzeroki/okna.js';
 import { D_TORU, TUNEL_LADU as T_ } from '../../game/tor21/profilToru.js';
 import { lf, li, l2, torWTerenie } from './terenTSL.js';
-import { przezPowietrze, rozproszenie } from './powietrze.js';
+import { powietrzeOka, przezPowietrze, rozproszenie } from './powietrze.js';
 import { faleLadu, nurtRzeki, swiatloWody } from './woda.js';
 
 const spadek = (od, do_, x) => smoothstep(od, do_, x).oneMinus();
@@ -220,7 +220,10 @@ export function materialLadu(lad, wypiek, tekstury, ocean = null) {
     // Próba z powietrzem: prawdziwe rozproszenie zamiast lekkiego zblednięcia. Wyłączone kosztuje jedno porównanie.
     If(U.powietrze.greaterThan(0), () => {
       const s = rozproszenie({ slup: max(slup, 0), R: V.negate(), slonce, dzien, sp, ziemia: odbite });
-      bezPowietrza.assign(mix(bezPowietrza, wynik.mul(mix(vec3(1), przezPowietrze(sp).mul(1.25), dzien.mul(.75))).mul(s.zostaje).add(s.swiatlo), U.powietrze.mul(wierzch)));
+      const przy = powietrzeOka(U, V.negate(), JED), ile = lf(przy.ponad.mul(przy.wSrodku));
+      const zPowietrzem = wynik.mul(mix(vec3(1), przezPowietrze(sp).mul(1.25), dzien.mul(.75))).mul(s.zostaje).add(s.swiatlo).toVar();
+      zPowietrzem.assign(mix(zPowietrzem, zPowietrzem.mul(przy.zostaje).add(przy.swiatlo), ile));
+      bezPowietrza.assign(mix(bezPowietrza, zPowietrzem, U.powietrze.mul(wierzch)));
     });
     wynik.assign(bezPowietrza);
 

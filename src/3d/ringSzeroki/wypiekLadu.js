@@ -229,7 +229,7 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka, odR
   // Dno wykopu pod torem: ubity żwir z pasem technicznym po obu stronach szyny.
   const odToru = lf(abs(float(D).mul(jednostka).sub(D_TORU)));
   const wylot = float(0).toVar();      // światło z wnętrza tunelu pada na wykop przed portalem
-  If(odToru.lessThan(5000), () => { const w = lf(torWTerenie(jednostka).wTunelu(X)); wylot.assign(exp(min(w, 0).div(1500)).mul(smoothstep(90, -90, w)).mul(smoothstep(4200, 900, odToru)).mul(smoothstep(1300, 300, oczko)).mul(.62)); });
+  If(odToru.lessThan(5000), () => { const w = lf(torWTerenie(jednostka).wTunelu(X)); wylot.assign(exp(min(w, 0).div(1500)).mul(smoothstep(90, -90, w)).mul(smoothstep(4200, 900, odToru)).mul(smoothstep(1300, 300, oczko)).mul(.52)); });
   If(odToru.lessThan(T_.pol + 40), () => {
     const dno = lf(smoothstep(46, 10, abs(h.sub(torWTerenie(jednostka).os(X).add(T_.dno))))), pas = lf(smoothstep(14, 6, abs(odToru.sub(1240)).sub(26)));
     grunt.assign(mix(grunt, mix(vec3(.190, .180, .162).mul(n7.mul(.16).add(n5.mul(.16)).add(1)), vec3(.105, .104, .102), pas), dno));
@@ -249,7 +249,7 @@ function pokrycie({ X, D, h, spad, oczko, k, niebo, zalom, drogi, jednostka, odR
   const slup = mieszanka([.0060, .0215, .0330]).add(mieszanka([.0075, .0270, .0190]).mul(t.div(24).exp())).toVar();
   slup.assign(mix(mieszanka([.0175, .0270, .0165]), slup, k.w));      // rzeka niesie muł
   const wodna = mix(slup, dno, vec3(t.div(2).exp(), t.div(8.5).exp(), t.div(8).exp()).mul(.8));      // czysta woda: czerwień ginie po dwóch metrach, zieleń i błękit po ośmiu
-  const wWodzie = lf(smoothstep(-.6, .6, sd.div(oczko)));
+  const wWodzie = lf(smoothstep(-.6, .6, sd.div(oczko)).mul(mix(k.y.max(.02).pow(.62), 1, k.w)));      // rzeka węższa od oczka barwi je tylko w swojej części
   grunt.assign(mix(grunt, wodna, wWodzie));
   const skalne = lf(max(naSkale.mul(os.krycie.oneMinus()), plaza.mul(.3)).mul(snieg.oneMinus().mul(.7).add(.3)));
   const wynik = vec4(grunt, clamp(skalne.mul(.5).sub(las.mul(os.krycie.oneMinus()).mul(.5)).add(.5), 0, 1).mul(wWodzie.oneMinus()).add(wWodzie.mul(.5)));
