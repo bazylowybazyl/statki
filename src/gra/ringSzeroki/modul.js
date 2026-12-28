@@ -5,12 +5,12 @@ export const modulSzerokiegoRingu = {
   async start(ctx) {
     const ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
-    const [{ utworzLad }, { obrazLadu }, siec, { mapaPodloza }, { osadyLadu }, { wczytajKonstrukcje }] = await Promise.all([
-      import('../../game/ringSzeroki/teren.js'), import('../../3d/ringSzeroki/obraz.js'),
+    const [{ ladKonstrukcji }, { obrazLadu }, siec, { mapaPodloza }, { osadyLadu }, { wczytajKonstrukcje }] = await Promise.all([
+      import('../../game/ringSzeroki/ladKonstrukcji.js'), import('../../3d/ringSzeroki/obraz.js'),
       import('../../game/ringSzeroki/siatka.js'), import('../../../dema/planeta-seamless/podloze.js'),
       import('../../game/ringSzeroki/osady.js'), import('../../3d/ringSzeroki/konstrukcja.js')
     ]);
-    this.lad = utworzLad(ring.plan.orbita);
+    this.lad = ladKonstrukcji(ring.plan.orbita, { obraz: true });
     this.obraz = obrazLadu(ctx.Core3D, this.lad, ring.plan.srodek, siec, mapaPodloza(true), osadyLadu(this.lad));
     this.konstrukcja = await wczytajKonstrukcje(ctx.Core3D, this.lad, ring.plan.srodek);
   },

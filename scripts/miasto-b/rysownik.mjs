@@ -87,7 +87,7 @@ export async function utworzRysownik() {
     }
     return O;
   }
-  async function rysuj({ siatki, kamera, szer = 960, wys = 540, tlo = null, grupa = null, watki = 8 }) {
+  async function rysuj({ siatki, kamera, szer = 960, wys = 540, tlo = null, grupa = null, watki = +(process.env.RYSOWNIK_WATKI ?? 8) }) {
     const scena = new THREE.Scene(), g = grupa ?? new THREE.Group(); if (!grupa) g.add(...siatki); scena.add(g); scena.updateMatrixWorld(true); rysunki.length = 0; renderer.setSize(szer, wys, false); renderer.render(scena, kamera);
     const W = szer, H = wys, n = W * H, glebia = new Float64Array(new SharedArrayBuffer(n * 8)).fill(1e30), siatka = new Uint8Array(new SharedArrayBuffer(n)), trojkat = new Int32Array(new SharedArrayBuffer(n * 4)), dane = [], F = { p: [], m: [], t: [], z: [] }, stat = { siatki: [], trojkaty: 0 }, E = new Float64Array(9);
     for (const { ro, P, O0 } of rysunki) {

@@ -1,26 +1,27 @@
 // Twardy ląd niezależny od opcjonalnych ścian portu oraz od aktualnie wczytanej planety.
 // Grunt planetarny ma tylko jedno dno i mierzy wysokość od środka kuli. Tutaj jeden
 // przekrój ma cztery strony, każda może zatrzymać także burtę lub dach okrętu.
-import { utworzLad } from '../../game/ringSzeroki/teren.js';
+import { ladKonstrukcji } from '../../game/ringSzeroki/ladKonstrukcji.js';
+import { GRODZ_Z } from '../../game/ringSzeroki/konstrukcja.js';
 import { DOL, GORA, LICO, PLECY } from '../../game/ringSzeroki/wymiary.js';
 
 // teren.js: za 35. kilometrem od dolnej krawędzi udział gór jest zerowy,
 // a wysokość wzgórz nie przekracza 1980 m. Granie dochodzą do 7970 m.
 const KONIEC_GOR = 35000, KROK_GRANI = 100;
+// Dolna krawędź lądu: grodź konstrukcji. To, co stoi niżej (dolna ściana), zatrzymuje `konstrukcjaRingu.js`.
+const SPOD = GRODZ_Z - DOL;
 
 export function gruntLadu(k) {
   if (!k) return null;
-  const L = utworzLad(k), q = {}, r = L.r;
-  const luk = new Float64Array(1);
-  function h(s, d) {
-    luk[0] = s;
-    return L.probka(L.przekrojT(luk), d, q).h;
-  }
+  const L = ladKonstrukcji(k), q = {}, r = L.r;
+  const luk = new Float64Array(1), gl = new Float64Array(1), wys = new Float64Array(4);
+  // Wysokość lądu w (luk[0], gl[0]) → wys[nr]. Liczby idą tablicami, bo V8 pakuje ułamki w argumentach i wynikach funkcji.
+  function wysokosc(nr) { wys[nr] = L.probkaT(L.przekrojT(luk), gl, q).h; }
   // Odstęp liczony po osi danej ściany. Dodatni w przestrzeni, zero na powierzchni.
   function odstep(s, bok, z) {
     const p = L.przekroj(s), d = z - DOL;
     const g = L.probka(p, Math.max(0, Math.min(d, p.do)), q).h;
-    return Math.max(LICO - g - bok, bok - PLECY, -d, d - p.do);
+    return Math.max(LICO - g - bok, bok - PLECY, SPOD - d, d - p.do);
   }
 
   function kontakt(ok) {
@@ -49,14 +50,17 @@ export function gruntLadu(k) {
           const pz = l === n ? ob.z1 : ob.z0 + (ob.z1 - ob.z0)*l/n;
           const X = x + R[0]*px + R[1]*py + R[2]*pz, Y = y + R[3]*px + R[4]*py + R[5]*pz;
           const D = a.z + R[6]*px + R[7]*py + R[8]*pz - DOL, B = Math.sqrt(X*X + Y*Y) - r;
-          if (D <= wbicie || D >= GORA - DOL - wbicie || B >= PLECY - wbicie) continue;
+          if (D <= SPOD + wbicie || D >= GORA - DOL - wbicie || B >= PLECY - wbicie) continue;
           if (B <= LICO - (D < KONIEC_GOR ? 8000 : 2000) + wbicie) continue;
-          const S = r * (L.kat - Math.atan2(Y, X)), p = L.przekroj(S);
+          const S = r * (L.kat - Math.atan2(Y, X));
+          luk[0] = S;
+          const p = L.przekrojT(luk);
           if (D >= p.do - wbicie) continue;
-          const w = B - LICO + L.probka(p, D, q).h;
+          gl[0] = D;
+          const w = B - LICO + L.probkaT(p, gl, q).h;
           if (w <= wbicie) continue;
-          wbicie = Math.min(w, PLECY - B, D, p.do - D);
-          strona = wbicie === w ? 0 : wbicie === PLECY - B ? 1 : wbicie === D ? 2 : 3;
+          wbicie = Math.min(w, PLECY - B, D - SPOD, p.do - D);
+          strona = wbicie === w ? 0 : wbicie === PLECY - B ? 1 : wbicie === D - SPOD ? 2 : 3;
           s = S; d = D;
         }
       }
@@ -67,8 +71,14 @@ export function gruntLadu(k) {
     if (strona === 0) {
       // Odsuwamy po promieniu, ale prędkość tracimy tylko w kierunku normalnej stoku.
       a.x -= c * wbicie; a.y -= t * wbicie;
-      const ds = (h(s + 16, d) - h(s - 16, d))/32;
-      nx = -c - t * ds; ny = -t + c * ds; nz = (h(s, d - 16) - h(s, d + 16))/32;
+      gl[0] = d;
+      luk[0] = s + 16; wysokosc(0);
+      luk[0] = s - 16; wysokosc(1);
+      luk[0] = s;
+      gl[0] = d - 16; wysokosc(2);
+      gl[0] = d + 16; wysokosc(3);
+      const ds = (wys[0] - wys[1])/32;
+      nx = -c - t * ds; ny = -t + c * ds; nz = (wys[2] - wys[3])/32;
     } else if (strona === 1) {
       nx = c; ny = t; a.x += c * wbicie; a.y += t * wbicie;
     } else {

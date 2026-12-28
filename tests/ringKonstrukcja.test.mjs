@@ -14,6 +14,7 @@ import { kluczPrzesla, modulyPrzesla } from '../src/game/ringSzeroki/konstrukcja
 import { modulyKonstrukcji } from '../src/game/ringSzeroki/konstrukcjaModuly.js';
 import { TWORZYWA } from '../src/game/ringSzeroki/konstrukcjaTworzywa.js';
 import { ODMIANY_ARKAD, OS_WIRNIKA, RW, odmianaArkady, wyposazenieArkady } from '../src/game/ringSzeroki/konstrukcjaMaszyny.js';
+import { ladKonstrukcji } from '../src/game/ringSzeroki/ladKonstrukcji.js';
 import { zbudujPuleKonstrukcji } from '../src/3d/ringSzeroki/konstrukcjaPula.js';
 import { utworzKonstrukcje } from '../src/3d/ringSzeroki/konstrukcja.js';
 import { ustawTrybCieniCial3D } from '../src/3d/sunShadowMask.js';
@@ -105,6 +106,9 @@ test('Odnoga przejeżdża przez bramę, rogi i podpory z zapasem na największy 
   assert.ok(zbadane > 200, 'za mało punktów przy szynie: ' + zbadane); assert.equal(zle, null);
 });
 
+test('Ląd pod konstrukcją: taras przy ścianie, cofnięta krawędź i spód tylko w obrazie, dalej bez zmian', () => {
+  const G = ladKonstrukcji(o), I = ladKonstrukcji(o, { obraz: true }), p = G.przekroj(3e6), a = G.probka(p, 1000, {}); assert.equal(a.h, 650); assert.ok(a.woda < 0); assert.equal(p.spod, LICO - PLECY); assert.equal(G.punkt(p, 0, 650, {}).z, DOL); const q = I.przekroj(3e6); assert.equal(q.spod, LICO - PLECY + 1000); assert.ok(I.punkt(q, 0, 650, {}).z > DOL + 4000);
+});
 
 ustawTrybCieniCial3D(true); const srodek = { x: 31e6, y: -56e6 }, K = utworzKonstrukcje({ lad: o.ladRingu, srodek, swiatlo });
 const oko = (s, b, z) => { const a = o.ladRingu.kat - s / R.r; return { x: srodek.x + (R.r + b) * Math.cos(a), y: srodek.y + (R.r + b) * Math.sin(a), z }; }, przod = (s, t, b, z) => { const a = o.ladRingu.kat - s / R.r, d = Math.hypot(t, b, z); return [(Math.sin(a) * t + Math.cos(a) * b) / d, (-Math.cos(a) * t + Math.sin(a) * b) / d, z / d]; };
