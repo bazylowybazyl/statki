@@ -89,7 +89,7 @@ export function dach(x, y, px, pk, K, domy, okoX, okoY) {
   const przes = f2(vec2(okoX.mul(c).add(okoY.mul(s)), okoY.mul(c).sub(okoX.mul(s))).clamp(-3, 3).mul(W0)), T = klockiW(q.sub(przes)), D = klockiW(q.sub(przes.mul(.35))), klocek = T.stoi, l2 = T.l2, jestZielen = T.zielen, sciana = f1(D.stoi.mul(T.stoi.oneMinus()).mul(D.zielen.oneMinus()));
   const trawa = f3(vec3(.050, .098, .030).mul(mix(los1(floor(q.div(9))), .5, gdy(px, 9)).mul(.5).add(.75)));
   // z daleka: klocki domów w barwie dzielnicy, jaśniejsze i ciemniejsze, część świeci oknami
-  const daleki = f3(mix(ton.mul(.22), mix(ton.mul(mix(l2.mul(l2), .33, g).mul(1.75).add(.28)), trawa, jestZielen), klocek)); const oswietlony = f1(mix(step(.72, l2).mul(2.6).add(.25), .98, g)).mul(jestZielen.mul(.85).oneMinus()).mul(klocek);
+  const zGory = f1(smoothstep(8, 34, pk)), daleki = f3(mix(ton.mul(zGory.mul(.04).add(.22)), mix(ton.mul(mix(l2.mul(l2), .33, g).mul(zGory.mul(.15).add(1.75)).add(zGory.mul(.12).add(.28))), trawa, jestZielen), klocek)); const oswietlony = f1(mix(step(.72, l2).mul(2.6).add(.25), .98, g)).mul(jestZielen.mul(.85).oneMinus()).mul(klocek);
   // z bliska: chodniki i ogrody pod prawdziwymi domami
   const [a, b] = [pasCo(q.x, 6.5, .4, px), pasCo(q.y, 6.5, .4, px)], bliski = f3(mix(mix(ton, vec3(.16, .158, .152), .55).mul(max(a, b).mul(-.28).add(1)), trawa, f1(mix(step(los1(floor(q.div(KOMORKA)).add(los)), zielen.mul(.8).add(.10)), zielen, gdy(px, KOMORKA)))));
   barwa.assign(mix(daleki, bliski, domy)); daleki.assign(mix(daleki, K.sciana.xyz.mul(.75), sciana)); swieci.assign(K.swiatlo.xyz.mul(oswietlony.mul(1.05).add(sciana.mul(D.l2.mul(2.6).add(.5)))).mul(domy.oneMinus()));

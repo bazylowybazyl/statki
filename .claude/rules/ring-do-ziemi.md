@@ -91,10 +91,15 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
   (`Discard` w `material.js`), bo leży tam posadzka miasta. Dwie powierzchnie jedna nad drugą migotałyby z daleka. Portale toru stoją na ±63 km (`portal` w `miasta.js`), dolna ściana ma przerwę na pięć przęseł (`PRZERWY_SCIANY`).
 - WZÓR WYGLĄDU to obrazy przyjęte przez użytkownika (kadry `obrazAleja`, `obrazPlac`, `obrazDoki`, `obrazPrzeladunek`, `obrazLot` mają te same kamery). Nic, co na nich widać, nie znika bez jego zgody: ogrody z kanałami i złota linia toru
   w alei, plac z kopułą dworca, pylony, grodź z maszynownią pod dokami. Przekrój alei, plac, elewacje i mury tarasów w `dachy.js` i `elewacje.js` to przepisy z `tworzywa_m.py` i `panele.py`. Zmieniasz jedno, sprawdź kadr obok obrazu.
-- ELEWACJE SĄ SPOKOJNE: równa siatka pięter, gładkie pola, okna palą się blokami do 320 m. Losowe pojedyncze okna dały ściany jak z desek i zostały odrzucone. Dom z daleka ma równą poświatę bez wzoru okien.
+- ELEWACJE SĄ SPOKOJNE: ściana jest ciemna i równa, a świecą tylko całe podwójne piętra i pionowe atria między żebrami (`palaWiezy`). Brama ma same piętra, bo w jej ukośnej belce atria łamały się w schodki.
+  Losowe okna i plamy dały ściany jak z desek i zostały odrzucone dwa razy. Domy na tarasach mają ciemniejszy kamień niż mury tarasów (`tonDomu`), inaczej zlewają się w jasny szum. Z ponad 30 km różnice między domami zanikają.
+- DOM Z DALEKA to pudło z piętrami liczonymi w shaderze, od razu za pełnym modelem. Średni model mają tylko domy, które robią sylwetkę (`WYSOKIE`), bez płyt stropów i z jedną barwą ściany: zwykłe uproszczenie robiło z nich strzępy.
+- WODA (`woda.js`) liczy odbicie w pikselu z kierunku patrzenia: brzeg Ziemi z chmurami, nad kanałem tarasy i pylony, na placu kopuła, wieże i bramy. Bez luster, celów i passów. Miejsca pylonów w odbiciu pilnuje test.
 - OBRAZ to cztery rysunki (`src/3d/ringSzeroki/miasto/`): siatka stała z ulicami, tarasami i nabrzeżami (`miastoStale.js`, ta sama z bliska i z orbity), modele z jednej puli kawałkami po 64 trójkąty, pudła domów i najcięższe bryły całego miasta.
-  Dom ma pełny model do 1,5 km, średni do 3,8 km, dalej trzy pudła. Od 11 do 22 km domy ubywają po jednym, każdy przy własnym progu (`ustepuje`), a dach w tym samym tempie dostaje namalowane klocki, więc nie ma linii zasięgu.
+  Dom ma pełny model do 1,5 km, dalej trzy pudła, a wysoki jeszcze średni model do 3,8 km. Gdy kawałków jest za dużo, zasięg pełnych modeli się skraca (`gesto`). Od 11 do 22 km domy ubywają po jednym, każdy przy własnym progu (`ustepuje`), a dach w tym samym tempie dostaje namalowane klocki, więc nie ma linii zasięgu.
   Rysunek ulic na dachu i domy biorą tę samą kratkę (`uliceKwartalu`), nie rozdzielaj ich. Smukły sprzęt i pylony nie zamieniają się w pudła, tylko znikają.
+- GRODŹ KONSTRUKCJI schodzi pod baseny doków (`WIERZCH_GRODZI`, moduły `grodz`, `grodz-od`, `grodz-do`, zderzenia `doGrodzi`), a wysoka zostaje tylko przy kolumnach. Stała wysoka zasłaniała doki belką i zatrzymywała okręty między pirsami.
+- RUCH NAD ALEJĄ jeszcze nie istnieje: statki `ruchRingu21.js` obracają się tylko wokół osi obręczy i lecą wzdłuż obwodu, a aleja biegnie w poprzek.
 - PASY NA DRODZE filtruje się osobno w poprzek i wzdłuż (`posadzka`): pod ostrym kątem piksel jest długi i wąski, a jedna wspólna miara rozlewała złotą linię na pół alei.
 - DZIELNICE mają charakter w `miastoBarwy.js`: barwa ścian i dachów, udział zieleni, światło, wielkość klocka. Z 75 km strona towaru ma być ciemna i ciężka, centrum jasne, strona mieszkań zielona.
 - MODELE domów i statków: `assets/terra-nova/miasto-w/domy.bin` z `scripts/miasto-wojskowe/modele.mjs`, a potem `domy-gry.mjs` (źródła leżą poza gitem). Wieże, hale, pirsy i sprzęt liczy gra w `miastoBryly.js` z tych samych przepisów co Blender.
@@ -105,7 +110,7 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
   Buduje się, gdy worker dostanie mapę lądu. Domy na dachach, suwnice, drzewa i wiadukty nie zatrzymują okrętu.
 - PRZEJAZD ALEJĄ: nad lądem pionem jest promień ku Ziemi, więc okręt leci dziobem także w poprzek ringu. Miejsca startu w F2 („Miasto wojskowe: aleja”, „plac”, „doki”, „z wysoka”) ustawiają go dziobem wzdłuż alei.
 - PODGLĄD BEZ KARTY: `node scripts/ring-teren/obraz.mjs miasto=1 lad=0 kadry=miastoAleja,miastoPlac,miastoDoki szer=1280` (ten sam kod co w grze, kilkanaście sekund na kadr, `lad=1` dolicza grunt dookoła). Plan z góry i sceny Blendera:
-  `scripts/miasto-wojskowe/`, `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`. Testy: `tests/miastoWojsko`, `miastoObraz`, `miastoZderzenia`.
+  `scripts/miasto-wojskowe/`, `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`. Świeża kopia robocza potrzebuje katalogu `dema/budynki-miasta/drzewa-liscie/` (poza gitem), inaczej gra nie wstaje. Testy: `tests/miastoWojsko`, `miastoObraz`, `miastoZderzenia`.
 - W GRZE jednym wejściem do kolejki Chrome: `node scripts/webgpu/ring-teren.mjs --sesja scripts/webgpu/sesje/miasto-wojskowe.txt --out .tmp/miasto-gra` (kadry z czasem karty, starty z F2, lot pod bramami, uderzenie w wieżę, tunel, potoki w klatce).
 
 ## Lot

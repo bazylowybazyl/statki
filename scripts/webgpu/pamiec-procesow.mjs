@@ -1,5 +1,5 @@
 // ILE PAMIĘCI KOMPUTERA BIERZE CAŁA GRA — suma procesów przeglądarki w kilku miejscach gry, z progiem (cel użytkownika: 7 GB).
-//   node scripts/webgpu/pamiec-procesow.mjs [--sceny start,palma,tor,planeta] [--query "pamiecKarty=0"] [--prog 7] [--postoj 20] [--fps 60] [--out .tmp/pamiec-procesow]
+//   node scripts/webgpu/pamiec-procesow.mjs [--sceny start,palma,tor,planeta,miasto] [--query "pamiecKarty=0"] [--prog 7] [--postoj 20] [--fps 60] [--out .tmp/pamiec-procesow]
 // Liczby: „RAM” — zbiór roboczy (pamięć wspólna strony i procesu karty liczona w obu, tak jak dodaje Menedżer zadań w szczegółach), „własna” — ta sama
 // pamięć bez stron wspólnych (kolumna „Pamięć” Menedżera zadań), „prywatna” — obiecana przez system, w procesie karty razem z pamięcią karty.
 // „wspólna” to bufory przesyłowe Chrome: rosną do największej liczby bajtów w drodze naraz i nigdy nie maleją (src/3d/pamiecKarty.js).
@@ -71,6 +71,8 @@ const pion = (() => { const m = new Float64Array(9); osieGlobu(195 * Math.PI / 1
 export const SCENY = {
   start: 'return 1',
   palma: 'await h.miastoB.postaw(6000, -2160, 419); await h.runFrames(300); return h.stats().klatka.rysunki',
+  // plac miasta wojskowego: domy dochodzą z workera, więc scena stoi, gdy przestaną przybywać
+  miasto: `h.przelaczniki.ustaw('podejscieC', 'MIASTO_PLAC'); await h.runFrames(60); let ile = -1; for (let i = 0; i < 60; i++) { await h.runFrames(20); const k = h.ringSzeroki.miasto().kwartaly; if (k === ile) break; ile = k; } return h.ringSzeroki.miasto()`,
   tor: `await h.tor.start(); if (h.tor.trasa().sRozjazdu) await h.tor.kierunek('zjazd'); h.ustaw({ pauza: false }); await h.runFrames(30); h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] });
     const t0 = performance.now(); let jechal = false; while (performance.now() - t0 < 100000) { await h.runFrames(10); const S = h.wnetrze.fiz.torStan; if (S?.trzyma) jechal = true; else if (jechal) break; } return { jechal, s: Math.round((performance.now() - t0) / 1000) }`,
   planeta: `const R = h.kule().find((k) => k.id === 'earth').R; await h.ustawGracza('earth', ${pion.map((v) => `${v} * (R - 610000)`).join(', ')}); await h.runFrames(300); return h.stats().klatka.rysunki`
