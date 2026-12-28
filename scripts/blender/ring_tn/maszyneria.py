@@ -12,7 +12,7 @@ from tworzywa import *
 TYL, SPOD, WIERZCH = -147.0, -5.6, 1.9                 # ściana tylna, dno (ku Ziemi) i strop komory
 OS = np.array([-2.15, -148.75]); RW = .66              # oś (b, z) i promień rury wirnika
 FILAR = ZEBRO / 7                                      # filary stoją w (i + ½)·FILAR, więc światła między nimi mają środek w całkowitych wielokrotnościach
-# Na dwudziestu przęsłach od klamry do klamry: K węzeł klamry, A cewki i zasilanie, B koła, C naciągi, D reaktory. Sąsiednie arkady zawsze się różnią.
+# Na dwudziestu przęsłach od klamry do klamry: K generator tarczy w stopie klamry, A cewki i zasilanie, B koła, C naciągi, D reaktory. Sąsiednie arkady zawsze się różnią.
 ODMIANY = 'KCADBACBDACBDCBACDBK'
 odmiana = lambda i: ODMIANY[i % 20]
 X, Bk, Zt = np.eye(3)
@@ -85,8 +85,8 @@ def komora(B, det, bez_lamp=()):
     n = 14; kr = ZEBRO / n; dr = np.array([(-150.45, WIERZCH - .18), *[q for q in zaokr([(-150.45, WIERZCH - .18), (TYL - .22, WIERZCH - .18), (TYL - .22, SPOD + .18), (-150.45, SPOD + .18)], .55, 4)[0][5:15]], (-150.45, SPOD + .18)])
     for i in range(n):
         x = (i + .5) * kr; C = np.array([[x, b, z] for z, b in dr]); T = norm(np.gradient(C, axis=0)); V = np.cross(T, X); B.ksztalt(C, np.repeat(X[None], len(C), 0), V, [(-.17, -.20), (.17, -.20), (.17, -.12), (.06, -.10), (.06, .12), (.17, .14), (.17, .22), (-.17, .22), (-.17, .14), (-.06, .12), (-.06, -.10), (-.17, -.12)], GRAFIT)
-        for b, z in ((WIERZCH - .10, -149.0), (SPOD + .10, -149.0)): B.pudlo((x - kr * .36, b - .05, z - .09), (x + kr * .36, b + .05, z + .09), ROBOCZA) if i % 2 else None      # światła w głębi komory, za maszynami
-        if det and i not in bez_lamp: lampa(B, x + kr * .22, x + kr * .78, WIERZCH - .42, -150.20); lampa(B, x + kr * .34, x + kr * .66, SPOD + .40, -150.05)
+        for b, z in ((WIERZCH - .10, -149.0), (SPOD + .10, -149.0)): B.pudlo((x - kr * .36, b - .05, z - .07), (x + kr * .36, b + .05, z + .07), ROBOCZA) if i % 2 else None      # światła w głębi komory, za maszynami
+        if det and i not in bez_lamp: [B.pudlo((x + kr * q - .045, b - .02, z - .03), (x + kr * q + .045, b + .02, z + .03), LAMPA) for q in (.2, .35, .5, .65, .8) for b, z in ((WIERZCH - .42, -150.20), (SPOD + .40, -150.05))]
         if det == 2:
             for q, r, mt in ((.26, .10, RURA), (.40, .06, MIEDZ), (.52, .13, RURA), (.70, .06, MIEDZ)): xx = x + kr * q; przewod(B, [[xx, SPOD + .5, TYL - .16], [xx, -4.0, TYL - .16], [xx + (.12 if i % 2 else 0), -2.4, TYL - .16], [xx, .2, TYL - .16], [xx, WIERZCH - .5, TYL - .16]], r, mt, 8, 9)
     for b, z, r in ((-4.75, -147.42, .20), (.95, -147.42, .20), (-4.25, -147.36, .11)): B.rura([[0, b, z], [ZEBRO, b, z]], r, RURA, 14 if det else 6)
@@ -96,6 +96,23 @@ def komora(B, det, bez_lamp=()):
     if det == 2:
         for b, z in ((-4.55, -149.95), (.62, -150.15)): kratownica(B, (0, b, z), (ZEBRO, b, z), .15, .011, METAL, Bk, .21); B.pudlo((0, b + .082, z - .12), (ZEBRO, b + .094, z + .12), GRAFIT)
         for i in range(4): x = (i + .5) * ZEBRO / 4 + 1.05; kratownica(B, (x, -4.5, -150.05), (x, .6, -150.12), .12, .009, METAL, X, .17)
+
+
+def drobnica(B, det):
+    """Miara wielkości: drobne światła wzdłuż pomostów, drabiny na wręgach, wózki serwisowe."""
+    if det < 2: return
+    for b, z in ((-4.55 + .115, -150.075), (.62 + .115, -150.275)):
+        for i in range(84): x = (i + .5) * ZEBRO / 84; B.pudlo((x - .012, b - .012, z - .012), (x + .012, b + .012, z + .012), DROBNA)
+        for i in range(168): x = (i + .5) * ZEBRO / 168; belka(B, (x, b - .02, z + .005), (x, b + .055, z + .005), .006, .006, ZLOTO, X)
+        for h in (.030, .055): B.rura([[0, b + h, z + .005], [ZEBRO, b + h, z + .005]], .0035, ZLOTO, 4)
+    for i in range(7):
+        x = (i + .5) * FILAR + .34
+        for q in (-.028, .028): B.rura([[x + q, SPOD + .3, -150.36], [x + q, WIERZCH - .3, -150.36]], .005, METAL, 4)
+        for k in range(110): y = SPOD + .35 + k * .062; belka(B, (x - .028, y, -150.36), (x + .028, y, -150.36), .005, .005, METAL, Bk)
+        for k in range(9): y = SPOD + .7 + k * .78; B.pudlo((x + .055, y, -150.375), (x + .077, y + .022, -150.353), DROBNA)
+    for x, b, z in ((3.1, -4.42, -149.95), (9.6, .75, -150.15), (17.9, -4.42, -149.95), (24.4, .75, -150.15), (13.2, 1.74, -149.75)):
+        B.pudlo((x - .13, b, z - .045), (x + .13, b + .035, z + .045), GRAFIT); B.pudlo((x - .11, b + .035, z - .04), (x + .02, b + .10, z + .04), ZLOTO); B.pudlo((x + .03, b + .035, z - .035), (x + .115, b + .085, z + .035), PORC)
+        for q in (-.135, .135): B.pudlo((x + q - .008, b + .04, z - .03), (x + q + .008, b + .055, z + .03), DROBNA)
 
 
 def suwnica(B, x, det):
@@ -195,20 +212,56 @@ def reaktory(B, det):
             przewod(B, [[x + zn * .85, -3.4, -150.38], [x + zn * 1.35, -3.4, -150.3], [x + zn * 2.1, -3.4, -150.28]], .13, MIEDZ, 12); przewod(B, [[x + zn * .85, -.8, -150.38], [x + zn * 1.35, -.72, -150.3], [x + zn * 2.1, -.65, -150.28]], .13, RURA, 12)
 
 
-def wezel(B, x, det):
-    """Klamra przecina wirnik: podwójne jarzmo na rurze i cztery porcelanowe zastrzały wychodzą przez arkadę do pasa klamry."""
-    C = np.array([x, *OS]); m = 72 if det == 2 else 32
-    for q in (-.82, .82): obrecz(B, x + q, det, R=1.55, w=.66, jarzma=12, impuls=True)
-    B.toczenie(C, X, [(1.30, -.42), (1.72, -.36), (1.80, -.20), (1.80, .20), (1.72, .36), (1.30, .42)], [ZLOTO, PORC_C, PORC, PORC_C, ZLOTO], m)
-    for zb in (-1, 1):
-        for zx in (-1, 1): P0 = C + [zx * .55, zb * 1.15, -1.05]; P1 = np.array([x + zx * 1.25, -1.75 + zb * 1.05, -153.55]); belka(B, P0, P1, .62, .50, PORC, X, .95, .72); belka(B, L3(P0, P1, .16), L3(P0, P1, .22), .74, .62, ZLOTO, X); belka(B, L3(P0, P1, .80), L3(P0, P1, .86), 1.02, .80, ZLOTO, X)
-        walec(B, C + [-1.0, zb * 1.35, -1.15], C + [1.0, zb * 1.35, -1.15], .24, ZLOTO, 20)
-    for zx in (-1, 1): belka(B, (x + zx * 1.15, -2.6, -152.2), (x + zx * 1.15, -.9, -152.2), .32, .30, METAL, X)
+GEN_B, GEN_X = -2.62, 3 * FILAR                        # oś generatora: obok stopy klamry, pośrodku najwyższego światła arkady, żeby pas klamry go nie zasłaniał
+
+
+def generator(B, x, det, ku=-1):
+    """GENERATOR TARCZY przy stopie klamry (`ku` — po której stronie stoi pas): stos pięciu tarcz na rurze wirnika. Trzy stoją i niosą cewki, dwie się obracają. Szyny biorą prąd
+    z obręczy na wirniku, kondensatory go gromadzą, ramię mocy oddaje do pasa klamry, skąd przewód biegnie po łuku do głowic."""
+    m = {2: 120, 1: 56, 0: 20}[det]; C = np.array([x, GEN_B, 0.0]); W = np.array([x, *OS]); K = lambda a: np.array([np.cos(a), np.sin(a), 0.0]); t = lambda prof, mat, k=m: B.toczenie(C, Zt, prof, mat, k)
+    for q in (-1.15, 1.15): obrecz(B, x + q, det, R=1.50, w=.78, jarzma=12, impuls=q > 0)                      # odbiór mocy z wirnika
+    t([(.95, -149.30), (1.35, -149.45), (1.35, -149.85), (1.05, -150.0), (.86, -150.0), (.86, -153.30), (1.16, -153.36), (1.10, -153.62), (.72, -153.86), (0, -153.92)], [GRAFIT, ZLOTO, METAL, GRAFIT, MIEDZ, ZLOTO, PORC, PORC, METAL])      # słup prądowy z głowicą
+    kon = np.array([x + ku * (GEN_X - 9.62), GEN_B - .25, -155.15]); G = krzywa(np.array([C + [0, 0, -153.55], C + [ku * .15, 0, -154.35], C + [ku * 1.15, -.10, -155.0], kon]), 26 if det == 2 else 12); B.rura(G, .60, PORC, 32 if det == 2 else 14)
+    for t0 in (.18, .42, .66, .90): i = int(t0 * (len(G) - 1)); walec(B, G[i], G[i] + norm(G[min(i + 1, len(G) - 1)] - G[i - 1]) * .16, .70, ZLOTO, 32 if det == 2 else 14)
+    B.toczenie(kon, X * ku, [(.60, -.34), (.98, -.26), (1.06, -.12), (1.06, .10), (.60, .10)], [ZLOTO, METAL, ZLOTO, METAL], 40 if det == 2 else 16)      # kołnierz na boku pasa klamry
+    for b in (-.86, .86): przewod(B, [C + [0, b * .9, -153.35], C + [ku * .25, b, -154.3], C + [ku * 1.2, b, -154.95], kon + [-ku * .1, b, 0]], .17, MIEDZ, 14, 22)
+    if det: [t([(.86, z), (1.02, z - .03), (1.02, z - .07), (.86, z - .10)], PORC, m // 2) for z in np.arange(-150.55, -153.2, -.70)]
+    for i, (z0, R, stoi) in enumerate(((-150.02, 2.90, True), (-150.72, 2.58, False), (-151.40, 2.90, True), (-152.10, 2.58, False), (-152.78, 2.90, True))):
+        z1 = z0 - (.46 if stoi else .40); r = 1.12
+        if stoi:
+            t([(r, z0), (R - .10, z0), (R, z0 - .08), (R, z1 + .08), (R - .10, z1), (r, z1), (r, z0)], [METAL, ZLOTO, PORC, ZLOTO, METAL, GRAFIT]); t([(R - .34, z1 - .012), (R - .30, z1 - .012)], CICHA if det else ZLOTO)
+            if not det: continue
+            il = 24
+            for k in range(il):                                                                                 # cewki na czole stojana
+                d = K(2 * PI * k / il); P = C + d * 2.10 + [0, 0, z1]; s = np.cross(Zt, d); belka(B, P - d * .46, P + d * .30, .30, .20, MIEDZ if k % 4 else METAL, s); belka(B, P - d * .52 , P - d * .40, .38, .28, ZLOTO, s); belka(B, P + d * .28, P + d * .38, .38, .28, METAL, s)
+                if det == 2: walec(B, P + d * .55 - Zt * .02, P + d * .55 - Zt * .06, .045, ZLOTO, 8)
+            if det == 2:                                                                                        # obejście dookoła wieńca: barierka i światła mówią, jak to jest wielkie
+                t([(R + .02, z0 - .20), (R + .16, z0 - .20), (R + .16, z0 - .215), (R + .02, z0 - .215)], GRAFIT)
+                for k in range(180): d = K(2 * PI * k / 180); belka(B, C + d * (R + .155) + [0, 0, z0 - .20], C + d * (R + .155) + [0, 0, z0 - .13], .006, .006, ZLOTO, d)
+                t([(R + .152, z0 - .132), (R + .160, z0 - .132), (R + .160, z0 - .124), (R + .152, z0 - .124), (R + .152, z0 - .132)], ZLOTO)
+                for k in range(40): q = C + K(2 * PI * (k + .5) / 40) * (R + .03) + [0, 0, z0 - .30]; B.pudlo(q - .011, q + .011, DROBNA)
+        else:
+            t([(r, z0), (R - .06, z0), (R, z0 - .06), (R, z1 + .06), (R - .06, z1), (r, z1), (r, z0)], [GRAFIT, ZLOTO, WIRNIK, ZLOTO, GRAFIT, GRAFIT])
+            for k in range(30 if det else 0): d = K(2 * PI * (k + .5) / 30); P = C + d * (R - .02) + [0, 0, (z0 + z1) / 2]; belka(B, P - d * .20, P + d * .07, .22, .30, ZLOTO if k % 5 == 0 else METAL, Zt)
+        t([(R - .60, z0 + .06), (R - .56, z0 + .06)], IMPULS if i == 2 else STRUMIEN)
+    if not det: return
+    for a in (.62, PI - .62, PI + .62, -.62):                                                                   # wsporniki stojanów do warg i dna komory
+        d = K(a); belka(B, C + d * 3.04 + [0, 0, -149.6], C + d * 3.04 + [0, 0, -153.3], .34, .30, PORC, d); belka(B, C + d * 3.04 + [0, 0, -149.7], (x + d[0] * 4.1, WIERZCH - .1 if d[1] > 0 else SPOD + .1, -148.6), .42, .36, METAL, Zt)
+        # wysięgnik z reflektorem: oświetla czoło stosu, sam jest osłonięty od zewnątrz
+        g = C + d * 3.04; belka(B, g + [0, 0, -153.2], g + [0, 0, -154.7], .16, .16, GRAFIT, d); belka(B, g + [0, 0, -154.62], C + d * 2.55 + [0, 0, -154.85], .54, .12, ZLOTO, np.cross(Zt, d)); q = C + d * 2.66 + [0, 0, -154.74]; B.pudlo(q - [.24, .24, .02], q + [.24, .24, .02], ROBOCZA)
+        for z0 in (-150.25, -151.63, -153.01): belka(B, C + d * 2.76 + [0, 0, z0], C + d * 3.18 + [0, 0, z0], .44, .30, ZLOTO, Zt)
+    for zx in (-1, 1):                                                                                          # szyny zasilania z obręczy na stojany, kondensatory, chłodzenie
+        for j, b in enumerate((-1.30, -1.85, -2.40, -2.95)):
+            przewod(B, [W + [zx * 1.55, b - OS[0], -.90], [x + zx * 2.6, b, -149.85], [x + zx * 3.20, b, -150.6], [x + zx * 3.20, b, -152.2], [x + zx * 2.86, b, -152.98]], .13, MIEDZ, 14, 26)
+            if det == 2: [walec(B, np.array([x + zx * 3.20, b, z]) + Zt * .05, np.array([x + zx * 3.20, b, z]) - Zt * .05, .19, PORC, 14) for z in (-150.7, -151.3, -151.9)]
+        for k in range(5):
+            for b in (.95, -4.95): P = np.array([x + zx * (3.80 + k * .56), b, -150.15]); s = 1 if b > 0 else -1; B.toczenie(P, -Bk * s, [(.23, -.55), (.23, .62), (.17, .70), (.09, .72), (.13, .78), (.08, .82), (.12, .87), (.06, .92), (0, .95)], [METAL, ZLOTO, GRAFIT, PORC, PORC, PORC, PORC, ZLOTO], 20); przewod(B, [P - Bk * s * .93, P - Bk * s * 1.12 - X * zx * .28, P - Bk * s * .93 - X * zx * .56], .035, MIEDZ, 8)
+        for b in (1.30, -5.15): B.rura([[x + zx * 3.1, b, -149.4], [x + zx * 7.0, b, -149.4]], .22, RURA, 18)
 
 
 def zbuduj(typ, det=2, lustro=False):
     """`lustro` — węzeł klamry przy dalszym końcu przęsła (przęsło przed klamrą)."""
-    B = Bufor(); wirnik(B, det); komora(B, det)
+    B = Bufor(); wirnik(B, det); komora(B, det); drobnica(B, det)
     if det == 0:
         for k in range(1, 7): obrecz(B, k * FILAR, 0)
         return B
@@ -223,6 +276,6 @@ def zbuduj(typ, det=2, lustro=False):
         for k in (.35, 6.65): obrecz(B, k * FILAR, det)
     elif typ == 'C': naciagi(B, det); [obrecz(B, k * FILAR, det, impuls=k == 2) for k in (1, 2, 5, 6)]
     elif typ == 'D': reaktory(B, det); [obrecz(B, x * FILAR, det, impuls=x == 1.5) for x in (.4, 1.5, 3.0, 4.0, 5.5, 6.6)]
-    elif typ == 'K': x0 = ZEBRO - 7.3 if lustro else 7.3; wezel(B, x0, det); [obrecz(B, k * FILAR, det, impuls=k == 4) for k in range(1, 7) if abs(k * FILAR - x0) > 2.6]
+    elif typ == 'K': x0 = ZEBRO - GEN_X if lustro else GEN_X; generator(B, x0, det, 1 if lustro else -1); [obrecz(B, k * FILAR, det) for k in range(1, 7) if abs(k * FILAR - x0) > 3.4]
     if typ != 'K': sterownia(B)
     return B

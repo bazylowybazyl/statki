@@ -4,7 +4,7 @@ import bpy
 from mathutils import Matrix
 import bryly as B
 from bryly import PI
-import klamra, brzeg, plecy, port, modele, maszyneria
+import klamra, brzeg, plecy, port, modele, maszyneria, emitery
 from miara import *
 from tworzywa import *
 
@@ -60,7 +60,7 @@ class Ring:
             elif 2075 < s < 2445:                                                                     # klamra pod odnogą: oba pasy wypuszczają własne rogi
                 for zn in (-1, 1): self.postaw(('wrota', dz), lambda: plecy.wrota(dz), s + zn * 5.4, 0, TOR_Z)
             br = abs(sr - S_BRAMY) < 1
-            wz = 7.3 if n == 0 else ZEBRO - 7.3 if n == 19 else None; self.postaw(('brzeg', d, br, wz), lambda: brzeg.zbuduj(d, br, wz), s)
+            wz = maszyneria.GEN_X if n == 0 else ZEBRO - maszyneria.GEN_X if n == 19 else None; self.postaw(('brzeg', d, br, wz), lambda: brzeg.zbuduj(d, br, wz), s)
             o = maszyneria.odmiana(n); lus = n == 19; self.postaw(('maszyny', o, d, lus), lambda: maszyneria.zbuduj(o, d, lus), s)
             self.kolumna(s, dz)
         self.kolumna(KLAMRA_S0 + i1 * ZEBRO, 0)
@@ -68,6 +68,7 @@ class Ring:
         for s in sk:
             d = self.det(s, (240.0, 900.0)); o = self.postaw(('klamra', d), lambda: klamra.zbuduj(d), s)
             if abs(s - z0) > 1500: self.dalekie.append(o)
+            if d: self.postaw(('głowice', d), lambda: emitery.na_klamrze(d), s)
         self.skorupa(KLAMRA_S0 + i1 * ZEBRO, KLAMRA_S0 + i0 * ZEBRO + OBWOD, 900); self.port(port_szczegol)
         if i0 * ZEBRO + KLAMRA_S0 < S_BRAMY < i1 * ZEBRO + KLAMRA_S0: 
             self.postaw(('wachlarz', 1), lambda: brzeg.wachlarz(1), S_BRAMY); Q = np.array([[0, 0, -1.0], [0, 1.0, 0], [1.0, 0, 0]])
