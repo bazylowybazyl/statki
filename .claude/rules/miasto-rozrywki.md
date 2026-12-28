@@ -103,6 +103,7 @@ paths:
   tego przeliczenia kończy wodę w połowie mgły.
 - SŁUP WODY w ramieniu to materiał Kurtyny z czasem lotu rosnącym ku górze: strugi same wędrują w stronę misy. Nie dokłada rysunku ani pipeline'u.
 - WARGA MISY leży niżej niż lustro tylko pośrodku. Tor wody musi najpierw wyjść przed jej lico (20 m), inaczej pierwsze sto metrów Welonu chowa się w misie.
+- Z DALEKA (od 60 km) znikają bryły miasta, a woda laguny nie. Nad Ziemią spadająca woda gaśnie razem z nimi (`welonBezMisy`), inaczej Welon wisiałby sam.
 - WIRNIKI stoją na liście ruchomych (`utworzWirniki`, `ruchome.js`). Lewa pompa ma własny, odbity model, bo łopatki muszą patrzeć w stronę obrotu.
 - ZDERZENIA: siatka `DAL_B` jest wspólna dla obu planet i źródła nie zna, pyta o nie osobno `doZrodla` w `rozrywka21.js`. Kamera ma kapsuły (`utworzOdZrodla`).
   Pole lotu `bryly.bin` (tylko przy wyłączonych kolizjach) źródła nie zna.

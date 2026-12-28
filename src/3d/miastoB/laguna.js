@@ -3,7 +3,7 @@
 import { czytajWarstwe, odczytajMorze, drzewoKafli, przytnijGrunt } from '../../game/miastoB/morzeDane.js';
 import { malujPrzejscie, szerokoscSkarpy } from '../../game/miastoB/przejscie.js';
 import { ludzieNaTarasach, spiszLudzi } from '../../game/miastoB/tlum.js';
-import { maZrodloWelonu } from '../../game/miastoB/welon.js';
+import { maZrodloWelonu, welonBezMisy } from '../../game/miastoB/welon.js';
 import { rozstawZycie } from '../../game/miastoB/zycie.js';
 import { mapyGruntu, mipmapy, wzoryMorza } from './morzeTekstury.js';
 import { renderGroup, uniform } from 'three/tsl';
@@ -85,7 +85,7 @@ export async function wczytajLagune({ uklad, W, ctx = null, zestaw = brylyZestaw
     klatka(oko, czas, widok) {
       if (!widok.gotowe) { grunt.ukryj(); spad.ukryj(); parasole.ukryj(); drzewa?.ukryj(); slady.ukryj(); wzgorza.ukryj(); stan.rysunki = 0; return; }
       if (hologramy === null && ++klatek % 30 === 1) hologramy = odbiciaHologramow(); O.S.klatka(); O.faza.value = czas / okresSkladow % 1;
-      grunt.klatka(oko, widok); spad.klatka(oko, widok); slady.klatka(oko, czas, widok); wzgorza.klatka(oko, widok); parasole.klatka(oko, widok); drzewa?.klatka(oko, widok); stan.drzewa = drzewa?.stan.trojkaty ?? 0;
+      grunt.klatka(oko, widok); if (welon && welonBezMisy(widok.odleglosc)) spad.ukryj(); else spad.klatka(oko, widok); slady.klatka(oko, czas, widok); wzgorza.klatka(oko, widok); parasole.klatka(oko, widok); drzewa?.klatka(oko, widok); stan.drzewa = drzewa?.stan.trojkaty ?? 0;
       stan.trojkaty = grunt.stan.trojkaty + spad.stan.trojkaty + parasole.stan.trojkaty + stan.drzewa + (slady.stan.rysunki ? slady.stan.trojkaty : 0) + (wzgorza.stan.rysunki ? wzgorza.stan.trojkaty : 0); stan.rysunki = grunt.stan.rysunki + spad.stan.rysunki + parasole.stan.rysunki + slady.stan.rysunki + wzgorza.stan.rysunki + (drzewa?.stan.rysunki ?? 0); stan.instancje = grunt.stan.instancje; stan.kafli = grunt.stan.kafli;
     },
     /** Po rozgrzewce: mapy, wzory i siatki o stałym kształcie zostają tylko na karcie. Procesor czyta dalej samą odległość od brzegu. → bajty. */

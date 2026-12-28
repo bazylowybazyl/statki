@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { KATALOG, plikiZKatalogu, ukladTestowy } from '../scripts/miastoB-scena.mjs';
 import { nowaPoza } from '../src/game/miastoB/park.js';
-import { maZrodloWelonu, modelZrodla, utworzOdZrodla, utworzWirniki } from '../src/game/miastoB/welon.js';
+import { maZrodloWelonu, modelZrodla, utworzOdZrodla, utworzWirniki, welonBezMisy } from '../src/game/miastoB/welon.js';
 import { odczytajRozrywke21, utworzRozrywke21 } from '../src/game/ringStocznia/bryly21/rozrywka21.js';
 import { ustawEgzemplarze } from '../src/3d/miastoB/zestawListy.js';
 import { daneMorza } from '../src/3d/miastoB/laguna.js';
@@ -20,7 +20,7 @@ const zrodlo = Z.modele.filter((m) => modelZrodla(m.id)), dane = odczytajRozrywk
 const lokalnie = (x, y, h) => { const [a, b] = J.spadek.bok, [c, d] = J.spadek.wglab, p = J.spadek.p.at(-1), g = 125; return [p[0] + c * g + a * x + c * y, p[1] + d * g + b * x + d * y, h]; };
 
 test('Źródło stoi tylko nad dużą Ziemią i mieści się w budżecie', () => {
-  assert.ok(maZrodloWelonu(ziemia.orbita) && !maZrodloWelonu(p21.orbita) && !maZrodloWelonu(null)); assert.equal(zrodlo.length, 9);
+  assert.ok(maZrodloWelonu(ziemia.orbita) && !maZrodloWelonu(p21.orbita) && !maZrodloWelonu(null)); assert.equal(zrodlo.length, 9); assert.ok(welonBezMisy(60000) && !welonBezMisy(59999) && !welonBezMisy(undefined), 'z daleka woda znika razem z misą');
   const ile = (U) => { const E = ustawEgzemplarze(Z.modele, Z.miejsca, U), w = [0, 0, 0, 0]; for (let i = 0; i < E.n; i++) { const m = Z.modele[E.model[i]]; if (modelZrodla(m.id)) { w[3]++; for (let p = 0; p < 3; p++) w[p] += m.trojkaty[p]; } } return [w, E.n]; };
   const [w, n] = ile(ziemia), [w21, n21] = ile(p21); assert.deepEqual(w21, [0, 0, 0, 0]); assert.equal(n - n21, 24); assert.equal(w[3], 24); assert.ok(w[0] <= 60000 && w[1] <= 26000 && w[2] <= 5500, String(w));
 });

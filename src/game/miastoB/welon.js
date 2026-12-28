@@ -4,10 +4,15 @@
 //
 // Kształt: `scripts/blender/tor21/miasto-b/welon/ksztalt.py`. Liczby dla gry (`welon.json`) zapisuje stamtąd `zestaw.py zapisz`.
 
+import { ZASIEG_MIASTA } from './uklad.js';
+
 /** Czy Welon nad tym ringiem ma własne źródło: tak, gdy ring ma szeroki ląd, a miasto płaskie wyspy bez dachu. */
 export const maZrodloWelonu = (orbita) => !!orbita?.ladRingu;
 /** Czy to model źródła: nad Planetą 21 takich egzemplarzy nie ma. */
 export const modelZrodla = (id) => id.startsWith('welon_');
+
+/** Bryły miasta znikają 60 km od niego, a woda nie. Nad Planetą 21 Welon ma wtedy za sobą dach, tutaj zostałby sam w powietrzu, więc gaśnie razem z misą. */
+export const welonBezMisy = (odleglosc) => odleglosc >= ZASIEG_MIASTA;
 
 const TAU = 2 * Math.PI;
 /**
