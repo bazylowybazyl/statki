@@ -62,13 +62,13 @@ const SUFITY = {
   'import:src/game/olbrzymy/profil.js': 4, // 2026-12-23 gazowe olbrzymy (src/3d/olbrzymy): profil chmur to czysta tabela liczb wspólna z panelem i testami, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringSzeroki/okna.js': 5, // 2026-12-27 ląd szerokiego ringu: rozkład okien mapy lądu: adresy, które liczy procesor i czyta karta, czyste liczby, klasa A
-  'import:src/game/ringSzeroki/mapa.js': 6, // 2026-12-27 ląd szerokiego ringu: miara lądu (obwód = 2^25 jednostek) i format mapy, wspólne z kontaktem okrętu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/mapa.js': 7, // 2026-12-27 ląd szerokiego ringu: miara lądu (obwód = 2^25 jednostek) i format mapy, wspólne z kontaktem okrętu, czyste liczby, klasa A
   'import:src/game/ringSzeroki/miasta.js': 1, // 2026-12-27 ląd szerokiego ringu: miejsca pod miasta wspólne z układem lądu i osadami, czysta lista, klasa A
   'import:src/game/ringSzeroki/teren.js': 1, // 2026-12-27 ląd szerokiego ringu: skale żlebów i fałd: karta liczy ten sam grunt co kontakt okrętu, czyste liczby, klasa A
-  'import:src/game/ringSzeroki/wymiary.js': 6, // 2026-12-28 +1 tunel toru i powietrze zamiast domów; 2026-12-27 ląd szerokiego ringu: wymiary obręczy wspólne z rdzeniem lotu, czyste liczby, klasa A
+  'import:src/game/ringSzeroki/wymiary.js': 7, // 2026-12-28 +1 tunel toru i powietrze zamiast domów, +1 lampy toru; 2026-12-27 ląd szerokiego ringu: wymiary obręczy wspólne z rdzeniem lotu, czyste liczby, klasa A
   'import:src/game/ringSzeroki/drogi.js': 3, // 2026-12-28 ląd szerokiego ringu: siatka dróg i mosty: karta maluje nawierzchnię, obraz stawia mosty w tych samych miejscach, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/krainy.js': 1, // 2026-12-28 ląd szerokiego ringu: pogoda krain wspólna z wypiekiem rzeźby, same liczby, klasa A
-  'import:src/game/tor21/profilToru.js': 6, // 2026-12-28 ląd szerokiego ringu: wysokość toru głównego: szyny, filary, tunele i wykop w terenie z tej samej liczby co rdzeń, czyste funkcje, klasa A
+  'import:src/game/tor21/profilToru.js': 7, // 2026-12-28 ląd szerokiego ringu: wysokość toru głównego: szyny, filary, tunele i wykop w terenie z tej samej liczby co rdzeń, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/podpory.js': 2, // 2026-12-27 ląd szerokiego ringu: filary toru głównego z mapy lądu, czysta geometria, klasa A
   'import:src/game/ringSzeroki/drzewa.js': 1, // 2026-12-27 ląd szerokiego ringu: wybór kęp drzew wokół oka, czysta funkcja, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
