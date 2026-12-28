@@ -3,7 +3,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {startVite,startChrome,evaluate,parseArgs,attachLogs,screenshotPng,waitFor} from './wspolne.mjs';
 const args=parseArgs(), out=args.out || '.tmp/ring-do-ziemi';
-const width=1600, height=900, raport={width,height};
+const width=+args.szer||1600, height=+args.wys||900, raport={width,height};
 mkdirSync(out,{recursive:true});
 const zapisz=()=>writeFileSync(join(out,'raport.json'), JSON.stringify(raport,null,2));
 const chrome=await startChrome({width,height,webgpu:!args.arkusz}), {cdp}=chrome;
@@ -40,6 +40,17 @@ try {
       raport.lot=await lot(cdp,out);
       if(!raport.lot.ok){process.exitCode=1;console.log(raport.lot.bledy);}
       zapisz();
+    }
+    if(args.zderzenia) {
+      const {zderzenia}=await import('./ring-konstrukcja-zderzenia.mjs');
+      raport.zderzenia=await zderzenia({cdp,evaluate,zdjecie,ktore:args.zderzenia});
+      if(!raport.zderzenia.ok){process.exitCode=1;console.log('Zderzenia:',raport.zderzenia.bledy);}
+      zapisz();
+    }
+    // Kadry przestawiają miejsce startu, więc idą po przejeździe: F9 stawia okręt tam, gdzie było ostatnie podejście.
+    if(args.konstrukcja) {
+      const {konstrukcja}=await import('./ring-konstrukcja-kadry.mjs');
+      await konstrukcja({js,zdjecie,args,raport,zapisz});
     }
     if(args.kadry || args.pomiar) {
       const {kadry}=await import('./ring-kadry.mjs');

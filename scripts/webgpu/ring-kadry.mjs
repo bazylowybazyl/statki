@@ -1,6 +1,6 @@
 // Kod dla strony. Kadr C korzysta bezpośrednio z kamery gry. Pozostałe kadry mają oko ustawione
 // w metrach, po obrocie kamery planety i przed pierwszym modułem korzystającym z jej rzutu.
-async function naStronie() {
+export async function naStronie() {
   const h = window.__gra, { Core3D: C, kam, F, u } = h.wnetrze;
   const { modulPlanety } = await import('/src/gra/planeta21/modul.js');
   const { kwaternionBazy, zastosujKadr } = await import('/src/gra/kamera.js');
@@ -103,6 +103,13 @@ async function naStronie() {
       if(id==='caly') {
         const oko=punkt(slonce-.68,18600000,Math.sqrt(20000000**2-18600000**2));
         ujecie(oko,[s.x-oko[0],s.y-oko[1],-oko[2]],Z,20000000);
+      }
+      if(typeof id==='object') {
+        // Ujęcie w osiach ringu [km]: droga od R01, bok, z. Środek Ziemi bierze się ze świata gry, w Node wychodzi gdzie indziej.
+        const [s0,b0,z0]=id.oko,a=o.kat-s0*1000/o.r,R=[Math.cos(a),Math.sin(a),0],T=[R[1],-R[0],0];
+        const os=v=>R.map((x,i)=>x*v[1]+T[i]*v[0]+Z[i]*v[2]),k=id.cel.map((v,i)=>v-id.oko[i]);
+        ujecie(punkt(a,o.r+b0*1000,z0*1000),os(k),os(id.pion),Math.min(4000,Math.hypot(...k)*1000));
+        Object.assign(opis,{luk:s0*1000});
       }
       if(!kadr) throw Error('Nieznane ujęcie '+id);
       const [x,y,z]=kadr.oko;
