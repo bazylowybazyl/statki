@@ -103,6 +103,7 @@ const SUFITY = {
   'import:src/game/miastoB/tlum.js': 2, // miasto rozrywki: spis ludzi liczony raz przy wczytaniu i jego stałe dla rysunku, klasa A
   'import:src/game/miastoB/zycie.js': 3, // miasto rozrywki: miejsca mebli, palm i tras na promenadach liczone raz oraz stałe przekroju ulicy, klasa A
   'import:src/game/miastoB/uklad.js': 3, // miasto rozrywki: stałe osi planu, klasa A
+  'import:src/game/miastoB/welon.js': 3, // miasto rozrywki: czy nad tym ringiem stoi źródło Welonu (egzemplarze, tory wody) i obrót wirników z czasu, klasa A
   'import:src/game/tor21/miejscaSieci21.js': 2, 'import:src/game/tor21/stale21.js': 4, // 2026-12-25 kolej w mieście A: rozstawienie części i jego stałe przeniesione z src/3d/tor21 do gry, bo z tej samej listy bierze ściany pole kolizji; w zamian ubył import tunelA21, klasa A
   'import:src/game/tor21/trasa21.js': 4, // 2026-12-25 +1 siecToru21.js — klapa kolejki i numer odcinka drogi dla kolei w mieście A; P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami

@@ -171,6 +171,7 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/miastoB/ruch.js': 'A',
   'src/game/miastoB/tlum.js': 'A',
   'src/game/miastoB/uklad.js': 'A',
+  'src/game/miastoB/welon.js': 'A',
   'src/game/miastoB/zycie.js': 'A',
   'src/game/ringStocznia/ruchUlic21.js': 'A',
   'src/game/hullCraters.js': 'A',
