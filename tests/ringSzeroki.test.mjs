@@ -5,6 +5,8 @@ import { zbuduj } from './helpers/swiatlaProbne.mjs';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { podejsciaOrbity, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
+import { ladKonstrukcji } from '../src/game/ringSzeroki/ladKonstrukcji.js';
+import { GRODZ_Z } from '../src/game/ringSzeroki/konstrukcja.js';
 import { DOL, LICO, GORA, PLECY, PRZELECZ, POWROT } from '../src/game/ringSzeroki/wymiary.js';
 import * as siec from '../src/game/ringSzeroki/siatka.js';
 import { obrazLadu } from '../src/3d/ringSzeroki/obraz.js';
@@ -28,31 +30,32 @@ test('Jedna obręcz i port na dużej Ziemi, lista bez podejść do dawnej fali',
 });
 
 test('Generator w rdzeniu i siatce zgadza się na szwie, zboczach, przełęczach i pod kadłubem', () => {
-  const L = utworzLad(o);
+  const L = ladKonstrukcji(o);
   for (const s of [0, -18000, 540000, 1530000, PRZELECZ, POWROT, 8e6, 25e6]) {
     const p = L.przekroj(s), koniec = p.do;
     for (let i = 0; i <= 120; i++) {
-      const d = koniec*i/120, a = L.probka(p,d,{}), v = L.punkt(p,d,a.h,{});
+      const d = Math.max(koniec*i/120, GRODZ_Z - DOL), a = L.probka(p,d,{}), v = L.punkt(p,d,a.h,{});
       const bok = Math.hypot(v.x,v.y) - o.r;
       assert.ok(Math.abs(G.odstep(s,bok,v.z)) < 1e-6);
       assert.ok(Math.abs(G.odstep(s,PLECY,v.z)) < 1e-6);
       assert.ok(G.odstep(s,bok-10,v.z) > 9.99);
       assert.ok(G.odstep(s,bok+10,v.z) <= 1e-6);
-      if (!i && s !== PRZELECZ && s !== POWROT) assert.ok(a.h >= 4000 && a.h <= 8000);
+      if (!i) assert.ok(a.h >= 600 && a.h < 760, `${s}: ${a.h}`);      // taras pod dolną ścianą konstrukcji
+      if (d > 11500 && d < 14000 && s !== PRZELECZ && s !== POWROT) assert.ok(a.h >= 200 && a.h <= 8000);
       if (s === PRZELECZ || s === POWROT) assert.ok(a.h <= 2000);
     }
-    assert.ok(G.odstep(s,-5300,DOL) === 0);
+    assert.ok(Math.abs(G.odstep(s,-5300,GRODZ_Z)) < 1e-6);
     if (!s) assert.ok(G.odstep(s,-5300,-5500) < 0 && G.odstep(s,0,GORA) === 0);
   }
   for (const d of [0, 1000, 58200, 140000]) assert.deepEqual(L.probka(L.przekroj(0),d,{}), L.probka(L.przekroj(L.obwod),d,{}));
 });
 
 test('Kadłub i prędkość zatrzymują się na wszystkich ścianach, niezależnie od kolizji kanału', () => {
-  const L = utworzLad(o), p = L.przekroj(0), obrys = { x0:-10, x1:10, y0:-10, y1:10, z0:-10, z1:10 };
+  const L = ladKonstrukcji(o), p = L.przekroj(0), obrys = { x0:-10, x1:10, y0:-10, y1:10, z0:-10, z1:10 };
   const b = { radius: 18 }, R = [p.cos, -p.sin,0,p.sin,p.cos,0,0,0,1];
   const ok = { model: { bodies:[b], D:{_refreshRot:()=>R} }, d:{ obrys } };
   const g = gruntLadu({ x:0, y:0, ladRingu:o.ladRingu });
-  for (const [bok,z,dr,dz] of [[LICO-L.probka(p,75000,{}).h,-75000,1,0],[PLECY,-74000,-1,0],[0,GORA,0,-1],[0,DOL,0,1],[LICO-L.probka(p,1200,{}).h,DOL+1200,1,0]]) {
+  for (const [bok,z,dr,dz] of [[LICO-L.probka(p,75000,{}).h,-75000,1,0],[PLECY,-74000,-1,0],[0,GORA,0,-1],[0,GRODZ_Z,0,1],[LICO-L.probka(p,5200,{}).h,DOL+5200,1,0]]) {
     b.pos = {x:(o.r+bok)*p.cos,y:(o.r+bok)*p.sin,z};
     b.vel = {x:dr*p.cos*100,y:dr*p.sin*100,z:dz*100};
     assert.equal(g.kontakt(ok),true);
@@ -62,7 +65,7 @@ test('Kadłub i prędkość zatrzymują się na wszystkich ścianach, niezależn
 });
 
 test('szum terenu i zwykły kontakt ze stokiem nie alokują w pętli', async () => {
-  const L = utworzLad(o), q = {}, grunt = gruntLadu({ x: 0, y: 0, ladRingu: o.ladRingu });
+  const L = ladKonstrukcji(o), q = {}, grunt = gruntLadu({ x: 0, y: 0, ladRingu: o.ladRingu });
   const c = Math.cos(o.kat), s = Math.sin(o.kat), R = [c,-s,0,s,c,0,0,0,1];
   const rho = o.r + LICO - L.probka(L.przekroj(0), 75000, q).h;
   const pos = { x: rho*c, y: rho*s, z: -75000.25 }, vel = { x: c, y: s, z: .25 };
