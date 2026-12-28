@@ -167,7 +167,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu: geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu ze stocznią (demo, niewpięty): doki, droga, hala K-7, suchy dok floty, refit |
-| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na tarasie, ruch, montaż |
+| `ring-terra-nova-21` | Ring Terra Novy: bramy G, miasto, ruch, montaż |
 | `ring-do-ziemi` | Ląd ringu TN |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `kolizje-ringu` | Kolizje w ringu TN: ściany, pociski, AI, ruch (F2) |
