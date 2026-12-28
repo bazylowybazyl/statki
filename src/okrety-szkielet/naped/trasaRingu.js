@@ -5,13 +5,9 @@ import { wejscieWDysk } from './dysk.js';
 
 const XY = { n: [0, 0, 1], e1: [1, 0, 0], e2: [0, 1, 0] };
 
-// Obwiednie wspólne dla AI, wezwania, ręcznego hipercruise i planu podróży.
-// W środku doliny zostaje przestrzeń na wylot znad samego lądu.
-export const PASY_LADU = [
-  { dol: DOL, gora: GORA, od: LICO - 3000 },
-  { dol: DOL, gora: DOL + 44000, od: LICO - 8200 },
-  { dol: GORA - 30000, gora: GORA, od: LICO - 8200 }
-];
+// Obwiednie wspólne dla AI, wezwania, ręcznego hipercruise i planu podróży. Pasma gór przecinają obręcz w poprzek,
+// więc szybki lot ma nad całą szerokością ten sam zapas ponad najwyższą granią. Ręczny lot w dolinie ogranicza tylko grunt.
+export const PASY_LADU = [{ dol: DOL, gora: GORA, od: LICO - 8200 }];
 
 /** Pierwsze wejście w ląd na odcinku lub promieniu. Współrzędne liczone względem Ziemi. */
 export function doLaduRingu(k, x, y, z, dx, dy, dz, luz, tMax, port = false) {

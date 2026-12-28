@@ -43,6 +43,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       if (op === '*' && (x.r === 'm' || y.r === 'm') && x.s.length > 1 && y.s.length > 1) { a = mnozMacierz(x, y); continue; }
       const n = Math.max(x.s.length, y.s.length), js = op === '==' ? '===' : op === '!=' ? '!==' : op;
       a = { r: LOGICZNE.has(op) ? 'b' : x.r, w: x.w, k: x.k, s: Array.from({ length: n }, (_, i) => {
+        if ((op === '<<' || op === '>>') && x.s.length !== y.s.length) blad('WGSL nie przesuwa wektora o liczbę');      // karta odrzuca cały shader
         const u = x.r === 'u' && !LOGICZNE.has(op); if (u && op === '*') return `(Math.imul(${skl(x, i)},${skl(y, i)})>>>0)`;
         const k = `(${skl(x, i)}${u && op === '>>' ? '>>>' : js}${skl(y, i)})`; if (u && '^&|<<'.includes(op)) return `(${k}>>>0)`; return LOGICZNE.has(op) ? k : op === '/' && x.r !== 'f' ? `Math.trunc${k}` : licz(x.r, k);
       }) };
@@ -102,12 +103,13 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       case 'select': return { r: S[0].r, s: Array.from({ length: Math.max(S[0].s.length, S[1].s.length) }, (_, i) => `(${skl(S[2], i)}?${skl(S[1], i)}:${skl(S[0], i)})`) };
       case 'textureDimensions': return stala({ r: 'u', s: [`${T}.wym.width`, `${T}.wym.height`] });
       case 'textureLoad': return zTekstury(`${T}.load(${S[1].s.join(',')}${S.slice(2).map((q) => ',' + q.s[0]).join('')})`);
-      case 'textureSampleLevel': return zTekstury(`${T}.lod(${S[2].s.join(',')},${S[3].s[0]})`);
+      case 'textureSampleLevel': return zTekstury(`${T}.lod(${S[2].s.join(',')},${S.slice(3).map((q) => q.s[0]).join(',')})`);      // tablica tekstur: (u, v, warstwa, poziom)
       case 'textureSampleGrad': return zTekstury(`${T}.grad(${S[2].s.join(',')},${S[3].s.join(',')},${S[4].s.join(',')},1)`);
       case 'textureSampleBias': case 'textureSample': { const u = pochodna(S[2], 'dpdx'), n = pochodne - u.s.length; return zTekstury(`${T}.grad(${S[2].s.join(',')},DX[${n}],DX[${n + 1}],DY[${n}],DY[${n + 1}],${S[3] ? `2**${S[3].s[0]}` : 1})`); }
       default:
     }
     const nazwa = t.startsWith('tsl_mod_') ? 'mod' : /^tsl_coord_clampS_clamp_/.test(t) ? 'nasycone' : /^tsl_coord_repeatS_repeat_/.test(t) ? 'fract' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
+    if (FUNKCJE[nazwa].skalar) return { r: 'f', s: [licz('f', `F_${nazwa}(${S.flatMap((e) => e.s).join(',')})`)] };      // funkcja wektora o wyniku liczbowym
     const n = Math.max(...S.map((e) => e.s.length)); return { r: S[0].r, s: Array.from({ length: n }, (_, i) => licz(S[0].r, `F_${nazwa}(${S.map((e) => skl(e, i)).join(',')})`)) };
   }
   const uzyteU = new Set(), uzyteB = new Set(), uzyteT = new Set(), zStalymi = (f) => { const zapas = przed; przed = []; const k = f(), s = przed.join(''); przed = zapas; return s ? s + k : k; };
@@ -146,7 +148,8 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
 }
 
 /** Próbnik tekstury three (DataTexture z własnymi mipmapami) zgodny z `tlumaczRysunek`. `aniso` — najwięcej próbek wzdłuż dłuższej osi śladu. */
-export function probnikTekstury({ poziomy, kan, polowki, powtarza, liniowo = true, aniso = 8 }, G) {
+export function probnikTekstury({ poziomy, kan, polowki, powtarza, liniowo = true, aniso = 8, warstwy = 0 }, G) {
+  if (warstwy) return probnikTablicy(poziomy[0], kan, G);
   const tab = polowki ? (tabP ??= Float32Array.from({ length: 65536 }, (_, h) => { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * m * 2 ** -24 : e === 31 ? s * Infinity : s * (1 + m / 1024) * 2 ** (e - 15); })) : null;
   const wart = (d, i) => (tab ? tab[d[i]] : d instanceof Uint8Array ? d[i] / 255 : d[i]), n = poziomy.length;
   function dodaj(l, u, v, waga) {
@@ -166,9 +169,23 @@ export function probnikTekstury({ poziomy, kan, polowki, powtarza, liniowo = tru
     }
   };
 }
+/** Tablica tekstur bez mipmap (okna lądu ringu): warstwy jedna za drugą, zawijanie w obie strony. Bajty czyta jako 0…1. */
+function probnikTablicy({ data, width: w, height: h }, kan, G) {
+  const sk = data instanceof Uint8Array ? 1 / 255 : 1, n = w * h * kan;
+  return {
+    wym: { width: w, height: h },
+    load(x, y, z) { const i = z * n + (y * w + x) * kan; G[0] = G[1] = G[2] = 0; G[3] = 1; for (let k = 0; k < kan; k++) G[k] = data[i + k] * sk; },
+    lod(u, v, z) {
+      const x = u * w - .5, y = v * h - .5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, X = (q) => ((q % w) + w) % w, Y = (q) => ((q % h) + h) % h, o = z * n, i0 = X(i), i1 = X(i + 1), j0 = Y(j) * w, j1 = Y(j + 1) * w;
+      G[0] = G[1] = G[2] = 0; G[3] = 1;
+      for (let k = 0; k < kan; k++) G[k] = ((data[o + (j0 + i0) * kan + k] * (1 - a) + data[o + (j0 + i1) * kan + k] * a) * (1 - b) + (data[o + (j1 + i0) * kan + k] * (1 - a) + data[o + (j1 + i1) * kan + k] * a) * b) * sk;
+    }
+  };
+}
 let tabP = null;
 /** Opis próbnika z tekstury three (tylko `DataTexture` z danymi na procesorze). */
 export function opisTekstury(t) {
+  if (t.isArrayTexture || t.isDataArrayTexture) return { poziomy: [{ data: t.image.data, width: t.image.width, height: t.image.height }], kan: t.format === 1028 ? 1 : 4, warstwy: t.image.depth };
   const d = t.image, kan = { 1028: 1, 1030: 2, 1023: 4 }[t.format] ?? 4, polowki = t.type === 1016, poziomy = t.mipmaps?.length ? t.mipmaps.map((m) => ({ data: m.data, width: m.width, height: m.height })) : [{ data: d.data, width: d.width, height: d.height }];
   return { poziomy, kan, polowki, powtarza: t.wrapS === 1000, liniowo: t.magFilter !== 1003, aniso: Math.max(1, t.anisotropy || 1) };
 }

@@ -137,6 +137,7 @@ export function rozkazToru(sc, nazwa, dane) {
     if (t.stan === 'puszcza') return odmowa('Uchwyty już się otwierają');
     if (t.stan === 'jedzie') { t.hamuje = true; return { ok: true }; }
     if (naStacji(t)) return rezygnuj(sc, t);
+    if (naGlownym(t) && t.T.odcinek(t.s).wTunelu(t.s - t.T.odcinek(t.s).s0)) return odmowa('W tunelu nie można zejść, dojedź na otwarty tor');
     if (!naGlownym(t) && !t.T.wKanale(t.s)) return odmowa(t.T.odcinek(t.s).lad ? 'Zejście po zatrzymaniu na torze głównym' : 'Pod okrętem nie ma kanału, uchwyty trzymają');
     t.stan = 'puszcza';
     return { ok: true };

@@ -14,6 +14,7 @@ import { kluczPrzesla, modulyPrzesla } from '../src/game/ringSzeroki/konstrukcja
 import { modulyKonstrukcji } from '../src/game/ringSzeroki/konstrukcjaModuly.js';
 import { TWORZYWA } from '../src/game/ringSzeroki/konstrukcjaTworzywa.js';
 import { ODMIANY_ARKAD, OS_WIRNIKA, RW, odmianaArkady, wyposazenieArkady } from '../src/game/ringSzeroki/konstrukcjaMaszyny.js';
+import './helpers/ladRingu.mjs';
 import { ladKonstrukcji } from '../src/game/ringSzeroki/ladKonstrukcji.js';
 import { zbudujPuleKonstrukcji } from '../src/3d/ringSzeroki/konstrukcjaPula.js';
 import { utworzKonstrukcje } from '../src/3d/ringSzeroki/konstrukcja.js';

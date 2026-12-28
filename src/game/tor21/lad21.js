@@ -1,10 +1,15 @@
 // KOLEJ NA LĄDZIE TERRA NOVY. Jak w obwodzie, u oznacza tutaj prawdziwe metry szyny, nie metry rzutu na oś kanału.
 // Układ współrzędnych: s po osi kanału od R01, b od kanału na zewnątrz (ląd po stronie ujemnej), z od poziomu doków.
 import { lagodnie, lagodnie1 } from './obwod21.js';
-import { DOL, POWROT, S_RONDA, Z_RONDA } from '../ringSzeroki/wymiary.js';
+import { DOL, LICO, POWROT, S_RONDA, Z_RONDA } from '../ringSzeroki/wymiary.js';
+import { spadekToru, tunelToru, wysokoscToru } from './profilToru.js';
+import { PROFIL } from './profilGlownego.js';
 
 const POL_PI = Math.PI / 2;
-const B = -14800, Z = -75000, V = 90000;
+// Tor główny biegnie na zmiennej wysokości (`profilToru.js`). `B` to jego poziom na nizinie: tam, i tylko tam, dochodzą do niego inne odcinki.
+const B = LICO - PROFIL.nizina, Z = -75000, V = 90000;
+// Zjazd z portu mija kadłub i pasy głęboko pod nimi, dopiero nad lądem opuszcza się na poziom toru głównego.
+const B_ZJAZDU = -14800;
 const B_RONDA = -10200, PROMIEN = 20000, V_RONDA = 12000;
 const PRZEWROT = 13500, V_ODNOGI = 10000;
 
@@ -60,6 +65,46 @@ function lacznik(o, od, dlS, b0, z0, ruchB, ruchZ, roll) {
   return { dl, poza, naRing: (u) => od + droga(u) };
 }
 
+/**
+ * Tor główny: zamknięte okrążenie na wysokości z profilu. Długość szyny liczy się raz przy budowie, z próbek co kilometr, a odczyt w obie strony
+ * to jeden przedział i wielomian Hermite'a. `u` metry szyny, `s` metry osi kanału.
+ */
+function okrazenie(o) {
+  const O = 2 * Math.PI * o.r, n = Math.round(O / 1000), dx = O / n, U = new Float64Array(n + 1), D = new Float64Array(n + 1);
+  const skala = (x) => { const w = 1 + (LICO - wysokoscToru(x)) / o.r, y = spadekToru(x); return Math.sqrt(w * w + y * y); };
+  for (let i = 0; i <= n; i++) D[i] = skala(i * dx);
+  for (let i = 1; i <= n; i++) U[i] = U[i - 1] + dx / 6 * (D[i - 1] + 4 * skala((i - .5) * dx) + D[i]);
+  const dl = U[n];
+  function naRing(u) {
+    const k = Math.floor(u / dl), v = u - k * dl; let i = Math.min(n - 1, Math.floor(v / dl * n));
+    while (i > 0 && U[i] > v) i--; while (i < n - 1 && U[i + 1] <= v) i++;
+    const du = U[i + 1] - U[i], t = (v - U[i]) / du;
+    return k * O + (i + t * t * (3 - 2 * t)) * dx + du * t * (1 - t) * ((1 - t) / D[i] - t / D[i + 1]);
+  }
+  function zRingu(s) {
+    const k = Math.floor(s / O), x = s - k * O, i = Math.min(n - 1, Math.floor(x / dx)), t = x / dx - i;
+    let u = k * dl + U[i] + (U[i + 1] - U[i]) * t * t * (3 - 2 * t) + dx * t * (1 - t) * ((1 - t) * D[i] - t * D[i + 1]);
+    // Dwa kroki Newtona: odwrotność jest dokładna, więc styki z innymi odcinkami nie mają szpary.
+    for (let j = 0; j < 2; j++) u += (s - naRing(u)) * D[i];
+    return u;
+  }
+  function poza(u, bok, nad, wy) {
+    const s = naRing(u), b = LICO - wysokoscToru(s);
+    return ustaw(o, s, b, Z, Math.atan2(-spadekToru(s), 1 + b / o.r), 0, POL_PI, bok, nad, wy);
+  }
+  return { dl, naRing, zRingu, poza, wTunelu: (u) => tunelToru(naRing(u)) !== null };
+}
+/** Co mija gracz na torze głównym, do napisu przejazdu. */
+function nazwaGlownego(tor) {
+  const mosty = PROFIL.mosty;
+  return (u) => {
+    const s = tor.naRing(u), t = tunelToru(s); if (t) return t[2] === 'miasto' ? 'TUNEL POD MIASTEM' : 'TUNEL POD GÓRAMI';
+    let x = s % PROFIL.obwod; if (x < 0) x += PROFIL.obwod;
+    for (let i = 0; i < mosty.length; i++) if (x > mosty[i][0] && x < mosty[i][1]) return 'MOST NAD MORZEM';
+    return 'TOR GŁÓWNY';
+  };
+}
+
 /** Pola wymagane przez tabelę trasy. Sieć na lądzie jest ciągła, puszczenie odbywa się na żądanie po zatrzymaniu. */
 function odcinek(nr, id, pasmo, tor, nazwa, v, a, nastepny, zwrotnica = null) {
   const s0 = nr * pasmo, p = {}, { poza } = tor;
@@ -85,7 +130,7 @@ function odcinek(nr, id, pasmo, tor, nazwa, v, a, nastepny, zwrotnica = null) {
     nr, id, s0, ...tor, lad: true, zwrot: 1, etapy: [], koniec: Infinity, konczy: null, pusta: null,
     os(u, wy) { poza(u, 0, 0, p); wy.z = p.z; wy.kat = p.kat; return wy; },
     pozaPustej: (u, nad, wy) => poza(u, 0, nad, wy),
-    limit, krok, dalej, zwrotnica, doKonca: () => Infinity, wKanale: () => false, wTunelu: () => false,
+    limit, krok, dalej, zwrotnica, doKonca: () => Infinity, wKanale: () => false, wTunelu: tor.wTunelu ?? (() => false),
     nazwa: typeof nazwa === 'function' ? nazwa : () => nazwa
   });
 }
@@ -184,19 +229,16 @@ function przezPlecy(o, k) {
 }
 
 export function utworzTorLadu(o, pasmo, zSzyny, nr) {
-  const r = (o.r + B) / o.r, dl = 2 * Math.PI * (o.r + B), s0 = nr.glowny * pasmo;
+  const s0 = nr.glowny * pasmo, tor = okrazenie(o);
   const doRonda = 174000, zRonda = 112000;
-  const z = { id: 'rondo', u: (S_RONDA - doRonda) * r, na: nr.wjazdRonda * pasmo, v: V_RONDA };
-  const rozjazdRonda = s0 + z.u, powrotZRonda = s0 + (S_RONDA + zRonda) * r;
-  const glowny = odcinek(nr.glowny, 'lad-glowny', pasmo, {
-    dl, naRing: (u) => u / r, zRingu: (s) => s * r,
-    poza: (u, bok, nad, wy) => ustaw(o, u / r, B, Z, 0, 0, POL_PI, bok, nad, wy)
-  }, 'TOR GŁÓWNY', V, 12000, s0, z);
+  const z = { id: 'rondo', u: tor.zRingu(S_RONDA - doRonda), na: nr.wjazdRonda * pasmo, v: V_RONDA };
+  const rozjazdRonda = s0 + z.u, powrotZRonda = s0 + tor.zRingu(S_RONDA + zRonda);
+  const glowny = odcinek(nr.glowny, 'lad-glowny', pasmo, tor, nazwaGlownego(tor), V, 12000, s0, z);
 
   // Pomiędzy kotwicami Struny, za łącznicą 217. Nad pasami i drogą powrotną idziemy jeszcze poziomo.
   // Dopiero po ich minięciu przechylamy platformę i schodzimy po stronie Ziemi, daleko przed łukiem obwodu.
   const zwrotnica = 273 * o.krok, dlS = 245000, wjazd = s0 + glowny.zRingu(zwrotnica + dlS);
-  const L = lacznik(o, zwrotnica, dlS, 0, zSzyny, [[B, 32000, 69000]],
+  const L = lacznik(o, zwrotnica, dlS, 0, zSzyny, [[B_ZJAZDU, 32000, 69000], [B - B_ZJAZDU, 122000, 112000]],
     [[2500 - zSzyny, 0, 35000], [Z - 2500, 91000, dlS - 91000]], (x) => POL_PI * lagodnie((x - 40000) / 94000));
   const zjazd = odcinek(nr.zjazd, 'zjazd-na-lad', pasmo, L, 'ZJAZD NA LĄD', 16000, 5000, wjazd);
   // Najpierw w bok, dopiero potem 4,6 km w dół pod główny. Przy powrocie odwrotnie.

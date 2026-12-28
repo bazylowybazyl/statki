@@ -18,7 +18,7 @@ import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRin
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { klatkaPolaRingu, startPolaRingu } from '../swiatlo/poleRingu.js';
 import { KASKADY } from '../../game/slonce/kaskady.js';
-import { START_KOLEI, miejscaLadu, startLotu } from '../ringSzeroki/start.js';
+import { START_KOLEI, miejscaLadu, miejsceLotu, startLotu } from '../ringSzeroki/start.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
 import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
@@ -423,11 +423,11 @@ export const modulStoczni = {
     if (k.ring) { const rez = k.ring.rezyser ?? null; k.ring = utworzKadrRingu(this.uklad, k.ring.tryb); k.ring.rezyser = rez; zerujRezysera(rez); }
     if (wybrane === 'RONDO') return ctx.tor?.naStart(ctx.tor.trasa.siec.lad.rondo.s0);
     if (wybrane === START_KOLEI) return ctx.tor?.naStart(ctx.tor.trasa.siec.lad.start);
-    if (wybrane === 'NAD_LADEM' || wybrane === 'PLECY') {
+    if (miejsceLotu(wybrane)) {
       przelaczTryb(k, 'zablokowana');
       k.powrotT = -1;
       k.zoom = k.zoomCel = zoomStartu(k);
-      return startLotu(ctx, this.uklad, wybrane === 'PLECY');
+      return startLotu(ctx, this.uklad, wybrane);
     }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
