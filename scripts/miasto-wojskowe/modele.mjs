@@ -37,7 +37,7 @@ function tn2(nazwa) {
       m.P.push(X[i * 3], -X[i * 3 + 2], X[i * 3 + 1]); m.N.push(N[i * 3], -N[i * 3 + 2], N[i * 3 + 1]); m.U.push(0, 0);
       const r = Math.round(R[i * 2]) % 32, id = R[i * 2 + 1], px = Q[i * 3], py = Q[i * 3 + 1], lh = hasz(id + .5), b = [K[i * 4] * 2, K[i * 4 + 1] * 2, K[i * 4 + 2] * 2]; let k = b, e = [0, 0, 0], sz = .5;
       const sw = (c, q) => { e = c.map((v) => v * q); };
-      if (r === 11) sw(b, Math.max(0, px) * 5); else if (r === 22) sw([1, .62, .34], .62); else if (r === 16 || r === 17) sw([1, .70, .42], .5); else if (r === 4) sw([1, .73, .47], lh > .45 ? .55 : 0); else if (r === 23) sw([1, .74, .46], .8); else if (r === 13) sw([1, .8, .52], .5); else if (r === 3) sw([1, .66, .26], .8); else if (r >= 18 && r <= 21) sw([1, .70, .36], .9);
+      if (r === 11) sw(b[0] > b[1] * 1.7 && b[2] > b[1] * 1.2 ? [.55, .43, .29] : b, Math.max(0, px) * 3.2); else if (r === 22) sw([1, .62, .34], .62); else if (r === 16 || r === 17) sw([1, .70, .42], .5); else if (r === 4) sw([1, .78, .52], hasz(Math.floor(X[i * 3 + 1] / 9), nazwa.length + nazwa.charCodeAt(6) + nazwa.charCodeAt(nazwa.length - 1)) > .62 && lh > .2 ? .42 : 0); else if (r === 23) sw([1, .78, .52], hasz(Math.floor(X[i * 3 + 1] / 9), nazwa.charCodeAt(5)) > .5 ? .5 : .03); else if (r === 13) sw([1, .8, .52], .5); else if (r === 3) sw([1, .66, .26], .8); else if (r >= 18 && r <= 21) sw([1, .70, .36], .9);
       if (r === 4 || r === 5 || r === 22 || r === 23 || r === 16) { k = [.03, .09, .10]; sz = .12; } else if (r === 3) { k = [.70, .44, .11]; sz = .35; } else if (r === 10) { k = [.03, .045, .10]; sz = .15; }
       m.C.push(...k, sz); m.E.push(...e); szyba[i] = r === 31 || (r === 14 && px * py > 16) ? 1 : 0;
     }

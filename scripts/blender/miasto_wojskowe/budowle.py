@@ -4,15 +4,15 @@ import numpy as np
 import warsztat_m                                                  # noqa: F401
 from bryly import Bufor, krzywa, norm
 
-(BIEL, SZKLO, FASADA, TECHNIKA, ZLOTO, TURKUS, CIEPLA, GRANAT, GRAFIT, STAL, MINIA, ZOLTY, OGROD, POSADZKA, CEGLA, KREDA, MIOD, PETROL, CZERWONA, ROBOCZA, BRAMA, BIEL_C, BLACHA, BETON) = range(24)
+(BIEL, SZKLO, FASADA, TECHNIKA, ZLOTO, TURKUS, CIEPLA, GRANAT, GRAFIT, STAL, MINIA, ZOLTY, OGROD, POSADZKA, CEGLA, KREDA, MIOD, PETROL, CZERWONA, ROBOCZA, BRAMA, BIEL_C, BLACHA, BETON, SKORUPA, WODA, KAMIEN, KOPULA, SLAD, JEZDNIA, JEZDNIA_B, SCIANA_T, SCIANA_C, SZKLO_T, WITRYNA, ZLOTO_C, FAS_BIURA, FAS_DOMY, FAS_SKLEPY, ZIELONA, SCIANA_P) = range(41)
 PI = np.pi
 
 
 def tworzywa():
     import tworzywa_m as T
-    return [T.biel(), T.szklo_pieter(), T.fasada(), T.fasada('technika', True), T.swiecace('złota linia', (1.0, .60, .22), 2.2), T.swiecace('turkus', (.10, .74, .86), 1.7), T.swiecace('ciepła listwa', (1.0, .62, .30), 1.1), T.lakier('granat', (.050, .082, .150), .42, .2, (24, 12)), T.lakier('grafit', (.060, .066, .080), .5, .2, (18, 9)), T.lakier('stal', (.22, .235, .255), .42, .5, (20, 8)),
-            T.lakier('minia', (.33, .125, .062), .6, .1, (16, 8), .4), T.lakier('żółty', (.72, .40, .06), .45, .1, (14, 7)), T.lakier('ogród', (.035, .070, .022), .95, 0, (9, 5), .8, .04), T.lakier('posadzka', (.17, .172, .18), .7, 0, (60, 30), .35, .10), T.lakier('kontener cegła', (.36, .115, .060), .5, .1, (54, 28)), T.lakier('kontener kreda', (.62, .60, .54), .5, .1, (54, 28)), T.lakier('kontener miód', (.60, .34, .075), .5, .1, (54, 28)), T.lakier('kontener petrol', (.040, .17, .19), .5, .1, (54, 28)),
-            T.swiecace('czerwona', (1.0, .05, .02), 3.5), T.swiecace('robocza', (.95, .93, .86), 5.0), T.swiecace('wnętrze bramy', (1.0, .70, .42), .75), T.biel('biel w cieniu', (.44, .42, .385)), T.lakier('blacha dachu', (.33, .335, .345), .5, .2, (36, 9), .3, .02), T.lakier('beton', (.36, .355, .34), .85, 0, (30, 15), .3, .04)]
+    return [T.biel(), T.szklo_pieter(), T.fasada_wiezy(), T.fasada('technika', True), T.swiecace('złota linia', (1.0, .68, .30), 1.7), T.swiecace('turkus', (.10, .74, .86), 1.7), T.swiecace('ciepła listwa', (1.0, .76, .48), .9), T.lakier('granat', (.050, .082, .150), .42, .2, (24, 12)), T.lakier('grafit', (.060, .066, .080), .5, .2, (18, 9)), T.lakier('stal', (.22, .235, .255), .42, .5, (20, 8)),
+            T.lakier('minia', (.33, .125, .062), .6, .1, (16, 8), .4), T.lakier('żółty', (.72, .40, .06), .45, .1, (14, 7)), T.lakier('ogród', (.035, .070, .022), .95, 0, (9, 5), .8, .16), T.lakier('posadzka', (.27, .275, .285), .7, 0, (60, 30), .30, .20), T.lakier('kontener cegła', (.36, .115, .060), .5, .1, (54, 28)), T.lakier('kontener kreda', (.62, .60, .54), .5, .1, (54, 28)), T.lakier('kontener miód', (.60, .34, .075), .5, .1, (54, 28)), T.lakier('kontener petrol', (.040, .17, .19), .5, .1, (54, 28)),
+            T.swiecace('czerwona', (1.0, .05, .02), 3.5), T.swiecace('robocza', (.84, .93, 1.0), 4.0), T.swiecace('wnętrze bramy', (1.0, .84, .62), .34), T.biel('biel w cieniu', (.44, .42, .385)), T.lakier('blacha dachu', (.33, .335, .345), .5, .2, (36, 9), .3, .02), T.lakier('beton', (.36, .355, .34), .85, 0, (30, 15), .3, .04), T.skorupa(), T.woda(), T.kamien(), T.kopula(), T.swiecace('ślad napędu', (.72, .86, 1.0), 2.6), T.jezdnia(), T.jezdnia('jezdnia towarowa', T.ZIMNE, .8), T.lakier('okładzina', T.OKLADZINA, .45, 0, (32, 22), .10, .075), T.lakier('okładzina w cieniu', T.OKLADZINA2, .55, 0, (16, 11), .12, .05), T.szklo_t(), T.witryna(), T.lakier('złoto', (.80, .56, .25), .35, .7, (20, 20), .1, .35), T.fasada('fasada biur', False, (.48, .86), .5), T.fasada('fasada mieszkań', False, (.42, .46), .25), T.fasada('fasada sklepów', False, (.55, .66), 1.0), T.swiecace('zielona', (.05, 1.0, .35), 2.4), T.okladzina_paneli()]
 
 
 def lp(p):
@@ -69,11 +69,14 @@ def _obroc(p, k, x=0.0, y=0.0): c, s = np.cos(k), np.sin(k); return np.column_st
 class Wieza:
     """Budowa wieży z obrysów na wysokości: `obrysy(h)` → lista obrysów. Bliska ma okapy z siatki, daleka te same warstwy rysuje tworzywo."""
     def __init__(self, B, blisko, los): self.B, self.blisko, self.los = B, blisko, los
-    def trzon(self, f, h0, h1, linia=5, ogrod=.10, dach=True, skok=None):
+    def trzon(self, f, h0, h1, linia=5, ogrod=.10, dach=True, skok=None, skorupa=None):
+        """`skorupa` (od, do): część obrysu (0…1), którą zamiast okien kryje gładka porcelana ze złotą krawędzią."""
         B = self.B; n = max(1, round((h1 - h0) / 14)); d = (h1 - h0) / n; off = self.los.uniform(0, 5000)
+        if skorupa: self._skorupa(f, h0, h1, skorupa, off)
         if self.blisko:
+            self._pilastry(f, h0, h1)
             for i in range(n):
-                a = h0 + i * d; L = lp(f(a + d / 2)); warstwy(B, L, a, a + d, 0, off, 3.0, BIEL, SZKLO, 1 if (i + 1) % linia == 0 else 0, ogrod if (i + 1) % linia == 0 else ogrod * .25, self.los)
+                a = h0 + i * d; L = lp(f(a + d / 2)); warstwy(B, L, a, a + d, 0, off, 3.0, BIEL, SZKLO, 1 if (i + 1) % (linia * 2) == 0 else 0, ogrod if (i + 1) % linia == 0 else ogrod * .25, self.los)
                 if i == n - 1 and dach: pokrywa(B, f(a + d / 2), a + d - .2, BETON)
             return
         m = max(1, round((h1 - h0) / (skok or 70)))
@@ -82,8 +85,19 @@ class Wieza:
             if len(p[0]) != len(q[0]): q = p
             P = np.stack([np.column_stack([p[0], np.full(len(p[0]), a)]), np.column_stack([q[0], np.full(len(q[0]), b)])], 1); uv = np.stack([np.stack([p[2] + off, np.full(len(p[0]), a)], -1), np.stack([p[2] + off, np.full(len(p[0]), b)], -1)], 1); B.siec(P * .001, FASADA, uv * .001)
         if dach: pokrywa(B, f(h1), h1, BETON)
+    def _pilastry(self, f, h0, h1, co=63.0):
+        """Pionowe białe żebra co ok. 63 m: porządkują pasy okien i mówią, jak wysoki jest budynek."""
+        H = np.linspace(h0, h1, max(2, round((h1 - h0) / 140) + 1)); L = [lp(f(h)) for h in H]; n = max(3, round(L[0][2][-1] / co))
+        for i in range(n):
+            t = i / n; q = [np.array([np.interp(t * u[-1], u, p[:, k]) for k in (0, 1)] + [np.interp(t * u[-1], u, m[:, k]) for k in (0, 1)]) for p, m, u in L]; q = np.array(q); s = np.column_stack([-q[:, 3], q[:, 2]]); P = lambda o, b: np.column_stack([q[:, :2] + q[:, 2:] * o + s * b, H]); self.B.siec(np.stack([P(2, 1.6), P(6.5, 1.6), P(6.5, -1.6), P(2, -1.6)], 1)[::-1] * .001, BIEL)
+    def _skorupa(self, f, h0, h1, zakres, off):
+        n = max(2, round((h1 - h0) / 70)); H = np.linspace(h0, h1, n + 1); kol = []
+        for h in H: p, m, u = lp(f(h)); N = len(p) - 1; i = np.arange(int(round(zakres[0] * N)), int(round(zakres[1] * N)) + 1) % N; kol.append((np.column_stack([p[i] + m[i] * 9, np.full(len(i), h)]), np.column_stack([p[i] + m[i] * 1, np.full(len(i), h)]), np.r_[0, np.cumsum(np.hypot(*np.diff(p[i], axis=0).T))]))
+        P = np.stack([q[0] for q in kol], 1); U = np.stack([np.column_stack([q[2] + off, np.full(len(q[2]), h)]) for q, h in zip(kol, H)], 1); self.B.siec(P * .001, SKORUPA, U * .001)
+        for k in (0, -1): z = np.stack([np.stack([q[1][k] for q in kol]), np.stack([q[0][k] for q in kol])], 1); self.B.siec((z if k == 0 else z[:, ::-1]) * .001, BIEL); self.linia(np.stack([q[0][k] for q in kol]) + (0, 0, 0), 2.4 + (h1 - h0) / 1600)
+        z = np.stack([kol[-1][0], kol[-1][1]], 1); self.B.siec(z * .001, BIEL)
     def zebro(self, P, r0, r1, mat=BIEL, m=8): P = krzywa(P, 14) if len(P) > 2 else np.asarray(P, float); self.B.rura(P * .001, np.linspace(r0, r1, len(P)) * .001, mat, m)
-    def linia(self, P, r=3.0, mat=ZLOTO): P = np.asarray(P, float); self.B.rura(P * .001, r * .001, mat, 5)
+    def linia(self, P, r=3.0, mat=ZLOTO): P = np.asarray(P, float); self.B.rura(P * .001, r * (1 if self.blisko else 2.2) * .001, mat, 5)
 
 
 def cokol_wiezy(w, r, h=126, stopni=3):
@@ -98,13 +112,13 @@ def wieza(rodzaj, h, r, blisko, ziarno=1):
     if rodzaj in ('soczewka',):
         skret = los.uniform(.25, .5); a0, b0 = r * 1.18, r * .50; sk = lambda t: 1 - .30 * t ** 1.8; ciecie = lambda t: a0 * sk(t) * np.clip((1.10 - t) / .30, -1, 1) * 1.0
         def f(hh): t = (hh - hc) / (h - hc); p = soczewka_obrys(a0 * sk(t), b0 * sk(t)); p[:, 0] = np.minimum(p[:, 0], max(ciecie(t), -a0 * .55)); return _obroc(p, skret * t)
-        w.trzon(f, hc, h * .97); T = np.linspace(0, 1.0, 26); lew = [(*_obroc(np.array([[-(a0 * sk(t) + 9), 0]]), skret * t)[0], hc + (h * 1.05 - hc) * t) for t in T]; w.zebro(lew, r * .060, r * .016); w.linia([(x * 1.012, y * 1.012, z) for x, y, z in lew], f_)
+        w.trzon(f, hc, h * .97, skorupa=(.52, .98)); T = np.linspace(0, 1.0, 26); lew = [(*_obroc(np.array([[-(a0 * sk(t) + 9), 0]]), skret * t)[0], hc + (h * 1.05 - hc) * t) for t in T]; w.zebro(lew, r * .060, r * .016); w.linia([(x * 1.012, y * 1.012, z) for x, y, z in lew], f_)
         pr = [(*_obroc(np.array([[max(ciecie(t), -a0 * .55) + 9, 0]]), skret * t)[0], hc + (h - hc) * t) for t in T[:25]]; w.zebro(pr, r * .050, r * .016); w.linia([(x * 1.012, y * 1.012, z) for x, y, z in pr], f_ * .8)
     elif rodzaj == 'wiazka':
         n = 6; wys = np.sort(los.uniform(.52, .94, n))[::-1]; wys = wys[[0, 3, 1, 5, 2, 4]]
         for i in range(n + 1):
             k = i * 2 * PI / n + .3; R = r * (.40 if i == n else .36); H = h if i == n else h * wys[i]; x, y = (0, 0) if i == n else (np.cos(k) * r * .74, np.sin(k) * r * .74); kolo = prostokat(R, R, R, 9); f = lambda hh, x=x, y=y, H=H, kolo=kolo: kolo * (1 - .16 * max(0, (hh - H * .82) / (H * .18)) ** 2) + (x, y)
-            w.trzon(f, hc, H - 60); q = prostokat(R * .74, R * .74, R * .74, 9) + (x, y); w.trzon(lambda _, q=q: q, H - 60, H, 1, .7); w.linia(np.column_stack([kolo * .90 + (x, y), np.full(len(kolo), H - 57)])[np.r_[0:len(kolo), 0]], f_)
+            s0 = i / n * .55 + .08; w.trzon(f, hc, H - 60, skorupa=(s0, s0 + .34)); q = prostokat(R * .74, R * .74, R * .74, 9) + (x, y); w.trzon(lambda _, q=q: q, H - 60, H, 1, .7); w.linia(np.column_stack([kolo * .90 + (x, y), np.full(len(kolo), H - 57)])[np.r_[0:len(kolo), 0]], f_)
         for t in (.30, .52, .70):
             if t * h > h * wys.min() * 1.25 and t > .6: continue
             q = prostokat(r * 1.16, r * 1.16, r * 1.16, 14); L = lp(q); a = hc + t * h * .9; pas(B, L, [(-r * .34, a + 16), (-r * .34, a), (-6, a - 8), (0, a), (0, a + 16), (-3, a + 18)], [BIEL, BIEL, CIEPLA, SZKLO, BIEL], 0); pas(B, L, [(-3, a + 18), (-r * .34, a + 18)], OGROD); w.linia(np.column_stack([q * 1.004, np.full(len(q), a + 18)])[np.r_[0:len(q), 0]], f_)
@@ -113,7 +127,7 @@ def wieza(rodzaj, h, r, blisko, ziarno=1):
         for i in range(3):
             k = i * 2 * PI / 3 + .5; H = h * wys[i]; cx, cy = np.cos(k) * r * .60, np.sin(k) * r * .60; a0, b0 = r * .60, r * .27; sk = lambda t: 1 + .10 * np.sin(PI * min(t * 1.1, 1)) - .34 * t ** 2.4
             def f(hh, H=H, k=k, cx=cx, cy=cy): t = (hh - hc) / (H - hc); p = soczewka_obrys(a0 * sk(t), b0 * sk(t)); p[:, 0] = np.minimum(p[:, 0], a0 * np.clip((1.08 - t) / .22, -.45, 1.0) * sk(t)); return _obroc(p, k + PI / 2, cx * (1 - .16 * t), cy * (1 - .16 * t))
-            w.trzon(f, hc, H * .975); T = np.linspace(0, 1, 24)
+            w.trzon(f, hc, H * .975, skorupa=(.03, .47)); T = np.linspace(0, 1, 24)
             for zn, top in ((-1, 1.045), (1, .97)):
                 P = []
                 for t in T: s = sk(t) * a0; x = -(s + 10) if zn < 0 else min(s, a0 * np.clip((1.08 - t) / .22, -.45, 1.0) * sk(t)) + 10; P.append((*_obroc(np.array([[x, 0.0]]), k + PI / 2, cx * (1 - .16 * t), cy * (1 - .16 * t))[0], hc + (H * top - hc) * t))
@@ -140,6 +154,7 @@ def wieza(rodzaj, h, r, blisko, ziarno=1):
 def _brama(w, h, blisko, los):
     """Brama nad aleją: światło 3,2 km na 1,6 km, w nogach i przęśle biura, pod łukiem złota linia dla okrętów."""
     B = w.B; zew, wewn, b = 2060.0, 1600.0, 230.0; h_in, r_in, h_out = h - 520, 620.0, h - 900
+    rama_ = lambda y, L, r, m: w.zebro(L, r, r, m, 10)
     x_in = lambda hh: wewn - r_in + r_in * np.sqrt(max(0, 1 - max(0, (hh - (h_in - r_in)) / r_in) ** 2)); x_out = lambda hh: zew - (0 if hh < h_out else (1 - np.sqrt(max(.0, 1 - ((hh - h_out) / (h * 1.012 - h_out)) ** 2))) * 900)
     for zn in (-1, 1):
         f = lambda hh, zn=zn: prostokat((x_out(hh) - x_in(hh)) / 2 * (1 + .30 * np.exp(-hh / 160)), b * (1 + .45 * np.exp(-hh / 160)), 90, 5) + (zn * (x_out(hh) + x_in(hh)) / 2, 0); w.trzon(f, 0, h_in, 5, .16, False)
@@ -147,7 +162,7 @@ def _brama(w, h, blisko, los):
     H = np.r_[np.linspace(60, h_in - r_in, 6), h_in - r_in + r_in * np.sin(np.linspace(0, PI / 2, 12))[1:]]
     for y in (-b - 5, b + 5):
         L = [(-(x_in(q) + 0), y, q) for q in H]; L += [(-x, yy, z) for x, yy, z in L[::-1]]; w.linia(L, 9)
-        Z = np.linspace(60, h, 26); G = [(-(x_out(q) + 4), y, q) for q in Z]; G += [(-x, yy, z) for x, yy, z in G[::-1]]; w.linia(G, 6)
+        Z = np.linspace(60, h, 26); G = [(-(x_out(q) + 4), y, q) for q in Z]; G += [(-x, yy, z) for x, yy, z in G[::-1]]; w.linia(G, 6); w.B.rura(np.array(G) * (.992, 1, .992) * .001, .030, BIEL, 10); w.B.rura(np.array([(x * 1.012, yy, z + 14) for x, yy, z in L]) * .001, .022, BIEL, 10)
     # spód łuku: jasna wstęga z lampami, żeby światło miało krawędź
     P = np.array([(x_in(q), q) for q in H]); P = np.vstack([P * (-1, 1), (P[::-1])]); B.siec(np.stack([np.column_stack([P[:, 0], np.full(len(P), y), P[:, 1] - 2]) for y in (-b, b)], 1) * .001, BIEL_C)
     for y in (-b * .55, 0, b * .55): w.linia(np.column_stack([P[:, 0] * .997, np.full(len(P), y), P[:, 1] - 8]), 3.5, CIEPLA)

@@ -28,11 +28,11 @@ const jeden = (n) => [NR.get(n)];
 
 /** Co rośnie na dachu kwartału: [grupa, waga], od największych. `ulice` — co ile komórek biegnie ulica, `gesto` — ile wolnych miejsc wolno zostawić zieleni. */
 const PRZEPIS = {
-  centrum: { ulice: 9, duze: [[Z.drapacz, 5], [Z.fala, 1.2]], srednie: [[Z.korony, 5], [Z.wieze, 6], [Z.handel, 1.4]], male: [[Z.wieze, 4], [Z.front, 3], [Z.sklepik, 1]], drobne: [[Z.slup, 1]], ileDuzych: .55 },
-  dowodztwo: { ulice: 9, duze: [[Z.drapacz, 1]], srednie: [[Z.korony, 6], [Z.wieze, 3]], male: [[Z.wieze, 3], [Z.front, 3]], drobne: [[Z.slup, 1]], ileDuzych: .3 },
-  biura: { ulice: 9, duze: [[Z.drapacz, 1]], srednie: [[Z.korony, 4], [Z.wieze, 5], [Z.biuro1, 1.5], [Z.handel, .7]], male: [[Z.wieze, 3], [Z.front, 4], [Z.niskie, 2]], drobne: [[Z.slup, 1], [Z.male, 1]], ileDuzych: .16 },
-  sklepy: { ulice: 8, duze: [[Z.drapacz, 1], [Z.fala, .6]], srednie: [[Z.handel, 6], [Z.osiedle, 2], [jeden('tn-bo-hotel-luksusowy'), .5], [Z.wieze, 1.5]], male: [[Z.sklepik, 4], [Z.dom, 3], [Z.niskie, 1.5], [jeden('tn-bo-hotel-miejski'), .5]], drobne: [[Z.male, 1]], ileDuzych: .10 },
-  mieszkania: { ulice: 9, duze: [[Z.zespol, 6], [Z.fala, 3]], srednie: [[Z.osiedle, 6], [Z.kwartalik, 2], [Z.dom, 4]], male: [[Z.dom, 5], [Z.kwartalik, 2], [Z.sklepik, .7]], drobne: [[Z.male, 1]], ileDuzych: .42 },
+  centrum: { ulice: 9, duze: [[Z.fala, 3], [Z.drapacz, 1]], srednie: [[Z.korony, 5], [Z.wieze, 6], [Z.handel, 1.4]], male: [[Z.wieze, 4], [Z.front, 3], [Z.sklepik, 1]], drobne: [[Z.slup, 1]], ileDuzych: .10 },
+  dowodztwo: { ulice: 9, duze: [], srednie: [[Z.korony, 6], [Z.wieze, 3]], male: [[Z.wieze, 3], [Z.front, 3]], drobne: [[Z.slup, 1]], ileDuzych: .3 },
+  biura: { ulice: 9, duze: [], srednie: [[Z.korony, 4], [Z.wieze, 5], [Z.biuro1, 1.5], [Z.handel, .7]], male: [[Z.wieze, 3], [Z.front, 4], [Z.niskie, 2]], drobne: [[Z.slup, 1], [Z.male, 1]], ileDuzych: .16 },
+  sklepy: { ulice: 8, duze: [], srednie: [[Z.handel, 6], [Z.osiedle, 2], [jeden('tn-bo-hotel-luksusowy'), .5], [Z.wieze, 1.5]], male: [[Z.sklepik, 4], [Z.dom, 3], [Z.niskie, 1.5], [jeden('tn-bo-hotel-miejski'), .5]], drobne: [[Z.male, 1]], ileDuzych: .10 },
+  mieszkania: { ulice: 9, duze: [[Z.zespol, 3], [Z.fala, 1]], srednie: [[Z.osiedle, 6], [Z.kwartalik, 2], [Z.dom, 4]], male: [[Z.dom, 5], [Z.kwartalik, 2], [Z.sklepik, .7]], drobne: [[Z.male, 1]], ileDuzych: .16 },
   szkoly: { ulice: 9, duze: [[jeden('tn-bo-stadion-duzy'), 1]], srednie: [[jeden('tn-bo-uczelnia'), 4], [jeden('tn-bo-szkola'), 4], [Z.osiedle, 3], [jeden('tn-bo-stadion-maly'), .8]], male: [[Z.kwartalik, 3], [Z.dom, 2], [Z.biuro1, 2]], drobne: [[Z.male, 1]], ileDuzych: .10 },
   szpital: { ulice: 8, duze: [], srednie: [[jeden('tn-bo-szpital'), 6], [jeden('tn-bo-uczelnia'), 1], [Z.osiedle, 1.5]], male: [[jeden('tn-bo-przychodnia'), 3], [Z.dom, 1], [jeden('tn-bo-straz-pozarna'), 1]], drobne: [[Z.male, 1]], ileDuzych: 0 },
   koszary: { ulice: 9, duze: [[jeden('baza-terra-01'), 2], [jeden('oslona-terra-01'), .6], [jeden('bateria-terra-01'), .8], [jeden('mw-ladowisko'), 3]], srednie: [[jeden('mw-koszary'), 9], [Z.osiedle, 1.2], [jeden('tn-bo-baza-robotow'), 1.4], [jeden('tn-bo-ratusz'), .2]], male: [[Z.kwartalik, 2], [Z.niskie, 3], [jeden('tn-bo-komisariat'), .5]], drobne: [[Z.male, 1]], ileDuzych: .34 },
@@ -48,6 +48,8 @@ const PRZEPIS = {
 };
 const NA_TARASIE = { centrum: [[Z.wieze, 6], [Z.front, 5], [Z.dom, 1], [Z.sklepik, 1]], dowodztwo: [[Z.wieze, 6], [Z.front, 5]], biura: [[Z.wieze, 5], [Z.front, 6], [Z.niskie, 2]], sklepy: [[Z.sklepik, 4], [Z.dom, 4], [Z.niskie, 2]], mieszkania: [[Z.dom, 6], [Z.kwartalik, 1]] };
 
+/** Najwyższy zwykły dom w kwartale [m]: opada z odległością od placu, żeby centrum było jedną sylwetką, a nie lasem iglic. */
+export const wysokoscDomow = (c) => { const r = Math.sqrt(c[0] ** 2 + (c[1] + 75000) ** 2) / 1000; return 110 + 540 * Math.exp(-((r / 11) ** 2)) + 200 * Math.exp(-((r / 34) ** 2)); };
 function wybierz(grupy, los) { let s = 0; for (const [, w] of grupy) s += w; let t = los() * s; for (const [g, w] of grupy) if ((t -= w) <= 0) return g[Math.floor(los() * g.length)]; return grupy[0][0][0]; }
 
 /** Stopnie tarasów od dołu: [{ p — obrys ściany, h0, h1 }] nad podstawą kwartału. Ostatni stopień niesie płaski dach z ulicami. */
@@ -66,8 +68,9 @@ export function stopnieKwartalu(k) {
  * `ulice` { kat, x, z, co }: kratka dachu. W jej osiach, liczonych w komórkach od punktu (x, z), ulica zajmuje pierwszą komórkę z każdych `co`.
  */
 export function zabudowaKwartalu(k) {
-  const los = losy(k.ziarno ^ 0x51ed27), stopnie = stopnieKwartalu(k), domy = [], zielen = [], R = PRZEPIS[k.rodzaj];
-  if (!R) return { stopnie, domy: new Float64Array(0), zielen: new Float64Array(0), ulice: null };
+  const los = losy(k.ziarno ^ 0x51ed27), stopnie = stopnieKwartalu(k), domy = [], zielen = [], P0 = PRZEPIS[k.rodzaj];
+  if (!P0) return { stopnie, domy: new Float64Array(0), zielen: new Float64Array(0), ulice: null };
+  const najw = wysokoscDomow(k.c), niskie = (l) => l.map(([g, w]) => [g.filter((m) => MODELE[m][3] <= najw || MODELE[m][0].startsWith('mw-') || MODELE[m][3] < 90), w]).filter(([g]) => g.length), R = { ...P0, duze: niskie(P0.duze), srednie: niskie(P0.srednie), male: niskie(P0.male), drobne: niskie(P0.drobne) };
   // Tarasy: rząd domów wzdłuż każdej ściany, frontem na ulicę pod spodem.
   const T = NA_TARASIE[k.rodzaj];
   if (T) for (let s = 0; s + 1 < stopnie.length; s++) {
@@ -79,7 +82,7 @@ export function zabudowaKwartalu(k) {
         const m = wybierz(T, los), [, w, g] = MODELE[m]; if (t + w > l - 8) { t += 26; if (l - t < 60) break; continue; }
         const od = 34 + g / 2, x = a[0] + ux * (t + w / 2) + nx * od, z = a[1] + uz * (t + w / 2) + nz * od;
         if (g < 90 && !wSrodku(wew, x + nx * (g / 2 + 6), z + nz * (g / 2 + 6))) domy.push(m, x, z, h, Math.atan2(-nz, -nx)); else zielen.push(x, z, h, 16);
-        t += w + (los() < .22 ? 34 : 12);
+        t += w + (los() < .30 ? 78 : 14);
       }
     }
   }
@@ -109,7 +112,6 @@ export function zabudowaKwartalu(k) {
       for (let proba = 0; proba < 3; proba++) {
         const m = wybierz(grupa, los), ob = los() < .5, [w, g] = wym(m, ob), od = R.odstep ?? 0; if (!jest(i, j, w + od, g + od)) continue;
         // Front patrzy na bliższą ulicę.
-        const doU = Math.min((i + pu) % U, U - (i + w + pu) % U), doV = Math.min((j + pv) % U, U - (j + g + pv) % U); void doU; void doV;
         const plus = ob ? (i + w / 2 + pu) % U > U / 2 : (j + g / 2 + pv) % U > U / 2; postaw(m, i, j, w, g, ob ? (plus ? 0 : Math.PI) : (plus ? Math.PI / 2 : -Math.PI / 2)); if (od) zajmij(i, j, w + od, g + od); break;
       }
     }
