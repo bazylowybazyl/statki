@@ -36,7 +36,7 @@ export function materialStaly({ A, U, r, osie, jednostka, s0 }) {
     If(tw.lessThan(.5), () => { daj(posadzka(x, y, px, odczytOsi(czytaj(A.osie, 'float', 'miastoOsie'), osie, jednostka, s0, 0), U.czas)); zakryte.assign(.42); })
       .ElseIf(tw.lessThan(1.5), () => { const K2 = w(2); daj(scianaTarasu(u, v, px, w(1).y, K2.w, K2.xyz, smoothstep(.05, .30, w(1).z).mul(.7).add(.3))); wys.assign(v.sub(70)); ulica.assign(1); zakryte.assign(wys.max(0).div(-240).exp().mul(.52)); })
       .ElseIf(tw.lessThan(2.5), () => {
-        const K = { kratka: w(0), opis: w(1), sciana: w(2), dach: w(3), swiatlo: w(4) }; const domy = f1(smoothstep(U.progi.y.mul(.97), U.progi.y.mul(.86), length(vec3(x, y, vM.z).sub(U.oko)))); daj(dach(x, y, px, K, domy));
+        const K = { kratka: w(0), opis: w(1), sciana: w(2), dach: w(3), swiatlo: w(4) }; const domy = f1(smoothstep(U.progi.y.mul(.97), U.progi.y.mul(.86), length(vec3(x, y, vM.z).sub(U.oko)))); const V = f3(P.negate()), wGore = f1(max(dot(V, pion), 1e-3)); daj(dach(x, y, px, K, domy, f1(clamp(U.oko.x.sub(x).div(wGore), -9, 9)), f1(clamp(U.oko.y.sub(y).div(wGore), -9, 9))));
       })
       .ElseIf(tw.lessThan(3.5), () => { daj(technika(u, v, px)); barwa.mulAssign(1.25); wys.assign(float(190).sub(v).max(8)); ulica.assign(.7); zakryte.assign(.35); })
       .ElseIf(tw.lessThan(4.5), () => daj(dno(x, y, px)))
@@ -63,7 +63,7 @@ export function materialModeli({ A, U, r }) {
     vL.assign(vec4(loc.x.add(loc.y), loc.z, float(rz.shiftRight(uint(18))), kw.greaterThan(uint(0)).select(float(1), float(0)))); return o.poz;
   })();
   m.colorNode = Fn(() => {
-    const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), K = f1(floor(vB.w.add(.5))), los = f1(floor(vL.z.add(.5))), barwa = f3(vB.xyz), swieci = f3(vE.xyz), polysk = f1(K.div(127).oneMinus().clamp(0, 1).mul(.8)), wys = f1(vL.y.max(0));
+    const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), K = f1(floor(vB.w.add(.5))), los = f1(floor(vL.z.add(.5))), barwa = f3(vB.xyz), swieci = f3(vE.xyz), polysk = f1(K.div(127).oneMinus().clamp(0, 1).mul(.8)), wys = f1(select(vL.w.greaterThan(.5), vL.y.max(0), abs(vL.y).add(26)));
     const daj = (q) => { barwa.assign(q.barwa); swieci.assign(q.swieci); polysk.assign(q.polysk); }, kod = f1(K.sub(128)), jest = (n) => abs(kod.sub(n)).lessThan(.5);
     If(K.greaterThan(127.5), () => {
       If(jest(POWIERZCHNIE.FASADA), () => daj(elewacjaWiezy(vE.x, vE.y, px, los, float(.36)))).ElseIf(jest(POWIERZCHNIE.SKORUPA), () => daj(skorupa(vE.x, vE.y, px))).ElseIf(jest(POWIERZCHNIE.TECHNIKA), () => daj(technika(vE.x, vE.y, px)))
@@ -96,7 +96,7 @@ export function materialPudel({ A, U, r }) {
   })();
   m.colorNode = Fn(() => {
     const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 400)), los = f1(floor(vL.z.add(.5))), gora = f1(step(3.5, vB.w)), barwa = f3(vB.xyz.mul(los1(vec2(los, 3)).mul(.24).add(.88))), okap = f1(pasCo(vL.y, 14, 4.5, px)), wys = f1(vL.y.max(0));
-    const swieci = f3(vE.mul(pala(vL.x, vL.y, 12, 14, px, los, float(.45)).mul(3.6)).mul(okap.oneMinus()).mul(1.4).mul(gora.oneMinus())); barwa.mulAssign(mix(okap.mul(.5).add(.66), float(.92), gora));
+    const swieci = f3(vE.mul(pala(vL.x, vL.y, 12, 14, px, los, float(.45)).mul(3.0)).mul(okap.oneMinus()).mul(gora.oneMinus())); barwa.mulAssign(mix(okap.mul(.5).add(.66), float(.92), gora));
     const stopy = f1(wys.div(-22).exp()), E = swiatloMiasta({ P, N, pion, wys, ulica: float(.9), zakryte: stopy.mul(.45), y: vM.y }), k = f3(barwa.mul(E).add(swieci)); return vec4(max(wPowietrzu(k, { P, U, z: vM.z, pion }), vec3(0)), 1);
   })();
   return m;

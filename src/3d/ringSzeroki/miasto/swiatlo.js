@@ -28,7 +28,9 @@ export const ZIMNE = [.66, .85, 1], CIEPLE = [1, .74, .46], JASNE = [1, .96, .88
 export function swiatloMiasta({ P, N, pion, wys, ulica, zakryte, y }) {
   const L = f3(normalize(cienCialUniforms.slonce.xyz.sub(P))), nad = f1(max(smoothstep(0, .05, dot(L, pion)), smoothstep(-146300, -146900, y))), nl = f1(max(dot(N, L), 0).mul(nad)), bok = f1(dot(N, pion).abs().oneMinus());
   const lampy = f1(exp(max(wys, 0).div(-46)).mul(bok.mul(.75).add(.25)).mul(.30).add(exp(max(wys, 0).div(-260)).mul(.035)).mul(ulica).add(max(dot(N, pion), 0).mul(ulica).mul(.085)));
-  const nieba = f1(dot(N, pion).mul(.5).add(.5)); return f3(swiatloPlanety(P, N).mul(zakryte.oneMinus()).mul(nieba.mul(.35).add(.65)).add(vec3(1.62, 1.55, 1.42).mul(nl.mul(sunVisibility()))).add(vec3(...ZIMNE).mul(lampy)).add(swiatloRingu().walka(N, P)));
+  // Oświetlone ulice i dachy świecą w górę: ściana widzi pół takiego gruntu, spód łuku cały, a dach nic.
+  const odUlic = f1(dot(N, pion).mul(-.5).add(.5).mul(exp(max(wys, 0).div(-2600))).mul(.17).mul(smoothstep(-149500, -145500, y)));
+  const nieba = f1(dot(N, pion).mul(.5).add(.5)); return f3(swiatloPlanety(P, N).mul(zakryte.oneMinus()).mul(nieba.mul(.35).add(.65)).add(vec3(1.62, 1.55, 1.42).mul(nl.mul(sunVisibility()))).add(vec3(...ZIMNE).mul(lampy)).add(vec3(.96, .97, 1).mul(odUlic)).add(swiatloRingu().walka(N, P)));
 }
 /** Cienkie powietrze nad lądem, jak w materiale lądu: dalekie dzielnice bledną tak samo jak grunt obok. `z` — wysokość punktu. */
 export function wPowietrzu(kolor, { P, U, z, pion }) {

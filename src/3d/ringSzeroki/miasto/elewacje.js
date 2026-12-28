@@ -9,16 +9,17 @@ const gdy = (px, m) => smoothstep(m * .35, m * .95, px);      // 0 — widać sz
 /** Spoiny płyt A × B m: ułamek ciemnienia i odchylenie tonu płyty. */
 export function plyty(u, v, A, B, px) { const rz = floor(v.div(B)), k = floor(u.div(A).add(fract(rz.mul(.5)))), s = max(pasCo(u.add(fract(rz.mul(.5)).mul(A)), A, .7, px), pasCo(v, B, .5, px)); return [s, mix(los1(vec2(k, rz)).sub(.5), 0, gdy(px, Math.min(A, B)))]; }
 
-/** Które okna się palą: grupy 6 okien × 5 pięter mają własny nastrój, w grupie pali się część. → jasność 0…1 (średnio ok. `gesto` × .5). */
+/** Które okna się palą: całe ciągi po 14 okien na dwóch piętrach, w ciągu gaśnie co czwarte. → jasność 0…1 (średnio ok. `gesto` × .5). */
 export function pala(u, v, W, H, px, ziarno, gesto) {
-  const ku = floor(u.div(W)), kv = floor(v.div(H)), g = f1(los1(vec2(floor(ku.div(6)).add(ziarno), floor(kv.div(5)).add(ziarno.mul(1.7))))), o = f1(los1(vec2(ku.add(ziarno.mul(3.1)), kv.add(17)))), grupa = f1(smoothstep(float(1).sub(gesto), float(1).sub(gesto).add(.06), g));
-  const blisko = f1(grupa.mul(step(.30, o)).mul(o.mul(.6).add(.4))), srednia = f1(mix(grupa.mul(.5), gesto.mul(.5), gdy(px, W * 6))); return mix(blisko, srednia, gdy(px, W));
+  const ku = floor(u.div(W)), kv = floor(v.div(H)), g = f1(los1(vec2(floor(ku.div(14).add(los1(vec2(kv, ziarno)).mul(3))).add(ziarno), floor(kv.div(2)).add(ziarno.mul(1.7))))), o = f1(los1(vec2(ku.add(ziarno.mul(3.1)), kv.add(17)))), grupa = f1(smoothstep(float(1).sub(gesto), float(1).sub(gesto).add(.06), g));
+  // Wygaszone wnętrze nie jest czarne: zostaje w nim światło korytarzy.
+  const blisko = f1(grupa.mul(step(.24, o)).mul(o.mul(.4).add(.4)).mul(.9).add(o.mul(.10).add(.07))), srednia = f1(mix(grupa.mul(.42).add(.11), gesto.mul(.42).add(.11), gdy(px, W * 8))); return mix(blisko, srednia, gdy(px, W));
 }
 
 /** Wieża: co 14 m biały okap, pod nim pas szkła z czterema piętrami, białe żebra co 63 m, co piąty okap ciepła listwa. → { barwa, swieci, polysk } */
 export function elewacjaWiezy(u, v, px, ziarno, gesto = float(.34)) {
   const okap = f1(pasCo(v, 14, 3.6, px)), zebro = f1(pasCo(u, 63, 7, px)), biel = f1(max(okap, zebro)), slupek = f1(pasCo(u, 5.25, .5, px)), strop = f1(pasCo(v.add(1.6), 3.5, .6, px).mul(okap.oneMinus()));
-  const swiatlo = f1(pala(u, v, 15.75, 14, px, ziarno, gesto)), rama = f1(max(slupek, strop).mul(.8)), t = f1(los1(vec2(floor(u.div(15.75)), floor(v.div(14)))));
+  const swiatlo = f1(pala(u, v, 5.25, 7, px, ziarno, gesto)), rama = f1(max(slupek, strop).mul(.8)), t = f1(los1(vec2(floor(u.div(15.75)), floor(v.div(14)))));
   const szklo = f3(mix(vec3(...SZYBA), vec3(...RAMA), rama)), [s, ton] = plyty(u, v, 21, 14, px), barwa = f3(mix(szklo, vec3(...OKLADZINA).mul(ton.mul(.10).add(1)).mul(s.mul(.3).oneMinus()), biel));
   const kolor = mix(vec3(...JASNE), vec3(...CIEPLE), smoothstep(.45, .8, t)), listwa = f1(pasCo(v, 70, 1.4, px)), odLamp = f1(fract(v.div(70)).mul(-2.6).exp());
   // Listwa na każdym piątym okapie świeci w górę po białych żebrach: stąd wieża jest jasna u dołu każdego odcinka i ciemnieje ku następnemu.
@@ -56,6 +57,6 @@ export function scianaTarasu(u, v, px, ziarno, towar, ton, zielono) {
   barwa.assign(mix(barwa, mix(T.barwa.mul(ton.mul(3.2).add(.35)), ton, max(przypora, gzyms)), towar)); swieci.addAssign(T.swieci.mul(towar)); swieci.assign(mix(swieci, vec3(1, .72, .40).mul(.62).mul(pasCo(h, 4, 3.6, px)), brama.mul(towar)));
   // parter: arkada z witrynami, słup co 12 m
   const parter = f1(step(0, h).mul(step(h, 17)).mul(miejskie)), slup = f1(pasCo(u, 12, 2.6, px)), witryna = f1(los1(vec2(floor(u.div(36)).add(ziarno), 2)).mul(.8).add(.25)); barwa.assign(mix(barwa, mix(vec3(.05, .05, .05), ton, slup), parter)); swieci.assign(mix(swieci, mix(vec3(...CIEPLE), vec3(...JASNE), step(.7, witryna)).mul(witryna).mul(slup.oneMinus()).mul(.62), parter.mul(step(h, 13).mul(.94).add(.06))));
-  swieci.addAssign(vec3(...ZIMNE).mul(gzyms).mul(pasCo(u, 21, 13, px)).mul(.40).mul(towar.mul(.5).oneMinus())); return { barwa, swieci, polysk: f1(max(szklo.mul(wPolu).mul(miejskie), .15)) };
+  swieci.addAssign(vec3(...ZIMNE).mul(gzyms).mul(pasCo(u, 10.5, 6, px)).mul(.24).mul(towar.mul(.5).oneMinus())); return { barwa, swieci, polysk: f1(max(szklo.mul(wPolu).mul(miejskie), .15)) };
 }
 

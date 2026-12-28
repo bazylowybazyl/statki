@@ -30,7 +30,10 @@ function jezdnia(e, s, pol, bulwar, px, czas, kolej) {
 export function posadzka(x, y, px, osie, czas) {
   const O = osie(x, y), barwa = f3(vec3(.070, .070, .071)), swieci = f3(vec3(0)), yT = f1(y.sub(TOR_Z)), r = f1(length(vec2(x, yT)));
   // Zaułki i podwórza: ciemna nawierzchnia z polami, lampy na ścianach obok.
-  const [sx, sy] = [pasCo(x, 52, 1.2, px), pasCo(y, 52, 1.2, px)]; barwa.mulAssign(max(sx, sy).mul(.6).add(1)); swieci.assign(vec3(...ZIMNE).mul(.026)); const wezel = (e, s, pol, bulwar, kolej = false) => If(abs(e).lessThan(pol), () => { const j = jezdnia(e, s, pol, bulwar, px, czas, kolej); barwa.assign(j.barwa); swieci.assign(j.swieci); });
+  const [sx, sy] = [pasCo(x, 52, 1.2, px), pasCo(y, 52, 1.2, px)]; barwa.mulAssign(max(sx, sy).mul(.6).add(1)); swieci.assign(vec3(...ZIMNE).mul(pasCo(x, 104, 9, px).mul(pasCo(y, 104, 9, px)).mul(1.2).add(.022)));
+  // Po stronie mieszkań zaułki są zielone: trawa, drzewa i kręte alejki z ciepłymi lampami.
+  const uLudzi = f1(smoothstep(-200, 200, x.sub(O.ludzie))); If(uLudzi.greaterThan(0), () => { const p = vec2(x, y), a = f1(fala(p, 190, 260).add(.1)), al = f1(clamp(float(4.5).sub(abs(a).mul(175)).div(max(px, 1)).add(.5), 0, 1).mul(clamp(float(9).div(max(px, 1)), 0, 1))), gaj = f1(smoothstep(-.1, .35, fala(p.add(900), 240, 310))), tr = f3(mix(vec3(.060, .105, .034), vec3(.026, .054, .018), gaj).mul(mix(los1(floor(p.div(11))), .5, gdy(px, 11)).mul(.7).add(.65))); barwa.assign(mix(barwa, mix(tr, vec3(.26, .24, .205), al), uLudzi)); swieci.assign(mix(swieci, tr.mul(vec3(1, .95, .72)).mul(.42).add(vec3(...CIEPLE).mul(al).mul(.12)), uLudzi)); });
+  const wezel = (e, s, pol, bulwar, kolej = false) => If(abs(e).lessThan(pol), () => { const j = jezdnia(e, s, pol, bulwar, px, czas, kolej); barwa.assign(j.barwa); swieci.assign(j.swieci); });
   wezel(f1(y.sub(O.ulicaG)), x, ULICA / 2, false); wezel(f1(y.sub(O.ulicaD)), x, ULICA / 2, false); wezel(f1(x.sub(O.towar)), y, ULICA / 2, false, true); wezel(f1(x.sub(O.ludzie)), y, ULICA / 2, false, true); wezel(f1(yT.add(step(x, -23200).mul(1e5)).add(step(r, KOLO.wewnatrz).mul(1e5))), x, ULICA / 2, false);
   wezel(f1(r.sub(KOLO.ulica)), f1(x.div(r.add(1)).mul(KOLO.ulica)), ULICA / 2, false); wezel(f1(y.sub(O.dokiG)), x, ALEJA / 2, true); wezel(f1(y.sub(O.dokiD)), x, ALEJA / 2, true); wezel(f1(x.sub(O.aleja).add(step(r, KOLO.wewnatrz).mul(1e5))), y, ALEJA / 2, true);
   If(r.lessThan(KOLO.wewnatrz), () => {      // plac: kamienne kręgi, promienie, pierścień zieleni i lustro wody
@@ -42,26 +45,30 @@ export function posadzka(x, y, px, osie, czas) {
 
 /** Pasek nabrzeża i dno basenu. */
 export function dno(x, y, px) {
-  const pole = f1(max(pasCo(x, 310, 7, px), pasCo(y, 310, 7, px))), lampa = f1(pasCo(x.add(20), 310, 40, px).mul(pasCo(y.add(20), 310, 40, px))), n = f1(fala(vec2(x, y), 900, 1300)); return { barwa: f3(mix(vec3(.062, .063, .066).mul(n.mul(.18).add(1)), vec3(.24, .15, .035), pole.mul(.55))), swieci: f3(vec3(...ZIMNE).mul(lampa.mul(.55).add(.010))) };
+  const pole = f1(max(pasCo(x, 310, 7, px), pasCo(y, 310, 7, px))), doLampy = f1(length(vec2(fract(x.div(620)).sub(.5).mul(620), fract(y.div(310)).sub(.5).mul(310)))), lampa = f1(mix(smoothstep(8, 5, doLampy).add(doLampy.div(-55).exp().mul(.075)), .006, gdy(px, 60))), n = f1(fala(vec2(x, y), 900, 1300)); return { barwa: f3(mix(vec3(.062, .063, .066).mul(n.mul(.18).add(1)), vec3(.24, .15, .035), pole.mul(.55))), swieci: f3(vec3(...ZIMNE).mul(lampa.mul(1.1).add(.006))) };
 }
 
 /**
+ * `okoX`, `okoY` — o ile metrów w bok ucieka promień do oka na każdy metr wysokości.
  * Dach kwartału. K — wiersz tabeli (`miastoBarwy.js`): kratka, udział zieleni, barwa, światło. `domy` 0…1 — 1 tam, gdzie prawdziwe domy już stoją i klocki mają zniknąć.
  */
-export function dach(x, y, px, K, domy) {
+export function dach(x, y, px, K, domy, okoX, okoY) {
   const p = f2(vec2(x, y).sub(K.kratka.xy)), c = K.kratka.z, s = K.kratka.w, q = f2(vec2(p.x.mul(c).add(p.y.mul(s)), p.y.mul(c).sub(p.x.mul(s)))), co = K.opis.x.mul(KOMORKA), los = K.opis.y, zielen = K.opis.z, rodzaj = K.dach.w, ton = K.dach.xyz, barwa = f3(ton), swieci = f3(vec3(0)), polysk = f1(0);
   // ulice dachu: jezdnia 14 m, po bokach chodniki i lampy
   const pasU = (t) => f1(clamp(float(13).sub(abs(fract(t.div(co)).mul(co).sub(13))).div(max(px, .5)).add(.5), 0, 1).mul(clamp(float(26).div(max(px, 1)), 0, 1))), u1 = pasU(q.x), u2 = pasU(q.y), ulica = f1(max(u1, u2)), jezd = f1(max(u1.mul(smoothstep(7.5, 6.5, abs(fract(q.x.div(co)).mul(co).sub(13)))), u2.mul(smoothstep(7.5, 6.5, abs(fract(q.y.div(co)).mul(co).sub(13))))));
-  const kaf = f1(K.opis.w.mul(KOMORKA)), blok = floor(q.div(co)), wB = f2(fract(q.div(co)).mul(co).sub(26)), kb = floor(wB.div(kaf)), sol = f1(blok.x.mul(13.1).add(blok.y.mul(7.7)).add(los)), l = f1(los1(kb.add(vec2(sol, sol.mul(1.3))))), l2 = f1(los1(kb.add(vec2(sol.add(31), sol))));
-  const wK = f2(fract(wB.div(kaf)).mul(kaf)), brzeg = f1(min(min(wK.x, kaf.sub(wK.x)), min(wK.y, kaf.sub(wK.y)))), klocek = f1(smoothstep(4, 9, brzeg).mul(gdy(px, 26).oneMinus()).add(gdy(px, 26).mul(.72))), g = f1(gdy(px, 70)), jestZielen = f1(mix(step(l, zielen), zielen, g));
+  const kaf = f1(K.opis.w.mul(KOMORKA)), g = f1(gdy(px, 70)), W0 = f1(kaf.mul(.42).add(22));
+  // Klocek w miejscu `p` kratki: czy stoi, jego losy i zieleń.
+  const klockiW = (a) => { const blok = floor(a.div(co)), wB = f2(fract(a.div(co)).mul(co).sub(26)), kb = floor(wB.div(kaf)), sol = f1(blok.x.mul(13.1).add(blok.y.mul(7.7)).add(los)), wK = f2(fract(wB.div(kaf)).mul(kaf)), brzeg = f1(min(min(wK.x, kaf.sub(wK.x)), min(wK.y, kaf.sub(wK.y)))), l = f1(los1(kb.add(vec2(sol, sol.mul(1.3))))); return { stoi: f1(smoothstep(4, 9, brzeg).mul(step(0, min(wB.x, wB.y))).mul(gdy(px, 26).oneMinus()).add(gdy(px, 26).mul(.72))), l2: f1(los1(kb.add(vec2(sol.add(31), sol)))), zielen: f1(mix(step(l, zielen), zielen, g)) }; };
+  // Dachy klocków leżą wyżej niż ulica, więc pod ostrym kątem przesuwają się względem niej. Gdzie wzrok trafia między nimi, widać ścianę z oknami.
+  const przes = f2(vec2(okoX.mul(c).add(okoY.mul(s)), okoY.mul(c).sub(okoX.mul(s))).clamp(-3, 3).mul(W0)), T = klockiW(q.sub(przes)), D = klockiW(q.sub(przes.mul(.35))), klocek = T.stoi, l2 = T.l2, jestZielen = T.zielen, sciana = f1(D.stoi.mul(T.stoi.oneMinus()).mul(D.zielen.oneMinus()));
   const trawa = f3(vec3(.050, .098, .030).mul(mix(los1(floor(q.div(9))), .5, gdy(px, 9)).mul(.5).add(.75)));
   // z daleka: klocki domów w barwie dzielnicy, jaśniejsze i ciemniejsze, część świeci oknami
-  const daleki = f3(mix(ton.mul(.36), mix(ton.mul(mix(l2, .5, g).mul(1.05).add(.55)), trawa, jestZielen), klocek)); const oswietlony = f1(mix(step(.72, l2).mul(2.6).add(.25), .98, g)).mul(jestZielen.mul(.85).oneMinus()).mul(klocek);
+  const daleki = f3(mix(ton.mul(.30), mix(ton.mul(mix(l2, .5, g).mul(1.35).add(.42)), trawa, jestZielen), klocek)); const oswietlony = f1(mix(step(.72, l2).mul(2.6).add(.25), .98, g)).mul(jestZielen.mul(.85).oneMinus()).mul(klocek);
   // z bliska: chodniki i ogrody pod prawdziwymi domami
   const [a, b] = [pasCo(q.x, 6.5, .4, px), pasCo(q.y, 6.5, .4, px)], bliski = f3(mix(mix(ton, vec3(.16, .158, .152), .55).mul(max(a, b).mul(-.28).add(1)), trawa, f1(mix(step(los1(floor(q.div(KOMORKA)).add(los)), zielen.mul(.8).add(.10)), zielen, gdy(px, KOMORKA)))));
-  barwa.assign(mix(daleki, bliski, domy)); swieci.assign(K.swiatlo.xyz.mul(oswietlony).mul(domy.oneMinus()).mul(1.25));
+  barwa.assign(mix(daleki, bliski, domy)); daleki.assign(mix(daleki, K.sciana.xyz.mul(.75), sciana)); swieci.assign(K.swiatlo.xyz.mul(oswietlony.mul(1.05).add(sciana.mul(D.l2.mul(2.6).add(.5)))).mul(domy.oneMinus()));
   const lampa = f1(mix(cos(q.x.add(q.y).mul(2 * Math.PI / 52)).mul(.5).add(.5).pow(4).mul(1.8).add(.35), .85, gdy(px, 40)));
-  barwa.assign(mix(barwa, mix(vec3(.15, .148, .142), vec3(.040, .041, .044), jezd), ulica)); swieci.assign(mix(swieci.add(vec3(...ZIMNE).mul(.012)), mix(vec3(...ZIMNE), vec3(...CIEPLE), step(rodzaj, .5).mul(K.sciana.w.oneMinus()).mul(.35)).mul(barwa.mul(2.2).add(.030)).mul(lampa).mul(1.25), ulica));
+  barwa.assign(mix(barwa, mix(vec3(.15, .148, .142), vec3(.040, .041, .044), jezd), ulica)); swieci.assign(mix(swieci.add(vec3(...ZIMNE).mul(.012)), mix(vec3(...ZIMNE), vec3(...CIEPLE), step(rodzaj, .5).mul(K.sciana.w.oneMinus()).mul(.35)).mul(barwa.mul(.9).add(.022)).mul(lampa).mul(mix(step(.45, los1(vec2(floor(q.x.div(co)).add(floor(q.y.div(co)).mul(3)), los))).mul(1.1).add(.45), 1, gdy(px, 300))), ulica));
   // Zieleń, woda, pola, tory i kopce mają własny rysunek zamiast klocków.
   If(rodzaj.greaterThan(.5), () => {
     const f = f1(fala(q, 210, 330)), szer = f1(clamp(float(9).div(max(px, 1)), 0, 1)), alejka = (e, m) => clamp(float(4.5).sub(abs(e).mul(m)).div(max(px, 1)).add(.5), 0, 1), sciezka = f1(max(alejka(f.sub(.12), 190), alejka(fala(q.yx.add(700), 260, 190).add(.2), 170)).mul(szer)), las = f1(smoothstep(-.05, .30, fala(q.add(1300), 330, 470))), park = f3(mix(trawa.mul(1.1), vec3(.020, .046, .016).mul(mix(los1(floor(q.div(11))), .5, gdy(px, 11)).mul(.9).add(.6)), las)); park.assign(mix(park, vec3(.25, .235, .205), sciezka.mul(.9)));

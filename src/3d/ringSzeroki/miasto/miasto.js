@@ -12,8 +12,8 @@ import { KAWALEK, buforyMiasta, geometriaPudel, materialModeli, materialPudel, m
 import { uniformyMiasta } from './swiatlo.js';
 
 /** Zasięgi [m] przy polu widzenia 50° i 1080 wierszach: domy stoją do `domy`, kwartał zamawia się o `zapas` wcześniej. */
-export const ZASIEG = Object.freeze({ domy: 16000, zapas: 1500, zwolnij: 2600 });
-export const MAX = Object.freeze({ bloki: 2300, wysokie: 900, para: 64000, pudla: 4096 });
+export const ZASIEG = Object.freeze({ domy: 20000, zapas: 1500, zwolnij: 2600 });
+export const MAX = Object.freeze({ bloki: 5400, wysokie: 900, para: 64000, pudla: 4096 });
 const KROK_OKA = 40, KROK_KATA = .04, KULA = new THREE.Sphere(new THREE.Vector3(), 1e9), { sqrt, max, min, abs } = Math;
 
 /** Scala modele w jedną pulę: wierzchołki, indeksy, pudła modeli i zakresy trójkątów. */
@@ -39,7 +39,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   const modele = siatka('domy i doki', gM, materialModeli({ A, U, r }), 1); const gP = geometriaPudel(), pud = new THREE.InstancedBufferAttribute(new Uint32Array(MAX.pudla), 1); gP.setAttribute('blok', pud); gP.instanceCount = 0; const pudla = siatka('domy z daleka', gP, materialPudel({ A, U, r }), 1.5), siatki = [modele, pudla, stala];
 
   // ── Bloki: kula wokół każdego i najdalszy zasięg modeli, które w nim stoją ──
-  const kula = new Float32Array(4 * ileB), dalej = new Float32Array(ileB), blizej = new Float32Array(ileB), ile = new Uint8Array(ileB), czynne = new Int32Array(ileB), stan = { rysunki: 3, kawalki: 0, pudla: 0, trojkaty: 0, kwartaly: 0, bloki: 0, listy: 0, brak: 0, bajty: S.bajty + P.v.byteLength + P.idx.byteLength + P.tab.byteLength + miejsca.byteLength + bloki.byteLength + A.kwartaly.array.byteLength + A.osie.array.byteLength + A.pudla.array.byteLength + 8 * MAX.para + 4 * MAX.pudla }; let nCzynne = 0;
+  const kula = new Float32Array(4 * ileB), dalej = new Float32Array(ileB), blizej = new Float32Array(ileB), ile = new Uint8Array(ileB), czynne = new Int32Array(ileB), stan = { rysunki: 3, kawalki: 0, pudla: 0, trojkaty: 0, kwartaly: 0, bloki: 0, wysokie: 0, listy: 0, brak: 0, bajty: S.bajty + P.v.byteLength + P.idx.byteLength + P.tab.byteLength + miejsca.byteLength + bloki.byteLength + A.kwartaly.array.byteLength + A.osie.array.byteLength + A.pudla.array.byteLength + 8 * MAX.para + 4 * MAX.pudla }; let nCzynne = 0;
   function opisz(b) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, R = 0, d = 0, c = 1e9, n = 0; for (let i = 0; i < BLOK; i++) { const o = 4 * (b * BLOK + i), z = miejsca[o + 2]; if (z <= PUSTE / 2) break; const x = miejsca[o], y = miejsca[o + 1], m = miejsca[o + 3] >> 10 & 255; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); z0 = min(z0, z); z1 = max(z1, z); R = max(R, 2 * P.rm[m]); d = max(d, srednio[m]); c = min(c, m >= drzewa && m < drzewa + 3 ? 1e9 : srednio[m]); n++; }
     kula[4 * b] = (x0 + x1) / 2; kula[4 * b + 1] = (y0 + y1) / 2; kula[4 * b + 2] = (z0 + z1) / 2; kula[4 * b + 3] = sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2) / 2 + R; dalej[b] = d; blizej[b] = c; ile[b] = n;
@@ -56,7 +56,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   }
   function zwolnij(id) { const L = blokiK[id]; for (let i = 0; i < L.length; i++) wolne[nWolnych++] = L[i]; blokiK[id] = null; stanK[id] = 0; stan.kwartaly--; let n = nStale; for (let j = nStale; j < nCzynne; j++) { let jest = false; for (let i = 0; i < L.length; i++) if (L[i] === czynne[j]) { jest = true; break; } if (!jest) czynne[n++] = czynne[j]; } nCzynne = n; nowe = true; }
   /** Najwyższe i największe bryły całego miasta: pudła widoczne dalej, niż stoją zwykłe domy. */
-  function przyjmijWysokie(w) { const n = min(w.length / (4 * BLOK), MAX.wysokie - nWysokie), b0 = nStale + MAX.bloki + nWysokie; if (n <= 0) { stan.brak++; return; } miejsca.set(w.subarray(0, 4 * BLOK * n), 4 * BLOK * b0); for (let i = 0; i < n; i++) opisz(b0 + i); zbierzZakres(A.miejsca, 4 * BLOK * b0, 4 * BLOK * n); nWysokie += n; nowe = true; }
+  function przyjmijWysokie(w) { const n = min(w.length / (4 * BLOK), MAX.wysokie - nWysokie), b0 = nStale + MAX.bloki + nWysokie; if (!w.length) return; if (n <= 0) { stan.brak++; return; } miejsca.set(w.subarray(0, 4 * BLOK * n), 4 * BLOK * b0); for (let i = 0; i < n; i++) opisz(b0 + i); zbierzZakres(A.miejsca, 4 * BLOK * b0, 4 * BLOK * n); nWysokie += n; stan.wysokie = nWysokie; nowe = true; }
 
   const E = { x: 0, y: 0, z: 1e7, ox: NaN, oy: 0, oz: 0, fx: 0, fy: 0, fz: 0, lx: 0, ly: 0, lz: 0, sin: 0, cos: -1, wsz: true, q: 1, widac: true, zadanie: null };
   /** Zamawia brakujące kwartały od najbliższego, zwalnia dalekie. `licz(id)` — zlecenie dla workera, najwyżej `naraz` w drodze. */

@@ -78,7 +78,7 @@ if (!isMainThread) {
     for (let q = 0; q < 20; q++) obraz.podpory.ustaw(obraz.okna.stan, obraz.kam, obraz.mosty(obraz.okna.stan));
     if (a.powietrze) { obraz.powietrze(Number(a.powietrze)); obraz.niebo.position.copy(kam.position); obraz.niebo.updateMatrix(); }
     const tarcza = Float32Array.of(S.x, S.y, ziemia.ladowanie.R, 1); cien.aktualizujCienCial({ shaftDiscs: tarcza, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: SWIATLO, sunShadowLight: SWIATLO, _sunLight: SWIATLO }, SUN, kam); cien.cienCialUniforms.wlaczony.value = 1;
-    if (MIASTO) { obraz.zMiastem(true); const c = { przod, fov: k.fov ?? 50, aspect: szer / wys, viewH: wys }; for (let q = 0; q < 40; q++) MIASTO.ustaw(kam.position, c, 40, 9999); mow('miasto ' + JSON.stringify(MIASTO.stan)); }
+    if (MIASTO) { obraz.zMiastem(true); const c = { przod, fov: k.fov ?? 50, aspect: szer / wys, viewH: wys }; for (let q = 0; q < 40; q++) MIASTO.ustaw(kam.position, c, 40, 9999); if (!MIASTO.opis) mow('pudeł ciężkich bloków ' + (MIASTO.opis = MIASTO.stan.wysokie)); mow('miasto ' + JSON.stringify(MIASTO.stan)); }
     if (obraz.okna.stan.punktow && a.lad !== '0') for (const q of obraz.wypiek.kernele) await licz(q);
     mow(`${nazwa}: okna (${obraz.okna.stan.punktow} punktów, od poziomu ${obraz.okna.stan.lMin}), płatów ${obraz.okna.stan.nPlatow}`);
     if (a.okna) {      // [{ l, oczko, x0, d0, nx, ny, h, barwa, ksztalt }]: metry od R01 i od dolnej krawędzi
