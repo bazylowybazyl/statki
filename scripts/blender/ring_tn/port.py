@@ -25,7 +25,7 @@ def glebia(s):
     g = 0.0
     for a, b, w in WYSPY:
         if a <= s < b: g = max(max(0.0, h * (1 - ((s - q) / p) ** 2)) for q, p, h in w)
-    return min(18.4, g + (.8 * np.sin(s * .55) + .45 * np.sin(s * 1.3 + 1)) * min(1, g / 5)) if g > .3 else 0.0
+    return min(18.4, g + .9 * np.sin(s * .42) * min(1, g / 6)) if g > .3 else 0.0
 
 
 def wyspy():
@@ -36,7 +36,7 @@ def wyspy():
         if not jest and od is not None:
             x, g = X[od:i], G[od:i]
             if len(x) > 2:
-                P = lambda b, z: np.column_stack([x, b, np.full(len(x), z)]); b0, b1 = np.full(len(x), -2.2), -2.2 - g; w = np.minimum(.55, g * .3); q = np.stack([P(b0, -.62), P(b1 + w, -.62)], 1); B.siec(q, 0, q[..., :2]); B.siec(np.stack([P(b1 + w, -.62), P(b1 + w, -.45), P(b1 + .05, -.45), P(b1 - .25, -.70), P(b1 - .30, -1.25), P(b1 - .22, -1.36), P(b1 + .3, -2.7), P(b1 + 1.4, -4.3)], 1), [1, 1, 1, 1, 2, 1, 3])
+                P = lambda b, z: np.column_stack([x, b, np.full(len(x), z)]); b0, b1 = np.full(len(x), -2.2), -2.2 - g; w = np.minimum(.55, g * .3); q = np.stack([P(b0, -.62), P(b1 + w, -.62)], 1); B.siec(q, 0, q[..., :2]); B.siec(np.stack([P(b1 + w, -.62), P(b1 + w, -.45), P(b1 + .05, -.45), P(b1 - .25, -.70), P(b1 - .30, -1.15), P(b1 - .22, -1.40), P(b1 + .3, -2.7), P(b1 + 1.4, -4.3)], 1), [1, 1, 1, 1, 2, 1, 3])
             od = None
     return B
 

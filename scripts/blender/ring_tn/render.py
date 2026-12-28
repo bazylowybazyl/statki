@@ -20,6 +20,13 @@ SZER = int(arg.get('szer', 960)); WYS = round(SZER * 9 / 16); PROBKI = int(arg.g
 def log(*a): print(f'[ring {time.time() - T0:6.1f} s]', *a, flush=True)
 
 
+def szczyt():
+    """Największa pamięć tego procesu [GB]: fizyczna i zadeklarowana."""
+    import ctypes
+    class M(ctypes.Structure): _fields_ = [('cb', ctypes.c_ulong), ('bledy', ctypes.c_ulong)] + [(k, ctypes.c_size_t) for k in ('szczyt', 'teraz', 'a', 'b', 'c', 'd', 'strony', 'stronySzczyt')]
+    m = M(); m.cb = ctypes.sizeof(M); k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; k.K32GetProcessMemoryInfo(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.byref(m), m.cb); return round(m.szczyt / 2 ** 30, 1), round(m.stronySzczyt / 2 ** 30, 1)
+
+
 def ustaw_cycles():
     sc = bpy.context.scene; sc.render.engine = 'CYCLES'; c = sc.cycles; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'OPTIX'; pr.get_devices()
     for d in pr.devices: d.use = d.type == 'OPTIX'
@@ -37,13 +44,16 @@ def pozy(m, rodzaj, s):
     if rodzaj == 'glowny': return prosta(TOR_B, TOR_Z, -1)
     if rodzaj == 'plecy': return prosta(ODNOGA_PLECY, TOR_Z, 1)
     def petla(u):
-        u = np.asarray(u, float) + s * ODNOGA_R; L = np.pi * ODNOGA_R; a = np.clip(u / ODNOGA_R, 0, np.pi); C = np.stack([0 * a, -np.cos(a), -np.sin(a)], -1); P = np.array([S_BRAMY, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]) + C * ODNOGA_R; T = np.stack([0 * a, np.sin(a), -np.cos(a)], -1); P = P + T * (np.minimum(u, 0) + np.maximum(u - L, 0))[..., None]; return m.p(P), T, np.broadcast_to([1.0, 0, 0], T.shape), C
+        # ćwiartka ronda (promień 20 km) → prosto ku krawędzi → przewrót → plecy → ćwiartka w kierunku jazdy
+        u = np.asarray(u, float) + s * ODNOGA_R; L = np.pi * ODNOGA_R; pion = -95.0 - ODNOGA_Z; a = np.clip(u / ODNOGA_R, 0, np.pi); C = np.stack([0 * a, -np.cos(a), -np.sin(a)], -1); P = np.array([S_BRAMY, ODNOGA_LAD + ODNOGA_R, ODNOGA_Z]) + C * ODNOGA_R; T = np.stack([0 * a, np.sin(a), -np.cos(a)], -1)
+        P = P + T * (np.clip(u, -pion, 0) + np.clip(u - L, 0, pion))[..., None]; t0, t1 = np.minimum(u + pion, 0) / 20, np.clip((u - L - pion) / 20, 0, np.pi / 2); dalej = np.maximum(u - L - pion - 10 * np.pi, 0)
+        P = P + np.stack([20 * (np.cos(t0) - 1) + 20 * (1 - np.cos(t1)) + dalej, 0 * u, -20 * np.sin(t0) + 20 * np.sin(t1)], -1); K = np.where((t0 < 0)[..., None], np.stack([-np.sin(t0), 0 * u, -np.cos(t0)], -1), np.where((t1 > 0)[..., None], np.stack([np.sin(t1), 0 * u, np.cos(t1)], -1), T)); return m.p(P), K, np.cross(C, K), C
     return petla
 
 
 def tor(r, m, rodzaj, s):
     f = pozy(m, rodzaj, s); dl = 1.892
-    zak = dict(petla=(-46 - s * ODNOGA_R, 54), glowny=(-9, 130), plecy=(-9, 100))[rodzaj]
+    zak = dict(petla=(-88 - s * ODNOGA_R, 136), glowny=(-9, 130), plecy=(-9, 100))[rodzaj]
     for n in ('szyna', 'kil'): r.kol.objects.link(bpy.data.objects.new(n, modele.zgieta(n, r.tn, f, zak[0], dl, zak[1])))
     if rodzaj != 'petla':                                                                                 # dalej ciągła wstęga: porcelana, dwie turkusowe koleiny i złota linia
         u = np.linspace(zak[0] + zak[1] * dl, 1500, 700); P, T, Bk, G = f(u); b = B.Bufor()
@@ -51,12 +61,18 @@ def tor(r, m, rodzaj, s):
         r.kol.objects.link(B.obiekt('szyna dalej', b, r.mat))
 
 
-def ustaw_okret(r, m, okret):
+def ustaw_okret(r, m, okret, model='atlas', dalej=()):
+    """Okręt na platformie; `dalej`: następne składy na tej samej szynie, o tyle kilometrów dalej."""
     rodzaj, gdzie = okret
     if rodzaj == 'tarcza':
         s, b, z = gdzie; T = n3(m.kier(s, .42, .42, .80)); g = m.kier(s, 0, -1, 0); L = n3(np.cross(g, T)); G = np.cross(T, L); P = m(s, b, z); me = modele.okret('aquila'); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = T, L, G, P; o = bpy.data.objects.new('Aquila', me); o.matrix_world = Matrix(M.tolist()); r.kol.objects.link(o); return
-    f = pozy(m, rodzaj, gdzie); P, T, L, G = f(np.zeros(1)); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = T[0], L[0], G[0], P[0]
-    for me in (modele.czesc('platforma-atlas', r.tn), modele.okret('atlas', jasniej=.62, silniki=.02)): o = bpy.data.objects.new(me.name, me); o.matrix_world = Matrix(M.tolist()); r.kol.objects.link(o)
+    f = pozy(m, rodzaj, gdzie)
+    for u in (0.0, *dalej): _sklad(r, *(q[0] for q in f(np.array([u]))), model)
+
+
+def _sklad(r, P, T, L, G, model):
+    M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = T, L, G, P
+    for me in (modele.czesc('platforma-' + model, r.tn), modele.okret(model, jasniej=.62 if model == 'atlas' else 1.0, silniki=.02)): o = bpy.data.objects.new(me.name, me); o.matrix_world = Matrix(M.tolist()); r.kol.objects.link(o)
 
 
 n3 = lambda v: np.asarray(v, float) / np.linalg.norm(v)
@@ -70,15 +86,15 @@ def buduj(K):
     c = bpy.data.cameras.new('K'); k = bpy.data.objects.new('K', c); kol.objects.link(k); c.sensor_fit = 'VERTICAL'; c.clip_start, c.clip_end = .02, 90000; c.angle = np.radians(K['fov']); f = n3(kier); p = n3(np.cross(f, m.kier(K['oko'][0], *K['pion']))); g = np.cross(p, f); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = p, g, -f, oko; k.matrix_world = Matrix(M.tolist()); bpy.context.scene.camera = k
     niebo.gwiazdy(); glob = niebo.ziemia(kol, m, K.get('lon', -30)); log('niebo')
     r = scena.Ring(m, oko, kol); r.zloz(K['zasieg'], K['progi'], port_szczegol=K['port']); log('ring', len(kol.objects))
-    if K.get('miasto'): r.miasto(wspolne_repo() / '.tmp/blender/tor21/baza'); log('miasto')
+    if K.get('miasto'): r.miasto(wspolne_repo() / '.tmp/blender/tor21/baza', K.get('wyspy', False)); log('miasto')
     l = K.get('lad', (60, .5, .4)); L = lad.zbuduj(m, K['s0'], *l)
     for o in L: kol.objects.link(o)
     r.dalekie += L[1:]; log('ląd', sum(len(o.data.vertices) for o in L))
     if K.get('tor'): tor(r, m, K['tor'], K['okret'][1])
-    if K.get('okret'): ustaw_okret(r, m, K['okret'])
+    if K.get('okret'): ustaw_okret(r, m, K['okret'], K.get('model', 'atlas'), K.get('dalej', ()))
     if K.get('tarcza'):
         fala = None; s0 = K['s0']; X = np.concatenate([np.linspace(s0 - 900, s0 - 60, 60, endpoint=False), np.linspace(s0 - 60, s0 + 60, 120, endpoint=False), np.linspace(s0 + 60, s0 + 1500, 120)])
-        if K['okret'][0] == 'tarcza': fala = (m.p(np.array(K['okret'][1])), .46, .62, 1.7, 1.0)
+        if K['okret'][0] == 'tarcza': fala = (m.p(np.array(K['okret'][1])), .46, .56, 1.6, 2.3)
         glob.append(tarcza.zbuduj(kol, m, X, 160, fala, K['tarcza']))
     if K.get('tarcza'): glob = [glob[0], glob[1], glob[2]]
     dal = {o.name for o in r.dalekie}; g = {o.name for o in glob}; stoi = [o for o in kol.objects if o.type == 'MESH' and o.name not in g]; blisko = [o for o in stoi if o.name not in dal]
@@ -91,11 +107,11 @@ def renderuj(nazwa, K):
     im = bpy.data.images.load(str(exr)); im.colorspace_settings.name = 'Non-Color'; px = np.empty(4 * SZER * WYS, np.float32); im.pixels.foreach_get(px); bpy.data.images.remove(im); w = obraz.gotowy(px.reshape(WYS, SZER, 4)[..., :3], K['eksp'] * float(arg.get('eksp', 1)))
     out = bpy.data.images.new('w', SZER, WYS, alpha=False); out.colorspace_settings.name = 'Non-Color'; px[:] = 1; px.reshape(WYS, SZER, 4)[..., :3] = w; out.pixels.foreach_set(px); out.filepath_raw = str(WY / f'{nazwa}.png'); out.file_format = 'PNG'; out.save(); bpy.data.images.remove(out)
     if arg.get('exr') != '1': exr.unlink()
-    log('zapisano', WY / f'{nazwa}.png')
+    log('zapisano', WY / f'{nazwa}.png', 'pamięć', szczyt())
 
 
 WY.mkdir(parents=True, exist_ok=True)
-with MiejsceBudowy(ile=2, log=log):
+with MiejsceBudowy(ile=2, log=log):                          # scena deklaruje ok. 8 GB, więc czeka na miejsce jak miasto, nie jak podgląd wież
     for q in arg.get('kadr', 'a').split(','):
         K = kadry.kadr(q)
         for p in ('oko', 'cel', 'pion'):
