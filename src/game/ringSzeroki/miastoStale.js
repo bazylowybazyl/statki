@@ -50,7 +50,7 @@ export function siatkaStala(M) {
   }
   // ── Wiadukty kolei nad osiami ulic ──
   for (const f of [OSIE.towar, OSIE.ludzie]) {
-    const P = []; for (let z = -141500; z <= -9000; z += 240) P.push([f(z), z, grunt(f(z), z) + WIADUKT_H]); for (const [o0, h0, o1, h1, m] of [[13, -7, 13, 0, POW.beton], [13, 0, -13, 0, POW.wiadukt], [-13, 0, -13, -7, POW.beton], [-13, -7, 13, -7, POW.beton]]) { let u = 0; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], l = Math.sqrt((b[0] - a[0]) ** 2 + 240 ** 2), g = (q, o, h) => [q[0] + o, q[1], q[2] + h]; B.czw(g(a, o0, h0), g(b, o0, h0), g(b, o1, h1), g(a, o1, h1), m, [[u, 0], [u + l, 0], [u + l, 26], [u, 26]]); u += l; } }
+    const P = []; for (let z = -141500; z <= -9000; z += 240) if (z + SZER > sciana(f(z), false) + 40 && z + SZER < sciana(f(z), true) - 40) P.push([f(z), z, grunt(f(z), z) + WIADUKT_H]); for (const [o0, h0, o1, h1, m] of [[13, -7, 13, 0, POW.beton], [13, 0, -13, 0, POW.wiadukt], [-13, 0, -13, -7, POW.beton], [-13, -7, 13, -7, POW.beton]]) { let u = 0; for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], l = Math.sqrt((b[0] - a[0]) ** 2 + 240 ** 2), g = (q, o, h) => [q[0] + o, q[1], q[2] + h]; B.czw(g(a, o0, h0), g(b, o0, h0), g(b, o1, h1), g(a, o1, h1), m, [[u, 0], [u + l, 0], [u + l, 26], [u, 26]]); u += l; } }
     for (const q of P) B.pudlo(q[0] - 4, q[0] + 4, q[1] - 9, q[1] + 9, q[2] - WIADUKT_H - 14, q[2] - 7, POW.beton);
   } znak(0);
   const n = B.ile, d = new Uint32Array(2 * n), b16 = (v) => Math.max(0, Math.min(65535, Math.round(v * 4))); for (let i = 0; i < n; i++) { d[2 * i] = (osmio(B.n[3 * i], B.n[3 * i + 1], B.n[3 * i + 2]) | B.m[i] << 16 | nr[i] << 21) >>> 0; d[2 * i + 1] = (b16(B.uv[2 * i]) | b16(B.uv[2 * i + 1]) << 16) >>> 0; }

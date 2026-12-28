@@ -12,6 +12,10 @@ export const WODA = Object.freeze({ staw: 0, aleja: 1, doki: 2, plac: 3 });
 /** Pylony: co ile stoją wzdłuż osi, ile od niej i z jakim przesunięciem [m] (`miastoDomy.js: aleje`, pilnuje test). Tarasy zaczynają się `DO_TARASOW` od osi. */
 export const PYLONY = Object.freeze({ co: 1500, bok: 1262, faza: Object.freeze({ aleja: 100, dokiG: 1200, dokiD: 700 }) }), DO_TARASOW = 1560;
 const WIEZ = 16;
+/** Tarcza Ziemi na niebie gry jest jaśniejsza niż światło, które daje na powierzchnie. Odbicie ma pasować do tego, co widać nad miastem. */
+const JAK_NA_NIEBIE = 2.8;
+/** Gładki szum z czterech losów: fala wody bez powtarzalnego wzoru. */
+const gladkiLos = (p) => { const i = f2(floor(p)), f = f2(fract(p)), w = f2(f.mul(f).mul(vec2(3).sub(f.mul(2)))); return f1(mix(mix(los1(i), los1(i.add(vec2(1, 0))), w.x), mix(los1(i.add(vec2(0, 1))), los1(i.add(vec2(1, 1))), w.x), w.y)); };
 
 /** Wieże i bramy najbliższe placowi: [x, y od środka placu, promień, wierzch nad wodą]. Brama to dwa słupy. */
 export function wiezePrzyPlacu(M, szczyt) {
@@ -21,10 +25,10 @@ export function wiezePrzyPlacu(M, szczyt) {
 
 /** Światło planety w odbiciu: ostra tarcza, chmury i lądy jako pasma, na brzegu niebieska poświata. `R` w scenie, `rozmyj` 0…1 — drobna fala z daleka. */
 function ziemia(P, R, rozmyj) {
-  const C = cienCialUniforms, doB = C.poswiata.xyz.sub(P), r = max(C.poswiata.w, 1), o = f3(doB.div(r)), wzdluz = f1(dot(o, R)), bok = f3(o.sub(R.mul(wzdluz))), h = f1(length(bok)), jest = f1(smoothstep(0, .1, wzdluz).mul(step(.5, C.poswiata.w))), sl = f3(normalize(C.slonce.xyz.sub(C.poswiata.xyz).add(vec3(0, 0, 1e-3)))), n = f3(bok.negate().sub(R.mul(sqrt(max(float(1).sub(h.mul(h)), 0))))), dzien = f1(max(dot(n, sl), 0).mul(.9).add(.05));
+  const C = cienCialUniforms, doB = C.poswiata.xyz.sub(P), r = max(C.poswiata.w, 1), o = f3(doB.div(r)), wzdluz = f1(dot(o, R)), bok = f3(o.sub(R.mul(wzdluz))), h = f1(length(bok)), jest = f1(smoothstep(0, .1, wzdluz).mul(step(.5, C.poswiata.w))), sl = f3(normalize(C.slonce.xyz.sub(C.poswiata.xyz).add(vec3(0, 0, 1e-3)))), n = f3(bok.negate().sub(R.mul(sqrt(max(float(1).sub(h.mul(h)), 0))))), dzien = f1(smoothstep(-.35, .55, dot(n, sl)).mul(.85).add(.15));
   const fala = f1(sin(n.x.mul(23).add(sin(n.z.mul(31)).mul(1.9))).mul(sin(n.z.mul(37).add(sin(n.y.mul(19)).mul(2.3))))), chmury = f1(mix(smoothstep(-.35, .55, fala), .55, rozmyj.mul(.6))), miekko = f1(rozmyj.mul(.010).add(.0015)), kula = f1(smoothstep(float(1).add(miekko), float(1).sub(miekko), h));
-  const barwa = mix(vec3(.16, .42, .95), vec3(1.25, 1.22, 1.16), chmury), brzeg = f1(exp(max(h.sub(1), 0).div(-.0065)).mul(kula.oneMinus()).add(exp(max(float(1).sub(h), 0).div(-.018)).mul(kula).mul(.75)));
-  return C.poswiataBarwa.mul(1 / Math.PI).mul(jest).mul(dzien).mul(barwa.mul(kula).add(vec3(.16, .62, 1.75).mul(brzeg)));
+  const barwa = mix(vec3(.30, .44, .62), vec3(1, .98, .94), chmury), brzeg = f1(exp(max(h.sub(1), 0).div(-.0045)).mul(kula.oneMinus()).add(exp(max(float(1).sub(h), 0).div(-.012)).mul(kula).mul(.75)));
+  return C.poswiataBarwa.mul(JAK_NA_NIEBIE / Math.PI).mul(jest).mul(dzien).mul(barwa.mul(kula).add(vec3(.10, .40, 1.05).mul(brzeg)));
 }
 
 /**
@@ -35,8 +39,8 @@ export function wodaMiasta({ wieze }) {
   const T = uniformArray(wieze.map((w) => new THREE.Vector4(...w)), 'vec4').setName('miastoWiezeWWodzie');
   return ({ P, U, r, m, px, bok, nachyl, rodzaj }) => {
     // drobna fala: z bliska łamie odbicie, z daleka zostaje z niej tylko miękki brzeg
-    const daleko = f1(smoothstep(3, 26, px)), t = U.czas, fx = f1(sin(m.x.mul(.71).add(m.y.mul(.23)).add(t.mul(1.1))).add(sin(m.y.mul(.93).sub(m.x.mul(.41)).sub(t.mul(1.4)))).add(sin(m.x.mul(.19).add(m.y.mul(.31)).add(t.mul(.6))).mul(1.4))), fy = f1(sin(m.y.mul(.67).sub(m.x.mul(.29)).add(t.mul(1.2))).add(sin(m.x.mul(.87).add(m.y.mul(.37)).sub(t.mul(1.5)))).add(sin(m.y.mul(.21).sub(m.x.mul(.27)).sub(t.mul(.7))).mul(1.4)));
-    const n = f3(normalize(vec3(fx, fy, 0).mul(daleko.oneMinus().mul(.0075)).add(vec3(0, 0, 1)))), N = f3(normalize(naObreczy(U, r, m, n).N)), D = f3(normalize(P)), nv = f1(clamp(dot(N, D).negate(), 0, 1)), R = f3(D.add(N.mul(nv.mul(2)))), F = f1(pow(nv.oneMinus(), 4.5).mul(.95).add(.05));
+    const daleko = f1(smoothstep(3, 26, px)), t = U.czas, p1 = f2(m.xy.div(11).add(vec2(t.mul(.10), t.mul(-.07)))), p2 = f2(m.xy.div(37).add(vec2(t.mul(-.035), t.mul(.05)))), fx = f1(gladkiLos(p1).sub(.5).add(gladkiLos(p2).sub(.5).mul(1.3))), fy = f1(gladkiLos(p1.add(71)).sub(.5).add(gladkiLos(p2.add(43)).sub(.5).mul(1.3)));
+    const n = f3(normalize(vec3(fx, fy, 0).mul(daleko.mul(-.7).add(1).mul(.0095)).add(vec3(0, 0, 1)))), N = f3(normalize(naObreczy(U, r, m, n).N)), D = f3(normalize(P)), nv = f1(clamp(dot(N, D).negate(), 0, 1)), R = f3(D.add(N.mul(nv.mul(2)))), F = f1(pow(nv.oneMinus(), 4.5).mul(.95).add(.05));
     const d = f3(normalize(m.sub(U.oko))), q = f3(d.sub(n.mul(dot(d, n).mul(2)))), rz = f1(max(q.z, .002)), niebo = f3(ziemia(P, R, daleko)), obraz = f3(niebo);
     // Kanał: promień trafia w ścianę tarasów po tej stronie, w którą leci. Na jej tle świecą pylony.
     If(rodzaj.greaterThan(.5).and(rodzaj.lessThan(2.5)), () => {
