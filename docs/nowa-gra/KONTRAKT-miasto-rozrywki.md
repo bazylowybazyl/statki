@@ -222,7 +222,8 @@ Wymiary i budżet 60 tys. bez zmian (tabele w stylu). „Kaskada” z jedynej st
 | `brama_dna` | Brama Drugiego Dna | łuk 1500 × 480 m, wnętrze 2,6 km | nisko sklepiona paszcza z różową krawędzią | 40 tys. |
 | `bastion_zach`, `bastion_wsch` | Przęsła-bastiony 1007 i 1011 | 1892 m, 2,3 km w pionie, wieże do 720 m | ściana kanału przechodząca w miasto; Wieża Celna chłodna, Latarnia skręcona | 90 tys. |
 | `wrak` | Wrak „Fortuna” | 1,7 km | frachtowiec na burcie, na grzbiecie domy | 40 tys. |
-| `rynna` | Rynna Welonu | 700 m × 3 km, na h 7100 | akwedukt wysunięty spod dachu miasta na czterech zastrzałach | 10 tys. |
+| `rynna` | Rynna Welonu | 700 m × 3 km, na h 7100 | akwedukt wysunięty spod dachu miasta na czterech zastrzałach; nie powstała | 10 tys. |
+| `welon_*` | Źródło Welonu, tylko nad dużą Ziemią (28 grudnia) | 2,9 × 2,3 km, do h 6075, warga misy na h 5050 | dwa ramiona wyrastające z pomp-muszli, między nimi misa i woda | 60 tys. razem |
 | `akwedukt` | Akwedukt na szczyt palmy | ok. 1,5 km na h 668, łuki po 250 m | smukła arkada z lustrem wody | 12 tys. |
 | `dworzec` | Dworzec „Muszla” | 600 × 290 × 150 m, promenada 1,1 km | dziewięć płatków dachu nad czterema torami | 40 tys. |
 | `lej` | Lej w lagunie i wlot tunelu | Ø 392 m, 190 m w dół; kołnierz Ø 132 m w Kurtynie | morze spływa po ścianach, ze środka wylatuje tor | 12 tys. |

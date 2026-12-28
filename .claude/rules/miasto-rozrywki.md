@@ -88,6 +88,26 @@ paths:
 - SIATKA BEZ INDEKSU rysuje najwyżej `position.count` wierzchołków. Rysunek z samego `vertexIndex` musi mieć `position` pełnej długości: drzewa gruntu
   były w grze niewidoczne, choć podgląd na procesorze je rysował.
 
+## Źródło Welonu (tylko nad dużą Ziemią)
+
+- NAD ZIEMIĄ miasto nie ma dachu, z którego spadał wodospad, więc Welon ma własne źródło za granią wzgórz: dwie pompy w kształcie muszli, dwa ramiona ze
+  słupem wody i obręczami wirników, misa na h 5050. Z jej wargi woda spada dokładnie na dawną stopę. Nad Planetą 21 dach stoi, źródła nie ma, a woda jest
+  bit w bit dawna. Rozstrzyga `maZrodloWelonu(orbita)` (`src/game/miastoB/welon.js`): każde miejsce, które bierze modele miasta, odrzuca bez niej `welon_*`.
+- CO CZYM JEST: pompa zbiera wodę ze zbiornika na pokładzie i wyrzuca ją stycznie w ramię, obręcze pchają słup do góry, listwy na burtach chłodzą ich silniki.
+  Okna ma jedna mała sterownia. Obrót całości (−34°, oś palmy) ustawia ją przodem do okrętu, który nadlatuje kanałem: prosto w poprzek ringu jedno ramię
+  chowało się za wodą.
+- KSZTAŁT liczy `scripts/blender/tor21/miasto-b/welon/ksztalt.py` (czysty numpy, ten sam dla Blendera i gry). Po zmianie: `zestaw.py zapisz` (→ `welon.json`:
+  tory wody, wirniki, kapsuły), `eksport.py welon`, `miasto-b-bryly.mjs`, `kolizje21-miasto.mjs rozrywka`, `kadr-ringu-dane.mjs`. Render na tle prawdziwego
+  miasta: `kontekst.mjs`, potem `podglad.py` (kilkanaście sekund na kadr).
+- MIARA DROGI: krótszy Welon dostaje tę samą długość 5780 m w atrybucie `s`, dlatego strugi, pył i mgła u stopy są takie same jak nad Planetą 21. Skrócenie toru bez
+  tego przeliczenia kończy wodę w połowie mgły.
+- SŁUP WODY w ramieniu to materiał Kurtyny z czasem lotu rosnącym ku górze: strugi same wędrują w stronę misy. Nie dokłada rysunku ani pipeline'u.
+- WARGA MISY leży niżej niż lustro tylko pośrodku. Tor wody musi najpierw wyjść przed jej lico (20 m), inaczej pierwsze sto metrów Welonu chowa się w misie.
+- WIRNIKI stoją na liście ruchomych (`utworzWirniki`, `ruchome.js`). Lewa pompa ma własny, odbity model, bo łopatki muszą patrzeć w stronę obrotu.
+- ZDERZENIA: siatka `DAL_B` jest wspólna dla obu planet i źródła nie zna, pyta o nie osobno `doZrodla` w `rozrywka21.js`. Kamera ma kapsuły (`utworzOdZrodla`).
+  Pole lotu `bryly.bin` (tylko przy wyłączonych kolizjach) źródła nie zna.
+- Test: `node --test tests/miastoBWelon.test.mjs`. Podgląd bez karty: `morze-podglad.mjs` rysuje Ziemię, `planeta=p21` Planetę 21.
+
 ## Odbicia, noc i łuna podłóg
 
 - ODBICIA miasta w lagunie (`morzeSylwety.js` → `morzeOdbicia.js`): strona rzutuje przy wczytaniu modele zestawu, ekrany, belkę kolejki i wzgórza na mapę słupów

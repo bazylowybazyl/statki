@@ -32,7 +32,7 @@ Duża Ziemia ma jeden ring o szerokości 150 km. `duzyUklad.js` przekazuje wspó
 
 Kolizje miasta (`bryly21/miasto21.js`) stawiają nad Ziemią samą płytę wysp i te domy, które stoją w obrazie, bez fali, stropu i pasaży. Krawędź płyty i kadłuba liczy `bryly21/lico21.js` jako łamaną na wierszach siatki. Korzystają z niej kadłub, miasto i prześwit kamery (`przeswitOka.js`). Domy na danym łuku mieszczą się w `pasDomow21`. Zgodność pola z obrazem w obie strony sprawdza `HULLFALL_TESTY_DLUGIE=1 node --test tests/kolizje21Obraz.test.mjs`.
 
-Nad Planetą 21 miasto z falą zostaje dookoła ringu, więc testy dawnego miasta (Korona, nawis, sąsiedzi Palmy) biorą Planetę 21, a testy Ziemi miejsce na wyspie. Łuki 80, 113 i 200 km leżą między wyspami. Welon w Palma Nova zaczyna się 6,7 km nad płaszczyzną gry, gdzie nie ma już dachu miasta (test `todo` w `tests/kadrPunkty.test.mjs`).
+Nad Planetą 21 miasto z falą zostaje dookoła ringu, więc testy dawnego miasta (Korona, nawis, sąsiedzi Palmy) biorą Planetę 21, a testy Ziemi miejsce na wyspie. Łuki 80, 113 i 200 km leżą między wyspami. Welon w Palma Nova ma nad Ziemią własne źródło zamiast dachu miasta (reguła `miasto-rozrywki`, „Źródło Welonu”).
 
 ## Teren i lot
 
