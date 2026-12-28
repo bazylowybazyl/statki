@@ -91,16 +91,16 @@ test('Palma Nova: środek wpisany do spisu trafia w prawdziwą bryłę, obok nie
   for (const planeta of ['ziemia', 'p21']) {
     const { V, P, o } = ring({ planeta }), U = o.miastoB.uklad;
     for (const id of ['WACHLARZ', 'ZAGIEL', 'WIR', 'MANTA']) { const m = V.id(id); let naj = 1e9; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) naj = Math.min(naj, P.oka(m.luk + i * m.dl / 5, m.bok + j * m.sz / 5, m.z0 + m.wys * .3)); assert.ok(naj < 25, `${id}: w środku ${naj.toFixed(0)}`); assert.ok(P.oka(m.luk, m.bok, m.z1 + 500) > 300, `${id}: nad dachem`); }
-    // Welon spada przed ścianą miasta na grzbiet wzgórz (nad Ziemią ściany nie ma: osobny test niżej), szczyty kolejki stoją nad wodą albo lądem miasta
+    // Welon spada na grzbiet wzgórz: nad Planetą 21 przed ścianą miasta, nad Ziemią z misy własnego źródła (skąd dokładnie: osobny test niżej). Szczyty kolejki stoją nad wodą albo lądem miasta
     const w = V.id('WELON'), kr = krawedzTarasu21(rozwiniecie21(o), w.luk, {}); if (planeta === 'p21') assert.ok(w.bok > kr.y && w.bok < -11000 && w.z1 < kr.dach && w.z0 > 900, 'Welon przed ścianą miasta, poniżej dachu');
     for (let i = 1; i <= 7; i++) { const m = V.id('GOLFSZTROM-' + i), x = m.luk - U.s0, g = PLAN_TN.brzeg - m.bok; assert.ok(x > 0 && x < 37000 && g > 0 && g < 8000 && m.z1 - PLAN_TN.poziom > 800, `szczyt ${i}: ${x} ${g}`); }
     const k = V.id('KOLO'); assert.ok(k.pod === 'przez' && P.oka(k.luk, k.bok, 61) >= 0 && Math.abs(k.wys - 3830) < 2);
   }
 });
 
-/** Ile metrów od początku Welonu (na jego wysokości, do 4 km w głąb) jest do ściany albo dachu miasta, z którego spada. */
+/** Ile metrów od początku Welonu (na jego wysokości, do 4 km w głąb) jest do tego, z czego spada: dachu miasta albo misy źródła. */
 function odZrodlaWelonu(planeta) { const { V, P } = ring({ planeta }), w = V.id('WELON'); let naj = 1e9; for (let g = w.bok - 4000; g <= w.bok; g += 250) naj = Math.min(naj, P.oka(w.luk, g, w.z1)); return naj; }
-for (const [planeta, opcje] of [['p21', {}], ['ziemia', { todo: 'nad dużą Ziemią miasto nie ma już ściany ani dachu, więc wodospad zaczyna się w powietrzu; co z nim zrobić, decyduje użytkownik' }]]) test(`Welon ma skąd spadać (${planeta})`, opcje, () => {
+for (const planeta of ['p21', 'ziemia']) test(`Welon ma skąd spadać (${planeta})`, () => {
   const d = odZrodlaWelonu(planeta); assert.ok(d < 100, `przy początku wodospadu nie ma nic bliżej niż ${d.toFixed(0)} m`);
 });
 

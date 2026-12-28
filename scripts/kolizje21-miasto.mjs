@@ -12,6 +12,7 @@ import { upiecz } from './kolizje21/pieczenie.mjs';
 import { zlozCegly, zapiszGzip } from './kolizje21/plik.mjs';
 import { DAL } from '../src/game/ringStocznia/bryly21/miasto21.js';
 import { DAL_B, osieEgzemplarza } from '../src/game/ringStocznia/bryly21/rozrywka21.js';
+import { modelZrodla } from '../src/game/miastoB/welon.js';
 import { czytajCegly, odPudla, odczytajCegly } from '../src/game/ringStocznia/bryly21/cegly21.js';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -177,6 +178,7 @@ async function naglowekRozrywki(bajtyPol) {
   W.forEach(({ L }, m) => { for (const [x, g, h, obrot = 0, sk = 1, , my = 1, mz = 1, pochyl = 0, przechyl = 0] of L) T.push(m, x, g, h, obrot * RAD, pochyl * RAD, przechyl * RAD, sk, sk * my, sk * mz); });
   const n = T.length / 10, [n0, n1, n2] = DAL_B.n, V = new Float32Array(n0 * n1 * n2).fill(510), M = new Float64Array(9);
   for (let i = 0; i < n; i++) {      // krzywizna ringu na 510 m nic nie zmienia: plan liczy się tu jak płaski (oś w głąb odwrotna do osi modeli)
+    if (modelZrodla(modele[T[10 * i]])) continue;      // źródło Welonu stoi tylko nad dużą Ziemią, a siatka jest wspólna: gra pyta o nie osobno
     const q = 10 * i, F = pola[modele[T[q]]], [sx, sy, sz] = [T[q + 7], T[q + 8], T[q + 9]], sk = Math.min(sx, sy, sz), r = Math.hypot(Math.max(-F.x0, F.x1) * sx, Math.max(-F.y0, F.y1) * sy, Math.max(-F.z0, F.z1) * sz) + 510; osieEgzemplarza(-T[q + 4], -T[q + 5], -T[q + 6], M, 0);
     const zak = [0, 1, 2].map((k) => { const s = k < 2 ? DAL_B.krata : DAL_B.pietro, c = (T[q + 1 + k] - DAL_B.od[k]) / s; return [Math.max(0, Math.ceil(c - r / s)), Math.min(DAL_B.n[k] - 1, Math.floor(c + r / s))]; });
     for (let c = zak[2][0]; c <= zak[2][1]; c++) for (let b = zak[1][0]; b <= zak[1][1]; b++) for (let a = zak[0][0]; a <= zak[0][1]; a++) { const g = a + n0 * (b + n1 * c), dx = DAL_B.od[0] + a * DAL_B.krata - T[q + 1], dy = -(DAL_B.od[1] + b * DAL_B.krata - T[q + 2]), dz = DAL_B.od[2] + c * DAL_B.pietro - T[q + 3], x = (dx * M[0] + dy * M[1] + dz * M[2]) / sx, y = (dx * M[3] + dy * M[4] + dz * M[5]) / sy, z = (dx * M[6] + dy * M[7] + dz * M[8]) / sz; if (odPudla(F, x, y, z) * sk >= V[g]) continue; const d = Math.max(0, czytajCegly(F, x, y, z) * sk); if (d < V[g]) V[g] = d; }

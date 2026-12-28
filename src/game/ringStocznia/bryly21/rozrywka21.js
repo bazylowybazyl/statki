@@ -2,11 +2,12 @@
 //
 // Co tu stoi: grunt miasta z rastra układu (`woda.js`) aż do granicy z dawnym miastem, mury i półki Zapadliska, dno pod wodą i nieruchome modele zestawu
 // od 20 m promienia. Woda nie jest bryłą: twarde jest dopiero dno `GLEBOKOSC` metrów pod lustrem, więc okręt może usiąść na wodzie. Łodzie, gondole,
-// składy kolejki, belka jej toru i drzewa nie są w polu. Kadłub z wyciętym ujściem, nabrzeże i próg portu należą do pola kanału.
+// składy kolejki, belka jej toru i drzewa nie są w polu. Źródło Welonu (`welon_*`) stoi tylko nad dużą Ziemią i nie ma go w siatce `DAL_B`, wspólnej dla obu planet. Kadłub z wyciętym ujściem, nabrzeże i próg portu należą do pola kanału.
 //
 //   const pole = utworzRozrywke21({ uklad: orbita.miastoB.uklad, dane: odczytajRozrywke21(bajty) });      // jak w `miasto21.js`: zbierz, odstep, wPoblizu
 import { X0 } from '../../miastoB/uklad.js';
 import { BULWAR_GRANICY, H_BULWARU_GRANICY, POD_PLYTA, SKARPA } from '../../miastoB/morzeDane.js';
+import { maZrodloWelonu, modelZrodla } from '../../miastoB/welon.js';
 import { PLAN_TN } from '../dzielnice21.js';
 import { PYT, odPudla, odczytajCegly, pytajCegly } from './cegly21.js';
 import { PEWNE_MIASTA, RODZAJ_MIASTA21 as R } from './miasto21.js';
@@ -36,11 +37,11 @@ export function osieEgzemplarza(z, y, x, M, o) {
 }
 
 export function utworzRozrywke21({ uklad: U, dane }) {
-  const o = U.orbita, r = U.r, { n, miejsca: E, dal } = dane, Z = U.dane.zapadlisko, P = Z.pietra, W = U.woda, G_ = U.granica, KO = U.dane.kolo, os = U.dane.os * Math.PI / 180, cO = cos(os), sO = sin(os), modele = dane.opis.modele.map(([id]) => dane.pola[id] ?? null), kule = dane.opis.modele;
+  const o = U.orbita, r = U.r, { n, miejsca: E, dal } = dane, Z = U.dane.zapadlisko, P = Z.pietra, W = U.woda, G_ = U.granica, KO = U.dane.kolo, os = U.dane.os * Math.PI / 180, cO = cos(os), sO = sin(os), modele = dane.opis.modele.map(([id]) => dane.pola[id] ?? null), kule = dane.opis.modele, zrodlo = kule.map(([id]) => modelZrodla(id)), jest = (i) => maZrodloWelonu(o) || !zrodlo[E[10 * i]];
   // ── Egzemplarze w ramie miasta (styczna w X0): miejsce, osie, odwrotność skali ──
   const M = new Float64Array(17 * n), KU = new Float64Array(4 * n), wy = { x: 0, y: 0, z: 0, kat: 0 }, pole = [], kosze = Array.from({ length: NX * NG }, () => []);
   for (let i = 0; i < n; i++) {
-    const q = 10 * i, w = 17 * i, F = modele[E[q]]; pole.push(F); U.rama(E[q + 1], E[q + 2], E[q + 3], wy); M[w] = wy.x; M[w + 1] = wy.y; M[w + 2] = wy.z; osieEgzemplarza(wy.kat - E[q + 4], -E[q + 5], -E[q + 6], M, w + 3); M[w + 12] = 1 / E[q + 7]; M[w + 13] = 1 / E[q + 8]; M[w + 14] = 1 / E[q + 9]; M[w + 15] = Math.min(E[q + 7], E[q + 8], E[q + 9]);
+    const q = 10 * i, w = 17 * i, F = modele[E[q]]; pole.push(F); if (!jest(i)) continue; U.rama(E[q + 1], E[q + 2], E[q + 3], wy); M[w] = wy.x; M[w + 1] = wy.y; M[w + 2] = wy.z; osieEgzemplarza(wy.kat - E[q + 4], -E[q + 5], -E[q + 6], M, w + 3); M[w + 12] = 1 / E[q + 7]; M[w + 13] = 1 / E[q + 8]; M[w + 14] = 1 / E[q + 9]; M[w + 15] = Math.min(E[q + 7], E[q + 8], E[q + 9]);
     { const [, a, b, c, R_] = kule[E[q]], x = a * E[q + 7], y = b * E[q + 8], z = c * E[q + 9]; for (let k = 0; k < 3; k++) KU[4 * i + k] = M[w + k] + M[w + 3 + k] * x + M[w + 6 + k] * y + M[w + 9 + k] * z; KU[4 * i + 3] = R_ * Math.max(E[q + 7], E[q + 8], E[q + 9]) + 14; }
     // komórki planu, których dotyka rzut pudła
     let x0 = 1e9, x1 = -1e9, g0 = 1e9, g1 = -1e9; for (let c = 0; c < 8; c++) { const x = (c & 1 ? F.x1 : F.x0) * E[q + 7], y = (c & 2 ? F.y1 : F.y0) * E[q + 8], z = (c & 4 ? F.z1 : F.z0) * E[q + 9]; U.zRamy(M[w] + M[w + 3] * x + M[w + 6] * y + M[w + 9] * z, M[w + 1] + M[w + 4] * x + M[w + 7] * y + M[w + 10] * z, 0, wy); x0 = Math.min(x0, wy.x); x1 = Math.max(x1, wy.x); g0 = Math.min(g0, wy.g); g1 = Math.max(g1, wy.g); }
@@ -49,8 +50,8 @@ export function utworzRozrywke21({ uklad: U, dane }) {
   // Zasięg całego miasta: tarasy z budynkami na ścianie zawiniętego miasta (`polka_*`) sięgają 13,7 km w głąb i 5,6 km w górę, dalej niż siatka `DAL_B`.
   // Modele, które z niej wystają, mają własną listę kul, więc nad resztą miasta pole dalej wie, że jest pusto.
   let gMax = 11400, hMax = 2800; const W2 = DAL_B.od[1] + (DAL_B.n[1] - 2) * DAL_B.krata, H2 = DAL_B.od[2] + (DAL_B.n[2] - 2) * DAL_B.pietro, wystaja = [];
-  for (let i = 0; i < n; i++) { const R_ = KU[4 * i + 3]; U.zRamy(KU[4 * i], KU[4 * i + 1], KU[4 * i + 2], wy); if (wy.g + R_ <= W2 && wy.h + R_ <= H2) continue; wystaja.push(i); gMax = Math.max(gMax, wy.g + R_); hMax = Math.max(hMax, wy.h + R_); }
-  const WYS = Int32Array.from(wystaja), G_DO = gMax + PEWNE_MIASTA, H_DO = hMax + PEWNE_MIASTA;
+  for (let i = 0; i < n; i++) { if (!jest(i)) continue; const R_ = KU[4 * i + 3]; U.zRamy(KU[4 * i], KU[4 * i + 1], KU[4 * i + 2], wy); if (wy.g + R_ <= W2 && wy.h + R_ <= H2) continue; wystaja.push(i); gMax = Math.max(gMax, wy.g + R_); hMax = Math.max(hMax, wy.h + R_); }
+  const ZRODLO = Int32Array.from({ length: n }, (_, i) => i).filter((i) => zrodlo[E[10 * i]] && jest(i)), WYS = Int32Array.from(wystaja), G_DO = gMax + PEWNE_MIASTA, H_DO = hMax + PEWNE_MIASTA;
   const od = new Uint32Array(NX * NG + 1); kosze.forEach((w, g) => { od[g + 1] = od[g] + w.length; }); const spis = Uint16Array.from(kosze.flat());
   const Mp = U.mapy;
   const G = new Float64Array(4), V = new Float64Array(8), GR = new Float64Array(3);
@@ -134,7 +135,15 @@ export function utworzRozrywke21({ uklad: U, dane }) {
     }
     const i = a | 0, j = b | 0, k = c | 0; a -= i; b -= j; c -= k; const g = i + n0 * (j + n1 * k), g1 = g + n0, g2 = g + n0 * n1, g3 = g2 + n0, v0 = dal[g], v1 = dal[g + 1], v2 = dal[g1], v3 = dal[g1 + 1], v4 = dal[g2], v5 = dal[g2 + 1], v6 = dal[g3], v7 = dal[g3 + 1];
     const p0 = v0 + (v1 - v0) * a, p1 = v2 + (v3 - v2) * a, p2 = v4 + (v5 - v4) * a, p3 = v6 + (v7 - v6) * a, q0 = p0 + (p1 - p0) * b, q1 = p2 + (p3 - p2) * b; G[0] = (((v1 - v0) * (1 - b) + (v3 - v2) * b) * (1 - c) + ((v5 - v4) * (1 - b) + (v7 - v6) * b) * c) / D.krata; G[1] = ((p1 - p0) * (1 - c) + (p3 - p2) * c) / D.krata; G[2] = (q1 - q0) / D.pietro;
-    const v = (q0 + (q1 - q0) * c) * D.krok, w = v * v - D.zapas * D.zapas; G[3] = w > 0 ? sqrt(w) : 0;
+    const v = (q0 + (q1 - q0) * c) * D.krok, w = v * v - D.zapas * D.zapas; G[3] = w > 0 ? sqrt(w) : 0; if (ZRODLO.length > 0 && V[1] > 8000) doZrodla();
+  }
+  /** Źródło Welonu, którego siatka `DAL_B` nie zna: metry do pudeł jego modeli, nie za dużo; nachylenie od środka pudła. */
+  function doZrodla() {
+    rama_();
+    for (let m = 0; m < ZRODLO.length; m++) {
+      const i = ZRODLO[m], w = 17 * i, F = pole[i], dx = V[3] - M[w], dy = V[4] - M[w + 1], dz = V[5] - M[w + 2], e = odPudla(F, (dx * M[w + 3] + dy * M[w + 4] + dz * M[w + 5]) * M[w + 12], (dx * M[w + 6] + dy * M[w + 7] + dz * M[w + 8]) * M[w + 13], (dx * M[w + 9] + dy * M[w + 10] + dz * M[w + 11]) * M[w + 14]) * M[w + 15]; if (e >= G[3]) continue;
+      const x = V[3] - KU[4 * i], y = V[4] - KU[4 * i + 1], z = V[5] - KU[4 * i + 2], l = sqrt(x * x + y * y + z * z), q = l > 1 ? 1 / l : 0; G[3] = e > 0 ? e : 0; G[0] = (x * V[6] - y * V[7]) * q; G[1] = -(x * V[7] + y * V[6]) * q; G[2] = z * q;
+    }
   }
   /** Miejsce V[0…2] w ramie miasta → V[3…5], cosinus i sinus kąta → V[6], V[7]: jak `uklad.rama`, bez obiektu. */
   function rama_() { const kat = (V[0] - X0) / r, RR = r + PLAN_TN.brzeg - V[1], p = sin(kat / 2); V[3] = RR * sin(kat); V[4] = PLAN_TN.brzeg - V[1] - 2 * RR * p * p; V[5] = PLAN_TN.poziom + V[2]; V[6] = cos(kat); V[7] = sin(kat); }

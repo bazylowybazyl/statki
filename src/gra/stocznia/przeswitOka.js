@@ -10,7 +10,7 @@
 //
 // Z CZEGO SIĘ LICZY. Modele ringu to KOLUMNY z `kadrRinguDane.json` (`scripts/kadr-ringu-dane.mjs`): na oczko 236 × 118 m wysokość pełnego dołu oraz
 // spód i wierzch tego, co wisi wyżej. Przejazd pod dachem jest więc wolny, a wnętrze budynku pełne. Do tego hala C z brył układu, dworce z
-// `wymiary.json`, miasto z najwyższym domem w oczku 256 × 128 m na zagiętym tarasie, a Palma Nova z pola `bryly.bin`, gruntu i murów Zapadliska.
+// `wymiary.json`, miasto z najwyższym domem w oczku 256 × 128 m na zagiętym tarasie, a Palma Nova z pola `bryly.bin`, gruntu, murów Zapadliska i kapsuł źródła Welonu (nad dużą Ziemią).
 // Na torze szybkiego ruchu wolna jest skrajnia toru. Wynik jest ostrożny: bywa mniejszy niż w rzeczywistości o rozmiar oczka, większy nie
 // (sprawdza to test na prawdziwych trójkątach). NIE ZNA rzeczy ruchomych (statki w kanale i przy molu, składy, gondole Koła), belki wielkiej kolejki,
 // drzew i latarń, a między rusztowaniami toru w przerwie poza skrajnią zawsze mówi 0.
@@ -26,6 +26,7 @@ import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { SKRAJNIA_TORU, Z_TORU, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { Y_POWROTU } from '../../game/tor21/obwod21.js';
 import { WYMIARY_DWORCA } from '../../game/dworzec21/miejsca21.js';
+import { maZrodloWelonu, utworzOdZrodla } from '../../game/miastoB/welon.js';
 
 /** Dalej nie szukamy: tyle miejsca wystarcza każdemu ruchowi kamery. */
 export const PRZESWIT_MAX = 800;
@@ -306,9 +307,11 @@ export function utworzPrzeswit(uklad, { dworce = [], rozjazdy = false } = {}) {
     const U = B.uklad, Z = U.dane.zapadlisko, d = l - U.s0 - Z.x, a = (d - obwod * Math.round(d / obwod)) / Z.a, b = Math.max(BRZEG - y - Z.g, 0) / Z.b;
     return a * a + b * b < 1;
   }
+  const zrodlo = B !== null && maZrodloWelonu(o) ? utworzOdZrodla(DANE.palma.zrodlo.kapsuly) : null;
   // ── Palma Nova: grunt i woda z map, mury Zapadliska, budowle z pola odległości. True, gdy miejsce należy do niej ──
   function palma() {
-    const l = T[0], y = T[1], z = T[2], U = B.uklad, d = l - U.s0 - U.X0, x = d - obwod * Math.round(d / obwod) + U.X0, Z = U.dane.zapadlisko, g = BRZEG - y, h = z - POZIOM; if (x < -2300 || x > 39500 || g > 12000) return false;
+    const l = T[0], y = T[1], z = T[2], U = B.uklad, d = l - U.s0 - U.X0, x = d - obwod * Math.round(d / obwod) + U.X0, Z = U.dane.zapadlisko, g = BRZEG - y, h = z - POZIOM; if (zrodlo !== null && g > 8000) { const Q = zrodlo.Q; Q[0] = x; Q[1] = g; Q[2] = h; Q[3] = T[3]; zrodlo.licz(); T[3] = Q[3]; }
+    if (x < -2300 || x > 39500 || g > 12000) return false;
     const w = U.mapy, a = (x - Z.x) / Z.a, b = Math.max(g - Z.g, 0) / Z.b, q = Math.sqrt(a * a + b * b); let nalezy = false;
     if (q < 1 && g > -PRZESWIT_MAX) {
       const P = Z.pietra; let dno = P[0][1], mq = 1; for (let i = 1; i < P.length; i++) if (q < P[i][0]) dno = P[i][1];

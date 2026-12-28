@@ -21,6 +21,7 @@
 // SKĄD LICZBY. Miejsca z planów ringu, wymiary z obrysów modeli (`kadrRinguDane.json`). Widoczność to marsz promienia przez `przeswitOka` od oka nad
 // osią kanału: przekrój kanału, zabudowa przed celem i krzywizna ringu działają same. Rzeczy powtarzalne (bramy G, pałace) mierzy jeden egzemplarz.
 import DANE from './kadrRinguDane.json' with { type: 'json' };
+import { maZrodloWelonu } from '../../game/miastoB/welon.js';
 import { PLAN_TN, krawedzTarasu21, miejsceKorony21, rozwiniecie21, wPorcie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { WLOT_21, bramaWPrzerwie21, lukBramy21, sektorBramy21 } from '../../game/ringStocznia/bramy21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
@@ -147,7 +148,8 @@ function spisPalmy(L, U, zawin) {
   L.push(zPalmy(U, zawin, 'wachlarz', 'wachlarz', 'Kasyno „Wachlarz”', jedyna('wachlarz')));
   L.push(zPalmy(U, zawin, 'grzywacz', 'opera', 'Opera „Grzywacz”', jedyna('grzywacz')));
   L.push(zPalmy(U, zawin, 'manta', 'manta', 'Terminal „Manta”', jedyna('manta')));
-  L.push(miejsce('WELON', 'welon', 'Welon: wodospad ze ściany miasta', w(F.welon[0], F.welon[4], F.welon[2], F.welon[3], F.welon[1], F.welon[5]), { lico: [0, 1] }));
+  // Nad dużą Ziemią Welon spada z misy własnego źródła, a jego ramiona patrzą na okręt nadlatujący kanałem.
+  const zr = maZrodloWelonu(U.orbita), we = zr ? F.zrodlo.welon : F.welon, k0 = F.zrodlo.kat * RAD; L.push(miejsce('WELON', 'welon', zr ? 'Welon: wodospad z misy nad wzgórzami' : 'Welon: wodospad ze ściany miasta', w(we[0], we[4], we[2], we[3], we[1], we[5]), { lico: zr ? [Math.sin(k0), Math.cos(k0)] : [0, 1] }));
   F.szczyty.forEach(([x, g, h], i) => L.push(miejsce('GOLFSZTROM-' + (i + 1), 'szczyt', `Golfsztrom: szczyt ${i + 1}`, w(x - 350, g + 120, 20, x + 350, g - 120, h + 20), { waga: h > 1100 ? .5 : .4 })));
 }
 

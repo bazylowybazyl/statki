@@ -5,7 +5,7 @@
 //
 // CO JEST W PLIKU
 //   pudla     — obrysy modeli i czół [luk0, bok0, z0, luk1, bok1, z1] w metrach, w osiach miejsca (łuk w kierunku lotu, bok w kosmos)
-//   palma     — miejsca Palma Nova w planie miasta (x, g, h): budowle jedyne, szczyty kolejki, Welon
+//   palma     — miejsca Palma Nova w planie miasta (x, g, h): budowle jedyne, szczyty kolejki, Welon i jego źródło nad dużą Ziemią
 //   zabudowa  — wysokość dachów miasta w planie: najwyższy dom w oczku
 //   kolumny   — WOLNE MIEJSCE przy modelach: na każde oczko (łuk × bok) trzy wysokości: `dol` — do niej jest pełno od dołu, `sufit` i `dach`
 //               — spód i wierzch tego, co wisi wyżej. Powstają z trójkątów: gęste próbki w oczkach 59 × 59 × 40 m, potem wypełnianie od nieba
@@ -168,7 +168,9 @@ function palmaNova() {
   for (let i = 0; i < n; i++) H[i] = pkt(i)[2];
   for (let i = 0; i < n; i++) { let naj = H[i] > 800; for (let j = -200; naj && j <= 200; j++) if (H[(i + j + n) % n] > H[i] || (H[(i + j + n) % n] === H[i] && j < 0)) naj = false; if (naj) { pkt(i); szczyty.push([w[0], w[1], w[2]].map(Math.round)); } }
   const W = json(kat + 'morze.json').wodospady.smugi.filter((s) => s.r === 'welon'), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const s of W) for (const p of s.p) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p[k]); b[k + 3] = Math.max(b[k + 3], p[k]); }
-  return { budowle, szczyty: szczyty.sort((a, c) => a[0] - c[0]), welon: b.map(Math.round) };
+  // źródło Welonu nad dużą Ziemią: kapsuły ramion, pomp i misy oraz obrys samego widoku (woda z misą, 1 km na boki)
+  const Q = json(kat + 'welon.json'), P = Q.spadek.p, sr = P.reduce((s, p) => s + p[0], 0) / P.length, G = P.map((p) => p[1]), zrodlo = { kat: Q.kat, kapsuly: Q.kapsuly, welon: [sr - 1000, Math.min(...G), P.at(-1)[2], sr + 1000, Math.max(...G), Q.warga].map(Math.round) };
+  return { budowle, szczyty: szczyty.sort((a, c) => a[0] - c[0]), welon: b.map(Math.round), zrodlo };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
