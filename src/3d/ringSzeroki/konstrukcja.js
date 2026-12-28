@@ -102,6 +102,6 @@ const WYPIEK = new URL('../../../assets/terra-nova/konstrukcja/swiatlo.bin', imp
 /** Konstrukcja w scenie gry: wczytuje wypiek i wieże, dokłada siatki i rozgrzewkę. Bez któregoś pliku ring stoi dalej, tylko uboższy. */
 export async function wczytajKonstrukcje(Core3D, lad, srodek) {
   const [swiatlo, wieze] = await Promise.all([fetch(WYPIEK).then((o) => (o.ok ? o.arrayBuffer() : null)).then((b) => b && new Uint8Array(b)).catch(() => null), import('../wieze21/zestaw.js').then((m) => m.wczytajZestawWiez()).then((z) => z.modele).catch((e) => { console.warn('Konstrukcja ringu bez wież: ' + e.message); return null; })]);
-  const o = utworzKonstrukcje({ lad, srodek, swiatlo, wieze, stoi: (m) => m !== 'prety' && m !== 'podpora' }); for (const m of o.siatki) Core3D.scene.add(m);
+  const o = utworzKonstrukcje({ lad, srodek, swiatlo, wieze }); for (const m of o.siatki) Core3D.scene.add(m);
   Core3D.warmup.add({ name: 'Konstrukcja ringu Terra Novy', objects: () => o.siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false }); return o;
 }
