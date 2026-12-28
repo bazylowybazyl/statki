@@ -15,7 +15,7 @@ const PARY = [
   [759.1811, 25.3103, -20.2482], [765.5087, 13.2879, -20.2482]
 ];
 // „Olimp”: po cztery lufy w obu ramionach dziobu. Para to ta sama lufa lewego i prawego ramienia.
-const PARY_OLIMPA = [[2764.4, 145.7, 16], [2743.9, 183.7, 14], [2783.2, 145.7, -36], [2761.2, 183.7, -34]];
+const PARY_OLIMPA = [[2747.6, 238.2, 45.5], [2731.4, 296.2, 40.5], [2764.1, 238.2, -23.5], [2746.2, 296.2, -21.5]];
 const zPar = (pary) => Object.freeze(Array.from({ length: K.barrels }, (_, i) => { const l = pary[i >> 1]; return Object.freeze([l[0], i & 1 ? -l[1] : l[1], l[2]]); }));
 const G = MASTER_WEAPONS.mars_grot;
 
@@ -26,7 +26,7 @@ const G = MASTER_WEAPONS.mars_grot;
 export const DZIALA_OSIOWE = Object.freeze({
   'supercapital-mars': Object.freeze({ ...DEIMOS, cos: Math.cos(DEIMOS.kat), czesc: 'czesc__bron-deimos-001', odrzut: 2.25, os: Object.freeze([758.23, 0, -20.41]), lufy: zPar(PARY) }),
   'olimp-mars': Object.freeze({ ...DEIMOS, cos: Math.cos(DEIMOS.kat), czesc: 'czesc__bron-deimos-001', druga: 'czesc__bron-deimos-002', odrzut: 0.4,
-    os: Object.freeze([2760, 0, -10]), lufy: zPar(PARY_OLIMPA) }),
+    os: Object.freeze([2747, 0, 10]), lufy: zPar(PARY_OLIMPA) }),
   // M-07: wylot akceleratora w przesłonie dziobu (x 160, oś koryta z 6,6).
   'niszczyciel-mars': Object.freeze({ nazwa: 'GROT', karta: G, zasieg: G.baseRange * 2, kat: 6 * Math.PI / 180, cos: Math.cos(6 * Math.PI / 180),
     czesc: 'czesc__bron-grot-001', odrzut: 4, os: Object.freeze([150, 0, 6.6]), lufy: Object.freeze([Object.freeze([161, 0, 6.6])]) })

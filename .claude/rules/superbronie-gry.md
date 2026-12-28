@@ -86,10 +86,25 @@ paths:
 - Generator: `scripts/blender/olimp_mars/` (moduły `ol_*`, linie w `ol_linie.py`), warsztat kształtów z `supercapital_tn`, farby floty
   Marsa. Podgląd `scena.py -- widoki=dziob,gora gwiazdy strugi`, siatki gry `poziom=1|2|3`, porównanie z Augustą `porownanie.py`, plansza
   `plansza.py`, spis broni i próba ognia na wprost `spis.py`. Wyniki: `.tmp/blender/olimp-mars/`.
-- 5321 j. długości (Augusta 5344). Broń: superlaser, bateria Deimos w obu ramionach dziobu (utrata ramienia odbiera połowę luf), 12
-  czterolufowych Valkyrie IV, 42 Valkyrie, 40 Phobosów, 34 Flaki, 50 laserów PD, 30 kaset Hydry, 12 rur torped Kerber. Superlaser leży
-  w otwartym kanale na osi, po bokach dwie kaskady czterolufowych wież, każda dalsza wyżej, więc tylna strzela nad przednią. Bez nóg
+- 5,3 km długości, jak Augusta. Broń: superlaser, bateria Deimos w obu ramionach dziobu (utrata ramienia odbiera połowę luf), 12
+  czterolufowych Valkyrie IV, 42 Valkyrie, 40 Phobosów, 34 Flaki, 50 laserów PD, 30 kaset Hydry, 12 rur torped Kerber. Bez nóg
   i wsporników. Doki w burtach są w grze puste (eskorta to osobne okręty).
+- KSZTAŁT (przebudowa 2026-12-28; użytkownik 12-27: „wiezyczki i ich podstawy za bradzo wystaja, za bardzo sie wyrozniaja. sam okret jest chyba
+  za maly lub za waski lub jeo ksztalt jest niedopracowany”, po szkicu: „tak, lepiej i koniecznie bez tego prostkata pod laserem”):
+  - Proste bloki ze ścięciami, jak na mniejszych okrętach Marsa: niski blok dziobowy, szeroki blok barkowy, talia, rufa. Bez gładkich krzywizn
+    i obręczy, bo te dawały cygaro. Szyny i załamania są w `ol_linie.py`.
+  - POD LASEREM NIC: w bloku dziobowym lufa wisi wolno między ramionami, trzymana tylko z boków (`uchwyt`), a spód bloku barkowego kończy się
+    wcięciem w V. Żadnej stępki, brody ani kołyski. Rury torped są w skośnych policzkach bloku barkowego.
+  - WIEŻE W POKŁADZIE: pokład dział jest płaski, więc czterolufowe siedzą w studniach między grubymi taflami (`ol_blotnik.py`) i wystaje sam
+    niski klin. Stoją schodkowo, jak grot strzały (`WIEZE4`): każda ma własny tor strzału, więc 12 z 12 bije na wprost bez podnoszenia luf
+    (`spis.py`). Cokołów nie dokładać: wieża na skosie potrzebuje pudła, na płaskim pokładzie nie.
+  - ODSTĘP: na wspólnym poziomie lufy obracają się na wysokości sąsiadów. Środki wież dzieli co najmniej 367 j., a drobna broń stoi poza kołem
+    obrotu luf (269 j.) albo niżej. Wieża ma 0,82 wielkości swojego modelu (`SK4`), większa się nie mieści. Pilnuje tego `sprawdz` w `ol_bron.py`.
+  - KOLOR: czterolufowa ma farby kadłuba (`PALETA_WIEZ_OLIMPA`), a drobne wieżyczki biorą drugą paletę materiału wież (`farbaWiez: 'kadlub'`
+    w rejestrze modeli, `WIEZYCZKI_W_FARBIE_KADLUBA`). Bryły drobnych są wspólne z flotą Marsa, na innych okrętach zostają w ciemnej stali.
+  - Drobna broń stoi rzędami na krawędziach bloków, środek pokładów zostaje gładki.
+  - ZNANA USTERKA (2026-12-28): dolny laser PD przy x 1850 (`PD_D` w `ol_bron.py`, w grze `czesc__bron-marspd-007`) stoi na szwie płyt, więc
+    `dolneBaterie` nie znajduje blachy w jego osi. Przy następnym eksporcie przesunąć go o kilkanaście j. wzdłuż kadłuba.
 - Pierścienie żaru superlasera mają być z góry CIĄGŁE: przecięte prętami wyglądały jak panel lampek. Baszta z mostkiem pochyla się ku
   rufie (`w_tyl`): pionowa wyglądała na przyczepioną.
 - EKSPORT: `python scripts/blender/olimp_mars/eksport_gry.py [etap…]`, etapy i skala 1:3 jak u Augusty (reguła `supercapital-tn`), całość

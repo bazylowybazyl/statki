@@ -5,16 +5,17 @@ import bpy
 import numpy as np
 
 import warsztat as W
-from ol_blotnik import WR, WREGI, bark, gora
+from ol_blotnik import TAFLA_D, WR, WREGI, bark, gora
 from ol_dno import dol
 from ol_gondole import OBRECZE, S as GON
 from ol_warsztat import DOL, jedn, lampki, maluj, na, okna, plyta, rama_na
 
 NUMER = 'M-01'
-OKNA_BURT = [(bark, 1646, .74, 150), (bark, 1180, .76, 170), (bark, 720, .76, 170), (bark, 260, .76, 170), (bark, -256, .76, 200), (dol, 1552, .20, 150), (dol, 1086, .20, 150),
-             (dol, 630, .20, 130), (dol, 372, .20, 110), (GON[2], .600, .26, 116), (GON[4], .456, .24, 150), (GON[4], .840, .24, 150)]
+OKNA_BURT = [(bark, 171, .80, 150), (bark, 393, .80, 150), (bark, 615, .80, 150), (bark, 1054, .80, 130), (bark, 1860, .80, 130), (bark, 2220, .80, 120), (dol, 1240 - 420, .20, 150),
+             (dol, 320, .20, 150), (dol, 1240 - 60 - 60, .20, 90), (GON[2], .600, .26, 116), (GON[4], .456, .24, 150), (GON[4], .840, .24, 150)]
 LAMPY = [(bark, 2480, .5), (GON[2], .56, .9), (GON[2], .95, .5)]
 NUMER_BURTA = (GON[2], .245, .50)
+NUMER_POKLADU = (gora, 196.0, .20)                           # wielki numer na gładkiej tafli obok kanału, widać go z góry
 
 
 def _zajmij(S, u, v, r):
@@ -29,6 +30,7 @@ for _S, _u, _v, _dl in OKNA_BURT:
 for _q in LAMPY:
     _zajmij(*_q, 30)
 _zajmij(*NUMER_BURTA, 110)
+_zajmij(*NUMER_POKLADU, 200)
 W.ZAJETE.append((-1250.0, 190.0, 95))                        # numer na boku cytadeli
 
 
@@ -111,16 +113,17 @@ def zbuduj():
         W.nowa('Detal', 'Światła pozycyjne')
         for S, u, v in LAMPY:
             lampa(na(S, u, v, 8), 'led')
-        for x in (2350, 1960, 1250, 790, 330, -160, -480, -1700):
+        for x in (2330, 1750, 1170, -40, -640, -1700):
             lampki(na(gora, x, .93, 5), 3, 'bialy')
     W.obie(strona)
     if W.POZIOM < 2:
         from ol_cytadela import PLASZCZ_D, PLASZCZ_G, Z2, Z3, pole
         with W.srodek():
             numer(1, *NUMER_BURTA, 58, 17)
+            numer(3, *NUMER_POKLADU, 104, TAFLA_D + 5)
             A, B, C, D = (*PLASZCZ_D[2], Z2 + 13), (*PLASZCZ_D[3], Z2 + 13), (*PLASZCZ_G[3], Z3), (*PLASZCZ_G[2], Z3)
             numer(2, pole(A, B, C, D, (0, 1, .5)), .56, .50, 46, 12)
     # przez ramiona dziobu: szeroki i wąski, dalej od osi cofnięte ku rufie
-    maluj(((2095, 2255), (2290, 2335)), .42, ('Kadłub',), lambda p: p[:, 0] > 1700)
+    maluj(((2290, 2470), (2510, 2560)), .42, ('Kadłub',), lambda p: p[:, 0] > 1700)
     maluj(((-1240, -1110), (-1075, -1035)), .42, ('Kadłub',), lambda p: (np.abs(p[:, 1]) > 440) & (p[:, 0] < -1000))
     maluj(((-840, -790), (-774, -756)), .30, ('Nadbudówka',), lambda p: (p[:, 2] > 390) & (p[:, 2] < 512))

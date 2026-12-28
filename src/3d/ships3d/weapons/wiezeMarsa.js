@@ -1,7 +1,9 @@
 // Wieże Marsa w jednostkach generatora scripts/blender/mars/artyleria.py.
 // Płaszczyzna z=0 to wierzch stałego cokołu w GLB. R — wieniec obrotnicy,
 // H — korpus, L — jedna lufa od czopu wzdłuż X. LOD1 zachowuje osie i obrys.
-import { SHIP3D_MAT as M, octPoly } from '../meshBuilder3D.js';
+import { Color } from 'three';
+import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT, octPoly } from '../meshBuilder3D.js';
+import { PALETA_WIEZ_TN } from './wiezeTN.js';
 
 function wieniec(R, r, h, lod) {
   R.cylinder([0, 0, 0], [0, 0, h], r, r * 0.9,
@@ -201,13 +203,36 @@ function marsHydra({ R, H, L }, lod) {
 export const WIEZE_MARSA = Object.freeze({ marsPhobos, marsValkyrie, marsHydra, marsFlak, marsPd });
 
 // Czterolufowa Valkyrie superkapitału „Olimp”, w jednostkach okrętu. Części są w assets/weapons3d/marsValkyrie4[_lod1].glb
-// (scripts/blender/olimp_mars/wieza_gry.py), tu jest układ i prosta bryła na wypadek braku pliku.
+// (scripts/blender/olimp_mars/wieza_gry.py), tu jest układ i prosta bryła na wypadek braku pliku. Wieża siedzi w studni pokładu.
 function marsValkyrie4({ R, H, L }) {
-  wieniec(R, 88, 9, 1);
-  H.box(-6, 0, 34, 200, 150, 50, { mat: M.STEEL, corner: 26, bevel: 4 });
-  H.box(-30, 0, 64, 120, 90, 10, { mat: M.PAINT, corner: 14, bevel: 3 });
-  L.tubeX(0, 270, 0, 0, 14, 10, { mat: M.METAL, seg: 10 });
-  return { trunnion: [58, 31], barrels: [[-48, 0], [-17, 0], [17, 0], [48, 0]], muzzleX: 270, pitch: [-5, 45],
+  wieniec(R, 88, 6, 1);
+  H.box(-4, 0, 24, 200, 160, 30, { mat: M.STEEL, corner: 28, bevel: 8 });
+  L.tubeX(0, 270, 0, 0, 12, 9, { mat: M.METAL, seg: 10 });
+  return { trunnion: [58, 21], barrels: [[-45, 0], [-15, 0], [15, 0], [45, 0]], muzzleX: 270, pitch: [-5, 45],
     recoil: 24, powrot: 0.9, kind: 'rail', light: 'magenta' };
 }
 export const WIEZE_OLIMPA = Object.freeze({ marsValkyrie4 });
+
+// Farby płyt „Olimpa” (`scripts/blender/olimp_mars/ol_farby.py`): barwa liniowo, metaliczność, szorstkość (× 0,8 jak na płytach
+// kadłuba). Wielka wieża ma kolor pokładu; w stali małych wieżyczek była niebieskawa i w drobną cegiełkę (użytkownik 2026-12-27).
+const FARBY_OLIMPA = {
+  szary: [0.248, 0.253, 0.259, 0.38, 0.39], jasny: [0.294, 0.300, 0.307, 0.38, 0.39], pancerz: [0.208, 0.212, 0.217, 0.38, 0.39],
+  ciemny: [0.119, 0.121, 0.124, 0.38, 0.39], grafit: [0.057, 0.058, 0.059, 0.38, 0.39], szew: [0.008, 0.011, 0.016, 0.32, 0.54],
+  stal: [0.069, 0.078, 0.091, 0.65, 0.34], tytan: [0.169, 0.171, 0.172, 0.68, 0.34], led: [0.02, 0.004, 0.003, 0.1, 0.3, [1, 0.012, 0.003], 4]
+};
+const barwa = (r, g, b) => new Color().setRGB(r, g, b);
+/** Wpisy palety materiału wież, zaraz za farbami Terra Novy (`extraPalette`). */
+export const PALETA_WIEZ_OLIMPA = Object.freeze(Object.values(FARBY_OLIMPA).map(([r, g, b, metal, rough, e, power]) => Object.freeze({
+  color: barwa(r, g, b), metal, rough, seams: 0, emissive: e ? barwa(...e) : 0, power: power || 0
+})));
+const SLOTY_OLIMPA = Object.fromEntries(Object.keys(FARBY_OLIMPA).map((n, i) => [`OL_${n.toUpperCase()}`, SHIP3D_MAT_COUNT + PALETA_WIEZ_TN.length + i]));
+/** Materiał GLB (`OL_SZARY`) → numer farby albo undefined. */
+export const farbaWiezyOlimpa = (klucz) => SLOTY_OLIMPA[klucz];
+const F = Object.fromEntries(Object.keys(FARBY_OLIMPA).map((n, i) => [n, PALETA_WIEZ_OLIMPA[i]]));
+/**
+ * Małe wieżyczki w farbie kadłuba: druga paleta materiału wież (`palettes`), dla okrętu z `farbaWiez: 'kadlub'` w rejestrze modeli.
+ * Bryły są wspólne dla całej floty Marsa, a na „Olimpie” stoi ich ponad sto sześćdziesiąt i w ciemnej stali odcinały się od pokładu.
+ */
+export const WIEZYCZKI_W_FARBIE_KADLUBA = Object.freeze({
+  [M.STEEL]: F.szary, [M.PAINT]: F.pancerz, [M.PANEL]: F.ciemny, [M.DARK]: F.grafit, [M.METAL]: F.stal, [M.BRIGHT]: F.jasny
+});

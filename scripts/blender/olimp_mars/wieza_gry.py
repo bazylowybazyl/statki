@@ -3,7 +3,8 @@
 blender --background --factory-startup --python-exit-code 1 -P scripts/blender/olimp_mars/wieza_gry.py
 
 Wynik: assets/weapons3d/marsValkyrie4[_lod1].glb (węzły ring / housing / barrel). Kształt bierze z `ol_bron.py`, żeby wieża w grze
-była tą samą, co na modelu okrętu. Farby to wpisy palety gry (`SHIP3D_MAT`), jak u pozostałych wież Marsa z `wiezeMarsa.js`.
+była tą samą, co na modelu okrętu. Farby są te same co na płytach kadłuba (`ol_farby.py`; w grze `PALETA_WIEZ_OLIMPA` w `wiezeMarsa.js`):
+ze wspólnej stali małych wieżyczek wielka wieża wychodziła niebieskawa i w drobną cegiełkę (użytkownik 2026-12-27: „za bardzo sie wyrozniaja”).
 Czop, lufy i wylot są w `wiezeMarsa.js` i `RODZINY_WIEZ` (`src/okrety-szkielet/walka/bronie.js`).
 """
 import sys
@@ -23,9 +24,9 @@ import ol_farby  # noqa: E402
 ol_farby.zbuduj(W.PALETA, prosto=True)
 import ol_bron as O  # noqa: E402
 
-CZOP, LUFA, KOLNIERZ = (58.0, 31.0), 270.0, 6.0             # czop lufy, długość od czopu, wysokość ruchomego wieńca nad podstawą
-FARBY = dict(szary='STEEL', szary_c='STEEL', szary_j='STEEL', pancerz='PAINT', pancerz_c='PAINT', pancerz_j='PAINT', jasny='BRIGHT', jasny_c='BRIGHT',
-             ciemny='DARK', ciemny_j='DARK', grafit='DARK', szew='DARK', stal='METAL', tytan='PANEL', nikiel='BRIGHT', led='E_MAGENTA')
+CZOP, LUFA, KOLNIERZ = (58.0, O.LUFA4_Z), O.LUFA4, 6.0             # czop lufy, długość od czopu, wysokość ruchomego wieńca nad podstawą
+FARBY = dict(szary='OL_SZARY', szary_c='OL_SZARY', szary_j='OL_JASNY', pancerz='OL_PANCERZ', pancerz_c='OL_PANCERZ', pancerz_j='OL_PANCERZ', jasny='OL_JASNY', jasny_c='OL_JASNY',
+             ciemny='OL_CIEMNY', ciemny_j='OL_CIEMNY', grafit='OL_GRAFIT', szew='OL_SZEW', stal='OL_STAL', tytan='OL_TYTAN', nikiel='OL_TYTAN', led='OL_LED')
 
 
 def wieniec():

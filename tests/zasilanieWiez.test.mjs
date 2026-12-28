@@ -122,10 +122,20 @@ test('materiał wież: jasność z macierzy instancji mnoży świecące farby w 
     b.camera = new THREE.PerspectiveCamera();
     b.build();
     assert.match(b.vertexShader, /varyings\.vWiezaAkcenty = iMac3\.w;/);
+    assert.match(b.vertexShader, /varyings\.vWiezaPaleta = iMac2\.w;/);
     // mnożnik stoi raz, przy mocy farby z palety; poświata krawędzi jest dodana za nim
     const emisja = b.fragmentShader.match(/EmissiveColor = ([^;]*ship3dPalEmis[^;]+);/)?.[1].split('vWiezaAkcenty') || [];
     assert.equal(emisja.length, 2, mat.name);
     assert.match(emisja[0], /ship3dPalPbr.+\* $/, mat.name);
     assert.match(emisja[1], /^[ )]+\+ /, mat.name);
+  }
+});
+
+test('farba wieżyczek: „Olimp” bierze paletę kadłuba, inny okręt Marsa zostaje przy farbach broni', { skip: !saDaneOkretow }, async () => {
+  for (const [klucz, paleta] of [['olimp-mars', 1], ['niszczyciel-mars', 0]]) {
+    const ok = okret(await daneModelu(klucz));
+    assert.ok(akcenty(ok).length > 0);
+    const numery = new Set(W.partie.flatMap((R) => R.czesci.flatMap((c) => Array.from({ length: c.n }, (_, i) => c.macierze.array[16 * i + 11]))));
+    assert.deepEqual([...numery], [paleta], klucz);
   }
 });

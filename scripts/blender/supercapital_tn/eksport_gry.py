@@ -390,6 +390,49 @@ LUZNE = (('''    for proba in range(3):
     poza = sum(1 for e in g.B'''))
 
 
+# Sztywność lżejszego szkieletu („Olimp”, 2026-12-28): program meldował 0 luźnych miejsc, a kontrola rzędu znajdowała dwa. Dobór krzyżulców
+# odejmuje podparcia jedno po drugim, a przy słabych (lustrzany krzyżulec, który prawie nic nie daje) szum rośnie z każdym krokiem. Dlatego:
+# 1) słabe podparcie nie jest liczone; 2) po doborze luźne ruchy liczą się od nowa z gotowej kraty i dostają brakujące krzyżulce;
+# 3) węzeł trzymany tylko przez zaokrąglenie zapisu (sztywność poniżej 2e-5) też jest luźny. Jądro iteracjami odwrotnymi: 14–28 s zamiast 4 min.
+SZTYWNOSC = [
+    ('if nc / math.sqrt(2.0) < 1e-6: return', 'if nc / math.sqrt(2.0) < 4e-3: return'),
+    ('''        zostalo = Z.shape[1] - 6
+        log('sztywnosc: mechanizmy''', '''        for proba_ in range(5):
+            Z = jadro(P, baza + [(a, b) for a, b, _ in krzyz] + [(e['a'], e['b']) for e in stez])
+            if Z.shape[1] <= 6 or proba_ == 4: break
+            log('sztywnosc: po doborze luznych ruchow', Z.shape[1] - 6)
+            Z = dobierz(P, Z, kandA, wezA); Z = dobierz(P, Z, kandB, wezB)
+        zostalo = Z.shape[1] - 6
+        log('sztywnosc: mechanizmy'''),
+    ('''def jadro(P, pary, piny=()):
+    """Baza jadra macierzy sztywnosci kratownicy przegubowej (3N x d); piny — wezly zamocowane (wszystkie 3 stopnie)."""
+    N = len(P); R = np.zeros((len(pary) + 3 * len(piny), 3 * N))
+    for k, (a, b) in enumerate(pary):
+        d = P[b] - P[a]; d = d / (np.linalg.norm(d) or 1.0); R[k, 3 * a:3 * a + 3] = -d; R[k, 3 * b:3 * b + 3] = d
+    for q, i in enumerate(piny):
+        for c in range(3): R[len(pary) + 3 * q + c, 3 * i + c] = 1.0
+    U, sv, Vt = np.linalg.svd(R, full_matrices=True); del U
+    tol = (sv.max() if len(sv) else 1.0) * max(R.shape) * np.finfo(float).eps * 100; rz = int((sv > tol).sum())
+    return np.ascontiguousarray(Vt[rz:].T)
+''', '''def jadro(P, pary, piny=()):
+    """Baza jadra macierzy sztywnosci kratownicy przegubowej (3N x d); piny — wezly zamocowane (wszystkie 3 stopnie).
+    Iteracje odwrotne na bloku, wartosci osobliwe wprost z R: ruchy o sztywnosci ponizej 2e-5 (wezel trzymany tylko przez zaokraglenie) tez sa luzne."""
+    n = 3 * len(P); a = np.array([q[0] for q in pary]); b = np.array([q[1] for q in pary]); D = P[b] - P[a]; D = D / np.maximum(np.linalg.norm(D, axis=1), 1e-12)[:, None]
+    A = np.zeros((n, n)); g = np.array([3 * i + c for i in piny for c in range(3)], dtype=int); A[g, g] = 1.0
+    for i, j, d in zip(3 * a, 3 * b, D):
+        G = np.outer(d, d); A[i:i + 3, i:i + 3] += G; A[j:j + 3, j:j + 3] += G; A[i:i + 3, j:j + 3] -= G; A[j:j + 3, i:i + 3] -= G
+    A[np.arange(n), np.arange(n)] += 1e-9; A = np.linalg.inv(A); k = min(n, 200 + int(1.25 * max(0, n - len(pary) - len(g))))
+    while True:
+        X = np.random.default_rng(7).normal(size=(n, k))
+        for _ in range(4): X = np.linalg.qr(A @ X)[0]
+        X3 = X.reshape(len(P), 3, k); Y = sum(D[:, c, None] * (X3[b, c] - X3[a, c]) for c in range(3))
+        sv, Vt = np.linalg.svd(np.concatenate([Y, X[g]]), full_matrices=False)[1:]; luz = sv < 2e-5
+        if not luz.all() or k == n: return np.ascontiguousarray(X @ Vt[luz].T)
+        k = min(n, 2 * k)
+'''),
+]
+
+
 def przygotuj():
     if not (WARSZTAT / 'modele.py').is_file():
         raise FileNotFoundError(f'Brak warsztatu fizyki okrętów w {WARSZTAT}')
@@ -432,6 +475,8 @@ def przygotuj():
         zmien('rzadki.py', *zmiana)
     # Węzły wręgi leżą w jednej płaszczyźnie dopiero po zaokrągleniu przy zapisie. Bez tego szum w czwartym miejscu udawał sztywność.
     zmien('rzadki.py', 'P = g.P[:N].copy(); baza = ', 'P = g.P[:N].round(3); baza = ')
+    for zmiana in SZTYWNOSC:
+        zmien('rzadki.py', *zmiana)
     zmien('rzadki.py', 'if not n.startswith(tuple(pomin))})\n', 'if not n.startswith(tuple(pomin))}, skosy=96, szyja=%r)\n' % (SZYJA,))
     with (NARZEDZIA / 'modele.py').open('a', encoding='utf8') as plik:
         plik.write(f'\nMODELE[{MODEL!r}] = ' + repr(dict(katalog=MODEL, glb=f'eksport/{MODEL}.glb', wyjscie=f'{MODEL}-plyty.glb',

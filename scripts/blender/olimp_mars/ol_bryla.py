@@ -3,11 +3,11 @@ import numpy as np
 from mathutils import Matrix
 
 import warsztat as W
-from ol_linie import BECZKI, BRK, DZIOB, GRZ, KAN, KANAL, KIL, LUFA_R, OBL, OS_Z, ROW_D, ROW_G, RUFA, SZCZELINY, WYLOT, XK, gondola, przy
+from ol_linie import BARK, BECZKI, BRK, DZIOB, GRZ, KAN, KANAL, KIL, LUFA_R, OBL, OS_Z, ROW_D, ROW_G, RUFA, SZCZELINY, WIEZE4, WIEZE4_D, WYLOT, XK, gondola, przy
 from powierzchnie import _siatka, emituj_np, loft, pas
 
 
-def plachta(S, u=None, mat='szary', nu=150, nv=6):
+def plachta(S, u=None, mat='szary', nu=482, nv=1):
     U_, V = np.meshgrid(np.linspace(*(u or S.u), nu + 1), np.linspace(0, 1, nv + 1), indexing='ij')
     emituj_np(S.p(U_, V), _siatka(nu + 1, nv + 1, S.znak), mat)
 
@@ -16,12 +16,21 @@ def tarcza(P, mat, odwroc=False):
     emituj_np(np.array(P), [tuple(range(len(P)))[::-1] if odwroc else tuple(range(len(P)))], mat, False)
 
 
-def wieza(x, y, z, k=1.0, mat='jasny'):
-    with W.uklad(Matrix.Translation((x, y, z)) @ Matrix.Scale(k, 4)):
-        W.obrot((0, 0, -40), (0, 0, 1), [(0, 84), (44, 84), (50, 78)], 'ciemny', 48)
-        W.gran(W.prostokat(-8, 0, 176, 128, 34), 14, 54, mat, 2, W.prostokat(-14, 0, 138, 100, 26))
-        for q in (-46, -17, 17, 46):
-            W.walec((60, q, 36), (280, q, 36), 8, 'stal', 12)
+def poklad(x, y):
+    """Wysokość górnego pancerza w punkcie (x, |y|)."""
+    P = [przy(k, x) for k in (KAN, GRZ, BRK, ROW_G)]
+    return float(np.interp(abs(y), [p[1] for p in P], [p[2] for p in P]))
+
+
+def wieza(mat='szary'):
+    """Czterolufowa wieża w studni: z pokładu wystaje sam niski klin."""
+    W.obrot((0, 0, -8), (0, 0, 1), [(0, 122), (18, 122), (22, 116), (22, 104)], 'pancerz', 64)
+    W.obrot((0, 0, 3), (0, 0, 1), [(0, 0), (6, 104)], 'wnetrze', 64)
+    d = [(-104, -52), (-80, -84), (62, -78), (100, -54), (100, 54), (62, 78), (-80, 84), (-104, 52)]
+    g = [(-92, -40), (-70, -62), (0, -58), (24, -42), (24, 42), (0, 58), (-70, 62), (-92, 40)]
+    W.gran(d, 7, 44, mat, 2, g)
+    for q in (-45, -15, 15, 45):
+        W.walec((58, q, 24), (330, q, 24), 8.5, 'stal', 12)
 
 
 def osmiokat(x0, x1, w, ct, cp, czub=.24):
@@ -40,13 +49,13 @@ def zbuduj():
     def strona():
         W.nowa('Kadłub', 'Błotnik')
         plachta(pas(KAN, GRZ, 0, 1, XK), mat='jasny')
-        plachta(pas(GRZ, BRK, 8, 1, XK))
-        plachta(pas(BRK, ROW_G, 4, 1, XK), mat='pancerz')
+        plachta(pas(GRZ, BRK, 0, 1, XK))
+        plachta(pas(BRK, ROW_G, 0, 1, XK), mat='pancerz')
         W.nowa('Systemy', 'Rów')
         plachta(pas(ROW_G, ROW_D, 0, 1, XK), mat='grafit')
         W.nowa('Kadłub', 'Dno')
-        plachta(pas(ROW_D, OBL, 8, 1, XK), mat='pancerz')
-        plachta(pas(OBL, KIL, 4, 1, XK), mat='ciemny')
+        plachta(pas(ROW_D, OBL, 0, 1, XK), mat='pancerz')
+        plachta(pas(OBL, KIL, 0, 1, XK), mat='ciemny')
         W.nowa('Systemy', 'Ściana kanału')
         plachta(pas(KAN, KIL, 0, -1, XK), mat='grafit')
         W.nowa('Kadłub', 'Czoło ramienia')
@@ -66,9 +75,19 @@ def zbuduj():
                 P = [(x_ - L * (1 - q * .02), y_ + i * a * k, z_ + j * b * k) for i, j in ((-1, -.85), (-.6, -1), (.6, -1), (1, -.85), (1, .85), (.6, 1), (-.6, 1), (-1, .85))]
                 loft(np.array([[(x_ + 40, p[1], p[2]) for p in P], [(p[0] - q * 3, p[1], p[2]) for p in P]]), m, False)
         W.nowa('Broń', 'Wieże')
-        for x_ in (1640, 1180, 720, 260):
-            p = przy(GRZ, x_)
-            wieza(x_, p[1] + 26, p[2] + 34)
+        for x_, y_ in WIEZE4:
+            with W.uklad(Matrix.Translation((x_, y_, poklad(x_, y_)))):
+                wieza()
+        for x_, y_ in WIEZE4_D:
+            o, k = przy(OBL, x_), przy(KIL, x_)
+            z_ = float(np.interp(y_, [k[1], o[1]], [k[2], o[2]]))
+            with W.uklad(Matrix.Translation((x_, y_, z_)) @ Matrix.Rotation(np.pi, 4, 'X')):
+                wieza()
+        # uchwyty lufy w widelcu: tylko z boków, pod lufą nie ma nic
+        W.nowa('Kadłub', 'Uchwyty lufy')
+        for x_ in (1560, 1900, 2240):
+            y_ = float(przy(KAN, x_)[1])
+            W.gran([(x_ - 40, LUFA_R + 4), (x_ + 40, LUFA_R + 4), (x_ + 26, y_ + 6), (x_ - 26, y_ + 6)], -26, 26, 'jasny', 3)
         W.nowa('Nadbudówka', 'Wieża kierowania ogniem')
         with W.uklad(Matrix.Translation((-420, 292, 316))):
             pietro(osmiokat(-150, 170, 76, 60, 100), osmiokat(-122, 90, 56, 46, 66), 0, 62, okap=8)
@@ -84,10 +103,10 @@ def zbuduj():
         for x_ in np.arange(KANAL[0] + 90, WYLOT - 190, 124):
             W.obrot((x_, 0, OS_Z), (1, 0, 0), [(0, LUFA_R), (0, LUFA_R + 14), (58, LUFA_R + 14), (58, LUFA_R)], 'tytan', 8, False, np.pi / 8, False)
             W.obrot((x_ + 78, 0, OS_Z), (1, 0, 0), [(0, LUFA_R + 1), (18, LUFA_R + 1)], 'led', 48, zamknij=False)
-        W.nowa('Kadłub', 'Kil')
-        x = np.linspace(RUFA, WYLOT + 40, 90)
+        W.nowa('Kadłub', 'Spód')
+        x = np.linspace(RUFA, BARK - 140, 260)
         A = KIL(x)
-        loft(np.stack([A, A * (1, -1, 1), A * (1, -1, 1) + (0, 0, 46), A + (0, 0, 46)], 1), 'grafit', False)
+        loft(np.stack([A, A * (1, -1, 1), A * (1, -1, 1) + (0, 0, 46), A + (0, 0, 46)], 1), 'ciemny', False)
         W.nowa('Kadłub', 'Pokład rufowy')
         x = np.linspace(RUFA, KANAL[0], 60)
         A = KAN(x) + (0, 4, -6)
@@ -106,6 +125,6 @@ def zbuduj():
         W.gran(W.prostokat(-1370, 0, 60, 250, 16), 752, 776, 'pancerz', 2)
         W.walec((-1390, 0, 800), (-1436, 0, 1010), 9, 'stal', 12, 3)
         W.nowa('Kadłub', 'Jarzma kanału')
-        for x_ in (1410, 950, 490):
+        for x_ in (1120, 790, 460, 130):
             a = przy(KAN, x_)
             W.gran(W.prostokat(x_, 0, 96, 2 * a[1] + 90, 26), a[2] - 60, a[2] + 26, 'jasny', 3, W.prostokat(x_ - 6, 0, 66, 2 * a[1] + 40, 20))

@@ -1,69 +1,82 @@
-"""Dziób: okucia obu ramion z bateriami Deimos, wewnętrzne szyny prowadzące wiązkę i broda z rurami torped."""
+"""Dziób: okucia obu ramion z bateriami Deimos, wewnętrzne szyny prowadzące wiązkę i rury torped w skośnych policzkach bloku barkowego."""
 
 import numpy as np
+from mathutils import Matrix
 
 import warsztat as W
 from ol_blotnik import KON
 from ol_linie import BRK, DZIOB, GRZ, KAN, KIL, OBL, ROW_D, ROW_G, WYLOT, przy
-from ol_warsztat import BL, Krzywa, bryla, jedn, lampki, listwa, loft, pas, podklad, polac, poszycie, rama_na, sciany
+from ol_row import TORPEDY
+from ol_warsztat import BL, Krzywa, bryla, jedn, lampki, listwa, loft, pas, podklad, poszycie, rama_na, sciany
 
 SZYNY = (KAN, GRZ, BRK, ROW_G, ROW_D, OBL, KIL)
-SCIECIE = .36                                                # czoło ramienia cofa się ku górze: widać je też z góry
-SKOS = .56                                                   # i ku burcie: z góry każde ramię kończy się jak dłuto
+SCIECIE = .24                                                # czoło ramienia cofa się ku górze: widać je też z góry
+SKOS = .30                                                   # i ku burcie: z góry każde ramię kończy się jak dłuto. Razem nie więcej niż długość okucia
 
 
-def przekroj(x, r=0.0, sciecie=0.0):
-    """Siedem naroży ramienia w płaszczyźnie x, odsuniętych na zewnątrz o r; `sciecie` cofa górę."""
+def przekroj(x, r=0.0):
+    """Siedem naroży ramienia w płaszczyźnie x, odsuniętych na zewnątrz o r."""
     P = np.array([przy(k, x) for k in SZYNY])
     c = P.mean(0)
     d = (P - c) * (0, 1, 1)
-    P = P + d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1) * r
-    P[:, 0] -= sciecie * (P[:, 2] - P[:, 2].min()) + sciecie / SCIECIE * SKOS * (P[:, 1] - P[:, 1].min())
-    return P
+    return P + d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1) * r
+
+
+_K = np.array([przy(k, DZIOB) for k in SZYNY])
+YM, ZM = float(_K[:, 1].min()), float(_K[:, 2].min())
+x_czola = lambda y, z: DZIOB - SCIECIE * (z - ZM) - SKOS * (y - YM)     # płaszczyzna czoła ramienia
+
+
+def _czolo():
+    """Naroża ściętego czoła: każda szyna doprowadzona do płaszczyzny czoła, więc boki nosa są płaskie, a czoło leży w jednej płaszczyźnie."""
+    P = []
+    for k in SZYNY:
+        x = DZIOB
+        for _ in range(30):
+            p = przy(k, x)
+            x = x_czola(p[1], p[2])
+        P.append((x, p[1], p[2]))
+    return np.array(P)
+
+
+CZOLO = _czolo()
+CZ = CZOLO.mean(0)
+KIER = jedn(np.array([1.0, SKOS, SCIECIE]))                  # na zewnątrz czoła
 
 
 def okucie():
+    """Nos ramienia: obręcz na końcu poszycia, lity pancerny klin i rama głębokiego czoła."""
     W.nowa('Kadłub', 'Okucie dziobu')
-    Q = [przekroj(KON - 26, 3), przekroj(KON - 22, 13), przekroj(KON + 26, 13), przekroj(KON + 32, 7), przekroj(DZIOB - 22, 7, SCIECIE * .9), przekroj(DZIOB, -1, SCIECIE)]
+    q = lambda k, h: CZ + (CZOLO - CZ) * k + KIER * h
+    Q = [przekroj(KON - 22, 4), przekroj(KON - 18, 12), przekroj(KON + 14, 12), przekroj(KON + 20, 5), q(1.02, -14), q(.975, 0), q(.83, 0), q(.80, -8)]
     if W.POZIOM:                                             # siatka do gry nie ma wąskich faz: krawędź łagodzi shader
-        Q = [przekroj(KON - 24, 13), przekroj(KON + 30, 13), przekroj(KON + 30, 7), przekroj(DZIOB - 22, 7, SCIECIE * .9), przekroj(DZIOB, -1, SCIECIE)]
+        Q = [przekroj(KON - 20, 12), przekroj(KON + 16, 12), przekroj(KON + 16, 5), q(1.0, 0), q(.82, 0)]
     loft(np.array(Q), 'jasny', False, (False, False))
-    Q = [przekroj(DZIOB, -1, SCIECIE), przekroj(DZIOB, -12, SCIECIE), przekroj(DZIOB - 34, -15, SCIECIE)]
-    loft(np.array(Q), 'pancerz', False, (False, False))
+    loft(np.array([q(.82 if W.POZIOM else .80, 0 if W.POZIOM else -8), q(.78, -52)]), 'pancerz', False, (False, False))
     W.nowa('Systemy', 'Czoło dziobu')
-    sciany(przekroj(DZIOB - 32, -13, SCIECIE), 'wnetrze', (1, .5, .4))
-    # płyty okucia: po jednej grubej tafli na każdej ścianie
-    if W.POZIOM < 2:
-        W.nowa('Kadłub', 'Tafle dziobu')
-        a, b = przekroj(KON + 34, 8), przekroj(DZIOB - 24, 8, SCIECIE * .9)
-        sr = a.mean(0)
-        for i in range(7):
-            j = (i + 1) % 7
-            if i == 3:                                       # przedłużenie rowu burtowego: ciemne pole ze światłami
-                polac([a[i], b[i], b[j], a[j]], tuple((a[i] + a[j]) / 2 * (0, 1, 1) - sr * (0, 1, 1)), 90, 'ciemny', detal=0)
-                continue
-            polac([a[i], b[i], b[j], a[j]], tuple(((a[i] + a[j]) / 2 - sr) * (0, 1, 1)), 96, 'szary', (3, 6), .3)
+    sciany(q(.785, -50), 'wnetrze', tuple(KIER))
 
 
 def deimosy():
-    """Cztery lufy baterii Deimos w czole ramienia i szereg świateł nad nimi."""
-    P = przekroj(DZIOB, 0, 0)
-    c = P.mean(0)
+    """Cztery lufy baterii Deimos w czole ramienia i szeregi świateł nad nimi i pod nimi."""
     kier = (1, 0, 0)
-    for i, (y, z) in enumerate(((c[1] - 17, 16), (c[1] + 21, 14), (c[1] - 17, -36), (c[1] + 21, -34))):
-        x0 = DZIOB - 40 - SCIECIE * (z + 98) - SKOS * (y - P[:, 1].min())
+    c = CZ
+    for i, (dy, dz) in enumerate(((-27, 33), (31, 28), (-27, -36), (31, -34))):
+        y, z = c[1] + dy, c[2] + dz
+        x0 = x_czola(y, z) - 52
         W.nowa('Broń', f'Deimos lufa {i + 1}', (x0 + 60, y, z))
-        r = 9.4
+        r = 13.0
         W.obrot((x0 - 6, y, z), kier, [(0, r * 1.75), (16, r * 1.75), (19, r * 1.5), (38, r * 1.42), (41, r * 1.1), (74, r), (74, r * 1.22), (92, r * 1.22), (95, r * 1.0), (95, r * .62), (60, r * .58)], 'stal', 28, False, zamknij=False)
         W.obrot((x0 + 52, y, z), kier, [(0, 0), (1, r * .60)], 'szew', 24, zamknij=False)
         W.obrot((x0 + 24, y, z), kier, [(0, r * 1.44), (0, r * 1.56), (5, r * 1.56), (5, r * 1.44)], 'nikiel', 28, False, zamknij=False)
     if W.POZIOM > 1:
         return
     W.nowa('Systemy', 'Światła czoła dziobu')
-    for z, m, n in ((44, 'bialy', 3), (-66, 'led', 4)):
-        x0 = DZIOB - 31 - SCIECIE * (z + 98) - SKOS * (c[1] + 2 - P[:, 1].min())
-        with W.uklad(rama_na(np.array([x0, c[1] + 2, z]), (-SKOS, 1, 0), (1, SKOS, SCIECIE))):
-            W.pud(0, 0, -2, 3, n * 13 + 8, 13, 'grafit', .8, 3)
+    for dz, m, n in ((70, 'bialy', 4), (-66, 'led', 4)):
+        y = c[1] + (0 if dz > 0 else -14)
+        p = np.array([x_czola(y, c[2] + dz), y, c[2] + dz]) - KIER * 46
+        with W.uklad(rama_na(p, (-SKOS, 1, 0), KIER)):
+            W.pud(0, 0, -4, 3, n * 13 + 8, 13, 'grafit', .8, 3)
             for k in range(n):
                 W.pud((k - (n - 1) / 2) * 13, 0, 2.8, 4.4, 8.6, 5, m, 0)
 
@@ -90,45 +103,38 @@ def szyna_wiazki():
                 W.pud(0, 0, -4, 8, 9, 42, 'pancerz', 1.2, 2)
 
 
-def broda():
-    """Klin pod wylotem, łączy oba ramiona. W skośnym czole dwanaście rur torped w dwóch rzędach."""
-    x0, x1 = WYLOT - 330, WYLOT + 156
-    zz = lambda x: float(przy(KIL, min(x, KON))[2])
-    zk = zz(KON)
-    W.nowa('Kadłub', 'Broda dziobu')
-    gora = [(x0, -112), (x1 - 60, -112), (x1, -88), (x1, 88), (x1 - 60, 112), (x0, 112)]
-    dol = [(x0 + 96, -94), (x1 - 150, -94), (x1 - 104, -78), (x1 - 104, 78), (x1 - 150, 94), (x0 + 96, 94)]
-    zd = lambda x: zz(x) - 58
-    bryla([(x, y, zz(x) + 12) for x, y in gora], [(x, y, zd(x)) for x, y in dol], 'pancerz', 2.4)
-    A, B = np.array([x1, 0, zk + 12.0]), np.array([x1 - 104, 0, zd(x1 - 104)])
-    k = jedn(B - A)
-    os_ = jedn(np.array([1.0, 0, -.55]))
-    n = jedn(np.array([-k[2], 0, k[0]]) * (1 if -k[2] > 0 else -1))
+def torpedy():
+    """Sześć rur torped w policzku: gruba tarcza przykrywa rów burtowy na skosie między blokiem barkowym a dziobowym."""
+    a, b = TORPEDY
+    P = lambda k, x, r=0.0: np.array(przy(k, x)) + n * r
+    T = jedn((przy(ROW_G, b) - przy(ROW_G, a)) * (1, 1, 0))
+    n = np.array([-T[1], T[0], 0.0])
+    n = n if n[1] > 0 else -n
+    os_ = jedn(n + np.array([1.15, 0, 0]))
+    W.nowa('Kadłub', 'Policzek torpedowy')
+    d = [P(ROW_G, a, -30) + (0, 0, 6), P(ROW_G, b, -30) + (0, 0, 6), P(ROW_D, b, -30) - (0, 0, 6), P(ROW_D, a, -30) - (0, 0, 6)]
+    g = [P(ROW_G, a, 19) + (10, 0, -4), P(ROW_G, b, 19) + (-10, 0, -4), P(ROW_D, b, 19) + (-10, 0, 4), P(ROW_D, a, 19) + (10, 0, 4)]
+    bryla(d, g, 'szary', 2.2)
+    G, D = .5 * (g[0] + g[1]), .5 * (g[2] + g[3])
+    c, H, L = .5 * (G + D), float(np.linalg.norm(G - D)), float(np.linalg.norm(g[1] - g[0]))
+    ux, uz = jedn(g[1] - g[0]), np.array([0, 0, 1.0])
     if W.POZIOM < 2:
-        W.nowa('Kadłub', 'Broda płyty')
-        a, b = x0 + 96, x1 - 150
-        polac([(a, -92, zd(a)), (b, -92, zd(b)), (b, 92, zd(b)), (a, 92, zd(a))], (0, 0, -1), 105, 'ciemny', detal=.6)
-        for s in (-1, 1):
-            polac([(x0 + 4, s * 112, zz(x0) + 6), (x1 - 62, s * 112, zz(x1) + 6), (b, s * 95, zd(b)), (a, s * 95, zd(a))], (0, s, -.3), 100, 'pancerz', detal=.7)
-        W.nowa('Systemy', 'Tarcza wyrzutni torped')
-        c = A + (B - A) * .52
-        with W.uklad(rama_na(c, (0, 1, 0), n)):
-            W.pud(0, 0, -6, 3, 172, 66, 'ciemny', 1.4, 8)
-    if W.POZIOM == 2:
-        with W.uklad(rama_na(A + (B - A) * .52, (0, 1, 0), n)):
-            W.kwadrat(0, 0, 3, 166, 52, 'szew')
-    for r in range(2):
-        for i in range(6):
-            q = A + (B - A) * (.36 + .32 * r) + (0, (i - 2.5) * 27, 0)
-            W.nowa('Broń', f'Wyrzutnia torped {6 * r + i + 1}', rama_na(q, os_, (0, 0, 1)))
+        with W.uklad(rama_na(c, ux, n)):
+            W.pud(0, 0, -1, 4, L * .80, H * .74, 'ciemny', 1.4, 9)
+            for k in (-1, 1):
+                lampki(Matrix.Translation((k * L * .45, 0, .5)) @ Matrix.Rotation(np.pi / 2, 4, 'Z'), 4, 'led')
+    elif W.POZIOM == 2:
+        with W.uklad(rama_na(c, ux, n)):
+            W.kwadrat(0, 0, 2, L * .78, H * .6, 'szew')
+    r = 17.0
+    for w in range(2):
+        for i in range(3):
+            q = c + ux * ((i - 1) * L * .255) + uz * ((.5 - w) * H * .37) + n * 4
+            W.nowa('Broń', f'Wyrzutnia torped {3 * w + i + 1}', rama_na(q, os_, (0, 0, 1)))
             if W.POZIOM > 1:
                 continue
-            W.obrot(q - os_ * 14, os_, [(0, 12.4), (20, 12.4), (23, 11.2), (23, 9.2), (5, 8.8)], 'stal', 24, False, zamknij=False)
-            W.obrot(q - os_ * 3, os_, [(0, 0), (.6, 8.8)], 'czerwien', 20, zamknij=False)
-    if W.POZIOM < 2:
-        W.nowa('Systemy', 'Światła brody')
-        for s in (-1, 1):
-            lampki(rama_na(np.array([x1 - 128, s * 101, zk - 22]), (1, 0, 0), (0, s, -.3)), 4, 'bialy')
+            W.obrot(q - os_ * 26, os_, [(0, r * 1.28), (40, r * 1.28), (44, r * 1.16), (44, r * .92), (10, r * .86)], 'stal', 28, False, zamknij=False)
+            W.obrot(q - os_ * 8, os_, [(0, 0), (.8, r * .88)], 'czerwien', 24, zamknij=False)
 
 
 def zbuduj():
@@ -136,6 +142,5 @@ def zbuduj():
         okucie()
         deimosy()
         szyna_wiazki()
+        torpedy()
     W.obie(strona)
-    with W.srodek():
-        broda()

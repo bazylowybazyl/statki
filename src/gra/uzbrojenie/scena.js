@@ -17,6 +17,7 @@ import { zbierzZakres } from '../../3d/zakresyWysylki.js';
 import { createShipMaterial } from '../../3d/ships3d/shipMaterials3D.tsl.js';
 import { WEAPON3D_FAMILY, buildWeapon3D } from '../../3d/ships3d/weapons/weapons3D.js';
 import { PALETA_WIEZ_TN } from '../../3d/ships3d/weapons/wiezeTN.js';
+import { PALETA_WIEZ_OLIMPA } from '../../3d/ships3d/weapons/wiezeMarsa.js';
 import { MAGAZYN, wygladBroni } from '../../okrety-szkielet/dok/uzbrojenie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
@@ -112,7 +113,7 @@ export class ScenaZbrojowni {
     this.slonce = new THREE.DirectionalLight(0xfff0dc, 3.1); this.bok = new THREE.DirectionalLight(0xffffff, 1); this.spod = new THREE.DirectionalLight(0xffffff, 1); this.niebo = new THREE.HemisphereLight(0xb8c4d6, 0x1a0c10, 0.42);
     this.matKadluba = materialKadluba(okr3d.zasoby, envMap);
     this.kadlub = new THREE.Mesh(new THREE.BufferGeometry(), this.matKadluba); this.kadlub.name = 'zbrojownia: kadłub'; this.kadlub.userData.bezOdlamkow = true; this.kadlub.frustumCulled = this.kadlub.castShadow = this.kadlub.receiveShadow = false;
-    this.matWiez = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'zbrojownia: wieże', materialClass: MaterialWiez, extraPalette: [...PALETA_WIEZ_TN] }); this.matWiez.envMap = envMap; this.matWiez.envMapIntensity = 0.7;
+    this.matWiez = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'zbrojownia: wieże', materialClass: MaterialWiez, extraPalette: [...PALETA_WIEZ_TN, ...PALETA_WIEZ_OLIMPA] }); this.matWiez.envMap = envMap; this.matWiez.envMapIntensity = 0.7;
     this.grupa = new THREE.Group(); this.rodziny = new Map();
     S.add(this.tlo, this.kadlub, this.grupa, this.slonce, this.slonce.target, this.bok, this.bok.target, this.spod, this.spod.target, this.niebo);
   }

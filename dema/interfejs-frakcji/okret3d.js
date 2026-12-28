@@ -9,6 +9,7 @@ import { wygladBroni } from '/src/okrety-szkielet/dok/uzbrojenie.js';
 import { WEAPON3D_FAMILY, buildWeapon3D } from '/src/3d/ships3d/weapons/weapons3D.js';
 import { loadWeaponGlbs } from '/src/3d/ships3d/weapons/weaponGlb.js';
 import { PALETA_WIEZ_TN } from '/src/3d/ships3d/weapons/wiezeTN.js';
+import { PALETA_WIEZ_OLIMPA } from '/src/3d/ships3d/weapons/wiezeMarsa.js';
 import { createShipMaterial } from '/src/3d/ships3d/shipMaterials3D.tsl.js';
 import { teksturaOtoczenia } from '/src/3d/okretySzkielet/otoczenie.js';
 import { float, length, mix, positionGeometry, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
@@ -67,7 +68,7 @@ export class Okret3D {
       const s = new THREE.Mesh(g, m); s.castShadow = s.receiveShadow = true; s.name = w.mat.name; G.add(s);
     }
     this.scena.add(G); pudlo.getCenter(this.cel); this._cel.copy(this.cel); this.srodek = this.cel.clone(); this.dl = pudlo.max.x - pudlo.min.x; this.szer = pudlo.max.y - pudlo.min.y; this.pudlo = pudlo;
-    this.mat = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'zbrojownia: wieże', extraPalette: [...PALETA_WIEZ_TN] }); this.mat.envMap = env; this.mat.envMapIntensity = .7;
+    this.mat = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'zbrojownia: wieże', extraPalette: [...PALETA_WIEZ_TN, ...PALETA_WIEZ_OLIMPA] }); this.mat.envMap = env; this.mat.envMapIntensity = .7;
     const slonce = new THREE.DirectionalLight(0xfff0dc, 3.1), D = this.dl; slonce.position.copy(this.srodek).add(new THREE.Vector3(-.35, .55, .9).multiplyScalar(D)); slonce.target.position.copy(this.srodek); slonce.castShadow = true;
     Object.assign(slonce.shadow.camera, { left: -.56 * D, right: .56 * D, top: .56 * D, bottom: -.56 * D, near: .05 * D, far: 2.4 * D }); slonce.shadow.mapSize.set(4096, 4096); slonce.shadow.bias = -.0004; slonce.shadow.normalBias = 1.2; slonce.shadow.radius = 2.5;
     const boczne = this.bok = new THREE.DirectionalLight(0xff6a4a, 1.15); boczne.position.copy(this.srodek).add(new THREE.Vector3(.7, -.9, .12).multiplyScalar(D)); boczne.target.position.copy(this.srodek);

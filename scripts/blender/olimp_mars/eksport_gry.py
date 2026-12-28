@@ -28,7 +28,7 @@ E.MATERIALY, E.FARBY_GRY, E.ZAR, E.WYLOTY = {}, {}, 'Mars • dysza', True
 
 # Wieniec wieży w skali pliku. Podwójne wieże mają wielkość z okrętu klasy Capital: wieniec modelu wieży (`WIENIEC_MARSA`) × skala floty.
 SK = 1550 / 2449.6 / 3
-E.RODZAJE = [('Wielka Valkyrie', 'marsvalkyrie4', 92 / 3), ('Valkyrie', 'marsvalkyrie', 39 * SK), ('Phobos', 'marsphobos', 32 * SK),
+E.RODZAJE = [('Wielka Valkyrie', 'marsvalkyrie4', 92 * .82 / 3), ('Valkyrie', 'marsvalkyrie', 39 * SK), ('Phobos', 'marsphobos', 32 * SK),
              ('Flak', 'marsflak', 15 * SK), ('Laser PD', 'marspd', 13 * SK)]
 E.WYRZUTNIE = [('Wyrzutnia Hydry', 'marsvls', 1.0), ('Wyrzutnia torped', 'marstorpeda', .01), ('Wyrzutnia deimos', 'deimos', 1.0),
                ('Wyrzutnia superlaser', 'marssuperlaser', 1.0)]
@@ -36,7 +36,8 @@ E.SZYJA = (0, 0, 0, 0)
 # Burtę dzielą wręgi, a okapy i listwy biegną przez cały okręt, więc przed cięciem każda warstwa pancerza to jeden obiekt na burtę.
 E.SCAL = [(r'Pancerz (barku|grzbietu|dolny|spodu|wewnętrzny) \d+( podkład)?', r'Pancerz \1\2'), ('Okap burty', 'Pancerz barku'),
           ('Próg kanału', 'Pancerz grzbietu'), ('Listwa dolna burty', 'Pancerz dolny'), (r'Gondola krawędzie|Gondola obręcz \d', 'Gondola wierzch'),
-          (r'Ściana wewnętrzna ramienia podkład', 'Ściana wewnętrzna ramienia'), ('Nadburcie dolne', 'Pancerz dolny'),
+          (r'Ściana wewnętrzna ramienia podkład', 'Ściana wewnętrzna ramienia'), ('Krawędź spodu', 'Pancerz środkowy spodu'),
+          (r'Pas dział|Pole działa dziobowego|Tafla .+|Studnia wieży \d', 'Pancerz grzbietu'), (r'Studnia wieży dolnej \d', 'Pancerz spodu'),
           (r'(.+?) dach', r'\1'), (r'Rama wyrzutni \d', 'Pokład rufowy'), (r'Tablica numeru \d', 'Tablica numeru')]
 _nazwa, _model = E.nazwa_gry, E.model
 

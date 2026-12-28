@@ -31,7 +31,7 @@ const RODZINY = {
   marsPhobos: Object.freeze({ t: [20, 28], lufy: [[-11, 0], [11, 0]], przes: null, wylot: 46, pion: [-9, 70] }),
   marsValkyrie: Object.freeze({ t: [27, 23], lufy: [[-20, 0], [20, 0]], przes: null, wylot: 71, pion: [-5, 50] }),
   // Czterolufowa wieża superkapitału: w jednostkach okrętu (scripts/blender/olimp_mars/wieza_gry.py).
-  marsValkyrie4: Object.freeze({ t: [58, 31], lufy: [[-48, 0], [-17, 0], [17, 0], [48, 0]], przes: null, wylot: 270, pion: [-5, 45] }),
+  marsValkyrie4: Object.freeze({ t: [58, 21], lufy: [[-45, 0], [-15, 0], [15, 0], [45, 0]], przes: null, wylot: 270, pion: [-5, 45] }),
   marsHydra: Object.freeze({ t: [2, 19], lufy: [[-9, 0], [9, 0]], przes: null, wylot: 24, pion: [0, 80], wyrzutnia: true }),
   marsFlak: Object.freeze({ t: [3, 14], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 47, pion: [-10, 85] }),
   marsPd: Object.freeze({ t: [5, 13], lufy: [[0, 0]], przes: null, wylot: 20, pion: [-10, 85] }),

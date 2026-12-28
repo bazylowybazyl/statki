@@ -1,17 +1,19 @@
-"""Kanał superlasera: ściany z żebrami i przewodami, lufa w cewkach, jarzma nad nią, komora strzałowa i wylot z płatkami."""
+"""Superlaser. W bloku barkowym lufa leży w kanale pod jarzmami, dalej wisi wolno między ramionami dziobu, trzymana tylko z boków.
+Pod nią nie ma nic: ani stępki, ani brody (użytkownik 2026-12-27: „koniecznie bez tego prostokąta pod laserem”)."""
 import math
 
 import numpy as np
 from mathutils import Matrix
 
 import warsztat as W
-from ol_blotnik import WREGI
+from ol_dno import WCIECIE
 from ol_linie import KAN, KANAL, KIL, LUFA_R, OS_Z, WYLOT, przy
-from ol_warsztat import BL, Krzywa, bryla, lampki, loft, pas, podklad, pole, poszycie, rama_na, sciany, zaluzja
+from ol_warsztat import BL, Krzywa, bryla, lampki, listwa, loft, pas, podklad, pole, poszycie, rama_na, sciany, zaluzja
 from ol_row import wneka
 
 R = LUFA_R
-JARZMA = tuple(x for x in WREGI if x > KANAL[0] + 100)        # jarzmo stoi na każdej wrędze nad kanałem
+JARZMA = (1120.0, 790.0, 460.0, 130.0)                       # mosty nad kanałem w bloku barkowym
+UCHWYTY = (1500.0, 1840.0, 2180.0)                           # w widelcu lufę trzymają pary uchwytów z boków
 CEWKI = tuple(float(x) for x in np.arange(KANAL[0] + 190, WYLOT - 230, 116))
 
 
@@ -125,20 +127,52 @@ def jarzmo(x, nr):
 
 
 def sciany_kanalu():
-    """Boczna ściana kanału: trzy pokłady przewodów i żeber, dołem ciągła rynna z czerwonym światłem."""
+    """Wewnętrzna ściana ramienia od komory po wylot: górą maszynownia z czerwonym światłem, dołem gładki pancerz aż po spód."""
+    x = np.linspace(KANAL[0] - 40, WYLOT - 8, 120)
+    A, B = KAN(x), KIL(x)
+    zs = OS_Z - 34.0                                         # podział ściany, na wysokości spodu lufy
+    ys = A[:, 1] + (B[:, 1] - A[:, 1]) * (A[:, 2] - zs) / (A[:, 2] - B[:, 2])
     W.nowa('Systemy', 'Ściana kanału')
-    x = np.linspace(KANAL[0] - 40, WYLOT + 20, 80)
-    A = KAN(x)
-    G, D = Krzywa(A - (0, 0, 4), x), Krzywa(np.c_[x, A[:, 1], np.minimum(A[:, 2] - 40, OS_Z - 30)], x)
-    wneka(G, D, x[0], x[-1], (0, -1, 0), 92, 26, 66, ('rury', 'zebra', 'sprzet', 'rury', 'wrota', 'zebra', 'okna', 'sprzet'), 'led')
+    wneka(Krzywa(A - (0, 0, 4), x), Krzywa(np.c_[x, ys, 0 * x + zs + 4], x), x[0], x[-1], (0, -1, 0), 92, 26, 62, ('rury', 'zebra', 'sprzet', 'rury', 'wrota', 'zebra', 'okna', 'sprzet'), 'led')
+    S = pas(Krzywa(np.c_[x, ys, 0 * x + zs - 2], x), Krzywa(B + (0, 0, 4), x), 0, -1, (x[0], x[-1]))
+    W.nowa('Kadłub', 'Pancerz kanału')
+    podklad(S, 'szew', -2, 60, 2)
+    poszycie(S, [0, 1], detal=.35, mat='pancerz', brzeg_v=(1, 1), brzeg_u=(1, 1), **{**BL, 'dl': (120, 210)})
+
+
+def dno():
+    """Dno kanału pod lufą. Kończy się tym samym wcięciem w V co spód, a cienką krawędź zamyka listwa: od dziobu pod laserem jest pusto."""
     W.nowa('Systemy', 'Dno kanału')
-    y = float(A[:, 1].max())
-    K = KIL(x)
-    podklad(pas(Krzywa(np.c_[x, A[:, 1], K[:, 2] + 30], x), Krzywa(np.c_[x, 0 * x, K[:, 2] + 30], x), 0, 1), 'wnetrze', 0, 40, 1, (x[0], x[-1]))
+    a, b = WCIECIE
+    g = lambda x, y: (x, y, float(przy(KIL, x)[2]) + 9)
+    y = lambda x: float(przy(KIL, x)[1])
+    x0, x1 = KANAL[0] - 40, -60.0
+    sciany([g(x0, -y(x0)), g(x1, -y(x1)), g(x1, y(x1)), g(x0, y(x0))], 'wnetrze', (0, 0, 1))
+    for s in (-1, 1):
+        sciany([g(x1, 0), g(b, 0), g(a, s * y(a)), g(x1, s * y(x1))], 'wnetrze', (0, 0, 1))
+    W.nowa('Kadłub', 'Krawędź spodu')
+    P = np.array([(a, -y(a), 0), (b, 0, 0), (a, y(a), 0)], float)
+    P[:, 2] = [float(przy(KIL, q[0])[2]) + 3 for q in P]
+    for q in (P[:2], P[1:]):
+        t = np.linspace(0, 1, 6)[:, None]
+        listwa(q[0] * (1 - t) + q[1] * t, 14, 15, 'ciemny', (0, 0, 1), 2)
+
+
+def uchwyt(x, nr):
+    """Dwa ramiona z boków lufy na wspólnej obejmie. Pod lufą zostaje pustka."""
+    y = float(przy(KAN, x)[1])
+    W.nowa('Kadłub', f'Uchwyt lufy {nr}')
+    os8(x - 34, x + 34, R + 2, R + 27, 'ciemny', 0, 3)
+    for s in (-1, 1):
+        P = [(x - 62, s * (y + 8), -34), (x + 62, s * (y + 8), -34), (x + 62, s * (y + 8), 34), (x - 62, s * (y + 8), 34)]
+        Q = [(x - 30, s * (R + 14), -20), (x + 30, s * (R + 14), -20), (x + 30, s * (R + 14), 20), (x - 30, s * (R + 14), 20)]
+        bryla(P, Q, 'pancerz', 2)
+        if W.POZIOM < 2:
+            lampki(rama_na(np.array([x, s * (y - 8), 30]), (1, 0, 0), (0, 0, 1)), 3, 'led')
 
 
 def komora():
-    """Komora strzałowa: pancerna obudowa zamka, z której wychodzi lufa. Zamyka kanał od strony cytadeli i niesie wieżę na osi."""
+    """Komora strzałowa: pancerna obudowa zamka, z której wychodzi lufa. Zamyka kanał od strony cytadeli."""
     x = KANAL[0]
     y, z = 97.0, float(przy(KAN, x - 200)[2])
     W.nowa('Kadłub', 'Komora strzałowa')
@@ -155,7 +189,10 @@ def komora():
             S = pole(D[j], D[q], G[q], G[j], (d[j][0] + d[q][0] - 2 * x + 340, d[j][1] + d[q][1], 60))
             poszycie(S, [0, .52, 1], detal=.55, mat='szary', brzeg_v=(1, 1), brzeg_u=(1, 1), **{**BL, 'dl': (90, 150), 'krok': 60})
         for k in (-1, 1):
-            zaluzja(Matrix.Translation((x - 298, k * 62, z + 59)), 46, 76, 5)
+            for dx in (-286, -224, -118):
+                zaluzja(Matrix.Translation((x + dx, k * 58, z + 59)), 46, 70, 5)
+        W.pud(x - 196, 0, z + 58, z + 63, 210, 26, 'pancerz', 1.4, 6)
+        lampki(Matrix.Translation((x - 196, 0, z + 63)), 5, 'led')
     # czoło obudowy: pochyła tarcza nad lufą, po bokach dwa pancerne policzki
     W.nowa('Kadłub', 'Tarcza komory')
     c = [(-94, z + 45), (-74, z + 57), (74, z + 57), (94, z + 45), (112, z - 40), (y, OS_Z + 70), (62, OS_Z + 126), (-62, OS_Z + 126), (-y, OS_Z + 70), (-112, z - 40)]
@@ -178,8 +215,11 @@ def komora():
 def zbuduj():
     W.obie(sciany_kanalu)
     with W.srodek():
+        dno()
         lufa()
         wylot()
         komora()
         for i, x in enumerate(JARZMA):
             jarzmo(x, i + 1)
+        for i, x in enumerate(UCHWYTY):
+            uchwyt(x, i + 1)

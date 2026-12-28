@@ -18,7 +18,7 @@ const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
   'supercapital-tn': { tn_orbis: [2, 0], tn_orbis_m: [10, 2], ciws_mk1: [10, 4], tn_fulmen: [8, 0] },
   'augusta-tn': { tn_orbis_g: [5, 0], tn_orbis: [17, 3], tn_orbis_m: [38, 8], ciws_mk1: [48, 10], tn_fulmen: [38, 0], tn_fulmen_t: [12, 0] },
-  'olimp-mars': { mars_valkyrie4: [12, 3], mars_valkyrie: [42, 12], mars_phobos: [40, 14], mars_flak: [34, 12], mars_pd: [50, 16], mars_hydra: [30, 0], mars_kerber: [12, 0] },
+  'olimp-mars': { mars_valkyrie4: [12, 2], mars_valkyrie: [42, 12], mars_phobos: [40, 14], mars_flak: [34, 12], mars_pd: [50, 16], mars_hydra: [30, 0], mars_kerber: [12, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
   'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
   'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },

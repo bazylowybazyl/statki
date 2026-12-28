@@ -4,6 +4,7 @@ import { Color } from 'three/webgpu';
 import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT } from '../ships3d/meshBuilder3D.js';
 import { WeaponGlbPart } from '../ships3d/weapons/weaponGlb.js';
 import { PALETA_WIEZ_TN } from '../ships3d/weapons/wiezeTN.js';
+import { PALETA_WIEZ_OLIMPA } from '../ships3d/weapons/wiezeMarsa.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 
 // Numery malowań wg sufiksu nazwy węzła (001, 002, …). Pierwsza wieża danego
@@ -15,8 +16,8 @@ const WIEZE = {
     farby: ['piratBialy', 'piratCzerwonyCiemny', 'piratPancerzJasny'] }
 };
 
-// W palecie materiału wież farby pirackie stoją za farbami wież Terra Novy (wieze3D.js).
-const POCZATEK_FARB = SHIP3D_MAT_COUNT + PALETA_WIEZ_TN.length;
+// W palecie materiału wież farby pirackie stoją za farbami wież Terra Novy i „Olimpa” (wieze3D.js).
+const POCZATEK_FARB = SHIP3D_MAT_COUNT + PALETA_WIEZ_TN.length + PALETA_WIEZ_OLIMPA.length;
 
 export function paletaPiracka(d) {
   return d?.glb.partie.map(({ material }) => {

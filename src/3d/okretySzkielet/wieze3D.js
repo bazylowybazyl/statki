@@ -29,9 +29,11 @@ import { KadrWiez, lodWiezy } from './lodWiez.js';
 import { paletaPiracka, wiezaPiracka, dalekaPiracka, odrzutLufy } from './wiezePirackie.js';
 import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
 import { PALETA_WIEZ_TN } from '../ships3d/weapons/wiezeTN.js';
+import { PALETA_WIEZ_OLIMPA, WIEZYCZKI_W_FARBIE_KADLUBA } from '../ships3d/weapons/wiezeMarsa.js';
 import { klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { LUF_NA_WIEZE, RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { POZA_FLOAT, LOT_FLOAT, obrotZOmega } from '../../okrety-szkielet/plyty/plyty.js';
 import { kwatNaMacierz } from '../../okrety-szkielet/plyty/mocowania.js';
 
@@ -48,6 +50,8 @@ const macierzInstancji = mat4(...KOLUMNY.map((n) => attribute(n, 'vec4')));
 // JASNOŚĆ ŚWIECĄCYCH AKCENTÓW (paski E_*, żar w lufach Aquili) jedzie w ostatniej liczbie macierzy: 1 = okręt pracuje, 0 = bez prądu.
 // Czwarty wiersz jest stały (0 0 0 1), a pozycja i normalna go nie czytają, więc każda część ma ją bez nowego atrybutu.
 const jasnoscAkcentow = varying(attribute(KOLUMNY[3], 'vec4').w, 'vWiezaAkcenty').setInterpolation('flat');
+// Trzecia liczba tego samego wiersza to numer palety: 0 — farby broni, 1 — farba kadłuba (`farbaWiez` w rejestrze modeli).
+const nrPalety = varying(attribute(KOLUMNY[2], 'vec4').w, 'vWiezaPaleta').setInterpolation('flat');
 
 /** Materiał wież: pozycja i normalna z macierzy instancji, tak jak robi to `InstanceNode` three. */
 class MaterialWiez extends THREE.MeshStandardNodeMaterial {
@@ -160,7 +164,7 @@ export class WiezeObraz {
     // hak światła kadłuba (cień ciał 3D, nowy / dawny wygląd — `swiatloKadluba.js`); dwa materiały na jednym grafie:
     // dawny z mapą otoczenia dema, nowy z mapą „kosmos” (przełącznik „Kadłub” podmienia materiał części — `ustawWyglad`)
     const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)', materialClass: MaterialWiez,
-      emissiveScaleNode: jasnoscAkcentow, extraPalette: [...PALETA_WIEZ_TN, ...(paletaPiracka(pirat) || [])] }), { tag: 'wieze', osobneMapy: true });
+      emissiveScaleNode: jasnoscAkcentow, palettes: [null, WIEZYCZKI_W_FARBIE_KADLUBA], paletteIndex: nrPalety, extraPalette: [...PALETA_WIEZ_TN, ...PALETA_WIEZ_OLIMPA, ...(paletaPiracka(pirat) || [])] }), { tag: 'wieze', osobneMapy: true });
     if (envMap) { mat.envMap = envMap; mat.envMapIntensity = envMapIntensity; }
     this.materialDawny = widokWAtmosferze(mat);
     const matN = klonZHakami(mat);
@@ -180,6 +184,7 @@ export class WiezeObraz {
     this._tObrazu = NaN;
     this._maxWsp = 0; this._liczWsp = true;
     this._akcenty = 1;                 // jasność akcentów bieżącej wieży (`klatka` → `_baza`)
+    this._paleta = 0;                  // i numer jej palety
   }
 
   /** Modele GLB broni (przed pierwszym `buildWeapon3D`), potem partie wszystkich rodzin z `RODZINY_WIEZ`. */
@@ -253,6 +258,7 @@ export class WiezeObraz {
       // Akcenty wież wiszą na obwodach lamp okrętu (`ZasilanieObrazu`): gasną i wracają falą od reaktora, w rozruchu migoczą.
       // W pracy (czoło fali 2) i bez prądu (−1, także wrak) cały okręt ma jedną wartość, bez liczenia na wieżę.
       const Z = ob.partie.zasilanie, czolo = Z ? Z.faza.x : 2;
+      this._paleta = MODELE_SZKIELETU[ok.d?.klucz]?.farbaWiez === 'kadlub' ? 1 : 0;
       for (let i = 0; i < def.length; i++) {
         const w = def[i];
         if (!w.rodzinaObrazu) continue;
@@ -295,7 +301,7 @@ export class WiezeObraz {
       if (cam) { const px = this.kadr.piksele(_P, R.promien * w.skala, R.dlugosc * w.skala); if (px < 0) continue; const lod = lodWiezy(px, 0, R.prog); if (lod === 2) continue; if (lod === 1) R = R.daleka; }
       if (R.n >= POJEMNOSC) continue;
       R.n++; _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
-      this._liczWsp = true; this._akcenty = 0;      // bez prądu: lampki i paski zapala dopiero gniazdo
+      this._liczWsp = true; this._paleta = this._akcenty = 0;      // bez prądu: lampki i paski zapala dopiero gniazdo
       this._instancje(R, w, w.yaw, w.pitch, 0, null, 0, czasObrazu);
     }
     for (const R of this.partie) R.koniec();
@@ -346,7 +352,7 @@ export class WiezeObraz {
       (M[0] * a00 + M[1] * a10 + M[2] * a20) * s, (M[0] * a01 + M[1] * a11 + M[2] * a21) * s, (M[0] * a02 + M[1] * a12 + M[2] * a22) * s, P[0] + (M[0] * tx + M[1] * ty + M[2] * tz) * s,
       (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
       (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
-      0, 0, 0, this._akcenty);
+      0, 0, this._paleta, this._akcenty);
     const e = _m.elements, a = Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14]));
     if (this._liczWsp && a > this._maxWsp) this._maxWsp = a;
     return _m;

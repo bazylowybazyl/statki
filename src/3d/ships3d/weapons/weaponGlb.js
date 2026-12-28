@@ -36,6 +36,7 @@ import { RenderWorld } from '../../../render/renderWorld.js';
 import { Vector3, Matrix3 } from 'three';
 import { SHIP3D_MAT } from '../meshBuilder3D.js';
 import { farbaWiezyTN } from './wiezeTN.js';
+import { farbaWiezyOlimpa } from './wiezeMarsa.js';
 
 /** Rodzina → nazwa pliku w assets/weapons3d/ (domyślnie nazwa rodziny). */
 export const WEAPON_GLB_FILE = Object.freeze({
@@ -149,7 +150,7 @@ export function weaponPartsFromGltfScene(scene, label = 'GLB') {
     const nor = g.attributes.normal;
     const col = g.attributes.color || null;
     const key = matKey(o.material);
-    let id = SHIP3D_MAT[key] ?? farbaWiezyTN(key);
+    let id = SHIP3D_MAT[key] ?? farbaWiezyTN(key) ?? farbaWiezyOlimpa(key);
     if (id == null) { unknown.add(o.material?.name || '(bez nazwy)'); id = SHIP3D_MAT.PANEL; }
     const a = acc[part] || (acc[part] = { pos: [], nrm: [], uv: [], mat: [], ao: [], idx: [] });
     const base = a.pos.length / 3;

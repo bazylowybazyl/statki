@@ -3,12 +3,15 @@ import numpy as np
 
 import warsztat as W
 from galerie import ramy
-from ol_linie import DZIOB, ROW_D, ROW_G, RUFA
+from ol_linie import BARK, NOS, RAMPA, ROW_D, ROW_G, RUFA, SCIECIE_, TALIA
 from ol_warsztat import Krzywa, loft, los, pas, podklad, rama_na
 from powierzchnie import plat, rowno
 
 GL = 40.0                                                    # głębokość wnęki
-ODCINKI = ((306.0, 2540.0), (-22.0, 82.0), (-800.0, -508.0))  # między nimi są doki fregat (`ol_doki.py`)
+TORPEDY = (BARK + 42, RAMPA - 42)                            # na skosie rów przykrywa policzek z rurami torped (`ol_dziob.py`)
+DOKI = ((40.0, 260.0), (322.0, 542.0), (604.0, 824.0))       # trzy doki fregat (`ol_doki.py`) na prostej burcie bloku barkowego
+_o = 34.0                                                    # odcinki kończą się przy okuciach załamań, żeby wnęka nie gięła się na narożniku
+ODCINKI = ((NOS + _o, 2586.0), (RAMPA + _o, NOS - _o), (DOKI[2][1] + 2, BARK - _o), (SCIECIE_ + _o, DOKI[0][0] - 2), (TALIA + _o, SCIECIE_ - _o), (-800.0, TALIA - _o))
 
 
 def modul(sz, H, gl, r, lampa=None):
@@ -128,8 +131,8 @@ def rygiel(x, sz, mat='jasny'):
 
 def rdzen():
     """Ciemna ściana za wnęką i pod płytami: przez szczeliny nie widać drugiej strony okrętu. Przy dokach cofa się za ich tylną ścianę."""
-    x = np.linspace(RUFA + 10, DZIOB - 20, 160)
-    gl = GL + 8 + np.interp(x, [-530, -512, 310, 328], [0, 210, 210, 0])
+    x = np.linspace(RUFA + 10, 2600.0, 160)                  # przed głębokim czołem dziobu
+    gl = GL + 8 + np.interp(x, [DOKI[0][0] - 20, DOKI[0][0] - 2, DOKI[2][1] + 2, DOKI[2][1] + 20], [0, 210, 210, 0])
     d = np.stack([0 * x, gl, 0 * x], -1)
     podklad(pas(Krzywa(ROW_G(x) - d + (0, 0, 14), x), Krzywa(ROW_D(x) - d - (0, 0, 14), x), 0, 1, (x[0], x[-1])), 'wnetrze', 0, 160, 1)
 
@@ -144,5 +147,6 @@ def zbuduj():
         from ol_blotnik import WREGI
         for x in WREGI:
             rygiel(x, 78)
-        rygiel(-265.0, 42, 'pancerz')                        # słup między dwoma dokami
+        for (_, a), (b, _) in zip(DOKI, DOKI[1:]):           # słupy między dokami
+            rygiel(.5 * (a + b), b - a - 2, 'pancerz')
     W.obie(strona)

@@ -3,10 +3,9 @@ import numpy as np
 
 import warsztat as W
 from ol_linie import ROW_D, ROW_G, przy
-from ol_row import wneka
+from ol_row import DOKI, wneka
 from ol_warsztat import Krzywa, bryla, lampki, listwa, polac, rama_na, sciany
 
-DOKI = ((-506.0, -286.0), (-244.0, -24.0), (84.0, 304.0))
 GL = 168.0                                                   # głębokość zatoki
 
 

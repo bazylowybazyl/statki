@@ -3672,7 +3672,8 @@ try {
         // dziób na północ (+Y), lewa burta na zachód: az 0 — od rufy, 180 — od dziobu
         for (const [nazwa, ...k] of [['02-dziob', 212, 62, [0, 180, 0], 0.24], ['03-przod', 176, 78, [0, 360, 0], 0.3], ['04-burta', 90, 82, [0, 180, 0], 0.24],
           ['05-gora', 0, 2, [0, 200, 0], 0.2], ['06-spod', 215, 128, [0, 180, 0], 0.24], ['07-wieza', 222, 62, [0, -1200, 620], 0.75], ['08-kanal', 196, 40, [0, 1300, 60], 0.62],
-          ['09-czterolufowe', 214, 58, [-274, 1180, 300], 1.9], ['09-burta-blisko', 285, 66, [-600, 700, 40], 1.4], ['10-paszcza', 172, 74, [0, 2560, 0], 1.7]]) await kadr(`olimp-${nazwa}`, ...k);
+          ['09-czterolufowe', 214, 58, [-480, 720, 300], 1.1], ['09-burta-blisko', 285, 66, [-1000, 430, 40], 0.9], ['10-paszcza', 172, 74, [0, 2560, 0], 1.7],
+          ['10-przod', 180, 86, [0, 2500, 20], 0.7]]) await kadr(`olimp-${nazwa}`, ...k);
         await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`); await biegnij(2.5);
         await kadr('olimp-11-rufa-ciag', 28, 66, [0, -540, 0], 0.24);
         await kadr('olimp-11-dysze', 14, 74, [0, -2300, 0], 0.6);
