@@ -2970,6 +2970,7 @@ export async function uruchomBudowe(G = null) {
         niebo.pogoda?.krok(dt * Math.min(1, S.predkosc));
         TM?.trawa.klatka(scenePass.camera, grunt, S.rozgrzewkaMiasta, widok);
         powietrze?.klatka(scenePass.camera, k3.st.d);
+        S.grupy?.klatka(renderer, scenePass.camera, innerHeight * dpr, slonce.shadow.needsUpdate || slonce.shadow.autoUpdate);
         if (S.rozgrzewkaMiasta) {
           rozgrzewamPass = true;
           try { pipeline.render(); } finally { rozgrzewamPass = false; }
@@ -3195,6 +3196,14 @@ export async function uruchomBudowe(G = null) {
   hak.wymusPoziom = (v) => { const w = budynki ? budynki.wymusPoziomBliska(v) : null; S.cienKlatki = Math.max(S.cienKlatki, 2); return w; };
   /** Pomiar GPU (`?gpuCzas=1`): czyści pierścień czasów — stats().gpu opisuje klatki od tej chwili. */
   hak.gpuOdNowa = () => { gpuN = 0; return true; };
+  /** Domy z puli grup (`grupyTn.js`): true — nowe, false — dawne; 'od-nowa' — zbiera modele, które teraz stoją. Zwraca liczby puli. */
+  hak.grupy = async (tak = true) => {
+    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.g.zwolnij(); S.grupy = null; }
+    if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); S.grupy = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga }); }
+    S.grupy?.wlacz(!!tak); S.cienKlatki = Math.max(S.cienKlatki, 2);
+    return S.grupy ? { ...S.grupy.stan, ...S.grupy.g.stan } : null;
+  };
+  hak.odczytGrup = async () => (S.grupy ? { oko: await S.grupy.oko.odczyt(renderer), cien: await S.grupy.cien.odczyt(renderer) } : null);
   hak.runFrames = (n = 1) => czekajKlatek(n);
   /** Dziennik ostatnich `n` klatek (≤ 600): [{ render, wzrost, zdarzenia, cien }] [ms]. */
   hak.dziennik = (n = 600) => { const D = S.dziennik, out = []; if (!D) return out; for (let k = Math.max(0, S.klatki - Math.min(600, n) + 1); k <= S.klatki; k++) { const i = (k % 600) * 4; out.push({ render: +D[i].toFixed(2), wzrost: +D[i + 1].toFixed(2), zdarzenia: D[i + 2], cien: D[i + 3] }); } return out; };

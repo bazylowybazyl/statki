@@ -453,7 +453,7 @@ export async function utworzBudynki({ mat, katalog, bliska = {}, opcjeBliska = {
   }
   /** Koniec zapisu `k` rekordów partii: licznik instancji i wysyłka zakresu. */
   function wyslij(pa, k) {
-    pa.n = k;
+    pa.n = k; pa.wersja = (pa.wersja || 0) + 1;
     pa.ig.instanceCount = k;
     pa.bufor.clearUpdateRanges();
     if (k) pa.bufor.addUpdateRange(0, k * pa.rek);
