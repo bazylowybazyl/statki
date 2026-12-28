@@ -65,6 +65,13 @@ const SUFITY = {
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, wiersze siatki kadłuba, wspólne z pokładem lewej strony (jedna krawędź), klasa A
   'import:src/game/ringStocznia/coStoi21.js': 1, // P21, co stoi w przęśle ringu: jedna decyzja dla obrazu i kolizji (w miejsce orbita21, bramy21, dzielnice21, krawedziePrzerwy21 i przerwa21 w przesla21.js), klasa A
+  'import:src/game/ringSzeroki/konstrukcja.js': 4, // 2026-12-27 rytm klamer, przęseł i pól konstrukcji ringu: obraz stawia bryły tam, gdzie rdzeń ma twarde ściany, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaCien.js': 1, // 2026-12-27 przekroje klamry i rogów, z których shader liczy cień Słońca, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaMaszyny.js': 1, // 2026-12-27 wymiary komory maszynowni: które wierzchołki leżą w jej wnętrzu bez Słońca, czyste stałe, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaModuly.js': 1, // 2026-12-27 spis modułów w kolejności wspólnej z wypiekiem światła, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaPetla.js': 1, // 2026-12-28 oś pasa klamry: daleka wstęga biegnie tą samą pętlą co bryły i zderzenia, czysta funkcja, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaTworzywa.js': 3, // 2026-12-28 numery i barwy tworzyw wspólne dla siatek, wypieku i materiału, czyste stałe, klasa A
+  'import:src/game/ringSzeroki/konstrukcjaUklad.js': 1, // 2026-12-27 rozstawienie modułów na przęsłach, to samo co w zderzeniach i testach, czyste funkcje i stałe, klasa A
   'import:src/game/ringStocznia/lewa21.js': 10, // 2026-12-25 +1 mur.js — linie światła muru mają przerwy tam, gdzie stoją porty i bramy; +2 miejscaSieci21.js, siecToru21.js — szyny, zjazdy, windy i komory kolei stoją tam, gdzie każe ten układ; lewa strona ringu: jeden czysty układ mówi obrazowi, co stoi w którym przęśle (pokład, moduły, łoża, otwory), klasa A
   'import:src/game/ringStocznia/brzeg21.js': 2, // 2026-12-25, kształt lewego brzegu ringu: jeden czysty wzór szerokości dla pokładu, muru, kadłuba i zderzeń, klasa A
   'import:src/game/ringStocznia/wieze21.js': 3, // 2026-12-25, miejsca i zarys wież na murze: obraz wież oraz ich cień na pokładzie i na murze biorą tę samą czystą listę co zderzenia, klasa A
