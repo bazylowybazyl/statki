@@ -83,7 +83,7 @@ export async function naStronie() {
         Object.assign(opis,{luk,bok,z});
       };
       // Dowolne miejsce nad lądem: s i d [km], wysokość nad zerem lądu [m], kurs od +s ku dolnej krawędzi i pochylenie [°].
-      if(typeof id==='object') {
+      if(typeof id==='object' && id.oko) {
         const k=(id.kurs||0)*rad,p=(id.kat||0)*rad;
         widok(id.s*1000,-6000-id.nad,-150000+id.d*1000,Math.cos(k)*Math.cos(p),-Math.sin(p),-Math.sin(k)*Math.cos(p),[0,-1,0],id.odl||1100);
         kadr.fov=id.fov;
@@ -111,7 +111,7 @@ export async function naStronie() {
         const oko=punkt(slonce-.68,18600000,Math.sqrt(20000000**2-18600000**2));
         ujecie(oko,[s.x-oko[0],s.y-oko[1],-oko[2]],Z,20000000);
       }
-      if(typeof id==='object') {
+      if(typeof id==='object' && id.oko) {
         // Ujęcie w osiach ringu [km]: droga od R01, bok, z. Środek Ziemi bierze się ze świata gry, w Node wychodzi gdzie indziej.
         const [s0,b0,z0]=id.oko,a=o.kat-s0*1000/o.r,R=[Math.cos(a),Math.sin(a),0],T=[R[1],-R[0],0];
         const os=v=>R.map((x,i)=>x*v[1]+T[i]*v[0]+Z[i]*v[2]),k=id.cel.map((v,i)=>v-id.oko[i]);
