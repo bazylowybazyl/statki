@@ -1,8 +1,10 @@
 // Nowa kolej pod portem. Testy obejmują całą sieć, z przejściem z dawnych szyn i jazdą w scenie fizyki.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/ladRingu.mjs';
 import { CELE_KOLEI, CELE_Z_LADEM, nastepnaZwrotnica, utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { utworzLad } from '../src/game/ringSzeroki/teren.js';
+import { TUNELE_LADU, spadekToru, tunelToru, wysokoscToru } from '../src/game/tor21/profilToru.js';
 import { DOL, LICO, PLECY, PRZELECZ, POWROT } from '../src/game/ringSzeroki/wymiary.js';
 import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
 import { POWER_OFF, POWER_ON, powerStateOf } from '../src/game/shipPower.js';
@@ -90,12 +92,19 @@ test('skrajnia platformy jest poza gruntem, krawędziami, plecami i kadłubem po
       q.poza(u, 0, 0, wy);
       const s = q.naRing(u), b = Math.sqrt(wy.x ** 2 + wy.y ** 2) - o.r, d = wy.z - DOL;
       const przekroj = teren.przekroj(s), grunt = LICO - teren.probka(przekroj, Math.max(0, Math.min(d, przekroj.do)), p).h;
+      // Tor główny leży nisko: pod szyną zostaje co najmniej kilometr powietrza, a w tunelu nad stropem jest skała.
+      if (q === L.glowny) {
+        const nad = b - grunt, t = tunelToru(s, -200);
+        if (t) assert.ok(nad > 1180 + 150, `tunel wystaje ze skały przy ${s} m: ${nad}`);
+        else if (!tunelToru(s, 200)) assert.ok(-nad > 990, `szyna w gruncie przy ${s} m: ${-nad}`);
+        continue;
+      }
       // Odstęp od bryły w najkorzystniejszej osi, również przy mijaniu narożnika.
       luz = Math.min(luz, Math.max(grunt - b, b - PLECY, -d, d - przekroj.do));
       // W warstwie portu zjazd musi iść przez przerwę. Poniżej kila sprawdza się już tylko ląd.
       if (wy.z > -7000) assert.ok(s > T.sA + 2000 && s < T.sB - 2000, `pod kadłubem przy ${s} m`);
     }
-    assert.ok(luz > 1500, `${q.id}, prześwit od osi szyny ${luz} m`);
+    assert.ok(q === L.glowny || luz > 990, `${q.id}, prześwit od osi szyny ${luz} m`);
   }
 });
 
@@ -180,7 +189,7 @@ test('PORT przyjmuje cel „Na ląd”, E zmienia wybór i W prowadzi na zjazd',
   assert.equal(powerStateOf(S.g), POWER_OFF);
 });
 
-test('rondo jest zamknięte, leży 4,6 km pod głównym i zostawia na środku płaskie koło 30 km', () => {
+test('rondo jest zamknięte, przechodzi 2,2 km nad głównym i zostawia na środku płaskie koło 30 km', () => {
   const { wjazdRonda: A, rondo: R, wyjazdRonda: B } = L;
   styk(L.rozjazdRonda, A.s0);
   styk(A.s0 + A.dl, R.s0);
@@ -189,7 +198,8 @@ test('rondo jest zamknięte, leży 4,6 km pod głównym i zostawia na środku p�
   styk(B.s0 + B.dl, L.powrotZRonda);
   assert.ok(Math.abs(R.dl / (2 * Math.PI) - 20000) < .001);
   const s = R.naRing(0), z = poza(R.s0).z - 20000, d = odleglosc(poza(R.s0), poza(L.glowny.s0 + L.glowny.zRingu(s)));
-  assert.ok(Math.abs(d - 4600) < .001);
+  assert.ok(Math.abs(d - 2200) < .001);
+  assert.ok(-10200 < LICO - wysokoscToru(s), 'tor główny biegnie pod rondem');
   const teren = utworzLad(o), p = {};
   for (let x = -15000; x <= 15000; x += 500) for (let y = -15000; y <= 15000; y += 500) if (x*x + y*y <= 15000 ** 2) {
     teren.probka(teren.przekroj(s + x), z + y - DOL, p);
@@ -311,4 +321,26 @@ test('F2 na rondzie: przełączenie w obie strony i S przed odnogą nie gubi wyb
   assert.equal(T.odcinek(S.tor.s), L.odnoga);
   assert.equal(S.tor.wyjscie, 'glowny');
   assert.equal(S.rozkaz('przerwij').ok, false);
+});
+
+test('profil toru głównego: łagodne podjazdy, poziom na stykach z innymi torami, tunele pod miastami i pasmami gór', () => {
+  let spad = 0, skok = 0, pop = spadekToru(0);
+  for (let s = 0; s <= o.obwod; s += 500) { const k = spadekToru(s); spad = Math.max(spad, Math.abs(k)); skok = Math.max(skok, Math.abs(k - pop)); pop = k; }
+  assert.ok(spad < Math.tan(3 * Math.PI / 180), `spadek ${Math.atan(spad) * 180 / Math.PI}°`);
+  assert.ok(skok < 1.2e-3, `załamanie ${skok} na 500 m`);
+  assert.ok(Math.abs(wysokoscToru(0) - wysokoscToru(o.obwod)) < 1e-6);
+  for (const s of [L.wjazd, L.rozjazdRonda, L.powrotZRonda, L.powrotZOdnogi].map((x) => L.glowny.naRing(x - L.glowny.s0))) for (const ds of [-3000, 0, 3000]) assert.deepEqual([wysokoscToru(s + ds), Math.abs(spadekToru(s + ds))], [2000, 0]);
+  for (const km of [41329, 5500, 14900]) { const t = tunelToru(km * 1000); assert.equal(t?.[2], 'miasto'); assert.ok(wysokoscToru(km * 1000) < -1200); }
+  assert.ok(TUNELE_LADU.filter((t) => t[2] === 'gory').length >= 7);
+  // Droga szyny i miejsce na ringu są swoimi odwrotnościami, także za szwem.
+  for (let s = -90000; s < o.obwod + 90000; s += 377777) assert.ok(Math.abs(L.glowny.naRing(L.glowny.zRingu(s)) - s) < 1e-5);
+});
+
+test('w tunelu nie da się zejść z platformy, na otwartym torze tak', () => {
+  const S = scenaToru('custos', { plan }), t = TUNELE_LADU.find((q) => q[2] === 'gory'), G = L.glowny;
+  for (const [s, ok] of [[(t[0] + t[1]) / 2, false], [t[0] - 60000, true]]) {
+    assert.ok(S.rozkaz('start', G.s0 + G.zRingu(s)).ok);
+    const w = S.rozkaz('przerwij'); assert.equal(w.ok, ok, w.powod);
+    if (!ok) assert.match(w.powod, /tunel/i);
+  }
 });

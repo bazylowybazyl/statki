@@ -24,6 +24,8 @@ export class Ocean {
     const gpu = this.gpu = symulacjaOceanu();
     this.kod = { mapa: gpu.mapa, wl: uniform(1), wagi: uniform(new Vector3()),
       fazy: CASCADE_SIZES.map(() => uniform(new Vector2())) };
+    // Woda ringu bierze tę samą teksturę fal, z własnym zasięgiem i fazami na płaszczyźnie obręczy.
+    this.ring = { wagi: uniform(new Vector3()), fazy: CASCADE_SIZES.map(() => uniform(new Vector2())), ile: 0 };
     this.kroki = 0;
     this.stan = STANY_MORZA.fft;
     this.przelicz = false;
@@ -61,13 +63,31 @@ export class Ocean {
     const w = this.kod.wagi.value;
     w.set(zasieg(wys, 3200, 6000), zasieg(wys, 750, 1500), zasieg(wys, 110, 340));
     this.ile = w.z ? 3 : w.y ? 2 : w.x ? 1 : 0;
-    if (!this.ile) { this.reset(); return; }
+    if (!this.ile) { if (!this.ring.ile) this.reset(); return; }
     // Pozycja gruntu ma miliony metrów. Usuwamy pełne okresy przed wysyłką f32.
     for (let i = 0; i < this.ile; i++) {
       const L = CASCADE_SIZES[i], o = OSIE[i];
       this.kod.fazy[i].value.set(faza(rzut(s, o[0]), L), faza(rzut(s, o[1]), L));
     }
     this.t = czas * Math.sqrt(g / 9.81);
+  }
+
+  /**
+   * Woda ringu w tej klatce, po `klatka` planety: x i y [m] po obwodzie i w poprzek (double), wys — oko nad lustrem.
+   * `obroty` [rad] kaskad jak w materiale ringu.
+   */
+  klatkaRingu(x, y, wys, czas, obroty) {
+    const R = this.ring, w = R.wagi.value;
+    if (!this.kod.wl.value) { w.set(0, 0, 0); R.ile = 0; return; }
+    w.set(zasieg(wys, 14000, 26000), zasieg(wys, 1500, 3200), zasieg(wys, 160, 420));
+    R.ile = w.z ? 3 : w.y ? 2 : w.x ? 1 : 0;
+    if (!R.ile) return;
+    for (let i = 0; i < R.ile; i++) {
+      const L = CASCADE_SIZES[i], c = Math.cos(obroty[i]), s = Math.sin(obroty[i]);
+      R.fazy[i].value.set(faza(x * c + y * s, L), faza(y * c - x * s, L));
+    }
+    this.ile = Math.max(this.ile, R.ile);
+    this.t = czas;
   }
 
   krok(renderer) {

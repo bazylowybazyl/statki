@@ -30,11 +30,12 @@ import { ustawMiastoSceny } from '../game/miastoB/lot.js';
 // AGENT (kolizje w ringu, 2026-12-24): ściany ringu Terra Novy i statki, które w nim latają — reguła `kolizje-ringu`
 import { BudowaRingu, NAZWY_SCIAN } from './ring/budowa.js';
 import { ustawRuchRingu } from './ruchRingu/stan.js';
+import { ustawMapeLadu } from '../game/ringSzeroki/mapa.js';
 
 let sc = null;
 let budowaRingu = new BudowaRingu();
 /** Rozkazy z wielkimi buforami: argumenty nie wracają na stronę. */
-const BEZ_ODDANIA = new Set(['ringPlik', 'ring']);
+const BEZ_ODDANIA = new Set(['ringPlik', 'ring', 'mapaLadu']);
 const znane = { wolne: new Map(), stan: new Map() };
 
 // wynik strzału bez obiektów silnika (okręt — indeks; pola, których strona używa)
@@ -64,6 +65,8 @@ const ROZKAZY = {
   miastoB: (dane) => ustawMiastoSceny(sc, dane),
   // ściany ringu (`ring/budowa.js`): pliki pola po jednym (rozpakowane bajty), opis ringu (`daneRingu`) albo null, wyłącznik z przełącznika
   // w grze; przeżywają reset. Pytania narzędzi: odstęp punktu świata od ściany, prześwit całego okrętu
+  // ląd szerokiego ringu (`game/ringSzeroki/mapa.js`): jedna mapa po erozji, ta sama co na karcie
+  mapaLadu: (m) => { ustawMapeLadu(m); return true; },
   ringPlik: (nazwa, bajty) => budowaRingu.plik(nazwa, bajty),
   ring: (dane) => budowaRingu.zbuduj(sc, dane),
   ringWl: (wl) => budowaRingu.ustaw(sc, wl),

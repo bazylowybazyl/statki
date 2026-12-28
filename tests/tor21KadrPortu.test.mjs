@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { najdalejZaRufa, odlegloscStacji, utworzKadrPokladu } from '../src/gra/tor/kadrPokladu.js';
+import { TUNEL_LADU } from '../src/game/tor21/profilToru.js';
 import { stropSieci } from '../src/gra/tor/kadrToru.js';
 import { DLUGI } from './helpers/dlugie.mjs';
 import { dlugosc, kameraKolei } from './helpers/kameraKolei.mjs';
@@ -58,7 +59,8 @@ test('Alt na stacji i w zjeździe nie skacze kadrem, a F9 w trakcie dokowania ka
 });
 
 test('prześwit: na każdym odcinku schodzi, zanim oko dojedzie do portalu, i nigdzie nie skacze', () => {
-  const { T } = ZIEMIA; for (const q of T.siec.odcinki) { let p = null; for (let u = q.stacja ? q.dane.od : 0; u < q.dl; u += 50) { const v = stropSieci(T, q, u, 2831); assert.ok(p === null || Math.abs(v - p) < 25, `${q.id} ${u}`); p = v; if (q.stacja && u - 2831 > q.dane.portal[0] - 300 && u - 2831 < q.dane.portal[1]) assert.ok(v < 480); if (q.wTunelu(u) && q.wTunelu(u - 2831) && !(q.stacja && u - 2831 < q.dane.portal[1])) assert.ok(v <= 576, `${q.id} ${u}: ${v}`); } }
+  const { T } = ZIEMIA; for (const q of T.siec.odcinki) { let p = null; for (let u = q.stacja ? q.dane.od : 0; u < q.dl; u += 50) { const v = stropSieci(T, q, u, 2831); assert.ok(p === null || Math.abs(v - p) < 25, `${q.id} ${u}`); p = v; if (q.stacja && u - 2831 > q.dane.portal[0] - 300 && u - 2831 < q.dane.portal[1]) assert.ok(v < 480); if (q.lad) { if (q.wTunelu(u)) assert.ok(v + 165 + 200 < TUNEL_LADU.strop, `${q.id} ${u}: ${v}`); }      // rura pod górami i miastami lądu jest dużo wyższa niż tunel portu: oko z zapasem na bliską płaszczyznę mija jej strop o ponad 200 m
+      else if (q.wTunelu(u) && q.wTunelu(u - 2831) && !(q.stacja && u - 2831 < q.dane.portal[1])) assert.ok(v <= 576, `${q.id} ${u}: ${v}`); } }
 });
 
 /** Trójkąty ringu od km `od` do `dok`, razem z wykopem i portalem PORTU → (q) → czego dotyka oko z zapasem 15 m albo co stoi między nim a okrętem. */

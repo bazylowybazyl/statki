@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/ladRingu.mjs';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { celePodrozy, kuleFizyki } from '../src/gra/naped/kule.js';
 import { krokKamery, utworzKamere } from '../src/gra/kamera.js';
 import { ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
 import { DOL, GORA, LICO, PLECY } from '../src/game/ringSzeroki/wymiary.js';
+import { utworzLad } from '../src/game/ringSzeroki/teren.js';
+import { KORONA, filary, promienTrzonu } from '../src/game/ringSzeroki/podpory.js';
 import { bazaLotuPrzyCiele, roznicaPionu, zawinPion } from '../src/game/ringSzeroki/horyzont.js';
 import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { strefaPlanety, orientacjaStartu } from '../src/okrety-szkielet/lotPlanetarny.js';
@@ -89,10 +92,10 @@ async function scena(S, p) {
 }
 
 test('wąska grań między przekrojami Atlasa zatrzymuje kadłub już w pierwszym kroku', async () => {
-  // Grań 13,5 km od dolnej krawędzi: bliżej niż 11,5 km góry schodzą do tarasu przy dolnej ścianie (`ladKonstrukcji.js`).
-  // AGENT: po zmianie generatora terenu znajdź nową grań, której nie sięga siatka 6 × 2 punktów kadłuba; progu nie ruszaj.
-  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 35759050 / r, rho = r - 11264;
-  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -136500, kurs: a - Math.PI/2 });
+  // Grań w masywie odcinka wzorcowego, 20 km od dolnej krawędzi: siatka 6 × 2 punktów kadłuba mija ją o 30 m.
+  // AGENT: po zmianie generatora terenu znajdź nową grań, której nie sięga ta siatka; progu nie ruszaj.
+  const S = swiat(20261213), { k, r } = S, a = k.ladRingu.kat - 4677336 / r, rho = r - 8905;
+  const sc = await scena(S, { x: rho*Math.cos(a), y: rho*Math.sin(a), z: -130048, kurs: a - Math.PI/2 });
   const g = sc.gracz, grunt = sc.naped.gruntLadu, { rest, n } = g.d.probki, p = new Float64Array(3);
   // Prześwit mierzymy niezależnie, próbkami powierzchni okrętu do zderzeń.
   function przeswit() {
@@ -150,19 +153,24 @@ test('trasy z obu stron Ziemi omijają port i całą obręcz, również spod dol
   }
 });
 
-for (const [nazwa, bok, z] of [['z orbity', -203000, -35000], ['znad lądu', LICO - 6000, -75000], ['z pleców', PLECY + 6000, -75000],
+for (const [nazwa, bok, z] of [['z orbity', -203000, -35000], ['znad lądu', LICO - 11000, -75000], ['z doliny', LICO - 6000, -75000], ['z pleców', PLECY + 6000, -75000],
   ['spod dolnej krawędzi', -1000, DOL - 15000]]) test(`Home ${nazwa} kończy podróż przed bramą G0001`, async () => {
   const S = swiat(), { cel, k, kule, r } = S, a = Math.atan2(cel.y, cel.x);
   const p = { x: (r+bok)*Math.cos(a), y: (r+bok)*Math.sin(a), z, kurs: a - Math.PI/2 };
   const sc = await scena(S, p), b = sc.gracz.model.bodies[0];
   assert.ok(sc.powrotDoPlaszczyzny().podroz);
   sc.naped.rozkaz('lec', { id: 'poziom', nazwa: 'Ring', ...punktPowrotu(p, kule, cel) });
-  let poprzedni = { ...b.pos };
+  const wDolinie = nazwa === 'z doliny'; let poprzedni = { ...b.pos }, wolny = false;
   for (let i = 0; i < 180 / DT && !sc.naped.ostatniaPodroz; i++) {
     sc.krok();
-    assert.ok(!przecinaLadRingu(poprzedni, b.pos, k), `${sc.naped.podroz?.etap}, ${JSON.stringify(b.pos)}`);
+    // Start w dolinie leży w obwiedni gór: najpierw trzeba z niej wylecieć w górę, potem już do niej nie wracać.
+    const wLadzie = przecinaLadRingu(poprzedni, b.pos, k);
+    if (!wLadzie) wolny = true;
+    assert.ok(!wolny && wDolinie || !wLadzie, `${sc.naped.podroz?.etap}, ${JSON.stringify(b.pos)}`);
+    if (wDolinie && !wolny) assert.ok(r + LICO - Math.hypot(b.pos.x, b.pos.y) > 3500, 'okręt zszedł ku ziemi');
     poprzedni = { ...b.pos };
   }
+  assert.ok(wolny);
   assert.equal(sc.naped.ostatniaPodroz?.id, 'poziom', sc.naped.podroz?.etap);
   assert.ok(Math.hypot(b.pos.x - cel.x, b.pos.y - cel.y) < NAPED.przylot);
   assert.ok(Math.abs(b.pos.z) < NAPED.przylotZ + 10);
@@ -205,4 +213,32 @@ test('pilot NPC hamuje przed obiema ścianami i spodem, a wezwanie nie stawia ka
     assert.ok(Math.hypot(V[0], V[2]) < 250);
     assert.equal(V[1], 150);
   }
+});
+
+test('filary toru na lądzie zatrzymują kadłub, a obok i pod niskim wiaduktem jest wolna droga', async () => {
+  const S = swiat(20261213), { k, r } = S, sc = await scena(S, { x: r - 30000, y: 0, z: -75000, kurs: 0 }), g = sc.gracz, b = g.model.bodies[0], filar = sc.naped.gruntLadu.filar;
+  const F = filary(utworzLad({ ladRingu: { r, kat: k.ladRingu.kat, seed: k.ladRingu.seed } })), W = F.find((q) => q?.wysoki && q.lustro > 0), N = F.find((q) => q && !q.wysoki);
+  // Ustawia okręt [ds, dd] od środka filara z prędkością vs po obwodzie i vd w głąb, kurs liczony od kierunku jazdy.
+  const ustaw = (P, ds, dd, wys, kurs, vs, vd) => {
+    const a = k.ladRingu.kat - (P.s + ds) / r, rho = r + LICO - wys, x = rho * Math.cos(a), y = rho * Math.sin(a), z = DOL + P.d + dd, kat = a - Math.PI / 2 + kurs;
+    g.ustawPoze(x, y, z, kat, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, kat));
+    b.vel.x = Math.sin(a) * vs; b.vel.y = -Math.cos(a) * vs; b.vel.z = vd;
+  };
+  const gdzie = (P) => { const a = Math.atan2(b.pos.y - k.y, b.pos.x - k.x); let ds = r * (k.ladRingu.kat - a) - P.s; ds -= 2 * Math.PI * r * Math.round(ds / (2 * Math.PI * r)); return { ds, dd: b.pos.z - DOL - P.d, a }; };
+  const dlugosc = g.d.obrys.x1 - g.d.obrys.x0, h = W.grunt + .45 * (W.kil - KORONA - W.grunt), trzon = promienTrzonu(.45);
+  // Czołem w trzon, wzdłuż obwodu.
+  ustaw(W, -trzon - dlugosc / 2 + 60, 0, h, 0, 900, 0);
+  assert.ok(filar(g)); for (let q = 0; q < 3 && filar(g); q++);
+  const p = gdzie(W);
+  assert.ok(p.ds < -trzon * .9 - dlugosc / 2 + 12, `dziób w trzonie: ${p.ds}`);
+  assert.ok(b.vel.x * Math.sin(p.a) - b.vel.y * Math.cos(p.a) < 60, 'prędkość w stronę filara znika');
+  // Burtą w trzon.
+  ustaw(W, 0, 800, h, 0, 0, -400); let dotknal = false;
+  for (let q = 0; q < 200; q++) { b.pos.z -= 5; if (filar(g)) dotknal = true; }
+  assert.ok(dotknal && gdzie(W).dd > trzon * .9, `burta przeszła przez trzon: ${gdzie(W).dd}`);
+  // Między filarami i pod równinnym wiaduktem przelatuje się swobodnie.
+  ustaw(W, 8000, 0, h, 0, 300, 0); assert.equal(filar(g), false);
+  ustaw(N, 2838, 0, N.kil - 420, Math.PI / 2, 0, 300); assert.equal(filar(g), false);
+  // Kwiat pod torem też jest twardy.
+  ustaw(W, 0, 0, W.kil - 200, 0, 0, 0); assert.ok(filar(g));
 });

@@ -1,6 +1,7 @@
 // Prawdziwy krok kamery gry. Na torze kadr bierze pełną orientację z ramy obrazu, także w trybie Alt.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import './helpers/ladRingu.mjs';
 import { KADLUBY, planRingu, scenaToru } from './helpers/scenaToru.mjs';
 import { utworzTraseSieci21 } from '../src/game/tor21/siec21.js';
 import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';

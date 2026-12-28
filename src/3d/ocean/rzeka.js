@@ -9,13 +9,13 @@ const STOK = -2 * Math.PI * 2.45 / 0.38; // RG widma to pochodne B pomnożone pr
 
 // Dwa okna adwekcji. W chwili zawinięcia jednego cały obraz niesie drugie.
 // Kiedy próbki się rozchodzą, mieszanie obniża wariancję i rzeka pulsuje.
-function okna(faza) {
+export function okna(faza) {
   const a = fract(faza).sub(0.5).toVar(), b = fract(a).sub(0.5).toVar();
   const w = smoothstep(0, 0.5, abs(a)).toVar();
   return { a, b, w, wspolna: w.mul(odw(w)).mul(2).toVar() };
 }
 
-function pakiet(mapa, uv, ds, o, lod, skala) {
+export function pakiet(mapa, uv, ds, o, lod, skala) {
   const czytaj = t => texture(mapa, uv.sub(ds.mul(t))).level(lod);
   const luka = length(ds).mul(0.5).toVar();
   const rozdzial = luka.div(luka.add(skala)).toVar();
