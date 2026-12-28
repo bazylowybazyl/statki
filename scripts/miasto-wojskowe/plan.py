@@ -20,7 +20,7 @@ def okno(l):
 q, h, c, k = okno(7); o = q['oczko']; h, c = h.copy(), c.copy()
 # dzisiejszy wykop kolei jest zasypany aż po portale: tunel pod całym miastem
 yy, xx = q['d0'] - 75000 + np.arange(q['ny']) * o, q['x0'] - M['s0'] + np.arange(q['nx']) * o; j0, j1 = np.searchsorted(yy, (-7800, 7800)); ii = np.abs(xx) < M['portal']; tt = ((yy[j0:j1] - yy[j0 - 1]) / (yy[j1] - yy[j0 - 1]))[:, None]; h[j0:j1, ii] = h[j0 - 1, ii] * (1 - tt) + h[j1, ii] * tt; c[j0:j1, ii] = c[j0 - 1, ii] * (1 - tt[..., None]) + c[j1, ii] * tt[..., None]
- gy, gx = np.gradient(h, o); cien = np.clip(1 + (gx * -.8 + gy * .6) * 4.5, .35, 1.7); barwa = (c / 255.0) ** 2 * cien[..., None]; barwa = np.clip(barwa * 1.75, 0, 1) ** (1 / 2.2); barwa = barwa * .80 + .05
+gy, gx = np.gradient(h, o); cien = np.clip(1 + (gx * -.8 + gy * .6) * 4.5, .35, 1.7); barwa = (c / 255.0) ** 2 * cien[..., None]; barwa = np.clip(barwa * 1.75, 0, 1) ** (1 / 2.2); barwa = barwa * .80 + .05
 T = Image.fromarray((np.clip(barwa, 0, 1)[::-1] * 255).astype(np.uint8)); xl, zt = (q['x0'] - M['s0']) / 1000, (q['d0'] + q['ny'] * o - 150000) / 1000; xr, zb = xl + q['nx'] * o / 1000, (q['d0'] - 150000) / 1000
 IM = Image.new('RGB', (W, H + LEG), (10, 14, 22)); a = px(xl * 1000, zt * 1000); b = px(xr * 1000, zb * 1000); IM.paste(T.resize((int(b[0] - a[0]), int(b[1] - a[1])), Image.LANCZOS), (int(a[0]), int(a[1])))
 D = ImageDraw.Draw(IM, 'RGBA'); D.rectangle([0, 0, W, px(0, -4330)[1]], fill=(10, 14, 22)); D.rectangle([0, px(0, -146400)[1], W, H + LEG], fill=(10, 14, 22))

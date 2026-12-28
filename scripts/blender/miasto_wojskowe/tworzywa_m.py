@@ -36,7 +36,7 @@ def poswiata_ulic(g, h, k, moc=1.0):
 
 def budynek(okna=None, nazwa='budynek', ulica=True, daleki=False):
     """okna: None, 'uv' (kratka 3,4 × 4 m w UV) albo 'miejsce' (okna z położenia na ścianie)."""
-    m, g = nowy(nazwa); C, a = g.barwa('C'); E = g.atrybut('E'); p = g.obiekt() * 1000.0; n = g.normalna_lok(); los = _los(g); k = C * (.88 + los * .22); szorst = a; jas = g.atrybut('jas', egzemplarz=True).x if ulica else 1.0; em = E * (g.mix(.16, 3.1, g.step(.73, los)) * jas if daleki else g.mix(.5, 1.0, g.step(.45, los)) * g.clamp(jas, .4, 1.15)); sciana = 1 - g.smooth(.45, .8, g.abs(n.z))
+    m, g = nowy(nazwa); C, a = g.barwa('C'); E = g.atrybut('E'); p = g.obiekt() * 1000.0; n = g.normalna_lok(); los = _los(g); k = C * (.88 + los * .22); szorst = a; jas = g.atrybut('jas', egzemplarz=True).x if ulica else 1.0; em = E * (g.mix(.16, 3.1, g.step(.73, los)) * jas if daleki else g.mix(.13, .85, g.step(.62, los)) * g.clamp(jas, .5, 1.1)); sciana = 1 - g.smooth(.45, .8, g.abs(n.z))
     if okna:
         if okna == 'uv': uv = W(g, g.wezel('ShaderNodeUVMap', uv_map='U').outputs[0], 'v'); cu, cv = uv.x, uv.y
         else: cu, cv = (p.x * n.y - p.y * n.x) / 4.5, p.z / 3.5
