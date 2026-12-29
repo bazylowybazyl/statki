@@ -60,6 +60,6 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 ## Sprawdzanie
 
 - `node --test tests/grupyModeli.test.mjs`.
-- W GRZE: panel „Wygląd”, „Rysowanie domów: nowe / dawne” (poligon `dema/budowa-miasta.html?start=dawny` ma obok „Wczytaj ogromne miasto”; bez parametru strona startuje na planecie). Przełącznik tymczasowy, czeka na ocenę użytkownika.
+- W GRZE: panel „Wygląd”, „Rysowanie domów: nowe / dawne” (poligon `dema/budowa-miasta.html?start=dawny` ma obok „Wczytaj ogromne miasto”; bez parametru strona startuje na planecie). Użytkownik przyjął nowe rysowanie 2026-12-29 („Wygląda dobrze”). Domyślne jest jeszcze dawne, bo pula zbiera modele tylko w chwili włączenia: dom nowego rodzaju postawiony później rysuje się po staremu.
 - OGROMNE MIASTO do prób: `node scripts/miasto-probne.mjs --bok 48` (22 tys. domów, 7,5 × 7,5 km, plik w `.tmp/miasto-grupy/`). Mała dzielnica nie pokazuje kłopotu: w niej trójkąty są tanie.
 - KARTA: `node scripts/webgpu/miasto-grupy.mjs` porównuje stare i nowe rysowanie w pięciu kadrach, także z cieniem odświeżanym co klatkę („pelny cień”, „grupy cień”), jak w ruchu. Sam procent różnicy nie wystarcza: powiększ pary zrzutów i porównaj dom po domu. Tak wyszły znikające lampki, grube listwy i brakujące zadaszenia.

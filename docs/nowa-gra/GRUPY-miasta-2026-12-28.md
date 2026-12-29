@@ -54,12 +54,16 @@ W dzielnicy na 389 domów same wierzchołki to 0,14–0,6 ms i wychodziło, że 
 
 ## Stan i co dalej
 
-Gałąź `proba/grupy-miasta` (kopia `statki/focused-pare-655405`). Stoi na migawce cudzej niezapisanej pracy (`7eb3bff3f`): NIE scalać całej. Cudzy jest też commit „CUDZA praca, NIE scalać: poprawki zgodności z three r188”. Do `main` nic nie weszło.
+2026-12-29 użytkownik obejrzał nowe rysowanie na ogromnym mieście: „Wygląda dobrze”. Kod jest w folderze głównym.
 
-1. Ocena użytkownika: `dema/budowa-miasta.html?start=dawny`, panel „Wygląd”: „Wczytaj ogromne miasto”, potem „Rysowanie domów: nowe / dawne”. Przełącznik działa też w mieście na planecie (start bez parametru).
-   Pula zbiera modele, które stoją w chwili włączenia. Dom nowego rodzaju postawiony później rysuje się po staremu, aż przełącznik włączy się jeszcze raz.
-2. Potem przeniesienie moich commitów na aktualny `main` i następne miasto. Miasto wojskowe ringu ma już kawałki po 64 trójkąty z listą na karcie, brakuje mu tylko wyboru poziomu na karcie.
-3. Pomysły na później: dokładanie modelu do puli bez budowania jej od nowa, odrzucanie domów zasłoniętych przez inne, mniejszy wierzchołek (dziś 64 bajty).
+- Część wspólna (`src/3d/odsiew/**`, `scripts/grupy-modeli.mjs`) ma commit w `main`.
+- Podłączenie domów (`grupyTn.js`, `materialTn.js`, `budowa-miasta.js`, `naPlanecie.js`, profil `scripts/grupy/tn.mjs`, test `grupyModeli`) stoi na plikach city buildera, które nie mają jeszcze commita, i czeka na wspólny commit z nimi.
+- Gdzie: `dema/budowa-miasta.html`, panel „Wygląd”, „Rysowanie domów: nowe / dawne”. Poligon (`?start=dawny`) ma obok „Wczytaj ogromne miasto”.
+
+Dalej:
+1. Pula ma sama dobierać nowe modele. Dziś zbiera te, które stoją w chwili włączenia, a dom nowego rodzaju postawiony później rysuje się po staremu, aż przełącznik włączy się jeszcze raz. Potem nowe rysowanie może być domyślne, a przełącznik zniknąć.
+2. Miasto na ringu: własny łącznik, bo domy stoją tam na łuku i jest ich za dużo na jedną listę.
+3. Na później: odrzucanie domów zasłoniętych przez inne, mniejszy wierzchołek (dziś 64 bajty).
 
 Pliki poza gitem do odtworzenia: modele `dema/budynki-miasta/{lz,ccg,tn,tn2,modele,drzewa-liscie,cytadela}` (skopiować z folderu głównego), `node scripts/grupy-modeli.mjs --profil tn` (75 s),
 `node scripts/miasto-probne.mjs --bok 48 --out .tmp/miasto-grupy/ogromne-tn.json` (30 s).
