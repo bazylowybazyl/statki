@@ -113,6 +113,6 @@ test('mniej rodzajów domów: zamiany trzymają obrys, a każdy rodzaj stoi co n
 });
 
 test('domy są twarde: okręt nie przelatuje przez biurowiec, a nad dachem i na ulicy jest wolno', () => {
-  const [x, y] = SRODEK, domy = Float64Array.from([x, y, 25, 25, 1, 0, 150, x + 300, y, 38, 12, Math.SQRT1_2, Math.SQRT1_2, 40]); ustawProbe({}); const P = utworzMiastoWojskowe({ orbita: o }), Q = new Float64Array(8), odstep = (a, b, h, naj = 400) => { Q[0] = S_WOJSKA + a; Q[1] = -6000 - h; Q[2] = b; Q[3] = naj; Q[4] = Q[5] = Q[6] = Q[7] = 0; P.zbierz(Q); return Q[3]; };
+  const [x, y] = SRODEK, d0 = M.poziomDzielnicy, domy = Float64Array.from([x, y, 25, 25, 1, 0, 150, d0, x + 300, y, 38, 12, Math.SQRT1_2, Math.SQRT1_2, 40, d0]); ustawProbe({}); const P = utworzMiastoWojskowe({ orbita: o }), Q = new Float64Array(8), odstep = (a, b, h, naj = 400) => { Q[0] = S_WOJSKA + a; Q[1] = -6000 - h; Q[2] = b; Q[3] = naj; Q[4] = Q[5] = Q[6] = Q[7] = 0; P.zbierz(Q); return Q[3]; };
   const h0 = P.stan.M.poziomDzielnicy; assert.ok(Math.abs(odstep(x, y, h0 + 80) - 80) < 1e-6, 'bez domów sam grunt'); ustawProbe({ domy }); P.zProba(); assert.ok(odstep(x, y, h0 + 80) < -20); assert.ok(Math.abs(odstep(x, y, h0 + 200) - 50) < 1e-6); assert.ok(Math.abs(odstep(x + 125, y, h0 + 120) - 100) < 1e-6 && Q[4] === 1); assert.ok(odstep(x + 300, y, h0 + 20) < 0); assert.ok(Math.abs(odstep(x, y, h0 + 330) - 180) < 1e-6); ustawProbe(null);
 });

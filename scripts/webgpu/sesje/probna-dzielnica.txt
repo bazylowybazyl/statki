@@ -1,49 +1,57 @@
-# PRÓBNA DZIELNICA: kadry z próbą, mruganie okien z daleka, koszt części, potem ta sama gra bez próby. Jedno wejście do kolejki Chrome:
-#   node scripts/webgpu/ring-teren.mjs --adres probnaDzielnica=wl --sesja scripts/webgpu/sesje/probna-dzielnica.txt --out .tmp/dzielnica
+# PRÓBNA DZIELNICA I KWARTAŁ NA TARASACH: kadry z próbą, mruganie okien z daleka, koszt części, potem ta sama gra bez próby. Jedno wejście do kolejki Chrome:
+#   node scripts/webgpu/ring-teren.mjs --adres probnaDzielnica=tarasy --sesja scripts/webgpu/sesje/probna-dzielnica.txt --out .tmp/dzielnica
 # Na czas pomiaru nic innego nie może liczyć: ani testy, ani skrypty tej samej sesji.
+js return h.ringSzeroki.dzielnica()
 start MIASTO_DZIELNICA
-pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzNadDomami,dzBiura,dzUlica,dzOsiedle,dzChodnik,dzPrzelot
+pomiar trAleja,trOba,trH300,trH1000,trH3000,trTaras,trUlica,trKrawedz,trPion,trDach,trZachod
+pomiar dzH1000,dzNadUlica,dzBiura,dzUlica,dzNadDomami
 js return h.ringSzeroki.dzielnica()
 # Pary zdjęć przesunięte o 30 cm: różnica to mruganie.
 kadry dzMruga,dzMrugaB,dzMrugaN,dzMrugaNB
 # Koszt części: każdy pomiar bez części stoi między dwoma pełnymi, więc widać, czy karta nie robiła w tym czasie czegoś innego.
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 dopisek -pelny0
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:'domy'})
 dopisek -bezDomow
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 dopisek -pelny1
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:'szyby'})
 dopisek -bezSzyb
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 dopisek -pelny2
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:'ulice'})
 dopisek -bezUlic
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 dopisek -pelny3
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:'meble'})
 dopisek -bezMebli
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 dopisek -pelny4
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
+js return h.ringSzeroki.probaDzielnicy({bez:'sciany'})
+dopisek -bezScian
+pomiar trH1000,dzNadUlica
+js return h.ringSzeroki.probaDzielnicy({bez:null})
+dopisek -pelny5
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:'drzewa'})
 dopisek -bezDrzew
-pomiar dzNadUlica
+pomiar trH1000,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({bez:null})
 js h.ringSzeroki.pokazDzielnice(false); return 1
 dopisek -ukryta
-pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzUlica,dzOsiedle
+pomiar trAleja,trH1000,trH3000,trUlica,dzNadUlica
 js h.ringSzeroki.pokazDzielnice(true); return 1
 przeladuj probnaDzielnica=wyl
 dopisek -bez
-pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzPrzelot,dzUlica
+pomiar trAleja,trOba,trH300,trH1000,trH3000,trTaras,trUlica,trKrawedz,trPion,trDach,trZachod
 start MIASTO_DZIELNICA
 koniec

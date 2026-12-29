@@ -1,11 +1,11 @@
 import { rozpakujMape, ustawMapeLadu } from '../../game/ringSzeroki/mapa.js';
 import { OBRYS, ustawProbe } from '../../game/dzielnicaProbna/miejsce.js';
 
-// PRZEŁĄCZNIK TYMCZASOWY (2026-12-29): czeka na decyzję użytkownika, czy reszta miasta na ringu dostaje domy i ulice city buildera. Wyłączony nie ładuje nic.
+// PRZEŁĄCZNIK TYMCZASOWY (2026-12-29): użytkownik wybrał domy na tarasach, przełącznik czeka na ocenę kwartału w grze. Wyłączony nie ładuje nic.
 export const PRZELACZNIK_DZIELNICY = Object.freeze({
   id: 'probnaDzielnica', nazwa: 'Próbna dzielnica z city buildera', krotko: 'dzielnica',
-  opis: 'Jeden kwartał miasta wojskowego przy alei dostaje prawdziwe domy, ulice i latarnie z city buildera. Miejsce startu: „Miasto wojskowe: próbna dzielnica”.',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączona' }), Object.freeze({ wartosc: 'wl', etykieta: 'włączona' })]), domyslna: 'wyl', tryb: 'przeladuj'
+  opis: 'Prawdziwe domy, ulice i drzewa z city buildera w mieście wojskowym. „Same domy”: płaski kwartał po prawej stronie alei. „Domy na tarasach”: dodatkowo kwartał naprzeciw, który zachowuje stopnie i wieżę. Miejsce startu: „Miasto wojskowe: próbna dzielnica”.',
+  opcje: Object.freeze([Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączona' }), Object.freeze({ wartosc: 'domy', etykieta: 'same domy' }), Object.freeze({ wartosc: 'tarasy', etykieta: 'domy na tarasach' })]), domyslna: 'wyl', tryb: 'przeladuj'
 });
 
 const ringZiemi = ctx => ctx.uklad.planets.find(p => p.ringTN)?.ringTN;
@@ -22,9 +22,9 @@ async function pobierzMape() {
 export const modulSzerokiegoRingu = {
   nazwa: 'ringSzeroki',
   async start(ctx) {
-    const proba = (ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DZIELNICY }) : 'wyl') === 'wl', ring = ringZiemi(ctx);
+    const wybor = ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DZIELNICY }) : 'wyl', proba = wybor !== 'wyl', tarasy = wybor === 'tarasy', ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
-    const dzielnica = proba ? import('../dzielnicaProbna/modul.js') : null, gotowe = dzielnica?.then((m) => m.przygotuj(ctx)); gotowe?.catch(() => {});      // liczy się obok reszty ładowania
+    const dzielnica = proba ? import('../dzielnicaProbna/modul.js') : null, gotowe = dzielnica?.then((m) => m.przygotuj(ctx, { tarasy })); gotowe?.catch(() => {});      // liczy się obok reszty ładowania
     const [mapa, { ladKonstrukcji }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }, { fakturaSkaly }, { teksturaWody }, drzewa, { wczytajKonstrukcje }, { wepnijTarcze }] = await Promise.all([
       pobierzMape(), import('../../game/ringSzeroki/ladKonstrukcji.js'), import('../../3d/ringSzeroki/obraz.js'),
       import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js'),
@@ -44,7 +44,7 @@ export const modulSzerokiegoRingu = {
       { zbocze: mapaPodloza(true), grunt: mapaPodloza(false), skala: fakturaSkaly(), nurt: teksturaWody(), blacha: fakturaBlachy() }, ocean, drzewa);
     this.tarcza = wepnijTarcze(ctx, orbita.ladRingu, srodek, (s) => this.konstrukcja?.impuls(s));
     this.konstrukcja = await wczytajKonstrukcje(ctx.Core3D, this.lad, srodek);
-    if (proba) ustawProbe({});      // zanim powstanie miasto: kwartał oddaje miejsce
+    if (proba) ustawProbe({ tarasy });      // zanim powstanie miasto: kwartał oddaje miejsce
     this.miasto = await import('./miasto.js').then((m) => m.wepnijMiasto(ctx, this.lad, srodek, this.obraz, proba ? OBRYS : null)).catch((e) => { ctx.zglos?.('miasto wojskowe: ' + (e?.stack ?? e)); return null; });      // bez miasta zostaje sam ląd
     if (proba && this.miasto) this.dzielnica = await Promise.all([dzielnica, gotowe]).then(([m, G]) => m.wepnijDzielnice(ctx, this.lad, this.miasto, G)).catch((e) => { ctx.zglos?.('próbna dzielnica: ' + (e?.stack ?? e)); return null; });
   },

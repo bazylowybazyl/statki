@@ -9,7 +9,7 @@ import { dodatkiDrog } from '../cityBuilder/dodatkiDrog.js';
 import { latarnieUlic } from '../cityBuilder/latarnieUlic.js';
 import { nadGruntem } from '../cityBuilder/podlogaBudynku.js';
 import { tarasyStrefy } from '../cityBuilder/tarasyOsiedla.js';
-import { naTrojkaty, naWielokaty, odlKsztaltu, pas, roznica, suma, wielokat } from '../cityPlan/ksztalty.js';
+import { naTrojkaty, naWielokaty, odlKsztaltu, pas, prostokat, roznica, suma, wielokat } from '../cityPlan/ksztalty.js';
 import { gruntMiasta, KAWALEK } from '../cityPlan/grunt/gruntMiasta.js';
 import { Bufor } from '../cityPlan/grunt/bufor.js';
 import { R as RODZ } from '../cityPlan/grunt/przekroje.js';
@@ -84,7 +84,7 @@ export function obrysDzielnicy() {
 }
 
 /** Obcina trójkąty kawałka półpłaszczyzną: zostaje `f(x, y) ≥ 0` (metry dzielnicy). Nowe wierzchołki dostają wartości pośrednie. */
-function przytnij(k, f) {
+export function przytnij(k, f) {
   const n = k.pozycje.length / 3, d = new Float64Array(n); let zle = 0; for (let i = 0; i < n; i++) { d[i] = f(k.pozycje[3 * i] + k.ox, k.pozycje[3 * i + 1] + k.oy); if (d[i] < 0) zle++; } if (!zle) return k;
   const P = Array.from(k.pozycje), N = Array.from(k.normalne), W = Array.from(k.pow), C = Array.from(k.noc), I = [], mapa = new Map();
   const miedzy = (a, b) => { const kl = a < b ? a * 1e7 + b : b * 1e7 + a; let v = mapa.get(kl); if (v !== undefined) return v; const t = d[a] / (d[a] - d[b]); v = P.length / 3; mapa.set(kl, v); for (const [A, s] of [[P, 3], [N, 3], [W, 4], [C, 4]]) for (let q = 0; q < s; q++) A.push(A[a * s + q] + (A[b * s + q] - A[a * s + q]) * t); return v; };
@@ -95,6 +95,23 @@ function przytnij(k, f) {
   return { ...k, pozycje: Float32Array.from(P), normalne: Float32Array.from(N), pow: Float32Array.from(W), noc: Float32Array.from(C), indeksy: P.length / 3 > 65535 ? Uint32Array.from(I) : Uint16Array.from(I) };
 }
 
+/** Jedna strefa z domami: rekordy domów, grunt, meble i drzewa dopisane do `cel` { domy, kawalki, propy, wjazdy }. */
+export function obsadzStrefe({ strefa, budynki, st, ziarno, katalog, gatunki, rabata }, cel) {
+  for (const b of budynki) cel.domy.push({ id: b.id, model: modelDomu(b, strefa.typ), typ: strefa.typ, x: b.x, y: b.y, obrot: b.obrot, dl: b.dl, gl: b.gl, z: nadGruntem(b), kappa: b.luk?.kappa || 0, yF: b.luk?.yF || 0 });
+  const g = gruntStrefy(strefa, budynki, { ziarno, stan: st, domyDrog: budynki, katalog, gatunki, handel: true, rabaty: rabata }); cel.kawalki.push(...g.kawalki); cel.propy.push(...(g.propy || [])); cel.wjazdy.push(...(drogiOsiedla(st, strefa, budynki)?.wjazdy ?? []));
+  if (strefa.typ === 'mieszkaniowa') { const T = tarasyStrefy({ typ: strefa.typ, budynki, siec: siecOsiedla(strefa, budynki), grunt: () => 0, podworka: { model: (b) => modelDomu(b, strefa.typ), katalog, gatunki, rabaty: rabata, ziarno }, wStrefie: (x, y) => odlKsztaltu(strefa.ksztalt, x, y) < -0.6 }); cel.kawalki.push(...T.kawalki); cel.propy.push(...T.propy); }
+}
+/** Pasy wszystkich dróg stanu. Aleja kończy się prosto: zaokrąglony koniec szerszy niż poprzeczna ulica zostawiał w trawniku półokrągłą dziurę. */
+export const pasyDrog = (st) => suma(...st.krawedzie.map((k) => { const a = st.wezly[k.a], b = st.wezly[k.b], p = polSzerokosci(k.klasa) - 0.02; return k.klasa === 'ulica' ? pas([[a.x, a.y], [b.x, b.y]], p) : prostokat((a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(b.y - a.y, b.x - a.x), Math.hypot(b.x - a.x, b.y - a.y), 2 * p); }));
+/** Płaska nawierzchnia rodzaju `rodzaj` z trójkątów `naTrojkaty` na wysokości `z`. → kawałki gruntu. */
+export function wypelnij(tr, rodzaj, z, B = new Bufor(KAWALEK)) {
+  if (!tr.indeksy.length) return []; for (let q = 0; q < tr.indeksy.length; q += 3) { const w = [0, 1, 2].map((i) => [tr.pozycje[2 * tr.indeksy[q + i]], tr.pozycje[2 * tr.indeksy[q + i] + 1]]); B.zacznij('grunt', (w[0][0] + w[1][0] + w[2][0]) / 3, (w[0][1] + w[1][1] + w[2][1]) / 3).pedzel(rodzaj, null, 0); B.t(...w.map(([x, y]) => B.v(x, y, z, 0, 0, 1, x, y))); } return B.wynik();
+}
+/** Drzewa z listy propów, z wysokością i rodzajem z katalogu. */
+export function drzewaZ(propy, gatunki) {
+  const w = []; if (gatunki) for (const p of propy) if (p.rodzina === 'las') { const k = gatunki.wpisy[Math.max(0, indeksWpisu(gatunki, p.gatunek, p.wariant))]; w.push({ x: p.x, y: p.y, z: p.z || 0, kat: p.kat || 0, wys: k.wysokosc * (p.skala || 1), ziarno: p.ziarno || 0, odcien: p.odcien || 0, gatunek: p.gatunek, bor: k.grupa === 'iglaste' }); } return w;
+}
+
 /**
  * Cała dzielnica: { domy: [{ id, model, typ, x, y, obrot, dl, gl, z, kappa, yF }], kawalki — grunt, propy — meble, drzewa i latarnie, uwagi, czasy }.
  * `propy` i `drzewa` — manifesty zestawów buildera, `rabata` — promień modelu rabaty [m].
@@ -102,27 +119,21 @@ function przytnij(k, f) {
 export function ukladDzielnicy({ propy: mPropy = null, drzewa: mDrzewa = null, rabata = 0, ziarno = ZIARNO }) {
   const T0 = performance.now(), czasy = {}, czas = (n) => { czasy[n] = Math.round(performance.now() - T0); };
   const D = miastoDzielnicy({ ziarno }), { miasto: m, strefy } = D, st = m.stan; czas('domy');
-  const katalog = mPropy ? katalogPropow(mPropy) : null, gatunki = mDrzewa ? katalogDrzew(mDrzewa) : null, plasko = () => 0, domy = [], propy = [];
+  const katalog = mPropy ? katalogPropow(mPropy) : null, gatunki = mDrzewa ? katalogDrzew(mDrzewa) : null, domy = [], propy = [];
   let kawalki = [...gruntMiasta(planGruntu(m, {}), { bezTerenu: true }).kawalki, ...dodatkiDrog(st, {}).kawalki]; czas('ulice');
   // Wyloty kończą się równo na krawędzi jezdni alei i obwodnicy: dalej leży nawierzchnia miasta wojskowego.
   const wGranicach = (x, y) => Math.min(x - ALEJA_JEZDNIA, Math.sqrt((x - KOLO.x) ** 2 + (y - KOLO.y) ** 2) - KOLO.jezdnia); kawalki = kawalki.map((k) => przytnij(k, (x) => x - ALEJA_JEZDNIA)).map((k) => przytnij(k, (x, y) => Math.sqrt((x - KOLO.x) ** 2 + (y - KOLO.y) ** 2) - KOLO.jezdnia));
   const wjazdy = [];
-  for (const { klucz, strefa, budynki } of strefy) {
-    for (const b of budynki) domy.push({ id: b.id, model: modelDomu(b, strefa.typ), typ: strefa.typ, x: b.x, y: b.y, obrot: b.obrot, dl: b.dl, gl: b.gl, z: nadGruntem(b), kappa: b.luk?.kappa || 0, yF: b.luk?.yF || 0 });
-    const g = gruntStrefy(strefa, budynki, { ziarno, stan: st, domyDrog: budynki, katalog, gatunki, handel: true, rabaty: rabata }); kawalki.push(...g.kawalki); propy.push(...(g.propy || []));
-    wjazdy.push(...(drogiOsiedla(st, strefa, budynki)?.wjazdy ?? []));
-    if (strefa.typ === 'mieszkaniowa') { const T = tarasyStrefy({ typ: strefa.typ, budynki, siec: siecOsiedla(strefa, budynki), grunt: plasko, podworka: { model: (b) => modelDomu(b, strefa.typ), katalog, gatunki, rabaty: rabata, ziarno }, wStrefie: (x, y) => odlKsztaltu(strefa.ksztalt, x, y) < -0.6 }); kawalki.push(...T.kawalki); propy.push(...T.propy); }
-    void klucz;
-  }
+  for (const { strefa, budynki } of strefy) obsadzStrefe({ strefa, budynki, st, ziarno, katalog, gatunki, rabata }, { domy, kawalki, propy, wjazdy });
   czas('strefy');
   propy.push(...latarnieUlic(st, { stanUjsc: st, ujscia: wjazdy }).filter((p) => wGranicach(p.x, p.y) > 2));
   // Zieleń na brzegu i w klinach przy skosie: wszystko w obrysie, czego nie zajęły ulice ani strefy.
   const obrys = obrysDzielnicy(); {
-    const drogi = st.krawedzie.map((k) => pas([[st.wezly[k.a].x, st.wezly[k.a].y], [st.wezly[k.b].x, st.wezly[k.b].y]], polSzerokosci(k.klasa) - 0.02)), reszta = roznica(wielokat(obrys), suma(...drogi), suma(...strefy.map((s) => s.strefa.ksztalt))), tr = naTrojkaty(reszta, { tol: 0.1 }), B = new Bufor(KAWALEK);
-    if (tr.indeksy.length) { const v = []; B.zacznij('grunt', 0, 0).pedzel(RODZ.trawnik, null, 0); void v; for (let q = 0; q < tr.indeksy.length; q += 3) { const w = [0, 1, 2].map((i) => [tr.pozycje[2 * tr.indeksy[q + i]], tr.pozycje[2 * tr.indeksy[q + i] + 1]]); B.zacznij('grunt', (w[0][0] + w[1][0] + w[2][0]) / 3, (w[0][1] + w[1][1] + w[2][1]) / 3).pedzel(RODZ.trawnik, null, 0); B.t(...w.map(([x, y]) => B.v(x, y, 0.14, 0, 0, 1, x, y))); } kawalki.push(...B.wynik()); }
+    const drogi = pasyDrog(st), reszta = roznica(wielokat(obrys), drogi, suma(...strefy.map((s) => s.strefa.ksztalt))), tr = naTrojkaty(reszta, { tol: 0.1 }), B = new Bufor(KAWALEK);
+    kawalki.push(...wypelnij(tr, RODZ.trawnik, 0.14, B));
     czas('brzeg'); D.reszta = reszta;
   }
   // Drzewa dostają wysokość i rodzaj z katalogu, żeby strona nie musiała go wczytywać.
-  const drzewa = []; if (gatunki) for (const p of propy) if (p.rodzina === 'las') { const k = gatunki.wpisy[Math.max(0, indeksWpisu(gatunki, p.gatunek, p.wariant))]; drzewa.push({ x: p.x, y: p.y, z: p.z || 0, kat: p.kat || 0, wys: k.wysokosc * (p.skala || 1), ziarno: p.ziarno || 0, odcien: p.odcien || 0, gatunek: p.gatunek, bor: k.grupa === 'iglaste' }); }
+  const drzewa = drzewaZ(propy, gatunki);
   kawalki = scalKawalki(kawalki); czas('razem'); return { domy, kawalki, drzewa, propy: propy.filter((p) => p.rodzina !== 'las'), obrys, stan: st, uwagi: D.uwagi, czasy, reszta: D.reszta };
 }

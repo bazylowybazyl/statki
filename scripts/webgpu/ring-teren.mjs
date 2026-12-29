@@ -19,7 +19,7 @@ let server, logi, baza;
 // Domy miasta wojskowego dochodzą po dwa kwartały na klatkę: zrzut czeka, aż przestaną przybywać.
 const CZEKAJ_NA_MIASTO = 'let m=null; for (let ile=-1,n=0;n<40;n++){await h.runFrames(8);m=h.ringSzeroki?.miasto?.()??null;if(!m||m.kwartaly===ile)break;ile=m.kwartaly}';
 
-let dodatek = args.adres ? '&' + args.adres : '';      // np. `--adres probnaDzielnica=wl`, w sesji `przeladuj probnaDzielnica=wyl`
+let dodatek = args.adres ? '&' + args.adres : '';      // np. `--adres probnaDzielnica=tarasy`, w sesji `przeladuj probnaDzielnica=wyl`
 async function start() {
   const t = Date.now();
   await cdp.send('Page.navigate', { url: baza + '/gra.html?podejscieC=BRAMA' + dodatek + '&t=' + t });
