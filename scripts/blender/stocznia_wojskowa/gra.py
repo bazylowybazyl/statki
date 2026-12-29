@@ -37,15 +37,16 @@ PALETA = {
     T.PANC: (PORCELANA, BIEL, .42, 0, None, 220), T.PANC_C: (PORCELANA, CIEN, .5, 0, None, 220), T.PANC_S: (PORCELANA, BIEL, .4, 0, None, 48), T.PANC_CS: (PORCELANA, CIEN, .5, 0, None, 48), T.PANC_M: (PORCELANA, BIEL, .4, 0, None, 7),
     T.GRANAT_D: (GRANAT_, GR, .38, .3, None, 220), T.GRANAT_S: (GRANAT_, GR, .38, .3, None, 48), T.GRANAT_M: (GRANAT_, GR, .38, .3, None, 7), T.GRAFIT_D: (GRANAT_, GF, .45, .3, None, 220), T.GRAFIT_S: (GRANAT_, GF, .45, .3, None, 48), T.GRAFIT_M: (GRANAT_, GF, .45, .3, None, 7),
     T.STAL_D: (GRANAT_, ST, .34, .7, None, 160), T.STAL_S: (GRANAT_, ST, .34, .7, None, 36), T.STAL_M: (GRANAT_, (.27, .285, .305), .32, .8, None, 6), T.ZLOTO_S: (GLADKIE, (.80, .56, .25), .40, .8, None, 0),
-    T.POSADZKA: (POSADZKA_, (.16, .165, .175), .48, .3, None, 300), T.POSADZKA_S: (POSADZKA_, (.085, .092, .105), .48, .3, None, 24), T.MINIA: (GRANAT_, (.33, .125, .062), .55, .1, None, 80), T.ZOLTY: (GRANAT_, (.78, .40, .045), .42, .1, None, 160), T.ZOLTY_M: (PASY, (.78, .42, .05), .45, .1, None, 1.2),
+    T.POSADZKA: (POSADZKA_, (.16, .165, .175), .48, .3, None, 300), T.POSADZKA_S: (POSADZKA_, (.135, .145, .165), .48, .3, None, 24), T.MINIA: (GRANAT_, (.33, .125, .062), .55, .1, None, 80), T.ZOLTY: (GRANAT_, (.78, .40, .045), .42, .1, None, 160), T.ZOLTY_M: (PASY, (.78, .42, .05), .45, .1, None, 1.2),
     T.ROBOCZA: (GLADKIE, (0, 0, 0), .5, 0, _e((.92, .95, 1.0), 9.0), 0), T.LUK: (GLADKIE, (0, 0, 0), .5, 0, _e((.55, .78, 1.0), 40.0), 0), T.CZERWONA: (GLADKIE, (0, 0, 0), .5, 0, _e((1.0, .10, .05), 3.0), 0), T.ZIELONA: (GLADKIE, (0, 0, 0), .5, 0, _e((.10, 1.0, .35), 2.0), 0), T.BIALA_SLABA: (GLADKIE, (0, 0, 0), .5, 0, _e((1.0, .90, .74), 2.2), 0),
     T.STEROWNIA: (STEROWNIA_, (.03, .04, .055), .18, .3, _e((1.0, .68, .38), .6), 55), T.STEROWNIA_S: (STEROWNIA_, (.03, .04, .055), .18, .3, _e((1.0, .68, .38), .6), 12), T.GUMA: (GLADKIE, (.018, .020, .024), .55, 0, None, 0), T.ZLOTA_LINIA: (GLADKIE, (0, 0, 0), .5, 0, _e((1.0, .58, .17), 3.0), 0), T.TURKUS_LINIA: (GLADKIE, (0, 0, 0), .5, 0, _e((.10, .74, .86), 1.8), 0),
     T.SCIANA: (SCIANA_, (.115, .125, .145), .48, .4, None, 220), T.MIEDZ_S: (GLADKIE, (.62, .29, .145), .36, .85, None, 0), T.SZKLO: (GLADKIE, (.010, .018, .028), .08, .2, None, 0)}
 
-# ── Ile trójkątów zostaje na poziomach 0, 1, 2 (zero: nie ma go tam) ──
-UDZIAL = {'augusta': (60000, 13000, 2200), 'aquila': (62000, 14000, 2400), 'pancernik': (19000, 5000, 900), 'niszczyciel': (8000, 2000, 300), 'velox': (7000, 1800, 260), 'tnGlowna': (.08, .022, .005), 'tnBateria': (.060, .018, 0), 'tnDzialko': (.22, .05, 0), 'mysliwiec': (.20, .05, 0),
-    'szpon': (.32, .10, .020), 'kula-wielka': (.28, .07, .015), 'baszta-rog': (.30, .07, .015), 'jarzmo-wielkie': (.5, .12, .02), 'statek': (.40, .10, .012), 'palec': (.7, .2, 0), 'wręgi Augusty': (.29, .08, .014), 'konstrukcja Augusty': (.5, .13, .02), 'gniazdo N1': (.8, .20, .02), 'gniazdo N': (.42, .14, .02), 'łuki spawalnicze': (1, .5, 0), 'dok21': (.5, .1, 0)}
-RESZTA = (.66, .19, .03)
+# ── Co zostaje na poziomach 0, 1, 2. Liczba do 1: ułamek trójkątów. 2–45: kąt [°], poniżej którego sąsiednie ścianki zlewają się w jedną (bryły projektu nie tracą wtedy kształtu, a zwykłe
+# upraszczanie rozrywało żebra i wręgi). Większa: liczba trójkątów. Zero: nie ma go tam. ──
+UDZIAL = {'augusta': (38000, 10000, 2200), 'aquila': (43000, 11000, 2400), 'pancernik': (19000, 5000, 900), 'niszczyciel': (8000, 2000, 300), 'velox': (7000, 1800, 260), 'tnGlowna': (.065, .022, .005), 'tnBateria': (.060, .018, 0), 'tnDzialko': (.22, .05, 0), 'mysliwiec': (.20, 0, 0),
+    'szpon': (9, .08, .020), 'kula-wielka': (.28, .07, .035), 'baszta-rog': (.34, .07, .035), 'jarzmo-wielkie': (.5, .12, .02), 'statek': (.40, .10, .012), 'palec': (2, .2, 0), 'wręgi Augusty': (28, .06, .014), 'konstrukcja Augusty': (9, .13, .02), 'gniazdo N1': (1.4, .20, .02), 'gniazdo N': (10, .14, .02), 'łuki spawalnicze': (1, .5, 0), 'dok21': (.5, .1, 0), 'posadzka basenu': (4, 4, 4)}
+RESZTA = (5, .13, .045)
 OKRETY_Z_GRY = ('augusta', 'aquila', 'pancernik', 'niszczyciel', 'velox')
 #: na poziomach 1 i 2 znikają osobne kawałki mniejsze niż tyle [m]
 DROBNE = (0, 13.0, 80.0)
@@ -79,13 +80,13 @@ class Spis:
         return naj
     def materialu(self, m):
         if m.name in self.nr: return self.nr[m.name]
-        if m.name.startswith('modele gry'): raise SystemExit('model z gry bez barw: ' + m.name)
+        if 'modele gry' in m.name: raise SystemExit('model z gry bez barw: ' + m.name)
         b = m.node_tree.nodes.get('Principled BSDF'); w = lambda n: b.inputs[n].default_value; moc = float(w('Emission Strength')); e = [c * moc for c in w('Emission Color')[:3]]; self.nr[m.name] = self.farba(OKRET, tuple(w('Base Color')[:3]), float(w('Roughness')), float(w('Metallic')), e if moc > .02 else None); return self.nr[m.name]
 
 
 def zabarwiona(me, spis):
     """Modele ringu z gry mają barwę i kod powierzchni w wierzchołkach (umowa ringu). Przed uproszczeniem każda ściana dostaje za to tworzywo z palety, bo upraszczanie gubi barwy wierzchołków."""
-    if not any(m and m.name.startswith('modele gry') for m in me.materials): return me
+    if not any(m and 'modele gry' in m.name for m in me.materials): return me
     a = me.attributes['Color']; assert a.domain == 'POINT', me.name; C = np.empty(4 * len(a.data), 'f4'); a.data.foreach_get('color', C); C = C.reshape(-1, 4); v = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', v); od, ile = np.empty(len(me.polygons), int), np.empty(len(me.polygons), int); me.polygons.foreach_get('loop_start', od); me.polygons.foreach_get('loop_total', ile)
     C = np.add.reduceat(C[v], od, axis=0) / ile[:, None]; C = np.round(C * [24, 24, 24, 100]) / [24, 24, 24, 100]; uz, gdzie = np.unique(C, axis=0, return_inverse=True); nr = []
     for r, g, b, kod in uz:
@@ -118,9 +119,10 @@ def bez_drobnych(P, bok):
 def poziom(me, ile, spis):
     """Siatka Blendera → (P [n, 3, 3], N [n, 3, 3], tworzywo [n]) po uproszczeniu do ułamka `ile` trójkątów."""
     if ile <= 0: return None
-    tylko = me; pelne = len(me.polygons); ile = min(1.0, ile / pelne) if ile > 1 else ile
-    if ile < 1:
+    tylko = me; pelne = len(me.polygons); zlej = ile if 1 < ile <= 45 else 0; ile = min(1.0, ile / pelne) if ile > 45 else 1.0 if zlej else ile
+    if ile < 1 or zlej:
         o = bpy.data.objects.new('_u', me); bpy.context.scene.collection.objects.link(o); r = max(np.ptp(np.array(o.bound_box), 0).max(), 1e-6); s = o.modifiers.new('s', 'WELD'); s.merge_threshold = r * 2e-6; d = o.modifiers.new('d', 'DECIMATE'); d.ratio = ile; d.use_collapse_triangulate = True
+        if zlej: d.decimate_type = 'DISSOLVE'; d.angle_limit = np.radians(zlej); d.delimit = {'MATERIAL', 'SHARP'}
         dg = bpy.context.evaluated_depsgraph_get(); dg.update(); tylko = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg); bpy.data.objects.remove(o)
         if 'custom_normal' in tylko.attributes: tylko.attributes.remove(tylko.attributes['custom_normal'])
         tylko.polygons.foreach_set('use_smooth', np.ones(len(tylko.polygons), bool)); tylko.set_sharp_from_angle(angle=np.radians(38))

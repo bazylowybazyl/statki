@@ -73,7 +73,7 @@ def zapas(B, sc):
     z = POCH_Z + .026
     for x, b, k in ((-4.42, 7.05, .0023), (-4.02, 7.08, .0023), (-4.42, 7.42, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.w_gore(x, b, z + .05 + r * .95, PI * .9, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.026), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .05 + r * 1.05), (r * 1.06, .05 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
     import kanal
-    kanal.stojak_poszycia(B, -3.50, 6.90, z, .40, 5, 1); kanal.stojak_poszycia(B, -2.98, 6.90, z, .34, 4, 2)
+    kanal.stojak_poszycia(B, -3.50, 6.90, z, .40, 5, 1); kanal.wiazki_belek(B, -2.94, 6.96, z, .44, 4, 2); kanal.wachlarz_plyt(B, -2.42, 6.98, z, 5, 1)
 
 
 def poklady(B, od=-300.0):

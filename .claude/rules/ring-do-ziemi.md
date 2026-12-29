@@ -124,12 +124,16 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - BASEN to otwór w pokładzie (`otwory`, rodzaj `basen`, zawsze otwarty) i pusty kawałek kadłuba w polu ścian (`wnetrza21.js`). Dno −1500 m i ściany ma model stoczni.
 - MODEL robi Blender (`scripts/blender/stocznia_wojskowa/`): `gra.py -- etap=siatki` (bryły, trzy poziomy, lampy), potem `etap=wypiek` (światło lamp, planety i odbite Słońce w wierzchołkach).
   Pakują go `node scripts/stocznia-w-gry.mjs model` i `… zderzenia`. Po każdej zmianie brył puść oba. Podgląd bez karty: `node scripts/stocznia-w-gry/podglad.mjs`.
-- KIERUNEK SŁOŃCA przy stoczni liczy się z układu gry (`slonceStoczni`), nie z portu R01: Słońce stoi w skończonej odległości i różnica wynosi 4,6°. Mapa cienia pasuje tylko do tego kierunku, inny ją wyłącza (`U.cien`).
+- KIERUNEK SŁOŃCA przy stoczni jest w `miary.py` (`SLONCE`), policzony z układu gry w skali orbit ×600 (`slonceStoczni` w `scripts/stocznia-w-gry/model.mjs`), nie z portu R01. Biorą go wypiek i mapy cienia. Zmiana skali orbit
+  albo miejsca ringu = nowa liczba, wypiek i model; do 0,08 rad gra bierze wypiek mimo różnicy, dalej wyłącza cień (`U.cien`). Gniazdo gracza ma własną, sześć razy gęstszą mapę (`cienG`), a lżejsze poziomy modelu mają większy zapas głębi (`LUZ_CIENIA`).
+- UPRASZCZANIE w `gra.py`: bryły projektu zlewają ścianki o małym kącie, a ułamek trójkątów jest tylko dla modeli z gry (zwykłe upraszczanie rozrywało żebra i wręgi). Rzecz leżąca na posadzce musi stać wyżej niż jej pachwiny, bo
+  zlane dno przykrywa linie i lampy. `wypiek.py` wyrzuca schowane trójkąty: bez zasłony `pokrywa` (kadłub ringu, którego projekt nie rysuje) „widać” spód posadzek, a zasłona stojąca przed ścianą kasuje tę ścianę. Dziur w dnie
+  pilnuje `tests/stoczniaObraz.test.mjs`.
 - OBRAZ (`src/3d/ringSzeroki/stocznia/`): dziewięć stref po trzy poziomy, jeden materiał, bez świateł sceny. Świecące paski mają zamiast normalnej kierunek w poprzek i z daleka grubieją do piksela.
 - OKRĘT W GNIEŹDZIE dostaje światło tej samej pary lamp co w doku R01 (`ustawSwiatloDoku`), ustawia ją `src/gra/ringSzeroki/stocznia.js` po module stoczni ringu.
 - START: F2 „Miasto wojskowe: dok startowy”. Okręt do 332 × 150 m zaczyna w uchwytach gniazda N1 (reguła `dok-okretu`), większy na redzie za pirsem (`redaStoczni`). Domyślne miejsce startu gry jest dawne:
   czeka, aż użytkownik zobaczy stocznię.
-- DROGA (`node scripts/stocznia-trasa.mjs`, prawdziwe kadłuby w prawdziwym polu): na poziomie gry mieszczą się fregata i niszczyciel, Atlas przechodzi bramę z 31 m zapasu, Aquila już nie. Większe okręty lecą
+- DROGA (`node scripts/stocznia-trasa.mjs`, prawdziwe kadłuby w prawdziwym polu): na poziomie gry mieszczą się fregata i niszczyciel, Atlas przechodzi bramę z 15 m zapasu, Aquila już nie. Większe okręty lecą
   nad stocznią. Olimp i Augusta mieszczą się nad kanałem od 2000 m, na wjeździe w aleję od 3200 m nad lądem (rufa zwisa, dopóki pion przechyla się ku Ziemi), a dalej na 800–900 m pod bramą placu albo
   powyżej 3100 m nad nią.
 

@@ -27,11 +27,11 @@ export function uniformyStoczni(slonce) {
 /** Mapa cienia → tekstura dwóch bajtów na teksel. */
 export function teksturaCienia(C) { const t = new THREE.DataTexture(C.dane, C.szer, C.wys, THREE.RGFormat, THREE.UnsignedByteType); t.name = 'Stocznia wojskowa • cień Słońca'; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; }
 
-export function materialStoczni({ paleta, cien, mapa, U }) {
+export function materialStoczni({ paleta, cien, mapa, cienG, mapaG, U }) {
   const mat = new THREE.MeshBasicNodeMaterial(); mat.name = 'Stocznia wojskowa';
   const A = [], B = []; for (let i = 0; i < TWORZYW; i++) { const p = paleta[i]; A.push(p ? new THREE.Vector4(...(p.e ?? p.b), p.e && p.r !== WZOR.sterownia ? -1 : p.r) : new THREE.Vector4()); B.push(p ? new THREE.Vector4(p.c, p.m, p.p || 0, 0) : new THREE.Vector4()); }
   const tabA = uniformArray(A, 'vec4').setName('stoczniaBarwy'), tabB = uniformArray(B, 'vec4').setName('stoczniaTworzywa');
-  const od = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.copy(object.userData.od)).setName('stoczniaOd'), krok = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.copy(object.userData.krok)).setName('stoczniaKrok');
+  const od = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.copy(object.userData.od)).setName('stoczniaOd'), krok = uniform(new THREE.Vector3()).onObjectUpdate(({ object }, self) => self.value.copy(object.userData.krok)).setName('stoczniaKrok'), luzPoziomu = uniform(0).onObjectUpdate(({ object }, self) => { self.value = object.userData.luz; }).setName('stoczniaLuz');
   const vL = varyingProperty('vec3', 'vStL'), vN = varyingProperty('vec3', 'vStN'), vA = varyingProperty('vec4', 'vStA'), vB = varyingProperty('vec3', 'vStB'), vE = varyingProperty('vec4', 'vStE');
   mat.positionNode = Fn(() => {
     const w = attribute('w', 'uvec4').toVar(), b16 = (x) => float(x.bitAnd(uint(0xffff))), p = vec3(b16(w.x), b16(w.x.shiftRight(uint(16))), b16(w.y)).mul(krok).add(od).toVar(), nr = int(w.y.shiftRight(uint(16)).bitAnd(uint(255))).toVar(), a = tabA.element(nr).toVar(), b = tabB.element(nr).toVar();
@@ -44,12 +44,12 @@ export function materialStoczni({ paleta, cien, mapa, U }) {
     const v = W.div(max(odl, 1)).negate(), oko = vec3(dot(modelViewMatrix.element(0).xyz, v), dot(modelViewMatrix.element(1).xyz, v), dot(modelViewMatrix.element(2).xyz, v));
     return p.add(oko.mul(odl.mul(2.5e-4).min(40)).mul(swieci));
   })();
-  /** Słońce wprost, 0…1: cztery próbki mapy wokół punktu. `s` — droga wzdłuż promieni. */
-  const zMapy = Fn(([p, nl]) => {
-    const L = vec3(cien.L[0], cien.L[1], 0), u = p.x.mul(L.y).sub(p.y.mul(L.x)), s = dot(p, L).add(float(9).add(nl.oneMinus().mul(22))), x = u.sub(cien.u[0]).div(cien.u[1] - cien.u[0]).mul(cien.szer).sub(.5).toVar(), y = p.z.sub(cien.z[0]).div(cien.z[1] - cien.z[0]).mul(cien.wys).sub(.5).toVar(), i = floor(vec2(x, y)).toVar(), f = vec2(x, y).sub(i).toVar();
-    const probka = (dx, dy) => { const t = texture(mapa).load(ivec2(clamp(int(i.x).add(dx), 0, cien.szer - 1), clamp(int(i.y).add(dy), 0, cien.wys - 1))), kod = t.x.mul(255).add(t.y.mul(65280)); return step(kod.div(65535).mul(cien.s[1] - cien.s[0]).add(cien.s[0]), s); };
+  /** Słońce wprost, 0…1: cztery próbki mapy wokół punktu. `s` — droga wzdłuż promieni, `luz` — o ile metrów powierzchnia może leżeć za tym, co zapisała mapa; lżejszy poziom ma ścianki do kilkudziesięciu metrów w głębi (`LUZ_CIENIA`). */
+  const zMapy = (C, tex, luz, stromo) => Fn(([p, nl]) => {
+    const L = vec3(C.L[0], C.L[1], 0), u = p.x.mul(L.y).sub(p.y.mul(L.x)), s = dot(p, L).add(nl.oneMinus().mul(stromo).add(luz).add(luzPoziomu)), x = u.sub(C.u[0]).div(C.u[1] - C.u[0]).mul(C.szer).sub(.5).toVar(), y = p.z.sub(C.z[0]).div(C.z[1] - C.z[0]).mul(C.wys).sub(.5).toVar(), i = floor(vec2(x, y)).toVar(), f = vec2(x, y).sub(i).toVar();
+    const probka = (dx, dy) => { const t = texture(tex).load(ivec2(clamp(int(i.x).add(dx), 0, C.szer - 1), clamp(int(i.y).add(dy), 0, C.wys - 1))), kod = t.x.mul(255).add(t.y.mul(65280)); return step(kod.div(65535).mul(C.s[1] - C.s[0]).add(C.s[0]), s); };
     return mix(mix(probka(0, 0), probka(1, 0), f.x), mix(probka(0, 1), probka(1, 1), f.x), f.y);
-  });
+  }), slonceZMapy = zMapy(cien, mapa, 9, 22), slonceWGniezdzie = zMapy(cienG, mapaG, 1.6, 4), [g0, g1] = [cienG.box.slice(0, 3), cienG.box.slice(3)];
   mat.colorNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = zm(length(P)), p = zm3(vL), dx = zm3(dFdx(p)), dy = zm3(dFdy(p)), px = zm(max(max(length(dx), length(dy)), .002)), kod = floor(vA.w.add(.5)).toVar(), wynik = zm3(vec3(0));
     If(vA.w.lessThan(-.5), () => { wynik.assign(vA.rgb.mul(U.lampy)); }).Else(() => {
@@ -67,7 +67,7 @@ export function materialStoczni({ paleta, cien, mapa, U }) {
       // sterownia: jedna ciągła szyba pod okapem, cienkie słupki, wnętrze raz jaśniejsze, raz przygaszone
       If(jest(WZOR.sterownia).greaterThan(.5), () => { const pole = max(vB.z, 4), sl = rowek(uv.x, pole, pole.mul(.07), px), ton = mix(los(vec2(floor(uv.x.div(pole.mul(3))), 3)), float(.5), smoothstep(pole.mul(.4), pole.mul(2.4), px)); okna.assign(vA.rgb.mul(ton.mul(.9).add(.35)).mul(sl.oneMinus())); barwa.assign(vec3(.03, .04, .055)); });
       // ── Światło ──
-      const nl = zm(max(dot(N, L), 0)), S = zm(float(0)); If(nl.greaterThan(.002), () => { S.assign(mix(float(1), zMapy(p, nl), U.cien)); }); const slonce = zm3(vec3(...SLONCE).mul(S).mul(sunVisibility()));
+      const nl = zm(max(dot(N, L), 0)), S = zm(float(0)); If(nl.greaterThan(.002), () => { const w = p.sub(vec3(...g0)).mul(vec3(...g1).sub(p)); If(min(w.x, min(w.y, w.z)).greaterThan(0), () => { S.assign(slonceWGniezdzie(p, nl)); }).Else(() => { S.assign(slonceZMapy(p, nl)); }); S.assign(mix(float(1), S, U.cien)); }); const slonce = zm3(vec3(...SLONCE).mul(S).mul(sunVisibility()));
       const E = zm3(vE.rgb.mul(U.lampy).add(swiatloPlanety(P, mix(N, normalize(cienCialUniforms.poswiata.xyz.sub(P)), .55)).mul(vE.w)).add(swiatloRingu().walka(N, P)));
       const R = zm3(N.mul(dot(N, V).mul(2)).sub(V)), nv = zm(clamp(dot(N, V), 0, 1)), F = zm3(mix(vec3(.04), barwa, metal)), F5 = zm(pow(nv.oneMinus(), 5)), gl = zm(clamp(szorst.oneMinus(), 0, 1)), H = normalize(V.add(L)), nh = zm(max(dot(N, H), 0)), ostr = zm(exp2(gl.mul(8.5).add(1)));
       const otocz = zm3(planetaWOdbiciu(P, R, szorst.mul(.9)).mul(vE.w).add(vE.rgb.mul(U.lampy).mul(.55))), odbicie = zm3(F.add(max(vec3(gl), F).sub(F).mul(F5)));      // w połysku: planeta i oświetlone sąsiedztwo

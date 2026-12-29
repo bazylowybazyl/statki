@@ -46,24 +46,26 @@ function strefyPoziomu(Z, k, paleta, kSlonca, doklej) {
 export function slonceStoczni() {
   const u = zbudujDuzyUklad(), { orbita: o, srodek: S } = u.planets.find((p) => p.ringTN).ringTN.plan, a = o.kat - STOCZNIA_W.s / o.r, c = Math.cos(a), s = Math.sin(a), dx = u.SUN.x - S.x - o.r * c, dy = -u.SUN.y - S.y - o.r * s, l = Math.hypot(dx, dy); return [(dx * s - dy * c) / l, (dx * c + dy * s) / l, 0];
 }
+/** Gniazdo gracza ma własny, sześć razy gęstszy kawałek mapy: łuki nad okrętem są cieńsze niż trzy teksele dużej. `box` — gdzie obowiązuje [x0, y0, z0, x1, y1, z1]. */
+function cienGniazda(L) { const box = [-6640, 5930, -250, -5820, 6480, 360], K = [[0, 1], [0, 4], [3, 1], [3, 4]].map(([a, b]) => box[a] * L[1] - box[b] * L[0]); return { szer: 1024, wys: 640, u: [Math.min(...K) - 4, Math.max(...K) + 4], z: [box[2] - 4, box[5] + 4], s: CIEN.s, box }; }
 const CIEN = Object.freeze({ szer: 4096, wys: 768, u: [-8600, 15600], z: [-1900, 2640], s: [-26000, 26000] });
 /** Mapa cienia: na teksel droga najbliższej Słońcu powierzchni wzdłuż promieni (dwa bajty, 0 — nic). Kolumny rosną z `u` w poprzek promieni, wiersze z wysokością. Rysuje ją procesor z trójkątów poziomu 0. */
-export function mapaCienia(P, I, L) {
-  const { szer, wys, u, z, s } = CIEN, D = new Float32Array(szer * wys).fill(-Infinity), kx = szer / (u[1] - u[0]), ky = wys / (z[1] - z[0]), X = [0, 0, 0], Y = [0, 0, 0], S = [0, 0, 0];
+export function mapaCienia(P, I, L, okno = CIEN) {
+  const { szer, wys, u, z, s } = okno, D = new Float32Array(szer * wys).fill(-Infinity), kx = szer / (u[1] - u[0]), ky = wys / (z[1] - z[0]), X = [0, 0, 0], Y = [0, 0, 0], S = [0, 0, 0];
   for (let t = 0; t < I.length; t += 3) {
     for (let k = 0; k < 3; k++) { const i = 3 * I[t + k]; X[k] = (P[i] * L[1] - P[i + 1] * L[0] - u[0]) * kx; Y[k] = (P[i + 2] - z[0]) * ky; S[k] = P[i] * L[0] + P[i + 1] * L[1]; }
     const po = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]); if (Math.abs(po) < 1e-9) continue; const x0 = Math.max(0, Math.ceil(Math.min(...X) - .5)), x1 = Math.min(szer - 1, Math.floor(Math.max(...X) - .5)), y0 = Math.max(0, Math.ceil(Math.min(...Y) - .5)), y1 = Math.min(wys - 1, Math.floor(Math.max(...Y) - .5));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + .5, py = y + .5, a = ((px - X[0]) * (Y[2] - Y[0]) - (py - Y[0]) * (X[2] - X[0])) / po, b = ((X[1] - X[0]) * (py - Y[0]) - (Y[1] - Y[0]) * (px - X[0])) / po; if (a < 0 || b < 0 || a + b > 1) continue; const d = S[0] + (S[1] - S[0]) * a + (S[2] - S[0]) * b, i = y * szer + x; if (d > D[i]) D[i] = d; }
   }
-  const w = new Uint8Array(2 * szer * wys); for (let i = 0; i < D.length; i++) if (D[i] > -Infinity) { const q = Math.max(1, Math.min(65535, Math.round((D[i] - s[0]) / (s[1] - s[0]) * 65535))); w[2 * i] = q & 255; w[2 * i + 1] = q >> 8; } return { ...CIEN, L, dane: w };
+  const w = new Uint8Array(2 * szer * wys); for (let i = 0; i < D.length; i++) if (D[i] > -Infinity) { const q = Math.max(1, Math.min(65535, Math.round((D[i] - s[0]) / (s[1] - s[0]) * 65535))); w[2 * i] = q & 255; w[2 * i + 1] = q >> 8; } return { ...okno, L, dane: w };
 }
 
 export function model() {
   const Q = JSON.parse(fs.readFileSync(path.join(DANE, 'wypiek.json'), 'utf8')), Z = czytajNpz(path.join(DANE, 'wypiek.npz')), czesci = []; let dl = 0;
   const doklej = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), od = dl; czesci.push(b); const reszta = (4 - b.length % 4) % 4; if (reszta) czesci.push(Buffer.alloc(reszta)); dl += b.length + reszta; return [od, a.length]; };
-  const S = [1.62, 1.55, 1.42], poziomy = [0, 1, 2].map((k) => strefyPoziomu(Z, k, Q.paleta, S, doklej)), L = slonceStoczni(), C = mapaCienia(Z.P0.dane, Z.I0.dane, L), cien = { ...C, dane: doklej(C.dane) };
-  if (L.reduce((q, v, i) => q + v * Q.slonce[i], 0) < .9998) console.warn('UWAGA: odbite Słońce wypieczone z innego kierunku niż w grze', Q.slonce, L);
-  const naglowek = Buffer.from(JSON.stringify({ wersja: 1, paleta: Q.paleta.map((p) => ({ r: p.rodzaj, b: p.barwa.map((v) => +v.toFixed(4)), c: +p.szorst.toFixed(3), m: +p.metal.toFixed(3), e: p.em?.map((v) => +v.toFixed(3)) ?? null, p: p.plyta })), poziomy, cien, slonce: L }) + '\n'), g = gzipSync(Buffer.concat([naglowek, ...czesci]), { level: 9 });
+  const S = [1.62, 1.55, 1.42], poziomy = [0, 1, 2].map((k) => strefyPoziomu(Z, k, Q.paleta, S, doklej)), L = Q.slonce, C = mapaCienia(Z.P0.dane, Z.I0.dane, L), cien = { ...C, dane: doklej(C.dane) }, CG = mapaCienia(Z.P0.dane, Z.I0.dane, L, cienGniazda(L)), cienG = { ...CG, dane: doklej(CG.dane) };
+  const wGrze = slonceStoczni(); if (L.reduce((q, v, i) => q + v * wGrze[i], 0) < Math.cos(.03)) console.warn('UWAGA: model wypieczony dla innego kierunku Słońca niż w układzie tej kopii gry (skala orbit?)', L, wGrze);
+  const naglowek = Buffer.from(JSON.stringify({ wersja: 1, paleta: Q.paleta.map((p) => ({ r: p.rodzaj, b: p.barwa.map((v) => +v.toFixed(4)), c: +p.szorst.toFixed(3), m: +p.metal.toFixed(3), e: p.em?.map((v) => +v.toFixed(3)) ?? null, p: p.plyta })), poziomy, cien, cienG, slonce: L }) + '\n'), g = gzipSync(Buffer.concat([naglowek, ...czesci]), { level: 9 });
   fs.mkdirSync(path.dirname(MODEL), { recursive: true }); fs.writeFileSync(MODEL, g);
   for (const [k, L] of poziomy.entries()) console.log('poziom', k, 'wierzchołków', L.reduce((s, q) => s + q.ile, 0), 'trójkątów', L.reduce((s, q) => s + q.trojkaty, 0), L.map((q) => `${q.nr}: ${q.trojkaty}`).join(', ')); console.log('zapisano', path.relative(REPO, MODEL), (g.length / 1e6).toFixed(1), 'MB, na karcie', (dl / 1e6).toFixed(1), 'MB');
 }

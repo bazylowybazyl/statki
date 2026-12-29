@@ -16,7 +16,7 @@ paths:
 
 - Dok działa w portach R01 na ringu Terra Novy, w pochylniach D01 i D02. I przed bramą prosi o stanowisko, potem okręt prowadzi stacja. Uchwyty chwytają burty,
   okręt gaśnie i otwiera się panel z trzema częściami: naprawa, uzbrojenie, paliwo. I odlatuje, ] przełącza części panelu.
-- GNIAZDO N1 w stoczni wojskowej (reguła `ring-do-ziemi`) bierze okręty do 332 × 150 m: naprawa i paliwo jak w R01, bez wymiany broni, bo nie ma tam suwnicy. Z F2 „Miasto wojskowe: dok startowy”
+- GNIAZDO N1 w stoczni wojskowej (reguła `ring-do-ziemi`) jest strojone pod Veloxa (`fregata-tn`, 167 m) i bierze okręty do 332 × 150 m: naprawa i paliwo jak w R01, bez wymiany broni, bo nie ma tam suwnicy. Z F2 „Miasto wojskowe: dok startowy”
   gra zaczyna się od razu w jego uchwytach, a I odlatuje jak zawsze.
 - Rezygnacja i odlot działają zawsze. Broń, która wisi na suwnicy albo na dronach, trafia najpierw na gniazdo, a dopiero potem puszczają uchwyty (rozkaz jest
   zapamiętany, następnych sztuk nikt nie zaczyna). Odlot przerywa naprawę i zostawia to, co już zrobione.

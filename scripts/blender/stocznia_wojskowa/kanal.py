@@ -50,6 +50,17 @@ def przystan(B, sc):
         for a in np.arange(8) * PI / 4 + .2: q = c + [r * 1.13 * np.cos(a), r * 1.13 * np.sin(a), 0]; walec(B, q, q + [0, 0, .034], .0055, PANC_S, 10, r1=.004); walec(B, q + [0, 0, .034], q + [0, 0, .038], .0062, ROBOCZA, 10)
         M = np.eye(4); k = (.5, -1.0, 2.3)[i]; M[:3, :3] = np.array([[np.cos(k), -np.sin(k), 0], [np.sin(k), np.cos(k), 0], [0, 0, 1]]) * .001; M[:3, 3] = (x, b, Z + (.030, .046, .036)[i]); sc.z_gry(('statek-62', 'statek-150', 'statek-96')[i], M)
         sc.plama(c + [0, 0, .30], (0, 0, -1), .10, .05, .05, (1.0, .92, .80), 2.4)
+    # drogi kołowania między lądowiskami a terminalem, pasy dla pieszych i niska bariera od strony kanału
+    for P in (((X - .35, Y - .42), (X - .35, Y - .02), (X - .05, Y + .10)), ((X + .62, Y - .28), (X + .40, Y + .02), (X + .10, Y + .10)), ((X + .50, Y + .30), (X + .32, Y + .22), (X + .10, Y + .16)), ((X - 1.15, Y - 1.02), (X + 1.10, Y - 1.02))):
+        q = krzywa(np.array(P), 14) if len(P) > 2 else np.linspace(P[0], P[1], 14); t = styczne(np.column_stack([q, 0 * q[:, 0]]))[:, :2]; n_ = np.column_stack([-t[:, 1], t[:, 0]])
+        for o, w, m in ((0, .0022, ZOLTY), (-.052, .0010, CICHA), (.052, .0010, CICHA)): c = q + n_ * o; B.siec(np.stack([np.column_stack([c - n_ * w, np.full(14, Z + .006)]), np.column_stack([c + n_ * w, np.full(14, Z + .006)])], 1), m)
+    for x in np.arange(X - 1.1, X + 1.15, .16): B.pudlo((x - .055, Y - 1.30, Z), (x + .055, Y - 1.285, Z + .022), PANC_S); B.pudlo((x - .055, Y - 1.3012, Z + .014), (x + .055, Y - 1.3004, Z + .017), ZLOTO)
+    # hala serwisowa promu: otwarta łupina, w środku statek na podnośniku, ramy z narzędziami i stół prób
+    hx, hy = X - .78, Y - .50; e = superelipsa(.20, .16, 25, 2.6, od=0, do=PI); H = np.array([np.column_stack([np.full(25, hx + a), hy + e[:, 0], Z + e[:, 1]]) for a in (-.24, -.08, .08, .24)]); B.siec(H, [GRANAT_S if i % 6 == 2 else PANC_S for i in range(24)]); I = np.array([np.column_stack([np.full(25, hx + a), hy + e[:, 0] * .95, Z + e[:, 1] * .95]) for a in (-.24, .24)]); B.siec(I, SCIANA, odwroc=True)
+    for a, g_ in ((-.24, 0), (.24, 1)): B.siec(np.stack([H[0 if a < 0 else -1], I[0 if a < 0 else 1]], 1), ZLOTO); [B.pudlo((hx + a - .003, hy + s_ * .165, Z), (hx + a + .003, hy + s_ * .165 + .012, Z + .08), ROBOCZA) for s_ in (-1, .93)]
+    for i in range(5):
+        for s_ in (-1, 1): y = hy + s_ * .165; u = hx - .20 + i * .10; B.pudlo((u - .035, min(y, y - s_ * .022), Z), (u + .035, max(y, y - s_ * .022), Z + .045 + .016 * (i % 3)), (GRANAT_S, ZOLTY, STAL_S)[(i + (s_ > 0)) % 3]); B.rura([(u, y - s_ * .010, Z + .06), (u, y - s_ * .012, Z + .10), (u + .05, y - s_ * .02, Z + .115)], .004, MIEDZ_S, 8)
+    M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (hx, hy, Z + .052); sc.z_gry('statek-96', M); [walec(B, (hx + a, hy + c, Z), (hx + a, hy + c, Z + .040), .009, STAL_S, 14, .003, .006, ZOLTY) for a in (-.05, .05) for c in (-.022, .022)]; [sc.plama((hx + a, hy, Z + .150), (0, 0, -1), .06, .10, .03, (1.0, .93, .82), 2.8) for a in (-.12, .12)]
     # terminal: pancerna muszla z trzech żeber, pod nią jasna hala odpraw otwarta na lądowiska
     n = 25; t = np.linspace(0, 1, n); osie = np.linspace(X - .72, X + .20, 24); luk_ = krzywa(np.array([(Y + .78, 0), (Y + .74, .085), (Y + .58, .135), (Y + .34, .125), (Y + .20, .098)]), n); zw = lambda x: 1 - .16 * ((x - (X - .26)) / .46) ** 2
     G = np.array([np.column_stack([np.full(n, x), luk_[:, 0], Z + luk_[:, 1] * zw(x)]) for x in osie]); D = G - [0, 0, .014]; B.siec(G, [GRANAT_S if 5 < i < 12 else PANC_S for i in range(n - 1)], odwroc=True); B.siec(D, PANC_CS); B.siec(np.stack([G[:, -1], D[:, -1]], 1), ZLOTA_LINIA)
@@ -83,6 +94,26 @@ def stojak_poszycia(B, x, b, z, dl, ile, nr=0):
         P = np.array([[(x + w * u, b0 + .055 * v + g * (1 - u * u) * (.4 + .6 * v), z + .024 + wys * v * (1 - .10 * u * u)) for v in h] for u in t]); Q = P + [0, .008, 0]; B.siec(P, m, odwroc=True); B.siec(Q, GRAFIT_D); B.siec(np.stack([P[:, -1], Q[:, -1]], 1), m, odwroc=True); [B.siec(np.stack([P[e], Q[e]], 1), m, odwroc=e == -1) for e in (0, -1)]
 
 
+def wiazki_belek(B, x, b, z, dl, ile=4, nr=0):
+    """Dwuteowniki na wręgi leżą w trapezie na podkładach, spięte dwiema żółtymi taśmami; końce wystają nierówno."""
+    for s_ in (-.32, .32): belka(B, (x + s_ * dl, b - .020 * (ile + 1), z + .008), (x + s_ * dl, b + .020 * (ile + 1), z + .008), .018, .016, GRAFIT_D)
+    for r in range(ile):
+        n = ile - r
+        for i in range(n):
+            y = b + (i - (n - 1) / 2) * .036; h = z + .016 + r * .034; d = dl * (.5 - .035 * ((i * 5 + r * 3 + nr) % 4)); o = .02 * dl * ((i * 7 + r + nr) % 3 - 1); m = MINIA if (r + nr) % 3 else STAL_D
+            B.pudlo((x + o - d, y - .015, h), (x + o + d, y + .015, h + .005), m); B.pudlo((x + o - d, y - .015, h + .027), (x + o + d, y + .015, h + .032), m); B.pudlo((x + o - d, y - .003, h + .005), (x + o + d, y + .003, h + .027), m)
+    for s_ in (-.24, .24):
+        w = .018 * ile + .006; h = z + .018 + ile * .034; P = np.array([(x + s_ * dl, b - w, z + .014), (x + s_ * dl, b - .020, h), (x + s_ * dl, b + .020, h), (x + s_ * dl, b + w, z + .014)]); B.siec(np.stack([P - [.006, 0, 0], P + [.006, 0, 0]], 1), ZOLTY)
+
+
+def wachlarz_plyt(B, x, b, z, ile, nr=0):
+    """Trapezowe płyty pancerza burt leżą schodkowo na wózku: każda następna cofnięta i lekko obrócona, więc widać brzeg każdej."""
+    B.pudlo((x - .17, b - .13, z + .016), (x + .17, b + .13, z + .034), GRANAT_D); [walec(B, (x + a, b + c - .012, z + .010), (x + a, b + c + .012, z + .010), .010, GUMA, 12) for a in (-.13, 0, .13) for c in (-.11, .11)]
+    for k in range(ile):
+        t = .05 * ((k * 3 + nr) % 5 - 2); c, s_ = np.cos(t), np.sin(t); o = np.array([(-.20, -.13), (.16, -.15), (.22, .06), (.10, .15), (-.17, .13)]) * (1 - .035 * k) + [.016 * k, -.010 * k]; o = np.column_stack([o[:, 0] * c - o[:, 1] * s_, o[:, 0] * s_ + o[:, 1] * c]); o = zaokr(o, .012, 2)[0]; h = z + .036 + k * .019; m = (PANC_S, GRANAT_S, PANC_S, MINIA)[(k + nr) % 4]
+        wyciag(B, o, ((x, b, h), (1.0, 0, 0), (0, 1.0, 0)), ((x, b, h + .013), (1.0, 0, 0), (0, 1.0, 0)), m, (GRAFIT_D, m))
+
+
 def zaplecze(B, sc):
     """Zachodni pokład za pirsem: zbiorniki paliwa w pancernych gniazdach i rurociągi. Wschodni za basenem: plac gotowych sekcji."""
     for i in range(4):
@@ -96,8 +127,10 @@ def zaplecze(B, sc):
         for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 9.45 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
         for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 9.45 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
         B.pudlo((x - .14, 9.10, WIERZCH_PORTU), (x + .14, 9.80, WIERZCH_PORTU + .05), ZOLTY)
-    # poszycie w stojakach na tyłach pokładu
-    for i in range(4): stojak_poszycia(B, 7.45 + i * .60, 7.05 + .30 * (i % 2), WIERZCH_PORTU, .46, 5 + (i * 3) % 4, i)
+    # materiał na pochylnię: trzy różne składy, każdy ułożony po swojemu
+    for x, b, dl, n, i in ((7.42, 7.18, .46, 6, 0), (8.02, 7.30, .40, 4, 1), (9.16, 7.16, .44, 7, 3)): stojak_poszycia(B, x, b, WIERZCH_PORTU, dl, n, i)
+    for x, b, dl, n, i in ((7.62, 6.36, .62, 5, 0), (7.70, 6.66, .50, 4, 1), (8.66, 6.30, .58, 6, 2)): wiazki_belek(B, x, b, WIERZCH_PORTU, dl, n, i)
+    for x, b, n, i in ((8.62, 6.78, 5, 0), (9.16, 6.62, 3, 2), (8.60, 7.42, 7, 1)): wachlarz_plyt(B, x, b, WIERZCH_PORTU, n, i)
     # opaski krawędzi basenu na obu końcach
     for x, zn, b0 in ((-7.62, 1, 4.44), (6.30, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 10.5)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 10.5)] for z in (-.905, -.890)], ZLOTA_LINIA)
     for a, c, d, e_ in ((KRES_X[0], -7.62, 4.30, 10.6), (6.30, KRES_X[1], 5.95, 10.6)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)

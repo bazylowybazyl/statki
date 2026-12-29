@@ -5,10 +5,12 @@ import { saDaneOkretow } from './helpers/aiScena.mjs';
 import { PORT, U, poraniony, wPorcie } from './helpers/dokScena.mjs';
 import { STOCZNIA_W } from '../src/game/ringSzeroki/stocznia.js';
 import { powerAllowsEngines } from '../src/game/shipPower.js';
+import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { GNIAZDO_W as G, WYMIARY_R01, daneDoku, doDoku, gniazdaStoczni, miesciSie, stanowiskaR01, wFizyce, wymiary, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
 
 const BEZ = { skip: !saDaneOkretow && 'brak danych okrętów' }, P = STOCZNIA_W.pirs, KURS = 2.31, SRODEK = { x: U.X + 9000, y: U.Y - 4000 };
 /** Oś stoczni (x wzdłuż kursu, b w lewo od niego) → scena. */
+const FREGATY = ['fregata-tn', 'custos'].filter((k) => k in MODELE_SZKIELETU);      // Velox jest okrętem, pod który gniazdo jest strojone
 const punkt = (x, b) => { const c = Math.cos(KURS), s = Math.sin(KURS); return { x: SRODEK.x + c * (x + 6000) - s * (b - 6200), y: SRODEK.y + s * (x + 6000) + c * (b - 6200), kurs: KURS }; };
 const gniazdo = wFizyce(gniazdaStoczni(P, punkt), U)[0];
 
@@ -25,24 +27,24 @@ test('gniazdo stoi tam, gdzie w projekcie stoczni, a dok R01 bez własnych wymia
   assert.equal(wymiary(stanowiskaR01(PORT)[0]), WYMIARY_R01); assert.equal(G.dno, P.dno); assert.ok(G.polowa * 2 < P.szer); assert.ok(miesciSie({ x0: 0, x1: 325, y0: -67, y1: 67 }, gniazdo) && !miesciSie({ x0: 0, x1: 1704, y0: -300, y1: 300 }, gniazdo));
 });
 
-test('gra zaczyna się w uchwytach: okręt stoi równo, zgaszony, z pełnym zbiornikiem amunicji, a migawka mówi to samo co po dokowaniu', BEZ, async () => {
-  const S = await przyGniezdzie('custos', { lustro: true, v: 300 }), w = S.rozkaz('start', { id: 'N1' }); assert.deepEqual(w, { ok: true, id: 'N1' });
+test('gra zaczyna się w uchwytach: okręt stoi równo, zgaszony, z pełnym zbiornikiem amunicji, a migawka mówi to samo co po dokowaniu', BEZ, async () => { for (const okret of FREGATY) {
+  const S = await przyGniezdzie(okret, { lustro: true, v: 300 }), w = S.rozkaz('start', { id: 'N1' }); assert.deepEqual(w, { ok: true, id: 'N1' });
   S.krok(1); const t = S.t, st = S.lustro.dokStan; assert.equal(t.faza, 'stoi'); assert.equal(t.uchwyt, 1); assert.equal(powerAllowsEngines(S.g), false);
   assert.equal(st.id, 'N1'); assert.equal(st.faza, 'stoi'); assert.equal(st.uchwyt, 1); assert.equal(st.trzyma, true); assert.equal(st.strona, -1); assert.equal(st.bezBroni, true); assert.equal(st.blisko, true); assert.ok(st.naprawa && st.paliwo);
   S.krok(180); const q = S.wGniezdzie(); assert.ok(Math.abs(q.d - G.postoj) + Math.abs(q.b) + Math.abs(q.z) < 1e-3, JSON.stringify(q)); assert.ok(Math.abs(q.psi) < 1e-6, 'dziobem na zewnątrz'); assert.ok(Math.hypot(S.b.vel.x, S.b.vel.y, S.b.vel.z) < 1e-3);
-});
+} });
 
-test('odlot jak w R01: okręt się włącza, uchwyty puszczają, gracz wylatuje przez wylot', BEZ, async () => {
-  const S = await przyGniezdzie(); S.rozkaz('start', 'N1'); S.krok(30); assert.deepEqual(S.rozkaz('dok'), { ok: true }); assert.equal(S.t.faza, 'odpina');
+test('odlot jak w R01: okręt się włącza, uchwyty puszczają, gracz wylatuje przez wylot', BEZ, async () => { for (const okret of FREGATY) {
+  const S = await przyGniezdzie(okret); S.rozkaz('start', 'N1'); S.krok(30); assert.deepEqual(S.rozkaz('dok'), { ok: true }); assert.equal(S.t.faza, 'odpina');
   const s = S.do(() => !S.t.faza, 20); assert.ok(s > 5 && s < 12, `stery po ${s.toFixed(1)} s`); assert.equal(powerAllowsEngines(S.g), true); const a = S.wGniezdzie(); assert.ok(Math.abs(a.d - G.postoj) < 1 && Math.abs(a.b) < 1);
-  S.sc.wejscie.naprzod = true; S.do(() => S.wGniezdzie().d > G.wlot + 400, 40); const b = S.wGniezdzie(); assert.ok(Math.abs(b.b) < 20 && Math.abs(b.z) < 20, JSON.stringify(b));
-});
+  S.sc.wejscie.naprzod = true; S.do(() => S.wGniezdzie().d > G.wlot + 400, 40); const b = S.wGniezdzie(); assert.ok(Math.abs(b.b) < 20 && Math.abs(b.z) < 20, `${okret} ${JSON.stringify(b)}`);
+} });
 
 test('powrót: okręt staje przed wylotem, obraca się dziobem na zewnątrz i cofa na miejsce, nie dotykając ścian', BEZ, async () => {
-  for (const [d, b, z, psi, v] of [[1500, 260, 40, 3.0, 60], [900, -420, -150, 1.2, 0], [2300, 500, 200, -2.0, 140]]) {
-    const S = await przyGniezdzie(); S.przed(d, b, z, psi, v); S.krok(2); const ob = S.g.d.obrys, dl = (ob.x1 - ob.x0) / 2, pol = Math.max(-ob.y0, ob.y1), w = S.rozkaz('dok'); assert.ok(w.ok, w.powod); assert.equal(w.id, 'N1'); let bok = 0, vMaks = 0;
+  for (const okret of FREGATY) for (const [d, b, z, psi, v] of [[1500, 260, 40, 3.0, 60], [900, -420, -150, 1.2, 0], [2300, 500, 200, -2.0, 140]]) {
+    const S = await przyGniezdzie(okret); S.przed(d, b, z, psi, v); S.krok(2); const ob = S.g.d.obrys, dl = (ob.x1 - ob.x0) / 2, pol = Math.max(-ob.y0, ob.y1), w = S.rozkaz('dok'); assert.ok(w.ok, w.powod); assert.equal(w.id, 'N1'); let bok = 0, vMaks = 0;
     const s = S.do(() => { const q = S.wGniezdzie(), p = Math.abs(q.psi); if (q.d - dl * Math.abs(Math.cos(p)) < G.wlot && S.t.faza === 'naprowadza') bok = Math.max(bok, Math.abs(q.b) + pol * Math.abs(Math.cos(p)) + dl * Math.abs(Math.sin(p))); vMaks = Math.max(vMaks, Math.hypot(S.b.vel.x, S.b.vel.y)); return S.t.faza === 'stoi'; }, 90);
-    assert.ok(bok < G.polowa, `burta ${bok.toFixed(0)} m od osi, ściana ${G.polowa}`); assert.ok(vMaks < Math.max(v + 8, G.lot.vD + G.lot.vB), `${vMaks.toFixed(0)} m/s`); const q = S.wGniezdzie(); assert.ok(Math.abs(q.d - G.postoj) + Math.abs(q.b) + Math.abs(q.z) < 1e-3 && Math.abs(q.psi) < 1e-5, `${s.toFixed(0)} s, ${JSON.stringify(q)}`);
+    assert.ok(bok < G.polowa, `${okret}: burta ${bok.toFixed(0)} m od osi, ściana ${G.polowa}`); assert.ok(vMaks < Math.max(v + 8, G.lot.vD + G.lot.vB), `${vMaks.toFixed(0)} m/s`); const q = S.wGniezdzie(); assert.ok(Math.abs(q.d - G.postoj) + Math.abs(q.b) + Math.abs(q.z) < 1e-3 && Math.abs(q.psi) < 1e-5, `${s.toFixed(0)} s, ${JSON.stringify(q)}`);
   }
 });
 

@@ -1,4 +1,5 @@
 // Próba kształtu nad dużą Ziemią. Płyta, domy, rzucające cień i ruch używają tego samego brzegu.
+import { STOCZNIA_W } from '../src/game/ringSzeroki/stocznia.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3, DataTexture } from 'three/webgpu';
@@ -97,7 +98,7 @@ test('tarasy: rzeczywista siatka nawierzchni kończy się razem z wyspami i nie 
 
 test('tarasy w workerze: bez dawnej fali, z domami i płytą na wyspach, czynne ściany kanału i brama', () => {
   const { orbita: o, srodek } = plan();
-  assert.deepEqual(plikiRingu(o, true), ['dworce', 'lewa', 'miasto', 'kanal']);
+  assert.deepEqual(plikiRingu(o, true), ['dworce', 'lewa', 'miasto', 'kanal', 'stocznia']);
   const { pole } = budowa({ o, uklad: { srodekRingu: srodek }, u: { X: 0, Y: 0 }, dworce: true }).ring;
   // ta wieża stoi na pierwszej wyspie także w obrazie
   assert.ok(!wPorcie21(o, -26350, PLAN_TN.brzeg + 8500, 125));
@@ -107,6 +108,8 @@ test('tarasy w workerze: bez dawnej fali, z domami i płytą na wyspach, czynne 
   assert.ok(pole.odstep(0, -13950, 7500) > 350, 'bez fali');
   assert.ok(pole.odstep(200000, 1600, -1300) < 60);
   assert.ok(pole.odstep(lukBramy21(o, 0) + 2300, 14000, 0) < 0);
+  // stocznia wojskowa stoi na pokładzie od strony kosmosu, po stronie wysp i przy ich domach niczego nie dokłada
+  assert.ok(pole.odstep(STOCZNIA_W.s - 2720, 4970, 0) < 0, 'Aquila przy nabrzeżu stoczni'); assert.ok(pole.odstep(STOCZNIA_W.s - 2720, -8500, 100) > 350, 'od strony lądu pusto');
 });
 
 test('wyspy: pole zgadza się z trójkątami lica między wierszami, przy grodziach, na skosach i przy R01', () => {

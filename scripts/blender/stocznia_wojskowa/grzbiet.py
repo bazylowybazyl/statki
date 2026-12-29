@@ -116,6 +116,28 @@ def warsztat_wiez(B, sc):
     B.pudlo((xm - .07, 4.13, .035), (xm + .07, 4.27, .075), ZOLTY)
 
 
+def sciana_nabrzeza(B, sc):
+    """Mur nabrzeża od lustra basenu po okap: pilastry jak filary ringu, między nimi rozdzielnie, pompy i rury zasilające okręty przy kei. Bez okien, świecą tylko lampy galerii obsługi."""
+    b = 4.455; z0, z1 = DNO + .02, NAB - .47; X = np.arange(-7.30, 3.6, .62)
+    for i, x in enumerate(X):
+        C = krzywa(np.array([(b - .005, z1 + .03), (b + .06, z1 - .10), (b + .085, (z0 + z1) / 2), (b + .06, z0 + .12), (b + .13, z0 - .02)]), 15); C = np.column_stack([np.full(15, x), C]); T_ = styczne(C); U = np.array([1.0, 0, 0]); V = np.cross(U, T_); V = V * np.sign(V[:, 1:2] + 1e-9); B.ksztalt(C, np.tile(U, (15, 1)), V, zaokr([(-.050, -.06), (.050, -.06), (.030, .05), (-.030, .05)], .015, 3)[0], PANC, (PANC, PANC)); B.siec(np.stack([C + V * .0515 - U * .004, C + V * .0515 + U * .004], 1), ZLOTO)
+        if i == len(X) - 1: break
+        x0, x1 = x + .075, x + .545; w = (x0 + x1) / 2; t = i % 4; zg = (z0 + z1) / 2 + .06
+        B.pudlo((x0, b, zg - .012), (x1, b + .075, zg), GRAFIT_D); B.pudlo((x0 + .01, b + .066, zg - .020), (x1 - .01, b + .072, zg - .013), ROBOCZA); B.siec([[(u, b + .076, zg - .012), (u, b + .076, zg - .002)] for u in (x0, x1)], ZLOTO); sc.plama((w, b + .069, zg - .024), (0, .25, -1), .55, .40, .006, (1.0, .90, .74), 2.8)
+        if t == 0:                                                                                                                       # trzy pompy z kolektorem
+            for k in range(3): u = x0 + .09 + k * .145; walec(B, (u, b + .055, z0), (u, b + .055, z0 + .15), .045, GRANAT_D, 22, .008, .02, ZLOTO_S); walec(B, (u, b + .055, z0 + .15), (u, b + .055, z0 + .20), .026, STAL_D, 18); B.rura([(u, b + .055, z0 + .19), (u, b + .055, z0 + .245), (u, b + .03, z0 + .275)], .013, RURA, 12)
+            B.rura([(x0, b + .03, z0 + .28), (x1, b + .03, z0 + .28)], .022, RURA, 14)
+        elif t == 1:                                                                                                                     # rozdzielnia: szafy różnej wysokości z miedzianymi szynami
+            for k in range(6): u = x0 + .035 + k * .075; h = .20 + .05 * ((k * 5 + i) % 3); B.pudlo((u, b, z0), (u + .062, b + .060, z0 + h), (GRANAT_D, GRAFIT_D, STAL_D)[(k + i) % 3]); B.pudlo((u + .010, b + .060, z0 + h * .72), (u + .052, b + .063, z0 + h * .78), TURKUS if k % 3 == 0 else ZOLTY)
+            for k in range(3): B.pudlo((x0, b + .010 + k * .016, z0 + .335), (x1, b + .018 + k * .016, z0 + .343), MIEDZ_S)
+        elif t == 2:                                                                                                                     # bębny węży paliwowych
+            for k in range(2): u = x0 + .125 + k * .22; walec(B, (u, b + .010, z0 + .16), (u, b + .078, z0 + .16), .086, GUMA, 30, .018, .010, ZOLTY); walec(B, (u, b + .078, z0 + .16), (u, b + .088, z0 + .16), .030, ZLOTO_S, 20); B.pudlo((u - .10, b, z0), (u + .10, b + .070, z0 + .055), GRANAT_D); B.rura([(u + .086, b + .045, z0 + .16), (u + .092, b + .050, z0 + .06), (u + .110, b + .075, z0 + .012)], .009, GUMA, 10)
+        else:                                                                                                                            # zbiorniki ciśnieniowe na leżąco
+            for k in range(2): h = z0 + .085 + k * .135; walec(B, (x0 + .03, b + .062, h), (x1 - .03, b + .062, h), .056, PANC_S if k else STAL_D, 24, .006, .014, ZLOTO_S)
+            for u in (x0 + .10, x1 - .10): B.pudlo((u - .010, b, z0), (u + .010, b + .11, z0 + .29), GRANAT_D)
+        for k, (h, r, m) in enumerate(((zg + .10, .020, RURA), (zg + .155, .014, MIEDZ_S), (zg + .20, .026, RURA))): B.rura([(x0 - .02, b + .028, h), (x1 + .02, b + .028, h)], r, m, 12); [walec(B, (u - .008, b + .028, h), (u + .008, b + .028, h), r * 1.4, ZLOTO_S, 14) for u in (x0 + .11, x1 - .11)]
+
+
 def sterownie(B):
     """Dwie sterownie w krawędzi dachu: nad magazynami (kontrola uzbrojenia) i nad warsztatem wież (dyspozytor suwnic)."""
     for x0, x1 in ((-3.62, -3.10), (.98, 1.34)):
@@ -137,7 +159,7 @@ def zbuduj(sc, det=2):
         if any(a - .1 < x < c + .1 for a, c in wyl) or -.0 < 0 and WIE[0] + 1.6 < x < WIE[0] + 2.15: continue
         zebro(B, x)
     lampy_okapu(B, sc, x0, 4.2); sterownie(B); dach(B, sc, x0, 3.7); pancerz_dachu(B, -9.07, 4.5); sc.dodaj('grzbiet', B)
-    for n, f in (('magazyny amunicji', magazyny), ('nabrzeże Aquili', obsluga_aquili), ('dok remontowy', dok_remontowy), ('warsztat wież', warsztat_wiez)): B = Bufor(); f(B, sc); sc.dodaj(n, B)
+    for n, f in (('magazyny amunicji', magazyny), ('nabrzeże Aquili', obsluga_aquili), ('dok remontowy', dok_remontowy), ('warsztat wież', warsztat_wiez), ('mur nabrzeża', sciana_nabrzeza)): B = Bufor(); f(B, sc); sc.dodaj(n, B)
     sc.okret('aquila', **{k: AQUILA[k] for k in ('x', 'b', 'z', 'kurs')}, silniki=.02); los = {}
     def zdjete(P, nr, nazwy):
         ile = len(nazwy); w = np.maximum(np.bincount(nr, minlength=ile), 1); S = np.column_stack([np.bincount(nr, P[:, k], ile) / w for k in range(3)]); import pochylnia; h = np.array([pochylnia.hash_(n) for n in nazwy]); pl = np.array([n.startswith('plyta__') for n in nazwy]); return ~(pl & (S[:, 0] < 40) & (S[:, 0] > -300) & (h < .55))[nr]

@@ -101,7 +101,7 @@ def posadzka(B):
     for u in U:
         k = 1 + .30 * gladko(-.03, .085, u) ** 1.5; d = GN_DNO - .034 * gladko(.02, .085, u) ** 2; g = D0 - .008; pr = [(-.155, g), (-.146, g - .012), (-.128, d + .010), (-.105, d + .001), (-.070, d), (.070, d), (.105, d + .001), (.128, d + .010), (.146, g - .012), (.155, g)]; R_.append([(u, w * k if abs(w) < .12 else w * (1 + (k - 1) * .4), z) for w, z in pr])
     B.siec(np.array(R_), [PANC_S, PANC_S, GRAFIT_S, POSADZKA_S, POSADZKA_S, POSADZKA_S, GRAFIT_S, PANC_S, PANC_S], odwroc=True)
-    for w, s, m in ((0, .0013, ZLOTA_LINIA), (-.058, .0007, TURKUS_LINIA), (.058, .0007, TURKUS_LINIA)): z = np.array([GN_DNO - .034 * gladko(.02, .085, u) ** 2 + .0004 for u in U]); B.siec(np.stack([np.column_stack([U, np.full(len(U), w - s), z]), np.column_stack([U, np.full(len(U), w + s), z])], 1), m)
+    for w, s, m in ((0, .0013, ZLOTA_LINIA), (-.058, .0007, TURKUS_LINIA), (.058, .0007, TURKUS_LINIA)): z = np.array([GN_DNO - .034 * gladko(.02, .085, u) ** 2 + .0016 for u in U]); B.siec(np.stack([np.column_stack([U, np.full(len(U), w - s), z]), np.column_stack([U, np.full(len(U), w + s), z])], 1), m)
     for u in np.arange(-.56, .02, .036):                                                                       # lampy w posadzce i zaczepy
         for w in (-.040, .040): B.toczenie((u, w, GN_DNO), (0, 0, 1), [(.0022, 0), (.0020, .0006), (.0014, .0007)], ZLOTO_S, 14); B.toczenie((u, w, GN_DNO + .0006), (0, 0, 1), [(.0013, 0), (0, .0001)], ROBOCZA, 10)
 
