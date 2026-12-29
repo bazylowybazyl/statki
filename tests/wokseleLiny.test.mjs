@@ -1,5 +1,6 @@
 // Liny bazy piratów (prośba użytkownika 2026-11-12: „widzę szpary, pusta przestrzeń ciągnie w dół — trzeba dodać coś, co trzyma, jakieś druty”).
 // Plan lin w scenie (scenaBazy.js, planLin), kernel kLiny w solverze, upadek z linami (grupyGry.czesciUpadku) i rysunek (linyObraz.js). Bez GPU.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

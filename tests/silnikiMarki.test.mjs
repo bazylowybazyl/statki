@@ -1,6 +1,7 @@
 // Demo marek silników frakcji (dema/silniki-marki.html): dane marek, automat faz silnika, mieszanie nastaw strugi
 // i grafy TSL strugi oraz blasków (WGSL w Node, bez GPU).
 // node --test tests/silnikiMarki.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

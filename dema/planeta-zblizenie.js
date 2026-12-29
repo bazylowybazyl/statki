@@ -8,6 +8,7 @@
 // (planetGenPlume.tsl.js). Własny WebGPURenderer i post jak w grze (bloom gry → ACES gry → sRGB), jak
 // dema/generator-planet.js.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, uniform, vec3, vec4 } from 'three/tsl';
 import { BloomGry } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -40,7 +41,7 @@ const typeOf = (style) => (style === 'terran' ? 'terran' : 'volcanic');
 
 // ── Renderer i post jak w grze ─────────────────────────────────────────────────────────────────────────────────
 const canvas = $('gpu');
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, trackTimestamp: params.get('gpu') === '1' });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, znacznikiCzasu: params.get('gpu') === '1' });
 const DPR = Math.max(0.5, Math.min(2, Number(params.get('dpr')) || window.devicePixelRatio || 1));
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);

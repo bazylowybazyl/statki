@@ -26,7 +26,7 @@ export function gestoscChmur(p, punkt, baza, odczyt, pietroOrbity = null) {
     : normalize(punkt).mul(pietroOrbity.mul(STROP - PODSTAWA).add(p.R + PODSTAWA));
   // W objętości odczytujemy gęstość tam, skąd napłynęło powietrze.
   // Gotowe wartości (np. z wypieku) dostają tę samą zmianę zagęszczenia.
-  const ruch = p.zmiana.przeplyw?.(km, p.n);
+  const ruch = p.zmiana.przeplyw?.(km, p.n, p);
   const gestosc = typeof baza === 'function' ? baza(ruch.xyz, ruch.w) : baza;
   return p.zmiana.gestosc(km, gestosc, odczyt, ruch);
 }

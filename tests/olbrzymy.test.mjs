@@ -1,9 +1,9 @@
 // Gazowe olbrzymy: ciało bez gruntu w fizyce, profil chmur, faza doby i jeden graf marszu dla wszystkich planet.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
-import '../src/3d/tsl/pamiecTypow.js';
 import { CIALA_DUZE, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { PLANETY_LOTU, miejsceLotu, tylkoDuzyUklad, ukladZLotem } from '../src/gra/planeta21/planetyLotu.js';
 import { odczytHud } from '../src/gra/hud.js';

@@ -205,9 +205,7 @@ export class ObrazBomb {
     scenaNaFizyke(ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.pocz);
     this.grupa.position.set(this.pocz[0], this.pocz[1], this.pocz[2]);
     this.grupa.updateMatrixWorld(true);
-    const p = ctx.przelaczniki;
-    this.nowe = !p?.ma?.('efektyRakiet') || p.wartosc('efektyRakiet') !== 'dawne';
-    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], this.nowe);
+    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], true);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
     this._fovPersp = Number(cam.fov) || Core3D.cameraPersp?.fov || 50;
@@ -259,7 +257,7 @@ export class ObrazBomb {
     const kx = v ? vx / v : 1, ky = v ? vy / v : 0, kz = v ? vz / v : 0;
     if (b.nr === BOMBY.supernova.nr) return lotSupernovy(e, b, x, y, z, kx, ky, kz, v, this.czas);
     const atom = b.nr === 0;
-    if (this.nowe) {
+    {
       const t = this.czas, narast = Math.max(0, Math.min(1, (b.t - 0.35) / 0.2));
       const puls = 0.5 + 0.5 * Math.sin(t * (atom ? 13 : 21));
       const dl = (atom ? 16 : 18) * s, r = (atom ? 2.45 : 2) * s;
@@ -273,17 +271,6 @@ export class ObrazBomb {
       e.swiatlo(nx, ny, nz, nx, ny, nz, 10.5 * s, atom ? 1 : 0.19, atom ? 0.21 : 0.27, cb, (2.1 + 0.5 * puls) * narast, 3);
       e.punktSladu(b.slad, nx, ny, nz, false, Math.max(12 * s, v * 0.032));
       e.glowaSladu(b.slad, nx, ny, nz);
-      return;
-    }
-    // kadłub bomby, światło pozycyjne (miga), płomień ślizgu po zwolnieniu z luku, smuga
-    e.kadlubek(x, y, z, kx, ky, kz, 15 * s, 1.5 * s, 0.2, 0.2, atom ? 0.17 : 0.26, atom ? 0 : 0.25);
-    const mig = Math.sin(b.t * 18) > 0.2 ? 1 : 0.25;
-    e.swiatlo(x, y, z + 2 * s, x, y, z + 2 * s, 3.2 * s, atom ? 1.0 : 0.45, atom ? 0.18 : 0.85, atom ? 0.1 : 1.0, 9 * mig, 2);
-    if (b.t > 0.35) {
-      const k = Math.min(1, (b.t - 0.35) / 0.2), o = 8 * s, d = (8 + 26 * k) * s;
-      e.swiatlo(x - kx * o, y - ky * o, z - kz * o, x - kx * d, y - ky * d, z - kz * d, 2.6 * k * s, 1.0, 0.55, 0.2, 12 * k, 0);
-      e.punktSladu(b.slad, x - kx * 9 * s, y - ky * 9 * s, z - kz * 9 * s, false, Math.max(12 * s, v * 0.032));
-      e.glowaSladu(b.slad, x - kx * 9 * s, y - ky * 9 * s, z - kz * 9 * s);
     }
   }
 
@@ -358,7 +345,7 @@ export class ObrazBomb {
     if (!w.kula && dym < 1 && t < F.ognia) { w.kula = this.kule.kulaOgnia(); if (w.kula) w.kula.userData.ziarno = w.ziarno; }
     if (w.kula) {
       const u = w.kula.userData;
-      u.t = t; u.jasn = jasn; u.cieplo = cieplo; u.dym = dym; u.nowy = this.nowe ? 1 : 0;
+      u.t = t; u.jasn = jasn; u.cieplo = cieplo; u.dym = dym; u.nowy = 1;
       w.kula.position.set(w.x - this.pocz[0], w.y - this.pocz[1], w.z - this.pocz[2]);
       w.kula.scale.setScalar(R);
       w.kula.updateMatrixWorld();
@@ -368,7 +355,7 @@ export class ObrazBomb {
     const moc = Math.exp(-t / 0.25) + 0.3 * Math.exp(-t / 2.4);
     const cr = 1.0, cg = 0.62 + 0.3 * cieplo, cb = 0.32 + 0.45 * cieplo * cieplo;
     this._swiatlo(w.x, w.y, w.z, cr, cg, cb, moc * F.swiatlo.moc, F.swiatlo.zasieg);
-    const kz = Math.min(3, moc * (this.nowe ? 1.35 : 2.67));
+    const kz = Math.min(3, moc * 1.35);
     this.efekty.zarKuli(w.x, w.y, w.z, cr * kz, cg * kz, cb * kz, R * 2.2 * 2.5);
     // fala uderzeniowa: front z rdzenia (+ szybka fala dema w trybie „podwójna”)
     if (this.trybFali === 'podwojna') {
@@ -376,7 +363,7 @@ export class ObrazBomb {
       if (t < S2.czas) this._fala(w, S2.v * Math.pow(t, S2.wyk) + R, S2.szer, S2.sila * (1 - t / S2.czas));
       this._front(w, t, S2.front);
     } else this._front(w, t, F.fala.sila);
-    if (this.nowe) rozpryskOgnia(e, w, t, R);
+    rozpryskOgnia(e, w, t, R);
     // „czapa”: kłęby z żarem rodzą się w kuli i odlatują promieniście (w próżni obłok rośnie dookoła punktu)
     const C = F.czapa;
     if (t > C.od && t < C.do) {
@@ -405,7 +392,7 @@ export class ObrazBomb {
     if (t < t0) {
       // IMPLOZJA: rosnący punkt światła i soczewka do środka na warstwie DIST.
       const u = t / t0, I = F.implozjaFali;
-      if (this.nowe) skupieniePlazmy(e, w, u, K);
+      skupieniePlazmy(e, w, u, K);
       e.swiatlo(x, y, z, x, y, z, 4 + 26 * u * u, 0.6, 0.86, 1.0, 10 + 30 * u, 2);
       this._swiatlo(x, y, z, 0.55, 0.8, 1.0, F.swiatlo.moc * 0.15 * u, F.swiatlo.zasieg);
       // soczewka implozji: przestrzeń wciągana do punktu (amplituda ujemna — do środka)
@@ -423,7 +410,7 @@ export class ObrazBomb {
     if (!w.kula && t < t3 && !w.kulaByla) { w.kula = this.kule.kulaPlazmy(); w.kulaByla = true; if (w.kula) w.kula.userData.ziarno = w.ziarno; }
     if (w.kula) {
       const u = w.kula.userData;
-      u.t = t; u.jasn = jasn; u.nowy = this.nowe ? 1 : 0;
+      u.t = t; u.jasn = jasn; u.nowy = 1;
       if (R > 0.5) { w.kula.position.set(x - this.pocz[0], y - this.pocz[1], z - this.pocz[2]); w.kula.scale.setScalar(R); w.kula.updateMatrixWorld(); }
       if (t >= t3) { this.kule.oddaj(w.kula); w.kula = null; }
     }
@@ -436,7 +423,7 @@ export class ObrazBomb {
     // fala uderzeniowa: front z rdzenia (czas od implozji)
     this._front(w, t, F.fala.sila);
     // łuki wyładowań: od kuli w przestrzeń dookoła, migoczą
-    if (this.nowe) {
+    {
       wstegiPlazmy(e, w, tb, R, K);
       if (t > t2 && t < t3) skupieniePlazmy(e, w, (t - t2) / F.zapada, K);
     }
@@ -481,9 +468,9 @@ export class ObrazBomb {
     }
     for (const l of w.luki) {
       const p = l.pts, mig = 0.77 + 0.22 * Math.sin(this.czas * 78 + l.jasn);
-      const sila = this.nowe ? 0.68 * Math.min(1, (L.do - (this.czas - w.t0)) * 1.6) : 1;
+      const sila = 0.68 * Math.min(1, (L.do - (this.czas - w.t0)) * 1.6);
       for (let q = 0; q + 5 < p.length; q += 3) e.swiatlo(p[q], p[q + 1], p[q + 2], p[q + 3], p[q + 4], p[q + 5], l.szer * 2,
-        this.nowe ? 0.22 : 0.5, this.nowe ? 0.53 : 0.8, 1.0, l.jasn * mig * sila, 1);
+        0.22, 0.53, 1.0, l.jasn * mig * sila, 1);
     }
   }
 }

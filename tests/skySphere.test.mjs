@@ -1,6 +1,7 @@
 // Niebo-sfera (DECYZJE-2 N1–N3): materiały TSL budują się do WGSL bez GPU (kamera z góry z pamięcią nieba, sfera kamer 3D,
 // kwady jasnych gwiazd), bez rulonu; katalog jasnych gwiazd = te same gwiazdy co siatki 3–4 na GPU; gwiazdy w przestrzeni
 // kierunków — ściany sześcianu równokątne.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

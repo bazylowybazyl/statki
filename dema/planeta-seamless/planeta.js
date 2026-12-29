@@ -15,7 +15,7 @@ import { LAS, DALEKI_LAS, cienPokrycia, poszycie, rumosz, skalaRumoszu, zasiegRu
 import { KOMORKA, POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
 import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
-import { DRZEWOSTAN, gestyLas, ODSTEP_PNI } from './gestyLas.js';
+import { CIEN_STALY, DRZEWOSTAN, gestyLas, ODSTEP_PNI } from './gestyLas.js';
 import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
 import { osady, pokryciePustyni, pokrycieWydmy, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
 import { ZMARSZCZKI_PIASKU } from './piasekTSL.js';
@@ -994,7 +994,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       // Za zasięgiem obrazków drzew te same buki rysuje piksel gruntu:
       // zagajniki z tym samym udziałem, światłem i barwą liści.
       const dalekie = vec4(0).toVar();
-      if (!orb) If(dystans.greaterThan(POCZATEK_KORON).and(klimatLasu.mul(las).greaterThan(0.03)), () => {
+      if (!orb) If(dystans.greaterThan(u.dalekiLas.koniec ? u.dalekiLas.koniec.mul(POCZATEK_KORON / DALEKI_LAS) : POCZATEK_KORON).and(klimatLasu.mul(las).greaterThan(0.03)), () => {
         const gestoscLasu = klimatLasu.mul(las.mul(0.97).add(0.014)).mul(smoothstep(8.5, 9.5, h))
           .mul(smoothstep(0.0012, 0.002, rzeka)).mul(jedenMinus(smoothstep(0.78, 0.86, snieg)))
           .mul(jedenMinus(smoothstep(0.1, 0.46, v.suche.x.sub(zielenOazy(v.suche, rzeka))))).mul(wykop ? jedenMinus(woda).mul(wykop.rosliny) : jedenMinus(woda));
@@ -1208,9 +1208,11 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     wezel: SKALE.map(wektor), wiatr: uniform(new THREE.Vector4()), lod: uniform(new THREE.Vector4()),
     fale: parametryFal(), czas: uniform(0), wys: oko('wysokość', () => uniform(1)), baza: oko('baza', () => uniform(0)), start: uniform(1), log: uniform(1), obloki: uniform(1),
     pogoda: uniform(new THREE.Vector4(0, 0, 0, 0)), powloka: uniform(new THREE.Vector4()), fazaChmur: uniform(new THREE.Vector4()),
-    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(!!opcje.gestyLas),
+    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(!!opcje.gestyLas, !!opcje.lasStaly),
     sianie: zegarSiania() };
   if (opcje.gestyLas?.tekstury?.glebia) u.przestrzenny = uniform(0);
+  if (opcje.gwiazdyNoca) u.gwiazdyNoca = opcje.gwiazdyNoca;
+  if (opcje.smugiNisko) u.smugiNisko = opcje.smugiNisko;
   u.niebo = p.profil?.niebo;
   // Wyższa warstwa chmur (`profil.chmuryGlobu.unos`): moduły chmur dostają niższe oko nad większą kulą, a same się nie zmieniają.
   const unos = u.unosChmur = p.profil?.chmuryGlobu?.unos ?? 0;
@@ -1223,6 +1225,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (p.gory) u.gory = uniform(new THREE.Vector4(0, 0, 0, 0));
   if (gra) {
     u.widokLokalny = oko('widok', () => uniform(kamera.matrixWorld));
+    // Kilka planet w grze: każda ma swoją kamerę lokalną, ale wszystkie piszą do jednej macierzy, tej z uniformu nieba.
+    kamera.matrixWorld = u.widokLokalny.value;
     u.miaraPiksela = uniform(1);
   }
   if (glebia) u.wycinki = wycinkiLotu(p.R, p.szczyt);
@@ -1251,7 +1255,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (globus) v.mapa = varyingProperty('vec4', 'vMapaSol');
   mat.positionNode = grunt(p, tex, u, v);
   const podKorona = opcje.gestyLas ? uniform(0.31) : undefined;
-  const korony = cienPokrycia(u, LAS, null, podKorona), grupy = cienPokrycia(u, DALEKI_LAS), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
+  const korony = cienPokrycia(u, LAS, null, podKorona), grupy = cienPokrycia(u, DALEKI_LAS, null, 0.31, opcje.lasStaly ? CIEN_STALY : null), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
   const kula = new THREE.Mesh(geo, mat);
   kula.frustumCulled = false;
   if (zPrzelotem && kamera?.isPerspectiveCamera && !zeSdf && (glebia || zmianaChmur?.osLadowiska)) {
@@ -1309,7 +1313,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   } } : okno;
   // Tak samo dwa lasy. Mapy cienia koron i las w pikselu gruntu są wspólne, więc przechodzą z rąk do rąk (`zmienLas`).
   const lasNowy = opcje.gestyLas && buki ? gestyLas(p, u, opcje.gestyLas, buki.tekstury.kora, pogoda, korony, grupy, { odstepSiatki, wagaSiatki, atmosfera, cel: opcje.cel }) : null;
-  const rzadzi = () => !!lasNowy?.wlaczona.value && lasNowy.gotowa;
+  const rzadzi = () => !!lasNowy?.wlaczona.value && !!(lasNowy.gotowa || lasNowy.staly);
   const dawny = okno => okno && lasNowy ? { ustaw(lon, lat, wys, s) {
     if (!rzadzi()) return okno.ustaw(lon, lat, wys, s);
     okno.mesh.visible = false;

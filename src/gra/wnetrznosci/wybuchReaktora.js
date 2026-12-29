@@ -1,56 +1,24 @@
-// ============================================================
 // NOWA GRA — WYBUCH REAKTORA (klej strony): zdarzenie rdzenia → nowy efekt według wzoru z Nexusa
 // (`docs/BRIEF-wybuch-reaktora.md`, kontrakt modułu; opis i pomiar wzoru `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`).
-// KOLEJNY AUTOR = jeden wpis w `AUTORZY` (klasa z kontraktu, czas życia, promień pierścienia błysku dla kulistej fali
-// refrakcji; opcjonalnie `blysk(L)` — ile s po detonacji jest błysk, `zapasc(L)` — ile s trwa ściąganie obrazu do środka) — przełącznik, pula,
-// reset i haki narzędzi są wspólne. Moduły wszystkich autorów wstają i rozgrzewają się przy starcie gry, więc zmiana w F2
-// działa na żywo bez nowych pipeline'ów; trwające wybuchy przechodzą do wybranego autora z tym samym czasem i ziarnem.
 // Wybuch dryfuje z prędkością okrętu z chwili detonacji, a w powietrzu planety szybko ją wytraca. Czas — czas fizyki obrazu (pauza stoi, F9 czyści).
 // FALA REFRAKCJI (kulista, pula bomb): `ctx.impulsReaktora` z danymi pierścienia — front biegnie razem z nim.
 // ============================================================
 import { Core3D } from '../../3d/core3d.js';
 import { WybuchReaktora as WybuchFable, promienPierscienia as pierscienFable, czasZycia as zycieFable, czasDoBlysku as blyskFable, czasZapasci as zapascFable } from '../../3d/wybuchReaktora/fable/index.js';
 import { ustawSwiatloWybuchu } from '../../3d/okretySzkielet/swiatloKadluba.js';
+import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { scenaNaFizyke } from '../uklad.js';
+
+export function paletaReaktora(klucz) {
+  const model = MODELE_SZKIELETU[klucz];
+  if (model?.mars) return 'czerwony';
+  if (model?.zlomiarze || klucz === 'iron-skull') return 'pomaranczowy';
+  return 'bialy';
+}
 
 export const AUTORZY = Object.freeze([
   Object.freeze({ wartosc: 'fable', etykieta: 'nowy — Fable', Klasa: WybuchFable, pierscien: pierscienFable, zycie: zycieFable, blysk: blyskFable, zapasc: zapascFable })
 ]);
-export const PRZELACZNIK_WYBUCHU_REAKTORA = Object.freeze({
-  id: 'wybuchReaktora',
-  nazwa: 'Wybuch reaktora',
-  krotko: 'wybuch reaktora',
-  opis: 'Obraz wybuchu, od którego ginie okręt z przebitym rdzeniem: nowy — dysk fali i kula plazmy rozrywająca okręt, potem błysk, trzy sekundy zalania światłem, stygnąca chmura i smugi dymu; dawny — krótka kula ognia na gazie gry. Skutki w walce są te same.',
-  opcje: Object.freeze([...AUTORZY.map((a) => Object.freeze({ wartosc: a.wartosc, etykieta: a.etykieta })), Object.freeze({ wartosc: 'dawny', etykieta: 'dawny' })]),
-  domyslna: 'fable',
-  tryb: 'naZywo'
-});
-export const PRZELACZNIK_BARWY_REAKTORA = Object.freeze({
-  id: 'barwaReaktora',
-  nazwa: 'Barwa wybuchu reaktora',
-  krotko: 'barwa reaktora',
-  opis: 'Barwa nowego wybuchu reaktora (środek zalania zawsze biały).',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'pomaranczowy', etykieta: 'pomarańczowa' }),
-    Object.freeze({ wartosc: 'zielony', etykieta: 'zielona' }),
-    Object.freeze({ wartosc: 'blekitny', etykieta: 'błękitna' })
-  ]),
-  domyslna: 'pomaranczowy',
-  tryb: 'naZywo'
-});
-export const PRZELACZNIK_PROMIENI_WYBUCHU = Object.freeze({
-  id: 'promienieWybuchu',
-  nazwa: 'Promienie wybuchu',
-  krotko: 'promienie wybuchu',
-  opis: 'Snopy światła nowego wybuchu reaktora: wrak, lecące płyty i okręty przed wybuchem rzucają cienie w jego mgiełce, jak przy Słońcu.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'wylaczone', etykieta: 'wyłączone' }),
-    Object.freeze({ wartosc: 'zwykle', etykieta: 'zwykłe' }),
-    Object.freeze({ wartosc: 'mocne', etykieta: 'mocne' })
-  ]),
-  domyslna: 'zwykle',
-  tryb: 'naZywo'
-});
 
 const POJEMNOSC = 8, OPOR_POWIETRZA = 0.9;      // [1/s]
 const gladko = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -62,8 +30,7 @@ export class ObrazWybuchuReaktora {
     this.autorzy = autorzy;
     this.obrazy = new Map(autorzy.map((a) => [a.wartosc, new a.Klasa({ Core3D: core, rodzic: ctx.okr3d.grupa })]));
     this.core = core;
-    this.wariant = 'dawny';
-    this.barwa = PRZELACZNIK_BARWY_REAKTORA.domyslna;
+    this.wariant = autorzy[0].wartosc;
     this.trwa = Array.from({ length: POJEMNOSC }, rekord);
     this.poczatek = [0, 0, 0];
     this._k = { t: 0, kamera: null, poczatek: this.poczatek, grunt: null };
@@ -84,19 +51,11 @@ export class ObrazWybuchuReaktora {
     if (v === this.wariant) return;
     this.obraz?.wyczysc();
     this.wariant = v;
-    if (this.obraz) for (const w of this.trwa) if (w.zyje) { w.paleta = this.barwa; this.obraz.start(w); }
+    if (this.obraz) for (const w of this.trwa) if (w.zyje) { this.obraz.start(w); }
   }
 
   /** Poziom promieni (przełącznik) — wszyscy autorzy, którzy je mają. */
   ustawPromienie(v) { for (const o of this.obrazy.values()) o.ustawPromienie?.(v); }
-
-  ustawBarwe(v) {
-    this.barwa = v;
-    const o = this.obraz;
-    for (const w of this.trwa) w.paleta = v;
-    if (o?.ustawPalete) o.ustawPalete(v);
-    else if (o) { o.wyczysc(); for (const w of this.trwa) if (w.zyje) o.start(w); }
-  }
 
   /** Detonacja rdzenia okrętu lustra `ok` w punkcie jego ramy M, w chwili fizyki t; `rozmiar` — miara fali powrotnej (rdzeń). */
   detonacja(ok, lx, ly, lz, L, t, rozmiar) {
@@ -119,7 +78,7 @@ export class ObrazWybuchuReaktora {
       const wGore = Math.max(0, 0.3 * L - wys);
       p[0] = w.x += wGore * G[0]; p[1] = w.y += wGore * G[1]; p[2] = w.z += wGore * G[2];      // fala refrakcji z tego samego środka
     } else if (zderzenie) { w.vx *= 0.38; w.vy *= 0.38; w.vz *= 0.38; }
-    w.ziarno = (ok.id * 0.618034 + t * 0.37) % 1; w.paleta = this.barwa; w.pierscien = a.pierscien; w.zycie = a.zycie(L); w.zapasc = a.zapasc ? a.zapasc(L) : 0; w.blysk = a.blysk ? a.blysk(L) : 0;
+    w.ziarno = (ok.id * 0.618034 + t * 0.37) % 1; w.paleta = paletaReaktora(ok.d?.klucz); w.pierscien = a.pierscien; w.zycie = a.zycie(L); w.zapasc = a.zapasc ? a.zapasc(L) : 0; w.blysk = a.blysk ? a.blysk(L) : 0;
     this.obraz.start(w);
     this.ctx.impulsReaktora?.(p, t, rozmiar, ok.id, w);
     this.stat.odpalone++;
@@ -174,5 +133,5 @@ export class ObrazWybuchuReaktora {
   /** Narzędzia: zatrzymany obraz w chwili `s` od detonacji (ostatniej, gdy trwa kilka) — null wraca do czasu gry. */
   zamroz(s = null) { this.zamrozony = s === null ? null : Number(s); return this.zamrozony; }
   stan() { return this.trwa.filter((w) => w.zyje).map((w) => ({ x: w.x, y: w.y, z: w.z, v: [w.vx, w.vy, w.vz], L: w.L, t0: w.t0, ziarno: w.ziarno, paleta: w.paleta, blysk: w.blysk })); }
-  stats() { const s = this.obraz?.stats(); return { wariant: this.wariant, barwa: this.barwa, odpalone: this.stat.odpalone, aktywne: s?.aktywne ?? 0, bloom: s?.bloom ?? 0 }; }
+  stats() { const s = this.obraz?.stats(); return { wariant: this.wariant, odpalone: this.stat.odpalone, aktywne: s?.aktywne ?? 0, bloom: s?.bloom ?? 0 }; }
 }

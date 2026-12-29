@@ -6,6 +6,7 @@
 // szew gra ↔ render (bez window / DOM, bez Math.random).
 // Fizyka na GPU (miary § 10 briefu): node scripts/webgpu/3d-gaz-demo.mjs --tryb e1
 // node --test tests/hallGas3d.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

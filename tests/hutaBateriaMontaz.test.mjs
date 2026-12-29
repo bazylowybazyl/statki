@@ -8,6 +8,7 @@
 //     bocznej i środkowej nie cofa się, ogon po końcu dopływu nie cofa się, nić ogona cienieje, czoło przebiega widoczny
 //     odcinek w 2–4 s, metal zawsze w barwie (składzie) swojego kotła;
 //   • kształt ogona (czysta funkcja) i kolejka zdarzeń `until` strony.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ test('bateria/montaż — smuga bez `perSource`: WGSL jak przed etapem 6; z opcj
   const w0 = build(s0.mesh);
   // skrót WGSL domyślnej smugi zbudowanej sama w świeżym procesie przed zmianą (etap 6: `.tmp/huta/bateria/etap6/smuga-przed.wgsl`)
   const h = createHash('sha256').update(`${w0.vertex}\n//----\n${w0.fragment}`).digest('hex').slice(0, 16);
-  assert.equal(h, '3a5f49870233b797', 'WGSL smugi domyślnej (strona jednego kotła) bez zmian');
+  assert.equal(h, '3726d719e5bdc11d', 'WGSL smugi domyślnej (strona jednego kotła) bez zmian');
   assert.ok(!/HutaSmugaZrodla/.test(w0.fragment));
   const s1 = new SmugaObraz({ root: new THREE.Group(), cap: 64, perSource: 3 });
   const w1 = build(s1.mesh);

@@ -1,5 +1,6 @@
 // Obraz kolei w mieście A (src/3d/tor21 z trasą z siecią) bez karty: rozstawienie części zgodne z drogą rdzenia, styki szyn i rur, okna widoczności, windy, goście kolejki, iglica zejścia,
 // cienie na pokładzie, budżet, pamięć, WGSL i zero pipeline'ów w biegu. Umowa: docs/nowa-gra/KONTRAKT-lewa-strona-i-kolej.md, punkty 5, 6, 12 i 16. Warsztat jak w `tor21Obraz.test.mjs`.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

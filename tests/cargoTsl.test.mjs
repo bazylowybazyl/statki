@@ -4,6 +4,7 @@
 // 8 buforów wierzchołków) i że ładownie dzielą program (graf raz na moduł, klony materiału).
 // Poprawność obrazu i walidację WGSL na GPU sprawdza scripts/webgpu/ladownia-demo.mjs.
 // node --test tests/cargoTsl.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

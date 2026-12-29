@@ -1,5 +1,6 @@
 // Gwiazdy tła w rozdzielczości ekranu (src/3d/skyStars.tsl.js): gęstość z jasności gładkiej tekstury,
 // materiał mgławicy gry i płat mgławicy w niebie menu budują się do WGSL z polem gwiazd (bez GPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

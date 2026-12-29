@@ -1,6 +1,7 @@
 // Oświetlenie kadłubów v2 (2026-10-06, src/3d/hullLighting.js + hullLighting.tsl.js): model PBR sprite'ów
 // (klucz z azymutu słońca, niebo, wypełnienie, GGX, AO, samocień), lampy jako światła nad blachą, skupiony
 // zanik błysków efektów (kadłub nie bieleje w walce), cień planety na wieżyczkach kanwy 2D.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

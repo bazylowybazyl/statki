@@ -28,12 +28,14 @@ import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
 import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu, pedOdlotu } from './lot.js';
 import { STAN_TARCZY, POSTAWA_TARCZ } from './tarcze/tarcza.js';
+import { Lamanie, kraterBroni } from './walka/lamanie.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
-import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
+import { resetSwiata, aktualizujPary, dodajOkret, usunOkret, odepnijOkret } from './swiat/swiatOkretow.js';
 import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
-import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
+import { krokNapedu, zastosujKinematyke, utworzNapedSceny } from './naped/wpiecie.js';
+import { obrotHipera } from './naped/hiperReczny.js';
 import { krokToru, obrotToru, zdejmijTor } from './naped/tor.js';
 import { krokDoku, pracujWDoku, zdejmijDok } from './dok/dok.js';
 import { nowyZbiornik, zuzywajPaliwo } from './dok/paliwo.js';
@@ -43,9 +45,11 @@ import { nowyHoryzont, zerujHoryzont, krokHoryzontu, trzymajKierunek } from './h
 import { zerujPoziom, krokPoziomu } from './poziom.js';
 import { manewryWPowietrzu } from './oporPowietrza.js';
 import { oddajStery } from './aerodynamika.js';
+import { krokRewersu } from './ciagWsteczny.js';
 import { sterujKadlubem, obrocKadlub, wyrownajKadlub, alfaWzdluz } from './obrotKadluba.js';
 import { utworzMoment, liczMoment } from './momentDysz.js';
 import { krokWraku, krokWbity, krokPlytWraku, osrodekStrefy, zacznijSpadek } from './wrakPlanety.js';
+import { Spadanie } from './spadanie.js';
 import { createShipPower, powerAllowsEngines, shipPowerOn } from '../game/shipPower.js';
 import { createEngineIgnition, engineRunning } from '../game/engineIgnition.js';
 import { krokZasilania, ciagSilnika } from './naped/zasilanie.js';
@@ -53,6 +57,7 @@ import { krokZasilania, ciagSilnika } from './naped/zasilanie.js';
 import { AiSceny } from './ai/ai.js';
 // AGENT (wnętrzności, 2026-12-14): rdzeń reaktora, ciąg z żywych silników, śmierć okrętu (zdarzenia dla obrazu) — `wnetrznosci/`
 import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
+import { modulyZJson } from './wnetrznosci/moduly.js';
 // AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
 import { Bomby } from './walka/bomby.js';
 import { Superbronie } from './walka/superbronie.js';
@@ -103,6 +108,26 @@ export function restytucjaSprezysta(v) {
 
 // PRNG mulberry32 i krok DT — `stale.js` (wspólne z obrazem).
 
+// Ten sam układ P0 co mocowania. W obu profilach obiekty zachowują kolejność.
+function oprawyZJson(lista, indeks, com, uklad) {
+  if (!lista?.length) return null;
+  const n = lista.length, obiekt = new Int32Array(n);
+  const punkt = new Float32Array(3 * n), kierunek = new Float32Array(3 * n);
+  const s = uklad?.s || 1, przesuniecie = [uklad?.dx || 0, uklad?.dy || 0, 0];
+  for (let i = 0; i < n; i++) {
+    const l = lista[i], o = indeks.get(l.obiekt);
+    if (o === undefined) throw new Error(`Nieznany obiekt oprawy: ${l.obiekt}`);
+    obiekt[i] = o;
+    const dl = Math.hypot(...l.kierunek);
+    if (!(dl > 0)) throw new Error(`Brak kierunku oprawy: ${l.obiekt}`);
+    for (let j = 0; j < 3; j++) {
+      punkt[3 * i + j] = s * l.punkt[j] + przesuniecie[j] - com[j];
+      kierunek[3 * i + j] = l.kierunek[j] / dl;
+    }
+  }
+  return { n, obiekt, punkt, kierunek };
+}
+
 /**
  * Dane jednego modelu. sj — szkielet-fizyka.json, pj — plyty.json, glbPlyt — `parsujGlb` GLB płyt, uklad — skala
  * i przesunięcie do skali gry (rejestr). Czyta tylko wspólną część formatu (Bellator / Atlas / frachtowiec).
@@ -113,7 +138,10 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   const com = [0, 0, 0];
   { let s = 0; for (let i = 0; i < szS.n; i++) { for (let q = 0; q < 3; q++) com[q] += szS.pos[i * 3 + q] * m1[i]; s += m1[i]; } for (let q = 0; q < 3; q++) com[q] /= s; }
   const M = mocowaniaZJson(pj, com, uklad);
-  const glb = partieZGlb(glbPlyt, new Map(pj.obiekty.map((o, i) => [o.nazwa, i])), M, com, uklad);
+  const indeks = new Map(pj.obiekty.map((o, i) => [o.nazwa, i]));
+  const moduly = modulyZJson(pj.moduly, indeks, com, uklad);
+  const oprawy = oprawyZJson(pj.oprawy, indeks, com, uklad);
+  const glb = partieZGlb(glbPlyt, indeks, M, com, uklad);
   glb.trafienia.aabb = pudlaObiektow(glb.trafienia, M.n);
   const oczko = oczkoModelu(klucz);        // okręt dużo większy od reszty: rzadsza mapa, próbki i siatki styku
   const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4 * oczko, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
@@ -132,7 +160,7 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   for (let i = 0; i < szS.n; i++) R = Math.max(R, Math.hypot(szS.pos[i * 3] - com[0], szS.pos[i * 3 + 1] - com[1], szS.pos[i * 3 + 2] - com[2]));
   // rzadki — surowe pliki profilu „rzadki” z Blendera ({ sj, pj }); wariant liczony dopiero, gdy scena go wybierze
   const rzadkiZrodlo = rzadki && rzadki.sj && rzadki.pj ? { sj: rzadki.sj, pj: rzadki.pj } : null;
-  return { klucz, nazwa, uklad, siatka: 'pelna', szkielet: 'pelny', rzadkiZrodlo, sj, pj, szS, szB, masyS: masyWezlow(szS, masa), masyB: masyWezlow(szB, masa), com, M, glb, mapa, pole, masa,
+  return { klucz, nazwa, uklad, siatka: 'pelna', szkielet: 'pelny', rzadkiZrodlo, sj, pj, szS, szB, masyS: masyWezlow(szS, masa), masyB: masyWezlow(szB, masa), com, M, glb, oprawy, moduly, mapa, pole, masa,
     objetoscBryly: objetosc, twardosc, oczko,
     probki: probkiPowierzchni(mapa, { krokBok: 8 * oczko, krokPlyta: 14 * oczko }), objetosc: objetoscZMapy(mapa), promien: R,
     obrys: { x0: mapa.x0, x1: mapa.x0 + mapa.W * mapa.cell, y0: mapa.y0, y1: mapa.y0 + mapa.H * mapa.cell, z0: zLo, z1: zHi } };
@@ -227,11 +255,13 @@ export class OkretSzkieletu {
     // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
     // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
     this.strona = 'neutralny'; this.ai = null; this.aiStan = null; this.ostatniStyk = undefined; this.ostatniStykOkretu = undefined;
+    this.ostatnieTrafienie = -Infinity;    // czas walki dla przechwytu, bez zwykłych styków fizycznych
     this.strzalyLicz = 0;         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
     this.kuklaResetu = false;     // kukła z resetu sceny (przełącznik „Kukły przy starcie” — `ai/ai.js`), nie okręt dodany w biegu
     // wnętrzności (`wnetrznosci/`): stan rdzenia i silników (worker, leniwie), stan z migawki (lustro), okręt zginął
     // (rdzeń albo rozpad — także gracz: bez lotu i ognia)
     this.wn = null; this.wnStan = null; this.zniszczony = false;
+    this.przekroje = null;        // nośność przekrojów (`walka/lamanie.js`), dopiero po trafieniu ciężką bronią
     this.ring = null;             // styk ze ścianami ringu (`ring/stan.js`): punkty i kotwice, dopiero przy ringu
     this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
@@ -252,7 +282,7 @@ export class OkretSzkieletu {
     this.dmax = this.model.pozycjeWRamie(this.X);
     this._Xobraz = Float64Array.from(this.X);
     this.uszkodzenia = null;                       // bajty stref i płyt okrętu gracza z migawki (`wnetrznosci/strefy.js`)
-    this.czescWezla = new Uint8Array(sz.n);       // 1 — węzeł odciętej części (ciało ≠ główne): obraz bez ugięcia sprężystości      // X z chwili ostatniego znakowania obrazu (`poKroku`, „OBRAZ ZA CZĘŚCIAMI”)
+    this.czescWezla = new Uint8Array(sz.n);       // 0 — część główna, 1…255 — numer odciętej części: obraz bez ugięcia sprężystości, ściana cięcia jedzie ze swoją częścią      // X z chwili ostatniego znakowania obrazu (`poKroku`, „OBRAZ ZA CZĘŚCIAMI”)
     this.zerw = new Uint8Array(sz.a.length); this.plast = new Float32Array(sz.a.length); this.zerwLicz = 0;
     this.maskaCiecia = new Uint8Array(sz.a.length);
     // stan okrętu: działający (stabilizatory) albo wrak; belki główne do progu rozbicia
@@ -338,7 +368,7 @@ export class OkretSzkieletu {
   }
 
   /** Znacznik węzłów odciętych części (obraz: ugięcie sprężystości tylko ciała głównego) — przy odświeżeniu obrazu. */
-  _czesci() { const m = this.model, c = this.czescWezla; for (let k = 0; k < c.length; k++) c[k] = m.indeksCiala(k) > 0 ? 1 : 0; }
+  _czesci() { const m = this.model, c = this.czescWezla; for (let k = 0; k < c.length; k++) { const i = m.indeksCiala(k); c[k] = i > 0 ? (i - 1) % 255 + 1 : 0; } }
 
   /** Po kroku silnika (i styku): pozycje w ramie M, stan belek, płyty. taran — bryła (odbicia płyt) albo null. */
   poKroku(czas, taran, spokojTaranu, bryly = null) {
@@ -460,6 +490,10 @@ export class ScenaSzkieletu {
     this.modele = modele;
     // zderzenia dużych okrętów i rozbicie o grunt: 'kruche' (`ZDERZENIA_KRUCHE`; gra) | 'sztywne' (dawne — domyślnie w Node)
     this.zderzenia = zderzenia === 'kruche' ? 'kruche' : 'sztywne';
+    // ciężka broń: 'jak2d' — krater na miarę rany i łamanie kadłuba (`walka/lamanie.js`; gra) | 'dawne' (domyślnie w Node)
+    this.lamanie = 'dawne'; this.lam = new Lamanie(this);
+    // okręt na hologramie celu (id, −1 — żaden): jego uszkodzenia idą w paczce jak okrętu gracza (`wnetrznosci/strefy.js`)
+    this.podglad = -1; this._podglad = null;
     // lustro strony (nowa gra): nigdy nie liczy kroku — okręty bez punktów styku, pary styku z migawki
     this.lustro = !!lustro;
     // taran okrętów: 'wgryzanie' (`PRAWO_WGRYZANIA`; strona) | 'pchanie' (dawne prawo — domyślnie w Node: dawne testy)
@@ -495,6 +529,8 @@ export class ScenaSzkieletu {
     this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
     // wnętrzności okrętów: przełącznik (rozkaz `wnetrznosci`) przeżywa reset; domyślnie wył. (testy, demo, narzędzia)
     this.wnetrznosci = new Wnetrznosci(this);
+    // zestrzelone okręty spadają na planetę i rozpadają się po drodze ('rozpad' — gra; domyślnie 'dawne': tylko wrak gracza, w całości)
+    this.spadanie = new Spadanie(this);
     // bomby (`walka/bomby.js`): zrzut rozkazem `bomba`, lot i fala wybuchu w kroku po walce; reset czyści
     this.bomby = new Bomby(this);
     this.superbronie = new Superbronie(this);
@@ -506,6 +542,7 @@ export class ScenaSzkieletu {
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
+    this.tarczeMocne = false;
     // tryb TARCZE gracza (rozkaz `postawaTarcz`, dawna postawa starej gry — `POSTAWA_TARCZ`): pole twardsze i widoczne,
     // okręt wolniejszy; przeżywa reset
     this.postawaTarcz = false;
@@ -532,7 +569,14 @@ export class ScenaSzkieletu {
   }
 
   /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
-  ustawTarcze(wl) { this.tarczeWl = !!wl; return this.tarczeWl; }
+  ustawTarcze(wl, mocne = false) {
+    this.tarczeWl = !!wl;
+    if (this.tarczeMocne !== !!mocne) {
+      this.tarczeMocne = !!mocne;
+      for (const ok of this.okrety) ok.tarcza?.ustawWzmocnienie(this.tarczeMocne);
+    }
+    return this.tarczeWl;
+  }
   /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): tarcza gracza i koszt w locie — co krok w `krok`. */
   ustawPostaweTarcz(wl) { this.postawaTarcz = !!wl; return this.postawaTarcz; }
   /** Obrót strzałkami: { tryb: 'dysze' | 'dawny', stabilizacja: bool } (pola opcjonalne) → stan po zmianie. */
@@ -597,6 +641,54 @@ export class ScenaSzkieletu {
     sd.beczka = u[0]; sd.pochyl = u[1]; sd.obrot = z < -1 ? -1 : z > 1 ? 1 : z;
   }
 
+  /** Wymiana okrętu bez resetowania sceny. Lustro odtwarza strukturę przed odebraniem pozy z workera. */
+  zmienOkretGracza(klucz, wyposazenie = {}) {
+    const stary = this.gracz;
+    if (!stary || !Object.hasOwn(this.modele, klucz)) return false;
+    if (klucz === this.kluczGracza) return true;
+    const d = this.dane(klucz), b = stary.model.bodies[0], { o, R } = stary.model.ramaM;
+    const nowy = new OkretSzkieletu(d, this.stezenia, this.cfg, 0x7a2a, { lustro: this.lustro, sufitBelek: this.sufitBelek() });
+    const kurs = stary.kurs(), v = b.vel;
+    nowy.id = stary.id;
+    // Rama leży w środku masy. UstawPoze oczekuje początku modelu, do którego sama dolicza R · com.
+    const c = d.com;
+    const x = o[0] - (R[0]*c[0] + R[1]*c[1] + R[2]*c[2]);
+    const y = o[1] - (R[3]*c[0] + R[4]*c[1] + R[5]*c[2]);
+    const z = o[2] - (R[6]*c[0] + R[7]*c[1] + R[8]*c[2]);
+    nowy.ustawPoze(x, y, z, kurs, v.x, v.y, v.z, R);
+    zdejmijTor(this);
+    zdejmijDok(this);
+    odepnijOkret(this, stary);
+    this.kluczGracza = klucz;
+    this.gracz = this.okrety[0] = nowy;
+    this._graczWrak = false;
+    this.ai.nadajStrone(nowy);
+    this.bryly.dodaj({ model: nowy.model, mapa: d.mapa, V: d.objetosc, obrys: d.obrys, stan: nowy.stan, trafienia: d.glb.trafienia });
+    if (!this.lustro) this.ring?.przygotuj(nowy);
+    this.paliwoStart = wyposazenie.paliwo ?? 1;
+    nowy.paliwo = nowyZbiornik(nowy, this.paliwoStart);
+    this.uzbrojenieGracza = wyposazenie.bron ?? null;
+    this.walka.wiezeOkretu(nowy);
+    this.walka.tarczaOkretu(nowy);
+    this.superbronie.reset();
+    this.mysliwce?.zmienNosiciela();
+    resetLotu(this.planeta21);
+    this._nowyLot(o[0], o[1], o[2], kurs);
+    if (this.naped) {
+      const n = this.naped;
+      this.naped = utworzNapedSceny(this);
+      this.naped.ustawKule(n.kule, n.pas, { skala: n.skala });
+      this.naped.cel = n.cel;
+    }
+    return true;
+  }
+
+  _nowyLot(x, y, z, kurs) {
+    this.lot = utworzLot({ x, y, z, kurs });
+    this.lot.naped = createDriveTransmission({ hullClass: MODELE_SZKIELETU[this.kluczGracza]?.lotGracza || 'atlas' });
+    this.lot.spec = this.lot.naped.flightSpec;
+  }
+
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
     this._zachowajWyposazenie();
@@ -626,9 +718,7 @@ export class ScenaSzkieletu {
       this.gracz = new OkretSzkieletu(dG, this.stezenia, this.cfg, 0x7a2a, { lustro: this.lustro, sufitBelek: this.sufitBelek() });
       this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
       this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna ringu i orbit planet, stała; poziom walki idzie za graczem (`poziom.js`)
-      this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
-      this.lot.naped = createDriveTransmission({ hullClass: MODELE_SZKIELETU[this.kluczGracza]?.lotGracza || 'atlas' });
-      this.lot.spec = this.lot.naped.flightSpec;
+      this._nowyLot(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
     }
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
@@ -655,6 +745,7 @@ export class ScenaSzkieletu {
     if (this.gracz) this.gracz.paliwo = nowyZbiornik(this.gracz, this.paliwoStart);
     zdejmijTor(this);
     zdejmijDok(this);
+    this.spadanie.wyczysc();
     resetLotu(this.planeta21);
     zerujHoryzont(this.horyzont);
     zerujPoziom(this);
@@ -697,6 +788,8 @@ export class ScenaSzkieletu {
    * Zderzenia dużych okrętów: 'kruche' | 'sztywne' (`ZDERZENIA_KRUCHE`; rozkaz `zderzenia`, przełącznik w grze — przeżywa
    * reset). W biegu: granice belek żywych okrętów i prawo styku wszystkich par; grunt planety czyta wariant co krok.
    */
+  /** Łamanie okrętów bronią: 'jak2d' | 'dawne' (`walka/lamanie.js`; rozkaz `lamanie`, przełącznik w grze — przeżywa reset). */
+  ustawLamanie(t) { this.lamanie = t === 'jak2d' ? 'jak2d' : 'dawne'; this.lam.reset(); return this.lamanie; }
   ustawZderzenia(t) {
     this.zderzenia = t === 'kruche' ? 'kruche' : 'sztywne';
     const sufit = this.sufitBelek();
@@ -710,6 +803,9 @@ export class ScenaSzkieletu {
 
   /** Opór powietrza: 'nowy' (`oporPowietrza.js`) | 'dawny' (rozkaz `opor`, przełącznik w grze — przeżywa reset). */
   ustawOpor(t) { return (this.trybOporu = t === 'dawny' ? 'dawny' : 'nowy'); }
+
+  /** Spadanie na planetę: 'rozpad' (`spadanie.js`) | 'dawne' (rozkaz `spadanie`, przełącznik w grze — przeżywa reset). */
+  ustawSpadanie(t) { return this.spadanie.ustaw(t); }
 
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
   ustawZgniot(t) {
@@ -830,14 +926,20 @@ export class ScenaSzkieletu {
         this.planeta21.kruche = this.zderzenia === 'kruche';   // rozbicie o grunt: wariant zderzeń sceny
         this.planeta21.ustepuje = this.trybGruntu === 'ustepuje';
         this.planeta21.oporDawny = this.trybOporu === 'dawny';
+        this.planeta21.wPowietrzu = this.spadanie.wl;
         if (!this.planeta21.ustepuje && this.planeta21.osrodek) osrodekStrefy(this.planeta21);
       }
       const H = this.horyzont, automat = !!(nap?.kinematyka || nap?.stery);
-      krokHoryzontu(H, this.planeta21?.k ?? null, b.pos, this.wejscie.gora || this.wejscie.dol, automat, DT, !!nap?.tor);
+      krokHoryzontu(H, this.planeta21?.k ?? null, b.pos, this.wejscie.gora || this.wejscie.dol, automat && !nap.reczny3D, DT, !!nap?.tor);
       if (this.planeta21) this.planeta21.horyzont = H.k === this.planeta21.k ? H.t : NaN;
       const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
       s.obrotZ = 0;
-      if (nap?.stery || nap?.kinematyka) { wyrownajKadlub(s); s.zadanyKat = nap.kat || 0; }   // dziób ku celowi podróży w 3D
+      if (nap?.stery || nap?.kinematyka) {
+        wyrownajKadlub(s);
+        // Po ręcznym locie regulator dostaje kąty względem aktualnego horyzontu.
+        s.zadanyKat = nap.reczny3D?.kat ?? (nap.kat || 0);
+        s.zadanyPrzechyl = nap.reczny3D?.przechyl ?? 0;
+      }
       const vz0 = s.vz, om0 = s.omega;
       this._postawaEfekt = postawaChce && !(nap && nap.kinematyka && !nap.tor);
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
@@ -853,7 +955,7 @@ export class ScenaSzkieletu {
       // moment dysz manewrowych (żywe dysze × ramię / bezwładność kadłuba; tryb TARCZE — moc do pola, × obrotPostawa)
       s.alfaDysz = liczMoment(this.momentDysz, this.gracz, s.spec, s.obrotPostawa);
       if (strefa) oddajStery(strefa,s,wejL);
-      if (strefa && H.obraca) trzymajKierunek(strefa, s, wejL, LOT_3D.poziomuj);
+      if (strefa && H.obraca) trzymajKierunek(strefa, s, wejL, LOT_3D.poziomuj, H);
       if (H.koniec) s.zadanyPrzechyl = 0;            // przechył z obrotu horyzontu nie jest manewrem gracza
       if (!nap?.stery && !strefa?.stan.naGruncie && !strefa?.stan.rozbity) sterujKadlubem(s,wejL,DT);
       const szybowanie = strefa && (strefa.stan.reczny || strefa.hamowanie) ? strefa : null;
@@ -883,6 +985,7 @@ export class ScenaSzkieletu {
         sd.obrot = s.alfaKursu ? 0 : cl((s.omega - om0) / DT / Math.max(1e-6, s.spec.turnAccel * Math.PI / 180)) * c; }
       if (!strefa) { b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega; }
       }
+      krokRewersu(s, DT, sterowanie && !nap?.kinematyka, strefa);
       if (strefa) {
         zastosujLot(strefa, this.gracz, s, sterowanie, DT, LOT_3D.poziomuj);
         if (strefa.stan.wbity) krokWbity(strefa, this.gracz, DT, wejL.gora || wejL.naprzod || wejL.wstecz || wejL.bokL || wejL.bokP); else strefa.zaryty = false;
@@ -899,6 +1002,11 @@ export class ScenaSzkieletu {
       // ze ścianami ringu pole miasta trzyma okręt już tylko nad wodą: mury, grunt i budowle są twarde (`ring/stan.js`)
       if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos, this.ring !== null);
       if (nap?.tor) obrotToru(b, nap, this.sterDysz);
+      else if (nap?.reczny3D) {
+        obrotHipera(nap.reczny3D, b, this.gracz.model.D.config, DT);
+        s.ped = 0;
+        s.hamowanieHipera = !nap.duch && this.wejscie.wstecz;
+      }
       else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
       // integrate w silniku belek tłumi wszystkie trzy składowe. Przy
@@ -915,6 +1023,7 @@ export class ScenaSzkieletu {
     // Po utracie sterowności ciała wraku uderzają w teren niezależnie.
     if (this.gracz?.zniszczony && this.planeta21?.stan.rozbity)
       krokWraku(this.planeta21, this.gracz, DT);
+    { const a = performance.now(); this.spadanie.krok(DT); st.spadanieMs = performance.now() - a; }
     if (T.aktywny) T.przewiduj(DT);
     krokPoziomu(this, DT);
     // AI okrętów (krok 5): decyzje w takcie i pilot (stery modelu lotu) — przed krokiem silnika, w miejscu stabilizatorów
@@ -945,8 +1054,7 @@ export class ScenaSzkieletu {
     if (T.aktywny) T.zakoncz(DT);
     tSil -= tS;
     const b = performance.now();
-    // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
-    // (na platformie toru też bez styku, choć pociski w niego trafiają)
+    // AGENT: duch fizyki pomija styki. Trafienia w szybkim ręcznym hipercruise i na platformie toru nadal się liczą.
     const duch = this.tor?.trzyma || this.tor?.prowadzi || this.dok?.faza || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
@@ -960,14 +1068,14 @@ export class ScenaSzkieletu {
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)
-    { const f = Math.exp(-LOT_3D.gasnieObrotu * DT); for (const ok of this.kukly) { if (ok.dzialajacy) continue; for (const b of ok.model.bodies) { if (b.dead) continue; b.angVel.x *= f; b.angVel.y *= f; b.angVel.z *= f; } } }
+    { const f = Math.exp(-LOT_3D.gasnieObrotu * DT); for (const ok of this.kukly) { if (ok.dzialajacy || ok.przekroje?.polamany || this.spadanie.spada(ok)) continue; for (const b of ok.model.bodies) { if (b.dead) continue; b.angVel.x *= f; b.angVel.y *= f; b.angVel.z *= f; } } }
     // `ostatniStyk` — styk albo trafienie (poligon, tłumik kukły); `ostatniStykOkretu` — tylko styk okręt ↔ okręt (AI: taran)
     for (const p of this.pary) if (p.styk.stat.kontakty > 0) { p.A.ostatniStyk = p.A.ostatniStykOkretu = this.czas; p.B.ostatniStyk = p.B.ostatniStykOkretu = this.czas; }
     {
       const f = Math.exp(-POLIGON.gasnieRuchu * DT);
       for (const ok of this.kukly) {
         // wrak okrętu z AI dryfuje z pędem (bez poligonu — `AI_OKRETOW.wrakDryfuje`)
-        if (ok.dzialajacy || (ok.ai && ok.ai.wl) || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
+        if (ok.dzialajacy || ok.przekroje?.polamany || (ok.ai && ok.ai.wl) || this.spadanie.spada(ok) || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
         for (const b of ok.model.bodies) { if (b.dead) continue; b.vel.x *= f; b.vel.y *= f; b.vel.z *= f; }
       }
     }
@@ -978,6 +1086,7 @@ export class ScenaSzkieletu {
     for (const ok of this.okrety) ok.model.liczRame();
     const bryly = this.zderzeniaOdlamkow ? this.bryly : null;
     if (bryly) bryly.poKrokuSilnika();
+    for (const ok of this.okrety) ok.stan.czesciami = this.lamanie === 'jak2d';
     for (const ok of this.okrety) ok.poKroku(this.czas, ok === cel && T.aktywny ? T : null, !(ok === cel && T.aktywny), bryly);
     if (this.ring !== null) for (const ok of this.okrety) this.ring.krokPlyt(ok, this.czas + DT);   // oderwane płyty odbijają się od ringu
     if (this.sprezystosc) for (const ok of this.okrety) ok.drgania.krok();
@@ -1001,6 +1110,7 @@ export class ScenaSzkieletu {
     { const a = performance.now(); this.mysliwce.krok(); st.mysliwceMs = performance.now() - a; }
     // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
     this.bomby.krok();
+    if (this.lamanie === 'jak2d') this.lam.krok();
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia
     this.wnetrznosci.krok();
     // śmierć w locie nad planetą: spadek zaczyna się w tym samym kroku, więc migawka nie traci stanu lotu
@@ -1008,6 +1118,7 @@ export class ScenaSzkieletu {
     if (this.powrotyFal.n) this.powrotyFal.krok(this.okrety, this.czas);
     if (this.gracz?.zniszczony && this.planeta21?.stan.rozbity)
       krokPlytWraku(this.planeta21, this.gracz.stan, this.czas, DT, st.kroki);
+    this.spadanie.poKroku(DT, st.kroki);
     const dt = performance.now() - t0;
     st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
     st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;
@@ -1121,8 +1232,8 @@ export class ScenaSzkieletu {
   }
 
   _trafienie(ok, traf, bron, d, t0, tT) {
-    const w = strzal(ok.model, ok.stan, ok.X, traf, bron, d[0], d[1], d[2], this.czas);
-    ok.ostatniStyk = this.czas;
+    const w = strzal(ok.model, ok.stan, ok.X, traf, bron, d[0], d[1], d[2], this.czas, this.lamanie === 'jak2d' && kraterBroni(bron) !== null);
+    ok.ostatniStyk = ok.ostatnieTrafienie = this.czas;
     // belki szkieletu na torze pocisku (energia, która przeszła przez płyty) i w promieniu wybuchu
     if (traf.ro) {
       const E = w.reszta;
@@ -1134,6 +1245,7 @@ export class ScenaSzkieletu {
       w.belkiZerwane = ok.model.zerwijBelki(r.belki);
       for (const e of r.belki) ok.zerw[e] = 1;
     }
+    if (this.lamanie === 'jak2d') this.lam.trafienie(ok, traf, bron, d);
     const tK = performance.now();
     ok.wymusBelki = true; ok.liniaBrudna = true; ok.brylyBrudne = true;
     const R = ok.model.ramaM.R;

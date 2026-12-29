@@ -1,6 +1,7 @@
 // Bitwa w głębi sceny „Wojna” (2026-10-19): plan bohaterów (gra i render liczą to samo), symulacja widoku tłumu
 // (determinizm z ziarna, limity, rozpad), blok migawki i grafy TSL obrazu (WGSL w Node, bez GPU).
 // node --test tests/warBackdrop.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

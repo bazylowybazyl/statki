@@ -1,17 +1,18 @@
 // Atlas kontra aktywny Bellator. Trzy świeże pojedynki na odległość startową.
-// node scripts/walka-kadlub.mjs [3500 5000 6500 9000]
+// node scripts/walka-kadlub.mjs [3500 5000 6500 9000] [--bez-grodzi]
 import { scenaAi } from '../tests/helpers/aiScena.mjs';
 import { DT } from '../src/okrety-szkielet/stale.js';
 import { GRUPY, NASTAWY_GRY, bronOkretu } from '../src/okrety-szkielet/walka/bronie.js';
 import { ZD_STRZAL, ZD_TRAF, indeksBroni } from '../src/okrety-szkielet/walka/walka.js';
 
-const odleglosci = process.argv.slice(2).map(Number);
+const grodzieBellatora = !process.argv.includes('--bez-grodzi');
+const odleglosci = process.argv.slice(2).filter(a => a !== '--bez-grodzi').map(Number);
 if (!odleglosci.length) odleglosci.push(3500, 5000, 6500, 9000);
 const yamato = indeksBroni('special_yamato_cannon'), cruise = indeksBroni('missile_rack');
 const przerwa = bronOkretu('special_yamato_cannon').przeladowanie / (2 * DT);
 
 async function pojedynek(odl, tryb) {
-  const sc = await scenaAi('atlas'), W = sc.walka, g = sc.gracz, p = g.model.ramaM.o;
+  const sc = await scenaAi('atlas', [], { grodzieBellatora }), W = sc.walka, g = sc.gracz, p = g.model.ramaM.o;
   sc.wnetrznosci.ustaw(true);
   sc.tarczeWl = true;
   W.ustawObrone('wszyscy');

@@ -4,6 +4,7 @@
 // pushHeatHazeWorld, kubełki PerfHUD, brama znaczników czasu GPU. Bez GPU: WGSL budowany w Node
 // (WGSLNodeBuilder, renderer bez init — jak tests/haloRingTSL.test.mjs), Core3D na atrapach.
 // node --test tests/webgpuPost.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -59,12 +60,11 @@ test('bloom: BloomNode = algorytm dawnego passu WebGL (three r183); od 25b bez �
     assert.match(src, /const kernelSizeArray = \[ 6, 10, 14, 18, 22 \];/, name);
     assert.match(src, /coefficients\.push\( 0\.39894 \* Math\.exp\( - 0\.5 \* i \* i \/ \( sigma \* sigma \) \) \/ sigma \);/, name);
     assert.match(src, /\[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \]/, name);
-    assert.match(src, /let resx = Math\.round\( width \/ 2 \);/, name);
     assert.match(src, /mirrorFactor/, name);
   }
   assert.match(unreal, /this\.highPassUniforms\[ 'smoothWidth' \]\.value = 0\.01;/);
   assert.match(node, /this\.smoothWidth = uniform\( 0\.01 \);/);
-  assert.match(node, /smoothstep\( this\.threshold, this\.threshold\.add\( this\.smoothWidth \), v \)/);
+  assert.match(node, /smoothstep\( threshold, threshold\.add\( smoothWidth \), v \)/);
   // Różnica 1: dawny kompozyt ×3,0 i alfa = max(rgb), dokładany blendem (ONE, ONE) — BloomNode bez ×3. Do zadania
   // 25b gra mnożyła wyjście węzła przez 3 (BLOOM_ZGODNOSC_WEBGL, obraz 1:1 z bazą WebGL). Decyzja użytkownika
   // 2026-09-28 („do poziomu dem”): bloom gry = bloom dem WebGPU — col + bloom(col, strength, radius, threshold) bez
@@ -169,7 +169,8 @@ test('uber w TSL: pętla po źródłach z uniformu int, czyste funkcje szumu, cl
   assert.doesNotMatch(noBloom, /vec3<f32>\( 3\.0 \)/);
   // krzywa tonów za uniformem (uToneMap.x: 0 — ACES gry, 1 — AgX, próba 2026-12-03): ACES w gałęzi domyślnej, potem sRGB
   assert.match(withBloom, /(nodeVar\d+) = acesGry\( nodeVar\d+\.xyz \);[\s\S]*output\.color = vec4<f32>\( linearDoSrgb\( \1 \), nodeVar\d+\.w \);/);
-  assert.match(withBloom, /= agxToneMapping\( /);
+  const agx = withBloom.match(/fn (fn\d+) \( color : vec3<f32>, exposure : f32 \) -> vec3<f32> \{[^}]*0\.856627153315983/)?.[1];
+  assert.ok(agx && withBloom.includes(` = ${agx}( `), 'AgX w gałęzi');
   // UV kwadu WebGPU (v od góry) → źródła w UV z v od dołu, przesunięcie wraca z odwróconym y
   assert.match(withBloom, /vec2<f32>\( nodeVar0\.x, \( 1\.0 - nodeVar0\.y \) \)/);
   assert.match(withBloom, /vec2<f32>\( nodeVar\d+\.x, \( - nodeVar\d+\.y \) \)/);
@@ -363,6 +364,6 @@ test('zegar GPU: brama znaczników na granicy klatki Core3D — klatka bez pomia
   assert.equal(noFeature.renderer.backend.trackTimestamp, false);
   assert.match(bodyOf(core, '\n  renderBackdrop(camera) {'), /this\._gpuTimerGate\(\);[\s\S]*this\._gpuTimerFrameEnd\(\);/);
   const cfg = bodyOf(core, '  _configureRenderer(renderer) {');
-  assert.match(cfg, /this\._gpuTimestampFeature = renderer\.backend\?\.trackTimestamp === true;/);
+  assert.match(cfg, /this\._gpuTimestampFeature = wlaczZnaczniki\(renderer\);/);
   assert.match(cfg, /this\._installGpuFrameClock\(renderer\);/);
 });

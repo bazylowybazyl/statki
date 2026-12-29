@@ -1,0 +1,16 @@
+/* PANEL POŻARÓW (`pozary.js`): układ i kroje z `imprezy.css` (klasa `imprezy` na tym samym elemencie), tu tylko lista ognia. */
+.imprezy.pozary{width:min(560px,calc(100vw - 28px))}
+/* panel jest węższy od podpowiedzi, więc chowa ją na czas otwarcia, tak samo jak karty paska */
+#ub-dock:has(.pozary.open) #ub-hint{opacity:0}
+.po-lista:not(:empty){margin-bottom:10px}
+.imprezy .po-wiersz{display:grid;grid-template-columns:minmax(0,1fr) 110px 92px;align-items:center;gap:12px;width:100%;padding:6px 9px;border:0;border-top:1px solid var(--line);border-left:3px solid #9aa294;background:transparent;text-align:left}
+.imprezy .po-wiersz:hover{background:#eae9dd}
+.po-wiersz.po-ogien{border-left-color:#c9702a}
+.po-wiersz.po-bez{border-left-color:#b4472f;background:#f1dcd3}
+.po-wiersz .im-sub{display:block}
+.po-pasek{height:7px;border-radius:3px;background:#d5d9cc;overflow:hidden}
+.po-pasek i{display:block;height:100%;border-radius:3px;background:#3b7a68;transition:width .4s linear}
+.po-ogien .po-pasek i{background:#b4472f}
+.po-ile{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pozary>.im-dec{margin-top:12px!important;padding-top:9px;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.po-pasek i{transition:none}}

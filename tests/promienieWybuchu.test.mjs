@@ -1,6 +1,7 @@
 // PROMIENIE WYBUCHU REAKTORA i jego ŚWIATŁO NA KADŁUBACH: przesunięcie alfy za wybuchem i jego odczyt (także przez znaczniki
 // Słońca), siła w czasie, wybór źródła bez skoku, rzut, zero przy braku wybuchu, WGSL kerneli i „uber” budowany w Node bez GPU.
 // node --test tests/promienieWybuchu.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -121,21 +122,20 @@ test('WGSL: kernele promieni i „uber”; bez wybuchu gałąź za uniformem, zn
 test('WGSL kadłuba: dwie gałęzie światła wybuchu za zasięgiem > 0', () => {
   const m = new THREE.MeshStandardNodeMaterial(); S.zastosujSwiatloKadluba(m);
   const b = renderer.backend.createNodeBuilder(new THREE.Mesh(new THREE.SphereGeometry(), m), renderer);
-  b.material = m; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = m; b.build();
+  b.material = m; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = m; b.lightsNode = renderer.lighting.createNode([new THREE.DirectionalLight()]); b.build();
   assert.ok(b.fragmentShader.length > 1000);
   const src = read('src/3d/okretySzkielet/swiatloKadluba.js');
   assert.match(src, /for \(const Z of SWIATLO_WYBUCHU\) If\(Z\.poz\.w\.greaterThan\(0\.0\)/);
 });
 
-test('Core3D: promienie po blasku, gaszone co render, kernele tylko ze zgłoszeniem, rozgrzane; przełącznik i klej', async () => {
+test('Core3D: promienie po blasku, gaszone co render, kernele tylko ze zgłoszeniem, rozgrzane, w grze zwykłe promienie', async () => {
   const c = read('src/3d/core3d.js');
   assert.match(c, /if \(blask\) zbudujPromienieWybuchu\(blask, sceneTexture, hdrBezpieczny\);/);
   assert.match(c, /uPrzesWybuchu\.value = 0; this\._blask\.promienie\.uSila\.value\.z = 0;/);
   assert.match(c, /if \(this\._promienieDue\) \{/);
   assert.match(c, /w\.run\('Core3D: promienie wybuchu \(compute\)'/);
   assert.match(read('src/3d/wybuchReaktora/fable/index.js'), /warmup\?\.add\(\{ name: 'wybuch reaktora \(Fable\): znacznik promieni'/);
-  const { PRZELACZNIK_PROMIENI_WYBUCHU: X } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
-  assert.deepEqual(X.opcje.map((o) => o.wartosc), Object.keys(P.POZIOMY_PROMIENI)); assert.equal(X.domyslna, 'zwykle'); assert.equal(X.tryb, 'naZywo');
+  assert.match(read('src/gra/wnetrznosci/modul.js'), /reaktor\.ustawPromienie\('zwykle'\)/);
 });
 
 test('klatka z promieniami i światłem kadłubów bez alokacji', async () => {

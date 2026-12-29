@@ -7,32 +7,20 @@
 // Hak narzędzi `window.__gra.slonce`: stan(), ustaw({ wariant, blask, barwa, smugi, bezBlasku }) — wariant, blask, barwa i smugi przez rejestr (jak
 // z panelu), `bezBlasku` tylko dla pomiarów (nie wybór gracza).
 // ============================================================
-import { SLONCE_STAN, ustawSlonce } from '../../3d/slonce/slonceWybory.js';
-import { WPISY_PRZELACZNIKOW_SLONCA } from './przelaczniki.js';
-
-const ID = { wariant: 'slonce', blask: 'slonceBlask', barwa: 'slonceBarwa', smugi: 'slonceSmugi' };
-
+import { SLONCE_DOMYSLNE, SLONCE_STAN, ustawSlonce } from '../../3d/slonce/slonceWybory.js';
 export const modulSlonca = {
   nazwa: 'slonce',
-  rejestr: null,
-
-  async start(ctx) {
-    const R = ctx.przelaczniki;
-    this.rejestr = R && typeof R.dodaj === 'function' ? R : null;
-    if (!this.rejestr) return;
-    try {
-      for (const w of WPISY_PRZELACZNIKOW_SLONCA) w.przyZmianie(R.ma?.(w.id) ? R.wartosc(w.id) : R.dodaj(w));
-    } catch (e) { ctx.zglos?.(`słońce: przełączniki — ${e?.stack || e}`); }
+  start() {
+    ustawSlonce(SLONCE_DOMYSLNE);
   },
 
   hak() {
-    const m = this;
     return {
-      stan: () => ({ wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa, smugi: SLONCE_STAN.smugi, bezBlasku: SLONCE_STAN.bezBlasku, przelaczniki: !!m.rejestr }),
+      stan: () => ({ wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa, smugi: SLONCE_STAN.smugi, bezBlasku: SLONCE_STAN.bezBlasku, przelaczniki: false }),
       ustaw(o = {}) {
         for (const k of ['wariant', 'blask', 'barwa', 'smugi']) {
           if (o[k] === undefined) continue;
-          if (m.rejestr?.ma?.(ID[k])) m.rejestr.ustaw(ID[k], o[k]); else ustawSlonce({ [k]: o[k] });
+          ustawSlonce({ [k]: o[k] });
         }
         if (typeof o.bezBlasku === 'boolean') ustawSlonce({ bezBlasku: o.bezBlasku });
         return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa, smugi: SLONCE_STAN.smugi, bezBlasku: SLONCE_STAN.bezBlasku };

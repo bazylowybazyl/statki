@@ -1,4 +1,5 @@
 // node --test tests/terraNovaGrunt.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

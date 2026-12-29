@@ -16,6 +16,9 @@
 //    tam, gdzie nawierzchnia schodzi `przeswit` pod grunt, w otworze ciemna zasłona (ciemny wlot bez względu na słońce);
 //    dziura w terenie nad wykopem (`wykopyStanu`, `wytnijWykopy`).
 // Część tunelu pod ziemią rysuje się też (nawierzchnia), ale zasłania ją teren.
+//
+// PRAWDZIWY TEREN (`teren` — `TerenPlanety`): kawałki mają wysokość bezwzględną. Jezdnia idzie prosto między węzłami
+// (wysokość miasta w węźle + `w.z`), a wszystko, co sięga gruntu, liczy się od terenu pod mostem (`gruntPod`).
 import { gruntMiasta, KAWALEK } from '../cityPlan/grunt/gruntMiasta.js';
 import { Bufor } from '../cityPlan/grunt/bufor.js';
 import { WYS, R as RODZ } from '../cityPlan/grunt/przekroje.js';
@@ -102,10 +105,24 @@ function lancuchySkladowej(stan, ids) {
   return out;
 }
 
-/** Wysokość osi: najbliższa krawędź składowej (kratka 100 m). Zwraca f(x, y) → { z, d, w }. */
-function polewysokosci(stan, ids) {
+/** Grunt pod mostem [m]: teren, a w wodzie dno, którego filary sięgają zawsze (lustro − 6 m). */
+function gruntPod(teren) {
+  if (!teren) return () => 0;
+  return (x, y) => { const q = teren.punkt(x, y); return q.z - 6 * Math.max(0, Math.min(1, (6 - q.woda) / 12)); };
+}
+/** Tyle ściany i filary wchodzą w prawdziwy grunt [m] — między próbkami terenu nie widać szpary. */
+const W_GRUNT = 2.5;
+
+/** Na tylu metrach od styku z drogą jezdnia mostu przechodzi z gruntu po robotach w swoją prostą. */
+const STYK = 14;
+/**
+ * Wysokość osi: najbliższa krawędź składowej (kratka 100 m), `baza(x, y)` — wysokość miasta w węźle, `grunt(x, y)` — wysokość, na
+ * której leży droga po drugiej stronie styku (bez niej na styku zostaje próg paru centymetrów). Zwraca f(x, y) → { z, d, w }.
+ */
+function polewysokosci(stan, ids, baza = null, grunt = null) {
   const W = stan.wezly, K = stan.krawedzie, bok = 100, kr = new Map();
-  const seg = ids.map((i) => { const k = K[i], A = W[k.a], B = W[k.b]; return { ax: A.x, ay: A.y, az: zW(A), bx: B.x, by: B.y, bz: zW(B), w: polSzerokosci(k.klasa) }; });
+  const zB = (w) => zW(w) + (baza ? baza(w.x, w.y) : 0);
+  const seg = ids.map((i) => { const k = K[i], A = W[k.a], B = W[k.b]; return { ax: A.x, ay: A.y, az: zB(A), bx: B.x, by: B.y, bz: zB(B), w: polSzerokosci(k.klasa), L: Math.hypot(B.x - A.x, B.y - A.y), naA: !!grunt && !zW(A), naB: !!grunt && !zW(B) }; });
   seg.forEach((s, j) => {
     const Z = s.w + 4;
     for (let cx = Math.floor((Math.min(s.ax, s.bx) - Z) / bok); cx <= Math.floor((Math.max(s.ax, s.bx) + Z) / bok); cx++) for (let cy = Math.floor((Math.min(s.ay, s.by) - Z) / bok); cy <= Math.floor((Math.max(s.ay, s.by) + Z) / bok); cy++) {
@@ -116,6 +133,7 @@ function polewysokosci(stan, ids) {
   return (x, y) => {
     wynik.z = 0; wynik.d = Infinity; wynik.w = 0;
     const l = kr.get(`${Math.floor(x / bok)},${Math.floor(y / bok)}`);
+    let odA = STYK, odB = STYK;
     if (!l) return wynik;
     for (const j of l) {
       const s = seg[j], dx = s.bx - s.ax, dy = s.by - s.ay, L2 = dx * dx + dy * dy;
@@ -124,8 +142,10 @@ function polewysokosci(stan, ids) {
       const qx = s.ax + dx * t - x, qy = s.ay + dy * t - y, d = Math.sqrt(qx * qx + qy * qy);
       // przy równych odległościach (skrzyżowanie, wspólny węzeł) — wyższa krawędź
       const z = s.az + (s.bz - s.az) * t;
-      if (d < wynik.d - 1e-6 || (d < wynik.d + 1e-6 && z > wynik.z)) { wynik.d = d; wynik.z = z; wynik.w = s.w; }
+      if (d < wynik.d - 1e-6 || (d < wynik.d + 1e-6 && z > wynik.z)) { wynik.d = d; wynik.z = z; wynik.w = s.w; if (grunt) { odA = s.naA ? t * s.L : STYK; odB = s.naB ? (1 - t) * s.L : STYK; } }
     }
+    const od = Math.min(odA, odB) / STYK;
+    if (od < 1) wynik.z += (grunt(x, y) - wynik.z) * (1 - od * od * (3 - 2 * od));
     return wynik;
   };
 }
@@ -161,7 +181,7 @@ class Pakiet {
  * Nawierzchnia z `gruntMiasta` podniesiona: każdy wierzchołek + wysokość osi pod nim; trójkąty dalej od osi niż pół
  * pasa + 1,5 m odpadają (plac cytadeli i inne dodatki planu); trójkąt wyżej niż 0,3 m — warstwa „estakady”.
  */
-function podnies(kawalki, wys, P) {
+function podnies(kawalki, wys, P, dno = null) {
   for (const k of kawalki) {
     const n = k.pozycje.length / 3;
     const hz = new Float32Array(n), dd = new Float32Array(n), ww = new Float32Array(n);
@@ -172,7 +192,7 @@ function podnies(kawalki, wys, P) {
       const cx = (k.pozycje[3 * a] + k.pozycje[3 * b] + k.pozycje[3 * c]) / 3 + k.ox, cy = (k.pozycje[3 * a + 1] + k.pozycje[3 * b + 1] + k.pozycje[3 * c + 1]) / 3 + k.oy;
       const r = wys(cx, cy);
       if (r.d > r.w + 1.5) continue;
-      const warstwa = Math.max(hz[a], hz[b], hz[c]) > 0.3 ? 'estakady' : 'grunt';
+      const warstwa = dno || Math.max(hz[a], hz[b], hz[c]) > 0.3 ? 'estakady' : 'grunt';
       const D = P.kawalek(warstwa, k.ix, k.iy), mapa = mapy[warstwa];
       for (const v of [a, b, c]) {
         if (mapa[v] < 0) {
@@ -204,6 +224,15 @@ function punktL(p, s) {
   }
   return [p[0][0], p[0][1], p[0][2], 1, 0];
 }
+/** Łamana [x, y, …] z punktami co najwyżej `co` m. */
+function zageszczony(p, co) {
+  const out = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const A = p[i - 1], B = p[i], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / co));
+    for (let k = 1; k <= n; k++) out.push([A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n]);
+  }
+  return out;
+}
 const dlL = (p) => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
 /** Parametry łamanej, w których wysokość przecina `z` (rosnąco): [{ s, w górę }]. */
 function przejsciaWysokosci(p, z) {
@@ -219,13 +248,14 @@ function przejsciaWysokosci(p, z) {
 }
 
 /**
- * Obraz składowej `sk` (`skladowePoziomow`): { kawalki, liczby }. `R` — zasięg planu (jak strona).
+ * Obraz składowej `sk` (`skladowePoziomow`): { kawalki, liczby }. `R` — zasięg planu (jak strona), `wysokosc(x, y)` — grunt
+ * miasta po robotach (tylko z `teren`): jezdnia mostu styka się na niej z drogą.
  */
-export function obrazSkladowej(stan, sk, { R = 8000 } = {}) {
+export function obrazSkladowej(stan, sk, { R = 8000, teren = null, wysokosc = null } = {}) {
   const grupy = grupyRysunku(stan, sk.krawedzie);
   const kawalki = [], liczby = { filary: 0, przyczolki: 0, portale: 0, mury: 0, bariery: 0, trojkaty: 0, grupy: grupy.length };
   for (const ids of grupy) {
-    const o = obrazGrupy(stan, ids, sk.krawedzie, { R });
+    const o = obrazGrupy(stan, ids, sk.krawedzie, { R, teren, wysokosc });
     kawalki.push(...o.kawalki);
     for (const k of Object.keys(o.liczby)) liczby[k] += o.liczby[k];
   }
@@ -281,7 +311,7 @@ export function grupyRysunku(stan, ids) {
 }
 
 /** Obraz grupy rysunku `ids` składowej `wszystkie` (styk z inną grupą składowej — płaskie ucięcie). */
-function obrazGrupy(stan, ids, wszystkie, { R }) {
+function obrazGrupy(stan, ids, wszystkie, { R, teren = null, wysokosc = null }) {
   const V = widokPoziomow(stan);
   let wezlyG = V.wezly;
   if (ids.length !== wszystkie.length) {
@@ -298,12 +328,14 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
   const plan = planGruntu(null, { R, okno, przejscia, ronda: [], stan: sub });
   const g = gruntMiasta(plan, { okno, bezTerenu: true });
   const d = dodatkiDrog(sub, { okno, przejscia, ronda: [] });
-  const wys = polewysokosci(stan, ids);
+  const wys = polewysokosci(stan, ids, teren?.baza, teren ? wysokosc : null), dno = gruntPod(teren), wGrunt = teren ? W_GRUNT : 0;
   const P = new Pakiet();
-  podnies([...g.kawalki, ...d.kawalki], wys, P);
+  podnies([...g.kawalki, ...d.kawalki], wys, P, teren);
   const B = new Bufor(KAWALEK);
   const liczby = { filary: 0, przyczolki: 0, portale: 0, mury: 0, bariery: 0 };
   const lanc = lancuchySkladowej(stan, ids);
+  // na terenie łańcuch ma punkty co 6 m, a jego wysokość liczy się od gruntu pod nim
+  if (teren) for (const l of lanc) l.p = zageszczony(l.p, 6).map(([x, y]) => [x, y, wys(x, y).z - dno(x, y)]);
   const { nasyp, plyta, skrajnia, przeswit, rozstawFilarow } = POZIOMY;
 
   // — obrys sumy pasów: lico, nasyp, bariera, mury wykopu
@@ -312,7 +344,7 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
     ksztalt = lanc.length === 1 ? pas(lanc[0].p.map((q) => [q[0], q[1]]), lanc[0].w) : suma(...lanc.map((l) => pas(l.p.map((q) => [q[0], q[1]]), l.w)));
     pier = naWielokaty(ksztalt, { tol: 0.1 });
   } catch { pier = []; }
-  const hPkt = (x, y) => wys(x, y).z;
+  const zPkt = (x, y) => wys(x, y).z, hPkt = teren ? (x, y) => zPkt(x, y) - dno(x, y) : zPkt;
   for (const ring of pier) {
     const p = ring.p;
     for (let i = 0; i < p.length; i++) {
@@ -323,11 +355,11 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
       while (stos.length) {
         const [ax, ay, ha, bx, by, hb, g] = stos.pop();
         const mx = (ax + bx) / 2, my = (ay + by) / 2, hm = hPkt(mx, my);
-        if (g < 10 && Math.hypot(bx - ax, by - ay) > 2 && Math.abs(hm - (ha + hb) / 2) > 0.04) {
+        if (g < 10 && Math.hypot(bx - ax, by - ay) > (teren ? 5 : 2) && Math.abs(hm - (ha + hb) / 2) > (teren ? 0.4 : 0.04)) {
           stos.push([mx, my, hm, bx, by, hb, g + 1], [ax, ay, ha, mx, my, hm, g + 1]);
           continue;
         }
-        sciankaObrysu(B, ax, ay, ha, bx, by, hb, liczby);
+        sciankaObrysu(B, ax, ay, ha, bx, by, hb, liczby, teren ? zPkt(ax, ay) - ha : 0, teren ? zPkt(bx, by) - hb : 0, wGrunt);
       }
     }
   }
@@ -338,8 +370,9 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
       for (let t = 0; t < tr.indeksy.length; t += 3) {
         const v = [tr.indeksy[t], tr.indeksy[t + 1], tr.indeksy[t + 2]].map((j) => [tr.pozycje[2 * j], tr.pozycje[2 * j + 1]]);
         // duże trójkąty — podział na mniejsze (wysokość osi zmienia się wzdłuż drogi)
-        for (const [T, h] of podzielTrojkat(v, hPkt, nasyp)) {
-          if (Math.min(...h) < nasyp) continue;
+        for (const [T, h0] of podzielTrojkat(v, hPkt, nasyp, teren ? 12 : 3)) {
+          if (Math.min(...h0) < nasyp) continue;
+          const h = teren ? T.map((q) => zPkt(q[0], q[1])) : h0;
           B.zacznij('estakady', T[0][0], T[0][1]).pedzel(RODZ.beton);
           const i = T.map((q, k) => B.v(q[0], q[1], h[k] - plyta, 0, 0, -1));
           B.t(i[0], i[1], i[2]);
@@ -357,8 +390,9 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
       const dx = Bw.x - A.x, dy = Bw.y - A.y, L2 = dx * dx + dy * dy;
       let t = L2 > 0 ? ((x - A.x) * dx + (y - A.y) * dy) / L2 : 0;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const z = zW(A) + (zW(Bw) - zW(A)) * t;
-      if (z > zG - 0.5 || z < -przeswit) continue;          // tylko drogi niżej (grunt, niższy most, wykop)
+      const px = A.x + dx * t, py = A.y + dy * t;
+      const z = !teren ? zW(A) + (zW(Bw) - zW(A)) * t : Rk[i] ? teren.baza(A.x, A.y) + zW(A) + (teren.baza(Bw.x, Bw.y) + zW(Bw) - teren.baza(A.x, A.y) - zW(A)) * t : teren.baza(px, py);
+      if (z > zG - 0.5 || (!teren && z < -przeswit)) continue;          // tylko drogi niżej (grunt, niższy most, wykop)
       if (Math.hypot(A.x + dx * t - x, A.y + dy * t - y) < polSzerokosci(k.klasa) + zapas) return true;
     }
     return false;
@@ -369,20 +403,22 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
     const nk = Math.max(1, Math.round(L / rozstawFilarow));
     for (let k = 0; k < nk; k++) {
       const [x, y, z, ux, uy] = punktL(l.p, ((k + 0.5) * L) / nk);
-      if (z - plyta < 1.2 || (c && odlCokolu(c, x, y) < 8) || naJezdni(x, y, z, 2.5)) continue;
+      const g = teren ? dno(x, y) : 0;
+      if (z - plyta < 1.2 || (c && odlCokolu(c, x, y) < 8) || naJezdni(x, y, z + g, 2.5)) continue;
       // podpora: rygiel pod płytą w poprzek i słupy (1 — dojazd, 2 — przy licach, 3 — z pasem środkowym); słupy przy
       // licach widać spod płyty przy kamerze pochylonej (czytelność wysokości z daleka)
-      const zP = z - plyta + 0.05, nx = -uy, ny = ux, odL = l.w - 2.4;
+      const zP = z + g - plyta + 0.05, nx = -uy, ny = ux, odL = l.w - 2.4;
       B.zacznij('estakady', x, y).pedzel(RODZ.sciana);
       B.pudlo(x, y, zP - 1.0, zP, ux, uy, 1.2, l.w - 0.6);
       const slupy = l.w < 9 ? [0] : l.w < 20 ? [-odL, odL] : [-odL, 0, odL];
-      for (const o of slupy) B.pudlo(x + nx * o, y + ny * o, 0, zP - 1.0 + 0.02, ux, uy, 1.1, 1.1);
+      for (const o of slupy) B.pudlo(x + nx * o, y + ny * o, g - wGrunt, zP - 1.0 + 0.02, ux, uy, 1.1, 1.1);
       liczby.filary++;
     }
     for (const pr of przejsciaWysokosci(l.p, nasyp)) {
       const [x, y, , ux, uy] = punktL(l.p, pr.s);
       B.zacznij('estakady', x, y).pedzel(RODZ.sciana);
-      B.pudlo(x, y, 0, nasyp - plyta + 0.05, ux, uy, 1.0, l.w - 0.05);
+      const g = teren ? dno(x, y) : 0;
+      B.pudlo(x, y, g - wGrunt, g + nasyp - plyta + 0.05, ux, uy, 1.0, l.w - 0.05);
       liczby.przyczolki++;
     }
     // wolny koniec w górze
@@ -391,7 +427,8 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
       if (st !== 1 || q[2] - plyta < 1.2) continue;
       const o = l.p[j === 0 ? 1 : j - 1], Lq = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1;
       B.zacznij('estakady', q[0], q[1]).pedzel(RODZ.sciana);
-      B.pudlo(q[0], q[1], 0, q[2] - plyta + 0.05, (q[0] - o[0]) / Lq, (q[1] - o[1]) / Lq, 1.6, l.w);
+      const g = teren ? dno(q[0], q[1]) : 0;
+      B.pudlo(q[0], q[1], g - wGrunt, g + q[2] - plyta + 0.05, (q[0] - o[0]) / Lq, (q[1] - o[1]) / Lq, 1.6, l.w);
       liczby.filary++;
     }
     // portale: nawierzchnia schodzi `przeswit` pod grunt
@@ -425,7 +462,7 @@ function obrazGrupy(stan, ids, wszystkie, { R }) {
  * liniowa na trójkącie (styk pochylni z płytą, skrzyżowanie) albo przecina próg `prog` (nasyp / płyta). Zwraca
  * [[trójkąt, wysokości wierzchołków]].
  */
-function podzielTrojkat(v, hf, prog) {
+function podzielTrojkat(v, hf, prog, najkrotszy = 3) {
   const out = [], stos = [[v, v.map((q) => hf(q[0], q[1])), 0]];
   while (stos.length) {
     const [T, h, g] = stos.pop();
@@ -436,7 +473,7 @@ function podzielTrojkat(v, hf, prog) {
     const sr = hf((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3);
     const nieliniowy = Math.abs(hm - (ha + hb) / 2) > 0.05 || Math.abs(sr - (ha + hb + hc) / 3) > 0.05;
     const prog2 = Math.min(ha, hb, hc) < prog && Math.max(ha, hb, hc) >= prog;
-    if (g >= 14 || d[k] < 3 || !(nieliniowy || prog2) || out.length > 20000) { out.push([T, h]); continue; }
+    if (g >= 14 || d[k] < najkrotszy || !(nieliniowy || prog2) || out.length > 20000) { out.push([T, h]); continue; }
     stos.push([[a, m, c], [ha, hm, hc], g + 1], [[m, b, c], [hm, hb, hc], g + 1]);
   }
   return out;
@@ -444,16 +481,19 @@ function podzielTrojkat(v, hf, prog) {
 
 /**
  * Ścianka obrysu (A → B, wnętrze drogi po lewej) przy wysokościach nawierzchni hA, hB: nad gruntem — lico płyty albo
- * nasypu z barierą, pod gruntem do portalu — mur oporowy wykopu z attyką; odcinek przecinający 0 dzielony.
+ * nasypu z barierą, pod gruntem do portalu — mur oporowy wykopu z attyką; odcinek przecinający 0 dzielony. `gA`, `gB` —
+ * wysokość gruntu na końcach (wysokości nawierzchni są nad nim), `wGrunt` — ile ściana wchodzi w grunt.
  */
-function sciankaObrysu(B, ax, ay, hA, bx, by, hB, liczby) {
+function sciankaObrysu(B, ax, ay, hA, bx, by, hB, liczby, gA = 0, gB = 0, wGrunt = 0) {
+  // na prawdziwym terenie wykop przy przyczółku robi grunt planety (`nasypyMostu` w `terenBudowy.js`), muru nie ma
+  if (wGrunt && hA < 0.05 && hB < 0.05) return;
   const { nasyp, plyta, przeswit, bariera, dzwigar } = POZIOMY;
   // podział przy gruncie (lico / mur, pas ± 5 cm bez ścian), na progu bariery (0,3 m), nasypu (płyta na filarach)
   // i portalu (mur / tunel pod ziemią) — każdy kawałek ma jeden rodzaj ściany
   for (const zc of [0.05, 0.3, nasyp, -0.05, -przeswit]) {
     if ((hA > zc) !== (hB > zc) && Math.abs(hA - hB) > 1e-6) {
-      const u = (hA - zc) / (hA - hB), mx = ax + (bx - ax) * u, my = ay + (by - ay) * u;
-      if (u > 0.01 && u < 0.99) { sciankaObrysu(B, ax, ay, hA, mx, my, zc, liczby); sciankaObrysu(B, mx, my, zc, bx, by, hB, liczby); return; }
+      const u = (hA - zc) / (hA - hB), mx = ax + (bx - ax) * u, my = ay + (by - ay) * u, gM = gA + (gB - gA) * u;
+      if (u > 0.01 && u < 0.99) { sciankaObrysu(B, ax, ay, hA, mx, my, zc, liczby, gA, gM, wGrunt); sciankaObrysu(B, mx, my, zc, bx, by, hB, liczby, gM, gB, wGrunt); return; }
     }
   }
   const L = Math.hypot(bx - ax, by - ay);
@@ -461,11 +501,11 @@ function sciankaObrysu(B, ax, ay, hA, bx, by, hB, liczby) {
   const nx = -(by - ay) / L, ny = (bx - ax) / L;      // w głąb drogi (lewo)
   const mx = (ax + bx) / 2, my = (ay + by) / 2;
   if (hA >= 0.05 && hB >= 0.05) {
-    const tA = hA + WYS.chodnik, tB = hB + WYS.chodnik;
+    const tA = gA + hA + WYS.chodnik, tB = gB + hB + WYS.chodnik;
     const naFilarach = Math.min(hA, hB) >= nasyp - 1e-6;      // kawałek nad progiem nasypu (podział wyżej)
     // lico ciemne (albedo asfaltu — materiał gruntu nie ma ciemniejszego betonu) z dźwigarem krawędziowym `dzwigar` m pod płytą — z daleka ciemny pas pod jasną barierą czyta
     // się jako wysokość; nasyp w murach — jaśniejszy beton do gruntu
-    const dA = naFilarach ? hA - plyta - dzwigar : 0, dB = naFilarach ? hB - plyta - dzwigar : 0;
+    const dA = naFilarach ? gA + hA - plyta - dzwigar : gA - wGrunt, dB = naFilarach ? gB + hB - plyta - dzwigar : gB - wGrunt;
     B.zacznij('estakady', mx, my).pedzel(naFilarach ? RODZ.jezdnia : RODZ.beton);
     B.sciana(ax, ay, bx, by, dA, tA, dB, tB, -1);
     // bariera: lico zewnętrzne, wewnętrzne (0,35 m w głąb) i wierzch

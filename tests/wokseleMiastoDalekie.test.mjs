@@ -1,4 +1,5 @@
 // Miasto dalekie, tier 0 (dema/woksele-zawalenia/miastoDalekie.js, plan LOD § 4): plan M3 i WGSL w Node, bez GPU.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

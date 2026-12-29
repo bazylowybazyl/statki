@@ -20,14 +20,14 @@ import { startPrzyRingu } from '../stocznia/stanStoczni.js';
 import { przelaczTryb } from '../kamera.js';
 import { KAMERA_TORU, kadrStartuToru, stanKadru, utworzKadrToru, zerujKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
-import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
+import { SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
 import { CELE_Z_B, czemuNie, nazwaMiejsca, opisKolei, tekstDrogi, tekstOdmowy, zaDuzyOkret, zdanie, zmianaCeluNaStacji } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
 import { utworzNapisPrzejazdu } from './napisPrzejazdu.js';
 import { barwyOkretu, ustawBarwy } from './wyglad.js';
 import { pilnujStrefy, utworzStrefyToru } from './strefyToru.js';
 import { miejsceZnacznika, naEkranie, utworzZnacznik } from './znacznik.js';
-import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony, trasaToru, zblizenieDoku } from './stanToru.js';
+import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, trasaToru, zblizenieDoku } from './stanToru.js';
 
 const DEG = Math.PI / 180, OPIS_MS = 100;
 /** Opis zestawu jest potrzebny przed rozkazem trasy: z niego wynika, jak nisko leży okręt. Same siatki wczytują się po starcie. */
@@ -55,7 +55,7 @@ export const modulToru = {
     this.napisT = -1e9; this.kursP = NaN; this.znacznik = this.odmowa = null; this.czasy = new Map(); this.wsiada = true; this.celZlecony = false; this.naTablicy = null; this.eByl = false; this.maszty = '';
     this.M = { s: 0, bok: 0, z: 0, zwrot: 1, kat: 0 }; this.Z = { jest: false, s: 0, bok: 0, z: 0, nazwa: '', odl: 0, wolno: false }; this.zE = { x: 0, y: 0, kraw: false, kat: 0 }; this.zP = {}; this.zC = { x: 0, y: 0, kraw: false, kat: 0 }; this.tekstOdl = ''; this.celStacji = this.naped = null;
     const uklad = modulStoczni.uklad, orbita = uklad?.droga?.orbita, grupa = modulStoczni.obraz?.grupa;
-    if (!torWlaczony(ctx.przelaczniki) || !orbita?.przerwa || !grupa) return;
+    if (!orbita?.przerwa || !grupa) return;
     this.rozjazdy = !!orbita.tunelA;      // rozjazdy i kolej w mieście A idą razem: `otworzPrzerwe`
     const plyta = this.plyta = wybierzPlatforme(await opisZestawu(this.rozjazdy), kadlubOkretu(ctx.fiz.gracz?.d)); ustawBarwy(barwyOkretu(MODELE_SZKIELETU[ctx.fiz.gracz?.d?.klucz]));
     const T = this.trasa = trasaToru(orbita, PRZESLO_STARTU), S = uklad.srodekRingu, p = T.poza(T.sStart, 0, 0, {});
@@ -69,8 +69,7 @@ export const modulToru = {
     if (ctx.kam.ring) ctx.kam.ring.tor = this.kadr;
     this.strefy = utworzStrefyToru();
     this.kadr.ped = this.ped; this.najblizej = this.kadr.najblizej;
-    const silaPedu = (v) => { this.ped.sila = SILA_PEDU[v] ?? 1; }, Pr = ctx.przelaczniki;
-    if (Pr?.dodaj && !Pr.ma?.(PRZELACZNIK_PEDU.id)) silaPedu(Pr.dodaj({ ...PRZELACZNIK_PEDU, przyZmianie: silaPedu }));
+    this.ped.sila = 1;
     ctx.tor = this;
 
     const w = await this.rozkaz('trasa', this.daneTrasy(orbita, PRZESLO_STARTU));
@@ -78,10 +77,15 @@ export const modulToru = {
     if (!w?.ok) { ctx.zglos?.(`tor: ${w?.powod ?? 'rdzeń nie przyjął trasy'}`); ctx.tor = null; return; }
     this.czasJazdy = { A: w.czas, B: T.powrot ? T.czasPrzejazdu(1 / 60, 'prosto', S_POWROTU, 'prosto') : w.czas };
     // Kto zamawia platformę: rodzaj okrętu i reputacja u Terra Novy (dziś z przełącznika próby).
-    const R = ctx.przelaczniki, d = ctx.fiz.gracz?.d, klasa = MODELE_SZKIELETU[d?.klucz]?.klasa;
-    const klient = (v) => { this.klient = klientKolei(klasa, v); return this.rozkaz('gracz', this.klient); };
-    this.okret = d?.nazwa ?? '';
+    const R = ctx.przelaczniki;
+    const klient = v => {
+      const d = ctx.fiz.gracz?.d;
+      this.okret = d?.nazwa ?? '';
+      this.klient = klientKolei(MODELE_SZKIELETU[d?.klucz]?.klasa, v);
+      return this.rozkaz('gracz', this.klient);
+    };
     await klient(R.dodaj && !R.ma(PRZELACZNIK_REPUTACJI.id) ? R.dodaj({ ...PRZELACZNIK_REPUTACJI, przyZmianie: klient }) : PRZELACZNIK_REPUTACJI.domyslna);
+    ctx.F.naZmianeOkretow?.push(co => { if (co === 'gracz') klient(R.wartosc(PRZELACZNIK_REPUTACJI.id)); });
     // Miejsce startu ustawia stocznia z listy; „Platforma” stawia okręt od razu na torze. Gra zaczęta przy innej planecie zostawia okręt tam.
     const lista = 'podejscieC';
     if (startPrzyRingu(ctx.uklad) && (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU)) await this.naStart();

@@ -1,4 +1,5 @@
 // Zestaw Palma Nova w Node: układ miasta na ringu, gotowe listy i materiał bez karty. Dla testów i `scripts/miastoB-podglad.mjs`.
+import '../tests/helpers/bezKarty.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -6,6 +6,14 @@
 // Panel „Wygląd” buduje się GENERYCZNIE z grup „Wzrost zabudowy” i „Widok” dawnego panelu oraz `#w-start` — przycisk
 // dopisany tam jutro pojawi się sam. Przełącznik „Interfejs: nowy / dawny (panel)” zapamiętany w localStorage.
 // Kompas i skala — z `__budowa.kompas()` (kurs widoku i px/m). Błąd tego modułu nie zatrzymuje strony (try / catch).
+import { utworzPanelBanku } from './bank.js';
+import { utworzPanelImprez } from './imprezy.js';
+import { utworzPanelPozarow } from './pozary.js';
+import { utworzPanelPodatkow } from './podatki.js';
+import { BUDOWLE, RODZAJE_BUDOWLI } from '../../../src/game/cityBuilder/budowleBudowy.js';
+import { menuBudowli, miejsceBudowli, kartyGrupy } from './menuBudowli.js';
+import { POLACZENIA } from '../../../src/game/cityBuilder/polaczeniaBudowy.js';
+import { MINIATURY } from './miniatury.js';
 import { liczbyMiasta } from '../../../src/game/cityBuilder/miastoBudowy.js';
 
 const KLUCZ_UI = 'budowa-miasta.interfejs';
@@ -30,7 +38,12 @@ const ZONES = [
   ['mieszkaniowa', 'Mieszkaniowa', '#3fae4a', 'house'], ['handlowa', 'Handlowa', '#4a78e8', 'shop'],
   ['przemyslowa', 'Przemysłowa', '#e8b03a', 'factory'], ['biurowa', 'Biurowa', '#9a52d8', 'office'], ['wyczysc', 'Wyczyść', '#8e998d', 'erase']
 ];
-const categories = ['Drogi', 'Strefy', 'Budowle', 'Buldożer', 'Cofnij'], categoryIcons = ['roads', 'zones', 'build', 'dozer', 'undo'];
+/** Kategorie paska (klawisze 1–5): drogi, strefy i menu budowli z `menuBudowli.js`. Buldożer (`TOOL_DOZER`) i Cofnij stoją po prawej. */
+const MENU = menuBudowli();
+const categories = ['Drogi', 'Strefy', ...MENU.map((k) => k.nazwa)], categoryIcons = ['roads', 'zones', ...MENU.map((k) => k.ikona)];
+const TOOL_DOZER = 9;
+/** Kategoria menu budowli otwartego narzędzia `i` albo null (drogi, strefy, buldożer, nic). */
+const menuTool = (i) => MENU[i - 2] || null;
 const SHAPES = [['prosta', 'Prosta', 'line'], ['luk', 'Łuk', 'arc'], ['krzywa', 'Krzywa', 'curve']];
 const RINGS = [['kolo', 'Koło', 'circle'], ['elipsa', 'Elipsa', 'ellipse']];
 
@@ -56,8 +69,8 @@ const SVG_DEFS = `<svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-
 <symbol id="ub-i-camera" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10"/></symbol>
 <symbol id="ub-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
 <symbol id="ub-i-moon" viewBox="0 0 24 24"><path d="M19.5 15A8 8 0 0 1 9 4.5 8.5 8.5 0 1 0 19.5 15Z"/></symbol>
-<symbol id="ub-i-left" viewBox="0 0 24 24"><path d="m7 4-4 4 5 3M3 8c5-4 16-2 17 4 1 4-3 7-8 7"/></symbol>
-<symbol id="ub-i-right" viewBox="0 0 24 24"><path d="m17 4 4 4-5 3m5-3C16 4 5 6 4 12c-1 4 3 7 8 7"/></symbol>
+<symbol id="ub-i-left" viewBox="0 0 24 24"><path d="M12 6.5c5 0 9 2.2 9 5.2s-4 5.3-9 5.3-9-2.3-9-5.3c0-1.5 1-2.8 2.6-3.8M2.5 7.200l3.3.6-.7 3.3M12 10v3.500"/></symbol>
+<symbol id="ub-i-right" viewBox="0 0 24 24"><path d="M12 6.500c-5 0-9 2.2-9 5.2s4 5.3 9 5.3 9-2.3 9-5.300c0-1.5-1-2.8-2.6-3.8M21.5 7.200l-3.3.6.7 3.3M12 10v3.500"/></symbol>
 <symbol id="ub-i-home" viewBox="0 0 24 24"><path d="m2 20 10-4 10 4M6 17v-6l4-2v6m0 0V6l3-4 2 5v9m2 1v-6l3 2v5"/></symbol>
 <symbol id="ub-i-house" viewBox="0 0 24 24"><path d="m2 11 10-8 10 8M5 9v12h14V9M10 21v-6h4v6"/></symbol>
 <symbol id="ub-i-shop" viewBox="0 0 24 24"><path d="M3 11 5 4h14l2 7M3 11q2 4 4 0 2 4 5 0 3 4 5 0 2 4 4 0M5 14v7h14v-7M9 21v-5h5v5"/></symbol>
@@ -65,6 +78,20 @@ const SVG_DEFS = `<svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-
 <symbol id="ub-i-office" viewBox="0 0 24 24"><path d="M4 21h16M6 21V5l11-3v19M9 8h1m3-1h1m-5 5h1m3-1h1m-5 5h1m3-1h1"/></symbol>
 <symbol id="ub-i-erase" viewBox="0 0 24 24"><path d="m3 14 9-10 9 8-9 9H9Zm5-5 9 8m-5 4h10"/></symbol>
 <symbol id="ub-i-power" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7Z"/></symbol>
+<symbol id="ub-i-services" viewBox="0 0 24 24"><path d="M6.5 3 4 7.5h3L5.5 11M17.5 3c2 2.5 3 3.8 3 5.2a3 3 0 0 1-6 0c0-1.400 1-2.7 3-5.2ZM6.5 14v7M3 17.5h7"/><path d="m17.5 13.5 3.5 1.3v2.7c0 2-1.400 3.2-3.5 4-2.100-.8-3.5-2-3.5-4v-2.7Z"/></symbol>
+<symbol id="ub-i-water" viewBox="0 0 24 24"><path d="M12 3c4 5 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2-6 6-11Zm-2.8 11.5a3 3 0 0 0 2.8 2.8"/></symbol>
+<symbol id="ub-i-health" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z"/></symbol>
+<symbol id="ub-i-police" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5-3 8.5-8 11-5-2.5-8-6-8-11V5Z"/><path d="m12 7 1.5 3 3.3.5-2.400 2.3.6 3.2-3-1.5-3 1.5.6-3.2L7.2 10.5l3.3-.5Z"/></symbol>
+<symbol id="ub-i-fire" viewBox="0 0 24 24"><path d="M12 2c.5 4 6 6.5 6 12a6 6 0 0 1-12 0c0-2.5 1.2-4 2.5-5.5.3 1.8 1 2.8 2 3.3C10 8 10.5 5 12 2Zm0 18a2.5 2.5 0 0 1-2.5-2.5c0-1.5 1.2-2.3 2.5-4 1.3 1.7 2.5 2.5 2.5 4A2.5 2.5 0 0 1 12 20Z"/></symbol>
+<symbol id="ub-i-school" viewBox="0 0 24 24"><path d="M2 9 12 4l10 5-10 5Zm4 2v5c3 3 9 3 12 0v-5m4-2v6"/></symbol>
+<symbol id="ub-i-hall" viewBox="0 0 24 24"><path d="M3 9 12 3l9 6ZM5 9v9m4.7-9v9m4.6-9v9M19 9v9M3 18h18M2 21h20"/></symbol>
+<symbol id="ub-i-transport" viewBox="0 0 24 24"><path d="M12 2c3 2.5 4 5.5 4 9v5H8v-5c0-3.5 1-6.5 4-9Zm-4 9-4 4v4l4-2m8-6 4 4v4l-4-2M12 7v3m-2 9v2m4-2v2"/></symbol>
+<symbol id="ub-i-fun" viewBox="0 0 24 24"><circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="1.5"/><path d="M12 3v5.5m0 3V17M5 10h5.5m3 0H19M7 5l4 4m2 2 4 4M17 5l-4 4m-2 2-4 4m4-3.5L8 21m5-9.5L16 21M6 21h12"/></symbol>
+<symbol id="ub-i-park" viewBox="0 0 24 24"><path d="M9 3a5 5 0 0 1 4.8 6.3A4 4 0 0 1 12 16H7A4.5 4.5 0 0 1 4.5 7.8 5 5 0 0 1 9 3Zm0 7v11m0-7 2.5-2.5M15 21v-5m-2 0h8m-1 0v5M3 21h19"/></symbol>
+<symbol id="ub-i-coaster" viewBox="0 0 24 24"><path d="M2 8c3 0 4 10 8 10 3 0 5-2.3 5-5.5S13.5 7 11.5 7 8 9 8 12c0 4 5 6 14 4M4 12v9m6-3v3m6-4.5V21m5-5v5"/></symbol>
+<symbol id="ub-i-stadium" viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="10" ry="5"/><ellipse cx="12" cy="9" rx="5" ry="2"/><path d="M2 9v6c0 2.8 4.5 5 10 5s10-2.2 10-5V9M7 13.3V19m10-5.7V19"/></symbol>
+<symbol id="ub-i-casino" viewBox="0 0 24 24"><rect x="2" y="9" width="12" height="12" rx="2"/><path d="m11 6 3-3.5a2 2 0 0 1 2.8-.2l5 4.3a2 2 0 0 1 .2 2.8L17 15M6 13h.01M10 17h.01M8 15h.01M16 7h.01"/></symbol>
+<symbol id="ub-i-hotel" viewBox="0 0 24 24"><path d="M2 5v15m0-4h20m0 4v-6a4 4 0 0 0-4-4h-7v6"/><circle cx="6.5" cy="12" r="2"/></symbol>
 <symbol id="ub-i-store" viewBox="0 0 24 24"><path d="M3 21V8l9-5 9 5v13ZM7 21V11h10v10M7 14h10M7 17h10"/></symbol>
 </defs></svg>`;
 
@@ -74,6 +101,8 @@ const HTML = `${SVG_DEFS}
     <svg viewBox="0 0 38 40" fill="none" aria-hidden="true"><path d="m19 2 16 9v18l-16 9-16-9V11Z" stroke="currentColor"/><path d="m9 27 10-19 10 19-10-5Z" fill="currentColor"/><path d="m19 13 1 8 5 3Z" fill="#33413b"/><path d="m12 30 7-3 7 3" stroke="currentColor"/></svg>
     <span class="wordmark">TERRA<br>NOVA</span>
   </div>
+  <span id="ub-zegar" data-tip="Dzień i godzina miasta"></span>
+  <button id="ub-ogien" data-pozary data-tip="Pokaż pożary i wozy straży" hidden></button>
 </header>
 <aside id="ub-appearance">
   <button id="ub-lookButton" class="dark" aria-expanded="false" aria-controls="ub-lookPanel">${icon('sliders')}Wygląd<svg class="ico chev" aria-hidden="true"><use href="#ub-i-chevron"/></svg></button>
@@ -108,7 +137,6 @@ const HTML = `${SVG_DEFS}
       </div>
     </div>
     <div id="ub-zonePanel" class="tray-page" inert><div class="tray-head"></div><div id="ub-zones" class="zone-grid" role="group" aria-label="Strefy"></div><p class="tray-note">klik - wylanie, przeciągnięcie - prostokąt</p></div>
-    <div id="ub-buildingPanel" class="tray-page" inert><div class="tray-head"></div><div id="ub-buildings" class="building-grid"></div></div>
   </section>
   <div id="ub-bar" class="dark">
     <button class="stat" data-info="0" aria-expanded="false" aria-controls="ub-infoPeople">${icon('people')}<span class="stat-label">Ludność</span><strong id="ub-ludnosc">—</strong></button>
@@ -118,6 +146,7 @@ const HTML = `${SVG_DEFS}
     <section id="ub-infoPeople" class="info" aria-label="Ludność — szczegóły" aria-hidden="true" inert></section>
     <section id="ub-infoCredits" class="info" aria-label="Kredyty — szczegóły" aria-hidden="true" inert></section>
     <section id="ub-infoDemand" class="info right" aria-label="Popyt — szczegóły" aria-hidden="true" inert></section>
+    <section id="ub-budynek" class="info right" aria-label="Wybrany budynek" aria-hidden="true" inert></section>
   </div>
 </main>
 <div id="ub-compass" aria-hidden="true">
@@ -221,7 +250,7 @@ function roadArt(cls) {
 }
 
 // ---------------------------------------------------------------------------------- stan paska i odczyt dawnego panelu
-const state = { tool: -1, toolsOpen: false, road: 1, zone: 0, info: -1, gotowa: false };
+const state = { grupa: null, tool: -1, toolsOpen: false, road: 1, zone: 0, info: -1, gotowa: false };
 const wl = (sel) => !!stary(sel)?.classList.contains('wl');
 /** Narzędzie strony z klas `.wl` dawnego panelu (źródło prawdy: `budowa-miasta.js`). */
 function narzedzieStrony() {
@@ -237,52 +266,65 @@ function narzedzieStrony() {
 const klik = (sel) => { const b = typeof sel === 'string' ? stary(sel) : sel; if (b && !b.disabled) b.click(); };
 const ksztaltStrony = () => stary('#g-ksztalt button[data-ksztalt].wl')?.dataset.ksztalt || state.ksztalt || 'prosta';
 const usingRoad = () => state.tool === 0 && state.toolsOpen;
-const nocStrony = () => (stary('#w-pora')?.textContent || '').trim() === 'Dzień';
+const nocStrony = () => { const b = stary('#w-pora'); return b?.dataset.noc ? b.dataset.noc === '1' : (b?.textContent || '').trim() === 'Dzień'; };
 
 function pressed(el, v) { el?.setAttribute('aria-pressed', String(!!v)); }
-/** Ikona budowli osobnej w tacy (rola z katalogu strony nie jest tu znana — po rodzaju). */
-const IKONY_BUDOWLI = { 'stacja-mediow': 'power', elektrownia: 'power', magazyn: 'store', komisariat: 'office', 'straz-pozarna': 'factory', szpital: 'house' };
+/** Ile pozycji ma grupa ze stroną: grupa z jedną budowlą od razu ją wybiera. */
+const maStrone = (g) => kartyGrupy(g).length > 1;
+const numer = (i) => (i < 9 ? `<kbd>${i + 1}</kbd>` : '');
+function kartaBudowli(r, i, ikona) {
+  const L = POLACZENIA[r];
+  if (L) return `<button class="building" data-poz="${i + 1}" data-bud="${r}" data-tip="${esc(`${L.nazwa}: ${r === 'linia' ? 'niesie prąd' : 'woda i ścieki'} do osiedla bez drogi do miasta. Pod ulicami już ${r === 'linia' ? 'jest' : 'są'}. Jedna niesie ${r === 'linia' ? `${grp(L.przepustowosc / 1000)} MW` : `${grp(L.przepustowosc)} m³ na dobę`}, utrzymanie ${grp(L.utrzymanieKm)} kr / mies. za km`)}"><span class="building-thumb">${MINIATURY[r] ? `<img src="${esc(MINIATURY[r])}" alt="" draggable="false">` : icon(ikona)}</span><span class="building-txt">${esc(L.nazwa)}<small>${grp(L.zaMetr)} kr / m</small></span>${numer(i)}</button>`;
+  const k = BUDOWLE[r], mini = MINIATURY[r];
+  return `<button class="building" data-poz="${i + 1}" data-bud="${esc(r)}" data-tip="${esc(`${k.nazwa}: ${k.opis}. Działka ${k.dl} × ${k.gl} m, utrzymanie ${grp(k.utrzymanie)} kr / mies.`)}"><span class="building-thumb">${mini ? `<img src="${esc(mini)}" alt="" draggable="false">` : icon(ikona)}</span><span class="building-txt">${esc(k.nazwa)}<small>${grp(k.koszt)} kr</small></span>${numer(i)}</button>`;
+}
 /**
- * Taca „Budowle”: przyciski budowli osobnych z dawnego panelu (`#g-budowle [data-budowla]` — strona tworzy je z katalogu
- * `BUDOWLE`); przed nimi — napis „wczytywanie”. Klik paska klika przycisk strony (jak strefy).
+ * Strony menu budowli: jedna na kategorię (usługi, rodzaje rozrywki albo od razu budowle) i jedna na grupę. Każda jest osobnym kawałkiem tacy, więc
+ * przejście między nimi to ta sama zmiana kształtu, co między drogami a ich narzędziami.
  */
-function budujBudowle() {
-  const el = $('ub-buildings'); if (!el) return;
-  const stare = [...(document.querySelectorAll('#g-budowle [data-budowla]') || [])];
-  if (!stare.length) { el.innerHTML = '<button class="building" disabled>Budowle — wczytywanie…</button>'; el.classList.remove('pelna'); return; }
-  el.classList.add('pelna');
-  el.innerHTML = stare.map((b) => {
-    const r = b.dataset.budowla, kw = (/([\d ]+) kr,/.exec(b.title) || [])[1];
-    return `<button class="building aktywna" data-bud="${esc(r)}" data-tip="${esc(b.title)}"><span class="building-icon">${icon(IKONY_BUDOWLI[r] || 'build')}</span><span class="building-txt">${esc(b.textContent.trim())}${kw ? `<small>${esc(kw.trim())} kr</small>` : ''}</span></button>`;
+function stronyMenu() {
+  const glowa = (ikona, nazwa, powrot) => `<div class="tray-head">${powrot ? `<button class="tray-back" data-back data-tip="Wróć: ${esc(powrot)}" data-key="Esc">${icon('chevron')}${esc(powrot)}<kbd>Esc</kbd></button><span class="tray-sep"></span>` : ''}${icon(ikona)}<h1>${esc(nazwa)}</h1><span class="head-rule"></span><button class="close" data-close data-tip="Zamknij menu"${powrot ? '' : ' data-key="Esc"'} aria-label="Zamknij menu">${powrot ? '' : '<kbd>Esc</kbd>'}${icon('close')}</button></div>`;
+  const budowle = (lista, ikona) => `<div class="building-row" role="group">${lista.map((r, i) => kartaBudowli(r, i, ikona)).join('')}</div>`;
+  return MENU.map((k, ki) => {
+    const strona = (id, tresc) => `<div id="${id}" class="tray-page" data-kat="${ki + 2}" inert>${tresc}</div>`;
+    if (!k.grupy) return strona(`ub-m-${k.klucz}`, glowa(k.ikona, k.nazwa) + budowle(k.budowle, k.ikona));
+    return strona(`ub-m-${k.klucz}`, `${glowa(k.ikona, k.nazwa)}<div class="group-row" role="group">${k.grupy.map((g, i) => {
+      const jedna = maStrone(g) ? null : BUDOWLE[g.budowle[0]];
+      return `<button class="group" data-poz="${i + 1}" data-grupa="${g.klucz}"${jedna ? ` data-bud="${esc(g.budowle[0])}" data-tip="${esc(`${jedna.nazwa}: ${jedna.opis}, ${grp(jedna.koszt)} kr`)}"` : ''}><span class="building-icon">${icon(g.ikona)}</span>${esc(g.nazwa)}${numer(i)}</button>`;
+    }).join('')}</div>`) + k.grupy.filter(maStrone).map((g) => strona(`ub-g-${g.klucz}`, glowa(g.ikona, g.nazwa, k.nazwa) + budowle(kartyGrupy(g), g.ikona))).join('');
   }).join('');
 }
 function makeUI(root) {
-  $('ub-toolbar').innerHTML = categories.map((n, i) => (i === 3 ? '<span class="toolbar-rule"></span>' : '') +
+  $('ub-tray').insertAdjacentHTML('beforeend', stronyMenu());
+  $('ub-toolbar').innerHTML = categories.map((n, i) => (i === 2 ? '<span class="toolbar-rule"></span>' : '') +
     `<button class="tool" data-tool="${i}" data-tip="${n}" data-key="${i + 1}" aria-keyshortcuts="${i + 1}">${icon(categoryIcons[i])}<span>${n}</span><kbd>${i + 1}</kbd></button>`).join('');
   for (const [i, t] of roadTypes.entries()) {
-    const b = document.createElement('button'); b.className = 'road-card'; b.dataset.road = i; b.dataset.tip = t.tip;
+    const b = document.createElement('button'); b.className = 'road-card'; b.dataset.road = i; b.dataset.poz = i + 1; b.dataset.tip = t.tip;
     if (!t.klasa) b.setAttribute('aria-disabled', 'true');
     b.append(roadArt(i), document.createTextNode(t.name));
-    if (!t.klasa) b.insertAdjacentHTML('beforeend', '<span class="soon">wkrótce</span>');
+    b.insertAdjacentHTML('beforeend', t.klasa ? numer(i) : '<span class="soon">wkrótce</span>');
     $('ub-classes').append(b);
   }
   $('ub-shapes').innerHTML = SHAPES.map(([k, n, ic]) => `<button data-shape="${k}">${icon(ic)}${n}</button>`).join('');
   $('ub-rings').innerHTML = RINGS.map(([k, n, ic]) => `<button data-ring="${k}" data-tip="${esc(stary(`[data-rondo="${k}"]`)?.title || n)}">${icon(ic)}${n}</button>`).join('');
-  for (const [id, i] of [['ub-zonePanel', 1], ['ub-buildingPanel', 2]]) {
+  for (const [id, i] of [['ub-zonePanel', 1]]) {
     $(id).querySelector('.tray-head').innerHTML = `${icon(categoryIcons[i])}<h1>${categories[i]}</h1><span class="head-rule"></span><button class="close" data-close data-tip="Zamknij tacę" data-key="Esc" aria-label="Zamknij tacę"><kbd>Esc</kbd>${icon('close')}</button>`;
   }
-  $('ub-zones').innerHTML = ZONES.map(([k, n, c, ic], i) => `<button class="zone" data-zone="${i}" style="--zone:${c}" data-tip="${esc(stary(`[data-strefa="${k}"]`)?.title || n)}"><span class="zone-icon">${icon(ic)}</span>${n}</button>`).join('');
-  budujBudowle();
-  $('ub-view').innerHTML = [['camera', 'Kamera: swobodna 3D / gry', 'K', '#w-kamera'], ['sun', 'Dzień / Noc', 'P', '#w-pora'], ['left', 'Obrót w lewo', 'Q', '#w-obrot-l'], ['right', 'Obrót w prawo', 'E', '#w-obrot-p'], ['home', 'Cytadela', 'Home', '#w-cytadela']]
+  $('ub-zones').innerHTML = ZONES.map(([k, n, c, ic], i) => `<button class="zone" data-poz="${i + 1}" data-zone="${i}" style="--zone:${c}" data-tip="${esc(stary(`[data-strefa="${k}"]`)?.title || n)}"><span class="zone-icon">${icon(ic)}</span>${n}${numer(i)}</button>`).join('');
+  // buldożer i cofnij: narzędzia do poprawek, bez numeru, obok sterowania kamerą
+  $('ub-view').innerHTML = `<button id="ub-dozer" class="view-btn dark" data-tool="${TOOL_DOZER}" data-tip="Buldożer: usuwa odcinek drogi albo budowlę" aria-label="Buldożer (B)" data-key="B">${icon('dozer')}<kbd>B</kbd></button><button id="ub-cofnij" class="view-btn dark" data-cofnij data-tip="Cofnij ostatnie polecenie" aria-label="Cofnij (Ctrl + Z)" data-key="Ctrl + Z">${icon('undo')}<kbd>^Z</kbd></button><span class="view-rule"></span>` + [['camera', 'Kamera: swobodna 3D / gry', 'K', '#w-kamera'], ['sun', 'Dzień / Noc', 'P', '#w-pora'], ['left', 'Obrót w lewo', 'Q', '#w-obrot-l'], ['right', 'Obrót w prawo', 'E', '#w-obrot-p'], ['home', 'Cytadela', 'Home', '#w-cytadela']]
     .map(([ic, label, key, sel], i) => `<button id="ub-v${i}" class="view-btn dark" data-view="${sel}" data-tip="${label}" aria-label="${label} (${key})" data-key="${key}">${icon(ic)}<kbd>${key}</kbd></button>`).join('');
   $('ub-hint').innerHTML = Array.from({ length: 2 }, () => '<div class="hint-copy"><i class="hint-dot"></i><span class="hint-body"><span class="hint-text"></span><span class="hint-msg"></span></span><span class="readout"></span></div>').join('');
   $('ub-meters').innerHTML = [['M', '#8fcb95', 'mieszkania'], ['H', '#89ade0', 'handel'], ['P', '#dfba73', 'przemysł']]
-    .map(([s, c, n]) => `<span class="meter" style="--value:0%;--color:${c}" data-tip="Popyt lokalny na ${n}: — (etap 3)"><i></i><b>${s}</b></span>`).join('');
+    .map(([s, c, n]) => `<span class="meter" style="--value:0%;--color:${c}" data-tip="Popyt lokalny na ${n}"><i></i><b>${s}</b></span>`).join('');
   root.classList.toggle('noc', nocStrony());
 }
 
 // ---------------------------------------------------------------------------------- podpowiedź (lustro #podpowiedz / #stan)
 let previousHint = '', hintIndex = 0;
+/** Komunikat (np. „budowa: Bank za 150 000 kr”) znika z podpowiedzi po `WIDAC_MS`, inaczej wisi do następnego polecenia. */
+const WIDAC_MS = 7000;
+let komunikat = '', komunikatOd = 0;
 function poziomStrony() {
   const t = (stary('#p-poziom')?.textContent || 'grunt').trim();
   const m = /^(.*?)\s*\((\d+)\s*m\)$/.exec(t);
@@ -297,17 +339,20 @@ function statusPaska() {
   }
   if (state.tool === 0) return 'Drogi';
   if (state.tool === 1) return ZONES[state.zone][1];
-  if (state.tool === 2) return stary('#g-budowle button.wl')?.textContent.trim() || 'Budowle';
-  if (state.tool === 3) return 'Buldożer';
+  if (menuTool(state.tool)) return stary('#g-budowle button.wl')?.textContent.trim() || grupaMenu()?.nazwa || categories[state.tool];
+  if (state.tool === TOOL_DOZER) return 'Buldożer';
   return wl('#w-kamera') ? 'Kamera swobodna 3D' : 'Kamera gry';
 }
 function hint() {
   let msg;
   if (state.tool === 0 && !state.toolsOpen) msg = 'Wybierz rodzaj drogi.';
-  else if (state.tool === 2) msg = narzedzieStrony() === 'budowla' ? (stary('#podpowiedz')?.textContent || '').trim() : 'Wybierz budowlę — usługi i media stawiasz frontem do drogi.';
+  else if (menuTool(state.tool)) msg = narzedzieStrony() === 'budowla' ? (stary('#podpowiedz')?.textContent || '').trim() : grupaMenu() ? window.__budowa?.siec?.() || 'Wybierz budowlę. Stawiasz ją frontem do drogi.' : menuTool(state.tool).pytanie;
   else if (state.tool === -1) msg = (stary('#podpowiedz')?.textContent || '').trim() || 'Wybierz narzędzie budowy lub przesuń mapę.';
   else msg = (stary('#podpowiedz')?.textContent || '').trim();
-  const stanEl = stary('#stan'), kom = (stanEl?.textContent || '').trim(), blad = !!stanEl?.querySelector('.blad');
+  const stanEl = stary('#stan'); let kom = [...(stanEl?.childNodes || [])].filter((e) => !e.classList?.contains('techniczne')).map((e) => e.textContent).join('').trim(), blad = !!stanEl?.querySelector('.blad');
+  const nr = `${stanEl?.dataset.nr}|${kom}`;
+  if (nr !== komunikat) { komunikat = nr; komunikatOd = performance.now(); if (kom) setTimeout(hint, WIDAC_MS + 50); }
+  if (!blad && performance.now() - komunikatOd > WIDAC_MS) kom = '';   // powód odmowy zostaje do następnego polecenia
   const status = statusPaska();
   const text = `${msg}|${kom}|${blad}|${status}`;
   if (text === previousHint) return;
@@ -328,9 +373,11 @@ function measureTray() {
   if (!currentPage) return;
   $('ub-tray').style.width = `${currentPage.offsetWidth}px`; $('ub-tray').style.height = `${currentPage.offsetHeight}px`;
 }
+/** Otwarta grupa menu budowli (drugi stopień) albo null. */
+const grupaMenu = () => (state.grupa && menuTool(state.tool)?.grupy?.find((g) => g.klucz === state.grupa)) || null;
 function syncTray() {
-  const tray = $('ub-tray'), open = state.tool >= 0 && state.tool <= 2;
-  const next = open ? $(state.tool === 0 ? (state.toolsOpen ? 'ub-roadTools' : 'ub-roadList') : state.tool === 1 ? 'ub-zonePanel' : 'ub-buildingPanel') : null;
+  const tray = $('ub-tray'), open = state.tool >= 0 && state.tool < categories.length;
+  const next = open ? $(state.tool === 0 ? (state.toolsOpen ? 'ub-roadTools' : 'ub-roadList') : state.tool === 1 ? 'ub-zonePanel' : grupaMenu() ? `ub-g-${state.grupa}` : `ub-m-${menuTool(state.tool).klucz}`) : null;
   if (usingRoad() && chipClass !== state.road) {
     const chip = $('ub-roadChip'); chipClass = state.road;
     chip.replaceChildren(roadArt(chipClass), document.createTextNode(roadTypes[chipClass].name));
@@ -345,10 +392,10 @@ function syncTray() {
     const active = panel === next;
     panel.classList.toggle('current', active); panel.inert = !active; panel.setAttribute('aria-hidden', String(!active));
   }
-  if (next) { tray.setAttribute('aria-label', usingRoad() ? 'Narzędzia drogi' : categories[state.tool]); measureTray(); }
+  if (next) { tray.setAttribute('aria-label', usingRoad() ? 'Narzędzia drogi' : grupaMenu()?.nazwa || categories[state.tool]); measureTray(); }
   else { tray.style.height = '0px'; if (old) tray.style.width = `${Math.round(old.offsetWidth * 0.85)}px`; }
   if (moveFocus) {
-    const target = next === null ? document.querySelector(`#ui-budowy [data-tool="${old.id === 'ub-zonePanel' ? 1 : old.id === 'ub-buildingPanel' ? 2 : 0}"]`)
+    const target = next === null ? document.querySelector(`#ui-budowy [data-tool="${old.id === 'ub-zonePanel' ? 1 : old.dataset.kat || 0}"]`)
       : next.id === 'ub-roadList' ? next.querySelector(`[data-road="${state.road}"]`) || next.querySelector('button') : next.querySelector('button:not(:disabled)');
     target?.focus({ preventScroll: true });
   }
@@ -362,36 +409,46 @@ function uzgodnij() {
   if (klasa) { const i = roadTypes.findIndex((t) => t.klasa === klasa); if (i >= 0) state.road = i; }
   const sz = stary('#g-ksztalt button[data-ksztalt].wl')?.dataset.ksztalt; if (sz) state.ksztalt = sz;
   const sf = stary('#g-strefa button.wl')?.dataset.strefa; if (sf) state.zone = Math.max(0, ZONES.findIndex((z) => z[0] === sf));
-  if (n === 'buldozer') state.tool = 3;
+  if (n === 'buldozer') state.tool = TOOL_DOZER;
   else if (n === 'droga' || n === 'klasa' || n === 'rondo') { state.tool = 0; state.toolsOpen = true; }
   else if (n === 'strefa') state.tool = 1;
-  else if (n === 'budowla') state.tool = 2;
+  else if (n === 'budowla') {
+    const m = miejsceBudowli(MENU, stary('#g-budowle button.wl')?.dataset.budowla);
+    if (m) { state.tool = 2 + MENU.findIndex((k) => k.klucz === m.kategoria); state.grupa = m.grupa; }
+  }
   else if (n === 'widok') {
-    if (state.tool === 1 || state.tool === 3 || (usingRoad() && wl('#w-zachod'))) state.tool = -1;
+    if (state.tool === 1 || state.tool === TOOL_DOZER || (usingRoad() && wl('#w-zachod'))) state.tool = -1;
     else if (usingRoad()) state.toolsOpen = false;
   }
+}
+/** Godzina płynie też wtedy, gdy nic w panelu się nie zmienia, więc zegar ma własne odświeżanie (co 0,5 s w `start`). */
+function odswiezZegar() {
+  const z = window.__budowa?.zegar?.(), e = $('ub-zegar'), n = z && `<b>${z.napis}</b>Dzień ${z.dzien}`;
+  if (n && e && e.innerHTML !== n) e.innerHTML = n;
 }
 function updateUI() {
   const root = $('ui-budowy');
   uzgodnij();
   root.querySelectorAll('[data-tool]').forEach((b) => {
-    const i = +b.dataset.tool; if (i < 4) pressed(b, state.tool === i);
-    if (i < 3) { b.setAttribute('aria-expanded', String(state.tool === i)); b.setAttribute('aria-controls', 'ub-tray'); }
+    const i = +b.dataset.tool; pressed(b, state.tool === i);
+    if (i < categories.length) { b.setAttribute('aria-expanded', String(state.tool === i)); b.setAttribute('aria-controls', 'ub-tray'); }
   });
   root.querySelectorAll('[data-road]').forEach((b) => pressed(b, +b.dataset.road === state.road));
   const n = narzedzieStrony();
   root.querySelectorAll('[data-shape]').forEach((b) => pressed(b, n === 'droga' && b.dataset.shape === ksztaltStrony()));
   root.querySelectorAll('[data-ring]').forEach((b) => pressed(b, n === 'rondo' && wl(`[data-rondo="${b.dataset.ring}"]`)));
   root.querySelectorAll('[data-zone]').forEach((b) => pressed(b, +b.dataset.zone === state.zone));
-  if (!root.querySelector('[data-bud]')) budujBudowle();
-  root.querySelectorAll('[data-bud]').forEach((b) => pressed(b, wl(`[data-budowla="${b.dataset.bud}"]`)));
+  root.querySelectorAll('[data-bud]').forEach((b) => pressed(b, n === 'budowla' && wl(`[data-budowla="${b.dataset.bud}"]`)));
   pressed($('ub-snap'), wl('#n-siatka')); pressed($('ub-upgrade'), n === 'klasa');
   pressed($('ub-v0'), wl('#w-kamera'));
   const noc = nocStrony(); pressed($('ub-v1'), noc); root.classList.toggle('noc', noc);
+  odswiezZegar();
   $('ub-v1').querySelector('use').setAttribute('href', noc ? '#ub-i-moon' : '#ub-i-sun');
   const lv = poziomStrony(); $('ub-levelName').textContent = lv.nazwa; $('ub-levelMeters').textContent = lv.metry;
   $('ub-lower').disabled = !!stary('#p-nizej')?.disabled; $('ub-raise').disabled = !!stary('#p-wyzej')?.disabled;
-  const L = liczby(), cof = root.querySelector('[data-tool="4"]'); if (cof) cof.disabled = !!L && !L.historia;
+  const L = liczby(), cof = $('ub-cofnij'); if (cof) cof.disabled = !!L && !L.historia;
+  // widok sieci miasta przy menu prądu i wody
+  window.__budowa?.siec?.(menuTool(state.tool) && (state.grupa === 'prad' || state.grupa === 'woda') ? state.grupa : null);
   syncTray(); hint();
   if (!$('ub-lookPanel').inert) buildLook();
 }
@@ -399,11 +456,12 @@ function updateUI() {
 // ---------------------------------------------------------------------------------- polecenia paska → przyciski strony
 function rozgladanie() { if (narzedzieStrony() !== 'widok') klik('#w-przesun'); }
 function selectTool(i) {
-  if (i === 4) { klik('#n-cofnij'); return; }
-  const was = state.tool;
-  state.tool = was === i ? -1 : i; state.toolsOpen = false;
+  zamknijPanele();
+  const was = state.tool, wGrupie = was === i && grupaMenu();
+  // ta sama kategoria drugi raz: z grupy wraca do jej kategorii, z kategorii zamyka tacę
+  state.tool = was === i && !wGrupie ? -1 : i; state.toolsOpen = false; state.grupa = null;
   if (state.tool === 1) klik(`[data-strefa="${ZONES[state.zone][0]}"]`);
-  else if (state.tool === 3) klik('#n-buldozer');
+  else if (state.tool === TOOL_DOZER) klik('#n-buldozer');
   else rozgladanie();
   updateUI();
 }
@@ -415,10 +473,17 @@ function chooseRoad(i) {
   if (n !== 'droga') klik(`[data-ksztalt="${ksztaltStrony()}"]`);
   updateUI();
 }
-function back() {
-  if (usingRoad()) state.toolsOpen = false; else state.tool = -1;
+/** Grupa menu: otwiera swoje budowle, a grupa z jedną budowlą od razu ją wybiera (ma `data-bud`). */
+function chooseGroup(klucz) { state.grupa = klucz; rozgladanie(); updateUI(); }
+/** Krok wstecz. Esc przy wybranej budowli najpierw odkłada samą budowlę; `stopien` — przycisk powrotu zawsze wchodzi stopień wyżej. */
+function back(stopien = false) {
+  if (usingRoad()) state.toolsOpen = false;
+  else if (menuTool(state.tool)) { if (stopien || narzedzieStrony() !== 'budowla') { if (grupaMenu()) state.grupa = null; else state.tool = -1; } }
+  else state.tool = -1;
   rozgladanie(); updateUI();
 }
+/** Zamyka całe menu, z każdego stopnia. */
+function zamknijMenu() { state.tool = -1; state.toolsOpen = false; state.grupa = null; rozgladanie(); updateUI(); }
 
 // ---------------------------------------------------------------------------------- Wygląd (generycznie z dawnego panelu)
 let lookProxies = [];
@@ -476,7 +541,7 @@ function ustawInterfejs(dawny) {
   try { localStorage.setItem(KLUCZ_UI, dawny ? 'dawny' : 'nowy'); } catch { /* bez pamięci — tylko ta sesja */ }
   previousHint = '';
   if (dawny) { setLookMenu(false); if (state.info >= 0) setInfo(state.info); }
-  else { state.tool = -1; state.toolsOpen = false; rozgladanie(); }
+  else { state.tool = -1; state.toolsOpen = false; state.grupa = null; rozgladanie(); }
   updateUI();
 }
 
@@ -484,14 +549,63 @@ function ustawInterfejs(dawny) {
 const grp = (n) => String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, ' ');
 const demand = { names: ['Mieszkania', 'Handel', 'Przemysł'], short: ['M', 'H', 'P'], colors: ['#4f9b5c', '#4b7fc4', '#c9962e'], scopes: ['Lokalny', 'Układ Słoneczny', 'Galaktyka'], scopeShort: ['Lokalny', 'Układ', 'Galakt.'], chart: 0 };
 function liczby() { try { const m = window.__budowa?.miasto; return m ? liczbyMiasta(m) : null; } catch { return null; } }
+/**
+ * Treść panelu. Panele odświeżają się co pół sekundy, a podmiana treści między wciśnięciem a puszczeniem myszy zgubiłaby kliknięcie,
+ * więc wtedy czeka. Ta sama treść nie rusza strony.
+ */
+const wpisane = new Map();
+let wcisniety = false;
+addEventListener('pointerdown', () => { wcisniety = true; }, true);
+for (const z of ['pointerup', 'pointercancel', 'blur']) addEventListener(z, () => { wcisniety = false; }, true);
+function wpisz(id, html) { if (wcisniety || wpisane.get(id) === html) return; wpisane.set(id, html); $(id).innerHTML = html; }
+/** Gospodarka z `__budowa.gospodarka()` (`src/game/cityBuilder/gospodarkaBudowy.js`): ludzie, praca, media, zadowolenie, popyt. */
+function gospodarkaStrony() { try { return window.__budowa?.gospodarka?.() || null; } catch { return null; } }
+const wiersz = (n, v, klasa = '') => `<div class="info-row"><span>${n}</span><b class="${klasa}">${v}</b></div>`;
+const pasekPoziomu = (n, v) => `<div class="lvl"><span>${n}</span><i style="--v:${clamp(Math.round(v ?? 0), 0, 100)}%"></i><span>${v === null ? '—' : Math.round(v)}</span></div>`;
+const moc = (kw) => `${(kw / 1000).toFixed(1).replace('.', ',')} MW`;
+function opisStatku(s) {
+  if (s.za === null) return 'po pierwszym domu';
+  return `za ${s.za} s, ${s.przyleci ? `przywiezie ${grp(s.przyleci)}` : 'przyleci pusty'}`;
+}
+/** Patrycjusze (z żądaniem) i roboty. Grupa, której w mieście jeszcze nie ma, zajmuje najwyżej jeden wiersz. */
+function wierszeGrup(q) {
+  if (!q) return '';
+  const p = q.patrycjusze, r = q.roboty, Z = p.zadanie;
+  return `<div class="info-row"><span>Patrycjusze</span><b>${p.ile ? `${grp(p.ile)}, rezydencji ${grp(p.rezydencje)}` : p.przyjmuj ? `od renomy ${p.renomaOd}` : 'nie przyjmujesz'}</b></div>
+    <div class="info-przyciski"><button class="small-btn" data-patrycjusze="${p.przyjmuj ? 0 : 1}" aria-pressed="${!!p.przyjmuj}">Przyjmuj patrycjuszy</button></div>
+    ${Z ? `<div class="info-zadanie"><p>${esc(Z.opis)}</p><p class="info-note">Na odpowiedź zostało ${Z.za} s.</p><div class="info-przyciski">${Z.rodzaj === 'gala' ? '' : '<button class="small-btn" data-zadanie="1">Zgoda</button>'}<button class="small-btn" data-zadanie="0">Odmowa</button></div></div>` : ''}
+    ${r.miejsc ? wiersz('Roboty', `${grp(r.sprawne)} z ${grp(r.miejsc)}, pracuje ${grp(r.pracuje)}`) : ''}`;
+}
 function renderPeople() {
-  const L = liczby();
-  $('ub-infoPeople').innerHTML = `<h3>${icon('people')}Ludność</h3>
+  const L = liczby(), g = gospodarkaStrony();
+  if (g) {
+    wpisz('ub-infoPeople', `<h3>${icon('people')}Ludność</h3>
+    ${wiersz('Mieszkańcy', grp(g.ludnosc))}
+    ${g.wCytadeli ? wiersz('w tym w cytadeli', grp(g.wCytadeli)) : ''}
+    ${g.wPrzebudowie ? wiersz('czeka na nowy dom', grp(g.wPrzebudowie)) : ''}
+    ${wiersz('Wolne mieszkania', `${grp(g.wolneMieszkania)} z ${grp(g.mieszkan)}`)}
+    ${wiersz('Pracuje', `${grp(g.pracujacy)}, wolnych etatów ${grp(g.wolnaPraca)}`)}
+    ${wiersz('Bez pracy', grp(g.bezrobotni), g.bezrobotni > 0.1 * (g.pracujacy + g.bezrobotni) ? 'neg' : '')}
+    ${wiersz('Prąd', `${moc(g.prad.zuzycie)} z ${moc(g.prad.moc)}`, g.prad.bez ? 'neg' : '')}
+    ${g.prad.magazyn ? wiersz('W magazynach', `${(g.prad.magazyn.energia / 1000).toFixed(1).replace('.', ',')} z ${(g.prad.magazyn.pojemnosc / 1000).toFixed(1).replace('.', ',')} MWh`) : ''}
+    ${g.prad.zMagazynow > 0 ? wiersz('Oddają teraz', moc(g.prad.zMagazynow)) : ''}
+    ${g.prad.prognoza?.brak > 0 ? `<p class="info-note">${esc(g.prad.prognoza.opis)}</p>` : ''}
+    ${wiersz('Woda na dobę', `${grp(g.woda.zuzycie)} z ${grp(g.woda.moc)} m³`, g.woda.bez ? 'neg' : '')}
+    <div class="info-block">${pasekPoziomu('Zadowolenie', g.zadowolenie)}${pasekPoziomu('Renoma', g.renoma)}</div>
+    ${wiersz('Następny statek', opisStatku(g.statek))}
+    ${wierszeGrup(g.grupy)}
+    <div class="info-przyciski"><button class="small-btn" data-imprezy="imprezy">Imprezy i rozrywka</button>${saPozary() ? '<button class="small-btn" data-pozary>Pożary</button>' : ''}
+    <button class="small-btn" data-wartosc="1" aria-pressed="${!!window.__budowa.wartosc?.()}">Mapa wartości</button></div>
+    ${L ? wiersz('Budynki, drogi', `${grp(L.budynki)}, ${L.drogiKm} km`) : ''}
+    ${g.uwagi.length ? `<ul class="info-uwagi">${g.uwagi.slice(0, 4).map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}`);
+    return;
+  }
+  wpisz('ub-infoPeople', `<h3>${icon('people')}Ludność</h3>
     <div class="info-row"><span>Mieszkańcy</span><b>—</b></div>
     <div class="info-row"><span>Budynki</span><b>${L ? grp(L.budynki) : '—'}</b></div>
     <div class="info-row"><span>Strefy</span><b>${L ? grp(L.strefy) : '—'}</b></div>
     <div class="info-row"><span>Drogi</span><b>${L ? `${L.drogiKm} km` : '—'}</b></div>
-    <p class="info-note">Mieszkańcy, praca i wiek — gdy logika miasta zacznie ich liczyć.</p>`;
+    <p class="info-note">Mieszkańcy, praca i wiek — gdy logika miasta zacznie ich liczyć.</p>`);
 }
 // BUDŻET z `__budowa.budzet()` (`src/game/cityBuilder/budzetBudowy.js`): konto, bilans bieżący, postęp miesiąca gry
 function budzetStrony() { try { return window.__budowa?.budzet?.() || null; } catch { return null; } }
@@ -501,7 +615,7 @@ function renderCredits() {
   const B = budzetStrony();
   const suma = (l) => l.reduce((s, [, v]) => s + v, 0);
   const wiersze = (l) => l.map(([n, v]) => `<div class="info-row"><span>${n}</span><b>${grp(v)} kr</b></div>`).join('');
-  $('ub-infoCredits').innerHTML = `<h3>${icon('credit')}Kredyty</h3>
+  wpisz('ub-infoCredits', `<h3>${icon('credit')}Kredyty</h3>
     <div class="info-row"><span>Stan konta</span><b>${B ? `${kwota(B.konto)} kr` : '—'}</b></div>
     <div class="info-row"><span>Przychód / mies.</span><b class="pos">${B ? `${grp(suma(B.przychod))} kr` : '—'}</b></div>
     ${B ? wiersze(B.przychod) : ''}
@@ -509,7 +623,8 @@ function renderCredits() {
     ${B ? wiersze(B.koszty) : ''}
     <div class="info-row info-total"><span>Różnica / mies.</span><b class="${B && B.roznica < 0 ? 'neg' : 'pos'}">${B ? `${znak(B.roznica)} kr` : '—'}</b></div>
     ${B ? `<p class="info-note">Miesiąc gry: ${Math.round(B.czasMiesiaca)} / ${B.miesiacS} s czasu (pauza go zatrzymuje, 3× przyspiesza)${B.ostatni ? `; ostatni rozliczony: ${znak(B.ostatni.roznica)} kr` : ''}. Drogi płaci się przy budowie, „Cofnij” zwraca całość.</p>` : ''}
-    <div class="info-lock">${icon('lock')}<span>Pożyczki będą dostępne po zbudowaniu banku.</span></div>`;
+    <button class="small-btn" data-podatki="1">Podatki i ulgi</button>
+    ${window.__budowa?.bank?.jest() ? '<button class="small-btn" data-bank="1">Bank i pożyczki</button>' : RODZAJE_BUDOWLI.includes('bank') ? `<div class="info-lock">${icon('lock')}<span>Pożyczki będą dostępne po zbudowaniu banku.</span></div>` : ''}`);
 }
 /** Pasek: kwota konta i bilans miesięczny pod nią (+ / −), panel kredytów — odświeżany, gdy otwarty. */
 function odswiezKredyty() {
@@ -519,27 +634,84 @@ function odswiezKredyty() {
   const el = $('ub-creditDelta');
   if (el.textContent !== d) { el.textContent = d; el.classList.toggle('down', B.roznica < 0); el.classList.toggle('zero', B.roznica === 0); }
   if (state.info === 1) renderCredits();
+  panelPodatkow?.odswiez(); panelImprez?.odswiez(); panelBanku?.odswiez(); panelPozarow?.odswiez();
+  odswiezOgien();
 }
-function ringChart() {
+/** Panele podatków (`podatki.js`), imprez (`imprezy.js`) i banku (`bank.js`) stoją w tym samym miejscu, więc otwarty jest najwyżej jeden. */
+let panelPodatkow = null, panelImprez = null, panelBanku = null, panelPozarow = null;
+const panele = () => [panelPodatkow, panelImprez, panelBanku, panelPozarow];
+const saPozary = () => !!window.__budowa?.pozary?.widac();
+/** Alarm obok zegara: widać go tylko wtedy, gdy coś się pali. */
+function odswiezOgien() {
+  const e = $('ub-ogien'), n = saPozary() ? window.__budowa.pozary.dane().pali.length : 0;
+  if (e.hidden !== !n) e.hidden = !n;
+  if (n && +e.dataset.ile !== n) { e.dataset.ile = n; e.innerHTML = `${icon('fire')}<b>Pożar${n > 1 ? `y: ${n}` : ''}</b>`; }
+}
+const panelOtwarty = () => panele().some((p) => p?.otwarty());
+function zamknijPanele() { for (const p of panele()) if (p?.otwarty()) p.otworz(false); }
+function otworzPanel(panel, zakladka) { if (state.info >= 0) setInfo(-1); zamknijPanele(); panel.otworz(true, zakladka); renderBudynek(); }
+/** Pasek: ludność i słupki popytu, otwarty panel szczegółów i karta budynku. */
+function odswiezLudzi() {
+  const g = gospodarkaStrony(); if (!g) return;
+  const t = grp(g.ludnosc);
+  if ($('ub-ludnosc').textContent !== t) $('ub-ludnosc').textContent = t;
+  [...$('ub-meters').children].forEach((m, i) => m.style.setProperty('--value', `${Math.round(100 * [g.popyt.mieszkania, g.popyt.handel, g.popyt.przemysl][i])}%`));
+  if (state.info === 0) renderPeople(); else if (state.info === 2) renderDemand();
+  renderBudynek();
+}
+const czasT = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
+const MIEJSCA = { mieszkaniowa: 'dom', handlowa: 'sklepy', przemyslowa: 'zakład', biurowa: 'biura', cytadela: 'cytadela' };
+/** Karta klikniętego auta: kto jedzie, skąd, dokąd, po co i ile zostało. */
+function kartaAgenta(o) {
+  const miejsce = (b) => (b ? esc(b.nazwa || MIEJSCA[b.typ] || b.typ) : '—');
+  return `<h3>${icon('people')}${esc(o.kto)}</h3>
+    ${o.robi ? `<p class="info-note">${esc(o.robi)}.</p>` : ''}
+    ${o.razem?.length ? `<p class="info-note">${o.osob > 4 ? `Jedzie ${grp(o.osob)} osób.` : `Razem z: ${esc(o.razem.join(', '))}.`}</p>` : ''}
+    ${o.jak === 'placem' ? wiersz('Gdzie', `${miejsce(o.skad)}, plac`) : `${wiersz('Skąd', miejsce(o.skad))}${wiersz('Dokąd', miejsce(o.dokad))}${wiersz('Po co', esc(o.poCo))}`}
+    ${o.jak === 'placem' ? '' : o.naMiejscu ? wiersz('Stan', 'pracuje na miejscu') : `${wiersz('W drodze', czasT(o.jedzie))}${wiersz('Zostało', czasT(o.zostalo))}`}
+    ${o.jak === 'jedzie' && !o.naMiejscu ? wiersz('Spóźnienie przez ruch', o.spoznienie < 5 ? 'brak' : czasT(o.spoznienie), o.spoznienie < 5 ? '' : 'neg') : ''}`;
+}
+/** Karta klikniętego budynku: ludzie, media, zadowolenie z powodami i czego brakuje strefie do następnego poziomu. */
+function renderBudynek() {
+  const el = $('ub-budynek'), wolne = state.info < 0 && !panelOtwarty(), a = wolne ? window.__budowa?.agent?.() : null, b = wolne && !a ? window.__budowa?.budynek?.() : null, on = !!(a || b);
+  if (a) wpisz('ub-budynek', kartaAgenta(a));
+  else if (on) {
+    const S = b.strefa, tak = (v) => (v ? 'jest' : 'brak');
+    wpisz('ub-budynek', `<h3>${icon(b.typ === 'mieszkaniowa' ? 'house' : b.typ === 'handlowa' ? 'shop' : b.typ === 'przemyslowa' ? 'factory' : 'office')}${esc(b.nazwa)}</h3>${b.czeka ? '<p class="info-note">Budynek dopiero się wprowadza.</p>' : `
+      ${b.mieszkan ? wiersz('Mieszkańcy', `${grp(b.mieszkancy)} z ${grp(b.mieszkan)}`) : ''}
+      ${b.etaty ? wiersz('Pracownicy', `${grp(b.pracuje)} z ${grp(b.etaty)}`) : ''}
+      ${wiersz('Prąd', tak(b.prad), b.prad ? '' : 'neg')}${wiersz('Woda', tak(b.woda), b.woda ? '' : 'neg')}
+      ${b.zadowolenie === null ? '' : `<div class="info-block">${pasekPoziomu('Zadowolenie', b.zadowolenie)}</div>`}
+      ${b.punkty.filter((p) => p.pkt).map((p) => wiersz(esc(p.opis), `${p.pkt > 0 ? '+' : '−'}${Math.abs(Math.round(p.pkt))}`, p.pkt > 0 ? 'pos' : 'neg')).join('')}
+      ${b.miejsce ? wiersz('Wartość miejsca', b.miejsce.wartosc) : ''}
+      ${b.uwagi.length ? `<ul class="info-uwagi">${b.uwagi.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}
+      ${BUDOWLE[b.rodzaj]?.rola === 'rozrywka' ? `<button class="small-btn" data-imprezy="${b.rodzaj.startsWith('stadion') ? 'imprezy' : 'miejsca'}">Imprezy i rozrywka</button>` : ''}${b.rodzaj === 'straz-pozarna' && saPozary() ? '<button class="small-btn" data-pozary>Pożary w mieście</button>' : ''}
+      ${S ? `<div class="info-row info-total"><span>Strefa</span><b>poziom ${S.poziom} z ${S.sufit}</b></div>${S.poziom >= S.sufit ? '<p class="info-note">Wyższy poziom daje szersza droga.</p>' : S.braki.length ? `<p class="info-note">Do poziomu ${S.poziom + 1} brakuje:</p><ul class="info-uwagi">${S.braki.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : `<p class="info-note">Warunki poziomu ${S.poziom + 1} spełnione, dzielnica czeka na przebudowę.</p>`}` : ''}`}`);
+  }
+  if (el.classList.contains('open') === on) return;
+  el.classList.toggle('open', on); el.inert = !on; el.setAttribute('aria-hidden', String(!on));
+}
+function ringChart(wartosci) {
   const cx = 75, cy = 75, radii = [25, 41, 57], gap = 5, pt = (r, a) => { const t = a * Math.PI / 180; return `${(cx + r * Math.sin(t)).toFixed(2)} ${(cy - r * Math.cos(t)).toFixed(2)}`; };
   let s = '<svg viewBox="0 0 150 150" width="150" height="150" role="img" aria-label="Popyt: trzy pierścienie od środka — lokalny, Układ Słoneczny, galaktyka">';
   for (let k = 0; k < 3; k++) {
     const a0 = k * 120 + gap, a1 = (k + 1) * 120 - gap;
     for (let j = 0; j < 3; j++) s += `<path class="ring-track" d="M${pt(radii[j], a0)}A${radii[j]} ${radii[j]} 0 0 1 ${pt(radii[j], a1)}" stroke-width="11"/>`;
+    if (wartosci) s += `<path class="ring-fill" pathLength="100" d="M${pt(radii[0], a0)}A${radii[0]} ${radii[0]} 0 0 1 ${pt(radii[0], a1)}" stroke="${demand.colors[k]}" stroke-width="11" style="--o:${100 - Math.round(100 * wartosci[k])}"/>`;
     const t = (k * 120 + 60) * Math.PI / 180; s += `<text class="ring-letter" x="${(cx + 70 * Math.sin(t)).toFixed(1)}" y="${(cy - 70 * Math.cos(t)).toFixed(1)}">${demand.short[k]}</text>`;
   }
   return `${s}<circle cx="75" cy="75" r="5" fill="#86682d"/><circle cx="75" cy="75" r="9.5" fill="none" stroke="#86682d" stroke-width=".8"/></svg>`;
 }
-function barChart() {
-  return `<div class="gbars">${demand.names.map((n, k) => `<div class="gbar-group"><div class="gbar-set">${[0, 1, 2].map((j) => `<i style="--h:0%;--c:${demand.colors[k]};opacity:${[1, 0.68, 0.4][j]}"></i>`).join('')}</div><span>${n}</span></div>`).join('')}</div>`;
+function barChart(wartosci) {
+  return `<div class="gbars">${demand.names.map((n, k) => `<div class="gbar-group"><div class="gbar-set">${[0, 1, 2].map((j) => `<i style="--h:${j || !wartosci ? 0 : Math.round(100 * wartosci[k])}%;--c:${demand.colors[k]};opacity:${[1, 0.68, 0.4][j]}"></i>`).join('')}</div><span>${n}</span></div>`).join('')}</div>`;
 }
 function renderDemand() {
-  const d = demand;
-  $('ub-infoDemand').innerHTML = `<h3>${icon('demand')}Popyt<div class="seg" role="group" aria-label="Rodzaj wykresu"><button data-chart="0" aria-pressed="${d.chart === 0}">Koło</button><button data-chart="1" aria-pressed="${d.chart === 1}">Słupki</button></div></h3>
-    <div class="chart-wrap">${d.chart === 0 ? ringChart() : barChart()}
+  const d = demand, g = gospodarkaStrony(), w = g && [g.popyt.mieszkania, g.popyt.handel, g.popyt.przemysl];
+  wpisz('ub-infoDemand', `<h3>${icon('demand')}Popyt<div class="seg" role="group" aria-label="Rodzaj wykresu"><button data-chart="0" aria-pressed="${d.chart === 0}">Koło</button><button data-chart="1" aria-pressed="${d.chart === 1}">Słupki</button></div></h3>
+    <div class="chart-wrap">${d.chart === 0 ? ringChart(w) : barChart(w)}
       <table class="dem-table"><tr><th></th>${d.scopeShort.map((n) => `<th>${n}</th>`).join('')}</tr>
-      ${d.names.map((n, k) => `<tr><td><span class="dot" style="--c:${d.colors[k]}"></span>${n}</td><td>—</td><td>—</td><td>—</td></tr>`).join('')}</table></div>
-    <p class="info-note">${d.chart === 0 ? 'Pierścienie od środka: popyt lokalny, Układ Słoneczny, galaktyka.' : 'W każdej grupie od lewej: popyt lokalny, Układ Słoneczny, galaktyka.'} Model popytu jeszcze nie liczy — wartości pojawią się w kolejnym etapie.</p>`;
+      ${d.names.map((n, k) => `<tr><td><span class="dot" style="--c:${d.colors[k]}"></span>${n}</td><td>${w ? `${Math.round(100 * w[k])}%` : '—'}</td><td>—</td><td>—</td></tr>`).join('')}</table></div>
+    <p class="info-note">${d.chart === 0 ? 'Pierścienie od środka: popyt lokalny, Układ Słoneczny, galaktyka.' : 'W każdej grupie od lewej: popyt lokalny, Układ Słoneczny, galaktyka.'} Handel z Układem i galaktyką dojdzie później.</p>`);
 }
 const infoPanels = () => [$('ub-infoPeople'), $('ub-infoCredits'), $('ub-infoDemand')];
 function placeInfo() {
@@ -560,11 +732,12 @@ function placeInfo() {
 }
 function setInfo(i) {
   state.info = i === state.info ? -1 : i;
+  if (state.info >= 0) zamknijPanele();
   if (state.info === 0) renderPeople(); else if (state.info === 1) renderCredits(); else if (state.info === 2) renderDemand();
   infoPanels().forEach((el, j) => { const on = j === state.info; el.classList.toggle('open', on); el.inert = !on; el.setAttribute('aria-hidden', String(!on)); });
   document.querySelectorAll('#ub-bar [data-info]').forEach((b) => b.setAttribute('aria-expanded', String(+b.dataset.info === state.info)));
   $('ub-dock').classList.toggle('info-open', state.info >= 0);
-  placeInfo();
+  placeInfo(); renderBudynek();
 }
 
 // ---------------------------------------------------------------------------------- dymki
@@ -599,18 +772,38 @@ function start() {
   let dawny = false; try { dawny = localStorage.getItem(KLUCZ_UI) === 'dawny'; } catch { /* bez pamięci */ }
   document.body.classList.toggle('ui-dawny', dawny); document.body.classList.toggle('ui-nowy', !dawny);
   makeUI(root);
+  const zPodatkow = (n) => (...a) => window.__budowa?.podatki?.[n](...a);
+  panelPodatkow = utworzPanelPodatkow($('ub-bar'), { dane: zPodatkow('dane'), prognoza: zPodatkow('prognoza'), zatwierdz: zPodatkow('zatwierdz'), danina: zPodatkow('danina') });
+  const zBanku = (n) => (...a) => window.__budowa?.bank?.[n](...a);
+  panelBanku = utworzPanelBanku($('ub-bar'), { dane: zBanku('dane'), wez: zBanku('wez'), splac: zBanku('splac') });
+  const zRozrywki = (n) => (...a) => window.__budowa?.rozrywka?.[n](...a);
+  panelImprez = utworzPanelImprez($('ub-bar'), Object.fromEntries(['dane', 'prognoza', 'przeszkoda', 'zamow', 'odwolaj', 'cena', 'limit'].map((n) => [n, zRozrywki(n)])));
+
+  const zPozarow = (n) => (...a) => window.__budowa?.pozary?.[n](...a);
+  const pozary = utworzPanelPozarow($('ub-bar'), { dane: zPozarow('dane'), ustaw: zPozarow('ustaw'), pokaz: zPozarow('pokaz') });
+  panelPozarow = { otworz: pozary.otworz, odswiez: pozary.odswiez, otwarty: () => pozary.otwarty };   // ten panel podaje `otwarty` jako pole, reszta jako funkcję
 
   root.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled || b.closest('[inert]')) return;
     const d = b.dataset; hideTip(); b.blur();
-    if ('info' in d) setInfo(+d.info);
+    if ('podatki' in d) otworzPanel(panelPodatkow);
+    else if ('bank' in d) otworzPanel(panelBanku);
+    else if ('imprezy' in d) otworzPanel(panelImprez, d.imprezy);
+    else if ('pozary' in d) otworzPanel(panelPozarow);
+    else if ('wartosc' in d) { const H = window.__budowa; H.wartosc(!H.wartosc()); renderPeople(); }
+    else if ('patrycjusze' in d) { window.__budowa.patrycjusze.przyjmuj(d.patrycjusze === '1'); renderPeople(); }
+    else if ('zadanie' in d) { window.__budowa.patrycjusze.odpowiedz(d.zadanie === '1'); renderPeople(); }
+    else if ('info' in d) setInfo(+d.info);
     else if ('chart' in d) { demand.chart = +d.chart; renderDemand(); placeInfo(); }
     else if ('tool' in d) selectTool(+d.tool);
+    else if ('cofnij' in d) klik('#n-cofnij');
+    else if ('back' in d) back(true);
     else if ('road' in d) chooseRoad(+d.road);
     else if ('shape' in d) { state.ksztalt = d.shape; klik(`[data-ksztalt="${d.shape}"]`); updateUI(); }
     else if ('ring' in d) { klik(`[data-rondo="${d.ring}"]`); updateUI(); }
     else if ('zone' in d) { state.zone = +d.zone; klik(`[data-strefa="${ZONES[state.zone][0]}"]`); updateUI(); }
     else if ('bud' in d) { klik(`[data-budowla="${d.bud}"]`); updateUI(); }
+    else if ('grupa' in d) chooseGroup(d.grupa);
     else if ('view' in d) klik(d.view);
     else if ('proxy' in d) {
       const cel = lookProxies[+d.proxy];
@@ -621,7 +814,8 @@ function start() {
     else if ('ui' in d) ustawInterfejs(d.ui === '1');
     else if (b.id === 'ub-powrot') ustawInterfejs(false);
     else if (b.id === 'ub-lookButton') setLookMenu($('ub-lookPanel').inert);
-    else if ('close' in d || b.id === 'ub-roadChip') back();
+    else if ('close' in d) zamknijMenu();
+    else if (b.id === 'ub-roadChip') back();
     else if (b.id === 'ub-lower') klik('#p-nizej');
     else if (b.id === 'ub-raise') klik('#p-wyzej');
     else if (b.id === 'ub-snap') klik('#n-siatka');
@@ -633,18 +827,24 @@ function start() {
     if (!e.target.closest?.('#ub-appearance')) setLookMenu(false);
     if (state.info >= 0 && !e.target.closest?.('#ub-bar .info,[data-info],#ub-appearance')) setInfo(-1);
   }, true);
-  // klawisze: 1–5 narzędzia, Esc — krok wstecz (strona obsługuje swoje: M / N, P, K, Q / E, Home, Ctrl + Z, Esc)
+  // klawisze: 1–5 kategorie, w otwartym menu cyfra wybiera pozycję, B — buldożer, Esc — krok wstecz (strona obsługuje swoje: M / N, P, K, Q / E, Home,
+  // Ctrl + Z, Esc)
   window.addEventListener('keydown', (e) => {
     if (!document.body.classList.contains('ui-nowy') || document.body.classList.contains('tryb-orbita') || document.body.classList.contains('tryb-lot')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('input,textarea,select')) return;
     if (e.code === 'Escape') {
       if (!$('ub-lookPanel').inert) { setLookMenu(false); e.stopImmediatePropagation(); return; }
+      if (panelOtwarty()) { zamknijPanele(); e.stopImmediatePropagation(); return; }
       if (state.info >= 0) { setInfo(-1); e.stopImmediatePropagation(); return; }
       if (state.tool >= 0) back();
       return;
     }
-    const m = /^Digit([1-5])$/.exec(e.code);
-    if (m && !e.repeat) { e.preventDefault(); hideTip(); selectTool(+m[1] - 1); }
+    if (e.code === 'KeyB' && !e.repeat) { e.preventDefault(); hideTip(); selectTool(TOOL_DOZER); return; }
+    const m = /^Digit([1-9])$/.exec(e.code);
+    if (!m || e.repeat) return;
+    e.preventDefault(); hideTip();
+    if (currentPage?.querySelector('[data-poz]')) currentPage.querySelector(`[data-poz="${m[1]}"]`)?.click();
+    else if (+m[1] <= categories.length) selectTool(+m[1] - 1);
   }, true);
 
   // lustro dawnego panelu i paska: każda zmiana klas, tekstów, disabled, display
@@ -666,7 +866,11 @@ function start() {
     if (document.body.classList.contains('ui-nowy')) { state.tool = -1; state.toolsOpen = false; rozgladanie(); }
     updateUI();
     setInterval(() => { try { kompas(); } catch { /* bez kompasu */ } }, 125);
+    setInterval(() => { try { odswiezZegar(); } catch { /* strona bez zegara */ } }, 500);
     setInterval(() => { try { odswiezKredyty(); } catch { /* bez budżetu */ } }, 500);
+    const ludzie = () => { try { odswiezLudzi(); } catch (e) { console.warn('[pasek budowy]', e); } };
+    setInterval(ludzie, 500);
+    window.addEventListener('budowa:budynek', ludzie);
   }, 100);
 }
 

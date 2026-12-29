@@ -1,6 +1,7 @@
 // Port WebGPU planet, słońca, mgławicy i gwiazd (zadanie 05): grafy TSL z planet3d.assets.tsl.js. Bez GPU —
 // WGSL budowany w Node przez WGSLNodeBuilder (WebGPURenderer bez init, atrapa kanwy), jak w haloRingTSL.test.
 // node --test tests/planet3dTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -131,10 +132,10 @@ test('powierzchnia planety: jeden graf dla wszystkich planet, wartości i tekstu
   const mainAt = a.fragment.indexOf('fn main');
   const beforeFirstIf = a.fragment.slice(mainAt, a.fragment.indexOf('if (', mainAt));
   assert.equal((beforeFirstIf.match(/textureSample\(/g) || []).length >= 1, true, 'mapa normalnych przed gałęzią');
-  assert.doesNotMatch(a.fragment.slice(a.fragment.indexOf('if ( ( nodeVar'), a.fragment.length), /if \( \( nodeVar\d+ > 0\.0 \) \) \{\s*nodeVar\d+ = textureSample/,
+  assert.doesNotMatch(a.fragment.slice(a.fragment.indexOf('if ( ( nodeVar'), a.fragment.length), /if \( \( node(?:Var|Const)\d+ > 0\.0 \) \) \{\s*node(?:Var|Const)\d+ = textureSample/,
     'próbka połysku nie w gałęzi zależnej od piksela');
   // Dither z gl_FragCoord WebGL (y od dołu celu).
-  assert.match(a.fragment, /planetHash12\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
+  assert.match(a.fragment, /planetHash12\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
   // Klucze czytane przez graf = klucze DirectPlanet.
   for (const key of PLANET_GRAPH_KEYS.surface) assert.ok(key in surfaceUniforms(), `klucz ${key}`);
 });
@@ -182,7 +183,7 @@ test('chmury, poświaty, słońce: stan renderu jak dawny ShaderMaterial', () =>
   assert.equal(ring.premultipliedAlpha, false);
   for (const k of ['blendSrc', 'blendDst', 'blendSrcAlpha', 'blendDstAlpha']) assert.equal(ring[k], THREE.OneFactor, k);
   const ringWgsl = buildWGSL(ring, new THREE.CircleGeometry(1.033, 16), new THREE.OrthographicCamera());
-  assert.doesNotMatch(ringWgsl.fragment, /\.w \)|\* vec3<f32>\( nodeVar\d+\.w \)/, 'kolor nie mnożony przez alfę');
+  assert.doesNotMatch(ringWgsl.fragment, /\.w \)|\* vec3<f32>\( node(?:Var|Const)\d+\.w \)/, 'kolor nie mnożony przez alfę');
 
   const sun = createSunMaterial(sunUniforms());
   assert.equal(sun.transparent, false);
@@ -203,7 +204,7 @@ test('chmury, poświaty, słońce: stan renderu jak dawny ShaderMaterial', () =>
 test('słońce: nadmiar ponad próg bloomu × SUN_BLOOM_NADMIAR (korona po zdjęciu ×3), pod progiem bez zmian', () => {
   assert.equal(SUN_BLOOM_NADMIAR, 3);
   const sun = buildWGSL(createSunMaterial(sunUniforms(1.5))).fragment;
-  assert.match(sun, /(nodeVar\d+) = dot\( (nodeVar\d+), vec3<f32>\( 0\.2126, 0\.7152, 0\.0722 \) \);\s*\2 = \( \2 \* vec3<f32>\( \( \( \1 \+ \( max\( \( \1 - 0\.9 \), 0\.0 \) \* 2\.0 \) \) \/ max\( \1, 0\.0001 \) \) \) \);/);
+  assert.match(sun, /(node(?:Var|Const)\d+) = dot\( (node(?:Var|Const)\d+), vec3<f32>\( 0\.2126, 0\.7152, 0\.0722 \) \);\s*\2 = \( \2 \* vec3<f32>\( \( \( \1 \+ \( max\( \( \1 - 0\.9 \), 0\.0 \) \* 2\.0 \) \) \/ max\( \1, 0\.0001 \) \) \) \);/);
 });
 
 // Gigantyczne słońce (2026-10-27): ziarnistość wielu skal — liczba oktaw z rozmiaru piksela na kuli (fwidth PRZED pętlą,

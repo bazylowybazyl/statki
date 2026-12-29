@@ -12,7 +12,7 @@
 // modelu, nie łuk gniazda sprite'a); wysokość — cel + `nadCelem` (regulator pionu w pilocie); losowość z `prng` okrętu.
 //
 // WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt WROGIEJ strony w zasięgu wykrycia (3D,
-// pozy kroku fizyki); gracz w skoku / hipercruise'ie (duch) — niewidoczny. Cel znika z wykrycia → `pamiec` s lotu na
+// pozy kroku fizyki); gracz w skoku jest niewidoczny, w ręcznym hipercruise pozostaje celem. Cel znika z wykrycia → `pamiec` s lotu na
 // ostatnie miejsce, potem okręt staje (nie ściga w nieskończoność).
 // OGIEŃ: cel okrętu = punkt na kadłubie celu w JEGO ramie M (wieże celują z wyprzedzeniem — `walka.js`), odsunięty o błąd
 // celności (nowy co serię); grupy broni w zasięgu (wieża i tak strzela tylko w swoim — `W.tylkoWZasiegu`), seria i przerwa
@@ -23,7 +23,7 @@ import { powerSignatureMul } from '../../game/shipPower.js';
 import { wiezeModelu } from '../walka/gniazda.js';
 import { GRUPY, RODZAJ, RODZINY_WIEZ, bronOkretu } from '../walka/bronie.js';
 import { MODELE_SZKIELETU } from '../modele.js';
-import { wylotLufy } from '../walka/walka.js';
+import { duchSceny, wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
@@ -188,8 +188,7 @@ export function nowyMozg(los) {
 
 // ------------------------------------------------------------------------------------------------- zapytania świata
 
-/** Gracz niewidoczny (duch: skok, rampa, hipercruise — napęd kroku 2). */
-export function duchSceny(sc) { return sc.naped && sc.naped.wyj && sc.naped.wyj.duch ? sc.gracz : null; }
+export { duchSceny };
 
 /** Kondycja kadłuba 0…1 do progu wraku (presja `updateCombatPressure`) → `npc.hp` (zapis w polu — bez liczby w pudełku). */
 function kondycja(npc, ok, ST) {
@@ -347,9 +346,10 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // odwrót daleko od dystansu odwrotu: dziób w kierunku lotu (ucieka naprzód z dopalaczem; wstecz okręt cofa się wolno
   // i nie wychodzi z zasięgu ognia przed odbudową) — na dystansie odwrotu znów kurs bojowy
   if (presja > 1 && dist < band.range * 0.9) Z.face = NaN;
-  // wysokość: cel + nadCelem, w granicach poziomu walki (`poziom.js`)
-  const z0 = poziomOkretu(sc, ok, A), G = K.granicaZ;
-  Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));
+  // Wysokość: tuż nad graczem, a z okrętem AI w pół drogi między nim a poziomem walki (`poziom.js`). Dwa okręty AI, z których każdy chce być nad drugim,
+  // wspinałyby się inaczej razem aż do granicy, a gracz zostawałby kilometr pod bitwą.
+  const z0 = poziomOkretu(sc, ok, A), G = K.granicaZ, nad = z0 + AO.nadCelem;
+  Z.zc = Math.max(z0 - G, Math.min(z0 + G, cel === sc.gracz ? tz + AO.nadCelem : nad + (tz - nad) / 2));
   separacja(sc, ok, Z, A);
   if (A.wezwany) ominKadluby(sc, ok, A, Z);
   ogladajRing(sc, ok, A, widoczny ? cel.model.bodies[0] : null);

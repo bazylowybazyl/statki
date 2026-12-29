@@ -1,6 +1,7 @@
 // Wnętrze ran okrętów (2026-12-08): wypiek wnętrza modelu (scripts/statki-wnetrze-gry.mjs), plik i jego odczyt w grze
 // (src/3d/ships3d/hullInterior3D.js), ściany przekroju po konturze pola komórek (src/3d/ships3d/hullCutWalls.js), rana od
 // broni jako kula (src/3d/hullWoundHeights.js + zapis pola skóry), WGSL materiałów wnętrza i przekroju budowany w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

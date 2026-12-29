@@ -41,22 +41,33 @@ export function mocTrafienia(t, S = SWIATLO_TRAFIENIA) {
 export class TrafieniaRakiet {
   constructor() {
     this.pula = Array.from({ length: 128 }, () => ({
-      x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0, t: 0, skala: 0, start: 0, wLocie: false, B: GLOWICA, moc: 0
+      x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, vx: 0, vy: 0, vz: 0, t: 0, skala: 0, start: 0, wLocie: false, kaseta: false, B: GLOWICA, moc: 0
     }));
     this.n = this.nast = 0;
+    this.kleb = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r0: 0, r1: 0, zycie: 0, gest: 0,
+      ar: GLOWICA.albedo[0], ag: GLOWICA.albedo[1], ab: GLOWICA.albedo[2], zar: 0, zr: 1, zg: 0, zb: 0,
+      opor: 0, opoznienie: 0, rosnie: 0, czapa: false, pelnyKrok: true };
   }
 
-  /** `sila` 1 to głowica rakiety; ciężki grot jest większy. */
-  dodaj(e, T, o, czas, wLocie, plazma = false, sila = 1) {
-    if (this.n === this.pula.length) return;
+  _wpis(T, o, czas, wLocie, B, kaseta) {
+    if (this.n === this.pula.length) return null;
     const w = this.pula[this.n++];
     w.start = this.nast = (this.nast + 29) & 127;
     w.wLocie = wLocie;
-    const B = w.B = plazma ? PLAZMA : GLOWICA;
+    w.kaseta = kaseta;
+    w.B = B;
     w.t = czas;
     w.x = T[o]; w.y = T[o + 1]; w.z = T[o + 2];
     w.nx = wLocie ? 0 : T[o + 3]; w.ny = wLocie ? 0 : T[o + 4]; w.nz = wLocie ? 0 : T[o + 5];
     w.vx = T[o + 6]; w.vy = T[o + 7]; w.vz = T[o + 8];
+    return w;
+  }
+
+  /** `sila` 1 to głowica rakiety; ciężki grot jest większy. */
+  dodaj(e, T, o, czas, wLocie, plazma = false, sila = 1) {
+    const B = plazma ? PLAZMA : GLOWICA;
+    const w = this._wpis(T, o, czas, wLocie, B, false);
+    if (!w) return;
     w.skala = (wLocie ? 23 : 48) * sila * (0.8 + 0.2 * iskry[w.start].r);
     w.moc = this._zSasiadem(w) ? 0 : 1;
     for (let j = 0; j < (wLocie ? 3 : 6); j++) {
@@ -68,12 +79,36 @@ export class TrafieniaRakiet {
     }
   }
 
+  // W zamkniętej kasecie kula rośnie wokół głowicy. Cztery języki ognia
+  // rozrywają brzeg, potem z otworu wydostaje się już tylko ciemny dym.
+  zKasety(e, T) {
+    const w = this._wpis(T, 0, T[9], false, GLOWICA, true);
+    if (!w) return;
+    const q = this.kleb;
+    w.skala = 27;
+    w.moc = 1;
+    q.x = w.x; q.y = w.y; q.z = w.z;
+    q.vx = w.vx; q.vy = w.vy; q.vz = w.vz;
+    q.r0 = 6; q.r1 = w.skala; q.zycie = 0.36; q.gest = 1.5;
+    q.zar = 6.4; q.zg = 0.28; q.zb = 0.022; q.rosnie = 1;
+    e.klebZRekordu(q);
+    q.r0 = 3; q.zb = GLOWICA.gaz[2];
+    for (let j = 0; j < 8; j++) {
+      const d = iskry[(w.start + j) & 127], ogien = j < 4;
+      const v = ogien ? 61 : 39, n = ogien ? 19 : 54;
+      q.vx = w.vx + d.x*v + w.nx*n; q.vy = w.vy + d.y*v + w.ny*n; q.vz = w.vz + d.z*v + w.nz*n;
+      q.r1 = (ogien ? 10 : 16) + 5*d.r; q.zycie = ogien ? 0.31 : 0.59; q.gest = ogien ? 1.08 : 0.46;
+      q.zar = ogien ? 4.7 : 0.16; q.zg = GLOWICA.gaz[1] + j * 0.025; q.rosnie = ogien ? 1 : 0;
+      e.klebZRekordu(q);
+    }
+  }
+
   /** Świeże światło tuż obok przejmuje moc nowego wybuchu: 57 rakiet salwy to kilkanaście świateł, a nie 57 na każdym pikselu burty. */
   _zSasiadem(w) {
     const S = SWIATLO_TRAFIENIA, r = 0.2 * S.zasieg * Math.sqrt(w.skala / 150), r2 = r * r;
     for (let i = this.n - 2; i >= 0; i--) {
       const q = this.pula[i], dx = q.x - w.x, dy = q.y - w.y, dz = q.z - w.z;
-      if (!(q.moc > 0) || w.t - q.t > S.razem || w.t < q.t || dx * dx + dy * dy + dz * dz > r2) continue;
+      if (q.kaseta || !(q.moc > 0) || w.t - q.t > S.razem || w.t < q.t || dx * dx + dy * dy + dz * dz > r2) continue;
       q.moc = Math.min(S.mocRazem, Math.sqrt(q.moc * q.moc + 1));
       return true;
     }
@@ -99,18 +134,22 @@ export class TrafieniaRakiet {
       const R = w.skala, B = w.B, dryf = w.wLocie ? (1 - Math.exp(-t * 10)) * 0.1 : t;
       const x = w.x + w.vx * dryf, y = w.y + w.vy * dryf, z = w.z + w.vz * dryf;
       if (swiatlo && w.moc > 0 && swiatel < SWIATLO_TRAFIENIA.najwiecej) {
-        const S = SWIATLO_TRAFIENIA, m = w.moc * mocTrafienia(t), o = S.odsun * R;     // środek kuli ognia, nie punkt na blasze
-        if (m > 0.01 && swiatlo(x + w.nx * o, y + w.ny * o, z + w.nz * o, B.swiatlo[0], B.swiatlo[1], B.swiatlo[2], m, S.zasieg * Math.sqrt(R / 150)) !== false) swiatel++;
+        const S = SWIATLO_TRAFIENIA, m = w.moc * mocTrafienia(t), o = w.kaseta ? 0 : S.odsun * R;
+        const zasieg = w.kaseta ? R * 4 : S.zasieg * Math.sqrt(R / 150);
+        if (m > 0.01 && swiatlo(x + w.nx * o, y + w.ny * o, z + w.nz * o, B.swiatlo[0], B.swiatlo[1], B.swiatlo[2], m, zasieg) !== false) swiatel++;
       }
       if (t < 0.24) {
         const k = 1 - t / 0.24, m = B === PLAZMA ? tlum : 1;
-        e.swiatlo(x, y, z, x, y, z, R * (0.42 + 0.49 * k), B.rdzen[0], B.rdzen[1], B.rdzen[2], B.rdzen[3] * m * k ** 6, 3);
-        e.swiatlo(x, y, z, x, y, z, R * (2.8 - k), B.luna[0], B.luna[1], B.luna[2], B.luna[3] * m * k * k, 3);
+        for (let j = 0; j < 2; j++) {
+          const c = j ? B.luna : B.rdzen, r = R * (j ? 2.8 - k : 0.42 + 0.49 * k);
+          e.swiatlo(x, y, z, x, y, z, r, c[0], c[1], c[2], c[3] * m * (j ? k*k : k**6), 3);
+        }
       }
+      const kierunek = w.kaseta ? 1.08 : 0.68;
       for (let j = 0; j < (w.wLocie ? 9 : 15); j++) {
         const d = iskry[(w.start + j) & 127], u = t / d.czas;
         if (u >= 1) continue;
-        const dx = d.x + w.nx * 0.68, dy = d.y + w.ny * 0.68, dz = d.z + w.nz * 0.68;
+        const dx = d.x + w.nx * kierunek, dy = d.y + w.ny * kierunek, dz = d.z + w.nz * kierunek;
         const a = R * (0.25 + d.droga * u * (1.6 - 0.6 * u)), b = a - R * (0.44 - 0.4 * u);
         e.swiatlo(x + dx * a, y + dy * a, z + dz * a, x + dx * b, y + dy * b, z + dz * b,
           R * 0.058 * d.r, B.iskra[0], B.iskra[1] - B.iskra[2] * u, B.iskra[3], 5.5 * (1 - u), 0);

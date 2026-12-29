@@ -20,13 +20,12 @@ import { STACJE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
 import { utworzZnak } from '../src/gra/tor/rozjazd.js';
 import { ZAPAS_STREFY, pilnujStrefy, utworzStrefyToru } from '../src/gra/tor/strefyToru.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
-import { NAZWY_ODCINKOW, PODEJSCIE_BRAMY, PODEJSCIE_STACJI, PODEJSCIE_TORU, START_PRZY_PORCIE, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, trasaToru, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
+import { NAZWY_ODCINKOW, PODEJSCIE_BRAMY, PODEJSCIE_STACJI, PODEJSCIE_TORU, START_PRZY_PORCIE, PRZELACZNIK_REPUTACJI, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, trasaToru, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
 
 const DEG = Math.PI / 180;
 function rejestr(wybor) {
-  const m = new Map(wybor ? [['hullfall.gra.przelaczniki', JSON.stringify({ [PRZELACZNIK_TORU.poleZapisu]: wybor })]] : []);
+  const m = new Map(wybor ? [['hullfall.gra.przelaczniki', JSON.stringify({ 'torRingu.wRingu': wybor })]] : []);
   const R = utworzRejestr({ magazyn: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } });
-  R.dodaj(PRZELACZNIK_TORU);
   return R;
 }
 const SWIATY = {
@@ -40,26 +39,15 @@ function ring(swiat, wybor) {
   return { mapa, R, uklad: ukladStoczni(we) };
 }
 
-test('przełącznik: kolej stoi w ringu bez włączania, wyłączyć ją można, a bez wpisu w rejestrze jej nie ma', () => {
-  assert.equal(PRZELACZNIK_TORU.tryb, 'przeladuj');
-  assert.equal(torWlaczony(rejestr()), true);
-  assert.equal(torWlaczony(rejestr('wylaczony')), false);
-  const dawny = utworzRejestr({ magazyn: { getItem: () => JSON.stringify({ torRingu: 'wylaczony' }), setItem() {} } }); dawny.dodaj(PRZELACZNIK_TORU);
-  assert.equal(torWlaczony(dawny), true, 'dawny zapis „wyłączony” dotyczył miejsca startu, nie ringu');
-  // Start przy innej planecie nie pyta o tor: `start.js` podaje układowi sam wybór z „Lot planetarny”.
+test('tor działa niezależnie od starszych zapisów', () => {
   const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21\)/); assert.doesNotMatch(S, /torWlaczony/);
   const M = readFileSync(new URL('../src/gra/tor/modul.js', import.meta.url), 'utf8'); assert.match(M, /if \(startPrzyRingu\(ctx\.uklad\) && [^\n]*PODEJSCIE_TORU\)\) await this\.naStart\(\)/);
-  for (const R of [null, {}, { dodaj() {} }]) assert.equal(torWlaczony(R), false);
 });
 
 for (const swiat of Object.keys(SWIATY)) {
-  test(`${swiat}: wyłączony tor nie robi przerwy, lista miejsc startu i kamera zostają te same`, () => {
-    const { mapa, uklad } = ring(swiat, 'wylaczony'), lista = podejsciaOrbity(mapa);
-    assert.equal(uklad.droga.orbita.przerwa ?? null, null); assert.ok(!uklad.droga.orbita.tunelA);
-    assert.equal(uklad.droga.korpus.przerwa, undefined);
-    assert.equal(zPodejsciemToru(lista, uklad), lista, 'ten sam obiekt');
-    const r = utworzKadrRingu(uklad);
-    assert.deepEqual([r.tor, r.pochyl], [null, 0]);
+  test(`${swiat}: dawny zapis nie wyłącza toru i rozjazdów`, () => {
+    const { uklad } = ring(swiat, 'wylaczony');
+    assert.ok(uklad.droga.orbita.przerwa && uklad.droga.orbita.tunelA);
   });
 
   test(`${swiat}: tor robi przerwę przed budową kadłuba, dokłada miejsca startu, a gra zaczyna tam gdzie bez niego`, () => {
@@ -155,7 +143,8 @@ test('platforma gracza: z wymiarów okrętu; duże leżą na osi toru, jacht w s
   // bez okrętu i dla kadłuba większego od każdej małej platformy zostaje duża; mniejszy statek dostaje najmniejszą, na której się mieści
   assert.equal(wybierzPlatforme(OPIS).id, 'platforma-atlas');
   assert.equal(wybierzPlatforme(OPIS, { dl: 620, pol: 200, dno: -90 }).id, 'platforma-atlas');
-  assert.equal(wybierzPlatforme(OPIS, { dl: 150, pol: 36, dno: -20 }).id, 'platforma-fregata');
+  assert.equal(wybierzPlatforme(OPIS, { dl: 150, pol: 30, dno: -20 }).id, 'platforma-fregata');
+  assert.equal(wybierzPlatforme(OPIS, { dl: 150, pol: 36, dno: -20 }).id, 'platforma-niszczyciel');
   assert.equal(kadlubOkretu(null), null);
 });
 

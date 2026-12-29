@@ -5,6 +5,7 @@
 // `assets/statki-szkielet/` (bez plików — testy pominięte).
 // node --test tests/tarczeRdzen.test.mjs
 import test from 'node:test';
+import { ZD_TRAF } from '../src/okrety-szkielet/walka/walka.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { untilSteady, allocatedBytes } from './helpers/alokacje.mjs';
@@ -47,7 +48,7 @@ function lec(sc, n = 60) {
   for (let i = 0; i < n && W.n; i++) {
     sc.krok();
     for (let k = 0; k < W.nTarcz; k++) { const o = k * 16; pole.push({ okret: W.tarczeZd[o], p: [W.tarczeZd[o + 1], W.tarczeZd[o + 2], W.tarczeZd[o + 3]], n: [W.tarczeZd[o + 4], W.tarczeZd[o + 5], W.tarczeZd[o + 6]] }); }
-    for (let k = 0; k < W.nTrafien; k++) kadlub.push(W.trafienia[k * 14 + 10]);
+    for (let k = 0; k < W.nTrafien; k++) kadlub.push(W.trafienia[k * ZD_TRAF + 10]);
   }
   return { pole, kadlub };
 }
@@ -70,16 +71,83 @@ test('liczby tarcz z dawnych tabel (Atlas — encja gracza i katalog, pancerniki
   const atlasKat = kat.slice(kat.indexOf("atlas: {"), kat.indexOf("atlas: {") + 1200);
   assert.ok(/hardness:\s*2\.5/.test(atlasKat), 'twardość Atlasa 2,5 w katalogu');
   assert.equal(TARCZE_MODELI.atlas.twardosc, 2.5);
-  for (const [k, t] of [['bellator', 'battleship'], ['iron-skull', 'pirate_battleship'], ['custos', 'frigate_pd'], ['hasta', 'destroyer']]) {
+  for (const [k, t] of [['bellator', 'battleship'], ['iron-skull', 'pirate_battleship'], ['custos', 'frigate_pd'], ['hasta', 'destroyer'],
+    ['pancernik-tn', 'battleship'], ['niszczyciel-tn', 'destroyer'], ['fregata-tn', 'frigate_pd']]) {
     const s = SUPPORT_SHIP_TEMPLATES[t].shield;
     assert.deepEqual([TARCZE_MODELI[k].max, TARCZE_MODELI[k].odbudowa, TARCZE_MODELI[k].opoznienie], [s.max, s.regenRate, s.regenDelay], k);
   }
   assert.equal(TARCZE_MODELI.frachtowiec, null);
 });
 
+test('gra używa wzmocnionej tarczy w dawnym wyglądzie', async () => {
+  const { TARCZE_GRY } = await import('../src/gra/tarcze/przelaczniki.js');
+  assert.deepEqual(TARCZE_GRY, { wzmocnione: true, wyglad: 'dawny' });
+});
+
+test('wzmocnione tarcze: przełączanie zachowuje stan, obejmuje obie strony i przeżywa reset', BEZ, async () => {
+  const sc = await scena('atlas', ['bellator', 'frachtowiec']);
+  sc.ustawTarcze(true);
+  for (let i = 0; i < 60; i++) sc.krok();
+  const T = sc.gracz.tarcza, B = sc.kukly[0].tarcza;
+  const p = T.K.srodki;
+  T.trafienie(p[0], p[1], p[2], 4500, 2);
+  const zegar = T.zegar;
+  sc.ustawTarcze(true, true);
+  assert.deepEqual([T.max, T.val, T.odbudowa, T.zegar], [36000, 27000, 600, zegar]);
+  assert.ok(T.blokuje(), 'bez ponownego rozruchu');
+  assert.deepEqual([B.max, B.val, B.odbudowa], [14400, 14400, 640]);
+  assert.equal(sc.kukly[1].tarcza, null);
+  sc.ustawTarcze(true);
+  assert.deepEqual([T.max, T.val, T.odbudowa, T.zegar], [18000, 13500, 150, zegar]);
+  sc.ustawTarcze(true, true);
+  sc.reset();
+  sc.krok();
+  assert.equal(sc.gracz.tarcza.max, 36000);
+  assert.equal(sc.kukly[0].tarcza.max, 14400);
+  const id = sc.dodajOkret('bellator', { x: 9000, y: 0, z: 0, kurs: 0 });
+  sc.krok();
+  assert.equal(sc.okrety.find(ok => ok.id === id).tarcza.max, 14400);
+});
+
+test('wzmocnienie opóźnia przebicie, pozwala przebić pole i nie zamyka dziury po zmianie wariantu', BEZ, async () => {
+  const { TarczaOkretu, TARCZE_MODELI } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const ok = { d: await daneModelu('atlas') };
+  const zwykla = new TarczaOkretu(ok, TARCZE_MODELI.atlas);
+  const mocna = new TarczaOkretu(ok, TARCZE_MODELI.atlas, true);
+  const p = zwykla.K.srodki;
+  for (const T of [zwykla, mocna]) {
+    for (let i = 0; i < 60; i++) T.krok(1 / 60, true);
+    for (let i = 0; i < 20; i++) T.trafienie(p[0], p[1], p[2], 450, 2);
+    for (let i = 0; i < 90; i++) T.krok(1 / 60, true);
+  }
+  assert.ok(zwykla.nDziur > 0);
+  assert.equal(mocna.nDziur, 0);
+  for (let i = 0; i < 60; i++) mocna.krok(1 / 60, true);
+  assert.ok(mocna.nDziur > 0);
+  const dziury = mocna.dziury.slice();
+  mocna.ustawWzmocnienie(false);
+  assert.deepEqual(mocna.dziury, dziury);
+});
+
+test('wzmocniony Atlas po pęknięciu wraca do blokowania po ok. 14,6 s, w postawie V po ok. 6,2 s', BEZ, async () => {
+  const { TarczaOkretu, TARCZE_MODELI } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const ok = { d: await daneModelu('atlas') };
+  for (const hz of [60, 120]) for (const postawa of [false, true]) {
+    const T = new TarczaOkretu(ok, TARCZE_MODELI.atlas, true);
+    T.postawa = postawa;
+    for (let i = 0; i < hz; i++) T.krok(1 / hz, true);
+    const p = T.K.srodki;
+    T.trafienie(p[0], p[1], p[2], T.max * 2, 2);
+    assert.equal(T.val, 0);
+    let kroki = 0;
+    while (!T.blokuje() && kroki < 20 * hz) { T.krok(1 / hz, true); kroki++; }
+    assert.ok(Math.abs(kroki / hz - (postawa ? 6.15 : 14.62)) < 0.06, `${hz} Hz, V=${postawa}, powrót po ${kroki / hz} s`);
+  }
+});
+
 test('kształt: każdy punkt kadłuba z mapy wysokości wewnątrz pola z zapasem, budowa deterministyczna', BEZ, async () => {
   const { ksztaltTarczy, wewnatrz, polePunktu } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
-  for (const k of ['atlas', 'bellator', 'iron-skull', 'custos', 'hasta']) {
+  for (const k of ['atlas', 'bellator', 'iron-skull', 'custos', 'hasta', 'pancernik-tn', 'niszczyciel-tn', 'fregata-tn']) {
     const d = await daneModelu(k), K = ksztaltTarczy(d), m = d.mapa;
     let poza = 0, n = 0;
     for (let y = 0; y < m.H; y += 2) for (let x = 0; x < m.W; x += 2) {
@@ -154,9 +222,9 @@ test('stany: pęknięcie przy HP 0, odbudowa po przerwie, rozruch przy 20%, gasz
   for (let i = 0; i < 30; i++) { sc.krok(); stany.push(T.stan); }
   assert.ok(stany.includes(S.PEKANIE) || T.stan === S.WYL, 'pęknięcie'); assert.equal(T.stan, S.WYL, 'po 0,28 s — wyłączone');
   assert.ok(!T.blokuje());
-  // bez pola pocisk trafia kadłub
-  await pocisk(sc, [p.x, p.y, p.z + 1500], [0, 0, -3000]);
-  assert.equal(lec(sc).kadlub.length, 1, 'zdjęta tarcza — kadłub');
+  // Salwa z góry wyczerpała wspólne HP, więc odsłoniła też spód okrętu.
+  await pocisk(sc, [p.x, p.y, p.z - 1500], [0, 0, 3000]);
+  assert.equal(lec(sc).kadlub.length, 1, 'po wyczerpaniu tarczy z góry pocisk od dołu trafia kadłub');
   // odbudowa: po opóźnieniu 5,2 s HP rośnie 320/s; rozruch od 20% (1440 HP ≈ 4,5 s ładowania)
   let tRozruch = -1, tAkt = -1, tBlok = -1;
   const t0 = tTraf;
@@ -399,6 +467,14 @@ test('kanał workera: zdarzenia pola po rozkazie z wynikiem idą do strony RAZ (
   assert.deepEqual(bledy, []);
   assert.equal(wzor.walka.licz.trafieniaTarcz, 2);
   assert.equal(zdarzenia, 2, 'strona dostała każde zdarzenie pola raz');
+  const hp = lustro.kukly[0].tarcza.val;
+  z.wKrokach('tarcze', true, true);
+  await z.krokiTeraz(1, wej);
+  assert.equal(lustro.tarczeMocne, true);
+  assert.equal(lustro.gracz.tarcza.odbudowa, 600);
+  assert.equal(lustro.kukly[0].tarcza.val, hp * 2);
+  assert.equal(lustro.kukly[0].tarcza.max, 14400);
+  assert.deepEqual(bledy, []);
 });
 
 test('tryb TARCZE gracza (dawna postawa `SHIP_STANCE_TUNE.shield`): pole twardsze, szybsza odbudowa, mniej obrażeń, wolniejszy lot', BEZ, async () => {

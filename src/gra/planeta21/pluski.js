@@ -16,12 +16,6 @@ import { ZD_ODLAMEK, ZD_WODA } from '../../okrety-szkielet/walka/wodaPlanety.js'
 const sat = x => Math.min(1, Math.max(0, x));
 const gladko = x => { const t = sat(x); return t * t * (3 - 2 * t); };
 
-export const PRZELACZNIK_PLUSKU = {
-  id: 'pluskOkretu', nazwa: 'Okręt wpada do wody', krotko: 'plusk okrętu', tryb: 'naZywo', domyslna: 'nowy',
-  opis: 'Nowy: ściany wody wzdłuż burt, wielki plusk w miejscu uderzenia, krople i fale. Dawny: obłoczki i jeden wał piany. Strzały w wodę zawsze mają nowy rozbryzg.',
-  opcje: [{ wartosc: 'nowy', etykieta: 'Nowy · fontanny i fale' }, { wartosc: 'razem', etykieta: 'Nowy razem z dawnym' }, { wartosc: 'dawny', etykieta: 'Dawny · obłoczki' }]
-};
-
 /** Wymiary pluska broni [m]: promień leja, korona, słup, rozwarcie słupa, para. Rosną z obrażeniami karty jak promień wybuchu. */
 export function wymiaryBroni(id, rodzaj) {
   const obr = Math.max(3, Number(MASTER_WEAPONS[id]?.baseDamage) || 12);

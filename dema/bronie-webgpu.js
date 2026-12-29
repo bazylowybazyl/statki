@@ -17,6 +17,7 @@
 // Konsola: window.__demo (select, setCam, setTime, fire, step, stats).
 
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { pass, float, vec2, vec3, vec4, uniform, screenUV, screenSize } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
@@ -138,7 +139,7 @@ async function initRenderer() {
   const requiredLimits = {};
   const want = { maxInterStageShaderVariables: 28, maxStorageBuffersPerShaderStage: 10 };
   for (const [k, v] of Object.entries(want)) if (adapter.limits[k] >= v) requiredLimits[k] = v;
-  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: true, requiredLimits });
+  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, znacznikiCzasu: true, requiredLimits });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H);
   renderer.setClearColor(0x000000, 1);

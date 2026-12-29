@@ -3,6 +3,7 @@
 // (dane snopów, siatka w początku siatki świateł), snop 3D gaśnie w pyle pasa; podstawa pyłu pasa tylko w obszarze pasa.
 // W grze: zrzuty przy różnym zoomie (kosmos, Ziemia, pas, hala K-7) — opis w regule `snopy-3d`.
 // node --test tests/snopy3D.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

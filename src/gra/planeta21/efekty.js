@@ -2,57 +2,99 @@ import { Group, Matrix4 } from 'three/webgpu';
 import { przyGruncie } from '../../3d/okretySzkielet/przyGruncie.js';
 import { podmuch } from '../../3d/okretySzkielet/podmuch3D.js';
 import { naciskDysz } from './strugi.js';
-import { podwozieAtlasa } from '../../3d/okretySzkielet/podwozie3D.js';
-import { oplywAtlasa } from '../../3d/okretySzkielet/oplyw3D.js';
+import { podwozieOkretu } from '../../3d/okretySzkielet/podwozie3D.js';
+import { klapyOkretu } from '../../3d/okretySzkielet/klapy3D.js';
+import { ogienOkretu } from '../../3d/okretySzkielet/ogienWejscia/ogien.js';
+import { OGIEN } from './ogienF2.js';
 import { rozstawPodpor } from '../../okrety-szkielet/przyziemienie.js';
 import { gestoscPowietrza } from '../../game/planeta21/uklad.js';
 
 // Ta sama interpolowana rama płyt co przy działach i dyszach. Po F9 oraz
 // po zmianie gracza obraz może być innym obiektem z tą samą definicją.
 // `wspolne` — kilka planet w jednej grze: części przy kadłubie (podwozie, opływ) są jedne.
-export function czesciPrzyAtlasie(core, okrety, k, wspolne = null) {
-  function przyAtlasie() {
-    const przyKadlubie = new Group(), rozstaw = new Float64Array(12), atlas = okrety.fiz.modele.atlas;
-    przyKadlubie.name = 'Atlas – lot atmosferyczny';
+export function czesciPrzyOkrecie(core, okrety, k, wspolne = null) {
+  function przyOkrecie() {
+    const przyKadlubie = new Group(), rozstaw = new Float64Array(12), pierwszy = okrety.fiz.gracz?.d ?? okrety.fiz.modele.atlas;
+    const wPowietrzu = wspolne || gestoscPowietrza(k) > 0;
+    przyKadlubie.name = 'okręt gracza — lot atmosferyczny';
     przyKadlubie.matrixAutoUpdate = false;
     przyKadlubie.visible = false;
     // Pomiar zgodności terenu w planeta-lotu/strona.js pracuje bez modeli okrętów.
-    if (!atlas) return { przyKadlubie, rozstaw, podwozie() {}, gaz: null };
+    if (!pierwszy) return { przyKadlubie, rozstaw, klatka: () => false, zgas() {} };
     okrety.grupa.add(przyKadlubie);
-    return { przyKadlubie, rozstaw, podwozie: podwozieAtlasa(core, przyKadlubie, okrety, rozstaw),
-      gaz: atlas && (wspolne || gestoscPowietrza(k) > 0) && oplywAtlasa(core, przyKadlubie, atlas) };
+    const nogi = podwozieOkretu(core, przyKadlubie, okrety, rozstaw), modele = new Map();
+    // Podwozie jest wspólne. Klapy i pole plazmy zależą od kształtu kadłuba.
+    // Dla okrętu wybranego w F2 powstają dopiero przy wejściu w atmosferę.
+    function czesci(d) {
+      if (modele.has(d)) return modele.get(d);
+      const grupa = new Group(), ob = d.obrys, zadania = [];
+      grupa.visible = false;
+      przyKadlubie.add(grupa);
+      const rejestr = { addFxStep: krok => core.addFxStep?.(krok), warmup: { add(wpis) {
+        const w = core.warmup.add(wpis);
+        if (w?.promise) zadania.push(w.promise);
+        return w;
+      } } };
+      const klapy = wPowietrzu && klapyOkretu(rejestr, grupa, okrety, d, nogi.material);
+      const ogien = wPowietrzu && ogienOkretu(rejestr, grupa, d);
+      if (ogien) ogien.styl(OGIEN.styl);
+      const m = { d, grupa, klapy, ogien, gotowe: !zadania.length, rozmiar: Math.min(1, Math.max(0.3, (ob.x1 - ob.x0) / 1700)) };
+      if (zadania.length) Promise.all(zadania).then(() => { m.gotowe = true; });
+      modele.set(d, m);
+      return m;
+    }
+    let aktywne = czesci(pierwszy), obrys = null;
+    if (aktywne.klapy) okrety.obrazGracza()?.partie.przygotujKlapy(pierwszy);
+    function zgas() { if (aktywne.ogien) aktywne.ogien.zgas(); }
+    /** Klatka: `s` — migawka lotu albo null, `obraz` — obraz gracza. Zwraca, czy okręt leci w tej strefie. */
+    function klatka(s, obraz, czas, slonce) {
+      const jest = !!(s && obraz?.partie.grupa.visible && !s.rozbity);
+      przyKadlubie.visible = jest;
+      if (!jest) {
+        if (obraz) obraz.partie.ustawKlapy(0);
+        if (aktywne.ogien) aktywne.ogien(null, czas, slonce, obraz?.d === aktywne.d ? obraz : null);
+        return false;
+      }
+      if (obraz.d !== aktywne.d) {
+        zgas();
+        aktywne.grupa.visible = false;
+        aktywne = czesci(obraz.d);
+      }
+      const { d, grupa, klapy, ogien, rozmiar, gotowe } = aktywne;
+      grupa.visible = gotowe;
+      if (obrys !== d.obrys) rozstawPodpor(obrys = d.obrys, rozstaw);
+      przyKadlubie.matrix.copy(obraz.partie.grupa.matrix);
+      przyKadlubie.matrixWorldNeedsUpdate = true;
+      nogi.ustaw(s, rozmiar);
+      if (!gotowe) return true;
+      if (klapy) klapy.ustaw(s, czas, obraz, OGIEN.nowy);
+      if (ogien) ogien(s, czas, slonce, obraz);
+      return true;
+    }
+    return { przyKadlubie, rozstaw, klatka, zgas };
   }
-  return wspolne ? wspolne.wez('przy Atlasie', przyAtlasie) : przyAtlasie();
+  return wspolne ? wspolne.wez('przy okręcie', przyOkrecie) : przyOkrecie();
 }
 export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
-  const { przyKadlubie, rozstaw, podwozie, gaz } = czesciPrzyAtlasie(core, okrety, k, wspolne);
+  const { przyKadlubie, rozstaw, klatka, zgas } = czesciPrzyOkrecie(core, okrety, k, wspolne);
   const strugi = naciskDysz(k, pole, rozstaw);
   const grunt = przyGruncie(strugi, pole.profil?.slady);
   const wyrzut = podmuch(core, strugi, pole.profil?.slady);
   const doTeren = new Matrix4(), macierz = new Matrix4();
-  let obrys;
   function wylacz() {
     przyKadlubie.visible = false;
+    zgas();
     grunt.ustaw(null);
     wyrzut.zgas();
   }
   function ustaw(s, gracz, czas, slonce, planeta, u, piasek, teren, wys) {
-    const atlasWLocie = !!(s && gracz?.d.klucz === 'atlas' && gracz.partie.grupa.visible);
-    przyKadlubie.visible = atlasWLocie && !s.rozbity;
-    if (!atlasWLocie) {
+    const wLocie = !!(s && gracz?.partie.grupa.visible);
+    klatka(s, gracz, czas, slonce);
+    if (!wLocie) {
       piasek?.klatka(czas, planeta, teren, wys, slonce, null);
       return wylacz();
     }
-    if (obrys !== gracz.d.obrys) {
-      obrys = gracz.d.obrys;
-      rozstawPodpor(obrys, rozstaw);
-    }
     przyKadlubie.matrix.copy(gracz.partie.grupa.matrix);
-    przyKadlubie.matrixWorldNeedsUpdate = true;
-    if (przyKadlubie.visible) {
-      podwozie(s);
-      if (gaz) gaz(s, czas, slonce);
-    }
     if (s.nad < 8400) {
       // Od środka planety do ruchomej bazy terenu pod okiem. Wszystkie
       // duże przesunięcia wykonujemy tutaj, w podwójnej precyzji.

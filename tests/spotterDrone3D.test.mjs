@@ -1,6 +1,7 @@
 // Dron zwiadowczy — korpus 3D (plan czyszczenia po 2D § B): ramka obrazu z gry (poza w chwili klatki, wysokość, flagi),
 // blok migawki `spotter` (pakowanie ↔ odczyt, worker = off) i moduł obrazu src/3d/spotterDrone/spotterDrones3D.js na
 // atrapie Core3D (partia korpusów, kogut aktywnego, lampy, dysza, początek przy kamerze, najmniejszy rozmiar, WGSL).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

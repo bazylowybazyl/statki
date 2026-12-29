@@ -1,5 +1,6 @@
 // Morze Palma Nova bez karty: raster gruntu wobec układu miasta, kafle bez dziur i w budżecie w całym przelocie, lustra i mur licem na zewnątrz,
 // spadająca woda (tory, czas lotu, brak nieliczb), WGSL w limitach karty, obraz z procesora (dzień, noc, brzeg) i klatka bez pipeline'ów i śmieci.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

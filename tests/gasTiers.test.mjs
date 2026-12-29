@@ -4,6 +4,7 @@
 // wspólne strojenie), skala komórki domeny k (parametry w jednostkach komórek), wybór atlasu wybuchu (podstawowy / „fine” /
 // „coarse”), domeny efektów tylko w atlasie podstawowym, budżet marszu obrazu (krok rośnie ponad budżetem).
 // node --test tests/gasTiers.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

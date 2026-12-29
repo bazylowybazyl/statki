@@ -1,5 +1,6 @@
 // Obraz toru z rozjazdami (src/3d/tor21) bez karty: pasy od planety, obwód wygięty na łuku, wielkie okręty na pasie powrotnym, światła ruchu, iglica,
 // budżet i zero pipeline'ów w biegu. Bez rozjazdów zestaw nie ma ani jednej nowej części. Warsztat jak w `tor21Obraz.test.mjs`.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -37,6 +37,7 @@ const orbis = fx('orbis', .16, 4), orbisLadowanie = fx('orbisLadowanie', 0, 4);
 export const DZIALA = Object.freeze({
   // Kula laserowa Terra Novy: jedno nagranie na całą serię impulsów, na celu to samo cięcie co Gungnir.
   tn_orbis:      profil(orbis, SUPERDZIALA.gungnir.traf, 1, .86, orbisLadowanie),
+  tn_orbis_l:    profil(orbis, SUPERDZIALA.gungnir.traf, 1.1, .76, orbisLadowanie),
   tn_orbis_g:    profil(orbis, SUPERDZIALA.gungnir.traf, .74, .97, orbisLadowanie),
   tn_orbis_m:    profil(wiazka, stopienie, 1.16, .64),
   mars_phobos:   profil(fx('phobos', .074, 3, true), stopienie, 1, .77),

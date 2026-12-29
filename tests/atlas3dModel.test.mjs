@@ -2,6 +2,7 @@
 // Bez GPU: geometria z budowniczego, gniazda z edytora, wyloty luf zgodne z grą, WGSL
 // materiałów budowany w Node (WebGPURenderer bez init — wzór tests/haloRingTSL.test.mjs).
 // node --test tests/atlas3dModel.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

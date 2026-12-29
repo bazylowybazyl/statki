@@ -48,6 +48,7 @@
 // okręt, V — obraz-wzór użytkownika w rogu, H — panel.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { dot, float, fract, max, nodeObject, pass, screenCoordinate, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -841,7 +842,7 @@ async function main() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;                 // przed pierwszą kompilacją; potem bez zmian (klucz materiałów)
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { brakWebGPU('WebGPURenderer przełączył się na WebGL2.'); return; }

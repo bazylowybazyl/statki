@@ -1,6 +1,7 @@
 import { GLOSNOSC_GLOWNA_DOMYSLNA } from './dzwiekiLogika.js';
 import { tlumienieSilnika } from './przestrzenSilnikow.js';
 import { BRZMIENIA } from './brzmieniaDzial.js';
+import { podlaczEcho } from './echo3d.js';
 
 export const LIMIT_GLOSOW_DZIAL = 28;
 const LIMIT_LADOWAN = 6;
@@ -49,7 +50,7 @@ function grupa(b) {
 }
 
 // Wspólny bezpiecznik szczytów, bez podbijania cichych odgłosów.
-function szynaDzial(audio) {
+export function szynaDzial(audio) {
   const limit = audio.createWaveShaper(), glowna = audio.createGain();
   const krzywa = new Float32Array(1025);
   for (let i = 0; i < krzywa.length; i++) {
@@ -58,6 +59,7 @@ function szynaDzial(audio) {
   }
   limit.curve = krzywa;
   limit.connect(glowna).connect(audio.destination);
+  podlaczEcho(audio, glowna);
   return { limit, glowna };
 }
 

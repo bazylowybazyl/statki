@@ -3,6 +3,7 @@
 //  • P2 + U3: ciągliwość betonu w wypieku (par.ciagliwosc), tabela mięknięcia na GPU z parametrów WYPIEKU, nie solvera.
 //  • P3: fala łamiąca tylko z prędkości w dół (flaga solvera falaPion). Bez flagi WGSL kF jak dotąd (gra).
 //  • U5: moment bezwładności Atlasa z obrysu kadłuba.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

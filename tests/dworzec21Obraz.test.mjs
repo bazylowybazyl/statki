@@ -1,5 +1,6 @@
 // Obraz dworców ringu (src/3d/dworzec21) bez karty: budżet kadrów, poziomy bez dziur, miejsca na łuku, tłum i zegary zgodne z rozkładem,
 // WGSL z budowy three i rysunek na atrapie urządzenia. Reguła `dworzec-ringu`.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

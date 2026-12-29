@@ -1,5 +1,6 @@
 // Wspólne szkło nowej gry (`src/3d/szklo/`): rozpoznanie szyby w modelu, przepis TSL (WGSL w Node), mieszanie bez ruszania
 // znaczników Słońca w alfie, dwa miejsca użycia (okręt na szkielecie i siatka budynku).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

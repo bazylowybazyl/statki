@@ -1,13 +1,14 @@
 // Światła okrętów, część OBRAZ (`src/3d/swiatlaOkretow/`): rozkład światła, maska w siatce świateł, mapy cienia, kafle, soczewki i nakładka.
 // Liczy PRAWDZIWY WGSL z budowy three w Node (tests/helpers/wgslPiksel.mjs), bez karty. Snop ma osobny plik: swiatlaObrazSnop.test.mjs.
 // node --test tests/swiatlaObraz.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 globalThis.window ??= {};
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
 const THREE = await import('three/webgpu');
-const { Fn, float, uniform, vec4 } = await import('three/tsl');
+const { Fn, float, instancedArray, uniform, vec4 } = await import('three/tsl');
 const { LightGrid, GridLighting } = await import('../src/3d/fx/lightGrid.js');
 const { ATLAS_H, ATLAS_W, MASEK, NR_MASKI, MaskiLamp, maskiSiatki, podlaczMapySkal } = await import('../src/3d/swiatlaOkretow/maski.js');
 const { CienieBryl, DUZYCH, KAFLE, KAFLI } = await import('../src/3d/swiatlaOkretow/cienieBryl.js');
@@ -21,6 +22,15 @@ const H = await import('./helpers/swiatlaProbne.mjs');
 const { CIEN, DEG, KROK_REKORDU, POLE, RODZAJ } = H;
 const ile = (s, w) => (s.match(w) || []).length, blisko = (a, b, e, co = '') => assert.ok(Math.abs(a - b) <= e, `${co}: ${a} wobec ${b}`);
 const P0 = (ox = 0, oy = 0) => ({ ox, oy, moc: 1 });
+
+// Próby geometrii lamp dotyczą lotu bez skoku. Po imporcie Core3D globalny hak three dopisuje
+// również nieaktywną gałąź rulonForward, której interpreter wierzchołków nie obsługuje.
+function zbudujBezSkoku(siatka) {
+  const m = siatka.material, poprzedni = m.rulonBend;
+  m.rulonBend = false;
+  try { return H.zbuduj(siatka); }
+  finally { if (poprzedni === undefined) delete m.rulonBend; else m.rulonBend = poprzedni; }
+}
 
 test('rozkład: gorący środek, zero na brzegu, stałe jak w projekcie', () => {
   const przy = (st) => profil((Math.tan(st * DEG) / Math.tan(9 * DEG)) ** 2);
@@ -65,6 +75,22 @@ test('maska: ściana zatrzymuje światło, a sama jest oświetlona; miękki sufi
   // jasność stali o albedo 0,4 przy padaniu wprost: tylko tuż przy lampie dochodzi do progu poświaty 0,9
   m.zacznij(); L.zacznij(); m.zapisz(L.dane, H.lampa(L), P0(), KAFLE, -1);
   for (const [u, w] of [[0.01, 0.917], [0.2, 0.831], [1 / 3, 0.689], [0.5, 0.453], [0.7, 0.178]]) { const x = u * u, att = (1 - x) ** 2 / (1 + 4 * x); blisko(0.4 / Math.PI * 18 * att * S.widac(NR_MASKI, u * 5450, 0, 0), w, 0.02, `d/R ${u}`); }
+});
+
+test('maska lampy pokładowej: limit jasności działa tylko dla danej oprawy i zeruje się przy ponownym użyciu', () => {
+  const m = new MaskiLamp(), S = sonda(m), L = new RekordySwiatel(1);
+  const probka = (sufit) => {
+    m.zacznij(); L.zacznij();
+    const o = H.lampa(L, { rodzaj: RODZAJ.PODSWIETLENIE, I: 40 });
+    if (sufit) L.dane[o + POLE.SUFIT] = sufit;
+    const nr = m.zapisz(L.dane, o, P0(), KAFLE, -1);
+    const v = S.widac(NR_MASKI + nr, 60, 0, 0);
+    blisko(v, m.widacCpu(nr, 60, 0, 0), 1e-5);
+    return v;
+  };
+  const zwykla = probka();
+  assert.ok(probka(9) > 2 * zwykla);
+  assert.equal(probka(), zwykla);
 });
 
 test('półcień: brzeg cienia tuż za bryłą jest ostry, daleko za nią szeroki; w snopie to samo daje przesuwanie prób', () => {
@@ -117,7 +143,7 @@ function atlasCpu(C) {
   assert.equal(C.material.side, THREE.BackSide); assert.equal(C.material.blendEquation, THREE.MaxEquation);
   for (const M of C.modele) {
     if (!M.siatka.visible) continue;
-    const b = H.zbuduj(M.siatka), O = H.srodowisko(b, C.kamera), w = H.wierzcholki(b, O), f = H.piksele(b, O), g = M.siatka.geometry, I = g.index.array, p = g.attributes.position.array;
+    const b = zbudujBezSkoku(M.siatka), O = H.srodowisko(b, C.kamera), w = H.wierzcholki(b, O), f = H.piksele(b, O), g = M.siatka.geometry, I = g.index.array, p = g.attributes.position.array;
     const od = Object.keys(O.uniformy).find((k) => k !== 'cameraProjectionMatrix'); if (od) Object.defineProperty(O.uniformy, od, { get: () => M.siatka.userData.od });
     for (let e = 0; e < g.instanceCount; e++) for (let t = 0; t < I.length; t += 3) {
       const V = [0, 1, 2].map((k) => w({ position: Array.from(p.subarray(I[t + k] * 3, I[t + k] * 3 + 3)), obj: 0 }, e));
@@ -244,7 +270,7 @@ test('soczewka: z boku mały punkt, na wprost oślepia; kadłub przygasza ją p�
   assert.equal(zrob([0, 300, 0], { rodzaj: RODZAJ.NAWIGACYJNA, bokiem: 2.5, szklo: 1.2, pol: 0 }), 1); blisko(A[4], 2.5, 0.01, 'nawigacyjna świeci w każdą stronę');
   wej.osrodek = { tlo: 0, powietrze: null, n: 1, kule: [{ x: 2000, y: 0, z: 0, r: 500, gestosc: 1 }] }; zrob([4000, 0, 0]); blisko(A[4] / wprost, Math.exp(-1.5), 0.01, 'dym na drodze'); wej.osrodek = { tlo: 0, powietrze: null, kule: [], n: 0 };
   // zasłonięcie w wierzchołku: krawędź kadłuba przez środek krążka
-  zrob([0, 300, 0]); const b = H.zbuduj(C.siatka); let gl = () => 0; const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = gl(2 * x + (q & 1), 2 * y + (q >> 1)); } }), w = H.wierzcholki(b, O), rog = () => w({ position: [1, 1, 0] }, 0);
+  zrob([0, 300, 0]); const b = zbudujBezSkoku(C.siatka); let gl = () => 0; const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x, y) => { for (let q = 0; q < 4; q++) G[q] = gl(2 * x + (q & 1), 2 * y + (q >> 1)); } }), w = H.wierzcholki(b, O), rog = () => w({ position: [1, 1, 0] }, 0);
   const pelna = rog().v.vSoczB[0]; gl = () => 1000 / 100; blisko(rog().v.vSoczB[0], 0, 0, 'cała za kadłubem'); gl = (x) => (x < W / 2 ? 10 : 0); const pol = rog().v.vSoczB[0]; assert.ok(pol > 0.3 * pelna && pol < 0.8 * pelna, `w połowie ${pol / pelna}`); gl = () => 1000 / 300.5; blisko(rog().v.vSoczB[0], pelna, 1e-6, 'własna obudowa nie zasłania');
   assert.ok(C.dane.array.every(Number.isFinite)); const f = H.piksele(b, O), v = (p, o = {}) => f(0, 0, { vSoczP: p, vSoczB: [6, 5, 4, 5], vSoczK: [20, 1, 0, 1], ...o }); assert.ok(v([0, 0])[0] > 6 && v([12, 0])[0] < 0.4 && v([12, 0])[0] > 0); blisko(v([20, 0])[0], 0, 1e-6, 'na brzegu zero'); assert.ok(v([3, 0], { vSoczK: [20, 1, 0, 0.3] })[0] < 1 && v([0, 3], { vSoczK: [20, 1, 0, 0.3] })[0] > 5, 'szkło z ukosa jest elipsą');
 });
@@ -254,7 +280,7 @@ test('obudowy: noga stoi na blasze, bęben patrzy w osi, przy reflektorze za mys
   H.lampa(L, { x: W[0], y: W[1], z: W[2], os: [1, 0.2, 0.7], okret: 0, rodzaj: RODZAJ.SZUKACZ, wys: 9, szklo: 3 }); H.lampa(L, { x: W[0], y: W[1] + 20, z: W[2], rodzaj: RODZAJ.PODSWIETLENIE, szklo: 0.7, wys: 1.5 }); H.lampa(L, { bryla: 0 });
   assert.equal(O3.ustaw(L, S.obrazy, 1e6, 2e6, 500), 2); assert.deepEqual(O3.siatki.map((s) => s.geometry.instanceCount), [1, 1]);
   for (const [k, s] of O3.siatki.entries()) {
-    const b = H.zbuduj(s), kam = new THREE.PerspectiveCamera(), O = H.srodowisko(b, kam, {}, s.matrixWorld), D = O3.dane.array.subarray(k * 512 * 5 * 4), g = s.geometry.attributes, a = [D[4], D[5], D[6]], srod = [D[0], D[1], D[2]], sz = D[3];
+    const b = zbudujBezSkoku(s), kam = new THREE.PerspectiveCamera(), O = H.srodowisko(b, kam, {}, s.matrixWorld), D = O3.dane.array.subarray(k * 512 * 5 * 4), g = s.geometry.attributes, a = [D[4], D[5], D[6]], srod = [D[0], D[1], D[2]], sz = D[3];
     // pozycja z WGSL: `positionLocal` trafia do wyjścia przez macierze; kamera jednostkowa daje ją wprost
     const P = H.wierzcholki(b, O), poz = (i) => { kam.projectionMatrix.identity(); kam.matrixWorldInverse.identity(); return P({ position: [g.position.getX(i), g.position.getY(i), g.position.getZ(i)], normal: [g.normal.getX(i), g.normal.getY(i), g.normal.getZ(i)], czesc: [g.czesc.getX(i), g.czesc.getY(i)] }, 0).clip.map((q, j) => q - (j < 3 ? s.matrixWorld.elements[12 + j] : 0)); };
     let dno = Infinity, szkla = 0; for (let i = 0; i < g.position.count; i++) { const p = poz(i); assert.ok(p.every(Number.isFinite)); dno = Math.min(dno, p[2]); if (g.czesc.getY(i) > 0) { szkla++; blisko((p[0] - srod[0]) * a[0] + (p[1] - srod[1]) * a[1] + (p[2] - srod[2]) * a[2], 0, 0.05, 'szkło stoi w płaszczyźnie lampy'); } }
@@ -273,7 +299,7 @@ test('czytelnicy siatki budują się z maską i mieszczą w limitach karty', asy
   const z = new ZasobyPlyt({ nowyWyglad: true, obiekty: 64, wektoryPbr: 64 }), g = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['normal', 3], ['color', 4], ['skinA', 4], ['skinB', 4], ['obj', 1], ['faza', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * s), s));
   const obud = new Oprawy3D(null, new THREE.Scene()).siatki, licz = (s) => ({ storage: ile(s, /var<storage/g), uniform: ile(s, /var<uniform>/g), tekstury: ile(s, /: texture_/g) });
   for (const [n, s] of [['poszycie', new THREE.Mesh(g, z.material)], ['reflektor', obud[0]], ['skrzynka', obud[1]]]) { const w = H.zbuduj(s, { renderer: r, swiatla: [new THREE.DirectionalLight()] }).fragmentShader, l = licz(w); assert.match(w, /swiatlaOkretowMaski/, n); assert.ok(l.storage <= 8 && l.uniform <= 12 && l.tekstury <= 16, `${n}: ${JSON.stringify(l)}`); }
-  const kern = Fn(() => { const a = float(0).toVar(); grid.loop(vec4(1).xyz, ({ att }) => { a.addAssign(att); }); })().compute(1), bk = r.backend.createNodeBuilder(kern, r); bk.build(); assert.match(bk.computeShader, /swiatlaOkretowMaski/); const l = licz(bk.computeShader); assert.ok(l.storage <= 8 && l.tekstury <= 16);
+  const kern = Fn(() => { const a = float(0).toVar(); grid.loop(vec4(1).xyz, ({ att }) => { a.addAssign(att); }); instancedArray(1, 'float').element(0).assign(a); })().compute(1), bk = r.backend.createNodeBuilder(kern, r); bk.build(); assert.match(bk.computeShader, /swiatlaOkretowMaski/); const l = licz(bk.computeShader); assert.ok(l.storage <= 8 && l.tekstury <= 16);
 });
 
 test('Core3D: krok po świecie idzie przed FG także przy rozmyciu ruchu, bez zgłoszeń nic nie robi, a stan wraca po błędzie', async () => {

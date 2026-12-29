@@ -2,6 +2,7 @@
 // GPU i bez czasu ściany — pierścień puli i zakresy wysyłki, emisja z nowych śmierci (więcej i szybciej przy większej
 // energii, obie półkule pionu, prędkość komórki dziedziczona), zero alokacji w stanie ustalonym, WGSL iskier i materiałów
 // z nowym żarem buduje się, krzywa stygnięcia i barwa żaru (biel → wiśnia).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

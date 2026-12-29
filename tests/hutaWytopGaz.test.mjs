@@ -3,6 +3,7 @@
 // w fazach cyklu (rekordy `view.gaz`, `takeGas`), kąpiel, odciąg, rura zbiorcza, zbiorniki tlenu; bryły i wskaźniki
 // odciągu. Pole gazu na GPU — następne etapy (projekt `.tmp/huta/wytop/PROJEKT-gaz.md`, poza repo).
 // Testy nie mierzą czasu ściany.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

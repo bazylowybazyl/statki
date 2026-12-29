@@ -3,6 +3,7 @@
 // materiałów płytek i iskier budowany w Node (bez GPU): limity wiązań (storage, uniformy), bez `pow`, stałe nazwy bloków,
 // czas budowy; dawna pula (`shieldPool.js`) bez zmian — jej testy (`tests/shieldPool.test.mjs`) zostają osobno.
 // node --test tests/tarczeObraz.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

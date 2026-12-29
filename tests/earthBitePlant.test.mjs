@@ -3,6 +3,7 @@
 // zasady żelazne w plikach elektrowni; doba Ziemi wokół osi ringu (src/3d/earthSpin.js — ring równikowy, przekaźnik
 // i liny stałe) i wpięcie w Ziemię gry (planet3d.assets.js).
 // node --test tests/earthBitePlant.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

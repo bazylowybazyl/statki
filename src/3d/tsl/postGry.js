@@ -152,7 +152,16 @@ export class BloomGry extends BloomNode {
 
   setSize(width, height) {
     const s = Math.max(0.1, Math.min(1, Number(this.resolutionScale) || 1));
-    super.setSize(Math.max(1, Math.floor(width * s)), Math.max(1, Math.floor(height * s)));
+    // Rozmiary jak w kernelach gry (`rozmiaryBloomu`, zaokrąglane). BloomNode obcina w dół, więc mipy różniłyby się o piksel.
+    let w = Math.round(Math.max(1, Math.floor(width * s)) / 2), h = Math.round(Math.max(1, Math.floor(height * s)) / 2);
+    this._renderTargetBright.setSize(w, h);
+    for (let i = 0; i < this._nMips; i++) {
+      this._renderTargetsHorizontal[i].setSize(w, h);
+      this._renderTargetsVertical[i].setSize(w, h);
+      this._separableBlurMaterials[i].invSize.value.set(1 / w, 1 / h);
+      w = Math.round(w / 2);
+      h = Math.round(h / 2);
+    }
   }
 
   updateBefore(frame) {

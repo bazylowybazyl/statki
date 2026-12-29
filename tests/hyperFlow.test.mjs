@@ -2,6 +2,7 @@
 // skupiamy się na silnikach … dać [haze] większego z silników i efekt à la opływowy, aerodynamiczny haze wzdłuż statku
 // w dół — żeby oddać prędkość”): opływ na warstwie DIST (src/3d/warp/hyperFlow.js), A/B dawnego wyglądu
 // (src/3d/warp/hyperLook.js — `?hcStary=1`), większe gorące powietrze dysz (engineVfxSystem.js).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

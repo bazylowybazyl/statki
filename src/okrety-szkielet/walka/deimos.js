@@ -114,7 +114,7 @@ export class BateriaDeimosa {
     if (this.cel) {
       if (sc.walka.okretId(s.celId) !== this.cel) return 'utrata';
       if (ok !== sc.gracz && (!wrogie(ok.strona, this.cel.strona) ||
-        (this.cel === sc.gracz ? this.cel.zniszczony || blokadaNapedu(sc.naped) : !this.cel.dzialajacy) || ok.walka.cel.tryb !== 2 ||
+        (this.cel === sc.gracz ? this.cel.zniszczony || (!sc.naped?.wyj?.reczny3D && blokadaNapedu(sc.naped)) : !this.cel.dzialajacy) || ok.walka.cel.tryb !== 2 ||
         ok.walka.cel.celId !== s.celId)) return 'utrata';
       this.cel.model.zRamyT(this.lokalny, 0, c);
     }

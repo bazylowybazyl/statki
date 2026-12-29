@@ -4,6 +4,7 @@
 // pocisk działka i płomień rakiety w płaszczyźnie kadru (PSTYLE.DART / MISSILE) z progiem szerokości z odległości od oka
 // w kamerze perspektywy. Bez alokacji tam, gdzie pętla jest gorąca.
 // node --test tests/fighterArmament.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

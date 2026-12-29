@@ -12,7 +12,6 @@ import { punktOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { modulDworca } from '../dworzec/modul.js';
 import { modulRuchuRingu } from '../ruchRingu/modul.js';
-import { rozjazdyWlaczone } from '../tor/rozjazd.js';
 import { rozpakuj } from '../miastoB/stanMiasta.js';
 import { noteCameraHit, noteCameraRub } from '../../game/cameraRig.js';
 import { Odczucia } from './odczucia.js';
@@ -35,8 +34,8 @@ export const modulKolizji = {
     // Dźwięk i wstrząs także bez ringu: zderzają się też okręty ze sobą.
     const dz = this.dzwiek = utworzDzwiekKolizji(ctx, globalThis), W = ctx.kam?.wstrzas;
     this.odczucia = new Odczucia({
-      zagraj: (...a) => dz?.zagraj(...a), szarpnij: (dv, masa) => { if (W) noteCameraHit(W, dv, masa); },
-      ociera: (slizg, x, y, z, sila) => { if (W) noteCameraRub(W, slizg); dz?.ociera(x, y, z, sila); }
+      zagraj: (...a) => { dz?.zagraj(...a); ctx.blachy?.zderzenie(...a); }, szarpnij: (dv, masa) => { if (W) noteCameraHit(W, dv, masa); },
+      ociera: (slizg, x, y, z, sila) => { if (W) noteCameraRub(W, slizg); dz?.ociera(x, y, z, sila); ctx.blachy?.ociera(x, y, z, sila); }
     });
     ctx.F.naZmianeOkretow?.push?.((co) => { if (co === 'reset') { this.odczucia.reset(); dz?.reset(); } });
     const o = this.uklad?.droga?.orbita, R = ctx.przelaczniki; if (!o) return;
@@ -60,7 +59,7 @@ export const modulKolizji = {
           this.czasy.odczyt += ms;
         }
         await this.rozkaz('ringWl', this.wl);
-        const w = await this.rozkaz('ring', daneRingu(o, uklad.srodekRingu, ctx.u, { dworce, rozjazdy: !!o.przerwa && rozjazdyWlaczone(ctx.przelaczniki) }));
+        const w = await this.rozkaz('ring', daneRingu(o, uklad.srodekRingu, ctx.u, { dworce, rozjazdy: !!o.przerwa }));
         if (!w?.ok) throw new Error('worker nie zbudował pola');
         this.czasy.budowa = w.ms; this.zbudowany = true; this.dziala = this.wl;
       } catch (e) {

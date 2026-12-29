@@ -2,6 +2,7 @@
 // pliki assets/k7/k7_hala(.glb|_lod1.glb) ze skryptu scripts/blender/k7/k7_hala.py, wpięcie w hali
 // (haloPortK7.js: sekcje pomijane, geometria scalona na zestaw i LOD, graf K-7 `glb`). GLB parsowany w Node.
 // node --test tests/haloPortK7Glb.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync } from 'node:fs';

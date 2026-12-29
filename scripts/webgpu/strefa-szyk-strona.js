@@ -6,6 +6,7 @@
 //   1/60 s; draw() — rysunek ostatniej klatki; cost({ zoom, frames }) — cały sektor w ruchu: mediana CPU `update` [ms]
 //   i GPU klatki [ms].
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { pass, vec3, vec4, max, nodeObject } from 'three/tsl';
 import { ZoneImage } from '/src/3d/sector/zoneImage.js';
 import { configureCloudNoiseTexture } from '/src/3d/sector/zoneClouds.js';
@@ -50,7 +51,7 @@ const SCEN = {
 };
 
 try {
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true });
   renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.setClearColor(0x000000, 1);

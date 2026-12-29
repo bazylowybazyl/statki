@@ -1,6 +1,7 @@
 // Stabilność obrazu dema planeta-seamless przy ruchu kamery: siatka gruntu ślizga się pod kamerą,
 // więc kształt wolno budować tylko z oktaw, które ta siatka udźwignie, a kamera nie może jechać
 // po każdym garbie. Diagnoza i liczby: docs/BRIEF-planeta-seamless.md, zadanie F.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

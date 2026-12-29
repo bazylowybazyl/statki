@@ -316,7 +316,7 @@ test('PD: pocisk żyje do celu z zapasem (pudło nie leci przez cały zasięg)',
 });
 
 test('PD neutralnego: frachtowiec (3 × laser PD) broni się przed rakietami W NIEGO, do cudzych nie strzela; wiązka do celu + zapas', BEZ, async () => {
-  const { ZD_STRZAL, ZD_ZESTRZELENIE, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
   const { PD } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
   const { NASTAWY_GRY, bronOkretu, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
   const laser = indeksBroni('laser_pd_mk1'), zasL = lotBroni(bronOkretu('laser_pd_mk1'), NASTAWY_GRY).zasieg;
@@ -335,7 +335,7 @@ test('PD neutralnego: frachtowiec (3 × laser PD) broni się przed rakietami W N
         const o = i * ZD_STRZAL, S = W.strzaly;
         if (S[o + 10] === idF && S[o + 9] === laser) { r.strzalyF++; r.wiazki.push(Math.hypot(S[o + 12] - S[o], S[o + 13] - S[o + 1], S[o + 14] - S[o + 2])); }
       }
-      for (let i = 0; i < W.nTrafien; i++) if (W.trafienia[i * 14 + 12] === ZD_ZESTRZELENIE && W.trafienia[i * 14 + 13] === idF) r.zestF++;
+      for (let i = 0; i < W.nTrafien; i++) if (W.trafienia[i * ZD_TRAF + 12] === ZD_ZESTRZELENIE && W.trafienia[i * ZD_TRAF + 13] === idF) r.zestF++;
       if (k > 120 && W.male.ile === 0) break;
     }
     return r;

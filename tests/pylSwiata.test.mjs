@@ -2,6 +2,7 @@
 // § „Nowa gra: pył 3D”: drobiny stoją w świecie (kotwica w double), zawinięcie pudła przy widoczności 0, smuga
 // z prędkości OKRĘTU z sufitem, pudło rośnie z prędkością, gęstość stała przy zoomie, w skoku warp pył gaśnie,
 // przełączniki w grze, moduł wpięty tylko w nową grę.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -13,7 +14,7 @@ import {
   PYL_SWIATA_TUNE, GESTOSCI_PYLU, ulamekGestosci, odlegloscOdniesienia, zapiszUniformyPylu, konteneryPylu,
   drobinaSwiata, smugaDrobinyPx, drobinyWKadrze
 } from '../src/3d/dust/pylSwiata.js';
-import { PYL_DOMYSLNIE, PRZELACZNIK_PYLU, PRZELACZNIK_GESTOSCI_PYLU, celWidocznosci, krokWidocznosci } from '../src/gra/pyl/stanPylu.js';
+import { PYL_DOMYSLNIE, celWidocznosci, krokWidocznosci } from '../src/gra/pyl/stanPylu.js';
 
 const tune = PYL_SWIATA_TUNE;
 const inst = buildDust3DInstances(tune);
@@ -218,19 +219,8 @@ test('widoczność z napędu: lot, dopalacz i hipercruise — pełna; ładowanie
   assert.equal(krokWidocznosci(0.4, 1, 1 / 60, 0), 1);
 });
 
-test('przełączniki w grze: wpisy w kształcie rejestru (id, opcje, domyślna z opcji, tryb na żywo)', () => {
-  for (const w of [PRZELACZNIK_PYLU, PRZELACZNIK_GESTOSCI_PYLU]) {
-    assert.match(w.id, /^[A-Za-z][A-Za-z0-9_.-]*$/);
-    assert.ok(w.nazwa && w.opis);
-    assert.ok(w.opcje.length >= 2);
-    assert.equal(new Set(w.opcje.map((o) => String(o.wartosc))).size, w.opcje.length);
-    assert.ok(w.opcje.some((o) => o.wartosc === w.domyslna));
-    assert.equal(w.tryb, 'naZywo');
-  }
-  assert.notEqual(PRZELACZNIK_PYLU.id, PRZELACZNIK_GESTOSCI_PYLU.id);
-  assert.deepEqual(PRZELACZNIK_GESTOSCI_PYLU.opcje.map((o) => o.wartosc), GESTOSCI_PYLU);
-  assert.equal(PRZELACZNIK_PYLU.domyslna, PYL_DOMYSLNIE.wlaczony ? 'wlaczony' : 'wylaczony');
-  assert.equal(PRZELACZNIK_GESTOSCI_PYLU.domyslna, PYL_DOMYSLNIE.gestosc);
+test('gra włącza gęsty pył', () => {
+  assert.deepEqual(PYL_DOMYSLNIE, { wlaczony: true, gestosc: 'gesty' });
 });
 
 test('bez nowej gry nic się nie zmienia: obraz pyłu świata importuje tylko moduł gry, moduł — tylko lista modułów', () => {
@@ -293,9 +283,9 @@ test('obraz i moduł gry: jedna siatka w passie gry, krok efektów, rozgrzewka k
   };
   await modulPylu.start(ctx);
   assert.deepEqual(bledy, []);
-  assert.deepEqual([...wpisy.keys()], ['pyl', 'pylGestosc'], 'moduł rejestruje oba przełączniki');
+  assert.equal(wpisy.size, 0);
   assert.equal(modulPylu.wlaczony, true);
-  assert.equal(modulPylu.gestosc, 'sredni');
+  assert.equal(modulPylu.gestosc, 'gesty');
 
   const mesh = PylSwiata3D.mesh;
   assert.ok(mesh);
@@ -343,11 +333,10 @@ test('obraz i moduł gry: jedna siatka w passie gry, krok efektów, rozgrzewka k
   const k1 = PylSwiata3D.wKadrze(cam);
   assert.ok(k1.liczba > 30 && k1.smugaSrednia > 1, JSON.stringify(k1));
   // gęstość z przełącznika
-  const sr = PylSwiata3D.wKadrze(cam).suma;
-  rejestr.ustaw('pylGestosc', 'gesty'); klatka();
-  assert.equal(modulPylu.gestosc, 'gesty');
-  assert.ok(PylSwiata3D.wKadrze(cam).suma > 1.5 * sr);
-  rejestr.ustaw('pylGestosc', 'sredni');
+  const hak = modulPylu.hak(ctx), gesty = PylSwiata3D.wKadrze(cam).suma;
+  hak.ustaw({ gestosc: 'sredni' }); klatka();
+  assert.ok(gesty > 1.5 * PylSwiata3D.wKadrze(cam).suma);
+  hak.ustaw({ gestosc: 'gesty' });
   // skok warp: ładowanie gasi płynnie, w skoku siatka się nie rysuje
   const w = ctx.fiz.napedStan.warp;
   w.state = 'charging';
@@ -363,14 +352,13 @@ test('obraz i moduł gry: jedna siatka w passie gry, krok efektów, rozgrzewka k
   assert.equal(modulPylu.vis, 1);
   assert.equal(mesh.visible, true);
   // przełącznik „wyłączony” — płynnie do zera, siatka znika; hak narzędzi `odRazu`
-  rejestr.ustaw('pyl', 'wylaczony');
+  hak.ustaw({ wlaczony: false });
   assert.equal(modulPylu.wlaczony, false);
   klatka(); assert.ok(modulPylu.vis > 0.5 && modulPylu.vis < 1);
   klatka(240);
   assert.equal(mesh.visible, false);
-  const hak = modulPylu.hak(ctx);
   assert.equal(hak.ustaw({ wlaczony: true, odRazu: true }).widocznosc, 1);
-  assert.equal(wpisy.get('pyl').v, 'wlaczony', 'hak narzędzi zmienia wybór przez rejestr');
+  assert.equal(wpisy.size, 0);
   klatka();
   assert.equal(hak.stan().rysuje, true);
   // pauza (dt gry 0): czas migotania stoi

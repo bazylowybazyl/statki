@@ -1,4 +1,5 @@
 // Spływ wody generatora planet (src/3d/planetGen/planetGenDrainage.js): drzewo rzek do morza, bez pętli i przecięć.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

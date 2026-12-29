@@ -183,7 +183,7 @@ function swiatloLamp(U, p, n) {
 }
 
 /** Materiał wszystkiego na scenie (graf RAZ). */
-export function utworzMaterial(U) {
+export function utworzMaterial(U, pozycja = positionWorld) {
   const iA = attribute('iA', 'vec4');
   const iB = attribute('iB', 'vec4');
   const iC = attribute('iC', 'vec4');
@@ -221,7 +221,7 @@ export function utworzMaterial(U) {
   const mZielen = rowne(idMF, 11).add(rowne(idMF, 14)).mul(rowne(rp, 0));
 
   // — pochodne na początku (bez rozgałęzień): komórki okien i spoiny posadzek
-  const pW = positionWorld.toVar('prPozW');
+  const pW = pozycja.toVar('prPozW');
   const nW = normalWorld.normalize().toVar('prNorW');
   const okUv = vec2(uv().x, float(1.0).sub(uv().y)).toVar('prUv');
   const wUv = max(fwidth(okUv), vec2(1e-4)).toVar('prWUv');

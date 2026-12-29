@@ -4,6 +4,7 @@
 // i rzutu ciśnienia z warunkiem ściany (gasProjectCpu: Neumann, bez wnikania), WGSL kerneli, wejście gry
 // (src/game/gasObstacleInput.js: hale K-7, kawałki bazy piratów, kadłuby przy domenach) i klej reżysera wybuchów.
 // node --test tests/gasObstacles.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -312,23 +313,23 @@ test('WGSL: maska w reakcji (raster statyki, pętla kadłubów, marsz zasłanian
   assert.ok((react.match(/var<uniform>/g) || []).length <= 12, 'bufory uniformów reakcji');
   assert.ok((react.match(/texture_storage_3d/g) || []).length <= 4);
   // gaz nie wchodzi w komórkę stałą: flaga komórki stałej (w velB.w) zeruje cały zapis skalarów (dym, T, paliwo, tempo)
-  const velStore = react.match(/textureStore\( \w+, \w+, vec4<f32>\( \w+, (nodeVar\d+) \) \);/);
+  const velStore = react.match(/textureStore\( \w+, \w+, vec4<f32>\( \w+, (node(?:Var|Const)\d+) \) \);/);
   assert.ok(velStore, 'velB = (prędkość, flaga komórki stałej)');
   const flagVar = velStore[1];
-  const isSolid = react.match(new RegExp(String.raw`(nodeVar\d+) = \( ${flagVar} > 0\.5 \);`));
+  const isSolid = react.match(new RegExp(String.raw`(node(?:Var|Const)\d+) = \( ${flagVar} > 0\.5 \);`));
   assert.ok(isSolid, 'test komórki stałej z flagi');
-  assert.match(react, new RegExp(String.raw`if \( ${isSolid[1]} \) \{\s*(nodeVar\d+) = vec4<f32>\( 0\.0, 0\.0, 0\.0, 0\.0 \);[\s\S]*?textureStore\( \w+, \w+, \1 \)`), 'skalary w komórce stałej = 0');
+  assert.match(react, new RegExp(String.raw`if \( ${isSolid[1]} \) \{\s*(node(?:Var|Const)\d+) = vec4<f32>\( 0\.0, 0\.0, 0\.0, 0\.0 \);[\s\S]*?textureStore\( \w+, \w+, \1 \)`), 'skalary w komórce stałej = 0');
   // NEUMANN w Jacobim (przegląd etapu C pkt 9 — dawny licznik `.z > 0,5` przechodził też przy Dirichlecie): każdy z 6
   // sąsiadów w domenie — flaga stałej (s.z > 0,5) → p KOMÓRKI (ten sam odczyt C0.x), inaczej p sąsiada; poza domeną 0;
   // q = (Σ − C0.y) / 6, komórka stała (C0.z) zostaje 0.
   const jac = build(g.jacAB);
-  const nbs = [...jac.matchAll(/if \( \( (nodeVar\d+)\.z > 0\.5 \) \) \{\s*(nodeVar\d+) = (nodeVar\d+)\.x;\s*\} else \{\s*\2 = \1\.x;\s*\}/g)];
+  const nbs = [...jac.matchAll(/if \( \( (node(?:Var|Const)\d+)\.z > 0\.5 \) \) \{\s*(node(?:Var|Const)\d+) = (node(?:Var|Const)\d+)\.x;\s*\} else \{\s*\2 = \1\.x;\s*\}/g)];
   assert.equal(nbs.length, 6, 'sąsiad stały → p komórki, wolny → p sąsiada (6 sąsiadów)');
   const c0 = nbs[0][3];
   assert.ok(nbs.every((m) => m[3] === c0 && m[1] !== c0), 'p komórki z jednego odczytu C0');
-  assert.ok((jac.match(/\} else \{\s*nodeVar\d+ = 0\.0;\s*\}/g) || []).length >= 6, 'poza domeną p = 0 (otwarty brzeg)');
+  assert.ok((jac.match(/\} else \{\s*node(?:Var|Const)\d+ = 0\.0;\s*\}/g) || []).length >= 6, 'poza domeną p = 0 (otwarty brzeg)');
   assert.match(jac, new RegExp(String.raw`- ${c0}\.y \) / 6\.0 \)`), 'q = (Σ − rhs) / 6');
-  assert.match(jac, new RegExp(String.raw`if \( \( ${c0}\.z > 0\.5 \) \) \{\s*(nodeVar\d+) = 0\.0;[\s\S]*?textureStore\( \w+, \w+, vec4<f32>\( \1, ${c0}\.y, ${c0}\.z, 0\.0 \) \)`), 'komórka stała p = 0');
+  assert.match(jac, new RegExp(String.raw`if \( \( ${c0}\.z > 0\.5 \) \) \{\s*(node(?:Var|Const)\d+) = 0\.0;[\s\S]*?textureStore\( \w+, \w+, vec4<f32>\( \1, ${c0}\.y, ${c0}\.z, 0\.0 \) \)`), 'komórka stała p = 0');
   // BEZ WNIKANIA w rzucie: ściana x+ → v.x = min(v.x, velB(p + x).x), x− → max(…, velB(p − x).x), y± analogicznie (ta sama
   // zmienna v, odczyty velB); sufit prędkości jeden i PRZED warunkiem ściany (pkt 8).
   const bP = renderer.backend.createNodeBuilder(g.projectNode, renderer);
@@ -338,13 +339,13 @@ test('WGSL: maska w reakcji (raster statyki, pętla kadłubów, marsz zasłanian
   for (const gr of bP.getBindings()) for (const bd of gr.bindings) if (bd.texture?.name === 'gasVelB') velBName = bd.name;
   assert.ok(velBName, 'wiązanie velB w rzucie');
   // v.c = min / max( v.c, mix( v.c, ściana.c, wallBlock ) ) — wallBlock 1: twardo do prędkości ściany, 0,5: średnia z licem
-  const wallRe = (off, comp, fn) => new RegExp(String.raw`vec3<f32>\( ${off} \)[^;]*;\s*(nodeVar\d+) = vec3<f32>[^;]*;\s*(nodeVar\d+) = textureSampleLevel\( ${velBName}, [^;]*;\s*(nodeVar\d+)\.${comp} = ${fn}\( \3\.${comp}, mix\( \3\.${comp}, \2\.${comp}, object\.nodeUniform\d+ \) \);`);
+  const wallRe = (off, comp, fn) => new RegExp(String.raw`vec3<f32>\( ${off} \)[^;]*;\s*(?:let )?(node(?:Var|Const)\d+) = vec3<f32>[^;]*;\s*(node(?:Var|Const)\d+) = textureSampleLevel\( ${velBName}, [^;]*;\s*(node(?:Var|Const)\d+)\.${comp} = ${fn}\( \3\.${comp}, mix\( \3\.${comp}, \2\.${comp}, (?:object|render)\.nodeUniform\d+ \) \);`);
   const walls = [['1\\.0, 0\\.0, 0\\.0', 'x', 'min'], ['-1\\.0, 0\\.0, 0\\.0', 'x', 'max'], ['0\\.0, 1\\.0, 0\\.0', 'y', 'min'], ['0\\.0, -1\\.0, 0\\.0', 'y', 'max']]
     .map(([o, c, f]) => proj.match(wallRe(o, c, f)));
   assert.ok(walls.every(Boolean), `ściana: x+ min, x− max, y+ min, y− max z velB sąsiada (${walls.map((m) => !!m)})`);
   assert.ok(walls.every((m) => m[3] === walls[0][3]), 'jedna zmienna prędkości');
   // sufit w komórkach × skala komórki domeny (GasSlot.k — etap D)
-  const caps = [...proj.matchAll(/min\( 1\.0, \( \( object\.nodeUniform\d+ \* nodeVar\d+ \) \/ max\( length\( nodeVar\d+ \), 0\.001 \) \) \)/g)];
+  const caps = [...proj.matchAll(/min\( 1\.0, \( \( (?:object|render)\.nodeUniform\d+ \* node(?:Var|Const)\d+ \) \/ max\( length\( node(?:Var|Const)\d+ \), 0\.001 \) \) \)/g)];
   assert.equal(caps.length, 1, 'jeden sufit prędkości');
   assert.ok(caps[0].index < walls[0].index, 'sufit przed warunkiem ściany');
   const div = build(g.divNode);
@@ -645,9 +646,9 @@ test('pkt 1 przeglądu: źródło zasłonięte bryłą na drodze do POCZĄTKU ka
   const b = renderer.backend.createNodeBuilder(g.reactNode, renderer);
   b.build();
   const react = b.computeShader;
-  const a = react.match(/(nodeVar\d+) = gasSrcA\.value\[ gsrc \];/);
+  const a = react.match(/(node(?:Var|Const)\d+) = gasSrcA\.value\[ gsrc \];/);
   assert.ok(a, 'odczyt srcA');
-  const toA = react.match(new RegExp(String.raw`(nodeVar\d+) = \( (nodeVar\d+)\.xy - ${a[1]}\.xy \);`));
+  const toA = react.match(new RegExp(String.raw`(node(?:Var|Const)\d+) = \( (node(?:Var|Const)\d+)\.xy - ${a[1]}\.xy \);`));
   assert.ok(toA, 'wektor komórka → początek kapsuły');
   assert.match(react, new RegExp(String.raw`for \( var gocc[\s\S]*?\( ${toA[2]}\.xy - \( ${toA[1]} \* `), 'marsz po wektorze do początku kapsuły');
 });
@@ -760,19 +761,19 @@ test('pkt 6 przeglądu: adwekcja próbkuje skalary bez komórek stałych (próbk
     if (bd.texture?.name === 'gasVelA') velA = bd.name;
     if (bd.texture?.name === 'gasDenA') denA = bd.name;
   }
-  const m = adv.match(/if \( \( (nodeVar\d+)\.w > 0\.001 \) \) \{\s*(nodeVar\d+) = \( (nodeVar\d+) \/ vec4<f32>\( max\( \( 1\.0 - \1\.w \), 0\.2 \) \) \);\s*\} else \{\s*\2 = \3;\s*\}/);
+  const m = adv.match(/if \( \( (node(?:Var|Const)\d+)\.w > 0\.001 \) \) \{\s*(node(?:Var|Const)\d+) = \( (node(?:Var|Const)\d+) \/ vec4<f32>\( max\( \( 1\.0 - \1\.w \), 0\.2 \) \) \);\s*\} else \{\s*\2 = \3;\s*\}/);
   assert.ok(m, 'próbka / (1 − flaga) przy fladze > 0, inaczej bez zmian');
   // zmienna może być aliasem próbki (nodeVarA = nodeVarB; nodeVarB = textureSampleLevel(…))
   const sampledFrom = (v, tex) => {
-    const al = adv.match(new RegExp(String.raw`${v} = (nodeVar\d+);`));
+    const al = adv.match(new RegExp(String.raw`${v} = (node(?:Var|Const)\d+);`));
     return new RegExp(String.raw`${al ? al[1] : v} = textureSampleLevel\( ${tex},`).test(adv);
   };
   assert.ok(sampledFrom(m[1], velA), 'flaga z velA.w w punkcie wstecz');
   assert.ok(sampledFrom(m[3], denA), 'skalary z denA');
   // zapis przez zaokrąglanie stochastyczne f16 (tsl/zapisF16.js): ta sama zmienna (gałąź wył.) albo ona + szum (wł.)
-  const st = adv.match(new RegExp(String.raw`textureStore\( ${denB}, \w+, (nodeVar\d+) \)`));
+  const st = adv.match(new RegExp(String.raw`textureStore\( ${denB}, \w+, (node(?:Var|Const)\d+) \)`));
   assert.ok(st, 'zapis do denB');
-  const al = adv.match(new RegExp(String.raw`(nodeVar\d+) = ${m[2]};`));   // zmienna przed gałęzią (toVar)
+  const al = adv.match(new RegExp(String.raw`(node(?:Var|Const)\d+) = ${m[2]};`));   // zmienna przed gałęzią (toVar)
   const v = al ? al[1] : m[2];
   assert.match(adv, new RegExp(String.raw`${st[1]} = ${v};`), 'φ̂ do denB (bez zaokrąglania)');
   assert.match(adv, new RegExp(String.raw`${st[1]} = \( ${v} \+ \( \( sign\( ${v} \)`), 'φ̂ do denB (zaokrąglanie stochastyczne)');
@@ -792,7 +793,7 @@ test('pkt 7 przeglądu: żar (łby odłamków, iskry w gazie) gaśnie w bryle st
   for (const gr of b.getBindings()) for (const bd of gr.bindings) if (bd.texture?.name === 'gasStaticMask') mask = bd.name;
   assert.ok(mask, 'raster statyki w kroku żaru');
   assert.match(cs, /gasEmberSlotMask/, 'okno rastra domeny w uniformach');
-  assert.match(cs, new RegExp(String.raw`textureSampleLevel\( ${mask},[\s\S]*?> 0\.5 \) \) \{\s*nodeVar\d+ = max\( nodeVar\d+, nodeVar\d+\.w \);`), 'w bryle: wiek = życie (gaśnie)');
+  assert.match(cs, new RegExp(String.raw`textureSampleLevel\( ${mask},[\s\S]*?> 0\.5 \) \) \{\s*node(?:Var|Const)\d+ = max\( node(?:Var|Const)\d+, node(?:Var|Const)\d+\.w \);`), 'w bryle: wiek = życie (gaśnie)');
   // okno rastra domeny → uniform (lokalnie względem początku gridu)
   g.setStatics(1, new Float64Array([0, 0, 1, 0, 3, 3]), 1);
   const k = g.acquire(5, 0, 0, 4, { size: 64, life: 30 });
@@ -901,17 +902,18 @@ test('pkt 6 przeglądu: dopływ skalarów 1. rzędu przy ścianie w tempie pręd
     if (bd.texture?.name === 'gasDenA') denA = bd.name;
   }
   // wallFill · dt / k (skala komórki domeny — etap D) · |v przed − v po|
-  const fills = [...proj.matchAll(/(nodeVar\d+) = mix\( \1, (nodeVar\d+), min\( 1\.0, \( \( \( object\.nodeUniform\d+ \* object\.nodeUniform\d+ \) \/ nodeVar\d+ \) \* abs\( \( nodeVar\d+ - nodeVar\d+\.([xy]) \) \) \) \) \);/g)];
+  const fills = [...proj.matchAll(/(node(?:Var|Const)\d+) = mix\( \1, (node(?:Var|Const)\d+), min\( 1\.0, \( node(?:Var|Const)\d+ \* abs\( \( node(?:Var|Const)\d+ - node(?:Var|Const)\d+\.([xy]) \) \) \) \) \);/g)];
   assert.equal(fills.length, 4, 'dopływ przy 4 ścianach');
+  assert.equal((proj.match(/let nodeConst\d+ = \( \( object\.nodeUniform\d+ \* object\.nodeUniform\d+ \) \/ nodeVar\d+ \);/g) || []).length >= 4, true, 'wallFill · dt / k przy każdej ścianie');
   assert.deepEqual(fills.map((m) => m[3]), ['x', 'x', 'y', 'y']);
   const denVar = fills[0][1];
   assert.ok(fills.every((m) => m[1] === denVar), 'jedna zmienna skalarów');
   for (const [m, off] of fills.map((m, i) => [m, ['1\\.0, 0\\.0, 0\\.0', '-1\\.0, 0\\.0, 0\\.0', '0\\.0, 1\\.0, 0\\.0', '0\\.0, -1\\.0, 0\\.0'][i]])) {
     assert.match(proj, new RegExp(String.raw`- vec3<f32>\( ${off} \)[\s\S]{0,400}?${m[2]} = textureSampleLevel\( ${denC},`), `sąsiad od wnętrza z denC (${off})`);
   }
-  const st = proj.match(new RegExp(String.raw`textureStore\( ${denA}, \w+, vec4<f32>\( (nodeVar\d+), ${denVar}\.w \) \)`));
+  const st = proj.match(new RegExp(String.raw`textureStore\( ${denA}, \w+, vec4<f32>\( (node(?:Var|Const)\d+), ${denVar}\.w \) \)`));
   assert.ok(st, 'skalary z dopływem do denA');
-  const al = proj.match(new RegExp(String.raw`(nodeVar\d+) = ${denVar}\.xyz;`));   // zmienna przed gałęzią (toVar)
+  const al = proj.match(new RegExp(String.raw`(node(?:Var|Const)\d+) = ${denVar}\.xyz;`));   // zmienna przed gałęzią (toVar)
   assert.ok(al, 'skalary dopływu w zmiennej przed zaokrągleniem');
   assert.match(proj, new RegExp(String.raw`${st[1]} = ${al[1]};`), 'denA bez zaokrąglania');
   assert.match(proj, new RegExp(String.raw`${st[1]} = \( ${al[1]} \+ \( \( sign\( ${al[1]} \)`), 'denA z zaokrągleniem stochastycznym');

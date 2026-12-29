@@ -59,6 +59,17 @@ function globToRegExp(glob) {
   return new RegExp(`^${re}$`);
 }
 
+// Pliki repo tak, jak je widzą reguły z katalogu roboczego: śledzone i nowe, jeszcze niezatwierdzone (bez ignorowanych).
+// Reguły test czyta z dysku, więc nowy obszar przed commitem nie jest błędem; po czystym pobraniu repo obie listy są równe.
+function repoFiles() {
+  try {
+    return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
 function trackedFiles() {
   try {
     return execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean);
@@ -101,13 +112,13 @@ test('indeks w AGENTS.md = pliki reguł', () => {
   for (const l of listed) assert.ok(files.has(l), `indeks AGENTS.md wskazuje brakującą regułę ${l}.md`);
 });
 
-test('każdy glob reguły trafia w śledzony plik', (t) => {
-  const tracked = trackedFiles();
-  if (!tracked) { t.skip('brak gita'); return; }
+test('każdy glob reguły trafia w plik repo', (t) => {
+  const files = repoFiles();
+  if (!files) { t.skip('brak gita'); return; }
   for (const r of readRules()) {
     for (const g of parseFrontmatter(r.text).globs || []) {
       const re = globToRegExp(g);
-      assert.ok(tracked.some((f) => re.test(f)), `${r.file}: glob „${g}” nie trafia w żaden śledzony plik`);
+      assert.ok(files.some((f) => re.test(f)), `${r.file}: glob „${g}” nie trafia w żaden plik repo`);
     }
   }
 });

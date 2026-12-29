@@ -12,6 +12,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { KORZEN, KATALOG, SLONCE_B, kadrGry, kadrPunkt, plikiZKatalogu, ukladTestowy, wgslSiatek } from './miastoB-scena.mjs';
 import { tlumacz } from '../tests/helpers/wgslNaJs.mjs';
+import { zmienneWMain } from '../tests/helpers/wgslZmienne.mjs';
 import { utworzRameB } from '../src/3d/miastoB/ramaB.js';
 import { wczytajKolejke } from '../src/3d/miastoB/kolejka.js';
 import { CIEN_B, cienCpu, mapaCieniaB } from '../src/3d/miastoB/cienMiastaB.js';
@@ -31,7 +32,7 @@ export async function scenaKolejki({ zZestawem = false, uklad = ukladTestowy() }
 
 /** Shader z budowy three → funkcja JS. Wejścia są polami `we`, wynik wraca zapisem do tekstury. */
 export function shaderNaJs(q, etap, dodaj = {}) {
-  let f = (etap === 'v' ? q.v : q.f).replace(/^[ \t]*\/\/ .*$/gm, (w) => (w.includes('// flow') ? w : '')); const i0 = f.indexOf('fn main'), wej = [...f.slice(i0).matchAll(/@location\( \d+ \) (\w+) : (vec\d<f32>|f32)/g)].map((m) => [m[1], m[2]]); let c = f.slice(i0).replace(/fn main\([\s\S]*?\) -> \w+/, 'fn main() -> X').replace(/var \w+ : mat4x4<f32>;/g, '');
+  let f = zmienneWMain(etap === 'v' ? q.v : q.f).replace(/^[ \t]*\/\/ .*$/gm, (w) => (w.includes('// flow') ? w : '')); const i0 = f.indexOf('fn main'), wej = [...f.slice(i0).matchAll(/@location\( \d+ \) (\w+) : (vec\d<f32>|f32)/g)].map((m) => [m[1], m[2]]); let c = f.slice(i0).replace(/fn main\([\s\S]*?\) -> \w+/, 'fn main() -> X').replace(/var \w+ : mat4x4<f32>;/g, '');
   if (etap === 'v') c = c.replace(/\tpositionLocal = position[^;]*;/, '').replace(/\tmodelViewMatrix = [\s\S]*?(?=\s*varyings\.builtinClipSpace)/, '').replace(/varyings\.builtinClipSpace = [^;]+;/, '').replace(/varyings\.(\w+) = ([^;]+);/g, 'textureStore(o_$1, vec2<u32>( 0u, 0u ), $2);').replace(/return varyings;/, 'return;');
   else c = c.replace(/\( render\.cameraWorldMatrix \* vec4<f32>\( v_positionView, 0\.0 \) \)\.xyz/g, 'we.wzglOka.xyz').replace(/- dpdy\( vKolR \)/g, 'we.pdy.xyz').replace(/dpdx\( vKolR \)/g, 'we.pdx.xyz').replace(/\n\s*Output = [^;]+;/, '').replace(/output\.color = ([^;]+);/, 'textureStore(o_kolor, vec2<u32>( 0u, 0u ), $1);').replace(/return output;/, 'return;');
   const dod = etap === 'f' ? [['wzglOka', 'vec3<f32>'], ['pdx', 'vec3<f32>'], ['pdy', 'vec3<f32>']] : [], pola = [...wej, ...dod]; for (const [n] of wej) c = c.replace(new RegExp(`(?<![.\\w])${n}\\b`, 'g'), `we.${n}`); f = f.slice(0, i0) + `struct weStruct {\n${pola.map(([n, t]) => `${n} : ${t}`).join(',\n')}\n};\nvar<uniform> we : weStruct;\n` + c;

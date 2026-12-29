@@ -1,5 +1,6 @@
 // Cienie Słońca na ringu 21: odczyt w materiale (`cienSlonca` w `cienSlonca21.js`, `widocznosc` w `mapaSlonca.js`). Prawdziwy WGSL
 // uruchomiony w Node na lustrze tekstury, w którym teksel niepoliczony przez harmonogram rzuca wyjątek.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three/webgpu';
@@ -10,8 +11,7 @@ import { cienDzielnicy } from '../src/3d/ringStocznia/cienDzielnicy.js';
 import { CIEN_NOWE, cienSlonca, cienSlonca21, cienSloncaPoziom, okoNadMiastem, ustawMapeSlonca } from '../src/3d/ringStocznia/cienSlonca21.js';
 import { ramaMiasta21 } from '../src/3d/ringStocznia/daneDzielnic21.js';
 import { przekrojMiasta21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
-import { PRZELACZNIK_CIENI_SLONCA } from '../src/gra/stocznia/cienieSlonca.js';
-import { utworzRejestr } from '../src/gra/przelaczniki.js';
+import { readFileSync } from 'node:fs';
 import { daneMiasta, kernelJs, rendererAtrapy, ring } from './helpers/cienSlonca21.mjs';
 
 const { BOK: N, PAS } = OKNA, R = ring(), dane = await daneMiasta(), rama = ramaMiasta21(R.orbita, R.u), G = await rendererAtrapy();
@@ -178,10 +178,7 @@ test('Mapa Słońca: moduł ogólny przyjmuje zabudowę spoza ringu (płaski gru
   M.dispose();
 });
 
-test('Cienie Słońca ringu: przełącznik F2 ma dwie opcje na żywo i domyślnie nowe cienie', () => {
-  const rejestr = utworzRejestr(), zmiany = [];
-  assert.equal(rejestr.dodaj({ ...PRZELACZNIK_CIENI_SLONCA, przyZmianie: (v) => zmiany.push(v) }), 'nowe');
-  assert.ok(rejestr.ustaw(PRZELACZNIK_CIENI_SLONCA.id, 'dawne') && rejestr.ustaw(PRZELACZNIK_CIENI_SLONCA.id, 'nowe'));
-  assert.deepEqual(zmiany, ['dawne', 'nowe']);
-
+test('gra włącza nowe cienie Słońca na ringu', () => {
+  const kod = readFileSync(new URL('../src/gra/stocznia/modul.js', import.meta.url), 'utf8');
+  assert.match(kod, /C\.ustawNowe\(true\)/);
 });

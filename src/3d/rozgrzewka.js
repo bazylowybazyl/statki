@@ -51,7 +51,7 @@
 // kolejkę bez czekania na bezczynność i czeka na pipeline'y (limit czasu). Siatka z tym samym materiałem
 // rozgrzana raz (bez wariantu) nie wraca do kolejki.
 
-// three r183: compileAsync bierze do klucza pipeline'u głębię i szablon RENDERERA (renderer.depth / stencil), a
+// three (r188): compileAsync bierze do klucza pipeline'u głębię i szablon RENDERERA (renderer.depth / stencil), a
 // zwykły render — CELU (renderTarget.depthBuffer / stencilBuffer). Na celu bez bufora głębi (pieczenie map i detalu
 // ringu, maska słońca, DIST) rozgrzewka robiła pipeline z Depth24Plus, a pierwszy prawdziwy rysunek — drugi,
 // synchronicznie (przestój). Renderer dostaje stan bieżącego celu na czas wywołania (część synchroniczna
@@ -59,17 +59,52 @@
 import { requestIdle } from './harmonogram.js';
 export function compileAsyncNaCelu(renderer, scene, camera, targetScene = null) {
   const target = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
-  if (!target || !('depth' in renderer)) return renderer.compileAsync(scene, camera, targetScene);
+  if (!target || !('depth' in renderer)) return kompilujOdRazu(renderer, scene, camera, targetScene);
   const depth = renderer.depth;
   const stencil = renderer.stencil;
   renderer.depth = target.depthBuffer !== false;
   renderer.stencil = target.stencilBuffer === true;
   try {
-    return renderer.compileAsync(scene, camera, targetScene);
+    return kompilujOdRazu(renderer, scene, camera, targetScene);
   } finally {
     renderer.depth = depth;
     renderer.stencil = stencil;
   }
+}
+
+// Od r187 compileAsync tylko SPISUJE siatki, a materiały buduje później, porcjami. Rozgrzewka stawia siatkę, materiał (wariant,
+// materiał zastępczy cienia) i cel na czas samego wywołania, więc odłożona budowa trafiałaby na stan już przywrócony, bez błędu:
+// w klatce gry powstawał drugi pipeline. Tu budowa idzie w chwili spisu, a w tle zostają same pipeline'y. Podział pracy na klatki
+// robi rejestr (jedna siatka na zadanie).
+//
+// QuadMesh.render() podmienia `vertexNode` materiału na czas rysunku, a to pole jest w kluczu programu. Kompilacja kwadu idzie więc
+// ze środka jego własnego render().
+function kompilujOdRazu(renderer, scene, camera, targetScene) {
+  if (scene.isQuadMesh === true && typeof scene.render === 'function') {
+    let wynik;
+    scene.render({ render: () => { wynik = spiszIBuduj(renderer, scene, camera, targetScene); } });
+    return wynik;
+  }
+  return spiszIBuduj(renderer, scene, camera, targetScene);
+}
+
+function spiszIBuduj(renderer, scene, camera, targetScene) {
+  if (typeof renderer._createObjectPipeline !== 'function') return renderer.compileAsync(scene, camera, targetScene);
+  const wTle = [];
+  renderer._createObjectPipeline = function (object, material, scena, kamera, lightsNode, group, clippingContext, passId) {
+    const ro = this._objects.get(object, material, scena, kamera, lightsNode, this._currentRenderContext, clippingContext, passId);
+    ro.drawRange = object.geometry.drawRange;
+    ro.group = group;
+    this._nodes.updateBefore(ro);
+    this._geometries.updateForRender(ro);
+    this._nodes.updateForRender(ro);
+    this._bindings.updateForRender(ro);
+    this._pipelines.getForRender(ro, wTle);
+    this._nodes.updateAfter(ro);
+  };
+  let spis;
+  try { spis = renderer.compileAsync(scene, camera, targetScene); } finally { delete renderer._createObjectPipeline; }
+  return Promise.all([spis, ...wTle]).then(() => undefined);
 }
 
 const MESHY = (o) => (o.isMesh || o.isLine || o.isPoints || o.isSprite) && !!o.material;
@@ -129,7 +164,7 @@ export class Rozgrzewka {
   /**
    * Od razu, bez kolejki — tuż przed rysunkiem klatki, która pokaże obiekty pierwszy raz (klatka zero renderu w workerze,
    * Core3D.prewarmVisibleNow): budowy NodeBuildera teraz (synchronicznie), pipeline'y w tle GPU. Rysunek z pipeline'em
-   * w budowie pomija osłona Core3D (`_guardPendingPipelines`), więc ta klatka nie tworzy pipeline'u synchronicznie;
+   * w budowie pomija three (`Pipelines.isReady`), więc ta klatka nie tworzy pipeline'u synchronicznie;
    * flush() czeka na te pipeline'y. Opcje jak w add() (bez `phase`); obietnica jak w now().
    */
   compileNow(objects, opts = {}) {

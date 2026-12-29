@@ -5,7 +5,7 @@ paths:
   - "dema/**"
 ---
 
-# Render WebGPU + TSL: zasady, pułapki three r183, rozgrzewka, pisanie modułów 3D
+# Render WebGPU + TSL: zasady, pułapki three r188, rozgrzewka, pisanie modułów 3D
 
 > STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
@@ -16,13 +16,22 @@ paths:
 Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). Historia, decyzje i pomiary: `docs/webgpu/`
 (`PLAN.md`, `POSTEP.md`, `WYDAJNOSC.md`, `README.md`); obraz sprzed portu — tag `webgl-baseline`.
 
-- **Jeden renderer, jeden język shaderów.** `Core3D` tworzy wyłącznie `WebGPURenderer` (`three/webgpu`, three r183); materiały
+- **Jeden renderer, jeden język shaderów.** `Core3D` tworzy wyłącznie `WebGPURenderer` (`three/webgpu`, three r188 — 0.188.0 od 2026-12-29); materiały
   i shadery tylko w **TSL** (`three/tsl`, materiały węzłowe), wspólne pomocniki w `src/3d/tsl/`. W plikach ładowanych przez grę
   nie ma GLSL, `ShaderMaterial` / `RawShaderMaterial`, `onBeforeCompile`, `WebGLRenderer`, celów WebGL ani `EffectComposer` —
   pilnuje `tests/graBezGlsl.test.mjs` (graf importów od korzeni gry — `gra.html`, `ruch-v2.html`, strony dem i każdy plik `src/**`, `korzenieGry({ calySrc })`; wzorce i lista wyjątków `POZA_PORTEM` w
   `scripts/webgpu/grafGry.mjs`; inwentarz `node scripts/webgpu/inwentarz.mjs` liczy to samo). Tekstowy WGSL (`wgslFn`) tylko
   dla wyizolowanej czystej funkcji, gdy TSL naprawdę nie wystarcza — z uzasadnieniem w commicie (dziś `haloFma` / `haloFmaVec2`:
-  `fma()` WGSL, TSL r183 go nie ma).
+  `fma()` WGSL, TSL go nie ma).
+
+- **Zachowania three, na których stoi gra: `src/3d/three/zgodnosc.js`.** Importuje go `core3d.js` i KAŻDA strona z własnym `WebGPURenderer` (dema,
+  narzędzia), zaraz po `three/webgpu`; testy budujące WGSL biorą go przez `tests/helpers/bezKarty.mjs` albo `atrapaGpu.mjs`. Bez tego importu psuje się
+  po cichu: (1) `kernel.count` jako tablica grup albo `setCount` — kernel nie liczy nic; (2) pomiar czasu karty (opcja `znacznikiCzasu: true`, dawne
+  `trackTimestamp`; pula `znacznikiGpu.js`); (3) światło otoczenia odbija się w metalu, a haki kadłubów nie mają osobno światła nieba
+  (`builder.context.irradianceNieba`, część `irradiance`); (4) `uniformArray` wypełniany w haku `onObjectUpdate`; (5) `QuadMesh` z własnym `vertexNode`;
+  (6) usuwanie nieczytanego kodu: r188 gubi `normalLocal.assign(n)` z `positionNode` (normalna 0) i numer miejsca użyty tylko w zapisie do bufora (zapis
+  pod adres 0) — u nas wyłączone; (7) wyjście shadera do celu R / RG bez alfy (mieszanie odrzuca karta). Strażnik: `tests/zgodnoscThree.test.mjs`. Nowa wersja three: najpierw ten test, potem `node scripts/pelne-testy.mjs`
+  i zrzuty gry obok starej wersji; opis przejścia r183 → r188: `docs/webgpu/THREE-r188-2026-12-29.md`.
 
 - **Moduły poza grą** — ruch v2 (Z4 `shipProxyBatch3D`, Z5 `cargoContainers3D` / `cargoDrones3D`, Z7 `portBuildings/*`) są
   na TSL od 2026-10-03 (demo `dema/budowle-portowe.html` na Core3D, `dema/kontenery.html` na `WebGPURenderer` jak demo
@@ -54,10 +63,10 @@ Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). H
   rejestr `Core3D.warmup` (§ „Rozgrzewka pipeline'ów” przy menu) albo `Core3D.prewarmPass(obiekt, warstwa)` (cel
   `composerTarget`, kamera passa z warstwą, bez cullingu); pass mapy cienia słońca — `Core3D.prewarmShadowPass(obiekt)` /
   wpis z `shadow: true` (pułapki 20, 32). `renderer.compile` to alias `compileAsync`; każde `compileAsync` na
-  celu przez `compileAsyncNaCelu` (pułapka 30). three r183 wkłada pipeline z `compileAsync` do cache, zanim GPU go odda —
-  zwykły rysunek tego klucza wołał `setPipeline(undefined)`; Core3D osłania `backend.draw` (`_guardPendingPipelines`: taki
-  rysunek czeka klatkę, dwie) i loguje połknięte błędy `createRenderPipelineAsync`. `renderer.info`: draw calle w
-  `render.drawCalls` (reset raz na klatkę rAF). Zegar GPU: znaczniki czasu (`trackTimestamp`) co `gpuTimerSampleEvery` klatek Core3D,
+  celu przez `compileAsyncNaCelu` (pułapka 30). Samo `compileAsync` three tylko SPISUJE obiekty, a buduje je później, w kawałkach —
+  stan przywrócony zaraz po wywołaniu (warstwy, widoczność, cel) trafiałby do budowy, dlatego `compileAsyncNaCelu` buduje wszystko od razu,
+  a w tle zostają tylko pipeline'y. Rysunek z pipeline'em w budowie three pomija sam, a jego błędy pisze do konsoli. `renderer.info`: draw calle w
+  `render.drawCalls` (reset raz na klatkę rAF). Zegar GPU: znaczniki czasu (`src/3d/three/znacznikiGpu.js`) co `gpuTimerSampleEvery` klatek Core3D,
   jedno zapytanie w locie na typ → `Core3D.gpuFrameMs` / `gpuComputeMs` = ms na JEDNĄ klatkę (rozliczenie
   `src/3d/zegarGpuKlatki.js` — reguła `core3d`, „Zegar GPU na klatkę”); mapę `timestamps` puli three czyści Core3D (three tego nie robi).
 
@@ -72,22 +81,23 @@ Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). H
   Rysunek bez karty: `tests/helpers/atrapaGpu.mjs` — prawdziwy `WebGPURenderer` w Node na atrapie urządzenia, wyłapuje wyjątki JS
   i użycie zniszczonej tekstury (np. po zmianie wielkości celu); wzór w `tests/hologramOkretu.test.mjs`.
 
-- **Resize celów:** `src/3d/renderTargetResize.js` (`resizeRenderTarget`) — `RenderTarget.setSize` r183 zwalnia GPUTexture przez `dispose` celu, bez zmiany `texture.version`; stare wiązania próbkowania nie widzą utraty zasobu. Zmieniony rozmiar → `needsUpdate` wszystkich tekstur celu + `renderer.initRenderTarget` przy gotowym GPU. To obowiązuje także nieaktywne cele (DIST w menu, halo poza kadrem): uniform wyłączający odczyt nie usuwa wiązania shadera. Bez tego przebudowa grupy wiązań po resize może rzucić `Cannot read properties of undefined (reading 'mipLevelCount')`. Test: `tests/renderTargetResize.test.mjs`; stres w grze: `node scripts/webgpu/resize-gra.mjs` (menu / gra / wyłączone efekty, rozmiar i DPR, oba pipeline'y postu).
+- **Resize celów:** `src/3d/renderTargetResize.js` (`resizeRenderTarget`) — `RenderTarget.setSize` zwalnia GPUTexture przez `dispose` celu, bez zmiany `texture.version`; stare wiązania próbkowania nie widzą utraty zasobu. Zmieniony rozmiar → `needsUpdate` wszystkich tekstur celu + `renderer.initRenderTarget` przy gotowym GPU. To obowiązuje także nieaktywne cele (DIST w menu, halo poza kadrem): uniform wyłączający odczyt nie usuwa wiązania shadera. Bez tego przebudowa grupy wiązań po resize może rzucić `Cannot read properties of undefined (reading 'mipLevelCount')`. Test: `tests/renderTargetResize.test.mjs`; stres w grze: `node scripts/webgpu/resize-gra.mjs` (menu / gra / wyłączone efekty, rozmiar i DPR, oba pipeline'y postu).
 
-## Pułapki three r183 / TSL / WGSL (sprawdzone w porcie)
+## Pułapki three / TSL / WGSL
 
-Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołują inne miejsca (PLAN, komentarze w kodzie).
+Zanim napiszesz materiał albo pass — przeczytaj. Numery przywołują inne miejsca (PLAN, komentarze w kodzie), więc zostają po naprawieniu
+pułapki w three. „Pułapka r183” = sprawdzona na r183 i dalej ważna; r188 zdjął: (17), (19), (24), (38) dla węzłów, (40), (46), (47), (48), (49).
+Pułapki, które doszły z r188 — (54)–(59) na końcu listy.
 
 - **Pułapki TSL z zadania 04** (reszta — w notce „TSL — pułapki sprawdzone w zadaniach 02, 06–09” niżej): **najwyżej 8
   buforów wierzchołków na pipeline** (`maxVertexBuffers` = 8 także w adapterze RTX 5080) — każdy nieprzeplatany atrybut
   to bufor, InstancedMesh dokłada macierz instancji (+ normalne); stałe atrybuty przeplataj, a materiał liczący pozycję
-  sam (`vertexNode`) na InstancedMesh nadpisuje `setupPosition` (wzór `RepairDroneNodeMaterial`, `src/3d/repair/repairDrones3D.js`). three połyka błąd
-  `createRenderPipelineAsync` (pusty catch) — pipeline zostaje „w budowie”, osłona Core3D pomija rysunek; Core3D loguje
-  go do konsoli (harness: `bledy`). `texture(...).onObjectUpdate()` NIE działa (TextureNode.setup zeruje `updateType`
+  sam (`vertexNode`) na InstancedMesh nadpisuje `setupPosition` (wzór `RepairDroneNodeMaterial`, `src/3d/repair/repairDrones3D.js`). Błąd
+  `createRenderPipelineAsync` jest tylko w konsoli (harness: `bledy`): pipeline zostaje „w budowie”, a rysunek jest pomijany. `texture(...).onObjectUpdate()` NIE działa (TextureNode.setup zeruje `updateType`
   bez macierzy uv) — tekstura per obiekt: `HullObjectTextureNode` (`src/3d/hexShips3D.tsl.js`). Ścieżkę próbkowania
   (textureSample / textureLoad) TSL wybiera z tekstury obecnej przy BUDOWIE — tekstury zastępcze z filtrem liniowym,
-  osobny obiekt na każde wiązanie (TextureNode skleja wiązania po uuid tekstury). `InstancedMesh` wnosi swój uuid do
-  klucza — każdy egzemplarz to osobny NodeBuilder (dla instancji per encja: jeden wspólny InstancedMesh).
+  osobny obiekt na każde wiązanie (TextureNode skleja wiązania po uuid tekstury). Zwykły `Mesh` z `count` > 1 wnosi swój
+  uuid do klucza — każdy egzemplarz to osobny NodeBuilder (`InstancedMesh` od r188 już nie).
 
 - **Pułapki z zadania 13 (efekty addytywne):** `NodeMaterial` z `premultipliedAlpha: true` MNOŻY wyjście przez alfę
   (`setupOutput` → `premultiplyAlpha`), a `ShaderMaterial` w WebGL zmieniał tylko czynniki mieszania (ONE, ONE) — efekt
@@ -134,15 +144,12 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   z domyślnym wierzchołkiem `vec4(2, 2, 2, 1)` (poza bryłą obcinania) zachowują oszczędność dawnych `collapse(); return;`;
   `cond.select(a, b)` TSL i tak buduje jako `if / else`.
 
-- **Pułapki r183 z zadania 16 (cienie, cięcie, stan renderu):** (17) goły `NodeMaterial` na meshu z `castShadow` musi mieć
-  `map = null` (i `alphaMap = null`): pass cienia (`Renderer._getShadowNodes`) bierze `material.map !== null` za mapę —
-  `undefined` daje `texture(undefined)` i błąd budowy cienia (tak padał zamiennik `ShaderMaterial` rzucający cień);
+- **Pułapki r183 z zadania 16 (cienie, cięcie, stan renderu):** (17) zdjęta w r188 (goły `NodeMaterial` rzucający cień musiał mieć `map = null`);
   (18) `material.clippingPlanes` WebGPURenderer ignoruje, a `ClippingGroup` wkłada płaszczyzny do `uniformArray` grupy
   „render” z kontekstu obiektu, który ZBUDOWAŁ program — grupy o tym samym kluczu materiału i liczbie płaszczyzn tną się
   płaszczyznami pierwszej; cięcie per obiekt = maska TSL (`maskNode` — działa tylko bez własnego `fragmentNode`, przy nim `Discard` w środku; płaszczyzny per obiekt w `onObjectUpdate`, wzór
-  `_getShellClipNodes` w `destruction3D.js`); (19) węzły passa cienia powstają PER OBIEKT materiału z `map`
-  (`reference('map', …, material)`), więc każdy świeży klon = budowa NodeBuildera cienia w klatce użycia — klon z tą samą
-  mapą może dostać wpis oryginału (`_shareShadowNodes`, pola prywatne three, z osłoną); (20) zwykłe `compileAsync` nie
+  `_getShellClipNodes` w `destruction3D.js`); (19) pass cienia czyta alfę mapy albo `colorNode` tylko z materiału, który
+  jej używa (`transparent`, `alphaTest`, `alphaHash`) — nieprzezroczysty z dziurami w alfie rzuca pełny cień; dziury daje `alphaTest` albo `maskNode`; (20) zwykłe `compileAsync` nie
   rozgrzewa passa cienia — `Core3D.prewarmShadowPass(obiekt)` / rejestr z `shadow: true` (zadanie 25a: cel mapy cienia, kamera
   cienia, materiał zastępczy cienia, głębokość wywołania 1 — pułapka 32); trzymacz w scenie na warstwie 31 przez 2 klatki
   to już tylko zapas (`fallback` wpisu); (21) przezroczyste `DoubleSide` bez `forceSinglePass`: WebGPU rysuje WSZYSTKIE tyły, potem
@@ -156,8 +163,7 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   z warstwami passa — nowe światło z cieniem zgłaszaj przez `Core3D.setSunShadowLight`.
 
 - **Pułapki TSL z zadania 10 (hala K-7, ringi-archetypy):** (24) wiele siatek jednego materiału (partie, dzielnice) —
-  `Mesh` z `InstancedBufferGeometry`, nie `InstancedMesh` (jego uuid wchodzi do klucza programu: osobny NodeBuilder na
-  siatkę; ~100 partii ringu Fable, 106 części wież nowej gry); wszystkie siatki z TYM SAMYM zestawem atrybutów, bo w kluczu są
+  `Mesh` z `InstancedBufferGeometry` (`InstancedMesh` od r188 też dzieli program, jego uuid zniknął z klucza); wszystkie siatki z TYM SAMYM zestawem atrybutów, bo w kluczu są
   nazwy wszystkich, także tych, których materiał nie czyta (wzór: `src/3d/okretySzkielet/wieze3D.js`); (25) `uniformArray` dostaje nazwę bufora z id węzła (`NodeBuffer_<id>`) — różne
   egzemplarze grafu (trzy ringi, przebudowa jakości) dają różny WGSL i osobne moduły; `.setName('stała')` = wspólny kod;
   (26) `dFdy` TSL generuje `-dpdy` (oś y jak w GL) — dla `textureGrad` bez znaczenia, w formułach ze znakiem pamiętaj;
@@ -174,10 +180,10 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   (30) `compileAsync` bierze do klucza pipeline'u głębię i szablon RENDERERA (`renderer.depth` / `stencil`), a zwykły
   render — CELU (`depthBuffer` / `stencilBuffer`): rozgrzewka na celu bez głębi (pieczenie map i detalu ringu, maska
   słońca, DIST) dawała pipeline z Depth24Plus, a pierwszy rysunek tworzył drugi — synchronicznie. Każde `compileAsync`
-  na celu → `compileAsyncNaCelu(renderer, …)` (`src/3d/rozgrzewka.js`; pilnuje `tests/rozgrzewka.test.mjs`). (31) `compileAsync` woła `updateBefore` węzłów materiału (`_createObjectPipeline`): kompilacja quada postu RYSUJE passy BloomNode (zagnieżdżony render, ich pipeline’y synchronicznie) — dlatego post rozgrzewa się przy urządzeniu, pod kurtyną; nie wyłączać `updateBeforeType` na czas kompilacji — stan budowy zapamiętałby graf bez tego węzła (bloom przestałby się liczyć).
+  na celu → `compileAsyncNaCelu(renderer, …)` (`src/3d/rozgrzewka.js`; pilnuje `tests/rozgrzewka.test.mjs`). (31) `compileAsync` woła `updateBefore` węzłów materiału: kompilacja quada postu RYSUJE passy BloomNode (zagnieżdżony render, ich pipeline’y synchronicznie) — dlatego post rozgrzewa się przy urządzeniu, pod kurtyną; nie wyłączać `updateBeforeType` na czas kompilacji — stan budowy zapamiętałby graf bez tego węzła (bloom przestałby się liczyć).
 
 - **Pułapki r183 z zadania 25a (rozgrzewka stacji i passa cienia):** (32) kontekst renderu = stan załączników celu +
-  GŁĘBOKOŚĆ wywołania (`Renderer._callDepth`), a id kontekstu wchodzi do klucza NodeBuildera: mapa cienia rysuje się
+  GŁĘBOKOŚĆ wywołania (`Renderer._callDepth`) + kamera, a id kontekstu wchodzi do klucza NodeBuildera: mapa cienia rysuje się
   zagnieżdżona w passie sceny (updateBefore węzła cienia odbiorcy — głębokość 1), `compileAsync` bierze głębokość 0 —
   `Core3D.prewarmShadowPass` podaje pierwszemu `_renderContexts.get` głębokość passa cienia (strażnik źródeł three:
   `tests/rozgrzewka.test.mjs`); (33) obiekt renderu passa cienia jest kluczowany (obiekt, materiał ZASTĘPCZY, kontekst,
@@ -208,25 +214,16 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   `DoubleSide`). Macierz z odbiciem → odwróć oś lokalną geometrii (wzór `GasFieldLayer`, `src/3d/gasField/gasFieldLayer.js`;
   strażnik `tests/hallDust.test.mjs`); skrypty gry liczą takie pipeline'y (`syncPoStarcie`).
 
-- **Pułapka r183 z uuid węzłów (2026-10-09):** (38) three skleja węzły w budowie programu PO UUID — `Node.getShared`
-  (domyślne `getHash` = `uuid`) i `UniformNode.generate` (`getUniformHash`; w TextureNode uuid TEKSTURY) czytają jeden
-  słownik buildera `hashNodes` — a uuid to 4 × `Math.random`. Gdy `Math.random` wraca do stanu sprzed (harness: `reseed`
-  ziarnem startu strony albo tym samym ziarnem drugi raz, w trybie wspólnych UUID — `wybuchy-demo.mjs`,
-  `wybuchy-sonda.mjs`), węzeł zbudowany po nim dostaje uuid starszego (także singletonów three z importu) i w shaderze
-  jego kod — BEZ błędu (sonda gazu: `vec3(f32(instanceIndex))` zamiast uvw, stała 0,5 zamiast przesunięcia slotu) albo
-  z błędem budowy cudzego materiału (`PortHullBuild`: `f32 / mat4x4`; „cannot assign to parameter vPbUv”, „Maximum call
-  stack … ConditionalNode”) — zależnie od tego, co zdążyło się zbudować przed `reseed`. Łata Core3D
-  `src/3d/tsl/uuidWezlow.js` (import zaraz po `three/webgpu`): uuid węzła = uuid three z tych samych 4 losowań + licznik
-  (ciąg harnessu i bazy zrzutów bez zmian) oraz strażnik kolizji węzłów / uniformów / tekstur (`Core3D.tslUuid`, raz
-  `console.error`, węzeł budowany osobno; `window.__TSL_UUID_NAPRAWA = false` przed wczytaniem — tylko liczy). Światła
-  (`AnalyticLightNode`: hasz = uuid światła) i `InstancedMesh` (uuid w kluczu obiektu renderu) bez ochrony — w harnessie
-  nie `reseed` ziarnem startu ani dwa razy tym samym (harness ostrzega) albo `osobneLosowanieUuid`. W grze bez harnessu
-  uuid się nie powtarza. Strażnik `tests/tslUuid.test.mjs` (`TSL_UUID_BEZ_LATY=1` — przypadki skażenia padają), A/B
-  w przeglądarce `node scripts/webgpu/tsl-uuid-gra.mjs [--tryb demo|gra] [--naprawa 0] [--czekaj 0]`.
+- **Pułapka z uuid tekstur (2026-10-09, węzły zdjęte w r188):** (38) three skleja w programie TEKSTURY po uuid (`TextureNode.getUniformHash`), a uuid to
+  4 × `Math.random`. Gdy harness wraca z `Math.random` do stanu sprzed (`reseed` tym samym ziarnem drugi raz), dwie tekstury dostają to samo uuid
+  i druga czyta pierwszą, BEZ błędu. Strażnik `src/3d/tsl/uuidWezlow.js` (import zaraz po `three/webgpu`) rozdziela je i raz zgłasza kolizję
+  (`Core3D.tslUuid`). Węzły three r188 rozpoznaje po numerze, więc się nie sklejają. Bez ochrony: światła (hasz = uuid światła) i `Mesh` z `count` > 1 —
+  w harnessie nie `reseed` ziarnem startu ani dwa razy tym samym albo `osobneLosowanieUuid`. W grze bez harnessu uuid się nie powtarza. Strażnik
+  `tests/tslUuid.test.mjs`, A/B w przeglądarce `node scripts/webgpu/tsl-uuid-gra.mjs [--tryb demo|gra] [--naprawa 0] [--czekaj 0]`.
 
-- **Pułapka r183 z bitwy w głębi (2026-10-19):** (39) zagnieżdżone `select` POZA `Fn` (np. w `positionNode` złożonym z wyrażeń) budują się jako if / else, a węzeł wspólny dla dwóch gałęzi (szerokość kwadu użyta i w billboardzie, i w kwadzie kierunkowym; `modelViewMatrix` pierwszy raz potrzebny w jednej gałęzi) dostaje wartość tylko w gałęzi, w której zbudował się pierwszy — druga czyta zmienną nieprzypisaną, BEZ błędu (smugi i wiązki bitwy w głębi miały zerową szerokość, błyski z tego samego pierścienia się rysowały). Wierzchołki z rozgałęzieniami: `Fn` z jawnymi zmiennymi przypisanymi przed rozgałęzieniem (`const w = float(0).toVar(); w.assign(…)`), varyingi przez `varyingProperty(…).assign(…)`, wybór rodzaju mnożeniem przez maski 0 / 1 (`step`) zamiast `select` — wzór `buildEventGraph` (`src/3d/warBackdrop/warBackdropTSL.js`). Sprawdzanie: WGSL z Node (wzór w `tests/warBackdrop.test.mjs`) — zmienna przypisana w jednej gałęzi `if`, czytana poza nią.
+- **Pułapka r183 z bitwy w głębi (2026-10-19):** (39) zagnieżdżone `select` POZA `Fn` (np. w `positionNode` złożonym z wyrażeń) budują się jako if / else, a węzeł wspólny dla dwóch gałęzi (szerokość kwadu użyta i w billboardzie, i w kwadzie kierunkowym; `modelViewMatrix` pierwszy raz potrzebny w jednej gałęzi) dostaje wartość tylko w gałęzi, w której zbudował się pierwszy — druga czyta zmienną nieprzypisaną, BEZ błędu (smugi i wiązki bitwy w głębi miały zerową szerokość, błyski z tego samego pierścienia się rysowały). Wierzchołki z rozgałęzieniami: `Fn` z jawnymi zmiennymi przypisanymi przed rozgałęzieniem (`const w = float(0).toVar(); w.assign(…)`), varyingi przez `varyingProperty(…).assign(…)`, wybór rodzaju mnożeniem przez maski 0 / 1 (`step`) zamiast `select` — wzór `buildEventGraph` (`src/3d/warBackdrop/warBackdropTSL.js`). Sprawdzanie: WGSL z Node (wzór w `tests/warBackdrop.test.mjs`) — zmienna przypisana w jednej gałęzi `if`, czytana poza nią. Szuka jej `bledyPrzypisan(kod)` z `tests/helpers/wgslPrzypisania.mjs`.
 
-- **Pułapka r183 z elektrowni KOREK (2026-10-22):** (40) `getNodeType` węzłów TSL nie pamięta wyniku, a `.toVar()` pyta
+- **Pułapka r183 z elektrowni KOREK (2026-10-22):** (40, zdjęta w r188: three pamięta typ węzła) `getNodeType` węzłów TSL nie pamiętał wyniku, a `.toVar()` pyta
   o typ węzeł źródłowy — graf z wieloma WSPÓŁDZIELONYMI węzłami (kontekst światła używany przez kilkanaście gałęzi
   rodzajów powierzchni) buduje się wykładniczo: NodeBuilder materiału metalu elektrowni ~1,1–2 s zamiast ~0,08 s, bez
   błędu. Węzeł użyty wiele razy → zmienna o typie ze STAŁEJ przypisana w miejscu (`const v = vec3(0).toVar();
@@ -236,8 +233,7 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   w pętli marszu: 8,6 mln wywołań `getNodeType`, ~0,9 s na bryłę, ~11 s CPU workera na ekranie ładowania; po `gasVar(typ,
   wyrażenie)` (`src/3d/gas/gasVolume.js`) — 62 tys., ~0,03 s. `.toVar()` WYRAŻENIA w pętli albo w funkcji wołanej wiele razy
   = ta pułapka; strażnik liczy wywołania `getNodeType` (deterministyczne, nie czas ściany — `tests/gasVolumeBuild.test.mjs`).
-  Od 2026-12-22 `src/3d/tsl/pamiecTypow.js` (import w `core3d.js`) pamięta typ węzła w fazie `generate`: planeta buduje się
-  o 40% krócej, a WGSL jest identyczny. Fazy wcześniejszych nie obejmuje (typ może się w nich zmienić), więc zmienne ze stałą zostają.
+  Zmienne ze stałą w tych miejscach zostają (ustalają też kolejność obliczeń — pułapki 29, 39).
 
 - **Pułapka r183 z gwiazd tła (2026-11-03):** (41) `material.transparent = true` przenosi siatkę do listy przezroczystych,
   którą three rysuje PO WSZYSTKICH nieprzezroczystych tego `render()` — `renderOrder` sortuje tylko w obrębie listy.
@@ -277,34 +273,17 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   źródeł three w `tests/planetGenNear.test.mjs`). `compileAsyncNaCelu` tego nie robi — do decyzji przy okazji zmian
   w rozgrzewce gry.
 
-- **Pułapka r183 z pogody planet (2026-11-10):** (46) uniform NIEZEROWY w chwili `compileAsync`, który przed pierwszym
-  prawdziwym rysunkiem materiału w innym kontekście renderu (inny cel niż w kompilacji) wraca do SAMYCH ZER, zostaje
-  na GPU przy wartości z kompilacji, BEZ błędu — do chwili, gdy zmieni się na coś innego niż zero. `Binding.clone()`
-  three to `Object.assign` (płytka kopia): klon wiązania obiektu renderu dziedziczy bufor danych z kompilacji, a zmianę
-  wykrywa porównaniem ze świeżą tablicą zer — wartość zero „nie zmieniła się”, więc do bufora nie trafia. Najczęstsze
-  źródło: `new THREE.Vector4()` ma w = 1; klucz, którego rysunek nie podaje (zerowany), startuje wtedy z w = 1 i ta
-  jedynka przeżywa pierwszy rysunek (mapa chmur generatora planet: flaga pogody `uWx.w` włączona w pierwszym wypieku,
-  w kolejnych już nie — planeta miała inne chmury niż jej własne wycinki). Wektory uniformów zerowanych w biegu twórz
-  od zer (`new THREE.Vector4(0, 0, 0, 0)` — wzór `bakeUniforms`, `planetGenBake.tsl.js`), flagi włączające gałąź nie
-  w składowej, która domyślnie jest 1. Sprawdzanie: ten sam rysunek dwa razy po kompilacji, odczyt celu
-  (`readRenderTargetPixelsAsync`) — pierwszy ma być równy drugiemu.
+- (46) zdjęta w r188 (klon wiązania ma własny bufor): uniform niezerowy przy `compileAsync`, a przy pierwszym rysunku same zera, zostawał na karcie przy
+  starej wartości. Wektory zerowane w biegu i tak twórz od zer (`new THREE.Vector4(0, 0, 0, 0)` — domyślne w = 1).
 
-- **Pułapka r183 z gruntu w mniejszej rozdzielczości (2026-12-22):** (47) zmiana samej czwartej składowej uniformu `Vector4`
-  nie trafiała na kartę: `UniformsGroup.updateVector4` porównuje `w` z `offset + 4` zamiast `+ 3`. Zależnie od układu
-  bufora jeden materiał dostawał nową wartość, a drugi z tym samym uniformem trzymał starą (cień okrętu nad pustym gruntem).
-  Naprawia to raz `Core3D._fixVector4Uniforms` (test `tests/uniformyVector4.test.mjs`). Dema z własnym rendererem poprawki nie mają.
+- (47) zdjęta w r188: zmiana samej czwartej składowej uniformu `Vector4` nie trafiała na kartę (strażnik `tests/uniformyVector4.test.mjs`).
 
-- **Pułapka r183 z odbić na kadłubach (2026-12-22):** (48) `clone()` materiału węzłowego (`NodeMaterial.copy`) przenosi węzły
-  i stan rysowania, a ZWYKŁE pola zostawia domyślne, bez błędu: `envMap`, `envMapIntensity`, `envMapRotation`, `roughness`,
-  `metalness`, `color`… Płyty okrętów przez to niczego nie odbijały. Kopia przez `klonZHakami` (`swiatloKadluba.js`) albo pola
-  ustawione po `clone()`. Druga połowa: klucz programu zawiera z tekstury tylko rodzaj i filtry, a `EnvironmentNode` wiąże na stałe
-  mapę materiału, który zbudował program pierwszy — dwa materiały na tych samych węzłach z różnymi `envMap` rysują tę samą mapę.
-  Numer tekstury do `customProgramCacheKey` (wzór `osobneMapy`) = osobna budowa na mapę: tanie przy jednym grafie, drogie przy
-  `InstancedMesh` (uuid w kluczu, budowa na siatkę). Sprawdzanie: wiązania obiektu renderu (`getBindings()`) na atrapie karty, wzór
-  w `tests/cienCial.test.mjs`.
+- (48) zdjęta w r188: `clone()` materiału węzłowego przenosi też zwykłe pola (`envMap`, `roughness`, `color`…), a mapę otoczenia three wiąże przed
+  każdym rysunkiem, więc materiały na tych samych węzłach mogą mieć różne `envMap`. `klonZHakami` (`swiatloKadluba.js`) zostaje dla haków światła,
+  numer tekstury w `customProgramCacheKey` (`osobneMapy`) nie jest już potrzebny.
 
-- **Pułapki r183 ze światła odbitego ringu (2026-12-22):** (49) `select` z warunkiem WEKTOROWYM nie wybiera osobno dla składowych:
-  three zamienia warunek na `bool` przez `all(…)`, bez błędu. Wybór po składowych: `mix(a, b, step(…))`. Kernele compute:
+- **Pułapki r183 ze światła odbitego ringu (2026-12-22):** (49) `select` z warunkiem WEKTOROWYM wybiera od r188
+  osobno dla składowych (na r183 warunek szedł przez `all(…)`). Kernele compute:
   czas rozkazu wyznacza najdłuższy WĄTEK, nie liczba wątków (64 promienie w jednym wątku blokowały kartę na 26–30 ms,
   jeden promień na wątek dał 0,1 ms na kolumnę). Rozkaz ma limit 65 535 grup na oś, którego atrapa karty w testach nie
   sprawdza.
@@ -314,17 +293,34 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
 - **Pułapka r183 z czarnych plam na Merkurym (2026-12-24):** (50) materiał z własnym `vertexNode` dostaje w pikselu `positionView`
   odtworzone z rzutu (`cameraProjectionMatrixInverse · clipSpace`), nie z wierzchołka. Z daleka z / w gubi odległość: bliska 59 m,
   100 tys. km i błąd 14 tys. km. Dotyczy wszystkiego, co z niego liczy (`pozycjaWzglOka`). Pozycję bierz z własnego varyingu
-  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`).
+  `modelViewMatrix · positionLocal` (wzór `WIDOK_CIALA`, `src/3d/slonce/cienCial.js`) albo zmień sam rzut:
+  nadpisane `setupModelViewProjection` materiału zostawia `positionView` z wierzchołka (wzór `zGlebiaCiala`, `src/3d/glebiaCial.js`; osobny klucz programu).
+  Wynik nadpisanej metody ma być samym wyrażeniem: `toVar()` i `assign()` trafiają w kodzie wierzchołka PRZED `positionNode`, więc rzut bierze
+  pozycję sprzed jego zmiany, bez błędu (powłoka powietrza Ziemi zapadła się do gruntu i wystawała rombami). Sprawdzenie w WGSL: `v_positionView =`
+  po ostatnim `positionLocal =` (test `glebiaCial`).
+- **Pułapki r183 z ognia (2026-12-28):** (51) siatka z `setIndirect` i `instanceCount` 0 nie rysuje się wcale, bez błędu. (52) MSAA liczy piksel w jego środku,
+  także poza trójkątem: varying cienkiej siatki wychodzi daleko poza zakres. Klamruj go, inaczej zostają czarne kropki i błyski. (53) `If(w, () => f())` bez klamer
+  daje zmienną typu `void`, a shader pada dopiero w przeglądarce. Pisz `() => { f(); }`.
+- **Pułapki r188 (2026-12-29):** (54) numer miejsca, właściwość albo `normalLocal` zapisane w jednej funkcji, a czytane gdzie indziej: r188 potrafi wyciąć
+  zapis i zostawić odczyt zera, BEZ błędu. W grze to wyłączone (`three/zgodnosc.js`, punkt 6), ale strona bez tego importu ma czarne siatki i kernele
+  piszące pod adres 0. Automat szukający takich zmiennych: zmienna czytana, której jedyne przypisanie to stała. (55) Obrót mapy otoczenia
+  (`envMapRotation`, `environmentRotation`) kręci od r188 tak jak obiekt, w drugą stronę niż na r183: Euler (0, −p, az, 'ZYX') zamiast (0, p, az)
+  (`obrazOkretow.js`). (56) Zmienne WGSL stoją w module (`var<private> nodeVar0`), wartości czytane w kilku miejscach to `let nodeConst0`, a wbudowane
+  funkcje three nie mają nazw (`fn126`): test czytający kod bierze `tests/helpers/wgslZmienne.mjs` (`zmienneWMain`, `staleWMiejscu`, `funkcjeWMiejscu`).
+  (57) `_getRenderPassDescriptor` pamięta załączniki na cel — łatka zmieniająca opis passa musi go potem oddać. (58) Import three zmienia w całej stronie
+  kształt zwykłych obiektów `{ x, y }` i `{ x, y, z }` (opisy funkcji `{ x: 'float' }`): zapis ułamka do takiego obiektu tworzy nową liczbę na stercie.
+  Obiekt roboczy z gorącej pętli STRONY → `Float64Array` albo własna klasa; workery bez three tego nie mają. (59) Rodzaj kamery (perspektywa /
+  prostopadła) jest od r188 w kodzie shadera (`positionViewDirection`): rozgrzewka inną kamerą niż rysunek = drugi pipeline w klatce.
 
 ## Rozgrzewka pipeline'ów (`Core3D.warmup`)
 
 - **Rozgrzewka pipeline'ów (zadanie 11, `src/3d/rozgrzewka.js`, `Core3D.warmup`):** w WebGPU klucz pipeline'u to graf materiału + układ atrybutów + cel (format, próbki, głębia) + światła passa + typ kamery + stan (mieszanie, głębia, strona), więc rozgrzewa się PRAWDZIWE obiekty w PRAWDZIWYM celu. Moduł dopisuje się JEDNĄ linią (przy imporcie też — wpisy czekają na urządzenie, a funkcja `objects` woła się dopiero w chwili rozgrzewki):
   `Core3D.warmup.add({ name: 'moje efekty', objects: () => MojaPula.warmupMeshes(), phase: 'loading' });`
-  Każda siatka poddrzewa to osobne zadanie: `compileAsync(siatka, kamera passa jej warstwy, Core3D.scene)` z celem `composerTarget` (warstwa DIST — `distortionTarget`), widoczna i bez cullingu tylko na czas wywołania. Opcje: `layer` (liczba albo `'all'` — obiekty jeszcze poza passem), `camera` (własna), `visible: false` (tylko to, co już widać — przegląd sceny), `variant: { apply(siatka) → przywróć }` (drugi stan materiału, np. przezroczystość), `target` / QuadMesh (pass pełnoekranowy — własna kamera, bez świateł sceny), `split: false` + `override` (cała scena z materiałem zastępczym — pre-pass halo), `alive: () => bool` (właściciel zwolnił obiekty), `phase: 'loading'` (pula, którą `objects()` tworzy — dopiero na ekranie ładowania, jak przy pierwszym użyciu w grze), `phase: 'after'` (w tle PO pierwszym `flush()` — obiekty, których pierwsza klatka gry nie rysuje, np. modele flot przylatujących później; 2026-10-16 modele flot w kolejce ekranu ładowania wypychały za limit 4 s to, co gra rysuje od razu: skałę planetoidy, bazę, niebo kamer 3D, mostki, dysze SIDE — te zostają w `'loading'`), `shadow: true` (pass MAPY CIENIA słońca zamiast passa sceny — siatki z `castShadow` przez `Core3D.prewarmShadowPass`, pułapki 20 i 32; `fallback(siatka)` — gdy ta droga niedostępna). Pilne `now(obiekty, opcje)` → Promise (tło menu, bryły ringu przed podpięciem) idą przed `add`; `compileNow(obiekty, opcje)` — od razu, bez kolejki, tuż przed rysunkiem klatki, która pokaże obiekty pierwszy raz (budowy NodeBuildera teraz, pipeline'y w tle; rysunek z pipeline'em w budowie pomija osłona Core3D) — klatka zero workera. Praca w tle: `requestIdleCallback`, po jednej siatce (budowa NodeBuilder jest synchroniczna, ~1–95 ms), pipeline'y w tle GPU; `Core3D.warmup.flush()` w `startGame` (po `waitForPlanetsReady`) dokańcza kolejkę i czeka na pipeline'y (limit 4 s). Istniejąca rozgrzewka modułu (funkcja, logika bez zmian) — `Core3D.warmup.run(nazwa, () => …)`: idzie od razu, czas CPU i kompilacje zlecone w trakcie (`prewarmPass`, zwrócona obietnica) liczą się do wpisu, `flush()` czeka na nie; kroki `Core3D.fx` z `warm` idą przez rejestr same (`FxFrame._warmStep` — nowy krok efektów nie potrzebuje nic więcej). Wpisy dziś: post (uber z bloomem i bez — pilnie przy urządzeniu), passy Core3D (w menu: tło, planety, poświaty, ring-planety, pre-pass halo, quady halo i maski słońca; na ekranie ładowania wszystkie passy z tym, co jest w scenie), dysze SIDE (`engineExhaustBatch.js`), światła pozycyjne (`shipLights3D.js`), bryły ringów (hak `prewarm`), tło menu (`warmup.now`); kroki `Core3D.fx`: broń (`weapons`, 17), rakiety i iskry (`rakiety`, `iskry`, 19), warp (`warpNurt`, 22), pas asteroid (`asteroidBelt`, 21), mapa ran (`hullDamageMap`, 18-C), wybuchy (`wybuchy`, 2026-10-07 — puste dispatche kerneli gazu i żaru, siatki odsłonięte z licznikiem instancji ≥ 2, kamera z góry i kamery 3D); `run` w `startGame`: kadłuby i Fx3D (`prewarmHexShips3D`), tarcze (`prewarmShields3D`), start GPU pasa (`asteroidBelt.initGpu`); zadanie 25a: stacje planet (`prepareStations3D` w `startGame` — szablony GLB: pass FG, cień, rozpad; bryły stacji), rozpad stacji (`Destruction3D.prebake` → wpisy `rozpad stacji: …`, pass cienia w tle), pule odłamków paneli, stacja piracka (bryła gotowa z ekranu ładowania, `world3d.js`), smugi dalekich kadłubów (`hexBodyImpostorBatch.js`). Rozgrzewka z samego `warm` kroku `Core3D.fx` (`prewarmPass` przy tworzeniu modułu) w workerze renderu NIE trafiała w klucz prawdziwego rysunku (bryły gazu wybuchów: pierwsza domena atlasu budowała je w klatce, 130–370 ms na bryłę; przyczyna — latarnie stacji pirackiej dochodziły do sceny workera po rozgrzewce kroku, punkt niżej) — siatki pul efektów dopisuj też do rejestru: `Core3D.warmup.add({ objects, phase: 'loading', variant: WARIANT_INSTANCJI })` (+ `ortho: false`; `WARIANT_INSTANCJI` z `rozgrzewka.js` — licznik instancji ≥ 2 na czas kompilacji); w grze ciężkie kompilacje rejestru po `flush()` ostrzegają w konsoli (`[Core3D.warmup] kompilacja w grze`), lista `Core3D.warmup.stats.ciezkie`. Kernele compute rozgrzewają kroki `Core3D.fx` pustymi dispatchami — pipeline compute three r183 powstaje SYNCHRONICZNIE (ekran ładowania), a jego klucz to id WĘZŁA compute: kernel budowany na obiekt powstający w grze kompiluje się w klatce przy każdym nowym obiekcie — jeden węzeł dla wszystkich (wartości w uniformach, tekstury przez wartość węzła bazowego), rozgrzany (wzór `GiantBakeKernel`, reguła `pas-asteroid`); osłony jak dla rysunków nie ma: `warm` kroków robi też prawdziwą pracę (np. inicjalizacja drobin ośrodka warpa), pominięty dispatch zostawiłby dane bez inicjalizacji. Każde `compileAsync` na celu przez `compileAsyncNaCelu` (pułapka 30). Pomiar: `Core3D.warmup.stats` (`flush` — czas ekranu ładowania w rejestrze, `grupy` — CPU po modułach), przestoje klatek — harness (`wyniki.json`: `przestoje` scen, `sesje`), start w prawdziwym czasie — `scripts/webgpu/start-gry.mjs [--root <worktree tagu>]` (tylko strona), start w workerze — `scripts/webgpu/start-sync-gra.mjs --query renderWorker=1 [--ab <katalog oryginałów>] [--stres <ms>]` (dziennik workera: pipeline'y sync w klatkach, `flush` każdego `prepare`; `--stres` — kolejka rozgrzewki workera wolniejsza o <ms> na zadanie); wszystkie liczą pipeline'y utworzone SYNCHRONICZNIE (`pipeline.sync`, `syncLista` = „materiał @ obiekt” — to, czego nikt nie rozgrzał; przestój przychodzi zwykle klatkę później, przy zapisie do kolejki). „Przed” tym samym harnessem: `zrzuty.mjs --root <eksport main>`. `Core3D.prewarmPass` zostaje dla modułów, które przełączają widoczność wokół wywołania (projekcja synchroniczna, cały pass naraz).
+  Każda siatka poddrzewa to osobne zadanie: `compileAsync(siatka, kamera passa jej warstwy, Core3D.scene)` z celem `composerTarget` (warstwa DIST — `distortionTarget`), widoczna i bez cullingu tylko na czas wywołania. Opcje: `layer` (liczba albo `'all'` — obiekty jeszcze poza passem), `camera` (własna), `visible: false` (tylko to, co już widać — przegląd sceny), `variant: { apply(siatka) → przywróć }` (drugi stan materiału, np. przezroczystość), `target` / QuadMesh (pass pełnoekranowy — własna kamera, bez świateł sceny), `split: false` + `override` (cała scena z materiałem zastępczym — pre-pass halo), `alive: () => bool` (właściciel zwolnił obiekty), `phase: 'loading'` (pula, którą `objects()` tworzy — dopiero na ekranie ładowania, jak przy pierwszym użyciu w grze), `phase: 'after'` (w tle PO pierwszym `flush()` — obiekty, których pierwsza klatka gry nie rysuje, np. modele flot przylatujących później; 2026-10-16 modele flot w kolejce ekranu ładowania wypychały za limit 4 s to, co gra rysuje od razu: skałę planetoidy, bazę, niebo kamer 3D, mostki, dysze SIDE — te zostają w `'loading'`), `shadow: true` (pass MAPY CIENIA słońca zamiast passa sceny — siatki z `castShadow` przez `Core3D.prewarmShadowPass`, pułapki 20 i 32; `fallback(siatka)` — gdy ta droga niedostępna). Pilne `now(obiekty, opcje)` → Promise (tło menu, bryły ringu przed podpięciem) idą przed `add`; `compileNow(obiekty, opcje)` — od razu, bez kolejki, tuż przed rysunkiem klatki, która pokaże obiekty pierwszy raz (budowy NodeBuildera teraz, pipeline'y w tle; rysunek z pipeline'em w budowie three pomija) — klatka zero workera. Praca w tle: `requestIdleCallback`, po jednej siatce (budowa NodeBuilder jest synchroniczna, ~1–95 ms), pipeline'y w tle GPU; `Core3D.warmup.flush()` w `startGame` (po `waitForPlanetsReady`) dokańcza kolejkę i czeka na pipeline'y (limit 4 s). Istniejąca rozgrzewka modułu (funkcja, logika bez zmian) — `Core3D.warmup.run(nazwa, () => …)`: idzie od razu, czas CPU i kompilacje zlecone w trakcie (`prewarmPass`, zwrócona obietnica) liczą się do wpisu, `flush()` czeka na nie; kroki `Core3D.fx` z `warm` idą przez rejestr same (`FxFrame._warmStep` — nowy krok efektów nie potrzebuje nic więcej). Wpisy dziś: post (uber z bloomem i bez — pilnie przy urządzeniu), passy Core3D (w menu: tło, planety, poświaty, ring-planety, pre-pass halo, quady halo i maski słońca; na ekranie ładowania wszystkie passy z tym, co jest w scenie), dysze SIDE (`engineExhaustBatch.js`), światła pozycyjne (`shipLights3D.js`), bryły ringów (hak `prewarm`), tło menu (`warmup.now`); kroki `Core3D.fx`: broń (`weapons`, 17), rakiety i iskry (`rakiety`, `iskry`, 19), warp (`warpNurt`, 22), pas asteroid (`asteroidBelt`, 21), mapa ran (`hullDamageMap`, 18-C), wybuchy (`wybuchy`, 2026-10-07 — puste dispatche kerneli gazu i żaru, siatki odsłonięte z licznikiem instancji ≥ 2, kamera z góry i kamery 3D); `run` w `startGame`: kadłuby i Fx3D (`prewarmHexShips3D`), tarcze (`prewarmShields3D`), start GPU pasa (`asteroidBelt.initGpu`); zadanie 25a: stacje planet (`prepareStations3D` w `startGame` — szablony GLB: pass FG, cień, rozpad; bryły stacji), rozpad stacji (`Destruction3D.prebake` → wpisy `rozpad stacji: …`, pass cienia w tle), pule odłamków paneli, stacja piracka (bryła gotowa z ekranu ładowania, `world3d.js`), smugi dalekich kadłubów (`hexBodyImpostorBatch.js`). Rozgrzewka z samego `warm` kroku `Core3D.fx` (`prewarmPass` przy tworzeniu modułu) w workerze renderu NIE trafiała w klucz prawdziwego rysunku (bryły gazu wybuchów: pierwsza domena atlasu budowała je w klatce, 130–370 ms na bryłę; przyczyna — latarnie stacji pirackiej dochodziły do sceny workera po rozgrzewce kroku, punkt niżej) — siatki pul efektów dopisuj też do rejestru: `Core3D.warmup.add({ objects, phase: 'loading', variant: WARIANT_INSTANCJI })` (+ `ortho: false`; `WARIANT_INSTANCJI` z `rozgrzewka.js` — licznik instancji ≥ 2 na czas kompilacji); w grze ciężkie kompilacje rejestru po `flush()` ostrzegają w konsoli (`[Core3D.warmup] kompilacja w grze`), lista `Core3D.warmup.stats.ciezkie`. Kernele compute rozgrzewają kroki `Core3D.fx` pustymi dispatchami — pipeline compute three powstaje SYNCHRONICZNIE (ekran ładowania), a jego klucz to id WĘZŁA compute: kernel budowany na obiekt powstający w grze kompiluje się w klatce przy każdym nowym obiekcie — jeden węzeł dla wszystkich (wartości w uniformach, tekstury przez wartość węzła bazowego), rozgrzany (wzór `GiantBakeKernel`, reguła `pas-asteroid`); osłony jak dla rysunków nie ma: `warm` kroków robi też prawdziwą pracę (np. inicjalizacja drobin ośrodka warpa), pominięty dispatch zostawiłby dane bez inicjalizacji. Każde `compileAsync` na celu przez `compileAsyncNaCelu` (pułapka 30). Pomiar: `Core3D.warmup.stats` (`flush` — czas ekranu ładowania w rejestrze, `grupy` — CPU po modułach), przestoje klatek — harness (`wyniki.json`: `przestoje` scen, `sesje`), start w prawdziwym czasie — `scripts/webgpu/start-gry.mjs [--root <worktree tagu>]` (tylko strona), start w workerze — `scripts/webgpu/start-sync-gra.mjs --query renderWorker=1 [--ab <katalog oryginałów>] [--stres <ms>]` (dziennik workera: pipeline'y sync w klatkach, `flush` każdego `prepare`; `--stres` — kolejka rozgrzewki workera wolniejsza o <ms> na zadanie); wszystkie liczą pipeline'y utworzone SYNCHRONICZNIE (`pipeline.sync`, `syncLista` = „materiał @ obiekt” — to, czego nikt nie rozgrzał; przestój przychodzi zwykle klatkę później, przy zapisie do kolejki). „Przed” tym samym harnessem: `zrzuty.mjs --root <eksport main>`. `Core3D.prewarmPass` zostaje dla modułów, które przełączają widoczność wokół wywołania (projekcja synchroniczna, cały pass naraz).
 
 - **Stałe światła sceny są w niej przed pierwszą kompilacją.** Zestaw świateł passa wchodzi do klucza KAŻDEGO materiału (pułapka 34; dynamiczny klucz obiektu renderu three — `NodeManager.getCacheKey(scena, lightsNode)` — także materiałów nieoświetlanych), więc stałe światła stoją w scenie, zanim cokolwiek się skompiluje: Core3D (słońce, otoczenie, rdzeń), planety (słońce z cieniem, otoczenie — `initPlanets3D`), latarnie stacji pirackiej (`world3d.js`, `initWorld3D()` — strona przy starcie, worker zaraz po scenie w `render.worker.js`). Światło dodane później (wpis rozgrzewki, leniwy moduł, `light.visible` w biegu) unieważnia wszystko rozgrzane wcześniej: materiał oświetlany dostaje NOWY pipeline — w klatce synchronicznie (wieże, dysze SIDE), nieoświetlany — drugą budowę NodeBuildera (bryły gazu wybuchów: ~0,5–1 s każda w workerze; kolejka rozgrzewki stała na nich i mostki nie zdążały przed klatką zero). Objaw: wpis rozgrzewki zrobił `compileAsync` z tym samym kluczem materiału i stanu, a w klatce i tak pipeline sync — porównaj światła rozgrzewki i rysunku (`renderObject.lightsNode.getLights()`). Nowe stałe światło: dodane przy starcie sceny (strona i worker), gaszone `intensity = 0`. Pomiary: `docs/AUDYT-start-sync-worker-2026-10-20.md`.
 
-- **Klatka zero workera nie czeka na kolejkę rozgrzewki.** Strona czeka na `prepare` workera najwyżej 25 s, każdy `flush` ma limit 4 s, a zadań kolejki przybywa — na wolniejszej maszynie albo przy szybkim „Start” klatka zero (`render(1, 0)` strony, pod kurtyną ładowania) przychodzi przed końcem kolejki. Dlatego pierwsza strona gry w workerze woła przed rysunkiem `Core3D.prewarmVisibleNow()` (`renderPage`, `st.firstPageWarm`): to, co po aktualizacji modułów widać w passach gry (`GAME_PASS_LAYERS` — te same warstwy co wpisy „start gry”) i rzuca cień, przez `Core3D.warmup.compileNow`; rysunki z pipeline'em w budowie pomija `_guardPendingPipelines`. Przedtem `Core3D.warmup.drainNow()` dokańcza od razu resztę kolejki rejestru (bez wpisów `'after'`, z otwarciem `'loading'`): siatki odsłaniane dopiero w haku passa (pył kosmiczny `_beforeOrtho`, pył hal K-7, quad maski słońca) są przy przeglądzie widocznych jeszcze ukryte — gdy ich wpis czekał w kolejce (start pod obciążeniem, `--stres 150`), pierwsza klatka kompilowała je synchronicznie. Rysunków modułów do WŁASNYCH celów (haki passów, pamięci, wypieki) ta siatka nie widzi — taki rysunek nie rusza bez swojego wpisu rozgrzewki: wzór — pamięć nieba mgławicy (`skyCacheHook`, `cacheWriteReady`) liczy niebo wprost, póki wpis `mgławica: pamięć nieba` nie skończy; wypiek banku skał (`rockBank.js`) kompiluje swoje przejścia `compileAsyncNaCelu` przed pierwszym rysunkiem. Sprawdzenie: `node scripts/webgpu/start-sync-gra.mjs --query renderWorker=1 --stres 25` (kolejka wolniejsza o 25 ms na zadanie; `--stres 150` — kolejka nie zdąża nawet z wpisami menu) — w klatce zero i po 120 krokach 0 pipeline'ów sync.
+- **Klatka zero workera nie czeka na kolejkę rozgrzewki.** Strona czeka na `prepare` workera najwyżej 25 s, każdy `flush` ma limit 4 s, a zadań kolejki przybywa — na wolniejszej maszynie albo przy szybkim „Start” klatka zero (`render(1, 0)` strony, pod kurtyną ładowania) przychodzi przed końcem kolejki. Dlatego pierwsza strona gry w workerze woła przed rysunkiem `Core3D.prewarmVisibleNow()` (`renderPage`, `st.firstPageWarm`): to, co po aktualizacji modułów widać w passach gry (`GAME_PASS_LAYERS` — te same warstwy co wpisy „start gry”) i rzuca cień, przez `Core3D.warmup.compileNow`; rysunki z pipeline'em w budowie three pomija. Przedtem `Core3D.warmup.drainNow()` dokańcza od razu resztę kolejki rejestru (bez wpisów `'after'`, z otwarciem `'loading'`): siatki odsłaniane dopiero w haku passa (pył kosmiczny `_beforeOrtho`, pył hal K-7, quad maski słońca) są przy przeglądzie widocznych jeszcze ukryte — gdy ich wpis czekał w kolejce (start pod obciążeniem, `--stres 150`), pierwsza klatka kompilowała je synchronicznie. Rysunków modułów do WŁASNYCH celów (haki passów, pamięci, wypieki) ta siatka nie widzi — taki rysunek nie rusza bez swojego wpisu rozgrzewki: wzór — pamięć nieba mgławicy (`skyCacheHook`, `cacheWriteReady`) liczy niebo wprost, póki wpis `mgławica: pamięć nieba` nie skończy; wypiek banku skał (`rockBank.js`) kompiluje swoje przejścia `compileAsyncNaCelu` przed pierwszym rysunkiem. Sprawdzenie: `node scripts/webgpu/start-sync-gra.mjs --query renderWorker=1 --stres 25` (kolejka wolniejsza o 25 ms na zadanie; `--stres 150` — kolejka nie zdąża nawet z wpisami menu) — w klatce zero i po 120 krokach 0 pipeline'ów sync.
 
 ## Moduły 3D — zasady pisania (`world3d.js`, `stations3D.js`, `hexShips3D.js` i reszta `src/3d`)
 

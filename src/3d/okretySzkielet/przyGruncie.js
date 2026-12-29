@@ -161,12 +161,6 @@ export function przyGruncie(strugi, slady = SLADY) {
         const rzut=cienBryly(p,kier,-280,0,15,470,310,151,rozmycie).toVar();
         rzut.assign(max(rzut,cienBryly(p,kier,266,0,0,599,214,106,rozmycie)));
         rzut.assign(max(rzut,cienBryly(p,kier,726,0,-6,314,140,68,rozmycie)));
-        If(stan.z.greaterThan(0.04),()=>{
-          for (const znak of [-1,1]) {
-            const y=stan.z.mul(289).add(127).mul(znak);
-            rzut.assign(max(rzut,cienBryly(p,kier,-290,y,-20,212,218,58,rozmycie).mul(stan.z)));
-          }
-        });
         const mu=smoothstep(-0.02,0.15,slonce.z).mul(cienChmur);
         const ao=odw(smoothstep(120,620,srodek.z.sub(lok.z)))
           .mul(odw(smoothstep(0.66,1.85,length(p.xy.sub(vec2(97,0)).mul(vec2(1/930,1/288))))));

@@ -108,7 +108,7 @@ test('Core3D: tylko WebGPURenderer z limitami adaptera, bez zapasu WebGL2, konfi
   const rendererAt = initGpu.indexOf('new THREE.WebGPURenderer(');
   assert.ok(adapterAt > 0 && rendererAt > adapterAt, 'adapter przed rendererem');
   assert.match(initGpu, /if \(!adapter\) return this\._failGpu\('brak adaptera'\);/);
-  assert.match(initGpu, /canvas: this\.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits/);
+  assert.match(initGpu, /canvas: this\.canvas, alpha: true, antialias: false, requiredLimits/);
   assert.match(initGpu, /renderer\._getFallback = null;/);
   assert.match(initGpu, /if \(renderer\.backend\?\.isWebGPUBackend !== true\) return this\._failGpu/);
   assert.match(initGpu, /renderer\.info\.autoReset = false;/);
@@ -119,8 +119,7 @@ test('Core3D: tylko WebGPURenderer z limitami adaptera, bez zapasu WebGL2, konfi
   }
   const cfg = core.slice(core.indexOf('_configureRenderer(renderer) {'), core.indexOf('\n  },', core.indexOf('_configureRenderer(renderer) {')));
   for (const line of ['renderer.highPrecision = true;', 'renderer.outputColorSpace = THREE.LinearSRGBColorSpace;',
-    'renderer.toneMapping = THREE.NoToneMapping;', 'renderer.info.autoReset = false;', 'installPlaceholders(renderer);',
-    'this._guardPendingPipelines(renderer);']) {
+    'renderer.toneMapping = THREE.NoToneMapping;', 'renderer.info.autoReset = false;', 'installPlaceholders(renderer);']) {
     assert.ok(cfg.includes(line), line);
   }
   // Cele: RenderTarget, scena HalfFloat MSAA 4, halo z próbkami sceny, maska RGBA8, refrakcja w połowie.
@@ -157,7 +156,7 @@ test('zegar GPU: jedno zapytanie w locie, wynik zegara klatek do gpuFrameMs, map
   const { createZegarGpuKlatki } = await import('../src/3d/zegarGpuKlatki.js');
   let resolveNext = null;
   let calls = 0;
-  // atrapa puli three r183: zlecenie kopiuje mapę uid → przesunięcie i zeruje pulę synchronicznie, wynik w `timestamps`
+  // atrapa puli (src/3d/three/znacznikiGpu.js): zlecenie kopiuje mapę uid → przesunięcie i zeruje pulę synchronicznie, wynik w `timestamps`
   const pool = { timestamps: new Map(), queryOffsets: new Map(), currentQueryIndex: 0 };
   const renderer = {
     info: { frame: 1 },
@@ -179,7 +178,7 @@ test('zegar GPU: jedno zapytanie w locie, wynik zegara klatek do gpuFrameMs, map
   core3d._onGpuRenderTimestamp = (ms) => core3d._handleGpuTimestamp('render', ms);
   core3d._onGpuRenderTimestampError = () => core3d._handleGpuTimestamp('render', NaN);
   assert.match(core, /this\._onGpuRenderTimestamp = \(ms\) => this\._handleGpuTimestamp\('render', ms\);/);
-  // klatka Core3D z jednym passem (przydział pary zapytań jak owinięte backend.initTimestampQuery)
+  // klatka Core3D z jednym passem (przydział pary zapytań jak owinięte backend.przydzielZnacznik)
   let uid = 0;
   const frame = () => {
     core3d._gpuTimerGate();
@@ -224,47 +223,12 @@ test('zegar GPU: jedno zapytanie w locie, wynik zegara klatek do gpuFrameMs, map
   assert.doesNotMatch(hud, /_gpuTimerExt/);
 });
 
-test('osłona pipeline\'ów w kompilacji: rysunek czeka, aż createRenderPipelineAsync odda obiekt', () => {
-  const pipelines = new Map();
-  const drawn = [];
-  const backend = {
-    get(o) { if (!pipelines.has(o)) pipelines.set(o, {}); return pipelines.get(o); },
-    draw(renderObject) { drawn.push(renderObject.id); return 'narysowane'; }
-  };
-  Core3D._guardPendingPipelines({ backend });
-  const pending = { id: 'kompiluje', pipeline: {} };
-  const ready = { id: 'gotowy', pipeline: {} };
-  const broken = { id: 'błąd', pipeline: {} };
-  backend.get(ready.pipeline).pipeline = {};
-  backend.get(broken.pipeline).error = true;
-  assert.equal(backend.draw(pending, null), undefined);
-  assert.equal(backend.draw(ready, null), 'narysowane');
-  backend.draw(broken, null);
-  assert.deepEqual(drawn, ['gotowy', 'błąd'], 'błąd walidacji zostaje przy dawnej ścieżce (three sam go pomija)');
-  const once = backend.draw;
-  Core3D._guardPendingPipelines({ backend });
-  assert.equal(backend.draw, once, 'osłona zakładana raz');
-});
-
-test('odrzucony createRenderPipelineAsync (three r183 go połyka) ląduje w konsoli raz na etykietę', async () => {
-  // Zadanie 04: 9 buforów wierzchołków > maxVertexBuffers (8) — GPUPipelineError szedł do pustego
-  // catch w WebGPUPipelineUtils, pipeline zostawał „w budowie”, a osłona po cichu pomijała rysunek.
-  const device = {
-    createRenderPipelineAsync(d) { return d.ok ? Promise.resolve({ gpu: true }) : Promise.reject(new Error('Vertex buffer count (9) exceeds the maximum number of vertex buffers (8).')); }
-  };
-  const backend = { device, get() { return {}; }, draw() { } };
-  Core3D._guardPendingPipelines({ backend });
-  const errors = [];
-  const orig = console.error;
-  console.error = (m) => errors.push(String(m));
-  try {
-    assert.deepEqual(await device.createRenderPipelineAsync({ ok: true, label: 'dobry' }), { gpu: true });
-    for (let i = 0; i < 2; i++) await assert.rejects(device.createRenderPipelineAsync({ label: 'renderPipeline_zly' }), /maximum number of vertex buffers/);
-  } finally {
-    console.error = orig;
-  }
-  assert.equal(errors.length, 1, 'raz na etykietę');
-  assert.match(errors[0], /pipeline „renderPipeline_zly” nie powstał: Vertex buffer count \(9\)/);
+test('three: rysunek z pipeline\'em w budowie czeka, a błąd budowy trafia do konsoli', () => {
+  // Do r183 pilnowała tego łata Core3D; bez niej rozgrzewka obok rysunku tego samego klucza kładła klatkę.
+  const czytaj = (p) => readFileSync(new URL('../node_modules/three/src/renderers/' + p, import.meta.url), 'utf8');
+  assert.match(czytaj('common/Renderer.js'), /if \( this\._pipelines\.isReady\( renderObject \) \) \{\s*this\.backend\.draw\( renderObject, this\.info \);/);
+  assert.match(czytaj('common/Pipelines.js'), /isReady\( renderObject \) \{[\s\S]{0,400}return pipelineData\.pipeline !== undefined && pipelineData\.pipeline !== null;/);
+  assert.match(czytaj('webgpu/utils/WebGPUPipelineUtils.js'), /error\( `WebGPURenderer: Async render pipeline creation failed/);
 });
 
 test('rozgrzewka passa: compileAsync na celu sceny, kamera passa z warstwą, bez cullingu, bez blokowania', () => {

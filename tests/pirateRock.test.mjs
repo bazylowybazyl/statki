@@ -1,6 +1,7 @@
 // Planetoida pod bazą piratów (misja 1, prośba użytkownika 2026-10-15): geometria skały i osady, lina windy
 // (spadek po zerwaniu), plan zawalenia, scena brył, render (WGSL wybuchów w Node, klasa osady bez GPU).
 // node --test tests/pirateRock.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

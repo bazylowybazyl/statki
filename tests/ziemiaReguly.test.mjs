@@ -1,9 +1,9 @@
 // Ziemia z reguł zamiast map (`src/3d/ziemiaLot/regulyZiemi.js`): shader bez żadnej mapy obrazkowej, barwy jak na dawnej mapie i ta sama planeta
 // z każdej odległości. Reguły liczą się tu na procesorze (`scripts/planety/reguly/tslCpu.mjs`), tym samym wzorem co na karcie.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import '../src/3d/tsl/pamiecTypow.js';
 import * as T from '../scripts/planety/reguly/tslCpu.mjs';
 import { daneZiemiCpu } from '../scripts/planety/reguly/dane.mjs';
 import { regulyZiemi } from '../src/3d/ziemiaLot/regulyZiemi.js';

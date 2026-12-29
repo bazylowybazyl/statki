@@ -1,8 +1,9 @@
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
-import { atrapaGpu } from './helpers/atrapaGpu.mjs';
+import { atrapaGpu, atrapaMapyOtoczenia } from './helpers/atrapaGpu.mjs';
 import { Core3D } from '../src/3d/core3d.js';
 import { Rozgrzewka } from '../src/3d/rozgrzewka.js';
 import { loadWeaponGlbs } from '../src/3d/ships3d/weapons/weaponGlb.js';
@@ -165,8 +166,7 @@ test('rozgrzewka: jedna budowa shadera na wygląd kadłuba dla wszystkich częś
   B.createNodeBuilder = function (...a) { budowy++; return buduj.apply(this, a); };
   U.createRenderPipeline = function (ro, obietnice) { potoki++; if (!obietnice) wKlatce++; return potok.call(this, ro, obietnice); };
   B.draw = function (ro, info) { rysunki.push(ro); return rysuj.call(this, ro, info); };
-  const mapa = name => Object.assign(new THREE.DataTexture(new Uint8Array(4 * 48 * 64), 48, 64), { name, mapping: THREE.CubeUVReflectionMapping,
-    isPMREMTexture: true, pmremVersion: 1, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+  const mapa = name => atrapaMapyOtoczenia(THREE, name);
   const scena = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(), rodzic = new THREE.Group();
   const cel = new THREE.RenderTarget(64, 64, { type: THREE.HalfFloatType, samples: 4 });
   rodzic.position.copy(grupa.position);

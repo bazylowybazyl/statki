@@ -507,20 +507,20 @@ test('Core3D.prewarmShadowPass: głębokość 1 w kontekście, materiał zastęp
   assert.equal(await Core3D.prewarmShadowPass.call({ ...fake, renderer: { ...renderer, _renderContexts: null } }, root), false);
 });
 
-// Strażnik pól prywatnych three r183, na których stoi prewarmShadowPass (zadanie 25a): kontekst renderu z głębokością
+// Strażnik pól prywatnych three, na których stoi prewarmShadowPass (zadanie 25a): kontekst renderu z głębokością
 // wywołania w passie, compileAsync bez niej, mapa cienia rysowana renderer.render z materiałem zastępczym cienia.
 // Aktualizacja three = sprawdzić, czy mapa cienia nadal rysuje się w kontekście tej samej głębokości.
-test('three r183: kontekst renderu z głębokością wywołania (prewarmShadowPass)', () => {
+test('three: kontekst renderu z głębokością wywołania (prewarmShadowPass)', () => {
   const r = read('node_modules/three/src/renderers/common/Renderer.js');
   const at = r.indexOf('_renderScene( scene, camera, useFrameBufferTarget = true ) {');
   assert.ok(at > 0, 'Renderer._renderScene');
   const renderScene = r.slice(at, at + 3000);
-  assert.match(renderScene, /this\._callDepth \+\+;[\s\S]*this\._renderContexts\.get\( renderTarget, this\._mrt, this\._callDepth \)/);
-  const compile = r.slice(r.indexOf('async compileAsync( scene, camera'), r.indexOf('async compileAsync( scene, camera') + 1500);
-  assert.match(compile, /const renderContext = this\._renderContexts\.get\( renderTarget, this\._mrt \);/);
+  assert.match(renderScene, /this\._callDepth \+\+;[\s\S]*this\._renderContexts\.get\( renderTarget, this\._mrt, this\._callDepth, camera \)/);
+  const compile = r.slice(r.indexOf('async compileAsync( scene, camera'), r.indexOf('async compileAsync( scene, camera') + 2200);
+  assert.match(compile, /const renderContext = this\._renderContexts\.get\( renderTarget, this\._mrt, this\._callDepth, camera \);/);
   const s = read('node_modules/three/src/nodes/lighting/ShadowNode.js');
-  assert.match(s, /scene\.overrideMaterial = getShadowMaterial\( light \);/);
+  assert.match(s, /scene\.overrideMaterial = this\.getShadowMaterial\(\);/);
   assert.match(s, /renderer\.render\( scene, shadow\.camera \);/);
   const rc = read('node_modules/three/src/renderers/common/RenderContexts.js');
-  assert.match(rc, /get\( renderTarget = null, mrt = null, callDepth = 0 \)/);
+  assert.match(rc, /get\( renderTarget = null, mrt = null, callDepth = 0, camera = null \)/);
 });

@@ -2,6 +2,7 @@
 // ranie (podpora, stos, przejścia), bryły-wraki (podział zdarzenia, kierunek na zewnątrz, budżet tylko poza kadrem),
 // wiersz 3 bufora stanu, kopie brył w obrazie, miara „co zostaje”, WGSL gałęzi brył. Testy w Node, bez GPU i bez czasu ściany.
 // node --test tests/statki3dZlom.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

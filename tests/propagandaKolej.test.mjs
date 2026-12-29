@@ -1,4 +1,5 @@
 // Tablice szybkiej kolei i zapowiedzi w kanale: ekrany stacji, portali i komór na swoich miejscach, przodem do patrzącego, treść z celów i kolejki, tunel pod miastem A i głowice żeber.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

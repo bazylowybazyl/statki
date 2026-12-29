@@ -3,6 +3,7 @@
 // zestaw porównany z bliźniakiem JS (indKitPart) bit w bit. Wynik na GPU (TSL ↔ GLSL ↔ lustro JS):
 // scripts/webgpu/ring-tsl-parzystosc.mjs.
 // node --test tests/haloRingTerrainTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -196,7 +197,7 @@ test('teren w WGSL: CDLOD w wierzchołkach (Loop, próbkowanie z poziomem mip), 
   for (const v of ['vHaloRel : vec3<f32>', 'vHaloST : vec2<f32>', 'vHaloUvMap : vec2<f32>']) assert.ok(vertex.includes(v), v);
   assert.match(mainBody(vertex), /for \( var i : i32 = 0; i < 4; i \+\+ \)/, 'kaskadowy morph CDLOD w pętli (nie rozwinięty)');
   assert.doesNotMatch(vertex, /textureSample\(/, 'w wierzchołkach tylko textureSampleLevel');
-  assert.match(vertex, /haloSurfU\.value\[ \( nodeVar\d+ \+ \d+ \) \]\.xy/, 'zasięgi morphu uLodMorph[kk] z bloku (indeks dynamiczny)');
+  assert.match(vertex, /haloSurfU\.value\[ \( node(?:Var|Const)\d+ \+ \d+ \) \]\.xy/, 'zasięgi morphu uLodMorph[kk] z bloku (indeks dynamiczny)');
   // bufory: blok ringu i blok powierzchni po jednym, bez macierzy uv na każde próbkowanie
   for (const stage of [vertex, fragment]) {
     assert.equal((stage.match(/var<uniform> haloRingU\b/g) || []).length, 1);
@@ -213,10 +214,10 @@ test('teren w WGSL: CDLOD w wierzchołkach (Loop, próbkowanie z poziomem mip), 
   // progi zestawu z uniformów ringu (uIndKitCdf0/1 bloku haloRingU)
   const lay = uniforms[HALO_UNIFORM_BLOCK].layout;
   const idx = (k) => lay.find((e) => e.key === k).index;
-  assert.match(main, new RegExp(`indKitPart\\( nodeVar\\d+, i, haloRingU\\.value\\[ ${idx('uIndKitCdf0')}u \\], haloRingU\\.value\\[ ${idx('uIndKitCdf1')}u \\] \\)`));
+  assert.match(main, new RegExp(`indKitPart\\( node(?:Var|Const)\\d+, i, haloRingU\\.value\\[ ${idx('uIndKitCdf0')}u \\], haloRingU\\.value\\[ ${idx('uIndKitCdf1')}u \\] \\)`));
   assert.match(main, /discard;/, 'wycięcie tranzytu');
   // dither powietrza z gl_FragCoord jak w WebGL (y od dołu celu)
-  assert.match(main, /haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
+  assert.match(main, /haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
   assert.match(main, /haloApplyAir8\(/);
   // funkcje biblioteki i zestawu czyste (kod wspólny dla wszystkich materiałów ringu)
   for (const name of [...fragment.matchAll(/^fn ((?:halo|ind)\w+)/gm)].map((x) => x[1])) {

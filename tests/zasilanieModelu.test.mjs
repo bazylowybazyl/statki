@@ -3,6 +3,7 @@
 // mostek, rdzeń i lampy w geometrii (światła palety E_*), a dawny model mostka i obudowa reaktora są przy nim schowane —
 // materiał modelu gasi światła palety kanałami stanu zasilania (shipMaterials3D.tsl.js — SHIP_POWER_LOOK), wektory
 // kanałów liczy syncEntityPower (shipModels3DGame.js) z tego samego stanu co gra (shipPowerLook).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

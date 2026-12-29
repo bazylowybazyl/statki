@@ -1,5 +1,6 @@
 // NOWA GRA — UZBROJENIE W DOKU: plan i kolejka montażu na prawdziwych okrętach i w prawdziwym rdzeniu doku, okręt 3D na atrapie karty
 // (budowy shaderów, pipeline'y w klatce, macierze wież i obręczy).  node --test tests/uzbrojenieGry.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { daneModelu, saDaneOkretow } from './helpers/aiScena.mjs';
@@ -74,13 +75,13 @@ test('montaż: trzy rodzaje broni idą do doku po kolei, panel wie, który z ilu
 });
 
 test('okręt 3D: cztery budowy shaderów w rozgrzewce i żadna w klatce, wieże i obręcze stoją na gniazdach okrętu, ikona nie psuje sceny', BEZ, async () => {
-  const THREE = await import('three/webgpu'), { atrapaGpu } = await import('./helpers/atrapaGpu.mjs'), { Rozgrzewka } = await import('../src/3d/rozgrzewka.js'), { PartiePlyt, ZasobyPlyt } = await import('../src/3d/okretySzkielet/partia.js');
+  const THREE = await import('three/webgpu'), { atrapaGpu, atrapaMapyOtoczenia } = await import('./helpers/atrapaGpu.mjs'), { Rozgrzewka } = await import('../src/3d/rozgrzewka.js'), { PartiePlyt, ZasobyPlyt } = await import('../src/3d/okretySzkielet/partia.js');
   const { WiezeObraz } = await import('../src/3d/okretySzkielet/wieze3D.js'), { wartosciDrgan } = await import('../src/3d/okretySzkielet/drganiaTSL.js'), { ScenaZbrojowni } = await import('../src/gra/uzbrojenie/scena.js'), { scena3d, ustawBarwy } = await import('../src/gra/interfejs/barwy.js');
   const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js'), d = await daneModelu('supercapital-tn'), sc = new ScenaSzkieletu({ 'supercapital-tn': d }, { gracz: 'supercapital-tn', kukly: [], szkielet: 'rzadki', masy: 'gra' }), ok = sc.gracz; ok.ustawPoze(5200, -7400, 300, 2.1, 0, 0, 0); sc.krok(); sc.walka.wiezeOkretu(ok);
   const A = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init(); renderer.highPrecision = true;
   const B = renderer.backend, U = B.pipelineUtils, buduj = B.createNodeBuilder, rysuj = B.draw, potok = U.createRenderPipeline; let budowy = [], wKlatce = 0, rysunki = [];
   B.createNodeBuilder = function (o, r) { budowy.push(o.name); return buduj.call(this, o, r); }; U.createRenderPipeline = function (ro, obietnice) { if (!obietnice) wKlatce++; return potok.call(this, ro, obietnice); }; B.draw = function (ro, info) { rysunki.push(ro.object); return rysuj.call(this, ro, info); };
-  const envMap = Object.assign(new THREE.DataTexture(new Uint8Array(4 * 48 * 64), 48, 64), { mapping: THREE.CubeUVReflectionMapping, isPMREMTexture: true, pmremVersion: 1, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+  const envMap = atrapaMapyOtoczenia(THREE, 'otoczenie');
   const zasoby = new ZasobyPlyt({ obiekty: 4096, wektoryPbr: 512, nowyWyglad: true, envMap }), partie = new PartiePlyt(zasoby, d, wartosciDrgan(), null, { faza: false, naprawa: false }); partie.poza.set(ok.stan.poza); partie.lot.set(ok.stan.lot);
   const wieze = new WiezeObraz(new THREE.Group()); await wieze.przygotuj(); const core = { renderer, composerTarget: new THREE.RenderTarget(160, 90, { type: THREE.HalfFloatType, samples: 4 }), scene: new THREE.Scene() }; core.warmup = new Rozgrzewka({ ...core, warmupCamera: () => null, warmupTarget: () => core.composerTarget }); core.warmup.ready = true;
   const P = new PlanUzbrojenia(ok, lot), bronie = P.magazyn().flatMap((g) => g.bronie.map((b) => b.id)), S = new ScenaZbrojowni({ core, okr3d: { zasoby, envMap }, wieze, barwaKlasy: () => '#ffb55e' }); ustawBarwy('tn'); S.ustawOkret(ok, { partie }, bronie); S.ustawNastroj(scena3d());

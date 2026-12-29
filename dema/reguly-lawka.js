@@ -1,7 +1,7 @@
 // Ławka kafli planet z reguł (`src/3d/planetaReguly/kafleTSL.js`): ile karty kosztuje policzenie gruntu od zera na danej wysokości i ile jeden kafel w locie.
 // Sam kernel, bez gry i bez rysowania. Uruchamia ją `scripts/webgpu/reguly-lawka.mjs`.
 import * as THREE from 'three/webgpu';
-import '../src/3d/tsl/pamiecTypow.js';
+import '../src/3d/three/zgodnosc.js';
 import { kafleKuli } from '../src/3d/planetaReguly/kafleTSL.js';
 import { zestawRegolitu } from '../src/3d/regolitLot/zestawRegolitu.js';
 import { zestawZiemi } from '../src/3d/ziemiaLot/zestawZiemi.js';
@@ -11,7 +11,7 @@ const ZESTAWY = { ziemia: zestawZiemi, merkury: () => zestawRegolitu('merkury'),
 const L = window.__lawka = { gotowe: false, blad: null };
 try {
   const adapter = await navigator.gpu.requestAdapter(), chce = ['maxSampledTexturesPerShaderStage', 'maxStorageBufferBindingSize', 'maxBufferSize', 'maxTextureDimension2D', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupStorageSize'];
-  const renderer = new THREE.WebGPURenderer({ trackTimestamp: true, requiredLimits: Object.fromEntries(chce.map(n => [n, adapter.limits[n]])) });
+  const renderer = new THREE.WebGPURenderer({ znacznikiCzasu: true, requiredLimits: Object.fromEntries(chce.map(n => [n, adapter.limits[n]])) });
   await renderer.init(); renderer.setSize(64, 64);
   const bledy = L.bledy = []; renderer.backend.device.addEventListener('uncapturederror', e => bledy.push(e.error.message));
   const klatka = () => new Promise(requestAnimationFrame), planety = {};

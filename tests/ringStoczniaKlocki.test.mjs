@@ -1,5 +1,6 @@
 // Stocznia ringu z klocków (próba układu w nowej grze, 2026-12-14): czysty układ `src/game/ringStocznia/ukladStoczni.js`,
 // wejście z ringu Ziemi (`src/gra/stocznia/stanStoczni.js`), dane instancji i WGSL obrazu (`src/3d/ringStocznia/`).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

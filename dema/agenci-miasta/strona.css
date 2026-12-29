@@ -1,0 +1,24 @@
+:root { --tlo: #14181d; --panel: rgba(20, 25, 31, .92); --linia: #2d3742; --tekst: #e8edf2; --cichy: #9aa8b5; --akcent: #f2c14e; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--tlo); color: var(--tekst); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+#mapa { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#mapa.ciagnie { cursor: grabbing; } #mapa.trafiony { cursor: pointer; }
+#panel, #karta { position: absolute; top: 14px; width: 292px; max-height: calc(100% - 110px); overflow: auto; padding: 14px 16px 16px; background: var(--panel); border: 1px solid var(--linia); border-radius: 10px; }
+#panel { left: 14px; } #karta { right: 14px; }
+h1, h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; } h2 { padding-right: 26px; }
+.grupa { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+button { font: inherit; font-size: 13px; color: var(--tekst); background: #222b34; border: 1px solid var(--linia); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+button:hover { background: #2c3844; } button.wl { background: var(--akcent); border-color: var(--akcent); color: #1b1b1b; } button:focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+.zegar { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; } .zegar b { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; } .zegar span { color: var(--cichy); }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; margin: 0 0 14px; } dt { color: var(--cichy); } dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#uwaga { margin: 0; padding: 8px 10px; border-radius: 7px; background: #3a2a1a; color: #ffd9a8; }
+#karta .zamknij { position: absolute; top: 10px; right: 10px; width: 28px; padding: 3px 0; } #karta p { margin: 0 0 10px; } #karta .cichy { color: var(--cichy); }
+#karta .trasa { display: grid; grid-template-columns: 52px 1fr; gap: 4px 8px; margin: 0 0 12px; } #karta .trasa span:nth-child(odd) { color: var(--cichy); }
+#czas { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 8px; background: var(--panel); border: 1px solid var(--linia); border-radius: 10px; }
+#legenda { position: absolute; right: 14px; bottom: 58px; display: grid; grid-template-columns: auto auto; gap: 3px 14px; padding: 9px 13px; background: var(--panel); border: 1px solid var(--linia); border-radius: 10px; font-size: 13px; }
+#legenda hr { grid-column: 1 / -1; width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linia); } #legenda i.dom { width: 10px; height: 10px; vertical-align: -1px; }
+#legenda i { display: inline-block; width: 12px; height: 7px; margin-right: 7px; border-radius: 2px; vertical-align: 1px; } #legenda b { float: right; margin-left: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--cichy); }
+#pomoc { position: absolute; right: 14px; bottom: 16px; max-width: 300px; color: var(--cichy); font-size: 12px; text-align: right; }
+#kurtyna { position: absolute; inset: 0; display: grid; place-items: center; background: var(--tlo); font-size: 17px; } #kurtyna[hidden] { display: none; }
+body.czysto #panel, body.czysto #karta, body.czysto #czas, body.czysto #legenda, body.czysto #pomoc { display: none; }
+@media (max-width: 760px) { #karta { top: auto; bottom: 74px; left: 14px; right: 14px; width: auto; max-height: 45%; } #legenda, #pomoc { display: none; } #panel { width: 250px; max-height: 46%; } }

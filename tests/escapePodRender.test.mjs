@@ -1,5 +1,6 @@
 // Kapsuły ratunkowe K2 (reguła `kapsuly-ratunkowe`): blok migawki `pods` (pakowanie ↔ odczyt, worker = off) i moduł
 // obrazu src/3d/escapePods/escapePods3D.js na atrapie Core3D (kadłubki, lampa, płomień, początek przy kamerze, WGSL).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

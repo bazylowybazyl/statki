@@ -2,6 +2,7 @@
 // indeks komórek (bloki 4×4×4), stempel (lustro CPU wzoru kernela mapy ran, stygnięcie wzorem zamkniętym), slot na ród
 // (bryła, wrak, odłamy), stemple z trafień (hak HullBodies.onImpact → HullDamageMap), rozdarcia, wysyłka blokami, WGSL
 // skóry 3D w Node (pole ran zamiast mapy sprite'a, limity WebGPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

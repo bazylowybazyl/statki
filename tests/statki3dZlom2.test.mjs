@@ -3,6 +3,7 @@
 // przejścia Hermite'a z ciągłą prędkością, pole wgnieceń obrazu gładkie w prędkości (c1), kopie brył bez wnętrza przy
 // ścianie, WGSL gałęzi stylu 2 i maski pomiarowej. Testy w Node, bez GPU i bez czasu ściany; fizyka z ziarnem.
 // node --test tests/statki3dZlom2.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

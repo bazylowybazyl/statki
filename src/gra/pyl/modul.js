@@ -5,13 +5,12 @@
 // KLEJ STRONY: kamera tej klatki (`t.cam` — oko w scenie, odległość od celu) i prędkość okrętu gracza z lustra fizyki
 // (`ctx.fiz`, układ fizyki = osie sceny) → `PylSwiata3D.klatka` (obraz: `src/3d/dust/pylSwiata3D.js`). Widoczność
 // liczy `stanPylu.js` (przełącznik, skok warp). Obraz i logika pyłu nie czytają stanu gry same.
-// PRZEŁĄCZNIKI W GRZE: „Pył kosmiczny” (włączony / wyłączony) i „Pył kosmiczny: gęstość” (rzadki / średni / gęsty) —
-// rejestr `ctx.przelaczniki` (panel F2), gdy powłoka go podaje; bez rejestru działają wartości `PYL_DOMYSLNIE`.
+// Gra używa stałych PYL_DOMYSLNIE, a narzędzia pomiarowe mogą zmieniać parametry na czas próby.
 // Hak narzędzi `window.__gra.pyl`: stan(), ustaw({ wlaczony, gestosc, odRazu }), wKadrze(), krokTestowy(), strojenie.
 // ============================================================
 import { PylSwiata3D } from '../../3d/dust/pylSwiata3D.js';
 import { PYL_SWIATA_TUNE, GESTOSCI_PYLU, ulamekGestosci } from '../../3d/dust/pylSwiata.js';
-import { PYL_DOMYSLNIE, PRZELACZNIK_PYLU, PRZELACZNIK_GESTOSCI_PYLU, celWidocznosci, krokWidocznosci, pylNadOlbrzymem } from './stanPylu.js';
+import { PYL_DOMYSLNIE, celWidocznosci, krokWidocznosci, pylNadOlbrzymem } from './stanPylu.js';
 
 export const modulPylu = {
   nazwa: 'pyl',
@@ -25,17 +24,6 @@ export const modulPylu = {
     this.wlaczony = PYL_DOMYSLNIE.wlaczony;
     this.gestosc = PYL_DOMYSLNIE.gestosc;
     this.vis = 0;
-    // przełączniki w grze (rejestr powłoki — panel F2): wartość startowa i zmiana na żywo
-    const R = ctx.przelaczniki;
-    this.rejestr = R && typeof R.dodaj === 'function' ? R : null;
-    if (this.rejestr) {
-      try {
-        const wl = (v) => { this.wlaczony = v === 'wlaczony'; };
-        const ge = (v) => { if (GESTOSCI_PYLU.includes(v)) this.gestosc = v; };
-        wl(R.ma?.(PRZELACZNIK_PYLU.id) ? R.wartosc(PRZELACZNIK_PYLU.id) : R.dodaj({ ...PRZELACZNIK_PYLU, przyZmianie: wl }));
-        ge(R.ma?.(PRZELACZNIK_GESTOSCI_PYLU.id) ? R.wartosc(PRZELACZNIK_GESTOSCI_PYLU.id) : R.dodaj({ ...PRZELACZNIK_GESTOSCI_PYLU, przyZmianie: ge }));
-      } catch (e) { ctx.zglos?.(`pył: przełączniki — ${e?.stack || e}`); }
-    }
     if (!PylSwiata3D.init()) ctx.zglos?.('pył: obraz nie wstał (Core3D bez sceny)');
   },
 
@@ -72,13 +60,8 @@ export const modulPylu = {
       stan: () => ({ wlaczony: m.wlaczony, gestosc: m.gestosc, widocznosc: +m.vis.toFixed(4), przelaczniki: !!m.rejestr, ...PylSwiata3D.stats }),
       /** Wybór jak z panelu przełączników; `odRazu` — widoczność bez wygładzania (zrzuty A/B narzędzi). */
       ustaw(o = {}) {
-        if (o.wlaczony !== undefined) {
-          const v = o.wlaczony ? 'wlaczony' : 'wylaczony';
-          if (m.rejestr?.ma?.(PRZELACZNIK_PYLU.id)) m.rejestr.ustaw(PRZELACZNIK_PYLU.id, v); else m.wlaczony = !!o.wlaczony;
-        }
-        if (o.gestosc !== undefined && GESTOSCI_PYLU.includes(o.gestosc)) {
-          if (m.rejestr?.ma?.(PRZELACZNIK_GESTOSCI_PYLU.id)) m.rejestr.ustaw(PRZELACZNIK_GESTOSCI_PYLU.id, o.gestosc); else m.gestosc = o.gestosc;
-        }
+        if (o.wlaczony !== undefined) m.wlaczony = !!o.wlaczony;
+        if (GESTOSCI_PYLU.includes(o.gestosc)) m.gestosc = o.gestosc;
         if (o.odRazu) m.vis = m._cel();
         return { wlaczony: m.wlaczony, gestosc: m.gestosc, widocznosc: m.vis };
       },

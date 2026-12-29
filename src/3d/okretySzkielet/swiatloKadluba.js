@@ -32,11 +32,11 @@
 //   stałego otoczenia sceny (AmbientLight) i zastępczych lamp kanału nie ma.
 // ============================================================
 import {
-  If, acos, min, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, dot, exp, float, length, max, metalness, mix, normalView, normalize, positionViewDirection, pow, reflect,
+  F_Schlick, If, acos, min, cameraViewMatrix, cameraWorldMatrix, clamp, clearcoat, clearcoatNormalView, diffuseColor, dot, exp, float, length, max, metalness, mix, normalView, normalize, positionViewDirection, pow, reflect,
   renderGroup, roughness, select, sin, smoothstep, sqrt, step, uniform, vec3, vec4
 } from 'three/tsl';
 import { Vector3, Vector4 } from 'three/webgpu';
-import { MODEL_LIGHT_OWNER, enableGridLights } from '../fx/lightGrid.js';
+import { MODEL_LIGHT_OWNER, OMNI_WYRWA, enableGridLights } from '../fx/lightGrid.js';
 import { barwaOprawy, kanalAktywny, poleKanalu, wZasieguKanalu } from '../swiatloKanalu.js';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { ZRODLA, zeZrodel } from '../swiatloZrodel.js';
@@ -252,7 +252,7 @@ function owin(model, K) {
   if (!model || model.__swiatloKadluba === true) return model;
   const { P, fill, gasnie, sufit, krawedz } = K;
   model.__swiatloKadluba = true;
-  const direct = model.direct;
+  const direct = model.clearcoat ? polyskLakieru(model.direct) : model.direct;
   if (typeof direct === 'function') {
     model.direct = function swiatloKadlubaDirect(input, builder) {
       const ln = input.lightNode;
@@ -280,7 +280,17 @@ function owin(model, K) {
         const lampa = zm(g ? jestLampa(g.owner) : float(0.0)), e = zm3(input.lightColor.mul(g ? zeZrodel(float(1.0), mix(spadekBlysku(g.x, g.range), float(1.0), lampa)) : float(1.0)));
         // trafienie w burtę świeci tuż nad poszyciem: bez zawinięcia sąsiednie płyty, widziane na płask, zostają czarne
         const zaw = zm(float(1.0).sub(smoothstep(15.0, 60.0, odl)).mul(U.walkaBlisko).mul(ZRODLA.nowe).mul(lampa.oneMinus()));
-        let swieci = nl.greaterThan(zaw.negate());
+        // Klosz jest kilka jednostek od ściany. Światło rozproszone w głębi
+        // dochodzi także pod ostrym kątem. Na poszyciu zostaje tylko skraj rany.
+        if (g) If(g.cosOuter.equal(OMNI_WYRWA), () => {
+          e.mulAssign(max(K.grodz, K.brzegWyrwy.mul(smoothstep(18, 40, odl).oneMinus())));
+          zaw.assign(K.grodz.mul(0.65));
+          // Rozproszone odbicie od osprzętu we wnęce, tylko od tego źródła.
+          // Widać je też na osmalonym metalu, który prawie nie odbija wprost.
+          const odbite = max(nl.add(zaw), 0.0).mul(0.025 / (1.65 * Math.PI));
+          rl.directDiffuse.addAssign(e.mul(odbite).mul(K.grodz).mul(ZRODLA.nowe));
+        });
+        let swieci = nl.greaterThan(zaw.negate()).and(najw(e).greaterThan(0.0));
         // wybuch reaktora świeci na kadłuby wprost (`SWIATLO_WYBUCHU`), więc jego światło w siatce liczyłoby się drugi raz
         if (g) for (let i = 0; i < SWIATLO_WYBUCHU.length; i++) {
           const d = Lv.mul(odl).sub(K.wybuchy[i]), prog = max(g.range.mul(0.01), 8.0);
@@ -291,11 +301,11 @@ function owin(model, K) {
           const kol = zm3(zeZrodel(e.mul(gasnie), mix(blysk, e, lampa)).mul(naPlycie)), D = zm3(W.directDiffuse), P0 = zm3(W.directSpecular), wprost = zm(max(nl.add(zaw).div(zaw.add(1.0)), 0.0));
           direct.call(this, { ...input, lightColor: kol, reflectedLight: W }, builder);
           W.directSpecular.assign(P0.add(W.directSpecular.sub(P0).div(naPlycie)));      // połysk ma własny sufit
+          W.directDiffuse.addAssign(kol.mul(max(wprost.sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
           If(lampa.greaterThan(0.5), () => {
             rl.directDiffuse.addAssign(W.directDiffuse.sub(D)); rl.directSpecular.addAssign(W.directSpecular.sub(P0));
             W.directDiffuse.assign(D); W.directSpecular.assign(P0);
           }).Else(() => { W.naj.assign(max(W.naj, moc.mul(smoothstep(0.0, 0.3, wprost)))); });      // światło na płask nie podnosi sufitu skokiem
-          W.directDiffuse.addAssign(kol.mul(max(wprost.sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
         });
         return;
       }
@@ -306,21 +316,25 @@ function owin(model, K) {
   const indD = model.indirectDiffuse;
   if (typeof indD === 'function') {
     model.indirectDiffuse = function swiatloKadlubaIndD(builder) {
-      const ctx = builder.context, ir = ctx.irradiance;
+      const ctx = builder.context, ir = ctx.irradiance, ib = ctx.irradianceNieba;      // ib — niebo z mapy otoczenia, część ir (three/zgodnosc.js)
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(nowe(U.otoczenie)).mul(fill).mul(ZRODLA.nowe.oneMinus());      // stałe otoczenie sceny nie ma źródła
+      ctx.irradiance = (ib ? ir.sub(ib) : ir).mul(nowe(U.otoczenie)).mul(fill).mul(ZRODLA.nowe.oneMinus());      // stałe otoczenie sceny nie ma źródła
+      if (ib) ctx.irradiance = ctx.irradiance.add(ib.mul(nowe(U.envRozpr)).mul(fill.mul(K.luna)).mul(K.nieboN));
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
   const indS = model.indirectSpecular;
   if (typeof indS === 'function') {
     model.indirectSpecular = function swiatloKadlubaIndS(builder) {
-      const ctx = builder.context, r = ctx.radiance, ib = ctx.iblIrradiance;
-      if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
+      const ctx = builder.context, r = ctx.radiance;
+      if (!r || !r.isNode || !ctx.irradianceNieba) return indS.call(this, builder);
       const niebo = fill.mul(K.luna);
       ctx.radiance = r.mul(nowe(U.envOdb)).mul(niebo).mul(K.nieboR);
-      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(niebo).mul(K.nieboN);
-      try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
+      if (this.clearcoat) {
+        const odbicie = cameraWorldMatrix.mul(vec4(reflect(positionViewDirection.negate(), clearcoatNormalView), 0)).xyz;
+        this.clearcoatRadiance.mulAssign(nowe(U.envOdb).mul(niebo).mul(K.nieboKu(odbicie)));
+      }
+      try { return indS.call(this, builder); } finally { ctx.radiance = r; }
     };
   }
   const indirect = model.indirect;
@@ -403,14 +417,28 @@ function owin(model, K) {
   return model;
 }
 
+// three r183 dodaje połysk powłoki dopiero w finish(), już poza limitami Słońca,
+// tarczy planety i świateł walki. Włączamy go do połysku każdego źródła przed
+// ograniczeniem. Dzielnik znosi tłumienie podkładu, które finish() nadal zastosuje.
+function polyskLakieru(direct) {
+  const F = F_Schlick({ dotVH: dot(clearcoatNormalView, positionViewDirection).clamp(), f0: float(0.04), f90: float(1) });
+  const waga = zm(clearcoat.div(max(clearcoat.mul(F).oneMinus(), 1e-4)));
+  return function (input, builder) {
+    const wynik = direct.call(this, input, builder);
+    input.reflectedLight.directSpecular.addAssign(this.clearcoatSpecularDirect.mul(waga));
+    this.clearcoatSpecularDirect.assign(vec3(0));
+    return wynik;
+  };
+}
+
 /**
- * Hak światła kadłuba na materiale węzłowym (MeshStandardNodeMaterial płyt, materiał wież). Materiał wraca ten sam.
+ * Hak światła kadłuba na materiale węzłowym (płyty, wieże). Materiał wraca ten sam.
  * `tag` — rozróżnia klucz programu (np. 'plyty', 'wieze'); `osobneMapy` — kopie z różnymi mapami otoczenia dostają osobne programy.
  * AGENT: three r183 kładzie w kluczu tylko rodzaj i filtry tekstury, a program wiąże mapę materiału, który zbudował go pierwszy:
  * bez `osobneMapy` nowy i dawny wygląd odbijają to samo niebo. Koszt: jedna budowa shadera więcej na mapę (płyty i wieże mają
  * jeden graf na wygląd) — nie włączać na `InstancedMesh`, tam to osobna budowa na każdą siatkę (`webgpu-tsl`, pułapka 48).
  */
-export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null, maskaKrawedzi = null, osobneMapy = false } = {}) {
+export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null, maskaKrawedzi = null, grodz = null, brzegWyrwy = null, osobneMapy = false } = {}) {
   if (!mat || mat.__swiatloKadluba === true) return mat;
   mat.__swiatloKadluba = true;
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
@@ -461,7 +489,8 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
       krawedz = maskaKr;
     }
     const luna = float(1).toVar('kadlubLunaSlonca');
-    return owin(model, { P, V, N, R, slonce, fill, luna, cienRingu: cien.s, gasnie, sufit, krawedz, okolica: cien.okolica, pole, nieboN, nieboR, nieboKu, walka, wybuchy, bramka, siatka: !!grid });
+    return owin(model, { P, V, N, R, slonce, fill, luna, cienRingu: cien.s, gasnie, sufit, krawedz, okolica: cien.okolica, pole, nieboN, nieboR, nieboKu, walka, wybuchy, bramka, siatka: !!grid,
+      grodz: grodz ?? float(0), brzegWyrwy: brzegWyrwy ? zm(brzegWyrwy) : float(0) });
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
@@ -499,7 +528,10 @@ function walkaProsta(grid, N, P) {
   const E = zm3(vec3(0.0));
   if (!grid) return E;
   If(ZRODLA.nowe.mul(U.swiatla).greaterThan(0.5).and(wRamce(grid, P)), () => {
-    grid.loop(zm3(P.add(grid.camLocal)), ({ toL, att, col, x, range, owner }) => { E.addAssign(scisnij(col.mul(att).mul(mix(spadekBlysku(x, range), float(1.0), jestLampa(owner)))).mul(max(dot(N, toL).add(0.15).div(1.15), 0.0))); });
+    grid.loop(zm3(P.add(grid.camLocal)), ({ toL, att, col, x, range, owner, cosOuter }) => {
+      const zaw = select(cosOuter.equal(OMNI_WYRWA), 0.5, 0.15);
+      E.addAssign(scisnij(col.mul(att).mul(mix(spadekBlysku(x, range), float(1.0), jestLampa(owner)))).mul(max(dot(N, toL).add(zaw).div(zaw.add(1.0)), 0.0)));
+    });
     E.mulAssign(1 / Math.PI);
   });
   return E;

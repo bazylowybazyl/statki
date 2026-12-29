@@ -1,6 +1,7 @@
 // Dysze SIDE 3D (2026-10-07): model dyszy (src/3d/ships3d/thrusters/sideThruster3D.js), partia (thrusterBatch3D.js),
 // lista klatki (sideNozzleFrame.js), nowy efekt WebGPU (sideJets3D.js) i wpięcie w EngineVfxSystem / shipModels3DGame.
 // node --test tests/sideThrusters3D.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

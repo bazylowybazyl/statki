@@ -3,6 +3,7 @@
 // leży na płótnie sprite'a swojego kadłuba (skóra FFD — fizyka ze sprite'a), malowanie piratów na wspólnym grafie,
 // piraci na ramach TN; narzędzie: orientacja ścian i odrzut geometrii niewidocznej; ton paneli i AO (COLOR_0 → aShade).
 // node --test tests/statkiGlb.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

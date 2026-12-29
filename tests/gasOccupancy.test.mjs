@@ -2,6 +2,7 @@
 // kolumn domeny (kernel gasOccupancy, lustro gasOccupancyCpu) i zakres kroków marszu (GasVolume._occRange, lustro
 // gasOccRangeCpu). Obraz ma zostać bit w bit: każda próbka pełnego marszu, która przekracza próg gęstości (próbka
 // trójliniowa z przycięciem jak na GPU), musi leżeć w [kStart, kEnd) — poza nim marsz robi tylko gałąź pustą.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -1,5 +1,6 @@
 // Mapy planet na karcie (`src/3d/mapyPlanet.js`): prawdziwy renderer three r183 na atrapie karty. Pilnuje też wnętrza three, na którym
 // stoi podmiana zasobu: użycie zniszczonej tekstury w grupie wiązań trafia do `A.zle`.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';

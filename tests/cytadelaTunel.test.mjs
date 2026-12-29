@@ -1,3 +1,4 @@
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -32,6 +33,11 @@ test('maska trójkątów Iglicy uwzględnia dysze, zostawia ruchome klapy solver
   assert(kanal(90,27,-10,1) > 0);
   assert(kanal(0,0,270,2) > 0);
   assert.equal(kanal(90,27,-10,2), 0);
+  const elewacja = new THREE.Mesh(new THREE.BoxGeometry(80, 80, 35));
+  elewacja.userData.elewacja = true;
+  elewacja.position.set(105, 0, 144);
+  model.grupa.add(elewacja);
+  assert.deepEqual(brylaGazu(model).image.data, maska);
   model.grupa.position.set(5e6, 3e6, -7e6);
   model.grupa.rotation.set(0.7, -0.5, 0.1);
   const obrocona = brylaGazu(model).image.data;

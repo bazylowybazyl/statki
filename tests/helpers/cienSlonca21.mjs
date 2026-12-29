@@ -61,15 +61,16 @@ export async function rendererAtrapy() {
 import { OKNA } from '../../src/game/slonce/oknaMapy.js';
 import { MAPA_SLONCA } from '../../src/3d/slonce/mapaSlonca.js';
 import { srodowisko, tlumacz } from './wgslNaJs.mjs';
+import { zmienneWMain } from './wgslZmienne.mjs';
 
 /** Prawdziwy WGSL kernela jako funkcja (nr wątku). Atomy i tekstury warstwowe przepisane na to, co zna `wgslNaJs`: wątki idą po kolei. */
 export function kernelJs(renderer, kernel, lustra) {
   const { kod, O } = srodowisko(renderer, kernel, lustra), stale = [];
-  const wgsl = kod.replace(/atomic<u32>/g, 'u32')
+  const wgsl = zmienneWMain(kod).replace(/atomic<u32>/g, 'u32')
     .replace(/let (\w+) = atomicAdd\( &(\w+)\.value\[ 0u \], 1u \);/g, (_, n, b) => { stale.push(n); return `${n} = ${b}.value[ 0u ]; ${b}.value[ 0u ] = ${b}.value[ 0u ] + 1u;`; })
     .replace(/let (\w+) = atomicLoad\( &([^;]+) \);/g, (_, n, b) => { stale.push(n); return `${n} = ${b};`; }).replace(/atomicStore\( &([^,]+), ([^;]+) \);/g, '$1 = $2;')
     .replace(/textureStore\( (\w+), (\w+), ([\w.]+), (\w+) \);/g, 'textureStore( $1, vec3<u32>( $2, u32( $3 ) ), $4 );');
-  const f = tlumacz(wgsl.replace('// vars', '// vars\n' + stale.map((n) => `\tvar ${n} : u32;`).join('\n') + '\n'));
+  const f = tlumacz(wgsl.replace(/(fn main[\s\S]*?\{)/, (_, m) => m + '\n' + stale.map((n) => `\tvar ${n} : u32;`).join('\n') + '\n'));
   return (nr) => f(nr, O);
 }
 /** Tekstura warstwowa rgba8: zapis z zaokrągleniem jak na karcie, odczyt teksla, którego nikt nie zapisał, jest błędem. */

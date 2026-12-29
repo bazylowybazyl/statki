@@ -9,7 +9,9 @@ import {
   atan, exp, uniformArray, int
 } from 'three/tsl';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
-import { lustroKoryta, mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE, szum } from './pole.js';
+import { lustroKoryta, mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE } from './pole.js';
+import { pole, zwarcie } from '../../src/game/planeta21/pokrycie.js';
+export { pole, zwarcie, plamyLasu } from '../../src/game/planeta21/pokrycie.js';
 import { mapaPodloza } from './podloze.js';
 import { barwaProfilu, doswietl, zabarw, zakurz } from './profil.js';
 import { brzegRzeki } from './brzegRzeki.js';
@@ -18,22 +20,6 @@ export function los(i) {
   i = Math.imul(i ^ (i >>> 16), 0x7feb352d);
   i = Math.imul(i ^ (i >>> 15), 0x846ca68b);
   return ((i ^ (i >>> 16)) >>> 0) / 4294967296;
-}
-
-export function pole(p, s, i) {
-  const a = OSIE[i], l = SKALE[i], t = 2 * (s.x * a[0] + s.y * a[1] + s.z * a[2]);
-  return szum(p.noise, (s.x - t * a[0]) / l, (s.y - t * a[1]) / l, (s.z - t * a[2]) / l);
-}
-
-// Te same skale wilgotności i plam lasu co w materiale powierzchni.
-export function zwarcie(p, s, plamy = plamyLasu(p, s)) {
-  const rzadko = p.profil?.rosliny?.rzadko ?? 0;
-  return smooth(0.45 + rzadko, 0.64 + rzadko, plamy + (s[2] - 0.5) * 0.47);
-}
-// Sama suma plam zmienia się łagodnie (najmniejsza skala 65 m), więc gęsty siew może ją interpolować.
-export function plamyLasu(p, s) {
-  return pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15
-    + (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
 }
 
 const BOK = 13;
@@ -347,14 +333,15 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null,
   };
 }
 
-const N_CIEN = 768;
+const BOK_CIENIA = 768;
 
 // Rzut koron i kamieni na płaszczyznę styczną w środku okna. Przesunięcie
 // cienia zależy od słońca, sama mapa zmienia się tylko przy zmianie okna.
 // `podKorona` — cień tuż pod koroną. Uniform tylko tam, gdzie zmienia go gęsty las (`gestyLas.js`).
-export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
-  const daleko = promien === DALEKI_LAS;
-  const bokCienia = 2 * promien + (daleko ? 148 : kamienie ? 4 : 36);
+/** `mapa` = { promien, bok }: większa mapa, która stoi w miejscu, zamiast jechać za kamerą (`gestyLas.js`, `CIEN_STALY`). */
+export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31, mapa = null) {
+  const daleko = promien === DALEKI_LAS, N_CIEN = mapa?.bok ?? BOK_CIENIA;
+  const bokCienia = 2 * (mapa?.promien ?? promien) + (daleko ? 148 : kamienie ? 4 : 36);
   const dane = new Uint8Array(N_CIEN * N_CIEN);
   const t = new THREE.DataTexture(dane, N_CIEN, N_CIEN, THREE.RedFormat);
   t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -453,7 +440,7 @@ export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
     const wzdloz = rzut(os).toVar(), wBok = rzut(bok).toVar();
     return (za, obok = 0) => texture(t, q.sub(wzdloz.mul(za)).add(wBok.mul(obok)), 0).r;
   }
-  return { offset, aktywne, promien, zapisz, probkuj, sasiedzi, przeszkody, zacznij, korona, zakoncz, przywroc };
+  return { offset, aktywne, promien, promienMapy: mapa?.promien ?? promien, zapisz, probkuj, sasiedzi, przeszkody, zacznij, korona, zakoncz, przywroc };
 }
 
 // Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.
@@ -637,6 +624,7 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
     const swiat = korzen.xyz.add(offset).toVar();
     const lokalnie = vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)).toVar();
     if (u.ladowisko) u.ladowisko.rosliny(lokalnie);
+    if (u.ladowisko?.spalone) u.ladowisko.spalone(lokalnie);
     const oko = vec3(0, 0, u.wys);
     const w = positionGeometry;
     const a = ziarno.mul(135.7), cs = vec2(sin(a), sin(a.add(Math.PI / 2)));

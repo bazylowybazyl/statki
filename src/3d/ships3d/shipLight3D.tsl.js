@@ -230,9 +230,10 @@ function wrapModel(model, selfShadow, aoNode, vis, day) {
   if (typeof indD === 'function') {
     model.indirectDiffuse = function shipLightIndirectDiffuse(builder) {
       const ctx = builder.context;
-      const ir = ctx.irradiance;
+      const ir = ctx.irradiance, ib = ctx.irradianceNieba;      // ib — niebo z mapy otoczenia, część ir (three/zgodnosc.js)
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(fillGain(U.amb, vis, day));
+      ctx.irradiance = (ib ? ir.sub(ib) : ir).mul(fillGain(U.amb, vis, day));
+      if (ib) ctx.irradiance = ctx.irradiance.add(ib.mul(fillGain(U.fill, vis, day)));
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
@@ -240,11 +241,10 @@ function wrapModel(model, selfShadow, aoNode, vis, day) {
   if (typeof indS === 'function') {
     model.indirectSpecular = function shipLightIndirectSpecular(builder) {
       const ctx = builder.context;
-      const r = ctx.radiance, ib = ctx.iblIrradiance;
-      if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
+      const r = ctx.radiance;
+      if (!r || !r.isNode || !ctx.irradianceNieba) return indS.call(this, builder);
       ctx.radiance = r.mul(U.spec).mul(mix(U.umbra, float(1.0), day));
-      ctx.iblIrradiance = ib.mul(fillGain(U.fill, vis, day));
-      try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
+      try { return indS.call(this, builder); } finally { ctx.radiance = r; }
     };
   }
   return model;

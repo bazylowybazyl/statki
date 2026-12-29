@@ -8,12 +8,13 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, Return, Loop, Continue, instanceIndex, storage, uniform, uint, float, vec2, vec3, vec4,
   countOneBits, floatBitsToUint, sqrt, max, min, dot, length, cross, normalize, clamp, smoothstep, sin, cos, abs, step, fract, fwidth, mix, pow,
-  atomicAdd, positionGeometry, normalGeometry, varyingProperty, cameraViewMatrix, screenUV, texture, uv, output, positionView, positionWorld, getShadowMaterial,
+  atomicAdd, positionGeometry, normalGeometry, varyingProperty, cameraViewMatrix, screenUV, texture, uv, output, positionView, positionWorld,
   dFdx, dFdy, cameraPosition, select, workgroupArray, workgroupBarrier,
 } from 'three/tsl';
 import { ao as gtao } from 'three/addons/tsl/display/GTAONode.js';
 import { BIT_KOLO, STRONA } from './budowa.js';
 import { createWokselePyl } from './pyl.js';
+import { compileAsyncNaCelu } from '../rozgrzewka.js';
 import { createKawalkiObraz } from './kawalkiObraz.js';
 import { applySunShadowToBuiltinMaterial, sunFill, sunVisibility } from '../sunShadowMask.js';
 
@@ -1501,15 +1502,10 @@ export function createWokseleObraz({ solver, camera, aoTryb = 'film', wGrze = fa
     await rozgrzejKernele(renderer);
     camera.updateMatrixWorld();
     const cel = async (rt, co, kam, scenaCel = null) => {
-      const depth = renderer.depth, stencil = renderer.stencil;
       renderer.setRenderTarget(rt);
-      renderer.depth = rt ? rt.depthBuffer !== false : depth;
-      renderer.stencil = rt ? rt.stencilBuffer === true : stencil;
       try {
-        await renderer.compileAsync(co, kam, scenaCel);
+        await compileAsyncNaCelu(renderer, co, kam, scenaCel);
       } finally {
-        renderer.depth = depth;
-        renderer.stencil = stencil;
         renderer.setRenderTarget(null);
       }
     };
@@ -1535,11 +1531,11 @@ export function createWokseleObraz({ solver, camera, aoTryb = 'film', wGrze = fa
     const mapa = wezelCienia.shadowMap;
     if (mapa && renderer._renderContexts?.get) {
       const scenaCien = new THREE.Scene();
-      scenaCien.overrideMaterial = getShadowMaterial(sun);
+      scenaCien.overrideMaterial = wezelCienia.getShadowMaterial();
       scenaCien.children.push(mesh, ...cienieDodatkowe);
       const konteksty = renderer._renderContexts;
       const get = konteksty.get;
-      konteksty.get = function (rt, mrt) { delete konteksty.get; return get.call(this, rt, mrt, 1); }; // mapa cienia rysuje się zagnieżdżona w passie sceny, głębokość 1, pułapka 32
+      konteksty.get = function (rt, mrt, _glebokosc, kamera) { delete konteksty.get; return get.call(this, rt, mrt, 1, kamera); }; // mapa cienia rysuje się zagnieżdżona w passie sceny, głębokość 1, pułapka 32
       try {
         await cel(mapa, scenaCien, sun.shadow.camera);
       } finally {

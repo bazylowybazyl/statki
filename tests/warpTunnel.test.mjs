@@ -1,4 +1,5 @@
 // Tunel warpa (demo „Tunel”, dema/warp-tunel.html) — czyste funkcje src/3d/warp/tunnelPath.js.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {

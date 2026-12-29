@@ -2,6 +2,7 @@
 // klasy slotów, LRU po widoczności, wspólny klucz rodu (kadłub, wrak, odłamy), reguła „dziura albo
 // krater”, stemple z tabeli receptur dema, stygnięcie (wzór zamknięty), naprawa, lista zadań kernela,
 // pasma HDR rany (lustra CPU), WGSL kernela i materiału kadłuba (Node, bez GPU), zero alokacji.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
@@ -719,7 +720,7 @@ test('WGSL kernela: pula read_write, zadania i stemple tylko do odczytu, wyszuki
   assert.match(w, /var<storage, read> hullDamageStamps\b/);
   assert.match(w, /pack2x16float/);
   assert.match(w, /fn hullDamageCool/);
-  assert.equal((w.match(/hullDamageJobs\.value\[ \( nodeVar\d+ \* 4u \) \]\.x <= instanceIndex/g) || []).length, Math.log2(M.DMG_JOB_CAP), 'kroki wyszukiwania binarnego');
+  assert.equal((w.match(/hullDamageJobs\.value\[ \( node(?:Var|Const)\d+ \* 4u \) \]\.x <= instanceIndex/g) || []).length, Math.log2(M.DMG_JOB_CAP), 'kroki wyszukiwania binarnego');
   assert.doesNotMatch(w, /(>>|<<) \d+(?![\du])/, 'przesunięcia tylko o u32');
   assert.match(w, />> 8u/);
   // Kanał krateru (25c): czwarty bajt słowa 1, czwarty vec4 stempla (promień prawdziwej dziury).

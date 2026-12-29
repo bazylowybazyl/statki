@@ -1,5 +1,6 @@
 // Podłogi świetlne Palma Nova bez karty: barwa z prawdziwego WGSL (przełożonego na JS) wobec `swiatla.py` projektu w losowych punktach
 // wszystkich jedenastu podłóg, jeden zegar 2 s, obrys siatki, granice świecenia i materiał w limitach karty.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

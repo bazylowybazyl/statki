@@ -11,6 +11,7 @@
 // (oderwane płyty, zerwane belki, odcięte części, rdzeń, silniki, pole) jest w lustrze strony i bez tego.
 import { hpBelki } from '../plyty/bronBelki.js';
 import { WNETRZNOSCI, obiektWKadlubie } from './wnetrznosci.js';
+import { odslonieteRdzenie } from '../walka/czesci.js';
 
 /** Siatka stref: wzdłuż kadłuba × w poprzek (prawa burta, środek, lewa burta — rama M: +Y to lewa). */
 export const SIATKA_STREF = Object.freeze({ nx: 9, ny: 3 });
@@ -86,9 +87,10 @@ function spakuj(ok, U) {
   let zm = false;
   for (let s = 0; s < STREF; s++) { const v = bajt(Z[s]); if (B[s] !== v) { B[s] = v; zm = true; } }
   for (let o = 0; o < st.n; o++) {
-    const v = typ[o] !== 0 ? 0 : st.stan[o] !== 0 ? 255 : bajt(1 - st.hp[o] / st.hpMax[o]);
+    const v = typ[o] !== 0 && (!U.podglad || st.stan[o] === 2) ? 0 : st.stan[o] !== 0 ? 255 : bajt(1 - st.hp[o] / st.hpMax[o]);
     if (B[STREF + o] !== v) { B[STREF + o] = v; zm = true; }
   }
+  if (U.podglad) { const v = odslonieteRdzenie(ok); if (B[STREF + st.n] !== v) { B[STREF + st.n] = v; zm = true; } }
   return zm;
 }
 
@@ -101,7 +103,21 @@ export function zbierzUszkodzenia(sc, pelna = false) {
   const ok = sc.gracz;
   if (!ok) return null;
   let U = sc._uszkodzenia;
-  if (!U || U.ok !== ok) U = sc._uszkodzenia = { ok, strefy: new StrefyKadluba(ok), bajty: new Uint8Array(STREF + ok.stan.n), t: 0, wyslane: false };
+  if (!U || U.ok !== ok) U = sc._uszkodzenia = { ok, strefy: new StrefyKadluba(ok), bajty: new Uint8Array(STREF + ok.stan.n), t: 0, wyslane: false, podglad: false };
+  return zbierz(sc, ok, U, pelna);
+}
+
+/**
+ * Rdzeń: to samo dla okrętu na hologramie celu (`sc.podglad`), z ubytkiem HP także wież, silników i reszty osprzętu, a na końcu bajt
+ * `odslonieteRdzenie` — które komory reaktora widać przez rozbite poszycie.
+ */
+export function zbierzPodglad(sc, ok, pelna = false) {
+  let U = sc._podglad;
+  if (!U || U.ok !== ok) U = sc._podglad = { ok, strefy: new StrefyKadluba(ok), bajty: new Uint8Array(STREF + ok.stan.n + 1), t: 0, wyslane: false, podglad: true };
+  return zbierz(sc, ok, U, pelna);
+}
+
+function zbierz(sc, ok, U, pelna) {
   const minelo = sc.czas - U.t;
   if (U.wyslane && !pelna && minelo > 0 && minelo < ODSTEP) return null;
   U.t = sc.czas;

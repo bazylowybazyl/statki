@@ -1,5 +1,6 @@
 // Świecące akcenty wież na zasilaniu okrętu (reguła `zasilanie-okretu`, „Nowa gra 3D”): gasną i wracają razem z lampami
 // kadłuba obok, we wszystkich częściach wieży i na obu poziomach szczegółów. Zgłoszenie: wieże wyłączonego okrętu świeciły dalej.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

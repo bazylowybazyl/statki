@@ -1,4 +1,5 @@
 // Ciągi ekranów wbudowane w ring Terra Novy: rozstawienie, taśmy haseł i zgodność modeli z danymi.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

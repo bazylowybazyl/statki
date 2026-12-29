@@ -113,7 +113,7 @@ export function wczytajPalete(U, manifest) {
 }
 
 /** Materiał drzew (graf RAZ). */
-export function utworzMaterialDrzew(U) {
+export function utworzMaterialDrzew(U, pozycja = positionWorld) {
   const iA = attribute('iA', 'vec4');
   const iB = attribute('iB', 'vec4');
   const kol = attribute('color', 'vec4');
@@ -135,7 +135,7 @@ export function utworzMaterialDrzew(U) {
   const id = int(idF);
   const ton = kol.x.mul(2.0).sub(1.0);
   // pochodne na początku (bez rozgałęzień): plamistość liści gaśnie, gdy piksel > ~0,4 m
-  const pW = positionWorld.toVar('drPozW');
+  const pW = pozycja.toVar('drPozW');
   const wP = max(fwidth(pW.xy), vec2(1e-4)).toVar('drWP');
   const ww = max(wP.x, wP.y);
   const nW = normalWorld.normalize().toVar('drNorW');
@@ -182,11 +182,11 @@ const ziarnoPoz = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 437
  * a po każdym przepisaniu `poPrzepisaniu([{ wpis, rek, n }])` oddaje rekordy (8 liczb jak niżej). Bez `zastap` — jak
  * dawniej. Zwraca { grupa, U, material, N, ustawWidok, klatka, przygotuj, wymusInstancje, ustawNoc, czas, cien, stats }.
  */
-export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = () => {}, N: N0 = LASY_OBRAZ, zegar = () => performance.now(), P = LASY, zastap = null, poPrzepisaniu = null }) {
+export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = () => {}, N: N0 = LASY_OBRAZ, zegar = () => performance.now(), P = LASY, zastap = null, poPrzepisaniu = null, pozycja }) {
   const N = { ...N0 };            // nastawy w biegu (A/B: `__drogi.lasy.N`)
   const U = utworzUniformyDrzew();
   wczytajPalete(U, zestaw.manifest);
-  const material = utworzMaterialDrzew(U);
+  const material = utworzMaterialDrzew(U, pozycja);
   const grupa = new THREE.Group();
   grupa.name = 'lasy';
   const nW = katalog.wpisy.length;
@@ -524,7 +524,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
 
   return {
     grupa, U, material, N, partie, ustawWidok, klatka, przygotuj, wymusInstancje, cien, stats,
-    ustawNoc: (noc) => { U.uNoc.value = noc ? 1 : 0; },
+    ustawNoc: (noc) => { U.uNoc.value = +noc; },   // true / false albo zmrok 0…1
     czas: (t) => { U.uCzas.value = t; },
     /** Wymuszenie przeliczenia (zmiana nastaw w biegu). */
     odswiez: () => { stan.lod = -1; stan.brudne = true; okno.x0 = NaN; },

@@ -6,7 +6,6 @@ paths:
   - "src/3d/ringStocznia/rzucajacy21.js"
   - "src/3d/slonce/mapaSlonca.js"
   - "src/game/slonce/**"
-  - "src/gra/stocznia/cienieSlonca.js"
   - "src/game/ringStocznia/*21.js"
   - "tests/orbita21.test.mjs"
   - "tests/r01Dzielnice.test.mjs"
@@ -19,7 +18,6 @@ paths:
   - "tests/ring21Zasieg.test.mjs"
   - "tests/ring21Lod.test.mjs"
   - "tests/ring21Swiatlo.test.mjs"
-  - "src/gra/stocznia/swiatloRingu.js"
   - "src/3d/ringStocznia/swiatloRingu.js"
   - "src/3d/swiatloWalki.js"
   - "src/3d/ringStocznia/swiatloUlicy.js"
@@ -116,7 +114,7 @@ Uwaga użytkownika 2026-12-23: „nie podoba mi sie ze budowle "pomocnicze" na r
 
 Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etapy 1 i 2 są w grze pod F2 → „Światło ringu” (lampy i walka) i „Światło odbite ringu” (nowe / dawne). Oba przełączniki czekają na ocenę użytkownika, potem wpisy i bramki znikają.
 
-- ŚWIATŁO TYLKO ZE ŹRÓDEŁ (F2, domyślnie nowe). Cień Słońca z brył portu, bram, przęseł i doków, stałe jasności bez źródła, lampy ringu na okrętach i nocne szkło wież opisuje reguła `swiatlo-zrodel`. Nowy materiał ringu bierze Słońce z `sloncePunktu` / `swiatloPortu`, nowa nieruchoma bryła dopisuje się do `rzucajacyPortu`.
+- ŚWIATŁO TYLKO ZE ŹRÓDEŁ. Cień Słońca z brył portu, bram, przęseł i doków, stałe jasności bez źródła, lampy ringu na okrętach i nocne szkło wież opisuje reguła `swiatlo-zrodel`. Nowy materiał ringu bierze Słońce z `sloncePunktu` / `swiatloPortu`, nowa nieruchoma bryła dopisuje się do `rzucajacyPortu`.
 - WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel, miejsce)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Sam wzór światła walki i jego strojenie leżą w `src/3d/swiatloWalki.js`, wspólnym z powierzchnią planet (reguła `planeta-seamless`): zmiana liczby zmienia oba miejsca. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. Powierzchnia jaśniejsza niż ok. .35 (farba, lakier) bierze ją przez `walkaNa`. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
 - LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i wąskie jezdnie mają plamy latarni wypieczone i listy nie czytają. Czytają ją arterie od 42 m szerokości, auta, piesi i rabaty.
 - RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy. Reflektor liczy się w niej jako stożek, nie jako kula.
@@ -152,11 +150,11 @@ Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, 
 
 ### Cienie Słońca z promieni
 
-F2 → „Cienie Słońca na ringu” (nowe / dawne, na żywo). Przełącznik czeka na ocenę użytkownika, potem wpis i dawny marsz blisko oka znikają.
+Gra używa nowych cieni Słońca na ringu. Miejsce startu przy ringu Ziemi wybiera się na żywo z listy rozwijanej w F2.
 
 - MAPA SŁOŃCA (`src/3d/slonce/mapaSlonca.js`, ogólna, bez wiedzy o ringu; harmonogram `src/game/slonce/oknaMapy.js`; spięcie `cienSlonca21.js`). Prawdziwe trójkąty budynków narysowane od strony Słońca, kernel puszcza z teksela promienie do tarczy Słońca i zapisuje gotową widoczność z półcieniem. Cztery poziomy wokół oka (teksel 0,5 / 1,5 / 4,5 / 13,5 m) przewijają się kawałkami. Miękkość wynika z rozmiaru tarczy: 0,18° nad Planetą 21, 6,7° przy Ziemi. Promień Słońca jest wpisany w kernele, więc jego zmiana wymaga nowej mapy. Kąt Słońca zmienia się na żywo.
 - MATERIAŁ woła `cienSlonca` zamiast `cienDzielnicy` i na końcu podaje { rel, n, odl, przyGruncie, naDachu, dal }. Tylko na najwyższym poziomie `colorNode`: dawny marsz liczy pochodne. W wierzchołku i w gałęzi `cienSloncaPoziom`. `ustawMapeSlonca` idzie przed budową materiałów miasta. Materiał zbudowany wcześniej zostaje przy dawnym cieniu, bez błędu.
-- DAWNY MARSZ zostaje na dachu tarasu, za zasięgiem mapy, przy Słońcu tuż nad horyzontem i w F2 „dawne”. Duże budynki z Blendera w dali biorą stały cień `dal`: w planie stoją we własnym, za dużym obrysie i marsz dawałby ich słonecznej ścianie 16% światła zamiast ok. 93%.
+- DAWNY MARSZ zostaje na dachu tarasu, za zasięgiem mapy, przy Słońcu tuż nad horyzontem. Duże budynki z Blendera w dali biorą stały cień `dal`: w planie stoją we własnym, za dużym obrysie i marsz dawałby ich słonecznej ścianie 16% światła zamiast ok. 93%.
 - CO RZUCA CIEŃ: budynki miasta. Okręty, estakady, pasaże, drzewa i dach tarasu nie. Powierzchnie dalej niż 950 m wzdłuż promienia od gruntu są pomijane.
 - DWA MIEJSCA JEDNEGO WARUNKU. Czy budynek stoi, sprawdza `metropolia21.js` i `rzucajacy21.js` (porty, pasaże, przerwa w ringu, odłączone). Zmieniaj oba, pilnuje `ring21CienSloncaMiasto`.
 - KLATKA dostaje najwyżej jeden kawałek mapy i nie razem z porcją list miasta ani kolumną światła odbitego (`modul.js: klatkaWolna`). Na postoju mapa nic nie liczy.
@@ -174,7 +172,7 @@ Zgłoszenie użytkownika 2026-12-20: „optymalizacja nowego ringu bez utraty ja
   - Budżet liczy klej strony (`src/gra/stocznia/modul.js: budzetPorcji`): takt − czas od znacznika rAF − ruch uliczny − reszta klatki (średnia + 1,5 odchylenia) − 0,5 ms, w granicach 5–25% taktu i najwyżej 3 ms (dolna granica kończy przebudowę w ok. 25 klatkach także przy spóźnionych klatkach). Przebudowa rusza na początku klatki (`poKamerze`), reszta gry i rysunek idą po niej, więc sztywny budżet przepychał klatki za takt 240 Hz. Narzędzia wyłączają porcje przez `__gra.stocznia.porcje(false)`.
 - NAWIERZCHNIA (`nawierzchnia21.js`). Wiersze przy oku są gęste i względne (do 57 sektorów). Dalej stoją na bezwzględnej siatce numerów sektorów: co 3 do 177, co 6 do 357, co 12 do 717, co 24 za tarczę planety (`ZASIEG` liczy się z promienia: 2205 sektorów nad Planetą 21, 2325 nad Ziemią), z własnymi wierszami na granicach portów. Przekrój wiersza (kąt, zgięcie tarasu, pasaże, y i z kolumn) czeka w pamięci po kluczu położenia. Zmiana sektora przepisuje liczby z nowym początkiem i liczy tylko nowe wiersze. Powyżej ~300 km poziom mipmap dalekiej panoramy rośnie z odległością.
 - DALEKA ZABUDOWA ZA DNIA. `dalszeUlice` i `sylwety21.js` mieszają obraz nocny (ciemne dachy, lampy) z dziennym po luminancji widoczności Słońca. Barwy dnia to płyty placów jak bliski grunt, dachy (.52, .42, .29) i pierzeje (.4, .25, .11). Są dobrane tak, żeby średnia dalekiej strefy równała się średniej bliskiej zabudowy w tym samym kadrze (jasność i odcień). Po zmianie barw bliskich budynków powtórz to porównanie na zrzutach.
-- ZASIĘG PRZĘSEŁ. `ZASIEG_PRZESEL` = 177 sektorów (335 km) dla uproszczonych żeber z dnem kanału, pasażu, kila, magistrali, hal i bram G. Instancje stoją w buforze od najbliższych, żeby karta odrzucała zasłonięte żebra widziane wzdłuż kanału. Budżet pilnuje `tests/orbita21.test.mjs` (do 790 tys. trójkątów i 2850 instancji przęseł). Za 335 km strona przemysłowa to goły profil kadłuba.
+- ZASIĘG PRZĘSEŁ. `ZASIEG_PRZESEL` = 177 sektorów (335 km) dla uproszczonych żeber z dnem kanału, pasażu, kila, magistrali, hal i bram G. Instancje stoją w buforze od najbliższych, żeby karta odrzucała zasłonięte żebra widziane wzdłuż kanału. Budżet pilnuje `tests/orbita21.test.mjs` (do 890 tys. trójkątów i 3000 instancji przęseł, z tego do ok. 100 tys. to budowle techniczne na krawędziach i we wnękach). Za 335 km strona przemysłowa to goły profil kadłuba.
 - LOD ZABUDOWY (`lodDomow21.js`; zgłoszenie użytkownika 2026-12-21: „budynki lubią pop-inować i na oczach gracza mocno się LOD-ować, tracić na jakości, gdy gracz jest blisko”). Dom ma cztery postacie: bryła bez tekstury (6 trójkątów, `sylwety21.js`) i trzy modele TN2 (32 / 120 / 1728).
   - PROGI Z WIELKOŚCI NA EKRANIE (`progiLod`: wysokość kadru i kąt widzenia kamery tej przebudowy, wysokość ograniczona do 900–1600 wierszy): pełny model od 3 px na metr elewacji, średni od 0,75 px na metr, bryła dopiero poniżej 8 px wysokości domu i nie bliżej niż `b0min`. Stałe metry dawały przy 1440 wierszach bryły o wysokości 12–20 px.
   - PRZENIKANIE. W pasie wokół progu dom stoi w OBU sąsiednich listach przenikania (siatki z końcówką „-P”) ze znacznikiem bliźniaka w danych egzemplarza (ćwiartki numeru modelu, bryła: ujemna szerokość), a karta dzieli jego piksele wzorem szumu według bieżącej odległości oka (`przenikanie`, `maskaLod`); postać, której nie widać wcale, zwija się w wierzchołku. Koniec zasięgu brył zanika tak samo. Pas list jest szerszy od pasa przenikania o `zapas` 260 m — tyle oko przejeżdża między przebudowami (`POSPIECH_RUCH` 250 m w `metropolia21.js`; zmieniaj oba razem). Dom bez miejsca w listach przenikania rysuje się w jednej postaci, pełna lista stała oddaje go dalszej postaci (`stan.lodBrak` liczy domy bez miejsca).

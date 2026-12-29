@@ -8,6 +8,7 @@
 // (x, −y gry, z w górę), kamera z góry (perspektywa wąska jak w demie ładowni) albo kinowa.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, uniform, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -66,7 +67,7 @@ async function main() {
     const v = adapter.limits?.[key];
     if (Number.isFinite(v)) requiredLimits[key] = v;
   }
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true, powerPreference: 'high-performance', requiredLimits });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true, powerPreference: 'high-performance', requiredLimits });
   const DPR = Number(params.get('dpr')) || Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setSize(innerWidth, innerHeight);

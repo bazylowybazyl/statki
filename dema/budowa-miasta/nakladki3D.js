@@ -9,7 +9,8 @@ import { naTrojkaty } from '../../src/game/cityPlan/ksztalty.js';
 
 const Z_STREF = 0.55, Z_PODGLADU = 0.75;
 
-export function utworzNakladki() {
+/** `wysokosc(x, y)` — grunt miasta na prawdziwym terenie [m]: nakładki idą za nim, a ich wysokości liczą się od niego. */
+export function utworzNakladki({ wysokosc = null } = {}) {
   const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   material.name = 'budowa: nakładka';
   const kolor = attribute('kolor', 'vec4');
@@ -84,7 +85,7 @@ export function utworzNakladki() {
       zacznij() { nv = 0; ni = 0; return api; },
       v(x, y, z, c) {
         if (nv >= maksV) return -1;
-        pos[nv * 3] = x; pos[nv * 3 + 1] = y; pos[nv * 3 + 2] = z;
+        pos[nv * 3] = x; pos[nv * 3 + 1] = y; pos[nv * 3 + 2] = wysokosc ? z + wysokosc(x, y) : z;
         kol[nv * 4] = c[0]; kol[nv * 4 + 1] = c[1]; kol[nv * 4 + 2] = c[2]; kol[nv * 4 + 3] = c[3];
         return nv++;
       },
@@ -93,7 +94,8 @@ export function utworzNakladki() {
         aP.clearUpdateRanges(); aK.clearUpdateRanges(); aI.clearUpdateRanges();
         if (nv) { aP.addUpdateRange(0, nv * 3); aK.addUpdateRange(0, nv * 4); }
         if (ni) aI.addUpdateRange(0, ni);
-        aP.needsUpdate = true; aK.needsUpdate = true; aI.needsUpdate = true;
+        // Pusty podgląd nie ma czego wysłać, a bez zakresu poszedłby na kartę cały bufor.
+        if (ni) { aP.needsUpdate = true; aK.needsUpdate = true; aI.needsUpdate = true; }
         g.setDrawRange(0, ni);
       }
     };
@@ -107,6 +109,7 @@ export function utworzNakladki() {
    */
   function pas(D, p, l0, l1, c, z = Z_PODGLADU) {
     if (p.length < 2) return;
+    if (wysokosc) p = zageszczona(p);
     let pop = null;
     for (let i = 0; i < p.length; i++) {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
@@ -116,6 +119,15 @@ export function utworzNakladki() {
       if (pop) { D.t(pop[0], pop[1], v1); D.t(pop[0], v1, v0); }
       pop = [v0, v1];
     }
+  }
+  /** Łamana z punktami co najwyżej 10 m: prosty odcinek inaczej przeciąłby wzgórze. */
+  function zageszczona(p) {
+    const out = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      const A = p[i - 1], B = p[i], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 10));
+      for (let k = 1; k <= n; k++) out.push([A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n, (A[2] || 0) + ((B[2] || 0) - (A[2] || 0)) * k / n]);
+    }
+    return out;
   }
   function pierscien(D, x, y, r0, r1, c, z = Z_PODGLADU, n = 40) {
     let pop = null, pierwszy = null;
@@ -139,7 +151,8 @@ export function utworzNakladki() {
   }
 
   /**
-   * Podgląd: `drogi` [{ p, w, c }] — pasy drogi (oś + połowa szerokości), `znaczniki` [{ x, y, r, c }] — pierścienie,
+   * Podgląd: `drogi` [{ p, w, c }] — pasy drogi (oś + połowa szerokości), `znaczniki` [{ x, y, r, c, grubosc? }] — pierścienie
+   * (`grubosc` — część promienia),
    * `pasy` [{ p, l0, l1, c }] — pas jednostronny, `elipsy` [{ x, y, a, b, obrot, w, c }], `wielokaty` [{ p, c }] —
    * komórki, które obejmie wylanie albo prostokąt.
    */
@@ -148,7 +161,7 @@ export function utworzNakladki() {
     for (const w of wielokaty) wielokatPodgladu(podglad, w.p, w.c, Z_PODGLADU - 0.1);
     for (const d of drogi) pas(podglad, d.p, -d.w, d.w, d.c);
     for (const q of pasy) pas(podglad, q.p, q.l0, q.l1, q.c, Z_PODGLADU - 0.05);
-    for (const s of znaczniki) pierscien(podglad, s.x, s.y, s.r * 0.72, s.r, s.c, Z_PODGLADU + 0.05 + (s.z || 0));
+    for (const s of znaczniki) pierscien(podglad, s.x, s.y, s.r * (1 - (s.grubosc ?? 0.28)), s.r, s.c, Z_PODGLADU + 0.05 + (s.z || 0));
     for (const e of elipsy) {
       const n = 48, c = Math.cos(e.obrot || 0), s = Math.sin(e.obrot || 0);
       const p = [];

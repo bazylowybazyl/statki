@@ -2,6 +2,7 @@ import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from '
 import { attribute, float, length, smoothstep, texture, uv, vec2, vec3 } from 'three/tsl';
 import { probka } from '../planeta-seamless/pole.js';
 import { szum } from '../budowa-miasta/sladSilnikow.js';
+import { WYSOKOSC } from '../../src/game/cityBuilder/wysokoscMiasta.js';
 
 // Mapa wysokości pod falą, w metrach względem środka podstawy. Jedna próbka
 // co 37,5 m. Pył i odblask poruszają się nad terenem także za wyrównanym placem.
@@ -24,10 +25,11 @@ export function pylNaStoku(p) {
 
   function dopasujDoStoku({ pyl, sciana, blask, U, H }) {
     const poziom = xy => texture(mapa, xy.mul((N - 1) / (2 * R * N)).add(0.5)).level(0).r
-      .mul(smoothstep(188, 230, length(xy)));
+      .mul(smoothstep(...WYSOKOSC.plyta, length(xy)));
     const a = attribute('position', 'vec3'), q = a.xy;
     const odblask = q.mul(U.uZiemia.min(1.5).mul(300).add(260));
     blask.positionNode = vec3(q, poziom(odblask).add(smoothstep(180, 310, length(odblask)).mul(4)));
+    if (!pyl) return;
 
     // Nad koronami unoszą się kłęby. Przód fali ma nieregularny obrys
     // i rozprasza się na obu brzegach, także przy spojrzeniu z góry.
@@ -53,5 +55,5 @@ export function pylNaStoku(p) {
     const zaslona = smoothstep(0, 0.26, z).mul(float(1).sub(smoothstep(0.24, 0.86, z)));
     sciana.opacityNode = sciana.opacityNode.mul(zaslona).mul(0.78);
   }
-  return { przygotuj, dopasujDoStoku };
+  return { przygotuj, dopasujDoStoku, mapa: { tekstura: mapa, zasieg: R, n: N } };
 }

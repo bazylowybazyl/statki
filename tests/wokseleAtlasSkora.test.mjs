@@ -1,6 +1,7 @@
 // Demo bazy na wiązanych wokselach (prośby użytkownika 2026-11-09): skóra z gry na demie (obraz.js, opcja `skora`; dema/woksele-zawalenia/skoraDema.js)
 // i Atlas w płaszczyźnie gry do taranowania (solver.js, flaga `statek`; dema/woksele-zawalenia/atlas.js). Bez GPU: WGSL z Node, pole obrysu, układ wypieku.
 // Gra bez zmian: bez flag kernele, materiały i lista kroku jak dotąd (porównanie bajt w bajt z HEAD przy wdrożeniu; tu strażnik, że flagi nie ruszają reszty).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

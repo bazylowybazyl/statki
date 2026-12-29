@@ -2,6 +2,7 @@
 // dzielnic ringu): dobrowolna. Bez niej wypiek map, biblioteka TSL ringu i plany megabudowli / kopuł są jak dawniej
 // (gałąź dopinana do grafu tylko z opcją); z nią WGSL wypieku różni się tylko dopisanymi wierszami (nowa gałąź) i
 // rozmiarem bloku uniformów. Ten sam WGSL w Node co tests/haloRingTSL.test.mjs (WGSLNodeBuilder bez GPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -60,9 +61,9 @@ test('wariant C oddaje osiedlom tylko płyty K-7 i obu doków Ziemi, z zachowani
   try {
     assert.deepEqual(maps.uniforms.uPortZones.value, osiedla.zones, 'maska trafia do wypieku');
     const wgsl = buildWGSL(maps.materials.C, maps.quad.geometry);
-    const zajete = /(nodeVar\d+) = max\( \1, \( nodeVar\d+ \* \( 1\.0 - haloBakeU\.value\[ \( i \+ \d+ \) \]\.z \)/.exec(wgsl)?.[1];
+    const zajete = /(node(?:Var|Const)\d+) = max\( \1, \( node(?:Var|Const)\d+ \* \( 1\.0 - haloBakeU\.value\[ \( i \+ \d+ \) \]\.z \)/.exec(wgsl)?.[1];
     assert.ok(zajete, 'maska rezerwacji z uwzględnieniem wyłączenia portu');
-    const grunt = /mix\( nodeVar\d+, 7\.0, (nodeVar\d+) \)/.exec(wgsl)?.[1];
+    const grunt = /mix\( node(?:Var|Const)\d+, 7\.0, (node(?:Var|Const)\d+) \)/.exec(wgsl)?.[1];
     assert.ok(grunt && grunt !== zajete, 'wysokość kształtuje cała płyta');
     assert.ok(wgsl.includes('vec4<f32>( 0.0, 1.0, 0.0, 0.0 ), ( ' + grunt + ' - ' + zajete + ' )'), 'osiedla tylko na wolnym terenie');
     assert.ok(wgsl.includes('* ( 1.0 - ' + zajete + ' ) ) * ( 1.0 - max('), 'zabudowa omija zajęte miejsca');
@@ -94,7 +95,7 @@ test('bez opcji: WGSL wypieku i biblioteki ringu bez gałęzi miejsc podłogi; z
   assert.notEqual(withSite, plain);
   // każdy wiersz bez opcji jest w WGSL z opcją w tej samej kolejności, poza rozmiarem bloku uniformów wypieku
   // numeracja zmiennych węzłów przesuwa się o nowe zmienne gałęzi — porównanie bez numerów
-  const norm = (w) => w.replace(/nodeVar\d+/g, 'nodeVar#').split('\n');
+  const norm = (w) => w.replace(/node(?:Var|Const)\d+/g, 'nodeVar#').split('\n');
   const a = norm(plain);
   const b = norm(withSite);
   let j = 0;

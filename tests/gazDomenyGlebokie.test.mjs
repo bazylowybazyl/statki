@@ -1,6 +1,7 @@
 // Głębokie domeny gazu (GasSlot.deep — pass tła, kula-przeszkoda, bez statyki i kadłubów; wyrwy powietrza dysku bazy
 // piratów), lustra CPU (cień kuli, cięcie promienia kulą), budowa WGSL w Node.
 // node --test tests/gazDomenyGlebokie.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

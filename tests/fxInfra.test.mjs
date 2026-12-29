@@ -3,6 +3,7 @@
 // przy kamerze i zegary względem epoki, pakowanie źródeł zniekształceń, szumy.
 // Grafy TSL budowane do WGSL w Node (WebGPURenderer bez init, atrapa kanwy).
 // node --test tests/fxInfra.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';

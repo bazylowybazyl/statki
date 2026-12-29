@@ -28,10 +28,7 @@ export function utworzDzwiekDzial(ctx, okno) {
   const czop = new Float64Array(3), os = new Float64Array(9);
   let ostatnie = null, wnetrze = null, strzal = 0, ciecie = 0, odPola = -Infinity;
   const lasery = new Map();      // okręt → numer ostatniego strzału jego superlasera
-  const tor = torWalki(ctx, okno, {
-    id: 'glosnoscDzial', nazwa: 'Głośność dział', krotko: 'działa',
-    opis: 'Ładowanie dział i superbroni, wystrzały, trafienia w pancerz i tarcze oraz wybuchy. Oddalenie kamery wycisza walkę.'
-  }, 'dziala', PLIKI_DZIAL, mikserDzial);
+  const tor = torWalki(ctx, okno, null, 'dziala', PLIKI_DZIAL, mikserDzial);
   function graj(b, x, y, z, ton, sila) {
     tor.miks.dodaj(b, x + ctx.u.X, y + ctx.u.Y, z, ton, sila, ctx.kam.cam);
   }

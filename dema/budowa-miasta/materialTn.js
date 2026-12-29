@@ -11,19 +11,31 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraWorldMatrix, frontFacing, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalLocal, normalWorld,
-  normalView, output, positionGeometry, positionView, positionViewDirection, property, reflect, select, sin, smoothstep, sqrt, step, uniform, varying,
+  normalView, output, positionGeometry, positionView, positionViewDirection, property, reflect, select, sin, smoothstep, sqrt, step, uniform, varying, varyingProperty,
   vec2, vec3, vec4
 } from 'three/tsl';
-import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
+import { wygnijKarta } from '../budynki-miasta/giecieKarty.js';
+import { JEZYK_BUDOWY as J } from './jezykBudowy.js';
+import { drukWPunkcie, uCzasDruku } from './drukGlowica.tsl.js';
+import { losZapalania, mocOkien, oknaDomu, zapalone } from './zapalanie.tsl.js';
+import { bezRuchuTn, ruchTn } from './ruchTn.js';
+import { POLE, ekranStadionuTn, ramaPolaTn, scenaTn, widowniaTn } from './stadionTn.js';
 import { NIEBO, hasz31, szum3 } from '../budynki-miasta/material.js';
 import { SZKLO_CCG } from '../budynki-miasta/ccg.js';
+import { materialSzybMiasta, normalnaTafli, odbicieOkna } from './szkloMiasta.js';
+import { blaskOkna, ogienTn, sadzaNa, wysokoscRuiny } from './ogienNaScianie.tsl.js';
+import { fakturaTn } from './fakturaTn.js';
+import { swiatloWneki, wnetrzeOkna } from './wnetrzaOkien.tsl.js';
 
 /** Paleta ról (umowa tn-1, § 3a; handel 16–22 — § 9a) — numer = wartość `_rola.x`. */
 export const PALETA_TN = Object.freeze(['okladzina', 'wneka', 'grafit', 'zloto', 'okno', 'okno-klatka', 'dach', 'nawierzchnia', 'urzadzenia',
   'meble', 'panel-pv', 'swiatlo', 'szklo', 'drzwi', 'swietlik', 'zielen',
   'ekran', 'szyld', 'neon-cyjan', 'neon-magenta', 'neon-koral', 'neon-zloto', 'witryna', 'okno-biuro',
   // przemysł (umowa § 10a, numery 24–30; `para` rysuje osobny materiał przezroczysty — `materialTnPara`)
-  'zar', 'para', 'lampa-ostrz', 'tasma', 'szklo-hali', 'plama', 'pasy']);
+  'zar', 'para', 'lampa-ostrz', 'tasma', 'szklo-hali', 'plama', 'pasy',
+  // szyba z wnętrzem: rysuje ją osobny materiał przezroczysty (`szkloMiasta.js`), a przy dawnym szkle ten, jak świetlik.
+  // Ułamek przy numerze roli to klucz tafli (`oznaczTafle`), dlatego rolę porównuje się z tolerancją pół
+  'szyba']);
 /**
  * PRZEMYSŁ (umowa tn-1, § 10a; fabryki „mają animacje, ze cos sie w nich dzieje” — słowa użytkownika): wszystko z czasu
  * strony (`uCzasTn`) i id części / ziarna egzemplarza, bez kodu per budynek.
@@ -61,19 +73,20 @@ export function ustawCzasTn(s) { uCzasTn.value = s; }
 /**
  * DRUK BUDOWLI (stopniowy wzrost zabudowy, strona budowy — `wzrostBudowy.js`, 2026-12-09): WARIANT materiału
  * (`materialTn(U, { druk: true })` — osobny graf budowany raz, strona zakłada go tylko partiom, w których coś się drukuje;
- * reszta i miasto złożone — dawny materiał bit w bit). Rekord egzemplarza: `iBmB.z` = t0 [s czasu wzrostu], `iBmC.z` = tempo
- * linii [m/s] (0 — budynek gotowy): linia druku na wysokości (czas − t0) × tempo [m nad ziemią modelu]. Nad linią fragmenty
- * są odrzucane (`maskNode`, także w passie cienia — cień rośnie z budynkiem); materiał jest dwustronny: tył ścian budynku
+ * reszta i miasto złożone — dawny materiał bit w bit). Rekord egzemplarza: `iBmB.z` = t0 [s czasu wzrostu], `iBmC.z` = numer
+ * druku (0 — budynek gotowy). Budynek rośnie tylko POD GŁOWICĄ drukarki: czy punkt już stoi i kiedy powstał, mówi `drukWPunkcie`
+ * (`drukGlowica.tsl.js`, ta sama funkcja prowadzi drukarkę). Fragmenty, do których głowica nie doszła, są odrzucane (`maskNode`, także w passie cienia — cień rośnie z budynkiem); materiał jest dwustronny: tył ścian budynku
  * w druku to PRZEKRÓJ (świeży materiał zamiast pustego wnętrza), tył gotowych budynków partii odrzucony (jak jednostronny).
  * Na linii świeci cienki pas (luminancja > 1), tuż pod nią świeży materiał (jaśniejszy, z warstwami druku) stygnie przez
  * `stygniecie` s do zwykłej barwy; światła budynku (okna, neony, żar, lampy) czekają na koniec druku.
  */
 export const DRUK_TN = Object.freeze({
-  swiezy: [0.74, 0.72, 0.67], przekroj: [0.60, 0.57, 0.52], stygniecie: 2.5, warstwa: 0.3,
-  linia: [1.0, 0.74, 0.42], mocLinii: 3.2, szerLinii: 0.35, zar: [1.0, 0.46, 0.16], mocZaru: 0.35
+  swiezy: [0.74, 0.72, 0.67], przekroj: [0.60, 0.57, 0.52], warstwa: 0.3,
+  // linia pracy, żar i stygnięcie — wspólne z budową dróg (`jezykBudowy.js`)
+  stygniecie: J.stygniecie, linia: J.linia, mocLinii: J.mocLinii, szerLinii: J.szerLinii, zar: J.zar, mocZaru: J.mocZaru
 });
 /** Czas wzrostu [s] (czas symulacji strony budowy — pauza stoi, 3× biegnie szybciej). */
-const uCzasWzrostu = uniform(0);
+const uCzasWzrostu = uCzasDruku;
 export function ustawCzasWzrostuTn(s) { uCzasWzrostu.value = s; }
 const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
@@ -138,9 +151,10 @@ const kreska = (d, w, aa) => clamp(float(w).add(aa).sub(d).div(aa.mul(2.0)), 0.0
 
 /**
  * Materiał budowli `tn-1`. `U` — uniformy strony (`uNoc`, `uZasilanie`). `giecie` — rekord z `iBmC` (κ, yF) i gięcie po łuku.
+ * `szyby` — zamiast ścian szyby z wnętrzem: ten sam rekord i ta sama pozycja, osobny rysunek przezroczysty (`szkloMiasta.js`).
  */
-export function materialTn(U, { giecie = true, druk = false } = {}) {
-  const klucz = (giecie ? 'g' : 'p') + (druk ? '-druk' : '');
+export function materialTn(U, { giecie = true, druk = false, szyby = false } = {}) {
+  const klucz = (giecie ? 'g' : 'p') + (druk ? '-druk' : '') + (szyby ? '-szyby' : '');
   if (_cache.has(klucz)) return _cache.get(klucz);
   const iA = attribute('iBmA', 'vec4');
   const iB = attribute('iBmB', 'vec4');
@@ -148,29 +162,29 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
   // FLAGI EGZEMPLARZA (`iBmC.w`, poziomy szczegółu na egzemplarz — `budynki3D.js`): bit 0 — rysunek w passie sceny, bit 1 —
   // w mapie cienia; egzemplarz bez bitu zwija się do punktu (trójkąty zerowej powierzchni — bez rasteryzacji). Dzięki temu
   // jeden rekord niesie budynek poza kadrem tylko do cienia, a bliski budynek może rzucać cień tańszą bryłą daleką.
+  const wysDruku = druk && iC ? varyingProperty('float', 'vTnWysDruku') : null;   // wysokość wierzchołka po ruchu — do linii druku
   const pozycja = (bit) => Fn(() => {
     const p = vec3(0.0).toVar();
     p.assign(positionGeometry);
+    const nl = attribute('normal', 'vec3').toVar();
+    // części ruchome (wirnik, głowica, winda): z zegara miasta, w układzie budowli (`ruchTn.js`)
+    ruchTn(p, nl, { iA, iB, iC, cien: bit === 1, czasWzrostu: druk ? uCzasWzrostu : null });
+    if (druk && iC) wysDruku.assign(p.z);
     // gruz (stan 2): wysokość × 0,10…0,20 z haszu komórki 14 m — jak `materialCcg`
-    const zn = step(1.5, iB.y);
+    // Stany od 8 to pożar (`ogienNaScianie.tsl.js`): osmalony budynek stoi cały, szkielet ma poszarpaną górę.
+    const zn = step(1.5, iB.y).mul(step(iB.y, 4.0));
+    if (iC) p.z.assign(wysokoscRuiny(iB.y, iC.z, p));
     const h = hasz31(vec3(floor(p.x.div(14.0)), floor(p.y.div(14.0)), iB.x.mul(53.0)));
     const k = mix(0.1, 0.2, h).add(step(0.93, h).mul(0.12));
     // + `iB.w` — podniesienie egzemplarza [m] (fabryki: plac 0,12 m nad gruntem pod płytą strefy 0,155 m; reszta 0)
     const z = p.z.mul(mix(1.0, k, zn)).add(iB.w);
     const c = iA.z, s = iA.w;
-    const nl = attribute('normal', 'vec3');
     if (iC) {
-      const kap = select(abs(iC.x).lessThan(KAPPA_ZERO), select(iC.x.lessThan(0.0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iC.x).toVar();
-      const yF = iC.y;
-      const a = kap.mul(p.x).toVar();
-      const sa = sin(a).toVar(), ca = cos(a).toVar(), hs = sin(a.mul(0.5)).toVar();
-      const d = p.y.sub(yF);
-      const bx = sa.div(kap).sub(sa.mul(d)).toVar();
-      const by = yF.add(hs.mul(hs).mul(2.0).div(kap)).add(ca.mul(d)).toVar();
+      const { bx, by, sa, ca } = wygnijKarta(p.x, p.y, iC.x, iC.y);      // łuk ulicy; prosto przy κ = 0 co do ułamka milimetra
       const nx = nl.x.mul(ca).sub(nl.y.mul(sa)).toVar(), ny = nl.x.mul(sa).add(nl.y.mul(ca)).toVar();
       normalLocal.assign(vec3(nx.mul(c).sub(ny.mul(s)), nx.mul(s).add(ny.mul(c)), nl.z));
       // flaga: w = 0…3 (całkowite); bit 0 = w mod 2, bit 1 = w ≥ 2
-      const fl = bit === 0 ? iC.w.sub(floor(iC.w.mul(0.5)).mul(2.0)) : step(1.5, iC.w);
+      const fl = bit === 0 ? iC.w.sub(floor(iC.w.mul(0.5)).mul(2.0)) : step(1.5, iC.w.sub(floor(iC.w.mul(0.25)).mul(4.0)));      // wyżej siedzi kod okien (`oknaDomu.js`)
       const jest = step(0.5, fl);
       const q = vec3(bx.mul(c).sub(by.mul(s)), bx.mul(s).add(by.mul(c)), z);
       return q.mul(jest).add(vec3(iA.x, iA.y, 0.0));
@@ -180,23 +194,34 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
   });
   const positionNode = pozycja(0)();
   const pozycjaCienia = iC ? pozycja(1)() : null;
-  const inst = varying(iB, 'vTnInst').setInterpolation('flat');
-  const dane = varying(attribute('_rola', 'vec2'), 'vTnRola').setInterpolation('flat');
+  // `w` niesie pole flag z kodem okien: podniesienie egzemplarza potrzebne jest tylko wierzchołkom
+  const inst = varying(iC ? vec4(iB.xyz, iC.w) : iB, 'vTnInst').setInterpolation('flat');
+  const dane = varying(vec2(bezRuchuTn(attribute('_rola', 'vec2').x), attribute('_rola', 'vec2').y), 'vTnRola').setInterpolation('flat');
   const par = varying(attribute('_par', 'vec3'), 'vTnPar').setInterpolation('flat');
   const pL = varying(positionGeometry, 'vTnLok');
+  // stan budowli osobnej (stadion: scena i frekwencja, `stadionTn.js`); reszta budynków ma tu yF gięcia i ról stadionu nie używa
+  const stanB = iC ? varying(iC.y, 'vTnStan').setInterpolation('flat') : float(0.0);
+  const tlumTn = property('vec3', 'tnTlum');                      // światło widowni nocą: liczone z barwą, dokładane w `emisja`
   const kol = attribute('color', 'vec4');
   const t0 = attribute('uv', 'vec2');
   const t1 = attribute('uv1', 'vec2');
-  // DRUK (wariant `druk`, `DRUK_TN`): t0 i tempo linii z rekordu, wysokość linii, odległość pod linią i wiek warstwy
+  // DRUK (wariant `druk`, `DRUK_TN`): numer druku z rekordu, metry za czołem warstwy i sekundy od przejścia głowicy
   const DR = druk && iC ? (() => {
-    const d = varying(vec2(iB.z, iC.z), 'vTnDruk').setInterpolation('flat');
-    const wBud = step(1e-6, abs(d.y)).toVar('tnWBudowie');
-    const pod = uCzasWzrostu.sub(d.x).mul(d.y).sub(pL.z).toVar('tnPodLinia');
-    const wiek = pod.div(max(abs(d.y), 0.01));
-    const swiezy = wBud.mul(float(1.0).sub(smoothstep(0.0, DRUK_TN.stygniecie, wiek))).toVar('tnSwiezy');
+    const nr = varying(iC.z, 'vTnDruk').setInterpolation('flat');
+    const wBud = step(0.5, nr).toVar('tnWBudowie');
+    const { pod, wiek, rosnie } = drukWPunkcie(nr, vec3(pL.xy, wysDruku));
+    const swiezy = wBud.mul(rosnie).mul(float(1.0).sub(smoothstep(0.0, DRUK_TN.stygniecie, wiek))).toVar('tnSwiezy');
     const przod = float(frontFacing);
     return { wBud, pod, wiek, swiezy, przod };
   })() : null;
+  // POŻAR: osmalenie, żar za szybami i odbudowa szkieletu, z ogniska i zasięgu zapisanych w rekordzie
+  const PO = iC ? ogienTn({ stan: inst.y, druk: varying(iC.z, 'vTnPozar').setInterpolation('flat'), p: pL, gora: szyby ? float(0.0) : normalWorld.z, ziarno: inst.x, czas: uCzasTn }) : null;
+  if (szyby) {
+    const s = materialSzybMiasta(U, { rola: dane.x, ziarno: inst.x, stan: inst.y, par, uv: t1, z: pL.z, linia, druk: DR, pozar: PO });
+    s.positionNode = positionNode;
+    _cache.set(klucz, s);
+    return s;
+  }
 
   // — wszystko na powierzchni: barwa (rgb), szorstkość, metaliczność, gładkość (szyby — odbicie nieba), emisja nocy (rgb), emisja dnia
   // (udział). Zwykła funkcja wołana WEWNĄTRZ każdego Fn (Fn TSL zwraca węzeł, nie obiekt) — kompilator scala powtórzone wyrażenia.
@@ -209,7 +234,7 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const mOkl = jest('okladzina').toVar(), mWn = jest('wneka').toVar(), mGr = jest('grafit').toVar(), mZl = jest('zloto').toVar();
     const mOk = jest('okno').toVar(), mKl = jest('okno-klatka').toVar(), mDach = jest('dach').toVar(), mNaw = jest('nawierzchnia').toVar();
     const mUrz = jest('urzadzenia').toVar(), mMeb = jest('meble').toVar(), mPv = jest('panel-pv').toVar(), mSw = jest('swiatlo').toVar();
-    const mSz = jest('szklo').toVar(), mDrz = jest('drzwi').toVar(), mSwl = jest('swietlik').toVar(), mZiel = jest('zielen').toVar();
+    const mSz = jest('szklo').toVar(), mDrz = jest('drzwi').toVar(), mSwl = jest('swietlik').add(jest('szyba')).toVar(), mZiel = jest('zielen').toVar();
     // okno biura (rola 23, § 9a): szkło i rama jak okno, nocą świeci prawie całe piętro (bez zasłon), równe światło sufitowe
     const mBi = jest('okno-biuro').toVar();
     const mOkna = mOk.add(mKl).add(mBi).toVar();
@@ -261,7 +286,9 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const albOkna = mix(szyba, barwa, kr);
     // noc: lokal świeci z haszu (id, ziarno egzemplarza); barwa światła z haszu lokalu; jaśniej pod sufitem, plama lampy, pas mebli
     const udzial = mix(float(WYGLAD_TN.udzial[0]), float(WYGLAD_TN.udzial[1]), hasz31(vec3(ziarno.mul(97.0), 4.4, 1.3)));
-    const pali = step(hasz31(vec3(id, ziarno.mul(61.0), 2.2)), udzial).mul(step(0.5, id)).toVar();
+    // znani mieszkańcy (`oknaDomu`): wzór świeci wszędzie, a o tym, czyje okna naprawdę, decyduje `swoj` w `emisja`
+    const D_ = iC ? oknaDomu(inst.w, ziarno) : null, dany = D_ ? D_.dany : float(0.0);
+    const pali = max(step(hasz31(vec3(id, ziarno.mul(61.0), 2.2)), udzial), dany).mul(step(0.5, id)).toVar();
     const swCiepl = mix(vec3(1.0, 0.58, 0.26), vec3(1.0, 0.83, 0.60), smoothstep(0.0, 0.7, h2));
     const swiatloOkna = mix(swCiepl, vec3(0.82, 0.93, 1.0), step(0.86, h2)).toVar();
     const sufit = smoothstep(0.12, 0.95, v);
@@ -315,17 +342,21 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     // — wnęka: ciepła poświata lampy sufitu loggii — v2: par.x = 2 (generator zapalił lampę), v1: par.x = 1 (lampa może być) —
     //   zapalona w części loggii z haszu komórki 6 × 6 × 3,3 m i ziarna egzemplarza (udział jak okien)
     const komorka = vec3(floor(pL.x.div(6.0)), floor(pL.y.div(6.0)), floor(pL.z.div(3.3)));
-    const loggiaPali = step(hasz31(komorka.add(vec3(ziarno.mul(43.0), 1.1, 0.0))), udzial).toVar();
+    const loggiaPali = max(step(hasz31(komorka.add(vec3(ziarno.mul(43.0), 1.1, 0.0))), udzial), dany).toVar();
     const wnekaPali = max(step(1.5, par.x), step(0.5, par.x).mul(loggiaPali));
-    const emWneki = barwa.mul(vec3(3.0, 2.1, 1.25)).mul(wnekaPali).mul(0.55);
+    // lampy sufitu na ścianie arkady i loggii (`wnetrzaOkien.tsl.js`): jedna barwa na całej ścianie wyglądała jak kartka
+    const emWneki = barwa.mul(vec3(3.0, 2.1, 1.25)).mul(wnekaPali).mul(swiatloWneki({ t0, z: pL.z, parter: step(1.5, par.x).mul(step(pL.z, 4.4)), fw: max(fwidth(t0.x), fwidth(t0.y)) }));
     // wnętrze zapalonej loggii (podłoga, meble): światło lampy sufitu ∝ barwa powierzchni
     const emWnetrza = barwa.mul(vec3(1.0, 0.74, 0.44)).mul(wewn.mul(loggiaPali)).mul(0.5);
 
     // — HANDEL (§ 9): tanie składowe w maskach (barwa, połysk, udział dnia); treść świecąca — `emisjaHandlu` w bloku `If`
     const mEk = jest('ekran').toVar(), mSzy = jest('szyld').toVar(), mWit = jest('witryna').toVar();
+    // widownia stadionu siedzi w roli ekranu jako rodzaj 4 i 5: zwykła powierzchnia z ludźmi, nie świecący ekran
+    const mTry = mEk.mul(step(POLE.trybuna - 0.5, par.z)).mul(step(par.z, POLE.plyta + 0.5)).toVar();
+    mEk.subAssign(mTry);
     const mNeon = step(17.5, rola).mul(step(rola, 21.5)).toVar();
     // handel = role 16–23 (przemysł 24–30 ma własne składowe niżej)
-    const mH = step(15.5, rola).mul(step(rola, 23.5)).toVar();
+    const mH = step(15.5, rola).mul(step(rola, 23.5)).mul(float(1.0).sub(mTry)).toVar();
     const nk = (i) => step(abs(rola.sub(18 + i)), 0.5);
     const neonKol = vec3(...HANDEL_TN.barwy[0]).mul(nk(0)).add(vec3(...HANDEL_TN.barwy[1]).mul(nk(1))).add(vec3(...HANDEL_TN.barwy[2]).mul(nk(2)))
       .add(vec3(...HANDEL_TN.barwy[3]).mul(nk(3))).toVar();
@@ -419,7 +450,7 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     sz.assign(mix(sz, 0.35, mSw));
     sz.assign(mix(sz, 0.08, mSz));
     sz.assign(mix(sz, 0.85, mZiel));
-    sz.assign(mix(sz, 0.10, mEk.add(mWit))); sz.assign(mix(sz, 0.40, mSzy)); sz.assign(mix(sz, 0.28, mNeon));
+    sz.assign(mix(sz, 0.10, mEk.add(mWit))); sz.assign(mix(sz, 0.40, mSzy)); sz.assign(mix(sz, 0.28, mNeon)); sz.assign(mix(sz, 0.92, mTry));
     sz.assign(mix(sz, 0.9, mZar)); sz.assign(mix(sz, 0.35, mLo)); sz.assign(mix(sz, 0.75, mTas)); sz.assign(mix(sz, mix(0.06, 0.45, krH), mSzh));
     sz.assign(mix(sz, 0.6, farba.mul(mPas)));
     const met = mGr.mul(0.35).add(mZl.mul(0.55)).add(mUrz.mul(0.6)).add(mPv.mul(ramaPv).mul(0.8)).add(mDrz.mul(float(1.0).sub(szybaD)).mul(0.4));
@@ -434,20 +465,36 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const emZl = vec3(1.0, 0.66, 0.26).mul(1.5).mul(mZl);
     em.addAssign(emSwiatla.mul(mSw)); em.addAssign(emWneki.mul(mWn)); em.addAssign(emWnetrza.mul(float(1.0).sub(mWn)));
     em.addAssign(emZar.mul(mZar)); em.addAssign(emLampy.mul(mLo)); em.addAssign(emSzh.mul(mSzh)); em.addAssign(emPlamy.mul(mPla));
+    // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
+    const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
+    const swoj = D_ ? mix(D_.ktos, D_.zajety(id), lokalu) : float(1.0);
     const D = HANDEL_TN.dzien;
     dzien.assign(mOkna.add(mDrz).add(mSwl).mul(WYGLAD_TN.oknaDzien).add(mSw.mul(par.y)).add(max(mWn, wewn).mul(0.35))
       .add(mEk.mul(D.ekran)).add(mSzy.mul(D.szyld)).add(mNeon.mul(D.neon)).add(mWit.mul(D.witryna))
       .add(mZar).add(mLo.mul(PRZEMYSL_TN.lampa.dzien)));
-    return { alb, sz, met, gl: clamp(gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno,
+    // próba prądu zapala całe okno naraz: liczy się dół tafli, nie wysokość piksela
+    return { alb, sz, met, gl: clamp(gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, lokalu, swoj, spod: pL.z.sub(y.mul(mOkna)),
+      okno: { m: mOk.mul(pali), em: emOkna, kr, zaslony: max(tkan, firanka.mul(0.55)), sw: swiatloOkna, id, W, H, u, v },
       handel: { mH, mEk, mSzy, mNeon, mWit, rola, id, u, v, W, H, tryb: par.z, jasnosc: par.y, neonKol, kolSzyld, flaga } };
   };
 
   const stan = inst.y;
   const uszk = step(0.5, stan).mul(step(stan, 1.5));
-  const zniszcz = step(1.5, stan);
+  const zniszcz = step(1.5, stan).mul(step(stan, 4.0));
   // AO z wierzchołka, osmalenie (uszkodzony) i spalenie (zniszczony) — jak `materialCcg`
-  const powierzchnia = Fn(() => {
+  // nierówności, płyty, metal i ślady użytkowania (`fakturaTn.js`): trzy miejsca, w których dokłada się do wyniku
+  const faktura = fakturaTn({ R, rola: dane.x, ziarno: inst.x, par, pL, uv: t0, ao: kol.a });
+  const powierzchnia = faktura.powierzchnia(Fn(() => {
     const W_ = wynik();
+    // WIDOWNIA (`stadionTn.js`): ludzie na trybunach i na płycie; pochodne przed gałęzią, liczenie tylko na jej pikselach
+    const poleW = ramaPolaTn(t1, pL);
+    tlumTn.assign(vec3(0.0));
+    If(W_.mTry.greaterThan(0.5), () => {
+      const s = scenaTn(stanB);
+      const w = widowniaTn({ u: W_.handel.u, v: W_.handel.v, W: max(par.x, 1.0), H: max(par.y, 1.0), plyta: step(POLE.plyta - 0.5, par.z), rama: poleW, slad: poleW.slad.mul(vec2(par.x, par.y)),
+        ziarno: W_.ziarno, scena: s.scena, frekwencja: s.frekwencja, czas: uCzasTn });
+      W_.alb.assign(w.barwa); tlumTn.assign(w.noc);
+    });
     // AO z wierzchołków dużych ścian jest rozmyte po całej ścianie: na połaciach (dach, płyty) słabiej niż na ścianach
     const wagaAO = mix(float(WYGLAD_TN.wagaAO), float(WYGLAD_TN.wagaAODach), step(0.7, abs(normalWorld.z)));
     const baza = W_.alb.mul(mix(1.0, W_.ao, wagaAO)).toVar();
@@ -455,10 +502,11 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const plamaSadzy = smoothstep(0.5, 0.68, sadza).mul(uszk);
     const osmalona = baza.mul(0.74).mul(mix(1.0, 0.28, plamaSadzy));
     const spalona = mix(vec3(0.05, 0.045, 0.04), baza.mul(0.16), 0.35).mul(float(0.65).add(sadza.mul(0.7)));
-    return vec4(mix(mix(baza, osmalona, uszk), spalona, zniszcz), clamp(mix(W_.sz, 0.95, max(plamaSadzy, zniszcz)), 0.04, 1.0));
-  })().toVar('tnPowierzchnia');
+    const koncowa = mix(mix(baza, osmalona, uszk), spalona, zniszcz), brudna = max(plamaSadzy, zniszcz);
+    return vec4(PO ? sadzaNa(koncowa, PO.sadza) : koncowa, clamp(mix(W_.sz, 0.95, PO ? max(brudna, PO.sadza) : brudna), 0.04, 1.0));
+  })());
 
-  const metal = Fn(() => wynik().met)();
+  const metal = faktura.metal(Fn(() => wynik().met)());
   /**
    * TREŚĆ HANDLU (emisja nocna; za dnia × udział roli): ekran — fale w barwach reklam i piktogramy (pasmo płynie, plakat —
    * jeden duży znak, fryz — rząd znaków), zmiana treści co 7–12 s z przygaśnięciem; szyld — piktogram na płytce w barwie
@@ -517,6 +565,10 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const kolIk = paleta(hk.add(0.13));
     // znak: kreska w barwie znaku nałożona na tło (mix), poświata i jasne jądro — bez wybielania całej kreski
     const ekran = mix(tloE, kolIk.mul(1.35), kres.mul(pokaz)).add(kolIk.mul(posw).mul(0.35).mul(pokaz)).add(BIEL.mul(jadro).mul(0.35).mul(pokaz)).mul(przej);
+    // ekrany stadionu (rodzaje 6–9): treść z wydarzenia
+    const ekranS = vec3(0.0).toVar();
+    ekranS.assign(ekran);
+    If(rodzaj.greaterThan(5.5), () => { const s = scenaTn(stanB); ekranS.assign(ekranStadionuTn({ X, Y, W, H, rodzaj, scena: s.scena, czas: T, s1, aa })); });
     const kolo = step(abs(tryb.sub(1.0)), 0.5);
     const wKole = mix(float(1.0), step(length(vec2(u.sub(0.5).mul(W), v.sub(0.5).mul(H))), min(W, H).mul(0.5)), kolo);
     // znak szyldu w barwie z haszu szyldu (stała na płytce i w czasie), inna niż płytka
@@ -603,15 +655,15 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const sufitBlask = smoothstep(0.0, 1.0, hy.div(H)).mul(0.25).add(0.85);
     const witryna = powierzchniaW.mul(swW).mul(glebia).mul(sufitBlask).add(plamy.mul(wKl).mul(naZ.add(naY.mul(0.6))));
     const N_ = HANDEL_TN.noc;
-    return ekran.mul(N_.ekran).mul(mEk).add(szyld.mul(N_.szyld).mul(mSzy)).add(neon.mul(N_.neon).mul(mNeon)).add(witryna.mul(N_.witryna).mul(mWit));
+    return ekranS.mul(N_.ekran).mul(mEk).add(szyld.mul(N_.szyld).mul(mSzy)).add(neon.mul(N_.neon).mul(mNeon)).add(witryna.mul(N_.witryna).mul(mWit));
   };
   // emisja WŁASNA (okna, lampy, neony, ekrany, witryny) — osobno dla sufitu wyjścia (`outputNode`): po suficie dokłada się w całości
   const swiatlaTn = property('vec3', 'tnSwiatla');
   const emisja = Fn(() => {
     const W_ = wynik();
-    // druk: pochodna wysokości (szerokość pasa linii najmniej ~1,5 px) przed blokiem `If` handlu (pułapki 15 i 29)
+    // druk: piksel w metrach (szerokość pasa linii najmniej ~1,5 px) przed blokiem `If` handlu (pułapki 15 i 29)
     const fwZ = float(0.0).toVar();
-    if (DR) fwZ.assign(fwidth(pL.z));
+    if (DR) fwZ.assign(max(fwidth(pL.x), max(fwidth(pL.y), fwidth(pL.z))));
     // treść handlu tylko na pikselach ról handlu (blok `If`): pochodne UV modułu i rama tafli (kierunki u, v w świecie,
     // normalna, kierunek patrzenia) PRZED nim — pułapki 15 i 29; pochodne y TSL z minusem (pułapka 26) skracają się w ilorazach
     const aaH = vec2(0.0).toVar();
@@ -635,10 +687,17 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     waskZl.assign(clamp(float(0.35).div(max(min(length(kierU), length(kierV)), 0.001)), 0.1, 1.0));
     const emH = vec3(0.0).toVar();
     If(W_.handel.mH.greaterThan(0.5), () => { emH.assign(emisjaHandlu(W_.handel, aaH, W_.ziarno, { T: ramaT, B: ramaB, N: ramaN, V: ramaV, szerV })); });
+    // pokój za szybą zamiast gładkiej plamy: zasłona i roleta zostają, firanka go rozmywa
+    const O_ = W_.okno, emPokoju = vec3(0.0).toVar(), wPokoju = O_.m.toVar();
+    If(wPokoju.greaterThan(0.5), () => {
+      const pokoj = wnetrzeOkna({ X: O_.u.mul(O_.W), Y: O_.v.mul(O_.H), W: O_.W, H: O_.H, id: O_.id, ziarno: W_.ziarno, sw: O_.sw, rama: { T: ramaT, B: ramaB, N: ramaN, V: ramaV }, pxM: max(aaH.x.mul(O_.W), aaH.y.mul(O_.H)) });
+      emPokoju.assign(mix(pokoj.mul(float(1.0).sub(O_.kr)), min(O_.em, vec3(0.85)), O_.zaslony));
+    });
     // noc pełna moc, dzień — udział roli (lampy loggii, słabe okna); uszkodzony — część lokali gaśnie, zniszczony — nic
-    const moc = mix(W_.dzien, float(1.0), U.uNoc);
+    const mocPory = mix(W_.dzien, float(1.0), zapalone(U, losZapalania(W_.okna, hasz31(vec3(floor(pL.x.add(pL.y).div(3.0)), floor(pL.z.div(3.0)), W_.ziarno.mul(83.0))), dane.y, W_.ziarno, W_.lokalu)));
+    const moc = W_.okna ? mocOkien(W_.okna, mocPory, W_.swoj, W_.spod, U.uNoc) : mocPory;
     const gasnie = uszk.mul(step(0.45, hasz31(vec3(floor(pL.x.div(3.0)), floor(pL.z.div(3.0)), W_.ziarno.mul(61.0)))));
-    const swiatla = W_.em.add(W_.emZl.mul(waskZl)).add(emH).mul(moc).mul(U.uZasilanie).mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(gasnie));
+    const swiatla = mix(W_.em, emPokoju, wPokoju).add(W_.emZl.mul(waskZl)).add(emH).add(tlumTn).mul(moc).mul(U.uZasilanie).mul(step(-0.5, inst.z)).mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(gasnie)).mul(PO ? float(1.0).sub(PO.sadza) : 1.0);   // inst.z < 0: bez prądu (`zegarBudowli`)
     // dzień: odbicie nieba (szyby) i światło nieba na ścianach — wzór z `material.js` / `materialCcg`
     const n = vec3(0.0, 0.0, 1.0).toVar();
     n.assign(normalWorld.normalize());
@@ -653,22 +712,29 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const x2 = xf.mul(xf);
     const f0 = SZKLO_CCG.f0;
     const fresnel = f0.add(float(1.0).sub(f0).mul(x2.mul(x2).mul(xf)));
-    const gladkie = W_.gl.mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(uszk.mul(0.5)));
-    const odbicie = min(niebo.mul(fresnel), vec3(SZKLO_CCG.maks)).mul(gladkie);
+    const gladkie = W_.gl.mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(uszk.mul(0.5))).mul(PO ? float(1.0).sub(PO.sadza) : 1.0);
+    // tafle z kluczem: niebo miasta, domy naprzeciwko i nocne okna, każda szyba pod trochę innym kątem (`szkloMiasta.js`)
+    const dawne = min(niebo.mul(fresnel), vec3(SZKLO_CCG.maks)).mul(float(1.0).sub(U.uNoc));
+    const odbicie = odbicieOkna(U, { dawne, R: r, rola: dane.x, uv: aaH, N: par.z, z: pL.z, fresnel, maks: SZKLO_CCG.maks, gladkie, cudze: W_.okna ? float(1.0).sub(W_.okna.dany) : null }).mul(gladkie);
     const irr = mix(mix(vec3(...NIEBO.otoczenieSciana), vec3(...NIEBO.otoczenieGora), max(n.z, 0.0)), vec3(...NIEBO.otoczenieDol), max(n.z.negate(), 0.0));
     // W budowie światło nieba jest już w mapie otoczenia. Zostaje słabe odbicie od otoczenia
     // przy ziemi, zabarwione jak horyzont. Neony i linia druku mają osobną moc.
-    const wypelnienie = A ? irr.mul(A.uHoryzont).mul(0.63) : irr;
+    const wypelnienie = (A ? irr.mul(A.uHoryzont).mul(0.63) : irr).mul(U.widokNieba ?? 1);
     const otoczenie = powierzchnia.rgb.mul(wypelnienie).mul(float(1.0).sub(gladkie.mul(0.6)));
     let sw = swiatla;
+    if (PO) {
+      // ogień za szybą świeci tylko z okien, drzwi i witryn; odbudowa szkieletu ma tę samą linię co druk
+      const rolaP = dane.x.sub(floor(dane.x.div(32.0)).mul(32.0)), otwor = [4, 5, 13, 22, 23, 28, 31].reduce((s, r) => s.add(step(abs(rolaP.sub(r)), 0.5)), float(0.0)).min(1.0);
+      sw = sw.add(blaskOkna(PO.zar.mul(otwor))).add(vec3(...J.linia).mul(PO.linia.mul(1.6)));
+    }
     if (DR) {
       // budynek w druku: bez świateł; pas linii druku (> 1 — lekki bloom) i żar świeżej warstwy (ostatnie ~1,5 s)
       const linia = DR.wBud.mul(float(1.0).sub(smoothstep(0.0, max(float(DRUK_TN.szerLinii), fwZ.mul(1.5)), DR.pod)));
-      const zarDruku = DR.wBud.mul(float(1.0).sub(smoothstep(0.0, 1.5, DR.wiek)));
-      sw = swiatla.mul(float(1.0).sub(DR.wBud)).add(vec3(...DRUK_TN.linia).mul(DRUK_TN.mocLinii).mul(linia)).add(vec3(...DRUK_TN.zar).mul(DRUK_TN.mocZaru).mul(zarDruku));
+      const zarDruku = DR.wBud.mul(float(1.0).sub(smoothstep(0.0, J.czasZaru, DR.wiek)));
+      sw = sw.mul(float(1.0).sub(DR.wBud)).add(vec3(...DRUK_TN.linia).mul(DRUK_TN.mocLinii).mul(linia)).add(vec3(...DRUK_TN.zar).mul(DRUK_TN.mocZaru).mul(zarDruku));
     }
     swiatlaTn.assign(sw);
-    return sw.add(odbicie.add(otoczenie).mul(float(1.0).sub(U.uNoc)));
+    return sw.add(odbicie).add(otoczenie.mul(float(1.0).sub(U.uNoc)));
   })();
 
   const m = new THREE.MeshStandardNodeMaterial();
@@ -678,7 +744,7 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
   if (DR) {
     // świeży materiał pod linią (stygnie do zwykłej barwy, widać warstwy druku); tył ściany budynku w druku — przekrój
     const warstwy = step(0.5, fract(pL.z.div(DRUK_TN.warstwa)));
-    const przodD = mix(powierzchnia.rgb, vec3(...DRUK_TN.swiezy), DR.swiezy.mul(0.7)).mul(float(1.0).sub(DR.swiezy.mul(warstwy).mul(0.12)));
+    const przodD = mix(powierzchnia.rgb, vec3(...DRUK_TN.swiezy), DR.swiezy.mul(0.5)).mul(float(1.0).sub(DR.swiezy.mul(warstwy).mul(0.12)));
     m.colorNode = vec4(mix(vec3(...DRUK_TN.przekroj), przodD, DR.przod), 1.0);
     // nad linią — nic (scena i cień); gotowy budynek partii w druku: tył odrzucony (jak materiał jednostronny)
     m.maskNode = mix(DR.przod, step(0.0, DR.pod), DR.wBud).greaterThan(0.5);
@@ -688,6 +754,7 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
   } else m.colorNode = vec4(powierzchnia.rgb, 1.0);
   m.roughnessNode = powierzchnia.a;
   m.metalnessNode = metal;
+  m.normalNode = faktura.normalna(normalnaTafli({ rola: dane.x, ziarno: inst.x, uv: t1, N: par.z }));
   m.emissiveNode = emisja;
   m.setupLightingModel = modelSwiatlaTn;
   m.outputNode = sufitWyjsciaTn(swiatlaTn);
@@ -700,11 +767,11 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
  * v wzdłuż wysokości, `_par` = (wysokość [m], promień wylotu [m], gęstość 0..1). Osobny materiał PRZEZROCZYSTY (bez zapisu
  * głębi, bez cienia), zbudowany RAZ (pamięć `_cache`) i rozgrzany na starcie strony (`budynki3D.js` — partia rozgrzewki
  * pary); trójkąty pary wycina z budowli `budowleTn.js` (te same atrybuty i rekordy partii — siatka pary dzieli bufor rekordów).
- * Wygląd: biel z szumem przewijanym w górę (pozycja w budowli — bez szwu u), alfa rośnie od wylotu i gaśnie do zera przy
- * v ≈ 0,8, miękkie brzegi sylwetki; dzień — światło nieba (jaśniej u góry obłoku), noc — przygaszona, podświetlona od dołu
+ * Wygląd: biel z szumem przewijanym w górę (pozycja w budowli — bez szwu u), słup rozszerza się i kołysze ku górze, alfa rośnie od
+ * wylotu i gaśnie do zera przy v ≈ 0,9, brzeg sylwetki rwie się w kłęby (krycie jak grubość pary po drodze wzroku); dzień — światło nieba (jaśniej u góry obłoku), noc — przygaszona, podświetlona od dołu
  * ciepłym światłem zakładu (bez ciemnego dymu). Budynek zniszczony (stan 2) — bez pary. Poniżej progu bloomu.
  */
-export const PARA_TN = Object.freeze({ krycie: 0.78, kryjeNoc: 0.45, wznoszenie: 1.6, skala: 0.13, dzien: [0.80, 0.81, 0.82], cien: [0.50, 0.53, 0.58], noc: [0.10, 0.105, 0.115], poswiata: [0.24, 0.16, 0.09] });
+export const PARA_TN = Object.freeze({ krycie: 0.78, kryjeNoc: 0.45, wznoszenie: 1.6, skala: 0.13, szerzej: 0.85, kolysanie: 0.3, dzien: [0.80, 0.81, 0.82], cien: [0.50, 0.53, 0.58], noc: [0.10, 0.105, 0.115], poswiata: [0.24, 0.16, 0.09] });
 export function materialTnPara(U, { giecie = true } = {}) {
   const klucz = giecie ? 'para-g' : 'para-p';
   if (_cache.has(klucz)) return _cache.get(klucz);
@@ -725,14 +792,12 @@ export function materialTnPara(U, { giecie = true } = {}) {
     const rxs = select(rx.mul(nf.x).add(ry.mul(nf.y)).lessThan(0.0), rx.negate(), rx);
     const poziom = length(vec2(nf.x, nf.y));
     const nl = vec3(rxs.mul(poziom), ry.mul(poziom), nf.z).toVar();
+    // bryła modelu to prawie walec: para rozchodzi się dopiero tutaj, im wyżej, tym szerzej; sam czubek zostaje zamknięty (i tak przezroczysty)
+    const vW = attribute('uv1', 'vec2').y.toVar(), wylot = attribute('_par', 'vec3').y;
+    const odchyl = wylot.mul(PARA_TN.kolysanie).mul(vW).mul(sin(uCzasTn.mul(0.55).sub(vW.mul(3.4)).add(iB.x.mul(40.0))));
+    p.assign(p.add(vec3(rxs, ry, 0.0).mul(wylot.mul(PARA_TN.szerzej).mul(vW).mul(float(1.0).sub(smoothstep(0.9, 1.0, vW))))).add(vec3(odchyl, odchyl.mul(0.6), 0.0)));
     if (iC) {
-      const kap = select(abs(iC.x).lessThan(KAPPA_ZERO), select(iC.x.lessThan(0.0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iC.x).toVar();
-      const yF = iC.y;
-      const a = kap.mul(p.x).toVar();
-      const sa = sin(a).toVar(), ca = cos(a).toVar(), hs = sin(a.mul(0.5)).toVar();
-      const d = p.y.sub(yF);
-      const bx = sa.div(kap).sub(sa.mul(d)).toVar();
-      const by = yF.add(hs.mul(hs).mul(2.0).div(kap)).add(ca.mul(d)).toVar();
+      const { bx, by, sa, ca } = wygnijKarta(p.x, p.y, iC.x, iC.y);      // łuk ulicy; prosto przy κ = 0 co do ułamka milimetra
       const nx = nl.x.mul(ca).sub(nl.y.mul(sa)).toVar(), ny = nl.x.mul(sa).add(nl.y.mul(ca)).toVar();
       normalLocal.assign(vec3(nx.mul(c).sub(ny.mul(s)), nx.mul(s).add(ny.mul(c)), nl.z));
       const jest = step(0.5, iC.w.sub(floor(iC.w.mul(0.5)).mul(2.0)));
@@ -758,12 +823,13 @@ export function materialTnPara(U, { giecie = true } = {}) {
     const q = pL.mul(P.skala).sub(vec3(0.0, 0.0, uCzasTn.mul(P.wznoszenie * P.skala))).add(vec3(faza, faza.mul(0.7), 0.0)).toVar();
     const n = szum3(q).mul(0.62).add(szum3(q.mul(2.3).add(vec3(5.1, 1.7, uCzasTn.mul(0.05)))).mul(0.38)).toVar();
     // krycie: rośnie od wylotu, gaśnie do zera przy v ≈ 0,8; gęstość z danych; strzępy z szumu
-    const wzdluz = smoothstep(0.0, 0.10, v).mul(float(1.0).sub(smoothstep(0.32, 0.8, v)));
+    const wzdluz = smoothstep(0.0, 0.10, v).mul(float(1.0).sub(smoothstep(0.35, 0.9, v)));
     // strzępy: u wylotu zwarty strumień, wyżej obłok rwie się na kłęby (szum przesuwa próg w górę obłoku)
-    const strzepy = smoothstep(0.2, 0.62, n.sub(v.mul(0.35)).add(0.22));
-    // miękkie brzegi sylwetki (kąt patrzenia do powierzchni) — bryła stożka nie może czytać się jak ściana
-    const nv = abs(dot(normalView.normalize(), positionViewDirection.normalize()));
-    const brzeg = smoothstep(0.08, 0.75, nv);
+    // miękkie brzegi sylwetki (kąt patrzenia do powierzchni): `nv` to grubość walca po drodze wzroku, a szum zjada brzeg tym mocniej, im jest cieńszy.
+    // Krycie pełne tuż przy krawędzi wyglądało jak ucięta szyba
+    const nv = abs(dot(normalView.normalize(), positionViewDirection.normalize())).toVar();
+    const strzepy = smoothstep(0.2, 0.62, n.sub(v.mul(0.35)).sub(float(1.0).sub(nv).mul(0.5)).add(0.3));
+    const brzeg = smoothstep(0.1, 1.0, nv);
     const zniszczony = step(1.5, inst.y);
     const a = clamp(par.z, 0.0, 1.0).mul(mix(float(P.krycie), float(P.kryjeNoc), U.uNoc)).mul(wzdluz).mul(strzepy).mul(brzeg.mul(brzeg))
       .mul(float(1.0).sub(zniszczony)).mul(wDrukuP ? float(1.0).sub(step(1e-6, abs(wDrukuP))) : float(1.0));

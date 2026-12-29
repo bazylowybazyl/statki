@@ -5,6 +5,7 @@
 // rekordu), mgła wojny, odcinanie do kadru, liczba drobin z presetu, WGSL zbudowany w Node (limity, bez NaN-owych
 // operacji) i strażnik szwu (bez Math.random, window, DOM).
 // node --test tests/warpSparks.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

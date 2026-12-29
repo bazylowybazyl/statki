@@ -2,6 +2,7 @@
 // (`wybuchyTrafien.js` — style Tempest / Yamato / Helios), kratery w gruncie (`krateryGruntu.js` — profil, pierścienie,
 // tylko na lądzie, WGSL z głębią misy), strzelanie grupami (`strzelanie.js` — spust tylko grupy w ręku, parametry broni
 // w trafieniu, krater Yamato w gruncie, wiązka Heliosa trafia od razu). Bez GPU (WGSL z NodeBuildera w Node).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

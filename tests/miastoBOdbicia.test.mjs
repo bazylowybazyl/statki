@@ -1,5 +1,6 @@
 // Odbicia miasta w lagunie, łuna podłóg na budowlach, światła wzgórz, ślady łodzi i piana u stóp wodospadów (Palma Nova, etap 2), bez karty:
 // mapa sylwet wobec prawdziwych modeli, promień odbity i łuna policzone prawdziwym WGSL przełożonym na JS, miejsca lamp i piany w planie.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

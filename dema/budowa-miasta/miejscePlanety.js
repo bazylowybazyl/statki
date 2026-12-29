@@ -276,7 +276,7 @@ export function srodekMiasta(cover, n, cellM, { suchy = MIEJSCE.suchy, szukaj = 
  *    (dwuliniowo z udziałów), polana wokół cytadeli, drzewostan z roślinności miejsca, wiek z szumu.
  */
 export function mapaWMiescie(mapa, srodek, { typLasu = 0.4, cytadela = { x: 0, y: 0 }, ziarno = 0 } = {}) {
-  const { n, cellM, cover, height } = mapa;
+  const { n, cellM, cover, height, pokrycie: raster } = mapa;
   const L = n * cellM;
   const x0 = -srodek.mx, yG = srodek.my;
   const h0 = height ? probkaH(height, n, srodek.mx / cellM - 0.5, srodek.my / cellM - 0.5) : 0;
@@ -307,7 +307,9 @@ export function mapaWMiescie(mapa, srodek, { typLasu = 0.4, cytadela = { x: 0, y
     for (let k = 0; k < 4; k++) {
       const xx = Math.min(n - 1, Math.max(0, ix + (k & 1))), yy = Math.min(n - 1, Math.max(0, iy + (k >> 1)));
       const w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fy : 1 - fy);
-      s += w * (MIEJSCE.las[cover[yy * n + xx]] ?? 0);
+      // Po locie mamy ciągłe zwarcie lasu z planety, bez zaokrąglania do klas.
+      const i = yy * n + xx;
+      s += w * (raster ? raster[4 * i + 1] / 255 : (MIEJSCE.las[cover[i]] ?? 0));
     }
     return s;
   }

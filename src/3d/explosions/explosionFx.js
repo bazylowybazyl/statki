@@ -41,7 +41,7 @@ import { gasBlackbodyCpu } from '../gas/gasCommon.js';
 import { fxNoise } from '../fx/noise.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
-import { K } from '../weapons/gpuFx.js';
+import { K, FX_LAYER_Z } from '../weapons/gpuFx.js';
 import { SparkSystem3D } from '../sparkSystem3D.js';
 import { SMOKE_KIND } from '../rockets/palette.js';
 import { GlowSprites } from '../rockets/glow.js';
@@ -413,7 +413,7 @@ export class ExplosionFx {
     this.bN = 0;
     this.bX = new Float64Array(BLAST_CAP);
     this.bY = new Float64Array(BLAST_CAP);
-    this.bZ = new Float64Array(BLAST_CAP);      // wysokość zdarzenia (opcja `z`)
+    this.bZ = new Float64Array(BLAST_CAP);      // wysokość źródła światła w siatce
     this.bT0 = new Float64Array(BLAST_CAP);
     this.bD = new Float32Array(BLAST_CAP * BF);
     // Wybuchy wtórne (kolejka).
@@ -438,7 +438,8 @@ export class ExplosionFx {
     this._trailOpts = { delay: 0, drag: 1.1, gravity: 0, fuel: 30, temp: 28, smoke: 16, shrink: 0.45, velBlend: 14, tau: 0 };
     this._fireOpts = { delay: 0, fuel: 3, temp: 3, smoke: 1.5, radial: 0, up: [0, 0, 1], lift: 0, velBlend: 6, flicker: 0.55, keep: 1.0 };
     this._jetOpts = { delay: 0, fuel: 0, temp: 0, smoke: 6, radial: 0, velBlend: 30, noise: 0.35, tau: 0.5, flicker: 0.3, grow: 1.3, rampIn: 0.04, rampOut: 0.25, velTau: -1 };
-    this._acqOpts = { size: 1, life: 6, carrier: [0, 0, 0], tint: null, now: 0, reuse: false, tag: 0, priority: 0, host: 0, tier: 0, k: 1 };
+    this._optVz = 0; this._optOpor = 0;
+    this._acqOpts = { size: 1, life: 6, carrier: [0, 0, 0], opor: 0, tint: null, now: 0, reuse: false, tag: 0, priority: 0, host: 0, tier: 0, k: 1 };
     this._carrier = { x: 0, y: 0, z: 0, vx: 0, vy: 0, clock: CLOCK_SIM, t0: 0 };
     // Domeny WYSTRZAŁÓW (MUZZLE_TAG): właściciel (encja strzelca) per slot, opcje acquire, wynik dla WeaponFx (bez alokacji).
     this._mzOwner = new Array(this.grid.S).fill(null);
@@ -534,6 +535,7 @@ export class ExplosionFx {
     //                  kadłuba — src/game/fuelTank.js); bez osi — strumienie w losowych kierunkach;
     //   jetVelTau    — zanik narzucenia prędkości strumieni [s] (dłuższy = strumień bije przez całe życie);
     //   tint [r,g,b] — barwa dymu NOWEJ domeny (detonacja rdzenia: barwa plazmy frakcji);
+    //   przyZrodle   — błysk, światło i cząstki na wysokości zdarzenia wewnątrz okrętu.
     //   gasOnly      — sama kula ognia i dym z gazu (bez błysku, świateł, fali, iskier, odłamków, smug i wtórnych —
     //                  daje je własny obraz wołającego, np. reactorBlast); bez domeny gazu — nic.
     const ax = Number(opts?.axisX) || 0, ay = Number(opts?.axisY) || 0;
@@ -560,18 +562,22 @@ export class ExplosionFx {
       if (tk.x !== 0 || tk.y !== 0) { x -= tk.x * zEv; y += tk.y * zEv; zEv = 0; }   // scena (x, −y): −tk · z
     }
     this._optZ = zEv;
+    //   vz, opor     — wrak spadający na planetę: pionowa prędkość gazu [j./s] i jego hamowanie w powietrzu [1/s]. Bez nich kłąb
+    //                  leciał ze stałą prędkością w poziomie i wyprzedzał wrak. Profil `powietrze` (bez odłamków i wtórnych).
+    this._optVz = Number(opts?.vz) || 0;
+    this._optOpor = Math.max(0, Number(opts?.opor) || 0);
     let ok = false;
     try {
-      ok = this._spawn(x, y, size, prof, Number(vx) || 0, Number(vy) || 0, -1, 1);
+      ok = this._spawn(x, y, size, prof, Number(vx) || 0, Number(vy) || 0, -1, 1, !!opts?.przyZrodle);
     } finally {
       this._optAxis = false; this._optJetTau = -1; this._optTint = null; this._optGasOnly = false; this._optHost = 0;
-      this._optZ = 0;
+      this._optZ = 0; this._optVz = 0; this._optOpor = 0;
     }
     this.stats.spawnMs = performance.now() - t0;
     return ok;
   }
 
-  _spawn(x, y, size, prof, cx, cy, forceSlot, power) {
+  _spawn(x, y, size, prof, cx, cy, forceSlot, power, przyZrodle = false) {
     const R = fireRadius(size, prof);
     const T = this.tune;
     // Kadr i skala na ekranie w miejscu wybuchu (ostatnia klatka efektów).
@@ -617,7 +623,9 @@ export class ExplosionFx {
     else this.stats.off++;
     const seed = fxRandom.next();
     // Sam gaz: rekord bez błysku, świateł, fali i gorącego powietrza (daje je obraz wołającego).
-    const b = this._record(x, y, R, size, lod, slot, cx, cy, prof, seed, gasOnly ? 0 : power);
+    // Wewnątrz kadłuba błysk, ogień cząstek i światło mają ten sam punkt w 3D.
+    const zLampy = przyZrodle ? this._optZ : this._optZ + 70 + R * 0.25;
+    const b = this._record(x, y, R, size, lod, slot, cx, cy, prof, seed, gasOnly ? 0 : power, zLampy);
     if (lod === LOD_OFF) return true;
     if (gasOnly) {
       this._setCarrier(cx, cy);
@@ -626,7 +634,8 @@ export class ExplosionFx {
     }
     this._setCarrier(cx, cy);
     try {
-      if (T.flash) this._flash(x, y, R, prof, power, cx, cy);
+      if (przyZrodle) ActiveCarrier.z = this._optZ - FX_LAYER_Z;
+      if (T.flash) this._flash(x, y, R, prof, power, cx, cy, przyZrodle ? this._optZ : 60);
       if (lod === LOD_GAS) this._gasRecipe(slot, x, y, R, prof, power, cx, cy);
       else this._particleRecipe(x, y, R, size, prof, power, cx, cy);
       if (T.sparks) this._sparks(x, y, R, size, prof, power, cx, cy);
@@ -714,14 +723,14 @@ export class ExplosionFx {
     return Math.max(1e-4, Number(core.activeCam1?.zoom) || 1) * (Number(core.pxScale) || 1);
   }
 
-  _record(x, y, R, size, lod, slot, cx, cy, prof, seed, power) {
+  _record(x, y, R, size, lod, slot, cx, cy, prof, seed, power, zLampy) {
     let i = this.bN;
     if (i >= BLAST_CAP) {
       let oldest = 0;
       for (let k = 1; k < this.bN; k++) if (this.bT0[k] < this.bT0[oldest]) oldest = k;
       i = oldest;
     } else this.bN++;
-    this.bX[i] = x; this.bY[i] = y; this.bZ[i] = this._optZ; this.bT0[i] = this.time;
+    this.bX[i] = x; this.bY[i] = y; this.bZ[i] = zLampy; this.bT0[i] = this.time;
     const o = i * BF, D = this.bD;
     D[o] = R; D[o + 1] = size; D[o + 2] = lod; D[o + 3] = slot; D[o + 4] = cx; D[o + 5] = cy;
     D[o + 6] = prof.flash * power; D[o + 7] = prof.light * power; D[o + 8] = prof.shock * power; D[o + 9] = prof.haze * power;
@@ -772,8 +781,8 @@ export class ExplosionFx {
       if (!this._ballFits(s, sx, sy, R, rk)) continue;
       // inna wysokość zdarzenia (opcja `z`: rozpad stacji 3D pod płaszczyzną gry) — kula nie trafiłaby w pudło domeny
       if (Math.abs((Number(s.cz) || 0) - this._optZ) > R) continue;
-      const dvx = s.vx - cx, dvy = s.vy + cy;
-      if (dvx * dvx + dvy * dvy > 3600) continue;
+      const dvx = s.vx - cx, dvy = s.vy + cy, dvz = s.vz - this._optVz;
+      if (dvx * dvx + dvy * dvy + dvz * dvz > 3600) continue;
       const dx = sx - s.cx, dy = sy - s.cy;
       const d = dx * dx + dy * dy;
       if (d < bestD) { bestD = d; best = i; }
@@ -869,7 +878,8 @@ export class ExplosionFx {
     A.k = ps.n / T.domainScale / GAS_CELLS_PER_R_REF;
     A.size = R * T.domainScale;
     A.life = T.domainLife;
-    A.carrier[0] = cx; A.carrier[1] = -cy; A.carrier[2] = 0;
+    A.carrier[0] = cx; A.carrier[1] = -cy; A.carrier[2] = this._optVz;
+    A.opor = this._optOpor;
     A.tint = this._optTint;
     A.host = this._optHost;
     A.now = now;
@@ -1401,12 +1411,11 @@ export class ExplosionFx {
   // Błysk (rdzeń + poświata) — kwady zwrócone do kamery; jasność w paśmie HDR: mały biały rdzeń nad progiem,
   // krótko, poświata pod progiem (inaczej bloom zalewa kadr).
   // Błysk jedzie z nośnikiem wybuchu (cx, cy — świat gry; scena: y odwrócone) — przy wraku 250 j/s rozjeżdżał się o ~70 j.
-  _flash(x, y, R, prof, P, cx = 0, cy = 0) {
+  _flash(x, y, R, prof, P, cx, cy, z) {
     const k = prof.flash * P * this.tune.flashGain;
     if (!(k > 0)) return;
-    // z 60 — warstwa (pass FG, nad bryłami); z obrazu — wysokość zdarzenia (płaszczyzna gry albo opcja `z`): w kamerze
-    // pochylonej błysk leży w kadrze na środku kuli ognia, nie 0,64 · 60 j. nad nim (GasFlashes, tiltLayerShift)
-    this.flashes.add(x, -y, 60, R * 0.95, Math.min(1.25, k), 0.24 + 0.08 * k, cx, -cy, this._optZ);
+    // Warstwa FG na z = 60 lub rzeczywista wysokość modułu w perspektywie.
+    this.flashes.add(x, -y, z, R * 0.95, Math.min(1.25, k), 0.24 + 0.08 * k, cx, -cy, this._optZ);
   }
 
   _sparks(x, y, R, size, prof, P, cx, cy) {
@@ -1655,7 +1664,7 @@ export class ExplosionFx {
       // dym oświetla emisja i blask z objętości światła), w cudzym dymie i na kadłubach — normalnie (0 = bez domeny).
       const slot = D[o + 3];
       const owner = slot >= 0 ? GAS_LIGHT_OWNER_BASE + slot : 0;
-      if (grid.addWorld(x, y, 70 + R * 0.25 + this.bZ[i], range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
+      if (grid.addWorld(x, y, this.bZ[i], range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
     }
     this.stats.lights = n;
   }

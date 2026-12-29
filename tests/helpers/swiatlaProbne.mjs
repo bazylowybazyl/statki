@@ -1,4 +1,5 @@
 // Dane próbne świateł okrętów (testy części OBRAZ): rekordy lamp bez modułu opraw, kamera, atrapa świata okrętów i WGSL rysunku liczony w Node.
+import './bezKarty.mjs';
 import * as THREE from 'three/webgpu';
 import { storage } from 'three/tsl';
 import { KROK_REKORDU, POLE, RODZAJ, CIEN } from '../../src/3d/swiatlaOkretow/styk.js';

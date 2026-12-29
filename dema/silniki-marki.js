@@ -12,6 +12,7 @@
 // Konsola: window.__silniki (ustaw, przewin, stan).
 
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';

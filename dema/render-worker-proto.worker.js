@@ -14,6 +14,7 @@
 // rogu obrazu 3D: kod paskowy (24 bity, wiersz 0–11 px) i cyfry siedmiosegmentowe — odczytuje je skrypt pomiaru ze
 // zrzutu CDP.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import {
   Fn, If, Loop, uniform, uniformArray, texture, uv, float, int, vec2, vec3, vec4, attribute, positionLocal, positionGeometry,
   positionWorld, normalLocal, screenCoordinate, floor, fract, mod, exp2, step, mix, clamp, length, normalize, sin, dot,
@@ -127,7 +128,7 @@ export class Proto3D {
     if (!gpu) throw new Error('brak navigator.gpu');
     const adapter = await gpu.requestAdapter();
     if (!adapter) throw new Error('brak adaptera WebGPU');
-    const renderer = new THREE.WebGPURenderer({ canvas, alpha: false, antialias: false, trackTimestamp: true });
+    const renderer = new THREE.WebGPURenderer({ canvas, alpha: false, antialias: false, znacznikiCzasu: true });
     renderer._getFallback = null; // jak Core3D: bez zapasowego WebGL2
     await renderer.init();
     if (renderer.backend?.isWebGPUBackend !== true) throw new Error('backend nie jest WebGPU');

@@ -23,7 +23,7 @@ export function utworzPlotnoRadaru(rodzic, widok, haki) {
   Object.assign(el.style, { position: 'absolute', clipPath: CIECIE, pointerEvents: 'auto', touchAction: 'none', cursor: 'default' });
   rodzic.appendChild(el);
   const ctx = el.getContext('2d'), miary = new Map(), punkt = { x: 0, y: 0 };
-  let nad = false, font = '', s0 = 0, d0 = 0, w0 = 0, h0 = 0;
+  let nad = false, font = '', s0 = 0, d0 = 0, x0 = 0, y0 = 0;
   /** Szerokość napisu [px], pamiętana — zapas miejsca na napisy liczy się w każdej klatce. */
   widok.we.kadr.mierz = (tekst) => {
     let w = miary.get(tekst);
@@ -31,14 +31,15 @@ export function utworzPlotnoRadaru(rodzic, widok, haki) {
     return w;
   };
 
-  /** Miejsce z okna W × H [px CSS], skali pasa i gęstości ekranu (porównanie liczb — tanie w klatce). */
-  function rozmiar(W, H, s, d) {
-    if (s === s0 && d === d0 && W === w0 && H === h0) return;
-    s0 = s; d0 = d; w0 = W; h0 = H;
+  /** Miejsce: środek dolnej krawędzi szyby (sx, sy) [px CSS], skala wieżyczki i gęstość ekranu (porównanie liczb — tanie w klatce). */
+  function rozmiar(sx, sy, s, d) {
+    if (s === s0 && d === d0 && sx === x0 && sy === y0) return;
+    const inny = s !== s0 || d !== d0; s0 = s; d0 = d; x0 = sx; y0 = sy;
+    el.style.left = `${Math.round((sx - SZYBA.szer / 2 * s) * d) / d}px`; el.style.top = `${Math.round((sy - SZYBA.wys * s) * d) / d}px`;
+    if (!inny) return;
     const bw = Math.max(8, Math.round(SZYBA.szer * s * d)), bh = Math.max(8, Math.round(SZYBA.wys * s * d));
     if (el.width !== bw || el.height !== bh) { el.width = bw; el.height = bh; }
     el.style.width = `${bw / d}px`; el.style.height = `${bh / d}px`;
-    el.style.left = `${Math.round((W / 2 - SZYBA.szer / 2 * s) * d) / d}px`; el.style.top = `${Math.round((H - SZYBA.wys * s) * d) / d}px`;
     widok.ustawKadr(bw, bh, d);
     font = pismo(widok.we.kadr.czcionka); miary.clear();
   }

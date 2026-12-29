@@ -1,6 +1,7 @@
 // Powierzchnia księżyców (src/3d/moonSurface.tsl.js): MeshStandardNodeMaterial + światła nocne z mapy nocy
 // zapalane z zapadaniem zmroku. WGSL budowany w Node (WGSLNodeBuilder bez GPU, jak tests/planet3dTSL.test.mjs).
 // node --test tests/moonSurface.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -81,7 +82,7 @@ test('WGSL: mapa nocy, normalne, maska słońca w emisji i w świetle słońca',
   assert.match(fragment, /smoothstep\( -0\.1, 0\.06,/, 'zmrok jak miasta planet');
   assert.match(fragment, /smoothstep\( 0\.006, 0\.025,/, 'próg świateł');
   // maska słońca: emisja (zaćmienie zapala światła) i człon słońca (hak 'direct')
-  const maska = (fragment.match(/fragCoord\.xy \/ object\.nodeUniform\d+/g) || []).length;
+  const maska = (fragment.match(/fragCoord\.xy \/ (?:object|render)\.nodeUniform\d+/g) || []).length;
   assert.ok(maska >= 2, `odczyty maski słońca po pikselu (emisja + światło słońca): ${maska}`);
   const bez = buildWGSL(moon(false)).fragment;
   assert.ok(bez.length < fragment.length, 'bez maski słońca krótszy shader');
@@ -117,7 +118,7 @@ test('kierunek do Słońca per księżyc, normalizowany; słońce gry w płaszcz
   const sun = fragment.match(/normalize\( \( render\.cameraViewMatrix \* vec4<f32>\( object\.(nodeUniform\d+), 0\.0 \) \)\.xyz \)/);
   assert.ok(sun, 'kierunek słońca gry z uniformu per obiekt');
   assert.match(fragment, new RegExp(`dot\\( normalWorldGeometry, object\\.${sun[1]} \\)`), 'zmrok świateł nocnych z tego samego kierunku');
-  assert.equal((fragment.match(/D_GGX\(/g) || []).length, 2, 'dwa światła kierunkowe w modelu (słońce i wypełnienie)');
+  assert.equal((fragment.match(/directSpecular = \( directSpecular \+/g) || []).length, 2, 'dwa światła kierunkowe w modelu (słońce i wypełnienie)');
   // noc czarna jak na planetach: otoczenie i pozostałe światła sceny × moonLightTune.other
   const k = fragment.match(/indirectDiffuse \* vec3<f32>\( object\.(nodeUniform\d+) \)/);
   assert.ok(k, 'otoczenie przygaszone');

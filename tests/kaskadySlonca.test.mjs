@@ -1,5 +1,6 @@
 // Kaskady cienia Słońca (`src/game/slonce/kaskady.js`, `src/3d/slonce/kaskadySlonca.js`) i cienie portu ringu (`cienPortu21.js`) bez karty:
 // harmonogram okien, prawdziwy WGSL kernela i odczytu na znanej bryle, pipeline'y w locie, cień dachu tarasu, materiały ringu.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

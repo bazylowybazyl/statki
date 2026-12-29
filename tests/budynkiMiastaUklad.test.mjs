@@ -1,6 +1,7 @@
 // Układ miasta z brył (dema/budynki-miasta/uklad.js, krok 3a): deterministyczny, budynki poza polem celów i na
 // lądzie, nabrzeża przodem ku morzu, styl zmienia gęstość; dzielnice o jednym kształcie, kompleksy w zespołach na
 // wspólnej kracie bloków, kwartały w grupach, trafienie kompleksu wg rzutu.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ukladMiasta, szkodaKlocka, flagaUmowy, CCG, PROMIEN_RODZAJU, NABRZEZE, OCZKO, RZUT_KOMPLEKSU, RZUT_ZESPOLU, WYSOKOSC, plikKlocka, plikCeluZestawu, zestawDlaFrakcji } from '../dema/budynki-miasta/uklad.js';

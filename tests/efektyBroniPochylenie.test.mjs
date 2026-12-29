@@ -4,6 +4,7 @@
 // wiązki od lufy modelu do trafienia, koniec lasera PD i opadanie pocisku CIWS na wysokości obrazu rakiety (hak
 // pdTargetZOf). Z góry (tk = 0, ModelHeight nieaktywny) — liczby jak dawniej.
 // node --test tests/efektyBroniPochylenie.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

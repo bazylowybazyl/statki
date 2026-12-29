@@ -1,4 +1,5 @@
 // WGSL obrazu wiązanych wokseli (docs/SPEC-woksele-zawalenia.md § 2.2, § 4.1), budowany w Node bez GPU: limit buforów storage, dostęp i osłona uN.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

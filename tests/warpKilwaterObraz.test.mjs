@@ -1,5 +1,6 @@
 // Demo „Warp — kilwater wg obrazów” (dema/warp-kilwater-obraz.html): czyste funkcje dema i budowa WGSL materiałów.
 //   node --test tests/warpKilwaterObraz.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

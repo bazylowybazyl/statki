@@ -66,6 +66,24 @@ test('budowa: z niskiego kąta widać tarczę zachodu i kamera pozostaje nad dac
   assert.ok(k.st.fov / 2 - k.st.el > 10);
 });
 
+test('budowa na planecie: jazda nad dachami bez skoków, za nimi wraca odległość gracza', async () => {
+  const { utworzKamere3D, utworzWysokosci, KAMERA3D, ZBOCZE_DACHU } = await import('../dema/budowa-miasta/kamera3D.js');
+  const domy = Array.from({ length: 40 }, (_, i) => ({ klocek: 'a', x: (i % 8) * 45, y: Math.floor(i / 8) * 45, dl: 30, gl: 23 }));
+  const H = utworzWysokosci({ wys: new Map(), cytadela: () => ({ x: -600, y: 0 }), wysBudynku: (b) => 20 + ((b.x * 7 + b.y * 3) % 60), zbocze: ZBOCZE_DACHU });
+  H.przebuduj([domy]);
+  const k = utworzKamere3D({ R: 6000, wysokoscPod: H.wysokoscPod, poziom: () => 0 }), w = { x: -900, y: 90, kurs: 0 };
+  k.st.d = 250; k.st.el = 14;
+  let z = null;
+  for (let i = 0; i < 1600; i++) {
+    w.x += 1; k.ogranicz(w); k.ustaw(w, 1600, 900);
+    const p = k.kam.position;
+    assert.ok(p.z >= H.wysokoscPod(p.x, p.y) + KAMERA3D.nadDachem - 1e-3, `oko w dachu przy x ${w.x}`);
+    if (z !== null) assert.ok(Math.abs(p.z - z) < 3.2, `skok ${(p.z - z).toFixed(1)} m przy x ${w.x}`);
+    z = p.z;
+  }
+  assert.ok(Math.abs(k.st.d - 250) < 1e-6 && Math.abs(k.st.el - 14) < 1e-6);
+});
+
 test('układ lokalny: ortonormalny, wschód = rosnące u mapy planety, północ = rosnące v', () => {
   for (const [u, v] of [[0.3, 0.6], [0.81, 0.22], [0.05, 0.5]]) {
     const d = uvToDir(u, v);

@@ -42,6 +42,7 @@
 // z szumu), 2 zniszczony — bryła ściśnięta w pionie do 10–20% (wysokość z haszu komórki 14 m → nierówna kupa gruzu),
 // spalona ciemna barwa, bez świateł, nocą słaby żar w kilku miejscach. Bez `uZasilanie` dla żaru.
 import * as THREE from 'three/webgpu';
+import { zapalone } from '../budowa-miasta/zapalanie.tsl.js';
 import {
   Fn, Loop, attribute, cameraWorldMatrix, clamp, dot, float, floor, fract, fwidth, int, inverseSqrt, max, min, mix,
   normalLocal, normalWorld, positionGeometry, positionViewDirection, positionWorld, reflect, round, smoothstep, step,
@@ -289,7 +290,7 @@ function swiatloLamp(U) {
  * Materiał budynku. Zwraca `MeshStandardNodeMaterial` — jeden dla wszystkich węzłów i modeli.
  * @param {ReturnType<typeof utworzUniformy>} U
  */
-export function materialBudynku(U, { partia = false } = {}) {
+export function materialBudynku(U, { partia = false, podnies = false } = {}) {
   // — partia: rekord instancji, pozycja i normalna w świecie (etap wierzchołków), stan i ziarno do fragmentu
   let positionNode = null;
   let ziarnoKopii = U.uZiarno;
@@ -304,7 +305,7 @@ export function materialBudynku(U, { partia = false } = {}) {
     const iA = attribute('iBmA', 'vec4');
     const iB = attribute('iBmB', 'vec4');
     // sylwetka z ziarna egzemplarza: wieża nr ≥ 1 — wysokość nad podium × mix(0,80; 1,0; hasz(ziarno, nr))
-    const nrW = floor(kolA.mul(16.0)).mul(step(0.5, iB.w));
+    const nrW = podnies ? float(0) : floor(kolA.mul(16.0)).mul(step(0.5, iB.w));
     const kt = mix(float(1.0), mix(0.8, 1.0, hasz31(vec3(iB.x.mul(613.7), nrW.mul(7.31), 2.9))), step(0.5, nrW));
     positionNode = Fn(() => {
       const p = vec3(0.0).toVar();
@@ -317,7 +318,7 @@ export function materialBudynku(U, { partia = false } = {}) {
       // podium 16 m i kładki-porty bez zmian, nad nim wysokość × k
       const kw = mix(float(1.0), iB.z, step(0.01, iB.z));
       const zk = min(p.z, 16.0).add(max(p.z.sub(16.0), 0.0).mul(kw).mul(kt));
-      const z = zk.mul(mix(1.0, k, zn));
+      const zp = zk.mul(mix(1.0, k, zn)), z = podnies ? zp.add(iB.w) : zp;
       const c = iA.z, s = iA.w;
       const nl = attribute('normal', 'vec3');
       normalLocal.assign(vec3(nl.x.mul(c).sub(nl.y.mul(s)), nl.x.mul(s).add(nl.y.mul(c)), nl.z));
@@ -326,8 +327,8 @@ export function materialBudynku(U, { partia = false } = {}) {
     const inst = varying(iB, 'vBmInst').setInterpolation('flat');
     ziarnoKopii = inst.x;
     stan = inst.y;
-    umowa12 = step(0.5, inst.w);
-    klocek = step(-0.5, inst.w);
+    umowa12 = podnies ? float(0) : step(0.5, inst.w);
+    klocek = podnies ? float(1) : step(-0.5, inst.w);
     ukladPartii = {
       pB: varying(positionGeometry, 'vBmLok'),
       nB: varying(attribute('normal', 'vec3'), 'vBmNLok')
@@ -457,7 +458,7 @@ export function materialBudynku(U, { partia = false } = {}) {
   // nieba na powierzchniach rozproszonych
   const emisja = Fn(() => {
     const moc = U.uSwMoc.element(rodzaj).toVar();
-    const mocTeraz = mix(moc.y, moc.x, U.uNoc);
+    const mocTeraz = mix(moc.y, moc.x, zapalone(U, fract(ziarnoKopii.mul(83.0).add(ziarnoSw.mul(17.0)))));
     const sw = U.uSwBarwa.element(iSw(rodzaj)).rgb;
     const eOkna = okna.rgb.mul(mocTeraz).mul(mOkno);
     // uszkodzony: połowa opraw (neonów, lamp) gaśnie — hasz ziarna oprawy
@@ -544,11 +545,12 @@ export function materialGruntu(U) {
 
 /**
  * Materiały budynku i gruntu na wspólnych uniformach (graf RAZ). `partia` — dodatkowo materiał partii instancji
- * (tryb miasta): ten sam graf budynku z rekordem instancji, jeden dla wszystkich partii.
+ * (tryb miasta): ten sam graf budynku z rekordem instancji, jeden dla wszystkich partii. `podnies` — `iBmB.w` rekordu to
+ * wysokość egzemplarza [m] zamiast flagi umowy 1.2 (miasto na zboczu).
  */
-export function utworzMaterialy({ partia = false } = {}) {
+export function utworzMaterialy({ partia = false, podnies = false } = {}) {
   const U = utworzUniformy();
-  return { U, budynek: materialBudynku(U), partia: partia ? materialBudynku(U, { partia: true }) : null, grunt: materialGruntu(U) };
+  return { U, budynek: materialBudynku(U), partia: partia ? materialBudynku(U, { partia: true, podnies }) : null, grunt: materialGruntu(U) };
 }
 
 /** Pomocniki grafu dla innych materiałów strony (`ccg.js` — próba wież z kupionego generatora): hasz, szum. */

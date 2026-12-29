@@ -10,17 +10,16 @@
 // bezpiecznik w biegu). Tylko WebGPU: bez adaptera renderer nie powstaje,
 // gra pokazuje komunikat (Core3D.ready → false, gpuUnsupported).
 import * as THREE from 'three/webgpu';
+import { wlaczZnaczniki } from './three/zgodnosc.js';
 import { requestIdle } from './harmonogram.js';
 import { RenderWorld } from '../render/renderWorld.js';
 import { cameraRoll, cameraTilt, cameraTiltFromSearch } from './viewRoll.js';
 import { setModelSlabDepthPlane, orthoDepthPlane } from './ships3d/modelSlabDepth.js';
-// Niepowtarzalne uuid węzłów TSL + strażnik kolizji (pułapka 38) — PRZED resztą zależności: węzły tworzone
-// w modułach Core3D dostają już uuid z licznikiem (src/3d/tsl/uuidWezlow.js).
+// Strażnik kolizji uuid tekstur w budowie TSL (pułapka 38).
 import { tslUuidStan } from './tsl/uuidWezlow.js';
-import './tsl/pamiecTypow.js';
 import {
-  Continue, Fn, If, Loop, abs, cameraPosition, cameraWorldMatrix, clamp, dot, float, fract, getShadowMaterial, int, length, max,
-  normalWorld, positionView, property, reference, renderGroup, screenCoordinate, screenSize, select, smoothstep, sqrt, texture, uniform,
+  Continue, Fn, If, Loop, abs, cameraPosition, cameraWorldMatrix, clamp, dot, float, fract, int, length, lightShadowMatrix, max,
+  normalWorld, positionView, property, reference, renderGroup, screenCoordinate, screenSize, select, shadowPositionWorld, smoothstep, sqrt, texture, uniform,
   uniformArray, uv, vec2, vec4
 } from 'three/tsl';
 import { BLOOM_DEFAULTS, BLOOM_SILA_GRY } from './bloomConfig.js';
@@ -567,14 +566,6 @@ export class PassShadowNode extends THREE.ShadowNode {
     return 'PassShadowNode';
   }
 
-  // Barwę mapy cienia czyta tylko cień przepuszczający światło (`shadowMap.transmitted`), którego gra nie używa: jeden kanał zamiast czterech
-  // to 16 MB zamiast 64 przy mapie 4096.
-  setupRenderTarget(shadow, builder) {
-    const r = super.setupRenderTarget(shadow, builder);
-    if (builder.renderer.shadowMap.transmitted !== true) r.shadowMap.texture.format = THREE.RedFormat;
-    return r;
-  }
-
   /**
    * `precyzyjny` (nowa gra — `Core3D.jedenSwiat`): ODCZYT CIENIA W UKŁADZIE KAMERY. three liczy współrzędne cienia jako
    * `macierz cienia × positionWorld` we float32 — przy świecie skali ×10 (okręt ~65 mln j. od zera świata) krok float32
@@ -610,18 +601,22 @@ export class PassShadowNode extends THREE.ShadowNode {
     _cienWzgl.assign(wlasna ? wlasna.sub(cameraPosition) : cameraWorldMatrix.mul(vec4(positionView, 0)).xyz);
   }
 
-  setupShadowCoord(builder, shadowPosition) {
+  // Pozycja od three odpada: od r188 przy `highPrecision` niesie własną macierz na obiekt (wysyłka na każdego odbiorcę), wybraną
+  // według materiału, który zbudował węzeł jako pierwszy.
+  setupShadowCoord(builder) {
+    const odchylka = normalWorld.mul(reference('normalBias', 'float', this.shadow).setGroup(renderGroup));
+    let pozycja = lightShadowMatrix(this.light).mul(shadowPositionWorld.add(odchylka));
     if (this.precyzyjny) {
-      const normalBias = reference('normalBias', 'float', this.shadow).setGroup(renderGroup);
-      const p = this.macierzWzgl.mul(vec4(_cienWzgl.add(normalWorld.mul(normalBias)), 1));
-      shadowPosition = select(this.precyzja.greaterThan(0.5), p, shadowPosition);
+      const p = this.macierzWzgl.mul(vec4(_cienWzgl.add(odchylka), 1));
+      pozycja = select(this.precyzja.greaterThan(0.5), p, pozycja);
     }
-    return super.setupShadowCoord(builder, shadowPosition);
+    return super.setupShadowCoord(builder, pozycja);
   }
 
   updateBefore(frame) {
     const shadow = this.shadow;
-    if (shadow.needsUpdate !== true) return;
+    if (shadow.needsUpdate !== true || frame.renderer._precompilationState) return;   // kompilacja w tle nie rysuje mapy (jak ShadowBaseNode)
+    const wersja = this.shadowMap ? this.shadowMap.depthTexture.version : -1;
     const layers = shadow.camera.layers;
     const saved = layers.mask;
     if (this.passLayersMask !== 0) layers.mask = this.passLayersMask;
@@ -630,8 +625,8 @@ export class PassShadowNode extends THREE.ShadowNode {
     } finally {
       layers.mask = saved;
     }
-    // Pierwsze odświeżenie tworzy mapę (nowa wersja tekstury głębi) — needsUpdate zostaje na następny pass, jak w three.
-    if (this.shadowMap && this.shadowMap.depthTexture.version === this._depthVersionCached) shadow.needsUpdate = false;
+    // Pierwsze odświeżenie tworzy mapę (nowa wersja tekstury głębi) — needsUpdate zostaje na następny pass.
+    if (this.shadowMap && this.shadowMap.depthTexture.version === wersja) shadow.needsUpdate = false;
   }
 }
 
@@ -731,20 +726,6 @@ export function gameDepthFromSearch(search) {
 }
 const _slabPlane = { d0: 0, dz: 0 };
 
-// Core3D._fixVector4Uniforms. Dawna funkcja zostaje; różnica w samym `w` unieważnia pierwszą składową i wymusza zapis.
-function fixUpdateVector4(group) {
-  let proto = group;
-  while (!Object.hasOwn(proto, 'updateVector4')) proto = Object.getPrototypeOf(proto);
-  const update = proto.updateVector4;
-  if (update.fixedW) return;
-  proto.updateVector4 = function (uniform) {
-    const a = this.values, i = uniform.offset, w = uniform.getValue().w;
-    // Kopia w JS i bufor rozjeżdżają się w klonie wiązania po `compileAsync` (pułapka 46), stąd oba porównania.
-    if (a[i + 3] !== w || this._getBufferForType(uniform.getType())[i + 3] !== Math.fround(w)) a[i] = NaN;
-    return update.call(this, uniform);
-  };
-  proto.updateVector4.fixedW = true;
-}
 // POCHYLENIE KAMERY (cam.tilt, prototyp `?izo=` — src/render/viewRoll.js): ścięcie w przestrzeni widoku kamery z góry
 //   y' = y·cos(tilt) + (z świata)·sin(tilt),   z świata = z widoku + wysokość kamery
 // dołożone do macierzy rzutu (P' = P·S). W kamerze ortho daje dokładnie obraz kamery pochylonej o `tilt` (dema/
@@ -769,8 +750,11 @@ export function tiltProjection(cam, tilt, camZ) {
 const _fogView = { persp: false, refX: 0, refY: 0, zoom: 1, roll: 0, tilt: 0, bufW: 1, bufH: 1, camZ: 1, inv: new THREE.Matrix4() };
 const _fogRot = new THREE.Matrix4();
 
+/** `activeCam1`, dopóki strona nie poda swojej kamery. */
+const KAMERA_STARTOWA = { x: 0, y: 0, zoom: 1 };
+
 export const Core3D = {
-  activeCam1: { x: 0, y: 0, zoom: 1 },
+  activeCam1: KAMERA_STARTOWA,
   // Druga kamera podzielonego ekranu (window.camera2) — ustawia ją syncCamera;
   // passy jej nie czytają: split to dwa renderSingle + wycinki (drawHexShips3D).
   activeCam2: null,
@@ -808,8 +792,6 @@ export const Core3D = {
   _sunShadowLight: null,
   // Scalone wysyłki buforów uniformów (_coalesceUniformUploads): bufory z ≥ 2 zakresami, oszczędzone zapisy.
   uniformUploadStats: { merged: 0, savedWrites: 0, skippedFull: 0, skippedBytes: 0 },
-  // wysyłki bufora z przeplotem pominięte jako powtórka tej samej wersji (_dedupeInterleavedUploads)
-  attributeUploadStats: { skipped: 0 },
   // Czyszczenie celu sceny w passie sceny (loadOp clear, _runScenePass) zamiast osobnych passów renderer.clear three
   // i rozwiązanie MSAA celu sceny tylko w ostatnim passie renderu (_skipIntermediateResolves) — 2026-10-29, pole asteroid
   // przy 5120 × 1440. A/B w biegu: Core3D.clearInPass / msaaResolveOnce = false (dawna ścieżka three).
@@ -832,7 +814,7 @@ export const Core3D = {
     }
   },
   get submitStats() { return ZBIERACZ.stats; },
-  // Kolizje uuid w budowie TSL (src/3d/tsl/uuidWezlow.js): w grze ma być 0 — inaczej WGSL skażony cudzym węzłem.
+  // Kolizje uuid tekstur w budowie TSL (src/3d/tsl/uuidWezlow.js): w grze ma być 0 — inaczej shader czyta cudzą teksturę.
   tslUuid: tslUuidStan,
   // Odświeżenia mapy cienia przed passami z łapaczem: wykonane / pominięte bez rzucających (_passSunShadow).
   shadowPassStats: { updated: 0, skipped: 0 },
@@ -1363,7 +1345,7 @@ export const Core3D = {
       zainstalujZbieranieZgloszen();
     }
     const renderer = new THREE.WebGPURenderer({
-      canvas: this.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits,
+      canvas: this.canvas, alpha: true, antialias: false, requiredLimits,
       depth: this.jedenSwiat !== true      // na kanwę idzie sam quad obrazu końcowego, więc nowa gra nie zakłada jej głębi
     });
     // Bez zapasowego backendu: nieudane urządzenie = odrzucone init(), nie WebGL2.
@@ -1501,19 +1483,15 @@ export const Core3D = {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setClearColor(0x000000, 0);
     renderer.info.autoReset = false;
-    // Cecha timestamp-query (backend po init: trackTimestamp && hasFeature) — zapamiętana,
-    // bo brama znaczników (_gpuTimerGate) przełącza flagę backendu na pojedyncze klatki.
-    this._gpuTimestampFeature = renderer.backend?.trackTimestamp === true;
+    // Znaczniki czasu karty (src/3d/three/znacznikiGpu.js) — cecha zapamiętana, bo brama (_gpuTimerGate)
+    // przełącza flagę backendu na pojedyncze klatki.
+    this._gpuTimestampFeature = wlaczZnaczniki(renderer);
     installPlaceholders(renderer);
-    this._guardPendingPipelines(renderer);
-    this._fixVector4Uniforms(renderer);
     // Klucz węzła świateł pamiętany z podpisem świateł (zadanie 23): three liczył go od nowa przy każdym
     // render() (~10–15 µs; 12 passów bloomu, post, maska, passy sceny) — ten sam klucz, bez przeliczania.
     zainstalujKluczSwiatel();
     this._coalesceUniformUploads(renderer);
-    this._dedupeInterleavedUploads(renderer);
     this._lekkieWiazaniaStorage(renderer);
-    this._uniqueComputeListTimestamps(renderer);
     this._skipIntermediateResolves(renderer);
     this._installGpuFrameClock(renderer);
     renderer.setPixelRatio(this.pixelRatio);
@@ -1560,32 +1538,6 @@ export const Core3D = {
     };
   },
 
-  // three r183 (Attributes.update) pilnuje wersji osobno dla KAŻDEGO atrybutu, a bufor z przeplotem
-  // (InterleavedBuffer) ma jedną wersję i jeden bufor GPU: zmiana bufora = wysyłka tego samego zakresu raz NA
-  // ATRYBUT (partia wież: 4 atrybuty → 4 × rekordy wszystkich wież co klatkę; bufor bez listy zakresów — 4 × cały
-  // bufor). Tu druga i kolejna wysyłka tej samej wersji bufora pominięta — dane GPU już są (2026-10-17, klatka
-  // workera pod 240 Hz). DynamicDrawUsage bez zmian (three wysyła go przy każdym renderze bez wersji).
-  // A/B: Core3D.interleavedDedupe = false.
-  _dedupeInterleavedUploads(renderer) {
-    const backend = renderer?.backend;
-    if (!backend || typeof backend.updateAttribute !== 'function' || backend.__core3dInterleavedDedupe) return;
-    const orig = backend.updateAttribute;
-    const stats = this.attributeUploadStats;
-    const core = this;
-    backend.__core3dInterleavedDedupe = true;
-    backend.updateAttribute = function (attribute) {
-      if (attribute && attribute.isInterleavedBufferAttribute === true && core.interleavedDedupe !== false) {
-        const ib = attribute.data;
-        if (ib && ib.usage !== THREE.DynamicDrawUsage) {
-          const d = this.get(ib);
-          if (d.__core3dSentVersion === ib.version) { stats.skipped++; return; }
-          d.__core3dSentVersion = ib.version;
-        }
-      }
-      return orig.call(this, attribute);
-    };
-  },
-
   // three r183: wiązanie bufora storage pamięta w `_buffer` tablicę, z jaką powstało, choć czyta zawsze `attribute.array`. Kopie
   // oddane przez `oddajKopieCpu` (dym rakiet, ośrodek warpa, pule broni) zostawały więc na stronie: ok. 100 MB. Pole staje się widokiem
   // na bieżącą tablicę. Klasa nie jest eksportowana: prototyp poprawia pierwsze wiązanie storage, które trafi na kartę.
@@ -1611,8 +1563,8 @@ export const Core3D = {
   // na pass, bez znaczników czasu. Gdy render() ustawi `_resolveSkipTarget` (passy sceny przed ostatnim), deskryptor
   // passa do tego celu idzie bez resolveTarget: próbki zostają w celu MSAA (storeOp store), następny pass ładuje je
   // (loadOp load), rozwiązuje ostatni pass — obraz bit w bit ten sam. Inne cele i tryby (tło menu, pre-pass halo,
-  // DIST, maska) bez zmian. Deskryptor three składa co pass na nowo (pamięć ma tylko widoki), więc zmiana nie zostaje
-  // w pamięci three. A/B: Core3D.msaaResolveOnce = false. Liczniki: Core3D.resolveStats.skipped.
+  // DIST, maska) bez zmian. Od r188 three pamięta same załączniki, więc odłożony cel rozwiązania wraca przy następnym
+  // passie. A/B: Core3D.msaaResolveOnce = false. Liczniki: Core3D.resolveStats.skipped.
   _skipIntermediateResolves(renderer) {
     const backend = renderer?.backend;
     if (!backend || typeof backend._getRenderPassDescriptor !== 'function' || backend.__core3dResolveSkip) return;
@@ -1622,114 +1574,38 @@ export const Core3D = {
     backend.__core3dResolveSkip = true;
     backend._getRenderPassDescriptor = function (renderContext, colorAttachmentsConfig) {
       const descriptor = orig.call(this, renderContext, colorAttachmentsConfig);
-      const skip = core._resolveSkipTarget;
-      if (skip !== null && renderContext && renderContext.renderTarget === skip && descriptor && descriptor.colorAttachments) {
-        const list = descriptor.colorAttachments;
-        for (let i = 0; i < list.length; i++) {
-          if (list[i] && list[i].resolveTarget !== undefined) {
-            list[i].resolveTarget = undefined;
-            stats.skipped++;
-          }
-        }
+      const list = descriptor && descriptor.colorAttachments;
+      if (!list || !renderContext) return descriptor;
+      const pomin = core._resolveSkipTarget !== null && renderContext.renderTarget === core._resolveSkipTarget;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!a) continue;
+        // three pamięta załączniki na cel (r188), więc rozwiązanie wraca, gdy pass ma je zrobić
+        if (a.resolveTarget !== undefined) a.__core3dResolve = a.resolveTarget;
+        if (a.__core3dResolve === undefined) continue;
+        a.resolveTarget = pomin ? undefined : a.__core3dResolve;
+        if (pomin) stats.skipped++;
       }
       return descriptor;
     };
   },
 
-  // three r183 (Backend.updateTimeStampUID): uid znacznika czasu LISTY compute (renderer.compute([…]) — tablica)
-  // dostaje prefiks renderu i id `undefined` („r:<nr renderu w klatce>:undefined:f<klatka>”: tablica nie ma
-  // isComputeNode ani id), więc wszystkie listy między dwoma renderami mają TEN SAM uid, a pula znaczników trzyma
-  // przesunięcia w mapie po uid — zostawał pomiar ostatniej listy, wcześniejsze znikały z gpuComputeMs (2026-10-18:
-  // symulacja gazu wybuchów, żar i światło gazu — nigdy nie zmierzone; etykiety list w narzędziach mieszały się).
-  // Tu lista dostaje własny uid: „c:<nr compute w klatce>:L<id listy>:f<klatka>” (format puli bez zmian).
-  _uniqueComputeListTimestamps(renderer) {
-    const backend = renderer?.backend;
-    if (!backend || typeof backend.updateTimeStampUID !== 'function' || backend.__core3dComputeListUid) return;
-    const orig = backend.updateTimeStampUID;
-    const ids = new WeakMap();
-    let next = 1;
-    backend.__core3dComputeListUid = true;
-    backend.updateTimeStampUID = function (ctx) {
-      if (!Array.isArray(ctx)) return orig.call(this, ctx);
-      let id = ids.get(ctx);
-      if (id === undefined) { id = next++; ids.set(ctx, id); }
-      const info = this.renderer.info;
-      this.get(ctx).timestampUID = 'c:' + info.compute.frameCalls + ':L' + id + ':f' + info.frame;
-    };
-  },
-
   // Zegar GPU na klatkę Core3D (src/3d/zegarGpuKlatki.js): każdy przydział pary zapytań czasu (pass renderu,
-  // wywołanie compute) dostaje numer bieżącej klatki Core3D — three r183 wiąże znaczniki z renderer.info.frame
-  // (takt rAF pętli three), który w workerze renderu nie ma związku z renderami.
-  // three r183: `UniformsGroup.updateVector4` porównuje czwartą składową z sąsiednim polem bufora (`offset + 4` zamiast `+ 3`),
-  // więc zmiana samego `w` bywa pomijana i shader czyta starą wartość. To, czy się trafi, zależy od układu bufora materiału.
-  // Klasa nie jest eksportowana: prototyp poprawia pierwsza grupa uniformów, którą zobaczą wiązania renderera.
-  _fixVector4Uniforms(renderer) {
-    const bindings = renderer?._bindings;
-    if (!bindings || typeof bindings._update !== 'function') return;
-    bindings._update = function (group, all) {
-      for (const b of group.bindings) {
-        if (typeof b.updateVector4 !== 'function') continue;
-        delete this._update;
-        fixUpdateVector4(b);
-        break;
-      }
-      return Object.getPrototypeOf(this)._update.call(this, group, all);
-    };
-  },
-
+  // wywołanie compute) dostaje numer bieżącej klatki Core3D. `renderer.info.frame` (takt rAF pętli three) w workerze
+  // renderu nie ma związku z renderami.
   _installGpuFrameClock(renderer) {
     const backend = renderer?.backend;
     if (!this._gpuClock) this._gpuClock = createZegarGpuKlatki();
-    if (!backend || typeof backend.initTimestampQuery !== 'function' || backend.__core3dGpuFrameClock) return;
+    if (!backend || typeof backend.przydzielZnacznik !== 'function' || backend.__core3dGpuFrameClock) return;
     const clock = this._gpuClock;
-    const orig = backend.initTimestampQuery;
+    const orig = backend.przydzielZnacznik;
     backend.__core3dGpuFrameClock = true;
-    backend.initTimestampQuery = function (type, uid, descriptor) {
+    backend.przydzielZnacznik = function (type, uid, descriptor) {
       orig.call(this, type, uid, descriptor);
-      if (!this.trackTimestamp) return; // three nic nie przydzieliło (brama: klatka bez znaczników)
+      if (!this.trackTimestamp) return; // brama: klatka bez znaczników
       const w = descriptor && descriptor.timestampWrites;
       clock.noteQuery(type, w ? w.beginningOfPassWriteIndex : null);
     };
-  },
-
-  // three r183: compileAsync wkłada do cache pipeline, którego obiekt GPU dopiero
-  // powstaje (createRenderPipelineAsync). Zwykły render obiektu o tym samym kluczu
-  // pipeline'u — a zamienniki i materiały wbudowane dzielą programy — woła wtedy
-  // setPipeline(undefined) → TypeError i klatka pada (dym gry: rozgrzewka na ekranie
-  // ładowania + render tła menu). Taki rysunek pomijamy, aż pipeline będzie gotowy
-  // (klatka, dwie) — jak asynchroniczna kompilacja programu na WebGL. Bez alokacji:
-  // backend.draw i tak pobiera te same dane pipeline'u.
-  _guardPendingPipelines(renderer) {
-    const backend = renderer?.backend;
-    if (!backend || typeof backend.draw !== 'function' || backend.__core3dPendingPipelineGuard) return;
-    const draw = backend.draw;
-    backend.draw = function drawWhenPipelineReady(renderObject, info) {
-      const pipelineData = this.get(renderObject.pipeline);
-      if (pipelineData.pipeline === undefined && pipelineData.error !== true) return undefined;
-      return draw.call(this, renderObject, info);
-    };
-    backend.__core3dPendingPipelineGuard = true;
-    // three r183 połyka odrzucenie createRenderPipelineAsync (GPUPipelineError, np.
-    // „Vertex buffer count (9) exceeds the maximum number of vertex buffers (8)”):
-    // pusty catch, a błąd nie trafia do zakresu błędów walidacji — pipeline zostaje
-    // „w budowie” na zawsze i osłona wyżej po cichu pomija rysunek (zadanie 04:
-    // odłamki kadłubów znikały bez śladu). Błąd do konsoli (harness liczy go w
-    // `bledy`), raz na etykietę pipeline'u; rysunek dalej pominięty.
-    const device = backend.device;
-    if (device && typeof device.createRenderPipelineAsync === 'function' && !device.__core3dPipelineErrorLog) {
-      const createAsync = device.createRenderPipelineAsync.bind(device);
-      const reported = new Set();
-      device.createRenderPipelineAsync = (descriptor) => createAsync(descriptor).catch((err) => {
-        const label = descriptor?.label || '?';
-        if (!reported.has(label)) {
-          reported.add(label);
-          console.error(`[Core3D] pipeline „${label}” nie powstał: ${err?.message || err}`);
-        }
-        throw err;
-      });
-      device.__core3dPipelineErrorLog = true;
-    }
   },
 
   // Post (tsl/postGry.js), kolejność jak dawny łańcuch WebGL resolve → bloom → uber:
@@ -1969,6 +1845,9 @@ export const Core3D = {
     // scene/composer. In that mode even legacy layer-0 world objects must use
     // the perspective camera; no extra renderer or parallel scene is created.
     if (this.isFreePerspectiveCamera()) return this.cameraPersp;
+    // Nowa gra na ekranie ładowania: kamera strony jeszcze nie stoi, a każdy pass narysuje perspektywa. Rodzaj kamery jest od three r188
+    // w kodzie shadera, więc rozgrzewka kamerą prostopadłą zostawiała drugi pipeline do zbudowania w klatce (Saturn, jego pierścienie).
+    if (this.jedenSwiat === true && this.activeCam1 === KAMERA_STARTOWA) return this.cameraPersp;
     return isOrtho ? this.cameraOrtho : this.cameraPersp;
   },
 
@@ -2218,7 +2097,7 @@ export const Core3D = {
     clock.frameEnd();
     const backend = this.renderer.backend;
     if (!backend || this._gpuTimestampFeature !== true) return;
-    // Backend.resolveTimestampsAsync three nic nie robi przy trackTimestamp = false, pula compute przy własnej
+    // Zlecenie odczytu nic nie robi przy trackTimestamp = false, pula compute przy własnej
     // fladze false też nie zabiera zapytań — zlecenie z flagami włączonymi, brama niżej rozstrzyga od nowa.
     backend.trackTimestamp = true;
     const compute = backend.timestampQueryPool?.compute;
@@ -3546,7 +3425,7 @@ export const Core3D = {
 
   // Klatka zero renderu w workerze (pierwsza strona gry, src/render/render.worker.js — tuż przed renderSingle): to,
   // co WIDAĆ w passach gry i rzuca cień, kompiluje się w tle przed rysunkiem (Core3D.warmup.compileNow — budowy
-  // NodeBuildera teraz, pipeline'y w tle GPU); rysunek z pipeline'em w budowie pomija osłona (_guardPendingPipelines),
+  // NodeBuildera teraz, pipeline'y w tle GPU); rysunek z pipeline'em w budowie pomija three (Pipelines.isReady),
   // a klatka zero leży pod kurtyną ładowania. Bez tego klatka zero kompilowała synchronicznie wszystko, czego kolejka
   // rozgrzewki nie zdążyła (strona czeka na `prepare` workera z limitem, flush ma limit 4 s). Macierze i przełączniki
   // passów jak w render() — wyznacznik macierzy świata wchodzi do klucza pipeline'u (pułapka 37).
@@ -3576,9 +3455,9 @@ export const Core3D = {
   // celu mapy, materiał zastępczy ShadowPassMaterial z węzłami materiału obiektu (Renderer.renderObject — pozycja,
   // mapa, maska, strona cienia), tylko obiekty z castShadow. Tu ten sam układ w compileAsync: osobna scena z tym
   // samym materiałem zastępczym, siatki wstawione na czas wywołania (bez zmiany rodzica), kamera cienia ze
-  // wszystkimi warstwami, cel mapy cienia. Kontekst renderu three r183 = załączniki celu + GŁĘBOKOŚĆ wywołania, a
-  // jego id wchodzi do klucza NodeBuildera: compileAsync bierze głębokość 0, mapa cienia rysuje się na 1 — bez
-  // poprawki pierwszy cień budowałby wszystko od nowa. Pierwsze `_renderContexts.get` wywołania dostaje więc
+  // wszystkimi warstwami, cel mapy cienia. Kontekst renderu three = załączniki celu + GŁĘBOKOŚĆ wywołania, a
+  // obiekt renderu trzyma się kontekstu: compileAsync bierze głębokość 0, mapa cienia rysuje się na 1 — bez
+  // poprawki pierwszy cień zakładałby drugi komplet obiektów renderu i wiązań. Pierwsze `_renderContexts.get` wywołania dostaje więc
   // głębokość passa cienia (SHADOW_PASS_CALL_DEPTH). Promise<boolean>: false = bez słońca z cieniem, bez mapy
   // albo bez pól three (wołający może rozgrzać rysunkiem jak dawniej); flush() rejestru czeka na pipeline'y.
   prewarmShadowPass(object3d) {
@@ -3605,7 +3484,7 @@ export const Core3D = {
     if (!meshes.length) return Promise.resolve(false);
     const scene = this._shadowWarmScene || (this._shadowWarmScene = new THREE.Scene());
     scene.name = 'Core3D:rozgrzewka cienia';
-    scene.overrideMaterial = getShadowMaterial(light);
+    scene.overrideMaterial = node.getShadowMaterial();
     const camera = shadow.camera;
     const prevMask = camera.layers.mask;
     const prevTarget = renderer.getRenderTarget();
@@ -3626,9 +3505,9 @@ export const Core3D = {
       if (ownGet) contexts.get = get;
       else delete contexts.get;
     };
-    contexts.get = function (renderTarget, mrt) {
+    contexts.get = function (renderTarget, mrt, _glebokosc, kamera) {
       restoreGet();
-      return get.call(this, renderTarget, mrt, SHADOW_PASS_CALL_DEPTH);
+      return get.call(this, renderTarget, mrt, SHADOW_PASS_CALL_DEPTH, kamera);
     };
     let promise;
     try {

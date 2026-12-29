@@ -2,6 +2,7 @@
 // w planet3d.assets.tsl.js): profil wiatru Cassini, pasy z czapami polarnymi, sześciokąt (lustro shadera i generatora),
 // zegar, WGSL budowany w Node (bez GPU), wpięcie w grę i dane wspólne z generatorem (scripts/planety/saturn.py).
 // node --test tests/saturnAtmosphere.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

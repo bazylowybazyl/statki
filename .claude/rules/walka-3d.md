@@ -42,14 +42,13 @@ paths:
 - F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
   (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F10 — usuń ostatnio dodany okręt (F5, F8, F9 — klawisze deweloperskie powłoki z kroku 4).
 - Obrona punktowa: 19 × CIWS na małych gniazdach Atlasa sama zestrzeliwuje rakiety (i myśliwce — przez kontrakt małych celów)
-  wroga (§ „Obrona punktowa”); przełącznik F2 „Obrona punktowa”, „Wygląd CIWS”; w kokpicie „PD 19/19”.
+  wroga (§ „Obrona punktowa”). F2 steruje obroną punktową. CIWS ma złote smugi, a kokpit pokazuje „PD 19/19”.
 - Wieże są cechą KAŻDEGO okrętu (Bellator 20, w tym 6 × CIWS, frachtowiec 3 × laser PD, Iron Skull 12), a rozkaz ognia
   przyjmuje okręt i cel. Custos ma po 2 wieże Tempest Mk II i Helios PD, Hasta po 4. Rozmiar z `klasaWiez`
   w rejestrze (Custos S, Hasta M, Atlas Capital, domyślnie L). W pauzie do pierwszej migawki walki obraz
   pokazuje wieże w położeniu spoczynkowym z gniazd.
   NPC strzelają z AI (krok 5, reguła `ai-gry`): mózg pisze cel i spust wież okrętu; wieża NPC z `W.tylkoWZasiegu` strzela
-  tylko na cel w swoim zasięgu, okręt, który przestał działać, nie strzela, a gracz-duch (skok, hipercruise) nie dostaje
-  trafień.
+  tylko na cel w swoim zasięgu, okręt, który przestał działać, nie strzela. Gracza w ręcznym hipercruise można trafić.
 
 ## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
 
@@ -60,8 +59,8 @@ paths:
   licznik silnika `D._tick` przed krokiem modelu = 2 × krok świata (+1 poza pierwszym okrętem; komentarz `AGENT:` w
   `scena.js`): rozpady (`processSplits` w `D.update`) nie zależą od liczby okrętów.
 - NAPĘD (krok 2, reguła `naped-gry`): gracz w skoku, w ładowaniu skoku albo w hipercruise'ie ma broń ZABLOKOWANĄ w rdzeniu
-  (`blokadaNapedu` — duch albo warp poza spoczynkiem: wieże celują, spust ignorowany; pociski w locie lecą dalej — decyzja
-  sesji prowadzącej 12-14); pary styku ducha istnieją (siatka), ale ich styk się nie liczy (`scena.js`). Przestawienie
+  (`blokadaNapedu` obejmuje też ręczne hamowanie, pociski w locie lecą dalej). `wyj.duch` wyłącza styki fizyczne.
+  Osobno `duchSceny` wyłącza celowanie i trafienia przy skoku oraz hipercruise bez `wyj.reczny3D`. Przestawienie
   okrętu (`ustawPoze`: teleport narzędzi, taran pokazowy) zapisuje ramę walki — odcinki pocisków w ruchu względnym nie
   przechodzą przez całą drogę teleportu.
 - `walka/bronie.js` — karta gry (`MASTER_WEAPONS`) → broń rdzenia (`bronOkretu`: obrażenia = `baseDamage`, promień
@@ -218,9 +217,7 @@ paths:
   Wieże gracza strzelają też do celu poza zasięgiem (spust ręczny) — pocisk gaśnie po `zycie`.
 - Tunelowania nie ma przy żadnym stopniu: trafienie to odcinek kroku w ruchu względnym (krok do ~600 j. przy ×4 Yamato) —
   test `walkaZasiegi` (szybki pocisk trafia tę samą płytę co wolny w sześciu fazach kroku).
-- PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/walka/przelaczniki.js`, tryb na żywo): „Zasięg dział”, „Zasięg rakiet”,
-  „Prędkość pocisków”. Hak: `__gra.walka.nastawy()`, `ustawNastawy({ zasiegDzial, zasiegRakiet, predkosc })` (przez
-  rejestr — zapis i panel).
+- Zasięg dział wynosi ×4, rakiet ×3. Działa ciężkie są mocne. „Prędkość pocisków” pozostaje w F2. Narzędzia pomiarowe używają `__gra.walka.ustawNastawy()`.
 - EFEKTY: kamera gry ma kadr RYSOWANIA efektów (`Core3D.fx.view`, odrzucanie `_inView` w `WeaponFx`) i początek pul wokół
   CELU kamery (okręt gracza), pół boku max(16 tys., 4 × odległość oka / max(0,25, |przód_z|)) — kamera prawie pozioma widzi
   dalej; SIATKA ŚWIATEŁ i odrzucanie świateł efektów osobno, ciasno: ±16 tys. j. wokół celu (`Core3D.fx.lightView`) — przy
@@ -252,6 +249,7 @@ paths:
   wyborze (ogień nie wybija jednej dziury). Wskazany jest ważny, póki okręt działa (wrak spada). TARCZE: decyzja użytkownika
   2026-12-15 (pytanie, czy automat ma przebijać tarczę, trzymając jeden punkt przez serię): „nie jakoś specjalnie jako mechanika,
   że specjalnie przebija tarcze, po prostu niech ostrzeliwuje” — automat zostaje bez mechaniki pod przebicie.
+- CZĘŚĆ OKRĘTU: skupienie ognia z hologramu celu (`walka/czesci.js`, `Walka.skupienie`) — reguła `interfejs-gry`, „Celowanie w część okrętu”.
 - SALWA RAKIET (klawisz 3): gotowe wyrzutnie grupy RAKIETY dzielone po kolei (w kółko) między cele wskazane w zasięgu rakiet
   po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic; bez żywych
   wyrzutni — wynik −2 („RAKIETY: BRAK SPRAWNYCH WYRZUTNI”); w PAUZIE klawisz 3 jest odrzucany z napisem (rozkaz czekałby
@@ -363,13 +361,11 @@ paths:
   dochodzi do okrętu, kiedy ten pęka; grubość `szer` + `szerNaR` · r, siła [px przy 1440 px wysokości bufora] × (1 − r /
   (1,2 · zasięg fali))^0,7, sufit `kRel` (0,1) × promień kuli na ekranie, gaśnie, gdy oko kamery wchodzi w kulę (warstwa
   liczy promień przez całą kulę). Plazma: przed kulą soczewka implozji (rodzaj KULA — gauss, amplituda ujemna, do
-  środka). PRZEŁĄCZNIK W GRZE (F2) „Fala uderzeniowa bomb” (`falaBomb`, `naZywo`, `PRZELACZNIK_FALI_BOMB` w `modul.js`):
-  kulista (domyślnie) / kulista + szybka (atom: dawna fala w powietrzu z dema — `szybka`, r = 2600 · t^0,75 + kula,
-  front wtedy słabszy) / wyłączona. Pula 8 fal (`FALA_KULISTA.ile`), jeden materiał i pipeline (wartości w `userData`,
+  środka). Fala kulista działa z szybką falą atomu (`szybka`, r = 2600 · t^0,75 + kula, słabszy front). Pula 8 fal (`FALA_KULISTA.ile`), jeden materiał i pipeline (wartości w `userData`,
   `onObjectUpdate`); DIST zgłaszany z kroku `Core3D.fx` „bomby” tylko w klatkach z falą; rozgrzewka — wpis „bomby: fala
   kulista (DIST)” (cel `distortionTarget` z warstwy siatki). Bez testu głębi (cel DIST nie ma głębi): okręt przed kulą też
   się łamie — przyjęte. Strojenie: `OBRAZ_BOMB.atom.fala` / `.szybka`, `.plazma.fala` / `.implozjaFali`, `.falaObraz`.
-- F2 „Wybuchy bomb i reaktorów” (`rozblyskDetonacji`, na żywo) — klasyczne / błysk / błysk + powrót (domyślny).
+- Bomby i reaktory dają błysk i powrót.
   `src/gra/bomby/impulsDetonacji.js` korzysta z istniejących poświat i fal po wpisaniu głównych frontów.
   Biały rdzeń i łuna HDR (rodzaj 3, przesunięcie ku oku wzdłuż promienia) są lokalne. Drobiny w 3D liczone z wieku
   i ziarna. Powrót to osobna malejąca powłoka DIST o ujemnej amplitudzie. Atom ma ciepły błysk, plazma kończy
@@ -377,7 +373,7 @@ paths:
   Wyłączenie `falaBomb` gasi refrakcje. Pył wariantu z powrotem zawraca po spotkaniu z powłoką. Tor w
   `plyty/powrotFali.js` wspólny dla pyłu, DIST i swobodnych płyt. Ruch płyt jest niezależny od grafiki
   (reguła `zniszczenia-kadluba`). `stats().obraz.powroty` liczy powłoki powrotne, `reaktory` impulsy od startu.
-- F2 „Prześwietlenie kamery” (`blyskKamery`, na żywo) działa przy obu nowych wariantach wybuchu. Wspólny post
+- Kamera ma pełne prześwietlenie. Efekt obsługuje wspólny post
   `postGry.js` przed nakładką i ACES / AgX. Szczyt ekspozycji ~32 ms, potem wygaszenie. Powidok z rzutu błysku
   w chwili zapłonu zostaje na ekranie. Poza kadrem brak prześwietlenia, przy kilku błyskach wygrywa najsilniejszy.
 - Hak `window.__gra.bomby`: `zrzuc(rodzaj, cel?)`, `celPod(x, y)`, `rzut(x, y, z)`, `stan()`, `komunikat()`, `stats()`.
@@ -394,6 +390,8 @@ paths:
   osobny efekt od zera, czeka na wzory obrazu od użytkownika).
 
 ## Obraz i strona
+
+- Zob. [ślady](slady-trafien.md).
 
 - GRAF RAZ NA RODZAJ (dług „MATERIAŁ NA OKRĘT” z reguły `gra-3d` zdjęty): płyty — `ZasobyPlyt` (`partia.js`): pule
   storage póz, lotu i PBR (zakres na okręt / model, przydział i zwrot w biegu), geometria raz na model, materiał okrętu =
@@ -446,11 +444,9 @@ paths:
   chwilę obrazu; rakieta, której nie ma w lustrze (trafiła, zgasła, zestrzelona), kończy smugę w ostatnim miejscu — smuga
   zostaje w świecie. Punkty żyją przez `dym.zycie` na potrzeby F2. W nowym obrazie krycie cienkich włókien
   spada kwadratowo do zera przez 1,65 s. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
-  PRZEŁĄCZNIK W GRZE (F2) „Smugi rakiet” (`smugiRakiet`, na żywo): grubość smug, płomieni i kadłubków ×1 (jak w demie — demo
-  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3.
+  Grubość smug, płomieni i kadłubków wynosi ×2.
   Hak: `rakietySiatki(maska)` (bit 3 dla obu wersji kadłubka), `rakietyDiag()`, `stats().rakiety`.
-- Tymczasowe F2 „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe) czeka na ocenę czytelności
-  dymu i detonacji pod 3, 5 i 6. Warianty dzielą punkty smug i bufor instancji kadłubków (`kadlubki3D.js`).
+- Nowe efekty rakiet i bomb używają wspólnego bufora instancji kadłubków (`kadlubki3D.js`).
   Nowe trafienia salwy i zestrzelenia w locie trafiają z `ZD_TRAF` do puli `trafieniaRakiet.js`
   (128 zdarzeń, rozrzut i dryf w 3D). Do porównania samych trafień potrzebna jest kolejna salwa.
   Pociski maszyn pozostają na ścieżce myśliwców. Testy `tests/efektyRakiet.test.mjs`, `tests/bombyObraz.test.mjs`,

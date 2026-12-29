@@ -1,9 +1,11 @@
-// Atrapa urządzenia WebGPU do testów w Node: prawdziwy `WebGPURenderer` three r183 rysuje na niej bez karty. Nie sprawdza
+// Atrapa urządzenia WebGPU do testów w Node: prawdziwy `WebGPURenderer` three rysuje na niej bez karty. Nie sprawdza
 // WGSL ani układów (tego pilnuje karta) — wyłapuje wyjątki po stronie JS i użycie zniszczonej tekstury: w grupie wiązań,
 // w załączniku passa i w chwili zgłoszenia do kolejki.
 //   const A = atrapaGpu();
 //   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst }); await renderer.init();
 //   … rysunki … → A.zle (lista usterek), A.licz (passy, rysunki, żywe tekstury bez kanwy, zgłoszenia)
+
+import '../../src/3d/three/zgodnosc.js';      // zachowania three gry, jak na stronie
 
 /** Stałe i globale, które daje przeglądarka (wartości ze specyfikacji WebGPU). */
 function globale() {
@@ -13,9 +15,17 @@ function globale() {
   G.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
   G.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
   G.GPUMapMode ??= { READ: 1, WRITE: 2 };
+  G.GPURenderBundleEncoder ??= class GPURenderBundleEncoder {};
   G.GPUColorWrite ??= { RED: 1, GREEN: 2, BLUE: 4, ALPHA: 8, ALL: 15 };
   if (!G.navigator) G.navigator = {};
   if (!G.navigator.gpu) Object.defineProperty(G.navigator, 'gpu', { configurable: true, value: { getPreferredCanvasFormat: () => 'bgra8unorm' } });
+}
+
+/** Gotowa mapa otoczenia bez wypieku: ten sam rodzaj tekstury, jaki oddaje `PMREMGenerator` three (sześcian z mipmapami szorstkości). */
+export function atrapaMapyOtoczenia(THREE, name) {
+  const t = new THREE.CubeRenderTarget(16, { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter }).texture;
+  t.mipmaps = [16, 8, 4, 2, 1].map((b) => ({ width: b, height: b }));
+  return Object.assign(t, { name, isPMREMTexture: true, pmremVersion: 1, generateMipmaps: false });
 }
 
 export function atrapaGpu({ szer = 1600, wys = 900 } = {}) {

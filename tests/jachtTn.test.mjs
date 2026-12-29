@@ -1,4 +1,5 @@
 // Jacht „Stella Nova” (reguła `jacht-tn`): szyby pękają i tłuką się w miejscu, pomieszczenia tracą powietrze, ludzie lecą w próżnię.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

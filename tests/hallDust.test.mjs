@@ -3,6 +3,7 @@
 // i warstw (Node, bez GPU), limity wiązań, wyznacznik macierzy warstw (klucz pipeline'u jak w rozgrzewce).
 // Obraz i koszt w prawdziwej grze: node scripts/webgpu/hala-pyl-gra.mjs
 // node --test tests/hallDust.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

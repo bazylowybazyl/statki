@@ -1,6 +1,7 @@
 // Przeładunek w portach (E12): plan przy stanowisku (src/game/swarm/berthTransfer.js), blok migawki `cargoOps`,
 // mapa kadłubów proxy ruchu → ładownie i materiały partii (WGSL w Node: ładownie floty, taśmy, drony z bufora).
 // node --test tests/portCargo.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

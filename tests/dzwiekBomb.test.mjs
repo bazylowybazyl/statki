@@ -164,8 +164,8 @@ test('Supernova pod 7 leci od razu. Po zapadnięciu gwiazdy następuje wybuch i 
   assert.equal(licz.atom + licz.plazma + licz.fala, 0);
 });
 
-test('Pauza podczas zapadania przesuwa huk do wznowienia symulacji. F2 i reset go anulują', async () => {
-  for (const tryb of ['pauza', 'wyłącz', 'reset']) {
+test('Pauza podczas zapadania przesuwa huk do wznowienia symulacji. Reset go anuluje', async () => {
+  for (const tryb of ['pauza', 'reset']) {
     const { krok, m, ctx, cam, audio } = await scena();
     krok(1, pakiet([], wybuch(BOMBY.supernova, 1)));
     ctx.S.pauza = true;
@@ -174,10 +174,7 @@ test('Pauza podczas zapadania przesuwa huk do wznowienia symulacji. F2 i reset g
     m.klatka(cam, 1.3);
     assert.equal(m.stat.gra, 0);
     if (tryb === 'reset') m.reset();
-    if (tryb === 'wyłącz') {
-      ctx.przelaczniki.w.przyZmianie(0);
-      ctx.przelaczniki.w.przyZmianie(1);
-    }
+    assert.ok(!ctx.przelaczniki.w);
     ctx.S.pauza = false;
     m.klatka(cam, 1.7);
     assert.equal(m.stat.licz.supernova, 0);
@@ -208,7 +205,7 @@ test('Po zmianie kamery Supernova nadal wybucha w punkcie zapadania. Poza zasię
   assert.equal(m.stat.licz.falaSupernovy, 0);
 });
 
-test('Pełna pula dzieli sześć pętli. Pauza, F2, warp i reset przerywają lot i oczekiwanie na falę', async () => {
+test('Pełna pula dzieli sześć pętli. Pauza, warp i reset przerywają lot i oczekiwanie na falę', async () => {
   const { krok, cam, m, ctx, fiz } = await scena();
   const A = [], rodzaje = Object.values(BOMBY);
   for (let i = 0; i < BOMBY_LIMIT.maks; i++) A.push(...lot(rodzaje[i % rodzaje.length], 1));
@@ -222,12 +219,7 @@ test('Pełna pula dzieli sześć pętli. Pauza, F2, warp i reset przerywają lot
   krok(1.3, pakiet(A));
   assert.equal(m.stat.licz.fala, 0);
   assert.equal(m.stat.silniki, 6);
-  ctx.przelaczniki.w.przyZmianie(0);
-  assert.equal(m.stat.silniki, 0);
-  krok(2, pakiet([], wybuch(BOMBY.plazma,2)));
-  ctx.przelaczniki.w.przyZmianie(.55);
-  m.klatka(cam, 2);
-  assert.equal(m.stat.licz.plazma, 0);
+  assert.ok(!ctx.przelaczniki.w);
   fiz.napedStan.duch = true;
   krok(2.1, pakiet(A));
   assert.equal(m.stat.silniki, 0);
@@ -240,15 +232,15 @@ test('Pełna pula dzieli sześć pętli. Pauza, F2, warp i reset przerywają lot
   assert.equal(m.stat.licz.fala, 0);
 });
 
-test('Ukrycie karty lub F2 między klatkami odwołuje jeszcze niesłyszalną falę', async () => {
+test('Ukrycie karty między klatkami odwołuje jeszcze niesłyszalną falę', async () => {
   const { krok, m, doc, ctx } = await scena();
   krok(1, pakiet([], wybuch(BOMBY.atom, 1)));
   doc.hidden = true; doc.zmiana();
   doc.hidden = false; doc.zmiana();
   krok(1.75, pakiet());
   krok(3, pakiet([], wybuch(BOMBY.plazma, 3)));
-  ctx.przelaczniki.w.przyZmianie(0);
-  ctx.przelaczniki.w.przyZmianie(1);
+  doc.hidden = true; doc.zmiana();
+  doc.hidden = false; doc.zmiana();
   krok(3.75, pakiet());
   assert.equal(m.stat.licz.fala, 0);
 });

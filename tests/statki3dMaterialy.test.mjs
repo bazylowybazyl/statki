@@ -7,6 +7,7 @@
 //     kula na osi obrotu, zwalnianie przy przebudowie;
 //   • KAMERA: baza z BRIEF § 4, cały okręt w kadrze, zoom do punktu, głębia = kula okrętu;
 //   • SCENA: kierunek słońca, bryła cienia = kula, bias z teksela, cień gaszony intensywnością.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -80,8 +81,8 @@ function okretProbny() {
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
 const renderer = new THREE.WebGPURenderer({ canvas });
 renderer.hasFeature = () => false;
-renderer.shadowMap.enabled = true;                  // jak strona: siatki odbierają cień słońca (PCFSoft)
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = true;                  // jak strona: siatki odbierają cień słońca 
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scenaTestu = utworzScene();
 function zbudujWGSL(siatka) {
   const b = renderer.backend.createNodeBuilder(siatka, renderer);

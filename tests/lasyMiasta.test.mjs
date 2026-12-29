@@ -2,6 +2,7 @@
 // miasta, drzewa komórek z rangą hierarchiczną (prefiks = równomiernie przerzedzony las), gatunki z drzewostanu,
 // integracja z wypełnieniami (`wypelnieniaMiasta(…, { gatunki })`). Miasta: stolica nad morzem z kanałem, stolica
 // w głębi lądu, miasto 6 km. Bez pomiaru czasu ściany.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

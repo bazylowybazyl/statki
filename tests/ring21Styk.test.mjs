@@ -1,5 +1,6 @@
 // Cień styku ruchu ulicznego ringu 21 (`cienStyku21.js`) bez karty: kto dostaje cień, czy leży na swojej jezdni (ulica, estakada,
 // zjazd, łuk tarasu), siła cienia, lista słupów z przebudowy, brak alokacji w klatce i shader partii.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

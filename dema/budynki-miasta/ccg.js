@@ -27,9 +27,10 @@ import {
   positionGeometry, positionViewDirection, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec3, vec4,
   int, uniformArray
 } from 'three/tsl';
-import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
+import { wygnijKarta } from './giecieKarty.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { NIEBO, hasz31, szum3, szum3x2 } from './material.js';
+import { zapalone } from '../budowa-miasta/zapalanie.tsl.js';
 import { KATALOG_CCG, katalogModelu } from './lz.js';
 import { teksturaZKtx2, bajtyTeksturySkompresowanej } from './ktx2bc.js';
 
@@ -186,12 +187,12 @@ export function pamiecTekstur(prefiks = '') {
  * `tablice` (z `partia` i `giecie`; zestaw modeli na JEDNYM materiale — strona budowy, 2026-12-08) = { skale: [emisjaSkala
  * modelu warstwy k] }: `tekstury` to tablice warstw (`CompressedArrayTexture`, warstwa k = model k), numer warstwy w `iBmC.z`
  * rekordu instancji, skala emisji z tablicy `skale` — jeden graf i jeden pipeline na cały zestaw zamiast materiału na model.
- * Bez `tablice` materiał jest bit w bit jak dotąd.
+ * Bez `tablice` materiał jest bit w bit jak dotąd. `sila` — mnożnik świateł z tekstury (okna i neony razem), dzień i noc. `podnies` — `iBmB.w` to wysokość egzemplarza nad z = 0 [m] (miasto na zboczu).
  */
-export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie = false, tablice = null } = {}) {
+export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie = false, tablice = null, podnies = false, sila = 1 } = {}) {
   const zGieciem = partia && giecie;
   if (tablice && !zGieciem) throw new Error(`materialCcg ${nazwa}: tablice tylko z partią giętą`);
-  const klucz = `${nazwa}|${partia ? 1 : 0}${zGieciem ? '|g' : ''}${tablice ? '|t' : ''}`;
+  const klucz = `${nazwa}|${partia ? 1 : 0}${zGieciem ? '|g' : ''}${tablice ? '|t' : ''}${sila === 1 ? '' : `|s${sila}`}`;
   if (_materialy.has(klucz)) return _materialy.get(klucz);
   let skala = Number.isFinite(raport.emisjaSkala) ? raport.emisjaSkala : 20;
   let warstwa = null;
@@ -211,18 +212,12 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie
       const zn = step(1.5, iB.y);
       const h = hasz31(vec3(floor(p.x.div(14.0)), floor(p.y.div(14.0)), iB.x.mul(53.0)));
       const k = mix(0.1, 0.2, h).add(step(0.93, h).mul(0.12));
-      const z = p.z.mul(mix(1.0, k, zn));
+      const zp = p.z.mul(mix(1.0, k, zn)), z = podnies ? zp.add(iB.w) : zp;
       const c = iA.z, s = iA.w;
       const nl = attribute('normal', 'vec3');
       if (iC) {
-        // gięcie po łuku (układ modelu, przed obrotem instancji): |κ| < KAPPA_ZERO liczy się jak ±KAPPA_ZERO (prosto co do mm)
-        const kap = select(abs(iC.x).lessThan(KAPPA_ZERO), select(iC.x.lessThan(0.0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iC.x).toVar();
-        const yF = iC.y;
-        const a = kap.mul(p.x).toVar();
-        const sa = sin(a).toVar(), ca = cos(a).toVar(), hs = sin(a.mul(0.5)).toVar();
-        const d = p.y.sub(yF);
-        const bx = sa.div(kap).sub(sa.mul(d)).toVar();
-        const by = yF.add(hs.mul(hs).mul(2.0).div(kap)).add(ca.mul(d)).toVar();
+        // gięcie po łuku (układ modelu, przed obrotem instancji): wspólny wzór `giecieKarty.js`
+        const { bx, by, sa, ca } = wygnijKarta(p.x, p.y, iC.x, iC.y);      // łuk ulicy; prosto przy κ = 0 co do ułamka milimetra
         const nx = nl.x.mul(ca).sub(nl.y.mul(sa)).toVar(), ny = nl.x.mul(sa).add(nl.y.mul(ca)).toVar();
         normalLocal.assign(vec3(nx.mul(c).sub(ny.mul(s)), nx.mul(s).add(ny.mul(c)), nl.z));
         return vec3(bx.mul(c).sub(by.mul(s)).add(iA.x), bx.mul(s).add(by.mul(c)).add(iA.y), z);
@@ -266,9 +261,9 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie
   const emisja = Fn(() => {
     // światła wieży: noc pełna moc, dzień `SZKLO_CCG.emisjaDzien` (z zestawu szkła — ekrany widoczne, nie
     // dominują); uszkodzona — ~55% komórek UV 48 × 48 gaśnie; zniszczona — nic
-    const mocTeraz = mix(SZKLO_CCG.emisjaDzien, float(1.0), U.uNoc);
+    const mocTeraz = mix(SZKLO_CCG.emisjaDzien, float(1.0), zapalone(U, hasz31(vec3(floor(t.x.mul(48.0)), floor(t.y.mul(48.0)), ziarno.mul(83.0)))));
     const gasnie = uszk.mul(step(0.45, hasz31(vec3(floor(t.x.mul(48.0)), floor(t.y.mul(48.0)), ziarno.mul(61.0)))));
-    const swiatla = tEm.rgb.mul(skala).mul(mocTeraz).mul(U.uZasilanie).mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(gasnie));
+    const swiatla = (sila === 1 ? tEm.rgb.mul(skala) : tEm.rgb.mul(skala).mul(sila)).mul(mocTeraz).mul(U.uZasilanie).mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(gasnie));
     const zar = smoothstep(0.78, 0.92, szum3(pB.mul(0.04).add(vec3(ziarno.mul(41.0), 1.7, 5.3))))
       .mul(smoothstep(0.55, 0.75, szum3(pB.mul(0.007).add(vec3(3.3, ziarno.mul(23.0), 0.7))))).mul(zniszcz);
     const eZar = vec3(1.0, 0.3, 0.06).mul(zar.mul(mix(0.03, 1.3, U.uNoc)));

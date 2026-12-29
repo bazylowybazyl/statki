@@ -2,6 +2,7 @@
 // sąsiednich zgniecionych komórek (1×2 … 2×3), sterta jak kra (najnowszy przy czole, starsze głębiej), nadmiar odlatuje
 // jako te same arkusze — wolno, w bok wzdłuż czoła, gaśnie przy ranie. Fizyka (zbiór zgniecionych komórek) bez zmian.
 // Style 0–4 bez zmian pilnują `statki3dZlom4.test.mjs` (odcisk stylu 3, testy stylu 4).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

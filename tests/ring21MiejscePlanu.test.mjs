@@ -1,6 +1,8 @@
 // Miejsce w planie miasta z położenia względem oka (`src/3d/ringStocznia/miejscePlanu.js`) wobec prawdziwej ramy miasta
 // `ramaMiasta21`. Bez karty: test bierze WGSL, który three wygeneruje dla karty, i liczy go w JS z zaokrągleniem do f32
 // po każdym działaniu — tak samo gubią się cyfry przy promieniu ringu 6 tys. km.
+import './helpers/bezKarty.mjs';
+import { staleWMiejscu } from './helpers/wgslZmienne.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three/webgpu';
@@ -66,7 +68,7 @@ function kernel(tsl) {
   r.hasFeature = () => false;
   const b = r.backend.createNodeBuilder(Fn(() => { wy.element(instanceIndex).assign(tsl(we[0].element(instanceIndex).xyz, we[1].element(instanceIndex).xyz)); })().compute(1, [1]), r);
   b.build();
-  const f = zWgsl(b.computeShader), U = {};
+  const f = zWgsl(staleWMiejscu(b.computeShader)), U = {};
   return (a, c = [0, 0, 1]) => { for (const u of Object.values(PLAN_OKA)) U[u.name] = u.value.toArray().map(F); return f(U, [...a.map(F), 0], [...c.map(F), 0]); };
 }
 const miejsce = kernel((rel) => miejscePlanu(rel)), samoZgiecie = kernel((rel) => vec4(zgieciePrzyOku(rel), 0, 0, 0));

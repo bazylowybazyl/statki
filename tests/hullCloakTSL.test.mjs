@@ -1,6 +1,7 @@
 // Maskowanie w TSL (src/3d/cloak/cloakTSL.js, 2026-10-04): WGSL zbudowany w Node (WGSLNodeBuilder bez GPU) —
 // gałąź maskowania w skórze belek za jednolitym warunkiem slotu, pochodne przed gałęzią, hasz u32, materiał
 // refrakcji w warstwie DIST (mieszanie ONE / ONE, zwijanie wierzchołków bez maskowania), zapis slotu.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

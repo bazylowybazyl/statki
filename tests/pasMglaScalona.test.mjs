@@ -3,6 +3,7 @@
 // płatu jak highpModelViewMatrix three (kamera × macierz świata nośnika), płat niewidoczny zwinięty w wierzchołku,
 // A/B `splitDraws` (grupa na widoczny płat). WGSL w Node: zmienne przypisane przed użyciem (pułapka 36), numer płatu
 // we fragmencie płaski.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

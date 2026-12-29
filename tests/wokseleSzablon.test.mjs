@@ -1,6 +1,7 @@
 // Szablon wokseli budynku z siatki modelu (src/3d/woksele/szablon.js) i PULA solvera (solver.pula: dopisywanie budynków
 // do pracującej sceny, wysyłka zakresami, flaga obrotWiazan) — lot Bellatorem nad miastem, etap 2. Bez GPU: wypiek
 // w Node, bufory solvera po stronie CPU i WGSL z NodeBuildera.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

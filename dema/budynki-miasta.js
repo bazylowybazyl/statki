@@ -58,6 +58,7 @@
 // (przegląd: kadr ~10 km — kilka dzielnic naraz, okno zabudowy na ten czas większe; styk: ulica między dwoma
 // sąsiednimi kompleksami jednej dzielnicy; srodmiescie: kapitol z otoczeniem z bliska).
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { dot, float, fract, max, nodeObject, pass, screenCoordinate, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
@@ -440,7 +441,7 @@ async function main() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;                 // przed pierwszą kompilacją; potem bez zmian
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { zglos('WebGPURenderer przełączył się na WebGL2'); return; }

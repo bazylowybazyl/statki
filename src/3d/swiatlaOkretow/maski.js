@@ -87,7 +87,8 @@ export class MaskiLamp {
     A[i + 15] = 0;
     const p = k >= 0 && zaslony !== null && zaslony[w] > 0 ? POLCIEN * D[o + POLE.SZKLO] * tb : 0;
     A[i + 24] = p; A[i + 25] = p > 0 ? p / zaslony[w] : 0; A[i + 26] = A[i + 27] = 0;
-    A[i + 16] = wykladnikProfilu(D[o + POLE.SIGMA]); A[i + 17] = D[o + POLE.RDZEN]; A[i + 18] = 1 / D[o + POLE.R]; A[i + 19] = D[o + POLE.I] * P.moc / (D[o + POLE.RODZAJ] === RODZAJ.PODSWIETLENIE ? SUFIT_LAMPEK : SUFIT_PLAMY);
+    const sufit = D[o + POLE.SUFIT] || (D[o + POLE.RODZAJ] === RODZAJ.PODSWIETLENIE ? SUFIT_LAMPEK : SUFIT_PLAMY);
+    A[i + 16] = wykladnikProfilu(D[o + POLE.SIGMA]); A[i + 17] = D[o + POLE.RDZEN]; A[i + 18] = 1 / D[o + POLE.R]; A[i + 19] = D[o + POLE.I] * P.moc / sufit;
     const nx = D[o + POLE.NX], ny = D[o + POLE.NY], nz = D[o + POLE.NZ];
     A[i + 20] = nx; A[i + 21] = ny; A[i + 22] = nz; A[i + 23] = nx * x + ny * y + nz * z + D[o + POLE.ND] + ZAPAS_SCIANY;
     return nr;

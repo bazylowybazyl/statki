@@ -213,6 +213,14 @@ test('NPC trafia cel w ruchu i na innej wysokości (gracz krąży 400 j. wyżej)
   assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafienia w ruchu: ${L.traf.get(`${b.id}>${g.id}`)}`);
 });
 
+test('okręty AI, które biją się ze sobą, zostają przy poziomie walki, a nie wspinają się razem do granicy', BEZ, async () => {
+  const sc = await scenaAi(), z0 = sc.gracz.model.ramaM.o[2], L = [wrog(sc, 9000, 0, 'bellator', 'piraci', 4000), wrog(sc, 15000, 0, 'bellator', 'tn', 4000)];
+  let najwyzej = 0, walcza = 0;
+  kroki(sc, 40, () => { for (const o of L) { najwyzej = Math.max(najwyzej, Math.abs(o.model.bodies[0].pos.z - z0)); if (o.ai.m.celId > 0 && o.ai.m.celId !== sc.gracz.id) walcza++; } });
+  assert.ok(walcza > 40 * 60, `mają cel poza graczem przez ${(walcza / 120).toFixed(0)} s`);
+  assert.ok(najwyzej < 250, `najdalej od poziomu walki: ${najwyzej.toFixed(0)} j.`);
+});
+
 test('wrak (okręt przestał działać) przestaje strzelać i sterować, dryfuje z pędem', BEZ, async () => {
   const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
   const sc = await scenaAi('atlas', []);

@@ -1,5 +1,6 @@
 // HUTA — KOCIOŁ, wzorzec wyglądu (`dema/ring-dzielnice/huta/kociol/`): bryła zewnętrzna, materiał strefy huty, napisy,
 // egzemplarze (jeden graf — różne kotły), hak wysokości przy największym zbliżeniu.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KOMORA } from '../dema/ring-dzielnice/huta/wytop/geometria.js';

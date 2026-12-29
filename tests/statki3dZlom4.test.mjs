@@ -4,6 +4,7 @@
 // płynności (ten sam wzór co shader), WGSL materiałów i siatki płyt. Testy w Node, bez GPU i bez czasu ściany; fizyka
 // z ziarnem.
 // node --test tests/statki3dZlom4.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -1,4 +1,4 @@
-// node scripts/webgpu/ladowanie-cytadeli-demo.mjs [--cel 0] [--out .tmp/cytadela] [--ciagly] [--bezPanelu] [--orbitalny] [--slad] [--turbulencje] [--film] [--perf]
+// node scripts/webgpu/ladowanie-cytadeli-demo.mjs [--cel 0] [--out .tmp/cytadela] [--ciagly] [--bezPanelu] [--orbitalny] [--slad] [--turbulencje] [--film] [--perf] [--budowa]
 // --kosztMapy --width 2611 --height 1279 [--wzorzec] mierzy ruch, GPU i niską orbitę bez limitu FPS.
 // --kosztLotu [--rozklad] porównuje identyczny tor i pogodę podczas wejścia w atmosferę.
 // --kosztLotu --porownajChmury mierzy też marsz bezpośrednio w materiale w tym samym kadrze.
@@ -61,7 +61,8 @@ try {
     return s;
   }
   const opcje = args.kosztMapy || args.kosztLotu ? '?pomiarMapy=' + (args.wzorzec ? 'wzorzec' : 'przelot') + '&limitKlatek=0' : '';
-  await cdp.send('Page.navigate', { url: base + '/dema/ladowanie-cytadeli.html' + opcje });
+  const strona = args.budowa ? 'budowa-miasta' : 'ladowanie-cytadeli';
+  await cdp.send('Page.navigate', { url: base + '/dema/' + strona + '.html' + opcje });
   if (!await waitFor(cdp, 'window.__cytadela?.ready || window.__cytadela?.error || window.__blad', 180000))
     throw Error('Start dema');
   const blad = await js('return window.__blad || h?.error');
@@ -78,6 +79,9 @@ try {
 
 async function sprawdzLot(js, kadr, klatki, cdp) {
   const a = await kadr('wybor');
+  assert(a.nowaTrawa && a.gestyLas, 'Nie wczytano roślinności gry');
+  const widac = id => js('return document.getElementById(' + JSON.stringify(id) + ').getClientRects().length > 0');
+  assert(!await widac('pomin') && !await widac('buduj'));
   writeFileSync(join(out, 'miejsca.json'), JSON.stringify(a, null, 2));
   assert.equal(a.miejsca.length, 4);
   assert(!a.orbitalny && a.v === 0 && a.d === 0 && a.trasa.every(p => p.d === 0));
@@ -110,10 +114,12 @@ async function sprawdzLot(js, kadr, klatki, cdp) {
   assert(Math.abs(wybor.cel.lon - a.cel.lon) < 0.0001 && Math.abs(wybor.cel.lat - a.cel.lat) < 0.0001);
   const i = Number(args.cel ?? 0);
   if (args.slad) {
-    assert(wybor.lawica);
-    await js("document.querySelector('#lawica').click()");
-    assert(!(await klatki()).lawica);
-    if (!args.naturalnie) await js("document.querySelector('#lawica').click()");
+    // Domyślnie jest pogoda planety. Ławica narasta 3 s nad celem.
+    assert(!wybor.lawica);
+    if (!args.naturalnie) {
+      await js("document.querySelector('#lawica').click()");
+      assert((await klatki()).lawica);
+    }
   }
   await js('document.querySelector(\'[data-rejon="' + i + '"]\').click()');
   assert.equal((await klatki()).cel.nazwa, a.miejsca[i].nazwa);
@@ -132,6 +138,9 @@ async function sprawdzLot(js, kadr, klatki, cdp) {
   await js("document.querySelector('#laduj').click()");
   const lot = await klatki();
   assert.equal(lot.tryb, 'lot');
+  assert(await widac('pomin') && !await widac('buduj'));
+  const przyrzady = await js("return document.querySelector('.lc-przyrzady').getBoundingClientRect().width");
+  if (width >= 1200 && height >= 640) assert(przyrzady > 300 && przyrzady < width / 2);
   assert(lot.rozmiarPx > height * 0.25 && !lot.wolna, 'Kamera gry od pierwszego kadru po wyborze');
   if (args.ciagly) {
     const pomiar = await js(`return new Promise((resolve, reject) => {
@@ -290,7 +299,10 @@ async function sprawdzLot(js, kadr, klatki, cdp) {
   assert(fala.hamowanie.fala.r > uderzenie.hamowanie.fala.r);
   const popiol = await kadr('popiol', lot.dotyk + 2.6);
   assert(!popiol.hamowanie.ham && !popiol.hamowanie.fala && popiol.hamowanie.spalenie === 1);
-  const grunt = await kadr('grunt', lot.koniec);
+  await js('h.czasLotu(' + lot.koniec + ')');
+  if (!await waitFor(cdp, 'window.__cytadela.stats().tryb === "grunt" && window.__cytadela.stats().roslinnoscGotowa', 60000))
+    throw Error('Nie zakończono siewu po lądowaniu');
+  const grunt = await kadr('grunt');
   assert.equal(grunt.tryb, 'grunt');
   assert.equal(grunt.hamowanie.pyl, 0);
   assert(grunt.h < 0.01 && grunt.stopy === 1 && grunt.klapy === 0);
@@ -335,12 +347,63 @@ async function sprawdzLot(js, kadr, klatki, cdp) {
   assert(bok.pauza && bok.wolna && bok.tryb === 'grunt');
   assert.notDeepEqual(bok.obrot, niebo.obrot);
   if (args.bezPanelu) await interfejs();
+  assert(await widac('buduj') && !await widac('pomin'));
   await js("document.querySelector('#powrot').click()");
   const powrot = await klatki();
   assert.equal(powrot.tryb, 'wybor');
   assert.equal(powrot.hamowanie.spalenie, 0);
   assert.deepEqual(await js('return window.__kompilacje'), []);
   console.log('Lot i powrót do mapy OK. Brak kompilacji synchronicznych podczas lotu.');
+  if (args.budowa) {
+    await js("document.querySelector('#laduj').click()");
+    await klatki();
+    await js("document.querySelector('#pomin').click()");
+    assert.equal((await klatki()).tryb, 'grunt');
+    await js("document.querySelector('#buduj').click()");
+    await sprawdzBudowe(cdp, grunt.cel);
+  }
+}
+
+// Budowa rusza w tej samej stronie i scenie: znacznik na `window` ginie przy każdym przeładowaniu.
+async function sprawdzBudowe(cdp, cel) {
+  const js = (kod, limit = 60000) => evaluate(cdp, '(async()=>{const c=window.__cytadela,b=window.__budowa;const czekaj=s=>new Promise(o=>setTimeout(o,1000*s));' + kod + '})()', limit);
+  await js('window.__bezPrzeladowania = true');
+  if (!await waitFor(cdp, 'window.__cytadela.stats().miasto?.gotowe || window.__cytadela.stats().miasto?.blad', 180000)) throw Error('Miasto nie wczytało się w tle');
+  assert.equal(await js('return c.stats().miasto.blad'), null);
+  await js("document.querySelector('#buduj').click(); await czekaj(3.5)");
+  await screenshotPng(cdp, join(out, 'budowa-wejscie.png'));
+  const stan = await js(`
+    b.drogi('odrazu');
+    const w = b.miasto.stan.wezly.find(w => w.wylot === 'E');
+    const droga = await b.wykonaj({ typ: 'droga', klasa: 'ulica', ksztalt: 'prosta', punkty: [[w.x, w.y], [w.x + 320, w.y]] });
+    const strefa = await b.wykonaj({ typ: 'wylej', x: w.x + 160, y: w.y + 40, strefa: 'mieszkaniowa' });
+    b.przewin(90); // domy stoją od ok. 65 do 107 s, potem strefa się przebudowuje
+    await czekaj(4);
+    const m = c.miasto, t = m.G.teren;
+    return { cel: c.stats().cel, tryb: c.stats().tryb, droga, strefa, srodek: t.wysokosc(0, 0), budynki: b.stats().wzrost.dzialki,
+      drogi: b.miasto.stan.krawedzie.length, grunt: c.stats().nadGruntem, bledy: b.stats().bledy };`);
+  writeFileSync(join(out, 'budowa.json'), JSON.stringify(stan, null, 2));
+  await screenshotPng(cdp, join(out, 'budowa.png'));
+  for (const k of ['lon', 'lat', 'wysokosc', 'biom']) assert.equal(stan.cel[k], cel[k], k);
+  assert.equal(stan.tryb, 'budowa');
+  assert(Math.abs(stan.srodek) < 0.01, 'Środek miasta poza lądowiskiem');
+  assert(stan.droga.ok, stan.droga.blad);
+  assert(stan.strefa.ok, stan.strefa.blad);
+  assert(stan.budynki.gotowe > 0, 'Nic się nie wybudowało');
+  assert.deepEqual(stan.bledy, []);
+  console.log('Budowa w scenie planety, droga i strefa OK.');
+  await js("document.querySelector('#w-orbita').click(); await czekaj(1.2)");
+  assert.equal(await js('return c.stats().tryb'), 'wybor');
+  await screenshotPng(cdp, join(out, 'orbita-miasta.png'));
+  await js("document.querySelector('#laduj').click(); await czekaj(2.5)");
+  assert.equal(await js('return c.stats().tryb'), 'budowa');
+  assert.equal(await js('return b.miasto.stan.krawedzie.length'), stan.drogi);
+  await js("b.setView({ pora: 'noc' }); await czekaj(5)");
+  await screenshotPng(cdp, join(out, 'budowa-noc.png'));
+  assert.deepEqual(await js('return b.stats().bledy'), []);
+  assert.deepEqual(await js('return window.__kompilacje'), []);
+  assert.equal(await js('return window.__bezPrzeladowania'), true, 'Strona się przeładowała');
+  console.log('Mapa planety, powrót do miasta i noc bez przeładowania strony OK.');
 }
 
 function roznicaChmur(etap) {
@@ -360,9 +423,9 @@ function roznicaChmur(etap) {
 }
 
 async function kosztLotu(js, cdp) {
-  if (args.naturalnie) await js("document.querySelector('#lawica').click()");
+  if (!args.naturalnie) await js("document.querySelector('#lawica').click(); await new Promise(r => setTimeout(r, 3500))");
   const lot = await js(`document.querySelector('#laduj').click();
-    const {planeta,renderer:r,oplyw,zegar} = h.pomiar;
+    const {planeta,renderer:r,oplyw,plazma,zegar} = h.pomiar;
     let tryb = '', klatka, start, n, koniec;
     if (${Boolean(args.porownajChmury)}) {
       const {krok,aktywne} = planeta.chmuryLotu;
@@ -380,11 +443,11 @@ async function kosztLotu(js, cdp) {
     h.pozycja = t => { h.czasLotu(t); zegar(t + 10); };
     h.pozycja(0);
     r.render = (scena,kamera) => {
-      if (scena !== planeta.scena || !koniec) return render(scena,kamera);
+      if (scena !== planeta.scena || kamera !== planeta.uniformy.kamera || !koniec) return render(scena,kamera);
       const gaz = oplyw.grupa.visible;
-      if (tryb === 'bezGazu') oplyw.grupa.visible = false;
+      if (tryb === 'bezGazu') oplyw.grupa.visible = plazma.rama.visible = false;
       render(scena,kamera);
-      oplyw.grupa.visible = gaz;
+      oplyw.grupa.visible = gaz; plazma.rama.visible = true;
       if (++klatka === n) {
         const gotowe = koniec;
         koniec = null;
@@ -447,6 +510,7 @@ async function kosztMapy(js, kadr, out) {
     planeta.ustaw = (lon, lat, wys, s, sun, czas) =>
       ustaw(lon, lat, wys, s, sun, czas, tryb === 'bez chmur' ? 0 : 1, 0, obrot || tryb === 'statek' ? czas : 0);
     r.render = (scena, kamera) => {
+      if (scena !== planeta.scena || kamera !== planeta.uniformy.kamera) return render(scena, kamera);
       if (stop) return;
       const aktywny = mierz && !oczekuje;
       r.backend.trackTimestamp = aktywny;

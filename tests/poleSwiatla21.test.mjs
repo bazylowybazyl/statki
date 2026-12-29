@@ -1,4 +1,5 @@
 // POLE ŚWIATŁA RINGU 21 (lampy, neony i okna ringu na kadłubach): plik wypieku, bloki przęseł, odczyt na karcie i na procesorze.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';

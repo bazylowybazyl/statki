@@ -7,6 +7,7 @@
 //     `id` (klucz pamięci grup wiązań three różny dla każdego pola), podpięcie pola przed dispatchem; obraz gazu — jeden
 //     graf, tekstury i uniformy obiektu;
 //   • pole puste się nie liczy (cisza z księgi masy → zerowanie i sen), powrót gazu bez starych danych.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

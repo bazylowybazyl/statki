@@ -1,5 +1,6 @@
 // Obraz toru szybkiego ruchu (src/3d/tor21) bez karty: budżet kadru na całym przejeździe, poziomy bez dziur, położenia, rampa na obu
 // planetach, światło cewek, WGSL z budowy three i rysunek na atrapie urządzenia. Umowa: docs/nowa-gra/KONTRAKT-tor-w-grze.md.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

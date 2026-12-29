@@ -1,6 +1,7 @@
 // Miasta planety generatora (src/3d/planetGen/planetGenCities.js): miejsca z ziarna i danych spływu — przy ujściach
 // rzek i na wybrzeżu, powtarzalne, daleko od siebie, stolica przy miejscu-bohaterze; rekordy dla uniformów.
 // node --test tests/planetGenCities.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

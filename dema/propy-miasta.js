@@ -18,6 +18,7 @@
 // Sterowanie: ciągnięcie — orbita, prawy przycisk / Shift — przesuw, kółko — zoom, F — widok startowy, 1 izo, 2 ulica.
 // Hak narzędzi: window.__propy = { gotowe: Promise, stats(), ustawWidok(v), klatki(n) }.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import {
   Fn, add, dot, float, fog, fract, max, normalWorldGeometry, normalize, pass, rangeFogFactor, screenCoordinate, texture, uniform, vec2,
   vec3, vec4
@@ -211,7 +212,7 @@ async function main() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) throw new Error('WebGPURenderer przełączył się na WebGL2');

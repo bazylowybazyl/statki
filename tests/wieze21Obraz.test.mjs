@@ -1,11 +1,11 @@
 // Obraz wież ringu (src/3d/wieze21) bez karty: składanie kul górnych i dolnych, listy i budżet w całym mieście, poziomy bez dziur, płynny obrót między krokami,
 // WGSL z budowy three i rysunek na atrapie urządzenia. Umowa: docs/nowa-gra/KONTRAKT-ksztalt-lewej-strony.md.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
 import { uniform } from 'three/tsl';
-import '../src/3d/tsl/pamiecTypow.js';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { BUDZET_MODELI, zestawWiez } from './helpers/zestawWiez.mjs';

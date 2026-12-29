@@ -9,7 +9,7 @@ import { utworzMiasto, wykonaj, zapiszMiasto, wczytajMiasto, strefaMiasta, ramka
 import {
   WZROST, utworzWzrost, zastosujZmiany, krok, przewin, budynkiPoziomu, stanBudynku, drukBudynku, strefaGotowa, liczbyWzrostu,
   zapiszWzrost, wczytajWzrost, pozycjaDrukarki, dokDrukarki, czasDruku, poprzedniaStrefa, suwnicaDrukarki,
-  rusztowaniaWzrostu, wysokoscRusztowania
+  rusztowaniaWzrostu, wysokoscRusztowania, placeWzrostu, opisDruku, ustawObrysyDruku
 } from '../src/game/cityBuilder/wzrostBudowy.js';
 import { POZIOM_KLASY, ZABUDOWA_DOMYSLNA } from '../src/game/cityBuilder/katalogBudowy.js';
 
@@ -245,7 +245,7 @@ test('ulepszenie pod rusztowaniem: stare znikają dopiero zakryte, bez rozbiórk
   const W = wzrostZeStrefa(m, k), opcje = { uklad: ukladDla(m) };
   assert.equal(W.oslona, true);
   const ev0 = doWarunku(W, () => !!W.strefy[k].przejscie, opcje);
-  let osl = ev0.filter((e) => e.typ === 'oslona').length, odsl = 0, zeszlo = 0, drukPodOslona = 0;
+  let osl = ev0.filter((e) => e.typ === 'oslona').length, odsl = 0, zeszlo = 0, niskie = 0;
   for (let n = 0; n < 4000 && W.strefy[k].przejscie; n++) {
     const ev = [];
     przewin(W, 0.2, ev, opcje);
@@ -262,13 +262,15 @@ test('ulepszenie pod rusztowaniem: stare znikają dopiero zakryte, bez rozbiórk
       const hStarych = Math.max(...G.stare.map((n) => Z.e[n].g[5]));
       if (!G.os.zakryte) assert.ok(G.stare.every((n) => Z.e[n].st === 2), 'stare stoją, póki osłona rośnie');
       else if (G.os.tL === null) assert.ok(Math.min(G.os.hc, (W.czas - G.os.tR) * WZROST.rusztowanie.wznos) >= hStarych, 'osłona nad starymi, gdy znikają');
+      // płachta zasuwa się dopiero nad dachami starych (nie przecina ich), a podmiana jest po jej zamknięciu
+      if (!G.os.zakryte && W.czas >= G.os.tZ - WZROST.rusztowanie.dach) assert.ok(Math.min(G.os.hc, (W.czas - G.os.tR) * WZROST.rusztowanie.wznos) >= hStarych, 'ściany nad starymi, gdy dach się zasuwa');
     }
-    // linia druku nowego zawsze pod szczytem jego osłony
-    for (const q of r) if (q.v > 0 && q.t0 > -1e3 && q.tL < 0) { const linia = Math.min(q.hN, (W.czas - q.t0) * q.v); assert.ok(wysokoscRusztowania(q, W.czas) >= linia + WZROST.rusztowanie.nad - 1e-6); drukPodOslona++; }
+    // po podmianie zostaje niski płot: druk widać ze wszystkich stron, nie na dnie studni
+    for (const q of r) if (q.tL < 0 && W.czas > q.tZ + WZROST.rusztowanie.odkrycie + WZROST.rusztowanie.zjazd) { assert.ok(wysokoscRusztowania(q, W.czas) <= WZROST.rusztowanie.plot + 1e-6); niskie++; }
   }
   assert.equal(W.strefy[k].poziom, 2);
   assert.ok(osl >= 1 && osl === odsl && odsl === zeszlo, `osłony ${osl}, odsłony ${odsl}, zejścia ${zeszlo}`);
-  assert.ok(drukPodOslona > 0, 'druk pod osłoną');
+  assert.ok(niskie > 0, 'po podmianie zostaje niski płot');
   assert.equal(rusztowaniaWzrostu(W).length, 0, 'po przejściu bez rusztowań');
 });
 
@@ -370,4 +372,82 @@ test('suwnica: drukarka nad budowlą rozsuwa belkę do szerokości (krótszy bok
   const p0 = pozycjaDrukarki(W, kb[0], W.czas), p1 = pozycjaDrukarki(W, kb[1], W.czas);
   assert.ok(Math.abs(p0[1] - p1[1]) > 60, `obok siebie: ${p0[1]} / ${p1[1]}`);
   assert.ok(s1.pol === s0.pol);
+});
+
+test('głowica nad częściami także na łuku: dwie nadbudówki po kolei, dysza nad nimi, dwie strefy z tym samym modelem dzielą tabelę', () => {
+  const kappa = 1 / 120, dl = 60, gl = 23, yF = -11.5, obrot = 0.6, c = [500 - Math.sin(obrot) * (yF + 1 / kappa), 300 + Math.cos(obrot) * (yF + 1 / kappa)];
+  const b = { id: 'a', klocek: 'x', x: 500, y: 300, obrot, dl, gl, z: 42, luk: { kappa, yF, xMin: -30, xMax: 30 } }, wej = { x: 500, y: 300, obrot, dl, gl, h: 30, rzad: 0, klocek: 'x', b };
+  const obrys = { h: 30, p: [{ od: 0, do: 12, c: [{ r: [-30, 30, -11.5, 11.5], m: null }] }, { od: 12, do: 30, c: [{ r: [-26, -14, -5, 5], m: null }, { r: [15, 25, -6, 4], m: null }] }] };
+  const W = utworzWzrost({ ziarno: 1 });
+  ustawObrysyDruku(W, () => obrys);
+  assert.ok(!JSON.stringify(W).includes('obrysDruku'), 'nie idzie do zapisu');
+  zastosujZmiany(W, { dodane: [{ klucz: 's1', typ: 'mieszkaniowa', budynki: [wej], sufit: 1 }] });
+  let nad = [0, 0], w = 0;
+  for (let i = 0; i < 1500; i++) {
+    krok(W, 0.03);
+    const d = W.drukarki.find((q) => q.stan === 'druk');
+    if (!d || W.czas < d.tOrb + 1.3) continue;
+    const p = pozycjaDrukarki(W, d, W.czas, [0, 0, 0]), S = suwnicaDrukarki(W, d);
+    if (!S || p[2] - 42 - WZROST.zawis < 13) continue;
+    // droga po łuku od środka domu [m] i promień
+    const a = Math.atan2(p[0] - c[0], -(p[1] - c[1])) - obrot, x = Math.atan2(Math.sin(a), Math.cos(a)) / kappa;
+    w++;
+    if (!S.pracuje) continue;
+    const k = x < 0 ? 0 : 1, r = obrys.p[1].c[k].r;
+    assert.ok(x > r[0] - 0.6 && x < r[1] + 0.6, `dysza pracuje przy x = ${x.toFixed(1)}`);
+    assert.ok(S.pol < 5 + WZROST.suwnica.zapas + 0.6, 'belka tak szeroka jak nadbudówka');
+    nad[k]++;
+  }
+  assert.ok(w > 60 && nad[0] > 15 && nad[1] > 15, `nad częściami: ${nad}, razem ${w}`);
+  const W2 = utworzWzrost({ ziarno: 5 }), D = [W, W2].map((v) => { if (v === W2) { ustawObrysyDruku(v, () => obrys); } zastosujZmiany(v, { dodane: [{ klucz: 's9', typ: 'mieszkaniowa', budynki: [wej], sufit: 1 }] }); for (let i = 0; i < 100 && !v.strefy.s9.druk[0]; i++) krok(v, 0.1); return opisDruku(v, 's9', 0); });
+  assert.ok(D[0].P && D[0].P === D[1].P, 'jedna tabela na model');
+});
+
+test('dom gięty po łuku: plac, tor drukarki i rusztowanie idą po łuku budynku i stoją na jego wysokości; dawny styl — prosto', () => {
+  const kappa = 1 / 120, dl = 60, gl = 23, yF = -11.5, obrot = 0.6;
+  const b = { id: 'a', klocek: 'x', x: 500, y: 300, obrot, dl, gl, z: 42, luk: { kappa, yF, xMin: -30, xMax: 30 } };
+  const wej = { x: 500, y: 300, obrot, dl, gl, h: 30, rzad: 0, klocek: 'x', b };
+  for (const styl of [undefined, 'dawny']) {
+    const W = utworzWzrost({ ziarno: 1 });
+    if (styl) W.styl = styl;
+    zastosujZmiany(W, { dodane: [{ klucz: 's1', typ: 'mieszkaniowa', budynki: [wej], sufit: 1 }] });
+    const P = placeWzrostu(W)[0];
+    assert.equal(P.z, 42);
+    assert.equal(P.hl, styl ? gl / 2 + 1.5 : gl / 2);
+    let najdalej = 0, n = 0, kMin = Infinity, kMax = -Infinity;
+    const c = [500 - Math.sin(obrot) * (yF + 1 / kappa), 300 + Math.cos(obrot) * (yF + 1 / kappa)];   // środek łuku
+    for (let i = 0; i < 900; i++) {
+      krok(W, 0.1);
+      const d = W.drukarki.find((q) => q.stan === 'druk');
+      if (!d || W.czas < d.tOrb + 1.3) continue;
+      const p = pozycjaDrukarki(W, d, W.czas, [0, 0, 0]), S = suwnicaDrukarki(W, d);
+      najdalej = Math.max(najdalej, Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - (1 / kappa - gl / 2)));
+      kMin = Math.min(kMin, S.kurs); kMax = Math.max(kMax, S.kurs);
+      assert.ok(p[2] >= 42 + WZROST.zawis - 1e-6);
+      n++;
+    }
+    assert.ok(n > 30);
+    if (styl) assert.ok(najdalej > 2 && kMax - kMin < 1e-9, `dawny: prosto (${najdalej})`);
+    else assert.ok(najdalej < 0.05 && kMax - kMin > 0.3, `po łuku: ${najdalej.toFixed(3)}, obrót ${(kMax - kMin).toFixed(3)}`);
+  }
+});
+
+test('ulepszenie długiego łańcucha: grupy po najwyżej grupaMaks nowych domów, nic nie drukuje się na stojącym, przejście się kończy', () => {
+  const stare = Array.from({ length: 24 }, (_, i) => ({ x: 300 + i * 20, y: 0, obrot: 0, dl: 19.9, gl: 20, h: i === 5 ? 90 : 14, rzad: 0, klocek: 's' }));
+  const nowe = Array.from({ length: 16 }, (_, i) => ({ x: 305 + i * 30, y: 0, obrot: 0, dl: 29.9, gl: 22, h: 30, rzad: 0, klocek: 'n' }));
+  const W = utworzWzrost({ ziarno: 5 });
+  zastosujZmiany(W, { dodane: [{ klucz: 'a', typ: 'mieszkaniowa', budynki: stare, sufit: 2 }] });
+  const opcje = { uklad: () => nowe }, z = W.strefy.a;
+  let grupy = 0, wysokie = 0, i = 0;
+  for (; i < 12000 && z.poziom < 2; i++) {
+    krok(W, 0.1, [], opcje);
+    if (!z.przejscie) continue;
+    grupy = z.przejscie.grupy.length;
+    for (const G of z.przejscie.grupy) assert.ok(G.nowe.length <= WZROST.grupaMaks);
+    for (const q of z.e) if (q.st === 1 && !q.stary) for (const s of z.e) if (s.stary && s.st !== 6) assert.ok(Math.abs(s.g[0] - q.g[0]) >= (s.g[3] + q.g[3]) / 2 - 0.7, 'druk na stojącym domu');
+    wysokie = Math.max(wysokie, rusztowaniaWzrostu(W).filter((r) => r.hc > 50).length);
+  }
+  assert.equal(z.poziom, 2, 'przejście skończone');
+  assert.ok(grupy >= 4, `grup ${grupy}`);
+  assert.ok(wysokie <= 3, `wysoka osłona tylko przy wysokim domu (${wysokie})`);
 });

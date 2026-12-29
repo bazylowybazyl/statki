@@ -287,6 +287,7 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
               lok.z.subAssign(b[os].mul(odw(pomoc.wagaSiatki(SKALE[pietro.oktawy[k]], odstep))));
             }
             if (u.ladowisko?.rosliny) u.ladowisko.rosliny(lok);
+            if (u.ladowisko?.spalone) u.ladowisko.spalone(lok);
             const delta = u.E.mul(lok.x).add(u.N.mul(lok.y));
             const g0 = zm(float, podmuch(tex, u, pomoc.adresOktawy, delta));
             const ku = dot(normalize(vec3(c.x.negate(), c.y.negate(), 1)), u.sun);

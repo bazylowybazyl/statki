@@ -1,6 +1,7 @@
 // HUTA — element 4: DZIELENIE TAŚMY NA ARKUSZE (runda 8: nóż) i (runda 9) LOT, CHWYT, GRZEBIEŃ, KASETY — testy modelu,
 // wiarygodności ruchu, brył i materiałów (bez czasu ściany). Projekty: `.tmp/huta/formowanie/PROJEKT-dzielenie.md`,
 // `.tmp/huta/formowanie/PROJEKT-chwyt-zwijanie.md` § 8.6. Moduły: `dema/ring-dzielnice/huta/dzielenie/`.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

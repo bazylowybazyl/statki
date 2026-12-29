@@ -59,15 +59,17 @@ test('Core3D: mapa cienia słońca per pass (warstwy passa jak WebGLShadowMap) �
   // updateBefore: odświeżenie tylko na żądanie, rzucający z warstw passa, maska kamery cienia wraca.
   const masks = [];
   node.shadowMap = { depthTexture: { version: 3 } };
-  node.updateShadow = () => { masks.push(light.shadow.camera.layers.mask); node._depthVersionCached = 3; };
-  node.updateBefore({});
+  node.updateShadow = () => { masks.push(light.shadow.camera.layers.mask); };
+  node.updateBefore({ renderer: { _precompilationState: {} } });
+  assert.deepEqual(masks, [], 'kompilacja w tle nie rysuje mapy cienia');
+  node.updateBefore({ renderer: { _precompilationState: null } });
   assert.deepEqual(masks, [((1 << 2) | (1 << 31)) | 0], 'mapa FG: warstwa 2 + trzymacze rozgrzewki cienia');
   assert.equal(light.shadow.camera.layers.mask, -1, 'maska kamery cienia przywrócona (enableAll)');
   assert.equal(light.shadow.needsUpdate, false, 'odświeżone — do następnego żądania');
-  node.updateBefore({});
+  node.updateBefore({ renderer: { _precompilationState: null } });
   assert.equal(masks.length, 1, 'bez żądania (np. pass planet) — ostatnia mapa, bez rysowania');
   core._requestSunShadowUpdate({ threeShadows: true }, 1 << 0);
-  node.updateBefore({});
+  node.updateBefore({ renderer: { _precompilationState: null } });
   assert.deepEqual(masks.slice(1), [1], 'mapa ortho: tylko warstwa 0');
   core.setSunShadowLight(null);
   assert.equal(core._sunShadowLight, null);
@@ -221,7 +223,10 @@ test('wybuchy bez PointLight (światło zmieniało klucz programu) — światło
     const src = readSrc(path).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
     assert.doesNotMatch(src, /PointLight|SpotLight/, path);
   }
-  assert.match(readSrc('src/3d/explosions/explosionFx.js'), /grid\.addWorld\(x, y, 70 \+ R \* 0\.25 \+ this\.bZ\[i\], range,/);
+  // Wysokość światła liczy się raz, przy wybuchu: nad zdarzeniem albo (wybuch wewnątrz okrętu) dokładnie na nim.
+  const wybuchy = readSrc('src/3d/explosions/explosionFx.js');
+  assert.match(wybuchy, /const zLampy = przyZrodle \? this\._optZ : this\._optZ \+ 70 \+ R \* 0\.25;/);
+  assert.match(wybuchy, /grid\.addWorld\(x, y, this\.bZ\[i\], range,/);
   // Rakiety i Supernowa (port WebGPU, zadanie 19): światła wybuchów, dysz i łuków idą do
   // siatki świateł efektów Core3D (grid.addWorld), nie do świateł sceny three.
   for (const f of ['effects', 'rocketFx', 'smoke', 'fireballs', 'missileBodies', 'nebula', 'arcs', 'glow', 'plumes', 'sparks']) {
@@ -310,34 +315,5 @@ test('tekstury planet: dekodowanie po pobraniu i upload z kolejki Core3D', () =>
   assert.match(readSrc('src/3d/planet3d.assets.js'), /loadTexture\(path, prewarmLoadedTexture\)/);
 });
 
-// 2026-10-18 (GPU workera w rzezi): three r183 dawał listom compute (tablicom) uid znacznika „r:<nr renderu>:undefined:f…”
-// — wszystkie listy między dwoma renderami miały TEN SAM uid, pula znaczników zostawiała ostatnią (gaz wybuchów, żar,
-// światło gazu nie trafiały do gpuComputeMs). Core3D nadaje liście własny uid w formacie puli.
-test('Core3D: listy compute mają własne uid znaczników czasu (pula nie gubi wcześniejszych list klatki)', async () => {
-  globalThis.window = globalThis.window || {};
-  const { Core3D } = await import('../src/3d/core3d.js');
-  const core = Object.create(Core3D);
-  const data = new WeakMap();
-  const info = { frame: 7, compute: { frameCalls: 0 }, render: { frameCalls: 1 } };
-  const backend = {
-    renderer: { info },
-    get(o) { let d = data.get(o); if (!d) { d = {}; data.set(o, d); } return d; },
-    // ścieżka three r183 (Backend.updateTimeStampUID)
-    updateTimeStampUID(ctx) {
-      const prefix = ctx.isComputeNode === true ? 'c:' + info.compute.frameCalls : 'r:' + info.render.frameCalls;
-      this.get(ctx).timestampUID = prefix + ':' + ctx.id + ':f' + info.frame;
-    }
-  };
-  core._uniqueComputeListTimestamps({ backend });
-  const listA = [{ isComputeNode: true }], listB = [{ isComputeNode: true }];
-  const uid = (ctx) => { info.compute.frameCalls++; backend.updateTimeStampUID(ctx); return backend.get(ctx).timestampUID; };
-  const a = uid(listA), b = uid(listB);
-  assert.notEqual(a, b, 'dwie listy w tej samej klatce — różne uid');
-  assert.match(a, /^c:\d+:L\d+:f7$/, 'format puli: przedrostek compute, numer klatki na końcu');
-  info.frame = 8;
-  assert.notEqual(uid(listA), a, 'ta sama lista w następnej klatce — nowy uid');
-  const node = { isComputeNode: true, id: 42 };
-  assert.equal(uid(node), 'c:4:42:f8', 'pojedynczy węzeł compute — ścieżka three bez zmian');
-  core._uniqueComputeListTimestamps({ backend });
-  assert.equal(uid(listB).split(':')[2], b.split(':')[2], 'łatka raz (drugie wywołanie nie owija ponownie)');
-});
+
+

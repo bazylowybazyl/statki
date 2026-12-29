@@ -31,6 +31,8 @@
 // towary, zasięg usług), ruch części `ruch_*` modeli (bramy, suwnice — dziś stoją).
 import { polSzerokosci, SIATKA } from './katalogBudowy.js';
 import { obrysCokolu } from './grafBudowy.js';
+import { WPISY_PARKOW } from './parkiBudowy.js';
+import { BUDOWLE_ROZRYWKI } from './rozrywkaLiczby.js';
 
 const z = Object.freeze;
 /**
@@ -40,14 +42,36 @@ const z = Object.freeze;
 export const BUDOWLE = z({
   'stacja-mediow': z({ nazwa: 'Stacja mediów', model: 'tn-bo-stacja-mediow', dl: 52, gl: 52, koszt: 60_000, utrzymanie: 600, rola: 'media', opis: 'węzeł wody, ścieków i prądu dla okolicy' }),
   elektrownia: z({ nazwa: 'Elektrownia', model: 'tn-bo-elektrownia', dl: 156, gl: 156, koszt: 650_000, utrzymanie: 4000, rola: 'media', opis: 'dostarcza prąd do stref' }),
+  turbina: z({ nazwa: 'Turbina wiatrowa', model: 'tn-bo-turbina', dl: 78, gl: 78, koszt: 45_000, utrzymanie: 250, rola: 'media', opis: 'prąd z wiatru, najwięcej na wzgórzu' }),
+  'mala-elektrownia': z({ nazwa: 'Mała elektrownia', model: 'tn-bo-mala-elektrownia', dl: 52, gl: 52, koszt: 200_000, utrzymanie: 1100, rola: 'media', opis: 'pewny prąd na start' }),
+  'farma-sloneczna': z({ nazwa: 'Farma słoneczna', model: 'tn-bo-farma-sloneczna', dl: 104, gl: 78, koszt: 90_000, utrzymanie: 300, rola: 'media', opis: 'prąd tylko w dzień, na noc potrzebuje magazynu energii' }),
+  // naładowanie pokazują pola na bateriach modelu (`naladowanie` w `gospodarkaBudowy.js`)
+  'magazyn-energii': z({ nazwa: 'Magazyn energii', model: 'tn-bo-magazyn-energii', dl: 52, gl: 52, koszt: 60_000, utrzymanie: 200, rola: 'media', opis: 'zbiera nadmiar prądu i oddaje go w nocy' }),
+  'ujecie-wody': z({ nazwa: 'Ujęcie wody', model: 'tn-bo-ujecie-wody', dl: 78, gl: 78, koszt: 260_000, utrzymanie: 1600, rola: 'media', opis: 'dużo wody, tylko przy rzece lub jeziorze' }),
+  oczyszczalnia: z({ nazwa: 'Oczyszczalnia', model: 'tn-bo-oczyszczalnia', dl: 104, gl: 104, koszt: 130_000, utrzymanie: 1300, rola: 'media', opis: 'odzyskuje wodę ze ścieków, najwyżej połowę zużycia miasta' }),
   magazyn: z({ nazwa: 'Magazyn towarów', model: 'tn-bo-magazyn', dl: 104, gl: 104, koszt: 220_000, utrzymanie: 1500, rola: 'towary', opis: 'odbiera towary z fabryk' }),
   komisariat: z({ nazwa: 'Komisariat', model: 'tn-bo-komisariat', dl: 52, gl: 52, koszt: 150_000, utrzymanie: 1200, rola: 'uslugi', opis: 'policja' }),
   'straz-pozarna': z({ nazwa: 'Straż pożarna', model: 'tn-bo-straz-pozarna', dl: 78, gl: 52, koszt: 180_000, utrzymanie: 1400, rola: 'uslugi', opis: 'gaszenie pożarów' }),
-  szpital: z({ nazwa: 'Szpital', model: 'tn-bo-szpital', dl: 104, gl: 104, koszt: 400_000, utrzymanie: 2800, rola: 'uslugi', opis: 'opieka zdrowotna' })
+  szpital: z({ nazwa: 'Szpital', model: 'tn-bo-szpital', dl: 104, gl: 104, koszt: 400_000, utrzymanie: 2800, rola: 'uslugi', opis: 'opieka zdrowotna' }),
+  przychodnia: z({ nazwa: 'Przychodnia', model: 'tn-bo-przychodnia', dl: 52, gl: 52, koszt: 90_000, utrzymanie: 700, rola: 'uslugi', opis: 'mały szpital dla najbliższych ulic' }),
+  posterunek: z({ nazwa: 'Posterunek', model: 'tn-bo-posterunek', dl: 52, gl: 26, koszt: 45_000, utrzymanie: 400, rola: 'uslugi', opis: 'policja dla najbliższych ulic' }),
+  szkola: z({ nazwa: 'Szkoła', model: 'tn-bo-szkola', dl: 104, gl: 78, koszt: 160_000, utrzymanie: 1300, rola: 'uslugi', opis: 'nauka dla dzieci z okolicznych domów' }),
+  uczelnia: z({ nazwa: 'Uczelnia', model: 'tn-bo-uczelnia', dl: 156, gl: 104, koszt: 520_000, utrzymanie: 3600, rola: 'uslugi', opis: 'zastępuje szkoły w dużej części miasta' }),
+  'port-kolonistow': z({ nazwa: 'Port kolonistów', model: 'tn-bo-port-kolonistow', dl: 156, gl: 156, koszt: 350_000, utrzymanie: 2600, rola: 'transport', opis: 'większy statek z osadnikami, najwyżej dwa porty' }),
+  // loty do pracy — `gospodarkaLoty.js`
+  'stacja-aut': z({ nazwa: 'Stacja aut latających', model: 'tn-bo-stacja-aut', dl: 52, gl: 52, koszt: 120_000, utrzymanie: 900, rola: 'transport', opis: 'loty do pracy nad korkami, potrzebne co najmniej dwie stacje' }),
+  // `jedna` — najwyżej jedna w mieście
+  ratusz: z({ nazwa: 'Ratusz', model: 'tn-bo-ratusz', dl: 104, gl: 104, koszt: 600_000, utrzymanie: 4000, rola: 'uslugi', opis: 'podnosi zadowolenie w całym mieście', jedna: true }),
+  bank: z({ nazwa: 'Bank', model: 'tn-bo-bank', dl: 52, gl: 52, koszt: 150_000, utrzymanie: 900, rola: 'uslugi', opis: 'pożyczki dla miasta' }),
+  // baza robotów — `gospodarkaGrupy.js`
+  'baza-robotow': z({ nazwa: 'Baza robotów', model: 'tn-bo-baza-robotow', dl: 104, gl: 104, koszt: 180_000, utrzymanie: 800, rola: 'przemysl', opis: 'miejsca i ładowarki dla robotów fabrycznych' }),
+  // parki, wesołe miasteczko, stadiony, kasyna, hotele; `czeka: true` — jeszcze bez modelu, więc bez przycisku w pasku
+  // park to układ z danych (`parkiBudowy.js`): dostaje listę modeli i działkę z tego modułu
+  ...Object.fromEntries(Object.entries(BUDOWLE_ROZRYWKI).map(([r, k]) => [r, WPISY_PARKOW[r] ? z({ ...k, ...WPISY_PARKOW[r] }) : k]))
 });
-export const RODZAJE_BUDOWLI = z(Object.keys(BUDOWLE));
+export const RODZAJE_BUDOWLI = z(Object.keys(BUDOWLE).filter((r) => !BUDOWLE[r].czeka));
 /** Modele wszystkich budowli osobnych (strona wczytuje je razem). */
-export const MODELE_BUDOWLI = z(RODZAJE_BUDOWLI.map((r) => BUDOWLE[r].model));
+export const MODELE_BUDOWLI = z([...new Set(RODZAJE_BUDOWLI.flatMap((r) => BUDOWLE[r].modele || [BUDOWLE[r].model]))]);
 
 /** Front działki od krawędzi chodnika [m]. */
 export const ODSTEP = 0.5;
@@ -246,8 +270,10 @@ export function dopasujBudowle(stan, rodzaj, x, y, { siatka = true } = {}) {
   return { rodzaj, x: r2(A.x + ux * t + nx * d), y: r2(A.y + uy * t + ny * d), obrot: +obrot.toFixed(5), krawedz: najl };
 }
 
-/** Problem budowli w miejscu (kolizja albo brak dojazdu) — opis albo null. */
+/** Problem budowli w miejscu (druga tam, gdzie może być jedna, kolizja albo brak dojazdu) — opis albo null. */
 export function problemBudowli(stan, b, opcje = {}) {
+  const k = BUDOWLE[b.rodzaj];
+  if (k?.jedna && (stan.budowle || []).some((q) => q.rodzaj === b.rodzaj && q.id !== b.id)) return `${k.nazwa.toLowerCase()} już stoi w mieście, może być tylko jeden`;
   return kolizjaBudowli(stan, b, opcje) || (dojazdBudowli(stan, b) ? null : 'budowla musi stać frontem przy drodze');
 }
 

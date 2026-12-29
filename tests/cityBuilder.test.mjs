@@ -877,3 +877,18 @@ test('kwartały z narożami T i zakrętem (długi odcinek prosty przed łukiem):
     assert.equal(nakladki, 0, `kwartał ${x0}, ${y0}: nakładki`);
   }
 });
+
+test('handel na styku ulicy i arterii: dwie strefy, każda na poziomie swojej drogi; przemysł łączy się w jeden plac', () => {
+  const strefy = (typ) => {
+    const m = utworzMiasto({ ziarno: 417 }), w = (b) => m.stan.wezly.find((q) => q.wylot === b), E = w('E'), S = w('S');
+    for (const p of [
+      { typ: 'droga', ksztalt: 'prosta', punkty: [[E.x, 0], [E.x + 1040, 0]], klasa: 'ulica' }, { typ: 'droga', ksztalt: 'prosta', punkty: [[0, S.y], [0, S.y - 1040]], klasa: 'arteria' },
+      { typ: 'wylej', strefa: typ, x: E.x + 300, y: -40 }, { typ: 'wylej', strefa: typ, x: 60, y: S.y - 300 }
+    ]) assert.ok(wykonaj(m, p).ok);
+    return m.stan.strefy.map((s) => [s.poziom, m.stan.budynki.filter((b) => b.strefa === s.klucz).length]).sort((a, b) => a[0] - b[0]);
+  };
+  const h = strefy('handlowa');
+  assert.deepEqual(h.map((q) => q[0]), [2, 4]);
+  assert.ok(h[0][1] >= 5, `sklepy przy ulicy: ${h[0][1]}`);
+  assert.deepEqual(strefy('przemyslowa').map((q) => q[0]), [4]);
+});

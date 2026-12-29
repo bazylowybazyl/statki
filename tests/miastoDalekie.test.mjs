@@ -1,5 +1,6 @@
 // Dalekie miasto w demie lotu Bellatorem (`dema/miasto-lot/dalekieMiasto.js`): budowle generatora poza oknem zabudowy
 // jako pudła z atlasu skóry — dane modeli dla shadera, wypełnienie (poza oknem, bez schowanych), WGSL z NodeBuildera w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

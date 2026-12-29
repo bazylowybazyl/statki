@@ -8,6 +8,7 @@
 //  - rów przebicia Mjolnira (src/game/hullCraters.js trenchCraters): kratery na znakach rzazu, cofnięte o
 //    swój promień — dziura wzdłuż całej drogi w materiale.
 // node --test tests/hullTear.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

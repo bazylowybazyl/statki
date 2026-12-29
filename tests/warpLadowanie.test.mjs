@@ -1,6 +1,7 @@
 // Ładowanie skoku „naciąg” i bryła kilwatera z wolnej kamery (zgłoszenie użytkownika 2026-12-22; reguła `warp-efekty`,
 // „Bryła kilwatera”): przebieg ładowania i ciągłość z kopem, oś na dziobie kadłuba (nie na torze poprzedniego ruchu),
 // ładowanie ponowione po przerwaniu, komety (etykiety, geometria, WGSL), siatka szumu, obrys wypukły, przełącznik w grze.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -131,11 +132,9 @@ test('góra przekroju: w ładowaniu idzie za kadłubem, od kopu stoi', () => {
   assert.ok(Math.abs(UB.uGora.value.y - Math.sin(0.3)) < 1e-9, 'beczka w skoku nie obraca śladu');
 });
 
-test('przełącznik „Ładowanie warpa”: nowe (domyślnie) i dawne, na żywo; dawne = wir i wiązka bez komet', async () => {
-  const { PRZELACZNIK_LADOWANIA } = await import('../src/gra/naped/obrazSkoku.js');
-  assert.deepEqual(PRZELACZNIK_LADOWANIA.opcje.map((o) => o.wartosc), Object.values(BRYLA_LADOWANIE));
-  assert.equal(PRZELACZNIK_LADOWANIA.domyslna, BRYLA_LADOWANIE.naciag);
-  assert.equal(PRZELACZNIK_LADOWANIA.tryb, 'naZywo');
+test('gra włącza nowe ładowanie warpa, sterownik obsługuje też wir', async () => {
+  const { KADR_SKOKU } = await import('../src/gra/naped/obrazSkoku.js');
+  assert.equal(KADR_SKOKU.ladowanie, BRYLA_LADOWANIE.naciag);
   const s = sterownik();
   s.l.ladowanieBryly = BRYLA_LADOWANIE.wir;
   const b = s.laduj(0.8);

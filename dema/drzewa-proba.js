@@ -7,6 +7,7 @@
 // Hak narzędzi: `window.__drzewa` — ready, error, runFrames(n), ustaw({ drzewa, pora, wiatr, kamera, kadr }), widok(v),
 // stats(), gpuOdNowa(), cienCoKlatke(b). `?panel=0` — bez panelu, `?gpuCzas=1` — znaczniki czasu GPU.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import {
   Fn, dot, float, floor, fract, max, mix, nodeObject, normalWorldGeometry, normalize, pass, positionWorld, screenCoordinate,
   smoothstep, uniform, vec2, vec3, vec4, fog, rangeFogFactor
@@ -210,13 +211,13 @@ async function main() {
   const GPU_CZAS = P.get('gpuCzas') === '1';
   const gpuR = new Float64Array(60);
   let gpuN = 0;
-  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: GPU_CZAS });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, znacznikiCzasu: GPU_CZAS });
   const dpr = Math.min(2, Math.max(0.5, window.devicePixelRatio || 1));
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { zglos('WebGPURenderer przełączył się na WebGL2'); return; }

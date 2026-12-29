@@ -4,6 +4,7 @@
 // wierzchołków na pipeline), stanów mieszania (kula: „over” premultiplied — sadza przysłania
 // kadłub; strumień i duszki: ONE/ONE z alfą celu bez zmian), barwy plazmy normowanej do
 // maksimum (nie luminancji) i decyzji usera: fala z refrakcją dla reaktorów domyślnie WYŁ.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

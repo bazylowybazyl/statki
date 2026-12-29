@@ -2,6 +2,7 @@
 // (`bombyFala.js`), lot rakiet (`rakietyLot.js`), prymitywy obrazu (`efektyDymu.js`: szum, kłęby od tyłu, wstęgi smug
 // bez szpar), obraz wybuchów (`bombyObraz.js`), przewroty bez solvera na atrapie miasta (`przewrotyDalekie.js`) — WGSL
 // z NodeBuildera w Node (bez GPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

@@ -3,6 +3,7 @@
 // ~65 mln j. od zera świata krok float32 to 8 j. `PassShadowNode` z `precyzyjny` (Core3D.jedenSwiat) liczy odczyt
 // w układzie kamery: pozycja względem oka z positionView, macierz cienia × przesunięcie do oka złożona w double.
 // Reguły `core3d` (mapa cienia słońca) i `naped-gry` („DUŻE LICZBY”); pomiar w grze: `gra-zrzuty.mjs --sceny cienOkretu`.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

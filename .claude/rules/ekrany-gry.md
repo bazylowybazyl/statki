@@ -10,6 +10,7 @@ paths:
   - "src/gra/interfejs/ekran.js"
   - "src/gra/interfejs/arkusz.js"
   - "assets/interfejs/**"
+  - "scripts/blender/sylwetki_wezwan.py"
 ---
 
 # Ekrany nowej gry: mapa układu (M), wezwania okrętów (G), uzbrojenie w doku
@@ -54,9 +55,10 @@ paths:
 
 ## Wezwania (`src/gra/wezwania/`, rdzeń `src/okrety-szkielet/wezwania/`)
 
-- G otwiera warstwę: po lewej karty rezerwy, po prawej „Cała flota do mnie”, „Narysuj szyk” i skrzydło (okręty na polu: Przy mnie / Zostań /
+- G otwiera warstwę (kamera sama przechodzi na widok skośny i wraca po zamknięciu): po lewej karty rezerwy, po prawej „Cała flota do mnie”, „Narysuj szyk” i skrzydło (okręty na polu: Przy mnie / Zostań /
   Odeślij). Kartę przeciąga się w pole albo na radar; klik zaznacza kilka, kółko obraca niesiony szyk. Zapowiedź to hologram z kursem i odliczaniem.
-- Wezwane okręty są zawsze po stronie `tn`; rezerwa idzie za frakcją okrętu gracza (Mars wzywa okręty Marsa). Panel bitew testowych (`[`) jest osobny
+- Wezwane okręty są zawsze po stronie gracza (`tn`), również gdy pilotuje okręt Złomiarzy. Rezerwę wyznacza frakcja okrętu gracza.
+  Terra Nova wzywa Pancernik TN, Niszczyciel TN i Velox, Złomiarze Bellatora, Hastę i Custosa, a Mars okręty Marsa. Panel bitew testowych (`[`) jest osobny
   i rezerwy nie rusza. F9 odtwarza rezerwę, zniszczony okręt do niej nie wraca. Upuszczony dalej niż 6 km od gracza czeka tam („Zostań”), a zawołany
   „Przy mnie” dostaje pierwsze wolne miejsce szyku; upuszczony bliżej od razu trzyma się gracza.
 - RDZEŃ: `wezwania.js` (rezerwa, odliczanie w czasie gry), `szyk.js` (miejsca, rozsuwanie kształtów), `dolot.js` (wyjście z warpa ZA miejscem
@@ -69,11 +71,14 @@ paths:
   zajmuje ściana, staje w najbliższym wolnym (`_obok`), a miejsce w szyku pamięta. Upuszczony wprost w ścianę dostaje odmowę z powodem.
 - ESKORTA W RINGU leci KOLUMNĄ PO ŚLADZIE gracza (`kolumna.js`), bo tylko tam na pewno nie ma ścian: dwa rzędy za rufą, każdy po swojej stronie
   i w tej kolejności, w jakiej leciał. Miejsca, do którego ślad jeszcze nie sięga, nie ma (okręt czeka i przepuszcza gracza bokiem), przed łukiem
-  ciężkie okręty zwalniają, a gdy gracz zawróci w miejscu, kolumna robi mu przejście. Do szyku wraca po kolei, za ringiem, gdy gracz leci wolniej niż
+  ciężkie okręty zwalniają. Wewnętrzny rząd liczy prędkość z mniejszego promienia swojego łuku. Gdy gracz zawróci w miejscu, kolumna robi mu przejście. Do szyku wraca po kolei, za ringiem, gdy gracz leci wolniej niż
   300 j./s. Płytę ringu rdzeń zna z kuli napędu (`plyta`, `naped/kule.js`). Ściany są prawdziwe (reguła `kolizje-ringu`): po zamiarze eskorty mózg woła
   `ogladajRing`, który tylko przycina prędkość ku ścianie, więc sama kolumna musi prowadzić drogą bez ścian. Zmieniasz kolumnę albo dolot → test na
   prawdziwym ringu ze statkami ruchu: `HULLFALL_TESTY_DLUGIE=1 node --test --test-name-pattern="prawdziwy ring" tests/wezwaniaGry.test.mjs`.
 - OBRAZ PRZYLOTU (`przylot.js`): światło narasta w punkcie wyjścia, okręt pojawia się w błysku. Sylwetki: `assets/interfejs/pole/` (12 kursów na model).
+  Dla Złomiarzy przygotuj `node scripts/zlomiarze-podglad.mjs`, dla eskorty TN zapisz sceny Blendera (opis w `scripts/blender/sylwetki_wezwan.py`).
+  `blender --background --factory-startup --python-exit-code 1 -P scripts/blender/sylwetki_wezwan.py` rysuje obie trójki w `.tmp/sylwetki-wezwan/`.
+  Po sprawdzeniu skopiuj WebP do `assets/interfejs/pole/`. Szerokość kadru z wiersza `KADR` trafia do `src/gra/wezwania/sylwetki.js`.
 
 ## Uzbrojenie w doku (`src/gra/uzbrojenie/`)
 
@@ -94,3 +99,5 @@ paths:
 - Szybko, bez kolejki Chrome: `scripts/webgpu/gra-lekka.html?gpu=1&planety=1` (reguła `interfejs-gry`, „Jak sprawdzić”). Ekran uzbrojenia bez doku:
   `__gra.uzbrojenie.otworz(true)`.
 - W grze: `node scripts/webgpu/interfejs-gra.mjs --sceny mapa,wezwania,uzbrojenie`.
+- Sprawdzenie obu rezerw w grze obejmuje `--sceny start,wezwania --okret bellator` przy R01 i `--sceny start,wezwania --okret pancernik-tn --start kosmos`
+  w dawnym układzie bez stoczni. Kamera przy bramie patrzy prawie poziomo. Przy przeciąganiu karty na pole wybierz punkt poniżej horyzontu, w zasięgu `PoleWezwan.naSwiat`.

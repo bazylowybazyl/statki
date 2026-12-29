@@ -3,6 +3,7 @@
 // wczytanie i rejestracja (błąd pliku → bryła zastępcza, `?mysliwceGlb=0`), partie z modelem na atrapie Core3D (ten
 // sam materiał i układ atrybutów co bryły zastępcze — jeden pipeline, WGSL w Node), konwersja eksportu (gdy eksport
 // Blendera jest na dysku: klapy zamknięte, lampy po stronach, wynik = plik w repo przy tym samym eksporcie).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

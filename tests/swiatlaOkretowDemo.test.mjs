@@ -1,6 +1,7 @@
 // Podgląd świateł okrętów (`dema/swiatla-okretow.html`): opis scen, kamera ujęć zgodna z kamerą gry, miejsca przy Ziemi (cień,
 // Słońce, powietrze), materiały ringu i dymu w WGSL oraz flota z wrakiem (test długi, czyta modele z dysku).
 // node --test tests/swiatlaOkretowDemo.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

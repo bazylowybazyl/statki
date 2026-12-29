@@ -120,8 +120,9 @@ try {
       const rx = W.u.X + og.pos[0] - p.x, ry = W.u.Y + og.pos[1] + p.y, r = Math.hypot(rx, ry), n = [rx / r, ry / r];
       await W.F.ustawGracza(og.pos[0] + n[0] * 16500 - k[0] * 120000, og.pos[1] + n[1] * 16500 - k[1] * 120000, 5200, Math.atan2(k[1], k[0])); await h.runFrames(6);
       h.kamera({ tryb: 'wolna', az: Math.atan2(-k[0], k[1]) * 180 / Math.PI + 14, kat: 74, zoom: 0.2 * innerHeight / 1440, przes: [0, 0, 0] });
-      await h.naped.hiper(); const t0 = performance.now(); while (h.stats().gracz.v < 28000 && performance.now() - t0 < 25000) await h.runFrames(2);
-      h.ustaw({ pauza: true }); await h.runFrames(4); return { v: h.stats().gracz.v, st: h.rozmycie.stan() }; })()`);
+      await h.naped.hiper(); h.ustaw({ klawisze: ['KeyW'] });
+      const t0 = performance.now(); while (h.stats().gracz.v < 28000 && performance.now() - t0 < 25000) await h.runFrames(2);
+      h.ustaw({ klawisze: [], pauza: true }); await h.runFrames(4); return { v: h.stats().gracz.v, st: h.rozmycie.stan() }; })()`);
     await zrzut('hiper-umiarkowane'); await tryb('wylaczone'); await zrzut('hiper-wylaczone');
     wymagaj(S.st.aktywne === true && S.v >= 28000, `hipercruise ${Math.round(S.v)} j./s z rozmyciem`);
     await json(`(async () => { const h = __gra; h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); h.naped.przerwij?.(); await h.reset(); await h.runFrames(20); return 1; })()`);

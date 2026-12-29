@@ -3,6 +3,7 @@
 // wyrażenie obrotu w rockMaterial.js; z koziołkowaniem graf buduje się (WebGPURenderer bez
 // init, atrapa kanwy — wzór tests/miningRenderTSL.test.mjs).
 // node --test tests/rockSpinTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

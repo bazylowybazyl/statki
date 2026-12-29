@@ -1,5 +1,6 @@
 // Wybuchy trafień w demie lotu Bellatorem nad miastem (`dema/miasto-lot/wybuchyTrafien.js`): cząstki na CPU (pierścień,
 // bez alokacji w klatce), dane instancji kłębów i smug, materiały TSL — WGSL z NodeBuildera w Node (bez GPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -76,6 +77,6 @@ test('WGSL kłębów i smug buduje się bez buforów storage, zmienne przypisane
       assert.equal((kod.match(/var<storage/g) || []).length, 0);
       assert.ok(!/NaN/.test(kod));
     }
-    assert.ok(/mx_perlin|perlin/i.test(b.fragmentShader) || m.name.includes('iskry'), `${m.name}: szum w kłębach`);
+    assert.ok(/return \( 0\.982 \* /.test(b.fragmentShader) || m.name.includes('iskry'), `${m.name}: szum w kłębach`);
   }
 });

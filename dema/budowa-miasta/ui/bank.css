@@ -1,0 +1,15 @@
+/* PANEL BANKU (`bank.js`) — reszta wyglądu z `podatki.css`, który musi być wczytany. */
+.podatki.bank{width:min(700px,calc(100vw - 28px))}
+.bk-rating{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:14px;padding:4px 0 6px}
+.podatki .bk-score{min-width:52px;font-size:30px;line-height:1;text-align:center}
+.bk-offers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}
+.bk-offer{display:flex;flex-direction:column;gap:3px;padding:8px 0 4px;border-top:1px solid var(--line)}
+.podatki .bk-amount{margin:1px 0 2px;font-size:18px}
+.bk-after{margin-top:4px;line-height:1.35}
+.bk-after.neg{color:#a13c26}
+.bk-note{flex:1;min-height:32px;font-size:11.5px;line-height:1.35;color:var(--muted)}
+.bk-note.bk-warn{color:#a13c26}
+.bk-offer .pd-btn{align-self:flex-start;margin-top:4px!important}
+.bk-off>:not(.bk-note,.pd-btn){opacity:.55}
+.bk-loans .pd-levy{padding:8px 0}
+@media (max-width:640px){.bk-offers{grid-template-columns:1fr}}

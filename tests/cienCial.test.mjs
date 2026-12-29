@@ -1,6 +1,7 @@
 // Cień ciał niebieskich 3D na okrętach i światło kadłuba (nowa gra, zadanie 2026-12-14): lustro CPU widoczności Słońca
 // (`src/3d/slonce/cienCial.js` — umbra, półcień, antumbra, strona dzienna, pas zachodu, skala układu ×1 / ×10), tryb 3D
 // `sunVisibility()` (bez trybu WGSL jak dawniej — bajt w bajt), WGSL materiału płyt z hakiem (`swiatloKadluba.js`).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -240,7 +241,7 @@ test('kopia materiału z hakami niesie zwykłe pola three: mapę otoczenia, jej 
 });
 
 test('płyty odbijają otoczenie: każdy wygląd swoją mapę, jeden graf na wygląd, okręt w biegu bez budowy', async () => {
-  const { atrapaGpu } = await import('./helpers/atrapaGpu.mjs');
+  const { atrapaGpu, atrapaMapyOtoczenia } = await import('./helpers/atrapaGpu.mjs');
   const { ZasobyPlyt, PartiePlyt } = await import('../src/3d/okretySzkielet/partia.js');
   const { wartosciDrgan } = await import('../src/3d/okretySzkielet/drganiaTSL.js');
   const { SWIATLO_KADLUBA } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
@@ -251,8 +252,7 @@ test('płyty odbijają otoczenie: każdy wygląd swoją mapę, jeden graf na wyg
   B.createNodeBuilder = function (o, r) { if (o.name === 'płyty (wszystkie materiały)') budowy++; return buduj.call(this, o, r); };
   B.draw = function (ro, info) { obiekty.push(ro); return rysuj.call(this, ro, info); };
   // obie mapy tego samego rodzaju i z tymi samymi filtrami, jak w grze — three nie odróżnia ich w kluczu
-  const mapa = (name) => Object.assign(new THREE.DataTexture(new Uint8Array(4 * 48 * 64), 48, 64), { name, mapping: THREE.CubeUVReflectionMapping,
-    isPMREMTexture: true, pmremVersion: 1, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+  const mapa = (name) => atrapaMapyOtoczenia(THREE, name);
   const z = new ZasobyPlyt({ obiekty: 16, wektoryPbr: 16, nowyWyglad: true, envMap: mapa('studio'), envMapNowy: mapa('kosmos') });
   const g = new THREE.BoxGeometry(8, 6, 1), n = g.attributes.position.count, b4 = () => new Uint8Array(4 * n);
   const d = { klucz: 'test', M: { n: 1, rozmiar: [10], srodek: new Float32Array(3) }, glb: { partie: [{ material: { name: 'stal' }, pos: g.attributes.position.array,

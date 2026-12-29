@@ -1,5 +1,6 @@
 // Obraz lewej strony ringu (src/3d/lewa21) bez karty: pokład bez dziur, listy i budżet w całym mieście A i na reszcie ringu, poziomy bez dziur, przyloty
 // i odloty, cień Słońca, WGSL z budowy three i rysunek na atrapie urządzenia. Reguła `lewa-strona-ringu`.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

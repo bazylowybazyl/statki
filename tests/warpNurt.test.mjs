@@ -2,6 +2,7 @@
 // gracza, przyloty / odloty NPC), kolano bloomu, zgięcie tła (lustro CPU), przyrost pudła ośrodka,
 // pule klatki bez wzrostu, WGSL ośrodka i duszków zbudowany w Node (bez GPU, jak haloRingTSL).
 // node --test tests/warpNurt.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -8,6 +8,7 @@
 // Pogoda (planetGenWeather.js): prawo wiatru i cyklony, mapa pogody przeliczana w pasach z zamrożoną chwilą, wycinki
 // chmur z pogodą, czas pogody w grafie chmur i w kłębach bryły.
 // node --test tests/planetGenNear.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
