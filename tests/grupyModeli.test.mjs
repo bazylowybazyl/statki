@@ -11,6 +11,7 @@ import { BLOK, KLASY, utworzGrupy, zlozPule } from '../src/3d/odsiew/grupy.js';
 import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
 import { materialTn } from '../dema/budowa-miasta/materialTn.js';
 import { wygnijPunkt } from '../src/game/cityPlan/giecieBudynkow.js';
+import './helpers/bezKarty.mjs';
 import { tlumacz } from './helpers/wgslNaJs.mjs';
 
 await S.ready; await C.ready; await E.ready; await DE.ready;

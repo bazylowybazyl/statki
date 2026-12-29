@@ -166,6 +166,7 @@ const SUFITY = {
   // src/3d/canvas2d.js, praca w tle przez src/3d/harmonogram.js, okno i strona przez RenderWorld; `dom:` bez sufitów
   // odczyty GPU → CPU (§ 2.6)
   'gpu:src/3d/asteroids/rockBank.js': 1,
+  'gpu:src/3d/three/znacznikiGpu.js': 1, // 2026-12-29 three r188: pula znaczników czasu karty przeszła z three do gry (three nie mierzy już osobno passów i compute); odczyt co kilka klatek, asynchronicznie, bez czekania
   'gpu:src/3d/gas/gasGrid.js': 5,
   'gpu:src/3d/haloRing/haloRingWorldGen.js': 2, // drugi odczyt tylko przy budowie Terra Novy, pełna wysokość pod fundamenty, poza pętlą gry
   'gpu:src/3d/shield3D.js': 2,
