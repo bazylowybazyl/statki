@@ -116,6 +116,16 @@ test('oko: jeden poziom na dom, nic widocznego nie znika, a odsiew coś daje', (
   }
 });
 
+test('miasto w przesuniętej i obróconej grupie (planeta) wybiera to samo, co na środku świata', () => {
+  const miejsce = new THREE.Matrix4().compose(new THREE.Vector3(5300, -210, 880), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.7, -1.1, 0.4)), new THREE.Vector3(1, 1, 1));
+  const kam = new THREE.PerspectiveCamera(45, 1.6, 0.5, 9000), slonce = new THREE.OrthographicCamera(-260, 260, 260, -260, 1, 3000); for (const k of [kam, slonce]) { k.up.set(0, 0, 1); k.coordinateSystem = THREE.WebGPUCoordinateSystem; k.updateProjectionMatrix(); }
+  kam.position.set(-40, -60, 12); kam.lookAt(0, 200, 10); slonce.position.set(-500, 300, 700); slonce.lookAt(0, 200, 0); W.prog = 1; WS.prog = 1;
+  for (const [w, k, wys] of [[W, kam, 1440], [WS, slonce, 2048]]) {
+    k.updateMatrixWorld(); w.kamera(k, wys); const tu = policz(w).map(String).sort(); const daleko = k.clone(); daleko.coordinateSystem = k.coordinateSystem; daleko.applyMatrix4(miejsce); daleko.updateProjectionMatrix(); daleko.updateMatrixWorld(); w.kamera(daleko, wys, miejsce); const tam = policz(w).map(String).sort();
+    assert.ok(tu.length > 50); const T = new Set(tu), rozne = tam.filter((q) => !T.has(q)).length + Math.abs(tam.length - tu.length); assert.ok(rozne <= 2, `${w.jaki}: różnych wpisów ${rozne} z ${tu.length}`);      // brzeg progu: zaokrąglenie float32
+  }
+});
+
 test('cień: Słońce dostaje tył każdej ściany, która może rzucać cień', () => {
   const kam = new THREE.OrthographicCamera(-260, 260, 260, -260, 1, 3000); kam.up.set(0, 0, 1); kam.coordinateSystem = THREE.WebGPUCoordinateSystem; kam.position.set(-500, 300, 700); kam.lookAt(0, 200, 0); kam.updateProjectionMatrix(); kam.updateMatrixWorld();
   for (const prog of [0.02, 1, 3]) { WS.prog = prog; WS.kamera(kam, 2048); const ku = kam.getWorldDirection(new THREE.Vector3()).negate(), w = sprawdz(policz(WS), kam, () => prog * 520 / 2048, () => ku, -1); assert.ok(w.widocznych > 200, JSON.stringify(w)); }

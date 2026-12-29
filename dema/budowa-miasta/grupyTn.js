@@ -94,7 +94,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
   const glebia = new THREE.Mesh(oko.geometria, mG); glebia.name = 'budowa: domy z puli grup, głębia'; glebia.frustumCulled = false; glebia.castShadow = false; glebia.receiveShadow = false; glebia.renderOrder = -1000; glebia.visible = false; budynki.grupa.add(glebia);
   // Do mapy cienia ta sama pula oczami Słońca. Siatka stoi na warstwie, której kamera obrazu nie widzi.
   const mCien = new THREE.Mesh(cien.geometria, materialTn(U, { giecie: true, zrodlo: zrodloTn(cien) })); mCien.name = 'budowa: cień domów z puli grup'; mCien.frustumCulled = false; mCien.castShadow = true; mCien.receiveShadow = false; mCien.visible = false; mCien.layers.set(WARSTWA_CIENIA); budynki.grupa.add(mCien);
-  slonce.shadow.camera.layers.enable(0); slonce.shadow.camera.layers.enable(WARSTWA_CIENIA);
+  slonce.shadow.camera.layers.enable(0); slonce.shadow.camera.layers.enable(WARSTWA_CIENIA); const osobno = slonce.parent !== budynki.grupa.parent;      // na planecie miasto stoi w grupie, a Słońce i kamera w scenie lądowania
   const wszystko = [...oko.kernele, ...cien.kernele];
   let wlaczone = false, bezGlebi = false; const stan = { partii: partie.length, brak, zapisyMs: 0 };
 
@@ -124,8 +124,8 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     wlaczone: () => wlaczone,
     /** Przed rysunkiem klatki, po ustawieniu kamery. `zCieniem` — w tej klatce odświeża się mapa cienia. */
     klatka(renderer, kam, wierszy, zCieniem = true) {
-      if (!wlaczone) return; const t0 = performance.now(); zbierz(); kam.updateMatrixWorld(); oko.kamera(kam, wierszy);
-      const K = zCieniem ? slonce.shadow.camera : null; if (K) { slonce.updateMatrixWorld(); slonce.target.updateMatrixWorld(); slonce.shadow.updateMatrices(slonce); cien.kamera(K, slonce.shadow.mapSize.height); }
+      if (!wlaczone) return; const t0 = performance.now(); zbierz(); kam.updateMatrixWorld(); const miejsce = osobno ? budynki.grupa.matrixWorld : null; if (miejsce) budynki.grupa.updateWorldMatrix(true, false); oko.kamera(kam, wierszy, miejsce);
+      const K = zCieniem ? slonce.shadow.camera : null; if (K) { slonce.updateMatrixWorld(); slonce.target.updateMatrixWorld(); slonce.shadow.updateMatrices(slonce); cien.kamera(K, slonce.shadow.mapSize.height, miejsce); }
       stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele);
     }
   };

@@ -386,6 +386,8 @@ export function utworzGospodarza({ core, scena, kamera, planeta, p, slonce, polk
       U.pion.value.set(0, 0, 1).applyQuaternion(grupa.quaternion);
       swiatla(dt);
       swiatlo.ustaw(widok.position.x, widok.position.y, slonceMiasta, doba.okna, slonce.color, slonce.intensity * (1 - doba.ksiezyc));
+      // Miejsce miasta, kamera i Słońce są już na tę klatkę: pula domów wybiera teraz, co narysować (`grupyTn.js`).
+      G.przedRysunkiem?.(kamera, core.composerTarget.height, slonce.shadow.needsUpdate);
       return wys;
     },
     krokChmur: { name: 'Miasto — cień chmur', warm: ({ renderer: r }) => { r.compute(liczChmury); swiatlo.krok.warm({ renderer: r }); },

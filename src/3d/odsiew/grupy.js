@@ -136,16 +136,16 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
     geometria.setAttribute('position', atrapa); geometria.setAttribute('normal', atrapa); geometria.setDrawRange(0, 3 * suma(KLASY.length, 0)); geometria.instanceCount = 1; geometria.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     geometria.setIndirect(rozkaz, KLASY.map((_, k) => 16 * k));
 
-    const _m = new THREE.Matrix4(), rozmiarStoi = wybierzBloki.count;
+    const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _o = new THREE.Matrix4(), rozmiarStoi = wybierzBloki.count;
     const w = {
       jaki, geometria, wierzcholek, kernele, rozkaz, rozkazBlokow, prog, ustawRozmiar() { rozmiarStoi[0] = Math.ceil(stan.stoi / 64); },
       /** Lista grup do rysunku [trójkąt | liczba − 1 << 25, miejsce] po klasach (`KLASY`): testy i narzędzia. */
       geometriaPary: () => bPara.array, plany: () => U.plany.array,
-      /** Oko i kadr tej klatki. `wys` — wierszy obrazu (albo mapy cienia). Macierze kamery muszą być aktualne. */
-      kamera(kam, wys) {
-        _m.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse); const e = _m.elements, P = U.plany.array, plan = (i, znak, r) => { const a = e[3] + znak * e[r], b = e[7] + znak * e[4 + r], c = e[11] + znak * e[8 + r], d = e[15] + znak * e[12 + r], l = Math.sqrt(a * a + b * b + c * c) || 1; P[i].set(a / l, b / l, c / l, d / l); };
+      /** Oko i kadr tej klatki. `wys` — wierszy obrazu (albo mapy cienia). `miejsce` — `matrixWorld` grupy, w której stoi pula (bez skali), gdy nie jest to początek świata. Macierze muszą być aktualne. */
+      kamera(kam, wys, miejsce = null) {
+        _m.multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse); _w.copy(kam.matrixWorld); if (miejsce) { _m.multiply(miejsce); _w.premultiply(_o.copy(miejsce).invert()); } const e = _m.elements, P = U.plany.array, plan = (i, znak, r) => { const a = e[3] + znak * e[r], b = e[7] + znak * e[4 + r], c = e[11] + znak * e[8 + r], d = e[15] + znak * e[12 + r], l = Math.sqrt(a * a + b * b + c * c) || 1; P[i].set(a / l, b / l, c / l, d / l); };
         plan(0, 1, 0); plan(1, -1, 0); plan(2, 1, 1); plan(3, -1, 1);
-        const m = kam.matrixWorld.elements, piksel = this.prog * 2 / (kam.projectionMatrix.elements[5] * wys);      // [m] przy `prog` pikselach: w perspektywie na metr odległości, w rzucie równoległym wszędzie tyle samo
+        const m = _w.elements, piksel = this.prog * 2 / (kam.projectionMatrix.elements[5] * wys);      // [m] przy `prog` pikselach: w perspektywie na metr odległości, w rzucie równoległym wszędzie tyle samo
         if (kam.isPerspectiveCamera) { U.oko.value.set(m[12], m[13], m[14]); P[4].set(-m[8], -m[9], -m[10], m[8] * m[12] + m[9] * m[13] + m[10] * m[14]); U.blisko.value = kam.near || 0.5; U.naMetr.value = piksel; U.stale.value = 0; }
         else { U.oko.value.set(-m[8], -m[9], -m[10]); P[4].set(0, 0, 0, 1); U.naMetr.value = 0; U.stale.value = piksel; }      // przed światłem zostaje wszystko: dom za bliską płaszczyzną też rzuca cień
       },

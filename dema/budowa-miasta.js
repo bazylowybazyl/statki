@@ -2034,7 +2034,7 @@ export async function uruchomBudowe(G = null) {
   wO.hidden = !!G;
   wO.addEventListener('click', async (e) => {
     e.currentTarget.blur(); if (wO.disabled) return; wO.disabled = true; wO.textContent = 'Wczytuję ogromne miasto…';
-    try { const o = await fetch(OGROMNE); if (!o.ok) throw new Error('nie ma pliku, zrób go: node scripts/miasto-probne.mjs --bok 48 --out .tmp/miasto-grupy/ogromne-tn.json'); const d = await o.json(); hak.konto(1e12); hak.czas({ predkosc: 0 }); await hak.wczytaj(d); hak.czas({ predkosc: 0 }); if (S.rysowanie === 'nowe') await ustawRysowanie(true); } catch (x) { zglos(`Ogromne miasto: ${x?.stack || x}`); }
+    try { const o = await fetch(OGROMNE); if (!o.ok) throw new Error('nie ma pliku, zrób go: node scripts/miasto-probne.mjs --bok 48 --out .tmp/miasto-grupy/ogromne-tn.json'); const d = await o.json(); hak.konto(1e12); hak.czas({ predkosc: 0 }); await hak.wczytaj(d); hak.czas({ predkosc: 0 }); await hak.zestawStrefy('biurowa', 'terranova-biura'); if (S.rysowanie === 'nowe') await ustawRysowanie(true); } catch (x) { zglos(`Ogromne miasto: ${x?.stack || x}`); }
     wO.disabled = false; wO.textContent = 'Wczytaj ogromne miasto';
   });
   $('w-szklo').addEventListener('click', (e) => { ustawSzklo(S.szklo === 'dawne' ? 'nowe' : 'dawne'); e.currentTarget.blur(); });
@@ -3216,13 +3216,19 @@ export async function uruchomBudowe(G = null) {
   hak.gpuOdNowa = () => { gpuN = 0; return true; };
   /** Domy z puli grup (`grupyTn.js`): true — nowe, false — dawne; 'od-nowa' — zbiera modele, które teraz stoją. Zwraca liczby puli. */
   hak.grupy = async (tak = true) => {
-    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.glebia.removeFromParent(); const stara = S.grupy; S.grupy = null; await czekajKlatek(3); stara.g.zwolnij(renderer); stara.material.dispose(); stara.glebia.material.dispose(); stara.mCien.material.dispose(); }
-    if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); const nowa = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga });
-      // AGENT: kompiluj CAŁĄ scenę. Sama siatka (`compileAsync(mesh, kamera, scena)`) dostaje w three r183 pustą scenę bez mapy otoczenia i tak zostaje: szyby i złoto traciły odbicia.
-      // rozgrzewka przed pierwszą klatką: cel passa tylko na czas zlecenia (jak przy nowym zestawie modeli), siatka cienia kompiluje się w pierwszym rysunku mapy
-      const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = nowa.glebia.visible = true;
-      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, scena, k3.kam); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = nowa.glebia.visible = false; }
-      await zlecenie; S.grupy = nowa;
+    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.glebia.removeFromParent(); const stara = S.grupy; S.grupy = null; await Promise.race([czekajKlatek(3), new Promise((ok) => setTimeout(ok, 1500))]); stara.g.zwolnij(renderer); stara.material.dispose(); stara.glebia.material.dispose(); stara.mCien.material.dispose(); }
+    if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); const nowa = await utworzGrupyTn({ budynki, U: mat.U, slonce: G ? G.swiatloSceny : slonce, uwaga });
+      if (G) {      // na planecie rysuje gospodarz: on zna chwilę, w której miasto, kamera i Słońce stoją już na tę klatkę, i ma własną rozgrzewkę
+        G.przedRysunkiem = (kam, wierszy, zCieniem) => S.grupy?.klatka(renderer, kam, wierszy, zCieniem);
+        for (const o of [nowa.glebia, nowa.mesh, nowa.mCien]) { await G.rozgrzej(o); o.visible = false; }
+      } else {
+        // AGENT: kompiluj CAŁĄ scenę. Sama siatka (`compileAsync(mesh, kamera, scena)`) dostaje w three r183 pustą scenę bez mapy otoczenia i tak zostaje: szyby i złoto traciły odbicia.
+        // rozgrzewka przed pierwszą klatką: cel passa tylko na czas zlecenia (jak przy nowym zestawie modeli), siatka cienia kompiluje się w pierwszym rysunku mapy
+        const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = nowa.glebia.visible = true;
+        try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, scena, k3.kam); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = nowa.glebia.visible = false; }
+        await zlecenie;
+      }
+      S.grupy = nowa;
     }
     S.grupy?.wlacz(!!tak); S.cienKlatki = Math.max(S.cienKlatki, 2);
     return S.grupy ? { ...S.grupy.stan, ...S.grupy.g.stan } : null;
