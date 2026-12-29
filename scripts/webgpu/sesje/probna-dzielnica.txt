@@ -1,16 +1,32 @@
-# PRÓBNA DZIELNICA: kadry z próbą, warianty wyglądu i koszt części w tych samych kadrach, potem ta sama gra bez próby. Jedno wejście do kolejki Chrome:
+# PRÓBNA DZIELNICA: kadry z próbą, próg bryły dalekiej (mruganie okien), koszt części, warianty nocy, potem ta sama gra bez próby. Jedno wejście do kolejki Chrome:
 #   node scripts/webgpu/ring-teren.mjs --adres probnaDzielnica=wl --sesja scripts/webgpu/sesje/probna-dzielnica.txt --out .tmp/dzielnica
-js return h.ringSzeroki.dzielnica()
 start MIASTO_DZIELNICA
 pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzNadDomami,dzBiura,dzUlica,dzOsiedle,dzChodnik,dzPrzelot
 js return h.ringSzeroki.dzielnica()
-# Bryła daleka od kilometra czy dopiero tam, gdzie bierze ją sama pula (ok. 3,7 km): szum okien i koszt.
+# Od ilu metrów stoi bryła daleka: 1,6 m błędu to na tych metrach 0,5 / 1 / 1,5 / 1,9 / 2,5 piksela. Pary zdjęć przesunięte o 30 cm.
 js return h.ringSzeroki.probaDzielnicy({dal:1e9})
-dopisek -bezDali
-pomiar dzNadUlica,dzH1000,dzPrzelot
+dopisek -px05
+pomiar dzMruga,dzMrugaN
+kadry dzMrugaB,dzMrugaNB
+js return h.ringSzeroki.probaDzielnicy({dal:1854})
+dopisek -px10
+pomiar dzMruga,dzMrugaN
+kadry dzMrugaB,dzMrugaNB
+js return h.ringSzeroki.probaDzielnicy({dal:1236})
+dopisek -px15
+pomiar dzMruga,dzMrugaN
+kadry dzMrugaB,dzMrugaNB
+js return h.ringSzeroki.probaDzielnicy({dal:976})
+dopisek -px19
+pomiar dzMruga,dzMrugaN
+kadry dzMrugaB,dzMrugaNB
+js return h.ringSzeroki.probaDzielnicy({dal:742})
+dopisek -px25
+pomiar dzMruga,dzMrugaN
+kadry dzMrugaB,dzMrugaNB
 js return h.ringSzeroki.probaDzielnicy({dal:1000,biura:.25,ziemia:.7})
 dopisek -ciemniej
-pomiar dzBiura,dzNadUlica
+kadry dzBiura,dzNadUlica
 js return h.ringSzeroki.probaDzielnicy({biura:.42,ziemia:1})
 # Ile kosztuje każda część w najdroższym kadrze.
 js return h.ringSzeroki.probaDzielnicy({bez:'domy'})

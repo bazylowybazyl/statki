@@ -35,6 +35,18 @@ export function strefaKwartalu(c, r) {
 }
 const srodekStrefy = (s) => { const r = naWielokaty(s.ksztalt, { tol: 1 })[0].p; let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; };
 
+/**
+ * MNIEJ RODZAJÓW, WSZYSTKIE DOPRACOWANE: pełny model waży kilka megabajtów bez względu na to, ile razy stoi, więc rodzaj spotykany kilka razy jest najdroższy. Domy o tym samym obrysie dostają
+ * wspólny model, a dwa duże rodzaje bez odpowiednika dzielą się na mniejsze: dom na całą głębokość kwartału na dwa rzędy z podwórkiem, największy biurowiec na cztery wieże.
+ */
+const ZAMIANA = { 'tn-kw-78-w': 'tn-kw-78-n', 'tn-os-104x78-h': 'tn-os-104x78-w', 'tn-ba-78x26': 'tn-ba-78x26-h', 'tn-br-52x26': 'tn-br-52x26-h' }, RZAD = 23.2, WIEZA = 51.7, WIEZE = ['tn-bs-52', 'tn-bw-52', 'tn-bl-52', 'tn-bs-52'];
+export function mniejRodzajow(b) {
+  const czesc = (klocek, lx, ly, dl, gl, obrot, luk) => ({ ...b, klocek, x: b.x + Math.cos(b.obrot) * lx - Math.sin(b.obrot) * ly, y: b.y + Math.sin(b.obrot) * lx + Math.cos(b.obrot) * ly, dl, gl, obrot: b.obrot + obrot, luk });
+  if (b.klocek.startsWith('tn-pg-') && !b.luk?.kappa) { const y = (b.gl - RZAD) / 2, k = b.klocek.replace('tn-pg-', 'lz-pz-'), luk = b.luk && { ...b.luk, yF: -RZAD / 2 }; return [czesc(k, 0, -y, b.dl, RZAD, 0, luk), czesc(k, 0, y, b.dl, RZAD, Math.PI, luk)]; }
+  if (b.klocek === 'tn-bx-117') { const x = (b.dl - WIEZA) / 2, y = (b.gl - WIEZA) / 2; return WIEZE.map((k, i) => czesc(k, i % 2 ? x : -x, i < 2 ? -y : y, WIEZA, WIEZA, i < 2 ? 0 : Math.PI, b.luk)); }
+  return [ZAMIANA[b.klocek] ? { ...b, klocek: ZAMIANA[b.klocek] } : b];
+}
+
 /** Drogi, strefy i domy: { miasto, strefy: [{ klucz, strefa, budynki }], uwagi }. */
 export function miastoDzielnicy({ ziarno = ZIARNO } = {}) {
   const uwagi = [], m = utworzMiasto({ ziarno, x: -5600, y: -5600, zabudowa: { ...ZABUDOWA_DOMYSLNA, biurowa: 'terranova-biura' }, osiedla: true });
@@ -54,14 +66,14 @@ export function miastoDzielnicy({ ziarno = ZIARNO } = {}) {
   }
   const strefy = m.stan.strefy.map((s) => {
     const { strefa } = strefaMiasta(m, s.klucz), [x, y] = srodekStrefy(strefa), q = kto.find((k) => x > k.x0 && x < k.x1 && y < k.g && y > k.dol(x)), S = { ...strefa, poziom: q?.poziom ?? 2 };
-    return { klucz: s.klucz, strefa: S, budynki: zabudujStrefeBudowy(S, { ziarno, katalog: m.katalog, styl: m.stan.zabudowa?.[S.typ] || null, osiedla: true }).map((b, i) => ({ ...b, id: `${s.klucz}/${i}`, klucz: s.klucz })) };
+    return { klucz: s.klucz, strefa: S, budynki: zabudujStrefeBudowy(S, { ziarno, katalog: m.katalog, styl: m.stan.zabudowa?.[S.typ] || null, osiedla: true }).flatMap(mniejRodzajow).map((b, i) => ({ ...b, id: `${s.klucz}/${i}`, klucz: s.klucz })) };
   });
   return { miasto: m, strefy, uwagi };
 }
 
 const ELEMENTY = { mieszkaniowa: ZESTAWY_STREF.mieszkaniowa['terranova-nowe'].elementy, biurowa: ZESTAWY_STREF.biurowa['terranova-biura'].elementy };
-/** Ile odmian jednego domu bierze próba. Pełny katalog ma ich 121 i sam waży 350 MB na karcie, więc wielkie modele mają po jednej, a najczęstsze kamienice po trzy. */
-const odmiany = (W) => (W.length >= 6 ? (/-(24|32|44)-/.test(W[0]) ? [W[0], W[3], W[4]] : [W[0], W[3]]) : /tn-(sz|bg-26x26-h|wp|zg-32)/.test(W[0]) ? W.slice(0, 2) : W.slice(0, 1));
+/** Ile odmian jednego domu bierze próba. Pełny katalog ma ich 121 i sam waży 350 MB na karcie, więc wielkie modele mają po jednej, a najczęstsze kamienice po trzy (`mniejRodzajow`). */
+const odmiany = (W) => (W.length >= 6 ? (/-(24|32|44)-/.test(W[0]) ? [W[0], W[3], W[4]] : /-60-w/.test(W[0]) ? [W[0], W[3]] : [W[0]]) : /tn-(sz|bg-26x26-h|wp|zg-32)/.test(W[0]) ? W.slice(0, 2) : W.slice(0, 1));
 /** Model tn-1 stojący w miejscu elementu katalogu. */
 export function modelDomu(b, typ) { const W = ELEMENTY[typ]?.[b.klocek]; if (!W) return b.klocek; const o = odmiany(W); return o[wariantBudynku(b.id, o.length)]; }
 

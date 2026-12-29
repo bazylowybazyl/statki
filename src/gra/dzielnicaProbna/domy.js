@@ -13,10 +13,9 @@ import { BRYLA_TN, slowaDalekiej, slowaTn, zrodloTn } from '../../../dema/budowa
 
 /**
  * `pelny` — do ilu metrów stoi pełny model z szybami i wnętrzem (pole widzenia 50°, 1080 wierszy), `dal` — od ilu metrów stoi bryła daleka: rzędy okien rysuje wtedy shader z dokładnym pokryciem piksela.
- * Sama pula przechodzi na nią dopiero od ok. 3,7 km, a pojedyncze zapalone okna po dwa, trzy piksele szumią już od kilometra. `rzadki` — rodzaj domu, który stoi najwyżej tyle razy, i `najwiecej`
- * [wierzchołków] — większy pełny model: nie wchodzą do puli w pełnej postaci. `swieci` — [od, do] część zajętych lokali. Biura mają wszystkie, bo ich sale zapala materiał (`wnetrza.js`).
+ * Sama pula przechodzi na nią dopiero od ok. 3,7 km, a pojedyncze zapalone okna po dwa, trzy piksele szumią już od kilometra. `swieci` — [od, do] część zajętych lokali. Biura mają wszystkie, bo ich sale zapala materiał (`wnetrza.js`).
  */
-export const DOMY = { pelny: 420, dal: 1000, histereza: .1, rzadki: 20, najwiecej: 150000, prog: .5, swieci: { mieszkaniowa: [.5, .75], biurowa: [1, 1] } };
+export const DOMY = { pelny: 420, dal: 1000, histereza: .1, prog: .5, swieci: { mieszkaniowa: [.5, .75], biurowa: [1, 1] } };
 /** Od tego błędu [m] plik grup ma bryłę daleką w średnich barwach (`DRABINA.daleka`). */
 const DALEKA = 1.5;
 
@@ -38,10 +37,10 @@ export async function wczytajGrupy(nazwy, uwaga) {
 
 /** `domy` — z układu, `modele` — Map(nazwa → `wczytajBudowleTn`), `grupy` — z `wczytajGrupy`, `szyby` — rysunek szyb (`utworzRysunek`) albo null, `materialy(zrodlo)` → materiał ścian w osiach ringu. */
 export function utworzDomy({ domy, wymiary, modele, grupy, szyby, materialy, ziarno, uwaga }) {
-  const zrodla = [], ileRazy = new Map(), waga = { pelne: 0, srednie: 0, dalekie: 0 }; for (const d of domy) ileRazy.set(d.model, (ileRazy.get(d.model) ?? 0) + 1);
+  const zrodla = [], waga = { pelne: 0, srednie: 0, dalekie: 0 };
   const dodaj = (klucz, q, co) => { if (!q.indeks.length) return; zrodla.push({ klucz, ...q }); waga[co] += (64 * q.wierzcholki + 4 * q.indeks.length + 4 * q.grupy.length) / 1048576; };
   for (const [n, w] of modele) { const wnetrza = mapaWnetrz(w.lod1.geo); for (const [co, geo] of [['lod1', w.lod1.geo], ['lod0', w.lod0.geo]]) {
-    const z = grupy.get(n)?.get(co), pol = geo.attributes.position; if (!z || z.wierzcholki !== pol.count || z.odcisk !== odciskModelu(pol.array)) { uwaga(`próbna dzielnica: ${n}/${co} bez pliku grup do tej wersji`); continue; } if (co === 'lod0' && (pol.count > DOMY.najwiecej || ileRazy.get(n) <= DOMY.rzadki)) continue;
+    const z = grupy.get(n)?.get(co), pol = geo.attributes.position; if (!z || z.wierzcholki !== pol.count || z.odcisk !== odciskModelu(pol.array)) { uwaga(`próbna dzielnica: ${n}/${co} bez pliku grup do tej wersji`); continue; }
     const a = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki); const slowa = (cel, od) => { a(cel, od); if (wnetrza) oznaczWnetrza(wnetrza, geo, cel, od); dal?.(cel, od + 16 * z.wierzcholki); };
     if (co === 'lod0') dodaj(`${n}|pelny`, czescZrodla(z, slowa, () => true), 'pelne'); else { dodaj(`${n}|sredni`, czescZrodla(z, slowa, (b) => b < DALEKA), 'srednie'); dodaj(`${n}|dal`, czescZrodla(z, slowa, (b) => b >= DALEKA), 'dalekie'); }
   } }

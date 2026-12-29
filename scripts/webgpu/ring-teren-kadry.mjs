@@ -40,6 +40,11 @@ export const KADRY = {
   dzH300: { s: 41329.2, d: 86.906, nad: 509, kurs: 0, kat: -3, fov: 50 },
   dzH1000: { s: 41329.2, d: 86.906, nad: 1209, kurs: 0, kat: -16, fov: 50 },
   dzH3000: { s: 41329.2, d: 86.906, nad: 3209, kurs: 0, kat: -42, fov: 50 },
+  // Ta sama kamera przesunięta o 30 cm w bok: różnica obu zdjęć to mruganie drobnych okien, a nie ruch.
+  dzMruga: { s: 41329.2, d: 86.906, nad: 1209, kurs: 0, kat: -16, fov: 50 },
+  dzMrugaB: { s: 41329.2, d: 86.9063, nad: 1209, kurs: 0, kat: -16, fov: 50 },
+  dzMrugaN: { s: 41330.4, d: 86.906, nad: 509, kurs: 0, kat: -8, fov: 50 },
+  dzMrugaNB: { s: 41330.4, d: 86.9063, nad: 509, kurs: 0, kat: -8, fov: 50 },
   dzWysoko: { s: 41330.2, d: 84.2, nad: 3200, kurs: -42, kat: -48, fov: 50 },
   dzDaleko: { s: 41329, d: 79, nad: 9000, kurs: -60, kat: -42, fov: 50 },
   miastoTowar: { s: 41286, d: 116, nad: 3200, kurs: 24, kat: -14 },

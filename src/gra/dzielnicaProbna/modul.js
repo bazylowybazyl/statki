@@ -72,7 +72,7 @@ export async function wepnijDzielnice(ctx, lad, miasto, { D, modele, grupy, zDrz
   const O = utworzObraz({ domy: DM, meble, drzewa, szyby, grunt: D.grunt, M, macierz }); czas('obraz');
 
   for (const m of O.siatki) { Core3D.scene.add(m); m.updateMatrixWorld(true); } let widac = false;
-  Core3D.addFxStep({ name: 'Próbna dzielnica: wybór grup domów', warm: ({ renderer: r }) => { r.compute(DM.kernele); }, update: ({ renderer: r }) => { if (widac) { r.compute(DM.kernele); DM.g.oddajKopie(r); } } });
+  Core3D.addFxStep({ name: 'Próbna dzielnica: wybór grup domów', warm: ({ renderer: r }) => { r.compute(DM.kernele); }, update: ({ renderer: r }) => { if (widac) { r.compute(DM.kernele); DM.stan.czekaNaOddanie = DM.g.oddajKopie(r); } } });
   const zInstancjami = O.siatki.filter((m) => m.geometry.isInstancedBufferGeometry); Core3D.warmup.add({ name: 'Próbna dzielnica: domy, meble, drzewa', objects: () => zInstancjami, phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   Core3D.warmup.add({ name: 'Próbna dzielnica: ulice', objects: () => O.ulice.slice(0, 1), phase: 'loading', ortho: false });
   const waga = { domy: DM.stan.mb, listy: 9, szyby: (puleSzyb?.bajty ?? 0) / 1e6, meble: meble.bajty / 1e6, grunt: D.grunt.reduce((q, g) => q + g.p.byteLength + g.n.byteLength + g.pow.byteLength + g.noc.byteLength + g.idx.byteLength, 0) / 1e6, swiatlo: Object.values(swiatlo.tekstury).reduce((q, x) => q + mb(x), 0), ulica: ulica ? mb(ulica.barwa) + mb(ulica.normalna) : 0, faktura: 8.4, drzewa: Object.values(zDrzew.tekstury).reduce((q, x) => q + mb(x), 0) }; waga.razem = Object.values(waga).reduce((q, v) => q + v, 0); for (const n of Object.keys(waga)) waga[n] = +waga[n].toFixed(1);

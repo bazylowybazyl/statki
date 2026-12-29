@@ -20,6 +20,7 @@ import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
 import { uniformyMiasta } from '../src/3d/ringSzeroki/miasto/swiatlo.js';
 import { POKOJE, mapaWnetrz, oznaczWnetrza } from '../src/gra/dzielnicaProbna/wnetrza.js';
 import { slowaTn } from '../dema/budowa-miasta/grupyTn.js';
+import { miastoDzielnicy, mniejRodzajow, modelDomu } from '../src/game/dzielnicaProbna/uklad.js';
 import { spakujGrunt } from '../src/gra/dzielnicaProbna/pakowanie.js';
 import { scalModele, utworzRysunek } from '../src/gra/dzielnicaProbna/modele.js';
 import { materialyDzielnicy } from '../src/gra/dzielnicaProbna/material.js';
@@ -29,6 +30,7 @@ import { DOMY, czescZrodla, utworzDomy, wczytajGrupy } from '../src/gra/dzielnic
 import { utworzDrzewa } from '../src/gra/dzielnicaProbna/drzewa.js';
 import { utworzObraz } from '../src/gra/dzielnicaProbna/obraz.js';
 import { KROK_PROGU, losLokalu } from '../src/game/cityBuilder/oknaDomu.js';
+import { DLUGI } from './helpers/dlugie.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { GLEBOKIE_BIUR_TN, GLEBOKIE_TN } from '../src/game/cityBuilder/katalogBudowy.js';
 
@@ -102,6 +104,15 @@ test('część źródła puli ma te same trójkąty i wierzchołki, a jej skrajn
   const slowa = (cel, od) => { for (let v = 0; v < 9; v++) cel.fill(100 + v, od + 16 * v, od + 16 * v + 16); }, blisko = czescZrodla(z, slowa, (b) => b < 1.5), dal = czescZrodla(z, slowa, (b) => b >= 1.5);
   assert.deepEqual([blisko.wierzcholki, dal.wierzcholki, blisko.indeks.length, dal.indeks.length], [6, 3, 9, 6]); assert.deepEqual([blisko.grupy[8], blisko.grupy[12 + 9]], [0, 1e9]); assert.deepEqual([dal.grupy[8], dal.grupy[12 + 9]], [0, 1e9]); assert.equal(blisko.grupy[11], 258, 'liczba trójkątów i znak ruchu zostają'); assert.equal(dal.grupy[12 + 10], 1);
   for (const [q, dawne] of [[blisko, [0, 1, 2, 3, 4, 5, 0, 2, 5]], [dal, [6, 7, 8, 8, 7, 6]]]) { const w = new Uint32Array(16 * (q.wierzcholki + 2)); q.slowa(w, 32); assert.deepEqual([...q.indeks].map((v) => w[32 + 16 * v] - 100), dawne); assert.equal(w[0], 0); }
+});
+
+test('mniej rodzajów domów: zamiany trzymają obrys, a każdy rodzaj stoi co najmniej dwadzieścia razy', DLUGI, () => {
+  const rog = (b, s, t) => [b.x + Math.cos(b.obrot) * s * b.dl / 2 - Math.sin(b.obrot) * t * b.gl / 2, b.y + Math.sin(b.obrot) * s * b.dl / 2 + Math.cos(b.obrot) * t * b.gl / 2];
+  for (const [klocek, dl, gl, ile, luk] of [['tn-pg-44-w', 49.2, 54.4, 2, { kappa: 0, yF: -27.2 }], ['tn-bx-117', 117, 103.7, 4], ['tn-kw-78-w', 77.7, 77.7, 1]]) {
+    const b = { klocek, dl, gl, x: 100, y: -40, obrot: .7, luk }, W = mniejRodzajow(b); assert.equal(W.length, ile); for (const q of W) { assert.notEqual(q.klocek, klocek); for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const [x, y] = rog(q, s, t), dx = x - 100, dy = y + 40, lx = dx * Math.cos(.7) + dy * Math.sin(.7), ly = dy * Math.cos(.7) - dx * Math.sin(.7); assert.ok(Math.abs(lx) <= dl / 2 + 1e-6 && Math.abs(ly) <= gl / 2 + 1e-6, `${q.klocek}: ${lx}, ${ly}`); } }
+    for (const [i, p] of W.entries()) for (const q of W.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= Math.min(p.gl, q.gl) - 1e-6, 'domy nie wchodzą w siebie');
+  }
+  const ile = new Map(); for (const { strefa, budynki } of miastoDzielnicy().strefy) for (const b of budynki) { const m = modelDomu(b, strefa.typ); ile.set(m, (ile.get(m) ?? 0) + 1); } for (const [m, n] of ile) assert.ok(n >= 20, `${m} stoi ${n} razy`); assert.ok(ile.size < 50, `${ile.size}`);
 });
 
 test('domy są twarde: okręt nie przelatuje przez biurowiec, a nad dachem i na ulicy jest wolno', () => {
