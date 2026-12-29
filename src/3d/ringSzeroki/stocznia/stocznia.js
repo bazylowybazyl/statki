@@ -28,11 +28,11 @@ export function utworzStocznie(D, { orbita: o, srodek }) {
     oko,
     /** Punkt stoczni (x, b, z) → scena; bez krzywizny, więc tylko blisko początku osi. */
     wScenie(x, b, z, wy) { const k = x / o.r, R = o.r + b, X = R * Math.sin(k), Y = R * Math.cos(k) - o.r; wy.x = X0 + X * s + Y * c; wy.y = Y0 - X * c + Y * s; wy.z = z; return wy; },
-    /** Raz na klatkę przed rysowaniem: `cam` — kamera perspektywy, `slonce` — kierunek ku Słońcu w scenie, `wys` — wiersze obrazu. */
+    /** Raz na klatkę przed rysowaniem: `cam` — kamera gry { position, przod: [x, y, z] ku scenie, fov, aspect } (nie kamera three: nie ma `matrixWorld`), `slonce` — kierunek ku Słońcu w scenie, `wys` — wiersze obrazu. */
     ustaw(cam, slonce, wys = 1080) {
-      const e = cam.matrixWorld.elements, dx = e[12] - X0, dy = e[13] - Y0; oko.x = dx * s - dy * c; oko.y = dx * c + dy * s; oko.z = e[14]; stan.rysunki = stan.trojkaty = 0;
+      const e = cam.position, f = cam.przod, dx = e.x - X0, dy = e.y - Y0; oko.x = dx * s - dy * c; oko.y = dx * c + dy * s; oko.z = e.z; stan.rysunki = stan.trojkaty = 0;
       const daleko = !pokaz || oko.x * oko.x + oko.y * oko.y + oko.z * oko.z > (PROGI.kres + 30000) ** 2; if (daleko) { if (stan.widac !== false) for (const m of siatki) m.visible = false; stan.widac = false; return; } stan.widac = true;
-      const tg = Math.tan((cam.fov || 50) * Math.PI / 360), pol = Math.atan(tg * sqrt(1 + (cam.aspect || 1.78) ** 2)) + .02, si = Math.sin(pol), co = Math.cos(pol), q = Math.min(2, Math.max(.6, wys / 1080 * .4663 / tg)); U.piksel.value = 2 * tg / wys; const fx = -e[8], fy = -e[9]; przod.x = fx * s - fy * c; przod.y = fx * c + fy * s; przod.z = -e[10];
+      const tg = Math.tan((cam.fov || 50) * Math.PI / 360), pol = Math.atan(tg * sqrt(1 + (cam.aspect || 1.78) ** 2)) + .02, si = Math.sin(pol), co = Math.cos(pol), q = Math.min(2, Math.max(.6, wys / 1080 * .4663 / tg)); U.piksel.value = 2 * tg / wys; const fx = f[0], fy = f[1]; przod.x = fx * s - fy * c; przod.y = fx * c + fy * s; przod.z = f[2];
       if (slonce) { const lx = slonce.x * s - slonce.y * c, ly = slonce.x * c + slonce.y * s, l = sqrt(lx * lx + ly * ly + slonce.z * slonce.z) || 1; stan.cien = (lx * D.slonce[0] + ly * D.slonce[1]) / l > Math.cos(ZGODNE); U.cien.value = stan.cien ? 1 : 0; }
       for (const S of strefy) {
         const p = S.p, ax = max(p[0] - oko.x, 0, oko.x - p[3]), ay = max(p[1] - oko.y, 0, oko.y - p[4]), az = max(p[2] - oko.z, 0, oko.z - p[5]), odl = sqrt(ax * ax + ay * ay + az * az); let k = poziomStrefy(odl, stan.poziomy[S.nr], q); while (k > 0 && !S.m[k]) k--;

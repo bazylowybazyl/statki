@@ -24,7 +24,7 @@ export async function wepnijStocznie(ctx, orbita, srodek) {
     /** Raz na klatkę przed rysowaniem; po module stoczni ringu, który co klatkę ustawia te same dwa pasma lamp dla doku R01. */
     klatka(cam) {
       O.ustaw(cam, doSlonca, Core3D.height || 1080); const p = ctx.okr3d?.obrazGracza?.()?.rama?.pos;
-      if (p && O.stan.widac) { const X = ctx.u.X + p[0] - srodekN.x, Y = ctx.u.Y + p[1] - srodekN.y, c = O.U.baza.value, w = X * c.x + Y * c.y, moc = mocLamp(P.postoj + w, P.b - X * c.y + Y * c.x, p[2]); swieci = moc > .004; if (swieci) { ustawSwiatloDoku(cam, srodekN.x + w * c.x, srodekN.y + w * c.y, L.wys, dx, dy, moc); } } else swieci = false;
+      if (p && O.stan.widac) { const X = ctx.u.X + p[0] - srodekN.x, Y = ctx.u.Y + p[1] - srodekN.y, c = O.U.baza.value, w = X * c.x + Y * c.y, moc = mocLamp(P.postoj + w, P.b - X * c.y + Y * c.x, p[2]); swieci = moc > .004; if (swieci) { ustawSwiatloDoku(Core3D.cameraPersp, srodekN.x + w * c.x, srodekN.y + w * c.y, L.wys, dx, dy, moc); } } else swieci = false;
       if (kopie.length && ++n % 240 === 0) kopie = kopie.filter((s) => !(zwolnijGeometrie(Core3D.renderer, s.geometry) > 0));      // dane są nieruchome i już na karcie: tablice strony (ok. 30 MB) można oddać
     },
     get swieci() { return swieci; }

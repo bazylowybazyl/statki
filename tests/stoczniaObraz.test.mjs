@@ -20,7 +20,8 @@ ustawTrybCieniCial3D(true);
 const D = czytajStocznie(new Uint8Array(gunzipSync(readFileSync(new URL('../assets/terra-nova/stocznia-w/stocznia.bin', import.meta.url)))));
 const uklad = zbudujDuzyUklad(20261213), { orbita: o, srodek: S } = uklad.planets.find((p) => p.ringTN).ringTN.plan, O = utworzStocznie(D, { orbita: o, srodek: S }), P = STOCZNIA_W.pirs;
 /** Kamera w (x, b, z) stoczni, patrzy ku (tx, tb, tz). */
-const kamera = (x, b, z, tx, tb, tz) => { const a = O.wScenie(x, b, z, {}), t = O.wScenie(tx, tb, tz, {}), l = Math.hypot(t.x - a.x, t.y - a.y, t.z - a.z), f = [(t.x - a.x) / l, (t.y - a.y) / l, (t.z - a.z) / l]; return { fov: 50, aspect: 1.78, matrixWorld: { elements: [0, 0, 0, 0, 0, 0, 0, 0, -f[0], -f[1], -f[2], 0, a.x, a.y, a.z, 1] }, position: a }; };
+// Kamera taka, jaką dostają moduły w grze (`t.cam`): miejsce i kierunek, bez macierzy three.
+const kamera = (x, b, z, tx, tb, tz) => { const a = O.wScenie(x, b, z, {}), t = O.wScenie(tx, tb, tz, {}), l = Math.hypot(t.x - a.x, t.y - a.y, t.z - a.z), f = [(t.x - a.x) / l, (t.y - a.y) / l, (t.z - a.z) / l]; return { fov: 50, aspect: 1.78, przod: f, position: a }; };
 
 test('plik: stocznia mieści się na swoim odcinku pokładu i w pamięci karty, a gniazdo gracza jest puste', () => {
   assert.ok(D.paleta.length <= TWORZYW); assert.ok(O.stan.bajty < 40e6, `${(O.stan.bajty / 1e6).toFixed(1)} MB`); const tr = D.poziomy.map((L) => L.reduce((s, q) => s + q.trojkaty, 0)); assert.ok(tr[0] < 850000 && tr[1] < tr[0] / 3 && tr[2] < 45000, tr.join(' / '));
@@ -61,14 +62,14 @@ test('strefy: przy oku pełny model, dalej lżejsze, po drugiej stronie Ziemi ni
 });
 
 test('ruch oka nie tworzy obiektów', async () => {
-  const k = kamera(-7000, 6200, 300, 0, 6200, 0), krok = (i) => { k.matrixWorld.elements[14] = 300 + (i % 7) * 40; O.ustaw(k, null); }; const b = await untilSteady(() => allocatedBytes(krok, 400) / 400, (x) => x < 300, { warm: () => { for (let i = 0; i < 400; i++) krok(i); }, rounds: 25 }); assert.ok(b < 900, `${b} B na klatkę`);
+  const k = kamera(-7000, 6200, 300, 0, 6200, 0), krok = (i) => { k.position.z = 300 + (i % 7) * 40; O.ustaw(k, null); }; const b = await untilSteady(() => allocatedBytes(krok, 400) / 400, (x) => x < 300, { warm: () => { for (let i = 0; i < 400; i++) krok(i); }, rounds: 25 }); assert.ok(b < 900, `${b} B na klatkę`);
 });
 
 test('klej strony: rozgrzewka zna wszystkie poziomy, a lampy gniazda świecą tylko na okręt w gnieździe', async () => {
   const dawny = globalThis.fetch, dodane = [], rozgrzewka = []; globalThis.fetch = async (u) => new Response(readFileSync(new URL(u)));
   try {
     const { LAMPY_GNIAZDA, mocLamp, wepnijStocznie } = await import('../src/gra/ringSzeroki/stocznia.js'), u = { X: Math.round(S.x), Y: Math.round(S.y) }, okret = { rama: { pos: [0, 0, 0] } }, postaw = (x, b, z) => { const q = O.wScenie(x, b, z, {}); okret.rama.pos = [q.x - u.X, q.y - u.Y, z]; };
-    const m = await wepnijStocznie({ uklad, u, okr3d: { obrazGracza: () => okret }, Core3D: { height: 1080, renderer: null, scene: { add: (s) => dodane.push(s), remove() {} }, warmup: { add: (q) => rozgrzewka.push(q) } } }, o, S), k = kamera(P.postoj - 245, P.b, 82, -4000, P.b, 0);
+    const m = await wepnijStocznie({ uklad, u, okr3d: { obrazGracza: () => okret }, Core3D: { height: 1080, renderer: null, cameraPersp: { matrixWorld: { elements: new Float64Array(16) } }, scene: { add: (s) => dodane.push(s), remove() {} }, warmup: { add: (q) => rozgrzewka.push(q) } } }, o, S), k = kamera(P.postoj - 245, P.b, 82, -4000, P.b, 0);
     assert.equal(rozgrzewka.length, 1); assert.deepEqual(rozgrzewka[0].objects().map((s) => s.name).sort(), dodane.map((s) => s.name).sort()); postaw(P.postoj, P.b, 0); m.klatka(k); assert.ok(m.swieci && Math.abs(SWIATLO_DOKU[0].value.w - LAMPY_GNIAZDA.moc) < 1e-3); const [a, b] = SWIATLO_DOKU.map((q) => q.value); assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 2 * LAMPY_GNIAZDA.bok) < .5, 'po obu stronach'); assert.equal(m.obraz.stan.cien, true, 'Słońce gry stoi tam, gdzie w wypieku');
     postaw(P.wylot + 1500, P.b, 0); m.klatka(k); assert.equal(m.swieci, false); assert.ok(mocLamp(P.postoj, P.b, 0) > mocLamp(P.wylot + 100, P.b, 0)); m.dispose();
   } finally { globalThis.fetch = dawny; }
