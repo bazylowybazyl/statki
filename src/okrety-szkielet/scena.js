@@ -42,6 +42,7 @@ import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetar
 import { nowyHoryzont, zerujHoryzont, krokHoryzontu, trzymajKierunek } from './horyzont.js';
 import { zerujPoziom, krokPoziomu } from './poziom.js';
 import { manewryWPowietrzu } from './oporPowietrza.js';
+import { PREDKOSC_STOCZNI, limitStoczni, trzymajLimit } from './ring/predkoscStoczni.js';
 import { oddajStery } from './aerodynamika.js';
 import { sterujKadlubem, obrocKadlub, wyrownajKadlub, alfaWzdluz } from './obrotKadluba.js';
 import { utworzMoment, liczMoment } from './momentDysz.js';
@@ -513,6 +514,7 @@ export class ScenaSzkieletu {
     // ściany ringu (`ring/stan.js`, `ustawRing`): null — ringu nie ma i nic się nie liczy; przeżywa reset
     this.zdarzeniaStyku = null; this._nrStyku = 0; this.nZdStyku = 0;      // zderzenia okręt–okręt dla obrazu (`fizyka/zdarzeniaStyku.js`)
     this.ring = null; this.zdarzeniaRingu = null; this._nrRingu = 0;
+    this.limitPredkosci = 0;                        // [m/s] ograniczenie prędkości w miejscu gracza (`ring/predkoscStoczni.js`) dla paska; 0 — brak
     this.ruchRingu = null;                          // statki w ringu (`ruchRingu/stan.js`, rozkaz `ruchRingu`): null — nic się nie liczy; reset oddaje je wzorowi
     this.miastoB = null;                            // miasto rozrywki na ringu (`src/game/miastoB/lot.js`, rozkaz `miastoB`): pole nad wodą i przy murach
     this.tor = null;                                // tor szybkiego ruchu (`naped/tor.js`): jest dopiero po rozkazie strony z trasą
@@ -800,7 +802,7 @@ export class ScenaSzkieletu {
     if (this.gracz?.zniszczony && this.planeta21) zacznijSpadek(this.planeta21);
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
     if (this.gracz?.zniszczony) this.tor?.st?.kol.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
-    this._postawaEfekt = false;
+    this._postawaEfekt = false; this.limitPredkosci = 0;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();
       const b = this.gracz.model.bodies[0], s = this.lot;
@@ -864,7 +866,10 @@ export class ScenaSzkieletu {
       const v3 = Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z);
       if (strefa) s.ped = H.t < 1 ? v3 : 0;
       pedOdlotu(s, v3, wejL.naprzod, DT);
+      // stocznia wojskowa: limit tylko dla sterów gracza; dopalacz go przełamuje, automat napędu leci po swojemu
+      const limit = strefa || nap?.stery || s.ped > 0 ? 0 : limitStoczni(this.ring, b.pos, s.spec.maxSpeed * s.naped.stanceLimit), vPrzed = limit ? Math.sqrt(s.vx * s.vx + s.vy * s.vy) : 0;
       krokLotu(s, wejL, DT, szybowanie, pionDziobu);
+      if (limit) { if (!s.dopalacz) trzymajLimit(s, vPrzed, limit, DT); if (limit < 1.2 * PREDKOSC_STOCZNI.maks) this.limitPredkosci = PREDKOSC_STOCZNI.maks; }
       if (strefa) sterPionowy(strefa, s, wejL, DT);
       else if (this.powrotPlaszczyzny) this._powrot(s, wejL, b, vz0, R);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości

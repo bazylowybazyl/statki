@@ -67,7 +67,7 @@ const I = {
   wybranyCel: null, celDo: 0, komNapedu: '', _komWalki: '', _nam: false, _wlot: '', _miejsce: '',
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
-  wePasa: { gracz: null, okret: null, grupy: null, obrona: null, zasoby: null, superbron: { czwarta: null, osma: null, celuje: false }, bomby: null, naped: null, napedStan: null, atmosfera: null, miejsce: '', dopalacz: false, hamulec: false,
+  wePasa: { gracz: null, okret: null, grupy: null, obrona: null, zasoby: null, superbron: { czwarta: null, osma: null, celuje: false }, bomby: null, naped: null, napedStan: null, atmosfera: null, miejsce: '', dopalacz: false, hamulec: false, limitV: 0,
     stabilizacja: true, powrot: false, kamera: '', cele: 0, namierzanie: false, postawa: false, maszyny: '', skan: -1, mapa: false, wezwania: false },
   _bomby: [['Atomowa', BOMBY.atom], ['Plazmowa', BOMBY.plazma], ['Supernova', BOMBY.supernova]].map(([nazwa, b]) => ({ nazwa, nr: b.nr, sekundy: 0, cykl: b.przeladowanie, zasieg: b.zasiegZrzutu, wybrana: false })),
   _czwarta: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 }, _osma: { nazwa: '', sekundy: 0, cykl: 1, zasieg: 0, wybrana: false, koszt: 0 },
@@ -423,7 +423,7 @@ function wejsciePasa(ctx, t, W, naped, napedStan, g) {
   const wlot = ctx.S.wlot ? ctx.S.wlot.nazwa : '';
   if (wlot !== I._wlot) { I._wlot = wlot; I._miejsce = wlot ? `${wlot}, ${gestoscPowietrza(ctx.S.wlot) > 0 ? 'atmosfera' : 'strefa lądowania'}` : ''; }
   we.miejsce = I._miejsce;
-  we.dopalacz = !!t.wej?.dopalacz && engineRunning(g); we.hamulec = !!t.wej?.wstecz;
+  we.dopalacz = !!t.wej?.dopalacz && engineRunning(g); we.hamulec = !!t.wej?.wstecz; we.limitV = fiz.limitPredkosci || 0;
   // obrót kadłuba (lustro z migawki): stabilizacja (L), powrót do płaszczyzny gry (Home)
   we.nadRingiem = g ? g.z - (fiz.zStartu ?? 0) : 0;
   we.stabilizacja = fiz.stabilizacja !== false; we.powrot = !!fiz.powrotPlaszczyzny; we.kamera = ctx.kam.tryb;

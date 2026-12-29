@@ -105,6 +105,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
     naped: sc.naped ? sc.naped.migawka() : null,
     atmosfera: sc.planeta21?.aktywna && (!sc.gracz?.zniszczony || sc.planeta21.stan.rozbity) ? { ...sc.planeta21.stan } : null,
+    // ograniczenie prędkości w stoczni wojskowej, pole tylko w jej strefie; lustro: `sc.limitPredkosci`
+    ...(sc.limitPredkosci ? { limitV: sc.limitPredkosci } : null),
     // jazda po torze szybkiego ruchu (`naped/tor.js`), pole tylko w grze z torem; lustro: `sc.torStan`
     ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null),
     // dok okrętu (`dok/dok.js`), pole tylko w grze z dokiem; lustro: `sc.dokStan`, zmiany broni idą też w wieże lustra
@@ -188,6 +190,7 @@ export function zastosujKrok(sc, k) {
   sc.torStan = k.tor ?? null;
   sc.dokStan = k.dok ?? null;
   if (k.paliwo && sc.gracz) { const P = sc.gracz.paliwo ??= { ile: 0, maks: 0 }; P.ile = k.paliwo[0]; P.maks = k.paliwo[1]; }
+  sc.limitPredkosci = k.limitV ?? 0;
   const zmianyBroni = k.dokBron ?? k.dok?.wymiana?.zmiany;
   if (zmianyBroni && sc.gracz) { sc.walka.wiezeOkretu(sc.gracz); for (const [i, id] of zmianyBroni) ustawBron(sc.gracz, i, id); }
   sc.osrodek = k.osrodek ?? null;

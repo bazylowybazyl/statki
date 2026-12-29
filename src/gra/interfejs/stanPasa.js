@@ -222,6 +222,7 @@ function tryb(st, we, N, g) {
   if (g.zniszczony) { U.push('F9 — okręty od nowa'); return; }
   if (moc !== POWER_ON) U.push(moc === 0 ? 'Zasilanie wyłączone, włącz: −' : `${moc === 1 ? 'Rozruch' : 'Gaszenie'} zasilania ${procentTekst(powerSequenceProgress(g) || 0)}`);
   else if (sil !== ENGINE_RUNNING) U.push(sil === ENGINE_OFF ? 'Silniki wyłączone, włącz: 0' : sil === ENGINE_IGNITION ? 'Zapłon silników' : sil === ENGINE_SHUTDOWN ? 'Gaszenie silników' : '');
+  if (we.limitV) U.push(we.limitV === 300 ? 'STOCZNIA 300 m/s' : `STOCZNIA ${we.limitV} m/s`);
   const rd = Math.round((g.rdzen ?? 1) * 100); if (rd < 100) U.push(`Rdzeń ${PCT[Math.max(0, rd)]}`);
   if (g.silniki > 0 && g.silnikiZywe < g.silniki) U.push(`Silniki ${g.silnikiZywe}/${g.silniki}`);
   if (g.czesci > 1) U.push(`Okręt w ${g.czesci} częściach`);
