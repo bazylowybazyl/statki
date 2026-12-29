@@ -6,19 +6,25 @@ js return h.ringSzeroki.stocznia()
 # 2. Kadry projektu z czasem karty, w tych samych kamerach co rendery.
 pomiar stoczniaBasen,stoczniaNadBasenem,stoczniaKosmos,stoczniaBrama,stoczniaDolot
 kadry stoczniaPrzystan,stoczniaAleja,stoczniaZachod,stoczniaDal,stoczniaPochylnia
-# 3. Ile kosztuje sama stocznia: te same dwa kadry bez niej.
+# 3. Ile kosztuje sama stocznia: te same dwa kadry bez niej, pod inną nazwą.
 js h.ringSzeroki.pokazStocznie(false); return 1
-pomiar stoczniaNadBasenem,stoczniaKosmos
+pomiar stoczniaNadBasenem,stoczniaKosmos bez
 js h.ringSzeroki.pokazStocznie(true); return 1
-# 4. Velox (pod niego jest gniazdo): start gry od razu w uchwytach, odlot i lot złotą linią.
+# 4. Velox (pod niego jest gniazdo): start gry od razu w uchwytach, ekran uzbrojenia bez błędu, odlot złotą linią przez bramę nad kanał.
 przeladuj okretGracza=fregata-tn&podejscieC=MIASTO_DOK
-js await h.runFrames(90); return { dok: h.dok.stan(), gniazdo: h.dok.gniazdo(), stocznia: h.ringSzeroki.stocznia(), gdzie: h.kolizje.gdzie() }
+js await h.runFrames(240); return { dok: h.dok.stan(), gniazdo: h.dok.gniazdo(), stocznia: h.ringSzeroki.stocznia(), uzbrojenie: { gotowa: h.uzbrojenie.stan().gotowa, blad: h.uzbrojenie.stan().blad } }
 start MIASTO_DOK
-odlot 14
-# 5. Powrót automatem: ten sam wybór z F2 stawia ją z powrotem w uchwytach.
+odlot 300
+# 5. Powrót automatem sprzed gniazda.
+powrot 2600 300
+# 6. Rozbicie: uderzenie w ścianę hali, potem ponowny wybór w F2 i osobno F9. Za każdym razem okręt ma stać w uchwytach cały i zatankowany.
+uderzenie -902000 6200 0 1400 6
 start MIASTO_DOK
+uderzenie -902000 6200 0 1400 6
+klawisz F9
+odlot 300
 pamiec
-# 6. Custos w tym samym gnieździe, Atlas i Augusta na redzie.
+# 7. Custos w tym samym gnieździe, Atlas i Augusta na redzie.
 przeladuj okretGracza=custos&podejscieC=MIASTO_DOK
 start MIASTO_DOK
 przeladuj okretGracza=atlas&podejscieC=MIASTO_DOK

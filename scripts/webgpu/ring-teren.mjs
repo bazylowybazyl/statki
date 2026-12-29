@@ -1,13 +1,15 @@
 // LĄD RINGU W GRZE: kadry z dowolnego miejsca, przejazd koleją i pomiar czasu karty w jednym przebiegu Chrome.
 //   node scripts/webgpu/ring-teren.mjs --kadry gory,rzeka,morze [--pomiar 1] [--jazda 1] --out .tmp/teren-ringu
 //   ... --sesja plik   zostawia Chrome i wykonuje kolejne linie pliku: `kadry a,b` | `kadr nazwa s=4700 d=75 nad=8800 kurs=40 kat=-8 fov=50` |
-//                      `start MIASTO_PLAC` (miejsce z F2) | `odlot sekundy` (dok startowy: okręt puszczają uchwyty i leci przed siebie) | `lot z sekundy` | `uderzenie luk bok z v sekundy` | `pamiec` | `# komentarz` | `przeladuj okretGracza=custos&podejscieC=MIASTO_DOK` (parametry adresu) | `pomiar a,b` | `jazda 4700,4950` | `plynnosc 38390,38640` | `powietrze 1` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
+//                      `start MIASTO_PLAC` (miejsce z F2) | `odlot [m/s]` (dok startowy: uchwyty puszczają, autopilot leci złotą linią przez bramę nad kanał) | `powrot [d b]` (z `d` m przed gniazdem automat stawia okręt w uchwytach) | `klawisz F9` | `lot z sekundy` | `uderzenie luk bok z v sekundy` | `pamiec` | `# komentarz` | `przeladuj okretGracza=custos&podejscieC=MIASTO_DOK` (parametry adresu) | `pomiar a,b [dopisek do nazwy]` | `jazda 4700,4950` | `plynnosc 38390,38640` | `powietrze 1` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
 //                      Po każdym poleceniu wypisuje, ile potoków karta skompilowała w klatce (ma być 0). Gotowe sesje: `scripts/webgpu/sesje/`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, sleep, waitFor } from './wspolne.mjs';
 import { naStronie } from './ring-kadry.mjs';
 import { KADRY } from './ring-teren-kadry.mjs';
+import { steryZlotej, zlotaLinia } from '../stocznia-trasa.mjs';
+import { STOCZNIA_W } from '../../src/game/ringSzeroki/stocznia.js';
 
 const args = parseArgs(), out = args.out || '.tmp/teren-ringu', width = Number(args.szer || 1920), height = Number(args.wys || 1080);
 mkdirSync(out, { recursive: true });
@@ -63,14 +65,32 @@ async function plynnosc(od, do_) {
 /** Miejsce startu z F2 (np. MIASTO_PLAC): zrzut z kamery gracza i miejsce okrętu w osiach ringu. */
 async function miejsceStartu(id) {
   await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.ustaw({pauza:false,klawisze:[]}); if (h.przelaczniki.wartosc('podejscieC')==='${id}') h.przelaczniki.ustaw('podejscieC','BRAMA'); if (!h.przelaczniki.ustaw('podejscieC','${id}')) throw Error('nie ma startu ${id}'); await h.runFrames(40); return 1`);
-  const w = await js(`${CZEKAJ_NA_MIASTO} const p=await h.kolizje.przeswit(); return { gdzie: h.kolizje.gdzie(), przeswit: Math.round(p?.odstep ?? -1), miasto: m }`); await screenshotPng(cdp, join(out, `start-${id}.png`)); raport.starty = { ...raport.starty, [id]: w }; zapisz(); console.log('start', id, JSON.stringify(w));
+  const w = await js(`${CZEKAJ_NA_MIASTO} const p=await h.kolizje.przeswit(); return { gdzie: h.kolizje.gdzie(), przeswit: Math.round(p?.odstep ?? -1), miasto: m }`); await screenshotPng(cdp, join(out, `start-${id}.png`)); Object.assign(w, { okret: await js(STAN_OKRETU) }); raport.starty = { ...raport.starty, [id]: w }; zapisz(); console.log('start', id, JSON.stringify(w));
 }
-/** Dok startowy: prośba o odlot, zrzuty przy otwieraniu uchwytów, potem lot przed siebie przez `sekundy` s z najmniejszym prześwitem i uderzeniami. */
-async function odlot(sekundy) {
+const STAN_OKRETU = `const g=h.wnetrze.fiz.gracz, t=h.dok.stan(); return { gdzie: h.kolizje.gdzie(), v: Math.round(Math.hypot(g.model.bodies[0].vel.x,g.model.bodies[0].vel.y,g.model.bodies[0].vel.z)), kadlub: g.wn?.kadlub ?? null, zniszczony: !!g.zniszczony, paliwo: g.paliwo ? +(g.paliwo.ile/g.paliwo.maks).toFixed(3) : null, faza: t?.faza ?? null, zbrojownia: h.uzbrojenie?.stan?.().blad || (h.uzbrojenie?.stan?.().gotowa ? 'gotowa' : 'jeszcze nie') }`;
+/** Dok startowy: prośba o odlot, zrzut przy otwieraniu uchwytów, a potem złotą linią przez bramę nad kanał. Stery liczy `steryZlotej` na stronie co klatkę; wynik: prześwit w basenie, w bramie i nad kanałem, uderzenia, kadłub. */
+async function odlot(v) {
   await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.kolizje.wyczysc(); h.ustaw({pauza:false,klawisze:[]}); return 1`); const st = await js('return h.dok.stan()'); if (st?.faza !== 'stoi') throw Error('okręt nie stoi w doku: ' + JSON.stringify(st));
   await js(`h.dok.akcja('dok.dok'); return 1`); let nr = 1, w = null; for (let i = 0; i < 300; i++) { w = await js(`await h.runFrames(6); const s=h.dok.stan(); return { faza: s?.faza ?? null, uchwyt: s?.uchwyt ?? 0 }`); if (nr === 1 && w.uchwyt < .6 && w.faza) { await screenshotPng(cdp, join(out, 'odlot-1.png')); nr = 2; } if (!w.faza) break; } if (w.faza) throw Error('uchwyty nie puściły: ' + JSON.stringify(w));
-  const p0 = await js(`h.ustaw({klawisze:['KeyW']}); return h.kolizje.gdzie()`), t0 = Date.now(); let naj = 1e9, g = p0; while (Date.now() - t0 < sekundy * 1000) { const q = await js(`await h.runFrames(10); const p=await h.kolizje.przeswit(); return { g: h.kolizje.gdzie(), p: p?.odstep ?? 1e9 }`); g = q.g; naj = Math.min(naj, q.p); if (nr < 6 && Date.now() - t0 > (nr - 1) * sekundy * 1000 / 5) await screenshotPng(cdp, join(out, `odlot-${nr++}.png`)); }
-  const k = await js(`h.ustaw({klawisze:[]}); return { uderzenia: h.kolizje.uderzenia(3), v: h.wnetrze.fiz.gracz.model.bodies[0].vel }`); raport.odlot = { od: p0, do: g, najmniejszyPrzeswit: Math.round(naj), ...k }; zapisz(); console.log('odlot', JSON.stringify(raport.odlot));
+  await js(`const stery=${steryZlotej}, L=${JSON.stringify(zlotaLinia(40).map((q) => q.map((x) => +x.toFixed(3))))}, R=${raport.swiat.R}, K=${raport.swiat.katR01}, O=2*Math.PI*R, W=window.__zlota={ trwa:true, q:null, linia:0, maks:0, od:performance.now(), przeswit:{ gniazdo:1e9, basen:1e9, brama:1e9, kanal:1e9 } };
+    const klatka=()=>{ if(!W.trwa) return; const g=h.wnetrze.fiz.gracz, b=g.model.bodies[0], m=g.model.ramaM.R, p=h.kolizje.gdzie(), a=K-p.luk/R, T=[Math.sin(a),-Math.cos(a)], B=[Math.cos(a),Math.sin(a)], ps=Math.atan2(m[3],m[0])-a+Math.PI/2; let x=p.luk-${STOCZNIA_W.s}; x-=O*Math.round(x/O);
+      W.q={ x, b:p.bok, z:p.z, psi:Math.atan2(Math.sin(ps),Math.cos(ps)), vx:b.vel.x*T[0]+b.vel.y*T[1], vb:b.vel.x*B[0]+b.vel.y*B[1], vz:b.vel.z, omega:b.angVel.z }; const s=stery(W.q,L,${v}); W.linia=Math.max(W.linia,s.odLinii); W.maks=Math.max(W.maks,Math.hypot(W.q.vx,W.q.vb));
+      if(s.koniec||g.zniszczony||performance.now()-W.od>150000){ W.trwa=false; W.koniec=s.koniec; W.czas=(performance.now()-W.od)/1000; h.ustaw({klawisze:[]}); return; } h.ustaw({klawisze:s.klawisze}); requestAnimationFrame(klatka); };
+    const mierz=async()=>{ while(W.trwa){ const p=await h.kolizje.przeswit(), q=W.q, k=!q||q.x<-5600?'gniazdo':q.x<4600?'basen':q.b>1500?'brama':'kanal'; if(p) W.przeswit[k]=Math.min(W.przeswit[k],p.odstep); await h.runFrames(4); } }; klatka(); mierz(); return 1`);
+  for (const x of [-4200, 1200, 4300, 5500, 6700]) { let q; for (let i = 0; i < 1200; i++) { q = await js('await h.runFrames(3); const W=window.__zlota; return { x: W.q.x, trwa: W.trwa }'); if (q.x > x || !q.trwa) break; } if (!q.trwa) break; await screenshotPng(cdp, join(out, `odlot-${nr++}.png`)); }
+  if (!await waitFor(cdp, '!window.__zlota.trwa', 160000)) throw Error('odlot się nie skończył'); await js('await h.runFrames(20);return 1'); await screenshotPng(cdp, join(out, `odlot-${nr}.png`));
+  const k = await js(`const W=window.__zlota, P={}; for (const k in W.przeswit) P[k]=W.przeswit[k]<1e8?Math.round(W.przeswit[k]):null; return { dolecial: !!W.koniec, czas: +W.czas.toFixed(1), maks: Math.round(W.maks), odLinii: Math.round(W.linia), przeswit: P, uderzenia: h.kolizje.uderzenia(3) }`); raport.odlot = { v, ...k, ...await js(STAN_OKRETU) }; zapisz(); console.log('odlot', JSON.stringify(raport.odlot));
+}
+/** Powrót do gniazda: okręt staje `d` metrów przed początkiem gniazda i `b` obok jego osi, prosi o dok i czeka na uchwyty. */
+async function powrot(d = 2600, b = 300) {
+  await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.kolizje.wyczysc(); h.ustaw({pauza:false,klawisze:[]}); await h.dok.ustaw(2,${d},${b}); await h.runFrames(30); return 1`); const zgoda = await js(`return await h.dok.rozkaz('dok')`); if (!zgoda?.ok) throw Error('dok odmówił: ' + JSON.stringify(zgoda));
+  let naj = 1e9, st = null, zrzut = false; const t0 = Date.now(); while (Date.now() - t0 < 150000) { st = await js(`await h.runFrames(8); const p=await h.kolizje.przeswit(), s=h.dok.stan(); return { p: p?.odstep ?? 1e9, faza: s?.faza ?? null, d: s?.odleglosc }`); naj = Math.min(naj, st.p); if (!zrzut && st.d < 420) { zrzut = true; await screenshotPng(cdp, join(out, 'powrot-1.png')); } if (st.faza === 'stoi' || !st.faza) break; }
+  await js('await h.runFrames(30);return 1'); await screenshotPng(cdp, join(out, 'powrot-2.png')); raport.powrot = { od: [d, b], czas: +((Date.now() - t0) / 1000).toFixed(1), najmniejszyPrzeswit: Math.round(naj), uderzenia: await js('return h.kolizje.uderzenia(3)'), ...await js(STAN_OKRETU) }; zapisz(); console.log('powrot', JSON.stringify(raport.powrot));
+}
+/** Klawisz jak spod palca gracza (np. F9), z miejscem i stanem okrętu po chwili. */
+async function klawisz(kod) {
+  for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, code: kod, key: kod, windowsVirtualKeyCode: /^F\d+$/.test(kod) ? 111 + Number(kod.slice(1)) : kod.charCodeAt(kod.length - 1) });
+  await js('await h.runFrames(60);return 1'); const w = await js(STAN_OKRETU); await screenshotPng(cdp, join(out, `klawisz-${kod}.png`)); (raport.klawisze ??= []).push({ kod, ...w }); zapisz(); console.log('klawisz', kod, JSON.stringify(w));
 }
 /** Lot przed siebie od obecnego miejsca, aż okręt minie `z` [m] albo skończy się czas: najmniejszy prześwit, uderzenia i trzy zrzuty po drodze. */
 async function lot(z, sekundy) {
@@ -86,7 +106,9 @@ async function uderzenie(luk, bok, z, v, s) {
 async function polecenie(linia) {
   const [co, ...r] = linia.split(' '), reszta = r.join(' ');
   if (co === 'przeladuj') return start(reszta || undefined);
-  if (co === 'odlot') return odlot(Number(reszta) || 12);
+  if (co === 'odlot') return odlot(Number(reszta) || 300);
+  if (co === 'powrot') return powrot(...(reszta ? reszta.split(' ').map(Number) : []));
+  if (co === 'klawisz') return klawisz(reszta);
   if (co === 'js') return console.log(JSON.stringify(await js(reszta)));
   if (co === 'start') return miejsceStartu(reszta);
   if (co === 'lot') return lot(...reszta.split(' ').map(Number));
@@ -96,7 +118,7 @@ async function polecenie(linia) {
   if (co === 'plynnosc') return plynnosc(...reszta.split(',').map(Number));
   if (co === 'powietrze') return js(`h.ringSzeroki.powietrze(${Number(reszta) || 0}); await h.runFrames(8); return 1`);
   if (co === 'kadr') { const [n, ...p] = r; return kadr(n, { ...KADRY[n], ...Object.fromEntries(p.map((q) => { const [a, b] = q.split('='); return [a, Number(b)]; })) }); }
-  if (co === 'kadry' || co === 'pomiar') for (const n of reszta.split(',')) await kadr(n, KADRY[n] ?? n, co === 'pomiar');
+  if (co === 'kadry' || co === 'pomiar') for (const n of r[0].split(',')) await kadr(r[1] ? `${n}-${r[1]}` : n, KADRY[n] ?? n, co === 'pomiar');
 }
 try {
   logi = await attachLogs(chrome);

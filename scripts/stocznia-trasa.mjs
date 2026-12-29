@@ -16,6 +16,18 @@ export function zlotaLinia(krok = 60) {
   const P = STOCZNIA_W.pirs, R = 4000, xz = 3500, t = R * Math.tan(Math.PI / 8), w = [], linia = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < l; s += krok) w.push([a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l, Math.atan2(b[1] - a[1], b[0] - a[0])]); };
   linia([P.postoj, P.b], [xz - t, P.b]); for (let k = 0; k < Math.PI / 4; k += krok / R) w.push([xz - t + R * Math.sin(k), P.b - R + R * Math.cos(k), -k]); const c = Math.SQRT1_2; linia([xz + t * c, P.b - t * c], [xz + P.b + 7200, -7200]); return w;
 }
+/**
+ * Autopilot prób: klawisze gracza, które prowadzą okręt złotą linią. Czysta i bez odwołań na zewnątrz, bo narzędzie gry wysyła jej źródło na stronę (`ring-teren.mjs`, polecenie `odlot`).
+ * `q` — { x, b, z, psi, vx, vb, vz, omega } w osiach stoczni (psi od +x, w lewo dodatnie), `L` — `zlotaLinia()`, `v` — prędkość [m/s], `kres` — b, przy którym ma stanąć (koniec poniżej 40 m/s: przytrzymane S włącza potem wsteczny). → { klawisze, koniec, odLinii }
+ */
+export function steryZlotej(q, L, v, kres = 0) {
+  let n = 0, naj = Infinity; for (let i = 0; i < L.length; i++) { const d = (L[i][0] - q.x) ** 2 + (L[i][1] - q.b) ** 2; if (d < naj) { naj = d; n = i; } }
+  const c = Math.cos(q.psi), s = Math.sin(q.psi), pr = Math.hypot(q.vx, q.vb), doCelu = q.b - kres, stop = doCelu < pr * pr / 260 + 40, przed = Math.max(160, pr * 1.1); let m = n, dr = 0; while (m + 1 < L.length && dr < przed) { dr += Math.hypot(L[m + 1][0] - L[m][0], L[m + 1][1] - L[m][1]); m++; }
+  const dx = L[m][0] - q.x, db = L[m][1] - q.b, l = Math.hypot(dx, db) || 1, kurs = Math.atan2(db, dx) - q.psi, blad = Math.atan2(Math.sin(kurs), Math.cos(kurs)) - q.omega * .3, vFwd = q.vx * c + q.vb * s, vBok = -q.vx * s + q.vb * c, chceBok = (-dx * s + db * c) / l * pr, k = [];
+  if (blad > .012) k.push('KeyA'); else if (blad < -.012) k.push('KeyD'); if (chceBok - vBok > 14) k.push('KeyQ'); else if (chceBok - vBok < -14) k.push('KeyE'); if (stop || vFwd > v + 20) k.push('KeyS'); else if (!stop && vFwd < v) k.push('KeyW');
+  if (q.z + q.vz * .5 > 6) k.push('KeyF'); else if (q.z + q.vz * .5 < -6) k.push('KeyR');
+  return { klawisze: k, koniec: stop && (pr < 40 || vFwd < 30), odLinii: Math.sqrt(naj) };
+}
 /** Pion ringu w miejscu z: 0 — górna krawędź, 1 — ku Ziemi (`horyzontRingu`). */
 export const pionLadu = (z) => (z >= GORA ? 0 : z < DOL + 2000 ? 1 : Math.min(1, (GORA - z) / 14000));
 

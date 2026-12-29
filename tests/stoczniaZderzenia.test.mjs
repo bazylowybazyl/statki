@@ -4,11 +4,12 @@ import test from 'node:test';
 import { saDaneOkretow } from './helpers/aiScena.mjs';
 import './helpers/ladRingu.mjs';
 import { budowa, kroki, naRingu, ring, scenaPrzyRingu, wRingu } from './helpers/ringGry.mjs';
-import { LUZ, pomiar, zlotaLinia } from '../scripts/stocznia-trasa.mjs';
+import { LUZ, pomiar, steryZlotej, zlotaLinia } from '../scripts/stocznia-trasa.mjs';
 import { lewaOrbity21 } from '../src/game/ringStocznia/lewa21.js';
 import { RODZAJ_MIASTA21 } from '../src/game/ringStocznia/bryly21/miasto21.js';
 import { STOCZNIA_W, redaStoczni } from '../src/game/ringSzeroki/stocznia.js';
 import { gniazdaStoczni, wFizyce } from '../src/okrety-szkielet/dok/stanowiska.js';
+import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { rozkazDoku } from '../src/okrety-szkielet/dok/dok.js';
 
 const BEZ = { skip: !saDaneOkretow && 'brak danych okrętów' }, w = ring('Ziemia', { przerwa: true }), s0 = STOCZNIA_W.s, P = STOCZNIA_W.pirs, wB = STOCZNIA_W.basen, out = { n: [0, 0, 0], rodzaj: 0 };
@@ -55,4 +56,16 @@ test('gniazdo w prawdziwych ścianach: start w uchwytach, odlot i powrót automa
 
 test('ściana gniazda zatrzymuje okręt jak każda ściana ringu', BEZ, async () => {
   const sc = await scenaPrzyRingu('custos', w), p = naRingu(w, s0 + P.postoj, P.b, 0), k = p.kurs + Math.PI / 2; sc.gracz.ustawPoze(p.x, p.y, 0, k, Math.cos(k) * 280, Math.sin(k) * 280, 0); const ile = [0]; kroki(sc, 240, {}, () => { ile[0] += sc.ring.nZd; }); const q = wRingu(w, sc.gracz.model.bodies[0].pos); assert.ok(ile[0] > 0, 'uderzenie'); assert.ok(Math.abs(q.bok - P.b) < 160, `bok ${q.bok}`);
+});
+
+test('złotą linią klawiszami gracza: fregata wylatuje z gniazda, skręca, mija bramę i staje nad kanałem bez otarcia', BEZ, async () => {
+  const L = zlotaLinia(20), KL = { KeyW: 'naprzod', KeyS: 'wstecz', KeyA: 'lewo', KeyD: 'prawo', KeyQ: 'bokL', KeyE: 'bokP', KeyR: 'gora', KeyF: 'dol' }, O = w.o.obwod;
+  for (const okret of ['fregata-tn', 'custos'].filter((k) => k in MODELE_SZKIELETU)) for (const v of [300, 500]) {
+    const sc = await scenaPrzyRingu(okret, w), g = sc.gracz, p = naRingu(w, s0 + P.postoj, P.b, 0); g.ustawPoze(p.x, p.y, 0, p.kurs, 0, 0, 0); kroki(sc, 2); let otarc = 0, st = null, i = 0, q = null, linia = 0;
+    for (; i < 60 * 90; i++) {
+      const b = g.model.bodies[0], r = wRingu(w, b.pos), a = w.o.kat - r.luk / w.o.r, R = g.model.ramaM.R, ps = Math.atan2(R[3], R[0]) - a + Math.PI / 2, x = r.luk - s0; q = { x: x - O * Math.round(x / O), b: r.bok, z: r.z, psi: Math.atan2(Math.sin(ps), Math.cos(ps)), vx: b.vel.x * Math.sin(a) - b.vel.y * Math.cos(a), vb: b.vel.x * Math.cos(a) + b.vel.y * Math.sin(a), vz: b.vel.z, omega: b.angVel.z };
+      if (i % 2 === 0) { st = steryZlotej(q, L, v); if (st.koniec) break; for (const k in sc.wejscie) sc.wejscie[k] = false; for (const k of st.klawisze) sc.wejscie[KL[k]] = true; linia = Math.max(linia, st.odLinii); } sc.krok(); otarc += sc.ring.nZd;
+    }
+    assert.ok(st.koniec, `${okret} ${v}: ${JSON.stringify(q)}`); assert.equal(otarc, 0, `${okret} ${v} m/s`); assert.ok(linia < 90, `${okret} ${v}: ${linia.toFixed(0)} m od linii`); assert.ok(Math.abs(q.b) < 250 && Math.abs(q.x - 9700) < 250, JSON.stringify(q)); assert.equal(g.wn.kadlub, 1);
+  }
 });
