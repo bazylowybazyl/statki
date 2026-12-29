@@ -47,17 +47,25 @@ export function slonceStoczni() {
   const u = zbudujDuzyUklad(), { orbita: o, srodek: S } = u.planets.find((p) => p.ringTN).ringTN.plan, a = o.kat - STOCZNIA_W.s / o.r, c = Math.cos(a), s = Math.sin(a), dx = u.SUN.x - S.x - o.r * c, dy = -u.SUN.y - S.y - o.r * s, l = Math.hypot(dx, dy); return [(dx * s - dy * c) / l, (dx * c + dy * s) / l, 0];
 }
 /** Gniazdo gracza ma własny, sześć razy gęstszy kawałek mapy: łuki nad okrętem są cieńsze niż trzy teksele dużej. `box` — gdzie obowiązuje [x0, y0, z0, x1, y1, z1]. */
-function cienGniazda(L) { const box = [-6640, 5930, -250, -5820, 6480, 360], K = [[0, 1], [0, 4], [3, 1], [3, 4]].map(([a, b]) => box[a] * L[1] - box[b] * L[0]); return { szer: 1024, wys: 640, u: [Math.min(...K) - 4, Math.max(...K) + 4], z: [box[2] - 4, box[5] + 4], s: CIEN.s, box }; }
-const CIEN = Object.freeze({ szer: 4096, wys: 768, u: [-8600, 15600], z: [-1900, 2640], s: [-26000, 26000] });
-/** Mapa cienia: na teksel droga najbliższej Słońcu powierzchni wzdłuż promieni (dwa bajty, 0 — nic). Kolumny rosną z `u` w poprzek promieni, wiersze z wysokością. Rysuje ją procesor z trójkątów poziomu 0. */
+function cienGniazda(L) { const box = [-6640, 5930, -250, -5820, 6480, 360], rogi = [[0, 1], [0, 4], [3, 1], [3, 4]], K = rogi.map(([a, b]) => box[a] * L[1] - box[b] * L[0]), N = rogi.map(([a, b]) => box[a] * L[0] + box[b] * L[1]); return { szer: 1024, wys: 640, u: [Math.min(...K) - 4, Math.max(...K) + 4], z: [box[2] - 4, box[5] + 4], s: [Math.min(...N) - 20, Math.max(...N) + 40], box }; }
+const CIEN = Object.freeze({ szer: 4096, wys: 768, u: [-8600, 15600], z: [-1900, 2640] }), GESCIEJ = 4;
+/**
+ * Mapa cienia, dwa bajty na teksel: 13 bitów to droga najbliższej Słońcu powierzchni wzdłuż promieni (0 — nic), 3 bity to część teksela, którą ta powierzchnia zajmuje (1/8…1). Dzięki części
+ * brzeg cienia leży tam, gdzie krawędź bryły, a nie na granicy teksela. Kolumny rosną z `u` w poprzek promieni, wiersze z wysokością. Rysuje ją procesor z trójkątów poziomu 0, szesnaście próbek na teksel.
+ */
 export function mapaCienia(P, I, L, okno = CIEN) {
-  const { szer, wys, u, z, s } = okno, D = new Float32Array(szer * wys).fill(-Infinity), kx = szer / (u[1] - u[0]), ky = wys / (z[1] - z[0]), X = [0, 0, 0], Y = [0, 0, 0], S = [0, 0, 0];
+  const { szer, wys, u, z } = okno, W = szer * GESCIEJ, H = wys * GESCIEJ, D = new Float32Array(W * H).fill(-Infinity), kx = W / (u[1] - u[0]), ky = H / (z[1] - z[0]), X = [0, 0, 0], Y = [0, 0, 0], S = [0, 0, 0]; let s = okno.s; if (!s) { let a = Infinity, b = -Infinity; for (let i = 0; i < P.length; i += 3) { const q = P[i] * L[0] + P[i + 1] * L[1]; if (q < a) a = q; if (q > b) b = q; } s = [Math.floor(a) - 20, Math.ceil(b) + 20]; }
   for (let t = 0; t < I.length; t += 3) {
     for (let k = 0; k < 3; k++) { const i = 3 * I[t + k]; X[k] = (P[i] * L[1] - P[i + 1] * L[0] - u[0]) * kx; Y[k] = (P[i + 2] - z[0]) * ky; S[k] = P[i] * L[0] + P[i + 1] * L[1]; }
-    const po = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]); if (Math.abs(po) < 1e-9) continue; const x0 = Math.max(0, Math.ceil(Math.min(...X) - .5)), x1 = Math.min(szer - 1, Math.floor(Math.max(...X) - .5)), y0 = Math.max(0, Math.ceil(Math.min(...Y) - .5)), y1 = Math.min(wys - 1, Math.floor(Math.max(...Y) - .5));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + .5, py = y + .5, a = ((px - X[0]) * (Y[2] - Y[0]) - (py - Y[0]) * (X[2] - X[0])) / po, b = ((X[1] - X[0]) * (py - Y[0]) - (Y[1] - Y[0]) * (px - X[0])) / po; if (a < 0 || b < 0 || a + b > 1) continue; const d = S[0] + (S[1] - S[0]) * a + (S[2] - S[0]) * b, i = y * szer + x; if (d > D[i]) D[i] = d; }
+    const po = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]); if (Math.abs(po) < 1e-9) continue; const x0 = Math.max(0, Math.ceil(Math.min(...X) - .5)), x1 = Math.min(W - 1, Math.floor(Math.max(...X) - .5)), y0 = Math.max(0, Math.ceil(Math.min(...Y) - .5)), y1 = Math.min(H - 1, Math.floor(Math.max(...Y) - .5));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const px = x + .5, py = y + .5, a = ((px - X[0]) * (Y[2] - Y[0]) - (py - Y[0]) * (X[2] - X[0])) / po, b = ((X[1] - X[0]) * (py - Y[0]) - (Y[1] - Y[0]) * (px - X[0])) / po; if (a < 0 || b < 0 || a + b > 1) continue; const d = S[0] + (S[1] - S[0]) * a + (S[2] - S[0]) * b, i = y * W + x; if (d > D[i]) D[i] = d; }
   }
-  const w = new Uint8Array(2 * szer * wys); for (let i = 0; i < D.length; i++) if (D[i] > -Infinity) { const q = Math.max(1, Math.min(65535, Math.round((D[i] - s[0]) / (s[1] - s[0]) * 65535))); w[2 * i] = q & 255; w[2 * i + 1] = q >> 8; } return { ...okno, L, dane: w };
+  const w = new Uint8Array(2 * szer * wys); for (let y = 0; y < wys; y++) for (let x = 0; x < szer; x++) {
+    let d = -Infinity; for (let j = 0; j < GESCIEJ; j++) for (let i = 0; i < GESCIEJ; i++) d = Math.max(d, D[(y * GESCIEJ + j) * W + x * GESCIEJ + i]); if (d === -Infinity) continue;
+    let n = 0, suma = 0; for (let j = 0; j < GESCIEJ; j++) for (let i = 0; i < GESCIEJ; i++) { const q = D[(y * GESCIEJ + j) * W + x * GESCIEJ + i]; if (q > d - 40) { n++; suma += q; } }
+    const q = Math.max(1, Math.min(8191, Math.round((suma / n - s[0]) / (s[1] - s[0]) * 8191))) * 8 + Math.max(0, Math.round(n / GESCIEJ ** 2 * 8) - 1), i = 2 * (y * szer + x); w[i] = q & 255; w[i + 1] = q >> 8;
+  }
+  return { ...okno, s, L, dane: w };
 }
 
 export function model() {

@@ -7,7 +7,7 @@ import './helpers/ladRingu.mjs';
 import { zbuduj } from './helpers/swiatlaProbne.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { ustawTrybCieniCial3D } from '../src/3d/sunShadowMask.js';
-import { PROGI, TWORZYW, czytajStocznie, miejscaStrefy, poziomStrefy } from '../src/3d/ringSzeroki/stocznia/plik.js';
+import { PROGI, TWORZYW, czytajStocznie, miejscaStrefy, poziomStrefy, tekselCienia } from '../src/3d/ringSzeroki/stocznia/plik.js';
 import { utworzStocznie } from '../src/3d/ringSzeroki/stocznia/stocznia.js';
 import { SWIATLO_DOKU } from '../src/3d/okretySzkielet/swiatloKadluba.js';
 import { STOCZNIA_W, redaStoczni } from '../src/game/ringSzeroki/stocznia.js';
@@ -45,7 +45,7 @@ test('mapy cienia: ściana zwrócona ku Słońcu, której nic nie zasłania, jes
   for (const [C, strefy, luz, ile] of [[D.cien, D.poziomy[0], 14, 1500], [D.cienG, D.poziomy[0].filter((q) => q.nr === 0), 2, 300]]) {
     let oswietlone = 0, przed = 0, n = 0; for (const q of strefy) { const M = miejscaStrefy(q); for (let t = 0; t < q.I.length; t += C === D.cien ? 33 : 3) {
       const [a, b, c] = [q.I[t], q.I[t + 1], q.I[t + 2]].map((i) => [M[3 * i], M[3 * i + 1], M[3 * i + 2]]), e = b.map((v, i) => v - a[i]), f = c.map((v, i) => v - a[i]), N = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...N); if (l < (C === D.cien ? 200 : 12) || (N[0] * L[0] + N[1] * L[1]) / l < .6) continue;
-      const p = a.map((v, i) => (v + b[i] + c[i]) / 3); if (C === D.cienG ? !wGniezdzie(p) : p[2] < C.z[0]) continue; const x = Math.floor((p[0] * L[1] - p[1] * L[0] - C.u[0]) / (C.u[1] - C.u[0]) * C.szer), y = Math.floor((p[2] - C.z[0]) / (C.z[1] - C.z[0]) * C.wys); assert.ok(x >= 0 && y >= 0 && x < C.szer && y < C.wys, `poza mapą: ${p.map(Math.round)}`); const i = 2 * (y * C.szer + x), m = C.s[0] + (C.dane[i] + 256 * C.dane[i + 1]) / 65535 * (C.s[1] - C.s[0]), d = m - p[0] * L[0] - p[1] * L[1]; n++; if (Math.abs(d) < luz) oswietlone++; if (d < -3 * luz) przed++; } }
+      const p = a.map((v, i) => (v + b[i] + c[i]) / 3); if (C === D.cienG ? !wGniezdzie(p) : p[2] < C.z[0]) continue; const x = Math.floor((p[0] * L[1] - p[1] * L[0] - C.u[0]) / (C.u[1] - C.u[0]) * C.szer), y = Math.floor((p[2] - C.z[0]) / (C.z[1] - C.z[0]) * C.wys); assert.ok(x >= 0 && y >= 0 && x < C.szer && y < C.wys, `poza mapą: ${p.map(Math.round)}`); const m = tekselCienia(C, x, y).s, d = m - p[0] * L[0] - p[1] * L[1]; n++; if (Math.abs(d) < luz) oswietlone++; if (d < -3 * luz) przed++; } }
     assert.ok(n > ile && oswietlone / n > .1, `${n} ścian, na wierzchu ${(oswietlone / n * 100).toFixed(0)}%`); assert.ok(przed / n < .02, `przed mapą ${(przed / n * 100).toFixed(1)}%: mapa jest odwrócona albo przesunięta`);
   }
 });
@@ -78,5 +78,5 @@ test('klej strony: rozgrzewka zna wszystkie poziomy, a lampy gniazda świecą ty
 test('F2 „Miasto wojskowe: dok startowy”: fregata zaczyna w uchwytach, Atlas i Olimp na redzie, a domyślne miejsce startu się nie zmienia', async () => {
   const L = miejscaLadu(PODEJSCIE_ZIEMI, { droga: { orbita: o } }); assert.equal(L.domyslna, PODEJSCIE_ZIEMI.domyslna); assert.equal(L.opcje.find((q) => q.wartosc === START_DOKU).etykieta, 'Miasto wojskowe: dok startowy'); assert.ok(miejsceLotu(START_DOKU));
   const start = (dl, szer, dok) => { let g = null; const w = startLotu({ uklad, u: { X: 0, Y: 0 }, dok, fiz: { gracz: { d: { obrys: { x0: -dl / 2, x1: dl / 2, y0: -szer / 2, y1: szer / 2 } } } }, F: { ustawGracza: (x, y, z, kurs) => (g = { x, y, z, kurs }) } }, { srodekRingu: S, droga: { orbita: o } }, START_DOKU); return { g, w }; };
-  assert.equal(start(160, 72, { naStart: () => 'uchwyty' }).w, 'uchwyty'); for (const [dl, szer, [x, b, z]] of [[160, 72, [P.postoj, P.b, 0]], [1704, 600, redaStoczni(1704)], [5328, 2424, redaStoczni(5328)]]) { const { g } = start(dl, szer, dl > 1000 ? { naStart: () => assert.fail('za duży na gniazdo') } : null), q = punktOrbity21(S, o, STOCZNIA_W.s + x, b); assert.ok(Math.hypot(g.x - q.x, g.y - q.y) < 1 && g.z === z, `${dl} m`); assert.ok(Math.cos(g.kurs - q.kurs) > .9999, 'dziobem wzdłuż złotej linii'); }
+  assert.equal(await start(160, 72, { naStart: () => 'uchwyty' }).w, 'uchwyty'); for (const [dl, szer, [x, b, z]] of [[160, 72, [P.postoj, P.b, 0]], [1704, 600, redaStoczni(1704)], [5328, 2424, redaStoczni(5328)]]) { const { g } = start(dl, szer, dl > 1000 ? { naStart: () => assert.fail('za duży na gniazdo') } : null), q = punktOrbity21(S, o, STOCZNIA_W.s + x, b); assert.ok(Math.hypot(g.x - q.x, g.y - q.y) < 1 && g.z === z, `${dl} m`); assert.ok(Math.cos(g.kurs - q.kurs) > .9999, 'dziobem wzdłuż złotej linii'); }
 });

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { LUZ_CIENIA, czytajStocznie, miejscaStrefy } from '../../src/3d/ringSzeroki/stocznia/plik.js';
+import { LUZ_CIENIA, czytajStocznie, miejscaStrefy, tekselCienia } from '../../src/3d/ringSzeroki/stocznia/plik.js';
 import { KADRY } from '../webgpu/ring-teren-kadry.mjs';
 import * as PNG from '../ring-teren/png.mjs';
 import { MODEL, REPO } from './wspolne.mjs';
@@ -14,7 +14,11 @@ import { MODEL, REPO } from './wspolne.mjs';
 const arg = Object.fromEntries(process.argv.slice(2).map((a) => a.split('='))), W = Number(arg.szer || 1280), H = Math.round(W * 9 / 16), poziom = Number(arg.poziom || 0), kat = path.resolve(REPO, arg.katalog || '.tmp/stocznia-podglad'), D = czytajStocznie(new Uint8Array(gunzipSync(fs.readFileSync(MODEL)))), r = 6721000; fs.mkdirSync(kat, { recursive: true });
 const zgiete = ([x, b, z]) => { const X = (x - 41324.7) * 1000, B = b * 1000; return [(r + B) * Math.sin(X / r), (r + B) * Math.cos(X / r) - r, z * 1000]; }, L = D.slonce, odejmij = (a, b) => a.map((v, i) => v - b[i]), il = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], jedn = (a) => { const l = Math.sqrt(il(a, a)) || 1; return a.map((v) => v / l); }, X_ = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const KADRY_ = { ...KADRY }, wGniezdzie = (p) => [0, 1, 2].every((k) => p[k] > D.cienG.box[k] && p[k] < D.cienG.box[k + 3]);
-function oswietlone(p) { const gn = wGniezdzie(p), C = gn ? D.cienG : D.cien; const u = p[0] * L[1] - p[1] * L[0], s = p[0] * L[0] + p[1] * L[1], x = Math.floor((u - C.u[0]) / (C.u[1] - C.u[0]) * C.szer), y = Math.floor((p[2] - C.z[0]) / (C.z[1] - C.z[0]) * C.wys); if (x < 0 || y < 0 || x >= C.szer || y >= C.wys) return 1; const i = 2 * (y * C.szer + x); return C.s[0] + (C.dane[i] + 256 * C.dane[i + 1]) / 65535 * (C.s[1] - C.s[0]) > s + (gn ? 3 : 14) + LUZ_CIENIA[poziom] ? 0 : 1; }
+/** Ten sam filtr co w materiale gry: szesnaście próbek z wagą sześciennego splajnu i częścią teksela, którą zajmuje zasłona. */
+function oswietlone(p) {
+  const gn = wGniezdzie(p), C = gn ? D.cienG : D.cien, u = p[0] * L[1] - p[1] * L[0], s = p[0] * L[0] + p[1] * L[1] + (gn ? 3 : 15) + LUZ_CIENIA[poziom], x = (u - C.u[0]) / (C.u[1] - C.u[0]) * C.szer - .5, y = (p[2] - C.z[0]) / (C.z[1] - C.z[0]) * C.wys - .5, i0 = Math.floor(x), j0 = Math.floor(y), waga = (f) => { const g = 1 - f; return [g * g * g / 6, f * f * (f - 2) / 2 + 2 / 3, g * g * (g - 2) / 2 + 2 / 3, f * f * f / 6]; }, wx = waga(x - i0), wy = waga(y - j0); let jasne = 0, czesci = 0;
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const t = tekselCienia(C, Math.min(C.szer - 1, Math.max(0, i0 + i - 1)), Math.min(C.wys - 1, Math.max(0, j0 + j - 1))), w = wx[i] * wy[j]; if (t.s <= s) jasne += w; else czesci += w * (1 - t.czesc); } return Math.min(1, jasne + czesci * Math.min(1, 8 * jasne));
+}
 if (arg.oko) { const p = (s) => s.split(',').map(Number), o = (s) => { const [x, b, z] = p(s); return [x + 41324.7, b, z]; }; arg.kadry = arg.nazwa || 'wlasny'; KADRY_[arg.kadry] = { oko: o(arg.oko), cel: o(arg.cel), fov: Number(arg.fov || 50) }; }
 for (const nazwa of (arg.kadry || 'stoczniaStart,stoczniaNadBasenem,stoczniaKosmos,stoczniaBrama').split(',')) {
   const k = KADRY_[nazwa], oko = zgiete(k.oko), f = jedn(odejmij(zgiete(k.cel), oko)), pr = jedn(X_(f, [0, 0, 1])), g = X_(pr, f), sk = H / 2 / Math.tan(k.fov * Math.PI / 360), Z = new Float32Array(W * H), O = new Float32Array(3 * W * H).fill(.004); let n = 0;

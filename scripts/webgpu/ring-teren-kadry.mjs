@@ -53,5 +53,5 @@ export const KADRY = {
   // Stocznia wojskowa: te same kamery co w renderach projektu (.tmp/stocznia-wojskowa), do porównania obok siebie; dalej pokład przystani, droga w wylot alei, zachodni pokład i całość z daleka.
   stoczniaStart: stocznia([-6.420, 6.190, .082], [-5.575, 6.212, -.024]), stoczniaBasen: stocznia([-5.62, 6.19, .20], [-2.9, 6.33, .02]), stoczniaNadBasenem: stocznia([-5.08, 6.32, .66], [-2.5, 6.44, 0], 56),
   stoczniaKosmos: stocznia([-9, 18.4, 3.6], [-.95, 6.9, -1.25], 52), stoczniaBrama: stocznia([3.75, 6.75, 1.22], [7.6, 3.75, -.28], 54), stoczniaDolot: stocznia([4.52, 5.18, .135], [5.9, 3.80, .06]),
-  stoczniaPrzystan: stocznia([7.0, 1.3, .30], [8.5, 3.6, -.85]), stoczniaAleja: stocznia([6.55, 3.15, .16], [12.6, -2.9, -.5], 56), stoczniaZachod: stocznia([-14.2, 4.2, 1.3], [-7.5, 7.2, -.6], 54), stoczniaDal: stocznia([-30, 26, 14], [-1, 6.5, -.5], 40), stoczniaPochylnia: stocznia([-3.0, 6.0, -1.15], [-1.2, 7.0, -1.0], 56)
+  stoczniaPrzystan: stocznia([7.0, 1.3, .30], [8.5, 3.6, -.85]), stoczniaAleja: stocznia([6.55, 3.15, .16], [12.6, -2.9, -.5], 56), stoczniaZachod: stocznia([-14.2, 4.2, 1.3], [-7.5, 7.2, -.6], 54), stoczniaDal: stocznia([-30, 26, 14], [-1, 6.5, -.5], 40), stoczniaPochylnia: stocznia([-6.0, 7.6, -.62], [-4.8, 8.7, -1.08], 56)
 };

@@ -42,6 +42,11 @@ def dalej(B, sc, zasieg):
     for k in range(int(Y0 / KROK), int(Y1 / KROK) + 1): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (k * KROK, 11.80, -.25); sc.z_gry('rama', M)
 
 
+def latarnia(B, sc, x, b, ku):
+    """Słup z wysięgnikiem w stronę `ku` (±1 wzdłuż b): oprawa i jej światło na pokładzie."""
+    Z = WIERZCH_PORTU; walec(B, (x, b, Z), (x, b, Z + .24), .010, PANC, 12, r1=.005); belka(B, (x, b, Z + .238), (x, b + ku * .16, Z + .244), .010, .008, GRAFIT_D); B.pudlo((x - .012, min(b + ku * .08, b + ku * .17), Z + .232), (x + .012, max(b + ku * .08, b + ku * .17), Z + .236), ROBOCZA); sc.plama((x, b + ku * .125, Z + .228), (0, ku * .25, -1), .70, .05, .05, (1.0, .92, .80), 2.7)
+
+
 def przystan(B, sc):
     """Pokład za bramą, od strony portu: przystań załogi. Trzy okrągłe lądowiska promów, niski terminal pod wygiętym dachem, zadaszona droga do grzbietu, magazyn części i pas dla wózków."""
     X, Y = PRZYSTAN; Z = WIERZCH_PORTU; B.siec([[(x, b, Z + .003) for b in np.linspace(2.02, 5.95, 9)] for x in np.linspace(7.05, KRES_X[1], 14)], POSADZKA)
@@ -49,7 +54,7 @@ def przystan(B, sc):
         c = np.array([x, b, Z]); B.toczenie(c, (0, 0, 1), [(r * 1.16, 0), (r * 1.10, .016), (r, .020), (r * .985, .016), (0, .016)], [PANC, ZLOTO, GRAFIT_D, POSADZKA_S], 56); B.toczenie(c, (0, 0, 1), [(r * .86, .0168), (r * .82, .0168)], TURKUS_LINIA, 56); B.toczenie(c, (0, 0, 1), [(r * .40, .0168), (r * .385, .0168)], CICHA, 40)
         for a in np.arange(8) * PI / 4 + .2: q = c + [r * 1.13 * np.cos(a), r * 1.13 * np.sin(a), 0]; walec(B, q, q + [0, 0, .034], .0055, PANC_S, 10, r1=.004); walec(B, q + [0, 0, .034], q + [0, 0, .038], .0062, ROBOCZA, 10)
         M = np.eye(4); k = (.5, -1.0, 2.3)[i]; M[:3, :3] = np.array([[np.cos(k), -np.sin(k), 0], [np.sin(k), np.cos(k), 0], [0, 0, 1]]) * .001; M[:3, 3] = (x, b, Z + (.030, .046, .036)[i]); sc.z_gry(('statek-62', 'statek-150', 'statek-96')[i], M)
-        sc.plama(c + [0, 0, .30], (0, 0, -1), .10, .05, .05, (1.0, .92, .80), 2.4)
+        sc.plama(c + [0, 0, .30], (0, 0, -1), .34, .05, .05, (1.0, .92, .80), 2.4)
     # drogi kołowania między lądowiskami a terminalem, pasy dla pieszych i niska bariera od strony kanału
     for P in (((X - .35, Y - .42), (X - .35, Y - .02), (X - .05, Y + .10)), ((X + .62, Y - .28), (X + .40, Y + .02), (X + .10, Y + .10)), ((X + .50, Y + .30), (X + .32, Y + .22), (X + .10, Y + .16)), ((X - 1.15, Y - 1.02), (X + 1.10, Y - 1.02))):
         q = krzywa(np.array(P), 14) if len(P) > 2 else np.linspace(P[0], P[1], 14); t = styczne(np.column_stack([q, 0 * q[:, 0]]))[:, :2]; n_ = np.column_stack([-t[:, 1], t[:, 0]])
@@ -67,7 +72,7 @@ def przystan(B, sc):
     for e in (0, -1): B.siec(np.stack([G[e], D[e]], 1), ZLOTO); B.siec(np.stack([G[e][3:], np.column_stack([G[e][3:, 0], G[e][3:, 1], np.full(n - 3, Z)])], 1), GRAFIT_S)
     B.siec([[(x, Y + .73, Z), (x, Y + .73, Z + .07)] for x in (osie[0], osie[-1])], SCIANA); B.siec([[(x, b, Z + .005) for b in (Y + .16, Y + .74)] for x in (osie[0], osie[-1])], POSADZKA_S)
     for x in osie[2::4]:
-        C = krzywa(np.array([(Y + .25, .096), (Y + .30, .05), (Y + .24, 0)]), 9); C = np.column_stack([np.full(9, x), C[:, 0], Z + C[:, 1] * zw(x)]); B.rura(C, np.linspace(.008, .013, 9), PANC_S, 10); B.pudlo((x - .03, Y + .40, Z + .100), (x + .03, Y + .42, Z + .104), LAMPA); sc.plama((x, Y + .41, Z + .098), (0, -.3, -1), .02, .05, .02, (1.0, .82, .60), 2.8)
+        C = krzywa(np.array([(Y + .25, .096), (Y + .30, .05), (Y + .24, 0)]), 9); C = np.column_stack([np.full(9, x), C[:, 0], Z + C[:, 1] * zw(x)]); B.rura(C, np.linspace(.008, .013, 9), PANC_S, 10); B.pudlo((x - .03, Y + .40, Z + .100), (x + .03, Y + .42, Z + .104), LAMPA); sc.plama((x, Y + .41, Z + .098), (0, -.3, -1), .06, .05, .02, (1.0, .82, .60), 2.8)
         for w in (.34, .52): B.pudlo((x - .035, Y + w, Z + .005), (x + .035, Y + w + .03, Z + .022), GRANAT_S if w < .5 else ZOLTY)
     # zadaszona droga do grzbietu, magazyn części w dwóch rzędach i wózki
     C = krzywa(np.array([(X - .74, Y + .52), (X - 1.05, Y + .62), (X - 1.22, Y + .95), (X - 1.20, Y + 1.5)]), 20); B.siec(np.stack([np.column_stack([C[:, 0] - .03, C[:, 1], np.full(20, Z + .032)]), np.column_stack([C[:, 0] + .03, C[:, 1], np.full(20, Z + .032)])], 1), GRANAT_S); B.siec(np.stack([np.column_stack([C[:, 0] - .03, C[:, 1], np.full(20, Z + .027)]), np.column_stack([C[:, 0] + .03, C[:, 1], np.full(20, Z + .027)])], 1), PANC_CS, odwroc=True)
@@ -75,7 +80,8 @@ def przystan(B, sc):
     for i in range(8):
         for j in range(2): x, b = X - .50 + i * .15, Y + 1.05 + j * .17; h = .035 + .02 * ((i * 3 + j) % 3); wyciag(B, superelipsa(.052, .058, 20, 6), ((x, b, Z), (1.0, 0, 0), (0, 1.0, 0)), ((x, b, Z + h), (1.0, 0, 0), (0, 1.0, 0)), (GRANAT_S, PANC_S, GRAFIT_S, ZOLTY)[(i + j * 2) % 4], (None, GRAFIT_S)); B.siec([[(x - .053, b + s_, Z + h * .5), (x + .053, b + s_, Z + h * .5)] for s_ in (-.0585, -.0584)], ZLOTO)
     for b in (Y + .98, Y + 1.32): B.siec([[(x, b - .002, Z + .005), (x, b + .002, Z + .005)] for x in (X - .75, X + .85)], ZOLTY)
-    for x in (X - .30, X + .55): walec(B, (x, Y + 1.40, Z), (x, Y + 1.40, Z + .24), .010, PANC, 12, r1=.005); belka(B, (x, Y + 1.40, Z + .238), (x, Y + 1.24, Z + .244), .010, .008, GRAFIT_D); B.pudlo((x - .008, Y + 1.24, Z + .232), (x + .008, Y + 1.32, Z + .236), ROBOCZA); sc.plama((x, Y + 1.28, Z + .228), (0, -.2, -1), .10, .04, .04, (1.0, .92, .80), 2.6)
+    # latarnie: nad wózkami, wzdłuż pasa przy kanale, między lądowiskami, za terminalem, przy zachodniej krawędzi i przy drodze do placu materiału
+    for x, b, ku in [(X - .30, Y + 1.40, -1), (X + .55, Y + 1.40, -1)] + [(X - 1.05 + i * .43, Y - 1.20, 1) for i in range(6)] + [(X - 1.05 + i * .66, Y + 2.28, 1) for i in range(4)] + [(X - 1.05 + i * .66, Y + 1.74, -1) for i in range(4)] + [(X - .62, Y - .02, -1), (X + .16, Y - .22, 1), (X + 1.08, Y - .10, -1), (X - 1.10, Y + .42, 1), (X - 1.10, Y + .98, 1), (X + .98, Y + .72, 1)]: latarnia(B, sc, x, b, ku)
 
 
 def ruch(sc, x0, x1, ile=26):

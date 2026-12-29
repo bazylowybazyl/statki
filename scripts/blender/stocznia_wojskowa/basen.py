@@ -110,8 +110,10 @@ def czolo_pochylni(B, sc):
 def oswietlenie(sc):
     """Lampy ze szponów na pochylnię, spod nabrzeża na dno basenu i z masztów na pokład paliwowy. Każda stoi przy świecącej oprawie z modelu."""
     for x in SZPONY: sc.plama((x, 8.4, 1.72), (0, .05, -1), 9.0, .10, 1.6, (1.0, .93, .83), 2.6); sc.plama((x, 6.7, 1.25), (-.2, .55, -1), 3.0, .10, .3, (1.0, .93, .83), 2.0)
-    for x in np.arange(BASEN_X[0] + .5, 4.5, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 6.0, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, POCH_B[0] - .12, -.82), (0, -.45, -1), 1.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
-    for x, b in MASZTY: sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
+    for x in np.arange(BASEN_X[0] + .5, 4.5, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 6.0, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, POCH_B[0] - .12, -.82), (0, -.30, -1), 4.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
+    for b in np.arange(5.5, 10.4, .8): sc.plama((6.12, b, -.92), (-.9, 0, -1), 1.7, .5, .05, (1.0, .86, .66), 2.6); sc.plama((-7.44, b, -.92), (.9, 0, -1), 1.0, .5, .05, (1.0, .86, .66), 2.6)      # złote pasy obu końców basenu
+    for x, b in MASZTY: sc.plama((x, b, .55), (0, 0, -1), 6.0, .10, .10, (1.0, .90, .74), 2.8)
+    for x, b in MASZTY[-3:-1]: sc.plama((x - .09, b, .56), (-.95, 0, -.45), 16.0, .12, .12, (1.0, .90, .74), 1.9)                 # reflektory w głąb wschodniej części basenu
 
 
 def maszty(B):

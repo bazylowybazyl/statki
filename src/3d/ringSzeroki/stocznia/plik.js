@@ -14,6 +14,8 @@ export function czytajStocznie(bajty) {
 /** Strefa → miejsca wierzchołków [m] (narzędzia i testy). */
 export function miejscaStrefy(s) { const w = new Float32Array(3 * s.ile); for (let i = 0; i < s.ile; i++) { const a = s.V[4 * i]; w[3 * i] = s.od[0] + s.krok[0] * (a & 65535); w[3 * i + 1] = s.od[1] + s.krok[1] * (a >>> 16); w[3 * i + 2] = s.od[2] + s.krok[2] * (s.V[4 * i + 1] & 65535); } return w; }
 
+/** Teksel mapy cienia → droga powierzchni wzdłuż promieni [m] (−∞ — nic) i część teksela, którą zajmuje. */
+export function tekselCienia(C, x, y) { const i = 2 * (y * C.szer + x), k = C.dane[i] + 256 * C.dane[i + 1]; return k < 8 ? { s: -Infinity, czesc: 0 } : { s: C.s[0] + (k >> 3) / 8191 * (C.s[1] - C.s[0]), czesc: ((k & 7) + 1) / 8 }; }
 /** Mapa cienia jest z pełnego modelu. O tyle metrów głębiej leżą ścianki lżejszych poziomów; bez zapasu kule i zbiorniki z daleka są czarne. */
 export const LUZ_CIENIA = Object.freeze([0, 45, 130]);
 /** Do tylu metrów od brzegu strefy stoi poziom 0 i poziom 1, a dalej niż `kres` nie ma jej wcale. */

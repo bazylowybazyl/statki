@@ -44,12 +44,21 @@ export function materialStoczni({ paleta, cien, mapa, cienG, mapaG, U }) {
     const v = W.div(max(odl, 1)).negate(), oko = vec3(dot(modelViewMatrix.element(0).xyz, v), dot(modelViewMatrix.element(1).xyz, v), dot(modelViewMatrix.element(2).xyz, v));
     return p.add(oko.mul(odl.mul(2.5e-4).min(40)).mul(swieci));
   })();
-  /** Słońce wprost, 0…1: cztery próbki mapy wokół punktu. `s` — droga wzdłuż promieni, `luz` — o ile metrów powierzchnia może leżeć za tym, co zapisała mapa; lżejszy poziom ma ścianki do kilkudziesięciu metrów w głębi (`LUZ_CIENIA`). */
+  /**
+   * Słońce wprost, 0…1: szesnaście próbek mapy z gładką wagą (sześcienny splajn), a każda wie, jaką część teksela zasłania, więc brzeg cienia jest miękki i idzie po krawędzi bryły, nie po schodkach mapy.
+   * Część liczy się tylko obok próbek w słońcu: na styku dwóch zasłon w głębi cienia zapalałaby jasne kreski.
+   * `s` — droga wzdłuż promieni, `luz` — o ile metrów powierzchnia może leżeć za tym, co zapisała mapa; lżejszy poziom ma ścianki do kilkudziesięciu metrów w głębi (`LUZ_CIENIA`).
+   */
   const zMapy = (C, tex, luz, stromo) => Fn(([p, nl]) => {
-    const L = vec3(C.L[0], C.L[1], 0), u = p.x.mul(L.y).sub(p.y.mul(L.x)), s = dot(p, L).add(nl.oneMinus().mul(stromo).add(luz).add(luzPoziomu)), x = u.sub(C.u[0]).div(C.u[1] - C.u[0]).mul(C.szer).sub(.5).toVar(), y = p.z.sub(C.z[0]).div(C.z[1] - C.z[0]).mul(C.wys).sub(.5).toVar(), i = floor(vec2(x, y)).toVar(), f = vec2(x, y).sub(i).toVar();
-    const probka = (dx, dy) => { const t = texture(tex).load(ivec2(clamp(int(i.x).add(dx), 0, C.szer - 1), clamp(int(i.y).add(dy), 0, C.wys - 1))), kod = t.x.mul(255).add(t.y.mul(65280)); return step(kod.div(65535).mul(C.s[1] - C.s[0]).add(C.s[0]), s); };
-    return mix(mix(probka(0, 0), probka(1, 0), f.x), mix(probka(0, 1), probka(1, 1), f.x), f.y);
-  }), slonceZMapy = zMapy(cien, mapa, 9, 22), slonceWGniezdzie = zMapy(cienG, mapaG, 1.6, 4), [g0, g1] = [cienG.box.slice(0, 3), cienG.box.slice(3)];
+    const L = vec3(C.L[0], C.L[1], 0), u = p.x.mul(L.y).sub(p.y.mul(L.x)), s = dot(p, L).add(nl.oneMinus().mul(stromo).add(luz).add(luzPoziomu)), x = u.sub(C.u[0]).div(C.u[1] - C.u[0]).mul(C.szer).sub(.5).toVar(), y = p.z.sub(C.z[0]).div(C.z[1] - C.z[0]).mul(C.wys).sub(.5).toVar(), i = floor(vec2(x, y)).toVar(), f = vec2(x, y).sub(i).toVar(), g = f.oneMinus().toVar();
+    const prog = s.sub(C.s[0]).div(C.s[1] - C.s[0]).mul(8191).mul(8).toVar(), swiatlo = zm2(vec2(0));      // .x — waga próbek w słońcu, .y — waga odsłoniętych części próbek w cieniu
+    const wagi = [g.mul(g).mul(g).div(6), f.mul(f).mul(f.sub(2)).mul(.5).add(2 / 3), g.mul(g).mul(g.sub(2)).mul(.5).add(2 / 3), f.mul(f).mul(f).div(6)].map((w) => w.toVar());
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
+      const t = texture(tex).load(ivec2(clamp(int(i.x).add(dx - 1), 0, C.szer - 1), clamp(int(i.y).add(dy - 1), 0, C.wys - 1))), kod = t.x.mul(255).add(t.y.mul(65280)).add(.5).toVar(), cien = step(prog, floor(kod.div(8)).mul(8));
+      swiatlo.addAssign(vec2(cien.oneMinus(), cien.mul(float(7).sub(floor(kod.mod(8))).div(8))).mul(wagi[dx].x.mul(wagi[dy].y)));
+    }
+    return min(swiatlo.x.add(swiatlo.y.mul(min(swiatlo.x.mul(8), 1))), 1);
+  }), slonceZMapy = zMapy(cien, mapa, 11, 22), slonceWGniezdzie = zMapy(cienG, mapaG, 1.6, 4), [g0, g1] = [cienG.box.slice(0, 3), cienG.box.slice(3)];
   mat.colorNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = zm(length(P)), p = zm3(vL), dx = zm3(dFdx(p)), dy = zm3(dFdy(p)), px = zm(max(max(length(dx), length(dy)), .002)), kod = floor(vA.w.add(.5)).toVar(), wynik = zm3(vec3(0));
     If(vA.w.lessThan(-.5), () => { wynik.assign(vA.rgb.mul(U.lampy)); }).Else(() => {
