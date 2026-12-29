@@ -3,6 +3,7 @@
 import numpy as np
 
 S0 = -904.588                                             # początek osi x stoczni na obwodzie: 4,3 km przed środkiem miasta wojskowego, tak że droga z bramy (x + b = 9,7) mija bramę G i celuje w wylot alei
+SLONCE = (-.76193, .64765, 0.0)                            # kierunek ku Słońcu przy stoczni, z układu gry (`slonceStoczni` w `scripts/stocznia-w-gry/model.mjs`)
 KANAL, DNO_KANALU, WIERZCH_PORTU, LICO = 1.54, -2.70, -.842, 11.8
 
 # ── Okręty z gry: (długość, szerokość, wysokość) zmierzone na siatkach w km ──

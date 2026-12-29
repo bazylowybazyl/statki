@@ -1,5 +1,5 @@
 # MODEL STOCZNI DO GRY: ta sama scena co w renderach, uproszczona do trzech poziomów, podzielona na strefy i z wypieczonym światłem lamp.
-#   blender -b -t 6 --factory-startup --python-exit-code 1 --python scripts/blender/stocznia_wojskowa/gra.py -- etap=siatki      (bryły, poziomy, lampy, mapa cienia Słońca → .tmp/stocznia-wojskowa/gra/)
+#   blender -b -t 6 --factory-startup --python-exit-code 1 --python scripts/blender/stocznia_wojskowa/gra.py -- etap=siatki      (bryły, poziomy, lampy → .tmp/stocznia-wojskowa/gra/)
 #   … -- etap=wypiek [probki=256]                                                                                               (światło w wierzchołkach)
 # Potem `node scripts/stocznia-w-gry.mjs` pakuje plik gry i pole zderzeń. Osie wyniku: metry od początku stoczni (x wzdłuż obwodu, b ku kosmosowi, z w górę), dla obrazu zgięte po obręczy.
 # Poziomy: 0 — do kilku kilometrów, 1 — z sąsiedniego miejsca portu, 2 — sylwetka. Sprzęt gniazda gracza (uchwyty, ramiona, przewód) nie wchodzi: w grze rusza się i ma go dok (`src/3d/dok/`).
@@ -79,17 +79,22 @@ class Spis:
         return naj
     def materialu(self, m):
         if m.name in self.nr: return self.nr[m.name]
+        if m.name.startswith('modele gry'): raise SystemExit('model z gry bez barw: ' + m.name)
         b = m.node_tree.nodes.get('Principled BSDF'); w = lambda n: b.inputs[n].default_value; moc = float(w('Emission Strength')); e = [c * moc for c in w('Emission Color')[:3]]; self.nr[m.name] = self.farba(OKRET, tuple(w('Base Color')[:3]), float(w('Roughness')), float(w('Metallic')), e if moc > .02 else None); return self.nr[m.name]
 
 
-def z_barw(spis, C):
-    """Barwa wierzchołka z kodem powierzchni (umowa ringu) na trójkąt → numery palety."""
-    C = np.round(C * [24, 24, 24, 100]) / [24, 24, 24, 100]; uz, od = np.unique(C, axis=0, return_inverse=True); wy = []
+def zabarwiona(me, spis):
+    """Modele ringu z gry mają barwę i kod powierzchni w wierzchołkach (umowa ringu). Przed uproszczeniem każda ściana dostaje za to tworzywo z palety, bo upraszczanie gubi barwy wierzchołków."""
+    if not any(m and m.name.startswith('modele gry') for m in me.materials): return me
+    a = me.attributes['Color']; assert a.domain == 'POINT', me.name; C = np.empty(4 * len(a.data), 'f4'); a.data.foreach_get('color', C); C = C.reshape(-1, 4); v = np.empty(len(me.loops), int); me.loops.foreach_get('vertex_index', v); od, ile = np.empty(len(me.polygons), int), np.empty(len(me.polygons), int); me.polygons.foreach_get('loop_start', od); me.polygons.foreach_get('loop_total', ile)
+    C = np.add.reduceat(C[v], od, axis=0) / ile[:, None]; C = np.round(C * [24, 24, 24, 100]) / [24, 24, 24, 100]; uz, gdzie = np.unique(C, axis=0, return_inverse=True); nr = []
     for r, g, b, kod in uz:
-        if kod >= .55: moc = (.64 if kod < .77 else 1.9) + (1.0 if kod > .98 else 0); wy.append(spis.farba(GLADKIE, (0, 0, 0), .5, 0, (r * moc, g * moc, b * moc)))
-        elif abs(kod - .26) < .012: wy.append(spis.nr[T_STEROWNIA])
-        else: mos = abs(kod - .17) < .03; wy.append(spis.farba(OKRET, (r, g, b), .30 if mos else .48, .85 if mos else 0, None))
-    return np.array(wy)[od.ravel()]
+        if kod >= .55: moc = (.64 if kod < .77 else 1.9) + (1.0 if kod > .98 else 0); nr.append(spis.farba(GLADKIE, (0, 0, 0), .5, 0, (r * moc, g * moc, b * moc)))
+        elif abs(kod - .26) < .012: nr.append(spis.nr[T_STEROWNIA])
+        else: mos = abs(kod - .17) < .03; nr.append(spis.farba(OKRET, (r, g, b), .30 if mos else .48, .85 if mos else 0, None))
+    nr = np.array(nr)[gdzie.ravel()]; q = me.copy(); q.materials.clear(); uzyte = np.unique(nr)
+    for k in uzyte: n = f'farba-{k}'; m = bpy.data.materials.get(n) or bpy.data.materials.new(n); spis.nr[m.name] = int(k); q.materials.append(m)
+    q.polygons.foreach_set('material_index', np.searchsorted(uzyte, nr).astype('i4')); return q
 
 
 def bez_wnetrza(me):
@@ -123,9 +128,7 @@ def poziom(me, ile, spis):
     if not n: return None
     v, l, m = np.empty(3 * n, int), np.empty(3 * n, int), np.empty(n, int); tylko.loop_triangles.foreach_get('vertices', v); tylko.loop_triangles.foreach_get('loops', l); tylko.loop_triangles.foreach_get('material_index', m)
     P = np.empty(3 * len(tylko.vertices), 'f4'); tylko.vertices.foreach_get('co', P); N = np.empty(3 * len(tylko.loops), 'f4'); tylko.corner_normals.foreach_get('vector', N); P, N = P.reshape(-1, 3)[v].reshape(n, 3, 3).astype(float), N.reshape(-1, 3)[l].reshape(n, 3, 3).astype(float)
-    a = tylko.attributes.get('Color')
-    if a is not None and len(tylko.materials) == 1 and tylko.materials[0].name.startswith('modele gry'): C = np.empty(4 * len(a.data), 'f4'); a.data.foreach_get('color', C); C = C.reshape(-1, 4); i = v if a.domain == 'POINT' else l; nr = z_barw(spis, C[i].reshape(n, 3, 4).mean(1))
-    else: nr = np.array([spis.materialu(x) for x in tylko.materials])[np.clip(m, 0, len(tylko.materials) - 1)]
+    nr = np.array([spis.materialu(x) for x in tylko.materials])[np.clip(m, 0, len(tylko.materials) - 1)]
     if tylko is not me: bpy.data.meshes.remove(tylko)
     return P, N, nr
 
@@ -155,7 +158,7 @@ def siatki():
         if n and not n.startswith(POMIJANE): grupy.setdefault(o.data, []).append(np.array(o.matrix_world))
     ile = {k: [] for k in (0, 1, 2)}; opis = []
     for me, Ms in list(grupy.items()):
-        u = udzial(me.name); wiersz = [me.name, len(Ms)]; zr = bez_wnetrza(me) if me.name.split('.')[0] in OKRETY_Z_GRY else me; skala = np.linalg.norm(Ms[0][:3, 0]) * 1000
+        u = udzial(me.name); wiersz = [me.name, len(Ms)]; zr = bez_wnetrza(me) if me.name.split('.')[0] in OKRETY_Z_GRY else zabarwiona(me, spis); skala = np.linalg.norm(Ms[0][:3, 0]) * 1000
         for k in ile:
             w = poziom(zr, u[k], spis)
             if w is not None and k: ok = bez_drobnych(w[0], DROBNE[k] / skala); w = tuple(q[ok] for q in w) if ok.any() else None
@@ -174,7 +177,7 @@ def siatki():
     for o in s.kol.objects:
         if o.type != 'LIGHT': continue
         l = o.data; lampy.append(dict(rodzaj=l.type, M=np.array(o.matrix_world).tolist(), moc=l.energy, barwa=list(l.color), a=getattr(l, 'size', 0), b=getattr(l, 'size_y', 0), kat=getattr(l, 'spread', 0), r=l.shadow_soft_size if l.type == 'POINT' else 0))
-    (CEL / 'opis.json').write_text(json.dumps(dict(paleta=[dict(rodzaj=p[0], barwa=list(p[1]), szorst=p[2], metal=p[3], em=None if p[4] is None else list(p[4]), plyta=p[5]) for p in spis.w], lampy=lampy, slonce=[float(q) for q in s.m.slonce()], bryly=opis), ensure_ascii=False), encoding='utf-8'); log('paleta', len(spis.w), 'lamp', len(lampy), 'Słońce', s.m.slonce())
+    (CEL / 'opis.json').write_text(json.dumps(dict(paleta=[dict(rodzaj=p[0], barwa=list(p[1]), szorst=p[2], metal=p[3], em=None if p[4] is None else list(p[4]), plyta=p[5]) for p in spis.w], lampy=lampy, slonce=list(SLONCE), bryly=opis), ensure_ascii=False), encoding='utf-8'); log('paleta', len(spis.w), 'lamp', len(lampy), 'Słońce', SLONCE)
 
 
 if __name__ == '__main__':

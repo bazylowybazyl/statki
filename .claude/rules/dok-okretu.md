@@ -7,7 +7,7 @@ paths:
   - "assets/terra-nova/dok21/**"
 ---
 
-# Dok okrętu w porcie R01: dokowanie, naprawa, wymiana broni, paliwo
+# Dok okrętu w porcie R01 i w stoczni wojskowej: dokowanie, naprawa, wymiana broni, paliwo
 
 > Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Port i ring: `ring-terra-nova-21`; tor, z którym dok dzieli prowadzenie okrętu:
 > `tor-ringu`; wieże: `walka-3d`; zasilanie: `zasilanie-okretu`; kamera: `kamera`.
@@ -16,6 +16,8 @@ paths:
 
 - Dok działa w portach R01 na ringu Terra Novy, w pochylniach D01 i D02. I przed bramą prosi o stanowisko, potem okręt prowadzi stacja. Uchwyty chwytają burty,
   okręt gaśnie i otwiera się panel z trzema częściami: naprawa, uzbrojenie, paliwo. I odlatuje, ] przełącza części panelu.
+- GNIAZDO N1 w stoczni wojskowej (reguła `ring-do-ziemi`) bierze okręty do 332 × 150 m: naprawa i paliwo jak w R01, bez wymiany broni, bo nie ma tam suwnicy. Z F2 „Miasto wojskowe: dok startowy”
+  gra zaczyna się od razu w jego uchwytach, a I odlatuje jak zawsze.
 - Rezygnacja i odlot działają zawsze. Broń, która wisi na suwnicy albo na dronach, trafia najpierw na gniazdo, a dopiero potem puszczają uchwyty (rozkaz jest
   zapamiętany, następnych sztuk nikt nie zaczyna). Odlot przerywa naprawę i zostawia to, co już zrobione.
 - NAPRAWA: „Napraw wszystko” albo „Tylko układy” (wieże, silniki, dysze, rdzeń razem z tym, na czym stoją). Czas i koszt są podane przed startem.
@@ -30,10 +32,13 @@ paths:
 ## Części i ich granice
 
 - RDZEŃ `src/okrety-szkielet/dok/` (czysty, worker): `dok.js` fazy i rozkazy (`miejsca`, `dok`, `napraw`, `stopNaprawy`, `tankuj`, `stopPaliwa`, `bron`,
-  `stopBroni`, `paliwo`, `uszkodz`), `stanowiska.js` wymiary i osie doku, `naprawa.js` harmonogram brygad, `odbudowa.js` zmiany w okręcie, `uzbrojenie.js`
+  `stopBroni`, `paliwo`, `uszkodz`, `start`), `stanowiska.js` wymiary i osie doku, `naprawa.js` harmonogram brygad, `odbudowa.js` zmiany w okręcie, `uzbrojenie.js`
   bronie, barka i droga broni, `paliwo.js`. Migawka `fiz.dokStan`; daleko od doku i bez doku jest pusta.
 - OBRAZ `src/3d/dok/`: `ruchDoku.js` (czysty) liczy z migawki macierze maszyn, `dok3D.js` je rysuje. Nic z obrazu nie wraca do rdzenia.
 - KLEJ `src/gra/dok/`: `modul.js`, `opisDoku.js` (treść panelu, czysta), `panelDoku.js` (DOM w piśmie, skali i barwach interfejsu, reguła `interfejs-gry`), `stanDoku.js` (przełączniki, zapis, kamera), `dzwiekDoku.js`.
+- WYMIARY MA STANOWISKO (`w`, kształt `WYMIARY_R01`): ściany, postój, strefa, prędkości prowadzenia, podajniki, największy okręt. Bez `w` obowiązuje R01. `tylem: true` znaczy jeden wylot: okręt stoi
+  dziobem na zewnątrz i cofa się na miejsce. Nowe stanowisko to wpis w `stanowiska.js` i układ sprzętu w `ruchDoku.js`, a nie warunek w fazach.
+- `start` (id stanowiska) stawia okręt w zamkniętych uchwytach, zgaszony. Woła go tylko strona na początku gry i przy F9 (`modulDoku.naStart`).
 - OSIE DOKU: `d` wzdłuż, od planety w kosmos, `b` w bok, `z` w górę. W doku stoi POCZĄTEK MODELU okrętu, a rama okrętu liczy od środka masy, więc przeliczenie
   zawsze dodaje `com` (`RuchDoku._wPorcie`, `podajnik`).
 
@@ -97,6 +102,9 @@ paths:
   kadr podchodzi do gniazda i barki (`miejscePracy` → `kuPracy`, `przybliz` w rigu), bo z całego okrętu w kadrze nie widać, co robi suwnica.
 - PRZESKOK okrętu (szybka próba, narzędzia) przechodzi przez `kameraNa`: kamera ringu czeka na okręt w `ring.start` i bez tego nie prowadzi aż do klawisza Alt.
 - LPM w doku nic nie robi: moduł walki, który stoi na liście przed dokiem, oddaje go, a dok go zjada, więc okręt nie strzela i nie wskazuje celów.
+
+- MAŁE STANOWISKO ma te same maszyny w pomniejszonym układzie (`UKLAD_GNIAZDA`, skala 0,13): grupa obrazu niesie skalę, a `RuchDoku` mnoży metry okrętu przez `m`. Liczby w `ruchDoku.js` zostają
+  dzięki temu w metrach R01. Nowa liczba z okrętu (miejsce, wymiar płyty) musi przejść przez `_wPorcie` albo `m`. Siatki zespołów leżą na karcie raz dla obu portów.
 
 ## Jak sprawdzić
 

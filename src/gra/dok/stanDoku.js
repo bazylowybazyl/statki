@@ -31,7 +31,9 @@ export function zapiszWyposazenie(magazyn, klucz, { bron, paliwo }) {
 
 // ------------------------------------------------------------------------------------------- kamera
 export const KAMERA_DOKU = Object.freeze({ praca: 1.15, bok: 34, kat: 57, kadr: 1.02, najmniej: 460, wejscie: 1.6, najblizej: .42, wPrawo: .16 });
-const DEG = Math.PI / 180;
+/** Gniazdo stoczni wojskowej: oko zaraz za rufą, nad posadzką, a przed dziobem wylot i basen. */
+export const KAMERA_GNIAZDA = Object.freeze({ ...KAMERA_DOKU, bok: 7, kat: 72, kadr: 1.4, najmniej: 235, wPrawo: .10 });
+const DEG = Math.PI / 180, zestaw = (w) => (w?.tylem ? KAMERA_GNIAZDA : KAMERA_DOKU);
 /**
  * Kadr doku na wspólnym rigu ringu: przy wlocie oko idzie za rufą, a gdy okręt siada w uchwytach, odchodzi w bok i w górę, skąd widać burtę, pokład
  * i ramiona. Od strony kosmosu, bo tam nie ma suwnicy. Kółko i Alt działają jak zawsze.
@@ -41,17 +43,17 @@ export function utworzKadrDoku() {
 }
 /**
  * Krok na klatkę: `st` — migawka doku, `kat` — kierunek doku w kosmos (scena), `dl` — długość okrętu. `K.praca` { x, y, r } — miejsce wymiany broni w ramie
- * okrętu i wysokość kadru, w której się mieści: kadr podchodzi do niej, bo z całego okrętu w kadrze nie widać, co robi suwnica.
+ * okrętu i wysokość kadru, w której się mieści: kadr podchodzi do niej, bo z całego okrętu w kadrze nie widać, co robi suwnica. `w` — wymiary stanowiska (`stanowiska.js`).
  */
-export function krokKadruDoku(K, st, kat, dl, dt) {
-  K.faza = st?.faza ?? null; K.dl = dl;
+export function krokKadruDoku(K, st, kat, dl, dt, w = null) {
+  const T = zestaw(w); K.faza = st?.faza ?? null; K.dl = dl; K.T = T;
   const jest = !!K.faza, stoi = K.faza === 'osiada' || K.faza === 'stoi', e = 1 - Math.exp(-dt * KAMERA_DOKU.wejscie);
   K.waga = jest ? 1 : 0;
-  if (jest) K.kurs = kat + Math.PI;                    // patrzymy ku planecie, okiem od strony kosmosu; oś rigu liczy się od północy, stąd ćwierć obrotu w `prowadzDok`
-  const P = K.faza === 'stoi' || K.faza === 'odpina' ? K.praca : null, kurs = kat + (st?.strona === -1 ? 0 : Math.PI), c = Math.cos(kurs), s = Math.sin(kurs), w = 1 - Math.exp(-dt * KAMERA_DOKU.praca);
-  K.kuPracy[0] += ((P ? c * P.x - s * P.y : 0) - K.kuPracy[0]) * w; K.kuPracy[1] += ((P ? s * P.x + c * P.y : 0) - K.kuPracy[1]) * w; K.przybliz += ((P ? Math.max(.36, Math.min(1, P.r / kadrDoku(dl))) : 1) - K.przybliz) * w;
-  K.bok += ((stoi ? KAMERA_DOKU.bok * DEG : 0) - K.bok) * e; K.pochyl += ((stoi ? KAMERA_DOKU.kat - 68 : 0) - K.pochyl) * e;
-  K.wPrawo += ((K.faza === 'stoi' ? KAMERA_DOKU.wPrawo : 0) - K.wPrawo) * e;      // dopiero z panelem
+  if (jest) K.kurs = kat + (w?.tylem ? 0 : Math.PI);                    // w gnieździe patrzymy zza rufy ku wylotowi, w R01 ku planecie, okiem od strony kosmosu; oś rigu liczy się od północy, stąd ćwierć obrotu w `prowadzDok`
+  const P = K.faza === 'stoi' || K.faza === 'odpina' ? K.praca : null, kurs = kat + (st?.strona === -1 ? 0 : Math.PI), c = Math.cos(kurs), s = Math.sin(kurs), e2 = 1 - Math.exp(-dt * KAMERA_DOKU.praca);
+  K.kuPracy[0] += ((P ? c * P.x - s * P.y : 0) - K.kuPracy[0]) * e2; K.kuPracy[1] += ((P ? s * P.x + c * P.y : 0) - K.kuPracy[1]) * e2; K.przybliz += ((P ? Math.max(.36, Math.min(1, P.r / kadrDoku(dl, w))) : 1) - K.przybliz) * e2;
+  K.bok += ((stoi ? T.bok * DEG : 0) - K.bok) * e; K.pochyl += ((stoi ? T.kat - 68 : 0) - K.pochyl) * e;
+  K.wPrawo += ((K.faza === 'stoi' ? T.wPrawo : 0) - K.wPrawo) * e;      // dopiero z panelem
 }
 /** Wołane na początku `rozpoznajRing`; true — kadrem rządzi dok. */
 export function prowadzDok(r) {
@@ -62,6 +64,8 @@ export function prowadzDok(r) {
   return true;
 }
 /** Wysokość kadru [m], w której mieści się okręt z ramionami. */
-export const kadrDoku = (dl) => Math.max(KAMERA_DOKU.najmniej, dl * KAMERA_DOKU.kadr);
+export const kadrDoku = (dl, w = null) => Math.max(zestaw(w).najmniej, dl * zestaw(w).kadr);
+/** Gra zaczyna się w doku: kadr stoi od razu tam, gdzie po dokowaniu, bez dojazdu na oczach gracza. */
+export function kadrOdRazu(K, st, kat, dl, w = null) { krokKadruDoku(K, st, kat, dl, 1e3, w); }
 /** Miejsce startu próby: przed bramą D01, dziobem do doku. */
 export const startProby = (m) => { const d = DOK_R01.wlot + 1900, c = Math.cos(m.kat), s = Math.sin(m.kat); return { x: m.x + c * d, y: m.y + s * d, z: 0, kurs: m.kat + Math.PI }; };

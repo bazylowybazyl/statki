@@ -3,12 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { DLUGI } from './helpers/dlugie.mjs';
-import { poraniony, wPorcie } from './helpers/dokScena.mjs';
-import { DOK_R01 } from '../src/okrety-szkielet/dok/stanowiska.js';
+import { PORT, U as FIZYKA, poraniony, wPorcie } from './helpers/dokScena.mjs';
+import { DOK_R01, GNIAZDO_W, daneDoku, gniazdaStoczni, wFizyce } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { nosnik } from '../src/okrety-szkielet/dok/uzbrojenie.js';
 import { KOSCI, ZESPOLY, wczytajCzesci, zlozZespol } from '../src/3d/dok/zespoly.js';
-import { RuchDoku, SPRZET, brzegBurty } from '../src/3d/dok/ruchDoku.js';
+import { RuchDoku, SPRZET, UKLAD_GNIAZDA, UKLAD_R01, brzegBurty } from '../src/3d/dok/ruchDoku.js';
 
 const zDysku = async () => { const stary = globalThis.fetch; globalThis.fetch = async (u) => { const b = await readFile(new URL(u)); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; }; try { return await wczytajCzesci(); } finally { globalThis.fetch = stary; } };
 
@@ -105,4 +105,17 @@ test('materiały doku: WGSL się buduje, jeden na cały sprzęt, i mieści się 
     assert.ok(b.getAttributesArray().length <= 8, n + ': atrybuty'); const pr = (f.match(/textureSample\w*\(/g) || []).length; assert.ok(pr <= 3, `${n}: ${pr} odczytów tekstur`);
     if (process.env.POKAZ) console.log(n, v.length, f.length, pr);
   }
+});
+
+test('gniazdo stoczni: te same maszyny w małej skali trzymają fregatę od pierwszej klatki, puszczają ją przy odlocie i nie wystają za ściany', async () => {
+  const S = await wPorcie('custos', { lustro: true }), P = { wylot: PORT.x + 400, b: 0, co: 460 }, F = UKLAD_GNIAZDA.skala, R = new RuchDoku(new Float32Array(KOSCI * 12), UKLAD_GNIAZDA), okr = S.lustro.gracz, ob = okr.d.obrys;
+  S.rozkaz('miejsca', [...daneDoku(PORT, FIZYKA), ...wFizyce(gniazdaStoczni(P, (x) => ({ x, y: PORT.y + 20000, kurs: 0 })), FIZYKA)]); assert.ok(S.rozkaz('start', 'N1').ok); S.krok(1); const klatka = () => R.klatka(1 / 60, S.lustro.dokStan, 0, okr, 0, () => {}, () => 0, null);
+  /** Kość `i` części `n`: miejsce w metrach gry, x od osi gniazda, d od tylnej ściany. */
+  const kosc = (n, i) => { const o = (R.od[n] + i) * 12; return { x: R.a[o + 3] * F, d: GNIAZDO_W.postoj + (R.a[o + 7] - UKLAD_GNIAZDA.postoj) * F, z: R.a[o + 11] * F, skala: Math.hypot(R.a[o], R.a[o + 4], R.a[o + 8]) * F }; };
+  const glowice = () => R.uchwyty.map((u, i) => ({ u, trzyma: !!R.brzegi?.uchwyt.get(u.s)[u.i] && !!R.okret, g: kosc('uchwyt', i * 8 + 5) })); klatka();
+  let trzyma = glowice().filter((q) => q.trzyma); assert.equal(trzyma.length, 4, 'dwie pary uchwytów'); const siega = trzyma.map((q) => Math.abs(q.g.x)); for (const q of trzyma) { assert.ok(Math.abs(q.g.x) > 10 && Math.abs(q.g.x) < Math.max(ob.y1, -ob.y0) + 26, `głowica ${q.g.x.toFixed(0)} m od osi`); assert.ok(Math.abs(q.g.d - GNIAZDO_W.postoj) < (ob.x1 - ob.x0) / 2, 'przy kadłubie'); assert.ok(q.g.skala < .12); }
+  for (let i = 0; i < 30; i++) { S.krok(1); klatka(); } glowice().filter((q) => q.trzyma).forEach((q, i) => assert.ok(Math.abs(Math.abs(q.g.x) - siega[i]) < .5, 'uchwyty nie dojeżdżają po starcie'));
+  assert.equal(R.n.podajnik, 2 * GNIAZDO_W.wneki.ile); for (let i = 0; i < R.n.szyna; i++) { const q = kosc('szyna', i); assert.ok(Math.abs(Math.abs(q.x) - (GNIAZDO_W.polowa + 22)) < .5 && q.d > 30 && q.d < GNIAZDO_W.wlot, `szyna ${q.d}`); }
+  S.rozkaz('dok'); let n = 0; while (S.lustro.dokStan?.faza && n++ < 900) { S.krok(1); klatka(); } for (let i = 0; i < 300; i++) klatka(); for (const q of glowice()) assert.ok(Math.abs(q.g.x) > Math.max(ob.y1, -ob.y0) + 40, `po odlocie głowica ${q.g.x.toFixed(0)} m od osi`); for (const v of R.a) if (!Number.isFinite(v)) assert.fail('NaN');
+  assert.equal(new RuchDoku(new Float32Array(KOSCI * 12)).uklad, UKLAD_R01);
 });

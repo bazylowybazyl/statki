@@ -17,14 +17,14 @@ def os_drogi(od=0.0, do=99.0, krok=.14):
 
 
 def grobla(B, do=19.0):
-    """Wał z miękkimi stokami, w planie idzie dokładnie drogą gracza; nad kanałem zwęża się w ostrze, które wskazuje kierunek portu R01."""
-    t, P, T_, N = os_drogi(.0, 60); brzeg = P[:, 1]; k = np.clip((brzeg - .42) / 1.9, 0, 1); ok = np.nonzero((brzeg > .42))[0]; n = ok[-1] + 1; t, P, N, k = t[:n], P[:n], N[:n], k[:n]; k = np.sqrt(k)
+    """Wał z miękkimi stokami, w planie idzie dokładnie drogą gracza; przy krawędzi kanału zwęża się w ostrze, które wskazuje wylot alei miasta."""
+    t, P, T_, N = os_drogi(.0, 60); brzeg = P[:, 1]; k = np.clip((brzeg - 1.90) / 1.5, 0, 1); ok = np.nonzero((brzeg > 1.98))[0]; n = ok[-1] + 1; t, P, N, k = t[:n], P[:n], N[:n], k[:n]; k = np.sqrt(k)
     R_, nad = [], []
     for p, nn, kk, b in zip(P, N, k, P[:, 1]):
         # za bramą stoki znikają i z wału zostaje smukła kładka z zamkniętym spodem
-        pr = PROFIL_GROBLI.copy(); q = np.interp(b, [2.3, 3.3], [0, 1]); a = np.abs(pr[:, 0]); pr[:, 0] = np.sign(pr[:, 0]) * np.where(a > .29, .29 - .05 * (1 - q) + (a - .29) * q, a); dol = np.interp(b, [1.0, 2.3, 3.3], [GROBLA - .12, GROBLA - .20, DNO]); pr[:, 0] *= kk; pr[:, 1] = np.maximum(pr[:, 1], dol); R_.append(np.column_stack([p[0] + nn[0] * pr[:, 0], p[1] + nn[1] * pr[:, 0], pr[:, 1]]))
+        pr = PROFIL_GROBLI.copy(); q = np.interp(b, [2.6, 3.5], [0, 1]); a = np.abs(pr[:, 0]); pr[:, 0] = np.sign(pr[:, 0]) * np.where(a > .29, .29 - .05 * (1 - q) + (a - .29) * q, a); dol = np.interp(b, [2.0, 2.6, 3.5], [GROBLA - .12, GROBLA - .20, DNO]); pr[:, 0] *= kk; pr[:, 1] = np.maximum(pr[:, 1], dol); R_.append(np.column_stack([p[0] + nn[0] * pr[:, 0], p[1] + nn[1] * pr[:, 0], pr[:, 1]]))
     R_ = np.array(R_); B.siec(R_, [POSADZKA, GRAFIT_D, PANC, PANC, ZLOTO, POSADZKA, ZLOTO, PANC, PANC, GRAFIT_D, POSADZKA])
-    j = P[:, 1] < 3.4; B.siec(R_[j][:, [0, -1]], GRANAT_D, odwroc=True); nd = R_[j].mean(1); nd[:, 2] = np.interp(P[j, 1], [.42, 1.5, 3.3], [GROBLA - .05, GROBLA - .30, GROBLA - .46]); B.siec(np.stack([R_[j][:, 0], nd, R_[j][:, -1]], 1), GRANAT_D)
+    j = P[:, 1] < 3.6; B.siec(R_[j][:, [0, -1]], GRANAT_D, odwroc=True); nd = R_[j].mean(1); nd[:, 2] = np.interp(P[j, 1], [1.98, 2.4, 3.5], [GROBLA - .05, GROBLA - .24, GROBLA - .27]); B.siec(np.stack([R_[j][:, 0], nd, R_[j][:, -1]], 1), GRANAT_D)
     q = lambda w, z, i=slice(None): np.column_stack([P[:, 0] + N[:, 0] * w * k, P[:, 1] + N[:, 1] * w * k, np.full(len(P), z)])[i]
     for w, s, z, m in ((0, .010, GROBLA + .004, ZLOTA_LINIA), (-.165, .0035, GROBLA + .004, TURKUS_LINIA), (.165, .0035, GROBLA + .004, TURKUS_LINIA)): B.siec(np.stack([q(w - s, z), q(w + s, z)], 1), m)
     for i in range(9, n - 6, 15):                                                                        # strzałki kierunku na osi, co 2 km

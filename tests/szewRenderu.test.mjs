@@ -73,6 +73,7 @@ const SUFITY = {
   'import:src/game/tor21/profilToru.js': 7, // 2026-12-28 ląd szerokiego ringu: wysokość toru głównego: szyny, filary, tunele i wykop w terenie z tej samej liczby co rdzeń, czyste funkcje, klasa A
   'import:src/game/ringSzeroki/podpory.js': 2, // 2026-12-27 ląd szerokiego ringu: filary toru głównego z mapy lądu, czysta geometria, klasa A
   'import:src/game/ringSzeroki/doki.js': 3, // 2026-12-28 miasto wojskowe na lądzie ringu: linie nabrzeży i odcinek bez gruntu, wspólne z terenem rdzenia, czyste funkcje i stałe, klasa A
+  'import:src/game/ringSzeroki/stocznia.js': 1, // 2026-12-29 stocznia wojskowa: początek osi modelu na obwodzie, ten sam co w zderzeniach i doku, czyste stałe, klasa A
   'import:src/game/ringSzeroki/miastoBryly.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: wymiary kopuły i pylonów do odbicia w wodzie, stałe, klasa A
   'import:src/game/ringSzeroki/miastoDomy.js': 3, // 2026-12-28 miasto wojskowe na lądzie ringu: miejsca domów, wież i sprzętu z ziarna, te same co w zderzeniach, czyste funkcje i stałe, klasa A
   'import:src/game/ringSzeroki/miastoBarwy.js': 1, // 2026-12-28 miasto wojskowe na lądzie ringu: barwy dzielnic i tabela kwartałów dla karty, czyste funkcje i stałe, klasa A

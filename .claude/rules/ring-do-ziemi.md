@@ -28,6 +28,10 @@ paths:
   - "tests/miastoWojsko.test.mjs"
   - "tests/miastoObraz.test.mjs"
   - "tests/miastoZderzenia.test.mjs"
+  - "scripts/stocznia*.mjs"
+  - "scripts/stocznia-w-gry/**"
+  - "scripts/blender/stocznia_wojskowa/**"
+  - "tests/stocznia*.test.mjs"
   - "assets/terra-nova/miasto-w/**"
 ---
 
@@ -112,6 +116,22 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - PODGLĄD BEZ KARTY: `node scripts/ring-teren/obraz.mjs miasto=1 lad=0 kadry=miastoAleja,miastoPlac,miastoDoki szer=1280` (ten sam kod co w grze, kilkanaście sekund na kadr, `lad=1` dolicza grunt dookoła). Plan z góry i sceny Blendera:
   `scripts/miasto-wojskowe/`, `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`. Świeża kopia robocza potrzebuje katalogu `dema/budynki-miasta/drzewa-liscie/` (poza gitem), inaczej gra nie wstaje. Testy: `tests/miastoWojsko`, `miastoObraz`, `miastoZderzenia`.
 - W GRZE jednym wejściem do kolejki Chrome: `node scripts/webgpu/ring-teren.mjs --sesja scripts/webgpu/sesje/miasto-wojskowe.txt --out .tmp/miasto-gra` (kadry z czasem karty, starty z F2, lot pod bramami, uderzenie w wieżę, tunel, potoki w klatce).
+
+## Stocznia wojskowa i dok startowy
+
+- MIEJSCE: pokład górnej krawędzi od strony kosmosu, za kanałem portu, przęsła −485…−474. Początek osi x stoi 4,3 km przed środkiem miasta (`STOCZNIA_W` w `src/game/ringSzeroki/stocznia.js`), żeby droga
+  z bramy stoczni (x + b = 9700) szła prosto przez kanał w wylot alei, a brama G obok została wolna. W tych przęsłach nie ma zwykłych doków ani krawędzi pokładu (`lewa21.js`, przeszkoda `stocznia`).
+- BASEN to otwór w pokładzie (`otwory`, rodzaj `basen`, zawsze otwarty) i pusty kawałek kadłuba w polu ścian (`wnetrza21.js`). Dno −1500 m i ściany ma model stoczni.
+- MODEL robi Blender (`scripts/blender/stocznia_wojskowa/`): `gra.py -- etap=siatki` (bryły, trzy poziomy, lampy), potem `etap=wypiek` (światło lamp, planety i odbite Słońce w wierzchołkach).
+  Pakują go `node scripts/stocznia-w-gry.mjs model` i `… zderzenia`. Po każdej zmianie brył puść oba. Podgląd bez karty: `node scripts/stocznia-w-gry/podglad.mjs`.
+- KIERUNEK SŁOŃCA przy stoczni liczy się z układu gry (`slonceStoczni`), nie z portu R01: Słońce stoi w skończonej odległości i różnica wynosi 4,6°. Mapa cienia pasuje tylko do tego kierunku, inny ją wyłącza (`U.cien`).
+- OBRAZ (`src/3d/ringSzeroki/stocznia/`): dziewięć stref po trzy poziomy, jeden materiał, bez świateł sceny. Świecące paski mają zamiast normalnej kierunek w poprzek i z daleka grubieją do piksela.
+- OKRĘT W GNIEŹDZIE dostaje światło tej samej pary lamp co w doku R01 (`ustawSwiatloDoku`), ustawia ją `src/gra/ringSzeroki/stocznia.js` po module stoczni ringu.
+- START: F2 „Miasto wojskowe: dok startowy”. Okręt do 332 × 150 m zaczyna w uchwytach gniazda N1 (reguła `dok-okretu`), większy na redzie za pirsem (`redaStoczni`). Domyślne miejsce startu gry jest dawne:
+  czeka, aż użytkownik zobaczy stocznię.
+- DROGA (`node scripts/stocznia-trasa.mjs`, prawdziwe kadłuby w prawdziwym polu): na poziomie gry mieszczą się fregata i niszczyciel, Atlas przechodzi bramę z 31 m zapasu, Aquila już nie. Większe okręty lecą
+  nad stocznią. Olimp i Augusta mieszczą się nad kanałem od 2000 m, na wjeździe w aleję od 3200 m nad lądem (rufa zwisa, dopóki pion przechyla się ku Ziemi), a dalej na 800–900 m pod bramą placu albo
+  powyżej 3100 m nad nią.
 
 ## Lot
 

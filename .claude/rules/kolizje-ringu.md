@@ -118,6 +118,8 @@ Zlecenie użytkownika 2026-12-24: „kolizje w ringu oraz kolizje z ruchem - obe
 - PO ZMIANIE MODELI RINGU PUŚĆ WYPIEK, inaczej kolizje zostają przy starych bryłach: kanał, bramy, porty, hala C (`orbita-21.glb`, `porty-c.glb`, klocki) →
   `node scripts/ring21-bryly.mjs` (15 min); tor (`tor21-gry.mjs`, `tor21-lewa-gry.mjs`; same miejsca części, jak most powrotu, jarzma stacji B i cała kolej miasta A, liczą się bez wypieku), dworce (`dworzec21-gry.mjs`), lewy pokład (`lewa21-gry.mjs`), miasto (`orbita-21.glb`, `tn2.bin`, `terra-nova-orbita.mjs`), Palma Nova
   (`miastoB-gry.mjs`) → `node scripts/kolizje21-miasto.mjs [tor|lewa|dworce|miasto|rozrywka]` (6 min, najdłużej tor). Które pole jest nieaktualne, mówią testy z `HULLFALL_TESTY_DLUGIE=1`.
+- STOCZNIA WOJSKOWA ma własny plik `stocznia21.bin` (`node scripts/stocznia-w-gry.mjs zderzenia`, 3 min) i kawałek pola `src/game/ringSzeroki/stoczniaZderzenia.js`. Leży w układzie zgiętym po obręczy, jak jej siatka,
+  a pusty basen wycina z kadłuba `wnetrza21.js`.
 - ŚCIANA, KTÓREJ NIE WIDAĆ, to gorszy błąd niż dziura. Wzory (taras miasta) sprawdzaj tam, gdzie obraz coś wycina: ujście Zapadliska miało ścianę frontową
   tarasu, bo wzór nie znał wycięcia (`miasto21.js: taras`). Po zmianie wzoru przeprowadź okręt przez każde wycięcie, także poniżej pokładu.
 - Pole nie może ZAWYŻAĆ odległości o więcej niż `pole.blad` (11 m) ani skakać z 400 m na ścianę: rdzeń odrzuca na tej podstawie całe kule kadłuba.

@@ -7,31 +7,36 @@ import { zbierzCaly, zbierzZakres } from '../zakresyWysylki.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { wydzielCzescTN, MONTAZ_TN } from '../ringStocznia/montazTN.js';
 import { RODZAJ_ZD, ZD_DOKU } from '../../okrety-szkielet/dok/naprawa.js';
-import { DOK_R01 } from '../../okrety-szkielet/dok/stanowiska.js';
+import { GNIAZDO_W } from '../../okrety-szkielet/dok/stanowiska.js';
 import { KOSCI, ZESPOLY, wczytajCzesci, zlozZespol } from './zespoly.js';
 import { materialDoku, uniformyDoku } from './materialDoku.js';
-import { RuchDoku } from './ruchDoku.js';
+import { RuchDoku, UKLAD_GNIAZDA, UKLAD_R01 } from './ruchDoku.js';
 import { LukiDoku } from './lukiDoku.js';
 import { WezeDoku } from './wezeDoku.js';
 
 /** Dalej niż tyle od doku sprzętu nie widać: 100 m ma tam kilka pikseli. */
 const ZASIEG = 15000, SWIATEL = 6;
+/** Siatki zespołów leżą na karcie raz, także gdy sprzęt stoi w kilku portach. */
+let siatkiZespolow = null;
+const zespoly = () => siatkiZespolow ??= wczytajCzesci().then((C) => Object.fromEntries(Object.entries(ZESPOLY).map(([n, z]) => { const s = zlozZespol(C, z.czesci); return [n, { poz: new THREE.BufferAttribute(s.poz, 3), nor: new THREE.BufferAttribute(s.nor, 4, true), kol: new THREE.BufferAttribute(s.kol, 4, true), ind: new THREE.BufferAttribute(s.ind, 1), trojkaty: s.trojkaty }]; }))).catch((e) => { siatkiZespolow = null; throw e; });
+/** Gniazdo stoczni (`stanowisko` w scenie) → położenie i kurs grupy sprzętu: środek jego układu leży daleko za tylną ścianą, bo postój ma tę samą liczbę co w R01. */
+export function portGniazda({ x, y, kat }) { const d = GNIAZDO_W.postoj - UKLAD_GNIAZDA.postoj * UKLAD_GNIAZDA.skala; return { x: x + d * Math.cos(kat), y: y + d * Math.sin(kat), kurs: kat - Math.PI / 2 }; }
 
 export class DokObraz {
-  /** `port` { x, y, kurs }, `okrety` — `SwiatOkretow3D` (mapa otoczenia, iskry), `model` — siatka portu R01 (suwnica), `slonce` — Vector3 ku Słońcu. */
-  constructor({ port, okrety, model, slonce }) {
-    this.port = port; this.okrety = okrety; this.slonce = slonce; this.c = Math.cos(port.kurs); this.s = Math.sin(port.kurs); this.gotowy = false; this.wl = true; this.mocLukow = 1;
-    this.grupa = new THREE.Group(); this.grupa.name = 'DokOkretu'; this.grupa.position.set(port.x, port.y, 0); this.grupa.rotation.z = port.kurs; this.grupa.updateMatrixWorld(true);
+  /** `uklad` — `UKLAD_R01` albo `UKLAD_GNIAZDA` (`ruchDoku.js`), jego metry są w grupie, a skalę do metrów gry niesie sama grupa. `port` { x, y, kurs }, `okrety` — `SwiatOkretow3D` (mapa otoczenia, iskry), `model` — siatka portu R01 (suwnica), `slonce` — Vector3 ku Słońcu. */
+  constructor({ port, okrety, model, slonce, uklad = UKLAD_R01 }) {
+    this.port = port; this.uklad = uklad; this.f = uklad.skala; this.okrety = okrety; this.slonce = slonce; this.c = Math.cos(port.kurs); this.s = Math.sin(port.kurs); this.gotowy = false; this.wl = true; this.mocLukow = 1;
+    this.grupa = new THREE.Group(); this.grupa.name = 'DokOkretu'; this.grupa.position.set(port.x, port.y, 0); this.grupa.rotation.z = port.kurs; this.grupa.scale.setScalar(this.f); this.grupa.updateMatrixWorld(true);
     this.kosci = new THREE.StorageBufferAttribute(new Float32Array(KOSCI * 12), 4);
-    this.ruch = new RuchDoku(this.kosci.array); this.U = uniformyDoku(DOK_R01.os); this.siatki = []; this.model = model;
+    this.ruch = new RuchDoku(this.kosci.array, uklad); this.U = uniformyDoku(uklad.osie[0]); this.siatki = []; this.model = model;
     this.iskryStan = { co: 0, nr: 0 }; this.stat = { luki: 0, drony: 0, wieze: 0, swiatla: 0, trojkaty: 0 }; this._lokSlonce = new THREE.Vector3();
   }
   async wczytaj() {
-    const C = await wczytajCzesci(), O = this.okrety, env = { envMap: O.envMapNowy ?? O.envMap, envMapIntensity: 1, obrotOtoczenia: O.obrotOtoczenia }, mat = this.material = materialDoku({ kosci: this.kosci, U: this.U, ...env });
+    const C = await zespoly(), O = this.okrety, env = { envMap: O.envMapNowy ?? O.envMap, envMapIntensity: 1, obrotOtoczenia: O.obrotOtoczenia }, mat = this.material = materialDoku({ kosci: this.kosci, U: this.U, ...env });
     this.zespoly = {};
-    for (const [n, z] of Object.entries(ZESPOLY)) {
-      const s = zlozZespol(C, z.czesci), g = new THREE.InstancedBufferGeometry(), d = new THREE.InstancedBufferAttribute(this.ruch.dane[n], 4);
-      g.setAttribute('position', new THREE.BufferAttribute(s.poz, 3)); g.setAttribute('norm4', new THREE.BufferAttribute(s.nor, 4, true)); g.setAttribute('kolor', new THREE.BufferAttribute(s.kol, 4, true)); g.setAttribute('iDok', d); g.setIndex(new THREE.BufferAttribute(s.ind, 1));
+    for (const n of Object.keys(ZESPOLY)) {
+      const s = C[n], g = new THREE.InstancedBufferGeometry(), d = new THREE.InstancedBufferAttribute(this.ruch.dane[n], 4);
+      g.setAttribute('position', s.poz); g.setAttribute('norm4', s.nor); g.setAttribute('kolor', s.kol); g.setAttribute('iDok', d); g.setIndex(s.ind);
       g.instanceCount = this.ruch.n[n]; const m = new THREE.Mesh(g, mat); m.name = 'DokOkretu:' + n; m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
       this.zespoly[n] = { m, d, trojkaty: s.trojkaty }; this._dodaj(m);
     }
@@ -40,9 +45,9 @@ export class DokObraz {
     if (this.model) this._suwnice();
     this.grupa.updateMatrixWorld(true); Core3D.scene.add(this.grupa);
     const gotowe = () => { this.gotowy = true; }, rzuca = () => this.siatki.filter((m) => m.castShadow);
-    const wpisy = [Core3D.warmup.add({ name: 'dok okrętu: sprzęt', objects: () => this.siatki, ortho: false, variant: WARIANT_INSTANCJI }), Core3D.warmup.add({ name: 'dok okrętu: cień sprzętu', objects: rzuca, ortho: false, shadow: true, variant: WARIANT_INSTANCJI })];
+    const wpisy = [Core3D.warmup.add({ name: `dok okrętu: sprzęt${this.f === 1 ? '' : ' gniazda'}`, objects: () => this.siatki, ortho: false, variant: WARIANT_INSTANCJI }), Core3D.warmup.add({ name: `dok okrętu: cień sprzętu${this.f === 1 ? '' : ' gniazda'}`, objects: rzuca, ortho: false, shadow: true, variant: WARIANT_INSTANCJI })];
     Promise.all(wpisy.map((w) => w?.promise)).then(gotowe, gotowe);
-    Core3D.addFxStep({ name: 'dok okrętu', lights: (f) => this._swiatla(f.lights) });
+    Core3D.addFxStep({ name: this.f === 1 ? 'dok okrętu' : 'dok okrętu: gniazdo', lights: (f) => this._swiatla(f.lights) });
     return this;
   }
   _dodaj(m) { m.visible = false; this.siatki.push(m); this.grupa.add(m); }
@@ -83,14 +88,14 @@ export class DokObraz {
 
   // ------------------------------------------------------------------------------------------- klatka
   /** Punkt portu → scena. */
-  wScenie(p, wy) { wy[0] = this.port.x + this.c * p[0] - this.s * p[1]; wy[1] = this.port.y + this.s * p[0] + this.c * p[1]; wy[2] = p[2]; return wy; }
+  wScenie(p, wy) { const f = this.f, x = p[0] * f, y = p[1] * f; wy[0] = this.port.x + this.c * x - this.s * y; wy[1] = this.port.y + this.s * x + this.c * y; wy[2] = p[2] * f; return wy; }
   /** Scena → osie portu. */
-  wPorcie(x, y, z, wy) { const dx = x - this.port.x, dy = y - this.port.y; wy[0] = dx * this.c + dy * this.s; wy[1] = dy * this.c - dx * this.s; wy[2] = z; return wy; }
+  wPorcie(x, y, z, wy) { const f = 1 / this.f, dx = (x - this.port.x) * f, dy = (y - this.port.y) * f; wy[0] = dx * this.c + dy * this.s; wy[1] = dy * this.c - dx * this.s; wy[2] = z * f; return wy; }
   /**
    * Co klatkę: `dt` gry, `oko` — kamera w scenie, reszta jak w `RuchDoku.klatka`. `zd` — zdarzenia pracy zebrane od poprzedniej klatki.
    */
   klatka({ dt, czas, oko, st, D, okret, cofnij, poza, rozmiar, zd, iskry }) {
-    const R = this.ruch, q = this.wPorcie(oko.x, oko.y, oko.z, _q), widac = this.wl && Math.abs(q[0]) < ZASIEG + 3110 && q[1] > -ZASIEG && q[1] < ZASIEG + 10000 && Math.abs(q[2]) < ZASIEG;
+    const R = this.ruch, q = this.wPorcie(oko.x, oko.y, oko.z, _q), widac = this.wl && Math.abs(q[0]) < ZASIEG + this.uklad.osie[0] && q[1] > -ZASIEG && q[1] < ZASIEG + 10000 && Math.abs(q[2]) < ZASIEG;
     this.grupa.visible = widac && this.gotowy;
     if (!widac && !st?.faza) { if (R.suwnica || R.wieze.length || R.luki.length) { R.zgas(); this.stat.luki = this.stat.drony = this.stat.wieze = 0; } this._klatkaSuwnic(); return; }
     this.U.czas.value = czas % 3600; const L = this.slonce; this._lokSlonce.set(L.x * this.c + L.y * this.s, L.y * this.c - L.x * this.s, L.z).normalize(); this.U.slonce.value.copy(this._lokSlonce);
@@ -124,7 +129,7 @@ export class DokObraz {
     for (const l of this.ruch.luki) { this._snop(l.p, l.n[0], l.n[2], 4, czas, iskry, 1); if (!slad) this.luki.slad(l.p[0], l.p[1], l.p[2], l.n[0], 0, l.n[2], 6); }
   }
   _snop(p, nx, nz, ile, czas, iskry, moc) {
-    if (!iskry) return; const w = this.wScenie(p, _w);
+    if (!iskry) return; const w = this.wScenie(p, _w); moc *= Math.max(this.f, .32);
     for (let k = 0; k < ile; k++) {
       const a = fxRandom.next() * 6.2832, b = (.25 + .75 * fxRandom.next()), v = (28 + 95 * fxRandom.next()) * moc, lx = nx * v * .8 + Math.cos(a) * b * v * .8, ly = Math.sin(a) * b * v * .8, lz = nz * v * .8 + (fxRandom.next() - .3) * b * v * .6;
       iskry(w[0], w[1], w[2], this.c * lx - this.s * ly, this.s * lx + this.c * ly, lz, .35 + .9 * fxRandom.next() * fxRandom.next(), .7 + .5 * fxRandom.next(), 3.1 + 1.1 * fxRandom.next());
@@ -133,7 +138,7 @@ export class DokObraz {
   /** Światło łuków na kadłubie, wieżach, sprzęcie i ścianach doku: najmocniejsze palniki tej klatki. */
   _swiatla(swiatla) {
     const L = this.ruch.luki; this.stat.swiatla = 0; if (!this.grupa.visible || !L.length) return;
-    for (let i = 0; i < Math.min(SWIATEL, L.length); i++) { const l = L[i], w = this.wScenie([l.p[0] + l.n[0] * 9, l.p[1], l.p[2] + l.n[2] * 9], _w); swiatla.point(w[0], -w[1], .62, .82, 1, 5.2 * l.moc * this.mocLukow, 240, w[2]); this.stat.swiatla++; }
+    for (let i = 0; i < Math.min(SWIATEL, L.length); i++) { const l = L[i], w = this.wScenie([l.p[0] + l.n[0] * 9, l.p[1], l.p[2] + l.n[2] * 9], _w); swiatla.point(w[0], -w[1], .62, .82, 1, 5.2 * l.moc * this.mocLukow, Math.max(60, 240 * this.f), w[2]); this.stat.swiatla++; }
   }
   /** F9 i przestawienie świata: ślady znikają, sprzęt wraca na miejsce sam. */
   reset() { this.luki?.czysc(); }

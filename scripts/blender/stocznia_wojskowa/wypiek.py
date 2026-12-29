@@ -1,14 +1,10 @@
-# WYPIEK ŚWIATŁA W WIERZCHOŁKACH: lampy projektu i świecące taśmy (z odbiciem), światło planety i odbite Słońce. Do tego mapa cienia Słońca. Słońce wprost liczy gra.
+# WYPIEK ŚWIATŁA W WIERZCHOŁKACH: lampy projektu i świecące taśmy (z odbiciem), światło planety i odbite Słońce. Słońce wprost liczy gra, z cieniem z mapy, którą robi `scripts/stocznia-w-gry/model.mjs`.
 # Jednostka: promienistość białej, matowej powierzchni, więc gra mnoży ją wprost przez barwę tworzywa.
 import json
 import numpy as np
 import bpy
 from mathutils import Matrix, Vector
 from warsztat import Blokada
-
-MAPA = dict(szer=4096, wys=768, u=(-12500.0, 13000.0), z=(-1520.0, 2260.0))
-EM_LUKU = 40.0
-
 
 def sciagnij(P, N, M, S):
     """Trójkąty → wierzchołki bez powtórzeń (miejsce, normalna, tworzywo, strefa) i indeks. Normalna w kroku, z jakim zapisze ją plik gry."""
@@ -61,18 +57,18 @@ def schowane(P, N, M, S, log):
 
 
 #: najkrótszy bok, który wolno jeszcze podzielić [m] i ile różnicy jasności (po krzywej oka) dzieli: w gnieździe gracza drobniej
-PODZIAL = {0: (34.0, .040), 1: (150.0, .085), 2: (700.0, .16)}; PODZIAL_N1 = (5.0, .032)
+PODZIAL = {0: (46.0, .075), 1: (200.0, .12), 2: (800.0, .20)}; PODZIAL_N1 = (7.0, .060); NAJWIECEJ = {0: 800000, 1: 170000, 2: 30000}
 ton = lambda L: L / (L + .22)
 
 
 def dziel(P, N, M, S, I, L, k, swieci, log):
     """Boki, na których światło nie zmienia się równo, dostają wierzchołek w środku. O podziale decyduje miejsce boku, więc sąsiednie trójkąty nie rozchodzą się także na ostrej krawędzi."""
     gladkie = set()
-    for krok in range(9):
+    for krok in range(7):
         E = np.sort(np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]), 1); E = np.unique(E, axis=0); dl = np.linalg.norm(P[E[:, 0]] - P[E[:, 1]], axis=1); prog, czulosc = (np.where(S[E[:, 0]] == 0, PODZIAL_N1[i] if k == 0 else PODZIAL[k][i], PODZIAL[k][i]) for i in (0, 1)); w = (dl > 1.5 * prog) & ~swieci[M[E[:, 0]]]; E, cz = E[w], czulosc[w]
         klucz = E[:, 0].astype(np.int64) << 32 | E[:, 1]; nowe = ~np.isin(klucz, np.fromiter(gladkie, np.int64, len(gladkie))); E, cz, klucz = E[nowe], cz[nowe], klucz[nowe]
         if not len(E): break
-        a, b = E.T; p = (P[a] + P[b]) / 2; n = N[a] + N[b]; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); l = sondy(p, n); zle = np.abs(ton(l) - ton((L[a] + L[b]) / 2)).max(1) > cz; gladkie.update(klucz[~zle].tolist())
+        a, b = E.T; p = (P[a] + P[b]) / 2; n = N[a] + N[b]; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); l = sondy(p, n); blad = np.abs(ton(l) - ton((L[a] + L[b]) / 2)).max(1) / cz; zle = blad > 1; ile = max(0, NAJWIECEJ[k] - len(I)) // 2; zle[np.argsort(-blad)[ile:]] = False; gladkie.update(klucz[~zle].tolist())
         _, poz = np.unique(np.round(P * 100).astype(np.int64), axis=0, return_inverse=True); poz = poz.ravel(); para = lambda A: np.sort(poz[A], 1); dziel_ = np.unique(para(E[zle]), axis=0)
         if not len(dziel_): break
         # wszystkie boki w tych samych miejscach
@@ -89,13 +85,6 @@ def dziel(P, N, M, S, I, L, k, swieci, log):
     return P, N, M, S, I, L
 
 
-def mapa_cienia(L, log, cel):
-    """Najbliższa Słońcu powierzchnia w rzucie wzdłuż promieni: u w poprzek promieni [m], wiersze to wysokość."""
-    sc = bpy.context.scene; U = Vector((L.y, -L.x, 0)); u0, u1 = MAPA['u']; z0, z1 = MAPA['z']; S = (U * (u0 + u1) / 2 + Vector((0, 0, (z0 + z1) / 2))) / 1000; odl = 40.0; c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.sensor_fit = 'HORIZONTAL'; c.ortho_scale = (u1 - u0) / 1000; c.clip_start, c.clip_end = .1, 100; k = bpy.data.objects.new('c', c); sc.collection.objects.link(k)
-    z = L.normalized(); x = Vector((0, 0, 1)).cross(z); k.matrix_world = Matrix.Translation(S + z * odl) @ Matrix((x, Vector((0, 0, 1)), z)).transposed().to_4x4(); sc.camera = k; sc.render.resolution_x, sc.render.resolution_y = MAPA['szer'], MAPA['wys']; sc.render.pixel_aspect_x = 1; sc.render.pixel_aspect_y = (z1 - z0) / MAPA['wys'] / ((u1 - u0) / MAPA['szer']); sc.cycles.samples = 1; sc.cycles.pixel_filter_type = 'BOX'; sc.cycles.filter_width = .01
-    vl = bpy.context.view_layer; vl.use_pass_z = True; f = sc.render.image_settings; f.media_type = 'MULTI_LAYER_IMAGE'; f.file_format = 'OPEN_EXR_MULTILAYER'; f.color_depth = '32'; plik = str(cel / 'cien.exr'); sc.render.filepath = plik; bpy.ops.render.render(write_still=True); znak = 1 if x.dot(U) > 0 else -1; bpy.data.objects.remove(k); log('mapa cienia', plik, 'kierunek u', znak); return dict(MAPA, odl=odl * 1000, kier=znak, U=list(U), L=list(z))
-
-
 def wypiek(cel, arg, log):
     Q = json.loads((cel / 'opis.json').read_text(encoding='utf-8')); Z = np.load(cel / 'siatki.npz'); pal = Q['paleta']; barwy = np.array([p['barwa'] for p in pal]); em = np.array([p['em'] or (0, 0, 0) for p in pal]); swieci = em.max(1) > 0; barwy[swieci] = np.minimum(barwy[swieci], .05); cycles(int(arg.get('probki', 192))); sc = bpy.context.scene; wy = {}
     mat, wez = material(1.0); L = lampy(Q['lampy']); sl = bpy.data.lights.new('S', 'SUN'); sl.energy = np.pi; sl.angle = .0093; so = bpy.data.objects.new('S', sl); so.rotation_mode = 'QUATERNION'; kier = Vector(Q['slonce']); so.rotation_quaternion = kier.to_track_quat('Z', 'Y'); sc.collection.objects.link(so); swiat_planety(False)
@@ -110,7 +99,6 @@ def wypiek(cel, arg, log):
             so.hide_render = True; [setattr(q, 'hide_render', True) for q in L]; sc.cycles.samples = 48; P, N, M, S = schowane(P.astype(float), N.astype(float), M, S, log); sc.cycles.samples = probek; bpy.data.objects.remove(o); o = bryla(P, N, M); P, N, M, S, I = sciagnij(P, N, M, S)
             wez.inputs['Strength'].default_value = 1.0; [setattr(q, 'hide_render', False) for q in L]; l = sondy(P, N); log('poziom', k, 'wierzchołków', len(P), 'trójkątów', len(I), 'lampy', l.mean(0), np.percentile(l.max(1), [50, 90, 99, 100])); P, N, M, S, I, l = dziel(P, N, M, S, I, l, k, swieci, log)
             [setattr(q, 'hide_render', True) for q in L]; wez.inputs['Strength'].default_value = 0.0; swiat_planety(True); e = sondy(P, N)[:, 0]; swiat_planety(False); log('planeta', np.percentile(e, [10, 50, 90, 100])); so.hide_render = False; s = sondy(P, N, True); so.hide_render = True; log('odbite Słońce', np.percentile(s.max(1), [50, 90, 99, 100]))
-            if k == 0: Q['cien'] = mapa_cienia(kier, log, cel); sc.cycles.samples = probek
         for n, w in (('P', P.astype('f4')), ('N', N.astype('f4')), ('M', M), ('S', S), ('I', I.astype('u4')), ('L', l), ('E', e), ('O', s)): wy[f'{n}{k}'] = w
         bpy.data.objects.remove(o); log('poziom', k, 'gotowy: wierzchołków', len(P), 'trójkątów', len(I))
     np.savez(cel / 'wypiek.npz', **wy); (cel / 'wypiek.json').write_text(json.dumps(Q, ensure_ascii=False), encoding='utf-8'); log('zapisano')

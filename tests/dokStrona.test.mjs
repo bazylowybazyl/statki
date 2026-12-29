@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { opisDoku } from '../src/gra/dok/opisDoku.js';
-import { KAMERA_DOKU, PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, prowadzDok, startProby, utworzKadrDoku, zapiszWyposazenie } from '../src/gra/dok/stanDoku.js';
+import { KAMERA_DOKU, KAMERA_GNIAZDA, PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, kadrOdRazu, krokKadruDoku, prowadzDok, startProby, utworzKadrDoku, zapiszWyposazenie } from '../src/gra/dok/stanDoku.js';
+import { GNIAZDO_W } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { AKCJE_GRY } from '../src/gra/akcje.js';
 import { applyCameraRigRing } from '../src/game/cameraRig.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
@@ -80,4 +81,11 @@ test('panel broni w lustrze: po naprawie znika uwaga o zniszczonych gniazdach', 
 test('klawisze i przełączniki: I i ] nie są zajęte, wartości domyślne są wśród opcji', () => {
   for (const id of ['dok.dok', 'dok.czesc']) { const a = AKCJE_GRY.find((x) => x.id === id); assert.ok(a, id); for (const k of a.klawisze) assert.equal(AKCJE_GRY.filter((x) => x.klawisze?.includes(k)).length, 1, k); }
   for (const p of [PRZELACZNIK_DOKU, PRZELACZNIK_PROBY_DOKU, PRZELACZNIK_PALIWA]) assert.ok(p.opcje.some((o) => o.wartosc === p.domyslna), p.id);
+});
+
+test('gniazdo stoczni: kadr stoi od razu za rufą i mieści się w ścianach, a panel nie proponuje wymiany broni', () => {
+  const K = utworzKadrDoku(), kat = .9, dl = 160, st = { faza: 'stoi', strona: -1 }, r = { obsluga: K, sila: 0, pochyl: 0 }; kadrOdRazu(K, st, kat, dl, GNIAZDO_W); prowadzDok(r);
+  assert.ok(Math.abs(Math.sin(r.kierunek - (kat - Math.PI / 2 + KAMERA_GNIAZDA.bok * Math.PI / 180))) < 1e-6, 'oko patrzy z ruchem okrętu ku wylotowi'); assert.ok(Math.abs(r.pochyl - (KAMERA_GNIAZDA.kat - 68)) < 1e-6); const p = r.pochyl, k = r.kierunek; krokKadruDoku(K, st, kat, dl, 1 / 60, GNIAZDO_W); prowadzDok(r); assert.ok(Math.abs(r.pochyl - p) + Math.abs(r.kierunek - k) < 1e-6, 'nic nie dojeżdża');
+  const odl = kadrDoku(dl, GNIAZDO_W) / 2 / Math.tan(25 * Math.PI / 180); assert.ok(odl < GNIAZDO_W.postoj - 40, `oko ${odl.toFixed(0)} m za okrętem, tylna ściana ${GNIAZDO_W.postoj}`); assert.equal(kadrDoku(1700), 1700 * KAMERA_DOKU.kadr, 'R01 bez zmian');
+  const o = opisDoku(stan({ id: 'N1', nazwa: 'Gniazdo N1', uzbrojenie: { bezBroni: true, moc: 12, trwa: null, kolejka: null, odmowa: '', grupy: [{ nazwa: 'Działa', zniszczone: 0, bron: 'Lanca ×2' }] } }), q({ otwarta: 'uzbrojenie' })), u = czesc(o, 'uzbrojenie'); assert.equal(u.przyciski.length, 0); assert.match(u.uwaga, /R01/); assert.ok(u.wiersze.length);
 });

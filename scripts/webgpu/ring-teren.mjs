@@ -1,7 +1,7 @@
 // LĄD RINGU W GRZE: kadry z dowolnego miejsca, przejazd koleją i pomiar czasu karty w jednym przebiegu Chrome.
 //   node scripts/webgpu/ring-teren.mjs --kadry gory,rzeka,morze [--pomiar 1] [--jazda 1] --out .tmp/teren-ringu
 //   ... --sesja plik   zostawia Chrome i wykonuje kolejne linie pliku: `kadry a,b` | `kadr nazwa s=4700 d=75 nad=8800 kurs=40 kat=-8 fov=50` |
-//                      `start MIASTO_PLAC` (miejsce z F2) | `lot z sekundy` | `uderzenie luk bok z v sekundy` | `pamiec` | `# komentarz` | `przeladuj` | `pomiar a,b` | `jazda 4700,4950` | `plynnosc 38390,38640` | `powietrze 1` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
+//                      `start MIASTO_PLAC` (miejsce z F2) | `odlot sekundy` (dok startowy: okręt puszczają uchwyty i leci przed siebie) | `lot z sekundy` | `uderzenie luk bok z v sekundy` | `pamiec` | `# komentarz` | `przeladuj okretGracza=custos&podejscieC=MIASTO_DOK` (parametry adresu) | `pomiar a,b` | `jazda 4700,4950` | `plynnosc 38390,38640` | `powietrze 1` | `js kod` | `koniec`. Po 10 minutach ciszy kończy sam.
 //                      Po każdym poleceniu wypisuje, ile potoków karta skompilowała w klatce (ma być 0). Gotowe sesje: `scripts/webgpu/sesje/`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,9 +19,9 @@ let server, logi, baza;
 // Domy miasta wojskowego dochodzą po dwa kwartały na klatkę: zrzut czeka, aż przestaną przybywać.
 const CZEKAJ_NA_MIASTO = 'let m=null; for (let ile=-1,n=0;n<40;n++){await h.runFrames(8);m=h.ringSzeroki?.miasto?.()??null;if(!m||m.kwartaly===ile)break;ile=m.kwartaly}';
 
-async function start() {
+async function start(parametry = 'podejscieC=BRAMA') {
   const t = Date.now();
-  await cdp.send('Page.navigate', { url: baza + '/gra.html?podejscieC=BRAMA&t=' + t });
+  await cdp.send('Page.navigate', { url: baza + '/gra.html?' + parametry + '&t=' + t });
   if (!await waitFor(cdp, `location.href.includes('t=${t}') && (window.__gra?.ready || window.__gra?.error)`, 420000)) throw Error('Gra nie wystartowała');
   const blad = await js('return h.error'); if (blad) throw Error(blad);
   await js('await h.runFrames(20);return 1');
@@ -65,6 +65,13 @@ async function miejsceStartu(id) {
   await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.ustaw({pauza:false,klawisze:[]}); if (h.przelaczniki.wartosc('podejscieC')==='${id}') h.przelaczniki.ustaw('podejscieC','BRAMA'); if (!h.przelaczniki.ustaw('podejscieC','${id}')) throw Error('nie ma startu ${id}'); await h.runFrames(40); return 1`);
   const w = await js(`${CZEKAJ_NA_MIASTO} const p=await h.kolizje.przeswit(); return { gdzie: h.kolizje.gdzie(), przeswit: Math.round(p?.odstep ?? -1), miasto: m }`); await screenshotPng(cdp, join(out, `start-${id}.png`)); raport.starty = { ...raport.starty, [id]: w }; zapisz(); console.log('start', id, JSON.stringify(w));
 }
+/** Dok startowy: prośba o odlot, zrzuty przy otwieraniu uchwytów, potem lot przed siebie przez `sekundy` s z najmniejszym prześwitem i uderzeniami. */
+async function odlot(sekundy) {
+  await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.kolizje.wyczysc(); h.ustaw({pauza:false,klawisze:[]}); return 1`); const st = await js('return h.dok.stan()'); if (st?.faza !== 'stoi') throw Error('okręt nie stoi w doku: ' + JSON.stringify(st));
+  await js(`h.dok.akcja('dok.dok'); return 1`); let nr = 1, w = null; for (let i = 0; i < 300; i++) { w = await js(`await h.runFrames(6); const s=h.dok.stan(); return { faza: s?.faza ?? null, uchwyt: s?.uchwyt ?? 0 }`); if (nr === 1 && w.uchwyt < .6 && w.faza) { await screenshotPng(cdp, join(out, 'odlot-1.png')); nr = 2; } if (!w.faza) break; } if (w.faza) throw Error('uchwyty nie puściły: ' + JSON.stringify(w));
+  const p0 = await js(`h.ustaw({klawisze:['KeyW']}); return h.kolizje.gdzie()`), t0 = Date.now(); let naj = 1e9, g = p0; while (Date.now() - t0 < sekundy * 1000) { const q = await js(`await h.runFrames(10); const p=await h.kolizje.przeswit(); return { g: h.kolizje.gdzie(), p: p?.odstep ?? 1e9 }`); g = q.g; naj = Math.min(naj, q.p); if (nr < 6 && Date.now() - t0 > (nr - 1) * sekundy * 1000 / 5) await screenshotPng(cdp, join(out, `odlot-${nr++}.png`)); }
+  const k = await js(`h.ustaw({klawisze:[]}); return { uderzenia: h.kolizje.uderzenia(3), v: h.wnetrze.fiz.gracz.model.bodies[0].vel }`); raport.odlot = { od: p0, do: g, najmniejszyPrzeswit: Math.round(naj), ...k }; zapisz(); console.log('odlot', JSON.stringify(raport.odlot));
+}
 /** Lot przed siebie od obecnego miejsca, aż okręt minie `z` [m] albo skończy się czas: najmniejszy prześwit, uderzenia i trzy zrzuty po drodze. */
 async function lot(z, sekundy) {
   const p0 = await js(`h.kolizje.wyczysc(); h.ustaw({pauza:false,klawisze:['KeyW']}); return h.kolizje.gdzie()`), t0 = Date.now(), kier = Math.sign(z - p0.z) || 1; let naj = 1e9, nr = 1, g = p0;
@@ -78,12 +85,13 @@ async function uderzenie(luk, bok, z, v, s) {
 }
 async function polecenie(linia) {
   const [co, ...r] = linia.split(' '), reszta = r.join(' ');
-  if (co === 'przeladuj') return start();
+  if (co === 'przeladuj') return start(reszta || undefined);
+  if (co === 'odlot') return odlot(Number(reszta) || 12);
   if (co === 'js') return console.log(JSON.stringify(await js(reszta)));
   if (co === 'start') return miejsceStartu(reszta);
   if (co === 'lot') return lot(...reszta.split(' ').map(Number));
   if (co === 'uderzenie') return uderzenie(...reszta.split(' ').map(Number));
-  if (co === 'pamiec') { const w = await js(`const m=performance.memory; return { stronaMB: m ? Math.round(m.usedJSHeapSize/1e6) : null, miastoMB: Math.round((h.ringSzeroki?.miasto?.()?.bajty??0)/1e6), pamiec: h.pamiec?.stan?.() }`); raport.pamiec = w; zapisz(); return console.log('pamięć', JSON.stringify(w)); }
+  if (co === 'pamiec') { const w = await js(`const m=performance.memory; return { stronaMB: m ? Math.round(m.usedJSHeapSize/1e6) : null, miastoMB: Math.round((h.ringSzeroki?.miasto?.()?.bajty??0)/1e6), stoczniaMB: Math.round((h.ringSzeroki?.stocznia?.()?.bajty??0)/1e6), pamiec: h.pamiec?.stan?.() }`); raport.pamiec = w; zapisz(); return console.log('pamięć', JSON.stringify(w)); }
   if (co === 'jazda') return jazda(reszta.split(',').map(Number));
   if (co === 'plynnosc') return plynnosc(...reszta.split(',').map(Number));
   if (co === 'powietrze') return js(`h.ringSzeroki.powietrze(${Number(reszta) || 0}); await h.runFrames(8); return 1`);

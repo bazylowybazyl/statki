@@ -1,0 +1,26 @@
+# STOCZNIA WOJSKOWA Z DOKIEM STARTOWYM, pierwsze obejrzenie w grze. Jedno wejście do kolejki Chrome:
+#   node scripts/webgpu/ring-teren.mjs --sesja scripts/webgpu/sesje/stocznia-wojskowa.txt --out .tmp/stocznia-gra
+# 1. Stan modelu: rysunki, trójkąty, czy cień Słońca z wypieku pasuje do gry.
+kadr stoczniaStart
+js return h.ringSzeroki.stocznia()
+# 2. Kadry projektu z czasem karty, w tych samych kamerach co rendery.
+pomiar stoczniaBasen,stoczniaNadBasenem,stoczniaKosmos,stoczniaBrama,stoczniaDolot
+kadry stoczniaPrzystan,stoczniaAleja,stoczniaZachod,stoczniaDal,stoczniaPochylnia
+# 3. Ile kosztuje sama stocznia: te same dwa kadry bez niej.
+js h.ringSzeroki.pokazStocznie(false); return 1
+pomiar stoczniaNadBasenem,stoczniaKosmos
+js h.ringSzeroki.pokazStocznie(true); return 1
+# 4. Fregata: start gry od razu w uchwytach, odlot i lot złotą linią.
+przeladuj okretGracza=custos&podejscieC=MIASTO_DOK
+js await h.runFrames(90); return { dok: h.dok.stan(), gniazdo: h.dok.gniazdo(), stocznia: h.ringSzeroki.stocznia(), gdzie: h.kolizje.gdzie() }
+start MIASTO_DOK
+odlot 14
+# 5. Powrót automatem: ten sam wybór z F2 stawia ją z powrotem w uchwytach.
+start MIASTO_DOK
+pamiec
+# 6. Atlas i Augusta na redzie.
+przeladuj okretGracza=atlas&podejscieC=MIASTO_DOK
+start MIASTO_DOK
+przeladuj okretGracza=augusta-tn&podejscieC=MIASTO_DOK
+start MIASTO_DOK
+koniec

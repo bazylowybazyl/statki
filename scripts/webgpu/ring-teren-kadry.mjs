@@ -1,4 +1,6 @@
 // Kadry lądu ringu, wspólne dla gry (`ring-teren.mjs`) i podglądu na procesorze (`scripts/ring-teren/obraz.mjs`).
+/** Kadr stoczni wojskowej: oko i cel w osiach projektu (`scripts/blender/stocznia_wojskowa/kadry.py`) [km]. */
+const stocznia = (oko, cel, fov = 50) => ({ oko: [41324.7 + oko[0], oko[1], oko[2]], cel: [41324.7 + cel[0], cel[1], cel[2]], pion: [0, 0, 1], fov, klatki: 90 });
 /** s, d w km; nad — metry nad zerem lądu; kurs od kierunku jazdy ku dolnej krawędzi, kat w górę [°]. */
 export const KADRY = {
   gory: { s: 4742, d: 37, nad: 5200, kurs: 62, kat: -5 },
@@ -47,5 +49,9 @@ export const KADRY = {
   krainy: { s: 37300, d: 75, nad: 70000, kurs: 0, kat: -16 },
   krawedz: { s: 4448, d: 15, nad: 2600, kurs: 38, kat: -4 },      // taras przy dolnej ścianie
   klamra: { s: 4250, d: 96, nad: 16000, kurs: 20, kat: 9 },
-  brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 }
+  brzeg: { s: 4976.5, d: 103.5, nad: 620, kurs: 24, kat: -9 },
+  // Stocznia wojskowa: te same kamery co w renderach projektu (.tmp/stocznia-wojskowa), do porównania obok siebie; dalej pokład przystani, droga w wylot alei, zachodni pokład i całość z daleka.
+  stoczniaStart: stocznia([-6.420, 6.190, .082], [-5.575, 6.212, -.024]), stoczniaBasen: stocznia([-5.62, 6.19, .20], [-2.9, 6.33, .02]), stoczniaNadBasenem: stocznia([-5.08, 6.32, .66], [-2.5, 6.44, 0], 56),
+  stoczniaKosmos: stocznia([-9, 18.4, 3.6], [-.95, 6.9, -1.25], 52), stoczniaBrama: stocznia([3.75, 6.75, 1.22], [7.6, 3.75, -.28], 54), stoczniaDolot: stocznia([4.52, 5.18, .135], [5.9, 3.80, .06]),
+  stoczniaPrzystan: stocznia([7.0, 1.3, .30], [8.5, 3.6, -.85]), stoczniaAleja: stocznia([6.55, 3.15, .16], [12.6, -2.9, -.5], 56), stoczniaZachod: stocznia([-14.2, 4.2, 1.3], [-7.5, 7.2, -.6], 54), stoczniaDal: stocznia([-30, 26, 14], [-1, 6.5, -.5], 40), stoczniaPochylnia: stocznia([-3.0, 6.0, -1.15], [-1.2, 7.0, -1.0], 56)
 };

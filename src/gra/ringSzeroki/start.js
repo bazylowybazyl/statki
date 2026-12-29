@@ -1,6 +1,8 @@
 import { S_WOJSKA } from '../../game/ringSzeroki/doki.js';
 import { OSIE } from '../../game/ringSzeroki/miastoWojsko.js';
 import { LICO } from '../../game/ringSzeroki/wymiary.js';
+import { STOCZNIA_W, redaStoczni } from '../../game/ringSzeroki/stocznia.js';
+import { miesciSie, GNIAZDO_W } from '../../okrety-szkielet/dok/stanowiska.js';
 
 // Gałąź do jazdy dostaje osobny commit zmieniający tylko tę stałą.
 export const START_NA_PLATFORMIE = false;
@@ -43,7 +45,11 @@ export const TEREN_WZORCOWY = 'TEREN_WZORCOWY';
 const MIASTO = { MIASTO_ALEJA: [OSIE.aleja(-103000), -103000, 1150, 1], MIASTO_PLAC: [0, -82200, 1150, 1], MIASTO_DOKI: [-19000, -134300, 1500, 0], MIASTO_WYSOKO: [0, -118000, 26000, 1] };
 /** Miejsca nad lądem i na plecach: [droga od R01 albo kąt od Słońca, promień względem osi kanału, z, dziób w poprzek ringu 0…1]. */
 const LOTY = { ...Object.fromEntries(Object.entries(MIASTO).map(([id, [x, z, h, ku]]) => [id, [S_WOJSKA + x, LICO - h, z, ku]])), NAD_LADEM: [null, -12500, -88000], [TEREN_WZORCOWY]: [4612000, -12800, -84000], PLECY: [0, 9700, -88000] };
-export const miejsceLotu = (id) => Object.hasOwn(LOTY, id);
+/** Dok startowy stoczni wojskowej: mały okręt zaczyna w uchwytach gniazda N1 (`src/gra/dok/modul.js: naStart`), większy wisi na redzie za pirsem z basenem przed dziobem. */
+export const START_DOKU = 'MIASTO_DOK';
+const wGniezdzie = (ob) => !ob || miesciSie(ob, { w: GNIAZDO_W });
+function miejsceDoku(ob) { const P = STOCZNIA_W.pirs, [x, b, z] = wGniezdzie(ob) ? [P.postoj, P.b, 0] : redaStoczni(ob.x1 - ob.x0); return [STOCZNIA_W.s + x, b, z, 0]; }
+export const miejsceLotu = (id) => id === START_DOKU || Object.hasOwn(LOTY, id);
 
 export function miejscaLadu(lista, uklad) {
   if (!uklad.droga.orbita?.ladRingu) return lista;
@@ -53,6 +59,7 @@ export function miejscaLadu(lista, uklad) {
     { wartosc: 'NAD_LADEM', etykieta: 'Nad lądem' },
     { wartosc: TEREN_WZORCOWY, etykieta: 'Teren wzorcowy' },
     { wartosc: 'PLECY', etykieta: 'Plecy' },
+    { wartosc: START_DOKU, etykieta: 'Miasto wojskowe: dok startowy' },
     { wartosc: 'MIASTO_ALEJA', etykieta: 'Miasto wojskowe: aleja' },
     { wartosc: 'MIASTO_PLAC', etykieta: 'Miasto wojskowe: plac' },
     { wartosc: 'MIASTO_DOKI', etykieta: 'Miasto wojskowe: doki' },
@@ -62,7 +69,8 @@ export function miejscaLadu(lista, uklad) {
 }
 
 export function startLotu(ctx, uklad, id) {
-  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z, ku = 0] = LOTY[id];
+  const ob = ctx.fiz?.gracz?.d?.obrys; if (id === START_DOKU && ctx.dok && wGniezdzie(ob)) return ctx.dok.naStart();
+  const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z, ku = 0] = id === START_DOKU ? miejsceDoku(ob) : LOTY[id];
   // Dzienny ląd widać dopiero za terminatorem portu. Okręt ma kurs wzdłuż obręczy, w mieście może stać dziobem w poprzek ringu.
   // Nad lądem pionem jest promień ku Ziemi, więc ćwiartka obrotu kieruje dziób ku portowi.
   const a = s === null ? Math.atan2(-ctx.uklad.SUN.y - S.y, ctx.uklad.SUN.x - S.x) - 98 * Math.PI / 180 : kat - s / r;

@@ -31,7 +31,7 @@ export const WYMIARY_R01 = Object.freeze({ ...DOK_R01, pion: 520, tylem: false, 
   strefa: Object.freeze([7600, 2300, 2100, 1500]), widok: Object.freeze([12000, 3200, 2600]), lot: Object.freeze({ vD: 460, aD: 150, vB: 230, aB: 95, vZ: 150, aZ: 80, obrot: 15, aObrot: 9 }) });
 /** Gniazdo na okręt patrolowy albo niszczyciel w stoczni wojskowej. `d` = 0 to tylna ściana, wylot jest 520 m dalej. */
 export const GNIAZDO_W = Object.freeze({ os: 0, brama: 520, wlot: 520, kanal: 520, polowa: 128, postoj: 345, dno: -95, pion: 84, tylem: true, najwiekszy: Object.freeze({ dl: 332, szer: 150 }),
-  wneki: Object.freeze({ od: 118, krok: 74, bok: 0, z: 78, u: 166, ile: 5 }), bron: false, zapas: 170, naOsi: 26, wysokosc: 26,
+  wneki: Object.freeze({ od: 117, krok: 152, bok: 0, z: 61, u: 169, ile: 3 }), bron: false, zapas: 170, naOsi: 26, wysokosc: 26,
   strefa: Object.freeze([2600, 0, 700, 500]), widok: Object.freeze([4200, 1300, 900]), lot: Object.freeze({ vD: 95, aD: 34, vB: 60, aB: 26, vZ: 44, aZ: 24, obrot: 26, aObrot: 17 }) });
 export const wymiary = (m) => m?.w ?? WYMIARY_R01;
 

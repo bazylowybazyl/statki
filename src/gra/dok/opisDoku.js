@@ -59,6 +59,7 @@ function czescUzbrojenia(u, naprawa) {
   }
   if (!u.grupy.length) { c.uwaga = 'Ten okręt nie ma gniazd do wymiany'; return c; }
   c.wiersze = u.grupy.map((g) => [g.nazwa, g.bron]);
+  if (u.bezBroni) { c.uwaga = 'Broń wymieniają doki portu R01'; return c; }
   const zn = u.grupy.reduce((n, g) => n + g.zniszczone, 0);
   c.uwaga = u.odmowa || (naprawa ? 'Wymiana broni po naprawie' : zn ? `${sztuk(zn, ['gniazdo jest zniszczone', 'gniazda są zniszczone', 'gniazd jest zniszczonych'])}. Najpierw naprawa.` : '');
   c.przyciski.push(przycisk('zbrojownia', 'Otwórz zbrojownię', '', { glowny: true }));
