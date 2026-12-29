@@ -74,7 +74,7 @@ def filar_bramy(sc, x, zn):
     B = Bufor(); b0, b1 = 10.55, 11.75; e = zaokr([(-.42, b0), (.42, b0), (.46, b1 - .25), (.20, b1), (-.20, b1), (-.46, b1 - .25)], [.10, .10, .16, .14, .14, .16], 5)[0]; n = 14; Z = np.linspace(DNO - .3, 1.02, n); k = np.interp(Z, [DNO, -.4, .5, .9, 1.02], [1.12, 1.0, .92, .86, .70]); c = np.array([0, (b0 + b1) / 2]); P = np.array([np.column_stack([x + e[:, 0] * kk, c[1] + (e[:, 1] - c[1]) * kk, np.full(len(e), z)]) for z, kk in zip(Z, k)]); P = np.concatenate([P, P[:, :1]], 1); B.siec(P, PANC); B.wielokat(P[-1, :-1], GRAFIT_D)
     for z in (-.95, -.35, .25, .80): kk = np.interp(z, Z, k) * 1.012; Q = np.array([np.column_stack([x + e[:, 0] * kk, c[1] + (e[:, 1] - c[1]) * kk, np.full(len(e), z + d)]) for d in (-.045, .045)]); B.siec(np.concatenate([Q, Q[:, :1]], 1), GRANAT_D); Q = Q * [1, 1, 1]; Q[..., 0] = x + (Q[..., 0] - x) * 1.004; Q[..., 1] = c[1] + (Q[..., 1] - c[1]) * 1.004; Q[0, :, 2], Q[1, :, 2] = z - .006, z + .006; B.siec(np.concatenate([Q, Q[:, :1]], 1), ZLOTO)
     for i in range(4):                                                                                      # grodzie: cztery pancerne skrzydła w wachlarzu, wysunięte z kieszeni o krok
-        xx = x + zn * (.40 + .13 * (4 - i)); bb = b0 + .22 + i * .19; B.pudlo((min(x, xx), bb - .07, DNO - .02), (max(x, xx), bb + .07, .86 - i * .04), (GRANAT_D, PANC, GRANAT_D, PANC)[i]); B.pudlo((xx - .008, bb - .072, DNO), (xx + .008, bb + .072, .84 - i * .04), ZLOTO); B.siec([[(xx + zn * .009, bb - .02, z), (xx + zn * .009, bb + .02, z)] for z in (DNO + .1, .78 - i * .04)], CZERWONA if i == 0 else CICHA)
+        xx = x + zn * (.40 + .13 * (4 - i)); bb = b0 + .22 + i * .19; B.pudlo((min(x, xx), bb - .07, DNO - .02), (max(x, xx), bb + .07, .86 - i * .04), (GRANAT_D, GRAFIT_D, GRANAT_D, GRAFIT_D)[i]); B.pudlo((xx - .010, bb - .073, DNO), (xx + .010, bb + .073, .84 - i * .04), STAL_D); [B.pudlo((xx - .012, bb + q - .006, DNO), (xx + .012, bb + q + .006, .845 - i * .04), ZLOTO) for q in (-.055, .055)]; B.siec([[(xx + zn * .009, bb - .02, z), (xx + zn * .009, bb + .02, z)] for z in (DNO + .1, .78 - i * .04)], CZERWONA if i == 0 else CICHA)
     sc.dodaj('filar wielkiej bramy', B)
 
 
@@ -94,7 +94,32 @@ def luk_bramy(B):
     for i in range(8, n - 7, 7): belka(B, (C[i, 0], 11.0, C[i, 2] + .10), (C[i, 0], 11.5, C[i, 2] + .10), .07, .05, GRANAT_D)
 
 
+def czolo_pochylni(B, sc):
+    """Zachodnie czoło pochylni, twarzą do gniazd: numer stanowiska i pięć wnęk z windami części."""
+    x, (b0, b1) = POCH_X[0], POCH_B; z0, z1 = DNO + .14, POCH_Z - .20
+    for i in range(6):
+        b = b0 + .62 + i * .66; ob = superelipsa(.24, (z1 - z0) / 2, 40, 5); c = (z0 + z1) / 2; wyciag(B, ob * 1.12, ((x - .035, b, c), (0, 1.0, 0), (0, 0, 1.0)), ((x + .02, b, c), (0, 1.0, 0), (0, 0, 1.0)), PANC); wyciag(B, ob * 1.12, ((x - .035, b, c), (0, 1.0, 0), (0, 0, 1.0)), ((x - .045, b, c), (0, .93, 0), (0, 0, .93)), ZLOTO); wyciag(B, ob * 1.04, ((x - .045, b, c), (0, 1.0, 0), (0, 0, 1.0)), ((x - .044, b, c), (0, .96, 0), (0, 0, .96)), PANC); B.wielokat(np.array([(x - .0445, b + p, c + q) for p, q in ob]), GRAFIT_D)
+        for k in range(4): B.pudlo((x - .052, b - .20, z0 + .08 + k * .125), (x - .046, b + .20, z0 + .09 + k * .125), STAL_D)
+        B.pudlo((x - .11, b - .15, z0 + .05 + .13 * (i * 2 % 4)), (x - .05, b + .15, z0 + .09 + .13 * (i * 2 % 4)), ZOLTY); B.pudlo((x - .10, b - .11, z0 + .09 + .13 * (i * 2 % 4)), (x - .055, b + .11, z0 + .19 + .13 * (i * 2 % 4)), (PANC_S, MINIA, GRANAT_S)[i % 3]); B.pudlo((x - .05, b - .16, z1 - .035), (x - .046, b + .16, z1 - .022), ROBOCZA)
+
+
+def oswietlenie(sc):
+    """Lampy ze szponów na pochylnię, spod nabrzeża na dno basenu i z masztów na pokład paliwowy. Każda stoi przy świecącej oprawie z modelu."""
+    for x in SZPONY: sc.plama((x, 8.9, 1.72), (0, .05, -1), 9.0, .10, 1.6, (1.0, .93, .83), 2.6); sc.plama((x, 7.2, 1.25), (-.2, .55, -1), 3.0, .10, .3, (1.0, .93, .83), 2.0)
+    for x in np.arange(BASEN_X[0] + .5, 6.0, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 1.8, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, 6.92, -.82), (0, -.45, -1), 1.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
+    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 6.6), (9.3, 10.0)): sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
+
+
+def maszty(B):
+    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 6.6), (9.3, 10.0)):
+        walec(B, (x, b, WIERZCH_PORTU), (x, b, .60), .030, PANC, 14, r1=.014)
+        for a in range(4): q = np.array([np.cos(a * PI / 2 + .78), np.sin(a * PI / 2 + .78), 0]) * .09; belka(B, (x, b, .575), np.array([x, b, .575]) + q, .016, .016, GRAFIT_D); B.pudlo(np.array([x, b, .555]) + q - [.03, .03, .004], np.array([x, b, .555]) + q + [.03, .03, .010], ROBOCZA)
+
+
 def zbuduj(sc, det=2):
-    for n, f in (('posadzka basenu', posadzka), ('grobla', grobla), ('warsztaty pochylni', warsztaty_pochylni), ('próg od kosmosu', prog), ('łuk wielkiej bramy', luk_bramy)): B = Bufor(); f(B); sc.dodaj(n, B)
+    for n, f in (('posadzka basenu', posadzka), ('grobla', grobla), ('warsztaty pochylni', warsztaty_pochylni), ('próg od kosmosu', prog), ('łuk wielkiej bramy', luk_bramy), ('maszty', maszty)): B = Bufor(); f(B); sc.dodaj(n, B)
+    B = Bufor(); czolo_pochylni(B, sc); sc.dodaj('czoło pochylni', B); oswietlenie(sc)
+    import brama
+    brama.napis(sc, 'POCHYLNIA 1', (POCH_X[0] + .012, 9.05, POCH_Z - .085), (0, -1, 0), (0, 0, 1), .115, ZLOTO, .010)
     for x in BATERIE: wieza(sc, x, 11.93, -.586, 1.0)
     for zn in (-1, 1): filar_bramy(sc, WIELKA_X + zn * (WIELKA_SW / 2 + .42), -zn)

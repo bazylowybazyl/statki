@@ -51,9 +51,9 @@ class Scena:
         k = me.name; self.ile.setdefault(k, [sum(len(p.vertices) - 2 for p in me.polygons) if len(me.polygons) < 5000 else len(me.polygons), 0])[1] += 1; o = bpy.data.objects.new(me.name, me); o.matrix_world = self.macierz(M); self.kol.objects.link(o); return o
 
     def z_gry(self, nazwa, M):
-        """Element portu z gry (metry, barwa wierzchołka z kodem powierzchni)."""
+        """Element portu z gry (barwa wierzchołka z kodem powierzchni). `modele.czesc` oddaje siatkę już w kilometrach, a macierze tutaj liczą z metrów."""
         import modele
-        return self.siatka(modele.czesc(nazwa, self.tn), M)
+        Q = np.array(M, float); Q[:3, :3] *= 1000; return self.siatka(modele.czesc(nazwa, self.tn), Q)
 
     # ── okręty ──
     def okret(self, nazwa, x, b, z=0.0, kurs=0.0, maska=None, silniki=0.0, swiatla=1.0, bron=True, bez_broni=lambda p, r: False):
@@ -98,6 +98,14 @@ def tarcza(Bf, obrys, h0, h1, os, mat, brzeg=None, faza=0.0, C=(0, 0, 0)):
     """Płyta z zamkniętego obrysu 2D między h0 i h1; os: (U, V, W) kierunki obrysu i grubości. Wierzch wachlarzem (obrys gwiaździsty wobec środka)."""
     U, V, W = (np.asarray(q, float) for q in os); C = np.asarray(C, float); p = np.asarray(obrys, float); q = lambda s, h: C + s[:, :1] * U + s[:, 1:] * V + h * W; c = p.mean(0); p2 = c + (p - c) * (1 - faza / np.maximum(np.linalg.norm(p - c, axis=1, keepdims=True), 1e-9)); z = lambda A: np.vstack([A, A[:1]]); zn = 1 if h1 > h0 else -1
     Bf.siec(np.stack([z(q(p, h0)), z(q(p, h1 - faza * zn)), z(q(p2, h1))]), mat if brzeg is None else brzeg); Bf.wielokat(q(p2, h1), mat); Bf.wielokat(q(p, h0)[::-1], mat)
+
+
+def lico(Bf, P, mat):
+    """Płaskie lico z dowolnego, także wklęsłego obrysu."""
+    from mathutils import Vector
+    from mathutils.geometry import tessellate_polygon
+    P = np.asarray(P, float); c = P.mean(0); n = norm(np.cross(P - c, np.roll(P, -1, 0) - c).sum(0)); u = norm(np.cross(n, [0, 0, 1.0]) if abs(n[2]) < .9 else np.array([1.0, 0, 0])); v = np.cross(n, u); T_ = np.array(tessellate_polygon([[Vector(q) for q in P]]), int).reshape(-1, 3)
+    Bf.P.append(P); Bf.UV.append(np.column_stack([(P - c) @ u, (P - c) @ v])); Bf.F.append(np.column_stack([T_, T_[:, 2]]) + Bf.n); Bf.M.append(np.full(len(T_), mat)); Bf.n += len(P)
 
 
 def superelipsa(a, b, n=48, w=3.2, x0=0.0, y0=0.0, od=0.0, do=2 * np.pi):

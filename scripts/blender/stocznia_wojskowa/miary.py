@@ -24,12 +24,12 @@ AQUILA = dict(x=-2.69, b=4.90, z=0.0, kurs=0.0)
 PANCERNIK = dict(x=.10, b=3.98, z=0.0, kurs=0.0)
 
 # ── Szpony z torami suwnic nad pochylnią ──
-SZPONY = [-3.15 + 1.0 * i for i in range(6)]
+SZPONY = [-3.10 + 1.2 * i for i in range(5)]
 SZPON = np.array([(11.30, -1.45), (11.92, -.55), (12.00, .45), (11.45, 1.35), (10.35, 1.92), (9.05, 2.06), (7.85, 1.80), (7.05, 1.22)])
 TORY_SUWNIC, TOR_Z = (7.95, 9.55), 1.46
 
 # ── Grzbiet między basenem a kanałem ──
-GRZBIET_B, GRZBIET_X = (1.95, 4.30), (-9.6, 10.6)
+GRZBIET_B, GRZBIET_X = (1.95, 4.30), (-9.6, 8.54)          # wschodni koniec to skos przesmyku; za bramą zaczyna się pokład stacji
 
 # ── Droga wyjścia ──
 def _luk(p0, p1, p2, R, n=40):
@@ -48,8 +48,8 @@ def droga():
 BRAMA = np.array([7.30, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek lotu przez bramę do kanału
 BRAMA_SW, BRAMA_WYS, PRZESMYK = .86, .56, 1.00            # światło bramy (szerokość, wysokość) i szerokość przesmyku między ścianami
 WIELKA_X, WIELKA_SW, WIELKA_WYS = 5.30, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
-BATERIE = (-9.4, -5.1, 9.6)                                # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu
-STACJA = 15.2                                             # środek hal szybkiej kolei
+BATERIE = (-12.9, -7.85, 9.6)                              # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu; środkowa stoi tam, gdzie jej cień mija Aquilę i Augustę
+STACJA = 11.3                                             # środek hal szybkiej kolei
 
 
 def przeswity():

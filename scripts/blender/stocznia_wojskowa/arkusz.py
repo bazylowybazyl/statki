@@ -17,10 +17,10 @@ PODPISY = [
 ]
 
 
-def main(nazwa='arkusz', szer=1080):
-    P = [(WY / f'{k}.png', t, o) for k, t, o in PODPISY if (WY / f'{k}.png').exists()]; f = lambda n, r: ImageFont.truetype(f'C:/Windows/Fonts/{n}', r); wys = round(szer * 9 / 16); pas, gora = 112, 140; im = Image.new('RGB', (szer, gora + len(P) * (wys + pas)), (11, 15, 22)); d = ImageDraw.Draw(im); d.text((32, 26), 'Stocznia wojskowa Terra Novy', font=f('segoeuib.ttf', 46), fill=(238, 232, 220)); d.text((32, 86), 'Projekt z Blendera, prawdziwa skala i światło, okręty z gry', font=f('segoeui.ttf', 27), fill=(168, 176, 190)); y = gora
+def main(nazwa='arkusz', dop='', szer=1080):
+    P = [(WY / f'{k}{dop}.png', t, o) for k, t, o in PODPISY if (WY / f'{k}{dop}.png').exists()]; f = lambda n, r: ImageFont.truetype(f'C:/Windows/Fonts/{n}', r); wys = round(szer * 9 / 16); pas, gora = 112, 140; im = Image.new('RGB', (szer, gora + len(P) * (wys + pas)), (11, 15, 22)); d = ImageDraw.Draw(im); d.text((32, 26), 'Stocznia wojskowa Terra Novy', font=f('segoeuib.ttf', 46), fill=(238, 232, 220)); d.text((32, 86), 'Projekt z Blendera, prawdziwa skala i światło, okręty z gry', font=f('segoeui.ttf', 27), fill=(168, 176, 190)); y = gora
     for nr, (p, t, o) in enumerate(P, 1): im.paste(Image.open(p).convert('RGB').resize((szer, wys), Image.LANCZOS), (0, y)); d.text((32, y + wys + 12), f'{nr}. {t}', font=f('segoeuib.ttf', 33), fill=(238, 232, 220)); d.text((32, y + wys + 58), o, font=f('segoeui.ttf', 24), fill=(168, 176, 190)); y += wys + pas
     im.save(WY / f'{nazwa}.jpg', quality=90); print(WY / f'{nazwa}.jpg', im.size)
 
 
-main(*sys.argv[1:2])
+main(*sys.argv[1:3])

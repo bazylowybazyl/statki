@@ -44,9 +44,9 @@ def sterownia_bramy(B):
 def przesmyk(B, sc):
     """Ściany przesmyku: łukowe filary z lampą, między nimi szyny grodzi i rurociągi; próg pod kołnierzem niesie groblę dalej ku kanałowi."""
     p = PRZESMYK / 2
-    for s in (-1, 1):
+    for s in (-1,):
         for t in np.arange(-1.30, 2.0, .36):
-            if abs(t) < .30: continue
+            if abs(t) < .30 or (s > 0 and abs(t) > .1): continue
             b = (GB + TB * t + NB * s * p)[1]
             if not 2.0 < b < 4.45: continue
             n = 19; q = krzywa(np.array([(p + .02, .60), (p - .05, .42), (p - .015, .10), (p - .01, -.20), (p - .06, -.42), (p - .10, -.55), (p - .10, -.62)]), n); C = np.array([g(t, s * w, z) for w, z in q]); T_ = styczne(C); X = np.tile(TB, (n, 1)); V = np.cross(T_, X); V = V * np.sign((V * NB * s).sum(1))[:, None] * -1; B.ksztalt(C, X, V, zaokr([(-.052, -.08), (.052, -.08), (.034, .035), (-.034, .035)], .015, 3)[0], PANC, (PANC, PANC)); W_ = C + V * .0365; B.siec(np.stack([W_ - X * .005, W_ + X * .005], 1), ZLOTA_LINIA)
@@ -56,19 +56,25 @@ def przesmyk(B, sc):
     for t0, t1 in ((-.24, .24),): B.siec(np.array([[g(t, n, z) for t, z in ((t0, -.80), (t0, -.555), (t1, -.555), (t1, -.80))] for n in (-p, p)]), GRANAT_D)
 
 
+def przyczolek(B):
+    """Drugi brzeg bramy: samotny pancerny filar wtopiony w kołnierz. Za nim pokład jest otwarty, więc stację kolei widać zaraz po wylocie."""
+    e = zaokr([(-.50, -.20), (.50, -.20), (.42, .62), (.12, .86), (-.12, .86), (-.42, .62)], [.10, .10, .22, .14, .14, .22], 6)[0]; Z = np.array([-1.5, -.842, -.70, -.30, .20, .52, .64, .68]); k = np.array([1.10, 1.10, 1.02, .97, .95, .92, .84, .66]); c = np.array([0, .30]); P = np.array([[g(t_, .66 + n, z - .02) for t_, n in c + (e - c) * kk] for z, kk in zip(Z, k)]); P = np.concatenate([P, P[:, :1]], 1); B.siec(P, PANC); B.wielokat(P[-1, :-1], GRAFIT_D)
+    for z in (-.42, .02, .40):
+        kk = np.interp(z, Z, k)
+        for d, s, m in ((.05, 1.014, GRANAT_D), (.007, 1.022, ZLOTO)): Q = np.array([[g(t_, .66 + n, z + q - .02) for t_, n in c + (e - c) * kk * s] for q in (-d, d)]); B.siec(np.concatenate([Q, Q[:, :1]], 1), m)
+
+
 def napis(sc, tekst, C, U, V, h, mat, gr=.004, czcionka='bahnschrift.ttf', srodek=True):
     """Znak wojskowy: wypukłe litery na pancerzu."""
     c = bpy.data.curves.new('napis', 'FONT'); c.body = tekst; c.font = bpy.data.fonts.load('C:/Windows/Fonts/' + czcionka, check_existing=True); c.size = h; c.extrude = gr; c.align_x = 'CENTER' if srodek else 'LEFT'; c.align_y = 'CENTER'; c.space_character = 1.12; o = bpy.data.objects.new('napis', c); U, V = norm(np.asarray(U, float)), norm(np.asarray(V, float)); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = U, V, np.cross(U, V), C; o.matrix_world = sc.macierz(M); c.materials.append(sc.mat[mat]); sc.kol.objects.link(o); return o
 
 
 def zbuduj(sc, det=2):
-    B = Bufor(); grzbiet.skorupa(B, lambda b: 7.605 + (4.30 - b), GRZBIET_X[1], lewy=True)
-    for x in np.arange(8.35, 10.4, .46): grzbiet.zebro(B, x)
-    grzbiet.lampy_okapu(B, sc, 8.2, 10.4); grzbiet.dach(B, sc, 8.6, 10.4); k = zaokr(np.vstack([grzbiet.DACH[:, :], [(3.42, -.842)]]), .02, 2)[0]; B.wielokat(np.column_stack([np.full(len(k), GRZBIET_X[1]), k]), PANC); sc.dodaj('grzbiet za bramą', B)
+    B = Bufor(); przyczolek(B); sc.dodaj('przyczółek bramy', B)
     for n, f in (('kołnierz bramy', kolnierz), ('grodzie bramy', grodzie), ('sterownia bramy', sterownia_bramy)): B = Bufor(); f(B); sc.dodaj(n, B)
     B = Bufor(); przesmyk(B, sc); sc.dodaj('przesmyk', B)
     napis(sc, 'KANAŁ', g(-.234, 0, BRAMA_WYS / 2 + .168), -NB, TB * .055 + ZB * .070, .072, ZLOTA_LINIA, .004)
-    for zn in (-1, 1): p = GB + NB * zn * 1.02; import_basen().wieza(sc, p[0], p[1], .60, .30)
+    p = GB + NB * .98; import_basen().wieza(sc, p[0], p[1], .74, .34); p = GB - NB * 1.10; import_basen().wieza(sc, p[0], p[1], .74, .34)
     for s in (-1, 1): sc.plama(g(-.62, s * .55, .72), g(-.2, s * .30, .35) - g(-.62, s * .55, .72), .5, .10, .10, (1.0, .93, .84), 1.2)
 
 

@@ -4,7 +4,7 @@ import numpy as np
 import warsztat                                                     # noqa: F401
 from bryly import Bufor, krzywa, norm, styczne, zaokr, gladko, PI
 from miary import *
-from scena import belka, walec, superelipsa, wyciag, tarcza, barierka
+from scena import belka, walec, superelipsa, wyciag, tarcza, barierka, lico
 import modele
 import okrety
 import sprzet
@@ -128,7 +128,10 @@ def kaptur(B):
         q = np.array([(-6.50, .295), (-6.62, .368), (-6.78, .405), (-6.98, .405), (-7.26, .338), (-7.50, .218), (-7.69, .03)]); C = krzywa(np.column_stack([q[:, 0], np.full(7, bb), q[:, 1]]), 26); T_ = styczne(C); Y = np.array([0, 1.0, 0]); V = np.cross(T_, Y); V = V * np.sign(V[:, 2:] + 1e-9); B.ksztalt(C, np.tile(Y, (26, 1)), V, [(-.034, -.03), (-.026, .010), (.026, .010), (.034, -.03)], PANC_S, (PANC_S, PANC_S)); B.siec(np.stack([C + V * .0112 - Y * .003, C + V * .0112 + Y * .003], 1), ZLOTO_S)
         for j in range(5): x = -6.80 - j * .034; B.pudlo((x - .010, bb + .055, .380), (x + .010, bb + .175, .394), GRAFIT_S)
     # trzon pod gniazdami, widoczny z boku od kosmosu
-    zb = zaokr([(-7.55, DNO), (-7.55, -.50), (-6.62, -.115), (-6.02, -.115), (-6.10, DNO)], [.02, .10, .05, .01, .01], 5)[0]; B.wielokat(np.column_stack([zb[:, 0], np.full(len(zb), b1), zb[:, 1]]), PANC)
+    for x in np.arange(-7.35, -6.2, .23):                                                                            # pancerne pilastry i lampy na czole od kosmosu
+        zt = np.interp(x, [-7.55, -6.62, -6.02], [-.50, -.13, -.13]) - .05; belka(B, (x, b1 + .012, DNO), (x, b1 + .012, zt), .070, .050, PANC_S, (0, 1.0, 0)); B.pudlo((x - .004, b1 + .036, DNO + .1), (x + .004, b1 + .040, zt - .06), ZLOTA_LINIA)
+    for z in (-1.18, -.86): B.pudlo((-7.52, b1 - .01, z - .035), (-6.08, b1 + .022, z + .035), GRANAT_D)
+    zb = zaokr([(-7.55, DNO), (-7.55, -.50), (-6.62, -.115), (-6.02, -.115), (-6.10, DNO)], [.02, .10, .05, .01, .01], 5)[0]; lico(B, np.column_stack([zb[:, 0], np.full(len(zb), b1), zb[:, 1]]), PANC)
 
 
 def wieza_kontroli(B, x, b):
@@ -155,13 +158,13 @@ def obsluga_gracza(sc):
         for z in (zs, .076):
             for k in range(6): X, Y, Z = sprzet.osie((0, -zn, 0)); sprzet.kosc(sc, 'szyna', g(-.26 + k * L, zn * (sz if z == zs else GN_SZER / 2 - .002), z), X, Y, Z, K)
         for dx in (-.040, .047): y, lo, hi = brzeg_burty('velox', dx); sprzet.uchwyt(sc, g(dx, zn * sz, zs), (0, -zn, 0), sz - y, lo, hi, K, Kh)
-        sprzet.ramie(sc, g(.105 if zn > 0 else -.125, zn * (GN_SZER / 2 - .002), .076), (0, -zn, 0), g(.085 if zn > 0 else -.155, zn * .062, .052), (0, 0, 1.0), K, .16, 7.0, 'palnik')
+        sprzet.ramie(sc, g(.112 if zn > 0 else .020, zn * (GN_SZER / 2 - .002), .076), (0, -zn, 0), g(.088 if zn > 0 else -.006, zn * .058, .052), (0, 0, 1.0), K, .16, 7.0, 'palnik')
     B = Bufor()
     y, lo, hi = brzeg_burty('velox', -.066); cel = g(-.066, -(y - .001), (lo + hi) / 2 + .001); q, os, C3 = sprzet.ramie(sc, g(-.100, -sz, zs), (0, 1.0, 0), cel, (0, -1.0, .10), K, .12, 14.0, 'zlacze')      # paliwo
     s = q + os * .017 * .12 + C3 * .058 * .12; sprzet.waz(B, [s, s + [-.010, -.006, .016], g(-.112, -.098, .006), g(-.122, -.128, -.020), g(-.124, -.152, -.026)], .0024, GUMA, 9); sprzet.waz(B, [s + [.002, 0, 0], s + [-.004, -.010, .012], g(-.104, -.100, -.001), g(-.113, -.128, -.024), g(-.115, -.152, -.030)], .0014, MIEDZ_S, 7)
-    # zasilanie z szyn pod łukami: wózek, opuszczana głowica i trzy przewody do gniazda w grzbiecie
-    z = .112 + .10 * (1 - (.060 / .184) ** 2.35) - .016; B.pudlo(g(-.052, -.068, z - .013) , g(-.024, .068, z - .005), GRANAT_M); B.pudlo(g(-.048, -.013, z - .030), g(-.028, .013, z - .013), PANC_M); walec(B, g(-.038, 0, z - .030), g(-.038, 0, .062), .0034, STAL_M, 16, .0010, .002, ZLOTO_S); walec(B, g(-.038, 0, .066), g(-.038, 0, .040), .0060, PANC_M, 24, .0010, .0022, ZLOTO_S)
-    for a in (0, 2.1, 4.2): c, s_ = np.cos(a) * .006, np.sin(a) * .006; sprzet.waz(B, [g(-.038 + c, s_, z - .028), g(-.038 + c * 2.4, s_ * 2.4, z - .060), g(-.038 + c * 2.2, s_ * 2.2, .078), g(-.038 + c * .7, s_ * .7, .056)], .0010, GUMA, 0, 8, 24)
+    # zasilanie z szyny pod łukami: wózek z boku osi, żeby nie zasłaniał wylotu, i trzy przewody do gniazda w grzbiecie
+    z = .112 + .10 * (1 - (.060 / .184) ** 2.35) - .016; B.pudlo(g(-.052, -.074, z - .013), g(-.024, -.046, z - .005), GRANAT_M); B.pudlo(g(-.047, -.069, z - .028), g(-.029, -.051, z - .013), PANC_M); walec(B, g(-.038, -.060, z - .028), g(-.038, -.060, z - .044), .0045, PANC_M, 20, .0009, .002, ZLOTO_S); walec(B, g(-.038, -.004, .044), g(-.038, -.002, .034), .0046, PANC_M, 24, .0010, .0020, ZLOTO_S)
+    for k in (-1, 0, 1): sprzet.waz(B, [g(-.038 + k * .0028, -.060, z - .042), g(-.039 + k * .0040, -.057, z - .085), g(-.038 + k * .0036, -.030, .062), g(-.038 + k * .0022, -.006, .044)], .0011, GUMA, 5 if k == 0 else 0, 8, 30)
     # trap: kryty, przesuwny, od galerii górnej do włazu na burcie
     y, lo, hi = brzeg_burty('velox', .012); A, E = g(.016, GAL - .002, D1 + .0002), g(.012, y - .0015, hi + .0005); T_ = norm(E - A); U = norm(np.cross((0, 0, 1.0), T_)); V = np.cross(T_, U); d = np.linalg.norm(E - A)
     for t0, t1, k in ((-.02, .42, 1.0), (.36, .74, .88), (.68, 1.0, .77)):
@@ -197,13 +200,15 @@ def zbuduj(sc, det=2, gracz=True):
         sc.postaw('palec', lambda: palec(False), _w_gniezdzie(sc, i, 0, -POL))
     sc.postaw('palec otwarty', lambda: palec(True), _w_gniezdzie(sc, 0, 0, POL)); a = Bufor(); kaptur(a); wieza_kontroli(a, -7.02, 5.02); sc.dodaj('kaptur pirsu', a)
     if gracz: sc.okret('velox', X_GRACZA, B_GRACZA, 0, 0, silniki=.02); obsluga_gracza(sc); zycie(sc)
-    else: pass
+    for i in range(n):                                                                                             # myśliwce na progach hangarów pod gniazdami
+        for k, w in enumerate((-.145, 0, .145)):
+            for u, dw in ((-.012, -.020), (-.040, .020))[:1 + (i + k) % 2]: sc.siatka(okrety.czesc_glb('mysliwiec', False), okrety.rama(WYLOT + u, B_GNIAZD[i] + w + dw, -.435 - .034, 0, .001))
     for i, o, dx in ((1, 'niszczyciel', -.02), (3, 'velox', 0), (4, 'niszczyciel', -.03)): sc.okret(o, X_GRACZA + dx, B_GNIAZD[i], 0, 0, silniki=0)
     # światła robocze: przy lampach w łukach, pod galerią i we wnękach
     for i in range(n):
         if det < 2 and i: continue
         k = 1.0 if i == 0 else .8
-        for u in (-.335, -.225, -.115, -.005): sc.plama((WYLOT + u, B_GNIAZD[i], .195), (0, 0, -1), 11e-3 * k * .10, .02, .12, (1.0, .93, .82), 2.4)
+        for u in (-.335, -.225, -.115, -.005): sc.plama((WYLOT + u, B_GNIAZD[i], .195), (0, 0, -1), 2.0e-3 * k, .02, .12, (1.0, .93, .82), 2.4)
         for zn in (-1, 1):
             if zn > 0 and i == 0: continue
-            sc.plama((WYLOT - .22, B_GNIAZD[i] + zn * (GN_SZER / 2 + .016), D1 - .009), (0, -zn * .25, -1), 1.6e-3 * k * .25, .34, .006, (1.0, .82, .60), 2.8)
+            sc.plama((WYLOT - .22, B_GNIAZD[i] + zn * (GN_SZER / 2 + .016), D1 - .009), (0, -zn * .25, -1), 7e-4 * k, .34, .006, (1.0, .82, .60), 2.8)

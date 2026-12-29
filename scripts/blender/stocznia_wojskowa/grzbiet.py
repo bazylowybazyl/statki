@@ -3,7 +3,7 @@ import numpy as np
 import warsztat                                                     # noqa: F401
 from bryly import Bufor, krzywa, norm, styczne, zaokr, gladko, PI
 from miary import *
-from scena import belka, walec, superelipsa, wyciag, tarcza, barierka
+from scena import belka, walec, superelipsa, wyciag, tarcza, barierka, lico
 import okrety
 import sprzet
 from tworzywa_w import *
@@ -20,12 +20,15 @@ def _pas(B, pr, mat, x0, x1, n, zam=None):
     p = np.asarray(pr, float); a = np.full(len(p), x0) if np.isscalar(x0) else x0(p[:, 0]); c = np.full(len(p), x1) if np.isscalar(x1) else x1(p[:, 0]); t = np.linspace(0, 1, n)[:, None]; X = a * (1 - t) + c * t; P = np.stack([X, np.broadcast_to(p[:, 0], X.shape), np.broadcast_to(p[:, 1], X.shape)], -1); B.siec(P, mat, odwroc=True); return P
 
 
+koniec_dolu = lambda d: float(d[-1][0] + d[-1][1] - 1.95)              # czoło leży na płaszczyźnie skosu, także w narożniku pod kanałem
+
+
 def skorupa(B, x0, x1, lewy=False, prawy=False):
     """Okap z dachem, ściana w głębi i nabrzeże. lewy / prawy: ten koniec jest skosem przesmyku i dostaje pancerne czoło."""
     S, bok = zaokr(DACH, [.02, .10, .20, .25, .25, .2, .12, .05, .04, .03, .02, 0], 4); md = np.array([PANC, PANC, GRANAT_D, GRANAT_D, PANC, PANC, PANC, PANC, PANC, PANC_C, GRAFIT_D, GRAFIT_D])[bok][:-1]; g = _pas(B, S, md, x0, x1, 60); N, bk = zaokr(NABRZEZE, [0, .03, .05, .06, .06, .05, .06, 0], 4); mn = np.array([POSADZKA_S, PANC, PANC, PANC, PANC, GRANAT_D, SCIANA, SCIANA])[bk][:-1]; d = _pas(B, N, mn, x0, x1, 60); _pas(B, [(TYL, STROP), (TYL, NAB)], SCIANA, x0, x1, 12)
     for b, z, h, m in ((4.482, .405, .022, ZLOTA_LINIA), (4.553, NAB - .158, .014, TURKUS_LINIA)): _pas(B, [(b, z), (b, z + h)], m, x0, x1, 4)
     for i, k in ((0, lewy), (-1, prawy)):
-        if k: B.wielokat(np.vstack([g[i], [[g[i][-1][0], TYL, NAB]], d[i], [[d[i][-1][0], 1.95, DNO]]]), PANC)
+        if k: lico(B, np.vstack([g[i][:-1], [g[i][-1]], d[i], [[koniec_dolu(d[i]), 1.95, DNO]]]), PANC)
 
 
 def zebro(B, x):

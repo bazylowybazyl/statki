@@ -9,7 +9,7 @@ from scena import belka, walec, superelipsa, wyciag, tarcza
 import modele
 from tworzywa_w import *
 
-Y0, Y1 = -9.6, 10.8                                         # odcinek, na którym bok od kosmosu należy do stoczni
+Y0, Y1 = -9.6, 8.6                                         # odcinek, na którym bok od kosmosu należy do stoczni
 
 
 def koryto(B, x0, x1):
@@ -46,9 +46,11 @@ def stacja(sc):
     M = np.eye(4); M[:3, :3] *= .001; L = .946
     for k in range(4): M[:3, 3] = (STACJA + (k - 1.5) * L, 0, 0); sc.z_gry('hala', M.copy())
     M[:3, 3] = (STACJA - 2 * L - .02, 0, 0); sc.z_gry('hala-czolo', M.copy()); Q = M.copy(); Q[:3, :3] = np.diag([-1.0, 1.0, 1.0]) * .001; Q[:3, 3] = (STACJA + 2 * L + .02, 0, 0); sc.z_gry('hala-czolo', Q)
-    B = Bufor(); x0, x1 = STACJA - 3.2, STACJA + 3.2; B.siec([[(x, 1.96, WIERZCH_PORTU + .004), (x, 4.15, WIERZCH_PORTU + .004)] for x in np.linspace(x0, x1, 12)], POSADZKA, odwroc=True)
+    B = Bufor(); x0, x1 = STACJA - 1.6, STACJA + 3.2; B.siec([[(x, 1.96, WIERZCH_PORTU + .004), (x, 4.15, WIERZCH_PORTU + .004)] for x in np.linspace(x0, x1, 12)], POSADZKA, odwroc=True)
     for b in (2.35, 3.85): B.siec([[(x, b - .012, WIERZCH_PORTU + .007), (x, b + .012, WIERZCH_PORTU + .007)] for x in (x0, x1)], TURKUS_LINIA)
-    for k in range(9): x = x0 + .5 + k * .66; [B.siec(np.array([[(x + .10, 3.1, WIERZCH_PORTU + .008), (x + .05, 3.1, WIERZCH_PORTU + .008)], [(x, 3.1 + s * .16, WIERZCH_PORTU + .008), (x - .05, 3.1 + s * .16, WIERZCH_PORTU + .008)]]), TURKUS_LINIA) for s in (-1, 1)]
+    for k in range(7): x = x0 + .5 + k * .66; [B.siec(np.array([[(x + .10, 3.1, WIERZCH_PORTU + .008), (x + .05, 3.1, WIERZCH_PORTU + .008)], [(x, 3.1 + s * .16, WIERZCH_PORTU + .008), (x - .05, 3.1 + s * .16, WIERZCH_PORTU + .008)]]), TURKUS_LINIA) for s in (-1, 1)]
+    for x in np.arange(STACJA - 1.4, STACJA + 3.0, 1.1):                                                    # niskie maszty przy pasie, każdy z dwiema oprawami
+        walec(B, (x, 2.12, WIERZCH_PORTU), (x, 2.12, -.42), .020, PANC, 12, r1=.010); belka(B, (x, 2.08, -.425), (x, 2.34, -.415), .022, .016, GRAFIT_D); B.pudlo((x - .012, 2.20, -.434), (x + .012, 2.34, -.428), ROBOCZA); sc.plama((x, 2.30, -.44), (0, .55, -1), .42, .10, .10, (1.0, .90, .74), 2.7)
     sc.dodaj('pas wsiadania', B)
     import brama
     brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004)
@@ -94,7 +96,7 @@ def zaplecze(B, sc):
         B.pudlo((x - .14, 8.05, WIERZCH_PORTU), (x + .14, 8.75, WIERZCH_PORTU + .05), ZOLTY)
     # opaski krawędzi basenu na obu końcach
     for x, zn, b0 in ((-7.62, 1, 6.75), (7.80, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
-    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 10.8, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU), (x, e_, WIERZCH_PORTU)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
+    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU), (x, e_, WIERZCH_PORTU)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
 
 
 def zbuduj(sc, det=2, zasieg=60, od=1.5, do=30.0):

@@ -1,5 +1,5 @@
 # RENDERY STOCZNI WOJSKOWEJ (Cycles, wspólna blokada karty, jedna scena na proces):
-#   blender -b --factory-startup --python-exit-code 1 --python scripts/blender/stocznia_wojskowa/render.py -- kadr=1 [szer=960] [probki=48] [dopisek=_a] [oko=x,b,z cel=x,b,z fov=50] [czesci=pochylnia,pirs]
+#   blender -b -t 6 --factory-startup --python-exit-code 1 --python scripts/blender/stocznia_wojskowa/render.py -- kadr=1 [szer=960] [probki=48] [dopisek=_a] [oko=x,b,z cel=x,b,z fov=50] [czesci=pochylnia,pirs]
 # Wcześniej: `node scripts/blender/stocznia_wojskowa/dekoduj.mjs` i `python scripts/blender/stocznia_wojskowa/wregi.py`. Wynik: <repo>/.tmp/stocznia-wojskowa/<kadr><dopisek>.png.
 import json
 import sys
@@ -18,12 +18,13 @@ from miary import S0
 from scena import Scena
 
 arg = dict(a.split('=', 1) for a in sys.argv[sys.argv.index('--') + 1:]); SZER = int(arg.get('szer', 960)); WYS = round(SZER * 9 / 16); niebo.MAPY = GRA / 'public/assets/planety/solar/earth'
+_kula = niebo._kula; niebo._kula = lambda nazwa, r, n, m: _kula(nazwa, r, n // 2, m // 2)      # cztery razy mniej trójkątów kuli: krawędź tarczy odbiega o 60 m, a scena jest o 1 GB lżejsza
 def log(*a): print(f'[stocznia {time.time() - T0:6.1f} s]', *a, flush=True)
 
 
 class Miejsce(MiejsceBudowy):
-    """Ta sama kolejka co scena ringu, tylko scena stoczni jest mniejsza (zmierzone 3,2 GB w pamięci i 7 GB zadeklarowane), więc prosi o mniej (rezerwa na rosnącą grę zostaje)."""
-    def _pamiec(self): super()._pamiec(fiz=3.2, razem=7.0)
+    """Ta sama kolejka co scena ringu, tylko scena stoczni jest mniejsza (zmierzone 2,5 GB w pamięci i 5,4 GB zadeklarowane), więc prosi o mniej (rezerwa na rosnącą grę zostaje)."""
+    def _pamiec(self): super()._pamiec(fiz=2.8, razem=6.0)
 
 
 def szczyt():
