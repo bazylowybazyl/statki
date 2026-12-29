@@ -38,21 +38,29 @@ function obwiednia({ C }, I, od, ile, pol) {
 
 /** Drzewo pudeł nad trójkątami modelu, do promieni. Zwraca `traf(p, d, dal)`: numer pierwszego trójkąta zwróconego do promienia albo −1. */
 export function promienie(pol, I) {
-  const n = I.length / 3, kol = Uint32Array.from({ length: n }, (_, i) => i), sr = new Float32Array(3 * n), wezly = []; for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) sr[3 * t + k] = pol[3 * I[3 * t] + k] + pol[3 * I[3 * t + 1] + k] + pol[3 * I[3 * t + 2] + k];
+  const n = I.length / 3, kol = Uint32Array.from({ length: n }, (_, i) => i), sr = new Float32Array(3 * n), T = new Float64Array(9 * n);      // T: róg A i dwie krawędzie, w kolejności `kol`
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) sr[3 * t + k] = pol[3 * I[3 * t] + k] + pol[3 * I[3 * t + 1] + k] + pol[3 * I[3 * t + 2] + k];
+  // Węzeł: pudło 6 liczb; `opis` — [pierwszy trójkąt, ile] w liściu albo [lewy, −prawy] w gałęzi.
+  const pudla = [], opis = [];
   const buduj = (od, ile) => {
-    const w = { lo: [1e30, 1e30, 1e30], hi: [-1e30, -1e30, -1e30], od, ile, a: -1, b: -1 }, nr = wezly.push(w) - 1; for (let i = od; i < od + ile; i++) for (let j = 0; j < 3; j++) { const v = 3 * I[3 * kol[i] + j]; for (let k = 0; k < 3; k++) { if (pol[v + k] < w.lo[k]) w.lo[k] = pol[v + k]; if (pol[v + k] > w.hi[k]) w.hi[k] = pol[v + k]; } }
-    if (ile > 6) { let os = 0; for (let k = 1; k < 3; k++) if (w.hi[k] - w.lo[k] > w.hi[os] - w.lo[os]) os = k; kol.subarray(od, od + ile).sort((x, y) => sr[3 * x + os] - sr[3 * y + os]); const p = ile >> 1; w.a = buduj(od, p); w.b = buduj(od + p, ile - p); w.ile = 0; } return nr;
+    const nr = opis.length / 2, o = 6 * nr; pudla.push(1e30, 1e30, 1e30, -1e30, -1e30, -1e30); opis.push(od, ile);
+    for (let i = od; i < od + ile; i++) for (let j = 0; j < 3; j++) { const v = 3 * I[3 * kol[i] + j]; for (let k = 0; k < 3; k++) { const x = pol[v + k]; if (x < pudla[o + k]) pudla[o + k] = x; if (x > pudla[o + 3 + k]) pudla[o + 3 + k] = x; } }
+    if (ile > 6) { let os = 0; for (let k = 1; k < 3; k++) if (pudla[o + 3 + k] - pudla[o + k] > pudla[o + 3 + os] - pudla[o + os]) os = k; kol.subarray(od, od + ile).sort((x, y) => sr[3 * x + os] - sr[3 * y + os]); const p = ile >> 1, a = buduj(od, p), b = buduj(od + p, ile - p); opis[2 * nr] = a; opis[2 * nr + 1] = -b; }
+    return nr;
   };
-  if (n) buduj(0, n); const stos = [];
+  if (n) buduj(0, n);
+  for (let i = 0; i < n; i++) { const t = 3 * kol[i], a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; for (let k = 0; k < 3; k++) { T[9 * i + k] = pol[a + k]; T[9 * i + 3 + k] = pol[b + k] - pol[a + k]; T[9 * i + 6 + k] = pol[c + k] - pol[a + k]; } }
+  const B = Float64Array.from(pudla), W = Int32Array.from(opis), stos = new Int32Array(128);
   return (p, d, dal) => {
-    let naj = dal, kto = -1; stos.length = 0; if (n) stos.push(0);
-    while (stos.length) {
-      const w = wezly[stos.pop()]; let t0 = 0, t1 = naj; for (let k = 0; k < 3 && t0 <= t1; k++) { if (Math.abs(d[k]) < 1e-9) { if (p[k] < w.lo[k] || p[k] > w.hi[k]) t0 = Infinity; continue; } const x = (w.lo[k] - p[k]) / d[k], y = (w.hi[k] - p[k]) / d[k]; t0 = Math.max(t0, Math.min(x, y)); t1 = Math.min(t1, Math.max(x, y)); } if (t0 > t1) continue;
-      if (!w.ile) { stos.push(w.a, w.b); continue; }
-      for (let i = w.od; i < w.od + w.ile; i++) {
-        const t = kol[i], [A, B, C] = [0, 1, 2].map((k) => 3 * I[3 * t + k]), e1 = [0, 1, 2].map((k) => pol[B + k] - pol[A + k]), e2 = [0, 1, 2].map((k) => pol[C + k] - pol[A + k]), h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]], D = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2]; if (D < 1e-9) continue;      // tylko przód ściany
-        const s = [0, 1, 2].map((k) => p[k] - pol[A + k]), u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / D; if (u < 0 || u > 1) continue; const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / D; if (v < 0 || u + v > 1) continue;
-        const l = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / D; if (l > 0 && l < naj) { naj = l; kto = t; }
+    const px = p[0], py = p[1], pz = p[2], dx = d[0], dy = d[1], dz = d[2]; let naj = dal, kto = -1, st = 0; if (n) stos[st++] = 0;
+    while (st) {
+      const nr = stos[--st], o = 6 * nr; let t0 = 0, t1 = naj, mija = false;
+      for (let k = 0; k < 3; k++) { const pk = k === 0 ? px : k === 1 ? py : pz, dk = k === 0 ? dx : k === 1 ? dy : dz; if (dk < 1e-9 && dk > -1e-9) { if (pk < B[o + k] || pk > B[o + 3 + k]) { mija = true; break; } continue; } const x = (B[o + k] - pk) / dk, y = (B[o + 3 + k] - pk) / dk; if (x < y) { if (x > t0) t0 = x; if (y < t1) t1 = y; } else { if (y > t0) t0 = y; if (x < t1) t1 = x; } if (t0 > t1) { mija = true; break; } }
+      if (mija) continue; const a = W[2 * nr], b = W[2 * nr + 1]; if (b < 0) { stos[st++] = a; stos[st++] = -b; continue; }
+      for (let i = a; i < a + b; i++) {
+        const q = 9 * i, e1x = T[q + 3], e1y = T[q + 4], e1z = T[q + 5], e2x = T[q + 6], e2y = T[q + 7], e2z = T[q + 8], hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x, D = e1x * hx + e1y * hy + e1z * hz; if (D < 1e-9) continue;
+        const sx = px - T[q], sy = py - T[q + 1], sz = pz - T[q + 2], u = (sx * hx + sy * hy + sz * hz) / D; if (u < 0 || u > 1) continue; const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (dx * qx + dy * qy + dz * qz) / D; if (v < 0 || u + v > 1) continue;
+        const l = (e2x * qx + e2y * qy + e2z * qz) / D; if (l > 0 && l < naj) { naj = l; kto = kol[i]; }
       }
     }
     return kto;
@@ -148,12 +156,13 @@ export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = nu
   // Cienkie listwy osobno: przy wspólnym błędzie znikałyby całe, a to one rysują piętra.
   const zwykle = [], cienkie = []; for (let t = 0; t < I0.length; t += 3) (delikatne?.[I0[t]] ? cienkie : zwykle).push(I0[t], I0[t + 1], I0[t + 2]);
   const C0 = [Uint32Array.from(zwykle), Uint32Array.from(cienkie)], uprosc = (I, e) => (I.length ? mo.S.simplifyWithAttributes(I, miara, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], stale, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0] : I);
-  const bylo = cienkie.length ? widokDrobnych(miara, I0, delikatne) : 0;
+  // Straż promieniami tylko tam, gdzie błąd dochodzi do 10 cm: gęsty model z bliska ma go kilka razy mniejszy, a promienie kosztują tam najwięcej.
+  const straz = cienkie.length > 0 && Math.min(do_, 60) > 0.1, bylo = straz ? widokDrobnych(miara, I0, delikatne) : 0;
   for (let e = Math.max(pierwszy, od * krok); e < Math.min(do_, srednia ? daleka : 60) && trojkatow(poziomy.at(-1).I) > TROJKATY; e *= krok) {
     const y = uprosc(C0[1], e * ulga); let I = null;
     for (const lagodniej of [1, 0.5, 0.25, 0.1]) {
       const x = uprosc(C0[0], e * lagodniej); if (zwykle.length && !x.length) continue;      // same listwy bez ściany
-      const J = new Uint32Array(x.length + y.length); J.set(x); J.set(y, x.length); if (!cienkie.length || takSamo(bylo, widokDrobnych(miara, J, delikatne))) { I = J; break; }
+      const J = new Uint32Array(x.length + y.length); J.set(x); J.set(y, x.length); if (!straz || takSamo(bylo, widokDrobnych(miara, J, delikatne))) { I = J; break; }
     }
     if (!I) continue;
     if (I.length && I.length < poziomy.at(-1).I.length * zysk) poziomy.push({ blad: e, I });
