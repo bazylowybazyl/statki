@@ -5,7 +5,7 @@ export async function naStronie() {
   const { modulPlanety } = await import('/src/gra/planeta21/modul.js');
   const { kwaternionBazy, zastosujKadr } = await import('/src/gra/kamera.js');
   const oryginal = modulPlanety.poKamerze;
-  let kadr = null, ctx;
+  let kadr = null, ctx, ostatniNear = 0;
   modulPlanety.poKamerze = function (gra, t) {
     ctx = gra;
     oryginal.call(this, gra, t);
@@ -21,6 +21,11 @@ export async function naStronie() {
     c.pxNaJednostke = c.zoom = c.viewH / (2 * d * Math.tan(c.fov * Math.PI / 360));
     kwaternionBazy(c, c.quaternion);
     zastosujKadr(c, null, gra.kule);
+    // Bliska płaszczyzna to jedna dziesiąta odległości celu, czyli ponad 100 m: nisko nad gruntem i przy ścianach wycinała pierwszy plan. Ta sama zasada co w kamerze czynności, z mniejszym progiem dla kadrów z ulicy.
+    const W = kam.czyn?.we, nad = W?.grunt ? W.grunt(oko[0], oko[1], oko[2]) : Infinity, sciana = W?.wolne ? W.wolne(oko[0] - u.X, oko[1] - u.Y, oko[2]) : Infinity;
+    if (nad < 5 * c.near) c.near = Math.max(4, nad * .2);
+    if (sciana * .8 < c.near) c.near = Math.max(4, sciana * .8);
+    ostatniNear = c.near;
   };
   // Headless bez VSync nie może wyprzedzić GPU o dziesiątki klatek.
   const q = C.renderer.backend.device.queue, raf = requestAnimationFrame.bind(window), konce = [];
@@ -127,7 +132,7 @@ export async function naStronie() {
     if(id==='c')opis.polozenie=window.__polozenie();
     opis.lad=h.ringSzeroki?.stan();
     const stat=h.stats(), oko=stat.kamera.pozycja;
-    return {...opis,oko:[oko[0]-s.x,oko[1]-s.y,oko[2]],przod:kam.cam.przod.slice(),sync:stat.pipelineSync};
+    return {...opis,near:+ostatniNear.toFixed(1),oko:[oko[0]-s.x,oko[1]-s.y,oko[2]],przod:kam.cam.przod.slice(),sync:stat.pipelineSync};
   };
   window.__zmierzKadr = async n => {
     // Pomiary wyłącznie na klatkach gry, przed odczytem PNG. To te same odstępy co pod P.
