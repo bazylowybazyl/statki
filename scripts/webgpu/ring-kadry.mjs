@@ -25,6 +25,7 @@ export async function naStronie() {
     const W = kam.czyn?.we, nad = W?.grunt ? W.grunt(oko[0], oko[1], oko[2]) : Infinity, sciana = W?.wolne ? W.wolne(oko[0] - u.X, oko[1] - u.Y, oko[2]) : Infinity;
     if (nad < 5 * c.near) c.near = Math.max(4, nad * .2);
     if (sciana * .8 < c.near) c.near = Math.max(4, sciana * .8);
+    if (kadr.near) c.near = kadr.near;      // taras miasta leży wysoko nad lądem, od którego gra liczy wysokość
     ostatniNear = c.near;
   };
   // Headless bez VSync nie może wyprzedzić GPU o dziesiątki klatek.
@@ -91,7 +92,7 @@ export async function naStronie() {
       if(typeof id==='object' && !id.oko) {
         const k=(id.kurs||0)*rad,p=(id.kat||0)*rad;
         widok(id.s*1000,-6000-id.nad,-150000+id.d*1000,Math.cos(k)*Math.cos(p),-Math.sin(p),-Math.sin(k)*Math.cos(p),[0,-1,0],id.odl||1100);
-        kadr.fov=id.fov;
+        kadr.fov=id.fov; kadr.near=id.near;
       }
       if(id==='d') widok(1100000,-11200,-75000,1,.43,0,[0,-1,0],1100);
       if(id==='e') widok(2060000,-1500,-166000,0,1,.4,[0,0,-1],1100);

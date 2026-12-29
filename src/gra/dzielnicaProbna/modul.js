@@ -56,7 +56,7 @@ const mb = (t) => { const o = t.image, b = t.isCompressedTexture ? t.mipmaps.red
 
 /** Ściany stopni: po jednym nieruchomym modelu na stopień, tym samym materiałem co meble. Krzywizna obręczy siedzi w wierzchołkach. */
 function scianyStopni(lista, O2, M) {
-  const S = scalModele(lista.map(({ nazwa, geo, z }) => { const p = O2.tablica(geo.attributes.position.array, z); for (let i = 2; i < p.length; i += 3) p[i] -= z + O2.dz; return { nazwa, geo }; })), R = utworzRysunek(S, lista.length, M.mebel, null, 'Próbna dzielnica: ściany stopni'); R.zacznij(); for (const { nazwa } of lista) R.licznik[R.nr.get(nazwa)]++; R.rozloz();
+  const S = scalModele(lista.map(({ nazwa, geo, z }) => { const p = O2.tablica(geo.attributes.position.array, z); for (let i = 2; i < p.length; i += 3) p[i] -= z + O2.dz; return { nazwa, geo }; })), R = utworzRysunek(S, lista.length, M.mur, null, 'Próbna dzielnica: ściany stopni'); R.zacznij(); for (const { nazwa } of lista) R.licznik[R.nr.get(nazwa)]++; R.rozloz();
   lista.forEach(({ nazwa, z }) => R.dane.set([0, 0, 1, 0, .5, 0, 1, z + O2.dz, 0, 0, 0, 3], R.miejsce(R.nr.get(nazwa)))); R.koniec(true); return { siatki: R.siatki, bajty: S.bajty, wspolne: [...Object.values(S.atrybuty), S.indeks] };
 }
 
@@ -91,7 +91,7 @@ export async function wepnijDzielnice(ctx, lad, miasto, { D, T, modele, grupy, z
   const dane = { domow: domy.length, modeli: modele.size, naTarasach: domyT.length, propow: propy.length, drzew: drzewaL.length, czasy, mb: waga, swiatlo: { blokow: S.blokow, zrodel: S.zrodel, brakMiejsca: S.brakMiejsca, kroki: S.kroki } }; modele.clear(); grupy.clear(); partie.clear();
   const stale = [...(puleSzyb ? [...Object.values(puleSzyb.atrybuty), puleSzyb.indeks] : []), ...meble.wspolne, ...(sciany?.wspolne ?? []), ...O.ulice.flatMap((m) => [...Object.values(m.geometry.attributes), m.geometry.index])]; let kopie = true, nr = 0;
   return { obraz: O, stan: () => ({ widac, domy: { ...DM.stan }, meble: { ...meble.stan }, drzewa: drzewa.stan(), ...dane }), pokaz: (wl) => O.pokaz(wl),
-    /** Tylko narzędzie: próby wyglądu i kosztu w jednej sesji. `o` — { okna, ziemia, pole, sale (mnożniki), biura — część zapalonych sal, pelny [m], swieci: { mieszkaniowa, biurowa }, bez: część do schowania }. */
+    /** Tylko narzędzie: próby wyglądu i kosztu w jednej sesji. `o` — { okna, ziemia, pole, sale, mury (mnożniki), biura — część zapalonych sal, pelny [m], swieci: { mieszkaniowa, biurowa }, bez: część do schowania }. */
     proba(o) { for (const k of Object.keys(M.moc)) if (o[k] !== undefined) M.moc[k].value = o[k]; if (o.pelny !== undefined) DOMY.pelny = o.pelny; if (o.swieci) DM.swieci({ ...DOMY.swieci, ...o.swieci }); if ('bez' in o) O.bezCzesci(o.bez); DM.odNowa(); return { okna: M.moc.okna.value, ziemia: M.moc.ziemia.value, pole: M.moc.pole.value, pelny: DOMY.pelny }; },
     klatka(cam, czasGry) {
       widac = O.ustaw(cam); ustawCzasTn(czasGry % 7200); drzewa.czas(czasGry % 3600);
