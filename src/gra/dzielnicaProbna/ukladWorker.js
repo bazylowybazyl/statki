@@ -9,7 +9,7 @@ function bezNeonow(k) { const p = k.pow; for (let i = 0; i < p.length; i += 4) i
 
 self.onmessage = ({ data }) => {
   try {
-    const D = ukladDzielnicy(data), grunt = D.kawalki.map(bezNeonow).flatMap((k) => spakujGrunt(k));
+    const D = ukladDzielnicy(data), grunt = D.kawalki.map(bezNeonow).flatMap((k) => spakujGrunt(k, 500, K.kraweznik));
     self.postMessage({ domy: D.domy, propy: D.propy, drzewa: D.drzewa, grunt, uwagi: D.uwagi, czasy: D.czasy }, grunt.flatMap((g) => [g.p.buffer, g.n.buffer, g.pow.buffer, g.noc.buffer, g.idx.buffer]));
   } catch (e) { self.postMessage({ blad: String(e?.stack || e) }); }
 };

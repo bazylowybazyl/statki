@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { Core3D } from '../../3d/core3d.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
-import { oddajKopieCpu, zwolnijAtrybut } from '../../3d/tsl/kopiaCpu.js';
+import { zwolnijAtrybut } from '../../3d/tsl/kopiaCpu.js';
 import { SRODEK, ustawProbe } from '../../game/dzielnicaProbna/miejsce.js';
 import { LICO } from '../../game/ringSzeroki/wymiary.js';
 import { RODZAJE } from '../../game/cityPlan/grunt/przekroje.js';
@@ -16,7 +16,7 @@ import { wczytajMebleUlicy } from '../../../dema/budowa-miasta/mebleUlicy3D.js';
 import { utworzSwiatloMiasta } from '../../../dema/budowa-miasta/swiatloMiasta.js';
 import { scalModele, utworzRysunek } from './modele.js';
 import { saSzyby } from './pakowanie.js';
-import { utworzDomy, wczytajGrupy } from './domy.js';
+import { DOMY, utworzDomy, wczytajGrupy } from './domy.js';
 import { utworzDrzewa, wczytajDrzewa } from './drzewa.js';
 import { utworzMeble } from './meble.js';
 import { materialyDzielnicy } from './material.js';
@@ -67,21 +67,23 @@ export async function wepnijDzielnice(ctx, lad, miasto, { D, modele, grupy, zDrz
   const partie = new Map([...modele].map(([nazwa, w]) => [nazwa, { nazwa, geo: w.lod1.geo, bliska: { geo: w.lod0.geo }, lista: new Map() }])); for (const d of domy) partie.get(d.model).lista.set(d.id, { x: d.x, y: d.y, obrot: d.obrot, luk: d.kappa ? { kappa: d.kappa, yF: d.yF } : null, stan: 0 });
   const S = await policzSwiatlo(swiatlo, renderer, partie.values(), D.propy); czas('swiatlo');
 
-  const M = materialyDzielnicy({ os, poziom: h, Umiasta: miasto.obraz.U, swiatlo, rodzaje: RODZAJE, ulica }), zSzybami = [...modele].map(([nazwa, w]) => [nazwa, saSzyby(w.lod0.geo)]).filter(([, q]) => q).map(([nazwa, q]) => ({ nazwa, geo: { attributes: { position: { array: q.pos, count: q.pos.length / 3 }, normal: { array: q.nor }, _rola: { data: { array: q.fl } }, color: { array: q.kol }, uv1: { array: q.u1 } }, index: { array: q.idx, count: q.idx.length }, userData: {} } }));
+  const M = materialyDzielnicy({ os, poziom: h, Umiasta: miasto.obraz.U, swiatlo, rodzaje: RODZAJE, ulica }), zSzybami = [...modele].flatMap(([nazwa, w]) => [[`${nazwa}|0`, saSzyby(w.lod0.geo)], [`${nazwa}|1`, saSzyby(w.lod1.geo)]]).filter(([, q]) => q).map(([nazwa, q]) => ({ nazwa, geo: { attributes: { position: { array: q.pos, count: q.pos.length / 3 }, normal: { array: q.nor }, _rola: { data: { array: q.fl } }, color: { array: q.kol }, uv1: { array: q.u1 } }, index: { array: q.idx, count: q.idx.length }, userData: {} } }));
   const puleSzyb = zSzybami.length ? scalModele(zSzybami) : null, szyby = puleSzyb && utworzRysunek(puleSzyb, 900, M.szyby, null, 'Próbna dzielnica: szyby'), DM = utworzDomy({ domy, wymiary, modele, grupy, szyby, materialy: M.domy, ziarno: ziarnoId, uwaga }), meble = utworzMeble({ propy: D.propy, zestaw, M }), drzewa = utworzDrzewa({ zestaw: zDrzew, lista: D.drzewa }); M.drzewa(drzewa);
   const O = utworzObraz({ domy: DM, meble, drzewa, szyby, grunt: D.grunt, M, macierz }); czas('obraz');
 
   for (const m of O.siatki) { Core3D.scene.add(m); m.updateMatrixWorld(true); } let widac = false;
-  Core3D.addFxStep({ name: 'Próbna dzielnica: wybór grup domów', warm: ({ renderer: r }) => { r.compute(DM.kernele); }, update: ({ renderer: r }) => { if (widac) r.compute(DM.kernele); } });
+  Core3D.addFxStep({ name: 'Próbna dzielnica: wybór grup domów', warm: ({ renderer: r }) => { r.compute(DM.kernele); }, update: ({ renderer: r }) => { if (widac) { r.compute(DM.kernele); DM.g.oddajKopie(r); } } });
   const zInstancjami = O.siatki.filter((m) => m.geometry.isInstancedBufferGeometry); Core3D.warmup.add({ name: 'Próbna dzielnica: domy, meble, drzewa', objects: () => zInstancjami, phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
   Core3D.warmup.add({ name: 'Próbna dzielnica: ulice', objects: () => O.ulice.slice(0, 1), phase: 'loading', ortho: false });
   const waga = { domy: DM.stan.mb, listy: 9, szyby: (puleSzyb?.bajty ?? 0) / 1e6, meble: meble.bajty / 1e6, grunt: D.grunt.reduce((q, g) => q + g.p.byteLength + g.n.byteLength + g.pow.byteLength + g.noc.byteLength + g.idx.byteLength, 0) / 1e6, swiatlo: Object.values(swiatlo.tekstury).reduce((q, x) => q + mb(x), 0), ulica: ulica ? mb(ulica.barwa) + mb(ulica.normalna) : 0, faktura: 8.4, drzewa: Object.values(zDrzew.tekstury).reduce((q, x) => q + mb(x), 0) }; waga.razem = Object.values(waga).reduce((q, v) => q + v, 0); for (const n of Object.keys(waga)) waga[n] = +waga[n].toFixed(1);
   const dane = { domow: domy.length, modeli: modele.size, propow: D.propy.length, drzew: D.drzewa.length, czasy, mb: waga, swiatlo: { blokow: S.blokow, zrodel: S.zrodel, brakMiejsca: S.brakMiejsca, kroki: S.kroki } }; modele.clear(); grupy.clear(); partie.clear();
   const stale = [...(puleSzyb ? [...Object.values(puleSzyb.atrybuty), puleSzyb.indeks] : []), ...meble.wspolne, ...O.ulice.flatMap((m) => [...Object.values(m.geometry.attributes), m.geometry.index])]; let kopie = true, nr = 0;
   return { obraz: O, stan: () => ({ widac, domy: { ...DM.stan }, meble: { ...meble.stan }, drzewa: drzewa.stan(), ...dane }), pokaz: (wl) => O.pokaz(wl),
+    /** Tylko narzędzie: próby wyglądu i kosztu w jednej sesji. `o` — { okna, ziemia, pole, sale (mnożniki), biura — część zapalonych sal, pelny, dal [m], swieci: { mieszkaniowa, biurowa }, bez: część do schowania }. */
+    proba(o) { for (const k of Object.keys(M.moc)) if (o[k] !== undefined) M.moc[k].value = o[k]; for (const k of ['pelny', 'dal']) if (o[k] !== undefined) DOMY[k] = o[k]; if (o.swieci) DM.swieci({ ...DOMY.swieci, ...o.swieci }); if ('bez' in o) O.bezCzesci(o.bez); DM.odNowa(); return { okna: M.moc.okna.value, ziemia: M.moc.ziemia.value, pole: M.moc.pole.value, pelny: DOMY.pelny, dal: DOMY.dal }; },
     klatka(cam, czasGry) {
       widac = O.ustaw(cam); ustawCzasTn(czasGry % 7200); drzewa.czas(czasGry % 3600);
       // Wielkie nieruchome tablice wracają do pustych, gdy są już na karcie.
-      if (kopie && ++nr % 240 === 0) { let zostalo = oddajKopieCpu(renderer, DM.stale); for (const q of stale) { const b = q.isInterleavedBufferAttribute ? q.data : q; if (b.array.length && !zwolnijAtrybut(renderer, q)) zostalo++; } kopie = zostalo > 0; }
+      if (kopie && ++nr % 240 === 0) { let zostalo = 0; for (const q of stale) { const b = q.isInterleavedBufferAttribute ? q.data : q; if (b.array.length && !zwolnijAtrybut(renderer, q)) zostalo++; } kopie = zostalo > 0; }
     } };
 }

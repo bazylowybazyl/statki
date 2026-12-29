@@ -68,6 +68,7 @@ export const modulSzerokiegoRingu = {
       pokazMiasto: (widac) => self.miasto?.obraz.pokaz(widac),
       dzielnica: () => self.dzielnica?.stan() ?? null,
       pokazDzielnice: (widac) => self.dzielnica?.pokaz(widac),
+      probaDzielnicy: (o) => self.dzielnica?.proba(o),
       powietrze: (ile) => obraz.powietrze(ile),      // próba do wyboru, tylko dla narzędzia zrzutów
       wysokosc: (s, g) => lad.probka(lad.przekroj(s), g * lad.szerokosc, {}).h
     };
