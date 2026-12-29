@@ -71,9 +71,9 @@ def wzdluzniki(B, od=-330.0):
 def zapas(B, sc):
     """Na zachodnim końcu pochylni czekają części: dwie kule dział na stojakach i stos płyt."""
     z = POCH_Z + .026
-    for x, b, k in ((-2.98, 7.62, .0023), (-2.55, 7.66, .0023), (-2.98, 8.12, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.w_gore(x, b, z + .05 + r * .95, PI * .9, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.026), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .05 + r * 1.05), (r * 1.06, .05 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
+    for x, b, k in ((-4.42, 7.05, .0023), (-4.02, 7.08, .0023), (-4.42, 7.42, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.w_gore(x, b, z + .05 + r * .95, PI * .9, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.026), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .05 + r * 1.05), (r * 1.06, .05 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
     import kanal
-    kanal.stos_plyt(B, -2.02, 7.55, z - .02, .21, .17, 6, 1); kanal.stos_plyt(B, -1.98, 8.02, z - .02, .17, .14, 4, 2)
+    kanal.stos_plyt(B, -3.50, 7.02, z - .02, .20, .15, 6, 1); kanal.stos_plyt(B, -2.98, 7.00, z - .02, .17, .14, 4, 2)
 
 
 def poklady(B, od=-300.0):
@@ -177,12 +177,13 @@ def suwnica(B, x, hak=()):
         B.pudlo((x - .24, b - .10, z - .055), (x + .24, b + .10, z + .055), GRANAT_D)
         for d in (-.17, .17):
             for s in (-1, 1): walec(B, (x + d, b + s * .075, z + .075), (x + d, b + s * .045, z + .075), .042, STAL_D, 18)
-    for (b, zl, r) in hak:
+    for (b, zl, r, *zaczepy) in hak:
         B.pudlo((x - .20, b - .14, z + .03), (x + .20, b + .14, z + .12), PANC_CS); B.pudlo((x - .13, b - .10, z + .12), (x + .13, b + .10, z + .17), GRAFIT_D); walec(B, (x - .15, b, z + .16), (x + .15, b, z + .16), .055, STAL_D, 22, .012, .02, ZLOTO_S); zz = zl + .16
         for dx in (-.05, .05):
             for db in (-.05, .05): B.rura([[x + dx, b + db, z], [x + dx, b + db, zz + .05]], .0055, STAL_S, 6)
         B.pudlo((x - .085, b - .085, zz), (x + .085, b + .085, zz + .055), ZOLTY); B.pudlo((x - .09, b - .02, zz + .012), (x + .09, b + .02, zz + .02), CZERWONA)
-        for a in np.linspace(0, 2 * PI, 4, endpoint=False) + PI / 4: B.rura([[x + np.cos(a) * .07, b + np.sin(a) * .07, zz + .01], [x + np.cos(a) * r, b + np.sin(a) * r, zl]], .0045, STAL_S, 6)
+        konce = zaczepy[0] if zaczepy else [(x + np.cos(a) * r, b + np.sin(a) * r, zl) for a in np.linspace(0, 2 * PI, 4, endpoint=False) + PI / 4]              # zawiesia kończą się na ładunku, a nie w powietrzu
+        for q in konce: q = np.asarray(q, float); k = norm((q - [x, b, 0]) * [1, 1, 0] + 1e-9); B.rura([[x + k[0] * .08, b + k[1] * .08, zz + .01], q], .0045, STAL_S, 6); B.pudlo(q - .012, q + .012, ZOLTY)
 
 
 def _brzeg(x, z, zn):
@@ -219,14 +220,14 @@ def zbuduj(sc, det=2):
     a = Bufor(); loze(a); sc.dodaj('pochylnia', a); a = Bufor(); wregi(a); wzdluzniki(a); sc.dodaj('wręgi Augusty', a, 60); a = Bufor(); zapas(a, sc); sc.dodaj('części na pochylni', a); a = Bufor(); konstrukcja(a); poklady(a); sc.dodaj('konstrukcja Augusty', a, 60)
     ost = lambda p, r: -200 < p[0] < 590 or p[2] > 95 or r == 'tnwielka'
     sc.okret('augusta', AUGUSTA['x'], AUGUSTA['b'], AUGUSTA['z'], AUGUSTA['kurs'], maska_kadluba, bez_broni=ost)
-    LX = float(do_basenu(-290, 0, 0)[0]); sc.okret('augusta', AUGUSTA['x'], AUGUSTA['b'], AUGUSTA['z'] + .20, AUGUSTA['kurs'], maska_ladunku, bron=False)
+    LX = float(do_basenu(-385, 0, 0)[0]); sc.okret('augusta', AUGUSTA['x'], AUGUSTA['b'], AUGUSTA['z'] + .20, AUGUSTA['kurs'], maska_ladunku, bron=False)
     M = np.eye(4); M[:3, 3] = 0
     for i, x in enumerate(SZPONY): sc.postaw('szpon', lambda: szpon(det), _prz(x))
-    a = Bufor(); tory(a); suwnica(a, LX, [(8.45, .20 + .60, .22)]); KX = -1.62; suwnica(a, KX, [(8.45, .62, .17)]); suwnica(a, -2.75, []); sc.dodaj('suwnice', a)
-    G = okrety.rama(KX, 8.45, .44, PI, J * 27.69 / 36.18); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.1), G)                          # wielka kula działa (średnica 170 m) na haku
+    a = Bufor(); tory(a); suwnica(a, LX, [(AUGUSTA['b'], .86, 0, [np.array(do_basenu(*q)) + [0, 0, .20] for q in ((-436, 22, 200), (-436, -22, 200), (-300, 26, 122), (-300, -26, 122))])]); KX = -3.12; suwnica(a, KX, [(AUGUSTA['b'], .495, .055)]); suwnica(a, -4.25, []); sc.dodaj('suwnice', a)
+    G = okrety.w_gore(KX, AUGUSTA['b'], .44, .4, J * 27.69 / 36.18); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.1), G)                          # wielka kula działa (średnica 170 m) na haku
     a = Bufor()
-    for x in (-1.31, .24, 1.79): wieza_robocza(a, x, -1)
-    for x in (-1.62, -.69, .55, 1.48): wieza_robocza(a, x, 1)
+    for x in (-1.26, .29): wieza_robocza(a, x, -1)
+    for x in (-3.12, -2.19, -.95, -.02): wieza_robocza(a, x, 1)
     sc.dodaj('wieże montażowe', a); a = Bufor(); los = np.random.default_rng(31)
     import grzbiet
     for _ in range(26):                                                                       # spawacze na wręgach i na krawędzi gotowego poszycia

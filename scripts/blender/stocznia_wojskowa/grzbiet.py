@@ -11,8 +11,8 @@ from tworzywa_w import *
 NAB, STROP, TYL = -.40, .30, 3.42                            # wierzch nabrzeża, spód okapu, ściana w głębi
 DACH = np.array([(1.95, -.842), (2.00, -.45), (2.22, .02), (2.62, .40), (3.20, .64), (3.80, .70), (4.22, .64), (4.44, .52), (4.48, .40), (4.40, .315), (4.24, STROP), (3.42, STROP)])
 NABRZEZE = np.array([(3.42, NAB), (4.36, NAB), (4.50, NAB - .05), (4.55, NAB - .15), (4.50, NAB - .27), (4.36, NAB - .36), (4.24, NAB - .55), (4.24, DNO)])
-MAG, REM, WIE = (-5.75, -3.95), (-.62, .80), (1.30, 5.10)    # odcinki x: magazyny, remont, wieże
-KONIEC = lambda b: 6.19 + (4.30 - np.asarray(b, float))        # koniec grzbietu przy przesmyku biegnie skosem równolegle do drogi
+MAG, REM, WIE = (-5.75, -3.95), (-.72, .70), (.95, 4.0)    # odcinki x: magazyny, remont, wieże
+KONIEC = lambda b: BRAMA[0] - 1.11 + (4.30 - np.asarray(b, float))        # koniec grzbietu przy przesmyku biegnie skosem równolegle do drogi
 
 
 def _pas(B, pr, mat, x0, x1, n, zam=None):
@@ -90,7 +90,7 @@ def dok_remontowy(B, sc):
     for dx in (-.24, .22):
         for zn in (-1, 1): bb = b + zn * .225; belka(B, (x + dx, bb, NAB), (x + dx, bb, .235), .06, .075, PANC_S, (1.0, 0, 0), .045, .05); B.pudlo((x + dx - .07, bb - .035, NAB), (x + dx + .07, bb + .035, NAB + .03), ZOLTY)
         belka(B, (x + dx, b - .27, .245), (x + dx, b + .27, .245), .065, .05, ZOLTY)
-    M = okrety.rama(x - .24, b + .02, .155, 0, .001 * .72); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M); [B.rura([(x - .24 + a, b + .02 + c, .23), (x - .24 + a, b + .02 + c, .185)], .0016, STAL_S, 6) for a in (-.018, .018) for c in (-.018, .018)]; B.pudlo((x - .27, b - .02, .205), (x - .21, b + .06, .232), ZOLTY)
+    M = okrety.w_gore(x - .24, b + .02, .155, .5, .001 * .72); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M); [B.rura([(x - .24 + a, b + .02 + c, .23), (x - .24 + a, b + .02 + c, .185)], .0016, STAL_S, 6) for a in (-.018, .018) for c in (-.018, .018)]; B.pudlo((x - .27, b - .02, .205), (x - .21, b + .06, .232), ZOLTY)
     for dx in np.arange(-.28, .29, .14): B.pudlo((x + dx - .018, b - .13, NAB), (x + dx + .018, b + .13, -.085), GRANAT_D); B.pudlo((x + dx - .022, b - .10, -.090), (x + dx + .022, b + .10, -.076), GUMA)
     for zn in (-1, 1):                                                                                                 # pomosty wzdłuż burt, z barierką, na wspornikach ze ściany
         bb = b + zn * .185; B.pudlo((x - .33, bb - .010, -.012), (x + .30, bb + .010, -.008), ZOLTY); B.pudlo((x - .33, bb - .012, -.020), (x + .30, bb + .012, -.014), BIALA_SLABA)
@@ -110,7 +110,7 @@ def warsztat_wiez(B, sc):
         r = 34 * k; M = okrety.w_gore(x, 4.00, NAB + .055 + r * .95, .3 * i, k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M); B.toczenie((x, 4.00, NAB), (0, 0, 1), [(r * 1.5, 0), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .055 + r * 1.05), (r * 1.06, .055 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
     z = STROP - .055
     for b in (3.78, 4.32): belka(B, (x0, b, z), (x1 - .2, b, z), .045, .06, STAL_D); B.pudlo((x0, b - .025, z - .045), (x1 - .2, b + .025, z - .033), ZLOTO)
-    xm = x0 + 1.88; belka(B, (xm - .06, 3.68, z - .05), (xm - .06, 4.46, z - .05), .05, .07, ZOLTY); belka(B, (xm + .06, 3.68, z - .05), (xm + .06, 4.46, z - .05), .05, .07, ZOLTY); B.pudlo((xm - .11, 4.10, z - .09), (xm + .11, 4.30, z - .02), GRAFIT_D); k = 27.69 / 36.18 * J3; M = okrety.rama(xm, 4.20, -.10, PI / 2, k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M)
+    xm = x0 + 1.88; belka(B, (xm - .06, 3.68, z - .05), (xm - .06, 4.46, z - .05), .05, .07, ZOLTY); belka(B, (xm + .06, 3.68, z - .05), (xm + .06, 4.46, z - .05), .05, .07, ZOLTY); B.pudlo((xm - .11, 4.10, z - .09), (xm + .11, 4.30, z - .02), GRAFIT_D); k = 27.69 / 36.18 * J3; M = okrety.w_gore(xm, 4.20, -.10, .8, k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M)
     for a in (-.045, .045):
         for c in (-.045, .045): B.rura([(xm + a, 4.20 + c, z - .08), (xm + a, 4.20 + c, .055)], .0045, STAL_S, 6)
     B.pudlo((xm - .07, 4.13, .035), (xm + .07, 4.27, .075), ZOLTY)
@@ -133,10 +133,10 @@ def dach(B, sc, x0, x1):
 
 def zbuduj(sc, det=2):
     x0 = GRZBIET_X[0]; B = Bufor(); skorupa(B, x0, KONIEC, prawy=True); wyl = [MAG, (REM[0] - .02, REM[1] + .02)]
-    for x in np.arange(-9.3, 6.0, .46):
+    for x in np.arange(-9.3, 4.5, .46):
         if any(a - .1 < x < c + .1 for a, c in wyl) or -.0 < 0 and WIE[0] + 1.6 < x < WIE[0] + 2.15: continue
         zebro(B, x)
-    lampy_okapu(B, sc, x0, 5.7); sterownie(B); dach(B, sc, x0, 5.2); pancerz_dachu(B, -9.07, 6.0); sc.dodaj('grzbiet', B)
+    lampy_okapu(B, sc, x0, 4.2); sterownie(B); dach(B, sc, x0, 3.7); pancerz_dachu(B, -9.07, 4.5); sc.dodaj('grzbiet', B)
     for n, f in (('magazyny amunicji', magazyny), ('nabrzeże Aquili', obsluga_aquili), ('dok remontowy', dok_remontowy), ('warsztat wież', warsztat_wiez)): B = Bufor(); f(B, sc); sc.dodaj(n, B)
     sc.okret('aquila', **{k: AQUILA[k] for k in ('x', 'b', 'z', 'kurs')}, silniki=.02); los = {}
     def zdjete(P, nr, nazwy):

@@ -9,8 +9,11 @@ from warsztat import WY
 PODPISY = [
     ('1-start', 'Pierwszy kadr gry', 'Velox w uchwytach gniazda N1: paliwo od rufy, trap dla załogi, z przodu wyjście w basen'),
     ('2-basen', 'Wyjście w basen', 'Po prawej Aquila przy nabrzeżu, po lewej Augusta w budowie pod szponami z suwnicami'),
+    ('2b-nad-basenem', 'Nad basenem', 'Velox (167 m) między Augustą (5,3 km) i Aquilą (1,75 km); blok nadbudówki i kula działa wiszą na suwnicach'),
     ('3-z-kosmosu', 'Stocznia od strony kosmosu', 'Pochylnia otwarta w przestrzeń, wieże takie same na górze i na dole krawędzi'),
-    ('4-brama-i-kanal', 'Brama i kanał', 'Rozsunięte grodzie, złota linia prowadzi do kanału, po lewej stacja szybkiej kolei'),
+    ('4-brama-i-kanal', 'Brama i kanał', 'Złota linia prowadzi przez rozsunięte grodzie do kanału, stacja szybkiej kolei stoi zaraz za bramą'),
+    ('4b-dolot-do-bramy', 'Dolot do bramy', 'Tak widzi ją gracz: czoło 45° do drogi stoi wprost w Słońcu, światło 860 × 560 m'),
+    ('4c-wylot-na-kanal', 'Wylot na kanał', 'Po lewej pas wsiadania szybkiej kolei, na wprost aleja do portu R01'),
     ('5-sprzet-gniazda', 'Sprzęt gniazda', 'Uchwyty, przewody i galerie dla załogi z bliska'),
     ('6-plan', 'Plan z góry', 'Złota linia: droga gracza. Turkusowa: okręty kapitalne prosto w kosmos'),
     ('7-przekroj', 'Przekrój', 'Wysokości w metrach, 0 to poziom gry'),

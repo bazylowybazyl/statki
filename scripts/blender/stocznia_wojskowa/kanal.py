@@ -9,7 +9,7 @@ from scena import belka, walec, superelipsa, wyciag, tarcza
 import modele
 from tworzywa_w import *
 
-Y0, Y1 = -9.6, 8.6                                         # odcinek, na którym bok od kosmosu należy do stoczni
+Y0, Y1 = -9.6, 7.1                                         # odcinek, na którym bok od kosmosu należy do stoczni
 
 
 def koryto(B, x0, x1):
@@ -54,7 +54,7 @@ def stacja(sc):
         walec(B, (x, 2.12, WIERZCH_PORTU), (x, 2.12, -.42), .020, PANC, 12, r1=.010); belka(B, (x, 2.08, -.425), (x, 2.34, -.415), .022, .016, GRAFIT_D); B.pudlo((x - .012, 2.20, -.434), (x + .012, 2.34, -.428), ROBOCZA); sc.plama((x, 2.30, -.44), (0, .55, -1), .42, .10, .10, (1.0, .90, .74), 2.7)
     sc.dodaj('pas wsiadania', B)
     import brama
-    brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004)
+    brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004); T_ = Bufor(); T_.pudlo((STACJA - .78, 4.126, -.39), (STACJA + .78, 4.150, -.20), GRANAT_D); T_.pudlo((STACJA - .80, 4.122, -.402), (STACJA + .80, 4.154, -.390), ZLOTO); sc.dodaj('tablica stacji', T_)          # pełna tablica: od tyłu napis nie prześwituje lustrzanie
     for dx, n in ((-1.3, 'statek-150'), (.4, 'statek-96'), (1.7, 'statek-220')): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (STACJA + dx, 3.0, WIERZCH_PORTU + .07); sc.z_gry(n, M)
 
 
@@ -102,16 +102,16 @@ def zaplecze(B, sc):
             B.rura([c + [r, 0, .10], c + [r + .10, 0, .06], c + [r + .10, .57, .06]], .030, RURA, 10)
     for b in (7.92, 9.07): C = np.array([(x, b, WIERZCH_PORTU + .06) for x in np.linspace(-12.2, -7.7, 20)]); B.rura(C, .045, RURA, 14); [walec(B, q - [.03, 0, 0], q + [.03, 0, 0], .062, ZLOTO, 16) for q in C[2::3]]
     for k in range(3):                                                                                                     # gotowe pierścienie kadłuba czekające na pochylnię
-        x = 10.0 + k * .66; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
+        x = 8.5 + k * .66; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
         for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 9.45 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
         for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 9.45 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
         B.pudlo((x - .14, 9.10, WIERZCH_PORTU), (x + .14, 9.80, WIERZCH_PORTU + .05), ZOLTY)
     # palety z płytami pancerza bliżej stacji: pierścienie nie mogą tu stać, bo na wprost gniazda wyglądałyby jak brama
     for i in range(5):
-        for j in range(2): stos_plyt(B, 9.75 + i * .78, 6.35 + j * .78, WIERZCH_PORTU, .27, .25, 4 + (i * 3 + j * 2) % 5, i + j)
+        for j in range(2): stos_plyt(B, 8.25 + i * .78, 6.35 + j * .78, WIERZCH_PORTU, .27, .25, 4 + (i * 3 + j * 2) % 5, i + j)
     # opaski krawędzi basenu na obu końcach
-    for x, zn, b0 in ((-7.62, 1, 6.75), (7.80, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
-    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
+    for x, zn, b0 in ((-7.62, 1, 6.75), (6.30, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
+    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (6.30, 7.2, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
 
 
 def zbuduj(sc, det=2, zasieg=60, od=Y0, do=30.0):

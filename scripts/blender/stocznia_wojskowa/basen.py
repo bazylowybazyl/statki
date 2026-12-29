@@ -8,7 +8,7 @@ from scena import belka, walec, superelipsa, wyciag, tarcza
 import modele
 from tworzywa_w import *
 
-PROFIL_GROBLI = np.array([(-.78, DNO), (-.60, DNO + .05), (-.40, -.98), (-.29, -.70), (-.235, -.60), (-.19, GROBLA), (.19, GROBLA), (.235, -.60), (.29, -.70), (.40, -.98), (.60, DNO + .05), (.78, DNO)])
+PROFIL_GROBLI = np.array([(-.78, DNO), (-.60, DNO + .05), (-.40, -.98), (-.29, -.70), (-.235, -.60), (-.19, GROBLA), (.19, GROBLA), (.235, -.60), (.28, -.70), (.33, -.98), (.40, DNO + .05), (.48, DNO)])      # lewy stok stromszy: zaraz za nim ściana warsztatów pochylni
 
 
 def os_drogi(od=0.0, do=99.0, krok=.14):
@@ -29,7 +29,7 @@ def grobla(B, do=19.0):
     for w, s, z, m in ((0, .010, GROBLA + .004, ZLOTA_LINIA), (-.165, .0035, GROBLA + .004, TURKUS_LINIA), (.165, .0035, GROBLA + .004, TURKUS_LINIA)): B.siec(np.stack([q(w - s, z), q(w + s, z)], 1), m)
     for i in range(9, n - 6, 15):                                                                        # strzałki kierunku na osi, co 2 km
         for zn in (-1, 1): a = q(0, GROBLA + .005)[i]; v, u = np.array([*T_[i], 0]), np.array([*N[i], 0]) * zn; kk = k[i]; B.siec(np.array([[a + v * .10, a + v * .07], [a + u * .075 * kk - v * .01, a + u * .075 * kk - v * .04]]), ZLOTA_LINIA)
-    j = np.nonzero(P[:, 0] < 5.6)[0]                                                                      # magistrala po prawym stoku: paliwo, zasilanie, chłodziwo
+    j = np.nonzero(P[:, 0] < 4.1)[0]                                                                      # magistrala po prawym stoku: paliwo, zasilanie, chłodziwo
     for w, z, r, m in ((-.355, -.80, .034, RURA), (-.435, -1.02, .046, RURA), (-.515, -1.22, .026, MIEDZ)):
         C = q(w, z, j); B.rura(C, r, m, 14)
         for i in range(3, len(C) - 2, 6): walec(B, C[i] - [.03, 0, 0], C[i] + [.03, 0, 0], r * 1.35, ZLOTO, 18)
@@ -68,7 +68,7 @@ def warsztaty_pochylni(B):
 
 def prog(B):
     """Krawędź od kosmosu: warga lica z gry (te same wysokości co pas portu), w niej schowane grodzie basenu."""
-    x0, x1 = -9.61, 8.61; p = zaokr([(11.05, DNO - .02), (11.22, DNO + .10), (11.62, DNO + .10), (11.86, DNO - .05), (11.86, -1.95), (11.80, -2.10), (11.80, -2.54), (10.40, -3.90), (8.23, -3.90), (7.02, -4.35), (4.0, -4.35)], [.02, .08, .10, .12, .06, .01, .02, .02, .02, .02, .02], 5)[0][:-3]; m = [PANC if z > -2.02 else GRANAT_D if z > -2.52 else STAL_D for _, z in p[:-1]]
+    x0, x1 = -9.61, 7.11; p = zaokr([(11.05, DNO - .02), (11.22, DNO + .10), (11.62, DNO + .10), (11.86, DNO - .05), (11.86, -1.95), (11.80, -2.10), (11.80, -2.54), (10.40, -3.90), (8.23, -3.90), (7.02, -4.35), (4.0, -4.35)], [.02, .08, .10, .12, .06, .01, .02, .02, .02, .02, .02], 5)[0][:-3]; m = [PANC if z > -2.02 else GRANAT_D if z > -2.52 else STAL_D for _, z in p[:-1]]
     X = np.linspace(x0, x1, 40); B.siec(np.array([[(x, b, z) for b, z in p] for x in X]), m, odwroc=True); B.siec([[(x, 11.868, -1.86), (x, 11.868, -1.835)] for x in (x0, x1)], ZLOTA_LINIA)
 
 
@@ -108,13 +108,13 @@ def czolo_pochylni(B, sc):
 
 def oswietlenie(sc):
     """Lampy ze szponów na pochylnię, spod nabrzeża na dno basenu i z masztów na pokład paliwowy. Każda stoi przy świecącej oprawie z modelu."""
-    for x in SZPONY: sc.plama((x, 8.9, 1.72), (0, .05, -1), 9.0, .10, 1.6, (1.0, .93, .83), 2.6); sc.plama((x, 7.2, 1.25), (-.2, .55, -1), 3.0, .10, .3, (1.0, .93, .83), 2.0)
-    for x in np.arange(BASEN_X[0] + .5, 6.0, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 1.8, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, 6.92, -.82), (0, -.45, -1), 1.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
-    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2), (9.25, 7.9), (12.4, 7.9)): sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
+    for x in SZPONY: sc.plama((x, 8.4, 1.72), (0, .05, -1), 9.0, .10, 1.6, (1.0, .93, .83), 2.6); sc.plama((x, 6.7, 1.25), (-.2, .55, -1), 3.0, .10, .3, (1.0, .93, .83), 2.0)
+    for x in np.arange(BASEN_X[0] + .5, 4.5, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 6.0, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, POCH_B[0] - .12, -.82), (0, -.45, -1), 1.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
+    for x, b in MASZTY: sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
 
 
 def maszty(B):
-    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2), (9.25, 7.9), (12.4, 7.9)):
+    for x, b in MASZTY:
         walec(B, (x, b, WIERZCH_PORTU), (x, b, .60), .030, PANC, 14, r1=.014)
         for a in range(4): q = np.array([np.cos(a * PI / 2 + .78), np.sin(a * PI / 2 + .78), 0]) * .09; belka(B, (x, b, .575), np.array([x, b, .575]) + q, .016, .016, GRAFIT_D); B.pudlo(np.array([x, b, .555]) + q - [.03, .03, .004], np.array([x, b, .555]) + q + [.03, .03, .010], ROBOCZA)
 

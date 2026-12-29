@@ -16,20 +16,20 @@ GN_SZER, GN_DL, GN_DNO, GN_SCIANA = .30, .52, -.095, .115 # światło gniazda, d
 X_GRACZA = WYLOT - .175                                   # środek Veloxa
 
 # ── Basen ──
-BASEN_X, BASEN_B = (-6.0, 7.6), (4.30, 11.50)
+BASEN_X, BASEN_B = (-6.0, 6.1), (4.30, 11.50)
 DNO, GROBLA = -1.50, -.56                                 # posadzka basenu i wierzch grobli ze złotą linią
-POCH_X, POCH_B, POCH_Z = (-3.30, 2.75), (7.05, 11.50), -.66
-AUGUSTA = dict(x=-.17, b=8.45, z=0.0, kurs=np.pi)        # dziobem ku gniazdom
-AQUILA = dict(x=-2.69, b=4.90, z=0.0, kurs=0.0)
+POCH_X, POCH_B, POCH_Z = (-4.80, 1.25), (6.72, 11.50), -.66
+AUGUSTA = dict(x=-1.67, b=7.95, z=0.0, kurs=np.pi)        # dziobem ku gniazdom
+AQUILA = dict(x=-2.72, b=4.97, z=0.0, kurs=0.0)
 PANCERNIK = dict(x=.10, b=3.98, z=0.0, kurs=0.0)
 
 # ── Szpony z torami suwnic nad pochylnią ──
-SZPONY = [-3.10 + 1.2 * i for i in range(5)]
-SZPON = np.array([(11.30, -1.45), (11.92, -.55), (12.00, .45), (11.45, 1.35), (10.35, 1.92), (9.05, 2.06), (7.85, 1.80), (7.05, 1.22)])
-TORY_SUWNIC, TOR_Z = (7.95, 9.55), 1.46
+SZPONY = [-4.60 + 1.2 * i for i in range(5)]
+SZPON = np.array([(11.30, -1.45), (11.92, -.55), (12.00, .45), (11.40, 1.35), (10.15, 1.92), (8.70, 2.06), (7.40, 1.80), (6.55, 1.22)])
+TORY_SUWNIC, TOR_Z = (7.45, 9.05), 1.46
 
 # ── Grzbiet między basenem a kanałem ──
-GRZBIET_B, GRZBIET_X = (1.95, 4.30), (-9.6, 8.54)          # wschodni koniec to skos przesmyku; za bramą zaczyna się pokład stacji
+GRZBIET_B, GRZBIET_X = (1.95, 4.30), (-9.6, 7.04)          # wschodni koniec to skos przesmyku; za bramą zaczyna się pokład stacji
 
 # ── Droga wyjścia ──
 def _luk(p0, p1, p2, R, n=40):
@@ -39,26 +39,27 @@ def _luk(p0, p1, p2, R, n=40):
 
 
 R_ZAKRETU = 4.0
-ZALOM1, ZALOM2 = (5.0, B_GRACZA), (5.0 + B_GRACZA, 0.0)
+ZALOM1, ZALOM2 = (3.5, B_GRACZA), (3.5 + B_GRACZA, 0.0)
 def droga():
     """Oś drogi gracza (x, b) od gniazda do stacji kolei."""
-    a, c = _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), _luk(ZALOM1, ZALOM2, (30, 0), R_ZAKRETU); return np.vstack([[(X_GRACZA, B_GRACZA)], a, c, [(24.0, 0.0)]])
+    a, c = _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), _luk(ZALOM1, ZALOM2, (30, 0), R_ZAKRETU); return np.vstack([[(X_GRACZA, B_GRACZA)], a, c, [(22.5, 0.0)]])
 
 
 def droga_kapitalna():
-    """Oś drogi Aquili (x, b): od nabrzeża środkiem basenu do wielkiej bramy i w kosmos."""
+    """Oś drogi Aquili (x, b) po odsunięciu się bokiem o 280 m od nabrzeża: środkiem basenu do wielkiej bramy i w kosmos."""
     from bryly import krzywa
-    return krzywa(np.array([(AQUILA['x'], AQUILA['b']), (-1.0, 5.35), (1.2, 6.0), (3.1, 6.75), (4.6, 8.0), (5.25, 9.8), (WIELKA_X, 11.6), (WIELKA_X, 14.5)]), 90)
+    return krzywa(np.array([(AQUILA['x'], AQUILA['b'] + .28), (-1.2, 5.42), (.5, 5.72), (1.9, 6.45), (3.05, 7.8), (3.65, 9.7), (WIELKA_X, 11.6), (WIELKA_X, 14.5)]), 90)
 
 
-BRAMA = np.array([7.30, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek lotu przez bramę do kanału
+BRAMA = np.array([5.80, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek lotu przez bramę do kanału
 BRAMA_SW, BRAMA_WYS, PRZESMYK = .86, .56, 1.00            # światło bramy (szerokość, wysokość) i szerokość przesmyku między ścianami
-WIELKA_X, WIELKA_SW, WIELKA_WYS = 5.30, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
-BATERIE = (-12.9, -7.85, 9.6)                              # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu; środkowa stoi tam, gdzie jej cień mija Aquilę i Augustę
-STACJA = 11.3                                             # środek hal szybkiej kolei
+WIELKA_X, WIELKA_SW, WIELKA_WYS = 3.80, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
+BATERIE = (-12.9, -6.55, 8.1)                              # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu; środkowa stoi tam, gdzie jej cień mija Aquilę i Augustę
+MASZTY = ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (7.8, 10.2), (7.75, 7.9), (10.9, 7.9))
+STACJA = 9.8                                             # środek hal szybkiej kolei
 
 
-PLAN = (-14.6, 19.4, 13.35)                               # zakres planu z góry: x od, x do, górna krawędź b
+PLAN = (-15.0, 19.0, 13.35)                               # zakres planu z góry: x od, x do, górna krawędź b
 
 
 def przeswity():
