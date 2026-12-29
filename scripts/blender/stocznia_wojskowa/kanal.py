@@ -1,4 +1,4 @@
-# KANAŁ I TŁO: istniejąca aleja 3 km z portu, stacja szybkiej kolei z gry, dalsze pasy portu z gry i sylwetka miasta wojskowego.
+# KANAŁ I TŁO: istniejąca aleja 3 km z portu, przystań załogi, dalsze pasy portu z gry.
 import numpy as np
 import warsztat                                                     # noqa: F401
 import port
@@ -42,20 +42,29 @@ def dalej(B, sc, zasieg):
     for k in range(int(Y0 / KROK), int(Y1 / KROK) + 1): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (k * KROK, 11.80, -.25); sc.z_gry('rama', M)
 
 
-def stacja(sc):
-    """Stacja szybkiej kolei: hale i czoła z gry na pokładzie za bramą, przed nimi pas wsiadania z turkusową linią."""
-    M = np.eye(4); M[:3, :3] *= .001; L = .946
-    for k in range(4): M[:3, 3] = (STACJA + (k - 1.5) * L, 0, 0); sc.z_gry('hala', M.copy())
-    M[:3, 3] = (STACJA - 2 * L - .02, 0, 0); sc.z_gry('hala-czolo', M.copy()); Q = M.copy(); Q[:3, :3] = np.diag([-1.0, 1.0, 1.0]) * .001; Q[:3, 3] = (STACJA + 2 * L + .02, 0, 0); sc.z_gry('hala-czolo', Q)
-    B = Bufor(); x0, x1 = STACJA - 1.6, STACJA + 3.2; B.siec([[(x, 1.96, WIERZCH_PORTU + .004), (x, 4.15, WIERZCH_PORTU + .004)] for x in np.linspace(x0, x1, 12)], POSADZKA, odwroc=True)
-    for b in (2.35, 3.85): B.siec([[(x, b - .012, WIERZCH_PORTU + .007), (x, b + .012, WIERZCH_PORTU + .007)] for x in (x0, x1)], TURKUS_LINIA)
-    for k in range(7): x = x0 + .5 + k * .66; [B.siec(np.array([[(x + .10, 3.1, WIERZCH_PORTU + .008), (x + .05, 3.1, WIERZCH_PORTU + .008)], [(x, 3.1 + s * .16, WIERZCH_PORTU + .008), (x - .05, 3.1 + s * .16, WIERZCH_PORTU + .008)]]), TURKUS_LINIA) for s in (-1, 1)]
-    for x in np.arange(STACJA - 1.4, STACJA + 3.0, 1.1):                                                    # niskie maszty przy pasie, każdy z dwiema oprawami
-        walec(B, (x, 2.12, WIERZCH_PORTU), (x, 2.12, -.42), .020, PANC, 12, r1=.010); belka(B, (x, 2.08, -.425), (x, 2.34, -.415), .022, .016, GRAFIT_D); B.pudlo((x - .012, 2.20, -.434), (x + .012, 2.34, -.428), ROBOCZA); sc.plama((x, 2.30, -.44), (0, .55, -1), .42, .10, .10, (1.0, .90, .74), 2.7)
-    sc.dodaj('pas wsiadania', B)
-    import brama
-    brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004); T_ = Bufor(); T_.pudlo((STACJA - .78, 4.126, -.39), (STACJA + .78, 4.150, -.20), GRANAT_D); T_.pudlo((STACJA - .80, 4.122, -.402), (STACJA + .80, 4.154, -.390), ZLOTO); sc.dodaj('tablica stacji', T_)          # pełna tablica: od tyłu napis nie prześwituje lustrzanie
-    for dx, n in ((-1.3, 'statek-150'), (.4, 'statek-96'), (1.7, 'statek-220')): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (STACJA + dx, 3.0, WIERZCH_PORTU + .07); sc.z_gry(n, M)
+def przystan(B, sc):
+    """Pokład za bramą, od strony portu: przystań załogi. Trzy okrągłe lądowiska promów, niski terminal pod wygiętym dachem, zadaszona droga do grzbietu, magazyn części i pas dla wózków."""
+    X, Y = PRZYSTAN; Z = WIERZCH_PORTU; B.siec([[(x, b, Z + .003) for b in np.linspace(2.02, 5.95, 9)] for x in np.linspace(7.05, KRES_X[1], 14)], POSADZKA)
+    for i, (x, b, r) in enumerate(((X - .35, Y - .62, .17), (X + .62, Y - .55, .24), (X + .72, Y + .30, .19))):
+        c = np.array([x, b, Z]); B.toczenie(c, (0, 0, 1), [(r * 1.16, 0), (r * 1.10, .016), (r, .020), (r * .985, .016), (0, .016)], [PANC, ZLOTO, GRAFIT_D, POSADZKA_S], 56); B.toczenie(c, (0, 0, 1), [(r * .86, .0168), (r * .82, .0168)], TURKUS_LINIA, 56); B.toczenie(c, (0, 0, 1), [(r * .40, .0168), (r * .385, .0168)], CICHA, 40)
+        for a in np.arange(8) * PI / 4 + .2: q = c + [r * 1.13 * np.cos(a), r * 1.13 * np.sin(a), 0]; walec(B, q, q + [0, 0, .034], .0055, PANC_S, 10, r1=.004); walec(B, q + [0, 0, .034], q + [0, 0, .038], .0062, ROBOCZA, 10)
+        M = np.eye(4); k = (.5, -1.0, 2.3)[i]; M[:3, :3] = np.array([[np.cos(k), -np.sin(k), 0], [np.sin(k), np.cos(k), 0], [0, 0, 1]]) * .001; M[:3, 3] = (x, b, Z + (.030, .046, .036)[i]); sc.z_gry(('statek-62', 'statek-150', 'statek-96')[i], M)
+        sc.plama(c + [0, 0, .30], (0, 0, -1), .10, .05, .05, (1.0, .92, .80), 2.4)
+    # terminal: pancerna muszla z trzech żeber, pod nią jasna hala odpraw otwarta na lądowiska
+    n = 25; t = np.linspace(0, 1, n); osie = np.linspace(X - .72, X + .20, 24); luk_ = krzywa(np.array([(Y + .78, 0), (Y + .74, .085), (Y + .58, .135), (Y + .34, .125), (Y + .20, .098)]), n); zw = lambda x: 1 - .16 * ((x - (X - .26)) / .46) ** 2
+    G = np.array([np.column_stack([np.full(n, x), luk_[:, 0], Z + luk_[:, 1] * zw(x)]) for x in osie]); D = G - [0, 0, .014]; B.siec(G, [GRANAT_S if 5 < i < 12 else PANC_S for i in range(n - 1)], odwroc=True); B.siec(D, PANC_CS); B.siec(np.stack([G[:, -1], D[:, -1]], 1), ZLOTA_LINIA)
+    for e in (0, -1): B.siec(np.stack([G[e], D[e]], 1), ZLOTO); B.siec(np.stack([G[e][3:], np.column_stack([G[e][3:, 0], G[e][3:, 1], np.full(n - 3, Z)])], 1), GRAFIT_S)
+    B.siec([[(x, Y + .73, Z), (x, Y + .73, Z + .07)] for x in (osie[0], osie[-1])], SCIANA); B.siec([[(x, b, Z + .005) for b in (Y + .16, Y + .74)] for x in (osie[0], osie[-1])], POSADZKA_S)
+    for x in osie[2::4]:
+        C = krzywa(np.array([(Y + .25, .096), (Y + .30, .05), (Y + .24, 0)]), 9); C = np.column_stack([np.full(9, x), C[:, 0], Z + C[:, 1] * zw(x)]); B.rura(C, np.linspace(.008, .013, 9), PANC_S, 10); B.pudlo((x - .03, Y + .40, Z + .100), (x + .03, Y + .42, Z + .104), LAMPA); sc.plama((x, Y + .41, Z + .098), (0, -.3, -1), .02, .05, .02, (1.0, .82, .60), 2.8)
+        for w in (.34, .52): B.pudlo((x - .035, Y + w, Z + .005), (x + .035, Y + w + .03, Z + .022), GRANAT_S if w < .5 else ZOLTY)
+    # zadaszona droga do grzbietu, magazyn części w dwóch rzędach i wózki
+    C = krzywa(np.array([(X - .74, Y + .52), (X - 1.05, Y + .62), (X - 1.22, Y + .95), (X - 1.20, Y + 1.5)]), 20); B.siec(np.stack([np.column_stack([C[:, 0] - .03, C[:, 1], np.full(20, Z + .032)]), np.column_stack([C[:, 0] + .03, C[:, 1], np.full(20, Z + .032)])], 1), GRANAT_S); B.siec(np.stack([np.column_stack([C[:, 0] - .03, C[:, 1], np.full(20, Z + .027)]), np.column_stack([C[:, 0] + .03, C[:, 1], np.full(20, Z + .027)])], 1), PANC_CS, odwroc=True)
+    for q in C[1::2]: walec(B, (q[0], q[1], Z), (q[0], q[1], Z + .03), .003, ZLOTO_S, 8)
+    for i in range(8):
+        for j in range(2): x, b = X - .50 + i * .15, Y + 1.05 + j * .17; h = .035 + .02 * ((i * 3 + j) % 3); wyciag(B, superelipsa(.052, .058, 20, 6), ((x, b, Z), (1.0, 0, 0), (0, 1.0, 0)), ((x, b, Z + h), (1.0, 0, 0), (0, 1.0, 0)), (GRANAT_S, PANC_S, GRAFIT_S, ZOLTY)[(i + j * 2) % 4], (None, GRAFIT_S)); B.siec([[(x - .053, b + s_, Z + h * .5), (x + .053, b + s_, Z + h * .5)] for s_ in (-.0585, -.0584)], ZLOTO)
+    for b in (Y + .98, Y + 1.32): B.siec([[(x, b - .002, Z + .005), (x, b + .002, Z + .005)] for x in (X - .75, X + .85)], ZOLTY)
+    for x in (X - .30, X + .55): walec(B, (x, Y + 1.40, Z), (x, Y + 1.40, Z + .24), .010, PANC, 12, r1=.005); belka(B, (x, Y + 1.40, Z + .238), (x, Y + 1.24, Z + .244), .010, .008, GRAFIT_D); B.pudlo((x - .008, Y + 1.24, Z + .232), (x + .008, Y + 1.32, Z + .236), ROBOCZA); sc.plama((x, Y + 1.28, Z + .228), (0, -.2, -1), .10, .04, .04, (1.0, .92, .80), 2.6)
 
 
 def ruch(sc, x0, x1, ile=26):
@@ -65,32 +74,13 @@ def ruch(sc, x0, x1, ile=26):
         s = 1 if i % 2 else -1; n = ('statek-38', 'statek-62', 'statek-96', 'statek-150', 'statek-220')[los.integers(5)]; M = np.eye(4); k = -1.0 if s > 0 else 1.0; M[:3, :3] = np.diag([k, k, 1.0]) * .001; M[:3, 3] = (los.uniform(x0, x1), s * los.uniform(.70, 1.18), los.uniform(-1.75, -1.25)); sc.z_gry(n, M)
 
 
-def miasto(B, x0, x1, gest=1.0):
-    """Sylwetka miasta wojskowego po stronie Ziemi: koszary w długich rzędach, schrony pod kopułami, sztab. Tło, nie projekt."""
-    los = np.random.default_rng(5); e = superelipsa(1, 1, 24, 4.0)
-    def blok(x, b, w, d, h, k=.86, m=ZIEMIA_MIASTO): Z = [(1, 0), (1, h * .82), (k, h), (k * .8, h * 1.02)]; P = np.array([np.column_stack([x + e[:, 0] * w * q, b + e[:, 1] * d * q, np.full(24, WIERZCH_PORTU + z)]) for q, z in Z]); P = np.concatenate([P, P[:, :1]], 1); B.siec(P, [m] * 24); B.wielokat(P[-1, :-1], GRANAT_D)
-    for x in np.arange(x0, x1, .78):
-        if los.random() > gest: continue
-        t = int(x / 4.7) % 3
-        if t == 0:
-            for b in (-2.5, -3.2, -3.9, -4.6, -5.3): blok(x + .36, b, .31, .12, .14 + .05 * los.random())
-        elif t == 1:
-            for b in (-2.7, -3.8, -4.9): r = .30 + .06 * los.random(); B.toczenie((x + .39, b, WIERZCH_PORTU), (0, 0, 1), [(r * 1.12, 0), (r * 1.10, .05), (r, .07), (r * .92, .18), (r * .62, .30), (0, .35)], [GRANAT_D, ZLOTO, PANC, PANC, PANC], 40)
-        else:
-            for b in (-2.6, -3.5, -4.4, -5.3): blok(x + los.uniform(.2, .5), b, .14 + .1 * los.random(), .16, .25 + .55 * los.random() ** 2, .7)
-    for b in (-2.08, -5.95): B.siec([[(x, b - .012, WIERZCH_PORTU + .006), (x, b + .012, WIERZCH_PORTU + .006)] for x in np.linspace(x0, x1, 20)], CICHA)                   # aleje miasta
-    for x, b, h in ((13.6, -4.3, 1.55), (-3.0, -4.6, 1.25), (27.5, -3.9, 1.1)):
-        if x0 < x < x1: q = krzywa(np.array([(.42, .30, 0), (.30, .22, h * .3), (.20, .15, h * .65), (.24, .18, h * .86), (.10, .08, h)]), 24); P = np.array([np.column_stack([x + e[:, 0] * a, b + e[:, 1] * w, np.full(24, WIERZCH_PORTU + z)]) for a, w, z in q]); B.siec(np.concatenate([P, P[:, :1]], 1), PANC); B.siec([[(x + e[i % 24, 0] * .243, b + e[i % 24, 1] * .183, WIERZCH_PORTU + h * k) for i in range(25)] for k in (.845, .872)], STEROWNIA)
-
-
-def stos_plyt(B, x, b, z, w, d, ile, nr=0):
-    """Płyty pancerza leżą jedna na drugiej na palecie, przełożone belkami; zawiesia czekają na rogach."""
-    B.pudlo((x - w, b - d, z), (x + w, b + d, z + .022), GRAFIT_D)
+def stojak_poszycia(B, x, b, z, dl, ile, nr=0):
+    """Gięte płyty poszycia stoją na sztorc w stojaku, jedna za drugą jak talerze w suszarce: każda z innym łukiem, dołem w gumowych gniazdach, środkiem o belkę."""
+    for s_ in (-1, 1): belka(B, (x + s_ * dl * .30, b - .05, z + .012), (x + s_ * dl * .30, b + .05 + ile * .045, z + .012), .030, .024, GRANAT_D); belka(B, (x + s_ * dl * .30, b + .03 + ile * .045, z), (x + s_ * dl * .30, b + .075 + ile * .045, z + .17), .026, .022, ZOLTY)
+    belka(B, (x - dl * .36, b + .068 + ile * .045, z + .155), (x + dl * .36, b + .068 + ile * .045, z + .155), .022, .020, ZOLTY); t = np.linspace(-1, 1, 13); h = np.linspace(0, 1, 7)
     for k in range(ile):
-        q = z + .030 + k * .036; dx, db = .012 * ((k * 7 + nr) % 3 - 1), .010 * ((k * 5 + nr) % 3 - 1); o = superelipsa(w * .94, d * .92, 32, 9); wyciag(B, o, ((x + dx, b + db, q), (1.0, 0, 0), (0, 1.0, 0)), ((x + dx, b + db, q + .024), (1.0, 0, 0), (0, 1.0, 0)), MINIA if (k + nr) % 4 == 3 else PANC_S, (GRAFIT_D, MINIA if (k + nr) % 4 == 3 else PANC_S))
-        for s_ in (-.6, .6): B.pudlo((x + w * s_ - .012, b - d * .9, q + .024), (x + w * s_ + .012, b + d * .9, q + .036), GRAFIT_D)
-    for sx in (-1, 1):
-        for sb in (-1, 1): B.pudlo((x + sx * w - .014, b + sb * d - .014, z), (x + sx * w + .014, b + sb * d + .014, z + .05 + ile * .036), ZOLTY)
+        g = .030 + .016 * ((k * 5 + nr) % 3); w = dl * (.50 - .05 * ((k * 3 + nr) % 3)); wys = .21 - .03 * ((k * 7 + nr) % 3); b0 = b + k * .045; m = MINIA if (k + nr) % 4 == 1 else PANC_S
+        P = np.array([[(x + w * u, b0 + .055 * v + g * (1 - u * u) * (.4 + .6 * v), z + .024 + wys * v * (1 - .10 * u * u)) for v in h] for u in t]); Q = P + [0, .008, 0]; B.siec(P, m, odwroc=True); B.siec(Q, GRAFIT_D); B.siec(np.stack([P[:, -1], Q[:, -1]], 1), m, odwroc=True); [B.siec(np.stack([P[e], Q[e]], 1), m, odwroc=e == -1) for e in (0, -1)]
 
 
 def zaplecze(B, sc):
@@ -102,17 +92,16 @@ def zaplecze(B, sc):
             B.rura([c + [r, 0, .10], c + [r + .10, 0, .06], c + [r + .10, .57, .06]], .030, RURA, 10)
     for b in (7.92, 9.07): C = np.array([(x, b, WIERZCH_PORTU + .06) for x in np.linspace(-12.2, -7.7, 20)]); B.rura(C, .045, RURA, 14); [walec(B, q - [.03, 0, 0], q + [.03, 0, 0], .062, ZLOTO, 16) for q in C[2::3]]
     for k in range(3):                                                                                                     # gotowe pierścienie kadłuba czekające na pochylnię
-        x = 8.5 + k * .66; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
+        x = 7.62 + k * .66; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
         for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 9.45 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
         for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 9.45 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
         B.pudlo((x - .14, 9.10, WIERZCH_PORTU), (x + .14, 9.80, WIERZCH_PORTU + .05), ZOLTY)
-    # palety z płytami pancerza bliżej stacji: pierścienie nie mogą tu stać, bo na wprost gniazda wyglądałyby jak brama
-    for i in range(5):
-        for j in range(2): stos_plyt(B, 8.25 + i * .78, 6.35 + j * .78, WIERZCH_PORTU, .27, .25, 4 + (i * 3 + j * 2) % 5, i + j)
+    # poszycie w stojakach na tyłach pokładu
+    for i in range(4): stojak_poszycia(B, 7.45 + i * .60, 7.05 + .30 * (i % 2), WIERZCH_PORTU, .46, 5 + (i * 3) % 4, i)
     # opaski krawędzi basenu na obu końcach
-    for x, zn, b0 in ((-7.62, 1, 6.75), (6.30, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
-    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (6.30, 7.2, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
+    for x, zn, b0 in ((-7.62, 1, 4.44), (6.30, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 10.5)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 10.5)] for z in (-.905, -.890)], ZLOTA_LINIA)
+    for a, c, d, e_ in ((KRES_X[0], -7.62, 4.30, 10.6), (6.30, KRES_X[1], 5.95, 10.6)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
 
 
 def zbuduj(sc, det=2, zasieg=60, od=Y0, do=30.0):
-    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); stacja(sc); ruch(sc, -4, 34); B = Bufor(); miasto(B, -16, 44); sc.dodaj('sylwetka miasta', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)
+    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); ruch(sc, -4, 34); B = Bufor(); przystan(B, sc); sc.dodaj('przystań', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)

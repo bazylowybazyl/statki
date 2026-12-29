@@ -67,9 +67,10 @@ def warsztaty_pochylni(B):
 
 
 def prog(B):
-    """Krawędź od kosmosu: warga lica z gry (te same wysokości co pas portu), w niej schowane grodzie basenu."""
-    x0, x1 = -9.61, 7.11; p = zaokr([(11.05, DNO - .02), (11.22, DNO + .10), (11.62, DNO + .10), (11.86, DNO - .05), (11.86, -1.95), (11.80, -2.10), (11.80, -2.54), (10.40, -3.90), (8.23, -3.90), (7.02, -4.35), (4.0, -4.35)], [.02, .08, .10, .12, .06, .01, .02, .02, .02, .02, .02], 5)[0][:-3]; m = [PANC if z > -2.02 else GRANAT_D if z > -2.52 else STAL_D for _, z in p[:-1]]
-    X = np.linspace(x0, x1, 40); B.siec(np.array([[(x, b, z) for b, z in p] for x in X]), m, odwroc=True); B.siec([[(x, 11.868, -1.86), (x, 11.868, -1.835)] for x in (x0, x1)], ZLOTA_LINIA)
+    """Krawędź od kosmosu: ściana basenu tuż przed końcem otworu w pokładzie i pancerna warga na licu ringu, w niej schowane grodzie."""
+    x0, x1 = -7.70, 6.42; B.siec([[(x, 10.50, z) for z in (DNO - .01, -1.12, -.80)] for x in np.linspace(x0, x1, 30)], [GRANAT_D, PANC]); p = zaokr([(10.50, -.86), (10.49, -.78), (10.62, -.745), (10.84, -.775), (10.98, -.95), (11.05, -1.10), (10.60, -1.10)], [0, .03, .06, .06, .05, 0, 0], 4)[0]
+    B.siec(np.array([[(x, b, z) for b, z in p] for x in np.linspace(x0, x1, 40)]), PANC, odwroc=True); B.siec([[(x, 10.486, -.862), (x, 10.486, -.842)] for x in (x0, x1)], ZLOTA_LINIA)
+    for x in np.arange(x0 + .4, x1, 1.05): B.siec([[(x + a, 10.494, z) for z in (DNO + .05, -.90)] for a in (.035, -.035)], GRAFIT_D); B.siec([[(x + a, 10.490, z) for z in (DNO + .10, -.95)] for a in (.006, -.006)], CICHA)
 
 
 def filar_bramy(sc, x, zn):

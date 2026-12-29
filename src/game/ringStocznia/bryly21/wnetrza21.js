@@ -12,6 +12,7 @@ import { POKLAD_LEWY, PROFILE_ZJAZDU, bokZjazdu, lewaOrbity21, nachylenieZjazdu,
 import { otworyDna21 } from '../krawedziePrzerwy21.js';
 import { WYRZUT_PORT } from '../../tor21/tunelA21.js';
 import { utworzTrase21 } from '../../tor21/trasa21.js';
+import { STOCZNIA_W } from '../../ringSzeroki/stocznia.js';
 import { RODZAJ_KANALU } from './kanal21.js';
 
 /** Przekrój toru głównego [m]: bok od miasta i od kosmosu (z wnęką za pasem +1550), dno i strop. Nad stropem zostaje sama płyta dna kanału. */
@@ -32,6 +33,8 @@ export class Wnetrza21 {
     const K = o.krok, L = lewaOrbity21(o), T = utworzTrase21(o), stopa = WYRZUT_PORT.korona + T.sKorony - T.sRampy, P = [], R = []; this.obwod = o.obwod;
     P.push([stopa - BOCZNYCH * K, o.przerwa.od * K + 2000, TOR.b0, TOR.b1, TOR.z0, TOR.z1]);
     for (const q of otworyDna21(o).slice(3)) P.push([q.od, q.do, -OTWOR.pol, OTWOR.pol, OTWOR.z0, OTWOR.z1]);      // rampa powrotu i zjazd pustych platform; trzy pierwsze otwory zna `kadlub21.js`
+    // Basen stoczni wojskowej jest otwarty od góry: dno, ściany i to, co w nim stoi, dokłada pole stoczni, więc wnętrze sięga kilka metrów za nie.
+    if (o.ladRingu) { const w = STOCZNIA_W.basen, s = STOCZNIA_W.s - o.obwod * Math.round(STOCZNIA_W.s / o.obwod); P.push([s + w.od - 4, s + w.do + 4, w.b0 - 4, w.b1 - 4, w.dno - 8, 1e6]); }
     for (const q of L.odcinki) {
       const a = q.komora[0] * K, b = (q.komora[1] + 1) * K; P.push([a, b, KOMORA.b0, KOMORA.b1, KOMORA.z0, KOMORA.niska]); if (!q.stacja) P.push([a, b, KOMORA.nad, KOMORA.b1, KOMORA.z0, KOMORA.wysoka]);
       for (const [rodzaj, p, s0, os, w] of [['wykop', PROFILE_ZJAZDU[q.profil], q.szczyt, POKLAD_LEWY.szyna, RURA.gracz], ['wykopKolejki', PROFILE_ZJAZDU.kolejki, q.front, POKLAD_LEWY.kolejka, RURA.kolejka]]) { const D = L.otwory.find((d) => d.rodzaj === rodzaj && d.od === q[rodzaj][0]); R.push({ q, p, s0, od: D.od, do: D.do, bok: os, pol: (D.b1 - D.b0) / 2, dol: w[1], gora: Infinity, kres: NAD_WYKOPEM }); R.push({ ...R[R.length - 1], pol: (D.b1 - D.b0) / 2 + WNEKI, kres: POKLAD_LEWY.z - PLYTA }); }      // pod płytą burty mają jeszcze wnęki

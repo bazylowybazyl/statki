@@ -4,12 +4,11 @@ import contextlib
 import bpy
 import warsztat                                                     # noqa: F401  (ustawia ścieżki)
 import tworzywa as R
-from tworzywa import *                                              # numery 0–19 i luminancje źródeł
+from tworzywa import *                                              # numery ringu i luminancje źródeł
 
 (PANC, PANC_C, PANC_S, PANC_M, GRANAT_D, GRANAT_S, GRANAT_M, GRAFIT_D, GRAFIT_S, GRAFIT_M, STAL_D, STAL_S, STAL_M, ZLOTO_S, POSADZKA, POSADZKA_S, MINIA, ZOLTY, ZOLTY_M, ROBOCZA, LUK, CZERWONA, ZIELONA, STEROWNIA, STEROWNIA_S, GUMA,
- ZLOTA_LINIA, TURKUS_LINIA, SCIANA, MIEDZ_S, SZKLO, BIALA_SLABA, PANC_CS, ZIEMIA_MIASTO) = range(20, 54)
-ILE = 54
-MIEDZ, TECH, STRUMIEN, IMPULS = range(16, 20)                       # w projekcie ringu te cztery doszły z maszynownią dolnej ściany
+ ZLOTA_LINIA, TURKUS_LINIA, SCIANA, MIEDZ_S, SZKLO, BIALA_SLABA, PANC_CS, ZIEMIA_MIASTO) = range(30, 64)
+ILE = 64
 
 
 @contextlib.contextmanager

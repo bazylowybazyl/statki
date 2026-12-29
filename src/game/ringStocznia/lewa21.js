@@ -16,10 +16,11 @@ import { poleBramy21 } from './bramy21.js';
 import { W_PELNY, brzegOrbity21 } from './brzeg21.js';
 import { jednostkaWDoku21, zakladOrbity21 } from './orbita21.js';
 import { oknoNalotu21, wiezeOrbity21 } from './wieze21.js';
+import { STOCZNIA_W, przesloStoczni } from '../ringSzeroki/stocznia.js';
 
 export const CO_LEWA = Object.freeze({ nic: 0, poklad: 1, szyna: 2, zjazd: 3, przystanek: 4, parking: 5, stacja: 6, dok: 7, zajezdnia: 8, dworzec: 9 });
 /** Co zajmuje przęsło i przerywa wolny ciąg pokładu (`wy.przeszkoda`). */
-export const PRZESZKODA_LEWA = Object.freeze({ brak: 0, tor: 1, brama: 2, R01: 3, H02: 4, M03: 5, P04: 6, halaC: 7, zajezdnia: 8, dworzec: 9 });
+export const PRZESZKODA_LEWA = Object.freeze({ brak: 0, tor: 1, brama: 2, R01: 3, H02: 4, M03: 5, P04: 6, halaC: 7, zajezdnia: 8, dworzec: 9, stocznia: 10 });
 /** Bity `wy.rzedy`: L łoża 480 × 220 m, M 260 × 140, S 110 × 60. */
 export const RZAD_LEWA = Object.freeze({ L: 1, M: 2, S: 4 });
 
@@ -139,7 +140,7 @@ const ODMIANY_RUR = Object.freeze([0, 1, 2, 0, 2, 1]);
 
 /** Budowle, których nie wolno zastawić: tak samo jak w `przesla21.js` [m od środka przęsła do środka budowli]. */
 const PORT_R01 = 9460, SCIANA_R01 = 17974, POL_PORTU = 8300, POL_HALI = 9100, HALA_ZEBRA = 8500, KONIEC_P04 = 7390;
-const NAZWY = Object.freeze(['', 'odkryty tor', 'brama', 'stocznia R01', 'huta H02', 'magazyn M03', 'terminal P04', 'hala C', 'zajezdnia platform', 'dworzec']);
+const NAZWY = Object.freeze(['', 'odkryty tor', 'brama', 'stocznia R01', 'huta H02', 'magazyn M03', 'terminal P04', 'hala C', 'zajezdnia platform', 'dworzec', 'stocznia wojskowa']);
 
 /** Liczba całkowita 0…2²⁴ − 1 z numeru: ta sama przy każdym powrocie. Bez `Math.random`, bo układ nie może ruszać sekwencji gry. */
 function skrot(a, b) {
@@ -163,6 +164,7 @@ export function utworzLewa21(o) {
     const s = (i + .5) * K, w = o.porty;
     if (sektorWPrzerwie21(o, i)) return P.tor;
     if (poleBramy21(o, i)) return P.brama;
+    if (przesloStoczni(o, s)) return P.stocznia;
     if (Math.abs(s) < PORT_R01) return P.R01;
     if (Math.abs(s - w.H02) < POL_PORTU) return P.H02;
     if (Math.abs(s - w.M03) < POL_PORTU) return P.M03;
@@ -232,8 +234,11 @@ export function utworzLewa21(o) {
     if (!w && a >= 0) { const od = zeZnakiem(a); ciag(od, od + j - 1 - a); a = -1; }
     if (j < N && PRZESZKODA[j] === P.dworzec) CO[j] = C.dworzec;
     if (j < N && PRZESZKODA[j] === P.zajezdnia) CO[j] = miasta.length ? C.zajezdnia : C.poklad;
+    if (j < N && PRZESZKODA[j] === P.stocznia) CO[j] = C.poklad;
   }
   odcinki.sort((p, q) => p.nr - q.nr);
+  // basen stoczni wojskowej: w pokładzie jest otwór, a dno i ściany ma jej model (`src/3d/ringSzeroki/stocznia/`)
+  if (o.ladRingu) { const s = sZnakiem(STOCZNIA_W.s), w = STOCZNIA_W.basen; otwory.push({ rodzaj: 'basen', od: s + w.od, do: s + w.do, b0: w.b0, b1: w.b1, lico: s + w.do }); }
 
   // ── Modele stojące w jednym miejscu ──
   const wpisz = (mapa, id, s, odmiana = 0, zwrot = 1, bok = 0, dl = MODULY_LEWA[id].dl, przeslo = Math.floor(s / K + 1e-9)) => { const j = zawin(przeslo); let l = mapa.get(j); if (!l) mapa.set(j, l = []); l.push({ id, s, odmiana, zwrot, bok, dl }); };
@@ -361,7 +366,7 @@ export function utworzLewa21(o) {
     for (let b = 0; b < 2; b++) {
       const t = (i + .25 + b * .5) * K;
       if (krawedz(j, i, t)) stawiaj(b ? (tu && i & 1 && wsiada(i + 1) ? 'keja-gladka' : 'keja-rozdzielnia') : tu ? 'keja-wezwanie' : 'keja-gladka', t, i & 1, 1, 0, POL);
-      if (co && brzeg.najwezejWPolowce(2 * k + b) === W_PELNY) stawiaj('skraj', t, b, 1, 0, POL);      // gdzie brzeg jest węższy, krawędzią pokładu jest gzyms muru (`brzeg21.js`)
+      if (co && PRZESZKODA[j] !== P.stocznia && brzeg.najwezejWPolowce(2 * k + b) === W_PELNY) stawiaj('skraj', t, b, 1, 0, POL);      // gdzie brzeg jest węższy, krawędzią pokładu jest gzyms muru (`brzeg21.js`)
     }
     if (co === C.dok) stawiaj('Pochylnia', (i + .5) * K, DOK[j], 1, 0, MODULY_LEWA.Pochylnia.dl);
     const p = NR_PARKINGU[j] ? parkingi[NR_PARKINGU[j] - 1] : null;

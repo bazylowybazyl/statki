@@ -1,8 +1,8 @@
-# MIARY STOCZNI WOJSKOWEJ. Kilometry, osie ringu: x wzdłuż obwodu od środka miasta wojskowego (ku portowi R01 dodatnie, z ruchem w kanale), b od osi kanału ku kosmosowi, z w górę.
+# MIARY STOCZNI WOJSKOWEJ. Kilometry, osie ringu: x wzdłuż obwodu od `S0` (ku portowi R01 dodatnie, z ruchem w kanale), b od osi kanału ku kosmosowi, z w górę. Te same liczby ma w metrach `src/game/ringSzeroki/stocznia.js`.
 # Poziom gry to z = 0. Istniejący port: kanał b = ±1,54 (3080 m), dno −2,70, pokład −0,842, lico od kosmosu b = 11,8 (port.py w `ring_tn`).
 import numpy as np
 
-S0 = -900.0                                               # środek miasta na obwodzie (km 41 329)
+S0 = -904.588                                             # początek osi x stoczni na obwodzie: 4,3 km przed środkiem miasta wojskowego, tak że droga z bramy (x + b = 9,7) mija bramę G i celuje w wylot alei
 KANAL, DNO_KANALU, WIERZCH_PORTU, LICO = 1.54, -2.70, -.842, 11.8
 
 # ── Okręty z gry: (długość, szerokość, wysokość) zmierzone na siatkach w km ──
@@ -16,9 +16,9 @@ GN_SZER, GN_DL, GN_DNO, GN_SCIANA = .30, .52, -.095, .115 # światło gniazda, d
 X_GRACZA = WYLOT - .175                                   # środek Veloxa
 
 # ── Basen ──
-BASEN_X, BASEN_B = (-6.0, 6.1), (4.30, 11.50)
+BASEN_X, BASEN_B = (-6.0, 6.1), (4.30, 10.50)              # basen to otwór w pokładzie lewej strony (b do 10,6): lico ringu za nim zostaje całe
 DNO, GROBLA = -1.50, -.56                                 # posadzka basenu i wierzch grobli ze złotą linią
-POCH_X, POCH_B, POCH_Z = (-4.80, 1.25), (6.72, 11.50), -.66
+POCH_X, POCH_B, POCH_Z = (-4.80, 1.25), (6.72, 10.36), -.66
 AUGUSTA = dict(x=-1.67, b=7.95, z=0.0, kurs=np.pi)        # dziobem ku gniazdom
 AQUILA = dict(x=-2.72, b=4.97, z=0.0, kurs=0.0)
 PANCERNIK = dict(x=.10, b=3.98, z=0.0, kurs=0.0)
@@ -41,8 +41,8 @@ def _luk(p0, p1, p2, R, n=40):
 R_ZAKRETU = 4.0
 ZALOM1, ZALOM2 = (3.5, B_GRACZA), (3.5 + B_GRACZA, 0.0)
 def droga():
-    """Oś drogi gracza (x, b) od gniazda do stacji kolei."""
-    a, c = _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), _luk(ZALOM1, ZALOM2, (30, 0), R_ZAKRETU); return np.vstack([[(X_GRACZA, B_GRACZA)], a, c, [(22.5, 0.0)]])
+    """Oś drogi gracza (x, b): gniazdo, basen, brama, a dalej prosto w poprzek kanału w wylot alei miasta."""
+    return np.vstack([[(X_GRACZA, B_GRACZA)], _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), [ZALOM2, (ZALOM2[0] + 6.6, -6.6)]])
 
 
 def droga_kapitalna():
@@ -55,11 +55,12 @@ BRAMA = np.array([5.80, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek l
 BRAMA_SW, BRAMA_WYS, PRZESMYK = .86, .56, 1.00            # światło bramy (szerokość, wysokość) i szerokość przesmyku między ścianami
 WIELKA_X, WIELKA_SW, WIELKA_WYS = 3.80, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
 BATERIE = (-12.9, -6.55, 8.1)                              # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu; środkowa stoi tam, gdzie jej cień mija Aquilę i Augustę
-MASZTY = ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (7.8, 10.2), (7.75, 7.9), (10.9, 7.9))
-STACJA = 9.8                                             # środek hal szybkiej kolei
+MASZTY = ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (7.0, 10.2), (7.1, 7.9), (9.3, 7.9))
+KRES_X = (-13.0, 9.6)                                     # odcinek stoczni: na zachód stoją zwykłe doki portu, na wschód brama G
+PRZYSTAN = (8.35, 3.35)                                  # środek przystani załogi na pokładzie za bramą
 
 
-PLAN = (-15.0, 19.0, 13.35)                               # zakres planu z góry: x od, x do, górna krawędź b
+PLAN = (-15.0, 23.0, 13.35)                               # zakres planu z góry: x od, x do, górna krawędź b
 
 
 def przeswity():

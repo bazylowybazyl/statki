@@ -10,7 +10,7 @@ from tworzywa_w import *
 
 NAB, STROP, TYL = -.40, .30, 3.42                            # wierzch nabrzeża, spód okapu, ściana w głębi
 DACH = np.array([(1.95, -.842), (2.00, -.45), (2.22, .02), (2.62, .40), (3.20, .64), (3.80, .70), (4.22, .64), (4.44, .52), (4.48, .40), (4.40, .315), (4.24, STROP), (3.42, STROP)])
-NABRZEZE = np.array([(3.42, NAB), (4.36, NAB), (4.50, NAB - .05), (4.55, NAB - .15), (4.50, NAB - .27), (4.36, NAB - .36), (4.24, NAB - .55), (4.24, DNO)])
+NABRZEZE = np.array([(3.42, NAB), (4.36, NAB), (4.50, NAB - .05), (4.55, NAB - .15), (4.50, NAB - .27), (4.42, NAB - .36), (4.455, NAB - .46), (4.455, DNO)])      # ściana stoi tuż za krawędzią otworu w pokładzie (b 4,44)
 MAG, REM, WIE = (-5.75, -3.95), (-.72, .70), (.95, 4.0)    # odcinki x: magazyny, remont, wieże
 KONIEC = lambda b: BRAMA[0] - 1.11 + (4.30 - np.asarray(b, float))        # koniec grzbietu przy przesmyku biegnie skosem równolegle do drogi
 
