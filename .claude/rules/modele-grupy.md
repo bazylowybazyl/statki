@@ -35,6 +35,7 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - CIENKIE, A WAŻNE (listwy między piętrami, lampki, neony) wpisz w profilu do `delikatne`: upraszczają się z błędem `DRABINA.delikatne` razy mniejszym. Bez tego znikają całe, a to one rysują piętra z daleka.
 - MODEL, KTÓRY GRA ODKSZTAŁCA (dom wygięty po łuku ulicy), dostaje w profilu `miara`: te same wierzchołki odkształcone najmocniej, jak bywają w grze, i `krzywizna`. Na nich liczy się błąd. Płaska ściana traci podziały za darmo, a potem nie ma na czym się wygiąć: tnie łuk cięciwą, zakrywa lampki i odsłania schowane listwy.
 - STRAŻNIK DROBNYCH CZĘŚCI: przetwarzarka mierzy promieniami, jaką część widoku zajmują (`widokDrobnych`), i gdy na uproszczonym poziomie wychodzi inaczej niż w pełnym modelu, bierze łagodniejsze uproszczenie ściany.
+- BLACHA BEZ GRUBOŚCI (przód i tył w tym samym miejscu) ma dla upraszczacza objętość zero i potrafi zniknąć cała, nawet 3 × 9 m. Przetwarzarka porównuje więc pole każdego osobnego kawałka z sześciu stron i zostawia nietknięty ten, który jest szerszy niż `DRABINA.szeroki` błędów, a traci ponad 30%. Modele można robić dalej tak samo.
 - BARWA Z DALEKA. Od błędu 1,6 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 2,7 m kilka pudeł (`DRABINA.daleka`, `pudla`). Niższe progi oszczędzają ok. 1 ms karty, ale różnica w kadrze całego miasta rośnie dwa razy. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
 - PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i odcisk ich położeń (`odciskModelu`). Do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
 
@@ -58,4 +59,4 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 
 - `node --test tests/grupyModeli.test.mjs`.
 - OGROMNE MIASTO do prób: `node scripts/miasto-probne.mjs --bok 48` (22 tys. domów, 7,5 × 7,5 km, plik w `.tmp/miasto-grupy/`). Mała dzielnica nie pokazuje kłopotu: w niej trójkąty są tanie.
-- KARTA: `node scripts/webgpu/miasto-grupy.mjs` porównuje stare i nowe rysowanie w pięciu kadrach, także z cieniem odświeżanym co klatkę („pelny cień”, „grupy cień”), jak w ruchu.
+- KARTA: `node scripts/webgpu/miasto-grupy.mjs` porównuje stare i nowe rysowanie w pięciu kadrach, także z cieniem odświeżanym co klatkę („pelny cień”, „grupy cień”), jak w ruchu. Sam procent różnicy nie wystarcza: powiększ pary zrzutów i porównaj dom po domu. Tak wyszły znikające lampki, grube listwy i brakujące zadaszenia.

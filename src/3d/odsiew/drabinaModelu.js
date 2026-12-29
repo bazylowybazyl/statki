@@ -151,7 +151,11 @@ function kawalki(pol, I) {
 }
 /** Pole kawałków widziane z sześciu stron (6 liczb na kawałek): góra płyty może zniknąć, choć spód został. */
 function polaKawalkow(pol, I, nr, ile) {
-  const w = new Float64Array(6 * ile); for (let t = 0; t < I.length; t += 3) { const { n, pole } = normalna(pol, I[t], I[t + 1], I[t + 2]), o = 6 * nr[I[t]]; for (let k = 0; k < 3; k++) w[o + 2 * k + (n[k] < 0 ? 1 : 0)] += Math.abs(n[k]) * pole; }
+  const w = new Float64Array(6 * ile);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], o = 6 * nr[I[t]], ux = pol[b] - pol[a], uy = pol[b + 1] - pol[a + 1], uz = pol[b + 2] - pol[a + 2], vx = pol[c] - pol[a], vy = pol[c + 1] - pol[a + 1], vz = pol[c + 2] - pol[a + 2];
+    const x = (uy * vz - uz * vy) / 2, y = (uz * vx - ux * vz) / 2, z = (ux * vy - uy * vx) / 2; w[x < 0 ? o + 1 : o] += Math.abs(x); w[y < 0 ? o + 3 : o + 2] += Math.abs(y); w[z < 0 ? o + 5 : o + 4] += Math.abs(z);
+  }
   return w;
 }
 
