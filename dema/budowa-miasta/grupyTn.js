@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { abs, bitcast, cos, float, max, sin, uint, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MAX_TROJKATOW, utworzGrupy } from '../../src/3d/odsiew/grupy.js';
-import { czytajGrupy, odciskModelu } from '../../src/3d/odsiew/plikGrup.js';
+import { LICZB_GRUPY, czytajGrupy, odciskModelu } from '../../src/3d/odsiew/plikGrup.js';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
 import { niezmiennaPozycja } from '../../src/3d/okretySzkielet/glebiaKadluba.js';
 import { wygnijKarta } from '../budynki-miasta/giecieKarty.js';
@@ -30,15 +30,23 @@ export function slowaTn(geo) {
   };
 }
 
-/** Wierzchołki bryły dalekiej: rola ściany, `par` = (−1 − udział okien, wysokość piętra, dół rzędu okien), numer lokalu niesie wysokość okna w piętrze, uv w metrach wzdłuż ściany. */
+/** Szyba z wnętrzem w dzień z daleka: odbite niebo i jasny pokój, więc jest jaśniejsza niż ściana. Dobrane do dziennej panoramy białych biurowców (dawne 175, 176, 162). */
+const SZYBA_Z_WNETRZEM = [0.88, 0.96, 1.0];
+/**
+ * Wierzchołki bryły dalekiej: rola ściany, `par` = (−1 − udział okien, wysokość piętra, dół rzędu okien), uv w metrach wzdłuż ściany, w dwóch połówkach uv1 barwa tafli po bajcie na kanał.
+ * Numer lokalu niesie trzy liczby naraz: ułamek — wysokość okna w piętrze, reszta z 16 — jaka część okien to biura i witryny (świeci w nich prawie całe piętro) × 15, dalej udział reklam × 30.
+ * Szyby z wnętrzem (biurowce, rezydencje) liczą się do okien: ich osobną siatkę uproszczona ściana i tak zasłania, a bez nich nocą gasły.
+ */
 export function slowaDalekiej({ ile, pol, nor, sr, srednich, opis }) {
-  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno, szyba } = opis, b2 = szyba.map((x) => b8(x * 2));      // dwie połówki uv1 niosą po dwa bajty barwy
+  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno, szyba, biuro = 0 } = opis;
   return (cel, od) => {
     const f = new Float32Array(cel.buffer);
     for (let i = 0, o = od; i < ile; i++, o += 16) {
-      const x = pol[3 * i], y = pol[3 * i + 1], z = pol[3 * i + 2], nx = nor[3 * i], ny = nor[3 * i + 1], nz = nor[3 * i + 2], s = i * srednich, plaski = Math.abs(nz) > 0.7, okien = sr[s + 4], w = 1 / Math.max(1 - okien, 0.05);
-      f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = 0; f[o + 4] = nx; f[o + 5] = ny; f[o + 6] = nz; f[o + 7] = okno; f[o + 8] = plaski ? x : x * -ny + y * nx; f[o + 9] = plaski ? y : z;
-      cel[o + 10] = b2[0] << 8 | b2[1] | b2[2] << 24; cel[o + 11] = b8(sr[s] * w / 2) | b8(sr[s + 1] * w / 2) << 8 | b8(sr[s + 2] * w / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - (plaski ? 0 : okien); f[o + 13] = pietro; f[o + 14] = z0;
+      const x = pol[3 * i], y = pol[3 * i + 1], z = pol[3 * i + 2], nx = nor[3 * i], ny = nor[3 * i + 1], nz = nor[3 * i + 2], s = i * srednich, plaski = Math.abs(nz) > 0.7;
+      const okien = sr[s + 4], w = 1 / Math.max(1 - okien, 0.05), osobnych = srednich > 5 ? sr[s + srednich - 1] : 0, razem = osobnych + okien * (1 - osobnych), reklam = srednich > 6 ? sr[s + 5] * (1 - osobnych) : 0;
+      const zW = razem > 0 ? osobnych / razem : 0, t = szyba.map((c, k) => b8(c + (SZYBA_Z_WNETRZEM[k] - c) * zW));
+      f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = 0; f[o + 4] = nx; f[o + 5] = ny; f[o + 6] = nz; f[o + 7] = okno + Math.round(15 * biuro) + 16 * (plaski ? 0 : Math.min(15, Math.round(30 * reklam))); f[o + 8] = plaski ? x : x * -ny + y * nx; f[o + 9] = plaski ? y : z;
+      cel[o + 10] = t[0] << 8 | t[1] | t[2] << 24; cel[o + 11] = b8(sr[s] * w / 2) | b8(sr[s + 1] * w / 2) << 8 | b8(sr[s + 2] * w / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - (plaski ? 0 : razem); f[o + 13] = pietro; f[o + 14] = z0;
     }
   };
 }
@@ -66,6 +74,9 @@ export const BRYLA_TN = {
   bezStozka([, b, c], r) { return b.y.greaterThan(1.5).or(abs(c.x).mul(r).greaterThan(0.015)); }
 };
 
+/** Od jakiego błędu [m] ten model rysuje się bryłą daleką (jej wierzchołki leżą za wierzchołkami modelu). */
+function poczatekDalekiej(z) { let m = Infinity; if (z.dodatki) for (let o = 0; o < z.grupy.length; o += LICZB_GRUPY) if (z.indeks[3 * z.grupy[o + 10]] >= z.wierzcholki) m = Math.min(m, z.grupy[o + 8]); return m; }
+
 /**
  * `budynki` — wynik `utworzBudynki`, `U` — uniformy materiału, `slonce` — światło z mapą cienia. Pula bierze modele, które teraz stoją i mają plik `.grp`; reszta rysuje się po staremu.
  * → { wlacz(tak), klatka(renderer, kamera, wierszy), stan, … }
@@ -78,7 +89,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     for (const [nazwa, daj, geo] of [['lod1', () => P.pa, P.geo], ['lod0', () => P.bliska?.pa, P.bliska?.geo], ['tuz', () => P.tuz?.pa, P.tuz?.geo]]) {
       const z = G.get(nazwa); if (!z || !geo || !daj()) continue;
       const pol = geo.getAttribute('position'); if (z.wierzcholki !== pol.count || z.odcisk !== odciskModelu(pol.array)) { uwaga(`grupy ${P.nazwa}/${nazwa}: plik do innej wersji modelu`); continue; }
-      const klucz = `${P.nazwa}|${nazwa}`; const w = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki), n = z.wierzcholki; zrodla.push({ klucz, ...z, slowa: (cel, od) => { w(cel, od); dal?.(cel, od + 16 * n); } }); partie.push({ klucz, daj, P, baza: 0, miejsc: 0, wersja: -1, n: 0 });
+      const klucz = `${P.nazwa}|${nazwa}`; const w = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki), n = z.wierzcholki; zrodla.push({ klucz, ...z, slowa: (cel, od) => { w(cel, od); dal?.(cel, od + 16 * n); } }); partie.push({ klucz, daj, P, baza: 0, miejsc: 0, wersja: -1, n: 0, daleka: poczatekDalekiej(z) });
     }
   }));
   // Za duża pula: modele ponad limit rysują się po staremu, całe.
@@ -99,7 +110,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
   let wlaczone = false, bezGlebi = false; const stan = { partii: partie.length, brak, zapisyMs: 0 };
 
   /** Rekordy zmienionych partii i lista „co stoi”. Partia w druku ma własny materiał, więc na ten czas wraca do dawnego rysunku. */
-  function zbierz() {
+  function zbierz(metrPiksela = 0) {
     let zmiana = false; const R = g.rekordy.array;
     for (const q of partie) {
       const pa = q.daj(), nasza = !!pa && pa.mesh.material.name === 'budowle tn-1 (wspólny materiał, partia gięta)' && pa.n <= q.miejsc, w = nasza ? pa.wersja ?? 0 : -2;
@@ -108,6 +119,8 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
         // Pusta siatka też kosztuje: three przelicza ją co klatkę (ok. 20 µs), a szyb i par jest razem kilkaset.
         for (const x of [pa.szyby, pa.para]) if (x) x.mesh.layers.set(wlaczone && !x.ig.instanceCount ? WARSTWA_PUSTA : 0);
       }
+      // Szyby z wnętrzem tylko do odległości, w której dom przechodzi w bryłę daleką: dalej kładłyby się drugi raz na okna w ścianie i niebieściły białe biurowce.
+      if (pa?.szyby) pa.szyby.mesh.userData.szybyDo = wlaczone && nasza && metrPiksela > 0 && q.daleka < Infinity ? q.daleka / metrPiksela + g.opis.get(q.klucz).kula[3] : 1e9;
       if (w === q.wersja && q.pa === pa) continue;
       q.wersja = w; q.pa = pa; q.n = nasza ? pa.n : 0; zmiana = true;
       if (q.n) { R.set(pa.dane.subarray(0, q.n * REKORD), q.baza * REKORD); zbierzZakres(g.rekordy, q.baza * REKORD, q.n * REKORD); }
@@ -124,7 +137,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     wlaczone: () => wlaczone,
     /** Przed rysunkiem klatki, po ustawieniu kamery. `zCieniem` — w tej klatce odświeża się mapa cienia. */
     klatka(renderer, kam, wierszy, zCieniem = true) {
-      if (!wlaczone) return; const t0 = performance.now(); zbierz(); kam.updateMatrixWorld(); const miejsce = osobno ? budynki.grupa.matrixWorld : null; if (miejsce) budynki.grupa.updateWorldMatrix(true, false); oko.kamera(kam, wierszy, miejsce);
+      if (!wlaczone) return; const t0 = performance.now(); zbierz(kam.isPerspectiveCamera ? oko.prog * 2 / (kam.projectionMatrix.elements[5] * wierszy) : 0); kam.updateMatrixWorld(); const miejsce = osobno ? budynki.grupa.matrixWorld : null; if (miejsce) budynki.grupa.updateWorldMatrix(true, false); oko.kamera(kam, wierszy, miejsce);
       const K = zCieniem ? slonce.shadow.camera : null; if (K) { slonce.updateMatrixWorld(); slonce.target.updateMatrixWorld(); slonce.shadow.updateMatrices(slonce); cien.kamera(K, slonce.shadow.mapSize.height, miejsce); }
       stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele); g.oddajKopie(renderer);
     }

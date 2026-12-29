@@ -97,10 +97,12 @@ function pudla(pol, I, blad, szerokosc = Infinity) {
 }
 
 /** Poziomy bryły dalekiej: [{ blad, pol, nor, sr }] — trójkąty po trzy własne wierzchołki, `sr` po `ile` liczb. */
-function brylaDaleka({ S }, { pol, miara, krzywizna, indeks, srednia }, ile, { daleka, sklej, krok, zysk, pudla: odPudel }, od, granica, poprzedni) {
+function brylaDaleka({ S }, { pol, miara, krzywizna, indeks, srednia, osobno }, ile, { daleka, sklej, krok, zysk, pudla: odPudel }, od, granica, poprzedni) {
   const M = new Map(), nr = new Uint32Array(pol.length / 3), W = [], Wm = []; for (let i = 0; i < nr.length; i++) { const k = [0, 1, 2].map((q) => Math.round(pol[3 * i + q] / sklej)).join(); let v = M.get(k); if (v === undefined) { v = W.length / 3; M.set(k, v); W.push(pol[3 * i], pol[3 * i + 1], pol[3 * i + 2]); Wm.push(miara[3 * i], miara[3 * i + 1], miara[3 * i + 2]); } nr[i] = v; }
   const I = [], Z = []; for (let t = 0; t < indeks.length; t += 3) { const a = nr[indeks[t]], b = nr[indeks[t + 1]], c = nr[indeks[t + 2]]; if (a === b || b === c || a === c) continue; I.push(a, b, c); const q = normalna(pol, indeks[t], indeks[t + 1], indeks[t + 2]); Z.push({ ...q, b: Array.from({ length: ile }, (_, k) => (srednia[indeks[t] * ile + k] + srednia[indeks[t + 1] * ile + k] + srednia[indeks[t + 2] * ile + k]) / 3) }); }
   const P0 = Float32Array.from(W), Pm = Float32Array.from(Wm), I0 = Uint32Array.from(I), wy = [], traf = promienie(P0, I0);
+  // Tafle, które rysuje inny materiał: promień, który trafia najpierw w taflę, liczy się tylko do jej udziału. Inaczej wpadałby przez otwór do środka i przyciemniał ścianę.
+  const scian = indeks.length / 3, zTaflami = osobno?.length ? promienie(pol, Uint32Array.from([...indeks, ...osobno])) : null;
   // Średnia strony (dach, spód, ściany) dla trójkąta, w który nie trafił żaden promień.
   const strony = new Float64Array(3 * (ile + 1)); for (const z of Z) { const o = (z.n[2] > 0.6 ? 0 : z.n[2] < -0.6 ? 1 : 2) * (ile + 1); for (let k = 0; k < ile; k++) strony[o + k] += z.b[k] * z.pole; strony[o + ile] += z.pole; } let ostatni = poprzedni;
   for (let e = Math.max(daleka, od * krok); e < granica; e *= krok) {
@@ -108,14 +110,16 @@ function brylaDaleka({ S }, { pol, miara, krzywizna, indeks, srednia }, ile, { d
     const n = J.length / 3; if (!n) break; if (n > ostatni * zysk) continue; ostatni = n;
     const p = new Float32Array(9 * n), q = new Float32Array(9 * n), sr = new Float32Array(3 * n * ile), cofnij = 2 * e + 2, dal = 2 * cofnij + 6;
     for (let t = 0; t < n; t++) {
-      const V = [0, 1, 2].map((k) => 3 * J[3 * t + k]), { n: N, pole } = normalna(P, J[3 * t], J[3 * t + 1], J[3 * t + 2]), K = Math.max(12, Math.min(96, Math.ceil(pole / 1.5))), suma = new Float64Array(ile); let trafien = 0;
+      const V = [0, 1, 2].map((k) => 3 * J[3 * t + k]), { n: N, pole } = normalna(P, J[3 * t], J[3 * t + 1], J[3 * t + 2]), K = Math.max(12, Math.min(96, Math.ceil(pole / 1.5))), suma = new Float64Array(ile); let trafien = 0, wszystkich = 0, tafli = 0;
       for (let i = 0; i < K; i++) {
         let u = (0.5 + i * 0.7548776662466927) % 1, v = (0.5 + i * 0.5698402909980532) % 1; if (u + v > 1) { u = 1 - u; v = 1 - v; }      // ciąg R2: równo po trójkącie
-        const t1 = traf([0, 1, 2].map((k) => P[V[0] + k] + u * (P[V[1] + k] - P[V[0] + k]) + v * (P[V[2] + k] - P[V[0] + k]) + N[k] * cofnij), N.map((x) => -x), dal); if (t1 < 0) continue;
+        const skad = [0, 1, 2].map((k) => P[V[0] + k] + u * (P[V[1] + k] - P[V[0] + k]) + v * (P[V[2] + k] - P[V[0] + k]) + N[k] * cofnij), dokad = N.map((x) => -x);
+        if (zTaflami) { const t2 = zTaflami(skad, dokad, dal); if (t2 >= 0) { wszystkich++; if (t2 >= scian) { tafli++; continue; } } }
+        const t1 = traf(skad, dokad, dal); if (t1 < 0) continue;
         trafien++; for (let k = 0; k < ile; k++) suma[k] += Z[t1].b[k];
       }
       const st = N[2] > 0.6 ? 0 : N[2] < -0.6 ? 1 : 2, T = trafien ? suma : strony.subarray(st * (ile + 1), st * (ile + 1) + ile), w = trafien || strony[st * (ile + 1) + ile] || 1;
-      for (let k = 0; k < 3; k++) { for (let c = 0; c < 3; c++) { p[9 * t + 3 * k + c] = P[V[k] + c]; q[9 * t + 3 * k + c] = N[c]; } for (let c = 0; c < ile; c++) sr[(3 * t + k) * ile + c] = T[c] / w; }
+      for (let k = 0; k < 3; k++) { for (let c = 0; c < 3; c++) { p[9 * t + 3 * k + c] = P[V[k] + c]; q[9 * t + 3 * k + c] = N[c]; } for (let c = 0; c < ile; c++) sr[(3 * t + k) * ile + c] = T[c] / w; if (wszystkich) sr[(3 * t + k) * ile + ile - 1] = tafli / wszystkich; }
     }
     wy.push({ blad: e, pol: p, nor: q, sr });
   }
@@ -164,12 +168,13 @@ function polaKawalkow(pol, I, nr, ile) {
  * delikatne (Uint8Array | null: cienkie, a ważne dla wyglądu, np. złote listwy; upraszcza się z błędem `DRABINA.delikatne` razy mniejszym, więc gubi podziały, ale nie znika),
  * miara (Float32Array: te same wierzchołki tak odkształcone, jak najmocniej bywają w grze, np. dom wygięty po łuku ulicy; na nich liczy się błąd, bo płaska ściana traci podziały za darmo, a potem nie ma na czym się wygiąć),
  * krzywizna (1/m tego wygięcia, 0 — model się nie gnie),
+ * osobno (Uint32Array | null: trójkąty, które rysuje inny materiał, np. szyby z wnętrzem; w poziomach ich nie ma, a bryła daleka dostaje ich udział w OSTATNIEJ ze średnich),
  * opisDalekiej (liczby profilu dla shadera bryły dalekiej, np. wysokość piętra),
  * srednia (Float32Array po `srednich` liczb na wierzchołek: czym jest ta powierzchnia z bardzo daleka) | null }.
  * `od`, `do_` — odcinek błędu [m], w którym ten model w ogóle się rysuje: gotowe poziomy tego samego budynku stykają się tymi samymi liczbami.
  * Zwraca { dodatki: { pol, nor, sr } | null, indeks, grupy: [{ od, ile, blad, rodzic, kula, stozek, ruch }], poziomy: [{ blad, rodzic, trojkaty }] }.
  */
-export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = null, delikatne = null, srednia = null, srednich = 0, opisDalekiej = null, miara = pol, krzywizna = 0 }, { od = 0, do_ = BEZ_RODZICA, ...N } = {}) {
+export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = null, delikatne = null, srednia = null, srednich = 0, opisDalekiej = null, miara = pol, krzywizna = 0, osobno = null }, { od = 0, do_ = BEZ_RODZICA, ...N } = {}) {
   const { pierwszy, krok, zysk, wagaNormalnej, daleka, delikatne: ulga, szeroki } = { ...DRABINA, ...N };
   const stoi = [], rusza = [];
   for (let t = 0; t < indeks.length; t += 3) (ruchome?.[indeks[t]] ? rusza : stoi).push(indeks[t], indeks[t + 1], indeks[t + 2]);
@@ -205,7 +210,7 @@ export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = nu
   // Bryła daleka: jej wierzchołki idą za wierzchołkami modelu.
   let pelne = pol, dodatki = null;
   if (srednia && do_ > daleka) {
-    const B = brylaDaleka(mo, { pol, miara, krzywizna, indeks: I0, srednia }, srednich, { ...DRABINA, ...N }, od, Math.min(do_, 60), trojkatow(poziomy.at(-1).I)), ile = B.reduce((s, b) => s + b.pol.length, 0);
+    const B = brylaDaleka(mo, { pol, miara, krzywizna, indeks: I0, srednia, osobno }, srednich, { ...DRABINA, ...N }, od, Math.min(do_, 60), trojkatow(poziomy.at(-1).I)), ile = B.reduce((s, b) => s + b.pol.length, 0);
     pelne = new Float32Array(pol.length + ile); pelne.set(pol); dodatki = { opis: opisDalekiej, pol: new Float32Array(ile), nor: new Float32Array(ile), sr: new Float32Array(ile / 3 * srednich) };
     let o = 0; for (const b of B) { pelne.set(b.pol, pol.length + o); dodatki.pol.set(b.pol, o); dodatki.nor.set(b.nor, o); dodatki.sr.set(b.sr, o / 3 * srednich); if (b.pol.length / 9 < trojkatow(poziomy.at(-1).I) * zysk) poziomy.push({ blad: b.blad, I: Uint32Array.from({ length: b.pol.length / 3 }, (_, i) => (pol.length + o) / 3 + i) }); o += b.pol.length; }
   }

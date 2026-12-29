@@ -10,14 +10,14 @@
 // Drobne linie (rama 7 cm, szprosy 3 cm, fugi) wygładzane z `fwidth` — z daleka zlewają się w średnią barwę zamiast migotać.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraWorldMatrix, frontFacing, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalLocal, normalWorld,
+  Fn, If, abs, atan, attribute, cameraWorldMatrix, frontFacing, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, length, log2, max, min, mix, modelViewMatrix, normalLocal, normalWorld,
   normalView, output, positionGeometry, positionView, positionViewDirection, property, reflect, select, sin, smoothstep, sqrt, step, uniform, varying, varyingProperty,
   vec2, vec3, vec4
 } from 'three/tsl';
 import { wygnijKarta } from '../budynki-miasta/giecieKarty.js';
 import { JEZYK_BUDOWY as J } from './jezykBudowy.js';
 import { drukWPunkcie, uCzasDruku } from './drukGlowica.tsl.js';
-import { losZapalania, mocOkien, oknaDomu, zapalone } from './zapalanie.tsl.js';
+import { mocOkien, oknaDomu, zapalone } from './zapalanie.tsl.js';
 import { bezRuchuTn, ruchTn } from './ruchTn.js';
 import { POLE, ekranStadionuTn, ramaPolaTn, scenaTn, widowniaTn } from './stadionTn.js';
 import { NIEBO, hasz31, szum3 } from '../budynki-miasta/material.js';
@@ -92,9 +92,11 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
-/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`).
- * `zanik` — przy ilu metrach na piksel zapalone i ciemne okna przechodzą w średnią; miasto oglądane z lotu podaje własne w `U.zanikDalekich`. */
-export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6, zanik: Object.freeze([1.4, 4.0]) });
+/**
+ * Bryła daleka: `okna` — ile światła daje zapalone okno nocą, `kratka` — najmniejsza szerokość kratki światła [piksele], `reklamy` — jasność neonów i ekranów, `cieple` / `chlodne` — barwy świateł, `szklo` — jaka część
+ * szyby odbija niebo, `barwa` — ile własnej barwy szyby widać w dzień. Dobrane do dawnego rysowania w nocnej i dziennej panoramie. Barwę tafli niesie model (`scripts/grupy/tn.mjs`).
+ */
+export const DALEKA_TN = Object.freeze({ okna: 0.53, kratka: 2.0, reklamy: 1.2, cieple: [1.0, 0.80, 0.56], chlodne: [0.82, 0.93, 1.0], udzialCieplych: 0.82, szklo: 0.6, barwa: 0.75 });
 
 const _cache = new Map();
 
@@ -227,7 +229,9 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
   const PO = iC ? ogienTn({ stan: inst.y, druk: varying(iC.z, 'vTnPozar').setInterpolation('flat'), p: pL, gora: szyby ? float(0.0) : normalWorld.z, ziarno: inst.x, czas: uCzasTn }) : null;
   if (szyby) {
     const s = materialSzybMiasta(U, { rola: dane.x, ziarno: inst.x, stan: inst.y, par, uv: t1, z: pL.z, linia, druk: DR, pozar: PO });
-    s.positionNode = positionNode;
+    // Dom w bryle dalekiej ma okna w samej ścianie: szyba za `userData.szybyDo` metrów od oka zwija się w punkt (ustawia `grupyTn.js`, bez niego widać ją zawsze).
+    const szybyDo = uniform(1e9).onObjectUpdate(({ object }) => object?.userData.szybyDo ?? 1e9);
+    s.positionNode = Fn(() => { const p = vec3(positionNode).toVar(); return select(length(modelViewMatrix.mul(vec4(iA.xy, iB.w, 1.0)).xyz).greaterThan(szybyDo), vec3(0.0), p); })();
     _cache.set(klucz, s);
     return s;
   }
@@ -478,14 +482,23 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
     // `id` = jaką część piętra zajmuje okno. Pokrycie liczy się dokładnie na szerokość piksela, więc z daleka rzędy przechodzą w średnią barwę bez migotania.
     const dal = zrodlo ? mOkl.mul(step(par.x, -0.5)).toVar() : null, szklaDalekie = zrodlo ? float(0.0).toVar() : null;
     if (dal) {
-      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(id, 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
+      // numer lokalu: ułamek — wysokość okna, reszta z 16 — udział biur i witryn, dalej udział reklam (`slowaDalekiej`)
+      const nrD = floor(id).toVar(), rekl = floor(nrD.div(16.0)).toVar(), biur = nrD.sub(rekl.mul(16.0)).div(15.0);
+      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(fract(id), 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
       const pas = (x, okres, udz) => { const w = max(fwidth(x).div(okres), 1e-4).toVar(), a = x.div(okres).sub(w.mul(0.5)).toVar(), b = a.add(w); const F = (t) => floor(t).mul(udz).add(min(fract(t), udz)); return F(b).sub(F(a)).div(w); };
       const szkla = clamp(pas(pL.z.sub(par.z), max(par.y, 2.0), wOkna).mul(pas(t0.x, float(3.6), wzdluz)), 0.0, 1.0).mul(step(0.02, f)).mul(dal);
       szklaDalekie.assign(szkla);
-      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255).mul(0.5);      // barwa tafli tego domu z jego własnych okien
-      alb.assign(mix(alb, szyba, szkla)); sz.assign(mix(sz, 0.15, szkla));
-      const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
-      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(...(U.zanikDalekich ?? DALEKA_TN.zanik), fwL))).mul(szkla));
+      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255);      // barwa tafli tego domu z jego własnych okien
+      alb.assign(mix(alb, szyba, szkla.mul(DALEKA_TN.barwa))); sz.assign(mix(sz, 0.15, szkla));
+      // Światło w kratkach: z bliska kratka to jedno okno, dalej 2, 4, 8… okien, zawsze szersza niż `kratka` pikseli. Równa średnia robiła z odległego miasta brązową plamę,
+      // a pojedyncze okna mniejsze niż piksel mrugały. Kratki są przyczepione do ściany, a sąsiednie wielkości przechodzą jedna w drugą.
+      const fwL = max(length(dFdx(pL)), length(dFdy(pL))), poz = max(log2(fwL.mul(DALEKA_TN.kratka).div(3.6)), 0.0).toVar(), k0 = floor(poz).toVar();
+      const barwyReklam = (n) => HANDEL_TN.barwy.reduce((w, b, i) => mix(w, vec3(...b), step(i - 0.5, n)), vec3(...HANDEL_TN.barwy[0]));
+      const swiatlo = (k) => { const b = exp2(k), p = vec3(floor(t0.x.div(b.mul(3.6))), floor(pL.z.sub(par.z).div(max(par.y, 2.0).mul(b))), ziarno.mul(61.0).add(k.mul(7.0))).toVar();
+        return mix(vec3(...DALEKA_TN.cieple), vec3(...DALEKA_TN.chlodne), step(DALEKA_TN.udzialCieplych, hasz31(p.add(vec3(3.1, 5.7, 1.9)))))
+          .mul(step(hasz31(p), mix(udzial, float(0.93), biur))).mul(szkla).mul(DALEKA_TN.okna)
+          .add(barwyReklam(floor(hasz31(p.add(vec3(7.7, 2.3, 4.1))).mul(4.0))).mul(DALEKA_TN.reklamy).mul(step(hasz31(p.add(vec3(1.3, 8.1, 6.2))), rekl.div(30.0)))); };
+      em.addAssign(mix(swiatlo(k0), swiatlo(k0.add(1.0)), smoothstep(0.7, 1.0, fract(poz))).mul(dal));
     }
     // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
     const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
@@ -495,7 +508,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
       .add(mEk.mul(D.ekran)).add(mSzy.mul(D.szyld)).add(mNeon.mul(D.neon)).add(mWit.mul(D.witryna))
       .add(mZar).add(mLo.mul(PRZEMYSL_TN.lampa.dzien)));
     // próba prądu zapala całe okno naraz: liczy się dół tafli, nie wysokość piksela
-    return { alb, sz, met, gl: clamp(szklaDalekie ? gl.add(szklaDalekie.mul(DALEKA_TN.szklo)) : gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, lokalu, swoj, spod: pL.z.sub(y.mul(mOkna)),
+    return { alb, sz, met, gl: clamp(szklaDalekie ? gl.add(szklaDalekie.mul(DALEKA_TN.szklo)) : gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, swoj, spod: pL.z.sub(y.mul(mOkna)),
       okno: { m: mOk.mul(pali), em: emOkna, kr, zaslony: max(tkan, firanka.mul(0.55)), sw: swiatloOkna, id, W, H, u, v },
       handel: { mH, mEk, mSzy, mNeon, mWit, rola, id, u, v, W, H, tryb: par.z, jasnosc: par.y, neonKol, kolSzyld, flaga } };
   };
@@ -716,7 +729,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
       emPokoju.assign(mix(pokoj.mul(float(1.0).sub(O_.kr)), min(O_.em, vec3(0.85)), O_.zaslony));
     });
     // noc pełna moc, dzień — udział roli (lampy loggii, słabe okna); uszkodzony — część lokali gaśnie, zniszczony — nic
-    const mocPory = mix(W_.dzien, float(1.0), zapalone(U, losZapalania(W_.okna, hasz31(vec3(floor(pL.x.add(pL.y).div(3.0)), floor(pL.z.div(3.0)), W_.ziarno.mul(83.0))), dane.y, W_.ziarno, W_.lokalu)));
+    const mocPory = mix(W_.dzien, float(1.0), zapalone(U, hasz31(vec3(floor(pL.x.add(pL.y).div(3.0)), floor(pL.z.div(3.0)), W_.ziarno.mul(83.0)))));
     const moc = W_.okna ? mocOkien(W_.okna, mocPory, W_.swoj, W_.spod, U.uNoc) : mocPory;
     const gasnie = uszk.mul(step(0.45, hasz31(vec3(floor(pL.x.div(3.0)), floor(pL.z.div(3.0)), W_.ziarno.mul(61.0)))));
     const swiatla = mix(W_.em, emPokoju, wPokoju).add(W_.emZl.mul(waskZl)).add(emH).add(tlumTn).mul(moc).mul(U.uZasilanie).mul(step(-0.5, inst.z)).mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(gasnie)).mul(PO ? float(1.0).sub(PO.sadza) : 1.0);   // inst.z < 0: bez prądu (`zegarBudowli`)
@@ -737,7 +750,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
     const gladkie = W_.gl.mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(uszk.mul(0.5))).mul(PO ? float(1.0).sub(PO.sadza) : 1.0);
     // tafle z kluczem: niebo miasta, domy naprzeciwko i nocne okna, każda szyba pod trochę innym kątem (`szkloMiasta.js`)
     const dawne = min(niebo.mul(fresnel), vec3(SZKLO_CCG.maks)).mul(float(1.0).sub(U.uNoc));
-    const odbicie = odbicieOkna(U, { dawne, R: r, rola: dane.x, uv: aaH, N: par.z, z: pL.z, fresnel, maks: SZKLO_CCG.maks, gladkie, cudze: W_.okna ? float(1.0).sub(W_.okna.dany) : null }).mul(gladkie);
+    const odbicie = odbicieOkna(U, { dawne, R: r, rola: dane.x, uv: aaH, N: par.z, z: pL.z, fresnel, maks: SZKLO_CCG.maks, gladkie }).mul(gladkie);
     const irr = mix(mix(vec3(...NIEBO.otoczenieSciana), vec3(...NIEBO.otoczenieGora), max(n.z, 0.0)), vec3(...NIEBO.otoczenieDol), max(n.z.negate(), 0.0));
     // W budowie światło nieba jest już w mapie otoczenia. Zostaje słabe odbicie od otoczenia
     // przy ziemi, zabarwione jak horyzont. Neony i linia druku mają osobną moc.
