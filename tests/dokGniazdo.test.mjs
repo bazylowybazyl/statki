@@ -4,6 +4,7 @@ import test from 'node:test';
 import { saDaneOkretow } from './helpers/aiScena.mjs';
 import { PORT, U, poraniony, wPorcie } from './helpers/dokScena.mjs';
 import { STOCZNIA_W } from '../src/game/ringSzeroki/stocznia.js';
+import { START_DOKU, startLotu } from '../src/gra/ringSzeroki/start.js';
 import { powerAllowsEngines } from '../src/game/shipPower.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { GNIAZDO_W as G, WYMIARY_R01, daneDoku, doDoku, gniazdaStoczni, miesciSie, stanowiskaR01, wFizyce, wymiary, zDoku } from '../src/okrety-szkielet/dok/stanowiska.js';
@@ -28,7 +29,7 @@ test('gniazdo stoi tam, gdzie w projekcie stoczni, a dok R01 bez własnych wymia
 });
 
 test('gra zaczyna się w uchwytach: okręt stoi równo, zgaszony, z pełnym zbiornikiem amunicji, a migawka mówi to samo co po dokowaniu', BEZ, async () => { for (const okret of FREGATY) {
-  const S = await przyGniezdzie(okret, { lustro: true, v: 300 }), w = S.rozkaz('start', { id: 'N1' }); assert.deepEqual(w, { ok: true, id: 'N1' });
+  const S = await przyGniezdzie(okret, { lustro: true, v: 300 }), w = S.rozkaz('start', { id: 'N1' }); assert.deepEqual(w, { ok: true, id: 'N1', caly: true });
   S.krok(1); const t = S.t, st = S.lustro.dokStan; assert.equal(t.faza, 'stoi'); assert.equal(t.uchwyt, 1); assert.equal(powerAllowsEngines(S.g), false);
   assert.equal(st.id, 'N1'); assert.equal(st.faza, 'stoi'); assert.equal(st.uchwyt, 1); assert.equal(st.trzyma, true); assert.equal(st.strona, -1); assert.equal(st.bezBroni, true); assert.equal(st.blisko, true); assert.ok(st.naprawa && st.paliwo);
   S.krok(180); const q = S.wGniezdzie(); assert.ok(Math.abs(q.d - G.postoj) + Math.abs(q.b) + Math.abs(q.z) < 1e-3, JSON.stringify(q)); assert.ok(Math.abs(q.psi) < 1e-6, 'dziobem na zewnątrz'); assert.ok(Math.hypot(S.b.vel.x, S.b.vel.y, S.b.vel.z) < 1e-3);
@@ -58,4 +59,15 @@ test('odmowy: za duży okręt, wymiana broni bez suwnicy, nieznane stanowisko; n
 test('naprawa w gnieździe: części przychodzą z podajników w jego ścianach', BEZ, async () => {
   const S = await przyGniezdzie(); poraniony(S, { r: .05, strzaly: 6 }); assert.ok(S.rozkaz('start', 'N1').ok); S.krok(5); const w = S.rozkaz('napraw', 'wszystko'); assert.ok(w.ok, w.powod); let ile = 0;
   S.do(() => { for (const L of S.t.naprawa?.loty.values() ?? []) { const c = S.g.d.com, x = G.postoj + L.S[0] + c[0], y = L.S[1] + c[1], z = L.S[2] + c[2]; ile++; assert.ok(x > 0 && x < G.wlot && Math.abs(Math.abs(y) - G.wneki.u) < 1 && z > 0 && z < 200, `podajnik ${[x, y, z].map(Math.round)}`); } return !S.t.naprawa; }, 400); assert.ok(ile > 0);
+});
+
+test('F9 i ponowny wybór w F2: po rozbiciu okręt stoi w uchwytach cały i zatankowany, cały okręt nie powstaje od nowa', BEZ, async () => {
+  for (const okret of FREGATY) for (const stan of ['cały', 'uszkodzony', 'zniszczony', 'F9']) {
+    const S = await przyGniezdzie(okret); let resety = 0; const ctx = { fiz: { get gracz() { return S.sc.gracz; } }, F: { reset: () => { resety++; S.sc.reset(); } }, dok: { naStart: async () => S.rozkaz('start', 'N1') } };
+    if (stan === 'uszkodzony') poraniony(S, { r: .05, strzaly: 6 }); if (stan === 'zniszczony') { S.g.zniszczony = true; assert.equal(S.rozkaz('start', 'N1').powod, 'Okręt zniszczony'); }
+    S.g.paliwo.ile *= .3; S.krok(2); if (stan === 'F9') ctx.F.reset(); const w = await startLotu(ctx, null, START_DOKU, stan === 'F9');
+    assert.equal(resety, stan === 'cały' ? 0 : 1, `${okret}, ${stan}`); assert.ok(w.ok && w.caly, `${okret}, ${stan}: ${JSON.stringify(w)}`); S.krok(30); const q = S.wGniezdzie();
+    assert.equal(S.t.faza, 'stoi'); assert.equal(S.t.plan.wszystko.czas, 0); assert.equal(S.g.paliwo.ile, S.g.paliwo.maks); assert.equal(S.g.zniszczony, false); assert.ok(Math.abs(q.d - G.postoj) + Math.abs(q.b) + Math.abs(q.z) < 1e-3, JSON.stringify(q));
+    assert.ok(S.rozkaz('dok').ok); S.do(() => !S.t.faza, 20); assert.equal(powerAllowsEngines(S.g), true, 'i może znowu odlecieć');
+  }
 });

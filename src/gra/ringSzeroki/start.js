@@ -68,8 +68,18 @@ export function miejscaLadu(lista, uklad) {
   ] };
 }
 
-export function startLotu(ctx, uklad, id) {
-  const ob = ctx.fiz?.gracz?.d?.obrys; if (id === START_DOKU && ctx.dok && wGniezdzie(ob)) return ctx.dok.naStart();
+/**
+ * Dok startowy oddaje okręt cały i zatankowany, także po rozbiciu: wrak i uszkodzony kadłub powstają od nowa (jak pod F9), a w tej samej kolejce rozkazów łapią go uchwyty,
+ * więc żadna klatka nie widzi okrętu w układzie startowym sceny. `odNowa` — rozkaz resetu już poszedł.
+ */
+async function doGniazda(ctx, odNowa) {
+  const g = ctx.fiz.gracz; if (!odNowa && (g.zniszczony || g.model?.bodies[0].dead)) { ctx.F.reset(); odNowa = true; }
+  const w = await ctx.dok.naStart(); if (odNowa || !w?.ok || w.caly !== false) return w;
+  ctx.F.reset(); return ctx.dok.naStart();
+}
+
+export function startLotu(ctx, uklad, id, odNowa = false) {
+  const ob = ctx.fiz?.gracz?.d?.obrys; if (id === START_DOKU && ctx.dok && wGniezdzie(ob)) return doGniazda(ctx, odNowa);
   const { r, kat } = uklad.droga.orbita.ladRingu, S = uklad.srodekRingu, [s, bok, z, ku = 0] = id === START_DOKU ? miejsceDoku(ob) : LOTY[id];
   // Dzienny ląd widać dopiero za terminatorem portu. Okręt ma kurs wzdłuż obręczy, w mieście może stać dziobem w poprzek ringu.
   // Nad lądem pionem jest promień ku Ziemi, więc ćwiartka obrotu kieruje dziób ku portowi.

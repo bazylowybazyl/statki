@@ -98,3 +98,13 @@ test('okręt 3D: cztery budowy shaderów w rozgrzewce i żadna w klatce, wieże 
   for (const id of ['tn_orbis', 'fast_missile_rack']) { rysunki = []; const k = await S.ikona(id); assert.deepEqual([k.w, k.h, k.dane.length], [256, 144, 256 * 144 * 4]); assert.ok(rysunki.length >= 3 && rysunki.every((m) => m !== S.kadlub && m !== S.tlo), id); } klatka(); assert.ok(rysunki.includes(S.kadlub) && rysunki.includes(S.tlo) && rysunki.includes(S.obrecze)); assert.equal(ile('tnBateria'), 9);
   assert.equal(budowy.length, 4, `budowy po rozgrzewce: ${budowy.slice(4).join()}`); assert.equal(wKlatce, 0); assert.deepEqual(A.zle, []);
 });
+
+test('start gry od razu w doku: ekran czeka na gotową grę, a nieudana próba nie blokuje następnej', async () => {
+  const { modulUzbrojenia } = await import('../src/gra/uzbrojenie/modul.js'); const m = Object.create(modulUzbrojenia), zgloszenia = [], gracz = {}, ctx = { hak: {}, fiz: { dokStan: { faza: 'stoi' }, gracz }, F: { zdalna: {} }, zglos: (t) => zgloszenia.push(t) };
+  m.start(ctx); let proby = 0, psuj = true; m._plan = () => { proby++; if (psuj) throw new Error('jeszcze nie'); throw new Error('dalej'); };
+  for (let i = 0; i < 5; i++) m.poKrokuFizyki(ctx); assert.equal(proby, 0, 'bez haka walki nie próbuje'); assert.equal(m.otworz(), false); assert.deepEqual(zgloszenia, []);
+  ctx.hak.walka = { wiezeObrazu: () => null }; for (let i = 0; i < 5; i++) m.poKrokuFizyki(ctx); assert.equal(proby, 1, 'raz, gdy gra jest gotowa'); assert.equal(zgloszenia.length, 1); assert.ok(m.blad); assert.equal(m.przygotowanie, null);
+  let gotowe; m._przygotuj = () => { proby++; return new Promise((ok) => { gotowe = ok; }); }; psuj = false; const p = m.przygotuj(); assert.equal(m.blad, ''); assert.equal(m.przygotuj(), p, 'udana próba jest jedna'); assert.equal(proby, 2); gotowe(); await p;
+  // błąd dopiero w rozgrzewce też zwalnia miejsce
+  const n = Object.create(modulUzbrojenia); n.start(ctx); n._plan = () => {}; n.ekran = {}; n._naOkrecie = () => { throw new Error('scena'); }; await n.przygotuj(); assert.equal(n.przygotowanie, null); assert.ok(n.blad);
+});

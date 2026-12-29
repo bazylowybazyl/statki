@@ -21,7 +21,7 @@ export const modulUzbrojenia = {
   nazwa: ID, ctx: null,
 
   start(ctx) {
-    this.ctx = ctx; this.faza = this.plan = this.scena = this.ekran = this.przygotowanie = this.kadr = null; this.blad = this.barwyIkon = this.kluczStanu = ''; this.stanT = -1e9; this.kolejka = new KolejkaMontazu();
+    this.ctx = ctx; this.czeka = false; this.faza = this.plan = this.scena = this.ekran = this.przygotowanie = this.kadr = null; this.blad = this.barwyIkon = this.kluczStanu = ''; this.stanT = -1e9; this.kolejka = new KolejkaMontazu();
     this.lot = (B) => ctx.fiz.walka.lot(B);
     this.wyslij = (r) => ctx.F.zdalna.rozkaz('dok', 'bron', { gniazda: r.gniazda, bron: r.bron });
     // Enter należy na tym ekranie do ZAMONTUJ; bez przejęcia gra ruszyłaby w podróż
@@ -35,16 +35,20 @@ export const modulUzbrojenia = {
   _plan() { const ok = this.ctx.fiz.gracz; if (this.plan?.ok === ok) this.plan.odswiez(); else this.plan = new PlanUzbrojenia(ok, this.lot); return this.plan; },
   _naOkrecie() { const { ctx } = this; this.scena.ustawOkret(ctx.fiz.gracz, ctx.okr3d.obrazGracza(), this.bronie()); this.scena.ustawNastroj(scena3d()); },
 
-  /** Scena, jej pipeline'y i ikony broni, raz na grę. */
+  /** Gra może zacząć się w uchwytach doku, zanim wstaną haki narzędzi, a z nich ekran bierze obraz wież. */
+  graGotowa() { return !!this.ctx.hak?.walka?.wiezeObrazu; },
+  /** Scena, jej pipeline'y i ikony broni, raz na grę. Nieudana próba się nie zapamiętuje: następne wejście do doku albo na ekran zaczyna od nowa. */
   przygotuj() {
-    return this.przygotowanie ??= (async () => {
-      const { ctx } = this;
-      try {
-        this._plan(); this.ekran = new EkranUzbrojenia({ montuj: () => this.montuj(), wroc: () => zamknijEkran(ID) });
-        this.scena = new ScenaZbrojowni({ core: ctx.Core3D, okr3d: ctx.okr3d, wieze: ctx.hak.walka.wiezeObrazu(), barwaKlasy: (g) => BARWA_KLASY[klasaGrupy(g).id] });
-        this._naOkrecie(); this.kadr = { scena: this.scena.scena, kamera: this.scena.kam }; await this.scena.rozgrzewka(); this._ikony();
-      } catch (e) { this.blad = 'Nie udało się wczytać okrętu'; ctx.zglos?.(`uzbrojenie: ${e?.stack || e}`); }
-    })();
+    if (this.przygotowanie || !this.graGotowa()) return this.przygotowanie;
+    this.blad = ''; const p = this._przygotuj(); if (!this.blad) this.przygotowanie = p; return p;
+  },
+  async _przygotuj() {
+    const { ctx } = this;
+    try {
+      this._plan(); this.ekran ??= new EkranUzbrojenia({ montuj: () => this.montuj(), wroc: () => zamknijEkran(ID) });
+      this.scena = new ScenaZbrojowni({ core: ctx.Core3D, okr3d: ctx.okr3d, wieze: ctx.hak.walka.wiezeObrazu(), barwaKlasy: (g) => BARWA_KLASY[klasaGrupy(g).id] });
+      this._naOkrecie(); this.kadr = { scena: this.scena.scena, kamera: this.scena.kam }; await this.scena.rozgrzewka(); this._ikony();
+    } catch (e) { this.blad = 'Nie udało się wczytać okrętu'; this.przygotowanie = this.scena = this.kadr = null; ctx.zglos?.(`uzbrojenie: ${e?.stack || e}`); }
   },
   /** Ikony w barwach okrętu, jedna po drugiej i poza klatką gry. */
   async _ikony() {
@@ -55,7 +59,7 @@ export const modulUzbrojenia = {
 
   /** `bezDoku` — tylko narzędzia: ekran do obejrzenia, gdy okręt nie stoi w doku (ZAMONTUJ wtedy nic nie wysyła). */
   otworz(bezDoku = false) {
-    const { ctx } = this, st = ctx.fiz.dokStan, ok = ctx.fiz.gracz; if ((!bezDoku && st?.faza !== 'stoi') || st?.wymiana || this.kolejka.trwa || ekran() === ID) return false;
+    const { ctx } = this, st = ctx.fiz.dokStan, ok = ctx.fiz.gracz; if ((!bezDoku && st?.faza !== 'stoi') || st?.wymiana || this.kolejka.trwa || ekran() === ID || !this.graGotowa()) return false;
     const P = this._plan(), gotowe = this.przygotuj(), S = this.blad ? null : this.scena; if (!this.ekran) return false;
     otworzEkran(ID, () => this._zamknij()); window.addEventListener('keydown', this.klawisz, true); this.kolejka.odmowa = '';
     if (S) { this._naOkrecie(); P.plan.forEach((b, i) => S.ustaw(i, b, false)); }
@@ -73,7 +77,8 @@ export const modulUzbrojenia = {
 
   poKrokuFizyki(ctx) {
     const st = ctx.fiz.dokStan, f = st?.faza ?? null;
-    if (f !== this.faza) { this.faza = f; if (f === 'osiada' || f === 'stoi') this.przygotuj(); if (f !== 'stoi') zamknijEkran(ID); if (!f) this.plan = null; }
+    if (f !== this.faza) { this.faza = f; this.czeka = f === 'osiada' || f === 'stoi'; if (f !== 'stoi') zamknijEkran(ID); if (!f) this.plan = null; }
+    if (this.czeka && this.graGotowa()) { this.czeka = false; this.przygotuj(); }
     if (this.plan && this.plan.ok !== ctx.fiz.gracz) { this.kolejka.przerwij(); zamknijEkran(ID); this.plan = null; }      // okręty od nowa: plan był dla tamtego
     this.kolejka.krok(st, this.wyslij);
   },

@@ -413,7 +413,8 @@ export const modulStoczni = {
     this.cienie.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca, W);
   },
 
-  podejscie(ctx) {
+  /** `odNowa` — okręty powstają właśnie od nowa (F9). */
+  podejscie(ctx, odNowa = false) {
     this.dok?.ustaw();
     this.obraz?.przesla?.restart();
     const wybrane = ctx.przelaczniki.wartosc(PODEJSCIE_C.id);
@@ -427,7 +428,7 @@ export const modulStoczni = {
       przelaczTryb(k, 'zablokowana');
       k.powrotT = -1;
       k.zoom = k.zoomCel = zoomStartu(k);
-      return startLotu(ctx, this.uklad, wybrane);
+      return startLotu(ctx, this.uklad, wybrane, odNowa);
     }
     if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
@@ -461,7 +462,7 @@ export const modulStoczni = {
     if (id !== 'scena.reset' || !this.uklad?.punkty.start || !startPrzyRingu(ctx.uklad)) return false;
     // Oba rozkazy w jednej kolejce workera. Nie zmieniamy pozy w lustrze fizyki.
     ctx.F.reset();
-    this.podejscie(ctx);
+    this.podejscie(ctx, true);
     return true;
   },
 

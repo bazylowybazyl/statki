@@ -130,7 +130,7 @@ function poprosODok(sc, t) {
   return { ok: true, id: t.m.id };
 }
 
-/** Początek gry na stanowisku: okręt od razu w zamkniętych uchwytach, zgaszony, z pełnym zapasem. Odlatuje jak po każdym dokowaniu (`odlec`). */
+/** Początek gry na stanowisku: okręt od razu w zamkniętych uchwytach, zgaszony, z pełnym zapasem i pełnymi zbiornikami. Odlatuje jak po każdym dokowaniu (`odlec`). `caly` w wyniku: nie ma czego naprawiać. */
 function naStart(sc, t, id) {
   const g = sc.gracz, m = t.miejsca.find((q) => q.id === id), w = W(m);
   if (!m) return odmowa('Nie ma takiego stanowiska');
@@ -142,8 +142,8 @@ function naStart(sc, t, id) {
   t.m = t.blisko = m; t.od = 0; t.okret = g; t.faza = 'stoi'; t.uchwyt = 1; t.trzyma = t.zgaszony = true; t.odlot = t.poza = false; t.osie = osieLotu(w);
   t.strona = w.tylem ? -1 : 1; t.kursStoi = zawin(m.kat + (t.strona > 0 ? Math.PI : 0)); t.bylo = null; t.straz.od();
   t.os = { d: w.postoj, vd: 0, b: 0, vb: 0, z: 0, vz: 0, psi: 0, vpsi: 0, kat: 0, vkat: 0, fi: 0, vfi: 0 }; t.gdzie.d = w.postoj; t.gdzie.b = t.gdzie.z = 0;
-  _cel.t = t; naCel(t.os, t.cel); postawWPozie(g, t.cel); ustawZasilanie(sc, g, false); g.walka?.zasoby.uzupelnij(); t.podpis = NaN; zapowiedz(sc, t, g);
-  return { ok: true, id: m.id };
+  _cel.t = t; naCel(t.os, t.cel); postawWPozie(g, t.cel); ustawZasilanie(sc, g, false); g.walka?.zasoby.uzupelnij(); if (g.paliwo) g.paliwo.ile = g.paliwo.maks; t.podpis = NaN; zapowiedz(sc, t, g);
+  return { ok: true, id: m.id, caly: !(t.plan.wszystko.czas > 0) };
 }
 
 /** Stacja bierze stery z prawdziwego położenia i prędkości okrętu, więc nic nie szarpie. */
