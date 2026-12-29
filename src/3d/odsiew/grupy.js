@@ -36,14 +36,25 @@ function obejmij(kule) {
   return [...s, r];
 }
 
-/** Tablice puli z listy źródeł: wierzchołki i indeksy jedno za drugim, grupy wyrównane do bloków tak, żeby blok miał grupy jednego poziomu. */
-export function zlozPule(zrodla, wektory) {
+/**
+ * Tablice puli z listy źródeł: wierzchołki i indeksy jedno za drugim, grupy wyrównane do bloków tak, żeby blok miał grupy jednego poziomu.
+ * `wczesniej` (0…1) — bryła daleka wchodzi przy tylu razy mniejszym błędzie, niż ma. Przesuwa się tylko granica między ostatnim zwykłym poziomem a pierwszym dalekim:
+ * zwykłe poziomy, które zaczynałyby się za nią, wypadają, a dalsze pudła zostają na swoim miejscu.
+ */
+export function zlozPule(zrodla, wektory, wczesniej = 1) {
   const SLOW = 4 * wektory;
   let nv = 0, nt = 0; const bloki = [], opis = new Map(), kulaGrupy = (g, i) => [g[i], g[i + 1], g[i + 2], g[i + 3]];
   for (const z of zrodla) {
     const n = z.grupy.length / LICZB_GRUPY, wg = new Map(), blok0 = bloki.length;
-    for (let i = 0; i < n; i++) { const o = i * LICZB_GRUPY, k = z.grupy[o + 8] + '|' + z.grupy[o + 9]; (wg.get(k) ?? wg.set(k, []).get(k)).push(o); }
-    for (const l of wg.values()) for (let i = 0; i < l.length; i += BLOK) { const c = l.slice(i, i + BLOK); bloki.push({ z, c, kula: obejmij(c.map((o) => kulaGrupy(z.grupy, o))), blad: z.grupy[c[0] + 8], rodzic: z.grupy[c[0] + 9], ruch: c.some((o) => z.grupy[o + 11] > 255), nv, nt }); }
+    // Bryła daleka ma własne wierzchołki, za wierzchołkami modelu.
+    const daleka = (o) => z.indeks[3 * z.grupy[o + 10]] >= z.wierzcholki; let pierwsza = Infinity; if (wczesniej < 1 && z.dodatki) for (let o = 0; o < z.grupy.length; o += LICZB_GRUPY) if (daleka(o)) pierwsza = Math.min(pierwsza, z.grupy[o + 8]);
+    const granica = pierwsza * wczesniej;
+    for (let i = 0; i < n; i++) {
+      const o = i * LICZB_GRUPY; let blad = z.grupy[o + 8], rodzic = z.grupy[o + 9];
+      if (granica < Infinity && z.grupy[o + 11] < 256) { if (daleka(o)) { if (blad === pierwsza) blad = granica; } else if (blad >= granica) continue; else rodzic = Math.min(rodzic, granica); }
+      const k = blad + '|' + rodzic; (wg.get(k) ?? wg.set(k, { blad, rodzic, l: [] }).get(k)).l.push(o);
+    }
+    for (const { blad, rodzic, l } of wg.values()) for (let i = 0; i < l.length; i += BLOK) { const c = l.slice(i, i + BLOK); bloki.push({ z, c, kula: obejmij(c.map((o) => kulaGrupy(z.grupy, o))), blad, rodzic, ruch: c.some((o) => z.grupy[o + 11] > 255), nv, nt }); }
     opis.set(z.klucz, { nr: opis.size, blok0, blokow: bloki.length - blok0, ruch: bloki.slice(blok0).some((b) => b.ruch), kula: obejmij(bloki.slice(blok0).map((b) => b.kula)), nv, nt });
     nv += z.wierzcholki + (z.dodatki?.ile ?? 0); nt += z.indeks.length / 3;
   }
@@ -52,13 +63,14 @@ export function zlozPule(zrodla, wektory) {
   for (const z of zrodla) { const q = opis.get(z.klucz); z.slowa(slowa, q.nv * SLOW); for (let i = 0, o = q.nt * 3; i < z.indeks.length; i++) indeks[o + i] = z.indeks[i] + q.nv; zr.set([...q.kula, q.blok0, q.blokow, +q.ruch, 0], q.nr * 8); }
   bloki.forEach((b, n) => {
     tab.set([...b.kula, b.blad, b.rodzic, b.c.length, +b.ruch], n * 8);
-    b.c.forEach((o, i) => { const c = (n * BLOK + i) * 12; for (let k = 0; k < 10; k++) grupy[c + k] = b.z.grupy[o + k]; const od = b.z.grupy[o + 10] + b.nt; grupy[c + 10] = od % OD_NISKO; grupy[c + 11] = b.z.grupy[o + 11] + 512 * Math.floor(od / OD_NISKO); });
+    b.c.forEach((o, i) => { const c = (n * BLOK + i) * 12; for (let k = 0; k < 8; k++) grupy[c + k] = b.z.grupy[o + k]; grupy[c + 8] = b.blad; grupy[c + 9] = b.rodzic; const od = b.z.grupy[o + 10] + b.nt; grupy[c + 10] = od % OD_NISKO; grupy[c + 11] = b.z.grupy[o + 11] + 512 * Math.floor(od / OD_NISKO); });
   });
   return { slowa, indeks, grupy, bloki: tab, zrodla: zr, opis, wierzcholkow: nv, trojkatow: nt, ileBlokow: bloki.length };
 }
 
-export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, maxMiejsc = 65536, prog = 1 }) {
-  const T = zlozPule(zrodla, wektory), bufory = [], buf = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = `${nazwa}: ${n}`; bufory.push(a); return a; };
+/** `prog` — dopuszczalny błąd [piksele obrazu], `progDalekiej` — osobny dla pierwszej bryły dalekiej (ściana ze średnią barwą okien): większy usuwa mruganie drobnych okien, a kształt domu zostaje dokładny. */
+export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, maxMiejsc = 65536, prog = 1, progDalekiej = prog }) {
+  const T = zlozPule(zrodla, wektory, Math.min(1, prog / progDalekiej)), bufory = [], buf = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = `${nazwa}: ${n}`; bufory.push(a); return a; };
   const bSlowa = buf(T.slowa, 4, 'wierzchołki'), bIndeks = buf(T.indeks, 1, 'indeksy'), bGrupy = buf(T.grupy, 4, 'grupy'), bBloki = buf(T.bloki, 4, 'bloki'), bZrodla = buf(T.zrodla, 4, 'źródła');
   const bRekordy = buf(new Float32Array(maxMiejsc * rekord * 4), 4, 'egzemplarze'), bStoi = buf(new Uint32Array(maxMiejsc * 2), 2, 'co stoi'), ile = uniform(0, 'uint');
   let doOddania = 5;

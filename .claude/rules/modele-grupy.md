@@ -37,6 +37,7 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - STRAŻNIK DROBNYCH CZĘŚCI: przetwarzarka mierzy promieniami, jaką część widoku zajmują (`widokDrobnych`), i gdy na uproszczonym poziomie wychodzi inaczej niż w pełnym modelu, bierze łagodniejsze uproszczenie ściany.
 - BLACHA BEZ GRUBOŚCI (przód i tył w tym samym miejscu) ma dla upraszczacza objętość zero i potrafi zniknąć cała, nawet 3 × 9 m. Przetwarzarka porównuje więc pole każdego osobnego kawałka z sześciu stron i zostawia nietknięty ten, który jest szerszy niż `DRABINA.szeroki` błędów, a traci ponad 30%. Modele można robić dalej tak samo.
 - BARWA Z DALEKA. Od błędu 1,6 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 2,7 m kilka pudeł (`DRABINA.daleka`, `pudla`). Niższe progi oszczędzają ok. 1 ms karty, ale różnica w kadrze całego miasta rośnie dwa razy. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
+- OKNA MRUGAJĄ Z DALEKA (miasto oglądane z lotu, okno na 2–4 piksele)? `utworzGrupy({ progDalekiej })` wpuszcza ścianę ze średnią barwą okien wcześniej, przy tylu pikselach błędu, a próg kształtu zostaje. Stosunek obu progów ustala się przy budowie puli. W city builderze zostaje wyłączone: wcześniejsze przejście całej bryły dalekiej psuło tam kadr miasta.
 - PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i odcisk ich położeń (`odciskModelu`). Do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
 
 ## Pułapki

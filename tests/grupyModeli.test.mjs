@@ -187,3 +187,12 @@ test('pula oddaje pamięć strony dopiero po wysłaniu na kartę, a rekordów ni
   for (const n of ['wierzchołki', 'indeksy', 'źródła']) naKarcie.add(`pamięć: ${n}`); assert.equal(h.oddajKopie(atrapa), 0); assert.equal(h.oddajKopie(atrapa), 0);
   assert.equal(h.rekordy.array.length, 8 * 12); assert.equal(h.stoi.array.length, 16); assert.equal(kod(h.widok('później')), przed, 'widok zbudowany po oddaniu pamięci ma ten sam kernel');
 });
+
+test('osobny próg bryły dalekiej przesuwa tylko jej początek, a bez niego pula jest bez zmian', () => {
+  const n = M.pol.length / 3, ruchome = new Uint8Array(n); for (let i = 0; i < n; i++) ruchome[i] = M.pol[3 * i + 2] > 27.2 ? 1 : 0; const d = drabinaModelu({ S, C }, { ...M, ruchome, srednia: new Float32Array(3 * n).fill(0.5), srednich: 3 }, { daleka: 0.8 });
+  const [z] = czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: n, ...d }], E).buffer, DE), zr = [{ klucz: 'a', ...z, slowa() {} }], odcinki = (T) => { const o = new Map(); for (let b = 0; b < T.ileBlokow; b++) { if (T.bloki[8 * b + 7]) continue; const q = [T.bloki[8 * b + 4], T.bloki[8 * b + 5]]; for (let i = 0; i < T.bloki[8 * b + 6]; i++) assert.deepEqual([T.grupy[12 * (64 * b + i) + 8], T.grupy[12 * (64 * b + i) + 9]], q); o.set(q.join(), q); } return [...o.values()].sort((a, b) => a[0] - b[0]); };
+  const zwykla = zlozPule(zr, 1), T = zlozPule(zr, 1, 0.3), A = odcinki(zwykla), B = odcinki(T), F = Math.fround(d.poziomy.find((q) => q.blad >= 0.8).blad), nr = A.findIndex((q) => q[0] === F); assert.ok(nr > 1 && nr < A.length - 1, JSON.stringify(A));
+  assert.deepEqual(A.map((q) => q[0]), d.poziomy.map((q) => Math.fround(q.blad))); for (const L of [A, B]) { assert.equal(L[0][0], 0); L.forEach((q, i) => i && assert.equal(q[0], L[i - 1][1], 'odcinki błędu stykają się')); assert.ok(L.at(-1)[1] >= 1e8); }
+  const g = Math.fround(F * 0.3), k = B.findIndex((q) => q[0] === g); assert.ok(k > 0); assert.equal(B[k][1], A[nr][1], 'pierwsza daleka kończy się tam, gdzie dotąd'); assert.deepEqual(B.slice(k + 1), A.slice(nr + 1), 'dalsze pudła bez zmian');
+  const rusza = (T) => { let s = 0; for (let b = 0; b < T.ileBlokow; b++) if (T.bloki[8 * b + 7]) for (let i = 0; i < 64; i++) { const w = T.grupy[12 * (64 * b + i) + 11]; if (w & 256) s += w & 255; } return s; }; assert.ok(rusza(T) > 0); assert.equal(rusza(T), rusza(zwykla), 'ruchome części zostają');
+});
