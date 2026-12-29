@@ -14,8 +14,8 @@ async function pobierzDomy() {
 }
 
 /** `lad` — generator z wczytaną mapą, `srodek` — oś obręczy w scenie, `obraz` — obraz lądu, który odda miejsce posadzce. */
-export async function wepnijMiasto(ctx, lad, srodek, obraz) {
-  const { Core3D } = ctx, domy = await pobierzDomy(), M = miastoNaLadzie(lad, S_WOJSKA), O = utworzMiasto({ lad, s0: S_WOJSKA, srodek, M, domy });
+export async function wepnijMiasto(ctx, lad, srodek, obraz, dziura = null) {
+  const { Core3D } = ctx, domy = await pobierzDomy(), M = miastoNaLadzie(lad, S_WOJSKA), O = utworzMiasto({ lad, s0: S_WOJSKA, srodek, M, domy, dziura });
   const w = new Worker(new URL('./miastoWorker.js', import.meta.url), { type: 'module', name: 'miasto-wojskowe' });
   w.onmessage = ({ data: m }) => { if (m.wysokie) O.przyjmijWysokie(m.wysokie); else O.przyjmij(m.id, m.w); }; w.onerror = (e) => ctx.zglos?.('miasto wojskowe: ' + (e?.message ?? e));
   w.postMessage({ start: { kwartaly: M.kwartaly.map(doPracy), front: O.front, drzewa: O.drzewa, objetosc: objetosci(O.modele.lista) } }); w.postMessage({ wysokie: true }); O.naZadanie((id) => w.postMessage({ licz: id }));

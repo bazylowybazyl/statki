@@ -8,6 +8,7 @@ import { losy } from './miastoGeometria.js';
 import { zBufora } from './miastoModele.js';
 import { szczytKwartalu } from './miastoStale.js';
 import { OSIE, TOR_Z } from './miastoWojsko.js';
+import { jestProba, wWylocie } from '../dzielnicaProbna/miejsce.js';
 
 const { PI, round, min, max, sqrt, floor, abs, cos, sin } = Math, TAU = 2 * PI;
 export const BLOK = 64, PUSTE = -1e6;
@@ -56,7 +57,7 @@ function aleje(M, na, stale, los, dr) {
   const P = [], drzewo = (x, y, h) => P.push(x, y, h, rzecz(los() * TAU, dr + floor(los() * 3), floor(los() * 64))), A = [['aleja', OSIE.aleja, -146100, -5000, false], ['dokiG', OSIE.dokiG, -58000, 58500, true], ['dokiD', OSIE.dokiD, -58500, 57000, true]], PAWILONY = ['tn-hm-78x52-d-z1', 'tn-bk-52x52-d-z1', 'tn-hm-78x52-d-z1', 'tn-bo-przychodnia', 'tn-kw-78x78-n-z1'];
   for (const [id, f, od, do_, wzdluz] of A) {
     // miejsce na alei: `t` wzdłuż, `a` od osi (ze znakiem); wolne, gdy nie wchodzi na plac ani na inną aleję albo jezdnię
-    const w = (t, a) => { const s = (f(t + 40) - f(t - 40)) / 80, k = 1 / sqrt(1 + s * s); return wzdluz ? [t - a * s * k, f(t) + a * k] : [f(t) + a * k, t - a * s * k]; }, wolne = (x, y, a) => { if (x * x + (y - TOR_Z) ** 2 < 2330 ** 2) return false; if (id !== 'aleja' && abs(x - OSIE.aleja(y)) < 1580) return false; if (id === 'aleja' && (abs(y - OSIE.dokiG(x)) < 1580 || abs(y - OSIE.dokiD(x)) < 1580)) return false; return abs(a) < 860 || min(abs(y - OSIE.ulicaG(x)), abs(y - OSIE.ulicaD(x)), x > -23300 || id !== 'aleja' ? abs(y - TOR_Z) : 1e9, abs(x - OSIE.towar(y)), abs(x - OSIE.ludzie(y)), abs(sqrt(x * x + (y - TOR_Z) ** 2) - 10100)) > 540; }, kuOsi = (t, zn) => { const [x, y] = w(t, zn * 1400), [p, q] = w(t, zn * 1000); return Math.atan2(q - y, p - x); };
+    const w = (t, a) => { const s = (f(t + 40) - f(t - 40)) / 80, k = 1 / sqrt(1 + s * s); return wzdluz ? [t - a * s * k, f(t) + a * k] : [f(t) + a * k, t - a * s * k]; }, wolne = (x, y, a) => { if (jestProba() && wWylocie(x, y)) return false; if (x * x + (y - TOR_Z) ** 2 < 2330 ** 2) return false; if (id !== 'aleja' && abs(x - OSIE.aleja(y)) < 1580) return false; if (id === 'aleja' && (abs(y - OSIE.dokiG(x)) < 1580 || abs(y - OSIE.dokiD(x)) < 1580)) return false; return abs(a) < 860 || min(abs(y - OSIE.ulicaG(x)), abs(y - OSIE.ulicaD(x)), x > -23300 || id !== 'aleja' ? abs(y - TOR_Z) : 1e9, abs(x - OSIE.towar(y)), abs(x - OSIE.ludzie(y)), abs(sqrt(x * x + (y - TOR_Z) ** 2) - 10100)) > 540; }, kuOsi = (t, zn) => { const [x, y] = w(t, zn * 1400), [p, q] = w(t, zn * 1000); return Math.atan2(q - y, p - x); };
     for (let t = od + 700; t < do_; t += 1500) for (const zn of [-1, 1]) { const [x, y] = w(t, zn * 1262); if (wolne(x, y, 1262)) na(stale, 'pylon', x, y, grunt(x, y), kuOsi(t, zn)); }
     const przyBasenie = (y) => id === 'aleja' && (y < -135000 || y > -14500); for (let t = od + 90; t < do_; t += 104) for (const zn of [-1, 1]) { const [x, y] = w(t, zn * 1428); if (los() < .86 && wolne(x, y, 1428) && !przyBasenie(y)) na(stale, PAWILONY[floor(los() * 5)], x, y, grunt(x, y), kuOsi(t, zn) + PI / 2); }
     for (const zn of [-1, 1]) for (let t = od; t < do_; t += 21) {

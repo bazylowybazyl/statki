@@ -4,6 +4,7 @@ import { Bufor } from './miastoBufor.js';
 import { BASENY_X, NABRZEZE as NAB, ODSUNIECIE, jestBasen, sciana } from './doki.js';
 import { ALEJA, OSIE, TOR_Z, miastoWojsko } from './miastoWojsko.js';
 import { stopnieKwartalu } from './miastoKwartal.js';
+import { KWARTAL, POD_ULICA, ROWNO, ZEJSCIE, doDzielnicy, jestProba } from '../dzielnicaProbna/miejsce.js';
 
 /** Rodzaj powierzchni w siatce stałej. */
 export const POW = Object.freeze({ posadzka: 0, taras: 1, dach: 2, mur: 3, dno: 4, beton: 5, wiadukt: 6, ogrod: 7 });
@@ -16,7 +17,12 @@ export function miastoNaLadzie(lad, s0, ziarno) {
   for (const k of M.kwartaly) k.rWiezy = k.wieza === undefined ? 0 : M.wieze[k.wieza].r; for (const w of M.wieze) w.g = w.kwartal < 0 ? grunt(w.x, w.z) : M.kwartaly[w.kwartal].baza; M.grunt = grunt;
   // Plac jest równy: leży tuż nad najwyższym miejscem gruntu pod sobą.
   let naj = -Infinity; for (let r = 0; r <= 2300; r += 190) for (let a = 0; a < 24; a++) naj = Math.max(naj, grunt(Math.cos(a * Math.PI / 12) * r, TOR_Z + Math.sin(a * Math.PI / 12) * r)); M.hPlacu = naj + 6;
-  M.posadzka = (x, z) => { const r = Math.sqrt(x * x + (z - TOR_Z) ** 2), t = Math.min(1, Math.max(0, (r - PLAC_ROWNY) / 650)), g = r < PLAC_ROWNY + 650 ? grunt(x, z) + 2 : 0; return r < PLAC_ROWNY + 650 ? M.hPlacu + (g - M.hPlacu) * t * t * (3 - 2 * t) : grunt(x, z) + 2; }; return M;
+  M.posadzka = (x, z) => { const r = Math.sqrt(x * x + (z - TOR_Z) ** 2), t = Math.min(1, Math.max(0, (r - PLAC_ROWNY) / 650)), g = r < PLAC_ROWNY + 650 ? grunt(x, z) + 2 : 0; return r < PLAC_ROWNY + 650 ? M.hPlacu + (g - M.hPlacu) * t * t * (3 - 2 * t) : grunt(x, z) + 2; }; if (jestProba()) zDzielnica(M); return M;
+}
+/** Próbna dzielnica: jej kwartał traci tarasy i domy, a ulice dookoła schodzą się z jej poziomem. */
+function zDzielnica(M) {
+  const k = M.kwartaly[KWARTAL], zwykla = M.posadzka; k.proba = true; M.poziomDzielnicy = Math.round(k.baza) + 1;
+  M.posadzka = (x, z) => { const d = doDzielnicy(x, z), g = zwykla(x, z); if (d > ROWNO + ZEJSCIE) return g; const t = Math.max(0, (d - ROWNO) / ZEJSCIE), h = M.poziomDzielnicy - POD_ULICA; return h + (g - h) * t * t * (3 - 2 * t); };
 }
 /** Wysokość dachu kwartału nad jego podstawą: ostatni stopień. */
 export const szczytKwartalu = (st) => st[st.length - 1].h1;
@@ -46,6 +52,7 @@ export function siatkaStala(M) {
   znak(0);
   // ── Tarasy kwartałów ──
   for (const k of M.kwartaly) {
+    if (k.proba) { k.stopnie ??= stopnieKwartalu(k); znak(k.id); continue; }
     const st = k.stopnie ?? (k.stopnie = stopnieKwartalu(k)); let pod = -70; for (const s of st) { const n = s.p.length, h0 = k.baza + s.h0 + (s === st[0] ? pod : 0), h1 = k.baza + s.h1; let u = 0; for (let i = 0; i < n; i++) { const a = s.p[i], b = s.p[(i + 1) % n], l = Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2), v0 = s === st[0] ? 0 : s.h0 + 70; B.czw([a[0], a[1], h0], [b[0], b[1], h0], [b[0], b[1], h1], [a[0], a[1], h1], POW.taras, [[u, v0], [u + l, v0], [u + l, s.h1 + 70], [u, s.h1 + 70]]); u += l; } B.pokrywa(s.p, h1, s === st[st.length - 1] ? POW.dach : POW.ogrod); } znak(k.id);
   }
   // ── Wiadukty kolei nad osiami ulic ──

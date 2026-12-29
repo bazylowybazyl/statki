@@ -1,7 +1,7 @@
 // MATERIAŁY MIASTA WOJSKOWEGO: siatka stała (posadzka, tarasy, dachy, nabrzeża, wiadukty), modele z puli (domy, wieże, doki, statki) i pudła domów z daleka.
 // Wspólne światło w `swiatlo.js`. Żadnych tekstur: barwy niosą wierzchołki i tabela kwartałów, a szczegół liczy się w pikselu z miejsca na ścianie.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, length, max, min, mix, normalize, pow, select, sin, smoothstep, step, storage, uint, varyingProperty, vec2, vec3, vec4, vertexIndex, fract } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, length, max, min, mix, normalize, pow, select, sin, smoothstep, step, storage, uint, varyingProperty, vec2, vec3, vec4, vertexIndex, fract } from 'three/tsl';
 import { pozycjaWzglOka } from '../../slonce/cienCial.js';
 import { planetaWOdbiciu } from '../../tor21/materialToru.js';
 import { POW } from '../../../game/ringSzeroki/miastoStale.js';
@@ -24,7 +24,8 @@ const zOdbiciem = (kolor, P, N, polysk) => { const V = f3(normalize(P).negate())
 export function buforyMiasta(d) { const s = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = n; return a; }; return { v: s(d.v, 4, 'v'), idx: s(d.idx, 1, 'i'), tab: s(d.tab, 4, 't'), pudla: s(d.pudla, 4, 'p'), miejsca: s(d.miejsca, 4, 'm'), bloki: s(d.bloki, 1, 'b'), kwartaly: s(d.kwartaly, 4, 'k'), osie: s(d.osie, 1, 'o') }; }
 
 // ── Siatka stała ──
-export function materialStaly({ A, U, r, osie, jednostka, s0, wieze }) {
+/** `dziura` — obrys próbnej dzielnicy (`OBRYS` z `miejsce.js`), w którym posadzki nie ma, bo leży tam grunt city buildera; null — cała posadzka. */
+export function materialStaly({ A, U, r, osie, jednostka, s0, wieze, dziura = null }) {
   const lustro = wodaMiasta({ wieze }), m = nowy('Miasto wojskowe: tarasy i ulice', { side: THREE.DoubleSide }), vM = varyingProperty('vec3', 'vMiM'), vN = varyingProperty('vec3', 'vMiN'), vD = varyingProperty('vec4', 'vMiD');
   m.positionNode = Fn(() => {
     const p = attribute('position', 'vec3').toVar(), d = attribute('dane', 'uvec2').toVar(), n = osmioscian(bajt(d.x, 0).div(127.5).sub(1), bajt(d.x, 8).div(127.5).sub(1)).toVar(), q = naObreczy(U, r, p, n);
@@ -34,6 +35,7 @@ export function materialStaly({ A, U, r, osie, jednostka, s0, wieze }) {
     const P = f3(pozycjaWzglOka()), N = f3(normalize(vN)), pion = pionW(U, r, vM.x), px = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))), .02, 4000)), pk = f1(clamp(max(length(dFdx(vM)), length(dFdy(vM))).mul(min(length(dFdx(vM)), length(dFdy(vM)))).sqrt().mul(1.15), .02, 4000)), tw = f1(floor(vD.z.add(.5))), u = f1(vD.x), v = f1(vD.y), x = f1(vM.x), y = f1(vM.y);
     const KW = czytaj(A.kwartaly, 'vec4', 'miastoKwartaly'), i = uint(floor(vD.w.add(.5))).mul(uint(6)).toVar(), w = (k) => { const q = vec4(0).toVar(); q.assign(KW.element(i.add(uint(k)))); return q; };
     const barwa = f3(vec3(.30, .295, .285)), swieci = f3(vec3(0)), polysk = f1(0), wys = f1(6), ulica = f1(0), zakryte = f1(.12), woda = f1(0), rodzajW = f1(WODA.staw), bokOsi = f1(0), nachyl = f1(0), daj = (q) => { barwa.assign(q.barwa); swieci.assign(q.swieci); if (q.polysk) polysk.assign(q.polysk); if (q.woda) woda.assign(q.woda); if (q.rodzajW) { rodzajW.assign(q.rodzajW); bokOsi.assign(q.bokOsi); nachyl.assign(q.nachylenie); } };
+    if (dziura) Discard(tw.lessThan(.5).and(x.greaterThan(dziura.x0)).and(x.lessThan(dziura.x1)).and(y.lessThan(dziura.y1)).and(length(vec2(x, y.sub(dziura.kolo[0]))).greaterThan(dziura.kolo[1])));
     If(tw.lessThan(.5), () => { daj(posadzka(x, y, px, odczytOsi(czytaj(A.osie, 'float', 'miastoOsie'), osie, jednostka, s0, 0), U.czas, v)); zakryte.assign(.35); })
       .ElseIf(tw.lessThan(1.5), () => { const K2 = w(2); daj(scianaTarasu(u, v, px, w(1).y, K2.w, K2.xyz, smoothstep(.30, .50, w(1).z))); wys.assign(v.sub(70)); ulica.assign(1); zakryte.assign(wys.max(0).div(-240).exp().mul(.52)); })
       .ElseIf(tw.lessThan(2.5), () => {

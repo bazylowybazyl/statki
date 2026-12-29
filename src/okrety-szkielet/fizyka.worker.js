@@ -31,6 +31,7 @@ import { ustawMiastoSceny } from '../game/miastoB/lot.js';
 import { BudowaRingu, NAZWY_SCIAN } from './ring/budowa.js';
 import { ustawRuchRingu } from './ruchRingu/stan.js';
 import { ustawMapeLadu } from '../game/ringSzeroki/mapa.js';
+import { ustawProbe } from '../game/dzielnicaProbna/miejsce.js';
 
 let sc = null;
 let budowaRingu = new BudowaRingu();
@@ -67,6 +68,8 @@ const ROZKAZY = {
   // w grze; przeżywają reset. Pytania narzędzi: odstęp punktu świata od ściany, prześwit całego okrętu
   // ląd szerokiego ringu (`game/ringSzeroki/mapa.js`): jedna mapa po erozji, ta sama co na karcie
   mapaLadu: (m) => { ustawMapeLadu(m); sc.ring?.pole.zabudowa?.zMapaLadu(); return true; },
+  // próbna dzielnica z city buildera na lądzie ringu (`game/dzielnicaProbna/miejsce.js`): bryły domów, przełącznik w F2
+  probaDzielnicy: (p) => { ustawProbe(p); sc.ring?.pole.zabudowa?.zProba(); return true; },
   ringPlik: (nazwa, bajty) => budowaRingu.plik(nazwa, bajty),
   ring: (dane) => budowaRingu.zbuduj(sc, dane),
   ringWl: (wl) => budowaRingu.ustaw(sc, wl),

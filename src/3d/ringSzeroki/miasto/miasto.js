@@ -26,7 +26,7 @@ function pula(lista) {
 }
 
 /** `lad` — generator lądu (r, kat, jednostka), `s0` — środek miasta [m od R01], `srodek` — oś obręczy w scenie, `M` — `miastoNaLadzie`, `domy` — `czytajPlik`. */
-export function utworzMiasto({ lad, s0, srodek, M, domy }) {
+export function utworzMiasto({ lad, s0, srodek, M, domy, dziura = null }) {
   const r = lad.r, Z = modeleMiasta(domy, M), P = pula(Z.lista), S = siatkaStala(M), st = miejscaStale(M, Z.nr), osie = tabelaOsi(lad.jednostka, s0), nDuze = st.duze.length / (4 * BLOK), nStale = nDuze + (st.stale.length + st.zielen.length) / (4 * BLOK), ileB = nStale + MAX.bloki + MAX.wysokie, miejsca = new Float32Array(4 * BLOK * ileB), bloki = new Uint32Array(ileB), U = uniformyMiasta(), drzewa = Z.nr.get('drzewa-0'), nm = Z.lista.length;
   for (let i = 2; i < miejsca.length; i += 4) miejsca[i] = PUSTE; miejsca.set(st.duze, 0); miejsca.set(st.stale, st.duze.length); miejsca.set(st.zielen, st.duze.length + st.stale.length); U.stale = nStale;
   // Zasięg pełnego i średniego modelu rośnie z jego wielkością, więc wieża i pirs trzymają kształt z daleka, a dom oddaje go szybciej.
@@ -39,7 +39,7 @@ export function utworzMiasto({ lad, s0, srodek, M, domy }) {
   const a0 = lad.kat - s0 / r, rho = r + LICO, X0 = Math.round(rho * Math.cos(a0)), Y0 = Math.round(rho * Math.sin(a0)), ax = Math.cos(a0), ay = Math.sin(a0); U.baza.value.set(ax, ay);
   const siatka = (nazwa, g, m, kolejnosc) => { const s = new THREE.Mesh(g, m); s.name = 'Miasto wojskowe: ' + nazwa; s.frustumCulled = false; s.matrixAutoUpdate = false; s.renderOrder = kolejnosc; s.position.set(srodek.x + X0, srodek.y + Y0, 0); s.updateMatrix(); return s; };
   const gS = new THREE.BufferGeometry(); gS.setAttribute('position', new THREE.BufferAttribute(S.p, 3)); gS.setAttribute('dane', new THREE.BufferAttribute(S.d, 2)); gS.setIndex(new THREE.BufferAttribute(S.idx, 1)); gS.boundingSphere = KULA;
-  const stala = siatka('tarasy i ulice', gS, materialStaly({ A, U, r, osie, jednostka: lad.jednostka, s0, wieze: wiezePrzyPlacu(M, (k) => szczytKwartalu(k.stopnie)) }), 2);
+  const stala = siatka('tarasy i ulice', gS, materialStaly({ A, U, r, osie, jednostka: lad.jednostka, s0, wieze: wiezePrzyPlacu(M, (k) => szczytKwartalu(k.stopnie)), dziura }), 2);
   const gM = new THREE.InstancedBufferGeometry(), para = new THREE.InstancedBufferAttribute(new Uint32Array(2 * MAX.para), 2); gM.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9 * KAWALEK), 3)); gM.setAttribute('para', para); gM.setDrawRange(0, 3 * KAWALEK); gM.instanceCount = 0; gM.boundingSphere = KULA;
   const modele = siatka('domy i doki', gM, materialModeli({ A, U, r }), 1); const gP = geometriaPudel(), pud = new THREE.InstancedBufferAttribute(new Uint32Array(MAX.pudla), 1); gP.setAttribute('blok', pud); gP.instanceCount = 0; const pudla = siatka('domy z daleka', gP, materialPudel({ A, U, r }), 1.5), gW = geometriaPudel([3]), pudW = new THREE.InstancedBufferAttribute(new Uint32Array(MAX.wysokie), 1); gW.setAttribute('blok', pudW); gW.instanceCount = 0; const dalekie = siatka('najwyższe bryły', gW, pudla.material, 1.6), siatki = [modele, pudla, dalekie, stala];
 

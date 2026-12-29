@@ -31,7 +31,7 @@ export function utworzZabudowe21({ orbita, montaz, dane, rozjazdy = true, dworce
   for (const { pas: p } of kawalki) { pas.bokOd = Math.min(pas.bokOd, p.bokOd); pas.bokDo = Math.max(pas.bokDo, p.bokDo); pas.zOd = Math.min(pas.zOd, p.zOd); pas.zDo = Math.max(pas.zDo, p.zDo); }
   const pole = {
     kawalki, blad: 11, /** Miasto na lądzie liczy się z mapy lądu, więc staje dopiero, gdy worker ją dostanie. */
-    zMapaLadu() { for (const k of kawalki) k.zMapaLadu?.(); }, pas: Object.freeze(pas),
+    zMapaLadu() { for (const k of kawalki) k.zMapaLadu?.(); }, zProba() { for (const k of kawalki) k.zProba?.(); }, pas: Object.freeze(pas),
     zbierz(Q) { if (miasto) miasto.zbierz(Q); if (k1 !== null) k1.zbierz(Q); if (k2 !== null) k2.zbierz(Q); if (k3 !== null) k3.zbierz(Q); if (k4 !== null) k4.zbierz(Q); if (k5 !== null) k5.zbierz(Q); },
     wPoblizu(luk, bok, z) { for (let i = 0; i < kawalki.length; i++) if (kawalki[i].wPoblizu(luk, bok, z)) return true; return false; },
     odstep(luk, bok, z, out) { Q[0] = luk; Q[1] = bok; Q[2] = z; Q[3] = PEWNE_MIASTA; Q[4] = Q[5] = Q[6] = Q[7] = 0; pole.zbierz(Q); if (out) { out.n[0] = Q[4]; out.n[1] = Q[5]; out.n[2] = Q[6]; out.rodzaj = Q[7]; } return Q[3]; },
