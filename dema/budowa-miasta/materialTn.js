@@ -92,8 +92,9 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
-/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`). */
-export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6 });
+/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`).
+ * `zanik` — przy ilu metrach na piksel zapalone i ciemne okna przechodzą w średnią; miasto oglądane z lotu podaje własne w `U.zanikDalekich`. */
+export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6, zanik: Object.freeze([1.4, 4.0]) });
 
 const _cache = new Map();
 
@@ -484,7 +485,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
       const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255).mul(0.5);      // barwa tafli tego domu z jego własnych okien
       alb.assign(mix(alb, szyba, szkla)); sz.assign(mix(sz, 0.15, szkla));
       const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
-      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(1.4, 4.0, fwL))).mul(szkla));
+      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(...(U.zanikDalekich ?? DALEKA_TN.zanik), fwL))).mul(szkla));
     }
     // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
     const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
