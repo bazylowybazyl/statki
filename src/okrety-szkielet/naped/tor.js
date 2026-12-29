@@ -281,7 +281,13 @@ function naPlatforme(sc, t, s) {
   if (t.T.odcinek(s).lad) { t.wybor = 'lad'; t.wyjscie = 'glowny'; }
   else t.st?.kol.naMiejscu();
   t.zostalo = czasDoKorony(t, t.s, 0) + (t.zgaszony ? 0 : SHIP_POWER_TUNE.shutdownTime);
-  const c = poza(t, t.s), R = macierzToru(c);
+  postawWPozie(g, poza(t, t.s));
+  return { ok: true, zostalo: t.zostalo };
+}
+
+/** Okręt od razu w pozie `c` (początek modelu, kurs, pochylenie, przechył), bez prędkości. */
+export function postawWPozie(g, c) {
+  const R = macierzToru(c);
   g.ustawPoze(c.x, c.y, c.z, c.kurs, 0, 0, 0, R);
   // uszkodzony kadłub ma ramę przesuniętą wobec ciała (`ModelSilnik.liczRame`), a `ustawPoze` o tym nie wie
   const h = g.model.ramaM.sh, b = g.model.bodies[0];
@@ -292,10 +298,10 @@ function naPlatforme(sc, t, s) {
     g.model.liczRame();
     g.walka?.zapiszRame();
   }
-  return { ok: true, zostalo: t.zostalo };
 }
 
-function napedStoi(n, g) {
+/** Napęd od zera: okręt przejmuje platforma albo dok. */
+export function napedStoi(n, g) {
   n.resetuj();
   n._gracz = g;
   n.wyj.kinematyka = n.wyj.duch = false;

@@ -11,32 +11,29 @@ import { POWER_OFF, powerAllowsEngines, powerStateOf, powerUpShip } from '../../
 import { resetLotu } from '../lotPlanetarny.js';
 import { wyrownajKadlub } from '../obrotKadluba.js';
 import { StrazScian } from '../ring/straz.js';
-import { pilnujNapedu, prowadz, przestawiony } from '../naped/tor.js';
-import { rozkazZasilania } from '../naped/zasilanie.js';
+import { napedStoi, pilnujNapedu, postawWPozie, prowadz, przestawiony, zdejmijTor } from '../naped/tor.js';
+import { rozkazZasilania, ustawZasilanie } from '../naped/zasilanie.js';
 import { NaprawaOkretu, planNaprawy, ZAKRESY_NAPRAWY } from './naprawa.js';
 import { krokPaliwa, stanPaliwa, zapowiedzPaliwa } from './paliwo.js';
-import { DOK_R01, NAJWIEKSZY, WNEKI, doDoku, wneka, zDoku } from './stanowiska.js';
+import { doDoku, miesciSie, wneka, wymiary, zDoku } from './stanowiska.js';
 import { WymianaBroni } from './uzbrojenie.js';
 
 export const DOK = Object.freeze({
-  przed: 7600, zaKanalem: 2300, bok: 2100, pion: 1500,    // [m] strefa: ile przed bramą, za kanałem, w bok i w pionie można poprosić o dok
-  widok: 12000,            // [m] od tylu przed bramą pokazuje się panel
-  zapasWlotu: 420,         // [m] przed bramą okręt najpierw staje na osi
-  os: 150, wysokosc: 110, kurs: .07,    // [m, m, rad] tyle może się od niej różnić przy wlocie
-  vD: 460, aD: 150, vB: 230, aB: 95, vZ: 150, aZ: 80,     // [m/s, m/s²]
-  obrot: 15, aObrot: 9,    // [°/s, °/s²]
+  // Wymiary, strefy i prędkości prowadzenia należą do stanowiska (`stanowiska.js`), tu jest to, co wspólne.
+  kurs: .07,               // [rad] tyle kurs może się różnić od osi przy wlocie
   uchwyty: 5.5, puszcza: 3.6,   // [s] zamykanie i otwieranie uchwytów
-  zasieg: 9000             // [m] dalej panel zapowiada tylko bliższy dok
+  zasieg: 21000            // [m] dalej od stanowiska migawka doku milczy
 });
 export const BRAK_DROGI_DOKU = 'Automat doku nie ma stąd drogi. Podleć przed bramę.';
 export const BLOKADA_DOKU = 'Okręt trzyma dok. Napęd wróci po odlocie.';
+export const ZA_DUZY_DO_DOKU = 'Okręt nie mieści się w doku';
 const NAPEDY = Object.freeze(['lec', 'warp', 'hiper']);
-const DEG = Math.PI / 180, D = DOK;
+const DEG = Math.PI / 180, D = DOK, W = wymiary;
 const odmowa = (powod) => ({ ok: false, powod });
 const zawin = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function utworzDok(miejsca) {
-  return { miejsca, m: null, faza: null, uchwyt: 0, trzyma: false, okret: null, zgaszony: false, strona: 1, blisko: null, gdzie: { d: 0, b: 0, z: 0 }, odlot: false,
+  return { miejsca, m: null, osie: null, faza: null, uchwyt: 0, trzyma: false, okret: null, zgaszony: false, strona: 1, blisko: null, gdzie: { d: 0, b: 0, z: 0 }, odlot: false,
     // `os` — miejsce i prędkości w osiach doku; `p`, `q` i `cel` należą do `prowadz` (wspólne z torem)
     os: null, bylo: null, straz: new StrazScian(), p: [0, 0, 0], q: { x: 0, y: 0, z: 0, w: 1 }, cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },
     wyj: { kinematyka: true, duch: true, stery: null, tor: true, lot: false, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0, dysze: { pion: 0, bok: 0, obrot: 0 } },
@@ -51,8 +48,9 @@ function poczatek(g, wy) {
 }
 const _o = { x: 0, y: 0, z: 0 }, _d = { d: 0, b: 0 };
 const dlugosc = (g) => g.d.obrys.x1 - g.d.obrys.x0;
-const wDoku = (q) => Math.abs(q.b) < DOK_R01.polowa && q.d > 0 && q.d < DOK_R01.wlot && Math.abs(q.z) < 520;
-export const wStrefieDoku = (q) => (q.d > DOK_R01.kanal - D.zaKanalem && q.d < DOK_R01.brama + D.przed && Math.abs(q.b) < D.bok && Math.abs(q.z) < D.pion);
+const wDoku = (w, q) => Math.abs(q.b) < w.polowa && q.d > 0 && q.d < w.wlot && Math.abs(q.z) < w.pion;
+/** `q` — miejsce okrętu w osiach stanowiska `m`: czy stąd można poprosić o dok. */
+export const wStrefieDoku = (q, m = null) => { const w = W(m), s = w.strefa; return q.d > (w.tylem ? 0 : w.kanal - s[1]) && q.d < w.brama + s[0] && Math.abs(q.b) < s[2] && Math.abs(q.z) < s[3]; };
 
 /** Najbliższy dok i miejsce okrętu w jego osiach. */
 function rozpoznaj(t, g) {
@@ -61,7 +59,7 @@ function rozpoznaj(t, g) {
   for (const m of t.miejsca) {
     if (t.m && m !== t.m) continue;
     doDoku(m, _o.x, _o.y, _d);
-    const q = Math.hypot(_d.d - DOK_R01.postoj, _d.b, _o.z);
+    const q = Math.hypot(_d.d - W(m).postoj, _d.b, _o.z);
     if (q < od) { od = q; naj = m; t.gdzie.d = _d.d; t.gdzie.b = _d.b; t.gdzie.z = _o.z; }
   }
   t.blisko = naj; t.od = od;
@@ -69,7 +67,7 @@ function rozpoznaj(t, g) {
 
 /**
  * Rozkaz strony: 'miejsca' (lista z `daneDoku` albo null), 'dok' (prośba, rezygnacja albo odlot, zależnie od chwili), 'napraw' (zakres), 'stopNaprawy', 'tankuj',
- * 'stopPaliwa', 'bron' ({ gniazda, bron }), 'stopBroni', 'paliwo' ({ ile 0…1, zuzycie }) → { ok, powod? }.
+ * 'stopPaliwa', 'bron' ({ gniazda, bron }), 'stopBroni', 'paliwo' ({ ile 0…1, zuzycie }), 'start' (id stanowiska: gra zaczyna się w jego uchwytach) → { ok, powod? }.
  */
 export function rozkazDoku(sc, nazwa, dane) {
   const t = sc.dok, g = sc.gracz;
@@ -78,6 +76,7 @@ export function rozkazDoku(sc, nazwa, dane) {
   if (!t) return odmowa('Brak doku');
   if (nazwa === 'uszkodz') return uszkodzOkret(sc);
   if (nazwa === 'dok') return t.faza ? odlec(sc, t) : poprosODok(sc, t);
+  if (nazwa === 'start') return naStart(sc, t, dane?.id ?? dane);
   if (t.faza !== 'stoi') return odmowa('Okręt nie stoi w doku');
   if (nazwa === 'napraw') {
     if (t.naprawa) return odmowa('Naprawa już trwa');
@@ -91,6 +90,7 @@ export function rozkazDoku(sc, nazwa, dane) {
   if (nazwa === 'tankuj') { if (g.paliwo.ile >= g.paliwo.maks) return odmowa('Zbiorniki są pełne'); t.paliwo = { podpiete: t.paliwo?.podpiete ?? 0, leje: true }; return { ok: true }; }
   if (nazwa === 'stopPaliwa') { if (t.paliwo) t.paliwo.leje = false; return { ok: true }; }
   if (nazwa === 'bron') {
+    if (!W(t.m).bron) return odmowa('To stanowisko nie ma suwnicy do wymiany broni');
     if (t.naprawa) return odmowa('Najpierw naprawa');
     if (t.bron) return odmowa('Suwnica już pracuje');
     const w = WymianaBroni.przygotuj(sc, g, dane);
@@ -121,21 +121,36 @@ function poprosODok(sc, t) {
   if (!g || g.zniszczony || g.model.bodies[0].dead) return odmowa('Okręt zniszczony');
   if (sc.naped?.zajety()) return odmowa('Najpierw zakończ skok albo hipercruise');
   if (sc.tor?.stan || sc.tor?.zam) return odmowa('Okręt trzyma kolej ringu');
-  const ob = g.d.obrys;
-  if (dlugosc(g) > NAJWIEKSZY.dl || ob.y1 - ob.y0 > NAJWIEKSZY.szer) return odmowa('Okręt nie mieści się w doku');
   rozpoznaj(t, g);
-  if (!wStrefieDoku(t.gdzie)) return odmowa('Podleć do bramy doku');
+  if (!miesciSie(g.d.obrys, t.blisko)) return odmowa(ZA_DUZY_DO_DOKU);
+  if (!wStrefieDoku(t.gdzie, t.blisko)) return odmowa('Podleć do bramy doku');
   t.m = t.blisko; t.faza = 'naprowadza'; t.okret = g; t.uchwyt = 0; t.odlot = false; t.poza = false;
   przejmij(t, g);
   sc.powrotPlaszczyzny = false;
   return { ok: true, id: t.m.id };
 }
 
+/** Początek gry na stanowisku: okręt od razu w zamkniętych uchwytach, zgaszony, z pełnym zapasem. Odlatuje jak po każdym dokowaniu (`odlec`). */
+function naStart(sc, t, id) {
+  const g = sc.gracz, m = t.miejsca.find((q) => q.id === id), w = W(m);
+  if (!m) return odmowa('Nie ma takiego stanowiska');
+  if (!g || g.zniszczony || g.model.bodies[0].dead) return odmowa('Okręt zniszczony');
+  if (!miesciSie(g.d.obrys, m)) return odmowa(ZA_DUZY_DO_DOKU);
+  zdejmijDok(sc); zdejmijTor(sc);
+  if (sc.naped) napedStoi(sc.naped, g);
+  resetLotu(sc.planeta21); wyrownajKadlub(sc.lot); sc.lot.obrotZ = 0; sc.lot.vz = 0; sc.powrotPlaszczyzny = false;
+  t.m = t.blisko = m; t.od = 0; t.okret = g; t.faza = 'stoi'; t.uchwyt = 1; t.trzyma = t.zgaszony = true; t.odlot = t.poza = false; t.osie = osieLotu(w);
+  t.strona = w.tylem ? -1 : 1; t.kursStoi = zawin(m.kat + (t.strona > 0 ? Math.PI : 0)); t.bylo = null; t.straz.od();
+  t.os = { d: w.postoj, vd: 0, b: 0, vb: 0, z: 0, vz: 0, psi: 0, vpsi: 0, kat: 0, vkat: 0, fi: 0, vfi: 0 }; t.gdzie.d = w.postoj; t.gdzie.b = t.gdzie.z = 0;
+  _cel.t = t; naCel(t.os, t.cel); postawWPozie(g, t.cel); ustawZasilanie(sc, g, false); g.walka?.zasoby.uzupelnij(); t.podpis = NaN; zapowiedz(sc, t, g);
+  return { ok: true, id: m.id };
+}
+
 /** Stacja bierze stery z prawdziwego położenia i prędkości okrętu, więc nic nie szarpie. */
 function przejmij(t, g) {
-  const b = g.model.bodies[0], R = g.model.ramaM.R, m = t.m, q = t.gdzie, c = Math.cos(m.kat), s = Math.sin(m.kat);
-  // z kosmosu okręt wlatuje dziobem ku planecie, od kanału dziobem w kosmos; w samym doku zostaje tak, jak leci
-  t.strona = wDoku(q) ? (R[0] * c + R[3] * s < 0 ? 1 : -1) : q.d > DOK_R01.postoj ? 1 : -1;
+  const b = g.model.bodies[0], R = g.model.ramaM.R, m = t.m, w = W(m), q = t.gdzie, c = Math.cos(m.kat), s = Math.sin(m.kat);
+  // z kosmosu okręt wlatuje dziobem ku planecie, od kanału dziobem w kosmos; w samym doku zostaje tak, jak leci. Do gniazda z jednym wylotem zawsze się cofa.
+  t.strona = w.tylem ? -1 : wDoku(w, q) ? (R[0] * c + R[3] * s < 0 ? 1 : -1) : q.d > w.postoj ? 1 : -1; t.osie = osieLotu(w);
   const kurs = Math.atan2(R[3], R[0]), kat = Math.asin(Math.max(-1, Math.min(1, R[6]))), fi = Math.atan2(R[7], R[8]);
   t.kursStoi = zawin(m.kat + (t.strona > 0 ? Math.PI : 0));
   const o = b.angVel, ck = Math.cos(kurs), sk = Math.sin(kurs), vfi = (o.x * ck + o.y * sk) / Math.max(.2, Math.cos(kat));
@@ -171,38 +186,41 @@ export function zdejmijDok(sc) {
 export const blokadaDoku = (sc, nazwa) => (sc.dok?.faza && NAPEDY.includes(nazwa) ? BLOKADA_DOKU : '');
 export const blokadaZasilaniaDoku = (sc, id = null) => (sc.dok?.trzyma && (id === null || id === sc.gracz?.id) ? BLOKADA_DOKU : '');
 
-const _osie = [['d', 'vd', 0, D.vD, D.aD, .02], ['b', 'vb', 0, D.vB, D.aB, .02], ['z', 'vz', 0, D.vZ, D.aZ, .02],
-  ['psi', 'vpsi', 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], ['kat', 'vkat', 0, D.obrot * DEG, D.aObrot * DEG, 1e-5, true], ['fi', 'vfi', 0, 4 * D.obrot * DEG, 6 * D.aObrot * DEG, 1e-5, true]];
+/** Osie prowadzenia stanowiska: [miejsce, prędkość, cel, sufit prędkości, przyspieszenie, tyle znaczy „na miejscu”, czy to kąt]. */
+function osieLotu({ lot: L }) {
+  return [['d', 'vd', 0, L.vD, L.aD, .02], ['b', 'vb', 0, L.vB, L.aB, .02], ['z', 'vz', 0, L.vZ, L.aZ, .02],
+    ['psi', 'vpsi', 0, L.obrot * DEG, L.aObrot * DEG, 1e-5, true], ['kat', 'vkat', 0, L.obrot * DEG, L.aObrot * DEG, 1e-5, true], ['fi', 'vfi', 0, 4 * L.obrot * DEG, 6 * L.aObrot * DEG, 1e-5, true]];
+}
 const _cel = { t: null }, _Q = [0, 0, 0];
 /** Miejsce w osiach doku → poza początku modelu. */
 function naCel(p, wy) { const t = _cel.t; zDoku(t.m, p.d, p.b, wy); wy.z = p.z; wy.kurs = t.kursStoi + p.psi; wy.kat = p.kat; wy.przechyl = p.fi; }
 
 /** Cel naprowadzania: dopóki okręt nie stoi równo na osi, czeka przed bramą albo w kanale. */
 function lot(sc, t, g, dt) {
-  const p = t.os, pol = dlugosc(g) / 2, naOsi = Math.abs(p.b) < D.os && Math.abs(p.z) < D.wysokosc && Math.abs(p.psi) < D.kurs && Math.abs(p.kat) + Math.abs(p.fi) < .12;
-  const przed = t.strona > 0 ? DOK_R01.wlot + pol + D.zapasWlotu : DOK_R01.kanal;
-  const wSrodku = Math.abs(p.b) < DOK_R01.polowa * .8 && Math.abs(p.z) < 520 && (t.strona > 0 ? p.d < przed - 60 : p.d > przed + 700);
-  _osie[0][2] = naOsi || wSrodku ? DOK_R01.postoj : przed; _cel.t = t; _Q[0] = przed;      // nad murami portu straż prowadzi objazdem: w górę, przed bramę i dopiero tam w dół
-  t.droga = t.straz.krok(sc, p, _osie, naCel, dt, _Q); p.fi = zawin(p.fi);
+  const p = t.os, w = W(t.m), pol = dlugosc(g) / 2, naOsi = Math.abs(p.b) < w.naOsi && Math.abs(p.z) < w.wysokosc && Math.abs(p.psi) < D.kurs && Math.abs(p.kat) + Math.abs(p.fi) < .12;
+  const przed = t.strona > 0 || w.tylem ? w.wlot + pol + w.zapas : w.kanal;
+  const wSrodku = Math.abs(p.b) < w.polowa * .8 && Math.abs(p.z) < w.pion && (w.tylem ? p.d < w.wlot : t.strona > 0 ? p.d < przed - 60 : p.d > przed + 700);
+  t.osie[0][2] = naOsi || wSrodku ? w.postoj : przed; _cel.t = t; _Q[0] = przed;      // nad murami portu straż prowadzi objazdem: w górę, przed bramę i dopiero tam w dół
+  t.droga = t.straz.krok(sc, p, t.osie, naCel, dt, _Q); p.fi = zawin(p.fi);
   // `dojedz` stawia oś dokładnie w celu z zerową prędkością, więc uchwyty nie dociągają okrętu szarpnięciem
-  return p.d === DOK_R01.postoj && p.b === 0 && p.z === 0 && p.psi === 0 && p.kat === 0 && p.fi === 0;
+  return p.d === w.postoj && p.b === 0 && p.z === 0 && p.psi === 0 && p.kat === 0 && p.fi === 0;
 }
 /** Dysze manewrowe w obrazie: udziały z przyspieszenia prowadzenia, w osiach kadłuba. */
 function dysze(t, dt) {
-  const p = t.os, y = t.wyj.dysze, q = t.bylo, u = (x) => Math.max(-1, Math.min(1, x));
+  const p = t.os, y = t.wyj.dysze, q = t.bylo, L = W(t.m).lot, u = (x) => Math.max(-1, Math.min(1, x));
   if (q) {
     const ad = (p.vd - q[0]) / dt, ab = (p.vb - q[1]) / dt, k = t.strona;      // dziobem ku planecie lewa burta patrzy w +b
-    y.pion = u((p.vz - q[2]) / dt / D.aZ); y.bok = u((ab * k * Math.cos(p.psi) + ad * k * Math.sin(p.psi)) / D.aB); y.obrot = u((p.vpsi - q[3]) / dt / (D.aObrot * DEG));
+    y.pion = u((p.vz - q[2]) / dt / L.aZ); y.bok = u((ab * k * Math.cos(p.psi) + ad * k * Math.sin(p.psi)) / L.aB); y.obrot = u((p.vpsi - q[3]) / dt / (L.aObrot * DEG));
     q[0] = p.vd; q[1] = p.vb; q[2] = p.vz; q[3] = p.vpsi;
   } else { y.pion = y.bok = y.obrot = 0; t.bylo = [p.vd, p.vb, p.vz, p.vpsi]; }
 }
 
 /** Skąd brygada bierze części: podajnik w najbliższej wnęce ściany doku (`WNEKI`), w ramie okrętu. */
 export function podajnik(t, g, brygada, wy, o = 0) {
-  const ob = g.d.obrys, wz = (t.naprawa?.Z.brygady.length ?? 2 * Math.max(1, Math.round(dlugosc(g) / 600))) / 2, i = brygada % wz, f = (o * .7548776) % 1;
+  const ob = g.d.obrys, S = W(t.m), N = S.wneki, wz = (t.naprawa?.Z.brygady.length ?? 2 * Math.max(1, Math.round(dlugosc(g) / 600))) / 2, i = brygada % wz, f = (o * .7548776) % 1;
   // w doku stoi początek modelu, a rama okrętu liczy od środka masy
-  const c = g.d.com, d = DOK_R01.postoj - t.strona * (ob.x0 + (ob.x1 - ob.x0) * (i + .5) / wz + c[0]);
-  wy[0] = t.strona * (DOK_R01.postoj - wneka(d)) - c[0] + (f - .5) * 90; wy[1] = (brygada < wz ? 1 : -1) * WNEKI.u - c[1]; wy[2] = WNEKI.z + 20 * ((o * .5698403) % 1) - c[2];
+  const c = g.d.com, d = S.postoj - t.strona * (ob.x0 + (ob.x1 - ob.x0) * (i + .5) / wz + c[0]);
+  wy[0] = t.strona * (S.postoj - wneka(d, N)) - c[0] + (f - .5) * N.krok / 13; wy[1] = (brygada < wz ? 1 : -1) * N.u - c[1]; wy[2] = N.z + N.krok / 58.5 * ((o * .5698403) % 1) - c[2];
   return wy;
 }
 
@@ -265,10 +283,10 @@ const _z = [0, 0, 0];
 /** Migawka na krok. Bez doku w zasięgu niesie samo „nic”, więc zwykły lot nic nie kosztuje. */
 export function zbierzDok(sc) {
   const t = sc.dok, g = sc.gracz, m = t.m ?? t.blisko, q = t.gdzie;
-  if (!g || !m || !t.faza && !(t.od < D.zasieg + D.widok)) return null;
-  const brama = q.d > DOK_R01.postoj ? DOK_R01.wlot : DOK_R01.kanal, wS = wStrefieDoku(q), N = t.naprawa, P = t.plan;
-  const w = { id: m.id, nazwa: m.nazwa, faza: t.faza, wolne: true, wStrefie: wS, blisko: !!t.faza || wS || (q.d > 0 && q.d < DOK_R01.brama + D.widok && Math.abs(q.b) < 3200 && Math.abs(q.z) < 2600),
-    odleglosc: t.faza ? Math.abs(q.d - DOK_R01.postoj) : Math.hypot(q.d - brama, q.b, q.z), uchwyt: t.uchwyt, trzyma: t.trzyma, strona: t.strona, praca: null };
+  if (!g || !m || !t.faza && !(t.od < D.zasieg)) return null;
+  const S = W(m), V = S.widok, brama = q.d > S.postoj ? S.wlot : S.kanal, wS = wStrefieDoku(q, m), N = t.naprawa, P = t.plan;
+  const w = { id: m.id, nazwa: m.nazwa, faza: t.faza, wolne: true, wStrefie: wS, blisko: !!t.faza || wS || (q.d > 0 && q.d < S.brama + V[0] && Math.abs(q.b) < V[1] && Math.abs(q.z) < V[2]),
+    odleglosc: t.faza ? Math.abs(q.d - S.postoj) : Math.hypot(q.d - brama, q.b, q.z), uchwyt: t.uchwyt, trzyma: t.trzyma, strona: t.strona, bezBroni: !S.bron, praca: null };
   if (t.faza !== 'stoi' && t.faza !== 'odpina') return w;
   const plan = (p) => (p ? { czas: p.czas, koszt: p.koszt } : { czas: 0, koszt: 0 }), R = P?.wszystko.R;
   w.naprawa = { trwa: !!N && !t.naprawaKoniec, postep: N ? N.postep : 0, czas: N ? N.zostalo : 0, zakres: N?.zakres ?? null, kadlub: g.wn ? g.wn.kadlub : 1, wszystko: plan(P?.wszystko), uklady: plan(P?.uklady),
