@@ -107,4 +107,6 @@ test('start gry od razu w doku: ekran czeka na gotową grę, a nieudana próba n
   let gotowe; m._przygotuj = () => { proby++; return new Promise((ok) => { gotowe = ok; }); }; psuj = false; const p = m.przygotuj(); assert.equal(m.blad, ''); assert.equal(m.przygotuj(), p, 'udana próba jest jedna'); assert.equal(proby, 2); gotowe(); await p;
   // błąd dopiero w rozgrzewce też zwalnia miejsce
   const n = Object.create(modulUzbrojenia); n.start(ctx); n._plan = () => {}; n.ekran = {}; n._naOkrecie = () => { throw new Error('scena'); }; await n.przygotuj(); assert.equal(n.przygotowanie, null); assert.ok(n.blad);
+  // odlot w trakcie rozgrzewki kasuje plan, a ikony i tak znają listę broni
+  const o = Object.create(modulUzbrojenia); let ikony = null; o.start(ctx); o._plan = function () { this.plan = { magazyn: () => [{ bronie: [{ id: 'a' }, { id: 'b' }] }] }; }; o.ekran = {}; o._ikony = (l) => { ikony = l; }; o._scena = () => ({ scena: 1, kam: 2, rozgrzewka: async () => { o.plan = null; } }); o._naOkrecie = () => {}; await o.przygotuj(); assert.equal(o.blad, ''); assert.deepEqual(ikony, ['a', 'b']);
 });

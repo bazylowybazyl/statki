@@ -27,6 +27,8 @@ async function start(parametry = 'podejscieC=BRAMA') {
   if (!await waitFor(cdp, `location.href.includes('t=${t}') && (window.__gra?.ready || window.__gra?.error)`, 420000)) throw Error('Gra nie wystartowała');
   const blad = await js('return h.error'); if (blad) throw Error(blad);
   await js('await h.runFrames(20);return 1');
+  // miejsce startu z adresu ogląda się przed przygotowaniem kadrów: ono przestawia okręt przed bramę portu
+  const miejsce = /podejscieC=(\w+)/.exec(parametry)?.[1]; if (miejsce && miejsce !== 'BRAMA') { await js('h.ustaw({pauza:false}); await h.runFrames(240);return 1'); const w = await js(STAN_OKRETU), n = /okretGracza=([\w-]+)/.exec(parametry)?.[1] ?? 'okret'; await screenshotPng(cdp, join(out, `po-starcie-${n}.png`)); raport.poStarcie = { ...raport.poStarcie, [n]: w }; console.log('po starcie', n, JSON.stringify(w)); }
   raport.swiat = await js('return (' + naStronie + ')()');
   for (const b of [...new Set(logi.errors().map(String))].slice(0, 8)) console.log('konsola po starcie:', b.slice(0, 700));      // zły shader zgłasza się tylko tutaj
   console.log(`start ${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(raport.swiat));
@@ -79,7 +81,7 @@ async function odlot(v) {
     const mierz=async()=>{ while(W.trwa){ const p=await h.kolizje.przeswit(), q=W.q, k=!q||q.x<-5600?'gniazdo':q.x<4600?'basen':q.b>1500?'brama':'kanal'; if(p) W.przeswit[k]=Math.min(W.przeswit[k],p.odstep); await h.runFrames(4); } }; klatka(); mierz(); return 1`);
   for (const x of [-4200, 1200, 4300, 5500, 6700]) { let q; for (let i = 0; i < 1200; i++) { q = await js('await h.runFrames(3); const W=window.__zlota; return { x: W.q.x, trwa: W.trwa }'); if (q.x > x || !q.trwa) break; } if (!q.trwa) break; await screenshotPng(cdp, join(out, `odlot-${nr++}.png`)); }
   if (!await waitFor(cdp, '!window.__zlota.trwa', 160000)) throw Error('odlot się nie skończył'); await js('await h.runFrames(20);return 1'); await screenshotPng(cdp, join(out, `odlot-${nr}.png`));
-  const k = await js(`const W=window.__zlota, P={}; for (const k in W.przeswit) P[k]=W.przeswit[k]<1e8?Math.round(W.przeswit[k]):null; return { dolecial: !!W.koniec, czas: +W.czas.toFixed(1), maks: Math.round(W.maks), odLinii: Math.round(W.linia), przeswit: P, uderzenia: h.kolizje.uderzenia(3) }`); raport.odlot = { v, ...k, ...await js(STAN_OKRETU) }; zapisz(); console.log('odlot', JSON.stringify(raport.odlot));
+  const k = await js(`const W=window.__zlota, P={}; for (const k in W.przeswit) P[k]=W.przeswit[k]<1e8?Math.round(W.przeswit[k]):null; return { dolecial: !!W.koniec, czas: +W.czas.toFixed(1), maks: Math.round(W.maks), odLinii: Math.round(W.linia), przeswit: P, uderzenia: h.kolizje.uderzenia(3) }`); raport.odlot = { zadana: v, ...k, ...await js(STAN_OKRETU) }; zapisz(); console.log('odlot', JSON.stringify(raport.odlot));
 }
 /** Powrót do gniazda: okręt staje `d` metrów przed początkiem gniazda i `b` obok jego osi, prosi o dok i czeka na uchwyty. */
 async function powrot(d = 2600, b = 300) {

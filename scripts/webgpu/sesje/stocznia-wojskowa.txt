@@ -12,7 +12,6 @@ pomiar stoczniaNadBasenem,stoczniaKosmos bez
 js h.ringSzeroki.pokazStocznie(true); return 1
 # 4. Velox (pod niego jest gniazdo): start gry od razu w uchwytach, ekran uzbrojenia bez błędu, odlot złotą linią przez bramę nad kanał.
 przeladuj okretGracza=fregata-tn&podejscieC=MIASTO_DOK
-js await h.runFrames(240); return { dok: h.dok.stan(), gniazdo: h.dok.gniazdo(), stocznia: h.ringSzeroki.stocznia(), uzbrojenie: { gotowa: h.uzbrojenie.stan().gotowa, blad: h.uzbrojenie.stan().blad } }
 start MIASTO_DOK
 odlot 300
 # 5. Powrót automatem sprzed gniazda.

@@ -37,6 +37,7 @@ export const modulUzbrojenia = {
 
   /** Gra może zacząć się w uchwytach doku, zanim wstaną haki narzędzi, a z nich ekran bierze obraz wież. */
   graGotowa() { return !!this.ctx.hak?.walka?.wiezeObrazu; },
+  _scena() { const { ctx } = this; return new ScenaZbrojowni({ core: ctx.Core3D, okr3d: ctx.okr3d, wieze: ctx.hak.walka.wiezeObrazu(), barwaKlasy: (g) => BARWA_KLASY[klasaGrupy(g).id] }); },
   /** Scena, jej pipeline'y i ikony broni, raz na grę. Nieudana próba się nie zapamiętuje: następne wejście do doku albo na ekran zaczyna od nowa. */
   przygotuj() {
     if (this.przygotowanie || !this.graGotowa()) return this.przygotowanie;
@@ -46,14 +47,15 @@ export const modulUzbrojenia = {
     const { ctx } = this;
     try {
       this._plan(); this.ekran ??= new EkranUzbrojenia({ montuj: () => this.montuj(), wroc: () => zamknijEkran(ID) });
-      this.scena = new ScenaZbrojowni({ core: ctx.Core3D, okr3d: ctx.okr3d, wieze: ctx.hak.walka.wiezeObrazu(), barwaKlasy: (g) => BARWA_KLASY[klasaGrupy(g).id] });
-      this._naOkrecie(); this.kadr = { scena: this.scena.scena, kamera: this.scena.kam }; await this.scena.rozgrzewka(); this._ikony();
+      this.scena = this._scena();
+      // okręt może odlecieć w trakcie rozgrzewki, a wtedy planu już nie ma: lista broni powstaje przed nią
+      this._naOkrecie(); const bronie = this.bronie(); this.kadr = { scena: this.scena.scena, kamera: this.scena.kam }; await this.scena.rozgrzewka(); this._ikony(bronie);
     } catch (e) { this.blad = 'Nie udało się wczytać okrętu'; this.przygotowanie = this.scena = this.kadr = null; ctx.zglos?.(`uzbrojenie: ${e?.stack || e}`); }
   },
   /** Ikony w barwach okrętu, jedna po drugiej i poza klatką gry. */
-  async _ikony() {
+  async _ikony(bronie = this.bronie()) {
     const barwy = this.barwyIkon = biezaceBarwy(), c = document.createElement('canvas');
-    try { for (const id of this.bronie()) { const k = await this.scena.ikona(id); if (this.barwyIkon !== barwy) return; if (!k) continue; c.width = k.w; c.height = k.h; c.getContext('2d').putImageData(new ImageData(k.dane, k.w, k.h), 0, 0); this.ekran.ustawIkone(id, c.toDataURL()); } }
+    try { for (const id of bronie) { const k = await this.scena.ikona(id); if (this.barwyIkon !== barwy) return; if (!k) continue; c.width = k.w; c.height = k.h; c.getContext('2d').putImageData(new ImageData(k.dane, k.w, k.h), 0, 0); this.ekran.ustawIkone(id, c.toDataURL()); } }
     catch (e) { this.ctx.zglos?.(`uzbrojenie: ikony — ${e?.stack || e}`); }
   },
 
