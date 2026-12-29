@@ -3,12 +3,12 @@
 // konstrukcja rzuca wyjątek z miejscem w kodzie. Składowe wektorów są osobnymi zmiennymi, a wyniki działań na f32
 // zaokrągla `Math.fround`, więc widać też błędy precyzji karty.
 //   const biegnij = tlumacz(kod);  biegnij(instanceIndex, { uniformy, bufory, tekstury })
-//   kernel z `workgroupId.x` i `invocationLocalIndex`: biegnij(i, srodowisko, nr grupy roboczej, miejsce w grupie)
 //   uniformy  { nazwa pola: liczba albo { x, y, z, w } }     bufory { nazwa: tablica } (storage i tablice uniformów)
 //   tekstury  { nazwa: { load(x, y, poziom), sample(u, v, poziom), store([x, y, z], [r, g, b, a]) } }
 //   srodowisko(renderer, kernel, lustra) — kod i dane prosto z renderera po `renderer.compute(kernel)`;
 //   lustra: Map(tekstura three → obiekt jak w `tekstury`)
 import { DataUtils } from 'three';
+import { funkcjeWMiejscu, zmienneWMain } from './wgslZmienne.mjs';
 
 const POLA = { x: 0, y: 1, z: 2, w: 3 }, NA_LICZBE = { f32: 'f', i32: 'i', u32: 'u', bool: 'b' };
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -27,6 +27,7 @@ const PIERWSZENSTWO = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', 
 const LOGICZNE = new Set(['||', '&&', '==', '!=', '<', '>', '<=', '>=']);
 
 export function tlumacz(wgsl) {
+  wgsl = zmienneWMain(funkcjeWMiejscu(wgsl));
   const main = wgsl.slice(wgsl.indexOf('fn main')), cialo = main.slice(main.indexOf('// flow')).replace(/\/\/.*$/gm, '');
   const zmienne = {}, bufory = {}, petle = new Set();
   for (const m of main.matchAll(/var (\w+) : ([\w<>]+);/g)) zmienne[m[1]] = TYP(m[2]);
@@ -139,6 +140,7 @@ export function tlumacz(wgsl) {
     if (jest(';')) return '';
     if (jest('return')) { oczekuj(';'); return 'return;'; }
     if (jest('let')) { const n = zn[p++]; oczekuj('='); return zStalymi(() => { const e = wyrazenie(); oczekuj(';'); zmienne[n] = { r: e.r, n: e.s.length }; return e.s.map((k, i) => `${e.s.length === 1 ? n : `${n}_${i}`} = ${k};`).join(' '); }); }
+    if (jest('var')) { zmienne[zn[p]] = TYP(zn[p + 2]); zn.splice(p + 1, 2); return instrukcja(); }      // `var n : T = wyrażenie;`
     if (jest('break')) { oczekuj(';'); return 'break;'; }
     if (jest('if')) return `{ ${zStalymi(() => { oczekuj('('); const w = wyrazenie().s[0]; oczekuj(')'); return `if (${w})`; })} ${instrukcja()}${jest('else') ? ' else ' + instrukcja() : ''} }\n`;
     if (jest('for')) {

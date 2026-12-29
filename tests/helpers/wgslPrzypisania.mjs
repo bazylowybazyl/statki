@@ -1,8 +1,11 @@
+import { zmienneWMain } from './wgslZmienne.mjs';
+
 /**
  * Ciche błędy kodu z TSL, których three ani Node nie zgłaszają (reguła `webgpu-tsl`, pułapki 6, 36 i 39): zmienna czytana, zanim na KAŻDEJ drodze
  * dostała wartość (karta podstawia zero), i `smoothstep` ze stałymi krawędziami w złej kolejności. Zwraca listę opisów, pusta = dobrze.
  */
 export function bledyPrzypisan(src) {
+  src = zmienneWMain(src);
   const zle = [], zmienne = new Set([...src.matchAll(/^\s*var\s+(\w+)\s*:\s*[^=;]+;/gm)].map((m) => m[1]));
   for (const m of src.matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)) if (+m[1] >= +m[2]) zle.push('odwrócone krawędzie: ' + m[0]);
   // Każdy blok ma zbiór zmiennych, które na pewno mają już wartość. Po `if … else` zostają te, które dostały ją w obu gałęziach, a po pętli o stałych
@@ -11,6 +14,8 @@ export function bledyPrzypisan(src) {
   const gora = () => stos[stos.length - 1], czytaj = (s, nr) => { for (const [, v] of s.matchAll(/(?<![\w.])(\w+)\b/g)) if (zmienne.has(v) && !gora().S.has(v)) { zle.push(`${v} w wierszu ${nr}: ${s.trim().slice(0, 100)}`); gora().S.add(v); } };
   src.split('\n').forEach((wiersz, i) => {
     const t = wiersz.replace(/\/\/.*$/, '').trim(), nr = i + 1;
+    const poczatkowa = /^var\s+\w+\s*:[^=]*=\s*(.*)$/.exec(t);
+    if (poczatkowa) { czytaj(poczatkowa[1], nr); return; }
     if (!t || /^var[\s<]/.test(t)) return;
     if (/^(@\w+.*\s)?fn\s/.test(t)) { stos = [{ S: new Set(), rodzaj: 'fn' }]; poIf = null; return; }
     const p = /^(\w+)((?:\.\w+|\[[^\]]+\])*)\s*=(?!=)\s*(.*)$/.exec(t);

@@ -18,8 +18,8 @@ export function licznikEtapow(C) {
   owin(C, '_renderSunShadowMask', () => 'maska Słońca');
   owin(C, '_renderFxDistortion', () => 'zniekształcenia');
   owin(C, '_renderOverlayLayer', () => 'nakładka');
-  const znacznik = B.initTimestampQuery;
-  B.initTimestampQuery = function (typ, uid, opis) {
+  const znacznik = B.przydzielZnacznik;
+  B.przydzielZnacznik = function (typ, uid, opis) {
     if (this.trackTimestamp) nazwy.set(uid, etykieta || 'cel ' + (R.getRenderTarget()?.texture?.name || 'kanwa'));
     return znacznik.call(this, typ, uid, opis);
   };

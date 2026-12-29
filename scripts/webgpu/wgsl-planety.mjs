@@ -11,6 +11,7 @@
 //
 // Zawsze sprawdza zasoby na etap shadera i kończy z kodem 1, gdy przekraczają limit urządzenia.
 // Teren jest syntetyczny, więc narzędzie nie potrzebuje danych planet ani GPU. Nie mówi, jak wygląda obraz.
+import '../../tests/helpers/bezKarty.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

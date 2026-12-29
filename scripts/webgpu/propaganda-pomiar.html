@@ -4,6 +4,7 @@
 // Pomiar czterech dróg obrazu na wielkim ekranie (scripts/webgpu/propaganda-pomiar.mjs): film wprost (VideoTexture jak
 // z three), film z mipmapami, atlas klatek i plansza rysowana na żywo do wspólnej tekstury. Własny renderer, bo to narzędzie.
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { attribute, float, fwidth, instanceIndex, length, max, mix, positionGeometry, smoothstep, texture, time, uniform, uv, vec2, vec3, vec4, sin } from 'three/tsl';
 const q = new URLSearchParams(location.search), FILM = q.get('film') || '/.tmp/propaganda/pomiar/test.webm';
 const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
@@ -16,7 +17,7 @@ async function film() {
   return v;
 }
 async function start() {
-  const R = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true });
+  const R = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true });
   R.setSize(1600, 900); document.body.append(R.domElement); await R.init();
   const dev = R.backend.device, kolejka = () => dev.queue.onSubmittedWorkDone();
   const v = await film(), W = v.videoWidth, H = v.videoHeight;

@@ -13,8 +13,8 @@ const tn2 = (await wczytajModele()).dane;
 let war = null, pass = '', zapis = false;
 const klucze = new Map(), czasy = new Map();
 {
-  const init = B.initTimestampQuery, wynik = C._handleGpuTimestamp, bieg = C._runScenePass;
-  B.initTimestampQuery = function (typ, uid, opis) {
+  const init = B.przydzielZnacznik, wynik = C._handleGpuTimestamp, bieg = C._runScenePass;
+  B.przydzielZnacznik = function (typ, uid, opis) {
     init.call(this, typ, uid, opis);
     if (!zapis || !this.trackTimestamp || typeof opis?.timestampWrites?.beginningOfPassWriteIndex !== 'number') return;
     const doSceny = R.getRenderTarget() === C.composerTarget;

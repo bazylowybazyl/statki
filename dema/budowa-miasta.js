@@ -24,6 +24,7 @@
 // (hak `zestaw(nazwa)`) — elementy n i w stref mieszkaniowych rysują się blokami Terra Novy z naszego generatora, h — wieżą-żaglem
 // (`tn-pz-…`, ten sam rzut) albo dawnymi kamienicami i wieżami; domyślnie Terra Nova.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { abs, attribute, dot, float, fract, max, mix, nodeObject, pass, screenCoordinate, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -243,14 +244,14 @@ export async function uruchomBudowe(G = null) {
   let gpuN = 0;
   const kompilacjeMiasta = [];
   let rozgrzewamPass = false;
-  const renderer = G ? G.renderer : new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, trackTimestamp: GPU_CZAS });
+  const renderer = G ? G.renderer : new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, znacznikiCzasu: GPU_CZAS });
   const dpr = G ? renderer.getPixelRatio() : ogranicz(window.devicePixelRatio || 1, 0.5, 2);
   if (!G) {
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { zglos('WebGPURenderer przełączył się na WebGL2'); return; }

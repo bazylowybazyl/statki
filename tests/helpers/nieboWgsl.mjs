@@ -1,5 +1,6 @@
 // Pomocnik testu `smugiSlonca` (wzorzec „bez flagi”): skrót WGSL fragmentu nieba kamer 3D (createSkySphereMeshMaterial(U))
 // zbudowanego w ŚWIEŻYM procesie (identyfikatory węzłów zależą od tego, co zbudowano wcześniej). node tests/helpers/nieboWgsl.mjs <repo>
+import './bezKarty.mjs';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';

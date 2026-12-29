@@ -6,6 +6,8 @@
 //   O = { uniformy: { nazwa: liczba | { x, y, z, w } | { elements } }, bufory: { nazwa: tablica }, tekstury: { nazwa: { load, grad, lod } } }
 //   R = { v, dx, dy } — wartości pod pochodnymi i ich różnice; `P.poczatek(we, O, R)` liczy sam początek shadera, do ostatniej pochodnej.
 // Tekstura wpisuje wynik w `O.g` (cztery liczby). Działania na f32 zaokrągla `Math.fround`, więc widać też precyzję karty.
+import { funkcjeWMiejscu } from './wgslZmienne.mjs';
+
 const POLA = { x: 0, y: 1, z: 2, w: 3, r: 0, g: 1, b: 2, a: 3 }, NA_LICZBE = { f32: 'f', i32: 'i', u32: 'u', bool: 'b' };
 const WBUDOWANE = {
   ZERA: new Float32Array(1024),      // tablica, której test nie podał (np. cienie statków)
@@ -20,6 +22,7 @@ const PIERWSZENSTWO = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', 
  *  `funkcje` — funkcje skalarne three spoza `main` (połysk GGX i podobne) napisane w JS: { nazwa: (…liczby) => liczba }. */
 export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null } = {}) {
   const FUNKCJE = wlasne ? { ...WBUDOWANE, ...wlasne } : WBUDOWANE;
+  wgsl = funkcjeWMiejscu(wgsl);
   const od = wgsl.lastIndexOf('fn main'), naglowek = wgsl.slice(od, wgsl.indexOf('{', od)), main = wgsl.slice(od), cialo = main.slice(main.indexOf('// flow')).replace(/\/\/.*$/gm, '');
   const zmienne = {}, bufory = {}, petle = {}, pola = {}, grupy = new Set(), wejscia = [], struktury = {};
   for (const m of main.matchAll(/var (\w+) : ([\w<>]+);/g)) zmienne[m[1]] = TYP(m[2]);
@@ -109,7 +112,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
       case 'textureSampleBias': case 'textureSample': { const u = pochodna(S[2], 'dpdx'), n = pochodne - u.s.length; return zTekstury(`${T}.grad(${S[2].s.join(',')},DX[${n}],DX[${n + 1}],DY[${n}],DY[${n + 1}],${S[3] ? `2**${S[3].s[0]}` : 1})`); }
       default:
     }
-    const nazwa = t.startsWith('tsl_mod_') ? 'mod' : /^tsl_coord_clampS_clamp_/.test(t) ? 'nasycone' : /^tsl_coord_repeatS_repeat_/.test(t) ? 'fract' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
+    const nazwa = t.startsWith('tsl_mod_') ? 'mod' : /^tsl_coord_clampS_clampT?_/.test(t) ? 'nasycone' : /^tsl_coord_repeatS_repeatT?_/.test(t) ? 'fract' : t; if (!FUNKCJE[nazwa]) blad('nieznana funkcja ' + t);
     if (FUNKCJE[nazwa].skalar) return { r: 'f', s: [licz('f', `F_${nazwa}(${S.flatMap((e) => e.s).join(',')})`)] };      // funkcja wektora o wyniku liczbowym
     const n = Math.max(...S.map((e) => e.s.length)); return { r: S[0].r, s: Array.from({ length: n }, (_, i) => licz(S[0].r, `F_${nazwa}(${S.map((e) => skl(e, i)).join(',')})`)) };
   }
@@ -119,6 +122,7 @@ export function tlumaczRysunek(wgsl, { galezie = false, funkcje: wlasne = null }
     if (jest(';')) return '';
     if (jest('return')) { while (!jest(';')) p++; return 'return true;'; }
     if (jest('discard')) { oczekuj(';'); return 'return false;'; }
+    if (jest('var')) { zmienne[zn[p]] = TYP(zn[p + 2]); zn.splice(p + 1, 2); return instrukcja(); }      // `var n : T = wyrażenie;`
     if (jest('break')) { oczekuj(';'); return 'break;'; }
     if (jest('continue')) { oczekuj(';'); return 'continue;'; }
     if (jest('if')) return `{${zStalymi(() => { oczekuj('('); const w = wyrazenie().s[0]; oczekuj(')'); return `if(${w})`; })}${instrukcja()}${jest('else') ? 'else ' + instrukcja() : ''}}\n`;

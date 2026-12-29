@@ -7,6 +7,7 @@
 //   najbliżej 760), (vx, vy) — prędkość kamery [ly/s] (pył prędkości i smugi), `ship` — okręt gracza w środku kadru;
 //   window.__tlo.gpu({ … kadr …, n }) — mediana czasu GPU klatki [ms] z n klatek.
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { pass, vec3, vec4, max, nodeObject } from 'three/tsl';
 import { ZoneImage } from '/src/3d/sector/zoneImage.js';
 import { configureCloudNoiseTexture } from '/src/3d/sector/zoneClouds.js';
@@ -36,7 +37,7 @@ async function pixels(url) {
 }
 
 try {
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true });
   renderer.setPixelRatio(1);
   renderer.setSize(innerWidth, innerHeight);
   renderer.setClearColor(0x000000, 1);

@@ -481,11 +481,11 @@ export class SwiatOkretow3D {
   obrocOtoczenie() {
     const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
     const kz = this.kierunekSlonca.z, el = Math.asin(Math.max(-1, Math.min(1, kz)));
-    // three obraca kierunek ODCZYTU (`materialEnvRotation` × (x, −y, z), PMREMNode): łuna wypieczona na elewacji e0 ląduje
-    // na e0 + y — y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
+    // three (od r184) obraca mapę tak jak obiekt: kąty Eulera to obrót nieba, a kolejność ZYX najpierw podnosi łunę, potem kręci nią
+    // w azymucie. Łuna wypieczona na elewacji e0 ląduje na e0 − y; −y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
     // 15° pod nim jak dotąd).
     const pochyl = el - OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180;
-    const obrot = this.obrotOtoczenia.set(0, this.nowyWyglad ? pochyl : 0, az);
+    const obrot = this.obrotOtoczenia.set(0, this.nowyWyglad ? -pochyl : 0, az, 'ZYX');
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.copy(obrot); }
   }
   /**

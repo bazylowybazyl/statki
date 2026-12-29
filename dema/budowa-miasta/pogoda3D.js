@@ -2,7 +2,7 @@
 // Współrzędne w metrach miasta (Z w górę). Wiatr przesuwa pole, kamera tylko zmienia promienie.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, PCFSoftShadowFilter, cameraPosition, clamp, dot, float, fract, max, mix, positionWorld, screenCoordinate, smoothstep,
+  Fn, If, Loop, PCFShadowFilter, cameraPosition, clamp, dot, float, fract, max, mix, positionWorld, screenCoordinate, smoothstep,
   texture, uniform, vec2, vec3
 } from 'three/tsl';
 
@@ -62,7 +62,7 @@ export function utworzPogode(U) {
   }
   // Zachowaj PCF sceny. Zmienna przepuszczalność obłoków tłumi tylko słońce, bez gaszenia
   // odbić nieba, latarni, hologramów i podglądu narzędzi. Mapa cienia budynków pozostaje statyczna.
-  const filtr = dane => PCFSoftShadowFilter(dane).mul(przeslona(positionWorld).mul(0.62).oneMinus());
+  const filtr = dane => PCFShadowFilter(dane).mul(przeslona(positionWorld).mul(0.62).oneMinus());
 
   const niebo = d => Fn(() => {
     const h = max(d.z, 0.0);

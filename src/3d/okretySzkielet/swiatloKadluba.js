@@ -316,25 +316,25 @@ function owin(model, K) {
   const indD = model.indirectDiffuse;
   if (typeof indD === 'function') {
     model.indirectDiffuse = function swiatloKadlubaIndD(builder) {
-      const ctx = builder.context, ir = ctx.irradiance;
+      const ctx = builder.context, ir = ctx.irradiance, ib = ctx.irradianceNieba;      // ib — niebo z mapy otoczenia, część ir (three/zgodnosc.js)
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(nowe(U.otoczenie)).mul(fill).mul(ZRODLA.nowe.oneMinus());      // stałe otoczenie sceny nie ma źródła
+      ctx.irradiance = (ib ? ir.sub(ib) : ir).mul(nowe(U.otoczenie)).mul(fill).mul(ZRODLA.nowe.oneMinus());      // stałe otoczenie sceny nie ma źródła
+      if (ib) ctx.irradiance = ctx.irradiance.add(ib.mul(nowe(U.envRozpr)).mul(fill.mul(K.luna)).mul(K.nieboN));
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
   const indS = model.indirectSpecular;
   if (typeof indS === 'function') {
     model.indirectSpecular = function swiatloKadlubaIndS(builder) {
-      const ctx = builder.context, r = ctx.radiance, ib = ctx.iblIrradiance;
-      if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
+      const ctx = builder.context, r = ctx.radiance;
+      if (!r || !r.isNode || !ctx.irradianceNieba) return indS.call(this, builder);
       const niebo = fill.mul(K.luna);
       ctx.radiance = r.mul(nowe(U.envOdb)).mul(niebo).mul(K.nieboR);
       if (this.clearcoat) {
         const odbicie = cameraWorldMatrix.mul(vec4(reflect(positionViewDirection.negate(), clearcoatNormalView), 0)).xyz;
         this.clearcoatRadiance.mulAssign(nowe(U.envOdb).mul(niebo).mul(K.nieboKu(odbicie)));
       }
-      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(niebo).mul(K.nieboN);
-      try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
+      try { return indS.call(this, builder); } finally { ctx.radiance = r; }
     };
   }
   const indirect = model.indirect;

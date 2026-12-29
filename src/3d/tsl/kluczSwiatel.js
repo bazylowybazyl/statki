@@ -2,15 +2,15 @@
 //
 // Klucz węzła świateł bez przeliczania przy każdym renderze (port WebGPU, zadanie 23 — duża bitwa).
 //
-// three r183 (NodeManager.getCacheKey) liczy przy KAŻDYM renderer.render() klucz środowiska sceny:
+// three (NodeManager.getCacheKey, r188) liczy przy KAŻDYM renderer.render() klucz środowiska sceny:
 // `lightsNode.getCacheKey(true)` — wymuszone przejście przez węzły-dzieci (węzły właściwości TSL owinięte
 // w Proxy) — ~10–15 µs CPU na render. Klatka gry to ~20 renderów (passy sceny, 12 passów bloomu, post,
 // maska słońca, gęstość dymu rakiet, zniekształcenia); w poście i bloomie (QuadMesh) to zawsze ten sam
 // pusty LightsNode (Lighting.getNode: scene.isQuadMesh → wspólny węzeł bez świateł).
 //
 // Wynik zależy tylko od dzieci węzła (stałe węzły właściwości totalDiffuse / totalSpecular / outgoingLight:
-// klucz z typu, nazwy i flagi varying) i od customCacheKey (każde światło: id, castShadow, dla reflektora
-// mapa i colorNode). Tu wynik jest pamiętany razem z podpisem tych danych — TEN SAM klucz, liczony od nowa
+// klucz z typu, nazwy i flagi varying) i od customCacheKey (światła: id, castShadow, wersje węzła światła i cienia, filtr
+// cienia, mapa reflektora). customCacheKey liczy się co render: to tani hasz kilku liczb, a drogie jest przejście przez dzieci. Tu wynik jest pamiętany razem z podpisem tych danych — TEN SAM klucz, liczony od nowa
 // tylko przy zmianie podpisu. Węzeł z innym zestawem dzieci (ktoś dopisał węzeł) i wywołania z `ignores`
 // (przejście klucza z zewnątrz) idą oryginalną ścieżką three.
 
@@ -36,8 +36,7 @@ function dzieciZnane(node) {
   return known === DZIECI.length;
 }
 
-// Podpis: wersja węzła, dzieci (obiekt, wersja, nazwa, varying), światła (id, castShadow, reflektor: mapa,
-// klucz colorNode). Zapis w miejscu (bez alokacji na render); zwraca true, gdy podpis się nie zmienił.
+// Podpis: wersja węzła, dzieci (obiekt, wersja, nazwa, varying), klucz świateł. Zapis w miejscu (bez alokacji na render); zwraca true, gdy podpis się nie zmienił.
 let _s = null;
 let _i = 0;
 let _same = true;
@@ -57,17 +56,7 @@ function podpisBezZmian(node) {
     put(c.name);
     put(c.varying);
   }
-  const lights = node._lights;
-  put(lights.length);
-  for (let k = 0; k < lights.length; k++) {
-    const light = lights[k];
-    put(light.id);
-    put(light.castShadow ? 1 : 0);
-    if (light.isSpotLight === true) {
-      put(light.map !== null ? light.map.id : -1);
-      put(light.colorNode ? light.colorNode.getCacheKey() : -1);
-    }
-  }
+  put(node.customCacheKey());
   if (_s.length !== _i) { _s.length = _i; _same = false; }
   const same = _same;
   _s = null;
@@ -77,7 +66,7 @@ function podpisBezZmian(node) {
 /** Liczniki (testy, diagnostyka): klucz z pamięci / przeliczony / ścieżka three bez pamięci. */
 export const statKluczSwiatel = { zPamieci: 0, przeliczenia: 0, oryginal: 0 };
 
-/** Klucz jak LightsNode.getCacheKey(force) three r183 — pamiętany, dopóki podpis świateł i dzieci się nie zmieni. */
+/** Klucz jak LightsNode.getCacheKey(force) three — pamiętany, dopóki podpis świateł i dzieci się nie zmieni. */
 function getCacheKeyPamietany(force = false, ignores = null) {
   if (ignores !== null || !dzieciZnane(this)) {
     statKluczSwiatel.oryginal++;

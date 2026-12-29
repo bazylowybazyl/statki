@@ -37,7 +37,7 @@ import * as THREE from 'three';
 import { loadTexture } from './canvas2d.js';
 import { createCanvas2D, imageSize, isImageReady } from './canvas2d.js';
 import { RenderWorld } from '../render/renderWorld.js';
-import { renderGroup, texture, uniform } from 'three/tsl';
+import { renderGroup, texture, uniform, vec2 } from 'three/tsl';
 
 export const HULL_LACQUER_DEFAULTS = Object.freeze({
   enabled: true,
@@ -381,9 +381,9 @@ export const HullLacquer = {
   // Wspólne węzły TSL — graf materiału kadłuba (hexShips3D.tsl.js) czyta TE SAME
   // węzły we wszystkich wariantach (skóra belek, siatka heksów, płyta pancerza).
   uniforms: {
-    // setUpdateMatrix(false): bez macierzy uv tekstury (mat3 i jej aktualizacja per obiekt).
-    uLacquerEnv: texture(emptyEnvTexture).setUpdateMatrix(false),
-    uLacquerSky: texture(emptySkyTexture).setUpdateMatrix(false),
+    // uv-atrapa: węzeł bazowy bez uv niesie macierz tekstury aktualizowaną co obiekt, choć próbki (`sample`) jej nie używają
+    uLacquerEnv: texture(emptyEnvTexture, vec2(0)),
+    uLacquerSky: texture(emptySkyTexture, vec2(0)),
     uLacquerA: sharedVec4(0, 0.05, 10, 0.9),        // siła, F0, zysk dalekiego kosmosu, jego sufit
     uLacquerB: sharedVec4(0, 150, 1500, 3),         // gwiazdy HDR, słońce, ostrość odblasku, połysk
     uLacquerC: sharedVec4(60, 0.6, 3, 30 * DEG),    // ostrość połysku, metal, mip rozmycia, wysokość słońca odblasków (rad)
