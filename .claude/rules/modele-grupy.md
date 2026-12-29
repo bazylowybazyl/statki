@@ -22,7 +22,7 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 1. MODEL z Blendera, taki jak dotąd. Nikt nie robi go „pod Nanite”: im lepszy pełny model, tym lepiej. Gotowe rzadsze wersje (`lod0`, `lod1`) wolno mieć, nowych robić nie trzeba.
 2. PRZETWARZARKA `node scripts/grupy-modeli.mjs --profil <rodzina>` robi z niego coraz prostsze poziomy w grupach po najwyżej 128 trójkątów (`src/3d/odsiew/drabinaModelu.js`) i pisze plik `.grp`.
    Rodzina modeli to PROFIL, jeden plik `scripts/grupy/<rodzina>.mjs`: lista modeli, wczytanie siatki takiej, jaką ma gra, co wolno upraszczać i jaką barwę ma powierzchnia z daleka.
-3. PULA `src/3d/odsiew/grupy.js` trzyma wszystkie modele w jednym buforze. Procesor mówi tylko, gdzie co stoi. Karta co klatkę wybiera grupy, które są w kadrze, patrzą na oko i mają błąd do jednego piksela.
+3. PULA `src/3d/odsiew/grupy.js` trzyma wszystkie modele w jednym buforze. Procesor mówi tylko, gdzie co stoi. Karta co klatkę wybiera grupy, które są w kadrze, patrzą na oko i mają błąd do pół piksela (`prog`). Przy całym pikselu gasły złote listwy i lampki.
    Całość to jeden rozkaz pośredni na klasę wielkości, a nie rysunek na model. Mapa cienia to drugi WIDOK tej samej puli.
 4. ŁĄCZNIK miasta (wzór: `dema/budowa-miasta/grupyTn.js`) podaje: jak spakować wierzchołek (`slowa`), jak przesunąć kulę grupy tak samo jak wierzchołek (`bryla`), i materiał, który czyta wierzchołek z puli.
 
@@ -32,7 +32,8 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - RUCHOMA CZĘŚĆ ma swoje grupy bez odrzucania po stronie i kadrze (znacznik `ruchome` w profilu), bo kula policzona w spoczynku jej nie obejmuje.
 - TAFLA Z RYSUNKIEM (okno, ekran, szyld, drzwi: rysunek w UV modułu) jest w profilu `stale`. Automat nie może jej zwęzić ani zlać z sąsiednią.
 - DROBIAZG niech będzie osobnym kawałkiem, a nie wtopiony w ścianę: znika cały, gdy jest mniejszy niż piksel. Osobne wierzchołki na każdy trójkąt nie szkodzą, bo automat łączy je po położeniu.
-- BARWA Z DALEKA. Od błędu 1,16 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 1,9 m kilka pudeł. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
+- CIENKIE, A WAŻNE (listwy między piętrami, lampki, neony) wpisz w profilu do `delikatne`: upraszczają się z błędem `DRABINA.delikatne` razy mniejszym. Bez tego znikają całe, a to one rysują piętra z daleka.
+- BARWA Z DALEKA. Od błędu 1,6 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 2,7 m kilka pudeł (`DRABINA.daleka`, `pudla`). Niższe progi oszczędzają ok. 1 ms karty, ale różnica w kadrze całego miasta rośnie dwa razy. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
 - PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
 
 ## Pułapki
@@ -42,6 +43,9 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - CIEŃ RYSUJE TYŁ ŚCIAN (three zamienia strony), więc widok Słońca bierze `tylne: true`. Bez tego cienie mają dziury.
 - WĘZEŁ WIERZCHOŁKA BUDUJ ZA KAŻDYM RAZEM OD NOWA (`wierzcholek.slowo(k)`), a w `Fn` przepisz do zmiennej. Wspólny węzeł three zapisuje tam, gdzie pada pierwszy raz: użyty najpierw w `If` jest zerem poza gałęzią.
 - BUFOR RAZ NA SHADER. Każde `storage(…)` to osobne wiązanie, a karta ma ich osiem na etap.
+- PIERWSZA KOMPILUJE KAMERA PERSPEKTYWY. three pamięta shader bez względu na rodzaj kamery, a kierunek patrzenia dla kamery równoległej jest stały. Gdy pierwsza jest kamera z góry, szyby w 3D odbijają źle (tak było w dawnym rysowaniu).
+- SAMA GŁĘBIA NAJPIERW: przebieg głębi z tej samej puli (`niezmiennaPozycja`, `renderOrder` −1000) skraca klatkę w każdym kadrze, bo drogi materiał liczy się raz na piksel. Przy dawnym rysowaniu nic nie dawał.
+- THREE r188: `kernel.count` jako tablica grup i `setCount` działają tylko z `src/3d/three/zgodnosc.js`; bez niego kernel nie liczy nic i nie zgłasza błędu.
 - PUSTA SIATKA TEŻ KOSZTUJE ok. 20 µs procesora na klatkę. Po przejściu na pulę dawne siatki idą na warstwę, na którą nie patrzy żadna kamera.
 
 ## Sprawdzanie

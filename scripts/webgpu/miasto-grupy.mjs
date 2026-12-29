@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KATALOG_KOLEJKI } from '../../dema/kolejka-chrome.js';
 import { readPng } from './png.mjs';
+import { KLASY } from '../../src/3d/odsiew/grupy.js';
 import { attachLogs, evaluate, parseArgs, repo, screenshotPng, startChrome, startVite, waitFor } from './wspolne.mjs';
 
 const args = parseArgs(), out = join(repo, args.out || '.tmp/miasto-grupy'), [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
@@ -55,6 +56,8 @@ try {
     await screenshotPng(cdp, join(out, `${nazwa}.png`));
     if (/grupy/.test(WARIANTY)) {
       const p = await js(`const t0 = performance.now(), r = await b.grupy('od-nowa'); window.__maGrupy = true; const ms = performance.now() - t0; await b.runFrames(20); return { ...r, ms: Math.round(ms), rysunek: await b.odczytGrup(), bledy: b.stats().bledy };`, 240000);
+      // Pełna lista gubi kawałki domów po cichu (kernel przycina licznik do liczby miejsc), więc ma krzyczeć tutaj.
+      for (const kto of ['oko', 'cien']) p.rysunek?.[kto]?.grupy.forEach((n, k) => { if (n > 0.8 * KLASY[k][1]) console.log(`  LISTA PRAWIE PEŁNA: ${kto}, klasa ${KLASY[k][0]}: ${n} z ${KLASY[k][1]}`); });
       console.log('  pula', JSON.stringify(p).slice(0, 600)); await screenshotPng(cdp, join(out, `${nazwa}-grupy.png`));  (raport.pula ??= {})[nazwa] = p;
       await js(`await window.__war('pelny'); await b.runFrames(20);`);
       // Drugi zrzut starego rysowania: ile zmienia się samo (chmury, ruch części), bez zmiany sposobu rysowania.

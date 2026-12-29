@@ -3221,7 +3221,9 @@ export async function uruchomBudowe(G = null) {
   /** Tylko narzędzia: dopuszczalny błąd grup w pikselach (0,02 — wszędzie pełne modele). */
   hak.progGrup = (v) => { if (S.grupy && Number.isFinite(v)) S.grupy.oko.prog = v; return S.grupy?.oko.prog; };
   hak.glebiaGrup = (tak) => S.grupy?.zGlebia(tak);
-  hak.odczytGrup = async () => (S.grupy ? { oko: await S.grupy.oko.odczyt(renderer), cien: await S.grupy.cien.odczyt(renderer) } : null);
+  /** Tylko narzędzia: ile grup i wierzchołków (z wypełnieniem klas) karta wybrała do rysunku. */
+  const odczytWidoku = async (w) => { const [a, b] = (await Promise.all([w.rozkaz, w.rozkazBlokow].map((q) => renderer.getArrayBufferAsync(q)))).map((q) => new Uint32Array(q)), grupy = []; let wierzcholkow = 0; for (let k = 0; k < a.length; k += 4) { grupy.push(a[k + 1]); wierzcholkow += a[k] * a[k + 1]; } return { bloki: b[0], grupy, wierzcholkow }; };
+  hak.odczytGrup = async () => (S.grupy ? { oko: await odczytWidoku(S.grupy.oko), cien: await odczytWidoku(S.grupy.cien) } : null);
   hak.runFrames = (n = 1) => czekajKlatek(n);
   /** Dziennik ostatnich `n` klatek (≤ 600): [{ render, wzrost, zdarzenia, cien }] [ms]. */
   hak.dziennik = (n = 600) => { const D = S.dziennik, out = []; if (!D) return out; for (let k = Math.max(0, S.klatki - Math.min(600, n) + 1); k <= S.klatki; k++) { const i = (k % 600) * 4; out.push({ render: +D[i].toFixed(2), wzrost: +D[i + 1].toFixed(2), zdarzenia: D[i + 2], cien: D[i + 3] }); } return out; };

@@ -7,7 +7,7 @@ import { uniform } from 'three/tsl';
 import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
 import { czytajGrupy, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
-import { BLOK, KLASY, utworzGrupy } from '../src/3d/odsiew/grupy.js';
+import { BLOK, KLASY, utworzGrupy, zlozPule } from '../src/3d/odsiew/grupy.js';
 import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
 import { materialTn } from '../dema/budowa-miasta/materialTn.js';
 import { wygnijPunkt } from '../src/game/cityPlan/giecieBudynkow.js';
@@ -117,4 +117,12 @@ test('oko: jeden poziom na dom, nic widocznego nie znika, a odsiew coś daje', (
 test('cień: Słońce dostaje tył każdej ściany, która może rzucać cień', () => {
   const kam = new THREE.OrthographicCamera(-260, 260, 260, -260, 1, 3000); kam.up.set(0, 0, 1); kam.coordinateSystem = THREE.WebGPUCoordinateSystem; kam.position.set(-500, 300, 700); kam.lookAt(0, 200, 0); kam.updateProjectionMatrix(); kam.updateMatrixWorld();
   for (const prog of [0.02, 1, 3]) { WS.prog = prog; WS.kamera(kam, 2048); const ku = kam.getWorldDirection(new THREE.Vector3()).negate(), w = sprawdz(policz(WS), kam, () => prog * 520 / 2048, () => ku, -1); assert.ok(w.widocznych > 200, JSON.stringify(w)); }
+});
+
+test('początek grupy dalej niż 2^24 trójkątów zostaje dokładny', () => {
+  // float32 gubi liczby nieparzyste od 2^24: jedno wielkie źródło z przodu przesuwa drugie za tę granicę. Indeks pierwszego jest tylko długością, bez pamięci.
+  const ile = 2 ** 24 + 1, wielki = { klucz: 'w', wierzcholki: 0, grupy: new Float32Array(0), indeks: { length: 3 * ile }, slowa() {} };
+  const g = (od, n) => [0, 0, 0, 1, 0, 0, 1, 1, 0, 1e9, od, n], maly = { klucz: 'm', wierzcholki: 3, grupy: Float32Array.from([...g(0, 5), ...g(5, 128 + 256)]), indeks: new Uint32Array(3 * 133), slowa() {} };
+  const T = zlozPule([wielki, maly], 1), czytaj = (i) => { const w = T.grupy[12 * i + 11]; return { od: T.grupy[12 * i + 10] + Math.floor(w / 512) * 2 ** 20, ile: w & 255, ruch: (w >> 8) & 1 }; };
+  assert.deepEqual([czytaj(0), czytaj(1)], [{ od: ile, ile: 5, ruch: 0 }, { od: ile + 5, ile: 128, ruch: 1 }]);
 });

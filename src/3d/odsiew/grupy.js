@@ -17,8 +17,12 @@ import { LICZB_GRUPY } from './plikGrup.js';
 /** Grup w bloku: blok to jedna grupa robocza drugiego kernela. */
 export const BLOK = 64;
 /** Klasy wielkości [najwięcej trójkątów, miejsc na liście]. Rysunek ma stałą liczbę wierzchołków, więc mała grupa w dużej klasie marnuje resztę. */
-export const KLASY = Object.freeze([[128, 1 << 18], [72, 1 << 18], [28, 1 << 17]]);
+export const KLASY = Object.freeze([[128, 1 << 19], [72, 1 << 18], [28, 1 << 17]]);
 const MAX_BLOKOW = 65535, BITY_OD = 25;
+/** Najwięcej trójkątów w puli: tyle mieści wpis listy. */
+export const MAX_TROJKATOW = 2 ** BITY_OD - 1;
+// AGENT: grupy leżą we float32, a ten liczy dokładnie tylko do 2^24. Początek grupy jest więc w dwóch częściach: niska w słowie 10, wysoka w słowie 11 nad liczbą trójkątów (8 bitów) i znakiem ruchu (bit 8).
+const OD_NISKO = 2 ** 20;
 const zm = (typ, w) => { const z = typ(0).toVar(); z.assign(w); return z; };
 const suma = (k, i) => KLASY.slice(0, k).reduce((s, q) => s + q[i], 0);
 
@@ -40,12 +44,12 @@ export function zlozPule(zrodla, wektory) {
     opis.set(z.klucz, { nr: opis.size, blok0, blokow: bloki.length - blok0, kula: obejmij(bloki.slice(blok0).map((b) => b.kula)), nv, nt });
     nv += z.wierzcholki + (z.dodatki?.ile ?? 0); nt += z.indeks.length / 3;
   }
-  if (nt >= 2 ** BITY_OD) throw new Error(`pula grup: ${nt} trójkątów, limit ${2 ** BITY_OD}`);
+  if (nt > MAX_TROJKATOW) throw new Error(`pula grup: ${nt} trójkątów, limit ${MAX_TROJKATOW}`);
   const slowa = new Uint32Array(nv * SLOW), indeks = new Uint32Array(nt * 3), grupy = new Float32Array(bloki.length * BLOK * 12), tab = new Float32Array(bloki.length * 8), zr = new Float32Array(Math.max(1, zrodla.length) * 8);
   for (const z of zrodla) { const q = opis.get(z.klucz); z.slowa(slowa, q.nv * SLOW); for (let i = 0, o = q.nt * 3; i < z.indeks.length; i++) indeks[o + i] = z.indeks[i] + q.nv; zr.set([...q.kula, q.blok0, q.blokow, 0, 0], q.nr * 8); }
   bloki.forEach((b, n) => {
     tab.set([...b.kula, b.blad, b.rodzic, b.c.length, 0], n * 8);
-    b.c.forEach((o, i) => { const c = (n * BLOK + i) * 12; for (let k = 0; k < 10; k++) grupy[c + k] = b.z.grupy[o + k]; grupy[c + 10] = b.z.grupy[o + 10] + b.nt; grupy[c + 11] = b.z.grupy[o + 11]; });
+    b.c.forEach((o, i) => { const c = (n * BLOK + i) * 12; for (let k = 0; k < 10; k++) grupy[c + k] = b.z.grupy[o + k]; const od = b.z.grupy[o + 10] + b.nt; grupy[c + 10] = od % OD_NISKO; grupy[c + 11] = b.z.grupy[o + 11] + 512 * Math.floor(od / OD_NISKO); });
   });
   return { slowa, indeks, grupy, bloki: tab, zrodla: zr, opis, wierzcholkow: nv, trojkatow: nt, ileBlokow: bloki.length };
 }
@@ -95,7 +99,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
       const w = zm(uvec4, cz(bLista, 'uvec4').element(workgroupId.x)), G = cz(bGrupy, 'vec4'), g = zm(uint, w.x.mul(uint(BLOK)).add(invocationLocalIndex).mul(uint(3))), g2 = zm(vec4, G.element(g.add(uint(2)))), t = zm(float, bitcast(w.z, 'float'));
       If(g2.w.greaterThan(0.5).and(g2.x.lessThanEqual(t)).and(g2.y.greaterThan(t)), () => {
         // Równoległe światło nie ma oka: `U.oko` niesie wtedy kierunek, w którym patrzy.
-        const ruch = zm(float, g2.w.greaterThan(255.5).select(float(1), float(0))), ile = zm(uint, uint(g2.w.sub(ruch.mul(256)))), widac = zm(float, 1), rek = rekordy(w.y);
+        const w11 = zm(uint, uint(g2.w)), ruch = zm(float, float(w11.shiftRight(uint(8)).bitAnd(uint(1)))), ile = zm(uint, w11.bitAnd(uint(255))), odG = zm(uint, uint(g2.z).add(w11.shiftRight(uint(9)).mul(uint(OD_NISKO)))), widac = zm(float, 1), rek = rekordy(w.y);
         If(ruch.lessThan(0.5), () => {
           const g0 = zm(vec4, G.element(g)), g1 = zm(vec4, G.element(g.add(uint(1)))), k = bryla.kula(rek, g0.xyz, g0.w), d = zm(vec3, U.stale.greaterThan(0).select(U.oko, k.p.sub(U.oko)).mul(tylne ? -1 : 1));
           If(wKadrze(k.p, k.r).not(), () => { widac.assign(0); }).ElseIf(g1.w.lessThan(0.999).and(bryla.bezStozka(rek, g0.w).not()), () => {
@@ -103,7 +107,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
           });
         });
         If(widac.greaterThan(0.5), () => {
-          const wpis = uvec2(uint(g2.z).bitOr(ile.sub(uint(1)).shiftLeft(uint(BITY_OD))), w.y), para = zap(bPara, 'uvec2');
+          const wpis = uvec2(odG.bitOr(ile.sub(uint(1)).shiftLeft(uint(BITY_OD))), w.y), para = zap(bPara, 'uvec2');
           const daj = (k) => { const m = zm(uint, atomicAdd(ILE(k), uint(1))); If(m.lessThan(uint(KLASY[k][1])), () => { para.element(m.add(uint(suma(k, 1)))).assign(wpis); }); };
           If(ile.greaterThan(uint(KLASY[1][0])), () => daj(0)).ElseIf(ile.greaterThan(uint(KLASY[2][0])), () => daj(1)).Else(() => daj(2));
         });
@@ -143,8 +147,6 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
         else { U.oko.value.set(-m[8], -m[9], -m[10]); P[4].set(0, 0, 0, 1); U.naMetr.value = 0; U.stale.value = piksel; }      // przed światłem zostaje wszystko: dom za bliską płaszczyzną też rzuca cień
       },
       licz(renderer) { renderer.compute(kernele); },
-      /** Tylko narzędzia: ile grup i wierzchołków (z wypełnieniem klas) poszło do rysunku. */
-      async odczyt(renderer) { const a = new Uint32Array(await renderer.getArrayBufferAsync(rozkaz)), b = new Uint32Array(await renderer.getArrayBufferAsync(rozkazBlokow)); return { bloki: b[0], grupy: KLASY.map((_, k) => a[4 * k + 1]), wierzcholkow: KLASY.reduce((s, _, k) => s + a[4 * k] * a[4 * k + 1], 0) }; },
       zwolnij() { geometria.dispose(); for (const k of kernele) k.dispose(); }
     };
   widoki.push(w); return w;

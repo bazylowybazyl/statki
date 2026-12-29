@@ -12,7 +12,7 @@
 import { BEZ_RODZICA, TROJKATY } from './poziomy.js';
 
 /** Pierwszy błąd [m], mnożnik między poziomami, a poziom, który zdejmuje mniej niż 1 − `zysk` trójkątów, nie powstaje. */
-export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.6, sklej: 0.05, pudla: 2.7, delikatne: 0.15 });
+export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.6, sklej: 0.05, pudla: 2.7, delikatne: 0.05 });
 
 const trojkatow = (I) => I.length / 3;
 

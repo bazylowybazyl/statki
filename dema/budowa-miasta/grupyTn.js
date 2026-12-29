@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { abs, bitcast, cos, float, max, sin, uint, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { utworzGrupy } from '../../src/3d/odsiew/grupy.js';
+import { MAX_TROJKATOW, utworzGrupy } from '../../src/3d/odsiew/grupy.js';
 import { czytajGrupy } from '../../src/3d/odsiew/plikGrup.js';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
 import { niezmiennaPozycja } from '../../src/3d/okretySzkielet/glebiaKadluba.js';
@@ -81,8 +81,12 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
       const klucz = `${P.nazwa}|${nazwa}`; const w = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki), n = z.wierzcholki; zrodla.push({ klucz, ...z, slowa: (cel, od) => { w(cel, od); dal?.(cel, od + 16 * n); } }); partie.push({ klucz, daj, P, baza: 0, miejsc: 0, wersja: -1, n: 0 });
     }
   }));
+  // Za duża pula: modele ponad limit rysują się po staremu, całe.
+  let suma = 0; const zaDuzo = new Set(); for (const [i, z] of zrodla.entries()) { suma += z.indeks.length / 3; if (suma > MAX_TROJKATOW) { suma -= z.indeks.length / 3; zaDuzo.add(partie[i].P); } }
+  if (zaDuzo.size) { for (let i = partie.length - 1; i >= 0; i--) if (zaDuzo.has(partie[i].P)) { partie.splice(i, 1); zrodla.splice(i, 1); } for (const P of zaDuzo) brak.push(P.nazwa); uwaga(`grupy: pula pełna, ${zaDuzo.size} modeli po staremu`); }
   let miejsc = 0; for (const q of partie) { q.baza = miejsc; q.miejsc = Math.max(8, Math.ceil(q.P.lista.size * 1.25)); miejsc += q.miejsc; }
   const g = utworzGrupy({ nazwa: 'domy', zrodla, bryla: BRYLA_TN, wektory: WEKTORY, rekord: REKORD / 4, maxMiejsc: miejsc, prog }), oko = g.widok('oko'), cien = g.widok('cień', { tylne: true }), material = materialTn(U, { giecie: true, zrodlo: zrodloTn(oko) });
+  cien.prog = 2 * prog;      // cały piksel mapy cienia: jej pikseli nikt nie ogląda wprost, a przy połowie lista grup rosła w panoramie do 200 tys.
   const mesh = new THREE.Mesh(oko.geometria, material); mesh.name = 'budowa: domy z puli grup'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false; budynki.grupa.add(mesh);
   // SAMA GŁĘBIA najpierw: ściany leżą na liście w dowolnej kolejności, a cieniowanie domu jest drogie. Wierzchołków po odsiewie jest mało, więc drugi raz kosztują mniej, niż
   // oszczędza cieniowanie tylko tego, co widać. Ta sama lista, ta sama pozycja co do bitu (`niezmiennaPozycja`).
