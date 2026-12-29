@@ -66,11 +66,11 @@ const linia = (d, w, okres, fw) => mix(clamp(float(w).sub(d).div(max(fw, 1e-5)).
  * Trzy miejsca w `materialTn`: `normalna(dawna)` do `normalNode`, `powierzchnia(dawna)` (barwa i szorstkość) i `metal(dawny)`.
  * `R` — numery ról, `rola` — surowa rola wierzchołka, `uv` — metry, `ao` — zacienienie z wierzchołka.
  */
-export function fakturaTn({ R, rola: surowa, ziarno, par, pL, uv, ao }) {
+export function fakturaTn({ R, rola: surowa, ziarno, par, pL, uv, ao, normalnaModelu = attribute('normal', 'vec3') }) {
   const F = FAKTURA_TN, U = FAKTURA_U, T = teksturaFaktury();
   const barwa = property('vec3', 'fkBarwa'), reszta = property('vec3', 'fkReszta');      // szorstkość +, metal +, czy liczone
   // Pion w układzie budynku: miasto na planecie jest obrócone, więc normalna świata się nie nadaje.
-  const pionowa = varying(attribute('normal', 'vec3').z, 'vFkPion');
+  const pionowa = varying(normalnaModelu.z, 'vFkPion');
 
   const normalna = (dawna) => Fn(() => {
     const n = vec3(0).toVar(); n.assign(dawna);

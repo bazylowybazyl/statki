@@ -92,6 +92,9 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
+/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`). */
+export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6 });
+
 const _cache = new Map();
 
 /** Pokrycie piksela linią o półszerokości `w` [m] w odległości `d` [m] od osi (wygładzone `fwidth`; z daleka → udział w = średnia). */
@@ -153,22 +156,27 @@ const kreska = (d, w, aa) => clamp(float(w).add(aa).sub(d).div(aa.mul(2.0)), 0.0
  * Materiał budowli `tn-1`. `U` — uniformy strony (`uNoc`, `uZasilanie`). `giecie` — rekord z `iBmC` (κ, yF) i gięcie po łuku.
  * `szyby` — zamiast ścian szyby z wnętrzem: ten sam rekord i ta sama pozycja, osobny rysunek przezroczysty (`szkloMiasta.js`).
  */
-export function materialTn(U, { giecie = true, druk = false, szyby = false } = {}) {
-  const klucz = (giecie ? 'g' : 'p') + (druk ? '-druk' : '') + (szyby ? '-szyby' : '');
+export function materialTn(U, { giecie = true, druk = false, szyby = false, zrodlo = null } = {}) {
+  const klucz = (giecie ? 'g' : 'p') + (druk ? '-druk' : '') + (szyby ? '-szyby' : '') + (zrodlo ? `-${zrodlo.nazwa}` : '');
   if (_cache.has(klucz)) return _cache.get(klucz);
-  const iA = attribute('iBmA', 'vec4');
-  const iB = attribute('iBmB', 'vec4');
-  const iC = giecie ? attribute('iBmC', 'vec4') : null;
+  // Skąd wierzchołek i rekord: atrybuty partii albo wspólna pula grup (`grupyTn.js`). `atr` w wierzchołku, `atrP` w pikselu.
+  const atr = zrodlo ? zrodlo.wierzcholek : attribute, atrP = zrodlo ? zrodlo.piksel : attribute, polozenie = zrodlo ? atr('position') : positionGeometry;
+  const iA = atr('iBmA', 'vec4');
+  const iB = atr('iBmB', 'vec4');
+  const iC = giecie ? atr('iBmC', 'vec4') : null;
   // FLAGI EGZEMPLARZA (`iBmC.w`, poziomy szczegółu na egzemplarz — `budynki3D.js`): bit 0 — rysunek w passie sceny, bit 1 —
   // w mapie cienia; egzemplarz bez bitu zwija się do punktu (trójkąty zerowej powierzchni — bez rasteryzacji). Dzięki temu
   // jeden rekord niesie budynek poza kadrem tylko do cienia, a bliski budynek może rzucać cień tańszą bryłą daleką.
   const wysDruku = druk && iC ? varyingProperty('float', 'vTnWysDruku') : null;   // wysokość wierzchołka po ruchu — do linii druku
+  const rA = iA, rB = iB, rC = iC;
   const pozycja = (bit) => Fn(() => {
+    // rekord z puli raz do zmiennych: węzeł użyty najpierw w `If` byłby zerem poza gałęzią (`grupy.js`)
+    const [iA, iB, iC] = zrodlo ? [rA, rB, rC].map((q) => q && vec4(q).toVar()) : [rA, rB, rC];
     const p = vec3(0.0).toVar();
-    p.assign(positionGeometry);
-    const nl = attribute('normal', 'vec3').toVar();
+    p.assign(polozenie);
+    const nl = vec3(atr('normal', 'vec3')).toVar();
     // części ruchome (wirnik, głowica, winda): z zegara miasta, w układzie budowli (`ruchTn.js`)
-    ruchTn(p, nl, { iA, iB, iC, cien: bit === 1, czasWzrostu: druk ? uCzasWzrostu : null });
+    ruchTn(p, nl, { iA, iB, iC, cien: bit === 1, czasWzrostu: druk ? uCzasWzrostu : null, pole: zrodlo ? atr('_rola', 'vec2').x : null });
     if (druk && iC) wysDruku.assign(p.z);
     // gruz (stan 2): wysokość × 0,10…0,20 z haszu komórki 14 m — jak `materialCcg`
     // Stany od 8 to pożar (`ogienNaScianie.tsl.js`): osmalony budynek stoi cały, szkielet ma poszarpaną górę.
@@ -196,15 +204,15 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false } = {
   const pozycjaCienia = iC ? pozycja(1)() : null;
   // `w` niesie pole flag z kodem okien: podniesienie egzemplarza potrzebne jest tylko wierzchołkom
   const inst = varying(iC ? vec4(iB.xyz, iC.w) : iB, 'vTnInst').setInterpolation('flat');
-  const dane = varying(vec2(bezRuchuTn(attribute('_rola', 'vec2').x), attribute('_rola', 'vec2').y), 'vTnRola').setInterpolation('flat');
-  const par = varying(attribute('_par', 'vec3'), 'vTnPar').setInterpolation('flat');
-  const pL = varying(positionGeometry, 'vTnLok');
+  const dane = varying(vec2(bezRuchuTn(atr('_rola', 'vec2').x), atr('_rola', 'vec2').y), 'vTnRola').setInterpolation('flat');
+  const par = varying(atr('_par', 'vec3'), 'vTnPar').setInterpolation('flat');
+  const pL = varying(polozenie, 'vTnLok');
   // stan budowli osobnej (stadion: scena i frekwencja, `stadionTn.js`); reszta budynków ma tu yF gięcia i ról stadionu nie używa
   const stanB = iC ? varying(iC.y, 'vTnStan').setInterpolation('flat') : float(0.0);
   const tlumTn = property('vec3', 'tnTlum');                      // światło widowni nocą: liczone z barwą, dokładane w `emisja`
-  const kol = attribute('color', 'vec4');
-  const t0 = attribute('uv', 'vec2');
-  const t1 = attribute('uv1', 'vec2');
+  const kol = atrP('color', 'vec4');
+  const t0 = atrP('uv', 'vec2');
+  const t1 = atrP('uv1', 'vec2');
   // DRUK (wariant `druk`, `DRUK_TN`): numer druku z rekordu, metry za czołem warstwy i sekundy od przejścia głowicy
   const DR = druk && iC ? (() => {
     const nr = varying(iC.z, 'vTnDruk').setInterpolation('flat');
@@ -465,6 +473,19 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false } = {
     const emZl = vec3(1.0, 0.66, 0.26).mul(1.5).mul(mZl);
     em.addAssign(emSwiatla.mul(mSw)); em.addAssign(emWneki.mul(mWn)); em.addAssign(emWnetrza.mul(float(1.0).sub(mWn)));
     em.addAssign(emZar.mul(mZar)); em.addAssign(emLampy.mul(mLo)); em.addAssign(emSzh.mul(mSzh)); em.addAssign(emPlamy.mul(mPla));
+    // BRYŁA DALEKA z puli grup (`grupyTn.js`): płaska ściana, a rzędy okien rysuje się tutaj z wysokości piętra tego domu: `par` = (−1 − udział okien, piętro, dół rzędu),
+    // `id` = jaką część piętra zajmuje okno. Pokrycie liczy się dokładnie na szerokość piksela, więc z daleka rzędy przechodzą w średnią barwę bez migotania.
+    const dal = zrodlo ? mOkl.mul(step(par.x, -0.5)).toVar() : null, szklaDalekie = zrodlo ? float(0.0).toVar() : null;
+    if (dal) {
+      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(id, 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
+      const pas = (x, okres, udz) => { const w = max(fwidth(x).div(okres), 1e-4).toVar(), a = x.div(okres).sub(w.mul(0.5)).toVar(), b = a.add(w); const F = (t) => floor(t).mul(udz).add(min(fract(t), udz)); return F(b).sub(F(a)).div(w); };
+      const szkla = clamp(pas(pL.z.sub(par.z), max(par.y, 2.0), wOkna).mul(pas(t0.x, float(3.6), wzdluz)), 0.0, 1.0).mul(step(0.02, f)).mul(dal);
+      szklaDalekie.assign(szkla);
+      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255).mul(0.5);      // barwa tafli tego domu z jego własnych okien
+      alb.assign(mix(alb, szyba, szkla)); sz.assign(mix(sz, 0.15, szkla));
+      const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
+      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(1.4, 4.0, fwL))).mul(szkla));
+    }
     // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
     const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
     const swoj = D_ ? mix(D_.ktos, D_.zajety(id), lokalu) : float(1.0);
@@ -473,7 +494,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false } = {
       .add(mEk.mul(D.ekran)).add(mSzy.mul(D.szyld)).add(mNeon.mul(D.neon)).add(mWit.mul(D.witryna))
       .add(mZar).add(mLo.mul(PRZEMYSL_TN.lampa.dzien)));
     // próba prądu zapala całe okno naraz: liczy się dół tafli, nie wysokość piksela
-    return { alb, sz, met, gl: clamp(gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, lokalu, swoj, spod: pL.z.sub(y.mul(mOkna)),
+    return { alb, sz, met, gl: clamp(szklaDalekie ? gl.add(szklaDalekie.mul(DALEKA_TN.szklo)) : gl, 0.0, 1.0), em, emZl, dzien, ao, ziarno, mTry, okna: D_, lokalu, swoj, spod: pL.z.sub(y.mul(mOkna)),
       okno: { m: mOk.mul(pali), em: emOkna, kr, zaslony: max(tkan, firanka.mul(0.55)), sw: swiatloOkna, id, W, H, u, v },
       handel: { mH, mEk, mSzy, mNeon, mWit, rola, id, u, v, W, H, tryb: par.z, jasnosc: par.y, neonKol, kolSzyld, flaga } };
   };
@@ -483,7 +504,7 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false } = {
   const zniszcz = step(1.5, stan).mul(step(stan, 4.0));
   // AO z wierzchołka, osmalenie (uszkodzony) i spalenie (zniszczony) — jak `materialCcg`
   // nierówności, płyty, metal i ślady użytkowania (`fakturaTn.js`): trzy miejsca, w których dokłada się do wyniku
-  const faktura = fakturaTn({ R, rola: dane.x, ziarno: inst.x, par, pL, uv: t0, ao: kol.a });
+  const faktura = fakturaTn({ R, rola: dane.x, ziarno: inst.x, par, pL, uv: t0, ao: kol.a, normalnaModelu: vec3(atr('normal', 'vec3')) });
   const powierzchnia = faktura.powierzchnia(Fn(() => {
     const W_ = wynik();
     // WIDOWNIA (`stadionTn.js`): ludzie na trybunach i na płycie; pochodne przed gałęzią, liczenie tylko na jej pikselach
@@ -759,6 +780,8 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false } = {
   m.setupLightingModel = modelSwiatlaTn;
   m.outputNode = sufitWyjsciaTn(swiatlaTn);
   _cache.set(klucz, m);
+  // Materiał puli trzyma jej tablice (setki MB), więc po zwolnieniu puli nie może zostać w pamięci.
+  if (zrodlo) m.addEventListener('dispose', () => _cache.delete(klucz));
   return m;
 }
 
