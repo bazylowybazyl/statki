@@ -156,7 +156,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
   }
 
   return {
-    nazwa, stan, widok, widoki, rekordy: bRekordy, stoi: bStoi, opis: T.opis,
+    nazwa, stan, widok, widoki, rekordy: bRekordy, stoi: bStoi, opis: T.opis, /** Bufory, których po wysłaniu nikt nie czyta: łącznik może oddać ich kopie (`oddajKopieCpu`). */ stale: [bSlowa, bIndeks, bGrupy, bBloki, bZrodla],
     /** Ile egzemplarzy stoi: `stoi.array` ma pary (miejsce rekordu, numer źródła). Zmienione zakresy zgłasza ten, kto pisze. */
     ustawIle(n) { stan.stoi = n; ile.value = n; for (const w of widoki) w.ustawRozmiar(); },
     /** Pula to kilkaset MB na karcie, a three samo zwalnia tylko atrybuty geometrii. Wołać po klatce, w której nikt już z niej nie rysuje. */
