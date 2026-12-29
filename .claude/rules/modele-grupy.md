@@ -33,14 +33,20 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - TAFLA Z RYSUNKIEM (okno, ekran, szyld, drzwi: rysunek w UV modułu) jest w profilu `stale`. Automat nie może jej zwęzić ani zlać z sąsiednią.
 - DROBIAZG niech będzie osobnym kawałkiem, a nie wtopiony w ścianę: znika cały, gdy jest mniejszy niż piksel. Osobne wierzchołki na każdy trójkąt nie szkodzą, bo automat łączy je po położeniu.
 - CIENKIE, A WAŻNE (listwy między piętrami, lampki, neony) wpisz w profilu do `delikatne`: upraszczają się z błędem `DRABINA.delikatne` razy mniejszym. Bez tego znikają całe, a to one rysują piętra z daleka.
+- MODEL, KTÓRY GRA ODKSZTAŁCA (dom wygięty po łuku ulicy), dostaje w profilu `miara`: te same wierzchołki odkształcone najmocniej, jak bywają w grze, i `krzywizna`. Na nich liczy się błąd. Płaska ściana traci podziały za darmo, a potem nie ma na czym się wygiąć: tnie łuk cięciwą, zakrywa lampki i odsłania schowane listwy.
+- STRAŻNIK DROBNYCH CZĘŚCI: przetwarzarka mierzy promieniami, jaką część widoku zajmują (`widokDrobnych`), i gdy na uproszczonym poziomie wychodzi inaczej niż w pełnym modelu, bierze łagodniejsze uproszczenie ściany.
 - BARWA Z DALEKA. Od błędu 1,6 m ściana i okna to jedna powierzchnia w średniej barwie (`srednia` w profilu), od 2,7 m kilka pudeł (`DRABINA.daleka`, `pudla`). Niższe progi oszczędzają ok. 1 ms karty, ale różnica w kadrze całego miasta rośnie dwa razy. Zmiana wyglądu szyb w materiale = nowe liczby w profilu i zrzut obu poziomów obok siebie.
-- PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
+- PO ZMIANIE MODELU puść przetwarzarkę. Plik pamięta liczbę wierzchołków i odcisk ich położeń (`odciskModelu`). Do innej wersji modelu nie da się go użyć: taki model rysuje się po staremu, a strona mówi który.
 
 ## Pułapki
 
 - KULA GRUPY musi obejmować grupę PO przekształceniu (gięcie po łuku, stopa domu, gruz). Za ciasna kula to kawałki domu znikające na brzegu kadru. Pilnuje tego `tests/grupyModeli.test.mjs`: liczy prawdziwy WGSL w Node i szuka na liście
   każdego widocznego trójkąta. Nowa `bryla` = nowy przypadek w tym teście, także z progiem 0,02 piksela, bo dopiero wtedy stoją całe płaskie ściany.
-- CIEŃ RYSUJE TYŁ ŚCIAN (three zamienia strony), więc widok Słońca bierze `tylne: true`. Bez tego cienie mają dziury.
+- CIEŃ RYSUJE TYŁ ŚCIAN (three zamienia strony), więc widok Słońca bierze `tylne: true`. Bez tego cienie mają dziury. Błąd w cieniu to cały piksel mapy, dwa razy więcej niż dla oka.
+- PEŁNA LISTA GUBI KAWAŁKI DOMÓW PO CICHU, i to co klatkę inne (`KLASY`, `MAX_BLOKOW`). Narzędzie pomiaru krzyczy „LISTA PRAWIE PEŁNA” od 80%. Ponad limit trójkątów (`MAX_TROJKATOW`) łącznik zostawia modele w dawnym rysowaniu.
+- LICZBA CAŁKOWITA WE FLOAT32 jest dokładna do 2^24. Adres trójkąta w puli leży dlatego w dwóch częściach.
+- CZĘŚĆ RUCHOMA wychodzi poza kulę ze spoczynku także na szczeblu źródła i bloku, nie tylko grupy: żaden z nich nie odrzuca jej po kadrze.
+- MATERIAŁ PULI trzyma jej tablice, setki MB. Po `dispose()` musi zniknąć także z pamięci materiałów (`materialTn`).
 - WĘZEŁ WIERZCHOŁKA BUDUJ ZA KAŻDYM RAZEM OD NOWA (`wierzcholek.slowo(k)`), a w `Fn` przepisz do zmiennej. Wspólny węzeł three zapisuje tam, gdzie pada pierwszy raz: użyty najpierw w `If` jest zerem poza gałęzią.
 - BUFOR RAZ NA SHADER. Każde `storage(…)` to osobne wiązanie, a karta ma ich osiem na etap.
 - PIERWSZA KOMPILUJE KAMERA PERSPEKTYWY. three pamięta shader bez względu na rodzaj kamery, a kierunek patrzenia dla kamery równoległej jest stały. Gdy pierwsza jest kamera z góry, szyby w 3D odbijają źle (tak było w dawnym rysowaniu).

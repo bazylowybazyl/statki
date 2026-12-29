@@ -7,9 +7,18 @@ import { KATALOG_TN2, SPISY_TN2, geometria } from '../../dema/budowa-miasta/budo
 import { rozpakujTnm } from '../../dema/budowa-miasta/paczkaTn.js';
 import { MA_PASAZ } from '../../dema/budowa-miasta/szkloMiasta.js';
 import { POZIOM_BLISKA, POZIOM_TUZ } from '../../dema/budowa-miasta/bliska3D.js';
+import { wygnijPunkt } from '../../src/game/cityPlan/giecieBudynkow.js';
 import { MNOZNIK_RUCHU } from '../../dema/budowa-miasta/ruchTn.js';
 
 export const KATALOG = KATALOG_TN2.slice(1);
+/** Najmocniejsze gięcie domów po łuku ulicy [1/m] (1% domów ma ponad 0,0266), a tył nie rozciąga się wtedy bardziej niż 2,3 × (`zabudowaLukow.js`). Budowle, handel osobny i wypełnienia stoją prosto. */
+const GIECIE = 0.026, ROZCIAG = 1.3, PROSTE = /^tn-(bo|hp|f|fz)-/;
+/** Te same wierzchołki wygięte najmocniej, jak bywają w mieście. */
+function wygiete(pol) {
+  let lo = Infinity, hi = -Infinity; for (let i = 1; i < pol.length; i += 3) { lo = Math.min(lo, pol[i]); hi = Math.max(hi, pol[i]); }
+  const krzywizna = Math.min(GIECIE, ROZCIAG / Math.max(1, hi - lo)), miara = Float32Array.from(pol), q = [0, 0]; for (let i = 0; i < pol.length; i += 3) { wygnijPunkt(pol[i], pol[i + 1], -krzywizna, lo, q); miara[i] = q[0]; miara[i + 1] = q[1]; }
+  return { miara, krzywizna };
+}
 /** Tafle z rysunkiem w UV modułu (okna, drzwi, ekrany, szyldy, witryny, szkło hali): uproszczenie zostawia je w spokoju. */
 const TAFLE = new Set([4, 5, 13, 16, 17, 22, 23, 28, 31]);
 /** Drobne, a widoczne z daleka: złote listwy między piętrami, lampki na ścianach, neony i lampy ostrzegawcze. Upraszczają się z błędem mniejszym `DRABINA.delikatne` razy. */
@@ -49,18 +58,18 @@ export function modele(repo) {
   return [...nazwy].filter((n) => jest.has(`${n}.glb`) && jest.has(`${n}.json`)).map((n) => { const r = JSON.parse(readFileSync(join(kat, `${n}.json`))), b = r.blisko?.plik; return { nazwa: n, kat, pliki: [join(kat, `${n}.glb`), ...(b && jest.has(b) ? [join(kat, b)] : [])], raport: r }; });
 }
 
-const zrodlo = (nazwa, pol, nor, indeks, rola, od, do_, barwa = null) => { const n = pol.length / 3, stale = new Uint8Array(n), ruchome = new Uint8Array(n), delikatne = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = rola(i); if (TAFLE.has(Math.floor(r + 0.01) % 32)) stale[i] = 1; if (r >= MNOZNIK_RUCHU) ruchome[i] = 1; if (DELIKATNE.has(Math.floor(r + 0.01) % 32)) delikatne[i] = 1; }
-  return { nazwa, pol, nor, indeks: Uint32Array.from(indeks), stale, ruchome, delikatne, od, do_, srednia: barwa && srednieTn(n, rola, barwa), srednich: SREDNICH, opisDalekiej: barwa && pietra(pol, indeks, rola) }; };
+const zrodlo = (nazwa, pol, nor, indeks, rola, od, do_, barwa = null, gnieSie = false) => { const n = pol.length / 3, stale = new Uint8Array(n), ruchome = new Uint8Array(n), delikatne = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = rola(i); if (TAFLE.has(Math.floor(r + 0.01) % 32)) stale[i] = 1; if (r >= MNOZNIK_RUCHU) ruchome[i] = 1; if (DELIKATNE.has(Math.floor(r + 0.01) % 32)) delikatne[i] = 1; }
+  return { ...(gnieSie ? wygiete(pol) : null), nazwa, pol, nor, indeks: Uint32Array.from(indeks), stale, ruchome, delikatne, od, do_, srednia: barwa && srednieTn(n, rola, barwa), srednich: SREDNICH, opisDalekiej: barwa && pietra(pol, indeks, rola) }; };
 
 export async function wczytaj({ nazwa, pliki, raport }) {
   const b = readFileSync(pliki[0]), gltf = await new Promise((ok, zle) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', ok, zle)); gltf.scene.updateMatrixWorld(true);
   const wezly = {}; gltf.scene.traverse((o) => { if (o.isMesh) wezly[o.name] = o; });
   // Progi strony w pikselach na metr. Błąd jednego piksela przy progu to początek i koniec odcinka źródła.
-  const eBliska = 1 / POZIOM_BLISKA.prog, eTuz = pliki[1] ? 1 / (raport.blisko.prog || POZIOM_TUZ.prog) : 0, zrodla = [];
+  const gnieSie = !PROSTE.test(nazwa), eBliska = 1 / POZIOM_BLISKA.prog, eTuz = pliki[1] ? 1 / (raport.blisko.prog || POZIOM_TUZ.prog) : 0, zrodla = [];
   for (const [n, od, do_] of [['lod1', eBliska, Infinity], ['lod0', eTuz, eBliska]]) {
     const { geo } = geometria(wezly[n], raport.ruch?.length ? 0 : null, raport, MA_PASAZ.test(nazwa)), r = geo.getAttribute('_rola'), k = geo.getAttribute('color'), ile = geo.userData.szyby?.od ?? geo.index.count;
-    zrodla.push(zrodlo(n, geo.getAttribute('position').array, geo.getAttribute('normal').array, geo.index.array.subarray(0, ile), (i) => r.getX(i), od, do_, n === 'lod1' ? (i) => [k.getX(i), k.getY(i), k.getZ(i), k.getW(i)] : null));
+    zrodla.push(zrodlo(n, geo.getAttribute('position').array, geo.getAttribute('normal').array, geo.index.array.subarray(0, ile), (i) => r.getX(i), od, do_, n === 'lod1' ? (i) => [k.getX(i), k.getY(i), k.getZ(i), k.getW(i)] : null, gnieSie));
   }
-  if (pliki[1]) { const p = readFileSync(pliki[1]), t = await rozpakujTnm(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength), { mnoznik: MNOZNIK_RUCHU }); zrodla.push(zrodlo('tuz', t.pos, t.nor, t.idx.subarray(0, t.opis.szyby?.od ?? t.idx.length), (i) => t.fl[7 * i + 2], 0, eTuz)); }
+  if (pliki[1]) { const p = readFileSync(pliki[1]), t = await rozpakujTnm(p.buffer.slice(p.byteOffset, p.byteOffset + p.byteLength), { mnoznik: MNOZNIK_RUCHU }); zrodla.push(zrodlo('tuz', t.pos, t.nor, t.idx.subarray(0, t.opis.szyby?.od ?? t.idx.length), (i) => t.fl[7 * i + 2], 0, eTuz, null, gnieSie)); }
   return zrodla;
 }

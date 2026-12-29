@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
-import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
+import { drabinaModelu, widokDrobnych } from '../src/3d/odsiew/drabinaModelu.js';
 import { czytajGrupy, odciskModelu, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 import { BLOK, KLASY, utworzGrupy, zlozPule } from '../src/3d/odsiew/grupy.js';
 import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
@@ -144,4 +144,15 @@ test('uproszczenie nie zostawia samych listew, a plik pozna inny model', () => {
   for (const q of d.poziomy) assert.ok(d.grupy.some((g) => g.blad === q.blad && Array.from({ length: 3 * g.ile }, (_, i) => d.indeks[3 * g.od + i]).some((v) => !m.delikatne[v])), `poziom ${q.blad}: same listwy`);
   const a = odciskModelu(M.pol), inny = M.pol.slice(); inny.copyWithin(0, 3, 6); assert.equal(a, odciskModelu(M.pol.slice())); assert.notEqual(a, odciskModelu(inny));
   assert.equal(czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: 1, odcisk: a, ...D }], E).buffer, DE)[0].odcisk, a);
+});
+
+test('dom wygięty po łuku: uproszczona ściana nie zakrywa listew ani ich nie odsłania', () => {
+  // Prosta ściana w 40 pasach, a na niej wąskie listwy. Bez miary na wygiętym modelu ściana gubi pasy za darmo i po wygięciu tnie łuk cięciwą.
+  const pol = [], nor = [], indeks = [], delikatne = [], dodaj = (g, d) => { const o = pol.length / 3; pol.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (const i of g.index.array) indeks.push(o + i); for (let i = 0; i < g.attributes.position.count; i++) delikatne.push(d); };
+  dodaj(new THREE.BoxGeometry(60, 16, 30, 40, 1, 1).translate(0, 0, 15), 0); for (let i = 1; i < 9; i++) dodaj(new THREE.BoxGeometry(60, 16.2, 0.4, 40, 1, 1).translate(0, 0, 3.3 * i), 1);
+  const m = { pol: Float32Array.from(pol), nor: Float32Array.from(nor), indeks: Uint32Array.from(indeks), delikatne: Uint8Array.from(delikatne) }, krzywizna = 0.026, miara = m.pol.slice();
+  for (let i = 0; i < miara.length; i += 3) miara.set(wygnijPunkt(m.pol[i], m.pol[i + 1], -krzywizna, -8), i);
+  const najgorzej = (d) => { const b = widokDrobnych(miara, m.indeks, m.delikatne); return Math.max(...d.poziomy.slice(1).map((q) => { const I = []; for (const g of d.grupy) if (g.blad === q.blad) for (let i = 3 * g.od; i < 3 * (g.od + g.ile); i++) I.push(d.indeks[i]); return Math.abs(widokDrobnych(miara, I, m.delikatne) - b) / b; })); };
+  const N = { delikatne: 0.05 }, dobra = drabinaModelu({ S, C }, { ...m, miara, krzywizna }, N), plaska = drabinaModelu({ S, C }, m, N);
+  assert.ok(dobra.poziomy.length > 1 && dobra.poziomy.at(-1).trojkaty < 0.7 * dobra.poziomy[0].trojkaty, JSON.stringify(dobra.poziomy)); assert.ok(najgorzej(dobra) < 0.25, `zmiana widoku listew ${najgorzej(dobra)}`); assert.ok(najgorzej(plaska) > 0.4, `bez miary test nic nie sprawdza: ${najgorzej(plaska)}`);
 });
