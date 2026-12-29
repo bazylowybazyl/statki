@@ -45,11 +45,20 @@ def droga():
     a, c = _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), _luk(ZALOM1, ZALOM2, (30, 0), R_ZAKRETU); return np.vstack([[(X_GRACZA, B_GRACZA)], a, c, [(24.0, 0.0)]])
 
 
+def droga_kapitalna():
+    """Oś drogi Aquili (x, b): od nabrzeża środkiem basenu do wielkiej bramy i w kosmos."""
+    from bryly import krzywa
+    return krzywa(np.array([(AQUILA['x'], AQUILA['b']), (-1.0, 5.35), (1.2, 6.0), (3.1, 6.75), (4.6, 8.0), (5.25, 9.8), (WIELKA_X, 11.6), (WIELKA_X, 14.5)]), 90)
+
+
 BRAMA = np.array([7.30, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek lotu przez bramę do kanału
 BRAMA_SW, BRAMA_WYS, PRZESMYK = .86, .56, 1.00            # światło bramy (szerokość, wysokość) i szerokość przesmyku między ścianami
 WIELKA_X, WIELKA_SW, WIELKA_WYS = 5.30, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
 BATERIE = (-12.9, -7.85, 9.6)                              # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu; środkowa stoi tam, gdzie jej cień mija Aquilę i Augustę
 STACJA = 11.3                                             # środek hal szybkiej kolei
+
+
+PLAN = (-14.6, 19.4, 13.35)                               # zakres planu z góry: x od, x do, górna krawędź b
 
 
 def przeswity():

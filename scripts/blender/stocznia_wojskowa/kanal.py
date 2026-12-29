@@ -21,7 +21,7 @@ def sciany(B, sc, x0, x1):
     """Ściany kanału: pilastry co 236 m z rytmu portu, między nimi ciepłe światło od dołu, u góry warga ze złotą linią, niżej turkus ruchu cywilnego."""
     for s in (-1, 1):
         for x in np.arange(x0, x1, .2365):
-            n = 11; q = np.array([(1.60, -.76), (1.46, -.84), (1.475, -1.15), (1.49, -1.70), (1.45, -2.30), (1.36, -2.66), (1.34, -2.72)]); q = krzywa(q, n); C = np.column_stack([np.full(n, x), s * q[:, 0], q[:, 1]]); X = np.tile([1.0, 0, 0], (n, 1)); T_ = styczne(C); V = np.cross(X, T_); V = V * np.sign(V[:, 1:2] * -s); B.ksztalt(C, X, V, zaokr([(-.030, -.06), (.030, -.06), (.020, .03), (-.020, .03)], .01, 2)[0], PANC, (PANC, PANC)); B.pudlo((x + .05, min(s * 1.50, s * 1.535), -2.50), (x + .19, max(s * 1.50, s * 1.535), -2.47), LAMPA)
+            n = 11; q = np.array([(1.60, -.76), (1.46, -.84), (1.475, -1.15), (1.49, -1.70), (1.45, -2.30), (1.36, -2.66), (1.34, -2.72)]); q = krzywa(q, n); C = np.column_stack([np.full(n, x), s * q[:, 0], q[:, 1]]); X = np.tile([1.0, 0, 0], (n, 1)); T_ = styczne(C); V = np.cross(X, T_); V = V * np.sign(V[:, 1:2] * -s); B.ksztalt(C, X, V, zaokr([(-.030, -.06), (.030, -.06), (.020, .03), (-.020, .03)], .01, 2)[0], PANC, (PANC, PANC)); B.pudlo((x + .085, min(s * 1.50, s * 1.535), -2.50), (x + .155, max(s * 1.50, s * 1.535), -2.47), LAMPA)
             B.pudlo((x + .06, min(s * 1.51, s * 1.538), -1.02), (x + .176, max(s * 1.51, s * 1.538), -1.005), ROBOCZA)
         wr = zaokr([(1.40, -.86), (1.38, -.80), (1.42, -.72), (1.62, -.66), (1.96, -.70), (1.96, -.86)], [.02, .03, .05, .05, .02, 0], 4)[0]; B.siec(np.array([[(x, s * b, z) for b, z in wr] for x in np.linspace(x0, x1, 30)]), PANC, odwroc=s > 0); B.siec([[(x, s * 1.3835, -.808), (x, s * 1.3835, -.790)] for x in (x0, x1)], ZLOTA_LINIA); B.siec([[(x, s * 1.455, -1.92), (x, s * 1.455, -1.895)] for x in (x0, x1)], TURKUS_LINIA); belka(B, (x0, s * 1.47, -1.90), (x1, s * 1.47, -1.90), .05, .06, GRANAT_D)
     B.siec([[(x, -.016, DNO_KANALU + .006), (x, .016, DNO_KANALU + .006)] for x in np.linspace(x0, x1, 30)], ZLOTA_LINIA)
@@ -55,6 +55,14 @@ def stacja(sc):
     import brama
     brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004)
     for dx, n in ((-1.3, 'statek-150'), (.4, 'statek-96'), (1.7, 'statek-220')): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (STACJA + dx, 3.0, WIERZCH_PORTU + .07); sc.z_gry(n, M)
+
+
+def parkingi(sc):
+    """Postój małych statków z gry na pokładzie za stacją i przed stocznią, co trzecie miejsce zajęte."""
+    los = np.random.default_rng(3)
+    for x in np.concatenate([np.arange(14.6, 40, .954), np.arange(-40, -14.2, .954)]):
+        M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (x, 0, 0); sc.z_gry('parking-m', M.copy())
+        for _ in range(2): n = ('statek-96', 'statek-150', 'statek-220')[los.integers(3)]; k = los.choice([-1.0, 1.0]); Q = np.eye(4); Q[:3, :3] = np.diag([k, k, 1.0]) * .001; Q[:3, 3] = (x + los.uniform(-.35, .35), los.choice([6.42, 7.02]), WIERZCH_PORTU + .045); sc.z_gry(n, Q)
 
 
 def ruch(sc, x0, x1, ile=26):
@@ -99,5 +107,5 @@ def zaplecze(B, sc):
     for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU), (x, e_, WIERZCH_PORTU)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
 
 
-def zbuduj(sc, det=2, zasieg=60, od=1.5, do=30.0):
-    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); stacja(sc); ruch(sc, -4, 34); B = Bufor(); miasto(B, -16, 44); sc.dodaj('sylwetka miasta', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)
+def zbuduj(sc, det=2, zasieg=60, od=Y0, do=30.0):
+    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); stacja(sc); parkingi(sc); ruch(sc, -4, 34); B = Bufor(); miasto(B, -16, 44); sc.dodaj('sylwetka miasta', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)

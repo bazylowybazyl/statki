@@ -17,7 +17,7 @@ def material():
     """Barwy zestawu doku z kodem w alfie: .44 stal, .46 tytan, .48 grafit, .50 granat, .52 szampan, .17 mosiądz, od .55 świeci."""
     if _mat: return _mat[0]
     m, g = R._nowy('sprzęt doku'); rgb, kod = g.barwa('Color'); sw = g.step(.55, kod); met = g.max(g.max(g.rowne(kod, .44, .009), g.rowne(kod, .46, .009)), g.max(g.rowne(kod, .17, .02), g.rowne(kod, .52, .009))); gr = g.max(g.rowne(kod, .48, .009), g.rowne(kod, .50, .009)); moc = g.mix(.5, 1.7, g.step(.77, kod))
-    _mat.append(R._bsdf(m, g, g.mix(rgb * 1.05, (0, 0, 0), sw), g.mix(g.mix(.40, .30, met), .42, gr), g.mix(met * .8, .45, gr), .45, rgb * moc * sw * g.mix(1.0, .30, g.step(.97, kod)), 1.0, lakier=.15)); return m
+    _mat.append(R._bsdf(m, g, g.mix(rgb * 1.05, (0, 0, 0), sw), g.mix(g.mix(.40, .30, met), .42, gr), g.mix(met * .8, .45, gr), .45, rgb * moc * sw * g.mix(1.0, .13, g.step(.97, kod)), 1.0, lakier=.15)); return m
 
 
 def czesc(n):

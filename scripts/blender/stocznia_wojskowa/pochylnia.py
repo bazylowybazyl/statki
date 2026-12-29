@@ -97,6 +97,8 @@ def loze(B):
     """Pochylnia: pancerna ława z zaokrąglonym czołem, pary szyn wodowania ku kosmosowi i kołyski pod każdym kadłubem."""
     (x0, x1), (b0, b1) = POCH_X, POCH_B; z = POCH_Z; pr = zaokr([(b0, DNO), (b0, z), (b1 + .30, z), (b1 + .30, z - .34), (b1, DNO)], [.02, .16, .12, .14, .02], 6)[0]; n = 18; X = np.linspace(x0, x1, n); konc = .22
     s = np.sqrt(np.clip(1 - (np.clip(np.abs(X - (x0 + x1) / 2) - (x1 - x0) / 2 + konc, 0, konc) / konc) ** 2, .0, 1)); C = np.column_stack([X, 0 * X, 0 * X]); mt = [PANC if q[1] > z - .30 and q[0] < b0 + .10 or q[0] > b1 + .02 else GRANAT_D for q in pr]; mt = [POSADZKA if (pr[i][1] > z - 1e-4 and pr[(i + 1) % len(pr)][1] > z - 1e-4) else m for i, m in enumerate(mt)]; B.ksztalt(C, np.tile([0, 1.0, 0], (n, 1)), np.tile([0, 0, 1.0], (n, 1)), pr, mt, (PANC, PANC))
+    for b in (AUGUSTA['b'] - 1.40, AUGUSTA['b'] + 1.40):                                                      # szyny wież montażowych wzdłuż pochylni: przed wodowaniem wieże zjeżdżają na jej końce
+        for d in (-.085, .085): belka(B, (x0 + .15, b + d, z + .030), (x1 - .15, b + d, z + .030), .024, .030, STAL_D)
     for q in (b0 + .012,): B.siec([[(x, q - .02, z - .17), (x, q - .02, z - .145)] for x in (x0 + .1, x1 - .1)], ZLOTA_LINIA)
     for xx in np.arange(x0 + .55, x1 - .2, .62):
         for d in (-.075, .075): belka(B, (xx + d, b0 + .15, z + .012), (xx + d, b1 + .36, z + .012), .030, .036, STAL_D)
@@ -119,13 +121,17 @@ def loze(B):
 
 # ── Szpony ──
 def szpon(det=2):
-    """Żebro ringu w wersji stoczniowej: grubsze u nasady, w środku tor zasilania, od spodu wieszaki szyn suwnic. x od osi szponu."""
-    B = Bufor(); n = {2: 120, 1: 60, 0: 24}[det]; Q = krzywa(np.vstack([[(11.02, -2.05)], SZPON]), n); t = np.linspace(0, 1, n); C = np.column_stack([0 * t, Q[:, 0], Q[:, 1]]); T_ = styczne(C); X = np.array([1.0, 0, 0]); V = np.cross(X, T_); V = V * np.sign((V * (C - [0, 9.0, .2])).sum(1))[:, None]; U = np.tile(X, (n, 1))
-    w = np.interp(t, [0, .15, .55, .9, 1], [.50, .44, .32, .17, .03]); h = np.interp(t, [0, .15, .55, .9, 1], [.62, .52, .36, .19, .03]); pts = np.array([p for p, _ in klamra.PRZEKROJ], float); kol = np.array([m for _, m in klamra.PRZEKROJ]); kol = np.array([{PORC_G: PANC, PORC: PANC, PORC_C: PANC_C, ZLOTO: ZLOTO, GRAFIT: GRAFIT_D, CIEPLA: ZLOTA_LINIA}[m] for m in kol]); S, bok = zaokr(pts, klamra.R_NAROZA, 4 if det == 2 else 2)
+    """Żebro ringu w wersji stoczniowej: grubsze u nasady, w środku tor zasilania, od spodu wieszaki szyn suwnic. x od osi szponu.
+    U nasady wielki zawias: na wodowanie wszystkie szpony razem z torami odchylają się na zewnątrz i kadłub wychodzi bokiem w kosmos."""
+    B = Bufor(); ZW = np.array([0, 11.42, -1.22]); OX = np.array([1.0, 0, 0])
+    for r, d, mt in ((.300, .36, STAL_D), (.335, .27, GRANAT_D), (.350, .045, ZLOTO)): walec(B, ZW - OX * d, ZW + OX * d, r, mt, 48 if det else 16)
+    for zn in (-1, 1): walec(B, ZW + OX * zn * .355, ZW + OX * zn * .385, .20, PANC, 40, .02, .012, ZLOTO); belka(B, ZW + OX * zn * .30 + [0, -.05, -.05], ZW + OX * zn * .30 + [0, -.55, -.40], .10, .34, PANC, (0, .5, -.8)); [walec(B, ZW + OX * zn * .38 + [0, np.cos(a) * .15, np.sin(a) * .15], ZW + OX * zn * .392 + [0, np.cos(a) * .15, np.sin(a) * .15], .016, STAL_D, 10) for a in np.linspace(0, 2 * PI, 10, endpoint=False)]
+    n = {2: 120, 1: 60, 0: 24}[det]; Q = krzywa(np.vstack([[(11.02, -2.05)], SZPON]), n); t = np.linspace(0, 1, n); C = np.column_stack([0 * t, Q[:, 0], Q[:, 1]]); T_ = styczne(C); X = np.array([1.0, 0, 0]); V = np.cross(X, T_); V = V * np.sign((V * (C - [0, 9.0, .2])).sum(1))[:, None]; U = np.tile(X, (n, 1))
+    w = np.interp(t, [0, .15, .55, .9, 1], [.50, .44, .32, .17, .03]); h = np.interp(t, [0, .15, .55, .9, 1], [.62, .52, .36, .19, .03]); pts = np.array([p for p, _ in klamra.PRZEKROJ], float); kol = np.array([m for _, m in klamra.PRZEKROJ]); kol = np.array([{PORC_G: PANC, PORC: PANC, PORC_C: PANC_C, ZLOTO: ZLOTO, GRAFIT: GRAFIT_D, CIEPLA: CICHA}[m] for m in kol]); S, bok = zaokr(pts, klamra.R_NAROZA, 4 if det == 2 else 2)
     B.ksztalt(C, U, V, np.stack([S[None, :, 0] * (w / 2)[:, None], (S[None, :, 1] - .5) * h[:, None]], -1), kol[bok], (PANC, PANC))
     if det:                                                                                    # pancerne obejmy w granacie i mosiężne sworznie u nasady
         for a in (.10, .235, .37, .50, .62, .735, .84):
-            i = int(a * (n - 1)); c, v, tt = C[i], V[i], T_[i]; ob = superelipsa(w[i] / 2 * 1.10, h[i] / 2 * 1.10, 36, 5); L = .085 * (1 - .5 * a); wyciag(B, ob, (c - tt * L, X, v), (c + tt * L, X, v), GRANAT_D, (GRANAT_D, GRANAT_D)); wyciag(B, ob * 1.02, (c - tt * L * .30, X, v), (c + tt * L * .30, X, v), ZLOTO, (ZLOTO, ZLOTO))
+            i = int(a * (n - 1)); c, v, tt = C[i], V[i], T_[i]; ob = superelipsa(w[i] / 2 * 1.10, h[i] / 2 * 1.10, 36, 5); L = .150 * (1 - .5 * a); wyciag(B, ob, (c - tt * L, X, v), (c + tt * L, X, v), GRANAT_D, (GRANAT_D, GRANAT_D)); wyciag(B, ob * 1.02, (c - tt * L * .30, X, v), (c + tt * L * .30, X, v), ZLOTO, (ZLOTO, ZLOTO))
         for b in TORY_SUWNIC:                                                                        # wieszak toru: dwa płaskie cięgna i jarzmo
             i = int(np.argmin(np.abs(C[:, 1] - b) + (C[:, 2] < 1) * 9)); g = C[i, 2] - h[i] * .45
             for d in (-.055, .055): belka(B, (d, b, g + .05), (d * 1.5, b, TOR_Z + .05), .030, .11, STAL_D, (0, 1.0, 0))

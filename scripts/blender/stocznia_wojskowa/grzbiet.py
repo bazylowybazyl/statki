@@ -26,14 +26,23 @@ koniec_dolu = lambda d: float(d[-1][0] + d[-1][1] - 1.95)              # czoło 
 def skorupa(B, x0, x1, lewy=False, prawy=False):
     """Okap z dachem, ściana w głębi i nabrzeże. lewy / prawy: ten koniec jest skosem przesmyku i dostaje pancerne czoło."""
     S, bok = zaokr(DACH, [.02, .10, .20, .25, .25, .2, .12, .05, .04, .03, .02, 0], 4); md = np.array([PANC, PANC, GRANAT_D, GRANAT_D, PANC, PANC, PANC, PANC, PANC, PANC_C, GRAFIT_D, GRAFIT_D])[bok][:-1]; g = _pas(B, S, md, x0, x1, 60); N, bk = zaokr(NABRZEZE, [0, .03, .05, .06, .06, .05, .06, 0], 4); mn = np.array([POSADZKA_S, PANC, PANC, PANC, PANC, GRANAT_D, SCIANA, SCIANA])[bk][:-1]; d = _pas(B, N, mn, x0, x1, 60); _pas(B, [(TYL, STROP), (TYL, NAB)], SCIANA, x0, x1, 12)
-    for b, z, h, m in ((4.482, .405, .022, ZLOTA_LINIA), (4.553, NAB - .158, .014, TURKUS_LINIA)): _pas(B, [(b, z), (b, z + h)], m, x0, x1, 4)
+    for b, z, h, m in ((4.482, .410, .010, ZLOTA_LINIA), (4.553, NAB - .158, .014, TURKUS_LINIA)): _pas(B, [(b, z), (b, z + h)], m, x0, x1, 4)
     for i, k in ((0, lewy), (-1, prawy)):
         if k: lico(B, np.vstack([g[i][:-1], [g[i][-1]], d[i], [[koniec_dolu(d[i]), 1.95, DNO]]]), PANC)
 
 
 def zebro(B, x):
     """Żebro okapu: ten sam łuk co filary dolnej ściany ringu, tylko grubsze i z granatową stopą."""
-    n = 23; q = krzywa(np.array([(4.43, STROP + .10), (4.26, STROP - .06), (4.06, .06), (4.00, -.12), (4.12, -.29), (4.40, NAB - .02), (4.52, NAB - .13)]), n); C = np.column_stack([np.full(n, x), q]); T_ = styczne(C); X = np.array([1.0, 0, 0]); V = np.cross(X, T_); V = V * np.sign(-V[:, 1:2] + 1e-9); B.ksztalt(C, np.tile(X, (n, 1)), V, zaokr([(-.060, -.05), (.060, -.05), (.036, .10), (-.036, .10)], .02, 3)[0], PANC, (PANC, PANC)); W_ = C - V * .0515; B.siec(np.stack([W_ - X * .006, W_ + X * .006], 1), ZLOTA_LINIA if True else ZLOTO)
+    n = 23; q = krzywa(np.array([(4.43, STROP + .10), (4.26, STROP - .06), (4.06, .06), (4.00, -.12), (4.12, -.29), (4.40, NAB - .02), (4.52, NAB - .13)]), n); C = np.column_stack([np.full(n, x), q]); T_ = styczne(C); X = np.array([1.0, 0, 0]); V = np.cross(X, T_); V = V * np.sign(-V[:, 1:2] + 1e-9); B.ksztalt(C, np.tile(X, (n, 1)), V, zaokr([(-.060, -.05), (.060, -.05), (.036, .10), (-.036, .10)], .02, 3)[0], PANC, (PANC, PANC)); W_ = C - V * .0515; B.siec(np.stack([W_ - X * .012, W_ + X * .012], 1), GRANAT_D)
+
+
+def pancerz_dachu(B, x0, x1):
+    """Druga warstwa pancerza: granatowe płyty przez cały dach co drugie żebro, grube na 40 m, ze ściętym brzegiem i rzędem sworzni."""
+    n = 40; q = krzywa(np.array([(1.97, -.66), (2.02, -.42), (2.24, .04), (2.63, .42), (3.20, .655), (3.80, .715), (4.22, .655), (4.45, .53)]), n); X = np.array([1.0, 0, 0])
+    for x in np.arange(x0, x1, .92):
+        C = np.column_stack([np.full(n, x), q]); T_ = styczne(C); V = np.cross(X, T_); V = V * np.sign((V * (C - [x, 3.1, -.2])).sum(1))[:, None]; B.ksztalt(C, np.tile(X, (n, 1)), V, [(-.215, -.03), (-.185, .040), (.185, .040), (.215, -.03)], GRANAT_D, (GRANAT_D, GRANAT_D))
+        for i in range(3, n - 2, 4):
+            for s in (-.150, .150): p = C[i] + X * s + V[i] * .038; walec(B, p, p + V[i] * .010, .013, STAL_D, 10)
 
 
 def lampy_okapu(B, sc, x0, x1, moc=1.0):
@@ -127,7 +136,7 @@ def zbuduj(sc, det=2):
     for x in np.arange(-9.3, 6.0, .46):
         if any(a - .1 < x < c + .1 for a, c in wyl) or -.0 < 0 and WIE[0] + 1.6 < x < WIE[0] + 2.15: continue
         zebro(B, x)
-    lampy_okapu(B, sc, x0, 5.7); sterownie(B); dach(B, sc, x0, 5.2); sc.dodaj('grzbiet', B)
+    lampy_okapu(B, sc, x0, 5.7); sterownie(B); dach(B, sc, x0, 5.2); pancerz_dachu(B, -9.07, 6.0); sc.dodaj('grzbiet', B)
     for n, f in (('magazyny amunicji', magazyny), ('nabrzeże Aquili', obsluga_aquili), ('dok remontowy', dok_remontowy), ('warsztat wież', warsztat_wiez)): B = Bufor(); f(B, sc); sc.dodaj(n, B)
     sc.okret('aquila', **{k: AQUILA[k] for k in ('x', 'b', 'z', 'kurs')}, silniki=.02); los = {}
     def zdjete(P, nr, nazwy):

@@ -53,6 +53,8 @@ class Scena:
     def z_gry(self, nazwa, M):
         """Element portu z gry (barwa wierzchołka z kodem powierzchni). `modele.czesc` oddaje siatkę już w kilometrach, a macierze tutaj liczą z metrów."""
         import modele
+        if nazwa.startswith('statek') and nazwa not in modele._gotowe:                         # kod .52 to lakier, który gra maluje osobno każdemu statkowi
+            _, P, N, C, I, t = modele.surowe(nazwa); C = C.copy(); w = np.abs(C[:, 3] - .52) < .01; C[w] = ((.60, .57, .50, .04), (.16, .24, .40, .04), (.62, .60, .56, .04), (.46, .30, .12, .04), (.58, .56, .50, .04))[('38', '62', '96', '150', '220').index(nazwa[7:])]; modele._gotowe[nazwa] = modele.siatka(nazwa, P * .001, N, C, I, t * 0, [self.tn])
         Q = np.array(M, float); Q[:3, :3] *= 1000; return self.siatka(modele.czesc(nazwa, self.tn), Q)
 
     # ── okręty ──

@@ -125,7 +125,7 @@ def kaptur(B):
     for bb, kk in zip(b, k): z = np.where(S[:, 1] > D0, D0 + (S[:, 1] - D0) * kk, S[:, 1]); x = -7.0 + (S[:, 0] + 7.0) * (.82 + .18 * kk); R_.append(np.column_stack([x, np.full(len(S), bb), z]))
     B.siec(np.array(R_), m[:-1]); P = np.array(R_[-1]); B.wielokat(P, PANC); B.siec([[(-6.4265, bb, .203), (-6.4265, bb, .2085)] for bb in (b0, b1 - .33)], ZLOTA_LINIA)
     for bb in np.arange(b0 + .15, b1 - .30, .23):                                                                   # pancerne pasy przez grzbiet, między nimi żaluzje chłodzenia
-        q = np.array([(-6.50, .295), (-6.62, .368), (-6.78, .405), (-6.98, .405), (-7.26, .338), (-7.50, .218), (-7.69, .03)]); C = krzywa(np.column_stack([q[:, 0], np.full(7, bb), q[:, 1]]), 26); T_ = styczne(C); Y = np.array([0, 1.0, 0]); V = np.cross(T_, Y); V = V * np.sign(V[:, 2:] + 1e-9); B.ksztalt(C, np.tile(Y, (26, 1)), V, [(-.034, -.03), (-.026, .010), (.026, .010), (.034, -.03)], PANC_S, (PANC_S, PANC_S)); B.siec(np.stack([C + V * .0112 - Y * .003, C + V * .0112 + Y * .003], 1), ZLOTO_S)
+        q = np.array([(-6.50, .295), (-6.62, .368), (-6.78, .405), (-6.98, .405), (-7.26, .338), (-7.50, .218), (-7.69, .03)]); C = krzywa(np.column_stack([q[:, 0], np.full(7, bb), q[:, 1]]), 26); T_ = styczne(C); Y = np.array([0, 1.0, 0]); V = np.cross(T_, Y); V = V * np.sign(V[:, 2:] + 1e-9); B.ksztalt(C, np.tile(Y, (26, 1)), V, [(-.050, -.03), (-.040, .014), (.040, .014), (.050, -.03)], GRANAT_D, (GRANAT_D, GRANAT_D)); B.siec(np.stack([C + V * .0146 - Y * .004, C + V * .0146 + Y * .004], 1), ZLOTO_S)
         for j in range(5): x = -6.80 - j * .034; B.pudlo((x - .010, bb + .055, .380), (x + .010, bb + .175, .394), GRAFIT_S)
     # trzon pod gniazdami, widoczny z boku od kosmosu
     for x in np.arange(-7.35, -6.2, .23):                                                                            # pancerne pilastry i lampy na czole od kosmosu
@@ -187,6 +187,9 @@ def zycie(sc):
             for k in range(2): L.append((L[-1][0] + .0012, L[-1][1] + .0006 * zn, z, L[-1][3] + 3.0))
     for u, w, z, kurs, t in ((-.150, .128, D0, PI, 0), (-.105, .130, D0, 0, 1), (-.27, .128, D0, 0, 2), (-.17, -.127, D0, 0, 0), (-.235, -.130, D0, PI, 1), (-.33, -.128, D0, 0, 0), (-.045, -.131, D0, .1, 2), (-.20, .131, D1, 0, 1), (-.21, -.131, D1, PI, 1), (-.02, .133, D0, 0, 0)): P.append((WYLOT + u, B_GRACZA + w, z, kurs, t))
     for k in range(7): L.append((X_GRACZA + .016 + los.uniform(-.004, .02), B_GRACZA + GAL + los.uniform(.003, .012), D1, los.uniform(0, 6)))
+    # wachta przy trapie i technicy przy barierce, wózek z rakietami czeka na podajnik
+    for dx, w, k in ((-.0290, .1162, -1.4), (-.0302, .1172, -1.1), (-.0225, .1160, -1.9), (.0105, .1150, 0), (.0215, .1152, 3.1), (.0160, .1200, -1.6), (.0130, .1215, -1.2), (-.0060, .1225, .4)): L.append((X_GRACZA + dx, B_GRACZA + w, D1, k))
+    P += [(X_GRACZA - .0100, B_GRACZA + .1275, D1, .06, 0), (X_GRACZA + .036, B_GRACZA + .1260, D1, PI, 1)]
     sprzet.ludzie(sc, L); sprzet.pojazdy(sc, P)
 
 
@@ -207,7 +210,7 @@ def zbuduj(sc, det=2, gracz=True):
     # światła robocze: przy lampach w łukach, pod galerią i we wnękach
     for i in range(n):
         if det < 2 and i: continue
-        k = 1.0 if i == 0 else .8
+        k = 1.35 if i == 0 else .8
         for u in (-.335, -.225, -.115, -.005): sc.plama((WYLOT + u, B_GNIAZD[i], .195), (0, 0, -1), 2.0e-3 * k, .02, .12, (1.0, .93, .82), 2.4)
         for zn in (-1, 1):
             if zn > 0 and i == 0: continue

@@ -21,8 +21,10 @@ def grobla(B, do=19.0):
     t, P, T_, N = os_drogi(.0, 60); brzeg = P[:, 1]; k = np.clip((brzeg - .42) / 1.9, 0, 1); ok = np.nonzero((brzeg > .42))[0]; n = ok[-1] + 1; t, P, N, k = t[:n], P[:n], N[:n], k[:n]; k = np.sqrt(k)
     R_, nad = [], []
     for p, nn, kk, b in zip(P, N, k, P[:, 1]):
-        pr = PROFIL_GROBLI.copy(); dol = np.interp(b, [1.2, 2.2, 3.0], [GROBLA - .13, -.95, DNO]); pr[:, 0] *= kk; pr[:, 1] = np.maximum(pr[:, 1], dol); R_.append(np.column_stack([p[0] + nn[0] * pr[:, 0], p[1] + nn[1] * pr[:, 0], pr[:, 1]]))
+        # za bramą stoki znikają i z wału zostaje smukła kładka z zamkniętym spodem
+        pr = PROFIL_GROBLI.copy(); q = np.interp(b, [2.3, 3.3], [0, 1]); a = np.abs(pr[:, 0]); pr[:, 0] = np.sign(pr[:, 0]) * np.where(a > .29, .29 - .05 * (1 - q) + (a - .29) * q, a); dol = np.interp(b, [1.0, 2.3, 3.3], [GROBLA - .12, GROBLA - .20, DNO]); pr[:, 0] *= kk; pr[:, 1] = np.maximum(pr[:, 1], dol); R_.append(np.column_stack([p[0] + nn[0] * pr[:, 0], p[1] + nn[1] * pr[:, 0], pr[:, 1]]))
     R_ = np.array(R_); B.siec(R_, [POSADZKA, GRAFIT_D, PANC, PANC, ZLOTO, POSADZKA, ZLOTO, PANC, PANC, GRAFIT_D, POSADZKA])
+    j = P[:, 1] < 3.4; B.siec(R_[j][:, [0, -1]], GRANAT_D, odwroc=True); nd = R_[j].mean(1); nd[:, 2] = np.interp(P[j, 1], [.42, 1.5, 3.3], [GROBLA - .05, GROBLA - .30, GROBLA - .46]); B.siec(np.stack([R_[j][:, 0], nd, R_[j][:, -1]], 1), GRANAT_D)
     q = lambda w, z, i=slice(None): np.column_stack([P[:, 0] + N[:, 0] * w * k, P[:, 1] + N[:, 1] * w * k, np.full(len(P), z)])[i]
     for w, s, z, m in ((0, .010, GROBLA + .004, ZLOTA_LINIA), (-.165, .0035, GROBLA + .004, TURKUS_LINIA), (.165, .0035, GROBLA + .004, TURKUS_LINIA)): B.siec(np.stack([q(w - s, z), q(w + s, z)], 1), m)
     for i in range(9, n - 6, 15):                                                                        # strzałki kierunku na osi, co 2 km
@@ -36,7 +38,8 @@ def grobla(B, do=19.0):
 
 def posadzka(B):
     x0, x1 = BASEN_X; b0, b1 = BASEN_B
-    for a, c, d, e in ((x0 - .6, x1 + 2.4, 3.2, B_GRACZA - .60), (x0 - .6, x1 + .2, B_GRACZA + .60, POCH_B[0] + .4), (x0 - 1.6, POCH_X[0] + .2, B_GRACZA + .60, b1), (POCH_X[1] - .2, x1 + .2, B_GRACZA + .60, b1)): X = np.linspace(a, c, 12); P = np.array([[(x, d, DNO), (x, e, DNO)] for x in X]); B.siec(P, POSADZKA, P[..., :2])
+    # jedno dno pod wszystkim, 4 m niżej niż stopy grobli i nabrzeża, żeby nigdzie nie została dziura
+    for a, c, d, e in ((x0 - 1.7, x1 + .25, B_GRACZA - .5, b1), (x0 - 1.7, x1 + 2.4, 3.2, B_GRACZA - .5)): X = np.linspace(a, c, 14); P = np.array([[(x, d, DNO - .004), (x, e, DNO - .004)] for x in X]); B.siec(P, POSADZKA, P[..., :2], odwroc=True)
     for x in np.arange(x0 + .4, x1 + .3, .9):                                                             # poprzeczne pasy świateł na dnie, przy nabrzeżu i za pochylnią
         for a, c in ((4.42, B_GRACZA - .70),) + (((7.0, b1 - .2),) if x < POCH_X[0] - .1 or x > POCH_X[1] + .1 else ()): B.siec([[(x - .005, b, DNO + .003), (x + .005, b, DNO + .003)] for b in (a, c)], BIALA_SLABA)
 

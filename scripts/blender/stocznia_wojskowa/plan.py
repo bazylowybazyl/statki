@@ -7,9 +7,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import warsztat                                                     # noqa: F401  (ścieżki)
 from miary import *
 
-X0, X1, BG = -14.6, 19.4, 13.35                              # zakres planu: x w poziomie, górna krawędź b
+X0, X1, BG = PLAN
+
 SZ, WY_ = 1920, 1080
 SK = SZ / (X1 - X0)                                         # px na km
 px = lambda x, b: ((x - X0) * SK, (BG - b) * SK)
@@ -26,10 +28,10 @@ def etykieta(d, x, b, tekst, cel=None, r=19, kol=JASNY, kotw='lm', opis=None):
         for i, q in enumerate(opis.split('\n')): d.text((x0 + 8, y0 + r + 7 + i * (r + 1)), q, font=f2, fill=(205, 210, 216, 255))
 
 
-def wymiar(d, a, b, tekst, r=16, kol=(200, 206, 214)):
+def wymiar(d, a, b, tekst, gdzie=.5, r=16, kol=(225, 230, 236)):
     p, q = np.array(px(*a)), np.array(px(*b)); d.line([tuple(p), tuple(q)], fill=(*kol, 255), width=2); u = (q - p) / np.linalg.norm(q - p); n = np.array([-u[1], u[0]]) * 6
     for e in (p, q): d.line([tuple(e - n), tuple(e + n)], fill=(*kol, 255), width=2)
-    f = F(r); w = d.textlength(tekst, font=f); m = (p + q) / 2; d.rounded_rectangle([m[0] - w / 2 - 5, m[1] - r / 2 - 4, m[0] + w / 2 + 5, m[1] + r / 2 + 6], 4, fill=(10, 15, 24, 225)); d.text((m[0] - w / 2, m[1] - r / 2 - 3), tekst, font=f, fill=(*kol, 255))
+    f = F(r); w = d.textlength(tekst, font=f); m = p + (q - p) * gdzie; d.rounded_rectangle([m[0] - w / 2 - 5, m[1] - r / 2 - 4, m[0] + w / 2 + 5, m[1] + r / 2 + 6], 4, fill=(10, 15, 24, 225)); d.text((m[0] - w / 2, m[1] - r / 2 - 3), tekst, font=f, fill=(*kol, 255))
 
 
 def strzalka(d, P, kol, w, grot=16, kresk=None):
@@ -45,18 +47,19 @@ def strzalka(d, P, kol, w, grot=16, kresk=None):
 
 
 def plan(kat):
-    im = Image.open(kat / '_plan.png').convert('RGB'); im = Image.blend(im, Image.new('RGB', im.size, (8, 12, 20)), .22); k = 2; w = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(w); t = droga(); strzalka(d, [tuple(q) for q in t if q[0] < 13.2] + [(13.6, 0.0)], (255, 190, 60, 255), 5, 22); strzalka(d, [(AQUILA['x'] + .9, AQUILA['b']), (-.4, 5.5), (1.6, 6.3), (3.2, 7.2), (4.3, 8.9), (WIELKA_X, 11.0), (WIELKA_X, 12.9)], (*TURK, 235), 4, 18, 14)
+    im = Image.open(kat / '_plan.png').convert('RGB'); im = Image.blend(im, Image.new('RGB', im.size, (8, 12, 20)), .22); k = 2; w = Image.new('RGBA', im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(w); t = droga(); strzalka(d, [tuple(q) for q in t if q[0] < 13.2] + [(13.6, 0.0)], (255, 190, 60, 255), 5, 22); strzalka(d, [tuple(q) for q in droga_kapitalna() if q[0] > AQUILA['x'] + .9 and q[1] < 12.9], (*TURK, 235), 4, 18, 14)
     strzalka(d, [(-1.2, 11.75), (-1.2, 13.0)], (*TURK, 235), 4, 18); p = px(X_GRACZA, B_GRACZA); d.ellipse([p[0] - 12, p[1] - 12, p[0] + 12, p[1] + 12], outline=(255, 190, 60, 255), width=4)
     E = lambda *a, **q: etykieta(d, *a, **q)
-    E(-14.3, 12.75, 'STOCZNIA WOJSKOWA TERRA NOVY', r=30, opis='środek miasta wojskowego, km 41 329 obwodu; plan w skali, u góry kosmos, u dołu Ziemia')
-    E(-9.9, 5.05, 'START GRACZA', (X_GRACZA - .1, B_GRACZA), kol=ZLOTY, r=22, kotw='mm', opis='Velox, gniazdo N1'); E(-9.6, 3.55, 'Pirs patrolowy', (-7.0, 4.7), kotw='mm', opis='5 gniazd, wieża kontroli,\npod spodem hangary myśliwców')
-    E(-11.4, 10.95, 'Zbiorniki paliwa', (-10.6, 9.3), kotw='mm'); E(-4.6, 12.55, 'Pochylnia: Augusta w budowie', (-2.6, 9.0), kotw='mm', opis='5,3 km; wodowanie bokiem, prosto w kosmos'); E(1.9, 12.6, 'Szpony z torami suwnic', (.85, 11.6), kotw='mm')
-    E(8.7, 12.55, 'BRAMA WIELKA', (WIELKA_X + 1.0, 11.4), kotw='mm', kol=TURK, r=22, opis='światło 2,9 × 1,9 km: Aquila i Augusta w kosmos'); E(11.9, 9.1, 'Plac gotowych sekcji', (9.9, 8.5), kotw='mm')
-    E(-4.8, 3.0, 'Magazyny amunicji', (-4.85, 3.95), kotw='mm', opis='za okrągłymi grodziami'); E(-2.1, 2.05, 'Nabrzeże Aquili', (-2.4, 4.6), kotw='mm', opis='1,75 km'); E(.35, 3.0, 'Dok remontowy', (.1, 3.9), kotw='mm', opis='pancernik 0,71 km'); E(3.3, 2.75, 'Warsztat wież', (3.2, 3.95), kotw='mm', opis='kule dział na suwnicach')
-    E(10.3, 4.75, 'BRAMA DO KANAŁU', (BRAMA[0] + .25, BRAMA[1] + .1), kotw='mm', kol=ZLOTY, r=22, opis='światło 860 × 560 m'); E(15.2, 6.3, 'Stacja szybkiej kolei', (STACJA, 4.9), kotw='mm', kol=TURK, r=20); E(17.4, 0.0, 'KANAŁ → port R01', None, kotw='mm', r=20, kol=ZLOTY); E(-11.6, 0.0, 'Kanał (aleja 3 km)', None, kotw='mm', r=18); E(4.4, -2.9, 'Miasto wojskowe (sylwetka, osobny projekt)', None, kotw='mm', r=18)
-    wymiar(d, (POCH_X[0], 6.86), (POCH_X[1], 6.86), 'pochylnia 5,95 km'); wymiar(d, (.95, AQUILA['b'] + .36), (.95, AUGUSTA['b'] - 1.15), '2,05 km wolne'); wymiar(d, (12.6, -KANAL), (12.6, KANAL), '3,08 km'); wymiar(d, (-13.9, WIERZCH_PORTU * 0 + 1.95), (-13.9, LICO), '9,85 km'); wymiar(d, (BASEN_X[0], 9.95), (BASEN_X[1], 9.95), 'basen 13,6 km') if False else None
-    x0, y = 60, SK * (BG + 3.35); y = min(y, WY_ - 34); L = 5 * SK; d.rectangle([x0 - 14, y - 40, x0 + L + 330, y + 26], fill=(10, 15, 24, 215)); [d.rectangle([x0 + i * SK, y - 6, x0 + (i + 1) * SK, y + 4], fill=(240, 236, 226, 255) if i % 2 == 0 else (90, 100, 116, 255)) for i in range(5)]; [d.text((x0 + i * SK, y - 32), f'{i} km' if i else '0', font=F(17), fill=(*JASNY, 255), anchor='ma') for i in (0, 1, 5)]
-    d.line([(x0 + L + 40, y - 18), (x0 + L + 84, y - 18)], fill=(255, 190, 60, 255), width=5); d.text((x0 + L + 94, y - 31), 'droga gracza', font=F(18), fill=(*JASNY, 255)); d.line([(x0 + L + 40, y + 8), (x0 + L + 84, y + 8)], fill=(*TURK, 255), width=4); d.text((x0 + L + 94, y - 5), 'okręty kapitalne', font=F(18), fill=(*JASNY, 255))
+    E(-10.6, 5.35, 'START GRACZA', (X_GRACZA - .1, B_GRACZA), kol=ZLOTY, r=22, kotw='mm', opis='Velox, gniazdo N1'); E(-10.7, 3.75, 'Pirs patrolowy', (-7.0, 4.7), kotw='mm', opis='5 gniazd, wieża kontroli,\npod spodem hangary myśliwców')
+    E(-11.4, 11.0, 'Zbiorniki paliwa', (-10.6, 9.3), kotw='mm'); E(-5.3, 9.55, 'Pochylnia', (-2.2, 8.9), kotw='mm', opis='Augusta w budowie, 5,3 km,\nwodowanie bokiem w kosmos'); E(-5.3, 11.35, 'Szpony z suwnicami', (-3.0, 11.0), kotw='mm')
+    E(15.6, 10.75, 'Wieża obrony', (BATERIE[2] + .5, 11.8), kotw='mm', opis='kula na górze i taka sama na dole')
+    E(9.4, 12.45, 'BRAMA WIELKA', (WIELKA_X + 1.0, 11.4), kotw='mm', kol=TURK, r=22, opis='światło 2,9 × 1,9 km: Aquila i Augusta w kosmos'); E(11.9, 9.1, 'Plac gotowych sekcji', (9.9, 8.5), kotw='mm')
+    E(-4.9, 3.0, 'Magazyny amunicji', (-4.85, 3.95), kotw='mm', opis='za okrągłymi grodziami'); E(-2.1, 1.95, 'Nabrzeże Aquili', (-2.4, 4.6), kotw='mm', opis='1,75 km'); E(.35, 3.0, 'Dok remontowy', (.1, 3.9), kotw='mm', opis='pancernik 0,71 km'); E(3.4, 2.75, 'Warsztat wież', (3.2, 3.95), kotw='mm', opis='kule dział na suwnicach')
+    E(10.4, 7.0, 'BRAMA DO KANAŁU', (BRAMA[0] + .1, BRAMA[1] + .1), kotw='mm', kol=ZLOTY, r=22, opis='światło 860 × 560 m'); E(15.9, 5.9, 'Stacja szybkiej kolei', (STACJA + 1.6, 4.8), kotw='mm', kol=TURK, r=20); E(16.9, .75, 'KANAŁ, do portu R01', None, kotw='mm', r=20, kol=ZLOTY); E(-11.6, 0.0, 'Kanał, aleja 3 km', None, kotw='mm', r=18); E(6.0, -2.55, 'Miasto wojskowe: tylko sylwetka, osobny projekt', None, kotw='mm', r=18)
+    wymiar(d, (POCH_X[0], 6.86), (POCH_X[1], 6.86), 'pochylnia 6,05 km', .30); wymiar(d, (1.6, AQUILA['b'] + .35), (1.6, AUGUSTA['b'] - 1.15), '2,05 km wolne', .80); wymiar(d, (13.4, -KANAL), (13.4, KANAL), '3,08 km', .22); wymiar(d, (-13.9, 1.95), (-13.9, LICO), '9,85 km', .5)
+    y0 = WY_ - 96; d.rectangle([0, y0, SZ, WY_], fill=(9, 13, 21, 238)); d.text((28, y0 + 10), 'STOCZNIA WOJSKOWA TERRA NOVY', font=F(34, True), fill=(*JASNY, 255)); d.text((28, y0 + 56), 'środek miasta wojskowego, km 41 329 obwodu; u góry kosmos, u dołu Ziemia', font=F(19), fill=(178, 186, 198, 255))
+    x0, y = 860, y0 + 58; [d.rectangle([x0 + i * SK, y - 6, x0 + (i + 1) * SK, y + 6], fill=(240, 236, 226, 255) if i % 2 == 0 else (90, 100, 116, 255)) for i in range(5)]; [d.text((x0 + i * SK, y - 34), f'{i} km' if i else '0', font=F(17), fill=(*JASNY, 255), anchor='ma') for i in (0, 1, 5)]
+    for k, (kol, t_) in enumerate((((255, 190, 60), 'droga gracza'), (TURK, 'okręty kapitalne, prosto w kosmos'))): yy = y0 + 30 + k * 34; d.line([(1300, yy), (1350, yy)], fill=(*kol, 255), width=5); d.text((1364, yy - 13), t_, font=F(20), fill=(*JASNY, 255))
     im = Image.alpha_composite(im.convert('RGBA'), w).convert('RGB'); im.save(kat / '6-plan.png'); print(kat / '6-plan.png')
 
 
