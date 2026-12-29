@@ -55,6 +55,27 @@ def wregi(B, od=-330.0):
         B.siec(np.stack(R_, 1), MINIA)
 
 
+def wzdluzniki(B, od=-330.0):
+    """Pasy łączące sąsiednie wręgi po obrysie: razem z nimi tworzą kratę, na której siada poszycie."""
+    P = [W['p'][W['od'][k]:W['od'][k + 1]].astype(float) for k in range(len(W['nr']))]
+    for i in range(len(W['x']) - 1):
+        x0, x1 = float(W['x'][i]), float(W['x'][i + 1]); a, b = [P[k] for k in np.nonzero(W['nr'] == i)[0]], [P[k] for k in np.nonzero(W['nr'] == i + 1)[0]]
+        if x0 < od or x1 > DZIOB + 20 or not a or not b: continue
+        q = np.vstack(b)
+        for L in a:
+            for p in L[::7]:
+                d = np.linalg.norm(q - p, axis=1); j = int(d.argmin())
+                if d[j] < 11: belka(B, do_basenu(x0, *p), do_basenu(x1, *q[j]), 3.0 * J, 2.2 * J, MINIA, (0, .3, 1.0), konce=False)
+
+
+def zapas(B, sc):
+    """Na zachodnim końcu pochylni czekają części: dwie kule dział na stojakach i stos płyt."""
+    z = POCH_Z + .045
+    for x, b, k in ((-2.98, 7.62, .0023), (-2.55, 7.66, .0023), (-2.98, 8.12, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.rama(x, b, z + .05 + r * .95, PI * .75, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.02), (r * 1.5, .012), (r * 1.18, .030), (r * 1.10, .06), (r * .9, .06)], [ZOLTY, ZOLTY, GRANAT_D, STAL_D], 40)
+    for k in range(6): B.pudlo((-2.20, 7.34 + k * .055, z), (-1.86 - .04 * (k % 2), 7.37 + k * .055, z + .20), (PANC_S, MINIA, PANC_S)[k % 3])
+    B.pudlo((-2.24, 7.30, z - .02), (-1.82, 7.70, z + .012), ZOLTY)
+
+
 def poklady(B, od=-300.0):
     """Pokłady i grodzie między wręgami: tyle, ile zdążono ułożyć. Brakujące pola pokazują warstwy w głębi."""
     n = W['ksztalt']; R_ = np.unpackbits(W['raster'], count=int(np.prod(n))).reshape(n).astype(bool); X, y0, z0, o = W['x'], float(W['y0']), float(W['z0']), float(W['oczko']); los = np.random.default_rng(8)
@@ -184,14 +205,18 @@ def wieza_robocza(B, x, zn):
         for x0, w in ((x - .13, .010), (x + .13, .010)): B.pudlo((x0 - w, a, z - .034), (x0 + w, c, z - .008), STAL_D)
         B.pudlo((x - .15, a, z - .008), (x + .15, c, z), GRAFIT_S); B.pudlo((x - .15, koniec - .007, z - .010), (x + .15, koniec + .007, z + .004), ZOLTY); B.pudlo((x - .11, (a + c) / 2 - .01, z - .016), (x + .11, (a + c) / 2 + .01, z - .009), ROBOCZA)
         for q in (x - .148, x + .148): B.rura([(q, a, z + .012), (q, c, z + .012)], .0016, ZOLTY, 6)
-    t = np.array([(0, 0, .24), (0, 0, .32), (0, -zn * .10, .40), (.04, -zn * .34, .41), (.05, -zn * .50, .38)]); C = krzywa(t + [x, b, 0], 18); B.rura(C, np.linspace(.022, .009, 18), ZOLTY, 12); B.rura([C[-1], C[-1] - [0, 0, .12]], .0028, STAL_S, 6); B.pudlo(C[-1] - [.05, .035, .16], C[-1] + [.05, .035, -.115], PANC_S)
+    # żuraw: obrotnica, prosty wysięgnik z przeciwwagą i płyta pancerza na linach w drodze na swoje miejsce
+    zt, Y = .27, np.array([0, -zn * 1.0, 0]); O = np.array([x, b, 0]); walec(B, (x, b, zt - .03), (x, b, zt + .03), .050, STAL_D, 24, .010, .012, ZLOTO_S); B.pudlo((x - .050, b - .055, zt + .03), (x + .050, b + .055, zt + .115), GRANAT_D); B.pudlo((x + .050, b - .030, zt + .05), (x + .056, b + .030, zt + .095), STEROWNIA_S)
+    belka(B, O + [0, 0, zt + .14] - Y * .17, O + [0, 0, zt + .14] + Y * .58, .050, .055, ZOLTY, (0, 0, 1.0), .022, .024); belka(B, O + [0, 0, zt + .115] - Y * .20, O + [0, 0, zt + .115] - Y * .10, .090, .085, GRAFIT_D); s_ = .40 + .10 * np.sin(x * 9); W_ = O + [0, 0, zt + .115] + Y * s_; B.pudlo(W_ - [.022, .022, .014], W_ + [.022, .022, .012], GRAFIT_D)
+    for d in (-.05, .05): B.rura([W_, W_ + [d, 0, -.085]], .0018, STAL_S, 6)
+    B.pudlo(W_ + [-.085, -.050, -.098], W_ + [.085, .050, -.086], PANC_S)
 
 
 def sorted_box(a, b, r): a, b = np.minimum(a, b) - r * .5, np.maximum(a, b) + r * .5; return a, b
 
 
 def zbuduj(sc, det=2):
-    a = Bufor(); loze(a); sc.dodaj('pochylnia', a); a = Bufor(); wregi(a); sc.dodaj('wręgi Augusty', a, 60); a = Bufor(); konstrukcja(a); poklady(a); sc.dodaj('konstrukcja Augusty', a, 60)
+    a = Bufor(); loze(a); sc.dodaj('pochylnia', a); a = Bufor(); wregi(a); wzdluzniki(a); sc.dodaj('wręgi Augusty', a, 60); a = Bufor(); zapas(a, sc); sc.dodaj('części na pochylni', a); a = Bufor(); konstrukcja(a); poklady(a); sc.dodaj('konstrukcja Augusty', a, 60)
     ost = lambda p, r: -200 < p[0] < 590 or p[2] > 95 or r == 'tnwielka'
     sc.okret('augusta', AUGUSTA['x'], AUGUSTA['b'], AUGUSTA['z'], AUGUSTA['kurs'], maska_kadluba, bez_broni=ost)
     LX = float(do_basenu(-290, 0, 0)[0]); sc.okret('augusta', AUGUSTA['x'], AUGUSTA['b'], AUGUSTA['z'] + .20, AUGUSTA['kurs'], maska_ladunku, bron=False)

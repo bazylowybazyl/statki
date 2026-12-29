@@ -51,7 +51,7 @@ def przesmyk(B, sc):
             if not 2.0 < b < 4.45: continue
             n = 19; q = krzywa(np.array([(p + .02, .60), (p - .05, .42), (p - .015, .10), (p - .01, -.20), (p - .06, -.42), (p - .10, -.55), (p - .10, -.62)]), n); C = np.array([g(t, s * w, z) for w, z in q]); T_ = styczne(C); X = np.tile(TB, (n, 1)); V = np.cross(T_, X); V = V * np.sign((V * NB * s).sum(1))[:, None] * -1; B.ksztalt(C, X, V, zaokr([(-.052, -.08), (.052, -.08), (.034, .035), (-.034, .035)], .015, 3)[0], PANC, (PANC, PANC)); W_ = C + V * .0365; B.siec(np.stack([W_ - X * .005, W_ + X * .005], 1), ZLOTA_LINIA)
         for z, r, m in ((-.30, .030, RURA), (-.37, .018, MIEDZ), (.30, .022, RURA)):
-            C = np.array([g(t, s * (p - .012), z) for t in np.linspace(-1.2, 2.0, 24) if 2.05 < (GB + TB * t + NB * s * p)[1] < 4.35]); B.rura(C, r, m, 12)
+            C = np.array([g(t, s * (p - .012), z) for t in np.linspace(-1.2, 2.0, 24) if 2.05 < (GB + TB * t + NB * s * p)[1] < 4.35]); B.rura(C, r, m, 12); [walec(B, q - TB * .03, q + TB * .03, r * 1.45, GRANAT_D, 18) for q in (C[0], C[-1])]
         sc.plama(g(-.55, s * (p - .10), .45), NB * -s * .5 - ZB, .55, .9, .06, (1.0, .80, .56), 2.6); sc.plama(g(.75, s * (p - .10), .45), NB * -s * .5 - ZB, .55, .9, .06, (1.0, .80, .56), 2.6)
     for t0, t1 in ((-.24, .24),): B.siec(np.array([[g(t, n, z) for t, z in ((t0, -.80), (t0, -.555), (t1, -.555), (t1, -.80))] for n in (-p, p)]), GRANAT_D)
 

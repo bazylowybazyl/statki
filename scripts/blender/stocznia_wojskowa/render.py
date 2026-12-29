@@ -23,8 +23,8 @@ def log(*a): print(f'[stocznia {time.time() - T0:6.1f} s]', *a, flush=True)
 
 
 class Miejsce(MiejsceBudowy):
-    """Ta sama kolejka co scena ringu, tylko scena stoczni jest mniejsza (zmierzone 2,5 GB w pamięci i 5,4 GB zadeklarowane), więc prosi o mniej (rezerwa na rosnącą grę zostaje)."""
-    def _pamiec(self): super()._pamiec(fiz=2.8, razem=6.0)
+    """Ta sama kolejka co scena ringu, tylko scena stoczni jest mniejsza (zmierzone 2,6 GB w pamięci i 6,4 GB zadeklarowane), więc prosi o mniej (rezerwa na rosnącą grę zostaje)."""
+    def _pamiec(self): super()._pamiec(fiz=2.8, razem=6.5)
 
 
 def szczyt():

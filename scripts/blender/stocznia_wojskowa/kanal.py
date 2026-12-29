@@ -33,7 +33,8 @@ def dalej(B, sc, zasieg):
     """Port poza stocznią: kadłub z projektu ringu i pasy, ramy, baszty z gry."""
     from miary import S0
     for a, c in ((-zasieg, Y0), (Y1, zasieg)):
-        b = port.kadlub(np.linspace(a, c, 80)); sc.dodaj('port za stocznią', b); k0, k1 = int(np.ceil(a / KROK)), int(np.floor(c / KROK))
+        b = port.kadlub(np.linspace(a, c, 80)); b.F[4], b.M[4] = b.F[4][:0], b.M[4][:0]                     # bez ciepłej linii na środku pokładu: przy stoczni złota linia znaczy drogę
+        sc.dodaj('port za stocznią', b); k0, k1 = int(np.ceil(a / KROK)), int(np.floor(c / KROK))
         for k in range(k0, k1):
             x = (k + .5) * KROK; M = np.eye(4); M[:3, :3] *= .001
             for q in (-.25, .25): M[:3, 3] = (x + q * KROK, 11.8, 0); sc.z_gry('pas-szeroki', M.copy())
@@ -55,14 +56,6 @@ def stacja(sc):
     import brama
     brama.napis(sc, 'SZYBKA KOLEJ', (STACJA, 4.12, -.30), (1, 0, 0), (0, 0, 1), .16, ZLOTA_LINIA, .004)
     for dx, n in ((-1.3, 'statek-150'), (.4, 'statek-96'), (1.7, 'statek-220')): M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (STACJA + dx, 3.0, WIERZCH_PORTU + .07); sc.z_gry(n, M)
-
-
-def parkingi(sc):
-    """Postój małych statków z gry na pokładzie za stacją i przed stocznią, co trzecie miejsce zajęte."""
-    los = np.random.default_rng(3)
-    for x in np.concatenate([np.arange(14.6, 40, .954), np.arange(-40, -14.2, .954)]):
-        M = np.eye(4); M[:3, :3] *= .001; M[:3, 3] = (x, 0, 0); sc.z_gry('parking-m', M.copy())
-        for _ in range(2): n = ('statek-96', 'statek-150', 'statek-220')[los.integers(3)]; k = los.choice([-1.0, 1.0]); Q = np.eye(4); Q[:3, :3] = np.diag([k, k, 1.0]) * .001; Q[:3, 3] = (x + los.uniform(-.35, .35), los.choice([6.42, 7.02]), WIERZCH_PORTU + .045); sc.z_gry(n, Q)
 
 
 def ruch(sc, x0, x1, ile=26):
@@ -104,8 +97,8 @@ def zaplecze(B, sc):
         B.pudlo((x - .14, 8.05, WIERZCH_PORTU), (x + .14, 8.75, WIERZCH_PORTU + .05), ZOLTY)
     # opaski krawędzi basenu na obu końcach
     for x, zn, b0 in ((-7.62, 1, 6.75), (7.80, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
-    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU), (x, e_, WIERZCH_PORTU)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
+    for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
 
 
 def zbuduj(sc, det=2, zasieg=60, od=Y0, do=30.0):
-    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); stacja(sc); parkingi(sc); ruch(sc, -4, 34); B = Bufor(); miasto(B, -16, 44); sc.dodaj('sylwetka miasta', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)
+    B = Bufor(); koryto(B, Y0, Y1); sc.dodaj('koryto kanału', B); B = Bufor(); sciany(B, sc, od, do); sc.dodaj('ściany kanału', B); dalej(None, sc, zasieg); stacja(sc); ruch(sc, -4, 34); B = Bufor(); miasto(B, -16, 44); sc.dodaj('sylwetka miasta', B); B = Bufor(); zaplecze(B, sc); sc.dodaj('zaplecze', B)

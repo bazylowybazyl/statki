@@ -20,7 +20,7 @@ const PLIKI = {
   tnGlowna: W3 + 'tnGlowna.glb', tnBateria: W3 + 'tnBateria.glb', tnDzialko: W3 + 'tnDzialko.glb',
   'baszta-rog': TN + 'wieze21/baszta-rog.glb', 'kula-wielka': TN + 'wieze21/kula-wielka.glb', 'jarzmo-wielkie': TN + 'wieze21/jarzmo-wielkie.glb', 'kula-srednia': TN + 'wieze21/kula-srednia.glb', dzialko: TN + 'wieze21/dzialko.glb',
   'pas-szeroki': TN + 'wieze21/pas-szeroki.glb', rama: TN + 'wieze21/rama.glb', gzyms: TN + 'wieze21/gzyms.glb',
-  hala: TN + 'lewa21/hala.glb', 'hala-czolo': TN + 'lewa21/hala-czolo.glb', 'parking-m': TN + 'lewa21/parking-m.glb', 'statek-38': TN + 'lewa21/statek-38.glb', 'statek-62': TN + 'lewa21/statek-62.glb', 'statek-96': TN + 'lewa21/statek-96.glb', 'statek-150': TN + 'lewa21/statek-150.glb', 'statek-220': TN + 'lewa21/statek-220.glb',
+  hala: TN + 'lewa21/hala.glb', 'hala-czolo': TN + 'lewa21/hala-czolo.glb', 'statek-38': TN + 'lewa21/statek-38.glb', 'statek-62': TN + 'lewa21/statek-62.glb', 'statek-96': TN + 'lewa21/statek-96.glb', 'statek-150': TN + 'lewa21/statek-150.glb', 'statek-220': TN + 'lewa21/statek-220.glb',
   szyna: TN + 'tor21/wiraz-szyna.glb', kil: TN + 'tor21/wiraz-kil.glb', 'platforma-fregata': TN + 'tor21/platforma-fregata.glb',
   dok21: TN + 'dok21/dok21.glb'
 };

@@ -28,10 +28,10 @@ def posadzka(nazwa, barwa, bok, linie=True):
     return R._bsdf(m, g, k, g.mix(.34, .62, t2), .35, .45)
 
 
-def sterownia(nazwa, pole, pietro):
-    """Pas sterowni: jeden ciągły rząd szyb pod okapem, ciepłe światło z wnętrza w większości pól."""
-    m, g = R._nowy(nazwa); uv = R._uv(g); u, v = uv.x, uv.y; sz = 1 - g.pas(u, pole, pole * .10); rz = g.pas(v, pietro, pietro * .62); los = g.hash(g.floor(u / pole), g.floor(v / pietro), 3.0); em = g.vec(1.0, .66, .36) * (sz * rz * (.30 + .75 * g.step(.30, los)))
-    return R._bsdf(m, g, g.mix((.035, .045, .060), (.10, .12, .15), 1 - rz), .22, .4, .6, em, 1.0)
+def sterownia(nazwa, pole):
+    """Pas sterowni: jedna ciągła szyba pod okapem, cienkie słupki, wnętrze raz jaśniejsze, raz przygaszone. Bez rzędów osobnych okienek."""
+    m, g = R._nowy(nazwa); uv = R._uv(g); u = uv.x; slup = g.pas(u, pole, pole * .07); los = g.hash(g.floor(u / (pole * 3)), 2.0, 3.0); em = g.vec(1.0, .68, .38) * ((1 - slup) * g.mix(.30, .85, los))
+    return R._bsdf(m, g, (.03, .04, .055), .18, .3, .6, em, 1.0)
 
 
 def sciana(nazwa, k):
@@ -54,7 +54,7 @@ def zestaw():
     m, g = R._nowy('grunt'); uv = R._uv(g); s, t = R._plyty(g, uv.x, uv.y, .08, .03, .0); Z[MINIA] = R._bsdf(m, g, g.vec(.33, .125, .062) * (1 + (t - .5) * .35), .55, .15, .35)          # podkład antykorozyjny na świeżej stali
     m, g = R._nowy('żółty roboczy'); uv = R._uv(g); s, t = R._plyty(g, uv.x, uv.y, .16, .05, .002); Z[ZOLTY] = R._bsdf(m, g, g.vec(.78, .40, .045) * (1 + (t - .5) * .22) * (1 - s * .4), .42, .15, .4)
     m, g = R._nowy('żółty mały'); uv = R._uv(g); pas = g.step(.5, g.fract((uv.x + uv.y) / .0012)); Z[ZOLTY_M] = R._bsdf(m, g, g.mix((.78, .42, .05), (.02, .022, .026), pas), .45, .1, .4)
-    Z[SCIANA] = sciana('ściana wnęki', 1.0); Z[STEROWNIA] = sterownia('sterownia', .030, .034); Z[STEROWNIA_S] = sterownia('sterownia bliska', .0060, .0052)
+    Z[SCIANA] = sciana('ściana wnęki', 1.0); Z[STEROWNIA] = sterownia('sterownia', .055); Z[STEROWNIA_S] = sterownia('sterownia bliska', .012)
     Z[ROBOCZA] = R.swiecace('lampa robocza', (.92, .95, 1.0), 9.0); Z[BIALA_SLABA] = R.swiecace('listwa robocza', (1.0, .90, .74), 2.2); Z[LUK] = R.swiecace('łuk spawalniczy', (.55, .78, 1.0), 260.0); Z[CZERWONA] = R.swiecace('czerwona', (1.0, .035, .012), 7.0); Z[ZIELONA] = R.swiecace('zielona', (.03, 1.0, .20), 5.0)
     Z[ZLOTA_LINIA] = R.swiecace('złota linia', (1.0, .58, .17), 3.0); Z[TURKUS_LINIA] = R.swiecace('turkusowa linia', (.10, .74, .86), 1.8)
     m, g = R._nowy('miasto w głębi'); uv = R._uv(g); s, t = R._plyty(g, uv.x, uv.y, .12, .05, .003); los = g.hash(g.floor(uv.x / .05), g.floor(uv.y / .020), 4.0); rz = g.hash(0.0, g.floor(uv.y / .020), 8.0) * g.pas(uv.y, .020, .008); Z[ZIEMIA_MIASTO] = R._bsdf(m, g, g.vec(.36, .345, .32) * (1 + (t - .5) * .3) * (1 - s * .5), .5, .1, .4, g.vec(1.0, .66, .36) * (g.step(.45, los) * g.step(.90, rz) * .8), 1.0)

@@ -78,6 +78,23 @@ def sciana(B, zn, otwarta, pelna=True):
             P = np.array([[(u + a, zn * (w0 - .0005), D1 + .004), (u + a, zn * (w0 - .003), D1 + .030), (u + a, zn * (w0 - .001), D1 + .050)] for a in (.004, .043)]); B.siec(P, GRANAT_S, odwroc=zn < 0); q((u - .004, w0 - .008, D1), (u + .004, w0 + .002, D1 + .062), PANC_S); q((u - .0008, w0 - .0086, D1 + .010), (u + .0008, w0 - .008, D1 + .050), BIALA_SLABA)
 
 
+def magazynek(B, zn):
+    """Ściana nad górną galerią gniazda gracza: podręczny magazyn rakiet, pompy chłodziwa i tablice przyłączy, w każdym polu coś innego."""
+    w0 = GN_SZER / 2; q = lambda a, b, m: B.pudlo((a[0], min(zn * a[1], zn * b[1]), a[2]), (b[0], max(zn * a[1], zn * b[1]), b[2]), m)
+    for i, u in enumerate(np.arange(-.596, .0, .047)):
+        t = i % 3; a = w0 - .003
+        if t == 0:                                                                                       # rakiety leżą w kołyskach, pięć warstw
+            for k in range(5):
+                z = D1 + .010 + k * .0085; walec(B, (u + .008, zn * (a - .0045), z), (u + .039, zn * (a - .0045), z), .0032, PANC_M, 16, .0004, .0020, GRANAT_M); walec(B, (u + .0385, zn * (a - .0045), z), (u + .0405, zn * (a - .0045), z), .0026, CZERWONA if k == 2 else ZLOTO_S, 16, r1=.0012)
+            for x in (u + .012, u + .034): q((x - .0012, a - .009, D1), (x + .0012, a, D1 + .050), ZOLTY)
+        elif t == 1:                                                                                     # pompa: dwa cylindry, kolektor, zawory
+            for x in (u + .015, u + .031): walec(B, (x, zn * (a - .006), D1 + .002), (x, zn * (a - .006), D1 + .040), .0052, STAL_M, 22, .0007, .0022, ZLOTO_S); B.rura([[x, zn * (a - .006), D1 + .040], [x, zn * (a - .006), D1 + .047], [u + .043, zn * (a - .004), D1 + .047]], .0014, MIEDZ_S, 8)
+            q((u + .007, a - .012, D1), (u + .039, a, D1 + .004), GRAFIT_M); q((u + .0215, a - .0075, D1 + .021), (u + .0245, a - .0068, D1 + .0225), ZIELONA)
+        else:                                                                                            # tablica przyłączy pod okapem z lampą
+            q((u + .008, a - .004, D1 + .006), (u + .039, a, D1 + .044), GRAFIT_M); q((u + .007, a - .010, D1 + .045), (u + .040, a, D1 + .048), PANC_M); q((u + .010, a - .0085, D1 + .0444), (u + .037, a - .0060, D1 + .0452), ROBOCZA)
+            for k in range(6): c = np.array([u + .0125 + (k % 3) * .0105, zn * (a - .004), D1 + .016 + (k // 3) * .015]); walec(B, c, c - [0, zn * .0022, 0], .0036, (ZLOTO_S, STAL_M, MIEDZ_S)[k % 3], 18); walec(B, c, c - [0, zn * .0030, 0], .0020, GUMA, 14)
+
+
 def posadzka(B):
     """Dno gniazda: rynna z miękkimi pachwinami, w osi złota linia, po bokach turkusowe, przy wylocie rozchyla się w wargę."""
     U = np.concatenate([np.linspace(-.60, -.02, 14), np.linspace(-.01, .085, 14)]); R_ = []
@@ -158,13 +175,13 @@ def obsluga_gracza(sc):
         for z in (zs, .076):
             for k in range(6): X, Y, Z = sprzet.osie((0, -zn, 0)); sprzet.kosc(sc, 'szyna', g(-.26 + k * L, zn * (sz if z == zs else GN_SZER / 2 - .002), z), X, Y, Z, K)
         for dx in (-.040, .047): y, lo, hi = brzeg_burty('velox', dx); sprzet.uchwyt(sc, g(dx, zn * sz, zs), (0, -zn, 0), sz - y, lo, hi, K, Kh)
-        sprzet.ramie(sc, g(.112 if zn > 0 else .020, zn * (GN_SZER / 2 - .002), .076), (0, -zn, 0), g(.088 if zn > 0 else -.006, zn * .058, .052), (0, 0, 1.0), K, .16, 7.0, 'palnik')
+        if zn < 0: sprzet.ramie(sc, g(.020, zn * (GN_SZER / 2 - .002), .076), (0, -zn, 0), g(-.004, zn * .066, .050), (0, 0, 1.0), K, .16, 5.0, 'palnik')           # od strony Słońca zostaje czysty widok na pochylnię
     B = Bufor()
     y, lo, hi = brzeg_burty('velox', -.066); cel = g(-.066, -(y - .001), (lo + hi) / 2 + .001); q, os, C3 = sprzet.ramie(sc, g(-.100, -sz, zs), (0, 1.0, 0), cel, (0, -1.0, .10), K, .12, 14.0, 'zlacze')      # paliwo
     s = q + os * .017 * .12 + C3 * .058 * .12; sprzet.waz(B, [s, s + [-.010, -.006, .016], g(-.112, -.098, .006), g(-.122, -.128, -.020), g(-.124, -.152, -.026)], .0024, GUMA, 9); sprzet.waz(B, [s + [.002, 0, 0], s + [-.004, -.010, .012], g(-.104, -.100, -.001), g(-.113, -.128, -.024), g(-.115, -.152, -.030)], .0014, MIEDZ_S, 7)
     # zasilanie z szyny pod łukami: wózek z boku osi, żeby nie zasłaniał wylotu, i trzy przewody do gniazda w grzbiecie
     z = .112 + .10 * (1 - (.060 / .184) ** 2.35) - .016; B.pudlo(g(-.052, -.074, z - .013), g(-.024, -.046, z - .005), GRANAT_M); B.pudlo(g(-.047, -.069, z - .028), g(-.029, -.051, z - .013), PANC_M); walec(B, g(-.038, -.060, z - .028), g(-.038, -.060, z - .044), .0045, PANC_M, 20, .0009, .002, ZLOTO_S); walec(B, g(-.038, -.004, .044), g(-.038, -.002, .034), .0046, PANC_M, 24, .0010, .0020, ZLOTO_S)
-    for k in (-1, 0, 1): sprzet.waz(B, [g(-.038 + k * .0028, -.060, z - .042), g(-.039 + k * .0040, -.057, z - .085), g(-.038 + k * .0036, -.030, .062), g(-.038 + k * .0022, -.006, .044)], .0011, GUMA, 5 if k == 0 else 0, 8, 30)
+    for k in (-1, 0, 1): sprzet.waz(B, [g(-.038 + k * .0028, -.060, z - .042), g(-.039 + k * .0040, -.057, z - .085), g(-.038 + k * .0036, -.030, .062), g(-.038 + k * .0022, -.006, .044)], .0006, GUMA, 0, 8, 30)
     # trap: kryty, przesuwny, od galerii górnej do włazu na burcie
     y, lo, hi = brzeg_burty('velox', .012); A, E = g(.016, GAL - .002, D1 + .0002), g(.012, y - .0015, hi + .0005); T_ = norm(E - A); U = norm(np.cross((0, 0, 1.0), T_)); V = np.cross(T_, U); d = np.linalg.norm(E - A)
     for t0, t1, k in ((-.02, .42, 1.0), (.36, .74, .88), (.68, 1.0, .77)):
@@ -176,6 +193,12 @@ def obsluga_gracza(sc):
     for k in range(5): walec(B, g(.040 + k * .0042, -.076, D0 + .022), g(.040 + k * .0042, -.062, D0 + .022), .0016, PANC_M, 14, .0002, .0012, GRANAT_M)
     B.pudlo(g(.036, -.118, D0 + .015), g(.062, -.058, D0 + .0195), ZOLTY); belka(B, g(.049, -.150, D0 + .004), g(.049, -.100, D0 + .015), .010, .008, STAL_M)
     sc.dodaj('obsługa gniazda gracza', B, 40)
+
+
+def znaki(sc):
+    """Numer gniazda na posadzce przed dziobem i na ścianie."""
+    import brama
+    brama.napis(sc, 'N1', (X_GRACZA + .128, B_GRACZA + .030, GN_DNO + .0006), (0, -1, 0), (1, 0, 0), .040, ZOLTY, .0002); brama.napis(sc, 'GNIAZDO N1', (WYLOT - .24, B_GRACZA - GN_SZER / 2 + .0085, D1 + .066), (1, 0, 0), (0, 0, 1), .012, PANC_M, .0008)
 
 
 def zycie(sc):
@@ -197,12 +220,13 @@ def zbuduj(sc, det=2, gracz=True):
     n = ILE_GNIAZD
     for i in range(n):
         wn = i == 0; pelna = det == 2 and wn
-        a = Bufor(); sciana(a, 1, wn, pelna); sciana(a, -1, False, pelna); posadzka(a)
+        a = Bufor(); sciana(a, 1, wn, pelna); sciana(a, -1, False, pelna); posadzka(a); magazynek(a, -1) if pelna else None
         for u in (-.335, -.225, -.115, -.005): luk(a, u)
         szyny_luku(a); czolo(a, i); a.przesun(lambda p, i=i: p + [WYLOT, B_GNIAZD[i], 0]); sc.dodaj(f'gniazdo N{i + 1}', a)
         sc.postaw('palec', lambda: palec(False), _w_gniezdzie(sc, i, 0, -POL))
     sc.postaw('palec otwarty', lambda: palec(True), _w_gniezdzie(sc, 0, 0, POL)); a = Bufor(); kaptur(a); wieza_kontroli(a, -7.02, 5.02); sc.dodaj('kaptur pirsu', a)
     if gracz: sc.okret('velox', X_GRACZA, B_GRACZA, 0, 0, silniki=.02); obsluga_gracza(sc); zycie(sc)
+    znaki(sc)
     for i in range(n):                                                                                             # myśliwce na progach hangarów pod gniazdami
         for k, w in enumerate((-.145, 0, .145)):
             for u, dw in ((-.012, -.020), (-.040, .020))[:1 + (i + k) % 2]: sc.siatka(okrety.czesc_glb('mysliwiec', False), okrety.rama(WYLOT + u, B_GNIAZD[i] + w + dw, -.435 - .034, 0, .001))
