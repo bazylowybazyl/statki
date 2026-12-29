@@ -12,27 +12,35 @@ import { MNOZNIK_RUCHU } from '../../dema/budowa-miasta/ruchTn.js';
 export const KATALOG = KATALOG_TN2.slice(1);
 /** Tafle z rysunkiem w UV modułu (okna, drzwi, ekrany, szyldy, witryny, szkło hali): uproszczenie zostawia je w spokoju. */
 const TAFLE = new Set([4, 5, 13, 16, 17, 22, 23, 28, 31]);
+/** Drobne, a widoczne z daleka: złote listwy między piętrami, lampki na ścianach, neony i lampy ostrzegawcze. Upraszczają się z błędem mniejszym `DRABINA.delikatne` razy. */
+const DELIKATNE = new Set([3, 11, 18, 19, 20, 21, 26]);
 
 /**
  * Czym jest powierzchnia z bardzo daleka: [r, g, b, zacienienie, okno]. Okno ma barwę zero i 1 na końcu, więc średnia daje osobno barwę samej ściany (rgb / (1 − okno))
  * i udział okien. Barwę szyby i rzędy okien rysuje shader (`materialTn`, „BRYŁA DALEKA”).
  */
-const OKNA = new Set([4, 5, 14, 22, 23, 28, 31]);
+const OKNA = new Set([4, 5, 14, 22, 23, 28]);
+/** Średnia barwa tafli z daleka, liniowo: to, co na niej rysuje `materialTn` (szkło, zasłony, rolety, rama; w biurze i na piętrach sklepów widać brązowe wnętrze). */
+const TAFLA = { 4: [0.092, 0.150, 0.155], 5: [0.11, 0.15, 0.16], 14: [0.12, 0.33, 0.36], 22: [0.105, 0.078, 0.056], 23: [0.100, 0.074, 0.054], 28: [0.20, 0.33, 0.36] };
+/** Rzeczy, które świecą albo pokazują obraz: w wierzchołku mają biel, a barwę daje im shader (`HANDEL_TN.barwy`, cykl ekranów). */
+const REKLAMY = { 16: [0.74, 0.30, 0.42], 18: [0.12, 0.60, 0.85], 19: [0.85, 0.12, 0.50], 20: [0.85, 0.28, 0.16], 21: [0.85, 0.46, 0.12] };
 export const SREDNICH = 5;
-const srednieTn = (n, rola, barwa) => { const s = new Float32Array(n * SREDNICH); for (let i = 0; i < n; i++) { const b = barwa(i); s.set(OKNA.has(Math.floor(rola(i) + 0.01) % 32) ? [0, 0, 0, b[3], 1] : [2 * b[0], 2 * b[1], 2 * b[2], b[3], 0], i * SREDNICH); } return s; };
+const srednieTn = (n, rola, barwa) => { const s = new Float32Array(n * SREDNICH); for (let i = 0; i < n; i++) { const b = barwa(i), r = Math.floor(rola(i) + 0.01) % 32, q = REKLAMY[r]; s.set(OKNA.has(r) ? [0, 0, 0, b[3], 1] : q ? [...q, 1, 0] : [2 * b[0], 2 * b[1], 2 * b[2], b[3], 0], i * SREDNICH); } return s; };
 
-/** Rzędy okien domu: { pietro — odstęp rzędów [m], z0 — dół pierwszego rzędu, okno — jaką część piętra zajmuje tafla }. Z pionowych tafli modelu. */
+/** Rzędy okien domu: { pietro — odstęp rzędów [m], z0 — dół pierwszego rzędu, okno — jaką część piętra zajmuje tafla, szyba — jej średnia barwa }. Z pionowych tafli modelu. */
 function pietra(pol, indeks, rola) {
-  const L = []; let pole = 0;
+  const L = [], tafla = [0, 0, 0]; let pole = 0, wszystkie = 0;
   for (let t = 0; t < indeks.length; t += 3) {
-    if (!OKNA.has(Math.floor(rola(indeks[t]) + 0.01) % 32)) continue; const v = [0, 1, 2].map((k) => 3 * indeks[t + k]), z = v.map((q) => pol[q + 2]), lo = Math.min(...z), hi = Math.max(...z); if (hi - lo < 0.8 || hi - lo > 4.5) continue;
+    const r = Math.floor(rola(indeks[t]) + 0.01) % 32; if (!OKNA.has(r)) continue; const v = [0, 1, 2].map((k) => 3 * indeks[t + k]), z = v.map((q) => pol[q + 2]), lo = Math.min(...z), hi = Math.max(...z);
+    const e = [0, 1].map((j) => [0, 1, 2].map((k) => pol[v[j + 1] + k] - pol[v[0] + k])), p = Math.sqrt((e[0][1] * e[1][2] - e[0][2] * e[1][1]) ** 2 + (e[0][2] * e[1][0] - e[0][0] * e[1][2]) ** 2 + (e[0][0] * e[1][1] - e[0][1] * e[1][0]) ** 2); wszystkie += p; for (let k = 0; k < 3; k++) tafla[k] += p * TAFLA[r][k]; if (hi - lo < 0.8 || hi - lo > 4.5) continue;
     const x = v.map((q) => pol[q]), y = v.map((q) => pol[q + 1]), szer = Math.sqrt((Math.max(...x) - Math.min(...x)) ** 2 + (Math.max(...y) - Math.min(...y)) ** 2), w = szer * (hi - lo); L.push([(lo + hi) / 2, hi - lo, w]); pole += w;
   }
-  if (L.length < 8) return { pietro: 3.4, z0: 0.9, okno: 0.55 };
+  const szyba = wszystkie ? tafla.map((x) => +(x / wszystkie).toFixed(4)) : TAFLA[4];
+  if (L.length < 8) return { pietro: 3.4, z0: 0.9, okno: 0.55, szyba };
   // Okres, w którym środki okien trafiają na siebie najlepiej (długość sumy wskazówek zegara o obiegu `P`).
   let naj = 0, pietro = 3.4, faza = 0; for (let P = 2.7; P <= 5.2; P += 0.025) { let c = 0, s = 0; for (const [z, , w] of L) { c += w * Math.cos(2 * Math.PI * z / P); s += w * Math.sin(2 * Math.PI * z / P); } const r = Math.sqrt(c * c + s * s) / pole; if (r > naj) { naj = r; pietro = P; faza = Math.atan2(s, c) / (2 * Math.PI) * P; } }
   L.sort((p, q) => p[1] - q[1]); let suma = 0, wys = L[0][1]; for (const [, h, w] of L) { suma += w; wys = h; if (suma > pole / 2) break; }
-  return { pietro: +pietro.toFixed(3), z0: +((faza - wys / 2) % pietro).toFixed(3), okno: +Math.min(0.92, wys / pietro).toFixed(2), zgodnosc: +naj.toFixed(2) };
+  return { pietro: +pietro.toFixed(3), z0: +((faza - wys / 2) % pietro).toFixed(3), okno: +Math.min(0.92, wys / pietro).toFixed(2), szyba, zgodnosc: +naj.toFixed(2) };
 }
 
 export function modele(repo) {
@@ -41,7 +49,8 @@ export function modele(repo) {
   return [...nazwy].filter((n) => jest.has(`${n}.glb`) && jest.has(`${n}.json`)).map((n) => { const r = JSON.parse(readFileSync(join(kat, `${n}.json`))), b = r.blisko?.plik; return { nazwa: n, kat, pliki: [join(kat, `${n}.glb`), ...(b && jest.has(b) ? [join(kat, b)] : [])], raport: r }; });
 }
 
-const zrodlo = (nazwa, pol, nor, indeks, rola, od, do_, barwa = null) => { const n = pol.length / 3, stale = new Uint8Array(n), ruchome = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = rola(i); if (TAFLE.has(Math.floor(r + 0.01) % 32)) stale[i] = 1; if (r >= MNOZNIK_RUCHU) ruchome[i] = 1; } return { nazwa, pol, nor, indeks: Uint32Array.from(indeks), stale, ruchome, od, do_, srednia: barwa && srednieTn(n, rola, barwa), srednich: SREDNICH, opisDalekiej: barwa && pietra(pol, indeks, rola) }; };
+const zrodlo = (nazwa, pol, nor, indeks, rola, od, do_, barwa = null) => { const n = pol.length / 3, stale = new Uint8Array(n), ruchome = new Uint8Array(n), delikatne = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = rola(i); if (TAFLE.has(Math.floor(r + 0.01) % 32)) stale[i] = 1; if (r >= MNOZNIK_RUCHU) ruchome[i] = 1; if (DELIKATNE.has(Math.floor(r + 0.01) % 32)) delikatne[i] = 1; }
+  return { nazwa, pol, nor, indeks: Uint32Array.from(indeks), stale, ruchome, delikatne, od, do_, srednia: barwa && srednieTn(n, rola, barwa), srednich: SREDNICH, opisDalekiej: barwa && pietra(pol, indeks, rola) }; };
 
 export async function wczytaj({ nazwa, pliki, raport }) {
   const b = readFileSync(pliki[0]), gltf = await new Promise((ok, zle) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', ok, zle)); gltf.scene.updateMatrixWorld(true);

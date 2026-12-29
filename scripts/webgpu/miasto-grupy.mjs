@@ -1,7 +1,7 @@
 // Ile czasu karty kosztują TRÓJKĄTY domów city buildera wobec pikseli i ile zdejmują grupy trójkątów. Jedna strona, stojący kadr, warianty na zmianę:
 //   pełny / same wierzchołki (nożyczki 1 × 1 px) / bez domów / same wierzchołki bez domów / domy dalekie (`lod1`).
 // node scripts/webgpu/miasto-grupy.mjs [--kadry ulica,dzielnica,miasto,panorama] [--rozm 2560x1440] [--rund 3] [--klatek 40] [--pora dzien] [--out .tmp/miasto-grupy]
-// Biurowce to zestaw Terra Novy, żeby całe miasto szło jedną drogą (`--biura dawne` — neonowe, spoza puli). Miasto: `--miasto <plik>` z `scripts/miasto-probne.mjs`. Pomiar przy `obok` > 0 (inny Chrome na karcie) powtórz.
+// Biurowce to zestaw Terra Novy, żeby całe miasto szło jedną drogą (`--biura dawne` — neonowe, spoza puli). Miasto: `--miasto <plik>` z `scripts/miasto-probne.mjs`. Czas to 10% najkrótszych klatek (mediany osobno w raporcie), bo karta bywa dzielona z grą użytkownika. Pomiar przy `obok` > 0 (inny Chrome na karcie) powtórz.
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KATALOG_KOLEJKI } from '../../dema/kolejka-chrome.js';
@@ -10,7 +10,7 @@ import { attachLogs, evaluate, parseArgs, repo, screenshotPng, startChrome, star
 
 const args = parseArgs(), out = join(repo, args.out || '.tmp/miasto-grupy'), [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
 const RUND = Number(args.rund || 3), KLATEK = Number(args.klatek || 40);
-const WARIANTY = String(args.warianty || 'pelny,grupy,wierz,grupy wierz,bez,pelny cień,grupy cień');
+const WARIANTY = String(args.warianty || 'pelny,grupy,grupy jeden,wierz,grupy wierz,bez,pelny cień,grupy cień');
 mkdirSync(out, { recursive: true });
 
 const KADRY = {
@@ -47,7 +47,7 @@ try {
   console.log('miasto', JSON.stringify(raport.miasto), ((Date.now() - tW) / 1000).toFixed(1), 's');
   // „cień”: mapa cienia odświeżana co klatkę, jak przy ruchu kamery.
   await js(`let slonce = null; w.scena.traverse((o) => { if (o.isDirectionalLight && o.castShadow) slonce = o; }); const p = () => { if (window.__cien && slonce) slonce.shadow.needsUpdate = true; requestAnimationFrame(p); }; p(); return !!slonce;`);
-  await js(`window.__war = async (v) => { window.__cien = v.includes('cień'); if (window.__maGrupy) await b.grupy(v.includes('grupy')); const g = w.budynki.grupa, sc = v.includes('wierz'); g.visible = !v.includes('bez'); b.wymusPoziom(v.includes('daleko') ? 'skorupa' : null); w.renderer.setScissorTest(sc); sc ? w.scenePass.setScissor(0, 0, 1, 1) : w.scenePass.setScissor(null); return true; };`);
+  await js(`window.__war = async (v) => { window.__cien = v.includes('cień'); if (window.__maGrupy) { await b.grupy(v.includes('grupy')); b.glebiaGrup(!v.includes('jeden')); } const g = w.budynki.grupa, sc = v.includes('wierz'); g.visible = !v.includes('bez'); b.wymusPoziom(v.includes('daleko') ? 'skorupa' : null); w.renderer.setScissorTest(sc); sc ? w.scenePass.setScissor(0, 0, 1, 1) : w.scenePass.setScissor(null); return true; };`);
   for (const nazwa of String(args.kadry || 'ulica,blisko,dzielnica,miasto,panorama').split(',')) {
     await js(`b.setView(${JSON.stringify({ kamera: 'swobodna', pora: args.pora || 'dzien', ...KADRY[nazwa] })}); await b.runFrames(30);`);
     // modele „tuż przy” wczytują się po jednym: czekaj, aż przestaną przychodzić
@@ -66,7 +66,7 @@ try {
       R.obok.push(obok());
       for (const v of WARIANTY.split(',')) {
         const g = await js(`await window.__war(${JSON.stringify(v)}); await b.runFrames(8); b.gpuOdNowa(); const t0 = performance.now(); await b.runFrames(${KLATEK}); const q = b.stats(); return { ...q.gpu, cpu: q.klatka.renderCpuMs, klatka: (performance.now() - t0) / ${KLATEK} };`);
-        (R.czasy[v] ??= []).push(g.p50); (R.cpu ??= {}); (R.cpu[v] ??= []).push([+g.cpu.toFixed(1), +g.klatka.toFixed(1)]);
+        (R.czasy[v] ??= []).push(g.p10); ((R.mediany ??= {})[v] ??= []).push(g.p50); (R.cpu ??= {}); (R.cpu[v] ??= []).push([+g.cpu.toFixed(1), +g.klatka.toFixed(1)]);
       }
     }
     if (args.sprawdz) for (const v of String(args.sprawdz).split(',')) { await js(`await window.__war(${JSON.stringify(v)}); await b.runFrames(6);`); await screenshotPng(cdp, join(out, `${nazwa}-${v.replace(' ', '-')}.png`)); }

@@ -7,6 +7,7 @@ import { abs, bitcast, cos, float, max, sin, uint, varying, vec2, vec3, vec4 } f
 import { utworzGrupy } from '../../src/3d/odsiew/grupy.js';
 import { czytajGrupy } from '../../src/3d/odsiew/plikGrup.js';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
+import { niezmiennaPozycja } from '../../src/3d/okretySzkielet/glebiaKadluba.js';
 import { wygnijKarta } from '../budynki-miasta/giecieKarty.js';
 import { KATALOG_TN2 } from './budowleTn.js';
 import { materialTn } from './materialTn.js';
@@ -31,13 +32,13 @@ function slowaTn(geo) {
 
 /** Wierzchołki bryły dalekiej: rola ściany, `par` = (−1 − udział okien, wysokość piętra, dół rzędu okien), numer lokalu niesie wysokość okna w piętrze, uv w metrach wzdłuż ściany. */
 function slowaDalekiej({ ile, pol, nor, sr, srednich, opis }) {
-  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno } = opis;
+  const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno, szyba } = opis, b2 = szyba.map((x) => b8(x * 2));      // dwie połówki uv1 niosą po dwa bajty barwy
   return (cel, od) => {
     const f = new Float32Array(cel.buffer);
     for (let i = 0, o = od; i < ile; i++, o += 16) {
       const x = pol[3 * i], y = pol[3 * i + 1], z = pol[3 * i + 2], nx = nor[3 * i], ny = nor[3 * i + 1], nz = nor[3 * i + 2], s = i * srednich, plaski = Math.abs(nz) > 0.7, okien = sr[s + 4], w = 1 / Math.max(1 - okien, 0.05);
       f[o] = x; f[o + 1] = y; f[o + 2] = z; f[o + 3] = 0; f[o + 4] = nx; f[o + 5] = ny; f[o + 6] = nz; f[o + 7] = okno; f[o + 8] = plaski ? x : x * -ny + y * nx; f[o + 9] = plaski ? y : z;
-      cel[o + 10] = 0; cel[o + 11] = b8(sr[s] * w / 2) | b8(sr[s + 1] * w / 2) << 8 | b8(sr[s + 2] * w / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - (plaski ? 0 : okien); f[o + 13] = pietro; f[o + 14] = z0;
+      cel[o + 10] = b2[0] << 8 | b2[1] | b2[2] << 24; cel[o + 11] = b8(sr[s] * w / 2) | b8(sr[s + 1] * w / 2) << 8 | b8(sr[s + 2] * w / 2) << 16 | b8(sr[s + 3]) << 24; f[o + 12] = -1 - (plaski ? 0 : okien); f[o + 13] = pietro; f[o + 14] = z0;
     }
   };
 }
@@ -69,7 +70,7 @@ export const BRYLA_TN = {
  * `budynki` — wynik `utworzBudynki`, `U` — uniformy materiału, `slonce` — światło z mapą cienia. Pula bierze modele, które teraz stoją i mają plik `.grp`; reszta rysuje się po staremu.
  * → { wlacz(tak), klatka(renderer, kamera, wierszy), stan, … }
  */
-export async function utworzGrupyTn({ budynki, U, slonce, prog = 1, uwaga = () => {} }) {
+export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = () => {} }) {
   await MeshoptDecoder.ready; const zrodla = [], partie = [], brak = [];
   await Promise.all([...budynki.partie.values()].filter((P) => P.lista.size && P.material?.name?.startsWith('budowle tn-1')).map(async (P) => {
     const o = await fetch(`${KATALOG_TN2}/grupy/${P.nazwa}.grp`).catch(() => null), b = o?.ok ? await o.arrayBuffer() : null; let G; try { G = b && new Map(czytajGrupy(b, MeshoptDecoder).map((z) => [z.nazwa, z])); } catch (e) { G = null; uwaga(`grupy ${P.nazwa}: ${e?.message || e}`); }
@@ -83,11 +84,15 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 1, uwaga = () =
   let miejsc = 0; for (const q of partie) { q.baza = miejsc; q.miejsc = Math.max(8, Math.ceil(q.P.lista.size * 1.25)); miejsc += q.miejsc; }
   const g = utworzGrupy({ nazwa: 'domy', zrodla, bryla: BRYLA_TN, wektory: WEKTORY, rekord: REKORD / 4, maxMiejsc: miejsc, prog }), oko = g.widok('oko'), cien = g.widok('cień', { tylne: true }), material = materialTn(U, { giecie: true, zrodlo: zrodloTn(oko) });
   const mesh = new THREE.Mesh(oko.geometria, material); mesh.name = 'budowa: domy z puli grup'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false; budynki.grupa.add(mesh);
+  // SAMA GŁĘBIA najpierw: ściany leżą na liście w dowolnej kolejności, a cieniowanie domu jest drogie. Wierzchołków po odsiewie jest mało, więc drugi raz kosztują mniej, niż
+  // oszczędza cieniowanie tylko tego, co widać. Ta sama lista, ta sama pozycja co do bitu (`niezmiennaPozycja`).
+  niezmiennaPozycja(material); const mG = niezmiennaPozycja(new THREE.MeshBasicNodeMaterial()); mG.name = 'budowle tn-1: sama głębia'; mG.colorWrite = false; mG.side = material.side; mG.positionNode = material.positionNode;
+  const glebia = new THREE.Mesh(oko.geometria, mG); glebia.name = 'budowa: domy z puli grup, głębia'; glebia.frustumCulled = false; glebia.castShadow = false; glebia.receiveShadow = false; glebia.renderOrder = -1000; glebia.visible = false; budynki.grupa.add(glebia);
   // Do mapy cienia ta sama pula oczami Słońca. Siatka stoi na warstwie, której kamera obrazu nie widzi.
   const mCien = new THREE.Mesh(cien.geometria, materialTn(U, { giecie: true, zrodlo: zrodloTn(cien) })); mCien.name = 'budowa: cień domów z puli grup'; mCien.frustumCulled = false; mCien.castShadow = true; mCien.receiveShadow = false; mCien.visible = false; mCien.layers.set(WARSTWA_CIENIA); budynki.grupa.add(mCien);
   slonce.shadow.camera.layers.enable(0); slonce.shadow.camera.layers.enable(WARSTWA_CIENIA);
   const wszystko = [...oko.kernele, ...cien.kernele];
-  let wlaczone = false; const stan = { partii: partie.length, brak, zapisyMs: 0 };
+  let wlaczone = false, bezGlebi = false; const stan = { partii: partie.length, brak, zapisyMs: 0 };
 
   /** Rekordy zmienionych partii i lista „co stoi”. Partia w druku ma własny materiał, więc na ten czas wraca do dawnego rysunku. */
   function zbierz() {
@@ -108,8 +113,10 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 1, uwaga = () =
     if (n) zbierzZakres(g.stoi, 0, 2 * n); g.ustawIle(n);
   }
   return {
-    g, oko, cien, mesh, mCien, material, stan,
-    wlacz(tak) { wlaczone = !!tak; mesh.visible = mCien.visible = wlaczone; for (const q of partie) q.wersja = -1; zbierz(); },
+    g, oko, cien, mesh, mCien, glebia, material, stan,
+    /** Tylko pomiar: przebieg samej głębi. */
+    zGlebia(tak) { bezGlebi = !tak; glebia.visible = wlaczone && !bezGlebi; },
+    wlacz(tak) { wlaczone = !!tak; mesh.visible = mCien.visible = wlaczone; glebia.visible = wlaczone && !bezGlebi; for (const q of partie) q.wersja = -1; zbierz(); },
     wlaczone: () => wlaczone,
     /** Przed rysunkiem klatki, po ustawieniu kamery. `zCieniem` — w tej klatce odświeża się mapa cienia. */
     klatka(renderer, kam, wierszy, zCieniem = true) {

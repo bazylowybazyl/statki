@@ -64,7 +64,7 @@ function policz(g) {
   for (const k of g.kernele) {
     const b = renderer.backend.createNodeBuilder(k, renderer); b.build();
     // Bufory nie mają własnych nazw, więc łączy je kolejność: w kodzie i na liście wiązań jest ta sama.
-    const O = { uniformy: {}, bufory: {}, tekstury: {} }, nazwy = [...b.computeShader.matchAll(/var<(?:storage[^>]*|uniform)> (NodeBuffer_\d+)/g)].map((m) => m[1]);
+    const O = { uniformy: {}, bufory: {}, tekstury: {} }, nazwy = [...b.computeShader.matchAll(/var<(?:storage[^>]*|uniform)> ((?:NodeBuffer_|nodeUniform)\d+) ?:/g)].map((m) => m[1]);      // nazwa z r183 albo z r188
     for (const grupa of b.getBindings()) for (const w of grupa.bindings) {
       if (w.uniforms) for (const u of w.uniforms) Object.defineProperty(O.uniformy, u.name, { get: () => u.getValue(), enumerable: true });
       else { const v = w.nodeUniform.value; O.bufory[nazwy.shift()] = w.isUniformBuffer ? Float32Array.from(g.plany().flatMap((q) => [q.x, q.y, q.z, q.w])) : v.array; }

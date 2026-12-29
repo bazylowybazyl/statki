@@ -1074,7 +1074,9 @@ export async function uruchomBudowe(G = null) {
   // — post: pass (MSAA 4, HDR) → bloom gry → ACES gry → sRGB (+ dither)
   // (na planecie rysuje i składa obraz strona lądowania: jeden Core3D, jeden bloom)
   const pipeline = G ? null : new THREE.RenderPipeline(renderer);
-  const scenePass = G ? { camera: null, renderTarget: G.cel() } : pass(scena, kam, { samples: 4 });
+  // AGENT: pierwsza klatka MUSI iść kamerą 3D. three pamięta shader materiału bez względu na rodzaj kamery, a `positionViewDirection` dla kamery równoległej to stała (0, 0, 1):
+  // gdy pierwsza rysowała kamera z góry, wszystkie szyby w 3D odbijały jak z nieskończoności.
+  const scenePass = G ? { camera: null, renderTarget: G.cel() } : pass(scena, k3.kam, { samples: 4 });
   const kolor = G ? null : hdrBezpieczny(scenePass.getTextureNode('output'));
   const bloom = G ? G.core.bloomPass : nodeObject(new BloomGry(kolor, BLOOM_DEFAULTS.strength, BLOOM_DEFAULTS.radius, BLOOM_DEFAULTS.threshold));
   // start z orbity (model cytadeli): fala uderzeniowa przyziemienia — scena i bloom próbkowane z przesuniętym UV
@@ -2072,7 +2074,7 @@ export async function uruchomBudowe(G = null) {
         let kompilacje = [];
         if (!G) try {
           renderer.setRenderTarget(scenePass.renderTarget);
-          kompilacje = [compileAsyncNaCelu(renderer, scena, kam), compileAsyncNaCelu(renderer, scena, k3.kam)];
+          kompilacje = [compileAsyncNaCelu(renderer, scena, k3.kam), compileAsyncNaCelu(renderer, scena, kam)];
         } finally { renderer.setRenderTarget(poprz); }
         await Promise.all(kompilacje);
         S.cienKlatki = Math.max(S.cienKlatki, 2);
@@ -3127,7 +3129,7 @@ export async function uruchomBudowe(G = null) {
     rozgrzewamPass = true;
     try {
       renderer.setRenderTarget(scenePass.renderTarget);
-      kompilacje = [compileAsyncNaCelu(renderer, scena, kam), compileAsyncNaCelu(renderer, scena, k3.kam)];
+      kompilacje = [compileAsyncNaCelu(renderer, scena, k3.kam), compileAsyncNaCelu(renderer, scena, kam)];      // 3D pierwsza (`scenePass`)
     } finally { renderer.setRenderTarget(poprz); rozgrzewamPass = false; }
     await Promise.all(kompilacje);
   }
@@ -3205,12 +3207,12 @@ export async function uruchomBudowe(G = null) {
   hak.gpuOdNowa = () => { gpuN = 0; return true; };
   /** Domy z puli grup (`grupyTn.js`): true — nowe, false — dawne; 'od-nowa' — zbiera modele, które teraz stoją. Zwraca liczby puli. */
   hak.grupy = async (tak = true) => {
-    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); const stara = S.grupy; S.grupy = null; await czekajKlatek(3); stara.g.zwolnij(renderer); stara.material.dispose(); stara.mCien.material.dispose(); }
+    if (tak === 'od-nowa' && S.grupy) { S.grupy.wlacz(false); S.grupy.mesh.removeFromParent(); S.grupy.mCien.removeFromParent(); S.grupy.glebia.removeFromParent(); const stara = S.grupy; S.grupy = null; await czekajKlatek(3); stara.g.zwolnij(renderer); stara.material.dispose(); stara.glebia.material.dispose(); stara.mCien.material.dispose(); }
     if (tak && !S.grupy) { const { utworzGrupyTn } = await import('./budowa-miasta/grupyTn.js'); const nowa = await utworzGrupyTn({ budynki, U: mat.U, slonce, uwaga });
       // AGENT: kompiluj CAŁĄ scenę. Sama siatka (`compileAsync(mesh, kamera, scena)`) dostaje w three r183 pustą scenę bez mapy otoczenia i tak zostaje: szyby i złoto traciły odbicia.
       // rozgrzewka przed pierwszą klatką: cel passa tylko na czas zlecenia (jak przy nowym zestawie modeli), siatka cienia kompiluje się w pierwszym rysunku mapy
-      const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = true;
-      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, scena, k3.kam); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = false; }
+      const poprz = renderer.getRenderTarget(); let zlecenie; nowa.mesh.visible = nowa.glebia.visible = true;
+      try { renderer.setRenderTarget(scenePass.renderTarget); zlecenie = compileAsyncNaCelu(renderer, scena, k3.kam); } finally { renderer.setRenderTarget(poprz); nowa.mesh.visible = nowa.glebia.visible = false; }
       await zlecenie; S.grupy = nowa;
     }
     S.grupy?.wlacz(!!tak); S.cienKlatki = Math.max(S.cienKlatki, 2);
@@ -3218,6 +3220,7 @@ export async function uruchomBudowe(G = null) {
   };
   /** Tylko narzędzia: dopuszczalny błąd grup w pikselach (0,02 — wszędzie pełne modele). */
   hak.progGrup = (v) => { if (S.grupy && Number.isFinite(v)) S.grupy.oko.prog = v; return S.grupy?.oko.prog; };
+  hak.glebiaGrup = (tak) => S.grupy?.zGlebia(tak);
   hak.odczytGrup = async () => (S.grupy ? { oko: await S.grupy.oko.odczyt(renderer), cien: await S.grupy.cien.odczyt(renderer) } : null);
   hak.runFrames = (n = 1) => czekajKlatek(n);
   /** Dziennik ostatnich `n` klatek (≤ 600): [{ render, wzrost, zdarzenia, cien }] [ms]. */
@@ -3400,7 +3403,7 @@ export async function uruchomBudowe(G = null) {
     okno: { szer: innerWidth, wys: innerHeight, dpr },
     gpu: GPU_CZAS ? (() => {
       const n = Math.min(gpuN, gpuR.length), a = Array.from(gpuR.subarray(0, n)).sort((x, y) => x - y);
-      return { kernele: +(S.gpuKernele || 0).toFixed(3), klatek: n, p50: n ? +a[Math.floor(n * 0.5)].toFixed(3) : null, p95: n ? +a[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(3) : null };
+      return { kernele: +(S.gpuKernele || 0).toFixed(3), klatek: n, p10: n ? +a[Math.floor(n * 0.1)].toFixed(3) : null, p50: n ? +a[Math.floor(n * 0.5)].toFixed(3) : null, p95: n ? +a[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(3) : null };
     })() : null
   });
   hak.wnetrze = { wys, renderer, scena, kam, k3, niebo, teren: TM, dalekiGrunt, grunt, budynki, nakl, cyt, mat, UG, bloom, scenePass, drk, pojazdy, piesi, wBudowlach, get agenci() { return agenci; }, get gosp() { return gosp; }, get miasto() { return miasto; } };

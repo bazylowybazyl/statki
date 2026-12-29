@@ -12,7 +12,7 @@
 import { BEZ_RODZICA, TROJKATY } from './poziomy.js';
 
 /** Pierwszy błąd [m], mnożnik między poziomami, a poziom, który zdejmuje mniej niż 1 − `zysk` trójkątów, nie powstaje. */
-export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.16, sklej: 0.05, pudla: 1.9 });
+export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.6, sklej: 0.05, pudla: 2.7, delikatne: 0.15 });
 
 const trojkatow = (I) => I.length / 3;
 
@@ -116,18 +116,22 @@ function brylaDaleka({ S }, { pol, indeks, srednia }, ile, { daleka, sklej, krok
 
 /**
  * `model` = { pol, nor (Float32Array po 3), indeks (Uint32Array), stale (Uint8Array na wierzchołek: 1 — nie upraszczaj) | null, ruchome (Uint8Array | null),
+ * delikatne (Uint8Array | null: cienkie, a ważne dla wyglądu, np. złote listwy; upraszcza się z błędem `DRABINA.delikatne` razy mniejszym, więc gubi podziały, ale nie znika),
  * opisDalekiej (liczby profilu dla shadera bryły dalekiej, np. wysokość piętra),
  * srednia (Float32Array po `srednich` liczb na wierzchołek: czym jest ta powierzchnia z bardzo daleka) | null }.
  * `od`, `do_` — odcinek błędu [m], w którym ten model w ogóle się rysuje: gotowe poziomy tego samego budynku stykają się tymi samymi liczbami.
  * Zwraca { dodatki: { pol, nor, sr } | null, indeks, grupy: [{ od, ile, blad, rodzic, kula, stozek, ruch }], poziomy: [{ blad, rodzic, trojkaty }] }.
  */
-export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = null, srednia = null, srednich = 0, opisDalekiej = null }, { od = 0, do_ = BEZ_RODZICA, ...N } = {}) {
-  const { pierwszy, krok, zysk, wagaNormalnej, daleka } = { ...DRABINA, ...N };
+export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = null, delikatne = null, srednia = null, srednich = 0, opisDalekiej = null }, { od = 0, do_ = BEZ_RODZICA, ...N } = {}) {
+  const { pierwszy, krok, zysk, wagaNormalnej, daleka, delikatne: ulga } = { ...DRABINA, ...N };
   const stoi = [], rusza = [];
   for (let t = 0; t < indeks.length; t += 3) (ruchome?.[indeks[t]] ? rusza : stoi).push(indeks[t], indeks[t + 1], indeks[t + 2]);
   const I0 = Uint32Array.from(stoi), poziomy = [{ blad: od, I: I0 }];
+  // Cienkie listwy osobno: przy wspólnym błędzie znikałyby całe, a to one rysują piętra.
+  const zwykle = [], cienkie = []; for (let t = 0; t < I0.length; t += 3) (delikatne?.[I0[t]] ? cienkie : zwykle).push(I0[t], I0[t + 1], I0[t + 2]);
+  const C0 = [Uint32Array.from(zwykle), Uint32Array.from(cienkie)], uprosc = (I, e) => (I.length ? mo.S.simplifyWithAttributes(I, pol, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], stale, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0] : I);
   for (let e = Math.max(pierwszy, od * krok); e < Math.min(do_, srednia ? daleka : 60) && trojkatow(poziomy.at(-1).I) > TROJKATY; e *= krok) {
-    const [I] = mo.S.simplifyWithAttributes(I0, pol, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], stale, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune']);
+    const [x, y] = [uprosc(C0[0], e), uprosc(C0[1], e * ulga)], I = new Uint32Array(x.length + y.length); I.set(x); I.set(y, x.length);
     if (I.length && I.length < poziomy.at(-1).I.length * zysk) poziomy.push({ blad: e, I });
   }
   // Bryła daleka: jej wierzchołki idą za wierzchołkami modelu.

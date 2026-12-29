@@ -92,8 +92,8 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
-/** Bryła daleka: średnia barwa tafli (szkło, zasłony, rolety i rama z `albOkna`), ile światła daje średnie okno nocą i jaka część szyby odbija niebo. */
-export const DALEKA_TN = Object.freeze({ szyba: [0.092, 0.150, 0.155], okna: 0.5, szklo: 0.6 });
+/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`). */
+export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6 });
 
 const _cache = new Map();
 
@@ -481,7 +481,8 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
       const pas = (x, okres, udz) => { const w = max(fwidth(x).div(okres), 1e-4).toVar(), a = x.div(okres).sub(w.mul(0.5)).toVar(), b = a.add(w); const F = (t) => floor(t).mul(udz).add(min(fract(t), udz)); return F(b).sub(F(a)).div(w); };
       const szkla = clamp(pas(pL.z.sub(par.z), max(par.y, 2.0), wOkna).mul(pas(t0.x, float(3.6), wzdluz)), 0.0, 1.0).mul(step(0.02, f)).mul(dal);
       szklaDalekie.assign(szkla);
-      alb.assign(mix(alb, vec3(...DALEKA_TN.szyba), szkla)); sz.assign(mix(sz, 0.15, szkla));
+      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255).mul(0.5);      // barwa tafli tego domu z jego własnych okien
+      alb.assign(mix(alb, szyba, szkla)); sz.assign(mix(sz, 0.15, szkla));
       const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
       em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(1.4, 4.0, fwL))).mul(szkla));
     }
