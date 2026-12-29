@@ -37,7 +37,7 @@ W dzielnicy na 389 domów same wierzchołki to 0,14–0,6 ms i wychodziło, że 
 - Co zostało z różnicy: krawędzie drobnych okien, listwy cieńsze niż piksel i najdalszy pas domów na horyzoncie, gdzie dom ma kilka pikseli.
 - Pomiar idzie na three r188 z poprawkami zgodności z folderu głównego (`src/3d/three/zgodnosc.js`). Na r183 karta wybierała te same grupy i obraz różnił się tak samo; dawne rysowanie w ruchu było tam wolniejsze (miasto 18,2 ms, panorama 26,9 ms).
 - Zysk jest mniejszy niż w pierwszych pomiarach (panorama 18,6 → 5,8 ms), bo tamte liczby były z obrazem, który gubił listwy, lampki i zadaszenia. Równy obraz kosztuje dokładniejsze poziomy.
-- NOC sprawdzona osobno (`--pora noc`, jedna runda): różnica 0,6% na ulicy, 1,9% w dzielnicy, 2,1% w kadrze miasta. Panoramy nocą nikt nie porównywał.
+- NOC: osobny rozdział niżej. Pierwsze porównanie nocne pominęło panoramę i nie wyłapało brązowego pasa na horyzoncie.
 - Pomiary pośrednie z tego samego dnia (`dzien`…`dzien4`, `koniec` na r183) dotyczą wersji przed poprawkami.
 
 ## Co było źle i jak wyszło
@@ -51,6 +51,25 @@ W dzielnicy na 389 domów same wierzchołki to 0,14–0,6 ms i wychodziło, że 
 4. SAMA GŁĘBIA z puli przed rysunkiem skraca klatkę w każdym kadrze (kolumna „bez przebiegu głębi”).
 5. LISTA CIENIA dochodziła w panoramie do 200 tys. grup na 262 tys. miejsc. Cień ma teraz błąd do całego piksela mapy, a lista dwa razy więcej miejsc.
 6. PRZEGLĄD KODU (Astra 6.3) i sprawdzenie uwag: adres trójkąta we float32 mylił się od 16,7 mln trójkątów w puli, część ruchoma znikała na brzegu kadru, plik grup pasował do innej wersji modelu o tej samej liczbie wierzchołków, materiał starej puli zostawał w pamięci. Poprawione, z testami.
+
+## Noc i biurowce z daleka: błąd znaleziony po ocenie (2026-12-29 wieczór)
+
+Zgłoszenie sesji ringu: biurowce z daleka nie świecą. W city builderze nocna panorama też była zła: najdalszy pas miasta robił się płaski i brązowy (rozrzut jasności 31 zamiast 50).
+
+- OKNO MNIEJSZE NIŻ PIKSEL dostawało równą średnią. Teraz świeci w kratkach co najmniej dwupikselowych, przyczepionych do ściany (`DALEKA_TN`). Przy ruchu kamery o 0,7 m przeskakuje mniej pikseli niż w dawnym rysowaniu (domy mieszkalne 16–18% zamiast 20%).
+- SKLEPY I NEONY: bryła daleka zna udział reklam i to, że w biurach i sklepach nocą świeci prawie całe piętro. Bez tego dzielnice neonowe były o ok. 20% ciemniejsze i bez koloru.
+- BIUROWCE I REZYDENCJE mają same szyby z wnętrzem, które rysuje osobny materiał, a przetwarzarka ich nie widziała (33 domy bez okien z daleka). Bryła daleka zna teraz ich udział (`osobno` w profilu), a osobna siatka szkła rysuje się tylko do odległości, w której dom przechodzi w bryłę daleką.
+- W DZIEŃ ten sam pas był o 5–10% ciemniejszy: promienie wpadały przez otwory po szybach do ciemnego wnętrza, a barwa tafli była za mocna. Zostało: białe biurowce na horyzoncie o 4–8% ciemniejsze niż dawniej.
+
+Różnica wobec dawnego rysowania po poprawce (udział pikseli innych o ponad 8 z 255 i największa różnica średniej barwy w kwadracie 64 × 64 px):
+
+| Kadr | Dzień | Kwadrat, dzień | Noc | Kwadrat, noc |
+|---|---|---|---|---|
+| ulica | 1,63% | 6,7 | 0,57% | 2,3 |
+| blisko | 1,86% | 9,5 | 1,19% | 4,6 |
+| dzielnica | 3,66% | 8,6 | 1,98% | 3,8 |
+| miasto | 3,13% | 5 | 2,14% | 2,9 |
+| panorama | 7,63% | 11,6 | 6,8% | 12,8 |
 
 ## Stan i co dalej
 
