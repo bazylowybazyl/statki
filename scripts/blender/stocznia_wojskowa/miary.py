@@ -1,0 +1,65 @@
+# MIARY STOCZNI WOJSKOWEJ. Kilometry, osie ringu: x wzdłuż obwodu od środka miasta wojskowego (ku portowi R01 dodatnie, z ruchem w kanale), b od osi kanału ku kosmosowi, z w górę.
+# Poziom gry to z = 0. Istniejący port: kanał b = ±1,54 (3080 m), dno −2,70, pokład −0,842, lico od kosmosu b = 11,8 (port.py w `ring_tn`).
+import numpy as np
+
+S0 = -900.0                                               # środek miasta na obwodzie (km 41 329)
+KANAL, DNO_KANALU, WIERZCH_PORTU, LICO = 1.54, -2.70, -.842, 11.8
+
+# ── Okręty z gry: (długość, szerokość, wysokość) zmierzone na siatkach w km ──
+OKRETY = {'velox': (.1665, .0506, .0426), 'niszczyciel': (.3248, .1338, .0810), 'pancernik': (.7105, .3116, .2402), 'aquila': (1.7547, .6982, .3957), 'augusta': (5.3445, 2.2926, 1.3074)}
+
+# ── Pirs patrolowy ──
+PIRS_X0, WYLOT = -7.75, -6.0                              # tył pirsu i płaszczyzna wylotów
+SKOK_GNIAZD, ILE_GNIAZD, B_GRACZA = .46, 5, 6.20          # N1 = gniazdo gracza, na osi złotej linii
+B_GNIAZD = [B_GRACZA - i * SKOK_GNIAZD for i in range(ILE_GNIAZD)]
+GN_SZER, GN_DL, GN_DNO, GN_SCIANA = .30, .52, -.095, .115 # światło gniazda, długość, posadzka, wierzch ścian
+X_GRACZA = WYLOT - .175                                   # środek Veloxa
+
+# ── Basen ──
+BASEN_X, BASEN_B = (-6.0, 7.6), (4.30, 11.50)
+DNO, GROBLA = -1.50, -.56                                 # posadzka basenu i wierzch grobli ze złotą linią
+POCH_X, POCH_B, POCH_Z = (-3.30, 2.75), (7.05, 11.50), -.66
+AUGUSTA = dict(x=-.17, b=8.45, z=0.0, kurs=np.pi)        # dziobem ku gniazdom
+AQUILA = dict(x=-2.69, b=4.90, z=0.0, kurs=0.0)
+PANCERNIK = dict(x=.10, b=3.98, z=0.0, kurs=0.0)
+
+# ── Szpony z torami suwnic nad pochylnią ──
+SZPONY = [-3.15 + 1.0 * i for i in range(6)]
+SZPON = np.array([(11.30, -1.45), (11.92, -.55), (12.00, .45), (11.45, 1.35), (10.35, 1.92), (9.05, 2.06), (7.85, 1.80), (7.05, 1.22)])
+TORY_SUWNIC, TOR_Z = (7.95, 9.55), 1.46
+
+# ── Grzbiet między basenem a kanałem ──
+GRZBIET_B, GRZBIET_X = (1.95, 4.30), (-9.6, 10.6)
+
+# ── Droga wyjścia ──
+def _luk(p0, p1, p2, R, n=40):
+    """Zaokrąglenie naroża łamanej promieniem R → punkty łuku."""
+    p0, p1, p2 = (np.asarray(p, float) for p in (p0, p1, p2)); u, v = (p0 - p1) / np.linalg.norm(p0 - p1), (p2 - p1) / np.linalg.norm(p2 - p1); kat = np.arccos(np.clip(u @ v, -1, 1)); d = R / np.tan(kat / 2); a, c = p1 + u * d, p1 + v * d; sr = p1 + (u + v) / np.linalg.norm(u + v) * R / np.sin(kat / 2)
+    f0, f1 = np.arctan2(*(a - sr)[::-1]), np.arctan2(*(c - sr)[::-1]); df = (f1 - f0 + np.pi) % (2 * np.pi) - np.pi; f = f0 + df * np.linspace(0, 1, n); return sr + R * np.stack([np.cos(f), np.sin(f)], -1)
+
+
+R_ZAKRETU = 4.0
+ZALOM1, ZALOM2 = (5.0, B_GRACZA), (5.0 + B_GRACZA, 0.0)
+def droga():
+    """Oś drogi gracza (x, b) od gniazda do stacji kolei."""
+    a, c = _luk((-6, B_GRACZA), ZALOM1, ZALOM2, R_ZAKRETU), _luk(ZALOM1, ZALOM2, (30, 0), R_ZAKRETU); return np.vstack([[(X_GRACZA, B_GRACZA)], a, c, [(24.0, 0.0)]])
+
+
+BRAMA = np.array([7.30, 3.90]); BRAMA_KAT = -np.pi / 4    # środek i kierunek lotu przez bramę do kanału
+BRAMA_SW, BRAMA_WYS, PRZESMYK = .86, .56, 1.00            # światło bramy (szerokość, wysokość) i szerokość przesmyku między ścianami
+WIELKA_X, WIELKA_SW, WIELKA_WYS = 5.30, 2.90, 1.90        # brama wielka ku kosmosowi: środek, światło
+BATERIE = (-9.4, -5.1, 9.6)                                # wieże obrony na krawędzi od kosmosu: kula u góry i taka sama u dołu
+STACJA = 15.2                                             # środek hal szybkiej kolei
+
+
+def przeswity():
+    """Zapasy przelotu [m]: (gdzie, okręt, wolne w bok z każdej strony, wolne w pionie)."""
+    wy = []; q = lambda gdzie, o, s, w: wy.append((gdzie, o, round((s - OKRETY[o][1]) * 500), None if w is None else round((w - OKRETY[o][2]) * 500)))
+    q('gniazdo', 'velox', GN_SZER, None); q('gniazdo', 'niszczyciel', GN_SZER, None); q('brama do kanału', 'niszczyciel', BRAMA_SW, BRAMA_WYS); q('brama do kanału', 'pancernik', BRAMA_SW, BRAMA_WYS); q('przesmyk', 'niszczyciel', PRZESMYK, None)
+    wolne = (AUGUSTA['b'] - OKRETY['augusta'][1] / 2) - (AQUILA['b'] + OKRETY['aquila'][1] / 2); q('basen między Aquilą a Augustą', 'niszczyciel', wolne, None); q('basen między Aquilą a Augustą', 'aquila', wolne, None)
+    q('brama wielka', 'aquila', WIELKA_SW, WIELKA_WYS); q('brama wielka', 'augusta', WIELKA_SW, WIELKA_WYS); q('kanał', 'niszczyciel', 2 * KANAL, None); return wy
+
+
+if __name__ == '__main__':
+    for w in przeswity(): print('{:32s} {:12s} bok {:5d} m  pion {} m'.format(*w))
+    d = droga(); print('długość drogi do stacji', round(float(np.linalg.norm(np.diff(d, axis=0), axis=1).sum()), 1), 'km')
