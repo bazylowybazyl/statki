@@ -198,7 +198,7 @@ def obsluga_gracza(sc):
 def znaki(sc):
     """Numer gniazda na posadzce przed dziobem i na ścianie."""
     import brama
-    brama.napis(sc, 'N1', (X_GRACZA + .128, B_GRACZA + .030, GN_DNO + .0006), (0, -1, 0), (1, 0, 0), .040, ZOLTY, .0002); brama.napis(sc, 'GNIAZDO N1', (WYLOT - .24, B_GRACZA - GN_SZER / 2 + .0085, D1 + .066), (1, 0, 0), (0, 0, 1), .012, PANC_M, .0008)
+    brama.napis(sc, 'N1', (X_GRACZA + .128, B_GRACZA + .030, GN_DNO + .0006), (0, -1, 0), (1, 0, 0), .040, ZOLTY, .0002); brama.napis(sc, 'GNIAZDO N1', (WYLOT - .24, B_GRACZA - GN_SZER / 2 + .0085, D1 + .059), (-1, 0, 0), (0, 0, 1), .0105, PANC_M, .0008)
 
 
 def zycie(sc):

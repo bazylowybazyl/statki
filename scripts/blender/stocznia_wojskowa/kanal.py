@@ -91,10 +91,16 @@ def zaplecze(B, sc):
             B.rura([c + [r, 0, .10], c + [r + .10, 0, .06], c + [r + .10, .57, .06]], .030, RURA, 10)
     for b in (7.92, 9.07): C = np.array([(x, b, WIERZCH_PORTU + .06) for x in np.linspace(-12.2, -7.7, 20)]); B.rura(C, .045, RURA, 14); [walec(B, q - [.03, 0, 0], q + [.03, 0, 0], .062, ZLOTO, 16) for q in C[2::3]]
     for k in range(3):                                                                                                     # gotowe pierścienie kadłuba czekające na pochylnię
-        x = 8.75 + k * .62; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
-        for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 8.4 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
-        for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 8.4 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
-        B.pudlo((x - .14, 8.05, WIERZCH_PORTU), (x + .14, 8.75, WIERZCH_PORTU + .05), ZOLTY)
+        x = 10.0 + k * .66; e = superelipsa(.62, .42, 57, 2.6); e = np.vstack([e, e[:1]])
+        for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 9.45 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
+        for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 9.45 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
+        B.pudlo((x - .14, 9.10, WIERZCH_PORTU), (x + .14, 9.80, WIERZCH_PORTU + .05), ZOLTY)
+    # stojaki z płytami pancerza bliżej stacji: pierścienie nie mogą tu stać, bo na wprost gniazda wyglądałyby jak brama
+    for i in range(5):
+        x = 9.7 + i * .72
+        for j in range(2):
+            b = 6.35 + j * .72; B.pudlo((x - .25, b - .24, WIERZCH_PORTU), (x + .25, b + .24, WIERZCH_PORTU + .035), ZOLTY)
+            for k in range(6): h = .24 + .07 * ((i * 5 + j * 3 + k * 2) % 4) / 3; B.pudlo((x - .22 + .02 * (k % 2), b - .20 + k * .072, WIERZCH_PORTU + .035), (x + .22 - .03 * (k % 3), b - .165 + k * .072, WIERZCH_PORTU + .035 + h), (PANC, PANC, MINIA, PANC, GRANAT_D)[(i + j + k) % 5])
     # opaski krawędzi basenu na obu końcach
     for x, zn, b0 in ((-7.62, 1, 6.75), (7.80, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
     for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)

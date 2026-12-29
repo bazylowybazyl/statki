@@ -110,11 +110,11 @@ def oswietlenie(sc):
     """Lampy ze szponów na pochylnię, spod nabrzeża na dno basenu i z masztów na pokład paliwowy. Każda stoi przy świecącej oprawie z modelu."""
     for x in SZPONY: sc.plama((x, 8.9, 1.72), (0, .05, -1), 9.0, .10, 1.6, (1.0, .93, .83), 2.6); sc.plama((x, 7.2, 1.25), (-.2, .55, -1), 3.0, .10, .3, (1.0, .93, .83), 2.0)
     for x in np.arange(BASEN_X[0] + .5, 6.0, 1.1): sc.plama((x, 4.30, -.80), (0, .55, -1), 1.8, .5, .05, (1.0, .86, .66), 2.6); sc.plama((x, 6.92, -.82), (0, -.45, -1), 1.0, .5, .05, (1.0, .84, .62), 2.6) if POCH_X[0] < x < POCH_X[1] else None
-    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2)): sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
+    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2), (9.25, 7.9), (12.4, 7.9)): sc.plama((x, b, .55), (0, 0, -1), 2.4, .10, .10, (1.0, .88, .70), 2.8)
 
 
 def maszty(B):
-    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2)):
+    for x, b in ((-8.5, 8.5), (-10.4, 8.5), (-12.0, 8.5), (-8.6, 6.3), (9.3, 10.2), (9.25, 7.9), (12.4, 7.9)):
         walec(B, (x, b, WIERZCH_PORTU), (x, b, .60), .030, PANC, 14, r1=.014)
         for a in range(4): q = np.array([np.cos(a * PI / 2 + .78), np.sin(a * PI / 2 + .78), 0]) * .09; belka(B, (x, b, .575), np.array([x, b, .575]) + q, .016, .016, GRAFIT_D); B.pudlo(np.array([x, b, .555]) + q - [.03, .03, .004], np.array([x, b, .555]) + q + [.03, .03, .010], ROBOCZA)
 
