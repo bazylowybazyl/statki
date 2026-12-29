@@ -52,7 +52,7 @@ export async function naStronie() {
     kadr = { oko, przod, prawo, gora: iloczyn(prawo, przod), d };
   };
   window.__koniecKadrow = () => {
-    kadr = null;
+    kadr = null; if (kam.czyn) kam.czyn.wl = true;
     h.pokazGracza(true);
     document.body.classList.remove('bez-hud');
   };
@@ -67,7 +67,7 @@ export async function naStronie() {
     };
   };
   window.__ustawKadr = async id => {
-    kadr = null;
+    kadr = null; if (kam.czyn) kam.czyn.wl = false;      // kamera czynności (za rufą, skośna) ustawia się po module planet i zabrałaby kadr
     const opis = {};
     if(id==='c') {
       h.pokazGracza(true);
