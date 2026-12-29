@@ -2028,12 +2028,12 @@ export async function uruchomBudowe(G = null) {
     g.disabled = false; g.textContent = `Rysowanie domów: ${S.rysowanie}`; g.classList.toggle('wl', S.rysowanie === 'nowe'); return S.rysowanie;
   }
   $('w-grupy').addEventListener('click', (e) => { ustawRysowanie(S.rysowanie !== 'nowe'); e.currentTarget.blur(); });
-  // Ogromne miasto do oceny rysowania (`scripts/miasto-probne.mjs`): plik leży poza gitem, więc bez niego przycisku nie widać.
+  // Ogromne miasto do oceny rysowania (`scripts/miasto-probne.mjs`): plik leży poza gitem. Zegar staje na czas wczytywania i tak zostaje: życie 20 tys. domów liczone w tym samym wątku wydłużało je do ponad minuty.
   const OGROMNE = '/.tmp/miasto-grupy/ogromne-tn.json', wO = $('w-ogromne');
-  if (!G) fetch(OGROMNE, { method: 'HEAD' }).then((o) => { wO.hidden = !(o.ok && /json/.test(o.headers.get('Content-Type') || '')); }).catch(() => {});
+  wO.hidden = !!G;
   wO.addEventListener('click', async (e) => {
     e.currentTarget.blur(); if (wO.disabled) return; wO.disabled = true; wO.textContent = 'Wczytuję ogromne miasto…';
-    try { const d = await (await fetch(OGROMNE)).json(); hak.konto(1e12); await hak.wczytaj(d); if (S.rysowanie === 'nowe') await ustawRysowanie(true); } catch (x) { zglos(`Ogromne miasto: ${x?.stack || x}`); }
+    try { const o = await fetch(OGROMNE); if (!o.ok) throw new Error('nie ma pliku, zrób go: node scripts/miasto-probne.mjs --bok 48 --out .tmp/miasto-grupy/ogromne-tn.json'); const d = await o.json(); hak.konto(1e12); hak.czas({ predkosc: 0 }); await hak.wczytaj(d); hak.czas({ predkosc: 0 }); if (S.rysowanie === 'nowe') await ustawRysowanie(true); } catch (x) { zglos(`Ogromne miasto: ${x?.stack || x}`); }
     wO.disabled = false; wO.textContent = 'Wczytaj ogromne miasto';
   });
   $('w-szklo').addEventListener('click', (e) => { ustawSzklo(S.szklo === 'dawne' ? 'nowe' : 'dawne'); e.currentTarget.blur(); });

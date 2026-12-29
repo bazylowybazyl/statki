@@ -12,7 +12,7 @@
 import { BEZ_RODZICA, TROJKATY } from './poziomy.js';
 
 /** Pierwszy błąd [m], mnożnik między poziomami, a poziom, który zdejmuje mniej niż 1 − `zysk` trójkątów, nie powstaje. */
-export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.6, sklej: 0.05, pudla: 2.7, delikatne: 0.05 });
+export const DRABINA = Object.freeze({ pierwszy: 0.012, krok: 1.7, zysk: 0.86, wagaNormalnej: 0.02, daleka: 1.6, sklej: 0.05, pudla: 2.7, delikatne: 0.05, szeroki: 3 });
 
 const trojkatow = (I) => I.length / 3;
 
@@ -139,6 +139,23 @@ export function widokDrobnych(pol, I, drobne, n = 40) {
 const takSamo = (bylo, jest) => Math.abs(jest - bylo) < Math.max(0.4, 0.2 * bylo);
 
 /**
+ * Osobne kawałki modelu (sklejone po położeniu): { nr — kawałek na wierzchołek, pole, szer — środkowy z trzech wymiarów }.
+ * Cienka płyta ma górę tuż przy spodzie, więc upraszczacz składa ją do zera, choć bywa szeroka na kilka metrów: znikały całe zadaszenia.
+ */
+function kawalki(pol, I) {
+  const n = pol.length / 3, M = new Map(), ojciec = new Int32Array(n).fill(-1), korzen = (v) => { while (ojciec[v] !== v) { ojciec[v] = ojciec[ojciec[v]]; v = ojciec[v]; } return v; };
+  for (const v of I) if (ojciec[v] < 0) { ojciec[v] = v; const k = Math.round(pol[3 * v] * 1000) + '|' + Math.round(pol[3 * v + 1] * 1000) + '|' + Math.round(pol[3 * v + 2] * 1000), q = M.get(k); if (q === undefined) M.set(k, v); else ojciec[v] = korzen(q); }
+  for (let t = 0; t < I.length; t += 3) for (let k = 1; k < 3; k++) { const a = korzen(I[t]), b = korzen(I[t + k]); if (a !== b) ojciec[b] = a; }
+  const nr = new Int32Array(n).fill(-1), numer = new Map(), pudla = []; for (const v of I) if (nr[v] < 0) { const r = korzen(v); let q = numer.get(r); if (q === undefined) { q = numer.size; numer.set(r, q); pudla.push([1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); } nr[v] = q; const p = pudla[q]; for (let k = 0; k < 3; k++) { p[k] = Math.min(p[k], pol[3 * v + k]); p[k + 3] = Math.max(p[k + 3], pol[3 * v + k]); } }
+  return { nr, pole: polaKawalkow(pol, I, nr, pudla.length), szer: pudla.map((p) => [p[3] - p[0], p[4] - p[1], p[5] - p[2]].sort((a, b) => a - b)[1]) };
+}
+/** Pole kawałków widziane z sześciu stron (6 liczb na kawałek): góra płyty może zniknąć, choć spód został. */
+function polaKawalkow(pol, I, nr, ile) {
+  const w = new Float64Array(6 * ile); for (let t = 0; t < I.length; t += 3) { const { n, pole } = normalna(pol, I[t], I[t + 1], I[t + 2]), o = 6 * nr[I[t]]; for (let k = 0; k < 3; k++) w[o + 2 * k + (n[k] < 0 ? 1 : 0)] += Math.abs(n[k]) * pole; }
+  return w;
+}
+
+/**
  * `model` = { pol, nor (Float32Array po 3), indeks (Uint32Array), stale (Uint8Array na wierzchołek: 1 — nie upraszczaj) | null, ruchome (Uint8Array | null),
  * delikatne (Uint8Array | null: cienkie, a ważne dla wyglądu, np. złote listwy; upraszcza się z błędem `DRABINA.delikatne` razy mniejszym, więc gubi podziały, ale nie znika),
  * miara (Float32Array: te same wierzchołki tak odkształcone, jak najmocniej bywają w grze, np. dom wygięty po łuku ulicy; na nich liczy się błąd, bo płaska ściana traci podziały za darmo, a potem nie ma na czym się wygiąć),
@@ -149,17 +166,31 @@ const takSamo = (bylo, jest) => Math.abs(jest - bylo) < Math.max(0.4, 0.2 * bylo
  * Zwraca { dodatki: { pol, nor, sr } | null, indeks, grupy: [{ od, ile, blad, rodzic, kula, stozek, ruch }], poziomy: [{ blad, rodzic, trojkaty }] }.
  */
 export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = null, delikatne = null, srednia = null, srednich = 0, opisDalekiej = null, miara = pol, krzywizna = 0 }, { od = 0, do_ = BEZ_RODZICA, ...N } = {}) {
-  const { pierwszy, krok, zysk, wagaNormalnej, daleka, delikatne: ulga } = { ...DRABINA, ...N };
+  const { pierwszy, krok, zysk, wagaNormalnej, daleka, delikatne: ulga, szeroki } = { ...DRABINA, ...N };
   const stoi = [], rusza = [];
   for (let t = 0; t < indeks.length; t += 3) (ruchome?.[indeks[t]] ? rusza : stoi).push(indeks[t], indeks[t + 1], indeks[t + 2]);
   const I0 = Uint32Array.from(stoi), poziomy = [{ blad: od, I: I0 }];
   // Cienkie listwy osobno: przy wspólnym błędzie znikałyby całe, a to one rysują piętra.
   const zwykle = [], cienkie = []; for (let t = 0; t < I0.length; t += 3) (delikatne?.[I0[t]] ? cienkie : zwykle).push(I0[t], I0[t + 1], I0[t + 2]);
-  const C0 = [Uint32Array.from(zwykle), Uint32Array.from(cienkie)], uprosc = (I, e) => (I.length ? mo.S.simplifyWithAttributes(I, miara, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], stale, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0] : I);
+  const C0 = [Uint32Array.from(zwykle), Uint32Array.from(cienkie)], raz = (I, e, zamek) => (I.length ? mo.S.simplifyWithAttributes(I, miara, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], zamek, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0] : I);
+  const K = kawalki(miara, C0[0]);
+  /** Uproszczenie, w którym kawałek szerszy niż `DRABINA.szeroki` błędów (półtora piksela) z żadnej strony nie traci więcej niż 30% pola. Gdy traci, zostaje nietknięty. */
+  const uprosc = (I, e) => {
+    const ile = K.szer.length, zamkniete = new Uint8Array(ile); let zamek = stale;
+    // Zablokowanie jednych kawałków zmienia kolejność łączenia w reszcie, więc sprawdzam od nowa, aż nic nowego nie ginie.
+    for (;;) {
+      const J = raz(I, e, zamek), pole = polaKawalkow(miara, J, K.nr, ile); let nowe = 0;
+      for (let k = 0; k < ile; k++) {
+        if (zamkniete[k] || K.szer[k] <= szeroki * e) continue; let suma = 0; for (let i = 6 * k; i < 6 * k + 6; i++) suma += K.pole[i];
+        for (let i = 6 * k; i < 6 * k + 6; i++) if (K.pole[i] > 0.1 * suma && pole[i] < 0.7 * K.pole[i]) { zamkniete[k] = 1; nowe++; break; }
+      }
+      if (!nowe) return J; zamek = stale ? Uint8Array.from(stale) : new Uint8Array(pol.length / 3); for (const v of I) if (zamkniete[K.nr[v]]) zamek[v] = 1;
+    }
+  };
   // Straż promieniami tylko tam, gdzie błąd dochodzi do 10 cm: gęsty model z bliska ma go kilka razy mniejszy, a promienie kosztują tam najwięcej.
   const straz = cienkie.length > 0 && Math.min(do_, 60) > 0.1, bylo = straz ? widokDrobnych(miara, I0, delikatne) : 0;
   for (let e = Math.max(pierwszy, od * krok); e < Math.min(do_, srednia ? daleka : 60) && trojkatow(poziomy.at(-1).I) > TROJKATY; e *= krok) {
-    const y = uprosc(C0[1], e * ulga); let I = null;
+    const y = raz(C0[1], e * ulga, stale); let I = null;
     for (const lagodniej of [1, 0.5, 0.25, 0.1]) {
       const x = uprosc(C0[0], e * lagodniej); if (zwykle.length && !x.length) continue;      // same listwy bez ściany
       const J = new Uint32Array(x.length + y.length); J.set(x); J.set(y, x.length); if (!straz || takSamo(bylo, widokDrobnych(miara, J, delikatne))) { I = J; break; }

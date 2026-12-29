@@ -114,7 +114,7 @@ const HTML = `
     <button id="w-ulica" class="wl" title="Ulica — nowa: asfalt, granitowy krawężnik i płyty chodnika na zdjęciach, z koleinami, łatami, pęknięciami, włazami i kratkami. Dawna: gładkie barwy. Tymczasowy przełącznik do oceny.">Ulica: nowa</button>
     <button id="w-tuz" class="wl" title="Detale budynków z bliska — tak: tuż przy kamerze budowle, domy i sklepy dostają gładkie łuki, prawdziwe ramy okien, balustrady, drabiny i żywopłoty z liśćmi. Nie: jeden poziom modelu na każdą odległość. Tymczasowy przełącznik do oceny.">Detale budynków z bliska: tak</button>
     <button id="w-grupy" title="Rysowanie domów — nowe: karta sama wybiera, które kawałki każdego domu narysować, a daleki dom to kilka pudeł w tej samej barwie. Dawne: cały dom w jednym z trzech modeli. Obraz ma być taki sam, różni się czas klatki. Próba.">Rysowanie domów: dawne</button>
-    <button id="w-ogromne" hidden title="Wczytuje ogromne miasto do prób rysowania: ponad 20 tysięcy domów, 7,5 na 7,5 km. Zastępuje miasto, które teraz stoi. Trwa ok. pół minuty.">Wczytaj ogromne miasto</button>
+    <button id="w-ogromne" hidden title="Wczytuje ogromne miasto do prób rysowania: ponad 20 tysięcy domów, 7,5 na 7,5 km. Zastępuje miasto, które teraz stoi. Czas miasta staje. Trwa ok. pół minuty.">Wczytaj ogromne miasto</button>
     <button id="w-bloom" title="Bloom w dzień — jak w grze: poświata od progu 0,9 (neony za dnia świecą mgiełką na cały budynek); słabszy: za dnia próg 2,0 — neony zostają, obraz ostrzejszy; noc bez zmian.">Bloom w dzień: jak w grze</button>
   </div>
   <div class="rzad" style="margin-top:4px">

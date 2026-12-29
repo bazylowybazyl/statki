@@ -156,3 +156,14 @@ test('dom wygięty po łuku: uproszczona ściana nie zakrywa listew ani ich nie 
   const N = { delikatne: 0.05 }, dobra = drabinaModelu({ S, C }, { ...m, miara, krzywizna }, N), plaska = drabinaModelu({ S, C }, m, N);
   assert.ok(dobra.poziomy.length > 1 && dobra.poziomy.at(-1).trojkaty < 0.7 * dobra.poziomy[0].trojkaty, JSON.stringify(dobra.poziomy)); assert.ok(najgorzej(dobra) < 0.25, `zmiana widoku listew ${najgorzej(dobra)}`); assert.ok(najgorzej(plaska) > 0.4, `bez miary test nic nie sprawdza: ${najgorzej(plaska)}`);
 });
+
+test('szeroka blacha bez grubości nie znika, choć dla upraszczacza ma objętość zero', () => {
+  // Zadaszenie 3 × 9 m wygięte w łuk: przód i tył w tym samym miejscu, jak w domach rozrywkowych. Błąd 0,2 m to pół piksela, więc ma jeszcze kilka pikseli szerokości.
+  const pol = [], nor = [], indeks = [], dodaj = (g, tyl = false) => { const o = pol.length / 3, J = g.index.array; pol.push(...g.attributes.position.array); nor.push(...Array.from(g.attributes.normal.array, (x) => (tyl ? -x : x))); for (let t = 0; t < J.length; t += 3) indeks.push(o + J[t], o + J[t + (tyl ? 2 : 1)], o + J[t + (tyl ? 1 : 2)]); };
+  dodaj(new THREE.BoxGeometry(60, 60, 20, 12, 12, 4).translate(0, 0, 10));
+  for (let i = 0; i < 9; i++) { const g = new THREE.PlaneGeometry(3, 9.2, 9, 1), q = g.attributes.position; for (let v = 0; v < q.count; v++) q.setZ(v, 0.9 * (1 - (q.getX(v) / 1.5) ** 2)); g.computeVertexNormals(); g.translate(16 * (i % 3) - 16, 16 * Math.floor(i / 3) - 16, 23); dodaj(g); dodaj(g, true); }
+  const m = { pol: Float32Array.from(pol), nor: Float32Array.from(nor), indeks: Uint32Array.from(indeks) }, gora = (d, q) => { let pole = 0; for (const g of d.grupy) if (g.blad === q.blad) for (let t = g.od; t < g.od + g.ile; t++) { const v = [0, 1, 2].map((k) => new THREE.Vector3().fromArray(m.pol, 3 * d.indeks[3 * t + k])); if (v.every((p) => p.z > 22)) pole += Math.max(0, v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).z / 2); } return pole; };
+  const razem = 9 * 3 * 9.2, blisko = (d) => d.poziomy.filter((x) => x.blad > 0 && x.blad <= 0.3); const d = drabinaModelu({ S, C }, m), bez = drabinaModelu({ S, C }, m, { szeroki: 1e9 });
+  assert.ok(blisko(d).length > 0, JSON.stringify(d.poziomy)); for (const x of blisko(d)) assert.ok(gora(d, x) > 0.7 * razem, `błąd ${x.blad}: zostało ${gora(d, x)} z ${razem} m² blachy`);
+  assert.ok(blisko(bez).some((x) => gora(bez, x) < 0.7 * razem), `bez zabezpieczenia blacha ma zniknąć, inaczej test nic nie sprawdza: ${blisko(bez).map((x) => gora(bez, x))}`);
+});
