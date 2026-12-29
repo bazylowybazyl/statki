@@ -26,7 +26,7 @@ import { scalModele, utworzRysunek } from '../src/gra/dzielnicaProbna/modele.js'
 import { materialyDzielnicy } from '../src/gra/dzielnicaProbna/material.js';
 import { utworzSwiatloMiasta } from '../dema/budowa-miasta/swiatloMiasta.js';
 import { brylaSzybyTn, brylaZastepczaTn, wczytajBudowleTn } from '../dema/budowa-miasta/budowleTn.js';
-import { DOMY, czescZrodla, utworzDomy, wczytajGrupy } from '../src/gra/dzielnicaProbna/domy.js';
+import { DOMY, oknaBiur, utworzDomy, wczytajGrupy } from '../src/gra/dzielnicaProbna/domy.js';
 import { utworzDrzewa } from '../src/gra/dzielnicaProbna/drzewa.js';
 import { utworzObraz } from '../src/gra/dzielnicaProbna/obraz.js';
 import { KROK_PROGU, losLokalu } from '../src/game/cityBuilder/oknaDomu.js';
@@ -98,12 +98,9 @@ test('krawężniki leżą na końcu indeksu, więc z daleka można ich nie rysow
   assert.equal(g.bezKonca, 3); assert.equal(g.idx.length, 6); assert.deepEqual([...g.idx.slice(0, 3)].map((v) => g.pow[4 * v]), [2, 2, 2]); assert.deepEqual([...g.idx.slice(3)].map((v) => g.pow[4 * v]), [7, 7, 7]);
 });
 
-test('część źródła puli ma te same trójkąty i wierzchołki, a jej skrajne poziomy stoją z każdej odległości', () => {
-  // dwa poziomy zwykłe (błąd 0 i 0,7) i dwa dalekie (1,6 i 2,7); grupa 12 liczb: kula, stożek, błąd, rodzic, od, ile
-  const wiersz = (b, r, od, ile, ruch = 0) => [0, 0, 0, 1, 0, 0, 1, 1, b, r, od, ile + 256 * ruch], z = { wierzcholki: 6, dodatki: { ile: 3 }, indeks: Uint32Array.from([0, 1, 2, 3, 4, 5, 0, 2, 5, 6, 7, 8, 8, 7, 6]), grupy: Float32Array.from([...wiersz(0, .7, 0, 2, 1), ...wiersz(.7, 1.6, 2, 1), ...wiersz(1.6, 2.7, 3, 1), ...wiersz(2.7, 1e9, 4, 1)]) };
-  const slowa = (cel, od) => { for (let v = 0; v < 9; v++) cel.fill(100 + v, od + 16 * v, od + 16 * v + 16); }, blisko = czescZrodla(z, slowa, (b) => b < 1.5), dal = czescZrodla(z, slowa, (b) => b >= 1.5);
-  assert.deepEqual([blisko.wierzcholki, dal.wierzcholki, blisko.indeks.length, dal.indeks.length], [6, 3, 9, 6]); assert.deepEqual([blisko.grupy[8], blisko.grupy[12 + 9]], [0, 1e9]); assert.deepEqual([dal.grupy[8], dal.grupy[12 + 9]], [0, 1e9]); assert.equal(blisko.grupy[11], 258, 'liczba trójkątów i znak ruchu zostają'); assert.equal(dal.grupy[12 + 10], 1);
-  for (const [q, dawne] of [[blisko, [0, 1, 2, 3, 4, 5, 0, 2, 5]], [dal, [6, 7, 8, 8, 7, 6]]]) { const w = new Uint32Array(16 * (q.wierzcholki + 2)); q.slowa(w, 32); assert.deepEqual([...q.indeks].map((v) => w[32 + 16 * v] - 100), dawne); assert.equal(w[0], 0); }
+test('biurowiec z daleka ma rzędy okien na ścianach, a dach zostaje dachem', () => {
+  const cel = new Uint32Array(16 * 5), f = new Float32Array(cel.buffer); [[0, -1], [1, -1], [.1, -1.9], [0, -1]].forEach(([nz, par], i) => { f[16 * (i + 1) + 6] = nz; f[16 * (i + 1) + 12] = par; }); f[12] = -1;
+  oknaBiur(cel, 16, 4); assert.deepEqual([0, 1, 2, 3, 4].map((i) => +f[16 * i + 12].toFixed(2)), [-1, -1.62, -1, -1.9, -1.62], 'cudzy wierzchołek, ściana, dach, ściana z większym udziałem, ściana');
 });
 
 test('mniej rodzajów domów: zamiany trzymają obrys, a każdy rodzaj stoi co najmniej dwadzieścia razy', DLUGI, () => {

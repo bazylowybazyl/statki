@@ -26,7 +26,7 @@ export function materialyDzielnicy({ os, poziom, Umiasta, swiatlo, rodzaje, ulic
   const moc = { okna: uniform(1), ziemia: uniform(1), pole: uniform(1), sale: uniform(2.2), biura: uniform(.42) };
   const wScenie = (v) => zMiasta.mul(vec4(v, 0)).xyz, powietrze = (kolor, P) => wPowietrzu(kolor, { P, U: Umiasta, z: poz.z.add(poziom), pion });
   const U = {
-    uNoc: uniform(1), uOkna: uniform(1), uZasilanie: uniform(1), nieboMiasta: { uHoryzont: uniform(new THREE.Color(.020, .028, .038)), uZenit: uniform(new THREE.Color(.012, .018, .028)) },
+    uNoc: uniform(1), uOkna: uniform(1), zanikDalekich: [.4, 1.2], uZasilanie: uniform(1), nieboMiasta: { uHoryzont: uniform(new THREE.Color(.020, .028, .038)), uZenit: uniform(new THREE.Color(.012, .018, .028)) },
     // W szybach widać dzienną stronę Ziemi zamiast nieba. Kierunki przychodzą w osiach dzielnicy.
     szkloMiasta: { pozycja: poz, nieboKu: (R) => planetaWOdbiciu(wScenie(pozycjaWzglOka()), wScenie(R), float(.10)).add(vec3(.010, .015, .022)), powietrze: (k) => Fn(() => { const c = vec4(0).toVar(); c.assign(k); return vec4(powietrze(c.rgb, f3(wScenie(pozycjaWzglOka()))), c.a); })() }
   };

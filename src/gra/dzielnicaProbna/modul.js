@@ -79,8 +79,8 @@ export async function wepnijDzielnice(ctx, lad, miasto, { D, modele, grupy, zDrz
   const dane = { domow: domy.length, modeli: modele.size, propow: D.propy.length, drzew: D.drzewa.length, czasy, mb: waga, swiatlo: { blokow: S.blokow, zrodel: S.zrodel, brakMiejsca: S.brakMiejsca, kroki: S.kroki } }; modele.clear(); grupy.clear(); partie.clear();
   const stale = [...(puleSzyb ? [...Object.values(puleSzyb.atrybuty), puleSzyb.indeks] : []), ...meble.wspolne, ...O.ulice.flatMap((m) => [...Object.values(m.geometry.attributes), m.geometry.index])]; let kopie = true, nr = 0;
   return { obraz: O, stan: () => ({ widac, domy: { ...DM.stan }, meble: { ...meble.stan }, drzewa: drzewa.stan(), ...dane }), pokaz: (wl) => O.pokaz(wl),
-    /** Tylko narzędzie: próby wyglądu i kosztu w jednej sesji. `o` — { okna, ziemia, pole, sale (mnożniki), biura — część zapalonych sal, pelny, dal [m], swieci: { mieszkaniowa, biurowa }, bez: część do schowania }. */
-    proba(o) { for (const k of Object.keys(M.moc)) if (o[k] !== undefined) M.moc[k].value = o[k]; for (const k of ['pelny', 'dal']) if (o[k] !== undefined) DOMY[k] = o[k]; if (o.swieci) DM.swieci({ ...DOMY.swieci, ...o.swieci }); if ('bez' in o) O.bezCzesci(o.bez); DM.odNowa(); return { okna: M.moc.okna.value, ziemia: M.moc.ziemia.value, pole: M.moc.pole.value, pelny: DOMY.pelny, dal: DOMY.dal }; },
+    /** Tylko narzędzie: próby wyglądu i kosztu w jednej sesji. `o` — { okna, ziemia, pole, sale (mnożniki), biura — część zapalonych sal, pelny [m], swieci: { mieszkaniowa, biurowa }, bez: część do schowania }. */
+    proba(o) { for (const k of Object.keys(M.moc)) if (o[k] !== undefined) M.moc[k].value = o[k]; if (o.pelny !== undefined) DOMY.pelny = o.pelny; if (o.swieci) DM.swieci({ ...DOMY.swieci, ...o.swieci }); if ('bez' in o) O.bezCzesci(o.bez); DM.odNowa(); return { okna: M.moc.okna.value, ziemia: M.moc.ziemia.value, pole: M.moc.pole.value, pelny: DOMY.pelny }; },
     klatka(cam, czasGry) {
       widac = O.ustaw(cam); ustawCzasTn(czasGry % 7200); drzewa.czas(czasGry % 3600);
       // Wielkie nieruchome tablice wracają do pustych, gdy są już na karcie.
