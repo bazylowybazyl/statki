@@ -25,7 +25,7 @@ export function stanPaliwa(sc, { ile, zuzycie } = {}) {
 export function zuzywajPaliwo(sc, dt) {
   const g = sc.gracz, n = sc.naped;
   if (sc.zuzyciePaliwa !== 'podroz' || !g?.paliwo || !n) return;
-  const P = g.paliwo, k = n.warp?.state === 'active' ? PALIWO.warp : n.hc && n.hc.state !== HC_IDLE ? PALIWO.hiper : 0;
+  const P = g.paliwo, k = n.warp?.state === 'active' ? PALIWO.warp : n.przelot || (n.hc && n.hc.state !== HC_IDLE) ? PALIWO.hiper : 0;
   if (k) P.ile = Math.max(0, P.ile - P.maks * k * dt);
 }
 export const brakPaliwa = (sc, nazwa) => (sc.zuzyciePaliwa === 'podroz' && sc.gracz?.paliwo && sc.gracz.paliwo.ile < sc.gracz.paliwo.maks * .02 && ['lec', 'warp', 'hiper'].includes(nazwa) ? 'Brak paliwa do skoku. Zatankuj w doku' : '');

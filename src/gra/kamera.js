@@ -27,6 +27,7 @@ import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
 import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
+import { dopelnijKadr } from './naped/kadrPrzelotu.js';
 
 const DEG = Math.PI / 180;
 
@@ -217,6 +218,7 @@ export function krokKamery(k, we) {
     if (start && !start.czeka && Math.abs(x - start.x) < 600 && Math.abs(y - start.y) < 600) r.start = null;
     if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
     else r.sila = 0;
+    if (r.przelot && we.R) dopelnijKadr(r, yawZMacierzy(we.R));      // podróż do miejsca w ringu: nad dachami kadr zostaje za rufą
     if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
     if (r.pochyl && !(r.sila && (r.tor?.prowadzi || r.obsluga?.waga))) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
   }

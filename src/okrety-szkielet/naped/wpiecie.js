@@ -7,7 +7,7 @@
 // Automat tworzy worker (`fizyka.worker.js`, `utworzNapedSceny`); lustro strony go nie ma — stan idzie migawką kroku
 // (`migawka.js`: pole `naped`).
 // ============================================================
-import { NapedGracza } from './automat.js';
+import { NapedRingu, krokPrzelotu } from './przelotRingu.js';
 import { utworzLot, krokLotu, wejscieLotu } from '../lot.js';
 import { createDriveTransmission } from '../../game/flight/driveTransmission.js';
 import { MODELE_SZKIELETU } from '../modele.js';
@@ -23,7 +23,7 @@ export function utworzNapedSceny(sc) {
     utworzLotSym: () => { const s = utworzLot({ x: 0, y: 0, z: 0, kurs: 0 }); s.naped = createDriveTransmission({ hullClass: kadlub }); s.spec = s.naped.flightSpec; return s; },
     krokLotu, wejscieLotu
   };
-  const n = new NapedGracza({ spec: sc.lot ? sc.lot.spec : createDriveTransmission({ hullClass: kadlub }).flightSpec, dlugosc, kadlub, model });
+  const n = new NapedRingu({ spec: sc.lot ? sc.lot.spec : createDriveTransmission({ hullClass: kadlub }).flightSpec, dlugosc, kadlub, model });
   n._gracz = g;
   return n;
 }
@@ -60,7 +60,8 @@ export function krokNapedu(sc, dt) {
   _stan.vx = b.vel.x; _stan.vy = b.vel.y; _stan.vz = b.vel.z;
   _stan.yaw = g.kurs(); _stan.omega = b.angVel.z;
   _stan.kat = Math.asin(Math.max(-1, Math.min(1, g.model.D._refreshRot(b)[6])));
-  return n.krok(_stan, sc.wejscie, dt);
+  const wyj = n.krok(_stan, sc.wejscie, dt);
+  return n.przelot ? krokPrzelotu(sc, n, dt) : wyj;      // miejsce w ringu Terra Novy: okręt idzie drogą nad ringiem
 }
 
 /** Prowadzenie kinematyczne: prędkość i obrót ciała gracza z automatu (zamiast modelu lotu); pochylenie prowadzi scena (`wyj.kat`). */
