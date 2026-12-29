@@ -7,6 +7,7 @@ pomiar trAleja,trOba,trH300,trH1000,trH3000,trTaras,trUlica,trKrawedz,trPion,trD
 pomiar dzH1000,dzNadUlica,dzBiura,dzUlica,dzNadDomami
 js return h.ringSzeroki.dzielnica()
 # Pary zdjęć przesunięte o 30 cm: różnica to mruganie.
+dopisek -p19
 kadry dzMruga,dzMrugaB,dzMrugaN,dzMrugaNB
 # Koszt części: każdy pomiar bez części stoi między dwoma pełnymi, więc widać, czy karta nie robiła w tym czasie czegoś innego.
 js return h.ringSzeroki.probaDzielnicy({bez:null})
@@ -50,6 +51,9 @@ js h.ringSzeroki.pokazDzielnice(false); return 1
 dopisek -ukryta
 pomiar trAleja,trH1000,trH3000,trUlica,dzNadUlica
 js h.ringSzeroki.pokazDzielnice(true); return 1
+przeladuj probnaDzielnica=domy&progDalekiej=1.5
+dopisek -p15
+kadry dzMruga,dzMrugaB,dzMrugaN,dzMrugaNB
 przeladuj probnaDzielnica=wyl
 dopisek -bez
 pomiar trAleja,trOba,trH300,trH1000,trH3000,trTaras,trUlica,trKrawedz,trPion,trDach,trZachod

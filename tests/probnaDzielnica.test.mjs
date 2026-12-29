@@ -26,7 +26,7 @@ import { scalModele, utworzRysunek } from '../src/gra/dzielnicaProbna/modele.js'
 import { materialyDzielnicy } from '../src/gra/dzielnicaProbna/material.js';
 import { utworzSwiatloMiasta } from '../dema/budowa-miasta/swiatloMiasta.js';
 import { brylaSzybyTn, brylaZastepczaTn, wczytajBudowleTn } from '../dema/budowa-miasta/budowleTn.js';
-import { DOMY, oknaBiur, utworzDomy, wczytajGrupy } from '../src/gra/dzielnicaProbna/domy.js';
+import { DOMY, utworzDomy, wczytajGrupy } from '../src/gra/dzielnicaProbna/domy.js';
 import { utworzDrzewa } from '../src/gra/dzielnicaProbna/drzewa.js';
 import { osadzenie } from '../src/gra/dzielnicaProbna/osadzenie.js';
 import { utworzObraz } from '../src/gra/dzielnicaProbna/obraz.js';
@@ -73,7 +73,7 @@ test('pakowanie gruntu trzyma liczby buildera i skleja jednakowe wierzchołki', 
   assert.equal(reszta.length, 0); assert.deepEqual([...g.p.slice(0, 3)], [1001, -498, 3]); assert.equal(g.p.length, 9, 'czwarty wierzchołek jest pierwszym'); assert.deepEqual([...g.idx], [0, 1, 2, 0, 2, 1]); assert.equal(g.n[2], 127); assert.deepEqual([g.noc[3], g.noc[7], g.noc[8]], [127, -127, 127]);
 });
 
-const TN = 'dema/budynki-miasta/', plik = (u) => new URL('..' + u, import.meta.url), saModele = existsSync(plik('/' + TN + 'tn2/grupy/tn-bs-52x52-h-z1.grp'));
+const TN = 'dema/budynki-miasta/', plik = (u) => new URL('..' + u, import.meta.url), saModele = existsSync(plik('/' + TN + 'grupy-proba/tn-bs-52x52-h-z1.grp'));
 test('prawdziwe modele wchodzą do wspólnej puli, drzewa stoją, a klatka nie tworzy obiektów', saModele ? {} : { skip: 'modele leżą poza gitem' }, async () => {
   const dawne = globalThis.fetch; globalThis.ProgressEvent ??= class { constructor(t, o) { Object.assign(this, o); } }; globalThis.self ??= globalThis; globalThis.fetch = async (u) => new Response(readFileSync(plik(new URL(u.url ?? u, 'http://dom').pathname))); THREE.DefaultLoadingManager.setURLModifier((u) => (u.startsWith('/') ? 'http://dom' + u : u));
   try {
@@ -99,11 +99,6 @@ test('prawdziwe modele wchodzą do wspólnej puli, drzewa stoją, a klatka nie t
 test('krawężniki leżą na końcu indeksu, więc z daleka można ich nie rysować', () => {
   const k = { warstwa: 'grunt', ox: 0, oy: 0, pozycje: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 6, 0, 0, 5, 1, 0]), normalne: Float32Array.from(Array(6).fill([0, 0, 1]).flat()), pow: Float32Array.from([...Array(3).fill([7, 0, 0, 0]).flat(), ...Array(3).fill([2, 0, 0, 0]).flat()]), noc: new Float32Array(24), indeksy: Uint16Array.from([0, 1, 2, 3, 4, 5]) }, [g] = spakujGrunt(k, 500, 7);
   assert.equal(g.bezKonca, 3); assert.equal(g.idx.length, 6); assert.deepEqual([...g.idx.slice(0, 3)].map((v) => g.pow[4 * v]), [2, 2, 2]); assert.deepEqual([...g.idx.slice(3)].map((v) => g.pow[4 * v]), [7, 7, 7]);
-});
-
-test('biurowiec z daleka ma rzędy okien na ścianach, a dach zostaje dachem', () => {
-  const cel = new Uint32Array(16 * 5), f = new Float32Array(cel.buffer); [[0, -1], [1, -1], [.1, -1.9], [0, -1]].forEach(([nz, par], i) => { f[16 * (i + 1) + 6] = nz; f[16 * (i + 1) + 12] = par; }); f[12] = -1;
-  oknaBiur(cel, 16, 4); assert.deepEqual([0, 1, 2, 3, 4].map((i) => +f[16 * i + 12].toFixed(2)), [-1, -1.62, -1, -1.9, -1.62], 'cudzy wierzchołek, ściana, dach, ściana z większym udziałem, ściana');
 });
 
 test('mniej rodzajów domów: zamiany trzymają obrys, a każdy rodzaj stoi co najmniej dwadzieścia razy', DLUGI, () => {

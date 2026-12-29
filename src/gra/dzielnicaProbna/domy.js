@@ -8,7 +8,6 @@ import { mapaWnetrz, oznaczWnetrza } from './wnetrza.js';
 import { niezmiennaPozycja } from '../../3d/okretySzkielet/glebiaKadluba.js';
 import { zbierzZakres } from '../../3d/zakresyWysylki.js';
 import { LOSOW, kodOkien } from '../../game/cityBuilder/oknaDomu.js';
-import { KATALOG_TN2 } from '../../../dema/budowa-miasta/budowleTn.js';
 import { BRYLA_TN, slowaDalekiej, slowaTn, zrodloTn } from '../../../dema/budowa-miasta/grupyTn.js';
 
 /**
@@ -17,14 +16,14 @@ import { BRYLA_TN, slowaDalekiej, slowaTn, zrodloTn } from '../../../dema/budowa
  * `swieci` — [od, do] część zajętych lokali. Biura mają wszystkie, bo ich sale zapala materiał (`wnetrza.js`).
  */
 export const DOMY = { pelny: 420, histereza: .1, prog: .5, progDalekiej: 1.9, swieci: { mieszkaniowa: [.5, .75], biurowa: [1, 1] } };
-/** Błąd [m], od którego plik grup ma bryłę daleką w średnich barwach (`DRABINA.daleka`), i część ściany biurowca, którą zajmuje szkło. */
-const DALEKA = 1.6, SZKLO_BIUR = .62;
-/** Bryła daleka biurowca z prawdziwymi szybami nie wie, że jest szklana, bo szyby rysują się osobno: ściany dostają rzędy okien, a nocą zapalone. `od` — pierwszy z `ile` wierzchołków. */
-export function oknaBiur(cel, od, ile) { const f = new Float32Array(cel.buffer, cel.byteOffset, cel.length); for (let i = 0, o = od; i < ile; i++, o += 16) if (Math.abs(f[o + 6]) < .7) f[o + 12] = Math.min(f[o + 12], -1 - SZKLO_BIUR); }
+/** Błąd [m], od którego plik grup ma bryłę daleką w średnich barwach (`DRABINA.daleka`). */
+const DALEKA = 1.6;
+/** AGENT: pliki grup przeliczone nowym profilem (`scripts/grupy/tn.mjs`, okna biurowców z daleka). Leżą obok, bo `tn2/grupy` czyta dziś strona city buildera; po przeliczeniu tamtych wraca `KATALOG_TN2/grupy`. */
+const KATALOG_GRUP = '/dema/budynki-miasta/grupy-proba';
 
 export async function wczytajGrupy(nazwy, uwaga) {
   await MeshoptDecoder.ready; const wyn = new Map(), kolej = [...nazwy];
-  await Promise.all(Array.from({ length: 6 }, async () => { while (kolej.length) { const n = kolej.pop(), o = await fetch(`${KATALOG_TN2}/grupy/${n}.grp`); if (!o.ok) { uwaga(`próbna dzielnica: brak grup ${n}`); continue; } wyn.set(n, new Map(czytajGrupy(await o.arrayBuffer(), MeshoptDecoder).map((z) => [z.nazwa, z]))); } })); return wyn;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (kolej.length) { const n = kolej.pop(), o = await fetch(`${KATALOG_GRUP}/${n}.grp`); if (!o.ok) { uwaga(`próbna dzielnica: brak grup ${n}`); continue; } wyn.set(n, new Map(czytajGrupy(await o.arrayBuffer(), MeshoptDecoder).map((z) => [z.nazwa, z]))); } })); return wyn;
 }
 
 /** `domy` — z układu, `modele` — Map(nazwa → `wczytajBudowleTn`), `grupy` — z `wczytajGrupy`, `szyby` — rysunek szyb (`utworzRysunek`) albo null, `materialy(zrodlo)` → materiał ścian w osiach ringu. */
@@ -32,7 +31,7 @@ export function utworzDomy({ domy, wymiary, modele, grupy, szyby, materialy, zia
   const zrodla = [], waga = { pelne: 0, dalsze: 0 };
   for (const [n, w] of modele) { const wnetrza = mapaWnetrz(w.lod1.geo); for (const [co, geo] of [['lod1', w.lod1.geo], ['lod0', w.lod0.geo]]) {
     const z = grupy.get(n)?.get(co), pol = geo.attributes.position; if (!z || z.wierzcholki !== pol.count || z.odcisk !== odciskModelu(pol.array)) { uwaga(`próbna dzielnica: ${n}/${co} bez pliku grup do tej wersji`); continue; }
-    const a = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki); const slowa = (cel, od) => { a(cel, od); if (wnetrza) oznaczWnetrza(wnetrza, geo, cel, od); dal?.(cel, od + 16 * z.wierzcholki); if (dal && wnetrza) oknaBiur(cel, od + 16 * z.wierzcholki, z.dodatki.ile); }; zrodla.push({ klucz: `${n}|${co}`, ...z, slowa });
+    const a = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki); const slowa = (cel, od) => { a(cel, od); if (wnetrza) oznaczWnetrza(wnetrza, geo, cel, od); dal?.(cel, od + 16 * z.wierzcholki); }; zrodla.push({ klucz: `${n}|${co}`, ...z, slowa });
     waga[co === 'lod0' ? 'pelne' : 'dalsze'] += (64 * (z.wierzcholki + (z.dodatki?.ile ?? 0)) + 4 * z.indeks.length + 4 * z.grupy.length) / 1048576;
   } }
   const n = domy.length, g = utworzGrupy({ nazwa: 'próbna dzielnica', zrodla, bryla: BRYLA_TN, wektory: 4, rekord: 3, maxMiejsc: n, prog: DOMY.prog, progDalekiej: DOMY.progDalekiej }), oko = g.widok('oko'), material = materialy(zrodloTn(oko)), R = g.rekordy.array, S = g.stoi.array, kula = new Float32Array(4 * n), NR = [new Int32Array(n), new Int32Array(n)], maSzyby = [new Int16Array(n).fill(-1), new Int16Array(n).fill(-1)], poziom = new Uint8Array(n).fill(3), nrZrodla = (m, co) => g.opis.get(`${m}|${co}`)?.nr ?? -1;

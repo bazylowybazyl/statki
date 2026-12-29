@@ -39,6 +39,7 @@ async function wczytajModele(nazwy, uwaga) {
 
 /** Wszystko, co nie potrzebuje miasta: układ w workerze i pliki. `tarasy` — razem z kwartałem na tarasach, w drugim wątku. Rusza na początku startu ringu, więc liczy się obok reszty ładowania. */
 export async function przygotuj(ctx, { tarasy = false } = {}) {
+  const prog = Number(new URLSearchParams(globalThis.location?.search ?? '').get('progDalekiej')); if (prog > 0) DOMY.progDalekiej = prog;      // tylko narzędzie zrzutów: próg stoi w puli od jej budowy
   const t0 = performance.now(), czasy = {}, czas = (n) => { czasy[n] = Math.round(performance.now() - t0); }, uwaga = (t) => ctx.zglos?.(t), renderer = Core3D.renderer, pliki = Promise.all([wczytajDrzewa(), wczytajUlice(renderer), przygotujFakture(renderer)]); pliki.catch(() => {});
   const [zestaw, propy, drzewa] = await Promise.all([wczytajMebleUlicy(), ...['propy', 'drzewa'].map((n) => json(`/dema/propy-miasta/modele/${n}-neon.json`))]), rabata = [...zestaw.modele.values()].find((m) => m.opis.promien)?.opis.promien ?? 0;
   const [D, T] = await Promise.all([policzUklad({ co: 'domy', propy, drzewa, rabata }), tarasy ? policzUklad({ co: 'tarasy', propy, drzewa, rabata }) : null]); czas('uklad'); for (const u of [...D.uwagi, ...(T?.uwagi ?? [])]) uwaga('próbna dzielnica: ' + u);
