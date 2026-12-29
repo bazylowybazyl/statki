@@ -5,10 +5,7 @@ import { torWalki } from '../walka/torWalki.js';
 
 export function utworzDzwiekBomb(ctx, okno) {
   if (!ctx.kontekstAudio) return null;
-  const tor = torWalki(ctx, okno, {
-    id: 'glosnoscBomb', nazwa: 'Głośność bomb', krotko: 'bomby',
-    opis: 'Bomba atomowa, plazmowa i Supernova. Wyrzut, lot, zapadanie gwiazdy, wybuch i uderzenie fali.'
-  }, 'bomby', PLIKI_BOMB, mikserBomb);
+  const tor = torWalki(ctx, okno, null, 'bomby', PLIKI_BOMB, mikserBomb);
 
   let ostatni = null;
 

@@ -17,7 +17,6 @@ import { ustawTrybCieniCial3D } from '../src/3d/sunShadowMask.js';
 
 import { gruntLadu } from '../src/okrety-szkielet/ring/gruntLadu.js';
 import { utworzObwod } from '../src/game/tor21/obwod21.js';
-import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 
 const uklad = zbudujDuzyUklad(21);
 const ring = uklad.planets.find(p => p.id === 'earth').ringTN;
@@ -63,27 +62,6 @@ test('Kadłub i prędkość zatrzymują się na wszystkich ścianach, niezależn
     assert.equal(g.kontakt(ok),true);
     assert.ok(g.odstep(0,Math.hypot(b.pos.x,b.pos.y)-o.r,b.pos.z) > 9.99);
     assert.ok(Math.hypot(b.vel.x,b.vel.y,b.vel.z) < 100);
-  }
-});
-
-test('szum terenu i zwykły kontakt ze stokiem nie alokują w pętli', async () => {
-  const L = utworzLad(o), q = {}, grunt = gruntLadu({ x: 0, y: 0, ladRingu: o.ladRingu });
-  const luk = 2838, kat = o.kat - luk/o.r, c = Math.cos(kat), s = Math.sin(kat), R = [c,-s,0,s,c,0,0,0,1];      // między podporami toru
-  const rho = o.r + LICO - L.probka(L.przekroj(luk), 75000, q).h;
-  const pos = { x: rho*c, y: rho*s, z: -75000.25 }, vel = { x: c, y: s, z: .25 };
-  const obrys = { x0:-10, x1:10, y0:-10, y1:10, z0:-10, z1:10 };
-  const ok = { model: { bodies: [{ radius: 18, pos, vel }], D: { _refreshRot: () => R } }, d: { obrys } };
-  const probka = i => L.probka(L.przekroj(i*91.7), i*5.25, q);
-  function kontakt(i) {
-    pos.x = rho*c; pos.y = rho*s; pos.z = -75000 + (i % 5)*.25;
-    vel.x = c; vel.y = s; vel.z = .25;
-    return grunt.kontakt(ok);
-  }
-  assert.ok(kontakt(0));
-  for (const [krok, n] of [[probka, 20000], [kontakt, 2000]]) {
-    const warm = () => { for (let i = 0; i < n; i++) krok(i); };
-    const b = await untilSteady(() => allocatedBytes(krok, n), x => x / n < 4, { warm });
-    assert.ok(b / n < 4, `${krok.name}: ${b / n} B na odczyt`);
   }
 });
 

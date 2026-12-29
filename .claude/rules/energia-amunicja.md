@@ -37,7 +37,8 @@ paths:
 ## Charakter flot (pilnuje `tests/zasobyBroni.test.mjs`)
 
 - Terra Nova: moc i akumulator ≥ 1,5 × okręt Marsa tej samej klasy, każda jej broń sięga bliżej niż odpowiednik u Marsa, a suma obrażeń na
-  sekundę okrętu jest mniejsza. Dawne okręty TN (Atlas, Bellator, Hasta, Custos) mają na razie zwykłe rakiety i Tempesty.
+  sekundę okrętu jest mniejsza. Pancernik, niszczyciel i fregata TN strzelają z kul Orbis Minor. Główna bateria pancernika
+  to cztery kule Orbis L (`tn_orbis_l`). Atlas i okręty Złomiarzy (Bellator, Hasta, Custos) zachowują własne uzbrojenie.
 - FABRYCZNEGO okrętu energia nie blokuje: w pojedynku schodzi do 61–77% i wraca. Ogranicza cięższą broń z doku, superbronie i okręt
   z trafionym reaktorem. Pobór uzbrojenia przy ciągłym ogniu obok mocy reaktora pokazuje ekran uzbrojenia (`poborBroni`).
 - Siłę sprawdza się POJEDYNKIEM w rdzeniu, nie samą sumą obrażeń: Aquila rozbija dwa Iron Skulle w ~145 s, okręt Marsa w ~80 s. Dwie
@@ -48,8 +49,10 @@ paths:
 
 ## Rakiety energetyczne
 
-- `tn_fulmen` „Fulmen”: salwa 4 grotów plazmy z komór pionowych (Aquila 8, Augusta 38). `tn_fulmen_t` „Fulmen Maior”: ciężki grot z rur
-  torpedowych Augusty (12). Karta ma `energyMissile: true`: lata jak rakieta (zestrzeli ją obrona punktowa), płaci jak laser.
+- `tn_fulmen` „Fulmen” strzela salwą 4 grotów plazmy z komór pionowych (Aquila 8, Augusta 38). Lżejszy `tn_fulmen_s` „Fulmen Minor”
+  obsługuje mniejsze komory pancernika (10), niszczyciela (6) i fregaty Velox (1). Ciężki grot `tn_fulmen_t` „Fulmen Maior”
+  startuje z rur torpedowych Augusty (12) i Veloxa (1). Każda karta ma `energyMissile: true` i płaci jak laser.
+  Obrona punktowa może zestrzelić groty tak samo jak zwykłe rakiety.
 - OBRAZ (`rodzaj: 'plazma'` w `RAKIETY`, `_grot` w `smugiRakiet.js`): bez korpusu i dymu. Z bliska (do 500 j. od oka) niebieska kropla
   ze świecącym warkoczem i dwoma poszarpanymi łukami wyładowań, od 2600 j. gruba jasna kreska w łunie, pomiędzy płynne przejście. Kreska
   z bliska była białą kapsułką, a kropla z daleka ma mniej niż piksel.

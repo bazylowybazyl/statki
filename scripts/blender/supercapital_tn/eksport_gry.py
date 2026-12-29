@@ -47,6 +47,7 @@ FARBY_GRY = {'zloto': ((.76, .47, .16), .35, .34), 'zloto_c': ((.45, .26, .095),
 # Podstawa wieży → rodzaj w nazwie części. Broń i model wieży wybiera `src/okrety-szkielet/walka/gniazda.js`.
 RODZAJE = [('Wieża główna', 'tnglowna', 36.18), ('Bateria', 'tnbateria', 16.08), ('Działko', 'tndzialko', 6.4)]
 WYRZUTNIE = [('Wyrzutnia', 'tnvls', 1.0)]           # stanowiska bez wieży: początek nazwy, rodzaj, skala portów
+RUFOWE = ()                                        # wieże w osi kadłuba, obrócone w spoczynku o pół obrotu
 CEL = 72.0                                          # komórka jednej płyty [j.]
 # Obiekty generatora sklejane przed cięciem: listwy i krawędzie jadą z płytami, podkłady i obrzeża z rdzeniem pióra.
 PIORO = r'((?:Ostrze|Pokrywa|Pióro|Ogon) .*?\d)'
@@ -204,7 +205,7 @@ def scena_plyt():
             liczniki[rodzaj] = liczniki.get(rodzaj, 0) + 1
             nowa = f'detal__bron-{rodzaj}-{liczniki[rodzaj]:03}'
             if r:
-                mocowania[nowa] = dict(wieniec=r, kurs=0.0, wieza=wieza)
+                mocowania[nowa] = dict(wieniec=r, kurs=math.pi if wieza in RUFOWE else 0.0, wieza=wieza)
             elif porty != 1:
                 mocowania[nowa] = dict(skala=porty)
             bron.append((nowa, n))
@@ -646,7 +647,7 @@ def warsztat(skrypt, *argumenty):
     subprocess.run([sys.executable, '-u', NARZEDZIA / f'{skrypt}.py', MODEL, *argumenty], check=True)
 
 
-def main(etapy):
+def main(etapy, klucz=None):
     os.environ.setdefault('PYTHONUTF8', '1')
     os.environ.setdefault('OPENBLAS_NUM_THREADS', '8')
     if 'plyty' in etapy or 'narzedzia' in etapy:
@@ -672,7 +673,7 @@ def main(etapy):
     if 'gra' in etapy:
         wydaj()
         for skrypt in ('hullfall-lod', 'hullfall-lod-posredni'):
-            subprocess.run(['node', f'scripts/{skrypt}.mjs', MODEL], cwd=REPO, check=True)
+            subprocess.run(['node', f'scripts/{skrypt}.mjs', klucz or MODEL], cwd=REPO, check=True)
 
 
 if __name__ == '__main__':

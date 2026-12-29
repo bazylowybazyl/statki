@@ -1,6 +1,7 @@
 // Efekty zniszczeń kadłuba (src/3d/damageFx/): model upustu powietrza (czysta funkcja czasu) i pula „gaz w próżni”
 // — grafy TSL budowane do WGSL w Node (bez GPU), paczki przez budowniczego puli efektów broni.
 // node --test tests/damageFx.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

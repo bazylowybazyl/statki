@@ -7,6 +7,7 @@
 // Losowość obrazu (pioruny burz) — fxRandom; dane sektora — z ziarna (?seed=).
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import {
   generateSector, sectorSummary, createFleets, stepFleets, advanceFleets, createShip, stepShip,
   createExploration, updateExploration, nearestSystem, jumpPointAt, jumpPointPosition, zoneExitFromWorld,

@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { STOPNIE, czestotliwoscEkranu, utworzPlynnosc } from '../src/gra/planeta21/plynnosc.js';
 
 // Karta: stały koszt okrętu i postu oraz część zależna od liczby pikseli chmur i gruntu. Wynik wraca co cztery klatki.
-function karta({ stale, chmury, grunt, hz }) {
+function karta({ stale, chmury, grunt, hz, najwyzej }) {
   const core = { gpuFrameSamples: 0, gpuComputeSamples: 0, gpuFrameMs: 0, gpuComputeMs: 0 };
   let c = 1, g = 1, widac = true, t = 0, n = 0, zmian = 0;
-  const p = utworzPlynnosc(core, { skalaChmur(s) { c = s; zmian++; }, skalaGruntu(s) { g = s; }, widac: () => widac });
+  const p = utworzPlynnosc(core, { skalaChmur(s) { c = s; zmian++; }, skalaGruntu(s) { g = s; }, widac: () => widac }, najwyzej ? { najwyzej } : undefined);
   const okres = 1000 / hz;
   return {
     p, zmian: () => zmian, widac(w) { widac = w; }, ms: () => stale + chmury * c * c + grunt * g * g,
@@ -47,6 +47,18 @@ test('na wolniejszym ekranie ta sama karta trzyma ostrzejszy obraz', () => {
   szybki.sekundy(20); wolny.sekundy(20);
   assert.equal(wolny.p.stan().stopien, 0);
   assert.ok(szybki.p.stan().stopien > 0);
+});
+
+test('granica klatek: miasto schodzi z ostrością dopiero, gdy brakuje do niej, a nie do 240', () => {
+  // 7 ms karty: do 100 kl/s wystarcza z zapasem, do 240 nie.
+  const lot = karta({ stale: 3, chmury: 2, grunt: 2, hz: 240 }), miasto = karta({ stale: 3, chmury: 2, grunt: 2, hz: 240, najwyzej: 100 });
+  lot.sekundy(20); miasto.sekundy(20);
+  assert.ok(lot.p.stan().stopien > 0);
+  assert.equal(miasto.p.stan().stopien, 0);
+  // Ciężki kadr miasta schodzi tak samo jak lot.
+  const ciezki = karta({ stale: 4, chmury: 9, grunt: 8, hz: 240, najwyzej: 100 });
+  ciezki.sekundy(20);
+  assert.equal(ciezki.p.stan().stopien, STOPNIE.length - 1);
 });
 
 test('stały tryb nie patrzy na czas karty, a nad pustą orbitą regulator stoi', () => {

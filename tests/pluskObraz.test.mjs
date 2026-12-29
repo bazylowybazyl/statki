@@ -1,4 +1,5 @@
 // Obraz wzbitej wody (`src/3d/plusk/`): grafy budują się bez karty, pula nie alokuje i w spoczynku nic nie rysuje.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

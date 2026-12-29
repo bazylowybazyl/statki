@@ -1,5 +1,6 @@
 // Budowle techniczne ringu (doki, krawędzie kanału, wnęki, bramy, port R01): bez okien mieszkań, z jednym pasem sterowni,
 // w odmianach, które się nie powtarzają obok siebie. Bez karty.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

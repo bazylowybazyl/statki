@@ -33,17 +33,6 @@ export const PRZELACZNIK_STOCZNI = Object.freeze({
   tryb: 'przeladuj'
 });
 
-/** Kolejność rysowania doku R01 (`src/3d/ringStocznia/glebiaStoczni.js`). Czeka na ocenę użytkownika: po niej „nowe” zostaje stałą. */
-export const PRZELACZNIK_GLEBI_STOCZNI = Object.freeze({
-  id: 'glebiaStoczni',
-  nazwa: 'Stocznia R01 — szybsze rysowanie',
-  krotko: 'rysowanie stoczni',
-  opis: 'Nowe — karta najpierw sprawdza, które ściany doku są z przodu, i liczy światło tylko na nich. Dawne — liczy też ściany zasłonięte. Obraz ma być taki sam, różnicę widać w czasie karty (klawisz P), najlepiej w podejściu D01.',
-  opcje: [{ wartosc: 'nowe', etykieta: 'nowe' }, { wartosc: 'dawne', etykieta: 'dawne' }],
-  domyslna: 'nowe',
-  tryb: 'naZywo'
-});
-
 /** Wartość przełącznika → wariant układu (`ukladStoczni({ wariant })`) albo null (wyłączona). */
 export function wariantStoczni(wartosc) {
   if (wartosc === 'wlaczona') return 'A';
@@ -126,7 +115,7 @@ export const PODEJSCIE_21 = Object.freeze({
 
 export const PODEJSCIE_ZIEMI = Object.freeze({
   ...PODEJSCIE_21,
-  poleZapisu: 'podejscieC.duzaZiemia',
+  poleZapisu: 'podejscieC.duzaZiemia', rozwijana: true,
   nazwa: 'Ring Ziemi — miejsce startu',
   domyslna: 'BRAMA',
   opcje: PODEJSCIE_21.opcje.filter(o => !['KORONA', 'BULWAR', 'LOGGIA'].includes(o.wartosc)).map(o => o.wartosc === 'CIEN' ? { ...o, etykieta: 'Wlot w cień Ziemi · W' } : o)

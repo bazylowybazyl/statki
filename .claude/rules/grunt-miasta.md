@@ -256,18 +256,18 @@ paths:
   nowa strefa zaczyna od placów budowy na układzie poziomu 1 (`budynkiPoziomu`), klasa drogi to SUFIT wzrostu; budują
   DRUKARKI z doków wieży cytadeli (`WZROST.drukarki` = 8; decyzja użytkownika: „drukarki z cytadeli. one beda
   drukowac”), działki w kolejności z ziarna (rząd frontowy, bliżej cytadeli). Gotowa strefa dojrzewa
-  (`WZROST.dojrzewanie`) i przechodzi na poziom wyżej GRUPAMI PRZEJŚCIA (nowy budynek + stare, na które zachodzi;
-  rozbiórka linią w dół — ujemne tempo w `iBmC.z` — potem druk), ≤ `rownolegle` grup naraz, nowe strefy mają
+  (`WZROST.dojrzewanie`) i przechodzi na poziom wyżej GRUPAMI PRZEJŚCIA (≤ `grupaMaks` nowych + stare, na które zachodzą)
+  pod osłoną: jednolita siatka, góra otwarta, płachta tylko na podmianę starych (`tZ`); ≤ `rownolegle` grup, nowe strefy mają
   pierwszeństwo; przebudowa drogi (nowy klucz strefy) przejmuje budynki poprzedniej strefy (`poprzedniaStrefa`, poziom
-  min(poprzedni, sufit)). Obraz `dema/budowa-miasta/drukarki3D.js` (drukarki, wiązki, place, doki — partie rozgrzane na
-  starcie): drukarka-suwnica rozsuwa się do szerokości budynku (decyzja użytkownika; rozpiętość na egzemplarz `rozs` ×
-  `iDC.z`, dwie drukarki przy budowli szerszej niż `suwnica.rozpMax`). Druk w materiale: wariant `materialTn(U, { druk:
+  min(poprzedni, sufit)). Obraz `dema/budowa-miasta/drukarki3D.js` (drukarki, place, osłony, doki): drukarka-suwnica rozsuwa się do szerokości budynku (decyzja użytkownika). Druk w materiale: wariant `materialTn(U, { druk:
   true })` (osobny graf, dwustronny, `maskNode` / `maskShadowNode` nad linią druku) zakładany tylko partiom z budynkiem
-  w druku (`budynki3D.js`: `drukuj`); stan w rekordzie `iBmB.z` = t0, `iBmC.z` = tempo linii [m/s] (0 — gotowy), czas
-  `ustawCzasWzrostuTn`. Dawne zestawy (inne materiały) — budynek pojawia się po druku. „Od razu” = ścieżka sprzed
-  wzrostu (bez `stan.wzrost`, obraz bit w bit). Haki strony: `__budowa.czas`, `przewin`, `wzrost`. Liczby i dowody:
-  notatka `wzrost-zabudowy.md`, arkusze `.tmp/budowa-miasta/wzrost/p3/arkusze/` i `p2/arkusze/`.
+  w druku (`budynki3D.js`: `drukuj`); stan w rekordzie `iBmB.z` = t0, `iBmC.z` = numer druku (0 — gotowy), czas
+  `ustawCzasWzrostuTn`. Dawne zestawy (inne materiały) — budynek pojawia się po druku. „Od razu” — bez `stan.wzrost`. Haki: `__budowa.czas`, `przewin`, `wzrost`.
 
+- JEDEN JĘZYK BUDOWANIA (2026-12-27): etapy i światło w `jezykBudowy.js`. Droga
+  w budowie = grunt planu z nią minus bez niej (`geometriaBudowyDrog.js`), odsłaniany wzdłuż osi; dom na łuku buduje się po
+  łuku. `STYKI_DOMOW`: zapas kolizji < szczelina, inaczej szpary. Zbocze: mur,
+  plac, druk. Przełącznik czeka na ocenę.
 - Start z orbity, lądowanie cytadeli, teren planety, światło i woda w demie budowy → reguła `budowa-planeta`.
 - PASEK BUDOWY (2026-12-11, `dema/budowa-miasta/ui/pasek.js` + `pasek.css`, wzór `.tmp/ui-budowy/ui-v2.html`): dolny pasek
   jak w Cities: Skylines jest SKÓRĄ dawnego panelu — narzędzia klikają istniejące przyciski `#panel` (`[data-klasa]`,
@@ -275,10 +275,10 @@ paths:
   tekst, `disabled`, `display`), podpowiedź to lustro `#podpowiedz` / `#stan`. Nowy przycisk dawnego panelu w grupach
   „Wzrost zabudowy” i „Widok” pojawia się sam w panelu „Wygląd” (tekst „Etykieta: wartość” → wiersz z etykietą) — paska
   nie trzeba ruszać. Drogi: Jednopasmowa = `dojazd`, Dwupasmowa = `ulica`, Trzypasmowa = `aleja`, Czteropasmowa =
-  `arteria`; Autostrada i Budowle (Elektrownia, Magazyn, Landmark) — wyłączone, „wkrótce”. Przełącznik „Interfejs: nowy /
+  `arteria`; Autostrada — „wkrótce”. Menu budowli: reguła `budowa-planeta`. Przełącznik „Interfejs: nowy /
   dawny (panel)” — `localStorage['budowa-miasta.interfejs']`, klasy `body.ui-nowy` / `body.ui-dawny`; pasek schowany przy
-  `body.czysto`, `tryb-orbita`, `tryb-lot`. Kompas i skala z `__budowa.kompas()` (`kurs`, `skala` px/m). Ludność i popyt
-  pokazują „—” (bez modelu); ikony dróg to rysunki z makiety (miniatury z prawdziwej drogi — do zrobienia).
+  `body.czysto`, `tryb-orbita`, `tryb-lot`. Kompas i skala z `__budowa.kompas()` (`kurs`, `skala` px/m). Ikony
+  dróg to rysunki z makiety (miniatury z prawdziwej drogi — do zrobienia).
 - BUDŻET (decyzja użytkownika „drogi mają kosztować pieniądze”): `src/game/cityBuilder/budzetBudowy.js` (czysty, tabela
   `BUDZET` do strojenia, testy `cityBuilderBudzet`). Koszt polecenia = max(0, `wartoscDrog(po)` − `wartoscDrog(przed)`) —
   droga za metr wg klasy z dopłatą mostu / tunelu ze średniej wysokości końców, rondo — kwota stała; ulepszenie = różnica

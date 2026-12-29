@@ -27,6 +27,7 @@ import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { kolkoRezysera, krokRezysera } from './stocznia/rezyserRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
+import { WstrzasWalki } from '../game/wstrzasWalki.js';
 import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
 import { kadrLadu } from './tor/kadrLadu.js';
 import { celKadruPokladu, nalozPoklad, przyblizTor } from './tor/kadrToru.js';
@@ -57,6 +58,9 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     rig: createCameraRig(),
     bitwa: utworzKadrBitwy(),
     ring: null,             // tylko Terra Nova (wariant C)
+    czyn: null,             // kamera według czynności: za rufą w locie, skośna w walce (`kadr/czynnosci.js`, zakłada ją `kadr/modul.js`)
+    katPoza: null,          // jej pochylenie poza ringiem: od niego rusza wejście w ring
+    strzaly: new WstrzasWalki(),
     wstrzas: createCameraHitShake(),   // zderzenie okrętu gracza (`src/gra/kolizje/`): zgłoszenia `noteCameraHit` / `noteCameraRub` z riga
     // wejście riga (obiekt trwały — bez alokacji w klatce)
     _rigIn: { dt: 0, viewW, viewH, mouseX: 0, mouseY: 0, lookEnabled: false, velX: 0, velY: 0, maxSpeed: KAMERA_GRY.maxSpeed,
@@ -71,13 +75,15 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     // wynik dla Core3D i modułów (obiekt trwały — KONTRAKT `t.cam`, opis w `src/gra/moduly.js`)
     cam: {
       mode: 'free3d', stan: 'zablokowana',
+      bazaLotu: null, promienLotu: 0,     // horyzont sterów nałożony w tej klatce przez moduł planety
       position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 },
       fov: KAMERA_GRY.fov, near: 2, far: 1e6, aspect: viewW / viewH,
       cel: [0, 0, 0], przod: [0, 0, -1], prawo: [1, 0, 0], gora: [0, 1, 0], odleglosc: 1,
       pxNaJednostke: zoom, zoom, x: 0, y: 0, viewW, viewH,
       farMax: opcje.farMax > 0 ? opcje.farMax : KAMERA_GRY.farMax,
       /** przesunięcie oka i celu od wstrząsu w tej klatce [scena]; `promienEkranu` je odejmuje, więc kursor celuje tak, jakby kadr stał */
-      wstrzas: [0, 0, 0]
+      wstrzas: [0, 0, 0],
+      wstrzasPx: [0, 0]      // ten sam wstrząs w px ekranu: kamera czynności nakłada go na własną pozę
     },
     baza: { prawo: [1, 0, 0], gora: [0, 1, 0], przod: [0, 0, -1] },
     _lead: [0, 0, 0]
@@ -133,6 +139,7 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
 
 /** Kółko myszy: Δ w px (deltaY). */
 export function kolko(k, deltaY) {
+  if (k.czyn?.kolko(k, deltaY)) return;
   if (k.ring) { k.ring.podglad = false; kolkoRezysera(k.ring.rezyser); }
   // kadr bitwy: w walce kółko zmienia od razu zoom na ekranie (człon kadru) i trzyma wybór do końca walki — zoom gracza
   // zostaje (po walce powrót do niego); poza walką — zoom gracza jak zawsze (`kolkoKadru`)
@@ -234,7 +241,10 @@ export function krokKamery(k, we) {
     if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
     else r.sila = 0;
     if (r.tor) przyblizTor(r, k, dt);
-    if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
+    if (r.sila || r.w || r.az) {
+      if (k.katPoza !== null && !r.w && !r.az) r.kat = k.katPoza;
+      stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, k.katPoza ?? T.tiltDeg, k.bitwa, !!start && !r.start);
+    } else if (k.czyn) r.kat = T.tiltDeg;      // śpi: z góry patrzy się zawsze pod 40°
     if (r.pochyl && !(r.sila && (r.tor?.prowadzi || r.obsluga?.waga))) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
     // Reżyser kadru liczy się obok: czyta to samo miejsce i oddaje własny kadr z wagą (`stocznia/rezyserRingu.js`).
     if (rez && we.R) {
@@ -281,7 +291,7 @@ export function krokKamery(k, we) {
     for (let q = 0; q < 3; q++) k.ofs[q] = L[q];
   }
   const c = ustawPoze(k, we.u, we.poza, we.kule), ped = r?.tor?.kadr;
-  c.naObwodzie = false;
+  c.naObwodzie = false; c.bazaLotu = null; c.promienLotu = 0;
   if (r?.tor?.obwod.lad && we.R) {
     const luk = kadrLadu(c, we, r.u.srodekRingu, r.tor, dt);
     kwaternionBazy(c, c.quaternion); zastosujKadr(c, luk, we.kule);
@@ -290,14 +300,13 @@ export function krokKamery(k, we) {
     kadrObwodu(c, r.tor, _okret, (q) => { kwaternionBazy(q, q.quaternion); zastosujKadr(q, null, we.kule); });
   }
   if (ped?.czynny && r.tor.prowadzi) {      // efekt pędu na torze (`src/gra/tor/kadrToru.js`): szersze pole widzenia, szarpnięcie, drżenie
-    const t = Math.tan(c.fov * DEG / 2);
-    c.fov += ped.fov; c.pxNaJednostke *= t / Math.tan(c.fov * DEG / 2); c.zoom = c.pxNaJednostke;
     zastosujKadr(c, ped, we.kule);
   }
   const W = stepCameraHitShake(k.wstrzas, dt), o = c.wstrzas;
-  if (W.x !== 0 || W.y !== 0) {
+  const D = k.strzaly.krok(we.dtGry ?? dt), wx = c.wstrzasPx[0] = W.x + D.x, wy = c.wstrzasPx[1] = W.y + D.y;
+  if (wx !== 0 || wy !== 0) {
     const j = 1 / Math.max(1e-6, c.pxNaJednostke);
-    for (let q = 0; q < 3; q++) o[q] = (c.prawo[q] * W.x + c.gora[q] * W.y) * j;
+    for (let q = 0; q < 3; q++) o[q] = (c.prawo[q] * wx + c.gora[q] * wy) * j;
     _wstrzas.przesuniecie = o; zastosujKadr(c, _wstrzas, we.kule);
   } else o[0] = o[1] = o[2] = 0;
   return c;
@@ -335,13 +344,19 @@ const _okret = [0, 0, 0], _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
 /**
  * KADR MODUŁU na kamerze tej klatki (hak `poKamerze`, np. kadr skoku napędu) — czysty, spójny z `ustawPoze`:
  * `oddalenie` — mnożnik odległości oka od celu (> 1 dalej; kierunek patrzenia bez zmian, cel stoi), `przesuniecie` —
- * wektor sceny [3] (oko i cel razem). Przelicza `position`, `cel`, `odleglosc`, `pxNaJednostke` / `zoom` (skala przy celu
- * ∝ 1 / odległość), near / far (`zakresPerspektywy` z tymi samymi kulami co `krokKamery`) i `x` / `y` (cel w układzie gry).
+ * wektor sceny [3] (oko i cel razem), `fov` — przyrost pionowego pola widzenia [°]. Przelicza `position`, `cel`,
+ * `odleglosc`, `pxNaJednostke` / `zoom` (skala przy celu), near / far (`zakresPerspektywy` z tymi samymi kulami
+ * co `krokKamery`) i `x` / `y` (cel w układzie gry).
  * Orientacja (`quaternion`, `przod` / `prawo` / `gora`) bez zmian. Zwraca `c`.
  */
 export function zastosujKadr(c, kadr = null, kule = null) {
   const odd = kadr && kadr.oddalenie > 0 ? kadr.oddalenie : 1, ps = kadr ? kadr.przesuniecie : null;
   const f = c.przod, P = c.position, d0 = c.odleglosc > 0 ? c.odleglosc : 1;
+  // Tor i ręczny hipercruise rozszerzają pole widzenia o podany kąt [°] tylko w tej klatce.
+  if (kadr?.fov) {
+    const t = Math.tan(c.fov * DEG / 2);
+    c.fov += kadr.fov; c.pxNaJednostke *= t / Math.tan(c.fov * DEG / 2); c.zoom = c.pxNaJednostke;
+  }
   if (odd !== 1) {
     const d = d0 * odd;
     P.x = c.cel[0] - f[0] * d; P.y = c.cel[1] - f[1] * d; P.z = c.cel[2] - f[2] * d;
@@ -372,6 +387,16 @@ export function rzutNaEkran(c, X, Y, Z, out = { x: 0, y: 0, glebia: 0, przed: fa
   out.y = c.viewH / 2 - ny * c.viewH / 2;
   out.glebia = g; out.przed = g > c.near;
   return out;
+}
+
+/**
+ * Odległość wzdłuż promienia kursora (o, d) do punktu celu, gdy pod kursorem nie ma okrętu ani gruntu: płaszczyzna na wysokości okrętu gracza `p`, a w kamerach
+ * czynności także głębokość najbliższego wroga (`kadr/czynnosci.js`). Wszystko w układzie fizyki.
+ */
+export function glebiaKursora(k, o, d, p) {
+  if (k.czyn?.wl) return k.czyn.glebiaKursora(k, o, d, p);
+  const t = Math.abs(d[2]) > 1e-4 ? (p[2] - o[2]) / d[2] : -1;
+  return t > 0 ? t : 3000;
 }
 
 /** Piksel CSS (px, py) → promień sceny przez niego: { o: oko kamery bez wstrząsu, d: kierunek jednostkowy }. */

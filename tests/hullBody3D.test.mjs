@@ -1,6 +1,7 @@
 // Bryła kadłuba 3D pod wierzchem z kreatora (src/3d/hullBody3D/, docs/OPIS-miasto-3d.md § 11): obrys z pola kreatora,
 // geometria pod płaszczyzną i w sylwetce (z góry zasłania ją skóra kadłuba), spód w dół, światła w rowie, powtarzalność;
 // materiał (materiał modeli floty) buduje WGSL w Node; moduł nie czyta window / DOM.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

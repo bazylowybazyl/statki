@@ -2,6 +2,7 @@
 // (src/3d/hexShips3D.tsl.js) zamiast HEX_FRAGMENT_SHADER / BEAM_SKIN_* / HEX_VERTEX /
 // ARMOR_VERTEX. Odpowiedniki dawnych regexów GLSL: kolejność bloków w źródle grafu,
 // WGSL zbudowany w Node (WGSLNodeBuilder bez GPU) i zachowanie węzłów per obiekt.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -176,7 +177,6 @@ test('materiał kadłuba czyta WSPÓLNE węzły lakieru; mapa kształtu per spri
   for (const name of ['uLacquerEnv', 'uLacquerSky']) {
     const node = HullLacquer.uniforms[name];
     assert.ok(node?.isTextureNode && node.value?.isTexture, name);
-    assert.equal(node.updateMatrix, false, `${name} bez macierzy uv`);
     // Zastępcza tekstura z filtrem liniowym — TSL wybiera ścieżkę próbkowania z tekstury przy budowie.
     assert.equal(node.value.minFilter, THREE.LinearFilter, name);
   }

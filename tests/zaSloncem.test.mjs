@@ -1,5 +1,6 @@
 // Ciało za Słońcem samo zdejmuje z siebie znacznik zasłony (`src/3d/slonce/zaSloncem.tsl.js`). Bufor głębi z daleka tego nie rozstrzyga
 // i na nocnej stronie Merkurego zostawały rzędy czarnych kresek (zgłoszenie użytkownika 2026-12-23).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

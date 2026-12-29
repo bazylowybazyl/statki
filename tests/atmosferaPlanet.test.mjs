@@ -4,6 +4,7 @@
 // Sprawdza: WGSL obu siatek (Node, bez GPU), jeden graf na wszystkie planety, stan mieszania i głębi, promień jedynej kamery
 // gry — perspektywy (z zewnątrz, tuż przy powłoce wobec bliskiej płaszczyzny, od środka; mgiełka powierzchni), dane
 // i grubość atmosfery w rozgrywce, wyłączenie dawnej poświaty tylko w trybie jednego świata (bez flagi — jak dotąd).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

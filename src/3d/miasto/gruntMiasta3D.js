@@ -18,6 +18,8 @@ import {
 } from 'three/tsl';
 import { texture as teksturaTSL } from 'three/tsl';
 import { barwaKoron, uniformPaletyKoron, ZIELEN_KORON } from './barwyKoron.js';
+import { wezlyUlicy } from './ulica.tsl.js';
+import { pikselGruntu, trawnikZBliska } from './trawnik.tsl.js';
 
 /** Albedo liniowe wg nazwy rodzaju (brak w tabeli — szary). */
 export const ALBEDO = Object.freeze({
@@ -82,7 +84,8 @@ const wzorBoiska = (s, t, p) => {
 /** Plac zabaw (wypełnienia): barwy miękkiej nawierzchni i neon obręczy (noc — emiter HDR > 1, bloom). */
 const ZABAWA = Object.freeze({
   guma: [0.025, 0.11, 0.105], guma2: [0.03, 0.045, 0.1], podloga: [0.09, 0.24, 0.2], obrecz: [0.42, 0.44, 0.47],
-  neonDzien: [0.45, 0.76, 0.82], neon: [0.25, 0.95, 1.0], mocNeonu: 3.2
+  neonDzien: [0.45, 0.76, 0.82], neon: [0.25, 0.95, 1.0], mocNeonu: 3.2,
+  zBliska: { szer: 0.06, moc: 1.1, od: 0.012, doo: 0.06 }     // z poziomu oczu cienka, spokojna rurka; `od`…`doo` — piksel [m], od którego świeci jak z góry
 });
 
 /**
@@ -91,7 +94,8 @@ const ZABAWA = Object.freeze({
  */
 const linia = (rd, R, ww, srodek, szer) => {
   const d = abs(rd.sub(R.sub(srodek)));
-  return float(1).sub(smoothstep(ww.mul(-0.5).add(szer / 2), ww.mul(0.5).add(szer / 2), d)).mul(min(float(1), float(szer).div(ww)));
+  const pol = float(szer).mul(0.5);
+  return float(1).sub(smoothstep(ww.mul(-0.5).add(pol), ww.mul(0.5).add(pol), d)).mul(min(float(1), float(szer).div(ww)));
 };
 
 // Hasz i szum wartości 2D (wklejane — bez funkcji z layoutem, pułapki 1 i 35).
@@ -193,9 +197,11 @@ function lasyNaGruncie(kol, xy, pole, n1, n2, n3, LP) {
 /**
  * Materiał gruntu (jeden na stronę). `rodzaje` — lista nazw rodzajów (kod = indeks); `pokrycie: true` — z mapą
  * pokrycia terenu (lasy, łąki — `ustawPokrycie`; bez wywołania obraz jak bez lasów). Zwraca { material, U }:
+ * `pozycja` — węzeł położenia w metrach miasta, gdy scena nie stoi razem z miastem (planeta pod okiem); bez niego położenie w scenie.
+ * `ulica` — tekstury z `wczytajUlice` (`ulica.tsl.js`): jezdnia, krawężnik i chodnik na zdjęciach; bez nich dawny obraz.
  * U.uNoc (0 dzień, 1 noc), U.uMocLatarn (mnożnik plam latarń), U.pokrycie (lasy: węzeł tekstury, rama, słońce).
  */
-export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = false }) {
+export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = false, pozycja = positionWorld, ulica = null }) {
   const kod = Object.fromEntries(rodzaje.map((n, k) => [n, k]));
   // LASY (`pokrycie: true`): mapa pokrycia terenu jako tekstura (zastępcza 1 × 1 zer — obraz jak bez lasów; prawdziwa —
   // `ustawPokrycie`), rama mapy (x0, y0, 1 / szer., 1 / wys. [m]) i kierunek słońca na gruncie (światłocień koron);
@@ -203,7 +209,7 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
   const LP = pokrycie ? { tex: teksturaPokrycia(null), uRama: uniform(new THREE.Vector4(0, 0, 0, 0)), uSlonce: uniform(new THREE.Vector2(-0.55, 0.45)), wezel: null } : null;
   if (LP && barwyKoron) { LP.uBarwyKoron = uniform(1); LP.uPaleta = uniformPaletyKoron(); }
   // węzeł tekstury budowany RAZ poza `Fn` (podmiana `.value` dotyczy tego węzła); poziom 0 — bez pochodnych (pułapka 28)
-  if (LP) LP.wezel = teksturaTSL(LP.tex, positionWorld.xy.sub(LP.uRama.xy).mul(LP.uRama.zw), float(0));
+  if (LP) LP.wezel = teksturaTSL(LP.tex, pozycja.xy.sub(LP.uRama.xy).mul(LP.uRama.zw), float(0));
   const barwy = rodzaje.map((n) => new THREE.Vector3(...(ALBEDO[n] || [0.3, 0.3, 0.3])));
   const uBarwy = uniformArray(barwy, 'vec3').setName('gruntBarwy');
   const uNoc = uniform(0);
@@ -220,7 +226,7 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
     const k = P.x.toVar();
     const s = P.y.toVar(), t = P.z.toVar(), p = P.w.toVar();
     const jest = (nazwa) => jestK(k, nazwa);
-    const xy = positionWorld.xy.toVar();
+    const xy = pozycja.xy.toVar();
     const n1 = szum(xy.mul(0.021)).toVar(), n2 = szum(xy.mul(0.13)).toVar(), n3 = szum(xy.mul(0.9)).toVar();
     const baza = uBarwy.element(int(k.add(0.5))).toVar();
     const asfalt = vec3(...(ALBEDO.jezdnia)).mul(n1.mul(0.25).add(0.88)).mul(n3.mul(0.18).add(0.91)).toVar();
@@ -262,13 +268,15 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
     const wST = max(fwidth(st), vec2(1e-4)).toVar();
     const ww = max(wST.x, wST.y).toVar();
     const wP = max(fwidth(xy), vec2(1e-4)).toVar();
-    const wwP = max(wP.x, wP.y).toVar();
-    // trawnik: kępy (0,75 m) z bliska, żółtawe placki, pasy koszenia wzdłuż kwartału (p = 1; 2,5 m)
+    const wwP = max(wP.x, wP.y).toVar(), pikselTrawy = pikselGruntu(xy).toVar();
+    // trawnik: z daleka żółtawe placki i pasy koszenia wzdłuż kwartału (p ≥ 1; 2,5 m), z bliska źdźbła i kępy (`trawnik.tsl.js`); p = 2 — brzeg podwórka, gdzie
+    // `t` to odległość od krawężnika
     const kepy = szum(xy.mul(1.3)).sub(0.5).mul(float(1).sub(smoothstep(0.12, 0.45, wwP)));
     const placki = smoothstep(0.55, 0.82, szum(xy.mul(0.06).add(vec2(7.3, 1.9))));
     const koszenie = sin(s.mul(Math.PI * 2 / 5.0)).mul(0.05).mul(step(0.5, p)).mul(float(1).sub(smoothstep(0.7, 1.5, ww)));
     const trawa = vec3(...ALBEDO.trawnik).mul(n1.mul(0.2).add(0.9)).mul(n2.mul(0.16).add(0.92)).mul(kepy.mul(0.4).add(1.0))
-      .mul(mix(vec3(1.0), vec3(1.16, 1.06, 0.78), placki.mul(0.7))).mul(koszenie.add(1.0));
+      .mul(mix(vec3(1.0), vec3(1.16, 1.06, 0.78), placki.mul(0.7))).mul(koszenie.add(1.0)).toVar();
+    if (kod.trawnik !== undefined) trawnikZBliska({ barwa: trawa, warunek: abs(k.sub(kod.trawnik)).lessThan(0.5), xy, piksel: pikselTrawy, n1, n2, n3, placki, brzeg: mix(float(9), t, step(1.5, p)), albedo: vec3(...ALBEDO.trawnik).mul(koszenie.add(1.0)), szum });
     kol.assign(mix(kol, trawa, jest('trawnik')));
     // płyty 1,2 × 0,6 m na mijankę (wzdłuż s), spoina 2 cm, ton płyty z haszu
     const rzad = floor(t.div(0.6)).toVar();
@@ -340,6 +348,11 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
     return sz;
   })();
   m.metalnessNode = float(0.0);
+  let niebo = null;
+  if (ulica) {
+    const u = wezlyUlicy({ tekstury: ulica, P, NC, kod, pozycja, stara: m.colorNode, staraSz: m.roughnessNode, hasz21, szum });
+    m.colorNode = u.barwa; m.roughnessNode = u.szorstkosc; m.normalNode = u.normalna; niebo = u.niebo;
+  }
 
   // noc: plamy latarń (emisja = albedo × barwa × plama) i linie świetlne (emiter HDR); albedo z `diffuseColor`
   m.emissiveNode = Fn(() => {
@@ -351,7 +364,7 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
     const S = mix(S0, S0.sub(1000.0), siatka).toVar();
     const aS = max(abs(S), 1.0).toVar();
     const maSw = step(0.001, abs(S));
-    const xy = positionWorld.xy;
+    const xy = pozycja.xy;
     const dS = mix(fract(s.div(aS).add(0.5)).sub(0.5).mul(aS), fract(xy.x.div(aS).add(0.5)).sub(0.5).mul(aS), siatka);
     const dT = mix(abs(t).sub(p), fract(xy.y.div(aS).add(0.5)).sub(0.5).mul(aS), siatka);
     // plama latarni: wydłużona w poprzek drogi (latarnie przy krawężniku świecą na jezdnię i chodnik), tło 30%
@@ -366,14 +379,16 @@ export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = f
     const oswietlenie = diffuseColor.rgb.mul(NC.xyz).mul(plama).mul(uMocLatarn);
     // neon obręczy placu zabaw (wypełnienia): ta sama linia co w barwie, emiter HDR > 1 nocą
     const ww = max(max(fwidth(s), fwidth(t)), 1e-4);
-    const neonZ = linia(length(vec2(s, t)), max(p, 1.0), ww, 0.75, 0.18).mul(jestK(k, 'plac_zabaw'));
+    const Zb = ZABAWA.zBliska, daleko = smoothstep(Zb.od, Zb.doo, ww).toVar();
+    const neonZ = linia(length(vec2(s, t)), max(p, 1.0), ww, 0.75, mix(Zb.szer, 0.18, daleko)).mul(jestK(k, 'plac_zabaw')).mul(mix(Zb.moc / ZABAWA.mocNeonu, 1, daleko));
     // linie boiska — neon; kwiaty rabat — lekka poświata
     const Re = wzorRabaty(s, t, p, ww);
     const neonB = linia(wzorBoiska(s, t, p).d, float(0), ww, 0, BOISKO.szerLinii).mul(jestK(k, 'boisko'));
     return mix(oswietlenie, NC.xyz, jestK(k, 'swiatlo')).add(vec3(...ZABAWA.neon).mul(ZABAWA.mocNeonu).mul(neonZ))
       .add(vec3(...BOISKO.neon).mul(BOISKO.mocNeonu).mul(neonB))
-      .add(Re.kol.mul(Re.pokr).mul(RABATA.mocNocy).mul(jestK(k, 'rabata'))).mul(uNoc);
+      .add(Re.kol.mul(Re.pokr).mul(RABATA.mocNocy).mul(jestK(k, 'rabata'))).mul(uNoc).mul(step(-5000.0, S0));   // mniej: miejsce bez prądu (`swiatlaStrefy`)
   })();
+  if (niebo) m.emissiveNode = m.emissiveNode.add(niebo);
   return { material: m, U: LP ? { uNoc, uMocLatarn, pokrycie: LP } : { uNoc, uMocLatarn } };
 }
 

@@ -4,6 +4,7 @@
 //   ?look=mieszane|a|b|c|pianka|stare  ?tlo=a|b|c|stare  ?seed=<ziarno>   API: window.__chmury.shot({ x, y, zoom, t, frames }) — `zoom` w JEDNOSTKACH
 //   EKRANU na ly (jednostka = wysokość okna / 720, `src/render/zoneScreen.js`: lot 190, najbliżej 760)
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { pass, vec3, vec4, max, nodeObject } from 'three/tsl';
 import { ZoneImage } from '/src/3d/sector/zoneImage.js';
 import { configureCloudNoiseTexture } from '/src/3d/sector/zoneClouds.js';

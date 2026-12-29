@@ -1,6 +1,7 @@
 // Modele 3D z Blendera na proxy statków ruchu v2 (2026-12-03, „statki ruchu muszą mieć modele”): partia na model
 // i poziom (src/3d/ships3d/proxyModelBatch3D.js), lista klatki od ShipProxyBatch3D (src/3d/proxyModelFrame.js),
 // wybór modelu z rejestru SHIP_GLB_MODELS (piraci — model TN tej klasy w czerwieni), kadłuby bez modelu — sprite.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

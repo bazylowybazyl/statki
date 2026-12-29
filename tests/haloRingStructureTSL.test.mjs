@@ -4,6 +4,7 @@
 // komórek dachu = lustro CPU haloRingRoofPlan.js (te same sole haszu, progi i kolejność
 // gałęzi); wynik na GPU ↔ industrialCellRule / plotRule: scripts/webgpu/ring-tsl-parzystosc.mjs.
 // node --test tests/haloRingStructureTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -142,9 +143,9 @@ test('pasy obrotowe w WGSL: atrybuty i instancje jak dawny STRIP_VERTEX, dwa blo
     for (const v of ['vHaloRel : vec3<f32>', 'vHaloST : vec2<f32>']) assert.ok(vertex.includes(v), v);
     const main = mainBody(vertex);
     // komórki = iSeg + aAlong · uSegCells, sRel = komórki · ds (uGridInfo.x), RTE bez translacji modelu
-    assert.match(main, /\( iSeg \+ \( aAlong \* object\.nodeUniform\d+ \) \)/);
+    assert.match(main, /\( iSeg \+ \( aAlong \* (?:object|render)\.nodeUniform\d+ \) \)/);
     assert.match(main, /haloRelFromPolar\(/);
-    assert.match(main, /object\.nodeUniform\d+ \* vec4<f32>\( nodeVar\d+, 0\.0 \)/, 'obrót grupy bez translacji (w = 0)');
+    assert.match(main, /(?:object|render)\.nodeUniform\d+ \* vec4<f32>\( node(?:Var|Const)\d+, 0\.0 \)/, 'obrót grupy bez translacji (w = 0)');
     for (const stage of [vertex, fragment]) {
       assert.equal((stage.match(/var<uniform> haloRingU\b/g) || []).length, 1);
       assert.ok((stage.match(new RegExp(`var<uniform> ${HALO_SURFACE_BLOCK_NAME}\\b`, 'g')) || []).length <= 1);
@@ -177,7 +178,7 @@ test('konstrukcja w WGSL: górna ściana z wycięciami i ditherem jak WebGL, tra
   assert.match(fgMain, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`));
   assert.match(fgMain, /for \( var i : i32 = 0; i < 2; i \+\+ \)/);
   assert.match(fgMain, new RegExp(`haloRingU\\.value\\[ \\( i \\+ ${idx('uCutA')} \\) \\]`));
-  assert.match(fgMain, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
+  assert.match(fgMain, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
   assert.doesNotMatch(mainBody(restFrag), new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`), 'reszta bryły bez zaniku FG');
   for (const main of [fgMain, mainBody(restFrag)]) {
     // wylot tranzytu w kadłubie (rodzaj 4), rodzaje krawędzi z varyingu
@@ -185,7 +186,7 @@ test('konstrukcja w WGSL: górna ściana z wycięciami i ditherem jak WebGL, tra
     assert.match(main, /== 4 \) && haloInTransitCut\(/);
     assert.match(main, /discard;/);
     // powietrze tylko na ścianach od środka, dither jak WebGL
-    assert.match(main, new RegExp(`haloApplyAir${HALO_STRUCTURE_AIR_STEPS}\\( [^;]*haloIGN\\( vec2<f32>\\( fragCoord\\.xy\\.x, \\( object\\.nodeUniform\\d+\\.y - fragCoord\\.xy\\.y \\) \\) \\)`));
+    assert.match(main, new RegExp(`haloApplyAir${HALO_STRUCTURE_AIR_STEPS}\\( [^;]*haloIGN\\( vec2<f32>\\( fragCoord\\.xy\\.x, \\( (?:object|render)\\.nodeUniform\\d+\\.y - fragCoord\\.xy\\.y \\) \\) \\)`));
     // dach: jedno odciśnięcie komórki i 5 cieni (ta komórka + 4 sąsiednie w stronę słońca; piąta —
     // dalsza wzdłuż albo w poprzek — w dwóch gałęziach, więc 6 wywołań w tekście)
     assert.equal((main.match(/haloRoofIndCell\(/g) || []).length, 1);
@@ -213,8 +214,8 @@ test('dach w WGSL = reguły komórek z haloRingRoofPlan.js: sole haszu, progi z 
   assert.deepEqual([...cell.matchAll(/< kinds\.([xyzw])/g)].map((x) => x[1]), ['x', 'y', 'z', 'w']);
   assert.deepEqual([...cell.matchAll(/= occ\.([xyzw]);/g)].map((x) => x[1]), ['x', 'y', 'z', 'w']);
   assert.deepEqual([...plot.matchAll(/= plotEmpty\.([xyzw]);/g)].map((x) => x[1]), ['x', 'y', 'z', 'w']);
-  assert.match(cell, /if \( \( haloHashI\( i, j, 11\.0 \) < nodeVar\d+ \) \)/, 'zajęta, gdy hasz < zajętość (CPU: >= → pusta)');
-  assert.match(plot, /if \( \( haloHashI\( L, row, 21\.0 \) >= nodeVar\d+ \) \)/, 'działka zabudowana, gdy hasz >= próg pustych');
+  assert.match(cell, /if \( \( haloHashI\( i, j, 11\.0 \) < node(?:Var|Const)\d+ \) \)/, 'zajęta, gdy hasz < zajętość (CPU: >= → pusta)');
+  assert.match(plot, /if \( \( haloHashI\( L, row, 21\.0 \) >= node(?:Var|Const)\d+ \) \)/, 'działka zabudowana, gdy hasz >= próg pustych');
   // wymiary brył: stałe jak w lustrze CPU (c0 + c1 · hasz)
   const cellCpu = read('src/3d/haloRing/haloRingRoofPlan.js');
   for (const [c0, c1] of [[12, 12], [22, 24], [18, 70], [10, 60], [26, 50], [5, 4], [60, 36], [14, 10]]) {
@@ -272,7 +273,7 @@ test('atmosfera w WGSL: warianty z jakości (kroki powietrza, oktawy chmur), bur
     const sm = mainBody(sf);
     assert.match(sm, new RegExp(`haloAirIntegrate${shellSteps}\\(`), `${q}: powłoka ${shellSteps} kroków`);
     assert.match(sm, /haloSkyGain\(/);
-    assert.match(sm, /haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
+    assert.match(sm, /haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
   }
 });
 

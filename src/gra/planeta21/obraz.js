@@ -4,6 +4,7 @@ import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { globusLadowania } from '../../3d/planet3d.assets.js';
 import { mapyPlanet } from '../../3d/mapyPlanet.js';
 import { odsunGlebie } from '../../3d/planet3d.assets.tsl.js';
+import { zGlebiaCiala } from '../../3d/glebiaCial.js';
 import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { efektyLadowania } from './efekty.js';
 import { Plusk } from '../../3d/plusk/plusk.js';
@@ -95,7 +96,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   // Z osi sceny do stałych osi generatora terenu.
   osieGlobu(0, 0, m);
   const transformacja = new Matrix4().makeBasis(a.fromArray(m,6).negate(), b.fromArray(m,3), c.fromArray(m,0)).transpose();
-  const slad = pogoda ? wirChmur(k, transformacja, okrety.fiz.modele.atlas?.mapa) : NIC;
+  const slad = pogoda ? wirChmur(k, transformacja, okrety.fiz.gracz?.d ?? okrety.fiz.modele.atlas) : NIC;
   const sol = PLANETY_LOTU[k.id];
   const orientacja = new Quaternion().setFromRotationMatrix(transformacja).invert();
   const globus = sol ? globusLadowania(k, orientacja) : null;
@@ -116,6 +117,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     // Jedna kula zamiast dwóch: pod zwartą pokrywą gruntu nie widać, a dwie kule 30 km od siebie z daleka mają tę samą głębię.
     globus.cialo.mesh.material = powloka.mat;
     globus.cialo.zaTerenem = odsunGlebie(powloka.mat);
+    zGlebiaCiala(powloka.mat);
     globus.cialo.clouds.visible = false;
   }
   dodatek?.wepnij(obraz, slad);
@@ -257,13 +259,13 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     wSkali.ustaw(powietrze && !globus && h > START_PRZELOTU ? 1 : skalaGruntu);
     dodatek?.grunt(lon, lat, wys, s, sun, czas);
     efekty.ustaw(lot, gracz, czasLotu, sunZ, grupa, u, piasek, s, wys);
-    const atlas = lot && gracz?.d.klucz === 'atlas';
-    if (atlas) {
+    const okret = lot && gracz;
+    if (okret) {
       kadlub.copy(gracz.partie.grupa.matrix);
       kadlub.elements[12] += u.X - k.x; kadlub.elements[13] += u.Y + k.y;
     }
-    woda.okret(atlas ? lot : null, kadlub, czasLotu);
-    const naped = atlas && gracz.partie.grupa.visible && !lot.naGruncie && !lot.rozbity && lot.nad < 2200;
+    woda.okret(okret ? lot : null, kadlub, czasLotu);
+    const naped = okret?.partie.grupa.visible && !lot.naGruncie && !lot.rozbity && lot.nad < 2200;
     fale?.klatka(czasLotu, grupa, miejsce, naped ? efekty.strugi : null);
     const wysPx = renderer.getDrawingBufferSize(bufor).y;
     plusk.klatka(czasLotu, grupa, oko, doSlonca, wysPx);

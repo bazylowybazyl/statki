@@ -32,6 +32,7 @@
 // Konsola: window.__demo (scene, seek, pause, stepFrames, state, setParticles).
 
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { ATLAS_EDITOR_DEFAULTS } from '../src/data/atlasHardpointDefaults.js';
 import { SHIP_EDITOR_DEFAULTS } from '../src/data/hardpointEditorDefaults.js';
 import atlasUrl from '../assets/capital_ship_rect_v1.png';
@@ -165,7 +166,7 @@ async function initRenderer() {
   const requiredLimits = {};
   const want = { maxInterStageShaderVariables: 28, maxStorageBuffersPerShaderStage: 10, maxTextureDimension2D: 8192, maxSampledTexturesPerShaderStage: 24 };
   for (const [k, v] of Object.entries(want)) if (adapter.limits[k] >= v) requiredLimits[k] = v;
-  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: true, requiredLimits });
+  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, znacznikiCzasu: true, requiredLimits });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H);
   renderer.setClearColor(0x000000, 0);

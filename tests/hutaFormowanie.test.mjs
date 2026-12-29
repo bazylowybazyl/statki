@@ -11,6 +11,7 @@
 // Etap „Walcowanie” (klatki F1–F3): stałość przepływu masy przez każdą klatkę, prędkość obwodowa walców = prędkość taśmy
 // na wyjściu, czoło i koniec przez klatki bez teleportacji (chwyty, pętle), bilans z komorą, krok bez alokacji, styk
 // taśmy z walcami, bryły walcowni poza drogą taśmy, iskry zgorzeliny.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

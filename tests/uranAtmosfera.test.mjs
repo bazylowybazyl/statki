@@ -1,5 +1,6 @@
 // Uran na grafie lodowych olbrzymów (src/3d/uranAtmosfera.js, lodowyOlbrzym*.js, detalPasow.tsl.js, osPlanety.js): wiatr z obserwacji,
 // pasy i czapy, oś 98° względem Słońca, pierścienie w równiku, WGSL w Node (bez GPU), wpięcie w grę i dane wspólne z generatorem mapy.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

@@ -6,6 +6,7 @@
 // Ruch sztywny odłamu żyje w pozie ciała (pos / quat, kąt encji), nie w węzłach — sonda prawdziwego upadku bazy piratów
 // w Node (docs/AUDYT-wydajnosc-baza-gpu-2026-10-28.md § 8): dopasowanie ruchu sztywnego do węzłów w układzie ciała daje
 // 0,04–0,1° i więcej zmienionych komórek, nie mniej.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SnapshotPacker, createSnapshotFrame } from '../src/render/snapshotPack.js';

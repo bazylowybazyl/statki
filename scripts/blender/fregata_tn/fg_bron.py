@@ -49,6 +49,6 @@ def zbuduj():
             postaw(n, na_pokladzie(x, .30 * r * K_WIEZY, kat), K_WIEZY, lambda: K.cokol(r, .8 * r), lambda: K.wieza(r))
         if W.POZIOM < 2:
             M = na_pokladzie(WYRZUTNIA, .55)
-            W.nowa('Broń', 'Wyrzutnie pionowe', M)
+            W.nowa('Broń', 'Wyrzutnia rakiet', M)
             with pomniejsz(K_WYRZUTNI, M):
                 U.wyrzutnia()

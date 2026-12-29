@@ -14,6 +14,24 @@ paths:
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
+## Nowa gra: kamera według czynności (2026-12-27)
+
+- DECYZJE UŻYTKOWNIKA: jeden kompromis dla całej gry „to nei droga” (12-27). Po próbie (12-28): „w bitwe za bardzo zboku lepsza skośna ten drugi alt”, a na Olimpie „za blisko”. Bez przełącznika.
+  Kod: `src/gra/kadr/czynnosci.js` (czysty: wybór, pozy, przejścia, liczby `KAMERY`), klej `kadr/modul.js`. Dawny `naped/kadrHiperu.js` działa już tylko bez `kam.czyn`, w testach: zniknie, gdy użytkownik przyjmie kamery.
+- LOT: za rufą, w horyzoncie sterów, także w hipercruise i skoku. WALKA: skośnie, 40° od pionu, północ u góry, w kadrze okręty obu stron do 25 km (`poleBitwy`, F2 `kadrWalki` i `kadrGranica`).
+  ALT daje w każdej chwili drugi z tych widoków. Kamera z boku jest odrzucona. W ringu, na torze i w doku prowadzi kamera ringu.
+- KAMERA RINGU nie prowadzi okrętu dłuższego niż 2,5 km (jej ramię mieści się pod stropem bramy, więc Olimpowi siedziała na rufie) ani nikogo za krawędzią portu od strony Ziemi (`we.zaMiastem`).
+- WALKĘ zaczyna strzał gracza z ręki, trafienie w niego albo namiar, gdy wróg jest w zasięgu kadru. Samo pojawienie się wroga i działa na automacie jej nie zaczynają. Po walce kadr stoi 4 s na wraku.
+- PRAWY PRZYCISK przeciągnięty: rozglądanie do puszczenia, a w widoku spod Altu obrót zostaje do Alt. KÓŁKO zmienia odległość tylko tej kamery, na którą się patrzy.
+- SZEROKI RING: nad lądem, plecami i pod spodem wysokość, grunt, ściany i krawędź portu podaje `kadr/obreczRingu.js` (te same dane co grunt w rdzeniu). `fiz.atmosfera.nad` to tam 330 km do Ziemi.
+  Pole portu (`przeswitOka.js`) widzi najwyżej 800 m, więc zapas dla długiego ramienia ma sufit (`scianaMax`), a za krawędzią portu się go nie pyta.
+- OKO NAD GRUNTEM (`_unies`): kąt z zapasem liczy się w każdej klatce i dopiero potem wygładza. Podnoszenie krokami „aż wystarczy” drgało.
+- KOLEJNOŚĆ: `decyzja` w `przedKrokiem`, `krokKamery` i horyzont planety liczą kamerę gry jak dotąd, a `klatka` (z `naped/obrazSkoku.js`, przed oddaleniem i kopem skoku) pokazuje właściwą pozę.
+  Przejście miesza dwie ŻYWE pozy albo rusza od obrazu z ekranu (`ekran`, w osiach świata). Nowe źródło pozy → wpis w `P` i w `_klatka`, nie osobne ustawianie `t.cam`. `k.katPoza` to pochylenie, od którego rusza ring.
+- CEL Z KURSORA (`glebiaKursora`): zza rufy punkt obok okrętu leży na odległości najbliższego kursorowi wroga, skośnie na poziomie gracza. Nowe miejsce, które szuka punktu pod kursorem, woła tę funkcję.
+- NARZĘDZIA: każde `__gra.kamera({…})` włącza dawną kamerę 40° bez kamer czynności, `tryb: 'czynnosci'` je przywraca, `__gra.kadr.czynnosc()` mówi, co prowadzi. Testy `tests/kameraCzynnosci.test.mjs`
+  i `tests/ringSzerokiKamera.test.mjs` (zejście z portu na ląd: prawdziwa fizyka i kamera).
+
 ## Świat i kamera
 
 - `WORLD` — rozmiar mapy.

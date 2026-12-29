@@ -9,6 +9,7 @@
 // Źródła commita: zamknięcie importów względnych od `solver.js`, `obraz.js` i `scenaBazy.js` przez `git cat-file` (bez
 // checkoutu i bez dotykania indeksu), w <out>/src-<ref>/; `three` rozwiązuje się z node_modules repozytorium. Każde drzewo
 // w OSOBNYM procesie: liczniki węzłów TSL są globalne, więc dwa zrzuty w jednym procesie różniłyby się nazwami zmiennych.
+import '../../tests/helpers/bezKarty.mjs';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';

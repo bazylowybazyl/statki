@@ -1,4 +1,5 @@
 // Układ, rzeczywiste GLB i grafy WGSL w Node. Bez inicjowania urządzenia GPU.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

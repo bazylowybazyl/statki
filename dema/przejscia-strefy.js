@@ -15,6 +15,7 @@
 // Losowość: ziarna przejść z `fxRandom`; reszta deterministyczna (harness: scripts/webgpu/przejscia-demo.mjs).
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, screenUV, texture, vec3, vec4 } from 'three/tsl';
 import {
   generateSector, createFleets, stepFleets, advanceFleets, createShip, stepShip, createExploration, jumpPointPosition,

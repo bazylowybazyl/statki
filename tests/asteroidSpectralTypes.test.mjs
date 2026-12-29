@@ -4,6 +4,7 @@
 // w resources.js, wydobycie nowych typów daje urobek, a materiał skał i minerały (nowe gałęzie
 // programów powierzchni) budują się do WGSL w Node (atrapa banku — bez GPU).
 // node --test tests/asteroidSpectralTypes.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

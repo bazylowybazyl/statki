@@ -7,6 +7,7 @@
 //     piec, linię ani kopiec (w rzucie); powtarzalna z ziarna; bez Math.random; bez alokacji;
 //   • BRYŁY: komin i skrzynia na płycie stacji, kanał pod pokładem hali, nic nad piecem, linią ani kopcem;
 //   • WGSL partii smugi buduje się w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

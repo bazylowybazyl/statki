@@ -35,13 +35,16 @@ export const CARRIER_FLOATS = 4;
  * zerowy — bez dużej liczby we float32).
  */
 export function writeCarrierPacket(out, offset, simEpoch = 0, carrier = ActiveCarrier) {
-  const vx = Number(carrier?.vx) || 0;
-  const vy = Number(carrier?.vy) || 0;
+  // Jeden test przed odczytem. V8 pakuje ułamki na stercie przy każdym
+  // odczycie przez ?. (trzy liczby na paczkę z poruszającego się okrętu).
+  if (carrier == null) return clearCarrierPacket(out, offset);
+  const vx = Number(carrier.vx) || 0;
+  const vy = Number(carrier.vy) || 0;
   const moving = vx !== 0 || vy !== 0;
   out[offset] = vx;
   out[offset + 1] = -vy;
-  out[offset + 2] = moving ? (Number(carrier?.t0) || 0) - simEpoch : 0;
-  out[offset + 3] = moving && carrier?.clock === CLOCK_RENDER ? CLOCK_RENDER : CLOCK_SIM;
+  out[offset + 2] = moving ? (Number(carrier.t0) || 0) - simEpoch : 0;
+  out[offset + 3] = moving && carrier.clock === CLOCK_RENDER ? CLOCK_RENDER : CLOCK_SIM;
   return out;
 }
 

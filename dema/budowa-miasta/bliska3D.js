@@ -24,6 +24,15 @@ import { katalogModelu } from '../budynki-miasta/lz.js';
  */
 export const POZIOM_BLISKA = Object.freeze({ prog: 2.5, histereza: 0.1 });
 
+/**
+ * Trzeci poziom budowli tn-1, „tuż przy”: osobny plik `<nazwa>-blisko.glb` (`blisko` w JSON-ie modelu) z łukami bez kantów, fazami krawędzi,
+ * poręczami i śrubami. Plik wczytuje się dopiero od `wczytaj` px/m, siatka rysuje się od `prog`. `mb` — najwięcej pamięci wierzchołków
+ * tego poziomu na karcie: powyżej oddaje miejsce model, którego najdawniej nie było widać z bliska.
+ */
+export const POZIOM_TUZ = Object.freeze({ prog: 10, wczytaj: 6, histereza: 0.1, mb: 200 });
+/** Progi jednego modelu: własny `prog` z JSON-a (domy stoją gęsto, więc przełączają się później) albo wspólne. */
+export const progiTuz = (b) => (b?.prog ? Object.freeze({ ...POZIOM_TUZ, prog: b.prog, wczytaj: b.prog * 0.65 }) : POZIOM_TUZ);
+
 /** Czy poziom „z bliska” przy `pxNaM` (px urządzenia na metr), gdy poprzednio był `poprz` (histereza). */
 export function poziomBliska(pxNaM, poprz, N = POZIOM_BLISKA) {
   return pxNaM >= N.prog * (poprz ? 1 - N.histereza : 1 + N.histereza);

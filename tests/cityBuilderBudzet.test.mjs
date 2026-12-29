@@ -26,10 +26,13 @@ test('pobranie, odmowa przy braku środków, pełny zwrot przy cofnięciu', () =
   assert.equal(zwrot(b), 0, 'pusta księga — nic do zwrotu');
 });
 
-test('bilans miesięczny z czasu gry: podatki od zabudowy minus utrzymanie dróg', () => {
-  const miasto = { budynkiWgPoziomu: { 1: 10, 2: 2 }, drogiKmWgKlasy: { ulica: 2 } };
+test('bilans miesięczny z czasu gry: podatki minus utrzymanie dróg i budowli, wiersz rat tylko z pożyczką', () => {
+  const miasto = { przychody: [['Podatek od mieszkańców', 4_000], ['Podatek od przemysłu', 1_500.4]], drogiKmWgKlasy: { ulica: 2 } };
   const bil = bilansMiesieczny(miasto);
-  assert.equal(bil.roznica, 10 * BUDZET.podatekBudynku[1] + 2 * BUDZET.podatekBudynku[2] - 2 * BUDZET.utrzymanieKm.ulica);
+  assert.equal(bil.roznica, 5_500 - 2 * BUDZET.utrzymanieKm.ulica);
+  assert.equal(BUDZET.podatekBudynku, undefined, 'budynek sam nic nie płaci');
+  assert.equal(bilansMiesieczny({ budowle: 600, raty: 250 }).roznica, -850);
+  assert.deepEqual(bilansMiesieczny({ raty: 250 }).koszty.map((w) => w[0]), ['Utrzymanie dróg', 'Raty pożyczek']);
   const b = utworzBudzet(0);
   assert.equal(krokCzasu(b, BUDZET.miesiacS * 0.5, miasto), 0);
   assert.equal(b.konto, 0);
@@ -62,16 +65,34 @@ test('wartość sieci dróg: koszt polecenia = przyrost (droga, ulepszenie klasy
   assert.ok(wartoscDrog(pusty) - wartoscDrog(droga) < 0, 'buldożer: przyrost ujemny — strona pobiera max(0, …)');
 });
 
-test('podstawa bilansu: km dróg wg klasy, gotowe działki wzrostu wg poziomu strefy (bez wzrostu — wszystkie budynki)', async () => {
+test('podstawa bilansu: km dróg wg klasy i gotowe wiersze podatków; liczona raz, na koniec miesiąca', async () => {
   const { bazaBilansu } = await import('../src/game/cityBuilder/budzetBudowy.js');
-  const st = { wezly: [{ x: 0, y: 0 }, { x: 0, y: 2000 }], krawedzie: [{ a: 0, b: 1, klasa: 'aleja' }], budynki: [{ poziom: 1 }, { poziom: 1 }, { poziom: 3 }] };
-  assert.deepEqual(bazaBilansu(st), { drogiKmWgKlasy: { aleja: 2 }, budynkiWgPoziomu: { 1: 2, 3: 1 } });
-  const W = { strefy: { a: { poziom: 1, e: [{ st: 2 }, { st: 1 }, { st: 2 }] }, b: { poziom: 2, e: [{ st: 0 }] } } };
-  assert.deepEqual(bazaBilansu(st, W).budynkiWgPoziomu, { 1: 2 }, 'tylko gotowe (st = 2)');
-  const b = utworzBudzet(0); let wywolan = 0;
-  krokCzasu(b, BUDZET.miesiacS * 0.25, () => { wywolan++; return bazaBilansu(st); });
+  const st = { wezly: [{ x: 0, y: 0 }, { x: 0, y: 2000 }], krawedzie: [{ a: 0, b: 1, klasa: 'aleja' }], budynki: [{ poziom: 1 }, { poziom: 3 }] };
+  assert.deepEqual(bazaBilansu(st), { drogiKmWgKlasy: { aleja: 2 } });
+  const wiersze = [['Podatek od mieszkańców', 900]];
+  assert.deepEqual(bazaBilansu(st, wiersze), { drogiKmWgKlasy: { aleja: 2 }, przychody: wiersze });
+  const b = utworzBudzet(0); let wywolan = 0; const po = [];
+  krokCzasu(b, BUDZET.miesiacS * 0.25, () => { wywolan++; return bazaBilansu(st, wiersze); });
   assert.equal(wywolan, 0, 'podstawa liczona dopiero na koniec miesiąca');
-  krokCzasu(b, BUDZET.miesiacS, () => { wywolan++; return bazaBilansu(st); });
+  krokCzasu(b, BUDZET.miesiacS, () => { wywolan++; return bazaBilansu(st, wiersze); }, (bil) => po.push(bil.roznica));
   assert.equal(wywolan, 1);
-  assert.equal(b.konto, bilansMiesieczny(bazaBilansu(st)).roznica);
+  assert.equal(b.konto, 900 - 2 * BUDZET.utrzymanieKm.aleja);
+  assert.deepEqual(po, [b.konto]);
+});
+
+test('dług: licznik miesięcy pod kreską, powrót na plus go zeruje, pomoc raz, potem koniec; stary zapis bez tych pól', () => {
+  const D = BUDZET.dlug, b = utworzBudzet(-100), zd = [], minus = { drogiKmWgKlasy: { ulica: 1 } }, plus = { przychody: [['x', 1e6]] };
+  krokCzasu(b, BUDZET.miesiacS, minus, null, zd);
+  assert.deepEqual(zd, [{ typ: 'dlug', miesiac: 1, zostalo: D.miesiecy - 1 }]);
+  krokCzasu(b, BUDZET.miesiacS, plus, null, zd);
+  assert.equal(b.podKreska, 0);
+  b.konto = -500_000;
+  krokCzasu(b, BUDZET.miesiacS * D.miesiecy, minus, null, zd);
+  assert.equal(zd.at(-1).typ, 'pomoc'); assert.equal(b.konto, D.pomoc); assert.equal(b.pomoce, 1);
+  b.konto = -500_000;
+  krokCzasu(b, BUDZET.miesiacS * (D.miesiecy + 2), minus, null, zd);
+  assert.equal(b.przegrana, true); assert.equal(zd.filter((z) => z.typ === 'bankructwo').length, 1);
+  assert.deepEqual(zapiszBudzet(wczytajBudzet(JSON.parse(JSON.stringify(zapiszBudzet(b))))), zapiszBudzet(b));
+  const stary = wczytajBudzet({ konto: 700, ksiega: [], czasMiesiaca: 3, miesiace: 2 });
+  assert.deepEqual([stary.podKreska, stary.pomoce, stary.przegrana], [0, 0, false]);
 });

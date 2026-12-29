@@ -2,7 +2,6 @@
 // Stan efektu nie wpływa na fizykę okrętu. Jeden punkt na wysokość jak
 // przy locie Cytadeli zgubiłby zakręty, lot w poziomie i kolejne przeloty.
 import { calkaImpulsu, rozmycieSladu, ZANIK } from '../../../dema/planeta-seamless/pedChmur.js';
-import { SKRZYDLO, polozenieSkrzydla } from '../../okrety-szkielet/skrzydlaAtlasa.js';
 
 const MAKS = 1024;
 const sq = x => x * x;
@@ -54,10 +53,10 @@ function zapisz(p, t, m, ob, s, wyloty) {
   p.z = m[14]+m[2]*x+m[6]*y+m[10]*z;
   p.t = t;
   // Rzut elipsoidy kadłuba na płaszczyznę normalną do napływu. Używamy
-  // rzeczywistego rozstawu skrzydeł i współczynnika oporu z fizyki.
+  // uniesionego pancerza i współczynnika oporu z fizyki.
   const a = p.a = (ob.x1-ob.x0)/2;
-  const b = p.b = Math.max((ob.y1-ob.y0)/2, polozenieSkrzydla(s.klapy) + SKRZYDLO.koniec);
-  const c = p.c = (ob.z1-ob.z0)/2;
+  const wys = 0.022*(ob.x1-ob.x0)*s.klapy;
+  const b = p.b = (ob.y1-ob.y0)/2 + wys, c = p.c = (ob.z1-ob.z0)/2 + wys;
   const pole = a*b*c*Math.sqrt(sq(s.przeplywX/a)+sq(s.przeplywY/b)+sq(s.przeplywZ/c));
   p.promien = Math.sqrt(Math.max(pole, b*c));
   p.klapy = s.klapy;

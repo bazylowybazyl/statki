@@ -2,8 +2,7 @@
 // NOWA GRA — MODUŁ MYŚLIWCÓW (klej strony). Słowa użytkownika (2026-12-15): „myśliwce i bombowce klawisz Z”.
 // Logika w rdzeniu (`src/okrety-szkielet/mysliwce/` — mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki);
 // tu tylko: klawisz Z → rozkaz `mysliwce('z')` (start → ESKORTA → ATAK → POWRÓT → ESKORTA), cele walki (namiar T / cele
-// wskazane — `ctx.celeWalki`) → rozkaz `cele` (ATAK bierze pierwszy), przełączniki w grze (F2: „Myśliwce”, „Skład hangarów
-// Atlasa”, „Wróg wypuszcza myśliwce”), J — wroga eskadra (deweloperski), obraz (`obraz.js`), panel stanu eskadr (lewy
+// wskazane — `ctx.celeWalki`) → rozkaz `cele` (ATAK bierze pierwszy), przełączniki w grze (F2: „Myśliwce”, „Wróg wypuszcza myśliwce”), J — wroga eskadra (deweloperski), obraz (`obraz.js`), panel stanu eskadr (lewy
 // dolny róg nad przyciskiem F2), encje interfejsu (`ctx.encjeDodatkowe` → `sw.maszyny` interfejsu: radar i kwadraty IFF
 // wrogich maszyn; namiar T / Tab i skan X biorą tylko okręty).
 // ============================================================
@@ -18,12 +17,6 @@ export const PRZELACZNIK_MYSLIWCOW = Object.freeze({
   opis: 'Eskadry maszyn: Z — start z hangarów Atlasa, eskorta, atak, powrót. Wyłączone — maszyn nie ma (te w locie znikają).',
   opcje: Object.freeze([Object.freeze({ wartosc: 'wl', etykieta: 'włączone' }), Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączone' })]),
   domyslna: 'wl', tryb: 'naZywo'
-});
-export const PRZELACZNIK_SKLADU = Object.freeze({
-  id: 'mysliwceSklad', nazwa: 'Skład hangarów Atlasa', krotko: 'skład hangarów',
-  opis: 'Co startuje z sześciu wyrzutni Atlasa przy następnym Z: sześć eskadr myśliwców (jak dawniej) albo cztery eskadry myśliwców i dwie bombowców.',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'mysliwce', etykieta: '6 × myśliwce' }), Object.freeze({ wartosc: 'mieszany', etykieta: '4 × myśliwce + 2 × bombowce' })]),
-  domyslna: 'mieszany', tryb: 'naZywo'
 });
 export const PRZELACZNIK_WROGA = Object.freeze({
   id: 'mysliwceWrog', nazwa: 'Wróg wypuszcza myśliwce', krotko: 'wróg bez myśliwców',
@@ -117,10 +110,9 @@ export const modulMysliwcow = {
     ctx.encjeDodatkowe = S.lista;
     const P = ctx.przelaczniki;
     const wl = (v) => wyslij(ctx, 'wl', v !== 'wyl');
-    const sklad = (v) => wyslij(ctx, 'sklad', v);
     const wrog = (v) => wyslij(ctx, 'wrogNosiciele', v !== 'nie');
     wl(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_MYSLIWCOW, przyZmianie: wl }) : PRZELACZNIK_MYSLIWCOW.domyslna);
-    sklad(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_SKLADU, przyZmianie: sklad }) : PRZELACZNIK_SKLADU.domyslna);
+    wyslij(ctx, 'sklad', 'mieszany');
     wrog(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_WROGA, przyZmianie: wrog }) : PRZELACZNIK_WROGA.domyslna);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.nCele = -1; } });
   },

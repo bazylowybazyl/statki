@@ -1,5 +1,6 @@
 // City builder — PRZEMYSŁ TERRA NOVY (umowa tn-1 § 10, 2026-12-09): katalog fabryk (`GLEBOKIE_PRZEMYSLU_TN`), układ strefy
 // przemysłowej (`zabudujStrefeBudowy` ze stylem `terranova-przemysl`), dawny układ bez zmian, materiał pary.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

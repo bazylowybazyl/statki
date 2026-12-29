@@ -37,8 +37,11 @@ export function czestotliwoscEkranu() {
   };
 }
 
-/** Sterowanie obrazem planety: `obraz.skalaChmur(s)`, `obraz.skalaGruntu(s)`, `obraz.widac()`. `core` daje czas karty. */
-export function utworzPlynnosc(core, obraz) {
+/**
+ * Sterowanie obrazem planety: `obraz.skalaChmur(s)`, `obraz.skalaGruntu(s)`, `obraz.widac()`. `core` daje czas karty.
+ * `najwyzej` — do ilu klatek na sekundę warto obniżać ostrość (miasto nie potrzebuje tylu co lot).
+ */
+export function utworzPlynnosc(core, obraz, { najwyzej = 240 } = {}) {
   const zegar = createDynResClock(), stan = createDynResState(), ekran = czestotliwoscEkranu();
   let tryb = 'auto', stopien = -1, ostatnio = -1, czas = 0;
   function zastosuj(i) {
@@ -57,7 +60,7 @@ export function utworzPlynnosc(core, obraz) {
     klatka(terazMs) {
       const dt = ostatnio < 0 ? 0 : terazMs - ostatnio;
       ostatnio = terazMs;
-      const fps = ekran(dt);
+      const fps = Math.min(najwyzej, ekran(dt));
       if (tryb !== 'auto') return;
       const probka = dynResSample(zegar, terazMs / 1000, core.gpuFrameSamples, core.gpuComputeSamples, core.gpuFrameMs, core.gpuComputeMs);
       if (!obraz.widac()) return;

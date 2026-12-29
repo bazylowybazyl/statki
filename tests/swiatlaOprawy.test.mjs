@@ -14,6 +14,9 @@ const { podpisModelu } = await import('../src/3d/okretySzkielet/lod.js');
 const { dlugoscModelu, odczytOpraw, ukryteCzesci } = await import('../src/3d/swiatlaOkretow/oprawyModelu.js');
 const { DOBOR, osModelu, przeszkodyWiez, wolnyStozek } = await import('../src/3d/swiatlaOkretow/miejsca.js');
 const { Promienie } = await import('../src/3d/swiatlaOkretow/promienie.js');
+const { lampyKierunkowe } = await import('../src/3d/swiatlaOkretow/lampyKadluba.js');
+const { PARY_FLOTY } = await import('../src/data/lampyKadlubaFloty.js');
+const { PODSWIETLENIE, komplet, probaSwiatla, stoiWolno } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
 const { POZA_FLOAT, LOT_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js');
 const { macierzPozy } = await import('../dema/swiatla-okretow/sceny.js');
 const { wiezeModelu } = await import('../src/okrety-szkielet/walka/gniazda.js');
@@ -45,6 +48,41 @@ function odCzesci(d, o, x, y, z) {
 test('każdy okręt gry ma miejsca lamp w tabeli', () => {
   assert.deepEqual(MODELE.filter((k) => !OPRAWY_OKRETOW[k]), []);
   assert.deepEqual(Object.keys(OPRAWY_OKRETOW).filter((k) => !MODELE.includes(k)), []);
+});
+
+for (const k of ['atlas', 'supercapital-tn', ...Object.keys(PARY_FLOTY)]) test(`${k}: oprawy kierunkowe stoją na płytach i celują w kadłub`, { skip: !saDaneOkretow }, async () => {
+  const d = await daneModelu(k), B = new Promienie(d, ukryteCzesci(d));
+  const bazowe = odczytOpraw(OPRAWY_OKRETOW[k], dlugoscModelu(d)).podswietlenie;
+  const lampy = lampyKierunkowe(k, podpisModelu(d), bazowe);
+  assert.ok(lampy !== bazowe, 'po eksporcie sprawdź miejsca lamp');
+  assert.equal(lampy.length, bazowe.length);
+  assert.equal(lampyKierunkowe(k, -1, bazowe), bazowe);
+  const reczne = lampy.filter((q) => q.barwa);
+  assert.equal(reczne.length, 2 * (PARY_FLOTY[k]?.pary.length ?? 12));
+  assert.ok(reczne.length >= 4);
+  assert.ok(lampy.slice(reczne.length).every((l) => bazowe.some((b) => b.obj === l.obj && b.x === l.x && b.y === l.y)));
+  for (const l of reczne) {
+    const nazwa = `${k} / ${l.obj} / ${l.x.toFixed(1)}`;
+    assert.ok(odCzesci(d, l.obj, l.x - l.wys * l.gx, l.y - l.wys * l.gy, l.z - l.wys * l.gz) < 0.2, nazwa);
+    assert.ok(Math.abs(l.ax * l.gx + l.ay * l.gy + l.az * l.gz) < 1e-6);
+    assert.ok(stoiWolno(B, l), nazwa);
+    assert.ok(B.traf(l.x, l.y, l.z, l.ax, l.ay, l.az, l.r), `${nazwa} świeci w pustkę`);
+    assert.ok(B.t > 2 * l.szklo, `${nazwa} zasłonięta po ${B.t} j.`);
+    const p = probaSwiatla(B, { ...l }, [], dlugoscModelu(d));
+    assert.ok(p.kadlub > 0.5, `${nazwa} większość wiązki omija poszycie`);
+    assert.ok(p.zaSciana <= 0.15, `${nazwa} przeciek za płytą`);
+  }
+  if (k === 'supercapital-tn') {
+    // Próbki poszycia na wysokości liter TERRA NOVA, na obu burtach.
+    const { oswietlenie } = await import('../src/3d/swiatlaOkretow/poklad.js');
+    const { SUFIT_LAMPEK } = await import('../src/3d/swiatlaOkretow/maski.js');
+    for (const s of [-1, 1]) for (const x of [-365, -340, -310, -280, -255, -240]) {
+      assert.ok(B.traf(x, s * 400, 15, 0, -s, 0));
+      const y = s * (400 - B.t);
+      const moc = lampy.reduce((a, l) => a + oswietlenie(l, x, y, 15, B.nx, B.ny, B.nz, l.moc, l.sufit ?? SUFIT_LAMPEK), 0);
+      assert.ok(moc > 0.12, `napis w cieniu przy x=${x}, burta ${s}`);
+    }
+  }
 });
 
 for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej pozie, lampy stoją na kadłubie`, { skip: !saDaneOkretow }, async () => {
@@ -115,7 +153,6 @@ for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej p
 
 // Próba światła promieniami na prawdziwej siatce, tą samą miarą, którą narzędzie dobierało miejsca.
 for (const k of MODELE) test(`${k}: światło kadłuba pada na kadłub, nie w próżnię i nie na pokład; przed reflektorem pusto`, { skip: !saDaneOkretow }, async () => {
-  const { PODSWIETLENIE, komplet, probaSwiatla, stoiWolno } = await import('../src/3d/swiatlaOkretow/podswietlenie.js');
   const { lampyWlasneModelu } = await import('../src/3d/swiatlaOkretow/lampyWlasne.js');
   const d = await daneModelu(k), dl = dlugoscModelu(d), O = odczytOpraw(OPRAWY_OKRETOW[k], dl), B = new Promienie(d, ukryteCzesci(d)), W = przeszkodyWiez(wiezeModelu(d)), T = PODSWIETLENIE, wlasne = lampyWlasneModelu(d);
   for (const l of O.reflektory) assert.ok(wolnyStozek(B, W, l.x, l.y, l.z, 9, 2 * dl), 'wiązka zahacza o własny kadłub');

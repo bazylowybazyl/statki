@@ -2,6 +2,7 @@
 // limity wiązań (≤ 8 buforów storage, ≤ 12 buforów uniformów na etap), wysyłka zadań po init()
 // (regresja: rekordy zadań z poprzedniej sceny), strażniki źródeł (TSL, bez GLSL i Math.random).
 // node --test tests/swarmTsl.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,6 @@
 // Obraz pola ośrodka (`src/3d/osrodek/`): haki terenu budują się bez karty, na kartę idzie tylko zmieniony prostokąt, wykop i woda
 // trafiają we właściwe miejsce w osiach terenu, a pole bez pakietu nic nie kosztuje.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

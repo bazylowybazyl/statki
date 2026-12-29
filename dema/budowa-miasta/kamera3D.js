@@ -7,6 +7,7 @@
 // tło = dawna stała barwa wprost, mgła × 0 — obraz bit w bit jak przed trybem 3D; 1 — gradient nieba z poświatą słońca
 // i mgła dalekiego planu w barwie horyzontu). DALEKI GRUNT: rama wokół terenu (do 60 km) na MATERIALE GRUNTU z układem
 // atrybutów kawałków (ten sam pipeline co teren; łąka z pozycji świata — bez szwu), widoczna tylko w trybie 3D.
+import { wysokoscZMapy } from '../../src/game/cityBuilder/mapaDachow.js';
 import * as THREE from 'three/webgpu';
 import { dot, float, fog, max, mix, normalWorldGeometry, normalize, positionView, rangeFogFactor, smoothstep, uniform, vec4 } from 'three/tsl';
 import { utworzPogode } from './pogoda3D.js';
@@ -25,6 +26,8 @@ export const KAMERA3D = Object.freeze({
   /** Cień w trybie 3D: promień bryły = cien[0] + cien[1]·d (krok 250 m, do cien[2]). */
   cien: [200, 1.3, 3500]
 });
+/** Dach działa na oko także obok budynku, o tyle metrów niżej na każdy metr odległości: kamera wznosi się przed nim, nie skacze nad nim. */
+export const ZBOCZE_DACHU = 3;
 /** Niebo i mgła (liniowo, przed ACES): dzień / noc. */
 const NIEBO = Object.freeze({
   dzien: { zenit: [0.085, 0.15, 0.32], horyzont: [0.36, 0.4, 0.44], spod: [0.3, 0.33, 0.34], slonce: [1.0, 0.86, 0.66] },
@@ -109,50 +112,66 @@ export function utworzDalekiGrunt({ material, R, wzor, Rdal = 60000, zakladka = 
 /**
  * Kamera perspektywiczna wokół punktu gruntu. `R` — promień terenu [m], `wysokoscPod(x, y)` — najwyższy dach przy (x, y)
  * [m] (granica kamery; 0 — grunt). Stan: { x, y, kurs } bierze z `widok` strony (wspólny cel i kurs z kamerą gry),
- * `el`, `d`, `fov` — własne.
+ * `el`, `d`, `fov` — własne. `poziom(x, y, d)` — wysokość punktu patrzenia na prawdziwym terenie [m]; wtedy `wysokoscPod`
+ * podaje wysokość bezwzględną gruntu albo dachu. Bez niej grunt jest na z = 0.
  */
-export function utworzKamere3D({ R, wysokoscPod = () => 0, elMin = KAMERA3D.elMin }) {
+export function utworzKamere3D({ R, wysokoscPod = () => 0, elMin = KAMERA3D.elMin, poziom = null }) {
   const kam = new THREE.PerspectiveCamera(KAMERA3D.fov, 1, 1, 20000);
   kam.up.set(0, 0, 1);
   kam.name = 'budowa: kamera 3D';
-  const st = { el: KAMERA3D.el, d: KAMERA3D.d, fov: KAMERA3D.fov, near: 1, far: 20000, mglaOd: 0, mglaDo: 0, wysokosc: 0 };
+  const st = { el: KAMERA3D.el, d: KAMERA3D.d, fov: KAMERA3D.fov, near: 1, far: 20000, mglaOd: 0, mglaDo: 0, wysokosc: 0, z: 0, przeswit: Infinity };
   const _v = new THREE.Vector3();
+  /** Odległość i kąt wybrane przez gracza oraz te, na których kamera stanęła przy przeszkodzie. */
+  const chce = { d: st.d, el: st.el }, stoi = { d: st.d, el: st.el };
 
   /** Ogranicza cel do terenu i odległość / kąt do granic (kamera nad gruntem i dachami). Zmienia `widok` i stan. */
   function ogranicz(widok) {
     const zt = R - KAMERA3D.zapasTerenu;
     widok.x = Math.max(-zt, Math.min(zt, widok.x));
     widok.y = Math.max(-zt, Math.min(zt, widok.y));
-    st.d = Math.max(KAMERA3D.dMin, Math.min(KAMERA3D.dMax, st.d));
-    st.el = Math.max(elMin, Math.min(KAMERA3D.elMax, st.el));
-    // granica wysokości: kamera nie schodzi pod `wysokoscPod` + zapas — odsuwa się wzdłuż osi widzenia przy tym samym
-    // kącie (przybliżanie w zabudowie staje na dachach), a kąt podnosi dopiero przy granicy odległości
+    // za przeszkodą kamera wraca do odległości gracza; zmiana z zewnątrz (kółko, mysz, ujęcie) jest nowym wyborem
+    if (!poziom || st.d !== stoi.d || st.el !== stoi.el) { chce.d = st.d; chce.el = st.el; }
+    st.d = chce.d = Math.max(KAMERA3D.dMin, Math.min(KAMERA3D.dMax, chce.d));
+    st.el = chce.el = Math.max(elMin, Math.min(KAMERA3D.elMax, chce.el));
+    // granica wysokości: kamera nie schodzi pod `wysokoscPod` + zapas
     const f0 = Math.cos(widok.kurs), f1 = Math.sin(widok.kurs);
-    for (let i = 0; i < 6; i++) {
-      const c = Math.cos(st.el * DEG) * st.d;
-      const cx = widok.x - f0 * c, cy = widok.y - f1 * c;
-      const dach = wysokoscPod(cx, cy);
+    if (poziom) {
+      // Oko zostaje nad tym samym miejscem i tylko się unosi, dalej patrząc w ten sam punkt. Odsuwanie wzdłuż osi widzenia
+      // przeskakiwałoby przy jeździe, bo cofnięte oko trafia nad następny, wyższy dach.
+      st.z = poziom(widok.x, widok.y, st.d);
+      const c = Math.cos(st.el * DEG) * st.d, h = Math.sin(st.el * DEG) * st.d, dach = wysokoscPod(widok.x - f0 * c, widok.y - f1 * c);
+      const hOka = Math.max(h, dach + KAMERA3D.nadDachem - st.z);
+      if (hOka > h + 1e-6) {
+        st.el = Math.min(KAMERA3D.elMax, Math.atan2(hOka, c) / DEG);
+        st.d = Math.min(KAMERA3D.dMax, hOka / Math.sin(st.el * DEG));
+      }
+      st.przeswit = hOka + st.z - dach;
+    } else for (let i = 0; i < 6; i++) {
+      // płaska strona: odsuwa się wzdłuż osi widzenia przy tym samym kącie (niski widok na zachód słońca), a kąt podnosi
+      // dopiero przy granicy odległości
+      const c = Math.cos(st.el * DEG) * st.d, dach = wysokoscPod(widok.x - f0 * c, widok.y - f1 * c);
       const hMin = Math.max(KAMERA3D.nadGruntem, dach > 0 ? dach + KAMERA3D.nadDachem : 0);
       if (Math.sin(st.el * DEG) * st.d >= hMin - 1e-6) break;
       const dPotrzeba = hMin / Math.sin(st.el * DEG);
       if (dPotrzeba <= KAMERA3D.dMax) st.d = dPotrzeba;
       else { st.d = KAMERA3D.dMax; st.el = Math.min(KAMERA3D.elMax, Math.asin(Math.min(1, hMin / st.d)) / DEG); }
     }
+    stoi.d = st.d; stoi.el = st.el;
   }
 
   /** Kamera z `widok` (cel, kurs) i stanu; `szer`, `wys` — okno [px CSS]. Bez granic (przejście ustawia wprost). */
   function ustaw(widok, szer, wys) {
     const f0 = Math.cos(widok.kurs), f1 = Math.sin(widok.kurs), el = st.el * DEG;
     const c = Math.cos(el) * st.d, h = Math.sin(el) * st.d;
-    kam.position.set(widok.x - f0 * c, widok.y - f1 * c, h);
-    kam.lookAt(widok.x, widok.y, 0);
+    kam.position.set(widok.x - f0 * c, widok.y - f1 * c, h + st.z);
+    kam.lookAt(widok.x, widok.y, st.z);
     st.wysokosc = h;
     // mgła i zasięg rysowania z odległości do punktu patrzenia; bliska płaszczyzna z wysokości kamery (głębia 24 bit)
     const [m0, m1, m2, m3] = KAMERA3D.mgla;
     st.mglaOd = st.d + m0 + m1 * st.d;
     st.mglaDo = st.mglaOd + m2 + m3 * st.d;
     st.far = st.mglaDo * 1.05;
-    st.near = Math.max(0.5, Math.min(h * 0.4, st.d * 0.5, 4000));
+    st.near = Math.max(0.5, Math.min(h * 0.4, Math.max(st.przeswit, KAMERA3D.nadDachem) * 0.4, st.d * 0.5, 4000));
     kam.fov = st.fov;
     kam.aspect = szer / Math.max(1, wys);
     kam.near = st.near; kam.far = st.far;
@@ -185,6 +204,7 @@ export function utworzKamere3D({ R, wysokoscPod = () => 0, elMin = KAMERA3D.elMi
       a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v);
     };
     dodaj(kam.position.x, kam.position.y);
+    _pl.constant = -st.z;
     for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [-1, 0], [1, 0]]) {
       _n.set(nx, ny);
       _r.setFromCamera(_n, kam);
@@ -208,10 +228,12 @@ export function utworzKamere3D({ R, wysokoscPod = () => 0, elMin = KAMERA3D.elMi
  * Najwyższy dach przy (x, y) z list budynków (`listy` — iterowalne list rekordów zabudowy { klocek, x, y, dl, gl }),
  * wieża i cokół cytadeli `c`. Wysokość budynku: z modelu, który faktycznie stoi (`wysBudynku(b)` — szczyt geometrii
  * partii, × 1,05 na antenki i zaokrąglenie), a gdy modelu jeszcze nie ma — z katalogu `wys` (klocek → h) × 1,25 (zestaw
- * może podmienić model na wyższy). Promień budynku — pół przekątnej rzutu + 8 m.
+ * może podmienić model na wyższy). Promień budynku — pół przekątnej rzutu + 8 m, dalej granica opada o `zbocze`
+ * metrów na metr (na planecie `ZBOCZE_DACHU`, domyślnie od razu).
  */
-export function utworzWysokosci({ wys, cytadela, wysBudynku = null }) {
+export function utworzWysokosci({ wys, cytadela, wysBudynku = null, mapaBudynku = null, zbocze = 1e6 }) {
   let rekordy = new Float64Array(0), n = 0;
+  const mapy = [];      // budowle z dziedzińcem: mapa wysokości modelu i obrót (`mapaDachow.js`), reszta to koło o jednej wysokości
   function przebuduj(listyWe) {
     const listy = [...listyWe];
     let ile = 0;
@@ -222,6 +244,8 @@ export function utworzWysokosci({ wys, cytadela, wysBudynku = null }) {
       const hm = wysBudynku ? wysBudynku(b) : null;
       const h = Number.isFinite(hm) && hm > 0 ? hm * 1.05 : (wys.get(b.klocek) ?? 40) * 1.25;
       rekordy[n * 4] = b.x; rekordy[n * 4 + 1] = b.y; rekordy[n * 4 + 2] = Math.hypot(b.dl || 20, b.gl || 20) / 2 + 8; rekordy[n * 4 + 3] = h;
+      const m = mapaBudynku ? mapaBudynku(b) : null;
+      mapy[n] = m ? { m, c: Math.cos(b.obrot || 0), s: Math.sin(b.obrot || 0) } : null;
       n++;
     }
   }
@@ -230,11 +254,15 @@ export function utworzWysokosci({ wys, cytadela, wysBudynku = null }) {
     const c = cytadela();
     if (c) {
       const rho = Math.hypot(x - c.x, y - c.y);
-      for (const [r, hw] of WIEZA) if (rho < r) h = Math.max(h, hw);
+      for (const [r, hw] of WIEZA) h = Math.max(h, hw - Math.max(0, rho - r) * zbocze);
     }
     for (let i = 0; i < n; i++) {
-      const dx = x - rekordy[i * 4], dy = y - rekordy[i * 4 + 1], r = rekordy[i * 4 + 2];
-      if (dx * dx + dy * dy < r * r && rekordy[i * 4 + 3] > h) h = rekordy[i * 4 + 3];
+      const hd = rekordy[i * 4 + 3];
+      if (hd <= h) continue;
+      const dx = x - rekordy[i * 4], dy = y - rekordy[i * 4 + 1], d2 = dx * dx + dy * dy, r = rekordy[i * 4 + 2], zasieg = r + (hd - h) / zbocze;
+      if (d2 >= zasieg * zasieg) continue;
+      const M = mapy[i];
+      h = Math.max(h, M ? wysokoscZMapy(M.m, dx * M.c + dy * M.s, dy * M.c - dx * M.s) : hd - Math.max(0, Math.sqrt(d2) - r) * zbocze);
     }
     return h;
   }

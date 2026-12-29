@@ -2,18 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RenderTarget } from 'three/webgpu';
 import Textures from '../node_modules/three/src/renderers/common/Textures.js';
+import Info from '../node_modules/three/src/renderers/common/Info.js';
 import DataMap from '../node_modules/three/src/renderers/common/DataMap.js';
 import { SampledTexture } from '../node_modules/three/src/renderers/common/SampledTexture.js';
 import { resizeRenderTarget } from '../src/3d/renderTargetResize.js';
 
-// Prawdziwy cykl życia Textures / RenderTarget / SampledTexture r183, bez urządzenia GPU.
+// Prawdziwy cykl życia Textures / RenderTarget / SampledTexture three, bez urządzenia GPU.
 function harness(count = 1) {
   const backend = new DataMap();
   backend.createTexture = (texture, options) => {
     backend.get(texture).texture = { mipLevelCount: options.levels, width: options.width, height: options.height };
   };
   backend.destroyTexture = (texture) => { backend.delete(texture); };
-  const textures = new Textures({}, backend, { memory: { textures: 0 } });
+  const textures = new Textures({}, backend, new Info());
   let inits = 0;
   const renderer = { initRenderTarget: (target) => { inits++; textures.updateRenderTarget(target); } };
   const target = new RenderTarget(1600, 900, { count, depthBuffer: false, generateMipmaps: false });
@@ -23,7 +24,7 @@ function harness(count = 1) {
   return { backend, textures, renderer, target, bindings, inits: () => inits };
 }
 
-test('r183: zwykłe setSize usuwa zasób, ale stare wiązanie nie widzi zmiany (regresja mipLevelCount)', () => {
+test('three: zwykłe setSize usuwa zasób, ale stare wiązanie nie widzi zmiany (regresja mipLevelCount)', () => {
   const h = harness();
   h.target.setSize(1000, 600);
   assert.equal(h.backend.get(h.target.texture).texture, undefined);

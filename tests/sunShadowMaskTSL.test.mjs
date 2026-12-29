@@ -3,10 +3,12 @@
 // w Node (WebGPURenderer bez init, atrapa kanwy — wzór tests/haloRingTSL.test.mjs).
 // Liczby na GPU (maska w grze ↔ baza WebGL z tagu, orientacja): scripts/webgpu/maska-slonca.mjs.
 // node --test tests/sunShadowMaskTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { Fn, uv, vec3, vec4 } from 'three/tsl';
+import { staleWMiejscu } from './helpers/wgslZmienne.mjs';
 
 globalThis.window = globalThis.window || { innerWidth: 800, innerHeight: 600, devicePixelRatio: 1 };
 
@@ -31,9 +33,11 @@ function buildWGSL(material, { lights = [], geometry = new THREE.PlaneGeometry()
   lightsNode.setLights(lights);
   b.lightsNode = lightsNode;
   b.build();
-  return { vertex: b.vertexShader, fragment: b.fragmentShader };
+  return { vertex: b.vertexShader, fragment: staleWMiejscu(b.fragmentShader, EKRAN) };
 }
 
+// współrzędna piksela w celu: three zapisuje ją raz, gdy czyta ją kilka próbek
+const EKRAN = /^\( fragCoord\.xy \/ \w+\.\w+ \)$/;
 const count = (s, re) => (s.match(re) || []).length;
 const uniformBuffers = (wgsl) => count(wgsl, /var<uniform>/g);
 // Odczyt maski: textureSampleLevel po fragCoord / rozmiar celu (screenUV), poziom 0.
@@ -185,9 +189,9 @@ test('Core3D: pole przesłaniające z SIŁĄ (zanik pola pasa przy skoku gracza)
   // T → 1 − (1 − T) · siła: gałąź od siły > 0,001, próbka × siła
   const on = /if \( \( object\.(\w+) > 0\.001 \) \)/.exec(wgsl)?.[1];
   assert.ok(on, 'gałąź pola od siły > 0,001');
-  const smp = /(\w+) = textureSampleLevel\( \w+, \w+_sampler, \w+, 0\.0 \);/.exec(wgsl)?.[1];
+  const smp = /(\w+) = textureSampleLevel\( \w+, \w+_sampler, \w+, 0\.0 \)\.x;/.exec(wgsl)?.[1];
   assert.ok(smp, 'próbka pola poziomem 0');
-  assert.match(wgsl, new RegExp(`= \\( 1\\.0 - \\( \\( 1\\.0 - ${smp}\\.x \\) \\* object\\.${on} \\) \\);`), 'T → 1 − (1 − T) · siła');
+  assert.match(wgsl, new RegExp(`= \\( 1\\.0 - \\( \\( 1\\.0 - ${smp} \\) \\* object\\.${on} \\) \\);`), 'T → 1 − (1 − T) · siła');
   const target = { texture: { isTexture: true }, width: 800, height: 600 };
   let current = null;
   const fakeRenderer = {

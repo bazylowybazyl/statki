@@ -11,6 +11,7 @@
 // Obraz na GPU (bufor sceny w pauzie wobec kontroli) i koszt: gpu-pas-gra.mjs --obrazAB L0,Z0,V0 --ab L0,Z0,V0;
 // zasłona a obiekty passa tła (pole, port pasa, soczewka skoku): gpu-pas-gra.mjs --tloAB <katalog>.
 // node --test tests/pasZnaczekGlebi.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

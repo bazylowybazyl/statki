@@ -3,6 +3,7 @@
 // kolumnę). Bit w bit sprawdza odczyt tekstury z GPU (scripts/webgpu/pas-swiatlo-gra.mjs); tu: podział wątków (lustro
 // CPU), WGSL obu kerneli zbudowany w Node (ta sama pętla świateł, bariera w jednolitym przepływie, limity WebGPU),
 // wybór kernela i liczby wątków w `compute()`.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

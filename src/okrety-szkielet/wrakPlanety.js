@@ -1,8 +1,8 @@
 // Po utracie okrętu każde ciało szkieletu zderza się z podłożem osobno.
 // Silnik belek liczy moment, zgniot i tarcie. Nie rejestrujemy planety
 // globalnie w D.terrains, wspólnej dla wszystkich modeli i scen.
-import { geografia, grawitacja, szczyt, LOT_LOKALNY, ORBITA } from '../game/planeta21/uklad.js';
-import { oporPrzyGruncie } from '../game/planeta21/powietrzeCial.js';
+import { geografia, grawitacja, szczyt, KRES, LOT_LOKALNY, ORBITA } from '../game/planeta21/uklad.js';
+import { gestoscOdczuwalna, oporPrzyGruncie, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
 import { teren } from '../game/planeta21/teren.js';
 import { czyWoda, WBICIE } from './przyziemienie.js';
 import { OsrodekPlanety, OSRODEK } from './osrodek/osrodek.js';
@@ -16,6 +16,17 @@ const BOK=128, MASKA=BOK-1, KROK=32;
  * nie przewracał się). Obiekt nie jest zamrożony: narzędzia prób (`.tmp/zderzenia/planeta.mjs`) stroją go w biegu.
  */
 export const ROZBICIE_KRUCHE = { ped: 1, pancerzGruntu: 1, oporGruntu: 0.3, gaszenieObrotu: 0.8 };
+
+// Wrak w powietrzu (`p.wPowietrzu`, `spadanie.js`): opór z gęstości na jego wysokości, w ziemskich. Bez tego powietrze przy ziemi
+// hamowało go już na orbicie. Silnik belek tłumi prędkość każdego ciała o 2% na sekundę także w próżni, więc to oddajemy.
+const _pow={ temp:0, rho:0, cis:0, dzwiek:0 };
+const gestosc=(k,h)=>gestoscOdczuwalna(powietrzeCiala(k,h,_pow).rho)/1.225;
+/** Ciążenie spadającego wraku w udziale pełnego: całe do orbity, wyżej słabnie, na granicy strefy planety znika. */
+const ciagnie=(k,h)=>{ const t=Math.max(0,Math.min(1,(KRES-h)/(KRES-ORBITA))); return (k.R/(k.R+Math.max(0,h)))**2*t*t*(3-2*t); };
+// Z orbity do powietrza spadałby półtorej minuty, w czasie której nic się nie dzieje, więc wysoko ciążenie jest jeszcze szybsze niż
+// `OSRODEK.tempo`. W powietrzu wraca do niego, więc przy ziemi kadłub nie spada szybciej niż dotąd.
+const TEMPO_WYSOKO=5;
+const tempoSpadku=(k,h)=>{ const t=Math.max(0,Math.min(1,(h-25000)/40000)); return (OSRODEK.tempo+(TEMPO_WYSOKO-OSRODEK.tempo)*t*t*(3-2*t))*ciagnie(k,h); };
 
 // Lokalne próbki w stałej bazie z chwili zderzenia. Tysiące węzłów
 // w jednej klatce mają zwykle te same cztery sąsiednie wysokości.
@@ -80,6 +91,7 @@ export function osrodekStrefy(p) {
 export function rozpad(p, s) {
   const a=p.stan;
   p.wrak.start();
+  p.spada=false;
   a.czasWraku=0;
   a.wrakX0=a.wrakY0=a.wrakZ0=a.wrakX1=a.wrakY1=a.wrakZ1=0;
   a.kontaktX=p.podwozie.wx; a.kontaktY=p.podwozie.wy; a.kontaktZ=p.podwozie.wz;
@@ -103,7 +115,8 @@ export function rozpad(p, s) {
 // Rozkładamy poprawki oporu i ciężaru na kroki (15 Hz na płytę). Styk
 // z okrętami, odrzut eksplozji i powrót fali nadal mają pierwszeństwo.
 export function krokPlytWraku(p, s, czas, dt, nr) {
-  const T=p.wrak, k=p.k, co=Math.max(1,Math.round(1/(15*dt)));
+  // Wysoko tor płyty prawie się nie zgina, a każda poprawka to rekord w migawce, więc tam starczy połowa z 15 na sekundę.
+  const T=p.wrak, k=p.k, co=Math.max(1,Math.round(1/((p.wPowietrzu && p.stan.nad>5000 ? 7.5 : 15)*dt)));
   const P=s.wp, V=s.wv, W=s.ww, L=s.wolne;
   const od=czas-p.stan.czasWraku-10;
   const grupa=nr%co;
@@ -119,14 +132,14 @@ export function krokPlytWraku(p, s, czas, dt, nr) {
     s._wChwili(o,czas);
     const x=P[j]-k.x, y=P[j+1]-k.y, z=P[j+2];
     const r=Math.sqrt(x*x+y*y+z*z);
-    if (r>T.rMax+2000 || r<k.R-20000) continue;
+    if (r>(p.wPowietrzu ? k.R+KRES : T.rMax+2000) || r<k.R-20000) continue;
     const nx=x/r, ny=y/r, nz=z/r;
-    const d=Math.min(co*dt,wiek), opor=1/(1+0.00145*T.powietrze*Math.sqrt(v2)*d);
-    const g=T.g*T.tempo*d;
+    const d=Math.min(co*dt,wiek), opor=1/(1+0.00145*(p.wPowietrzu ? gestosc(k,r-k.R) : T.powietrze)*Math.sqrt(v2)*d);
+    const g=T.g*(p.wPowietrzu ? tempoSpadku(k,r-k.R) : T.tempo)*d;
     let ux=vx*opor-g*nx, uy=vy*opor-g*ny, uz=vz*opor-g*nz;
     const luz=Math.max(0.65,Math.min(7,s.M.rozmiar[o]*0.095));
-    const podloze=T.radius(nx,ny,nz), glebokosc=podloze+luz-r;
-    if (r<T.morze && T.mokro()) {
+    const podloze=r>T.rMax ? k.R : T.radius(nx,ny,nz), glebokosc=podloze+luz-r;      // ponad szczytami grunt nie ma znaczenia
+    if (r<T.morze && r<=T.rMax && T.mokro()) {
       const tlumienie=1/(1+0.19*Math.sqrt(v2)*d);
       ux*=tlumienie; uy*=tlumienie; uz*=tlumienie;
     }
@@ -226,8 +239,10 @@ export function krokWraku(p, g, dt) {
     const v2=v.x*v.x+v.y*v.y+v.z*v.z;
     const wPolu=O?.jest && O.wPolu(x,y,z,Math.min(400,b.radius));
     if (wPolu ? O.stoi(b,dt) : b.isSleeping && v2<0.0001 && a.czasWraku>4) { if (wPolu && i===0) odczytWraku(p,kadlub,b,x,y,z,r); continue; }
-    T.tempo=O ? OSRODEK.tempo*slabnie(k,r-k.R) : 1;
-    const f=1/(1+0.00029*T.powietrze*Math.sqrt(v2)*dt), c=T.g*T.tempo*dt/r;
+    T.tempo=p.wPowietrzu ? tempoSpadku(k,r-k.R) : O ? OSRODEK.tempo*slabnie(k,r-k.R) : 1;
+    // Lżejsza część ma więcej powierzchni na masę, więc hamuje mocniej i zostaje za kadłubem.
+    const opor=p.wPowietrzu ? 0.00029*gestosc(k,r-k.R)*Math.min(5,Math.cbrt(g.d.masa/Math.max(1e-6,b.mass))) : 0.00029*T.powietrze;
+    const f=(p.wPowietrzu ? Math.exp(D.config.linearDamping*dt) : 1)/(1+opor*Math.sqrt(v2)*dt), c=T.g*T.tempo*dt/r;
     v.x=v.x*f-c*x; v.y=v.y*f-c*y; v.z=v.z*f-c*z;
     if (wPolu) {
       O.ciazenie=T.g*T.tempo;
@@ -241,6 +256,11 @@ export function krokWraku(p, g, dt) {
     T.armorMul=p.kruche?ROZBICIE_KRUCHE.pancerzGruntu:1;
     T.restAngDamp=p.kruche?ROZBICIE_KRUCHE.gaszenieObrotu:5.6;
     const styk=D._collideTerrain(b,T,dt,true);
+    if (styk && i===0 && p.wPowietrzu && p.spada) {
+      p.spada=false;
+      const vn=(v.x*x+v.y*y+v.z*z)/r;
+      a.uderzenie=Math.max(0,-vn); a.poslizg=Math.sqrt(Math.max(0,v.x*v.x+v.y*v.y+v.z*v.z-vn*vn)); a.powod='opadanie';
+    }
     if (!styk && b.isSleeping) D.wake(b,1);
     const woda=styk && T.zanurzony();
     const gaszenie=Math.exp(-dt*(woda?2.45:styk?0.093:0.017*T.powietrze));
@@ -319,7 +339,7 @@ function naWrak(p, x, y, z, woda) {
 /** Okręt zginął nad planetą, zanim się rozbił (ostrzał, rozpad po zaryciu): od tej chwili spada jako wrak. */
 export function zacznijSpadek(p) {
   const a=p.stan;
-  if (!p.ustepuje || a.rozbity || !p.aktywna || a.h>=ORBITA) return;
+  if (!p.ustepuje && !p.wPowietrzu || a.rozbity || !p.aktywna || a.h>=(p.wPowietrzu ? KRES : ORBITA)) return;
   const u=p.podwozie, wZiemi=a.wbity || a.naGruncie;
   if (!wZiemi) { a.uderzenie=a.poslizg=0; a.powod=''; }
   naWrak(p,u.wx,u.wy,u.wz,wZiemi && a.woda);
@@ -351,6 +371,7 @@ function odczytWraku(p, kadlub, b, x, y, z, r) {
   a.nad=r-T.radius(x/r,y/r,z/r);
   a.woda=T.mokro();
   if (a.woda) a.nad=Math.min(r-T.morze,a.nad);
+  a.zapas=Math.max(0,a.nad);                                     // przyrządy wraku: odległość do gruntu z tego kroku
   a.teren=a.h-a.nad-(a.woda || !p.osrodek?.jest ? 0 : p.osrodek.zmiana(x,y,z));
   a.zanurzenie=T.zanurzenie;
   if (T.x0<=T.x1) {

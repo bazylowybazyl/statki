@@ -1,0 +1,64 @@
+{
+ "umowa": "ogien-1",
+ "zrodlo": "scripts/blender/ogien/",
+ "atlasy": {
+  "dym": {
+   "plik": "dym.bin",
+   "bok": [
+    3072,
+    448
+   ],
+   "klatek": 16,
+   "klatka": [
+    192,
+    448
+   ],
+   "polowa": 1.32,
+   "dlugosc": 6.16
+  },
+  "plomien": {
+   "plik": "plomien.bin",
+   "bok": [
+    1280,
+    1536
+   ],
+   "klatek": 48,
+   "kolumn": 16,
+   "klatka": [
+    80,
+    128
+   ],
+   "fps": 30,
+   "wys": 12.3,
+   "szer": 5.9,
+   "glebia": 5.9,
+   "skok": 0.02,
+   "elewacje": [
+    {
+     "el": 8,
+     "szer": 5.9,
+     "dol": -0.411,
+     "gora": 12.591
+    },
+    {
+     "el": 34,
+     "szer": 5.9,
+     "dol": -1.65,
+     "gora": 11.847
+    },
+    {
+     "el": 60,
+     "szer": 5.9,
+     "dol": -2.555,
+     "gora": 8.705
+    },
+    {
+     "el": 84,
+     "szer": 5.9,
+     "dol": -2.934,
+     "gora": 4.22
+    }
+   ]
+  }
+ }
+}

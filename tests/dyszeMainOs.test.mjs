@@ -2,6 +2,7 @@
 // flagowiec”): struga na osi dzwonu modelu (src/data/mainNozzleAxes.js, hak src/3d/nozzleAxis.js), kwad strugi wokół osi
 // twarzą do kamery (streakAcross), głębia strugi w warstwie kadłuba, rozżarzony wylot dzwonu; z góry — dawna struga.
 // node --test tests/dyszeMainOs.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

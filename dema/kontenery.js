@@ -21,6 +21,7 @@
 // z limitami adaptera, sprite kadłuba w TSL, budowa ringu asynchroniczna
 // (await ring.ready przed trybem lotu K-7 — hale i zatoki są dopiero po niej).
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { Discard, Fn, If, cos, dot, float, max, normalize, pow, sin, smoothstep, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { createHaloRing } from '../src/3d/haloRing/index.js';
 import { HALO_GEOMETRY_DEFAULTS, HALO_QUALITY } from '../src/3d/haloRing/haloRingConfig.js';

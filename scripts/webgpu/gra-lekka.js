@@ -34,7 +34,7 @@ if (GPU) {
   Core3D.renderer.backend.device?.addEventListener?.('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));
   if (PLANETY) { window.WORLD_UNITS_PER_AU = window.AU_IN_WORLD_UNITS = uklad.auInWorldUnits; window.initPlanets3D(uklad.planets, uklad.SUN); }
 }
-const dane = await OK.wczytajModele(), okr3d = GPU ? new OBR.SwiatOkretow3D({ liczWidocznosc: () => new Promise(() => {}), nowyWyglad: true }) : { obrazy: [], obrazGracza: () => null, obrazOkretu: () => null, synchronizuj() {}, ustawWyglad() {}, naZmianeWygladu: [], zasoby: {} };
+const dane = await OK.wczytajModele(undefined, false, [...WCZYTAJ]), okr3d = GPU ? new OBR.SwiatOkretow3D({ liczWidocznosc: () => new Promise(() => {}), nowyWyglad: true }) : { obrazy: [], obrazGracza: () => null, obrazOkretu: () => null, synchronizuj() {}, ustawWyglad() {}, naZmianeWygladu: [], zasoby: {} };
 let moduly = [];
 const F = OK.utworzFizyke(dane, { okretGracza: OKRET, blad: zglos, swiatStoi: () => S.pauza, poTaranie() {}, poStrzale() {}, poResecie() { if (GPU) okr3d.podepnijWszystkie(); },
   poKroku: (s) => { SimClock.advance(DT); if (GPU) okr3d.poKroku(s); HAKI.hakModulow(moduly, 'poKrokuFizyki', ctx, s); } });
@@ -45,14 +45,14 @@ for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => set
 const input = ctx.input = AK.utworzWejscieGry(), wej = {}, stuk = AK.utworzStukniecia(); ctx.hud = {};
 for (const n of MODULY) try { const m = await import(`/src/gra/${n}/modul.js`), M = Object.entries(m).find(([k, q]) => /^modul/.test(k) && q?.nazwa)?.[1]; if (M) moduly.push(M); } catch (e) { zglos(`moduł ${n}: ${e.message}`); }
 window.__moduly = moduly; await HAKI.startModulow(moduly, ctx); HAKI.hakiNarzedziModulow(moduly, hak, ctx);
-const akcja = (id) => { if (HAKI.akcjaModulow(moduly, id, ctx)) return; if (id === 'kamera.wolna') K.przelaczTryb(kam); else if (id === 'scena.reset') F.reset(); else if (id === 'gra.pauza') S.pauza = !S.pauza; else if (id === 'hud.ukryj') document.body.classList.toggle('bez-hud'); };
+const akcja = (id) => { if (HAKI.akcjaModulow(moduly, id, ctx)) return; if (id === 'kamera.wolna') { if (kam.czyn) kam.czyn.alt(kam); else K.przelaczTryb(kam); } else if (id === 'scena.reset') F.reset(); else if (id === 'gra.pauza') S.pauza = !S.pauza; else if (id === 'hud.ukryj') document.body.classList.toggle('bez-hud'); };
 addEventListener('keydown', (e) => { if (AK.KODY_BEZ_DOMYSLNEJ.has(e.code) || e.altKey) e.preventDefault(); input.keyDown(e.code); stuk.wcisniety(e.code); const id = !e.repeat && AK.akcjaZbocza(e.code); if (id) akcja(id); });
 addEventListener('keyup', (e) => { input.keyUp(e.code); const id = stuk.puszczony(e.code); if (id) akcja(id); });
-const wsk = (typ, e) => HAKI.wskaznikModulow(moduly, typ, e, ctx), m = S.mysz, KLAW = ['lewy', 'srodek', 'prawy'];
+const wsk = (typ, e) => HAKI.wskaznikModulow(moduly, typ, e, ctx), m = S.mysz, KLAW = ['lewy', 'srodek', 'prawy'], ppm = { x: 0, y: 0 };
 kanwa.addEventListener('contextmenu', (e) => e.preventDefault());
-kanwa.addEventListener('pointerdown', (e) => { m.x = e.clientX; m.y = e.clientY; if (!wsk('down', e)) m[KLAW[e.button]] = true; });
-kanwa.addEventListener('pointermove', (e) => { const dx = e.clientX - m.x, dy = e.clientY - m.y; m.x = e.clientX; m.y = e.clientY; if (wsk('move', e) || kam.tryb !== 'wolna') return; if (m.srodek) K.przesun(kam, dx, dy); else if (m.prawy) K.obroc(kam, dx, dy); });
-kanwa.addEventListener('pointerup', (e) => { wsk('up', e); m[KLAW[e.button]] = false; });
+kanwa.addEventListener('pointerdown', (e) => { m.x = e.clientX; m.y = e.clientY; ppm.x = m.x; ppm.y = m.y; if (!wsk('down', e)) m[KLAW[e.button]] = true; });
+kanwa.addEventListener('pointermove', (e) => { const dx = e.clientX - m.x, dy = e.clientY - m.y; m.x = e.clientX; m.y = e.clientY; if (wsk('move', e)) return; if (kam.tryb !== 'wolna') { if (!kam.czyn?.wl || !m.prawy || Math.hypot(m.x - ppm.x, m.y - ppm.y) <= 7) return; kam.czyn.zacznijObrot(kam); } if (m.srodek) K.przesun(kam, dx, dy); else if (m.prawy) K.obroc(kam, dx, dy); });
+kanwa.addEventListener('pointerup', (e) => { wsk('up', e); m[KLAW[e.button]] = false; if (e.button === 2) kam.czyn?.koniecObrotu(kam); });
 kanwa.addEventListener('wheel', (e) => { e.preventDefault(); K.kolko(kam, e.deltaY); }, { passive: false });
 addEventListener('resize', () => { W = innerWidth; H = innerHeight; ctx.okno.W = W; ctx.okno.H = H; if (GPU) Core3D.resize(W, H); K.ustawOkno(kam, W, H); });
 

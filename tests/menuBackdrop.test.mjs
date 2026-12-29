@@ -5,6 +5,7 @@
 // i render przez post Core3D, oraz halo (poświata limbu) Ziemi i Marsa w grze
 // z tego samego modelu atmosfery co w menu. Bez GPU.
 // node --test tests/menuBackdrop.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

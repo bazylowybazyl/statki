@@ -67,19 +67,62 @@ jego sesja na początku etapu 2, bez zmiany wyglądu.
    gałęzi ją wziąć. Do tego czasu te trzy sesje nie zaczynają wlotu w chmury ani własnej wersji silnika.
 4. Potem każda planeta dostaje swój profil, dopieszczenie i ocenę obrazu.
 
-## Stan (prowadzący), 23.12 godz. 11
+## Stan (prowadzący), 23.12 godz. 14
 
-| Planeta | Gałąź i commit | Ocena prowadzącego |
-|---|---|---|
-| Neptun, etap 1 | `claude/planeta-neptun-188b61`, `ff4d1d7c` (zawiera Urana `210f3188`) | przyjęty: zrzuty, kod wspólny, 82 testy obszaru. WPIĘTY do `main` 23.12 ok. 11:15 (`9773033c`, słowo użytkownika: „wepnij oba”) |
-| Uran | etap 1 wpięty razem z Neptunem; dalej `claude/planeta-uran-f7d25d`, `e2434294` | wspólny graf 'lodowy' i pierścienie gotowe, zawiera też Neptuna i Saturna. Następny do scalenia z niego: Neptun (wiersz pierścieni, łuki) |
-| Saturn, etap 1 | `claude/planeta-saturn-66243f`, `0b8843aa` | przyjęty: zrzuty, 80 testów obszaru. Dziesięć jego plików ma niezapisane zmiany w folderze gry (praca nad torem ringu), więc wpięcie czeka na ich zapis. Do etapu 2: bryły mają wyglądać jak lód, nie szara skała, i powtarzalne pasy od spodu |
-| Jowisz, etap 1 | `claude/planeta-jowisz-36541a`, `fb412040` | przyjęty 23.12 ok. 12:35: zrzuty i 67 testów obszaru. Teraz scala Urana (z Neptunem i Saturnem), dopisuje oś obrotu i graf 'lodowy' do silnika. Potem ruszają profile trzech planet. Z `main` łączy się czysto, ale w folderze gry trzy pliki (`modul.js`, `start.js`, `tests/szewRenderu.test.mjs`) mają cudze niezapisane zmiany w tych samych miejscach |
-| Wenus | `claude/planeta-wenus-2c4552`, `eaf71077` | przyjęta 23.12 ok. 12:45: zrzuty i 60 testów obszaru. Do wpięcia po gałęzi Jowisza (pięć wspólnych plików). Wiersz `wenus` do indeksu w `AGENTS.md` przy scalaniu |
-| Ziemia, z orbity i z bliska 1:1 | folder główny, sesja `ziemia-1do1` (`local_af84b1e5-ee62-4638-ae8f-d4bb917fe61e`) | nowy grunt działa w grze i jest domyślny, bez commita. Zostały krycie chmur, krytycy i raport |
+WPIĘTE do `main` i do folderu gry ok. 13:50 (`f3a97048`), na słowo użytkownika „Zapisz i wpinaj”: Ziemia 1:1 z ruinami (`2400c890`), Jowisz,
+pierścienie Saturna i Urana, Neptun i pierwsze wersje chmur trzech planet (`503eb438`), Wenus (`f3a97048`). Sprawdzone: 6925 testów z 7071
+(8 niezaliczonych bez związku), gra bez przeładowania nad siedmioma planetami bez błędów i kompilacji w klatce. Łączenie robi się na gałęzi
+`orch/planety` w worktree `statki/orch-planety`, a cudze niezapisane pliki w folderze gry łączone są trójstronnie.
 
-Konflikty między gałęziami (sprawdzone `git merge-tree`): Saturn z Neptunem w `planet3d.assets.js` i `.tsl.js` (rozwiązuje Uran), Saturn
-z Jowiszem w `src/gra/planeta21/modul.js`, Jowisz z Wenus w pięciu plikach. Saturn i Neptun czekają na bazę Jowisza.
+WPIĘTE 23.12 o 23:31 na słowo użytkownika („wpinaj poprawki”), `main` = `d980488a`, bez push:
+
+- etap 2 Saturna, Urana i Neptuna: cztery olbrzymy na jednym silniku (`cbe5daf6`);
+- plamki na tarczach planet z daleka (`219a42f6`): chmury i atmosfery przesunięte o cztery kroki głębi ku oku, pełna pokrywa Wenus to jedna kula;
+- czarne kreski na nocnej stronie Merkurego (`d980488a`, zgłoszenie użytkownika): kula planety sama liczy, czy leży za Słońcem (`zaSloncem.tsl.js`),
+  a kwadrat tła za Słońcem ma zapas 8 kroków głębi. Reguła `slonce-gry`.
+
+24.12 o 0:09 druga część poprawki Merkurego, `main` = `345ed559`: przy własnym `vertexNode` materiału three odtwarza pozycję piksela z rzutu i ze
+100 tys. km myli się o 14 tys. km. Planeta lądowała we własnym cieniu (czarne plamy po dziennej stronie), a znacznik „za Słońcem” nie działał.
+Pozycja jest teraz z wierzchołka (`WIDOK_CIALA`), dla wszystkich planet i księżyców.
+
+Testy: pełny zestaw na `d980488a` 7126 z 7272, 8 niezaliczonych to te same co wcześniej. Na `345ed559` testy planet, Słońca, ringu i strażników
+(1013, wszystkie dobre). W kolejce: zdjęcia sześciu planet i Merkurego ze 100 tys. km (`.tmp/planety-przeglad/merkury2`) i próba całej gry
+bez przeładowania (`statki/merkury-slonce/.tmp/po-wpieciu`).
+Kopia nadpisanych plików: scratchpad prowadzącego, `kopia-wpiecie-2332`. Foldery robocze do sprzątnięcia po wszystkim: `statki/orch-planety`
+i `statki/merkury-slonce` (najpierw zdjąć dowiązanie `node_modules`; w drugim leży kopia cudzej niezapisanej pracy, nie zapisywać jej).
+
+24.12 ok. 0:18: romby na Ziemi (zgłoszenie użytkownika) to powłoka powietrza bez swojej skali, błąd z wersji `glebiaCial.js` z 0:11. Poprawione w folderze gry
+(plik `uklad-p21`, niezapisany), test w `tests/glebiaCial.test.mjs`. Spokojna kopia gry dla użytkownika: `statki/merkury-slonce`, port 5190.
+24.12 0:55, zdjęcia z folderu gry (`.tmp/planety-przeglad/merkury2`, 0 błędów, 0 kompilacji w klatce): Merkury czysty od 20 do 200 tys. km, ze startu
+nocna strona pod poświatą, powietrze Ziemi, Marsa i Wenus na całej tarczy, bez rombów. Zostały ciemne kropki na przednim pierścieniu Saturna ze 113 tys. km
+(u `uklad-p21`). Próba całej gry bez przeładowania dalej w kolejce.
+Do decyzji użytkownika: ostrzejsza Ziemia widziana z ringu. Mapa ma 4,9 km na piksel, a z 368 km piksel ekranu 1440p to 0,24 km.
+
+Odległości planet ×600 (`uklad-p21`) są w folderze gry, niezapisane. Ta sesja pilnuje też, żeby bliższa planeta zasłaniała dalszą (`glebiaCial.js`).
+
+Potem: Jowisz, etap 2 (Wielka Czerwona Plama jako bryła, wieże burz, pioruny); wstrzymany, bo limit tygodniowy jest na 89% (odnowienie 27.12, 20:00). Znane drobiazgi: powtarzalne „podkowy” wydm na Ziemi, ciemne
+dołki nad odkrywkami z 45 km.
+
+## Planety bez map (decyzja użytkownika 25.12)
+
+Użytkownik: „chcialem pozbyc sie map - tak jak planeta 21 nie miala map - tak miec w grze”. Wcześniejsza Ziemia „1:1” dopasowała grunt do mapy i to było złe
+odczytanie jego słów, z winy zlecenia prowadzącego.
+
+1. Pilot: Ziemia, sesja `ziemia-bez-map` (`local_04ea3100-f18c-48c9-beb8-02367e60a837`, własny worktree). Trzy bramki: widok z ringu, cała Ziemia, gra z przełącznikiem F2.
+   Bramka 1 przyjęta 25.12 ok. 22:30 (`5aebfc5e`, gałąź `claude/ziemia-bez-map-831ad1`): start 2,89 ms z generatora i 3,00 z mapą przy 2560 × 1440,
+   4,53 i 3,82 przy 5120 × 1440. Plansza u użytkownika, jego ocena czeka. Bramka 2 przyjęta 25.12 ok. 23:55 (`2e54db50`): reguły liczą się raz, do kafli
+   przyklejonych do planety. Start 2,66 ms (z mapą 2,91) przy 2560 × 1440 i 3,10 (3,82) przy 5120 × 1440, jeden czysty pomiar. Tekstury Ziemi ok. 300 MB zamiast 885.
+   Bramka 3 w toku: zwalnianie kafli po odlocie, brzeg i noc chmur, scalenie z `main`, przełącznik domyślnie na generator, pełny lot. Potem wpięcie na słowo użytkownika.
+   WPIĘTA 26.12 o 15:18 na jego słowo („jak nie to wpinaj”), `main` = `3bcc7b36`, F2 „Ziemia”: domyślnie z generatora. Lot próbny z folderu gry bez błędów, zero plików
+   map Ziemi. Nocne chmury z bliska (szare, łuna od miast) i kłęby w masach ze 100 km wpięte 26.12 po 16:11 (`b0a8cd9a`). Została jego ocena i lot ze sterami. Etap 1 Merkurego i Luny (podgląd z procesora) przyjęty 26.12, etap 2 (karta i gra, F2) przyjęty 26.12 o 17:10 (`1fb83adf`), etap 3 w toku: grunt Merkurego z 400 km, promienie Kopernika, scalenie, domyślnie generator. Kopalnie i doki namalowane, bryły osobno po wpięciu. Wpięcie na słowo użytkownika. Następne: Merkury i Luna, sesja `merkury-luna-bez-map`, od `main`.
+2. Tym samym narzędziem: Merkury i Luna, Wenus, Mars. Każda sesja wychodzi z gałęzi Ziemi, z jej bramki 3 (wersja z kaflami i ich zwalnianiem), i czyta regułę `planety-z-regul`
+   („Co musi podać następna planeta”). Większość pracy idzie na podglądzie procesora, bez kolejki Chrome. Start po resecie tygodniowego limitu
+   (25.12 wieczorem 96%): Merkury i Luna do `merkury-i-luna-l-dowanie`, Wenus do `wenus-p21`, Mars po chmurach i wodzie Ziemi, w nowej sesji.
+3. Olbrzymy: pasy i wiry z tabel w `src/data` zamiast zdjęć z Cassini i Hubble'a. Potem księżyce olbrzymów.
+4. Usunięcie plików map z gry i pomiar pamięci.
+   Razem z mapami odchodzą `src/3d/mapyPlanet.js` i jego worker, `src/3d/mapyBc7.js` (gałąź `claude/pamiec-7gb-da716a`) oraz `tests/mapyPlanet.test.mjs`.
+
+Kompresja map (`pamiec-7gb`) może wejść tylko na czas przejściowy. Wpina prowadzący, rzadko i paczkami, bo zapis w folderze gry przeładowuje użytkownikowi stronę.
 
 ## Zasady pracy
 

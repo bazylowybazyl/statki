@@ -5,6 +5,7 @@
 // pula ciał, uspokojenie po ustaniu dopływu, dane dla obrazu, tor ziarna przy dzwonie ssawy (pod krawędź, nie przez
 // ścianę), struga w świetle rury, martwy zapas zasieku, sufit zasieku. Testy nie mierzą czasu ściany (próg czasu
 // kroku — osobny test z opcją WYDAJNOSC).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

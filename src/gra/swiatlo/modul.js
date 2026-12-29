@@ -3,8 +3,8 @@
 // Kontrakt haków: `src/gra/moduly.js`; obraz: `src/3d/slonce/cienCial.js` (cień kul, poświata planety — liczy go
 // Core3D co render przy `jedenSwiat`) i `src/3d/okretySzkielet/swiatloKadluba.js` (hak modelu światła płyt, wież, belek).
 // Moduł to klej: dane ciał z mapy układu (atmosfera → barwa zachodu i grubość powietrza, albedo poświaty) i przełączniki.
-// PRZEŁĄCZNIKI W GRZE (panel F2, na żywo): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd),
-// „Światło Słońca” (prawdziwy kierunek 3D / 30° / 49°), „Światło tylko ze źródeł” (nowe / dawne — ring i okręty, `ZRODLA.nowe`).
+// F2 „Światło Słońca” działa na żywo. Do porównania z kierunkiem tarczy zostają 30° i 49° nad płaszczyzną.
+// Gra włącza cień planet, nowy wygląd kadłuba i światło ze źródeł przy starcie.
 // Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy, pole }), widocznosc(x, y, z) (scena),
 // widocznoscFizyki(x, y, z) (układ fizyki).
 // ============================================================
@@ -16,7 +16,7 @@ import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
 import { ustawSwiatloZrodel, ZRODLA } from '../../3d/swiatloZrodel.js';
 import { POLE_RINGU, stanPola } from '../../3d/ringStocznia/poleSwiatla21.js';
-import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, PRZELACZNIK_ZRODEL, SWIATLO_DOMYSLNE } from './przelaczniki.js';
+import { PRZELACZNIK_KIERUNKU_SLONCA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
 import { zasiegiCienia } from './zasiegCienia.js';
 import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 
@@ -53,10 +53,10 @@ export const modulSwiatla = {
     };
     if (this.rejestr) {
       try {
-        cien(R.ma?.(PRZELACZNIK_CIENIA_PLANET.id) ? R.wartosc(PRZELACZNIK_CIENIA_PLANET.id) : R.dodaj({ ...PRZELACZNIK_CIENIA_PLANET, przyZmianie: cien }));
-        kadlub(R.ma?.(PRZELACZNIK_KADLUBA.id) ? R.wartosc(PRZELACZNIK_KADLUBA.id) : R.dodaj({ ...PRZELACZNIK_KADLUBA, przyZmianie: kadlub }));
+        cien('wlaczony');
+        kadlub('nowy');
         kierunek(R.ma?.(PRZELACZNIK_KIERUNKU_SLONCA.id) ? R.wartosc(PRZELACZNIK_KIERUNKU_SLONCA.id) : R.dodaj({ ...PRZELACZNIK_KIERUNKU_SLONCA, przyZmianie: kierunek }));
-        ustawSwiatloZrodel(R.ma?.(PRZELACZNIK_ZRODEL.id) ? R.wartosc(PRZELACZNIK_ZRODEL.id) : R.dodaj({ ...PRZELACZNIK_ZRODEL, przyZmianie: ustawSwiatloZrodel }));
+        ustawSwiatloZrodel('nowe');
       } catch (e) { ctx.zglos?.(`światło: przełączniki — ${e?.stack || e}`); }
     } else { cien(this.cien); kadlub(this.kadlub); kierunek(this.kierunek); }
     this._cien = cien; this._kadlubF = kadlub; this._kierunek = kierunek;
@@ -71,9 +71,9 @@ export const modulSwiatla = {
         ciala: STAN_CIENIA.ciala.slice(0, STAN_CIENIA.n).map((c) => ({ id: c.id, R: c.R, atm: c.atm, tint: c.tint.slice() })),
         slonce: { ...STAN_CIENIA.slonce }, przelaczniki: !!m.rejestr }),
       ustaw(o = {}) {
-        if (o.cien !== undefined) { if (m.rejestr?.ma?.(PRZELACZNIK_CIENIA_PLANET.id)) m.rejestr.ustaw(PRZELACZNIK_CIENIA_PLANET.id, o.cien); else m._cien(o.cien); }
+        if (o.cien !== undefined) m._cien(o.cien);
         if (o.kierunek !== undefined) { if (m.rejestr?.ma?.(PRZELACZNIK_KIERUNKU_SLONCA.id)) m.rejestr.ustaw(PRZELACZNIK_KIERUNKU_SLONCA.id, String(o.kierunek)); else m._kierunek(o.kierunek); }
-        if (o.kadlub !== undefined) { if (m.rejestr?.ma?.(PRZELACZNIK_KADLUBA.id)) m.rejestr.ustaw(PRZELACZNIK_KADLUBA.id, o.kadlub); else m._kadlubF(o.kadlub); }
+        if (o.kadlub !== undefined) m._kadlubF(o.kadlub);
         const nastawy = o.nastawy ? ustawSwiatloKadluba(o.nastawy) : ustawSwiatloKadluba({});
         // płyty (faza krawędzi, zróżnicowanie) i światła własne — narzędzia A/B
         if (o.plyty) for (const [k, v] of Object.entries(o.plyty)) if (PLYTY_WYGLAD[k] && Number.isFinite(Number(v))) PLYTY_WYGLAD[k].value = Number(v);

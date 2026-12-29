@@ -1,5 +1,6 @@
 // Pierścienie planet: graf dysku, cień na kuli i bryły budują się bez karty; pozostałe planety mają swój kod bez zmian.
 // node --test tests/pierscienieTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

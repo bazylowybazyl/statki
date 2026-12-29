@@ -1,4 +1,5 @@
 // Wnętrze gryzu Ziemi w architekturze Terra Novy: bryły zgodne ze ścianami gryzu i materiał budujący się w Node bez GPU.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

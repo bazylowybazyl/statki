@@ -2,6 +2,7 @@
 // i kształt warkoczy (lustra CPU wzorów shadera z src/3d/comets/comets.tsl.js), dżety, jądro (nawinięcie, normalne,
 // obrys, pole odległości), rozstawienie, kolizje — oraz budowa WGSL obu grafów w Node (limity WebGPU, wspólny graf).
 // node --test tests/comets.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

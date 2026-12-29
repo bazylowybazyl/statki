@@ -27,6 +27,7 @@
 // zwalić sąsiada), okręt wlatujący w budynek przewraca wieże wzdłuż lotu i zwalnia (taran), O — odbudowa miasta.
 // Hak narzędzi: window.__drogi = { ready, error, setView({ kadr, pora, zoom, x, y }), runFrames(n), stats(), lot, zniszczenia }.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { dot, float, fract, max, nodeObject, pass, screenCoordinate, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -260,13 +261,13 @@ async function main() {
   for (const k of ['maxBufferSize', 'maxStorageBufferBindingSize']) if (Number.isFinite(adapter.limits[k])) requiredLimits[k] = adapter.limits[k];
   // ?gpuCzas=1 (pomiar narzędzi): znaczniki czasu GPU passów i compute — stats().gpu (ms na klatkę, p50 / p95)
   const GPU_CZAS = P.get('gpuCzas') === '1';
-  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, trackTimestamp: GPU_CZAS });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, znacznikiCzasu: GPU_CZAS });
   const dpr = ogranicz(liczba('dpr', window.devicePixelRatio || 1), 0.5, 2);
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { zglos('WebGPURenderer przełączył się na WebGL2'); return; }

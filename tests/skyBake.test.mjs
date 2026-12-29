@@ -1,4 +1,5 @@
 // Wypiekacz nieba (src/3d/skybake/): lustra CPU barwy gry, hasz, nastawy stylu i budowa WGSL passów w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

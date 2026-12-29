@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/audio/**"
+  - "src/gra/naped/dzwiekNapedu.js"
   - "src/ui/dzwiekiPanel.js"
   - "dema/dzwieki/**"
   - "dema/dzwieki.html"
@@ -31,6 +32,7 @@ F2 → „Głośność zderzeń” czeka na wybór poziomu (100%, 55%, cisza). `
 
 ## Silniki Atlasa w grze 3D
 
+- Swobodny lot — reguła `hiper-reczny`.
 - `src/gra/naped/dzwiekNapedu.js` uruchamia jeden kontekst Web Audio. Gdy przeglądarka blokuje autoodtwarzanie, pierwszy klawisz lub kliknięcie wznawia kontekst. Osobno wczytuje zestawy silników i skoku. Pauza i ukrycie karty wygaszają oba. F2 → „Głośność silników” (`glosnoscSilnikow`) działa na żywo, niezależnie od wyboru warpa. Domyślna jest pełna głośność przy wspólnym poziomie głównym 70%. Przełącznik czeka na wybór poziomu docelowego (pełny lub 55%), pozwala też wyciszyć silniki, reaktor i rozruch.
 - `src/audio/silnikiAtlasa.js` czyta z migawki `sterDysz` moc sprawnych silników, obroty, dopalacz i hamowanie. Przy skoku, zniszczeniu okrętu i braku gracza zwykły napęd milknie. Dysze manewrowe korzystają z tych samych zaworów co obraz (`okr3d.dyszeGracza`). Jedna pętla na burtę i kierunek pionu śledzi wygładzony ster, pomija oderwane płyty i nie ponawia zapłonu przy każdym impulsie strugi. Góra i dół w nazwach plików oznaczają kierunek przyspieszenia. Automatyczne hamowanie pionowe włącza przeciwną grupę.
 - `src/audio/przestrzenSilnikow.js` liczy odległość 3D i panoramę stereo względem oka i prawej osi kamery tej klatki (`poKamerze`, `t.cam`). Oko i oś przechodzą do interpolowanej ramy gracza, a punkty dysz przez pozy płyt. MAIN, bieg jałowy, zapłon i dopalacz dzielą wyjście ważone ciągiem części z `wnetrznosciModelu`. Burty i pion ważą pozycje mocą otwartych zaworów. Hamulec wsteczny ma umowne źródło przy dziobie. Reaktor i elektryka grają z położenia komory rdzenia w ramie kadłuba. Siedem stałych par StereoPannerNode i GainNode obejmuje też impulsy. Zmiana odległości nie restartuje pętli.

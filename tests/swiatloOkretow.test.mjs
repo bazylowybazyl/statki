@@ -1,7 +1,9 @@
 // Światło modeli okrętów „bliżej Cycles” (src/3d/ships3d/shipLight3D.tsl.js, audyt 2026-12-03):
 // proporcja klucz / wypełnienie na modelu światła, niebo odbić, cień własny z mapy wysokości, AgX w poście.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { atrapaMapyOtoczenia } from './helpers/atrapaGpu.mjs';
 import { readFileSync } from 'node:fs';
 
 const THREE = await import('three/webgpu');
@@ -114,43 +116,44 @@ test('materiał kadłuba (skóra) ze światłem modeli i cieniem własnym: WGSL 
   assert.equal(mat.gridLights, true);
   assert.ok(mat.gridLightsGate && mat.gridLightsGate.isNode);
   assert.equal(L.shipLightUniforms.grid.value, 1);
+  mat.envMap = atrapaMapyOtoczenia(THREE, 'niebo');      // z niebem: rozproszone i odbicia idą osobno od otoczenia
   const b = build(renderer, mat, skinGeometry(), [sun, amb]);
   const fs = b.fragmentShader;
   // widoczność słońca i „światło dnia”: zmienne przypisane w głównym stosie fragmentu (jedno wcięcie), PRZED pętlą
   // siatki; światło dnia czytają pętla (światła siatki × mix(1, gridSun, dzień)) i światło pośrednie
   const loop = gridLoop(fs);
-  const mGrid = loop.match(/mix\( 1\.0, render\.nodeUniform\d+, (nodeVar\d+) \)/);
+  const mGrid = loop.match(/mix\( 1\.0, render\.nodeUniform\d+, (node(?:Var|Const)\d+) \)/);
   assert.ok(mGrid, 'światła siatki ważone światłem dnia');
   // błyski efektów: zanik skupiony jak na skórze sprite'a (próg moc / zasięg), światła własne modeli (właściciel 4000) bez
-  assert.match(loop, /smoothstep\( 0\.002, 0\.008, \( max\( nodeVar\d+\.x, max\( nodeVar\d+\.y, nodeVar\d+\.z \) \) \/ max\( nodeVar\d+\.w, 1\.0 \) \) \) \* step\( nodeVar\d+\.w, 3999\.5 \)/);
+  assert.match(loop, /smoothstep\( 0\.002, 0\.008, \( max\( node(?:Var|Const)\d+\.x, max\( node(?:Var|Const)\d+\.y, node(?:Var|Const)\d+\.z \) \) \/ max\( node(?:Var|Const)\d+\.w, 1\.0 \) \) \) \* step\( node(?:Var|Const)\d+\.w, 3999\.5 \)/);
   assert.equal(MODEL_LIGHT_OWNER, 4000);
   // poświata krawędzi sylwetki (udawane światło nieba) gaśnie w cieniu planety: emisja − krawędź × (1 − mix(umbra, 1, vis))
   const emis = fs.split(/\r?\n/).find((l) => l.includes('EmissiveColor = '));
-  const mRim = emis.match(/- \( (nodeVar\d+) \* vec3<f32>\( \( 1\.0 - mix\( render\.nodeUniform\d+, 1\.0, clamp\( \( \( 1\.0 - nodeVar\d+\.x \) \/ 0\.45 \), 0\.0, 1\.0 \) \) \)/);
+  const mRim = emis.match(/- \( (node(?:Var|Const)\d+) \* vec3<f32>\( \( 1\.0 - mix\( render\.nodeUniform\d+, 1\.0, clamp\( \( \( 1\.0 - node(?:Var|Const)\d+\.x \) \/ 0\.45 \), 0\.0, 1\.0 \) \) \)/);
   assert.ok(mRim, 'emisja − krawędź × (1 − mix(umbra, 1, światło dnia))');
   assert.ok(emis.includes(`+ ${mRim[1]} )`), 'ten sam składnik krawędzi dodany i gaszony');
   assert.ok(fs.includes(`${mRim[1]} = ( ( vec3<f32>( 0.03, 0.042, 0.062 )`), 'składnik krawędzi = chłodna poświata sylwetki');
   // „światło dnia” = clamp(vis / SHIP_UMBRA_KNEE): 1 poza głębokim cieniem (także w smudze kadłuba) — tam obraz jak przed zmianą
   const day = mGrid[1];
-  const mDay = fs.match(new RegExp(`\\n\\t${day} = clamp\\( \\( (nodeVar\\d+) / 0\\.45 \\), 0\\.0, 1\\.0 \\);`));
+  const mDay = fs.match(new RegExp(`\\n\\t${day} = clamp\\( \\( (node(?:Var|Const)\\d+) / 0\\.45 \\), 0\\.0, 1\\.0 \\);`));
   assert.ok(mDay && mDay.index < fs.indexOf('for ( var gridItem : u32'), 'światło dnia przypisane poza gałęziami, przed pętlą');
   const vis = mDay[1];
-  const iVis = fs.search(new RegExp(`\\n\\t${vis} = \\( 1\\.0 - nodeVar\\d+\\.x \\);`));
+  const iVis = fs.search(new RegExp(`\\n\\t${vis} = \\( 1\\.0 - node(?:Var|Const)\\d+\\.x \\);`));
   assert.ok(iVis > 0 && iVis < mDay.index, 'widoczność słońca przypisana przed światłem dnia');
   // światło pośrednie: strona cienia mix(umbra, 1, dzień) (otoczenie, rozproszone IBL, odbicia), potem mix(…, k, vis)
-  const shade = fs.match(new RegExp(`(nodeVar\\d+) = mix\\( render\\.nodeUniform\\d+, 1\\.0, ${day} \\);`, 'g')) || [];
+  const cien = `mix\\( render\\.nodeUniform\\d+, 1\\.0, ${day} \\)`, shade = fs.match(new RegExp(cien, 'g')) || [];
   assert.ok(shade.length >= 3, `strona cienia = mix(umbra, 1, dzień): ${shade.length}`);
-  const indirect = fs.match(new RegExp(`mix\\( nodeVar\\d+, render\\.nodeUniform\\d+, ${vis} \\)`, 'g')) || [];
+  const indirect = fs.match(new RegExp(`mix\\( (?:node(?:Var|Const)\\d+|${cien}), render\\.nodeUniform\\d+, ${vis} \\)`, 'g')) || [];
   assert.ok(indirect.length >= 2, `światło pośrednie × mix(strona cienia, k, vis): ${indirect.length} (otoczenie, rozproszone IBL)`);
   // próg = widoczność słońca w smudze kadłuba (maska: kadłuby × HULL_SHADOW_STRENGTH)
   const core = readFileSync(new URL('../src/3d/core3d.js', import.meta.url), 'utf8');
   const strength = Number(/const HULL_SHADOW_STRENGTH = ([\d.]+);/.exec(core)[1]);
   assert.ok(Math.abs(L.SHIP_UMBRA_KNEE - (1 - strength)) < 1e-9, 'próg głębokiego cienia = 1 − siła smugi kadłuba');
   // maska słońca nie gasi świateł siatki (sunShadowMask.js): w pętli nie ma mnożenia przez (1 − cień)
-  assert.doesNotMatch(loop, /1\.0 - nodeVar\d+\.x/);
-  assert.match(fs.slice(0, fs.indexOf('for ( var gridItem : u32')), /1\.0 - nodeVar\d+\.x/, 'słońce dalej × widoczność');
+  assert.doesNotMatch(loop, /1\.0 - node(?:Var|Const)\d+\.x/);
+  assert.match(fs.slice(0, fs.indexOf('for ( var gridItem : u32')), /1\.0 - node(?:Var|Const)\d+\.x/, 'słońce dalej × widoczność');
   // bramka pętli: grid × (gridSun > 0 albo piksel w głębokim cieniu)
-  assert.match(fs, /if \( \( \( render\.nodeUniform\d+ > 0\.001 \) \|\| \( \( 1\.0 - nodeVar\d+\.x \) < 0\.449 \) \) \)/);
+  assert.match(fs, /if \( \( \( render\.nodeUniform\d+ > 0\.001 \) \|\| \( \( 1\.0 - node(?:Var|Const)\d+\.x \) < 0\.449 \) \) \)/);
   assert.match(fs, /for \( var i : i32 = 0; i < 20; i \+\+ \)/, 'marsz 20 próbek');
   assert.match(fs, /textureSampleLevel\(/, 'próbki mapy z poziomem 0 (pętla, gałąź zależna od piksela)');
   assert.ok(/-1000/.test(fs), 'poza mapą — pusta komórka');
@@ -174,8 +177,8 @@ test('maska słońca nie gasi świateł siatki także na zwykłym materiale (lam
   const fs = build(renderer, mat, new THREE.PlaneGeometry(), [sun]).fragmentShader;
   const i = fs.indexOf('for ( var gridItem : u32');
   assert.ok(i > 0);
-  assert.match(fs.slice(0, i), /1\.0 - nodeVar\d+\.x/, 'słońce × widoczność');
-  assert.doesNotMatch(fs.slice(i), /1\.0 - nodeVar\d+\.x/, 'światła siatki bez maski');
+  assert.match(fs.slice(0, i), /1\.0 - node(?:Var|Const)\d+\.x/, 'słońce × widoczność');
+  assert.doesNotMatch(fs.slice(i), /1\.0 - node(?:Var|Const)\d+\.x/, 'światła siatki bez maski');
 });
 
 test('lampy pokładowe w siatce świateł: światło nad pokładem, fala zapalania, światło bojowe, właściciel modeli', async () => {

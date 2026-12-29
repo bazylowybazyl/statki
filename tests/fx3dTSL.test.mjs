@@ -3,6 +3,7 @@
 // (FxMapNode), wysyłka tylko żywej części atrybutów bez alokacji. WGSL budowany w Node (bez GPU).
 // Nośnik (dym z lufy leci z okrętem) — tests/carrierVelocity.test.mjs. Obraz: silniki.mjs (iskry MAIN).
 // node --test tests/fx3dTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';

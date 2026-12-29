@@ -1,3 +1,4 @@
+import './helpers/bezKarty.mjs';
 import { before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -52,7 +53,7 @@ test('R01: siatki doku i nabrzeża używają tego samego, powtarzalnego układu 
   b.scene = new THREE.Scene();
   b.camera = new THREE.PerspectiveCamera();
   b.build();
-  const odczyty = b.nodes.filter(n => n.isTextureNode && n.gradNode && n.value.name === mapa.name);
+  const odczyty = [...b.nodes].filter(n => n.isTextureNode && n.gradNode && n.value.name === mapa.name);
   assert.ok(odczyty.length >= 2, 'ramy i wnętrza korzystają z gradientów dla mipmap');
   assert.equal(Buffer.compare(odczyty[0].value.image.data, data), 0);
   assert.equal(skala.pietro, 3.5);
@@ -66,7 +67,7 @@ test('R01: siatki doku i nabrzeża używają tego samego, powtarzalnego układu 
   let przesla = 0, pietra = 0;
   for (let i = 0; i < width; i++) if (szyba(i, y) && !szyba((i+1) % width, y)) przesla++;
   for (let j = 0; j < height; j++) if (szyba(x, j) && !szyba(x, (j+1) % height)) pietra++;
-  assert.ok(b.nodes.some(n => n.isConstNode && n.value?.isVector2 &&
+  assert.ok([...b.nodes].some(n => n.isConstNode && n.value?.isVector2 &&
     n.value.x === przesla * skala.przeslo && n.value.y === pietra * skala.pietro));
 });
 

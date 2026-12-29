@@ -1,4 +1,5 @@
 // Ekrany na czołach miast (Brama i Klif toru): obraz na arkuszach zestawu, całe hasła na środku ekranu, reakcje i ten sam graf co ciągi miasta.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

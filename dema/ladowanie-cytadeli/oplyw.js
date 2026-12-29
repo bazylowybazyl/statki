@@ -9,7 +9,7 @@ import {
 import { geometriaObloczkow, obloczki } from '../../src/3d/tsl/obloczki.js';
 import { wagaTunelu } from './tunel.js';
 import { cloudNoiseTexture } from '../../src/3d/planetGen/planetGenNoise3D.js';
-import { acesGry, linearDoSrgb } from '../../src/3d/tsl/kolorGry.js';
+import { barwyPlazmy } from '../../src/3d/okretySzkielet/ogienWejscia/barwyPlazmy.js';
 
 const TAU = Math.PI * 2;
 const glebokoscLuku = ({ r, p }) => 0.41 * r - p[2];
@@ -211,21 +211,16 @@ function materialGazu(przeplyw, moce, konce, tunel, jony) {
     const cieplo = barwa.x.add(n.g.sub(0.5).mul(0.35)).add(v.r.sub(0.5).mul(0.37))
       .add(moce.w).add(pole.w.mul(0.14)).add(sklad.x.mul(0.000035))
       .sub(wlokno.mul(wiek).mul(0.55)).saturate().toVar();
-    const ogien = mix(vec3(0.94, 0.033, 0.008), vec3(3.8, 0.24, 0.018),
-      smoothstep(0.14, 0.65, cieplo));
-    const zar = mix(ogien, vec3(6, 2.04, 1.16), smoothstep(0.63, 0.94, cieplo));
     // Wąskie czoło bywa cieńsze od komórki. Na osi używamy wtedy
     // wyniku fali, dalej emisji i stygnącej poświaty porwanych przez wiry.
     const front = smoothstep(12, 110, z).oneMinus().mul(jony);
     const warstwa = max(sklad.w.mul(0.77), smoothstep(20, 350, sklad.y)).toVar();
     const pasma = wlokno.mul(wiek.oneMinus()).mul(jony).mul(0.72);
     const emisja = max(front, max(warstwa, pasma)).mul(nacisk).saturate().toVar();
-    const jon = mix(vec3(0.27, 0.28, 1.94), vec3(0.25, 0.85, 4.2), smoothstep(0.27, 0.71, cieplo));
-    const bialy = mix(zar, vec3(4.5, 1.9, 0.88), smoothstep(0.02, 0.78, emisja));
-    const plazma = mix(bialy, mix(jon, vec3(2.5, 3.9, 6), smoothstep(0.79, 1, cieplo)),
-      smoothstep(0.42, 0.96, emisja));
+    const { bRdzen, bPlaszcz, bHalo } = barwyPlazmy(moce.x, emisja);
+    const plazma = mix(mix(bHalo, bPlaszcz, smoothstep(0.14, 0.65, cieplo)), bRdzen, smoothstep(0.63, 0.94, cieplo));
     const rgb = mix(vec3(0.76, 1.03, 1.36), plazma, goracy.div(max(suma, 0.00001)));
-    return gaz3d.rzut(c, a, os.w, dlugosc, linearDoSrgb(acesGry(rgb)).mul(1.16), tau);
+    return gaz3d.rzut(c, a, os.w, dlugosc, rgb, tau);
   })();
   m.fragmentNode = Fn(gaz3d.calka)();
   return m;
@@ -248,8 +243,10 @@ export function utworzOplyw(model, tunel) {
   grupa.add(gaz);
   const odwrotna = new THREE.Matrix4(), lokalna = new THREE.Matrix4();
 
-  function ustaw(s, czas) {
-    grupa.visible = s.q > 0 && (s.plazma > 0.0001 || s.smugi > 0.0001);
+  /** `gazGry` — świeci plazma z gry (`plazmaGry.js`), tu zostaje sama para i wiry za klapami. */
+  function ustaw(s, czas, gazGry = false) {
+    const goracy = gazGry ? 0 : s.plazma;
+    grupa.visible = s.q > 0 && (goracy > 0.0001 || s.smugi > 0.0001);
     if (!grupa.visible && !tunel) return;
     // Prędkość powietrza w lokalnym układzie osłony. +Z biegnie ku koronie.
     const sin = Math.sin(s.pochylenie), cos = Math.cos(s.pochylenie);
@@ -257,7 +254,8 @@ export function utworzOplyw(model, tunel) {
     const fala = THREE.MathUtils.smoothstep(s.mach, 0.85, 1.3);
     przeplyw.value.set(xz, s.drogaGazu, THREE.MathUtils.lerp(1, s.odstepFali / wzorzec, fala));
     jony.value = THREE.MathUtils.smoothstep(Math.log10(1 + s.elektrony), 18, 20.1);
-    moce.value.set(s.plazma, s.smugi * (1 - s.plazma) * (0.1 + 0.9 * fala),
+    // przy plazmie z gry para znika, gdy tylko gaz zaczyna świecić: obok różu zostawały blade, niebieskie smugi
+    moce.value.set(goracy, s.smugi * (gazGry ? Math.max(0, 1 - 5 * s.plazma) : 1 - s.plazma) * (0.1 + 0.9 * fala),
       s.smugi * s.klapy, Math.min(1, (s.tempFali - s.temp) / 6100) * 0.16 - 0.15);
     if (s.klapy > 0 || tunel) {
       model.grupa.updateWorldMatrix(true, false);

@@ -206,6 +206,10 @@ test('57 rakiet Atlasa i pełna pula dzielą głosy. Pauza, F2, warp, ukrycie i 
   fiz.napedStan.duch = true;
   m.klatka(cam, 0);
   assert.equal(m.stat.silniki, 0);
+  fiz.napedStan.hiper = { reczny3D: true };
+  m.klatka(cam, 0);
+  assert.ok(m.stat.silniki > 0, 'w swobodnym locie słychać nadlatujące rakiety');
+  fiz.napedStan.hiper = null;
   fiz.napedStan.duch = false;
   m.klatka(cam, 0);
   doc.hidden = true; doc.zmiana();

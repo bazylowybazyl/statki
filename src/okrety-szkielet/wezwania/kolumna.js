@@ -167,8 +167,15 @@ export function wKolumnie(sc, ok, Z, przybycie, dopalacz) {
   if (sp && s > 0) {
     let ax = kx, ay = ky;
     for (let n = 1; n <= 4; n++) {
-      naSladzie(S, g.pos, s - n * LUK); const kat = Math.abs(Math.atan2(ax * _m.ky - ay * _m.kx, ax * _m.kx + ay * _m.ky)); ax = _m.kx; ay = _m.ky;
-      if (kat > 0.02) Z.limit = Math.min(Z.limit, Math.sqrt(W_LUKU * bokA * LUK / kat + sp.decel * (n - 1) * LUK));
+      naSladzie(S, g.pos, s - n * LUK);
+      const skret = Math.atan2(ax * _m.ky - ay * _m.kx, ax * _m.kx + ay * _m.ky), kat = Math.abs(skret);
+      ax = _m.kx; ay = _m.ky;
+      if (kat > 0.02) {
+        // Wewnętrzny rząd ma ciaśniejszy łuk. Przy prędkości z osi drogi wynosiło pancernik na sąsiada.
+        // Przy nawrocie ślad jest za ciasny dla dwóch rzędów, więc poprawka sięga najwyżej połowy promienia.
+        const r = LUK / kat, promien = r - Math.min(0.5 * r, Math.max(0, Math.sign(skret) * K.bok));
+        Z.limit = Math.min(Z.limit, Math.sqrt(W_LUKU * bokA * promien + sp.decel * (n - 1) * LUK));
+      }
       if (s < n * LUK) break;
     }
   }

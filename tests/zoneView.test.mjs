@@ -1,6 +1,7 @@
 // Strefa międzygwiezdna w Core3D (etap 1B, docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”): grafy obrazu strefy
 // i wypieków budują się w Node (WGSL bez GPU), blok migawki `zone` (przejście zawsze, widok tylko przy aktywnej strefie),
 // lekka strona strefy i odbiór stron po niej, getter RenderWorld.zoneTransition, mgiełka = wzór rozgrywki.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

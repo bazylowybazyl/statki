@@ -7,7 +7,8 @@
 import { skladowePoziomow, obrazSkladowej, wykopyStanu, wytnijWykopy } from '../../src/game/cityBuilder/obrazPoziomow.js';
 import { zPoziomu } from '../../src/game/cityBuilder/poziomyDrog.js';
 
-export function utworzMosty({ grunt, R }) {
+/** `teren()` — `TerenPlanety` miasta albo null (płaska strona), `wysokosc(x, y)` — grunt miasta po robotach. */
+export function utworzMosty({ grunt, R, teren = () => null, wysokosc = null }) {
   const obecne = new Set();
   const liczby = { skladowe: 0, przebudowy: 0, ostatniaMs: 0, trojkaty: 0, filary: 0, portale: 0 };
   const trojkaty = new Map();
@@ -25,7 +26,8 @@ export function utworzMosty({ grunt, R }) {
     }
     for (const s of lista) {
       if (obecne.has(s.podpis)) continue;
-      const o = obrazSkladowej(stan, s, { R });
+      const o = obrazSkladowej(stan, s, { R, teren: teren(), wysokosc });
+      if (teren()) for (const k of o.kawalki) k.bezwzgledne = true;
       for (const k of grunt.ustawStrefe(`poziomy|${s.podpis}`, o.kawalki)) brudne.add(k);
       obecne.add(s.podpis);
       trojkaty.set(s.podpis, o.liczby);

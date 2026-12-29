@@ -3,6 +3,7 @@
 // (OkretObraz.ustawStan: bufor shadera, kopie siatek wraków, macierze), maska stanu w etapie wierzchołków WGSL
 // (pozycja × maska, także w passie cienia). Testy w Node, bez GPU i bez czasu ściany.
 // node --test tests/statki3dFizykaObraz.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

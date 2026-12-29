@@ -22,8 +22,8 @@ export function strefaPlanety(k, pole) {
     dx: 1, dy: 0, dz: 0, lx: 0, ly: 1, lz: 0, ux: 0, uy: 0, uz: 1,
     podwozie: utworzPodwozie(), trzymaS: false, hamowanie: false, nowaKolizja: false, wyrownanie: false,
     stan: { h: 0, nad: 0, teren: 0, zapas: 0, vx: 0, vy: 0, vz: 0, v: 0, kurs: 0, mach: 0, q: 0, cd: 0, lat: 0, lon: 0,
-      przylot: false, reczny: false, kat: 0, zadanyKat: 0, przechyl: 0, klapyWl: false, klapy: 0,
-      podStepka: 0, podwozie: 0, noga0: 0, noga1: 0, noga2: 0, noga3: 0, miejsce: false, stok: 0,
+      przylot: false, reczny: false, kat: 0, zadanyKat: 0, przechyl: 0, klapyWl: false, klapy: 0, rewers: 0,
+      podStepka: 0, podwozie: 0, noga0: 0, noga1: 0, noga2: 0, noga3: 0, miejsce: false, stok: 0, stokX: 0, stokY: 0,
       naGruncie: false, twardo: false, rozbity: false, wbity: false, powod: '', uderzenie: 0, poslizg: 0, hamuj: false,
       udar: 0, zanurzenie: 0, czasWraku: 0, kontaktX: 0, kontaktY: 0, kontaktZ: 0, kontaktWoda: false,
       wrakX0: 0, wrakX1: 0, wrakY0: 0, wrakY1: 0, wrakZ0: 0, wrakZ1: 0,
@@ -60,7 +60,7 @@ export function resetLotu(p) {
   p.osrodek?.wyczysc();
   a.udar = a.zanurzenie = p.podwozie.opadanie = p.podwozie.ugiecie = a.czasWraku = 0;
   a.wrakX0 = a.wrakY0 = a.wrakZ0 = a.wrakX1 = a.wrakY1 = a.wrakZ1 = 0;
-  a.zadanyKat = a.klapy = a.podwozie = a.ciagDol = a.zar = a.uderzenie = a.poslizg = p.pion = 0;
+  a.zadanyKat = a.klapy = a.rewers = a.podwozie = a.ciagDol = a.zar = a.uderzenie = a.poslizg = p.pion = 0;
   a.powod = '';
   p.aktywna = p.trzymaS = p.hamowanie = p.nowaKolizja = p.wyrownanie = false;
 }

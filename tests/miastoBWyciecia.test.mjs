@@ -23,7 +23,7 @@ import { ustawPrzerweKanalu } from '../src/3d/swiatloKanalu.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { dodajPlanete } from '../src/gra/planeta21/modul.js';
-import { STARTY_MIASTA, maBastiony, miastoWlaczone, otworzMiasto, PRZELACZNIK_MIASTA, zPodejsciamiMiasta } from '../src/gra/miastoB/stanMiasta.js';
+import { STARTY_MIASTA, maBastiony, otworzMiasto, zPodejsciamiMiasta } from '../src/gra/miastoB/stanMiasta.js';
 import { prowadzonePodejscie, utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { utworzRejestr } from '../src/gra/przelaczniki.js';
 import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
@@ -37,10 +37,9 @@ const zMiastem = (tor = true, bastiony = false, planeta = 'Ziemia') => {
   return { U, uklad: ukladStoczni(we) };
 };
 
-test('Przełącznik miasta i miejsca startu', () => {
-  const R = utworzRejestr(); assert.ok(!miastoWlaczone(R)); R.dodaj(PRZELACZNIK_MIASTA); assert.ok(miastoWlaczone(R), 'domyślnie Palma Nova');
-  const dawne = utworzRejestr({ adres: '?miastoRozrywki=dawne' }); dawne.dodaj(PRZELACZNIK_MIASTA); assert.ok(!miastoWlaczone(dawne));
-  const we = wejscieStoczni(zbudujDuzyUklad(), [], 'C'); assert.equal(otworzMiasto(dawne, we, D), null); assert.ok(!('miastoB' in we.orbita)); assert.equal(otworzMiasto(R, we, null), null);
+test('Palma Nova i miejsca startu przy dawnym zapisie', () => {
+  const R = utworzRejestr({ adres: '?miastoRozrywki=dawne' });
+  const we = wejscieStoczni(zbudujDuzyUklad(), [], 'C'); assert.equal(otworzMiasto(R, we, null), null);
   const lista = { opcje: [{ wartosc: 'BRAMA', etykieta: 'b' }], domyslna: 'BRAMA' };
   const goly = ukladStoczni(we); assert.equal(zPodejsciamiMiasta(lista, goly), lista, 'bez miasta lista bez zmian');
   assert.ok(otworzMiasto(R, we, D)); const u = ukladStoczni(we), L = zPodejsciamiMiasta(lista, u); assert.equal(L.domyslna, 'BRAMA'); assert.deepEqual(L.opcje.map((q) => q.wartosc), ['BRAMA', 'PALMA', 'LAGUNA']);

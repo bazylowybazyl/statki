@@ -5,6 +5,7 @@
 // WebGPU (bufory uniformów, bufory wierzchołków, varyingi), pułapki WGSL (odwrócone krawędzie
 // smoothstep, pow z ujemną podstawą, pochodne w gałęziach, macierze uv tekstur).
 // node --test tests/haloRingMegaCityTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -164,13 +165,13 @@ test('WGSL bloków TN liczy jeden próg dla podstawy i nadbudowy oraz filtruje o
   const v = mainBody(out.garden.vertex);
   const f = mainBody(out.garden.fragment);
   assert.equal(v.match(/haloRelFromPolar\(/g)?.length, 1, 'wspólna kotwica');
-  const ziarno = /varyings\.vHaloSeed = (nodeVar\d+);/.exec(v)?.[1];
+  const ziarno = /varyings\.vHaloSeed = (node(?:Var|Const)\d+);/.exec(v)?.[1];
   assert.ok(ziarno && v.includes('fract( ( ' + ziarno + ' * 41.37 ) )'), 'próg przypisany do działki');
-  assert.match(v, /\.z \* mix\( nodeVar\d+, 1\.0, object\.nodeUniform\d+\.z \)/, 'pełny pion obu części');
-  assert.match(v, /32\.0 \* mix\( nodeVar\d+, 7\.0, object\.nodeUniform\d+\.z \)/, 'aktywna fasada z LOD');
-  const okresy = Array.from(f.matchAll(/fwidth\( \( nodeVar\d+\.[xz] \/ ([\d.]+) \) \)/g), m => Number(m[1]));
+  assert.match(v, /\.z \* mix\( node(?:Var|Const)\d+, 1\.0, (?:object|render)\.nodeUniform\d+\.z \)/, 'pełny pion obu części');
+  assert.match(v, /32\.0 \* mix\( node(?:Var|Const)\d+, 7\.0, (?:object|render)\.nodeUniform\d+\.z \)/, 'aktywna fasada z LOD');
+  const okresy = Array.from(f.matchAll(/fwidth\( \( node(?:Var|Const)\d+\.[xz] \/ ([\d.]+) \) \)/g), m => Number(m[1]));
   assert.deepEqual(okresy, [skalaTN.przeslo, skalaTN.pietro, 12 * skalaTN.pietro]);
-  assert.match(f, /mix\( 0\.12, 0\.3, nodeVar\d+ \), smoothstep\( 0\.32, 0\.95,/, 'uśrednianie odległych pasów okien');
+  assert.match(f, /mix\( 0\.12, 0\.3, node(?:Var|Const)\d+ \), smoothstep\( 0\.32, 0\.95,/, 'uśrednianie odległych pasów okien');
 });
 
 test('megastruktura, miasto i zestaw przemysłowy: bez GLSL', () => {
@@ -279,7 +280,7 @@ test('WGSL: czyste funkcje biblioteki, rosnące stałe krawędzie smoothstep, po
       for (const e of powExponents(stage)) assert.ok(['1.4', '1.5'].includes(e), `${k}: pow(…, ${e})`);
     }
     if (['lights', 'dockLights'].includes(k)) continue;
-    assert.match(mainBody(fragment), new RegExp(`haloApplyAir${HALO_MEGA_AIR_STEPS}\\( [^;]*haloIGN\\( vec2<f32>\\( fragCoord\\.xy\\.x, \\( object\\.nodeUniform\\d+\\.y - fragCoord\\.xy\\.y \\) \\) \\)`), `${k}: powietrze z ditherem jak WebGL`);
+    assert.match(mainBody(fragment), new RegExp(`haloApplyAir${HALO_MEGA_AIR_STEPS}\\( [^;]*haloIGN\\( vec2<f32>\\( fragCoord\\.xy\\.x, \\( (?:object|render)\\.nodeUniform\\d+\\.y - fragCoord\\.xy\\.y \\) \\) \\)`), `${k}: powietrze z ditherem jak WebGL`);
     assert.match(fnBody(fragment, `haloAirIntegrate${HALO_MEGA_AIR_STEPS}`), new RegExp(`i < ${HALO_MEGA_AIR_STEPS};`));
   }
 });
@@ -294,7 +295,7 @@ test('fragment brył: wariant FG (dach), paleta z bloku ringu, pochodne poza ga�
   for (const main of [fg, mainBody(out.trains.fragment)]) {
     assert.match(main, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`));
     assert.match(main, /for \( var i : i32 = 0; i < 2; i \+\+ \)/);
-    assert.match(main, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
+    assert.match(main, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/);
     assert.match(main, /discard;/);
   }
   for (const main of [plain, mainBody(out.garden.fragment), mainBody(out.industry.fragment)]) {
@@ -330,10 +331,10 @@ test('wierzchołki brył, pociągów i świateł: RTE z segmentu (komórki całk
   const prim = mainBody(out.prims.vertex);
   for (const a of ['iPos : vec4<f32>', 'iSize : vec4<f32>', 'iQuat : vec4<f32>']) assert.ok(prim.includes(a), a);
   // komórki = segment · komórek na segment − refS, zawinięte do obwodu (floor(x / Ns + 0,5))
-  assert.match(prim, /\( iPos\.x \* object\.nodeUniform\d+ \) - haloSurfU\.value\[ \d+u \]\.w \)/);
+  assert.match(prim, /\( iPos\.x \* (?:object|render)\.nodeUniform\d+ \) - haloSurfU\.value\[ \d+u \]\.w \)/);
   assert.match(prim, /haloQrot\( iQuat,/);
   assert.match(prim, /haloRelFromPolar\(/);
-  assert.match(prim, /object\.nodeUniform\d+ \* vec4<f32>\( nodeVar\d+, 0\.0 \)/, 'obrót grupy bez translacji (w = 0)');
+  assert.match(prim, /(?:object|render)\.nodeUniform\d+ \* vec4<f32>\( node(?:Var|Const)\d+, 0\.0 \)/, 'obrót grupy bez translacji (w = 0)');
   // pociągi: pozycja z czasu (mod jak GLSL), wagon czołowy z reflektorami (13 + 32)
   const train = mainBody(out.trains.vertex);
   assert.match(train, /tsl_mod_float\( \( iTrainA\.z \* haloRingU\.value\[ \d+u \]\.x \),/);
@@ -344,11 +345,11 @@ test('wierzchołki brył, pociągów i świateł: RTE z segmentu (komórki całk
   assert.match(lights, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`));
   assert.doesNotMatch(dock, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`));
   for (const v of [lights, dock]) {
-    assert.match(v, /1\.6 \* object\.nodeUniform\d+ \) \* max\(/, 'rozmiar ≥ 1,6 px');
+    assert.match(v, /1\.6 \* (?:object|render)\.nodeUniform\d+ \) \* max\(/, 'rozmiar ≥ 1,6 px');
     assert.match(v, /render\.cameraProjectionMatrix \* vec4<f32>\(/);
   }
   assert.match(mainBody(out.lights.fragment), /exp\( \( \( - dot\( nodeVar0, nodeVar0 \) \) \* 5\.0 \) \) - 0\.0067 \)/);
-  assert.match(mainBody(out.lights.fragment), /output\.color = vec4<f32>\( \( vHaloCol \* vec3<f32>\( nodeVar\d+ \) \), 0\.0 \)/);
+  assert.match(mainBody(out.lights.fragment), /output\.color = vec4<f32>\( \( vHaloCol \* vec3<f32>\( node(?:Var|Const)\d+ \) \), 0\.0 \)/);
 });
 
 test('wierzchołki miasta: wczesne wyjścia jako gałęzie (wierzchołek zwinięty poza bryłę obcinania), mapy z poziomem 0, detal z mipem 2', () => {
@@ -370,7 +371,7 @@ test('wierzchołki miasta: wczesne wyjścia jako gałęzie (wierzchołek zwinię
   // drzewa: slot z indeksu instancji, siatka zakotwiczona w świecie (mod 65536), gatunek po mapie A
   const tree = mainBody(out.trees.vertex);
   assert.match(out.trees.vertex, /@builtin\( instance_index \) instanceIndex : u32/);
-  assert.match(tree, /tsl_mod_float\( nodeVar\d+, 65536\.0 \)/);
+  assert.match(tree, /tsl_mod_float\( node(?:Var|Const)\d+, 65536\.0 \)/);
   assert.match(tree, /haloHash22\(/);
   const firstMap = tree.indexOf('textureSampleLevel(');
   const speciesCut = tree.indexOf('( aSpecies <= -0.5 )');
@@ -386,20 +387,20 @@ test('ziarna i hasze brył: a·b + c przez fma WGSL (haloFma) tam, gdzie baza We
     const f = out[k].fragment;
     assert.match(f, /fn haloFma \( a : f32, b : f32, c : f32 \) -> f32 \{ return fma\( a, b, c \); \}/, `${k}: haloFma = fma WGSL`);
     const m = mainBody(f);
-    assert.match(m, /haloHash12\( haloFmaV2\( nodeVar\d+, 91\.0, floor\(/, `${k}: panel`);
-    assert.match(m, /haloHash12\( haloFmaV2\( nodeVar\d+, 57\.0, nodeVar\d+ \) \)/, `${k}: okno`);
-    assert.match(m, /haloHash12\( haloFmaV2\( nodeVar\d+, 13\.0, vec2<f32>\( nodeVar\d+, sign\(/, `${k}: lampy tunelu`);
-    assert.match(m, /haloFma\( nodeVar\d+, 17\.0, nodeVar\d+\.y \)/, `${k}: kontenery`);
+    assert.match(m, /haloHash12\( haloFmaV2\( node(?:Var|Const)\d+, 91\.0, floor\(/, `${k}: panel`);
+    assert.match(m, /haloHash12\( haloFmaV2\( node(?:Var|Const)\d+, 57\.0, node(?:Var|Const)\d+ \) \)/, `${k}: okno`);
+    assert.match(m, /haloHash12\( haloFmaV2\( node(?:Var|Const)\d+, 13\.0, vec2<f32>\( node(?:Var|Const)\d+, sign\(/, `${k}: lampy tunelu`);
+    assert.match(m, /haloFma\( node(?:Var|Const)\d+, 17\.0, node(?:Var|Const)\d+\.y \)/, `${k}: kontenery`);
     // fasada: ziarno·13 scalone z iloczynem ściany (mad(ziarno, 13, ściana·7,3)), grupa i okno — obie składowe
-    assert.match(m, /haloFma\( nodeVar\d+, 13\.0, \( nodeVar\d+ \* 7\.3 \) \)/, `${k}: pas fasady`);
-    assert.match(m, /haloFma\( nodeVar\d+, 17\.3, nodeVar\d+\.x \), haloFma\( nodeVar\d+, 23\.0, nodeVar\d+\.y \)/, `${k}: grupa fasady`);
-    assert.match(m, /haloFma\( nodeVar\d+, 31\.7, nodeVar\d+\.x \), haloFma\( nodeVar\d+, 57\.0, nodeVar\d+\.y \)/, `${k}: okno fasady`);
+    assert.match(m, /haloFma\( node(?:Var|Const)\d+, 13\.0, \( node(?:Var|Const)\d+ \* 7\.3 \) \)/, `${k}: pas fasady`);
+    assert.match(m, /haloFma\( node(?:Var|Const)\d+, 17\.3, node(?:Var|Const)\d+\.x \), haloFma\( node(?:Var|Const)\d+, 23\.0, node(?:Var|Const)\d+\.y \)/, `${k}: grupa fasady`);
+    assert.match(m, /haloFma\( node(?:Var|Const)\d+, 31\.7, node(?:Var|Const)\d+\.x \), haloFma\( node(?:Var|Const)\d+, 57\.0, node(?:Var|Const)\d+\.y \)/, `${k}: okno fasady`);
   }
   // ziarna w wierzchołkach: bryły mad(z, 0,0131, mad(segment, 0,61803, wzdłuż·0,01737)), przemysł mad(lotH, 17, część·0,31)
   assert.match(mainBody(out.prims.vertex), /fract\( haloFma\( iPos\.w, 0\.0131, haloFma\( iPos\.x, 0\.61803, \( iPos\.y \* 0\.01737 \) \) \) \)/);
-  assert.match(mainBody(out.industry.vertex), /fract\( haloFma\( nodeVar\d+, 17\.0, \( f32\( nodeVar\d+ \) \* 0\.31 \) \) \)/);
+  assert.match(mainBody(out.industry.vertex), /fract\( haloFma\( node(?:Var|Const)\d+, 17\.0, \( f32\( node(?:Var|Const)\d+ \) \* 0\.31 \) \) \)/);
   // ogrody: ziarno = hasz działki (wejścia całkowite — bez poprawek)
-  assert.match(mainBody(out.garden.vertex), /varyings\.vHaloSeed = nodeVar\d+;/);
+  assert.match(mainBody(out.garden.vertex), /varyings\.vHaloSeed = node(?:Var|Const)\d+;/);
 });
 
 test('LOD miasta i drzew z jakości (ultra dalej), liczba wierzchołków kawałków bez zmian', () => {

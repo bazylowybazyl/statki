@@ -2,6 +2,7 @@
 // rodzinę broni — układ rekordu instancji, scalona geometria rodziny, poza części zgodna z dawnym drzewem Object3D
 // (pierścień → obudowa z kursem → czop z pochyleniem → lufy z odrzutem → wirnik), WGSL materiału bez GPU.
 // node --test tests/turretBatch3D.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

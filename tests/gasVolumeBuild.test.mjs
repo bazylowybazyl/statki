@@ -4,6 +4,7 @@
 // renderu na ekranie ładowania: ~20 brył × kamera z góry i 3D). Zmienne marszu idą przez `gasVar(typ, wyrażenie)`
 // (typ ze stałej, przypisanie w miejscu) — ~60 tys. wywołań. Strażnik liczy wywołania (deterministyczne), nie czas ściany.
 // node --test tests/gasVolumeBuild.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

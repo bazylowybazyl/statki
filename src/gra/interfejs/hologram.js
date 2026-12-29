@@ -40,7 +40,7 @@ export class HologramKokpitu {
     this.holo = null; this.widok = null; this.wl = false; this.okret = null;
     this.rytm = RYTM;                                        // [s] 0 — okręt rysowany w każdej klatce (narzędzia: pomiar kosztu)
     this.czas = 0; this._doRysunku = 0; this._uwaga = 1; this._ostTraf = -1e9; this._ostZd = null;
-    this._uk = { W: 0, H: 0, s: 0, pr: 0 };
+    this._uk = { W: 0, H: 0, x: 0, y: 0, s: 0, pr: 0, obrys: 0 };
     this._z = { kadlub: 1, kadlubDuch: 1, kadlubTraf: 0, tarcza: 1, tarczaDuch: 1, tarczaTraf: 0 };
     this._q = [0, 0, 0]; this._p = { x: 0, y: 0 }; this._lod = null; this._miejsce = { x: 0, y: 0, w: 0, h: 0 };
     this._rozgrzany = false; this._przerwa = true;
@@ -50,10 +50,10 @@ export class HologramKokpitu {
   }
 
   /** Bryła i linie z LOD okrętu gracza; false — zostają same liczby (`stat.blad` mówi, czego brakuje). */
-  async zbuduj(fiz, uwagi) {
+  async zbuduj(fiz, uwagi, grodzieBellatora = false) {
     const ok = fiz.gracz, K = ok ? ksztaltTarczy(ok.d) : null, lod = {};
     if (!K) { this.stat.blad = 'brak okrętu gracza albo tarczy modelu'; return false; }
-    await wczytajLod([ok.d.klucz], (k, l, ab) => { lod[l] = ab; }, uwagi, [1, 2]);
+    await wczytajLod([ok.d.klucz], (k, l, ab) => { lod[l] = ab; }, uwagi, [1, 2], grodzieBellatora);
     if (!lod[1] || !lod[2]) { this.stat.blad = `brak LOD 1 / 2 (${ok.d.klucz})`; return false; }
     const t0 = performance.now(), P0 = ok.model.P0;
     let bryla, linie;
@@ -69,6 +69,15 @@ export class HologramKokpitu {
     return true;
   }
 
+  async zwolnij() {
+    const h = this.holo;
+    this.wl = false;
+    this.okret = null;
+    await this._rozgrzewka;
+    h?.zwolnij();
+    this.holo = null;
+  }
+
   /** Błąd obrazu hologramu: gaśnie do przeładowania strony, na pasie zostają liczby. */
   zgas(powod) {
     this.holo = null; this.wl = false; this.stat.blad = powod;
@@ -76,14 +85,18 @@ export class HologramKokpitu {
     this.naBlad?.(powod);
   }
 
-  /** Miejsce hologramu i obrys tarczy — po zmianie okna, skali pasa albo gęstości kanwy. */
-  _uloz(W, H, s, pr) {
-    const U = this._uk, h = this.holo, w = this.widok, m = this._miejsce;
-    U.W = W; U.H = H; U.s = s; U.pr = pr;
-    m.x = W / 2 + OKRET.x * s; m.y = H + OKRET.y * s; m.w = OKRET.w * s; m.h = OKRET.h * s;
+  /** Miejsce hologramu — po zmianie okna, układu gracza albo gęstości kanwy. M — układ rysunku okrętu (`ukladGracza.js`). */
+  _uloz(W, H, M, pr) {
+    const U = this._uk, h = this.holo, w = this.widok, m = this._miejsce, { s } = M;
+    U.W = W; U.H = H; U.x = M.x; U.y = M.y; U.s = s; U.pr = pr;
+    m.x = M.x + OKRET.x * s; m.y = M.y + OKRET.y * s; m.w = OKRET.w * s; m.h = OKRET.h * s;
     h.ustawProstokat(w, m.x, m.y, m.w, m.h, W, H);
     h.ustawKamere(w, KAMERA, GORA);
-    this.kokpit.pas.ustawObrys(wypieczPowloke(h, w, this._lod, m, s, this.kokpit.ekran.dpr));
+  }
+  /** Obrys tarczy w nowej skali. W trakcie zmiany rozmiaru na makiecie pas rozciąga dotychczasowy, bo wypiek trwa kilkanaście ms. */
+  _obrys() {
+    const U = this._uk, k = U.s * this.kokpit.ekran.dpr; if (k === U.obrys || (U.obrys && this.kokpit.ciagnie)) return;
+    U.obrys = k; this.kokpit.pas.ustawObrys(wypieczPowloke(this.holo, this.widok, this._lod, this._miejsce, U.s, this.kokpit.ekran.dpr));
   }
   /** Punkt ramy okrętu → jednostki okna okrętu na pasie (błysk obrysu w miejscu trafienia). */
   _naPas(x, y, z) { const p = this.holo.naEkran(this.widok, x, y, z, this._p), m = this._miejsce, s = this._uk.s || 1; p.x = (p.x - m.x) / s; p.y = (p.y - m.y) / s; return p; }
@@ -122,7 +135,7 @@ export class HologramKokpitu {
     const t0 = performance.now(), { fiz } = o, ok = fiz.gracz;
     if (!this._rozgrzany) {
       this._rozgrzany = true;
-      Core3D.warmup.run('hologram okrętu', () => h.rozgrzej()).catch((e) => this.zgas(`rozgrzewka — ${e?.stack || e}`));
+      this._rozgrzewka = Core3D.warmup.run('hologram okrętu', () => h.rozgrzej()).catch((e) => this.zgas(`rozgrzewka — ${e?.stack || e}`));
     }
     this.czas += o.dt;
     if (!this.wl || !o.widac || !ok) {
@@ -132,8 +145,9 @@ export class HologramKokpitu {
     // okręt od nowa (reset) albo powrót po przerwie: to, co już zniszczone, znika bez odlotów (`przywiaz`)
     if (this._przerwa || ok !== this.okret) { this._przerwa = false; this.okret = ok; this._ostTraf = -1e9; h.przywiaz(ok); }
     this.zdarzenia(fiz);
-    const k = this.kokpit, U = this._uk, pr = Core3D.renderer.getPixelRatio();
-    if (U.W !== o.W || U.H !== o.H || U.s !== k.ekran.s || U.pr !== pr) { this._uloz(o.W, o.H, k.ekran.s, pr); this._doRysunku = 0; }
+    const k = this.kokpit, U = this._uk, M = k.uklad.miejsca.okret, pr = Core3D.renderer.getPixelRatio();
+    if (U.W !== o.W || U.H !== o.H || U.x !== M.x || U.y !== M.y || U.s !== M.s || U.pr !== pr) { this._uloz(o.W, o.H, M, pr); this._doRysunku = 0; }
+    this._obrys();
     const v = k.vitals, z = this._z, w = this.widok;
     // spokój (pole pełne, nic nie trafia) — hologram przygasa, trafienie zapala go od razu
     if (v.hull.hit > 0 || v.shield.hit > 0) this._ostTraf = this.czas;

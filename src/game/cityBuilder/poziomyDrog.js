@@ -219,18 +219,22 @@ const m1 = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
  * PROBLEMY POZIOMÓW stanu (polecenie, które je dokłada, jest odrzucane): pochylnia za stroma dla klasy (łuk zakrętu
  * z zapasem 20% — krzywa skraca drogę), skrzyżowanie poza pełnym poziomem, przejazd z prześwitem mniejszym niż
  * `POZIOMY.przeswit` (różnica wysokości nawierzchni w miejscu przecięcia osi, pomniejszona o spadek pochylni na
- * szerokości drugiej drogi). Zwraca [{ klucz, x, y, opis }].
+ * szerokości drugiej drogi). `baza(x, y)` — wysokość gruntu miasta na prawdziwym terenie: nachylenie i prześwit liczą się
+ * wtedy z wysokości bezwzględnych. Zwraca [{ klucz, x, y, opis }].
  */
-export function problemyPoziomow(stan) {
+export function problemyPoziomow(stan, baza = null) {
   if (!maPoziomy(stan)) return [];
   const W = stan.wezly, K = stan.krawedzie, out = [];
+  const zB = (w) => zW(w) + (baza ? baza(w.x, w.y) : 0);
+  // droga w gruncie idzie za terenem, reszta prosto między węzłami
+  const zN = (k, i, t) => { const A = W[k.a], B = W[k.b]; return baza && !R[i] ? baza(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t) : zB(A) + (zB(B) - zB(A)) * t; };
   const R = rodzajeKrawedzi(stan);
   const st = new Uint16Array(W.length);
   for (const k of K) { st[k.a]++; st[k.b]++; }
   // nachylenie
   K.forEach((k, i) => {
     if (!R[i]) return;
-    const A = W[k.a], B = W[k.b], dz = Math.abs(zW(B) - zW(A));
+    const A = W[k.a], B = W[k.b], dz = Math.abs(zB(B) - zB(A));
     if (dz < 0.01) return;
     const L = Math.hypot(B.x - A.x, B.y - A.y) || 1e-9, s = dz / L, lim = nachylenieKlasy(k.klasa) * (k.zakret ? 1.2 : 1);
     if (s > lim + 0.002) {
@@ -269,9 +273,9 @@ export function problemyPoziomow(stan) {
       const A = W[ki.a], B = W[ki.b], C = W[kj.a], D = W[kj.b];
       const X = przeciecie(A.x, A.y, B.x, B.y, C.x, C.y, D.x, D.y, 1e-9);
       if (!X) continue;
-      const z1 = zNaKrawedzi(W, ki, X.s), z2 = zNaKrawedzi(W, kj, X.t), dz = Math.abs(z1 - z2);
+      const z1 = zN(ki, i, X.s), z2 = zN(kj, j, X.t), dz = Math.abs(z1 - z2);
       const L1 = Math.hypot(B.x - A.x, B.y - A.y) || 1e-9, L2 = Math.hypot(D.x - C.x, D.y - C.y) || 1e-9;
-      const s1 = Math.abs(zW(B) - zW(A)) / L1, s2 = Math.abs(zW(D) - zW(C)) / L2;
+      const s1 = Math.abs(zB(B) - zB(A)) / L1, s2 = Math.abs(zB(D) - zB(C)) / L2;
       const sin = Math.max(0.3, Math.abs(((B.x - A.x) * (D.y - C.y) - (B.y - A.y) * (D.x - C.x)) / (L1 * L2)));
       const zapas = (s1 * polSzerokosci(kj.klasa) + s2 * polSzerokosci(ki.klasa)) / sin;
       if (dz - zapas < POZIOMY.przeswit - 0.05) {
@@ -289,32 +293,43 @@ export function problemyPoziomow(stan) {
 
 // ------------------------------------------------------------------------------------------------ wskazanie
 
+/** Co ile metrów oś drogi w gruncie idzie za prawdziwym terenem przy wskazywaniu. */
+const KROK_WSKAZANIA = 16;
 /**
  * DROGI POD PROMIENIEM (wskazanie myszą przy kamerze pochylonej): promień O + t·D (świat, z w górę) mija oś krawędzi
  * na wysokości rysunku (tunel — na gruncie, gdzie jego obrys pokazuje narzędzie) w odległości ≤ pół szerokości drogi
  * + 1 m. Zwraca [{ id, t, x, y, z (prawdziwa wysokość osi), u (parametr krawędzi) }] od najbliższej kamery (pierwsza =
- * widoczna na wierzchu; równe — wyższa wysokość wygrywa).
+ * widoczna na wierzchu; równe — wyższa wysokość wygrywa). `grunt(x, y)` — wysokość miasta na prawdziwym terenie: promień
+ * jest wtedy w wysokościach bezwzględnych, droga idzie za stokiem, a most prosto od węzła do węzła. `z` wyniku zostaje
+ * wysokością nad gruntem.
  */
-export function drogiPodPromieniem(stan, O, D, { zapas = 1, filtr = null } = {}) {
-  const W = stan.wezly, out = [];
+export function drogiPodPromieniem(stan, O, D, { zapas = 1, filtr = null, grunt = null } = {}) {
+  const W = stan.wezly, out = [], c = D[0] * D[0] + D[1] * D[1] + D[2] * D[2];
+  /** Najbliższe punkty odcinka A + u·E i promienia: [odległość, u, t, x, y]. */
+  const mija = (ax, ay, az, bx, by, bz) => {
+    const Ex = bx - ax, Ey = by - ay, Ez = bz - az, wx = ax - O[0], wy = ay - O[1], wz = az - O[2];
+    const a = Ex * Ex + Ey * Ey + Ez * Ez, b = Ex * D[0] + Ey * D[1] + Ez * D[2], d = Ex * wx + Ey * wy + Ez * wz, e = D[0] * wx + D[1] * wy + D[2] * wz;
+    const den = a * c - b * b, u = Math.max(0, Math.min(1, den > 1e-12 ? (b * e - c * d) / den : 0)), t = (b * u + e) / c;
+    const px = ax + Ex * u, py = ay + Ey * u, pz = az + Ez * u;
+    return [Math.hypot(px - O[0] - D[0] * t, py - O[1] - D[1] * t, pz - O[2] - D[2] * t), u, t, px, py];
+  };
   stan.krawedzie.forEach((k, id) => {
     if (filtr && !filtr(k, id)) return;
-    const A = W[k.a], B = W[k.b];
-    const za = Math.max(0, zW(A)), zb = Math.max(0, zW(B));
-    // najbliższe punkty odcinka P(u) = A + u·E i promienia Q(t) = O + t·D
-    const Ex = B.x - A.x, Ey = B.y - A.y, Ez = zb - za;
-    const wx = A.x - O[0], wy = A.y - O[1], wz = za - O[2];
-    const a = Ex * Ex + Ey * Ey + Ez * Ez, b = Ex * D[0] + Ey * D[1] + Ez * D[2], c = D[0] * D[0] + D[1] * D[1] + D[2] * D[2];
-    const d = Ex * wx + Ey * wy + Ez * wz, e = D[0] * wx + D[1] * wy + D[2] * wz;
-    const den = a * c - b * b;
-    let u = den > 1e-12 ? (b * e - c * d) / den : 0;
-    u = Math.max(0, Math.min(1, u));
-    const t = (b * u + e) / c;
-    const px = A.x + Ex * u, py = A.y + Ey * u, pz = za + Ez * u;
-    const qx = O[0] + D[0] * t, qy = O[1] + D[1] * t, qz = O[2] + D[2] * t;
-    const dist = Math.hypot(px - qx, py - qy, pz - qz);
-    if (dist > polSzerokosci(k.klasa) + zapas) return;
-    out.push({ id, t, x: r2(px), y: r2(py), z: r2(zNaKrawedzi(W, k, u)), u, d: dist });
+    const A = W[k.a], B = W[k.b], za = Math.max(0, zW(A)), zb = Math.max(0, zW(B)), granica = polSzerokosci(k.klasa) + zapas;
+    let naj = null;
+    if (!grunt) naj = mija(A.x, A.y, za, B.x, B.y, zb);
+    else if (za > 0 || zb > 0) naj = mija(A.x, A.y, za + grunt(A.x, A.y), B.x, B.y, zb + grunt(B.x, B.y));
+    else {
+      const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.y - A.y) / KROK_WSKAZANIA));
+      for (let i = 0, x0 = A.x, y0 = A.y, z0 = grunt(A.x, A.y); i < n; i++) {
+        const v = (i + 1) / n, x1 = A.x + (B.x - A.x) * v, y1 = A.y + (B.y - A.y) * v, z1 = grunt(x1, y1), q = mija(x0, y0, z0, x1, y1, z1);
+        if (!naj || q[0] < naj[0]) { naj = q; naj[1] = (i + q[1]) / n; }
+        x0 = x1; y0 = y1; z0 = z1;
+      }
+    }
+    const [dist, u, t, x, y] = naj;
+    if (dist > granica) return;
+    out.push({ id, t, x: r2(x), y: r2(y), z: r2(zNaKrawedzi(W, k, u)), u, d: dist });
   });
   return out.sort((p, q) => (Math.abs(p.t - q.t) > 0.5 ? p.t - q.t : q.z - p.z || p.d - q.d));
 }

@@ -17,7 +17,7 @@ const FAMILIES = new Set(['tempest', 'vulcan', 'autocannon', 'helios', 'armata',
   'fighterGun', 'fighterGunHeavy', 'fighterLaser', 'fighterMissile']);
 
 test('wszystkie wpisy tabeli efektów mają broń i rodzinę z listy receptur, w tym działa Iron Skulla', () => {
-  assert.equal(WEAPON_FX_IDS.length, 53);
+  assert.equal(WEAPON_FX_IDS.length, 54);
   for (const id of WEAPON_FX_IDS) {
     assert.ok(MASTER_WEAPONS[id], `${id}: brak w MASTER_WEAPONS`);
     assert.ok(FAMILIES.has(WEAPON_FX[id].fx), `${id}: nieznana rodzina ${WEAPON_FX[id].fx}`);
@@ -37,8 +37,8 @@ test('każda broń MASTER_WEAPONS poza rakietami, torpedami, bombami i hangarami
   assert.deepEqual(missing, []);
 });
 
-test('ładowanie w tabeli = chargeTime z danych (Mjolnir, Valkyrie, Hexlance)', () => {
-  for (const id of ['siege_railgun', 'special_valkyrie_railgun', 'special_valkyrie_m', 'special_valkyrie_s', 'hexlance_siege', 'death_ray']) {
+test('ładowanie w tabeli = chargeTime z danych (Mjolnir, Valkyrie, Hexlance, Orbis L)', () => {
+  for (const id of ['siege_railgun', 'special_valkyrie_railgun', 'special_valkyrie_m', 'special_valkyrie_s', 'hexlance_siege', 'death_ray', 'tn_orbis_l']) {
     assert.equal(WEAPON_FX[id].charge, MASTER_WEAPONS[id].chargeTime, id);
   }
   assert.ok(WEAPON_FX.laser_pd_mk1.pd && WEAPON_FX.flak_capital.pd && WEAPON_FX.ciws_mk2.pd);
@@ -46,11 +46,12 @@ test('ładowanie w tabeli = chargeTime z danych (Mjolnir, Valkyrie, Hexlance)', 
 
 // Broń specjalna mniejszych klas (BRIEF-kierowanie-ogniem § 6): gniazdo special fregaty (S), niszczyciela (M)
 // i pancernika / lotniskowca (L) ma co zamontować; efekty z rodzin rodziców — bez nowych receptur.
-test('warianty rozmiarowe broni specjalnej: S / M / L na rodzinach Valkyrie i Yamato', () => {
+test('warianty rozmiarowe broni specjalnej: S / M / L na rodzinach Valkyrie, Yamato i Orbis', () => {
   for (const [id, size, fx, parent] of [
     ['special_valkyrie_s', 'S', 'valkyrie', 'special_valkyrie_railgun'],
     ['special_valkyrie_m', 'M', 'valkyrie', 'special_valkyrie_railgun'],
-    ['special_yamato_l', 'L', 'yamato', 'special_yamato_cannon']
+    ['special_yamato_l', 'L', 'yamato', 'special_yamato_cannon'],
+    ['tn_orbis_l', 'L', 'beamP', 'tn_orbis']
   ]) {
     const def = MASTER_WEAPONS[id];
     assert.ok(def, id);

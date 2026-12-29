@@ -2,9 +2,8 @@
 //
 // Z danych szkieletu i płyt (raz na wariant modelu — pamięć po obiekcie szkieletu) liczy:
 //  - KOMORĘ REAKTORA: środek i promień w ramie P0 (= rama M ciała głównego), wytrzymałość; belki komory (szkielet w kuli
-//    komory — ich zerwanie, np. w taranie, niszczy rdzeń). Miejsce z tabeli `RDZENIE_MODELI` (modele nie mają części
-//    „reaktor” poza Bellatorem — tam miejsce z jego części `czesc__rdzen`); wysokość bez wpisu — środek kadłuba z mapy
-//    wysokości w tym miejscu (komora w środku kadłuba, nie na pokładzie).
+//    komory — ich zerwanie, np. w taranie, niszczy rdzeń). Pozycja z `plyty.json` lub tabeli `RDZENIE_MODELI`. Wysokość bez wpisu
+//    to środek kadłuba z mapy wysokości w tym miejscu.
 //  - SILNIKI: części `czesc__silnik-NNN` z wagą ciągu (masa części — duże dzwony niosą większość) i ramieniem w osi Y
 //    (moment przy ciągu niesymetrycznym).
 //  - STANOWISKA BRONI: wieże z `walka/gniazda.js` (obiekt płyt, rodzaj zawartości — naboje / ogniwa / rakiety).
@@ -14,11 +13,13 @@
  * środek kadłuba z mapy wysokości). r — promień komory [j.], hp — wytrzymałość rdzenia (energia pocisków, która do niego
  * doszła po przejściu przez poszycie i szkielet; strojenie: `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`).
  *  - Atlas: pod tylnym mostkiem (decyzja użytkownika 2026-10-26 ze starej gry — wieża rufowa x ≈ −700…−730), w osi;
- *  - Supercapital TN: szyb reaktora w śródokręciu, widoczny między żebrami grzbietu (x 10, z 10);
+ *  - Aquila: szyb reaktora w śródokręciu, widoczny między żebrami grzbietu (x 10, z 10);
+ *  - Pancernik, niszczyciel i fregata TN: środek okna w pokładzie i promień pierścieni z generatorów
+ *    `pn_rdzen.py`, `ns_grzbiet.py` i `fg_rdzen.py`. Wytrzymałość jak u poprzedników tej samej klasy;
  *  - Augusta: dwa reaktory w dolinach między lancą a kadłubami burt (`para` — druga komora to odbicie w y). Wytrzymałość mają
  *    wspólną: wybuch jednego rozrywa okręt;
  *  - Olimp: pod cytadelą, za kanałem superlasera, najgrubszy pancerz na okręcie;
- *  - Bellator: części `czesc__rdzen-001/002` modelu (x −2…31, z 6…44);
+ *  - Bellator bez grodzi: części `czesc__rdzen-001/002`. Z grodziami pozycję podaje `plyty.json`;
  *  - Custos i Hasta: środek między kołami bębna z raportu Blendera, promień koła;
  *  - Iron Skull: za strefą mostka w osi pokładu (dawny marker gry: x −70 j.);
  *  - frachtowiec TN: maszynownia (`systemy__naped` modelu, x ≈ −330);
@@ -32,6 +33,9 @@ export const RDZENIE_MODELI = Object.freeze({
   'supercapital-tn': Object.freeze({ x: 10, y: 0, z: 10, r: 44, hp: 5600 }),
   'augusta-tn': Object.freeze({ x: -20, y: 335, z: 26, r: 92, hp: 14000, para: true }),
   'olimp-mars': Object.freeze({ x: -1010, y: 0, z: -20, r: 96, hp: 15000 }),
+  'pancernik-tn': Object.freeze({ x: 28.5, y: 0, z: 6, r: 30, hp: 900 }),
+  'niszczyciel-tn': Object.freeze({ x: -19, y: 0, z: 13.6, r: 7.4, hp: 450 }),
+  'fregata-tn': Object.freeze({ x: 7, y: 0, z: 4.9, r: 5.3, hp: 200 }),
   'pancernik-mars': Object.freeze({ x: -256, y: 0, z: 12, r: 26, hp: 1100 }),
   'niszczyciel-mars': Object.freeze({ x: -122, y: 0, z: 2, r: 10, hp: 540 }),
   'fregata-mars': Object.freeze({ x: -57, y: 0, z: 3, r: 6, hp: 240 }),
@@ -78,7 +82,9 @@ function srodekPionu(mapa, x, y) {
 export function wnetrznosciModelu(d, sz, P0) {
   let w = _pam.get(sz);
   if (w) return w;
-  const t = RDZENIE_MODELI[d.klucz] || rdzenAuto(d);
+  const baza = RDZENIE_MODELI[d.klucz] || rdzenAuto(d);
+  // Wariant okrętu może przenieść komorę. Promień i HP należą do modelu.
+  const t = d.pj?.rdzen ? { ...baza, x: d.pj.rdzen.x, y: d.pj.rdzen.y, z: d.pj.rdzen.z } : baza;
   w = Object.freeze({ ...komoraReaktora(d, sz, P0, t, t.y), silniki: silnikiModelu(d.M), druga: t.para ? Object.freeze({ ...komoraReaktora(d, sz, P0, t, -t.y), druga: null }) : null });
   _pam.set(sz, w);
   return w;

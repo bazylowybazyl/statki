@@ -27,6 +27,8 @@ export function zbierzWalke(sc) {
       ladowanie: w.ladowanie.slice(),
       // automat (`automat.js`): cel wieży, maska grup, ostatnia salwa w cele
       celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz,
+      // skupienie ognia: okręt, w którego część biją wieże i rakiety (−1 — brak albo część padła)
+      skup: w.skupCel,
       // obrona punktowa (`obronaPunktowa.js`): cel wieży PD (slot małego celu, −1 brak), obrona okrętu działa
       pd: w.pd ? w.pd.cel.slice() : null, pdAkt: w.pd ? w.pd.aktywna : false,
       // zasoby (`zasoby.js`): akumulator, moc reaktora i salwy w wyrzutniach
@@ -81,6 +83,7 @@ export function zastosujWalke(sc, k) {
     if (w.celA) T.celA.set(w.celA);
     if (w.auto !== T.autoMaska) { T.autoMaska = w.auto | 0; for (let g = 0; g < T.auto.length; g++) T.auto[g] = (T.autoMaska >> g) & 1; }
     T.salwaNr = w.salwaNr | 0; T.salwaCele = w.salwaCele | 0; T.salwaWyrz = w.salwaWyrz | 0;
+    T.skupCel = w.skup ?? -1;
     if (w.pd && T.pd) { T.pd.cel.set(w.pd); T.pd.aktywna = !!w.pdAkt; }
     if (w.amunicja) { T.zasoby.energia = w.energia; T.zasoby.moc = w.moc; T.zasoby.amunicja.set(w.amunicja); }
   });

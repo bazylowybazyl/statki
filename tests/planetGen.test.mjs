@@ -3,6 +3,7 @@
 // klucz, bez odwróconych stałych krawędzi smoothstep i bez Math.random), olbrzymy na wspólnym silniku (graf 'genGas'
 // raz dla wszystkich planet, tablice per obiekt, rodzaje gry bez zmian), pierścienie.
 // node --test tests/planetGen.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

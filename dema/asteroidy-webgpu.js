@@ -26,6 +26,7 @@
 // Konsola: window.__demo (setScene, setZoom, step, explode, strike, stats…).
 
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { pass, float, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ATLAS_EDITOR_DEFAULTS } from '../src/data/atlasHardpointDefaults.js';
@@ -242,7 +243,7 @@ async function initRenderer() {
   for (const [k, v] of Object.entries(want)) {
     if (adapter.limits[k] >= v) requiredLimits[k] = v;
   }
-  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, trackTimestamp: true, requiredLimits });
+  renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, znacznikiCzasu: true, requiredLimits });
   renderer.setPixelRatio(1);
   renderer.setSize(W, H);
   renderer.setClearColor(0x000000, 0);

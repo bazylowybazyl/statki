@@ -1,6 +1,7 @@
 // Kontenery-łup K2 (docs/PROPOZYCJA-kontenery-lup.md § 3.3): ramka obrazu z gry (pozy w chwili klatki, mgła wojny,
 // soczewka skoku, wiązka), blok migawki `loot` (pakowanie ↔ odczyt, tryb worker = off) i moduł obrazu
 // src/3d/cargo/lootContainers3D.js na atrapie Core3D (moduły kontenerów wg masy, lampki, wiązka, WGSL w Node).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

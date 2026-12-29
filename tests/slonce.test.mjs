@@ -4,6 +4,7 @@
 // z sufitem, liniowa w widoczności); wygląd tarczy (najmniejszy promień w px, energia zachowana); bez flagi jednego świata
 // nic się nie zmienia (Core3D nie włącza blasku, DirectSun nie tworzy nowego Słońca, „uber” bez blasku gałęzi nie ma).
 // node --test tests/slonce.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,6 @@ const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
 const { Core3D } = await import('../src/3d/core3d.js');
-const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -155,19 +155,10 @@ test('barwy Słońca: cieplejsze po kolei, bez czerwieni z bliska, ta sama lumin
   assert.deepEqual(W.wygladSlonca(0.01, pa, undefined, 'zla').barwa, W.wygladSlonca(0.01, pa).barwa, 'klucz spoza listy — dzisiejsza');
 });
 
-test('przełączniki: wybory w jednym miejscu, wpisy rejestru (na żywo), ustawSlonce', () => {
-  const ids = WPISY_PRZELACZNIKOW_SLONCA.map((w) => w.id);
-  assert.deepEqual(ids, ['slonce', 'slonceBlask', 'slonceBarwa', 'slonceSmugi']);
+test('Słońce w grze i ustawienia narzędzi', () => {
   assert.deepEqual(W.SLONCE_DOMYSLNE, { wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'mocne' }, 'decyzja użytkownika 2026-12-14; smugi mocne — cień bryły i mgiełka (runda 6, 2026-12-15)');
-  for (const w of WPISY_PRZELACZNIKOW_SLONCA) {
-    assert.equal(w.tryb, 'naZywo');
-    assert.ok(w.opcje.length >= 2 && w.opcje.some((o) => o.wartosc === w.domyslna));
-  }
   assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny', barwa: 'pomaranczowa', smugi: 'subtelne' }), { wariant: 'dawne', blask: 'mocny', barwa: 'pomaranczowa', smugi: 'subtelne' });
-  WPISY_PRZELACZNIKOW_SLONCA[0].przyZmianie('nowe');
-  WPISY_PRZELACZNIKOW_SLONCA[1].przyZmianie('slaby');
-  WPISY_PRZELACZNIKOW_SLONCA[2].przyZmianie('dzisiejsza');
-  WPISY_PRZELACZNIKOW_SLONCA[3].przyZmianie('wylaczone');
+  W.ustawSlonce({ wariant: 'nowe', blask: 'slaby', barwa: 'dzisiejsza', smugi: 'wylaczone' });
   assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle', barwa: 'zle', smugi: 'zle' }), { wariant: 'nowe', blask: 'slaby', barwa: 'dzisiejsza', smugi: 'wylaczone' }, 'wartości spoza list pomijane');
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });
@@ -243,7 +234,7 @@ test('kwadrat korony z zasięgu tego, co widać (nie stałe 18 h); zegar animacj
   assert.ok(zasiegKorony(20, 0, 0.01) > zasiegKorony(5, 0, 0.01));
 });
 
-test('moduł Słońca: rejestruje trzy przełączniki w rejestrze gry (na żywo), wartość z zapisu działa od startu', async () => {
+test('Słońce ignoruje stare wybory z F2, narzędzia działają bez zapisu', async () => {
   const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
   const { modulSlonca } = await import('../src/gra/slonce/modul.js');
   const pam = new Map([['hullfall.gra.przelaczniki', JSON.stringify({ slonceBlask: 'mocny' })]]);
@@ -251,15 +242,11 @@ test('moduł Słońca: rejestruje trzy przełączniki w rejestrze gry (na żywo)
   const R = utworzRejestr({ magazyn });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
   await modulSlonca.start({ przelaczniki: R });
-  assert.ok(R.ma('slonce') && R.ma('slonceBlask') && R.ma('slonceBarwa') && R.ma('slonceSmugi'));
-  assert.equal(W.SLONCE_STAN.blask, 'mocny', 'zapisany wybór działa od startu');
-  R.ustaw('slonce', 'dawne');
-  assert.equal(W.SLONCE_STAN.wariant, 'dawne', 'na żywo');
+  assert.deepEqual(R.lista(), []);
+  assert.equal(W.SLONCE_STAN.blask, 'sredni');
   const h = modulSlonca.hak();
   assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', barwa: 'pomaranczowa', smugi: 'subtelne', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', barwa: 'pomaranczowa', smugi: 'subtelne', bezBlasku: true });
-  assert.equal(R.wartosc('slonceBlask'), 'slaby', 'hak narzędzi idzie przez rejestr');
-  assert.equal(R.wartosc('slonceBarwa'), 'pomaranczowa');
-  assert.equal(R.wartosc('slonceSmugi'), 'subtelne');
+  assert.deepEqual(R.lista(), []);
   h.ustaw({ bezBlasku: false });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });

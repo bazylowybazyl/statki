@@ -14,23 +14,33 @@
 //  - budowle osobne (usługi, media — `budowleBudowy.js`): `budowle` [{ id, rodzaj, x, y, obrot }] i `licznikBudowli`,
 //    pola opcjonalne (brak — brak budowli).
 // Strefa o niezmienionym kluczu zachowuje swoje obiekty budynków (postęp przeżywa przebudowę obok).
+import { nowePolaczenie, zmianyPolaczen } from './polaczeniaBudowy.js';
+import { geometriaTrasy, zajetoscTrasy } from './trasaPolaczen.js';
 import { KLASY_DROG } from '../cityPlan/grafDrog.js';
 import { STREFY, UZYCIA } from '../cityPlan/planMiasta.js';
 import { naTrojkaty, naWielokaty, odlKsztaltu } from '../cityPlan/ksztalty.js';
 import { Bufor } from '../cityPlan/grunt/bufor.js';
 import { WYS, R as RODZ } from '../cityPlan/grunt/przekroje.js';
 import { KAWALEK } from '../cityPlan/grunt/gruntMiasta.js';
-import { wypelnieniaMiasta } from '../cityPlan/wypelnienia.js';
+import { WYPELNIENIA, wypelnieniaMiasta } from '../cityPlan/wypelnienia.js';
 import { CYTADELA, STREFY_BUDOWY, TYPY_STREF, KLASY_BUDOWY, KATALOG_BUDOWY, PRZYCIAGANIE, STYLE_ZABUDOWY } from './katalogBudowy.js';
 import { drogiCytadeli, polozDroge, usunDroge, zmienKlase, wstawRondo, ramkaPunktow, problemySkrzyzowan } from './grafBudowy.js';
 import { wejsciaStref, ksztaltStrefy } from './strefyBudowy.js';
 import { liczKomorki, komorkaPod, zasiegWylania, komorkiProstokata, malujKomorki, typKomorki } from './komorkiBudowy.js';
 import { zabudujStrefeBudowy } from './zabudowaBudowy.js';
+import { dopisekDrog, sasiedztwoOsiedli, siecOsiedla, wersjaDrog, zPelnych } from './drogiOsiedli.js';
+import { maDrogi } from './osiedleUklad.js';
+import { WYPELNIENIA_OSIEDLA, WYS_WYPELNIEN, przeszkodyDrog } from './osiedleGrunt.js';
+import { siatkaStrefy } from './osiedleSiatka.js';
+import { plytaBezDrog } from './osiedlePlyta.js';
+import { prostokat4 } from './osiedleGeometria.js';
 import { przejsciaStanu } from './przejsciaDrog.js';
 import { rondaStanu, przycinanieRond, problemyRond } from './rondaDrog.js';
 import { nowaSiatka } from './siatkaBudowy.js';
-import { POZIOMY, zPoziomu, problemyPoziomow, widokGruntu } from './poziomyDrog.js';
+import { POZIOMY, nachylenieKlasy, zPoziomu, problemyPoziomow, widokGruntu } from './poziomyDrog.js';
 import { budowlaPod, nowaBudowla, problemyBudowli, zmianyBudowli } from './budowleBudowy.js';
+import { mostyNadWoda, problemyTerenu } from './terenBudowy.js';
+import { tunelPrzezWzgorze, wymiaryTunelu } from './tunelePlanety.js';
 
 /**
  * Wersja zapisu: 6 — STOPNIOWY WZROST ZABUDOWY (`stan.wzrost`, opcjonalny — `wzrostBudowy.js`: zegar, strefy z postępem
@@ -141,9 +151,10 @@ export function lamanaDrogi(ksztalt, punkty) {
 
 /**
  * Nowe miasto: cytadela zastępcza w (x, y) — cokół z czterema bramami i wolnymi początkami dróg, bez stref. Opcje:
- * `ziarno`, `katalog` (bryły), `x`, `y`.
+ * `ziarno`, `katalog` (bryły), `x`, `y`, `teren` (`TerenPlanety` — woda i zbocza odmawiają budowy; bez niego grunt płaski),
+ * `osiedla` — strefy z drogami wewnętrznymi.
  */
-export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y = 0, zabudowa = null } = {}) {
+export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y = 0, zabudowa = null, teren = null, osiedla = false } = {}) {
   const cytadela = {
     id: 'cytadela', x, y, bok: CYTADELA.bok, sciecie: CYTADELA.sciecie, glebokoscBramy: CYTADELA.glebokoscBramy,
     dlPoczatku: CYTADELA.dlPoczatku, klasa: CYTADELA.klasa, bramy: CYTADELA.bramy.slice()
@@ -155,13 +166,14 @@ export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y 
   };
   // styl zabudowy od startu (strona: z domyślnego zestawu — `ZABUDOWA_DOMYSLNA`); bez — dawny układ (jak dotąd)
   if (zabudowa && Object.keys(zabudowa).length) stan.zabudowa = { ...zabudowa };
-  const miasto = nowyObiekt(stan, katalog);
+  if (osiedla) stan.osiedla = true;
+  const miasto = nowyObiekt(stan, katalog, teren);
   przelicz(miasto);
   return miasto;
 }
 
-function nowyObiekt(stan, katalog) {
-  return { stan, katalog, pamiec: new Map(), historia: [], liczby: { polecenia: 0, strefyLiczone: 0, strefyZPamieci: 0, ostatnieMs: 0 } };
+function nowyObiekt(stan, katalog, teren) {
+  return { stan, katalog, teren, pamiec: new Map(), historia: [], liczby: { polecenia: 0, strefyLiczone: 0, strefyZPamieci: 0, ostatnieMs: 0 } };
 }
 
 /** Zapis miasta: kopia stanu (JSON). */
@@ -171,12 +183,14 @@ export function zapiszMiasto(miasto) { return kopia(miasto.stan); }
  * Wczytanie miasta z zapisu: stan bez zmian, pamięć stref z zapisanych stref i budynków (bez liczenia od nowa), komórki
  * zabudowy liczone ze stanu dróg.
  */
-export function wczytajMiasto(dane, { katalog = KATALOG_BUDOWY } = {}) {
+export function wczytajMiasto(dane, { katalog = KATALOG_BUDOWY, teren = null, osiedla = null } = {}) {
   const stan = typeof dane === 'string' ? JSON.parse(dane) : kopia(dane);
+  // `osiedla` (true | false) nadpisuje zapis: stare miasto przechodzi na układ z drogami przebudową (`uzgodnijStrefy`)
+  if (osiedla !== null) { if (osiedla) stan.osiedla = true; else delete stan.osiedla; }
   if (stan?.wersja === 4 || stan?.wersja === 5) stan.wersja = WERSJA_MIASTA;   // 4 — drogi w gruncie; 4–5 — bez `wzrost` (wszystko zbudowane)
   if (stan?.wersja !== WERSJA_MIASTA) throw new Error(`zapis miasta: wersja ${stan?.wersja} (oczekiwana ${WERSJA_MIASTA})`);
   for (const k of ['wezly', 'krawedzie', 'ronda', 'strefy', 'budynki']) if (!Array.isArray(stan[k])) throw new Error(`zapis miasta: brak tablicy ${k}`);
-  const miasto = nowyObiekt(stan, katalog);
+  const miasto = nowyObiekt(stan, katalog, teren);
   const wgStrefy = new Map();
   for (const b of stan.budynki) { if (!wgStrefy.has(b.strefa)) wgStrefy.set(b.strefa, []); wgStrefy.get(b.strefa).push(b); }
   for (const s of stan.strefy) miasto.pamiec.set(s.klucz, { strefa: s, budynki: wgStrefy.get(s.klucz) || [] });
@@ -195,21 +209,24 @@ export function przelicz(miasto) {
   const stare = new Set(st.strefy.map((s) => s.klucz));
   const strefy = [], budynki = [];
   const widziane = new Set();
+  // drogi osiedli: układ strefy zależy też od stref, przez które prowadzi jej wjazd, więc to sąsiedztwo należy do klucza
+  const obok = st.osiedla ? sasiedztwoWejsc(miasto, wejscia, K) : null;
   for (const we of wejscia) {
     // STYL ZABUDOWY typu strefy (`stan.zabudowa`, polecenie 'zabudowa'): klucz strefy z dopiskiem stylu — zmiana stylu to
     // inne strefy (obraz przelewa je jak każdą zmianę), pamięć trzyma oba układy; bez stylu klucz jak dotąd
     const styl = st.zabudowa?.[we.typ] || null;
-    const klucz = styl ? `${we.klucz}#${styl}` : we.klucz;
+    const pola = obok && maDrogi(we.typ, styl) ? obok.get(we.klucz) || {} : null, klucz = `${styl ? `${we.klucz}#${styl}` : we.klucz}${pola ? dopisekDrog(pola) : ''}`;
     if (widziane.has(klucz)) continue;
     widziane.add(klucz);
     let wpis = miasto.pamiec.get(klucz);
     if (wpis === undefined) {
       miasto.liczby.strefyLiczone++;
-      const ks = ksztaltStrefy(we);
+      const ks = obok ? miasto.ksztalty.get(we.klucz) : ksztaltStrefy(we);
       if (!ks) wpis = null;
       else {
         const strefa = { klucz, typ: we.typ, poziom: we.poziom, ksztalt: ks.ksztalt, front: ks.front, os: ks.os, pole: ks.pole };
-        const lista = zabudujStrefeBudowy(strefa, { ziarno: st.ziarno, katalog: miasto.katalog, styl });
+        if (pola) for (const k of ['ksztalt', 'odsun', 'przedStrefa', 'bramyPrzed', 'skrzyzowania', 'przejazdy', 'pelna', 'dzialki', 'dzielona']) if (pola[k]) strefa[k] = pola[k];
+        const lista = zabudujStrefeBudowy(strefa, { ziarno: st.ziarno, katalog: miasto.katalog, styl, osiedla: !!pola });
         wpis = { strefa, budynki: lista.map((b, i) => ({ id: `${klucz}/${i}`, strefa: klucz, ...b, poziom: we.poziom, postep: 1, stan: 0 })) };
       }
       miasto.pamiec.set(klucz, wpis);
@@ -230,6 +247,39 @@ export function przelicz(miasto) {
   }
   return { dodane: [...nowe].filter((k) => !stare.has(k)), usuniete: [...stare].filter((k) => !nowe.has(k)) };
 }
+
+/** Kształty wszystkich stref (pamięć po kluczu wejścia w `miasto.ksztalty`) i ich sąsiedztwo (`sasiedztwoOsiedli`): klucz wejścia → pola strefy. */
+function sasiedztwoWejsc(miasto, wejscia, K) {
+  const P = miasto.ksztalty || (miasto.ksztalty = new Map()), st = miasto.stan, komorkaW = (Q) => ({ komorka: (x, y) => komorkaPod(Q, x, y) !== null });
+  const rekordy = (lista) => {
+    const out = [];
+    for (const we of lista) {
+      let ks = P.get(we.klucz);
+      if (ks === undefined) ks = ksztaltStrefy(we);
+      P.delete(we.klucz); P.set(we.klucz, ks);          // używane na koniec: pamięć gubi najdawniejsze
+      if (ks) out.push({ klucz: we.klucz, typ: we.typ, poziom: we.poziom, ksztalt: ks.ksztalt, front: ks.front, os: ks.os, pole: ks.pole });
+    }
+    return out;
+  };
+  let strefy = rekordy(wejscia);
+  if (st.budowle?.length) {
+    // to samo miasto bez budowli: strefa, w którą weszła budowla, bierze stamtąd drogi i domy (`zPelnych`)
+    let B = miasto.bezBudowli;
+    if (!B || B.krawedzie !== st.krawedzie || B.ronda !== st.ronda || B.zabudowa !== st.zabudowa) {
+      const bez = { stan: { ...st, budowle: [] }, teren: miasto.teren, pamiecKomorek: miasto.pamiecKomorek }, K0 = liczKomorki(bez);
+      B = miasto.bezBudowli = { krawedzie: st.krawedzie, ronda: st.ronda, zabudowa: st.zabudowa, stan: bez.stan, K0, strefy: rekordy(wejsciaStref(bez.stan, K0)), pelne: null };
+    }
+    if (strefy.some((s) => maDrogi(s.typ, st.zabudowa?.[s.typ] || null))) {
+      if (!B.pelne) { const pola = sasiedztwoOsiedli(B.stan, B.strefy, komorkaW(B.K0)); B.pelne = B.strefy.map((s) => { const p = pola.get(s.klucz) || {}, styl = st.zabudowa?.[s.typ] || null; return { ...s, ...p, baza: s.klucz, klucz: `${s.klucz}${styl ? `#${styl}` : ''}${dopisekDrog(p)}` }; }); }
+      strefy = zPelnych(st, strefy, B.pelne);
+    }
+  }
+  for (const k of P.keys()) { if (P.size <= 4 * wejscia.length + 400) break; P.delete(k); }
+  return sasiedztwoOsiedli(st, strefy, komorkaW(K));
+}
+
+/** Tunel przez wzgórze na trasie drogi klasy `klasa` albo null, gdy nie ma wzgórza (`tunelPrzezWzgorze`). */
+export const trasaPrzezWzgorze = (teren, pts, klasa) => tunelPrzezWzgorze(teren, pts, { ...wymiaryTunelu(klasa), nachylenie: nachylenieKlasy(klasa) });
 
 /** Kawałki gruntu (klucze 'ix,iy' kawałków `KAWALEK` m) pokryte ramką. */
 export function kawalkiRamki(r, zapas = 0) {
@@ -308,14 +358,18 @@ function malujPolecenie(miasto, p, typ) {
 export function wykonaj(miasto, polecenie) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const st = miasto.stan;
-  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond, zabudowa: st.zabudowa ?? null, budowle: st.budowle || [], licznikBudowli: st.licznikBudowli || 0 };
+  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond, zabudowa: st.zabudowa ?? null, osiedla: !!st.osiedla, budowle: st.budowle || [], licznikBudowli: st.licznikBudowli || 0, polaczenia: st.polaczenia || [], licznikPolaczen: st.licznikPolaczen || 0 };
   let po = null, blad = null;
   switch (polecenie?.typ) {
     case 'droga': {
       // poziomy dróg: `poziomy` [początek, koniec] (liczby całkowite POZIOMY.min…max; brak — grunt)
       const pz = polecenie.poziomy;
       if (pz && !(Array.isArray(pz) && pz.length === 2 && pz.every((v) => Number.isInteger(v) && v >= POZIOMY.min && v <= POZIOMY.max))) { blad = `poziomy drogi poza zakresem ${POZIOMY.min}…+${POZIOMY.max}`; break; }
-      const r = polozDroge(st, lamanaDrogi(polecenie.ksztalt || 'prosta', polecenie.punkty || []), polecenie.klasa, { dokladnie: !!polecenie.dokladnie, z: pz ? pz.map(zPoziomu) : null });
+      const lamana = lamanaDrogi(polecenie.ksztalt || 'prosta', polecenie.punkty || []), teren = miasto.teren;
+      // PRAWDZIWY TEREN: poziom pod gruntem i wzgórze na trasie to przejazd przez wzgórze, z końcami na ziemi; nad wodą most
+      const wTunelu = !!teren && !!pz && Math.min(...pz) < 0 && !!trasaPrzezWzgorze(teren, lamana, polecenie.klasa);
+      const r = polozDroge(st, lamana, polecenie.klasa, { dokladnie: !!polecenie.dokladnie, z: pz && !wTunelu ? pz.map(zPoziomu) : null,
+        mosty: teren ? (pts, zs) => (wTunelu && trasaPrzezWzgorze(teren, pts, polecenie.klasa)) || mostyNadWoda(teren, pts, zs, polecenie.klasa) : null });
       if (r.blad) blad = r.blad; else po = { ...przed, wezly: r.stan.wezly, krawedzie: r.stan.krawedzie };
       break;
     }
@@ -354,10 +408,28 @@ export function wykonaj(miasto, polecenie) {
       po = { ...przed, zabudowa: Object.keys(z).length ? z : null };
       break;
     }
+    case 'osiedla': {
+      // drogi wewnętrzne stref: { typ: 'osiedla', wlacz: true | false }
+      if (!!st.osiedla === !!polecenie.wlacz) { blad = polecenie.wlacz ? 'drogi osiedli są już włączone' : 'drogi osiedli są już wyłączone'; break; }
+      po = { ...przed, osiedla: !!polecenie.wlacz };
+      break;
+    }
     case 'budowla': {
       // BUDOWLA OSOBNA (usługi i media): { typ: 'budowla', rodzaj, x, y, obrot } — miejsce z `dopasujBudowle` narzędzia
       const r = nowaBudowla(st, polecenie);
       if (r.blad) blad = r.blad; else po = { ...przed, budowle: [...przed.budowle, r.budowla], licznikBudowli: r.licznik };
+      break;
+    }
+    case 'polaczenie': {
+      // LINIA ENERGETYCZNA albo RURY: { typ: 'polaczenie', rodzaj: 'linia' | 'rury', p: [[x, y], …] } (`polaczeniaBudowy.js`)
+      const r = nowePolaczenie(st, polecenie);
+      // trasa, której nie da się postawić (za szeroka rzeka, słup w wodzie), odpada od razu
+      const zla = r.blad || (miasto.teren ? geometriaTrasy(r.polaczenie, terenTrasy(miasto)).blad : null);
+      if (zla) blad = zla; else po = { ...przed, polaczenia: [...przed.polaczenia, r.polaczenie], licznikPolaczen: r.licznik };
+      break;
+    }
+    case 'usunPolaczenie': {
+      if (!przed.polaczenia.some((q) => q.id === polecenie.id)) blad = 'nie ma takiego połączenia'; else po = { ...przed, polaczenia: przed.polaczenia.filter((q) => q.id !== polecenie.id) };
       break;
     }
     case 'cofnij': {
@@ -369,13 +441,13 @@ export function wykonaj(miasto, polecenie) {
       blad = `nieznane polecenie „${polecenie?.typ}”`;
   }
   // skrzyżowania, których łata gruntu wyszłaby zepsuta (kąt ostry, za blisko) — polecenie odrzucone z opisem
-  if (!blad && po && ['droga', 'usun', 'klasa', 'rondo'].includes(polecenie.typ)) {
-    const problemy = (s) => [...problemySkrzyzowan(s), ...problemyRond(s), ...problemyPoziomow(s), ...problemyBudowli({ ...s, cytadela: st.cytadela })];
+  if (!blad && po && ['droga', 'usun', 'klasa', 'rondo', 'budowla'].includes(polecenie.typ)) {
+    const problemy = (s) => [...problemySkrzyzowan(s), ...problemyRond(s), ...problemyPoziomow(s, miasto.teren?.baza), ...problemyBudowli({ ...s, cytadela: st.cytadela }), ...problemyTerenu(miasto.teren, s)];
     const stare = new Set(problemy(przed).map((p) => p.klucz));
     const nowe = problemy(po).filter((p) => !stare.has(p.klucz));
     if (nowe.length) blad = nowe[0].opis;
   }
-  if (blad) return { ok: false, blad, zmiany: { kawalkiDrog: [], strefy: { dodane: [], usuniete: [] }, komorki: { dodane: [], usuniete: [] }, budowle: { dodane: [], usuniete: [] }, drogi: false, ms: 0 } };
+  if (blad) return { ok: false, blad, zmiany: { kawalkiDrog: [], strefy: { dodane: [], usuniete: [] }, komorki: { dodane: [], usuniete: [] }, budowle: { dodane: [], usuniete: [] }, polaczenia: { dodane: [], usuniete: [] }, drogi: false, ms: 0 } };
   if (polecenie.typ !== 'cofnij') {
     miasto.historia.push(przed);
     if (miasto.historia.length > HISTORIA) miasto.historia.shift();
@@ -383,18 +455,28 @@ export function wykonaj(miasto, polecenie) {
   const kawalkiDrog = kawalkiZmianDrog(przed, po);
   const obrazPrzed = new Set(miasto.komorki ? miasto.komorki.strony.map((S) => S.obraz) : []);
   st.wezly = po.wezly; st.krawedzie = po.krawedzie; st.ronda = po.ronda; st.licznikRond = po.licznikRond;
+  if (po.osiedla) st.osiedla = true; else delete st.osiedla;
   if (po.zabudowa) st.zabudowa = po.zabudowa; else delete st.zabudowa;          // bez stylu — stan bez pola (zapis jak dotąd)
   // budowle osobne: pola tylko, gdy są (miasto bez budowli — zapis jak dotąd)
   const budowle = zmianyBudowli(przed.budowle, po.budowle || []);
   if (po.budowle && po.budowle.length) st.budowle = po.budowle; else delete st.budowle;
   if (po.licznikBudowli) st.licznikBudowli = po.licznikBudowli; else delete st.licznikBudowli;
+  const polaczenia = zmianyPolaczen(przed.polaczenia, po.polaczenia || []);
+  if (po.polaczenia && po.polaczenia.length) st.polaczenia = po.polaczenia; else delete st.polaczenia;
+  if (po.licznikPolaczen) st.licznikPolaczen = po.licznikPolaczen; else delete st.licznikPolaczen;
   const strefy = przelicz(miasto);
   const obrazPo = new Set(miasto.komorki.strony.map((S) => S.obraz));
   const komorki = { dodane: [...obrazPo].filter((k) => !obrazPrzed.has(k)), usuniete: [...obrazPrzed].filter((k) => !obrazPo.has(k)) };
   miasto.liczby.polecenia++;
   const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
   miasto.liczby.ostatnieMs = Math.round(ms * 10) / 10;
-  return { ok: true, zmiany: { kawalkiDrog, strefy, komorki, budowle, drogi: kawalkiDrog.length > 0, ms: miasto.liczby.ostatnieMs } };
+  return { ok: true, zmiany: { kawalkiDrog, strefy, komorki, budowle, polaczenia, drogi: kawalkiDrog.length > 0, ms: miasto.liczby.ostatnieMs } };
+}
+
+/** Teren dla `geometriaTrasy`: grunt (`wys` — po robotach, z obrazu; bez niego gładki teren), metry do wody i to, co stoi na trasie. */
+export function terenTrasy(miasto, wys = null) {
+  const T = miasto.teren;
+  return { wys: wys || (T ? T.baza : () => 0), woda: T ? (x, y) => T.punkt(x, y).woda : () => Infinity, zajete: zajetoscTrasy(miasto.stan, miasto.stan.strefy.map((s) => strefaMiasta(miasto, s.klucz)?.strefa).filter(Boolean)) };
 }
 
 /** Strona komórek po podpisie obrazu (`zmiany.komorki`) albo null. */
@@ -505,22 +587,40 @@ export function terenJakoLaka(dane) {
  * między budynkami (`wypelnienia.js`: trawnik / płyty, place zabaw, place, ogrody, ścieżki, fartuchy chodników wokół
  * elementów pierzei). Zwraca { kawalki, liczby }.
  */
-export function gruntStrefy(strefa, budynki, { ziarno = 0, wypelnienia = true, katalog = null, gatunki = null, handel = false } = {}) {
+export function gruntStrefy(strefa, budynki, { ziarno = 0, wypelnienia = true, katalog = null, gatunki = null, handel = false, stan = null, domyDrog = budynki, rabaty = 0 } = {}) {
   const T = STREFY_BUDOWY[strefa.typ];
+  // OSIEDLE Z DROGAMI: wypełnienia omijają drogi, a przy podanym `stan` (ulice miasta) dochodzi ich siatka, latarnie i ławki. `domyDrog` — domy, z
+  // których liczą się drogi: w trakcie przebudowy strefy także stare, które jeszcze stoją
+  const siec = wersjaDrog(strefa.klucz) ? siecOsiedla(strefa, domyDrog) : null;
+  const drogi = siec && stan ? siatkaStrefy(stan, strefa, domyDrog, ziarno) : null;
+  const zDrogami = (g) => {
+    if (!drogi) return g;
+    // wiata i donica z drzewem stoją za chodnikiem: wypełnienia nic tam nie stawiają, a w donicy rośnie małe drzewo miasta
+    const duze = drogi.propy.filter((p) => p.rodzina === 'wiata' || (p.rodzina === 'donica_uliczna' && p.wariant === 2)), wolne = (p) => !duze.some((q) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < (q.rodzina === 'wiata' ? 16 : 5));
+    const drzewka = gatunki ? duze.filter((q) => q.rodzina !== 'wiata').map((q) => { const w = gatunki.wpisy[gatunki.wg.brzoza.wpisy[Math.floor(q.ziarno * 7) % gatunki.wg.brzoza.wpisy.length]]; return { rodzina: 'las', gatunek: 'brzoza', wariant: w.wariant, x: q.x, y: q.y, z: q.z + 0.5, kat: 6.283 * q.ziarno, skala: (3.6 + 0.8 * q.ziarno) / w.wysokosc, ziarno: q.ziarno }; }) : [];
+    return { ...g, kawalki: [...g.kawalki, ...drogi.kawalki], propy: [...(duze.length ? (g.propy || []).filter(wolne) : g.propy || []), ...drogi.propy, ...drzewka], liczby: { ...g.liczby, drogi: drogi.liczby } };
+  };
+  /** Płyta strefy bez dróg osiedla i dróg stref z tyłu (`przejazdy`): na zboczu trawnik przebijałby asfalt, a z daleka migotał pod chodnikiem. */
+  const plyta = () => { const tr = naTrojkaty(strefa.ksztalt, { tol: 0.05 }); return drogi ? plytaBezDrog(tr, [...drogi.dziury, ...(strefa.przejazdy || []).map((q) => prostokat4(q.x, q.y, q.obrot, q.dl, q.gl - 0.12))]) : tr; };
   // LAS I WYPEŁNIENIA (strona budowy, przycisk „Las i wypełnienia: tak”, 2026-12-09): `katalog` — rzuty propów zestawu,
   // `gatunki` — drzewa gatunków (`rodzina: 'las'` w `propy`), `handel` — wypełnienia także w strefie handlowej (płyty
   // placu miejskiego: poziom ≥ 3); wynik dokłada `propy`. Bez opcji — jak dotąd (te same kawałki).
   if (wypelnienia && (strefa.typ === 'mieszkaniowa' || strefa.typ === 'biurowa' || (handel && strefa.typ === 'handlowa'))) {
-    const pozycje = budynki.map((b) => ({ x: b.x, y: b.y, obrot: b.obrot, rzut: [b.dl, b.gl], luk: b.luk || null, strefa: strefa.klucz, rola: b.rola === 'dzialka' ? 'pierzeja' : b.rola, lz: b.luk ? 'pierzeja' : undefined }));
+    // handel i biura w osiedlu z drogami: plac dochodzi do samych domów, bez osobnych opasek (`WYS_WYPELNIEN`)
+    const rowno = !!siec && strefa.typ !== 'mieszkaniowa';
+    const pozycje = budynki.map((b) => ({ x: b.x, y: b.y, obrot: b.obrot, rzut: [b.dl, b.gl], luk: b.luk || null, strefa: strefa.klucz, rola: b.rola === 'dzialka' ? 'pierzeja' : b.rola, lz: b.luk && !rowno ? 'pierzeja' : undefined }));
+    if (siec) pozycje.push(...przeszkodyDrog(siec, strefa.klucz, strefa.przejazdy));
     const poziom = strefa.typ === 'mieszkaniowa' ? strefa.poziom : Math.max(3, strefa.poziom);
-    const uk = { pozycje, wypelnienia: { kwartaly: [], strefy: [{ id: strefa.klucz, ksztalt: strefa.ksztalt, poziom }], szablony: {} } };
-    const w = wypelnieniaMiasta(uk, { katalog, ziarno: (ziarno ^ hashKlucza(strefa.klucz)) | 0, plan: null, kamera: [0, -1], gatunki });
+    // przy drogach osiedla chodnik musi się odcinać od reszty: mieszkania stoją na trawniku na każdym poziomie, handel i biura na kamiennych płytach
+    const uk = { pozycje, wypelnienia: { kwartaly: [], strefy: [{ id: strefa.klucz, ksztalt: strefa.ksztalt, poziom, ...(drogi ? { plyta: plyta(), nawierzchnia: strefa.typ === 'mieszkaniowa' ? 'trawnik' : 'plac_kamien' } : {}) }], szablony: {} } };
+    const PW = rowno ? { ...WYPELNIENIA_OSIEDLA, z: WYS_WYPELNIEN.plac } : siec ? WYPELNIENIA_OSIEDLA : WYPELNIENIA;      // `rabaty` — promień modelu rabaty: strona rysuje kwiaty zamiast wzoru gruntu
+    const w = wypelnieniaMiasta(uk, { katalog, ziarno: (ziarno ^ hashKlucza(strefa.klucz)) | 0, plan: null, kamera: [0, -1], gatunki, P: rabaty ? { ...PW, rabaty: { ...PW.rabaty, model: rabaty } } : PW });
     dodajLico(w.dane, strefa);
-    return { kawalki: w.dane.kawalki, liczby: w.liczby, propy: w.propy };
+    return zDrogami({ kawalki: w.dane.kawalki, liczby: w.liczby, propy: w.propy });
   }
   const B = new Bufor(KAWALEK);
   let tr;
-  try { tr = naTrojkaty(strefa.ksztalt, { tol: 0.05 }); } catch { return { kawalki: [], liczby: {} }; }
+  try { tr = plyta(); } catch { return { kawalki: [], liczby: {} }; }
   if (tr.indeksy.length) {
     const rodzaj = RODZ[T.grunt] ?? RODZ.plyta;
     B.zacznij('grunt', tr.pozycje[0], tr.pozycje[1]).pedzel(rodzaj, null, 0);
@@ -530,7 +630,7 @@ export function gruntStrefy(strefa, budynki, { ziarno = 0, wypelnienia = true, k
   }
   const dane = { kawalki: B.wynik() };
   dodajLico(dane, strefa);
-  return { kawalki: dane.kawalki, liczby: { trojkaty: B.trojkaty } };
+  return zDrogami({ kawalki: dane.kawalki, liczby: { trojkaty: B.trojkaty } });
 }
 
 /** Lico krawężnika strefy (0 → wysokość płyty) na kawałkach obrysu poza frontem (strefa obok trawy terenu). */

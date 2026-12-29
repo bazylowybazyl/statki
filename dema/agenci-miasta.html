@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<title>Agenci miasta: ruch z góry</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/dema/agenci-miasta/strona.css">
+</head>
+<body>
+<canvas id="mapa"></canvas>
+<aside id="panel">
+  <h1>Agenci miasta</h1>
+  <div class="grupa" id="g-miasto"></div>
+  <div class="zegar"><b id="s-godzina">…</b><span id="s-pora"></span></div>
+  <dl id="liczby"></dl>
+  <div class="grupa" id="g-pora"></div>
+  <div class="grupa" id="g-widok"></div>
+  <p id="uwaga" hidden></p>
+</aside>
+<aside id="karta" hidden></aside>
+<nav id="czas"></nav>
+<div id="legenda"></div>
+<div id="pomoc">Przeciągnij, żeby przesunąć mapę. Kółko przybliża. Kliknij auto, pieszego, budynek albo drogę.</div>
+<div id="kurtyna">Buduję miasto…</div>
+<script type="module" src="/dema/agenci-miasta/strona.js"></script>
+</body>
+</html>

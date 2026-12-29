@@ -3,6 +3,7 @@ paths:
   - "src/3d/swiatlaOkretow/**"
   - "src/gra/swiatla/**"
   - "src/data/oprawyOkretow.js"
+  - "src/data/lampyKadlubaFloty.js"
   - "scripts/oprawy-okretow.mjs"
   - "tests/swiatla*.test.mjs"
   - "tests/helpers/swiatla*.mjs"
@@ -21,6 +22,13 @@ paths:
 - Reflektor pod `;` to sam wygląd, wykrywania nie zmienia.
 - Światła stoją pod przełącznikiem F2 „Światło tylko ze źródeł” (`swiatloZrodla`, rejestruje go moduł światła; „dawne” = bez nich). Siła snopów w pustce: F2 „Snopy reflektorów” (`snopySwiatel`). Oba TYMCZASOWE, czekają na wybór użytkownika, tak jak obraz w grze.
 
+## Oświetlenie kierunkowe kadłubów
+
+- Tymczasowe F2 „Oświetlenie kadłuba” (`lampyKadluba`, na żywo) czeka na wybór użytkownika między „obecne” (domyślne) a „kierunkowe”. Działa też w pauzie. Po decyzji usuń przełącznik i niewybrany wariant dla objętych nim okrętów.
+- `lampyKadluba.js` dobiera 12 par do uskoków pokładu i burt Atlasa oraz piór i napisu na Aquili. `src/data/lampyKadlubaFloty.js` zawiera pary dla Augusty, eskorty TN, jachtu, frachtowca i pięciu okrętów Marsa. Na Marsie chłodna biel oświetla pokład, a na TN ciepła biel pada wzdłuż piór. Pozostałe miejsca zajmują oprawy uzupełniające z tabeli, bez zwiększania liczby lamp. Inne modele i zmienione podpisy korzystają z tabeli w całości. Po eksporcie sprawdź punkty P0, numery płyt, osie i przesłonięcie promieniami w `tests/swiatlaOprawy.test.mjs`, zanim zmienisz podpis.
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny lampyKadluba --swFlota 1 --rozm 1600x900 --out .tmp/lampy-flot` porównuje ujęcia od dziobu, od rufy i z bliska w obu flotach. Narzędzie przejmuje także modele NPC przez rozkaz workera `zmienOkretGracza`. Samo przekazuje `zrzutyFloty=1` do rozgrzewki osłon silników tych czterech modeli przed `oddajPartie`, bez rozszerzania listy okrętów w F2.
+- Limit jasności plamy `POLE.SUFIT` trafia do istniejącej maski. Zero oznacza zwykły limit. W cieniu słabnie emisja okien i białych świetlówek w materiale płyt (`jasnoscOkien`), bez zmiany zasilania, żaru silników, nawigacji i lamp awaryjnych. Scena `node scripts/webgpu/gra-zrzuty.mjs --sceny lampyKadluba --rozm 1600x900 --out .tmp/lampy-kadluba` porównuje oba ustawienia za Ziemią. Opcja `--swKoszt 1` zbiera też czasy GPU.
+
 ## Zasada
 
 - Jedna lampa = jeden rekord (`styk.js`). Z niego powstaje plama, snop, cień, blask szkła i obudowa, więc kąt, barwa i mruganie zgadzają się same. OPRAWY (`oprawyOkretow.js`: gdzie lampa stoi i ile świeci) piszą rekordy raz na klatkę, OBRAZ (`obrazSwiatel.js`) tylko czyta. Zero w mocy wyłącza drogę: `I` plama, `J` snop, `S` szkło, `BRYLA` obudowa.
@@ -38,6 +46,7 @@ paths:
 - ROZRUCH I GASZENIE idą za automatem zasilania: lampy kadłuba za falą światła od reaktora (`mocObwodu`), sekcja po sekcji, reflektory po nich, a snop rośnie od lampy (`POLE.SNOP`). Gaśnie od krańców, szkła dogasają żarem.
 - TRAFIENIE: lampy obok gasną na 0,1 s razem do trzeciej części (`zapasc`), potem mrugają losowo. Lampa znika z odpadłą płytą i gaśnie na wygiętej o ponad 35°, na wraku zostają ciemne obudowy.
 - FRAKCJE (`frakcje.js`, po modelu): Terra Nova biała i szybka, Mars bursztynowy i powolny, piraci nierówno, z przygaśnięciami przy zapalaniu i krzywo wiszącymi małymi lampami, cywile słabiej i cieplej.
+- Złomiarze (`zlomiarze` w rejestrze okrętów) mają własne ciepłe reflektory i mocniejsze podświetlenie ciemnego pokładu. Przy wyznaczaniu miejsc opraw stałe rury torped (`tuba`, m.in. na dziobie Veloksa) zajmują miejsce zgodnie z bryłą kadłuba. Tylko ruchome wieże potrzebują zapasu na obrót lufy.
 - REFLEKTOR ZA KURSOREM: łuk ±60° w bok i ±40° w pionie, nie niżej niż własny pokład (`dol` w tabeli), sprężyna do 2,2 rad/s, kierunek przycięty do łuku w każdej klatce. Cel daje `src/gra/swiatla/celowanie.js`: okręt, grunt albo płaszczyzna na wysokości gracza.
 - LAMPA MODELU ŚWIECI STALE: jej emisja jest wspólna dla okrętu (kanał `NAV` w `zasilanie.js`), mruga szkło i światło z rekordu.
 

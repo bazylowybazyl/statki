@@ -1,3 +1,4 @@
+import './helpers/bezKarty.mjs';
 import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/mocowania.js';
 // Demo „okręt na szkielecie z płytami” (dema/statki-szkielet.html): czyste moduły — mocowania płyt (poza, gięcie,
 // skóra), warunek oderwania, indeks styku, płyty w locie. Dane okrętów z `assets/statki-szkielet/<model>/` (w repo od

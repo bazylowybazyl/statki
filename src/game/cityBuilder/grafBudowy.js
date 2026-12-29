@@ -682,22 +682,23 @@ function malowanieLancucha(G, lanc, wezly, dlugosci, Lc) {
 /**
  * PROSTOWANIE RAMION SKRZYŻOWAŃ: łata skrzyżowania w `gruntMiasta` cofa ramię tylko na jego pierwszej krawędzi — ramię
  * z krótką pierwszą krawędzią (łuk, krzywa, węzeł w linii) dostaje cięciwę: od skrzyżowania do punktu łańcucha
- * w odległości potrzebnej narożom (`wymaganiaSkrzyzowania`) jedna prosta krawędź (malowanie przeniesione). Łańcuch
+ * w odległości potrzebnej narożom (`wymaganiaSkrzyzowania`) jedna prosta krawędź (malowanie przeniesione). Odległość liczy się
+ * w linii prostej, bo taka jest cięciwa, a jej kierunek zmienia potrzebę naroży, stąd kolejne przebiegi. Łańcuch
  * tylko przez węzły o dwóch ramionach tej samej klasy, bez skrętu łącznie > 60°; bez pierścieni rond.
  */
 function prostujRamiona(G) {
-  for (let przebieg = 0; przebieg < 2; przebieg++) {
+  for (let przebieg = 0; przebieg < 6; przebieg++) {
     let adj = G.sasiedztwo();
     let zmiana = false;
     for (let J = 0; J < G.wezly.length; J++) {
       if (adj[J].length < 3 || naPierscieniuG(G, adj[J])) continue;
       const wym = wymaganiaSkrzyzowania(G.wezly, G.krawedzie, J, adj[J].map((q) => q.e));
       for (const { e } of adj[J]) {
-        const need = wym.potrzeba.get(e) || 0;
-        const k0 = G.krawedzie[e];
+        const wymaga = wym.potrzeba.get(e) || 0, need = wymaga + 0.05;
+        const k0 = G.krawedzie[e], NJ = G.wezly[J];
         if (k0.usunieta || k0.brama) continue;
-        const r0 = ramie(G, J, e);
-        if (r0.L >= need - 1e-6) continue;
+        const r0 = ramie(G, J, e), odJ = (w) => Math.hypot(G.wezly[w].x - NJ.x, G.wezly[w].y - NJ.y);
+        if (r0.L >= wymaga - 1e-6) continue;
         // łańcuch od J
         const lanc = [e], wezly = [J, r0.o], dl = [r0.L];
         let acc = r0.L, biez = r0.o, poprz = e, dPop = r0.d, skret = 0, ok = false;
@@ -710,13 +711,17 @@ function prostujRamiona(G) {
           const r = ramie(G, biez, nast.e);
           skret += Math.acos(ogr(r.d[0] * dPop[0] + r.d[1] * dPop[1], -1, 1));
           if (skret > Math.PI / 3) break;
-          lanc.push(nast.e); wezly.push(r.o); dl.push(r.L); acc += r.L; poprz = nast.e; biez = r.o; dPop = r.d;
+          lanc.push(nast.e); wezly.push(r.o); dl.push(r.L); acc = odJ(r.o); poprz = nast.e; biez = r.o; dPop = r.d;
           if (acc >= need) ok = true;
         }
         if (!ok) continue;
         // punkt na ostatniej krawędzi łańcucha w odległości `need` od J
         const ost = lanc.length - 1, od = wezly[ost], doW = wezly[ost + 1];
-        const A = G.wezly[od], B = G.wezly[doW], u = ogr((need - (acc - dl[ost])) / (dl[ost] || 1), 0, 1);
+        // punkt odcinka A–B, który leży `need` od J: A bliżej, B dalej. Co najmniej 2 m za A, bo bliższy graf skleja z A i ramię
+        // zostaje za krótkie o kilka centymetrów
+        const A = G.wezly[od], B = G.wezly[doW], ex = B.x - A.x, ey = B.y - A.y, ax = A.x - NJ.x, ay = A.y - NJ.y;
+        const qa = ex * ex + ey * ey || 1e-9, qb = ax * ex + ay * ey, cel = ost ? Math.max(need, Math.sqrt(ax * ax + ay * ay) + 2) : need, qc = ax * ax + ay * ay - cel * cel;
+        const u = ogr((-qb + Math.sqrt(Math.max(0, qb * qb - qa * qc))) / qa, 0, 1);
         const kOst = G.krawedzie[lanc[ost]];
         const Pn = G.rozbij(lanc[ost], kOst.a === od ? u : 1 - u, r2(A.x + (B.x - A.x) * u), r2(A.y + (B.y - A.y) * u), 'punkt');
         // krawędzie łańcucha do Pn (po podziale — kawałek przy `od`)
@@ -972,10 +977,11 @@ export function bezSamoprzeciec(pts) {
  * początku drogi cytadeli tylko na jego końcu (inaczej błąd); przecięcia z drogami to skrzyżowania. Po wstawieniu —
  * normalizacja (klasa początku cytadeli, zakręty). Zwraca { stan: { wezly, krawedzie }, blad?, ramka }.
  */
-export function polozDroge(stan, pts0, klasa, { dokladnie = false, z = null } = {}) {
+export function polozDroge(stan, pts0, klasa, { dokladnie = false, z = null, mosty = null } = {}) {
   if (!KLASY_BUDOWY.includes(klasa)) return { blad: `nieznana klasa drogi „${klasa}”` };
   // POZIOMY DRÓG (`z` = [z początku, z końca] [m]): osobna ścieżka; droga w gruncie bez poziomów w mieście — jak dotąd
-  if ((z && (z[0] !== 0 || z[1] !== 0)) || maPoziomy(stan)) return polozDrogeZ(stan, pts0, klasa, { dokladnie, z: z || [0, 0] });
+  // `mosty(pts, zs)` — prawdziwy teren: dokłada przęsła nad wodą (`mostyNadWoda` w `terenBudowy.js`)
+  if ((z && (z[0] !== 0 || z[1] !== 0)) || maPoziomy(stan) || mosty) return polozDrogeZ(stan, pts0, klasa, { dokladnie, z: z || [0, 0], mosty });
   let pts = pts0.filter((p, i) => i === 0 || Math.hypot(p[0] - pts0[i - 1][0], p[1] - pts0[i - 1][1]) > 0.5).map((p) => [r2(p[0]), r2(p[1])]);
   if (pts.length < 2) return { blad: 'za krótka droga' };
   // końce przyciągnięte do sieci (`dokladnie` — narzędzie już przyciągnęło: tylko dokładne trafienia)
@@ -1066,7 +1072,7 @@ export function dlugoscKikuta(klasy) {
  * (skończona) na skrzyżowaniu albo w środku drogi w gruncie dostaje płaski kikut (`dlugoscKikuta`); nachylenie ≤ limit
  * klasy (komunikat z najkrótszą długością); ronda tnie tylko droga w całości w gruncie. Zwraca jak `polozDroge`.
  */
-function polozDrogeZ(stan, pts0, klasa, { dokladnie = false, z }) {
+function polozDrogeZ(stan, pts0, klasa, { dokladnie = false, z, mosty = null }) {
   const [zA, zB] = z;
   let pts = pts0.filter((p, i) => i === 0 || Math.hypot(p[0] - pts0[i - 1][0], p[1] - pts0[i - 1][1]) > 0.5).map((p) => [r2(p[0]), r2(p[1])]);
   if (pts.length < 2) return { blad: 'za krótka droga' };
@@ -1143,7 +1149,8 @@ function polozDrogeZ(stan, pts0, klasa, { dokladnie = false, z }) {
   }
   // wysokości punktów: płasko na kikutach, liniowo między nimi
   L = dlugoscL(pts);
-  const zs = zLamanej(pts, zA, zB, s0, s1);
+  let zs = zLamanej(pts, zA, zB, s0, s1);
+  if (mosty) { const m = mosty(pts, zs); if (m.blad) return { blad: m.blad }; pts = m.pts; zs = m.zs; }
   G.wstawLamana(pts, klasa, { zs });
   if (G._bladPoziomu) return { blad: G._bladPoziomu };
   normalizujDrogi(G, stan.cytadela);

@@ -1,20 +1,3 @@
-// EFEKT PĘDU NA TORZE (moduł czysty): z migawki toru (`fiz.torStan`) liczy raz na klatkę jeden stan, z którego biorą kamera, obraz toru,
-// światła, pył i rozmycie. Wszystko narasta i gaśnie; nic nie zależy od liczby klatek na sekundę.
-//
-//   ped      0…1  sama prędkość: przy 30 km/s prawie nic, przy 60 ok. połowy, przy 90 pełnia
-//   ladunek  0…1  przed kopem: cewki ładują się falą, która biegnie przed okręt
-//   pchniecie 0…1 kop; hamulec 0…1 — mocne hamowanie magnetyczne
-//   kopWiek  [s] od początku ostatniego kopa: fala refrakcji i zapłon toru
-export const PRZELACZNIK_PEDU = Object.freeze({
-  id: 'pedToru', nazwa: 'Efekt pędu na torze', krotko: 'pęd toru',
-  opis: 'Tor szybkiego ruchu: ładowanie cewek przed kopem, szarpnięcie kamery, smugi pyłu wzdłuż szyn, światło na kadłubie i żar hamulców.',
-  opcje: Object.freeze([
-    Object.freeze({ wartosc: 'wylaczony', etykieta: 'wyłączony' }),
-    Object.freeze({ wartosc: 'umiarkowany', etykieta: 'umiarkowany' }),
-    Object.freeze({ wartosc: 'mocny', etykieta: 'mocny' })
-  ]),
-  domyslna: 'mocny', tryb: 'naZywo'
-});
 export const SILA_PEDU = Object.freeze({ wylaczony: 0, umiarkowany: .5, mocny: 1 });
 
 export const PED_TORU = Object.freeze({

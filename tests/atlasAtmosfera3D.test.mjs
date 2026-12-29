@@ -1,10 +1,11 @@
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { daneModelu } from './helpers/aiScena.mjs';
 import { rozstawPodpor } from '../src/okrety-szkielet/przyziemienie.js';
-import { podwozieAtlasa } from '../src/3d/okretySzkielet/podwozie3D.js';
-import { oplywAtlasa } from '../src/3d/okretySzkielet/oplyw3D.js';
+import { podwozieOkretu } from '../src/3d/okretySzkielet/podwozie3D.js';
+import { oplywOkretu } from '../src/3d/okretySzkielet/oplyw3D.js';
 import { podmuch } from '../src/3d/okretySzkielet/podmuch3D.js';
 import { DyszeOkretu } from '../src/3d/okretySzkielet/dysze3D.js';
 import { naciskDysz } from '../src/gra/planeta21/strugi.js';
@@ -211,18 +212,18 @@ test('ślad po wodowaniu jest przy burtach także bez czynnych silników', () =>
   assert.equal(p.trafienia[2].w,0);
 });
 
-test('cztery stopy pokrywają się z końcami goleni z fizyki, obie klapy wychylają się w dół', () => {
+test('cztery stopy pokrywają się z końcami goleni z fizyki', () => {
   const core=rdzen(), r=rozstawPodpor(atlas.obrys,new Float64Array(12));
   const okrety={envMapNowy:new THREE.Texture(),obrotOtoczenia:new THREE.Euler()};
-  const ustaw=podwozieAtlasa(core,core.scene,okrety,r);
-  const a={klapy:1,podwozie:1,noga0:0,noga1:12,noga2:26,noga3:83};
+  const {ustaw,material}=podwozieOkretu(core,core.scene,okrety,r);
+  const a={podwozie:1,noga0:0,noga1:12,noga2:26,noga3:83};
   ustaw(a);
-  const m=new THREE.Matrix4(), [skrzydla,klapy,nogi,stopy]=core.scene.children;
-  assert.equal(core.zgloszone.size,4);
-  assert.equal(skrzydla.material.envMap,okrety.envMapNowy,'to samo niebo co płyty');
-  assert.equal(skrzydla.material.envMapRotation,okrety.obrotOtoczenia,'łuna idzie za Słońcem');
+  const m=new THREE.Matrix4(), [nogi,stopy]=core.scene.children;
+  assert.equal(core.zgloszone.size,2);
+  assert.equal(material.envMap,okrety.envMapNowy,'to samo niebo co płyty');
+  assert.equal(material.envMapRotation,okrety.obrotOtoczenia,'łuna idzie za Słońcem');
   for(const o of core.scene.children) {
-    assert.ok(o.visible && o.material===skrzydla.material && core.zgloszone.has(o));
+    assert.ok(o.visible && o.material===material && core.zgloszone.has(o));
     assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
   }
   for(let i=0;i<4;i++) {
@@ -233,12 +234,7 @@ test('cztery stopy pokrywają się z końcami goleni z fizyki, obie klapy wychyl
     nogi.getMatrixAt(i,m);
     assert.equal(m.elements[14],v.z);
   }
-  for(let i=0;i<2;i++) {
-    klapy.getMatrixAt(i,m);
-    assert.ok(m.determinant()>0);
-    assert.ok(new THREE.Vector3(-100,0,0).applyMatrix4(m).z< -90);
-  }
-  ustaw({klapy:0,podwozie:0});
+  ustaw({podwozie:0});
   assert.ok(core.scene.children.every(o=>!o.visible));
 });
 
@@ -268,7 +264,7 @@ test('smugi i podmuch budują grafy w rozgrzewce i znikają w próżni', () => {
   const core=rdzen(), d=dysze(), p=naciskDysz(k,woda), s={ nad:300, predkosc:4500,
     zar:0.91, mach:11, q:7100, rho:0.001, elektrony:1e19, przeplywX:-1, przeplywY:0,
     przeplywZ:0, klapy:0, odstepFali:4, nosna:3, alfa:0.02 };
-  const gaz=oplywAtlasa(core,core.scene,atlas);
+  const gaz=oplywOkretu(core,core.scene,atlas);
   const pyl=podmuch(core,p);
   gaz(s,0.2,0.9);
   p.ustaw(s,d,lokalna,u,0);

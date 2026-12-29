@@ -1,5 +1,6 @@
 // Światło wybuchów i strzałów na powierzchni planet: wspólny wzór z ringiem (`src/3d/swiatloWalki.js`), droga przez wierzchołek, cień wzgórz
 // (`dema/planeta-seamless/cienWzgorz.js`) i przełącznik „dawne”. Kod kart liczy się w Node (`helpers/wgslNaJs.mjs`), bez GPU.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

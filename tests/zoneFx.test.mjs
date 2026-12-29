@@ -4,6 +4,7 @@
 // (bez GPU; bez pow, bez operacji biegunowych), uniformy skończone przy skrajnych wejściach, ekran ładowania na
 // atrapie kanwy 2D, strażnik szwu (bez window, DOM, Math.random i importów gry).
 // node --test tests/zoneFx.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';

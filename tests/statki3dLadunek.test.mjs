@@ -1,6 +1,7 @@
 // Demo statków 3D — ŁADUNEK RUDY we frachtowcu (`dema/statki-3d/ladunek/`): zapas z kontenerów, wysyp przy śmierci,
 // ranie i odłamie, bilans ziaren (zapas + lecące + usunięte = stan początkowy), budżet puli, odbicia ziaren od kadłubów,
 // kształt bryłki z huty i WGSL obrazu. Moduły czyste w Node (bez GPU, bez czasu ściany).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

@@ -63,6 +63,11 @@ export const RAKIETY = Object.freeze({
     dym: Object.freeze({ w0: 5, w1: 24, zycie: 5, gestosc: 0.5 })
   }),
   // Groty plazmy Terra Novy: `dlugosc` i `promien` samego grotu, `plomien` to jego warkocz, `dym` to ślad zjonizowanego gazu.
+  tn_fulmen_s: Object.freeze({
+    rodzaj: 'plazma', dlugosc: 8, promien: 0.95,
+    plomien: Object.freeze({ dl: 22, szer: 3.5, jasn: 10 }),
+    dym: Object.freeze({ w0: 0.9, w1: 3.1, zycie: 1.5, gestosc: 0.29 })
+  }),
   tn_fulmen: Object.freeze({
     rodzaj: 'plazma', dlugosc: 13, promien: 1.5,
     plomien: Object.freeze({ dl: 34, szer: 5.4, jasn: 11 }),

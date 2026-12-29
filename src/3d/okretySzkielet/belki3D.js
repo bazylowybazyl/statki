@@ -44,12 +44,13 @@ export function teksturaWezlow(n) {
  * `tekWezlow` w `material.uniforms` rysowanej partii), drgania z węzłów wspólnych (`uniformyDrganObiektu`); partia okrętu
  * dostaje kopię materiału (`clone()` — ten sam program) z własnymi wartościami. `tex` podana — dawny materiał na okręt.
  */
-export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWyglad = false } = {}) {
+export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWyglad = false, slady = null } = {}) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'statkiSzkielet/belki (bryły)';
   const A = attribute('iBelka', 'vec4');      // od, do, długość spoczynkowa, pół grubości
-  const S = attribute('iStan', 'vec2');       // zerwana (0 / 1), klasa
+  const S = attribute('iStan', 'vec2');       // 0 cała, 1 zerwana (kikut), 2 przecięta wiązką (bez kikuta: koniec w ścianie), klasa
   const vN = varyingProperty('vec3', 'vBkN'), vK = varyingProperty('float', 'vBkK');
+  const punkt = slady && varyingProperty('vec3', 'vBkP');
   const ia = int(A.x), ib = int(A.y);
   const ladunek = (i) => (tex ? textureLoad(tex, ivec2(i.mod(SZER), i.div(SZER)))
     : teksturaObiektu('tekWezlow', ZASTEPCZA(), ivec2(i.mod(SZER), i.div(SZER))).setSampler(false));
@@ -64,11 +65,12 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
     const s1 = normalize(cross(ax, up)).toVar();
     const s2 = cross(ax, s1).toVar();
     // cała belka: połowa od tego końca do środka; zerwana: kikut
-    const L = select(S.x.greaterThan(0.5), min(A.z.mul(STROJ_BELEK_3D.kikut), len.mul(STROJ_BELEK_3D.kikut)), len.mul(0.5)).toVar();
+    const L = select(S.x.greaterThan(1.5), float(0.0), select(S.x.greaterThan(0.5), min(A.z.mul(STROJ_BELEK_3D.kikut), len.mul(STROJ_BELEK_3D.kikut)), len.mul(0.5))).toVar();
     const g = positionGeometry, n = normalGeometry, w = A.w.mul(2.0);
     const p = pa.xyz.add(ax.mul(g.x.mul(L))).add(s1.mul(g.y.mul(w))).add(s2.mul(g.z.mul(w))).toVar();
     vN.assign(ax.mul(n.x).add(s1.mul(n.y)).add(s2.mul(n.z)));
     vK.assign(S.y);
+    if (punkt) punkt.assign(p);
     // węzeł zniszczony (w = 0) — pół belki zwinięte do punktu (trójkąty zdegenerowane)
     const wynik = select(pa.w.mul(pb.w).greaterThan(0.5), p, pa.xyz);
     // w = 2 — węzeł odciętej części: bez ugięcia sprężystości kadłuba (ugięcie tylko ciała głównego)
@@ -85,7 +87,8 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
     // ciemne jak wręgi modelu (Lambert + otoczenie); GRA: Słońce × cień planet i ringu, reszta ze źródeł (walka, ring, planeta) — `swiatloKadluba.js`
     if (!nowyWyglad) return vec4(base.mul(lam.mul(1.5).add(0.35)), 1.0);
     const sw = swiatloBelek(nw, Core3D.fx?.grid ?? null);
-    return vec4(base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie)), 1.0);
+    const kolor = base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie));
+    return vec4(slady ? slady.naBelce(kolor, punkt) : kolor, 1.0);
   })();
   m.side = THREE.FrontSide;
   if (tex) m._wezly = [la, lb];   // węzły tekstury (dawny materiał na okręt: podmiana wartości — ten sam graf)
@@ -126,6 +129,7 @@ export class BelkiBryly {
     this.kol = new Int32Array(2 * m);              // połówka → miejsce w liście zwartej (−1 — nie rysowana)
     // niewidoczne stężenia obiektów (rzadki szkielet, `sz.niewid`) nigdy nie trafiają na listę
     this.niewid = sz.niewid || null;
+    this.schowane = null;                           // `ustawSchowane`
     let nk = 0;
     for (let p = 0; p < 2 * m; p++) {
       if (this.niewid && this.niewid[p >> 1]) { this.kol[p] = -1; continue; }
@@ -169,20 +173,29 @@ export class BelkiBryly {
    * Wynik liczenia widoczności (`WidocznoscBelek`): lista zwarta = połówki widoczne (w kolejności połówek), dalej tylko
    * dopisywanie. Wołane raz, gdy worker odda wynik.
    */
-  ustawWidocznosc(wid) {
-    this.wid = wid;
+  ustawWidocznosc(wid) { this.wid = wid; this._ulozListe(wid.wid); wid.nowe.length = 0; }
+  /**
+   * Połówki, których obraz nie rysuje, choć widać do nich wolną drogę: belki w miejscu dawnego silnika, zasłaniane dotąd przez jego
+   * wnętrze (`gondola/silnikiGry.js`). `maska` — Uint8Array na połówki albo null. Lista układa się od nowa.
+   */
+  ustawSchowane(maska) {
+    if (this.schowane === maska) return;
+    this.schowane = maska;
+    if (this.daneWid) this.resetWidocznosci(); else this._ulozListe(null);
+  }
+  _pomin(p) { return !!((this.niewid && this.niewid[p >> 1]) || (this.schowane && this.schowane[p])); }
+  _ulozListe(widoczne) {
     const m2 = this.kol.length, B = this._B, St = this._St, cb = this.atrBelka.array, cs = this.atrStan.array;
     this.kol.fill(-1);
     let n = 0;
-    const nw = this.niewid;
     for (let p = 0; p < m2; p++) {
-      if (!wid.wid[p] || (nw && nw[p >> 1])) continue;
+      if ((widoczne && !widoczne[p]) || this._pomin(p)) continue;
       this.kol[p] = n;
       for (let q = 0; q < 4; q++) cb[n * 4 + q] = B[p * 4 + q];
       cs[n * 2] = St[p * 2]; cs[n * 2 + 1] = St[p * 2 + 1];
       n++;
     }
-    this.nKol = n; wid.nowe.length = 0;
+    this.nKol = n;
     this.geo.instanceCount = n;
     this.trojkaty = n * 12;
     for (const a of [this.atrBelka, this.atrStan]) { a.clearUpdateRanges(); a.needsUpdate = true; }
@@ -196,7 +209,7 @@ export class BelkiBryly {
     if (!wid || !wid.nowe.length) return;
     const B = this._B, St = this._St, cb = this.atrBelka.array, cs = this.atrStan.array, lo = this.nKol;
     for (const p of wid.nowe) {
-      if (this.kol[p] >= 0 || (this.niewid && this.niewid[p >> 1])) continue;
+      if (this.kol[p] >= 0 || this._pomin(p)) continue;
       const n = this.nKol++;
       this.kol[p] = n;
       for (let q = 0; q < 4; q++) cb[n * 4 + q] = B[p * 4 + q];
@@ -215,11 +228,11 @@ export class BelkiBryly {
    * Stan belek (1 — zerwana) → atrybut instancji (wysyłka tylko przy zmianie). Z widocznością: najpierw przegląd
    * widoczności (zerwane, odsłonięte, odjechane węzły — `aktualizujWidocznosc`), potem stan zwartych połówek.
    */
-  ustawStan(zerw) {
+  ustawStan(zerw, rzaz = null) {
     const St = this._St, cs = this.atrStan.array, Z = this._zerw, kol = this.kol;
     let lo = Infinity, hi = -1;
     for (let e = 0; e < Z.length; e++) {
-      const z = zerw[e] ? 1 : 0;
+      const z = zerw[e] ? (rzaz && rzaz[e] ? 2 : 1) : 0;
       if (z === Z[e]) continue;
       Z[e] = z; St[e * 4] = z; St[e * 4 + 2] = z;
       for (let h = 0; h < 2; h++) {

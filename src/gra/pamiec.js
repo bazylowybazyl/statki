@@ -44,6 +44,12 @@ export function oddajNieruchome(renderer, korzen, wyslij = false) {
 /** Co ile klatek przegląd w grze i klatka pierwszego. */
 const RYTM = 600, PIERWSZY = 240;
 
+/**
+ * Śmieci z ładowania to ok. 1,75 GB tablic. V8 sprząta je, gdy przybywa nowych, a gra od three r188 prawie ich nie robi: strona trzymała je kilka minut.
+ * Pomiar pamięci przeglądarki zaczyna się od sprzątania (w tle, do 20 s), więc strona oddaje je od razu. Wymaga izolacji strony (COOP / COEP — serwer i Electron ją dają).
+ */
+const sprzatnijPoWczytaniu = () => { try { performance.measureUserAgentSpecificMemory?.().catch(() => {}); } catch { /* strona bez izolacji: sprzątnie V8 */ } };
+
 /** Pamięć gry: `poWczytaniu()` pod kurtyną, po rozgrzewce, potem `klatka()` raz na klatkę. */
 export function utworzPamiec(ctx) {
   const { Core3D } = ctx, stan = { siatkiMB: 0, modulyMB: 0, ms: 0 }; let n = 0;
@@ -56,7 +62,7 @@ export function utworzPamiec(ctx) {
     /** Oddane megabajty według właścicieli (`window.__gra.pamiec`). */
     stan: () => ({ ...stan, okretyMB: ctx.okr3d?.stat.oddaneMB ?? 0, teksturyMB: stanKopiiCpu.oddaneBajty / 1e6 }),
     poWczytaniu() { const t0 = performance.now(); ctx.okr3d?.poWczytaniu?.(); przejdz(true); stan.ms = Math.round(performance.now() - t0); },
-    klatka() { if (++n % RYTM === PIERWSZY) przejdz(false); }
+    klatka() { if (++n % RYTM === PIERWSZY) przejdz(false); if (n === PIERWSZY) sprzatnijPoWczytaniu(); }
   };
   if (ctx.hak) ctx.hak.pamiec = P;
   return P;

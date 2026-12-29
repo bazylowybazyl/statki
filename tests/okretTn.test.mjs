@@ -1,4 +1,5 @@
 // Supercapital Terra Novy: własne wieże z Blendera (`scripts/blender/supercapital_tn/wieze_gry.py`), gniazda i dysze z eksportu płyt.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -147,6 +148,42 @@ test('dysze TN: manewrowe na poszyciu, cztery strugi główne wewnątrz dzwonów
   }
 });
 
+test('Velox: kolejne torpedy startują z czterech portów na dziobie', dane, async () => {
+  const sc = await scenaAi('fregata-tn'), g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+  assert.equal(sc.lot.spec.flightClass, 'frigate');
+  g.ustawPoze(0, 0, 0, 0);
+  W.ogien(g.id, 3, true, { punkt: [3000, 0, 0] });
+  const porty = [];
+  for (let n = 0; n < 5; n++) {
+    T.przel.fill(0);
+    W.krok();
+    for (let j = 0; j < W.nStrzalow; j++) {
+      const b = j * ZD_STRZAL, S = W.strzaly;
+      if (ID_BRONI[S[b + 9]] !== 'tn_fulmen_t') continue;
+      assert.deepEqual(Array.from(S.slice(b + 3, b + 6)), [1, 0, 0]);
+      porty.push([S[b + 14], ...S.slice(b, b + 3).map(v => Math.round(v * 100) / 100)]);
+    }
+  }
+  assert.deepEqual(porty, [[0, 59.7, -2.15, -5.4], [1, 59.7, 2.15, -5.4], [2, 59.7, -2.15, 0.4], [3, 59.7, 2.15, 0.4], [0, 59.7, -2.15, -5.4]]);
+});
+
+test('eskorta Aquili: strugi w dzwonach silników i spoczynkowy kierunek kul rufowych', dane, async () => {
+  const dysze = d => new DyszeOkretu({ d, stan: { M: d.M, poza: null, stan: new Uint8Array(d.M.n) } }, DYSZE_MODELI[d.klucz], { struga: 1, blysk: 0 });
+  const plazma = dysze(await daneModelu(klucz)).paletaMain;
+  for (const [k, liczba, rufowa] of [['pancernik-tn', 3, 'tnGlowna'], ['niszczyciel-tn', 2, null], ['fregata-tn', 1, 'tnBateria']]) {
+    const d = await daneModelu(k), dy = dysze(d);
+    assert.equal(dy.paletaMain, plazma, k);
+    assert.equal(new Set(dy.glowne.map(g => g.plyta)).size, liczba, k);
+    for (const g of dy.glowne) {
+      const e = d.pj.obiekty[g.plyta];
+      assert.match(e.nazwa, /^czesc__silnik-/);
+      assert.ok(g.p.every((v, i) => v + d.com[i] > e.pudlo.min[i] && v + d.com[i] < e.pudlo.max[i]), e.nazwa);
+    }
+    const tyl = wiezeModelu(d).filter(w => w.yaw0 === Math.PI);
+    assert.deepEqual(tyl.map(w => w.rodzina), rufowa ? [rufowa] : [], k);
+  }
+});
+
 /** Odległość wzdłuż promienia p + t·k do najbliższego trójkąta płyt (rama P0) i jego normalna; brak — Infinity. */
 function promien(d, p, k, maks) {
   const { pos, tri } = d.glb.trafienia, e = [0, 0, 0], f = [0, 0, 0], s = [0, 0, 0];
@@ -168,7 +205,7 @@ function promien(d, p, k, maks) {
 }
 
 // Augusta i „Olimp” Marsa mają te same dysze trzy razy większe, więc miary odległości rosną z nimi (`sk`).
-for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3], ['olimp-mars', 3]]) test(`dysze skośne (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
+for (const [okret, sk] of [[klucz, 1], ['augusta-tn', 3], ['olimp-mars', 3], ['pancernik-tn', 0.42], ['niszczyciel-tn', 0.2], ['fregata-tn', 0.1]]) test(`dysze skośne (${okret}): obudowa płasko na blasze, struga omija kadłub i lufy, pary symetryczne`, dane, async () => {
   const d = await daneModelu(okret), D = DYSZE_MODELI[okret], wieze = wiezeModelu(d).filter((w) => !w.wyrzutnia);
   const dy = new DyszeOkretu({ d, stan: { M: d.M, poza: null, stan: new Uint8Array(d.M.n) } }, D);
   const tabela = [...D.pion, ...D.bok];

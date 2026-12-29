@@ -11,7 +11,7 @@ import { SWIATLO_KADLUBA } from '../../3d/okretySzkielet/swiatloKadluba.js';
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { PLANETY_LOTU } from './planetyLotu.js';
-import { czesciPrzyAtlasie } from './efekty.js';
+import { czesciPrzyOkrecie } from './efekty.js';
 
 const NIC = { ustaw() {}, wyczysc() {}, zgas() {}, klatka() {}, okret() {}, zKroku() {}, ustawWariant() {}, reset() {} };
 const gladko = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
@@ -61,7 +61,7 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
   const opis = obraz.dodajPlanete(k.id, { profil: pole.profil, R: k.R * 0.001, cialo: globus.cialo, przeplyw: PRZEPLYWY[pole.profil.przeplyw] });
   // Przy starcie w chmurach albo pod przejściem kula jest schowana, więc klatki ładowania jej nie kompilują.
   core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh], ortho: false, phase: 'loading' });
-  const przy = okrety.fiz.modele?.atlas ? czesciPrzyAtlasie(core, okrety, k, wspolne) : null;
+  const przy = okrety.fiz.gracz || okrety.fiz.modele?.atlas ? czesciPrzyOkrecie(core, okrety, k, wspolne) : null;
 
   const oko = core.cameraPersp, obrot = new Matrix4(), bazaQ = new Quaternion(), s = new Vector3();
   const sun = new Vector3(), doSlonca = new Vector3(), poz = new Vector3();
@@ -96,14 +96,7 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
     if (widac && lot && mgla) przygasSlonce(mgla.ustaw(opis.profil, lot.h * 0.001, c.dot(doSlonca))); else przygasSlonce(null);
     if (widac) core.markPlanetLayersActive(true, false);
     if (przy) {
-      const jest = !!(lot && gracz?.d.klucz === 'atlas' && gracz.partie.grupa.visible && !lot.rozbity);
-      przy.przyKadlubie.visible = jest;
-      if (jest) {
-        przy.przyKadlubie.matrix.copy(gracz.partie.grupa.matrix);
-        przy.przyKadlubie.matrixWorldNeedsUpdate = true;
-        przy.podwozie(lot);
-        przy.gaz?.(lot, czasLotu, c.dot(doSlonca));
-      }
+      przy.klatka(lot, gracz, czasLotu, c.dot(doSlonca));
     }
   }
   return { k, pole, ustaw, gotowy: () => gotowy, slad: null, plusk: null, woda: { ...NIC }, osrodek: null, wyrzut: null, zOsrodka() {}, bezOsrodka() {}, obloczki() {},

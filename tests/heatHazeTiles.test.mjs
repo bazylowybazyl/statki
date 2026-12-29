@@ -3,6 +3,7 @@
 // co shader: stożek dyszy, koło izotropowe), leży w kaflu z bitem tego źródła; WGSL postu czyta maskę przed pętlą;
 // Core3D buduje maski i wysyła zakres kafli.
 // node --test tests/heatHazeTiles.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -4,6 +4,7 @@
 // wierzchołków, 12 buforów uniformów), układ siatki (sąsiedzi symetryczni, kierunki jak dirs).
 // Obraz i zachowanie w grze: scripts/webgpu/tarcze-gra.mjs (prawdziwe GPU).
 // node --test tests/shieldPool.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,6 @@
 // Światło odbite w materiałach miasta ringu 21 (domy TN2, duże budynki, drzewa, dalekie bryły, nawierzchnia, jezdnie, pojazdy,
 // piesi, rabaty) bez karty: WGSL z budowy three i rysunek na atrapie urządzenia. Same odczyty i kernele: `ring21OdbiciaKernele.test.mjs`.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

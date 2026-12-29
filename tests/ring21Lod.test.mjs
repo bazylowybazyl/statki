@@ -1,4 +1,5 @@
 // Ring Terra Novy nad Planetą 21: poziomy szczegółowości domów — progi z wielkości na ekranie i pary przenikania (bez GPU).
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

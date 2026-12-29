@@ -1,3 +1,4 @@
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -201,7 +202,7 @@ test('Gra: strzał, lot i trafienie Yamato przez WeaponFx, a pocisk rozbity o po
     const id = 'special_yamato_cannon', nr = ID_BRONI.indexOf(id);
     const okret = { id: 7, model: { ramaM: { R: [0, -1, 0, 1, 0, 0, 0, 0, 1] }, bodies: [{ vel: { x: 0, y: 60, z: 5 } }] } };
     const O = Object.assign(Object.create(ObrazWalki.prototype), {
-      ctx: { u: { X: 0, Y: 0 }, fiz: { okrety: [okret], walka: null } }, dziala: d, _okId: new Map(), _ostZd: null,
+      ctx: { u: { X: 0, Y: 0 }, fiz: { okrety: [okret], walka: null }, okr3d: { poId: new Map() } }, dziala: d, _okId: new Map(), _ostZd: null,
       _g2: [0, 0], _v2: [0, 0], _n2: [0, 0], _b: {}, _hit: {}, stat: { trafieniaPol: 0 }
     });
     const Z = new Float64Array(2 * ZD_TARCZA);

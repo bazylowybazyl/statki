@@ -8,6 +8,7 @@
 // Własny WebGPURenderer (jak dema/planety-webgpu.js): materiały planet tła nie czytają maski słońca (uSunShadowRecv 0).
 // Post jak w grze: bloom gry (BloomGry) → ACES gry → sRGB.
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, uniform, vec3, vec4 } from 'three/tsl';
 import { BloomGry } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -33,7 +34,7 @@ const canvas = $('gpu');
 const over = $('over');
 const octx = over.getContext('2d');
 // trackTimestamp — czas GPU wypieku ze znaczników czasu (?gpu=0 — bez)
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, trackTimestamp: params.get('gpu') !== '0' });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, znacznikiCzasu: params.get('gpu') !== '0' });
 const DPR = Math.max(0.5, Math.min(2, Number(params.get('dpr')) || window.devicePixelRatio || 1));
 renderer.setPixelRatio(DPR);
 renderer.setSize(innerWidth, innerHeight, false);

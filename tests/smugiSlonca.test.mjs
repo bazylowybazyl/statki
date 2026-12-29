@@ -3,6 +3,7 @@
 // w grze, wpięcie w Core3D (kernele w passie compute bloomu, rozgrzewka, gaszenie co render) i przypadek „bez flagi nic
 // się nie zmienia” (bez jednego świata nie ma blasku ani smug — „uber” bez gałęzi, bez kerneli i tekstur).
 // node --test tests/smugiSlonca.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ROZMYCIE, katTeksela, uKierunku, r
 const { createSkySphereMeshMaterial, createSkySphereUniforms } = await import('../src/3d/skySphere.tsl.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
-const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
+const { modulSlonca } = await import('../src/gra/slonce/modul.js');
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -146,15 +147,10 @@ test('„uber” z blaskiem i smugami: odczyt tekstury smug w gałęzi, bez pow(
   assert.equal((bez.match(/texture_2d<f32>/g) || []).length < (smugi.match(/texture_2d<f32>/g) || []).length, true);
 });
 
-test('przełącznik w grze „Smugi Słońca”: na żywo, trzy poziomy, domyślny w opcjach; hak narzędzi', () => {
-  const w = WPISY_PRZELACZNIKOW_SLONCA.find((q) => q.id === 'slonceSmugi');
-  assert.ok(w); assert.equal(w.tryb, 'naZywo');
-  assert.deepEqual(w.opcje.map((o) => o.wartosc), ['wylaczone', 'subtelne', 'mocne']);
-  assert.ok(w.opcje.some((o) => o.wartosc === w.domyslna));
-  w.przyZmianie('subtelne'); assert.equal(W.SLONCE_STAN.smugi, 'subtelne');
-  w.przyZmianie('wylaczone'); assert.equal(W.SLONCE_STAN.smugi, 'wylaczone');
-  W.ustawSlonce(W.SLONCE_DOMYSLNE);
-  assert.match(read('src/gra/slonce/modul.js'), /smugi: 'slonceSmugi'/);
+test('gra włącza mocne smugi po uruchomieniu', () => {
+  W.ustawSlonce({smugi: 'wylaczone'});
+  modulSlonca.start();
+  assert.equal(W.SLONCE_STAN.smugi, 'mocne');
 });
 
 test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute bloomu, gaszone co render, rozgrzane', () => {
@@ -294,8 +290,8 @@ test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 
   try {
     wyj = execFileSync(process.execPath, [fileURLToPath(new URL('./helpers/nieboWgsl.mjs', import.meta.url)), repo], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop();
   } catch (e) { assert.fail(`pomocnik skrótu WGSL nieba padł:\n${e.stderr || e.message}`); }
-  // wzorzec: ten sam pomocnik na eksporcie main 68c6abe8 (przed znacznikiem pustki) — 2026-12-15
-  assert.equal(wyj, '42ff859c1ecbda7c72c2c91587a3566f8458a8b82e8d223423f88fc4d17a8282 13955');
+  // wzorzec: ten sam pomocnik na eksporcie main 68c6abe8 (przed znacznikiem pustki) — 2026-12-15; z three r188 policzony od nowa 2026-12-29 (ten sam graf, inny zapis)
+  assert.equal(wyj, 'cb27308a8299819a20dbe73a9de2ce134170fc2b1e7ff6a902758afc6a59ddad 13986');
 });
 
 test('CZYSTY WIDOK PRZY MAŁEJ TARCZY (przegląd rundy 5): brzeg tarczy zmieszany z niebem w skali nieba — T = 1 dokładnie dla 1,7 / 3 / 6 / 18 px', () => {

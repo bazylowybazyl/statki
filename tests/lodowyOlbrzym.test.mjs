@@ -1,4 +1,5 @@
 // Lodowe olbrzymy (src/3d/lodowyOlbrzym*.js) i Neptun: wiatr, pasy, wiry, tempo z odległości, WGSL w Node, dane wspólne z generatorem.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

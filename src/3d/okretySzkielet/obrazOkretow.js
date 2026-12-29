@@ -38,22 +38,31 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import { dlugoscNaEkranie } from './lod.js';
 import { BelkiBryly, materialBelek } from './belki3D.js';
 import { DyszeObraz, DyszeOkretu, wylotyModelu } from './dysze3D.js';
+import { OslonySilnikow } from './rewers3D.js';
+import { barwyModelu } from './brylyMechanizacji.js';
+import { SilnikiGry } from './gondola/silnikiGry.js';
 import { wartosciDrgan, ustawDrgania } from './drganiaTSL.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { IskryObraz, ISKRA_FLOAT } from './iskry.js';
 import { teksturaOtoczenia, teksturaOtoczeniaKosmos, OTOCZENIE_OKRETOW, OTOCZENIE_KOSMOS } from './otoczenie.js';
 import { SWIATLO_KADLUBA } from './swiatloKadluba.js';
+import { RanyCiecia, rozgrzejRany } from './ranyCiecia.js';
+import { ZD_RZAZU } from '../../okrety-szkielet/walka/rzaz.js';
 import { zarejestrujSwiatlaWlasne } from './swiatlaWlasne.js';
+import { WyrwyOkretu } from './swiatloWyrw.js';
+import { SwiatloWyrw } from './swiatloWyrw3D.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
 import { prng, DT } from '../../okrety-szkielet/stale.js';
 import { DYSZE_MODELI, MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { LUF_NA_WIEZE } from '../../okrety-szkielet/walka/bronie.js';
+import { ZD_DZIURY } from '../../okrety-szkielet/walka/lamanie.js';
 import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
 import { oddajPartie } from '../../okrety-szkielet/obraz/glb.js';
 
 const _rzut = new THREE.Vector3();
+const _iskraRany = [0, 0, 0];
 /** Iskry: budżet na krok fizyki (wspólny dla styku, zerwanych belek i płyt) — jak demo (zgłoszenie 12-09 „biała plama”). */
 export const ISKRY_GRY = Object.freeze({ naKrok: 36, stykuNaKrok: 18, max: 12288 });
 /** Początek pierścienia iskier za graczem (dług FLOAT32 — krok 2): przeskok, gdy gracz dalej niż `odjazd` [j.]. */
@@ -88,11 +97,13 @@ export class ObrazOkretu {
   }
   /** Podpięcie okrętu fizyki (lustra): stan płyt pisze od teraz do buforów GPU tego obrazu. */
   podepnij(okret) {
+    this.partie.slady?.reset(); this.rany?.reset();
     this.lodWiez.fill(-1);
     this.ostatniStrzal?.fill(-1e9);
     this.okret = okret;
     this.partie.autoLod = -1;
     if (!okret) { this.partie.grupa.visible = false; return; }
+    if (this.partie.slady) this.partie.slady.swiatlo = new WyrwyOkretu(okret);
     this.partie.grupa.visible = true;
     // tablice stanu płyt lustra → widoki puli GPU (migawka pisze wprost do nich)
     if (okret.stan.poza !== this.partie.poza) { this.partie.poza.set(okret.stan.poza); okret.stan.poza = this.partie.poza; }
@@ -133,7 +144,9 @@ export class ObrazOkretu {
     ok.stan.wezBrud();
     this._wyslaneLot = 0;
     const B = this.brylyDla(ok);
-    if (ok.brylyBrudne) { B.ustawWezly(ok.X, ok.czescWezla); B.aktualizujWidocznosc(ok); B.ustawStan(ok.zerw); ok.brylyBrudne = false; }
+    const ruch = ok.brylyBrudne;
+    if (ok.brylyBrudne) { B.ustawWezly(ok.X, ok.czescWezla); B.aktualizujWidocznosc(ok); B.ustawStan(ok.zerw, this.rany?.belki); ok.brylyBrudne = false; }
+    this.rany?.klatka(ok, ruch);
     const q = this.drg.q.value;
     const zapas = (Math.abs(q.x) + Math.abs(q.y)) * (2 / 3) + 2 * Math.abs(q.z) * this.drg.r.value;
     B.geo.boundingSphere.radius = B.promien + zapas + 1;
@@ -144,6 +157,7 @@ export class ObrazOkretu {
     let B = this.bryly.get(ok.sz);
     if (!B) {
       B = new BelkiBryly(ok.sz, this.matBelek, this.drg);
+      B.material.uniforms.slady = this.partie.u.slady;
       B.siatka.visible = false;
       B.siatka.castShadow = false;
       // widoczność spod płyt — w tle (worker powłoki); do wyniku wszystkie połówki
@@ -159,8 +173,21 @@ export class ObrazOkretu {
     }
     return B;
   }
+  /** Belki pod klapami dołączają do rysunku: przez otwarty pancerz widać szkielet. Raz na okręt (reguła tylko dokłada). */
+  odslonPodKlapami(klapy) {
+    const B = this.okret && this.brylyDla(this.okret);
+    if (!B?.wid || B.podKlapami === B.wid) return;
+    B.podKlapami = B.wid;
+    for (const k of klapy) { B.wid.odpadl(k.o); for (const i of k.z) B.wid.odpadl(i); }
+    B._dopisz();
+  }
+  /** Nowe cięcie gorącą wiązką (rekord `ZD_RZAZU` od pozycji i). */
+  ciecie(D, i) {
+    if (this.partie.slady && this.okret) (this.rany ||= new RanyCiecia(this.partie, this.partie.z)).rekord(this.okret, D, i);
+  }
   /** Okręt usunięty: zakres puli płyt, partie belek. */
   zwolnij() {
+    this.rany?.zwolnij();
     this.partie.zwolnij();
     for (const B of this.bryly.values()) B.zwolnij();
     this.bryly.clear();
@@ -188,7 +215,7 @@ export class SwiatOkretow3D {
     this.liczWidocznosc = opcje.liczWidocznosc || null;
     // graf raz: pule płyt z materiałem bazowym, materiał bazowy belek (tekstura węzłów i drgania per obiekt)
     this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy, nowyWyglad: this.nowyWyglad, slonce: this.kierunekSlonca });
-    this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg, { nowyWyglad: this.nowyWyglad });
+    this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg, { nowyWyglad: this.nowyWyglad, slady: this.zasoby.slady });
     // widoczność belek spod płyt — raz na szkielet (wynik workera wspólny dla okrętów tego modelu)
     this._widocznosc = new Map();
     /** Słuchacze przełącznika wyglądu kadłuba (wieże — `src/gra/walka/efekty.js`). */
@@ -197,8 +224,12 @@ export class SwiatOkretow3D {
     this.trybLod = -1;
     this.poId = new Map();
     this.fiz = null;
-    this.dysze = new DyszeObraz(64, this);
+    this.dysze = new DyszeObraz(176, this);  // 84 na dysze i wieniec ciągu wstecznego gracza (superkapitał: 12 silników po 6 strug)
+    this.oslony = null;
+    this.oslonyModeli = new Map();
     this.dyszeGracza = null;
+    /** Silniki jako mechanizmy (Aquila, Olimp); dema okrętów zostają przy dawnych. */
+    this.silniki = this.nowyWyglad && opcje.gondole === true ? new SilnikiGry(this) : null;
     this.iskry = new IskryObraz({ max: ISKRY_GRY.max, ziarno: 0x1f2e3d });
     this.iskry.siatka.castShadow = false;
     this.grupa.add(...this.dysze.siatki, this.iskry.siatka);
@@ -217,6 +248,8 @@ export class SwiatOkretow3D {
     // światła własne okrętów w cieniu ciał (krok `Core3D.fx` — siatka świateł; `swiatlaWlasne.js`)
     this._krokSwiatel = this.nowyWyglad ? zarejestrujSwiatlaWlasne(this) : null;
     if (this.nowyWyglad) {
+      this.swiatloWyrw = new SwiatloWyrw();
+      this.swiatloWyrw.podepnij(Core3D, this);
       this.kadrZlomu = new KadrZlomu();
       Core3D.addFxStep({ name: 'widoczność złomu', order: 13, update: () => this.ustawZlom() });
     }
@@ -278,6 +311,12 @@ export class SwiatOkretow3D {
     this.obrazy.length = 0;
     for (const ok of fiz.okrety) this.obrazy.push(this.poId.get(ok.id));
     this.dyszeGracza = this.obrazGracza()?.dysze || null;
+    if (this.oslony?.d !== fiz.gracz?.d) {
+      if (this.oslony) for (const s of this.oslony.siatki) s.visible = false;
+      this.oslony = this.nowyWyglad && this.dyszeGracza?.glowne.length ? this._oslonyModelu(fiz.gracz.d) : null;
+    }
+    this.silniki?.synchronizuj();
+    this._podepnijOslony();
     return { dodane, usuniete };
   }
   /**
@@ -289,6 +328,29 @@ export class SwiatOkretow3D {
     if (typeof r?._getShadowNodes !== 'function' || !(r._cacheShadowNodes instanceof WeakMap)) return;
     const baza = r._getShadowNodes(this.zasoby.materialDawny);
     for (const m of materialy) r._cacheShadowNodes.set(m, { ...baza, version: m.version });
+  }
+  /** Dawne klapy ciągu wstecznego tylko przy dawnych silnikach: gondola hamuje własnymi częściami. */
+  _podepnijOslony() {
+    const D = this.dyszeGracza;
+    if (D) D.oslony = D.gondole ? null : this.oslony;
+  }
+  /** Bryły gondoli z workera na okręty i do rozgrzewki: po `podepnijScene`, przed `warmup.flush` i oddaniem trójkątów modeli. */
+  async wczytajSilniki() {
+    if (!this.silniki) return;
+    for (const k of Object.keys(this.fiz.modele)) this.silniki.przygotuj(this.fiz.dane(k));
+    await this.silniki.start();
+    this._podepnijOslony();
+  }
+  /** Przełącznik F2 „Silniki Aquili i Olimpu”, na żywo. */
+  ustawSilniki(nowe) { this.silniki?.wlacz(nowe); this._podepnijOslony(); }
+  _oslonyModelu(d) {
+    if (!this.oslonyModeli.has(d)) {
+      const o = new OslonySilnikow(this, d);
+      for (const s of o.siatki) s.visible = false;
+      this.grupa.add(...o.siatki);
+      this.oslonyModeli.set(d, o);
+    }
+    return this.oslonyModeli.get(d);
   }
   _usunObraz(id) { const ob = this.poId.get(id); if (!ob) return; ob.zwolnij(); this.poId.delete(id); }
   /** Po resecie sceny fizyki (nowe obiekty okrętów w lustrze): obrazy na nowe okręty, dysze gracza od nowa. */
@@ -315,7 +377,9 @@ export class SwiatOkretow3D {
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], b = ob.d.obrys;
       // Superkapitał ma płyty i detal tyle razy większe, ile wynosi jego `oczko`, a z połowy tej różnicy korzysta wcześniejszy lżejszy poziom.
-      ob.partie.ustawLod(dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0) * 2 / (1 + (ob.d.oczko || 1)), this.trybLod);
+      const px = dlugoscNaEkranie(cam, this.grupa.position, ob.rama.pos, b.x1 - b.x0);
+      ob.partie.ustawLod(px * 2 / (1 + (ob.d.oczko || 1)), this.trybLod);
+      this.silniki?.ustawLod(ob, px, this.trybLod);
     }
   }
 
@@ -345,19 +409,39 @@ export class SwiatOkretow3D {
     const fiz = this.fiz;
     this._budzet = ISKRY_GRY.naKrok;
     // ster dysz z migawki kroku; stery pilota (omijają histerezę zaworu) — z rozkazu strony, nie z wejścia lustra
-    if (this.dyszeGracza) this.dyszeGracza.steruj(fiz.sterDysz, DT, stery, fiz.atmosfera?.naGruncie || fiz.atmosfera?.rozbity);
+    if (this.dyszeGracza) this.dyszeGracza.steruj(fiz.sterDysz, DT, stery, fiz.atmosfera?.naGruncie || fiz.atmosfera?.rozbity, fiz.napedStan?.hiper);
+    this.silniki?.poKroku(fiz, DT);
     const stykN = ISKRY_GRY.stykuNaKrok, L = this._los, E = this._emit;
     for (const p of fiz.pary) iskryStyku(p.styk.slady, p.styk.nSladow, stykN, L, E);
     if (fiz.taran?.aktywny) iskryStyku(fiz.cel.styk.slady, fiz.cel.styk.nSladow, stykN, L, E);
+    // nowe dziury w płytach (rdzeń: `walka/lamanie.js`, ZD_DZIURY)
+    const Dz = fiz.noweDziury;
+    if (Dz) for (let j = 0; j < Dz.length; j += ZD_DZIURY) this.poId.get(Dz[j])?.partie.slady?.dziura(Dz[j + 1], Dz[j + 2], Dz[j + 3], Dz[j + 4], Dz[j + 5], Dz[j + 6], fiz.czas);
+    // cięcia gorącą wiązką (`walka/rzaz.js`)
+    const Rz = fiz.noweRzazy;
+    if (Rz) for (let j = 0; j < Rz.length; j += ZD_RZAZU) this.poId.get(Rz[j])?.ciecie(Rz, j);
     fiz.okrety.forEach((ok, i) => {
       const ob = this.obrazy[i];
+      if (ob?.rany && ob.okret === ok) this._iskryRany(ob.rany, ok, fiz.czas);
       if (ob && ob.okret === ok) ob.zapisz();
+      if (ok.zniszczony) ob?.partie.slady?.swiatlo?.zgas(fiz.czas);
       const b = ok.model.bodies[0], v = b.vel, zr = ok.zerwane;
       for (let k = 0; k < zr.length; k += 9) iskryBelki(zr[k], zr[k + 1], zr[k + 2], zr[k + 6], zr[k + 7], zr[k + 8], zr[k + 3], zr[k + 4], zr[k + 5], 3, L, E);
-      for (const z of ok.stan.zdarzenia) iskryPlyty(z.x, z.y, z.z, z.vx, z.vy, z.vz, v.x, v.y, v.z, b.pos.x, b.pos.y, 5, L, E);
+      for (const z of ok.stan.zdarzenia) {
+        ob?.partie.slady?.oderwanie(ok, z, fiz.czas);
+        iskryPlyty(z.x, z.y, z.z, z.vx, z.vy, z.vz, v.x, v.y, v.z, b.pos.x, b.pos.y, 5, L, E);
+      }
       // stłuczona szyba nie sypie iskrami — jej kawałki rysuje karta z rekordu lotu (`odlamkiSzyb.js`)
       for (const z of ok.stan.rozbicia) if (!z.szklo) this._snop(z.x, z.y, z.z, z.nx, z.ny, z.nz, 6, 25, 140, z.hx, z.hy, z.hz);
     });
+  }
+  /** Stopiony metal pryska ze świeżo ciętych ścian. */
+  _iskryRany(rany, ok, czas) {
+    const L = this._los, v = ok.model.bodies[0].vel;
+    for (let k = 0; k < 14; k++) {
+      if (!rany.swiezyPunkt(ok, czas, L, _iskraRany)) continue;
+      this._emit(_iskraRany[0], _iskraRany[1], _iskraRany[2], v.x + (L() - 0.5) * 150, v.y + (L() - 0.5) * 150, v.z + (L() - 0.5) * 150, 0.5 + 1.3 * L(), 4);
+    }
   }
   /**
    * Lepki początek pierścienia iskier: gracz dalej niż `POCZATEK_ISKIER.odjazd` od niego → przeskok i przesuw ŻYWYCH
@@ -397,11 +481,11 @@ export class SwiatOkretow3D {
   obrocOtoczenie() {
     const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
     const kz = this.kierunekSlonca.z, el = Math.asin(Math.max(-1, Math.min(1, kz)));
-    // three obraca kierunek ODCZYTU (`materialEnvRotation` × (x, −y, z), PMREMNode): łuna wypieczona na elewacji e0 ląduje
-    // na e0 + y — y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
+    // three (od r184) obraca mapę tak jak obiekt: kąty Eulera to obrót nieba, a kolejność ZYX najpierw podnosi łunę, potem kręci nią
+    // w azymucie. Łuna wypieczona na elewacji e0 ląduje na e0 − y; −y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
     // 15° pod nim jak dotąd).
     const pochyl = el - OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180;
-    const obrot = this.obrotOtoczenia.set(0, this.nowyWyglad ? pochyl : 0, az);
+    const obrot = this.obrotOtoczenia.set(0, this.nowyWyglad ? -pochyl : 0, az, 'ZYX');
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.copy(obrot); }
   }
   /**
@@ -412,21 +496,23 @@ export class SwiatOkretow3D {
     let wyslane = 0;
     if (obrotPoKamerze !== true) this.obrocOtoczenie();
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu); }
+    if (this.zasoby.slady) this.zasoby.slady.czas.value = czasObrazu;
     this.zasoby.koniecKlatki();
     // model, któremu worker liczył fazę krawędzi jeszcze po odsłonięciu gry
     if (this._czekaKopie && ++this._nrKopii % 60 === 0) this._oddajKopie(1);
     const og = this.obrazGracza();
     // początek pul dysz = rama gracza tej klatki; iskry — lepki początek (przesuw żywych przy odjeździe)
-    if (og) { const p = og.rama.pos; this.dysze.poczatek(p[0], p[1], p[2]); this._przesunIskry(p, czasObrazu); }
+    if (og) { const p = og.rama.pos; this.dysze.poczatek(p[0], p[1], p[2]); this.oslony?.poczatek(p[0], p[1], p[2], this.dyszeGracza?.rewers || 0, czasObrazu); this._przesunIskry(p, czasObrazu); }
     else this.dysze.poczatek();
     if (og && og.partie.grupa.visible !== this.pokazGracza) og.partie.grupa.visible = this.pokazGracza;
+    this.silniki?.klatka();
     if (this.dyszeGracza && og && this.pokazGracza) this.dysze.dodaj(this.dyszeGracza, og.rama, czasObrazu);
     // NPC na jałowym mają żar w modelu. Poza zapłonem i gaszeniem nie zajmują puli strug gracza.
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], Z = ob.partie.zasilanie;
       if (ob !== og && Z && (Z.dym > 0 || Z.blysk > 0) && ob.partie.grupa.visible) this.dysze.dodaj(ob.dysze, ob.rama, czasObrazu);
     }
-    this.dysze.koniec();
+    this.dysze.koniec(); this.oslony?.koniec();
     this.iskry.aktualizuj(czasObrazu);
     this.stat.wyslane = wyslane; this.stat.klatki++;
     return wyslane;
@@ -453,12 +539,14 @@ export class SwiatOkretow3D {
     for (const k of Object.keys(this.fiz.modele)) {
       const d = this.fiz.dane(k);
       if (this.nowyWyglad) wylotyModelu(d);
+      barwyModelu(d);      // klapy okrętu wybranego w F2 powstają dopiero w locie
       this.stat.oddaneMB += oddajPartie(d) / 1e6;
     }
     this._nrKopii = 0;
     this._oddajKopie(Infinity);
   }
   _oddajKopie(ile) {
+    if (ile === Infinity && this.silniki) this.stat.oddaneMB += this.silniki.oddajKopie(Core3D.renderer) / 1e6;
     const w = this.zasoby.oddajKopie(Core3D.renderer, ile);
     this.stat.oddaneMB += w.bajty / 1e6;
     this._czekaKopie = w.czeka > 0;
@@ -482,15 +570,23 @@ export class SwiatOkretow3D {
       s.material = P.glebia.pary.get(P[wyglad]);
       return () => { s.material = m0; };
     } });
+    const zDziurami = { apply: (s) => {
+      const g = this.obrazy.find((ob) => ob.partie.glebia.siatka === s)?.partie.glebia, m0 = s.material;
+      if (!g) return null;
+      s.material = g.zDziurami;
+      return () => { s.material = m0; };
+    } };
     const wpisy = [
       Core3D.warmup.add({ name: 'okręty szkieletu: sama głębia płyt', objects: () => this.obrazy.map((ob) => ob.partie.glebia.siatka), phase: 'loading' }),
+      Core3D.warmup.add({ name: 'okręty szkieletu: sama głębia płyt z dziurami', objects: () => this.obrazy.map((ob) => ob.partie.glebia.siatka), phase: 'loading', variant: zDziurami }),
       Core3D.warmup.add({ name: 'okręty szkieletu: płyty po przebiegu głębi', objects: kadluby, phase: 'loading', variant: bezZapisu('mNowy') }),
       Core3D.warmup.add({ name: 'okręty szkieletu: płyty po przebiegu głębi (drugi wygląd)', objects: kadluby, phase: 'loading', variant: bezZapisu('mDawny') })
     ];
     Promise.all(wpisy.map((w) => w.promise)).then((ok) => { this.zasoby.glebiaGotowa = ok.every(Boolean); });
   }
   /** Wpisy rejestru rozgrzewki Core3D (pass gry i pass mapy cienia). Wołać po `podepnijScene`, przed `warmup.flush`. */
-  zglosRozgrzewke() {
+  zglosRozgrzewke(modeleGracza = []) {
+    if (this.nowyWyglad) for (const k of modeleGracza) if (this.fiz.modele[k]) this._oslonyModelu(this.fiz.dane(k));
     // Okręty z panelu flot bez kukły startowej korzystają z tych samych materiałów i układu
     // wierzchołków. Naprawę siatki, wpis PBR i fazowanie przygotuj przed pierwszą bitwą.
     for (const k of Object.keys(this.fiz.modele)) {
@@ -508,6 +604,26 @@ export class SwiatOkretow3D {
       return () => { s.material = m0; };
     } };
     if (this.nowyWyglad) Core3D.warmup.add({ name: 'okręty szkieletu: płyty (drugi wygląd kadłuba)', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', variant: drugi });
+    if (this.nowyWyglad && this.obrazy.length && modeleGracza.length) {
+      // Po wymianie gracza i usunięciu kukieł znika ostatni materiał startowy. Trwała kopia
+      // trzyma program płyt także w przerwie między usunięciem a pierwszym rysunkiem nowej floty.
+      const P = this.obrazy[0].partie;
+      const wzor = this.wzorPlyt = new THREE.Mesh(P.siatki[0].geometry, this.zasoby.material);
+      wzor.material.uniforms = P.u;
+      wzor.receiveShadow = true;
+      Core3D.warmup.add({ name: 'okręty szkieletu: wzór płyt dla nowych okrętów', objects: [wzor], phase: 'loading' });
+    }
+    if (this.nowyWyglad) Core3D.warmup.add({ name: 'okręty szkieletu: ściana cięcia', objects: () => {
+      const g = new THREE.BufferGeometry(), p = new Float32Array(9);
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p, 3)); g.setAttribute('rzaz', new THREE.BufferAttribute(new Float32Array(12), 4));
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(3), 1));
+      const ok = this.obrazy.find((ob) => ob.okret)?.okret;
+      if (ok) rozgrzejRany(ok);
+      const m = this.wzorRzazu = new THREE.Mesh(g, this.zasoby.materialRzazu);
+      m.visible = false;
+      this.grupa.add(m);
+      return [m];
+    }, phase: 'loading' });
     if (this.nowyWyglad) this._rozgrzejGlebie();
     Core3D.warmup.add({ name: 'okręty szkieletu: cień płyt', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', shadow: true });
     const zeSzklem = [...this.zasoby.geometrie.values()].find((g) => g.szyby);
@@ -528,7 +644,9 @@ export class SwiatOkretow3D {
     }, phase: 'loading' });
     Core3D.warmup.add({ name: 'okręty szkieletu: dysze i iskry', objects: () => {
       this.dysze.doRozgrzewki();
-      return [...this.dysze.siatki, this.iskry.siatka];
+      const siatki = [...this.dysze.siatki, this.iskry.siatka];
+      for (const o of this.oslonyModeli.values()) { o.doRozgrzewki(); siatki.push(...o.siatki); }
+      return siatki;
     }, phase: 'loading', variant: WARIANT_INSTANCJI });
   }
 }

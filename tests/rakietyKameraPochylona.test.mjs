@@ -5,6 +5,7 @@
 // w punkcie styku), `imageZNear` dla obrony punktowej, iskry tarcia w połowie burty. Z góry (ModelHeight nieaktywny,
 // tk = 0) bez podniesienia i bez skrótu LIFT_K tylko przy pochyleniu.
 // node --test tests/rakietyKameraPochylona.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

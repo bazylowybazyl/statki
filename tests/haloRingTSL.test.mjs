@@ -3,6 +3,7 @@
 // budowany w Node przez WGSLNodeBuilder (WebGPURenderer bez init, atrapa kanwy),
 // HaloWorldMaps na atrapie renderera.
 // node --test tests/haloRingTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -179,7 +180,7 @@ test('pieczenie map: WGSL z jednym buforem (limit 12), mod jak GLSL, bez pow z u
   const pos = geo.attributes.position;
   const uvA = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) assert.equal(uvA.getY(i), pos.getY(i) > 0 ? 0 : 1);
-  const first = buildWGSL(maps.materials.A, geo).fragment;
+  const first = buildWGSL(maps.materials.A, geo).fragment, uzyte = new Set();
   for (const key of ['A', 'B', 'C']) {
     const frag = key === 'A' ? first : buildWGSL(maps.materials[key], geo).fragment;
     assert.equal(uniformBuffers(frag), 1, `${key}: buforów uniformów ${uniformBuffers(frag)}`);
@@ -187,10 +188,10 @@ test('pieczenie map: WGSL z jednym buforem (limit 12), mod jak GLSL, bez pow z u
     assert.match(frag, /tsl_mod_float/, `${key}: mod z semantyką GLSL (x − y·floor(x/y))`);
     assert.doesNotMatch(frag, /[^%]%[^%]/, `${key}: bez % na liczbach zmiennoprzecinkowych`);
     assert.doesNotMatch(frag, /pow\( \( 1\.0 - abs\(/, `${key}: wydmy bez pow z możliwie ujemną podstawą (NaN w WGSL)`);
-    for (const fn of ['haloGnoise3', 'haloFbm3', 'haloRidged3', 'haloCraters', 'haloParkSd', 'haloCylP', 'haloPortDS']) {
-      assert.match(frag, new RegExp(`fn ${fn} \\(`), `${key}: fn ${fn}`);
-    }
+    for (const [, fn] of frag.matchAll(/^fn (\w+) \(/gm)) uzyte.add(fn);
   }
+  // three wycina z passa funkcje, których wynik do niego nie trafia, więc komplet jest w trzech passach razem
+  for (const fn of ['haloGnoise3', 'haloFbm3', 'haloRidged3', 'haloCraters', 'haloParkSd', 'haloCylP', 'haloPortDS']) assert.ok(uzyte.has(fn), `fn ${fn}`);
   // wyjścia A/B/C jak w GLSL (kolejność kanałów)
   const src = read('src/3d/haloRing/haloRingWorldGen.js');
   assert.match(src, /output === 'A'\) return vec4\(W\.h, W\.riverDist, W\.moist, W\.temp\)/);

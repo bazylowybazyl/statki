@@ -2,6 +2,7 @@
 // fałd, śmierć komórki z pędem), kawałki komórek, krok wspólny dwóch okrętów (taran), kopie siatek z zakresami kolumn,
 // kopia odłamków, drugi okręt na wspólnej geometrii, WGSL etapu wierzchołków. Testy w Node, bez GPU i bez czasu ściany.
 // node --test tests/statki3dZywe.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -234,8 +235,9 @@ test('materiały: etap wierzchołków — pole wgnieceń z bufora vec4 (tylko od
     assert.ok(/var<storage,\s*read>\s*s3dKomorki\s*:\s*array<\s*vec4<f32>/.test(v) || /s3dKomorki[^;]*vec4<f32>/.test(v), `${r}: bufor stanu vec4`);
     assert.ok(!/read_write>\s*s3dKomorki/.test(v), `${r}: stan tylko do odczytu`);
     assert.ok(/aKawalek/.test(v), `${r}: kawałki w etapie wierzchołków`);
-    assert.ok(/normalLocal\s*=\s*nodeVar\d+;/.test(v), `${r}: normalna po odkształceniu do normalLocal`);
-    assert.ok(/if\s*\(\s*\(\s*object\.nodeUniform\d+\s*>\s*0\.5\s*\)\s*\)/.test(v), `${r}: odłamki w gałęzi uniformu trybu`);
+    // emisja nie czyta normalnej, więc three wycina ją z kodu
+    if (r !== 'emisja') assert.ok(/normalLocal\s*=\s*node(?:Var|Const)\d+;/.test(v), `${r}: normalna po odkształceniu do normalLocal`);
+    assert.ok(/if\s*\(\s*\(\s*(?:object|render)\.nodeUniform\d+\s*>\s*0\.5\s*\)\s*\)/.test(v), `${r}: odłamki w gałęzi uniformu trybu`);
     assert.ok(!/NaN|undefined|Infinity/.test(v), `${r}: bez NaN / undefined`);
     // uniformy obiektu: ciało, baza, tryb z userData
     const wartosci = [];

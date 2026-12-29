@@ -7,6 +7,7 @@
 //   • interfejs „sterowanie stanowiskami” (atrapa workera): rozkazy na krok n + L + 1, przyjścia z kroku n, zgody pasa
 //     z arbitra bez nachodzących rezerwacji, rezerwacja liczona jak w stanowisku.
 // Bez czasu ściany (kroki i stan).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

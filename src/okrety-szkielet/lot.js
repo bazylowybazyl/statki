@@ -84,9 +84,11 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
     naped,
     spec: naped.flightSpec,
     wsteczny: false,        // automat retro: S daje ciąg wsteczny (po zatrzymaniu)
+    hamowanieHipera: false, // przytrzymane S po wyjściu nie włącza wstecznego
     dopalacz: false,
     hamulec: false,
     ciagGlowny: 0,          // ciąg główny w tym kroku (0 / 1)
+    rewers: 0, ciagWstecz: 0, // osłony silników 0…1 i moc gazu puszczonego do przodu (`ciagWsteczny.js`)
     // wnętrzności (`wnetrznosci/`): udział ciągu żywych silników, moment z niesymetrii [rad/s² na j/s² ciągu], mnożnik
     // zdolności obrotu, sufit momentu (× przyspieszenie obrotu tabeli) — domyślnie pełny ciąg (jak przed wnętrznościami)
     ciag: 1, momentCiagu: 0, znosCiagu: 0, obrotK: 1, momentMaks: 0.8, _alfaCiagu: 0,
@@ -164,7 +166,9 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
   // — oś ciągu jak flightControl gry: W − S; S trzymane = hamulec (także z W)
   const os = s.ciag > 0 ? (w.naprzod ? 1 : 0) - (w.wstecz ? 1 : 0) : 0;
   const glowny = os > 0 ? os : 0;
-  const retro = os < 0 ? -os : 0;
+  // Przytrzymane S po zatrzymaniu hipercruise'u pozostaje hamulcem do puszczenia klawisza.
+  if (!w.wstecz) s.hamowanieHipera = false;
+  const retro = os < 0 && !s.hamowanieHipera ? -os : 0;
   s.hamulec = s.ciag > 0 && !!w.wstecz;
   s.dopalacz = s.ciag > 0 && !!w.dopalacz;
   s.naped.boostLimit = s.dopalacz ? driveBoostSpeed(s.naped) : 0;

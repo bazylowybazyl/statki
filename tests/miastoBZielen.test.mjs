@@ -1,5 +1,6 @@
 // Zieleń i życie Palma Nova bez karty: dzielnica ogrodów przy dawnym mieście (granica, aleje, domy) na obu planetach, meble i palmy promenad, spis ludzi,
 // pojazdy bez skoków i zderzeń, listy z oczek wobec wyboru wprost, WGSL w limitach karty, klatka bez śmieci i bez pracy na postoju, obraz z procesora.
+import './helpers/bezKarty.mjs';
 import { test } from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

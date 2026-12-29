@@ -1,5 +1,6 @@
 // Demo „Tunel wg obrazów” (dema/warp-tunel-obraz/): czyste funkcje osi, okna i faz, automat skoku na funkcjach gry,
 // graf TSL budowany w Node (bez GPU).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

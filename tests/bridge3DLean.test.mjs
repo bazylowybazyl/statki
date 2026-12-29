@@ -3,6 +3,7 @@
 // pozycja wierzchołka liczona BEZ WARUNKU — wspólny węzeł pozycji widoku zbudowany najpierw w gałęzi perspektywy
 // wektora widoku dawał w kamerze ortho pozycję z nieprzypisanej zmiennej (wszystkie mostki znikały, bez błędu).
 // Wyłączone pochylenie (gra) = dzisiejszy wierzchołek (select, nie mnożenie przez s = 1).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -67,9 +68,9 @@ test('bryła mostka: zmienne wierzchołka przypisane na każdej ścieżce przed 
     const main = mainOf(vertex);
     assert.deepEqual(unassignedUses(main), [], 'zmienna czytana przed przypisaniem (pułapka 39)');
     // pozycja = rzut × (widok × instancja) × pozycja — poza gałęzią (wcięcie jednego poziomu w main)
-    assert.match(main, /\n\tnodeVar\d+ = \( render\.cameraProjectionMatrix \* \( nodeVar\d+ \* vec4<f32>\( position, 1\.0 \) \) \);/);
+    assert.match(main, /\n\tnode(?:Var|Const)\d+ = \( render\.cameraProjectionMatrix \* \( node(?:Var|Const)\d+ \* vec4<f32>\( position, 1\.0 \) \) \);/);
     // pochylenie: gałąź po włączniku (uniform > 0,5), druga gałąź przepisuje rzut bez zmian
-    assert.match(main, /nodeVar\d+ = vec4<f32>\( nodeVar\d+\.xy, \( nodeVar\d+\.z \* nodeVar\d+ \), \( nodeVar\d+\.w \* nodeVar\d+ \) \);/);
+    assert.match(main, /node(?:Var|Const)\d+ = vec4<f32>\( node(?:Var|Const)\d+\.xy, \( node(?:Var|Const)\d+\.z \* node(?:Var|Const)\d+ \), \( node(?:Var|Const)\d+\.w \* node(?:Var|Const)\d+ \) \);/);
     // cień na kadłubie i okna FG — bez pochylenia w shaderze (cień leży na płaszczyźnie, okna liczy CPU)
     assert.equal(Bridge3D.uniforms.uB3Lean.value.x, 0, 'domyślnie wyłączone (gra)');
   } finally {

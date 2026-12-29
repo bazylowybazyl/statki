@@ -1,5 +1,7 @@
 // WGSL kerneli solvera wiązanych wokseli (docs/SPEC-woksele-zawalenia.md § 9, § 2.2), budowany w Node bez GPU (renderer.backend.createNodeBuilder).
 // Sam kernel uruchamia dopiero scripts/webgpu/woksele-demo.mjs. Tu tylko to, co widać w kodzie: liczba buforów, dostęp, atomiki, osłona uN, nazwy, upakowanie danych.
+import './helpers/bezKarty.mjs';
+import { staleWMiejscu } from './helpers/wgslZmienne.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -117,7 +119,7 @@ test('round: stały przecinek tylko w sumach pchnięcia i przez round, bez obcin
   // W kWybuchSuma każde i32 to wejście do sumy. W kWybuchMoment i32 czyta też sumy z licznika (u32 → i32), więc tam tylko to, co idzie do atomicAdd.
   for (const m of WGSL.kWybuchSuma.matchAll(/\bi32\(\s*([^()\s]+)/g)) assert.equal(m[1], 'round', `kWybuchSuma: i32 bez round: ${m[0]}`);
   for (const m of WGSL.kWybuchMoment.matchAll(/atomicAdd\([^,]+,\s*u32\(\s*i32\(\s*([^()\s]+)/g)) assert.equal(m[1], 'round', `kWybuchMoment: suma bez round: ${m[0]}`);
-  for (const nazwa of ['kWstaw', 'kLista', 'kZerujPo']) assert.match(WGSL[nazwa], /i32\(\s*floor\(/, nazwa);
+  for (const nazwa of ['kWstaw', 'kLista', 'kZerujPo']) assert.match(staleWMiejscu(WGSL[nazwa]), /i32\(\s*floor\(/, nazwa);
   for (const nazwa of ['kF', 'kI', 'kCzas', 'kCzysc', 'kCzyscS', 'kCel', 'kKrater', 'kWybuch']) assert.doesNotMatch(WGSL[nazwa], /floor\(/, nazwa);
 });
 
@@ -238,7 +240,7 @@ test('wczytanie budowy: wiązania, klasy i tablice stałe wracają z buforów', 
     assert.equal(ijk.array[i], slowoIjk(w.ijk[3 * i], w.ijk[3 * i + 1], w.ijk[3 * i + 2], w.grupa[i]));
   }
   for (let q = 0; q < 27; q++) assert.equal(tab.array[4 * (30 + q)], w.lutKier[q]);
-  for (const [nazwa, k] of Object.entries(s.kernele)) assert.equal(k.getCount(), { kZerujCel: 1, kKraterCel: KRATER_N, kZerujWybuch: 20, kGinieZeruj: GINIE_BOK * GINIE_BOK }[nazwa] ?? n, nazwa);
+  for (const [nazwa, k] of Object.entries(s.kernele)) assert.equal(k.count, { kZerujCel: 1, kKraterCel: KRATER_N, kZerujWybuch: 20, kGinieZeruj: GINIE_BOK * GINIE_BOK }[nazwa] ?? n, nazwa);
   assert.equal(s.atrybuty.czasU.array[0], Math.fround(1e30));
   assert.equal(s.uniformy.uN.value, n);
   assert.equal(s.uniformy.uCap.value, w.capEtyk);

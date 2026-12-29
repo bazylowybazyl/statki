@@ -1,6 +1,7 @@
 // Tło strefy międzygwiezdnej — warianty `?tlo=a | b | c | stare` (src/3d/sector/zoneBackdrop.js): adres, budowa WGSL
 // materiału `Strefa:tlo` w Node bez GPU, „stare” = dawny graf, ten sam graf = ten sam kod, koszt fragmentu, nastawy
 // („nic w tle nie wygląda jak układ”), klej w zoneView.js i szew modułu renderu. Asercje relacyjne — nastawy będą strojone.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

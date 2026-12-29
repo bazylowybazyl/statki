@@ -129,7 +129,7 @@ paths:
   daje 29 ujęć od 2 m do 190 km bez chmur. Obie serie sprawdzają buki, przyciski i kompilacje po starcie.
 - `dalekiLas.js` rysuje buki za zasięgiem obrazków w pikselu gruntu, po horyzont. Czas rośnie z obrotami
   pętli, nie z warunkami w środku. Zasady i pomiary: `docs/nowa-gra/LAS-po-horyzont-2026-12-21.md`.
-- NOWA TRAWA (`trawa.js`, tylko Planeta 21 w grze: `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
+- NOWA TRAWA (`trawa.js`, Planeta 21 w grze i w lądowaniu Cytadeli, `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
   do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY.
   Użytkownik wybrał nową (2026-12-24). Dawne `trawa`, `kępy` i `runo` znikają z Planety 21 dopiero na jego słowo. Siana i rysowana jest tylko wybrana.
   - Barwa, światło, podmuch wiatru, płaty bujniejszej trawy i półcień lasu są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`,
@@ -143,7 +143,7 @@ paths:
   - Po przełączeniu F2 dawna trawa znika dopiero, gdy najbliższe piętro nowej jest zasiane (`gotowa`).
   - Każde źdźbło ma własny los i znika osobno, a te, które zostają, są szersze. Wspólne zanikanie całego piętra daje widoczną linię.
   - Test `trawaPlanety`. Granicę w ruchu mierzy zmiana obrazu między klatkami lotu w pasmach odległości: nie może mieć skoku.
-- GĘSTY LAS (`gestyLas.js`, tylko Planeta 21 w grze: `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
+- GĘSTY LAS (`gestyLas.js`, Planeta 21 w grze i w lądowaniu Cytadeli, `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
   dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY. Użytkownik
   wybrał gęsty razem z jego kosztem (2026-12-25). Dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają z Planety 21 dopiero na jego słowo.
   - „Przestrzenny · głębia i cienie” (`przestrzenny`) czeka na ocenę obrazu i kosztu względem domyślnego „Gęstego”. Przełączenie na żywo

@@ -4,6 +4,7 @@
 // obraz na pokładzie modelu (ModelHeight) — odłamki kadłuba, łuki ran, obudowa rdzenia, wybuch rdzenia; rozpad stacji na
 // wysokości bryły (opcja `z` fabryki wybuchów). Z góry (tk = 0, ModelHeight nieaktywny) — liczby jak dawniej.
 // node --test tests/efektyWybuchowPochylenie.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

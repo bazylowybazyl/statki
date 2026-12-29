@@ -2,6 +2,7 @@
 // poziomów (bryły, wielokąty z otworami, wycięcia, lustro, tarasy), metryka ośmiokątna, migracja v1 → v2, gotowe
 // części, flota Terra Novy z obrysu sprite'ów, alfa fizyki, receptura i mocowania, sieć rur (generator, raster,
 // rury ręczne).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

@@ -4,6 +4,7 @@
 // bez pustej ramy w bryle, dolne bryły bardziej w bok, budżet brył, WGSL gałęzi stylu 3. Testy w Node, bez GPU i bez czasu
 // ściany; fizyka z ziarnem.
 // node --test tests/statki3dZlom3.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

@@ -5,6 +5,7 @@
 // klatki z `__ciagniki.frames(n)`; ?goly=1 — ten sam moduł na gołym WebGPURenderer, bez Core3D i bloomu).
 // Domyślnie prawdziwy potok gry: Core3D (bloom, ACES), porównanie skali na proxy ruchu (ShipProxyBatch3D, prawdziwe sprite'y).
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { SpaceTrucks3D } from '../src/3d/spaceTrucks3D.js';
 import { createTruckTrain, placeTruckTrain, stepTruckTrain, truckTrainHitch } from '../src/game/spaceTruckTrain.js';
 import {

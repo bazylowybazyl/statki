@@ -3,6 +3,7 @@
 // celów, jądra, współczynniki, kolejność działań; WGSL kerneli budowany w Node (bez GPU). Parzystość na GPU
 // (wyjście compute vs BloomGry bit w bit): scripts/webgpu/bloom-parzystosc.mjs.
 // node --test tests/bloomCompute.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ const buildCompute = (node) => {
   return b.computeShader;
 };
 
-test('rozmiary i jądra jak BloomNode three r183 (BloomGry.setSize + BloomNode.setSize)', () => {
+test('rozmiary i jądra jak BloomGry (BloomNode three)', () => {
   assert.deepEqual(rozmiaryBloomu(1920, 1080, 1).map((r) => r.join('x')), ['960x540', '480x270', '240x135', '120x68', '60x34']);
   assert.deepEqual(rozmiaryBloomu(1920, 1080, 0.5)[0], [480, 270]);
   assert.deepEqual(rozmiaryBloomu(1920, 1080, 0)[0], [960, 540], 'skala 0 / NaN = pełna (jak _getBloomConfig: 0,1…1)');
@@ -33,9 +34,8 @@ test('rozmiary i jądra jak BloomNode three r183 (BloomGry.setSize + BloomNode.s
   // strażnik: three zmieni algorytm — zmień kernele (bloomCompute.js) razem z nim
   assert.match(node, /const kernelSizeArray = \[ 6, 10, 14, 18, 22 \];/);
   assert.match(node, /coefficients\.push\( 0\.39894 \* Math\.exp\( - 0\.5 \* i \* i \/ \( sigma \* sigma \) \) \/ sigma \);/);
-  assert.match(node, /let resx = Math\.round\( width \/ 2 \);/);
-  assert.match(node, /const bloomFactors = uniformArray\( \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \] \);/);
-  assert.match(node, /const alpha = smoothstep\( this\.threshold, this\.threshold\.add\( this\.smoothWidth \), v \);/);
+  assert.match(node, /const bloomFactors = array\( \[ 1\.0, 0\.8, 0\.6, 0\.4, 0\.2 \] \);/);
+  assert.match(node, /const alpha = smoothstep\( threshold, threshold\.add\( smoothWidth \), v \)/);
   assert.match(node, /return sum\.mul\( this\.strength \);/);
   const c = wspolczynnikiJadra(6);
   const sigma = 2;

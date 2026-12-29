@@ -7,6 +7,7 @@
 // ACES + LinearTosRGB robi „uber” (tu uberNode), alfa premultiplied.
 import * as THREE from 'three';
 import * as WG from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import * as TSL from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
@@ -68,7 +69,7 @@ async function makeRenderer(canvas, extra = {}) {
   const { requiredLimits } = await adapterLimits();
   const renderer = new WG.WebGPURenderer({
     canvas, alpha: true, antialias: false, powerPreference: 'high-performance',
-    trackTimestamp: true, requiredLimits, ...extra
+    znacznikiCzasu: true, requiredLimits, ...extra
   });
   renderer.setPixelRatio(1);
   renderer.setSize(canvas.width, canvas.height, false);

@@ -30,7 +30,7 @@ export { TRYB_AI };
 
 /** Okręt bojowy strony wroga (piraci z działami albo baterią) — zasięg F1 i przełącznika kukieł. */
 export function bojowyWrog(ok) { return ok.strona === 'piraci' && burtyModelu(ok.d).dzialGlownych > 0; }
-export const POLA_AI = 6;    // migawka na okręt: strona, wł., tryb, id celu, odległość, wystrzały od powstania
+export const POLA_AI = 7;    // migawka na okręt: strona, wł., tryb, id celu, odległość, wystrzały od powstania, praca napędu (`kodNapedu`)
 /** Po tylu sekundach zwarcia dwóch kadłubów wezwany okręt znowu steruje. */
 const ZWARCIE_ESKORTY = 1.2;
 
@@ -131,6 +131,8 @@ export class AiSceny {
   }
 }
 
+/** Praca silników głównych dla obrazu (gondole): ciąg w setnych, + 128 dopalacz, + 256 hamulec. */
+const kodNapedu = (s) => Math.round(100 * Math.min(1, Math.max(0, s.ciagGlowny * s.ciag))) + (s.dopalacz ? 128 : 0) + (s.hamulec ? 256 : 0);
 /** Worker: stan AI okrętów → pakiet kroku (Float64Array, `POLA_AI` na okręt w kolejności `sc.okrety`). */
 export function zbierzAi(sc) {
   const L = sc.okrety, out = new Float64Array(L.length * POLA_AI);
@@ -142,6 +144,7 @@ export function zbierzAi(sc) {
     out[o + 3] = A && A.wl ? A.m.celId : -1;
     out[o + 4] = A && A.wl ? A.m.odl : 0;
     out[o + 5] = ok.strzalyLicz;
+    out[o + 6] = A && A.wl && A.lot && !ok.zniszczony ? kodNapedu(A.lot) : 0;
   }
   return out;
 }
@@ -153,8 +156,10 @@ export function zastosujAi(sc, k) {
   for (let i = 0; i < n; i++) {
     const ok = L[i], o = i * POLA_AI;
     ok.strona = stronaZIndeksu(k[o]);
-    const s = ok.aiStan || (ok.aiStan = { wl: false, tryb: 0, cel: -1, odl: 0 });
+    const s = ok.aiStan || (ok.aiStan = { wl: false, tryb: 0, cel: -1, odl: 0, naped: { gaz: 0, dopalacz: false, hamulec: false } });
     s.wl = k[o + 1] === 1; s.tryb = k[o + 2]; s.cel = k[o + 3]; s.odl = k[o + 4];
     ok.strzalyLicz = k[o + 5];
+    const n = k[o + 6];
+    s.naped.gaz = (n & 127) / 100; s.naped.dopalacz = (n & 128) !== 0; s.naped.hamulec = (n & 256) !== 0;
   }
 }

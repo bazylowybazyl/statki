@@ -3,6 +3,7 @@
 // okrętów w biegu (dodanie i usunięcie nie rusza pozostałych), migawka walki do lustra, koszt kroku (liczby — test
 // progu tylko z HULLFALL_TESTY_WYDAJNOSC=1). Dane okrętów z `assets/statki-szkielet/` (bez plików — testy pominięte).
 import test from 'node:test';
+import { ZD_TRAF } from '../src/okrety-szkielet/walka/walka.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { WYDAJNOSC } from './helpers/wydajnosc.mjs';
@@ -97,9 +98,10 @@ test('pocisk trafia okręt w ruchu (odcinek w ruchu względnym) i NIE trafia okr
   // pocisk z dołu kadru (−3000 w y) wzdłuż +Y, nisko nad pokładem: spotka A w ruchu
   await wstawPocisk(sc, [0, yA - 1600, 30], [0, 8000, 0]);
   let traf = null;
-  for (let k = 0; k < 40 && sc.walka.n; k++) { sc.krok(); if (sc.walka.nTrafien) traf = Array.from(sc.walka.trafienia.subarray(0, 14)); }
+  for (let k = 0; k < 40 && sc.walka.n; k++) { sc.krok(); if (sc.walka.nTrafien) traf = Array.from(sc.walka.trafienia.subarray(0, ZD_TRAF)); }
   assert.ok(traf, 'pocisk trafił');
   assert.equal(traf[10], A.id, 'trafiony pierwszy okręt na drodze');
+  assert.ok(Number.isInteger(traf[14]) && traf[14] >= -1 && traf[14] < A.stan.n);
   assert.ok(A.stan.licz.oderwane > odl0A || A.zerwLicz > 0 || A.stan.hp.some((h, o) => h < A.stan.hpMax[o]), 'A uszkodzony');
   assert.equal(B.stan.licz.oderwane, odl0B); assert.equal(B.zerwLicz, z0B);
   assert.ok(B.stan.hp.every((h, o) => h === B.stan.hpMax[o]), 'B nietknięty');
@@ -203,7 +205,7 @@ test('cel 400 j. wyżej i niżej: lufy w górę / w dół w swoim zakresie, poci
     for (let k = 0; k < 360; k++) {
       sc.krok();
       for (let i = 0; i < sc.walka.n; i++) { vzMax = Math.max(vzMax, sc.walka.vz[i]); vzMin = Math.min(vzMin, sc.walka.vz[i]); }
-      for (let t = 0; t < sc.walka.nTrafien; t++) if (sc.walka.trafienia[t * 14 + 10] === cel.id) traf++;
+      for (let t = 0; t < sc.walka.nTrafien; t++) if (sc.walka.trafienia[t * ZD_TRAF + 10] === cel.id) traf++;
     }
     const W = g.walka, pit = Array.from(W.pitch).filter((p, i) => W.def[i].grupa === 1);
     if (dz > 0) { assert.ok(vzMax > 300, `pociski w górę (vz ${vzMax})`); assert.ok(Math.max(...pit) > 0.1, 'lufy w górę'); }
@@ -319,6 +321,9 @@ test('migawka walki: lustro dostaje pociski, kąty wież i zdarzenia kroku; doda
     const K = zbierzKrok(sc, dt);
     zastosujKrok(lu, K);
     strzaly += lu.walka.zd.nStrzalow;
+    assert.equal(lu.walka.zd.nTrafien, sc.walka.nTrafien);
+    for (let j = 14; j < lu.walka.zd.trafienia.length; j += ZD_TRAF)
+      assert.equal(lu.walka.zd.trafienia[j], sc.walka.trafienia[j]);
     zastosujPaczke(lu, zbierzPaczke(sc, znane, k === 0).paczka);
   }
   assert.ok(strzaly > 0);

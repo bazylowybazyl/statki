@@ -5,6 +5,7 @@
 // daje też adapter RTX 5080), jednego grafu bryły mostka na wszystkie rodzaje, cienia pod
 // kadłubem (depthFunc GREATER), blendu ONE/ONE plazmy reaktora bez premultiplyAlpha w shaderze.
 // (Efekty rdzeni dawnego dema heksowego usunięte 2026-10-19 razem z silnikiem heksów.)
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

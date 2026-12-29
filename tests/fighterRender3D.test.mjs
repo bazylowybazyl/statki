@@ -2,6 +2,7 @@
 // ramka gry (poza z interpolacji, przechył, pochylenie, mgła, kadr, maskowanie, bomby z wysokości zrzutu, bez alokacji),
 // bryły rodzajów (trójkąty, oś, obrys, normalne) i moduł obrazu na atrapie Core3D (partia na rodzaj, początek przy
 // kamerze, baza nos / skrzydło), WGSL materiału w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

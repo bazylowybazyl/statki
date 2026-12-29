@@ -5,7 +5,7 @@
 // `keyUp` i zbocza na `akcjaZbocza(code)`.
 //
 // Klawisze lotu jak demo szkieletu (`dema/statki-szkielet.js` — W / S ciąg, A / D obrót, Q / E boki, Shift dopalacz),
-// pion: R w górę, F w dół (decyzja użytkownika 2026-12-13: „r/f”). Alt — kamera wolna ↔ zablokowana (docelowo tryb dowodzenia, plan § 4).
+// pion: R w górę, F w dół (decyzja użytkownika 2026-12-13: „r/f”). Alt — drugi widok: w locie skośny, w walce zza rufy (w ringu wolna kamera), `kadr/czynnosci.js`.
 // Nowa akcja = wpis tutaj (id, nazwa, rodzaj, klawisze) + obsługa w powłoce; kolizje klawiszy pilnuje test `graAkcje`.
 // ============================================================
 import { createInput } from '../input/input.js';
@@ -52,7 +52,7 @@ const AKCJE_BAZOWE = [
   { id: 'lot.beczkaP', nazwa: 'Beczka w prawo', rodzaj: 'hold', klawisze: ['ArrowRight'] },
   { id: 'lot.wyrownaj', nazwa: 'Wyrównaj dziób i przechył', rodzaj: 'edge', klawisze: ['Space'] },
   { id: 'lot.dopalacz', nazwa: 'Dopalacz', rodzaj: 'hold', klawisze: ['ShiftLeft', 'ShiftRight'] },
-  { id: 'kamera.wolna', nazwa: 'Kamera wolna ↔ zablokowana (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
+  { id: 'kamera.wolna', nazwa: 'Widok skośny albo zza rufy (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
   // wieże (moduł walki): 1 / 2 — działa / bateria AUTO ↔ RĘKA, 3 — salwa rakiet w cele; broń testowa (F7) — jak demo
   { id: 'bron.lekka', nazwa: 'Działa (Tempest): AUTO ↔ RĘKA (broń testowa: lekka)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
   { id: 'bron.ciezka', nazwa: 'Bateria główna (Yamato Capital) — AUTO ↔ RĘKA (broń testowa: ciężka)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
@@ -128,5 +128,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D kurs · Q/E bok · R/F pion · ↓↑ dziób (jak drążek) · ←→ beczka · Spacja wyrównaj · L stabilizacja · Home do płaszczyzny · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · ; reflektor za kursorem · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · U kolej ringu (przy stacji) · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
+  return 'W/S ciąg · A/D kurs · Q/E bok · R/F pion · ↓↑ dziób (jak drążek) · ←→ beczka · Spacja wyrównaj · L stabilizacja · Home do płaszczyzny · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · ; reflektor za kursorem · T cel · Tab następny cel · Alt widok skośny / zza rufy · PPM przeciągnij: rozejrzyj się · kółko zoom · U kolej ringu (przy stacji) · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
 }

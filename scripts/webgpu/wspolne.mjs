@@ -41,6 +41,8 @@ export async function startChrome(o = {}) {
     // okno (headless: false) — z vsync jak u gracza; headless bez limitu klatek (pomiary kosztu), chyba że takt
     ...(o.headless === false || o.takt || process.env.HULLFALL_HARNESS_TAKT === '1' ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--hide-scrollbars',
     '--autoplay-policy=no-user-gesture-required',
+    // Bez pamięci „wstecz / dalej”: przy przejściu na inny adres stara gra zostawała w pamięci (17 GB na każde wczytanie).
+    '--disable-features=BackForwardCache',
     // AGENT: harness gra BEZ DŹWIĘKU z głośników (prośba użytkownika 2026-12-02) — graf WebAudio liczy się dalej,
     // więc pomiary dźwięku (AnalyserNode, szyny) działają. Głośniki tylko świadomie: dzwiek: true albo HULLFALL_HARNESS_DZWIEK=1.
     ...(o.dzwiek === true || process.env.HULLFALL_HARNESS_DZWIEK === '1' ? [] : ['--mute-audio']),

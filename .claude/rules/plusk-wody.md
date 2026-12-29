@@ -22,9 +22,6 @@ paths:
 - Okręt gracza: każda stacja stępki, która przechodzi przez lustro, odrzuca wodę na bok w skali prędkości — wodowanie,
   ślizg i katastrofa tą samą drogą. Przy rozbiciu dochodzi wielki plusk w punkcie pierwszego styku.
 - Nad planetą kursor celuje w ląd albo wodę pod sobą (`celNaGruncie` w `planeta21/modul.js`), nie w płaszczyznę gry.
-- F2 „Okręt wpada do wody” (`pluskOkretu`, na żywo): Nowy / Nowy razem z dawnym / Dawny. TYMCZASOWY: czeka na wybór użytkownika.
-  „Nowy” wyłącza dawne obłoczki i wał piany z uderzenia kadłuba w wodę (`strugi.ustawienia.bezWody`); strugi dysz, dym
-  i wszystko na lądzie zostają. Strzały mają nowy rozbryzg zawsze.
 - F2 „Drobne fale na wodzie” (`faleWody`, na żywo, domyślnie „Symulacja GPU”) włącza fale od ostrzału, oderwanych płyt
   i podmuchów dysz. TYMCZASOWY do oceny widoczności i kosztu fal przez użytkownika. Duże fale, leje i piana pluska zostają w obu trybach.
 
@@ -93,8 +90,7 @@ paths:
 
 ## Czego nie ma
 
-- Trafienie w suchy ląd (droga gotowa, wyżej), Hexlance i Gungnir w wodę, bomby A / P nad wodą,
-  dźwięk plusku, okręty inne niż Atlas (tylko on ląduje).
+- Trafienie w suchy ląd (droga gotowa, wyżej), Hexlance i Gungnir w wodę, bomby A / P nad wodą, dźwięk plusku.
 
 ## Jak sprawdzić
 

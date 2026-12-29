@@ -6,6 +6,7 @@ import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { zbierzKrok } from '../src/okrety-szkielet/migawka.js';
 import { orientacjaStartu, strefaPlanety } from '../src/okrety-szkielet/lotPlanetarny.js';
 import { oplyw, rozkazLotu } from '../src/okrety-szkielet/aerodynamika.js';
+import { KLAPY, spodPrzyGruncie } from '../src/okrety-szkielet/klapy.js';
 import { stanPodejscia } from '../src/gra/planeta21/wskazniki.js';
 import { utworzStanPasa, wypelnijStanPasa } from '../src/gra/interfejs/stanPasa.js';
 import { odczytHud } from '../src/gra/hud.js';
@@ -65,7 +66,7 @@ test('akcje atmosfery nie zastępują pionu bojowego, w próżni nie można wysu
   assert.equal(orientacjaStartu(p,2*R,0,0,0),null);
 });
 
-test('granica lotu lokalnego składa skrzydła również przy wznoszeniu w stabilizacji', () => {
+test('granica lotu lokalnego zamyka klapy również przy wznoszeniu w stabilizacji', () => {
   const {a,lec}=start(159500);
   lec(1.5,'K');
   assert.ok(a.klapy===1 && !a.reczny);
@@ -392,14 +393,41 @@ test('S trzymane z F do końca podejścia nie rozpędza statku z powrotem', () =
   assert.ok(a.v>10,'po puszczeniu hamulca z zawisu można włączyć wsteczny');
 });
 
-test('przy przechyle wysunięta klapa sięga podłoża przed burtą', () => {
-  const {a,p,g,lec}=start(550);
+test('przy ziemi spodnie klapy się chowają, więc otwarty pancerz nie zawadza w beczce ani przy lądowaniu', () => {
+  assert.equal(spodPrzyGruncie(KLAPY.spodDo),1);
+  assert.equal(spodPrzyGruncie(KLAPY.spodOd),0);
+  const {a,g,lec}=start(550);
   lec(1.7,'K');
   lec(5,'→');
-  assert.ok(a.rozbity && g.zniszczony);
-  assert.equal(a.powod,'skrzydlo');
-  assert.ok(p.podwozie.y<g.d.obrys.y0-100);
-  assert.ok(uszkodzenia(g).plyty>0);
+  assert.ok(a.klapy===1 && !a.rozbity && !g.zniszczony);
+  assert.equal(uszkodzenia(g).plyty,0);
+});
+
+test('S zamyka silniki, puszcza gaz do przodu i podnosi pancerz, W otwiera je z powrotem', () => {
+  const {sc,a,b,lec}=start(9000);
+  a.reczny=true; b.vel.y=520;
+  const v0=a.predkosc;
+  lec(0.3,'S');
+  assert.ok(a.rewers>0.3 && a.rewers<0.5 && sc.lot.ciagWstecz===0,'najpierw domykają się osłony');
+  lec(0.9,'S');
+  const K=zbierzKrok(sc,dt).sterDysz;
+  assert.ok(a.rewers===1 && K.rewers===1 && K.wstecz>0.9 && a.klapy>0.5);
+  assert.ok(a.predkosc<520 && v0<=520);
+  lec(0.6,'W');
+  assert.ok(a.rewers===0 && sc.lot.ciagWstecz===0 && zbierzKrok(sc,dt).sterDysz.glowny>0);
+  lec(2);
+  assert.equal(a.klapy,0,'po puszczeniu S pancerz się domyka');
+});
+
+test('przy ziemi kadłub się nie pali, przy wejściu z orbity tak', () => {
+  const zar=(h,v)=>{
+    const p=strefaPlanety({},null), a=p.stan; a.h=h;
+    for (let i=0;i<600;i++) oplyw(p,{vx:v,vy:0,vz:0},dt);
+    return a.zar;
+  };
+  for (const v of [640,1550,2400,5100]) for (const h of [200,2000,8000]) assert.equal(zar(h,v),0,`${h} m, ${v} m/s`);
+  for (const h of [15000,30000,60000]) assert.ok(zar(h,1550)<0.01,'zwykły ciąg nie grzeje na żadnej wysokości');
+  assert.ok(zar(40000,5000)>0.9 && zar(65000,5000)>0.4);
 });
 
 test('symulacja wraku uwzględnia dno na płyciźnie', () => {
@@ -450,7 +478,7 @@ test('ten sam udar może wgnieść goleń na równinie i rozbić okręt o wodę'
 test('zbyt późne wyrównanie nie zeruje pędu, a wyłączenie wnętrzności nie ratuje przed rozbiciem', () => {
   const {a,b,g,sc,lec}=start(820);
   sc.wnetrznosci.ustaw(false);
-  b.vel.x=-840;
+  b.vel.x=-1300;
   a.reczny=true;
   lec(0.15);
   assert.ok(a.hamuj && a.vz < -600);

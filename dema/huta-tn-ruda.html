@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <base href="/">
+  <title>HULLFALL · Huta Terra Novy — wyładunek rudy</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;overflow:hidden;background:#04070b;color:#eee6da;font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+    canvas{display:block;width:100vw;height:100vh;cursor:grab;touch-action:none}
+    canvas:active{cursor:grabbing}
+    aside{position:fixed;left:20px;top:20px;width:322px;max-width:calc(100vw - 40px);padding:16px 18px;background:#0c1015e8;border-radius:6px}
+    h1{font-size:19px;font-weight:600;margin:0 0 12px}
+    nav{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+    button{font:500 13px/1.25 inherit;font-family:inherit;background:#232a33;color:#ddd5c8;cursor:pointer;border:0;border-radius:4px;padding:7px 10px}
+    button:hover{background:#313a45}
+    button:focus-visible{outline:2px solid #f0b45c;outline-offset:1px}
+    button[aria-pressed=true]{color:#1a1206;background:#f0b45c}
+    table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+    td,th{padding:3px 0;text-align:right;font-weight:400;color:#c9c0b2}
+    td:first-child,th:first-child{text-align:left;color:#978f83}
+    #faza{font-size:14px;margin:4px 0 8px;color:#f3e6cf}
+    p{font-size:12px;color:#8f887d;margin:10px 0 0}
+    #start{position:fixed;inset:0;display:grid;place-content:center;background:#04070b;white-space:pre-wrap;padding:10%}
+    [hidden],#start[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <aside id="panel" hidden>
+    <h1>Wyładunek rudy z M03</h1>
+    <nav id="widoki" aria-label="Widoki"></nav>
+    <nav id="tempo" aria-label="Tempo"></nav>
+    <div id="faza"></div>
+    <table><thead><tr><th></th><th id="r0"></th><th id="r1"></th></tr></thead><tbody id="licz"></tbody></table>
+    <p>LPM przesuwa, PPM obraca, kółko przybliża. H chowa panel, spacja zatrzymuje.</p>
+  </aside>
+  <div id="start">Ładowanie…</div>
+  <script type="module" src="/dema/huta-tn-ruda.js"></script>
+</body>
+</html>

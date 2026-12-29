@@ -8,6 +8,7 @@
 // window, DOM, importów src/game i bez zależności od soczewki O1) i wpięcie w sterownik WarpNurt (fazy skoku z automatu
 // gry, hipercruise, kamera bez soczewki, warstwa DIST zgłaszana z kroku efektów, siatki chowane bez klatki sterownika).
 // node --test tests/warpEdgeFx.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

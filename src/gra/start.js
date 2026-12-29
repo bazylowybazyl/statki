@@ -23,13 +23,15 @@ import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } f
 import { utworzRejestr } from './przelaczniki.js';
 import { wyborStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_LOD, wczytajLod } from './lod.js';
+import { PRZELACZNIK_SILNIKOW } from './silniki.js';
+import { brylyGondoli } from '../3d/okretySzkielet/gondola/silnikiGry.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, zoomStartu, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { NAMIAR_CIAL } from './interfejs/namiarCial.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
-import { wczytajModele, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
+import { wczytajModele, PRZELACZNIK_GRODZI, PRZELACZNIK_SUPERKAPITALU, utworzFizyke, opisOkretu } from './okrety.js';
 import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
@@ -39,8 +41,6 @@ import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad, ustawZrodlo } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
-import { PRZELACZNIK_TORU } from './tor/stanToru.js';
-import { PRZELACZNIK_MIASTA } from './miastoB/stanMiasta.js';
 import { startPoF2, pamietajF2 } from './ringSzeroki/start.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
@@ -84,7 +84,7 @@ function liczWidocznosc(d, sz) {
     workerWid.onmessage = (ev) => { const r = czekaWid.get(ev.data.id); if (r) { czekaWid.delete(ev.data.id); r(ev.data); } };
   }
   const id = ++nrWid, nOb = d.M.n, ukryte = new Uint8Array(nOb);
-  for (let o = 0; o < nOb; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) ukryte[o] = 1;
+  for (let o = 0; o < nOb; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o]) || d.M.klasa[o] === 'grodz') ukryte[o] = 1;
   const t = d.glb.trafienia, mp = d.mapa;
   workerWid.postMessage({ id, sz: { n: sz.n, pos: sz.pos, a: sz.a, b: sz.b, klasa: sz.klasa, przekroj: sz.przekroj }, com: d.com,
     traf: { pos: t.pos, triStart: t.triStart, tri: t.tri }, ukryte,
@@ -121,20 +121,45 @@ async function main() {
   const startGalezi = startPoF2(sesja);
   const przelaczniki = utworzRejestr({ magazyn, adres: location.search, start: startGalezi });
   pamietajF2(przelaczniki, sesja, startGalezi);
+  let wymianaWTrakcie = false;
+  const okretGracza = przelaczniki.dodaj({
+    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
+    opis: 'Nowy okręt pojawi się w tym samym miejscu z pełnym kadłubem i tarczą. Zmiana odłącza cię od doku lub toru. Każdy model zachowuje własne uzbrojenie i paliwo. Frakcja okrętu wyznacza barwy interfejsu i rezerwę pod G.',
+    opcje: [
+      { wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' },
+      { wartosc: 'pancernik-tn', etykieta: 'Pancernik TN' }, { wartosc: 'niszczyciel-tn', etykieta: 'Niszczyciel TN' }, { wartosc: 'fregata-tn', etykieta: 'Velox' },
+      { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' },
+      { wartosc: 'bellator', etykieta: 'Bellator' }, { wartosc: 'hasta', etykieta: 'Hasta' }, { wartosc: 'custos', etykieta: 'Custos' }
+    ],
+    domyslna: 'atlas', tryb: 'naZywo',
+    async przyZmianie() {
+      if (wymianaWTrakcie) return;
+      wymianaWTrakcie = true;
+      // W trakcie odpowiedzi workera gracz może już wybrać następny okręt.
+      try {
+        while (przelaczniki.wartosc('okretGracza') !== fiz.kluczGracza) {
+          const klucz = przelaczniki.wartosc('okretGracza');
+          if (!fiz.modele[klucz]) throw new Error('Brak danych modelu');
+          ctx.wyposazenie?.zapisz();
+          const zestaw = ctx.wyposazenie?.czytaj(klucz);
+          if (!await F.zmienOkretGracza(klucz, zestaw)) throw new Error('Nie udało się wymienić okrętu');
+        }
+      } catch (e) {
+        przelaczniki.ustaw('okretGracza', fiz.kluczGracza);
+        ctx.zglos?.('Zmiana okrętu — ' + e.message);
+      } finally { wymianaWTrakcie = false; }
+    }
+  });
   const duzyUklad = przelaczniki.dodaj(PRZELACZNIK_UKLADU) === 'duzy';
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
-  przelaczniki.dodaj(PRZELACZNIK_TORU);     // przed światem: ring powstaje od razu z przerwą na tor
-  przelaczniki.dodaj(PRZELACZNIK_MIASTA);   // tak samo: ujście Zapadliska i granica z dawnym miastem
   const seed = ziarnoZAdresu(location.search);
   const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
-    const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
-    if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
-    const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
-    if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
-    const zrodlo = PLANETY_LOTU[c?.id]?.zrodlo;
-    if (zrodlo) ustawZrodlo(c, przelaczniki.dodaj(zrodlo));
+    const planeta = PLANETY_LOTU[c?.id];
+    if (!planeta) continue;
+    if (planeta.wyglad) ustawWyglad(c, przelaczniki.dodaj(planeta.wyglad));
+    if (planeta.zrodlo) ustawZrodlo(c, przelaczniki.dodaj(planeta.zrodlo));
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
@@ -155,14 +180,10 @@ async function main() {
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
-  const okretGracza = przelaczniki.dodaj({
-    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz okręt do próby. Augusta to superkapitał Terra Novy, 5,3 km i dwa reaktory. Aquila to jej mniejsza siostra klasy kapitałowej. Olimp to superkapitał Marsa: superlaser w dziobie pod klawiszem 8 i bateria Deimos pod 4. Mars, jego mniejszy brat, ma samą baterię Deimos. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'augusta-tn', etykieta: 'Augusta' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'olimp-mars', etykieta: 'Olimp' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }, { wartosc: 'custos', etykieta: 'Custos' }],
-    domyslna: 'atlas', tryb: 'przeladuj'
-  });
-  const superkapitalBitwy = przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
-  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', [okretGracza, superkapitalBitwy]);
+  przelaczniki.dodaj(PRZELACZNIK_SUPERKAPITALU);
+  const grodzieBellatora = przelaczniki.dodaj(PRZELACZNIK_GRODZI) === 'wl';
+  brylyGondoli();      // worker liczy je obok świata
+  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona', ['oba'], grodzieBellatora);
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
   // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
@@ -186,12 +207,7 @@ async function main() {
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
   // Zabudowa ringu i jej ściany powstają przed startem modułów.
   const portK7Ziemi = wyborStoczni(przelaczniki, uklad) !== 'C';
-  const miastoTN = przelaczniki.dodaj({
-    id: 'miastoTN', nazwa: 'Ring Ziemi · zabudowa cywilna', krotko: 'miasto',
-    opis: 'Terra Nova obejmuje cały obwód Ziemi. W wariancie C wybierz podejście „Aurelia · przy blokach” i użyj F9. Alt uwalnia kamerę.',
-    opcje: [{ wartosc: 'halo', etykieta: 'Halo' }, { wartosc: 'tn', etykieta: 'Terra Nova' }],
-    domyslna: 'halo', tryb: 'przeladuj'
-  }) === 'tn';
+  const miastoTN = true;
   const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi, miastoTN });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
@@ -202,8 +218,10 @@ async function main() {
   // okręty: obraz w Core3D, fizyka w workerze
   kurtyna('okręty: obraz i fizyka…');
   // nowy wygląd kadłuba i cień ciał 3D tylko w grze (dema — dawny obraz)
-  const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true });
+  const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true, gondole: true });
   okr3d.trybLod = przelaczniki.dodaj({ ...PRZELACZNIK_LOD, przyZmianie: v => { okr3d.trybLod = v; } });
+  okr3d.silniki.wlacz(przelaczniki.dodaj({ ...PRZELACZNIK_SILNIKOW, przyZmianie: v => okr3d.ustawSilniki(v === 'nowe') }) === 'nowe');
+  okr3d.silniki.naUderzenie = (sila) => kam.strzaly.trafienie(sila * Math.min(1, kam.zoom / 0.35));      // z daleka słabiej
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
     okretGracza: probaSzkla === 'gracz' ? 'proba-szkla' : okretGracza,
@@ -221,14 +239,21 @@ async function main() {
   });
   const fiz = F.fiz;
   okr3d.podepnijScene(fiz);
-  okr3d.zglosRozgrzewke();
-  await wczytajLod(Object.keys(fiz.modele), (k, l, ab) => okr3d.zasoby.dodajLod(fiz.dane(k), l, ab), S.uwagi, [0.5, 1, 2]);
+  const modeleGracza = przelaczniki.wpis('okretGracza').opcje.map(o => o.wartosc);
+  // Narzędzie zrzutów przejmuje także NPC. Zbuduj ich osłony przed oddaniem geometrii, bez zmian w F2.
+  if (new URLSearchParams(location.search).get('zrzutyFloty') === '1') {
+    modeleGracza.push('pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'frachtowiec');
+  }
+  okr3d.zglosRozgrzewke(modeleGracza);
+  await wczytajLod(Object.keys(fiz.modele), (k, l, ab) => okr3d.zasoby.dodajLod(fiz.dane(k), l, ab), S.uwagi, [0.5, 1, 2], grodzieBellatora);
+  await okr3d.wczytajSilniki();
   const zStartu = fiz.gracz ? fiz.gracz.model.ramaM.o[2] : 0;
   const kule = kuleSwiata(uklad);
   S.wlot = null;
   Object.assign(ctx, { F, fiz, okr3d, sw, kule });
   // gracz: wymiary dla nieba, pasa i ringu (stan renderu — układ gry)
-  if (fiz.gracz) {
+  function wymiaryGracza() {
+    if (!fiz.gracz) return;
     const ob = fiz.gracz.d.obrys, A = fiz.gracz.d.glb.trafienia.aabb;
     stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0;
     let wierzch = 0;
@@ -236,6 +261,8 @@ async function main() {
     ustawZblizenie(kam, stan.ship.h, wierzch);
     kam.zoom = kam.zoomCel = zoomStartu(kam);
   }
+  wymiaryGracza();
+  F.naZmianeOkretow.push(co => { if (co === 'gracz') wymiaryGracza(); });
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
   if (!F.zdalna.gotowy) zglos('worker fizyki nie zgłosił gotowości w 20 s');
   S.czasy.fizykaMs = Math.round(performance.now() - t0);
@@ -254,7 +281,7 @@ async function main() {
   };
   const akcja = (id) => {
     if (modulyAkcja(id, ctx)) return;
-    if (id === 'kamera.wolna') { przelaczTryb(kam); zakonczObrot(); }
+    if (id === 'kamera.wolna') { if (kam.czyn) kam.czyn.alt(kam); else przelaczTryb(kam); zakonczObrot(); }
     else if (id === 'bron.lekka') S.bron = 'lekka';
     else if (id === 'bron.ciezka') S.bron = 'ciezka';
     else if (id === 'bron.rakieta') S.bron = 'rakieta';
@@ -283,11 +310,11 @@ async function main() {
   // Bez zgody na Pointer Lock pozostaje przeciąganie ze zwykłym przechwyceniem wskaźnika.
   let ppmX = 0, ppmY = 0, czekaNaRuch = false;
   function zakonczObrot() {
-    czekaNaRuch = S.mysz.prawy = false;
+    czekaNaRuch = S.mysz.prawy = false; kam.czyn?.koniecObrotu(kam);
     if (document.pointerLockElement === kanwa) document.exitPointerLock();
   }
   document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement !== kanwa) S.mysz.prawy = false; // również Esc
+    if (document.pointerLockElement !== kanwa) { S.mysz.prawy = false; kam.czyn?.koniecObrotu(kam); } // również Esc
     else if (!S.mysz.prawy || kam.tryb !== 'wolna') zakonczObrot(); // zgoda po puszczeniu PPM
   });
   const anulujMysz = () => { zakonczObrot(); S.mysz.lewy = S.mysz.srodek = false; };
@@ -304,7 +331,7 @@ async function main() {
     if (e.button === 2) {
       S.mysz.prawy = true;
       ppmX = e.clientX; ppmY = e.clientY;
-      czekaNaRuch = kam.tryb === 'wolna' && e.pointerType === 'mouse' && !e.shiftKey;
+      czekaNaRuch = (kam.czyn || kam.tryb === 'wolna') && e.pointerType === 'mouse' && !e.shiftKey;
     }
     if (e.button === 1) { S.mysz.srodek = true; e.preventDefault(); }
   });
@@ -313,7 +340,11 @@ async function main() {
     const dx = wzgledny ? e.movementX : e.clientX - S.mysz.x, dy = wzgledny ? e.movementY : e.clientY - S.mysz.y;
     S.mysz.x = e.clientX; S.mysz.y = e.clientY;
     if (modulyWskaznik('move', e, ctx)) return;
-    if (kam.tryb !== 'wolna') return;
+    if (kam.tryb !== 'wolna') {
+      // Prawy przycisk przeciągnięty: rozglądanie do puszczenia, a w widoku spod Altu obrót, który zostaje (`kadr/czynnosci.js`).
+      if (!kam.czyn?.wl || !S.mysz.prawy || e.shiftKey || (e.clientX - ppmX) ** 2 + (e.clientY - ppmY) ** 2 <= NAMIAR_CIAL.klikPx ** 2) return;
+      kam.czyn.zacznijObrot(kam);
+    }
     if (S.mysz.srodek || (S.mysz.prawy && e.shiftKey)) przesun(kam, dx, dy);
     else if (S.mysz.prawy) {
       obroc(kam, dx, dy);
@@ -359,7 +390,7 @@ async function main() {
     // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
     const vKam = ctx.lot21?.predkosc;
     if (vKam && fiz.atmosfera) { vKam[0] = fiz.atmosfera.vx; vKam[1] = fiz.atmosfera.vy; }
-    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
+    const cam = krokKamery(kam, { dt: dtK, dtGry, cofnij: (1 - alpha) * DT, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
     okr3d.ustawLod(cam);
@@ -452,9 +483,12 @@ async function main() {
       return F.strzel(bron, [p.x + dx - d[0] * 3000, p.y + dy - d[1] * 3000, p.z - d[2] * 3000], d);
     },
     strzalEkran: (bron, px, py) => strzelEkran(bron, px, py),
-    /** Kamera: tryb 'zablokowana' (alias 'gra') | 'wolna' — jak Alt (powrót płynny; odRazu — koniec powrotu od razu),
-     *  zoom, az / kat / przes (tryb wolny). */
+    /** Kamera narzędzi: kto ustawia ją sam, dostaje dawną kamerę 40° bez kamer czynności. Tryb 'zablokowana' (alias 'gra') | 'wolna' — jak Alt w ringu (powrót
+     *  płynny; odRazu — koniec powrotu od razu), zoom, az / kat / przes (tryb wolny). Tryb 'czynnosci' przywraca kamery gry: za rufą i skośną. */
     kamera(o = {}) {
+      if (kam.czyn && (o.tryb || Number.isFinite(o.zoom) || Number.isFinite(o.az) || Number.isFinite(o.kat) || o.przes)) {
+        kam.czyn.wl = o.tryb === 'czynnosci'; if (kam.czyn.wl) o = { ...o, tryb: 'zablokowana' }; else kam.katPoza = null;
+      }
       if (o.tryb) {
         przelaczTryb(kam, o.tryb);
         if (kam.tryb === 'zablokowana' && kam.powrotT >= 0 && o.odRazu !== false && o.plynnie !== true) kam.powrotT = 1e9;

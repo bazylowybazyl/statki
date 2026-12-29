@@ -53,6 +53,11 @@
 #ui-budowy .info-lock{display:flex;align-items:center;gap:8px;padding:6px 0 0;border-top:1px solid var(--line);color:var(--muted);font-size:11.5px}
 #ui-budowy .info-lock .ico{width:15px;height:15px}
 #ui-budowy .info-note{margin:7px 0 0;font-size:10.5px;line-height:1.35;color:var(--muted)}
+#ui-budowy .info-uwagi{margin:7px 0 0;padding:6px 0 0 16px;border-top:1px solid var(--line);font-size:11.5px;line-height:1.35;color:#8a3b22}
+#ui-budowy .info-uwagi li{padding:1px 0}
+#ui-budowy .info-przyciski{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
+#ui-budowy .info-zadanie{padding:6px 8px;margin:4px 0;border-left:3px solid #bd9f60;background:#ece8d6;font-size:12px;line-height:1.35}
+#ui-budowy .info-zadanie p{margin:0}
 #ui-budowy .split{display:flex;height:8px;border-radius:2px;overflow:hidden;margin:5px 0 3px;background:#d9ddd2}
 #ui-budowy .split i{display:block;height:100%}
 #ui-budowy .split-legend{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
@@ -79,7 +84,7 @@
 #ui-budowy .info.open .gbar-set i{height:var(--h)}
 #ui-budowy .info [hidden]{display:none}
 #ub-dock #ub-hint{transition:width var(--motion) var(--ease),height var(--motion) var(--ease),opacity .2s var(--ease)}
-#ub-dock.info-open #ub-hint{opacity:0}
+#ub-dock.info-open #ub-hint,#ub-dock:has(.podatki.open,.imprezy.open) #ub-hint{opacity:0}
 #ui-budowy .meters{display:flex;align-items:flex-end;gap:8px}
 #ui-budowy .meter{display:grid;justify-items:center;gap:3px;font-size:9px;line-height:1;color:#d9dfd4}
 #ui-budowy .meter i{position:relative;display:block;width:9px;height:29px;background:#52605b;border-radius:1px;overflow:hidden}
@@ -122,7 +127,7 @@
 #ui-budowy .close .ico{width:14px;height:14px}
 #ui-budowy kbd{font:10px/1.3 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border:1px solid currentColor;border-radius:3px;user-select:none}
 #ui-budowy .close kbd{border-color:#b9c0b3;font-size:9px}
-#ub-classes,#ui-budowy .zone-grid,#ui-budowy .building-grid{display:flex;align-items:stretch;gap:5px}
+#ub-classes,#ui-budowy .zone-grid,#ui-budowy .building-row,#ui-budowy .group-row{display:flex;align-items:stretch;gap:5px}
 #ui-budowy .road-card,#ui-budowy .road-chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:2px 8px 2px 5px;border:1px solid #c5cbbe;border-radius:4px;background:linear-gradient(115deg,#fafaf2,#e3e7dd);font:600 13.5px Bahnschrift,"Segoe UI",sans-serif;white-space:nowrap}
 #ui-budowy .road-art{display:block;flex:none;height:48px;width:auto}
 #ui-budowy .road-card,#ui-budowy .road-chip,#ui-budowy .zone,#ui-budowy .seg button,#ui-budowy .small-btn,#ui-budowy .step button{transition:background-color .17s,border-color .17s,color .17s,box-shadow .17s}
@@ -171,6 +176,16 @@
 #ub-view{position:absolute;bottom:19px;right:22px;display:flex;align-items:center;gap:7px;z-index:4;pointer-events:auto}
 #ui-budowy .view-btn{border-radius:50%;width:35px;height:35px;position:relative;display:grid;place-items:center;transition:border-color .15s,transform .15s}
 #ui-budowy .view-btn:hover{transform:translateY(-2px)}
+#ub-zegar{display:grid;align-content:center;height:100%;padding:0 15px 0 13px;border-left:1px solid #7180764a;font-size:10px;letter-spacing:.5px;line-height:1.3;color:#c6cec2;white-space:nowrap;pointer-events:auto}
+#ub-zegar b{font:500 18px/1.15 Bahnschrift,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#f3f1e5}
+#ub-ogien{display:flex;align-items:center;gap:8px;height:100%;padding:0 16px 0 13px;border:0;border-left:1px solid #7180764a;background:linear-gradient(120deg,#a5431f,#7c2c17);color:#ffeeda;font:600 14px Bahnschrift,"Segoe UI",sans-serif;pointer-events:auto;cursor:pointer;animation:ub-ogien 1.6s ease-in-out infinite alternate}
+#ub-ogien[hidden]{display:none}
+#ub-ogien:hover{filter:brightness(1.15)}
+@keyframes ub-ogien{from{background-color:#a5431f;box-shadow:inset 0 0 0 0 #ffb46a00}to{background-color:#c9552a;box-shadow:inset 0 0 14px 1px #ffb46a80}}
+#ui-budowy .view-rule{width:1px;height:24px;margin:0 2px;background:#d9dfd466}
+#ui-budowy .view-btn:disabled{opacity:.45}
+#ui-budowy .view-btn:disabled:hover{transform:none;border-color:#55625a}
+#ub-zegar:empty{display:none}
 #ui-budowy .view-btn>.ico{width:17px;height:17px}
 #ui-budowy .view-btn kbd{position:absolute;bottom:-6px;right:-2px;min-width:13px;height:13px;padding:0 3px;font-size:8px;color:#d6dbcd;background:#33433e;border-color:#79867b}
 #ui-budowy .view-btn[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
@@ -180,16 +195,27 @@
 #ub-needle{transition:transform .2s var(--ease)}
 #ub-scale{display:grid;justify-items:center;gap:3px;font:10px Bahnschrift,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 #ub-scaleLine{display:block;width:70px;height:4px;border:1px solid currentColor;border-top:0}
-#ui-budowy .zone,#ui-budowy .building{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #c2cbbc;background:#e9ede3;border-radius:4px;text-align:left;font-weight:600;font-size:13px}
+#ui-budowy .zone,#ui-budowy .building,#ui-budowy .group{display:flex;align-items:center;gap:8px;padding:6px 9px;border:1px solid #c2cbbc;background:#e9ede3;border-radius:4px;text-align:left;font-weight:600;font-size:13px}
 #ui-budowy .zone-icon,#ui-budowy .building-icon{display:inline-grid;place-items:center;border-radius:4px;width:29px;height:29px;border:1px solid #89998b5e;background:#d8ded3}
 #ui-budowy .zone-icon{background:color-mix(in srgb,var(--zone) 23%,#f0f3e9);color:color-mix(in srgb,var(--zone) 65%,#243126);border-bottom:3px solid var(--zone)}
 #ui-budowy .tray-note{margin:6px 0 0;font-size:11.5px;color:var(--muted)}
-#ui-budowy .building{color:#68756b;background:repeating-linear-gradient(135deg,#e5e9df,#e5e9df 5px,#e9ece3 5px,#e9ece3 6px)}
-#ui-budowy .building-grid.pelna{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr))}
-#ui-budowy .building.aktywna{color:#243126;background:#e9ede3;cursor:pointer}
-#ui-budowy .building.aktywna:hover{background:#f1f3ea}
-#ui-budowy .building.aktywna .building-icon{background:#e8e2cc;color:#5d4a1f;border-bottom:3px solid #c9a24c}
-#ui-budowy .building[aria-pressed=true]{border-color:#a48b51;background:linear-gradient(110deg,#f3e8c9,#ece8d6);box-shadow:inset 2px 0 0 #ad8b45}
+/* menu budowli: rząd grup (ikona i nazwa), a po kliknięciu rząd kart budowli (miniatura, nazwa, koszt) */
+#ui-budowy .building,#ui-budowy .group{color:#243126;white-space:nowrap;transition:background-color .17s,border-color .17s,box-shadow .17s}
+#ui-budowy .building:hover,#ui-budowy .group:hover{background:#f1f3ea;border-color:#94a593}
+#ui-budowy .group .building-icon{background:#e8e2cc;color:#5d4a1f;border-bottom:3px solid #c9a24c}
+#ui-budowy .building{gap:10px;padding:5px 9px 5px 5px}
+#ui-budowy .building-thumb{display:grid;place-items:center;flex:none;width:80px;height:58px;border-radius:3px;background:linear-gradient(165deg,#bfd2da,#afc0b1 62%,#9fb08f);color:#4c5b49;overflow:hidden}
+#ui-budowy .building-thumb img{width:100%;height:100%;object-fit:contain}
+#ui-budowy .building-thumb .ico{width:26px;height:26px;stroke-width:1.3}
+#ui-budowy .tray-page kbd{color:#7d897c;border-color:#b9c2b3}
+#ui-budowy .building>kbd{align-self:flex-start;margin-left:auto}
+#ui-budowy .tray-back{display:flex;align-items:center;gap:6px;height:25px;padding:0 6px 0 4px;border:1px solid #c5cbbe;border-radius:4px;background:#f6f6ed;font-size:12px;font-weight:600;transition:background-color .17s,border-color .17s}
+#ui-budowy .tray-back:hover{background:#e2e8de;border-color:#94a593}
+#ui-budowy .tray-back .ico{width:13px;height:13px;transform:rotate(90deg)}
+#ui-budowy .tray-back kbd{font-size:9px}
+#ui-budowy .tray-sep{width:1px;height:18px;margin:0 3px;background:var(--line)}
+#ui-budowy .building-row,#ui-budowy .group-row{max-width:calc(100vw - 48px);overflow-x:auto;scrollbar-width:thin}
+#ui-budowy .building[aria-pressed=true],#ui-budowy .group[aria-pressed=true]{border-color:#a48b51;background:linear-gradient(110deg,#f3e8c9,#ece8d6);box-shadow:inset 2px 0 0 #ad8b45}
 #ui-budowy .building-txt{display:grid;gap:1px}
 #ui-budowy .building-txt small{font-weight:500;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 #ui-budowy .soon{font-size:10px;font-weight:500;border:1px solid #b8c2b3;padding:2px 6px;border-radius:8px}
@@ -201,9 +227,12 @@
 #ub-powrot{position:absolute;top:46px;right:10px;display:none;align-items:center;gap:7px;height:30px;padding:0 10px;border-radius:5px;font-size:12px;font-weight:600;pointer-events:auto}
 #ub-powrot .ico{width:15px;height:15px;color:var(--gold)}
 @media(min-height:900px){#ub-dock{bottom:23px}#ub-view,#ub-compass{bottom:26px}#ui-budowy .tool{height:49px}}
-@media(max-width:1350px){#ui-budowy .tool{padding:0 10px}#ub-view{gap:6px;right:18px}#ui-budowy .view-btn{width:33px;height:33px}}
-@media(max-width:1480px){#ub-view{bottom:84px}#ub-compass{bottom:87px}}
-@media(max-width:1480px) and (min-height:900px){#ub-view{bottom:95px}#ub-compass{bottom:98px}}
+@media(max-width:1350px){#ui-budowy .tool{padding:0 10px}#ui-budowy .view-btn{width:33px;height:33px}}
+/* węższy ekran: sterowanie widokiem staje pionowo przy krawędzi, bo rząd kart budowli bywa szerszy od paska */
+@media(max-width:1760px){#ub-view{flex-direction:column;gap:9px;right:16px}#ui-budowy .view-rule{width:24px;height:1px;margin:2px 0}}
+/* bardzo szeroki ekran: róg jest daleko od paska, więc buldożer, cofnij i kamera stają obok niego (najszerszy rząd kart ma 1160 px) */
+@media(min-width:2200px){#ub-view{right:auto;left:calc(50% + 612px)}}
+@media(max-width:1480px){#ub-compass{flex-direction:column;align-items:flex-start;gap:7px;left:18px}}
 @media(prefers-reduced-motion:reduce){#ui-budowy *,#ui-budowy *::before,#ui-budowy *::after{transition:none!important;animation:none!important}}
 
 /* Przełącznik „Interfejs: nowy / dawny (panel)” i tryby strony. Nowy: dawny panel, pasek podpowiedzi i przycisk startu

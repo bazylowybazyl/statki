@@ -32,7 +32,7 @@ test('LOD floty zależy od rzutu w perspektywie, uwzględnia początek świata i
   assert.deepEqual([60, 33, 10].map(x => poziomDetalu(x, -1, LOD_MASZYN)), [0, 1, 2]);
 });
 
-for (const k of ['atlas', 'supercapital-tn', 'augusta-tn', 'olimp-mars', 'supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'bellator', 'hasta', 'custos', 'iron-skull', 'frachtowiec', 'jacht-tn']) {
+for (const k of Object.keys(MODELE_SZKIELETU).filter(k => !MODELE_SZKIELETU[k].probny)) {
   test(`LOD ${k} ma właściwy układ, materiały i mocowania rzadkiego szkieletu`, async () => {
     const d = wariantRzadki(await daneModelu(k));
     const ukryte = new Set(wiezeModelu(d).filter(w => w.ukryjCzesc).map(w => w.o));

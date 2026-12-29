@@ -37,10 +37,12 @@ export const PLANETA = Object.freeze({
  * Planeta. `renderer` — renderer strony (gotowy), `dpr`. Wypieka mapy (2048, na szerokich ekranach 4096), buduje ciało
  * z oknami pod kamerą, ślad miasta i znacznik cytadeli. Zwraca api (niżej). `postep(tekst)` — komunikaty kurtyny.
  */
-export async function utworzPlanete({ renderer, dpr = 1, postep = () => {} }) {
+export async function utworzPlanete({ renderer, dpr = 1, poLocie = false, postep = () => {} }) {
   const T0 = performance.now();
   const czasy = {};
-  const szerokiEkran = innerWidth * dpr > 3000;
+  // Po locie rozdzielczość spływu musi być ta sama co przy skanowaniu
+  // lądowiska, także po przeniesieniu okna na większy ekran.
+  const szerokiEkran = !poLocie && innerWidth * dpr > 3000;
   const mapW = szerokiEkran ? 4096 : 2048, drainW = szerokiEkran ? 4096 : 2048;
   const scena = new THREE.Scene();
   scena.name = 'budowa: planeta';
@@ -82,7 +84,7 @@ export async function utworzPlanete({ renderer, dpr = 1, postep = () => {} }) {
   const baker = new PlanetGenBaker(renderer);
   await baker.compile([PLANETA.typ]);
   const spec0 = describePlanet({ type: PLANETA.typ, seed: PLANETA.ziarno });
-  const spec = spec0.clouds ? describePlanet({ type: PLANETA.typ, seed: PLANETA.ziarno, clouds: { ...spec0.clouds, cover: PLANETA.chmury } }) : spec0;
+  const spec = !poLocie && spec0.clouds ? describePlanet({ type: PLANETA.typ, seed: PLANETA.ziarno, clouds: { ...spec0.clouds, cover: PLANETA.chmury } }) : spec0;
   const tW = performance.now();
   const baked = (await baker.bakeSystem([spec], { size: mapW, mask: true, drainSize: drainW, cities: false }))[0];
   czasy.wypiekMs = Math.round(performance.now() - tW);
@@ -356,7 +358,7 @@ export async function utworzPlanete({ renderer, dpr = 1, postep = () => {} }) {
 
   // — podpowiedzi miejsc (raz, z danych spływu)
   const tK = performance.now();
-  const kandydaci = kandydaciMiejsc(baked.drainage, { ocenMiejsce: (dir) => describePlace(baked, dir) });
+  const kandydaci = poLocie ? [] : kandydaciMiejsc(baked.drainage, { ocenMiejsce: (dir) => describePlace(baked, dir) });
   czasy.kandydaciMs = Math.round(performance.now() - tK);
 
   /**

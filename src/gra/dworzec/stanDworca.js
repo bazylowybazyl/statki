@@ -3,17 +3,6 @@
 import { punktOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { dworce21 } from '../../game/dworzec21/miejsca21.js';
 
-/** TYMCZASOWY: czeka na ocenę wyglądu i kosztu. Potem dworce zostają w ringu na stałe, a wpis znika. */
-export const PRZELACZNIK_DWORCOW = Object.freeze({
-  id: 'dworceRingu', nazwa: 'Dworce na ringu', krotko: 'dworce', tryb: 'przeladuj', domyslna: 'wl',
-  opis: 'Dworce Terra Novy w ścianach kanału i w mieście: pociągi jeżdżą według rozkładu z zegarów, ludzie wsiadają i wysiadają, statki pasażerskie cumują u góry. Miejsca startu „Dworzec …” są na liście „Ring — miejsce startu”.',
-  opcje: Object.freeze([{ wartosc: 'wl', etykieta: 'włączone' }, { wartosc: 'wyl', etykieta: 'wyłączone' }])
-});
-/** Rejestruje przełącznik przy pierwszym pytaniu: pyta o niego i moduł stoczni (miejsca startu), i moduł dworców. */
-export function dworceWlaczone(R) {
-  if (!R?.dodaj) return false; const id = PRZELACZNIK_DWORCOW.id; return (R.ma?.(id) ? R.wartosc(id) : R.dodaj(PRZELACZNIK_DWORCOW)) === 'wl';
-}
-
 /**
  * Miejsca startu. `statek` — [metry od środka dworca wzdłuż lotu, od osi kanału, wysokość]; bez `oko` kamera gry prowadzi za rufą, z nim
  * zaczyna się od swobodnego ujęcia: oko i cel w tych samych osiach.
@@ -41,7 +30,7 @@ export function kadrOka(oko, cel) {
 
 /** Dokłada miejsca startu przy dworcach do listy podejść ringu i do punktów układu. → { lista, kadry } */
 export function zDworcami(lista, uklad, R) {
-  const o = uklad?.droga?.orbita; if (!o || !dworceWlaczone(R)) return { lista, kadry: {} };
+  const o = uklad?.droga?.orbita; if (!o) return { lista, kadry: {} };
   const D = new Map(dworce21(o).map((d) => [d.id, d])), kadry = {}, opcje = [];
   for (const p of PODEJSCIA_DWORCOW) {
     const d = D.get(p.dworzec); if (!d) continue; const m = d.rodzaj === 'miejski', s0 = (d.od + d.do) / 2, [a, bok, z] = p.statek[0] === 'od' ? [d.od - s0 + p.statek[1], p.statek[2], p.statek[3]] : p.statek;

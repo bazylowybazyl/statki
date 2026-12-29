@@ -26,7 +26,9 @@ export function utworzStanWalki() {
     cel: null, celRecznie: null,
     // ostatnio wysłany cel: rodzaj (0 brak / nic nie wysłano, 1 punkt, 2 okręt, −1 „wysłano brak”), okręt, liczby
     wyslany: { rodzaj: 0, okret: -1, x: NaN, y: NaN, z: NaN },
-    celP: { punkt: [0, 0, 0] }, celO: { okret: -1, lokalny: [0, 0, 0] },
+    celP: { punkt: [0, 0, 0] }, celO: { okret: -1, lokalny: [0, 0, 0] }, celH: { okret: -1, lokalny: [0, 0, 0] },
+    // hologram namierzonego celu: chwila wciśnięcia lewego przycisku nad nim [ms] (0 — nie), wskazana część wysłana do rdzenia
+    holoOd: 0, menuOd: false, skup: { okret: null, wskazal: -1, rodzaj: 0, nr: 0, x: 0, y: 0, z: 0, od: 0 },
     punkt: { fizyka: [0, 0, 0], scena: [0, 0, 0], okret: null },
     dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
     klatki: { ost: 0, n: 0, suma: 0, max: 0 },
@@ -112,6 +114,41 @@ export function wyslijCele(S, F, id, wymus = false) {
   return true;
 }
 
+/** Okręt po stronie gracza: hologram go pokaże, ale ognia nie skupi. */
+export const swojOkret = (g, ok) => !!g && wrogie(g.strona, 'piraci') && wrogie(ok.strona, 'piraci');
+
+/** Lewy przycisk nad hologramem celu: krócej niż tyle [ms] — klik wskazuje część, dłużej — ogień. */
+export const KLIK_HOLOGRAMU_MS = 200;
+/** [ms czasu gry, w pauzie stoi] tyle rdzeń ma na przyjęcie skupienia, zanim jego brak w migawce znaczy, że część padła. */
+const PRZYJECIE_MS = 600;
+
+/**
+ * Skupienie ognia na części z hologramu celu → rdzeń, po zmianie. `H` — { ok (okręt na hologramie), skup: { jest, rodzaj, nr, p } } albo null,
+ * `g` — okręt gracza (lustro), `teraz` [ms czasu gry]. Zmiana celu, zdjęcie wskazania i strata części kończą skupienie. Okręt, który nie jest wrogiem,
+ * wchodzi przy tym na listę wskazanych, bo automat bije tylko w nią, i schodzi z niej razem ze skupieniem.
+ * → 'nowe' | 'koniec' | 'padla' (rdzeń zgłosił, że części już nie ma) | null.
+ */
+export function pilnujSkupienia(S, F, g, H, teraz) {
+  const K = S.skup, q = H?.skup, ok = g && q?.jest ? H.ok : null;
+  const zdejmij = () => { if (K.wskazal >= 0) { const i = S.wskazane.indexOf(K.wskazal); if (i >= 0) S.wskazane.splice(i, 1); } K.wskazal = -1; K.okret = null; };
+  if (!ok) {
+    if (!K.okret) return null;
+    zdejmij(); if (g) F.skupienie(g.id, -1);
+    return 'koniec';
+  }
+  const p = q.p, tak = K.okret === ok && K.rodzaj === q.rodzaj && K.nr === q.nr && K.x === p[0] && K.y === p[1] && K.z === p[2];
+  if (tak) {
+    if (teraz - K.od < PRZYJECIE_MS || (g.walka?.skupCel ?? ok.id) === ok.id) return null;
+    q.jest = false; zdejmij();
+    return 'padla';
+  }
+  if (K.okret !== ok) zdejmij();
+  K.okret = ok; K.rodzaj = q.rodzaj; K.nr = q.nr; K.x = p[0]; K.y = p[1]; K.z = p[2]; K.od = teraz;
+  if (!wrogie(g.strona, ok.strona) && !S.wskazane.includes(ok.id)) { wskazLubZdejmij(S, ok.id); K.wskazal = ok.id; }
+  F.skupienie(g.id, ok.id, q.rodzaj, q.nr, p);
+  return 'nowe';
+}
+
 /** Komunikat po salwie rakiet (wynik rdzenia z migawki: cele −1 blokada, 0 brak, wyrzutnie). → tekst albo ''. */
 export function komunikatSalwy(cele, wyrz) {
   if (cele === -2) return 'RAKIETY: BRAK SPRAWNYCH WYRZUTNI';
@@ -160,7 +197,7 @@ export function poResecie(S, F, id) {
   if (S.celRecznie) celuj(S, F, id, S.celRecznie);
   wyslijOgien(S, F, id);
   // automat i cele od nowa (nowa `Walka` w rdzeniu — wszystko ręcznie); wskazane sprzed resetu to inne okręty
-  S.wskazane.length = 0; S.cele.n = 0; S.cele.namiar = -1;
+  S.wskazane.length = 0; S.cele.n = 0; S.cele.namiar = -1; S.skup.okret = null; S.skup.wskazal = -1; S.holoOd = 0;
   wyslijAuto(S, F, id, true); wyslijCele(S, F, id, true);
 }
 

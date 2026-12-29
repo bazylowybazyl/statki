@@ -1,6 +1,6 @@
 {
   "name": "statki",
-  "version": "1.0.0",
+  "version": "0.2.1",
   "description": "HULLFALL: Battle For Solar System",
   "main": "electron/main.js",
   "scripts": {
@@ -51,7 +51,7 @@
     "electron-builder": "^26.15.3",
     "http-server": "^14.1.1",
     "meshoptimizer": "^1.3.0",
-    "three": "^0.183.2",
+    "three": "^0.188.0",
     "vite": "^7.3.0"
   }
 }

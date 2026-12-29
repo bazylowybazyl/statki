@@ -20,20 +20,6 @@ const ETAPY = {
   hamuj: 'hamowanie', rozruch: 'rozruch hipercruise', dolot: 'dolot', ustaw: 'dziób do bramy'
 };
 
-/**
- * OBRÓT OKRĘTU STRZAŁKAMI I A/D (rdzeń `src/okrety-szkielet/obrotKadluba.js` + `momentDysz.js`, rozkaz `obrotKadluba`).
- * Przełącznik TYMCZASOWY — czeka na ocenę użytkownika (wyczucie: jak ciężko / szybko; potem wybrana wartość zostaje
- * stałą, dawny tryb znika z gry). Stabilizacja — domyślnie włączona, klawisz L + stan na pasie walki (decyzja użytkownika
- * 2026-12-21: „klawisz l + kokpit”) — rozkaz `stabilizacja`; powrót na poziom ringu — Home, rozkaz `powrotPlaszczyzny`.
- */
-export const PRZELACZNIK_OBROTU = Object.freeze({
-  id: 'obrotStrzalek', nazwa: 'Obrót okrętu (strzałki i A/D)', krotko: 'obrót okrętu',
-  opis: 'Dysze — obrót z momentu dysz manewrowych i bezwładności okrętu: rozpędza się i hamuje, uszkodzone dysze osłabiają obrót. Dawny — strzałki obracają od razu, A/D z tabeli.',
-  opcje: Object.freeze([Object.freeze({ wartosc: 'dysze', etykieta: 'dysze' }), Object.freeze({ wartosc: 'dawny', etykieta: 'dawny' })]),
-  domyslna: 'dysze', tryb: 'naZywo'
-});
-
-
 const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
 
 export const modulNapedu = {
@@ -45,14 +31,9 @@ export const modulNapedu = {
     this.pas = pasFizyki(uklad, u);
     this.cele = celePodrozy(uklad, u);
     this.wybor = Math.max(0, this.cele.findIndex((c) => c.id === 'mars'));
-    // skala orbit (podgląd `?orbity=N`): prędkości warpa i hipercruise'u × N w rdzeniu — czas podróży jak w N = 1
+    // Skala orbit dotyczy warpa i dawnego hipercruise'u.
     await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 }, { skala: uklad.skalaOrbit || 1 });
-    // obrót kadłuba strzałkami: tryb (przełącznik w grze F2, na żywo — rozkaz przed najbliższym krokiem)
-    {
-      const P = ctx.przelaczniki;
-      const tryb = (v) => F.zdalna.wKrokach('obrotKadluba', { tryb: v });
-      tryb(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_OBROTU, przyZmianie: tryb }) : PRZELACZNIK_OBROTU.domyslna);
-    }
+    F.zdalna.wKrokach('obrotKadluba', { tryb: 'dysze' });
     this.obraz = new ObrazSkoku(ctx);
     await this.obraz.start();
     this.dzwiek = utworzDzwiekNapedu(ctx, globalThis);
@@ -132,7 +113,7 @@ export const modulNapedu = {
       if (st && st.podroz) this.rozkaz('przerwij', 'przerwane (Enter)');
       else this.rozkaz('lec', this._celRdzenia(this.cele[this.wybor]));
     } else if (id === 'naped.warp') this.rozkaz('warp');
-    else if (id === 'naped.hiper') this.rozkaz('hiper');
+    else if (id === 'naped.hiper') this.rozkaz('hiper', 'swobodny');
     else if (id === 'naped.zasilanie') this.zasilanie('okret');
     else if (id === 'naped.silniki') this.zasilanie('silniki');
     else if (id === 'naped.stabilizacja') {
@@ -168,7 +149,7 @@ export const modulNapedu = {
   tekstStanu(st) {
     if (!st) return '';
     const b = this.ctx.fiz?.gracz?.model.bodies[0];
-    const v = this.ctx.fiz?.atmosfera?.predkosc ?? (b ? Math.hypot(b.vel.x, b.vel.y) : 0);
+    const v = st.hiper?.reczny3D ? st.hiper.speed : this.ctx.fiz?.atmosfera?.predkosc ?? (b ? Math.hypot(b.vel.x, b.vel.y) : 0);
     const linie = [];
     const tryb = st.tryb === 'warp' ? 'WARP' : st.tryb === 'hiper' ? 'HIPERCRUISE' : 'BOJOWY';
     linie.push(`napęd: ${tryb} · ${tekstV(v)}`);
@@ -209,7 +190,7 @@ export const modulNapedu = {
       lecDoWybranego: () => m.lecDoWybranego(),
       lec: (id) => { if (id) m.wybierzCel(id); const c = m.cele.find((q) => q.id === id) || m.cele[m.wybor]; return m.rozkaz('lec', m._celRdzenia(c)); },
       warp: () => m.rozkaz('warp'),
-      hiper: () => m.rozkaz('hiper'),
+      hiper: () => m.rozkaz('hiper', m.hiper),
       zasilanie: (wl, id) => m.zasilanie('okret', wl, id),
       silniki: (wl, id) => m.zasilanie('silniki', wl, id),
       przerwij: () => m.rozkaz('przerwij', 'narzędzia'),

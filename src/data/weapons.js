@@ -646,7 +646,7 @@ export const MASTER_WEAPONS = {
     ejectSpeed: 420, ignitionDelay: 0.3, boostAccel: 1500, launchTurnRate: 150,
     dispersal: 14, dispersalTime: 0.5, weave: 1, weaveHz: 0.7, cruiseAltitude: 40, launchPorts: 1, pdHp: 130, bodyScale: 2.4,
     energyCost: 95, recoil: 2, shake: 2.4, rocketVfx: 'plasma', vfxColor: '#6fc4ff',
-    description: 'Ciężki grot plazmy z rury torpedowej superkapitału. Leci wolno, ale jeden wyrywa całą płytę.'
+    description: 'Ciężki grot plazmy z rury torpedowej. Leci wolno, ale jeden wyrywa całą płytę.'
   },
   hexlance_siege: {
     id: 'hexlance_siege', name: 'Hexlance Siege Cannon', mountType: 'builtin', category: 'superweapon', size: 'Capital',
@@ -879,6 +879,18 @@ export const MASTER_WEAPONS = {
   }
 };
 
+
+// Mniejsze stanowiska rodziny Aquili zachowują cykl ognia dużych. Osobne id, bo przy trafieniu
+// rdzeń odczytuje obrażenia z id pocisku, także gdy okręt zdążył zniknąć albo zmienić broń w doku.
+// `factoryVariant` oznacza odmianę dla konkretnego kadłuba poza medianą poboru gniazd kreatora.
+MASTER_WEAPONS.tn_orbis_l = {
+  ...MASTER_WEAPONS.tn_orbis, id: 'tn_orbis_l', name: 'Orbis L', size: 'L', factoryVariant: true,
+  baseDamage: 70, baseRange: 2250, energyCost: 20, structuralPenetration: { depth: 130, radius: 4 }, shake: 2, impactScale: 1.2
+};
+MASTER_WEAPONS.tn_fulmen_s = {
+  ...MASTER_WEAPONS.tn_fulmen, id: 'tn_fulmen_s', name: 'Fulmen Minor', size: 'S', factoryVariant: true,
+  baseDamage: 85, baseRange: 3100, energyCost: 12, explosionRadius: 22, pdHp: 16, shake: 0.5
+};
 
 // ===========================================================================
 // TYP RAŻENIA I AMUNICJA

@@ -1,5 +1,6 @@
 // Partia obrazu ciągników kosmicznych: bez Core3D, dwa rysunki, WGSL buduje się w Node, liczniki instancji, układ sceny,
 // początek przy kamerze, emitery HDR, daleki zoom, brak alokacji, atlas w płótnie PNG.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

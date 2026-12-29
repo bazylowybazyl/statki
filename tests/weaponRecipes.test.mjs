@@ -73,7 +73,7 @@ function runAll() {
 
 test('każda rodzina broni ma recepturę — wylot albo wiązka, pocisk (poza wiązkami), trafienie', () => {
   // + broń maszyn eskadr (2026-12-03): działka, laser, rakiety — rodziny fighterGun / fighterGunHeavy / fighterLaser / fighterMissile
-  assert.equal(WEAPON_FX_IDS.length, 53);
+  assert.equal(WEAPON_FX_IDS.length, 54);
   for (const id of WEAPON_FX_IDS) {
     const R = RECIPES[WEAPON_FX[id].fx];
     assert.ok(R, `${id}: brak receptury ${WEAPON_FX[id].fx}`);
@@ -134,7 +134,8 @@ test('bez Math.random w modułach broni (skan źródeł i szpieg w biegu)', () =
 // Łańcuch budowniczego paczki nie alokuje (metody < 27 B bajtkodu — V8 wkleja je zawsze). Zostaje
 // pakowanie liczb double przez V8 w wywołaniach NIEwklejonych z dużej receptury (błyski FxLights,
 // zdarzenia opóźnione, pomocniki punktów): ~0,1–0,3 KB na bogaty wylot / trafienie. Strażnik łapie
-// powrót do opcji-obiektów dema (~1,5 KB na tę serię; dziś ~0,6 KB).
+// powrót do opcji-obiektów dema (~1,5 KB na tę serię; dziś ~1 KB). Od three r188 ułamek wpisany do zwykłego `{ x, y }` to nowa liczba na stercie:
+// three trzyma opisy funkcji jako `{ x: 'float' }`, a V8 dzieli kształt obiektu w całej stronie (przy r183 było ~0,6 KB).
 test('wylot i trafienie bez alokacji obiektów na strzał (po rozgrzewce JIT)', async () => {
   const w = wOf('armata_mk1');
   const shot = () => {
@@ -147,11 +148,11 @@ test('wylot i trafienie bez alokacji obiektów na strzał (po rozgrzewce JIT)', 
   };
   for (let i = 0; i < 20000; i++) shot();
   // pomiar w rundach do stanu ustalonego JIT (tests/helpers/alokacje.mjs)
-  const best = await untilSteady(() => allocatedBytes(shot, 2000), (b) => b < 2000 * 800, {
+  const best = await untilSteady(() => allocatedBytes(shot, 2000), (b) => b < 2000 * 1150, {
     warm: () => { for (let i = 0; i < 5000; i++) shot(); }
   });
   // 2000 × (armata + vulcan + tempest) ≈ 100 paczek na iterację
-  assert.ok(best < 2000 * 800, `alokacja ${best} B na 2000 serii strzałów (${(best / 2000).toFixed(0)} B na serię)`);
+  assert.ok(best < 2000 * 1150, `alokacja ${best} B na 2000 serii strzałów (${(best / 2000).toFixed(0)} B na serię)`);
   resetPools();
 });
 

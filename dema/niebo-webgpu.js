@@ -10,6 +10,7 @@
 // wypieku bazowego), bez i z dodatkowymi oktawami detalu — czy kafle wysokiej rozdzielczości się opłacą.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import {
   abs, float, ivec2, max, mix, nodeObject, screenCoordinate, screenUV, select, step, texture, textureLoad,
   uniform, vec2, vec3, vec4

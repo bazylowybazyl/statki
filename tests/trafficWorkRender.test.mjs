@@ -1,5 +1,6 @@
 // Obraz pracy górników i złomiarzy NPC (E24): blok `trafficWork` (worker = off), moduł `trafficWork3D` (palniki,
 // wiązka holu w jednym rysunku, górnicy do MiningView pasa), WGSL wiązek w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

@@ -3,6 +3,7 @@
 // obrzeże, sumowanie, progi stopni trzech broni), komórki w stopniu 1–2 żyją w fizyce, bez ran stan ciał co do bitu jak
 // dotychczasowe trafienie, WGSL materiału z buforem ran w Node. Testy nie mierzą czasu ściany.
 // node --test tests/statki3dRany.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

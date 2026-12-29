@@ -21,6 +21,7 @@
 //   taran(v, strona), tryb(t), reset(o), widok(v), runFrames(n), ustaw(o), pomiarStart(n), pomiarKoniec() }.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { dot, float, fract, max, nodeObject, pass, screenCoordinate, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -303,13 +304,13 @@ async function main() {
   // ------------------------------------------------------------------------------------------------ renderer
   kurtyna('WebGPU…');
   // ?gpuCzas=1 — znaczniki czasu karty (hak `gpuKlatki`; pomiar, nie do zwykłej gry)
-  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, trackTimestamp: params.get('gpuCzas') === '1' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, znacznikiCzasu: params.get('gpuCzas') === '1' });
   const dpr = Math.min(2, Math.max(0.5, Number(params.get('dpr')) || window.devicePixelRatio || 1));
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { kurtyna('WebGPURenderer przełączył się na WebGL2.'); zglos('nie WebGPU'); return; }

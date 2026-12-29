@@ -4,6 +4,7 @@
 // i obrażenia zostają w rocketSystem3D (tests/rocketGuidance.test.mjs bez zmian).
 // Grafy TSL budowane do WGSL w Node (WebGPURenderer bez init, atrapa kanwy).
 // node --test tests/rocketFx.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';

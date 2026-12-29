@@ -1,6 +1,7 @@
 // Strona dema wiązanych wokseli (docs/SPEC-woksele-zawalenia.md § 5.1, § 8). Pakiet P1: renderer, rozgrzewka kerneli, znaczniki czasu, API window.__wok. Bez obrazu.
 // ?test=1 dokłada window.__wok.test (test GPU z Node, testGpu.js). ?profil=1: każdy kernel własnym renderer.compute, czasy kF, kI, kLista osobno, wynik tylko do proporcji (§ 8).
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { createWokseleSolver } from '../../src/3d/woksele/solver.js';
 import { S1, S2, S3, S4, stanie } from '../../src/3d/woksele/scena.js';
 import { zbuduj, PARAMETRY } from '../../src/3d/woksele/budowa.js';
@@ -66,7 +67,7 @@ async function start() {
   // AGENT: ?maxWez ponad około 230 tys. przekracza domyślne 128 MB na wiązanie storage (wiązania wWiaz: 576 B na węzeł): tylko wtedy prośba o większy limit, przy reszcie urządzenie jak dotąd.
   const maxWezAdresu = Number(parametryAdresu.get('maxWez')) || 26000;
   const limity = maxWezAdresu > 220000 ? { maxStorageBufferBindingSize: 2 ** 30, maxBufferSize: 2 ** 30 } : undefined;
-  const renderer = new THREE.WebGPURenderer({ powerPreference: 'high-performance', antialias: false, trackTimestamp: true, ...(limity ? { requiredLimits: limity } : {}) });
+  const renderer = new THREE.WebGPURenderer({ powerPreference: 'high-performance', antialias: false, znacznikiCzasu: true, ...(limity ? { requiredLimits: limity } : {}) });
   await renderer.init();
   if (!renderer.backend.isWebGPUBackend) throw new Error('Demo wymaga WebGPU (three przeszedł na zapasowy backend WebGL2).');
   const backend = renderer.backend;

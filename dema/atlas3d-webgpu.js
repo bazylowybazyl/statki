@@ -9,6 +9,7 @@
 // Układ jak Core3D: X ku dziobowi, Y = −y gry, Z w górę.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, uniform, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -89,13 +90,13 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Renderer, scena, światło
 
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true, powerPreference: 'high-performance' });
   const DPR = Number(params.get('dpr')) || Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) {

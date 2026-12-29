@@ -22,8 +22,9 @@
   body.bez-hud #hud, body.bez-hud #cockpit-ui-host, body.bez-hud #interfejs-nakladka { display: none; }
   /* krok 4: z kokpitem mały HUD kroku 1 (prędkość, kurs, ściąga — te same dane są w kokpicie) jest schowany; H chowa całość */
   body.z-kokpitem #hud { display: none; }
-  #lot-planetarny { position:fixed; top:clamp(42px,6vh,74px); left:50%; transform:translateX(-50%); pointer-events:none; z-index:31;
-    width:min(486px,96vw); --sygnal:#ffb36b; background:#07111df9; border:1px solid #879eb444; border-radius:7px;
+  /* z lewej, bo kamera za rufą ma u góry na środku horyzont i to, dokąd leci okręt */
+  #lot-planetarny { position:fixed; top:clamp(52px,7.5vh,84px); left:clamp(10px,1.6vw,30px); pointer-events:none; z-index:31;
+    width:min(430px,96vw); --sygnal:#ffb36b; background:#07111dde; border:1px solid #879eb444; border-radius:7px;
     box-shadow:0 6px 26px #0003; font:12px/1.35 "Segoe UI",sans-serif; color:#b3c2d4; text-align:center; }
   #lot-planetarny.grunt { --sygnal:#74ebc4; }
   #lot-planetarny.alarm { --sygnal:#ff8268; border-color:#ff8268c0; }
@@ -32,14 +33,17 @@
   #lot-planetarny header span { text-align:left; }
   #lot-planetarny em { text-align:right; color:var(--sygnal); }
   #lot-planetarny strong { color:var(--sygnal); font-size:13px; }
-  #lot-planetarny div { display:grid; grid-template-columns:1.15fr 1.15fr 1fr 0.86fr .68fr; margin:7px 4px; }
-  #lot-planetarny div span + span { border-left:1px solid var(--line); }
-  #lot-planetarny small { display:block; font-size:9px; letter-spacing:.8px; }
-  #lot-planetarny b { font:600 clamp(10px,1vw,14px)/1.45 Consolas,monospace; color:#f1f5fe; white-space:nowrap; }
+  #lot-planetarny canvas { display:block; position:static; width:100%; height:auto; aspect-ratio:470/178; margin:4px 0 0; padding:0 7px; box-sizing:border-box; }
+  #lot-planetarny div { display:flex; gap:14px; margin:2px 14px 7px; }
+  #lot-planetarny div span:not([hidden]) { flex:1; display:flex; align-items:center; gap:7px; }
+  #lot-planetarny div small { font:600 9px/1 "Segoe UI",sans-serif; letter-spacing:.8px; }
+  #lot-planetarny div i { flex:1; height:4px; border-radius:2px; background:#22344b; overflow:hidden; }
+  #lot-planetarny div u { display:block; width:0; height:100%; background:var(--sygnal); }
+  #lot-planetarny b { font:600 11px/1 Consolas,monospace; color:#f1f5fe; white-space:nowrap; min-width:64px; text-align:right; }
   #lot-planetarny aside:not([hidden]) { display:flex; flex-wrap:wrap; justify-content:space-evenly; gap:3px 6px;
     background:#182639; padding:4px; font-size:11px; font-variant-numeric:tabular-nums; color:#d5e4f6; }
   #lot-planetarny aside span:last-child { color:var(--sygnal); }
-  #lot-planetarny footer { border-top:1px solid var(--line); padding:4px 6px 5px; font-size:11px; }
+  #lot-planetarny footer { border-top:1px solid var(--line); padding:3px 6px 4px; font-size:10px; }
   @media (max-height:620px) { #lot-planetarny { top:6px; } }
   body.bez-hud #lot-planetarny { display:none; }
   #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #020305; transition: opacity .3s ease; }
@@ -67,6 +71,7 @@
   #przelaczniki-panel button { font: 12px ui-monospace, Consolas, monospace; color: var(--ink); background: #0d141bcc; border: 1px solid #b0c8d840; border-radius: 4px; padding: 3px 12px; cursor: pointer; }
   #przelaczniki-panel button:hover { border-color: #b0c8d8a0; color: #fff; }
   #przelaczniki-panel .opcje { display: flex; flex-wrap: wrap; gap: 6px; }
+  #przelaczniki-panel select { width: 100%; min-width: 0; color: #fff; background: #141d26; border: 1px solid var(--accent); border-radius: 4px; font: inherit; padding: 6px; cursor: pointer; }
   #przelaczniki-panel .opcja[data-id="lodFloty"] { padding-inline: 8px; }
   #przelaczniki-panel .opcja.biezaca { border-color: var(--accent); color: #fff; background: #ffb07026; }
   #przelaczniki-panel .opcja.wybrana { border: 1px dashed #fff; color: #fff; }

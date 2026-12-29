@@ -1,4 +1,5 @@
 // Wyrzut ziemi spod kadłuba (`src/3d/osrodek/wyrzut*.js`): grafy bez karty, pula, łączenie strumienia zdarzeń, brak alokacji, spoczynek.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

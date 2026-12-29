@@ -282,7 +282,7 @@ function fakeGas() {
   Object.assign(g, {
     input: new Float64Array(SPACE_GAS_IN.size), obstacles: null, tune: { ...SPACE_GAS_TUNE, enabled: true, dust: true, sim: true },
     _serial: -1, _scene: SPACE_GAS_SCENE.belt, _rect: { cx: 0, cy: 0, w: 1, h: 1 }, _warpFade: 1, _renderTime: NaN, _clk: { sim: 0, render: 0 },
-    stats: { active: false, cpuMs: 0, fade: 1 }, layer, dust, looks: {}, scene: { look: null, setEnvelope() {} },
+    stats: { active: false, cpuMs: 0, fade: 1 }, layer, dust, looks: {}, scene: { look: { dust: true }, setEnvelope() {} },
     sim: {
       N: 256, cell: 32, srcN: 0, hullN: 0, image: { valid: true }, stats: { resets: 0, substeps: 0, dispatches: 0 },
       beginInputs() {}, addSource() { return true; }, setRaster() {}, frame() {}, requestReset() {}

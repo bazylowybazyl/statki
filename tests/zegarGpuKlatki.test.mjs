@@ -1,8 +1,7 @@
 // Zegar GPU na klatkę Core3D (src/3d/zegarGpuKlatki.js, 2026-11-04). three r183 grupuje znaczniki czasu po
 // renderer.info.frame (takt rAF pętli three) i oddaje sumę ostatniego numeru w paczce — w workerze renderu takt
 // stoi przez dziesiątki renderów (zapchane GPU), więc Core3D.gpuFrameMs dawał sumę wielu klatek (PerfHUD 14,82 ms
-// przy 4,04 ms na klatkę). Test na PRAWDZIWYCH klasach three (pula WebGPUTimestampQueryPool, uid z
-// Backend.updateTimeStampUID, przydział z WebGPUBackend.initTimestampQuery) z atrapą urządzenia GPU: info.frame stoi,
+// przy 4,04 ms na klatkę). Test na PRAWDZIWEJ puli gry (src/3d/three/znacznikiGpu.js, uid z Backend.updateTimeStampUID three) z atrapą urządzenia GPU: info.frame stoi,
 // rozwiązania wracają po kilkunastu–kilkudziesięciu klatkach, pula się zapełnia — gpuFrameMs / gpuComputeMs mają
 // dawać ms NA JEDNĄ klatkę.
 import test from 'node:test';
@@ -16,6 +15,7 @@ const { default: WebGPUBackend } = await import('three/src/renderers/webgpu/WebG
 const { default: Backend } = await import('three/src/renderers/common/Backend.js');
 const { Core3D } = await import('../src/3d/core3d.js');
 const { createZegarGpuKlatki } = await import('../src/3d/zegarGpuKlatki.js');
+const { wlaczZnaczniki } = await import('../src/3d/three/znacznikiGpu.js');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} ≠ ${b}`);
@@ -43,22 +43,21 @@ function createGpu() {
   return gpu;
 }
 
-// Renderer + backend three r183 (metody z prototypów), Core3D z zegarem jak po init().
+// Renderer + backend three (metody z prototypów), Core3D z zegarem jak po init().
 function createRig({ sampleEvery = 4 } = {}) {
   const gpu = createGpu();
   const data = new WeakMap();
   const backend = Object.create(WebGPUBackend.prototype);
   Object.assign(backend, {
-    device: gpu.device, trackTimestamp: true, timestampQueryPool: { render: null, compute: null },
+    device: gpu.device, hasFeature: () => true,
     get(o) { let d = data.get(o); if (!d) data.set(o, d = {}); return d; }
   });
   const renderer = {
     info: { frame: 7, render: { frameCalls: 0, timestamp: 0 }, compute: { frameCalls: 0, timestamp: 0 } },
-    backend,
-    // Renderer.resolveTimestampsAsync po init: wprost do backendu (część synchroniczna w tym samym wywołaniu)
-    resolveTimestampsAsync(type) { return backend.resolveTimestampsAsync(type); }
+    backend
   };
   backend.renderer = renderer;
+  assert.ok(wlaczZnaczniki(renderer));
   const core = Object.assign(Object.create(Core3D), {
     renderer, gpuFrameMs: 0, gpuComputeMs: 0, gpuFrameSamples: 0, gpuComputeSamples: 0,
     _gpuTimerPending: { render: false, compute: false }, _gpuTimerGateFrame: -1, _gpuSplitHalf: 0, _gpuClock: null,
@@ -69,7 +68,7 @@ function createRig({ sampleEvery = 4 } = {}) {
   core._onGpuRenderTimestampError = () => core._handleGpuTimestamp('render', NaN);
   core._onGpuComputeTimestampError = () => core._handleGpuTimestamp('compute', NaN);
   core._installGpuFrameClock(renderer);
-  const ctxR = Array.from({ length: 16 }, (_, i) => ({ id: 100 + i }));
+  const ctxR = Array.from({ length: 16 }, (_, i) => ({ id: 100 + i, isRenderContext: true }));
   const ctxC = Array.from({ length: 4 }, (_, i) => ({ id: 200 + i, isComputeNode: true }));
   // pass renderu albo wywołanie compute: uid i przydział z kodu three, GPU zapisuje czas trwania
   const pass = (type, ms, i = 0) => {
@@ -78,7 +77,7 @@ function createRig({ sampleEvery = 4 } = {}) {
     const ctx = type === 'render' ? ctxR[i % ctxR.length] : ctxC[i % ctxC.length];
     backend.updateTimeStampUID(ctx);
     const desc = {};
-    backend.initTimestampQuery(type, backend.getTimestampUID(ctx), desc);
+    backend.initTimestampQuery(ctx, desc);      // tak woła three (beginRender, beginCompute)
     const w = desc.timestampWrites;
     const pool = backend.timestampQueryPool[type];
     if (w && typeof w.beginningOfPassWriteIndex === 'number' && pool) {

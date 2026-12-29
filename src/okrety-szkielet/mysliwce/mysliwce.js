@@ -44,6 +44,7 @@ import { wrogie, indeksStrony, STRONY } from '../ai/strony.js';
 import { utworzSwiatMozgu } from './swiatMozgu.js';
 import { wyrzutnieModelu } from './hangary.js';
 import { RODZAJ_MALEGO } from '../walka/maleCele.js';
+import { duchSceny } from '../walka/walka.js';
 import { POZIOM } from '../poziom.js';
 
 export const MYSLIWCE = Object.freeze({
@@ -362,6 +363,22 @@ export class Mysliwce {
   }
 
   /** Wszystkie maszyny i kolejka startów od nowa (reset sceny, przełącznik wył.). */
+  /** Maszyny i kolejki NPC zostają na polu bitwy. */
+  zmienNosiciela() {
+    for (let i = this.lista.length - 1; i >= 0; i--) {
+      const f = this.lista[i];
+      if (f.nosicielId !== this.sc.gracz.id) continue;
+      f.dead = true;
+      if (f.maly >= 0) { this._male?.usun(f.maly, f.malyGen); f.maly = -1; }
+      this.wolne.push(f.slot);
+      this.lista.splice(i, 1);
+    }
+    this.kolejka = this.kolejka.filter(q => !q.gracz);
+    this.rozkazGracza.order = 'idle';
+    this._wypelnijHangary();
+    this._skok = 0;
+  }
+
   wyczysc() {
     for (const f of this.lista) {
       f.dead = true; this.wolne.push(f.slot);
@@ -445,7 +462,7 @@ export class Mysliwce {
 
   widokOkretu(id) { return this.widoki.get(id) || null; }
 
-  _duchGracza() { const n = this.sc.naped; return !!(n && n.wyj && n.wyj.duch); }
+  _duchGracza() { return !!duchSceny(this.sc); }
 
   /**
    * Skok gracza: 0 — nic, 1 — zapowiedź (TRAVEL TO ze skokiem albo hipercruise'em — już w obrocie przed nim, ładowanie skoku,

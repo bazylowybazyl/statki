@@ -2,7 +2,7 @@
 // planety. Każdy punkt prostej równoległej do światła ma ten sam adres UV.
 import { LinearFilter, StorageTexture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, ceil, clamp, dot, exp, float, instanceIndex, int, length, max, min, mix, normalize, pow,
+  Fn, If, Loop, Return, ceil, clamp, dot, exp, float, fract, instanceIndex, int, length, max, min, mix, normalize, pow,
   smoothstep, sqrt, texture, textureStore, uniform, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { smooth } from './pole.js';
@@ -22,6 +22,9 @@ export function mapaSwiatla(u, R, parametry, gestosc) {
   const X = os(), Y = os(), S = os(), srodek = uniform(new Vector2()), uv = uniform(new Vector2());
   const waga = u.wspolne ? u.wspolne.wez('waga smug', () => uniform(0)) : uniform(0);
   const granice = u.wycinki ? uniform(new Vector4(-1, -1, 2, 2)) : null;
+  // Strona miasta trzyma smugi do samego zachodu (`u.smugiNisko` = { od, kres, dzien }). Promień prawie równoległy do warstwy chmur biegnie
+  // w niej ponad sto kilometrów i zawsze trafiałby w chmurę, więc ukos liczy się najwyżej jak przy Słońcu 15° nad horyzontem.
+  const nisko = u.smugiNisko, ukos = nisko ? uniform(1) : null;
   const wypiek = Fn(() => {
     const id = uvec2(instanceIndex.mod(BOK), instanceIndex.div(BOK));
     if (granice) {
@@ -42,7 +45,9 @@ export function mapaSwiatla(u, R, parametry, gestosc) {
       const n = mix(36, 20, u.oszczedne).toVar();
       const krok = doKm.sub(od).div(n).toVar();
       Loop(int(n), ({ i }) => {
-        const d = od.add(float(i).add(0.5).mul(krok));
+        // Przy niskim Słońcu próbki leżą co kilka kilometrów. Równe odstępy trafiały w to samo miejsce powtarzalnego szumu i snopy układały się
+        // w grzebień, więc strona miasta rozkłada je według złotego podziału.
+        const d = od.add(float(i).add(nisko ? fract(float(i).mul(0.618034)) : 0.5).mul(krok));
         const q = najblizej.add(S.mul(d)).toVar();
         const h = length(q).sub(R).toVar();
         const masa = gestosc(p, q, h, normalize(q).toVar());
@@ -51,7 +56,7 @@ export function mapaSwiatla(u, R, parametry, gestosc) {
         const pietra = clamp(h.sub(vec4(PODSTAWA, 2.45, 3.8, 5.6)).mul(n.div(STROP - PODSTAWA)).add(0.5), 0, 1);
         tau.addAssign(pietra.mul(masa));
       });
-      tau.mulAssign(krok.mul(-3.65));
+      tau.mulAssign((ukos ? krok.mul(ukos) : krok).mul(-3.65));
     });
     textureStore(mapa, id, exp(tau));
   })().compute(BOK * BOK, [128]).setName('planeta21Przeswity');
@@ -99,7 +104,10 @@ export function mapaSwiatla(u, R, parametry, gestosc) {
     name: 'Planeta 21 — światło w prześwitach',
     warm({ renderer }) { ustawOsie(); renderer.compute(wypiek); },
     update({ renderer }) {
-      waga.value = u.obloki.value * (1 - u.pogoda.value.w) * smooth(0.04, 0.16, u.sun.value.z)
+      // Nocą w mieście światłem jest księżyc, a smugi mają barwę Słońca.
+      const dzien = nisko ? nisko.dzien : 1 - (u.gwiazdyNoca?.value ?? 0);
+      if (ukos) ukos.value = Math.min(1, Math.max(0.03, u.sun.value.z / 0.26));
+      waga.value = u.obloki.value * (1 - u.pogoda.value.w) * smooth(nisko?.od ?? 0.04, nisko?.kres ?? 0.16, u.sun.value.z) * dzien
         * (1 - smooth(3600, 7800, u.wys.value + u.baza.value));
       if (!waga.value) return;
       ustawOsie();
@@ -118,6 +126,12 @@ function przeswit(m, uv, h) {
   const dol = mix(t.r, t.g, smoothstep(1.58, 2.45, h));
   const gora = mix(t.b, t.a, smoothstep(3.8, 5.6, h));
   return mix(dol, gora, smoothstep(2.45, 3.8, h));
+}
+
+/** Światło Słońca 0…1 wzdłuż promienia: `ray` w osiach planety, `oko` [km n.p.m.]. Zwraca funkcję (droga [km], wysokość [km]). */
+export function swiatloNaPromieniu(m, u, ray, oko) {
+  const uv = m.uv.add(rzut(m, u.Z).mul(oko)).toVar(), duv = rzut(m, ray).toVar();
+  return (d, h) => przeswit(m, uv.add(duv.mul(d)), h);
 }
 
 export function cienPrzeswitow(m, u, R, dir, h, zaslona) {

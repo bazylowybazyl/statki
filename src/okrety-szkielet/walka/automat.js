@@ -14,6 +14,7 @@
 //      linia ognia wolna) — ogień skupia się na pierwszym celu, wieże, które go nie sięgają, biorą następny;
 //   2. bez wskazanych w zasięgu wieży — NAJBLIŻSZY WRÓG (`wrogAutomatu`: wroga strona z `strony.js`, okręt działa, AI
 //      włączone — bierne kukły i neutralni tylko jako wskazani).
+// SKUPIENIE OGNIA (`Walka.skupienie`, hologram celu): na wskazanym okręcie wieże i rakiety biją w jedną część (`czesci.js`), aż padnie.
 // Punkt na kadłubie celu: losowy w środkowej części kadłuba (`punktSrodkaKadluba` — ten sam wzór co cel NPC w `mozg.js`),
 // nowy przy każdym wyborze (ogień nie wybija jednej dziury).
 // SALWA RAKIET (`salwaRakiet`, klawisz 3): gotowe wyrzutnie grupy RAKIETY dzielone po kolei (po jednej, w kółko) między cele
@@ -114,6 +115,15 @@ export function wybierzCelWiezy(walka, ok, W, i, B, P, M, duch) {
   for (let k = 0; k < W.nWsk; k++) {
     const t = walka.okretId(W.wsk[k]);
     if (!t || t === ok || !wskazanyWazny(sc, t, duch)) continue;
+    // skupienie ognia: wieża, która sięga wskazanej części, bije dokładnie w nią, reszta w kadłub jak dotąd
+    if (t.id === W.skupCel) {
+      t.model.zRamyT(W.skupP, 0, _s);
+      if (wiezaSiega(ok, w, zas, P, M, _s)) {
+        lok[o3] = W.skupP[0]; lok[o3 + 1] = W.skupP[1]; lok[o3 + 2] = W.skupP[2];
+        W.celA[i] = t.id; W.celNowy[i] = 1;
+        return t;
+      }
+    }
     if (!siegaKadluba(ok, w, zas, P, M, t)) continue;
     return ustawCel(walka, W, i, t, lok, o3);
   }

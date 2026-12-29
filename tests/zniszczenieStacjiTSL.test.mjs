@@ -7,6 +7,7 @@
 // Obraz na GPU: scripts/webgpu/zrzuty.mjs, sesja „stacja” (baza z tagu); klatki rozpadu:
 // scripts/webgpu/rozpad-stacji.mjs.
 // node --test tests/zniszczenieStacjiTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,7 +46,8 @@ function materialCacheKey(mesh) {
   const fake = {
     object: mesh, material: mesh.material, geometry: mesh.geometry,
     renderer: { backend: { isWebGPUBackend: true } },
-    clippingContextCacheKey: '', context: { id: 1 },
+    clippingContextCacheKey: '', context: { buildKey: '1' }, scene: null,
+    _nodes: { getCustomProgramCacheKey: (m) => m.customProgramCacheKey() },
     getGeometryCacheKey: RenderObject.prototype.getGeometryCacheKey
   };
   return RenderObject.prototype.getMaterialCacheKey.call(fake);
@@ -255,14 +257,15 @@ test('klony materiałów GLB (wygaszenie bryły, kawałki skorupy) rzucają cie�
     const piece = shellPieceClone(src);
     assert.ok(piece.maskNode && piece.maskShadowNode, 'maska cięcia na klonie kawałka');
     const base = renderer._getShadowNodes(src);
-    assert.ok(base.colorNode, 'materiał z mapą ma węzły cienia (alfa mapy)');
+    assert.equal(base.colorNode, null, 'nieprzezroczysty materiał z mapą nie czyta alfy w cieniu');
     assert.equal(renderer._getShadowNodes(fade).colorNode, base.colorNode, 'klon wygaszenia — węzły oryginału');
     assert.equal(renderer._getShadowNodes(piece).colorNode, base.colorNode, 'klon kawałka — węzły oryginału (maska cienia = prawda)');
     // Inna mapa — bez współdzielenia (alfa innej tekstury).
-    const other = src.clone();
+    const zAlfa = new THREE.MeshStandardMaterial({ map: texture(), alphaTest: 0.5 }), other = zAlfa.clone();
+    assert.ok(renderer._getShadowNodes(zAlfa).colorNode, 'materiał z progiem alfy czyta ją w cieniu');
     other.map = texture();
-    shareShadowNodes(other, src);
-    assert.notEqual(renderer._getShadowNodes(other).colorNode, base.colorNode);
+    shareShadowNodes(other, zAlfa);
+    assert.notEqual(renderer._getShadowNodes(other).colorNode, renderer._getShadowNodes(zAlfa).colorNode);
   } finally {
     Core3D.renderer = prev;
   }

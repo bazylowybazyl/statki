@@ -5,6 +5,7 @@
 // limity WebGPU (bufory wierzchołków ≤ 8, bufory uniformów ≤ 12 na etap), kroki marszu
 // i oktawy jako stałe grafu, cząstki jako kwady (WebGPU rysuje punkty tylko 1 px).
 // node --test tests/silnikiTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

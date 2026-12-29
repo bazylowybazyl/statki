@@ -197,25 +197,24 @@ test('rozwiązanie MSAA: render() wskazuje cel sceny dla passów przed ostatnim 
   assert.match(bodyOf(core, '\n  renderBackdrop(camera) {'), /this\._resolveSkipTarget = null;\s*renderer\.setRenderTarget\(this\.composerTarget\);/);
 });
 
-// --- strażnik źródeł three r183: na tym stoją obie łatki ---
+// --- strażnik źródeł three: na tym stoją obie łatki ---
 
-test('three r183: deskryptor passa z resolveTarget z _getRenderPassDescriptor (beginRender i clear), autoClear → loadOp passa', () => {
+test('three: deskryptor passa z resolveTarget z _getRenderPassDescriptor (beginRender i clear), autoClear → loadOp passa', () => {
   const backend = read('node_modules/three/src/renderers/webgpu/WebGPUBackend.js');
   const begin = backend.slice(backend.indexOf('\tbeginRender( renderContext ) {'), backend.indexOf('\tfinishRender( renderContext ) {'));
   assert.match(begin, /descriptor = this\._getRenderPassDescriptor\( renderContext, \{ loadOp: GPULoadOp\.Load \} \);/);
-  assert.match(begin, /if \( renderContext\.clearColor \) \{[\s\S]*?colorAttachment\.loadOp = GPULoadOp\.Clear;/);
-  assert.match(begin, /if \( renderContext\.clearDepth \) \{[\s\S]*?depthStencilAttachment\.depthLoadOp = GPULoadOp\.Clear;/);
+  assert.match(begin, /if \( renderContext\.clearColor \|\| discardColor \|\| clearExternalColor \) \{[\s\S]*?colorAttachment\.loadOp = GPULoadOp\.Clear;/);
+  assert.match(begin, /if \( renderContext\.clearDepth \|\| discardDepth \) \{[\s\S]*?depthStencilAttachment\.depthLoadOp = GPULoadOp\.Clear;/);
   assert.match(begin, /const currentPass = encoder\.beginRenderPass\( descriptor \);/);
   const desc = backend.slice(backend.indexOf('\t_getRenderPassDescriptor( renderContext, colorAttachmentsConfig = {} ) {'), backend.indexOf('\tbeginRender( renderContext ) {'));
-  assert.match(desc, /const descriptor = \{\s*colorAttachments: \[\]\s*\};/, 'deskryptor składany na nowo co pass');
-  assert.match(desc, /resolveTarget: viewInfo\.resolveTarget,/);
+  assert.match(desc, /descriptors\[ cacheKey \][\s\S]*attachment\.resolveTarget = viewInfo\.resolveTarget;/, 'załączniki pamiętane na cel: łatka oddaje resolveTarget po passie');
   const clear = backend.slice(backend.indexOf('\tclear( color, depth, stencil, renderTargetContext = null ) {'));
   assert.match(clear, /const descriptor = this\._getRenderPassDescriptor\( renderTargetContext, clearConfig \);/);
-  assert.match(clear, /const encoder = device\.createCommandEncoder\( \{ label: 'clear' \} \);[\s\S]*?device\.queue\.submit\(/, 'clear() = osobny pass ze zgłoszeniem');
+  assert.match(clear, /const encoder = device\.createCommandEncoder\( _commandEncoderDescriptor \);[\s\S]*?submit\( device, encoder\.finish\(\) \);/, 'clear() = osobny pass ze zgłoszeniem');
   const bg = read('node_modules/three/src/renderers/common/Background.js');
   assert.match(bg, /if \( renderer\.autoClear === true \|\| forceClear === true \) \{[\s\S]*?renderContext\.clearColor = renderer\.autoClearColor === true;\s*renderContext\.clearDepth = renderer\.autoClearDepth === true;/);
   const contexts = read('node_modules/three/src/renderers/common/RenderContexts.js');
-  assert.match(contexts, /renderState\.clearDepthValue = this\.renderer\.getClearDepth\(\);/, 'głębia czyszczenia passa = renderer.getClearDepth()');
+  assert.match(contexts, /renderContext\.clearDepthValue = this\.renderer\.getClearDepth\(\);/, 'głębia czyszczenia passa = renderer.getClearDepth()');
 });
 
 // --- cele pomocnicze w klatce (2026-11-02, klatka workera): warstwa DIST i mapa gęstości dymu rakiet ---

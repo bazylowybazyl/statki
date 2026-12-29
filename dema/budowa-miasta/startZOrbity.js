@@ -18,7 +18,8 @@ import * as THREE from 'three/webgpu';
 import { utworzPlanete } from './planeta3D.js';
 import { describePlace } from '../../src/3d/planetGen/planetGenPlace.js';
 import { LADOWANIE } from './ladowanie3D.js';
-import { utworzLadowanieModelu } from './ladowanieModelu.js';
+import { LADOWANIE_MODELU, utworzLadowanieModelu } from './ladowanieModelu.js';
+import { SLONCE_LADOWISKA } from '../ladowanie-cytadeli/skaner.js';
 import {
   ukladMiejsca, przesunKierunek, slonceWMiejscu, obrotDlaPory, mapaWMiescie, typLasuRoslinnosci, cssPoTonach, koloryNiebaPlanety, barwyNieba
 } from './miejscePlanety.js';
@@ -83,7 +84,7 @@ const RZEKI = { meandry: 'rzeka nizinna', wielka: 'wielka rzeka', roztoki: 'rzek
  * Zwraca kontroler (`rysujMiasto()`, `rysujPlanete()`, `klatkaPlanety(dt)`, `przedKlatka(t, dt)`, `miastoGotowe()`, `api`).
  */
 export async function utworzStartZOrbity(ctx) {
-  const { renderer, dpr } = ctx;
+  const { renderer, dpr, ladowisko } = ctx;
   const T0 = performance.now();
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -110,7 +111,7 @@ export async function utworzStartZOrbity(ctx) {
 
   // — planeta
   const tP = performance.now();
-  const PL = await utworzPlanete({ renderer, dpr, postep: (t) => ctx.kurtyna(t) });
+  const PL = await utworzPlanete({ renderer, dpr, poLocie: !!ladowisko, postep: (t) => ctx.kurtyna(t) });
   const { body, kam, rKm } = PL;
   ctx.kurtyna('kompilacja shaderów planety…');
   await PL.rozgrzej();
@@ -118,7 +119,7 @@ export async function utworzStartZOrbity(ctx) {
 
   // — stan przebiegu
   const S = {
-    tryb: 'orbita', miasto: false, wybrane: null, mapa: null, mapaN: 0, zadanie: 0, lot: null, mgl: null, ladowanie: null, powrot: null,
+    tryb: ladowisko ? 'przygotowanie' : 'orbita', miasto: false, wybrane: null, mapa: null, mapaN: 0, zadanie: 0, lot: null, mgl: null, ladowanie: null, powrot: null,
     wyladowano: false, poczatek: null, pozaCiecia: null, kandIdx: -1, sync0: 0, czekaNaMape: false, odslonieta: false
   };
   // planeta: najlepsze miejsce w dzień (słońce 34° nad nim), kamera nad nim z daleka
@@ -134,10 +135,21 @@ export async function utworzStartZOrbity(ctx) {
 
   // — worker mapy terenu
   const worker = new Worker(new URL('./terenMiejsca.worker.js', import.meta.url), { type: 'module' });
+  // Po locie mapa powstaje równolegle z rozgrzewką budowy. Spływ zostaje
+  // też na stronie dla orbity. Tekstura GPU nie jest częścią wiadomości.
+  let zakonczMape;
+  const terenGotowy = ladowisko ? new Promise(resolve => { zakonczMape = resolve; }) : null;
+  function bladMapy(e) {
+    if (!ladowisko) return padla(e, 'mapa terenu');
+    S.bladMapy = e;
+    worker.terminate();
+    zakonczMape();
+  }
   worker.onmessage = bezpiecznie((ev) => {
     const m = ev.data;
+    if (m.error && m.id === S.zadanie) return bladMapy(new Error(m.error));
+    if (m.miejsce) S.wybrane = { miejsce: m.miejsce, dir: m.miejsce.dir, zadanie: m.id, mapy: [] };
     if (!S.wybrane || m.id !== S.wybrane.zadanie) return;
-    if (m.error) { padla(new Error(m.error), 'mapa terenu'); return; }
     const mapa = { n: m.n, cellM: m.cellM, extentKm: m.extentKm, veg: m.veg, river: m.river, srednia: m.srednia, srodek: m.srodek, ms: m.ms,
       albedo: new Uint8Array(m.albedo), pokrycie: new Uint8Array(m.pokrycie), cover: new Uint8Array(m.cover), height: new Float32Array(m.height) };
     S.wybrane.mapy.push({ n: m.n, ms: m.ms });
@@ -147,14 +159,22 @@ export async function utworzStartZOrbity(ctx) {
       S.mapa = mapa;
       if (S.wyladowano || S.tryb === 'ladowanie') zastosujMape();
     }
-    if (m.n < 2048) worker.postMessage({ id: S.wybrane.zadanie, opts: { ...S.wybrane.miejsce.map, size: 2048 }, srodek: S.wybrane.srodek });
+    if (ladowisko) {
+      worker.terminate();
+      zakonczMape();
+    } else if (m.n < 2048) worker.postMessage({ id: S.wybrane.zadanie, opts: { ...S.wybrane.miejsce.map, size: 2048 }, srodek: S.wybrane.srodek });
     odswiezPanel();
   }, 'mapa terenu');
-  worker.onerror = (e) => padla(new Error(e?.message || 'worker mapy terenu'), 'worker mapy terenu');
+  worker.onerror = (e) => bladMapy(new Error(e?.message || 'worker mapy terenu'));
+  if (ladowisko) {
+    const { width, height, data, heightM, temp, moist } = PL.baked.drainage;
+    worker.postMessage({ id: ++S.zadanie, ladowisko, R: rKm * 1000, splyw: { width, height, data, heightM, temp, moist } });
+  }
 
   // — wybór miejsca
   function opisMiejsca(p) {
     const lat = `${Math.abs(p.latDeg).toFixed(0)}° ${p.latDeg >= 0 ? 'N' : 'S'}`;
+    if (p.skan) return `<b>${p.biome}</b> · ${p.heightM} m n.p.m. · ${lat} · ${Math.abs(p.skan.lon / DEG).toFixed(4)}° ${p.skan.lon >= 0 ? 'E' : 'W'}`;
     const rz = p.river ? `${RZEKI[p.map.river] || 'rzeka'}, koryto ${p.map.riverWidthM} m` : 'bez większej rzeki';
     return `<b>${p.biome}</b>${p.supported ? '' : ' (biom bez własnej mapy — teren jak las)'} · ${rz} · ${Math.max(0, p.heightM)} m n.p.m. · ${lat}`;
   }
@@ -250,7 +270,7 @@ export async function utworzStartZOrbity(ctx) {
     const m = S.mapa, w = S.wybrane;
     if (!m || !w) return;
     const srodek = w.srodek || m.srodek;
-    const geo = mapaWMiescie({ n: m.n, cellM: m.cellM, cover: m.cover, height: m.height }, srodek, { typLasu: typLasuRoslinnosci(m.veg), cytadela: ctx.miasto().stan.cytadela, ziarno: w.miejsce.map.seed });
+    const geo = mapaWMiescie({ n: m.n, cellM: m.cellM, cover: m.cover, height: m.height, pokrycie: ladowisko && m.pokrycie }, srodek, { typLasu: typLasuRoslinnosci(m.veg), cytadela: ctx.miasto().stan.cytadela, ziarno: w.miejsce.map.seed });
     ctx.teren.ustawMape({ albedo: m.albedo, pokrycie: m.pokrycie, n: m.n, cellM: m.cellM, x0: geo.x0, yG: geo.yG, srednia: m.srednia });
     ctx.teren.wlacz(true);
     const t0 = performance.now();
@@ -302,6 +322,12 @@ export async function utworzStartZOrbity(ctx) {
   }
   /** Słońce w miejscu miasta (z obrotu planety): kierunek sceny miasta; zwraca { az, el, noc }. */
   function slonceMiasta() {
+    if (ladowisko) {
+      const [x, y, z] = SLONCE_LADOWISKA;
+      const az = Math.atan2(y, x) / DEG, el = Math.atan2(z, Math.sqrt(x * x + y * y)) / DEG;
+      ctx.ustawSlonce(az, el);
+      return { az, el, noc: ctx.pora() === 'noc' };
+    }
     const d = kierunekMiasta();
     const dw = PL.doSwiata(d);
     const s = slonceWMiejscu([dw.x, dw.y, dw.z], [PL.slonce.x, PL.slonce.y, PL.slonce.z]);
@@ -717,7 +743,7 @@ export async function utworzStartZOrbity(ctx) {
   }
   // pętla samej planety do chwili, gdy strona przejmie pętlę (rozgrzewka miasta)
   let tPop = performance.now();
-  renderer.setAnimationLoop(() => {
+  if (!ladowisko) renderer.setAnimationLoop(() => {
     if (S.zamkniete) return;
     const t = performance.now(), dt = Math.min(0.1, (t - tPop) / 1000);
     tPop = t;
@@ -755,9 +781,25 @@ export async function utworzStartZOrbity(ctx) {
     pamiec: () => PL.pamiec()
   };
   return {
-    api, rysujPlanete, rysujMiasto, klatkaPlanety, przedKlatka, ustawNieboPlanety, naOrbite,
+    api, terenGotowy, rysujPlanete, rysujMiasto, klatkaPlanety, przedKlatka, ustawNieboPlanety, naOrbite,
     /** Strona budowy gotowa (rozgrzana): „Ląduj tutaj” aktywne. */
-    miastoGotowe() { S.miasto = true; czasy.miastoGotoweMs = Math.round(performance.now() - T0); odswiezPanel(); },
+    miastoGotowe() {
+      S.miasto = true;
+      czasy.miastoGotoweMs = Math.round(performance.now() - T0);
+      if (!ladowisko) return odswiezPanel();
+      if (S.bladMapy) throw S.bladMapy;
+      S.czasyZejscia = { start: T0 };
+      S.sync0 = ctx.syncPipeline();
+      S.poczatek = kierunekMiasta();
+      zastosujMape();
+      const sl = slonceMiasta();
+      PL.ustawObrot(obrotDlaPory(S.poczatek, sl.el));
+      ctx.ustawPore('dzien');
+      const c = ctx.miasto().stan.cytadela;
+      ctx.teren.spalenie(c.x, c.y, LADOWANIE_MODELU.spalony, 1);
+      ctx.przygotujLas();
+      wejdzDoBudowy();
+    },
     /**
      * Zamknięcie przebiegu po błędzie (strona przechodzi na dawny start): bez warstw DOM orbity, worker zatrzymany,
      * pętla planety (jeśli jeszcze rysuje) nic już nie robi. Planeta zostaje w pamięci karty do przeładowania.

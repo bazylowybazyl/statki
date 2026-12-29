@@ -42,7 +42,10 @@ export function nieboGry(p, tex, u, ray, atmosfera) {
   // W obu przypadkach przepuszczalność chmury jest dokładnie ta z marszu.
   const kuSloncu = smoothstep(0.9983,0.9998,dot(ray,u.sun));
   const gwiazdy = odw(alfa).mul(odw(smoothstep(0.18, 0.86, kolumna.mul(dzien))));
-  const transmisja = mix(gwiazdy,exp(kolumna.mul(-0.2)),kuSloncu);
+  let transmisja = mix(gwiazdy,exp(kolumna.mul(-0.2)),kuSloncu);
+  // Miasto liczy noc światłem księżyca, dla którego powietrze jest dzienne i nie przepuszcza gwiazd. `gwiazdyNoca` 0…1 otwiera je
+  // znad horyzontu, a zasłaniają tylko chmury. Gra tego uniformu nie ma.
+  if (u.gwiazdyNoca) transmisja = max(transmisja,u.gwiazdyNoca.mul(smoothstep(0,0.07,ray.z)));
   return vec4(kolor,odw(transmisja.mul(przez)));
 }
 
@@ -62,6 +65,7 @@ export function kadrNieba(out, kamera, R, h) {
   // Rzut dwóch stycznych do koła w płaszczyznach XZ i YZ.
   const x = -M[2], y = -M[6], d = (z-a)*(z+a);
   const rx = P[0]*a*Math.sqrt(x*x+d)/d, ry = P[5]*a*Math.sqrt(y*y+d)/d;
-  out.set(rx,ry,P[0]*x*z/d,P[5]*y*z/d);
+  // P[8] i P[9] to przesunięcie kadru (`setViewOffset`): mapa lądowania odsuwa glob od panelu. W grze są zerem.
+  out.set(rx,ry,P[0]*x*z/d-P[8],P[5]*y*z/d-P[9]);
   return true;
 }

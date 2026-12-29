@@ -27,7 +27,10 @@ test('katalog: działki z całych oczek 26 m, modele tn-bo, ceny dodatnie', () =
   for (const r of RODZAJE_BUDOWLI) {
     const k = BUDOWLE[r];
     assert.equal(k.dl % 26, 0, `${r} dl`); assert.equal(k.gl % 26, 0, `${r} gl`);
-    assert.match(k.model, /^tn-bo-/);
+    // park nie ma jednego modelu, tylko listę części (`modele`) i własny obraz
+    const modele = k.modele || [k.model];
+    assert.ok(modele.length > 0, r);
+    for (const m of modele) assert.match(m, /^tn-bo-/, r);
     assert.ok(k.koszt > 0 && k.utrzymanie > 0);
   }
 });

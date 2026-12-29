@@ -1,5 +1,6 @@
 // Demo A/B kawałków wiązanych wokseli (src/3d/woksele/kawalki.js, kawalkiObraz.js, docs/RAPORT-kawalki-zawalen.md): prefraktura przy wypieku, zbrojenie, wiązanie ciągliwe
 // we wzorcu CPU i obraz w WGSL z Node. Kadry i koszt na GPU: scripts/webgpu/woksele-kawalki.mjs.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

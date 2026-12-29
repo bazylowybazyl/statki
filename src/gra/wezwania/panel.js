@@ -59,7 +59,7 @@ export class PanelWezwan {
     /** Zapowiedź dla `PoleWezwan` (obiekt trwały). */
     this.P = { lista: null, przy: false, linia: null, kursor: null, napisy: null };
     this.x0 = PRAWA - KW * W.typy.length; const S = this.S = utworzSekcje('wezwania', CSS), el = this.el = S.el;
-    const nazwa = (t) => { const h = napis(t.toUpperCase(), OSTRY), em = +/width:([\d.]+)em/.exec(h)[1]; return `<div class="n" style="font-size:${U(Math.min(20, 142 / em).toFixed(2))}">${h}</div>`; };
+    const nazwa = this.nazwaKarty = (t) => { const h = napis(t.toUpperCase(), OSTRY), em = +/width:([\d.]+)em/.exec(h)[1]; return `<div class="n" style="font-size:${U(Math.min(20, 142 / em).toFixed(2))}">${h}</div>`; };
     el.innerHTML = `<canvas></canvas><div class="wz-uklad"><div class="wz-tyt" style="left:${U(this.x0 + (KH + 26) * K)}">${napis('WEZWANIA', OSTRY)}<span></span></div>
       ${W.typy.map((t, i) => `<div class="wz-karta" data-nr="${i}" style="left:${U(this.x0 + i * KW)}"><div class="m"></div><img alt="" draggable="false" src="${adresSylwetki(t.klucz)}">${nazwa(OPIS[t.klucz].nazwa)}<div class="k"></div><div class="p"></div></div>`).join('')}
       <div class="wz-skrzydlo"><div class="wz-naglowek"></div></div><button class="wz-flota do" data-a="domnie">${napis('CAŁA FLOTA DO MNIE', OSTRY)}<span></span></button><button class="wz-flota rys" data-a="rysuj"><span class="w">${napis('NARYSUJ SZYK', OSTRY)}<span></span></span></button></div><img class="wz-duch" alt="">`;
@@ -73,6 +73,13 @@ export class PanelWezwan {
 
   pokaz(wl) { if (!wl) { this._pusc(); this._rysowanie(false); this.nad = false; this.P.lista = null; } this.zaz.fill(0); this.otwarty = wl; this.S.pokaz(wl); if (wl) { this.t0 = this.r0 = -1e9; } }
   /** Okręty świata od nowa (F9): gest i zaznaczenie z poprzedniego świata przepadają. */
+  odswiezKarty() {
+    this.W.typy.forEach((t, i) => {
+      const el = this.karty[i].el;
+      el.querySelector('img').src = adresSylwetki(t.klucz);
+      el.querySelector('.n').outerHTML = this.nazwaKarty(OPIS[t.klucz].nazwa);
+    });
+  }
   odNowa() { this._pusc(); this._rysowanie(false); this.zaz.fill(0); }
   /** Esc: najpierw niesione okręty, potem rysowanie. → true, gdy było co przerwać */
   przerwij() { if (this.ruch) { this._pusc(); return true; } if (this.rysuje) { this._rysowanie(false); return true; } return false; }

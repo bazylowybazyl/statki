@@ -112,9 +112,11 @@ test('łańcuch rzutu: czworokąty od xMin do xMax, przody na froncie, łącznie
   blisko(pv, 60 * 23.2 * (1 - 23.2 / 160), 2, 'pole wypukłego');
 });
 
-test('materiał TSL liczy ten sam wzór (strażnik źródła ccg.js)', () => {
-  const src = readFileSync(new URL('../dema/budynki-miasta/ccg.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /attribute\('iBmC', 'vec4'\)/);
-  assert.match(src, /bx = sa\.div\(kap\)\.sub\(sa\.mul\(d\)\)/, 'x\' = sin a / κ − sin a · d');
-  assert.match(src, /by = yF\.add\(hs\.mul\(hs\)\.mul\(2\.0\)\.div\(kap\)\)\.add\(ca\.mul\(d\)\)/, 'y\' = yF + 2 sin²(a/2) / κ + cos a · d');
+// Sam wzór karty porównuje z `wygnijPunkt` test `giecieKarty`; tu pilnujemy, żeby każdy materiał brał go stamtąd, a nie liczył po swojemu.
+test('materiały TSL biorą jeden wspólny wzór karty (strażnik źródeł)', () => {
+  for (const [plik, ile] of [['budynki-miasta/ccg.js', 1], ['budowa-miasta/materialTn.js', 2], ['budowa-miasta/cokoly3D.js', 1]]) {
+    const src = readFileSync(new URL(`../dema/${plik}`, import.meta.url), 'utf8');
+    if (plik.endsWith('ccg.js')) assert.match(src, /attribute\('iBmC', 'vec4'\)/);
+    assert.equal(src.split('= wygnijKarta(').length - 1, ile, plik); assert.doesNotMatch(src, /\.div\(kap\)/, plik);
+  }
 });

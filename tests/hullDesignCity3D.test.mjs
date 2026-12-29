@@ -1,6 +1,7 @@
 // Obraz miasta 3D (src/3d/hullCity3D/, docs/OPIS-miasto-3d.md): WGSL trzech materiałów buduje się w Node bez GPU
 // i mieści w limitach WebGPU, graniastosłup jednostkowy ma ściany na zewnątrz, dane miasta trafiają do buforów
 // z odwróconym y (scena), mapa wysokości do stałej tekstury (wiersze sceny).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

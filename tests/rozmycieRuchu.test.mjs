@@ -2,6 +2,7 @@
 // długość smugi z prędkości i migawki (bez historii klatek), próg i narastanie, sufit, prostokąt pudła na ekranie, wspólna
 // lista brył, WGSL kerneli i nakładki zbudowany w Node bez GPU (głębia MSAA, alfa nietknięta), przełącznik F2 z presetem.
 // node --test tests/rozmycieRuchu.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

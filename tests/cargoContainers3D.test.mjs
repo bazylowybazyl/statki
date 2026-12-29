@@ -1,6 +1,7 @@
 // Render kontenerów i dronów (Z5) po stronie CPU: dane instancji względem
 // początku przy kamerze, pozy slotów, LOD, limity i budżet wywołań.
 // node --test tests/cargoContainers3D.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';

@@ -4,6 +4,7 @@
 // przed init(), „uber” ze źródłami efektów, warstwą DIST i siatką bezpieczeństwa NaN / Inf (WGSL
 // budowany w Node), wpięcie w Core3D (źródło). Obraz na GPU: scripts/webgpu/efekty-kontrola.mjs.
 // node --test tests/fxCore3D.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -234,16 +235,13 @@ test('kroki: rozgrzewka przy gotowym urządzeniu (raz), rejestracja po starcie r
   assert.deepEqual(fx.steps, [b]);
 });
 
-test('system oświetlenia: GridLighting „optIn” ustawiany PRZED renderer.init() (three r183 łapie go w init)', () => {
+test('system oświetlenia: GridLighting „optIn” ustawiany PRZED renderer.init()', () => {
   const fx = new FxFrame();
   const r = { info: { frame: 0 } };
   fx.attach(r);
   assert.ok(r.lighting instanceof GridLighting);
   assert.equal(r.lighting.mode, 'optIn');
   assert.equal(r.lighting.grid, fx.grid);
-  // three r183: Renderer.init() tworzy RenderLists(this.lighting) — późniejsza podmiana nic nie zmienia
-  const three = readFileSync(new URL('../node_modules/three/src/renderers/common/Renderer.js', import.meta.url), 'utf8');
-  assert.match(three, /this\._renderLists = new RenderLists\( this\.lighting \);/, 'three łapie lighting w init — sprawdź, czy dalej trzeba ustawiać przed init');
   const init = bodyOf(core, '  async _initGpu() {');
   assert.ok(init.indexOf('this.fx?.attach(renderer, this);') > 0);
   assert.ok(init.indexOf('this.fx?.attach(renderer, this);') < init.indexOf('await renderer.init();'), 'attach przed init');
@@ -268,7 +266,7 @@ const fnBody = (wgsl, name) => (wgsl.match(new RegExp(`fn ${name} \\([\\s\\S]*?\
 
 test('„uber” 12-B: blok źródeł zniekształceń i warstwa DIST w gałęzi, stara ścieżka nietknięta, siatka NaN / Inf', () => {
   const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
-  const dist = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, format: THREE.RGFormat });
+  const dist = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType });      // cztery kanały jak w Core3D: B i A niosą maskowanie
   const bloom = new BloomGry(hdrBezpieczny(texture(rt.texture)), 0.85, 0.4, 0.9);
   const F = new DistortionField({ name: 'fxDistort' });
   const m = new THREE.NodeMaterial();
@@ -281,18 +279,18 @@ test('„uber” 12-B: blok źródeł zniekształceń i warstwa DIST w gałęzi,
   assert.equal((w.match(/texture_2d<f32>/g) || []).length, 4, 'scena, bloom, warstwa DIST, pamięć szumu mgły wojny (fogOfWarPost.js)');
   assert.doesNotMatch(w, /textureSample\(/, 'wszystkie odczyty z poziomem 0 (gałęzie zależne od piksela)');
   // gałąź efektów tylko przy źródłach albo warstwie; bez nich dawna ścieżka dysz
-  assert.match(w, /if \( \( \( fxDistort\.value\[ 0u \]\.x > 0\.5 \) \|\| nodeVar\d+ \) \) \{/);
-  assert.match(w, /for \( var distortItem : i32 = 0; distortItem < i32\( nodeVar\d+\.x \)/);
+  assert.match(w, /if \( \( \( fxDistort\.value\[ 0u \]\.x > 0\.5 \) \|\| node(?:Var|Const)\d+ \) \) \{/);
+  assert.match(w, /for \( var distortItem : i32 = 0; distortItem < i32\( node(?:Var|Const)\d+\.x \)/);
   assert.match(w, /\} else \{\s*if \( \( dot\( nodeVar3, nodeVar3 \) > 1e-12 \) \) \{/, 'else = stara gałąź dysz (02)');
   // warstwa DIST: px osi sceny → UV (x ujemne, y bez zmiany — y ekranu w dół), rozmiar z nagłówka
-  assert.match(w, /vec2<f32>\( \( - nodeVar\d+\.x \), nodeVar\d+\.y \) \/ nodeVar\d+ \)/);
+  assert.match(w, /vec2<f32>\( \( - node(?:Var|Const)\d+\.x \), node(?:Var|Const)\d+\.y \) \/ node(?:Var|Const)\d+ \)/);
   assert.match(w, /= max\( fxDistort\.value\[ 1u \]\.xy, vec2<f32>\( 1\.0, 1\.0 \) \);/);
   // aberracja warstwy ×1,12 / ×0,88 (±0,12 · przesunięcie) z sufitem LAYER_ABER_MAX_PX (poniżej — × 1, bit w bit jak
   // wcześniej); na heksach-ekranach maskowania (B / A warstwy) zamiast niej stałe rozszczepienie
-  assert.match(w, /(nodeVar\d+) = \( nodeVar\d+ \* vec2<f32>\( 0\.12 \) \);\s*\1 = \( \1 \* vec2<f32>\( min\( 1\.0, \( 2\.5 \/ max\( length\( \( \1 \* nodeVar\d+ \) \), 0\.000001 \) \) \) \) \);/);
+  assert.match(w, /(node(?:Var|Const)\d+) = \( node(?:Var|Const)\d+ \* vec2<f32>\( 0\.12 \) \);\s*\1 = \( \1 \* vec2<f32>\( min\( 1\.0, \( 2\.5 \/ max\( length\( \( \1 \* node(?:Var|Const)\d+ \) \), 0\.000001 \) \) \) \) \);/);
   // (refrakcja maskowania — B < 0 — bez rozszczepienia: × 0)
-  assert.match(w, /if \( \( nodeVar\d+\.z < -0\.0002 \) \) \{/);
-  assert.match(w, /\( \( nodeVar\d+ \* vec2<f32>\( \( 1\.0 - nodeVar\d+ \) \) \) \* vec2<f32>\( nodeVar\d+ \) \) \+ vec2<f32>\( \( \( nodeVar\d+ \* 1\.2 \) \/ nodeVar\d+\.x \), 0\.0 \)/);
+  assert.match(w, /if \( \( node(?:Var|Const)\d+(?:\.z)? < -0\.0002 \) \) \{/);
+  assert.match(w, /\( \( node(?:Var|Const)\d+ \* vec2<f32>\( \( 1\.0 - node(?:Var|Const)\d+ \) \) \) \* vec2<f32>\( node(?:Var|Const)\d+ \) \) \+ vec2<f32>\( \( \( node(?:Var|Const)\d+ \* 1\.2 \) \/ node(?:Var|Const)\d+\.x \), 0\.0 \)/);
   // siatka bezpieczeństwa: czysta funkcja, bity wykładnika, na KAŻDYM odczycie sceny
   const safe = fnBody(w, 'hdrBezpieczny');
   assert.match(safe, /fn hdrBezpieczny \( c : vec4<f32> \) -> vec4<f32>/);
@@ -301,7 +299,7 @@ test('„uber” 12-B: blok źródeł zniekształceń i warstwa DIST w gałęzi,
   assert.doesNotMatch(safe, /object\.|render\.|NodeBuffer|fxDistort/, 'bez uniformów (setLayout — błąd r183)');
   const sceneReads = (w.match(/textureSampleLevel\( nodeUniform(\d+), nodeUniform\d+_sampler/g) || []);
   assert.ok(sceneReads.length >= 7);
-  assert.equal((w.match(/= hdrBezpieczny\( nodeVar\d+ \);/g) || []).length, 8, 'każdy odczyt sceny: ścieżka efektów (3 + 1) i dawna ścieżka dysz (3 + 1)');
+  assert.equal((w.match(/= hdrBezpieczny\( node(?:Var|Const)\d+ \);/g) || []).length, 8, 'każdy odczyt sceny: ścieżka efektów (3 + 1) i dawna ścieżka dysz (3 + 1)');
 });
 
 test('„uber” bez bloku efektów (np. testy 02) — kod jak przed 12-B, siatka NaN tylko na odczycie sceny', () => {

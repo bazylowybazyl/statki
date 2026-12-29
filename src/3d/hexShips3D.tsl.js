@@ -171,9 +171,8 @@ function perObjectTexture(key, placeholder, uvNode) {
   return nodeObject(node);
 }
 
-// Próbka wspólnej tekstury (lakier) w podanym uv, bez macierzy uv tekstury
-// (`sample()` na węźle bazowym bez uv włączałby updateMatrix — mat3 per obiekt).
-const sampleShared = (base, uvNode) => base.sample(uvNode).setUpdateMatrix(false);
+// Próbka wspólnej tekstury (lakier) w podanym uv; macierz uv tekstury three stosuje tylko do domyślnego uv.
+const sampleShared = (base, uvNode) => base.sample(uvNode);
 // Wartość wspólna (jeden zapis na klatkę dla wszystkich kadłubów).
 const shared = (value, type = 'float') => uniform(value, type).setGroup(renderGroup);
 

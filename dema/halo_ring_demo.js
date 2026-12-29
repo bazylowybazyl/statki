@@ -9,6 +9,7 @@
 // asynchronicznego), materiały ringu czekające na zadania 07–10 rysują się
 // magentowym zamiennikiem. Czas GPU ze znaczników (trackTimestamp).
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { createHaloRing } from '../src/3d/haloRing/index.js';
 import { createArchRing } from '../src/3d/haloRing/arch/archRing.js';
 import { HALO_QUALITY, HALO_GEOMETRY_DEFAULTS, HALO_STATION_ANGLE, haloTransitAngles } from '../src/3d/haloRing/haloRingConfig.js';
@@ -57,7 +58,7 @@ if (!adapter) {
 }
 const requiredLimits = {};
 for (const k of WANTED_LIMITS) if (Number.isFinite(adapter.limits[k])) requiredLimits[k] = adapter.limits[k];
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, trackTimestamp: true, requiredLimits });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, znacznikiCzasu: true, requiredLimits });
 await renderer.init();
 if (!renderer.backend.isWebGPUBackend) {
   reportError('Demo wymaga WebGPU (three przeszedł na zapasowy backend WebGL2).');

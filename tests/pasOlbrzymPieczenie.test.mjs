@@ -8,6 +8,7 @@
 // dwa olbrzymy o różnych wymiarach pieką tym samym węzłem (ten sam pipeline) z własnymi uniformami i teksturami w chwili
 // dispatchu; wiązania kernela idą za podmianą tekstur; materiał olbrzyma (raymarching) bez zmian.
 // node --test tests/pasOlbrzymPieczenie.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -65,12 +66,12 @@ const viewOf = (giant, renderer, bake) => new GiantView({
 test('kernel pieczenia: WGSL w Node bez stałych olbrzyma — strażnik liczby wątków i wymiary z uniformów, jeden odczyt SDF i jeden zapis światła (bez macierzy uv)', () => {
   const k = new GiantBakeKernel();
   const code = buildCompute(k.node).computeShader;
-  assert.match(code, /if \( \( instanceIndex >= object\.nodeUniform\d+ \) \) \{\s*return;/, 'strażnik z uniformu count');
+  assert.match(code, /if \( \( instanceIndex >= (?:object|render)\.nodeUniform\d+ \) \) \{\s*return;/, 'strażnik z uniformu count');
   assert.doesNotMatch(code, />= \d+u/, 'bez stałej liczby wątków (dawniej lx · ly · lz w WGSL)');
-  assert.match(code, /instanceIndex % object\.nodeUniform\d+/, 'indeks teksla z uniformów lx / ly');
+  assert.match(code, /instanceIndex % (?:object|render)\.nodeUniform\d+/, 'indeks teksla z uniformów lx / ly');
   assert.equal((code.match(/texture_3d<f32>/g) || []).length, 1, 'jedna tekstura SDF');
   assert.equal((code.match(/texture_storage_3d<rgba8unorm, write>/g) || []).length, 1, 'jedna tekstura światła');
-  assert.match(code, /textureStore\( \w+, vec3<u32>\( nodeVar\d+, nodeVar\d+, nodeVar\d+ \), vec4<f32>/, 'współrzędne teksla wprost (bez macierzy uv tekstury — pułapka 7)');
+  assert.match(code, /textureStore\( \w+, vec3<u32>\( node(?:Var|Const)\d+, node(?:Var|Const)\d+, node(?:Var|Const)\d+ \), vec4<f32>/, 'współrzędne teksla wprost (bez macierzy uv tekstury — pułapka 7)');
   assert.doesNotMatch(code, /mat3x3/, 'bez macierzy uv');
   assert.match(code, /giantLightBakeDep/, 'tablice złóż ze stałą nazwą (pułapka 25)');
 });

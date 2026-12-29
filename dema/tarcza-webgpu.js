@@ -8,6 +8,7 @@
 // Współrzędne API (__demo) i encji: układ gry, y w dół; scena 3D: y = −y gry.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { pass, float, vec3, length, abs, fwidth, max, mix, smoothstep } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { updateShieldFx, setEntityShieldForcedOff } from '../shieldSystem.js';
@@ -54,7 +55,7 @@ async function main() {
   // -------------------------------------------------------------------------
   // Renderer
 
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true, powerPreference: 'high-performance' });
   const DPR = Number(params.get('dpr')) || Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setSize(innerWidth, innerHeight);

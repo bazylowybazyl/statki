@@ -43,7 +43,7 @@ test('zakres zbiera zmiany do wysyłki (siatka nierysowana w klatce zmiany), nas
   assert.equal(attr.updateRanges[0], r, 'obiekt zakresu wielokrotnego użytku');
 });
 
-test('bufor z przeplotem (bryły dachu ringu): każdy atrybut bufora wysyła ten sam wycinek, nie cały bufor', () => {
+test('bufor z przeplotem (bryły dachu ringu): wycinek zostaje na liście do wysyłki, nie cały bufor', () => {
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(64), 16);
   zbierzZakres(buf, 0, 32);
   zbierzZakres(buf, 0, 16);
@@ -77,21 +77,23 @@ test('skóra kadłubów, odłamki i bryły dachu ringu: bez DynamicDrawUsage, zm
 // Ścieżka three r183 bez atrap logiki: Attributes.update (wersja per atrybut, DynamicDrawUsage) +
 // WebGPUAttributeUtils.updateAttribute (zakresy albo cały bufor, potem clearUpdateRanges) na urządzeniu-atrapie,
 // które tylko liczy wysłane bajty.
-test('three r183 (Attributes + WebGPUAttributeUtils): wysyłka tylko zakresu, także dla każdego atrybutu bufora z przeplotem', async () => {
+test('three (Attributes + WebGPUAttributeUtils): wysyłka tylko zakresu, bufor z przeplotem raz na wszystkie jego atrybuty', async () => {
   const { default: Attributes } = await import('three/src/renderers/common/Attributes.js');
   const { default: WebGPUAttributeUtils } = await import('three/src/renderers/webgpu/utils/WebGPUAttributeUtils.js');
   const { AttributeType } = await import('three/src/renderers/common/Constants.js');
-  const data = new WeakMap();
+  const data = new WeakMap(), info = new Proxy({}, { get: () => () => {} });
   let bytes = 0;
   const backend = {
+    getBufferAttribute: (a) => (a.isInterleavedBufferAttribute ? a.data : a),
     get: (o) => { let d = data.get(o); if (!d) data.set(o, (d = {})); return d; },
     device: { queue: { writeBuffer: (buf, off, arr, dataOff = 0, size) => { bytes += (size ?? (arr.length - dataOff)) * (arr.BYTES_PER_ELEMENT || 1); } } }
   };
   const utils = new WebGPUAttributeUtils(backend);
-  backend.createAttribute = (a) => { backend.get(utils._getBufferAttribute(a)).buffer = {}; };
+  backend.createAttribute = (a) => { backend.get(backend.getBufferAttribute(a)).buffer = {}; };
   backend.updateAttribute = (a) => utils.updateAttribute(a);
-  const attrs = new Attributes(backend);
-  const draw = (list) => { for (const a of list) attrs.update(a, AttributeType.VERTEX); };
+  const attrs = new Attributes(backend, info);
+  // jak Geometries.updateAttribute three: jeden bufor najwyżej raz na rysunek
+  const draw = (list) => { for (const b of new Set(list.map(backend.getBufferAttribute))) attrs.update(b, AttributeType.VERTEX); };
 
   // skóra kadłuba: 4000 floatów, zmiana 12 floatów
   const skin = new THREE.BufferAttribute(new Float32Array(4000), 3);
@@ -117,7 +119,9 @@ test('three r183 (Attributes + WebGPUAttributeUtils): wysyłka tylko zakresu, ta
   bytes = 0;
   zbierzZakres(buf, 0, 16 * 10);
   draw(ia);
-  assert.equal(bytes, 3 * 16 * 10 * 4, 'każdy z 3 atrybutów wysyła ten sam wycinek (nie cały bufor)');
+  assert.equal(bytes, 16 * 10 * 4, '3 atrybuty jednego bufora: ten sam wycinek raz (nie cały bufor)');
+  const src = readFileSync(new URL('../node_modules/three/src/renderers/common/Geometries.js', import.meta.url), 'utf8');
+  assert.match(src, /this\.backend\.getBufferAttribute\( attribute \)[\s\S]{0,200}this\.attributes\.update\( bufferAttribute, type \)/, 'three wysyła bufor, nie atrybut');
 });
 
 // Scalanie zakresów przed wysyłką (klatka workera 2026-11-02): three wysyła każdy zakres osobnym writeBuffer — w bitwie

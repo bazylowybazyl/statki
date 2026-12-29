@@ -4,6 +4,7 @@
 // materiały 3D (WGSL, ten sam graf = ten sam kod, płaskie bez zmian), bufor stanu, kopie wraków, macierze = rama × poza,
 // sprawdzenie przypięcia (fizyka/sprawdzBryla.js). Testy w Node, bez GPU i bez czasu ściany.
 // node --test tests/statki3dBryla.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -203,7 +204,7 @@ const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEv
 const renderer = new THREE.WebGPURenderer({ canvas });
 renderer.hasFeature = () => false;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scenaTestu = utworzScene();
 function zbudujWGSL(siatka) {
   const bld = renderer.backend.createNodeBuilder(siatka, renderer);

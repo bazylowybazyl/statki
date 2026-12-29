@@ -55,14 +55,21 @@ paths:
   lustro tworzy ją z migawki — `utworzTarcze`, gdy worker ją ma; ta sama klasa w lustrze):
   stany WYŁ / ROZRUCH / AKTYWNA / PĘKANIE / GASZENIE, HP i odbudowa po przerwie, próg ponownego rozruchu 20% HP,
   blokowanie od postępu 0,2 — liczby `shieldSystem.js`. Krok tarcz na początku `Walka.krok` (przed lotem pocisków).
-  Pole istnieje: przełącznik sceny `sc.tarczeWl` (rozkaz `tarcze(wl)`, przeżywa reset; RDZEŃ DOMYŚLNIE BEZ PÓL — testy,
+  Pole istnieje: przełącznik sceny `sc.tarczeWl` (rozkaz `tarcze(wl, mocne)`, przeżywa reset; RDZEŃ DOMYŚLNIE BEZ PÓL — testy,
   dema i narzędzia bez rozkazu liczą jak przed tarczami) i okręt działa (gracz zawsze, NPC — `ok.dzialajacy`; wrak pola
   nie ma). Liczby okrętów: `TARCZE_MODELI` (Atlas 18 000 HP, 150 HP/s po 2,5 s, twardość 2,5 — encja gracza i katalog
   kadłubów, superkapitał Marsa 16 000 HP przy tej samej odbudowie i twardości co Atlas, pancernik / M-07 / M-14 Marsa
   8 600 / 2 600 / 800 HP przy odbudowie i opóźnieniu odpowiednika TN,
-  Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s, Custos 650, 130 HP/s po 3,6 s, Hasta 2 200,
-  200 HP/s po 4,5 s, frachtowiec bez tarczy). `MODELE_3D` w `shieldPool3D.js` (12) musi pomieścić wszystkie kształty
+  Pancernik TN, Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s, Velox i Custos 650, 130 HP/s po 3,6 s,
+  Niszczyciel TN i Hasta 2 200, 200 HP/s po 4,5 s, frachtowiec bez tarczy).
+  `MODELE_3D` w `shieldPool3D.js` (16) musi pomieścić wszystkie kształty
   z rejestru, także dla okrętów dodawanych z panelu G. Testy pilnują pojemności i zgodności z tabelami NPC.
+- Każdy okręt z tarczą ma jedną pulę HP i wspólny zegar odbudowy dla wszystkich kierunków. Przebicia pozostają miejscowe.
+  Gra stosuje dawny wygląd i jedną wzmocnioną tarczę (`mocne`, Atlas 36 000 HP). Względem `TARCZE_MODELI` podwaja HP
+  oraz tempo odbudowy wszystkich stron konfliktu, a największym okrętom zapewnia pełne ładowanie w najwyżej 60 s po przerwie.
+  Trafienie dodaje połowę ciepła, przebicie narasta dwa razy wolniej. Tryb V działa na wybranym wariancie.
+  Zmiana w locie zachowuje procent HP, stan, przerwę w odbudowie, nagrzanie i dziury. Flaga `sc.tarczeMocne`
+  przeżywa F9, obejmuje nowe okręty i trafia do lustra z migawką.
 - TRAFIENIE (`walka.js`, `_zderzenie`): odcinek kroku pocisku w RAMIE M okrętu (ten sam ruch względny co kadłub) najpierw
   w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni w krokach ≤ 0,4 × odstęp DŁUGOŚCI ŚWIATA — krok liczony
   w przestrzeni ścieśnionej rósł wzdłuż długiej osi i odcinek po skosie przeskakiwał cienki fragment pola — i bisekcja,
@@ -81,7 +88,7 @@ paths:
   zamknięta. Lista gorących binów — krok kosztuje tyle, ile binów grzeje. Bity dziur idą do lustra tylko po zmianie.
   Automat samymi działami (losowy punkt kadłuba po każdym strzale) nie dochodzi do progu — pole schodzi samym HP; dziurę
   robi ogień w jeden punkt (ręka) albo bateria (klasa special) — pomiary: `docs/nowa-gra/TARCZE-3d-2026-12-14.md` § „Runda 2b”.
-- MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (7 liczb — z trybem TARCZE), przełącznik i tryb TARCZE sceny, zdarzenia pola,
+- MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (8 liczb — z trybem TARCZE), przełącznik i tryb TARCZE sceny, zdarzenia pola,
   bity dziur po zmianie; lustro (`zastosujTarcze`) pisze `ok.tarcza` i `walka.zd.tarcze` / `nTarcz`.
 - OBRAZ — DWA WYGLĄDY (przełącznik w grze „Wygląd tarcz”, `tarczeWyglad`, `naZywo`; decyzja użytkownika 2026-12-15 „tak
   przenieś”): „jak w starej grze” (DOMYŚLNIE, `tarczaDawna3D.js`, punkt niżej) i „uproszczony” (`shieldPool3D.js`, ten
@@ -129,6 +136,12 @@ paths:
   iskry okrętów, tor z opadu pola wokół trafienia („RUCH ISKIER” niżej), epoka slotu gasi iskry wypartej tarczy, iskra
   za okiem ginie; siatka iskier znika po końcu życia ostatniej (`iskryKoniec`).
   Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
+- RUCH ISKIER (zgłoszenie użytkownika 2026-12-26, Bellator: „iskry zawijają się do jego środka”): pole jest długie i płaskie, więc
+  promień ze środka okrętu biegnie prawie wzdłuż powierzchni. Nic, co ma leżeć na polu, nie wolno dociągać po tym promieniu ani
+  prowadzić po kuli o środku w okręcie: ściąga to efekt do środka, a krok co klatkę robi to tym szybciej, im więcej klatek.
+  Wygląd dawny: kernel dosuwa iskrę wzdłuż PRAWDZIWEJ normalnej pola (gradient mapy kształtu, nie normalna elipsoidy) i trzyma
+  jej prędkość; lustro CPU `krokIskryPola` (`ksztalt.js`) zmieniaj razem z kernelem. Wygląd uproszczony: opad pola w kierunku iskry
+  z `platPola` / `wzdluzPlata` (wspólne z rozbryzgiem dział ciężkich), za końcem płata lot prosto. Test `tarczeObraz` („iskry tarczy”).
 - PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
   do końca animacji, pole pokazane), W KADRZE i ≥ 9 px promienia na ekranie (`_ekran`: kula pola rzutem kamery
   ostatniej klatki); najwyżej 3 przydziały na klatkę (pęknięcie poza limitem); pełna pula wypiera NAJLŻEJSZĄ (waga = px
@@ -136,12 +149,6 @@ paths:
   obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; GRACZ i POLE POKAZANE — pierwszeństwo bezwzględne (bez
   ochrony, zapasu i limitu klatki; pękające dalej chronione); zejście z kadru oddaje slot — dawne priorytety
   `shield3D.js` w czystym `src/gra/tarcze/sloty.js` (test). Bez nich tarcze obudzone ponad pojemność puli wypierały się
-- RUCH ISKIER (zgłoszenie użytkownika 2026-12-26, Bellator: „iskry zawijają się do jego środka”): pole jest długie i płaskie, więc
-  promień ze środka okrętu biegnie prawie wzdłuż powierzchni. Nic, co ma leżeć na polu, nie wolno dociągać po tym promieniu ani
-  prowadzić po kuli o środku w okręcie: ściąga to efekt do środka, a krok co klatkę robi to tym szybciej, im więcej klatek.
-  Wygląd dawny: kernel dosuwa iskrę wzdłuż PRAWDZIWEJ normalnej pola (gradient mapy kształtu, nie normalna elipsoidy) i trzyma
-  jej prędkość; lustro CPU `krokIskryPola` (`ksztalt.js`) zmieniaj razem z kernelem. Wygląd uproszczony: opad pola w kierunku iskry
-  z `platPola` / `wzdluzPlata` (wspólne z rozbryzgiem dział ciężkich), za końcem płata lot prosto. Test `tarczeObraz` („iskry tarczy”).
   co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Obudzenie (`budzonyT`) liczą tylko trafienia i zmiany stanu —
   pętla budzenia przydziela slot BEZ odświeżania wieku (`_przydziel(r, false, false)`; inaczej kandydat ma zawsze wiek 0
   i po ustaniu ostrzału tarcze wymieniały się w kółko — scena `tarczeSloty`). Rysunki: płytki (instancje = aktywne sloty × 6144)
@@ -151,11 +158,11 @@ paths:
   gracza — duże liczby tylko na CPU. Rozgrzewka: wpis „tarcze 3D” (warstwa 7, kamera perspektywy, `WARIANT_INSTANCJI`);
   geometria wszystkich modeli z tarczą wgrana przed rozgrzewką. Czas obrazu = czas gry strony (pauza stoi).
 - STRONA (`src/gra/tarcze/`): moduł `modulTarcz` (po walce w `MODULY_GRY`) — przełącznik w grze „Tarcze”
-  (`tarcze`: włączone / wyłączone, `naZywo`, domyślnie włączone → rozkaz `tarcze`), obraz (`obraz.js`: zdarzenia pola
+  (`tarcze`: standardowe / wzmocnione / wyłączone, `naZywo`, domyślnie wzmocnione → rozkaz `tarcze`), obraz (`obraz.js`: zdarzenia pola
   z każdego NOWEGO pakietu walki po tożsamości `walka.zd`, bez zerowania — tak samo efekty broni, kolejność modułów nie
   gra roli; także z wyniku rozkazu, po którym hak kroku nie idzie; worker zeruje zdarzenia walki przed rozkazem z wynikiem —
   wynik niesie tylko zdarzenia rozkazu). Hak `window.__gra.tarcze`:
-  `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `postawa(wl)` (tryb TARCZE jak V), `wyglad(v)`
+  `stan()` (tarcze okrętów lustra i pula), `ustaw(wl, mocne = false)` (jak panel), `postawa(wl)` (tryb TARCZE jak V), `wyglad(v)`
   (`'dawny'` | `'uproszczony'`, jak panel), `warstwy(o)`, `dawne`, `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
   `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
   przy pełnej puli).

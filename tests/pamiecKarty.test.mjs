@@ -105,13 +105,13 @@ test('cele ekranowe nowej gry: 1 × 1 do pierwszego rysunku, potem rozmiar okna;
   assert.deepEqual(boki(gra), [2560, 1, 2560, 1, 2560], 'raz użyty idzie za oknem');
 });
 
-test('three r183 czyta moduł tylko przy budowie pipeline\'u', () => {
+test('three czyta moduł tylko przy budowie pipeline\'u', () => {
   const src = (p) => readFileSync(new URL(`../node_modules/three/src/renderers/webgpu/${p}`, import.meta.url), 'utf8');
   const uzycia = (s) => s.match(/\.module\b/g)?.length ?? 0;
   assert.equal(uzycia(src('WebGPUBackend.js')), 1, 'createProgram');
-  assert.equal(uzycia(src('utils/WebGPUPipelineUtils.js')), 3, 'wierzchołki, piksele, compute');
+  assert.equal(uzycia(src('utils/WebGPUPipelineUtils.js')), 7, 'wierzchołki i piksele, compute; reszta to opis błędu shadera');
   assert.match(src('utils/WebGPUPipelineUtils.js'), /Object\.assign\( \{\}, vertexModule/);
-  assert.match(src('utils/WebGPUAttributeUtils.js'), /getMappedRange\(\) \)\.set\( array \)/);
+  assert.match(src('utils/WebGPUAttributeUtils.js'), /writeBufferAligned\( device, buffer, array, 0, array\.length \);/, 'nowy bufor idzie na kartę jednym zapisem, nie w porcjach');
 });
 
 test('próg pamięci: wynik ponad progiem liczy się dopiero z odczytu po sprzątaniu strony', async () => {

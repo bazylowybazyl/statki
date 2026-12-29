@@ -20,6 +20,7 @@
 // maski słońca (uSunShadowRecv = 0 — maska zastępcza z sunShadowMask.js, pełne słońce).
 
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { Fn, float, max, nodeObject, pass, pow, select, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { BloomGry } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';

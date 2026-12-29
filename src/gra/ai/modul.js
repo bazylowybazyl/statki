@@ -6,8 +6,8 @@
 // z lustra (`ok.strona`, `ok.aiStan` z migawki). Pilot, mózg, wybór celu, wykrywanie i ogień NPC liczy rdzeń w workerze
 // (`src/okrety-szkielet/ai/`) — tu nic z tego.
 // KLAWISZE deweloperskie: F3 — wrogi Bellator z AI przed dziobem (kolejne na zmianę w lewo i w prawo), F1 — AI okrętów
-// bojowych strony wroga wł. / wył., G — panel flot obu stron. PRZEŁĄCZNIKI W GRZE (panel F2): „Kukły przy starcie: bierne / z AI”, „Przeciwnik: celność”,
-// „Przeciwnik: agresja” — na żywo.
+// bojowych strony wroga wł. / wył. Panel F2 ustawia kukły przy starcie. Konfigurator walk pod [ zmienia
+// na żywo celność i agresję przeciwnika.
 // Hak narzędzi `window.__gra.ai`: stan(), dodaj(model, o), wlacz(id, wl), wszystkie(wl), kukly(wl), ustaw({ celnosc,
 // agresja }), strona(id, s), ustawienia(), stats().
 // ============================================================
@@ -41,8 +41,8 @@ export const modulAi = {
         const ce = (v) => { S.ust.celnosc = v; if (S.gotowy) wyslijUstawienia(ctx); };
         const ag = (v) => { S.ust.agresja = v; if (S.gotowy) wyslijUstawienia(ctx); };
         kk(R.dodaj({ ...PRZELACZNIK_KUKIEL, przyZmianie: kk }));
-        ce(R.dodaj({ ...PRZELACZNIK_CELNOSCI, przyZmianie: ce }));
-        ag(R.dodaj({ ...PRZELACZNIK_AGRESJI, przyZmianie: ag }));
+        ce(R.dodaj({ ...PRZELACZNIK_CELNOSCI, panel: 'floty', przyZmianie: ce }));
+        ag(R.dodaj({ ...PRZELACZNIK_AGRESJI, panel: 'floty', przyZmianie: ag }));
       } catch (e) { ctx.zglos?.(`ai: przełączniki — ${e?.stack || e}`); }
     }
     // stan rdzenia (ustawienia i przełącznik kukieł przeżywają reset sceny w workerze)
@@ -83,7 +83,7 @@ export const modulAi = {
       wszystkie: (wl = true) => { ctx.F.ai('wszystkie', !!wl); return true; },
       kukly: (wl = true) => { S.kukly = !!wl; ctx.F.ai('kukly', S.kukly); return S.kukly; },
       strona: (id, s) => { ctx.F.ai('strona', id, s); return true; },
-      /** Ustawienia przeciwnika (narzędzia; panel F2 ma te same przełączniki): { celnosc, agresja }. */
+      /** Ustawienia przeciwnika dla narzędzi i konfiguratora walk pod [ — { celnosc, agresja }. */
       ustaw: (o = {}) => { if (o.celnosc) S.ust.celnosc = o.celnosc; if (o.agresja) S.ust.agresja = o.agresja; wyslijUstawienia(ctx); return { ...S.ust }; },
       ustawienia: () => ({ ...S.ust, kukly: S.kukly }),
       /** Wystrzały okrętów od `zerujStrzaly()` (id → liczba wylotów; licznik okrętu z migawki AI — `ok.strzalyLicz`). */

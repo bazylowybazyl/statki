@@ -7,6 +7,7 @@
 // Bryła „na niby” (prostopadłościan jak element pierzei) — modele GLB nie są w repozytorium.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../src/3d/three/zgodnosc.js';
 import { szablonBudynku } from '../src/3d/woksele/szablon.js';
 import { STRONA, popcnt } from '../src/3d/woksele/budowa.js';
 import { createWokseleSolver } from '../src/3d/woksele/solver.js';

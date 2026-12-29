@@ -120,6 +120,8 @@ paths:
   punkt celu w okręcie — ŚRODEK GRUBOŚCI KADŁUBA z mapy wysokości pod celowanym punktem (wysokość z pasu całego obrysu
   wisiała nad niskim pokładem i rakieta wybuchała w próżni); dawny profil zejścia torpedy `torpedoDescentVz` — nie przeniesiony
   (prawdziwa bryła zamiast pasa).
+- Maszyny wroga wybierają gracza według `duchSceny` jak okręty. W ręcznym hipercruise gracz pozostaje celem także przy
+  dużej prędkości, gdy jego własne maszyny wracają do hangaru.
 - STYKI: SKOK / HIPERCRUISE GRACZA (decyzja prowadzącej 2026-12-15, zmieniona w przeglądzie rund 2–3; `_stanSkoku`:
   1 — rozkaz TRAVEL TO ze skokiem albo hipercruise'em (`naped.podroz`, już w obrocie przed nim), ładowanie skoku, rozruch
   hipercruise'u; 2 — duch napędu): POWRÓT od rozkazu podróży (raz; napęd na maszyny nie czeka — ładowanie skoku trwa tylko

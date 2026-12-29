@@ -5,11 +5,11 @@
 // `uklad.planets[].ladowanie` (`kuleSwiata`, `kuleFizyki`, `strefaBezSkal`, `planet3d.assets.js`). Planety skaliste i Luna
 // mają prawdziwy promień (`CIALA_LOTU`, silnik Planety 21), olbrzymy są pomniejszone, ale zostają wyraźnie większe od Ziemi.
 //
-// SKALA ORBIT nie jest wpisana: `najmniejszaSkala` liczy ją z tabeli tak, żeby pierścienie zajęte przez sąsiednie ciała
-// (z księżycami i strefami lotu) były rozłączne. Wtedy nic na siebie nie nachodzi przy ŻADNYM ustawieniu kątów, czyli dla
-// każdego ziarna. Zmiana promienia albo orbity księżyca w tabeli sama przelicza skalę (test `duzyUklad`).
+// SKALA ORBIT ×600 (decyzja użytkownika 2026-12-23: „Od razu 10 razy”, dawniej ×60): z daleka planeta jest małą tarczą i rośnie
+// dopiero przy dolocie. `najmniejszaSkala` liczy z tabeli dolną granicę, przy której pierścienie zajęte przez sąsiednie ciała
+// (z księżycami i strefami lotu) są rozłączne, więc nic na siebie nie nachodzi przy ŻADNYM ustawieniu kątów (test `duzyUklad`).
 // Czas podróży nie zależy od skali: prędkości napędu rosną razem z nią (`NapedGracza.ustawSkale`).
-// Początek świata jest w Słońcu: liczby są najmniejsze, więc float32 ma najdrobniejszy krok (Ziemia 4 j., Neptun 32 j.).
+// Początek świata jest w Słońcu: liczby są najmniejsze, więc float32 ma najdrobniejszy krok (Ziemia 64 j., Neptun 256 j.).
 // ============================================================
 import { zbudujUklad, SKALA_UKLADU_DOMYSLNA } from './mapaUkladu.js';
 import { CIALA_LOTU, KRES, ORBITA } from '../game/planeta21/uklad.js';
@@ -31,7 +31,7 @@ export const PRZELACZNIK_UKLADU = Object.freeze({
   id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'duzy',
   // Osobne pole zapisu: wybór zapamiętany przed 2026-12-22, gdy domyślne były małe planety, nie cofa gry do nich.
   poleZapisu: 'ukladPlanet.duzeDomyslne',
-  opis: 'W dużym układzie Merkury, Wenus, Ziemia, Luna i Mars stoją razem w prawdziwej wielkości. Olbrzymy są mniejsze niż naprawdę, ale większe od Ziemi. Gra zaczyna się przy ringu Terra Novy nad Ziemią. Na Marsie, Ziemi, Merkurym i Lunie można lądować w jednej grze. Podróże trwają tyle co dotąd. Skala układu i Planeta 21 tu nie działają.',
+  opis: 'W dużym układzie Merkury, Wenus, Ziemia, Luna i Mars stoją razem w prawdziwej wielkości. Olbrzymy są mniejsze niż naprawdę, ale większe od Ziemi. Gra zaczyna się przy ringu Terra Novy nad Ziemią. Na Marsie, Ziemi, Merkurym i Lunie można lądować w jednej grze. Stoją daleko od siebie, więc z daleka są małe i rosną, gdy dolatujesz. Skala układu i Planeta 21 tu nie działają.',
   opcje: [{ wartosc: 'duzy', etykieta: 'Duże planety · ring Terra Novy' }, { wartosc: 'dzisiejszy', etykieta: 'Dawny · małe planety', krotko: 'dawny' }]
 });
 
@@ -48,16 +48,17 @@ const gazowa = (id, prawdziwy, ksiezyce) => {
  * Ciała układu [m]: R — promień kuli, atm — granica powietrza dla tras, strefa — promień, w który nie wchodzi nic innego
  * (strefa lotu albo powłoka gazu; Ziemia — miejsce na ring 350 km nad gruntem), prawdziwy — promień olbrzyma przed
  * pomniejszeniem. `ksiezyce` — [najbliższa, najdalsza] orbita w promieniach planety; kolejność i kąty z `SYSTEM_MAP_MOONS`.
+ * Ziemia: Luna na 20 promieniach (1,6° na niebie). Prawdziwe 60 promieni nie mieści się między Wenus a Marsem.
  * Saturn: księżyce za pierścieniami (2,27 R).
  * Neptun: księżyce za pierścieniem Adamsa (2,54 R).
  * Uran leży na boku, więc jego księżyce, tak jak pierścienie (do 2,01 R), krążą prawie pionowo. `rownik` to [od, do] ich odległości
- * od środka mierzonej W PŁASZCZYŹNIE GRY, resztę daje wysokość. Orbity 2,15 R w płaszczyźnie gry podniosłyby skalę układu do ×70.
+ * od środka mierzonej W PŁASZCZYŹNIE GRY, resztę daje wysokość.
  */
 export const CIALA_DUZE = Object.freeze({
   sun: { R: 7000000, atm: 0, strefa: 7700000 },
   mercury: skalista(CIALA_LOTU.mercury.R),
   venus: skalista(CIALA_LOTU.venus.R),
-  earth: { ...skalista(R_ZIEMI), strefa: R_ZIEMI + 500000, ksiezyce: [2, 2] },
+  earth: { ...skalista(R_ZIEMI), strefa: R_ZIEMI + 500000, ksiezyce: [20, 20] },
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
   // Powietrze dla tras jak przy planetach z lotem: podróż kończy się tuż nad strefą lotu, nie 1000 km nad chmurami.
   jupiter: { ...gazowa('jupiter', 69911000, [1.25, 1.45]), atm: ORBITA },
@@ -118,7 +119,8 @@ export function najmniejszaSkala() {
   }
   return skala;
 }
-export const SKALA_DUZEGO_UKLADU = Math.ceil(najmniejszaSkala());
+/** Mnożnik orbit mapy (decyzja użytkownika 2026-12-23). Nie mniejszy niż `najmniejszaSkala()`. */
+export const SKALA_DUZEGO_UKLADU = 600;
 
 /** Miejsce dolotu przed bramą G0001 [m od osi kanału] i zapas tras za końcem nabrzeży ringu [m]. */
 const PRZED_BRAMA = 18000, ZAPAS_RINGU = 2000;

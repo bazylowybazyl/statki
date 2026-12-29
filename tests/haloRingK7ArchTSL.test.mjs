@@ -5,6 +5,7 @@
 // w wierzchołkach) budowane raz, partie instancji bez InstancedMesh, kwadraty świateł zamiast punktów,
 // pochodne przed gałęziami, hasze z fma jak mad w bazie, limity WebGPU.
 // node --test tests/haloRingK7ArchTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -197,30 +198,30 @@ test('K-7 WGSL: wierzchołek instancji = bliźniak JS (kwaternion, skala pionowa
   const v = mainBody(out.K7_bg_box.vertex);
   // AA cienkich brył (2026-10-23): rozmiar + 2 px (j. na px z clip.w środka bryły i wysokości celu) tylko na osiach x / z
   // prostopadłościanu obróconego wokół pionu, węższych niż 3 px; pół prawdziwego rozmiaru do fragmentu (vK7Aa, −1 = bez)
-  const upp = v.match(/(nodeVar\d+) = \( \( (nodeVar\d+)\.w \* 2\.0 \) \/ max\( \( abs\( render\.cameraProjectionMatrix\[ 1u \]\.y \) \* object\.nodeUniform\d+\.y \), 1\.0 \) \);/);
+  const upp = v.match(/(node(?:Var|Const)\d+) = \( \( (node(?:Var|Const)\d+)\.w \* 2\.0 \) \/ max\( \( abs\( render\.cameraProjectionMatrix\[ 1u \]\.y \) \* (?:object|render)\.nodeUniform\d+\.y \), 1\.0 \) \);/);
   assert.ok(upp, 'j. na px = 2 · clip.w / (P[1][1] · wysokość celu)');
-  assert.match(v, new RegExp(`${upp[2]} = \\( render\\.cameraProjectionMatrix \\* \\( modelViewMatrix \\* \\( nodeVar\\d+ \\* vec4<f32>\\( iA\\.xyz, 1\\.0 \\) \\) \\) \\);`), 'clip środka bryły (grupa ruchoma)');
+  assert.match(v, new RegExp(`${upp[2]} = \\( render\\.cameraProjectionMatrix \\* \\( modelViewMatrix \\* \\( node(?:Var|Const)\\d+ \\* vec4<f32>\\( iA\\.xyz, 1\\.0 \\) \\) \\) \\);`), 'clip środka bryły (grupa ruchoma)');
   assert.match(v, /abs\( \( abs\( position\.x \) - 0\.5 \) \) < 0\.001 \) && \( abs\( \( abs\( position\.z \) - 0\.5 \) \) < 0\.001 \) \) && \( \( abs\( iQ\.x \) \+ abs\( iQ\.z \) \) < 0\.0001 \)/,
     'poszerzany tylko prostopadłościan obrócony wokół pionu');
   // … leżący na pokładzie (spód ≤ 6 j. K-7 nad pokładem, hub y pokładu = k7HeightToZ(0) = −116): tło piksela = pokład
   assert.match(v, /&& \( \( iA\.y - \( \( iB\.y \* 0\.5 \) \* iA\.w \) \) < -110\.0 \)/, 'tylko bryły na pokładzie');
   assert.match(v, new RegExp(`step\\( iB\\.x, \\( ${upp[1]} \\* 3\\.0 \\) \\), step\\( iB\\.z, \\( ${upp[1]} \\* 3\\.0 \\) \\)`), 'próg 3 px');
-  assert.match(v, /varyings\.vK7Aa = mix\( vec2<f32>\( -1\.0, -1\.0 \), \( iB\.xz \* vec2<f32>\( 0\.5 \) \), nodeVar\d+ \);/);
-  const lp = v.match(new RegExp(`(nodeVar\\d+) = \\( position \\* \\( iB\\.xyz \\+ \\( vec3<f32>\\( (nodeVar\\d+)\\.x, 0\\.0, \\2\\.y \\) \\* vec3<f32>\\( \\( ${upp[1]} \\* 2\\.0 \\) \\) \\) \\) \\);`));
+  assert.match(v, /varyings\.vK7Aa = mix\( vec2<f32>\( -1\.0, -1\.0 \), \( iB\.xz \* vec2<f32>\( 0\.5 \) \), node(?:Var|Const)\d+ \);/);
+  const lp = v.match(new RegExp(`(node(?:Var|Const)\\d+) = \\( position \\* \\( iB\\.xyz \\+ \\( vec3<f32>\\( (node(?:Var|Const)\\d+)\\.x, 0\\.0, \\2\\.y \\) \\* vec3<f32>\\( \\( ${upp[1]} \\* 2\\.0 \\) \\) \\) \\) \\);`));
   assert.ok(lp, 'lp = position · (rozmiar + 2 px na osiach cienkich)');
-  const r = v.match(new RegExp(`(nodeVar\\d+) = haloQrot\\( iQ, ${lp[1]} \\);`));
+  const r = v.match(new RegExp(`(node(?:Var|Const)\\d+) = haloQrot\\( iQ, ${lp[1]} \\);`));
   assert.ok(r, 'obrót kwaternionem');
   assert.match(v, new RegExp(`\\( iA\\.xyz \\+ vec3<f32>\\( ${r[1]}\\.x, \\( ${r[1]}\\.y \\* iA\\.w \\), ${r[1]}\\.z \\) \\)`), 'hubP = iA.xyz + r (r.y · skala pionowa)');
-  assert.match(v, /\( nodeVar\d+\.y \/ max\( iA\.w, 0\.001 \) \)/, 'normalna: y / skala pionowa');
+  assert.match(v, /\( node(?:Var|Const)\d+\.y \/ max\( iA\.w, 0\.001 \) \)/, 'normalna: y / skala pionowa');
   assert.match(v, /\( i32\( \( iC\.x \+ 0\.5 \) \) \* 4 \)/, 'grupa ruchoma z iC.x (4 kolumny na macierz)');
-  const gm = v.match(/(nodeVar\d+) = mat4x4<f32>\( nodeVar\d+, nodeVar\d+, nodeVar\d+, nodeVar\d+ \);/);
+  const gm = v.match(/(node(?:Var|Const)\d+) = mat4x4<f32>\( node(?:Var|Const)\d+, node(?:Var|Const)\d+, node(?:Var|Const)\d+, node(?:Var|Const)\d+ \);/);
   assert.ok(gm, 'macierz grupy ruchomej');
-  assert.match(v, new RegExp(`\\( ${gm[1]} \\* vec4<f32>\\( nodeVar\\d+, 1\\.0 \\) \\)`), 'pozycja przez macierz grupy');
-  assert.match(v, /render\.cameraProjectionMatrix \* \( modelViewMatrix \* nodeVar\d+ \)/, 'pozycja przez modelViewMatrix (double na CPU)');
+  assert.match(v, new RegExp(`\\( ${gm[1]} \\* vec4<f32>\\( node(?:Var|Const)\\d+, 1\\.0 \\) \\)`), 'pozycja przez macierz grupy');
+  assert.match(v, /render\.cameraProjectionMatrix \* \( modelViewMatrix \* node(?:Var|Const)\d+ \)/, 'pozycja przez modelViewMatrix (double na CPU)');
   // qrot: t = 2·(q.xyz × v); v + q.w·t + q.xyz × t
   const q = fnBody(out.K7_bg_box.vertex, 'haloQrot');
   assert.match(q, /cross\( q\.xyz, v \) \* vec3<f32>\( 2\.0 \)/);
-  assert.match(q, /\( v \+ \( nodeVar\d+ \* vec3<f32>\( q\.w \) \) \) \+ cross\( q\.xyz, nodeVar\d+ \)/);
+  assert.match(q, /\( v \+ \( node(?:Var|Const)\d+ \* vec3<f32>\( q\.w \) \) \) \+ cross\( q\.xyz, node(?:Var|Const)\d+ \)/);
   // fragment: pochodne przed gałęziami materiału, x⁵ mnożeniem (bez pow z ujemną podstawą), lampy w pętli, emisja grup
   for (const name of ['K7_bg_box', 'K7_plates']) {
     const f = mainBody(out[name].fragment);
@@ -234,11 +235,11 @@ test('K-7 WGSL: wierzchołek instancji = bliźniak JS (kwaternion, skala pionowa
     // reflektory hali (haloPortK7Lights.js): pętla po 10 reflektorach z bloku k7Surf
     assert.match(f, /for \( var k7Spot : i32 = 0; k7Spot < 10; k7Spot \+\+ \)/, `${name}: reflektory hali`);
     if (name === 'K7_plates') {
-      assert.match(f, /output\.color = vec4<f32>\( max\( nodeVar\d+, vec3<f32>\( 0\.0, 0\.0, 0\.0 \) \), object\.nodeUniform\d+ \)/, `${name}: alfa = nieprzezroczystość dachu`);
+      assert.match(f, /output\.color = vec4<f32>\( max\( node(?:Var|Const)\d+, vec3<f32>\( 0\.0, 0\.0, 0\.0 \) \), (?:object|render)\.nodeUniform\d+ \)/, `${name}: alfa = nieprzezroczystość dachu`);
     } else {
       // instancje: barwa po gałęzi soczewek migających (vK7Blink — kod migania z instancji)
       assert.match(f, /vK7Blink/, `${name}: soczewki migające`);
-      assert.match(f, /output\.color = vec4<f32>\( nodeVar\d+, object\.nodeUniform\d+ \)/, `${name}: alfa = nieprzezroczystość dachu`);
+      assert.match(f, /output\.color = vec4<f32>\( node(?:Var|Const)\d+, (?:object|render)\.nodeUniform\d+ \)/, `${name}: alfa = nieprzezroczystość dachu`);
     }
   }
   assert.match(mainBody(out.K7_bg_box.fragment), /k7Surf\.value\[ \( 0 \+ i32\( \( vK7Group \+ 0\.5 \) \) \) \]\.xyz/, 'emisja grupy (złączki węży)');
@@ -246,8 +247,8 @@ test('K-7 WGSL: wierzchołek instancji = bliźniak JS (kwaternion, skala pionowa
   // płyty bez poszerzania (bez pokrycia)
   const fb = mainBody(out.K7_bg_box.fragment);
   assert.match(fb, /vK7Aa/);
-  assert.match(fb, /= mix\( \( nodeVar\d+ \* vec3<f32>\( 0\.136 \) \), nodeVar\d+, nodeVar\d+ \);/, 'albedo: tło pokładu ważone pokryciem');
-  assert.match(fb, /= mix\( 0\.72, nodeVar\d+, nodeVar\d+ \);/, 'chropowatość pokładu ważona pokryciem');
+  assert.match(fb, /= mix\( \( node(?:Var|Const)\d+ \* vec3<f32>\( 0\.136 \) \), node(?:Var|Const)\d+, node(?:Var|Const)\d+ \);/, 'albedo: tło pokładu ważone pokryciem');
+  assert.match(fb, /= mix\( 0\.72, node(?:Var|Const)\d+, node(?:Var|Const)\d+ \);/, 'chropowatość pokładu ważona pokryciem');
   assert.doesNotMatch(mainBody(out.K7_plates.fragment), /vK7Aa|vec3<f32>\( 0\.136 \)/);
   // wąż: pow z nieujemną podstawą (max), bez tablic hali
   assert.deepEqual(powExponents(out.K7_hoses.fragment).filter((e) => !['1.4', '1.5'].includes(e)), ['24.0']);
@@ -338,21 +339,21 @@ test('archetypy WGSL: limity, pochodne przed gałęziami rodzaju, hasze przez fm
   assert.ok(chain > 0 && inst.lastIndexOf('fwidth(') < chain, 'fwidth przed gałęziami');
   // ziarno instancji i hasze okien / paneli z a·b + c jednym zaokrągleniem (jak mad w bazie WebGL)
   assert.equal(ARCH_HASH_FMA, true);
-  assert.match(inst, /floor\( haloFma\( nodeVar\d+\.y, 1000\.0, 0\.5 \) \)/, 'ziarno: floor(vInst.y · 1000 + 0,5)');
-  assert.match(inst, /haloHash12\( haloFmaVec2\( haloFmaVec2\( vec2<f32>\( nodeVar\d+, nodeVar\d+ \), vec2<f32>\( 0\.37, 1\.91 \), floor\( nodeVar\d+ \) \), vec2<f32>\( 0\.7071, 0\.7071 \), vec2<f32>\( 13\.17, 71\.3 \) \) \)/, 'okna ECUMENE');
+  assert.match(inst, /floor\( haloFma\( node(?:Var|Const)\d+\.y, 1000\.0, 0\.5 \) \)/, 'ziarno: floor(vInst.y · 1000 + 0,5)');
+  assert.match(inst, /haloHash12\( haloFmaVec2\( haloFmaVec2\( vec2<f32>\( node(?:Var|Const)\d+, node(?:Var|Const)\d+ \), vec2<f32>\( 0\.37, 1\.91 \), floor\( node(?:Var|Const)\d+ \) \), vec2<f32>\( 0\.7071, 0\.7071 \), vec2<f32>\( 13\.17, 71\.3 \) \) \)/, 'okna ECUMENE');
   assert.match(out.instanced.fragment, /fn haloFmaVec2 \( a : vec2<f32>, b : vec2<f32>, c : vec2<f32> \) -> vec2<f32> \{ return fma\( a, b, c \); \}/);
   // wierzchołki przez modelViewMatrix, macierz instancji z atrybutów
   for (const k of ['instanced', 'trees', 'glass']) {
     const v = mainBody(out[k].vertex);
     assert.match(v, /mat4x4<f32>\( iM0, iM1, iM2, iM3 \) \* vec4<f32>\( position, 1\.0 \)/, k);
-    assert.match(v, /render\.cameraProjectionMatrix \* \( modelViewMatrix \* nodeVar\d+ \)/, k);
+    assert.match(v, /render\.cameraProjectionMatrix \* \( modelViewMatrix \* node(?:Var|Const)\d+ \)/, k);
   }
   assert.match(mainBody(out.trees.vertex), /\( iCol \* color \)/, 'barwy w wierzchołkach × barwa instancji');
   // FG: zanik dachu (uFgFade) i przerzedzenie IGN z gl_FragCoord (y od dołu); BG bez
   for (const k of ['instancedFG', 'stripAtlas', 'points']) {
     const f = mainBody(out[k].fragment);
     assert.match(f, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`), k);
-    assert.match(f, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( object\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/, k);
+    assert.match(f, /<= haloIGN\( vec2<f32>\( fragCoord\.xy\.x, \( (?:object|render)\.nodeUniform\d+\.y - fragCoord\.xy\.y \) \) \)/, k);
   }
   assert.doesNotMatch(inst, new RegExp(`haloRingU\\.value\\[ ${idx('uFgFade')}u \\]`), 'BG bez zaniku FG');
   // pasy: wycięcia tranzytów, atlas z gradientem niezawiniętych UV
@@ -363,7 +364,7 @@ test('archetypy WGSL: limity, pochodne przed gałęziami rodzaju, hasze przez fm
   // punkty: kwadrat ≥ 1 px wokół środka w pikselach celu, gl_PointCoord z rogów, odwrócone krawędzie smoothstep wzorem
   const pv = mainBody(out.points.vertex);
   assert.match(pv, /clamp\( [^;]*, 1\.5, 24\.0 \)/);
-  assert.match(pv, /max\( nodeVar\d+, 1\.0 \)/);
+  assert.match(pv, /max\( node(?:Var|Const)\d+, 1\.0 \)/);
   assert.match(pv, /\( 0\.5 - position\.y \)/, 'gl_PointCoord: t w dół');
   const pf = mainBody(out.points.fragment);
   assert.doesNotMatch(pf, /smoothstep\( 1\.0, 0\.15/);

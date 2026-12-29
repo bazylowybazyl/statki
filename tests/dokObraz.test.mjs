@@ -1,4 +1,5 @@
 // Obraz doku okrętu bez karty: zestaw modeli i ruch sprzętu na prawdziwym przebiegu rdzenia (dokowanie, naprawa, paliwo, wymiana broni, odlot).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

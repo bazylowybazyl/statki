@@ -1,6 +1,7 @@
 // OBRAZ 3D STRONY PROPOZYCJI — jeden renderer WebGPU na całą stronę: raz rysuje okręt w zbrojowni, raz mapę układu. Post jak w grze: bloom gry,
 // ACES gry, sRGB. Rusza dopiero przy pierwszym ekranie, który go potrzebuje, więc pozostałe propozycje nie płacą za niego nic.
 import * as THREE from 'three/webgpu';
+import '../../src/3d/three/zgodnosc.js';
 import { dot, float, fract, max, nodeObject, pass, screenCoordinate, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '/src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '/src/3d/tsl/kolorGry.js';
@@ -9,7 +10,7 @@ import { BLOOM_DEFAULTS } from '/src/3d/bloomConfig.js';
 class Obraz3D {
   async start() {
     const r = this.r = new THREE.WebGPURenderer({ antialias: false, alpha: false, reversedDepthBuffer: true });   // odwrócona głębia: mapa ma w jednym kadrze 900 km i 5 mln km
-    r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
     await r.init();
     if (r.backend.isWebGPUBackend !== true) throw new Error('Ta przeglądarka nie ma WebGPU');
     r.backend.device.addEventListener('uncapturederror', (e) => console.error(`WebGPU: ${e.error?.message || e.error}`));

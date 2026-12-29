@@ -2,6 +2,7 @@
 // w czapę na biegunie, ssawa, czysta kula → zrzut grawitacyjny do leja. Testy symulacji (czyste moduły, bez three) i budowy obrazu w Node (WGSL bez GPU).
 // Demo: dema/huta-wytop.html; specyfikacja i raporty: .tmp/huta/wytop/ (poza repo).
 // Testy nie mierzą czasu ściany (próg czasu kroku — osobny test z opcją WYDAJNOSC).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';

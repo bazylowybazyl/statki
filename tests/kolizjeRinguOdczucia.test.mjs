@@ -100,7 +100,7 @@ test('prawdziwy taran w fizyce: Atlas w pancernik Marsa daje w migawce jeden rek
 test('dźwięk: wszystkie nagrania są w paczce, uderzenie gra w swoim miejscu, a ocieranie to jedna pętla, która sama cichnie', async () => {
   for (const p of PLIKI_KOLIZJI) assert.ok(existsSync(new URL('../public/sounds/' + p + (p.endsWith('.mp3') ? '' : '.flac'), import.meta.url)), p);
   const { m, ctx, cam, fiz, audio, zrodla } = await scenaAudio(utworzDzwiekKolizji, PLIKI_KOLIZJI), klatka = (dt = 1 / 60) => { audio.currentTime += dt; fiz.czas += dt; m.klatka(cam); };
-  assert.equal(ctx.przelaczniki.w.id, 'glosnoscKolizji'); fiz.czas = 5; for (let i = 0; i <= PLIKI_KOLIZJI.length; i++) klatka();
+  assert.ok(!ctx.przelaczniki.w); fiz.czas = 5; for (let i = 0; i <= PLIKI_KOLIZJI.length; i++) klatka();
   m.zagraj(TARAN, 400, 0, 0, 1, 1); klatka(); assert.equal(zrodla.length, 1); assert.ok(zrodla[0].buffer.id.startsWith('taran_') && zrodla[0].wyjscie.pan.value > 0);
   for (let i = 0; i < 60; i++) { if (i % 6 === 0) m.ociera(-300, 0, 0, .6); klatka(); }
   const P = zrodla.filter((q) => q.loop); assert.equal(P.length, 1); assert.ok(PETLA_OTARCIA.includes(P[0].buffer.id)); assert.equal(P[0].koniec, undefined); assert.ok(P[0].wyjscie.pan.value < 0);

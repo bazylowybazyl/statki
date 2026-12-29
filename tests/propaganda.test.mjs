@@ -1,4 +1,5 @@
 // Propaganda (ekrany i hologramy): dane frakcji, krój liter, układy plansz, ramówka z reakcjami i WGSL materiałów bez karty.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';

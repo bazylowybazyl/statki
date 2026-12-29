@@ -26,3 +26,4 @@ Zapas w grze to ok. 0,6 GB (1920 × 1080). Liczby: `docs/nowa-gra/PAMIEC-karty-2
   wzór w `cienMiasta.js` (`resizeRenderTarget` w chwili rysunku, kompilacja na 1 × 1). Bok mapy w shaderze jako stała, nie z `textureSize`.
 - `?pamiecKarty=0` wyłącza obie łaty (tylko pomiary A/B). Zmiana wersji three → `tests/pamiecKarty.test.mjs` pilnuje miejsc, które łaty zakładają.
 - KOPIE NA STRONIE (tablice i obrazy po wysłaniu): spis nieruchomych siatek `src/gra/pamiec.js`, reguły `webgpu-tsl` („Moduły 3D”) i `miasto-rozrywki`. Mapy planet: reguła `planety`, „Pamięć map”.
+- ŚMIECI Z ŁADOWANIA (2026-12-29): ok. 1,75 GB tablic czeka na V8, które sprząta dopiero, gdy przybywa nowych. `utworzPamiec().klatka` woła raz `performance.measureUserAgentSpecificMemory()` (sprząta w tle, do 20 s; strona musi mieć izolację COOP / COEP). Bez tego gra trzyma je kilka minut po starcie.

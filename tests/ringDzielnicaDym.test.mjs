@@ -3,6 +3,7 @@
 // kominy stoją na bryłach swoich zakładów (czyste zakłady bez kominów), dym w płaszczyźnie gry wychodzi z wolnego punktu
 // opadania, pole dymu daje scenę `smoke` wejścia gazu przestrzeni (strugi z udziałem sadzy i oparów, raster brył,
 // obwiednia przy zakładach — pusto daleko od nich), kłęby płyną z wiatrem, a górna połowa warstwy leży pod dachami.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePortBuildingStyle } from '../src/3d/portBuildings/portBuildingStyle.js';

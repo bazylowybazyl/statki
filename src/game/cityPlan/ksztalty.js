@@ -1370,13 +1370,15 @@ function punktWPierscieniu(p, x, y) {
  * = punkty pierścieni `naWielokaty` (te same opcje), trójkąty przeciwnie do zegara, bez zdegenerowanych; suma pól
  * = pole wielokątów obrysu.
  */
-export function naTrojkaty(k, opcje = {}) {
-  const o = obrys(kompiluj(k), opcje);
+export function naTrojkaty(k, opcje = {}) { return trojkatyPierscieni(obrys(kompiluj(k), opcje).map((r) => r.p)); }
+
+/** Trójkąty gotowych pierścieni [[x, y], …]: zewnętrzne przeciwnie do zegara, otwory zgodnie z nim. Wynik jak `naTrojkaty`, wierzchołki w kolejności wejścia. */
+export function trojkatyPierscieni(pierscienie) {
   const xs = [], ys = [], pier = [];
-  for (const r of o) {
-    const idx = [];
-    for (const q of r.p) { idx.push(xs.length); xs.push(q[0]); ys.push(q[1]); }
-    pier.push({ idx, zewn: r.zewn, pole: Math.abs(r.pole), p: r.p });
+  for (const p of pierscienie) {
+    const idx = []; let pole = 0;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) { pole += (p[j][0] * p[i][1] - p[i][0] * p[j][1]) / 2; idx.push(xs.length); xs.push(p[i][0]); ys.push(p[i][1]); }
+    pier.push({ idx, zewn: pole > 0, pole: Math.abs(pole), p });
   }
   const grupy = pier.filter((r) => r.zewn).map((r) => ({ r, otwory: [] }));
   for (const h of pier) {

@@ -1,4 +1,5 @@
 // Ekrany na torze szybkiego ruchu: rozstawienie arkuszy, hasła w polach między filarami, treść jadąca z platformą i pudła rozmycia ruchu.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

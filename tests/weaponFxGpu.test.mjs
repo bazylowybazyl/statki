@@ -2,6 +2,7 @@
 // grafy budowane do WGSL w Node (bez GPU), budowniczy paczek bez alokacji, nośnik w paczce,
 // początek pul przy kamerze i rejestracja kerneli przesunięcia.
 // node --test tests/weaponFxGpu.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';

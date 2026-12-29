@@ -3,6 +3,7 @@
 // z dokładnymi wagami filtra, teksele pominięte w kręgu wzroku nie są czytane przez piksele z mgłą, błąd interpolacji
 // przy najdalszym zoomie z pamięcią < 1,5e-3 (lustro CPU szumu), WGSL kernela i postu, warunki w Core3D.
 // node --test tests/fogNoiseCache.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,6 @@
 // Pas asteroid jako POLE 3D (nowa gra, 2026-12-14; reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skały jako dana
 // świata (src/game/beltVolume.js), dywan bit w bit, okno pola w perspektywie, odsiew bryłą widoku, grafy materiałów w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

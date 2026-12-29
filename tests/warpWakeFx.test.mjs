@@ -1,5 +1,6 @@
 // Kilwater na tafli (demo „Kilwater”, src/3d/warp/wakeFx.js): obwiednia faz skoku, lustro CPU refrakcji bez fałd przy
 // każdym zoomie i rozdzielczości, kadłub czysty, tory strug ze wzoru (zawijanie fazy bez przeskoku), WGSL w Node.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

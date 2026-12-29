@@ -4,6 +4,7 @@
 // Logika: src/3d/dust/spaceDust.js (lustra CPU shadera — dustMotePx, dust3DMoteRel, dustPlumeLightCpu), obraz:
 // src/3d/dust/spaceDust3D.js (WGSL budowany w Node bez GPU). W grze: node scripts/webgpu/pyl-gra.mjs.
 // node --test tests/spaceDust.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

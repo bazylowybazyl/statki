@@ -1,6 +1,7 @@
 // Żywa atmosfera Jowisza (src/3d/jupiterAtmosphere.js + .tsl.js, rodzaj 'jupiter' w planet3d.assets.tsl.js):
 // profil wiatru z tabeli Cassini, wiry, wagi faz, zegar w czasie gry, WGSL budowany w Node (bez GPU).
 // node --test tests/jupiterAtmosphere.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

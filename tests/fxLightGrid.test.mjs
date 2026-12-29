@@ -3,6 +3,7 @@
 // światła statków (addShipLights) i graf `GridLighting` budowany do WGSL w Node
 // (WebGPURenderer bez init, atrapa kanwy — jak tests z zadania 06).
 // node --test tests/fxLightGrid.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';

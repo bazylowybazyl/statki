@@ -65,6 +65,20 @@ export function indeksPosredni(idx, maska) {
 }
 
 /** Nagłówek 20 B, rekord 16 B (pozycja i16, normalna i8, materiał u8, płyta u16, kolor RGBA8), indeks u32. */
+/** Sama bryła LOD, bez wag szkieletu i bez danych modelu (wątek hologramów): `podpis` = `podpisModelu(d)`. */
+export function odczytajBryle(ab, podpis, objMat) {
+  const v = new DataView(ab), n = v.getUint32(8, true), m = v.getUint32(12, true), krok = v.getFloat32(16, true);
+  if (v.getUint32(0, true) !== MAGIA_LOD || v.getUint32(4, true) !== podpis) throw new Error('inny model lub kolejność płyt');
+  if (!n || !m || m % 3 || !(krok > 0) || ab.byteLength !== 20 + 16 * n + 4 * m) throw new Error('uszkodzony LOD');
+  const pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), obj = new Float32Array(n), col = new Uint8Array(4 * n).fill(255);
+  for (let i = 0; i < n; i++) {
+    const b = 20 + 16 * i;
+    obj[i] = v.getUint16(b + 10, true) + v.getUint8(b + 9) * objMat;
+    for (let k = 0; k < 3; k++) { pos[i * 3 + k] = v.getInt16(b + 2 * k, true) * krok; nor[i * 3 + k] = v.getInt8(b + 6 + k) / 127; col[i * 4 + k] = v.getUint8(b + 12 + k); }
+  }
+  return { pos, nor, col, obj, idx: new Uint32Array(ab, 20 + 16 * n, m) };
+}
+
 export function odczytajLod(ab, d, objMat) {
   const v = new DataView(ab);
   if (v.getUint32(0, true) !== MAGIA_LOD || v.getUint32(4, true) !== podpisModelu(d)) throw new Error('inny model lub kolejność płyt');

@@ -38,6 +38,7 @@ import { LUF_NA_WIEZE, RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
+import { ustawSlady, zapiszSlady } from './sladyTrafien.js';
 import { ObrazRakiet } from './smugiRakiet.js';
 
 /**
@@ -122,6 +123,7 @@ export class ObrazWalki {
     this.wlasneSzcz = [];           // pierwsze trafienia własne: broń, rodzaj pocisku, czas fizyki, punkt (narzędzia)
     // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
     this.rakiety = new ObrazRakiet(ctx);
+    ustawSlady(ctx, this.rakiety);
     this.rakietyStare = false;      // narzędzia (A/B kosztu): rakiety jak dawniej — smuga pocisku `WeaponFx`
     this._biBomby = ID_BRONI.indexOf('fighter_bomb');        // bomby lotnicze maszyn: obraz w partii bomb obrazu myśliwców
     this._rm = rodzajeBroniMaszyn();
@@ -194,6 +196,7 @@ export class ObrazWalki {
     const W = this.ctx.fiz.walka, zd = W?.zd;
     if (!zd || zd === this._ostZd) return;
     this._ostZd = zd;
+    zapiszSlady(this.ctx, zd);
     if (!WeaponFx.available) return;
     const g = this._g2;
     const S = zd.strzaly;
@@ -235,7 +238,7 @@ export class ObrazWalki {
         this.dziala?.hydra(false, SimClock.sim, g[0],-g[1],S[o+2], dx,-dy,S[o+5], v[0],-v[1],S[o+8]);
       }
       if (MASTER_WEAPONS[id].energyMissile) {
-        this.dziala?.fulmen(MASTER_WEAPONS[id].category === 'torpedo', SimClock.sim, g[0], -g[1], S[o + 2], dx, -dy, S[o + 5], v[0], -v[1], S[o + 8]);
+        this.dziala?.fulmen(MASTER_WEAPONS[id].size, SimClock.sim, g[0], -g[1], S[o + 2], dx, -dy, S[o + 5], v[0], -v[1], S[o + 8]);
       }
       // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
       const D = this._det, Q = this._pre;

@@ -7,6 +7,7 @@
 // → sRGB, jak post Core3D). Układ sceny jak Core3D: (x, −y gry, z w górę), kamera z góry.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import '../src/3d/three/zgodnosc.js';
 import { max, nodeObject, pass, uniform, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
@@ -59,7 +60,7 @@ async function main() {
   // ---------------------------------------------------------------------------
   // Renderer i post jak w grze (NoToneMapping, wyjście liniowe → ACES gry + sRGB)
 
-  const renderer = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ antialias: false, znacznikiCzasu: true, powerPreference: 'high-performance' });
   const DPR = Number(params.get('dpr')) || Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setSize(innerWidth, innerHeight);

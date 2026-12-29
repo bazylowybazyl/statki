@@ -1,5 +1,6 @@
 // Spalanie odłamków bazy w atmosferze (demo wokseli, src/3d/woksele/atmosfera.js): wzorzec CPU modelu ma dawać to, o co prosił użytkownik 2026-11-09:
 // małe spalają się całe, największe dolatują, Mars pali dużo słabiej niż Ziemia, ale widocznie (żar), Hidalgo bez atmosfery nie pali nic.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLANETY_ATM, planetaZAdresu, gestosc, strumienCiepla, temperaturaRownowagi, symulujSpadek } from '../src/3d/woksele/atmosfera.js';

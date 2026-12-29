@@ -5,6 +5,7 @@
 // (≤ 8 buforów wierzchołków, ≤ 12 uniform i ≤ 8 storage na etap), głębia wnętrza przez
 // modelViewMatrix; CPU: przydział bloków atlasu, wysyłka z budżetem, bez alokacji na klatkę.
 // node --test tests/miningRenderTSL.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import v8 from 'node:v8';

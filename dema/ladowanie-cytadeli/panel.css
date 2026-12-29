@@ -13,7 +13,8 @@
 .lc *, .lc *::before, .lc *::after { box-sizing: border-box }
 .lc [hidden], .lc[hidden], .lc[data-tryb=wybor] :is(#pauza,#powrot,#ziemia,.lc-lot),
 .lc:not([data-tryb=wybor]) :is(.lc-plan,.lc-namiary,.lc-lpm,#lawica),
-.lc:not(.lc-wolna,.lc-ziemia) .lc-ppm, .lc.lc-ziemia .lc-pan, .lc:not([data-tryb=grunt]) .lc-grunt,
+.lc:not(.lc-wolna,.lc-ziemia) .lc-ppm, .lc.lc-ziemia .lc-pan, .lc:not([data-tryb=grunt]) :is(.lc-grunt,#buduj),
+.lc:not([data-tryb=lot]) :is(#pomin,.lc-przyrzady), .lc:not(.lc-kokpit) :is(.lc-przyrzady,.lc-mechanika), .lc-kokpit .lc-skrot,
 .lc[data-tryb=grunt] :is(.lc-postep,.lc-dane,#pauza,.lc-tempo) { display:none !important }
 .lc svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
 .lc button {
@@ -21,7 +22,7 @@
   gap: 9px; border: 0; border-radius: 6px; background: none; color: inherit;
   padding: 0; font: 600 13px "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums;
 }
-.lc button:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+.lc :is(button,a):focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 .lc .lc-tlo {
   background: linear-gradient(125deg,#152536f2,#09111ef5 75%);
   box-shadow: 0 8px 36px #0005, inset 0 0 0 1px var(--linia);
@@ -41,6 +42,8 @@
 .lc:not([data-tryb=wybor]) .lc-miara, .lc-wolna .lc-miara { display:none }
 .lc:not([data-tryb=wybor]) .lc-skala, .lc.lc-wolna :is(.lc-lpm,.lc-wskaz) { display:none }
 .lc .lc-tor { position:absolute; inset:0; width:100%; height:100%; stroke:#fff0d4; stroke-dasharray:5 6 }
+.lc .lc-przesun { position:absolute; inset:0; width:100%; height:100%; stroke:#ffd9ae; stroke-width:2; stroke-dasharray:4 5; filter:drop-shadow(0 1px 2px #000c) }
+.lc-przesun circle { stroke-dasharray:none }
 .lc-tor path:first-child { stroke:#3017039e; stroke-width:4; stroke-dasharray:none }
 .lc .lc-orbita {
   position:absolute; left:-16px; top:-16px; width:32px; height:32px;
@@ -129,9 +132,12 @@
 .lc #ocena.lc-odmowa { color: #ffab92 }
 .lc #ocena.lc-odmowa svg:first-child,.lc #ocena:not(.lc-odmowa) svg:nth-child(2),
 .lc #pauza[aria-pressed=true] svg:first-child,.lc #pauza:not([aria-pressed=true]) svg:nth-child(2) { display: none }
-.lc #laduj { width: 100%; height: 46px; background: var(--akcent); color: #21150c; font-size: 14px; font-weight: 650 }
-.lc #laduj:hover:not(:disabled) { background: #ffcd91 }
+.lc :is(#laduj,#buduj) { width: 100%; height: 46px; background: var(--akcent); color: #21150c; font-size: 14px; font-weight: 650 }
+.lc :is(#laduj,#buduj):hover:not(:disabled) { background: #ffcd91 }
 .lc #laduj:disabled { background: #ffffff13; color: #8395a5; cursor: not-allowed }
+.lc #buduj { margin-top: 14px }
+.lc-skrocone { display: block; width: fit-content; margin: 9px auto 0; color: var(--opis); font-size: 12px; text-underline-offset: 3px }
+.lc-skrocone:hover { color: #fff }
 
 /* W locie telemetria zostaje na krawędzi, poza sylwetką. */
 .lc-kontrola { position: absolute; top: var(--brzeg); right: var(--brzeg); display: flex; gap: 7px }
@@ -189,6 +195,15 @@
 .lc-grunt { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--linia) }
 .lc-grunt b { color: white; font: 14px var(--mono) }
 
+/* Przyrządy gry zajmują miejsce liczbowej telemetrii na dużym ekranie. */
+.lc-kokpit[data-tryb=lot] .lc-lot { width: clamp(456px, 35vw, 506px) }
+.lc .lc-przyrzady { position: static; display: block; width: 100%; height: auto; margin-bottom: 12px; background: #0a1626; border-radius: 5px }
+.lc-kokpit .lc-dane { grid-template-columns: 1.3fr .8fr .9fr 1.35fr 1fr }
+.lc-kokpit .lc-dane small { letter-spacing: .05em }
+.lc-kokpit .lc-dane strong { font-size: 17px }
+.lc-kokpit .lc-fala { align-items: baseline; font-size: 11px }
+.lc-kokpit .lc-fala strong { font-size: 13px }
+
 @media (max-height: 680px), (max-width: 760px) {
   .lc { --brzeg: 12px }
   .lc .lc-plan { --odstep: 14px; --wiersz: 34px }
@@ -199,7 +214,8 @@
   .lc-kolumny span:not(:first-child) { gap: 0 }
   .lc-decyzja { margin-top: 4px; padding-top: 8px }
   .lc #ocena { margin-bottom: 7px; font-size: 12px }
-  .lc #laduj { height: 38px }
+  .lc :is(#laduj,#buduj) { height: 38px }
+  .lc-skrocone { margin-top: 5px }
   .lc-godlo { gap: 7px }
   .lc-godlo strong { font-size: 18px }
   .lc-godlo svg { height: 35px; width: 35px }
@@ -208,6 +224,11 @@
   .lc[data-tryb=wybor] .lc-pomoc { flex-direction: column; gap: 3px }
   .lc[data-tryb=wybor] .lc-kontrola { bottom: calc(var(--brzeg) + 89px) }
   .lc-kontrola kbd { display: none }
+  .lc #pomin svg { display: none }
+}
+@media (max-width: 760px) {
+  .lc[data-tryb=lot] .lc-godlo div { display: none }
+  .lc[data-tryb=lot] .lc-kontrola { max-width: calc(100% - var(--brzeg) * 2 - 48px); flex-wrap: wrap; justify-content: flex-end }
 }
 @media (max-width: 760px) and (orientation: portrait), (max-width: 600px) {
   .lc .lc-plan { width: auto; inset: auto var(--brzeg) var(--brzeg); max-height: 55%; translate: none }

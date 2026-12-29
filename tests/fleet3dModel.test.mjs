@@ -2,6 +2,7 @@
 // modeli okrętów (ships3D.js). Bez GPU: geometria, skala = kadłub gry, gniazda = markery edytora,
 // obrysy zgodne ze sprite'ami i specyfikacją, WGSL materiału z paletą frakcji w Node.
 // node --test tests/fleet3dModel.test.mjs
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

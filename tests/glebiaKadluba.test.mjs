@@ -1,5 +1,6 @@
 // Przebieg głębi kadłuba (`src/3d/okretySzkielet/glebiaKadluba.js`): kolejność i stan rysunków na atrapie karty, kiedy się
 // włącza, geometria i wygląd w parze z kadłubem, brak dodatkowych budów grafu.
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
@@ -69,7 +70,7 @@ test('przebieg idzie za kadłubem: geometria poziomu i po fazowaniu, kula, wygl�
 test('na karcie: głębia wszystkich okrętów pierwsza i bez barwy, kadłuby bez zapisu głębi, bez drugiej budowy grafu', async () => {
   const A = atrapaGpu(), potoki = [];
   const pipeline = A.device.createRenderPipeline;
-  A.device.createRenderPipeline = (d) => { potoki.push(d); return Object.assign(pipeline(d), { opis: d }); };
+  A.device.createRenderPipeline = (d) => { const opis = { ...d, depthStencil: { ...d.depthStencil } }; potoki.push(opis); return Object.assign(pipeline(d), { opis }); };
   const renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
   await renderer.init();
   const B = renderer.backend, buduj = B.createNodeBuilder, rysuj = B.draw;

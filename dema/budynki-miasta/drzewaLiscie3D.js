@@ -1,4 +1,4 @@
-// DRZEWA Z KARTEK Z TEKSTURĄ LIŚCI — PRÓBA jednego gatunku (buk; 2026-12-09, niewpięte: strona `dema/drzewa-proba.html`).
+// DRZEWA Z KARTEK Z TEKSTURĄ LIŚCI — drzewa miasta (strona budowy) i próba `dema/drzewa-proba.html`.
 // Technika jak w grach z ładnymi drzewami: pień i grubsze gałęzie lekką siatką, korona z kartek z teksturą kępy liści
 // (wycięta alfa, alpha-to-coverage przy MSAA), normalna wygięta od środka korony (miękkie cieniowanie), ciemniejsze wnętrze
 // korony, przeświecanie liści pod słońce; z daleka obrazek drzewa wypieczony z 8 kierunków × 3 wysokości (impostor).
@@ -6,9 +6,15 @@
 // `.tmp/blender/drzewa-liscie/`): GLB z siatkami `drzewo__buk-liscie-<n>__lod<k>` (k = 0 / 1), `liscie.png` (atlas
 // 8 kęp), `kora.png`, `impostory.png` + `impostory-n.png` (normalne), manifest JSON.
 //
-// PARTIE: na odmianę 2 siatki (lod0, lod1) + JEDNA siatka obrazków dla wszystkich odmian — każda z własnym buforem
-// instancji (rekord 8 liczb: iA = (x, y, z, kąt), iB = (skala, odcień, ziarno, w); w = numer poziomu kartek 0 / 1 albo
-// odmiana obrazka). Poziom wybiera CPU na egzemplarz z px/m w punkcie drzewa (kamera 3D — z odległości, rzut
+// DWA ZESTAWY w tym samym katalogu. `drzewa-liscie` — sam buk; czyta go też Planeta 21, więc zostaje bez zmian. `miasto` (umowa
+// `drzewa-liscie-2`, `wczytajDrzewaMiasta`) — buk oraz topola, świerk, sosna i krzew z `scripts/blender/miasto-parki/drzewa.py`;
+// `odmiany[].gatunek` mówi, które drzewa lasu rysuje odmiana (`KSZTALT_GATUNKU`).
+//
+// PARTIE: JEDNA siatka na poziom (lod0, lod1) dla WSZYSTKICH odmian + jedna siatka obrazków, więc nowy gatunek nie dokłada
+// rysunku. Siatki odmian leżą w jednym buforze, egzemplarze są ułożone odmianami, a karta dostaje rekordy rysowania pośredniego
+// (`setIndirect` z listą przesunięć: ile trójkątów od którego indeksu, ile egzemplarzy od którego). Bufor instancji: rekord
+// 8 liczb: iA = (x, y, z, kąt), iB = (skala, odcień, ziarno, w); w = numer poziomu kartek 0 / 1 albo
+// odmiana obrazka. Poziom wybiera CPU na egzemplarz z px/m w punkcie drzewa (kamera 3D — z odległości, rzut
 // ortograficzny — zoom); w paśmie progu drzewo idzie do OBU list, a shader rozdziela piksele ditherem (próg z tych samych
 // uniformów — bez przeskoku). Dwa materiały, graf każdego RAZ; wszystko rozgrzewa strona (`wymusInstancje`).
 import * as THREE from 'three/webgpu';
@@ -30,6 +36,7 @@ export const DRZEWA_LISCIE = Object.freeze({
   // rzut gry (ortho, kąt stały 50° nad horyzontem = klatka obrazka wypieczona dokładnie pod tym kątem): obrazek do
   // 7 px/m (drzewo 15 m ≈ 105 px przy klatce 128 px), kartki uproszczone do 10, wyżej pełne
   lod0Orto: 10.0, lod1Orto: 7.0,
+  minPx: 3,            // drzewo niższe na ekranie nie rysuje się wcale (krzew 1,8 m znika poniżej 1,7 px/m, buk poniżej 0,2)
   wiatr: 1.0,
   nocKorony: 2.4,      // jak `LASY_OBRAZ.nocKorony` (korony w świetle księżyca jaśniejsze niż sama łuna)
   zapasCienia: 18      // [m] — promień kuli drzewa przy obcinaniu do kadru powiększony (cień drzew tuż za kadrem)
@@ -46,12 +53,23 @@ const SR_ATLASU = Object.freeze([0.117, 0.217, 0.024]);
  */
 export { PALETA_KORON };
 
+/**
+ * Kształt, którym rysuje się gatunek lasu (`lasy.js`): dąb i brzoza nie mają własnego modelu, więc są bukiem, a podszyt krzewem.
+ * Gatunek, którego kształtu zestaw nie ma, też jest bukiem.
+ */
+export const KSZTALT_GATUNKU = Object.freeze({ dab: 'buk', buk: 'buk', brzoza: 'buk', topola: 'topola', swierk: 'swierk', sosna: 'sosna', krzew: 'krzew', podszyt: 'krzew' });
+
+/** Drzewa miasta: zestaw `miasto` z wszystkimi gatunkami; bez jego plików (nie ma ich w gicie) — sam buk. */
+export async function wczytajDrzewaMiasta(baza) {
+  try { return await wczytajDrzewaLiscie(baza, 'miasto'); } catch (e) { console.warn(`drzewa miasta: ${e?.message || e} — zostaje sam buk`); return wczytajDrzewaLiscie(baza); }
+}
+
 /** Zestaw: { manifest, geometrie: Map(węzeł → geometria, +Z góra), tekstury }. */
-export async function wczytajDrzewaLiscie(baza = '/dema/budynki-miasta/drzewa-liscie') {
-  const odp = await fetch(`${baza}/drzewa-liscie.json`);
-  if (!odp.ok) throw new Error(`brak ${baza}/drzewa-liscie.json (HTTP ${odp.status})`);
+export async function wczytajDrzewaLiscie(baza = '/dema/budynki-miasta/drzewa-liscie', nazwa = 'drzewa-liscie') {
+  const odp = await fetch(`${baza}/${nazwa}.json`);
+  if (!odp.ok) throw new Error(`brak ${baza}/${nazwa}.json (HTTP ${odp.status})`);
   const manifest = await odp.json();
-  const gltf = await new GLTFLoader().loadAsync(`${baza}/drzewa-liscie.glb`);
+  const gltf = await new GLTFLoader().loadAsync(`${baza}/${nazwa}.glb`);
   const geometrie = new Map();
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -94,7 +112,7 @@ export function utworzUniformy() {
   return {
     uCzas: uniform(0), uWiatr: uniform(0), uNoc: uniform(0),
     // barwy koron: 1 — paleta (`PALETA_KORON`, w = udział narastająco), 0 — sama zieleń
-    uBarwy: uniform(1), uPaleta: uniformPaletyKoron(),
+    uBarwy: uniform(1), uPaleta: uniformPaletyKoron(), uLas21: uniform(0), uJasnosc21: uniform(new THREE.Vector2(...JASNOSC_21)),
     // zanik na skraju okna (strona budowy, kamera 3D): (cx, cy, 1 / półbok okna); z = 0 — bez zaniku
     uSkraj: uniform(new THREE.Vector3(0, 0, 0)),
     uKam: uniform(new THREE.Vector3()),      // kamera WIDOKU (próg poziomu taki sam w passie cienia)
@@ -121,11 +139,13 @@ function udzialy(U, srodek) {
 }
 /** Próg dithera piksela (IGN) — 0…1. */
 const dither = () => fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
+/** Punkt sceny w układzie egzemplarzy. Różnią się, gdy grupa drzew jedzie pod kamerą (miasto na planecie, `doMiasta`). */
+const naMiasto = (U, p) => (U?.doMiasta ? U.doMiasta.mul(vec4(p, 1.0)).xyz : p);
 /** Kierunek DO kamery w punkcie (perspektywa — z położenia, rzut ortograficzny — oś kamery; w passie cienia — kamera cienia). */
-function doKamery(p) {
+function doKamery(p, U = null) {
   const orto = cameraProjectionMatrix.element(3).w;
   const tyl = normalize(cameraWorldMatrix.element(2).xyz);
-  return normalize(mix(normalize(cameraPosition.sub(p)), tyl, orto));
+  return normalize(mix(normalize(naMiasto(U, cameraPosition).sub(p)), tyl, orto));
 }
 /** Światło nieba w emisji jak propy i `lasy3D` (te same stałe NIEBO), noc × nocKorony. */
 function niebo(U, nW, albedo) {
@@ -150,19 +170,36 @@ const ZNACZNIK_BORU = 4;
 /** Zieleń boru: chłodna (świerkowa) i cieplejsza (sosnowa) — odcień na egzemplarz z ziarna. */
 const BARWA_BORU = Object.freeze([[0.052, 0.118, 0.072], [0.075, 0.13, 0.06]]);
 const borZOdcienia = (o) => step(ZNACZNIK_BORU / 2, o);
+/**
+ * MIASTO NA PLANECIE 21 (`uLas21` = 1, gdy moduł dostał `doMiasta`): drzewa parków i ulic stoją tuż przy jej lesie, więc biorą jego barwy —
+ * ta sama średnia liścia i ten sam odcień z drzewa na drzewo co `dema/planeta-seamless/gestyLas.js` (`LISC`, `odcienDrzewa`, `barwaStanu`).
+ * Dawna zieleń miasta miała trzy razy więcej niebieskiego i park wyglądał jak z innej gry (zmierzone na zrzucie 2026-12-28: B/G 0,27 wobec 0,10).
+ * Światła obu scen się różnią, dlatego trzy liczby są dobrane na zrzutach z gry, z parkiem i lasem w jednym kadrze (o 9, 13, 18 i 23 średnia
+ * jasność różni się od lasu o 6–18%): `JASNOSC_21` (liściaste, iglaste), `NIEBO_21` (światło nieba na liściach) i `SLONCE_21`, czyli o ile
+ * ciemnieje liść w wysokim słońcu i nocą, bo las planety trzyma wtedy stałą jasność. Iglaste są tu ciemniejsze od liściastych, ale tak samo ciepłe.
+ */
+const LISC_21 = Object.freeze([0.118, 0.199, 0.031]), JASNOSC_21 = Object.freeze([1.3, 0.9]), NIEBO_21 = 3.9;
+const SLONCE_21 = Object.freeze({ od: 0.5, do: 0.76, wysoko: 0.15, noc: 0.12 });
+const BOR_21 = Object.freeze([[0.034, 0.078, 0.02], [0.05, 0.092, 0.021]]);
+function las21(U, ziarno) {
+  const los = (k) => fract(ziarno.mul(k)), stan = los(13.7).mul(0.5).add(0.3), wz = (b) => vec3(...b.map((c, i) => c / SR_ATLASU[i]));
+  const odcien = mix(vec3(0.24, 0.37, 0.55), vec3(0.66, 0.63, 0.47), los(71.93)).mul(mix(vec3(0.72, 0.84, 1.0), vec3(1.2, 1.1, 0.86), stan));
+  return { lisc: wz(LISC_21).mul(odcien).mul(U.uJasnosc21.x), bor: mix(wz(BOR_21[0]), wz(BOR_21[1]), los(3.71)).mul(U.uJasnosc21.y) };
+}
 /** Odcień egzemplarza (−1 … 1 → chłodna / ciepła zieleń) — jak `lasy3D`; znacznik boru zdjęty. */
 const odcienLisci = (o) => mix(vec3(0.86, 1.0, 1.12), vec3(1.16, 1.05, 0.76), clamp(o.sub(borZOdcienia(o).mul(ZNACZNIK_BORU)).mul(0.5).add(0.5), 0.0, 1.0));
 
 /**
  * Mnożnik barwy liści egzemplarza (etap wierzchołków → varying płaski): barwa z palety koron w miejscu drzewa (plamy
  * szumu + ziarno egzemplarza, `barwaKoron`) / średnia atlasu; `uBarwy` = 0 — dawna zieleń (`uLiscie`); drzewo boru
- * (znacznik w odcieniu) — `BARWA_BORU` zawsze.
+ * (znacznik w odcieniu) — `BARWA_BORU` zawsze. Na Planecie 21 (`uLas21`) — barwy jej lasu.
  */
 function mnoznikLisci(U, x, y, ziarno, odcien) {
   const cel = barwaKoron(U.uPaleta, x, y, ziarno);
   const lisciaste = mix(vec3(U.uLiscie), cel.div(vec3(...SR_ATLASU)), U.uBarwy);
   const bor = mix(vec3(...BARWA_BORU[0].map((c, i) => c / SR_ATLASU[i])), vec3(...BARWA_BORU[1].map((c, i) => c / SR_ATLASU[i])), fract(ziarno.mul(3.71)));
-  return mix(lisciaste, bor, borZOdcienia(odcien));
+  const L = las21(U, ziarno);
+  return mix(mix(lisciaste, L.lisc, U.uLas21), mix(bor, L.bor, U.uLas21), borZOdcienia(odcien));
 }
 /** Zanik drzewa na skraju okna (1 w środku, 0 na brzegu kwadratu `uSkraj`; z = 0 — zawsze 1). */
 const zanikSkraju = (U, xy) => {
@@ -349,7 +386,7 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
   const positionNode = Fn(() => {
     const o = uOdm.element(int(iB.w));
     const p = srodek().toVar();
-    const k = doKamery(p).toVar();
+    const k = doKamery(p, U).toVar();
     const f = k.negate();
     const prawo = normalize(cross(f, vec3(0.0, 0.0, 1.0)).add(vec3(1e-4, 0.0, 0.0))).toVar();
     const gora = cross(prawo, f);
@@ -365,14 +402,14 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
   // klatki: azymut i wysokość kierunku do kamery w układzie drzewa (etap wierzchołków, stałe na egzemplarz):
   // (kolumna k0, kolumna k1, wiersz j0, waga azymutu), waga wysokości osobno
   const elewacja = () => {
-    const k = doKamery(srodek());
+    const k = doKamery(srodek(), U);
     const el = asin(clamp(k.z, -1.0, 1.0)).mul(57.29578);
     return clamp(el.sub(E0).div(DE), 0.0, NE - 1.0001);
   };
   // (kolumna k0, kolumna k1, wiersz najbliższej wysokości, waga azymutu): mieszane są tylko dwa sąsiednie azymuty —
   // wysokość najbliższa (4 próbki zamiast 8; w rzucie gry kąt jest stały i równy klatce 50°)
   const vK = varying(Fn(() => {
-    const k = doKamery(srodek()).toVar();
+    const k = doKamery(srodek(), U).toVar();
     const c = cos(iA.w), s = sin(iA.w);
     const lx = k.x.mul(c).add(k.y.mul(s)), ly = k.y.mul(c).sub(k.x.mul(s));
     const a = fract(atan(ly, lx).div(6.2831853)).mul(NA).toVar();
@@ -433,7 +470,7 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
     const vSr = varying(srodek(), 'vImpSr').setInterpolation('flat');
     m.receivedShadowPositionNode = Fn(() => {
       const L = normalize(U.uSlonceKier).toVar();
-      const s = max(dot(vSr.sub(positionWorld), L), 0.0).add(0.75);
+      const s = max(dot(vSr.sub(naMiasto(U, positionWorld)), L), 0.0).add(0.75);
       return positionWorld.add(L.mul(s));
     })();
   }
@@ -451,12 +488,33 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
 
 // ------------------------------------------------------------------------------------------------ partie
 
+/** Siatki odmian w jednej: { geo, zakresy: [{ od, ile }] } — który kawałek indeksu należy do której odmiany. */
+function scalOdmiany(lista) {
+  const geo = new THREE.BufferGeometry(), zakresy = [];
+  for (const [a, k] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 4]]) {
+    const w = new Float32Array(lista.reduce((s, g) => s + g.getAttribute('position').count, 0) * k); let o = 0;
+    for (const g of lista) { const b = g.getAttribute(a); for (let i = 0; i < b.count; i++) for (let q = 0; q < k; q++) w[o++] = b.getComponent(i, q); }
+    geo.setAttribute(a, new THREE.BufferAttribute(w, k));
+  }
+  const idx = []; let baza = 0;
+  for (const g of lista) {
+    const n = g.getAttribute('position').count, od = idx.length;
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(g.index.getX(i) + baza); else for (let i = 0; i < n; i++) idx.push(i + baza);
+    zakresy.push({ od, ile: idx.length - od }); baza += n;
+  }
+  geo.setIndex(new THREE.BufferAttribute(baza > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx), 1));
+  return { geo, zakresy };
+}
+
 /**
  * Partia: bufor instancji i siatka na geometrii modelu (+ siatka przebiegu głębi). Pojemność rośnie (`pojemnoscPartii`)
- * — nowy bufor, nowe geometrie i NOWE siatki na tym samym materiale i układzie atrybutów (ten sam pipeline).
+ * — nowy bufor, nowe geometrie i NOWE siatki na tym samym materiale i układzie atrybutów (ten sam pipeline). Z `zakresy` (siatki
+ * odmian w jednej geometrii) rysuje się pośrednio: `ile[v]` egzemplarzy odmiany v leży w buforze od `od[v]`.
  */
-function partia(geo, material, pojemnosc, nazwa, grupa, matGl = null) {
-  const pa = { geo, material, matGl, nazwa, grupa, mesh: null, meshGl: null, dane: null, bufor: null, cap: 0, n: 0,
+function partia(geo, material, pojemnosc, nazwa, grupa, matGl = null, zakresy = null) {
+  const pa = { geo, material, matGl, nazwa, grupa, mesh: null, meshGl: null, dane: null, bufor: null, cap: 0, n: 0, zakresy,
+    posrednie: zakresy ? new THREE.IndirectStorageBufferAttribute(new Uint32Array(5 * zakresy.length), 5) : null,
+    ile: zakresy ? new Uint32Array(zakresy.length) : null, od: zakresy ? new Uint32Array(zakresy.length) : null,
     trojkaty: (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3 };
   pojemnoscPartii(pa, pojemnosc);
   return pa;
@@ -476,6 +534,7 @@ function pojemnoscPartii(pa, n) {
   const ig = new THREE.InstancedBufferGeometry();
   for (const a of ['position', 'normal', 'uv', 'color']) if (pa.geo.getAttribute(a)) ig.setAttribute(a, pa.geo.getAttribute(a));
   if (pa.geo.index) ig.setIndex(pa.geo.index);
+  if (pa.posrednie) ig.setIndirect(pa.posrednie, adresy(pa));
   ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(bufor, 4, 0));
   ig.setAttribute('iB', new THREE.InterleavedBufferAttribute(bufor, 4, 4));
   const stara = pa.mesh, staraGl = pa.meshGl;
@@ -503,7 +562,18 @@ function pojemnoscPartii(pa, n) {
   Object.assign(pa, { mesh, meshGl, dane, bufor, cap });
   return true;
 }
+/** Przesunięcia [B] rekordów z niezerową liczbą egzemplarzy; bez nich zostaje pierwszy (rysuje zero sztuk). */
+function adresy(pa) {
+  const a = [];
+  for (let v = 0; v < pa.zakresy.length; v++) if (pa.ile[v]) a.push(20 * v);
+  return a.length ? a : [0];
+}
 function wyslij(pa) {
+  if (pa.posrednie) {
+    const R = pa.posrednie.array;
+    for (let v = 0; v < pa.zakresy.length; v++) { R[5 * v] = pa.zakresy[v].ile; R[5 * v + 1] = pa.ile[v]; R[5 * v + 2] = pa.zakresy[v].od; R[5 * v + 3] = 0; R[5 * v + 4] = pa.od[v]; }
+    pa.posrednie.needsUpdate = true; pa.mesh.geometry.indirectOffset = adresy(pa);
+  }
   pa.mesh.geometry.instanceCount = pa.n;
   pa.mesh.visible = pa.n > 0;
   if (pa.meshGl) pa.meshGl.visible = pa.n > 0;
@@ -526,23 +596,31 @@ function kwad() {
  * ustawWidok(kamera, wysPx, zoomOrto) → liczba drzew, które zmieniły postać rzucającą cień, ustawDrzewa, ustawRekordy,
  * czas(t), ustawNoc(b), ustawWiatr(b), ustawBarwy(b), ustawSlonce(kier, barwa, moc), wymusInstancje(), stats() }.
  */
-export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE, opcje = {} }) {
+export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE, opcje = {}, doMiasta = null }) {
   const N = { ...N0 };
-  const U = utworzUniformy();
+  const U = Object.assign(utworzUniformy(), { doMiasta });
+  if (doMiasta) { U.uLas21.value = 1; U.uNieboLisci.value = NIEBO_21; }
   const man = zestaw.manifest;
   const { m: matK, mGl: matKGl } = utworzMaterialKartek(U, zestaw.tekstury, man.atlas, opcje);
   const matO = utworzMaterialObrazkow(U, zestaw.tekstury, man, opcje);
   const grupa = new THREE.Group();
   grupa.name = 'drzewa z kartek';
   const cap0 = Math.max(256, drzewa.length);
-  const odm = man.odmiany.map((o) => [0, 1].map((k) => {
-    const g = zestaw.geometrie.get(o.lod[k].wezel);
-    if (!g) throw new Error(`drzewa z kartek: brak ${o.lod[k].wezel}`);
-    return partia(g, matK, cap0, `drzewa z kartek: ${o.nazwa} lod${k}`, grupa, matKGl);
-  }));
+  const kartek = [0, 1].map((k) => {
+    const { geo, zakresy } = scalOdmiany(man.odmiany.map((o) => {
+      const g = zestaw.geometrie.get(o.lod[k].wezel);
+      if (!g) throw new Error(`drzewa z kartek: brak ${o.lod[k].wezel}`);
+      return g;
+    }));
+    return partia(geo, matK, cap0, `drzewa z kartek: lod${k}`, grupa, matKGl, zakresy);
+  });
   const obrazki = partia(kwad(), matO, cap0, 'drzewa z kartek: obrazki', grupa);
-  const wszystkie = [...odm.flat(), obrazki];
+  const wszystkie = [...kartek, obrazki];
   const NO = man.odmiany.length;
+  /** Gatunek lasu → numery odmian jego kształtu. */
+  const odmianyKsztaltu = new Map();
+  man.odmiany.forEach((o, v) => { const g = o.gatunek || 'buk'; if (!odmianyKsztaltu.has(g)) odmianyKsztaltu.set(g, []); odmianyKsztaltu.get(g).push(v); });
+  const odmianyGatunku = (g) => odmianyKsztaltu.get(KSZTALT_GATUNKU[g] || 'buk') || odmianyKsztaltu.get('buk') || [0];
   // wysokość odmiany × skala — promień kuli do obcinania
   const wys = man.odmiany.map((o) => o.wysokosc);
   const frustum = new THREE.Frustum(), mPV = new THREE.Matrix4(), kula = new THREE.Sphere();
@@ -550,7 +628,8 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
 
   // — drzewa w tablicach typowanych (pojemność rośnie); `rzuca` — postać rzucająca cień przy ostatnim `ustawWidok`
   //   (0 lod0, 1 lod1, 2 obrazek, 3 poza kadrem)
-  const D = { n: 0, cap: 0, x: null, y: null, z: null, kat: null, sk: null, odc: null, zia: null, war: null, rzuca: null };
+  //   `co` — poziomy, na których drzewo jest w tej klatce (bit 0 lod0, bit 1 lod1, bit 2 obrazek)
+  const D = { n: 0, cap: 0, x: null, y: null, z: null, kat: null, sk: null, odc: null, zia: null, war: null, rzuca: null, co: null };
   function pojemnoscDrzew(n) {
     if (D.x && D.cap >= n) return;
     let cap = Math.max(1024, D.cap);
@@ -558,7 +637,7 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
     const F = (s) => { const a = new Float32Array(cap); if (s) a.set(s.subarray(0, D.n)); return a; };
     const war = new Uint8Array(cap), rzuca = new Uint8Array(cap).fill(3);
     if (D.war) { war.set(D.war.subarray(0, D.n)); rzuca.set(D.rzuca.subarray(0, D.n)); }
-    Object.assign(D, { cap, x: F(D.x), y: F(D.y), z: F(D.z), kat: F(D.kat), sk: F(D.sk), odc: F(D.odc), zia: F(D.zia), war, rzuca });
+    Object.assign(D, { cap, x: F(D.x), y: F(D.y), z: F(D.z), kat: F(D.kat), sk: F(D.sk), odc: F(D.odc), zia: F(D.zia), war, rzuca, co: new Uint8Array(cap) });
   }
   /** Lista drzew od nowa (obiekty jak `drzewa` wyżej). */
   function ustawDrzewa(lista) {
@@ -573,9 +652,10 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
   }
   /**
    * Lista drzew od nowa z rekordów lasu (`lasy3D`, rekord 8 liczb: x, y, z, kąt, skala, odcień, ziarno, rzadka).
-   * `zrodla` = [{ rek, n, wysokosc — wysokość modelu pozycji źródła [m], rzadka — mnożnik skali drzew z rzadka = 1
-   * (przerzedzony las), iglaste — drzewo boru (korona w zieleni boru) }]. Odmiana buka z ziarna, skala — ta sama
-   * wysokość drzewa co w źródle (0,6…1,5 × odmiana).
+   * `zrodla` = [{ rek, n, gatunek — gatunek lasu (kształt z `KSZTALT_GATUNKU`), wysokosc — wysokość modelu pozycji źródła [m],
+   * rzadka — mnożnik skali drzew z rzadka = 1 (przerzedzony las), iglaste — drzewo boru (korona w zieleni boru) }]. Odmiana
+   * kształtu z ziarna, skala — ta sama
+   * wysokość drzewa co w źródle (0,3…1,5 × odmiana; dolna granica to młode drzewko ok. 5 m).
    */
   function ustawRekordy(zrodla) {
     const t0 = performance.now();
@@ -584,11 +664,11 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
     pojemnoscDrzew(n);
     let i = 0;
     for (const z of zrodla) {
-      const r = z.rek, h = z.wysokosc, rz = z.rzadka || 1, bor = z.iglaste ? ZNACZNIK_BORU : 0;
+      const r = z.rek, h = z.wysokosc, rz = z.rzadka || 1, bor = z.iglaste ? ZNACZNIK_BORU : 0, lista = odmianyGatunku(z.gatunek);
       for (let q = 0; q < z.n; q++, i++) {
         const o = q * REKORD, zi = r[o + 6];
-        const v = Math.min(NO - 1, Math.floor((((zi * 7.31 + 0.13) % 1) + 1) % 1 * NO));
-        const sk = Math.min(1.5, Math.max(0.6, (h * r[o + 4]) / wys[v])) * (r[o + 7] > 0.5 ? rz : 1);
+        const v = lista[Math.min(lista.length - 1, Math.floor((((zi * 7.31 + 0.13) % 1) + 1) % 1 * lista.length))];
+        const sk = Math.min(1.5, Math.max(0.3, (h * r[o + 4]) / wys[v])) * (r[o + 7] > 0.5 ? rz : 1);
         D.x[i] = r[o]; D.y[i] = r[o + 1]; D.z[i] = r[o + 2]; D.kat[i] = r[o + 3];
         D.sk[i] = sk; D.odc[i] = r[o + 5] + bor; D.zia[i] = zi; D.war[i] = v;
       }
@@ -622,33 +702,49 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
     const P0 = orto ? N.lod0Orto : N.lod0, P1 = orto ? N.lod1Orto : N.lod1;
     U.uProgi.value.set(P0, P1, b, 0);
     const sm = (a0, a1, x) => { const t = Math.min(1, Math.max(0, (x - a0) / (a1 - a0))); return t * t * (3 - 2 * t); };
-    const wpisz = (pa, i, w) => {
-      if (pa.n >= pa.cap && pojemnoscPartii(pa, pa.n + 1)) stan.wzrosty++;
-      const o = pa.n++ * REKORD, A = pa.dane;
+    const wpisz = (pa, k, i, w) => {
+      const o = k * REKORD, A = pa.dane;
       A[o] = D.x[i]; A[o + 1] = D.y[i]; A[o + 2] = D.z[i]; A[o + 3] = D.kat[i];
       A[o + 4] = D.sk[i]; A[o + 5] = D.odc[i]; A[o + 6] = D.zia[i]; A[o + 7] = w;
     };
+    const [L0, L1] = kartek;
+    L0.ile.fill(0); L1.ile.fill(0);
     stan.instancje[0] = stan.instancje[1] = stan.instancje[2] = 0;
     let zmiany = 0;
     for (let i = 0; i < D.n; i++) {
       const sk = D.sk[i], v = D.war[i], x = D.x[i], y = D.y[i];
       const cz = D.z[i] + 8 * sk;
       kula.center.set(x, y, cz); kula.radius = wys[v] * 0.6 * sk + N.zapasCienia;
-      let rz = 3;
+      let rz = 3, co = 0;
       if (frustum.intersectsSphere(kula)) {
         const odl = Math.sqrt((x - k.x) ** 2 + (y - k.y) ** 2 + (cz - k.z) ** 2);
         const pxm = orto ? zoom : pxK / Math.max(odl, 0.5);
+        if (pxm * wys[v] * sk < N.minPx) { D.co[i] = 0; if (D.rzuca[i] !== 3) { D.rzuca[i] = 3; zmiany++; } continue; }
         // zapas 2% na różnicę float32 / float64 przy krawędziach pasma
         const t0_ = sm(P0 * (1 - b) * 0.98, P0 * (1 + b) * 1.02, pxm), t1_ = sm(P1 * (1 - b) * 0.98, P1 * (1 + b) * 1.02, pxm);
-        if (t0_ > 0) { wpisz(odm[v][0], i, 0); stan.instancje[0]++; }
-        if (t0_ < 1 && t1_ > 0) { wpisz(odm[v][1], i, 1); stan.instancje[1]++; }
-        if (t1_ < 1) { wpisz(obrazki, i, v); stan.instancje[2]++; }
+        if (t0_ > 0) { co = 1; L0.ile[v]++; L0.n++; }
+        if (t0_ < 1 && t1_ > 0) { co |= 2; L1.ile[v]++; L1.n++; }
+        if (t1_ < 1) { co |= 4; obrazki.n++; }
         rz = t0_ > 0 ? 0 : t1_ > 0 ? 1 : 2;
       }
+      D.co[i] = co;
       if (D.rzuca[i] !== rz) { D.rzuca[i] = rz; zmiany++; }
     }
-    stan.trojkaty = 0; stan.rysunki = 0;
-    for (const pa of wszystkie) { wyslij(pa); if (pa.n) { stan.trojkaty += pa.n * pa.trojkaty; stan.rysunki++; } }
+    // liczby są znane, więc egzemplarze idą od razu na miejsca swojej odmiany
+    for (const pa of wszystkie) if (pojemnoscPartii(pa, pa.n)) stan.wzrosty++;
+    for (const pa of kartek) { let od = 0; for (let v = 0; v < NO; v++) { pa.od[v] = od; od += pa.ile[v]; pa.ile[v] = 0; } }
+    let ob = 0;
+    for (let i = 0; i < D.n; i++) {
+      const co = D.co[i], v = D.war[i];
+      if (!co) continue;
+      if (co & 1) wpisz(L0, L0.od[v] + L0.ile[v]++, i, 0);
+      if (co & 2) wpisz(L1, L1.od[v] + L1.ile[v]++, i, 1);
+      if (co & 4) wpisz(obrazki, ob++, i, v);
+    }
+    stan.instancje[0] = L0.n; stan.instancje[1] = L1.n; stan.instancje[2] = obrazki.n;
+    stan.trojkaty = 2 * obrazki.n; stan.rysunki = 0;
+    for (const pa of kartek) for (let v = 0; v < NO; v++) stan.trojkaty += pa.ile[v] * pa.zakresy[v].ile / 3;
+    for (const pa of wszystkie) { wyslij(pa); if (pa.n) stan.rysunki += pa.meshGl ? 2 : 1; }
     stan.ms = performance.now() - t0;
     return zmiany;
   }
@@ -670,7 +766,7 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
     grupa, U, N, materialy: [matK, matO, matKGl].filter(Boolean), partie: wszystkie, ustawWidok, ustawDrzewa, ustawRekordy, wymusInstancje,
     liczba: () => D.n,
     czas: (t) => { U.uCzas.value = t; },
-    ustawNoc: (b) => { U.uNoc.value = b ? 1 : 0; },
+    ustawNoc: (b) => { U.uNoc.value = +b; },   // true / false albo zmrok 0…1
     ustawWiatr: (b) => { U.uWiatr.value = b ? N.wiatr : 0; },
     /** Barwy koron: true — paleta `PALETA_KORON`, false — sama zieleń (uniform, bez nowego pipeline'u). */
     ustawBarwy: (b) => { U.uBarwy.value = b ? 1 : 0; return !!b; },
@@ -680,6 +776,10 @@ export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE,
      */
     ustawSlonce: (kier, barwa, moc) => {
       U.uSlonceKier.value.copy(kier).normalize(); U.uSlonceBarwa.value.copy(barwa).multiplyScalar(moc);
+      if (doMiasta) {                                        // jasność liści jak w lesie planety o tej porze (`las21`)
+        const t = Math.min(1, Math.max(0, (U.uSlonceKier.value.z - SLONCE_21.od) / (SLONCE_21.do - SLONCE_21.od))), w = 1 - SLONCE_21.wysoko * t * t * (3 - 2 * t), n = 1 - SLONCE_21.noc * Math.min(1, Math.max(0, (1.8 - moc) / 1.3));
+        U.uJasnosc21.value.set(JASNOSC_21[0] * w * n, JASNOSC_21[1] * w * n); U.uNieboLisci.value = NIEBO_21 / w;
+      }
       const el = Math.asin(Math.max(-1, Math.min(1, U.uSlonceKier.value.z)));
       N.zapasCienia = Math.min(160, Math.max(N0.zapasCienia, 17 / Math.max(Math.tan(el), 0.05)));
     },

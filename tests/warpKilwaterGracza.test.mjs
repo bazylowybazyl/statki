@@ -2,6 +2,7 @@
 // WGSL materiałów w Node (bez GPU), przełącznik `?warp=stary`, nastawy gry (ładowanie 1 + 2 + 4, kop „refrakcja do
 // wewnątrz”, osiadanie), automat faz ze stanu WarpPlayerFx (fazy i czasy jak w grze), pas asteroid ze stanu skoku,
 // obraz off ≡ worker (te same liczby z obiektu gry i z lustra migawki).
+import './helpers/bezKarty.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
