@@ -19,7 +19,7 @@ const WARSTWA_PUSTA = 10;
 const WEKTORY = 4, REKORD = 12;
 
 /** Geometria partii (`zlozGeometrie` w `budowleTn.js`) → 16 słów na wierzchołek: położenie i rola, normalna i numer lokalu, uv, uv1, barwa, par. Bez straty. */
-function slowaTn(geo) {
+export function slowaTn(geo) {
   const P = geo.getAttribute('position').array, N = geo.getAttribute('normal').array, F = geo.getAttribute('uv').data.array, K = geo.getAttribute('color').array, U1 = geo.getAttribute('uv1').array, n = P.length / 3;
   return (cel, od) => {
     const f = new Float32Array(cel.buffer);
@@ -31,7 +31,7 @@ function slowaTn(geo) {
 }
 
 /** Wierzchołki bryły dalekiej: rola ściany, `par` = (−1 − udział okien, wysokość piętra, dół rzędu okien), numer lokalu niesie wysokość okna w piętrze, uv w metrach wzdłuż ściany. */
-function slowaDalekiej({ ile, pol, nor, sr, srednich, opis }) {
+export function slowaDalekiej({ ile, pol, nor, sr, srednich, opis }) {
   const b8 = (x) => Math.max(0, Math.min(255, Math.round(x * 255))), { pietro, z0, okno, szyba } = opis, b2 = szyba.map((x) => b8(x * 2));      // dwie połówki uv1 niosą po dwa bajty barwy
   return (cel, od) => {
     const f = new Float32Array(cel.buffer);
@@ -126,7 +126,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     klatka(renderer, kam, wierszy, zCieniem = true) {
       if (!wlaczone) return; const t0 = performance.now(); zbierz(); kam.updateMatrixWorld(); const miejsce = osobno ? budynki.grupa.matrixWorld : null; if (miejsce) budynki.grupa.updateWorldMatrix(true, false); oko.kamera(kam, wierszy, miejsce);
       const K = zCieniem ? slonce.shadow.camera : null; if (K) { slonce.updateMatrixWorld(); slonce.target.updateMatrixWorld(); slonce.shadow.updateMatrices(slonce); cien.kamera(K, slonce.shadow.mapSize.height, miejsce); }
-      stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele);
+      stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele); g.oddajKopie(renderer);
     }
   };
 }

@@ -44,6 +44,7 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - KULA GRUPY musi obejmować grupę PO przekształceniu (gięcie po łuku, stopa domu, gruz). Za ciasna kula to kawałki domu znikające na brzegu kadru. Pilnuje tego `tests/grupyModeli.test.mjs`: liczy prawdziwy WGSL w Node i szuka na liście
   każdego widocznego trójkąta. Nowa `bryla` = nowy przypadek w tym teście, także z progiem 0,02 piksela, bo dopiero wtedy stoją całe płaskie ściany.
 - CIEŃ RYSUJE TYŁ ŚCIAN (three zamienia strony), więc widok Słońca bierze `tylne: true`. Bez tego cienie mają dziury. Błąd w cieniu to cały piksel mapy, dwa razy więcej niż dla oka.
+- PAMIĘĆ STRONY: modele po wysłaniu czyta już tylko karta, więc łącznik woła co klatkę `g.oddajKopie(renderer)`, a pula oddaje kopie, gdy bufory są na karcie. Rekordy i lista „co stoi” zostają. Po oddaniu nie wolno zmieniać modeli w puli: nowy model = nowa pula.
 - PEŁNA LISTA GUBI KAWAŁKI DOMÓW PO CICHU, i to co klatkę inne (`KLASY`, `MAX_BLOKOW`). Narzędzie pomiaru krzyczy „LISTA PRAWIE PEŁNA” od 80%. Ponad limit trójkątów (`MAX_TROJKATOW`) łącznik zostawia modele w dawnym rysowaniu.
 - LICZBA CAŁKOWITA WE FLOAT32 jest dokładna do 2^24. Adres trójkąta w puli leży dlatego w dwóch częściach.
 - CZĘŚĆ RUCHOMA wychodzi poza kulę ze spoczynku także na szczeblu źródła i bloku, nie tylko grupy: żaden z nich nie odrzuca jej po kadrze.

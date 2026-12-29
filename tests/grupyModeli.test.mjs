@@ -178,3 +178,12 @@ test('szeroka blacha bez grubości nie znika, choć dla upraszczacza ma objęto�
   assert.ok(blisko(d).length > 0, JSON.stringify(d.poziomy)); for (const x of blisko(d)) assert.ok(gora(d, x) > 0.7 * razem, `błąd ${x.blad}: zostało ${gora(d, x)} z ${razem} m² blachy`);
   assert.ok(blisko(bez).some((x) => gora(bez, x) < 0.7 * razem), `bez zabezpieczenia blacha ma zniknąć, inaczej test nic nie sprawdza: ${blisko(bez).map((x) => gora(bez, x))}`);
 });
+
+test('pula oddaje pamięć strony dopiero po wysłaniu na kartę, a rekordów nie rusza', () => {
+  const h = utworzGrupy({ nazwa: 'pamięć', zrodla: [{ klucz: 'a', ...plik, slowa() {} }], bryla: BRYLA_TN, maxMiejsc: 8 }), V = h.widok('oko'), naKarcie = new Set(), atrapa = { backend: { get: (a) => ({ buffer: naKarcie.has(a.name) ? {} : undefined }) } };
+  const kod = (w) => { const b = renderer.backend.createNodeBuilder(w.kernele[3], renderer); b.build(); return b.computeShader.replace(/^.*flow -> .*$/gm, '').replace(/\d+/g, '#'); }, przed = kod(V), bajty = () => { const L = new Set(); for (const k of V.kernele) { const b = renderer.backend.createNodeBuilder(k, renderer); b.build(); for (const q of b.getBindings()) for (const w of q.bindings) if (!w.uniforms && !w.isUniformBuffer) L.add(w.nodeUniform.value); } return Object.fromEntries([...L].map((a) => [a.name, a])); }, B = bajty();
+  assert.equal(h.oddajKopie(atrapa), 5, 'nic nie jest jeszcze na karcie'); assert.ok(B['pamięć: grupy'].array.length > 12); const ile = B['pamięć: grupy'].count;
+  naKarcie.add('pamięć: grupy').add('pamięć: bloki').add('pamięć: egzemplarze').add('pamięć: co stoi'); assert.equal(h.oddajKopie(atrapa), 3); assert.ok(B['pamięć: grupy'].array.length <= 4 && B['pamięć: grupy'].count === ile);
+  for (const n of ['wierzchołki', 'indeksy', 'źródła']) naKarcie.add(`pamięć: ${n}`); assert.equal(h.oddajKopie(atrapa), 0); assert.equal(h.oddajKopie(atrapa), 0);
+  assert.equal(h.rekordy.array.length, 8 * 12); assert.equal(h.stoi.array.length, 16); assert.equal(kod(h.widok('później')), przed, 'widok zbudowany po oddaniu pamięci ma ten sam kernel');
+});
