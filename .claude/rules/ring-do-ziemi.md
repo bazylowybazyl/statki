@@ -116,6 +116,7 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - PODGLĄD BEZ KARTY: `node scripts/ring-teren/obraz.mjs miasto=1 lad=0 kadry=miastoAleja,miastoPlac,miastoDoki szer=1280` (ten sam kod co w grze, kilkanaście sekund na kadr, `lad=1` dolicza grunt dookoła). Plan z góry i sceny Blendera:
   `scripts/miasto-wojskowe/`, `scripts/blender/miasto_wojskowe/render.py`, potem `odszum.py`. Świeża kopia robocza potrzebuje katalogu `dema/budynki-miasta/drzewa-liscie/` (poza gitem), inaczej gra nie wstaje. Testy: `tests/miastoWojsko`, `miastoObraz`, `miastoZderzenia`.
 - W GRZE jednym wejściem do kolejki Chrome: `node scripts/webgpu/ring-teren.mjs --sesja scripts/webgpu/sesje/miasto-wojskowe.txt --out .tmp/miasto-gra` (kadry z czasem karty, starty z F2, lot pod bramami, uderzenie w wieżę, tunel, potoki w klatce).
+  Przed sesją sprawdź, czy użytkownik nie gra w coś innego: port 5173 i jego Chrome tego nie pokażą, patrz na listę procesów i obciążenie karty (`nvidia-smi`). Gra — nie zaczynaj, a trwającą sesję zamknij.
 
 ## Stocznia wojskowa i dok startowy
 
@@ -136,7 +137,9 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - START: F2 „Miasto wojskowe: dok startowy”. Okręt do 332 × 150 m zaczyna w uchwytach gniazda N1 (reguła `dok-okretu`), większy na redzie za pirsem (`redaStoczni`). F9 i ponowny wybór w F2 oddają okręt
   cały i zatankowany, także wrak (`startLotu`: reset okrętów i start w jednej kolejce rozkazów). Domyślne miejsce startu gry jest dawne:
   czeka, aż użytkownik zobaczy stocznię.
-- PRÓBY W GRZE: sesja `scripts/webgpu/sesje/stocznia-wojskowa.txt`; `odlot 300` prowadzi okręt złotą linią (`steryZlotej`) przez bramę nad kanał, `powrot` sprawdza automat, `klawisz F9` powtórny start.
+- PRĘDKOŚĆ (`src/okrety-szkielet/ring/predkoscStoczni.js`, rdzeń): od gniazda do bramy zwykły ciąg trzyma do 300 m/s, dopalacz to przełamuje. Kto wlatuje szybciej, zwalnia 200 m/s², a za bramą limit rośnie na 1,5 km do
+  zwykłej prędkości okrętu. Dotyczy tylko sterów gracza przy włączonych ścianach ringu, nie automatu napędu, AI ani wyższych pułapów (od 500 m nad poziomem gry gaśnie). Pasek dostaje napis z migawki (`limitV`).
+- PRÓBY W GRZE: sesja `scripts/webgpu/sesje/stocznia-wojskowa.txt`; `odlot 300`, `odlot W` i `odlot W dopalacz` prowadzą okręt złotą linią (`steryZlotej`) przez bramę nad kanał, `powrot` sprawdza automat, `klawisz F9` powtórny start.
 - DROGA (`node scripts/stocznia-trasa.mjs`, prawdziwe kadłuby w prawdziwym polu): na poziomie gry mieszczą się fregata i niszczyciel, Atlas przechodzi bramę z 15 m zapasu, Aquila już nie. Większe okręty lecą
   nad stocznią. Olimp i Augusta mieszczą się nad kanałem od 2000 m, na wjeździe w aleję od 3200 m nad lądem (rufa zwisa, dopóki pion przechyla się ku Ziemi), a dalej na 800–900 m pod bramą placu albo
   powyżej 3100 m nad nią.

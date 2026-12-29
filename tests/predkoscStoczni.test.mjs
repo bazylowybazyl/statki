@@ -33,13 +33,13 @@ test('strefa: od gniazda do bramy 300 m/s, za bramą limit rośnie bez skoku, a 
 /** Lot na samym W od (x, oś basenu) za bramę; stery jak u gracza, bez S. */
 async function naSamymW(x, v0) {
   for (const okret of FREGATY) {
-    const sc = await scenaPrzyRingu(okret, w); wMiejscu(sc, x, P.b, 0, 0, v0); let otarc = 0, wStrefie = 0, dv = 0, q = gdzie(sc), i = 0, przed = 0;
+    const sc = await scenaPrzyRingu(okret, w); wMiejscu(sc, x, P.b, 0, 0, v0); let otarc = 0, wStrefie = 0, szarp = 0, q = gdzie(sc), i = 0, przed = 0, dBylo = 0;
     for (; i < 60 * 80 && q.b > 2300; i++) {
-      if (i % 3 === 0) { const st = steryZlotej(q, L, 1e9, -5000); assert.ok(st.klawisze.includes('KeyW') && !st.klawisze.includes('KeyS')); ster(sc, ...st.klawisze.map((k) => KL[k])); }
-      sc.krok(); otarc += sc.ring.nZd; q = gdzie(sc); const n = v(sc); if (q.b > G.b) wStrefie = Math.max(wStrefie, n); else dv = Math.max(dv, n - przed); przed = n;
+      if (i % 3 === 0) { const st = steryZlotej(q, L, 1e9, -1e6); assert.ok(st.klawisze.includes('KeyW') && !st.klawisze.includes('KeyS')); ster(sc, ...st.klawisze.map((k) => KL[k])); }
+      sc.krok(); otarc += sc.ring.nZd; q = gdzie(sc); const n = v(sc); if (q.b > G.b) wStrefie = Math.max(wStrefie, n); else szarp = Math.max(szarp, Math.abs(n - przed - dBylo)); dBylo = n - przed; przed = n;
       if (q.b > G.b && i > 120) assert.equal(sc.limitPredkosci, V.maks);
     }
-    assert.ok(q.b <= 2300, `${okret}: ${JSON.stringify(q)}`); assert.equal(otarc, 0, okret); assert.ok(wStrefie > 280 && wStrefie <= V.maks + .01, `${okret}: ${wStrefie}`); assert.ok(v(sc) > 500, `${okret} za bramą: ${v(sc)}`); assert.ok(dv < 14, `${okret}: przyrost ${dv.toFixed(1)} m/s na krok`); assert.equal(sc.gracz.wn.kadlub, 1);
+    assert.ok(q.b <= 2300, `${okret}: ${JSON.stringify(q)}`); assert.equal(otarc, 0, okret); assert.ok(wStrefie > 280 && wStrefie <= V.maks + .01, `${okret}: ${wStrefie}`); assert.ok(v(sc) > 500, `${okret} za bramą: ${v(sc)}`); assert.ok(szarp < 2, `${okret}: przyspieszenie skacze o ${(szarp * 60).toFixed(0)} m/s², a jego pełny ciąg to ${sc.lot.spec.accel}`); assert.equal(sc.gracz.wn.kadlub, 1);
   }
 }
 test('na samym W: fregata z gniazda skręca za złotą linią, mija bramę bez otarcia i dopiero za nią się rozpędza', BEZ, () => naSamymW(P.postoj, 0));

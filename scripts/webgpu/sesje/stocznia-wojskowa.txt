@@ -14,12 +14,17 @@ js h.ringSzeroki.pokazStocznie(true); return 1
 przeladuj okretGracza=fregata-tn&podejscieC=MIASTO_DOK
 start MIASTO_DOK
 odlot 300
+# Limit stoczni: sam W trzyma 300 m/s do bramy, a dopalacz go przełamuje.
+start MIASTO_DOK
+odlot W
+start MIASTO_DOK
+odlot W dopalacz
 # 5. Powrót automatem sprzed gniazda.
 powrot 2600 300
 # 6. Rozbicie: uderzenie w ścianę hali, potem ponowny wybór w F2 i osobno F9. Za każdym razem okręt ma stać w uchwytach cały i zatankowany.
-uderzenie -902000 6200 0 1400 6
+uderzenie -896700 6200 0 1400 4
 start MIASTO_DOK
-uderzenie -902000 6200 0 1400 6
+uderzenie -896700 6200 0 1400 4
 klawisz F9
 odlot 300
 pamiec

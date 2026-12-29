@@ -18,6 +18,8 @@
 // HULLFALL_CHROME_DRUGIE_GB — próg (0 = wyłączone).
 // HULLFALL_CHROME_MAX — limit (domyślnie 1; 0 = bez kolejki). Błąd systemu plików nie blokuje narzędzia: ostrzeżenie
 // i Chrome bez kolejki.
+// AGENT: kolejka pilnuje tylko narzędzi. PRZED startem gry albo pomiaru sprawdź, czy użytkownik nie gra: zero połączeń na porcie 5173 i brak dużego Chrome mówią tylko o HULLFALL. Inną grę
+// widać na liście procesów i w obciążeniu karty (`nvidia-smi`). Gdy gra, nie zaczynaj, a własną trwającą sesję zamknij.
 // AGENT: nowe miejsce, które startuje Chrome narzędzia, bierze miejsce PRZED spawn i oddaje je przy zamknięciu — przez
 // `czekajNaMiejsceChrome(profil)` / `closeChrome` z dema/rdzen-cdp.js (wzór: oba `startChrome`).
 import { readdirSync, statSync, unlinkSync, renameSync, mkdirSync, readFileSync, writeFileSync, utimesSync, openSync, closeSync, existsSync } from 'node:fs';
