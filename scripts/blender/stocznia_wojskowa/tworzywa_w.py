@@ -57,5 +57,5 @@ def zestaw():
     Z[SCIANA] = sciana('ściana wnęki', 1.0); Z[STEROWNIA] = sterownia('sterownia', .055); Z[STEROWNIA_S] = sterownia('sterownia bliska', .012)
     Z[ROBOCZA] = R.swiecace('lampa robocza', (.92, .95, 1.0), 9.0); Z[BIALA_SLABA] = R.swiecace('listwa robocza', (1.0, .90, .74), 2.2); Z[LUK] = R.swiecace('łuk spawalniczy', (.55, .78, 1.0), 260.0); Z[CZERWONA] = R.swiecace('czerwona', (1.0, .035, .012), 7.0); Z[ZIELONA] = R.swiecace('zielona', (.03, 1.0, .20), 5.0)
     Z[ZLOTA_LINIA] = R.swiecace('złota linia', (1.0, .58, .17), 3.0); Z[TURKUS_LINIA] = R.swiecace('turkusowa linia', (.10, .74, .86), 1.8)
-    m, g = R._nowy('miasto w głębi'); uv = R._uv(g); s, t = R._plyty(g, uv.x, uv.y, .12, .05, .003); los = g.hash(g.floor(uv.x / .05), g.floor(uv.y / .020), 4.0); rz = g.hash(0.0, g.floor(uv.y / .020), 8.0) * g.pas(uv.y, .020, .008); Z[ZIEMIA_MIASTO] = R._bsdf(m, g, g.vec(.36, .345, .32) * (1 + (t - .5) * .3) * (1 - s * .5), .5, .1, .4, g.vec(1.0, .66, .36) * (g.step(.45, los) * g.step(.90, rz) * .8), 1.0)
+    m, g = R._nowy('miasto w głębi'); uv = R._uv(g); s, t = R._plyty(g, uv.x, uv.y, .12, .05, .003); Z[ZIEMIA_MIASTO] = R._bsdf(m, g, g.vec(.36, .345, .32) * (1 + (t - .5) * .35) * (1 - s * .5), .5, .1, .4)          # sylwetka bez okien: miasto to osobny projekt
     return Z

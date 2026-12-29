@@ -62,6 +62,11 @@ def okret(nazwa, maska=None, silniki=0.0, swiatla=1.0):
     return _siatka(nazwa, P, N, I, M, [tworzywo(m, silniki, swiatla) for m in q['materialy']])
 
 
+def w_gore(x, b, z, obrot, jedn):
+    """Kula działowa na stojaku: emiter w górę. Bokiem jej szczelina i sworznie układają się w twarz."""
+    c, s = np.cos(obrot), np.sin(obrot); M = np.eye(4); M[:3, :3] = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) @ np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]]) * jedn; M[:3, 3] = (x, b, z); return M
+
+
 def rama(x, b, z, kurs=0.0, jedn=.001, pochyl=0.0):
     """Macierz: rama okrętu (dziób, lewa, góra) → osie ringu (x, b, z) przy kącie kursu od +x ku +b."""
     c, s = np.cos(kurs), np.sin(kurs); M = np.eye(4); M[:3, :3] = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]) * jedn; M[:3, 3] = (x, b, z); return M

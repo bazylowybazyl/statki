@@ -71,9 +71,9 @@ def wzdluzniki(B, od=-330.0):
 def zapas(B, sc):
     """Na zachodnim końcu pochylni czekają części: dwie kule dział na stojakach i stos płyt."""
     z = POCH_Z + .026
-    for x, b, k in ((-2.98, 7.62, .0023), (-2.55, 7.66, .0023), (-2.98, 8.12, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.rama(x, b, z + .05 + r * .95, PI * .75, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.026), (r * 1.5, .012), (r * 1.18, .030), (r * 1.10, .06), (r * .9, .06)], [ZOLTY, ZOLTY, GRANAT_D, STAL_D], 40)
-    for k in range(6): B.pudlo((-2.20, 7.34 + k * .055, z), (-1.86 - .04 * (k % 2), 7.37 + k * .055, z + .20), (PANC_S, MINIA, PANC_S)[k % 3])
-    B.pudlo((-2.24, 7.30, z - .026), (-1.82, 7.70, z + .012), ZOLTY)
+    for x, b, k in ((-2.98, 7.62, .0023), (-2.55, 7.66, .0023), (-2.98, 8.12, .0014)): r = 34 * k; sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), okrety.w_gore(x, b, z + .05 + r * .95, PI * .9, k)); B.toczenie((x, b, z), (0, 0, 1), [(r * 1.5, -.026), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .05 + r * 1.05), (r * 1.06, .05 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
+    import kanal
+    kanal.stos_plyt(B, -2.02, 7.55, z - .02, .21, .17, 6, 1); kanal.stos_plyt(B, -1.98, 8.02, z - .02, .17, .14, 4, 2)
 
 
 def poklady(B, od=-300.0):

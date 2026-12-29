@@ -107,7 +107,7 @@ def warsztat_wiez(B, sc):
     """Kule działowe na stojakach: trzy duże dla Augusty (średnica 170 m) i cztery mniejsze, nad nimi suwnica z kulą w drodze na pochylnię."""
     x0, x1 = WIE; J3 = .003
     for i, (x, k) in enumerate(((x0 + .25, 27.69 / 36.18 * J3), (x0 + .72, 27.69 / 36.18 * J3), (x0 + 1.15, .0013), (x0 + 1.42, .0013), (x0 + 2.35, 27.69 / 36.18 * J3), (x0 + 2.78, .0013), (x0 + 3.05, .0013))):
-        r = 34 * k; M = okrety.rama(x, 4.00, NAB + .055 + r * .95, PI / 2 + .25 * np.sin(i * 2.1), k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M); B.toczenie((x, 4.00, NAB), (0, 0, 1), [(r * 1.5, 0), (r * 1.5, .012), (r * 1.18, .030), (r * 1.10, .06), (r * .9, .06)], [ZOLTY, ZOLTY, GRANAT_D, STAL_D], 40)
+        r = 34 * k; M = okrety.w_gore(x, 4.00, NAB + .055 + r * .95, .3 * i, k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M); B.toczenie((x, 4.00, NAB), (0, 0, 1), [(r * 1.5, 0), (r * 1.5, .012), (r * 1.30, .030), (r * 1.22, .055 + r * 1.05), (r * 1.06, .055 + r * 1.05), (r * 1.04, .06)], [ZOLTY, GRAFIT_D, GRANAT_D, ZOLTY, STAL_D], 40)
     z = STROP - .055
     for b in (3.78, 4.32): belka(B, (x0, b, z), (x1 - .2, b, z), .045, .06, STAL_D); B.pudlo((x0, b - .025, z - .045), (x1 - .2, b + .025, z - .033), ZLOTO)
     xm = x0 + 1.88; belka(B, (xm - .06, 3.68, z - .05), (xm - .06, 4.46, z - .05), .05, .07, ZOLTY); belka(B, (xm + .06, 3.68, z - .05), (xm + .06, 4.46, z - .05), .05, .07, ZOLTY); B.pudlo((xm - .11, 4.10, z - .09), (xm + .11, 4.30, z - .02), GRAFIT_D); k = 27.69 / 36.18 * J3; M = okrety.rama(xm, 4.20, -.10, PI / 2, k); sc.siatka(okrety.czesc_glb('tnGlowna', silniki=.05), M)

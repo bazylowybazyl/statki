@@ -78,8 +78,19 @@ def miasto(B, x0, x1, gest=1.0):
             for b in (-2.7, -3.8, -4.9): r = .30 + .06 * los.random(); B.toczenie((x + .39, b, WIERZCH_PORTU), (0, 0, 1), [(r * 1.12, 0), (r * 1.10, .05), (r, .07), (r * .92, .18), (r * .62, .30), (0, .35)], [GRANAT_D, ZLOTO, PANC, PANC, PANC], 40)
         else:
             for b in (-2.6, -3.5, -4.4, -5.3): blok(x + los.uniform(.2, .5), b, .14 + .1 * los.random(), .16, .25 + .55 * los.random() ** 2, .7)
+    for b in (-2.08, -5.95): B.siec([[(x, b - .012, WIERZCH_PORTU + .006), (x, b + .012, WIERZCH_PORTU + .006)] for x in np.linspace(x0, x1, 20)], CICHA)                   # aleje miasta
     for x, b, h in ((13.6, -4.3, 1.55), (-3.0, -4.6, 1.25), (27.5, -3.9, 1.1)):
         if x0 < x < x1: q = krzywa(np.array([(.42, .30, 0), (.30, .22, h * .3), (.20, .15, h * .65), (.24, .18, h * .86), (.10, .08, h)]), 24); P = np.array([np.column_stack([x + e[:, 0] * a, b + e[:, 1] * w, np.full(24, WIERZCH_PORTU + z)]) for a, w, z in q]); B.siec(np.concatenate([P, P[:, :1]], 1), PANC); B.siec([[(x + e[i % 24, 0] * .243, b + e[i % 24, 1] * .183, WIERZCH_PORTU + h * k) for i in range(25)] for k in (.845, .872)], STEROWNIA)
+
+
+def stos_plyt(B, x, b, z, w, d, ile, nr=0):
+    """Płyty pancerza leżą jedna na drugiej na palecie, przełożone belkami; zawiesia czekają na rogach."""
+    B.pudlo((x - w, b - d, z), (x + w, b + d, z + .022), GRAFIT_D)
+    for k in range(ile):
+        q = z + .030 + k * .036; dx, db = .012 * ((k * 7 + nr) % 3 - 1), .010 * ((k * 5 + nr) % 3 - 1); o = superelipsa(w * .94, d * .92, 32, 9); wyciag(B, o, ((x + dx, b + db, q), (1.0, 0, 0), (0, 1.0, 0)), ((x + dx, b + db, q + .024), (1.0, 0, 0), (0, 1.0, 0)), MINIA if (k + nr) % 4 == 3 else PANC_S, (GRAFIT_D, MINIA if (k + nr) % 4 == 3 else PANC_S))
+        for s_ in (-.6, .6): B.pudlo((x + w * s_ - .012, b - d * .9, q + .024), (x + w * s_ + .012, b + d * .9, q + .036), GRAFIT_D)
+    for sx in (-1, 1):
+        for sb in (-1, 1): B.pudlo((x + sx * w - .014, b + sb * d - .014, z), (x + sx * w + .014, b + sb * d + .014, z + .05 + ile * .036), ZOLTY)
 
 
 def zaplecze(B, sc):
@@ -95,12 +106,9 @@ def zaplecze(B, sc):
         for d in (-.12, 0, .12): P = [np.column_stack([np.full(len(e), x + d + q), 9.45 + e[:, 0] * s, -.38 + e[:, 1] * s]) for s, q in ((1, -.012), (1, .012), (.93, .012), (.93, -.012), (1, -.012))]; B.siec(np.stack(P, 1), MINIA)
         for od, do in ((.05, .75), (.95, 1.35)): w = superelipsa(.626, .426, 26, 2.6, od=od * PI, do=do * PI); P = np.array([[(x + d, 9.45 + a * s, -.38 + c * s) for a, c in w] for d, s in ((-.17, 1), (.17, 1), (.17, .985), (-.17, .985), (-.17, 1))]); B.siec(P, PANC)
         B.pudlo((x - .14, 9.10, WIERZCH_PORTU), (x + .14, 9.80, WIERZCH_PORTU + .05), ZOLTY)
-    # stojaki z płytami pancerza bliżej stacji: pierścienie nie mogą tu stać, bo na wprost gniazda wyglądałyby jak brama
+    # palety z płytami pancerza bliżej stacji: pierścienie nie mogą tu stać, bo na wprost gniazda wyglądałyby jak brama
     for i in range(5):
-        x = 9.7 + i * .72
-        for j in range(2):
-            b = 6.35 + j * .72; B.pudlo((x - .25, b - .24, WIERZCH_PORTU), (x + .25, b + .24, WIERZCH_PORTU + .035), ZOLTY)
-            for k in range(6): h = .24 + .07 * ((i * 5 + j * 3 + k * 2) % 4) / 3; B.pudlo((x - .22 + .02 * (k % 2), b - .20 + k * .072, WIERZCH_PORTU + .035), (x + .22 - .03 * (k % 3), b - .165 + k * .072, WIERZCH_PORTU + .035 + h), (PANC, PANC, MINIA, PANC, GRANAT_D)[(i + j + k) % 5])
+        for j in range(2): stos_plyt(B, 9.75 + i * .78, 6.35 + j * .78, WIERZCH_PORTU, .27, .25, 4 + (i * 3 + j * 2) % 5, i + j)
     # opaski krawędzi basenu na obu końcach
     for x, zn, b0 in ((-7.62, 1, 6.75), (7.80, -1, 5.0)): p = zaokr([(0, -.86), (zn * .02, -.80), (zn * .12, -.80), (zn * .17, -.90), (zn * .12, -1.05), (0, -1.12), (0, DNO)], [0, .02, .04, .05, .04, .02, 0], 3)[0]; B.siec(np.array([[(x + a, b, z) for a, z in p] for b in (b0, 11.3)]), PANC, odwroc=zn < 0); B.siec([[(x + zn * .171, b, z) for b in (b0, 11.3)] for z in (-.905, -.890)], ZLOTA_LINIA)
     for a, c, d, e_ in ((-13.4, -7.62, 4.30, 11.4), (7.80, 8.7, 4.4, 11.4)): B.siec([[(x, d, WIERZCH_PORTU + .003), (x, e_, WIERZCH_PORTU + .003)] for x in np.linspace(a, c, 12)], POSADZKA, odwroc=True)
