@@ -71,11 +71,14 @@ export function miejscaLadu(lista, uklad) {
 /**
  * Dok startowy oddaje okręt cały i zatankowany, także po rozbiciu: wrak i uszkodzony kadłub powstają od nowa (jak pod F9), a w tej samej kolejce rozkazów łapią go uchwyty,
  * więc żadna klatka nie widzi okrętu w układzie startowym sceny. `odNowa` — rozkaz resetu już poszedł.
+ *
+ * Drugie `naStart` jest dla kadru: w locie są jeszcze kroki policzone przed rozkazem, mówią „okręt nie stoi w doku”, a moduł doku oddaje wtedy kamerze dawne oddalenie i okręt ginie pod dachem gniazda.
+ * Po pierwszym wyniku takich kroków już nie ma. Oddalenie sprzed startu wraca przed drugim wywołaniem, żeby moduł zapamiętał je na odlot.
  */
 async function doGniazda(ctx, odNowa) {
-  const g = ctx.fiz.gracz; if (!odNowa && (g.zniszczony || g.model?.bodies[0].dead)) { ctx.F.reset(); odNowa = true; }
-  const w = await ctx.dok.naStart(); if (odNowa || !w?.ok || w.caly !== false) return w;
-  ctx.F.reset(); return ctx.dok.naStart();
+  const g = ctx.fiz.gracz, k = ctx.kam, zoom = k?.zoomCel; if (!odNowa && (g.zniszczony || g.model?.bodies[0].dead)) { ctx.F.reset(); odNowa = true; }
+  let w = await ctx.dok.naStart(); if (!odNowa && w?.ok && w.caly === false) { ctx.F.reset(); w = await ctx.dok.naStart(); }
+  if (!w?.ok) return w; if (k) k.zoomCel = zoom; return ctx.dok.naStart();
 }
 
 export function startLotu(ctx, uklad, id, odNowa = false) {

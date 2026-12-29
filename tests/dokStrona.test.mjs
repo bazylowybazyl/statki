@@ -89,3 +89,14 @@ test('gniazdo stoczni: kadr stoi od razu za rufą i mieści się w ścianach, a 
   const odl = kadrDoku(dl, GNIAZDO_W) / 2 / Math.tan(25 * Math.PI / 180); assert.ok(odl < GNIAZDO_W.postoj - 40, `oko ${odl.toFixed(0)} m za okrętem, tylna ściana ${GNIAZDO_W.postoj}`); assert.equal(kadrDoku(1700), 1700 * KAMERA_DOKU.kadr, 'R01 bez zmian');
   const o = opisDoku(stan({ id: 'N1', nazwa: 'Gniazdo N1', uzbrojenie: { bezBroni: true, moc: 12, trwa: null, kolejka: null, odmowa: '', grupy: [{ nazwa: 'Działa', zniszczone: 0, bron: 'Lanca ×2' }] } }), q({ otwarta: 'uzbrojenie' })), u = czesc(o, 'uzbrojenie'); assert.equal(u.przyciski.length, 0); assert.match(u.uwaga, /R01/); assert.ok(u.wiersze.length);
 });
+
+test('F9 i ponowny wybór „dok startowy”: kadr stoi za rufą mimo kroków policzonych przed rozkazem, a dawne oddalenie wraca po odlocie', async () => {
+  const { modulDoku } = await import('../src/gra/dok/modul.js'), { START_DOKU, startLotu } = await import('../src/gra/ringSzeroki/start.js'), { utworzKamere } = await import('../src/gra/kamera.js'), { gniazdaStoczni } = await import('../src/okrety-szkielet/dok/stanowiska.js');
+  for (const [nazwa, zniszczony, odNowa, kroki] of [['F9', false, true, 2], ['F2 po rozbiciu', true, false, 2], ['F2, świat stoi', false, false, 0]]) {
+    const kam = utworzKamere(1600, 900), dawny = kam.zoomCel = .031, gracz = { zniszczony, d: { klucz: 'custos', nazwa: 'Custos', obrys: { x0: -67, x1: 93, y0: -38, y1: 34 } } }, ctx = { kam, u: { X: 0, Y: 0 }, fiz: { gracz, dokStan: null }, okr3d: { obrazGracza: () => null }, F: { reset() { gracz.zniszczony = false; } } };
+    const m = Object.assign(Object.create(modulDoku), { ctx, port: {}, miejsca: [{}, {}, gniazdaStoczni({ wylot: 0, b: 0, co: 460 }, (x) => ({ x, y: 0, kurs: .4 }))[0]], kadr: utworzKadrDoku(), zd: [], faza: null, stan: null, zoom: null, brzmienia() {}, zapisz() {} }); let wLocie = kroki;
+    m.rozkaz = async (n) => { assert.equal(n, 'start'); for (; wLocie > 0; wLocie--) { ctx.fiz.dokStan = { id: 'D02', faza: null }; m.poKrokuFizyki(ctx); } ctx.fiz.dokStan = { id: 'N1', faza: 'stoi' }; m.poKrokuFizyki(ctx); return { ok: true, id: 'N1', caly: true }; }; ctx.dok = { naStart: () => m.naStart() };
+    const w = await startLotu(ctx, null, START_DOKU, odNowa); assert.ok(w.ok, nazwa); const dok = kam.viewH / (kadrDoku(160, GNIAZDO_W) / .71); assert.ok(Math.abs(kam.zoom - dok) < 1e-9 && Math.abs(kam.zoomCel - dok) < 1e-9, `${nazwa}: oddalenie ${kam.zoomCel}, w doku ${dok}`); assert.ok(Math.abs(m.kadr.bok - KAMERA_GNIAZDA.bok * Math.PI / 180) < 1e-6 && m.kadr.waga === 1, nazwa);
+    ctx.fiz.dokStan = { id: 'N1', faza: null }; m.poKrokuFizyki(ctx); assert.equal(kam.zoomCel, dawny, `${nazwa}: po odlocie`);
+  }
+});
