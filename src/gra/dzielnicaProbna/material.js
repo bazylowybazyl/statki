@@ -23,8 +23,8 @@ export function materialyDzielnicy({ os, poziom, Umiasta, swiatlo, rodzaje, ulic
   const zMiasta = uniform(os.clone()).setGroup(renderGroup), doMiasta = uniform(os.clone().transpose()).setGroup(renderGroup), poz = varyingProperty('vec3', 'vDzielnica'), pion = vec3(os.elements[8], os.elements[9], os.elements[10]);
   const podmiana = [[positionWorld, () => poz], [normalWorld, () => normalize(cameraWorldMatrix.mul(vec4(normalView, 0)).xyz)], [cameraWorldMatrix, () => mul(doMiasta, cameraWorldMatrix)]], wOsiach = (w) => overrideNodes(podmiana, w);
   // Pole światła jest płaską mapą, a tarasy leżą na niej obok siebie (`osadzenie.js`): `przes` przenosi punkt na arkusz jego poziomu.
-  const przes = tarasy ? varyingProperty('vec3', 'vArkusz') : null, wSwietle = (w) => (przes ? overrideNodes([[positionWorld, () => poz.add(przes)], ...podmiana.slice(1)], w) : wOsiach(w));
-  const arkusz = (zBazy) => { const { arkusze: A, progi, r, dz } = tarasy, luk = poz.x.mul(poz.x).mul(1 / (2 * r)), h = zBazy.sub(luk).sub(dz), d = vec3(...A[0]).toVar(); progi.forEach((p, i) => d.addAssign(vec3(...A[i + 1].map((v, k) => v - A[i][k])).mul(step(p, h)))); d.z.subAssign(luk); return d.mul(step(poz.x, -3000)); };
+  const przes = tarasy ? varyingProperty('vec3', 'vArkusz') : null, wSwietle = (w, gdzie) => (tarasy ? overrideNodes([[positionWorld, () => poz.add(gdzie)], ...podmiana.slice(1)], w) : wOsiach(w));
+  const arkusz = (zBazy, x = poz.x) => { const { arkusze: A, progi, r, dz } = tarasy, luk = x.mul(x).mul(1 / (2 * r)), h = zBazy.sub(luk).sub(dz), d = vec3(...A[0]).toVar(); progi.forEach((p, i) => d.addAssign(vec3(...A[i + 1].map((v, k) => v - A[i][k])).mul(step(p, h)))); d.z.subAssign(luk); return d.mul(step(x, -3000)); };
   /** Pokrętła prób w jednej sesji: światło własne okien i lamp, światło Ziemi, pole światła miasta. */
   const moc = { okna: uniform(1), ziemia: uniform(1), pole: uniform(1), sale: uniform(2.2), biura: uniform(.42) };
   const wScenie = (v) => zMiasta.mul(vec4(v, 0)).xyz, powietrze = (kolor, P) => wPowietrzu(kolor, { P, U: Umiasta, z: poz.z.add(poziom), pion });
@@ -42,11 +42,12 @@ export function materialyDzielnicy({ os, poziom, Umiasta, swiatlo, rodzaje, ulic
    * z góry, alfa zostaje do wycięcia kartek, a własnego światła nie ma. `zrodlo` — dom z puli grup: jego wnętrza (`wnetrza.js`) nie widzą nieba i świecą salami po 9 m, część ciemnych, część zapalonych.
    */
   function naRing(m, S, nazwa, { polysk = false, lisc = false, zrodlo = null, zBazy } = {}) {
-    const lokal = zrodlo ? varying(zrodlo.wierzcholek('_rola').y, 'vProbaLokal').setInterpolation('flat') : null;
+    // Karta przenosi między wierzchołkiem a pikselem najwyżej 16 zmiennych, a dom ma ich komplet: numer lokalu i arkusz światła jadą więc w jednej, stałej dla całego trójkąta.
+    const dom = zrodlo ? varying(Fn(() => vec4(tarasy ? arkusz(zBazy, zrodlo.wierzcholek('iBmA').x) : vec3(0), zrodlo.wierzcholek('_rola').y))(), 'vProbaDom').setInterpolation('flat') : null, lokal = dom?.w ?? null;
     const w = new THREE.NodeMaterial(); Object.assign(w, { name: 'Próbna dzielnica: ' + nazwa, lights: false, fog: false, toneMapped: false, side: m.side });
-    w.positionNode = polozenie(lisc ? wOsiach(m.positionNode) : m.positionNode ?? positionGeometry, zBazy); if (m.normalNode) w.normalNode = lisc ? overrideNodes([[cameraViewMatrix, () => mul(cameraViewMatrix, zMiasta)]], m.normalNode) : wOsiach(m.normalNode);
+    w.positionNode = polozenie(lisc ? wOsiach(m.positionNode) : m.positionNode ?? positionGeometry, zrodlo ? null : zBazy); if (m.normalNode) w.normalNode = lisc ? overrideNodes([[cameraViewMatrix, () => mul(cameraViewMatrix, zMiasta)]], m.normalNode) : wOsiach(m.normalNode);
     if (lisc) { for (const k of ['alphaTest', 'alphaToCoverage', 'depthWrite', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'colorWrite']) w[k] = m[k]; w.maskNode = wOsiach(m.maskNode); }
-    const barwa = wOsiach(vec4(m.colorNode)), emisja = lisc ? vec3(0) : wOsiach(vec3(m.emissiveNode)), niebo = wSwietle(S.niebo), szorstko = m.roughnessNode ? wOsiach(float(m.roughnessNode)) : float(.8), metal = m.metalnessNode ? wOsiach(float(m.metalnessNode)) : float(0);
+    const barwa = wOsiach(vec4(m.colorNode)), emisja = lisc ? vec3(0) : wOsiach(vec3(m.emissiveNode)), niebo = wSwietle(S.niebo, dom ? dom.xyz : przes), szorstko = m.roughnessNode ? wOsiach(float(m.roughnessNode)) : float(.8), metal = m.metalnessNode ? wOsiach(float(m.metalnessNode)) : float(0);
     w.colorNode = Fn(() => {
       const nw = f3(normalView), b = vec4(0).toVar(); b.assign(barwa); const k = f3(b.rgb), P = f3(pozycjaWzglOka()), N = f3(normalize(cameraWorldMatrix.mul(vec4(nw, 0)).xyz)); if (lisc) N.assign(normalize(N.add(pion.mul(.8)))); diffuseColor.assign(vec4(k, 1)); const v = f1(niebo), mt = f1(metal), sz = f1(clamp(szorstko, .05, 1)), wlasne = f3(emisja), pole = f1(1);
       if (lokal) { const sala = f1(step(POKOJE - .5, lokal)), pali = step(hasz31(vec3(floor(poz.xy.div(9)), lokal.sub(POKOJE).mul(1.7).add(.3))), moc.biura); v.mulAssign(mix(float(1), float(.05), sala)); pole.assign(mix(float(1), float(.2), sala)); wlasne.mulAssign(mix(float(1), pali.mul(moc.sale).add(.02), sala)); }

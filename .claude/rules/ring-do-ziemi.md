@@ -1,5 +1,7 @@
 ---
 paths:
+  - "src/game/dzielnicaProbna/**"
+  - "src/gra/dzielnicaProbna/**"
   - "src/game/ringSzeroki/**"
   - "src/3d/ringSzeroki/**"
   - "src/gra/ringSzeroki/**"
@@ -96,6 +98,11 @@ Ląd powstaje w trzech krokach. Każdy ma własne miejsce i nie zagląda do nast
 - DOM Z DALEKA to pudło z piętrami liczonymi w shaderze, od razu za pełnym modelem. Średni model mają tylko domy, które robią sylwetkę (`WYSOKIE`), bez płyt stropów i z jedną barwą ściany: zwykłe uproszczenie robiło z nich strzępy.
 - WODA (`woda.js`) liczy odbicie w pikselu z kierunku patrzenia: brzeg Ziemi z chmurami, nad kanałem tarasy i pylony, na placu kopuła, wieże i bramy. Bez luster, celów i passów. Miejsca pylonów w odbiciu pilnuje test.
 - OBRAZ to cztery rysunki (`src/3d/ringSzeroki/miasto/`): siatka stała z ulicami, tarasami i nabrzeżami (`miastoStale.js`, ta sama z bliska i z orbity), modele z jednej puli kawałkami po 64 trójkąty, pudła domów i najcięższe bryły całego miasta.
+- DOMY I ULICE CITY BUILDERA W MIEŚCIE WOJSKOWYM (decyzja użytkownika 2026-12-29: „Domy na tarasach”). Próba w F2 „Próbna dzielnica z city buildera”: wyłączona, same domy (płaski kwartał 1098), domy na tarasach
+  (dodatkowo kwartał 1097 po drugiej stronie alei). Przełącznik czeka na ocenę w grze. Kod: `src/game/dzielnicaProbna/` (układ, czysty) i `src/gra/dzielnicaProbna/` (obraz). Stopnie i wieża kwartału zostają, a ściany,
+  nawierzchnie, domy i drzewa rysuje próba. Miasto pyta o nią tylko przez `miejsce.js` (`jestProba`), wyłączona nic nie ładuje.
+- PRÓBA MA JEDNE OSIE dla obu kwartałów. `osadzenie.js` dokłada krzywiznę obręczy, a w płaskim polu światła buildera kładzie każdy taras na osobnym arkuszu. Nowy materiał próby dostaje wysokość swojej ulicy (`zBazy`), inaczej świeci światłem cudzego poziomu.
+- DOM Z PULI ma komplet 16 zmiennych między wierzchołkiem a pikselem. Nową daną dopisz do `vProbaDom` w `material.js`; pilnuje tego test. Wnętrza biurowców nie widzą nieba (`wnetrza.js`), bo dzienna strona Ziemi oświetlała sale jak w pochmurny dzień.
   Dom ma pełny model do 1,5 km, dalej trzy pudła, a wysoki jeszcze średni model do 3,8 km. Gdy kawałków jest za dużo, zasięg pełnych modeli się skraca (`gesto`). Od 11 do 22 km domy ubywają po jednym, każdy przy własnym progu (`ustepuje`), a dach w tym samym tempie dostaje namalowane klocki, więc nie ma linii zasięgu.
   Rysunek ulic na dachu i domy biorą tę samą kratkę (`uliceKwartalu`), nie rozdzielaj ich. Smukły sprzęt i pylony nie zamieniają się w pudła, tylko znikają.
 - GRODŹ KONSTRUKCJI schodzi pod baseny doków (`WIERZCH_GRODZI`, moduły `grodz`, `grodz-od`, `grodz-do`, zderzenia `doGrodzi`), a wysoka zostaje tylko przy kolumnach. Stała wysoka zasłaniała doki belką i zatrzymywała okręty między pirsami.
