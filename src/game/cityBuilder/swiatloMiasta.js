@@ -286,13 +286,14 @@ const nrBloku = (v) => Math.floor((v - X0) / BLOK);
 export const pietro = (l) => (4096 - (4096 >> (2 * l))) / 3;
 
 export class SwiatloMiasta {
-  constructor() {
+  /** `slotow` — ile bloków mieści pole (domyślnie `SIATKA.SLOTOW`); mniejsze miasto bierze mniej pamięci karty. */
+  constructor(slotow = SLOTOW) {
     /** Tabela bloków: slot + 1 albo 0. */
     this.tabela = new Uint32Array(BLOKOW * BLOKOW);
-    this.wysokosci = new Uint32Array(SLOTOW * PIETRA);
+    this.wysokosci = new Uint32Array(slotow * PIETRA);
     this.bloki = new Map();            // nr → { nr, i, j, slot, rzeczy: Set, bryly: brudne wysokości }
     this.rzeczy = new Map();           // klucz → budynek, ciąg latarń albo sama bryła
-    this.wolne = Array.from({ length: SLOTOW }, (_, k) => SLOTOW - 1 - k);
+    this.wolne = Array.from({ length: slotow }, (_, k) => slotow - 1 - k);
     /** Bloki do policzenia: nr → ile razy jeszcze. Dwa razy, bo odbicie bierze światło sąsiadów. */
     this.kolejka = new Map();
     this.porzadek = null; this.uzyc = 0;      // kolejka ułożona od oka, żeby nie sortować jej co klatkę

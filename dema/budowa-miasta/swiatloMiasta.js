@@ -19,9 +19,9 @@ import { ObiegSlonca, PRZED_ZRODLEM, SIATKA, SwiatloMiasta, WYSOKOSCI, latarnieD
 import { KIERUNKI, NAD_DACHEM } from '../../src/game/cityBuilder/swiatloMiastaPromien.js';
 import { modeleSwiatla } from './swiatloMiastaModele.js';
 
-const { BLOK, BLOKOW, X0, SOND, WARSTW, GRUNT, SLOTOW, PORCJA, PIETRA, NA_METR } = SIATKA;
+const { BLOK, BLOKOW, X0, SOND, WARSTW, GRUNT, PORCJA, PIETRA, NA_METR } = SIATKA;
 const SOND_BLOKU = SOND * SOND * WARSTW, PUNKTOW = SOND_BLOKU + GRUNT * GRUNT;
-const NA_KLATKE = 6, PORCJI = 72, PRZEJSC = 48, GRUP_PROMIENI = 8, W_GRUPIE = 8, GRUPA = 64, KAFLI = 64, WIERSZY = SLOTOW / KAFLI;
+const NA_KLATKE = 6, PORCJI = 72, PRZEJSC = 48, GRUP_PROMIENI = 8, W_GRUPIE = 8, GRUPA = 64, KAFLI = 64;
 /** Obieg Słońca: bloków na klatkę, bloków w przejściu, promieni na sondę (co drugi z pełnego liczenia, więc wynik jest ten sam). */
 const SLONCE_NA_KLATKE = 8, SLONCE_PRZEJSC = 256, SLONCE_PRZEJSCIE = 0.7, SLONCE_PROMIENI = 32;
 /** Mapa: odległość odczytu od ściany [m]. Mniejsza bierze sondy zza ściany, większa przeskakuje wąski zaułek. */
@@ -39,9 +39,9 @@ const zm = (w, v = float(0).toVar()) => { v.assign(w); return v; };
 const v2 = () => vec2(0).toVar(), v3 = () => vec3(0).toVar(), v4 = () => vec4(0).toVar();
 const bufor = (n, typ, ile) => storage(new THREE.StorageBufferAttribute(typ === 'uint' ? new Uint32Array(n) : new Float32Array(n * ile), ile), typ, n);
 
-/** `pole` — `PoleZabudowy`, `wysokosci` — tekstura wysokości gruntu miasta (`utworzTerenMiasta`), `doMiasta` — uniform Matrix4 scena → miasto. */
-export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta }) {
-  const U = SWIATLO_MIASTA_U, stan = new SwiatloMiasta();
+/** `slotow` — ile bloków 64 m mieści pole (wielokrotność 64, domyślnie jak dotąd), `pole` — `PoleZabudowy`, `wysokosci` — tekstura wysokości gruntu miasta (`utworzTerenMiasta`), `doMiasta` — uniform Matrix4 scena → miasto. */
+export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta, slotow: SLOTOW = SIATKA.SLOTOW }) {
+  const U = SWIATLO_MIASTA_U, stan = new SwiatloMiasta(SLOTOW), WIERSZY = SLOTOW / KAFLI;
 
   // ------------------------------------------------------------------------------------------------ zasoby
   const bryla = (nazwa) => {

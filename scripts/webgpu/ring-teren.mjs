@@ -19,9 +19,10 @@ let server, logi, baza;
 // Domy miasta wojskowego dochodzą po dwa kwartały na klatkę: zrzut czeka, aż przestaną przybywać.
 const CZEKAJ_NA_MIASTO = 'let m=null; for (let ile=-1,n=0;n<40;n++){await h.runFrames(8);m=h.ringSzeroki?.miasto?.()??null;if(!m||m.kwartaly===ile)break;ile=m.kwartaly}';
 
+let dodatek = args.adres ? '&' + args.adres : '';      // np. `--adres probnaDzielnica=wl`, w sesji `przeladuj probnaDzielnica=wyl`
 async function start() {
   const t = Date.now();
-  await cdp.send('Page.navigate', { url: baza + '/gra.html?podejscieC=BRAMA&t=' + t });
+  await cdp.send('Page.navigate', { url: baza + '/gra.html?podejscieC=BRAMA' + dodatek + '&t=' + t });
   if (!await waitFor(cdp, `location.href.includes('t=${t}') && (window.__gra?.ready || window.__gra?.error)`, 420000)) throw Error('Gra nie wystartowała');
   const blad = await js('return h.error'); if (blad) throw Error(blad);
   await js('await h.runFrames(20);return 1');
@@ -78,7 +79,7 @@ async function uderzenie(luk, bok, z, v, s) {
 }
 async function polecenie(linia) {
   const [co, ...r] = linia.split(' '), reszta = r.join(' ');
-  if (co === 'przeladuj') return start();
+  if (co === 'przeladuj') { if (reszta) dodatek = '&' + reszta; return start(); }
   if (co === 'js') return console.log(JSON.stringify(await js(reszta)));
   if (co === 'start') return miejsceStartu(reszta);
   if (co === 'lot') return lot(...reszta.split(' ').map(Number));

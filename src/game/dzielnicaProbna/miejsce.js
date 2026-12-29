@@ -23,6 +23,6 @@ export function ustawProbe(p) { proba = p; }
 export const jestProba = () => proba;
 /** Odległość od obrysu dzielnicy [m], w środku ujemna. */
 export function doDzielnicy(x, y) {
-  const r = Math.sqrt(x * x + (y - OBRYS.kolo[0]) ** 2), a = Math.max(OBRYS.x0 - x, x - OBRYS.x1), b = Math.max(y - OBRYS.y1, OBRYS.kolo[1] - r); return a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b);
+  const nad = y - OBRYS.kolo[0], r = nad > 0 ? Math.sqrt(x * x + nad * nad) : -Math.abs(nad), a = Math.max(OBRYS.x0 - x, x - OBRYS.x1), b = Math.max(y - OBRYS.y1, OBRYS.kolo[1] - r); return a > 0 && b > 0 ? Math.sqrt(a * a + b * b) : Math.max(a, b);
 }
 
