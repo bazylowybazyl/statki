@@ -1,8 +1,17 @@
-# PRÓBNA DZIELNICA: te same kadry z próbą i bez niej. Jedno wejście do kolejki Chrome:
+# PRÓBNA DZIELNICA: kadry z próbą, koszt samej dzielnicy (ten sam kadr z ukrytą), potem ta sama gra bez próby. Jedno wejście do kolejki Chrome:
 #   node scripts/webgpu/ring-teren.mjs --adres probnaDzielnica=wl --sesja scripts/webgpu/sesje/probna-dzielnica.txt --out .tmp/dzielnica
 js return h.ringSzeroki.dzielnica()
-pomiar dzAleja,dzPrzelot,dzPlac,dzNadUlica,dzNadDomami,dzUlica,dzOsiedle,dzChodnik,dzWysoko,dzDaleko
 start MIASTO_DZIELNICA
+pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzNadDomami,dzBiura,dzUlica,dzOsiedle,dzChodnik,dzPrzelot,dzPlac,dzDaleko
 js return h.ringSzeroki.dzielnica()
+js h.ringSzeroki.pokazDzielnice(false); return 1
+dopisek -ukryta
+pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzUlica,dzOsiedle
+js h.ringSzeroki.pokazDzielnice(true); return 1
+pamiec
+przeladuj probnaDzielnica=wyl
+dopisek -bez
+pomiar dzH300,dzH1000,dzH3000,dzNadUlica,dzPrzelot,dzPlac
+start MIASTO_DZIELNICA
 pamiec
 koniec

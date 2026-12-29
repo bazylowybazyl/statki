@@ -24,6 +24,7 @@ export const modulSzerokiegoRingu = {
   async start(ctx) {
     const proba = (ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DZIELNICY }) : 'wyl') === 'wl', ring = ringZiemi(ctx);
     if (!ring?.ladRingu) return;
+    const dzielnica = proba ? import('../dzielnicaProbna/modul.js') : null, gotowe = dzielnica?.then((m) => m.przygotuj(ctx)); gotowe?.catch(() => {});      // liczy się obok reszty ładowania
     const [mapa, { ladKonstrukcji }, { obrazLadu }, { mapaPodloza }, { fakturaBlachy }, { fakturaSkaly }, { teksturaWody }, drzewa, { wczytajKonstrukcje }, { wepnijTarcze }] = await Promise.all([
       pobierzMape(), import('../../game/ringSzeroki/ladKonstrukcji.js'), import('../../3d/ringSzeroki/obraz.js'),
       import('../../../dema/planeta-seamless/podloze.js'), import('../../3d/ringSzeroki/faktura.js'),
@@ -45,7 +46,7 @@ export const modulSzerokiegoRingu = {
     this.konstrukcja = await wczytajKonstrukcje(ctx.Core3D, this.lad, srodek);
     if (proba) ustawProbe({});      // zanim powstanie miasto: kwartał oddaje miejsce
     this.miasto = await import('./miasto.js').then((m) => m.wepnijMiasto(ctx, this.lad, srodek, this.obraz, proba ? OBRYS : null)).catch((e) => { ctx.zglos?.('miasto wojskowe: ' + (e?.stack ?? e)); return null; });      // bez miasta zostaje sam ląd
-    if (proba && this.miasto) this.dzielnica = await import('../dzielnicaProbna/modul.js').then((m) => m.wepnijDzielnice(ctx, this.lad, srodek, this.miasto)).catch((e) => { ctx.zglos?.('próbna dzielnica: ' + (e?.stack ?? e)); return null; });
+    if (proba && this.miasto) this.dzielnica = await Promise.all([dzielnica, gotowe]).then(([m, G]) => m.wepnijDzielnice(ctx, this.lad, this.miasto, G)).catch((e) => { ctx.zglos?.('próbna dzielnica: ' + (e?.stack ?? e)); return null; });
   },
   przedRenderem(ctx, t) {
     this.obraz?.ustaw(t.cam, ctx.fiz?.czas ?? 0);

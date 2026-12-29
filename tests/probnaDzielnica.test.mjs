@@ -1,6 +1,7 @@
 // Próbna dzielnica z city buildera na lądzie ringu: miejsce w mieście wojskowym, materiały buildera w osiach ringu, rysunek pośredni i pole zderzeń. Wyłączona próba nie zmienia miasta.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import './helpers/ladRingu.mjs';
 import './helpers/bezKarty.mjs';
 import * as THREE from 'three/webgpu';
@@ -17,11 +18,15 @@ import { utworzLad } from '../src/game/ringSzeroki/teren.js';
 import { KWARTAL, OBRYS, SRODEK, doDzielnicy, ustawProbe, wWylocie } from '../src/game/dzielnicaProbna/miejsce.js';
 import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
 import { uniformyMiasta } from '../src/3d/ringSzeroki/miasto/swiatlo.js';
-import { polowka, spakujGrunt } from '../src/gra/dzielnicaProbna/pakowanie.js';
+import { spakujGrunt } from '../src/gra/dzielnicaProbna/pakowanie.js';
 import { scalModele, utworzRysunek } from '../src/gra/dzielnicaProbna/modele.js';
 import { materialyDzielnicy } from '../src/gra/dzielnicaProbna/material.js';
 import { utworzSwiatloMiasta } from '../dema/budowa-miasta/swiatloMiasta.js';
-import { brylaSzybyTn, brylaZastepczaTn } from '../dema/budowa-miasta/budowleTn.js';
+import { brylaSzybyTn, brylaZastepczaTn, wczytajBudowleTn } from '../dema/budowa-miasta/budowleTn.js';
+import { DOMY, utworzDomy, wczytajGrupy } from '../src/gra/dzielnicaProbna/domy.js';
+import { utworzDrzewa } from '../src/gra/dzielnicaProbna/drzewa.js';
+import { utworzObraz } from '../src/gra/dzielnicaProbna/obraz.js';
+import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { GLEBOKIE_BIUR_TN, GLEBOKIE_TN } from '../src/game/cityBuilder/katalogBudowy.js';
 
 ustawTrybCieniCial3D(true);
@@ -41,25 +46,38 @@ test('kwartał oddaje miejsce, a ulice dookoła schodzą się z poziomem dzielni
 
 const D3 = new Map([['a', brylaZastepczaTn(GLEBOKIE_TN['tn-kw-78-n'])], ['b', brylaSzybyTn()], ['c', brylaZastepczaTn(GLEBOKIE_BIUR_TN['tn-bs-52'])]].map(([n, w]) => [n, w.geo])); D3.get('b').userData.szyby = { od: 3, ile: 3 };
 const zero = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType), swiatlo = utworzSwiatloMiasta({ pole: { x0: 0, oczko: 1, N: 1 }, wysokosci: zero, doMiasta: uniform(new THREE.Matrix4()), slotow: 2112 });
-const os = new THREE.Matrix4().makeBasis(new THREE.Vector3(.8, -.6, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-.6, -.8, 0)), W = materialyDzielnicy({ os, r: 6714800, poziom: 209, Umiasta: uniformyMiasta(), swiatlo, rodzaje: RODZAJE, ulica: null });
+const os = new THREE.Matrix4().makeBasis(new THREE.Vector3(.8, -.6, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-.6, -.8, 0)), W = materialyDzielnicy({ os, poziom: 209, Umiasta: uniformyMiasta(), swiatlo, rodzaje: RODZAJE, ulica: null });
 
 test('scalone modele: każdy model ma swój rozkaz, a szyby osobny rysunek', () => {
-  const S = scalModele([...D3].map(([nazwa, geo]) => ({ nazwa, geo }))), R = utworzRysunek(S, 8, W.dom, W.szyby, 'próba'); assert.equal(R.siatki.length, 2); const m = S.modele.get('c'), g = D3.get('c'); assert.equal(m.ile, g.index.count); assert.equal(S.indeks.array[m.od], g.index.array[0]);
+  const S = scalModele([...D3].map(([nazwa, geo]) => ({ nazwa, geo }))), R = utworzRysunek(S, 8, W.mebel, W.szyby, 'próba'); assert.equal(R.siatki.length, 2); const m = S.modele.get('c'), g = D3.get('c'); assert.equal(m.ile, g.index.count); assert.equal(S.indeks.array[m.od], g.index.array[0]);
   R.zacznij(); R.licznik[0] = 2; R.licznik[2] = 3; assert.ok(R.rozloz()); const gdzie = [0, 2, 2, 0, 2].map((q) => R.miejsce(q) / 12); assert.deepEqual(gdzie, [0, 2, 3, 1, 4]); R.koniec(true); const r = R.siatki[0].geometry.indirect.array; assert.deepEqual([...r.slice(0, 5)], [S.modele.get('a').ile, 2, 0, 0, 0]); assert.deepEqual([...r.slice(10, 15)], [m.ile, 3, m.od, m.baza, 2]);
   assert.deepEqual(R.siatki[0].geometry.indirectOffset, [0, 40]); assert.equal(R.siatki[1].visible, false, 'model z szybami nie stoi');
 });
 
 test('materiały buildera budują się w osiach ringu: położenie i kierunki z dzielnicy, bez świateł sceny', () => {
-  const S = scalModele([...D3].map(([nazwa, geo]) => ({ nazwa, geo }))), R = utworzRysunek(S, 8, W.dom, W.szyby, 'próba'), g = new THREE.BufferGeometry(); for (const [n, t, k] of [['position', Float32Array, 3], ['normal', Int8Array, 4], ['pow', Float32Array, 4], ['noc', Float32Array, 4]]) g.setAttribute(n, new THREE.BufferAttribute(new t(3 * k), k, t === Int8Array)); g.setIndex([0, 1, 2]);
+  const S = scalModele([...D3].map(([nazwa, geo]) => ({ nazwa, geo }))), R = utworzRysunek(S, 8, W.mebel, W.szyby, 'próba'), g = new THREE.BufferGeometry(); for (const [n, t, k] of [['position', Float32Array, 3], ['normal', Int8Array, 4], ['pow', Float32Array, 4], ['noc', Int8Array, 4]]) g.setAttribute(n, new THREE.BufferAttribute(new t(3 * k), k, t === Int8Array)); g.setIndex([0, 1, 2]);
   for (const s of [...R.siatki, new THREE.Mesh(g, W.grunt)]) {
     const b = zbuduj(s), f = b.fragmentShader; assert.match(b.vertexShader, /vDzielnica/, s.material.name); assert.ok(f.length > 8000, `${s.material.name}: ${f.length}`);
     assert.doesNotMatch(f, /v_positionWorld/, `${s.material.name}: położenie w scenie`); assert.deepEqual(bledyPrzypisan(f), [], s.material.name); assert.ok((f.match(/var<uniform>/g) ?? []).length <= 12); const probnikow = new Set(f.match(/: sampler\b/g) ? f.match(/var (\w+)\s*: sampler/g) : []); assert.ok(probnikow.size <= 16, `${s.material.name}: ${probnikow.size} próbników`);
   }
 });
 
-test('połówki i pakowanie gruntu trzymają liczby buildera', () => {
-  for (const v of [0, 1, -1, .5, .95, 32, -28.25, 1064, -10032, 2.4]) { const h = new Uint16Array([polowka(v)]), e = h[0] >> 10 & 31, w = (h[0] & 0x8000 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + (h[0] & 1023) / 1024) : 0); assert.ok(Math.abs(w - v) <= Math.abs(v) * .0006, `${v} → ${w}`); }
-  const k = { warstwa: 'grunt', ox: 1000, oy: -500, pozycje: Float32Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9]), normalne: Float32Array.from([0, 0, 1, 0, 0, 1, 1, 0, 0]), pow: new Float32Array(12), noc: new Float32Array(12), indeksy: Uint16Array.from([0, 1, 2]) }, g = spakujGrunt(k); assert.deepEqual([...g.p.slice(0, 3)], [1001, -498, 3]); assert.equal(g.n[2], 127);
+test('pakowanie gruntu trzyma liczby buildera i skleja jednakowe wierzchołki', () => {
+  const k = { warstwa: 'grunt', ox: 1000, oy: -500, pozycje: Float32Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 1, 2, 3]), normalne: Float32Array.from([0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1]), pow: new Float32Array(16), noc: Float32Array.from([.5, 0, 0, 32, 0, 0, 0, -28, 2, 0, 0, 0, .5, 0, 0, 32]), indeksy: Uint16Array.from([0, 1, 2, 3, 2, 1]) }, [g, ...reszta] = spakujGrunt(k);
+  assert.equal(reszta.length, 0); assert.deepEqual([...g.p.slice(0, 3)], [1001, -498, 3]); assert.equal(g.p.length, 9, 'czwarty wierzchołek jest pierwszym'); assert.deepEqual([...g.idx], [0, 1, 2, 0, 2, 1]); assert.equal(g.n[2], 127); assert.deepEqual([g.noc[3], g.noc[7], g.noc[8]], [127, -127, 127]);
+});
+
+const TN = 'dema/budynki-miasta/', plik = (u) => new URL('..' + u, import.meta.url), saModele = existsSync(plik('/' + TN + 'tn2/grupy/tn-bs-52x52-h-z1.grp'));
+test('prawdziwe modele wchodzą do wspólnej puli, drzewa stoją, a klatka nie tworzy obiektów', saModele ? {} : { skip: 'modele leżą poza gitem' }, async () => {
+  const dawne = globalThis.fetch; globalThis.ProgressEvent ??= class { constructor(t, o) { Object.assign(this, o); } }; globalThis.self ??= globalThis; globalThis.fetch = async (u) => new Response(readFileSync(plik(new URL(u.url ?? u, 'http://dom').pathname))); THREE.DefaultLoadingManager.setURLModifier((u) => (u.startsWith('/') ? 'http://dom' + u : u));
+  try {
+    const nazwy = ['tn-bs-52x52-h-z1', 'tn-pz-24-w-z1', 'tn-bg-26x26-h-z1'], modele = new Map(); for (const n of nazwy) modele.set(n, await wczytajBudowleTn(n)); const grupy = await wczytajGrupy(nazwy, (t) => assert.fail(t)), domy = Array.from({ length: 60 }, (_, i) => ({ id: 'd/' + i, model: nazwy[i % 3], x: i * 60 - 1800, y: (i % 7) * 70, obrot: i, dl: 26, gl: 26, z: .06, kappa: 0, yF: 0 })), wymiary = new Map(nazwy.map((n) => [n, { h: 100, z: 50, promien: 60 }]));
+    const DM = utworzDomy({ domy, wymiary, modele, grupy, szyby: null, materialy: W.domy, ziarno: () => .5, uwaga: (t) => assert.fail(t) }), manifest = JSON.parse(readFileSync(plik('/' + TN + 'drzewa-liscie/miasto.json'))), t1 = () => Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), {}), lod = new THREE.BoxGeometry(1, 1, 8), geometrie = new Map(manifest.odmiany.flatMap((o) => o.lod.map((q) => { const g = lod.clone(); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(96), 4)); return [q.wezel, g]; })));
+    const drzewa = utworzDrzewa({ zestaw: { manifest, geometrie, tekstury: { liscie: t1(), kora: t1(), imp: t1(), impN: t1() } }, lista: Array.from({ length: 400 }, (_, i) => ({ x: i * 5 - 1000, y: 30, z: 0, kat: 0, wys: 12, ziarno: i / 400, odcien: 0, gatunek: i % 3 ? 'dab' : 'swierk', bor: !(i % 3) })) }); W.drzewa(drzewa);
+    for (const s of [...DM.siatki, ...drzewa.siatki]) { const b = zbuduj(s), f = b.fragmentShader; assert.deepEqual(bledyPrzypisan(f), [], s.material.name); assert.deepEqual(bledyPrzypisan(b.vertexShader), [], s.material.name); assert.ok((b.vertexShader.match(/var<storage/g) ?? []).length <= 8); assert.doesNotMatch(f, /v_positionWorld/, s.material.name); }
+    const O = utworzObraz({ domy: DM, meble: null, drzewa, szyby: null, grunt: [], M: W, macierz: os.clone().setPosition(3e6, -5e6, -63900) }), cam = { position: new THREE.Vector3(3e6 - 60, -5e6 - 80, -63900), przod: [.8, -.6, 0], prawo: [0, 0, -1], gora: [-.6, -.8, 0], fov: 50, aspect: 1.78, viewH: 1080 }; assert.ok(O.ustaw(cam)); assert.ok(Math.abs(O.oko.z - 100) < 1e-3 && Math.abs(O.oko.x) < 1e-3, JSON.stringify(O.oko)); assert.equal(DM.g.stan.stoi, 60); assert.ok(DM.stan.blisko > 5 && DM.stan.blisko < 40, `${DM.stan.blisko}`); assert.ok(drzewa.stan().lod0 + drzewa.stan().lod1 + drzewa.stan().obrazki > 50);
+    const krok = (i) => { cam.position.x += i % 2 ? 9 : -9; O.ustaw(cam); }, b = await untilSteady(() => allocatedBytes(krok, 200) / 200, (x) => x < 3000, { warm: () => { for (let i = 0; i < 200; i++) krok(i); }, rounds: 20 }); assert.ok(b < 6000, `${b} B na klatkę`); assert.equal(DOMY.prog, .5);
+  } finally { globalThis.fetch = dawne; }
 });
 
 test('domy są twarde: okręt nie przelatuje przez biurowiec, a nad dachem i na ulicy jest wolno', () => {

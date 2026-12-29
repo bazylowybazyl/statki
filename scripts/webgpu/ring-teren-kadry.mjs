@@ -35,6 +35,11 @@ export const KADRY = {
   dzUlica: { s: 41331.15, d: 86.906, nad: 239, kurs: 3, kat: -1, fov: 60 },
   dzOsiedle: { s: 41332.95, d: 86.542, nad: 239, kurs: 178, kat: -2, fov: 60 },
   dzChodnik: { s: 41332.42, d: 86.2, nad: 221, kurs: 88, kat: 2, fov: 60 },
+  dzBiura: { s: 41330.62, d: 86.62, nad: 299, kurs: -34, kat: 6, fov: 60 },
+  // To samo miejsce nad aleją z trzech wysokości nad ulicą: czy dzielnica czyta się jako miasto, czy jako drobnica.
+  dzH300: { s: 41329.2, d: 86.906, nad: 509, kurs: 0, kat: -3, fov: 50 },
+  dzH1000: { s: 41329.2, d: 86.906, nad: 1209, kurs: 0, kat: -16, fov: 50 },
+  dzH3000: { s: 41329.2, d: 86.906, nad: 3209, kurs: 0, kat: -42, fov: 50 },
   dzWysoko: { s: 41330.2, d: 84.2, nad: 3200, kurs: -42, kat: -48, fov: 50 },
   dzDaleko: { s: 41329, d: 79, nad: 9000, kurs: -60, kat: -42, fov: 50 },
   miastoTowar: { s: 41286, d: 116, nad: 3200, kurs: 24, kat: -14 },

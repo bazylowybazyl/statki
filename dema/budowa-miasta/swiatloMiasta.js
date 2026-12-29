@@ -39,8 +39,8 @@ const zm = (w, v = float(0).toVar()) => { v.assign(w); return v; };
 const v2 = () => vec2(0).toVar(), v3 = () => vec3(0).toVar(), v4 = () => vec4(0).toVar();
 const bufor = (n, typ, ile) => storage(new THREE.StorageBufferAttribute(typ === 'uint' ? new Uint32Array(n) : new Float32Array(n * ile), ile), typ, n);
 
-/** `slotow` — ile bloków 64 m mieści pole (wielokrotność 64, domyślnie jak dotąd), `pole` — `PoleZabudowy`, `wysokosci` — tekstura wysokości gruntu miasta (`utworzTerenMiasta`), `doMiasta` — uniform Matrix4 scena → miasto. */
-export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta, slotow: SLOTOW = SIATKA.SLOTOW }) {
+/** `slotow` — ile bloków 64 m mieści pole (wielokrotność 64, domyślnie jak dotąd), `przejscie` — sekundy łagodnej zmiany światła bloku, `pole` — `PoleZabudowy`, `wysokosci` — tekstura wysokości gruntu miasta (`utworzTerenMiasta`), `doMiasta` — uniform Matrix4 scena → miasto. */
+export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta, slotow: SLOTOW = SIATKA.SLOTOW, przejscie: PRZEJSCIE = 0.35 }) {
   const U = SWIATLO_MIASTA_U, stan = new SwiatloMiasta(SLOTOW), WIERSZY = SLOTOW / KAFLI;
 
   // ------------------------------------------------------------------------------------------------ zasoby
@@ -348,7 +348,7 @@ export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta, slotow: SLOTOW 
       if (i >= 0) { wolnePrzejscia.push(biegna[i].p); biegna.splice(i, 1); }
       const s = biegnaS.findIndex((e) => e.blok === blok);      // pełne liczenie zawiera Słońce
       if (s >= 0) { wolneS.push(biegnaS[s].p); biegnaS.splice(s, 1); }
-      biegna.push({ blok, slot: blok.slot, p, t: 0, czas: blok.gotowy ? 0.35 : 0.001 });
+      biegna.push({ blok, slot: blok.slot, p, t: 0, czas: blok.gotowy ? PRZEJSCIE : 0.001 });
     });
     if (por) { B.zrodla.value.clearUpdateRanges(); zakres(B.zrodla, 0, por * PORCJA * 12); }
     licz(r, Q.poczatek, lista.length * PUNKTOW, lista.length);
@@ -467,7 +467,7 @@ export function utworzSwiatloMiasta({ pole, wysokosci, doMiasta, slotow: SLOTOW 
   };
 
   return {
-    U, stan, krok, odbiorcy, ziemia: ziemiaBezProbnika, partia, drogi, propy, bryla: bryla3D, kernele: Q, tekstury: { ...X, ziemia }, modele,
+    U, stan, krok, odbiorcy, ziemia: ziemiaBezProbnika, partia, drogi, propy, bryla: bryla3D, kernele: Q, bufory: B, tekstury: { ...X, ziemia }, modele,
     /** Raz na klatkę: punkt patrzenia i kierunek do Słońca w osiach miasta, jaka część okien i latarń już się świeci 0…1, barwa · moc Słońca (nocą 0). */
     ustaw(x, y, slonce, lampy, barwa, moc) { oko.x = x; oko.y = y; doSlonca.copy(slonce).normalize(); U.noc.value = lampy; U.slonce.value.set(barwa.r, barwa.g, barwa.b).multiplyScalar(moc / Math.PI); },
     wlacz(tak = !wlaczone) { wlaczone = !!tak; return wlaczone; },

@@ -30,7 +30,9 @@ async function start() {
   for (const b of [...new Set(logi.errors().map(String))].slice(0, 8)) console.log('konsola po starcie:', b.slice(0, 700));      // zły shader zgłasza się tylko tutaj
   console.log(`start ${((Date.now() - t) / 1000).toFixed(0)} s`, JSON.stringify(raport.swiat));
 }
-async function kadr(nazwa, k, pomiar) {
+let dopisek = '';      // `dopisek -bez` w sesji: ten sam kadr drugi raz pod inną nazwą
+async function kadr(nazwa0, k, pomiar) {
+  const nazwa = nazwa0 + dopisek;
   const o = await js('document.body.classList.add("bez-hud"); return window.__ustawKadr(' + JSON.stringify(k) + ')');
   o.miasto = await js(CZEKAJ_NA_MIASTO + ' return m;');
   if (pomiar) { Object.assign(o, await js('return window.__zmierzKadr(180)')); o.przebiegi = await js('return h.wnetrze.Core3D.gpuComputeMs'); }
@@ -64,7 +66,7 @@ async function plynnosc(od, do_) {
 /** Miejsce startu z F2 (np. MIASTO_PLAC): zrzut z kamery gracza i miejsce okrętu w osiach ringu. */
 async function miejsceStartu(id) {
   await js(`window.__koniecKadrow?.(); document.body.classList.remove('bez-hud'); h.ustaw({pauza:false,klawisze:[]}); if (h.przelaczniki.wartosc('podejscieC')==='${id}') h.przelaczniki.ustaw('podejscieC','BRAMA'); if (!h.przelaczniki.ustaw('podejscieC','${id}')) throw Error('nie ma startu ${id}'); await h.runFrames(40); return 1`);
-  const w = await js(`${CZEKAJ_NA_MIASTO} const p=await h.kolizje.przeswit(); return { gdzie: h.kolizje.gdzie(), przeswit: Math.round(p?.odstep ?? -1), miasto: m }`); await screenshotPng(cdp, join(out, `start-${id}.png`)); raport.starty = { ...raport.starty, [id]: w }; zapisz(); console.log('start', id, JSON.stringify(w));
+  const w = await js(`${CZEKAJ_NA_MIASTO} const p=await h.kolizje.przeswit(); return { gdzie: h.kolizje.gdzie(), przeswit: Math.round(p?.odstep ?? -1), miasto: m }`); await screenshotPng(cdp, join(out, `start-${id}${dopisek}.png`)); raport.starty = { ...raport.starty, [id]: w }; zapisz(); console.log('start', id, JSON.stringify(w));
 }
 /** Lot przed siebie od obecnego miejsca, aż okręt minie `z` [m] albo skończy się czas: najmniejszy prześwit, uderzenia i trzy zrzuty po drodze. */
 async function lot(z, sekundy) {
@@ -80,6 +82,7 @@ async function uderzenie(luk, bok, z, v, s) {
 async function polecenie(linia) {
   const [co, ...r] = linia.split(' '), reszta = r.join(' ');
   if (co === 'przeladuj') { if (reszta) dodatek = '&' + reszta; return start(); }
+  if (co === 'dopisek') { dopisek = reszta; return; }
   if (co === 'js') return console.log(JSON.stringify(await js(reszta)));
   if (co === 'start') return miejsceStartu(reszta);
   if (co === 'lot') return lot(...reszta.split(' ').map(Number));

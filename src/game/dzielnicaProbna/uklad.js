@@ -13,9 +13,9 @@ import { naTrojkaty, naWielokaty, odlKsztaltu, pas, roznica, suma, wielokat } fr
 import { gruntMiasta, KAWALEK } from '../cityPlan/grunt/gruntMiasta.js';
 import { Bufor } from '../cityPlan/grunt/bufor.js';
 import { R as RODZ } from '../cityPlan/grunt/przekroje.js';
-import { katalogDrzew } from '../cityPlan/lasy.js';
+import { indeksWpisu, katalogDrzew } from '../cityPlan/lasy.js';
 import { katalogPropow } from '../cityPlan/wypelnienia.js';
-import { SRODEK } from './miejsce.js';
+import { OBRYS, SRODEK } from './miejsce.js';
 
 export const ZIARNO = 1229;
 /** Obwodnica centrum to koło wokół placu: [środek x, y, brzeg kwartału, oś ulicy dzielnicy, krawędź jezdni obwodnicy] w osiach dzielnicy. */
@@ -65,10 +65,10 @@ const odmiany = (W) => (W.length >= 6 ? (/-(24|32|44)-/.test(W[0]) ? [W[0], W[3]
 /** Model tn-1 stojący w miejscu elementu katalogu. */
 export function modelDomu(b, typ) { const W = ELEMENTY[typ]?.[b.klocek]; if (!W) return b.klocek; const o = odmiany(W); return o[wariantBudynku(b.id, o.length)]; }
 
-/** Obrys całej dzielnicy: kwartał miasta wojskowego poszerzony na południu do ulicy przy obwodnicy. */
-export function obrysDzielnicy(kwartal) {
-  const p = kwartal.p.map(([x, y]) => [x - SRODEK[0], y - SRODEK[1]]), gora = p.filter((q) => q[1] > KOLO.y + KOLO.brzeg * .985 || q[0] < -1400), x0 = Math.min(...p.map((q) => q[0])), x1 = Math.max(...p.map((q) => q[0])), y1 = Math.max(...p.map((q) => q[1])), w = [];
-  void gora; for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; w.push([x, naKole(KOLO.os - 31, x)]); } w.push([x1, y1], [x0, y1]); return w;
+/** Obrys całej dzielnicy w jej osiach: kwartał miasta wojskowego poszerzony na południu do ulicy przy obwodnicy. */
+export function obrysDzielnicy() {
+  const x0 = OBRYS.x0 - SRODEK[0], x1 = OBRYS.x1 - SRODEK[0], y1 = OBRYS.y1 - SRODEK[1], w = [];
+  for (let i = 0; i <= 24; i++) { const x = x0 + (x1 - x0) * i / 24; w.push([x, naKole(OBRYS.kolo[1], x)]); } w.push([x1, y1], [x0, y1]); return w;
 }
 
 /** Obcina trójkąty kawałka półpłaszczyzną: zostaje `f(x, y) ≥ 0` (metry dzielnicy). Nowe wierzchołki dostają wartości pośrednie. */
@@ -85,9 +85,9 @@ function przytnij(k, f) {
 
 /**
  * Cała dzielnica: { domy: [{ id, model, typ, x, y, obrot, dl, gl, z, kappa, yF }], kawalki — grunt, propy — meble, drzewa i latarnie, uwagi, czasy }.
- * `kwartal` — kwartał miasta wojskowego, `propy` i `drzewa` — manifesty zestawów buildera, `rabata` — promień modelu rabaty [m].
+ * `propy` i `drzewa` — manifesty zestawów buildera, `rabata` — promień modelu rabaty [m].
  */
-export function ukladDzielnicy({ kwartal, propy: mPropy = null, drzewa: mDrzewa = null, rabata = 0, ziarno = ZIARNO }) {
+export function ukladDzielnicy({ propy: mPropy = null, drzewa: mDrzewa = null, rabata = 0, ziarno = ZIARNO }) {
   const T0 = performance.now(), czasy = {}, czas = (n) => { czasy[n] = Math.round(performance.now() - T0); };
   const D = miastoDzielnicy({ ziarno }), { miasto: m, strefy } = D, st = m.stan; czas('domy');
   const katalog = mPropy ? katalogPropow(mPropy) : null, gatunki = mDrzewa ? katalogDrzew(mDrzewa) : null, plasko = () => 0, domy = [], propy = [];
@@ -105,11 +105,12 @@ export function ukladDzielnicy({ kwartal, propy: mPropy = null, drzewa: mDrzewa 
   czas('strefy');
   propy.push(...latarnieUlic(st, { stanUjsc: st, ujscia: wjazdy }).filter((p) => wGranicach(p.x, p.y) > 2));
   // Zieleń na brzegu i w klinach przy skosie: wszystko w obrysie, czego nie zajęły ulice ani strefy.
-  const obrys = kwartal ? obrysDzielnicy(kwartal) : null;
-  if (obrys) {
+  const obrys = obrysDzielnicy(); {
     const drogi = st.krawedzie.map((k) => pas([[st.wezly[k.a].x, st.wezly[k.a].y], [st.wezly[k.b].x, st.wezly[k.b].y]], polSzerokosci(k.klasa) - 0.02)), reszta = roznica(wielokat(obrys), suma(...drogi), suma(...strefy.map((s) => s.strefa.ksztalt))), tr = naTrojkaty(reszta, { tol: 0.1 }), B = new Bufor(KAWALEK);
     if (tr.indeksy.length) { const v = []; B.zacznij('grunt', 0, 0).pedzel(RODZ.trawnik, null, 0); void v; for (let q = 0; q < tr.indeksy.length; q += 3) { const w = [0, 1, 2].map((i) => [tr.pozycje[2 * tr.indeksy[q + i]], tr.pozycje[2 * tr.indeksy[q + i] + 1]]); B.zacznij('grunt', (w[0][0] + w[1][0] + w[2][0]) / 3, (w[0][1] + w[1][1] + w[2][1]) / 3).pedzel(RODZ.trawnik, null, 0); B.t(...w.map(([x, y]) => B.v(x, y, 0.14, 0, 0, 1, x, y))); } kawalki.push(...B.wynik()); }
     czas('brzeg'); D.reszta = reszta;
   }
-  kawalki = scalKawalki(kawalki); czas('razem'); return { domy, kawalki, propy, obrys, stan: st, uwagi: D.uwagi, czasy, reszta: D.reszta };
+  // Drzewa dostają wysokość i rodzaj z katalogu, żeby strona nie musiała go wczytywać.
+  const drzewa = []; if (gatunki) for (const p of propy) if (p.rodzina === 'las') { const k = gatunki.wpisy[Math.max(0, indeksWpisu(gatunki, p.gatunek, p.wariant))]; drzewa.push({ x: p.x, y: p.y, z: p.z || 0, kat: p.kat || 0, wys: k.wysokosc * (p.skala || 1), ziarno: p.ziarno || 0, odcien: p.odcien || 0, gatunek: p.gatunek, bor: k.grupa === 'iglaste' }); }
+  kawalki = scalKawalki(kawalki); czas('razem'); return { domy, kawalki, drzewa, propy: propy.filter((p) => p.rodzina !== 'las'), obrys, stan: st, uwagi: D.uwagi, czasy, reszta: D.reszta };
 }
