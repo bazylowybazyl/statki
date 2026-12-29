@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { abs, bitcast, cos, float, max, sin, uint, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MAX_TROJKATOW, utworzGrupy } from '../../src/3d/odsiew/grupy.js';
-import { czytajGrupy } from '../../src/3d/odsiew/plikGrup.js';
+import { czytajGrupy, odciskModelu } from '../../src/3d/odsiew/plikGrup.js';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
 import { niezmiennaPozycja } from '../../src/3d/okretySzkielet/glebiaKadluba.js';
 import { wygnijKarta } from '../budynki-miasta/giecieKarty.js';
@@ -77,7 +77,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     if (!G) { brak.push(P.nazwa); return; }
     for (const [nazwa, daj, geo] of [['lod1', () => P.pa, P.geo], ['lod0', () => P.bliska?.pa, P.bliska?.geo], ['tuz', () => P.tuz?.pa, P.tuz?.geo]]) {
       const z = G.get(nazwa); if (!z || !geo || !daj()) continue;
-      if (z.wierzcholki !== geo.getAttribute('position').count) { uwaga(`grupy ${P.nazwa}/${nazwa}: plik do innej wersji modelu`); continue; }
+      const pol = geo.getAttribute('position'); if (z.wierzcholki !== pol.count || z.odcisk !== odciskModelu(pol.array)) { uwaga(`grupy ${P.nazwa}/${nazwa}: plik do innej wersji modelu`); continue; }
       const klucz = `${P.nazwa}|${nazwa}`; const w = slowaTn(geo), dal = z.dodatki && slowaDalekiej(z.dodatki), n = z.wierzcholki; zrodla.push({ klucz, ...z, slowa: (cel, od) => { w(cel, od); dal?.(cel, od + 16 * n); } }); partie.push({ klucz, daj, P, baza: 0, miejsc: 0, wersja: -1, n: 0 });
     }
   }));

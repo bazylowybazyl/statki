@@ -89,12 +89,12 @@ function pudla(pol, I, blad) {
 }
 
 /** Poziomy bryły dalekiej: [{ blad, pol, nor, sr }] — trójkąty po trzy własne wierzchołki, `sr` po `ile` liczb. */
-function brylaDaleka({ S }, { pol, indeks, srednia }, ile, { daleka, sklej, krok, zysk, pudla: odPudel }, od, granica) {
+function brylaDaleka({ S }, { pol, indeks, srednia }, ile, { daleka, sklej, krok, zysk, pudla: odPudel }, od, granica, poprzedni) {
   const M = new Map(), nr = new Uint32Array(pol.length / 3), W = []; for (let i = 0; i < nr.length; i++) { const k = [0, 1, 2].map((q) => Math.round(pol[3 * i + q] / sklej)).join(); let v = M.get(k); if (v === undefined) { v = W.length / 3; M.set(k, v); W.push(pol[3 * i], pol[3 * i + 1], pol[3 * i + 2]); } nr[i] = v; }
   const I = [], Z = []; for (let t = 0; t < indeks.length; t += 3) { const a = nr[indeks[t]], b = nr[indeks[t + 1]], c = nr[indeks[t + 2]]; if (a === b || b === c || a === c) continue; I.push(a, b, c); const q = normalna(pol, indeks[t], indeks[t + 1], indeks[t + 2]); Z.push({ ...q, b: Array.from({ length: ile }, (_, k) => (srednia[indeks[t] * ile + k] + srednia[indeks[t + 1] * ile + k] + srednia[indeks[t + 2] * ile + k]) / 3) }); }
   const P0 = Float32Array.from(W), I0 = Uint32Array.from(I), wy = [], traf = promienie(P0, I0);
   // Średnia strony (dach, spód, ściany) dla trójkąta, w który nie trafił żaden promień.
-  const strony = new Float64Array(3 * (ile + 1)); for (const z of Z) { const o = (z.n[2] > 0.6 ? 0 : z.n[2] < -0.6 ? 1 : 2) * (ile + 1); for (let k = 0; k < ile; k++) strony[o + k] += z.b[k] * z.pole; strony[o + ile] += z.pole; } let ostatni = Infinity;
+  const strony = new Float64Array(3 * (ile + 1)); for (const z of Z) { const o = (z.n[2] > 0.6 ? 0 : z.n[2] < -0.6 ? 1 : 2) * (ile + 1); for (let k = 0; k < ile; k++) strony[o + k] += z.b[k] * z.pole; strony[o + ile] += z.pole; } let ostatni = poprzedni;
   for (let e = Math.max(daleka, od * krok); e < granica; e *= krok) {
     let P = P0, [J] = S.simplify(I0, P0, 3, 0, e, ['ErrorAbsolute', 'Prune']); if (e >= odPudel) { const q = pudla(P0, I0, e); if (q.J.length && q.J.length < J.length * 0.8) { P = q.P; J = q.J; } }
     const n = J.length / 3; if (!n) break; if (n > ostatni * zysk) continue; ostatni = n;
@@ -132,12 +132,13 @@ export function drabinaModelu(mo, { pol, nor, indeks, stale = null, ruchome = nu
   const C0 = [Uint32Array.from(zwykle), Uint32Array.from(cienkie)], uprosc = (I, e) => (I.length ? mo.S.simplifyWithAttributes(I, pol, 3, nor, 3, [wagaNormalnej, wagaNormalnej, wagaNormalnej], stale, 0, e, ['ErrorAbsolute', 'Permissive', 'Prune'])[0] : I);
   for (let e = Math.max(pierwszy, od * krok); e < Math.min(do_, srednia ? daleka : 60) && trojkatow(poziomy.at(-1).I) > TROJKATY; e *= krok) {
     const [x, y] = [uprosc(C0[0], e), uprosc(C0[1], e * ulga)], I = new Uint32Array(x.length + y.length); I.set(x); I.set(y, x.length);
+    if (zwykle.length && !x.length) break;      // same listwy bez ściany
     if (I.length && I.length < poziomy.at(-1).I.length * zysk) poziomy.push({ blad: e, I });
   }
   // Bryła daleka: jej wierzchołki idą za wierzchołkami modelu.
   let pelne = pol, dodatki = null;
   if (srednia && do_ > daleka) {
-    const B = brylaDaleka(mo, { pol, indeks: I0, srednia }, srednich, { ...DRABINA, ...N }, od, Math.min(do_, 60)), ile = B.reduce((s, b) => s + b.pol.length, 0);
+    const B = brylaDaleka(mo, { pol, indeks: I0, srednia }, srednich, { ...DRABINA, ...N }, od, Math.min(do_, 60), trojkatow(poziomy.at(-1).I)), ile = B.reduce((s, b) => s + b.pol.length, 0);
     pelne = new Float32Array(pol.length + ile); pelne.set(pol); dodatki = { opis: opisDalekiej, pol: new Float32Array(ile), nor: new Float32Array(ile), sr: new Float32Array(ile / 3 * srednich) };
     let o = 0; for (const b of B) { pelne.set(b.pol, pol.length + o); dodatki.pol.set(b.pol, o); dodatki.nor.set(b.nor, o); dodatki.sr.set(b.sr, o / 3 * srednich); if (b.pol.length / 9 < trojkatow(poziomy.at(-1).I) * zysk) poziomy.push({ blad: b.blad, I: Uint32Array.from({ length: b.pol.length / 3 }, (_, i) => (pol.length + o) / 3 + i) }); o += b.pol.length; }
   }

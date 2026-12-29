@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
-import { czytajGrupy, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
+import { czytajGrupy, odciskModelu, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 import { BLOK, KLASY, utworzGrupy, zlozPule } from '../src/3d/odsiew/grupy.js';
 import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
 import { materialTn } from '../dema/budowa-miasta/materialTn.js';
@@ -79,6 +79,7 @@ const naSwiat = (d, p) => { const [x, y] = d.kappa ? wygnijPunkt(p[0], p[1], d.k
 
 test('druga pula dostaje własny materiał, a nie ten z buforami pierwszej', () => {
   const U = { uNoc: uniform(0), uZasilanie: uniform(1) }, a = materialTn(U, { zrodlo: zrodloTn(W) }), b = materialTn(U, { zrodlo: zrodloTn(W) }), c = materialTn(U, { zrodlo: zrodloTn(WS) });
+  a.dispose(); assert.notEqual(materialTn(U, { zrodlo: zrodloTn(W) }), a);
   assert.notEqual(a, b); assert.notEqual(a, c); assert.equal(materialTn(U), materialTn(U), 'zwykły materiał dalej jest jeden');
 });
 
@@ -125,4 +126,22 @@ test('początek grupy dalej niż 2^24 trójkątów zostaje dokładny', () => {
   const g = (od, n) => [0, 0, 0, 1, 0, 0, 1, 1, 0, 1e9, od, n], maly = { klucz: 'm', wierzcholki: 3, grupy: Float32Array.from([...g(0, 5), ...g(5, 128 + 256)]), indeks: new Uint32Array(3 * 133), slowa() {} };
   const T = zlozPule([wielki, maly], 1), czytaj = (i) => { const w = T.grupy[12 * i + 11]; return { od: T.grupy[12 * i + 10] + Math.floor(w / 512) * 2 ** 20, ile: w & 255, ruch: (w >> 8) & 1 }; };
   assert.deepEqual([czytaj(0), czytaj(1)], [{ od: ile, ile: 5, ruch: 0 }, { od: ile + 5, ile: 128, ruch: 1 }]);
+});
+
+test('część ruchoma zostaje na liście, gdy jej kula ze spoczynku jest poza kadrem', () => {
+  const n = M.pol.length / 3, ruchome = new Uint8Array(n); for (let i = 0; i < n; i++) ruchome[i] = M.pol[3 * i + 2] > 27 ? 1 : 0;      // drobiazg na dachu
+  const R = drabinaModelu({ S, C }, { ...M, ruchome }), [p] = czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: n, ...R }], E).buffer, DE), h = utworzGrupy({ nazwa: 'ruch', zrodla: [{ klucz: 'a', ...p, slowa() {} }], bryla: BRYLA_TN, maxMiejsc: 1 }), V = h.widok('oko');
+  h.rekordy.array.set([0, 0, 1, 0, 0.5, 0, 1, 0, 0, -9, 0, 3]); h.stoi.array.set([0, 0]); h.ustawIle(1);
+  const kam = new THREE.PerspectiveCamera(45, 1.6, 0.5, 9000); kam.up.set(0, 0, 1); kam.coordinateSystem = THREE.WebGPUCoordinateSystem; kam.position.set(0, -100, 10); kam.lookAt(0, -900, 10); kam.updateProjectionMatrix(); kam.updateMatrixWorld(); V.kamera(kam, 1440);
+  const oczekiwane = R.grupy.filter((q) => q.ruch).reduce((s, q) => s + q.ile, 0); assert.ok(oczekiwane > 100); assert.equal(policz(V).reduce((s, [, ile]) => s + ile, 0), oczekiwane, 'dom za plecami: same części ruchome');
+});
+
+test('uproszczenie nie zostawia samych listew, a plik pozna inny model', () => {
+  // Ściany z drobnych kostek znikają przy małym błędzie, listwa ma mniejszy: bez ściany nie może zostać sama.
+  const pol = [], nor = [], indeks = [], delikatne = []; const dodaj = (g, d) => { const o = pol.length / 3; pol.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (const i of g.index.array) indeks.push(o + i); for (let i = 0; i < g.attributes.position.count; i++) delikatne.push(d); };
+  for (let i = 0; i < 60; i++) dodaj(new THREE.BoxGeometry(0.3, 0.3, 0.3).translate(i, 0, 1), 0); for (let i = 0; i < 4; i++) dodaj(new THREE.BoxGeometry(60, 2, 2).translate(30, 0, 3 + 4 * i), 1);
+  const m = { pol: Float32Array.from(pol), nor: Float32Array.from(nor), indeks: Uint32Array.from(indeks), delikatne: Uint8Array.from(delikatne) }, d = drabinaModelu({ S, C }, m);
+  for (const q of d.poziomy) assert.ok(d.grupy.some((g) => g.blad === q.blad && Array.from({ length: 3 * g.ile }, (_, i) => d.indeks[3 * g.od + i]).some((v) => !m.delikatne[v])), `poziom ${q.blad}: same listwy`);
+  const a = odciskModelu(M.pol), inny = M.pol.slice(); inny.copyWithin(0, 3, 6); assert.equal(a, odciskModelu(M.pol.slice())); assert.notEqual(a, odciskModelu(inny));
+  assert.equal(czytajGrupy(zapiszGrupy([{ nazwa: 'x', wierzcholki: 1, odcisk: a, ...D }], E).buffer, DE)[0].odcisk, a);
 });

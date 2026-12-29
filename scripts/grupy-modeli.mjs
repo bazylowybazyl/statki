@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { MeshoptClusterizer as C, MeshoptEncoder as E, MeshoptSimplifier as S } from 'meshoptimizer';
 import { drabinaModelu } from '../src/3d/odsiew/drabinaModelu.js';
-import { zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
+import { odciskModelu, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 if (isMainThread) {
@@ -36,7 +36,7 @@ if (isMainThread) {
     try {
       const zrodla = await P.wczytaj(m), wy = []; let zrodlo = 0, drabina = 0, grup = 0; const opis = [];
       for (const z of zrodla) {
-        const d = drabinaModelu({ S, C }, z, { od: z.od, do_: z.do_ }); wy.push({ nazwa: z.nazwa, wierzcholki: z.pol.length / 3, ...d });
+        const d = drabinaModelu({ S, C }, z, { od: z.od, do_: z.do_ }); wy.push({ nazwa: z.nazwa, wierzcholki: z.pol.length / 3, odcisk: odciskModelu(z.pol), ...d });
         zrodlo += z.indeks.length / 3; drabina += d.indeks.length / 3; grup += d.grupy.length; opis.push(`${z.nazwa}: ${d.poziomy.map((q) => `${q.blad.toFixed(2)}→${q.trojkaty}`).join(' ')}`);
       }
       const plik = zapiszGrupy(wy, E); parentPort.postMessage({ nazwa: m.nazwa, plik, zrodlo, drabina, grup, opis: opis.join(' | ') }, [plik.buffer]);

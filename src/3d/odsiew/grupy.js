@@ -23,6 +23,8 @@ const MAX_BLOKOW = 65535, BITY_OD = 25;
 export const MAX_TROJKATOW = 2 ** BITY_OD - 1;
 // AGENT: grupy leżą we float32, a ten liczy dokładnie tylko do 2^24. Początek grupy jest więc w dwóch częściach: niska w słowie 10, wysoka w słowie 11 nad liczbą trójkątów (8 bitów) i znakiem ruchu (bit 8).
 const OD_NISKO = 2 ** 20;
+/** Zapas stożka normalnych na lekkie gięcie: ściana wygięta mniej, niż wynosi próg `bezStozka`, ma normalne rozchylone o tyle bardziej. */
+const LUZ_STOZKA = 0.015;
 const zm = (typ, w) => { const z = typ(0).toVar(); z.assign(w); return z; };
 const suma = (k, i) => KLASY.slice(0, k).reduce((s, q) => s + q[i], 0);
 
@@ -40,15 +42,15 @@ export function zlozPule(zrodla, wektory) {
   for (const z of zrodla) {
     const n = z.grupy.length / LICZB_GRUPY, wg = new Map(), blok0 = bloki.length;
     for (let i = 0; i < n; i++) { const o = i * LICZB_GRUPY, k = z.grupy[o + 8] + '|' + z.grupy[o + 9]; (wg.get(k) ?? wg.set(k, []).get(k)).push(o); }
-    for (const l of wg.values()) for (let i = 0; i < l.length; i += BLOK) { const c = l.slice(i, i + BLOK); bloki.push({ z, c, kula: obejmij(c.map((o) => kulaGrupy(z.grupy, o))), blad: z.grupy[c[0] + 8], rodzic: z.grupy[c[0] + 9], nv, nt }); }
-    opis.set(z.klucz, { nr: opis.size, blok0, blokow: bloki.length - blok0, kula: obejmij(bloki.slice(blok0).map((b) => b.kula)), nv, nt });
+    for (const l of wg.values()) for (let i = 0; i < l.length; i += BLOK) { const c = l.slice(i, i + BLOK); bloki.push({ z, c, kula: obejmij(c.map((o) => kulaGrupy(z.grupy, o))), blad: z.grupy[c[0] + 8], rodzic: z.grupy[c[0] + 9], ruch: c.some((o) => z.grupy[o + 11] > 255), nv, nt }); }
+    opis.set(z.klucz, { nr: opis.size, blok0, blokow: bloki.length - blok0, ruch: bloki.slice(blok0).some((b) => b.ruch), kula: obejmij(bloki.slice(blok0).map((b) => b.kula)), nv, nt });
     nv += z.wierzcholki + (z.dodatki?.ile ?? 0); nt += z.indeks.length / 3;
   }
   if (nt > MAX_TROJKATOW) throw new Error(`pula grup: ${nt} trójkątów, limit ${MAX_TROJKATOW}`);
   const slowa = new Uint32Array(nv * SLOW), indeks = new Uint32Array(nt * 3), grupy = new Float32Array(bloki.length * BLOK * 12), tab = new Float32Array(bloki.length * 8), zr = new Float32Array(Math.max(1, zrodla.length) * 8);
-  for (const z of zrodla) { const q = opis.get(z.klucz); z.slowa(slowa, q.nv * SLOW); for (let i = 0, o = q.nt * 3; i < z.indeks.length; i++) indeks[o + i] = z.indeks[i] + q.nv; zr.set([...q.kula, q.blok0, q.blokow, 0, 0], q.nr * 8); }
+  for (const z of zrodla) { const q = opis.get(z.klucz); z.slowa(slowa, q.nv * SLOW); for (let i = 0, o = q.nt * 3; i < z.indeks.length; i++) indeks[o + i] = z.indeks[i] + q.nv; zr.set([...q.kula, q.blok0, q.blokow, +q.ruch, 0], q.nr * 8); }
   bloki.forEach((b, n) => {
-    tab.set([...b.kula, b.blad, b.rodzic, b.c.length, 0], n * 8);
+    tab.set([...b.kula, b.blad, b.rodzic, b.c.length, +b.ruch], n * 8);
     b.c.forEach((o, i) => { const c = (n * BLOK + i) * 12; for (let k = 0; k < 10; k++) grupy[c + k] = b.z.grupy[o + k]; const od = b.z.grupy[o + 10] + b.nt; grupy[c + 10] = od % OD_NISKO; grupy[c + 11] = b.z.grupy[o + 11] + 512 * Math.floor(od / OD_NISKO); });
   });
   return { slowa, indeks, grupy, bloki: tab, zrodla: zr, opis, wierzcholkow: nv, trojkatow: nt, ileBlokow: bloki.length };
@@ -79,13 +81,14 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
     const wybierzBloki = Fn(() => {
       If(instanceIndex.greaterThanEqual(U.ile), () => { Return(); });
       const s = zm(uvec2, cz(bStoi, 'uvec2').element(instanceIndex)), Z = cz(bZrodla, 'vec4'), z0 = zm(vec4, Z.element(s.y.mul(uint(2)))), z1 = zm(vec4, Z.element(s.y.mul(uint(2)).add(uint(1)))), rek = rekordy(s.x), K = bryla.kula(rek, z0.xyz, z0.w);
-      If(wKadrze(K.p, K.r), () => {
+      // Część ruchoma może wyjść poza kulę policzoną w spoczynku, więc jej źródła i bloku nie wolno odrzucić po kadrze.
+      If(wKadrze(K.p, K.r).or(z1.z.greaterThan(0.5)), () => {
         const t = zm(float, U.stale.add(U.naMetr.mul(max(U.blisko, length(K.p.sub(U.oko)).sub(K.r))))), B = cz(bBloki, 'vec4'), lista = zap(bLista, 'uvec4');
         Loop({ start: uint(0), end: uint(z1.y), type: 'uint', condition: '<' }, ({ i }) => {
           const nr = zm(uint, uint(z1.x).add(i)), b1 = zm(vec4, B.element(nr.mul(uint(2)).add(uint(1))));
           If(b1.x.lessThanEqual(t).and(b1.y.greaterThan(t)), () => {
             const b0 = zm(vec4, B.element(nr.mul(uint(2)))), k = bryla.kula(rek, b0.xyz, b0.w);
-            If(wKadrze(k.p, k.r), () => { const m = zm(uint, atomicAdd(licznikB.element(uint(0)), uint(1))); If(m.lessThan(uint(MAX_BLOKOW)), () => { lista.element(m).assign(uvec4(nr, s.x, bitcast(t, 'uint'), uint(0))); }); });
+            If(wKadrze(k.p, k.r).or(b1.w.greaterThan(0.5)), () => { const m = zm(uint, atomicAdd(licznikB.element(uint(0)), uint(1))); If(m.lessThan(uint(MAX_BLOKOW)), () => { lista.element(m).assign(uvec4(nr, s.x, bitcast(t, 'uint'), uint(0))); }); });
           });
         });
       });
@@ -103,7 +106,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
         If(ruch.lessThan(0.5), () => {
           const g0 = zm(vec4, G.element(g)), g1 = zm(vec4, G.element(g.add(uint(1)))), k = bryla.kula(rek, g0.xyz, g0.w), d = zm(vec3, U.stale.greaterThan(0).select(U.oko, k.p.sub(U.oko)).mul(tylne ? -1 : 1));
           If(wKadrze(k.p, k.r).not(), () => { widac.assign(0); }).ElseIf(g1.w.lessThan(0.999).and(bryla.bezStozka(rek, g0.w).not()), () => {
-            If(dot(d, bryla.os(rek, g1.xyz, g0.xyz)).greaterThanEqual(g1.w.mul(length(d)).add(U.stale.greaterThan(0).select(float(0), k.r))), () => { widac.assign(0); });
+            If(dot(d, bryla.os(rek, g1.xyz, g0.xyz)).greaterThanEqual(g1.w.add(LUZ_STOZKA).mul(length(d)).add(U.stale.greaterThan(0).select(float(0), k.r))), () => { widac.assign(0); });
           });
         });
         If(widac.greaterThan(0.5), () => {

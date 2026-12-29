@@ -780,6 +780,8 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
   m.setupLightingModel = modelSwiatlaTn;
   m.outputNode = sufitWyjsciaTn(swiatlaTn);
   _cache.set(klucz, m);
+  // Materiał puli trzyma jej tablice (setki MB), więc po zwolnieniu puli nie może zostać w pamięci.
+  if (zrodlo) m.addEventListener('dispose', () => _cache.delete(klucz));
   return m;
 }
 
