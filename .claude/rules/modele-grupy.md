@@ -52,11 +52,14 @@ Każde miasto miało własną przetwarzarkę modeli i własny wybór szczegółu
 - BUFOR RAZ NA SHADER. Każde `storage(…)` to osobne wiązanie, a karta ma ich osiem na etap.
 - PIERWSZA KOMPILUJE KAMERA PERSPEKTYWY. three pamięta shader bez względu na rodzaj kamery, a kierunek patrzenia dla kamery równoległej jest stały. Gdy pierwsza jest kamera z góry, szyby w 3D odbijają źle (tak było w dawnym rysowaniu).
 - SAMA GŁĘBIA NAJPIERW: przebieg głębi z tej samej puli (`niezmiennaPozycja`, `renderOrder` −1000) skraca klatkę w każdym kadrze, bo drogi materiał liczy się raz na piksel. Przy dawnym rysowaniu nic nie dawał.
+- MIASTO W PRZESUNIĘTEJ GRUPIE (planeta, ląd ringu): kule grup są w układzie miasta, więc `widok.kamera(kam, wys, miejsce)` dostaje `matrixWorld` tej grupy, także dla Słońca. Wybór woła ten, kto rysuje, już po ustawieniu miasta, kamery i światła na tę klatkę
+  (`G.przedRysunkiem` w `naPlanecie.js`). Bez tego wołania domy znikają, bo lista jest pusta.
 - THREE r188: `kernel.count` jako tablica grup i `setCount` działają tylko z `src/3d/three/zgodnosc.js`; bez niego kernel nie liczy nic i nie zgłasza błędu.
 - PUSTA SIATKA TEŻ KOSZTUJE ok. 20 µs procesora na klatkę. Po przejściu na pulę dawne siatki idą na warstwę, na którą nie patrzy żadna kamera.
 
 ## Sprawdzanie
 
 - `node --test tests/grupyModeli.test.mjs`.
+- W GRZE: panel „Wygląd”, „Rysowanie domów: nowe / dawne” (poligon `dema/budowa-miasta.html?start=dawny` ma obok „Wczytaj ogromne miasto”; bez parametru strona startuje na planecie). Przełącznik tymczasowy, czeka na ocenę użytkownika.
 - OGROMNE MIASTO do prób: `node scripts/miasto-probne.mjs --bok 48` (22 tys. domów, 7,5 × 7,5 km, plik w `.tmp/miasto-grupy/`). Mała dzielnica nie pokazuje kłopotu: w niej trójkąty są tanie.
 - KARTA: `node scripts/webgpu/miasto-grupy.mjs` porównuje stare i nowe rysowanie w pięciu kadrach, także z cieniem odświeżanym co klatkę („pelny cień”, „grupy cień”), jak w ruchu. Sam procent różnicy nie wystarcza: powiększ pary zrzutów i porównaj dom po domu. Tak wyszły znikające lampki, grube listwy i brakujące zadaszenia.

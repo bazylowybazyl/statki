@@ -21,35 +21,44 @@ W dzielnicy na 389 domów same wierzchołki to 0,14–0,6 ms i wychodziło, że 
 - Z bliska połowa kosztu to drobne trójkąty, które karta cieniuje po cztery piksele naraz. Dlatego daleki model oszczędza więcej, niż wynika z samych wierzchołków.
 - Wniosek z kodu, nie z osobnego pomiaru: procesor traci czas na puste siatki. Ok. tysiąca siatek domów (model × poziom, szyby, para) three przelicza w każdym passie, także te bez egzemplarzy.
 
-## Nowe rysowanie: pomiar 2026-12-29 (przebieg `biura2`, białe biurowce Terra Novy, 20 303 domy, karta wolna)
+## Nowe rysowanie: pomiar końcowy 2026-12-29
 
-Czas karty razem z kernelami wyboru, ms. „W ruchu” = mapa cienia odświeżana co klatkę.
+20303 domów, 2560 × 1440, czas karty razem z kernelami wyboru, ms (10% najkrótszych klatek, bo karta bywa dzielona z grą użytkownika). „W ruchu” = mapa cienia odświeżana co klatkę.
+„Różnica” to udział pikseli, które w nowym rysowaniu różnią się o ponad 8 z 255; „szum” to samo stare rysowanie zrobione dwa razy.
 
-| Kadr | Dawne | Nowe | Dawne w ruchu | Nowe w ruchu |
-|---|---|---|---|---|
-| ulica | 7,4 | 5,1 | 10,2 | 5,5 |
-| blisko | 6,8 | 5,4 | 9,0 | 5,5 |
-| dzielnica | 6,8 | 5,2 | 8,7 | 5,8 |
-| miasto | 11,5 | 5,4 | 17,8 | 6,4 |
-| panorama | 18,6 | 5,8 | 26,1 | 7,1 |
+| Kadr | Dawne | Nowe | Dawne w ruchu | Nowe w ruchu | Nowe bez przebiegu głębi | Różnica | Szum | Tło bez domów |
+|---|---|---|---|---|---|---|---|---|
+| ulica | 6,3 | 4,2 | 7,5 | 4,5 | 5,6 | 1,6% | 2,1% | 1,8 |
+| blisko | 5,6 | 3,9 | 6,5 | 4,2 | 5,3 | 1,9% | 0,0% | 1,9 |
+| dzielnica | 6,3 | 4,9 | 7,0 | 5,3 | 5,7 | 3,7% | 0,0% | 2,1 |
+| miasto | 10,8 | 8,6 | 13,9 | 10,0 | 9,6 | 3,1% | 0,0% | 3,1 |
+| panorama | 17,5 | 11,7 | 21,8 | 13,8 | 13,6 | 7,7% | 0,0% | 3,9 |
 
-- OBRAZ NIE BYŁ WTEDY JESZCZE TAKI SAM (niżej), więc to nie są liczby końcowe. Tło bez domów kosztuje w tych kadrach 2,0–4,2 ms.
-- Przebieg `biura` (przed poprawką puli) od drugiego kadru rysował bez większości domów, a `biura3` szedł przy karcie zajętej przez Blendera. Ich czasów nie używać.
+- Co zostało z różnicy: krawędzie drobnych okien, listwy cieńsze niż piksel i najdalszy pas domów na horyzoncie, gdzie dom ma kilka pikseli.
+- Pomiar idzie na three r188 z poprawkami zgodności z folderu głównego (`src/3d/three/zgodnosc.js`). Na r183 karta wybierała te same grupy i obraz różnił się tak samo; dawne rysowanie w ruchu było tam wolniejsze (miasto 18,2 ms, panorama 26,9 ms).
+- Zysk jest mniejszy niż w pierwszych pomiarach (panorama 18,6 → 5,8 ms), bo tamte liczby były z obrazem, który gubił listwy, lampki i zadaszenia. Równy obraz kosztuje dokładniejsze poziomy.
+- Pomiary pośrednie z tego samego dnia (`dzien`…`dzien4`, `koniec` na r183) dotyczą wersji przed poprawkami.
 
-## Stan przy przerwaniu pracy (2026-12-29 ok. 00:45), od czego zacząć
+## Co było źle i jak wyszło
 
-Gałąź `proba/grupy-miasta` (kopia `statki/focused-pare-655405`). Stoi na migawce cudzej niezapisanej pracy (`7eb3bff3f`): NIE scalać całej, tylko moje commity po niej. Do `main` nic nie weszło.
+1. INNY ODCIEŃ SZYB był błędem DAWNEGO rysowania. Shader kompilowała najpierw kamera z góry, a three pamięta go bez względu na rodzaj kamery, więc kierunek patrzenia był w nim stały. Teraz pierwsza kompiluje kamera 3D i oba rysowania liczą odbicia tak samo.
+2. LISTWY I LAMPKI ginęły przy upraszczaniu. Dopuszczalny błąd to teraz pół piksela, a drobne części mają limit 20 razy ostrzejszy (`DRABINA.delikatne` 0,05).
+   To nie wystarczyło: na ścianach wygiętych po łuku lampki dalej znikały, a listwy grubiały. Uproszczenie liczyło błąd na prostym modelu, a prawie każdy dom w mieście (19,7 z 20,3 tys.) stoi na łuku, do 14 m wybrzuszenia. Ściana traciła podziały za darmo i po wygięciu szła cięciwą.
+   Teraz błąd liczy się na modelu wygiętym najmocniej, jak bywa (`miara`), a przetwarzarka sprawdza promieniami, czy drobnych części widać tyle samo. Na ok. 70 modelach `lod0` stara metoda psuła 22 (złoto 28% widoku zamiast 4%), nowa odbiega na 1, i to lekko.
+   Trzecia strata: zadaszenia z blachy bez grubości znikały całe (36 m² → 0 przy błędzie 8 cm), bo dla upraszczacza mają objętość zero. Kawałek szerszy niż półtora piksela zostaje teraz nietknięty, gdy traci ponad 30% pola z którejś strony. Koszt: 4–8% trójkątów na ostatnich poziomach.
+3. PRÓG BRYŁY DALEKIEJ 1,6 / 2,7 m. Próba z 0,9 / 1,5 m oszczędzała ok. 1 ms w kadrze miasta, ale różnica obrazu rosła z 3,7 do 8,4%, a w panoramie z 8,7 do 19,6%.
+4. SAMA GŁĘBIA z puli przed rysunkiem skraca klatkę w każdym kadrze (kolumna „bez przebiegu głębi”).
+5. LISTA CIENIA dochodziła w panoramie do 200 tys. grup na 262 tys. miejsc. Cień ma teraz błąd do całego piksela mapy, a lista dwa razy więcej miejsc.
+6. PRZEGLĄD KODU (Astra 6.3) i sprawdzenie uwag: adres trójkąta we float32 mylił się od 16,7 mln trójkątów w puli, część ruchoma znikała na brzegu kadru, plik grup pasował do innej wersji modelu o tej samej liczbie wierzchołków, materiał starej puli zostawał w pamięci. Poprawione, z testami.
 
-Działa: przetwarzarka, pula, cień z puli, przełącznik „Rysowanie domów” w panelu „Wygląd”, testy `grupyModeli` (7).
+## Stan i co dalej
 
-Do zrobienia, po kolei:
-1. SZYBY MAJĄ INNY ODCIEŃ NIŻ W DAWNYM RYSOWANIU. Zmierzone (`grupy-proby/ab3.mjs`, dane materiału wypisane na obraz): rola, rekord, normalna, par, uv, miejsce, barwa i szorstkość są identyczne, różni się tylko `emisja` (odbicie i światło szyb), 9,7% pikseli.
-   Sprawdzone i wykluczone: kod piksela jest ten sam, obrót mapy otoczenia nic nie zmienia, kolejność kroków w wierzchołku jest ta sama. Następny krok: tak samo wypisać na obraz `v`, `r`, `fresnel`, `gladkie`, `dawne`, `odbicie` i pokój za szybą.
-   Trop bez dowodu: węzeł użyty pierwszy raz w `If` (pułapka z reguły `modele-grupy`), bo w tym `Fn` jest ich kilka.
-2. CIENKIE ZŁOTE LISTWY giną przy progu 1 px. Zejść do 0,5 px (`prog` w `utworzGrupyTn`) i zmierzyć.
-3. BRYŁA DALEKA zaczyna się za wcześnie: `DRABINA.daleka` 1,16 → 1,6 i `pudla` 1,9 → 2,7. Sklepy: barwa szyb zależna od rodzaju okna (biurowe są brązowe), ekrany i neony w barwach reklam, a witryna nie jest oknem. Po zmianie przeliczyć modele.
-4. SAMA GŁĘBIA Z PULI przed rysunkiem: gotowa zmiana `grupy-proby/glebia.py`, nie wgrana i nie zmierzona.
-5. Powtórzyć `miasto-grupy.mjs` przy wolnej karcie (`nvidia-smi`), potem ocena użytkownika na przełączniku i dopiero wtedy następne miasto (ring).
+Gałąź `proba/grupy-miasta` (kopia `statki/focused-pare-655405`). Stoi na migawce cudzej niezapisanej pracy (`7eb3bff3f`): NIE scalać całej. Cudzy jest też commit „CUDZA praca, NIE scalać: poprawki zgodności z three r188”. Do `main` nic nie weszło.
+
+1. Ocena użytkownika: `dema/budowa-miasta.html?start=dawny`, panel „Wygląd”: „Wczytaj ogromne miasto”, potem „Rysowanie domów: nowe / dawne”. Przełącznik działa też w mieście na planecie (start bez parametru).
+   Pula zbiera modele, które stoją w chwili włączenia. Dom nowego rodzaju postawiony później rysuje się po staremu, aż przełącznik włączy się jeszcze raz.
+2. Potem przeniesienie moich commitów na aktualny `main` i następne miasto. Miasto wojskowe ringu ma już kawałki po 64 trójkąty z listą na karcie, brakuje mu tylko wyboru poziomu na karcie.
+3. Pomysły na później: dokładanie modelu do puli bez budowania jej od nowa, odrzucanie domów zasłoniętych przez inne, mniejszy wierzchołek (dziś 64 bajty).
 
 Pliki poza gitem do odtworzenia: modele `dema/budynki-miasta/{lz,ccg,tn,tn2,modele,drzewa-liscie,cytadela}` (skopiować z folderu głównego), `node scripts/grupy-modeli.mjs --profil tn` (75 s),
 `node scripts/miasto-probne.mjs --bok 48 --out .tmp/miasto-grupy/ogromne-tn.json` (30 s).
