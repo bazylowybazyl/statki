@@ -89,6 +89,8 @@ export function tlumacz(wgsl) {
     if (t === 'true' || t === 'false') return { r: 'b', s: [t] };
     if (zn[p] !== '(') {
       if (zmienne[t]) return { r: zmienne[t].r, s: zmienne[t].n === 1 ? [t] : Array.from({ length: zmienne[t].n }, (_, i) => `${t}_${i}`) };
+      if (t === 'workgroupId') return { r: 'u', s: ['wgr', '0', '0'] };
+      if (t === 'invocationLocalIndex') return { r: 'u', s: ['wgr1'] };
       if (t === 'instanceIndex' || petle.has(t)) return { r: t === 'instanceIndex' ? 'u' : petle[t], s: [t] };
       if (grupy.has(t)) { oczekuj('.'); const n = zn[p++], f = pola[n]; if (f.n === 16) return { r: 'f', s: [], mat: `O.uniformy.${n}` }; return { r: f.r, s: f.n === 1 ? [`O.uniformy.${n}`] : [...'xyzw'].slice(0, f.n).map((c) => `O.uniformy.${n}.${c}`) }; }
       if (bufory[t]) {
@@ -150,7 +152,7 @@ export function tlumacz(wgsl) {
     }
     return `{ ${zStalymi(() => {
       if (zn[p] === 'textureStore') { const e = wyrazenie(); oczekuj(';'); return e.s[0] + ';'; }
-      if (/^atomic(Add|Store)$/.test(zn[p])) { const o = zn[p++]; oczekuj('('); oczekuj('&'); const c = podstawowe().s[0]; oczekuj(','); const e = wyrazenie().s[0]; oczekuj(')'); oczekuj(';'); return `${c} ${o === 'atomicAdd' ? '+=' : '='} ${e};`; }
+      if (/^atomic(Add|Store|Min)$/.test(zn[p])) { const o = zn[p++]; oczekuj('('); oczekuj('&'); const c = podstawowe().s[0]; oczekuj(','); const e = wyrazenie().s[0]; oczekuj(')'); oczekuj(';'); return o === 'atomicMin' ? `${c} = Math.min(${c}, ${e});` : `${c} ${o === 'atomicAdd' ? '+=' : '='} ${e};`; }
       if (bufory[zn[p]] && zn[p + 1] === '.') {   // zapis do bufora storage
         const c = wyrazenie(); oczekuj('='); const e = wyrazenie(); oczekuj(';');
         return c.s.map((k, i) => `${k} = ${skl(e, i)};`).join(' ');
@@ -171,8 +173,8 @@ export function tlumacz(wgsl) {
     ...Object.entries(zmienne).flatMap(([n, t]) => (t.n === 1 ? [n] : Array.from({ length: t.n }, (_, i) => `${n}_${i}`)).map((x) => `let ${x} = ${t.r === 'b' ? 'false' : '0'};`)),
     ...Object.keys(bufory).map((n) => `const B_${n} = O.bufory.${n};`), ...[...uzyte].map((n) => `const X_${n} = O.tekstury.${n};`)
   ].join('\n');
-  const f = new Function('instanceIndex', 'O', 'F', naglowek + '\n' + kod);
-  return (i, srodowisko) => f(i, srodowisko, FUNKCJE);
+  const f = new Function('instanceIndex', 'O', 'F', 'wgr', 'wgr1', naglowek + '\n' + kod);
+  return (i, srodowisko, grupa = 0, wGrupie = 0) => f(i, srodowisko, FUNKCJE, grupa, wGrupie);
 }
 
 /** Kod i dane kernela z renderera (na atrapie karty też): wołać po `renderer.compute(kernel)`, które przelicza uniformy. */

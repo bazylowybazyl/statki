@@ -126,7 +126,7 @@ export async function utworzGrupyTn({ budynki, U, slonce, prog = 0.5, uwaga = ()
     klatka(renderer, kam, wierszy, zCieniem = true) {
       if (!wlaczone) return; const t0 = performance.now(); zbierz(); kam.updateMatrixWorld(); const miejsce = osobno ? budynki.grupa.matrixWorld : null; if (miejsce) budynki.grupa.updateWorldMatrix(true, false); oko.kamera(kam, wierszy, miejsce);
       const K = zCieniem ? slonce.shadow.camera : null; if (K) { slonce.updateMatrixWorld(); slonce.target.updateMatrixWorld(); slonce.shadow.updateMatrices(slonce); cien.kamera(K, slonce.shadow.mapSize.height, miejsce); }
-      stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele);
+      stan.zapisyMs = performance.now() - t0; renderer.compute(K ? wszystko : oko.kernele); g.oddajKopie(renderer);
     }
   };
 }

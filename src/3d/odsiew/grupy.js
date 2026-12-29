@@ -12,6 +12,7 @@ import {
   Fn, If, Loop, Return, atomicAdd, atomicMin, atomicStore, bitcast, dot, float, instanceIndex, invocationLocalIndex, length, max, min, storage, uint, uniform, uniformArray, uvec2, uvec4, vec3, vec4,
   vertexIndex, workgroupId
 } from 'three/tsl';
+import { oddajKopieCpu } from '../tsl/kopiaCpu.js';
 import { LICZB_GRUPY } from './plikGrup.js';
 
 /** Grup w bloku: blok to jedna grupa robocza drugiego kernela. */
@@ -60,6 +61,7 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
   const T = zlozPule(zrodla, wektory), bufory = [], buf = (t, k, n) => { const a = new THREE.StorageBufferAttribute(t, k); a.name = `${nazwa}: ${n}`; bufory.push(a); return a; };
   const bSlowa = buf(T.slowa, 4, 'wierzchołki'), bIndeks = buf(T.indeks, 1, 'indeksy'), bGrupy = buf(T.grupy, 4, 'grupy'), bBloki = buf(T.bloki, 4, 'bloki'), bZrodla = buf(T.zrodla, 4, 'źródła');
   const bRekordy = buf(new Float32Array(maxMiejsc * rekord * 4), 4, 'egzemplarze'), bStoi = buf(new Uint32Array(maxMiejsc * 2), 2, 'co stoi'), ile = uniform(0, 'uint');
+  let doOddania = 5;
   const cz = (a, typ) => storage(a, typ, a.count).toReadOnly(), zap = (a, typ) => storage(a, typ, a.count);
   const stan = { stoi: 0, wierzcholkow: T.wierzcholkow, trojkatow: T.trojkatow, blokow: T.ileBlokow, mb: +((T.slowa.byteLength + T.indeks.byteLength + T.grupy.byteLength + T.bloki.byteLength + bRekordy.array.byteLength) / 1048576).toFixed(1) }, widoki = [];
 
@@ -156,9 +158,13 @@ export function utworzGrupy({ nazwa, zrodla, bryla, wektory = 4, rekord = 3, max
   }
 
   return {
-    nazwa, stan, widok, widoki, rekordy: bRekordy, stoi: bStoi, opis: T.opis, /** Bufory, których po wysłaniu nikt nie czyta: łącznik może oddać ich kopie (`oddajKopieCpu`). */ stale: [bSlowa, bIndeks, bGrupy, bBloki, bZrodla],
+    nazwa, stan, widok, widoki, rekordy: bRekordy, stoi: bStoi, opis: T.opis,
     /** Ile egzemplarzy stoi: `stoi.array` ma pary (miejsce rekordu, numer źródła). Zmienione zakresy zgłasza ten, kto pisze. */
     ustawIle(n) { stan.stoi = n; ile.value = n; for (const w of widoki) w.ustawRozmiar(); },
+    /**
+     * Oddaje pamięć strony: modele (setki MB) po wysłaniu czyta już tylko karta. Wołać co klatkę po rysunku, aż odda 0 (tyle buforów jeszcze czeka na wysłanie). Rekordy i lista „co stoi” zostają, bo pisze je procesor.
+     */
+    oddajKopie(renderer) { return doOddania > 0 ? (doOddania = oddajKopieCpu(renderer, [bSlowa, bIndeks, bGrupy, bBloki, bZrodla])) : 0; },
     /** Pula to kilkaset MB na karcie, a three samo zwalnia tylko atrybuty geometrii. Wołać po klatce, w której nikt już z niej nie rysuje. */
     zwolnij(renderer) { for (const w of widoki) w.zwolnij(); for (const a of bufory) renderer._attributes?.delete(a); bufory.length = 0; }
   };
