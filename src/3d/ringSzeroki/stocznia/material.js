@@ -3,7 +3,7 @@
 // ŚWIATŁO TYLKO Z PRAWDZIWYCH ŹRÓDEŁ. Lampy projektu, świecące taśmy i odbite od ścian Słońce są wypieczone w wierzchołkach (Cycles, `wypiek.py`), tak samo jak to, ile planety widzi każde miejsce.
 // Słońce wprost liczy gra, a cień bierze z mapy wypieczonej wzdłuż jego promieni: stocznia i Słońce stoją wobec siebie nieruchomo. Światło bitwy idzie z siatki gry (`swiatloRingu`).
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, clamp, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, modelViewMatrix, normalize, pow, renderGroup, select, smoothstep, step, texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, atan, attribute, clamp, cos, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, modelViewMatrix, normalize, pow, renderGroup, select, sin, smoothstep, step, texture, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { sunVisibility } from '../../sunShadowMask.js';
 import { cienCialUniforms, pozycjaWzglOka } from '../../slonce/cienCial.js';
 import { swiatloPlanety } from '../../slonce/swiatloPlanety.js';
@@ -64,7 +64,8 @@ export function materialStoczni({ paleta, cien, mapa, cienG, mapaG, U }) {
     If(vA.w.lessThan(-.5), () => { wynik.assign(vA.rgb.mul(U.lampy)); }).Else(() => {
       const n = zm3(normalize(vN)), jest = (k) => step(abs(kod.sub(k)), .5), a = abs(n), poziomo = zm(step(max(a.x, a.y), a.z)), N = zm3(vec3(n.x.mul(U.baza.x).sub(n.y.mul(U.baza.y)), n.x.mul(U.baza.y).add(n.y.mul(U.baza.x)), n.z)), V = P.div(odl).negate().toVar(), L = zm3(normalize(cienCialUniforms.slonce.xyz.sub(P)));
       // ── Rysunek: płyty w dwóch skalach, w układzie samej ściany ──
-      const uv = zm2(mix(vec2(p.x.mul(n.y.negate()).add(p.y.mul(n.x)).div(max(length(n.xy), .001)), p.z), p.xy, poziomo)), plyta = zm(max(vB.z, 1)), barwa = zm3(vA.rgb), szorst = zm(vB.x), metal = zm(vB.y), okna = zm3(vec3(0));
+      // Kierunek wzdłuż ściany skacze co 1/16 obrotu: miejsce mierzy się kilometrami od środka stoczni, więc gładko obracany kierunek zamieniał wzór na łukach w szum.
+      const obrot = zm(floor(atan(n.y, n.x).div(Math.PI / 8).add(.5)).mul(Math.PI / 8)), uv = zm2(mix(vec2(p.y.mul(cos(obrot)).sub(p.x.mul(sin(obrot))), p.z), p.xy, poziomo)), plyta = zm(max(vB.z, 1)), barwa = zm3(vA.rgb), szorst = zm(vB.x), metal = zm(vB.y), okna = zm3(vec3(0));
       const plyty = (sk) => { const w = plyta.mul(sk), h = w.mul(.46), rz = floor(uv.y.div(h)).toVar(), q = vec2(uv.x.add(los(vec2(rz, 7)).mul(w)), uv.y).toVar(), fuga = max(rowek(q.x, w, w.mul(.016), px), rowek(q.y, h, w.mul(.016), px)), widac = smoothstep(w.mul(.42), w.mul(.10), px); return vec2(los(vec2(floor(q.x.div(w)), rz)).sub(.5).mul(widac), fuga.mul(widac)); };
       If(vB.z.greaterThan(.5), () => {
         const D = plyty(float(1)).toVar(), M = plyty(float(.21)).toVar(), sila = mix(float(1), .7, jest(WZOR.porcelana)); barwa.mulAssign(D.x.mul(.34).mul(sila).add(M.x.mul(.18)).add(1).mul(float(1).sub(D.y.mul(.55).add(M.y.mul(.26))))); szorst.addAssign(D.x.mul(.16).add(M.x.mul(.10)));
