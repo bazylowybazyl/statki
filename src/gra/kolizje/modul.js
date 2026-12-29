@@ -20,7 +20,7 @@ import { utworzDzwiekKolizji } from './dzwiekKolizji.js';
 import { PRZELACZNIK_KOLIZJI, kolizjeWlaczone, opisZdarzenia } from './stanKolizji.js';
 
 const URLE = { kanal: new URL('../../../assets/terra-nova/bryly21/kanal21.bin', import.meta.url), miasto: new URL('../../../assets/terra-nova/bryly21/miasto21.bin', import.meta.url), tor: new URL('../../../assets/terra-nova/bryly21/tor21.bin', import.meta.url), lewa: new URL('../../../assets/terra-nova/bryly21/lewa21.bin', import.meta.url),
-  dworce: new URL('../../../assets/terra-nova/bryly21/dworce21.bin', import.meta.url), rozrywka: new URL('../../../assets/terra-nova/bryly21/rozrywka21.bin', import.meta.url) };
+  dworce: new URL('../../../assets/terra-nova/bryly21/dworce21.bin', import.meta.url), rozrywka: new URL('../../../assets/terra-nova/bryly21/rozrywka21.bin', import.meta.url), stocznia: new URL('../../../assets/terra-nova/bryly21/stocznia21.bin', import.meta.url) };
 const PAMIEC = 60;
 
 export const modulKolizji = {

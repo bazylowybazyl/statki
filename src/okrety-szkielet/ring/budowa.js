@@ -17,7 +17,7 @@ import { ustawRing } from './stan.js';
 import { plikiRingu } from './dane.js';
 
 const NAZWY = Object.freeze({ kadlub: 'kadłub ringu', dno: 'dno kanału', zebro: 'ściana kanału', krawedz: 'krawędź kanału', wneka: 'wnęka', pasaz: 'pasaż', nabrzeze: 'zakład na nabrzeżu', kil: 'kil', brama: 'brama G', port: 'port', hala: 'hala C', mur: 'mur lewej strony', wiezaObrony: 'wieża obrony',
-  grunt: 'grunt miasta', dom: 'dom', wieza: 'wieża', dach: 'dach miasta', oranzeria: 'oranżeria', tor: 'tor', czolo: 'czoło miasta', dworzec: 'dworzec', rozrywka: 'Palma Nova', woda: 'dno pod wodą', lewa: 'budowla na lewym pokładzie' });
+  grunt: 'grunt miasta', dom: 'dom', wieza: 'wieża', dach: 'dach miasta', oranzeria: 'oranżeria', tor: 'tor', czolo: 'czoło miasta', dworzec: 'dworzec', rozrywka: 'Palma Nova', woda: 'dno pod wodą', lewa: 'budowla na lewym pokładzie', stocznia: 'stocznia wojskowa' });
 /** Numer rodzaju ściany z pola → nazwa. */
 export const NAZWY_SCIAN = Object.freeze(Object.fromEntries([...Object.entries(RODZAJ_KANALU), ...Object.entries(RODZAJ_MIASTA21)].map(([k, nr]) => [nr, NAZWY[k] ?? k])));
 

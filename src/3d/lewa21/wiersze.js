@@ -34,6 +34,7 @@ export function wierszePokladu({ orbita: o, lewa, wierszeKadluba, brzeg }) {
   const wezly = Array.from({ length: brzeg.wezly.length / 2 }, (_, i) => brzeg.wezly[2 * i]), stale = [...hala, ...(o.przerwa ? [o.przerwa.od * K, o.przerwa.do * K] : []), ...wezly], otwory = lewa.otwory, MAX = Math.max(2 * BLISKO + 1 + 2 * (40 + 30 + 30 + DALEKIE + 4) + 2 * otwory.length, Math.ceil(N / 24) + 3) + stale.length + 4;
   const S = new Float64Array(MAX);
   /** Otwór odsłonięty: jego środek leży do `BLISKO` przęseł od oka (ten sam warunek dla wierszy i dla pól). */
+  const jestOtwarty = (q, otwarte) => otwarte || q.rodzaj === 'basen';      // otwory kolei czekają na jej obraz, basen stoczni wojskowej jest zawsze
   const przyOku = (q, s0) => Math.abs(znak((q.od + q.do) / 2 - s0)) < (BLISKO - 2) * K;
 
   /**
@@ -45,7 +46,7 @@ export function wierszePokladu({ orbita: o, lewa, wierszeKadluba, brzeg }) {
     if (caly) { for (let a = 0; a < N; a += 24) S[n++] = a * K - o.obwod / 2; S[n++] = o.obwod / 2; for (const s of stale) S[n++] = znak(s - s0); } else {
       for (let a = sektor - ZASIEG; a <= sektor + ZASIEG; a++) { const od = Math.abs(a - sektor), co = od <= BLISKO ? 1 : od < 177 ? 3 : od < 357 ? 6 : od < 717 ? 12 : 24; if (co > 1 && a - co * Math.floor(a / co) !== 0) continue; S[n++] = (a - sektor) * K; }
       for (const s of stale) dodaj(s);
-      if (otwarte) for (const q of otwory) if (przyOku(q, s0)) { dodaj(q.od); dodaj(q.do); }
+      for (const q of otwory) if (jestOtwarty(q, otwarte) && przyOku(q, s0)) { dodaj(q.od); dodaj(q.do); }
     }
     S.subarray(0, n).sort();
     let m = 1; for (let i = 1; i < n; i++) if (S[i] - S[m - 1] > .02) S[m++] = S[i];
@@ -54,8 +55,8 @@ export function wierszePokladu({ orbita: o, lewa, wierszeKadluba, brzeg }) {
   /** Otwory przy oku jako prostokąty względem początku przęsła: Float64 [od, do, b0, b1] × n. */
   const pola = new Float64Array(4 * Math.max(1, otwory.length));
   function otworyPrzy(sektor, otwarte) {
-    let n = 0; if (!otwarte) return 0; const s0 = sektor * K;
-    for (const q of otwory) if (przyOku(q, s0)) { const a = znak(q.od - s0); pola.set([a, a + q.do - q.od, q.b0, q.b1], 4 * n++); }
+    let n = 0; const s0 = sektor * K;
+    for (const q of otwory) if (jestOtwarty(q, otwarte) && przyOku(q, s0)) { const a = znak(q.od - s0); pola.set([a, a + q.do - q.od, q.b0, q.b1], 4 * n++); }
     return n;
   }
   const wOtworze = (n, s, bok) => { for (let i = 0; i < n; i++) if (s > pola[4 * i] && s < pola[4 * i + 1] && bok > pola[4 * i + 2] && bok < pola[4 * i + 3]) return true; return false; };

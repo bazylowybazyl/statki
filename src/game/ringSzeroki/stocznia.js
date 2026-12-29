@@ -9,7 +9,7 @@ export const STOCZNIA_W = Object.freeze({
   /** Odcinek pokładu, który zajmuje: od końca zwykłych doków do bramy G. */
   od: -13000, do: 9600,
   /** Otwór w pokładzie na basen i jego dno. Boki leżą na kolumnach siatki pokładu (`src/3d/lewa21/wiersze.js`). */
-  basen: Object.freeze({ od: -7620, do: 6300, b0: 4440, b1: 10607, dno: -1500 }),
+  basen: Object.freeze({ od: -7620, do: 6300, b0: 4440, b1: 10600, dno: -1500 }),
   /** Pirs patrolowy: płaszczyzna wylotów, środek stanowiska, gniazda co `co` w stronę kanału. Pierwsze jest gracza. */
   pirs: Object.freeze({ wylot: -6000, postoj: -6175, b: 6200, co: 460, ile: 5, szer: 300, dno: -95 }),
   /** Brama do kanału: środek i kierunek lotu przez nią [°] od osi x ku kosmosowi. */
@@ -21,3 +21,9 @@ export function przesloStoczni(o, s) {
 }
 /** Punkt stoczni (x, b) → [droga od R01, bok]. */
 export const naRinguStoczni = (x, b) => [STOCZNIA_W.s + x, b];
+
+/**
+ * Reda: gdzie zaczyna okręt za duży na gniazdo. Wisi nad pokładem za pirsem, dziobem wzdłuż złotej linii, z basenem przed sobą. Najwięksi (Olimp, Augusta) stoją wyżej, nad szponami pochylni.
+ * `dl` — długość okrętu [m] → [x, b, z].
+ */
+export const redaStoczni = (dl) => (dl < 2600 ? [-9400, 6200, 900] : [-10200, 6200, 2350]);

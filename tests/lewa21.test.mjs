@@ -38,7 +38,7 @@ test('Odczyt przęsła i łoża nie tworzy śmieci', async () => {
 const MIASTO_A = 'SSS' + '#'.repeat(10) + 'zzzzz' + '#'.repeat(9) + 'DD' + '#'.repeat(13) + 'D' + '#'.repeat(8) + 'vvvvDDD###' + 'PPpppp=========vvvvDDD###' + 'PP=========vvvvDDD###' + 'PP======vvvvDDD###' + 'PPpppp=========vvvvDDD###' + 'DD' + 'TTTTTTTT' + 'pppp_DDD#';
 
 for (const { nazwa, o, L, bez, B } of RINGI) {
-  const K = o.krok, wolne = (X, k) => ![C.nic, C.zajezdnia, C.dworzec].includes(co(X, k)), znak = (k) => k - o.liczba * Math.floor(k / o.liczba + .5);
+  const K = o.krok, wolne = (X, k) => ![C.nic, C.zajezdnia, C.dworzec].includes(co(X, k)) && X.przeslo(k, {}).przeszkoda !== P.stocznia, znak = (k) => k - o.liczba * Math.floor(k / o.liczba + .5);
 
   test(`${nazwa}: miasto przy starcie ma układ z umowy, taki sam na każdym okrążeniu`, () => {
     assert.equal(MIASTO_A.length, 169);
@@ -63,7 +63,7 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
     }
     // przęsła −8…159: 23 doki; do 31 z umowy dochodzą dwie pochylnie przy G0001 i sześć przy hucie H02
     assert.equal(zostalo, 23); assert.ok(dzis > 55 && dzis < 73, `dziś ${dzis}`); assert.ok(nowe > 300);
-    if (nazwa === 'Ziemia') { assert.equal(ile[C.dok], 12289); assert.equal(ile[C.parking] + ile[C.przystanek], 1643); assert.equal(ile[C.poklad], 4491); assert.equal(pas(L, -28, -23) + pas(L, -13, -12), 'DDDDDDDD'); }
+    if (nazwa === 'Ziemia') { assert.equal(ile[C.dok], 12281); assert.equal(ile[C.parking] + ile[C.przystanek], 1643); assert.equal(ile[C.poklad], 4499); assert.equal(pas(L, -28, -23) + pas(L, -13, -12), 'DDDDDDDD'); }
   });
 
   test(`${nazwa}: bez toru nie ma stacji ani szyn, a wszystkie dzisiejsze doki stoją`, () => {
@@ -71,7 +71,7 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
       const c = co(B, k); assert.ok([C.nic, C.poklad, C.parking, C.dok, C.dworzec].includes(c), `przęsło ${k}: ${c}`);
       assert.equal(B.przeslo(k, {}).kolej, 0); if (wolne(B, k) && !(k >= 5 && k <= 9) && zakladOrbity21(bez, znak(k))) assert.equal(c, C.dok);
     }
-    assert.equal(pas(B, -8, -6), 'DDD'); assert.equal(B.odcinki.length + B.otwory.length + B.zajezdnia.length, 0);
+    assert.equal(pas(B, -8, -6), 'DDD'); assert.equal(B.odcinki.length + B.zajezdnia.length, 0); assert.deepEqual(B.otwory.map((q) => q.rodzaj), bez.ladRingu ? ['basen'] : []);
     const m = moduly(B, -40, 1000); assert.equal(moduly(B, -40, 200, 'podPokladem').length, 0);
     assert.ok(m.every((q) => ['ring', 'poklad'].includes(MODULY_LEWA[q.id].zestaw) && !/hala|maszt|pawilon|znak|wezwanie/.test(q.id)));
     const w = B.wezwanie(-14110, 925, {}); assert.deepEqual([w.wolno, w.odcinek, w.powod, w.najblizej.odleglosc], [false, '', 'dok', Infinity]);
@@ -106,16 +106,16 @@ for (const { nazwa, o, L, bez, B } of RINGI) {
   test(`${nazwa}: otwory w pokładzie nie zachodzą na siebie, na doki, bramy ani porty`, () => {
     for (const q of L.otwory) {
       assert.ok(q.od < q.do && q.b0 >= POKLAD_LEWY.od && q.b1 <= POKLAD_LEWY.do);
-      for (let k = Math.floor(q.od / K); k * K < q.do; k++) { const w = L.przeslo(k, {}); assert.ok(w.kolej || w.co === C.zajezdnia, `${q.rodzaj} w przęśle ${k}`); }
+      for (let k = Math.floor(q.od / K); k * K < q.do; k++) { const w = L.przeslo(k, {}); assert.ok(q.rodzaj === 'basen' ? w.przeszkoda === P.stocznia : w.kolej || w.co === C.zajezdnia, `${q.rodzaj} w przęśle ${k}`); }
     }
     for (let i = 0; i < L.otwory.length; i++) for (let j = 0; j < i; j++) { const a = L.otwory[i], b = L.otwory[j]; assert.ok(a.od >= b.do || b.od >= a.do || a.b0 >= b.b1 || b.b0 >= a.b1, `${a.rodzaj} ${a.od} i ${b.rodzaj} ${b.od}`); }
     // otwór wykopu sięga pod łuk portalu, żeby w jego świetle nie wisiała płyta pokładu, ale Słońce liczy się tylko do lica
     for (const q of L.odcinki) { const w = L.otwory.find((x) => x.rodzaj === 'wykop' && x.od === q.wykop[0]); assert.ok(w.lico === q.wykop[1] && w.do > w.lico + 190 && w.do < q.portal[1] - 10, q.id); } for (const q of L.otwory) if (q.rodzaj !== 'wykop') assert.equal(q.lico, q.do);
-    const ile = {}; for (const q of L.otwory) ile[q.rodzaj] = (ile[q.rodzaj] ?? 0) + 1; assert.deepEqual(ile, { winda: 9, windaStatkow: 8, wykop: 6, wykopKolejki: 6 });
+    const ile = {}; for (const q of L.otwory) ile[q.rodzaj] = (ile[q.rodzaj] ?? 0) + 1; assert.deepEqual(ile, { ...(o.ladRingu ? { basen: 1 } : null), winda: 9, windaStatkow: 8, wykop: 6, wykopKolejki: 6 });
     // platformy Aquili (−985…+905) i Atlasa (−945…+905) mają 25 m zapasu w windzie, a na pierwszym i ostatnim miejscu stoją całe na odcinku
     for (const q of L.odcinki) { for (const s of q.windy) { const w = L.otwory.find((x) => x.rodzaj === 'winda' && x.od < s && x.do > s); assert.ok(s - 985 >= w.od + 24.9 && s + 905 <= w.do - 24.9); } assert.ok(q.slot0 - 985 >= q.od && q.slot1 + 905 <= q.wykop[0]); }
     // PORT stoi między bryłą bramy G0001 (do 2829 m od osi) a ścianą R01
-    const port = L.odcinki[0]; assert.ok(L.otwory[0].od >= lukBramy21(o, 0) + 2829 + 24 && port.portal[1] <= -9460 - 10);
+    const port = L.odcinki[0]; assert.ok(L.otwory.find((q) => q.rodzaj !== 'basen').od >= lukBramy21(o, 0) + 2829 + 24 && port.portal[1] <= -9460 - 10);
   });
 
   test(`${nazwa}: każdy model ma opis, stoi w swoim przęśle i nie wchodzi w sąsiada`, () => {
