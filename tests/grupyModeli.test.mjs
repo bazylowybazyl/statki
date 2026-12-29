@@ -8,7 +8,7 @@ import { MeshoptClusterizer as C, MeshoptDecoder as DE, MeshoptEncoder as E, Mes
 import { drabinaModelu, widokDrobnych } from '../src/3d/odsiew/drabinaModelu.js';
 import { czytajGrupy, odciskModelu, zapiszGrupy } from '../src/3d/odsiew/plikGrup.js';
 import { BLOK, KLASY, utworzGrupy, zlozPule } from '../src/3d/odsiew/grupy.js';
-import { BRYLA_TN, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
+import { BRYLA_TN, slowaDalekiej, zrodloTn } from '../dema/budowa-miasta/grupyTn.js';
 import { materialTn } from '../dema/budowa-miasta/materialTn.js';
 import { wygnijPunkt } from '../src/game/cityPlan/giecieBudynkow.js';
 import './helpers/bezKarty.mjs';
@@ -195,4 +195,22 @@ test('osobny próg bryły dalekiej przesuwa tylko jej początek, a bez niego pul
   assert.deepEqual(A.map((q) => q[0]), d.poziomy.map((q) => Math.fround(q.blad))); for (const L of [A, B]) { assert.equal(L[0][0], 0); L.forEach((q, i) => i && assert.equal(q[0], L[i - 1][1], 'odcinki błędu stykają się')); assert.ok(L.at(-1)[1] >= 1e8); }
   const g = Math.fround(F * 0.3), k = B.findIndex((q) => q[0] === g); assert.ok(k > 0); assert.equal(B[k][1], A[nr][1], 'pierwsza daleka kończy się tam, gdzie dotąd'); assert.deepEqual(B.slice(k + 1), A.slice(nr + 1), 'dalsze pudła bez zmian');
   const rusza = (T) => { let s = 0; for (let b = 0; b < T.ileBlokow; b++) if (T.bloki[8 * b + 7]) for (let i = 0; i < 64; i++) { const w = T.grupy[12 * (64 * b + i) + 11]; if (w & 256) s += w & 255; } return s; }; assert.ok(rusza(T) > 0); assert.equal(rusza(T), rusza(zwykla), 'ruchome części zostają');
+});
+
+test('szyby rysowane osobno: bryła daleka zna ich udział, a barwa ściany zostaje', () => {
+  // Biurowiec 30 × 30 × 40 m, a tuż przed ścianami pasy szkła na połowie wysokości. Szkło nie wchodzi do poziomów.
+  const pol = [], nor = [], dodaj = (g) => { const o = pol.length / 3; pol.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); return Array.from(g.index.array, (i) => o + i); };
+  const mur = dodaj(new THREE.BoxGeometry(30, 30, 40, 6, 6, 8).translate(0, 0, 20)), szklo = []; for (let i = 0; i < 8; i++) for (let k = 0; k < 4; k++) szklo.push(...dodaj(new THREE.PlaneGeometry(30, 2.5).rotateX(Math.PI / 2).translate(0, -15.1, 2.5 + 5 * i).rotateZ(k * Math.PI / 2)));
+  const n = pol.length / 3, sr = new Float32Array(6 * n); for (let i = 0; i < n; i++) sr.set([0.8, 0.7, 0.6, 1, 0, 0], 6 * i);
+  const m = { pol: Float32Array.from(pol), nor: Float32Array.from(nor), indeks: Uint32Array.from(mur), srednia: sr, srednich: 6, opisDalekiej: { pietro: 5, z0: 1.2, okno: 0.5, szyba: [0.1, 0.1, 0.1] } };
+  const z = drabinaModelu({ S, C }, { ...m, osobno: Uint32Array.from(szklo) }).dodatki, bez = drabinaModelu({ S, C }, m).dodatki; assert.equal(z.sr.length, bez.sr.length); let scian = 0;
+  for (let i = 0; i < z.sr.length / 6; i++) { for (let k = 0; k < 5; k++) assert.ok(Math.abs(z.sr[6 * i + k] - bez.sr[6 * i + k]) < 1e-6); assert.equal(bez.sr[6 * i + 5], 0); if (Math.abs(z.nor[3 * i + 2]) < 0.3) { scian++; assert.ok(Math.abs(z.sr[6 * i + 5] - 0.5) < 0.17, `udział szyb ${z.sr[6 * i + 5]}`); } }
+  assert.ok(scian > 0); const okien = (dod) => { const D2 = { ile: dod.pol.length / 3, pol: dod.pol, nor: dod.nor, sr: dod.sr, srednich: 6, opis: m.opisDalekiej }, cel = new Uint32Array(16 * D2.ile), f = new Float32Array(cel.buffer); slowaDalekiej(D2)(cel, 0); let naj = 0; for (let i = 0; i < D2.ile; i++) naj = Math.max(naj, -1 - f[16 * i + 12]); return naj; };
+  assert.equal(okien(bez), 0); assert.ok(okien(z) > 0.33, 'biurowiec z samych szyb świeci nocą także z daleka');
+});
+
+test('bryła daleka: numer lokalu niesie wysokość okna, udział biur i udział reklam', () => {
+  const pakuj = (sr, biuro) => { const cel = new Uint32Array(16), f = new Float32Array(cel.buffer); slowaDalekiej({ ile: 1, pol: new Float32Array(3), nor: Float32Array.from([1, 0, 0]), sr: Float32Array.from(sr), srednich: 7, opis: { pietro: 3.4, z0: 0.9, okno: 0.55, szyba: [0.2, 0.3, 0.4], biuro } })(cel, 0); const id = f[7], n = Math.floor(id), rek = Math.floor(n / 16); return { okno: id - n, biuro: (n - 16 * rek) / 15, reklam: rek / 30, okien: -1 - f[12], tafla: [cel[10] >>> 8 & 255, cel[10] & 255, cel[10] >>> 24].map((x) => x / 255) }; };
+  const a = pakuj([0.6, 0.5, 0.4, 1, 0.3, 0.2, 0], 1); assert.ok(Math.abs(a.okno - 0.55) < 1e-4 && a.biuro === 1 && Math.abs(a.reklam - 0.2) < 0.02 && Math.abs(a.okien - 0.3) < 1e-6); a.tafla.forEach((x, k) => assert.ok(Math.abs(x - [0.2, 0.3, 0.4][k]) < 0.003));
+  const b = pakuj([0.6, 0.5, 0.4, 1, 0, 1, 0], 0); assert.ok(b.biuro === 0 && b.reklam === 0.5, 'udział reklam ma górną granicę i nie wchodzi w udział biur'); const c = pakuj([0.6, 0.5, 0.4, 1, 0, 0, 0.7], 1); assert.ok(Math.abs(c.okien - 0.7) < 1e-6 && c.tafla[2] > 0.95, 'szyby z wnętrzem liczą się do okien i odbijają niebo');
 });

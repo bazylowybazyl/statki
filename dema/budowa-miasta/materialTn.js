@@ -10,7 +10,7 @@
 // Drobne linie (rama 7 cm, szprosy 3 cm, fugi) wygładzane z `fwidth` — z daleka zlewają się w średnią barwę zamiast migotać.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraWorldMatrix, frontFacing, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalLocal, normalWorld,
+  Fn, If, abs, atan, attribute, cameraWorldMatrix, frontFacing, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, length, log2, max, min, mix, modelViewMatrix, normalLocal, normalWorld,
   normalView, output, positionGeometry, positionView, positionViewDirection, property, reflect, select, sin, smoothstep, sqrt, step, uniform, varying, varyingProperty,
   vec2, vec3, vec4
 } from 'three/tsl';
@@ -92,8 +92,11 @@ const R = Object.fromEntries(PALETA_TN.map((n, i) => [n, i]));
 /** Stałe wyglądu (Terra Nova): szkło okien, zasłony, udział świecących lokali, światło okien za dnia. */
 export const WYGLAD_TN = Object.freeze({ szklo: [0.030, 0.105, 0.115], zaslona: [0.16, 0.40, 0.40], udzial: [0.40, 0.70], oknaDzien: 0.10, wagaAO: 0.6, wagaAODach: 0.3 });
 
-/** Bryła daleka: ile światła daje średnie okno nocą i jaka część szyby odbija niebo. Barwę tafli niesie model (`scripts/grupy/tn.mjs`). */
-export const DALEKA_TN = Object.freeze({ okna: 0.5, szklo: 0.6 });
+/**
+ * Bryła daleka: `okna` — ile światła daje zapalone okno nocą, `kratka` — najmniejsza szerokość kratki światła [piksele], `reklamy` — jasność neonów i ekranów, `cieple` / `chlodne` — barwy świateł, `szklo` — jaka część
+ * szyby odbija niebo, `barwa` — ile własnej barwy szyby widać w dzień. Dobrane do dawnego rysowania w nocnej i dziennej panoramie. Barwę tafli niesie model (`scripts/grupy/tn.mjs`).
+ */
+export const DALEKA_TN = Object.freeze({ okna: 0.53, kratka: 2.0, reklamy: 1.2, cieple: [1.0, 0.80, 0.56], chlodne: [0.82, 0.93, 1.0], udzialCieplych: 0.82, szklo: 0.6, barwa: 0.75 });
 
 const _cache = new Map();
 
@@ -226,7 +229,9 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
   const PO = iC ? ogienTn({ stan: inst.y, druk: varying(iC.z, 'vTnPozar').setInterpolation('flat'), p: pL, gora: szyby ? float(0.0) : normalWorld.z, ziarno: inst.x, czas: uCzasTn }) : null;
   if (szyby) {
     const s = materialSzybMiasta(U, { rola: dane.x, ziarno: inst.x, stan: inst.y, par, uv: t1, z: pL.z, linia, druk: DR, pozar: PO });
-    s.positionNode = positionNode;
+    // Dom w bryle dalekiej ma okna w samej ścianie: szyba za `userData.szybyDo` metrów od oka zwija się w punkt (ustawia `grupyTn.js`, bez niego widać ją zawsze).
+    const szybyDo = uniform(1e9).onObjectUpdate(({ object }) => object?.userData.szybyDo ?? 1e9);
+    s.positionNode = Fn(() => { const p = vec3(positionNode).toVar(); return select(length(modelViewMatrix.mul(vec4(iA.xy, iB.w, 1.0)).xyz).greaterThan(szybyDo), vec3(0.0), p); })();
     _cache.set(klucz, s);
     return s;
   }
@@ -477,14 +482,23 @@ export function materialTn(U, { giecie = true, druk = false, szyby = false, zrod
     // `id` = jaką część piętra zajmuje okno. Pokrycie liczy się dokładnie na szerokość piksela, więc z daleka rzędy przechodzą w średnią barwę bez migotania.
     const dal = zrodlo ? mOkl.mul(step(par.x, -0.5)).toVar() : null, szklaDalekie = zrodlo ? float(0.0).toVar() : null;
     if (dal) {
-      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(id, 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
+      // numer lokalu: ułamek — wysokość okna, reszta z 16 — udział biur i witryn, dalej udział reklam (`slowaDalekiej`)
+      const nrD = floor(id).toVar(), rekl = floor(nrD.div(16.0)).toVar(), biur = nrD.sub(rekl.mul(16.0)).div(15.0);
+      const f = max(par.x.negate().sub(1.0), 0.0), wOkna = clamp(fract(id), 0.2, 0.95), wzdluz = clamp(f.div(wOkna), 0.0, 1.0);
       const pas = (x, okres, udz) => { const w = max(fwidth(x).div(okres), 1e-4).toVar(), a = x.div(okres).sub(w.mul(0.5)).toVar(), b = a.add(w); const F = (t) => floor(t).mul(udz).add(min(fract(t), udz)); return F(b).sub(F(a)).div(w); };
       const szkla = clamp(pas(pL.z.sub(par.z), max(par.y, 2.0), wOkna).mul(pas(t0.x, float(3.6), wzdluz)), 0.0, 1.0).mul(step(0.02, f)).mul(dal);
       szklaDalekie.assign(szkla);
-      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255).mul(0.5);      // barwa tafli tego domu z jego własnych okien
-      alb.assign(mix(alb, szyba, szkla)); sz.assign(mix(sz, 0.15, szkla));
-      const kom = vec3(floor(t0.x.div(3.6)), floor(pL.z.sub(par.z).div(max(par.y, 2.0))), ziarno.mul(61.0)), fwL = max(length(dFdx(pL)), length(dFdy(pL)));
-      em.addAssign(vec3(1.0, 0.71, 0.43).mul(DALEKA_TN.okna).mul(mix(step(hasz31(kom), udzial), udzial, smoothstep(1.4, 4.0, fwL))).mul(szkla));
+      const bity = t1.mul(65535).add(0.5).toVar(), szyba = vec3(floor(bity.x.div(256)), floor(bity.x.sub(floor(bity.x.div(256)).mul(256))), floor(bity.y.div(256))).div(255);      // barwa tafli tego domu z jego własnych okien
+      alb.assign(mix(alb, szyba, szkla.mul(DALEKA_TN.barwa))); sz.assign(mix(sz, 0.15, szkla));
+      // Światło w kratkach: z bliska kratka to jedno okno, dalej 2, 4, 8… okien, zawsze szersza niż `kratka` pikseli. Równa średnia robiła z odległego miasta brązową plamę,
+      // a pojedyncze okna mniejsze niż piksel mrugały. Kratki są przyczepione do ściany, a sąsiednie wielkości przechodzą jedna w drugą.
+      const fwL = max(length(dFdx(pL)), length(dFdy(pL))), poz = max(log2(fwL.mul(DALEKA_TN.kratka).div(3.6)), 0.0).toVar(), k0 = floor(poz).toVar();
+      const barwyReklam = (n) => HANDEL_TN.barwy.reduce((w, b, i) => mix(w, vec3(...b), step(i - 0.5, n)), vec3(...HANDEL_TN.barwy[0]));
+      const swiatlo = (k) => { const b = exp2(k), p = vec3(floor(t0.x.div(b.mul(3.6))), floor(pL.z.sub(par.z).div(max(par.y, 2.0).mul(b))), ziarno.mul(61.0).add(k.mul(7.0))).toVar();
+        return mix(vec3(...DALEKA_TN.cieple), vec3(...DALEKA_TN.chlodne), step(DALEKA_TN.udzialCieplych, hasz31(p.add(vec3(3.1, 5.7, 1.9)))))
+          .mul(step(hasz31(p), mix(udzial, float(0.93), biur))).mul(szkla).mul(DALEKA_TN.okna)
+          .add(barwyReklam(floor(hasz31(p.add(vec3(7.7, 2.3, 4.1))).mul(4.0))).mul(DALEKA_TN.reklamy).mul(step(hasz31(p.add(vec3(1.3, 8.1, 6.2))), rekl.div(30.0)))); };
+      em.addAssign(mix(swiatlo(k0), swiatlo(k0.add(1.0)), smoothstep(0.7, 1.0, fract(poz))).mul(dal));
     }
     // czyje to światło: okno i loggia są lokalu, a przejście na parterze, klatka, drzwi i lampy wspólne
     const lokalu = min(mOk.add(mBi).add(wewn).add(mWn.mul(step(4.4, pL.z))), 1.0).mul(step(0.5, id));
