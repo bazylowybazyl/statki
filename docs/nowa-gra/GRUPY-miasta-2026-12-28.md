@@ -37,6 +37,7 @@ W dzielnicy na 389 domów same wierzchołki to 0,14–0,6 ms i wychodziło, że 
 - Co zostało z różnicy: krawędzie drobnych okien, listwy cieńsze niż piksel i najdalszy pas domów na horyzoncie, gdzie dom ma kilka pikseli.
 - Pomiar idzie na three r188 z poprawkami zgodności z folderu głównego (`src/3d/three/zgodnosc.js`). Na r183 karta wybierała te same grupy i obraz różnił się tak samo; dawne rysowanie w ruchu było tam wolniejsze (miasto 18,2 ms, panorama 26,9 ms).
 - Zysk jest mniejszy niż w pierwszych pomiarach (panorama 18,6 → 5,8 ms), bo tamte liczby były z obrazem, który gubił listwy, lampki i zadaszenia. Równy obraz kosztuje dokładniejsze poziomy.
+- NOC sprawdzona osobno (`--pora noc`, jedna runda): różnica 0,6% na ulicy, 1,9% w dzielnicy, 2,1% w kadrze miasta. Panoramy nocą nikt nie porównywał.
 - Pomiary pośrednie z tego samego dnia (`dzien`…`dzien4`, `koniec` na r183) dotyczą wersji przed poprawkami.
 
 ## Co było źle i jak wyszło
